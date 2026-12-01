@@ -70,6 +70,7 @@
   CBZ.sightAirFar = airFar;
 
   const S = { far: 1000, near: 160, detail: 1036, reach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
+  let _airSince = 0;
 
   CBZ.sight = function () {
     const cam = CBZ.camera, P = CBZ.player, pos = P && P.pos;
@@ -80,14 +81,25 @@
     S.px = pos ? pos.x : ex; S.pz = pos ? pos.z : ez;
     S.eyeOff = Math.hypot(ex - S.px, ez - S.pz);
     // AIRBORNE IS AN ALTITUDE, NOT A VEHICLE: a plane, a heli, a chute, a
-    // freefall, or a lens hung far above a body on the ground
+    // real freefall, or a lens hung far above a body on the ground.
+    // Guard against 1-frame ungrounded flickers when walking over a high-rise
+    // floor sill or stepping into an elevator cab (e.g. Executive Floor 50 at
+    // y=160 m): require genuine falling velocity or sustained ungrounded air.
     const chuting = !!(CBZ.cityChuteState && CBZ.cityChuteState());
-    const highUp = !!(pos && pos.y > 24 && !P.grounded);
+    const inLift = !!(CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen());
+    const nowMs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+    if (pos && pos.y > 24 && !P.grounded && !inLift) {
+      if (!_airSince) _airSince = nowMs;
+    } else {
+      _airSince = 0;
+    }
+    const falling = !!(pos && pos.y > 24 && !P.grounded && !inLift && ((P.vy != null && P.vy < -5) || (_airSince && (nowMs - _airSince) > 450)));
     const lifted = !!(pos && cam && cam.position.y - pos.y > 60);
-    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || highUp)) || lifted));
+    S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted));
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
-    S.far = S.airborne ? Math.max(g, airFar(eyeY)) : g;
+    const isPhone = CBZ.deviceClass === "phone";
+    S.far = S.airborne ? Math.max(g, isPhone ? Math.min(1800, airFar(eyeY)) : airFar(eyeY)) : g;
     S.near = Math.max(90, Math.round(S.far * 0.16));
     const cull = +CBZ.cityCullRadius;
     S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
@@ -113,10 +125,13 @@
        a sea of fish nobody could see. On a phone a builder asks `build`: the
        fog's end through the frame's corner (far * k) plus a 40 m margin, from
        the eye; whatever is past it is a far form (metro HLOD, terrain, tree
-       impostors) or nothing. In the air it is `reach` (the air fog is the
-       horizon). Everywhere else `build` is `reach`, so the desktop builds
-       exactly what it did. ?cfg_PHONE_BUILD_REACH=0 turns it off. */
-    S.build = (CBZ.isMobileDevice && !S.airborne && CBZ.CONFIG && CBZ.CONFIG.PHONE_BUILD_REACH !== false) ? S.far * k + 40 : S.reach;
+       impostors) or nothing. In the air on a phone it stays capped so flying
+       never builds every distant stadium on the continent at once. */
+    if (CBZ.isMobileDevice && CBZ.CONFIG && CBZ.CONFIG.PHONE_BUILD_REACH !== false) {
+      S.build = S.airborne ? (isPhone ? Math.min(S.reach, 1100) : S.reach) : S.far * k + 40;
+    } else {
+      S.build = S.reach;
+    }
     // distant landmarks / metro HLOD may ask for projection room past the fog
     const landmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, CBZ.metroViewFar || 0);
     S.camFar = S.airborne ? Math.max(7000, S.far + 900, landmarkFar) : Math.max(1400, S.far + 180, landmarkFar);

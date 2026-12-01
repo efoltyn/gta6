@@ -72,6 +72,7 @@
   const BUILT_R = 260;
   function buildR() {
     const S = CBZ.sight ? CBZ.sight() : null;
+    if (CBZ.deviceClass === "phone") return Math.min(540, (S ? S.build : 380) + 160);
     if (CBZ.isMobileDevice) return S && S.build < S.reach ? S.build + BUILT_R : (S ? S.reach : 0) + BOWL_R + 150;
     return Math.max(1300, (S ? S.reach : 0) + BOWL_R + 150);
   }
@@ -503,6 +504,7 @@
     const d = Math.min(Math.hypot(P.pos.x - VX, P.pos.z - VZ), eyeD());
     if (STAD.built !== STAD.root) {
       if (d > buildR()) return;
+      if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return;
       buildStadium();
     }
     const show = d < showR();

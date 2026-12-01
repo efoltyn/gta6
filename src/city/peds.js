@@ -3000,11 +3000,19 @@
   }
   // two values the same, a node by its build index (an object hung later by identity)
   const _plainProto = Object.prototype;
+  function isExternalRecord(v) {
+    // Never deep-crawl world/entity graphs (peds, cars, buildings, lots, arena):
+    // doing so inside rigRelease cloned hundreds of MB of world state per sleeper.
+    return !!(v.cityPeds !== undefined || v.cityCars !== undefined || v.lots !== undefined ||
+      v.colliders !== undefined || v.platforms !== undefined || v.building !== undefined ||
+      (v.pos !== undefined && (v.group !== undefined || v.char !== undefined || v.road !== undefined)));
+  }
   function sameVal(a, b, d) {
     if (a === b) return true;
     if (!a || !b || typeof a !== "object" || typeof b !== "object") return typeof a === "number" && typeof b === "number" ? Math.abs(a - b) < 1e-6 : false;
     if (a.isObject3D || b.isObject3D) return !!(a.isObject3D && b.isObject3D && a._rb != null && a._rb === b._rb);
     if (d > 3) return true;
+    if (isExternalRecord(a) || isExternalRecord(b)) return false;
     if (Array.isArray(a)) { if (!Array.isArray(b) || a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (!sameVal(a[i], b[i], d + 1)) return false; return true; }
     if (Object.getPrototypeOf(a) !== _plainProto || Object.getPrototypeOf(b) !== _plainProto) return typeof a.equals === "function" && a.constructor === b.constructor ? a.equals(b) : false;
     const ka = Object.keys(a), kb = Object.keys(b);
@@ -3012,25 +3020,73 @@
     for (let i = 0; i < ka.length; i++) if (!sameVal(a[ka[i]], b[ka[i]], d + 1)) return false;
     return true;
   }
-  // a value written down without the old nodes in it: a built node is {__rb}
-  function toMark(v, memo) {
+  const MARK_MAX_DEPTH = 4, MARK_MAX_VISITS = 200;
+  function hasOwnNode(v, ownNodes, seen, depth, budget) {
+    if (!v || typeof v !== "object") return false;
+    if (v.isObject3D) return ownNodes.has(v);
+    if (depth > MARK_MAX_DEPTH || isExternalRecord(v)) return false;
+    if (!Array.isArray(v) && Object.getPrototypeOf(v) !== _plainProto) return false;
+    if (seen.has(v)) return false;
+    if (++budget.n > MARK_MAX_VISITS) { budget.overflow = true; return false; }
+    seen.add(v);
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        if (hasOwnNode(v[i], ownNodes, seen, depth + 1, budget)) return true;
+        if (budget.overflow) return false;
+      }
+      return false;
+    }
+    for (const k in v) {
+      if (hasOwnNode(v[k], ownNodes, seen, depth + 1, budget)) return true;
+      if (budget.overflow) return false;
+    }
+    return false;
+  }
+  // a value written down without the old nodes in it: a built node of THIS rig is {__rb}.
+  // Plain values containing no own rig nodes are kept by reference (0 allocation),
+  // and external entity/world graphs are never deep-cloned.
+  function toMark(v, ownNodes, memo, depth, budget) {
     if (!v || typeof v !== "object") return v;
-    if (v.isObject3D) return v._rb != null ? { __rb: v._rb } : v;
+    if (v.isObject3D) return ownNodes.has(v) && v._rb != null ? { __rb: v._rb } : v;
+    if (depth > MARK_MAX_DEPTH || isExternalRecord(v)) return v;
+    if (!Array.isArray(v) && Object.getPrototypeOf(v) !== _plainProto) return v;
     if (memo.has(v)) return memo.get(v);
-    if (Array.isArray(v)) { const a = new Array(v.length); memo.set(v, a); for (let i = 0; i < v.length; i++) a[i] = toMark(v[i], memo); return a; }
-    if (Object.getPrototypeOf(v) !== _plainProto) return v;
+    if (depth === 0) {
+      const scan = { n: 0, overflow: false };
+      if (!hasOwnNode(v, ownNodes, new Set(), 0, scan)) {
+        if (scan.overflow) budget.overflow = true;
+        return v;
+      }
+    }
+    if (++budget.n > MARK_MAX_VISITS) { budget.overflow = true; return v; }
+    if (Array.isArray(v)) {
+      const a = new Array(v.length); memo.set(v, a);
+      for (let i = 0; i < v.length; i++) a[i] = toMark(v[i], ownNodes, memo, depth + 1, budget);
+      return a;
+    }
     const o = {}; memo.set(v, o);
-    for (const k in v) o[k] = toMark(v[k], memo);
+    for (const k in v) o[k] = toMark(v[k], ownNodes, memo, depth + 1, budget);
     return o;
   }
-  function fromMark(v, map, memo) {
-    if (!v || typeof v !== "object" || v.isObject3D) return v;
+  function hasMark(v, seen, depth) {
+    if (!v || typeof v !== "object" || v.isObject3D || depth > MARK_MAX_DEPTH || isExternalRecord(v)) return false;
+    if (v.__rb != null && Object.keys(v).length === 1) return true;
+    if (!Array.isArray(v) && Object.getPrototypeOf(v) !== _plainProto) return false;
+    if (seen.has(v)) return false;
+    seen.add(v);
+    if (Array.isArray(v)) { for (let i = 0; i < v.length; i++) if (hasMark(v[i], seen, depth + 1)) return true; return false; }
+    for (const k in v) if (hasMark(v[k], seen, depth + 1)) return true;
+    return false;
+  }
+  function fromMark(v, map, memo, depth) {
+    if (!v || typeof v !== "object" || v.isObject3D || depth > MARK_MAX_DEPTH || isExternalRecord(v)) return v;
     if (v.__rb != null && Object.keys(v).length === 1) return map[v.__rb] || null;
+    if (!Array.isArray(v) && Object.getPrototypeOf(v) !== _plainProto) return v;
     if (memo.has(v)) return memo.get(v);
-    if (Array.isArray(v)) { const a = new Array(v.length); memo.set(v, a); for (let i = 0; i < v.length; i++) a[i] = fromMark(v[i], map, memo); return a; }
-    if (Object.getPrototypeOf(v) !== _plainProto) return v;
+    if (depth === 0 && !hasMark(v, new Set(), 0)) return v;
+    if (Array.isArray(v)) { const a = new Array(v.length); memo.set(v, a); for (let i = 0; i < v.length; i++) a[i] = fromMark(v[i], map, memo, depth + 1); return a; }
     const o = {}; memo.set(v, o);
-    for (const k in v) o[k] = fromMark(v[k], map, memo);
+    for (const k in v) o[k] = fromMark(v[k], map, memo, depth + 1);
     return o;
   }
   const SKIP_FIELD = /^_(ww|fa|face|lod|rb)/;
@@ -3043,7 +3099,8 @@
   function rigDiff(ch, probe) {
     const live = indexRig(ch.group), base = indexRig(probe.group);
     if (live.length > base.length) return null;
-    const nodes = [], extras = [], memo = new Map();
+    const ownNodes = new Set(live);
+    const nodes = [], extras = [], memo = new Map(), budget = { n: 0, overflow: false };
     let gone = null;
     for (let k = 1; k < base.length; k++) {
       const b = base[k], o = live[k];
@@ -3064,12 +3121,13 @@
       if (o.morphTargetInfluences && !sameVal(o.morphTargetInfluences, b.morphTargetInfluences, 0)) { d.mi = o.morphTargetInfluences.slice(); any = true; }
       if (o.name !== b.name) { d.name = o.name; any = true; }
       let ud = null;
-      for (const key in o.userData) if (!sameVal(o.userData[key], b.userData[key], 0)) (ud || (ud = {}))[key] = toMark(o.userData[key], memo);
+      for (const key in o.userData) if (!sameVal(o.userData[key], b.userData[key], 0)) (ud || (ud = {}))[key] = toMark(o.userData[key], ownNodes, memo, 0, budget);
       for (const key in b.userData) if (!(key in o.userData)) (ud || (ud = {}))[key] = undefined;
       if (ud) { d.ud = ud; any = true; }
       let own = null;
-      for (const key in o) if (key.charCodeAt(0) === 95 && key !== "_rb" && typeof o[key] !== "function" && !sameVal(o[key], b[key], 0)) (own || (own = {}))[key] = toMark(o[key], memo);
+      for (const key in o) if (key.charCodeAt(0) === 95 && key !== "_rb" && typeof o[key] !== "function" && !sameVal(o[key], b[key], 0)) (own || (own = {}))[key] = toMark(o[key], ownNodes, memo, 0, budget);
       if (own) { d.own = own; any = true; }
+      if (budget.overflow) return null;
       if (any) nodes.push(d);
       const kids = o.children;
       for (let i = 0; i < kids.length; i++) if (kids[i]._rb == null) extras.push(k, kids[i]);
@@ -3082,10 +3140,11 @@
       const dl = Object.getOwnPropertyDescriptor(ch, key);
       if (!dl || dl.get || dl.set || typeof dl.value === "function") continue;
       if (key in probe && sameVal(dl.value, probe[key], 0)) continue;
-      (fields || (fields = {}))[key] = toMark(dl.value, memo);
+      (fields || (fields = {}))[key] = toMark(dl.value, ownNodes, memo, 0, budget);
     }
     let rootUd = null;
-    for (const key in ch.group.userData) if (!sameVal(ch.group.userData[key], probe.group.userData[key], 0)) (rootUd || (rootUd = {}))[key] = toMark(ch.group.userData[key], memo);
+    for (const key in ch.group.userData) if (!sameVal(ch.group.userData[key], probe.group.userData[key], 0)) (rootUd || (rootUd = {}))[key] = toMark(ch.group.userData[key], ownNodes, memo, 0, budget);
+    if (budget.overflow) return null;
     return { nodes: nodes, gone: gone, extras: extras, fields: fields, rootUd: rootUd, armOutZ: ch.armOutZ };
   }
   // the diff onto a fresh build (extras are hung by the caller)
@@ -3102,12 +3161,12 @@
       if (d.xf) { const x = d.xf; o.position.set(x[0], x[1], x[2]); o.quaternion.set(x[3], x[4], x[5], x[6]); o.scale.set(x[7], x[8], x[9]); }
       if (d.mi && o.morphTargetInfluences) for (let j = 0; j < d.mi.length && j < o.morphTargetInfluences.length; j++) o.morphTargetInfluences[j] = d.mi[j];
       if (d.name != null) o.name = d.name;
-      if (d.ud) for (const key in d.ud) { if (d.ud[key] === undefined) delete o.userData[key]; else o.userData[key] = fromMark(d.ud[key], map, memo); }
-      if (d.own) for (const key in d.own) o[key] = fromMark(d.own[key], map, memo);
+      if (d.ud) for (const key in d.ud) { if (d.ud[key] === undefined) delete o.userData[key]; else o.userData[key] = fromMark(d.ud[key], map, memo, 0); }
+      if (d.own) for (const key in d.own) o[key] = fromMark(d.own[key], map, memo, 0);
     }
-    if (D.fields) for (const key in D.fields) nc[key] = fromMark(D.fields[key], map, memo);
+    if (D.fields) for (const key in D.fields) nc[key] = fromMark(D.fields[key], map, memo, 0);
     if (D.armOutZ != null) { try { nc.armOutZ = D.armOutZ; } catch (e) {} }
-    if (D.rootUd) for (const key in D.rootUd) nc.group.userData[key] = fromMark(D.rootUd[key], map, memo);
+    if (D.rootUd) for (const key in D.rootUd) nc.group.userData[key] = fromMark(D.rootUd[key], map, memo, 0);
     return map;
   }
   function rigRelease(p) {

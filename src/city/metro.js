@@ -1212,7 +1212,7 @@
     const cam = CBZ.camera, P = CBZ.player;
     const x = cam ? cam.position.x : (P ? P.x : 0), z = cam ? cam.position.z : (P ? P.z : 0);
     const alt = cam ? cam.position.y : 2;
-    const air = alt > 120;
+    const air = !!(alt > 120 && (!CBZ.sight || CBZ.sight().airborne));
     _cx = x; _cz = z;
     // THE NEAR RADIUS is a detail distance (the street fog still sets it:
     // inside it the near tile's awnings, AC boxes and stoops are over a
