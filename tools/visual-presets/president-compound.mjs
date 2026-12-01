@@ -253,6 +253,7 @@ async function stagePresident(input) {
   const audit = (CBZ.presidencyAudit && CBZ.presidencyAudit()) || {};
   const visual = audit.visual || {};
   const o = seq.overlay;
+  if (new URLSearchParams(location.search).get("coverTitle") === "0") o.style.display = "none";
   const side = o.querySelector("[data-side]");
   const name = o.querySelector("[data-name]");
   const focus = o.querySelector("[data-focus]");

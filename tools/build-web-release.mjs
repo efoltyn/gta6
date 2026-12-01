@@ -20,6 +20,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {transform} from 'esbuild';
+import {GAMES,renderPortal} from './portal-view.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -29,24 +30,6 @@ const source=path.resolve(arg('--source',ROOT));
 const output=path.resolve(arg('--out',path.join(ROOT,'dist-web/shark-sim')));
 const portal=has('--portal');
 const thumbs=arg('--thumbs',null);
-
-/* THE CHART. slug = page name; mode = index.html mode lock; page = a standalone
-   page copied as-is. hook = the one line under the title. heavy = a warning on
-   the card, because Gang City builds a 25 km world before it draws a frame. */
-const GAMES=[
-  {slug:'the-isles',        mode:'archipelago', name:'The Isles',        hook:'Five islands. One sea. Every building is for something.', desc:'Five islands kilometres apart on one sea: real shops, banks with vaults, police, hotels, night, and people who react to what they see. Fly or sail between them.'},
-  {slug:'shark-sim',        mode:'sharksim', name:'Shark Sim',          hook:'Eat. Grow. Become the megalodon.', desc:'Become the shark. Hunt, grow, evolve into a megalodon, and survive the orca pod. Play free in your browser.'},
-  {slug:'disaster-survival',mode:'survival', name:'Disaster Survival',  hook:'100 on an island. One disaster. Last one alive.', desc:'A hundred survivors on a procedurally generated island. A tsunami, a volcano, a quake, a wildfire or a nuke. Be the last one standing.'},
-  {slug:'prison-escape',    mode:'escape',   name:'Prison Escape',      hook:'Cell Block Z. Get out.', desc:'Inmate or cop in a working prison: cells, yard, corridors, contraband, guards with tasers. Escape, or keep them in.'},
-  {slug:'gang-city',        mode:'city',     name:'Gang City',          hook:'Turf, gangs, cops. The whole city.', desc:'An open city with gangs, cops, cars, planes and boats. Pick a story and take over.', heavy:true},
-  {slug:'stick-city',       mode:'city', cbz:{STICK_LOOK:true}, name:'Stick City', hook:'Everyone is a stickman. The hat is who you are.', desc:'Gang City as black stick figures: the gangs wear their colours, the cops wear the cap, the general wears the braid. Knock a hat off and wear it.', heavy:true},
-  {slug:'gun-game',        mode:'gungame',  name:'Gun Game',           hook:'Every kill climbs the ladder. The last rung is fists.', desc:'Weapon-ladder deathmatch on picked maps. Every kill climbs the ladder; the final rung is bare fists.'},
-  {slug:'npc-war',          page:'games/battle.html',        name:'NPC War',        hook:'Two armies. Any size. You hold the clock.', desc:'Two armies of any size fight with the city\'s own combat brain while you fly the camera and run the clock.'},
-  {slug:'bomb-survivor',    page:'games/bomb-survivor.html', name:'Bomb Survivor',  hook:'6 v 6 over the real city.', desc:'Six against six, the real island and the real downtown, three minutes each way.'},
-  {slug:'desert-warlord',   page:'games/warlord.html',       name:'Desert Warlord', hook:'Your army. Your dead stay dead.', desc:'The men of NPC War, but they are yours: paid for or frightened into joining, and the ones who die stay dead.'},
-  {slug:'president',        page:'games/president.html',     name:'President',      hook:'One office. The whole world. Stay in power.', desc:'Run a country from one desk: the budget, the bond market, tariffs, wars and elections are one connected world, and every order goes through a person who can refuse it.'},
-  {slug:'bullring',         page:'games/race.html',          name:'Bullring',       hook:'Ten stock cars. A half-mile bowl. Under the lights.', desc:'A night stock car race on a banked concrete short track: ten cars, drafting, contact, and a crowd on every side.'},
-];
 
 if(existsSync(output)&&readdirSync(output).length)throw new Error('Output must be empty; use a fresh release directory');
 mkdirSync(output,{recursive:true});
@@ -78,6 +61,7 @@ async function copyTree(rel){
   const from0=path.join(source,rel); if(!existsSync(from0))return;
   for(const e of readdirSync(from0,{withFileTypes:true})){
     const r=path.join(rel,e.name),from=path.join(source,r),to=path.join(output,r);
+    if(!portal && (r==='assets/portal'||r==='css/portal.css'))continue;
     if(e.name.startsWith('.')||e.name.endsWith('.orig')||e.name.endsWith('.map'))continue;
     if(e.isDirectory()){await copyTree(r);continue;}
     if(!e.isFile())continue;
@@ -136,43 +120,13 @@ if(!portal){
       files.push(rel); thumbFor[g.slug]=rel;
     }
   }
-  const cards=GAMES.map(g=>{
-    const href=g.mode?g.slug+'.html':g.page;
-    const thumb=thumbFor[g.slug]?`<img src="${thumbFor[g.slug]}" alt="${g.name}" loading="lazy">`:`<div class="nothumb">${g.name}</div>`;
-    return `<a class="card" href="${href}">${thumb}<div class="meta"><b>${g.name}</b><span>${g.hook}</span>${g.heavy?'<em>Big world · desktop · 30 s load</em>':''}</div></a>`;
-  }).join('\n');
-  put('index.html',`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Play</title>
-<meta name="description" content="Free browser games, all one engine: Shark Sim, Disaster Survival, Prison Escape, Gang City, Gun Game, NPC War, Bomb Survivor, Desert Warlord, President, Bullring.">
-<link rel="stylesheet" href="css/fonts.css">
-<style>
-:root{color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;background:#0b1622;color:#e8ecf2;font-family:Fredoka,system-ui,sans-serif}
-header{display:flex;align-items:center;gap:16px;padding:14px 24px;background:#0f1d2c;border-bottom:1px solid #1e2f42}
-header b{font-size:22px;letter-spacing:.06em}
-header span{opacity:.6;font-size:13px}
-main{padding:22px 24px 60px;max-width:1500px;margin:0 auto}
-h1{font-size:30px;margin:6px 0 18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:18px 14px}
-.card{display:block;color:inherit;text-decoration:none;border-radius:12px;overflow:hidden;background:#13243a;border:1px solid #1e2f42;transition:transform .12s ease,border-color .12s ease}
-.card:hover{transform:translateY(-3px);border-color:#4da3ff}
-.card img,.card .nothumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#0a1420}
-.card .nothumb{display:flex;align-items:center;justify-content:center;font-weight:700;opacity:.5}
-.meta{padding:10px 12px 12px}
-.meta b{display:block;font-size:16px;margin-bottom:3px}
-.meta span{display:block;font-size:12.5px;opacity:.72;line-height:1.3}
-.meta em{display:block;margin-top:6px;font-size:11px;font-style:normal;color:#ffb27a;letter-spacing:.04em}
-footer{padding:20px 24px;font-size:12px;opacity:.5}
-</style></head>
-<body>
-<header><b>PLAY</b><span>free browser games · one engine · thumbnails are real gameplay</span></header>
-<main><h1>All games</h1><div class="grid">
-${cards}
-</div></main>
-<footer>Every game here is built with three.js and runs in your browser. Nothing to install.</footer>
-</body></html>`);
+  for(const game of GAMES){
+    if(thumbFor[game.slug])continue;
+    const rel='assets/portal/'+game.slug+'.jpg';
+    if(!files.includes(rel))throw new Error('Missing portal photograph: '+rel);
+    thumbFor[game.slug]=rel;
+  }
+  put('index.html',renderPortal(GAMES,thumbFor));
 }
 put('.nojekyll','');
 
