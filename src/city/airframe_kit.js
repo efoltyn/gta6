@@ -545,13 +545,24 @@
       nv += c; ni += ix ? ix.length : c;
       return { g: g, c: c, ix: ix };
     });
-    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), U = new Float32Array(nv * 2);
+    const mob = !!CBZ.isMobileDevice;
+    const P = new Float32Array(nv * 3);
+    const N = mob ? new Int8Array(nv * 3) : new Float32Array(nv * 3);
+    const U = new Float32Array(nv * 2);
     const I = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let vo = 0, io = 0;
     for (const q of parts) {
       const g = q.g;
       P.set(g.attributes.position.array.subarray(0, q.c * 3), vo * 3);
-      N.set(g.attributes.normal.array.subarray(0, q.c * 3), vo * 3);
+      if (mob) {
+        const na = g.attributes.normal.array;
+        const base = vo * 3;
+        for (let k = 0, lim = q.c * 3; k < lim; k++) {
+          N[base + k] = Math.max(-127, Math.min(127, Math.round(na[k] * 127)));
+        }
+      } else {
+        N.set(g.attributes.normal.array.subarray(0, q.c * 3), vo * 3);
+      }
       if (g.attributes.uv) U.set(g.attributes.uv.array.subarray(0, q.c * 2), vo * 2);
       if (q.ix) { for (let k = 0; k < q.ix.length; k++) I[io + k] = q.ix[k] + vo; io += q.ix.length; }
       else { for (let k = 0; k < q.c; k++) I[io + k] = vo + k; io += q.c; }
@@ -560,10 +571,11 @@
     for (const q of parts) q.g.dispose();
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(N, 3, mob));
     out.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     out.setIndex(new THREE.BufferAttribute(I, 1));
     out.computeBoundingBox(); out.computeBoundingSphere();
+    if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal", "uv"]);
     return out;
   }
   // a per-material bucket: put(key, geometry) ... bake() -> {key: geometry}

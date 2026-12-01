@@ -21,7 +21,8 @@
   if (!CBZ || !root || !cv) return;
 
   let ctx = cv.getContext("2d");   // let: helpers retarget onto the offscreen plates
-  const W = cv.width, H = cv.height, PAD = 26;
+  const _phoneScale = CBZ.deviceClass === "phone" ? 0.7 : 1;
+  const W = Math.round(cv.width * _phoneScale), H = Math.round(cv.height * _phoneScale), PAD = Math.round(26 * _phoneScale);
   // the map's own canvas holds pixels only while the map is open, like its
   // plates below (960x620 = 2.3 MB of canvas the phone held for the session)
   function sizeCanvas(open) { const w = open ? W : 1, h = open ? H : 1; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } }

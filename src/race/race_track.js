@@ -56,17 +56,26 @@
      texfree) it paints at once into an ordinary canvas. */
   function ltex(THREE, w, h, paint, wrap, name) {
     const CB = typeof window !== "undefined" ? window.CBZ : null;
+    const isPhone = !!(CB && CB.deviceClass === "phone");
+    const maxSide = isPhone ? 512 : 4096;
+    const sc = Math.max(w, h) > maxSide ? maxSide / Math.max(w, h) : 1;
+    const dw = Math.max(1, Math.round(w * sc)), dh = Math.max(1, Math.round(h * sc));
+    const draw = sc < 1
+      ? function (g) { g.save(); g.scale(dw / w, dh / h); paint(g, { width: w, height: h }); g.restore(); }
+      : function (g, cv) { paint(g, cv); };
     let t = null;
     if (CB && CB.lazyCanvasTexture && typeof document !== "undefined") {
-      t = CB.lazyCanvasTexture(w, h, function (g, cv) { paint(g, cv); }, { name: name || "race-tex" });
+      t = CB.lazyCanvasTexture(dw, dh, draw, { name: name || "race-tex" });
       t.colorSpace = THREE.SRGBColorSpace;
       if (wrap) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 4;
+      t.anisotropy = isPhone ? 1 : 4;
       return t;
     }
-    const cv = canvas(w, h); if (!cv) return null;
-    paint(cv.getContext("2d"), cv);
-    return tex(THREE, cv, wrap);
+    const cv = canvas(dw, dh); if (!cv) return null;
+    draw(cv.getContext("2d"), cv);
+    const out = tex(THREE, cv, wrap);
+    if (out && isPhone) out.anisotropy = 1;
+    return out;
   }
   function rgb(hex) { return [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255]; }
   function css(c) { return "rgb(" + (c[0] * 255 | 0) + "," + (c[1] * 255 | 0) + "," + (c[2] * 255 | 0) + ")"; }
@@ -166,13 +175,29 @@
     }
   };
   Mesher.prototype.geometry = function (THREE) {
+    const CB = typeof window !== "undefined" ? window.CBZ : null;
+    const mob = !!(CB && CB.isMobileDevice);
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.P, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.N, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.C, 3));
-    g.setIndex(this.I);
+    if (mob) {
+      const nArr = new Int8Array(this.N.length);
+      for (let i = 0; i < this.N.length; i++) nArr[i] = Math.max(-127, Math.min(127, Math.round(this.N[i] * 127)));
+      g.setAttribute("normal", new THREE.BufferAttribute(nArr, 3, true));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
+      const cArr = new Uint8Array(this.C.length);
+      for (let i = 0; i < this.C.length; i++) cArr[i] = Math.max(0, Math.min(255, Math.round(this.C[i] * 255)));
+      g.setAttribute("color", new THREE.BufferAttribute(cArr, 3, true));
+      const idx = this.nv <= 65535 ? new Uint16Array(this.I) : new Uint32Array(this.I);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+    } else {
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(this.N, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(this.UV, 2));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(this.C, 3));
+      g.setIndex(this.I);
+    }
     g.computeBoundingSphere();
+    g.computeBoundingBox();
+    if (mob && CB && CB.gpuOnlyAttrs) CB.gpuOnlyAttrs(g, ["normal", "uv", "color"]);
     return g;
   };
 

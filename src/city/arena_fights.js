@@ -211,7 +211,13 @@ var FACE_CLEAR=FIRE_STANDOFF;        // nothing stands closer to the wall than t
 // pretending to be a standard one.
 var STALL_W=2.74, STALL_D=5.49, AISLE_W=7.32;
 
-var arenaRoot=null, venue=null;
+var arenaRoot=null, venue=null, pendingArenaBuild=null;
+function ensureArenaBuilt(){
+  if(!pendingArenaBuild)return false;
+  var fn=pendingArenaBuild; pendingArenaBuild=null;
+  fn();
+  return true;
+}
 // The bowl owns its own structural graph in arena_venue.js. This file keeps a
 // second ledger for the visible fight surfaces it authors, then arenaSupportAudit
 // combines both owners. Without this ledger a green arena audit only proved the
@@ -337,6 +343,7 @@ function eventNow(){
 // ================================================================ THE VENUE
 CBZ.addLandmass(function(city){
   fightRealityData=null; fightSupportCache=null;
+  venue=null; siteInfo=null; pendingArenaBuild=null;
   if(!CFG.ARENA_FIGHTS)return null;
   var root=city.root; arenaRoot=root;
   var _s=771; function rng(){_s=(_s*1103515245+12345)&0x7fffffff;return _s/0x7fffffff;}
@@ -447,6 +454,8 @@ CBZ.addLandmass(function(city){
     dark.push({x:(RAMP_X0+CW_X0)/2,y:CW_Y*0.5,z:CZ+8.1,sx:CW_X0-RAMP_X0,sy:0.34,sz:0.6});
   }
 
+  function buildArenaBody(){
+    if(root!==arenaRoot)return;
   // ---- THE BUILDING (raked bowl, concourse, roof, lights, crowd) ----------
   if(CBZ.arenaVenue&&typeof CBZ.arenaVenue.build==="function"){
     venue=CBZ.arenaVenue.build({
@@ -1445,6 +1454,19 @@ CBZ.addLandmass(function(city){
       }catch(e){}
     }
   }
+  } // end buildArenaBody
+
+  // On phone, Ironjaw Arena sits ~1.15 km from downtown spawn and allocates
+  // ~12.6 MB of InstancedMesh bowl geometry + 42 parked cars. Keep the island,
+  // causeway, map regions, and road record at boot, and build the bowl lazily
+  // when the player comes within 520 m (mirroring island_speedway.js).
+  if(CBZ.deviceClass==="phone"){
+    instBoxes(concrete,mat(0x9aa0aa)); concrete.length=0;
+    instBoxes(dark,mat(0x22262c)); dark.length=0;
+    pendingArenaBuild=buildArenaBody;
+  } else {
+    buildArenaBody();
+  }
 
   // (the ring's fighters, referee, judges and corner men are real people:
   //  games/boxing.js casts them through core/packages.js ctx.npc)
@@ -2168,12 +2190,14 @@ function combineSupportAudits(building,fights){
   return out;
 }
 CBZ.arenaSupportAudit=function(force){
+  ensureArenaBuilt();
   var building=(venue&&typeof venue.supportAudit==="function")
     ?venue.supportAudit(!!force)
     :{available:false,reason:"arena venue/support audit unavailable"};
   return combineSupportAudits(building,CBZ.arenaFightSupportAudit(!!force));
 };
 CBZ.arenaAudit=function(){
+  ensureArenaBuilt();
   var M=(venue&&venue.metrics)||{};
   var cs=(venue&&venue.crowdState)?venue.crowdState():{fill:0,shown:0,total:0};
   var reality=CBZ.arenaSupportAudit(false);
@@ -2245,8 +2269,14 @@ CBZ.onUpdate(40,function(dt){
   if(CBZ.game&&CBZ.game.mode!=="city")return;
   if(!dt||dt>0.5)dt=0.05;
   if(!arenaRoot||!CBZ.player||!CBZ.player.pos)return;
-  if(!promptsWired)wirePrompts();
   var pp=CBZ.player.pos;
+  var dist=Math.hypot(pp.x-CX,pp.z-CZ);
+  if(pendingArenaBuild){
+    if(dist>520)return;
+    if(CBZ.deviceClass==="phone"&&((CBZ.liftPanel&&CBZ.liftPanel.isOpen&&CBZ.liftPanel.isOpen())||(pp.y>40&&!CBZ.player._aircraft)))return;
+    ensureArenaBuilt();
+  }
+  if(!promptsWired)wirePrompts();
   // ---- THE HOUSE: full when a card is on, near-empty when it is dark -------
   if(CFG.ARENA_CROWD_EVENT!==false&&venue&&venue.crowdFill){
     var kind=eventNow();

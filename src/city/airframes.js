@@ -130,17 +130,32 @@
   // ---------------------------------------------------------------------------
   //  THE BUILD CONTEXT — buckets per LOD tier, movers, meta
   // ---------------------------------------------------------------------------
+  // On phones, defer baking the heavy cabin interior + flight deck ("int"/"deck")
+  // until an instance actually approaches within INTERIOR_R (saves ~6+ MB of
+  // hidden JS-only geometry at boot for distant parked airliners).
+  let _tierMode = "all"; // "all" | "ext" | "int"
   function Ctx(id) {
     this.id = id;
     this.b = { all: KT.bucket(), near: KT.bucket(), far: KT.bucket(), int: KT.bucket(), deck: KT.bucket() };
     this.movers = [];
     this.meta = { id: id, doors: {}, gear: [], surfaces: [], props: [], fans: [], rotors: [] };
   }
-  Ctx.prototype.put = function (tier, key, g) { return this.b[tier].put(key, g); };
+  Ctx.prototype.put = function (tier, key, g) {
+    if (_tierMode === "ext" && (tier === "int" || tier === "deck")) {
+      if (g && g.dispose) g.dispose();
+      return g;
+    }
+    if (_tierMode === "int" && tier !== "int" && tier !== "deck") {
+      if (g && g.dispose) g.dispose();
+      return g;
+    }
+    return this.b[tier].put(key, g);
+  };
   Ctx.prototype.finish = function () {
     const root = new THREE.Group();
     root.name = "af:" + this.id;
-    const tiers = ["all", "near", "far", "int", "deck"];
+    const tiers = _tierMode === "ext" ? ["all", "near", "far"]
+      : (_tierMode === "int" ? ["int", "deck"] : ["all", "near", "far", "int", "deck"]);
     for (const t of tiers) {
       const baked = this.b[t].bake();
       let holder = root;
@@ -155,7 +170,9 @@
         holder.add(m);
       }
     }
-    for (const mv of this.movers) root.add(mv);
+    if (_tierMode !== "int") {
+      for (const mv of this.movers) root.add(mv);
+    }
     return { template: root, meta: this.meta };
   };
   // a mover: a Group whose meshes come from per-material bucket
@@ -163,6 +180,13 @@
     const g = new THREE.Group();
     g.name = name;
     Object.assign(g.userData, ud || {});
+    if (_tierMode === "int") {
+      for (const k in parts) {
+        const list = parts[k];
+        if (list) for (let i = 0; i < list.length; i++) if (list[i] && list[i].dispose) list[i].dispose();
+      }
+      return g;
+    }
     for (const k in parts) {
       const geo = KT.merge(parts[k]);
       if (!geo) continue;
@@ -1725,16 +1749,63 @@
   const CACHE = new Map();
   // which flight class playeraircraft.js flies each type as
   const FLIGHT_KIND = { narrowbody: "airliner", widebody: "airliner", bizjet: "privatejet", turboprop: "turboprop", single: "prop" };
+  function buildTemplate(id, mode) {
+    const prev = _tierMode;
+    _tierMode = mode || "all";
+    try {
+      if (id.indexOf("heli-") === 0) return heliTemplate(id.slice(5));
+      if (TYPES[id]) return TYPES[id]();
+      throw new Error("airframes: unknown type " + id);
+    } finally {
+      _tierMode = prev;
+    }
+  }
   function template(id) {
     let t = CACHE.get(id);
     if (!t) {
-      if (id.indexOf("heli-") === 0) t = heliTemplate(id.slice(5));
-      else if (TYPES[id]) t = TYPES[id]();
-      else throw new Error("airframes: unknown type " + id);
+      const lazyInt = CBZ.deviceClass === "phone";
+      t = buildTemplate(id, lazyInt ? "ext" : "all");
+      t.hasInt = !lazyInt;
       t.template.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
       CACHE.set(id, t);
     }
     return t;
+  }
+  function ensureInterior(id) {
+    const T = CACHE.get(id);
+    if (!T || T.hasInt) return;
+    T.hasInt = true;
+    const part = buildTemplate(id, "int");
+    const M = mats();
+    const added = [];
+    while (part.template.children.length) {
+      const ch = part.template.children[0];
+      ch.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
+      T.template.add(ch);
+      added.push(ch);
+    }
+    if (!added.length) return;
+    _live.forEach(function (rig) {
+      if (rig.id !== id || !rig.inner) return;
+      for (let i = 0; i < added.length; i++) {
+        const cl = added[i].clone(true);
+        cl.traverse(function (o) {
+          if (o.isMesh) {
+            const k = o.userData.mk;
+            o.material = M[k] || M.paint;
+            if (o.userData.lod === "int") {
+              o.visible = !!rig.lodInt;
+              rig.int.push(o);
+            }
+          }
+          if (o.name === "af:deck") {
+            rig.deck = o;
+            o.visible = !!rig.lodInt && !rig.deckHidden;
+          }
+        });
+        rig.inner.add(cl);
+      }
+    });
   }
   const _live = new Set();
   // build(type, opts) -> THREE.Group
@@ -1961,6 +2032,7 @@
       }
       if (inside !== rig.lodInt) {
         rig.lodInt = inside;
+        if (inside) ensureInterior(rig.id);
         for (const m of rig.int) m.visible = inside;
         if (rig.deck) rig.deck.visible = inside && !rig.deckHidden;
       }

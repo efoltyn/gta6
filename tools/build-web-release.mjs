@@ -21,6 +21,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {transform} from 'esbuild';
 import {GAMES,renderPortal} from './portal-view.mjs';
+import {pruneHtmlForMode} from './mode-slices.mjs';
 
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const args=process.argv.slice(2);
@@ -38,6 +39,7 @@ const put=(rel,content)=>{const to=path.join(output,rel);mkdirSync(path.dirname(
 
 /* ---- a mode-locked page out of index.html ---- */
 const indexSrc=readFileSync(path.join(source,'index.html'),'utf8');
+const sliceReport={};
 function modePage(game,{home}){
   let html=indexSrc.replace('<title>Gang Life</title>',`<title>${game.name}</title>`);
   // HARNESS TRAP: set the mode before ANY game module, not merely config.js.
@@ -49,11 +51,34 @@ function modePage(game,{home}){
   if(begin<0||end<begin)throw new Error('More Games markup moved; update product packaging');
   html=html.slice(0,begin)+`<div id="modeSelect" class="mode-select" hidden><button class="mode-btn active" type="button" data-mode="${game.mode}">${game.name}</button></div>`+html.slice(end+'</button>\n    </div>'.length);
   html=html.replace(/<!--[^]*?-->/g,'');
+  if(!has('--no-prune')){
+    const res=pruneHtmlForMode(html,game.mode,{sourceRoot:source});
+    html=res.html;
+    sliceReport[game.slug]={mode:game.mode,kept:res.kept.length,dropped:res.dropped.length,keptMB:+(res.keptBytes/1e6).toFixed(2),droppedMB:+(res.droppedBytes/1e6).toFixed(2)};
+    if(home){
+      html=html.replace('</body>',`<a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>\n<style>body.state-playing #portalHome{display:none}</style>\n</body>`);
+    }
+    return {html,kept:new Set(res.kept)};
+  }
   if(home){
     // the portal build may point back at its own chart; the CrazyGames build may not (no cross-promotion)
     html=html.replace('</body>',`<a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>\n<style>body.state-playing #portalHome{display:none}</style>\n</body>`);
   }
-  return html;
+  return {html,kept:null};
+}
+
+let standaloneKeep=null;
+let standalonePage=null;
+let product;
+if(!portal){
+  const mode=arg('--mode','sharksim');
+  // --mode takes a mode or a slug (--mode stick-city: Gang City's mode with the stick switch)
+  const game=GAMES.find(g=>g.slug===mode)||GAMES.find(g=>g.mode===mode);
+  if(!game)throw new Error('Unsupported standalone mode '+mode);
+  product=game.name;
+  const built=modePage(game,{home:false});
+  standalonePage=built.html;
+  standaloneKeep=built.kept;
 }
 
 /* ---- the shared tree, minified in place ---- */
@@ -62,6 +87,7 @@ async function copyTree(rel){
   for(const e of readdirSync(from0,{withFileTypes:true})){
     const r=path.join(rel,e.name),from=path.join(source,r),to=path.join(output,r);
     if(!portal && (r==='assets/portal'||r==='css/portal.css'||r==='assets/catalog'))continue;
+    if(standaloneKeep && r.startsWith('src/') && r.endsWith('.js') && !r.includes('/vendor/') && !standaloneKeep.has(r))continue;
     if(/^assets\/catalog\/contact-sheet-.*\.png$/.test(r))continue;
     if(e.name.startsWith('.')||e.name.endsWith('.orig')||e.name.endsWith('.map'))continue;
     if(e.isDirectory()){await copyTree(r);continue;}
@@ -76,18 +102,12 @@ async function copyTree(rel){
 }
 for(const dir of ['src','css','assets'])await copyTree(dir);
 
-let product;
 if(!portal){
-  const mode=arg('--mode','sharksim');
-  // --mode takes a mode or a slug (--mode stick-city: Gang City's mode with the stick switch)
-  const game=GAMES.find(g=>g.slug===mode)||GAMES.find(g=>g.mode===mode);
-  if(!game)throw new Error('Unsupported standalone mode '+mode);
-  product=game.name;
-  put('index.html',modePage(game,{home:false}));
+  put('index.html',standalonePage);
 }else{
   product='Play';
   for(const g of GAMES){
-    if(g.mode)put(g.slug+'.html',modePage(g,{home:true}));
+    if(g.mode)put(g.slug+'.html',modePage(g,{home:true}).html);
   }
   // the standalone pages resolve the engine as ../src off their own script tag
   await copyTree('games');
@@ -132,7 +152,7 @@ if(!portal){
 put('.nojekyll','');
 
 const entries=files.map(file=>{const b=readFileSync(path.join(output,file));return{file,bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')};});
-const manifest={product,mode:portal?'portal':arg('--mode','sharksim'),sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim(),createdAt:new Date().toISOString(),fileCount:files.length,totalBytes:entries.reduce((n,e)=>n+e.bytes,0),files:entries};
+const manifest={product,mode:portal?'portal':arg('--mode','sharksim'),sourceCommit:execFileSync('git',['rev-parse','HEAD'],{cwd:source,encoding:'utf8'}).trim(),createdAt:new Date().toISOString(),fileCount:files.length,totalBytes:entries.reduce((n,e)=>n+e.bytes,0),slices:sliceReport,files:entries};
 writeFileSync(path.join(output,'release-manifest.json'),JSON.stringify(manifest,null,2));
 console.log(JSON.stringify({...manifest,files:undefined,output},null,2));
 if(!portal&&(manifest.fileCount>1499||manifest.totalBytes>50*1024*1024))throw new Error('Exceeds CrazyGames Basic Launch package limits; do not submit');

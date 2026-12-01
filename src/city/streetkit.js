@@ -361,15 +361,39 @@
   Acc.prototype.q = function (a, b, c, d, nx, ny, nz) { this.t(a, b, c, nx, ny, nz); this.t(a, c, d, nx, ny, nz); };
   Acc.prototype.geo = function (THREE, computeNormals) {
     if (!this.idx.length) return null;
+    const mob = !!CBZ.isMobileDevice;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.pos), 3));
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    if (this.col) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.col), 3));
+    if (this.col) {
+      if (mob) {
+        const cArr = new Uint8Array(this.col.length);
+        for (let i = 0; i < this.col.length; i++) cArr[i] = Math.max(0, Math.min(255, Math.round(this.col[i] * 255)));
+        g.setAttribute("color", new THREE.BufferAttribute(cArr, 3, true));
+      } else {
+        g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.col), 3));
+      }
+    }
     if (this.lane) g.setAttribute("asphaltLane", new THREE.BufferAttribute(new Float32Array(this.lane), 3));
     const n = this.pos.length / 3;
     g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(this.idx) : new Uint16Array(this.idx), 1));
-    if (this.nrm && !computeNormals) g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(this.nrm), 3));
-    else g.computeVertexNormals();
+    if (this.nrm && !computeNormals) {
+      if (mob) {
+        const nArr = new Int8Array(this.nrm.length);
+        for (let i = 0; i < this.nrm.length; i++) nArr[i] = Math.max(-127, Math.min(127, Math.round(this.nrm[i] * 127)));
+        g.setAttribute("normal", new THREE.BufferAttribute(nArr, 3, true));
+      } else {
+        g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(this.nrm), 3));
+      }
+    } else {
+      g.computeVertexNormals();
+      if (mob && g.attributes.normal) {
+        const srcN = g.attributes.normal.array;
+        const nArr = new Int8Array(srcN.length);
+        for (let i = 0; i < srcN.length; i++) nArr[i] = Math.max(-127, Math.min(127, Math.round(srcN[i] * 127)));
+        g.setAttribute("normal", new THREE.BufferAttribute(nArr, 3, true));
+      }
+    }
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   };
@@ -382,7 +406,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = wrap === false ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;      // authored sRGB: decode it
-    try { if (CBZ.renderer && CBZ.renderer.capabilities) t.anisotropy = Math.min(8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
+    try { if (CBZ.renderer && CBZ.renderer.capabilities) t.anisotropy = CBZ.deviceClass === "phone" ? 1 : Math.min(8, CBZ.renderer.capabilities.getMaxAnisotropy()); } catch (e) {}
     return t;
   }
   function lcg(seed) { let s = seed >>> 0; return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -650,6 +674,13 @@
 
     function finish(name, geo, material, opt) {
       if (!geo) return null;
+      if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) {
+        if (opt && opt.decal) {
+          CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
+        } else {
+          CBZ.gpuOnlyAttrs(geo, ["normal", "color", "uv", "asphaltLane"]);
+        }
+      }
       const m = new THREE.Mesh(geo, material);
       m.name = name;
       m.receiveShadow = true; m.castShadow = false;

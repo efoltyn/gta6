@@ -498,6 +498,20 @@
     STAD.infieldCols = myCols.slice(n0);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
+  function disposeStadium() {
+    if (!STAD.group) return;
+    if (STAD.group.parent) STAD.group.parent.remove(STAD.group);
+    try { if (STAD.track && STAD.track.dispose) STAD.track.dispose(); } catch (e) {}
+    try { if (STAD.venue && STAD.venue.dispose) STAD.venue.dispose(); } catch (e) {}
+    if (STAD.infieldCols && STAD.infieldCols.length && CBZ.colliders) {
+      const rem = new Set(STAD.infieldCols);
+      for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (rem.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1);
+      for (let i = myCols.length - 1; i >= 0; i--) if (rem.has(myCols[i])) myCols.splice(i, 1);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+    STAD.group = null; STAD.track = null; STAD.venue = null; STAD.built = null;
+    STAD.shown = false; STAD.infieldCols = [];
+  }
   CBZ.onUpdate(55.5, function (dt) {
     if (!g || g.mode !== "city" || !STAD.root || !RC) return;
     const P = CBZ.player; if (!P || !P.pos) return;
@@ -506,6 +520,10 @@
       if (d > buildR()) return;
       if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return;
       buildStadium();
+    }
+    if (CBZ.deviceClass === "phone" && STAD.group && d > 750) {
+      const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null;
+      if (!rs || !rs.active) { disposeStadium(); return; }
     }
     const show = d < showR();
     STAD.shown = show;

@@ -162,8 +162,79 @@
       });
       return this;
     };
+    function packKitGeo(gg, kind) {
+      if (!gg || gg._cbzKitPacked) return gg;
+      const pa = gg.attributes && gg.attributes.position;
+      if (!pa || !pa.count) return gg;
+      const na = gg.attributes.normal, ca = gg.attributes.color;
+      const needCol = kind !== "glass" && !!ca;
+      const n = pa.count;
+      const posSrc = pa.array;
+      const nrmSrc = na ? na.array : null;
+      const colSrc = (needCol && ca) ? ca.array : null;
+      const colScale = (ca && ca.normalized) ? 1 : 255;
+
+      // Deduplicate non-indexed primitives into indexed Uint16/Uint32 + Int8 normal + Uint8 color;
+      // none of kitMat(kind) use textures, so unused uv is dropped.
+      if (!gg.index && n <= 262140) {
+        const idxArr = new Uint32Array(n);
+        const map = new Map();
+        const uPos = [];
+        const uNrm = [];
+        const uCol = needCol ? [] : null;
+        let unique = 0;
+        for (let i = 0; i < n; i++) {
+          const i3 = i * 3;
+          const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
+          let nx = 0, ny = 127, nz = 0;
+          if (nrmSrc) {
+            nx = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3] * 127)));
+            ny = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 1] * 127)));
+            nz = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 2] * 127)));
+          }
+          let r = 255, g2 = 255, b = 255;
+          if (colSrc) {
+            r = Math.max(0, Math.min(255, Math.round(colSrc[i3] * colScale)));
+            g2 = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale)));
+            b = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale)));
+          }
+          const key = Math.round(x * 1000) + "," + Math.round(y * 1000) + "," + Math.round(z * 1000) + "|" +
+            nx + "," + ny + "," + nz + (needCol ? ("|" + r + "," + g2 + "," + b) : "");
+          let id = map.get(key);
+          if (id === undefined) {
+            id = unique++;
+            map.set(key, id);
+            uPos.push(x, y, z);
+            uNrm.push(nx, ny, nz);
+            if (needCol) uCol.push(r, g2, b);
+          }
+          idxArr[i] = id;
+        }
+        gg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uPos), 3));
+        gg.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uNrm), 3, true));
+        if (needCol) gg.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uCol), 3, true));
+        else if (ca) gg.deleteAttribute("color");
+        if (gg.attributes.uv) gg.deleteAttribute("uv");
+        gg.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
+      } else {
+        if (na && !(na.array instanceof Int8Array)) {
+          const outN = new Int8Array(n * 3);
+          for (let i = 0; i < n * 3; i++) outN[i] = Math.max(-127, Math.min(127, Math.round(nrmSrc[i] * 127)));
+          gg.setAttribute("normal", new THREE.BufferAttribute(outN, 3, true));
+        }
+        if (needCol && !(ca.array instanceof Uint8Array)) {
+          const outC = new Uint8Array(n * 3);
+          for (let i = 0; i < n * 3; i++) outC[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
+          gg.setAttribute("color", new THREE.BufferAttribute(outC, 3, true));
+        } else if (!needCol && ca) gg.deleteAttribute("color");
+        if (gg.attributes.uv) gg.deleteAttribute("uv");
+      }
+      gg._cbzKitPacked = true;
+      return gg;
+    }
     Kit.prototype.build = function (parent) {
       const BGU = THREE.BufferGeometryUtils, out = [];
+      const mob = !!CBZ.isMobileDevice;
       for (const k in this.parts) {
         const list = this.parts[k];
         if (!list || !list.length) continue;
@@ -174,8 +245,9 @@
           if (merged) { for (let i = 0; i < list.length; i++) list[i].dispose(); geos = [merged]; }
         }
         for (let i = 0; i < geos.length; i++) {
-          const gg = geos[i];
+          const gg = mob ? packKitGeo(geos[i], k) : geos[i];
           gg.computeBoundingSphere(); gg.computeBoundingBox();
+          if (mob && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gg, ["normal", "color"]);
           const mesh = new THREE.Mesh(gg, kitMat(k));
           mesh.castShadow = false;
           mesh.receiveShadow = k !== "glass" && k !== "glow";
