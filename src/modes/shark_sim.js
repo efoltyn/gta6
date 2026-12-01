@@ -734,7 +734,7 @@
   // whatever the mover was already turning. That is the same authority this
   // rate carries (0.11 / 0.2 s), spread over the frames it belongs to, which
   // is what the comment at the convergence has always claimed it did.
-  const POD_TURN_RATE = 0.55;        // rad/s
+  const POD_TURN_RATE = 0.38;        // rad/s
   function podRestore() {
     podLocked.length = 0;
     sim._podClose = false;
@@ -805,8 +805,7 @@
     if (sim._podClose && !was && nearest) {
       sim.podShows = (sim.podShows || 0) + 1;
       const x = nearest.pos.x, z = nearest.pos.z;
-      if (CBZ.waterSplashAt) { try { CBZ.waterSplashAt(x, seaYAt(x, z), z, 3.2); } catch (e) {} }
-      if (CBZ.marineSurfaceHit) { try { CBZ.marineSurfaceHit(x, z, 3.4); } catch (e) {} }
+      if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(x, z, 2.4); } catch (e) {} }
       if (CBZ.shake) CBZ.shake(0.32);
       if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: 0.35 }); } catch (e) {} }
     }
@@ -921,7 +920,7 @@
     mountShark();
     if (SDT()) evolveBeat(S1, x, z);
     else {
-      if (CBZ.waterSplashAt) CBZ.waterSplashAt(x, seaYAt(x, z), z, 3.6);
+      if (CBZ.waterRippleAt) CBZ.waterRippleAt(x, z, 2.8);
       if (CBZ.shake) CBZ.shake(0.55);
       if (CBZ.sfx) { try { CBZ.sfx("win", { volume: 0.5 }); } catch (e) {} }
       flash("YOU ARE THE " + next.name,
@@ -970,33 +969,14 @@
          at 0.7 so every rung arrives with real mass, and floor it at 0.32 so
          the megalodon does not erupt out of a marble. */
       sim.grow = {
-        a: S1, t: 0, dur: 0.75, to: to,
+        a: S1, t: 0, dur: 1.15, to: to,
         from: to * Math.max(0.32, Math.min(0.70, from > 0 && own > 0 ? from / own : 0.55)),
       };
-      /* HANDS OFF, MEAL SWELL. city/wildlife_traits.js runs a quarter-second
-         pulse on every mouthful and this ceremony owns group.scale outright for
-         its three quarters of a second; two writers on one Vector3 is the
-         stuck-half-size bug this block's header already warns about. The lock
-         is released in growTick/growClear, i.e. on exactly the paths that hand
-         the scale back. */
       S1._growLock = 1;
       S1._growP = null;
       growWrite(sim.grow, sim.grow.from);
     }
-    const y = seaYAt(x, z);
-    /* The water the new body shoves aside, from its real mass: the body that
-       swells (about 11 kg per cubic metre of length, a shark's density over
-       its own volume) rising through the surface at a few m/s. It was a
-       strength-4.6 hit plus five strength-2.4 hits in a ring 3.4 m out, a
-       sheet of spray thrown far round a fish's last bite. */
-    if (CBZ.waterHit) {
-      const mb = S1 && S1.group && S1.group.userData && S1.group.userData.marineBody;
-      const len = mb ? mb.len * ((S1.group.scale && S1.group.scale.x) || 1) : 4;
-      try { CBZ.waterHit(x, y, z, { kind: "body", mass: Math.max(60, 11 * len * len * len * 0.3), speed: 3.2 }); } catch (e) {}
-    } else if (CBZ.waterSplashAt) {
-      try { CBZ.waterSplashAt(x, y, z, 2.2); } catch (e) {}
-    }
-    if (CBZ.marineSurfaceHit) { try { CBZ.marineSurfaceHit(x, z, 4); } catch (e) {} }
+    if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(x, z, 3.0); } catch (e) {} }
     /* A BEAT, NOT A SLAM. Owner, 2026-08-29: the lens is for what is being
        done TO you; everything else comes almost entirely out. Evolving is the
        biggest thing you do to yourself, so it keeps a jolt — but a third of
@@ -1075,17 +1055,7 @@
     sim.orcas = (sim.orcas || 0) + 1;
     const x = (target && target.pos && target.pos.x) || 0;
     const z = (target && target.pos && target.pos.z) || 0;
-    const y = seaYAt(x, z);
-    if (CBZ.waterSplashAt) {
-      try {
-        CBZ.waterSplashAt(x, y, z, 4.2);
-        for (let i = 0; i < 4; i++) {
-          const ang = (i / 4) * 6.283 + 0.7;
-          CBZ.waterSplashAt(x + Math.cos(ang) * 3.0, y, z + Math.sin(ang) * 3.0, 2.2);
-        }
-      } catch (e) {}
-    }
-    if (CBZ.marineSurfaceHit) { try { CBZ.marineSurfaceHit(x, z, 3.6); } catch (e) {} }
+    if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(x, z, 3.2); } catch (e) {} }
     if (CBZ.shake) CBZ.shake(0.3);
     if (CBZ.doSlowmo) CBZ.doSlowmo(0.38);
     if (CBZ.sfx) { try { CBZ.sfx("win", { volume: 0.45 }); } catch (e) {} }
@@ -1156,8 +1126,7 @@
     // evolveBeat uses for the other end of the ladder.
     if (S) {
       const x = S.pos.x, z = S.pos.z;
-      if (CBZ.waterSplashAt) { try { CBZ.waterSplashAt(x, seaYAt(x, z), z, 3.4); } catch (e) {} }
-      if (CBZ.marineSurfaceHit) { try { CBZ.marineSurfaceHit(x, z, 3); } catch (e) {} }
+      if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(x, z, 2.6); } catch (e) {} }
     }
     growClear();                         // no carcass frozen mid-swell for the replay
     if (CBZ.shake) CBZ.shake(0.8);
@@ -1331,9 +1300,9 @@
      island's survivor count used to sit (a count of FOOD, printed as if it
      were rivals) — score, and the frenzy multiplier while it is live. No
      sentences over the water; the owner's rule stands. */
-  const HUNGER = [1 / 120, 1 / 100, 1 / 90, 1 / 80];   // fraction of max HP burned per second, per form
-  const HUNGER_GRACE = 20;                            // seconds of free swimming at the start of a match
-  const COMBO_WINDOW = 3.5, COMBO_MAX = 8;
+  const HUNGER = [1 / 180, 1 / 155, 1 / 140, 1 / 125]; // fraction of max HP burned per second, per form
+  const HUNGER_GRACE = 24;                            // seconds of free swimming at the start of a match
+  const COMBO_WINDOW = 5.5, COMBO_MAX = 8;
   const POD_GRACE = 45;                               // the pod ignores you while you learn to eat
   const BEST_KEY = "CBZ_SHARK_BEST_V1";
 
@@ -1647,7 +1616,7 @@
       strandedFix(dt);
       sim.biteT -= dt;
       if (sim.biteT <= 0) {
-        sim.biteT = 0.12;
+        sim.biteT = 0.24;
         const pick = CBZ.cityAquaticBiteProbe && CBZ.cityAquaticBiteProbe();
         if (pick && CBZ.cityMountedAnimalAttack) {
           sim.fireN = (sim.fireN || 0) + 1;    // heartbeat: trigger pulls

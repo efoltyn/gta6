@@ -1607,10 +1607,10 @@
   }
 
   function surfaceHit(x, z, power) {
-    if (typeof CBZ.waterSplashAt !== "function") return;
-    let y = 0;
-    if (typeof CBZ.citySeaHeightAt === "function") { try { y = CBZ.citySeaHeightAt(x, z); } catch (e) { y = 0; } }
-    try { CBZ.waterSplashAt(x, y, z, clamp(power, 0.5, 4)); } catch (e) {}
+    const p = clamp(power, 0.5, 4);
+    if (typeof CBZ.waterRippleAt === "function") {
+      try { CBZ.waterRippleAt(x, z, 0.5 + p * 0.45); } catch (e) {}
+    }
   }
 
   // ============================================================

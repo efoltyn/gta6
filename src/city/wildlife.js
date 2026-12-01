@@ -3669,19 +3669,15 @@
   // ============================================================
   const MM = {
     //        cruise = sp.spd x this (m/s)   burst = x cruise   turn/fturn rad/s
-    school:  { cruise: 1.8,  burst: 2.9, turn: 2.4,  fturn: 7.0, acc: 14,  dec: 2.2, tire: 1.6, senseR: 15, gait: 1 },
-    pelagic: { cruise: 2.4,  burst: 1.8, turn: 1.0,  fturn: 2.6, acc: 8,   dec: 1.6, tire: 4.0, senseR: 36, gait: 0 },
-    ambush:  { cruise: 0.65, burst: 5.2, turn: 1.3,  fturn: 4.5, acc: 24,  dec: 3.0, tire: 1.2, senseR: 28, gait: 0 },
-    turtle:  { cruise: 1.5,  burst: 1.9, turn: 0.7,  fturn: 1.5, acc: 2.4, dec: 1.2, tire: 3.0, senseR: 30, gait: 2, period: 2.4 },
-    ray:     { cruise: 1.6,  burst: 3.0, turn: 0.55, fturn: 2.0, acc: 5,   dec: 0.9, tire: 2.6, senseR: 28, gait: 2, period: 3.4 },
-    dolphin: { cruise: 2.8,  burst: 1.8, turn: 1.5,  fturn: 3.0, acc: 7,   dec: 1.8, tire: 7.0, senseR: 55, gait: 0 },
-    whale:   { cruise: 1.6,  burst: 1.3, turn: 0.2,  fturn: 0.35, acc: 0.7, dec: 0.4, tire: 5.0, senseR: 0, gait: 0 },
-    shark:   { cruise: 2.4,  burst: 1.5, turn: 0.55, fturn: 1.3, acc: 3,   dec: 1.0, tire: 3.0, senseR: 45, gait: 0 },
-    // orca: 1.3 x spd 3.4 = 4.4 m/s — a travelling pod's pace (real transit
-    // 2-3 m/s, fast travel 5-6 with porpoising). It was 6 m/s, which put the
-    // matriarch over wildlife_orca.js's 5.2 m/s porpoise threshold, so an
-    // unhurried pod breath-rolled like a sprinting one on every transit.
-    orca:    { cruise: 1.3,  burst: 1.3, turn: 0.45, fturn: 0.8, acc: 2,   dec: 0.8, tire: 5.0, senseR: 0, gait: 0 },
+    school:  { cruise: 1.35, burst: 2.1, turn: 2.0,  fturn: 5.5, acc: 10,  dec: 2.0, tire: 1.6, senseR: 15, gait: 1 },
+    pelagic: { cruise: 1.8,  burst: 1.5, turn: 0.9,  fturn: 2.2, acc: 6,   dec: 1.4, tire: 4.0, senseR: 36, gait: 0 },
+    ambush:  { cruise: 0.55, burst: 3.6, turn: 1.1,  fturn: 3.4, acc: 16,  dec: 2.4, tire: 1.2, senseR: 28, gait: 0 },
+    turtle:  { cruise: 1.3,  burst: 1.7, turn: 0.65, fturn: 1.4, acc: 2.0, dec: 1.1, tire: 3.0, senseR: 30, gait: 2, period: 2.4 },
+    ray:     { cruise: 1.4,  burst: 2.4, turn: 0.5,  fturn: 1.7, acc: 4,   dec: 0.85, tire: 2.6, senseR: 28, gait: 2, period: 3.4 },
+    dolphin: { cruise: 2.0,  burst: 1.45, turn: 1.2, fturn: 2.4, acc: 5,   dec: 1.5, tire: 7.0, senseR: 55, gait: 0 },
+    whale:   { cruise: 1.4,  burst: 1.25, turn: 0.2, fturn: 0.32, acc: 0.6, dec: 0.4, tire: 5.0, senseR: 0, gait: 0 },
+    shark:   { cruise: 1.85, burst: 1.38, turn: 0.48, fturn: 1.1, acc: 2.4, dec: 0.9, tire: 3.0, senseR: 45, gait: 0 },
+    orca:    { cruise: 1.1,  burst: 1.25, turn: 0.4, fturn: 0.72, acc: 1.6, dec: 0.75, tire: 5.0, senseR: 0, gait: 0 },
   };
   const MM_SCAN = 0.25;          // s between threat samples, per herd or loner
 

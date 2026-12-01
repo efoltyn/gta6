@@ -234,9 +234,10 @@
     let victim = null, bestD2 = -1;
     for (let i = 0; i < rigPool.length; i++) {
       const o = rigPool[i].owner;
-      if (!o || o === b || o._aboard) continue;
+      if (!o || o === b) continue;
       if (!o.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(o)) continue;
       const d2 = cam ? (o.pos.x - cam.x) * (o.pos.x - cam.x) + (o.pos.z - cam.z) * (o.pos.z - cam.z) : 0;
+      if (o._aboard && d2 < 55 * 55) continue;
       const score = o.dead ? d2 + 10000 : d2;
       if (score > bestD2) { bestD2 = score; victim = rigPool[i]; }
     }
@@ -347,7 +348,10 @@
       }
       const dx = b.pos.x - camx, dz = b.pos.z - camz;
       const d2 = dx * dx + dz * dz;
-      const pinned = !!(b._aboard || b === specTarget || (!b.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(b)));
+      // Distant boat crews must not hoard all RIG_POOL_MAX slots and starve beach
+      // swimmers near the camera/shark; only active holds/spectate are pinned,
+      // while boat crews compete fairly by real distance.
+      const pinned = !!(b === specTarget || (!b.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(b)));
       if (b.dead) {
         if (!pinned && d2 >= CORPSE_NEAR2) {
           if (b._rigSlot) detachRig(b);
@@ -373,7 +377,7 @@
     // 1) Release rigs from bots outside the top wantN
     for (let i = 0; i < bots.length; i++) {
       const b = bots[i];
-      if (b && b._rigSlot && b._wantRig !== frame && !b._aboard) detachRig(b);
+      if (b && b._rigSlot && b._wantRig !== frame) detachRig(b);
     }
     // 2) Assign pooled rigs to winners that don't yet hold one
     for (let i = 0; i < wantN; i++) {
@@ -2018,8 +2022,8 @@
       const dx = b.pos.x - camx, dz = b.pos.z - camz;
       const dist2 = dx * dx + dz * dz;
       if (b.tag) b.tag.visible = false;                  // identity stays in interaction UI, not over the head
-      // Promote immediately if boarding a craft or actively knocked/grabbed
-      if ((b._aboard || (CBZ.body && CBZ.body.busy(b))) && !b._rigSlot && arenaRoot) ensureBotRig(b, arenaRoot);
+      // Promote immediately if actively knocked/grabbed, or aboard a nearby boat
+      if (((b._aboard && dist2 < 55 * 55) || (CBZ.body && CBZ.body.busy(b))) && !b._rigSlot && arenaRoot) ensureBotRig(b, arenaRoot);
       if (b._rigSlot) setRigShadow(b._rigSlot, shD2 > 0 && dist2 < shD2);
       if (CBZ.body && CBZ.body.busy(b)) { if (b._mv) MV.reset(b._mv, b.pos); continue; }   // thrown / knocked down / held → body owns it
       /* ABOARD A BOAT. world/sea_craft.js owns this body's position and pose

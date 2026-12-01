@@ -51,6 +51,7 @@
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
 
   function fxOn() { return CFG.WATER_V2 !== false; }
+  function sharkNoSpray() { return !!(CBZ.game && CBZ.game.mode === "sharksim"); }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
   let _fxSeed = 0x9E3779B9 >>> 0;
@@ -268,6 +269,7 @@
   // direction (the same volume of water, at the grain real spray has).
   // Ballistic; dies under the live surface.
   function spawnDrop(x, y, z, vx, vy, vz, size, growPerSec, ttl, alpha) {
+    if (sharkNoSpray()) return false;
     if (!pos) return false;
     const cap = budget();
     if (count >= cap) return false;
@@ -292,6 +294,7 @@
   // flies on the same ballistic law as a drop (with the drag a loose mass of
   // spray has), swells as it goes, and falls back into the sea.
   function spawnPuff(x, y, z, vx, vy, vz, size, ttl, alpha) {
+    if (sharkNoSpray()) return false;
     if (!pos || count >= budget()) return false;
     if (!visPass(x, z)) return false;
     put(x, y, z, vx, vy, vz, size, size * 0.35, ttl, alpha, KIND_PUFF, surfY(x, z) - size * 0.3);
@@ -300,6 +303,7 @@
 
   // MIST: a large, very faint soft puff that drifts and fades.
   function spawnMist(x, y, z, vx, vy, vz, size, ttl, alpha) {
+    if (sharkNoSpray()) return false;
     if (!pos || count >= budget()) return false;
     if (!visPass(x, z)) return false;
     put(x, y, z, vx, vy, vz, size, size * 0.6, ttl, alpha, KIND_MIST, -1e9);
@@ -499,7 +503,7 @@
   //   ttl    seconds; it rises through ~a third of it and falls back
   //   alpha  peak opacity
   CBZ.waterCrown = function (o) {
-    if (!o || !fxOn()) return false;
+    if (!o || !fxOn() || sharkNoSpray()) return false;
     buildCrown();
     if (!crownPos) return false;
     // a sheet you are standing inside is not drawn (it would fill the lens);
@@ -1381,6 +1385,12 @@
     sweepDrift(dt);
     sweepAnimals(dt);
     emitRain(dt);
+    if (sharkNoSpray()) {
+      hideAll();
+      if (count > 0) count = 0;
+      if (crownCount > 0) crownClearAll();
+      return;
+    }
     if (!points && !count) { if (crownMesh) { sceneLight(); crownTick(dt); } return; }
     build();
     if (!points || !pos) return;

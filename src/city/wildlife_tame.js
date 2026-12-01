@@ -102,7 +102,7 @@
     (!CBZ.waterEntryPhysicsOn || CBZ.waterEntryPhysicsOn());
   // The one gravity the airborne mount integrates under, shared with the launch
   // solve so "how much air" and "how fast do I leave" can never disagree.
-  const BREACH_G = 17.5;
+  const BREACH_G = 11.0;
   // How far a breaching body comes over onto its flank at the top of the arc.
   // 0.42 rad is 24 degrees — enough that the whole side of the animal turns to
   // the camera, short of the barrel roll that would read as a dolphin trick.
@@ -195,7 +195,7 @@
     if (AQUATIC_RIDES[sp.id]) return AQUATIC_RIDES[sp.id];
     const id = String(sp.id || "aquatic");
     const scale = Math.max(0.25, sp.scale || 1);
-    const cruise = Math.max(5.5, Math.min(16, (sp.spd || 1.5) * 4));
+    const cruise = Math.max(3.2, Math.min(8.5, (sp.spd || 1.5) * 2.05));
     const hunter = !!(sp.bite > 0) || /shark|megalodon|orca|barracuda/.test(id);
     // ---- THE BALLISTIC ARC IS SIZED TO THE BODY, NOT TYPED PER SPECIES ----
     // `breach: id === "dolphin"` was the fake jump. Give every strong swimmer
@@ -222,18 +222,12 @@
       mult: cruise / (((CBZ.TUNE && CBZ.TUNE.walkSpeed) || 6.4)),
       aquatic: true,
       cruise: cruise,
-      sprint: cruise * (id === "dolphin" ? 1.78 : 1.56),
-      turn: Math.max(0.75, 3.8 / (0.65 + scale * 0.55)),
-      // Vertical authority under SHARK_RIDE_DIVE. The old numbers topped a bull
-      // shark out at 4.5 m/s down, which is a lift, not a dive — and a body the
-      // size of a megalodon moving 4.5 m/s down looks becalmed. Sounding is
-      // faster than surfacing for every real fish (gravity is not the only
-      // thing helping, but buoyancy is the thing fighting the climb), so dive
-      // keeps the bigger of the two coefficients.
-      rise: DIVE_ON() ? Math.max(3.6, Math.min(9.5, cruise * 0.48))
-                      : Math.max(3.1, Math.min(6.5, cruise * 0.38)),
-      dive: DIVE_ON() ? Math.max(4.4, Math.min(11.5, cruise * 0.62))
-                      : Math.max(3.5, Math.min(7.2, cruise * 0.42)),
+      sprint: cruise * (id === "dolphin" ? 1.58 : 1.44),
+      turn: Math.max(0.55, 2.2 / (0.65 + scale * 0.55)),
+      rise: DIVE_ON() ? Math.max(2.0, Math.min(5.2, cruise * 0.44))
+                      : Math.max(1.8, Math.min(4.0, cruise * 0.36)),
+      dive: DIVE_ON() ? Math.max(2.4, Math.min(6.2, cruise * 0.54))
+                      : Math.max(2.0, Math.min(4.5, cruise * 0.40)),
       breach: canBreach,
       breachVel: canBreach ? Math.sqrt(2 * BREACH_G * apex) : 0,
       breachApex: canBreach ? apex : 0,
@@ -1694,11 +1688,11 @@
     const g = a && a.group, ud = g && g.userData;
     if (!victim || !ud || !ud.marineBody || !CBZ.marineMouthWorld || !CBZ.ragdollPin) return;
     const at = _hold.at;
-    _hold.v = victim; _hold.a = a; _hold.t = 1.8; _hold.ph = 0;
+    _hold.v = victim; _hold.a = a; _hold.t = 2.4; _hold.ph = 0;
     _hold.k = CBZ.marineClampFor ? CBZ.marineClampFor(a, 0.30) : 0.6;
     try {
       CBZ.ragdollPin(victim, {
-        point: "torso", until: 1.9, stiff: 1,
+        point: "torso", until: 2.5, stiff: 1,
         at: function (out) { if (CBZ.marineMouthWorld(g, "bite", at)) { out.x = at.x; out.y = at.y; out.z = at.z; } },
       });
     } catch (e) {}
@@ -1717,7 +1711,7 @@
     }
     const len = ((h.group.userData.marineBody && h.group.userData.marineBody.len) || 4.5) * ((h.group.scale && h.group.scale.x) || 1);
     const big = Math.sqrt(Math.max(0.4, len / 4.5));
-    _hold.ph += dt * (2.3 / big) * 6.283185307;
+    _hold.ph += dt * (1.25 / big) * 6.283185307;
     ms.on = true;
     ms.yaw = (0.30 / big) * (Math.sin(_hold.ph) + 0.28 * Math.sin(2 * _hold.ph));
     ms.jaw = _hold.k;
@@ -1936,7 +1930,7 @@
     // Ships keep their structural physics owner. Bodies get one brief anchor
     // from this exact contacted surface to the mouth's authored lower seat.
     if (kind !== "ship" && kind !== "ram" && ride.clampT <= 0) beginBiteGrip(a, target, kind);
-    if (CBZ.waterSplashAt) CBZ.waterSplashAt(biteV.x, seaY(biteV.x, biteV.z), biteV.z, Math.min(3.8, 0.7 + scale));
+    if (CBZ.waterRippleAt) CBZ.waterRippleAt(biteV.x, biteV.z, Math.min(2.6, 0.7 + scale * 0.7));
     if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: Math.min(1.2, 0.55 + scale * 0.18) }); } catch (e) {} }
     /* ---- ONE MOUTHFUL, ONE SMALL JOLT ----------------------------------
        This was `min(0.85, 0.18 + scale * 0.18)`: the lens shake GREW with the
@@ -2035,7 +2029,7 @@
 
      ?cfg_BITE_CINEMATIC=0 restores the old instant end-of-bite. */
   const CLAMP_A = 0.18, CLAMP_B = 0.76;   // phase boundaries, as fractions
-  const CLAMP_HZ = 1.15;                  // rolls per second
+  const CLAMP_HZ = 0.62;                  // rolls per second
   function cinematicOn() { return CBZ.CONFIG.BITE_CINEMATIC !== false; }
   /* IS THIS MEAL BIGGER THAN ME. Measured, never a species list: the two
      bodies' own lengths through marine_predation's one measurer, with a raw
@@ -2057,7 +2051,7 @@
   function beginClamp(a, victim) {
     if (!cinematicOn() || ride.clampT > 0 || !victim) return false;
     if (!aboveWeight(a, victim)) return false;
-    const dur = 2.15 + Math.min(0.9, (CBZ.marineBodyLen ? CBZ.marineBodyLen(victim) : 8) * 0.05);
+    const dur = 3.2 + Math.min(1.2, (CBZ.marineBodyLen ? CBZ.marineBodyLen(victim) : 8) * 0.06);
     ride.clampDur = dur; ride.clampT = dur;
     ride.clampVictim = victim; ride.clampBeat = -1;
     victim._jawHeld = a;                     // "somebody else owns this corpse"
@@ -2087,11 +2081,8 @@
     return true;
   }
   function clampSplash(a, j, share, speed) {
-    const y = seaY(j.x, j.z);
-    if (CBZ.waterHit) {
-      try { CBZ.waterHit(j.x, y, j.z, { kind: "body", mass: Math.max(20, bodyKg(a) * share), speed: speed }); } catch (e) {}
-    } else if (CBZ.waterSplashAt) {
-      try { CBZ.waterSplashAt(j.x, y, j.z, Math.sqrt(Math.max(20, bodyKg(a) * share) / 78)); } catch (e) {}
+    if (CBZ.waterRippleAt) {
+      try { CBZ.waterRippleAt(j.x, j.z, Math.min(3.0, 0.7 + Math.cbrt(Math.max(20, bodyKg(a) * share)) * 0.14)); } catch (e) {}
     }
   }
   function endClamp(a) {
@@ -2229,17 +2220,12 @@
     AQUATIC_AUDIT.lastSeatError = 0;
     AQUATIC_AUDIT.lastSeatBelowJaw = 0;
     AQUATIC_AUDIT.lastSeatFrames = 0;
-    ride.attackCd = ride.attackDur + (pick.kind === "ship" ? 0.55 : 0.42);
+    ride.attackCd = ride.attackDur + (pick.kind === "ship" ? 1.1 : 0.90);
     a._atkAnim = 0;
     if (ride.water) {
-      // Lunge TO the meal, not through it. The fixed cruise-fraction burst
-      // overshot anything closer than ~2.5 m: the mouth was already past the
-      // body before the contact window opened, so a point-blank bite whiffed.
-      // pick.d is the real gap — arrive around the shut of the jaws and let
-      // the window land it; with no target, keep the old full-send gape.
       const boost = ride.target
-        ? Math.max((R.cruise || 8) * 0.35, Math.min((R.cruise || 8) * 0.82, pick.d / (R.shipBite ? 0.4 : 0.3)))
-        : (R.cruise || 8) * 0.82;
+        ? Math.max((R.cruise || 5.5) * 0.32, Math.min((R.cruise || 5.5) * 0.92, pick.d / (R.shipBite ? 0.72 : 0.58)))
+        : (R.cruise || 5.5) * 0.85;
       ride.water.v = Math.max(ride.water.v || 0, boost);
     }
     AQUATIC_AUDIT.attacks++;
@@ -2431,10 +2417,10 @@
        swim pose, so the lens holds still while the head works. */
     if (ride.attackHit && ride.attackHitT != null) {
       const ts = Math.max(0, ride.attackT - ride.attackHitT);
-      const env = Math.exp(-ts * 3.2) * Math.min(1, ts * 12);
-      const w = Math.sin(ts * 26.4);                    // ~4.2 Hz
-      ride.attackYaw = w * 0.22 * env;
-      ride.attackRoll += w * 0.14 * env;
+      const env = Math.exp(-ts * 2.0) * Math.min(1, ts * 8);
+      const w = Math.sin(ts * 12.5);                    // ~2.0 Hz heavy saw
+      ride.attackYaw = w * 0.20 * env;
+      ride.attackRoll += w * 0.12 * env;
     }
     // The same normalized production curve now drives mounted and wild jaws.
     // Contact is still geometry-owned above, but no longer collapses the next
@@ -2454,7 +2440,7 @@
          worst in the shark sim, where there is no trigger to pull early and
          the wider acquisition above means more strikes start at range. Keep a
          short beat so the jaw visibly resets, drop the rest of the cooldown. */
-      if (!ride.attackHit) ride.attackCd = Math.min(ride.attackCd, 0.18);
+      if (!ride.attackHit) ride.attackCd = Math.min(ride.attackCd, 0.45);
       endBiteGrip(a); releaseEngulf();
       ride.attackT = 0; ride.target = null; ride.targetKind = null;
       ride.attackHitP = -1; ride.attackHitT = null;
@@ -2652,87 +2638,29 @@
      off the mass and clipped to whatever the pool has spare, so a breach can
      never starve the wakes and the rain it shares a budget with. */
   function breachSheet(x, surf, z, kg, len, up, fx, fz) {
-    if (typeof CBZ.waterEmit !== "function") return 0;
-    const free = typeof CBZ.waterEmitFree === "function" ? CBZ.waterEmitFree() : 90;
-    if (!(free > 4)) return 0;
-    const n = Math.max(6, Math.min(Math.round(free * 0.4),
-      Math.round(12 + Math.cbrt(Math.max(1, kg)) * 3.2)));
-    const r0 = Math.max(0.5, len * 0.22);
-    let made = 0;
-    for (let i = 0; i < n; i++) {
-      const ang = (i / n) * 6.283185307 + fxRand() * 0.7;
-      const rr = r0 * (0.35 + fxRand() * 0.95);
-      const ox = Math.cos(ang) * rr, oz = Math.sin(ang) * rr;
-      // biased along the body's own line: the sheet peels off the flanks and
-      // trails the animal rather than standing up as a symmetric fountain
-      const bx = fx * len * 0.16 * (fxRand() - 0.7);
-      const bz = fz * len * 0.16 * (fxRand() - 0.7);
-      if (CBZ.waterEmit({
-        x: x + ox + bx, y: surf + 0.05 + fxRand() * 0.4, z: z + oz + bz,
-        vx: ox * (1.5 + fxRand() * 1.4) - fx * 1.2,
-        vy: up * (0.32 + fxRand() * 0.62),
-        vz: oz * (1.5 + fxRand() * 1.4) - fz * 1.2,
-        size: 0.12 + Math.min(0.5, len * 0.028) * (0.6 + fxRand()),
-        grow: -0.06, ttl: 0.55 + fxRand() * 0.85, alpha: 0.9,
-      })) made++;
-    }
-    return made;
+    // Fake flying splash pellet curtain removed.
+    return 0;
   }
 
-  /* ONE END OF THE ARC. Fired at the launch and again at the re-entry, with the
-     animal's honest mass and the vertical speed it is actually carrying, so the
-     sea answers a megalodon the way it answers a bus and a bull shark the way
-     it answers a bull shark. Returns the kilograms it reported (0 if the point
-     was not over water at all — a leap that lands on sand is a beaching, and
-     the caller still owes it a thud). */
   function breachCross(a, x, surf, z, speed, exit, len, hx, hz, profile) {
     const kg = bodyKg(a);
     const spd = Math.max(1.5, Math.abs(speed));
-    // Past ~1.4 t the sea stops answering like a diver went in. `vehicle` is
-    // the vocabulary water_impact.js already calibrated at exactly that mass —
-    // a flatter, wider crown with a damped rebound jet, which is what a long
-    // heavy body landing on its side actually makes.
     const kind = kg >= 1400 ? "vehicle" : "body";
-    let fired = false;
-    if (typeof CBZ.waterHit === "function") {
-      try {
-        /* AND WHICH WAY IT WAS GOING. A shark does not fall into the sea, it
-           ARRIVES in it — world/water_impact.js leans the whole event
-           downrange off this, so the crown ploughs, the crest ahead of it is
-           an arc rather than a circle, and the scar drifts with the body
-           instead of being stamped where it first touched. */
-        const opts = {
-          kind: kind, mass: kg, speed: spd, vx: +hx || 0, vz: +hz || 0,
-          src: a || null,
-        };
-        if (!exit && ENTRY_ON() && profile) {
-          opts.coupling = profile.coupling;
-          opts.entry = {
-            quality: profile.quality, area: profile.area,
-            span: len > 0 ? len : bodyLenLive(a),
-            phase: profile.phase || "shoulders",
-          };
-        }
-        fired = !!CBZ.waterHit(x, surf, z, opts);
-      } catch (e) { fired = false; }
-    }
-    if (!fired) {
-      // Not over water (a beaching), or the bus is not in this build. The
-      // legacy call is the fallback and ONLY the fallback.
-      if (typeof CBZ.waterSplashAt === "function") {
-        try { CBZ.waterSplashAt(x, surf, z, Math.min(2.5, 1.1 + Math.cbrt(kg) * 0.09)); } catch (e) {}
-      }
-      return 0;
-    }
     const L = len > 0 ? len : bodyLenLive(a);
-    const heading = a && a.heading != null ? a.heading : 0;
-    // The V2 entry already has a section-by-section curtain. Replaying the old
-    // whole-body breachSheet on top of it would put the canned pop straight
-    // back. Exit still needs the sheet, and the A/B-off path is byte-for-byte
-    // the previous behaviour.
-    const drops = (!exit && ENTRY_ON() && profile) ? 0 : breachSheet(x, surf, z, kg, L,
-      exit ? spd * 0.55 : spd * 0.34, Math.cos(heading), Math.sin(heading));
-    AQUATIC_AUDIT.crossDrops += drops;
+    // Clean water-surface ring/impulse only (no flying splash pellets or cone crown).
+    if (typeof CBZ.waterRippleAt === "function") {
+      try { CBZ.waterRippleAt(x, z, Math.max(0.8, L * 0.45)); } catch (e) {}
+    }
+    if (typeof CBZ.waterSurfaceImpulse === "function") {
+      try {
+        CBZ.waterSurfaceImpulse(x, z, {
+          amplitude: Math.min(0.42, 0.06 + Math.cbrt(Math.max(1, kg)) * 0.015 * Math.min(2, spd * 0.18)),
+          radius: Math.max(0.5, L * 0.25),
+          speed: 2.2 + Math.min(3.5, spd * 0.2),
+          life: 1.4 + L * 0.04,
+        });
+      } catch (e) {}
+    }
     AQUATIC_AUDIT.lastEntryKind = kind;
     if (!exit) {
       AQUATIC_AUDIT.lastEntryKg = Math.round(kg);
@@ -2885,24 +2813,7 @@
      wetted section and added-mass derivative peak, own the crown later. */
   function wlNoseCut(o, p, profile, len) {
     if (!ENTRY_ON()) return 0;
-    let made = 0;
-    const free = typeof CBZ.waterEmitFree === "function" ? CBZ.waterEmitFree() : 50;
-    if (typeof CBZ.waterEmit === "function" && free > 3) {
-      const n = Math.max(3, Math.min(10, Math.round(3 + Math.cbrt(Math.max(1, len)) * 2)));
-      const h = +o.heading || 0, sx = -Math.sin(h), sz = Math.cos(h);
-      for (let i = 0; i < n; i++) {
-        const side = fxRand() < 0.5 ? -1 : 1;
-        const out = (0.25 + fxRand() * 0.8) * (0.35 + profile.area * 0.8);
-        if (CBZ.waterEmit({
-          x: p.x + sx * side * fxRand() * 0.16, y: p.y + 0.025,
-          z: p.z + sz * side * fxRand() * 0.16,
-          vx: sx * side * out + (+o.vx || 0) * 0.08,
-          vy: 0.8 + fxRand() * (1.2 + profile.area * 2.2),
-          vz: sz * side * out + (+o.vz || 0) * 0.08,
-          size: 0.07 + fxRand() * 0.09, grow: -0.035,
-          ttl: 0.32 + fxRand() * 0.35, alpha: 0.82,
-        })) made++;
-      }
+    if (typeof CBZ.waterEmit === "function") {
       CBZ.waterEmit({ x: p.x, y: p.y, z: p.z, size: 0.16 + len * 0.008,
         grow: 0.7 + profile.area, ttl: 0.55, ring: true, ride: true, alpha: 0.54 });
     }
@@ -2914,65 +2825,18 @@
       }); } catch (e) {}
     }
     AQUATIC_AUDIT.entryNoseCuts++;
-    AQUATIC_AUDIT.crossDrops += made;
-    return made;
+    return 0;
   }
   const _wlNose = { x: 0, y: 0, z: 0 }, _wlTail = { x: 0, y: 0, z: 0 }, _wlCut = { x: 0, y: 0, z: 0 };
   const _wlEntryProfile = {};
 
-  /* THE ZIPPER. Spray thrown from the point where the surface actually cuts the
-     body, perpendicular to the body's own line, for as long as the cut exists.
-     `girth` tapers to nothing at both ends (a nose and a tail displace almost
-     nothing; the shoulders displace everything), which is what makes the
-     curtain SWELL as the thick part of the animal goes through and die away as
-     the tail follows it. Sized against the pool's spare slots exactly like
-     breachSheet, so a breach can never starve the wakes and the rain. */
   function wlCurtain(st, o, cut, s, speed, girth, dt, profile) {
-    if (typeof CBZ.waterEmit !== "function") return 0;
-    const free = typeof CBZ.waterEmitFree === "function" ? CBZ.waterEmitFree() : 90;
-    if (!(free > 6)) return 0;
-    /* rate: metres of body going through the surface per second, times how fat
-       it is there. ABS, and that is not tidiness — `speed` is signed (negative
-       coming down) and the first cut fed the signed value straight into the
-       accumulator, so it ran BACKWARDS on every entry and floor() never reached
-       one. The curtain worked on the way out and was silent on the way in,
-       which is the half anybody was going to look at. */
+    // Surface wake stamp only — no airborne splash pellets.
     const area = profile ? Math.max(0.06, Math.min(1, +profile.area || 0)) : 0.58;
-    const sheet = profile ? (0.48 + area * 1.12) : 1;
-    const rate = Math.min(140, Math.abs(speed) * girth * 5.5 * sheet);
-    st.cAcc = (st.cAcc || 0) + rate * dt;
-    let n = Math.floor(st.cAcc);
-    if (n <= 0) return 0;
-    st.cAcc -= n;
-    n = Math.min(n, Math.max(1, Math.round(free * 0.35)), 14);
-    // the body's own line, and the two directions square to it
-    const cp = Math.cos(o.pitch || 0);
-    const fx = Math.cos(o.heading || 0) * cp, fz = Math.sin(o.heading || 0) * cp;
-    const sxx = -Math.sin(o.heading || 0), szz = Math.cos(o.heading || 0);
-    const up = speed > 0 ? 1 : -1;                 // coming OUT throws up harder
-    let made = 0;
-    for (let i = 0; i < n; i++) {
-      const side = (fxRand() < 0.5 ? -1 : 1);
-      const off = girth * (0.28 + fxRand() * (0.48 + area * 0.72)) * side;
-      const along = (fxRand() - 0.5) * girth * 0.8;
-      if (CBZ.waterEmit({
-        x: cut.x + sxx * off + fx * along,
-        y: cut.y + 0.04 + fxRand() * 0.22,
-        z: cut.z + szz * off + fz * along,
-        // out and up off the flank, and CARRIED by the body — the sheet trails
-        // the animal instead of standing still in the water it came from
-        vx: sxx * side * (0.8 + fxRand() * (1.1 + area * 2.0)) + (o.vx || 0) * 0.22,
-        vy: (0.75 + fxRand() * (1.35 + area * 2.2)) * (up > 0 ? 1.35 : 0.8) + Math.abs(speed) * (0.08 + area * 0.13),
-        vz: szz * side * (0.8 + fxRand() * (1.1 + area * 2.0)) + (o.vz || 0) * 0.22,
-        size: 0.08 + Math.min(0.48, girth * (0.09 + area * 0.11)) * (0.55 + fxRand()),
-        grow: -0.05, ttl: 0.45 + fxRand() * 0.8, alpha: 0.92,
-      })) made++;
-    }
-    // and the water it leaves lying on the surface, at the cut, riding the swell
     if (st.cRing == null) st.cRing = 0;
     st.cRing -= dt;
-    if (st.cRing <= 0) {
-      st.cRing = 0.07;
+    if (st.cRing <= 0 && typeof CBZ.waterEmit === "function") {
+      st.cRing = 0.09;
       CBZ.waterEmit({
         x: cut.x, y: 0, z: cut.z, ride: true,
         size: Math.max(0.28, girth * (0.75 + area * 1.2)),
@@ -2980,30 +2844,11 @@
         ttl: 0.7 + girth * 0.22, alpha: 0.42,
       });
     }
-    AQUATIC_AUDIT.crossDrops += made;
-    return made;
+    return 0;
   }
 
-  /* THE TAIL FLICK. Not a second breachCross — the sea has already been told
-     the animal's mass once per crossing and telling it twice would double every
-     splash. This is the visual coda: a compact burst where the tail goes
-     through, thrown the way the tail is moving. */
   function wlFlick(o, p, speed, len) {
     if (typeof CBZ.waterEmit !== "function") return;
-    const free = typeof CBZ.waterEmitFree === "function" ? CBZ.waterEmitFree() : 60;
-    const n = Math.max(3, Math.min(Math.round(free * 0.2), Math.round(4 + len * 0.9)));
-    for (let i = 0; i < n; i++) {
-      const a = fxRand() * 6.283185307;
-      const r = 0.2 + fxRand() * len * 0.09;
-      CBZ.waterEmit({
-        x: p.x + Math.cos(a) * r, y: p.y + 0.05, z: p.z + Math.sin(a) * r,
-        vx: Math.cos(a) * (1.2 + fxRand() * 2.2),
-        vy: 1.6 + fxRand() * 3.4 + Math.abs(speed) * 0.22,
-        vz: Math.sin(a) * (1.2 + fxRand() * 2.2),
-        size: 0.10 + fxRand() * (0.08 + len * 0.012), grow: -0.03,
-        ttl: 0.5 + fxRand() * 0.6, alpha: 0.9,
-      });
-    }
     CBZ.waterEmit({
       x: p.x, y: 0, z: p.z, ride: true, ring: true,
       size: Math.max(0.4, len * 0.10), grow: Math.max(1.2, len * 0.16),
@@ -3222,50 +3067,8 @@
      in the first fraction of a second after the exit, a thin drizzle by the top.
      `o` is a caller-owned scratch object, so this allocates nothing. */
   function breachShed(o) {
-    if (typeof CBZ.waterEmit !== "function") return 0;
-    const dt = +o.dt || 0;
-    if (!(dt > 0)) return 0;
-    const len = Math.max(0.6, +o.len || 3);
-    /* RATE: bigger animals carry more water, and the sheet thins as it drains.
-       MEASURED and then raised: the first cut shed 18 droplets over a 1.2 s arc
-       off a five-metre body, which at any real viewing distance is nothing at
-       all — a shark that leaves the sea has a skin's worth of water on it and
-       it comes off in the first half second. ~45 over the same arc reads as a
-       body that was underwater a moment ago. The per-frame cap and the pool
-       share below still keep it from eating the wakes' budget. */
-    const wet = Math.max(0, Math.min(1, 1 - (+o.airT || 0) / Math.max(0.35, (+o.airTotal || 1) * 0.85)));
-    const rate = (16 + len * 8.5) * (0.22 + wet * 1.05);
-    o.acc = (+o.acc || 0) + rate * dt;
-    let n = Math.floor(o.acc);
-    if (n <= 0) return 0;
-    o.acc -= n;
-    const free = typeof CBZ.waterEmitFree === "function" ? CBZ.waterEmitFree() : 90;
-    if (free < 3) { o.acc = 0; return 0; }
-    n = Math.min(n, 8, Math.max(1, Math.round(free * 0.25)));
-    const h = +o.heading || 0, p = +o.pitch || 0;
-    const ch = Math.cos(p), sh = Math.sin(p);
-    const ax = Math.cos(h) * ch, ay = sh, az = Math.sin(h) * ch;   // the body's own axis
-    const nx = -Math.sin(h), nz = Math.cos(h);                     // and its beam
-    let made = 0;
-    for (let i = 0; i < n; i++) {
-      // -0.5 at the nose .. +0.5 at the tail, biased aft (that is where the
-      // water actually leaves a fish)
-      const u = (fxRand() * 0.55 + fxRand() * 0.55) - 0.42;
-      const s = u * len;
-      const side = (fxRand() - 0.5) * len * 0.16;
-      if (CBZ.waterEmit({
-        x: (+o.x || 0) + ax * s + nx * side,
-        y: (+o.y || 0) + ay * s + (fxRand() - 0.45) * len * 0.07,
-        z: (+o.z || 0) + az * s + nz * side,
-        vx: (+o.vx || 0) * 0.55 + nx * side * 2.2 + (fxRand() - 0.5) * 1.1,
-        vy: (+o.vy || 0) * 0.42 - 0.6 - fxRand() * 1.1,
-        vz: (+o.vz || 0) * 0.55 + nz * side * 2.2 + (fxRand() - 0.5) * 1.1,
-        size: 0.085 + Math.min(0.34, len * 0.019) * (0.5 + fxRand()),
-        grow: -0.07, ttl: 0.42 + fxRand() * 0.7, alpha: 0.82,
-      })) made++;
-    }
-    AQUATIC_AUDIT.trailDrops += made;
-    return made;
+    // Fake flying droplet trail removed.
+    return 0;
   }
   CBZ.marineBreachShed = breachShed;
 
@@ -3327,7 +3130,7 @@
       ? ride.target : null;
     if (biteTgt && !(W.airborne && ENTRY_ON())) {
       const wantB = Math.atan2(biteTgt.pos.z - P.pos.z, biteTgt.pos.x - P.pos.x);
-      const seek = Math.max(R.turn || 2.2, 2.2) * 1.7 * fdt;
+      const seek = Math.max(R.turn || 1.6, 1.5) * 1.25 * fdt;
       let db = shortestAngle(wantB - ride.head);
       if (db > seek) db = seek; else if (db < -seek) db = -seek;
       ride.head += db;
@@ -3335,17 +3138,9 @@
     const sprint = !blockedInput && !!keys.shift && len > 0.001 && (P.stamina == null || P.stamina > 0);
     const wantSpeed = len > 0.001 ? (sprint ? R.sprint : R.cruise) : 0;
     if (W.airborne) {
-      /* THERE IS NOTHING TO PUSH AGAINST. This accelerator is a tail beating
-         WATER, and it ran unconditionally — so the launch's conversion of the
-         charge into climb was undone in half a second while the animal was
-         metres above the sea. MEASURED (bull shark, seed 90210): the launch cut
-         the forward speed to 8.8 m/s and by the entry frame it was back at
-         16.85, which took the flight path from 50 degrees down to 28 and turned
-         the leap back into a skip. In the air the body keeps exactly what it
-         left with, less a whisper of drag. */
       W.v *= Math.exp(-0.25 * fdt);
     } else {
-      const accel = wantSpeed > W.v ? 8.5 + R.cruise * 0.7 : 5.5 + R.cruise * 0.35;
+      const accel = wantSpeed > W.v ? 3.8 + R.cruise * 0.42 : 2.6 + R.cruise * 0.25;
       const dv = Math.max(-accel * fdt, Math.min(accel * fdt, wantSpeed - W.v));
       W.v = Math.max(0, W.v + dv);
     }
@@ -3522,7 +3317,7 @@
           W.vy = -Math.min(3.8 + bodyScale * 2.4, Math.max(1.8, fall * 0.34));
           W.v *= 0.78;
         }
-        W.breachCd = 1.15;
+        W.breachCd = 1.6;
         AQUATIC_AUDIT.reentries++;
         AQUATIC_AUDIT.lastApex = +(W.airPeak || 0).toFixed(2);
         AQUATIC_AUDIT.lastAirT = +(W.airT || 0).toFixed(2);
@@ -3711,15 +3506,14 @@
        swimming body too — that side-to-side working is the escape. */
     if (aground) {
       W.thrashT = (W.thrashT || 0) + fdt;
-      if (W.thrashT > 0.34 && W.v > 0.12) {
+      if (W.thrashT > 0.55 && W.v > 0.12) {
         W.thrashT = 0;
-        if (CBZ.marineSurfaceHit) { try { CBZ.marineSurfaceHit(P.pos.x, P.pos.z, 1.1 + bodyScale * 0.5); } catch (e) {} }
-        else if (CBZ.waterSplashAt) CBZ.waterSplashAt(P.pos.x, surf, P.pos.z, 1.0 + bodyScale * 0.6);
+        if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(P.pos.x, P.pos.z, 0.9 + bodyScale * 0.4); } catch (e) {} }
       }
       W.roll = Math.max(-0.5, Math.min(0.5,
-        Math.sin((W.groundT || 0) * 6.4) * 0.34 * Math.min(1, 0.25 + W.v)));
+        Math.sin((W.groundT || 0) * 3.8) * 0.34 * Math.min(1, 0.25 + W.v)));
       // a stranded body flexes whole, head to tail, against the sand
-      a._swimCurl = Math.sin((W.groundT || 0) * 6.4 + 1.2) * 0.6;
+      a._swimCurl = Math.sin((W.groundT || 0) * 3.8 + 1.2) * 0.6;
       W.lastHead = ride.head;
     } else if (W.airborne) {
       /* HANDS OFF THE ROLL IN THE AIR. The turn-roll below is a bank into a
