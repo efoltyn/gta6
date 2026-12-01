@@ -61,6 +61,9 @@
     Batteries:       { value: 5,  tag: "goods" },
     Newspaper:       { value: 2,  tag: "goods" },
     "Duct Tape":     { value: 6,  tag: "goods" },
+    // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
+    "Zip Ties":      { value: 4,  tag: "goods" },
+    Handcuffs:       { value: 30, tag: "goods" },
     "Motor Oil":     { value: 9,  tag: "goods" },
     "Gas Can":       { value: 25, tag: "goods", fuel: 10 },
     // --- weapons ---
@@ -407,7 +410,7 @@
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
-    hardware:    ["Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Power Drill", "Toolbox", "Hatchet",
+    hardware:    ["Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
                   "Pickaxe", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],

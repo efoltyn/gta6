@@ -953,20 +953,52 @@
   // words, NEVER the target's name (the card title already says it once).
   // "Zip Marcus's wrists" under a card titled Marcus was the canonical bug
   // (sighted on the airliner crew card, which rides these very options).
+  /* WHAT YOU TIE HIM WITH. Cuff was on every beaten man for anyone, with
+     nothing in your pockets to do it with (owner 2026-12-01: "there's a cuff
+     option when you don't even have handcuffs"). Now the verb is the thing
+     you carry: an officer of the department (or the President's detail)
+     has cuffs on the belt, anyone else needs Handcuffs, Zip Ties (hardware
+     store) or Duct Tape in his pockets. Ties and tape are used up; cuffs
+     are not. Nothing to tie him with: no verb. */
+  function policeMan() {
+    const F = CBZ.factions;
+    try { if (F && F.isMember && F.isMember("police")) return true; } catch (e) {}
+    const Pz = CBZ.presidency;
+    try { return !!(Pz && typeof Pz.seat === "function" && Pz.seat()); } catch (e) { return false; }
+  }
+  function binding(ctx) {
+    const inv = (ctx && ctx.items) || g.cityInv || {};
+    if (policeMan() || (inv.Handcuffs | 0) > 0) return "Handcuffs";
+    if ((inv["Zip Ties"] | 0) > 0) return "Zip Ties";
+    if ((inv["Duct Tape"] | 0) > 0) return "Duct Tape";
+    return null;
+  }
+  const BIND_WORD = { Handcuffs: "Cuff", "Zip Ties": "Zip-tie", "Duct Tape": "Tape up" };
+  function bindLabel(p, ctx) { return BIND_WORD[binding(ctx)] || "Cuff"; }
+  // the ties or the tape go round his wrists and stay there
+  function useBinding() {
+    const b = binding(null);
+    if (b === "Zip Ties" || b === "Duct Tape") {
+      const inv = g.cityInv || {};
+      inv[b] = Math.max(0, (inv[b] | 0) - 1);
+      if (!inv[b]) delete inv[b];
+    }
+    return !!b;
+  }
   I.register("ped", {
     id: "rs-cuff-gp", slot: "e", prio: 80, needsGunDrawn: true, bad: true,
-    canShow: (p) => cuffablePed(p) && subdued(p),
-    label: "Cuff",
-    onSelect: (p) => cuff(p),
+    canShow: (p, ctx) => !!binding(ctx) && cuffablePed(p) && subdued(p),
+    label: bindLabel,
+    onSelect: (p) => { if (useBinding()) cuff(p); },
   });
   I.register("ped", {
     id: "rs-cuff", slot: "e", prio: 80, bad: true,
     // a downed/broken man reads "Cuff" on E; the hands (hold E) are the
     // other record on the same key, no loose-boolean cross-gating (the
     // framework bug this file exists to avoid).
-    canShow: (p, ctx) => !ctx.gunDrawn && cuffablePed(p) && subdued(p),
-    label: "Cuff",
-    onSelect: (p) => cuff(p),
+    canShow: (p, ctx) => !ctx.gunDrawn && !!binding(ctx) && cuffablePed(p) && subdued(p),
+    label: bindLabel,
+    onSelect: (p) => { if (useBinding()) cuff(p); },
   });
 
   // ---- THE HANDS ON THE STREET (the one grab: systems/handverbs.js) ----------
@@ -1000,10 +1032,10 @@
   });
   I.register("pedheld", {
     id: "rs-hand-cuff", slot: "e", hold: true, prio: 90, bad: true,
-    canShow: (p) => { const H = heldNow(); return !!(H && H.kind === "hold") && st(p) === "grappled" && p.restraint.t >= WEAR_T; },
-    label: "Cuff",
+    canShow: (p, ctx) => { const H = heldNow(); return !!(H && H.kind === "hold") && !!binding(ctx) && st(p) === "grappled" && p.restraint.t >= WEAR_T; },
+    label: bindLabel,
     // the collar grip lets go and the cuff turns him (CBZ.verbs.cuff)
-    onSelect: (p) => { if (st(p) === "grappled") { p.restraint = null; untrack(p); if (p === handPed) handPed = null; cuff(p); } },
+    onSelect: (p) => { if (st(p) === "grappled" && useBinding()) { p.restraint = null; untrack(p); if (p === handPed) handPed = null; cuff(p); } },
   });
   I.register("pedheld", {
     id: "rs-hand-throw", wheel: true, prio: 80, bad: true,
@@ -1044,8 +1076,10 @@
   // the back (Stuff in) and it takes him away (city/custody.js)
   I.register("ped", {
     id: "rs-call-unit", slot: "j", prio: 84,
+    // (only a man with a radio and a department behind it: an officer, or the
+    // President's detail. A gangster with a man in tape has nobody to call.)
     canShow: (p, ctx) => (st(p) === "cuffed" || st(p) === "escorted") && p.restraint.by === "player" && !ctx.driving &&
-      !!(CBZ.custody && CBZ.custody.take) && !CBZ.custody.jobOf(p),
+      policeMan() && !!(CBZ.custody && CBZ.custody.take) && !CBZ.custody.jobOf(p),
     label: "Radio in",
     onSelect: (p) => {
       const pres = !!(CBZ.presidency && CBZ.presidency.seat && CBZ.presidency.seat());
