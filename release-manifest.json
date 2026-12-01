@@ -1,10 +1,61 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "69892964204a679854284fec127eaa3a1b38bd4d",
-  "createdAt": "2026-12-01T18:42:49.622Z",
+  "sourceCommit": "3be737461f950bd6c54477831a31079881f7a450",
+  "createdAt": "2026-12-01T22:29:05.105Z",
   "fileCount": 1892,
-  "totalBytes": 100704086,
+  "totalBytes": 100589120,
+  "slices": {
+    "the-isles": {
+      "mode": "archipelago",
+      "kept": 614,
+      "dropped": 191,
+      "keptMB": 34.11,
+      "droppedMB": 12.82
+    },
+    "shark-sim": {
+      "mode": "sharksim",
+      "kept": 373,
+      "dropped": 432,
+      "keptMB": 20.47,
+      "droppedMB": 26.46
+    },
+    "disaster-survival": {
+      "mode": "survival",
+      "kept": 284,
+      "dropped": 521,
+      "keptMB": 18.95,
+      "droppedMB": 27.98
+    },
+    "prison-escape": {
+      "mode": "escape",
+      "kept": 394,
+      "dropped": 411,
+      "keptMB": 23.04,
+      "droppedMB": 23.89
+    },
+    "gang-city": {
+      "mode": "city",
+      "kept": 759,
+      "dropped": 46,
+      "keptMB": 43.81,
+      "droppedMB": 3.13
+    },
+    "stick-city": {
+      "mode": "city",
+      "kept": 759,
+      "dropped": 46,
+      "keptMB": 43.81,
+      "droppedMB": 3.13
+    },
+    "gun-game": {
+      "mode": "gungame",
+      "kept": 418,
+      "dropped": 387,
+      "keptMB": 22.39,
+      "droppedMB": 24.55
+    }
+  },
   "files": [
     {
       "file": "src/battle/ai/morale.js",
@@ -383,13 +434,13 @@
     },
     {
       "file": "src/city/airframe_kit.js",
-      "bytes": 14516,
-      "sha256": "a7b6ba4d46059917b9428b26d4adbd473567e9783a272a6b1309d7a324c015c3"
+      "bytes": 14781,
+      "sha256": "41fc1e8aca1efcc0ac7b3dcf19a9e9e89d8450e883ae351d95c0219cdc56f3cc"
     },
     {
       "file": "src/city/airframes.js",
-      "bytes": 76305,
-      "sha256": "2317d65ed519c9e632bdc2cc22c26df76857a7bf64ce7ee4afb87f55eee51e3c"
+      "bytes": 77617,
+      "sha256": "23c490367a4bfcf9349b09d3972799e6553d0ef8f1be499d25fbb17f1b369566"
     },
     {
       "file": "src/city/airport_capeharbor.js",
@@ -428,8 +479,8 @@
     },
     {
       "file": "src/city/arena_fights.js",
-      "bytes": 54106,
-      "sha256": "5310ee4e6be8e7a316f4f269523c54385ad7c06f3d59bf682ae26a25e56d9eb4"
+      "bytes": 54778,
+      "sha256": "8b23c2dda3a5f65332d217af74ea9190880913fe35153e3fd9e72e1f56419dc9"
     },
     {
       "file": "src/city/arena_venue.js",
@@ -1253,8 +1304,8 @@
     },
     {
       "file": "src/city/gunstore.js",
-      "bytes": 76536,
-      "sha256": "3f646035dfe998bece945eff738263deed033b3c9b2e6bcc06e21edefc7339d2"
+      "bytes": 78855,
+      "sha256": "b695cdcc033aef1e9ad48f948692761ad7e8e6033403425793057cf51bc4fd87"
     },
     {
       "file": "src/city/highwaynet.js",
@@ -1398,8 +1449,8 @@
     },
     {
       "file": "src/city/island_speedway.js",
-      "bytes": 23648,
-      "sha256": "44feb76d821a81688451f92c1513ea9ab8752402223df063e88de929b0688090"
+      "bytes": 24444,
+      "sha256": "448591f901726d1ec7c4570224487b511b1ba0f1316214d39637e4522f0b7ca6"
     },
     {
       "file": "src/city/islandmoney.js",
@@ -2008,8 +2059,8 @@
     },
     {
       "file": "src/city/streetkit.js",
-      "bytes": 38512,
-      "sha256": "78b29e1a49b69c324bdcc055a156dda80fb03a3aab149aeafc6236639c60c7c9"
+      "bytes": 39435,
+      "sha256": "364f7a8fa9e77d19613c11cc5f0840a95fc8e2a2b6ac92bba435d319288a847d"
     },
     {
       "file": "src/city/streetlife.js",
@@ -2719,7 +2770,7 @@
     {
       "file": "src/lab/deps.json",
       "bytes": 377989,
-      "sha256": "ea15540965b0c5146e8de11821b355f205d2b2e04e3ca6e841819ef1a0078e46"
+      "sha256": "5639a1fe9d1c71d307bd0fd1365b550bcb12932771ebb9b0f603440466861937"
     },
     {
       "file": "src/lab/ingredients/building.js",
@@ -3113,8 +3164,8 @@
     },
     {
       "file": "src/race/race_track.js",
-      "bytes": 30867,
-      "sha256": "ea60e7fadd06a6f825cf42912caff33479a9debcc6f1cf140d08d1f45f765d2f"
+      "bytes": 31957,
+      "sha256": "fbe690f05181c733bb9618073a5fbfbd0f1b337ad54f621881f686cb67d80d3b"
     },
     {
       "file": "src/race/race_venue.js",
@@ -3488,8 +3539,8 @@
     },
     {
       "file": "src/systems/fullmap.js",
-      "bytes": 106552,
-      "sha256": "106447a1e47368ab5140ef6fdd7f4732ef08adc297dfc01fac54949124718c3a"
+      "bytes": 106667,
+      "sha256": "3a44fa0e79e3019d6903d87021b9a847c8639424d20f50676f591772aea3b0ae"
     },
     {
       "file": "src/systems/fx.js",
@@ -9383,38 +9434,38 @@
     },
     {
       "file": "the-isles.html",
-      "bytes": 68557,
-      "sha256": "543004ad64ad4072571d5d2ab0261a620a79675f140312a15d1c2da92fdfb9ab"
+      "bytes": 56988,
+      "sha256": "96be41734b6a303fab167891a422aea0aa9b124ab5684c4501892bb418e55317"
     },
     {
       "file": "shark-sim.html",
-      "bytes": 68498,
-      "sha256": "e47ef84c84ab52f50fccbb02d60e921cb0662bb64ddc70687060055623af4be8"
+      "bytes": 42652,
+      "sha256": "956005f135b500efa9c4a23ccec7f37126584a96f14f5f8749fe0c619c8fe97e"
     },
     {
       "file": "disaster-survival.html",
-      "bytes": 68541,
-      "sha256": "0c52cbee762e3d29522d103270b5c90fada28c54d65898d674df8df7d949a8fd"
+      "bytes": 37325,
+      "sha256": "2c9f99689515530a9d20a2101032944d41af5f4b61a022d1fca56c4dbf55c270"
     },
     {
       "file": "prison-escape.html",
-      "bytes": 68510,
-      "sha256": "55f8a2c6576f9e8bae1f3107044b5ade7d45209b4d6ac445ca5e302cd6705462"
+      "bytes": 43572,
+      "sha256": "8b83eebc2435d0399d4abc6a96b508545d4c5dd98a0cbd017a10006eb47ec23d"
     },
     {
       "file": "gang-city.html",
-      "bytes": 68465,
-      "sha256": "a7848bbaf9468361e4974fb1732fc045bcda6ca887a13a1040c4a80b4c676ef9"
+      "bytes": 65612,
+      "sha256": "bdf8389d1721d8efadd4d47237c56ce96f7775c221b5da225fb5a48f4835481a"
     },
     {
       "file": "stick-city.html",
-      "bytes": 68547,
-      "sha256": "1b2814e94d414dd65de351df984c4f4f7edb2d5a6bf85929d7a83aa658ba6f8e"
+      "bytes": 65694,
+      "sha256": "1f1e41e7b9b1c6f66f5233786271591a83c43dd6279f646eb18587e0ef4529d6"
     },
     {
       "file": "gun-game.html",
-      "bytes": 68487,
-      "sha256": "1b6ec7c2468827a9ed9665e29aedf75b58ed41e730395a2697817e1ed1712260"
+      "bytes": 45304,
+      "sha256": "3c9727278b372016c686cffedc09482be40af4f0fe7b8ac24c2811b55c45bd78"
     },
     {
       "file": "games/battle.html",
