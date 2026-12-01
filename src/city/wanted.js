@@ -434,7 +434,8 @@
         // (only when somebody is near enough to see WHO did it: outfits.js's
         // own 22 m. A shot from a roof across the base burns nobody's uniform;
         // the men hunting the shooter still have to work out which of them it is.)
-        if (CBZ.cityDisguiseWitness && !CBZ.cityDisguiseWitness()) { /* unseen: the cover holds */ }
+        // (unseen: the cover holds, and the stars this report brings do not see through it)
+        if (CBZ.cityDisguiseWitness && !CBZ.cityDisguiseWitness()) { if (CBZ.cityDisguiseUnseenAct) CBZ.cityDisguiseUnseenAct(); }
         else if (CBZ.cityDisguiseBlow) CBZ.cityDisguiseBlow(null, "That's no officer!");
         else if (CBZ.cityOutfitBlow) CBZ.cityOutfitBlow();
         amount = Math.round(amount * (CBZ.cityOutfitHeatMult ? CBZ.cityOutfitHeatMult() : 1.5));

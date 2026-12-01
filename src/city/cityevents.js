@@ -168,8 +168,10 @@
 
   CBZ.onUpdate(33.5, function (dt) {
     if (g.mode !== "city") return;
-    const peds = CBZ.cityPeds;
-    if (!peds || !peds.length) return;
+    // (phone pool: the near list, city/peds.js: who is inside the drawn
+    // band's hold reacts to a street event; a body past it is undrawn)
+    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    if (!CBZ.cityPeds || !CBZ.cityPeds.length) return;
     if (!grid && CBZ.makeGrid) grid = CBZ.makeGrid(GRID_CELL);
     wrapKillForWake();
 

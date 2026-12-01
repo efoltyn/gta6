@@ -507,7 +507,10 @@
   }
   function redrawBoardNow() {
     if (!V || !V.board) return;
-    const cc = V.board.cc, W = V.board.w, H = V.board.h;
+    const cc = V.board.cc, W = BOARD_CW, H = BOARD_CH;
+    const sx = V.board.w / W, sy = V.board.h / H;
+    cc.save();
+    if (sx !== 1 || sy !== 1) cc.scale(sx, sy);
     cc.textBaseline = "alphabetic";
     cc.fillStyle = BC.bg; cc.fillRect(0, 0, W, H);
     // ---- header ------------------------------------------------------------
@@ -526,6 +529,7 @@
     if (!COUNCIL.length) {
       cc.textAlign = "center"; cc.fillStyle = BC.none; cc.font = "600 28px " + FONT;
       cc.fillText("the council has not yet been seated", W / 2, H / 2 + 20);
+      cc.restore();
       V.board.paint(); return;
     }
     // ---- two columns of seats: number, name, office, the chip -----------------
@@ -579,6 +583,7 @@
       cc.fillText(txt, tx + 22, 432);
       tx += 22 + cc.measureText(txt).width + 42;
     }
+    cc.restore();
     V.board.paint();
   }
 
@@ -1026,6 +1031,7 @@
 
   function startNight(opts) {
     if (!C) return false;
+    ensureChamberFixtures();
     if (!ensureCouncil()) return false;
     const force = opts && opts.force;
     if (!force && !startable()) return false;
@@ -1230,10 +1236,89 @@
      boxes and binders; two-door cabinets; the clerk's counter under a brass-
      framed barred glass; the press table; the security desk; the records desk
      with the gift register; a real office shredder. */
+  function packChamberMesh(mesh) {
+    if (!mesh || !mesh.isMesh || !mesh.geometry || mesh.geometry._cbzGovPacked) return mesh;
+    const g = mesh.geometry;
+    const pa = g.attributes && g.attributes.position;
+    if (!pa || !pa.count) return mesh;
+    const na = g.attributes.normal, ca = g.attributes.color, ua = g.attributes.uv;
+    const mat = mesh.material;
+    const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+    const needCol = !!(mat && mat.vertexColors && ca);
+    const n = pa.count;
+    const posSrc = pa.array;
+    const nrmSrc = na ? na.array : null;
+    const colSrc = ca ? ca.array : null;
+    const uvSrc = (needUV && ua) ? ua.array : null;
+    const colScale = (ca && ca.normalized) ? 1 : 255;
+    if (!g.index && n <= 196605) {
+      const idxArr = new Uint32Array(n);
+      const map = new Map();
+      const uPos = [], uNrm = [], uCol = needCol ? [] : null, uUv = uvSrc ? [] : null;
+      let unique = 0;
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
+        const nx = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3] * 127))) : 0;
+        const ny = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 1] * 127))) : 127;
+        const nz = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 2] * 127))) : 0;
+        const r = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3] * colScale))) : 255;
+        const gg = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale))) : 255;
+        const b = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale))) : 255;
+        const key = (Math.round(x * 2000)) + "," + (Math.round(y * 2000)) + "," + (Math.round(z * 2000)) +
+          "|" + nx + "," + ny + "," + nz + (needCol ? ("|" + r + "," + gg + "," + b) : "");
+        let id = map.get(key);
+        if (id === undefined) {
+          id = unique++;
+          map.set(key, id);
+          uPos.push(x, y, z); uNrm.push(nx, ny, nz);
+          if (uCol) uCol.push(r, gg, b);
+          if (uUv) uUv.push(uvSrc[i * 2], uvSrc[i * 2 + 1]);
+        }
+        idxArr[i] = id;
+      }
+      const ng = new THREE.BufferGeometry();
+      ng.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uPos), 3));
+      ng.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uNrm), 3, true));
+      if (uCol) ng.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uCol), 3, true));
+      if (uUv) ng.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uUv), 2));
+      ng.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
+      ng.computeBoundingSphere(); ng.computeBoundingBox();
+      ng._cbzGovPacked = true;
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(ng, uCol ? ["normal", "color"] : ["normal"]);
+      mesh.geometry = ng;
+      g.dispose();
+      return mesh;
+    }
+    if (nrmSrc && !(nrmSrc instanceof Int8Array)) {
+      const qn = new Int8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qn[i] = Math.max(-127, Math.min(127, Math.round(nrmSrc[i] * 127)));
+      g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+    }
+    if (needCol && !(colSrc instanceof Uint8Array)) {
+      const qc = new Uint8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qc[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
+      g.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    }
+    if (!needUV && ua) g.deleteAttribute("uv");
+    g._cbzGovPacked = true;
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, needCol ? ["normal", "color"] : ["normal"]);
+    return mesh;
+  }
+  function ensureChamberFixtures() {
+    if (!V || V.fixturesBuilt || !C || !V.R) return;
+    V.fixturesBuilt = true;
+    if (V.boardMesh) V.boardMesh.visible = true;
+    if (V.clockFace) V.clockFace.visible = true;
+    if (V.clerkSign) V.clerkSign.visible = true;
+    buildItems(V.R);
+    dressChamber(C, V.R);
+  }
   function dressChamber(ctx, R) {
     const K = CBZ.storeFixtureKit;
     if (!K) return;
     const k = K.create();
+    const mob = !!CBZ.isMobileDevice;
     const W = 0x4a3826, WD = 0x2e2216, BR = 0xc9a24a, LEA = 0x5a1a1e, LEAd = 0x3a0e12;
     const S = L.S, BL = L.BL, bz = L.zBench;
     // ---- the bench: a panelled desk the councillors sit behind (front = +z) --
@@ -1262,8 +1347,8 @@
       k.box(0, SH - 0.1, 0, 0.6, 0.06, 0.58, WD, "gloss");                  // seat frame
       k.box(0, SH - 0.045, 0.01, 0.6, 0.09, 0.56, LEA, "gloss");            // cushion
       k.box(0, SH + 0.45, -0.27, 0.64, 0.86, 0.1, LEA, "gloss", -0.08);     // the high back
-      k.cyl(0, SH + 0.88, -0.3, 0.05, 0.05, 0.66, WD, "gloss", 0, 0, Math.PI / 2, 10);   // crest rail
-      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++)               // buttoned tufting
+      k.cyl(0, SH + 0.88, -0.3, 0.05, 0.05, 0.66, WD, "gloss", 0, 0, Math.PI / 2, mob ? 6 : 10);   // crest rail
+      if (!mob) for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++)               // buttoned tufting
         k.cyl(-0.21 + c * 0.14, SH + 0.2 + r * 0.22, -0.215 + r * 0.018, 0.014, 0.014, 0.01, LEAd, "gloss", Math.PI / 2 - 0.08, 0, 0, 6);
       for (const dx of [-1, 1]) {
         k.box(dx * 0.34, 0.69, 0.02, 0.07, 0.05, 0.52, WD, "gloss");        // arm (0.69 above the dais)
@@ -1424,7 +1509,10 @@
       k.box(0.2, 0.93, 0.2, 0.08, 0.008, 0.04, 0x2a2d33, "metal");
     }
     const fix = new THREE.Group(); fix.name = "chamber-fixtures";
-    k.build(fix); R.add(fix);
+    const builtFix = k.build(fix);
+    if (Array.isArray(builtFix)) for (let i = 0; i < builtFix.length; i++) packChamberMesh(builtFix[i]);
+    R.add(fix);
+    V.fixturesGrp = fix;
   }
 
   // WHAT A MEMBER WANTS, STANDING ON ITS CABINET: four small things you can
@@ -1467,7 +1555,8 @@
       grp.name = "want-" + id;
       k.frame(0, 0, 0, 0);
       make[id](k);
-      k.build(grp);
+      const builtItem = k.build(grp);
+      if (Array.isArray(builtItem)) for (let i = 0; i < builtItem.length; i++) packChamberMesh(builtItem[i]);
       grp.position.set(p.x, 1.4, p.z + 0.02);
       grp.userData.mover = true;
       R.add(grp);
@@ -1525,14 +1614,17 @@
     // ---- THE BOARD on its wall behind the bench: a slab with air behind it,
     //      one fresh material carrying the map AND the emissiveMap (never
     //      ctx.mat/ctx.emat: those are shared world-wide by colour) ----
+    const deferMob = !!(CBZ.isMobileDevice && venue.kind !== "dev");
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
     const frameD = 0.12, frameFace = L.zFrame + frameD / 2;
     V.frameMesh = ctx.box(R, 0, L.boardY, L.zFrame, BOARD_W + 0.24, BOARD_H + 0.24, frameD, ctx.mat(0x11161d));
-    V.board = C.canvasTexLive(BOARD_CW, BOARD_CH);
+    V.board = C.canvasTexLive(phone ? 512 : BOARD_CW, phone ? 179 : BOARD_CH);
     srgb(V.board.tex);
     const bmat = new THREE.MeshLambertMaterial({ color: 0xffffff, map: V.board.tex, emissive: 0xffffff, emissiveMap: V.board.tex, emissiveIntensity: BOARD_EI });
     const bmesh = new THREE.Mesh(new THREE.BoxGeometry(BOARD_W, BOARD_H, BOARD_T), bmat);
     bmesh.position.set(0, L.boardY, frameFace + BOARD_GAP + BOARD_T / 2);
     bmesh.castShadow = false; bmesh.receiveShadow = false;
+    if (deferMob) bmesh.visible = false;
     R.add(bmesh);
     V.boardMesh = bmesh;
     V.screens = [bmesh];
@@ -1541,7 +1633,7 @@
     // ---- THE SESSION CLOCK beside it: a dial whose one hand goes once round
     //      in an evening and is at the top when the gavel falls ----
     {
-      const face = new THREE.Mesh(new THREE.CircleGeometry(0.3, 40), new THREE.MeshLambertMaterial({
+      const face = new THREE.Mesh(new THREE.CircleGeometry(0.3, phone ? 24 : 40), new THREE.MeshLambertMaterial({
         color: 0xffffff, map: srgb(ctx.canvasTex(256, 256, function (cc, w, h) {
           cc.fillStyle = "#f2ecd8"; cc.fillRect(0, 0, w, h);
           cc.translate(w / 2, h / 2);
@@ -1558,7 +1650,9 @@
           cc.font = "600 12px Georgia, serif"; cc.fillText("MINUTES LEFT", 0, 34);
         })) }));
       face.position.set(-2.34, L.boardY, L.zFrame - 0.045);
+      if (deferMob) face.visible = false;
       R.add(face);
+      V.clockFace = face;
       const hg = new THREE.BoxGeometry(0.024, 0.25, 0.012); hg.translate(0, 0.1, 0);
       const hand = new THREE.Mesh(hg, ctx.mat(0x14100c));
       hand.position.set(-2.34, L.boardY, L.zFrame - 0.03);
@@ -1623,7 +1717,7 @@
     }
 
     // ---- the cabinets, and on each the thing a member wants ----
-    buildItems(R);
+    if (!deferMob) buildItems(R);
     for (const id in L.sup) {
       (function (id, p) {
         const it = WANT_ITEMS.filter(function (w) { return w.id === id; })[0];
@@ -1644,7 +1738,9 @@
         cc.fillText("CITY CLERK", w / 2, h / 2 + 2);
       })) }));
       sign.position.set(L.clerk.x, 1.14 + 1.04, L.clerk.z + 0.067);
+      if (deferMob) sign.visible = false;
       R.add(sign);
+      V.clerkSign = sign;
     }
     zone({ id: "clerkwindow", name: "Clerk's window",
       note: function () { return filed() ? "Your papers are on file" : (playerSeat() ? "The ballot" : "File for office here"); },
@@ -1686,7 +1782,12 @@
     const ex = -S * (L.BL / 2 + 1.9);
     V.wayIn = [{ x: ex, z: L.zBench + 0.7 }, { x: ex, z: L.zFrame + 0.5 }];
 
-    dressChamber(ctx, R);
+    if (!deferMob) {
+      V.fixturesBuilt = true;
+      dressChamber(ctx, R);
+    } else {
+      V.fixturesBuilt = false;
+    }
 
     // ---- lights (budget ≤ 8) ----
     const ly = L.clear - 0.25;
@@ -1709,6 +1810,12 @@
     build: build,
     update: function (ctx, dt) {
       if (!V || ctx.venue !== V._venue) return;
+      if (!V.fixturesBuilt) {
+        const P = CBZ.player && CBZ.player.pos;
+        const O = V._venue && V._venue.origin;
+        const near = P && O && Math.hypot(P.x - O.x, P.z - O.z) < 35 && Math.abs((P.y || 0) - (L ? L.fy : 0)) < 22;
+        if (G.active || near) ensureChamberFixtures();
+      }
       if (canDrain()) drainCast();
       tickScript(dt);
       driveAuditor();

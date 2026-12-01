@@ -89,7 +89,8 @@
   function allLots() {
     const A = arena(); if (!A) return [];
     const MH = CBZ.metroHomes, sub = MH && MH.saleLots ? MH.saleLots() : null;
-    return [].concat(A.lots || [], (A.annex && A.annex.lots) || [], sub || []);
+    const z = Z(), land = z && z.landLots ? z.landLots() : null;
+    return [].concat(A.lots || [], (A.annex && A.annex.lots) || [], sub || [], land || []);
   }
   function lotKey(lot) { return Math.round(lot.cx) + "," + Math.round(lot.cz); }
   function lotRect(lot) {
@@ -153,7 +154,9 @@
   function makePlot(lot) {
     const id = "plot:" + lotKey(lot);
     const rect = lotRect(lot);
-    const rec = saved[id] || (saved[id] = { name: null, cleared: false, data: {} });
+    const isBareLand = !!(lot.isLandParcel || lot.kind === "land" || lot.kind === "park" || (lot.building && lot.building.park));
+    const rec = saved[id] || (saved[id] = { name: null, cleared: isBareLand, data: {} });
+    if (isBareLand) rec.cleared = true;
     if (!rec.data || typeof rec.data !== "object") rec.data = {};
     const plot = {
       id: id, lot: lot, rect: rect,
@@ -163,7 +166,7 @@
       name: rec.name || addressFor(lot) || nameFor(lot),
       address: addressFor(lot),
       title: nameFor(lot),
-      cleared: !!rec.cleared || !!lot.demolished,
+      cleared: !!rec.cleared || !!lot.demolished || isBareLand,
       data: rec.data,
       _rec: rec,
     };

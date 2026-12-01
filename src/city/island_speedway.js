@@ -66,7 +66,15 @@
   function eyeD() { const S = CBZ.sight ? CBZ.sight() : null; return S ? Math.hypot(S.x - VX, S.z - VZ) : Infinity; }
   // (a phone builds it only when some of it can be seen: its fog is ~380 m,
   // and the 1300 m floor built the whole bowl at the downtown spawn)
-  function buildR() { const r = (CBZ.sight ? CBZ.sight().reach : 0) + BOWL_R + 150; return CBZ.isMobileDevice ? r : Math.max(1300, r); }
+  // (a phone measures from the bowl's real edge: what it builds, the track
+  // and the venue, stands within ~240 m of the centre, measured; BOWL_R's car
+  // parks are the site's ground, not the bowl. sight().build is the fog's end)
+  const BUILT_R = 260;
+  function buildR() {
+    const S = CBZ.sight ? CBZ.sight() : null;
+    if (CBZ.isMobileDevice) return S && S.build < S.reach ? S.build + BUILT_R : (S ? S.reach : 0) + BOWL_R + 150;
+    return Math.max(1300, (S ? S.reach : 0) + BOWL_R + 150);
+  }
   function showR() { return Math.max(2600, (CBZ.sight ? CBZ.sight().reach : 0) + BOWL_R); }
   const SHOW_R = 2600;          // (the floor; the race file reads it)
   const QUALITY = ("ontouchstart" in window) || navigator.maxTouchPoints > 0 ? "low" : "high";
@@ -340,72 +348,93 @@
     //      entrance plaza and the approach apron; one canvas, one mesh ----
     const SPAN = Math.max(SITE_HX, SITE_HZ + Math.abs(SITE_DZ)) + 4;
     const E = entrance();
-    /* painted the first frame the ground is drawn, its canvas given back after
-       the upload (core/texfree.js): it sat in the boot as a 4 MB canvas while
-       the speedway was out of sight. The painter reads only fixed data. */
-    const paintGround = function (c2) {
-    const px = (x) => (x - (CX - SPAN)) / (2 * SPAN) * 1024;
-    const pz = (z) => (z - (CZ - SPAN)) / (2 * SPAN) * 1024;
-    c2.fillStyle = "#5f7a4a"; c2.fillRect(0, 0, 1024, 1024);
-    c2.globalAlpha = 0.08; c2.fillStyle = "#3f5a33";
-    for (let y = 0; y < 1024; y += 36) c2.fillRect(0, y, 1024, 16);
-    c2.globalAlpha = 1;
-    function ring(extra) {
-      c2.beginPath();
-      for (let i = 0; i <= 240; i++) {
-        const s = i / 240 * L, f = RC.frame(s), u = VENUE_SPEC.outerU(s) + extra;
-        const p = toCity(f.x + f.nx * u, f.z + f.nz * u);
-        if (i === 0) c2.moveTo(px(p.x), pz(p.z)); else c2.lineTo(px(p.x), pz(p.z));
+    const buildSpeedway3D = function () {
+      const phoneHalf = !!(CBZ.deviceClass === "phone" || CBZ.isMobileDevice);
+      const TDIM = phoneHalf ? 512 : 1024;
+      /* painted the first frame the ground is drawn, its canvas given back after
+         the upload (core/texfree.js): capped to 512x512 on phone (5.6 -> 1.4 MB). */
+      const paintGround = function (c2) {
+        c2.save();
+        if (phoneHalf) c2.scale(0.5, 0.5);
+        const px = (x) => (x - (CX - SPAN)) / (2 * SPAN) * 1024;
+        const pz = (z) => (z - (CZ - SPAN)) / (2 * SPAN) * 1024;
+        c2.fillStyle = "#5f7a4a"; c2.fillRect(0, 0, 1024, 1024);
+        c2.globalAlpha = 0.08; c2.fillStyle = "#3f5a33";
+        for (let y = 0; y < 1024; y += 36) c2.fillRect(0, y, 1024, 16);
+        c2.globalAlpha = 1;
+        function ring(extra) {
+          c2.beginPath();
+          for (let i = 0; i <= 240; i++) {
+            const s = i / 240 * L, f = RC.frame(s), u = VENUE_SPEC.outerU(s) + extra;
+            const p = toCity(f.x + f.nx * u, f.z + f.nz * u);
+            if (i === 0) c2.moveTo(px(p.x), pz(p.z)); else c2.lineTo(px(p.x), pz(p.z));
+          }
+          c2.closePath();
+        }
+        ring(16); c2.fillStyle = "#44474c"; c2.fill();                 // the concourse apron round the bowl
+        ring(15); c2.strokeStyle = "rgba(230,232,236,.35)"; c2.lineWidth = 2; c2.stroke();
+        // the plaza: from the approach road up to the main gate
+        c2.fillStyle = "#55585d";
+        const pzx0 = Math.min(E.doorX - 38, CX - 80), pzx1 = E.doorX + 38;
+        c2.fillRect(px(pzx0), pz(ACCESS_Z - 14), px(pzx1) - px(pzx0), pz(E.doorZ + 2) - pz(ACCESS_Z - 14));
+        c2.strokeStyle = "rgba(255,255,255,.08)"; c2.lineWidth = 1;
+        for (let x = pzx0; x < pzx1; x += 6) { c2.beginPath(); c2.moveTo(px(x), pz(ACCESS_Z - 14)); c2.lineTo(px(x), pz(E.doorZ)); c2.stroke(); }
+        c2.restore();
+      };
+      let tex;
+      if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(TDIM, TDIM, paintGround, { name: "speedway-ground" });
+      else {
+        const cv = document.createElement("canvas"); cv.width = cv.height = TDIM;
+        paintGround(cv.getContext("2d"));
+        tex = new THREE.CanvasTexture(cv);
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       }
-      c2.closePath();
-    }
-    ring(16); c2.fillStyle = "#44474c"; c2.fill();                 // the concourse apron round the bowl
-    ring(15); c2.strokeStyle = "rgba(230,232,236,.35)"; c2.lineWidth = 2; c2.stroke();
-    // the plaza: from the approach road up to the main gate
-    c2.fillStyle = "#55585d";
-    const pzx0 = Math.min(E.doorX - 38, CX - 80), pzx1 = E.doorX + 38;
-    c2.fillRect(px(pzx0), pz(ACCESS_Z - 14), px(pzx1) - px(pzx0), pz(E.doorZ + 2) - pz(ACCESS_Z - 14));
-    c2.strokeStyle = "rgba(255,255,255,.08)"; c2.lineWidth = 1;
-    for (let x = pzx0; x < pzx1; x += 6) { c2.beginPath(); c2.moveTo(px(x), pz(ACCESS_Z - 14)); c2.lineTo(px(x), pz(E.doorZ)); c2.stroke(); }
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= 192; i++) {
+        const p = siteEdge(i / 192 * Math.PI * 2, 0);
+        if (i === 0) shape.moveTo(p.x - CX, -(p.z - CZ)); else shape.lineTo(p.x - CX, -(p.z - CZ));
+      }
+      // the tunnel's corridor is cut out of the ground: you walk DOWN into it at the gate
+      {
+        const hole = new THREE.Path(), hx = TU.hw + 0.05;
+        const pts = [[-hx, TU.uStairTop - 0.05], [hx, TU.uStairTop - 0.05], [hx, TU.uMouth + 0.05], [-hx, TU.uMouth + 0.05]];
+        pts.forEach(([d, u], i) => { const x = tx(d) - CX, y = -(tz(u) - CZ); if (i === 0) hole.moveTo(x, y); else hole.lineTo(x, y); });
+        hole.closePath();
+        shape.holes.push(hole);
+      }
+      const geo = new THREE.ShapeGeometry(shape, 12);
+      const pa = geo.attributes.position, uv = new Float32Array(pa.count * 2);
+      for (let i = 0; i < pa.count; i++) {
+        uv[i * 2] = (pa.getX(i) + SPAN) / (2 * SPAN);
+        uv[i * 2 + 1] = (pa.getY(i) + SPAN) / (2 * SPAN);
+      }
+      geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
+      const gm = new THREE.MeshLambertMaterial({ map: tex });
+      gm.polygonOffset = true; gm.polygonOffsetFactor = 1; gm.polygonOffsetUnits = 2;
+      const ground = new THREE.Mesh(geo, gm);
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(CX, 0.015, CZ);
+      ground.receiveShadow = true;
+      ground.userData.terrain = true; ground.userData.worldSurface = true;
+      ground.matrixAutoUpdate = false; ground.updateMatrix();
+      root.add(ground);
+
+      buildWalls();
+      buildCarvings();
     };
-    let tex;
-    if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(1024, 1024, paintGround, { name: "speedway-ground" });
-    else {
-      const cv = document.createElement("canvas"); cv.width = cv.height = 1024;
-      paintGround(cv.getContext("2d"));
-      tex = new THREE.CanvasTexture(cv);
+    if (CBZ.deviceClass === "phone" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+      const sJob = CBZ.sliceAt(
+        { minX: CX - SPAN, maxX: CX + SPAN, minZ: CZ - SPAN, maxZ: CZ + SPAN },
+        buildSpeedway3D,
+        { name: "speedway-3d" }
+      );
+      if (sJob) sJob.noFree = true;
+    } else {
+      buildSpeedway3D();
     }
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    const shape = new THREE.Shape();
-    for (let i = 0; i <= 192; i++) {
-      const p = siteEdge(i / 192 * Math.PI * 2, 0);
-      if (i === 0) shape.moveTo(p.x - CX, -(p.z - CZ)); else shape.lineTo(p.x - CX, -(p.z - CZ));
-    }
-    // the tunnel's corridor is cut out of the ground: you walk DOWN into it at the gate
-    {
-      const hole = new THREE.Path(), hx = TU.hw + 0.05;
-      const pts = [[-hx, TU.uStairTop - 0.05], [hx, TU.uStairTop - 0.05], [hx, TU.uMouth + 0.05], [-hx, TU.uMouth + 0.05]];
-      pts.forEach(([d, u], i) => { const x = tx(d) - CX, y = -(tz(u) - CZ); if (i === 0) hole.moveTo(x, y); else hole.lineTo(x, y); });
-      hole.closePath();
-      shape.holes.push(hole);
-    }
-    const geo = new THREE.ShapeGeometry(shape, 12);
-    const pa = geo.attributes.position, uv = new Float32Array(pa.count * 2);
-    for (let i = 0; i < pa.count; i++) {
-      uv[i * 2] = (pa.getX(i) + SPAN) / (2 * SPAN);
-      uv[i * 2 + 1] = (pa.getY(i) + SPAN) / (2 * SPAN);
-    }
-    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    const gm = new THREE.MeshLambertMaterial({ map: tex });
-    gm.polygonOffset = true; gm.polygonOffsetFactor = 1; gm.polygonOffsetUnits = 2;
-    const ground = new THREE.Mesh(geo, gm);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(CX, 0.015, CZ);
-    ground.receiveShadow = true;
-    ground.userData.terrain = true; ground.userData.worldSurface = true;
-    ground.matrixAutoUpdate = false; ground.updateMatrix();
-    root.add(ground);
 
     // ---- the causeway, through to the plaza -----------------------------------
     const endX = Math.min(E.doorX - 30, CX - 60);
@@ -417,8 +446,6 @@
       });
     }
 
-    buildWalls();
-    buildCarvings();
     // the bowl is closed to the street's spawners (see noSpawnTests above)
     if (CBZ.registerNoSpawnZone) CBZ.registerNoSpawnZone(city, noSpawnZone());
 

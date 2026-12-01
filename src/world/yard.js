@@ -40,11 +40,25 @@
      and the cab. Now it stops at the top of the concertina coil on its
      coping (razorwire.js: the coil's centre YH + 0.55, radius 0.36), and it
      is `noClimb`: nobody hauls himself up a wall through razor wire. */
+  function packNormal(geo) {
+    if (!geo || !geo.attributes || !geo.attributes.normal) return;
+    const na = geo.attributes.normal;
+    if (na.array instanceof Float32Array && na.itemSize === 3) {
+      const s = na.array, d = new Int8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < -1 ? -1 : s[i] > 1 ? 1 : s[i]) * 127);
+        d[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+      }
+      geo.setAttribute("normal", new window.THREE.BufferAttribute(d, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
+  }
   const WALL_TOP = YH + 0.92;
   const wall = (x, z, w, d) => {
     const m = addBox(x, YH / 2, z, w, YH, d, WALL, { solid: true, blockLOS: true, y0: 0, y1: WALL_TOP });
     if (m && m.userData && m.userData.collider) { m.userData.collider.noBreach = true; m.userData.collider.noClimb = true; }
     if (K) K.skinBox(m, "panel", WALL);               // precast panels (world/prisonkit.js)
+    if (m && m.geometry) packNormal(m.geometry);
     return m;
   };
   // a concrete coping on the wall top (it was a red stripe 0.5 m below it)
@@ -52,6 +66,7 @@
     const m = ax === "z" ? addBox(x, YH + 0.18, z, 1.5, 0.36, len, 0x8f959c, { cast: false })
       : addBox(x, YH + 0.18, z, len, 0.36, 1.5, 0x8f959c, { cast: false });
     if (K) K.skinBox(m, "concrete", 0x9ea3a8);
+    if (m && m.geometry) packNormal(m.geometry);
   }
 
   /* ---- THESE TWO WALLS ARE NOT THE PERIMETER ANY MORE ---------------------

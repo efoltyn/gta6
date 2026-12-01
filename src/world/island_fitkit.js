@@ -79,15 +79,15 @@
        were a garbage storm and a ~300 ms Float32Array copy in one step; the
        values are the same, stored as float32 either way, and a full chunk
        is never copied until the flush lays them end to end) */
-    // (a chunk is 128 faces at first, doubling to 4,096: most kits are a
-    // stairwell's few boxes, a few towers' are millions of numbers)
-    const CH = 18 * 4096, CH0 = 18 * 128;
+    // (a chunk is 128 faces at first, doubling to 4,096: indexed quads = 4 verts
+    // = 12 floats per face, 24 verts + 36 indices per box instead of 36 verts)
+    const CH = 12 * 4096, CH0 = 12 * 128;
     function Buf() { return { ch: [], P: null, N: null, C: null, o: 0, cap: 0, len: 0 }; }
     const buckets = { solid: Buf(), glow: Buf(), glass: Buf() };
     const cols = [], plats = [];
     const meshes = [];
     function face(B, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, nx, ny, nz, r, g2, bl) {
-      // two triangles a-b-c, a-c-d
+      // indexed quad: 4 vertices a,b,c,d; flush emits triangles a-b-c, a-c-d
       if (B.o >= B.cap) {
         const cap = B.cap ? Math.min(CH, B.cap * 2) : CH0;
         B.P = new Float32Array(cap); B.N = new Float32Array(cap); B.C = new Float32Array(cap);
@@ -96,10 +96,9 @@
       const P = B.P, N = B.N, C = B.C;
       let o = B.o;
       P[o] = ax; P[o + 1] = ay; P[o + 2] = az; P[o + 3] = bx; P[o + 4] = by; P[o + 5] = bz;
-      P[o + 6] = cx; P[o + 7] = cy; P[o + 8] = cz; P[o + 9] = ax; P[o + 10] = ay; P[o + 11] = az;
-      P[o + 12] = cx; P[o + 13] = cy; P[o + 14] = cz; P[o + 15] = dx; P[o + 16] = dy; P[o + 17] = dz;
-      for (let i = 0; i < 6; i++, o += 3) { N[o] = nx; N[o + 1] = ny; N[o + 2] = nz; C[o] = r; C[o + 1] = g2; C[o + 2] = bl; }
-      B.o = o; B.len += 18;
+      P[o + 6] = cx; P[o + 7] = cy; P[o + 8] = cz; P[o + 9] = dx; P[o + 10] = dy; P[o + 11] = dz;
+      for (let i = 0; i < 4; i++, o += 3) { N[o] = nx; N[o + 1] = ny; N[o + 2] = nz; C[o] = r; C[o + 1] = g2; C[o + 2] = bl; }
+      B.o = o; B.len += 12;
     }
     // the chunks end to end (attribute q: 0 position, 1 normal, 2 colour)
     function* joined(B, q) {
@@ -131,6 +130,24 @@
       box: function (x, y, z, w, h, d, col, o) {
         o = o || {};
         if (w <= 0 || h <= 0 || d <= 0) return null;
+        if (o.glass && !o.noVis && CBZ.addBreakableGlass && b && b.group && !opts.raw) {
+          const recs = CBZ.addBreakableGlass(b.group, {
+            x: x - ox, y: y - oy, z: z - oz, w: w, h: h, d: d,
+            ox: ox, oy: oy, oz: oz, solid: !!o.solid, view: true, maxBayW: 2.2,
+          });
+          for (const r of recs) {
+            if (r && r.mesh) {
+              meshes.push(r.mesh);
+              if (opts.rooms !== false && b.group) {
+                const ud = b.group.userData;
+                (ud.rooms || (ud.rooms = [])).push(r.mesh);
+                if (ud.roomsOn !== true) { ud.roomsOn = false; r.mesh.visible = false; }
+              }
+            }
+            if (r && r.col) cols.push(r.col);
+          }
+          return (recs[0] && recs[0].col) || true;
+        }
         const B = o.glow || o.emissive != null ? buckets.glow : o.glass ? buckets.glass : buckets.solid;
         if (!o.noVis) addBox(B, x, y, z, w, h, d, o.emissive != null && !o.glow ? (o.emissive | 0) : col, !!o.nb);
         let rec = true;
@@ -195,6 +212,15 @@
           geo.setAttribute("position", new THREE.BufferAttribute(yield* joined(B, 0), 3));
           geo.setAttribute("normal", new THREE.BufferAttribute(yield* joined(B, 1), 3));
           geo.setAttribute("color", new THREE.BufferAttribute(yield* joined(B, 2), 3));
+          const vCount = (B.len / 3) | 0;
+          const faceCount = (vCount / 4) | 0;
+          const idxArr = vCount >= 65535 ? new Uint32Array(faceCount * 6) : new Uint16Array(faceCount * 6);
+          for (let f = 0, v = 0, j = 0; f < faceCount; f++, v += 4, j += 6) {
+            idxArr[j] = v; idxArr[j + 1] = v + 1; idxArr[j + 2] = v + 2;
+            idxArr[j + 3] = v; idxArr[j + 4] = v + 2; idxArr[j + 5] = v + 3;
+            if ((f & 16383) === 16383 && late()) yield 0;
+          }
+          geo.setIndex(new THREE.BufferAttribute(idxArr, 1));
           if (CBZ.sphereSteps) yield* CBZ.sphereSteps(geo); else geo.computeBoundingSphere();
           const m = new THREE.Mesh(geo, MM[k]);
           m.position.set(ox, oy, oz);
@@ -210,7 +236,7 @@
           if (opts.rooms !== false && b.group) {
             const ud = b.group.userData;
             (ud.rooms || (ud.rooms = [])).push(m);
-            if (ud.roomsOn === false) m.visible = false;
+            if (ud.roomsOn !== true) { ud.roomsOn = false; m.visible = false; }
           }
           buckets[k] = Buf();
           if (late()) yield 0;
@@ -224,32 +250,63 @@
 
   /* ---- TEXT ON A CANVAS (signs, price cards, door numbers) -------------- */
   const texCache = new Map();
+  function makeCachedTex(key, W, H, name, paint, aniso) {
+    if (texCache.has(key)) return texCache.get(key);
+    let t = null;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(W, H, paint, { name: name });
+    } else {
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+      const g2 = cv.getContext("2d");
+      if (!g2) return null;
+      paint(g2, cv);
+      t = new THREE.CanvasTexture(cv);
+      t.name = name;
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    }
+    if (!t) return null;
+    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
+    if (aniso) t.anisotropy = aniso;
+    t._cbzFreeSmall = true;
+    texCache.set(key, t);
+    return t;
+  }
+  function clearCache() {
+    texCache.forEach(function (t) {
+      if (!t) return;
+      try {
+        if (CBZ.texDispose) CBZ.texDispose(t);
+        else {
+          if (t._cbzRelease) t._cbzRelease();
+          if (t.dispose) t.dispose();
+        }
+      } catch (e) {}
+    });
+    texCache.clear();
+  }
+  CBZ.islandFitKitClearCache = clearCache;
   function text(lines, o) {
     o = o || {};
     if (typeof document === "undefined") return null;
     if (typeof lines === "string") lines = [lines];
-    const key = lines.join("|") + "|" + (o.bg || "") + "|" + (o.fg || "") + "|" + (o.w || 256) + "x" + (o.h || 64);
-    if (texCache.has(key)) return texCache.get(key);
     const W = o.w || 256, H = o.h || 64;
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
-    const g2 = cv.getContext("2d");
-    if (!g2) return null;
-    g2.fillStyle = o.bg || "#f4f1e8"; g2.fillRect(0, 0, W, H);
-    if (o.border !== false) { g2.strokeStyle = o.fg || "#1b1f24"; g2.lineWidth = Math.max(2, H * 0.05); g2.strokeRect(H * 0.08, H * 0.08, W - H * 0.16, H - H * 0.16); }
-    g2.fillStyle = o.fg || "#1b1f24";
-    g2.textAlign = "center"; g2.textBaseline = "middle";
-    const n = lines.length, lh = H / (n + 0.4);
-    for (let i = 0; i < n; i++) {
-      let fs = Math.floor(lh * (i === 0 ? 0.78 : 0.6));
-      g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif";
-      while (g2.measureText(lines[i]).width > W * 0.88 && fs > 8) { fs -= 2; g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif"; }
-      g2.fillText(lines[i], W / 2, lh * (i + 0.7));
-    }
-    const t = new THREE.CanvasTexture(cv);
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    texCache.set(key, t);
-    return t;
+    const bg = o.bg || "#f4f1e8", fg = o.fg || "#1b1f24", border = o.border !== false;
+    const rows = lines.map(String);
+    const key = rows.join("|") + "|" + (o.bg || "") + "|" + (o.fg || "") + "|" + (border ? "1" : "0") + "|" + W + "x" + H;
+    return makeCachedTex(key, W, H, "island-fit-text", function (g2) {
+      if (!g2) return;
+      g2.fillStyle = bg; g2.fillRect(0, 0, W, H);
+      if (border) { g2.strokeStyle = fg; g2.lineWidth = Math.max(2, H * 0.05); g2.strokeRect(H * 0.08, H * 0.08, W - H * 0.16, H - H * 0.16); }
+      g2.fillStyle = fg;
+      g2.textAlign = "center"; g2.textBaseline = "middle";
+      const n = rows.length, lh = H / (n + 0.4);
+      for (let i = 0; i < n; i++) {
+        let fs = Math.floor(lh * (i === 0 ? 0.78 : 0.6));
+        g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif";
+        while (g2.measureText(rows[i]).width > W * 0.88 && fs > 8) { fs -= 2; g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif"; }
+        g2.fillText(rows[i], W / 2, lh * (i + 0.7));
+      }
+    }, 4);
   }
   // a flat textured panel (a sign) facing local yaw `lyaw` of building b
   function panel(b, parent, lx, ly, lz, w, h, lyaw, tex, lit) {
@@ -319,7 +376,9 @@
   function* flushMeshSteps(b, K, name) {
     const out = K.flushSteps ? yield* K.flushSteps(b.group, name || "island-exec") : K.flush(b.group, name || "island-exec");
     const ud = b.group.userData;
-    for (const m of out) { (ud.rooms || (ud.rooms = [])).push(m); if (ud.roomsOn === false) m.visible = false; }
+    const hide = ud.roomsOn !== true;
+    if (hide) ud.roomsOn = false;
+    for (const m of out) { (ud.rooms || (ud.rooms = [])).push(m); if (hide) m.visible = false; }
     return out;
   }
   // a collider over a building-local rect, y over the building's ground
@@ -1085,14 +1144,23 @@
       const fx = Math.sin(lyaw), fz = Math.cos(lyaw);
       const quarter = Math.abs(Math.round(fx)) === 1;
       K.lbox(lx - fx * 0.03, ly, lz - fz * 0.03, quarter ? 0.05 : sw + 0.12, 0.5, quarter ? sw + 0.12 : 0.05, spec.signBack != null ? spec.signBack : 0x15171b);
-      if (tex) { const m = panel(b, null, lx + fx * 0.002, ly, lz + fz * 0.002, sw, sw * 96 / 512, lyaw, tex, true); if (m) D.signMesh = m; }
+      if (tex) {
+        const m = panel(b, null, lx + fx * 0.002, ly, lz + fz * 0.002, sw, sw * 96 / 512, lyaw, tex, true);
+        if (m) {
+          D.signMesh = m;
+          const ud = b.group && b.group.userData;
+          if (ud) { (ud.rooms || (ud.rooms = [])).push(m); if (ud.roomsOn !== true) { ud.roomsOn = false; m.visible = false; } }
+        }
+      }
     }
     if (spec.posters) for (const p of spec.posters) {
       if (!p || !p.tex) continue;
       const Fr = wallOf(R, p.edge);
       const pp = Fr.P(p.a, 0.012);
       D.box(Fr, p.a, 0.008, p.y - p.h / 2 - 0.03, p.w + 0.06, 0.016, p.h + 0.06, p.frame != null ? p.frame : 0x1a1a1a);
-      panel(b, null, pp.x, y + p.y, pp.z, p.w, p.h, Fr.yaw, p.tex, false);
+      const pm = panel(b, null, pp.x, y + p.y, pp.z, p.w, p.h, Fr.yaw, p.tex, false);
+      const ud = pm && b.group && b.group.userData;
+      if (ud) { (ud.rooms || (ud.rooms = [])).push(pm); if (ud.roomsOn !== true) { ud.roomsOn = false; pm.visible = false; } }
     }
     if (!spec.K) yield* K.flushSteps();
     // what was stood here is the building's: the money pass (a safe) and a
@@ -1111,48 +1179,39 @@
   /* ---- printed targets for the gun store wall (rings, a silhouette) ----- */
   function targetTex(i) {
     if (typeof document === "undefined") return null;
-    const key = "target" + (i % 3);
-    if (texCache.has(key)) return texCache.get(key);
-    const cv = document.createElement("canvas"); cv.width = 128; cv.height = 192;
-    const g2 = cv.getContext("2d");
-    if (!g2) return null;
-    g2.fillStyle = "#f2efe6"; g2.fillRect(0, 0, 128, 192);
-    if (i % 3 === 1) {
-      g2.fillStyle = "#1d1f23";
-      g2.beginPath(); g2.arc(64, 46, 22, 0, Math.PI * 2); g2.fill();
-      g2.fillRect(28, 72, 72, 108);
-      g2.strokeStyle = "#f2efe6"; g2.lineWidth = 2;
-      for (const r of [14, 28, 42]) { g2.beginPath(); g2.arc(64, 118, r, 0, Math.PI * 2); g2.stroke(); }
-    } else {
-      const C = i % 3 === 0 ? ["#1d1f23", "#f2efe6"] : ["#b8322a", "#f2efe6"];
-      for (let r = 6; r >= 1; r--) { g2.fillStyle = C[r % 2]; g2.beginPath(); g2.arc(64, 96, r * 9, 0, Math.PI * 2); g2.fill(); }
-      g2.fillStyle = "#1d1f23"; g2.fillRect(8, 8, 112, 4); g2.fillRect(8, 180, 112, 4);
-    }
-    const t = new THREE.CanvasTexture(cv);
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    texCache.set(key, t);
-    return t;
+    const kind = ((i % 3) + 3) % 3;
+    const key = "target" + kind;
+    return makeCachedTex(key, 128, 192, "island-fit-target", function (g2) {
+      if (!g2) return;
+      g2.fillStyle = "#f2efe6"; g2.fillRect(0, 0, 128, 192);
+      if (kind === 1) {
+        g2.fillStyle = "#1d1f23";
+        g2.beginPath(); g2.arc(64, 46, 22, 0, Math.PI * 2); g2.fill();
+        g2.fillRect(28, 72, 72, 108);
+        g2.strokeStyle = "#f2efe6"; g2.lineWidth = 2;
+        for (const r of [14, 28, 42]) { g2.beginPath(); g2.arc(64, 118, r, 0, Math.PI * 2); g2.stroke(); }
+      } else {
+        const C = kind === 0 ? ["#1d1f23", "#f2efe6"] : ["#b8322a", "#f2efe6"];
+        for (let r = 6; r >= 1; r--) { g2.fillStyle = C[r % 2]; g2.beginPath(); g2.arc(64, 96, r * 9, 0, Math.PI * 2); g2.fill(); }
+        g2.fillStyle = "#1d1f23"; g2.fillRect(8, 8, 112, 4); g2.fillRect(8, 180, 112, 4);
+      }
+    }, 0);
   }
   // an optician's test chart (rows of letters, smaller going down)
   function chartTex() {
     if (typeof document === "undefined") return null;
-    if (texCache.has("eyechart")) return texCache.get("eyechart");
-    const cv = document.createElement("canvas"); cv.width = 128; cv.height = 192;
-    const g2 = cv.getContext("2d");
-    if (!g2) return null;
-    g2.fillStyle = "#f6f4ee"; g2.fillRect(0, 0, 128, 192);
-    g2.fillStyle = "#15171b"; g2.textAlign = "center"; g2.textBaseline = "middle";
-    const rows = ["E", "F P", "T O Z", "L P E D", "P E C F D", "E D F C Z P"];
-    for (let i = 0; i < rows.length; i++) { g2.font = "bold " + Math.round(40 - i * 6) + "px Helvetica, Arial, sans-serif"; g2.fillText(rows[i], 64, 24 + i * 29); }
-    const t = new THREE.CanvasTexture(cv);
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    texCache.set("eyechart", t);
-    return t;
+    return makeCachedTex("eyechart", 128, 192, "island-fit-chart", function (g2) {
+      if (!g2) return;
+      g2.fillStyle = "#f6f4ee"; g2.fillRect(0, 0, 128, 192);
+      g2.fillStyle = "#15171b"; g2.textAlign = "center"; g2.textBaseline = "middle";
+      const rows = ["E", "F P", "T O Z", "L P E D", "P E C F D", "E D F C Z P"];
+      for (let i = 0; i < rows.length; i++) { g2.font = "bold " + Math.round(40 - i * 6) + "px Helvetica, Arial, sans-serif"; g2.fillText(rows[i], 64, 24 + i * 29); }
+    }, 0);
   }
 
   CBZ.islandFit = { kit: kit, frame: frameOf, text: text, panel: panel, fixtures: fixtures, hour: hour, onShift: onShift, hash: hash, live: live,
     meshKit: meshKit, flushMesh: flushMesh, solid: solid, seat: seat,
     dress: dress, dressSteps: dressSteps, flushMeshSteps: flushMeshSteps, room: roomOf, ceil: ceilOf, MODS: MODS, CENTRE: CENTRE, PAL: PAL, stock: stock, wallOf: wallOf, frameAt: frameAt,
-    targetTex: targetTex, chartTex: chartTex };
+    targetTex: targetTex, chartTex: chartTex, clearCache: clearCache };
 
 })();

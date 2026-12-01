@@ -139,9 +139,18 @@
     const m = new THREE.Mesh(new THREE.BoxGeometry(SEG_T, h, SEG_LEN - 0.4), cmat(0x9a8f7d));
     m.position.set(P.x, floorY + h / 2, seg.z);
     grp.add(m);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(SEG_T + 0.3, 0.35, SEG_LEN - 0.4), cmat(0x776c5c));
-    cap.position.set(P.x, floorY + h + 0.17, seg.z);
+    // concrete base plinth + steel vertical bollard ribs + anti-climb concrete coping
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(SEG_T + 0.5, 0.85, SEG_LEN - 0.3), cmat(0x7c7467));
+    plinth.position.set(P.x, floorY + 0.425, seg.z);
+    grp.add(plinth);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(SEG_T + 0.45, 0.42, SEG_LEN - 0.3), cmat(0x6b6254));
+    cap.position.set(P.x, floorY + h + 0.21, seg.z);
     grp.add(cap);
+    for (const rz of [-SEG_LEN * 0.33, 0, SEG_LEN * 0.33]) {
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(SEG_T + 0.16, h, 0.28), cmat(0x524c44));
+      rib.position.set(P.x, floorY + h / 2, seg.z + rz);
+      grp.add(rib);
+    }
     const col = { minX: P.x - SEG_T / 2, maxX: P.x + SEG_T / 2, minZ: seg.z - (SEG_LEN - 0.4) / 2, maxZ: seg.z + (SEG_LEN - 0.4) / 2, y0: floorY, y1: floorY + h, ref: m };
     CBZ.colliders.push(col);
     LIVE.cols.push(col);

@@ -122,8 +122,11 @@
   CBZ.phoneBuildProp = function () { return build("tp"); };
 
   // ---------------------------------------------------------------- state
-  const ST = { open: false, app: "home", scroll: { news: 0, calls: 0, social: 0 }, maxScroll: { news: 0, calls: 0, social: 0 },
-    hits: [], dirty: true, paintT: 0, toast: null, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
+  const ST = { open: false, app: "home",
+    scroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
+    maxScroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
+    zTab: "all", zSel: null, cTab: "cars", cSel: null,
+    hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
 
   function playing() { return g.mode === "city" && g.state === "playing"; }
   function campaignLive() {
@@ -218,9 +221,11 @@
     if (cur && out.length < max) out.push(cur);
     return out;
   }
+  let _clipTop = HEAD_Y;
   function hit(x, y, w, h, fn, clip) {
-    if (clip && (y + h < HEAD_Y || y > BAR_Y)) return;
-    ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip });
+    const ct = typeof clip === "number" ? clip : (clip ? _clipTop : 0);
+    if (clip && (y + h < ct || y > BAR_Y)) return;
+    ST.hits.push({ x: x, y: y, w: w, h: h, fn: fn, clip: !!clip, clipTop: ct });
   }
   function clockText() {
     let h = 12;
@@ -237,23 +242,26 @@
     ctx.strokeStyle = C.text; ctx.lineWidth = 2; rr(444, 28, 38, 20, 5); ctx.stroke();
     ctx.fillRect(448, 32, 26, 12); ctx.fillRect(484, 34, 3, 8);
   }
-  function header(title) {
+  function header(title, onBack) {
     font(36, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(title, CW / 2, 86);
     // back chevron
     ctx.strokeStyle = C.blue; ctx.lineWidth = 6; ctx.lineCap = "round";
     ctx.beginPath(); ctx.moveTo(50, 72); ctx.lineTo(34, 86); ctx.lineTo(50, 100); ctx.stroke();
-    hit(0, 56, 120, 64, function () { goHome(); });
+    hit(0, 56, 120, 64, onBack || function () { goHome(); });
   }
   function homeBar() {
     ctx.fillStyle = "rgba(255,255,255,.75)";
     rr(CW / 2 - 80, 990, 160, 9, 5); ctx.fill();
     hit(CW / 2 - 150, 970, 300, 54, function () { if (ST.app === "home") close(); else goHome(); });
   }
-  function goHome() { ST.app = "home"; ST.dirty = true; }
+  function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.dirty = true; }
   function setApp(a) {
-    ST.app = a; ST.scroll[a] = 0; ST.dirty = true;
+    ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
+  }
+  function showToast(msg, ok) {
+    ST.toast = msg; ST.toastOk = !!ok; ST.toastUntil = (ST.clock || 0) + 3.6; ST.dirty = true;
   }
   function badge(x, y, n) {
     if (!(n > 0)) return;
@@ -299,28 +307,88 @@
     ctx.fillStyle = C.red; ctx.beginPath(); ctx.arc(x + s * 0.55, y + s * 0.44, s * 0.09, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.moveTo(x + s * 0.47, y + s * 0.47); ctx.lineTo(x + s * 0.55, y + s * 0.62); ctx.lineTo(x + s * 0.63, y + s * 0.47); ctx.fill();
   }
+  function iconZillow(x, y, s) {
+    // Crisp pitched house + bold Z roofline
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.50, y + s * 0.18);
+    ctx.lineTo(x + s * 0.84, y + s * 0.46);
+    ctx.lineTo(x + s * 0.76, y + s * 0.46);
+    ctx.lineTo(x + s * 0.76, y + s * 0.80);
+    ctx.lineTo(x + s * 0.24, y + s * 0.80);
+    ctx.lineTo(x + s * 0.24, y + s * 0.46);
+    ctx.lineTo(x + s * 0.16, y + s * 0.46);
+    ctx.closePath();
+    ctx.fill();
+    // Stylized Z cutout inside the house
+    ctx.strokeStyle = "#0f62fe"; ctx.lineWidth = Math.max(4, s * 0.075); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.36, y + s * 0.46);
+    ctx.lineTo(x + s * 0.64, y + s * 0.46);
+    ctx.lineTo(x + s * 0.36, y + s * 0.69);
+    ctx.lineTo(x + s * 0.64, y + s * 0.69);
+    ctx.stroke();
+  }
+  function iconCarvana(x, y, s) {
+    // Sleek coupe silhouette + glowing cyan wheel arches
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.16, y + s * 0.64);
+    ctx.lineTo(x + s * 0.20, y + s * 0.48);
+    ctx.lineTo(x + s * 0.34, y + s * 0.34);
+    ctx.lineTo(x + s * 0.64, y + s * 0.34);
+    ctx.lineTo(x + s * 0.80, y + s * 0.48);
+    ctx.lineTo(x + s * 0.86, y + s * 0.56);
+    ctx.lineTo(x + s * 0.86, y + s * 0.66);
+    ctx.lineTo(x + s * 0.16, y + s * 0.66);
+    ctx.closePath();
+    ctx.fill();
+    // Windshield cutout
+    ctx.fillStyle = "#0097b8";
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.36, y + s * 0.39);
+    ctx.lineTo(x + s * 0.61, y + s * 0.39);
+    ctx.lineTo(x + s * 0.72, y + s * 0.49);
+    ctx.lineTo(x + s * 0.28, y + s * 0.49);
+    ctx.closePath();
+    ctx.fill();
+    // Wheels
+    ctx.fillStyle = "#0e2a38";
+    ctx.beginPath(); ctx.arc(x + s * 0.31, y + s * 0.67, s * 0.095, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + s * 0.70, y + s * 0.67, s * 0.095, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#bfefff";
+    ctx.beginPath(); ctx.arc(x + s * 0.31, y + s * 0.67, s * 0.045, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + s * 0.70, y + s * 0.67, s * 0.045, 0, Math.PI * 2); ctx.fill();
+  }
   function drawHome() {
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
-    font(110, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(clockText(), CW / 2, 210);
+    font(94, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(clockText(), CW / 2, 168);
     let d = 0; try { d = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; } catch (e) {}
-    font(28, "500"); ctx.fillStyle = C.dim; ctx.fillText("Day " + (d + 1), CW / 2, 290);
+    font(26, "500"); ctx.fillStyle = C.dim; ctx.fillText("Day " + (d + 1), CW / 2, 236);
+    if (Ap && Ap.zillowWallet && Ap.fmtMoney) {
+      const w = Ap.zillowWallet();
+      font(21, "700"); ctx.fillStyle = "#7fe0a5";
+      ctx.fillText("Cash " + Ap.fmtMoney(w.cash) + "  ·  Bank " + Ap.fmtMoney(w.bank), CW / 2, 274);
+    }
     const tiles = [
       { id: "news", label: "News", col: "#b3261e", icon: iconNews, n: un.news },
       { id: "calls", label: "Calls", col: C.green, icon: iconCalls, n: un.calls },
       { id: "social", label: "Holler", col: C.blue, icon: iconHoller, n: un.social },
       { id: "map", label: "Map", col: "#2f6b4f", icon: iconMap, n: 0 },
+      { id: "zillow", label: "Zillow", col: "#0f62fe", icon: iconZillow, n: 0 },
+      { id: "carvana", label: "Carvana", col: "#00a8c6", icon: iconCarvana, n: 0 },
     ];
-    const S = 168, GAP = 56, x0 = (CW - S * 2 - GAP) / 2, y0 = 420;
+    const S = 142, GAP = 52, x0 = (CW - S * 2 - GAP) / 2, y0 = 324;
     tiles.forEach(function (t, i) {
-      const x = x0 + (i % 2) * (S + GAP), y = y0 + Math.floor(i / 2) * (S + 96);
-      ctx.fillStyle = t.col; rr(x, y, S, S, 40); ctx.fill();
+      const x = x0 + (i % 2) * (S + GAP), y = y0 + Math.floor(i / 2) * (S + 64);
+      ctx.fillStyle = t.col; rr(x, y, S, S, 34); ctx.fill();
       t.icon(x, y, S);
-      font(28, "600"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.fillText(t.label, x + S / 2, y + S + 12);
+      font(26, "600"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(t.label, x + S / 2, y + S + 10);
       badge(x + S - 8, y + 8, t.n);
-      hit(x - 10, y - 10, S + 20, S + 60, function () {
+      hit(x - 10, y - 8, S + 20, S + 50, function () {
         if (t.id === "map") { if (CBZ.fullMap && CBZ.fullMap.open) { close(false); try { CBZ.fullMap.open(); } catch (e) {} } return; }
         setApp(t.id);
       });
@@ -328,16 +396,20 @@
   }
 
   // a scrolled list: rows draw themselves at y and return their height
-  function list(app, rows) {
+  function listIn(app, topY, rows) {
+    const prevClip = _clipTop;
+    _clipTop = topY;
     ctx.save();
-    ctx.beginPath(); ctx.rect(0, HEAD_Y, CW, BAR_Y - HEAD_Y); ctx.clip();
-    let y = HEAD_Y + 10 - ST.scroll[app];
+    ctx.beginPath(); ctx.rect(0, topY, CW, BAR_Y - topY); ctx.clip();
+    let y = topY + 8 - ST.scroll[app];
     for (let i = 0; i < rows.length; i++) y += rows[i](y);
     ctx.restore();
-    const content = y + ST.scroll[app] - HEAD_Y;
-    ST.maxScroll[app] = Math.max(0, content - (BAR_Y - HEAD_Y) + 20);
+    _clipTop = prevClip;
+    const content = y + ST.scroll[app] - topY;
+    ST.maxScroll[app] = Math.max(0, content - (BAR_Y - topY) + 20);
     if (ST.scroll[app] > ST.maxScroll[app]) ST.scroll[app] = ST.maxScroll[app];
   }
+  function list(app, rows) { listIn(app, HEAD_Y, rows); }
   function sectionTitle(t) {
     return function (y) { font(22, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(t.toUpperCase(), 32, y + 14); return 52; };
   }
@@ -548,6 +620,532 @@
     btn(CW - 140, C.green, -0.6, function () { Ap.answer(); ST.dirty = true; });
   }
 
+  // ---- ZILLOW & CARVANA SHARED UI HELPERS ----
+  // Mobile-safe bounded LRU thumbnail cache:
+  //   - 0 KB loaded at boot (images are ONLY fetched when Zillow/Carvana cards are on screen)
+  //   - At most THUMB_MAX (10) decoded Image objects retained in memory at once
+  //   - Graceful fallback on missing images (zero console errors, clean vector placeholder)
+  const THUMB_MAX = 10;
+  const thumbCache = new Map();       // url -> { url, img, state: "loading"|"ok" }
+  const thumbFailed = new Set();      // urls that 404'd / failed so we never re-fetch in a loop
+  function releaseThumbEntry(entry) {
+    if (!entry || !entry.img) return;
+    try {
+      entry.img.onload = null;
+      entry.img.onerror = null;
+      entry.img.src = "";
+    } catch (e) {}
+    entry.img = null;
+  }
+  function requestThumb(url) {
+    if (!url || thumbFailed.has(url)) return null;
+    const hitEntry = thumbCache.get(url);
+    if (hitEntry) {
+      // Refresh LRU recency
+      thumbCache.delete(url);
+      thumbCache.set(url, hitEntry);
+      return hitEntry;
+    }
+    if (typeof Image !== "function") return null;
+    while (thumbCache.size >= THUMB_MAX) {
+      const oldestKey = thumbCache.keys().next().value;
+      const oldest = thumbCache.get(oldestKey);
+      thumbCache.delete(oldestKey);
+      releaseThumbEntry(oldest);
+    }
+    const img = new Image();
+    const entry = { url: url, img: img, state: "loading" };
+    thumbCache.set(url, entry);
+    try { img.decoding = "async"; } catch (e) {}
+    img.onload = function () {
+      if (thumbCache.get(url) !== entry) return;
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        entry.state = "ok";
+      } else {
+        thumbCache.delete(url);
+        releaseThumbEntry(entry);
+        if (thumbFailed.size < 256) thumbFailed.add(url);
+      }
+      ST.dirty = true;
+    };
+    img.onerror = function () {
+      if (thumbCache.get(url) === entry) thumbCache.delete(url);
+      releaseThumbEntry(entry);
+      if (thumbFailed.size < 256) thumbFailed.add(url);
+      ST.dirty = true;
+    };
+    try { img.src = url; } catch (e) {
+      thumbCache.delete(url);
+      releaseThumbEntry(entry);
+      if (thumbFailed.size < 256) thumbFailed.add(url);
+      return null;
+    }
+    return entry;
+  }
+  function drawThumbPlaceholderIcon(x, y, w, h, b) {
+    const cx = x + w * 0.5, cy = y + h * 0.5;
+    const s = Math.min(w, h) * 0.36;
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.22)";
+    ctx.strokeStyle = "rgba(255,255,255,0.28)";
+    ctx.lineWidth = Math.max(2, s * 0.08);
+    if (b === "HOME") {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - s * 0.72);
+      ctx.lineTo(cx + s * 0.85, cy - s * 0.04);
+      ctx.lineTo(cx + s * 0.65, cy - s * 0.04);
+      ctx.lineTo(cx + s * 0.65, cy + s * 0.68);
+      ctx.lineTo(cx - s * 0.65, cy + s * 0.68);
+      ctx.lineTo(cx - s * 0.65, cy - s * 0.04);
+      ctx.lineTo(cx - s * 0.85, cy - s * 0.04);
+      ctx.closePath(); ctx.fill();
+    } else if (b === "HANGAR" || b === "GARAGE" || b === "VAULT") {
+      ctx.beginPath();
+      ctx.arc(cx, cy + s * 0.16, s * 0.78, Math.PI, 0);
+      ctx.lineTo(cx + s * 0.78, cy + s * 0.68);
+      ctx.lineTo(cx - s * 0.78, cy + s * 0.68);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(13,17,23,0.45)";
+      ctx.fillRect(cx - s * 0.42, cy + s * 0.14, s * 0.84, s * 0.54);
+    } else if (b === "LAND") {
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.95, cy + s * 0.55);
+      ctx.lineTo(cx - s * 0.28, cy - s * 0.30);
+      ctx.lineTo(cx + s * 0.18, cy + s * 0.14);
+      ctx.lineTo(cx + s * 0.52, cy - s * 0.14);
+      ctx.lineTo(cx + s * 0.95, cy + s * 0.55);
+      ctx.closePath(); ctx.fill();
+    } else if (b === "BIZ" || b === "OPS") {
+      ctx.fillRect(cx - s * 0.56, cy - s * 0.68, s * 0.62, s * 1.36);
+      ctx.fillRect(cx + s * 0.12, cy - s * 0.30, s * 0.48, s * 0.98);
+    } else if (b === "AIR" || b === "MIL AIR") {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - s * 0.80);
+      ctx.lineTo(cx + s * 0.18, cy - s * 0.14);
+      ctx.lineTo(cx + s * 0.92, cy + s * 0.20);
+      ctx.lineTo(cx + s * 0.92, cy + s * 0.38);
+      ctx.lineTo(cx + s * 0.16, cy + s * 0.22);
+      ctx.lineTo(cx + s * 0.12, cy + s * 0.62);
+      ctx.lineTo(cx + s * 0.38, cy + s * 0.76);
+      ctx.lineTo(cx - s * 0.38, cy + s * 0.76);
+      ctx.lineTo(cx - s * 0.12, cy + s * 0.62);
+      ctx.lineTo(cx - s * 0.16, cy + s * 0.22);
+      ctx.lineTo(cx - s * 0.92, cy + s * 0.38);
+      ctx.lineTo(cx - s * 0.92, cy + s * 0.20);
+      ctx.lineTo(cx - s * 0.18, cy - s * 0.14);
+      ctx.closePath(); ctx.fill();
+    } else if (b === "BOAT") {
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.92, cy + s * 0.12);
+      ctx.lineTo(cx + s * 0.95, cy + s * 0.12);
+      ctx.lineTo(cx + s * 0.62, cy + s * 0.56);
+      ctx.lineTo(cx - s * 0.72, cy + s * 0.56);
+      ctx.closePath(); ctx.fill();
+      ctx.fillRect(cx - s * 0.38, cy - s * 0.24, s * 0.66, s * 0.32);
+    } else if (b === "TANK" || b === "MIL") {
+      rr(cx - s * 0.86, cy + s * 0.04, s * 1.72, s * 0.46, s * 0.18); ctx.fill();
+      rr(cx - s * 0.42, cy - s * 0.32, s * 0.76, s * 0.36, s * 0.10); ctx.fill();
+      ctx.fillRect(cx + s * 0.26, cy - s * 0.20, s * 0.76, s * 0.12);
+    } else {
+      // Sleek vehicle silhouette
+      ctx.beginPath();
+      ctx.moveTo(cx - s * 0.88, cy + s * 0.34);
+      ctx.lineTo(cx - s * 0.76, cy - s * 0.04);
+      ctx.lineTo(cx - s * 0.40, cy - s * 0.38);
+      ctx.lineTo(cx + s * 0.36, cy - s * 0.38);
+      ctx.lineTo(cx + s * 0.74, cy - s * 0.04);
+      ctx.lineTo(cx + s * 0.90, cy + s * 0.14);
+      ctx.lineTo(cx + s * 0.90, cy + s * 0.36);
+      ctx.lineTo(cx - s * 0.88, cy + s * 0.36);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawThumbBox(x, y, w, h, r, url, fallbackUrl, b, isHero) {
+    ctx.save();
+    rr(x, y, w, h, r);
+    ctx.clip();
+    const bg = ctx.createLinearGradient(x, y, x + w, y + h);
+    if (bg && bg.addColorStop) {
+      bg.addColorStop(0, "#1d293a");
+      bg.addColorStop(1, "#0f151f");
+      ctx.fillStyle = bg;
+    } else {
+      ctx.fillStyle = "#16202e";
+    }
+    ctx.fillRect(x, y, w, h);
+
+    let entry = url ? requestThumb(url) : null;
+    if ((!entry || (entry.state !== "ok" && entry.state !== "loading")) && fallbackUrl && fallbackUrl !== url) {
+      entry = requestThumb(fallbackUrl);
+    }
+    if (entry && entry.state === "ok" && entry.img) {
+      const im = entry.img;
+      const iw = im.naturalWidth || im.width || 1;
+      const ih = im.naturalHeight || im.height || 1;
+      const srcA = iw / ih;
+      const dstA = w / h;
+      let sx = 0, sy = 0, sw = iw, sh = ih;
+      if (srcA > dstA) { sw = ih * dstA; sx = (iw - sw) * 0.5; }
+      else { sh = iw / dstA; sy = (ih - sh) * 0.5; }
+      ctx.drawImage(im, sx, sy, sw, sh, x, y, w, h);
+      if (isHero) {
+        const vg = ctx.createLinearGradient(x, y + h * 0.52, x, y + h);
+        if (vg && vg.addColorStop) {
+          vg.addColorStop(0, "rgba(8,12,18,0)");
+          vg.addColorStop(1, "rgba(8,12,18,0.74)");
+          ctx.fillStyle = vg;
+          ctx.fillRect(x, y + h * 0.52, w, h * 0.48);
+        }
+      }
+    } else {
+      // Sleek badge-tinted gradient wash + crisp icon while loading or if missing
+      const col = badgeColor(b);
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, w, h);
+      ctx.globalAlpha = 1;
+      drawThumbPlaceholderIcon(x, y, w, h, b);
+    }
+    ctx.restore();
+
+    // Subtle crisp inner border
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 1.5;
+    rr(x + 0.75, y + 0.75, w - 1.5, h - 1.5, Math.max(2, r - 0.5));
+    ctx.stroke();
+  }
+  function drawMicroTag(x, y, text, bg) {
+    font(14, "800");
+    const tw = Math.max(46, ctx.measureText(text).width + 12);
+    ctx.fillStyle = bg;
+    rr(x, y, tw, 21, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, x + tw / 2, y + 11);
+    return tw;
+  }
+  function badgeColor(b) {
+    if (b === "HANGAR" || b === "AIR" || b === "MIL AIR") return "#00a8c6";
+    if (b === "GARAGE" || b === "HEAVY" || b === "VAULT") return "#e69a1f";
+    if (b === "LAND") return "#2bb673";
+    if (b === "HOME") return "#2d7dff";
+    if (b === "TANK" || b === "MIL" || b === "OPS") return "#d94343";
+    if (b === "BOAT") return "#1b87d6";
+    return "#7a63e6";
+  }
+  function drawPill(x, y, text, bg, fg) {
+    font(17, "800");
+    const w = Math.max(54, ctx.measureText(text).width + 18);
+    ctx.fillStyle = bg; rr(x, y, w, 28, 8); ctx.fill();
+    ctx.fillStyle = fg || "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, x + w / 2, y + 14.5);
+    return w;
+  }
+  function drawTabs(tabs, cur, accent, onPick) {
+    const pad = 16, gap = 6, n = tabs.length;
+    const tw = Math.floor((CW - pad * 2 - gap * (n - 1)) / n);
+    const y = 168, h = 42;
+    for (let i = 0; i < n; i++) {
+      const t = tabs[i], x = pad + i * (tw + gap), active = t.id === cur;
+      ctx.fillStyle = active ? accent : "rgba(255,255,255,.08)";
+      rr(x, y, tw, h, 14); ctx.fill();
+      font(17, "800"); ctx.fillStyle = active ? "#fff" : "#b8c3d4";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(t.label, x + tw / 2, y + h / 2 + 1);
+      hit(x, y, tw, h, function () { onPick(t.id); });
+    }
+  }
+  function drawWalletStrip(leftText, rightText, accent) {
+    ctx.fillStyle = "rgba(255,255,255,.05)"; rr(16, 120, CW - 32, 40, 12); ctx.fill();
+    font(20, "800"); ctx.fillStyle = accent || "#7fe0a5"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(leftText, 30, 140);
+    font(18, "600"); ctx.fillStyle = C.dim; ctx.textAlign = "right";
+    ctx.fillText(rightText, CW - 30, 140);
+  }
+  function drawToastBanner(y) {
+    if (!ST.toast || (ST.clock || 0) >= ST.toastUntil) return 0;
+    const bg = ST.toastOk ? "rgba(43,182,115,.22)" : "rgba(255,79,74,.22)";
+    const bd = ST.toastOk ? "rgba(43,182,115,.7)" : "rgba(255,79,74,.7)";
+    font(21, "700");
+    const L = lines(ST.toast, CW - 76, 2);
+    const h = 22 + L.length * 26;
+    ctx.fillStyle = bg; rr(20, y, CW - 40, h, 14); ctx.fill();
+    ctx.strokeStyle = bd; ctx.lineWidth = 2; rr(20, y, CW - 40, h, 14); ctx.stroke();
+    ctx.fillStyle = ST.toastOk ? "#b8f7d6" : "#ffd0ce"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    L.forEach(function (l, i) { ctx.fillText(l, 36, y + 11 + i * 26); });
+    return h + 12;
+  }
+  function drawActionBtn(y, label, bg, fg, fn, clip) {
+    const h = 64;
+    ctx.fillStyle = bg; rr(24, y, CW - 48, h, 18); ctx.fill();
+    font(24, "800"); ctx.fillStyle = fg || "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(lines(label, CW - 84, 1)[0] || label, CW / 2, y + h / 2 + 1);
+    hit(24, y, CW - 48, h, fn, !!clip);
+    return h + 12;
+  }
+
+  // ---- ZILLOW APP ----
+  const Z_TABS = [
+    { id: "all", label: "All" }, { id: "land", label: "Land" }, { id: "hangars", label: "Hangars" },
+    { id: "homes", label: "Homes" }, { id: "biz", label: "Biz" }, { id: "owned", label: "Mine" },
+  ];
+  function drawZillow() {
+    const Ap = A();
+    const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
+    const w = (Ap && Ap.zillowWallet) ? Ap.zillowWallet() : { total: 0, ownedCount: 0, hangarCount: 0, garageCount: 0 };
+
+    if (ST.zSel && Ap && Ap.zillowList) {
+      header("Zillow", function () { ST.zSel = null; ST.scroll.zillow = 0; ST.dirty = true; });
+      drawWalletStrip("Funds " + fmt(w.total), w.ownedCount + " Owned · " + w.hangarCount + " Hangars", "#7fe0a5");
+      const all = Ap.zillowList("all").concat(Ap.zillowList(ST.zTab));
+      let item = null;
+      for (let i = 0; i < all.length; i++) if (all[i].id === ST.zSel) { item = all[i]; break; }
+      if (!item) { ST.zSel = null; ST.dirty = true; return; }
+
+      const rows = [];
+      rows.push(function (y) {
+        let h = 6;
+        h += drawToastBanner(y + h);
+        // Hero listing photo with crisp rounded corners & overlaid status pills
+        const heroY = y + h, heroH = 256;
+        if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
+          drawThumbBox(24, heroY, CW - 48, heroH, 18, item.photo, item.photoFallback, item.badge, true);
+        }
+        const bw = drawPill(38, heroY + heroH - 40, item.badge, badgeColor(item.badge));
+        if (item.owned) drawPill(46 + bw, heroY + heroH - 40, item.isHome ? "YOUR HOME" : "OWNED", "#2bb673");
+        else if (item.cleared) drawPill(46 + bw, heroY + heroH - 40, "BUILD READY", "#1f7a52");
+        h += heroH + 16;
+        font(31, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        lines(item.name, CW - 48, 2).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 38; });
+        font(22, "500"); ctx.fillStyle = C.dim;
+        ctx.fillText(lines(item.subtitle + "  ·  " + item.dist + "m away", CW - 48, 1)[0] || "", 24, y + h); h += 34;
+        font(34, "800"); ctx.fillStyle = item.owned ? "#7fe0a5" : "#4da3ff";
+        ctx.fillText(item.owned ? "Owned · Value " + fmt(item.price) : fmt(item.price), 24, y + h); h += 46;
+        font(22, "500"); ctx.fillStyle = "#cfd8e6";
+        lines(item.blurb, CW - 48, 4).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 30; });
+        h += 14;
+        if (!item.owned && item.canBuy) {
+          h += drawActionBtn(y + h, "Buy Cash  " + fmt(item.price), "#1f9d55", "#fff", function () {
+            const r = Ap.zillowBuy(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        if (!item.owned && item.canFinance) {
+          h += drawActionBtn(y + h, "Finance (20% Down " + fmt(item.financeDown) + ")", "#0f62fe", "#fff", function () {
+            const r = Ap.zillowFinance(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        if (item.owned && item.canBuildHangar) {
+          h += drawActionBtn(y + h, "Build Aircraft Hangar ($180K)", "#008fb3", "#fff", function () {
+            const r = Ap.zillowBuildHangar(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        if (item.owned && item.canBuildGarage) {
+          h += drawActionBtn(y + h, "Build Lockup Garage ($28K)", "#c97a10", "#fff", function () {
+            const r = Ap.zillowBuildGarage(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        if (item.owned && item.hasHangar) {
+          ctx.fillStyle = "rgba(0,168,198,.18)"; rr(24, y + h, CW - 48, 52, 14); ctx.fill();
+          font(20, "700"); ctx.fillStyle = "#7be8ff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("Hangar Built · Park Planes, Tanks & Cars Here", CW / 2, y + h + 26);
+          h += 64;
+        }
+        if (item.owned && item.canDemolish) {
+          h += drawActionBtn(y + h, "Demolish Building (" + fmt(item.demoCost) + ") to Clear Land", "#7a2a2a", "#ffd4d4", function () {
+            const r = Ap.zillowDemolish(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        if (item.owned && item.badge === "HOME" && !item.isHome) {
+          h += drawActionBtn(y + h, "Set As Main Home", "#2c5ea8", "#fff", function () {
+            const r = Ap.zillowSetHome(item.id);
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        h += drawActionBtn(y + h, "Set GPS Waypoint (" + item.dist + "m)", "rgba(255,255,255,.12)", "#eef2f7", function () {
+          const r = Ap.zillowGps(item.id);
+          showToast(r.msg, r.ok);
+        }, true);
+        if (item.owned && item.source === "zillow") {
+          h += drawActionBtn(y + h, "Sell Property", "rgba(255,79,74,.20)", "#ff9c99", function () {
+            const r = Ap.zillowSell(item.id);
+            showToast(r.msg, r.ok);
+            if (r.ok) ST.zSel = null;
+          }, true);
+        }
+        return h + 16;
+      });
+      listIn("zillow", 168, rows);
+      return;
+    }
+
+    header("Zillow");
+    drawWalletStrip("Funds " + fmt(w.total), w.ownedCount + " Owned · " + w.hangarCount + " Hangars", "#7fe0a5");
+    drawTabs(Z_TABS, ST.zTab, "#0f62fe", function (id) { ST.zTab = id; ST.scroll.zillow = 0; ST.dirty = true; });
+    const items = (Ap && Ap.zillowList) ? Ap.zillowList(ST.zTab) : [];
+    const rows = [];
+    if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
+      rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
+    }
+    if (!items.length) rows.push(emptyRow(ST.zTab === "owned" ? "No owned properties yet." : "No listings in this view."));
+    items.forEach(function (it) {
+      rows.push(function (y) {
+        const h = 124;
+        // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
+        if (y + h < 204 || y > BAR_Y + 14) return h;
+        ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
+        ctx.strokeStyle = it.owned ? "rgba(43,182,115,.45)" : "rgba(255,255,255,.08)";
+        ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
+        // Crisp left thumbnail photo
+        const tx = 28, ty = y + 15, tw = 148, th = 94;
+        drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
+        if (it.owned) drawMicroTag(tx + 6, ty + th - 26, "OWNED", "rgba(43,182,115,0.92)");
+        else if (it.canBuildHangar) drawMicroTag(tx + 6, ty + th - 26, "HANGAR OK", "rgba(0,143,179,0.92)");
+        // Right text column
+        const rx = tx + tw + 14, rw = CW - 30 - rx;
+        drawPill(rx, y + 16, it.badge, badgeColor(it.badge));
+        font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(fmt(it.price), CW - 30, y + 30);
+        font(23, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 52);
+        font(18, "500"); ctx.fillStyle = C.dim;
+        ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 83);
+        hit(18, y + 6, CW - 36, h - 12, function () { ST.zSel = it.id; ST.scroll.zillow = 0; ST.dirty = true; }, true);
+        return h;
+      });
+    });
+    listIn("zillow", 218, rows);
+  }
+
+  // ---- CARVANA APP ----
+  const C_TABS = [
+    { id: "cars", label: "Cars" }, { id: "pro", label: "Pro" }, { id: "military", label: "Armor" },
+    { id: "air", label: "Air" }, { id: "boats", label: "Boats" }, { id: "mine", label: "Mine" },
+  ];
+  function drawCarvana() {
+    const Ap = A();
+    const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
+    const w = (Ap && Ap.zillowWallet) ? Ap.zillowWallet() : { total: 0, hangarCount: 0, garageCount: 0 };
+    const pl = (Ap && Ap.carvanaPlaces) ? Ap.carvanaPlaces() : { garages: [], hangars: [] };
+
+    if (ST.cSel && Ap && Ap.carvanaList) {
+      header("Carvana", function () { ST.cSel = null; ST.scroll.carvana = 0; ST.dirty = true; });
+      drawWalletStrip("Funds " + fmt(w.total), pl.garages.length + " Garages · " + pl.hangars.length + " Hangars", "#6be6ff");
+      const all = Ap.carvanaList("all");
+      let item = null;
+      for (let i = 0; i < all.length; i++) if (all[i].id === ST.cSel) { item = all[i]; break; }
+      if (!item) { ST.cSel = null; ST.dirty = true; return; }
+
+      const rows = [];
+      rows.push(function (y) {
+        let h = 6;
+        h += drawToastBanner(y + h);
+        // Hero studio vehicle photo with crisp rounded corners & overlaid pills
+        const heroY = y + h, heroH = 256;
+        if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
+          drawThumbBox(24, heroY, CW - 48, heroH, 18, item.photo, item.photoFallback, item.badge, true);
+        }
+        const bw = drawPill(38, heroY + heroH - 40, item.badge, badgeColor(item.badge));
+        if (item.owned) drawPill(46 + bw, heroY + heroH - 40, "OWNED", "#2bb673");
+        h += heroH + 16;
+        font(32, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        lines(item.name, CW - 48, 2).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 38; });
+        font(22, "500"); ctx.fillStyle = C.dim;
+        lines(item.sub, CW - 48, 2).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 30; });
+        h += 8;
+        font(36, "800"); ctx.fillStyle = "#6be6ff";
+        ctx.fillText(fmt(item.price), 24, y + h); h += 52;
+
+        // Tip box
+        ctx.fillStyle = "rgba(0,168,198,.13)"; rr(24, y + h, CW - 48, 72, 14); ctx.fill();
+        font(19, "600"); ctx.fillStyle = "#b5ecfa"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        const tip = item.kind === "boat"
+          ? "Berthed at Cassaline Marina. Always ready at your slip."
+          : item.kind === "air"
+          ? "Fly or park in ANY owned Hangar — it saves and stays permanently."
+          : "Drive into ANY owned Garage or Hangar — it saves and stays permanently.";
+        lines(tip, CW - 76, 2).forEach(function (l, i) { ctx.fillText(l, 38, y + h + 14 + i * 24); });
+        h += 88;
+
+        if (item.kind === "boat") {
+          h += drawActionBtn(y + h, (item.owned ? "Locate At Berth" : "Buy & Berth at Marina  " + fmt(item.price)), "#00a8c6", "#fff", function () {
+            const r = Ap.carvanaBuy(item.id, "here");
+            showToast(r.msg, r.ok);
+          }, true);
+        } else {
+          h += drawActionBtn(y + h, "Buy & Deliver Here  " + fmt(item.price), "#1f9d55", "#fff", function () {
+            const r = Ap.carvanaBuy(item.id, "here");
+            showToast(r.msg, r.ok);
+          }, true);
+          const hasDest = item.kind === "air" ? pl.hangars.length > 0 : (pl.garages.length > 0 || pl.hangars.length > 0);
+          const destName = item.kind === "air"
+            ? (pl.hangars[0] ? pl.hangars[0].name : "Need Hangar (Zillow)")
+            : (item.kind === "armor"
+              ? ((pl.hangars[0] || pl.garages[0]) ? (pl.hangars[0] || pl.garages[0]).name : "Need Hangar/Garage")
+              : ((pl.garages[0] || pl.hangars[0]) ? (pl.garages[0] || pl.hangars[0]).name : "Need Garage/Hangar"));
+          h += drawActionBtn(y + h, hasDest ? ("Deliver → " + destName) : destName, hasDest ? "#0f62fe" : "rgba(255,255,255,.10)", hasDest ? "#fff" : C.dim, function () {
+            const r = Ap.carvanaBuy(item.id, "storage");
+            showToast(r.msg, r.ok);
+          }, true);
+        }
+        return h + 16;
+      });
+      listIn("carvana", 168, rows);
+      return;
+    }
+
+    header("Carvana");
+    drawWalletStrip("Funds " + fmt(w.total), pl.garages.length + " Garages · " + pl.hangars.length + " Hangars", "#6be6ff");
+    drawTabs(C_TABS, ST.cTab, "#00a8c6", function (id) { ST.cTab = id; ST.scroll.carvana = 0; ST.dirty = true; });
+    const items = (Ap && Ap.carvanaList) ? Ap.carvanaList(ST.cTab) : [];
+    const rows = [];
+    if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
+      rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
+    }
+    if (!items.length) rows.push(emptyRow(ST.cTab === "mine" ? "Park a car, tank or plane in your garage/hangar!" : "No vehicles in this category."));
+    items.forEach(function (it) {
+      rows.push(function (y) {
+        const h = 120;
+        // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
+        if (y + h < 204 || y > BAR_Y + 14) return h;
+        ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
+        ctx.strokeStyle = it.owned ? "rgba(0,168,198,.45)" : "rgba(255,255,255,.08)";
+        ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
+        // Crisp left studio vehicle thumbnail
+        const tx = 28, ty = y + 14, tw = 148, th = 92;
+        drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
+        if (it.kind === "stored") drawMicroTag(tx + 6, ty + th - 26, "STORED", "rgba(0,168,198,0.92)");
+        else if (it.owned) drawMicroTag(tx + 6, ty + th - 26, "OWNED", "rgba(43,182,115,0.92)");
+        // Right text column
+        const rx = tx + tw + 14, rw = CW - 30 - rx;
+        drawPill(rx, y + 15, it.badge, badgeColor(it.badge));
+        font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#6be6ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+        ctx.fillText(it.kind === "stored" ? "STORED" : fmt(it.price), CW - 30, y + 29);
+        font(23, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+        ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 50);
+        font(18, "500"); ctx.fillStyle = C.dim;
+        ctx.fillText(lines(it.sub, rw, 1)[0] || "", rx, y + 80);
+        hit(18, y + 6, CW - 36, h - 12, function () {
+          if (it.kind === "stored") {
+            const r = Ap.carvanaSummon(it);
+            showToast(r.msg, r.ok);
+          } else {
+            ST.cSel = it.id; ST.scroll.carvana = 0; ST.dirty = true;
+          }
+        }, true);
+        return h;
+      });
+    });
+    listIn("carvana", 218, rows);
+  }
+
   function paint() {
     if (!ensureCanvas()) return;
     ST.hits.length = 0;
@@ -563,6 +1161,8 @@
     else if (ST.app === "news") drawNews();
     else if (ST.app === "calls") drawCalls();
     else if (ST.app === "social") drawSocial();
+    else if (ST.app === "zillow") drawZillow();
+    else if (ST.app === "carvana") drawCarvana();
     else drawHome();
     homeBar();
     tex.needsUpdate = true;
@@ -730,7 +1330,7 @@
     ST.taps++;
     for (let i = ST.hits.length - 1; i >= 0; i--) {
       const h = ST.hits[i];
-      if (h.clip && (py < HEAD_Y || py > BAR_Y)) continue;
+      if (h.clip && (py < (h.clipTop || HEAD_Y) || py > BAR_Y)) continue;
       if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
         try { h.fn(); } catch (e) {}
         if (CBZ.sfx) { try { CBZ.sfx("switch", { volume: 0.12, pitch: 2 }); } catch (e) {} }
@@ -829,6 +1429,8 @@
         const Ap = A();
         if (k === "p") close();
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
+        else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
+        else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
         else if (ST.app !== "home") { goHome(); paint(); }
         else close();
       }
@@ -907,6 +1509,7 @@
     return {
       open: ST.open, app: ST.app, hits: ST.hits.length, opens: ST.opens, taps: ST.taps,
       view: !!(VIEW && VIEW.visible), rect: RECT, covered: covered.length, fp: ST.fpFrame >= ST.frame - 2, canvas: cv ? CW + "x" + CH : null,
+      thumbs: thumbCache.size, thumbMax: THUMB_MAX,
       chip: CBZ.cityPhoneChip(), apps: A() ? A().audit() : null,
     };
   };

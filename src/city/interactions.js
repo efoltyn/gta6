@@ -286,7 +286,7 @@
     const dot = spec.dot || function () { return 0.55; };
     registerSource({
       id: spec.id, kind: kind, layers: [kind], prio: spec.prio || 8, driving: spec.driving != null ? spec.driving : false,
-      islands: !!spec.islands,
+      islands: !!spec.islands, fixture: true,
       find: function (px, pz, ctx, push) {
         const list = spec.list(ctx, px, pz);
         if (!list) return;
@@ -751,8 +751,10 @@
     const t = c.t;
     const tx = t && t.pos ? t.pos.x : (t && t.x != null ? t.x : null);
     const tz = t && t.pos ? t.pos.z : (t && t.z != null ? t.z : null);
+    c.face = 0;
     if (tx != null) {
       let face = faceOf(tx, tz, fx, fz, px, pz);
+      c.face = face;
       if (!touch && !c.gunpoint && face < LOOK_MIN && c.d > (c.zone ? ZONE_STAND : BODY_NEAR)) c.unseen = true;
       // A DOOR YOU ARE SQUARELY FACING IS WHAT E MEANS. The Oval Office's
       // job applicants waited by its door, and E on the door hired the man
@@ -773,6 +775,24 @@
   function pickFrom(list, cur, fx, fz, px, pz, touch, resolve) {
     for (const c of list) c.score = scoreOf(c, fx, fz, px, pz, touch);
     list.sort((a, b) => b.score - a.score);
+    /* A DRAWN GUN DOES NOT OUTSHOUT WHAT YOU WALKED UP TO. The gunpoint
+       bonus took any man in the 7 m aim cone over everything: at the gun
+       store's bench, gun in hand to fit a scope, a man six metres off
+       through the wall won and the card was Rob / Extort. A counter, a bench, a
+       case (a fixture or a zone) that is NEARER than the man in your sights,
+       looked at at least as squarely and with something to do, is what you
+       mean: it takes the bonus off him. Touch picks by finger, not by look. */
+    if (!touch && list.length > 1 && list[0].gunpoint) {
+      const gp = list[0];
+      for (const c of list) {
+        if (c.gunpoint || c.unseen || c.kind === "vehicle:inside" || !(c.zone || (c.src && c.src.fixture))) continue;
+        if (!(c.d + 0.5 < gp.d && c.face >= gp.face - 0.005) || !resolve(c)) continue;
+        c.score += 100;
+        for (const o of list) if (o.gunpoint) o.score -= 100;
+        list.sort((a, b) => b.score - a.score);
+        break;
+      }
+    }
     const held = cur && !cur.unseen ? cur : null;
     for (const c of list) {
       if (c.kind === "vehicle:inside" || c.unseen) continue;

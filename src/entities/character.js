@@ -187,11 +187,11 @@
        square and turns round by mid-thigh, so the two legs make one flat
        front with a seam down the middle, and the hips lie flush on them. */
     legUp: {
-      bare: { top: 0.85, bot: 1, rows: [
-        [0.00, 0.99, 0.99, 0.00, 3.4], [0.12, 1.00, 1.00, 0.02, 3.2], [0.45, 0.87, 0.92, 0.06, 2.4],
+      bare: { top: 0.92, bot: 1, rows: [
+        [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.06, 2.1],
         [0.80, 0.70, 0.75, 0.03, 2], [1.00, 0.66, 0.68, 0.01, 2]] },
-      cloth: { top: 0.85, bot: 1, rows: [
-        [0.00, 1.00, 1.00, 0.00, 3.4], [0.14, 1.00, 1.00, 0.01, 3.2], [0.55, 0.88, 0.90, 0.02, 2.3],
+      cloth: { top: 0.92, bot: 1, rows: [
+        [0.00, 0.96, 0.96, 0.00, 2.0], [0.18, 0.98, 0.99, 0.01, 2.15], [0.55, 0.88, 0.90, 0.02, 2.1],
         [1.00, 0.75, 0.77, 0.00, 2]] },
     },
     legLo: {   // the knee (t 0) .. the sole line inside the shoe (t 1)
@@ -3652,38 +3652,27 @@
        waist it meets. Behind, the seat still stands out of the thigh: that
        one is anatomy. */
     const thighOut = P.hipX + P.legW / 2, thighF = P.legW / 2;
-    const hipOut = thighOut + lerpN(0.004, 0.008, fem);
-    const pTop = hipY + 0.03 + P.pelvisH / 2, pBot = hipY - 0.115 * pk;
+    const hipOut = thighOut + lerpN(0.002, 0.007, fem);
+    const pTop = hipY + 0.03 + P.pelvisH / 2, pBot = hipY - 0.075 * pk;
     // the waist this block meets (the column's own rows above it, in metres of rig)
     const ph0 = PHYSIQUE[P.physique] || PHYSIQUE.average;
     const wZ0 = P.waistShare > 0 ? (P.waistD / 2) / D : (ph0.soft ? 1.04 : 0.90);
     const bW0 = 0.76 + 0.14 * ph0.soft - 0.02 * fem;
-    const topF = Math.min(0.93 * pd, lerpN(wZ0, 0.88, 0.5) * D + 0.006 * vs);
-    const topB = Math.min(0.91 * pd, lerpN(bW0, 0.84, 0.5) * D + 0.010 * vs);
+    const topF = Math.min(0.90 * pd, lerpN(wZ0, 0.85, 0.5) * D + 0.004 * vs);
+    const topB = Math.min(0.90 * pd, lerpN(bW0, 0.82, 0.5) * D + 0.008 * vs);
+    // Athletic glute projection: enough real seat volume behind the hamstring so
+    // the hips read as anatomy (not a flat board), while rounding smoothly into
+    // the upper thigh (not a sagging diaper or knife-edge skirt).
+    const seatB = lerpN(thighF + 0.022 * pk, Math.min(0.96 * pd, thighF + 0.036 * pk), fem);
+    const topA = Math.min(0.96 * pw, lerpN(0.955, 0.975, fem) * hipOut);
     const pel = ringTable([
-      /* WHERE THE HIPS END (owner 2026-11-22, three rounds: "middle crotch on
-         men and women still looks like diaper"). Every version of a hip block
-         that hangs over the thighs reads as something WORN over the trousers:
-         proud of them it is padding, level round the hips it is a band with a
-         tab, cut in a V it is a brief. So in trousers the block does not hang
-         over the thighs at all: it ends ON the hip joint line, its front the
-         exact outline of the two thigh tops side by side and 1 mm proud of
-         them (torsoBake snaps it: the thighs are squared and full width there,
-         LIMB_SHAPES legUp), turns in at once, and the legs run up to the hips as legs,
-         with a seam between them. Behind, it still dips under the seat (tb):
-         a seat hangs lower than the hip joint, and the fold under it is the
-         one line a pair of trousers really shows.
-         A BRIEF is the other case (bare thighs under a swimsuit: partRings
-         spec.brief): there the hem is cut along the groin, from the hip at the
-         side down to the crotch in front (tf), and stands a few millimetres
-         proud of the thighs, because that IS a garment over the legs. */
-      { y: pBot,                a: Math.min(Math.max(0.26 * pw, P.hipX - P.legW / 2 + 0.05), 0.40 * thighOut), zf: Math.min(0.40 * pd, 0.45 * thighF), zb: 0.55 * thighF, zc: 0, n: 2.2, tw: 0 },
-      { y: hipY - 0.06 * pk,    a: 0.62 * thighOut, zf: 0.60 * thighF, zb: 0.70 * thighF, zc: 0, n: 2.3, tw: 0.52 },
-      { y: hipY - 0.012 * pk,   a: thighOut - 0.045, zf: 0.74 * thighF, zb: 0.80 * thighF, zc: 0, n: 2.4, tw: 1 },
-      { y: hipY,                a: thighOut + 0.0015, zf: thighF + 0.0015, zb: lerpN(0.98 * pd, thighF, 0.4), zc: 0, n: 4, tw: 1 },
-      { y: hipY + 0.06 * pk,    a: hipOut + 0.002, zf: Math.min(0.92 * pd, lerpN(thighF, topF, 0.6)), zb: lerpN(0.98 * pd, topB, 0.25), zc: 0, n: 3.3, tw: 0.3 },
-      { y: hipY + 0.10 * pk,    a: Math.min(hipOut, lerpN(hipOut, pw, 0.6)) * 0.985, zf: lerpN(thighF, topF, 0.9), zb: lerpN(0.98 * pd, topB, 0.7), zc: 0, n: 2.8, tw: 0.08 },
-      { y: pTop,                a: Math.min(0.95 * pw, 0.97 * hipOut), zf: topF, zb: topB, zc: 0, n: 2.45, tw: 0 },
+      { y: pBot,                a: Math.min(Math.max(0.24 * pw, P.hipX - P.legW / 2 + 0.04), 0.34 * thighOut), zf: 0.42 * thighF, zb: 0.56 * thighF, zc: 0, n: 2.0, tw: 0 },
+      { y: hipY - 0.052 * pk,   a: 0.60 * thighOut, zf: 0.66 * thighF, zb: 0.82 * thighF, zc: 0, n: 2.15, tw: 0.45 },
+      { y: hipY - 0.026 * pk,   a: 0.88 * thighOut, zf: 0.88 * thighF, zb: thighF + 0.008 * pk, zc: 0, n: 2.35, tw: 0.88 },
+      { y: hipY,                a: hipOut + 0.002, zf: thighF + 0.004, zb: seatB, zc: 0, n: 2.6, tw: 1 },
+      { y: hipY + 0.045 * pk,   a: lerpN(hipOut + 0.002, topA, 0.35) + lerpN(0, 0.004, fem), zf: lerpN(thighF + 0.004, topF, 0.45), zb: lerpN(seatB, topB, 0.30), zc: 0, n: 2.55, tw: 0.32 },
+      { y: hipY + 0.090 * pk,   a: lerpN(hipOut + 0.002, topA, 0.78), zf: lerpN(thighF + 0.004, topF, 0.82), zb: lerpN(seatB, topB, 0.72), zc: 0, n: 2.5, tw: 0.08 },
+      { y: pTop,                a: topA, zf: topF, zb: topB, zc: 0, n: 2.45, tw: 0 },
     ]);
     // ---- the COLUMN (chest + waist + shoulders), rows in D/W units ----------
     const waistA = P.waistShare > 0 ? (P.waistW / 2) / W : ph.waist;
@@ -3743,7 +3732,7 @@
       const tk = r[0] >= 0.95 ? shK : r[0] >= 0.86 ? lerpN(1, shK, 0.6) : 1;
       const row = { y, a: r[1] * W, zf: r[2] * D * tk, zb: r[3] * D * tk, zc: 0, n: r[4], tw: 0 };
       if (y < pTop + 0.03) {                                    // the shirt tucks INTO the trousers
-        const p = pel(Math.min(y, pTop)), cl = 0.016 * vs;
+        const p = pel(Math.min(y, pTop)), cl = 0.005 * vs;
         row.a = Math.min(row.a, p.a - cl); row.zf = Math.min(row.zf, p.zf - cl); row.zb = Math.min(row.zb, p.zb - cl);
       }
       rows.push(row);
@@ -3795,8 +3784,8 @@
       key, P, vs, base, hipY, neckY, shoulderY, pivotY, yN, tf, tb, sp, W, D, R, AX,
       nRx, nRz, nZc, pTop, pBot, hipOut, pw, pd, pk, at, pel,
       // the pelvis hem's tilt (front centre down to the crotch, back under the seat) and the heights its rings must sit on
-      pelTf: 0.095 * pk, pelTb: -0.09 * pk, thighF, thighOut,
-      pelYs: [hipY - 0.06 * pk, hipY - 0.012 * pk, hipY, hipY + 0.06 * pk, hipY + 0.10 * pk],
+      pelTf: 0.095 * pk, pelTb: lerpN(-0.042, -0.058, fem) * pk, thighF, thighOut,
+      pelYs: [hipY - 0.052 * pk, hipY - 0.026 * pk, hipY, hipY + 0.045 * pk, hipY + 0.090 * pk],
       yBot: kY(-0.05), yTop: yN, chestBot: base + waistH, waistH,
       // shape weights (features), by sex, physique and age
       fem, kW,
@@ -3836,13 +3825,13 @@
     let dz = 0;
     if (c < 0) {
       const bw = Math.pow(-c, 0.8);
-      // (two cheeks, fullest a little under the hip joint, standing out over the fold the hem draws under them)
-      // (two ROUND cheeks: each its own dome, fullest a little under the hip
-      // joint, a real cleft between them — deeper and the domes fuller on a woman)
-      dz -= S.glute * 0.17 * pd * gss(y - (S.hipY - 0.03 * pk), y > S.hipY - 0.03 * pk ? 0.085 * pk : 0.06 * pk) * gss(ax - 0.50, 0.25) * bw;
-      dz += (0.03 + 0.06 * (S.fem || 0)) * pd * gss(xn, 0.085) * sm01((S.hipY + 0.05 * pk - y) / (0.05 * pk)) * bw;       // the cleft
+      // Natural two-cheek glute contour peaking just above the hip joint so it
+      // reads as firm anatomy rather than a sagging diaper or flat plank.
+      const seatK = lerpN(0.115, 0.175, S.fem || 0);
+      dz -= S.glute * seatK * pd * gss(y - (S.hipY + 0.008 * pk), y > S.hipY + 0.008 * pk ? 0.075 * pk : 0.055 * pk) * gss(ax - 0.48, 0.27) * bw;
+      dz += (0.032 + 0.055 * (S.fem || 0)) * pd * gss(xn, 0.085) * sm01((S.hipY + 0.05 * pk - y) / (0.05 * pk)) * bw;       // the cleft
     } else if (c > 0 && S.belly > 0) {
-      dz += S.belly * 0.05 * pd * gss(y - (S.pTop - 0.03 * pk), 0.05 * pk) * gss(xn, 0.6) * Math.pow(c, 0.8);
+      dz += S.belly * 0.04 * pd * gss(y - (S.pTop - 0.03 * pk), 0.05 * pk) * gss(xn, 0.6) * Math.pow(c, 0.8);
     }
     return dz;
   }
@@ -4147,9 +4136,9 @@
         }
         rings.push(r);
       }
-      // the waistband: a ledge that slopes in and up under the shirt
+      // the waistband: a subtle tuck under the shirt (no bright upward-facing shelf)
       const t = S.pel(S.pTop);
-      rings.unshift({ y: S.pTop + 0.012 * S.vs, a: t.a * 0.84, zf: t.zf * 0.84, zb: t.zb * 0.84, zc: 0, n: t.n, tw: 0, k: -1 });
+      rings.unshift({ y: S.pTop + 0.010 * S.vs, a: t.a * 0.94, zf: t.zf * 0.94, zb: t.zb * 0.94, zc: 0, n: t.n, tw: 0, k: -1 });
       return rings;
     }
     if (part === "collar") {
@@ -4312,17 +4301,13 @@
         const v = 0.01 + 0.98 * (R.v != null ? R.v : cl01((p.y - bb) / bh));
         if (part === "pelvis") {
           z += pelvisFeatZ(S, p.y, p.xn, p.c);
-          // THE HEM IS THE THIGHS' OWN OUTLINE: at the hip line the front of the
-          // block is the two squared thigh tops side by side (flat between
-          // their centres, each one's rounded corner outside), a hair proud,
-          // easing into the block's own section by 5 cm above. A plain
-          // superellipse there crossed in and out of the thighs: a ragged hem.
-          if (p.c > 0 && R.y >= S.hipY - 1e-6 && S.thighF > 0) {
+          // Only briefs (swimwear over bare thighs) snap proud of the thigh outline;
+          // trousers use the smooth rounded pelvis bowl enveloping the round thigh domes.
+          if (spec.brief && p.c > 0 && R.y >= S.hipY - 1e-6 && S.thighF > 0) {
             const w = cl01((S.hipY + 0.05 * S.pk - R.y) / (0.05 * S.pk));
             if (w > 0) {
               const r = S.thighF, d = Math.abs(p.x) - S.P.hipX, q = d <= 0 ? 0 : Math.min(1, d / r);
-              // (1 mm proud in trousers: inside the thigh tops it crossed their 12-sided flats in a row of dashes; a brief stands prouder)
-              const zH = r * Math.pow(1 - Math.pow(q, 3.4), 1 / 3.4) + (spec.brief ? 0.005 : 0.0015);
+              const zH = r * Math.pow(1 - Math.pow(q, 2.4), 1 / 2.4) + 0.005;
               z = lerpN(z, zH, w);
             }
           }
@@ -5609,33 +5594,18 @@
     }
     return on;
   }
-  const _reachMountGrip = new THREE.Vector3(), _reachMountSh = new THREE.Vector3();
-  // a hand in a pocket: the solve aims this far (m) short of the mark's hip
-  // joint along the line from the shoulder, so the hand meets his side and
-  // does not sink into his pelvis
-  const POCKET_SHORT = 0.08;
+  const _reachMountGrip = new THREE.Vector3();
   // The holster target already exists as a live rig mount. Solve the same
   // shoulder/elbow chain used by mantle grips against that point instead of
   // guessing one pose for every torso and arm length. Because the mount and
   // shoulder are siblings under `body`, body lean/bob cancels out naturally.
-  // The same solve serves a target on ANOTHER rig (kind "pocket"); `short`
-  // stops the hand that far before it.
-  function reachMountArmSolve(ch, target, arm, short) {
+  function reachMountArmSolve(ch, target, arm) {
     const P = ch && ch.profile;
     const part = ch && ch.parts && (arm === "l" ? ch.parts.la : ch.parts.ra);
     if (!P || !part || !target || !target.parent || !ch.body || !ch.group ||
         typeof target.getWorldPosition !== "function" || typeof ch.body.worldToLocal !== "function") return null;
     ch.group.updateMatrixWorld(true);
     target.getWorldPosition(_reachMountGrip);
-    if (short > 0) {
-      part.getWorldPosition(_reachMountSh);
-      const sx = _reachMountSh.x - _reachMountGrip.x, sy = _reachMountSh.y - _reachMountGrip.y, sz = _reachMountSh.z - _reachMountGrip.z;
-      const sl = Math.hypot(sx, sy, sz);
-      if (sl > 1e-4) {
-        const k = Math.min(short, sl * 0.5) / sl;
-        _reachMountGrip.x += sx * k; _reachMountGrip.y += sy * k; _reachMountGrip.z += sz * k;
-      }
-    }
     ch.body.worldToLocal(_reachMountGrip);
     const dx = _reachMountGrip.x - part.position.x;
     let dy = _reachMountGrip.y - part.position.y;
@@ -9165,32 +9135,25 @@
       // ped brain (peds.js sets ch.pose) and game packages (packages.js ctx.npc).
       CBZ.charPoses[ch.pose](ch, dt);
     } else {
-      // counter-swing with an elbow that deepens with pace: relaxed ~14° at
-      // idle, a soft 35-45° at a walk, a real ~90° runner's pump at sprint.
-      // The elbow also folds a little extra as the arm swings FORWARD (a
-      // straight back-swing + bent fore-swing is what reads "human").
-      // Men recruit the shoulders and arms more; women hold the upper body
-      // quieter and let the pelvis do the work (Bruening 2015). GA.armAmp
-      // carries that, and it is also what silences a new walker's arms —
-      // reciprocal arm swing does not appear until ~18 months.
-      const armAmp = hipAmp * (0.95 + 0.25 * run2) * GA.armAmp;
-      const laTarget = moving ? swing * armAmp / hipAmp * (0.55 + 0.45 * hipAmp) : 0;
-      const raTarget = moving ? -swing * armAmp / hipAmp * (0.55 + 0.45 * hipAmp) : 0;
-      // HIGH GUARD: before a toddler can balance, the arms ride up and out to
-      // the sides like a tightrope walker. It is the single most recognisable
-      // thing about a new walker and it costs one blend on channels the idle
-      // carry already owns. guard is 0 for every other body, so this whole
-      // block collapses to exactly the old targets.
+      // Natural athletic arm counter-swing: relaxed pendulum on a walk (~20 deg,
+      // soft ~16-34 deg elbow), dynamic ~90 deg runner's pump on a run/sprint
+      // driving cleanly forward and behind the hip without chicken-winging out.
+      const wRun = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
+      const armSwing = (0.30 * norm + 0.38 * wRun + 0.16 * run2) * GA.armAmp;
+      const laTarget = moving ? sinP * armSwing : 0;
+      const raTarget = moving ? -sinP * armSwing : 0;
       const gd = GA.guard || 0;
       const carryZ = ch.armOutZ != null ? ch.armOutZ : -0.08;
-      const outZ = carryZ + gd * 0.85;                 // arms swing wide of the ribs
+      const outZ = carryZ - 0.02 * wRun + gd * 0.85;
       ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget * (1 - gd) - gd * 0.55, armRate, dt);
       ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, raTarget * (1 - gd) - gd * 0.55, armRate, dt);
-      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, outZ, 6, dt);
-      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -outZ, 6, dt);
-      const elbBase = moving ? 0.30 + 0.42 * norm + 0.62 * run2 : 0.22 + Math.sin(ch.breath * 2.2) * 0.02;
-      const foldL = moving ? Math.max(0, -laTarget) * 0.8 : 0;   // forward swing folds
-      const foldR = moving ? Math.max(0, -raTarget) * 0.8 : 0;
+      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, outZ, 8, dt);
+      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -outZ, 8, dt);
+      // Natural elbow flexion: loose on walk back-swing, soft bend on walk
+      // forward swing, athletic ~90-100 deg runner's pump when sprinting.
+      const elbBase = moving ? (0.18 + 0.12 * norm + 0.86 * wRun + 0.18 * run2) : 0.20 + Math.sin(ch.breath * 2.2) * 0.02;
+      const foldL = moving ? Math.max(0, -laTarget) * lerpN(0.65, 0.45, wRun) - Math.max(0, laTarget) * 0.22 * wRun : 0;
+      const foldR = moving ? Math.max(0, -raTarget) * lerpN(0.65, 0.45, wRun) - Math.max(0, raTarget) * 0.22 * wRun : 0;
       setElbow(J.la, -(elbBase + foldL + gd * 0.55), armRate - 2);
       setElbow(J.ra, -(elbBase + foldR + gd * 0.55), armRate - 2);
     }
@@ -9262,21 +9225,18 @@
     ch.sway = damp(ch.sway, swayTarget, 10, dt);
     ch.body.rotation.z = ch.sway;
 
-    // lean into the run / hunch the crouch; a body going BACKWARD leans the
-    // other way, a raised rifle holds the chest still over the hips, and the
-    // gait adds the start/stop weight shift and the hill (CBZ.gait.body)
+    // lean into the run / hunch the crouch: upright (~2.5 deg) at a casual walk,
+    // athletic forward drive (~12-14 deg) at a run/sprint.
     const backK = GT && ch._gv ? ch._gv.back : 0;
-    let leanTarget = (norm * 0.12 + run2 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
+    const wRunBody = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
+    let leanTarget = (0.042 * norm + 0.145 * wRunBody + 0.04 * run2) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
     ch.lean = damp(ch.lean, leanTarget, 8, dt);
     ch.body.rotation.x = ch.lean;
     // shoulders counter-rotate the stride (right shoulder leads the left
-    // foot): subtle at a walk, pronounced at a sprint. The punch layer OWNS
-    // body.rotation.y while active, so only write it here when not punching.
-    // (zero under a raised rifle: the gun hold owns the chest's yaw; a body
-    // turning on the spot leads with the shoulders)
+    // foot): subtle at a walk, athletic twist at a sprint.
     const yTurn = !moving && GT && ch._gv ? Math.max(-0.16, Math.min(0.16, ch._gv.yawRate * 0.05)) : 0;
-    const yGait = (moving ? sinP * (0.05 + 0.05 * norm + 0.05 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
+    const yGait = (moving ? sinP * (0.055 * norm + 0.09 * wRunBody + 0.04 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
 
     // ---- LIMP: the body dips toward the hurt leg as it bears weight ----
     if (sev > 0.02 && moving && !legGone) {
@@ -9334,9 +9294,7 @@
          ch.reachArm          "l" | "r" (default "r")
          ch.reachSide         -1 across the body / +1 out to the side / 0 front
          ch.reachHigh         0 hip pocket (default) .. 1 chest/collar
-         ch.reachAmt          0..1 how far the body commits (default 1)
-         ch.reachKind/Target  "pocket" + an Object3D on another rig (his hip):
-                              the arm is solved onto it, live, every frame */
+         ch.reachAmt          0..1 how far the body commits (default 1) */
     if (ch.reachT > 0) {
       ch.reachT -= dt;
       const rdur = ch.reachDur || 0.62;
@@ -9352,18 +9310,8 @@
       const rsgn = rleft ? 1 : -1;
       const high = ch.reachHigh || 0;               // 0 = hip pocket, 1 = collar
       const across = ch.reachSide == null ? -1 : ch.reachSide;
-      // torso turns a little INTO the reach and leans in; nothing dramatic.
-      // Written BEFORE the solve below: a pocket is on ANOTHER body, so the
-      // shoulder has to be where this frame's lean puts it (a holster mount
-      // rides the torso with the shoulder and does not care either way)
-      ch.body.rotation.y = rsgn * across * 0.22 * renv;
-      ch.body.rotation.x = ch.lean + (0.13 + 0.06 * high) * renv;
-      ch.body.position.y -= 0.05 * renv * (1 - high);
-      // "pocket": the hand solved onto a live point of the mark (his hip,
-      // systems/economy.js reachPocket), stopped a hand's depth short of it
-      const pocket = ch.reachKind === "pocket";
-      const mountReach = (ch.reachKind === "holster-back" || ch.reachKind === "holster-hip" || pocket)
-        ? reachMountArmSolve(ch, ch.reachTarget, ch.reachArm, pocket ? POCKET_SHORT : 0) : null;
+      const mountReach = (ch.reachKind === "holster-back" || ch.reachKind === "holster-hip")
+        ? reachMountArmSolve(ch, ch.reachTarget, ch.reachArm) : null;
       if (rarm && mountReach) {
         // Exact target solve for this body's real arm lengths and live mount.
         // The gun remains welded to this hand during the extend/dwell phase.
@@ -9406,7 +9354,7 @@
         rarm.rotation.z = rsgn * (0.20 - 0.26 * high) * renv;
         rarm.position.z = 0.16 * renv;
       }
-      if (rarmJ && !mountReach && ch.reachKind !== "holster-back" && ch.reachKind !== "holster-hip") {
+      if (rarmJ && ch.reachKind !== "holster-back" && ch.reachKind !== "holster-hip") {
         rarmJ.rotation.x = -(0.85 - 0.30 * high) * renv;
       }
       // the OTHER hand drifts up and out — the distraction, the friendly touch
@@ -9414,6 +9362,10 @@
         rother.rotation.x = -0.34 * renv;
         rother.rotation.z = -rsgn * 0.22 * renv;
       }
+      // torso turns a little INTO the reach and leans in; nothing dramatic
+      ch.body.rotation.y = rsgn * across * 0.22 * renv;
+      ch.body.rotation.x = ch.lean + (0.13 + 0.06 * high) * renv;
+      ch.body.position.y -= 0.05 * renv * (1 - high);
       // and the head looks the other way. This is the whole animation.
       if (ch.neck) {
         ch.neck.rotation.y = -rsgn * across * 0.42 * renv;
@@ -9433,27 +9385,75 @@
     }
 
     // Hands-up surrender/intimidation pose. This is a late animation layer so
-    // gunpoint victims do not keep idle-swimming their arms while frozen.
+    // gunpoint victims and surrendering players do not keep idle-swimming their
+    // arms while frozen.
     if (ch.surrender || ch.handsUp) {
-      // upper arms drive well past vertical and splay outward; a SMALL elbow
-      // bend tips the palms forward beside the head. (Filmstrip caught the
-      // first attempt: a -0.9 elbow folded the forearms flat across the face.)
+      // Track elapsed time in hands-up for staggered startled lift + living hold.
+      const prevT = ch._huT || 0;
+      const huT = prevT + dt;
+      ch._huT = huT;
+      // Deterministic per-character seed so two people never move as clones.
+      const seed = (ch.breath || 0) * 0.37;
+      const asym = Math.sin(seed * 7.13) * 0.04;
+      // Startled lift with slight L/R stagger (~40ms) and gentle overshoot settle.
+      const liftL = Math.min(1, huT / 0.16);
+      const liftR = Math.min(1, Math.max(0, huT - 0.04) / 0.16);
+      const overL = Math.exp(-huT * 6.5) * Math.sin(huT * 10.5) * 0.09;
+      const overR = Math.exp(-Math.max(0, huT - 0.04) * 6.5) * Math.sin(Math.max(0, huT - 0.04) * 10.5) * 0.09;
+      // Anxious breathing + tiny nervous micro-motion while holding hands up.
+      const br = Math.sin(huT * 2.6 + seed);
+      const sway = Math.sin(huT * 1.15 + seed * 1.7);
+      const tremL = Math.sin(huT * 8.9 + seed) * 0.008;
+      const tremR = Math.sin(huT * 9.4 + seed + 1.3) * 0.008;
+      // Open palms facing forward ("hands up, don't shoot").
+      if (!ch._huHands) {
+        setBodyHandPose(ch, "both", "open");
+        ch._huHands = true;
+      }
+      // Upper arms abduct outward and ~32° forward with relaxed shoulders
+      // (elbows slightly below shoulder height, avoiding a stiff 90° goalpost);
+      // ~102° elbow bend raises forearms upright beside the head with open palms
+      // facing forward and closed shoulder sockets (position.z = 0).
+      const rateL = 13 + 7 * liftL, rateR = 13 + 7 * liftR;
       if (ch.parts.la) {
-        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -2.60, 18, dt);
-        ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0.16, 14, dt);
-        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, -0.32, 14, dt);
-        ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.20, 14, dt);
+        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -1.26 - asym * 0.6 - overL + br * 0.025 + tremL, rateL, dt);
+        ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0.06 + sway * 0.025, 13, dt);
+        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, 1.00 + asym + overL * 0.5 + br * 0.02, rateL, dt);
+        ch.parts.la.position.z = damp(ch.parts.la.position.z, 0, 16, dt);
       }
       if (ch.parts.ra) {
-        ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -2.60, 18, dt);
-        ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, -0.16, 14, dt);
-        ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, 0.32, 14, dt);
-        ch.parts.ra.position.z = damp(ch.parts.ra.position.z, 0.20, 14, dt);
+        ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -1.24 + asym * 0.5 - overR + br * 0.022 + tremR, rateR, dt);
+        ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, -0.06 + sway * 0.025, 13, dt);
+        ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -0.98 + asym * 0.8 - overR * 0.5 - br * 0.02, rateR, dt);
+        ch.parts.ra.position.z = damp(ch.parts.ra.position.z, 0, 16, dt);
       }
-      setElbow(J.la, -0.20, 16); setElbow(J.ra, -0.20, 16);
-      ch.body.rotation.x = damp(ch.body.rotation.x, -0.07, 10, dt);
-      ch.body.rotation.y = damp(ch.body.rotation.y, 0, 12, dt);
-      ch.body.rotation.z = damp(ch.body.rotation.z, 0, 12, dt);
+      setElbow(J.la, -1.78 - asym * 0.5 - overL * 0.7 - br * 0.03 + tremL, rateL);
+      setElbow(J.ra, -1.74 + asym * 0.5 - overR * 0.7 - br * 0.028 + tremR, rateR);
+      // Upright, slightly cautious torso with subtle breathing & weight shift.
+      ch.body.rotation.x = damp(ch.body.rotation.x, -0.045 + br * 0.014, 10, dt);
+      ch.body.rotation.y = damp(ch.body.rotation.y, sway * 0.035, 10, dt);
+      ch.body.rotation.z = damp(ch.body.rotation.z, 0.015 + sway * 0.012, 10, dt);
+      // Grounded defensive stance when standing still (soft knees, slightly wider base).
+      if (!moving && !gaitHasLegs && ch.parts.ll && ch.parts.rl) {
+        const stZ = ch.stanceZ || 0;
+        ch.parts.ll.rotation.z = damp(ch.parts.ll.rotation.z, stZ + 0.045, 10, dt);
+        ch.parts.rl.rotation.z = damp(ch.parts.rl.rotation.z, -stZ - 0.045, 10, dt);
+        setKnee(J.ll, 0.08 + cb * 1.90, 10);
+        setKnee(J.rl, 0.11 + cb * 1.90, 10);
+      }
+    } else if (ch._huT || ch._huHands) {
+      ch._huT = 0;
+      if (ch._huHands) {
+        ch._huHands = false;
+        const hs = handsOf(ch, "both");
+        for (let i = 0; i < hs.length; i++) {
+          if (hs[i] && hs[i].userData.handPose === "open") setBodyHandPose(ch, hs[i].userData.side, "relaxed");
+        }
+      }
+      if (ch.neck && ch._huNeck) {
+        ch.neck.rotation.y = damp(ch.neck.rotation.y, 0, 10, dt);
+        if (Math.abs(ch.neck.rotation.y) < 0.004) { ch.neck.rotation.y = 0; ch._huNeck = false; }
+      }
     }
 
     // ---- head: subtle counter-bob + breathing tilt, keeps eyes level ----
@@ -9464,8 +9464,18 @@
     // through someone. Nothing else in the chain needs the exemption; every
     // other strike drives an arm and leaves the neck to this line.
     if (ch.neck && !(ch.punchT > 0 && ch.punchKind === "headbutt")) {
-      ch.neck.rotation.x = damp(ch.neck.rotation.x, -ch.lean * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 : 0), 9, dt);
-      ch.neck.rotation.z = damp(ch.neck.rotation.z, -ch.sway * 0.6, 9, dt);
+      if (ch.surrender || ch.handsUp) {
+        const huT = ch._huT || 0;
+        const seed = (ch.breath || 0) * 0.37;
+        // Cautious level gaze (slight chin-tuck counters torso lean) + slow nervous glance.
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.055 + Math.sin(huT * 2.6 + seed) * 0.012, 9, dt);
+        ch.neck.rotation.y = damp(ch.neck.rotation.y, Math.sin(huT * 0.85 + seed) * 0.11, 7, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
+        ch._huNeck = true;
+      } else {
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, -ch.lean * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 : 0), 9, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -ch.sway * 0.6, 9, dt);
+      }
     }
 
     // ---- A SOLDIER: the rifle carry, cover, reload, the throw, a round

@@ -83,6 +83,7 @@
       cityOwnsPenthouse: false,
       cityOwnsHeli: false,
       cityOwnsHangar: false,
+      cityOwnsJet: false,
       playerGang: null,           // safe subset only: {id,name,color,founded,order} — never live ped refs
       cityMembership: null,       // {gangId,rank,standing,bodies,contrib,loyalty,how} — plain data, safe whole
       playerGangId: null,
@@ -198,6 +199,10 @@
     // every 5s autosave tick) and skipped instead of crashing the save path.
     const sqlite = CBZ.sqlitedb;
     const usingSqlite = !!(sqlite && sqlite.saveWorld && sqlite.saveWorld(w, json));
+    if (!usingSqlite && sqlite && typeof sqlite.ready === "function" && !storePromise) {
+      // Lazily warm SQLite on the first actual save (never at script parse time)
+      try { CBZ.cityWorldStoreReady(); } catch (e) {}
+    }
     try {
       if (window.localStorage) localStorage.setItem(STORE_KEY, json);
     } catch (e) {
@@ -243,7 +248,16 @@
     return g.cityWorld;
   };
   let storePromise = null;
+  let storeWarmTimer = null;
+  function scheduleStoreWarm() {
+    if (storePromise || storeWarmTimer) return;
+    storeWarmTimer = setTimeout(function () {
+      storeWarmTimer = null;
+      try { CBZ.cityWorldStoreReady(); } catch (e) {}
+    }, 4000);
+  }
   CBZ.cityWorldStoreReady = function (timeoutMs) {
+    if (storeWarmTimer) { clearTimeout(storeWarmTimer); storeWarmTimer = null; }
     if (!storePromise) {
       const S = CBZ.sqlitedb;
       const init = (S && typeof S.ready === "function") ? Promise.resolve().then(function () { return S.ready(); }).catch(function () { return null; }) : Promise.resolve(null);
@@ -260,8 +274,9 @@
     const t = timeoutMs > 0 ? timeoutMs : 6000;
     return Promise.race([storePromise, new Promise(function (res) { setTimeout(function () { res(false); }, t); })]);
   };
-  // kick it off at parse: by the time anybody presses Play it is usually done
-  setTimeout(function () { try { CBZ.cityWorldStoreReady(); } catch (e) {} }, 0);
+  // Do NOT kick off SQLite WASM Worker at script parse time (saves 15-30 MB
+  // before Play is tapped); initialize lazily on Play / first save / 4s after
+  // entering gameplay.
 
   /* THE WALLET: what a character carries from one place to the next (cash,
      bank, debts, what is in his pockets, his guns). Gang City's full commit
@@ -330,6 +345,7 @@
     w.cityOwnsPenthouse = !!g.cityOwnsPenthouse;
     w.cityOwnsHeli = !!g.cityOwnsHeli;
     w.cityOwnsHangar = !!g.cityOwnsHangar;
+    w.cityOwnsJet = !!g.cityOwnsJet;
     // wire the dead assets.vehicles field to the real garage list (defect: it
     // used to sit empty forever — nothing wrote to it).
     w.assets = w.assets || { properties: [], businesses: [], vehicles: [], weapons: [] };
@@ -367,6 +383,7 @@
 
   function applyToGame() {
     runBegun = true;
+    scheduleStoreWarm();
     const w = ensure();
     walletIn(w);
     g.cityContacts = copy(w.cityContacts || []);
@@ -384,6 +401,7 @@
     g.cityOwnsPenthouse = !!w.cityOwnsPenthouse;
     g.cityOwnsHeli = !!w.cityOwnsHeli;
     g.cityOwnsHangar = !!w.cityOwnsHangar;
+    g.cityOwnsJet = !!w.cityOwnsJet;
     if (w.cityHome && CBZ.cityHomeRestore) { try { CBZ.cityHomeRestore(w.cityHome); } catch (e) {} }
     g.playerGang = w.playerGang ? copy(w.playerGang) : null;
     g.cityMembership = w.cityMembership ? copy(w.cityMembership) : null;
@@ -421,6 +439,7 @@
     read: function () { const w = ensure(); return w.isles ? copy(w.isles) : null; },
     begin: function () {
       runBegun = true;
+      scheduleStoreWarm();
       const w = ensure();
       walletIn(w);
       if (CBZ.cityWardrobeHydrate) { try { CBZ.cityWardrobeHydrate(); } catch (e) {} }

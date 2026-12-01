@@ -859,6 +859,101 @@
     },
   });
 
+  // ---------- AIRCRAFT & ARMOR HANGAR (6 x 6 cells = 18m x 18m x 7.4m) -----
+  // Wide 14.4m x 5.8m bi-parting sliding steel doors auto-open for player on
+  // foot, in a car/tank, or taxiing/flying an aircraft. Any plane, helicopter,
+  // tank, or car left inside is permanently kept by city/storage.js!
+  const HG_W = 18, HG_D = 18, HG_H = 7.4, HDOOR_W = 14.4, HDOOR_H = 5.8, HWT = 0.35;
+  SHAPES.hangar = {
+    root: [function () {   // corrugated steel side/rear walls + front jambs + header
+      const hx = HG_W / 2, hz = HG_D / 2, jamb = (HG_W - HDOOR_W) / 2;
+      return worldUV(merge([
+        box(HWT, HG_H, HG_D, -hx + HWT / 2, HG_H / 2, 0),
+        box(HWT, HG_H, HG_D, hx - HWT / 2, HG_H / 2, 0),
+        box(HG_W - 2 * HWT, HG_H, HWT, 0, HG_H / 2, hz - HWT / 2),
+        box(jamb, HG_H, HWT, -(HDOOR_W / 2 + jamb / 2), HG_H / 2, -hz + HWT / 2),
+        box(jamb, HG_H, HWT, (HDOOR_W / 2 + jamb / 2), HG_H / 2, -hz + HWT / 2),
+        box(HDOOR_W, HG_H - HDOOR_H, HWT, 0, HDOOR_H + (HG_H - HDOOR_H) / 2, -hz + HWT / 2),
+      ]), 2.4, 2.4);
+    }, "galv"],
+    parts: [
+      [function () {       // poured concrete apron slab + dark structural frame + pitched roof slopes + ribs
+        const hx = HG_W / 2, hz = HG_D / 2;
+        const P = [
+          box(HG_W + 0.6, 0.12, HG_D + 2.4, 0, 0.06, -1.0),                           // floor + front apron
+          box(HG_W + 0.5, 0.32, HG_D + 0.5, 0, HG_H + 0.16, 0),                       // main roof deck
+          // pitched barrel/gable crown so it reads unmistakably as an aircraft hangar
+          box(HG_W * 0.72, 0.85, HG_D + 0.3, 0, HG_H + 0.65, 0),
+          box(HG_W * 0.40, 0.65, HG_D + 0.2, 0, HG_H + 1.32, 0),
+          // heavy steel header track beam + exterior buttress columns
+          box(HG_W + 0.4, 0.42, 0.55, 0, HDOOR_H + 0.22, -hz - 0.12),
+        ];
+        for (let z = -hz + 1.5; z <= hz - 1.0; z += 4.5) {
+          P.push(box(0.28, HG_H + 0.1, 0.34, -hx - 0.05, HG_H / 2, z));
+          P.push(box(0.28, HG_H + 0.1, 0.34, hx + 0.05, HG_H / 2, z));
+        }
+        return worldUV(merge(P), 3, 3);
+      }, "steel", { shadow: true }],
+      [function () {       // painted yellow taxi centreline + threshold safety stripe on apron
+        const hz = HG_D / 2;
+        return merge([
+          box(0.24, 0.015, HG_D + 1.6, 0, 0.128, -0.8),
+          box(HDOOR_W - 0.4, 0.015, 0.32, 0, 0.128, -hz - 0.5),
+          box(HG_W + 0.12, 0.36, 0.08, 0, HG_H - 0.35, -hz - 0.06),                   // fascia accent bar
+        ]);
+      }, "orange", {}],
+      [function () {       // interior high-bay ceiling light strips + front doorway floods + roof beacons
+        const hx = HG_W / 2, hz = HG_D / 2;
+        return merge([
+          box(2.6, 0.08, 0.32, -4.2, HG_H - 0.08, -3.5), box(2.6, 0.08, 0.32, 4.2, HG_H - 0.08, -3.5),
+          box(2.6, 0.08, 0.32, -4.2, HG_H - 0.08, 3.5),  box(2.6, 0.08, 0.32, 4.2, HG_H - 0.08, 3.5),
+          box(0.9, 0.12, 0.22, -4.5, HDOOR_H + 0.65, -hz - 0.22),
+          box(0.9, 0.12, 0.22, 4.5, HDOOR_H + 0.65, -hz - 0.22),
+          box(0.32, 0.32, 0.32, -hx + 0.4, HG_H + 0.55, -hz + 0.4),
+          box(0.32, 0.32, 0.32, hx - 0.4, HG_H + 0.55, -hz + 0.4),
+        ]);
+      }, "glow", {}],
+    ],
+  };
+  kind("hangar", {
+    label: "Aircraft Hangar", slot: "fill", span: { w: 6, d: 6 }, support: "ground", tier: "steel",
+    footprint: { hx: HG_W / 2, hz: HG_D / 2 }, y0: 0, y1: HG_H + 1.65,
+    hp: 4200, price: 180000, blockLOS: true, bays: 8, hangar: true,
+    colliders: function (ctx) {
+      const r = ctx.rot, hx = HG_W / 2, hz = HG_D / 2, jamb = (HG_W - HDOOR_W) / 2;
+      return [
+        lbox(r, -hx + HWT / 2, 0, HWT / 2, hz, 0, HG_H + 0.4),
+        lbox(r, hx - HWT / 2, 0, HWT / 2, hz, 0, HG_H + 0.4),
+        lbox(r, 0, hz - HWT / 2, hx, HWT / 2, 0, HG_H + 0.4),
+        lbox(r, -(HDOOR_W / 2 + jamb / 2), -hz + HWT / 2, jamb / 2, HWT / 2, 0, HG_H + 0.4),
+        lbox(r, (HDOOR_W / 2 + jamb / 2), -hz + HWT / 2, jamb / 2, HWT / 2, 0, HG_H + 0.4),
+        lbox(r, 0, -hz + HWT / 2, HDOOR_W / 2, HWT / 2, HDOOR_H, HG_H + 0.4),
+        lbox(r, 0, 0, hx + 0.2, hz + 0.2, HG_H, HG_H + 1.6),
+        lbox(r, 0, -hz + HWT + 0.08, HDOOR_W / 2, 0.14, 0, HDOOR_H),       // BI-PARTING DOOR: always last
+      ];
+    },
+    build: function () {
+      const root = realize("hangar");
+      const leafW = HDOOR_W / 2;
+      const geo = shapeGeo("hangar", "leaf", function () {
+        const p = new THREE.BoxGeometry(leafW, HDOOR_H, 0.12); xf(p, 0, HDOOR_H / 2, 0);
+        return worldUV(merge([p]), 2.4, 0.45);
+      });
+      const doorL = new THREE.Mesh(geo, mat("roll"));
+      const doorR = new THREE.Mesh(geo, mat("roll"));
+      doorL.castShadow = doorR.castShadow = true;
+      doorL.receiveShadow = doorR.receiveShadow = true;
+      doorL.position.set(-leafW / 2, 0, -HG_D / 2 + HWT + 0.08);
+      doorR.position.set(leafW / 2, 0, -HG_D / 2 + HWT + 0.08);
+      doorL.updateMatrix(); doorL.matrixAutoUpdate = false;
+      doorR.updateMatrix(); doorR.matrixAutoUpdate = false;
+      root.add(doorL); root.add(doorR);
+      root.userData.doorL = doorL;
+      root.userData.doorR = doorR;
+      return root;
+    },
+  });
+
   // ---------- HELIPAD (3 x 3 cells, raised deck, painted, edge lights) -----
   const HP_S = 8.8, HP_T = 0.38;
   SHAPES.helipad = {
@@ -1039,7 +1134,7 @@
   }
 
   /* ================= per-kind live registries ============================= */
-  const live = { gate: new Set(), garage: new Set(), stash: new Set() };
+  const live = { gate: new Set(), garage: new Set(), hangar: new Set(), stash: new Set() };
   function track(k) {
     const d = CATALOG[k];
     const prevPlace = d.onPlace, prevRemove = d.onRemove;
@@ -1090,6 +1185,19 @@
   hooksPlace.garage = function (p) { p._slide = 0; p._want = false; applyGarageVisual(p); setLeafSolid(p, true); };
   hooksReplay.garage = hooksPlace.garage;
 
+  // ---- hangar state (bi-parting steel doors) ----
+  function applyHangarVisual(p) {
+    const dL = p.meshRef && p.meshRef.userData.doorL;
+    const dR = p.meshRef && p.meshRef.userData.doorR;
+    if (!dL || !dR) return;
+    const leafW = HDOOR_W / 2;
+    const travel = leafW * 0.92 * p._slide;
+    dL.position.x = -leafW / 2 - travel; dL.updateMatrix();
+    dR.position.x = leafW / 2 + travel; dR.updateMatrix();
+  }
+  hooksPlace.hangar = function (p) { p._slide = 1; p._want = true; applyHangarVisual(p); setLeafSolid(p, false); };
+  hooksReplay.hangar = hooksPlace.hangar;
+
   // ---- stash state ----
   function stashRefresh(p) {
     const im = p.meshRef && p.meshRef.userData.stacks;
@@ -1105,7 +1213,7 @@
   };
   hooksReplay.stash = function (p) { hooksPlace.stash(p); };
   hooksRemove.stash = function () {};
-  track("gate"); track("garage"); track("stash");
+  track("gate"); track("garage"); track("hangar"); track("stash");
 
   /* ================= plots, grids, ownership ============================== */
   function plotsApi() { return CBZ.cityPlots || null; }
@@ -1137,7 +1245,8 @@
       let y = 0;
       if (CBZ.groundAt) { try { y = CBZ.groundAt(cx, cz, 0.3); } catch (e) { y = 0; } }
       if (!isFinite(y)) y = 0;
-      oy = Math.max(-0.5, Math.min(0.6, y));
+      const isRural = !!(plot.lot && (plot.lot.isLandParcel || plot.lot.district === "land"));
+      oy = isRural ? Math.max(-1.0, Math.min(40, y)) : Math.max(-0.5, Math.min(0.6, y));
       kd.oy = oy;
       const P = plotsApi(); if (P && P.save) P.save();
     }
@@ -1245,9 +1354,17 @@
     else if (name === "towers") towers();
     else if (name === "lights") lights();
     else if (name === "starter") { perimeter(); towers(); lights(); cams(); yard(); }
+    else if (name === "hangar") {
+      if (nI >= 6 && nJ >= 6) out.push({ kind: "hangar", gx: Math.floor((nI - 6) / 2), gz: Math.floor((nJ - 6) / 2), rot: fr });
+    } else if (name === "garage") {
+      const sp = B.spanOf ? B.spanOf(CATALOG.garage, fr) : { W: 2, D: 3 };
+      if (nI >= sp.W && nJ >= sp.D) out.push({ kind: "garage", gx: Math.floor((nI - sp.W) / 2), gz: Math.floor((nJ - sp.D) / 2), rot: fr });
+    }
     return out;
   }
   const BLUEPRINTS = [
+    { id: "hangar", label: "Aircraft & Armor Hangar", sub: "18x18m steel hangar — keeps planes, helicopters, tanks & cars" },
+    { id: "garage", label: "2-Car Garage", sub: "Roll-up door garage — keeps cars permanently" },
     { id: "perimeter", label: "Perimeter wall", sub: "Concrete wall on every lot edge, steel gate on the street side" },
     { id: "towers", label: "Corner towers", sub: "A guard tower in each corner" },
     { id: "lights", label: "Floodlights", sub: "Poles along the walls, on at night" },
@@ -1402,6 +1519,63 @@
     });
     return out;
   }
+  function hangars() {
+    const out = [];
+    live.hangar.forEach(function (p) {
+      if (!p.alive) return;
+      const pl = plotOf(p);
+      if (!pl && !isMine(p)) return;
+      const a = alongDir(p.rot), o = outDir(p.rot);
+      out.push({
+        id: p.id, key: "ckh:" + Math.round(p.pos.x) + "," + Math.round(p.pos.z),
+        name: (pl && pl.title ? pl.title + " Hangar" : "Private Hangar"),
+        x: p.pos.x, z: p.pos.z, ax: a.x, az: a.z, ix: -o.x, iz: -o.z,
+        hw: HG_W / 2 - HWT, hd: HG_D / 2 - HWT, bays: 8, shut: p._slide === 0, plot: pl,
+      });
+    });
+    return out;
+  }
+  // One-tap builder used by Zillow phone app & plot post to construct a
+  // Hangar ($180k) or Garage ($28k) directly on any cleared owned land plot.
+  function buildStructureOnPlot(kindName, plot, opts) {
+    opts = opts || {};
+    if (!plot) return { ok: false, reason: "Select an owned land plot first." };
+    if (plot.lot && (plot.lot.isLandParcel || plot.lot.kind === "land" || plot.lot.kind === "park" || (plot.lot.building && plot.lot.building.park))) {
+      plot.cleared = true;
+    }
+    if (!plot.cleared && !(plot.lot && plot.lot.demolished)) {
+      return { ok: false, reason: "Demolish the existing building on this lot first." };
+    }
+    const gr = gridOf(plot);
+    if (!gr) return { ok: false, reason: "No build grid for this lot." };
+    const { nI, nJ } = cellsOf(plot);
+    const fr = frontRot(plot);
+    const def = CATALOG[kindName];
+    if (!def) return { ok: false, reason: "Unknown structure." };
+    const sp = B.spanOf ? B.spanOf(def, fr) : { W: (def.span && def.span.w) || 2, D: (def.span && def.span.d) || 2 };
+    if (nI < sp.W || nJ < sp.D) return { ok: false, reason: "Lot is too small for a " + def.label + " (needs " + (sp.W * CELL) + "x" + (sp.D * CELL) + "m)." };
+    const cost = opts.free ? 0 : priceOf(kindName, gr);
+    if (cost > 0 && !canAfford(cost)) return { ok: false, reason: "Need " + money(cost) + " (cash + bank)." };
+    // Try centered first, then scan all cells on the plot for an unobstructed spot
+    const cands = [[Math.floor((nI - sp.W) / 2), Math.floor((nJ - sp.D) / 2)]];
+    for (let gx = 0; gx <= nI - sp.W; gx++) for (let gz = 0; gz <= nJ - sp.D; gz++) cands.push([gx, gz]);
+    let chosen = null;
+    for (let i = 0; i < cands.length; i++) {
+      const gx = cands[i][0], gz = cands[i][1];
+      const v = B.validate(kindName, gx, 0, gz, fr, pid(), gr);
+      if (v && v.ok) { chosen = { gx: gx, gz: gz }; break; }
+    }
+    if (!chosen) return { ok: false, reason: "No clear space left on this lot for a " + def.label + "." };
+    const piece = B.place(kindName, chosen.gx, 0, chosen.gz, fr, { ownerId: pid(), grid: gr });
+    if (!piece) return { ok: false, reason: "Placement failed." };
+    if (cost > 0) charge(cost);
+    commit();
+    if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
+    note("Built " + def.label + " on " + (plot.title || plot.name || "your land") + "!", 3);
+    return { ok: true, piece: piece, cost: cost };
+  }
+  function buildHangarOnPlot(plot, opts) { return buildStructureOnPlot("hangar", plot, opts); }
+  function buildGarageOnPlot(plot, opts) { return buildStructureOnPlot("garage", plot, opts); }
 
   /* ================= TICKS ================================================ */
   const PEDS_R2 = 4.5 * 4.5;
@@ -1487,6 +1661,23 @@
     }
     p._want = want;
   }
+  function insideHangar(p, x, z) { const l = toLocal(p, x, z); return Math.abs(l.lx) < HG_W / 2 + 1.5 && Math.abs(l.lz) < HG_D / 2 + 1.5; }
+  function hangarDecide(p) {
+    const pp = playerXZ(), P = CBZ.player;
+    let want = false;
+    if (pp && isMine(p)) {
+      const d = lpt(p, 0, -HG_D / 2);
+      const dx = pp.x - d.x, dz = pp.z - d.z;
+      const r = (P && P._aircraft) ? 52 : ((P && P.driving) ? 28 : 18);
+      if (dx * dx + dz * dz < r * r) want = true;
+      if (insideHangar(p, pp.x, pp.z)) want = true;
+    }
+    if (!want && p._slide > 0) {
+      const c = leafCollider(p);
+      if (c && pp && pp.x > c.minX - 3 && pp.x < c.maxX + 3 && pp.z > c.minZ - 3 && pp.z < c.maxZ + 3) want = true;
+    }
+    p._want = want;
+  }
   function animate(p, dt, speed, apply) {
     const target = p._want ? 1 : 0;
     if (p._slide === target) return;
@@ -1520,6 +1711,11 @@
       if (!p.alive) return;
       if (doDecide) garageDecide(p);
       animate(p, dt, 0.7, applyGarageVisual);
+    });
+    live.hangar.forEach(function (p) {
+      if (!p.alive) return;
+      if (doDecide) hangarDecide(p);
+      animate(p, dt, 0.55, applyHangarVisual);
     });
     if (lightAcc >= 0.25) { lightAcc = 0; lightTick(); }
     if (doDecide && towerLadders.size) towerLadders.forEach(function (L, p) { if (!p.alive) towerLadderDrop(p); });
@@ -1687,7 +1883,7 @@
     { name: "Walls", kinds: ["cwall", "bwall", "fence"] },
     { name: "Gates", kinds: ["gate", "door"] },
     { name: "Defense", kinds: ["tower", "floodlight", "camera", "sandbags"] },
-    { name: "Buildings", kinds: ["garage", "helipad", "stash", "bunk", "bench"] },
+    { name: "Buildings", kinds: ["hangar", "garage", "helipad", "stash", "bunk", "bench"] },
     { name: "Structure", kinds: ["foundation", "wall", "floor", "roof", "stairs", "doorframe"] },
   ].map(function (c) { return { name: c.name, kinds: c.kinds.filter(function (k) { return !!CATALOG[k]; }) }; });
   function plotAt(x, z, pad) {
@@ -1722,6 +1918,9 @@
     cameras: cameras,
     garageBays: garageBays,
     garages: garages,
+    hangars: hangars,
+    buildHangarOnPlot: buildHangarOnPlot,
+    buildGarageOnPlot: buildGarageOnPlot,
     gridOf: gridOf,
     plotAt: plotAt,
     plotOf: plotOf,

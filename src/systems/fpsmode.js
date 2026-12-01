@@ -4207,31 +4207,18 @@
       // muzzle `origin` while resolveShot measures `hit.dist` from the camera `eye`
       // — different frames; the pane's world point is origin+shotDir*lastShatterDist.
       let glassPockSuppress = false;
-      // the islands' panes (city/shopfloor.js: a jeweller's cases) answer the
-      // same ray through CBZ.islandGlassRay, same arguments, same distance field
-      const glassRay = CBZ.game.mode === "city" ? CBZ.cityShatterRay : (econHands() ? CBZ.islandGlassRay : null);
+      // Unified breakable glass ray: works across Gang City AND islands/other modes!
+      const glassRay = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
       if (glassRay) {
-        // POINT-BLANK FIX (owner: "shoot a window close-up → it shoots through
-        // it"). The muzzle `origin` sits ~0.6-0.9m FORWARD of the eye, so pressing
-        // the barrel to a pane puts the muzzle PAST the glass. cityShatterRay only
-        // breaks a pane the ray CROSSES going forward, so a pane entirely behind
-        // the muzzle is never tested and survives the shot. Start the glass ray at
-        // the EYE instead — always on the near side of whatever the player is up
-        // against — and extend the reach by the same pull-back so the far endpoint
-        // is unchanged. FP: the camera IS the eye, so back up exactly to it (a pane
-        // BEHIND the eye then lands at negative t and is correctly ignored). TP
-        // (shoulder cam — the lens hangs metres back, so it is NOT the eye): a
-        // bounded pull-back behind the muzzle reaches the near side without reaching
-        // a pane behind the player. Backing up ALONG -shotDir keeps the ray colinear
-        // with the shot (no parallax onto a neighbouring pane).
-        // a flown round starts its glass ray where it actually was; only a
-        // muzzle shot needs the pull-back to the eye (see above).
         let gback = segReach != null ? 0.05 : 1.0;
         if (segReach == null && fps.active && CBZ.camera) gback = Math.min(6.5, origin.distanceTo(CBZ.camera.position));
         const gox = origin.x - shotDir.x * gback, goy = origin.y - shotDir.y * gback, goz = origin.z - shotDir.z * gback;
         const reach = (segReach != null ? segReach + 0.5 : (hit.dist != null ? hit.dist + 0.5 : w.range)) + gback;
-        glassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach,
+        const hitG = glassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach,
           true, { directPlayer: true });
+        if (!hitG && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glassRay !== CBZ.islandGlassRay) {
+          CBZ.islandGlassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach, true, { directPlayer: true });
+        }
         const sd = CBZ.cityLastShatterDist;
         if (sd != null && sd >= 0 && hit.wall && hit.point) {
           // pane world impact along the (eye-anchored) glass ray
@@ -4395,6 +4382,22 @@
         // (d) PENETRATION / RICOCHET — purely additive flavor on top of the
         // normal wall mark above; rare + telegraphed (see the function header).
         tryPenetrateOrRicochet(w, hit, shotDir, cal, wnx, wnz);
+      } else if (segReach == null && shotDir && shotDir.y < -0.015) {
+        // Hitscan ground impact: rounds aimed downward at roads/forecourts hit
+        // the asphalt/dirt (sparks/dust + igniting ground oil/fuel slicks).
+        const gy0 = typeof CBZ.groundAt === "function" ? +CBZ.groundAt(origin.x, origin.z) : 0.09;
+        if (isFinite(gy0) && origin.y > gy0) {
+          const tG = (gy0 - origin.y) / shotDir.y;
+          if (tG > 0.15 && tG <= (hit.dist != null ? hit.dist : w.range)) {
+            const gx = origin.x + shotDir.x * tG;
+            const gz = origin.z + shotDir.z * tG;
+            const gy = typeof CBZ.groundAt === "function" ? +CBZ.groundAt(gx, gz) : gy0;
+            const gPt = { x: gx, y: (isFinite(gy) ? gy : gy0) + 0.02, z: gz };
+            const surf = CBZ.game.mode === "city" ? "asphalt" : "dirt";
+            if (CBZ.bulletImpact) CBZ.bulletImpact(gPt, { x: 0, y: 1, z: 0 }, { kind: "dust", surface: surf, power: cal });
+            if (CBZ.bulletHole) CBZ.bulletHole(gPt, { x: 0, y: 1, z: 0 }, { size: 0.10 + cal * 0.08, dist: tG, noProp: true, surface: surf });
+          }
+        }
       }
   }
 
@@ -4533,10 +4536,13 @@
            window mid-flight and carries on has no landRound call to do it, so
            the pane would survive a rifle round passing through it. Same ray,
            city only, once per segment. */
-        const segGlass = CBZ.game.mode === "city" ? CBZ.cityShatterRay : (econHands() ? CBZ.islandGlassRay : null);
+        const segGlass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
         if (segGlass) {
-          segGlass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg,
+          const hitS = segGlass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg,
             true, { directPlayer: true });
+          if (!hitS && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && segGlass !== CBZ.islandGlassRay) {
+            CBZ.islandGlassRay(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg, true, { directPlayer: true });
+          }
         }
         /* THE GROUND STOPS IT. The shot resolver tests walls, cars and bodies;
            a round that comes down in the street (or the dirt) used to fly on

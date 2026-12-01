@@ -1139,10 +1139,15 @@
   // hook this frame (the helm, the autopilot, the ride) is a no-op.
   function sweepHulls(dt) {
     const cars = CBZ.cityCars;
+    // (phone pool, config.js CBZ.phonePool: a wake is drawn detail; past
+    // 200 m of the camera a hull nobody is driving leaves none worth a frame)
+    const wpool = !!(CBZ.phonePool && CBZ.phonePool()), wcam = CBZ.camera && CBZ.camera.position;
     if (cars && cars.length) {
       for (let i = 0; i < cars.length; i++) {
         const car = cars[i];
-        if (!car || car.dead || !car.pos || !isMarine(car)) continue;
+        if (!car || car.dead || !car.pos) continue;
+        if (wpool && wcam && !car.player) { const fx = car.pos.x - wcam.x, fz = car.pos.z - wcam.z; if (fx * fx + fz * fz > 200 * 200) continue; }
+        if (!isMarine(car)) continue;
         CBZ.waterWakeFor(car, dt);
       }
     }
@@ -1271,7 +1276,9 @@
   function sweepAnimals(dt) {
     if (typeof CBZ.cityWildlifeList !== "function") return;
     aniAcc += dt;
-    if (aniAcc < 0.05) return;
+    // (phone pool: ten times a second, out to 150 m)
+    const apool = !!(CBZ.phonePool && CBZ.phonePool()), aR = apool ? 150 : 400;
+    if (aniAcc < (apool ? 0.1 : 0.05)) return;
     const step = aniAcc;
     aniAcc = 0;
     const cam = CBZ.camera;
@@ -1286,7 +1293,7 @@
       if (!a || a.dead || !a.pos || !a.species || !a.species.aquatic) continue;
       const dx = a.pos.x - cx, dz = a.pos.z - cz;
       const d2 = dx * dx + dz * dz;
-      if (d2 > 400 * 400) continue;
+      if (d2 > aR * aR) continue;
       _aniPick.push(a); a._wkD2 = d2;
     }
     if (!_aniPick.length) return;

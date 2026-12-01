@@ -311,7 +311,11 @@
      the cell, and those dots carry the missing half's light once they are
      under a pixel (their gain / keep), so the far city is as bright on the
      iPad as on the desktop, from half the vertices and half the memory. */
-  function windowKeep() { const q = CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel; return q <= 2 ? 0.5 : 1; }
+  function windowKeep() {
+    if (CBZ.deviceClass === "phone") return 0.25;
+    const q = CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel;
+    return q <= 2 ? 0.5 : 1;
+  }
   function windows(key, n, pos, a, b) {
     WINDOWS.set(key, n, function (A, s) {
       A.position.set(pos.subarray(0, n * 3), s * 3);
@@ -429,7 +433,7 @@
     U.uNight.value = night;
     const show = night > 0.003;
     for (const L of LAYERS) if (L.pts && L.pts.visible !== show) L.pts.visible = show;
-    if (!live) return;
+    if (!live || !show) return;
     dt = +dt || 0.016;
     U.uTime.value = (U.uTime.value + dt) % 7200;
     // late passes and new roads/shells (streamed builders add both)
@@ -442,7 +446,6 @@
       if (sh.length !== shellsSeen) { shellsSeen = sh.length; try { buildShellBeacons(CITY); } catch (e) { console.error("[lodlights] beacons", e); } }
     }
     for (const L of LAYERS) L.flush(isles ? CBZ.scene : ROOT);
-    if (!show) return;
     const MF = CBZ.metroFabric && CBZ.metroFabric.uniforms;
     U.uLate.value = MF && MF.uMfLate ? MF.uMfLate.value : 0;
     U.uProj.value = CBZ.sightPixelRange ? CBZ.sightPixelRange(1) : 1000;

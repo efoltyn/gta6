@@ -274,7 +274,9 @@
     if (!n) {
       const g = new THREE.BoxGeometry(bw, bh, bd);
       g.translate(1.5, -2.25, 3.125);
-      n = new Float32Array(g.attributes.normal.array);
+      const srcN = g.attributes.normal.array;
+      n = new Int8Array(srcN.length);
+      for (let i = 0; i < srcN.length; i++) n[i] = Math.round((srcN[i] < -1 ? -1 : srcN[i] > 1 ? 1 : srcN[i]) * 127);
       if (!_bxIdx) { _bxIdx = Array.from(g.index.array); _bxUv = new Float32Array(g.attributes.uv.array); }
       _bxNrm.set(key, n);
       g.dispose();
@@ -298,7 +300,7 @@
   }
   function* boxMergeSteps(flat, n, withUv) {
     const nv = n * 24;
-    const P = new Float32Array(n * 72), N = new Float32Array(n * 72), U = withUv ? new Float32Array(n * 48) : null;
+    const P = new Float32Array(n * 72), N = new Int8Array(n * 72), U = withUv ? new Float32Array(n * 48) : null;
     const I = nv - 1 > 65535 ? new Uint32Array(n * 36) : new Uint16Array(n * 36);
     boxNormals(flat[3], flat[4], flat[5]);
     const ti = _bxIdx;
@@ -329,7 +331,7 @@
     const g = new THREE.BufferGeometry();
     g.setIndex(new THREE.BufferAttribute(I, 1));
     g.setAttribute("position", new THREE.BufferAttribute(P, 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
     if (U) g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     return g;
   }
@@ -350,6 +352,9 @@
     if (!P || P.isGLBufferAttribute || P.isInterleavedBufferAttribute || P.itemSize !== 3 || (geo.morphAttributes && geo.morphAttributes.position)) { geo.computeBoundingSphere(); if (withBox) geo.computeBoundingBox(); return; }
     if (geo.boundingSphere === null) geo.boundingSphere = new THREE.Sphere();
     const a = P.array, n = P.count;
+    const ns = (P.normalized && !(a instanceof Float32Array))
+      ? (a instanceof Int16Array ? 1 / 32767 : a instanceof Uint16Array ? 1 / 65535 : a instanceof Int8Array ? 1 / 127 : a instanceof Uint8Array ? 1 / 255 : 1)
+      : 1;
     let minX = +Infinity, minY = +Infinity, minZ = +Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let i = 0; i < n; i++) {
       if ((i & 8191) === 8191 && late()) yield 0;
@@ -358,18 +363,20 @@
       if (x > maxX) maxX = x; if (y > maxY) maxY = y; if (z > maxZ) maxZ = z;
     }
     // (withBox: computeBoundingBox's box too, the same min and max)
-    if (withBox) { if (geo.boundingBox === null) geo.boundingBox = new THREE.Box3(); geo.boundingBox.min.set(minX, minY, minZ); geo.boundingBox.max.set(maxX, maxY, maxZ); }
+    if (withBox) { if (geo.boundingBox === null) geo.boundingBox = new THREE.Box3(); geo.boundingBox.min.set(minX * ns, minY * ns, minZ * ns); geo.boundingBox.max.set(maxX * ns, maxY * ns, maxZ * ns); }
     const C = geo.boundingSphere.center;
-    if (maxX < minX || maxY < minY || maxZ < minZ) C.set(0, 0, 0);
-    else C.set((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-    const cx = C.x, cy = C.y, cz = C.z;
+    let cx = 0, cy = 0, cz = 0;
+    if (maxX >= minX && maxY >= minY && maxZ >= minZ) {
+      cx = (minX + maxX) * 0.5; cy = (minY + maxY) * 0.5; cz = (minZ + maxZ) * 0.5;
+    }
+    C.set(cx * ns, cy * ns, cz * ns);
     let maxR = 0;
     for (let i = 0; i < n; i++) {
       if ((i & 8191) === 8191 && late()) yield 0;
       const dx = cx - a[i * 3], dy = cy - a[i * 3 + 1], dz = cz - a[i * 3 + 2];
       maxR = Math.max(maxR, dx * dx + dy * dy + dz * dz);
     }
-    geo.boundingSphere.radius = Math.sqrt(maxR);
+    geo.boundingSphere.radius = Math.sqrt(maxR) * ns;
   }
   CBZ.sphereSteps = sphereSteps;
   // a JS array into a Float32Array (or any typed array), on the slice clock
@@ -390,6 +397,55 @@
     let max = arr.length ? arr[0] : -Infinity;
     for (let i = 1; i < arr.length; i++) { if (arr[i] > max) max = arr[i]; if ((i & 32767) === 32767 && late()) yield 0; }
     return new THREE.BufferAttribute(yield* typedSteps(arr, max > 65535 ? Uint32Array : Uint16Array), 1);
+  }
+  // pack unit normals into Int8Array normalized (3 B/vert vs 12 B/vert) and
+  // 0..1 vertex colors into Uint8Array normalized (3 B/vert vs 12 B/vert,
+  // preserving HDR >1.001 light-pool colors as Float32)
+  function* i8NormSteps(arr) {
+    const out = new Int8Array(arr.length);
+    for (let i = 0; i < arr.length; ) {
+      const e = Math.min(arr.length, i + 16384);
+      for (let j = i; j < e; j++) {
+        const v = arr[j];
+        out[j] = Math.round((v < -1 ? -1 : v > 1 ? 1 : v) * 127);
+      }
+      i = e;
+      if (i < arr.length && late()) yield 0;
+    }
+    return out;
+  }
+  function* u8ColSteps(arr) {
+    let hi = 0;
+    for (let i = 0; i < arr.length; i++) {
+      if (arr[i] > hi) hi = arr[i];
+      if ((i & 32767) === 32767 && late()) yield 0;
+    }
+    if (hi > 1.001) return new THREE.BufferAttribute(yield* typedSteps(arr, Float32Array), 3);
+    const out = new Uint8Array(arr.length);
+    for (let i = 0; i < arr.length; ) {
+      const e = Math.min(arr.length, i + 16384);
+      for (let j = i; j < e; j++) {
+        const v = arr[j];
+        out[j] = Math.round((v < 0 ? 0 : v > 1 ? 1 : v) * 255);
+      }
+      i = e;
+      if (i < arr.length && late()) yield 0;
+    }
+    return new THREE.BufferAttribute(out, 3, true);
+  }
+  function* packNormColSteps(geo, skipColor) {
+    if (!geo || !geo.attributes) return geo;
+    const na = geo.attributes.normal;
+    if (na && !na.isInterleavedBufferAttribute && na.itemSize === 3 && na.array instanceof Float32Array) {
+      geo.setAttribute("normal", new THREE.BufferAttribute(yield* i8NormSteps(na.array), 3, true));
+    }
+    if (!skipColor) {
+      const ca = geo.attributes.color;
+      if (ca && !ca.isInterleavedBufferAttribute && ca.itemSize === 3 && ca.array instanceof Float32Array) {
+        geo.setAttribute("color", yield* u8ColSteps(ca.array));
+      }
+    }
+    return geo;
   }
 
   /* BufferGeometryUtils.mergeBufferGeometries(geos, false), on the slice
@@ -605,6 +661,19 @@
     finMats.set(key, m);
     return m;
   }
+  const bakedMats = new Map();
+  function bakedMat(gy) {
+    const key = Math.round(gy * 5);
+    let m = bakedMats.get(key);
+    if (m) return m;
+    m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    m.onBeforeCompile = grimeCompile({ value: key / 5 });
+    m.customProgramCacheKey = grimeKey;
+    m.name = "island-shell";
+    m._shared = true;
+    bakedMats.set(key, m);
+    return m;
+  }
   /* GLASS YOU CAN SEE THROUGH.
      OWNER: "You can't see out of any of the facades ... you can't really see
      space and see what the hell is going on." In a disaster game the window
@@ -682,6 +751,28 @@
     const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
     const l = (r * 0.299 + g * 0.587 + b * 0.114) / 255;
     return l < 0.14 && b >= r && b >= g * 0.9;
+  }
+
+  function makePaneHide(rec, meshes) {
+    return function () {
+      for (const pt of rec.parts) {
+        const mm = meshes[pt.K]; if (!mm) continue;
+        const pa = mm.mesh.geometry.attributes.position, arr = pa.array, v = pt.v * 3;
+        if (!mm.orig) mm.orig = new Float32Array(arr);
+        for (let q = 1; q < 4; q++) { arr[v + q * 3] = arr[v]; arr[v + q * 3 + 1] = arr[v + 1]; arr[v + q * 3 + 2] = arr[v + 2]; }
+        pa.needsUpdate = true;
+      }
+    };
+  }
+  function makePaneShow(rec, meshes) {
+    return function () {
+      for (const pt of rec.parts) {
+        const mm = meshes[pt.K]; if (!mm || !mm.orig) continue;
+        const pa = mm.mesh.geometry.attributes.position, v = pt.v * 3;
+        for (let q = 0; q < 12; q++) pa.array[v + q] = mm.orig[v + q];
+        pa.needsUpdate = true;
+      }
+    };
   }
 
   /* THE WINDOWS. o: { group, ox, oz, gy, w, d, storeys, fh, wt, doorHalf,
@@ -797,18 +888,21 @@
             if (f.horiz) frames.push([t * f.tx, y, f.out * n, len, hh, proj, col]);
             else frames.push([f.out * n, y, t * f.tz, proj, hh, len, col]);
           };
+          const isPhone = CBZ.deviceClass === "phone";
           const fc = shop ? 0x2a2a2c : o.frameCol;
           fb(tm, v1 - FW / 2, u1 - u0, FW, FP, fc);
           fb(tm, v0 + FW / 2, u1 - u0, FW, FP, fc);
           fb(u0 + FW / 2, (v0 + v1) / 2, FW, v1 - v0, FP, fc);
           fb(u1 - FW / 2, (v0 + v1) / 2, FW, v1 - v0, FP, fc);
-          for (let m = 1; m < nMod; m++) fb(u0 + m * mw, (v0 + v1) / 2, FW * 1.2, v1 - v0, FP, fc);
-          if (tall) fb(tm, vT, u1 - u0, FW, FP, fc);
+          if (!(isPhone && o.tower && k >= 1)) {
+            for (let m = 1; m < nMod; m++) fb(u0 + m * mw, (v0 + v1) / 2, FW * 1.2, v1 - v0, FP, fc);
+            if (tall) fb(tm, vT, u1 - u0, FW, FP, fc);
+          }
           if (shop && bare) {
             fb(tm, v0 / 2, (u1 - u0) + 0.1, v0, 0.07, 0x3b3a38);
           } else if (bare) {
             fb(tm, v0 - 0.045, (u1 - u0) + 0.16, 0.09, 0.13, o.sillCol);
-            fb(tm, v0 - 0.12, (u1 - u0) + 0.04, 0.06, 0.035, o.sillStain);
+            if (!isPhone) fb(tm, v0 - 0.12, (u1 - u0) + 0.04, 0.06, 0.035, o.sillStain);
           }
     }
 
@@ -825,6 +919,7 @@
       if (o.walls) for (const wl of o.walls) { yield* cutWall(wl, holes.filter(function (h) { return h.s === wl.face; })); if (late()) yield 0; }
     }
     for (let i = 0; i < frames.length; i++) { const fr = frames[i]; o.dbox(fr[0], fr[1], fr[2], fr[3], fr[4], fr[5], fr[6]); if ((i & 127) === 127 && late()) yield 0; }
+    frames.length = 0;
 
     // ---- merge each kind into one mesh ----------------------------------
     const meshes = {};
@@ -834,37 +929,26 @@
       if (!k.i.length) continue;
       const g2 = new THREE_.BufferGeometry();
       g2.setAttribute("position", new THREE_.BufferAttribute(yield* typedSteps(k.p), 3));
-      g2.setAttribute("normal", new THREE_.BufferAttribute(yield* typedSteps(k.n), 3));
-      g2.setAttribute("color", new THREE_.BufferAttribute(yield* typedSteps(k.c), 3));
+      g2.setAttribute("normal", new THREE_.BufferAttribute(yield* i8NormSteps(k.n), 3, true));
+      g2.setAttribute("color", yield* u8ColSteps(k.c));
       g2.setIndex(yield* indexSteps(k.i));
+      k.p.length = k.n.length = k.c.length = k.i.length = 0;
       yield* sphereSteps(g2);
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g2, ["normal", "color"]);
       const m = new THREE_.Mesh(g2, G[K]);
       m.castShadow = false; m.receiveShadow = K === "room";
       if (K === "glass") m.renderOrder = 2;
       m.name = "island-glass-" + K;
       o.group.add(m);
-      meshes[K] = { mesh: m, orig: Float32Array.from(k.p) };
+      // orig position snapshot deferred until first shattered pane (saves a full Float32 copy per building)
+      meshes[K] = { mesh: m, orig: null };
     }
     for (const rec of panes) {
       if (late()) yield 0;
       // the pane's own glass material: what its shards are made of
       rec.mat = meshes.glass ? meshes.glass.mesh.material : null;
-      rec.hide = function () {
-        for (const pt of rec.parts) {
-          const mm = meshes[pt.K]; if (!mm) continue;
-          const pa = mm.mesh.geometry.attributes.position, arr = pa.array, v = pt.v * 3;
-          for (let q = 1; q < 4; q++) { arr[v + q * 3] = arr[v]; arr[v + q * 3 + 1] = arr[v + 1]; arr[v + q * 3 + 2] = arr[v + 2]; }
-          pa.needsUpdate = true;
-        }
-      };
-      rec.show = function () {
-        for (const pt of rec.parts) {
-          const mm = meshes[pt.K]; if (!mm) continue;
-          const pa = mm.mesh.geometry.attributes.position, v = pt.v * 3;
-          for (let q = 0; q < 12; q++) pa.array[v + q] = mm.orig[v + q];
-          pa.needsUpdate = true;
-        }
-      };
+      rec.hide = makePaneHide(rec, meshes);
+      rec.show = makePaneShow(rec, meshes);
     }
     // the openings themselves, for the interior finish (the plaster skin on
     // the room side is cut by exactly the holes the wall was cut by)
@@ -946,9 +1030,20 @@
       return (x1 - x0 < 0.005 || z1 - z0 < 0.005) ? null : [x0, x1, z0, z1];
     }
     function inFence(x0, x1, z0, z1) { return !F || (x0 >= F.x0 - 1e-3 && x1 <= F.x1 + 1e-3 && z0 >= F.z0 - 1e-3 && z1 <= F.z1 + 1e-3); }
+    const isPhone = CBZ.deviceClass === "phone";
+    const isMob = !!CBZ.isMobileDevice;
+    let inFacadeGrammar = true;
     function dbox(lx, ly, lz, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0)) return;
       if (!Number.isFinite(lx + ly + lz + bw + bh + bd)) return;
+      if (isPhone && inFacadeGrammar) {
+        const hi = bw > bh ? (bw > bd ? bw : bd) : (bh > bd ? bh : bd);
+        if (hi <= 0.28) {
+          const lo = bw < bh ? (bw < bd ? bw : bd) : (bh < bd ? bh : bd);
+          const mid = bw + bh + bd - hi - lo;
+          if (mid <= 0.12) return;
+        }
+      }
       if (F) {
         const c = fenceClip(lx - bw / 2, lx + bw / 2, lz - bd / 2, lz + bd / 2);
         if (!c) return;
@@ -986,13 +1081,13 @@
         }
         CBZ.platforms.push(p); if (o.plats) o.plats.push(p);
       },
-      ball: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 10, 7), col, lx, ly, lz); },
+      ball: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, isMob ? 8 : 10, isMob ? 6 : 7), col, lx, ly, lz); },
       column: function (lx, ly, lz, r, h, col, seg) {
-        if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.CylinderGeometry(r, r, h, seg || 12), col, lx, ly + h / 2, lz);
+        if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.CylinderGeometry(r, r, h, isMob ? Math.min(seg || 10, 10) : (seg || 12)), col, lx, ly + h / 2, lz);
       },
-      cone: function (lx, ly, lz, r, h, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.ConeGeometry(r, h, 14), col, lx, ly + h / 2, lz); },
+      cone: function (lx, ly, lz, r, h, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.ConeGeometry(r, h, isMob ? 10 : 14), col, lx, ly + h / 2, lz); },
       dome: function (lx, ly, lz, r, col) {
-        if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
+        if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, isMob ? 14 : 20, isMob ? 7 : 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
       },
       lamp: function (lx, ly, lz, r, col) { if (inFence(lx - r, lx + r, lz - r, lz + r)) addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
       disc: function () {},                 // clock faces: civic only, not here
@@ -1018,6 +1113,7 @@
     }
     if (dressed && o.keepClear) ctx.keepClear = (ctx.keepClear || []).concat(o.keepClear);
     const def = dressed ? (CBZ.dressFacadeSteps ? yield* CBZ.dressFacadeSteps(ctx) : CBZ.dressFacade(ctx)) : null;
+    inFacadeGrammar = false;
     if (!def) lift = null;
     yield 0;
 
@@ -1038,14 +1134,29 @@
     yield 0;
 
     // ---- flush: one mesh per colour (flat [x,y,z,w,h,d,...] boxes) ----
+    // Chunked at <= 2700 boxes (64,800 verts) so every mesh stays Uint16-indexed.
+    const MAX_FLUSH_BOXES = 2700;
     function* flushBoxes(flat, m2, cast) {
       const n = flat.length / 6;
       if (!n) return null;
-      const g2 = n === 1 ? oneBox(flat) : yield* boxMergeSteps(flat, n);
-      const m = new THREE.Mesh(g2, m2);
-      m.castShadow = !!cast; m.receiveShadow = true;
-      group.add(m);
-      return m;
+      if (n <= MAX_FLUSH_BOXES) {
+        const g2 = n === 1 ? oneBox(flat) : yield* boxMergeSteps(flat, n);
+        const m = new THREE.Mesh(g2, m2);
+        m.castShadow = !!cast; m.receiveShadow = true;
+        group.add(m);
+        return m;
+      }
+      let first = null;
+      for (let off = 0; off < n; off += MAX_FLUSH_BOXES) {
+        const cnt = Math.min(MAX_FLUSH_BOXES, n - off);
+        const sub = flat.slice(off * 6, (off + cnt) * 6);
+        const g2 = cnt === 1 ? oneBox(sub) : yield* boxMergeSteps(sub, cnt);
+        const m = new THREE.Mesh(g2, m2);
+        m.castShadow = !!cast; m.receiveShadow = true;
+        group.add(m);
+        if (!first) first = m;
+      }
+      return first;
     }
     /* NO TWO SURFACES IN ONE PLANE (city/facade_openings.js). The island used
        to settle every tie between two colours' coplanar faces with a
@@ -1969,6 +2080,7 @@
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
       geo.setIndex(idx);
       yield* vertexNormalsSteps(geo);
+      yield* packNormColSteps(geo);
       yield* sphereSteps(geo);
       const bedMat = new THREE.MeshLambertMaterial({
         color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
@@ -2037,6 +2149,14 @@
       geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3));
       geo.setIndex(idx);
       geo.computeVertexNormals();
+      {
+        const na = geo.attributes.normal.array, ni = new Int8Array(na.length);
+        for (let i = 0; i < na.length; i++) ni[i] = Math.round((na[i] < -1 ? -1 : na[i] > 1 ? 1 : na[i]) * 127);
+        geo.setAttribute("normal", new THREE.BufferAttribute(ni, 3, true));
+        const ca = geo.attributes.color.array, cu = new Uint8Array(ca.length);
+        for (let i = 0; i < ca.length; i++) cu[i] = Math.round((ca[i] < 0 ? 0 : ca[i] > 1 ? 1 : ca[i]) * 255);
+        geo.setAttribute("color", new THREE.BufferAttribute(cu, 3, true));
+      }
       geo.computeBoundingSphere();
       const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
       mat.name = "survival-islets";      // never water/ocean/sea (test contract)
@@ -2356,6 +2476,7 @@
       g.setAttribute("color", new THREE.BufferAttribute(col, 3));
       g.setIndex(yield* indexSteps(idx));
       yield* vertexNormalsSteps(g);
+      yield* packNormColSteps(g);
       yield* sphereSteps(g);
       yield* worldUVSteps(g, GRASS_TILE, 0, 0, function (pp, i, w) { w.x = pp.getX(i); w.z = pp.getZ(i); });
       return g;
@@ -2421,6 +2542,7 @@
       geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
       geo.setIndex(idx);
       yield* vertexNormalsSteps(geo);
+      yield* packNormColSteps(geo);
       yield* worldUVSteps(geo, GRASS_TILE, hl.x, hl.z, function (pp, i, w) { w.x = pp.getX(i); w.z = pp.getZ(i); });
       const cone = new THREE.Mesh(geo, grassMat);
       cone.position.set(hl.x, 0, hl.z);
@@ -2581,6 +2703,7 @@
       geo.setAttribute("aVol", new THREE.BufferAttribute(aux, 2));
       geo.setIndex(new THREE.BufferAttribute(idx, 1));
       yield* vertexNormalsSteps(geo);
+      yield* packNormColSteps(geo);
 
       const volMat = new THREE.MeshStandardMaterial({
         color: 0xffffff, vertexColors: true, roughness: 0.94, metalness: 0,
@@ -2801,6 +2924,34 @@
       } else {
         const tk = IN_ALIAS[key] ? IN_ALIAS[key].tex : key;
         const tex = (key === "flat" || !CBZ.fitoutTex) ? null : CBZ.fitoutTex(tk);
+        if (tex) {
+          // On phones, cap 1024px interior fitout canvases (wood) to 512px before first GPU upload
+          const c = tex.image;
+          if (CBZ.deviceClass === "phone" && c && typeof c.getContext === "function" && c.width > 512 && !tex._cbzFreed && !tex._cbzPhoneCap) {
+            const R = CBZ.renderer, pr = R && R.properties ? R.properties.get(tex) : null;
+            if (!pr || !pr.__webglInit) {
+              try {
+                const tmp = document.createElement("canvas");
+                tmp.width = 512; tmp.height = 512;
+                const g2 = tmp.getContext("2d");
+                if (g2) {
+                  g2.drawImage(c, 0, 0, c.width, c.height, 0, 0, 512, 512);
+                  c.width = 512; c.height = 512;
+                  const c2 = c.getContext("2d");
+                  if (c2) c2.drawImage(tmp, 0, 0);
+                  tmp.width = 1; tmp.height = 1;
+                  tex._cbzPhoneCap = true;
+                  tex.needsUpdate = true;
+                }
+              } catch (e) {}
+            }
+          }
+          tex._cbzFreeSmall = true;
+          if (CBZ.freeCanvasAfterUpload && !tex._cbzLazy && !tex._cbzFreeHooked) {
+            tex._cbzFreeHooked = true;
+            CBZ.freeCanvasAfterUpload(tex);
+          }
+        }
         m = new THREE.MeshLambertMaterial({ vertexColors: true, map: tex || null });
       }
       m.name = "island-interior:" + key;
@@ -2951,8 +3102,8 @@
           if (!k.i.length) continue;
           const g2 = new THREE.BufferGeometry();
           g2.setAttribute("position", new THREE.BufferAttribute(yield* typedSteps(k.p), 3));
-          g2.setAttribute("normal", new THREE.BufferAttribute(yield* typedSteps(k.n), 3));
-          g2.setAttribute("color", new THREE.BufferAttribute(yield* typedSteps(k.c), 3));
+          g2.setAttribute("normal", new THREE.BufferAttribute(yield* i8NormSteps(k.n), 3, true));
+          g2.setAttribute("color", yield* u8ColSteps(k.c));
           if (k.tex) g2.setAttribute("uv", new THREE.BufferAttribute(yield* typedSteps(k.u), 2));
           g2.setIndex(yield* indexSteps(k.i));
           yield* sphereSteps(g2);
@@ -2963,6 +3114,7 @@
           // a merged interior spans the whole building, so a bounding-box
           // "is it inside?" test cannot tell it from the shell: say so
           m.userData.cbzInterior = true;
+          if (group.userData && group.userData.roomsOn !== true) m.visible = false;
           group.add(m);
           out.push(m);
           delete bk[key];
@@ -3066,7 +3218,7 @@
        with an optional colour remap so a storage rack can be a walnut
        bookcase, and its colliders in the building's own list so the quake
        and the reset handle them like the walls. */
-    function furnHost(K, ox, oz, gy, cols, floorY, remap) {
+    function furnHost(K, ox, oz, gy, cols, floorY, remap, outCols) {
       return function (x, y, z, w, h, d, color, o) {
         const col = remap && remap[color] != null ? remap[color] : color;
         const onFloor = y - h / 2 <= floorY + 0.01;
@@ -3076,7 +3228,8 @@
           const c = { minX: ox + x - w / 2, maxX: ox + x + w / 2, minZ: oz + z - d / 2, maxZ: oz + z + d / 2,
             ref: null, y0: gy + (o.y0 != null ? o.y0 : y - h / 2), y1: gy + (o.y1 != null ? o.y1 : y + h / 2) };
           if (o.noStep) c.noStep = true;
-          CBZ.colliders.push(c); cols.push(c);
+          if (outCols) outCols.push(c);
+          else { CBZ.colliders.push(c); cols.push(c); }
         }
         return true;
       };
@@ -3280,9 +3433,12 @@
       const ixMin = H.ixMin, ixMax = H.ixMax, izMin = H.izMin, izMax = H.izMax;
       const PL = H.plan, sEdge = PL.sEdge, laneW = SW / 2, rTop = storeys * FH;
       const hasStair = PL.flights.length > 0, roofUp = PL.roof.access;
+      const dry = !!H.dry;
+      const skipFloors = H.skipFloors || null;
       const hh = function (s) { return h01g(ox, oz, s); };
-      const K = inKit(ox, oz);
-      const cols = H.cols, covers = [];
+      const K = dry ? null : inKit(ox, oz);
+      const cols = H.cols, outCols = H.lazyCols || null, fCols = outCols || cols, covers = [];
+      const addCol = function (c) { if (outCols) outCols.push(c); else { CBZ.colliders.push(c); cols.push(c); } };
       const holes = H.holes.slice();
       // the front door is a hole in the skin like any window
       holes.push({ s: 0, a0: -DOORW / 2, a1: DOORW / 2, y0: 0, y1: FH - 0.7 });
@@ -3314,94 +3470,104 @@
       // foot of the stair: both stay clear.
       {
         const fy = fyOf(0);
-        const f0 = furnBegin(K, cols, covers);
+        const skip0 = !dry && !!(skipFloors && skipFloors.has(0));
         const R = { x0: hasStair ? sEdge + 0.35 : ixMin + 0.35, x1: ixMax, z0: izMin + 1.3, z1: izMax };
-        const blocks = [{ x0: -DOORW / 2 - 0.7, x1: DOORW / 2 + 0.7, z0: izMin, z1: izMin + 2.4 }];
-        const host = furnHost(K, ox, oz, gy, cols, fy, null);
-        // the windows of this storey, in plan (for "a table goes by a window")
-        const wins = holes.filter(function (h) { return h.y0 > 0.3 && h.y0 < FH && h.s !== 0; }).map(function (h) {
-          const a = (h.a0 + h.a1) / 2;
-          return h.s === 1 ? [a, izMax] : h.s === 3 ? [ixMax, a] : [ixMin, a];
-        });
-        // 1. THE TABLE: the biggest one that fits with its chairs pulled out
-        //    and a walkway round it, by a window. It is also the island's
-        //    lesson in drop-cover-hold-on, so every house gets one it can.
-        const TIERS = [{ len: 1.6, deep: 0.9, seats: 4 }, { len: 1.2, deep: 0.8, seats: 2 }, { len: 0.9, deep: 0.7, seats: 0 }];
-        let table = null;
-        for (const T of TIERS) {
-          yield 0;
-          let best = null;
-          for (let yi = 0; yi < 2 && !best; yi++) {
+        if (skip0) {
+          fixtures.push({ kind: "dome", x: 0, z: izMin + 1.0, L: 0 });
+          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: 0 });
+        } else {
+          const f0 = dry ? null : furnBegin(K, fCols, covers);
+          const blocks = [{ x0: -DOORW / 2 - 0.7, x1: DOORW / 2 + 0.7, z0: izMin, z1: izMin + 2.4 }];
+          const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
+          // the windows of this storey, in plan (for "a table goes by a window")
+          const wins = holes.filter(function (h) { return h.y0 > 0.3 && h.y0 < FH && h.s !== 0; }).map(function (h) {
+            const a = (h.a0 + h.a1) / 2;
+            return h.s === 1 ? [a, izMax] : h.s === 3 ? [ixMax, a] : [ixMin, a];
+          });
+          // 1. THE TABLE: the biggest one that fits with its chairs pulled out
+          //    and a walkway round it, by a window. It is also the island's
+          //    lesson in drop-cover-hold-on, so every house gets one it can.
+          const TIERS = [{ len: 1.6, deep: 0.9, seats: 4 }, { len: 1.2, deep: 0.8, seats: 2 }, { len: 0.9, deep: 0.7, seats: 0 }];
+          let table = null;
+          for (const T of TIERS) {
             yield 0;
-            const hx0 = T.len / 2 + 0.05, hz0 = T.deep / 2 + (T.seats ? 0.42 + 0.28 : 0.05);
-            const hx = (yi ? hz0 : hx0) + 0.3, hz = (yi ? hx0 : hz0) + 0.3;
-            for (let x = R.x0 + hx; x <= R.x1 - hx + 1e-6; x += 0.1) {
+            let best = null;
+            for (let yi = 0; yi < 2 && !best; yi++) {
               yield 0;
-              for (let z = R.z0 + hz; z <= R.z1 - hz + 1e-6; z += 0.1) {
-                const r = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
-                if (rectHit(r, blocks)) continue;
-                let dw = 6;
-                for (const wv of wins) dw = Math.min(dw, Math.hypot(wv[0] - x, wv[1] - z));
-                const score = dw + 0.25 * Math.hypot(x - (R.x0 + R.x1) / 2, z - (R.z0 + R.z1) / 2) + (yi ? 0.05 : 0);
-                if (!best || score < best.score) best = { x: x, z: z, yaw: yi ? Math.PI / 2 : 0, rect: r, score: score };
+              const hx0 = T.len / 2 + 0.05, hz0 = T.deep / 2 + (T.seats ? 0.42 + 0.28 : 0.05);
+              const hx = (yi ? hz0 : hx0) + 0.3, hz = (yi ? hx0 : hz0) + 0.3;
+              for (let x = R.x0 + hx; x <= R.x1 - hx + 1e-6; x += 0.1) {
+                yield 0;
+                for (let z = R.z0 + hz; z <= R.z1 - hz + 1e-6; z += 0.1) {
+                  const r = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
+                  if (rectHit(r, blocks)) continue;
+                  let dw = 6;
+                  for (const wv of wins) dw = Math.min(dw, Math.hypot(wv[0] - x, wv[1] - z));
+                  const score = dw + 0.25 * Math.hypot(x - (R.x0 + R.x1) / 2, z - (R.z0 + R.z1) / 2) + (yi ? 0.05 : 0);
+                  if (!best || score < best.score) best = { x: x, z: z, yaw: yi ? Math.PI / 2 : 0, rect: r, score: score };
+                }
               }
             }
+            if (best) { table = { T: T, p: best }; break; }
           }
-          if (best) { table = { T: T, p: best }; break; }
-        }
-        if (table) {
-          const P = table.p, T = table.T;
-          yield 0;
-          furnish("table", host, P.x, fy, P.z, P.yaw, { seats: T.seats, len: T.len, deep: T.deep, tone: tone });
-          blocks.push(P.rect);
-          covers.push({ x: ox + P.x, y: gy + fy, z: oz + P.z, r: T.seats ? 1.0 : 0.75 });
-          fixtures.push({ kind: "pendant", x: P.x, z: P.z, L: 0 });
-        }
-        // 2. THE SOFA, back to a wall, facing into the room, with a coffee
-        //    table and a rug in front of it and a lamp at its end
-        const roomW = R.x1 - R.x0;
-        const sofaLen = roomW > 3.4 ? 2.1 : roomW > 2.4 ? 1.7 : 0;
-        let sofa = null;
-        if (sofaLen) sofa = placeOnWalls(R, blocks, ["z1", "x1"], sofaLen, 0.87, 1.3, holes, null, 0.5);
-        if (sofa) {
-          yield 0;
-          furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: sofaLen, tone: tone });
-          blocks.push(sofa.use);
-          const fx = Math.sin(sofa.yaw), fz = Math.cos(sofa.yaw);
-          const cx = sofa.x + fx * 1.05, cz = sofa.z + fz * 1.05;
-          const cl = Math.min(1.1, sofaLen * 0.55);
-          const rugC = IN_RUGS[(hh(0x1a11) * IN_RUGS.length) | 0];
-          const rugA = sofaLen + 0.3, rugB = 1.7;
-          const along = Math.abs(fx) < 0.5;       // sofa along x (back on a z wall)
-          K.box("flat", sofa.x + fx * 0.95, fy + 0.006, sofa.z + fz * 0.95, along ? rugA : rugB, 0.012, along ? rugB : rugA, rugC, 63 & ~8);
-          yield 0;
-          furnish("coffee", host, cx, fy + 0.012, cz, sofa.yaw, { len: cl, deep: 0.55, tone: tone });
-          // floor lamp at the sofa's left end, if there is floor there
-          const lx = sofa.x + (along ? -(sofaLen / 2 + 0.3) : 0), lz = sofa.z + (along ? 0 : -(sofaLen / 2 + 0.3));
-          const lr = { x0: lx - 0.2, x1: lx + 0.2, z0: lz - 0.2, z1: lz + 0.2 };
-          if (lr.x0 >= R.x0 && lr.x1 <= R.x1 && lr.z0 >= R.z0 && lr.z1 <= R.z1 && !rectHit(lr, blocks)) {
-            yield 0;
-            furnish("lamp", host, lx, fy, lz, 0, { h: 1.5, ei: 0.6 });
-            K.light(lx, fy + 1.5, lz, 2.0, 0.18);
-            blocks.push(lr);
+          if (table) {
+            const P = table.p, T = table.T;
+            if (!dry) {
+              yield 0;
+              furnish("table", host, P.x, fy, P.z, P.yaw, { seats: T.seats, len: T.len, deep: T.deep, tone: tone });
+              blocks.push(P.rect);
+              fixtures.push({ kind: "pendant", x: P.x, z: P.z, L: 0 });
+            }
+            covers.push({ x: ox + P.x, y: gy + fy, z: oz + P.z, r: T.seats ? 1.0 : 0.75 });
           }
-          fixtures.push({ kind: "dome", x: sofa.x + fx * 1.2, z: sofa.z + fz * 1.2, L: 0 });
+          if (!dry) {
+            // 2. THE SOFA, back to a wall, facing into the room, with a coffee
+            //    table and a rug in front of it and a lamp at its end
+            const roomW = R.x1 - R.x0;
+            const sofaLen = roomW > 3.4 ? 2.1 : roomW > 2.4 ? 1.7 : 0;
+            let sofa = null;
+            if (sofaLen) sofa = placeOnWalls(R, blocks, ["z1", "x1"], sofaLen, 0.87, 1.3, holes, null, 0.5);
+            if (sofa) {
+              yield 0;
+              furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: sofaLen, tone: tone });
+              blocks.push(sofa.use);
+              const fx = Math.sin(sofa.yaw), fz = Math.cos(sofa.yaw);
+              const cx = sofa.x + fx * 1.05, cz = sofa.z + fz * 1.05;
+              const cl = Math.min(1.1, sofaLen * 0.55);
+              const rugC = IN_RUGS[(hh(0x1a11) * IN_RUGS.length) | 0];
+              const rugA = sofaLen + 0.3, rugB = 1.7;
+              const along = Math.abs(fx) < 0.5;       // sofa along x (back on a z wall)
+              K.box("flat", sofa.x + fx * 0.95, fy + 0.006, sofa.z + fz * 0.95, along ? rugA : rugB, 0.012, along ? rugB : rugA, rugC, 63 & ~8);
+              yield 0;
+              furnish("coffee", host, cx, fy + 0.012, cz, sofa.yaw, { len: cl, deep: 0.55, tone: tone });
+              // floor lamp at the sofa's left end, if there is floor there
+              const lx = sofa.x + (along ? -(sofaLen / 2 + 0.3) : 0), lz = sofa.z + (along ? 0 : -(sofaLen / 2 + 0.3));
+              const lr = { x0: lx - 0.2, x1: lx + 0.2, z0: lz - 0.2, z1: lz + 0.2 };
+              if (lr.x0 >= R.x0 && lr.x1 <= R.x1 && lr.z0 >= R.z0 && lr.z1 <= R.z1 && !rectHit(lr, blocks)) {
+                yield 0;
+                furnish("lamp", host, lx, fy, lz, 0, { h: 1.5, ei: 0.6 });
+                K.light(lx, fy + 1.5, lz, 2.0, 0.18);
+                blocks.push(lr);
+              }
+              fixtures.push({ kind: "dome", x: sofa.x + fx * 1.2, z: sofa.z + fz * 1.2, L: 0 });
+            }
+            // 3. A BOOKCASE on a wall with no window behind it
+            const bc = placeOnWalls(R, blocks, ["x1", "z1"], 0.9, 0.36, 0.6, holes, [0.1, 1.95], 0.85);
+            if (bc) {
+              const yawB = bc.yaw;
+              yield 0;
+              furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }, outCols), bc.x, fy, bc.z, yawB, { len: 0.9, deep: 0.34, h: 1.9 });
+              const gap = (1.9 - 0.35) / 4;
+              yield 0;
+              books(K, bc.x, fy, bc.z, yawB, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5b00 + (hh(0x1a12) * 999 | 0));
+              blocks.push(bc.use);
+            }
+            // the entry: a light inside the door
+            fixtures.push({ kind: "dome", x: 0, z: izMin + 1.0, L: 0 });
+            if (!sofa && !table) fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: 0 });
+            furnEnd(H.furn, 0, f0, K, fCols, covers);
+          }
         }
-        // 3. A BOOKCASE on a wall with no window behind it
-        const bc = placeOnWalls(R, blocks, ["x1", "z1"], 0.9, 0.36, 0.6, holes, [0.1, 1.95], 0.85);
-        if (bc) {
-          const yawB = bc.yaw;
-          yield 0;
-          furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }), bc.x, fy, bc.z, yawB, { len: 0.9, deep: 0.34, h: 1.9 });
-          const gap = (1.9 - 0.35) / 4;
-          yield 0;
-          books(K, bc.x, fy, bc.z, yawB, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5b00 + (hh(0x1a12) * 999 | 0));
-          blocks.push(bc.use);
-        }
-        // the entry: a light inside the door
-        fixtures.push({ kind: "dome", x: 0, z: izMin + 1.0, L: 0 });
-        if (!sofa && !table) fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: 0 });
-        furnEnd(H.furn, 0, f0, K, cols, covers);
       }
       yield 0;
       // UPPER FLOORS: a bedroom, then a study. The landing and the way off
@@ -3409,11 +3575,16 @@
       for (let L = 1; L < storeys; L++) {
         yield 0;
         const fy = fyOf(L);
-        const fL = furnBegin(K, cols, covers);
         const R = { x0: sEdge + 0.12, x1: ixMax, z0: izMin, z1: izMax };
+        const skipL = !dry && !!(skipFloors && skipFloors.has(L));
+        if (skipL) {
+          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: L });
+          continue;
+        }
+        const fL = dry ? null : furnBegin(K, fCols, covers);
         const lg = landingAt(L);
         const blocks = lg ? [{ x0: sEdge, x1: sEdge + 1.25, z0: lg.z0 - 0.25, z1: lg.z1 + 0.25 }] : [];
-        const host = furnHost(K, ox, oz, gy, cols, fy, null);
+        const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
         const roomW = R.x1 - R.x0, roomD = R.z1 - R.z0;
         let desk = null, bed = null;
         if (L === 1) {
@@ -3421,81 +3592,90 @@
           const BL = 2.0;
           bed = placeOnWalls(R, blocks, ["z1", "x1", "z0"], wide + 0.14 + (roomW > wide + 1.3 ? 1.0 : 0), BL + 0.13, 0.7, holes, null, 0.5);
           if (bed) {
-            const yawBed = bed.yaw + Math.PI;           // yaw points at the pillow = at the wall
-            const fx = Math.sin(bed.yaw), fz = Math.cos(bed.yaw);
-            const bx = bed.x + fx * 0.06, bz = bed.z + fz * 0.06;
-            yield 0;
-            furnish("bed", host, bx, fy, bz, yawBed, { len: BL, wide: wide, tone: tone });
             blocks.push(bed.use);
-            // nightstands either side of the head, each with a small lamp
-            const along = Math.abs(fx) < 0.5;
-            // nightstand centres 25 cm off the wall the headboard is on
-            const toHead = (BL + 0.13) / 2 + 0.03 - 0.25;
-            const headX = bed.x - fx * toHead, headZ = bed.z - fz * toHead;
-            for (let sd = -1; sd <= 1; sd += 2) {
+            if (!dry) {
+              const yawBed = bed.yaw + Math.PI;           // yaw points at the pillow = at the wall
+              const fx = Math.sin(bed.yaw), fz = Math.cos(bed.yaw);
+              const bx = bed.x + fx * 0.06, bz = bed.z + fz * 0.06;
               yield 0;
-              const off = wide / 2 + 0.34;
-              const nx = headX + (along ? sd * off : 0), nz = headZ + (along ? 0 : sd * off);
-              const nr = { x0: nx - 0.23, x1: nx + 0.23, z0: nz - 0.23, z1: nz + 0.23 };
-              if (nr.x0 < R.x0 || nr.x1 > R.x1 || nr.z0 < R.z0 || nr.z1 > R.z1) continue;
-              K.box("flat", nx, fy + 0.27, nz, 0.44, 0.54, 0.4, WALNUT, 63 & ~8);
-              K.box("flat", nx, fy + 0.56, nz, 0.46, 0.03, 0.42, 0x6f5139);
-              K.box("flat", nx, fy + 0.6, nz, 0.1, 0.05, 0.1, 0x3a3a3a);
-              K.box("flat", nx, fy + 0.72, nz, 0.02, 0.2, 0.02, 0x3a3a3a);
-              K.box("glow", nx, fy + 0.86, nz, 0.2, 0.17, 0.2, 0xf3dcae);
-              K.light(nx, fy + 0.9, nz, 1.4, 0.14);
+              furnish("bed", host, bx, fy, bz, yawBed, { len: BL, wide: wide, tone: tone });
+              // nightstands either side of the head, each with a small lamp
+              const along = Math.abs(fx) < 0.5;
+              // nightstand centres 25 cm off the wall the headboard is on
+              const toHead = (BL + 0.13) / 2 + 0.03 - 0.25;
+              const headX = bed.x - fx * toHead, headZ = bed.z - fz * toHead;
+              for (let sd = -1; sd <= 1; sd += 2) {
+                yield 0;
+                const off = wide / 2 + 0.34;
+                const nx = headX + (along ? sd * off : 0), nz = headZ + (along ? 0 : sd * off);
+                const nr = { x0: nx - 0.23, x1: nx + 0.23, z0: nz - 0.23, z1: nz + 0.23 };
+                if (nr.x0 < R.x0 || nr.x1 > R.x1 || nr.z0 < R.z0 || nr.z1 > R.z1) continue;
+                K.box("flat", nx, fy + 0.27, nz, 0.44, 0.54, 0.4, WALNUT, 63 & ~8);
+                K.box("flat", nx, fy + 0.56, nz, 0.46, 0.03, 0.42, 0x6f5139);
+                K.box("flat", nx, fy + 0.6, nz, 0.1, 0.05, 0.1, 0x3a3a3a);
+                K.box("flat", nx, fy + 0.72, nz, 0.02, 0.2, 0.02, 0x3a3a3a);
+                K.box("glow", nx, fy + 0.86, nz, 0.2, 0.17, 0.2, 0xf3dcae);
+                K.light(nx, fy + 0.9, nz, 1.4, 0.14);
+              }
+              // a runner at the foot of the bed
+              const footX = bed.x + fx * (BL / 2 + 0.55), footZ = bed.z + fz * (BL / 2 + 0.55);
+              const rugC = IN_RUGS[(hh(0x1a21 + L) * IN_RUGS.length) | 0];
+              K.box("flat", footX, fy + 0.006, footZ, along ? wide + 0.5 : 0.8, 0.012, along ? 0.8 : wide + 0.5, rugC, 63 & ~8);
+              fixtures.push({ kind: "dome", x: bed.x + fx * 0.6, z: bed.z + fz * 0.6, L: L });
             }
-            // a runner at the foot of the bed
-            const footX = bed.x + fx * (BL / 2 + 0.55), footZ = bed.z + fz * (BL / 2 + 0.55);
-            const rugC = IN_RUGS[(hh(0x1a21 + L) * IN_RUGS.length) | 0];
-            K.box("flat", footX, fy + 0.006, footZ, along ? wide + 0.5 : 0.8, 0.012, along ? 0.8 : wide + 0.5, rugC, 63 & ~8);
-            fixtures.push({ kind: "dome", x: bed.x + fx * 0.6, z: bed.z + fz * 0.6, L: L });
           }
           // a wardrobe on a wall with no window behind it
           const wd = placeOnWalls(R, blocks, ["x1", "z0", "z1"], 1.2, 0.6, 0.8, holes, [fy + 0.1, fy + 2.1], 0.5);
           if (wd) {
-            const fx = Math.sin(wd.yaw), fz = Math.cos(wd.yaw), along = Math.abs(fx) < 0.5;
-            const carc = [0xe6e0d4, WALNUT, 0xcfc5b4][(hh(0x1a31 + L) * 3) | 0];
-            K.box("flat", wd.x, fy + 1.0, wd.z, along ? 1.2 : 0.6, 2.0, along ? 0.6 : 1.2, carc, 63 & ~8);
-            // the doors' meeting line and two handles, on the front face
-            const fxp = wd.x + fx * 0.302, fzp = wd.z + fz * 0.302;
-            K.box("flat", fxp, fy + 1.02, fzp, along ? 0.01 : 0.006, 1.9, along ? 0.006 : 0.01, 0x2b2622);
-            for (let sd = -1; sd <= 1; sd += 2) {
-              yield 0;
-              const hx = fxp + fx * 0.012 + (along ? sd * 0.07 : 0), hz = fzp + fz * 0.012 + (along ? 0 : sd * 0.07);
-              K.box("flat", hx, fy + 1.05, hz, 0.02, 0.22, 0.02, 0x8d8f91);
-            }
-            const c = { minX: ox + wd.rect.x0, maxX: ox + wd.rect.x1, minZ: oz + wd.rect.z0, maxZ: oz + wd.rect.z1, ref: null, y0: gy + fy, y1: gy + fy + 2.0 };
-            CBZ.colliders.push(c); cols.push(c);
             blocks.push(wd.use);
+            if (!dry) {
+              const fx = Math.sin(wd.yaw), fz = Math.cos(wd.yaw), along = Math.abs(fx) < 0.5;
+              const carc = [0xe6e0d4, WALNUT, 0xcfc5b4][(hh(0x1a31 + L) * 3) | 0];
+              K.box("flat", wd.x, fy + 1.0, wd.z, along ? 1.2 : 0.6, 2.0, along ? 0.6 : 1.2, carc, 63 & ~8);
+              // the doors' meeting line and two handles, on the front face
+              const fxp = wd.x + fx * 0.302, fzp = wd.z + fz * 0.302;
+              K.box("flat", fxp, fy + 1.02, fzp, along ? 0.01 : 0.006, 1.9, along ? 0.006 : 0.01, 0x2b2622);
+              for (let sd = -1; sd <= 1; sd += 2) {
+                yield 0;
+                const hx = fxp + fx * 0.012 + (along ? sd * 0.07 : 0), hz = fzp + fz * 0.012 + (along ? 0 : sd * 0.07);
+                K.box("flat", hx, fy + 1.05, hz, 0.02, 0.22, 0.02, 0x8d8f91);
+              }
+              const c = { minX: ox + wd.rect.x0, maxX: ox + wd.rect.x1, minZ: oz + wd.rect.z0, maxZ: oz + wd.rect.z1, ref: null, y0: gy + fy, y1: gy + fy + 2.0 };
+              addCol(c);
+            }
           }
         }
         // a desk to work at (and to get under), under or beside a window
         desk = placeOnWalls(R, blocks, ["x1", "z1", "z0"], 1.3, 0.62, 0.95, holes, null, 0.5);
         if (desk) {
-          yield 0;
-          furnish("desk", host, desk.x, fy, desk.z, desk.yaw + Math.PI, { len: 1.3, deep: 0.62 });
-          blocks.push(desk.use);
+          if (!dry) {
+            yield 0;
+            furnish("desk", host, desk.x, fy, desk.z, desk.yaw + Math.PI, { len: 1.3, deep: 0.62 });
+            blocks.push(desk.use);
+          }
           covers.push({ x: ox + desk.x, y: gy + fy, z: oz + desk.z, r: 0.75 });
         }
-        if (!bed) {
-          // a study: a bookcase and an armchair to read in
-          const bc = placeOnWalls(R, blocks, ["z1", "x1", "z0"], 0.9, 0.36, 0.6, holes, [fy + 0.1, fy + 1.95], 0.2);
-          if (bc) {
-            yield 0;
-            furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }), bc.x, fy, bc.z, bc.yaw, { len: 0.9, deep: 0.34, h: 1.9 });
-            const gap = (1.9 - 0.35) / 4;
-            yield 0;
-            books(K, bc.x, fy, bc.z, bc.yaw, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5c00 + L);
-            blocks.push(bc.use);
+        if (!dry) {
+          if (!bed) {
+            // a study: a bookcase and an armchair to read in
+            const bc = placeOnWalls(R, blocks, ["z1", "x1", "z0"], 0.9, 0.36, 0.6, holes, [fy + 0.1, fy + 1.95], 0.2);
+            if (bc) {
+              yield 0;
+              furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }, outCols), bc.x, fy, bc.z, bc.yaw, { len: 0.9, deep: 0.34, h: 1.9 });
+              const gap = (1.9 - 0.35) / 4;
+              yield 0;
+              books(K, bc.x, fy, bc.z, bc.yaw, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5c00 + L);
+              blocks.push(bc.use);
+            }
+            const ac = placeOnWalls(R, blocks, ["z1", "x1"], 0.95, 0.92, 0.6, holes, null, 0.8);
+            if (ac) { furnish("armchair", host, ac.x, fy, ac.z, ac.yaw, { tone: tone }); blocks.push(ac.use); }
           }
-          const ac = placeOnWalls(R, blocks, ["z1", "x1"], 0.95, 0.92, 0.6, holes, null, 0.8);
-          if (ac) { furnish("armchair", host, ac.x, fy, ac.z, ac.yaw, { tone: tone }); blocks.push(ac.use); }
+          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: L });
+          furnEnd(H.furn, L, fL, K, fCols, covers);
+          yield 0;
         }
-        fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: L });
-        furnEnd(H.furn, L, fL, K, cols, covers);
-        yield 0;
       }
+      if (dry) return covers;
       // lay the ceiling fixtures (and their light) before the floors are laid
       const domes = [];
       for (const fx of fixtures) {
@@ -3507,7 +3687,7 @@
         const x = Math.max(sEdge + 0.3, Math.min(ixMax - 0.3, fx.x)), z = Math.max(izMin + 0.3, Math.min(izMax - 0.3, fx.z));
         // a pendant hangs over the table it lights: it is that floor's
         // furniture (island_venue clear() takes it out with the table)
-        if (fx.kind === "pendant") { const fp = furnBegin(K, cols, covers); pendant(K, x, yc, z, 1.15); furnEnd(H.furn, fx.L, fp, K, cols, covers); }
+        if (fx.kind === "pendant") { const fp = furnBegin(K, fCols, covers); pendant(K, x, yc, z, 1.15); furnEnd(H.furn, fx.L, fp, K, fCols, covers); }
         else domeLight(K, x, yc, z);
       }
       // a light under every landing, for the flight below it
@@ -3693,11 +3873,13 @@
       if (BK) {
         const yA = BK.y0, yB = BK.y1, DH = BK.doorH;
         const dz0 = PL.roof.door.z0, dz1 = PL.roof.door.z1;
-        for (const wl of BK.walls) wallBox(wl.x0, wl.x1, wl.z0, wl.z1, wl.y0, wl.y1, wl.solid);
-        // its roof: a slab, and over it the roofing, lapped 4 cm over every
-        // edge as a drip; a ceiling under it
-        late.push([(-w / 2 + bx1) / 2, yB + 0.0825, 0, bx1 + w / 2, 0.165, d, IN_STRUCT, true]);
-        K.box("flat", (-w / 2 + bx1) / 2, yB + 0.195, 0, bx1 + w / 2 + 0.08, 0.06, d + 0.08, 0x8d8a83, 63 & ~8);
+        if (!H.bulkheadDone) {
+          for (const wl of BK.walls) wallBox(wl.x0, wl.x1, wl.z0, wl.z1, wl.y0, wl.y1, wl.solid);
+          // its roof: a slab, and over it the roofing, lapped 4 cm over every
+          // edge as a drip; a ceiling under it
+          late.push([(-w / 2 + bx1) / 2, yB + 0.0825, 0, bx1 + w / 2, 0.165, d, IN_STRUCT, true]);
+          K.box("flat", (-w / 2 + bx1) / 2, yB + 0.195, 0, bx1 + w / 2 + 0.08, 0.06, d + 0.08, 0x8d8a83, 63 & ~8);
+        }
         // inside: plaster on the three walls and the door wall's back, a light
         const P2 = 0xd8d4ca;
         K.quad("plaster", [-w / 2 + WT + 0.006, rTop - 0.2, izMin], [-w / 2 + WT + 0.006, rTop - 0.2, izMax], [-w / 2 + WT + 0.006, yB, izMax], [-w / 2 + WT + 0.006, yB, izMin], [1, 0, 0], P2);
@@ -3737,7 +3919,7 @@
         K.disc("flat", x, y + 0.823, z, 0.34, 16, false, 0x2a2c2f);
         K.disc("flat", x, y + 0.826, z, 0.08, 8, false, 0x6d7073);
         const c = { minX: ox + x - hx, maxX: ox + x + hx, minZ: oz + z - hz, maxZ: oz + z + hz, ref: null, y0: gy + y, y1: gy + y + 0.84 };
-        CBZ.colliders.push(c); cols.push(c);
+        addCol(c);
         return true;
       };
       if (!H.crownsRoof && !hvacAt(ixMax - 0.95, izMax - 0.95)) hvacAt(ixMax - 0.95, izMin + 0.95);
@@ -3747,11 +3929,12 @@
         K.box("flat", vx, rTop + 0.28, vz, 0.11, 0.56, 0.11, 0x5f6164, 63 & ~8);
         K.box("flat", vx, rTop + 0.58, vz, 0.16, 0.04, 0.16, 0x4a4c4f);
         const c = { minX: ox + vx - 0.08, maxX: ox + vx + 0.08, minZ: oz + vz - 0.08, maxZ: oz + vz + 0.08, ref: null, y0: gy + rTop, y1: gy + rTop + 0.6 };
-        CBZ.colliders.push(c); cols.push(c);
+        addCol(c);
       }
 
       yield 0;
-      yield* K.flushSteps(H.group, false);
+      const outM = yield* K.flushSteps(H.group, false);
+      if (H.outMeshes) for (let i = 0; i < outM.length; i++) H.outMeshes.push(outM[i]);
       return covers;
     }
 
@@ -3781,21 +3964,31 @@
        quake still topples it as one piece and city/collapse.js still reads
        its solids (the baked shell carries its vertex colours into the
        fall). */
-    const bakedMats = new Map();
-    function bakedMat(gy) {
-      const key = Math.round(gy * 5);
-      let m = bakedMats.get(key);
-      if (m) return m;
-      m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-      m.onBeforeCompile = grimeCompile({ value: key / 5 });
-      m.customProgramCacheKey = grimeKey;
-      m.name = "island-shell";
-      m._shared = true;
-      bakedMats.set(key, m);
-      return m;
-    }
     const _finSet = new Set();
     const _bm = new THREE.Matrix4(), _bn = new THREE.Matrix3(), _bv = new THREE.Vector3();
+    let _bakedProxyBox = null;
+    function bakedProxyBox() {
+      if (!_bakedProxyBox) {
+        _bakedProxyBox = new THREE.BoxGeometry(1, 1, 1);
+        _bakedProxyBox._shared = true;
+      }
+      return _bakedProxyBox;
+    }
+    function makeRestoreBox(o) {
+      return function () {
+        if (o.geometry === _bakedProxyBox && o.userData.bakedBox) {
+          const sp = o.userData.bakedBox;
+          o.geometry = new THREE.BoxGeometry(sp.w, sp.h, sp.d);
+          o.scale.set(sp.sx, sp.sy, sp.sz);
+          if (sp.mat) o.material = sp.mat;
+          o.matrixAutoUpdate = true;
+          o.updateMatrix();
+        }
+      };
+    }
+    function makeShellCut(restoreBox, mesh, start, count) {
+      return function () { if (restoreBox) restoreBox(); shellCut(mesh, start, count); };
+    }
     let bakeStats = { buildings: 0, meshesIn: 0, meshesOut: 0, hidden: 0 };
     function* bakeShell(group, gy) {
       _finSet.clear();
@@ -3808,7 +4001,9 @@
       const losSet = new Set(CBZ.losBlockers || []);
       const take = [];
       let total = 0;
+      if (group.userData.roomsOn == null) group.userData.roomsOn = false;
       const rooms = group.userData.rooms || (group.userData.rooms = []);
+      const roomsHide = group.userData.roomsOn !== true;
       // (group.traverse's own order, depth first, on the slice clock)
       const stack = [group];
       let seen = 0;
@@ -3820,7 +4015,10 @@
         total++;
         // the interior's own meshes (floors, plaster, furniture, fixtures):
         // nobody sees them from 60 m, so the LOD tick sleeps them out there
-        if (o.name && o.name.indexOf("island-interior") === 0) rooms.push(o);
+        if (o.name && o.name.indexOf("island-interior") === 0) {
+          rooms.push(o);
+          if (roomsHide) o.visible = false;
+        }
         if (o.isInstancedMesh || !_finSet.has(o.material)) continue;
         let skip = false;
         for (let a = o; a && a !== group; a = a.parent) if (a.userData && a.userData.noBake) { skip = true; break; }
@@ -3829,44 +4027,104 @@
         if (!g || !g.attributes.position || !g.attributes.normal) continue;
         take.push(o);
       }
+      if (roomsHide) for (let ri = 0; ri < rooms.length; ri++) rooms[ri].visible = false;
       if (take.length < 2) return;
       yield 0;
-      let nv = 0, ni = 0;
-      for (const o of take) { const g = o.geometry; nv += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
-      const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3);
-      const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-      let v = 0, k = 0;
-      const ranges = new Map();          // original -> [first index entry, count] in the merged copy
-      let since = 0;
+      // Partition into chunks <= 65535 verts so every chunk uses Uint16Array
+      // indices (2 B/idx vs 4 B/idx) and tight Int16 normalized positions.
+      const chunks = [];
+      let cur = [], curNv = 0, curNi = 0;
       for (const o of take) {
-        if (since > 600) { since = 0; if (late()) yield 0; }
-        const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, c = o.material.color;
-        since += g.attributes.position.count;
-        ranges.set(o, [k, g.index ? g.index.count : P.count]);
-        _bm.multiplyMatrices(inv, o.matrixWorld);
-        _bn.getNormalMatrix(_bm);
-        for (let i = 0; i < P.count; i++) {
-          if ((i & 1023) === 1023 && late()) yield 0;
-          _bv.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(_bm);
-          pos[(v + i) * 3] = _bv.x; pos[(v + i) * 3 + 1] = _bv.y; pos[(v + i) * 3 + 2] = _bv.z;
-          _bv.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(_bn).normalize();
-          nor[(v + i) * 3] = _bv.x; nor[(v + i) * 3 + 1] = _bv.y; nor[(v + i) * 3 + 2] = _bv.z;
-          col[(v + i) * 3] = c.r; col[(v + i) * 3 + 1] = c.g; col[(v + i) * 3 + 2] = c.b;
+        const g = o.geometry, vc = g.attributes.position.count, ic = g.index ? g.index.count : vc;
+        if (cur.length && curNv + vc > 65535) {
+          chunks.push({ list: cur, nv: curNv, ni: curNi });
+          cur = []; curNv = 0; curNi = 0;
         }
-        if (g.index) { const I = g.index.array; for (let i = 0; i < I.length; i++) { idx[k++] = I[i] + v; if ((i & 8191) === 8191 && late()) yield 0; } }
-        else for (let i = 0; i < P.count; i++) idx[k++] = v + i;
-        v += P.count;
+        cur.push(o); curNv += vc; curNi += ic;
       }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
-      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-      geo.setIndex(new THREE.BufferAttribute(idx, 1));
-      yield* sphereSteps(geo);
-      const mesh = new THREE.Mesh(geo, bakedMat(gy));
-      mesh.name = "island-shell";
-      mesh.castShadow = true; mesh.receiveShadow = true;
-      group.add(mesh);
+      if (cur.length) chunks.push({ list: cur, nv: curNv, ni: curNi });
+
+      const ranges = new Map();          // original -> { mesh, start, count } in its merged chunk
+      const matBaked = bakedMat(gy);
+      let since = 0;
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const ch = chunks[ci], nv = ch.nv, ni = ch.ni;
+        const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3);
+        const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        let minX = Infinity, minY = Infinity, minZ = Infinity;
+        let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+        let v = 0, k = 0;
+        const chunkRecs = [];
+        for (const o of ch.list) {
+          if (since > 600) { since = 0; if (late()) yield 0; }
+          const g = o.geometry, P = g.attributes.position, N = g.attributes.normal, c = o.material.color;
+          const cr = Math.round((c.r < 0 ? 0 : c.r > 1 ? 1 : c.r) * 255);
+          const cg = Math.round((c.g < 0 ? 0 : c.g > 1 ? 1 : c.g) * 255);
+          const cb = Math.round((c.b < 0 ? 0 : c.b > 1 ? 1 : c.b) * 255);
+          since += P.count;
+          const cnt = g.index ? g.index.count : P.count;
+          chunkRecs.push([o, k, cnt]);
+          _bm.multiplyMatrices(inv, o.matrixWorld);
+          _bn.getNormalMatrix(_bm);
+          for (let i = 0; i < P.count; i++) {
+            if ((i & 1023) === 1023 && late()) yield 0;
+            _bv.set(P.getX(i), P.getY(i), P.getZ(i)).applyMatrix4(_bm);
+            const px = _bv.x, py = _bv.y, pz = _bv.z;
+            if (px < minX) minX = px; if (px > maxX) maxX = px;
+            if (py < minY) minY = py; if (py > maxY) maxY = py;
+            if (pz < minZ) minZ = pz; if (pz > maxZ) maxZ = pz;
+            const q3 = (v + i) * 3;
+            pos[q3] = px; pos[q3 + 1] = py; pos[q3 + 2] = pz;
+            _bv.set(N.getX(i), N.getY(i), N.getZ(i)).applyMatrix3(_bn).normalize();
+            nor[q3] = Math.round((_bv.x < -1 ? -1 : _bv.x > 1 ? 1 : _bv.x) * 127);
+            nor[q3 + 1] = Math.round((_bv.y < -1 ? -1 : _bv.y > 1 ? 1 : _bv.y) * 127);
+            nor[q3 + 2] = Math.round((_bv.z < -1 ? -1 : _bv.z > 1 ? 1 : _bv.z) * 127);
+            col[q3] = cr; col[q3 + 1] = cg; col[q3 + 2] = cb;
+          }
+          if (g.index) { const I = g.index.array; for (let i = 0; i < I.length; i++) { idx[k++] = I[i] + v; if ((i & 8191) === 8191 && late()) yield 0; } }
+          else for (let i = 0; i < P.count; i++) idx[k++] = v + i;
+          v += P.count;
+        }
+        const geo = new THREE.BufferGeometry();
+        const hx = (maxX - minX) * 0.5, hy = (maxY - minY) * 0.5, hz = (maxZ - minZ) * 0.5;
+        const maxHalf = Math.max(hx, hy, hz);
+        let qCx = 0, qCy = 0, qCz = 0, qScale = 0;
+        if (isFinite(maxHalf) && maxHalf <= 128) {
+          qCx = (minX + maxX) * 0.5; qCy = (minY + maxY) * 0.5; qCz = (minZ + maxZ) * 0.5;
+          qScale = Math.max(maxHalf, 1);
+          const invS = 32767 / qScale;
+          const qpos = new Int16Array(nv * 3);
+          for (let j = 0, len = nv * 3; j < len; j += 3) {
+            if ((j & 24575) === 0 && j > 0 && late()) yield 0;
+            let qx = Math.round((pos[j] - qCx) * invS);
+            let qy = Math.round((pos[j + 1] - qCy) * invS);
+            let qz = Math.round((pos[j + 2] - qCz) * invS);
+            qpos[j] = qx < -32767 ? -32767 : qx > 32767 ? 32767 : qx;
+            qpos[j + 1] = qy < -32767 ? -32767 : qy > 32767 ? 32767 : qy;
+            qpos[j + 2] = qz < -32767 ? -32767 : qz > 32767 ? 32767 : qz;
+          }
+          geo.setAttribute("position", new THREE.BufferAttribute(qpos, 3, true));
+        } else {
+          geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        }
+        geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
+        geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        yield* sphereSteps(geo);
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+        const mesh = new THREE.Mesh(geo, matBaked);
+        if (qScale > 0) {
+          mesh.position.set(qCx, qCy, qCz);
+          mesh.scale.setScalar(qScale);
+        }
+        mesh.name = "island-shell";
+        mesh.castShadow = true; mesh.receiveShadow = true;
+        group.add(mesh);
+        for (let ri = 0; ri < chunkRecs.length; ri++) {
+          const rec = chunkRecs[ri];
+          ranges.set(rec[0], { mesh: mesh, start: rec[1], count: rec[2] });
+        }
+      }
       let hidden = 0;
       const hid = group.userData.bakedHidden || (group.userData.bakedHidden = []);
       for (let ti = 0; ti < take.length; ti++) {
@@ -3881,7 +4139,24 @@
              building stops drawing a part that is now somewhere else. The
              island's reset puts every cut shell back (shellRestore). */
           const r = ranges.get(o);
-          if (r) o.userData.shellCut = function () { shellCut(mesh, r[0], r[1]); };
+          // On mobile, dispose hidden duplicate BoxGeometries after baking into island-shell,
+          // replacing with one shared unit BoxGeometry scaled to match (preserves LOS raycasts)
+          // and keeping a lightweight spec to reconstruct the box on tear/blast.
+          let restoreBox = null;
+          const g0 = o.geometry;
+          if (CBZ.isMobileDevice && g0 && !g0._shared && o.children.length === 0 &&
+              g0.parameters && g0.parameters.width != null && g0.parameters.height != null && g0.parameters.depth != null) {
+            const gp = g0.parameters;
+            const spec = { w: gp.width, h: gp.height, d: gp.depth, sx: o.scale.x, sy: o.scale.y, sz: o.scale.z, mat: o.material };
+            o.userData.bakedBox = spec;
+            g0.dispose();
+            o.geometry = bakedProxyBox();
+            o.scale.set(spec.sx * spec.w, spec.sy * spec.h, spec.sz * spec.d);
+            o.updateMatrix();
+            restoreBox = makeRestoreBox(o);
+            o.userData.restoreBakedBox = restoreBox;
+          }
+          if (r) o.userData.shellCut = makeShellCut(restoreBox, r.mesh, r.start, r.count);
           // where it belongs, so the reset can put a taken original back
           o.userData.bakedHome = { parent: o.parent, p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone() };
           continue;
@@ -3889,7 +4164,8 @@
         if (o.parent) o.parent.remove(o);
         if (o.geometry && !o.geometry._shared) o.geometry.dispose();
       }
-      bakeStats.buildings++; bakeStats.meshesIn += total; bakeStats.meshesOut += total - take.length + 1; bakeStats.hidden += hidden;
+      bakeStats.buildings++; bakeStats.meshesIn += total; bakeStats.meshesOut += total - take.length + chunks.length; bakeStats.hidden += hidden;
+      take.length = 0; chunks.length = 0; ranges.clear(); keep.clear(); losSet.clear();
     }
 
     const cutShells = new Set();
@@ -4054,16 +4330,22 @@
       };
       const meshOf = function (B, parent) {
         const geo = new THREE.BufferGeometry();
+        const ni = new Int8Array(B.N.length);
+        for (let i = 0; i < B.N.length; i++) ni[i] = Math.round((B.N[i] < -1 ? -1 : B.N[i] > 1 ? 1 : B.N[i]) * 127);
+        const cu = new Uint8Array(B.C.length);
+        for (let i = 0; i < B.C.length; i++) cu[i] = Math.round((B.C[i] < 0 ? 0 : B.C[i] > 1 ? 1 : B.C[i]) * 255);
         geo.setAttribute("position", new THREE.Float32BufferAttribute(B.P, 3));
-        geo.setAttribute("normal", new THREE.Float32BufferAttribute(B.N, 3));
-        geo.setAttribute("color", new THREE.Float32BufferAttribute(B.C, 3));
+        geo.setAttribute("normal", new THREE.BufferAttribute(ni, 3, true));
+        geo.setAttribute("color", new THREE.BufferAttribute(cu, 3, true));
         const m = new THREE.Mesh(geo, _doorMat);
         m.name = "island-door"; m.castShadow = false; m.receiveShadow = true;
         parent.add(m);
         if (B.GP.length) {
           const gg = new THREE.BufferGeometry();
+          const gni = new Int8Array(B.GN.length);
+          for (let i = 0; i < B.GN.length; i++) gni[i] = Math.round((B.GN[i] < -1 ? -1 : B.GN[i] > 1 ? 1 : B.GN[i]) * 127);
           gg.setAttribute("position", new THREE.Float32BufferAttribute(B.GP, 3));
-          gg.setAttribute("normal", new THREE.Float32BufferAttribute(B.GN, 3));
+          gg.setAttribute("normal", new THREE.BufferAttribute(gni, 3, true));
           const gm = new THREE.Mesh(gg, _doorGlassMat);
           gm.name = "island-door-glass"; gm.castShadow = false; gm.renderOrder = 2;
           m.add(gm);
@@ -4133,10 +4415,17 @@
         }
         const m = meshOf(B, bgroup);
         m.position.set(sg * (W / 2 - FR), 0, zc);
+        m.userData.mover = true;
         rec.leaves.push({ m: m, sg: sg, a: 0, k: 0.85 + 0.3 * h01(6 + sg) });
       }
       DOORS.push(rec);
       return rec;
+    }
+    function doorAttached(g) {
+      if (!g || !g.parent) return false;
+      let p = g;
+      while (p.parent) p = p.parent;
+      return !CBZ.scene || p === CBZ.scene;
     }
     /* one pass a frame over the doors near the lens: who is at each doorway,
        which way they are going, and the leaves following */
@@ -4152,7 +4441,7 @@
       for (let i = 0; i < bots.length; i++) { const b = bots[i]; if (b && b.pos && !b.dead) A.push(b.pos); }
       for (let i = DOORS.length - 1; i >= 0; i--) {
         const D = DOORS[i], g = D.g;
-        if (!g.parent) { DOORS.splice(i, 1); continue; }
+        if (!doorAttached(g)) { DOORS.splice(i, 1); continue; }
         const gx = g.position.x, gy = g.position.y, gz = g.position.z;
         if (cam && (cam.x - gx) * (cam.x - gx) + (cam.z - gz) * (cam.z - gz) > 140 * 140) continue;
         const co = Math.cos(g.rotation.y), si = Math.sin(g.rotation.y);
@@ -4210,7 +4499,7 @@
       if (!pl || !pl.pos || pl.dead) return false;
       let best = null, bd = 2.2;
       for (const D of DOORS) {
-        if (!D.g.parent || Math.abs(pl.pos.y - D.g.position.y) > 2.6) continue;
+        if (!doorAttached(D.g) || Math.abs(pl.pos.y - D.g.position.y) > 2.6) continue;
         doorSide(D, pl.pos, _ds);
         if (Math.abs(_ds.lx) > D.w / 2 + 0.6 || !(_ds.d < bd)) continue;
         bd = _ds.d; best = D;
@@ -4230,7 +4519,7 @@
       ray.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), cam);
       let best = null, bd = 1e9;
       for (const D of DOORS) {
-        if (!D.g.parent) continue;
+        if (!doorAttached(D.g)) continue;
         const dx = pl.pos.x - D.g.position.x, dz = pl.pos.z - D.g.position.z;
         if (dx * dx + dz * dz > 30 * 30 || Math.abs(pl.pos.y - D.g.position.y) > 2.6) continue;
         doorSide(D, pl.pos, _ds);
@@ -4282,6 +4571,8 @@
       yaw = yaw || 0; bo = bo || {};
       const snap = recSnap();
       const bgroup = new THREE.Group();
+      bgroup.userData.roomsOn = false;
+      bgroup.userData.mover = true;
       bgroup.position.set(ox, gy, oz);
       root.add(bgroup);
 
@@ -4458,16 +4749,53 @@
       });
       for (const gp of glassList) allGlass.push(gp);
 
+      // Hoist roof bulkhead exterior walls & roof slab out of houseInterior so
+      // the exterior shell & roof colliders exist even when interiors are lazy
+      const BK0 = PL.roof.bulkhead;
+      if (BK0) {
+        const bx1 = sEdge + IB.BXT, yB = BK0.y1;
+        for (const wl of BK0.walls) {
+          shellMerge.push([(wl.x0 + wl.x1) / 2, (wl.y0 + wl.y1) / 2, (wl.z0 + wl.z1) / 2,
+            wl.x1 - wl.x0, wl.y1 - wl.y0, wl.z1 - wl.z0, color, true]);
+          if (wl.solid) {
+            const c = { minX: ox + wl.x0, maxX: ox + wl.x1, minZ: oz + wl.z0, maxZ: oz + wl.z1,
+              ref: null, y0: gy + wl.y0, y1: gy + wl.y1 };
+            CBZ.colliders.push(c); cols.push(c);
+          }
+        }
+        shellMerge.push([(-w / 2 + bx1) / 2, yB + 0.0825, 0, bx1 + w / 2, 0.165, d, IN_STRUCT, true]);
+        shellMerge.push([(-w / 2 + bx1) / 2, yB + 0.195, 0, bx1 + w / 2 + 0.08, 0.06, d + 0.08, 0x8d8a83, false]);
+      }
+
       // THE INSIDE (see THE INSIDE OF A BUILDING), then the shell pieces it
-      // laid on the roof after the facade flushed
+      // laid on the roof after the facade flushed. On mobile, defer building
+      // the hidden interior geometry until the player comes within 26 m, while
+      // still computing quake cover positions + paint metadata up front.
       yield 0;   // (a seam inside the building: see islandSteps)
       const furn = [], inMeta = {};
-      const covers = yield* houseInterior({
-        group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, color: color, furn: furn, meta: inMeta,
-        ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax,
-        plan: PL, flights: PL.flights, landings: PL.landings, cols: cols, late: shellMerge,
-        holes: dressed.holes, crown: dressed.crown, crownsRoof: dressed.crownsRoof,
-      });
+      const lazyMobile = !!CBZ.isMobileDevice;
+      let lazyHouseDesc = null;
+      let covers;
+      if (lazyMobile) {
+        lazyHouseDesc = {
+          ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, color: color,
+          ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax,
+          plan: PL, flights: PL.flights, landings: PL.landings,
+          holes: dressed.holes ? dressed.holes.slice() : [],
+          crown: dressed.crownsRoof ? [] : (dressed.crown ? dressed.crown.slice() : []),
+          crownsRoof: !!dressed.crownsRoof,
+          bulkheadDone: true,
+        };
+        covers = yield* houseInterior(Object.assign({ meta: inMeta, dry: true }, lazyHouseDesc));
+        for (let L = 0; L < storeys; L++) furn.push({ L: L, runs: {}, cols: [], covers: [], cleared: false });
+      } else {
+        covers = yield* houseInterior({
+          group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, color: color, furn: furn, meta: inMeta,
+          ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax,
+          plan: PL, flights: PL.flights, landings: PL.landings, cols: cols, late: shellMerge,
+          holes: dressed.holes, crown: dressed.crown, crownsRoof: dressed.crownsRoof, bulkheadDone: true,
+        });
+      }
       yield* flushLateShell(bgroup, shellMerge, gy);
 
       /* THE ROOF, as data: the slab you can stand on (everything but the
@@ -4534,6 +4862,7 @@
         },
       };
       b._wallMat = finishMat(color, gy);   // what its rubble is made of (disasters.js wallMatOf)
+      if (lazyHouseDesc) { b._lazyHouseInt = lazyHouseDesc; b._houseIntBuilt = false; }
       yield* bakeShell(bgroup, gy);
       fragile.push(b);
       return b;
@@ -4558,9 +4887,12 @@
     function* towerInterior(T) {
       const ox = T.ox, oz = T.oz, gy = T.gy, w = T.w, d = T.d, storeys = T.storeys;
       const iw = T.iw, id = T.id, s = T.s, TW = T.TW, realH = storeys * FH, lobbyTop = T.lobbyTop;
+      const dry = !!T.dry;
+      const skipFloors = T.skipFloors || null;
       const hh = function (sl) { return h01g(ox, oz, sl); };
-      const K = inKit(ox, oz);
-      const cols = T.cols, covers = [];
+      const K = dry ? null : inKit(ox, oz);
+      const cols = T.cols, outCols = T.lazyCols || null, fCols = outCols || cols, covers = [];
+      const addCol = function (c) { if (outCols) outCols.push(c); else { CBZ.colliders.push(c); cols.push(c); } };
       const holes = T.holes.slice();
       holes.push({ s: 0, a0: -T.DW / 2, a1: T.DW / 2, y0: 0, y1: T.DOORH });
       const paint = [0xe2e0da, 0xd8d9d9, 0xdfdbd1][(hh(0x2a01) * 3) | 0];
@@ -4584,20 +4916,11 @@
 
       /* ---- FURNITURE: the lobby's waiting area, desks on floors 1-2 ---- */
       const tone = { cloth: [0x4d5563, 0x6b7d8a, 0x3f4a44][(hh(0x2a03) * 3) | 0], wood: 0x3a2b1e, frame: 0x2e2620 };
-      {
+      if (dry || !(skipFloors && skipFloors.has(0))) {
         const fy = fyOf(0);
-        const f0 = furnBegin(K, cols, covers);
-        const host = furnHost(K, ox, oz, gy, cols, fy, null);
+        const f0 = dry ? null : furnBegin(K, fCols, covers);
+        const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
         const blocks = [liftZone, apron, doorWalk];
-        // a table to wait at (and to get under)
-        /* THE SMALLEST TOWERS STILL GET ONE. On a slim tower the lift zone,
-           its apron and the walk from the street door leave only strips, and
-           neither of the first two tables fits with a 0.3 m walk round it:
-           the lobby had nothing to get under. The last tier is a compact
-           solid side table (0.8 x 0.6, a person curls under it the same way)
-           that only asks for a 0.12 m gap, and if even that has no floor the
-           lift's steel-framed opening is registered as the cover instead (a
-           doorframe crouch: better than the open lobby, worse than a table). */
         const TIERS = [{ len: 1.2, deep: 0.8, seats: 2, gap: 0.3 }, { len: 0.9, deep: 0.7, seats: 0, gap: 0.3 },
           { len: 0.8, deep: 0.6, seats: 0, gap: 0.12 }];
         let done = false;
@@ -4619,37 +4942,45 @@
               }
             }
             if (best) {
-              yield 0;
-              furnish("table", host, best.x, fy, best.z, best.yaw, { seats: T2.seats, len: T2.len, deep: T2.deep, tone: tone });
-              blocks.push(best.r);
+              if (!dry) {
+                yield 0;
+                furnish("table", host, best.x, fy, best.z, best.yaw, { seats: T2.seats, len: T2.len, deep: T2.deep, tone: tone });
+                blocks.push(best.r);
+              }
               covers.push({ x: ox + best.x, y: gy + fy, z: oz + best.z, r: T2.seats ? 1.0 : 0.75 });
               done = true;
             }
           }
         }
         if (!done) covers.push({ x: ox, y: gy + fy, z: oz - so - 0.3, r: 0.6, kind: "doorframe" });
-        const sofa = placeOnWalls(R, blocks, ["x0", "x1", "z1"], 1.8, 0.87, 0.8, holes, null, 0.5);
-        if (sofa) { furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: 1.8, tone: tone }); blocks.push(sofa.use); }
-        furnEnd(T.furn, 0, f0, K, cols, covers);
+        if (!dry) {
+          const sofa = placeOnWalls(R, blocks, ["x0", "x1", "z1"], 1.8, 0.87, 0.8, holes, null, 0.5);
+          if (sofa) { furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: 1.8, tone: tone }); blocks.push(sofa.use); }
+          furnEnd(T.furn, 0, f0, K, fCols, covers);
+        }
       }
       yield 0;
       for (let k = 1; k <= Math.min(2, storeys - 1); k++) {
         yield 0;
+        if (!dry && skipFloors && skipFloors.has(k)) continue;
         const fy = fyOf(k);
-        const fk = furnBegin(K, cols, covers);
-        const host = furnHost(K, ox, oz, gy, cols, fy, null);
+        const fk = dry ? null : furnBegin(K, fCols, covers);
+        const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
         const blocks = [liftZone, apron];
         for (let n = 0; n < 3; n++) {
           yield 0;
           const dk = placeOnWalls(R, blocks, ["x1", "x0", "z1", "z0"], 1.4, 0.7, 1.0, holes, null, n * 0.35 + 0.15);
           if (!dk) break;
-          yield 0;
-          furnish("desk", host, dk.x, fy, dk.z, dk.yaw + Math.PI, { len: 1.4, deep: 0.7 });
+          if (!dry) {
+            yield 0;
+            furnish("desk", host, dk.x, fy, dk.z, dk.yaw + Math.PI, { len: 1.4, deep: 0.7 });
+          }
           blocks.push(dk.use);
           covers.push({ x: ox + dk.x, y: gy + fy, z: oz + dk.z, r: 0.75 });
         }
-        furnEnd(T.furn, k, fk, K, cols, covers);
+        if (!dry) furnEnd(T.furn, k, fk, K, fCols, covers);
       }
+      if (dry) return covers;
 
       /* ---- CEILING FIXTURES: troffers on a 2.4 m grid, clear of the shaft */
       yield 0;
@@ -4707,8 +5038,9 @@
       /* ---- THE LIFT SHAFT ----------------------------------------------- */
       const sy0 = lobbyTop, sy1 = realH - 0.1, syc = (sy0 + sy1) / 2, syh = sy1 - sy0;
       const shaftCol = function (x0, x1, z0, z1) {
+        if (T.shaftColsDone) return;
         const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + sy0, y1: gy + sy1 };
-        CBZ.colliders.push(c); cols.push(c);
+        addCol(c);
       };
       K.box("plaster", s + SWT / 2, syc, 0, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
       K.box("plaster", -s - SWT / 2, syc, 0, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
@@ -4752,11 +5084,14 @@
           K.disc("flat", fx, y + 1.223, P.z, Math.min(0.42, P.d * 0.38), 16, false, 0x2a2c2f);
           K.disc("flat", fx, y + 1.226, P.z, 0.09, 8, false, 0x6d7073);
         }
-        const c = { minX: ox + P.x - P.w / 2, maxX: ox + P.x + P.w / 2, minZ: oz + P.z - P.d / 2, maxZ: oz + P.z + P.d / 2, ref: null, y0: gy + y, y1: gy + y + 1.22 };
-        CBZ.colliders.push(c); cols.push(c);
+        if (!T.shaftColsDone) {
+          const c = { minX: ox + P.x - P.w / 2, maxX: ox + P.x + P.w / 2, minZ: oz + P.z - P.d / 2, maxZ: oz + P.z + P.d / 2, ref: null, y0: gy + y, y1: gy + y + 1.22 };
+          addCol(c);
+        }
       }
       yield 0;
-      yield* K.flushSteps(T.group, false);
+      const outM = yield* K.flushSteps(T.group, false);
+      if (T.outMeshes) for (let i = 0; i < outM.length; i++) T.outMeshes.push(outM[i]);
       return covers;
     }
 
@@ -4802,6 +5137,8 @@
       to = to || {};
       const gy = groundHeightAt(ox, oz);
       const g = new THREE.Group();
+      g.userData.roomsOn = false;
+      g.userData.mover = true;
       g.position.set(ox, gy, oz);
       root.add(g);
 
@@ -4999,13 +5336,43 @@
           if (!hit) plant = P;
         }
       }
-      // THE INSIDE (see THE TOWER INTERIOR)
+      // Hoist lift shaft & rooftop HVAC colliders so they always exist even when towerInterior is lazy
+      {
+        const SWT0 = 0.15, so0 = s + SWT0, dw0 = Math.min(2 * s - 0.5, 1.6);
+        const sy0 = lobbyTop, sy1 = realH - 0.1;
+        const sc0 = function (x0, x1, z0, z1) {
+          const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + sy0, y1: gy + sy1 };
+          CBZ.colliders.push(c); cols.push(c);
+        };
+        sc0(s, so0, -so0, so0); sc0(-so0, -s, -so0, so0); sc0(-s, s, s, so0);
+        sc0(-s, -dw0 / 2, -so0, -s); sc0(dw0 / 2, s, -so0, -s);
+        if (plant) {
+          const yP = realH + 0.1;
+          const cp = { minX: ox + plant.x - plant.w / 2, maxX: ox + plant.x + plant.w / 2, minZ: oz + plant.z - plant.d / 2, maxZ: oz + plant.z + plant.d / 2, ref: null, y0: gy + yP, y1: gy + yP + 1.22 };
+          CBZ.colliders.push(cp); cols.push(cp);
+        }
+      }
+      // THE INSIDE (see THE TOWER INTERIOR) — lazy on mobile until player approaches within 26 m
       yield 0;   // (a seam inside the building: see islandSteps)
       const towerFurn = [];
-      const towerCovers = yield* towerInterior({
-        group: g, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, TW: TW, furn: towerFurn,
-        DW: DW, DOORH: DOORH, lobbyTop: lobbyTop, cols: cols, holes: dressedT.holes, plant: plant,
-      });
+      const lazyTowerMobile = !!CBZ.isMobileDevice;
+      let lazyTowerDesc = null;
+      let towerCovers;
+      if (lazyTowerMobile) {
+        lazyTowerDesc = {
+          ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, TW: TW,
+          DW: DW, DOORH: DOORH, lobbyTop: lobbyTop,
+          holes: dressedT.holes ? dressedT.holes.slice() : [],
+          plant: plant, shaftColsDone: true,
+        };
+        towerCovers = yield* towerInterior(Object.assign({ dry: true }, lazyTowerDesc));
+        for (let k = 0; k < Math.min(3, storeys); k++) towerFurn.push({ L: k, runs: {}, cols: [], covers: [], cleared: false });
+      } else {
+        towerCovers = yield* towerInterior({
+          group: g, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, TW: TW, furn: towerFurn,
+          DW: DW, DOORH: DOORH, lobbyTop: lobbyTop, cols: cols, holes: dressedT.holes, plant: plant, shaftColsDone: true,
+        });
+      }
       // the deck, rail and headhouse are shell pieces queued AFTER the facade
       // pass flushed the rest: one more merged mesh per colour for them
       yield* flushLateShell(g, shellMerge, gy);
@@ -5045,6 +5412,7 @@
       // Its ground stop sets the deck flush with the lobby floor.
       const stop0 = lobbyTop - 0.1;
       const carMesh = liftCar(s);
+      carMesh.userData.dynamic = true;
       carMesh.position.set(0, stop0, 0); g.add(carMesh);
       // The car's deck is a MOVING PLATFORM (systems/platforms_moving.js): the
       // rig ticks at 9.5, before the player (10), and carries riders properly.
@@ -5103,6 +5471,7 @@
       const litBtn = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 0.008),
         new THREE.MeshBasicMaterial({ color: 0xffc14a }));
       litBtn.visible = false; litBtn.name = "island-lift-lit";
+      litBtn.userData.mover = true;
       g.add(litBtn);
       const e = { b, mesh: carMesh, plat: carPlat, rig: carRig, gy, ox, oz, s, so, dw, stops, storeys,
         y: stop0, v: 0, slabTop: 0.1, doors: doors, litBtn: litBtn, litAt: -1, idle: 0,
@@ -5118,6 +5487,7 @@
       elevators.push(e);
 
       b._wallMat = finishMat(color, gy);
+      if (lazyTowerDesc) { b._lazyTowerInt = lazyTowerDesc; b._houseIntBuilt = false; }
       yield* bakeShell(g, gy);
       return b;
     }
@@ -5193,6 +5563,13 @@
         modeOn: function () { return !!(CBZ.game && CBZ.islandModeOn && CBZ.islandModeOn(CBZ.game.mode)); },
       });
       roadNet = kit.steps ? yield* kit.steps(roadCtx) : kit.build(roadCtx);
+      // pack road/sidewalk/paint/street-furniture normals (Int8) + colors (Uint8) (-41% RAM & VRAM)
+      if (roadNet && roadNet.meshes) {
+        for (const rk in roadNet.meshes) {
+          const rm = roadNet.meshes[rk];
+          if (rm && rm.geometry) yield* packNormColSteps(rm.geometry);
+        }
+      }
       CBZ.survRoadStats = roadNet.stats;
     }
 
@@ -5775,6 +6152,7 @@
           const P2 = g.attributes.position, uv = new Float32Array(P2.count * 2);
           for (let i = 0; i < P2.count; i++) { uv[i * 2] = (P2.getX(i) + mid.x) / 2.4; uv[i * 2 + 1] = (P2.getZ(i) + mid.z + P2.getY(i)) / 2.4; if ((i & 2047) === 2047 && late()) yield 0; }
           g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+          yield* packNormColSteps(g);
           yield* sphereSteps(g);
           const m = new THREE.Mesh(g, m2); m.name = name; m.castShadow = true; m.receiveShadow = true;
           grp.add(m);
@@ -5889,6 +6267,7 @@
         const g = yield* mergeSteps(A.parts);
         A.parts.forEach(function (p) { p.dispose(); });
         yield* planarUV(g, A.tile);
+        yield* packNormColSteps(g);
         yield* sphereSteps(g);
         const mesh = new THREE.Mesh(g, m2);
         mesh.name = name; mesh.castShadow = !!cast; mesh.receiveShadow = true;
@@ -6086,7 +6465,9 @@
 
       // ---- THE BOATS, moored at their berths (world/water_hulls.js hulls) ----
       const MH = CBZ.marineHulls;
-      if (MH && MH.build) for (const bt of H.berths) {
+      const maxBoats = (WORLD !== "archipelago" && CBZ.deviceClass === "phone") ? 5 : H.berths.length;
+      if (MH && MH.build) for (let bi = 0; bi < H.berths.length && harbourOut.boats.length < maxBoats; bi++) {
+        const bt = H.berths[bi];
         if ((++__dn & 3) === 0) yield 0;
         let g = null;
         try { g = MH.build(bt.key); } catch (e) { g = null; }
@@ -6096,6 +6477,7 @@
         g.position.set(bt.x, seaY + ride, bt.z);
         g.rotation.set(0, bt.heading, 0);
         g.name = "island-moored-" + bt.key;
+        g.userData.dynamic = true;
         root.add(g);
         harbourOut.boats.push({ group: g, x: bt.x, z: bt.z, yaw: bt.heading, len: bt.loa, beam: bt.beam,
           draft: spec && spec.draft != null ? spec.draft : 0.5, key: bt.key, ride: ride, moored: true });
@@ -6141,7 +6523,8 @@
       id: ISL.id || null, sharedSea: SHARED, dryR: dryR, airstrip: PLAN ? PLAN.airstrip : null,
       _rigs: { shore: shoreRig, facts: shoreFacts, kelp: kelpRig, meanY: arena_meanY },
       bakeShoreField: function () {
-        return CBZ.waterBakeField ? CBZ.waterBakeField({ cx: cx, cz: cz, half: R + 700, size: 512, seaY: OCEAN_Y,
+        const fSize = CBZ.deviceClass === "phone" ? 256 : 512;
+        return CBZ.waterBakeField ? CBZ.waterBakeField({ cx: cx, cz: cz, half: R + 700, size: fSize, seaY: OCEAN_Y,
           groundAt: function (x, z) { return groundHeightAt(x, z); } }) : null;
       },
       // the far coast's WATERLINE radius — where the sea visibly ends in
@@ -6270,6 +6653,12 @@
           if (hid) for (const o of hid) {
             const home = o.userData.bakedHome;
             if (home && o.parent !== home.parent) { home.parent.add(o); o.position.copy(home.p); o.quaternion.copy(home.q); o.scale.copy(home.s); }
+            if (o.userData.bakedBox && home) {
+              if (o.geometry && o.geometry !== _bakedProxyBox && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} }
+              o.geometry = bakedProxyBox();
+              o.scale.copy(home.s);
+              o.updateMatrix();
+            }
             o.visible = false; o.userData.debrisTaken = false;
           }
         }
@@ -6364,14 +6753,158 @@
       return { roofHover: hover, scanned: scanned, list: list };
     };
 
-    const ROOM_FAR = 60, ROOM_NEAR = 50;
-    let _tornT = 0;
+    function drainIntGen(gen) {
+      let r = gen.next();
+      while (!r.done) r = gen.next();
+      return r.value;
+    }
+    function buildLazyInterior(b) {
+      if (!b || b._houseIntBuilt || b.fallen || !b.group || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
+      const ud = b.group.userData;
+      const skip = b._clearedFloors || (b._clearedFloors = new Set());
+      const furnArr = b.interior && b.interior.furn ? b.interior.furn : [];
+      for (let i = 0; i < furnArr.length; i++) if (furnArr[i] && furnArr[i].cleared) skip.add(furnArr[i].L);
+      furnArr.length = 0;
+      const lazyCols = [], outMeshes = [];
+      const bed0 = islandBeds.length;
+      const runBuild = function () {
+        if (b._lazyHouseInt) {
+          const H = Object.assign({
+            group: b.group, cols: b.colliders, lazyCols: lazyCols,
+            furn: furnArr, skipFloors: skip, outMeshes: outMeshes,
+          }, b._lazyHouseInt);
+          drainIntGen(houseInterior(H));
+        } else if (b._lazyTowerInt) {
+          const T = Object.assign({
+            group: b.group, cols: b.colliders, lazyCols: lazyCols,
+            furn: furnArr, skipFloors: skip, outMeshes: outMeshes,
+          }, b._lazyTowerInt);
+          drainIntGen(towerInterior(T));
+        }
+      };
+      if (CBZ.sliceSync) CBZ.sliceSync(runBuild); else runBuild();
+      // Preserve cleared-floor placeholders so any subsequent IV.clear() stays idempotent
+      skip.forEach(function (L) { furnArr.push({ L: L, runs: {}, cols: [], covers: [], cleared: true }); });
+      // Rotate furniture/HVAC colliders from building-local world axes by b.rotY
+      const yaw = b.rotY || 0;
+      const co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
+      if (lazyCols.length) {
+        if (co !== 1 || si !== 0) {
+          for (let i = 0; i < lazyCols.length; i++) {
+            const c = lazyCols[i];
+            const ax = b.ox + (c.minX - b.ox) * co + (c.minZ - b.oz) * si;
+            const az = b.oz - (c.minX - b.ox) * si + (c.minZ - b.oz) * co;
+            const bx = b.ox + (c.maxX - b.ox) * co + (c.maxZ - b.oz) * si;
+            const bz = b.oz - (c.maxX - b.ox) * si + (c.maxZ - b.oz) * co;
+            c.minX = Math.min(ax, bx); c.maxX = Math.max(ax, bx);
+            c.minZ = Math.min(az, bz); c.maxZ = Math.max(az, bz);
+          }
+        }
+        for (let i = 0; i < lazyCols.length; i++) b.colliders.push(lazyCols[i]);
+        if (CBZ.colliderAddMany) CBZ.colliderAddMany(lazyCols);
+        else {
+          for (let i = 0; i < lazyCols.length; i++) CBZ.colliders.push(lazyCols[i]);
+          if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        }
+      }
+      // Register beds created inside lazy house interiors in Archipelago mode
+      let regBeds = null;
+      if (islandBeds.length > bed0) {
+        const added = islandBeds.splice(bed0);
+        if (WORLD === "archipelago" && CBZ.propRegisterBed) {
+          regBeds = [];
+          for (let i = 0; i < added.length; i++) {
+            const r = added[i];
+            const wx = b.ox + r.lx * co + r.lz * si, wz = b.oz - r.lx * si + r.lz * co;
+            const hx = r.hx * co + r.hz * si, hz = -r.hx * si + r.hz * co;
+            const rec = CBZ.propRegisterBed(wx, b.gy + r.ly, wz, hx, hz, r.len, b.gy + r.ltop, r.kind, null);
+            if (rec) { rec._lotR = true; rec.home = b; regBeds.push(rec); }
+          }
+        }
+      }
+      const rooms = ud.rooms || (ud.rooms = []);
+      for (let i = 0; i < outMeshes.length; i++) {
+        const m = outMeshes[i];
+        m.visible = ud.roomsOn !== false;
+        rooms.push(m);
+        if (CBZ.gpuOnlyAttrs && m.geometry && !m.geometry._shared) {
+          CBZ.gpuOnlyAttrs(m.geometry, m.name === "island-interior-glow" ? ["color"] : ["normal", "color"]);
+        }
+      }
+      b._lazyIntMeshes = outMeshes;
+      b._lazyIntCols = lazyCols;
+      b._lazyIntBeds = regBeds;
+      b._houseIntBuilt = true;
+      return true;
+    }
+    function evictLazyInterior(b) {
+      if (!b || !b._houseIntBuilt || b.fallen || b._dmg > 0 || (!b._lazyHouseInt && !b._lazyTowerInt)) return false;
+      const pl = CBZ.player;
+      // Never evict while player is inside or sheltering in/next to this building or lying in a bed in it
+      if (pl && pl.pos && Math.abs(pl.pos.x - b.x) < b.w / 2 + 4 && Math.abs(pl.pos.z - b.z) < b.d / 2 + 4) return false;
+      if (b._lazyIntBeds && b._lazyIntBeds.length && pl && (pl.inBed || pl.bed)) {
+        for (let i = 0; i < b._lazyIntBeds.length; i++) {
+          if (pl.bed === b._lazyIntBeds[i] || (b._lazyIntBeds[i] && b._lazyIntBeds[i].occ)) return false;
+        }
+      }
+      const ud = b.group && b.group.userData;
+      const skip = b._clearedFloors || (b._clearedFloors = new Set());
+      if (b.interior && b.interior.furn) {
+        const furnArr = b.interior.furn;
+        for (let i = 0; i < furnArr.length; i++) if (furnArr[i] && furnArr[i].cleared) skip.add(furnArr[i].L);
+        furnArr.length = 0;
+        const maxL = b._lazyTowerInt ? Math.min(3, b.storeys || 1) : (b.storeys || 1);
+        for (let L = 0; L < maxL; L++) furnArr.push({ L: L, runs: {}, cols: [], covers: [], cleared: skip.has(L) });
+      }
+      const meshes = b._lazyIntMeshes;
+      if (meshes && meshes.length) {
+        const mset = new Set(meshes);
+        for (let i = 0; i < meshes.length; i++) {
+          const m = meshes[i];
+          if (m.parent) m.parent.remove(m);
+          if (m.geometry && !m.geometry._shared) { try { m.geometry.dispose(); } catch (e) {} }
+        }
+        if (ud && ud.rooms && ud.rooms.length) {
+          let w = 0;
+          for (let i = 0; i < ud.rooms.length; i++) if (!mset.has(ud.rooms[i])) ud.rooms[w++] = ud.rooms[i];
+          ud.rooms.length = w;
+        }
+      }
+      const lcols = b._lazyIntCols;
+      if (lcols && lcols.length) {
+        if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(lcols);
+        else if (CBZ.colliders) {
+          const cset = new Set(lcols), C = CBZ.colliders;
+          let w = 0; for (let i = 0; i < C.length; i++) if (!cset.has(C[i])) C[w++] = C[i]; C.length = w;
+          if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        }
+        if (b.colliders && b.colliders.length) {
+          const cset = new Set(lcols), BC = b.colliders;
+          let w = 0; for (let i = 0; i < BC.length; i++) if (!cset.has(BC[i])) BC[w++] = BC[i]; BC.length = w;
+        }
+      }
+      if (b._lazyIntBeds && b._lazyIntBeds.length && CBZ.propUnregister) {
+        try { CBZ.propUnregister(b._lazyIntBeds); } catch (e) {}
+      }
+      b._lazyIntMeshes = null;
+      b._lazyIntCols = null;
+      b._lazyIntBeds = null;
+      b._houseIntBuilt = false;
+      return true;
+    }
+
+    const MOBILE_LOD = !!CBZ.isMobileDevice;
+    const ROOM_FAR = MOBILE_LOD ? 38 : 60, ROOM_NEAR = MOBILE_LOD ? 26 : 50;
+    const LAZY_BUILD_D = 26, LAZY_EVICT_D = 58, LAZY_MAX_TICK = 2;
+    let _tornT = 0.25;
     if (CBZ.onUpdate) CBZ.onUpdate(47.97, function (dt) {
       if (!arena || !CBZ.game || !CBZ.islandModeOn(CBZ.game.mode)) return;
       _tornT += dt || 0;
       if (_tornT < 0.25) return;
       _tornT = 0;
       const cam = CBZ.camera;
+      const pl = CBZ.player && CBZ.player.pos ? CBZ.player.pos : null;
+      const toBuild = MOBILE_LOD ? [] : null;
       for (let i = 0; i < fragile.length; i++) {
         const b = fragile[i];
         const ud = b.group && b.group.userData;
@@ -6382,19 +6915,56 @@
           if (hid) for (const o of hid) {
             const home = o.userData.bakedHome;
             if (o.parent !== (home ? home.parent : b.group) && o.visible === false && !o.userData.debrisTaken) {
+              if (o.userData.restoreBakedBox) { try { o.userData.restoreBakedBox(); } catch (e) {} }
               o.visible = true;
               if (o.userData.shellCut) { try { o.userData.shellCut(); } catch (e) {} }
             }
           }
         }
+        const hasLazy = !!(b._lazyHouseInt || b._lazyTowerInt);
         const rooms = ud.rooms;
-        if (!rooms || !rooms.length || !cam) continue;
-        const dx = cam.position.x - b.x, dz = cam.position.z - b.z, dy = cam.position.y - b.gy;
-        const d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.25) - Math.max(b.w, b.d) / 2;
-        const want = ud.roomsOn === false ? d < ROOM_NEAR : d < ROOM_FAR;
-        if (want !== (ud.roomsOn !== false)) {
-          ud.roomsOn = want;
-          for (const o of rooms) o.visible = want;
+        if ((!rooms || !rooms.length) && !hasLazy) continue;
+        if (!cam && !pl) continue;
+        const rad = Math.max(b.w, b.d) / 2;
+        let d = Infinity;
+        if (cam) {
+          const dx = cam.position.x - b.x, dz = cam.position.z - b.z, dy = cam.position.y - b.gy;
+          d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.25) - rad;
+        }
+        if (pl) {
+          const px = pl.x - b.x, pz = pl.z - b.z, py = pl.y - b.gy;
+          const dp = Math.sqrt(px * px + pz * pz + py * py * 0.25) - rad;
+          if (dp < d) d = dp;
+        }
+        if (hasLazy) {
+          if (!b._houseIntBuilt && !b.fallen && d < LAZY_BUILD_D) {
+            toBuild.push({ b: b, d: d });
+          } else if (b._houseIntBuilt && d > LAZY_EVICT_D) {
+            evictLazyInterior(b);
+          }
+        }
+        if (rooms && rooms.length) {
+          const want = ud.roomsOn === false ? d < ROOM_NEAR : d < ROOM_FAR;
+          if (want !== (ud.roomsOn !== false)) {
+            ud.roomsOn = want;
+            for (const o of rooms) o.visible = want;
+          }
+        }
+      }
+      if (toBuild && toBuild.length) {
+        if (toBuild.length > 1) toBuild.sort(function (a, b2) { return a.d - b2.d; });
+        let builtNow = 0;
+        for (let i = 0; i < toBuild.length; i++) {
+          const it = toBuild[i];
+          if (builtNow >= LAZY_MAX_TICK && it.d >= 6) break;
+          if (buildLazyInterior(it.b)) {
+            builtNow++;
+            const ud = it.b.group && it.b.group.userData;
+            if (ud) {
+              ud.roomsOn = true;
+              if (ud.rooms) for (let j = 0; j < ud.rooms.length; j++) ud.rooms[j].visible = true;
+            }
+          }
         }
       }
     });
@@ -6903,6 +7473,7 @@
     if (late()) yield 0;
     const geo = BGU && parts.length > 1 ? yield* mergeSteps(parts) : parts[0];
     if (geo !== parts[0]) for (const g of parts) g.dispose();
+    yield* packNormColSteps(geo);
     yield* sphereSteps(geo);
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     m.name = "island-airstrip";
@@ -7239,7 +7810,22 @@
     }
     if (A) {
       for (const e of A.elevators || []) if (e.rig && e.rig.release) { try { e.rig.release(); } catch (err) {} }
-      if (CBZ.stairs && CBZ.stairs.removeOwner) for (const b of A.fragile || []) { try { CBZ.stairs.removeOwner(b.group); } catch (err) {} yield 0; }
+      const lazyColsDrop = [];
+      for (const b of A.fragile || []) {
+        if (b._lazyIntCols && b._lazyIntCols.length) {
+          for (let ci = 0; ci < b._lazyIntCols.length; ci++) lazyColsDrop.push(b._lazyIntCols[ci]);
+        }
+        if (b._lazyIntBeds && b._lazyIntBeds.length && CBZ.propUnregister) {
+          try { CBZ.propUnregister(b._lazyIntBeds); } catch (err) {}
+        }
+        b._lazyHouseInt = null; b._lazyTowerInt = null;
+        b._lazyIntCols = null; b._lazyIntMeshes = null; b._lazyIntBeds = null;
+        if (CBZ.stairs && CBZ.stairs.removeOwner) { try { CBZ.stairs.removeOwner(b.group); } catch (err) {} yield 0; }
+      }
+      if (lazyColsDrop.length && CBZ.colliders) {
+        if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(lazyColsDrop);
+        else dropItems(CBZ.colliders, lazyColsDrop);
+      }
     }
     const root = (A && A.root) || job.root;
     if (root && root.parent) root.parent.remove(root);

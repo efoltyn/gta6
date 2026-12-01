@@ -1653,6 +1653,40 @@
      wisps a summit (nearby vents share one: what the eye sees there is one
      merged plume), one draw each.
      ============================================================ */
+  // Soft radial wispy steam puff texture (64x64, built once, shared by idle fumaroles)
+  let _fumTex = null;
+  function fumaroleTex() {
+    if (_fumTex) return _fumTex;
+    const S = 64, cv = document.createElement("canvas");
+    cv.width = cv.height = S;
+    const ctx = cv.getContext("2d");
+    const img = ctx.createImageData(S, S), D = img.data;
+    for (let py = 0; py < S; py++) {
+      for (let px = 0; px < S; px++) {
+        const dx = (px + 0.5) / S * 2 - 1, dy = (py + 0.5) / S * 2 - 1;
+        const r = Math.hypot(dx, dy);
+        // subtle organic wispy modulation without harsh edges
+        const ang = Math.atan2(dy, dx);
+        const wisp = 0.88 + 0.12 * Math.sin(ang * 3 + r * 4.2) * Math.cos(ang * 2 - r * 3.1);
+        const a = Math.max(0, 1 - r * r) * Math.max(0, 1 - r) * wisp;
+        // soft top-lit gradient (brighter upper half, cooler underside)
+        const shade = clamp(0.84 - dy * 0.14, 0.65, 1.0);
+        const o = (py * S + px) * 4, v = (shade * 255) | 0;
+        D[o] = D[o + 1] = D[o + 2] = v;
+        D[o + 3] = clamp(Math.round(a * a * 235), 0, 255);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tx = new THREE.CanvasTexture(cv);
+    tx.generateMipmaps = false;
+    tx.minFilter = THREE.LinearFilter;
+    tx.magFilter = THREE.LinearFilter;
+    tx._shared = true;
+    tx.needsUpdate = true;
+    _fumTex = tx;
+    return tx;
+  }
+
   V.fumarole = function (o) {
     o = o || {};
     const vents = (o.vents && o.vents.length) ? o.vents : [{ x: +o.x || 0, y: +o.y || 0, z: +o.z || 0 }];
@@ -1662,7 +1696,7 @@
     // the vents, gathered into at most three wisps
     const NG = Math.min(vents.length, 3);
     const groups = [];
-    for (let g = 0; g < NG; g++) groups.push({ x: 0, y: 0, z: 0, n: 0, spread: 0, big: g === 0 ? 1 : 0.74 - 0.08 * g });
+    for (let g = 0; g < NG; g++) groups.push({ x: 0, y: 0, z: 0, n: 0, spread: 0, big: g === 0 ? 1 : 0.74 - 0.08 * g, ph: rnd() * 6.28, gust: 0.9 + 0.2 * rnd() });
     for (let i = 0; i < vents.length; i++) {
       const G = groups[i % NG], v = vents[i];
       G.x += +v.x || 0; G.y += +v.y || 0; G.z += +v.z || 0; G.n++;
@@ -1672,30 +1706,50 @@
       const G = groups[i % NG], v = vents[i];
       G.spread = Math.max(G.spread, Math.hypot((+v.x || 0) - G.x, (+v.z || 0) - G.z));
     }
-    const wisps = [];
+    // Lightweight rising steam puffs (1 draw call, zero raymarching): defers
+    // full PLUME_FS compilation until an actual volcanic eruption begins.
+    const perWisp = CBZ.deviceClass === "phone" ? 6 : 8;
+    const totalPuffs = NG * perWisp;
+    const puffs = [];
     for (let g = 0; g < NG; g++) {
-      const G = groups[g];
-      let vol = null;
-      try { vol = plumeVolume(parent); } catch (e) { vol = null; }
-      if (!vol) continue;
-      vol.steam = true;
-      vol.setVent(G.x, G.y + 0.3, G.z);
-      vol.groundLocal = G.y - 3;
-      const U = vol.U;
-      U.uSteam.value.set(1, 1, 0, 0);
-      U.uVentK.value = 0;
-      vol.acquire("fumarole");
-      wisps.push({ G: G, vol: vol, U: U, ph: rnd() * 6.28, gust: 0.9 + 0.2 * rnd() });
+      for (let k = 0; k < perWisp; k++) {
+        puffs.push({
+          g: g,
+          u0: (k + rnd() * 0.45) / perWisp,
+          ox: (rnd() - 0.5) * 0.9,
+          oz: (rnd() - 0.5) * 0.9,
+          rot0: rnd() * 6.283,
+          spin: (rnd() - 0.5) * 0.55,
+          sz: 0.8 + 0.45 * rnd(),
+        });
+      }
     }
-    /* STRENGTH: 1 is the mountain at rest. The UNREST before an eruption is
-       the same vents working harder — magma rising under the edifice boils
-       the groundwater off faster, so the plumes thicken, climb higher and
-       lean less (more heat, more buoyancy). 4 is a summit steaming like a
-       kettle in the last seconds before the phreatic blast. */
+    const R = CBZ.renderer;
+    const isWebGPU = !!(R && R.isWebGPURenderer);
+    let batch = null, gpuSpr = null;
+    if (!isWebGPU) {
+      batch = puffBatch(totalPuffs, { map: fumaroleTex(), tiles: 1, additive: false, fog: true, renderOrder: 7, parent: parent });
+      if (batch && batch.mesh) {
+        batch.mesh.name = "volcano-fumarole-steam";
+        batch.mesh.userData.noHit = true;
+        batch.mesh.userData.transient = true;
+      }
+    } else if (!gpu()) {
+      // WebGPU fallback when gpuParticles isn't active: lightweight unlit instanced planes
+      const quad = new THREE.PlaneGeometry(1, 1);
+      const smat = new THREE.MeshBasicMaterial({ map: fumaroleTex(), transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide });
+      gpuSpr = new THREE.InstancedMesh(quad, smat, totalPuffs);
+      gpuSpr.name = "volcano-fumarole-steam";
+      gpuSpr.frustumCulled = false;
+      gpuSpr.renderOrder = 7;
+      gpuSpr.count = 0;
+      if (parent) parent.add(gpuSpr);
+    }
+    const _dm = new THREE.Matrix4(), _dq = new THREE.Quaternion(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3();
     let strength = o.strength > 0 ? +o.strength : 1;
-    let fade = 1, dead = false, t = 0;
+    let fade = 1, dead = false, t = 0, emitAcc = 0;
     const handle = {
-      kind: "fumarole", mesh: wisps.length ? wisps[0].vol.mesh : null, wisps: wisps.length,
+      kind: "fumarole", mesh: batch ? batch.mesh : (gpuSpr || null), wisps: NG,
       setStrength(k) { strength = clamp(+k || 1, 0.2, 5); return handle; },
       update(dt) {
         if (dead || !(dt > 0)) return handle;
@@ -1704,6 +1758,11 @@
         // the eruption column owns the summit while it stands
         const want = (LIVE.column.length && o.yieldToColumn !== false) ? 0 : 1;
         fade += (want - fade) * Math.min(1, dt * 0.8);
+        if (fade < 0.005) {
+          if (batch) { for (let i = 0; i < totalPuffs; i++) batch.hide(i); batch.commit(); }
+          else if (gpuSpr) { gpuSpr.count = 0; gpuSpr.visible = false; }
+          return handle;
+        }
         let wx = 0.8, wz = 0.35;
         try {
           const w = CBZ.weatherWind ? CBZ.weatherWind() : null;
@@ -1711,29 +1770,74 @@
         } catch (e) { /* no weather: a light sea breeze */ }
         const night = clamp(1 - (0.5 + 2.2 * (CBZ.sunHeight != null ? CBZ.sunHeight : 0.5)), 0, 1);
         const S1 = Math.max(0, strength - 1), S3 = Math.min(3, S1);
-        for (let i = 0; i < wisps.length; i++) {
-          const w = wisps[i], G = w.G, U = w.U, vol = w.vol;
-          vol.t += dt;
-          U.uTime.value = vol.t;
-          // the breeze is not steady: the wisp breathes taller and lies down again
-          const breathe = 0.88 + 0.12 * Math.sin(t * 0.27 + w.ph) * Math.sin(t * 0.11 + w.ph * 1.7);
-          const H = (13 + 10 * S1) * G.big * breathe;            // ~13 m at rest, ~40 m as a kettle
+        // WebGPU native GPU particles path
+        const GP = isWebGPU ? gpu() : null;
+        if (GP) {
+          emitAcc += dt * (2.5 + 2.0 * S1) * fade;
+          const emitN = Math.floor(emitAcc);
+          if (emitN > 0) {
+            emitAcc -= emitN;
+            for (let g = 0; g < NG; g++) {
+              const G = groups[g];
+              GP.emit("smoke", {
+                x: G.x, y: G.y + 0.5, z: G.z, n: Math.min(emitN, 3), r: 0.9 + G.spread * 0.4,
+                vx: wx * (1.8 + 0.4 * S3), vy: 2.2 + 1.0 * S1, vz: wz * (1.8 + 0.4 * S3), vr: 0.35,
+                life: 4.5 + 1.2 * S1, size: 1.8 + 0.6 * S1, grow: 4.5 + 2.0 * S1, temp: 0, tone: 0.08, drag: 0.35, buoy: 1.4,
+              });
+            }
+          }
+          return handle;
+        }
+        const dayLit = 0.78 - 0.54 * night;
+        const cr = dayLit * 0.96, cg = dayLit * 0.97, cb = dayLit * 1.0;
+        const rate = (0.14 + 0.055 * strength);
+        const baseAlpha = (0.26 + 0.09 * S3) * fade;
+        const cam = CBZ.camera;
+        if (gpuSpr && cam) _dq.copy(cam.quaternion);
+        let instN = 0;
+        for (let i = 0; i < totalPuffs; i++) {
+          const p = puffs[i], G = groups[p.g];
+          const breathe = 0.88 + 0.12 * Math.sin(t * 0.27 + G.ph) * Math.sin(t * 0.11 + G.ph * 1.7);
+          const H = (13 + 10 * S1) * G.big * breathe;
           const r0 = (0.9 + 0.35 * S1) * (0.75 + 0.25 * G.big) + G.spread * 0.55;
-          U.uCol.value.set(H, r0, 0, fade);
-          // bent over by the breeze; a hotter, more buoyant plume leans less
-          U.uCol2.value.set(wx, wz, H * (1.15 - 0.13 * S3) * w.gust, 0);
-          U.uRise.value = 1.4 + 0.7 * strength;
-          U.uSigma.value = 2.0 + 0.7 * S3;                        // translucent at rest, thick as it boils
-          U.uSteam.value.y = 1.25 - 0.15 * S3;                    // a kettle tears less than a breath
-          vol.light(night, false);
-          vol.sync();
+          const lean = H * (1.15 - 0.13 * S3) * G.gust;
+          const u = (p.u0 + t * rate) % 1;
+          const u2 = u * u;
+          const sway = Math.sin(t * 0.7 + p.u0 * 12 + G.ph) * (0.4 + 1.4 * u);
+          const px = G.x + p.ox * r0 + wx * lean * u2 - wz * sway * 0.35;
+          const py = G.y + 0.3 + H * u;
+          const pz = G.z + p.oz * r0 + wz * lean * u2 + wx * sway * 0.35;
+          const sz = (r0 * 2.4 + u * (3.8 + 2.2 * S1) * G.big) * p.sz;
+          const fadeIn = Math.min(1, u / 0.16);
+          const fadeOut = (1 - u) * Math.sqrt(Math.max(0, 1 - u));
+          const a = baseAlpha * fadeIn * fadeOut;
+          if (batch) {
+            batch.set(i, px, py, pz, sz, sz * (0.92 + 0.2 * u), p.rot0 + t * p.spin, 0, cr, cg, cb, a, 0);
+          } else if (gpuSpr && a > 0.01) {
+            _dp.set(px, py, pz);
+            _ds.set(sz, sz, 1);
+            _dm.compose(_dp, _dq, _ds);
+            gpuSpr.setMatrixAt(instN++, _dm);
+          }
+        }
+        if (batch) batch.commit();
+        else if (gpuSpr) {
+          gpuSpr.count = instN;
+          gpuSpr.visible = instN > 0;
+          if (instN > 0) gpuSpr.instanceMatrix.needsUpdate = true;
         }
         return handle;
       },
       dispose() {
         if (dead) return;
         dead = true;
-        for (let i = 0; i < wisps.length; i++) { wisps[i].U.uCol.value.w = 0; wisps[i].vol.release("fumarole"); }
+        if (batch) { batch.dispose(); batch = null; }
+        if (gpuSpr) {
+          if (gpuSpr.parent) gpuSpr.parent.remove(gpuSpr);
+          gpuSpr.geometry.dispose();
+          gpuSpr.material.dispose();
+          gpuSpr = null;
+        }
       },
     };
     return handle;
@@ -1889,10 +1993,11 @@
     "    vec2 t1 = vec2(mod(z1, 8.0), floor(z1 / 8.0)) * 66.0;",
     "    return mix(texture2D(uAtlas, (t0 + inner) / 528.0), texture2D(uAtlas, (t1 + inner) / 528.0), fz);",
     "  }",
-    "  vec3 x = p * 2.4;",   // the old column's value-noise scale (c = q / sc)
-    "  float a = vnoise(x) * 0.64 + vnoise(x * 2.13 + vec3(3.1, 1.7, 5.3)) * 0.36;",
-    "  float b = vnoise(x * 1.71 + vec3(7.3, 2.9, 1.1));",
-    "  return vec4(a, b, vnoise(x * 4.37 + vec3(1.7, 0.4, 2.2)), 1.0);",
+    "  vec3 x = p * 2.4;",   // compact 2-octave fallback when CBZ.volNoise is absent
+    "  float n1 = vnoise(x);",
+    "  float n2 = vnoise(x * 2.13 + vec3(3.1, 1.7, 5.3));",
+    "  float a = n1 * 0.64 + n2 * 0.36;",
+    "  return vec4(a, n2, fract(n1 * 2.3 + n2 * 1.7), 1.0);",
     "}",
     "float smax(float a, float b, float k) { float h = clamp(0.5 + 0.5 * (a - b) / k, 0.0, 1.0); return mix(b, a, h) + k * h * (1.0 - h); }",
     /* gH: the height the column's ENVELOPE reaches. While a deck is up the
@@ -2311,9 +2416,18 @@
   const FLOWN = 12, JETN = 6;
   function vec4s(n) { const a = []; for (let i = 0; i < n; i++) a.push(new THREE.Vector4()); return a; }
   function plumeTier() {
-    const steps = Math.round(q(14, 30));
+    const dev = CBZ.deviceClass || "desktop";
+    let steps = Math.round(q(14, 30));
     // the skin band walks at half step, so the loop gets more room to finish
-    return { steps: steps, maxi: Math.round(q(48, 96)), taps: q(0, 1) > 0.5 ? 2 : 1, detail: q(0, 1) > 0.45 ? 1 : 0 };
+    let maxi = Math.round(q(48, 96));
+    if (dev === "phone") {
+      steps = Math.min(steps, 14);
+      maxi = Math.min(maxi, 24);
+    } else if (dev === "tablet") {
+      steps = Math.min(steps, 20);
+      maxi = Math.min(maxi, 32);
+    }
+    return { steps: steps, maxi: maxi, taps: q(0, 1) > 0.5 ? 2 : 1, detail: q(0, 1) > 0.45 ? 1 : 0 };
   }
   /* the shared Perlin-Worley atlas (systems/volfx.js): every plume material
      takes it the moment it exists; until then the value-noise stand-in */

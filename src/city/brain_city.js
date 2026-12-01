@@ -1292,6 +1292,7 @@
       else { p.witnessSev = 0; p.witnessType = null; p.callT = 8; }
     });
   }
+  let _farDt = 0, _farN = 0;
   function update(dt) {
     const b = BR(); if (!b) return;
     // the street brain runs wherever the street is: Gang City and the
@@ -1304,13 +1305,22 @@
     _facT -= dt;
     const sync = _facT <= 0;
     if (sync) { _facT = 2; syncFactions(); }
-    const peds = CBZ.cityPeds || [];
+    // (phone pool: the near list, city/peds.js, every frame; the whole
+    // roster on a faction sync and one frame in four, on the banked time)
+    let peds = CBZ.cityPeds || [], d = dt, full = true;
+    const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
+    if (nearL) {
+      _farDt += dt; _farN++;
+      if (sync || (_farN & 3) === 0) { d = Math.min(_farDt, 0.3); _farDt = 0; for (let i = 0; i < nearL.length; i++) nearL[i]._cbNear = _farN; }
+      else { peds = nearL; full = false; }
+    }
     for (let i = 0; i < peds.length; i++) {
       const p = peds[i];
       if (!p) continue;
+      const pd = full && nearL && p._cbNear !== _farN ? d : dt;
       if (sync && p._brain && p._cbSig && p._cbSig.crew) crewNerve(p, p._brain.personality);
       if (p._holster) tickHolster(p);
-      if (p._cbShoveT > 0) { p._cbShoveT -= dt; if (p._cbShoveT <= 0 && p.state === "confront" && !p.rage) p.state = "walk"; }
+      if (p._cbShoveT > 0) { p._cbShoveT -= pd; if (p._cbShoveT <= 0 && p.state === "confront" && !p.rage) p.state = "walk"; }
       if (p._cbSig && (p._parked || p.culled)) release(p);
     }
   }

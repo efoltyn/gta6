@@ -134,10 +134,15 @@
   function setShadowFrustum(half, far) {
     half = Math.max(12, +half || _half);
     far = Math.max(half * 2 + 20, +far || _far);
-    if (half === _half && far === _far) return false;
-    _half = half; _far = far;
+    const near = Math.max(10, 170 - half * 1.4);
     const cam = sun.shadow.camera;
+    if (cam.right === half && cam.left === -half && cam.top === half && cam.bottom === -half && cam.far === far && cam.near === near) {
+      _half = half; _far = far;
+      return false;
+    }
+    _half = half; _far = far;
     cam.left = -half; cam.right = half; cam.top = half; cam.bottom = -half;
+    cam.near = near;
     cam.far = far;
     if (cam.updateProjectionMatrix) cam.updateProjectionMatrix();
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true);
@@ -173,7 +178,10 @@
   // lookup, so a surface tilted theta from the light sees its own depth vary
   // by ~texel * sin(theta) inside the kernel; a texel of offset covers it to
   // grazing angles. (0.022 at a 0.33 m texel covered nothing past ~25 deg.)
-  const NB_PER_TEXEL = 1.0, NB_MIN = 0.022, NB_MAX = 0.4;
+  // Normal offset per shadow texel: 0.75 on crisp 2048/4096 maps for tight
+  // contact shadows without peter-panning; 1.0 on coarser 1024 maps so grazing
+  // walls stay free of self-shadow acne.
+  const NB_MIN = 0.022, NB_MAX = 0.4;
   function stabilizeShadow() {
     const sh = sun.shadow, cam = sh && sh.camera;
     if (!cam) return 0;
@@ -181,7 +189,8 @@
     const texel = (cam.right - cam.left) / map;
     if (!(texel > 0)) return 0;
     if ("normalBias" in sh) {
-      const nb = Math.max(NB_MIN, Math.min(NB_MAX, texel * NB_PER_TEXEL));
+      const nbPerTexel = map >= 2048 ? 0.75 : 1.0;
+      const nb = Math.max(NB_MIN, Math.min(NB_MAX, texel * nbPerTexel));
       if (Math.abs(sh.normalBias - nb) > 1e-4) sh.normalBias = nb;
     }
     // the shadow camera's basis, exactly as r128 builds it (lookAt with +y up)

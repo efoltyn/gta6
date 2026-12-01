@@ -51,10 +51,6 @@
     "uniform vec3 uVegLit; uniform vec3 uVegShade; uniform vec3 uBlkLit; uniform vec3 uBlkShade; uniform vec3 uGlowCol;",
     "uniform vec4 uFog; uniform vec3 uFogCol;",
     "varying vec3 vWorld;",
-    "float h31(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }",
-    "float vn3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
-    "  return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y),",
-    "             mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }",
     "vec4 noiseA(vec3 p) {",
     "  if (uHasAtlas > 0.5) {",
     "    p = fract(p);",
@@ -64,8 +60,11 @@
     "    vec2 t1 = vec2(mod(z1, 8.0), floor(z1 / 8.0)) * 66.0;",
     "    return mix(texture2D(uAtlas, (t0 + inner) / 528.0), texture2D(uAtlas, (t1 + inner) / 528.0), fz);",
     "  }",
-    "  vec3 x = p * 4.0;",
-    "  return vec4(vn3(x) * 0.65 + vn3(x * 2.1 + 3.1) * 0.35, vn3(x * 1.7 + 7.3), vn3(x * 4.3 + 1.7), 1.0);",
+    // Cheap 1-octave trigonometric turbulence fallback (replaces 32-hash 4x 3D-ALU vn3)
+    "  vec3 x = p * 12.56637;",
+    "  float t1 = 0.5 + 0.5 * (sin(x.x + 0.7 * sin(x.y * 1.13 + x.z * 0.87)) * cos(x.z * 0.93 - 0.7 * cos(x.x * 0.81 + x.y * 1.07)));",
+    "  float t2 = 0.5 + 0.5 * sin(x.y * 1.7 + x.x * 1.3 - x.z * 1.5);",
+    "  return vec4(t1, t2, fract(t1 * 1.7 + t2 * 0.9), 1.0);",
     "}",
     // the field: the strongest plume's envelope at q, and which plume owns it
     "float gTone; float gH; float gSc; float gGlow; float gStr;",
@@ -173,7 +172,7 @@
   function nodeMaterial(steps, maxi) {
     const T = THREE.TSL;
     const { Fn, If, Loop, Break, Continue, Discard, uniform, uniformArray, texture, float, vec2, vec3, vec4,
-      floor, fract, mod, mix, clamp, smoothstep, max, min, abs, length, normalize, dot, exp, sin, sign, step,
+      floor, fract, mod, mix, clamp, smoothstep, max, min, abs, length, normalize, dot, exp, sin, cos, sign, step,
       positionWorld, positionLocal, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, modelWorldMatrix,
       screenCoordinate, screenUV, viewportDepthTexture, perspectiveDepthToViewZ, cameraNear, cameraFar } = T;
     const vec4s = function () { const a = []; for (let i = 0; i < PLUMES; i++) a.push(new THREE.Vector4()); return a; };
@@ -196,13 +195,6 @@
     };
     const uP = uniformArray(pArr, "vec4"), uQ = uniformArray(qArr, "vec4");
     const { uHasAtlas, uWind, uBoxMin, uBoxMax, uTime, uSteps, uSunDir, uDay, uVegLit, uVegShade, uBlkLit, uBlkShade, uGlowCol, uFog, uFogCol } = U;
-    const h31 = (p) => fract(sin(dot(p, vec3(127.1, 311.7, 74.7))).mul(43758.5453));
-    const vn3 = (p) => {
-      const i = floor(p), f0 = fract(p), f = f0.mul(f0).mul(float(3.0).sub(f0.mul(2.0)));
-      const c = (x, y, z) => h31(i.add(vec3(x, y, z)));
-      return mix(mix(mix(c(0, 0, 0), c(1, 0, 0), f.x), mix(c(0, 1, 0), c(1, 1, 0), f.x), f.y),
-        mix(mix(c(0, 0, 1), c(1, 0, 1), f.x), mix(c(0, 1, 1), c(1, 1, 1), f.x), f.y), f.z);
-    };
     const noiseA = (p) => {
       const out = vec4(0.0).toVar();
       If(uHasAtlas.greaterThan(0.5), () => {
@@ -213,8 +205,11 @@
         const t1 = vec2(mod(z1, 8.0), floor(z1.div(8.0))).mul(66.0);
         out.assign(mix(atlasT.sample(t0.add(inner).div(528.0)).level(0), atlasT.sample(t1.add(inner).div(528.0)).level(0), fz));
       }).Else(() => {
-        const x = p.mul(4.0);
-        out.assign(vec4(vn3(x).mul(0.65).add(vn3(x.mul(2.1).add(3.1)).mul(0.35)), vn3(x.mul(1.7).add(7.3)), vn3(x.mul(4.3).add(1.7)), 1.0));
+        const x = p.mul(12.56637);
+        const t1 = float(0.5).add(sin(x.x.add(sin(x.y.mul(1.13).add(x.z.mul(0.87))).mul(0.7)))
+          .mul(cos(x.z.mul(0.93).sub(cos(x.x.mul(0.81).add(x.y.mul(1.07))).mul(0.7)))).mul(0.5));
+        const t2 = float(0.5).add(sin(x.y.mul(1.7).add(x.x.mul(1.3)).sub(x.z.mul(1.5))).mul(0.5));
+        out.assign(vec4(t1, t2, fract(t1.mul(1.7).add(t2.mul(0.9))), 1.0));
       });
       return out;
     };
@@ -310,9 +305,17 @@
     return mat;
   }
 
+  function spMaxI() {
+    return CBZ.deviceClass === "phone" ? 18 : (CBZ.deviceClass === "tablet" ? 24 : 48);
+  }
+  function spSteps() {
+    if (CBZ.deviceClass === "phone") return 14;
+    if (CBZ.deviceClass === "tablet") return 18;
+    return Math.round(18 + 14 * q01());
+  }
   function create(parent) {
     const R = CBZ.renderer;
-    if (R && R.isWebGPURenderer && THREE.TSL) return createWith(parent, nodeMaterial(Math.round(18 + 14 * q01()), Math.round(36 + 28 * q01())));
+    if (R && R.isWebGPURenderer && THREE.TSL) return createWith(parent, nodeMaterial(spSteps(), spMaxI()));
     return createWith(parent, null);
   }
   function createWith(parent, nodeMat) {
@@ -325,7 +328,7 @@
       uP: { value: vec4s() }, uQ: { value: vec4s() },
       uWind: { value: new THREE.Vector3(1, 0, 0.5) },
       uBoxMin: { value: new THREE.Vector3() }, uBoxMax: { value: new THREE.Vector3() },
-      uTime: { value: 0 }, uSteps: { value: Math.round(18 + 14 * q01()) },
+      uTime: { value: 0 }, uSteps: { value: spSteps() },
       uSunDir: { value: new THREE.Vector3(0.5, 0.7, 0.3) }, uDay: { value: 1 },
       uVegLit: { value: lin(206, 198, 184) }, uVegShade: { value: lin(96, 90, 84) },
       uBlkLit: { value: lin(74, 70, 66) }, uBlkShade: { value: lin(22, 21, 20) },
@@ -340,7 +343,7 @@
         if (VN.arm) { try { VN.arm(); } catch (e) {} }
       }
     }
-    const defs = { PLUMES: PLUMES, SP_MAXI: Math.round(36 + 28 * q01()) };
+    const defs = { PLUMES: PLUMES, SP_MAXI: spMaxI() };
     if (fragDepth) defs.HAS_FRAG_DEPTH = 1;
     const mat = nodeMat || new THREE.ShaderMaterial({
       uniforms: U, vertexShader: VS, fragmentShader: FS, defines: defs,

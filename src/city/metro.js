@@ -800,8 +800,19 @@
     const S = CBZ.slice;
     if (S && S.stream && CBZ.sliceAt) {
       const F = P.stats && P.stats.footprint;
-      const horizon = Math.min(VIEW_MAX, ((CBZ.cityFogFar || 760)) / HAZE_SCALE);
-      const pad = Math.max(0, horizon - S.keepR());
+      // On mobile clamp horizon to ~2.2x fog (<=1200 m) instead of fog/0.10
+      // (which inflated to 3,800 m and forced distant metros to build eagerly
+      // at downtown boot). Metros centered >1600 m from the spawn eye defer
+      // their heavy() prep with zero boot-padding so only map/road records
+      // exist until the player approaches.
+      const horizon = CBZ.isMobileDevice
+        ? Math.min(1200, (CBZ.cityFogFar || 380) * 2.2)
+        : Math.min(VIEW_MAX, ((CBZ.cityFogFar || 760)) / HAZE_SCALE);
+      let pad = Math.max(0, horizon - S.keepR());
+      if (CBZ.isMobileDevice && F) {
+        const mcx = (F.minX + F.maxX) * 0.5, mcz = (F.minZ + F.maxZ) * 0.5;
+        if (Math.hypot(mcx - S.x, mcz - S.z) > 1600) pad = 0;
+      }
       const job = F ? CBZ.sliceAt({ minX: F.minX - pad, maxX: F.maxX + pad, minZ: F.minZ - pad, maxZ: F.maxZ + pad }, heavy, { name: "metro " + id }) : null;
       if (job) job.noFree = true;                    // its meshes live under the city's own group, which stays
       else if (!F) heavy();
@@ -848,9 +859,27 @@
     // (city/fuel.js reads CBZ.fuelForecourts)
     CBZ.fuelForecourts = [];
     for (const f of P.forecourts) {
-      CBZ.fuelForecourts.push({ cx: f.x, cz: f.z, building: { gas: true, door: { x: f.x, z: f.z }, name: "Gas Stop" }, road: f.road });
+      const shopDef = { kind: "gas", name: "Highway Fuel & Mart", gas: true, retail: true };
+      const fcRec = {
+        cx: f.x, cz: f.z, w: 24, d: 26, kind: "gas", district: "rural",
+        building: { shop: shopDef, gas: true, fuelStation: true, door: { x: f.x, z: f.z }, name: "Highway Fuel & Mart", vendorSpot: null },
+        road: f.road,
+      };
+      CBZ.fuelForecourts.push(fcRec);
+      if (city && city.shopLots) city.shopLots.push(fcRec);
       const build1 = function () {
-        if (CBZ.buildFuelStation) { try { CBZ.buildFuelStation({ parent: g, x: f.x, z: f.z, y: 0, rotY: f.rotY, deck: 0.06, walkRise: 0, apron: 1.2 }); } catch (e) { console.error("[metro] forecourt", e); } }
+        if (CBZ.buildFuelStation) {
+          try {
+            const st = CBZ.buildFuelStation({ parent: g, x: f.x, z: f.z, y: 0, rotY: f.rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Highway Fuel & Mart" });
+            if (st) {
+              fcRec.building.door = st.door ? { x: st.door.x - st.door.nx * 3.2, z: st.door.z - st.door.nz * 3.2, nx: -st.door.nx, nz: -st.door.nz } : fcRec.building.door;
+              fcRec.building.vendorSpot = st.vendor || null;
+              fcRec.building.station = st.group || null;
+              fcRec.building.stationRec = st.stationRec || null;
+              if (st.stationRec) st.stationRec.lot = fcRec;
+            }
+          } catch (e) { console.error("[metro] forecourt", e); }
+        }
       };
       if (CBZ.sliceAt) CBZ.sliceAt({ minX: f.x - 20, maxX: f.x + 20, minZ: f.z - 20, maxZ: f.z + 20 }, build1, { name: "forecourt " + f.road, pure: true });
       else build1();

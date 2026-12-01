@@ -280,6 +280,7 @@
   const _hsl = { h: 0, s: 0, l: 0 };
   function kindOf(o, m) {
     if (o.userData && o.userData.prKind != null) return o.userData.prKind;
+    if (o.name === "batch-wall") return 1;
     const g = o.geometry, p = g && g.parameters;
     if (p && p.width != null && p.height != null && p.depth != null && m.color && !m.vertexColors) {
       const sx = Math.abs(o.scale.x), sy = Math.abs(o.scale.y), sz = Math.abs(o.scale.z);
@@ -308,9 +309,16 @@
   function sweep() {
     const root = CBZ.prisonRoot;
     if (!root) return 0;
+    const instancedPeds = !(CBZ.CONFIG && CBZ.CONFIG.PED_INSTANCED === false);
+    const skipPeds = instancedPeds ? new Set() : null;
+    if (skipPeds) {
+      for (const list of [CBZ.npcs, CBZ.guards]) for (const a of (list || [])) if (a && a.group) skipPeds.add(a.group);
+    }
     const actors = actorGroups();
     let n = 0;
     const visit = (o, actor) => {
+      // When pedinstance.js handles NPCs/guards, skip patching individual rig materials
+      if (skipPeds && skipPeds.has(o)) return;
       if (actors.has(o)) actor = true;
       if (o.isMesh && o.material && !o.isSkinnedMesh) {
         const mats = Array.isArray(o.material) ? o.material : [o.material];
@@ -361,17 +369,21 @@
     level = lit ? 1 : 0;
     nightLevel = !lit && !cut ? 1 : 0;
     let n = 0;
-    for (const h of hall) {
-      if (n >= MAX_LAMPS) break;
-      U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.hall * level);
-      U.prLampCol.value[n].copy(HALL_COL);
-      n++;
+    if (level > 0) {
+      for (const h of hall) {
+        if (n >= MAX_LAMPS) break;
+        U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.hall * level);
+        U.prLampCol.value[n].copy(HALL_COL);
+        n++;
+      }
     }
-    for (const h of night) {
-      if (n >= MAX_LAMPS) break;
-      U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.night * nightLevel);
-      U.prLampCol.value[n].copy(NIGHT_COL);
-      n++;
+    if (nightLevel > 0) {
+      for (const h of night) {
+        if (n >= MAX_LAMPS) break;
+        U.prLamp.value[n].set(h.x, h.y, h.z, TUNE.night * nightLevel);
+        U.prLampCol.value[n].copy(NIGHT_COL);
+        n++;
+      }
     }
     U.prLampN.value = n;
     U.prCellLamp.value = level;
@@ -383,13 +395,18 @@
     // world/cellblock.js: the sky is seen through it, not painted on it)
   }
 
-  let sweepT = 0, maskDone = false;
+  let wasOn = false, maskDone = false, lastQual = null;
   CBZ.onAlways(95.5, function (dt) {
     drive(dt || 0.016);
-    if (!U.prOn.value) return;
+    const on = !!U.prOn.value;
+    if (!on) { wasOn = false; return; }
     if (!maskDone && CBZ.cellblock && CBZ.cellblock.cells && CBZ.cellblock.cells.length) { buildMask(); maskDone = true; }
-    sweepT -= dt || 0.016;
-    if (sweepT <= 0) { sweepT = 1.0; sweep(); }
+    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : null;
+    if (!wasOn || q !== lastQual) {
+      wasOn = true;
+      lastQual = q;
+      sweep();
+    }
   });
 
   CBZ.prisonLook = {

@@ -308,6 +308,44 @@
     } });
   }
 
+  // Resolve the chosen origin / returning save coordinates BEFORE buildCity()
+  // calls streamBegin(startX, startZ), so non-downtown starts (President at the
+  // Mansion, Racer at the Speedway, Pilot at Fort Brandt / Airport, Captain at
+  // the Harbor, or returning saves elsewhere) boot ONE slice instead of double-
+  // building downtown + origin before Frame 1.
+  function resolveBootStreamOrigin(game) {
+    const C = CBZ.CITY || { center: { x: 0, z: -700 } };
+    const fallback = { x: C.center.x, z: C.center.z };
+    if (!game) return fallback;
+    if (game.escapedConvict) return fallback;
+    const SL = CBZ.SLICES || {};
+    const picked = game.cityOrigin || "exec";
+    // Returning player with a saved lastPos for the SAME origin (not switching
+    // to a different story card): boot directly at their saved coordinates.
+    try {
+      const w = game.cityWorld || (CBZ.cityWorldEnsure && CBZ.cityWorldEnsure());
+      const sameOrigin = !game.cityOriginPicked || !w || !w.origin || w.origin === picked;
+      if (w && sameOrigin && w.originPlayed && w.lastPos && Number.isFinite(w.lastPos.x) && Number.isFinite(w.lastPos.z)) {
+        return { x: w.lastPos.x, z: w.lastPos.z };
+      }
+    } catch (e) {}
+    if (picked === "president" && SL.estate) return { x: SL.estate.x, z: SL.estate.z };
+    if (picked === "captain" && SL.harbor) return { x: SL.harbor.x, z: SL.harbor.z };
+    if (picked === "racer") {
+      const wo = (CBZ.worldOff && CBZ.worldOff("speedway")) || { dx: 0, dz: 0 };
+      return { x: 490 + wo.dx, z: -350 + wo.dz };
+    }
+    if (picked === "pilot") {
+      const pl = String((CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || game.cityOriginPlane || "");
+      if (/F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
+        return { x: SL["fort-brandt"].x, z: SL["fort-brandt"].z };
+      }
+      return { x: 0, z: -120 };
+    }
+    if (CBZ.CITY && CBZ.CITY.playerSpawn === "airport") return { x: 0, z: -120 };
+    return fallback;
+  }
+
   function build() {
     if (city.built) return;
     // every program the live scene already needs starts linking on the GPU
@@ -315,7 +353,8 @@
     if (CBZ.shaderQueueWorld) { try { CBZ.shaderQueueWorld(); } catch (e) { console.error("[shader queue]", e); } }
     const colStart = CBZ.colliders ? CBZ.colliders.length : 0;
     const platStart = CBZ.platforms ? CBZ.platforms.length : 0;
-    city.arena = CBZ.buildCity();
+    const bootOrigin = resolveBootStreamOrigin(g);
+    city.arena = CBZ.buildCity(bootOrigin.x, bootOrigin.z);
     // CITY SLICES (core/slice.js): drop what was drawn past the keep circle
     // before the batch pass ever sees it. No-op without ?slice=.
     if (CBZ.slice && CBZ.slicePrune) {

@@ -2415,27 +2415,59 @@
     car.group.add(node);
     g.node = node;
     const h = function (salt) { return CBZ.hash01 ? CBZ.hash01(car.pos.x, car.pos.z, salt) : 0.5; };
-    // One garage car per slot. They are drawn by the ROAD fleet's own builder,
-    // so the yacht authors no car geometry.
+    // One garage car per slot. Registered through CBZ.cityRegisterVehicle so
+    // every stowed car on the superyacht's car deck is genuinely enterable &
+    // drivable (detached into world space automatically on entry).
+    const wp = new window.THREE.Vector3();
     for (let i = 0; i < cd.slots; i++) {
       const m = econ.CARS[(h(6100 + i) * econ.CARS.length) | 0];
       if (!m) continue;
       let grp = null;
-      try { grp = CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(m.detailStyle || m.designStyle || "sedan") : null; } catch (e) { grp = null; }
+      try { grp = CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(m.detailStyle || m.designStyle || "sedan", m.color) : null; } catch (e) { grp = null; }
       if (!grp) continue;
       grp.position.set(0, cd.y + 0.34, cd.z + (i - (cd.slots - 1) * 0.5) * 5.2);
       grp.rotation.y = Math.PI / 2;               // athwartships, the way a real car deck stows
       node.add(grp);
-      g.cars.push({ grp: grp, model: m });
+      let vrec = null;
+      try {
+        car.group.updateMatrixWorld(true);
+        grp.getWorldPosition(wp);
+        const st = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(m)) || m.detailStyle || m.designStyle || "sedan";
+        const ud = grp.userData || {};
+        vrec = CBZ.cityRegisterVehicle(grp, {
+          model: m, body: m.body || ud.bodyKind || "sedan", style: st,
+          dims: ud.vehicleDims || { width: 1.95, length: 4.4, height: 1.4, wheelbase: 2.7 },
+          heading: (car.heading || 0) + Math.PI / 2, color: m.color, persist: true,
+          record: { pos: wp.clone() },
+        });
+        if (vrec) {
+          vrec._yachtHoldCar = true;
+          vrec._yachtParent = car;
+          vrec._indoorCar = true;
+          vrec._indoorKind = "yacht";
+        }
+      } catch (e) { vrec = null; }
+      g.cars.push({ grp: grp, model: m, rec: vrec });
     }
   }
 
-  // Swing the shell doors. ONE eased driver for every yacht in the world; the
-  // panel is the only unmerged mesh in the hull precisely so this costs nothing.
+  // Swing the shell doors & keep stowed car-deck vehicle world anchors in sync
+  const _holdW = new window.THREE.Vector3();
   function driveDoors(dt) {
     for (let i = GARAGES.length - 1; i >= 0; i--) {
       const g = GARAGES[i];
       if (!g.car || g.car.dead || !g.car.group || !g.car.group.parent) { GARAGES.splice(i, 1); continue; }
+      if (g.cars && g.cars.length) {
+        const hd = (g.car.heading || 0) + Math.PI / 2;
+        for (let k = 0; k < g.cars.length; k++) {
+          const it = g.cars[k];
+          if (it && it.rec && it.rec._yachtHoldCar && it.grp) {
+            it.grp.getWorldPosition(_holdW);
+            it.rec.pos.copy(_holdW);
+            it.rec.heading = hd;
+          }
+        }
+      }
       const want = g.want ? 1 : 0;
       if (Math.abs(g.open - want) < 0.001) { g.open = want; continue; }
       // 3.2 s full travel — a 5-tonne shell door is not a car door.

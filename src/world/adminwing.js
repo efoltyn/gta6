@@ -1225,22 +1225,29 @@
     d.lamp = cfg.lamp || hold.lamp || null;
     // the leaf's own slab, floor to frame head (world/corridorkit.js leafCollider)
     d.collider = CK.leafCollider(d.set, cfg.x0, cfg.x1, FL, cfg.h || DH, d.slabs[0] || d.pivots[0]);   // (the set's h is the head's height, from 0)
-    CBZ.colliders.push(d.collider);
+    d.collider.door = true;
+    if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
+    else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    d._colIn = true;
     if (CBZ.losBlockers) for (const s of d.slabs) CBZ.losBlockers.push(s);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     d.setOpen = function (v, quiet) {
       v = !!v;
       if (v === d.open) return v;
       d.open = v;
-      const i = CBZ.colliders.indexOf(d.collider);
-      if (v && i >= 0) CBZ.colliders.splice(i, 1);
-      else if (!v && i < 0) CBZ.colliders.push(d.collider);
+      if (v && d._colIn) {
+        if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
+        else { const i = CBZ.colliders.indexOf(d.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+        d._colIn = false;
+      } else if (!v && !d._colIn) {
+        if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
+        else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        d._colIn = true;
+      }
       if (CBZ.losBlockers) for (const s of d.slabs) {
         const li = CBZ.losBlockers.indexOf(s);
         if (v && li >= 0) CBZ.losBlockers.splice(li, 1);
         else if (!v && li < 0) CBZ.losBlockers.push(s);
       }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (d.lamp) {
         d.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
         d.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);

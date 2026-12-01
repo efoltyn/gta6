@@ -437,6 +437,7 @@
   // boxes, can always make its array again: never read it here, that would
   // build what the park is trying not to hold)
   function hasArray(a) {
+    if (a._cbzGO) return !!a._cbzArr;
     const d = Object.getOwnPropertyDescriptor(a, "array");
     if (d && d.get) return true;
     return !!(a.array || (a.data && a.data.array));
@@ -757,12 +758,12 @@
         g.computeBoundingSphere = g.computeBoundingBox = function () {};
         o.raycast = function () {};
         const ix = g.index;
-        if (ix && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
+        if (ix && !ix._cbzGO && ix.array) { if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; } else ix.onUpload(dropArray); }
       }
       for (const k in g.attributes) {
         if (KEEP[k] && !gpuOnly) continue;
         const a = g.attributes[k];
-        if (!a || a.isInterleavedBufferAttribute || !a.array) continue;
+        if (!a || a._cbzGO || a.isInterleavedBufferAttribute || !a.array) continue;
         if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
         n++;
       }
@@ -840,7 +841,41 @@
     });
     return n;
   };
+  function disposePrunedTree(o) {
+    const texDone = new Set();
+    o.traverse(function (c) {
+      const g = c.geometry;
+      if (g && g.dispose && !g._shared && !(g.userData && g.userData._shared)) {
+        try { g.dispose(); } catch (e) {}
+      }
+      const mats = c.material ? (Array.isArray(c.material) ? c.material : [c.material]) : null;
+      if (mats) for (let i = 0; i < mats.length; i++) {
+        const m = mats[i];
+        if (!m) continue;
+        if (!m._shared) {
+          for (const k in m) {
+            const t = m[k];
+            if (!t || !t.isTexture || texDone.has(t)) continue;
+            texDone.add(t);
+            if (CBZ.texDisposable && CBZ.texDisposable(t, { shared: false })) {
+              try { CBZ.texDispose(t); } catch (e) {}
+            }
+          }
+          if (m.dispose) { try { m.dispose(); } catch (e) {} }
+        }
+      }
+    });
+  }
   CBZ.streamParkPruned = function (o, parent, box) {
+    // On mobile, pruned boot subtrees have no re-build fn and would otherwise
+    // sit parked in RAM for the whole session (e.g. 33k+ distant govcomplex
+    // meshes). Dispose non-shared geometries/materials/textures immediately
+    // instead of parking them in memory forever.
+    if (CBZ.isMobileDevice) {
+      disposePrunedTree(o);
+      if (CBZ.streamStats) CBZ.streamStats.prunedDisposed = (CBZ.streamStats.prunedDisposed || 0) + 1;
+      return;
+    }
     const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
     const k = Math.floor(cx / 400) + "," + Math.floor(cz / 400);
     let job = prunedCells.get(k);
@@ -854,6 +889,26 @@
     job.objs.push({ o: o, parent: parent });
     jobOfTop.set(o, job);
     releaseGPU(o);
+  };
+  // Park all currently built streamed jobs when switching from city -> escape
+  // on mobile so their GPU buffers and colliders release while in prison;
+  // returning to city unparks everything near the player via streamTick/planTick.
+  CBZ.cityStreamParkAllForEscape = function () {
+    if (!CBZ.slice || !CBZ.slice.stream) return 0;
+    if (stepping && stepping.state === "building") {
+      try { freeJob(stepping); } catch (e) {}
+      stepping = null;
+    }
+    plan.want.length = 0; plan.wi = 0;
+    plan.out.length = 0; plan.oi = 0;
+    let n = 0;
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      if (j.state === "built" && j.objs && j.objs.length) {
+        try { park(j); n++; } catch (e) {}
+      }
+    }
+    return n;
   };
 
   /* ---- the streamer ---------------------------------------------------------

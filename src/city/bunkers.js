@@ -188,6 +188,7 @@
   // the one door updater: ease leaves, keep the collider honest. Early-outs
   // when nothing is moving so headless sim ticks pay ~nothing.
   CBZ.onUpdate(38.9, function (dt) {
+    if (CBZ.game && CBZ.game.mode !== "city") return;
     if (!doors.length) return;
     const P = CBZ.player;
     for (let i = 0; i < doors.length; i++) {
@@ -677,6 +678,115 @@
   //  finish through CBZ.storeFixtureKit (a few draw calls per bunker).
   // ============================================================
 
+  // Pack storeFixtureKit output into indexed Uint16 + Int8 normal + Uint8 color + gpuOnlyAttrs
+  function packBunkerMesh(mesh) {
+    if (!mesh || !mesh.isMesh || !mesh.geometry || mesh.geometry._cbzBunkerPacked) return mesh;
+    const g = mesh.geometry;
+    const pa = g.attributes && g.attributes.position;
+    if (!pa || !pa.count) return mesh;
+    const na = g.attributes.normal, ca = g.attributes.color, ua = g.attributes.uv;
+    const mat = mesh.material;
+    const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+    const needCol = !!(mat && mat.vertexColors && ca);
+    const n = pa.count;
+    const posSrc = pa.array;
+    const nrmSrc = na ? na.array : null;
+    const colSrc = ca ? ca.array : null;
+    const colScale = (ca && ca.normalized) ? 1 : 255;
+    if (!g.index && n <= 196605) {
+      const idxArr = new Uint32Array(n);
+      const map = new Map();
+      const uPos = [], uNrm = [], uCol = needCol ? [] : null;
+      let unique = 0;
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
+        const nx = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3] * 127))) : 0;
+        const ny = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 1] * 127))) : 127;
+        const nz = nrmSrc ? Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 2] * 127))) : 0;
+        const r = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3] * colScale))) : 255;
+        const gg = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale))) : 255;
+        const b = colSrc ? Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale))) : 255;
+        const key = (Math.round(x * 1000)) + "," + (Math.round(y * 1000)) + "," + (Math.round(z * 1000)) +
+          "|" + nx + "," + ny + "," + nz + (needCol ? ("|" + r + "," + gg + "," + b) : "");
+        let id = map.get(key);
+        if (id === undefined) {
+          id = unique++;
+          map.set(key, id);
+          uPos.push(x, y, z); uNrm.push(nx, ny, nz);
+          if (uCol) uCol.push(r, gg, b);
+        }
+        idxArr[i] = id;
+      }
+      const ng = new THREE.BufferGeometry();
+      ng.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uPos), 3));
+      ng.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uNrm), 3, true));
+      if (uCol) ng.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uCol), 3, true));
+      ng.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
+      ng.computeBoundingSphere(); ng.computeBoundingBox();
+      ng._cbzBunkerPacked = true;
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(ng, uCol ? ["normal", "color"] : ["normal"]);
+      mesh.geometry = ng;
+      g.dispose();
+      return mesh;
+    }
+    if (nrmSrc && !(nrmSrc instanceof Int8Array)) {
+      const qn = new Int8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qn[i] = Math.max(-127, Math.min(127, Math.round(nrmSrc[i] * 127)));
+      g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+    }
+    if (needCol && !(colSrc instanceof Uint8Array)) {
+      const qc = new Uint8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qc[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
+      g.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    }
+    if (!needUV && ua) g.deleteAttribute("uv");
+    g._cbzBunkerPacked = true;
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, needCol ? ["normal", "color"] : ["normal"]);
+    return mesh;
+  }
+  function makeRecordingKit() {
+    const ops = [];
+    const rec = {
+      _ops: ops,
+      frame: function () { ops.push(["frame", arguments[0], arguments[1], arguments[2], arguments[3]]); return rec; },
+      box: function () { ops.push(["box", arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9], arguments[10]]); return rec; },
+      cyl: function () { ops.push(["cyl", arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9], arguments[10], arguments[11]]); return rec; },
+      torus: function () { ops.push(["torus", arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8], arguments[9], arguments[10], arguments[11]]); return rec; },
+      sphere: function () { ops.push(["sphere", arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]]); return rec; },
+      _rackGun: function (id, x, y, z, lean) { ops.push(["rackGun", id, x, y, z, lean]); return rec; },
+    };
+    return rec;
+  }
+  function materializeBunkerFixtures(rec) {
+    if (!rec || rec._fixGroup || !rec._fixOps || !rec.root) return;
+    const k = makeKit();
+    const ops = rec._fixOps;
+    for (let i = 0; i < ops.length; i++) {
+      const op = ops[i], fn = op[0];
+      if (fn === "rackGun") rackGunNow(k, op[1], op[2], op[3], op[4], op[5]);
+      else if (fn === "frame") k.frame(op[1], op[2], op[3], op[4]);
+      else if (fn === "box") k.box(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11]);
+      else if (fn === "cyl") k.cyl(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11], op[12]);
+      else if (fn === "torus") k.torus(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9], op[10], op[11], op[12]);
+      else if (fn === "sphere") k.sphere(op[1], op[2], op[3], op[4], op[5], op[6], op[7], op[8], op[9]);
+    }
+    const fix = new THREE.Group();
+    fix.name = "bunker-fixtures";
+    const built = k.build(fix);
+    if (Array.isArray(built)) for (let i = 0; i < built.length; i++) packBunkerMesh(built[i]);
+    else fix.traverse(function (o) { if (o.isMesh) packBunkerMesh(o); });
+    rec.root.add(fix);
+    rec._fixGroup = fix;
+  }
+  function evictBunkerFixtures(rec) {
+    if (!rec || !rec._fixGroup) return;
+    const fix = rec._fixGroup;
+    if (fix.parent) fix.parent.remove(fix);
+    fix.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); });
+    rec._fixGroup = null;
+  }
+
   // ---- the fixture kit: storeFixtureKit when loaded, else loose meshes ----
   function makeKit() {
     if (CBZ.storeFixtureKit) return CBZ.storeFixtureKit.create();
@@ -709,7 +819,7 @@
     return shim;
   }
   // a real long gun from the weapon factory, stood muzzle-up and baked in
-  function rackGun(k, id, x, y, z, lean) {
+  function rackGunNow(k, id, x, y, z, lean) {
     if (!CBZ.buildActorWeapon || !CBZ.storeFixtureKit || !CBZ.storeFixtureKit.seat) return false;
     let m = null;
     try { m = CBZ.buildActorWeapon(id); } catch (e) { m = null; }
@@ -720,6 +830,10 @@
     const holder = CBZ.storeFixtureKit.seat(m, function (turn, mm) { mm.rotation.set(Math.PI / 2, -Math.PI / 2, 0, "YXZ"); }, "min");
     k.absorb(holder, x, y, z, lean || 0, 0, 0);
     return true;
+  }
+  function rackGun(k, id, x, y, z, lean) {
+    if (k && k._rackGun) { k._rackGun(id, x, y, z, lean); return true; }
+    return rackGunNow(k, id, x, y, z, lean);
   }
 
   // ---- THE MOUND: lofted rings of a chamfered rectangle ------------------
@@ -1055,7 +1169,8 @@
     const g = new THREE.Group();
     g.name = "bunker-" + site.id;
     root.add(g);
-    const k = makeKit();                          // the interior's merged fixtures
+    const deferFix = !!CBZ.isMobileDevice;
+    const k = deferFix ? makeRecordingKit() : makeKit(); // the interior's merged fixtures
 
     // ---- THE BERM. On sloped biome ground a FOUNDATION sinks from the slab
     // grade down past the lowest sampled corner (the floating-geometry law).
@@ -1272,10 +1387,20 @@
     door.bunker = rec;
     if (site.tier === "command") furnishCommand(g, k, rec, ix0, ix1, iz0, iz1, cx, cz, FY, CEIL);
     else furnishOutpost(g, k, rec, ix0, ix1, iz0, iz1, cx, cz, FY, site);
-    const fix = new THREE.Group();
-    fix.name = "bunker-fixtures";
-    k.build(fix);
-    g.add(fix);
+    if (deferFix) {
+      rec._fixOps = k._ops;
+      rec._fixGroup = null;
+      rec._hatchX = cx;
+      rec._hatchZ = cz;
+    } else {
+      const fix = new THREE.Group();
+      fix.name = "bunker-fixtures";
+      const built = k.build(fix);
+      if (Array.isArray(built)) for (let i = 0; i < built.length; i++) packBunkerMesh(built[i]);
+      else fix.traverse(function (o) { if (o.isMesh) packBunkerMesh(o); });
+      g.add(fix);
+      rec._fixGroup = fix;
+    }
     bunkers.push(rec);
     return rec;
   }
@@ -1687,10 +1812,31 @@
   // ============================================================
   let _npcCursor = 0;
   const _npcSpawned = [];
-  CBZ.onUpdate(38.95, function () {
+  let _bunkFixT = 0;
+  CBZ.onUpdate(38.95, function (dt) {
     if (CBZ.CONFIG.STRAT_BUNKERS === false) return;
     const g = CBZ.game;
-    if (!g || g.mode !== "city" || !CBZ.cityMakePed || CBZ.citySpawnDraining) return;
+    if (!g || g.mode !== "city") return;
+    // Mobile: lazily build bunker-fixtures when player comes within 45 m of hatch, evict > 85 m
+    if (CBZ.isMobileDevice && bunkers.length) {
+      _bunkFixT += dt || 0.016;
+      if (_bunkFixT >= 0.35) {
+        _bunkFixT = 0;
+        const P0 = CBZ.player && CBZ.player.pos;
+        if (P0) {
+          for (let i = 0; i < bunkers.length; i++) {
+            const b = bunkers[i];
+            if (!b || !b._fixOps || !b.root || !b.root.parent) continue;
+            const bx = b._hatchX != null ? b._hatchX : (b.interior ? b.interior.cx : 0);
+            const bz = b._hatchZ != null ? b._hatchZ : (b.interior ? b.interior.cz : 0);
+            const d2 = (P0.x - bx) * (P0.x - bx) + (P0.z - bz) * (P0.z - bz);
+            if (!b._fixGroup && d2 < 45 * 45) materializeBunkerFixtures(b);
+            else if (b._fixGroup && d2 > 85 * 85) evictBunkerFixtures(b);
+          }
+        }
+      }
+    }
+    if (!CBZ.cityMakePed || CBZ.citySpawnDraining) return;
     const cmd = bunkers.find(function (b) { return b.tier === "command"; });
     if (!cmd) return;
     // reset detection: all our bodies left the roster → replay the specs

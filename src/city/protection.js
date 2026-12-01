@@ -1642,10 +1642,14 @@
   }
   // the SAME brain for any power.js principal's ring (a hitman target's
   // bodyguards): agency.js calls CBZ.protection.guardRing(principal, dt, ps?)
-  function guardRing(principal, dt, posture) {
-    const B = DB(); if (!B || !principal || principal.dead || !CBZ.powerGuardsOf) return null;
-    let guards = null;
-    try { guards = CBZ.powerGuardsOf(principal); } catch (e) { guards = null; }
+  // `members`: the caller's OWN close-protection men, for a detail power.js
+  // did not raise (city/hitman_m_army.js walks a thirty-man detail's inner
+  // ring on this). `posture.reason` says whether the posture is about a gun
+  // (GUN_REASONS), which is what makes the ring draw.
+  function guardRing(principal, dt, posture, members) {
+    const B = DB(); if (!B || !principal || principal.dead || (!members && !CBZ.powerGuardsOf)) return null;
+    let guards = members || null;
+    if (!guards) { try { guards = CBZ.powerGuardsOf(principal); } catch (e) { guards = null; } }
     const L = [];
     if (guards) for (let i = 0; i < guards.length; i++) { const q = guards[i]; if (q && !q.dead) L.push(q); }
     const key = "ring:" + (principal._sid || principal.name || "p");
@@ -1654,6 +1658,7 @@
     if (posture) {
       ps.posture = posture.posture || "normal"; ps.threat = posture.threat || null; ps.hostile = !!posture.hostile;
       if (posture.at) { ps.at.x = posture.at.x; ps.at.z = posture.at.z; }
+      if (posture.reason !== undefined) ps.reason = posture.reason;
     }
     return B.escort(key, principal, L, dt, envFor(ps, principal, key), { small: true });
   }
@@ -2486,6 +2491,10 @@
     formationSlot: formationSlot,
     // any power.js principal's ring on the detail brain (agency.js's marks)
     guardRing: guardRing,
+    // one aimed rifle shot from a posted man at a target past the street
+    // brain's 46 m (tracer, report, a real hit or a miss): the roof men of
+    // any detail, not only the Mansion's
+    longShot: longShot,
     _presidential: presidentialProbe,
     serialize: function () {
       const S = state();

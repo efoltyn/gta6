@@ -1094,6 +1094,20 @@
     }
     mergeAdd(riverGeoms, cmat(SAND_DK), { receive: true });
 
+    // Register the lightweight desert highway road record eagerly for the map
+    // and traffic graph even when 3D desert details stream in lazily on mobile.
+    const _desertRoadMin = TOWN_SPINE_MIN, _desertRoadMax = MAXX - 4;
+    const _desertSpineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, _desertRoadMax]] : [[_desertRoadMin, _desertRoadMax]];
+    if (CBZ.buildHighway && city.roads) {
+      for (const run of _desertSpineRuns) {
+        if (run[1] - run[0] < 1) continue;
+        const a = run[0] === _desertRoadMin ? _desertRoadMin : run[0];
+        city.roads.push({ x: (a + run[1]) / 2, z: HWY_Z, vertical: false, len: run[1] - a,
+          district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert" });
+      }
+    }
+
+    const buildDesertDetails = function () {
     if (CFG.DESERT_CACTI !== false) {
     // =====================================================================
     //  4) SAGUARO CACTI — instanced. Trunks (tall thin cylinders) in ONE
@@ -1385,11 +1399,6 @@
           guardrail: false, elevated: false, rng: rng, registerRoads: false,
           heightAt: CBZ.terrainHeight,
         });
-        // the record: from the approach's centreline (west run) / the town's
-        // main street (Dry Gulch owns the segment between) to the run's end
-        const a = run[0] === roadMin ? recMin : run[0];
-        if (city.roads) city.roads.push({ x: (a + run[1]) / 2, z: HWY_Z, vertical: false, len: run[1] - a,
-          district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert" });
       }
     } else {
       for (const run of spineRuns) if (run[1] - run[0] > 0.2) highwayGeoms.push(plane((run[0] + run[1]) / 2, HWY_Z, run[1] - run[0], 9, 0.05));
@@ -1459,40 +1468,47 @@
     if (mk) {
       // -- GAS STATION + DINER (the reason to drive out here: FUEL + FOOD) --
       const gx = GAS_X, gz = GAS_Z;
-      mk(root, gx, gz, 14, 11, 1, 0xded6c4, "north", { retail: true });            // station store (enterable)
+      if (CBZ.buildFuelStation) {
+        try {
+          const fs = CBZ.buildFuelStation({ parent: root, x: gx, z: gz, y: 0, rotY: 0, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Saltlands Fuel" });
+          if (fs) {
+            const shopDef = { kind: "gas", name: "Saltlands Fuel", gas: true, retail: true };
+            const sd = fs.door ? { x: fs.door.x - fs.door.nx * 3.2, z: fs.door.z - fs.door.nz * 3.2, nx: -fs.door.nx, nz: -fs.door.nz } : { x: gx, z: gz, nx: 0, nz: 1 };
+            const fcLot = {
+              cx: gx, cz: gz, w: 24, d: 26, kind: "gas", district: "desert",
+              building: { shop: shopDef, name: "Saltlands Fuel", gas: true, fuelStation: true, door: sd, vendorSpot: fs.vendor || null, station: fs.group, stationRec: fs.stationRec },
+            };
+            if (fs.stationRec) fs.stationRec.lot = fcLot;
+            if (city && city.shopLots) city.shopLots.push(fcLot);
+            (CBZ.fuelForecourts = CBZ.fuelForecourts || []).push(fcLot);
+          }
+        } catch (e) {
+          mk(root, gx, gz, 14, 11, 1, 0xded6c4, "north", { retail: true });
+        }
+      } else {
+        mk(root, gx, gz, 14, 11, 1, 0xded6c4, "north", { retail: true });
+      }
       mk(root, gx + 26, gz + 2, 16, 12, 1, 0xc94f3a, "north", { retail: true });   // chrome diner (enterable)
-      if (CFG.DESERT_PROP_SCATTER === true) {
-      // pump-canopy: a flat roof on 4 posts (merged) + 2 pump blocks (instanced)
-      const canY = 4.2, cgx = gx, cgz = gz - 12;
-      mergeAdd([(function () { const g = new THREE.BoxGeometry(16, 0.5, 9); g.translate(cgx, canY, cgz); return g; })()], cmat(0xe7e2d4), { cast: true });
-      const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, canY, 0.5), cmat(0xb8b2a4), 4);
-      const pCorners = [[-7, -3.5], [7, -3.5], [-7, 3.5], [7, 3.5]];
-      pCorners.forEach((c, i) => { dummy.position.set(cgx + c[0], canY / 2, cgz + c[1]); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); postIM.setMatrixAt(i, dummy.matrix); solid(cgx + c[0], cgz + c[1], 0.6, 0.6, canY); });
-      postIM.instanceMatrix.needsUpdate = true; postIM.matrixAutoUpdate = false; postIM.castShadow = true; root.add(postIM);
-      const pumpIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 1.6, 0.6), cmat(0xc0392b), 2);
-      [[-3, 0], [3, 0]].forEach((c, i) => { dummy.position.set(cgx + c[0], 0.8, cgz + c[1]); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); pumpIM.setMatrixAt(i, dummy.matrix); solid(cgx + c[0], cgz + c[1], 1.0, 0.8, 1.6); });
-      pumpIM.instanceMatrix.needsUpdate = true; pumpIM.matrixAutoUpdate = false; pumpIM.castShadow = true; root.add(pumpIM);
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("GAS"); if (s) { s.position.set(gx, 5.0, gz); s.scale.set(7, 1.8, 1); root.add(s); } }
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("DINER"); if (s) { s.position.set(gx + 26, 5.2, gz + 2); s.scale.set(8, 2.0, 1); root.add(s); } }
-      } // DESERT_PROP_SCATTER
 
       // -- ROADSIDE MOTEL (SHELTER: a place to hole up / lay low) ----------
       const mxr = MOTEL_X, mzr = MOTEL_Z;
       mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });          // long unit row (enterable office shell)
-      if (CFG.DESERT_PROP_SCATTER === true) {
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("MOTEL"); if (s) { s.position.set(mxr, 5.6, mzr); s.scale.set(10, 2.4, 1); root.add(s); } }
-      // a tall neon-ish sign pylon out by the road (merged post + board)
+      // Roadside MOTEL + VACANCY signs: always visible, facing -Z toward approaching highway drivers
+      if (CBZ.makeLabelSprite) {
+        const s = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
+        if (s) { s.position.set(mxr, 5.2, mzr - 6.15); s.rotation.y = Math.PI; s.scale.set(9, 2.0, 1); root.add(s); }
+      }
       mergeAdd([
         (function () { const g = new THREE.BoxGeometry(0.6, 9, 0.6); g.translate(mxr - 22, 4.5, mzr - 10); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(5, 3, 0.4); g.translate(mxr - 22, 9.5, mzr - 10); return g; })(),
+        (function () { const g = new THREE.BoxGeometry(5.2, 3, 0.4); g.translate(mxr - 22, 9.5, mzr - 10); return g; })(),
       ], cmat(0x9a7b52), { cast: true });
-      // SOLID: a 9 m mast standing on open ground at the roadside — the tallest
-      // thing at this stop after the water tower, and the only one this file
-      // never collided (`mergeAdd` is draw-only here; `solid()` is the ledger).
-      // The BOARD at 8-11 m stays open — it is over every roof in the basin.
       solid(mxr - 22, mzr - 10, 0.8, 0.8, 9);
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("VACANCY"); if (s) { s.position.set(mxr - 22, 9.5, mzr - 10.3); s.scale.set(5, 1.6, 1); root.add(s); } }
-      } // DESERT_PROP_SCATTER
+      if (CBZ.makeLabelSprite) {
+        const s = CBZ.makeLabelSprite("VACANCY", { color: "#ff6b6b" });
+        if (s) { s.position.set(mxr - 22, 9.5, mzr - 10.28); s.rotation.y = Math.PI; s.scale.set(4.8, 1.4, 1); root.add(s); }
+        const s2 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
+        if (s2) { s2.position.set(mxr - 22, 9.5, mzr - 9.72); s2.scale.set(4.8, 1.4, 1); root.add(s2); }
+      }
 
       // -- ABANDONED MINING OUTPOST (a relic worth poking at) --------------
       // a weathered headframe (merged A-frame timbers) + an ore shed
@@ -1660,6 +1676,16 @@
     if (CBZ.cityMakeCar) {
       try { CBZ.cityMakeCar(GAS_X - 4, HWY_Z + 12, 0, false); } catch (e) {}   // the forecourt, off the lanes
       try { CBZ.cityMakeCar(CX + 40, HWY_Z, Math.PI, false); } catch (e) {}
+    }
+    };
+
+    // On mobile, stream sections 4-12 (cacti, highway, fuel/diner/motel/mine,
+    // Dry Gulch town, peds, cars) only when approaching the Saltlands basin.
+    if (CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+      const dJob = CBZ.sliceAt({ minX: MINX - 60, maxX: MAXX + 60, minZ: MINZ - 60, maxZ: MAXZ + 60 }, buildDesertDetails, { name: "biome_desert details" });
+      if (dJob) dJob.noFree = true;
+    } else {
+      buildDesertDetails();
     }
 
   }, 31);

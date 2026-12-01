@@ -1271,8 +1271,16 @@
             const px = r[0] + (r[2] - r[0]) * i / n, pz = r[1] + (r[3] - r[1]) * i / n;
             rail.push(K.member(px, TT, pz, px, TT + 1.0, pz, 0.05));
           }
-          glassG.push(K.member(r[0], TT + 0.5, r[1], r[2], TT + 0.5, r[3], 0.02, 0.85));
-          solid((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, Math.max(0.1, Math.abs(r[2] - r[0])), Math.max(0.1, Math.abs(r[3] - r[1])), null, TT, TT + 1.05);
+          if (CBZ.addBreakableGlass) {
+            const dx = Math.abs(r[2] - r[0]), dz = Math.abs(r[3] - r[1]);
+            CBZ.addBreakableGlass(root, {
+              world: true, x: (r[0] + r[2]) / 2, y: TT + 0.5, z: (r[1] + r[3]) / 2,
+              w: Math.max(0.05, dx), h: 0.85, d: Math.max(0.05, dz), solid: true, view: true, maxBayW: 2.2,
+            });
+          } else {
+            glassG.push(K.member(r[0], TT + 0.5, r[1], r[2], TT + 0.5, r[3], 0.02, 0.85));
+            solid((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, Math.max(0.1, Math.abs(r[2] - r[0])), Math.max(0.1, Math.abs(r[3] - r[1])), null, TT, TT + 1.05);
+          }
         }
         // three tables with four chairs and a parasol each
         for (let i = 0; i < 3; i++) {
@@ -1385,11 +1393,19 @@
         // the staff door: one pane where the plaster wall was, the same cost)
         const LITE = !!(CBZ.facadeLite && CBZ.facadeLite());
         const PIER = LITE ? 0 : 2.6;
+        const useRealGlass = !!CBZ.addBreakableGlass;
         for (const sg of [-1, 1]) {
           const zf = bz + sg * (BD / 2 - T / 2);
           if (PIER > 0) wall.push(K.put(K.boxM(PIER, BH, T, 1), xb + PIER / 2, Y + BH / 2, zf));
           const g0 = xb + Math.max(PIER, T), g1 = xf - 0.1, GL = g1 - g0;
-          glassG.push(K.put(new THREE.BoxGeometry(GL, BH - 0.6, 0.05), (g0 + g1) / 2, Y + (BH - 0.6) / 2 + 0.05, zf));
+          if (useRealGlass) {
+            CBZ.addBreakableGlass(root, {
+              world: true, x: (g0 + g1) / 2, y: Y + (BH - 0.6) / 2 + 0.05, z: zf,
+              w: GL, h: BH - 0.6, d: 0.06, solid: true, view: true, maxBayW: 2.2, maxBayH: 3.0,
+            });
+          } else {
+            glassG.push(K.put(new THREE.BoxGeometry(GL, BH - 0.6, 0.05), (g0 + g1) / 2, Y + (BH - 0.6) / 2 + 0.05, zf));
+          }
           if (LITE) continue;
           const nm = Math.max(1, Math.round(GL / 1.5));
           for (let i = 0; i <= nm; i++) frame.push(K.put(new THREE.BoxGeometry(0.08, BH - 0.5, 0.12), g0 + i * GL / nm, Y + (BH - 0.5) / 2, zf));
@@ -1402,18 +1418,36 @@
           lit.push(K.put(new THREE.BoxGeometry(0.03, 0.2, 0.3), xb - 0.05, Y + 2.55, bz - BD / 4));
         }
         solid(xb + T / 2, bz, T, BD, null, 0, Y + BH);
-        for (const sg of [-1, 1]) solid(bx, bz + sg * (BD / 2 - T / 2), BW, T, null, 0, Y + BH);
+        if (useRealGlass) {
+          if (PIER > 0) for (const sg of [-1, 1]) solid(xb + PIER / 2, bz + sg * (BD / 2 - T / 2), PIER, T, null, 0, Y + BH);
+        } else {
+          for (const sg of [-1, 1]) solid(bx, bz + sg * (BD / 2 - T / 2), BW, T, null, 0, Y + BH);
+        }
         // the water face: glazing either side of the door, mullions every 1.5 m
         const segs = [[bz - BD / 2 + T, DOOR_Z - DOOR_W / 2], [DOOR_Z + DOOR_W / 2, bz + BD / 2 - T]];
         for (const sgm of segs) {
           const L = sgm[1] - sgm[0], cz = (sgm[0] + sgm[1]) / 2;
-          glassG.push(K.put(new THREE.BoxGeometry(0.05, BH - 0.6, L), xf - 0.1, Y + (BH - 0.6) / 2 + 0.05, cz));
-          solid(xf - 0.1, cz, 0.2, L, null, 0, Y + BH);
+          if (useRealGlass) {
+            CBZ.addBreakableGlass(root, {
+              world: true, x: xf - 0.1, y: Y + (BH - 0.6) / 2 + 0.05, z: cz,
+              w: 0.06, h: BH - 0.6, d: L, solid: true, view: true, maxBayW: 2.2, maxBayH: 3.0,
+            });
+          } else {
+            glassG.push(K.put(new THREE.BoxGeometry(0.05, BH - 0.6, L), xf - 0.1, Y + (BH - 0.6) / 2 + 0.05, cz));
+            solid(xf - 0.1, cz, 0.2, L, null, 0, Y + BH);
+          }
           for (let z = sgm[0]; z <= sgm[1] + 0.01; z += Math.max(0.5, L / Math.max(1, Math.round(L / 1.5)))) frame.push(K.put(new THREE.BoxGeometry(0.12, BH - 0.5, 0.08), xf - 0.1, Y + (BH - 0.5) / 2, z));
         }
         frame.push(K.put(new THREE.BoxGeometry(0.14, 0.12, BD), xf - 0.1, Y + 0.06, bz));
         frame.push(K.put(new THREE.BoxGeometry(0.14, 0.14, DOOR_W + 0.2), xf - 0.1, Y + 2.4, DOOR_Z));
-        glassG.push(K.put(new THREE.BoxGeometry(0.05, BH - 2.95, DOOR_W), xf - 0.1, Y + 2.47 + (BH - 2.95) / 2, DOOR_Z));   // transom
+        if (useRealGlass) {
+          CBZ.addBreakableGlass(root, {
+            world: true, x: xf - 0.1, y: Y + 2.47 + (BH - 2.95) / 2, z: DOOR_Z,
+            w: 0.06, h: BH - 2.95, d: DOOR_W, solid: true, view: true, maxBayW: 2.4, maxBayH: 3.0,
+          });
+        } else {
+          glassG.push(K.put(new THREE.BoxGeometry(0.05, BH - 2.95, DOOR_W), xf - 0.1, Y + 2.47 + (BH - 2.95) / 2, DOOR_Z));   // transom
+        }
         // roof: slab over the whole plan, cantilevered 1.8 m over the quay
         wall.push(K.put(K.boxM(BW + 1.8, 0.35, BD + 0.4, 1), bx + 0.9, Y + BH + 0.17, bz));
         frame.push(K.put(new THREE.BoxGeometry(0.2, 0.7, BD + 0.5), xf + 1.8, Y + BH + 0.1, bz));      // fascia

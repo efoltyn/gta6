@@ -1959,7 +1959,17 @@
            a console in the cab and visible through the glass.
        The beacon it already had stays; the cab gets a floodlight bar so it
        reads as lit from the apron at night. */
-    (function controlTower() {
+    const _phoneAirSlice = !!(CBZ.deviceClass === "phone" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt);
+    function airportSlice(rect, fn, name) {
+      if (_phoneAirSlice) {
+        const j = CBZ.sliceAt(rect, fn, { name: name });
+        if (j) j.noFree = true;
+      } else {
+        fn();
+      }
+    }
+
+    function controlTower() {
       const cxp = -180 + ADX, czp = 30 + ADZ, base = 4.5, H = 34;
       const V2 = CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false;
       /* THE STAIR, SOLVED ONCE (see THE CLIMB below for why these numbers).
@@ -2022,12 +2032,12 @@
         // the shaft ran on to H+6, a 4.5 m solid pillar in the middle of the
         // cab, with the console and the controller's post inside it
         solid(cxp, czp, base, base, DH, H - 0.45);
-        // the cab: raked glass on four sides (it had no walls at all — the
-        // glass was a picture, and the floor ended at a 34 m drop) and a roof
+        // the cab: knee-wall sill (0..0.9 m) stays solid; the raked glass panes
+        // above 0.9 m own their own breakable colliders via airport_kit.js!
         const CHF = (base + 4) / 2;
         for (const sg of [-1, 1]) {
-          solid(cxp, czp + sg * (CHF - 0.06), CHF * 2, 0.14, H, H + 3.2);
-          solid(cxp + sg * (CHF - 0.06), czp, 0.14, CHF * 2, H, H + 3.2);
+          solid(cxp, czp + sg * (CHF - 0.06), CHF * 2, 0.14, H, H + 0.92);
+          solid(cxp + sg * (CHF - 0.06), czp, 0.14, CHF * 2, H, H + 0.92);
         }
         solid(cxp, czp, CHF * 2 + 1.4, CHF * 2 + 1.4, H + 3.2, H + 3.8);
         solid(cxp - (DW + jamb) / 2, czp, jamb, base, 0, DH);   // west jamb
@@ -2205,7 +2215,12 @@
           });
         });
       }
-    })();
+    }
+    airportSlice(
+      { minX: -205 + ADX, maxX: -155 + ADX, minZ: 5 + ADZ, maxZ: 55 + ADZ },
+      controlTower,
+      "airport-tower"
+    );
 
     // =====================================================================
     //  7) AIRCRAFT — the parked fleet. The airframe (hull, cabin furniture,
@@ -2391,7 +2406,7 @@
         hangars: [
           { lx: 5, lz: 175.0, yaw: Math.PI, w: 90, d: 66, h: 24, type: "portal", open: 0.5 },
           { lx: -80, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5 },
-          { lx: -130, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0 },
+          { lx: -130, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5 },
         ],
         sheds: [{ lx: -215, lz: 179.0, yaw: Math.PI, w: 70, d: 36, h: 10, airside: 4, docks: 6 }],
         fuel: { lx: -330, lz: 177.0, yaw: 0, tanks: [[-26, -2, 8, 11], [0, -2, 8, 11], [26, -2, 8, 11]], bund: { x0: -38, z0: -14, x1: 38, z1: 12 } },
@@ -2428,7 +2443,7 @@
     //      gap at the causeway mouth, plus ONE InstancedMesh of posts so it
     //      reads as chain-link. Y-gated low so it's a fence, not a building.
     // =====================================================================
-    (function fence() {
+    function fence() {
       const T = 0.4, H = 2.4, gapX0 = CW_MINX - 2, gapX1 = CW_MAXX + 2;
       // PEDESTRIAN water-access gaps on the three SEAWARD edges (N/W/E). ~3m
       // wide — wider than the 0.55 player radius so you can WALK through to the
@@ -2590,7 +2605,12 @@
           PARTS.addMerged(root, copeG, PARTS.concreteMat(0xc9c5bc), { cast: true });
         }
       }
-    })();
+    }
+    airportSlice(
+      { minX: A_MINX, maxX: A_MAXX, minZ: A_MINZ + 60, maxZ: A_MAXZ },
+      fence,
+      "airport-fence"
+    );
 
     // =====================================================================
     //  10b) THE FORECOURT (AIRPORT_ENTRY_V2) — "the road should lead up to
@@ -2607,7 +2627,7 @@
     //       forecourt belongs and where all the volume goes; the frontage
     //       itself gets a CANTILEVERED canopy that costs no floor at all.
     // =====================================================================
-    (function forecourt() {
+    function forecourt() {
       if (CBZ.CONFIG.AIRPORT_ENTRY_V2 === false) return;
       // The plaza deck, the footway (gate -> turn -> frontage -> doors), the
       // zebra at the doors and the rank bay are PAINT in the airfield surface
@@ -2776,7 +2796,12 @@
           }
         });
       }
-    })();
+    }
+    airportSlice(
+      { minX: TERM_X0 - 20, maxX: A_MAXX, minZ: PLZ_Z0 - 20, maxZ: FRONT_Z + 10 },
+      forecourt,
+      "airport-forecourt"
+    );
 
     // =====================================================================
     //  11) CAUSEWAY — the one drivable road on/off the island. Deck plane
@@ -2824,7 +2849,7 @@
     //      handful of interactive rigs via cityMakePed (rifle-able cash);
     //      the apron crowd is light so the field doesn't tank the budget.
     // =====================================================================
-    (function populate() {
+    function populate() {
       if (!CBZ.cityMakePed) return;
       const populationEntries = [];
       // One registration path for every authored airport person.  The old
@@ -2898,24 +2923,20 @@
       if (populationEntries.length && CBZ.npcLife && CBZ.npcLife.definePopulation) {
         CBZ.npcLife.definePopulation("airport-authored", { root: root, entries: populationEntries });
       }
-    })();
-
-    // Taxis at the landside kerb. TWO things were wrong with the old line and
-    // the comment was one of them:
-    //   • it said "south of the terminal", but the terminal's door is
-    //     doorSide 1 = +z = NORTH. The kerb is north.
-    //   • z was 42 + ADZ, and the island's own north edge is A_MAXZ = 40 + ADZ
-    //     — so all three taxis were parked two metres OFF the island, sitting
-    //     on the shoreline/water. Nobody had ever plotted them against the
-    //     rect they belong to.
-    // 38.5 puts them on the 3 m kerb strip between the terminal's north wall
-    // (z 37) and the island edge, which is where a kerb actually is.
-    if (CBZ.cityMakeCar && CBZ.cityEcon && CBZ.cityEcon.carByName) {
-      const taxiModel = CBZ.cityEcon.carByName("Taxi") || CBZ.cityEcon.carByName("Sedan") || null;
-      for (let i = 0; i < 3; i++) {
-        try { CBZ.cityMakeCar(-70 + ADX + i * 14, 38.5 + ADZ, Math.PI / 2, false, taxiModel, 0.2); } catch (e) {}
-      }
     }
+    airportSlice(
+      { minX: TERM_X0 - 40, maxX: PLZ_X1 + 20, minZ: TERM_Z0 - 40, maxZ: FRONT_Z + 20 },
+      function () {
+        populate();
+        if (CBZ.cityMakeCar && CBZ.cityEcon && CBZ.cityEcon.carByName) {
+          const taxiModel = CBZ.cityEcon.carByName("Taxi") || CBZ.cityEcon.carByName("Sedan") || null;
+          for (let i = 0; i < 3; i++) {
+            try { CBZ.cityMakeCar(-70 + ADX + i * 14, 38.5 + ADZ, Math.PI / 2, false, taxiModel, 0.2); } catch (e) {}
+          }
+        }
+      },
+      "airport-populate"
+    );
 
     // =====================================================================
     //  WORK-ANCHOR — the ground crew's apron: turn the planes at the gates.

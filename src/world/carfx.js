@@ -125,26 +125,27 @@
     shader.uniforms.cbzFlake = this._flakeU || (this._flakeU = { value: 0 });
     shader.vertexShader = "varying vec3 vCbzObj;\n" + shader.vertexShader.replace(
       "#include <begin_vertex>", "#include <begin_vertex>\n\tvCbzObj = position;");
+    const flopBlock = [
+      "if ( cbzFlake > 0.0 ) {",
+      "  vec3 cbzV = normalize( vViewPosition );",
+      "  float cbzNV = saturate( dot( normal, cbzV ) );",
+      "  outgoingLight *= mix( 1.0, mix( 0.5, 1.2, pow( max( cbzNV, 1e-5 ), 0.65 ) ), cbzFlake );",
+      "  float cbzD = length( vViewPosition );",
+      "  if ( cbzD < 3.5 ) {",
+      "    vec3 cbzC = floor( vCbzObj * 330.0 );",
+      "    vec3 cbzR = vec3( cbzHash( cbzC + 1.7 ), cbzHash( cbzC + 3.1 ), cbzHash( cbzC + 5.3 ) ) - 0.5;",
+      "    float cbzG = pow( max( saturate( dot( normalize( normal + cbzR * 0.7 ), cbzV ) ), 1e-5 ), 90.0 ) * step( 0.8, cbzHash( cbzC ) );",
+      "    outgoingLight += cbzG * cbzFlake * ( 1.0 - smoothstep( 1.0, 3.0, cbzD ) ) * 0.35 *",
+      "      ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular );",
+      "  }",
+      "}",
+    ].join("\n");
+    const anchor = shader.fragmentShader.indexOf("#include <opaque_fragment>") >= 0
+      ? "#include <opaque_fragment>"
+      : "gl_FragColor = vec4( outgoingLight, diffuseColor.a );";
     shader.fragmentShader = "uniform float cbzFlake;\nvarying vec3 vCbzObj;\n" +
       "float cbzHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }\n" +
-      shader.fragmentShader.replace(
-        "gl_FragColor = vec4( outgoingLight, diffuseColor.a );",
-        [
-          "if ( cbzFlake > 0.0 ) {",
-          "  vec3 cbzV = normalize( vViewPosition );",
-          "  float cbzNV = saturate( dot( normal, cbzV ) );",
-          "  outgoingLight *= mix( 1.0, mix( 0.5, 1.2, pow( cbzNV, 0.65 ) ), cbzFlake );",
-          "  float cbzD = length( vViewPosition );",
-          "  if ( cbzD < 3.5 ) {",
-          "    vec3 cbzC = floor( vCbzObj * 330.0 );",
-          "    vec3 cbzR = vec3( cbzHash( cbzC + 1.7 ), cbzHash( cbzC + 3.1 ), cbzHash( cbzC + 5.3 ) ) - 0.5;",
-          "    float cbzG = pow( saturate( dot( normalize( normal + cbzR * 0.7 ), cbzV ) ), 90.0 ) * step( 0.8, cbzHash( cbzC ) );",
-          "    outgoingLight += cbzG * cbzFlake * ( 1.0 - smoothstep( 1.0, 3.0, cbzD ) ) * 0.35 *",
-          "      ( reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + reflectedLight.directSpecular );",
-          "  }",
-          "}",
-          "gl_FragColor = vec4( outgoingLight, diffuseColor.a );",
-        ].join("\n"));
+      shader.fragmentShader.replace(anchor, flopBlock + "\n" + anchor);
   }
   function hookedClone() {
     const c = new this.constructor().copy(this);
@@ -255,7 +256,9 @@
      highlight instead of a blob. Same picture drives the studio plates
      (CBZ.vehicleEnvCanvas), so the capture shows what the game shows. */
   function envCanvas() {
-    const W = 512, H = 256;
+    const W = CBZ.isMobileDevice ? 512 : 1024;
+    const H = W >> 1;
+    const S = W / 512;
     const c = document.createElement("canvas");
     c.width = W; c.height = H;
     const g = c.getContext("2d");
@@ -276,33 +279,34 @@
         g.restore();
       }
     }
-    blob(W * 0.62, H * 0.24, 80, 22, 0.8);
-    blob(W * 0.90, H * 0.34, 60, 14, 0.65);
-    blob(W * 0.36, H * 0.30, 50, 10, 0.5);
+    blob(W * 0.62, H * 0.24, 80 * S, 22 * S, 0.8);
+    blob(W * 0.90, H * 0.34, 60 * S, 14 * S, 0.65);
+    blob(W * 0.36, H * 0.30, 50 * S, 10 * S, 0.5);
     // two long bright bands high in the sky: the crisp streak on a hood/roof
     g.fillStyle = "rgba(255,255,255,0.85)";
-    g.fillRect(0, H * 0.08, W, 5);
+    g.fillRect(0, H * 0.08, W, 5 * S);
     g.fillStyle = "rgba(255,255,255,0.6)";
-    g.fillRect(0, H * 0.17, W, 3);
-    blob(W * 0.20, H * 0.18, 18, 18, 1.0);          // sun
-    blob(W * 0.20, H * 0.18, 6, 6, 1.0);
+    g.fillRect(0, H * 0.17, W, 3 * S);
+    blob(W * 0.20, H * 0.18, 18 * S, 18 * S, 1.0);    // sun
+    blob(W * 0.20, H * 0.18, 6 * S, 6 * S, 1.0);
     // skyline on the horizon — deterministic blocks, dark against the bright haze
     let s = 7;
     function rnd() { s = (s * 16807) % 2147483647; return s / 2147483647; }
-    for (let x = 0; x < W;) {
+    for (let x = 0; x < 512;) {
       const bw = 8 + Math.floor(rnd() * 24), bh = 4 + Math.floor(rnd() * 22);
       const tone = 60 + Math.floor(rnd() * 50);
       g.fillStyle = "rgb(" + tone + "," + (tone + 6) + "," + (tone + 16) + ")";
-      g.fillRect(x, hz - bh, bw, bh);
+      g.fillRect(x * S, hz - bh * S, bw * S, bh * S);
       x += bw + (rnd() < 0.3 ? 4 + Math.floor(rnd() * 16) : 0);
     }
-    // the street: a 2 px kerb glint, then straight down to dark asphalt
-    g.fillStyle = "#9a9894"; g.fillRect(0, hz, W, 2);
-    grad = g.createLinearGradient(0, hz + 2, 0, H);
+    // the street: a kerb glint, then straight down to dark asphalt
+    const kerb = 2 * S;
+    g.fillStyle = "#9a9894"; g.fillRect(0, hz, W, kerb);
+    grad = g.createLinearGradient(0, hz + kerb, 0, H);
     grad.addColorStop(0.0, "#3c3c3f");
     grad.addColorStop(0.25, "#2a2a2d");
     grad.addColorStop(1.0, "#131315");
-    g.fillStyle = grad; g.fillRect(0, hz + 2, W, H - hz - 2);
+    g.fillStyle = grad; g.fillRect(0, hz + kerb, W, H - hz - kerb);
     return c;
   }
   CBZ.vehicleEnvCanvas = envCanvas;
@@ -318,7 +322,8 @@
     if (!THREE.PMREMGenerator || !THREE.CanvasTexture) return null;
     envBuilding = true;
     try {
-      const tex = new THREE.CanvasTexture(envCanvas());
+      const cv = envCanvas();
+      const tex = new THREE.CanvasTexture(cv);
       tex.mapping = THREE.EquirectangularReflectionMapping;
       if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;
       tex.needsUpdate = true;
@@ -327,6 +332,7 @@
       const rt = pmrem.fromEquirectangular(tex); // r128: returns a WebGLRenderTarget
       envTex = rt.texture;
       tex.dispose();
+      cv.width = 1; cv.height = 1;
       pmrem.dispose();
 
       // Bake into scene.environment too (only Standard/Physical mats react,
@@ -1118,7 +1124,7 @@
     const first = vehGlass[0] || null;
     return {
       vehicleGlassMode: !first ? "unbuilt"
-        : (first.isMeshLambertMaterial ? "one-glass" : "legacy-standard"),
+        : ((first.isMeshLambertMaterial || first._cbzGlass) ? "one-glass" : "legacy-standard"),
       flagOn: !CBZ.CONFIG || CBZ.CONFIG.VEHICLE_GLASS_V2 !== false,
       oneGlassConsumers: pool.variants,     // distinct panes in THE ONE GLASS pool
       oneGlassCalls: pool.calls,            // how often anything asked for glass

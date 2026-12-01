@@ -104,9 +104,12 @@
     WAVES.sort(function (a, b) { return b[5] - a[5]; });
     for (let i = 0; i < WAVES.length; i++) WAVES[i][4] = ((i * 0.618034) % 1) * TAU;
   })();
-  const N_WAVES = WAVES.length;                                   // 27
+  const N_WAVES = WAVES.length;                                   // 27 (CPU surfaceEval unchanged)
   const N_GEO = N_WAVES;
   const N_PACK = Math.ceil(N_WAVES / 4);
+  const LOW_WATER = !!(CBZ.isMobileDevice || (CBZ.qualityLevel != null && CBZ.qualityLevel <= 1));
+  const N_FRAG_WAVES = LOW_WATER ? Math.min(12, N_WAVES) : N_WAVES;
+  const N_DETAIL_OCT = LOW_WATER ? 2 : 4;
   CBZ.WATER_WAVES = WAVES;
 
   // ---- live state, shared by reference with every material ----
@@ -1027,9 +1030,10 @@
       "  float fs = cbzShoreFrac(mul); float Q = uWaveCtl.x;",
       "  float h = 0.0, hx = 0.0, hz = 0.0, sxx = 0.0, szz = 0.0, sxz = 0.0, asum = 0.0, mss = 0.0;",
       "  float cut = 2.5 * fp;",
-      "  for (int i = 0; i < " + N_WAVES + "; i++) {",
+      "  bool broke = false;",
+      "  for (int i = 0; i < " + N_FRAG_WAVES + "; i++) {",
       "    vec4 L = CBZ_WL[i];",
-      "    if (L.x < cut) { mss += uRowTail[i >> 2][i & 3] * mul.y * mul.y * calm * calm; break; }",
+      "    if (L.x < cut) { mss += uRowTail[i >> 2][i & 3] * mul.y * mul.y * calm * calm; broke = true; break; }",
       "    if (L.x > uSeaMul.w) continue;",
       "    float f = smoothstep(cut, cut * 1.6, L.x);",
       "    float a = cbzRowAmp(i, mul, depth, calm, fs);",
@@ -1045,6 +1049,7 @@
       "    float qs = Q * ka * s;",
       "    sxx += qs * dir.x * dir.x; szz += qs * dir.y * dir.y; sxz += qs * dir.x * dir.y;",
       "  }",
+      N_FRAG_WAVES < N_WAVES ? "  if (!broke) mss += uRowTail[" + (N_FRAG_WAVES >> 2) + "][" + (N_FRAG_WAVES & 3) + "] * mul.y * mul.y * calm * calm;" : "",
       "  float ny = (1.0 - sxx) * (1.0 - szz) - sxz * sxz;",
       "  float nx = -hz * sxz - (1.0 - szz) * hx;",
       "  float nz = -sxz * hx - hz * (1.0 - sxx);",
@@ -1076,7 +1081,7 @@
       "  vec2 wb = w * 0.643 + c * 0.766; vec2 cb = vec2(-wb.y, wb.x);",
       "  float g = cbzGust(p, t, w) * k;",
       "  vec2 s = vec2(0.0); float left = 0.0;",
-      "  for (int o = 0; o < 4; o++) {",
+      "  for (int o = 0; o < " + N_DETAIL_OCT + "; o++) {",
       "    float cell = o == 0 ? 1.0 : (o == 1 ? 0.4 : (o == 2 ? 0.15 : 0.06));",
       "    float A = uDetailA[o] * g, V = uDetailV[o] * g * g;",
       "    float f = smoothstep(2.5 * fp, 4.0 * fp, 2.0 * cell);",
@@ -1093,6 +1098,7 @@
       "      s += (wb * nb.y + cb * nb.z) * (A * f / (cell * 1.37));",
       "    }",
       "  }",
+      N_DETAIL_OCT < 4 ? "  left += (uDetailV[2] + uDetailV[3]) * g * g;" : "",
       "  return vec3(s, left);",
       "}",
     ].join("\n");
@@ -1220,7 +1226,13 @@
     "float cbzLeeShadow(vec2 xz) { return cbzLeeShadowP(xz, uSeaFront, uSeaLee, uSeaLee2); }",
     "float cbzFrontDrop(vec2 xz) {",
     "  if (uSeaFrontS.y < 0.001 && uSeaLee2.w < 0.5) return 0.0;",
-    "  float fk = clamp((dot(xz - uSeaFront.xy, uSeaFront.zw) - uSeaFrontS.x + 1.0) / 8.0, 0.0, 1.0);",
+    "  vec2 rel = xz - uSeaFront.xy;",
+    "  float lat = dot(rel, vec2(-uSeaFront.w, uSeaFront.z));",
+    "  float wob = sin(lat * 0.017) * 3.8 + sin(lat * 0.043 + 1.7) * 1.8;",
+    "  float fd = dot(rel, uSeaFront.zw) - uSeaFrontS.x + wob;",
+    // crisp step under the breaking wall; wide gentle swell taper out past the flanks so no laser seam shoots to the horizon
+    "  float ramp = mix(12.0, 82.0, smoothstep(280.0, 620.0, abs(lat)));",
+    "  float fk = clamp((fd + 2.0) / ramp, 0.0, 1.0);",
     "  fk = fk * fk * (3.0 - 2.0 * fk);",
     "  float d = max(uSeaFrontS.y, 0.0) * fk;",
     "  if (uSeaLee2.w > 0.5) d += cbzLeeShadow(xz) * mix(uSeaLee.x, uSeaLee.y, fk);",
@@ -1357,12 +1369,12 @@
     "  turb = clamp(turb, 0.0, 1.0);",
     "  float aer = clamp(foam, 0.0, 1.0);",
     // clear tropical water: red dies in metres, blue carries; little scatter.
-    // Silt raises absorption (browning) far more than backscatter: a heavy
-    // load reflects only ~5-8% (dark brown-grey), so its gloss reads; the bubbles under
-    // foam scatter grey and the water above them tints it turquoise.
-    "  vec3 ab = vec3(0.35, 0.045, 0.02) + turb * vec3(1.6, 1.9, 2.5);",
-    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.57, 0.45, 0.43) + aer * vec3(0.3);",
-    "  vec3 ext = ab + vec3(0.02) + turb * vec3(9.0) + aer * vec3(0.6);",
+    // Heavy tsunami silt is dark charcoal-umber-slate (harbour mud, asphalt grit,
+    // pulverized organics), NOT bright milk-chocolate: dark reflective body lets
+    // glossy sky Fresnel, specular ripples and crisp white foam POP like Miyako 2011.
+    "  vec3 ab = vec3(0.35, 0.045, 0.02) + turb * vec3(2.35, 2.55, 3.05);",
+    "  vec3 bb = vec3(0.0035, 0.0045, 0.0055) + turb * vec3(0.34, 0.30, 0.27) + aer * vec3(0.32);",
+    "  vec3 ext = ab + vec3(0.02) + turb * vec3(9.5) + aer * vec3(0.65);",
     "  vec3 Rinf = 0.33 * bb / (ab + bb);",
     "  vec3 L = uKeyDir;",
     // a clear body is lit through the surface; a suspension scatters at the
@@ -2176,12 +2188,14 @@
   };
   CBZ.waterBakeField = function (o) {
     o = o || {};
-    const N = Math.max(64, Math.min(1024, o.size | 0 || 512));
+    const isPhone = CBZ.deviceClass === "phone";
+    const defN = isPhone ? 256 : 512;
+    const N = Math.max(64, Math.min(isPhone ? 256 : 1024, o.size | 0 || defN));
     const cx = +o.cx || 0, cz = +o.cz || 0, half = Math.max(50, +o.half || 800);
     const groundAt = o.groundAt, seaY0 = Number.isFinite(+o.seaY) ? +o.seaY : 0;
     const data = new Uint8Array(N * N * 4);
     for (let i = 0; i < N * N; i++) { data[i * 4] = 0; data[i * 4 + 1] = 0; data[i * 4 + 2] = 255; data[i * 4 + 3] = 255; }
-    const work = new Uint8Array(data.length);
+    let work = typeof groundAt === "function" ? new Uint8Array(data.length) : null;
     const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
     tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.magFilter = tex.minFilter = THREE.LinearFilter;
@@ -2211,7 +2225,7 @@
           }
         }
         if (row >= N) {
-          data.set(work);
+          if (work) { data.set(work); work = null; }
           h.done = true; tex.needsUpdate = true;
           if (h.onDone) { try { h.onDone(h); } catch (e) {} }
         }
@@ -2355,20 +2369,20 @@
       "  return vec4(col, clamp(a, 0.0, 1.0));",
       "}",
       "vec4 cbzWaterline(float b, float along, float y, float wet) {",
-      "  b += (cbzRsN(vec2(along * 0.9, 3.0)) - 0.5) * 0.10;",
+      "  b += (cbzRsN(vec2(along * 0.85, 3.0)) - 0.5) * 0.14;",
       "  if (b < 0.0) return vec4(0.0);",
-      "  float drip = smoothstep(0.35, 0.8, cbzRsN(vec2(along * 2.3, y * 0.13)));",
-      "  float mott = cbzRsN(vec2(along * 0.7, y * 0.6));",
-      "  vec3 mud = mix(vec3(0.20, 0.18, 0.145), vec3(0.075, 0.065, 0.050), wet);",
+      "  float drip = smoothstep(0.32, 0.78, cbzRsN(vec2(along * 2.1, y * 0.14)));",
+      "  float mott = cbzRsN(vec2(along * 0.65, y * 0.55));",
+      "  vec3 mud = mix(vec3(0.14, 0.125, 0.100), vec3(0.045, 0.039, 0.030), wet);",
       // the film is heaviest low down, where the water stood longest
-      "  float a = mix(0.30, 0.62, smoothstep(0.1, 1.6, b)) * (0.78 + 0.30 * drip + 0.12 * mott);",
-      "  a *= smoothstep(0.02, 0.10, b);",
-      "  float line = 1.0 - smoothstep(0.035, 0.085, b);",
-      "  float scum = smoothstep(0.08, 0.11, b) * (1.0 - smoothstep(0.22, 0.34, b)) * smoothstep(0.35, 0.6, cbzRsN(vec2(along * 4.0, y * 5.0)));",
-      "  vec3 col = mud * (0.85 + 0.3 * mott);",
-      "  col = mix(col, vec3(0.025, 0.022, 0.018), line);",
-      "  col = mix(col, vec3(0.34, 0.33, 0.30), scum * 0.9);",
-      "  return vec4(col, clamp(max(a, max(line * 0.92, scum * 0.8)), 0.0, 1.0));",
+      "  float a = mix(0.42, 0.76, smoothstep(0.08, 1.5, b)) * (0.78 + 0.28 * drip + 0.14 * mott);",
+      "  a *= smoothstep(0.015, 0.08, b);",
+      "  float line = 1.0 - smoothstep(0.05, 0.14, b);",
+      "  float scum = smoothstep(0.12, 0.17, b) * (1.0 - smoothstep(0.30, 0.46, b)) * smoothstep(0.30, 0.58, cbzRsN(vec2(along * 3.6, y * 4.5)));",
+      "  vec3 col = mud * (0.82 + 0.34 * mott);",
+      "  col = mix(col, vec3(0.018, 0.016, 0.013), line);",
+      "  col = mix(col, vec3(0.38, 0.36, 0.32), scum * 0.92);",
+      "  return vec4(col, clamp(max(a, max(line * 0.96, scum * 0.85)), 0.0, 1.0));",
       "}",
     ].join("\n");
   };
@@ -2459,13 +2473,19 @@
       "  float dwDisc = 1.0 - smoothstep(uDwDryDisc.z - 8.0, uDwDryDisc.z, length(wWorld.xz - uDwDryDisc.xy));",
       "  wWorld.y -= uDwDryDisc.w * dwDisc;",
       // ahead of a tsunami front the island's plain keeps its calm-sea sink
-      "  float dwAk = uDwAhead > 0.001 ? smoothstep(-1.0, 7.0, dot(wWorld.xz - uDwFrontC, uDwFrontDir) - uDwFrontS) : 0.0;",
+      "  vec2 dwRel = wWorld.xz - uDwFrontC;",
+      "  float dwLat = dot(dwRel, vec2(-uDwFrontDir.y, uDwFrontDir.x));",
+      "  float dwWob = sin(dwLat * 0.017) * 3.8 + sin(dwLat * 0.043 + 1.7) * 1.8;",
+      "  float dwAk = uDwAhead > 0.001 ? smoothstep(-2.0, 10.0, dot(dwRel, uDwFrontDir) - uDwFrontS + dwWob) : 0.0;",
       "  wWorld.y -= cbzFrontDrop(wWorld.xz) + dwAk * 3.0 * dwDisc * step(uDwDryDisc.w, 0.01);",
       "  vec2 rG = vec2(0.0);",
       "  vec4 rS = uRunOn > 0.5 ? cbzRun(wXZ, rG) : vec4(0.0);",
       "  if (rS.w > 0.0) {",
       "    float rk = clamp(rS.y / 2.5, 0.0, 1.0);",
-      "    wWorld.y = mix(wWorld.y, rS.x + wHeight * rk, rS.w);",
+      // subtle live hydraulic boil displacement in fast/steep floodwater so the torrent heaves
+      "    float bSpd = smoothstep(0.6, 4.5, rS.z) * smoothstep(0.15, 1.2, rS.y);",
+      "    float boilY = (sin(wXZ.x * 0.42 + uSeaTime * 3.1) * cos(wXZ.y * 0.37 - uSeaTime * 2.6) + 0.5 * sin((wXZ.x - wXZ.y) * 0.78 + uSeaTime * 4.4)) * 0.18 * bSpd;",
+      "    wWorld.y = mix(wWorld.y, rS.x + wHeight * rk + boilY, rS.w);",
       "    wWorld.xz = mix(wWorld.xz, wXZ + wDisp.xz * rk, rS.w);",
       "  }",
       "  vRun = vec4(rS.y, rS.z, length(rG), rS.w);",
@@ -2481,6 +2501,7 @@
       "uniform vec2 uDwFrontDir;",
       "uniform float uDwFrontS;",
       "uniform vec2 uDwFlow;",
+      "uniform float uDwFlowSpd;",
       "uniform float uDwChurn;",
       "uniform float uDwSed;",
       "uniform float uDwFrontRun;",
@@ -2510,68 +2531,93 @@
       "    float sn = cbzVNoise(sq) * 0.62 + cbzVNoise(sq * 2.31 + 17.7) * 0.38;",
       "    dwSilt = clamp(dwSilt * (0.45 + 1.1 * sn) - 0.04, 0.0, 1.0);",
       "  }",
-      "  turb = max(dwSilt, 0.92 * rLand);",
-      // the bore's own load behind its front, settling out over the run behind it
-      "  float fdS = dot(vSeaWorld.xz - uDwFrontC, uDwFrontDir) - uDwFrontS;",
-      "  float behind = (1.0 - smoothstep(-2.0, 3.0, fdS)) * exp(min(0.0, fdS) / max(uDwFrontRun * 2.0, 1.0));",
+      "  turb = max(dwSilt, 0.90 * rLand);",
+      // the bore's own load behind its front, laterally bounded & organically broken
+      "  vec2 fRel = vSeaWorld.xz - uDwFrontC;",
+      "  float fLat = dot(fRel, vec2(-uDwFrontDir.y, uDwFrontDir.x));",
+      "  float fWob = sin(fLat * 0.017) * 3.8 + sin(fLat * 0.043 + 1.7) * 1.8;",
+      "  float fdS = dot(fRel, uDwFrontDir) - uDwFrontS + fWob;",
+      "  float fWing = 1.0 - smoothstep(260.0, 440.0, abs(fLat));",
+      "  float behind = (1.0 - smoothstep(-3.0, 5.0, fdS)) * exp(min(0.0, fdS) / max(uDwFrontRun * 2.0, 1.0)) * fWing;",
       "  turb = max(turb, uDwSed * behind);",
-      /* INSIDE THE RUN-UP FIELD, sea and land alike, the water is the field's:
-         its depth, its own surface slope, the current rippling it, the mud a
-         moving flood stirs, its froth. One rule across the old shoreline, so
-         there is no seam where the land starts. */
+      /* INSIDE THE RUN-UP FIELD:
+         CRITICAL: open-sea cells inside the run-up square MUST look identical
+         to the surrounding open ocean (ZERO visible square domain edge!).
+         So flood turbidity, torrent boils, and current foam ribbons are gated
+         strictly to FLOODED LAND (`rLand`), while open-sea churn behind the
+         breaking bore is owned cleanly by `behind` / `uDwChurn * zone`.
+         CRITICAL 2: all directional noise projections use the UNIFORM flow
+         basis (`uFl`, `uCr`) — NEVER a spatially-varying gradient vector — so
+         world coordinates never produce moire barcode stripes! */
       "  float rIn = dwRun.w;",
-      // the shore's surf and the open sea's whitecaps are not the flood's: its
-      // froth is its own (the shelf field reads a depth of 0 on the land)
-      "  surfF *= 1.0 - rIn; capF *= 1.0 - rIn;",
+      "  float rL = rLand;",
+      // only suppress shore surf / whitecaps on flooded land, NOT on the open sea inside the square
+      "  surfF *= 1.0 - rL; capF *= 1.0 - rL;",
       "  if (rIn > 0.001) {",
       "    depth = mix(depth, dwRun.y, rIn);",
-      // the wave rows and the chop were shoaled on the shelf's depth; on the
-      // flood they are as big as its own depth lets them be (the vertex stage
-      // scales the swell the same way), and a puddle is mirror-flat
-      "    float rk = clamp(dwRun.y / 2.5, 0.0, 1.0);",
+      "    float rk = clamp(dwRun.y / 2.2, 0.0, 1.0);",
       "    slope -= ws.xy * (1.0 - rk) * rIn;",
-      "    mss = mix(mss, mss * rk + 0.0008, rIn);",
-      "    float spd = min(dwRun.z, 6.0);",
-      "    turb = max(turb, rIn * smoothstep(0.4, 2.5, spd) * max(uDwSed, 0.6));",
-      "    slope += dwRunGv * rIn;",
-      // it runs down its own surface, or the event's bearing where it is flat
-      "    float dGl = length(dwRunGv);",
-      "    vec2 fl = dGl > 0.004 ? normalize(mix(uDwFlow, -dwRunGv / dGl, smoothstep(0.004, 0.03, dGl)) + vec2(0.0001, 0.0)) : uDwFlow;",
-      /* THE FLOOD'S RELIEF is the sea's own detail field carried by the
-         current: two staggered lookups along the filtered flow velocity,
-         cross-faded so neither visibly resets, amplitude from the speed,
-         every octave fading into roughness by footprint like the sea's. Its
-         orientation is the wind's, never a run-up cell's, so no tiling. */
-      "    slope -= dtl.xy * rIn;",
-      "    float fT = 1.5;",
-      "    float ph0 = fract(uSeaTime / fT), ph1 = fract(uSeaTime / fT + 0.5);",
-      "    vec2 vel = fl * spd;",
-      "    float kf = rIn * (0.2 + 0.8 * smoothstep(0.3, 3.0, spd)) * clamp(dwRun.y / 0.3, 0.0, 1.0);",
-      "    vec2 wdir = normalize(uWindDir);",
-      "    vec3 fd0 = cbzDetail(vSeaWorld.xz - vel * (ph0 * fT), uSeaTime, fp, wdir, kf);",
-      "    vec3 fd1 = cbzDetail(vSeaWorld.xz - vel * (ph1 * fT) + 17.3, uSeaTime, fp, wdir, kf);",
-      "    float fw = 1.0 - abs(ph0 * 2.0 - 1.0);",
-      "    vec3 fdd = fd0 * fw + fd1 * (1.0 - fw);",
-      "    slope += fdd.xy; mss += fdd.z * rIn;",
-      /* FROTH IS WHERE THE FLOW BREAKS, nowhere else. Supercritical water
-         (Froude number over ~1) on a steep surface is a hydraulic jump, the
-         race round a corner or off a kerb; a thin fast sheet at the advancing
-         edge tears white. A standing or slow flood carries none. It lies in
-         torn patches carried by the current, never as a blanket. */
-      "    float Fr = dwRun.z / sqrt(9.81 * max(dwRun.y, 0.02));",
-      "    float jump = smoothstep(0.9, 1.7, Fr) * smoothstep(0.04, 0.2, dwRunG);",
-      "    float lip = (1.0 - smoothstep(0.06, 0.35, dwRun.y)) * smoothstep(1.2, 3.0, dwRun.z);",
-      "    vec2 fc = vec2(-uDwFlow.y, uDwFlow.x);",
-      "    float streak = smoothstep(0.45, 0.8, cbzSNoise(vec2(dot(vSeaWorld.xz - vel * (ph0 * fT), uDwFlow) * 0.12, dot(vSeaWorld.xz, fc) * 0.3)));",
-      "    foamC = max(foamC, rIn * max(jump, lip) * mix(0.35, 1.0, streak) * 0.9);",
-      // a thin scum line where the water thins to nothing
-      "    foamC = max(foamC, rIn * (1.0 - smoothstep(0.015, 0.06, dwRun.y)) * smoothstep(0.006, 0.02, dwRun.y) * 0.3 * streak);",
+      "    mss = mix(mss, 0.007 + 0.014 * rk, rL);",
+      "    if (rL > 0.004) {",
+      "      float spd = min(max(dwRun.z, uDwFlowSpd * 0.42 * smoothstep(0.18, 0.9, dwRun.y)), 7.5);",
+      "      turb = max(turb, rL * smoothstep(0.15, 1.8, spd) * max(uDwSed, 0.78));",
+      "      vec2 uFl = normalize(uDwFlow + vec2(0.0001, 0.0));",
+      "      vec2 uCr = vec2(-uFl.y, uFl.x);",
+      "      float fT = 1.6;",
+      "      float ph0 = fract(uSeaTime / fT), ph1 = fract(uSeaTime / fT + 0.5);",
+      "      float fw = 1.0 - abs(ph0 * 2.0 - 1.0);",
+      "      vec2 adv0 = uFl * (min(spd, 4.5) * ph0 * fT);",
+      "      vec2 adv1 = uFl * (min(spd, 4.5) * ph1 * fT);",
+      // organic dark/light mud swirls in the torrent
+      "      float mSwirl = cbzVNoise((vSeaWorld.xz - adv0) * 0.075);",
+      "      turb = clamp(turb * (0.80 + 0.26 * mSwirl), 0.0, 1.0);",
+      "      slope += clamp(dwRunGv, vec2(-0.85), vec2(0.85)) * rL;",
+      // flow-advected fine water ripples (glossy liquid relief)
+      "      slope -= dtl.xy * rL;",
+      "      float kf = rL * (0.42 + 0.72 * smoothstep(0.3, 3.2, spd)) * clamp(dwRun.y / 0.25, 0.0, 1.0);",
+      "      vec3 fd0 = cbzDetail(vSeaWorld.xz - adv0, uSeaTime, fp, uFl, kf);",
+      "      vec3 fd1 = cbzDetail(vSeaWorld.xz - adv1 + 17.3, uSeaTime, fp, uFl, kf);",
+      "      vec3 fdd = fd0 * fw + fd1 * (1.0 - fw);",
+      "      slope += fdd.xy * 1.15; mss += fdd.z * 0.35 * rL;",
+      // boiling upwelling domes & heavy liquid heave (isotropic + uniform-basis, ZERO striping!)
+      "      float wrp = cbzSNoise(vSeaWorld.xz * 0.075 + vec2(uSeaTime * 0.07, -uSeaTime * 0.05));",
+      LOW_WATER ? "" : "      vec2 bq0 = vec2(dot(vSeaWorld.xz - adv0, uFl) * 0.10, dot(vSeaWorld.xz, uCr) * 0.18) + vec2(wrp * 0.85, wrp * 0.70);",
+      LOW_WATER ? "" : "      float bN0 = cbzVNoise(bq0) * 0.62 + cbzVNoise(bq0 * 2.25 + 4.1) * 0.38;",
+      LOW_WATER ? "" : "      float bNx = cbzVNoise(bq0 + vec2(0.22, 0.0)) * 0.62 + cbzVNoise((bq0 + vec2(0.22, 0.0)) * 2.25 + 4.1) * 0.38;",
+      LOW_WATER ? "" : "      float bNz = cbzVNoise(bq0 + vec2(0.0, 0.22)) * 0.62 + cbzVNoise((bq0 + vec2(0.0, 0.22)) * 2.25 + 4.1) * 0.38;",
+      LOW_WATER ? "" : "      float bAmp = rL * (0.20 + 0.34 * smoothstep(0.5, 4.0, spd)) * smoothstep(0.10, 0.55, dwRun.y) * (1.0 - smoothstep(0.35, 1.5, fp));",
+      LOW_WATER ? "" : "      slope += (uFl * (bNx - bN0) + uCr * (bNz - bN0)) * (2.1 * bAmp);",
+      // TASTEFUL MIYAKO TORRENT FOAM: ~80% glistening dark charcoal-umber water,
+      // ~20% delicate current-streaked foam ribbons, eddy lace & breaking rapids!
+      "      float Fr = dwRun.z / sqrt(9.81 * max(dwRun.y, 0.02));",
+      "      float jump = smoothstep(0.85, 1.65, Fr) * smoothstep(0.04, 0.18, dwRunG);",
+      "      float steepFace = smoothstep(0.28, 0.78, dwRunG) * smoothstep(0.10, 0.55, dwRun.y);",
+      "      float lip = (1.0 - smoothstep(0.06, 0.36, dwRun.y)) * smoothstep(1.1, 2.8, dwRun.z);",
+      "      vec2 ribQ0 = vec2(dot(vSeaWorld.xz - adv0, uFl) * 0.048, dot(vSeaWorld.xz, uCr) * 0.19) + vec2(wrp * 1.1, wrp * 1.6);",
+      "      vec2 ribQ1 = vec2(dot(vSeaWorld.xz - adv1, uFl) * 0.048, dot(vSeaWorld.xz, uCr) * 0.19) + vec2(wrp * 1.1, wrp * 1.6) + 19.3;",
+      "      float rib0 = cbzSNoise(ribQ0) * 0.58 + cbzSNoise(ribQ0 * 2.3 + 3.7) * 0.42;",
+      "      float rib1 = cbzSNoise(ribQ1) * 0.58 + cbzSNoise(ribQ1 * 2.3 + 3.7) * 0.42;",
+      "      float rib = mix(rib1, rib0, fw);",
+      "      float ribbonMask = smoothstep(0.65, 0.87, rib);",
+      "      float flowFoam = ribbonMask * smoothstep(0.7, 3.6, spd) * (0.28 + 0.28 * uDwChurn) * smoothstep(0.12, 0.50, dwRun.y);",
+      "      float scumWeb = smoothstep(0.70, 0.88, cbzSNoise(vSeaWorld.xz * 0.11 + wrp * 1.6) * 0.6 + cbzSNoise(vSeaWorld.xz * 0.30 - wrp * 1.2) * 0.4) * smoothstep(0.20, 0.85, dwRun.y) * (0.14 + 0.12 * uDwChurn);",
+      "      foamC = max(foamC, rL * max(max(jump * 0.85, steepFace * 0.72), lip * 0.85) * mix(0.35, 1.0, smoothstep(0.30, 0.72, rib)));",
+      "      foamC = max(foamC, rL * max(flowFoam, scumWeb));",
+      "      foamC = max(foamC, rL * (1.0 - smoothstep(0.015, 0.07, dwRun.y)) * smoothstep(0.006, 0.022, dwRun.y) * 0.28 * smoothstep(0.35, 0.75, rib));",
+      "    }",
       "  }",
-      // behind the bore at sea: the boil of its first tens of metres
+      // behind the bore at sea: organically streaked whitewater wake bounded to the wave flanks
       "  if (uDwChurn > 0.001) {",
-      "    float zone = (1.0 - smoothstep(-2.0, 3.0, fdS)) * exp(min(0.0, fdS) / 30.0);",
-      "    foamC = max(foamC, uDwChurn * zone * (1.0 - rIn) * 0.8);",
-      "    mss += 0.02 * uDwChurn * zone;",
+      "    float zone = (1.0 - smoothstep(-3.0, 4.0, fdS)) * exp(min(0.0, fdS) / 42.0) * fWing;",
+      "    if (zone > 0.004) {",
+      "      vec2 cq = vec2(fdS * 0.042 - uSeaTime * 0.16, fLat * 0.12);",
+      "      float cW = cbzSNoise(cq * 0.65 + 5.1);",
+      "      float cN = cbzSNoise(cq + vec2(cW * 1.3, cW * 0.9)) * 0.62 + cbzSNoise(cq * 2.4 - cW * 1.4 + 3.3) * 0.38;",
+      "      float trail = smoothstep(mix(0.64, 0.28, zone), mix(0.88, 0.62, zone), cN);",
+      "      foamC = max(foamC, uDwChurn * zone * trail * (1.0 - rL) * 0.72);",
+      "      mss += 0.014 * uDwChurn * zone * (0.4 + 0.6 * cN);",
+      "      slope += vec2(cN - 0.5, cW - 0.5) * (0.28 * uDwChurn * zone);",
+      "    }",
       "  }",
     ].join("\n");
     /* THE LAND IS THE OVERLAY'S, THE SEA IS THE SHEET'S. The camera disc's
@@ -2842,12 +2888,12 @@
      THE LINEAR-HEX TRAP: every colour constant below is LINEAR and goes
      through ACES + sRGB, so it lands much lighter than it reads here.
      ============================================================ */
-  // [forward z (m at H=34), height 0..1] back tail -> crest -> front -> skirt
+  // [forward z (m at H=34), height 0..1] massive swell back -> plunging crest -> concave hollow wall -> boiling skirt
   const TSU_PATH = [
-    [-26.0, 0.00], [-16.0, 0.10], [-9.0, 0.30], [-4.5, 0.58], [-1.6, 0.84], [0.6, 0.97],
-    [2.4, 1.00],                                                   // crest
-    [3.9, 0.95], [4.7, 0.83], [5.0, 0.66], [4.8, 0.48], [4.6, 0.32], [4.9, 0.19], // the wall
-    [6.2, 0.11], [8.4, 0.06], [10.6, 0.025], [13.0, 0.0],        // the skirt
+    [-38.0, 0.00], [-25.0, 0.08], [-15.0, 0.24], [-8.0, 0.48], [-3.2, 0.76], [0.2, 0.94],
+    [2.8, 1.00],                                                   // plunging crest
+    [4.6, 0.94], [5.1, 0.80], [4.5, 0.62], [4.0, 0.44], [4.2, 0.27], [5.0, 0.14], // concave hollow face -> foot
+    [7.2, 0.085], [10.6, 0.045], [15.0, 0.018], [20.5, 0.0],       // wide turbulent boiling skirt
   ];
   const TSU_CREST_K = 6, TSU_TOE_K = 12;
   /* THIS FACE IS THE WAVE AT SEA ONLY (2026-10-20). Once it breaks, the
@@ -2856,8 +2902,8 @@
      32-column bending (tsuBoreBands) that tried to drag one straight wave
      along a ragged front is gone; at the crash the caller fades it out
      (`fade`) while the crash burst and the bore take over. */
-  const TSU_COLS = 224;
-  const TSU_ROWS = 50;
+  const TSU_COLS = 256;
+  const TSU_ROWS = 54;
 
   function cmr(p0, p1, p2, p3, t) {
     const t2 = t * t, t3 = t2 * t;
@@ -2997,40 +3043,49 @@
       "varying vec3 vNrm;",
       "#include <fog_pars_vertex>",
       TSU_GLSL_NOISE,
-      // where the whitewater is: the roller on the upper front (deeper with
-      // sediment), a little over the back of the crest, the foot, the skirt
+      // where the whitewater is: broken avalanche boils on the plunging lip,
+      // ragged cascading tongues down the upper wall, and the violent toe/skirt
       "float rollMask( float u, float side, float sk, float sdn ) {",
-      "  float lo = mix( 0.88, 0.80, uTurbid );",
-      "  float r = smoothstep( lo, lo + 0.22, u ) * mix( 0.30, 1.0, side ) * ( 1.0 - sk );",
-      "  r = max( r, side * ( 1.0 - sk ) * ( 1.0 - smoothstep( 0.12, 0.30, u ) ) * 0.65 );",
-      "  r = max( r, sk * ( 1.0 - smoothstep( 0.0, 0.8, sdn ) ) * ( 0.55 + 0.45 * uTurbid ) );",
+      "  float lo = mix( 0.82, 0.72, uTurbid );",
+      "  float r = smoothstep( lo, lo + 0.22, u ) * mix( 0.25, 1.0, side ) * ( 1.0 - sk );",
+      "  r = max( r, side * ( 1.0 - sk ) * ( 1.0 - smoothstep( 0.10, 0.28, u ) ) * 0.72 );",
+      "  r = max( r, sk * ( 1.0 - smoothstep( 0.0, 0.85, sdn ) ) * ( 0.60 + 0.40 * uTurbid ) );",
       "  return r;",
       "}",
       "vec3 shape( vec3 p, float x, float arcL, float u, float side, float sk, float sdn ) {",
       "  float T = uTime;",
-      "  float ch = 1.0 + uTurbid * 1.35;",
-      "  float A0 = T * 1.55 + x * 0.052 + arcL * 0.05;",
-      "  float A1 = -T * 2.10 + x * 0.091 - arcL * 0.03;",
-      "  p.x += sin( A1 ) * 0.34 * u * ch;",
-      "  p.y += ( sin( A0 ) * ( 0.16 + 0.72 * u ) + sin( A1 ) * 0.22 * u ) * ch;",
-      "  p.z += sin( A0 * 0.77 ) * ( 0.08 + 0.78 * u ) * ch;",
-      // the throw: the upper front runs ahead of its own foot
-      "  float cw = u * u * mix( 0.45, 1.0, side ) * ( 1.0 - sk );",
-      "  p.z += uCurl * 8.0 * uHs * cw;",
-      // the crest is never one height: lobes, and chunks thrown up out of it
+      "  float ch = 1.0 + uTurbid * 1.25;",
+      "  float A0 = T * 1.55 + x * 0.048 + arcL * 0.045;",
+      "  float A1 = -T * 2.15 + x * 0.089 - arcL * 0.03;",
+      "  p.x += sin( A1 ) * 0.36 * u * ch;",
+      "  p.y += ( sin( A0 ) * ( 0.18 + 0.78 * u ) + sin( A1 ) * 0.24 * u ) * ch;",
+      "  p.z += sin( A0 * 0.77 ) * ( 0.10 + 0.82 * u ) * ch;",
+      // organic wave-front curvature matching cbzFrontDrop (never a straight ruler)
+      "  float frontCurve = -( sin( x * 0.017 ) * 3.8 + sin( x * 0.043 + 1.7 ) * 1.8 );",
+      "  p.z += frontCurve * ( 0.35 + 0.65 * max( u, side ) );",
+      // TRUE PLUNGING OCEAN BARREL: mid-face sucks concave inward while the
+      // upper lip pitches boldly forward and hooks down into a curling overhang!
+      "  float hollow = sin( clamp( ( u - 0.18 ) / 0.62, 0.0, 1.0 ) * 3.14159265 ) * side * ( 1.0 - sk );",
+      "  p.z -= uCurl * 3.4 * uHs * hollow * ( 1.0 - 0.45 * uTurbid );",
+      "  float cw = pow( clamp( u, 0.0, 1.0 ), 2.3 ) * mix( 0.35, 1.0, side ) * ( 1.0 - sk );",
+      "  float lipCurve = 0.78 + 0.22 * sin( x * 0.055 + T * 0.9 + uLP.x ) + 0.14 * sin( x * 0.14 - T * 1.5 + uLP.y );",
+      "  p.z += uCurl * 10.6 * uHs * cw * lipCurve;",
+      "  float hook = smoothstep( 0.74, 0.98, u ) * smoothstep( 0.52, 0.92, side ) * ( 1.0 - sk );",
+      "  p.y -= uCurl * 2.2 * uHs * hook * ( 1.0 - 0.35 * uTurbid ) * lipCurve;",
+      // irregular plunging crest lobes & spilling foam teeth
       "  float lr = max( 0.0, ( u - uLobeFrom ) / ( 1.0 - uLobeFrom ) );",
       "  float lw = lr * lr * ( 1.0 - sk );",
-      "  float lobe = sin( x * 0.041 + T * 0.85 + uLP.x ) * 0.56 + sin( x * 0.108 - T * 1.37 + uLP.y ) * 0.30",
-      "             + sin( x * 0.283 + T * 2.31 + uLP.z ) * 0.19 + sin( x * 0.71 - T * 3.4 + uLP.x * 2.1 ) * 0.11;",
-      "  float s1 = max( 0.0, sin( x * 0.34 + T * 2.9 + uLP.y * 1.7 ) );",
-      "  float s2 = max( 0.0, sin( x * 0.155 - T * 1.9 + uLP.z * 2.3 ) );",
-      "  float fg = s1 * s1 * s1 * 0.72 + s2 * s2 * 0.5;",
-      "  p.y += lw * ( lobe * uLobe.x + fg * uLobe.z );",
-      "  p.z += lw * ( lobe * uLobe.y + fg * uLobe.w );",
-      // the skirt is SEATED ON THE SEA, a low mound running out ahead
-      "  float mound = uSeaLocal + 0.28 + ( 0.05 + 0.07 * uTurbid ) * uH * pow( 1.0 - sdn, 1.6 );",
+      "  float lobe = sin( x * 0.036 + T * 0.85 + uLP.x ) * 0.60 + sin( x * 0.098 - T * 1.37 + uLP.y ) * 0.32",
+      "             + sin( x * 0.243 + T * 2.31 + uLP.z ) * 0.20 + sin( x * 0.61 - T * 3.4 + uLP.x * 2.1 ) * 0.12;",
+      "  float s1 = max( 0.0, sin( x * 0.31 + T * 2.9 + uLP.y * 1.7 ) );",
+      "  float s2 = max( 0.0, sin( x * 0.145 - T * 1.9 + uLP.z * 2.3 ) );",
+      "  float fg = s1 * s1 * s1 * 0.78 + s2 * s2 * 0.55;",
+      "  p.y += lw * ( lobe * uLobe.x * 1.35 + fg * uLobe.z * 1.25 );",
+      "  p.z += lw * ( lobe * uLobe.y * 1.25 + fg * uLobe.w * 1.25 );",
+      // the skirt is SEATED ON THE SEA, a broad churning mound running out ahead
+      "  float mound = uSeaLocal + 0.24 + ( 0.055 + 0.075 * uTurbid ) * uH * pow( 1.0 - sdn, 1.5 );",
       "  p.y = mix( p.y, mound, sk );",
-      "  p.z += sk * sdn * ( uSkirt - 1.0 ) * 8.1 * ( uH / 34.0 );",
+      "  p.z += sk * sdn * ( uSkirt - 1.0 ) * 11.5 * ( uH / 34.0 );",
       "  return p;",
       "}",
       "float boil( float x, float arcL, float roll ) {",
@@ -3124,43 +3179,40 @@
       "  float stk = fbm( vec2( x, fall ) * 0.32 + vec2( nA, nB ) * 1.6, fine );",
       "  float stk2 = mix( 0.5, vn( vec2( x, fall ) * 0.95 - nB * 2.0 + 3.1 ), fine );",
       "  float streak = smoothstep( 0.30, 0.72, stk * 0.65 + stk2 * 0.35 );",
-      // ---- foam coverage (2026-09-27 WATER PASS)
-      /* The last pass read as a grey mountain range with snow on it: a matte
-         body streaked with vertical gullies (tongues, runs, lace, streaked
-         normals) under a uniform fluffy white cap. Tohoku footage says the
-         opposite: the FACE is dark, clean and GLOSSY, the white water is a
-         ragged churn at the LIP and an explosion at the FOOT where the water
-         hits land, and the only light band on the face is the thinning water
-         just under the lip. So: no face streaks at all, a narrow torn lip,
-         a violent base. */
-      "  float jag = fbm( vec2( x * 0.05 - T * 0.02, 3.7 ), 0.4 );",
-      "  float jag2 = fbm( vec2( x * 0.19 + T * 0.05, 8.1 ), fine );",
-      "  float edge = mix( 0.92, 0.86, tb ) - ( jag - 0.5 ) * 0.10 - ( jag2 - 0.5 ) * 0.06 - 0.03 * uCurlN;",
-      "  float rollF = smoothstep( edge - 0.015, edge + 0.04, up ) * smoothstep( 0.2, 0.7, side ) * ( 1.0 - sk );",
-      "  float backF = ( 1.0 - side ) * smoothstep( 0.86, 0.98, up + ( nB - 0.5 ) * 0.2 );",
-      // the foot: whitewater climbing the lower wall where it hits the land
-      "  float footTop = 0.10 + 0.12 * tb + ( jag2 - 0.5 ) * 0.10 + ( jag - 0.5 ) * 0.08;",
-      "  float footF = side * ( 1.0 - sk ) * ( 1.0 - smoothstep( footTop - 0.03, footTop + 0.04, up ) );",
-      "  float skirtF = sk * smoothstep( 0.30 - 0.14 * tb, 0.58, nB * 0.6 + cA.x * 0.4 ) * ( 1.0 - smoothstep( 0.35, 1.0, sdn ) );",
-      "  float foam = max( max( rollF, backF ), max( footF, skirtF ) );",
-      /* HOLES: churn is torn, never a blanket. Dark water shows through
-         between the boils, most at the ragged margins of each band. */
-      "  float hole = 1.0 - smoothstep( 0.20 + 0.08 * tb, 0.42 + 0.08 * tb, cA.x * 0.55 + nB * 0.45 );",
-      "  foam *= 1.0 - hole * mix( 0.85, 0.45, rollF );",
-      // ...and combed into flow streaks everywhere but the very top of the churn
-      "  float core = smoothstep( edge + 0.02, edge + 0.10, up ) * ( 1.0 - sk );",
-      /* THE WHITE LINE. Far out (or while the face is still low) the churn is
-         sub-pixel and what the eye sees is a bright white line on the sea.
-         (DECLARED HERE, before its first use. From 2026-09-28 to 2026-10-20
-         the line below read `far` two lines before this declaration: an
-         undeclared identifier is a GLSL compile error, so the whole bore
-         face failed to link and was never drawn. The tsunami was its spray
-         sprites and the flat wake shreds with no wave under them, which is
-         the "white part at the top" the owner kept seeing.) */
-      "  float far = max( smoothstep( 280.0, 900.0, dist ), 1.0 - smoothstep( 3.5, 9.0, uH ) );",
-      "  foam *= mix( mix( 0.22 + 0.78 * streak, 1.0, core * 0.55 ), 1.0, far );",
-      "  foam = clamp( foam * ( 0.85 + 0.30 * uFoam ), 0.0, 1.0 );",
-      "  foam = mix( foam, max( foam, smoothstep( 0.40, 0.75, up + 0.25 * side ) * ( 1.0 - sk ) ), far );",
+      // ---- foam coverage: ragged multi-lobed breaking avalanche, lacy face webs,
+      // violent boiling toe — NEVER a smooth white frosting tube!
+      "  float jag = fbm( vec2( x * 0.042 - T * 0.04, 3.7 ), 0.5 );",
+      "  float jag2 = fbm( vec2( x * 0.17 + T * 0.08, 8.1 ), fine );",
+      // uneven cascading foam tongues plunging down the upper concave wall
+      "  float spillLobe = smoothstep( 0.42, 0.84, fbm( vec2( x * 0.052 + jag * 1.3, fall * 0.025 + 1.4 ), 0.5 ) );",
+      "  float edge = mix( 0.92, 0.80, tb ) - ( jag - 0.5 ) * 0.16 - ( jag2 - 0.5 ) * 0.10 - 0.15 * spillLobe * ( 0.45 + 0.55 * uCurlN );",
+      "  float rollF = smoothstep( edge - 0.025, edge + 0.075, up ) * smoothstep( 0.18, 0.68, side ) * ( 1.0 - sk );",
+      // tear dramatic gaps and frothy fingers into the upper lip so it never reads as a solid white tube
+      "  float lipBreak = smoothstep( 0.32, 0.76, nB * 0.55 + cA.x * 0.45 + 0.10 * spillLobe );",
+      "  rollF *= mix( 0.34, 1.0, lipBreak );",
+      // torn lacy foam tendrils sucked partway up the steep concave face (real breaking ocean waves)
+      "  float webN = fbm( vec2( x * 0.20 + nA * 1.8, ( arc + T * uRollV * 0.55 ) * 0.16 ), fine );",
+      "  float webN2 = mix( 0.5, vn( vec2( x * 0.62 - nB * 1.4, ( arc + T * uRollV * 0.9 ) * 0.48 ) ), fine );",
+      "  float faceLace = side * ( 1.0 - sk ) * smoothstep( 0.16, 0.82, up ) * smoothstep( 0.60, 0.86, webN * 0.62 + webN2 * 0.38 ) * ( 0.45 + 0.45 * tb );",
+      "  float backF = ( 1.0 - side ) * smoothstep( 0.84, 0.98, up + ( nB - 0.5 ) * 0.24 - spillLobe * 0.06 );",
+      // the foot: turbulent whitewater boiling up the lower wall & spreading over the skirt
+      "  float footTop = 0.12 + 0.15 * tb + ( jag2 - 0.5 ) * 0.12 + ( jag - 0.5 ) * 0.10;",
+      "  float footF = side * ( 1.0 - sk ) * ( 1.0 - smoothstep( footTop - 0.04, footTop + 0.06, up ) );",
+      "  float skirtF = sk * smoothstep( 0.24 - 0.14 * tb, 0.56, nB * 0.55 + cA.x * 0.45 ) * ( 1.0 - smoothstep( 0.30, 1.0, sdn ) );",
+      "  float foam = max( max( rollF, max( backF, faceLace * 0.68 ) ), max( footF, skirtF ) );",
+      // HOLES & TEARS: churn is ragged and aerated, letting dark translucent water gleam through
+      "  float hole = 1.0 - smoothstep( 0.18 + 0.07 * tb, 0.44 + 0.08 * tb, cA.x * 0.55 + nB * 0.45 );",
+      "  foam *= 1.0 - hole * mix( 0.82, 0.38, rollF );",
+      "  float core = smoothstep( edge + 0.03, edge + 0.12, up ) * ( 1.0 - sk );",
+      // FAR HORIZON WAVE (drawdown / shoreline / seaturns): keep the MASSIVE DARK OCEAN
+      // BODY clearly readable under an uneven, sparkling, broken whitewater crest line —
+      // NEVER turn the whole wave into a solid white plastic tube!
+      "  float far = max( smoothstep( 260.0, 880.0, dist ), 1.0 - smoothstep( 4.0, 9.5, uH ) );",
+      "  foam *= mix( mix( 0.26 + 0.74 * streak, 1.0, core * 0.60 ), 1.0, far * 0.65 );",
+      "  foam = clamp( foam * ( 0.88 + 0.28 * uFoam ), 0.0, 1.0 );",
+      "  float farCrest = smoothstep( 0.76 - jag * 0.12, 0.94, up + 0.12 * side ) * ( 1.0 - sk ) * ( 0.62 + 0.38 * jag2 );",
+      "  float farToe = sk * ( 1.0 - smoothstep( 0.0, 0.55, sdn ) ) * ( 0.35 + 0.45 * jag );",
+      "  foam = mix( foam, max( foam * 0.75, max( farCrest, farToe * 0.55 ) ), far );",
       // ---- normal
       "  vec3 nrm = normalize( vNrm );",
       "  if ( dot( nrm, V ) < 0.0 ) nrm = -nrm;",
@@ -3168,33 +3220,47 @@
       "  float tl = length( Tt );",
       "  Tt = tl > 0.08 ? Tt / tl : vec3( 1.0, 0.0, 0.0 );",
       "  vec3 Bt = cross( nrm, Tt );",
-      /* RIPPLES ON THE FACE: wide, low, slightly slanted swells climbing the
-         wall (a bore's face is being fed from below), the slope taken by
-         finite differences so every crest of every ripple catches the sky. */
-      "  vec2 rq = vec2( x * 0.24 + arc * 0.03, arc * 0.36 + T * uRollV * 0.40 );",
+      // glossy curved ribs being sucked UP the concave wave face
+      "  vec2 rq = vec2( x * 0.22 + arc * 0.03, arc * 0.34 + T * uRollV * 0.42 );",
       "  float r0 = fbm( rq, fine ), rx = fbm( rq + vec2( 0.35, 0.0 ), fine ), ry = fbm( rq + vec2( 0.0, 0.35 ), fine );",
-      "  vec2 rq2 = vec2( x * 0.80 - arc * 0.08, arc * 1.15 + T * uRollV * 1.0 ) + 17.0;",
+      "  vec2 rq2 = vec2( x * 0.75 - arc * 0.06, arc * 1.05 + T * uRollV * 1.1 ) + 17.0;",
       "  float s0 = vn( rq2 ), sx = vn( rq2 + vec2( 0.3, 0.0 ) ), sy = vn( rq2 + vec2( 0.0, 0.3 ) );",
-      "  vec2 gW = ( vec2( rx - r0, ry - r0 ) * 3.2 + vec2( sx - s0, sy - s0 ) * 1.6 * fine ) * mix( 1.0, 0.35, smoothstep( 0.4, 0.9, 1.0 - dot( nrm, V ) ) );",
-      "  vec2 gA = cA.yz * 3.0, gB = cB.yz * 3.0;",
+      "  vec2 gW = ( vec2( rx - r0, ry - r0 ) * 3.8 + vec2( sx - s0, sy - s0 ) * 1.9 * fine ) * mix( 1.0, 0.42, smoothstep( 0.4, 0.9, 1.0 - dot( nrm, V ) ) );",
+      "  vec2 gA = cA.yz * 3.2, gB = cB.yz * 3.2;",
       "  vec2 g = ( gA * 0.55 + gB * 0.35 * fine ) * foam + gW * ( 1.0 - foam );",
-      "  vec3 N = normalize( nrm - ( Tt * g.x + Bt * g.y ) * 0.45 * ( 1.0 - far * 0.7 ) );",
+      "  vec3 N = normalize( nrm - ( Tt * g.x + Bt * g.y ) * 0.48 * ( 1.0 - far * 0.65 ) );",
       "  float ndl = max( dot( N, uSunDir ), 0.0 );",
-      /* ONE WATER. The face is the sea standing up, shaded by the sea's own
-         function: the same body (deep, opaque behind it), the same sky in its
-         Fresnel, the same sun lobe, the same foam look in the face's own
-         coordinates, and the mud it scoured as turbidity. What is its own is
-         the light through the thin water under the lip and in the curl. */
-      "  float band = side * ( 1.0 - sk ) * smoothstep( edge - 0.34, edge - 0.03, up ) * ( 1.0 - smoothstep( edge - 0.01, edge + 0.05, up ) );",
-      "  float underC = side * ( 1.0 - sk ) * smoothstep( 0.55, 0.85, up ) * ( 1.0 - smoothstep( -0.55, 0.05, N.y ) );",
-      "  float thinL = max( underC, band * 0.6 ) * ( 0.8 + 0.4 * r0 );",
-      "  float mssF = 0.006 + 0.03 * roll * ( 1.0 - foam ) + 0.02 * far;",
-      "  vec4 shF = cbzWaterShade( vWPos, vec2( x, fall ) * 0.55, N, V, mssF, 30.0, tb, foam, thinL * 3.0, 0.0, fpw, T );",
+      /* ONE WATER + LUMINOUS OCEAN BARREL SUBSURFACE SCATTERING:
+         A towering ocean wall is NOT black cardboard. Light passing through the
+         thin upper half and hollow curling barrel illuminates the water with rich
+         deep sapphire-emerald-turquoise glow (shifting to murky dark jade/ochre as
+         shelf sediment builds), while the deep concave undercut under the lip sits
+         in dramatic barrel shadow so the sunlit overhanging crest POPS in 3D! */
+      "  float band = side * ( 1.0 - sk ) * smoothstep( 0.44, 0.88, up ) * ( 1.0 - smoothstep( 0.92, 1.0, up ) );",
+      "  float underC = side * ( 1.0 - sk ) * smoothstep( 0.50, 0.88, up ) * ( 1.0 - smoothstep( -0.65, 0.25, N.y ) );",
+      "  float thinL = max( underC * 1.25, band * 0.85 ) * ( 0.78 + 0.44 * r0 );",
+      "  float mssF = 0.004 + 0.024 * roll * ( 1.0 - foam ) + 0.015 * far;",
+      "  vec4 shF = cbzWaterShade( vWPos, vec2( x, fall ) * 0.55, N, V, mssF, 30.0, tb, foam, thinL * 3.4, 0.0, fpw, T );",
       "  vec3 col = shF.rgb;",
-      // ---- alpha: the back tail melts into the sea, the skirt is patches, the ends dissolve
-      "  float a = mix( smoothstep( 0.0, 0.14, up ), 1.0, side );",
-      "  a *= mix( 1.0, clamp( skirtF * 1.3 + 0.18 * ( 1.0 - smoothstep( 0.0, 0.9, sdn ) ), 0.0, 1.0 ), sk );",
-      "  a *= 1.0 - smoothstep( 0.88, 1.0, abs( x ) / uHalfW );",
+      // Deep emerald-aquamarine SSS glow through the thin curling wall (visible from ALL angles,
+      // brightest when clean in open sea, darkening to murky olive-jade as turbidity climbs)
+      "  float sssMask = ( 1.0 - foam * 0.82 ) * ( 1.0 - sk ) * ( 1.0 - far * 0.55 );",
+      "  float sssUp = smoothstep( 0.26, 0.86, up ) * mix( 0.45, 1.0, side );",
+      "  float sunThru = 0.42 + 0.58 * clamp( dot( -V, normalize( uSunDir + vec3( 0.0, 0.35, 0.0 ) ) ) * 0.5 + 0.5, 0.0, 1.0 );",
+      "  vec3 sssOcean = mix( vec3( 0.015, 0.14, 0.18 ), vec3( 0.04, 0.34, 0.32 ), smoothstep( 0.45, 0.88, up ) );",
+      "  vec3 sssTurb  = vec3( 0.055, 0.068, 0.048 );",
+      "  vec3 sssCol = mix( sssOcean, sssTurb, smoothstep( 0.12, 0.82, tb ) );",
+      "  vec3 sssLit = uSkyAmb * 0.85 + uKeyRad * ( 0.65 * sunThru );",
+      "  col += sssCol * sssLit * sssUp * sssMask * ( 0.65 + 0.65 * thinL ) * ( 0.55 + 0.65 * uCurlN );",
+      // Dramatic barrel-cavity self-shadow tucked right beneath the overhanging plunging lip
+      "  float cavity = side * ( 1.0 - sk ) * smoothstep( 0.25, 0.65, up ) * ( 1.0 - smoothstep( 0.72, 0.90, up ) ) * uCurlN * ( 1.0 - far );",
+      "  col *= mix( 1.0, 0.64, cavity * ( 1.0 - foam * 0.5 ) );",
+      // Brighten aerated lip crest slightly where sunlit foam catches grazing light
+      "  col += vec3( 0.06, 0.07, 0.075 ) * rollF * foam * ( 0.4 + 0.6 * ndl ) * ( 1.0 - 0.5 * tb );",
+      // ---- alpha: the back tail melts smoothly into the sea, the skirt is organic froth, the ends dissolve
+      "  float a = mix( smoothstep( 0.0, 0.18, up ), 1.0, side );",
+      "  a *= mix( 1.0, clamp( skirtF * 1.35 + 0.22 * ( 1.0 - smoothstep( 0.0, 0.92, sdn ) ), 0.0, 1.0 ), sk );",
+      "  a *= 1.0 - smoothstep( 0.82, 1.0, abs( x ) / uHalfW );",
       // the crash hand-off: the wave comes down and the bore takes over
       "  a *= uFade;",
       "  if ( a < 0.02 ) discard;",
@@ -3286,71 +3352,61 @@
       "  float tt = life * L;",
       "  float sh = sqrt( max( 0.15, uHs ) );",
       "  vec3 p = position * vec3( 1.0, uHs, uHs );",
-      "  p.x += ( fract( sin( gen * 12.9898 + s.z * 78.233 ) * 43758.5453 ) - 0.5 ) * 4.0;",
-      "  p.z += uCurl * 8.0 * uHs * 0.8;",
+      "  p.x += ( fract( sin( gen * 12.9898 + s.z * 78.233 ) * 43758.5453 ) - 0.5 ) * 4.5;",
+      // match the wave's organic lateral front curve + barrel overhang throw
+      "  p.z -= sin( p.x * 0.017 ) * 3.8 + sin( p.x * 0.043 + 1.7 ) * 1.8;",
+      "  p.z += uCurl * 9.8 * uHs * 0.86;",
       "  float size, a;",
       "  float ground = 1.0;",
       "  if ( kd > 2.5 ) {",
-      /* THE FOOT BURST: where the wall's base slams into the land it
-         explodes UP, a boiling white column thrown forward onto the street.
-         Born on the water at the toe, launched to 15-55% of the wall. */
-      "    float hmax = uH * ( 0.15 + 0.40 * s.w * s.w );",
-      "    float g = 7.0;",
+      /* THE FOOT BURST: ragged vertical erupting whitewater fans at the toe,
+         blending naturally into the boiling skirt — never smooth white puffs. */
+      "    float hmax = uH * ( 0.14 + 0.38 * s.w * s.w );",
+      "    float g = 8.4;",
       "    float vy = sqrt( 2.0 * g * hmax );",
-      "    p.y = uSeaLocal + 0.5 + max( 0.0, vy * tt - 0.5 * g * tt * tt );",
-      "    p.z = position.z * uHs + ( 2.8 + 1.5 * s.z ) * uH / 34.0 + ( 1.5 + 3.5 * s.z ) * tt;",
-      "    p.x += ( s.y - 0.5 ) * 3.0 * tt;",
-      "    size = ( 4.0 + 9.0 * s.z ) * ( 0.4 + 0.6 * uHs ) * ( 0.5 + 1.3 * life );",
-      "    a = 0.62 * smoothstep( 0.0, 0.1, life ) * pow( 1.0 - life, 1.1 );",
+      "    p.y = uSeaLocal + 0.25 + max( 0.0, vy * tt - 0.5 * g * tt * tt );",
+      "    p.z = position.z * uHs - ( sin( p.x * 0.017 ) * 3.8 + sin( p.x * 0.043 + 1.7 ) * 1.8 ) + ( 3.4 + 2.4 * s.z ) * uH / 34.0 + ( 2.2 + 4.4 * s.z ) * tt;",
+      "    p.x += ( s.y - 0.5 ) * 3.2 * tt;",
+      "    size = ( 1.8 + 3.0 * s.z ) * ( 0.4 + 0.6 * uHs ) * ( 0.55 + 1.0 * life );",
+      "    a = 0.34 * smoothstep( 0.24, 0.70, uTurbid ) * smoothstep( 0.0, 0.12, life ) * pow( 1.0 - life, 1.4 );",
       "    ground = 0.0;",
       "  } else if ( kd > 1.5 ) {",
-      /* the veil: a churning cloud ON the roller, not behind it. s.w is how
-         far down the front a puff is born (0 = the lip, 1 = 12% down the
-         wall); the deep ones sit out in front of the face and tumble down
-         with the roll, the high ones lift off the lip and blow back. */
+      /* LIP SHREDDERS: wispy spray & foam wisps torn directly off the crest */
       "    float dn = s.w;",
-      "    p.y += -uH * 0.12 * dn + ( 0.25 + 1.0 * ( 1.0 - dn ) ) * sh * tt - dn * 1.3 * sh * tt - 1.2 * tt * tt;",
-      "    p.z += ( 1.4 + 2.6 * dn + 2.0 * s.z ) * uH / 34.0 - uWind * 0.30 * ( 1.0 - dn ) * tt;",
-      "    p.x += ( s.y - 0.5 ) * 1.2 * tt;",
-      "    size = ( 6.0 + 10.0 * s.z ) * ( 0.35 + 0.65 * uHs ) * ( 0.75 + 0.7 * life );",
-      "    a = 0.22 * ( 1.0 - 0.5 * dn ) * sin( 3.14159 * life );",
+      "    p.y += -uH * 0.08 * dn + ( 0.35 + 1.1 * ( 1.0 - dn ) ) * sh * tt - dn * 1.7 * sh * tt - 1.6 * tt * tt;",
+      "    p.z += ( 0.8 + 1.6 * dn + 1.3 * s.z ) * uH / 34.0 - uWind * 0.65 * ( 1.0 - dn ) * tt;",
+      "    p.x += ( s.y - 0.5 ) * 1.4 * tt;",
+      "    size = ( 2.8 + 4.6 * s.z ) * ( 0.35 + 0.65 * uHs ) * ( 0.7 + 0.7 * life );",
+      "    a = 0.17 * ( 1.0 - 0.45 * dn ) * sin( 3.14159 * life );",
       "  } else if ( kd > 0.5 ) {",
-      "    p.y += uH * 0.03 + ( 1.0 + 2.6 * s.w ) * sh * tt - 2.4 * tt * tt;",
-      "    p.z -= uWind * ( 0.9 * tt + 0.10 * tt * tt );",
-      "    p.x += ( s.z - 0.5 ) * 1.6 * tt;",
-      "    size = ( 7.0 + 10.0 * s.z ) * ( 0.4 + 0.6 * uHs ) * ( 1.0 + 1.4 * life );",
-      "    a = 0.30 * sin( 3.14159 * life );",
+      /* SPINDRIFT PLUMES: tight wind-sheared mist streaming right off the lip (no high floating polka dots) */
+      "    p.y += uH * 0.01 + ( 0.6 + 1.7 * s.w ) * sh * tt - 2.6 * tt * tt;",
+      "    p.z -= uWind * ( 1.35 * tt + 0.14 * tt * tt );",
+      "    p.x += ( s.z - 0.5 ) * 1.8 * tt;",
+      "    size = ( 3.4 + 5.2 * s.z ) * ( 0.4 + 0.6 * uHs ) * ( 0.8 + 1.2 * life );",
+      "    a = 0.18 * sin( 3.14159 * life );",
       "  } else {",
-      "    float vy = ( 2.5 + 7.0 * s.w ) * sh;",
-      "    p.y += vy * tt - 3.4 * tt * tt;",
-      "    p.z += ( 0.8 + 2.2 * s.z ) * tt - uWind * 0.6 * tt * tt;",
-      "    p.x += ( s.z - 0.5 ) * 2.0 * tt;",
-      "    size = ( 0.6 + 1.3 * s.y ) * ( 0.6 + 0.4 * uHs ) * ( 1.0 + 1.5 * life );",
-      "    a = 0.50 * smoothstep( 0.0, 0.08, life ) * pow( 1.0 - life, 1.3 );",
+      /* CRISP SPRAY DROPLETS & JETS whipped off the breaking lip */
+      "    float vy = ( 2.4 + 6.4 * s.w ) * sh;",
+      "    p.y += vy * tt - 4.8 * tt * tt;",
+      "    p.z += ( 1.0 + 2.6 * s.z ) * tt - uWind * 0.85 * tt * tt;",
+      "    p.x += ( s.z - 0.5 ) * 2.2 * tt;",
+      "    size = ( 0.55 + 1.35 * s.y ) * ( 0.55 + 0.45 * uHs ) * ( 0.85 + 1.2 * life );",
+      "    a = 0.56 * smoothstep( 0.0, 0.06, life ) * pow( 1.0 - life, 1.4 );",
       "  }",
       // no crest to tear where the wave has tapered into the sea
       "  a *= uSpray * mix( 1.0, smoothstep( 0.25, 0.6, position.y / max( 0.001, uH / uHs ) ), ground );",
-      /* SPRAY IS AIR AND WATER, NOT A DUST CLOUD (2026-10-20). Seen from
-         the sea behind the bore, 400-odd mist puffs at 0.66 alpha in the full
-         mud colour laid a tan band over the whole island: the "brown haze"
-         that hid the wave. Torn-off spray of a filthy wave is still pale
-         (the droplets scatter white); it takes only part of the mud, and the
-         mist is thinner. */
-      "  vec3 c = mix( uClean, uMud, smoothstep( 0.0, 0.7, uTurbid ) * mix( 0.12, 0.45, step( 2.5, kd ) ) ) * ( 0.9 + 0.1 * s.y );",
-      // spray scatters light from everywhere: the key and the whole sky
-      "  vec3 lit = uSkyCol * 0.9 + uSunCol * 0.85;",
+      "  vec3 c = mix( uClean, uMud, smoothstep( 0.0, 0.75, uTurbid ) * mix( 0.10, 0.40, step( 2.5, kd ) ) ) * ( 0.92 + 0.08 * s.y );",
+      "  vec3 lit = uSkyCol * 0.92 + uSunCol * 0.90;",
       "  vCol = vec4( c * lit, a * uFade );",
       "  vec4 mvPosition = modelViewMatrix * vec4( p, 1.0 );",
       "  float dz = -mvPosition.z;",
-      // a puff that reaches the lens fades instead of filling the frame
       "  vCol.a *= smoothstep( 1.5, 9.0, dz );",
       "  vPuff = vec3( s.z * 17.0 + gen * 3.1, s.w, kd );",
       "  gl_Position = projectionMatrix * mvPosition;",
-      // a droplet smaller than a couple of pixels is a white dot, not spray:
-      // it fades out instead of being clamped up to a one-pixel speck
       "  float psz = size * projectionMatrix[1][1] * uScale / max( 0.5, dz );",
-      "  vCol.a *= smoothstep( 1.2, 3.5, psz );",
-      "  gl_PointSize = vCol.a > 0.003 ? clamp( psz, 1.0, 420.0 ) : 0.0;",
+      "  vCol.a *= smoothstep( 1.1, 3.2, psz );",
+      "  gl_PointSize = vCol.a > 0.003 ? clamp( psz, 1.0, 260.0 ) : 0.0;",
       "  #include <fog_vertex>",
       "}",
     ].join("\n");
@@ -3363,14 +3419,25 @@
       "  vec2 c = gl_PointCoord * 2.0 - 1.0;",
       "  float d = dot( c, c );",
       "  if ( d > 1.0 ) discard;",
-      "  float a = vCol.a * ( 1.0 - d ) * ( 1.0 - d );",
-      // the big puffs are lumpy, not discs: a cheap two-octave billow inside the falloff
-      "  if ( vPuff.z > 0.5 ) {",
-      "    vec2 q = gl_PointCoord * 2.6 + vec2( vPuff.x, vPuff.x * 0.7 );",
-      "    float n = vn( q ) * 0.65 + vn( q * 2.3 + 4.1 ) * 0.35;",
-      "    a *= smoothstep( 0.15, 0.85, n + 0.35 * ( 1.0 - d ) );",
-      "  }",
-      "  gl_FragColor = vec4( vCol.rgb, a );",
+      // SHREDDED SEA SPRAY, NEVER POLKA-DOT DISCS: wind-sheared anisotropic
+      // multi-octave noise eats deep ragged holes & spray filaments into every sprite
+      "  float ang = vPuff.x * 0.73;",
+      "  float ca = cos( ang ), sa = sin( ang );",
+      "  vec2 rc = vec2( ca * c.x - sa * c.y, sa * c.x + ca * c.y );",
+      // droplets & spindrift shear along a streaked axis; foot bursts boil
+      "  vec2 sq = vPuff.z > 2.5 ? rc * 2.4 : ( vPuff.z < 0.5 ? vec2( rc.x * 1.9, rc.y * 3.6 ) : vec2( rc.x * 1.6, rc.y * 2.8 ) );",
+      "  vec2 q = sq + vec2( vPuff.x, vPuff.x * 0.67 );",
+      "  float n1 = vn( q ), n2 = vn( q * 2.3 + vec2( 4.1, 1.9 ) ), n3 = vn( q * 5.1 - vec2( 2.3, 6.7 ) );",
+      "  float n = n1 * 0.50 + n2 * 0.32 + n3 * 0.18;",
+      "  float falloff = ( 1.0 - d ) * ( 1.0 - d );",
+      "  float shred = vPuff.z < 0.5",
+      "    ? smoothstep( 0.24, 0.72, n + 0.32 * ( 1.0 - d ) ) * smoothstep( 0.12, 0.55, n2 * 0.5 + n3 * 0.5 + 0.25 * ( 1.0 - d ) )",
+      "    : smoothstep( 0.28, 0.78, n + 0.26 * ( 1.0 - d ) );",
+      "  float a = vCol.a * falloff * shred;",
+      "  if ( a < 0.005 ) discard;",
+      // subtle internal light/shadow relief inside spray clumps (bright top, cooler underside)
+      "  float shade = 0.80 + 0.28 * n1 - 0.12 * c.y;",
+      "  gl_FragColor = vec4( vCol.rgb * shade, a );",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
       "  #include <fog_fragment>",
@@ -3648,8 +3715,15 @@
     const e = waterEvent;
     const L = e && e.lee && e.lee.on ? e.lee : null;
     if (!e || (!(e.aheadDrop > 0.001) && !L)) return 0;
-    const fd = (x - (+e.cx || 0)) * (+e.dx || 0) + (z - (+e.cz || 0)) * (+e.dz || 0) - (Number.isFinite(e.frontS) ? +e.frontS : -1e9);
-    let k = (fd + 1) / 8; k = k < 0 ? 0 : k > 1 ? 1 : k;
+    const dx = +e.dx || 0, dz = +e.dz || 0;
+    const rx = x - (+e.cx || 0), rz = z - (+e.cz || 0);
+    const lat = -rx * dz + rz * dx;
+    const wob = Math.sin(lat * 0.017) * 3.8 + Math.sin(lat * 0.043 + 1.7) * 1.8;
+    const fd = rx * dx + rz * dz - (Number.isFinite(e.frontS) ? +e.frontS : -1e9) + wob;
+    const al = Math.abs(lat);
+    const rt = al <= 280 ? 0 : al >= 620 ? 1 : (al - 280) / 340;
+    const ramp = 12 + 70 * rt * rt * (3 - 2 * rt);
+    let k = (fd + 2) / ramp; k = k < 0 ? 0 : k > 1 ? 1 : k;
     k = k * k * (3 - 2 * k);
     let d = Math.max(0, +e.aheadDrop || 0) * k;
     if (L) d += leeShadow(e, L, x, z) * ((+L.b || 0) + ((+L.a || 0) - (+L.b || 0)) * k);

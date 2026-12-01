@@ -1519,7 +1519,20 @@
     P.driving = false; P._aircraft = null;
     if (craft && craft.group && craft.group.userData && craft.group.userData.pilot) craft.group.userData.pilot.visible = false;
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = true;
-    // ejecting from a still-HOT stolen jet loses it (you didn't keep it)
+    // ejecting from a still-HOT stolen craft: if parked inside ANY owned hangar,
+    // keep & store it permanently (GTA rule) instead of impounding it!
+    if (craft && craft.hot && hangarKeepHit(craft.pos.x, craft.pos.z)) {
+      craft.hot = false;
+      if (craft.sourceRec) { craft.sourceRec.hot = false; craft.sourceRec.owned = true; craft.sourceRec.reboard = true; }
+      if (craft.sourceRec && craft.sourceRec.unitId === "f35") { g.cityOwnsJet = true; _lastJetFlag = true; }
+      if (CBZ.cityClearWanted) CBZ.cityClearWanted();
+      else if (CBZ.city && CBZ.city.clearWanted) CBZ.city.clearWanted();
+      if (CBZ.cityStorage && CBZ.cityStorage.captureCraft) {
+        try { CBZ.cityStorage.captureCraft(craft); } catch (e) {}
+      }
+      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
+    }
     if (craft && craft.hot) {
       if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = !P.dead;
       let px = craft.pos.x, pz = craft.pos.z;
@@ -1547,6 +1560,19 @@
       const udX = craft.group && craft.group.userData;
       if (udX && udX.gear) udX.gear.visible = true;         // parked = gear down
       powerJetPlumes(udX, 0, 0);                            // engines back to cold
+      // If this craft came from a boardable world/stored record, keep it right
+      // where you parked it so you can re-board and fly it again (and if parked
+      // inside an owned hangar, persist it in storage.js!).
+      if (craft.sourceRec) {
+        const sr = craft.sourceRec;
+        sr.taken = false;
+        sr.reboard = true;
+        sr.heading = craft.heading;
+        if (sr.pos && sr.pos !== craft.group.position) sr.pos.copy(craft.group.position);
+      }
+      if (hangarKeepHit(craft.pos.x, craft.pos.z) && CBZ.cityStorage && CBZ.cityStorage.captureCraft) {
+        try { CBZ.cityStorage.captureCraft(craft); } catch (e) {}
+      }
       const ox = Math.sin(craft.heading) * 2.2, oz = Math.cos(craft.heading) * 2.2;
       const ex = craft.pos.x + ox, ez = craft.pos.z + oz;
       // ON what the skids stand on: the roof / deck / ground at the door
@@ -2558,18 +2584,25 @@
     // crashCraft already ran exitAircraft, so the pilot owns the transform
     if (craft.destroyed || !P._aircraft) return;
     tickDamageSmoke(craft, dt);
-    // ---- KEEP-GATE: land a HOT stolen F-22 inside a hangar you OWN, slow, and
-    // it becomes permanently yours. This is the only way to keep the trophy.
-    if (craft.hot && (!craft.fromProp || keepableFromBase(craft)) && craft.kind === "jet" && craft.speed < 16 && hangarKeepHit(craft.pos.x, craft.pos.z)) {
-      if (craft.fromProp) adoptFromBase(craft);
+    // ---- KEEP-GATE: land ANY stolen/borrowed plane or helicopter inside ANY
+    // hangar you OWN (airport hangar, built compound hangar, or Spire deck
+    // hangar), slow, and it becomes permanently yours & stored there!
+    if (craft.hot && craft.speed < 18 && hangarKeepHit(craft.pos.x, craft.pos.z)) {
+      const rec = craft.sourceRec;
+      const isF35 = !!(rec && rec.unitId === "f35") || (!craft.fromProp && craft.kind === "jet");
+      if (craft.fromProp && keepableFromBase(craft)) adoptFromBase(craft);
       craft.hot = false;
-      g.cityOwnsJet = true;
-      _lastJetFlag = true;
+      if (rec) { rec.hot = false; rec.owned = true; rec.reboard = true; }
+      if (isF35) { g.cityOwnsJet = true; _lastJetFlag = true; }
       if (CBZ.cityClearWanted) CBZ.cityClearWanted();
       else if (CBZ.city && CBZ.city.clearWanted) CBZ.city.clearWanted();
-      if (campaignActive()) aircraftNote("The F-35 is yours.", 2.8, "Flight Ops");
-      else if (CBZ.city && CBZ.city.big) CBZ.city.big("THE F-35 IS YOURS");
-      if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(60);
+      const label = (rec && rec.model && rec.model.name) || craft.label || (isF35 ? "F-35A" : "Aircraft");
+      if (CBZ.cityStorage && CBZ.cityStorage.captureCraft) {
+        try { CBZ.cityStorage.captureCraft(craft); } catch (e) {}
+      }
+      if (campaignActive()) aircraftNote(label + " is yours.", 2.8, "Flight Ops");
+      else if (CBZ.city && CBZ.city.big) CBZ.city.big("STORED " + label.toUpperCase());
+      if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(isF35 ? 60 : 25);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
     }

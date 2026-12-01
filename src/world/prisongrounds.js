@@ -52,7 +52,47 @@
   const OUT = W.wings || { x0: -124, x1: 124, z0: -116, z1: 128 };
   const N = W.northYard, S = W.southBlock;
   const VG = CBZ.prisonVehicleGate || { x0: 92, x1: 112, z: OUT.z0 };
-  const fence = K.fence, ground = K.ground, paint = K.paint, stat = K.stat, mast = K.floodMast;
+  const fence = K.fence, paint = K.paint, stat = K.stat, mast = K.floodMast;
+  // Lazy-backed ground patches so off-screen yards/courts/gravel hold zero 512x512
+  // canvases in RAM at boot while sharing default asphalt with world/ground.js.
+  function ground(x, z, w, d, kind, o) {
+    o = o || {};
+    const kinds = { asphalt: ["#4e5257", "#474b50"], turf: ["#6f8a4a", "#5d7a3e"], concrete: ["#8e908b", "#858782"], gravel: ["#8a857a", "#7d786e"], track: ["#8a4d3d", "#7a4335"] };
+    const gk = kind === "turf" ? "yard-grass" : kind === "track" || kind === "gravel" ? "asphalt" : kind;
+    const ab = kinds[kind] || kinds.concrete;
+    const a = o.a || ab[0], b = o.b || ab[1], srgb = kind !== "turf";
+    if (!CBZ.lazyBaked || !CBZ.prisonGroundTex || (gk === "asphalt" && a === "#4e5257" && b === "#474b50" && srgb)) {
+      return K.ground(x, z, w, d, kind, o);
+    }
+    const cache = CBZ._lazyGroundTex || (CBZ._lazyGroundTex = new Map());
+    const key = gk + "|" + a + "|" + b + "|" + (srgb ? "s" : "l");
+    let tex = cache.get(key);
+    if (!tex) {
+      const sz = gk === "concrete" || gk === "field-grass" ? 256 : 512;
+      tex = CBZ.lazyBaked(sz, sz, function () {
+        return CBZ.prisonGroundTex(gk, { a: a, b: b, srgb: srgb, repeat: [1, 1] });
+      }, { name: "prison-ground-" + gk });
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = (CBZ.gfxTier && CBZ.gfxTier.aniso != null) ? CBZ.gfxTier.aniso : 2;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex._shared = true;
+      tex._cbzGround = gk;
+      cache.set(key, tex);
+    }
+    const rep = (s) => (s < 6.3 ? s / 6.3 : Math.round(s / 6.3));
+    const y = o.y != null ? o.y : 0.02;
+    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    if (CBZ.groundLayer) CBZ.groundLayer(mat, y);
+    const pg = new THREE.PlaneGeometry(w, d);
+    if (CBZ.groundTile) CBZ.groundTile(pg, tex, rep(w), rep(d)); else tex.repeat.set(rep(w), rep(d));
+    const m = new THREE.Mesh(pg, mat);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
+    m.receiveShadow = true;
+    m.userData.ground = kind;
+    ROOT.add(m);
+    if (o.program && K.program) K.program(o.program, x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+    return m;
+  }
   const galv = K.skin("galv", 0xb4bcc4), concrete = K.skin("concrete", 0xa9adb1), steelDark = K.skin("steel", 0x3a4048);
   const steelWhite = K.skin("steel", 0xe6e7e3), steelGreen = K.skin("steel", 0x3f5a46), glass = K.skin("glass");
   const corrugated = K.skin("corrugated", 0x9aa1a8), roller = K.skin("roller", 0x8d949c), panel = K.skin("panel", 0xb2b9c1);

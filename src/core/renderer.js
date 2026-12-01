@@ -131,11 +131,15 @@
       "  color = CBZ_ACESOut * color;",
       "  color = saturate( color );",
       // --- the grade ---
-      "  color = pow( max( color / " + glslF(PIVOT) + ", vec3( 0.0 ) ), vec3( " + glslF(CONTRAST) + " ) ) * " + glslF(PIVOT) + ";",
+      "  color = pow( max( color / " + glslF(PIVOT) + ", vec3( 1e-5 ) ), vec3( " + glslF(CONTRAST) + " ) ) * " + glslF(PIVOT) + ";",
       "  float cbzLum = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );",
       "  color = mix( vec3( cbzLum ), color, " + glslF(SAT) + " );",
       "  color = color * vec3( " + GAIN.map(function (v) { return glslF(v); }).join(", ") + " )",
       "        + vec3( " + LIFT.map(function (v) { return glslF(v); }).join(", ") + " ) * ( 1.0 - cbzLiftCut );",
+      // 1-LSB interleaved gradient noise dithering (eliminates 8-bit sky/fog banding
+      // without lifting pure black on blackout frames)
+      "  float cbzIgn = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );",
+      "  color += ( cbzIgn - 0.5 ) * ( 1.0 / 255.0 ) * mix( 0.075, 1.0, saturate( cbzLum * 4.0 ) );",
       "  return saturate( color );",
       "}",
     ].join("\n");
@@ -518,9 +522,10 @@
   CBZ.safeBoot = SAFE_BOOT;
   // THE renderer switch (tools/three/entry.js): WebGLRenderer, or the
   // WebGPURenderer behind ?gpu=webgpu
+  const MOBILE = !!CBZ.isMobileDevice;
   const renderer = THREE.createRenderer({
-    antialias: !SAFE_BOOT,           // MSAA — crisp edges on the blocky geometry
-    powerPreference: "high-performance",
+    antialias: !SAFE_BOOT && !(MOBILE && (window.devicePixelRatio || 1) >= 1.75), // skip 4x MSAA on high-DPI mobile (saves 37-140 MB VRAM)
+    powerPreference: MOBILE ? "default" : "high-performance",
     stencil: false,                  // we never use the stencil buffer
   });
   renderer.setSize(innerWidth, innerHeight);
@@ -612,7 +617,7 @@
   if (!WEBGL) { CBZ.setFogAniso = function () {}; CBZ.setFarAir = function () {}; CBZ.setBlackLevel = function () {}; }
   if (WEBGL) (function installFogAniso() {
     const gl = renderer.getContext();
-    let sentA = 0, sentS = 0, sentLen = -1;
+    let sentA = 0, sentS = 0, sentLen = -1, sentLast = null;
     CBZ.setFogAniso = function (aniso, sil) {
       let a = +aniso, b = +sil;
       if (!Number.isFinite(a)) a = 0;
@@ -626,9 +631,14 @@
       b = Math.round(b * 100) / 100;
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
+      const len = list.length;
+      const last = len ? list[len - 1] : null;
       const quiet = (a === 0 && b === 0);
-      if (a === sentA && b === sentS && (quiet || list.length === sentLen)) return;
-      for (let i = 0; i < list.length; i++) {
+      const same = (a === sentA && b === sentS);
+      if (same && (quiet || (len === sentLen && last === sentLast))) return;
+      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
+      let touched = false;
+      for (let i = start; i < len; i++) {
         const p = list[i];
         if (!p || !p.program || !p.getUniforms) continue;
         let m;
@@ -637,9 +647,10 @@
         gl.useProgram(p.program);
         gl.uniform1f(m.cbzUwAniso.addr, a);
         if (m.cbzUwSil) gl.uniform1f(m.cbzUwSil.addr, b);
+        touched = true;
       }
-      try { renderer.state.useProgram(null); } catch (e) {}
-      sentA = a; sentS = b; sentLen = list.length;
+      if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
+      sentA = a; sentS = b; sentLen = len; sentLast = last;
     };
   })();
 
@@ -652,28 +663,32 @@
      it on the next call. */
   if (WEBGL) (function installFarAir() {
     const gl = renderer.getContext();
-    const sent = [0, 0, 0, 0];
+    let sent0 = 0, sent1 = 0, sent2 = 0, sent3 = 0;
     let sentLen = -1, sentLast = null;
     CBZ.setFarAir = function (a, L, d0, d1) {
-      const v = [+a || 0, +L || 0, +d0 || 0, +d1 || 0];
-      if (!(v[1] > 0)) { v[0] = v[1] = v[2] = v[3] = 0; }
+      let v0 = +a || 0, v1 = +L || 0, v2 = +d0 || 0, v3 = +d1 || 0;
+      if (!(v1 > 0)) { v0 = 0; v1 = 0; v2 = 0; v3 = 0; }
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
-      const last = list.length ? list[list.length - 1] : null;
-      const same = v[0] === sent[0] && v[1] === sent[1] && v[2] === sent[2] && v[3] === sent[3];
-      if (same && (v[1] === 0 || (list.length === sentLen && last === sentLast))) return;
-      for (let i = 0; i < list.length; i++) {
+      const len = list.length;
+      const last = len ? list[len - 1] : null;
+      const same = v0 === sent0 && v1 === sent1 && v2 === sent2 && v3 === sent3;
+      if (same && (v1 === 0 || (len === sentLen && last === sentLast))) return;
+      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
+      let touched = false;
+      for (let i = start; i < len; i++) {
         const p = list[i];
         if (!p || !p.program || !p.getUniforms) continue;
         let m;
         try { m = p.getUniforms().map; } catch (e) { continue; }
         if (!m || !m.cbzFarAir) continue;
         gl.useProgram(p.program);
-        gl.uniform4f(m.cbzFarAir.addr, v[0], v[1], v[2], v[3]);
+        gl.uniform4f(m.cbzFarAir.addr, v0, v1, v2, v3);
+        touched = true;
       }
-      try { renderer.state.useProgram(null); } catch (e) {}
-      sent[0] = v[0]; sent[1] = v[1]; sent[2] = v[2]; sent[3] = v[3];
-      sentLen = list.length; sentLast = last;
+      if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
+      sent0 = v0; sent1 = v1; sent2 = v2; sent3 = v3;
+      sentLen = len; sentLast = last;
     };
   })();
 
@@ -694,9 +709,13 @@
       v = Math.round(v * 20) / 20;
       const list = renderer.info && renderer.info.programs;
       if (!list) return;
-      const last = list.length ? list[list.length - 1] : null;
-      if (v === sent && (v === 0 || (list.length === sentLen && last === sentLast))) return;
-      for (let i = 0; i < list.length; i++) {
+      const len = list.length;
+      const last = len ? list[len - 1] : null;
+      const same = (v === sent);
+      if (same && (v === 0 || (len === sentLen && last === sentLast))) return;
+      const start = (same && sentLen > 0 && len > sentLen && list[sentLen - 1] === sentLast) ? sentLen : 0;
+      let touched = false;
+      for (let i = start; i < len; i++) {
         const p = list[i];
         if (!p || !p.program || !p.getUniforms) continue;
         let m;
@@ -704,9 +723,10 @@
         if (!m || !m.cbzLiftCut) continue;
         gl.useProgram(p.program);
         gl.uniform1f(m.cbzLiftCut.addr, v);
+        touched = true;
       }
-      try { renderer.state.useProgram(null); } catch (e) {}
-      sent = v; sentLen = list.length; sentLast = last;
+      if (touched) { try { renderer.state.useProgram(null); } catch (e) {} }
+      sent = v; sentLen = len; sentLast = last;
     };
   })();
 
@@ -718,6 +738,7 @@
   let shadowDirty = true;
   let shadowForce = true;
   let lastShadowMs = -Infinity;
+  let lastShadowSunX = NaN, lastShadowSunY = NaN, lastShadowSunZ = NaN, lastShadowSunAng = NaN;
   const shadowStats = CBZ.shadowUpdateStats = { requests: 0, forced: 0, commits: 0, movingCommits: 0 };
   CBZ.requestShadowUpdate = function (force) {
     shadowStats.requests++;
@@ -732,17 +753,35 @@
     if (!renderer.shadowMap.enabled || !CBZ.sun || !CBZ.sun.castShadow) return;
     const p = CBZ.player;
     const moving = !!(p && ((p.speed || 0) > 0.08 || Math.abs(p.vy || 0) > 0.08 || p.driving));
-    const interval = 1000 / (moving ? 18 : 10);
+    const mob = !!CBZ.isMobileDevice;
+    const lowGpu = !!CBZ.lowPowerGPU;
+    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
+    let hz;
+    if (mob) hz = moving ? 12 : 3;
+    else if (!lowGpu && q >= 4) hz = moving ? 24 : 6;
+    else if (q >= 3) hz = moving ? 20 : 6;
+    else hz = moving ? 16 : 5;
+    const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     // Periodic refresh carries the slowly moving sun even when no producer is
     // dirty. Dirty producers still respect the same cap; force is reserved for
     // teleports, mode/tier changes and rebuilt geometry.
     if (!shadowForce && now - lastShadowMs < interval) return;
+    const sunPos = CBZ.sun.position;
+    const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
+    const sunMoved = !Number.isFinite(lastShadowSunX) ||
+      Math.abs(sunPos.x - lastShadowSunX) > 0.05 ||
+      Math.abs(sunPos.y - lastShadowSunY) > 0.05 ||
+      Math.abs(sunPos.z - lastShadowSunZ) > 0.05 ||
+      Math.abs(sunAng - lastShadowSunAng) > 0.0015;
+    if (!moving && !shadowForce && !shadowDirty && !sunMoved) return;
     if (shadowForce || shadowDirty || now - lastShadowMs >= interval) {
       renderer.shadowMap.needsUpdate = true;
       shadowDirty = false;
       shadowForce = false;
       lastShadowMs = now;
+      lastShadowSunX = sunPos.x; lastShadowSunY = sunPos.y; lastShadowSunZ = sunPos.z;
+      lastShadowSunAng = sunAng;
       shadowStats.commits++;
       if (moving) shadowStats.movingCommits++;
     }
@@ -766,5 +805,6 @@
     CBZ.camera.aspect = innerWidth / innerHeight;
     CBZ.camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
+    if (CBZ.refreshRenderScale) CBZ.refreshRenderScale();
   });
 })();

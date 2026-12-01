@@ -1034,6 +1034,7 @@
   //      world / its arrays), so it's dropped instead of written forever. ----
   const lateSet = new Set();
   let physFrame = 0;          // bumped once per order-24 pass (the stamp epoch)
+  let _grFarDt = 0;           // the far bodies' banked time (phone pool, below)
 
   // ---- per-frame body integration over bots/peds/cops + the player (order 24).
   //      Runs in any non-escape mode (survival bots, city peds & cops) so every
@@ -1044,7 +1045,19 @@
     physFrame++;
 
     for (const b of CBZ.bots) { ensureFall(b); step(b, dt); }
-    if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) { ensureFall(CBZ.cityPeds[i]); step(CBZ.cityPeds[i], dt); }
+    // THE PHONE POOL (city/peds.js near list): the bodies inside the drawn
+    // band's hold every frame; the rest one frame in four on the time they
+    // banked (a far knockdown still runs out, a far fall still lands)
+    const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
+    if (nearL) {
+      for (let i = 0; i < nearL.length; i++) { const a = nearL[i]; a._grNear = physFrame; ensureFall(a); step(a, dt); }
+      _grFarDt += dt;
+      if ((physFrame & 3) === 0) {
+        const fdt = Math.min(_grFarDt, 0.3); _grFarDt = 0;
+        const L = CBZ.cityPeds;
+        for (let i = 0; i < L.length; i++) { const a = L[i]; if (a._grNear === physFrame) continue; ensureFall(a); step(a, fdt); }
+      }
+    } else if (CBZ.cityPeds) for (let i = 0; i < CBZ.cityPeds.length; i++) { ensureFall(CBZ.cityPeds[i]); step(CBZ.cityPeds[i], dt); }
     if (CBZ.cityCops) for (let i = 0; i < CBZ.cityCops.length; i++) { ensureFall(CBZ.cityCops[i]); step(CBZ.cityCops[i], dt); }
 
     // the player's own knockback slide (knockdown/thrown handled in physics.js)

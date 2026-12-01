@@ -98,9 +98,24 @@
   // leafCollider), not the wall's depth to the sky
   const collider = CK.leafCollider(inner, -DC, DC, 0, DH, slabs[0] || pivots[0]);
   const outCollider = CK.leafCollider(outer, -DC, DC, 0, DH, slabs[2] || pivots[2]);
-  CBZ.colliders.push(collider, outCollider);
+  collider.door = true; outCollider.door = true;
+  let _colIn = false;
+  function colSet(on) {
+    on = !!on;
+    if (on === _colIn) return;
+    _colIn = on;
+    for (const c of [collider, outCollider]) {
+      if (on) {
+        if (CBZ.colliderAdd) CBZ.colliderAdd(c);
+        else { const i = CBZ.colliders.indexOf(c); if (i < 0) { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+      } else {
+        if (CBZ.colliderRemove) CBZ.colliderRemove(c);
+        else { const i = CBZ.colliders.indexOf(c); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+      }
+    }
+  }
+  colSet(true);
   if (CBZ.losBlockers) for (const s of slabs) CBZ.losBlockers.push(s);
-  if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   function losTo(on) {
     const L = CBZ.losBlockers;
     if (!L) return;
@@ -130,15 +145,6 @@
     inner: { x: 0, z: WZ }, outer: { x: 0, z: VZ1 },
   };
   CBZ.door = door;
-
-  function colSet(on) {
-    for (const c of [collider, outCollider]) {
-      const i = CBZ.colliders.indexOf(c);
-      if (on && i < 0) CBZ.colliders.push(c);
-      else if (!on && i >= 0) CBZ.colliders.splice(i, 1);
-    }
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-  }
 
   /* closeDoor(soft) — with `soft`, the colliders, the reader lamp and the
      open flag change on this frame but the leaves are left where they are

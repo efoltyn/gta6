@@ -574,12 +574,52 @@
     }
   });
 
+  // ---- static arena memory/transform optimization (matches archipelago.js ONE_COPY) ----
+  const SURV_ONE_COPY = /^(island-(shell$|streets|rocks|town|props|interior-|fit-|office|cityhall|dressing-|breakwater|harbour-|bridge|airstrip|door$)|survival-(land|seabed($|-rock)|volcano|beach-shore|islets|roads|sidewalks|road-paint|street-furniture)$)/;
+  const SURV_NOT_ONE = /glass|lit|sign|ocean|water|kelp|lift|lens/;
+  const SURV_ONE_ATTRS = ["normal", "color"];
+  function optimizeStaticArena(A) {
+    if (!A || !A.root || A._survStaticOpt) return;
+    A._survStaticOpt = true;
+    // 1) Release CPU copies of static normal/color buffers after GPU upload
+    //    (keeps position/index/uv intact for raycasts and physics).
+    if (CBZ.gpuOnlyAttrs) {
+      A.root.traverse(function (o) {
+        if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.name) return;
+        if (!SURV_ONE_COPY.test(o.name) || SURV_NOT_ONE.test(o.name)) return;
+        const geo = o.geometry;
+        if (geo && !geo._shared) CBZ.gpuOnlyAttrs(geo, SURV_ONE_ATTRS);
+      });
+    }
+    // 2) Tag moving subtrees before freezing static terrain/seabed/roads/dressing/shells
+    if (A.ocean) A.ocean.userData.dynamic = true;
+    if (A.harbour && A.harbour.lens) A.harbour.lens.userData.mover = true;
+    if (A.boats) for (let i = 0; i < A.boats.length; i++) if (A.boats[i] && A.boats[i].group) A.boats[i].group.userData.dynamic = true;
+    if (A.harbour && A.harbour.bridges) for (let i = 0; i < A.harbour.bridges.length; i++) if (A.harbour.bridges[i] && A.harbour.bridges[i].group) A.harbour.bridges[i].group.userData.dynamic = true;
+    if (A.flammable) for (let i = 0; i < A.flammable.length; i++) {
+      const t = A.flammable[i];
+      if (t && t.group) t.group.userData.dynamic = true;
+    }
+    if (A.elevators) for (let i = 0; i < A.elevators.length; i++) {
+      const e = A.elevators[i];
+      if (e && e.mesh) e.mesh.userData.dynamic = true;
+      if (e && e.litBtn) e.litBtn.userData.mover = true;
+    }
+    if (A.fragile) for (let i = 0; i < A.fragile.length; i++) {
+      const b = A.fragile[i];
+      if (b && b.group) b.group.userData.mover = true;
+    }
+    if (CBZ.freezeStaticUnder) { try { CBZ.freezeStaticUnder(A.root); } catch (e) {} }
+    if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
+  }
+
   // ---- the mode descriptor ----
   function build() {
     // (built: the disaster island takes the stage back, as surv.arena and as
     // the island the shared sea and ground answer for, from the archipelago)
-    if (surv.built) { surv.arena = CBZ.buildDisasterArena(); CBZ.island = surv.arena.island; return; }
+    if (surv.built) { surv.arena = CBZ.buildDisasterArena(); CBZ.island = surv.arena.island; optimizeStaticArena(surv.arena); return; }
     surv.arena = CBZ.buildDisasterArena();
+    optimizeStaticArena(surv.arena);
     /* The BASE is the island with nothing subtracted. The holes are carvings
        now (world/groundshaft.js registers them), so this must NOT be
        surv.floorAt — that one subtracts CBZ.survHoles itself and is kept for
@@ -607,7 +647,8 @@
        seeding returns early for a land species with no biome regions to place
        it in — so the island gets its sharks and no deer, without a species
        row or a mode flag. */
-    if (CBZ.cityWildlifeStock) { try { CBZ.cityWildlifeStock(surv.arena); } catch (e) {} }
+    const wlOpts = CBZ.deviceClass === "phone" ? { density: 0.45 } : undefined;
+    if (CBZ.cityWildlifeStock) { try { CBZ.cityWildlifeStock(surv.arena, wlOpts); } catch (e) {} }
     surv.built = true;
   }
 
@@ -625,8 +666,10 @@
          the whole session. Stocking is idempotent per world (builtFor), so
          healing it here costs one truthy check per match. */
       if (surv.built && CBZ.cityWildlifeStock && !(CBZ.cityWildlife && CBZ.cityWildlife.length)) {
-        try { CBZ.cityWildlifeStock(surv.arena); } catch (e) {}
+        const wlOpts = CBZ.deviceClass === "phone" ? { density: 0.45 } : undefined;
+        try { CBZ.cityWildlifeStock(surv.arena, wlOpts); } catch (e) {}
       }
+      if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
       if (CBZ.fx) CBZ.fx.clear();
       if (CBZ.clearGore) CBZ.clearGore();
       surv._cause = null; surv._lastImp = null; surv._deathCause = null; surv._runRecorded = false;

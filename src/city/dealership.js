@@ -107,9 +107,20 @@
     if (!LIVE) return;
     if (LIVE.group.parent) LIVE.group.parent.remove(LIVE.group);
     for (const rec of LIVE.cars) {
-      if (rec.mesh) { rec.mesh.material.map.dispose(); rec.mesh.material.dispose(); rec.mesh = null; rec.cv = null; }
+      if (rec.mesh) {
+        if (rec.mesh.parent) rec.mesh.parent.remove(rec.mesh);
+        if (rec.mesh.material && rec.mesh.material.map) rec.mesh.material.map.dispose();
+        if (rec.mesh.material) rec.mesh.material.dispose();
+        rec.mesh = null; rec.cv = null;
+      }
     }
     LIVE = null;
+  }
+  function carStillOnPad(rec) {
+    if (!rec.car) return true;
+    if (rec.car.dead || rec.car._showroomBought || rec.car.owned) return false;
+    const dx = (rec.car.pos.x || 0) - (rec.x || 0), dz = (rec.car.pos.z || 0) - (rec.z || 0);
+    return dx * dx + dz * dz < 36;
   }
   function stand(lot) {
     const b = lot.building, cars = CBZ.cityShowroomCars ? CBZ.cityShowroomCars(b.group) : null;
@@ -123,25 +134,31 @@
     const v3 = new THREE.Vector3();
     cars.forEach(function (rec, i) {
       if (rec.stock == null) rec.stock = 1000 + ((Math.abs(Math.round(lot.cx * 7 + lot.cz * 13)) + i * 37) % 9000);
+      // where it stands in the world (the card's anchor)
+      v3.set(rec.lx, rec.ly, rec.lz); b.group.localToWorld(v3);
+      rec.x = v3.x; rec.y = v3.y; rec.z = v3.z; rec.lot = lot;
+      if (rec.car && (rec.car._showroomBought || rec.car.owned || !carStillOnPad(rec))) return;
       const G = glassOf(rec.model);
       const cv = document.createElement("canvas"); cv.width = 320; cv.height = 200;
       drawSticker(cv, rec, lot);
       const tex = new THREE.CanvasTexture(cv);
       if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
       const m = new THREE.Mesh(PLANE, new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }));
-      // on the glass, on the passenger side, lying back with it
-      const pivot = new THREE.Group();
-      pivot.position.set(rec.lx, rec.ly, rec.lz);
-      pivot.rotation.y = rec.ang;
       m.scale.set(0.36, 0.225, 1);
       m.position.set(-0.34, G.y + Math.sin(G.pitch) * 0.02, G.z + Math.cos(G.pitch) * 0.02);
       m.rotation.x = -G.pitch;
       m.castShadow = false;
-      pivot.add(m); group.add(pivot);
+      // Parent directly onto the real drivable car's group when live so the
+      // windscreen sticker rides with the car and removes cleanly on purchase.
+      if (rec.car && rec.car.group) {
+        rec.car.group.add(m);
+      } else {
+        const pivot = new THREE.Group();
+        pivot.position.set(rec.lx, rec.ly, rec.lz);
+        pivot.rotation.y = rec.ang;
+        pivot.add(m); group.add(pivot);
+      }
       rec.mesh = m; rec.cv = cv;
-      // where it is in the world (the card's anchor)
-      v3.set(rec.lx, rec.ly, rec.lz); b.group.localToWorld(v3);
-      rec.x = v3.x; rec.y = v3.y; rec.z = v3.z; rec.lot = lot;
     });
     return { lot: lot, group: group, cars: cars };
   }
@@ -157,11 +174,18 @@
     return v && !v.dead && !((v.ko || 0) > 0) && !v._keepFree && !v.surrender && !v.poseHandsUp && !v.rage ? v : null;
   }
   function say(v, text) { if (v && CBZ.citySay) { try { CBZ.citySay(v, text, null, { secs: 2.8, force: true }); } catch (e) {} } }
-  // brought round to the door, yours
+  // hand over the EXACT showroom car on the ground floor (or bring one round for upper floors)
   function deliver(rec, lot, price) {
     const d = lot.building.door;
     let car = null;
-    try { car = CBZ.citySpawnOwnedCar ? CBZ.citySpawnOwnedCar(d.x - (d.nx || 0) * 4.6, d.z - (d.nz || 0) * 4.6, rec.model && rec.model.name) : null; } catch (e) { car = null; }
+    if (rec.car && !rec.car.dead && (rec.floorY || 0) < 0.8 && carStillOnPad(rec)) {
+      car = rec.car;
+      car.owned = true; car.stolen = false; car._persist = true; car._showroomBought = true;
+      if (rec.mesh && rec.mesh.parent) rec.mesh.parent.remove(rec.mesh);
+    } else {
+      try { car = CBZ.citySpawnOwnedCar ? CBZ.citySpawnOwnedCar(d.x - (d.nx || 0) * 4.6, d.z - (d.nz || 0) * 4.6, rec.model && rec.model.name) : null; } catch (e) { car = null; }
+      if (rec.car && !rec.car.dead) { rec.car.owned = true; rec.car._showroomBought = true; }
+    }
     if (!car) return false;
     const mk = rec.model && MAKER_CORP_ID[rec.model.maker];
     const co = mk && CBZ.corps && CBZ.corps.get ? CBZ.corps.get(mk) : null;
@@ -255,6 +279,7 @@
         const py = ctx && ctx.pos ? ctx.pos.y : (CBZ.player ? CBZ.player.pos.y : 0);
         _out.length = 0;
         for (const rec of LIVE.cars) {
+          if (!carStillOnPad(rec)) continue;                         // already bought or driven off the floor
           if (Math.abs(rec.y - py) > 2.4) continue;                  // the cars on your floor
           if (Math.abs(rec.x - px) > 6 || Math.abs(rec.z - pz) > 6) continue;
           _out.push(rec);

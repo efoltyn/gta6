@@ -129,7 +129,7 @@
       if (!o.outside) {
         const ud = b.group.userData;
         (ud.rooms || (ud.rooms = [])).push(m);
-        if (ud.roomsOn === false) m.visible = false;
+        if (ud.roomsOn !== true) { ud.roomsOn = false; m.visible = false; }
       }
       const quarter = Math.abs(Math.round(Math.sin(F.yaw))) === 1;
       const c = F.toWorld(lx, lz), hw = (quarter ? d : w) / 2, hd = (quarter ? w : d) / 2;
@@ -317,6 +317,13 @@
       if (r && r.done) { undo = r.value; it = null; }
     }
     if (typeof undo === "function") (job._venueUndo || (job._venueUndo = [])).push(undo);
+    // Ensure every room mesh added by any fit-out starts hidden while ud.roomsOn !== true
+    // so Frame 0 and uploadSteps never upload unseen interiors across the island.
+    const ud = b && b.group && b.group.userData;
+    if (ud && ud.rooms && ud.roomsOn !== true) {
+      ud.roomsOn = false;
+      for (let i = 0; i < ud.rooms.length; i++) if (ud.rooms[i]) ud.rooms[i].visible = false;
+    }
   }
   function runOne(job, b, fn) {
     const go = function () { const it = runOneSteps(job, b, fn); for (let r = it.next(); !r.done; r = it.next()) {} };

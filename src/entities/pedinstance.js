@@ -255,9 +255,9 @@
       t = new THREE.BufferGeometry();
       for (const name in g.attributes) t.setAttribute(name, g.attributes[name]);
       if (g.index) t.setIndex(g.index);
-      const white = new Float32Array(g.attributes.position.count * 3);
-      white.fill(1);
-      t.setAttribute("color", new THREE.BufferAttribute(white, 3));
+      const white = new Uint8Array(g.attributes.position.count * 3);
+      white.fill(255);
+      t.setAttribute("color", new THREE.BufferAttribute(white, 3, true));
       t.name = (g.name || "pedinst") + "~tint";
       t._shared = true;            // the rig teardown sweeps must never dispose it
     } catch (e) { t = g; }         // degrade-safe: worst case is today's behaviour
@@ -367,23 +367,38 @@
     return true;
   }
   function pageClass(t) {
-    const im = srcDims(t), w = im.w, h = im.h;
-    const mips = t.generateMipmaps !== false && t.minFilter !== THREE.NearestFilter && t.minFilter !== THREE.LinearFilter;
-    const key = w + "x" + h + "|" + t.minFilter + "|" + t.magFilter + "|" + (mips ? 1 : 0) + "|" + t.anisotropy + "|" + t.colorSpace;
+    const im = srcDims(t), srcW = im.w, srcH = im.h;
+    const phone = CBZ.deviceClass === "phone";
+    const mobile = !!CBZ.isMobileDevice || phone;
+    const pageMax = mobile ? 1024 : PAGE_MAX;
+    const mips = mobile ? false : (t.generateMipmaps !== false && t.minFilter !== THREE.NearestFilter && t.minFilter !== THREE.LinearFilter);
+    const minFilter = mips ? t.minFilter : (t.minFilter === THREE.NearestFilter ? THREE.NearestFilter : THREE.LinearFilter);
+    const aniso = mips ? t.anisotropy : 1;
+    const halve = phone ? (srcW >= 96 || srcH >= 96) : (mobile ? (srcW >= 256 || srcH >= 256) : false);
+    const w = halve ? Math.max(16, srcW >> 1) : srcW;
+    const h = halve ? Math.max(16, srcH >> 1) : srcH;
+    const key = srcW + "x" + srcH + ">" + w + "x" + h + "|" + minFilter + "|" + t.magFilter + "|" + (mips ? 1 : 0) + "|" + aniso + "|" + t.colorSpace;
     let C = pageClasses.get(key);
     if (C !== undefined) return C;
     const g = mips ? 8 : 1, sw = w + 2 * g, sh = h + 2 * g;
-    /* A page is PAGE_MAX wide and starts one slot-row tall (power of two,
-       so WebGL1 still mips it); it DOUBLES IN HEIGHT as its class fills
-       (growPage), so a class with a dozen textures (faces, eyes) costs a
-       strip, not a 16 MB square, and a class with a hundred (the outfit
-       atlases) still ends up on one page — one pool per shape. */
-    const PW = PAGE_MAX;
-    let PH0 = 64;
-    while (PH0 < sh && PH0 < PAGE_MAX) PH0 *= 2;
+    /* A page is pageMax wide and starts one slot-row tall (power of two on
+       WebGL1 or when mipped; exact slot-row on WebGL2 non-mipped mobile pages
+       so a few slots cost a slim strip, not a huge padded sheet). */
+    const PW = pageMax;
+    const R = CBZ.renderer;
+    const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
+    let PH0;
+    if (!mips && npot) {
+      PH0 = Math.min(pageMax, sh);
+    } else {
+      PH0 = 64;
+      while (PH0 < sh && PH0 < pageMax) PH0 *= 2;
+    }
     C = null;
-    if (Math.floor(PW / sw) >= 4 && Math.floor(PAGE_MAX / sh) >= 2) {
-      C = { key: key, w: w, h: h, g: g, sw: sw, sh: sh, PW: PW, PH0: PH0, cols: Math.floor(PW / sw),
+    if (Math.floor(PW / sw) >= (mobile ? 2 : 4) && Math.floor(pageMax / sh) >= 2) {
+      C = { key: key, srcW: srcW, srcH: srcH, w: w, h: h, scaled: (w !== srcW || h !== srcH),
+        g: g, sw: sw, sh: sh, PW: PW, PH0: PH0, pageMax: pageMax, cols: Math.floor(PW / sw),
+        mips: mips, minFilter: minFilter, aniso: aniso,
         pages: [], proto: t, block: new Uint8Array(sw * sh * 4) };
     }
     pageClasses.set(key, C);
@@ -397,8 +412,8 @@
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-    t.minFilter = s.minFilter; t.magFilter = s.magFilter; t.generateMipmaps = s.generateMipmaps;
-    t.anisotropy = s.anisotropy; t.colorSpace = s.colorSpace;
+    t.minFilter = C.minFilter; t.magFilter = s.magFilter; t.generateMipmaps = C.mips;
+    t.anisotropy = C.aniso; t.colorSpace = s.colorSpace;
     t.name = "pedinst-page";
     t._shared = true;
     t.needsUpdate = true;
@@ -554,12 +569,13 @@
   function nextRows(P) {
     const C = P.cls, R = CBZ.renderer;
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
-    if (!npot || P.PH * 2 <= GPU_ROWS) return Math.min(PAGE_MAX, P.PH * 2);
-    return Math.min(PAGE_MAX, (Math.floor(P.PH / C.sh) + 1) * C.sh);
+    if (!npot) return Math.min(C.pageMax, P.PH * 2);
+    if (!C.mips || P.PH * 2 > GPU_ROWS) return Math.min(C.pageMax, (Math.floor(P.PH / C.sh) + 1) * C.sh);
+    return Math.min(C.pageMax, P.PH * 2);
   }
   function growPage(P) {
     const C = P.cls;
-    if (P.PH >= PAGE_MAX) return false;
+    if (P.PH >= C.pageMax) return false;
     const PH = nextRows(P);
     if (C.cols * Math.floor(PH / C.sh) <= P.cap) return false;     // no new slot row in it
     const R = CBZ.renderer;
@@ -634,19 +650,63 @@
      cannot be read (no 2D context, a tainted canvas) or hold no opaque texel
      at all — a canvas the browser never gave a backing store reads back all
      zero, and paging that would be paging a hole. */
+  function downsample2x(d, sw, sh, dw, dh) {
+    const out = new Uint8Array(dw * dh * 4);
+    const rowBytes = sw * 4;
+    for (let y = 0; y < dh; y++) {
+      const r0 = (y * 2) * rowBytes, r1 = r0 + rowBytes, dr = y * dw * 4;
+      for (let x = 0; x < dw; x++) {
+        const i0 = r0 + x * 8, i1 = i0 + 4, i2 = r1 + x * 8, i3 = i2 + 4;
+        const a0 = d[i0 + 3], a1 = d[i1 + 3], a2 = d[i2 + 3], a3 = d[i3 + 3];
+        const as = a0 + a1 + a2 + a3;
+        const di = dr + x * 4;
+        if (as > 0) {
+          out[di]     = ((d[i0] * a0 + d[i1] * a1 + d[i2] * a2 + d[i3] * a3 + (as >> 1)) / as) | 0;
+          out[di + 1] = ((d[i0 + 1] * a0 + d[i1 + 1] * a1 + d[i2 + 1] * a2 + d[i3 + 1] * a3 + (as >> 1)) / as) | 0;
+          out[di + 2] = ((d[i0 + 2] * a0 + d[i1 + 2] * a1 + d[i2 + 2] * a2 + d[i3 + 2] * a3 + (as >> 1)) / as) | 0;
+          out[di + 3] = (as + 2) >> 2;
+        }
+      }
+    }
+    return out;
+  }
   function sourcePixels(t, C) {
     const im = t && t.image;
-    if (!im || im.width !== C.w || im.height !== C.h) return null;
+    if (!im || im.width !== C.srcW || im.height !== C.srcH) return null;
     let d = null;
     try {
-      const ctx = im.getContext("2d");
-      d = ctx && ctx.getImageData ? ctx.getImageData(0, 0, C.w, C.h).data : null;
+      if (C.scaled && !(C.w * 2 === C.srcW && C.h * 2 === C.srcH)) {
+        const tmp = document.createElement("canvas");
+        tmp.width = C.w; tmp.height = C.h;
+        const tc = tmp.getContext("2d", { willReadFrequently: true });
+        if (tc) {
+          tc.imageSmoothingEnabled = true;
+          tc.drawImage(im, 0, 0, C.srcW, C.srcH, 0, 0, C.w, C.h);
+          d = tc.getImageData(0, 0, C.w, C.h).data;
+        }
+        tmp.width = 1; tmp.height = 1;
+      } else {
+        const ctx = im.getContext("2d");
+        d = ctx && ctx.getImageData ? ctx.getImageData(0, 0, C.srcW, C.srcH).data : null;
+        if (d && C.scaled) d = downsample2x(d, C.srcW, C.srcH, C.w, C.h);
+      }
       // a self-painting canvas (core/texfree.js) is not needed once copied here
       if (d && t._cbzRelease) t._cbzRelease();
     } catch (e) { d = null; }
     if (!d || d.length !== C.w * C.h * 4) return null;
     for (let i = 3; i < d.length; i += 4) if (d[i] > 0) return d;
     return null;
+  }
+  // Evict a lazy source texture's standalone GPU copy once copied into a page
+  // (e.g. if it uploaded standalone during an earlier PAGE_MS-deferred frame).
+  // Kept lazy so any future fallback rig cleanly re-paints & re-uploads it.
+  function releaseDuplicateSourceGpu(t) {
+    if (!t || !t._cbzLazy) return;
+    const R = CBZ.renderer, pr = R && R.properties ? R.properties.get(t) : null;
+    if (!pr || !pr.__webglTexture) return;
+    t._cbzPageEvicting = true;
+    try { THREE.Texture.prototype.dispose.call(t); } catch (e) {}
+    t._cbzPageEvicting = false;
   }
 
   // copy the source into its slot (1:1 body + edge-texel gutter) in the page
@@ -659,9 +719,9 @@
      (measured 2.4-5.4 s for ONE read, 4x-throttled headless). So such a
      source goes up the way three uploads every canvas texture (texImage2D
      from the canvas, flipY, straight alpha) into a scratch texture of its
-     class, and is blitted into its slot on the GPU: the body 1:1, each
-     gutter strip stretched from its edge row / column / corner texel, NEAREST
-     (the same texels paintSlot's array path writes), then the page's mips.
+     class, and is blitted into its slot on the GPU: the body 1:1 (or LINEAR
+     downsampled on mobile), each gutter strip stretched from its edge row /
+     column / corner texel, then the page's mips if enabled.
      WebGL2 only (blitFramebuffer); a willReadFrequently canvas (the clothes
      atlases: their reads are free) and every WebGL1 page keep the array
      path. Framebuffer completeness is checked once per scratch and per page
@@ -671,7 +731,7 @@
     const R = CBZ.renderer;
     if (!R || !R.capabilities || !R.capabilities.isWebGL2 || !R.getContext || !gpuPagesOk()) return false;
     const im = t && t.image;
-    if (!im || im.width !== C.w || im.height !== C.h || typeof im.getContext !== "function") return false;
+    if (!im || im.width !== C.srcW || im.height !== C.srcH || typeof im.getContext !== "function") return false;
     try {
       const c = im.getContext("2d");
       const a = c && c.getContextAttributes ? c.getContextAttributes() : null;
@@ -685,7 +745,7 @@
     const pr = R.properties.get(T);
     if (!gl || !gl.blitFramebuffer || !pr || !pr.__webglTexture || !pr.__webglInit || pr.__version !== T.version) return false;
     const im = s.tex && s.tex.image;
-    if (!im || im.width !== C.w || im.height !== C.h) return false;
+    if (!im || im.width !== C.srcW || im.height !== C.srcH) return false;
     const S = C.scr || (C.scr = { tex: gl.createTexture(), fb: gl.createFramebuffer(), att: false, ok: false });
     // (the page stays attached across a grow: the attachment is the texture
     // object, and an RGBA8 level 0 is complete at any height, so the check,
@@ -701,8 +761,9 @@
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
       if (!S.att) {
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+        const flt = C.scaled ? gl.LINEAR : gl.NEAREST;
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, flt);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, flt);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       }
@@ -717,17 +778,18 @@
       }
       if (!F.ok) { if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; F.ok = true; }
       st.disable(gl.SCISSOR_TEST);
-      const w = C.w, h = C.h, g = C.g, X = s.x, Y = P.PH - s.y - C.sh, N = gl.NEAREST, B = gl.COLOR_BUFFER_BIT;
+      const sw0 = C.srcW, sh0 = C.srcH, w = C.w, h = C.h, g = C.g, X = s.x, Y = P.PH - s.y - C.sh;
+      const N = gl.NEAREST, Flt = C.scaled ? gl.LINEAR : gl.NEAREST, B = gl.COLOR_BUFFER_BIT;
       const X1 = X + g, X2 = X + g + w, X3 = X + C.sw, Y1 = Y + g, Y2 = Y + g + h, Y3 = Y + C.sh;
-      gl.blitFramebuffer(0, 0, w, h, X1, Y1, X2, Y2, B, N);                 // the body
-      gl.blitFramebuffer(0, 0, 1, h, X, Y1, X1, Y2, B, N);                  // left gutter
-      gl.blitFramebuffer(w - 1, 0, w, h, X2, Y1, X3, Y2, B, N);             // right
-      gl.blitFramebuffer(0, 0, w, 1, X1, Y, X2, Y1, B, N);                  // bottom (image bottom row)
-      gl.blitFramebuffer(0, h - 1, w, h, X1, Y2, X2, Y3, B, N);             // top
-      gl.blitFramebuffer(0, 0, 1, 1, X, Y, X1, Y1, B, N);                   // the four corners
-      gl.blitFramebuffer(w - 1, 0, w, 1, X2, Y, X3, Y1, B, N);
-      gl.blitFramebuffer(0, h - 1, 1, h, X, Y2, X1, Y3, B, N);
-      gl.blitFramebuffer(w - 1, h - 1, w, h, X2, Y2, X3, Y3, B, N);
+      gl.blitFramebuffer(0, 0, sw0, sh0, X1, Y1, X2, Y2, B, Flt);            // the body
+      gl.blitFramebuffer(0, 0, 1, sh0, X, Y1, X1, Y2, B, Flt);               // left gutter
+      gl.blitFramebuffer(sw0 - 1, 0, sw0, sh0, X2, Y1, X3, Y2, B, Flt);      // right
+      gl.blitFramebuffer(0, 0, sw0, 1, X1, Y, X2, Y1, B, Flt);               // bottom (image bottom row)
+      gl.blitFramebuffer(0, sh0 - 1, sw0, sh0, X1, Y2, X2, Y3, B, Flt);      // top
+      gl.blitFramebuffer(0, 0, 1, 1, X, Y, X1, Y1, B, N);                    // the four corners
+      gl.blitFramebuffer(sw0 - 1, 0, sw0, 1, X2, Y, X3, Y1, B, N);
+      gl.blitFramebuffer(0, sh0 - 1, 1, sh0, X, Y2, X1, Y3, B, N);
+      gl.blitFramebuffer(sw0 - 1, sh0 - 1, sw0, sh0, X2, Y2, X3, Y3, B, N);
       ok = true;
     } catch (e) {
       ok = false;
@@ -735,6 +797,14 @@
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, prevR);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, prevD);
+      // Release scratch texture backing storage right after blitting so
+      // 448x224 / 320x320 / 320x160 class scratch textures don't linger in VRAM.
+      try {
+        st.activeTexture(gl.TEXTURE0);
+        st.bindTexture(gl.TEXTURE_2D, S.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        st.unbindTexture();
+      } catch (e2) {}
     }
     if (!ok) return false;
     if (T.generateMipmaps) {
@@ -745,6 +815,7 @@
     }
     // a self-painting canvas (core/texfree.js) is not needed once it is on the page
     if (s.tex._cbzRelease) s.tex._cbzRelease();
+    releaseDuplicateSourceGpu(s.tex);
     s.ver = s.tex.version;
     pageCopies++; pageGpuCopies++;
     return true;
@@ -780,6 +851,7 @@
         _pageSrc.image.data = B; _pageSrc.image.width = sw; _pageSrc.image.height = sh;
         try {
           R.copyTextureToTexture(_pageSrc, T, null, _pagePos.set(s.x, y0));
+          releaseDuplicateSourceGpu(s.tex);
           pageCopies++;
           return true;
         } catch (e) { /* fall through to the whole-page upload */ }
@@ -788,6 +860,7 @@
     // a GPU-only page cannot be uploaded whole again (its array is gone)
     if (P.gpuOnly) return false;
     T.needsUpdate = true;
+    releaseDuplicateSourceGpu(s.tex);
     pageFullUploads++;
     return true;
   }
@@ -796,7 +869,10 @@
     const s = slotOf.get(t.uuid);
     if (s && s.tex === t) { slotOf.delete(t.uuid); s.tex = null; }
   }
-  function onSourceDispose(ev) { freeSlotOf(ev.target); }
+  function onSourceDispose(ev) {
+    if (ev && ev.target && ev.target._cbzPageEvicting) return;
+    freeSlotOf(ev.target);
+  }
 
   /* The slot holding this texture, allocating (or re-copying) as needed; null
      when the texture is not pageable, its pixels cannot be read, or every page
@@ -834,7 +910,7 @@
     let s = slotOf.get(t.uuid);
     if (s && s.tex === t) {
       const im = srcDims(t), C = s.page.cls;
-      if (im.w !== C.w || im.h !== C.h) freeSlotOf(t);   // resized: re-slot below
+      if (im.w !== C.srcW || im.h !== C.srcH) freeSlotOf(t);   // resized: re-slot below
       else { if (s.ver !== t.version) paintSlot(s); return s; }
     }
     const C = pageClass(t);
@@ -1060,13 +1136,15 @@
       mat.customProgramCacheKey = function () { return "pedinst-page"; };
       geo = pagedGeo(geo);
     }
+    const MICRO_PART_RE = /eye|pupil|iris|brow|lash|tooth|teeth|lip|tongue|button|lace|buckle|ring|earring|badge|tag|lens|watch|nail|stud|pin|zip/i;
+    const wantCast = !!o.castShadow && !MICRO_PART_RE.test(o.name || "");
     const p = {
       key: key, geo: geo, mat: mat, paged: !!ps, page: ps ? ps.page : null, uv: null, uDirty: false,
       box: !!L && !o.geometry._cbzUnit, unit: !!(L && o.geometry._cbzUnit),
       ownGeo: !L && geo !== o.geometry,      // a wrapper of this look's own (killPool frees it)
-      cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0,
+      cast: wantCast, recv: !!o.receiveShadow, order: o.renderOrder | 0,
       mesh: null, cap: 0, next: 0, free: [],
-      recs: [], mDirty: false, cDirty: false, live: 0, idleAt: -1,
+      recs: [], mDirty: false, cDirty: false, live: 0, unparked: 0, idleAt: -1,
     };
     pools.set(key, p);
     return p;
@@ -1219,7 +1297,7 @@
     const rec = {
       mesh: o, pool: p, rig: rig, slot: -1, hidden: false, savedMask: 1,
       parked: true, dead: false, stamp: stamp,
-      geo: o.geometry, mat: m, map: m.map || null, L: L, Ld: diagOf(L),       // (Ld: putInstance)
+      geo: o.geometry, mat: m, map: m.map || null, cast: !!o.castShadow, L: L, Ld: diagOf(L),       // (Ld: putInstance)
       cr: -1, cg: -1, cb: -1,                                  // last uploaded tint
       er: m.emissive ? m.emissive.r : 0, eg: m.emissive ? m.emissive.g : 0,
       eb: m.emissive ? m.emissive.b : 0,
@@ -1258,6 +1336,7 @@
     if (rec.parked) return;
     rec.parked = true;
     const p = rec.pool;
+    if (p && p.unparked > 0) p.unparked--;
     if (rec.slot >= 0 && p.mesh) { p.mesh.setMatrixAt(rec.slot, _park); p.mDirty = true; }
   }
 
@@ -1353,6 +1432,7 @@
       // reference or raw-float: no getHex(), no string, no allocation.
       const em = m.emissive;
       if (rec.geo !== o.geometry || rec.mat !== m || rec.map !== (m.map || null) ||
+          rec.cast !== !!o.castShadow ||
           rec.ei !== (m.emissiveIntensity != null ? m.emissiveIntensity : 1) ||
           (em && (em.r !== rec.er || em.g !== rec.eg || em.b !== rec.eb))) {
         release(rec); rec = null;
@@ -1411,9 +1491,14 @@
     if (e[1] !== 0 || e[2] !== 0 || e[3] !== 0 || e[4] !== 0 || e[6] !== 0 || e[7] !== 0 || e[8] !== 0 || e[9] !== 0 || e[11] !== 0 || e[15] !== 1) return null;
     return L._cbzDiag || (L._cbzDiag = [e[0], e[5], e[10], e[12], e[13], e[14]]);
   }
+  const _fallbackTexs = new Set();
+  let _pageHadDefers = false;
   function placeRig(rig) {
     let whole = true, stamped = 0;
+    const rawMaps = [];
     for (let i = 0; i < _parts.length; i++) {
+      const m0 = _parts[i] && _parts[i].material;
+      rawMaps[i] = m0 && m0.map ? m0.map : null;
       const rec = claim(rig, _parts[i]);
       _parts[i] = rec;                                    // the mesh is rec.mesh from here on
       if (rec === false) whole = false;                   // poolable, but no pool would take it
@@ -1427,6 +1512,7 @@
       // no instance left holding a pose. It re-checks every frame, so the
       // moment its last combo gets a live pool the body moves over in one go.
       for (let i = 0; i < _parts.length; i++) {
+        if (rawMaps[i]) _fallbackTexs.add(rawMaps[i]);
         const rec = _parts[i];
         if (!rec) continue;
         park(rec); show(rec);
@@ -1438,7 +1524,7 @@
     rig.selfDrawn = false;
     for (let i = 0; i < _parts.length; i++) {
       const rec = _parts[i];
-      if (!rec) { fallbackMeshes++; continue; }           // an attachment that was never poolable
+      if (!rec) { if (rawMaps[i]) _fallbackTexs.add(rawMaps[i]); fallbackMeshes++; continue; } // an attachment that was never poolable
       const o = rec.mesh, p = rec.pool, m = o.material;
       /* The instance matrix is world * L — L reshapes the shared unit cube
          into THIS part's box. o.matrixWorld itself is left as the TRUE part
@@ -1447,7 +1533,7 @@
          into it would hand them a body-sized object at a corner offset. */
       putInstance(p.mesh.instanceMatrix.array, rec.slot << 4, o.matrixWorld.elements, rec);
       p.mDirty = true;
-      rec.parked = false;
+      if (rec.parked) { rec.parked = false; p.unparked++; }
       p.live++;
       if (!rec.hidden) hide(rec);       // the instance now carries this pose
       const c = m.color;
@@ -1629,22 +1715,45 @@
   // garbage while moving). The cap still holds: past 3/4 of MAX_POOLS an
   // empty pool retires at once.
   const POOL_IDLE = 900;
+  let _shX = 0, _shZ = 0, _shR2 = 0;
   function uploadOrRetire(p, key) {
     if (!p.recs.length) {
       if (p.idleAt < 0) {
         p.idleAt = stamp;
-        p.free.length = 0; p.next = 0; p.mDirty = p.cDirty = p.uDirty = false;
-        if (p.mesh) { p.mesh.count = 0; p.mesh.visible = false; }
+        p.free.length = 0; p.next = 0; p.unparked = 0; p.mDirty = p.cDirty = p.uDirty = false;
+        if (p.mesh) { p.mesh.count = 0; p.mesh.visible = false; p.mesh.castShadow = false; }
       }
       if (stamp - p.idleAt > POOL_IDLE || pools.size > (MAX_POOLS * 3) >> 2) { killPool(p); pools.delete(key); }
       return;
     }
-    if (p.idleAt >= 0) { p.idleAt = -1; if (p.mesh) p.mesh.visible = true; }
+    if (p.idleAt >= 0) p.idleAt = -1;
     uploadPool(p);
   }
   function uploadPool(p) {
     if (!p.mesh) return;
+    const wantVis = p.unparked > 0 && p.next > 0;
+    if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
+    if (!wantVis) {
+      if (p.mesh.castShadow) p.mesh.castShadow = false;
+      return;
+    }
     if (p.mesh.count !== p.next) p.mesh.count = p.next;   // never draw beyond high water
+    if (p.cast) {
+      if (_shR2 <= 0) {
+        if (p.mesh.castShadow) p.mesh.castShadow = false;
+      } else if (p.mDirty || ((stamp + p.mesh.id) & 7) === 0) {
+        const a = p.mesh.instanceMatrix.array, lim = p.next << 4;
+        let near = false;
+        for (let k = 0; k < lim; k += 16) {
+          if (a[k + 13] < -5000) continue;
+          const dx = a[k + 12] - _shX, dz = a[k + 14] - _shZ;
+          if (dx * dx + dz * dz <= _shR2) { near = true; break; }
+        }
+        if (p.mesh.castShadow !== near) p.mesh.castShadow = near;
+      }
+    } else if (p.mesh.castShadow) {
+      p.mesh.castShadow = false;
+    }
     // Upload only the slots in use: a pool's capacity is a power of two past
     // its high water, and with one pool per live combo (hundreds of them, many
     // holding a single body) whole-capacity uploads were mostly empty slots.
@@ -1672,16 +1781,37 @@
     stamp++;
     _lastParent = null;
     fallbackMeshes = 0;
+    _fallbackTexs.clear();
+    const defBefore = pageDeferred;
     _pageNew = 0; _pageMs = 0;
     const P = CBZ.player;
     _stagger = !!(P && P.pos) && CBZ.CONFIG.PED_SYNC_STAGGER !== false;
     if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
+    const _sun = CBZ.sun;
+    const _shOn = !!(_sun && _sun.castShadow);
+    const _pedSh = CBZ.pedLOD && typeof CBZ.pedLOD.shadow === "number" ? CBZ.pedLOD.shadow : (CBZ.isMobileDevice ? 28 : 50);
+    if (_shOn && _pedSh > 0) {
+      const _t = _sun.target && _sun.target.position;
+      _shX = _t ? _t.x : (P && P.pos ? P.pos.x : 0);
+      _shZ = _t ? _t.z : (P && P.pos ? P.pos.z : 0);
+      const _r = _pedSh + 14;
+      _shR2 = _r * _r;
+    } else {
+      _shR2 = 0;
+    }
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
     pools.forEach(resetLive);
-    scan(CBZ.cityPeds);
-    scan(CBZ.cityCops);
+    // (phone pool: the near list, city/peds.js, holds every drawn body; a rig
+    // past it draws nothing and leaves the pools as any rig leaving a list)
+    if (CBZ.game && CBZ.game.mode === "escape") {
+      scan(CBZ.npcs);
+      scan(CBZ.guards);
+    } else {
+      scan((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds);
+      scan(CBZ.cityCops);
+    }
     // Park anything the walk did not reach this frame (a severed limb, a
     // subtree someone hid, a rig that stopped drawing) and retire the rigs
     // that left the lists — a despawn/cull must vanish on the SAME frame,
@@ -1695,6 +1825,16 @@
     // to fill with the dead keys of every re-dress and never empty, which is
     // what left every body spawned later half-pooled).
     pools.forEach(uploadOrRetire);
+    // Evict standalone GPU copies of lazy textures (e.g. ink:* sheets) that
+    // uploaded during earlier PAGE_MS-deferred fallback frames and are now
+    // drawn strictly from pedinst-page slots.
+    if (pageDeferred > defBefore) _pageHadDefers = true;
+    if ((_pageHadDefers && _pageNew === 0 && pageDeferred === defBefore) || (stamp & 7) === 0) {
+      if (_pageNew === 0 && pageDeferred === defBefore) _pageHadDefers = false;
+      slotOf.forEach(function (s) {
+        if (s && s.tex && s.tex._cbzLazy && !_fallbackTexs.has(s.tex)) releaseDuplicateSourceGpu(s.tex);
+      });
+    }
   }
 
   // LATE, just before core/loop.js:107 renders: every pose/animation/
@@ -1725,7 +1865,7 @@
      carried page. A check hook, never called by the game. */
   CBZ.pedPageGrowCheck = function () {
     let P = null;
-    pageClasses.forEach(function (C) { if (C) for (const p of C.pages) if (p.PH < PAGE_MAX && p.slots.length && (!P || p.PH > P.PH)) P = p; });
+    pageClasses.forEach(function (C) { if (C) for (const p of C.pages) if (p.PH < C.pageMax && p.slots.length && (!P || p.PH > P.PH)) P = p; });
     const R = CBZ.renderer;
     if (!P || !R) return { ok: false, why: "no page to grow" };
     const before = P.data ? P.data.slice() : readOldRows(R, P), ph0 = P.PH, gpu0 = !!P.gpuOnly;
@@ -1750,7 +1890,8 @@
     const C = pageClass(tex);
     if (!C) return { ok: false, why: "no class" };
     const gpu = gpuSource(tex, C);
-    const im = tex.image, px = im.getContext("2d").getImageData(0, 0, C.w, C.h).data;
+    const px = sourcePixels(tex, C);
+    if (!px) return { ok: false, why: "unreadable", gpu: gpu };
     _pageNew = 0; _pageMs = 0;
     const s = slotFor(tex);
     if (!s || s === DEFER) return { ok: false, why: "not paged", gpu: gpu };

@@ -766,8 +766,19 @@
     // a lightweight "collect eggs" interaction instead of a full interior —
     // proportionate to what a coop actually is.
     const coopX = HX + 30, coopZ = HZ - 24;
-    box(coopX, 1.2, coopZ, 5, 2.4, 4, M.woodLt, true);
-    box(coopX, 3.2, coopZ, 5.4, 1.2, 4.4, M.houseRoof, false);
+    // Timber chicken coop with pitched gable roof, nesting-box bump-out, and framed run
+    box(coopX, 1.05, coopZ, 5.0, 2.1, 3.8, M.woodLt, true);
+    box(coopX, 0.85, coopZ + 2.15, 3.4, 0.9, 0.65, M.wood, false);                // side nesting box
+    box(coopX, 1.38, coopZ + 2.18, 3.6, 0.12, 0.85, M.houseRoof, false);          // nesting lid
+    {
+      // pitched gable roof (two sloped panels + ridge beam)
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 2.55), M.houseRoof);
+      r1.position.set(coopX, 2.55, coopZ - 1.05); r1.rotation.x = -0.42; r1.castShadow = true; root.add(r1);
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.14, 2.55), M.houseRoof);
+      r2.position.set(coopX, 2.55, coopZ + 1.05); r2.rotation.x = 0.42; r2.castShadow = true; root.add(r2);
+      box(coopX, 3.05, coopZ, 5.7, 0.16, 0.18, M.wood, false);
+    }
+    for (const px of [-2.45, 2.45]) for (const pz of [-1.85, 1.85]) box(coopX + px, 1.05, coopZ + pz, 0.16, 2.15, 0.16, M.wood, false);
     // LIVESTOCK HANDOFF (ANIMALS_ALL_CONTROLLABLE): the wildlife engine stocks
     // farmland with REAL chickens/cows/sheep — live records you can hunt, feed,
     // tame (and ride, for the big ones) — so the old static instanced
@@ -831,8 +842,34 @@
     // generic ped:vendor registry (interact.js) opens the buy menu off it. No
     // new vendor system invented — this is the existing one, reused.
     const standX = ROAD_X + 14, standZ = MAXZ - 16, standW = 6, standD = 4;
-    box(standX, 1.6, standZ, standW, 3.2, standD, M.woodLt, true);
-    box(standX, 3.6, standZ, standW + 1.5, 0.4, standD + 1, M.barnRed, false);
+    // Open-front timber roadside produce stand facing -x (toward the road):
+    // lower wainscot counter, 4 timber corner posts, back wall + shelf, pitched
+    // barn-red roof with eaves, and colorful wooden produce crates on display.
+    box(standX, 0.55, standZ, standW, 1.1, standD, M.woodLt, true);                 // lower counter body + collider
+    box(standX - standW / 2 - 0.15, 1.14, standZ, 0.65, 0.12, standD + 0.3, M.wood, false); // customer counter ledge
+    box(standX + standW / 2 - 0.12, 1.95, standZ, 0.24, 2.5, standD, M.woodLt, false);      // back wall
+    box(standX + standW / 2 - 0.55, 1.95, standZ, 0.55, 0.10, standD - 0.4, M.wood, false); // rear produce shelf
+    for (const sx of [-standW / 2 + 0.12, standW / 2 - 0.12]) {
+      for (const sz of [-standD / 2 + 0.12, standD / 2 - 0.12]) {
+        box(standX + sx, 1.65, standZ + sz, 0.22, 3.3, 0.22, M.wood, false);       // timber corner posts
+      }
+    }
+    // pitched barn-red roof + fascia overhang toward the road
+    {
+      const rA = new THREE.Mesh(new THREE.BoxGeometry(standW + 1.8, 0.14, standD * 0.66), M.barnRed);
+      rA.position.set(standX - 0.25, 3.58, standZ - standD * 0.26); rA.rotation.x = -0.28; rA.castShadow = true; root.add(rA);
+      const rB = new THREE.Mesh(new THREE.BoxGeometry(standW + 1.8, 0.14, standD * 0.66), M.barnRed);
+      rB.position.set(standX - 0.25, 3.58, standZ + standD * 0.26); rB.rotation.x = 0.28; rB.castShadow = true; root.add(rB);
+      box(standX - 0.25, 3.94, standZ, standW + 1.9, 0.16, 0.18, M.wood, false);    // ridge cap
+      box(standX - standW / 2 - 0.95, 3.24, standZ, 0.14, 0.34, standD + 0.6, M.barnRed, false); // front fascia sign board
+    }
+    // display crates of produce along the counter
+    const crateCols = [M.barnRed, M.tractorGreen, M.tractorYellow];
+    for (let ci = 0; ci < 3; ci++) {
+      const cz = standZ - 1.15 + ci * 1.15;
+      box(standX - standW / 2 + 0.48, 1.28, cz, 0.62, 0.28, 0.84, M.wood, false);
+      box(standX - standW / 2 + 0.48, 1.44, cz, 0.50, 0.14, 0.72, crateCols[ci], false);
+    }
     (function farmStandVendor() {
       // the road (ROAD_X=1180) sits WEST of the stand (standX=ROAD_X+14), so
       // the customer-facing counter/door is the -x face; door/vendorSpot both
@@ -969,19 +1006,8 @@
       }
       return g;
     }
-    staticTractor(HX - 4, HZ + 4, M.tractorGreen, "Tractor");
-    // combine: bigger yellow body with a header up front (the header is what
-    // reads it as a harvester; the chassis matches the tractor envelope above).
-    const comb = staticTractor(HX - 12, HZ + 6, M.tractorYellow, "Combine Harvester");
-    const header = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.7, 1.4), M.metal);
-    header.position.set(0, 0.75, 2.6); comb.add(header);   // inner edge overlaps the 4.0-long body
-    if (equipReal) header.userData.vehiclePart = true;
-    // Exact official Three.js 3MF sample truck: its loader/model/materials are
-    // preserved and the shared vehicle registrar makes it stealable/drivable.
-    // The procedural tractor/combine remain because they are different farm
-    // machines, not placeholders for this road truck.
-    // the 3MF truck (a download + ~7 MB of parsed geometry) loads when the
-    // yard can be seen (core/citystream.js; with no streaming, right now)
+    // Legacy 2-box staticTractor & Combine Harvester removed — the farmyard
+    // uses the real official 3MF Farm Truck (spawnOfficialFarmTruck below).
     if (CBZ.spawnOfficialFarmTruck) {
       const tx = HX + 11, tz = HZ - 8, spawnTruck = function () { CBZ.spawnOfficialFarmTruck(root, tx, tz, Math.PI * 0.08); };
       if (CBZ.sliceAt) CBZ.sliceAt({ minX: tx - 6, maxX: tx + 6, minZ: tz - 6, maxZ: tz + 6 }, spawnTruck, { name: "farm truck" }); else spawnTruck();
@@ -1138,6 +1164,7 @@
     if (CBZ.onUpdate) {
       let t = 0;
       CBZ.onUpdate(33.3, function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         t += dt || 0.016;
         millHub.rotation.z = t * 0.6;
       });

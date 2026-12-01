@@ -303,18 +303,24 @@
       pools.push(pool);
       return pool;
     }
-    const scratch = [];
+    const scratch = [], scratchPool = [];
+    function cmpScratchDist(a, b) { return a.d - b.d; }
     function drivePool(pool) {
       const p = (CBZ.player && CBZ.player.pos) || (CBZ.camera && CBZ.camera.position);
       if (!p) return;
       scratch.length = 0;
+      let used = 0;
       for (let i = 0; i < fixtures.length; i++) {
         const f = fixtures[i];
         if (!pool.filter(f)) continue;
         const dx = f.x - p.x, dz = f.z - p.z;
-        scratch.push({ f: f, d: dx * dx + dz * dz });
+        let rec = scratchPool[used];
+        if (!rec) scratchPool[used] = rec = { f: null, d: 0 };
+        used++;
+        rec.f = f; rec.d = dx * dx + dz * dz;
+        scratch.push(rec);
       }
-      scratch.sort(function (a, b) { return a.d - b.d; });
+      scratch.sort(cmpScratchDist);
       const R2 = pool.radius * pool.radius;
       for (let i = 0; i < pool.lamps.length; i++) {
         const L = pool.lamps[i], pick = scratch[i];
@@ -323,6 +329,8 @@
         L.position.set(pick.f.x, pool.height, pick.f.z);
         L.intensity = pool.gain * pick.f.level;
       }
+      for (let i = 0; i < used; i++) scratchPool[i].f = null;
+      scratch.length = 0;
     }
 
     /* ---- THE DRIVE ------------------------------------------------------

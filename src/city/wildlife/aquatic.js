@@ -250,13 +250,25 @@
       const N = normalsOf(S);
       for (let k = 0; k < fields.length; k++) splitPass(S, N, fields, k);
       const n = S.n;
-      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 3);
-      const spe = new Float32Array(n * 3), mk = new Float32Array(n * 3), si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+      const pos = new Float32Array(n * 3), nor = new Int8Array(n * 3), col = new Uint8Array(n * 3);
+      const spe = new Float32Array(n * 3), mk = new Float32Array(n * 3), sw = new Float32Array(n * 4);
+      let maxBone = 0;
+      for (let i = 0; i < n; i++) {
+        const w = S.w[i];
+        for (let k = 0; k < w.length; k += 2) if (w[k] > maxBone) maxBone = w[k];
+      }
+      const si = maxBone <= 255 ? new Uint8Array(n * 4) : new Uint16Array(n * 4);
       for (let i = 0; i < n; i++) {
         pos[i * 3] = S.p[i * 3]; pos[i * 3 + 1] = S.p[i * 3 + 1]; pos[i * 3 + 2] = S.p[i * 3 + 2];
-        nor[i * 3] = N[i * 3]; nor[i * 3 + 1] = N[i * 3 + 1]; nor[i * 3 + 2] = N[i * 3 + 2];
+        const nx = N[i * 3], ny = N[i * 3 + 1], nz = N[i * 3 + 2];
+        nor[i * 3] = Math.round((nx < -1 ? -1 : nx > 1 ? 1 : nx) * 127);
+        nor[i * 3 + 1] = Math.round((ny < -1 ? -1 : ny > 1 ? 1 : ny) * 127);
+        nor[i * 3 + 2] = Math.round((nz < -1 ? -1 : nz > 1 ? 1 : nz) * 127);
         const c = paint(ctxOf(S, N, i, fields));
-        col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+        const cr = c[0], cg = c[1], cb = c[2];
+        col[i * 3] = Math.round((cr < 0 ? 0 : cr > 1 ? 1 : cr) * 255);
+        col[i * 3 + 1] = Math.round((cg < 0 ? 0 : cg > 1 ? 1 : cg) * 255);
+        col[i * 3 + 2] = Math.round((cb < 0 ? 0 : cb > 1 ? 1 : cb) * 255);
         // specular strength, then a fish's scale size and the arc coordinate
         // its scale rows are laid along (0 = no scales)
         spe[i * 3] = c[3] == null ? 0.3 : c[3]; spe[i * 3 + 1] = c[4] || 0; spe[i * 3 + 2] = c[5] || 0;
@@ -281,18 +293,20 @@
       }
       const geo = new T.BufferGeometry();
       geo.setAttribute("position", new T.BufferAttribute(pos, 3));
-      geo.setAttribute("normal", new T.BufferAttribute(nor, 3));
-      geo.setAttribute("color", new T.BufferAttribute(col, 3));
+      geo.setAttribute("normal", new T.BufferAttribute(nor, 3, true));
+      geo.setAttribute("color", new T.BufferAttribute(col, 3, true));
       geo.setAttribute("mbSpec", new T.BufferAttribute(spe, 3));
       geo.setAttribute("mbMark", new T.BufferAttribute(mk, 3));
       geo.setAttribute("skinIndex", new T.BufferAttribute(si, 4));
       geo.setAttribute("skinWeight", new T.BufferAttribute(sw, 4));
-      geo.setIndex(S.ix);
+      const idxArr = n > 65535 ? new Uint32Array(S.ix) : new Uint16Array(S.ix);
+      geo.setIndex(new T.BufferAttribute(idxArr, 1));
       geo.computeBoundingBox(); geo.computeBoundingSphere();
       // which part each vertex is (skin, chin, palate, tooth, eye, fin...):
       // what a probe or a wound asks of the mesh
       geo.userData.mbTag = Uint8Array.from(S.tag);
       geo._shared = true;
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "mbSpec", "mbMark"]);
       return geo;
     }
 
@@ -497,7 +511,20 @@
     }
 
     function buildSwimmer(spec, lod) {
-      const lv = spec.lod[lod];
+      let lv = spec.lod[lod];
+      if (CBZ.isMobileDevice && lod === 0) {
+        lv = Object.assign({}, lv, {
+          M: Math.max(10, 2 * Math.round((lv.M * 0.50) / 2)),
+          ds: lv.ds * 2.15,
+          noseRings: Math.max(2, Math.round((lv.noseRings || 3) * 0.55)),
+          finSpan: Math.max(3, Math.round((lv.finSpan || 6) * 0.50)),
+          finChord: Math.max(3, Math.round((lv.finChord || 5) * 0.50)),
+          eyeSeg: Math.max(6, Math.round((lv.eyeSeg || 10) * 0.55)),
+          eyeRing: Math.max(4, Math.round((lv.eyeRing || 6) * 0.50)),
+          pharynx: Math.max(2, Math.round((lv.pharynx || 3) * 0.5)),
+          mobTeeth: true,
+        });
+      }
       const L = spec.L;
       const PF = makeProfile(spec);
       const st = stationsOf(spec, lv);
@@ -863,10 +890,27 @@
       const ctrMouth = [mix(R[iF].x, R[iC].x, 0.55), 0, 0];
       if (TT && lv.teeth) {
         const rowsU = TT.upper || [], rowsD = TT.lower || [];
-        for (let r = 0; r < rowsU.length; r++) upperN += teethRow(S, spec, lipPolyU, rowsU[r], 1, B.upperJaw, ctrMouth);
-        for (let r = 0; r < rowsD.length; r++) lowerN += teethRow(S, spec, lipPolyD, rowsD[r], -1, B.jaw, ctrMouth);
+        for (let r = 0; r < rowsU.length; r++) {
+          let row = rowsU[r];
+          if (lv.mobTeeth) {
+            if (row.age > 0) continue;
+            row = Object.assign({}, row, { n: Math.max(8, Math.round(row.n * 0.65)) });
+          }
+          upperN += teethRow(S, spec, lipPolyU, row, 1, B.upperJaw, ctrMouth);
+        }
+        for (let r = 0; r < rowsD.length; r++) {
+          let row = rowsD[r];
+          if (lv.mobTeeth) {
+            if (row.age > 0) continue;
+            row = Object.assign({}, row, { n: Math.max(8, Math.round(row.n * 0.65)) });
+          }
+          lowerN += teethRow(S, spec, lipPolyD, row, -1, B.jaw, ctrMouth);
+        }
       }
-      if (mo.baleen && lv.teeth) baleenRow(S, spec, lipPolyU, mo.baleen, B.upperJaw, ctrMouth);
+      if (mo.baleen && lv.teeth) {
+        const bal = lv.mobTeeth ? Object.assign({}, mo.baleen, { n: Math.max(12, Math.round(mo.baleen.n * 0.55)) }) : mo.baleen;
+        baleenRow(S, spec, lipPolyU, bal, B.upperJaw, ctrMouth);
+      }
       const front = S.pos(up[iF][mL >> 1]);
       return {
         hingeX: R[iC].x, hingeY: yLipC, frontX: R[iF].x, frontY: front[1],
@@ -1182,9 +1226,10 @@
       spec.chain = { b: cb, J: J, hw: hw };
       // the paint needs the eyes (the dark orbit), so it is made here
       if (spec.makePaint) { const pk = spec.makePaint(EY); spec.paint = pk.paint; spec.fields = pk.fields; }
-      // geometry, one per LOD
+      // geometry, one per LOD (on mobile, lod 0 is already compact ~1.5k verts so skip duplicate lod 1)
       const geo = [], info = [];
-      for (let l = 0; l < spec.lod.length; l++) {
+      const lodCount = CBZ.isMobileDevice ? 1 : spec.lod.length;
+      for (let l = 0; l < lodCount; l++) {
         const r = buildSwimmer(spec, l);
         geo.push(r.geo); info.push(r);
       }
@@ -2888,6 +2933,7 @@
     if (nose === "z") geo.rotateY(-Math.PI / 2);
     geo.computeBoundingBox(); geo.computeBoundingSphere();
     geo._shared = true;
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
     BAKED.set(key, geo);
     return geo;
   };

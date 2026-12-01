@@ -393,8 +393,12 @@
     if (e.driveIn) return;                     // a vehicle bay is its own opening
     const f = e.f;
     const W = opts.width || ctx.doorW || F.DOOR_W;
-    const H = opts.height || ctx.doorH || F.DOOR_H;
-    const P = opts.proj || 0.30;
+    const rawH = opts.height || ctx.doorH || F.DOOR_H;
+    // On a shopfront carrying signAwning (y = 2.56..3.38), never let the door
+    // reveal header spear through the storefront fascia or awning rail.
+    const isShop = !!(ctx.retail || ctx.storefront || ctx.showroom);
+    const H = isShop ? Math.min(rawH, 2.26) : rawH;
+    const P = isShop ? Math.min(opts.proj || 0.22, 0.20) : (opts.proj || 0.30);
     // The reveal is the wall's own colour, darkened — the shading of a return
     // face turned away from the sun. Never a contrast trim: this is the wall
     // going round a corner into a hole, and that is what it should look like.

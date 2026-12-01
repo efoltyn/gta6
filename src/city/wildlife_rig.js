@@ -590,7 +590,10 @@
   CBZ.marineHeadAxes = marineHeadAxes;
   CBZ.marineClampFor = marineClampFor;
 
-  function lodDistance(lenM) { return Math.max(Math.min(28, 40 * lenM), 9 * lenM); }
+  function lodDistance(lenM) {
+    if (CBZ.isMobileDevice) return Math.max(Math.min(18, 24 * lenM), 6 * lenM);
+    return Math.max(Math.min(28, 40 * lenM), 9 * lenM);
+  }
   function marineLod(a, rig) {
     const cam = CBZ.camera, mesh = rig.marine.mesh;
     if (!cam || !cam.matrixWorld || !mesh) return;

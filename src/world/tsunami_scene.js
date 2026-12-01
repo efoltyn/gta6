@@ -201,40 +201,49 @@
       "#include <fog_pars_fragment>",
       "void main() {",
       "  vec2 p = vSbW.xz;",
-      // the sea's local level, front-aware: the CPU twin is CBZ.waterFrontDropAt
-      "  float fd = dot(p - uFront.xy, uFront.zw) - uFrontS;",
-      "  float fk = clamp((fd + 1.0) / 8.0, 0.0, 1.0);",
+      // the sea's local level, front-aware with matching organic lateral undulation
+      "  vec2 fRel = p - uFront.xy;",
+      "  float fLat = dot(fRel, vec2(-uFront.w, uFront.z));",
+      "  float fWob = sin(fLat * 0.017) * 3.8 + sin(fLat * 0.043 + 1.7) * 1.8;",
+      "  float fd = dot(fRel, uFront.zw) - uFrontS + fWob;",
+      "  float ramp = mix(12.0, 82.0, smoothstep(280.0, 620.0, abs(fLat)));",
+      "  float fk = clamp((fd + 2.0) / ramp, 0.0, 1.0);",
       "  fk = fk * fk * (3.0 - 2.0 * fk);",
       "  float seaL = uSea - uAhead * fk;",
       "  if (uLee2.w > 0.5) seaL -= cbzLeeShadowP(p, uLeeF, uLee, uLee2) * mix(uLee.x, uLee.y, fk);",
       "  float above = (vSbW.y - " + BAND_LIFT.toFixed(3) + ") - seaL;",
       "  float fp = max(max(length(dFdx(p)), length(dFdy(p))), 0.002);",
-      "  float fine = 1.0 - smoothstep(0.15, 0.6, fp);",
-      "  float n1 = tsN(p * 0.21), n2 = tsN(p * 0.83 + 7.1), n3 = mix(0.5, tsN(p * 3.3 + 2.7), fine);",
-      // ripple marks along the shore: relief, faded before they alias
+      "  float fine = 1.0 - smoothstep(0.15, 0.65, fp);",
+      "  float n1 = tsN(p * 0.19), n2 = tsN(p * 0.77 + 7.1), n3 = mix(0.5, tsN(p * 3.1 + 2.7), fine);",
+      // crisp sand-bar ripples along the drained shelf
       "  vec2 rd = normalize(p - uCenter + vec2(0.001));",
-      "  float ph = length(p - uCenter) * 8.5 + n2 * 7.0 + n1 * 4.0;",
-      "  vec2 slope = rd * (cos(ph) * 0.11 * (1.0 - smoothstep(0.06, 0.25, fp)));",
-      "  slope += (vec2(n3, tsN(p * 3.1 - 4.4)) - 0.5) * 0.06 * fine;",
+      "  float ph = length(p - uCenter) * 7.8 + n2 * 6.5 + n1 * 4.5;",
+      "  vec2 slope = rd * (cos(ph) * 0.16 * (1.0 - smoothstep(0.08, 0.34, fp)));",
+      "  slope += (vec2(n3, tsN(p * 3.1 - 4.4)) - 0.5) * 0.08 * fine;",
       "  vec3 N = normalize(vec3(-slope.x, 1.0, -slope.y));",
       "  vec3 V = normalize(cameraPosition - vSbW);",
-      // water left in the lows: pools, and runnels draining seaward
-      "  float low = tsN(p * 0.062 + 11.0) * 0.64 + n2 * 0.20 + n3 * 0.08 + tsN(p * 0.37 - 3.3) * 0.08;",
-      "  float film = max(0.0, low - 0.60) * 0.6;",
-      "  float rv = abs(tsN(vec2(dot(p - uCenter, rd) * 0.02, dot(p, vec2(-rd.y, rd.x)) * 0.11) + 2.0) - 0.5);",
-      "  film = max(film, (1.0 - smoothstep(0.0, 0.05, rv)) * 0.035 * smoothstep(0.2, 0.5, vSbT));",
-      // weed mats: soft-edged, olive-brown, with texture; not in the water
-      "  float wm = tsN(p * 0.095 + 3.3) * 0.72 + n3 * 0.18 + n2 * 0.1;",
-      "  float weed = smoothstep(0.58, 0.72, wm) * (0.55 + 0.45 * mix(0.5, tsN(p * 4.0 + 1.3), fine)) * (1.0 - smoothstep(0.004, 0.02, film));",
-      "  vec3 weedC = mix(vec3(0.085, 0.075, 0.030), vec3(0.12, 0.095, 0.045), n2);",
-      // the low end of the band is darker silt
-      "  float silt = smoothstep(0.45, 1.0, vSbT) * smoothstep(0.3, 0.75, n1 * 0.6 + n2 * 0.4) * 0.75;",
-      // soaked right behind the water, drying from the top of the band
-      "  float soak = (1.0 - 0.45 * smoothstep(0.0, 3.5, above)) * (1.0 - uDry * 0.75);",
-      "  vec4 wg = cbzWetGround(vSbW, N, V, soak, film, vec3(0.10, 0.092, 0.078), silt, weedC, weed * 0.9, 0.08, fp, uTime);",
-      // only where the sea has actually left; soft at the band's two rims
-      "  float edge = smoothstep(0.0, 0.10, vSbT) * (1.0 - smoothstep(0.93, 1.0, vSbT));",
-      "  float show = uOn * edge * smoothstep(-0.35, 0.02, above);",
+      // shimmering tide pools trapped in seabed hollows + meandering wet drainage runnels
+      "  float low = tsN(p * 0.075 + 11.0) * 0.60 + n2 * 0.24 + n3 * 0.08 + tsN(p * 0.33 - 3.3) * 0.08;",
+      "  float poolMask = smoothstep(0.52, 0.80, low);",
+      "  float film = max(0.0, low - 0.58) * 0.34;",
+      "  float rw = (n1 - 0.5) * 2.6 + (n2 - 0.5) * 1.1;",
+      "  float rv = abs(tsN(vec2(dot(p - uCenter, rd) * 0.025 + rw, dot(p, vec2(-rd.y, rd.x)) * 0.12 + rw * 0.8) + 2.0) - 0.5);",
+      "  float runnel = (1.0 - smoothstep(0.0, 0.044, rv)) * smoothstep(0.20, 0.55, vSbT) * smoothstep(0.42, 0.78, n1);",
+      "  film = max(film, runnel * 0.024);",
+      // rich dark wet kelp & seaweed mats draped over the exposed shelf
+      "  float wm = tsN(p * 0.11 + 3.3) * 0.66 + n2 * 0.22 + n3 * 0.12;",
+      "  float weed = smoothstep(0.52, 0.68, wm) * (0.55 + 0.45 * mix(0.5, tsN(p * 3.8 + 1.3), fine)) * (1.0 - smoothstep(0.012, 0.04, film));",
+      "  vec3 weedC = mix(vec3(0.032, 0.040, 0.014), vec3(0.068, 0.064, 0.022), n2);",
+      // rich dark wet seabed mud/silt darkening seaward (NOT bleached pale grey!)
+      "  float silt = smoothstep(0.18, 0.92, vSbT + (n1 - 0.5) * 0.22) * (0.55 + 0.45 * n2);",
+      "  vec3 mudBed = mix(vec3(0.072, 0.062, 0.046), vec3(0.038, 0.035, 0.027), smoothstep(0.35, 0.88, vSbT));",
+      // subtle realistic glossy sheen in tide pools & wet sand without sharp cutout mirrors
+      "  float soak = (1.0 - 0.35 * smoothstep(0.0, 4.0, above)) * (1.0 - uDry * 0.65);",
+      "  float wetGloss = soak * (0.16 + 0.52 * max(poolMask, runnel * 0.65));",
+      "  vec4 wg = cbzWetGround(vSbW, N, V, wetGloss, film, mudBed, clamp(0.45 + 0.50 * silt, 0.0, 0.95), weedC, weed * 0.92, 0.52, fp, uTime);",
+      // noise-broken organic inner & outer rims (zero hard polygonal seams)
+      "  float edge = smoothstep(0.0, 0.14, vSbT + (n1 - 0.5) * 0.06) * (1.0 - smoothstep(0.90, 1.0, vSbT));",
+      "  float show = uOn * edge * smoothstep(-0.28, 0.06, above + (n2 - 0.5) * 0.12);",
       "  float a = (1.0 - wg.w) * show;",
       "  if (a < 0.004) discard;",
       "  gl_FragColor = vec4(wg.rgb / max(1.0 - wg.w, 0.003), a);",
@@ -292,38 +301,38 @@
   function buildReef() {
     const rnd = rngOf(90210);
     const oy = A.oceanY != null ? A.oceanY : -0.8;
-    const N = Math.round(CBZ.qScale ? CBZ.qScale(110, 220) : 180);
-    const geo = jitterGeo(1, 0.22, 77);
+    const N = Math.round(CBZ.qScale ? CBZ.qScale(220, 420) : 340);
+    const geo = jitterGeo(1, 0.25, 77);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     mat.name = "tsunami-reef";
     const mesh = new THREE.InstancedMesh(geo, mat, N);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
     const sc = new THREE.Vector3(), pv = new THREE.Vector3(), c = new THREE.Color();
-    // linear albedo; the rig lifts these a long way (see disaster_arena's rock note)
+    // linear albedo; dark wet tidal basalt, algae-draped boulders & coral shelves
     const kinds = [
-      [0x1d1b18, 0.40],   // dark basalt
-      [0x2a2620, 0.20],   // weathered rock
-      [0x4a3f33, 0.14],   // dead coral, bleached-brown
-      [0x3e2a26, 0.10],   // dead coral, pinkish
-      [0x1f2a14, 0.16],   // rock under an encrusting weed coat
+      [0x151412, 0.38],   // wet dark basalt
+      [0x22201b, 0.20],   // weathered coastal rock
+      [0x3d3328, 0.14],   // reef coral ledge
+      [0x352320, 0.10],   // pinkish dead coral
+      [0x16220e, 0.18],   // kelp-draped boulder
     ];
     let i = 0;
     while (i < N) {
       const a = rnd() * Math.PI * 2;
-      const g = oy - 0.5 - Math.pow(rnd(), 0.8) * (DRAW_MAX - 0.2);
+      const g = oy - 0.30 - Math.pow(rnd(), 0.95) * 4.2;
       const P = bandPoint(a, g);
-      const nc = Math.min(N - i, 2 + Math.floor(rnd() * 5));
+      const nc = Math.min(N - i, 2 + Math.floor(rnd() * 6));
       let pick = rnd(), kind = 0;
       for (let k = 0; k < kinds.length; k++) { pick -= kinds[k][1]; if (pick <= 0) { kind = k; break; } }
       const coral = kind === 2 || kind === 3;
       for (let j = 0; j < nc; j++) {
-        const ox = P.x + (rnd() - 0.5) * 3.2, oz = P.z + (rnd() - 0.5) * 3.2;
+        const ox = P.x + (rnd() - 0.5) * 4.0, oz = P.z + (rnd() - 0.5) * 4.0;
         const y = gh(ox, oz);
-        const s = (coral ? 0.35 : 0.28) + rnd() * rnd() * (coral ? 1.1 : 1.3);
-        sc.set(s * (0.8 + rnd() * 0.6), s * (coral ? 0.35 + rnd() * 0.25 : 0.4 + rnd() * 0.45), s * (0.8 + rnd() * 0.6));
+        const s = (coral ? 0.55 : 0.45) + rnd() * rnd() * (coral ? 1.55 : 1.85);
+        sc.set(s * (0.85 + rnd() * 0.75), s * (coral ? 0.35 + rnd() * 0.25 : 0.42 + rnd() * 0.45), s * (0.85 + rnd() * 0.75));
         e.set((rnd() - 0.5) * 0.5, rnd() * 6.28, (rnd() - 0.5) * 0.5);
         q.setFromEuler(e);
-        pv.set(ox, y + sc.y * (coral ? 0.35 : 0.2), oz);
+        pv.set(ox, y + sc.y * (coral ? 0.36 : 0.24), oz);
         m4.compose(pv, q, sc);
         mesh.setMatrixAt(i, m4);
         c.setHex(kinds[kind][0]).multiplyScalar(0.8 + rnd() * 0.4);
@@ -435,10 +444,10 @@
     for (let i = 0; i < F.N; i++) {
       const a = rnd() < 0.75 ? appr + (rnd() + rnd() + rnd() - 1.5) * 0.9 : rnd() * Math.PI * 2;
       // most on the flat foreshore (bared by every drawdown), the rest down the shelf
-      const g = rnd() < 0.6 ? oy - 0.45 - rnd() * 1.1 : oy - 1.5 - rnd() * 4.2;
+      const g = rnd() < 0.68 ? oy - 0.35 - rnd() * 1.15 : oy - 1.5 - rnd() * 4.0;
       const P = bandPoint(a, g);
       const x = P.x + (rnd() - 0.5) * 2, z = P.z + (rnd() - 0.5) * 2;
-      const len = 0.28 + rnd() * rnd() * 0.55;
+      const len = 0.45 + rnd() * rnd() * 0.65;
       e.set(0, rnd() * 6.28, 0); q.setFromEuler(e);
       sc.set(len, len, len);
       pv.set(x, gh(x, z) + 0.03, z);
@@ -642,12 +651,18 @@
       "  float edge = 1.0 - smoothstep(0.04, 0.42, reach);",
       "  float gloss = 0.0;",
       "  vec4 rs = cbzFloodResidue(p, thick, 1.0 - wet, edge, uDrain, gloss);",
-      "  vec3 N = normalize(vMdN + vec3((n3 - 0.5) * 0.10, 0.0, (n2 - 0.5) * 0.10) * (1.0 - smoothstep(0.2, 0.8, fp)));",
+      "  vec3 N = normalize(vMdN + vec3((n3 - 0.5) * 0.14, 0.0, (n2 - 0.5) * 0.14) * (1.0 - smoothstep(0.2, 0.8, fp)));",
       "  vec3 V = normalize(cameraPosition - vMdW);",
-      // standing water in the deepest pockets of the fresh deposit
-      "  float pud = smoothstep(0.55, 0.9, gloss) * smoothstep(0.3, 0.8, thick);",
-      "  vec4 wg = cbzWetGround(vMdW, N, V, wet, pud * 0.04, rs.rgb, rs.a, vec3(0.0), 0.0, 0.7, fp, uTime);",
-      "  float a = (1.0 - wg.w) * smoothstep(-0.05, 0.25, reach);",
+      // KILL THE SILVER-BLUE SKATING RINK: wet mud/silt is dark gritty earth, NOT a
+      // full-island sky mirror! Glossy sky reflection belongs ONLY to standing puddles
+      // in true hollows (`pud`), while wet soil darkens richly underneath.
+      "  float pudN = tsN(p * 0.095 + 13.7) * 0.62 + n2 * 0.28 + n3 * 0.10;",
+      "  float pud = smoothstep(0.54, 0.80, pudN + thick * 0.14) * smoothstep(0.22, 0.68, thick) * wet;",
+      "  vec3 mudAlb = rs.rgb * mix(1.0, 0.48, wet * (1.0 - pud));",
+      "  float mudCov = clamp(rs.a * 1.18 + wet * thick * 0.24, 0.0, 0.94);",
+      "  float soakGloss = pud * 0.62 + wet * 0.04;",
+      "  vec4 wg = cbzWetGround(vMdW, N, V, soakGloss, pud * 0.04, mudAlb, mudCov, vec3(0.0), 0.0, 0.82, fp, uTime);",
+      "  float a = (1.0 - wg.w) * smoothstep(-0.05, 0.28, reach);",
       "  if (a < 0.004) discard;",
       "  gl_FragColor = vec4(wg.rgb / max(1.0 - wg.w, 0.003), a);",
       "  #include <tonemapping_fragment>",
@@ -872,7 +887,7 @@
       fade: false,
     };
   }
-  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
   // the top of the wall the mark is painted on (world y), or +inf when unknown
   function wallTopOf(b, base) {
     if (Number.isFinite(b.roofY)) return b.roofY;
@@ -907,6 +922,7 @@
           // never above the wall: water over the roof leaves no mark in the air
           const H = Math.min(cur, wallTopOf(b, base)) - base + 0.05;
           _p.set(b.x, base - 0.05, b.z);
+          _q.setFromAxisAngle(_up, b.yaw || 0);
           _s.set((b.w || 4) + STAIN_OFF * 2, H, (b.d || 4) + STAIN_OFF * 2);
           _m4.compose(_p, _q, _s);
           T.mesh.setMatrixAt(i, _m4);
@@ -916,7 +932,7 @@
       } else T.cur[i] = -99;
       if (T.lvl[i] < -90) continue;
       // reveal once the water has dropped off the mark (never a line riding the surface)
-      const target = !T.fade && T.lvl[i] - T.cur[i] > 0.3 ? 1 : 0;
+      const target = !T.fade && T.lvl[i] - T.cur[i] > 0.15 ? 1 : 0;
       T.show[i] += (target - T.show[i]) * Math.min(1, dt * (T.fade ? fadeRate : 1.5));
       if (T.fade && T.show[i] < 0.01) T.show[i] = 0;
       if (T.cur[i] < -90 || T.cur[i] < T.lvl[i] - 0.05) T.wet[i] = Math.max(0, T.wet[i] - dt / DRY_SECS);

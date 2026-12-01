@@ -294,8 +294,10 @@
     const rackX = 325 + SNX, rackZ = -1272 + SNZ;
     rack.position.set(rackX, floorAt(rackX, rackZ), rackZ); root.add(rack);
     if (CBZ.makeLabelSprite) {
-      const label = CBZ.makeLabelSprite("SNOWBOARD + LIFT");
-      if (label) { label.position.set(rackX, rack.position.y + 3.4, rackZ); label.scale.set(10, 2.2, 1); root.add(label); }
+      const label = CBZ.makeLabelSprite("SNOWBOARD + LIFT", { color: "#e8f6ff" });
+      if (label) { label.position.set(rackX, rack.position.y + 2.55, rackZ + 0.08); label.scale.set(3.2, 0.78, 1); root.add(label); }
+      const back = CBZ.makeLabelSprite("SNOWBOARD + LIFT", { color: "#e8f6ff" });
+      if (back) { back.position.set(rackX, rack.position.y + 2.55, rackZ - 0.08); back.rotation.y = Math.PI; back.scale.set(3.2, 0.78, 1); root.add(back); }
     }
     if (CBZ.interactions && CBZ.interactions.registerZone) {
       const target = { x: rackX, z: rackZ, kind: "snowboard-rental" };

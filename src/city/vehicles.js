@@ -276,6 +276,12 @@
       const dy = CBZ.roadDeckY(self.road, x, z);
       if (dy > b) b = dy;
     }
+    if (fromY != null && self && (self.player || self._indoorCar) && CBZ.groundAt) {
+      try {
+        const py = CBZ.groundAt(x, z, fromY);
+        if (Number.isFinite(py) && py > b && !ownCargoFloor(self, x, py, z)) b = py;
+      } catch (e) {}
+    }
     if (fromY != null && CBZ.mpGroundAt) {
       try {
         const t = CBZ.mpGroundAt(x, z, fromY, b);
@@ -322,8 +328,8 @@
     const halfL = Math.max(half + 0.2, len * 0.5);                                      // bumper to centre
     let gy, pitch = 0, roll = 0;
     let fL = 0, fR = 0, bL = 0, bR = 0, gC = -Infinity, gN = -Infinity, gT = -Infinity;
-    // the DRIVEN car — and only the driven car — asks about moving decks too
-    const fromY = car.player ? (car._terrY != null ? car._terrY : (car.pos.y || 0)) : null;
+    // the DRIVEN car and indoor showroom/deck cars ask about floor slabs & moving decks
+    const fromY = (car.player || car._indoorCar) ? (car._terrY != null ? car._terrY : (car.pos.y || 0)) : null;
     if (near) {
       // right vector = (fz, -fx) with this file's (sin,cos) forward convention
       const rx = fz, rz = -fx, px = car.pos.x, pz = car.pos.z;
@@ -385,6 +391,7 @@
   // and again only when something has moved them: a still car costs three float
   // compares a frame and no ground probe at all.
   function parkSeat(c) {
+    if (c && c._yachtHoldCar) return;
     // a parked hull's body settles level on its springs (it may have been
     // abandoned mid-dive or mid-roll by whoever drove it last)
     if (c && c._susp && c.group) { bodyAttitude(c, 0, 0, 0, 0); c._susp = null; c._suspV = null; }
@@ -1517,6 +1524,28 @@
   // stream. Hidden the moment the car is stolen/parked/dead.
   const OCC_SHIRTS = [0x8c3b3b, 0x3b5a8c, 0x3f7a4c, 0x8a793a, 0x5b4a78, 0x394048];
   const OCC_SKINS = [0xe8c39e, 0xc98e63, 0x8d5b3a, 0xf0d0b0];
+  // Uniform silhouettes for non-civilian service vehicles (never bright civilian shirts).
+  const OCC_SERVICE_COLORS = {
+    swat:      { shirt: 0x1e2328, pants: 0x15181c, head: 0x171a1f },   // tactical helmet + dark carrier
+    police:    { shirt: 0x1e3560, pants: 0x132038 },                   // patrol navy
+    emergency: { shirt: 0x1d2b44, pants: 0x141c2c },                   // EMS / fire uniform
+    armored:   { shirt: 0x222c3c, pants: 0x161c26 },                   // armored security
+  };
+  // Vehicles that MUST NEVER be populated by random civilian street peds.
+  // Checked by both runtime flags and model/style metadata (since addOccupants
+  // runs inside cityMakeCar before callers attach _swatVan / _patrolCar / etc.).
+  function occServiceRole(c) {
+    if (!c) return null;
+    const m = c.model || {};
+    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    if (c._swatVan || ds === "bearcat") return "swat";
+    if (c._patrolCar || c._cruiser || c._rbBar || m.livery === "police" ||
+        ds === "interceptor" || ds === "pursuit") return "police";
+    if (c._emergency || ds === "ambulance" || ds === "firetruck") return "emergency";
+    if (c.armoredTruck) return "armored";
+    if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit) return "crew";
+    return null;
+  }
   const OCC_GEOS = new Map();
   let OCC_MAT = null;
   function occMat() {
@@ -1543,13 +1572,15 @@
   }
   // merged seated body: lap + torso + two arms + head, facing +z, origin at
   // the seat surface. Per-part flat vertex colour bakes shirt/skin/trouser.
-  function occGeo(variant) {
+  function occGeo(variant, role) {
     if (CBZ.stickLook && CBZ.stickSeatedGeo) return CBZ.stickSeatedGeo(variant);   // STICK CITY: a seated stickman (entities/stickman.js)
-    let geo = OCC_GEOS.get(variant);
+    const svc = role && OCC_SERVICE_COLORS[role];
+    const key = svc ? (role + ":" + (variant % OCC_SKINS.length)) : variant;
+    let geo = OCC_GEOS.get(key);
     if (geo) return geo;
-    const shirt = new THREE.Color(OCC_SHIRTS[variant % OCC_SHIRTS.length]);
-    const skin = new THREE.Color(OCC_SKINS[(variant / OCC_SHIRTS.length | 0) % OCC_SKINS.length]);
-    const pants = shirt.clone().multiplyScalar(0.45);
+    const shirt = new THREE.Color(svc ? svc.shirt : OCC_SHIRTS[variant % OCC_SHIRTS.length]);
+    const skin = new THREE.Color(svc && svc.head != null ? svc.head : OCC_SKINS[(variant / OCC_SHIRTS.length | 0) % OCC_SKINS.length]);
+    const pants = svc ? new THREE.Color(svc.pants) : shirt.clone().multiplyScalar(0.45);
     const parts = [];
     function part(w, h, d, x, y, z, col) {
       const b = new THREE.BoxGeometry(w, h, d);
@@ -1582,7 +1613,7 @@
     geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
     geo.computeBoundingSphere();
     geo._shared = true;
-    OCC_GEOS.set(variant, geo);
+    OCC_GEOS.set(key, geo);
     return geo;
   }
   function carHash(x, z, salt) {
@@ -1750,8 +1781,9 @@
     // also clamped under the roof over ITS row (the raked backlight, a third
     // row under the tail glass), or the head comes out through the car.
     const s = Math.max(0.55, Math.min(1.0, (ci.eye.y - ci.cushionY) / 0.86));
+    const svcRole = occServiceRole(c);
     function seatBody(S, variant) {
-      const m = new THREE.Mesh(occGeo(variant), occMat());
+      const m = new THREE.Mesh(occGeo(variant, svcRole), occMat());
       m.position.set(S.x, S.cushionY, S.z);
       m.scale.setScalar(Math.max(0.5, Math.min(s, (S.roofY - 0.06 - S.cushionY) / 0.95)));
       m.castShadow = false; m.receiveShadow = false;
@@ -1874,6 +1906,11 @@
   }
   function occPromoteSeat(c, seat) {
     if (seat.ped || !CBZ.npcLife) return false;
+    // Never draft or spawn random civilian peds into SWAT vans, police cruisers,
+    // emergency units, armored trucks, or crew-owned vehicles — and never
+    // overwrite a driver seat already owned by an external driver (SWAT/cab/etc.).
+    if (occServiceRole(c)) return false;
+    if (seat.slot === "driver" && c.npcDriver && !c._occOwnsDriver) return false;
     const place = occPlacementFor(c, seat); if (!place) return false;
     let ped = null, spawned = false;
     if (CBZ.npcLife.claimCity) {
@@ -1912,6 +1949,10 @@
   }
   function occPromote(c, all) {
     if (!c.occ || !c.group) return 0;
+    // Non-civilian / service vehicles own their own personnel (SWAT team,
+    // patrol officers, paramedics, guards, drive-by crew) and must never pull
+    // random civilians off the street into their seats.
+    if (occServiceRole(c)) return 0;
     // A FAILED CLAIM MUST NOT COST A SCAN PER FRAME. claimCity walks cityPeds;
     // if nobody is draftable (a quiet street, everybody in view) the answer
     // will not have changed by the next frame. Back off and try again shortly.
@@ -2874,11 +2915,22 @@
     return (A && A.root) || null;
   }
   CBZ.vehicleRoot = vehicleRoot;
+  const _phoneDeferred = [];
+  let _phoneDefCursor = 0;
   function makeCar(x, z, heading, vertical, model, aggr) {
     const S = CBZ.slice;
     // (Gang City's streamed slice only: a stale city slice must never defer an
     // island car into a cell that will never be built)
-    if (g.mode === "city" && S && S.stream && CBZ.sliceKeeps && CBZ.sliceAt && !CBZ.sliceKeeps(x, z, 12)) {
+    const outOfSlice = !!(g.mode === "city" && S && S.stream && CBZ.sliceKeeps && CBZ.sliceAt && !CBZ.sliceKeeps(x, z, 12));
+    let phoneFar = false;
+    if (!outOfSlice && g.mode === "city" && CBZ.deviceClass === "phone") {
+      const P = CBZ.player, cam = CBZ.camera;
+      const rx = (P && P.pos && (P.pos.x || P.pos.z)) ? P.pos.x : (S ? S.x : (cam ? cam.position.x : 0));
+      const rz = (P && P.pos && (P.pos.x || P.pos.z)) ? P.pos.z : (S ? S.z : (cam ? cam.position.z : 0));
+      const dx = x - rx, dz = z - rz;
+      if (dx * dx + dz * dz > 95 * 95) phoneFar = true;
+    }
+    if (outOfSlice || phoneFar) {
       const grp = new THREE.Group();
       grp.position.set(x, 0, z); grp.rotation.y = heading;
       grp.visible = false;
@@ -2897,7 +2949,11 @@
       };
       if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
-      CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { materializeCar(c); }, { name: "car" });
+      if (outOfSlice) {
+        CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { materializeCar(c); }, { name: "car" });
+      } else {
+        _phoneDeferred.push(c);
+      }
       return c;
     }
     const grp = buildCar(model);
@@ -3010,7 +3066,70 @@
       c.v = c.baseV * 0.6; c.reckless = reckless;
     }
     if (n > 0) spawnKerbParking(A);
+    spawnIndoorCars();
   };
+
+  // ---- MATERIALIZE ALL INDOOR / FIRST-FLOOR CARS (showrooms + Spire deck) ---
+  // Every queued car from buildings.js showroomFloorBody / deckCars becomes a
+  // real CBZ.cityCars vehicle resting cleanly on its floor slab so the player
+  // can walk up, press [F], and drive ANY car straight out the door or glass.
+  const _inV3 = new THREE.Vector3();
+  function spawnIndoorCars() {
+    const Q = CBZ._indoorCarQueue;
+    if (!Q || !Q.length || !CBZ.cityAddParkedCar || !CBZ.city || !CBZ.city.arena) return 0;
+    const root = vehicleRoot();
+    let count = 0;
+    for (let i = Q.length - 1; i >= 0; i--) {
+      const sp = Q[i];
+      if (!sp || !sp.group) { Q.splice(i, 1); continue; }
+      if (!sp.group.parent) {
+        if (sp.spawned && sp.car && sp.car._arenaRoot !== root) { sp.spawned = false; sp.car = null; }
+        continue;
+      }
+      if (sp.spawned && sp.car && !sp.car.dead && sp.car._arenaRoot === root) continue;
+      sp.group.updateMatrixWorld(true);
+      _inV3.set(sp.lx || 0, sp.ly != null ? sp.ly : 0.18, sp.lz || 0);
+      sp.group.localToWorld(_inV3);
+      const gy = (sp.group.rotation && sp.group.rotation.y) || 0;
+      const wh = (sp.ang || 0) + gy;
+      let c = null;
+      try {
+        c = CBZ.cityAddParkedCar(_inV3.x, _inV3.z, wh, {
+          modelName: sp.model && sp.model.name,
+          color: sp.color != null ? sp.color : (sp.model && sp.model.color),
+          force: true,
+        });
+      } catch (e) { c = null; }
+      if (!c) continue;
+      c._indoorCar = true;
+      c._indoorKind = sp.kind || "carlot";
+      c._indoorFloorY = _inV3.y;
+      c._showroomRec = sp.kind === "carlot" ? sp : null;
+      c._noParkReclaim = true;
+      c.pos.y = _inV3.y;
+      c._terrY = _inV3.y;
+      if (c.group) c.group.position.set(_inV3.x, _inV3.y, _inV3.z);
+      sp.car = c;
+      sp.spawned = true;
+      sp.x = _inV3.x; sp.y = _inV3.y; sp.z = _inV3.z;
+      count++;
+    }
+    return count;
+  }
+  CBZ.citySpawnIndoorCars = spawnIndoorCars;
+  let _inCarScanT = 0;
+  CBZ.onUpdate(55.4, function (dt) {
+    if (g.mode !== "city") return;
+    _inCarScanT += dt || 0;
+    if (_inCarScanT < 0.8) return;
+    _inCarScanT = 0;
+    const Q = CBZ._indoorCarQueue;
+    if (Q && Q.length) {
+      for (let i = 0; i < Q.length; i++) {
+        if (Q[i] && !Q[i].spawned && Q[i].group && Q[i].group.parent) { spawnIndoorCars(); break; }
+      }
+    }
+  });
 
   /* KERBSIDE PARKING. Not one car was ever parked along a downtown street:
      every cityAddParkedCar caller was an airport rank, a speedway paddock or
@@ -3081,7 +3200,9 @@
   }
 
   function clearCars() {
+    for (let i = 0; i < sleepers.length; i++) if (sleepers[i]) sleepers[i]._clearing = true;
     while (sleepers.length) wakeCar(sleepers[sleepers.length - 1]);   // the sleep list never outlives its cars
+    _phoneDeferred.length = 0; _phoneDefCursor = 0;
     if (CBZ.carInstances) CBZ.carInstances.releaseAll();                // nor does the proxy list
     const keep = [];
     for (const c of CBZ.cityCars) {
@@ -3723,11 +3844,17 @@
     return c;
   };
 
-  CBZ.cityNearestCar = function (x, z, maxd) {
+  CBZ.cityNearestCar = function (x, z, maxd, py) {
     let best = null, bd = maxd || 4;
+    const refY = py != null ? py : (CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : null);
     // c.dead skip: a sunk (CARS_NO_WATER) or exploded-awaiting-reap wreck must
     // never offer "Get in"/"Boost it" — you can't drive a dead hull.
-    for (const c of CBZ.cityCars) { if (c.player || c.dead) continue; const d = Math.hypot(c.pos.x - x, c.pos.z - z); if (d < bd) { bd = d; best = c; } }
+    for (const c of CBZ.cityCars) {
+      if (c.player || c.dead) continue;
+      if (refY != null && Math.abs((c.pos.y || 0) - refY) > 2.35) continue;
+      const d = Math.hypot(c.pos.x - x, c.pos.z - z);
+      if (d < bd) { bd = d; best = c; }
+    }
     return best;
   };
 
@@ -4862,9 +4989,30 @@
   // never mutate cityCars mid-iteration.
   // (every vehicle world: a car that burns on the island cooks off on the
   // island, not only once somebody drives it back to Gang City)
+  // Cached escape-only vehicle view so Prison Escape never iterates 500+
+  // hidden Gang City cars on every frame across damage, collision, and tick.
+  let _escCars = [], _escLen = -1, _escLast = null, _escFirst = null;
+  function activeCars() {
+    const all = CBZ.cityCars;
+    if (g.mode !== "escape") return all;
+    const n = all.length;
+    const last = n ? all[n - 1] : null;
+    const first = n ? all[0] : null;
+    if (n !== _escLen || last !== _escLast || first !== _escFirst) {
+      _escCars.length = 0;
+      for (let i = 0; i < n; i++) {
+        const c = all[i];
+        if (c && c._world === "escape") _escCars.push(c);
+      }
+      _escLen = n; _escLast = last; _escFirst = first;
+    }
+    return _escCars;
+  }
+
   CBZ.onUpdate(38, function (dt) {
     if (!CBZ.vehicleModeOn(g.mode)) return;
-    const cars = CBZ.cityCars;
+    const cars = activeCars();
+    let anyReap = false;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
       if (c._sleep || c._proxy) continue;    // parked + inert: asleep far, or drawn by carinstances.js
@@ -4875,11 +5023,15 @@
       if (c.occ && c.occ.jacked) occHostageTick(c, dt);
       // A BURNT-OUT HULK still ages, on the reaper's own loop — no second
       // timer system. It is `dead`, so it falls out of every line below.
-      if (c._husk) { if (!c._reap) stepHusk(c, dt); continue; }
+      if (c._husk) { if (!c._reap) stepHusk(c, dt); if (c._reap) anyReap = true; continue; }
       if (c.player || c.dead || c.engineHp == null) continue;
       tickDamageStage(c, dt);
+      if (c._reap) anyReap = true;
     }
-    for (let i = cars.length - 1; i >= 0; i--) if (cars[i]._reap) cars.splice(i, 1);
+    if (anyReap || g.mode !== "escape") {
+      const all = CBZ.cityCars;
+      for (let i = all.length - 1; i >= 0; i--) if (all[i]._reap) all.splice(i, 1);
+    }
   });
   function nearCam(car, r) {
     const cm = CBZ.camera.position, dx = car.pos.x - cm.x, dz = car.pos.z - cm.z;
@@ -5155,6 +5307,28 @@
     if (car._heldBy && CBZ.vehicleHoldRelease) {
       try { CBZ.vehicleHoldRelease(car); } catch (e) {}
     }
+    // A superyacht car-deck vehicle lives under the yacht's moving hold until
+    // entered: detach cleanly into world space so the player can drive it off!
+    if (car._yachtHoldCar && car.group) {
+      try {
+        car.group.updateMatrixWorld(true);
+        const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), we = new THREE.Euler(0, 0, 0, "YXZ");
+        car.group.getWorldPosition(wp);
+        car.group.getWorldQuaternion(wq);
+        we.setFromQuaternion(wq, "YXZ");
+        const vr = vehicleRoot();
+        if (vr && car.group.parent !== vr) {
+          if (car.group.parent) car.group.parent.remove(car.group);
+          vr.add(car.group);
+        }
+        car.group.position.copy(wp);
+        car.pos = car.group.position;
+        car.heading = we.y;
+        car.group.rotation.set(0, car.heading, 0);
+        car._terrY = wp.y;
+        car._yachtHoldCar = false;
+      } catch (e) {}
+    }
     // THE PEOPLE IN IT ANSWER FIRST. occJack promotes every decided seat to a
     // real body, runs each one's decision, and puts the ones who leave beside
     // their OWN door. It degrades to the old single-driver eject when the flag
@@ -5184,6 +5358,15 @@
       if ((car._patrolCar || car._emergency) && (!CBZ.CONFIG || CBZ.CONFIG.EMERGENCY_STEALABLE !== false)) {
         if (CBZ.cityAddStars) CBZ.cityAddStars(2, "emergency vehicle theft");
         else if (CBZ.cityForceStars) CBZ.cityForceStars(2);
+      }
+      // Stealing an unbought dealership showroom car straight off the floor!
+      if (car._showroomRec && !car._showroomBought) {
+        car._showroomRec.stolen = true;
+        const val = (car.model && car.model.value) || 0;
+        const stars = val >= 50000 ? 2 : 1;
+        if (CBZ.cityAddStars) CBZ.cityAddStars(stars, "showroom grand theft auto");
+        else if (CBZ.cityForceStars) CBZ.cityForceStars(stars);
+        if (CBZ.city && CBZ.city.note) CBZ.city.note("Showroom Grand Theft Auto! Smash out or hit the bay!", 2.4);
       }
     }
     car.v = 0;
@@ -6040,13 +6223,32 @@
     CBZ.queryCollidersNear(qx, qz, bound + (anchored ? sdist * 0.5 : 0) + 0.5, _vcQuery);
     let n = 0;
     const self = car.group;
+    const carSpd = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
+    const glassBreakSpd = car.player ? 1.8 : 3.2;
+    let glassSmashed = false;
     for (let i = 0; i < _vcQuery.length; i++) {
       const c = _vcQuery[i];
       if (c.minX == null) continue;
       if (c.pushProp) continue;      // a loose chair or stool: systems/pushables.js flings it, it never walls a car
       if (c._rb === car || (self && c.ref === self) || c.ref === car) continue;   // its own parked wall
       if (!VC.inBand(c, span.feet, span.head)) continue;                        // bridge deck / gantry overhead
+      // Breakable glass panes (dealership storefronts, airport glass walls,
+      // lobbies): any vehicle rolling at >= 1.8 m/s smashes straight through
+      // instead of bouncing off glass like reinforced concrete.
+      if (c.ref && c.ref.isGlassRef && carSpd >= glassBreakSpd && CBZ.cityShatter) {
+        const gcx = (c.minX + c.maxX) * 0.5, gcz = (c.minZ + c.maxZ) * 0.5;
+        const ghw = (c.maxX - c.minX) * 0.5, ghd = (c.maxZ - c.minZ) * 0.5;
+        if (Math.abs(ox - gcx) <= bound + ghw + 0.15 && Math.abs(oz - gcz) <= bound + ghd + 0.15) {
+          CBZ.cityShatter(gcx, gcz, 2.5, { directPlayer: !!car.player, power: Math.min(2.2, 0.9 + carSpd * 0.12) });
+          glassSmashed = true;
+          continue;
+        }
+      }
       _vcCand[n++] = c;
+    }
+    if (glassSmashed && car.player) {
+      car.vx *= 0.88; car.vz *= 0.88; car.v *= 0.88;
+      if (CBZ.shake) CBZ.shake(0.22);
     }
     // ---- CONTINUOUS (VEH_COLLIDE_FIX) + deepest-first resolve: VC.move.
     const sweepOn = !CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false;
@@ -6848,7 +7050,8 @@
   }
   const _rcAct = [];
   function resolveCars(dt) {
-    const cars = CBZ.cityCars, n = cars.length;
+    const cars = activeCars(), n = cars.length;
+    if (!n) return;
     carGrid.clear();
     /* A LOAD IN A HOLD IS NOT IN THE DEPENETRATION SOLVE. It is standing
        INSIDE another car's OBB on purpose — that is what "drove into the back"
@@ -7431,9 +7634,10 @@
   function wakeCar(c) {
     if (!c) return;
     if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
+    if (c._deferred && !c._clearing) materializeCar(c);
     if (!c._sleep) return;
     c._sleep = false;
-    if (c._shed) materializeCar(c);
+    if (c._shed && !c._clearing) materializeCar(c);
     if (c.group) c.group.visible = true;
     const i = sleepers.indexOf(c);
     if (i >= 0) { sleepers[i] = sleepers[sleepers.length - 1]; sleepers.pop(); }
@@ -7456,7 +7660,7 @@
      cargo unit, modded, something hung on it) keeps its body.
      ?cfg_PHONE_CAR_SHED=0 keeps every body. */
   function shedable(c) {
-    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_SHED === false || g.mode !== "city") return false;
+    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_SHED === false || (g.mode !== "city" && g.mode !== "archipelago")) return false;
     const grp = c.group;
     if (!grp || c._deferred || c._shed || !grp.userData || !grp.userData.carVisual || grp.userData.paintHex == null) return false;
     if (c.crumple || (c.engineHp != null && c.engineHp < 100) || c.owned || c.stolen || c._playerLeft || c.abandoned || c._wrecked) return false;
@@ -7528,17 +7732,19 @@
     if (window.requestIdleCallback) window.requestIdleCallback(prefetchStep, { timeout: 2000 }); else setTimeout(prefetchStep, 100);
   }
   function lookSweep(now) {
-    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_LOOK_DROP === false || g.mode !== "city") return;
+    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_LOOK_DROP === false || (g.mode !== "city" && g.mode !== "archipelago")) return;
     if (now - _lookT < LOOK_SWEEP) return;
     _lookT = now;
     const live = new Set();
     const cars = CBZ.cityCars || [];
     const cam = CBZ.camera && CBZ.camera.position;
-    const pre = SLEEP_D2 * 1.6;
+    const isPhone = CBZ.deviceClass === "phone";
+    const pre = isPhone ? Math.min(SLEEP_D2 * 1.6, 110 * 110) : (SLEEP_D2 * 1.6);
+    const preMax = isPhone ? 6 : 32;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i], ud = c.group && c.group.userData;
       if (ud && ud.lookKey && ud.carVisual) live.add(ud.lookKey);
-      else if (c._deferred && c.model && cam && CBZ.cityInferCarStyle && _prefetch.length < 32) {
+      else if (c._deferred && c.model && cam && CBZ.cityInferCarStyle && _prefetch.length < preMax) {
         const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
         if (dx * dx + dz * dz < pre) {
           const key = lookKey(CBZ.cityInferCarStyle(c.model) || "tesla-3", c.model);
@@ -7557,6 +7763,21 @@
       (dropped || (dropped = [])).push(tpl);
       shedStats.lookDrops++;
     });
+    /* A RAW STYLE TEMPLATE IS ONLY A MOULD (phone). playercars.js keeps one
+       per silhouette (24 at the downtown spawn, ~1 MB each, 8 MB of it no
+       finished look shares) and a finished look never reads it again: it is
+       only cloned when a NEW look of its style is finished. So a style no
+       look has been finished from for 20 s goes, unless a look of it is
+       queued to be finished (the prefetch) or the player is driving one; the
+       next new look of it builds it again. ?cfg_PHONE_CAR_TEMPLATE_IDLE=0
+       keeps them while any look of the style is kept (the old rule). */
+    if (CBZ.cityCarTemplateTrim && CBZ.CONFIG.PHONE_CAR_TEMPLATE_IDLE !== false) {
+      const keepNow = new Set();
+      for (let i = 0; i < _prefetch.length; i++) { const st = CBZ.cityInferCarStyle ? CBZ.cityInferCarStyle(_prefetch[i]) : null; if (st) keepNow.add(st); }
+      const P0 = CBZ.player, pv0 = P0 && P0._vehicle && P0._vehicle.group && P0._vehicle.group.userData;
+      if (pv0 && pv0.carStyle) keepNow.add(pv0.carStyle);
+      shedStats.styleDrops += CBZ.cityCarTemplateTrim(keepNow, 20000);
+    }
     if (!dropped) return;
     // the geometry only the dropped looks drew: out of the merge caches, off the GPU
     const mine = new Set();
@@ -7653,7 +7874,37 @@
     held: function (c) { return (c && c._disaster) || null; },
   };
   const PROXY_IN2 = 35 * 35;            // == carinstances.js PROXY_IN (it re-checks the band itself)
+  const PHONE_DEF_WAKE2 = 90 * 90;
+  function pumpPhoneDeferred(camx, camz) {
+    if (!_phoneDeferred.length || g.mode !== "city") return;
+    const P = CBZ.player;
+    const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz;
+    const n = Math.min(24, _phoneDeferred.length);
+    let builds = 0;
+    for (let k = 0; k < n; k++) {
+      if (!_phoneDeferred.length) return;
+      if (_phoneDefCursor >= _phoneDeferred.length) _phoneDefCursor = 0;
+      const c = _phoneDeferred[_phoneDefCursor];
+      if (!c || c.dead || !c._deferred || !c.group || !c.group.parent) {
+        _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
+        _phoneDeferred.pop();
+        continue;
+      }
+      const dcx = c.pos.x - camx, dcz = c.pos.z - camz;
+      const dpx = c.pos.x - px, dpz = c.pos.z - pz;
+      const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
+      if (d2 < PHONE_DEF_WAKE2) {
+        if (++builds > 2) { _phoneDefCursor++; continue; }
+        _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
+        _phoneDeferred.pop();
+        materializeCar(c);
+      } else {
+        _phoneDefCursor++;
+      }
+    }
+  }
   function wakeSlice(camx, camz) {
+    pumpPhoneDeferred(camx, camz);
     sleepRing();                        // the fog can change with the quality tier / weather
     const n = Math.min(WAKE_SLICE, sleepers.length);
     let builds = 0;
@@ -7661,6 +7912,7 @@
       if (!sleepers.length) return;
       if (_wakeCursor >= sleepers.length) _wakeCursor = 0;
       const c = sleepers[_wakeCursor];
+      if ((c._world || "city") !== g.mode) { _wakeCursor++; continue; }
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
       // (a shed body is built again on waking: two a frame, the rest next frame)
       if (c.dead || !sleepable(c) || dx * dx + dz * dz < WAKE_D2) {
@@ -7878,10 +8130,12 @@
     // CLAMPS to the grid's edge, so there a car turns at the real junctions
     // roadrules.js derives from the road list (metro arterials, towns,
     // mini-cities, the annex) instead.
+    const carsList = activeCars();
+    if (!carsList.length && !cityWorld) return;
     const gA = A || { ROAD: 0 };
     const gridX0 = (gA.minX != null ? gA.minX : -1e9) - gA.ROAD, gridX1 = (gA.maxX != null ? gA.maxX : 1e9) + gA.ROAD;
     const gridZ0 = (gA.minZ != null ? gA.minZ : -1e9) - gA.ROAD, gridZ1 = (gA.maxZ != null ? gA.maxZ : 1e9) + gA.ROAD;
-    for (const c of CBZ.cityCars) {
+    for (const c of carsList) {
       if (c._sleep || c._proxy) continue;
       // a record of another world stacked on these coordinates is not here
       if ((c._world || "city") !== g.mode) continue;
@@ -7938,7 +8192,7 @@
             if (pd2 > SLEEP_D2 && sleepable(c)) { sleepCar(c); continue; }
             // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const pdy = c.group.position.y - CBZ.camera.position.y;
-            if (pd2 + pdy * pdy > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
+            if (!c._deferred && pd2 + pdy * pdy > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
             if (pd2 > 3600 && CBZ.CONFIG.CAR_MATRIX_HOLD !== false) c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
           }
         }

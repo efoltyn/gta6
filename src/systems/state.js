@@ -20,6 +20,30 @@
   const roleButtons = Array.from(document.querySelectorAll(".role-btn"));
   const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
 
+  let titleArtReleased = false;
+  function syncTitleArt(showTitle) {
+    if (!CBZ.isMobileDevice || !screens.title) return;
+    if (!showTitle && !titleArtReleased) {
+      titleArtReleased = true;
+      const imgs = screens.title.querySelectorAll("img.mode-art");
+      for (let i = 0; i < imgs.length; i++) {
+        const im = imgs[i];
+        const s = im.getAttribute("src");
+        if (s && !im.dataset.src) im.dataset.src = s;
+        im.removeAttribute("src");
+      }
+      screens.title.style.setProperty("--hero", "none");
+    } else if (showTitle && titleArtReleased) {
+      titleArtReleased = false;
+      const imgs = screens.title.querySelectorAll("img.mode-art");
+      for (let i = 0; i < imgs.length; i++) {
+        const im = imgs[i];
+        if (im.dataset.src && !im.getAttribute("src")) im.setAttribute("src", im.dataset.src);
+      }
+      screens.title.style.removeProperty("--hero");
+    }
+  }
+
   function setState(s) {
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
@@ -30,6 +54,7 @@
     const arena = g.mode === "survival" || g.mode === "sharksim" || g.mode === "gungame";
     const prisonEnd = (s === "won" && !arena) || (s === "lost" && g.mode === "escape");
     screens.title.classList.toggle("hidden", s !== "title");
+    syncTitleArt(s === "title");
     screens.pause.classList.toggle("hidden", s !== "paused");
     if (screens.end) screens.end.classList.toggle("hidden", !prisonEnd);
     if (screens.survwin) screens.survwin.classList.toggle("hidden", !(s === "won" && arena));
@@ -92,6 +117,16 @@
     }
     if (!CBZ.islandModeOn(g.mode) && CBZ.surv && CBZ.surv.arena) CBZ.surv.arena.root.visible = !!(ggw && ggw.island);
     if (g.mode !== "city" && CBZ.city && CBZ.city.arena) CBZ.city.arena.root.visible = false;
+    // When entering Prison Escape from Gang City on mobile, shed heavy city
+    // proxy/atlas/canvas/streamed GPU state so the prison never runs under
+    // Gang City's peak memory footprint (returning to city restores cleanly).
+    if (CBZ.isMobileDevice && prev === "city" && g.mode === "escape") {
+      try { if (CBZ.cityStreamParkAllForEscape) CBZ.cityStreamParkAllForEscape(); } catch (e) {}
+      try { if (CBZ.carInstances && CBZ.carInstances.releaseAll) CBZ.carInstances.releaseAll(); } catch (e) {}
+      try { if (CBZ.pedInstance && CBZ.pedInstance.teardown) CBZ.pedInstance.teardown(); } catch (e) {}
+      try { if (CBZ.texFreeSweepNow) CBZ.texFreeSweepNow(); } catch (e) {}
+      try { if (CBZ.lookTex && CBZ.lookTex.sweep) CBZ.lookTex.sweep(); } catch (e) {}
+    }
     // leaving city cleanly cancels any in-progress WASTED/spectate state so the
     // kill-cam HUD + global respawn listeners can't leak into another mode.
     if (g.mode !== "city" && CBZ.cityDeathReset) CBZ.cityDeathReset();
@@ -548,6 +583,8 @@
     // which main.js then stomps back to "title". main.js sets bootComplete
     // as the very first thing it does.
     if (!CBZ.bootComplete) return;
+    // Release title keyart bitmaps BEFORE buildCity/resetGame peak on mobile
+    syncTitleArt(false);
     CBZ.initAudio(); resetGame(); setState("playing");
     screens.title.classList.add("hidden");
     // CITY origin intro: city/mode.js's reset() (just run inside resetGame())
@@ -681,6 +718,7 @@
   // they land after it starts. Its wait is the meter's "boot:bakes" step.
   function present(mode, worldOnly, work, gate) {
     bootBusy = true;
+    if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
     const run = function () {
       try { work(); }

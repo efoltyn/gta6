@@ -90,15 +90,35 @@
      trousers can be the same material object as the pavement.
      ============================================================ */
   const exSeen = new Set();
+  const MOBILE = !!CBZ.isMobileDevice;
+  const mobileFlatEx = new Map();
+  function mobileFlatExempt(r, g, b) {
+    const k = (Math.round(clamp(r, 0, 1) * 255) << 16) | (Math.round(clamp(g, 0, 1) * 255) << 8) | Math.round(clamp(b, 0, 1) * 255);
+    let m = mobileFlatEx.get(k);
+    if (!m) {
+      m = new THREE.MeshLambertMaterial();
+      m.color.setRGB(r, g, b);
+      if (CBZ.groundMaskExempt) CBZ.groundMaskExempt(m);
+      m._shared = true;
+      mobileFlatEx.set(k, m);
+    }
+    return m;
+  }
   function exemptMat(m) {
+    if (!m || (m.defines && m.defines.CBZ_NOMASK)) return m;
+    // On mobile, skip synchronous material.clone() shader recompiles for custom
+    // onBeforeCompile/ShaderMaterial/transparent/basic materials.
+    if (MOBILE && (m.onBeforeCompile || m.isShaderMaterial || m.transparent || m.isMeshBasicMaterial)) return m;
     const c = K.exemptClone(m);
     if (c !== m && !exSeen.has(c)) { exSeen.add(c); audit.exempted++; }
     return c;
   }
   function exemptObject(obj, save) {
     if (!obj || !CBZ.groundMaskExempt) return;
+    // On mobile, skip whole-building traversal & material cloning when undermining edge structures
+    if (MOBILE && obj.userData && (obj.userData.roomsOn !== undefined || obj.userData.bakedHidden)) return;
     obj.traverse(function (o) {
-      if (!o.isMesh || !o.material || o.isSkinnedMesh) return;
+      if (!o.isMesh || !o.visible || !o.material || o.isSkinnedMesh) return;
       const mm = o.material;
       const nm = Array.isArray(mm) ? mm.map(exemptMat) : exemptMat(mm);
       if (nm === mm) return;
@@ -139,7 +159,7 @@
   const _box = new THREE.Box3();
   function buildSampler(x, z, R, gy, skip) {
     const tris = [];
-    const CAP = 9000;
+    const CAP = PHONE ? 1800 : (MOBILE ? 3000 : 9000);
     const rigs = rigSet();
     K.root().traverse(function (o) {
       if (tris.length > CAP) return;
@@ -157,6 +177,9 @@
       const M = o.matrixWorld;
       const mats = Array.isArray(o.material) ? o.material : null;
       const groups = geo.groups || [];
+      // On mobile, skip reading GPU-only vertex color attributes (avoids synchronous getBufferSubData stalls)
+      const caRaw = geo.attributes.color || null;
+      const ca = (caRaw && !(MOBILE && caRaw._cbzGone)) ? caRaw : null;
       for (let t = 0; t < nT && tris.length <= CAP; t++) {
         const ia = idx ? idx[t * 3] : t * 3, ib = idx ? idx[t * 3 + 1] : t * 3 + 1, ic = idx ? idx[t * 3 + 2] : t * 3 + 2;
         _v0.fromBufferAttribute(pa, ia).applyMatrix4(M);
@@ -178,7 +201,6 @@
           for (let g = 0; g < groups.length; g++) { const gr = groups[g]; if (t * 3 >= gr.start && t * 3 < gr.start + gr.count) { mi = gr.materialIndex; break; } }
           mat = mats[mi] || mats[0];
         }
-        const ca = geo.attributes.color || null;
         tris.push({
           a: [_v0.x, _v0.y, _v0.z], b: [_v1.x, _v1.y, _v1.z], c: [_v2.x, _v2.y, _v2.z],
           uv: uv ? [uv.getX(ia), uv.getY(ia), uv.getX(ib), uv.getY(ib), uv.getX(ic), uv.getY(ic)] : null,
@@ -343,12 +365,22 @@
     geo.addGroup(0, topCount, 0);
     geo.addGroup(topCount, P.length / 3 - topCount, 1);
     let topMat;
-    if (tri && tri.mat) topMat = exemptMat(tri.mat);
-    else {
+    if (tri && tri.mat) {
+      if (MOBILE && (tri.mat.onBeforeCompile || tri.mat.isShaderMaterial)) {
+        const tc = surf.tone;
+        topMat = mobileFlatExempt(tc[0], tc[1], tc[2]);
+      } else {
+        topMat = exemptMat(tri.mat);
+      }
+    } else {
       const tc = surf.tone;
-      topMat = new THREE.MeshLambertMaterial();
-      topMat.color.setRGB(tc[0], tc[1], tc[2]);
-      if (CBZ.groundMaskExempt) CBZ.groundMaskExempt(topMat);
+      if (MOBILE) {
+        topMat = mobileFlatExempt(tc[0], tc[1], tc[2]);
+      } else {
+        topMat = new THREE.MeshLambertMaterial();
+        topMat.color.setRGB(tc[0], tc[1], tc[2]);
+        if (CBZ.groundMaskExempt) CBZ.groundMaskExempt(topMat);
+      }
     }
     const m = new THREE.Mesh(geo, [topMat, secMat]);
     m.position.set(cx, topY, cz);
@@ -1035,13 +1067,27 @@
       seq.props.push({ inst: { im: im, i: i, m: mm.clone(), w: w.clone() }, x: p.x, z: p.z, kind: "prop" });
     }
   }
+  const instTintCache = new Map();
   function liftInstance(seq, P) {
     const I = P.inst;
     let mat = I.im.material;
     if (I.im.instanceColor) {
       const c = new THREE.Color().fromBufferAttribute(I.im.instanceColor, I.i);
-      mat = (Array.isArray(mat) ? mat[0] : mat).clone();
-      if (mat.color) mat.color.multiply(c);
+      const base = Array.isArray(mat) ? mat[0] : mat;
+      if (MOBILE) {
+        const key = base.uuid + ":" + c.getHex();
+        let cached = instTintCache.get(key);
+        if (!cached) {
+          cached = base.clone();
+          if (cached.color) cached.color.multiply(c);
+          cached._shared = true;
+          instTintCache.set(key, cached);
+        }
+        mat = cached;
+      } else {
+        mat = base.clone();
+        if (mat.color) mat.color.multiply(c);
+      }
     }
     const m = new THREE.Mesh(I.im.geometry, mat);
     I.w.decompose(m.position, m.quaternion, m.scale);

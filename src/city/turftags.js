@@ -134,10 +134,10 @@
       if (s.key !== key) {
         const f = CBZ.cityLotFront(lot);
         if (!f) { s.mesh.visible = false; s.lot = null; s.key = ""; continue; }
-        // near one end of the front wall (a pier, not the door or a window bay)
+        // Clear of dressed corner piers (0.22–0.36 m deep) and door openings
         const side = (hash(key) & 1) ? 1 : -1;
-        const along = Math.max(1.4, f.half - 1.25) * side;
-        const x = f.mx + f.tx * along + f.ox * 0.07, z = f.mz + f.tz * along + f.oz * 0.07;
+        const along = Math.max(1.5, Math.min(f.half - 2.1, f.half * 0.52)) * side;
+        const x = f.mx + f.tx * along + f.ox * 0.34, z = f.mz + f.tz * along + f.oz * 0.34;
         let y = 0.1;
         if (CBZ.floorAt) { const gy = +CBZ.floorAt(x + f.ox * 0.6, z + f.oz * 0.6); if (isFinite(gy)) y = Math.max(0, Math.min(1.2, gy)); }
         s.mesh.position.set(x, y + 1.35, z);

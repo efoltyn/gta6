@@ -797,6 +797,7 @@
       const LOD_NEAR = fieldR + RING * 0.45, LOD_FAR = fieldR + RING * 0.65;   // hysteresis band
       let detailed = true;
       CBZ.onUpdate(99.2, function () {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         const P = CBZ.player;
         if (!P || !P.pos) return;
         const d = Math.hypot(P.pos.x - lodCX, P.pos.z - lodCZ);
@@ -1683,6 +1684,7 @@
       const _cq = new THREE.Quaternion(), _ce = new THREE.Euler(0, 0, 0, "YZX"), _cm = new THREE.Matrix4(), _cs = new THREE.Vector3(), _cp = new THREE.Vector3();
 
       CBZ.onUpdate(99.25, function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!dt || dt > 0.5) dt = 0.05;        // clamp pauses / first frame
         if (!birdAlarmOk) installBirdAlarm();  // retry until the combat hook exists
         // the trees' LOD read: far from the wilderness the crows stop (and

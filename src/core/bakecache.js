@@ -79,6 +79,7 @@
           if (!c) { stats.ready = true; stats.ms = +(performance.now() - t0).toFixed(1); done(); return; }
           const v = c.value;
           if (v && v.sig && v.arrays) {
+            v.sig = normConfigSig(v.sig);
             mem.set(c.key, v); stats.loaded++;
             for (const k in v.arrays) if (v.arrays[k] && v.arrays[k].byteLength) stats.bytes += v.arrays[k].byteLength;
           }
@@ -100,6 +101,14 @@
      every input it reads has to be in here. */
   let _sigBase = null;
   const TERRAIN_FILES = /\/(continent|river|waterfield|worldmap|worldplan|forestlook|textures_surface|biome_[a-z]+|terrain[a-z_]*|mountain_detail|alpine_skin|rockscliffs|layout|seed|cityground|highwaynet|highways|settlements|landscape[a-z_]*|water_survival|config|beach)\.js/;   // beach: city/beach.js shapes the south shoreline (CBZ.cityBeachBulge)
+  // config.js carries runtime/perf toggles whose ?v= query string bumps
+  // without changing terrain geometry; terrain-shaping CBZ.CONFIG values are
+  // hashed separately by each builder via CBZ.bakeHash({ cfg: CFG }).
+  // Normalize on both live signatures and shipped manifest records so
+  // non-terrain config query bumps never trigger a 100% shipped-bake miss.
+  function normConfigSig(s) {
+    return typeof s === "string" ? s.replace(/(\|(?:src\/)?)config\.js\?[^|]*/g, "$1config.js") : s;
+  }
   CBZ.bakeSig = function (own) {
     if (_sigBase == null) {
       let s = "seed:" + (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : (CBZ.CONFIG && CBZ.CONFIG.WORLD_SEED));
@@ -108,9 +117,9 @@
         const src = tags[i].getAttribute("src") || "";
         if (TERRAIN_FILES.test(src)) s += "|" + src.replace(/^.*\/src\//, "");
       }
-      _sigBase = s;
+      _sigBase = normConfigSig(s);
     }
-    return _sigBase + "||" + own;
+    return _sigBase + "||" + normConfigSig(own);
   };
   /* CONFIG keys that cannot shape terrain but differ by device class or by
      run. Builders hash the whole of CBZ.CONFIG (cfg: CFG); these made a
@@ -119,8 +128,11 @@
   // (tools/ship-bakes.mjs prints the CONFIG keys that still differ between
   // phone and tablet; each one is a second shipped file instead of one)
   const NOT_TERRAIN = { SHIPPED_BAKES: 1, SHIPPED_BAKES_WAIT_MS: 1, LIGHT_BUDGET_POINT: 1, LIGHT_BUDGET_SPOT: 1,
-    PHONE_PED_BUDGET: 1, PED_SIM_BUDGET_MS: 1, PHONE_PERSON_RECORD: 1,
-    STATIC_MATRIX_FREEZE: 1, MATRIX_SKIP_HIDDEN: 1 };
+    PHONE_PED_BUDGET: 1, PED_SIM_BUDGET_MS: 1, PHONE_PERSON_RECORD: 1, PHONE_POP_POOL: 1,
+    STATIC_MATRIX_FREEZE: 1, MATRIX_SKIP_HIDDEN: 1,
+    // the phone memory policy's runtime switches (core/sight.js `build` and the releases)
+    PHONE_BUILD_REACH: 1, PHONE_AIRFRAME_RELEASE: 1, PHONE_HULL_WEAK: 1, PHONE_CAR_TEMPLATE_IDLE: 1,
+    PHONE_SEA_LAZY_BODY: 1, PHONE_ARENA_POOL_RECORDS: 1, BUILD_SCRATCH_DROP: 1 };
   // a compact, order-sensitive fingerprint of plain data (regions, bodies)
   CBZ.bakeHash = function (v) {
     let h = 2166136261 >>> 0;
@@ -150,15 +162,18 @@
     return h.toString(36) + (h2 >>> 0).toString(36) + ":" + n;
   };
 
-  // a hit from the shipped file becomes this device's own record
+  // a hit from the shipped file is already served cheaply from the shipped
+  // binary (and HTTP/app cache); avoid cloning 13+ MB back into IndexedDB at
+  // the boot peak (especially on mobile where structured-clone doubles RAM).
   function keepLocal(key, e) {
-    if (!dbOpen) return;
+    if (!dbOpen || CBZ.isMobileDevice) return;
     try { dbOpen.transaction(STORE, "readwrite").objectStore(STORE).put({ sig: e.sig, arrays: e.arrays, at: Date.now(), shipped: 1 }, key); }
     catch (err) { stats.err = String(err); }
   }
 
   CBZ.bakeGet = function (key, sig) {
     if (OFF) return null;
+    sig = normConfigSig(sig);
     const e = mem.get(key);
     // one use per load: the builder owns the arrays from here, and nothing
     // stays resident twice
@@ -170,8 +185,7 @@
     if (s && s.sig === sig && VERIFY) { verifyMem.set(key, s); ship.delete(key); stats.log.push("verify shipped " + key); return null; }
     if (s && s.sig === sig) {
       stats.hits++; stats.shipHits++; stats.log.push("hit shipped " + key); ship.delete(key);
-      // (put snapshots the arrays now, before the builder owns them)
-      keepLocal(key, s);
+      // Do NOT clone shipped-bake hits back into IndexedDB on boot peak
       shipUseful();
       return s.arrays;
     }
@@ -188,8 +202,25 @@
     if (e) mem.delete(key);
     return null;
   };
+  // Deferred miss writes: deduplicated by key and delayed 10s so structured
+  // cloning of freshly baked terrain arrays never stacks onto the boot peak.
+  const pendingPuts = new Map();
+  let putTimer = null;
+  function flushPendingPuts() {
+    putTimer = null;
+    if (!pendingPuts.size || !dbp) return;
+    const entries = Array.from(pendingPuts.entries());
+    pendingPuts.clear();
+    dbp.then(function (db) {
+      for (let i = 0; i < entries.length; i++) {
+        const k = entries[i][0], rec = entries[i][1];
+        try { db.transaction(STORE, "readwrite").objectStore(STORE).put(rec, k); } catch (e) { stats.err = String(e); }
+      }
+    }).catch(function () {});
+  }
   CBZ.bakePut = function (key, sig, arrays) {
     if (OFF) return;
+    sig = normConfigSig(sig);
     const v = verifyMem.get(key);
     if (v) {
       verifyMem.delete(key);
@@ -207,25 +238,10 @@
     }
     if (!dbp) return;
     stats.puts++;
-    /* The database is open (it opens at parse, long before any build): put
-       NOW. IndexedDB's structured clone snapshots the arrays synchronously
-       inside put(), so the builder may edit its arrays afterwards, and no
-       second copy of 15 MB terrain arrays sits in the heap for 3 s at the
-       build's peak (first visit). */
-    if (dbOpen) {
-      try { dbOpen.transaction(STORE, "readwrite").objectStore(STORE).put({ sig: sig, arrays: arrays, at: Date.now() }, key); return; }
-      catch (e) { stats.err = String(e); }
-    }
-    // not open yet: own copies (the builder keeps, and may later edit, its arrays)
-    const copy = {};
-    for (const k in arrays) copy[k] = arrays[k] && arrays[k].slice ? arrays[k].slice() : arrays[k];
-    const rec = { sig: sig, arrays: copy, at: Date.now() };
-    // written after the frame that needs the CPU: never inside the build
-    setTimeout(function () {
-      dbp.then(function (db) {
-        try { db.transaction(STORE, "readwrite").objectStore(STORE).put(rec, key); } catch (e) { stats.err = String(e); }
-      }).catch(function () {});
-    }, 3000);
+    // Defer miss bakePut writes by 10s so IDB structured-clone never stacks
+    // onto the synchronous boot memory peak.
+    pendingPuts.set(key, { sig: sig, arrays: arrays, at: Date.now() });
+    if (!putTimer) putTimer = setTimeout(flushPendingPuts, 10000);
   };
 
   /* ---- SHIPPED BAKES: the loader -------------------------------------------
@@ -265,7 +281,7 @@
   }
   // a file whose records never match this device (its config, a setting, an
   // old file) is remembered, so a returning player stops downloading it
-  const STALE_KEY = "cbz.bakeship.stale";
+  const STALE_KEY = "cbz.bakeship.stale2";
   let staleNoted = false, usefulNoted = false;
   function shipStale() {
     if (staleNoted || usefulNoted || !shipMan) return;
@@ -319,8 +335,11 @@
         } else out.set(u8.subarray(src, src + nb));
         arrays[a.name] = new T(out.buffer);
       }
-      ship.set(e.key, { sig: e.sig, arrays: arrays }); n++;
+      ship.set(e.key, { sig: normConfigSig(e.sig), arrays: arrays }); n++;
     }
+    // Release the intermediate decompressed ArrayBuffer immediately (13+ MB)
+    // instead of waiting for WebKit/V8 GC during the city build peak.
+    try { if (buf && typeof buf.transfer === "function" && !buf.detached) buf.transfer(0); } catch (e) {}
     return n;
   }
   function shipStart() {
@@ -349,7 +368,7 @@
       return Promise.resolve(idbDone).then(function () {
         if (SS.state === "aborted") return false;
         const want = new Set();
-        for (const e of man.entries) { const m = mem.get(e.key); if (!(m && m.sig === e.sig)) want.add(e.key); }
+        for (const e of man.entries) { const m = mem.get(e.key); if (!(m && m.sig === normConfigSig(e.sig))) want.add(e.key); }
         SS.want = want.size;
         if (!want.size) { SS.state = "local"; return false; }
         SS.state = "fetch";
@@ -357,18 +376,28 @@
           if (!r.ok) throw new Error("shipped bake file " + r.status);
           return r.arrayBuffer();
         }).then(function (buf) {
-          if (SS.state === "aborted") return false;
+          if (SS.state === "aborted") {
+            try { if (buf && typeof buf.transfer === "function" && !buf.detached) buf.transfer(0); } catch (e) {}
+            return false;
+          }
           SS.fetchMs = +(performance.now() - t0).toFixed(0);
           SS.state = "decode";
           const h = new Uint8Array(buf, 0, 2);
           // a host that already sent it Content-Encoding: gzip hands over raw bytes
           if (h[0] === 0x1f && h[1] === 0x8b) {
-            return new Response(new Response(buf).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+            return new Response(new Response(buf).body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer().then(function (raw) {
+              try { if (buf && typeof buf.transfer === "function" && !buf.detached) buf.transfer(0); } catch (e) {}
+              return raw;
+            });
           }
           return buf;
         }).then(function (raw) {
-          if (!raw || SS.state === "aborted") return false;
+          if (!raw || SS.state === "aborted") {
+            try { if (raw && typeof raw.transfer === "function" && !raw.detached) raw.transfer(0); } catch (e) {}
+            return false;
+          }
           const n = decode(raw, want);
+          raw = null;
           SS.state = "ready"; SS.records = n; SS.ms = +(performance.now() - t0).toFixed(0);
           return true;
         });
@@ -391,6 +420,9 @@
     const cap = capMs != null ? capMs : (+(CBZ.CONFIG && CBZ.CONFIG.SHIPPED_BAKES_WAIT_MS) || 10000);
     return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(false); }, cap); })]);
   };
-  // a page that opens on Gang City starts the download now, behind the title
-  if (SHIP_ON && CBZ.game && CBZ.game.mode === "city") shipStart();
+  CBZ.bakeReady = CBZ.bakeShipReady;
+  // Do NOT call shipStart() eagerly at parse time on mobile while ~790 scripts
+  // are still loading (saves ~32 MB compressed+raw parse peak); start lazily
+  // when CBZ.bakeShipReady() / CBZ.bakeReady() is awaited on city entry.
+  if (SHIP_ON && !CBZ.isMobileDevice && CBZ.game && CBZ.game.mode === "city") shipStart();
 })();

@@ -601,13 +601,39 @@
     return cv;
   }
 
+  const okWR = typeof WeakRef === "function";
+  function onQuality(fn) {
+    if (CBZ.onQualityChange) CBZ.onQualityChange(fn);
+    else (CBZ._pendingQualityListeners = CBZ._pendingQualityListeners || []).push(fn);
+  }
   function groundAniso() {
     try {
       const r = CBZ.renderer;
       const max = r && r.capabilities && r.capabilities.getMaxAnisotropy ? r.capabilities.getMaxAnisotropy() : 1;
-      return Math.max(1, Math.min(8, max));
+      const tierCap = (CBZ.gfxTier && CBZ.gfxTier.aniso) ? CBZ.gfxTier.aniso : (CBZ.isMobileDevice ? 2 : 8);
+      return Math.max(1, Math.min(tierCap, max));
     } catch (e) { return 1; }
   }
+  function applyGroundAniso(t, a) {
+    if (!t || t.anisotropy === a) return;
+    t.anisotropy = a;
+    if (!t._cbzFreed && t.image && t.image.width > 1) { t.needsUpdate = true; return; }
+    try {
+      const r = CBZ.renderer, p = r && r.properties && r.properties.get(t);
+      if (!p || !p.__webglTexture) return;
+      const gl = r.getContext(), ext = gl && gl.getExtension("EXT_texture_filter_anisotropic");
+      if (!ext) return;
+      const prev = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+      gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, a);
+      gl.bindTexture(gl.TEXTURE_2D, prev);
+      p.__currentAnisotropy = a;
+    } catch (e) {}
+  }
+  onQuality(function () {
+    const a = groundAniso();
+    groundTexs.forEach(function (t) { applyGroundAniso(t, a); });
+  });
 
   function prisonGroundTex(kind, opts) {
     opts = opts || {};
@@ -636,14 +662,11 @@
     const tkey = key + "|" + (opts.srgb ? "s" : "l");
     if (!own && groundTexs.has(tkey)) return groundTexs.get(tkey);
     let canvas = groundCanvases.get(key);
-    if (!canvas) { canvas = bakeGround(k, o); groundCanvases.set(key, canvas); }
+    if (!canvas || canvas.width <= 1 || canvas.height <= 1) { canvas = bakeGround(k, o); groundCanvases.set(key, canvas); }
     const t = new THREE.CanvasTexture(canvas);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (own) t.repeat.set(+opts.repeat[0], +opts.repeat[1]);
     t.anisotropy = groundAniso();
-    // a canvas wrapped by more than one texture (linear + sRGB, a private
-    // repeat) stays: core/texfree.js frees only a canvas one texture owns
-    canvas._cbzTexCount = (canvas._cbzTexCount || 0) + 1;
     // Untagged by default (see the WHY NOT note above: indoor slabs are tuned
     // against the untagged palette). OUTDOOR paving passes `srgb: true`
     // (2026-09-27): read as linear under the sRGB output, the yard's concrete
@@ -739,8 +762,10 @@
   // mottled blue gravel. WET 2.23 is the rain look, unchanged.
   const DRY_ENV = 0.18, WET_ENV = 2.23;
 
-  const roadMats = [];         // every material this factory ever produced
+  const roadMats = [];         // WeakRef<Material> — every material this factory produced
+  const ASPH_WET = { value: 0 }; // shared wet factor for desktop Tier 3-4 puddle pooling
   let wetK = 0;                // smoothed 0..1 "how wet the road looks" (own damping — weather's own intensity already eases, this just avoids a second snap on top)
+  let lastWetK = -1, lastRoadCount = -1, lastEnvReady = false;
   const _dryC = new THREE.Color(DRY_COL), _wetC = new THREE.Color(WET_COL), _roadC = new THREE.Color();
 
   // color: hex (defaults to the shared asphalt tone) — pass a checkerTex()
@@ -777,13 +802,13 @@
     }
     m._roadWet = true;
     m._roadBase = new THREE.Color(opts.color != null ? opts.color : DRY_COL);
-    roadMats.push(m);
+    roadMats.push(okWR ? new WeakRef(m) : m);
     return m;
   }
 
   // Runs late (after weather's own order-90 intensity update) so we react
-  // to THIS frame's rain, not last frame's. Cheap: a couple of lerps per
-  // live road material, only when any exist (headless/menu builds pay ~0).
+  // to THIS frame's rain, not last frame's. Cheap: early-outs on settled dry
+  // frames and compacts dead WeakRefs when iterating.
   CBZ.onAlways(92, function (dt) {
     if (!roadMats.length) return;
     const rainI = (CBZ.weather && typeof CBZ.weather.intensity === "number") ? CBZ.weather.intensity : 0;
@@ -792,16 +817,25 @@
     const rate = dt ? Math.min(1, dt * 0.6) : 0;
     wetK += (rainI - wetK) * rate;
     if (wetK < 0.002) wetK = 0;
+    ASPH_WET.value = (!CBZ.isMobileDevice && (CBZ.qualityLevel || 0) >= 3) ? wetK : 0;
+    const envReady = !!CBZ.ENV;
+    if (wetK === 0 && lastWetK === 0 && roadMats.length === lastRoadCount && envReady === lastEnvReady) return;
+    lastWetK = wetK;
+    lastEnvReady = envReady;
     _roadC.copy(_dryC).lerp(_wetC, wetK);
     const rough = DRY_ROUGH + (WET_ROUGH - DRY_ROUGH) * wetK;
     const metal = DRY_METAL + (WET_METAL - DRY_METAL) * wetK;
+    const k = _dryC.r > 0.001 ? (_roadC.r / _dryC.r) : 1;
+    let w = 0;
     for (let i = 0; i < roadMats.length; i++) {
-      const m = roadMats[i];
+      const ref = roadMats[i];
+      const m = (ref && typeof ref.deref === "function") ? ref.deref() : ref;
+      if (!m) continue;
+      roadMats[w++] = ref;
       // multiply the material's OWN base tint by the shared dry/wet ratio
       // instead of overwriting .color outright, so callers that pass a
       // custom `opts.color` (a different asphalt shade) still darken
       // proportionally rather than all converging on one grey.
-      const k = _dryC.r > 0.001 ? (_roadC.r / _dryC.r) : 1;
       m.color.copy(m._roadBase).multiplyScalar(k);
       m.roughness = rough;
       m.metalness = metal;
@@ -816,6 +850,8 @@
       if ("envMapIntensity" in m) m.envMapIntensity = DRY_ENV + wetK * (WET_ENV - DRY_ENV);
       if (!m.envMap && CBZ.ENV) { m.envMap = CBZ.ENV; m.needsUpdate = true; } // backfill if carfx's env built later
     }
+    roadMats.length = w;
+    lastRoadCount = w;
   });
 
   /* ============================================================
@@ -871,6 +907,7 @@
   const ASPH_FUNCS = [
     "varying vec3 vAsW;",
     "varying float vAsD;",
+    "uniform float uAsphWet;",
     "#ifdef ASPH_LANES",
     "varying vec3 vAsLane;",
     "#endif",
@@ -942,8 +979,17 @@
     // along the lane joints.
     "#if ASPH_Q > 1",
     "  float bmask = smoothstep(0.58, 0.72, asNoise(p / 15.0 + 7.0)) * ASPH_CRACKY * (1.0 - pa.x);",
-    "  float bd = asCellEdge(p / 2.6) * 2.6;",
-    "  float blk = bmask * (1.0 - smoothstep(wEff, wEff * 1.8, bd)) * wK;",
+    "  float blk = 0.0;",
+    "  if (bmask > 0.001 && mid > 0.001) {",
+    "    float bd = asCellEdge(p / 2.6) * 2.6;",
+    "    blk = bmask * (1.0 - smoothstep(wEff, wEff * 1.8, bd)) * wK;",
+    "  }",
+    "  if (uAsphWet > 0.05 && mid > 0.001) {",
+    "    float pudN = asNoise(p / 9.5 + 4.2) * 0.65 + asNoise(p / 3.1 + 11.7) * 0.35;",
+    "    float pud = smoothstep(0.68 - 0.16 * uAsphWet, 0.78 - 0.14 * uAsphWet, pudN) * mid;",
+    "    rough = mix(rough, 0.08, pud * uAsphWet * 0.85);",
+    "    t *= 1.0 - 0.18 * pud * uAsphWet;",
+    "  }",
     "#else",
     "  float blk = 0.0;",
     "#endif",
@@ -1040,6 +1086,7 @@
     const prev = material.onBeforeCompile;
     material.onBeforeCompile = function (sh, renderer) {
       if (prev) prev.call(this, sh, renderer);
+      sh.uniforms.uAsphWet = ASPH_WET;
       const D = defines();
       sh.vertexShader = D + sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vAsW;\nvarying float vAsD;\n" +
@@ -1059,9 +1106,9 @@
           // sun or a lamp as a streak in every wheel path, plain-node model
           // of r128's BRDF_Specular_GGX at a 5 deg driver's view). The floor
           // roughness - 0.20 keeps the dry lobe >= 0.72: ~8 deg wide, 68x,
-          // the broad glare real dry asphalt has. Wet (0.32) the floor is
-          // 0.12, below anything the multiply reaches, so rain is untouched.
-          "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - 0.20), 0.04, 1.0);");
+          // the broad glare real dry asphalt has. Wet puddles drop the floor
+          // smoothly down to 0.05 so rain puddles pool realistically on Tiers 3-4.
+          "#include <roughnessmap_fragment>\nroughnessFactor = clamp(max(roughnessFactor * asRough, roughnessFactor - mix(0.20, 0.27, uAsphWet)), 0.04, 1.0);");
       }
       sh.fragmentShader = fs;
     };
@@ -1072,15 +1119,20 @@
         lanes ? 1 : 0, o.laneW, o.nLanes, o.median, o.gutter].join(",");
     };
     material.needsUpdate = true;
-    asphaltMats.push(material);
+    asphaltMats.push(okWR ? new WeakRef(material) : material);
     return material;
   }
-  if (CBZ.onQualityChange) CBZ.onQualityChange(function (level) {
+  onQuality(function (level) {
     const q = asphaltQ(level);
+    let w = 0;
     for (let i = 0; i < asphaltMats.length; i++) {
-      const m = asphaltMats[i];
+      const ref = asphaltMats[i];
+      const m = (ref && typeof ref.deref === "function") ? ref.deref() : ref;
+      if (!m) continue;
+      asphaltMats[w++] = ref;
       if (m._asphaltQ !== q) { m._asphaltQ = q; m.needsUpdate = true; }
     }
+    asphaltMats.length = w;
   });
   CBZ.asphaltDetail = asphaltDetail;
 
@@ -1163,6 +1215,22 @@
   const GLASS_LIFT = 0x3f8aa6;     // and its exact emissive underlight
   const glassCache = new Map();
   let glassCalls = 0;              // adoption counter — see CBZ.glassPool()
+  function makeGlassTwin(lam, tint, lift, ei, op, side, dw, fog) {
+    const std = new THREE.MeshStandardMaterial({
+      color: tint, emissive: lift, emissiveIntensity: ei,
+      transparent: true, opacity: op, side: side, depthWrite: dw, fog: fog,
+      roughness: 0.08, metalness: 0.12,
+      envMap: CBZ.ENV || null, envMapIntensity: 0.95,
+    });
+    std._shared = true;
+    std._cbzGlass = true;
+    std._cbzPbr = true;
+    std._cbzTwin = lam;
+    lam._cbzTwin = std;
+    lam._cbzPbr = false;
+    pbrTwins.push(std);
+    return std;
+  }
   function glass(opts) {
     opts = opts || {};
     glassCalls++;
@@ -1198,8 +1266,10 @@
       });
       m._shared = true;
       m._cbzGlass = true;      // colliders/LOS already test material.transparent
+      if (!CBZ.isMobileDevice) makeGlassTwin(m, tint, lift, ei, op, side, dw, fog);
       glassCache.set(k, m);
     }
+    if (!CBZ.isMobileDevice && pbrWanted()) return m._cbzTwin || makeGlassTwin(m, tint, lift, ei, op, side, dw, fog);
     return m;
   }
   CBZ.glass = glass;

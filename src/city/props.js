@@ -32,6 +32,10 @@
   // kit drew). This switch now only gates the loud extras: roadside
   // billboards, roof rails/boards and the homeless camps.
   if (CBZ.CONFIG.CITY_STREET_CLUTTER == null) CBZ.CONFIG.CITY_STREET_CLUTTER = false;
+  // Billboards (roadside, core-avenue, building-wall, and rooftop ad boards)
+  // live on their own switch so the skyline & rentable ad market stay vibrant
+  // even when legacy sidewalk clutter stays off.
+  if (CBZ.CONFIG.CITY_BILLBOARDS == null) CBZ.CONFIG.CITY_BILLBOARDS = true;
   if (CBZ.CONFIG.PROPS_WIRED_V1 == null) CBZ.CONFIG.PROPS_WIRED_V1 = true;
   // JUNCTION_DETAIL (owner: "roads meet at intersections right now feeling very
   // unintentional") — kerb returns, junction resurfacing, stop lines and
@@ -335,27 +339,35 @@
     const key = text + "|" + (opts.color || "#eef4ff") + "|" + (opts.board || "#111821");
     let m = labelCache.get(key);
     if (!m) {
-      const c = document.createElement("canvas");
-      c.width = 256; c.height = 64;
-      const x = c.getContext("2d");
-      // Opaque board + rim: the lettering now visibly belongs to an object.
-      x.fillStyle = opts.board || "#111821";
-      x.fillRect(1, 1, 254, 62);
-      x.strokeStyle = "rgba(235,244,255,.48)";
-      x.lineWidth = 3;
-      x.strokeRect(2.5, 2.5, 251, 59);
-      // auto-fit: long labels ("MOB BOSS · 24", storefront names) shrink to the
-      // canvas instead of clipping at the edges. Cached per text, so it's free.
-      let fs = 30;
-      x.font = "bold 30px Fredoka, sans-serif";
-      const tw = x.measureText(text).width;
-      if (tw > 242) { fs = Math.max(16, Math.floor(30 * 242 / tw)); x.font = "bold " + fs + "px Fredoka, sans-serif"; }
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.lineWidth = Math.max(4, fs * 0.2); x.strokeStyle = "rgba(0,0,0,.75)";
-      x.strokeText(text, 128, 34);
-      x.fillStyle = opts.color || "#eef4ff";
-      x.fillText(text, 128, 34);
-      const tex = new THREE.CanvasTexture(c);
+      const paintLabel = function (x) {
+        // Opaque board + rim: the lettering now visibly belongs to an object.
+        x.fillStyle = opts.board || "#111821";
+        x.fillRect(1, 1, 254, 62);
+        x.strokeStyle = "rgba(235,244,255,.48)";
+        x.lineWidth = 3;
+        x.strokeRect(2.5, 2.5, 251, 59);
+        // auto-fit: long labels ("MOB BOSS · 24", storefront names) shrink to the
+        // canvas instead of clipping at the edges. Cached per text, so it's free.
+        let fs = 30;
+        x.font = "bold 30px Fredoka, sans-serif";
+        const tw = x.measureText(text).width;
+        if (tw > 242) { fs = Math.max(16, Math.floor(30 * 242 / tw)); x.font = "bold " + fs + "px Fredoka, sans-serif"; }
+        x.textAlign = "center"; x.textBaseline = "middle";
+        x.lineWidth = Math.max(4, fs * 0.2); x.strokeStyle = "rgba(0,0,0,.75)";
+        x.strokeText(text, 128, 34);
+        x.fillStyle = opts.color || "#eef4ff";
+        x.fillText(text, 128, 34);
+      };
+      let tex;
+      if (CBZ.lazyCanvasTexture) {
+        tex = CBZ.lazyCanvasTexture(256, 64, paintLabel, { name: "diegetic-sign" });
+      } else {
+        const c = document.createElement("canvas");
+        c.width = 256; c.height = 64;
+        paintLabel(c.getContext("2d"));
+        tex = new THREE.CanvasTexture(c);
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
+      }
       tex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
       m = new THREE.MeshBasicMaterial({
         map: tex, side: THREE.DoubleSide, transparent: false,
@@ -1055,6 +1067,7 @@
     gr.addColorStop(1, "rgba(150,190,225,0)");
     x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
     waterTex = new THREE.CanvasTexture(c);
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(waterTex);
     return waterTex;
   }
   function takeDrop() {
@@ -1779,118 +1792,135 @@
   // dynamic gang/wanted boards rebuild only when their text changes.
   const adCache = new Map();      // key -> CanvasTexture
   const adMatCache = new Map();   // key -> MeshLambertMaterial
-  // E3: the trailing "|line3" keeps the MARKET TICKER's third line (CPI) part
-  // of the cache key too — every other kind leaves it "" (no behavior change).
-  function adKey(ad) { return ad[0] + "|" + ad[1] + "|" + ((ad[4] && ad[4].kind) || "ad") + "|" + ((ad[4] && ad[4].line3) || ""); }
+  function adKey(ad, portrait) { return ad[0] + "|" + ad[1] + "|" + ((ad[4] && ad[4].kind) || "ad") + (portrait ? "|P" : ""); }
 
-  function adTextureFor(ad) {
-    const key = adKey(ad);
+  function adTextureFor(ad, opts) {
+    const portrait = !!(opts && opts.portrait);
+    const key = adKey(ad, portrait);
     let t = adCache.get(key);
     if (t) return t;
     const head = ad[0], tag = ad[1], bg = ad[2], fg = ad[3], opt = ad[4] || {};
     const kind = opt.kind || "ad";
-    const c = document.createElement("canvas");
-    c.width = 256; c.height = 128;
-    const x = c.getContext("2d");
-    // background — a flat fill plus a subtle top/bottom gradient band so it
-    // doesn't read as a single dead rectangle.
+    const W = portrait ? 256 : 512, H = portrait ? 384 : 256;
+    const phoneHalf = CBZ.deviceClass === "phone";
+    const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
     const bgCss = typeof bg === "number" ? hex(bg) : bg;
-    x.fillStyle = bgCss; x.fillRect(0, 0, 256, 128);
-    x.fillStyle = "rgba(255,255,255,.07)"; x.fillRect(0, 0, 256, 26);
-    x.fillStyle = "rgba(0,0,0,.18)"; x.fillRect(0, 104, 256, 24);
     const fgCss = typeof fg === "number" ? hex(fg) : fg;
+    const paint = function (x) {
+      x.save();
+      if (phoneHalf) x.scale(0.5, 0.5);
+      // Rich diagonal gradient backdrop + crisp border frame so every board pops
+      const gr = x.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, bgCss);
+      gr.addColorStop(1, "#090c12");
+      x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      x.fillStyle = "rgba(255,255,255,.08)"; x.fillRect(0, 0, W, Math.round(H * 0.22));
+      x.fillStyle = "rgba(0,0,0,.25)"; x.fillRect(0, H - Math.round(H * 0.2), W, Math.round(H * 0.2));
+      x.strokeStyle = fgCss; x.lineWidth = 6; x.strokeRect(8, 8, W - 16, H - 16);
 
-    if (kind === "wanted") {
-      // a mock police WANTED poster — big WANTED banner, the player's "name",
-      // a star row for the live wanted level and a bounty.
-      x.fillStyle = fgCss;
-      x.font = "bold 30px Fredoka, Arial, sans-serif";
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillText("✦ WANTED ✦", 128, 26);
-      x.font = "bold 22px Fredoka, Arial, sans-serif";
-      x.fillText(head, 128, 64);                 // headline = the perp line
-      x.font = "16px Fredoka, Arial, sans-serif";
-      x.fillStyle = "rgba(255,255,255,.92)";
-      x.fillText(tag, 128, 96);                   // tagline = bounty line
-    } else if (kind === "yours") {
-      // the OWNER creative — gold double frame + a stylized mug (head, shades,
-      // chain). city/adboard.js puts these up when YOU rent the board: the whole
-      // money loop ends with the skyline wearing your name, so it must read as
-      // YOURS from a block away, not as one more brand poster.
-      x.strokeStyle = fgCss; x.lineWidth = 5; x.strokeRect(6, 6, 244, 116);
-      x.lineWidth = 2; x.strokeRect(13, 13, 230, 102);
-      x.fillStyle = fgCss;
-      x.beginPath(); x.arc(44, 54, 18, 0, 6.3); x.fill();                 // head
-      x.fillStyle = bgCss; x.fillRect(28, 45, 32, 8);                     // shades
-      x.fillStyle = fgCss;
-      for (let ci = 0; ci < 5; ci++) { x.beginPath(); x.arc(34 + ci * 5, 80 - Math.abs(ci - 2) * 2, 2.2, 0, 6.3); x.fill(); }  // chain
-      // headline + tagline to the right of the face (shrink-to-fit)
-      x.textAlign = "center"; x.textBaseline = "middle";
-      let yfs = 26; x.font = "bold " + yfs + "px Fredoka, Arial, sans-serif";
-      while (x.measureText(head).width > 158 && yfs > 13) { yfs -= 2; x.font = "bold " + yfs + "px Fredoka, Arial, sans-serif"; }
-      x.fillText(head, 158, 50);
-      x.font = "13px Fredoka, Arial, sans-serif";
-      x.fillStyle = "rgba(255,255,255,.85)";
-      x.fillText(tag, 158, 86);
-      const yCorner = opt.tag || "YOURS";
-      x.font = "bold 12px Fredoka, Arial, sans-serif";
-      const ycw = x.measureText(yCorner).width + 12;
-      x.fillStyle = fgCss; x.fillRect(256 - ycw - 10, 10, ycw, 16);
-      x.fillStyle = bgCss; x.fillText(yCorner, 256 - ycw / 2 - 10, 18);
-    } else if (kind === "ticker") {
-      // E3 LEGIBILITY: the MARKET TICKER — a dark ticker-tape board reading
-      // sim/market.js's live category levels + sim/econstate.js's CPI, straight
-      // off the skyline. head/tag are two category lines ("FOOD ×1.24 ▲"),
-      // opt.line3 is the CPI line; each line's own color reads its trend arrow
-      // (no separate metadata needed — the arrow character IS the signal).
-      x.fillStyle = "#05060a"; x.fillRect(0, 0, 256, 128);
-      x.strokeStyle = "rgba(80,255,170,.4)"; x.lineWidth = 3; x.strokeRect(5, 5, 246, 118);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      const lines = [head, tag, opt.line3 || ""];
-      const ys = [34, 64, 94];
-      lines.forEach(function (ln, i) {
-        if (!ln) return;
-        x.font = "bold 22px 'Courier New', monospace";
-        x.fillStyle = ln.indexOf("▲") >= 0 ? "#ff9e6b" : (ln.indexOf("▼") >= 0 ? "#7ed957" : "#9fd8ff");
-        x.fillText(ln, 128, ys[i]);
-      });
-      x.font = "bold 10px Fredoka, Arial, sans-serif";
-      x.fillStyle = "rgba(140,255,200,.6)";
-      x.fillText("CITY MARKETS", 128, 114);
+      const fitCenter = function (text, cy, maxW, maxFs, minFs, weight) {
+        let fs = maxFs;
+        x.textAlign = "center"; x.textBaseline = "middle";
+        do { x.font = (weight || "900 ") + fs + "px 'Helvetica Neue', Arial, sans-serif"; fs -= 3; }
+        while (x.measureText(text).width > maxW && fs > minFs);
+        x.fillStyle = "rgba(0,0,0,.55)"; x.fillText(text, W / 2 + 3, cy + 3);
+        return fs + 3;
+      };
+
+      if (kind === "wanted") {
+        x.fillStyle = fgCss;
+        fitCenter("WANTED", H * 0.2, W - 36, portrait ? 44 : 58, 22);
+        x.fillStyle = fgCss; x.fillText("WANTED", W / 2, H * 0.2);
+        fitCenter(head, H * 0.5, W - 36, portrait ? 32 : 44, 18);
+        x.fillStyle = "#ffffff"; x.fillText(head, W / 2, H * 0.5);
+        fitCenter(tag, H * 0.76, W - 36, portrait ? 24 : 30, 14, "700 ");
+        x.fillStyle = "rgba(255,255,255,.92)"; x.fillText(tag, W / 2, H * 0.76);
+      } else if (kind === "yours") {
+        x.strokeStyle = fgCss; x.lineWidth = 8; x.strokeRect(10, 10, W - 20, H - 20);
+        x.lineWidth = 3; x.strokeRect(22, 22, W - 44, H - 44);
+        const ax = portrait ? W / 2 : 92, ay = portrait ? 105 : 112, ar = portrait ? 40 : 38;
+        x.fillStyle = fgCss;
+        x.beginPath(); x.arc(ax, ay, ar, 0, 6.3); x.fill();
+        x.fillStyle = bgCss; x.fillRect(ax - ar * 0.85, ay - ar * 0.45, ar * 1.7, ar * 0.42);
+        x.fillStyle = fgCss;
+        for (let ci = 0; ci < 5; ci++) { x.beginPath(); x.arc(ax - 22 + ci * 11, ay + ar + 14 - Math.abs(ci - 2) * 4, 4.5, 0, 6.3); x.fill(); }
+        const tx = portrait ? W / 2 : 318, maxTW = portrait ? W - 56 : 310;
+        const hy = portrait ? 228 : 102, ty = portrait ? 286 : 168;
+        let yfs = portrait ? 44 : 52;
+        x.textAlign = "center"; x.textBaseline = "middle";
+        while (yfs > 20) { x.font = "900 " + yfs + "px 'Helvetica Neue', Arial, sans-serif"; if (x.measureText(head).width <= maxTW) break; yfs -= 3; }
+        x.fillStyle = "rgba(0,0,0,.55)"; x.fillText(head, tx + 3, hy + 3);
+        x.fillStyle = fgCss; x.fillText(head, tx, hy);
+        let tfs = portrait ? 22 : 26;
+        while (tfs > 14) { x.font = "700 " + tfs + "px 'Helvetica Neue', Arial, sans-serif"; if (x.measureText(tag).width <= maxTW) break; tfs -= 2; }
+        x.fillStyle = "rgba(255,255,255,.9)"; x.fillText(tag, tx, ty);
+        const yCorner = opt.tag || "YOURS";
+        x.font = "900 20px 'Helvetica Neue', Arial, sans-serif";
+        const ycw = x.measureText(yCorner).width + 20;
+        x.fillStyle = fgCss; x.fillRect(W - ycw - 18, 18, ycw, 30);
+        x.fillStyle = bgCss; x.fillText(yCorner, W - ycw / 2 - 18, 34);
+      } else {
+        x.fillStyle = fgCss;
+        x.fillRect(14, 24, W - 28, 6); x.fillRect(14, H - 30, W - 28, 6);
+        if (portrait) {
+          // Wrap headline cleanly onto 1-2 lines on vertical posters so nothing squashes
+          const words = String(head || "").split(/\s+/);
+          let l1 = head, l2 = "";
+          if (words.length >= 2 && head.length > 9) {
+            const mid = Math.ceil(words.length / 2);
+            l1 = words.slice(0, mid).join(" "); l2 = words.slice(mid).join(" ");
+          }
+          if (l2) {
+            fitCenter(l1, H * 0.34, W - 38, 44, 20);
+            x.fillStyle = fgCss; x.fillText(l1, W / 2, H * 0.34);
+            fitCenter(l2, H * 0.48, W - 38, 42, 20);
+            x.fillStyle = "#ffffff"; x.fillText(l2, W / 2, H * 0.48);
+          } else {
+            fitCenter(l1, H * 0.40, W - 38, 50, 22);
+            x.fillStyle = fgCss; x.fillText(l1, W / 2, H * 0.40);
+          }
+          fitCenter(tag, H * 0.69, W - 40, 24, 14, "700 ");
+          x.fillStyle = "rgba(255,255,255,.92)"; x.fillText(tag, W / 2, H * 0.69);
+        } else {
+          fitCenter(head, H * 0.42, W - 56, 74, 30);
+          x.fillStyle = fgCss; x.fillText(head, W / 2, H * 0.42);
+          fitCenter(tag, H * 0.72, W - 64, 32, 16, "700 ");
+          x.fillStyle = "rgba(255,255,255,.92)"; x.fillText(tag, W / 2, H * 0.72);
+        }
+        const corner = opt.tag || (kind === "radio" ? "FM" : (kind === "gang" ? "TURF" : (kind === "shop" ? "OPEN" : "AD")));
+        x.font = "900 20px 'Helvetica Neue', Arial, sans-serif";
+        const cw = x.measureText(corner).width + 20;
+        x.fillStyle = fgCss; x.fillRect(W - cw - 16, 16, cw, 30);
+        x.fillStyle = bgCss; x.textBaseline = "middle"; x.textAlign = "center";
+        x.fillText(corner, W - cw / 2 - 16, 32);
+      }
+      x.restore();
+    };
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "ad:" + key });
     } else {
-      // accent rules + corner tag
-      x.fillStyle = fgCss;
-      x.fillRect(0, 14, 256, 3); x.fillRect(0, 110, 256, 3);
-      // big headline
-      x.font = "bold 38px Fredoka, Arial, sans-serif";
-      x.textAlign = "center"; x.textBaseline = "middle";
-      // shrink long headlines to fit the board
-      let fs = 38; x.font = "bold " + fs + "px Fredoka, Arial, sans-serif";
-      while (x.measureText(head).width > 238 && fs > 18) { fs -= 2; x.font = "bold " + fs + "px Fredoka, Arial, sans-serif"; }
-      x.fillText(head, 128, 52);
-      x.fillStyle = "rgba(255,255,255,.88)";
-      x.font = "16px Fredoka, Arial, sans-serif";
-      x.fillText(tag, 128, 90);
-      // corner tag chip (AD / FM / GUNS / TURF ...)
-      const corner = opt.tag || (kind === "radio" ? "FM" : (kind === "gang" ? "TURF" : (kind === "shop" ? "OPEN" : "AD")));
-      x.font = "bold 12px Fredoka, Arial, sans-serif";
-      const cw = x.measureText(corner).width + 12;
-      x.fillStyle = fgCss; x.fillRect(256 - cw - 6, 6, cw, 18);
-      x.fillStyle = bgCss; x.textBaseline = "middle"; x.textAlign = "center";
-      x.fillText(corner, 256 - cw / 2 - 6, 16);
+      const c = document.createElement("canvas");
+      c.width = dw; c.height = dh;
+      paint(c.getContext("2d"));
+      t = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
-    t = new THREE.CanvasTexture(c);
     t.anisotropy = 4;
     adCache.set(key, t);
     return t;
   }
-  function adMatFor(ad) {
-    const key = adKey(ad);
+  function adMatFor(ad, opts) {
+    const portrait = !!(opts && opts.portrait);
+    const key = adKey(ad, portrait);
     let m = adMatCache.get(key);
     if (!m) {
-      const tex = adTextureFor(ad);
-      m = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0 });
+      const tex = adTextureFor(ad, opts);
+      m = new THREE.MeshLambertMaterial({
+        map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.16,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      });
       m._ad = true;
+      m._portrait = portrait;
       adMatCache.set(key, m);
     }
     return m;
@@ -1922,14 +1952,73 @@
     return [d.name.toUpperCase(), slogans[d.id] || "this block is ours", darken(d.color, 0.16), hex(d.color), { kind: "gang", tag: "TURF" }];
   }
 
+  // Phone deferred prop queue: non-essential far billboards/clutter > 260 m
+  // from spawn eye wait until player approaches within 220 m (zero loss).
+  const _lazyProps = [];
+  let _lazyPropsRoot = null;
+  let _lazyPropsHooked = false;
+  let _lazyPropsT = 0;
+  function hookLazyProps() {
+    if (_lazyPropsHooked || !CBZ.onUpdate) return;
+    _lazyPropsHooked = true;
+    CBZ.onUpdate(38.2, function (dt) {
+      if (!_lazyProps.length) return;
+      const gm = CBZ.game;
+      if (!gm || gm.mode !== "city") return;
+      _lazyPropsT += dt || 0.016;
+      if (_lazyPropsT < 0.25) return;
+      _lazyPropsT = 0;
+      const A = CBZ.city && CBZ.city.arena;
+      const curRoot = A && A.root;
+      const P = CBZ.player, cam = CBZ.camera;
+      const px = P && P.pos ? P.pos.x : 1e9, pz = P && P.pos ? P.pos.z : 1e9;
+      const cx = cam && cam.position ? cam.position.x : px, cz = cam && cam.position ? cam.position.z : pz;
+      let made = 0;
+      for (let i = _lazyProps.length - 1; i >= 0; i--) {
+        const it = _lazyProps[i];
+        if (!it || (curRoot && it.root && it.root !== curRoot)) { _lazyProps.splice(i, 1); continue; }
+        const dp2 = (px - it.x) * (px - it.x) + (pz - it.z) * (pz - it.z);
+        const dc2 = (cx - it.x) * (cx - it.x) + (cz - it.z) * (cz - it.z);
+        if (dp2 > 220 * 220 && dc2 > 220 * 220) continue;
+        _lazyProps.splice(i, 1);
+        try { it.fn(); } catch (e) {}
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        if (++made >= 4) break;
+      }
+    });
+  }
+
   CBZ.cityProps = function (city) {
     const root = city.root, rng = city.rng;
+    _lazyProps.length = 0;
+    _lazyPropsRoot = root;
+    const isPhoneProps = CBZ.deviceClass === "phone";
+    const _ps = CBZ.slice;
+    const _eyeX = (_ps && _ps.stream && _ps.x != null) ? _ps.x : ((city.center && city.center.x) || 0);
+    const _eyeZ = (_ps && _ps.stream && _ps.z != null) ? _ps.z : ((city.center && city.center.z) || 0);
+    function farPropAt(x, z, lim) {
+      if (!isPhoneProps) return false;
+      const L = lim != null ? lim : 260;
+      const dx = x - _eyeX, dz = z - _eyeZ;
+      return dx * dx + dz * dz > L * L;
+    }
+    function deferFarProp(x, z, fn, name) {
+      if (!farPropAt(x, z, 260)) { fn(); return; }
+      if (CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CBZ.sliceKeepsRect && !CBZ.sliceKeepsRect(x - 8, x + 8, z - 8, z + 8)) {
+        const job = CBZ.sliceAt({ minX: x - 8, maxX: x + 8, minZ: z - 8, maxZ: z + 8 }, fn, { name: name || "prop" });
+        if (job) job.noFree = true;
+        return;
+      }
+      _lazyProps.push({ x: x, z: z, fn: fn, root: root });
+      hookLazyProps();
+    }
     city.streetProps = city.streetProps || [];
     // THE ALLEY LAW needs the finished footprints, and every prop in this file
     // and in the four world-dressing passes is placed after this point — so one
     // index here covers all six scatter passes. Draws no rng.
     alleyIndex(city);
     const STREET_CLUTTER = CBZ.CONFIG.CITY_STREET_CLUTTER === true;
+    const BILLBOARDS_ON = CBZ.CONFIG.CITY_BILLBOARDS !== false;
     // fresh world: drop every shootable record/animation from the old one
     shootables = [];
     carKnockables.length = 0;
@@ -1967,21 +2056,20 @@
     // are nearest the camera (see the POOLED DYNAMIC LIGHTS driver near the
     // bottom of this function).
     const lightCandidates = city._lightCandidates = [];   // {x,y,z,kind,ref|head} — every real-light-eligible bulb, for the pool below
-    // boards whose ad CONTENT is live (e.g. the player WANTED poster, or the
-    // E3 market ticker below). Each entry is { mesh, dyn, lastKey, cats? } so
-    // the driver re-skins only the few that actually change, never every frame.
+    // boards whose ad CONTENT is live (e.g. the player WANTED poster). Each
+    // entry is { mesh, dyn, lastKey } so the driver re-skins only when heat
+    // changes, never every frame.
     const dynAds = city._dynAds = city._dynAds || [];
     // registers a board's mesh for the live-content driver iff pickAd() flagged
-    // it dynamic (wanted poster or market ticker) — shared by every board type
-    // below so busShelter/billboard/roofBillboard don't each repeat this check.
+    // it dynamic (wanted poster) — shared by every board type below.
     // (x,y,z) = the board face's world position: wanted-capable boards also
     // register with city/propuse.js so the player can walk up and READ the
     // live poster (the sole floating-words exception — CBZ.bountyFromPoster).
     function regDynAd(mesh, pick, x, y, z) {
-      if (pick && (pick.dyn === "wanted" || pick.dyn === "ticker")) {
-        const entry = { mesh: mesh, dyn: pick.dyn, lastKey: adKey(pick.ad), cats: pick.cats };
+      if (pick && pick.dyn === "wanted") {
+        const entry = { mesh: mesh, dyn: pick.dyn, lastKey: adKey(pick.ad) };
         dynAds.push(entry);
-        if (pick.dyn === "wanted" && CBZ.propRegisterWantedPoster && x != null) {
+        if (CBZ.propRegisterWantedPoster && x != null) {
           CBZ.propRegisterWantedPoster(mesh, x, y || 0, z, entry);
         }
       }
@@ -2018,86 +2106,37 @@
       const bounty = "BOUNTY $" + (wl * 2500 + (gm.cityKills | 0) * 250).toLocaleString() + "   " + stars;
       return [who, bounty, 0x1a0d0d, 0xffe2a0, { kind: "wanted", tag: "WANTED" }];
     }
-    // ---- E3 LEGIBILITY: the MARKET TICKER creative ---------------------------
-    // A deterministic 0..1 hash of a WORLD POSITION — never city.rng(). props.js
-    // is the LAST consumer of the shared seeded city.rng stream this build (see
-    // world.js: "sibling modules build from city.rng stays byte-identical"), so
-    // mixing the ticker in via rng() would still be safe, but a position hash
-    // keeps pickAd() trivially reusable from anywhere without any ordering worry.
-    function posHash01(x, z) {
-      const h = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453;
+    // Deterministic position hash for ad creative picks so changing creative
+    // selection never perturbs the shared city.rng() prop-placement stream.
+    function adHash(x, z, salt) {
+      const h = Math.sin((x || 0) * 12.9898 + (z || 0) * 78.233 + (salt || 0) * 37.719) * 43758.5453;
       return h - Math.floor(h);
     }
-    // the same two categories every time this exact (x,z) is asked — so the
-    // ~1Hz live-refresh driver (below) recomputes the SAME board's ticker
-    // instead of reshuffling which categories it tracks.
-    function tickerCatsFor(x, z) {
-      const CATS = (CBZ.market && CBZ.market.CATS) || ["food", "goods", "guns", "materials", "fuel", "luxury"];
-      const n = CATS.length;
-      const i = Math.floor(posHash01(x, z) * n) % n;
-      let j = Math.floor(posHash01(z, x) * n) % n;   // swapped args -> an independent-looking hash
-      if (j === i) j = (j + 1) % n;
-      return [CATS[i], CATS[j]];
-    }
-    // builds the live 3-line ad record: two category levels (sim/market.js,
-    // with trend arrows) + the city CPI (sim/econstate.js). Returns null if
-    // neither system is loaded (a plain city build without Stage E still works).
-    function tickerAd(cats) {
-      const M = CBZ.market;
-      if (!M || typeof M.tickerLine !== "function") return null;
-      const line1 = M.tickerLine(cats[0]), line2 = M.tickerLine(cats[1]);
-      const E = CBZ.econState;
-      // E5/E7: every ~20s window in 4, the CPI line makes way for either the
-      // roster's rotating earnings line (sim/corporations.js — E7: rotates
-      // across all 8 companies + any player IPO, not just Bunbros) or the
-      // LBX national index (sim/stocks.js) — "" falls back to CPI until
-      // anything has ever listed.
-      const C = CBZ.corps, S = CBZ.stocks;
-      const win = Math.floor((CBZ.now || 0) / 20000) % 4;
-      const corpLine = (win === 3 && C && typeof C.tickerLine === "function") ? C.tickerLine() : "";
-      const idxLine = (win === 2 && S && typeof S.indexTickerLine === "function") ? S.indexTickerLine() : "";
-      const line3 = corpLine || idxLine || ((E && typeof E.tickerLine === "function") ? E.tickerLine() : "");
-      if (!line1 && !line2 && !line3) return null;
-      return [line1, line2, 0x05060a, 0x9fd8ff, { kind: "ticker", tag: "MKT", line3: line3 }];
-    }
-    // returns an ad record for a board at (x,z): mostly static brand/shop/radio,
-    // but a roadside board near a gang's turf shows THAT gang, a fraction of
-    // boards become live WANTED posters once you have heat, and (E3) ~1-in-4
-    // boards become a live MARKET TICKER instead — the economy readable right
-    // off the skyline, no menu needed. `register` lets the caller flag a board
-    // as dynamic (gets re-skinned later as those live values move).
+    // returns an ad record for a board at (x,z): local brands, shops, radio,
+    // nearby gang turf boards, and live WANTED posters once you have heat.
+    // Market/commodity price readouts belong in the phone Markets app, not on
+    // outdoor billboards.
     function pickAd(x, z, opts) {
       opts = opts || {};
-      // TICKER, gated on the position hash above — checked FIRST and returns
-      // before any rng() draw so the existing brand/shop/radio/gang/wanted mix
-      // (still ~75% of boards) keeps its exact draw pattern unperturbed.
-      if (opts.allowTicker !== false) {
-        const th = posHash01(x, z);
-        if (th < 0.25) {
-          const cats = tickerCatsFor(x, z);
-          const ad = tickerAd(cats);
-          if (ad) return { ad: ad, dyn: "ticker", cats: cats };
-        }
-      }
-      const r = rng();
+      const r = adHash(x, z, 1);
       // 1 in ~7 big boards is a (potential) live WANTED poster
       if (opts.allowWanted && r < 0.14) {
-        return { ad: wantedAd() || BRAND_ADS[(rng() * BRAND_ADS.length) | 0], dyn: "wanted" };
+        return { ad: wantedAd() || BRAND_ADS[(adHash(x, z, 2) * BRAND_ADS.length) | 0], dyn: "wanted" };
       }
       // near gang turf, prefer that gang's board
       const ng = gangNear(x, z);
-      if (ng && rng() < 0.5) {
+      if (ng && adHash(x, z, 3) < 0.5) {
         const def = gangDefs().find((d) => d.id === ng.id);
         if (def) return { ad: gangAd(def), dyn: null };
       }
       // otherwise a weighted mix of our own world content
-      const roll = rng();
+      const roll = adHash(x, z, 4);
       let pool;
       if (roll < 0.42) pool = BRAND_ADS;
       else if (roll < 0.72) pool = SHOP_ADS;
       else if (roll < 0.9) pool = RADIO_ADS;
       else pool = gangAdRecords.length ? gangAdRecords : BRAND_ADS;
-      return { ad: pool[(rng() * pool.length) | 0] || BRAND_ADS[0], dyn: null };
+      return { ad: pool[(adHash(x, z, 5) * pool.length) | 0] || BRAND_ADS[0], dyn: null };
     }
 
     // a tidy collider for solid props (cars crash, peds can't pass). noCam so the
@@ -2912,6 +2951,8 @@
       // NO CITY STREET FURNITURE ON RESTRICTED GROUND (roadrules.js): apron
       // service lanes and compound spurs are not streets.
       if (CBZ.roadPropRoadOk && !CBZ.roadPropRoadOk(r)) continue;
+      // On phone, skip distant non-grid decorative streetlamps > 260 m from spawn eye
+      if (isPhoneProps && !r.grid && farPropAt(r.x, r.z, 260 + (r.len || 0) * 0.5)) continue;
       const n = Math.max(2, Math.floor(r.len / LAMP_STEP));
       const half = (r.w != null ? r.w : city.ROAD) / 2;
       for (let i = 0; i <= n; i++) {
@@ -2944,6 +2985,7 @@
     if (HW) {
       const M = HW.hardwareMaterial(false);
       const postGeo = HW.luminaire(LM, true, "city"), lumGeo = HW.luminaire(LM, false, "city");
+      if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(postGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(lumGeo, ["normal", "color"]); }
       HWSET.lampPost = { set: HW.chunked("lamp-post", postGeo, M, lampPosts, { cast: true }).addTo(root), geo: postGeo, mat: M, items: lampPosts };
       const lumItems = mastLums.map(function (m) { return { x: m.x, y: m.y, z: m.z, ry: m.ang }; });
       HWSET.lum = { set: HW.chunked("mast-luminaire", lumGeo, M, lumItems, { cast: true }).addTo(root), geo: lumGeo, mat: M, items: lumItems };
@@ -3094,9 +3136,12 @@
         const leaf = new THREE.Group(); leaf.position.set(0, 0.93, 0); leaf.rotation.x = lean; g.add(leaf);
         for (const lx of [-0.3, 0.3]) { const r = new THREE.Mesh(railG, aFrameWoodM); r.position.set(lx, -0.47, s * 0.0); leaf.add(r); }
         for (const ly of [-0.05, -0.9]) { const bb = new THREE.Mesh(barG, aFrameWoodM); bb.position.set(0, ly, 0); leaf.add(bb); }
-        const face = new THREE.Mesh(panelG, adMatFor(ad));
-        face.position.set(0, -0.47, s * 0.018); face.rotation.y = s > 0 ? 0 : Math.PI; leaf.add(face);
+        const face = new THREE.Mesh(panelG, adMatFor(ad, { portrait: true }));
+        face.position.set(0, -0.47, s * 0.028); face.rotation.y = s > 0 ? 0 : Math.PI;
+        face.userData.adBoard = true; face.userData.dynamic = true;
+        leaf.add(face);
       }
+      g.userData.dynamic = true;
       root.add(g);
       city.streetProps.push({ x, z, type: "sign" });  // light, no collider
       breakable(g, "aframe", x, z, {});
@@ -3202,10 +3247,24 @@
       for (const fz of [-0.84, 0.78]) { const f = new THREE.Mesh(fasciaG, shelterAluM); f.position.set(0, 2.32, fz); g.add(f); }
       const railG = geo("shelterRail", () => new THREE.BoxGeometry(3.5, 0.05, 0.05));
       for (const ry of [0.18, 2.2]) { const r = new THREE.Mesh(railG, shelterAluM); r.position.set(0, ry, -0.62); g.add(r); }
-      const back = new THREE.Mesh(geo("shelterGlass2", () => new THREE.PlaneGeometry(3.42, 1.98)), glassM);
-      back.position.set(0, 1.19, -0.62); g.add(back);
-      const endGlass = new THREE.Mesh(geo("shelterEndGlass", () => new THREE.PlaneGeometry(1.1, 1.98)), glassM);
-      endGlass.position.set(-1.75, 1.19, -0.04); endGlass.rotation.y = Math.PI / 2; g.add(endGlass);
+      let back = null, endGlass = null;
+      if (CBZ.addBreakableGlass) {
+        const bRecs = CBZ.addBreakableGlass(g, {
+          x: 0, y: 1.19, z: -0.62, w: 3.42, h: 1.98, d: 0.04,
+          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, maxBayW: 1.8,
+        });
+        const eRecs = CBZ.addBreakableGlass(g, {
+          x: -1.75, y: 1.19, z: -0.04, w: 0.04, h: 1.98, d: 1.1,
+          ox: x, oy: y, oz: z, yaw: yaw, solid: true, view: true, maxBayW: 1.5,
+        });
+        back = bRecs[0] && bRecs[0].mesh;
+        endGlass = eRecs[0] && eRecs[0].mesh;
+      } else {
+        back = new THREE.Mesh(geo("shelterGlass2", () => new THREE.PlaneGeometry(3.42, 1.98)), glassM);
+        back.position.set(0, 1.19, -0.62); g.add(back);
+        endGlass = new THREE.Mesh(geo("shelterEndGlass", () => new THREE.PlaneGeometry(1.1, 1.98)), glassM);
+        endGlass.position.set(-1.75, 1.19, -0.04); endGlass.rotation.y = Math.PI / 2; g.add(endGlass);
+      }
       // the bench (kerb kit), against the back glass, facing the road (+z)
       const benchMs = kitMesh(g, "bench", 0, 0, -0.33, 0);
       if (CBZ.propRegisterSeat) {
@@ -3218,13 +3277,14 @@
       const box = new THREE.Mesh(geo("shelterAdBox", () => new THREE.BoxGeometry(0.12, 1.85, 1.2)), shelterAluM);
       box.position.set(1.8, 1.2, -0.04); g.add(box);
       const pick = pickAd(x, z, { allowWanted: false });
-      const adM = adMatFor(pick.ad);
+      const adM = adMatFor(pick.ad, { portrait: true });
       const adG = geo("shelterAd2", () => new THREE.PlaneGeometry(1.06, 1.7));
-      const ad = new THREE.Mesh(adG, adM); ad.position.set(1.738, 1.2, -0.04); ad.rotation.y = -Math.PI / 2; g.add(ad);
-      const ad2 = new THREE.Mesh(adG, adM); ad2.position.set(1.862, 1.2, -0.04); ad2.rotation.y = Math.PI / 2; g.add(ad2);
+      const ad = new THREE.Mesh(adG, adM); ad.position.set(1.72, 1.2, -0.04); ad.rotation.y = -Math.PI / 2; ad.userData.adBoard = true; ad.userData.dynamic = true; g.add(ad);
+      const ad2 = new THREE.Mesh(adG, adM); ad2.position.set(1.88, 1.2, -0.04); ad2.rotation.y = Math.PI / 2; ad2.userData.adBoard = true; ad2.userData.dynamic = true; g.add(ad2);
       nightAds.push(adM);
       regDynAd(ad, pick, x + Math.cos(yaw) * 1.74, y + 1.2, z - Math.sin(yaw) * 1.74);
-      adBoards.push({ mesh: ad, mesh2: ad2, x: x + Math.cos(yaw) * 1.8, z: z - Math.sin(yaw) * 1.8, y: 0, kind: "shelter", mat0: adM, mat0b: adM });
+      regDynAd(ad2, pick, x + Math.cos(yaw) * 1.86, y + 1.2, z - Math.sin(yaw) * 1.86);
+      adBoards.push({ mesh: ad, mesh2: ad2, x: x + Math.cos(yaw) * 1.8, z: z - Math.sin(yaw) * 1.8, y: y, kind: "shelter", portrait: true, mat0: adM, mat0b: adM });
       // the stop pole at the -x kerb corner with the flag sign
       const tx = Math.cos(yaw), tz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
       const px = x - tx * 2.25 + fx * 0.45, pz = z - tz * 2.25 + fz * 0.45;
@@ -3241,34 +3301,33 @@
     const billLegM = smat(0x4a4f57), billFrameM = smat(0x2a2d33);
     function billboard(x, z, yaw, big) {
       const W = big ? 8.5 : 6.0, H = big ? 4.2 : 3.0, post = big ? 8.0 : 6.5;
-      const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = yaw;
+      const gy = (city.street && typeof city.street.heightAt === "function" ? +city.street.heightAt(x, z) : 0) || (CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0);
+      const g = new THREE.Group(); g.position.set(x, gy, z); g.rotation.y = yaw;
+      g.userData.dynamic = true;
       const legG = geo("billLeg" + (big ? "B" : "S"), () => new THREE.CylinderGeometry(0.22, 0.28, post, 7));
       for (const lx of [-W * 0.3, W * 0.3]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, post / 2, 0); l.castShadow = true; g.add(l); }
-      // cross brace
       const brace = new THREE.Mesh(geo("billBrace" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W * 0.7, 0.16, 0.16)), billLegM);
       brace.position.set(0, post * 0.55, 0); g.add(brace);
       const frame = new THREE.Mesh(geo("billFrame" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W + 0.4, H + 0.4, 0.3)), billFrameM);
       frame.position.set(0, post + H / 2, 0); g.add(frame);
-      // each face gets its OWN ad record. Big roadside boards may show a live
-      // WANTED poster (your face goes up with your heat); both faces glow at night.
       const pickF = pickAd(x, z, { allowWanted: big });
       const pickB = pickAd(x, z, { allowWanted: false });
       const boardG = geo("billBoard" + (big ? "B" : "S"), () => new THREE.PlaneGeometry(W, H));
-      const front = new THREE.Mesh(boardG, adMatFor(pickF.ad)); front.position.set(0, post + H / 2, 0.18); g.add(front);
-      const back = new THREE.Mesh(boardG, adMatFor(pickB.ad)); back.position.set(0, post + H / 2, -0.18); back.rotation.y = Math.PI; g.add(back);
+      const front = new THREE.Mesh(boardG, adMatFor(pickF.ad)); front.position.set(0, post + H / 2, 0.19); front.userData.adBoard = true; front.userData.dynamic = true; g.add(front);
+      const back = new THREE.Mesh(boardG, adMatFor(pickB.ad)); back.position.set(0, post + H / 2, -0.19); back.rotation.y = Math.PI; back.userData.adBoard = true; back.userData.dynamic = true; g.add(back);
       nightAds.push(adMatFor(pickF.ad), adMatFor(pickB.ad));
-      // register either face if it's live (WANTED poster or E3 market ticker)
-      // so the driver can re-skin its material as those values change.
-      regDynAd(front, pickF, x, post + H / 2, z);
-      regDynAd(back, pickB, x, post + H / 2, z);
-      // rentable: a lease takes BOTH faces (the flex reads from either direction)
-      adBoards.push({ mesh: front, mesh2: back, x, z, y: 0, kind: big ? "bill" : "small", mat0: adMatFor(pickF.ad), mat0b: adMatFor(pickB.ad) });
-      // walkway light bar under the board
-      const bar = new THREE.Mesh(geo("billBar" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W, 0.1, 0.4)), smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0 }));
-      bar.position.set(0, post - 0.1, 0.4); g.add(bar);
-      nightLamps.push(bar);
+      regDynAd(front, pickF, x, gy + post + H / 2, z);
+      regDynAd(back, pickB, x, gy + post + H / 2, z);
+      adBoards.push({ mesh: front, mesh2: back, x, z, y: gy, kind: big ? "bill" : "small", mat0: adMatFor(pickF.ad), mat0b: adMatFor(pickB.ad) });
+      // walkway light bars under BOTH faces
+      const barG = geo("billBar" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W, 0.1, 0.4));
+      const barM = smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.1 });
+      for (const s of [1, -1]) {
+        const bar = new THREE.Mesh(barG, barM);
+        bar.position.set(0, post - 0.1, s * 0.4); g.add(bar);
+        nightLamps.push(bar);
+      }
       root.add(g);
-      // two leg colliders so a car can smash into the billboard base
       solidCollider(x - Math.cos(yaw) * W * 0.3, z + Math.sin(yaw) * W * 0.3, 0.35, g, false);
       solidCollider(x + Math.cos(yaw) * W * 0.3, z - Math.sin(yaw) * W * 0.3, 0.35, g, false);
       city.streetProps.push({ x, z, type: "billboard" });
@@ -3604,9 +3663,11 @@
           // a shelter needs the lot pad behind the footway to carry the walk
           const p = tryAt(L * 0.5, 0.95, 1.6, 4, 3.4);
           if (p) {
-            const back = { x: p.x + bx * 2.6, z: p.z + bz * 2.6 };
-            const padFree = !insideBuilding(back.x, back.z) && !insideBuilding(back.x + bx * 0.8, back.z + bz * 0.8)
-              && !nearDoor(p.x, p.z, 4.0);
+            // Shelter back glass sits ~0.65 m behind centre; only probe 1.15 m
+            // behind centre so 1.5 m downtown setbacks can still carry shelters.
+            const back = { x: p.x + bx * 1.15, z: p.z + bz * 1.15 };
+            const padFree = !insideBuilding(back.x, back.z) && !insideBuilding(p.x + bx * 1.55, p.z + bz * 1.55)
+              && !nearDoor(p.x, p.z, 3.6);
             if (padFree) {
               // shelter front (+z) toward the road
               const sh = busShelter(p.x, p.z, yawTo(-bx, -bz), st.heightAt(p.x, p.z));
@@ -3706,8 +3767,9 @@
           }
         }
         // the trade's own dressing, against the storefront beside the door.
-        // face = the door plane; room = face-to-kerb distance
-        const face = 0.35;                          // door point sits just inside
+        // buildings.js puts doorPt 1.6 m INSIDE the wall (along inward normal);
+        // walk out 1.65 m to clear the facade plane before measuring room to kerb.
+        const face = 1.65;
         const room = kd - face;
         const at = function (outM, alongM) {
           return { x: D.x + D.ex * (face + outM) + tx * alongM * side, z: D.z + D.ez * (face + outM) + tz * alongM * side };
@@ -3717,20 +3779,22 @@
           return (reg === 1 || reg === 2) && !insideBuilding(p.x, p.z) && !nearDoor(p.x, p.z, 1.6) && clearAt(p.x, p.z, r);
         };
         const k = D.kind;
-        if ((k === "food" || k === "bar") && room >= 3.4) {
-          const p = at(1.25, 2.9);
+        if ((k === "food" || k === "bar") && room >= 2.2) {
+          const p = at(1.05, 2.9);
           if (padOK(p, 1.0) && patioSet(p.x, p.z, yawTo(D.ex, D.ez), st.heightAt(p.x, p.z))) { claim(p.x, p.z, 1.1); KERB_STATS.patio++; }
-        } else if (k === "hardware" && room >= 2.8) {
-          const p = at(0.45, 2.4);
+        } else if (k === "hardware" && room >= 1.6) {
+          const p = at(0.48, 2.4);
           if (padOK(p, 0.75)) { propaneCage(p.x, p.z, yawTo(D.ex, D.ez), st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.8); KERB_STATS.propane++; }
         } else if (k === "gym") {
           const kx = D.x + D.ex * (kd - 0.7) + tx * 3.2 * side, kz = D.z + D.ez * (kd - 0.7) + tz * 3.2 * side;
           if (spotOK(kx, kz, 1.2, 1.6)) { bikeRack(kx, kz, yawTo(tx, tz), st.heightAt(kx, kz)); claim(kx, kz, 1.3); KERB_STATS.bikerack++; }
         }
-        // an A-frame board on the OTHER side of the door, against the glass
-        if (SHOP_BOARD_AD[k] && room >= 2.0 && hsh(D.x, D.z, 0x73) < 0.55) {
-          const p = at(0.4, -1.5);
-          if (padOK(p, 0.4)) { shopBoard(p.x, p.z, yawTo(D.ex, D.ez), k, st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.45); KERB_STATS.aframe++; }
+        // an A-frame board on the OTHER side of the door, standing cleanly on the sidewalk
+        if (SHOP_BOARD_AD[k] && room >= 0.85 && hsh(D.x, D.z, 0x73) < 0.82) {
+          for (const alongM of [-1.85, 1.85, -2.4, 2.4]) {
+            const p = at(Math.min(0.6, Math.max(0.28, room * 0.4)), alongM);
+            if (padOK(p, 0.36)) { shopBoard(p.x, p.z, yawTo(D.ex, D.ez), k, st.heightAt(p.x, p.z)); claim(p.x, p.z, 0.42); KERB_STATS.aframe++; break; }
+          }
         }
       }
 
@@ -3738,12 +3802,14 @@
       for (const kind in ITEMS) {
         const Kd = KIT[kind];
         if (!Kd || !ITEMS[kind].length) continue;
+        if (CBZ.gpuOnlyAttrs && Kd.whole) CBZ.gpuOnlyAttrs(Kd.whole, ["normal", "color"]);
         KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], { cast: kind !== "grate", maxDist: { px: 0.9 } }).addTo(root);   // a bin/hydrant/bench is still a pixel at ~1 km (it was cut at 320 m)
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }
       // street trees stand to the eye's fog ("sight", core/sight.js): a 420 m gate
       // planted every kerb tree in view inside a 560-1400 m fog
       if (GRAM && trunkItems.length) {
+        if (CBZ.gpuOnlyAttrs) { CBZ.gpuOnlyAttrs(trunkGeo, ["normal", "color"]); CBZ.gpuOnlyAttrs(crownGeo, ["normal", "color"]); }
         KERB_SETS._trunk = HW.chunked("kerb-tree-trunk", trunkGeo, trunkM, trunkItems, { cast: true, maxDist: "sight" }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS._trunk.meshes.length;
         for (let c = 0; c < 2; c++) {
@@ -3758,9 +3824,8 @@
     })();
     } catch (e) { console.error("[kerb furniture]", e); }
 
-    // Lot-edge scatter is gone (see KERB FURNITURE above); `lots` feeds only
-    // the opt-in layers below (rooftop rails / roof boards / camps).
-    const lots = STREET_CLUTTER ? city.lots : [];
+    // Rooftop & building-wall billboards run whenever BILLBOARDS_ON is true
+    const lots = (STREET_CLUTTER || BILLBOARDS_ON) ? city.lots : [];
 
     // ----- BILLBOARDS on the perimeter wall + a few rooftops ---------------
     // Big roadside billboards face inward along the outer walls (you see them as
@@ -3799,12 +3864,12 @@
           const x = ix + tx * lat, z = iz + tz * lat;
           if (Math.abs(x) > 9990 || Math.abs(z) > 9990) continue;
           if (insideLot(x, z) || nearDoor(x, z, 3)) continue;
-          if (billboardClearsRoads(x, z, yaw, big, 1.0)) { billboard(x, z, yaw, big); return true; }
+          if (billboardClearsRoads(x, z, yaw, big, 1.0)) { deferFarProp(x, z, function () { billboard(x, z, yaw, big); }, "perim-board"); return true; }
         }
       }
       return false;
     }
-    if (STREET_CLUTTER) {
+    if (BILLBOARDS_ON) {
       for (let k = 1; k <= 3; k++) {
         // north & south walls (face inward: +z from the south wall, -z from north)
         placePerimBoard(mnX + bbStepX * k, mnZ + 6, 0, true, 0, 1);
@@ -3816,99 +3881,156 @@
     }
 
     // ----- CORE-AVENUE BILLBOARDS: the priciest faces in the city ----------
-    // Perimeter boards only catch the ring road; the REAL eyeballs are on the
-    // two central avenues. Stand a big board on each side of both, turned
-    // square at oncoming traffic — these are the district-core surfaces
-    // adboard.js prices at multiples of the docks (busyness = rent).
     const cAvX = (mnX + mxX) / 2, cAvZ = (mnZ + mxZ) / 2;
     let vAve = null, hAve = null, bvd = 1e9, bhd = 1e9;
     for (const r of city.roads) {
       if (r.vertical) { const d = Math.abs(r.x - cAvX); if (d < bvd) { bvd = d; vAve = r; } }
       else { const d = Math.abs(r.z - cAvZ); if (d < bhd) { bhd = d; hAve = r; } }
     }
-    // BUG FIX: the old coreBand = ROAD/2 + 2.6 only stood the board CENTRE clear
-    // of the avenue, and inCrossRoad() only tested the centre — so a board whose
-    // 8.5m width spanned a perpendicular cross-street threw its edge/leg into
-    // that carriageway. We now search both the along-road position AND the kerb
-    // stand-off, and accept a spot ONLY when the board's full footprint clears
-    // every road (billboardClearsRoads). If nothing clears, the board is skipped
-    // rather than dropped in the street.
     function coreBoard(road, s) {
       if (!road) return;
-      const yaw = road.vertical ? (s > 0 ? -Math.PI / 2 : Math.PI / 2) : (s > 0 ? Math.PI : 0);
-      // along-road positions, then progressively deeper kerb stand-offs
-      for (const t of [38, 24, 52, 16, 64]) {
-        for (const band of [city.ROAD / 2 + 2.6, city.ROAD / 2 + 4.5, city.ROAD / 2 + 6.5]) {
-          const bx = road.vertical ? road.x + s * band : road.x + s * t;
-          const bz = road.vertical ? road.z + s * t : road.z + s * band;
-          if (Math.abs(bx) > 9990 || Math.abs(bz) > 9990) continue;
-          if (insideLot(bx, bz) || nearDoor(bx, bz, 4)) continue;
-          if (!billboardClearsRoads(bx, bz, yaw, true, 1.0)) continue;
-          billboard(bx, bz, yaw, true);
-          return;
+      // Turn toward oncoming traffic along this avenue, falling back to
+      // kerb-parallel small boards when sidewalk setback is tight.
+      const tries = road.vertical
+        ? [[s > 0 ? 0 : Math.PI, true], [s > 0 ? -0.35 : Math.PI - 0.35, false], [s > 0 ? -Math.PI / 2 : Math.PI / 2, false]]
+        : [[s > 0 ? -Math.PI / 2 : Math.PI / 2, true], [s > 0 ? -Math.PI / 2 + 0.35 : Math.PI / 2 + 0.35, false], [s > 0 ? Math.PI : 0, false]];
+      for (const [yaw, big] of tries) {
+        for (const t of [38, 24, 52, 16, 64, -38, -24, 80, -80, 110, -110]) {
+          for (const band of [city.ROAD / 2 + 2.2, city.ROAD / 2 + 3.6, city.ROAD / 2 + 5.2, city.ROAD / 2 + 7.2]) {
+            const bx = road.vertical ? road.x + s * band : road.x + s * t;
+            const bz = road.vertical ? road.z + s * t : road.z + s * band;
+            if (Math.abs(bx) > 9990 || Math.abs(bz) > 9990) continue;
+            if (insideLot(bx, bz) || nearDoor(bx, bz, 3.2)) continue;
+            if (!billboardClearsRoads(bx, bz, yaw, big, 0.35)) continue;
+            billboard(bx, bz, yaw, big);
+            return;
+          }
         }
       }
     }
-    if (STREET_CLUTTER) for (const s of [-1, 1]) { coreBoard(vAve, s); coreBoard(hAve, s); }
+    if (BILLBOARDS_ON) for (const s of [-1, 1]) { coreBoard(vAve, s); coreBoard(hAve, s); }
 
-    // ----- PURPOSEFUL ROOFTOPS ---------------------------------------------
-    // Generic AC/vent/tank/dish/mast clutter was pure silhouette noise and has
-    // been removed. Keep only fall-prevention rails and the rare rentable ad:
-    // both have a direct gameplay reason to exist.
+    // ----- BUILDING-WALL BILLBOARDS + ROOFTOP BILLBOARDS --------------------
+    // Mounted proud of downtown building upper facades (never blocked by street
+    // trim, never blocking sidewalks or doors!) + double-sided rooftop boards
+    // facing outward toward the street on tall flat-roofed buildings.
+    function wallBillboard(lot, b, hKnown) {
+      if (!b || b.park || !b.w || !b.d || !b.door || b.helipad) return false;
+      const h = hKnown || b.h || b.height || ((b.storeys || 0) * (b.FH || 3.2)) || 0;
+      if (h < 9.5) return false;
+      const w = b.w, d = b.d;
+      const cx = b.ox != null ? b.ox : lot.cx, cz = b.oz != null ? b.oz : lot.cz;
+      // Mount on the street-facing wall above the ground floor (y = 5.4..9.6 m)
+      const inx = b.door.nx || 0, inz = b.door.nz || 0;
+      const onx = -inx, onz = -inz;
+      if (Math.abs(onx) + Math.abs(onz) < 0.5) return false;
+      const alongX = Math.abs(onz) > 0.5;
+      const faceSpan = alongX ? w : d;
+      const halfDepth = (alongX ? d : w) / 2;
+      if (faceSpan < 9.0) return false;
+      const bw = Math.min(9.4, faceSpan - 2.2), bh = Math.min(4.3, Math.max(2.6, bw * 0.46));
+      const mountY = Math.min(h - bh / 2 - 1.0, Math.max(6.2, h * 0.54));
+      if (mountY - bh / 2 < 4.0 || mountY + bh / 2 > h - 0.4) return false;
+      // Stand 0.54 m proud of the raw shell so pilasters, cornices & cladding never occlude it
+      const out = halfDepth + 0.54;
+      const wx = cx + onx * out, wz = cz + onz * out;
+      const yaw = Math.atan2(onx, onz);
+      const grp = new THREE.Group();
+      grp.position.set(wx, mountY, wz);
+      grp.rotation.y = yaw;
+      grp.userData.dynamic = true;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.44, bh + 0.44, 0.24), billFrameM);
+      frame.position.set(0, 0, -0.08); grp.add(frame);
+      // Two rear steel standoff brackets back into the masonry wall
+      for (const sx of [-bw * 0.36, bw * 0.36]) {
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.18, bh * 0.72, 0.56), billLegM);
+        brk.position.set(sx, 0, -0.33); grp.add(brk);
+      }
+      const pick = pickAd(wx, wz, { allowWanted: true });
+      const adM = adMatFor(pick.ad);
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), adM);
+      board.position.set(0, 0, 0.06);
+      board.userData.adBoard = true; board.userData.dynamic = true;
+      grp.add(board);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.1, 0.36), smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.12 }));
+      bar.position.set(0, -bh / 2 - 0.26, 0.26); grp.add(bar);
+      nightLamps.push(bar);
+      nightAds.push(adM);
+      regDynAd(board, pick, wx, mountY, wz);
+      adBoards.push({ mesh: board, x: wx, z: wz, y: 0, kind: "wall", mat0: adM });
+      root.add(grp);
+      return true;
+    }
+
+    let wallBoardCount = 0, roofBoardCount = 0;
     for (const lot of lots) {
-      const b = lot.building; if (!b || b.park) continue;   // parks carry a stub building (owner only) but have NO structure — no roof gear floats over them
-      // roof height + extent + the gear-clear roof centre (away from the stairwell)
-      const h = (b.h || b.height || (8 + (rng() * 14))) + 0.1;
+      const b = lot.building; if (!b || b.park) continue;
+      const realH = b.h || b.height || ((b.storeys || 0) * (b.FH || 3.2)) || 0;
+      const h = (realH || (8 + (rng() * 14))) + 0.1;
       const rcx = b.roofCx != null ? b.roofCx : lot.cx;
       const rcz = b.roofCz != null ? b.roofCz : lot.cz;
       const halfW = (b.w ? b.w / 2 : lot.w / 2) - 1.5;
       const halfD = (b.d ? b.d / 2 : lot.d / 2) - 1.5;
       if (halfW < 1.5 || halfD < 1.5) continue;
-      // Consume the former clutter stream without building anything, preserving
-      // every downstream seeded billboard/rail/world-layout decision.
       const units = 2 + ((rng() * 4) | 0);
       for (let u = 0; u < units; u++) {
-        rng(); // former x
-        rng(); // former z
+        rng(); rng();
         const t = rng();
-        if (t >= 0.72 && t < 0.85) rng();       // former dish heading
-        else if (t >= 0.95) { rng(); rng(); rng(); } // former mast size/arms
+        if (t >= 0.72 && t < 0.85) rng();
+        else if (t >= 0.95) { rng(); rng(); rng(); }
       }
-      if (h > 14) rng(); // former roof-edge pipe chance
-      // ROOFTOP STAIR-HUT bulkhead REMOVED (owner-filmed): a plain box with a
-      // door read as a "fake elevator" you'd expect to enter but can't. The draw
-      // call below is preserved (same short-circuit as the old `&& rng() < 0.45`)
-      // so the deterministic per-roof prop stream stays byte-identical — only the
-      // hut meshes are gone. The real elevators (their lobby cab + enclosed shaft
-      // + roof headhouse) are built by city/elevators.js on storeys>=3 towers and
-      // are untouched.
+      if (h > 14) rng();
       if (halfW > 3 && halfD > 3) { rng(); }
-      // PARAPET-RAILING SLATS deleted 2026-09-27 (de-slop): a thin rail at
-      // knee height floating 1.5 m INSIDE the parapet on the N/S sides only,
-      // with slats that stood on nothing, on 60% of roofs. The parapet is the
-      // fall guard (city/elevators.js gives reachable roofs rim colliders).
-      // The rng draw is kept so the seeded stream downstream is unchanged.
       if (halfW > 2.5 && halfD > 2.5) rng();
-      // a RARE rooftop BILLBOARD on tall buildings — a small framed lit ad board
-      // standing on the roof, angled to face the street. Big landmark, low odds.
-      if (h > 18 && halfW > 3.5 && halfD > 3.5 && rng() < 0.12) {
-        const bg = new THREE.Group();
-        bg.position.set(rcx, h, rcz + halfD * 0.4);
-        bg.rotation.y = rng() < 0.5 ? 0 : Math.PI;
-        const legG = geo("roofBillLeg", () => new THREE.CylinderGeometry(0.12, 0.15, 2.4, 6));
-        for (const lx of [-2.4, 2.4]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, 1.2, 0); l.castShadow = true; bg.add(l); }
-        const frame = new THREE.Mesh(geo("roofBillFrame", () => new THREE.BoxGeometry(6.4, 2.8, 0.25)), billFrameM);
-        frame.position.set(0, 3.4, 0); bg.add(frame);
-        const pick = pickAd(rcx, rcz, { allowWanted: true });
-        const adM = adMatFor(pick.ad);
-        const board = new THREE.Mesh(geo("roofBillBoard", () => new THREE.PlaneGeometry(6.0, 2.4)), adM);
-        board.position.set(0, 3.4, 0.14); bg.add(board);
-        nightAds.push(adM);
-        regDynAd(board, pick, bg.position.x, h + 3.4, bg.position.z);   // wanted poster or E3 market ticker -> live-refresh driver
-        // rentable from THIS roof (y gates the walk-up): the apex flex — your
-        // name over the skyline, reachable via the building's elevator.
-        adBoards.push({ mesh: board, x: bg.position.x, z: bg.position.z, y: h, kind: "roof", mat0: adM });
-        root.add(bg);
+
+      // Downtown & commercial building-wall billboards on multi-storey buildings
+      if (BILLBOARDS_ON && wallBoardCount < 28 && realH >= 9.5 && realH <= 56 && !b.civic) {
+        const wh = CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, 0x9b11) : 0.5;
+        if (b.shop ? wh < 0.42 : wh < 0.24) {
+          if (farPropAt(lot.cx, lot.cz, 200)) {
+            const lotC = lot, bC = b, hC = realH;
+            deferFarProp(lot.cx, lot.cz, function () { wallBillboard(lotC, bC, hC); }, "wall-board");
+            wallBoardCount++;
+          } else if (wallBillboard(lot, b, realH)) wallBoardCount++;
+        }
+      }
+
+      // Double-sided rooftop billboards on flat-roofed tall buildings, standing cleanly above parapet
+      if (BILLBOARDS_ON && roofBoardCount < 24 && realH >= 12 && halfW > 3.0 && halfD > 3.0 && !b.helipad && !b.pitchedRoof && rng() < 0.26) {
+        const inx = (b.door && b.door.nx) || 0, inz = (b.door && b.door.nz) || -1;
+        const onx = -inx, onz = -inz;
+        const roofY = realH + (b.parapetH || 0.75);
+        const bx = rcx + onx * Math.max(1.0, (Math.abs(onx) > 0.5 ? halfW : halfD) * 0.52);
+        const bz = rcz + onz * Math.max(1.0, (Math.abs(onz) > 0.5 ? halfD : halfW) * 0.52);
+        const buildRoofBoard = function () {
+          const bg = new THREE.Group();
+          bg.position.set(bx, roofY, bz);
+          bg.rotation.y = Math.atan2(onx, onz);
+          bg.userData.dynamic = true;
+          const legG = geo("roofBillLeg", () => new THREE.CylinderGeometry(0.14, 0.17, 2.6, 6));
+          for (const lx of [-2.6, 2.6]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, 1.3, 0); l.castShadow = true; bg.add(l); }
+          const frame = new THREE.Mesh(geo("roofBillFrame", () => new THREE.BoxGeometry(7.0, 3.2, 0.28)), billFrameM);
+          frame.position.set(0, 3.7, 0); bg.add(frame);
+          const pick = pickAd(rcx, rcz, { allowWanted: true });
+          const pick2 = pickAd(rcx + 17, rcz - 13, { allowWanted: false });
+          const adM = adMatFor(pick.ad), adM2 = adMatFor(pick2.ad);
+          const boardG = geo("roofBillBoard", () => new THREE.PlaneGeometry(6.6, 2.8));
+          const board = new THREE.Mesh(boardG, adM);
+          board.position.set(0, 3.7, 0.16); board.userData.adBoard = true; board.userData.dynamic = true; bg.add(board);
+          const board2 = new THREE.Mesh(boardG, adM2);
+          board2.position.set(0, 3.7, -0.16); board2.rotation.y = Math.PI; board2.userData.adBoard = true; board2.userData.dynamic = true; bg.add(board2);
+          nightAds.push(adM, adM2);
+          regDynAd(board, pick, bg.position.x, roofY + 3.7, bg.position.z);
+          regDynAd(board2, pick2, bg.position.x, roofY + 3.7, bg.position.z);
+          adBoards.push({ mesh: board, mesh2: board2, x: bg.position.x, z: bg.position.z, y: roofY, kind: "roof", mat0: adM, mat0b: adM2 });
+          root.add(bg);
+        };
+        if (farPropAt(bx, bz, 200)) {
+          deferFarProp(bx, bz, buildRoofBoard, "roof-board");
+        } else {
+          buildRoofBoard();
+        }
+        roofBoardCount++;
       }
     }
 
@@ -3952,28 +4074,39 @@
       const gr = x.createRadialGradient(32, 32, 2, 32, 32, 30);
       gr.addColorStop(0, inner); gr.addColorStop(1, outer);
       x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
-      return new THREE.CanvasTexture(c);
+      const pt = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(pt);
+      return pt;
     }
     const flameM = new THREE.SpriteMaterial({ map: puffTex("rgba(255,232,170,1)", "rgba(255,110,20,0)"), color: 0xffb050, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
     const smokeTexS = puffTex("rgba(205,210,220,0.8)", "rgba(205,210,220,0)");
 
-    // a loaded shopping cart: basket + tray + handle + axles + a tarp bundle
+    // Open-frame wire shopping cart: perimeter top/bottom rails + corner struts + caster wheels + tarp bundle
     const cartM = smat(0x9aa0a8);
     function shoppingCart(x, z, yaw) {
       const g = new THREE.Group(); g.position.set(x, GY, z); g.rotation.y = yaw;
-      const basket = new THREE.Mesh(geo("cartBasket", () => new THREE.BoxGeometry(0.82, 0.5, 0.56)), cartM);
-      basket.position.y = 0.78; basket.castShadow = true; g.add(basket);
-      const tray = new THREE.Mesh(geo("cartTray", () => new THREE.BoxGeometry(0.7, 0.04, 0.48)), cartM);
-      tray.position.y = 0.3; g.add(tray);
-      const bar = new THREE.Mesh(geo("cartBar", () => new THREE.BoxGeometry(0.07, 0.07, 0.62)), cartM);
-      bar.position.set(-0.52, 1.02, 0); g.add(bar);
-      const axleG = geo("cartAxle", () => { const a = new THREE.CylinderGeometry(0.07, 0.07, 0.56, 6); a.rotateX(Math.PI / 2); return a; });
-      for (const ax of [-0.3, 0.3]) { const w = new THREE.Mesh(axleG, flapM); w.position.set(ax, 0.08, 0); g.add(w); }
-      // everything they own, bundled in a tarp on top
-      const bag = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.3, 0)), TARPS[(rng() * TARPS.length) | 0]);
-      bag.position.set(0.05, 1.12, 0); bag.scale.set(1.1, 0.75, 0.95); g.add(bag);
+      const railX = geo("cartRailX", () => new THREE.BoxGeometry(0.84, 0.035, 0.035));
+      const railZ = geo("cartRailZ", () => new THREE.BoxGeometry(0.035, 0.035, 0.56));
+      const postG = geo("cartPost", () => new THREE.BoxGeometry(0.035, 0.88, 0.035));
+      for (const ry of [0.54, 0.78, 1.00]) {
+        for (const sz of [-0.27, 0.27]) { const m = new THREE.Mesh(railX, cartM); m.position.set(0, ry, sz); g.add(m); }
+        for (const sx of [-0.41, 0.41]) { const m = new THREE.Mesh(railZ, cartM); m.position.set(sx, ry, 0); g.add(m); }
+      }
+      for (const sx of [-0.40, 0.40]) for (const sz of [-0.26, 0.26]) {
+        const p = new THREE.Mesh(postG, cartM); p.position.set(sx, 0.56, sz); g.add(p);
+      }
+      const tray = new THREE.Mesh(geo("cartTray", () => new THREE.BoxGeometry(0.76, 0.03, 0.50)), cartM);
+      tray.position.y = 0.24; g.add(tray);
+      const bar = new THREE.Mesh(geo("cartBar", () => new THREE.CylinderGeometry(0.025, 0.025, 0.60, 8)), flapM);
+      bar.rotation.x = Math.PI / 2; bar.position.set(-0.50, 1.03, 0); g.add(bar);
+      const wheelG = geo("cartCaster", () => { const w = new THREE.CylinderGeometry(0.06, 0.06, 0.035, 8); w.rotateX(Math.PI / 2); return w; });
+      for (const sx of [-0.34, 0.34]) for (const sz of [-0.24, 0.24]) {
+        const w = new THREE.Mesh(wheelG, flapM); w.position.set(sx, 0.06, sz); g.add(w);
+      }
+      const bag = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), TARPS[(rng() * TARPS.length) | 0]);
+      bag.position.set(0.04, 0.84, 0); bag.scale.set(1.15, 0.72, 0.88); g.add(bag);
       root.add(g);
-      city.streetProps.push({ x, z, type: "cart" });   // soft junk, no collider (peds flow past)
+      city.streetProps.push({ x, z, type: "cart" });
     }
 
     // one camp strip on a lot edge. Local frame: t runs along the edge,
@@ -4137,52 +4270,32 @@
     }
 
     // =====================================================================
-    //  LIVE-CONTENT DRIVER — re-skins the handful of boards whose ad is dynamic:
-    //  a WANTED poster (your face, as your heat climbs) or an E3 MARKET TICKER
-    //  (sim/market.js + sim/econstate.js). Runs at ~1 Hz, only swaps a material
-    //  map on the boards that actually changed, so it costs nothing the rest of
-    //  the time. City mode only.
-    //
-    //  Throttling: the wanted branch is gated on a signature (unchanged →
-    //  skipped entirely, as before this wave). The ticker branch has no single
-    //  signature to gate on (many boards, each tracking its own category pair),
-    //  so it recomputes every ~1s tick — but adKey() dedupes per board: a
-    //  ticker's canvas/material is only actually rebuilt (cache miss) when its
-    //  displayed text changes, i.e. when a price's 2-decimal readout moves,
-    //  which is the ">1%" cheap-repaint throttle the plan calls for.
+    //  LIVE-CONTENT DRIVER — re-skins dynamic WANTED posters as player heat
+    //  climbs. Runs at ~1 Hz and skips work unless wanted/kills/gang changed.
     // =====================================================================
     if (CBZ.onAlways && dynAds.length && !city._propWantedHooked) {
       city._propWantedHooked = true;
       let acc = 0, lastSig = "";
-      const tickerCache = new Map();   // "cat0|cat1" -> this tick's ad record (recomputed once per pair, not per board)
       CBZ.onAlways(8, function (dt) {
         const g = CBZ.game;
         if (!g || g.mode !== "city" || !root.visible) return;
         acc += (dt || 0.016);
         if (acc < 1.0) return; acc = 0;
         const sig = (g.wanted | 0) + ":" + (g.cityKills | 0) + ":" + (g.playerGang && g.playerGang.name || "");
-        const sigChanged = sig !== lastSig;
-        if (sigChanged) lastSig = sig;
-        const wAd = sigChanged ? (wantedAd() || BRAND_ADS[0]) : null;
+        if (sig === lastSig) return;
+        lastSig = sig;
+        const wAd = wantedAd() || BRAND_ADS[0];
         const lit = (CBZ.nightAmount == null ? 0 : CBZ.nightAmount);
-        tickerCache.clear();
         for (const e of dynAds) {
           if (e.mesh.userData.adLease) continue;    // the player RENTS this face (adboard.js) — their creative outranks any live driver
-          let ad = null;
-          if (e.dyn === "wanted") {
-            if (!sigChanged) continue;              // nothing the poster cares about changed
-            ad = wAd;
-          } else if (e.dyn === "ticker") {
-            const ck = (e.cats || []).join("|");
-            ad = tickerCache.get(ck);
-            if (!ad) { ad = tickerAd(e.cats || []) || BRAND_ADS[0]; tickerCache.set(ck, ad); }
-          } else continue;
-          const key = adKey(ad);
+          if (e.dyn !== "wanted") continue;
+          const isPort = !!(e.mesh && e.mesh.material && e.mesh.material._portrait);
+          const key = adKey(wAd, isPort);
           if (key === e.lastKey) continue;          // this board already shows it
           e.lastKey = key;
-          const mat2 = adMatFor(ad);
+          const mat2 = adMatFor(wAd, { portrait: isPort });
           e.mesh.material = mat2;                   // swap to the live material
-          mat2.emissiveIntensity = 0.06 + lit * 0.6;
+          mat2.emissiveIntensity = 0.16 + lit * 0.65;
           if (nightAds.indexOf(mat2) < 0) nightAds.push(mat2);
         }
       });

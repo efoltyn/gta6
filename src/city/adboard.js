@@ -37,7 +37,7 @@
   // against zillow's commercial yield (0.0045/45s): a cheap shelter pushing a
   // ~$100k+ business PAYS; a core-avenue or rooftop face is mostly status —
   // ad spend works like real ad spend, the smart buy is the modest one.
-  const BASE = { roof: 1200, bill: 700, small: 400, shelter: 150 };
+  const BASE = { roof: 1200, wall: 950, bill: 700, small: 400, shelter: 150 };
   // the outdoor-media landlords you rent FROM, one per district (in-world
   // flavour: the prompt names who owns the surface, like any market here)
   const OWNERS = {
@@ -139,7 +139,7 @@
       return;
     }
     const brand = brandAd(b);
-    const m = CBZ.cityAdMatFor ? CBZ.cityAdMatFor(brand.ad) : null;
+    const m = CBZ.cityAdMatFor ? CBZ.cityAdMatFor(brand.ad, { portrait: !!b.portrait }) : null;
     if (!m) { CBZ.city.addCash(per); return; }   // generator missing — refund, no half-deal
     // E7: Zenith Media books half of every ad-board rental as real revenue
     // (sim/corporations.js's creditRevenue) — a rental fee the player already

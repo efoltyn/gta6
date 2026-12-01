@@ -474,28 +474,17 @@
     const ox = b.ox, oz = b.oz, hw = b.w / 2, hd = b.d / 2;
     const top = (b.storeys || 1) * (b.FH || 3.2) + (b.parapetH || 0.8) + 0.1;
     const dropped = new Set(), add = [];
-    const ring = function (c) {
-      if (c.door || keep.has(c) || c.yaw) return false;
+    // Keep EVERY real outer wall piece & breakable glass collider intact so
+    // shooting/punching out a suburban house window actually opens a hole you
+    // can shoot or climb through! Tag outer wall/glass colliders as houseWall
+    // so gateFitouts keeps them solid from outside.
+    for (const c of tail) {
+      if (c.door || keep.has(c) || c.yaw) continue;
       const x0 = c.minX - ox, x1 = c.maxX - ox, z0 = c.minZ - oz, z1 = c.maxZ - oz;
-      if (c.y0 != null && c.y0 > top) return false;
-      return (x0 >= -hw - 0.15 && x1 <= -hw + 0.75) || (x1 <= hw + 0.15 && x0 >= hw - 0.75) ||
-        (z0 >= -hd - 0.15 && z1 <= -hd + 0.75) || (z1 <= hd + 0.15 && z0 >= hd - 0.75);
-    };
-    let ref = null;
-    for (const c of tail) if (ring(c)) { dropped.add(c); if (!ref && c.ref && c.ref.isMesh) ref = c.ref; }
-    // one box per wall run; the door's face round its leaf
-    const WT = 0.4, side = b.side | 0;
-    const door = (b.doors || []).find(function (d) { return d && d.home; }) || (b.doors || [])[0];
-    const dc = door && door.col;
-    const mk = function (x0, x1, z0, z1, y0, y1) { if (x1 - x0 > 0.05 && z1 - z0 > 0.05 && y1 - y0 > 0.05) add.push({ minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, y0: y0, y1: y1, ref: ref, houseWall: true }); };
-    const faces = [[-hw, hw, -hd, -hd + WT], [-hw, hw, hd - WT, hd], [-hw, -hw + WT, -hd + WT, hd - WT], [hw - WT, hw, -hd + WT, hd - WT]];
-    for (let s = 0; s < 4; s++) {
-      const f = faces[s];
-      if (s === side && dc) {
-        const g0 = (s < 2 ? dc.minX - ox : dc.minZ - oz) - 0.02, g1 = (s < 2 ? dc.maxX - ox : dc.maxZ - oz) + 0.02, gTop = (dc.y1 || 2.3) + 0.05;
-        if (s < 2) { mk(f[0], g0, f[2], f[3], 0, top); mk(g1, f[1], f[2], f[3], 0, top); mk(g0, g1, f[2], f[3], gTop, top); }
-        else { mk(f[0], f[1], f[2], g0, 0, top); mk(f[0], f[1], g1, f[3], 0, top); mk(f[0], f[1], g0, g1, gTop, top); }
-      } else mk(f[0], f[1], f[2], f[3], 0, top);
+      if (c.y0 != null && c.y0 > top) continue;
+      const onRim = (x0 >= -hw - 0.25 && x1 <= -hw + 0.85) || (x1 <= hw + 0.25 && x0 >= hw - 0.85) ||
+        (z0 >= -hd - 0.25 && z1 <= -hd + 0.85) || (z1 <= hd + 0.25 && z0 >= hd - 0.85);
+      if (onRim || (c.ref && c.ref.isGlassRef)) c.houseWall = true;
     }
     // partitions stacked storey on storey: one box up the house
     const rest = tail.filter(function (c) { return !dropped.has(c); });
@@ -615,10 +604,12 @@
   // everything a build registered since the marks, turned
   function marks(root) {
     return { r0: root.children.length, c0: CBZ.colliders.length, p0: (CBZ.platforms || []).length,
-      d0: CBZ.cityDoorsGet ? CBZ.cityDoorsGet().length : 0, u0: CBZ.cityUnitDoors ? CBZ.cityUnitDoors.count() : 0 };
+      d0: CBZ.cityDoorsGet ? CBZ.cityDoorsGet().length : 0, u0: CBZ.cityUnitDoors ? CBZ.cityUnitDoors.count() : 0,
+      g0: CBZ.cityGlassRecs ? CBZ.cityGlassRecs.length : 0 };
   }
   function turnAll(X, root, m, extra) {
     if (CBZ.cityFlushPools) { try { CBZ.cityFlushPools(); } catch (e) {} }
+    if (CBZ.cityTransformGlass && m.g0 != null) { try { CBZ.cityTransformGlass(m.g0, X); } catch (e) {} }
     const objs = root.children.slice(m.r0);
     const W = objs.length ? X.wrap(root, objs) : null;
     const C = CBZ.colliders; for (let i = m.c0; i < C.length; i++) X.col(C[i]);
@@ -715,11 +706,14 @@
     const R = A.realty; if (!R) return;
     if (regRef === R && regDone) return;
     regRef = R; regDone = true;
-    for (const M of CBZ.metroCities || []) {
+    // Register EVERY metro suburb AND countryside house on Zillow so the player
+    // can buy any house on the map (physical lawn FOR SALE signs still stay
+    // curated via lot.forSale = listed(M, b) so streets don't spam signs).
+    for (const M of plans()) {
       if (!M || !M.plan || !M.plan.bldgs) continue;
       const B = M.plan.bldgs;
       for (let i = 0; i < B.length; i++) {
-        const b = B[i]; if (!b || b.type !== "house" || !listed(M, b)) continue;
+        const b = B[i]; if (!b || b.type !== "house") continue;
         const lot = lotRecord(M, i); if (!lot) continue;
         addListing(R, M, i, lot);
       }

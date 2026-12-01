@@ -393,21 +393,28 @@
      them back from the GPU, so nothing that reads them changes). Positions,
      indices and UVs stay: every raycast reads them. Glass, lamps and signs
      are left alone (they shatter, glow and repaint). */
-  const ONE_COPY = /^(island-shell$|island-interior-|island-fit-|island-office|island-cityhall|island-dressing-|island-breakwater|island-harbour-|survival-(land|roads|sidewalks|road-paint|street-furniture)$)/;
+  const ONE_COPY = /^(island-shell$|island-interior-|island-fit-|island-office|island-cityhall|island-dressing-|island-breakwater|island-harbour-|island-door$|island-police|island-flat-door|island-airstrip$|island-moored|island-hotel-room|island-hotel-door|island-desk|survival-(land|roads|junctions|sidewalks|road-paint|street-furniture|seabed|volcano|beach-shore)$)/;
   const NOT_ONE = /glass|lit|sign/;
   const ONE_ATTRS = ["normal", "color"];
+  const ONE_NORM = ["normal"];
   function* oneCopySteps(root) {
     if (!root || !CBZ.gpuOnlyAttrs) return;
     const late = CBZ.sliceLate || function () { return false; };
-    const stack = [root];
+    const stack = [[root, false]];
     let seen = 0;
     while (stack.length) {
-      const o = stack.pop();
-      for (let c = o.children.length - 1; c >= 0; c--) stack.push(o.children[c]);
+      const pair = stack.pop(), o = pair[0];
+      const inMoored = pair[1] || (typeof o.name === "string" && o.name.indexOf("island-moored") === 0);
+      for (let c = o.children.length - 1; c >= 0; c--) stack.push([o.children[c], inMoored]);
       if ((++seen & 1023) === 1023 && late()) yield 0;
-      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.name || !ONE_COPY.test(o.name) || NOT_ONE.test(o.name)) continue;
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) continue;
+      const matName = (o.material && !Array.isArray(o.material) && o.material.name) || "";
+      const nm = o.name || matName;
+      if ((!nm || !ONE_COPY.test(nm)) && !inMoored) continue;
+      if (NOT_ONE.test(nm) || NOT_ONE.test(matName)) continue;
       const g = o.geometry;
-      if (g && !g._shared) CBZ.gpuOnlyAttrs(g, ONE_ATTRS);
+      // (survival-beach-shore repaints vertex colours for live swash wetness: keep color in JS, drop normal)
+      if (g && !g._shared) CBZ.gpuOnlyAttrs(g, nm === "survival-beach-shore" ? ONE_NORM : ONE_ATTRS);
     }
   }
 
@@ -442,6 +449,7 @@
       if (job.attachSteps) yield* job.attachSteps(); else if (job.attach) job.attach();
       // (after the fit-outs, before the upload: each attribute goes GPU-only as it goes up)
       yield* oneCopySteps(I.arena.root);
+      if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
       /* ONE ISLAND AT A TIME, NOT TWO. It is whole and in the world now, so
          it can be THE island (tick below) while it is still hidden, and the
          one you are leaving, out past the drop line behind you where nobody
@@ -450,16 +458,18 @@
          (memscope --isles --travel: the both-islands moment was the peak).
          A few seconds at most, and never once it is close enough to matter. */
       I.joined = true;
+      const mobile = SMALL || !!CBZ.isMobileDevice;
       const w0 = performance.now();
       const leaving = function () {
-        return ST.isles.some(function (O) { return O !== I && O.arena && (O._shore || 0) > ST.map.view.drop * 0.9; }) ||
+        return ST.isles.some(function (O) { return O !== I && O.arena && (O._shore || 0) > ST.map.view.drop * (mobile ? 0.85 : 0.9); }) ||
           ST.chores.some(function (c) { return /:drop$/.test(c.label); });
       };
-      while (performance.now() - w0 < 4000 && I._shore > 1500 && leaving()) yield "frame";
+      while (performance.now() - w0 < (mobile ? 6000 : 4000) && I._shore > (mobile ? 800 : 1500) && leaving()) yield "frame";
       // its vertex buffers and textures go up to the GPU a few MB a step
       // while it is still hidden (core/fxwarm.js): the frame it appears in
       // uploads nothing
-      if (CBZ.uploadSteps) { try { yield* CBZ.uploadSteps(I.arena.root, { bytes: SMALL ? 1.5e6 : 4e6 }); } catch (e) { console.error("[archipelago upload]", e); } }
+      if (CBZ.uploadSteps) { try { yield* CBZ.uploadSteps(I.arena.root, { bytes: mobile ? 1.5e6 : 4e6 }); } catch (e) { console.error("[archipelago upload]", e); } }
+      if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
       I.warmDone = true;
       ST.workMs = ST.workMs * 0.5 + (job.ms + (I.warmMs || 0)) * 0.5;
     })(), I);
@@ -504,13 +514,19 @@
   }
   function dropNear(I) {
     if (I === ST.active) return;
+    if (I.far) I.far.visible = true;
     if (I.arena) rescue(I.arena.root);
     // its traffic, its officers, its station's fittings and its people go with it
     if (I.arena && CBZ.islandTownDrop) { try { CBZ.islandTownDrop(I.arena); } catch (e) { console.error("[archipelago town drop]", e); } }
     if (I.arena && CBZ.islandPeople) { try { CBZ.islandPeople.drop(I.arena); } catch (e) { console.error("[archipelago people drop]", e); } }
     // taken down a frame's share at a time (registries first, then the GPU)
     const job = I.job;
-    if (job) chore(I.id + ":drop", CBZ.islandDisposeSteps ? CBZ.islandDisposeSteps(job) : (function* () { CBZ.islandDispose(job); })());
+    if (job) chore(I.id + ":drop", (function* () {
+      if (CBZ.islandDisposeSteps) yield* CBZ.islandDisposeSteps(job);
+      else if (CBZ.islandDispose) CBZ.islandDispose(job);
+      if (CBZ.islandFitKitClearCache) { try { CBZ.islandFitKitClearCache(); } catch (e) {} }
+      if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
+    })());
     I.job = null; I.arena = null; I.joined = false;
     I.ready.value = 0;
     cover(I, false);
@@ -685,6 +701,7 @@
       spawnI.arena.root.visible = true;
       spawnI.state = "near";
       { const it = oneCopySteps(spawnI.arena.root); for (let r = it.next(); !r.done; r = it.next()) {} }
+      if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
     } else { spawnI.job = null; }
     // every other island as data, and every far form
     for (const I of ST.isles) {
@@ -697,23 +714,10 @@
       } catch (e) { console.error("[archipelago far " + I.id + "]", e); }
       if (I.state === "near" && I.far) { I.far.visible = false; I.ready.value = 1; }
     }
-    // every hull any harbour moors, built once now, behind the loading card
-    // (world/water_hulls.js keeps one template a hull and clones it; the first
-    // build of a hull is a lofted mesh in one call, a frame's hitch when an
-    // island's harbour streamed in a type the spawn island had not moored)
-    const MH = CBZ.marineHulls;
-    if (MH && MH.build) {
-      const keys = new Set();
-      for (const I of ST.isles) {
-        const H = I.terrain && I.terrain.plan && I.terrain.plan.harbour;
-        if (H && H.berths) for (const bt of H.berths) if (bt && bt.key) keys.add(bt.key);
-      }
-      keys.forEach(function (k) { try { MH.build(k); } catch (e) {} });
-    }
+    // boat hulls are built lazily on first harbour berth / sea spawn (world/water_hulls.js)
     ST.built = true;
+    // activate() queues the :people chore so NPCs stand up smoothly across frames
     if (spawnI.arena) { activate(spawnI); stockLife(spawnI.arena); }
-    // the boot is behind the loading card: do its people now
-    for (const c of ST.chores.splice(0)) { for (let r = c.it.next(); !r.done; r = c.it.next()) {} }
   }
   // leaving the mode takes the whole archipelago down (systems/state.js
   // setMode calls CBZ.archipelagoExit before the next mode builds, so the
@@ -749,6 +753,8 @@
     ST.isles = []; ST.active = null; ST.built = false;
     if (ownSurv) CBZ.surv.arena = null;
     if (ownActive && CBZ.islandForget) CBZ.islandForget();
+    if (CBZ.islandFitKitClearCache) { try { CBZ.islandFitKitClearCache(); } catch (e) {} }
+    if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
     if (ST.camSave && CBZ.camera) {
       CBZ.camera.far = ST.camSave.far; CBZ.camera.near = ST.camSave.near;
       CBZ.camera.updateProjectionMatrix();
@@ -791,18 +797,41 @@
     const px = P.pos.x, pz = P.pos.z;
     const fdt = Math.min(0.1, Math.max(0, dt || 0));
 
+    const mobile = SMALL || !!CBZ.isMobileDevice;
     let building = null;
-    for (const I of ST.isles) if (I.state === "building") { building = I; break; }
     for (const I of ST.isles) {
       const d = Math.hypot(I.x - px, I.z - pz), shore = d - I.R;
       // heading at it: the ground the next LEAD seconds cover counts
       const toward = speed > 3 && d > 1 ? Math.max(0, (Vl.x * (I.x - px) + Vl.z * (I.z - pz)) / (speed * d)) : 0;
+      I._shore = shore; I._closing = speed * toward; I._toward = toward;
+      if (I.state === "building") building = I;
+    }
+    // ONE ISLAND AT A TIME ON MOBILE: once past V.drop of the island in force,
+    // go out to sea and drop it immediately regardless of inFlight() (jet, boat,
+    // car, or swimming) so the old island is completely gone before the next builds.
+    if (mobile && ST.active && ST.active.arena && ST.active._shore > V.drop) {
+      const old = ST.active;
+      toSea();
+      dropNear(old);
+    }
+    let dropping = ST.chores.some(function (c) { return /:drop$/.test(c.label); });
+    for (const I of ST.isles) {
+      const shore = I._shore, toward = I._toward;
       // the lead: what the last island took here, at the frame's share, in seconds
       const leadS = Math.max(LEAD, ST.workMs / (BUDGET_MS * 60) * 1.15);
       const want = shore < V.build + Math.min(V.fogFar, speed * leadS * toward);
-      I._shore = shore; I._closing = speed * toward;
       if (I.state === "far") {
-        if (want && !(I.failedAt && now - I.failedAt < 20000)) { if (!building) { startJob(I); building = I; } }
+        if (want && !(I.failedAt && now - I.failedAt < 20000)) {
+          // Emergency close-approach fallback on custom maps: drop any farther full island first
+          if (mobile && shore < 1500 && ST.active && ST.active !== I && ST.active.arena && ST.active._shore > shore) {
+            const old = ST.active;
+            toSea();
+            dropNear(old);
+            dropping = true;
+          }
+          const otherFull = mobile && ST.isles.some(function (O) { return O !== I && (O.arena || O.job); });
+          if (!building && !dropping && !otherFull) { startJob(I); building = I; }
+        }
         else if (I.far && !I.far.visible) I.far.visible = true;
       } else if (I.state === "warming") {
         I.t += fdt;
@@ -812,16 +841,18 @@
         I.ready.value = Math.min(1, I.t / FADE_S);
         if (I.ready.value >= 1) { I.state = "near"; if (I.far) I.far.visible = false; cover(I, false); }
       } else if (I.state === "near") {
-        if (shore > V.drop && I !== ST.active) beginDrop(I);
+        if (shore > V.drop && I !== ST.active) {
+          if (mobile) { dropNear(I); dropping = true; } else beginDrop(I);
+        }
       } else if (I.state === "fadeOut") {
         I.t += fdt;
         I.ready.value = Math.max(0, 1 - I.t / FADE_S);
         if (shore < V.drop * 0.9) { I.state = "fadeIn"; I.t = I.ready.value * FADE_S; }
-        else if (I.ready.value <= 0) dropNear(I);
+        else if (I.ready.value <= 0) { dropNear(I); dropping = true; }
       }
     }
     // THE FRAME'S SHARE, measured: the chores, then the build in what is left
-    let ms = BUDGET_MS;
+    let ms = dropping && mobile ? BUDGET_MAX : BUDGET_MS;
     // (the island coming in: still building, or built and warming up)
     let coming = building && building.state === "building" ? building : null;
     if (!coming) for (const I of ST.isles) if (I.state === "warming" && !I.warmDone) { coming = I; break; }
@@ -878,15 +909,21 @@
     // their streets when each building is finished, and the machines a new
     // island stands, its helipad stair among them, must not land in between)
     if (best && best !== ST.active && best.arena && !(building && building.state === "building")) activate(best);
-    // out to sea: in the air, past the drop line of the island in force, the
-    // next island on its way (see seaArena)
-    else if (ST.active && ST.active.arena && ST.active._shore > V.drop && inFlight() &&
-      ST.isles.some(function (O) { return O !== ST.active && O.state !== "far"; })) toSea();
+    // out to sea: in the air (or on mobile, in any craft), past the drop line of the island in force
+    else if (ST.active && ST.active.arena && ST.active._shore > V.drop && (mobile || (inFlight() &&
+      ST.isles.some(function (O) { return O !== ST.active && O.state !== "far"; })))) {
+      const old = ST.active;
+      toSea();
+      if (mobile) dropNear(old);
+    }
     // down at sea with no island in force: the nearest whole one takes over
     // (on the water or in it, the island systems want one)
     else if (!ST.active && !inFlight()) {
       let nb = null, nd = 1e9;
-      for (const I of ST.isles) if (I.arena && I.state !== "fadeOut") { const d = Math.hypot(I.x - px, I.z - pz) - I.R; if (d < nd) { nd = d; nb = I; } }
+      for (const I of ST.isles) if (I.arena && I.state !== "fadeOut" && !(mobile && I._shore > V.drop * 0.9)) {
+        const d = Math.hypot(I.x - px, I.z - pz) - I.R;
+        if (d < nd) { nd = d; nb = I; }
+      }
       if (nb && !(building && building.state === "building")) activate(nb);
     }
   }
@@ -1037,7 +1074,9 @@
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       }
       if (CBZ.resetZoom) CBZ.resetZoom();
-      if (CBZ.islandPeople) { const it = CBZ.islandPeople.populate(A); for (let r = it.next(); !r.done; r = it.next()) {} }
+      if (CBZ.islandPeople && !ST.chores.some(function (c) { return c.label === I.id + ":people"; })) {
+        chore(I.id + ":people", CBZ.islandPeople.populate(A));
+      }
       if (CBZ.killFeedReset) CBZ.killFeedReset();
     },
     // the island's own verbs and buses: the street's people and police are

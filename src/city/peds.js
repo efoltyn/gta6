@@ -997,7 +997,7 @@
     // (on a phone the rig is built on a seed it keeps, so a sleeper's rig can
     // be let go and built again identical: see THE SLEEPER'S RIG below)
     const _rigSeed = DORM_ON ? ((++_rigSeedN * 2654435761) >>> 0) : null;
-    const ch = (DORM_ON ? seededRig.bind(null, _rigSeed) : makeCharacter)({
+    const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
       shoes: r() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, cap: capCol, capKind: capKind, shortSleeve: shortSleeve,
       build: gender === "f" ? "f" : "m", longHair,
@@ -1019,13 +1019,19 @@
         seed: (skin ^ outfit) | 0, sex: gender, band: (ageYears == null ? "adult" : null),
         age: ageYears, job: opts.job, archetype: opts.archetype, cop: !!opts.cop,
       }) : null),
-    });
-    ch.group.position.set(x, 0, z);
-    ch.group.rotation.y = r() * 6.28;
+    };
+    // On phone, distant ambient civilians (> recWakeM from spawn eye) skip
+    // building the full ~60 KB Three.js rig at boot; a bare holder Group stands
+    // on p.pos and rigRebuild() constructs the identical seeded rig on wake.
+    const _rigless = !!(opts._spawnRigless && DORM_ON && !isChild && !opts.gang && !opts.vendor && !opts.cop && !opts.guard && !opts.faction && !opts.isBoss);
+    const ch = _rigless ? null : (DORM_ON ? seededRig.bind(null, _rigSeed) : makeCharacter)(_look);
+    const _grp = _rigless ? new THREE.Group() : ch.group;
+    _grp.position.set(x, 0, z);
+    _grp.rotation.y = r() * 6.28;
     // Leg length relative to the adult rig, floored so a baby that somehow ends
     // up walking still creeps rather than freezing. Derived from the profile the
     // rig was actually built from, so it can never drift out of sync with it.
-    const _pf = ch.profile;
+    const _pf = ch && ch.profile;
     const legSpeedMul = _pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1;
     const nm = opts.name || (demo && demo.name) || name(r, gender);
     // Identity is read through the aim dossier / interaction UI. Never attach
@@ -1080,20 +1086,21 @@
     // business/tycoon get a composed blazer/shirt/tie (or the apex tux). Flip
     // the flag false to bring the painted basics seams back for nobodies.
     const _plain = !CBZ.CONFIG || CBZ.CONFIG.CITY_PLAIN_CIVVIES == null || !!CBZ.CONFIG.CITY_PLAIN_CIVVIES;
-    let _castFit = null;
+    let _castFit = null, _deferredFit = null;
     if (CBZ.cityOutfitFor && CBZ.cityRecolorRig) {
       // age/band ride along so the wardrobe can refuse to put a four-year-old
       // in a tailored suit or a hi-vis work vest. Absent = adult, as before.
-      const fit = CBZ.cityOutfitFor({ archetype, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: ch.band || "adult" });
+      const fit = CBZ.cityOutfitFor({ archetype, job: opts.job, gang: opts.gang, vendor: opts.vendor, rng: r, seed: (skin ^ outfit) | 0, sex: gender, age: ageYears, band: (ch && ch.band) || "adult" });
       if (fit && fit.colors) {
-        CBZ.cityRecolorRig(ch, fit.colors, fit);
+        if (ch) CBZ.cityRecolorRig(ch, fit.colors, fit);
+        else _deferredFit = fit;
         _castFit = fit.id;                          // stamped on the ped below (redress revert read)
       }
       // NOT a role/gang/business identity → ordinary civilian. Painted basics
       // ONLY when the plain switch is off (the old "nobody is a flat slab" look);
       // the painted pass repaints ARMS, so skip it on short-sleeve bodies so the
       // bare forearm survives.
-      else if (!opts.outfit && !_plain && CBZ.cityApplyClothes && !shortSleeve) CBZ.cityApplyClothes(ch, { id: "basics", colors: { torso: outfit } });
+      else if (ch && !opts.outfit && !_plain && CBZ.cityApplyClothes && !shortSleeve) CBZ.cityApplyClothes(ch, { id: "basics", colors: { torso: outfit } });
     }
     // cash: econ.rollCashFor(archetype, wealth, r) when present, else a who-aware
     // fallback (boss/tycoon fat, dealer big, ordinary modest). Guarded per contract.
@@ -1218,12 +1225,12 @@
       CBZ.CONFIG && CBZ.CONFIG.NPC_SPAWN_HIDE !== false && CBZ.npcTransitionSafe &&
       !CBZ.npcTransitionSafe(x, z, { minDistance: 18, maxDistance: 150 });
     const ped = {
-      char: ch, group: ch.group, pos: ch.group.position, name: nm, gender,
+      char: ch, group: _grp, pos: _grp.position, name: nm, gender,
       // AGE is a first-class field on a person now. `child` is the fast read
       // every other system wants (systems/childsafe.js seals a child's hp
       // against all ~32 raw `.hp -=` sites off exactly this). Adults carry
       // ageYears null and child false — nothing downstream changes for them.
-      ageYears: ageYears, child: isChild, band: ch.band || "adult",
+      ageYears: ageYears, child: isChild, band: (ch && ch.band) || "adult",
       _longHair: longHair, // W5: persisted by schedule.js's ledger (deal-in restores it)
       tag, outfit, skin, kind: opts.kind || "civilian", milRank,
       aggr, wealth: mWealth, valuables, bounty, bountyTag,
@@ -1301,12 +1308,16 @@
         ch.group.add(ns); ped.tag = ns;
       }
     }
-    if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
-    // a recast trade with a UNIFORM read (guard greys, vendor apron) dresses
-    // the part through the one chokepoint — the spawn paint above ran off
-    // opts.job, which predates the recast. Only the jobs outfits.js actually
-    // recognizes repaint; the rest keep their street basics (no double pass).
-    if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
+    if (_rigless) {
+      ped._rigRel = { fresh: true, look: _look, fit: _deferredFit, shortSleeve: shortSleeve, plain: _plain, outfit: outfit, jobRecast: jobRecast, noOutfit: !opts.outfit };
+    } else {
+      if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
+      // a recast trade with a UNIFORM read (guard greys, vendor apron) dresses
+      // the part through the one chokepoint — the spawn paint above ran off
+      // opts.job, which predates the recast. Only the jobs outfits.js actually
+      // recognizes repaint; the rest keep their street basics (no double pass).
+      if (jobRecast && /security|guard|vendor/i.test(job) && CBZ.cityRedressPed) CBZ.cityRedressPed(ped);
+    }
     return ped;
   }
   CBZ.cityMakePed = makePed;        // used by gangs.js / social.js
@@ -2170,6 +2181,35 @@
     //      the seeded rng stream in the same internal order; the only thing the
     //      slicer changes is WHEN (which frame) a given index is built, never
     //      what rng it consumes once it runs. ----
+    // Helper: on phone, civilians spawned > recWakeM() from the spawn eye
+    // skip building full 60 KB Three.js rigs at boot and enter _dorm directly
+    // as rigless records, waking seamlessly when the player approaches.
+    function spawnEyeXZ() {
+      if (g.state === "playing" && CBZ.player && CBZ.player.pos) return [CBZ.player.pos.x, CBZ.player.pos.z];
+      if (CBZ.slice && isFinite(CBZ.slice.x) && isFinite(CBZ.slice.z)) return [CBZ.slice.x, CBZ.slice.z];
+      if (A && A.spawn && isFinite(A.spawn.x)) return [A.spawn.x, A.spawn.z];
+      if (CBZ.player && CBZ.player.pos) return [CBZ.player.pos.x, CBZ.player.pos.z];
+      return [0, -700];
+    }
+    function wantDormantAtSpawn(sx, sz) {
+      if (CBZ.deviceClass !== "phone" || !recOn() || CBZ.CONFIG.PHONE_RIG_RELEASE === false) return false;
+      const e = spawnEyeXZ();
+      const wm = recWakeM();
+      const dx = sx - e[0], dz = sz - e[1];
+      return dx * dx + dz * dz > wm * wm;
+    }
+    function mountOrSleepSpawned(ped) {
+      if (ped._rigRel) {
+        if (recordable(ped)) {
+          sleepFreshDormant(ped, A.root);
+          return;
+        }
+        rigRebuild(ped);
+      }
+      A.root.add(ped.group);
+      CBZ.cityPeds.push(ped);
+    }
+
     function spawnOneCivilian() {
       // ===== SPAWN-1: EMERGE FROM PLACES, not random pavement ==================
       // WHY: a city reads alive when people come OUT of where life happens — a
@@ -2184,15 +2224,15 @@
       const place = (CBZ.cityPlaceSpawnPoint) ? CBZ.cityPlaceSpawnPoint(A, rng) : null;
       if (place && CBZ.CONFIG && CBZ.CONFIG.CITY_PLACE_SPAWN !== false) {
         const popts = place.opts || {};
-        const ped = makePed(place.x, place.z, rng, popts);
+        const farPlace = wantDormantAtSpawn(place.x, place.z);
+        const ped = makePed(place.x, place.z, rng, farPlace ? Object.assign({}, popts, { _spawnRigless: true }) : popts);
         if (popts._role || place.role) ped._role = popts._role || place.role;
         // an apartment-door place tags the home lot + an EMERGE first-leg so
         // SCHED-1 walks them a few metres off the door before normal commute AI.
         if (place.lot) ped._home = ped._digs = place.lot;
         if (popts._emerge || place.emerge) { ped._emerge = true; ped._goalKind = "emerge"; }
         if (popts._queueAt || place.queueAt) ped._queueAt = popts._queueAt || place.queueAt;
-        A.root.add(ped.group);
-        CBZ.cityPeds.push(ped);
+        mountOrSleepSpawned(ped);
         return;
       }
       // ===== H5: DOOR-BIASED street spawn ======================================
@@ -2240,6 +2280,7 @@
         const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
         opts = castForDistrict(d, rng);
       }
+      if (wantDormantAtSpawn(p.x, p.z)) opts = Object.assign({}, opts, { _spawnRigless: true });
       const ped = makePed(p.x, p.z, rng, opts);
       if (opts._role) ped._role = opts._role;   // pinned life (tourist on the strip)
       // carry resolved home/work/digs from the door-bias path (makePed inits these
@@ -2248,8 +2289,7 @@
       if (opts._work) ped._work = opts._work;
       if (opts._digs && !ped._digs) ped._digs = opts._digs;
       if (emerge) { ped._emerge = true; ped._goalKind = "emerge"; }
-      A.root.add(ped.group);
-      CBZ.cityPeds.push(ped);
+      mountOrSleepSpawned(ped);
     }
 
     // ---- the REST of a fresh city: vagrants, vendors, then the seeders that
@@ -2658,7 +2698,7 @@
   // margin a fast car does not cross between two frames' wake tests
   function recWakeM() { return Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
-  const REC_ROUTE = 6, REC_RIG_REL_T = 15;
+  const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 5 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
   // the rows (struct of arrays; row k is _dorm[k])
   let rX = new Float32Array(0), rZ = rX, rYaw = rX, rSpd = rX, rWait = rX, rWake = rX, rRX = rX, rRZ = rX;
@@ -3104,6 +3144,24 @@
     p._rigRel = null;
     const holder = p.group;
     const nc = seededRig(p._rigSeed, D.look);
+    if (D.fresh) {
+      const ng = nc.group;
+      Object.defineProperty(ng, "position", { configurable: true, enumerable: true, value: p.pos });
+      if (holder && holder.isObject3D) { ng.quaternion.copy(holder.quaternion); ng.visible = holder.visible; }
+      p.char = nc; p.group = ng;
+      p._handLod = 1;
+      if (D.fit && D.fit.colors && CBZ.cityRecolorRig) {
+        try { CBZ.cityRecolorRig(nc, D.fit.colors, D.fit); } catch (e) {}
+      } else if (D.noOutfit && !D.plain && CBZ.cityApplyClothes && !D.shortSleeve) {
+        try { CBZ.cityApplyClothes(nc, { id: "basics", colors: { torso: D.outfit } }); } catch (e) {}
+      }
+      if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} }
+      if (D.jobRecast && /security|guard|vendor/i.test(p.job || "") && CBZ.cityRedressPed) {
+        try { CBZ.cityRedressPed(p); } catch (e) {}
+      }
+      rigStats.rebuilt++;
+      return;
+    }
     const map = rigApply(nc, D);
     for (let i = 0; i < D.extras.length; i += 2) (map[D.extras[i]] || nc.group).add(D.extras[i + 1]);
     if (D.personId != null) nc.personId = D.personId;
@@ -3115,6 +3173,17 @@
     rigStats.rebuilt++;
     const sig = rigSig(ng);
     if (sig !== D.sig) { rigStats.mismatched++; rigStats.last = (p.name || "?") + " " + D.sig + " -> " + sig; }
+  }
+  function sleepFreshDormant(p, parentRoot) {
+    p._dormParent = parentRoot || null;
+    p._dormant = true; p._dtBank = 0; p._dormAt = CBZ.now || performance.now();
+    p._leanAt = null; p._thinkDue = false; p._thinkBank = 0;
+    const k = _dorm.length;
+    _dorm.push(p);
+    recGrow(k + 1);
+    recFill(p, k, REC_CLS_FAR);
+    recStats.slept++;
+    rigStats.released++;
   }
   // anything that puts a released sleeper back to work builds his rig first
   CBZ.cityPedRigEnsure = function (p) { if (p && p._rigRel) rigRebuild(p); };
@@ -3473,7 +3542,7 @@
       const b = lot && lot.building; if (!b || !b.vendorSpot || lot.demolished) continue;
       const vs = b.vendorSpot;
       const dx = vs.x - P.pos.x, dz = vs.z - P.pos.z, d2 = dx * dx + dz * dz;
-      const want = open && d2 <= VEND_IN2;
+      const want = (open || lot.kind === "gas") && d2 <= VEND_IN2;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
@@ -6127,6 +6196,7 @@
     //      robbable) and the bold/armed DRAW and fight back — a stand-off. ----
     if ((ped.surrenderT || 0) <= 0) {
       ped.surrender = false;
+      if (ped.char) { ped.char.handsUp = false; ped.char.surrender = false; }
       if (ped.state === "surrender") ped.state = playerArmed && dpl < 11 ? "flee" : "walk";
     }
     if (playerArmed && dpl < 9) {
@@ -6692,9 +6762,11 @@
     ped.alarmed = Math.max(ped.alarmed || 0, 2.5);
     ped.robbable = true;
     ped.rage = null;
-    // reactions.js reads poseHandsUp to drive the rich arm pose + fear face for
-    // city peds (mirrors the jail npc flag); char.handsUp keeps the base pose.
+    // reactions.js reads poseHandsUp for fear face + lean ease while
+    // character.js owns the arms via char.handsUp (reactions.js skips its
+    // additive arm write whenever char.handsUp is set — single arm driver).
     ped.poseHandsUp = true; ped.poseAimBack = false;
+    if (ped.char) ped.char.handsUp = true;
     if (ped.reportState) cancelReport(ped);
     if (ped.group && CBZ.player && CBZ.player.pos && !ped._pointAt) {
       const dx = CBZ.player.pos.x - ped.pos.x, dz = CBZ.player.pos.z - ped.pos.z;
@@ -6702,10 +6774,6 @@
     }
     // "Okay! Okay!" — sometimes; the hands already said it
     if (fresh && CBZ.voice && CBZ.city) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city.playerActor || CBZ.player, how: "handsUp" });
-    // NB: do NOT set ped.char.surrender/handsUp — that makes character.js ALSO
-    // pose the arms (forward + a slight lean), fighting reactions.js and producing
-    // the "bowing" look. reactions.js owns the city hands-up pose via poseHandsUp;
-    // the ped-level freeze (ped.surrender/state) above is what holds them still.
     return true;
   }
   CBZ.cityMarkGunpoint = markGunpoint;
@@ -7965,6 +8033,12 @@
   let _leanTill = new Int32Array(256);
   let _leanClock = 0;
   const leanStats = CBZ.pedLeanStats = { on: false, skipped: 0, entered: 0 };
+  // the near list (built at the end of the person loop, phone pool only)
+  const _nearList = [];
+  let _nearFrame = -1;
+  CBZ.cityPedsNear = function () {
+    return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 && CBZ.phonePool && CBZ.phonePool() ? _nearList : null;
+  };
   CBZ.onUpdate(34, function (dtFrame) {
     let dt = dtFrame;
     if (!econ()) return;
@@ -7989,6 +8063,10 @@
     panicDecay(dt);            // the contagion field forgets (cityScare)
     const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
     const peds = CBZ.cityPeds;
+    // THE PHONE POOL (config.js CBZ.phonePool): the drawn band is the near
+    // band, and a busy body nobody can see runs at the far rate (below)
+    const pool = !!(CBZ.phonePool && CBZ.phonePool());
+    const P0 = CBZ.player, farHotD2 = pool ? recWakeM() * recWakeM() : 0;
     // the lean far record (above the updater): sized to the roster, read live
     const leanOn = MOBILE_STAGGER && !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
@@ -8227,17 +8305,23 @@
       const _la = p._leanAt;
       if (_la != null) { p._dtBank = (p._dtBank || 0) + Math.min(SIM_BANK_MAX, Math.max(0, leanClk0 - _la)); p._leanAt = null; }
       let staggerEvery = 0;
+      const quiet = !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState);
+      // THE FAR BUSY BODY (phone pool): past the drawn band's hold, not drawn,
+      // and in nothing that involves the player (a gang raid across town, a
+      // scripted detail on its rounds, an alarm he heard): he thinks and walks
+      // one frame in two (four past 160 m) on the time he banked
+      const farHot = pool && !quiet && d2 > farHotD2 && p.group.visible === false && !p.reportState &&
+        !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       // FAR-BAND STAGGER — see the flag comment above the updater. Runs after
       // the timer decrements (those stay full-rate/cheap) and before all
       // think/walk/animate work. Skipped frames bank their dt; the think frame
       // pays it back so distance never changes anybody's effective speed.
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > VIS_D2 &&
-          !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState)) {
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > VIS_D2 && (quiet || farHot)) {
         // a phone thins the far crowd harder: past 160 m (well beyond its
         // 45 m ped draw) a body thinks and walks one frame in eight. Measured
         // on the phone profile at the Gang City spawn: ~220 of ~400 peds
         // stand past 150 m, and they were a third of the ped tick.
-        const every = (MOBILE_STAGGER && d2 > FAR_STAGGER_D2) ? 8 : 3;
+        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (MOBILE_STAGGER && d2 > FAR_STAGGER_D2) ? 8 : 3;
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
@@ -8255,7 +8339,9 @@
       // wrapping his own wound (systems/vitals.js): he stands where he is,
       // hands on it, until it is done or somebody hits him
       if (p._vt && CBZ.vitals && CBZ.vitals.busy(p)) { p.speed = 0; if (p._mv) CBZ.moves.reset(p._mv, p.pos); settleFeet(p, dt); if (d2 < ANIM_D2) animChar(p.char, 0, dt); continue; }
-      const near = d2 < ANIM_D2;
+      // (phone pool: the near band is the drawn band; an undrawn body past it
+      // is far, however close the old 58 m said he was)
+      const near = d2 < ANIM_D2 && (!pool || d2 < VIS_D2 || p.group.visible !== false);
       // `important` is a SIMULATION policy, not permission to draw forever.
       // Passive guards and anybody who happens to own a gun must keep thinking
       // off-screen, but the old shared flag also rendered their 20-ish mesh rig
@@ -8495,6 +8581,24 @@
       }
     }
     leanStats.on = leanOn; leanStats.skipped = leanSkip; leanStats.entered = leanIn;
+    // THE NEAR LIST (phone pool): everybody inside the drawn band's hold of
+    // the camera or the player, and anybody drawn wherever he stands. The
+    // per-body passes that only matter where somebody can see (the rig
+    // instancer, the arm reactions, body contact, the wall net, knockback,
+    // the camera's actor sweep, street events) walk this instead of the
+    // whole roster: CBZ.cityPedsNear() is null off the pool, so they walk
+    // CBZ.cityPeds exactly as before.
+    if (pool && P0 && P0.pos) {
+      const NL = _nearList; NL.length = 0;
+      const ppx = P0.pos.x, ppz = P0.pos.z;
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i], q = p.pos;
+        if (!q) continue;
+        const a = q.x - camx, b = q.z - camz, c = q.x - ppx, e = q.z - ppz;
+        if (a * a + b * b < farHotD2 || c * c + e * e < farHotD2 || (p.group && p.group.visible !== false)) NL.push(p);
+      }
+      _nearFrame = CBZ._matrixOwnStamp || 0;
+    } else _nearFrame = -1;
     // WHERE THE NEXT SWEEP RESUMES. Reaching the end of the roster with budget
     // still in hand is a COMPLETED sweep — wrap to 0 so the bodies sitting ahead
     // of this frame's cursor are the first ones served next time, which is what

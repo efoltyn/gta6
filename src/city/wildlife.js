@@ -578,8 +578,18 @@
      snakes keep their bodies from the start (marine predation measures a
      hull off the model wherever it is; a snake's segment chain is its rig).
      The body draws from its own seeded stream, never the world rng. */
+  /* SEA LIFE TOO, ON A PHONE (the phone memory policy, core/sight.js). The
+     sea's ~250 bodies stood from the boot, every one of them hidden and 0.6
+     to 2.2 km out at the downtown spawn (3.7k nodes of bones and skins). On a
+     phone a fish, a shark or a whale is a record until it comes within its
+     draw radius + 80 m like a land animal; its measurements (marine_predation
+     a._mp) are taken again off the body when it is filled, and every body
+     reader (the mouth, the head axes, the beam) already answers "no body"
+     for an empty group. ?cfg_PHONE_SEA_LAZY_BODY=0 keeps them built. */
   function lazyBodyOk(sp) {
-    return !!(CBZ.slice && CBZ.slice.stream) && !(CBZ.CONFIG && CBZ.CONFIG.WILDLIFE_LAZY_BODY === false) && !sp.aquatic && !sp.snake;
+    if (!(CBZ.slice && CBZ.slice.stream) || (CBZ.CONFIG && CBZ.CONFIG.WILDLIFE_LAZY_BODY === false) || sp.snake) return false;
+    if (!sp.aquatic) return true;
+    return !!CBZ.isMobileDevice && !(CBZ.CONFIG && CBZ.CONFIG.PHONE_SEA_LAZY_BODY === false);
   }
   function seededRng(x, z) {
     let t = ((CBZ.hash01 ? CBZ.hash01(x, z, 0x5B0D7) : 0.5) * 4294967296) >>> 0;
@@ -4347,6 +4357,9 @@
 
   function tick(dt) {
     if (!dt || dt > 0.5) dt = 0.05;
+    // THE PHONE POOL (config.js CBZ.phonePool): an animal that is hidden and
+    // well past its drawn band runs one frame in four on the time it banked
+    const dtFrame = dt, wlPool = !!(CBZ.phonePool && CBZ.phonePool());
     const P = CBZ.player && CBZ.player.pos;
     const waterTime = ((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001) % 3600;
     mmFrame++;                     // sea motion: one threat gather per frame
@@ -4365,9 +4378,20 @@
     const visR = ANIMAL_VIS[Math.max(0, Math.min(ANIMAL_VIS.length - 1, q))];
     const EYE = CBZ.sight ? CBZ.sight() : { x: P ? P.x : 0, z: P ? P.z : 0, reach: 1e9 };
     npcHunts = 0;
+    const farW2 = (visR * 1.6 * 1.25 + 40) * (visR * 1.6 * 1.25 + 40);
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i], sp = a.species, grp = a.group;
       if (a.external) continue;      // dogs: in the registry for the GUNS, driven by dogs.js
+      dt = dtFrame;
+      if (wlPool && P && grp.visible === false && !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld) {
+        const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
+        if (fx * fx + fz * fz > farW2) {
+          a._wlBank = (a._wlBank || 0) + dtFrame;
+          if (((i + mmFrame) & 3) !== 0) continue;
+          dt = Math.min(0.5, a._wlBank);
+        }
+      }
+      a._wlBank = 0;
       // THE SATIATION CLOCK runs out here, not inside the hunt: a fed predator
       // is deliberately a calm animal, and a calm animal LOD-freezes below —
       // ticking its cooldown in the hunt would mean the world's only way to get

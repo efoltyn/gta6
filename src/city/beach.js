@@ -214,24 +214,35 @@
     return { p: a.position.array, n: a.normal.array, c: a.color.array, i: gm.index.array,
       s: new Float32Array([s.center.x, s.center.y, s.center.z, s.radius]) };
   };
-  Acc.prototype.build = function (name, mat) {
+  Acc.prototype.build = function (name, mat, opts) {
     const B = this.baked;
     if (!(B ? B.i.length : this.i.length)) return null;
     const gm = new THREE.BufferGeometry();
     if (B) {
       gm.setAttribute("position", new THREE.BufferAttribute(B.p, 3));
-      gm.setAttribute("normal", new THREE.BufferAttribute(B.n, 3));
-      gm.setAttribute("color", new THREE.BufferAttribute(B.c, 3));
+      gm.setAttribute("normal", new THREE.BufferAttribute(B.n, 3, B.n instanceof Int8Array));
+      gm.setAttribute("color", new THREE.BufferAttribute(B.c, 3, B.c instanceof Uint8Array));
       gm.setIndex(new THREE.BufferAttribute(B.i, 1));
       gm.boundingSphere = new THREE.Sphere(new THREE.Vector3(B.s[0], B.s[1], B.s[2]), B.s[3]);
     } else {
+      const nv = (this.p.length / 3) | 0;
+      const nrm = new Int8Array(nv * 3);
+      const col = new Uint8Array(nv * 3);
+      for (let k = 0; k < nv * 3; k++) {
+        const qn = Math.round(this.n[k] * 127);
+        nrm[k] = qn < -127 ? -127 : qn > 127 ? 127 : qn;
+        const qc = Math.round(this.c[k] * 255);
+        col[k] = qc < 0 ? 0 : qc > 255 ? 255 : qc;
+      }
       gm.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-      gm.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
-      gm.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
-      const nv = this.p.length / 3;
+      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+      gm.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
       gm.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(this.i, 1) : new THREE.Uint16BufferAttribute(this.i, 1));
       gm.computeBoundingSphere();
     }
+    // Release temporary JS build arrays immediately after copying into typed arrays
+    this.p = []; this.n = []; this.c = []; this.i = []; this.baked = null;
+    if (!(opts && opts.deferGpuOnly) && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "color"]);
     const m = new THREE.Mesh(gm, mat);
     m.name = name;
     m.matrixAutoUpdate = false;
@@ -441,6 +452,7 @@
     const structMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     structMat.name = "beach-structures";
     let structMesh = null;                        // assigned at the end; colliders ref a proxy until then
+    let sandGeo = null;
     const REF = new THREE.Object3D();             // stable collider ref for the merged statics
     REF.name = "beach-structure-ref"; REF.userData.beach = "ref";
     root.add(REF);
@@ -468,7 +480,7 @@
       const n = NC * NR;
       const hit = !!(BAKE && BAKE.pos.length === n * 3 && BAKE.col.length === n * 3 && BAKE.sh.length === n && BAKE.nrm.length === n * 3 &&
         BAKE.idx.length === (NC - 1) * (NR - 1) * 6);
-      const pos = hit ? BAKE.pos : new Float32Array(n * 3), col = hit ? BAKE.col : new Float32Array(n * 3);
+      const pos = hit ? BAKE.pos : new Float32Array(n * 3), col = hit ? BAKE.col : new Uint8Array(n * 3);
       const aShore = hit ? BAKE.sh : new Float32Array(n), aSw = new Float32Array(n * 4);
       if (hit) for (let k = 0; k < n; k++) {
         const dl = aShore[k];
@@ -500,10 +512,12 @@
           if (d < BWK.d1 + 0.5 && x > BWK.x0 && x < BWK.x1) c = mix3(c, C.sandShade, 0.6);  // under the boardwalk
           const wr = Math.exp(-Math.pow((dl - (6.9 + 0.8 * (vn(x, 0, 23, 0x7a3) - 0.5))) / 0.55, 2));
           c = mix3(c, C.sandWrack, 0.65 * wr);                                       // the strandline stain
-          col[k * 3] = c[0] * grain; col[k * 3 + 1] = c[1] * grain; col[k * 3 + 2] = c[2] * grain;
+          col[k * 3] = Math.min(255, Math.max(0, Math.round(c[0] * grain * 255)));
+          col[k * 3 + 1] = Math.min(255, Math.max(0, Math.round(c[1] * grain * 255)));
+          col[k * 3 + 2] = Math.min(255, Math.max(0, Math.round(c[2] * grain * 255)));
         }
       }
-      const idx = hit ? BAKE.idx : new Uint32Array((NC - 1) * (NR - 1) * 6);
+      const idx = hit ? BAKE.idx : (n > 65535 ? new Uint32Array((NC - 1) * (NR - 1) * 6) : new Uint16Array((NC - 1) * (NR - 1) * 6));
       let w = 0;
       // rows run seaward (z decreases with j): (a,b,c)/(b,d,c) faces +Y
       if (!hit) for (let j = 0; j < NR - 1; j++) for (let i = 0; i < NC - 1; i++) {
@@ -513,7 +527,7 @@
       }
       const gm = new THREE.BufferGeometry();
       gm.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-      gm.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      gm.setAttribute("color", new THREE.BufferAttribute(col, 3, col instanceof Uint8Array));
       gm.setAttribute("aShore", new THREE.BufferAttribute(aShore, 1));
       const swA = new THREE.BufferAttribute(aSw, 4);
       swA.setUsage(THREE.DynamicDrawUsage);
@@ -522,17 +536,21 @@
       // ANALYTIC normals off the profile itself: computeVertexNormals would
       // average in the zero-area rows the seawall clamp collapses and the
       // 3 cm sliver at each span end, and print a dark seam down x = X0/X1
-      const nrm = hit ? BAKE.nrm : new Float32Array(n * 3), E = 0.3;
+      const nrm = hit ? BAKE.nrm : new Int8Array(n * 3), E = 0.3;
       if (!hit) for (let k = 0; k < n; k++) {
         const x = pos[k * 3], d = minZ - pos[k * 3 + 2];
         const gx = (sandYd(x + E, d) - sandYd(x - E, d)) / (2 * E);
         const gd = (sandYd(x, d + E) - sandYd(x, d - E)) / (2 * E);   // dy/dd; d runs along -z
         const nx = -gx, ny = 1, nz = gd, L = Math.hypot(nx, ny, nz);
-        nrm[k * 3] = nx / L; nrm[k * 3 + 1] = ny / L; nrm[k * 3 + 2] = nz / L;
+        nrm[k * 3] = Math.max(-127, Math.min(127, Math.round((nx / L) * 127)));
+        nrm[k * 3 + 1] = Math.max(-127, Math.min(127, Math.round((ny / L) * 127)));
+        nrm[k * 3 + 2] = Math.max(-127, Math.min(127, Math.round((nz / L) * 127)));
       }
-      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, nrm instanceof Int8Array));
       gm.computeBoundingSphere();
       bakeOut.pos = pos; bakeOut.col = col; bakeOut.sh = aShore; bakeOut.nrm = nrm; bakeOut.idx = idx;
+      if (CBZ.gpuOnlyAttrs && !(!BAKE && BSIG && CBZ.bakePut)) CBZ.gpuOnlyAttrs(gm, ["normal", "color", "aShore"]);
+      sandGeo = gm;
 
       const mat = sandMaterial();
       const m = new THREE.Mesh(gm, mat);
@@ -582,10 +600,11 @@
       gm.setAttribute("position", pA);
       gm.setAttribute("aOff", new THREE.BufferAttribute(aOff, 1));
       gm.setAttribute("aRun", rA);
-      const nrm = new Float32Array(n * 3); for (let k = 0; k < n; k++) nrm[k * 3 + 1] = 1;
-      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+      const nrm = new Int8Array(n * 3); for (let k = 0; k < n; k++) nrm[k * 3 + 1] = 127;
+      gm.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
       gm.setIndex(new THREE.BufferAttribute(idx, 1));
       gm.computeBoundingSphere();
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "aOff"]);
       gm.boundingSphere.radius += 4;              // it heaves with the swell
       const mat = surfMaterial();
       const m = new THREE.Mesh(gm, mat);
@@ -764,11 +783,20 @@
         }
         const gm = new THREE.BufferGeometry();
         gm.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-        gm.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3));
+        const qc = new Uint8Array(Cc.length);
+        for (let k = 0; k < Cc.length; k++) qc[k] = Math.min(255, Math.max(0, Math.round(Cc[k] * 255)));
+        gm.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
         // up-biased normals: blades light as a canopy, not as flipped cards
-        const N = []; for (let k = 0; k < P.length; k += 3) { const l = Math.hypot(P[k], 0.6, P[k + 2]) || 1; N.push(P[k] / l * 0.5, 0.85, P[k + 2] / l * 0.5); }
-        gm.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+        const qn = new Int8Array(P.length);
+        for (let k = 0; k < P.length; k += 3) {
+          const l = Math.hypot(P[k], 0.6, P[k + 2]) || 1;
+          qn[k] = Math.max(-127, Math.min(127, Math.round((P[k] / l * 0.5) * 127)));
+          qn[k + 1] = 108;
+          qn[k + 2] = Math.max(-127, Math.min(127, Math.round((P[k + 2] / l * 0.5) * 127)));
+        }
+        gm.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
         gm.computeBoundingSphere();
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "color"]);
         return gm;
       })();
       const spots = [];
@@ -1438,14 +1466,17 @@
     })();
 
     // ---- the structure mesh: everything above, one draw call -------------
-    structMesh = A.build("beach-structures", structMat);
+    structMesh = A.build("beach-structures", structMat, { deferGpuOnly: true });
     if (BSIG && !BAKE && CBZ.bakePut && bakeOut.pos && bakeOut.gm) {
       try {
-        const SA = structMesh ? A.arrays(structMesh.geometry) : { p: new Float32Array(0), n: new Float32Array(0), c: new Float32Array(0), i: new Uint16Array(0), s: new Float32Array(4) };
+        const SA = structMesh ? A.arrays(structMesh.geometry) : { p: new Float32Array(0), n: new Int8Array(0), c: new Uint8Array(0), i: new Uint16Array(0), s: new Float32Array(4) };
         CBZ.bakePut("city-beach", BSIG, { w: Wtab, pos: bakeOut.pos, col: bakeOut.col, sh: bakeOut.sh, nrm: bakeOut.nrm, idx: bakeOut.idx,
           sp: SA.p, sn: SA.n, sc: SA.c, si: SA.i, ss: SA.s, gm: bakeOut.gm || new Float32Array(0), gc: bakeOut.gc || new Float32Array(0) });
       } catch (e) { /* a full disk is a miss next time, never a broken beach */ }
     }
+    bakeOut.pos = bakeOut.col = bakeOut.sh = bakeOut.nrm = bakeOut.idx = bakeOut.gm = bakeOut.gc = null;
+    if (structMesh && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(structMesh.geometry, ["normal", "color"]);
+    if (sandGeo && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(sandGeo, ["normal", "color", "aShore"]);
     if (structMesh) {
       structMesh.castShadow = true; structMesh.receiveShadow = true;
       root.add(structMesh);
@@ -1830,11 +1861,15 @@
   const DRY_RATE = 0.16;        // m/s the wet line retreats down the face
   const BUBBLE_CREEP = 0.06;    // m/s the bubble line slides back
   const RANGE_M = 300;          // beyond this the beach is not worth a frame
+  let _swBank = 0, _swN = 0;
   CBZ.onAlways(93.7, function (dt) {
     const S = sand;
     if (!S || g.mode !== "city" || !S.mesh.parent) return;
     const P = CBZ.player;
-    const far = P && Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) > RANGE_M;
+    // THE PHONE POOL (config.js CBZ.phonePool): the swash is drawn detail; a
+    // phone works it out within 140 m and one frame in two on the time banked
+    const bpool = !!(CBZ.phonePool && CBZ.phonePool());
+    const far = P && Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) > (bpool ? 140 : RANGE_M);
     const t = CBZ.waterClock ? CBZ.waterClock() : 0;
     SAND_U.uBTime.value = t; SURF_U.uFTime.value = t;
     const seaY = CBZ.waterSeaY ? CBZ.waterSeaY() : (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
@@ -1843,8 +1878,10 @@
     const surge = CBZ.waterSurge ? (+CBZ.waterSurge() || 0) : 0;
     SAND_U.uBRunShift.value = surge * 12.0;
     if (far || !S.live) return;
+    _swBank += Math.max(0, dt || 0);
+    if (bpool && (++_swN & 1)) return;
     const NC = S.nc, arr = S.arr, pr = S.pair;
-    const dtc = Math.min(0.1, Math.max(0, dt || 0));
+    const dtc = Math.min(0.2, _swBank); _swBank = 0;
     for (let i = 0; i < NC; i++) {
       CBZ.waterSwashPair(S.colX[i], S.colZW[i], t, pr);
       const run = pr.s > 0 ? pr.s : 0, vel = pr.v;

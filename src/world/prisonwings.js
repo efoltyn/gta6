@@ -295,9 +295,22 @@
     // the shut leaf: its own slab, floor to frame head (world/corridorkit.js
     // leafCollider), not the wall's whole depth to the sky
     d.collider = CK.leafCollider(d.set, a0, a1, 0, cfg.h || DH, leaf);
-    CBZ.colliders.push(d.collider);
+    d.collider.door = true;
+    d._colSet = function (on) {
+      if (on) {
+        if (d._colIn) return;
+        if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
+        else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        d._colIn = true;
+      } else {
+        if (!d._colIn) return;
+        if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
+        else { const ci = CBZ.colliders.indexOf(d.collider); if (ci >= 0) { CBZ.colliders.splice(ci, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+        d._colIn = false;
+      }
+    };
+    d._colSet(true);
     if (CBZ.losBlockers) for (const sl of d.slabs) CBZ.losBlockers.push(sl);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     d.setOpen = function (v, quiet) {
       v = !!v;
       if (v === d.open) return v;
@@ -305,15 +318,13 @@
       // SOLID UNTIL IT HAS MOVED: an opening leaf keeps its collider until it
       // has swung 40% clear (the tick below drops it); a blown one is a hole
       // now, and a closing one is solid at once.
-      const i = CBZ.colliders.indexOf(d.collider);
-      if (v && i >= 0 && d.blown) CBZ.colliders.splice(i, 1);
-      else if (!v && i < 0) CBZ.colliders.push(d.collider);
+      if (v && d.blown) d._colSet(false);
+      else if (!v) d._colSet(true);
       if (CBZ.losBlockers) for (const sl of d.slabs) {
         const li = CBZ.losBlockers.indexOf(sl);
         if (v && li >= 0) CBZ.losBlockers.splice(li, 1);
         else if (!v && li < 0) CBZ.losBlockers.push(sl);
       }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (d.lamp) {
         d.lamp.material.color.setHex(v ? 0x39ff88 : 0xff3b3b);
         d.lamp.material.emissive.setHex(v ? 0x14c258 : 0xff0000);
@@ -338,8 +349,7 @@
           if (CBZ.breachBlowOut) CBZ.breachBlowOut(d.pivots, hit, { owner: "door:" + d.id, lb: hit && hit.lb });
           for (const p of d.pivots) p.visible = false;
           d.blown = true; d.setOpen(true);
-          const i = CBZ.colliders.indexOf(d.collider);
-          if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+          d._colSet(false);
         },
       });
     }
@@ -1714,10 +1724,7 @@
         d.t += (want - d.t) * Math.min(1, dt * 4.4);
         if (Math.abs(want - d.t) < 0.01) d.t = want;
         d.set.set(d.t);
-        if (want === 1 && d.t >= 0.4) {
-          const ci = CBZ.colliders.indexOf(d.collider);
-          if (ci >= 0) { CBZ.colliders.splice(ci, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        }
+        if (want === 1 && d.t >= 0.4 && d._colIn) d._colSet(false);
       }
     }
     if (g.state !== "playing") return;

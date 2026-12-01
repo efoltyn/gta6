@@ -158,9 +158,30 @@
          (a corridor nobody can see is not a prison corridor);
        · section SIGNS over every corridor door on both faces, so a man who
          gets into this maze can read where he is. */
+  const isPhone = CBZ.deviceClass === "phone";
+  const isMob = !!CBZ.isMobileDevice;
+  function packGeoNorm(g) {
+    const na = g && g.attributes && g.attributes.normal;
+    if (na && na.array instanceof Float32Array && na.itemSize === 3) {
+      const s = na.array, d = new Int8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < -1 ? -1 : s[i] > 1 ? 1 : s[i]) * 127);
+        d[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+      }
+      g.setAttribute("normal", new THREE.BufferAttribute(d, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal"]);
+    return g;
+  }
   const baseM = K.skin("steel", 0x24272b, 0.7), galvM = K.skin("galv", 0xb4bcc4);
   const domeM = new THREE.MeshLambertMaterial({ color: 0x14161a, transparent: true, opacity: 0.82 });
   const camM = K.skin("steel", 0xe6e8ea, 0.5), redM = K.skin("steel", 0xb3261e, 0.5);
+  // Shared unit geometries for repeated non-merged corridor pieces
+  const _cctvDomeGeo = packGeoNorm(new THREE.SphereGeometry(0.065, isMob ? 8 : 14, isMob ? 5 : 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2));
+  _cctvDomeGeo.deleteAttribute("uv");
+  _cctvDomeGeo._shared = true;
+  const _signGeo = packGeoNorm(new THREE.BoxGeometry(1.6, 0.3, 0.02));
+  _signGeo._shared = true;
   // along a wall run t0..t1 whose inside face is at `face`, `inw` the unit
   // step from the face into the corridor, `horiz` the run lies along x
   function fitWall(t0, t1, face, inw, horiz, services) {
@@ -174,9 +195,9 @@
     if (!services || len < 2) return;
     const CY = CH - 0.22;
     const p0 = at(tc, 0.035);
-    stat(new THREE.CylinderGeometry(0.011, 0.011, len, 6), galvM, p0[0], CY, p0[1],
+    stat(new THREE.CylinderGeometry(0.011, 0.011, len, isPhone ? 5 : 6), galvM, p0[0], CY, p0[1],
       horiz ? { rz: Math.PI / 2, cast: false } : { rx: Math.PI / 2, cast: false });    // conduit
-    const ns = Math.floor(len / 1.5);
+    const ns = Math.floor(len / (isPhone ? 3.0 : 1.5));
     for (let k = 0; k <= ns; k++) bx(t0 + 0.2 + (k * (len - 0.4)) / Math.max(1, ns), CY, 0.03, 0.03, 0.035, 0.05, galvM);   // saddles
     const nj = Math.max(1, Math.round(len / 6));
     for (let k = 0; k < nj; k++) {
@@ -185,7 +206,7 @@
       // every third bay, a drop to a call point at shoulder height
       if (k % 3 === 1) {
         const pd = at(t + 0.4, 0.03);
-        stat(new THREE.CylinderGeometry(0.011, 0.011, CY - 1.55, 6), galvM, pd[0], (CY + 1.55) / 2, pd[1], { cast: false });
+        stat(new THREE.CylinderGeometry(0.011, 0.011, CY - 1.55, isPhone ? 5 : 6), galvM, pd[0], (CY + 1.55) / 2, pd[1], { cast: false });
         bx(t + 0.4, 1.45, 0.035, 0.12, 0.16, 0.06, redM);             // call point
         bx(t + 0.4, 1.45, 0.068, 0.07, 0.07, 0.008, camM);            // its glass
       }
@@ -193,10 +214,9 @@
   }
   let domes = 0;
   function cctv(x, z) {
-    stat(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 16), camM, x, CH - 0.025, z, { cast: false });   // ceiling base
-    const g = new THREE.SphereGeometry(0.065, 14, 7, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-    g.translate(x, CH - 0.05, z);
-    const m = new THREE.Mesh(g, domeM);
+    stat(new THREE.CylinderGeometry(0.075, 0.075, 0.05, isMob ? 10 : 16), camM, x, CH - 0.025, z, { cast: false });   // ceiling base
+    const m = new THREE.Mesh(_cctvDomeGeo, domeM);
+    m.position.set(x, CH - 0.05, z);
     m.castShadow = false;
     (CBZ.prisonRoot || CBZ.scene).add(m);
     domes++;
@@ -207,23 +227,26 @@
   function sectionSign(text, x, y, z, ry) {
     let m = signMats[text];
     if (!m) {
+      const SW = isPhone ? 256 : 512, SH = isPhone ? 48 : 96;
       const paint = function (g, c) {
         const W = c.width, H = c.height;
+        const sc = W / 512;
         g.fillStyle = "#1d3557"; g.fillRect(0, 0, W, H);
-        g.strokeStyle = "#e8edf2"; g.lineWidth = 6; g.strokeRect(10, 10, W - 20, H - 20);
+        const ins = Math.max(4, Math.round(10 * sc));
+        g.strokeStyle = "#e8edf2"; g.lineWidth = Math.max(2, Math.round(6 * sc)); g.strokeRect(ins, ins, W - ins * 2, H - ins * 2);
         g.fillStyle = "#f1f4f7"; g.textAlign = "center"; g.textBaseline = "middle";
         let size = Math.round(H * 0.5);
-        for (;;) { g.font = "700 " + size + "px Arial, Helvetica, sans-serif"; if (g.measureText(text).width < W * 0.86 || size < 12) break; size -= 2; }
-        g.fillText(text, W / 2, H / 2 + 2);
+        for (;;) { g.font = "700 " + size + "px Arial, Helvetica, sans-serif"; if (g.measureText(text).width < W * 0.86 || size < 9) break; size -= 2; }
+        g.fillText(text, W / 2, H / 2 + Math.round(2 * sc));
       };
       let t;
-      if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(512, 96, paint, { name: "corridor-sign" });
-      else { const c = document.createElement("canvas"); c.width = 512; c.height = 96; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); }
+      if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(SW, SH, paint, { name: "corridor-sign" });
+      else { const c = document.createElement("canvas"); c.width = SW; c.height = SH; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
       m = signMats[text] = new THREE.MeshLambertMaterial({ map: t });
     }
-    const geo = new THREE.BoxGeometry(1.6, 0.3, 0.02);
-    geo.rotateY(ry || 0); geo.translate(x, y, z);
-    const mesh = new THREE.Mesh(geo, m);
+    const mesh = new THREE.Mesh(_signGeo, m);
+    mesh.position.set(x, y, z);
+    if (ry) mesh.rotation.y = ry;
     mesh.castShadow = false; mesh.userData.sign = true;
     (CBZ.prisonRoot || CBZ.scene).add(mesh);
     return mesh;
@@ -418,8 +441,8 @@
       for (let k = 0; k < 4; k++) {
         const sx = -35.5 + (k - 1.5) * 0.6;
         stat(new THREE.BoxGeometry(0.05, 0.05, 0.72), frameM, sx, 0.4, z + side * 0.36, { cast: false });   // arm
-        stat(new THREE.CylinderGeometry(0.025, 0.025, 0.07, 8), frameM, sx, 0.43, sz, { cast: false });     // post
-        stat(new THREE.CylinderGeometry(0.18, 0.17, 0.045, 14), stoolM, sx, 0.468, sz, { cast: false });    // seat
+        stat(new THREE.CylinderGeometry(0.025, 0.025, 0.07, isMob ? 6 : 8), frameM, sx, 0.43, sz, { cast: false });     // post
+        stat(new THREE.CylinderGeometry(0.18, 0.17, 0.045, isMob ? 10 : 14), stoolM, sx, 0.468, sz, { cast: false });    // seat
         if (CBZ.roomSeatAnchor) { try { CBZ.roomSeatAnchor(sx, 0, sz, side < 0 ? 0 : Math.PI, "stool", null, { cushion: 0.49, floorBelow: 0 }); } catch (e) {} }
       }
       CBZ.colliders.push({ minX: -35.5 - 1.1, maxX: -35.5 + 1.1, minZ: sz - 0.18, maxZ: sz + 0.18, y0: 0, y1: 0.55 });

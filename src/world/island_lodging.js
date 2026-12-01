@@ -140,7 +140,18 @@
 
   /* ---- WHAT A FIT-OUT ADDS, AND TAKES BACK ------------------------------ */
   function Own(group) { this.group = group; this.meshes = []; this.cols = []; this.recs = []; this.done = false; }
-  Own.prototype.add = function (m) { if (m) { this.group.add(m); this.meshes.push(m); } return m; };
+  Own.prototype.add = function (m) {
+    if (m) {
+      this.group.add(m);
+      this.meshes.push(m);
+      const ud = this.group.userData;
+      if (ud) {
+        (ud.rooms || (ud.rooms = [])).push(m);
+        if (ud.roomsOn !== true) { ud.roomsOn = false; m.visible = false; }
+      }
+    }
+    return m;
+  };
   Own.prototype.col = function (minX, maxX, minZ, maxZ, y0, y1, o) {
     const c = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, y0: y0, y1: y1, ref: null, noBreach: true };
     if (o && o.noStep) c.noStep = true;
@@ -163,6 +174,13 @@
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
     if (CBZ.propUnregister) CBZ.propUnregister(this.recs);
+    const ud = this.group && this.group.userData;
+    if (ud && ud.rooms && this.meshes.length) {
+      const rm = new Set(this.meshes);
+      let w = 0;
+      for (let i = 0; i < ud.rooms.length; i++) if (!rm.has(ud.rooms[i])) ud.rooms[w++] = ud.rooms[i];
+      ud.rooms.length = w;
+    }
     for (const m of this.meshes) {
       if (m.parent) m.parent.remove(m);
       m.traverse(function (o) {
@@ -433,20 +451,68 @@
     return true;
   }
 
+  /* ---- MOBILE LAZY HOTEL ROOM: lightweight metadata at attach, build at 25 m / rent ---- */
+  function hotelRoomMeta(room) {
+    const b = room.b, In = b.interior;
+    if (!In || In.kind !== "tower" || (b.storeys | 0) < 4) return false;
+    const F = frame(b);
+    if (F.co !== 1 || F.si !== 0) return false;
+    const iw = In.x1, id = In.z1;
+    const s = Math.min(iw, id) * 0.42, so = s + 0.15;
+    const x0 = so, x1 = iw, z0 = so, z1 = id;
+    if (x1 - x0 < 4.0 || z1 - z0 < 3.6) return false;
+    const span = Math.max(1, (b.storeys | 0) - 4);
+    const k = Math.min((b.storeys | 0) - 1, 3 + ((h01(b.ox, b.oz, 0x407e) * span) | 0));
+    const fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, fy = F.gy + fyL;
+    const T = 0.12, BL = 2.1, BW = 1.6;
+    const bzc = (z0 + T + z1) / 2 + 0.2, bxc = x1 - BL / 2 - 0.12;
+    room.floor = k;
+    room.number = (k + 1) * 100 + 10 + ((h01(b.oz, b.ox, 0x5e1) * 9) | 0) + 1;
+    room.box = { minX: F.ox + x0, maxX: F.ox + x1, minZ: F.oz + z0, maxZ: F.oz + z1, y0: fy - 0.2, y1: F.gy + ceilL };
+    room.wake = { x: F.ox + bxc - BL / 2 - 0.5, y: fy, z: F.oz + bzc - BW / 2 - 0.35, face: -Math.PI / 2 };
+    return true;
+  }
+  function ensureHotelRoom(room) {
+    if (!room || !room._roomPending || !room.b || room.b.fallen || !room.own || room.own.done) return false;
+    room._roomPending = false;
+    const c0 = room.own.cols.length, m0 = room.own.meshes.length;
+    try { buildHotelRoom(room, room.own); } catch (e) { console.error("[island lodging lazy]", e); }
+    const newCols = room.own.cols.slice(c0);
+    if (newCols.length) {
+      if (CBZ.colliderAddMany) CBZ.colliderAddMany(newCols);
+      else { for (const c of newCols) CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    }
+    for (const r of room.beds) { r.isMine = mineFn(room); r.lodging = room; }
+    if (CBZ.gpuOnlyAttrs) {
+      for (let i = m0; i < room.own.meshes.length; i++) {
+        const m = room.own.meshes[i];
+        if (!m) continue;
+        m.traverse(function (o) {
+          if (o.isMesh && o.geometry && !o.geometry._shared && !(o.name && /glass|lit|sign/.test(o.name))) {
+            CBZ.gpuOnlyAttrs(o.geometry, ["normal", "color"]);
+          }
+        });
+      }
+    }
+    return true;
+  }
+
   /* ---- FIT A VENUE ------------------------------------------------------- */
   function fit(b, A) {
     const use = useOf(b);
     if (!b || (use !== "hotel" && use !== "motel") || S.fitted.has(b) || b.fallen || !b.group) return null;
     S.fitted.add(b);
     const room = { b: b, A: A || null, use: use, seed: (h01(b.ox, b.oz, 0x1d9) * 997) | 0, beds: [], door: null,
-      post: null, postL: null, posts: null, front: null, own: new Own(b.group), price: 0, site: null };
+      post: null, postL: null, posts: null, front: null, own: new Own(b.group), price: 0, site: null, _roomPending: false };
     const pr = PRICE[use];
     room.price = pr[0] === pr[1] ? pr[0] : pr[0] + 5 * Math.round(h01(b.oz, b.ox, 0x9e1) * (pr[1] - pr[0]) / 5);
     try {
       room.site = b._lodgeSite || deskSite(b);
       if (room.site) buildDesk(room, room.own);
-      if (use === "hotel") buildHotelRoom(room, room.own);
-      else if (A) motelRoom(room, A);
+      if (use === "hotel") {
+        if (CBZ.isMobileDevice) { if (hotelRoomMeta(room)) room._roomPending = true; }
+        else buildHotelRoom(room, room.own);
+      } else if (A) motelRoom(room, A);
     } catch (e) { console.error("[island lodging]", e); }
     room.own.attach();
     for (const r of room.beds) { r.isMine = mineFn(room); r.lodging = room; }
@@ -469,7 +535,7 @@
     adopt(room);
     // the room you paid for, on an island built again since: still yours
     const R = S.rent;
-    if (R && !R.room && R.where === placeKey(room)) R.room = room;
+    if (R && !R.room && R.where === placeKey(room)) { R.room = room; ensureHotelRoom(room); }
     return room;
   }
   function placeKey(room) { return roomKey(room); }
@@ -491,6 +557,7 @@
     if (!K || K.key !== roomKey(room)) return;
     S.keep = null;
     if (!(dayNow() < K.until)) return;
+    ensureHotelRoom(room);
     S.rent = { room: room, until: K.until, key: keyName(room), where: placeKey(room) };
     // (a game loaded from the save: the key comes back with the night)
     if (!hasKey(S.rent)) giveKey(S.rent);
@@ -612,9 +679,16 @@
   // a motel whose beds were not in the registry when it was fitted finds
   // them now; a venue that came down is nobody's room
   function upkeep() {
+    const P = CBZ.player && CBZ.player.pos;
     for (let i = S.rooms.length - 1; i >= 0; i--) {
       const room = S.rooms[i];
       if (room.b.fallen) { drop(room); continue; }
+      if (room._roomPending && P) {
+        const b = room.b;
+        const dx = Math.max(0, Math.abs(P.x - b.x) - (b.w || 12) / 2);
+        const dz = Math.max(0, Math.abs(P.z - b.z) - (b.d || 12) / 2);
+        if (dx * dx + dz * dz <= 25 * 25) ensureHotelRoom(room);
+      }
       if (room.use === "motel" && !room.beds.length && room.A && motelRoom(room, room.A)) {
         for (const r of room.beds) { r.isMine = mineFn(room); r.lodging = room; }
       }
@@ -675,6 +749,7 @@
     if (!room || rented(room)) return false;
     const clerk = clerkReady(room) ? clerkOf(room) : null;
     if (!clerk) return false;
+    if (room._roomPending) ensureHotelRoom(room);
     if (!room.beds.length) { say(clerk, "We're full tonight."); return false; }
     if (!spend(room.price)) { say(clerk, "It's $" + room.price + " a night."); return false; }
     if (S.rent) endRental();                     // one room at a time: the old key goes back

@@ -291,6 +291,7 @@
   const V = 11, DWELL = 16, EASE = 40;
   const _cam = new THREE.Vector3();
   function tick(dt) {
+    if (CBZ.game && CBZ.game.mode !== "city") return;
     if (!trains.length) return;
     const cam = CBZ.camera || (CBZ.game && CBZ.game.camera);
     if (cam && cam.getWorldPosition) cam.getWorldPosition(_cam);

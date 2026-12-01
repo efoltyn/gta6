@@ -145,199 +145,226 @@
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = aniso();
     t._shared = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     return t;
   }
-  function paperTex(c) {
-    const t = new THREE.CanvasTexture(c);
+  function lazyTileTex(name, w, h, paint, tile, opts) {
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+    const maxSide = phone ? 512 : 2048;
+    const sc = Math.max(w, h) > maxSide ? (maxSide / Math.max(w, h)) : 1;
+    const dw = sc < 1 ? Math.max(1, Math.round(w * sc)) : w;
+    const dh = sc < 1 ? Math.max(1, Math.round(h * sc)) : h;
+    const run = sc < 1
+      ? function (cc) { cc.save(); cc.scale(dw / w, dh / h); paint(cc); cc.restore(); }
+      : paint;
+    let t;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(dw, dh, run, { name: "hm-" + name });
+    } else {
+      const c = cv(dw, dh);
+      run(c.getContext("2d"));
+      t = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    }
+    if (tile !== false) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      if (typeof tile === "number") t.repeat.set(1 / (tile || 1), 1 / ((opts && opts.tileV) || tile || 1));
+    }
+    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
+    if (!(opts && opts.noAniso)) t.anisotropy = aniso();
+    t._shared = true;
+    return t;
+  }
+  function paperTex(c, freeAfter) {
+    let src = c;
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+    if (phone && src && (src.width > 512 || src.height > 512)) {
+      const sc = 512 / Math.max(src.width, src.height);
+      const dw = Math.max(1, Math.round(src.width * sc)), dh = Math.max(1, Math.round(src.height * sc));
+      const tmp = cv(dw, dh);
+      const tctx = tmp.getContext("2d");
+      if (tctx) tctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, dw, dh);
+      src = tmp;
+    }
+    const t = new THREE.CanvasTexture(src);
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = aniso();
     t.minFilter = THREE.LinearMipmapLinearFilter || t.minFilter;
+    if (freeAfter && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     return t;
+  }
+  function drawWalnut(cc) {
+    cc.fillStyle = "#4b3120"; cc.fillRect(0, 0, 256, 256);
+    const r = rng(55);
+    for (let i = 0; i < 80; i++) {
+      const y = r() * 256; cc.strokeStyle = "rgba(20,10,4," + (0.06 + r() * 0.14).toFixed(3) + ")"; cc.lineWidth = 0.6 + r() * 2;
+      cc.beginPath(); cc.moveTo(0, y); for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * 2.5); cc.stroke();
+    }
   }
 
   const PAINT = {
     carpet: function () {
       // the motel carpet: a dark plum ground, a small repeating lozenge in
       // teal and dull gold, worn pile noise. 0.5 m repeat.
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#3a2a31"; cc.fillRect(0, 0, 256, 256);
-      speckle(cc, 256, 256, 11, 9000, "rgba(0,0,0,.22)", "rgba(255,230,210,.06)", 1.2);
-      for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
-        const x = gx * 64 + (gy % 2 ? 32 : 0), y = gy * 64 + 32;
-        cc.strokeStyle = "rgba(64,112,108,.75)"; cc.lineWidth = 3;
-        cc.beginPath(); cc.moveTo(x, y - 18); cc.lineTo(x + 14, y); cc.lineTo(x, y + 18); cc.lineTo(x - 14, y); cc.closePath(); cc.stroke();
-        cc.fillStyle = "rgba(170,132,64,.7)"; cc.beginPath(); cc.arc(x, y, 3.2, 0, 6.29); cc.fill();
-        cc.fillStyle = "rgba(170,132,64,.35)";
-        cc.fillRect(x - 32, y - 1, 10, 2); cc.fillRect(x + 22, y - 1, 10, 2);
-      }
-      speckle(cc, 256, 256, 12, 2600, "rgba(20,10,14,.35)", "rgba(120,90,100,.12)", 1);
-      return tileTex(c, 0.55);
+      return lazyTileTex("carpet", 256, 256, function (cc) {
+        cc.fillStyle = "#3a2a31"; cc.fillRect(0, 0, 256, 256);
+        speckle(cc, 256, 256, 11, 9000, "rgba(0,0,0,.22)", "rgba(255,230,210,.06)", 1.2);
+        for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
+          const x = gx * 64 + (gy % 2 ? 32 : 0), y = gy * 64 + 32;
+          cc.strokeStyle = "rgba(64,112,108,.75)"; cc.lineWidth = 3;
+          cc.beginPath(); cc.moveTo(x, y - 18); cc.lineTo(x + 14, y); cc.lineTo(x, y + 18); cc.lineTo(x - 14, y); cc.closePath(); cc.stroke();
+          cc.fillStyle = "rgba(170,132,64,.7)"; cc.beginPath(); cc.arc(x, y, 3.2, 0, 6.29); cc.fill();
+          cc.fillStyle = "rgba(170,132,64,.35)";
+          cc.fillRect(x - 32, y - 1, 10, 2); cc.fillRect(x + 22, y - 1, 10, 2);
+        }
+        speckle(cc, 256, 256, 12, 2600, "rgba(20,10,14,.35)", "rgba(120,90,100,.12)", 1);
+      }, 0.55);
     },
     wallpaper: function () {
       // tired beige paper, a faint tone-on-tone stripe and a small damask dot
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#c9b996"; cc.fillRect(0, 0, 256, 256);
-      for (let x = 0; x < 256; x += 32) { cc.fillStyle = "rgba(120,96,60,.08)"; cc.fillRect(x, 0, 12, 256); }
-      for (let y = 16; y < 256; y += 32) for (let x = 22; x < 256; x += 32) {
-        cc.fillStyle = "rgba(140,110,70,.16)";
-        cc.beginPath(); cc.ellipse(x, y + ((x / 32) % 2 ? 16 : 0), 3, 5, 0, 0, 6.29); cc.fill();
-      }
-      speckle(cc, 256, 256, 21, 5000, "rgba(90,70,40,.06)", "rgba(255,250,235,.05)", 1.4);
-      const gr = cc.createLinearGradient(0, 0, 0, 256);
-      gr.addColorStop(0, "rgba(90,70,40,.05)"); gr.addColorStop(1, "rgba(90,70,40,0)");
-      cc.fillStyle = gr; cc.fillRect(0, 0, 256, 256);
-      return tileTex(c, 0.53);
+      return lazyTileTex("wallpaper", 256, 256, function (cc) {
+        cc.fillStyle = "#c9b996"; cc.fillRect(0, 0, 256, 256);
+        for (let x = 0; x < 256; x += 32) { cc.fillStyle = "rgba(120,96,60,.08)"; cc.fillRect(x, 0, 12, 256); }
+        for (let y = 16; y < 256; y += 32) for (let x = 22; x < 256; x += 32) {
+          cc.fillStyle = "rgba(140,110,70,.16)";
+          cc.beginPath(); cc.ellipse(x, y + ((x / 32) % 2 ? 16 : 0), 3, 5, 0, 0, 6.29); cc.fill();
+        }
+        speckle(cc, 256, 256, 21, 5000, "rgba(90,70,40,.06)", "rgba(255,250,235,.05)", 1.4);
+        const gr = cc.createLinearGradient(0, 0, 0, 256);
+        gr.addColorStop(0, "rgba(90,70,40,.05)"); gr.addColorStop(1, "rgba(90,70,40,0)");
+        cc.fillStyle = gr; cc.fillRect(0, 0, 256, 256);
+      }, 0.53);
     },
     stucco: function () {
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#d4c4a4"; cc.fillRect(0, 0, 256, 256);
-      speckle(cc, 256, 256, 31, 14000, "rgba(80,64,40,.16)", "rgba(255,248,230,.22)", 1.5);
-      speckle(cc, 256, 256, 32, 400, "rgba(80,64,40,.12)", "rgba(255,248,230,.12)", 5);
-      return tileTex(c, 1.3);
+      return lazyTileTex("stucco", 256, 256, function (cc) {
+        cc.fillStyle = "#d4c4a4"; cc.fillRect(0, 0, 256, 256);
+        speckle(cc, 256, 256, 31, 14000, "rgba(80,64,40,.16)", "rgba(255,248,230,.22)", 1.5);
+        speckle(cc, 256, 256, 32, 400, "rgba(80,64,40,.12)", "rgba(255,248,230,.12)", 5);
+      }, 1.3);
     },
     ceiling: function () {
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#e3ddd0"; cc.fillRect(0, 0, 128, 128);
-      speckle(cc, 128, 128, 41, 3000, "rgba(90,80,60,.12)", "rgba(255,255,255,.3)", 1.3);
-      return tileTex(c, 0.7);
+      return lazyTileTex("ceiling", 128, 128, function (cc) {
+        cc.fillStyle = "#e3ddd0"; cc.fillRect(0, 0, 128, 128);
+        speckle(cc, 128, 128, 41, 3000, "rgba(90,80,60,.12)", "rgba(255,255,255,.3)", 1.3);
+      }, 0.7);
     },
     wood: function (base, streak, seed) {
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = base; cc.fillRect(0, 0, 256, 256);
-      const r = rng(seed || 51);
-      for (let i = 0; i < 90; i++) {
-        const y = r() * 256, a = 0.05 + r() * 0.12;
-        cc.strokeStyle = streak.replace("A", a.toFixed(3)); cc.lineWidth = 0.6 + r() * 2.2;
-        cc.beginPath(); cc.moveTo(0, y);
-        for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * (1.5 + r() * 3));
-        cc.stroke();
-      }
-      speckle(cc, 256, 256, (seed || 51) + 1, 1500, "rgba(0,0,0,.08)", "rgba(255,240,220,.05)", 1);
-      return tileTex(c, 0.9);
+      return lazyTileTex("wood-" + (seed || 51), 256, 256, function (cc) {
+        cc.fillStyle = base; cc.fillRect(0, 0, 256, 256);
+        const r = rng(seed || 51);
+        for (let i = 0; i < 90; i++) {
+          const y = r() * 256, a = 0.05 + r() * 0.12;
+          cc.strokeStyle = streak.replace("A", a.toFixed(3)); cc.lineWidth = 0.6 + r() * 2.2;
+          cc.beginPath(); cc.moveTo(0, y);
+          for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * (1.5 + r() * 3));
+          cc.stroke();
+        }
+        speckle(cc, 256, 256, (seed || 51) + 1, 1500, "rgba(0,0,0,.08)", "rgba(255,240,220,.05)", 1);
+      }, 0.9);
+    },
+    walnut: function () {
+      return lazyTileTex("walnut", 256, 256, drawWalnut, 0.9);
     },
     bedspread: function () {
       // a quilted burgundy spread: stitched diamond grid, a paler medallion
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#6a2330"; cc.fillRect(0, 0, 256, 256);
-      speckle(cc, 256, 256, 61, 6000, "rgba(0,0,0,.14)", "rgba(255,210,200,.06)", 1.3);
-      cc.strokeStyle = "rgba(214,176,120,.55)"; cc.lineWidth = 1.5; cc.setLineDash([4, 3]);
-      for (let k = -256; k < 512; k += 42) {
-        cc.beginPath(); cc.moveTo(k, 0); cc.lineTo(k + 256, 256); cc.stroke();
-        cc.beginPath(); cc.moveTo(k, 256); cc.lineTo(k + 256, 0); cc.stroke();
-      }
-      cc.setLineDash([]);
-      for (let y = 0; y < 256; y += 84) for (let x = 0; x < 256; x += 84) {
-        const cx = x + 42, cy = y + 42;
-        cc.fillStyle = "rgba(205,160,110,.35)";
-        for (let p = 0; p < 6; p++) { const a = p * 1.047; cc.beginPath(); cc.ellipse(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 7, 3.5, a, 0, 6.29); cc.fill(); }
-        cc.fillStyle = "rgba(60,90,70,.6)"; cc.beginPath(); cc.arc(cx, cy, 4, 0, 6.29); cc.fill();
-      }
-      return tileTex(c, 0.84);
+      return lazyTileTex("bedspread", 256, 256, function (cc) {
+        cc.fillStyle = "#6a2330"; cc.fillRect(0, 0, 256, 256);
+        speckle(cc, 256, 256, 61, 6000, "rgba(0,0,0,.14)", "rgba(255,210,200,.06)", 1.3);
+        cc.strokeStyle = "rgba(214,176,120,.55)"; cc.lineWidth = 1.5; cc.setLineDash([4, 3]);
+        for (let k = -256; k < 512; k += 42) {
+          cc.beginPath(); cc.moveTo(k, 0); cc.lineTo(k + 256, 256); cc.stroke();
+          cc.beginPath(); cc.moveTo(k, 256); cc.lineTo(k + 256, 0); cc.stroke();
+        }
+        cc.setLineDash([]);
+        for (let y = 0; y < 256; y += 84) for (let x = 0; x < 256; x += 84) {
+          const cx = x + 42, cy = y + 42;
+          cc.fillStyle = "rgba(205,160,110,.35)";
+          for (let p = 0; p < 6; p++) { const a = p * 1.047; cc.beginPath(); cc.ellipse(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 7, 3.5, a, 0, 6.29); cc.fill(); }
+          cc.fillStyle = "rgba(60,90,70,.6)"; cc.beginPath(); cc.arc(cx, cy, 4, 0, 6.29); cc.fill();
+        }
+      }, 0.84);
     },
     linen: function () {
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#ece8df"; cc.fillRect(0, 0, 128, 128);
-      for (let i = 0; i < 128; i += 2) { cc.fillStyle = "rgba(120,110,90,.05)"; cc.fillRect(i, 0, 1, 128); cc.fillRect(0, i, 128, 1); }
-      return tileTex(c, 0.25);
+      return lazyTileTex("linen", 128, 128, function (cc) {
+        cc.fillStyle = "#ece8df"; cc.fillRect(0, 0, 128, 128);
+        for (let i = 0; i < 128; i += 2) { cc.fillStyle = "rgba(120,110,90,.05)"; cc.fillRect(i, 0, 1, 128); cc.fillRect(0, i, 128, 1); }
+      }, 0.25);
     },
     cork: function () {
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#a47748"; cc.fillRect(0, 0, 256, 256);
-      speckle(cc, 256, 256, 71, 16000, "rgba(70,40,15,.35)", "rgba(230,190,140,.3)", 2);
-      speckle(cc, 256, 256, 72, 900, "rgba(50,28,10,.45)", "rgba(210,170,120,.25)", 3.5);
-      // pin holes from years of other people's paper
-      const r = rng(73);
-      for (let i = 0; i < 60; i++) { cc.fillStyle = "rgba(30,15,5,.55)"; cc.beginPath(); cc.arc(r() * 256, r() * 256, 0.9, 0, 6.29); cc.fill(); }
-      return tileTex(c, 0.45);
+      return lazyTileTex("cork", 256, 256, function (cc) {
+        cc.fillStyle = "#a47748"; cc.fillRect(0, 0, 256, 256);
+        speckle(cc, 256, 256, 71, 16000, "rgba(70,40,15,.35)", "rgba(230,190,140,.3)", 2);
+        speckle(cc, 256, 256, 72, 900, "rgba(50,28,10,.45)", "rgba(210,170,120,.25)", 3.5);
+        // pin holes from years of other people's paper
+        const r = rng(73);
+        for (let i = 0; i < 60; i++) { cc.fillStyle = "rgba(30,15,5,.55)"; cc.beginPath(); cc.arc(r() * 256, r() * 256, 0.9, 0, 6.29); cc.fill(); }
+      }, 0.45);
     },
     foam: function () {
       // egg-crate case foam
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#26272a"; cc.fillRect(0, 0, 128, 128);
-      for (let y = 0; y < 128; y += 16) for (let x = 0; x < 128; x += 16) {
-        const gr = cc.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 9);
-        gr.addColorStop(0, "rgba(90,92,98,.55)"); gr.addColorStop(1, "rgba(0,0,0,.35)");
-        cc.fillStyle = gr; cc.fillRect(x, y, 16, 16);
-      }
-      speckle(cc, 128, 128, 81, 1500, "rgba(0,0,0,.25)", "rgba(120,120,130,.12)", 1);
-      return tileTex(c, 0.12);
+      return lazyTileTex("foam", 128, 128, function (cc) {
+        cc.fillStyle = "#26272a"; cc.fillRect(0, 0, 128, 128);
+        for (let y = 0; y < 128; y += 16) for (let x = 0; x < 128; x += 16) {
+          const gr = cc.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 9);
+          gr.addColorStop(0, "rgba(90,92,98,.55)"); gr.addColorStop(1, "rgba(0,0,0,.35)");
+          cc.fillStyle = gr; cc.fillRect(x, y, 16, 16);
+        }
+        speckle(cc, 128, 128, 81, 1500, "rgba(0,0,0,.25)", "rgba(120,120,130,.12)", 1);
+      }, 0.12);
     },
     concrete: function () {
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#8d8980"; cc.fillRect(0, 0, 128, 128);
-      speckle(cc, 128, 128, 91, 4000, "rgba(40,40,40,.2)", "rgba(255,255,255,.12)", 1.4);
-      return tileTex(c, 1.0);
+      return lazyTileTex("concrete", 128, 128, function (cc) {
+        cc.fillStyle = "#8d8980"; cc.fillRect(0, 0, 128, 128);
+        speckle(cc, 128, 128, 91, 4000, "rgba(40,40,40,.2)", "rgba(255,255,255,.12)", 1.4);
+      }, 1.0);
     },
     roof: function () {
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#3d3b38"; cc.fillRect(0, 0, 128, 128);
-      speckle(cc, 128, 128, 101, 5000, "rgba(0,0,0,.3)", "rgba(190,180,160,.25)", 1.6);
-      return tileTex(c, 0.8);
+      return lazyTileTex("roof", 128, 128, function (cc) {
+        cc.fillStyle = "#3d3b38"; cc.fillRect(0, 0, 128, 128);
+        speckle(cc, 128, 128, 101, 5000, "rgba(0,0,0,.3)", "rgba(190,180,160,.25)", 1.6);
+      }, 0.8);
     },
     blinds: function () {
       // horizontal slats with thin gaps (alphaTest cuts the gaps)
-      const c = cv(64, 256), cc = c.getContext("2d");
-      cc.clearRect(0, 0, 64, 256);
-      for (let y = 0; y < 256; y += 16) {
-        const gr = cc.createLinearGradient(0, y, 0, y + 13);
-        gr.addColorStop(0, "#f2eee4"); gr.addColorStop(0.55, "#ddd6c6"); gr.addColorStop(1, "#b9b09c");
-        cc.fillStyle = gr; cc.fillRect(0, y, 64, 13);
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-      t._shared = true;
-      return t;
+      return lazyTileTex("blinds", 64, 256, function (cc) {
+        cc.clearRect(0, 0, 64, 256);
+        for (let y = 0; y < 256; y += 16) {
+          const gr = cc.createLinearGradient(0, y, 0, y + 13);
+          gr.addColorStop(0, "#f2eee4"); gr.addColorStop(0.55, "#ddd6c6"); gr.addColorStop(1, "#b9b09c");
+          cc.fillStyle = gr; cc.fillRect(0, y, 64, 13);
+        }
+      }, 1, { noAniso: true });
     },
     stripes: function () {
       // sunlight through the blinds: soft warm bars on a black ground (additive)
-      const c = cv(128, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#000"; cc.fillRect(0, 0, 128, 256);
-      for (let y = 0; y < 256; y += 21) {
-        const gr = cc.createLinearGradient(0, y, 0, y + 9);
-        gr.addColorStop(0, "rgba(255,226,170,0)"); gr.addColorStop(0.5, "rgba(255,226,170,1)"); gr.addColorStop(1, "rgba(255,226,170,0)");
-        cc.fillStyle = gr; cc.fillRect(0, y, 128, 9);
-      }
-      const edge = cc.createLinearGradient(0, 0, 128, 0);
-      edge.addColorStop(0, "rgba(0,0,0,1)"); edge.addColorStop(0.12, "rgba(0,0,0,0)"); edge.addColorStop(0.88, "rgba(0,0,0,0)"); edge.addColorStop(1, "rgba(0,0,0,1)");
-      cc.fillStyle = edge; cc.fillRect(0, 0, 128, 256);
-      const t = new THREE.CanvasTexture(c);
-      if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-      t._shared = true;
-      return t;
+      return lazyTileTex("stripes", 128, 256, function (cc) {
+        cc.fillStyle = "#000"; cc.fillRect(0, 0, 128, 256);
+        for (let y = 0; y < 256; y += 21) {
+          const gr = cc.createLinearGradient(0, y, 0, y + 9);
+          gr.addColorStop(0, "rgba(255,226,170,0)"); gr.addColorStop(0.5, "rgba(255,226,170,1)"); gr.addColorStop(1, "rgba(255,226,170,0)");
+          cc.fillStyle = gr; cc.fillRect(0, y, 128, 9);
+        }
+        const edge = cc.createLinearGradient(0, 0, 128, 0);
+        edge.addColorStop(0, "rgba(0,0,0,1)"); edge.addColorStop(0.12, "rgba(0,0,0,0)"); edge.addColorStop(0.88, "rgba(0,0,0,0)"); edge.addColorStop(1, "rgba(0,0,0,1)");
+        cc.fillStyle = edge; cc.fillRect(0, 0, 128, 256);
+      }, false, { noAniso: true });
     },
     kraft: function () {
-      const c = cv(128, 128), cc = c.getContext("2d");
-      cc.fillStyle = "#a9814f"; cc.fillRect(0, 0, 128, 128);
-      speckle(cc, 128, 128, 111, 2500, "rgba(60,40,20,.2)", "rgba(240,210,160,.15)", 1.3);
-      return tileTex(c, 0.3);
+      return lazyTileTex("kraft", 128, 128, function (cc) {
+        cc.fillStyle = "#a9814f"; cc.fillRect(0, 0, 128, 128);
+        speckle(cc, 128, 128, 111, 2500, "rgba(60,40,20,.2)", "rgba(240,210,160,.15)", 1.3);
+      }, 0.3);
     },
     dresserFace: function () {
       // walnut veneer with three drawer seams per 0.26 m and brass pulls
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.drawImage(PAINT._walnutCanvas(), 0, 0);
-      for (let y = 0; y < 256; y += 85) { cc.fillStyle = "rgba(10,5,2,.8)"; cc.fillRect(0, y, 256, 3); }
-      for (let y = 42; y < 256; y += 85) for (let x = 64; x < 256; x += 128) {
-        cc.fillStyle = "#b08a45"; cc.fillRect(x - 14, y - 2, 28, 5);
-        cc.fillStyle = "rgba(255,240,200,.5)"; cc.fillRect(x - 14, y - 2, 28, 1.5);
-      }
-      const t = new THREE.CanvasTexture(c);
-      if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = aniso(); t._shared = true;
-      return t;
-    },
-    _walnut: null,
-    _walnutCanvas: function () {
-      if (PAINT._walnut) return PAINT._walnut;
-      const c = cv(256, 256), cc = c.getContext("2d");
-      cc.fillStyle = "#4b3120"; cc.fillRect(0, 0, 256, 256);
-      const r = rng(55);
-      for (let i = 0; i < 80; i++) {
-        const y = r() * 256; cc.strokeStyle = "rgba(20,10,4," + (0.06 + r() * 0.14).toFixed(3) + ")"; cc.lineWidth = 0.6 + r() * 2;
-        cc.beginPath(); cc.moveTo(0, y); for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * 2.5); cc.stroke();
-      }
-      PAINT._walnut = c;
-      return c;
+      return lazyTileTex("dresser", 256, 256, function (cc) {
+        drawWalnut(cc);
+        for (let y = 0; y < 256; y += 85) { cc.fillStyle = "rgba(10,5,2,.8)"; cc.fillRect(0, y, 256, 3); }
+        for (let y = 42; y < 256; y += 85) for (let x = 64; x < 256; x += 128) {
+          cc.fillStyle = "#b08a45"; cc.fillRect(x - 14, y - 2, 28, 5);
+          cc.fillStyle = "rgba(255,240,200,.5)"; cc.fillRect(x - 14, y - 2, 28, 1.5);
+        }
+      }, false);
     },
   };
 
@@ -357,7 +384,7 @@
   }
   function mats() {
     if (M) return M;
-    const walnutTex = tileTex(PAINT._walnutCanvas(), 0.9);
+    const walnutTex = PAINT.walnut();
     M = {
       stucco: std({ map: PAINT.stucco(), roughness: 0.95 }),
       trim: std({ color: 0x8f6b4a, roughness: 0.8 }),
@@ -489,38 +516,73 @@
     _e.set(rx || 0, ry || 0, rz || 0);
     _q.setFromEuler(_e);
     _m4.compose(_v.set(x || 0, y || 0, z || 0), _q, _s);
-    let gg = geo.index ? geo.toNonIndexed() : geo;
-    if (gg !== geo) geo.dispose();
+    const gg = geo;
     gg.applyMatrix4(_m4);
-    if (!gg.attributes.uv) {
-      gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2));
-    }
-    // merge wants identical attribute sets: keep position/normal/uv only
+    if (!gg.attributes.normal) gg.computeVertexNormals();
     gg.clearGroups();
-    const keep = { position: 1, normal: 1, uv: 1 };
-    for (const k in gg.attributes) if (!keep[k]) gg.deleteAttribute(k);
     (this.by[key] || (this.by[key] = [])).push(gg);
   };
   Batch.prototype.finish = function (parent, B, flags) {
-    const BGU = THREE.BufferGeometryUtils;
     const MM = mats();
+    const MAX_V = 65535;
     for (const key in this.by) {
       const list = this.by[key];
-      let geo = null;
-      if (list.length === 1) geo = list[0];
-      else if (BGU && BGU.mergeBufferGeometries) {
-        try { geo = BGU.mergeBufferGeometries(list, false); } catch (e) { geo = null; }
-        if (geo) for (let i = 0; i < list.length; i++) list[i].dispose();
-      }
       const mat = (B && B.mat && B.mat[key]) || MM[key];
-      if (!geo) {                                    // no merger: meshes one by one
-        for (let i = 0; i < list.length; i++) { const m = new THREE.Mesh(list[i], mat); tagMesh(m, key, flags); parent.add(m); if (B) B.geos.push(list[i]); }
-        continue;
+      const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+      let start = 0;
+      while (start < list.length) {
+        let end = start, nv = 0, ni = 0;
+        while (end < list.length) {
+          const g0 = list[end], pc = g0.attributes.position.count;
+          if (end > start && nv + pc > MAX_V) break;
+          nv += pc;
+          ni += g0.index ? g0.index.count : pc;
+          end++;
+        }
+        const pos = new Float32Array(nv * 3);
+        const nrm = new Int8Array(nv * 3);
+        const uv = needUV ? new Float32Array(nv * 2) : null;
+        const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+        let vo = 0, io = 0;
+        for (let i = start; i < end; i++) {
+          const g0 = list[i];
+          const pa = g0.attributes.position, na = g0.attributes.normal, ua = g0.attributes.uv;
+          const pc = pa.count, o3 = vo * 3;
+          pos.set(pa.array, o3);
+          if (na) {
+            const ns = na.array;
+            for (let k = 0; k < pc * 3; k++) {
+              const q = Math.round(ns[k] * 127);
+              nrm[o3 + k] = q < -127 ? -127 : q > 127 ? 127 : q;
+            }
+          } else {
+            for (let k = 0; k < pc * 3; k += 3) { nrm[o3 + k] = 0; nrm[o3 + k + 1] = 127; nrm[o3 + k + 2] = 0; }
+          }
+          if (uv && ua) uv.set(ua.array, vo * 2);
+          if (g0.index) {
+            const ia = g0.index.array;
+            for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+            io += ia.length;
+          } else {
+            for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+            io += pc;
+          }
+          vo += pc;
+          g0.dispose();
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+        if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        geo.setIndex(new THREE.BufferAttribute(idx, 1));
+        geo.computeBoundingSphere();
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
+        const mesh = new THREE.Mesh(geo, mat);
+        tagMesh(mesh, key, flags);
+        parent.add(mesh);
+        if (B) B.geos.push(geo);
+        start = end;
       }
-      const mesh = new THREE.Mesh(geo, mat);
-      tagMesh(mesh, key, flags);
-      parent.add(mesh);
-      if (B) B.geos.push(geo);
     }
     this.by = {};
   };
@@ -887,9 +949,19 @@
   function buildWindow() {
     const MM = mats();
     const w = WIN.x1 - WIN.x0, h = WIN.y1 - WIN.y0, cx = (WIN.x0 + WIN.x1) / 2, cy = (WIN.y0 + WIN.y1) / 2;
-    B.glass = mesh(new THREE.PlaneGeometry(w, h), MM.glass.clone(), B.group, cx, cy, OZ - 0.04);
-    B.ownMats.push(B.glass.material);
-    B.glass.receiveShadow = false;
+    if (CBZ.addBreakableGlass) {
+      const wp = W(cx, cy, OZ - 0.04);
+      const recs = CBZ.addBreakableGlass(B.group, {
+        x: cx, y: cy, z: OZ - 0.04, w: w, h: h, d: 0.04,
+        ox: wp.x - cx, oy: B.gy, oz: wp.z - (OZ - 0.04),
+        yaw: B.yaw || 0, solid: true, view: true,
+      });
+      B.glass = (recs[0] && recs[0].mesh) || null;
+    } else {
+      B.glass = mesh(new THREE.PlaneGeometry(w, h), MM.glass.clone(), B.group, cx, cy, OZ - 0.04);
+      B.ownMats.push(B.glass.material);
+      B.glass.receiveShadow = false;
+    }
     const bl = mesh(planeGeo(w + 0.08, h + 0.02), MM.blinds, B.group, cx, cy + 0.01, HZ - 0.04, 0, Math.PI, 0);
     bl.material.map.repeat.set(1 / 0.5, 1 / 0.4);   // 16 slats per 0.4 m: 2.5 cm mini-blinds
     // headrail
@@ -1450,8 +1522,19 @@
        pick-up) paints it again. */
     if (!c && kind === "paper" && K && K.newspaper && CBZ.lazyCanvasTexture) {
       const issue = { masthead: "The Morning Ledger", headline: paperHeadline() };
+      const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+      const pw = phone ? 512 : 1400, ph = phone ? 695 : 1900;
+      const paintFn = paint || function (ctx, lc) { K.newspaper(issue, { canvas: lc }); };
+      const scaledPaint = phone
+        ? function (ctx) {
+            const tmp = cv(1400, 1900);
+            try { paintFn(tmp.getContext("2d"), tmp); } catch (e) {}
+            if (tmp.width && tmp.height) ctx.drawImage(tmp, 0, 0, tmp.width, tmp.height, 0, 0, pw, ph);
+            tmp.width = 1; tmp.height = 1;
+          }
+        : paintFn;
       // (a caller's own issue comes as a painter: city/agency.js's daily paper)
-      const ltex = CBZ.lazyCanvasTexture(1400, 1900, paint || function (ctx, lc) { K.newspaper(issue, { canvas: lc }); }, { name: "hm-paper" });
+      const ltex = CBZ.lazyCanvasTexture(pw, ph, scaledPaint, { name: "hm-paper" });
       if (THREE.SRGBColorSpace != null) ltex.colorSpace = THREE.SRGBColorSpace;
       ltex.anisotropy = aniso();
       ltex.minFilter = THREE.LinearMipmapLinearFilter || ltex.minFilter;
@@ -1471,7 +1554,7 @@
       if (!c) c = fallbackPaper(kind === "paper" ? 280 : 256, kind === "paper" ? 380 : 160, kind === "paper" ? "#e0dccf" : "#e8dcc0", []);
     }
     const grp = new THREE.Group();
-    const tex = paperTex(c);
+    const tex = paperTex(c, true);
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 });
     B.ownMats.push(mat);
     B.ownTex.push(tex);
@@ -1517,7 +1600,11 @@
     solid(-OX, -OZ, OX, -HZ, -0.4, IH + 0.25, "wall");
     solid(-OX, -OZ, -HX, OZ, -0.4, IH + 0.25, "wall");
     solid(HX, -OZ, OX, OZ, -0.4, IH + 0.25, "wall");
-    solid(-OX, HZ, DOOR.x0, OZ, -0.4, IH + 0.25, "wall");
+    // Front wall split cleanly around the breakable window opening WIN
+    solid(-OX, HZ, WIN.x0, OZ, -0.4, IH + 0.25, "wall");
+    solid(WIN.x0, HZ, WIN.x1, OZ, -0.4, WIN.y0, "wall");
+    solid(WIN.x0, HZ, WIN.x1, OZ, WIN.y1, IH + 0.25, "wall");
+    solid(WIN.x1, HZ, DOOR.x0, OZ, -0.4, IH + 0.25, "wall");
     solid(DOOR.x1, HZ, OX, OZ, -0.4, IH + 0.25, "wall");
     solid(DOOR.x0, DOOR.h, DOOR.x1, OZ, DOOR.h, IH + 0.25, "lintel");
     B.doorCol = solid(DOOR.x0, HZ - 0.05, DOOR.x1, OZ, -0.4, DOOR.h, "door");
@@ -1539,7 +1626,17 @@
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
   }
 
-  function ensure() {
+  const MOBILE_BUILD_R = 45;
+  function nearMotel(ox, gy, oz) {
+    const pl = P();
+    if (!pl || !pl.pos) return false;
+    const dx = pl.pos.x - ox, dz = pl.pos.z - oz, dy = Math.abs((pl.pos.y || 0) - (gy || 0));
+    return (dx * dx + dz * dz) <= (MOBILE_BUILD_R * MOBILE_BUILD_R) && dy <= 25;
+  }
+  function isHitmanOrigin() {
+    return !!(g && (g.cityOrigin === "hitman" || (g.cityWorld && g.cityWorld.origin === "hitman")));
+  }
+  function ensureAnchor() {
     const A = arena();
     if (!A || !A.root || !A.lots || !A.lots.length) return B ? B.room : null;
     if (B && B.root === A.root) return B.room;
@@ -1553,10 +1650,33 @@
       cos: Math.round(Math.cos(yaw)), sin: Math.round(Math.sin(yaw)),
       geos: [], ownMats: [], ownTex: [], mat: {},
       inside: false, deliveries: {}, sleeping: false,
+      built3D: false,
+      pending: { boardCustom: undefined, deliveries: {}, phoneRing: null, tvShow: undefined },
     };
+    const sp = W(SPAWN.x, 0, SPAWN.z), bc = W(BOARD.x, BOARD.y, -HZ), bs = W(BOARD.x, 0, -HZ + 0.75);
+    const heading = Math.atan2(-(bc.x - sp.x), -(bc.z - sp.z));   // forward = (-sin, -cos) * yaw
+    const dr = W((DOOR.x0 + DOOR.x1) / 2, 0, OZ + 0.8), ce = W(0, 0, 0);
+    B.room = {
+      name: at.lot.kind === "motel" ? "The motel room" : "The rented room",
+      lot: at.lot,
+      // `heading` is a CAMERA yaw (systems/camera.js: forward = (-sin yaw,
+      // -cos yaw)), so cam.yaw = spawn.heading wakes you facing the corkboard.
+      spawn: { x: sp.x, z: sp.z, heading: heading },
+      door: { x: dr.x, z: dr.z },
+      board: { x: bs.x, z: bs.z },
+      center: { x: ce.x, z: ce.z },
+      inside: function (x, z) { if (!B || !B.built3D) return false; const l = L(x, z); return insideLocal(l.x, l.z); },
+    };
+    return B.room;
+  }
+  function ensure3D() {
+    if (!ensureAnchor() || !B) return null;
+    if (B.built3D) return B.room;
+    const A = arena();
+    if (!A || A.root !== B.root) return null;
     const group = new THREE.Group();
-    group.position.set(at.x, at.gy, at.z);
-    group.rotation.y = yaw;
+    group.position.set(B.ox, B.gy, B.oz);
+    group.rotation.y = B.yaw;
     group.userData.transient = false;
     group.name = "hmRoom";
     B.group = group;
@@ -1571,24 +1691,37 @@
       if (window.console) console.error("[hmRoom] build failed", e);
       A.root.add(group); disposeBuilt(); refusedRoot = A.root; return null;
     }
+    B.built3D = true;
     A.root.add(group);
     buildColliders();
-    const sp = W(SPAWN.x, 0, SPAWN.z), bc = W(BOARD.x, BOARD.y, -HZ), bs = W(BOARD.x, 0, -HZ + 0.75);
-    const heading = Math.atan2(-(bc.x - sp.x), -(bc.z - sp.z));   // forward = (-sin, -cos) * yaw
-    const dr = W((DOOR.x0 + DOOR.x1) / 2, 0, OZ + 0.8), ce = W(0, 0, 0);
-    B.room = {
-      name: at.lot.kind === "motel" ? "The motel room" : "The rented room",
-      lot: at.lot,
-      // `heading` is a CAMERA yaw (systems/camera.js: forward = (-sin yaw,
-      // -cos yaw)), so cam.yaw = spawn.heading wakes you facing the corkboard.
-      spawn: { x: sp.x, z: sp.z, heading: heading },
-      door: { x: dr.x, z: dr.z },
-      board: { x: bs.x, z: bs.z },
-      center: { x: ce.x, z: ce.z },
-      inside: function (x, z) { if (!B) return false; const l = L(x, z); return insideLocal(l.x, l.z); },
-    };
     regVerbs();
+    // Replay any queued board / delivery / phone / TV calls received while deferred
+    const pend = B.pending;
+    B.pending = null;
+    if (pend) {
+      if (pend.boardCustom !== undefined && B.board) {
+        B.board.custom = pend.boardCustom;
+        boardDraw(B.board.custom);
+      }
+      if (pend.phoneRing) ring(pend.phoneRing);
+      if (pend.tvShow !== undefined && B.tv) {
+        if (pend.tvShow) tvSet(pend.tvShow, false);
+        else { B.tv.own = true; B.tv.canvas = null; tvIdle(); }
+      }
+      for (const k in pend.deliveries) {
+        if (pend.deliveries[k]) deliver(k, pend.deliveries[k]);
+      }
+    }
     return B.room;
+  }
+  function ensure(opts) {
+    const rm = ensureAnchor();
+    if (!rm || !B) return null;
+    if (B.built3D) return rm;
+    if (!CBZ.isMobileDevice || (opts && opts.force) || isHitmanOrigin() || nearMotel(B.ox, B.gy, B.oz)) {
+      return ensure3D();
+    }
+    return rm;
   }
 
   /* ================================================================
@@ -1926,15 +2059,25 @@
 
   /* ---------------- phone / deliveries actions ----------------------------- */
   function ring(opts) {
-    if (!ensure() || !B.phone) return null;
+    if (!ensure()) return null;
     opts = opts || {};
+    if (!B.built3D) {
+      if (B.pending) B.pending.phoneRing = opts;
+      return {
+        stop: stopRing,
+        ringing: function () { return !!(B && ((B.phone && B.phone.ringing) || (B.pending && B.pending.phoneRing))); },
+      };
+    }
+    if (!B.phone) return null;
     const ph = B.phone;
     ph.ringing = true; ph.from = opts.from || "Unknown"; ph.onAnswer = opts.onAnswer || null; ph.t = 0; ph.pulse = -1;
     phoneScreen("ringing");
     return { stop: stopRing, ringing: function () { return !!(B && B.phone && B.phone.ringing); } };
   }
   function stopRing() {
-    if (!B || !B.phone) return;
+    if (!B) return;
+    if (B.pending) B.pending.phoneRing = null;
+    if (!B.phone) return;
     const ph = B.phone;
     ph.ringing = false; ph.onAnswer = null;
     ph.g.position.set(ph.base.x, BED.top + 0.021, ph.base.z);
@@ -1953,6 +2096,13 @@
     if (!ensure()) return null;
     kind = kind === "paper" ? "paper" : "envelope";
     opts = opts || {};
+    if (!B.built3D) {
+      if (B.pending) B.pending.deliveries[kind] = opts;
+      return {
+        waiting: function () { return !!(B && ((B.deliveries && B.deliveries[kind]) || (B.pending && B.pending.deliveries[kind]))); },
+        clear: function () { clearDelivery(kind); },
+      };
+    }
     clearDelivery(kind);
     const m = deliverMesh(kind, opts.canvas || null, typeof opts.paint === "function" ? opts.paint : null);
     const r = rng(((now() * 1000) | 0) + (kind === "paper" ? 7 : 3));
@@ -1972,6 +2122,7 @@
   }
   function clearDelivery(kind) {
     if (!B) return;
+    if (B.pending && B.pending.deliveries) delete B.pending.deliveries[kind];
     const d = B.deliveries[kind]; if (!d) return;
     if (d.g.parent) d.g.parent.remove(d.g);
     d.g.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
@@ -2005,20 +2156,26 @@
   let _waitT = 0;
   function tick(dt) {
     if (!playing()) return;
-    if (!B || B.root !== (arena() && arena().root)) {
-      // In the streamed (phone) city the room is built when its motel comes
-      // within the keep circle, not on the first frame wherever the player is
-      // (it was a ~90 MB heap spike 4 s after the reveal). A caller that
-      // needs it (origins' hitman start, the agency) still gets it at once.
-      const S = CBZ.slice;
-      if (S && S.stream && (_waitT -= (dt || 0.016)) > 0) return;       // checked twice a second
-      _waitT = 0.5;
-      const lot = S && S.stream && S.keepR ? motelLot() : null, pl0 = P();
-      const door = lot && lot.building && lot.building.door;
-      if (door && pl0 && pl0.pos && Math.hypot(pl0.pos.x - door.x, pl0.pos.z - door.z) > S.keepR()) return;
-      ensure();
+    const curRoot = arena() && arena().root;
+    if (!B || B.root !== curRoot || !B.built3D) {
+      if (CBZ.isMobileDevice) {
+        if ((_waitT -= (dt || 0.016)) > 0) return;
+        _waitT = 0.5;
+        if (!B || B.root !== curRoot) ensureAnchor();
+        if (!B) return;
+        if (!isHitmanOrigin() && !nearMotel(B.ox, B.gy, B.oz)) return;
+        ensure3D();
+      } else {
+        const S = CBZ.slice;
+        if (S && S.stream && (_waitT -= (dt || 0.016)) > 0) return;       // checked twice a second
+        _waitT = 0.5;
+        const lot = S && S.stream && S.keepR ? motelLot() : null, pl0 = P();
+        const door = lot && lot.building && lot.building.door;
+        if (door && pl0 && pl0.pos && Math.hypot(pl0.pos.x - door.x, pl0.pos.z - door.z) > S.keepR()) return;
+        ensure3D();
+      }
     }
-    if (!B) return;
+    if (!B || !B.built3D) return;
     regVerbs();
     dt = Math.min(0.1, dt || 0.016);
     const pl = P();
@@ -2128,57 +2285,81 @@
     on: function (ev, cb) { if (subs[ev] && typeof cb === "function") subs[ev].push(cb); },
     onChange: function (cb) { if (typeof cb === "function") subs.change.push(cb); },
     board: {
-      set: function (items) { if (!ensure() || !B.board) return false; B.board.custom = items && items.length ? items : null; boardDraw(B.board.custom); return true; },
-      reset: function () { if (!ensure() || !B.board) return false; B.board.custom = null; boardDraw(null); return true; },
+      set: function (items) {
+        if (!ensure()) return false;
+        const custom = items && items.length ? items : null;
+        if (!B.built3D) { if (B.pending) B.pending.boardCustom = custom; return true; }
+        if (!B.board) return false;
+        B.board.custom = custom; boardDraw(B.board.custom); return true;
+      },
+      reset: function () {
+        if (!ensure()) return false;
+        if (!B.built3D) { if (B.pending) B.pending.boardCustom = null; return true; }
+        if (!B.board) return false;
+        B.board.custom = null; boardDraw(null); return true;
+      },
       items: function () { return B && B.board ? B.board.items.slice() : []; },
-      defaults: function () { return ensure() ? defaults() : []; },
+      defaults: function () { return ensure3D() ? defaults() : []; },
       refresh: refreshBoard,
-      look: function () { if (ensure()) lookBoard(); },
+      look: function () { if (ensure3D()) lookBoard(); },
     },
     phone: {
       ring: ring,
       stop: stopRing,
-      ringing: function () { return !!(B && B.phone && B.phone.ringing); },
+      ringing: function () { return !!(B && ((B.phone && B.phone.ringing) || (B.pending && B.pending.phoneRing))); },
       answer: answerPhone,
     },
     door: {
       deliver: deliver,
       clear: function (kind) { clearDelivery(kind === "paper" ? "paper" : "envelope"); },
-      waiting: function (kind) { return !!(B && B.deliveries[kind === "paper" ? "paper" : "envelope"]); },
-      open: function () { if (ensure()) setDoor(1); },
-      close: function () { if (ensure()) setDoor(0); },
+      waiting: function (kind) {
+        const k = kind === "paper" ? "paper" : "envelope";
+        return !!(B && ((B.deliveries && B.deliveries[k]) || (B.pending && B.pending.deliveries[k])));
+      },
+      open: function () { if (ensure3D()) setDoor(1); },
+      close: function () { if (B && B.built3D) setDoor(0); },
       isOpen: function () { return !!(B && B.doorWant > 0.5); },
     },
     tv: {
-      show: function (canvas) { if (!ensure() || !B.tv || !canvas) return false; tvSet(canvas, false); return true; },
-      idle: function () { if (!ensure() || !B.tv) return false; B.tv.own = true; B.tv.canvas = null; tvIdle(); return true; },
-      watch: function () { if (ensure()) watchTV(); },
+      show: function (canvas) {
+        if (!ensure() || !canvas) return false;
+        if (!B.built3D) { if (B.pending) B.pending.tvShow = canvas; return true; }
+        if (!B.tv) return false;
+        tvSet(canvas, false); return true;
+      },
+      idle: function () {
+        if (!ensure()) return false;
+        if (!B.built3D) { if (B.pending) B.pending.tvShow = null; return true; }
+        if (!B.tv) return false;
+        B.tv.own = true; B.tv.canvas = null; tvIdle(); return true;
+      },
+      watch: function () { if (ensure3D()) watchTV(); },
     },
     gunCase: {
-      open: function () { if (ensure()) openCase(); },
-      close: function () { if (B) B.lidWant = 0; },
+      open: function () { if (ensure3D()) openCase(); },
+      close: function () { if (B && B.built3D) B.lidWant = 0; },
       isOpen: function () { return !!(B && B.lidWant > 0); },
       loadout: function () { return LOADOUT.map(function (it) { return { key: it.key, id: it.id, carried: carrying(it.id) }; }); },
     },
     closet: {
-      open: function () { if (ensure()) openCloset(); },
+      open: function () { if (ensure3D()) openCloset(); },
       looks: function () { return B && B.looks ? B.looks.map(function (l) { return { id: l.id, name: l.name }; }) : []; },
     },
     sleep: {
-      now: function (done) { return ensure() ? sleepUntil(7, done) : false; },
-      until: function (hour, done) { return ensure() ? sleepUntil(hour, done) : false; },
+      now: function (done) { return ensure3D() ? sleepUntil(7, done) : false; },
+      until: function (hour, done) { return ensure3D() ? sleepUntil(hour, done) : false; },
       busy: function () { return !!(B && B.sleeping); },
     },
     audit: function () {
       return {
-        built: !!B, at: B ? { x: +B.ox.toFixed(1), z: +B.oz.toFixed(1), yaw: +B.yaw.toFixed(2) } : null,
+        built: !!(B && B.built3D), at: B ? { x: +B.ox.toFixed(1), z: +B.oz.toFixed(1), yaw: +B.yaw.toFixed(2) } : null,
         boardItems: B && B.board ? B.board.items.length : 0, verbs: verbsReg,
         colliders: (CBZ.colliders || []).filter(function (c) { return c && c._hmRoom; }).length,
-        looks: B && B.looks ? B.looks.length : 0, ringing: !!(B && B.phone && B.phone.ringing),
+        looks: B && B.looks ? B.looks.length : 0, ringing: !!(B && ((B.phone && B.phone.ringing) || (B.pending && B.pending.phoneRing))),
         deliveries: B ? Object.keys(B.deliveries) : [], inside: !!(B && B.inside),
       };
     },
   };
   // compat: origins.js / campaign.js / tools read room.spawn, room.board, room.name
-  CBZ.hitmanRoom = function () { return CBZ.hmRoom.ensure(); };
+  CBZ.hitmanRoom = function () { return ensure3D(); };
 })();

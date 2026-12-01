@@ -451,48 +451,89 @@
     g._torchPool = pool;
   }
   // every frame: the beam, the pool and where the assigned lamp is pointing
+  const TORCH_CULL_D2 = 55 * 55, TORCH_MID_D2 = 20 * 20;
+  const _defBeamOrigin = { x: 0, y: 0, z: 0.32 };
+  let _torchFrame = 0;
   function driveTorches(dt) {
+    _torchFrame++;
     const list = CBZ.guards || [];
     const dark = 1 - RIG.sky();
     const TB = CBZ.torchBeam;
+    const camPos = (CBZ.camera && CBZ.camera.position) || (CBZ.player && CBZ.player.pos) || null;
     for (let i = 0; i < list.length; i++) {
       const g = list[i];
-      if (!g.flashlightOn) { if (g._torchPool) g._torchPool.material.opacity = 0; continue; }
+      if (!g.flashlightOn) {
+        if (g._torchPool) { g._torchPool.material.opacity = 0; g._torchPool.visible = false; }
+        if (g._torchCone) g._torchCone.visible = false;
+        continue;
+      }
+      // Distance-cull torches >55m from camera (hides beam/pool and skips matrix/raycast work)
+      let d2 = 0;
+      if (camPos && g.group) {
+        const dx = g.group.position.x - camPos.x, dz = g.group.position.z - camPos.z;
+        d2 = dx * dx + dz * dz;
+        if (d2 > TORCH_CULL_D2) {
+          if (g._torchPool) { g._torchPool.material.opacity = 0; g._torchPool.visible = false; }
+          if (g._torchCone) g._torchCone.visible = false;
+          continue;
+        }
+      }
       torchCone(g);
+      if (!g.flashlight || !g.flashlight.group) continue;
+      if (g._torchPool) g._torchPool.visible = true;
+      if (g._torchCone) g._torchCone.visible = true;
       // The pool, the cone and the assigned spotlight all follow the ACTUAL
       // reflector axis (the world quaternion of the prop in his hand), so hand,
       // lens, air and landing stay welded through a search pose or a hit
       // reaction.
       const fg = g.flashlight.group;
       fg.updateWorldMatrix(true, false);
-      torchOrigin.copy(fg.userData.beamOrigin || { x: 0, y: 0, z: 0.32 });
+      torchOrigin.copy(fg.userData.beamOrigin || _defBeamOrigin);
       fg.localToWorld(torchOrigin);
       fg.getWorldQuaternion(torchQuaternion);
       torchDirection.set(0, 0, 1).applyQuaternion(torchQuaternion).normalize();
       const floorY = g.group ? g.group.position.y : 0;
+      // Stagger TB.cast for mid-range (20-55m) guards to every 3rd frame, caching g._torchLen
+      const doCast = !TB || d2 <= TORCH_MID_D2 || g._torchLen == null || ((_torchFrame + (g.id || i)) % 3 === 0);
       let h = null;
-      if (TB) h = TB.cast(torchOrigin.x, torchOrigin.y, torchOrigin.z,
-        torchDirection.x, torchDirection.y, torchDirection.z, TORCH_LEN, floorY, torchHit);
-      let reach = h && h.hit ? h.t : TORCH_LEN;
-      if (!TB && torchDirection.y < -0.035) reach = Math.max(1.8, Math.min(TORCH_LEN, (floorY + 0.05 - torchOrigin.y) / torchDirection.y));
+      let reach;
+      if (TB) {
+        if (doCast) {
+          h = TB.cast(torchOrigin.x, torchOrigin.y, torchOrigin.z,
+            torchDirection.x, torchDirection.y, torchDirection.z, TORCH_LEN, floorY, torchHit);
+          reach = h && h.hit ? h.t : TORCH_LEN;
+          g._torchLen = reach;
+          g._torchWall = !!(h && h.hit && h.wall);          // litByTorch: a wall ends the beam
+        } else {
+          reach = g._torchLen;
+        }
+      } else {
+        reach = TORCH_LEN;
+        if (torchDirection.y < -0.035) reach = Math.max(1.8, Math.min(TORCH_LEN, (floorY + 0.05 - torchOrigin.y) / torchDirection.y));
+        g._torchLen = reach;
+        g._torchWall = false;
+      }
       g._torchAim = g._torchAim || { x: 0, y: 0, z: 0 };
       g._torchOrigin = g._torchOrigin || { x: 0, y: 0, z: 0 };
       g._torchAim.x = torchOrigin.x + torchDirection.x * reach;
       g._torchAim.y = torchOrigin.y + torchDirection.y * reach;
       g._torchAim.z = torchOrigin.z + torchDirection.z * reach;
       g._torchOrigin.x = torchOrigin.x; g._torchOrigin.y = torchOrigin.y; g._torchOrigin.z = torchOrigin.z;
-      g._torchWall = !!(h && h.hit && h.wall);          // litByTorch: a wall ends the beam
       if (g._torchPool) {
         const pool = g._torchPool;
-        if (h && h.hit && h.t > 0.3) {
-          const cosI = TB.lay(pool, h, torchDirection.x, torchDirection.y, torchDirection.z, Math.max(0.3, h.t * 0.31));
-          const fall = 1 / (1 + (h.t / 6) * (h.t / 6));
-          pool.material.opacity = (0.05 + dark * 0.40) * fall * (0.5 + 0.5 * cosI);
-        } else if (!TB) {
+        if (TB) {
+          if (doCast) {
+            if (h && h.hit && h.t > 0.3) {
+              const cosI = TB.lay(pool, h, torchDirection.x, torchDirection.y, torchDirection.z, Math.max(0.3, h.t * 0.31));
+              const fall = 1 / (1 + (h.t / 6) * (h.t / 6));
+              pool.material.opacity = (0.05 + dark * 0.40) * fall * (0.5 + 0.5 * cosI);
+            } else pool.material.opacity = 0;         // pointed at open air: nothing to land on
+          }
+        } else {
           pool.position.set(g._torchAim.x, floorY + 0.05, g._torchAim.z);
           pool.scale.setScalar(2.9);
           pool.material.opacity = 0.08 + dark * 0.34;
-        } else pool.material.opacity = 0;         // pointed at open air: nothing to land on
+        }
       }
       if (g._torchCone) {
         // the air cone ends where the light lands (the prop's own scale divided out)
@@ -505,7 +546,7 @@
     if (!dyn.built) return;
     for (let i = 0; i < dyn.torch.length; i++) {
       const slot = dyn.torch[i], g = slot.guard;
-      if (!g || !g.flashlightOn || g.dead) { slot.light.visible = false; slot.light.intensity = 0; continue; }
+      if (!g || !g.flashlightOn || g.dead || !g._torchAim) { slot.light.visible = false; slot.light.intensity = 0; continue; }
       slot.light.visible = true;
       const origin = g._torchOrigin;
       slot.light.position.set(origin ? origin.x : g.group.position.x, origin ? origin.y : 1.45, origin ? origin.z : g.group.position.z);

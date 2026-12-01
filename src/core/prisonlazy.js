@@ -134,7 +134,7 @@
      30 km away that nobody on the islands can reach except through an
      arrest, which switches to the jail and builds it then (state.js setMode
      -> ensurePrison), exactly as a city-first page always has. */
-  const LAZY_START = { city: 1, archipelago: 1 };
+  const LAZY_START = { city: 1, archipelago: 1, survival: 1, sharksim: 1 };
   const EAGER = !(CBZ.game && LAZY_START[CBZ.game.mode]) || /[?&]prison=eager\b/.test(location.search);
   CBZ.prisonLazy = !EAGER;
   CBZ.definePrison = function (name, fn) {

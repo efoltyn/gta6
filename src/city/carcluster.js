@@ -97,7 +97,7 @@
 
   /* ---- THE PANEL -------------------------------------------------------- */
   let el = null, elSpeed = null, elUnit = null, elLimit = null, elLimitNum = null;
-  let elFuelFill = null, elFuelWrap = null, elGear = null;
+  let elFuelFill = null, elFuelWrap = null, elFuelRow = null, elFuelTag = null, elGear = null;
   let lastFP = "";
 
   function build() {
@@ -119,7 +119,11 @@
       "#cCluster.over #cLimit{animation:cLimPulse .62s ease-in-out infinite}",
       "@keyframes cLimPulse{0%,100%{box-shadow:0 2px 8px rgba(0,0,0,.5)}",
       "50%{box-shadow:0 0 0 6px rgba(207,43,43,.42),0 2px 8px rgba(0,0,0,.5)}}",
-      "#cFuel{margin-top:8px;width:118px;height:7px;border-radius:4px;margin-left:auto;",
+      "#cFuelRow{margin-top:7px;display:flex;justify-content:flex-end;align-items:center;gap:6px;font-size:10.5px;letter-spacing:.08em;opacity:.82}",
+      "#cCluster.lowfuel #cFuelRow{color:#ffb347;opacity:1;font-weight:700;animation:cFuelPulse .9s ease-in-out infinite}",
+      "#cCluster.dry #cFuelRow{color:#ff5454;opacity:1;font-weight:800;animation:cFuelPulse .55s ease-in-out infinite}",
+      "@keyframes cFuelPulse{0%,100%{opacity:1}50%{opacity:.45}}",
+      "#cFuel{margin-top:4px;width:136px;height:7px;border-radius:4px;margin-left:auto;",
       "background:rgba(255,255,255,.16);overflow:hidden}",
       "#cFuelF{height:100%;width:100%;background:#68c08a;transition:width .25s linear}",
       "#cCluster.lowfuel #cFuelF{background:#e0913c}",
@@ -142,6 +146,7 @@
         '<span id="cSpeed">0</span>' +
         '<span id="cSpeedU">MPH</span>' +
       "</div>" +
+      '<div id="cFuelRow"><span id="cFuelTag">FUEL</span></div>' +
       '<div id="cFuel"><div id="cFuelF"></div></div>';
     document.body.appendChild(el);
     elSpeed = el.querySelector("#cSpeed");
@@ -150,6 +155,8 @@
     elLimitNum = el.querySelector("#cLimitN");
     elFuelFill = el.querySelector("#cFuelF");
     elFuelWrap = el.querySelector("#cFuel");
+    elFuelRow = el.querySelector("#cFuelRow");
+    elFuelTag = el.querySelector("#cFuelTag");
     elGear = el.querySelector("#cGear");
     return el;
   }
@@ -211,8 +218,19 @@
     // the UNIT joins the fingerprint: switching mph↔kmh at runtime changes the
     // label and can leave the number identical, and a repaint gate that cannot
     // see the label would keep drawing the old one.
+    let fuelLabel = "";
+    if (f) {
+      const pct = Math.round(f.frac * 100);
+      let near = null;
+      if ((f.low || f.empty) && CBZ.nearestFuelStation && car.pos) {
+        near = CBZ.nearestFuelStation(car.pos.x, car.pos.z);
+      }
+      const dTxt = near ? (" · GAS " + Math.round(near.dist / 10) * 10 + "m") : "";
+      fuelLabel = f.empty ? ("OUT OF GAS" + dTxt) : f.low ? ("LOW FUEL " + pct + "%" + dTxt) : ("FUEL " + pct + "%");
+    }
+
     const fp = shown + "|" + limShown + "|" + (over ? 1 : 0) + "|" +
-               (f ? Math.round(f.frac * 60) : -1) + "|" + gearTxt + "|" + (handoff ? 1 : 0) +
+               (f ? Math.round(f.frac * 60) : -1) + "|" + fuelLabel + "|" + gearTxt + "|" + (handoff ? 1 : 0) +
                "|" + (read ? read.unit : (kmh ? "KM/H" : "MPH"));
     if (fp === lastFP) return;
     lastFP = fp;
@@ -227,11 +245,14 @@
 
     if (f) {
       elFuelWrap.style.display = "block";
+      if (elFuelRow) elFuelRow.style.display = "flex";
+      if (elFuelTag) elFuelTag.textContent = fuelLabel;
       elFuelFill.style.width = (f.frac * 100).toFixed(1) + "%";
       el.classList.toggle("lowfuel", !!f.low && !f.empty);
       el.classList.toggle("dry", !!f.empty);
     } else {
       elFuelWrap.style.display = "none";   // no fuel model loaded: draw no gauge
+      if (elFuelRow) elFuelRow.style.display = "none";
     }
   });
 

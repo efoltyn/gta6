@@ -886,7 +886,8 @@
       for (let i = 0; i < G.length; i++) { const a = G[i]; if (standingBody(a)) best = sweepBody(a, a.group.position, ox, oy, oz, dx, dy, dz, best, rad); }
       for (let i = 0; i < N.length; i++) { const a = N[i]; if (!a._crowd && standingBody(a)) best = sweepBody(a, a.group.position, ox, oy, oz, dx, dy, dz, best, rad); }
     } else if (mode === "city") {
-      const P = CBZ.cityPeds || [], C = CBZ.cityCops || [];
+      // (phone pool: the boom is a few metres long; the near list holds everybody it can reach)
+      const P = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [], C = CBZ.cityCops || [];
       for (let i = 0; i < P.length; i++) { const a = P[i]; if (!a.dead && !a.culled && !a.inCar && a.pos) best = sweepBody(a, a.pos, ox, oy, oz, dx, dy, dz, best, rad); }
       for (let i = 0; i < C.length; i++) { const a = C[i]; if (!a.dead && !a.inCar && a.pos) best = sweepBody(a, a.pos, ox, oy, oz, dx, dy, dz, best, rad); }
     }

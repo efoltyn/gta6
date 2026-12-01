@@ -204,18 +204,26 @@
      divided by the dome's tint — survival's env override multiplies the
      dome by material.color, so texel × tint must land exactly on the
      fog colour where sky meets ground. */
-  const SKY_W = 1024, SKY_H = 512, HORIZON_Y = SKY_H * 0.5; // v=0.5 = y-0 horizon
+  let SKY_W = CBZ.deviceClass === "phone" ? 512
+    : ((!CBZ.isMobileDevice && !CBZ.lowPowerGPU && (CBZ.qualityLevel || 0) >= 4) ? 2048 : 1024);
+  let SKY_H = SKY_W >> 1, HORIZON_Y = SKY_H * 0.5; // v=0.5 = y-0 horizon
   const skyCanvas = document.createElement("canvas");
   skyCanvas.width = SKY_W; skyCanvas.height = SKY_H;
   const skyCtx = skyCanvas.getContext("2d");
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  // THE DOME IS LIVE. It is repainted only when the light moves, and a still
-  // mid-morning (the title screen, a role being picked) moves nothing for
-  // minutes: core/texfree.js's sweep took that for a settled canvas, shrank
-  // it to 1x1 after 30 s, and the first repaint of the run (Play moves the
-  // camera and the fog) uploaded one pixel: the black sky at the start of a
-  // fresh page. Never swept.
-  if (CBZ.texKeep) CBZ.texKeep(skyTex);
+  function makeSkyTex() {
+    const t = new THREE.CanvasTexture(skyCanvas);
+    t.generateMipmaps = false;
+    t.minFilter = THREE.LinearFilter;
+    // THE DOME IS LIVE. It is repainted only when the light moves, and a still
+    // mid-morning (the title screen, a role being picked) moves nothing for
+    // minutes: core/texfree.js's sweep took that for a settled canvas, shrank
+    // it to 1x1 after 30 s, and the first repaint of the run (Play moves the
+    // camera and the fog) uploaded one pixel: the black sky at the start of a
+    // fresh page. Never swept.
+    if (CBZ.texKeep) CBZ.texKeep(t);
+    return t;
+  }
+  let skyTex = makeSkyTex();
   const dome = new THREE.Mesh(
     // 48x32 rather than 32x20: at altitude the horizon ramp compresses to a
     // few degrees (see hazeK below) and a 9°-tall latitude band was wide
@@ -230,7 +238,7 @@
     // mountain and building deterministically overwrites it afterward.
     new THREE.MeshBasicMaterial({
       map: skyTex, side: THREE.BackSide, fog: false,
-      depthWrite: false, depthTest: false,
+      depthWrite: false, depthTest: false, dithering: true,
     })
   );
   dome.renderOrder = -10000;
@@ -241,17 +249,23 @@
   // optional photo sky: assets/sky/day.jpg (equirect 2:1). Pre-downscaled
   // ONCE into an offscreen canvas so each repaint is a cheap blit, never a
   // 2048×1024 rescale. If the file is missing/broken we just stay procedural.
-  let photoLayer = null;
+  let photoLayer = null, photoImg = null;
+  function buildPhotoLayer(img) {
+    if (!img) return;
+    const pc = document.createElement("canvas");
+    pc.width = SKY_W; pc.height = Math.floor(SKY_H * 0.66); // upper sky only; fog band owns the rest
+    pc.getContext("2d").drawImage(img, 0, 0, img.width, img.height * 0.66, 0, 0, pc.width, pc.height);
+    if (photoLayer) { photoLayer.width = 1; photoLayer.height = 1; }
+    photoLayer = pc;
+    forcePaint = true;
+  }
   (function loadPhoto() {
     const img = new Image();
     img.onload = function () {
-      const pc = document.createElement("canvas");
-      pc.width = SKY_W; pc.height = Math.floor(SKY_H * 0.66); // upper sky only; fog band owns the rest
-      pc.getContext("2d").drawImage(img, 0, 0, img.width, img.height * 0.66, 0, 0, pc.width, pc.height);
-      photoLayer = pc;
-      forcePaint = true;
+      if (!CBZ.isMobileDevice) photoImg = img;
+      buildPhotoLayer(img);
     };
-    img.onerror = function () { photoLayer = null; };
+    img.onerror = function () { photoLayer = null; photoImg = null; };
     img.src = "assets/sky/day.jpg";
   })();
 
@@ -301,6 +315,7 @@
   let deckDark = null, deckLite = null, deckBuilt = false;
   let deckPatD = null, deckPatL = null;
   const DECK_XFORM = (typeof DOMMatrix !== "undefined");
+  const _deckMat = DECK_XFORM ? new DOMMatrix() : null;
 
   function buildDeck() {
     if (deckBuilt) return;
@@ -450,7 +465,9 @@
       if (zen < 0.01) continue;
       const sy = (y1 - y0) / dv;
       skyCtx.globalAlpha = alpha * zen;
-      pat.setTransform(new DOMMatrix([sx, 0, 0, sy, driftU, y0 - (v0 + driftV) * sy]));
+      _deckMat.a = sx; _deckMat.b = 0; _deckMat.c = 0; _deckMat.d = sy;
+      _deckMat.e = driftU * (SKY_W / 1024); _deckMat.f = y0 - (v0 + driftV) * sy;
+      pat.setTransform(_deckMat);
       skyCtx.fillRect(0, y0, SKY_W, y1 - y0);
     }
     skyCtx.globalAlpha = 1;
@@ -588,7 +605,7 @@
     // band should be. The 0.30 floor keeps ~5.5° of softness: a real
     // horizon from a jetliner is CRISP, never a hard cut, and a hard cut
     // here would read as exactly the painted band the owner banned.
-    const fadeTop = HORIZON_Y - (52 - 26 * frame.duskW) * (0.30 + 0.70 * frame.hazeK);
+    const fadeTop = HORIZON_Y - (52 - 26 * frame.duskW) * (SKY_H / 512) * (0.30 + 0.70 * frame.hazeK);
     // 1) multi-stop vertical gradient: zenith → mid → fog-horizon. The
     //    zenith keeps its own colour while only the low sky approaches the
     //    fog — the one thing a whole-dome tint could never do.
@@ -781,170 +798,143 @@
      code dormant makes missing-photo fallback work easy to revisit without
      putting mixed cloud styles on screen now. */
   const PROCEDURAL_CLOUDS = false;
-  /* ---------------- legacy box cloud pool ---------------------------
-     The old clouds were ~36 separate meshes (one draw call per puff) and
-     only covered the prison + survival island — the city had an empty
-     ceiling. Now every puff in every region is one instanced draw call,
-     and clusters drift/wrap over all three worlds. */
-  const PUFFS = [[0, 0, 0, 9], [6, -1, 1, 6], [-6, -1, -1, 7], [2, 2, 0, 5]];
-  const clusters = [];
-  function cloud(x, y, z, s, wrapMin, wrapMax) {
-    clusters.push({ x: x, y: y, z: z, s: s, min: wrapMin, max: wrapMax });
-  }
-  // prison / escape (origin) — same spots as always
-  cloud(-60, 70, -40, 1.4, -150, 150);
-  cloud(50, 80, 30, 1.8, -150, 150);
-  cloud(10, 75, 90, 1.2, -150, 150);
-  cloud(-30, 85, 70, 1.6, -150, 150);
-  // survival island
-  if (CBZ.SURV && CBZ.SURV.arena) {
-    const a = CBZ.SURV.arena;
-    cloud(a.cx - 55, 74, a.cz - 45, 1.6, a.cx - 150, a.cx + 150);
-    cloud(a.cx + 50, 84, a.cz + 35, 2.0, a.cx - 150, a.cx + 150);
-    cloud(a.cx + 15, 78, a.cz + 85, 1.3, a.cx - 150, a.cx + 150);
-    cloud(a.cx - 35, 88, a.cz + 55, 1.7, a.cx - 150, a.cx + 150);
-    cloud(a.cx + 65, 72, a.cz - 65, 1.5, a.cx - 150, a.cx + 150);
-  }
-  // THE CITY — wide drift wrap across the whole span (center ≈ z=-700)
-  const cc = (CBZ.CITY && CBZ.CITY.center) || { x: 0, z: -700 };
-  cloud(cc.x - 180, 76, cc.z + 120, 1.7, cc.x - 280, cc.x + 280);
-  cloud(cc.x + 40, 84, cc.z + 60, 2.1, cc.x - 280, cc.x + 280);
-  cloud(cc.x + 190, 72, cc.z, 1.5, cc.x - 280, cc.x + 280);
-  cloud(cc.x - 90, 88, cc.z - 60, 1.9, cc.x - 280, cc.x + 280);
-  cloud(cc.x + 120, 78, cc.z - 120, 1.6, cc.x - 280, cc.x + 280);
-  cloud(cc.x - 200, 82, cc.z, 1.4, cc.x - 280, cc.x + 280);
-  cloud(cc.x, 92, cc.z + 160, 1.8, cc.x - 280, cc.x + 280);
+  const _p = new THREE.Vector3(); // shared by sun/moon sprite placement below
+  let cloudMat = null, cloudInst = null, writeClouds = null;
+  let bcMat = null, bcInst = null, writeBillboardClouds = null;
+  if (PROCEDURAL_CLOUDS) {
+    /* ---------------- legacy box cloud pool ---------------------------
+       The old clouds were ~36 separate meshes (one draw call per puff) and
+       only covered the prison + survival island — the city had an empty
+       ceiling. Now every puff in every region is one instanced draw call,
+       and clusters drift/wrap over all three worlds. */
+    const PUFFS = [[0, 0, 0, 9], [6, -1, 1, 6], [-6, -1, -1, 7], [2, 2, 0, 5]];
+    const clusters = [];
+    function cloud(x, y, z, s, wrapMin, wrapMax) {
+      clusters.push({ x: x, y: y, z: z, s: s, min: wrapMin, max: wrapMax });
+    }
+    // prison / escape (origin) — same spots as always
+    cloud(-60, 70, -40, 1.4, -150, 150);
+    cloud(50, 80, 30, 1.8, -150, 150);
+    cloud(10, 75, 90, 1.2, -150, 150);
+    cloud(-30, 85, 70, 1.6, -150, 150);
+    // survival island
+    if (CBZ.SURV && CBZ.SURV.arena) {
+      const a = CBZ.SURV.arena;
+      cloud(a.cx - 55, 74, a.cz - 45, 1.6, a.cx - 150, a.cx + 150);
+      cloud(a.cx + 50, 84, a.cz + 35, 2.0, a.cx - 150, a.cx + 150);
+      cloud(a.cx + 15, 78, a.cz + 85, 1.3, a.cx - 150, a.cx + 150);
+      cloud(a.cx - 35, 88, a.cz + 55, 1.7, a.cx - 150, a.cx + 150);
+      cloud(a.cx + 65, 72, a.cz - 65, 1.5, a.cx - 150, a.cx + 150);
+    }
+    // THE CITY — wide drift wrap across the whole span (center ≈ z=-700)
+    const cc = (CBZ.CITY && CBZ.CITY.center) || { x: 0, z: -700 };
+    cloud(cc.x - 180, 76, cc.z + 120, 1.7, cc.x - 280, cc.x + 280);
+    cloud(cc.x + 40, 84, cc.z + 60, 2.1, cc.x - 280, cc.x + 280);
+    cloud(cc.x + 190, 72, cc.z, 1.5, cc.x - 280, cc.x + 280);
+    cloud(cc.x - 90, 88, cc.z - 60, 1.9, cc.x - 280, cc.x + 280);
+    cloud(cc.x + 120, 78, cc.z - 120, 1.6, cc.x - 280, cc.x + 280);
+    cloud(cc.x - 200, 82, cc.z, 1.4, cc.x - 280, cc.x + 280);
+    cloud(cc.x, 92, cc.z + 160, 1.8, cc.x - 280, cc.x + 280);
 
-  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
-  const cloudInst = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1, 0.6, 1), cloudMat, clusters.length * PUFFS.length
-  );
-  cloudInst.name = "procedural-box-clouds";
-  cloudInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  cloudInst.frustumCulled = false; // clusters span all three worlds
-  if (PROCEDURAL_CLOUDS) scene.add(cloudInst); // world-anchored — NOT on the camera rig
+    cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false });
+    cloudInst = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 0.6, 1), cloudMat, clusters.length * PUFFS.length
+    );
+    cloudInst.name = "procedural-box-clouds";
+    cloudInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    cloudInst.frustumCulled = false; // clusters span all three worlds
+    scene.add(cloudInst); // world-anchored — NOT on the camera rig
 
-  const _m = new THREE.Matrix4(), _p = new THREE.Vector3(),
-        _q = new THREE.Quaternion(), _s = new THREE.Vector3();
-  function writeClouds(dt) {
-    for (let i = 0; i < clusters.length; i++) {
-      const cl = clusters[i];
-      cl.x += dt * 0.8;
-      if (cl.x > cl.max) cl.x = cl.min;
-      for (let p = 0; p < PUFFS.length; p++) {
-        const pf = PUFFS[p];
-        _p.set(cl.x + pf[0] * cl.s, cl.y + pf[1] * cl.s, cl.z + pf[2] * cl.s);
-        _s.setScalar(pf[3] * cl.s);
-        _m.compose(_p, _q, _s);
-        cloudInst.setMatrixAt(i * PUFFS.length + p, _m);
+    const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+    writeClouds = function (dt) {
+      for (let i = 0; i < clusters.length; i++) {
+        const cl = clusters[i];
+        cl.x += dt * 0.8;
+        if (cl.x > cl.max) cl.x = cl.min;
+        for (let p = 0; p < PUFFS.length; p++) {
+          const pf = PUFFS[p];
+          _p.set(cl.x + pf[0] * cl.s, cl.y + pf[1] * cl.s, cl.z + pf[2] * cl.s);
+          _s.setScalar(pf[3] * cl.s);
+          _m.compose(_p, _q, _s);
+          cloudInst.setMatrixAt(i * PUFFS.length + p, _m);
+        }
       }
+      cloudInst.instanceMatrix.needsUpdate = true;
+    };
+    writeClouds(0);
+
+    /* ---------------- 5b. billboard cloud layer (Technique 1) --------- */
+    const BCLOUD_N = 26;
+    const BCLOUD_RADIUS = 340;
+    const BCLOUD_Y_MIN = 100, BCLOUD_Y_MAX = 150;
+    const BCLOUD_DRIFT = 1.1;
+
+    function billboardCloudTex() {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 64;
+      const cx = cv.getContext("2d");
+      const grd = cx.createRadialGradient(32, 32, 2, 32, 32, 30);
+      grd.addColorStop(0, "rgba(255,255,255,0.85)");
+      grd.addColorStop(0.5, "rgba(255,255,255,0.4)");
+      grd.addColorStop(1, "rgba(255,255,255,0)");
+      cx.fillStyle = grd; cx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(cv);
     }
-    cloudInst.instanceMatrix.needsUpdate = true;
-  }
-  if (PROCEDURAL_CLOUDS) writeClouds(0);
 
-  /* ---------------- 5b. billboard cloud layer (Technique 1) ---------
-     mrdoob's classic clouds example merged a pile of plane meshes into
-     ONE static BufferGeometry with GeometryUtils.merge (deprecated/gone
-     in r128) so puffs the camera could fly past were still just flat
-     paper cutouts baked at world-fixed spots. We want the OPPOSITE of
-     world-fixed here: a thin high layer that always reads as "clouds
-     drifting overhead ahead of you" no matter which of the three worlds
-     (or how far you've walked in the city) you're in — so instead of a
-     merge we use ONE InstancedMesh (same draw-call win the merge was
-     going for, just the r128-idiomatic instanced form) of small soft-
-     edged billboard planes, RECYCLED AROUND THE CAMERA exactly like
-     weather.js's rain pool: a fixed-size ring of puffs seeded on a disc
-     around the player, each one silently re-seeded to a fresh spot once
-     it drifts far enough away that recycling it is invisible. That's
-     the only way a bounded instance count can cover unbounded player
-     travel across escape/survival/city without ever thinning out or
-     needing per-region authoring (the section above, which stays as-is
-     for the low "always visible in the distance" skyline puffs).
-     Texture: one shared runtime radial-gradient CanvasTexture (same
-     canvas-blob-of-alpha approach city/blobshadows.js uses for ground
-     contact shadows, just white-on-transparent instead of black) — no
-     asset dependency, one canvas, one texture, one material, one mesh. */
-  const BCLOUD_N = 26;              // pooled billboard count (small: this is a THIN high layer, not full overcast)
-  const BCLOUD_RADIUS = 340;        // disc radius around the camera puffs are scattered/recycled within
-  const BCLOUD_Y_MIN = 100, BCLOUD_Y_MAX = 150; // altitude band, above the box-puff clusters (72-92)
-  const BCLOUD_DRIFT = 1.1;         // units/sec — same order of magnitude as the box clusters' 0.8
+    let _bcSeed = 91771;
+    function bcRng() { _bcSeed = (_bcSeed * 1103515245 + 12345) & 0x7fffffff; return _bcSeed / 0x7fffffff; }
 
-  function billboardCloudTex() {
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 64;
-    const cx = cv.getContext("2d");
-    const grd = cx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grd.addColorStop(0, "rgba(255,255,255,0.85)");
-    grd.addColorStop(0.5, "rgba(255,255,255,0.4)");
-    grd.addColorStop(1, "rgba(255,255,255,0)");
-    cx.fillStyle = grd; cx.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(cv);
-  }
+    const bcTex = billboardCloudTex();
+    bcMat = new THREE.MeshBasicMaterial({
+      map: bcTex, color: 0xffffff, transparent: true, depthWrite: false,
+      fog: true, side: THREE.DoubleSide,
+    });
+    const bcGeo = new THREE.PlaneGeometry(1, 1);
+    bcInst = new THREE.InstancedMesh(bcGeo, bcMat, BCLOUD_N);
+    bcInst.name = "procedural-billboard-clouds";
+    bcInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    bcInst.frustumCulled = false;
+    bcInst.renderOrder = -3;
+    scene.add(bcInst);
 
-  // seeded LCG (never Math.random — matches weather.js / every other
-  // system's determinism rule) so the puff layout is stable session to
-  // session instead of reshuffling on every reload.
-  let _bcSeed = 91771;
-  function bcRng() { _bcSeed = (_bcSeed * 1103515245 + 12345) & 0x7fffffff; return _bcSeed / 0x7fffffff; }
-
-  const bcTex = billboardCloudTex();
-  const bcMat = new THREE.MeshBasicMaterial({
-    map: bcTex, color: 0xffffff, transparent: true, depthWrite: false,
-    fog: true, side: THREE.DoubleSide,
-  });
-  const bcGeo = new THREE.PlaneGeometry(1, 1);
-  const bcInst = new THREE.InstancedMesh(bcGeo, bcMat, BCLOUD_N);
-  bcInst.name = "procedural-billboard-clouds";
-  bcInst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  bcInst.frustumCulled = false; // camera-relative pool — never off-screen-culled away wrongly
-  bcInst.renderOrder = -3;      // behind sun/moon/halo sprites, in front of the dome
-  if (PROCEDURAL_CLOUDS) scene.add(bcInst); // world-space, NOT parented to the camera rig
-
-  // per-puff scratch (positions/scale only — no per-instance rotation
-  // state needed since ALL puffs share one camera-facing quaternion,
-  // written once per frame below, exactly like a billboard particle pool)
-  const bcPos = new Float32Array(BCLOUD_N * 3);
-  const bcScale = new Float32Array(BCLOUD_N);
-  function bcSeed(i, cx, cz, anywhere) {
-    const a = bcRng() * Math.PI * 2;
-    const r = (anywhere ? Math.sqrt(bcRng()) : (0.55 + bcRng() * 0.45)) * BCLOUD_RADIUS;
-    const o = i * 3;
-    bcPos[o] = cx + Math.cos(a) * r;
-    bcPos[o + 1] = BCLOUD_Y_MIN + bcRng() * (BCLOUD_Y_MAX - BCLOUD_Y_MIN);
-    bcPos[o + 2] = cz + Math.sin(a) * r;
-    bcScale[i] = 55 + bcRng() * 70;
-  }
-  (function seedAll() {
-    const cx = CBZ.camera.position.x, cz = CBZ.camera.position.z;
-    for (let i = 0; i < BCLOUD_N; i++) bcSeed(i, cx, cz, true);
-  })();
-
-  const _bcM = new THREE.Matrix4(), _bcP = new THREE.Vector3(), _bcS = new THREE.Vector3();
-  const _bcQ = new THREE.Quaternion();
-  const BCLOUD_R2 = (BCLOUD_RADIUS + 40) * (BCLOUD_RADIUS + 40); // recycle band (a little past the seed radius, like rain's r2 hysteresis)
-  function writeBillboardClouds(dt) {
-    const cx = CBZ.camera.position.x, cz = CBZ.camera.position.z;
-    _bcQ.copy(CBZ.camera.quaternion); // one shared billboard facing for every instance this frame
-    // gentle uniform drift (wind reads as "the whole layer creeping one way"
-    // rather than each puff wandering independently — cheap and looks right
-    // at this altitude/scale) + camera-relative recycling, same shape as
-    // weather.js's rain-drop recycle: past the ring → reseed "ahead of you".
-    const driftX = BCLOUD_DRIFT, driftZ = BCLOUD_DRIFT * 0.35;
-    for (let i = 0; i < BCLOUD_N; i++) {
+    const bcPos = new Float32Array(BCLOUD_N * 3);
+    const bcScale = new Float32Array(BCLOUD_N);
+    function bcSeed(i, cx, cz, anywhere) {
+      const a = bcRng() * Math.PI * 2;
+      const r = (anywhere ? Math.sqrt(bcRng()) : (0.55 + bcRng() * 0.45)) * BCLOUD_RADIUS;
       const o = i * 3;
-      bcPos[o] += driftX * dt;
-      bcPos[o + 2] += driftZ * dt;
-      const dx = bcPos[o] - cx, dz = bcPos[o + 2] - cz;
-      if (dx * dx + dz * dz > BCLOUD_R2) bcSeed(i, cx, cz, false);
-      _bcP.set(bcPos[o], bcPos[o + 1], bcPos[o + 2]);
-      _bcS.setScalar(bcScale[i]);
-      _bcM.compose(_bcP, _bcQ, _bcS);
-      bcInst.setMatrixAt(i, _bcM);
+      bcPos[o] = cx + Math.cos(a) * r;
+      bcPos[o + 1] = BCLOUD_Y_MIN + bcRng() * (BCLOUD_Y_MAX - BCLOUD_Y_MIN);
+      bcPos[o + 2] = cz + Math.sin(a) * r;
+      bcScale[i] = 55 + bcRng() * 70;
     }
-    bcInst.instanceMatrix.needsUpdate = true;
+    (function seedAll() {
+      const cx = CBZ.camera.position.x, cz = CBZ.camera.position.z;
+      for (let i = 0; i < BCLOUD_N; i++) bcSeed(i, cx, cz, true);
+    })();
+
+    const _bcM = new THREE.Matrix4(), _bcP = new THREE.Vector3(), _bcS = new THREE.Vector3();
+    const _bcQ = new THREE.Quaternion();
+    const BCLOUD_R2 = (BCLOUD_RADIUS + 40) * (BCLOUD_RADIUS + 40);
+    writeBillboardClouds = function (dt) {
+      const cx = CBZ.camera.position.x, cz = CBZ.camera.position.z;
+      _bcQ.copy(CBZ.camera.quaternion);
+      const driftX = BCLOUD_DRIFT, driftZ = BCLOUD_DRIFT * 0.35;
+      for (let i = 0; i < BCLOUD_N; i++) {
+        const o = i * 3;
+        bcPos[o] += driftX * dt;
+        bcPos[o + 2] += driftZ * dt;
+        const dx = bcPos[o] - cx, dz = bcPos[o + 2] - cz;
+        if (dx * dx + dz * dz > BCLOUD_R2) bcSeed(i, cx, cz, false);
+        _bcP.set(bcPos[o], bcPos[o + 1], bcPos[o + 2]);
+        _bcS.setScalar(bcScale[i]);
+        _bcM.compose(_bcP, _bcQ, _bcS);
+        bcInst.setMatrixAt(i, _bcM);
+      }
+      bcInst.instanceMatrix.needsUpdate = true;
+    };
+    writeBillboardClouds(0);
   }
-  if (PROCEDURAL_CLOUDS) writeBillboardClouds(0);
 
   /* ---------------- per-frame sync ----------------------------------
      Runs at order 99 — AFTER daynight (@2), weather's fog lerp (@90),
@@ -1173,7 +1163,8 @@
       // of a 1024 px / 360° canvas is 0.4°, i.e. a repaint about every half
       // second at storm wind speeds — motion, well under the 10 Hz ceiling.
       (frame.stormK > 0.02 && Math.abs(frame.stormU - lastStormU) > 1.2);
-    if (forcePaint || (CBZ.now - lastPaintAt > 100 && (moved(fog, lastFog) || moved(tint, lastTint) || palMoved))) {
+    const paintGap = (CBZ.isMobileDevice && frame.stormK > 0.02) ? 400 : 100;
+    if (forcePaint || (CBZ.now - lastPaintAt > paintGap && (moved(fog, lastFog) || moved(tint, lastTint) || palMoved))) {
       paintSky(fog, tint);
       lastFog.copy(fog); lastTint.copy(tint);
       lastKDay = kDay; lastGlowK = frame.glowK; lastGlowU = frame.glowU; lastPhotoK = frame.photoK;
@@ -1275,6 +1266,30 @@
   }
 
   CBZ.onAlways(99, skyFrame);
+
+  // Desktop Tier 4 upgrades the sky dome canvas to 2048x1024 for crisp zenith &
+  // horizon photography; lower tiers / tablet stay 1024x512, phone stays 512x256.
+  function syncSkyRes(level) {
+    if (CBZ.isMobileDevice) return;
+    const wantW = (!CBZ.lowPowerGPU && level >= 4) ? 2048 : 1024;
+    if (wantW === SKY_W) return;
+    SKY_W = wantW;
+    SKY_H = wantW >> 1;
+    HORIZON_Y = SKY_H * 0.5;
+    skyCanvas.width = SKY_W;
+    skyCanvas.height = SKY_H;
+    if (deckCv) { deckCv.width = 1; deckCv.height = 1; deckCv = null; deckCx2 = null; }
+    if (maskCv) { maskCv.width = 1; maskCv.height = 1; maskCv = null; maskCx = null; }
+    const oldTex = skyTex;
+    skyTex = makeSkyTex();
+    dome.material.map = skyTex;
+    dome.material.needsUpdate = true;
+    if (oldTex) oldTex.dispose();
+    if (photoImg) buildPhotoLayer(photoImg);
+    forcePaint = true;
+  }
+  if (CBZ.onQualityChange) CBZ.onQualityChange(syncSkyRes);
+  else (CBZ._pendingQualityListeners = CBZ._pendingQualityListeners || []).push(syncSkyRes);
 
   /* ---------------- the seam: CBZ.skySync() --------------------------
      Frozen-loop tools (tools/visual-compare.mjs presets stub out

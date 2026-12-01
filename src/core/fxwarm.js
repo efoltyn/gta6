@@ -53,19 +53,31 @@
   const LAZY = !!THREE.CBZ_LAZY_PROGRAMS;
 
   let warmed = "";                 // mode we last compiled for ("" = never)
+  let warmMobileKey = "", warmMobileFrames = 0;
   CBZ.onAlways(1.2, function () {
     const g = CBZ.game;
     if (!g || g.state !== "playing") return;
     const key = g.mode || "?";
     if (key === warmed) return;
-    warmed = key;                  // one attempt per mode entry, success or not
     /* A PAGE THAT IS NOT DRAWING HAS NOTHING TO PRE-COMPILE (?cfg_RENDER_FRAMES=0,
        tools only): every program would be dead work, minutes of it on a
        software rasterizer. */
-    if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) return;
+    if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) { warmed = key; return; }
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera;
-    if (!r || typeof r.compile !== "function" || !sc || !cam) return;
-    lastReport = queue(sc, { depth: true });
+    if (!r || typeof r.compile !== "function" || !sc || !cam) { warmed = key; return; }
+    // On mobile, throttle play-start shader prewarm to 6 programs/frame so
+    // Frame 1 never triggers a synchronous full-scene Metal pipeline spike.
+    if (CBZ.isMobileDevice) {
+      if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
+      const rep = queue(sc, { depth: true, limit: 6 });
+      lastReport = rep;
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 120) {
+        warmed = key; warmMobileFrames = 0;
+      }
+      return;
+    }
+    warmed = key;                  // one attempt per mode entry, success or not
+    lastReport = queue(sc, { depth: true, async: typeof r.compileAsync === "function" });
   });
 
   // ---- the walker ---------------------------------------------------------
@@ -316,14 +328,33 @@
     rep.badMaterials = bad;
     rep.programsBefore = (r.info && r.info.programs && r.info.programs.length) || 0;
     if (reps.length) {
-      STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
-      STAND_IN._lights = lights; STAND_IN._objs = reps;
       // opts.target: compile for a render target (a render-to-texture pass keys
       // its programs on the target's encoding, e.g. the cctv feed)
       const tgt = opts && opts.target, prevT = tgt ? r.getRenderTarget() : null;
-      try { if (tgt) r.setRenderTarget(tgt); compileFrom(r, cam, reps, rep); }
-      finally { if (tgt) r.setRenderTarget(prevT); }
-      STAND_IN._lights = null; STAND_IN._objs = null;
+      if (!CBZ.isMobileDevice && opts && opts.async && !tgt && typeof r.compileAsync === "function") {
+        // Use a dedicated stand-in scene for compileAsync so concurrent/later
+        // queue calls never clobber its _lights/_objs while polling readiness.
+        const asyncStandIn = {
+          isScene: true, fog: sc.fog, environment: sc.environment, background: sc.background, overrideMaterial: null,
+          _lights: lights.slice(), _objs: reps.slice(),
+          traverseVisible: function (cb) { const l = this._lights; for (let i = 0; i < l.length; i++) cb(l[i]); },
+          traverse: function (cb) { const o = this._objs; for (let i = 0; i < o.length; i++) cb(o[i]); },
+        };
+        try {
+          Promise.resolve(r.compileAsync(asyncStandIn, cam)).catch(function () {});
+        } catch (e) {
+          STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
+          STAND_IN._lights = lights; STAND_IN._objs = reps;
+          compileFrom(r, cam, reps, rep);
+          STAND_IN._lights = null; STAND_IN._objs = null;
+        }
+      } else {
+        STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
+        STAND_IN._lights = lights; STAND_IN._objs = reps;
+        try { if (tgt) r.setRenderTarget(tgt); compileFrom(r, cam, reps, rep); }
+        finally { if (tgt) r.setRenderTarget(prevT); }
+        STAND_IN._lights = null; STAND_IN._objs = null;
+      }
     }
     if (casters && casters.length) { rep.depth = casters.length; queueDepth(r, cam, casters, lights); }
     // push the queued compile/link commands to the GPU process NOW; left in
@@ -539,7 +570,9 @@
     if (!LAZY) return null;
     if (CBZ.CONFIG && CBZ.CONFIG.RENDER_FRAMES === false) return null;
     if (!CBZ.scene) return null;
-    return queue(CBZ.scene, { depth: true });
+    if (CBZ.isMobileDevice) return queue(CBZ.scene, { depth: true, limit: 6 });
+    const r = CBZ.renderer;
+    return queue(CBZ.scene, { depth: true, async: !!(r && typeof r.compileAsync === "function") });
   };
 
   /* THE CAR-ENTRY SET. Getting into a car compiled ~14 programs in its first

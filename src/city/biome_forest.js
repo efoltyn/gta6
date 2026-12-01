@@ -97,7 +97,19 @@
     if (city.roads) {
       city.roads.push({ x: _cwCX, z: (CW_MINZ + CW_MAXZ) / 2, vertical: true, len: CW_MAXZ - CW_MINZ, district: "highway", w: 24, lanesPerDir: 2, laneW: 3.6 });
     }
+    // Register biome edge blend eagerly (data-only in continent mode) so the
+    // continent plate stays identical even when Redhollow 3D geometry streams.
+    if (CBZ.makeBiomeEdgeRing) {
+      CBZ.makeBiomeEdgeRing(root, {
+        cx: CX, cz: CZ, hx: HX + 8, hz: HZ + 8, feather: 20, segments: 18,
+        spread: { west: 600 * FSC, east: 90 * FSC, north: 320 * FSC, south: 280 * FSC },
+        sources: (CBZ.worldPlan && CBZ.worldPlan.lobes && CBZ.worldPlan.lobes.forest) || null,
+        inner: 0x4b6338, outer: 0x45684e, featherNorm: 0.22,
+        y: 0.008, seed: 0x0f02e57, owner: "forest",
+      });
+    }
 
+    const buildForest3D = function () {
     // ================================================================
     //  GROUND — mossy forest floor (one big plane, slightly above the
     //  sea/ground so it reads as its own terrain).
@@ -170,25 +182,7 @@
 
     // Duff variation is already baked into the heightfield vertex colours.
     // The former ten coplanar circles were redundant and flickered from air.
-
-    // Only draw the feather OUTSIDE the forest floor. A second, larger full
-    // plane looked like a hard rectangular map layer from the air.
-    if (CBZ.makeBiomeEdgeRing) {
-      CBZ.makeBiomeEdgeRing(root, {
-        cx: CX, cz: CZ, hx: HX + 8, hz: HZ + 8, feather: 20, segments: 18,
-        // Redhollow can grow mostly west into open country and feather into
-        // the alpine foothills north/east without swallowing their core.
-        // Rides the footprint scale: with BIOME_ORGANIC_EDGES on this field IS
-        // the woods' functional edge outside the rect, so an absolute spread
-        // would shrink in proportion every time the forest grew.
-        spread: { west: 600 * FSC, east: 90 * FSC, north: 320 * FSC, south: 280 * FSC },
-        // the woods' real extent is the world plan's forest country (the wet
-        // north-west and the range's north slope); Redhollow is its heart
-        sources: (CBZ.worldPlan && CBZ.worldPlan.lobes && CBZ.worldPlan.lobes.forest) || null,
-        inner: 0x4b6338, outer: 0x45684e, featherNorm: 0.22,
-        y: 0.008, seed: 0x0f02e57, owner: "forest",
-      });
-    }
+    // (makeBiomeEdgeRing registered eagerly above so continent blends stay intact)
 
     // ================================================================
     //  CAUSEWAY — dirt logging road deck (drive the bridge to the woods).
@@ -1321,15 +1315,32 @@
       // through (this used to be one 8 x 8 m box, an invisible slab between legs)
       CBZ.colliders.push({ minX: twX + o[0] - legR, maxX: twX + o[0] + legR, minZ: twZ + o[1] - legR, maxZ: twZ + o[1] + legR, y0: 0, y1: twH, ref: leg });
     });
-    // deck
+    // deck + perimeter catwalk railing + diagonal X-bracing between legs
     const deckHalf = 4.25;
     const deck = new THREE.Mesh(CBZ.boxGeom(8.5, 0.4, 8.5), towerWoodB);
     deck.position.set(twX, twH, twZ); deck.castShadow = true; deck.receiveShadow = true; root.add(deck);
-    // cabin shell on top (open-front lookout)
-    const tcab = new THREE.Mesh(CBZ.boxGeom(7, 3, 7), towerWoodA);
-    tcab.position.set(twX, twH + 1.7, twZ); tcab.castShadow = true; root.add(tcab);
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(6, 2.4, 4), mat(0x3a2c1a));
-    roof.rotation.y = Math.PI / 4; roof.position.set(twX, twH + 4.4, twZ); roof.castShadow = true; root.add(roof);
+    for (const s of [-1, 1]) {
+      const railX = new THREE.Mesh(CBZ.boxGeom(8.4, 0.12, 0.12), towerWoodB);
+      railX.position.set(twX, twH + 1.1, twZ + s * 4.15); root.add(railX);
+      const railZ = new THREE.Mesh(CBZ.boxGeom(0.12, 0.12, 8.4), towerWoodB);
+      railZ.position.set(twX + s * 4.15, twH + 1.1, twZ); root.add(railZ);
+      // mid-height horizontal tie beam
+      const tieX = new THREE.Mesh(CBZ.boxGeom(6.2, 0.24, 0.24), towerWoodB);
+      tieX.position.set(twX, twH * 0.5, twZ + s * 3); root.add(tieX);
+      const tieZ = new THREE.Mesh(CBZ.boxGeom(0.24, 0.24, 6.2), towerWoodB);
+      tieZ.position.set(twX + s * 3, twH * 0.5, twZ); root.add(tieZ);
+    }
+    // cabin shell with wrap-around dark lookout glazing + overhanging hipped roof
+    const tcab = new THREE.Mesh(CBZ.boxGeom(6.8, 1.35, 6.8), towerWoodA);
+    tcab.position.set(twX, twH + 0.88, twZ); tcab.castShadow = true; root.add(tcab);
+    const tglass = new THREE.Mesh(CBZ.boxGeom(6.6, 1.45, 6.6), new THREE.MeshStandardMaterial({ color: 0x1d3444, roughness: 0.18, metalness: 0.55 }));
+    tglass.position.set(twX, twH + 2.25, twZ); root.add(tglass);
+    for (const cx of [-3.35, 3.35]) for (const cz of [-3.35, 3.35]) {
+      const post = new THREE.Mesh(CBZ.boxGeom(0.22, 1.6, 0.22), towerWoodB);
+      post.position.set(twX + cx, twH + 2.3, twZ + cz); root.add(post);
+    }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(6.3, 2.3, 4), mat(0x3a2c1a));
+    roof.rotation.y = Math.PI / 4; roof.position.set(twX, twH + 4.15, twZ); roof.castShadow = true; root.add(roof);
     // (no caption floating over the lookout's roof: the tower is the landmark)
 
     // ---- THE CLIMB: a switchback stair up the +x face, TWO LANES.
@@ -1441,13 +1452,19 @@
     // ================================================================
     const campX = CX - 140, campZ = CZ + 100;
     function tent(x, z, col) {
+      // Pitched ridge A-frame camp tent with timber ridge pole & dark doorway flap
       const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.ConeGeometry(2.4, 2.6, 4), mat(col));
-      body.rotation.y = Math.PI / 4; body.position.y = 1.3; body.castShadow = true;
+      const bodyGeo = new THREE.CylinderGeometry(1.55, 1.55, 3.0, 3, 1, false, Math.PI / 2);
+      bodyGeo.rotateZ(Math.PI / 2);
+      bodyGeo.scale(1, 0.92, 1);
+      const body = new THREE.Mesh(bodyGeo, mat(col));
+      body.position.y = 0.72; body.castShadow = true;
       g.add(body);
+      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.25, 6), towerWoodB);
+      ridge.rotation.z = Math.PI / 2; ridge.position.y = 2.08; g.add(ridge);
+      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.35), mat(0x16191e));
+      door.rotation.y = Math.PI / 2; door.position.set(1.51, 0.68, 0); g.add(door);
       g.position.set(x, 0, z); g.rotation.y = rng() * 6.28; root.add(g);
-      // a 4.8 m tent is a solid you walk around (measured: the pyramid's own
-      // square base at the group's yaw, 0..2.6 m)
       if (CBZ.solidFromMesh) CBZ.solidFromMesh(body, { noCam: true, ref: null, tag: "forest-tent" });
     }
     tent(campX - 5, campZ - 3, 0xb5532e);
@@ -1562,6 +1579,7 @@
       // between runs of the SAME seed. Fixed to reuse the same closure-
       // captured rng so wander is deterministic like everything else here.
       CBZ.onUpdate(46.3, function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!dt || dt > 0.5) dt = 0.05;           // clamp pauses / first frame
         for (let i = 0; i < deer.length; i++) {
           const d = deer[i];
@@ -1581,6 +1599,18 @@
           if (CBZ.faceAnimalHeading) CBZ.faceAnimalHeading(d.g, d.heading); else d.g.rotation.y = -d.heading;
         }
       });
+    }
+    };
+
+    if (CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+      const fJob = CBZ.sliceAt(
+        { minX: MINX - 80, maxX: MAXX + 80, minZ: MINZ - 80, maxZ: Math.max(MAXZ, CW_MAXZ) + 80 },
+        buildForest3D,
+        { name: "biome_forest 3D" }
+      );
+      if (fJob) fJob.noFree = true;
+    } else {
+      buildForest3D();
     }
   }, 32);
 })();

@@ -131,7 +131,7 @@
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     const M = self.__cbzGLAttr, K = M && gl && M.get(gl), b = K && K.get(attr);
     if (!b || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return null;
-    return { gl: gl, buf: b.buffer };
+    return { gl: gl, buf: b.buffer, type: b.type };
   }
   /* READ A GPU-ONLY GEOMETRY BACK (WebGL2), so it can leave the GPU and
      come back: core/farcull.js evicts a far merged mesh by reading its
@@ -142,7 +142,7 @@
     const M = self.__cbzGLAttr, K = M && M.get(gl), b = K && K.get(attr);
     if (!b || !b.buffer) return false;
     const n = attr.count * attr.itemSize;
-    const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
+    const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return false;
     const dst = new T(n);
     gl.bindBuffer(gl.COPY_READ_BUFFER, b.buffer);
@@ -155,7 +155,21 @@
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) return false;
     try {
-      for (const k in g.attributes) { const a = g.attributes[k]; if (a && !a.array && !a._cbzQ && !a._cbzQn && !readBack(a, gl)) return false; }
+      for (const k in g.attributes) {
+        const a = g.attributes[k];
+        if (a && !a.array && !a._cbzQ && !a._cbzQn) {
+          if (!readBack(a, gl)) return false;
+          // Quantized normalized Int16 positions live in [-1, 1] local space;
+          // de-normalize to Float32 so raw-array readers (city/collapse.js viewOf)
+          // AND getX() readers both see identical [-1, 1] floats.
+          if (k === "position" && a.normalized && a.array instanceof Int16Array) {
+            const q = a.array, f = new Float32Array(q.length);
+            for (let i = 0; i < q.length; i++) f[i] = q[i] / 32767;
+            a.array = f;
+            a._normalizationScale = 1;
+          }
+        }
+      }
       if (g.index && !g.index.array && !readBack(g.index, gl)) return false;
     } catch (e) { return false; }
     return true;
@@ -189,7 +203,7 @@
   function goRead(a) {
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
     if (!b || !b.buffer) return null;
-    const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
+    const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
     if (!T) return null;
     const t0 = performance.now();
     const dst = new T(a.count * a.itemSize);
@@ -211,7 +225,7 @@
       this._cbzSeen = GO.tick;
       return v;
     },
-    set: function (v) { this._cbzArr = v; this._cbzGone = false; if (v) GO.live.add(this); },
+    set: function (v) { this._cbzArr = v; this._cbzGone = !v; if (v) GO.live.add(this); else GO.live.delete(this); },
   };
   function goDrop(a) {
     const gl = goGL(), K = gl && self.__cbzGLAttr.get(gl), b = K && K.get(a);
@@ -230,7 +244,7 @@
     if (!g || !g.attributes || !goGL()) return 0;
     let n = 0;
     for (const k of names) {
-      const a = g.attributes[k];
+      const a = k === "index" ? g.index : g.attributes[k];
       if (!a || a.isInterleavedBufferAttribute || a.isInstancedBufferAttribute || a._cbzGO || !a.array || a.usage !== 35044) continue;
       a._cbzGO = true;
       const arr = a.array;
@@ -275,7 +289,7 @@
     const add = function (a) {
       if (!a || a.array || a._cbzQ || a._cbzQn) return true;
       const b = K && K.get(a); if (!b || !b.buffer) return false;
-      const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
+      const T = b.type === 5126 ? Float32Array : b.type === 5125 ? Uint32Array : b.type === 5123 || b.type === 5131 ? Uint16Array : b.type === 5121 ? Uint8Array : b.type === 5120 ? Int8Array : b.type === 5122 ? Int16Array : null;
       if (!T) return false;
       parts.push({ a: a, buf: b.buffer, dst: new T(a.count * a.itemSize), off: 0 });
       return true;
@@ -288,11 +302,25 @@
     if (!evictQ.length && !cur) return;
     const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
     if (!gl || typeof WebGL2RenderingContext === "undefined" || !(gl instanceof WebGL2RenderingContext)) { evictQ.length = 0; cur = null; return; }
+    // Desktop has plenty of VRAM — skip GPU eviction readbacks completely to avoid stalls
+    if (!CBZ.isMobileDevice) {
+      if (fence) { try { gl.deleteSync(fence); } catch (e) {} fence = null; }
+      cur = null;
+      while (evictQ.length) {
+        const it = evictQ.shift(), g = it.g;
+        if (g && g.attributes && g.attributes.position && g.attributes.position._cbzUploaded &&
+            !(it.hidden && !it.hidden()) && CBZ.geoReuploadable && CBZ.geoReuploadable(g)) {
+          try { it.done(g); } catch (e) {} RB.done++;
+        } else { RB.skipped++; }
+      }
+      return;
+    }
+    // Mobile: poll/arm a fresh fenceSync before every chunk (never call gl.flush() mid-frame)
+    if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); return; }
+    const st = gl.clientWaitSync(fence, 0, 0);
+    if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return;   // not yet: next frame
+    gl.deleteSync(fence); fence = null;
     if (!cur) {
-      if (!fence) { fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); return; }
-      const st = gl.clientWaitSync(fence, 0, 0);
-      if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) return;   // not yet: next frame
-      gl.deleteSync(fence); fence = null;
       while (evictQ.length && !cur) {
         const it = evictQ.shift(), g = it.g;
         if (!g || !g.attributes || !g.attributes.position || !g.attributes.position._cbzUploaded || (it.hidden && !it.hidden())) { RB.skipped++; continue; }
@@ -300,6 +328,7 @@
         cur = startItem(it, gl);
         if (!cur) RB.skipped++;
       }
+      if (cur) fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       return;
     }
     // a chunk of the current item
@@ -322,10 +351,16 @@
     const ms = performance.now() - t0;
     RB.ms += ms; RB.chunks = (RB.chunks || 0) + 1; RB.avgMs = +(RB.ms / RB.chunks).toFixed(2); if (ms > RB.maxMs) RB.maxMs = +ms.toFixed(2);
     if (cur.p >= cur.parts.length) {
-      for (const P of cur.parts) P.a.array = P.dst;
+      for (const P of cur.parts) {
+        P.a.array = P.dst;
+        if (P.a.normalized && P.dst instanceof Int16Array) P.a._normalizationScale = 32767;
+      }
       RB.done++;
       try { it.done(it.g); } catch (e) {}
       cur = null;
+    } else {
+      // arm a fresh fenceSync between chunks (end-of-frame swap flushes GPU queue)
+      fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     }
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.95, evictPump);
@@ -353,7 +388,7 @@
     const st = holder._stash;
     if (st && st.glBuf) {                       // a GPU-side stash restored into a CPU form (rare)
       const gl = CBZ.renderer && CBZ.renderer.getContext && CBZ.renderer.getContext();
-      const f = new Float32Array(st.n);
+      const f = st.i16 ? new Int16Array(st.n) : new Float32Array(st.n);
       try {
         gl.bindBuffer(gl.COPY_READ_BUFFER, st.glBuf);
         gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, f);
@@ -367,6 +402,8 @@
   // one shared run of zeros for GPU slice hides (grown, never per call)
   let _zeros = new Float32Array(0);
   function zeros(n) { if (_zeros.length < n) _zeros = new Float32Array(Math.max(n, _zeros.length * 2)); return _zeros.subarray(0, n); }
+  let _zeros16 = new Int16Array(0);
+  function zeros16(n) { if (_zeros16.length < n) _zeros16 = new Int16Array(Math.max(n, _zeros16.length * 2)); return _zeros16.subarray(0, n); }
   /* UPLOAD THE SLICE, NOT THE TILE. needsUpdate alone makes three re-send the
      whole attribute (bufferSubData of the full array): one building hidden in
      a street tile re-uploaded every vertex of that tile, and a nuke's teardown
@@ -412,7 +449,7 @@
     }
     const g = gpuBuffer(attr);
     if (!g) return false;
-    const gl = g.gl;
+    const gl = g.gl, i16 = g.type === 5122, bpe = i16 ? 2 : 4;
     /* GPU TO GPU, NO READBACK. The slice used to be read back to JS with
        getBufferSubData before it was zeroed, and that call cannot return until
        the GPU has finished every command already queued: a full pipeline
@@ -424,24 +461,24 @@
     if (hidden) {
       const st = gl.createBuffer();
       gl.bindBuffer(gl.COPY_WRITE_BUFFER, st);
-      gl.bufferData(gl.COPY_WRITE_BUFFER, n * 4, gl.STATIC_COPY);
+      gl.bufferData(gl.COPY_WRITE_BUFFER, n * bpe, gl.STATIC_COPY);
       gl.bindBuffer(gl.COPY_READ_BUFFER, g.buf);
-      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, i0 * 4, 0, n * 4);
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, i0 * bpe, 0, n * bpe);
       gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
       gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * 4, zeros(n));
-      holder._stash = { glBuf: st, n: n }; holder._stashQ = null;
+      gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, i16 ? zeros16(n) : zeros(n));
+      holder._stash = { glBuf: st, n: n, i16: i16 }; holder._stashQ = null;
     } else {
       const st = holder._stash;
       if (st && st.glBuf) {
         gl.bindBuffer(gl.COPY_READ_BUFFER, st.glBuf);
         gl.bindBuffer(gl.COPY_WRITE_BUFFER, g.buf);
-        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, i0 * 4, n * 4);
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, i0 * bpe, n * bpe);
         gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null);
         gl.deleteBuffer(st.glBuf);
       } else {
         gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
-        gl.bufferSubData(gl.ARRAY_BUFFER, i0 * 4, stashFloats(holder));
+        gl.bufferSubData(gl.ARRAY_BUFFER, i0 * bpe, stashFloats(holder));
       }
       holder._stash = null; holder._stashQ = null;
     }
@@ -585,31 +622,125 @@
     for (const g of geos) nPos += g.attributes.position.count;
     const hasColor = !!(geos[0] && geos[0].attributes.color);
     const pos = new Float32Array(nPos * 3);
-    const nrm = new Float32Array(nPos * 3);
+    const nrm = new Int8Array(nPos * 3);
     const uv = new Float32Array(nPos * 2);
-    const col = hasColor ? new Float32Array(nPos * 3) : null;
+    const col = hasColor ? new Uint8Array(nPos * 3) : null;
     let op = 0, ou = 0;
     for (const g of geos) {
-      const p = g.attributes.position.array;
-      pos.set(p, op);
-      const n = g.attributes.normal ? g.attributes.normal.array : null;
-      if (n) nrm.set(n, op);
+      const pa = g.attributes.position, p = pa.array, plen = pa.count * 3;
+      if (pa.isFloat16BufferAttribute) {
+        for (let vi = 0; vi < pa.count; vi++) {
+          pos[op + vi * 3] = pa.getX(vi);
+          pos[op + vi * 3 + 1] = pa.getY(vi);
+          pos[op + vi * 3 + 2] = pa.getZ(vi);
+        }
+      } else if (pa.normalized && !(p instanceof Float32Array) && !(p instanceof Float64Array)) {
+        const ps = p instanceof Int16Array ? 1 / 32767 : p instanceof Int8Array ? 1 / 127 : p instanceof Uint16Array ? 1 / 65535 : p instanceof Uint8Array ? 1 / 255 : 1;
+        for (let i = 0; i < plen; i++) pos[op + i] = p[i] * ps;
+      } else {
+        pos.set(p, op);
+      }
+      const na = g.attributes.normal;
+      if (na && na.array) {
+        const n = na.array;
+        if (na.normalized && n instanceof Int8Array) {
+          nrm.set(n.subarray(0, plen), op);
+        } else {
+          const ns = na.normalized && n instanceof Int16Array ? 1 / 32767 : 1;
+          for (let i = 0; i < plen; i++) {
+            const v = Math.round(n[i] * ns * 127);
+            nrm[op + i] = v < -127 ? -127 : v > 127 ? 127 : v;
+          }
+        }
+      } else {
+        for (let i = op, e = op + plen; i < e; i += 3) { nrm[i] = 0; nrm[i + 1] = 127; nrm[i + 2] = 0; }
+      }
       const t = g.attributes.uv ? g.attributes.uv.array : null;
       if (t) uv.set(t, ou);
       if (col) {
-        const c = g.attributes.color;
-        if (c) col.set(c.array, op);
-        else { for (let i = op, e = op + p.length; i < e; i++) col[i] = 1; }  // missing → full-bright (no-op multiply)
+        const ca = g.attributes.color;
+        if (ca && ca.array) {
+          const c = ca.array;
+          if (ca.normalized && c instanceof Uint8Array) {
+            col.set(c.subarray(0, plen), op);
+          } else {
+            const cs = ca.normalized && !(c instanceof Float32Array) && !(c instanceof Float64Array) ? 1 / 255 : 1;
+            for (let i = 0; i < plen; i++) {
+              const v = Math.round(c[i] * cs * 255);
+              col[op + i] = v < 0 ? 0 : v > 255 ? 255 : v;
+            }
+          }
+        } else {
+          for (let i = op, e = op + plen; i < e; i++) col[i] = 255;  // missing → full-bright (no-op multiply)
+        }
       }
-      op += p.length;
+      op += plen;
       ou += g.attributes.position.count * 2;
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
     out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
     return out;
+  }
+
+  // Split a large bucket into <=65535-vertex chunks so every merged geometry
+  // uses a 16-bit Uint16Array index buffer instead of Uint32Array (50% smaller).
+  const MAX_CHUNK_VERTS = 65535;
+  function splitChunks(meshes, tops) {
+    let total = 0;
+    for (let i = 0; i < meshes.length; i++) total += meshes[i].geometry.attributes.position.count;
+    if (total <= MAX_CHUNK_VERTS) return [{ meshes: meshes, tops: tops }];
+    const chunks = [];
+    let cm = [], ct = [], cv = 0;
+    for (let i = 0; i < meshes.length; i++) {
+      const vc = meshes[i].geometry.attributes.position.count;
+      if (cv > 0 && cv + vc > MAX_CHUNK_VERTS) {
+        chunks.push({ meshes: cm, tops: ct });
+        cm = []; ct = []; cv = 0;
+      }
+      cm.push(meshes[i]);
+      ct.push(tops[i]);
+      cv += vc;
+    }
+    if (cm.length) chunks.push({ meshes: cm, tops: ct });
+    return chunks;
+  }
+
+  // Pack world-space Float32 positions into local normalized Int16Array (6 B/vert
+  // vs 12 B/vert) with a uniform mesh scale s >= 1 (so normals stay undistorted
+  // and core/farcull.js's Math.max(scale.x, scale.z, 1) radius is exact).
+  // Capped at maxHalf <= 64 (<= 1.95 mm precision across a 112 m tile, <= 0.5 mm
+  // inside a building); wider buckets keep Float32 untouched.
+  function quantizePosition(pos, nPos, maxHalfLimit) {
+    if (!nPos) return null;
+    const lim = maxHalfLimit || 64;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    const len = nPos * 3;
+    for (let i = 0; i < len; i += 3) {
+      const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const hx = (maxX - minX) * 0.5, hy = (maxY - minY) * 0.5, hz = (maxZ - minZ) * 0.5;
+    const maxHalf = Math.max(hx, hy, hz);
+    if (!isFinite(maxHalf) || maxHalf > lim) return null;
+    const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const s = Math.max(maxHalf, 1);
+    const inv = 32767 / s;
+    const q = new Int16Array(len);
+    for (let i = 0; i < len; i += 3) {
+      let qx = Math.round((pos[i] - cx) * inv);
+      let qy = Math.round((pos[i + 1] - cy) * inv);
+      let qz = Math.round((pos[i + 2] - cz) * inv);
+      q[i] = qx < -32767 ? -32767 : qx > 32767 ? 32767 : qx;
+      q[i + 1] = qy < -32767 ? -32767 : qy > 32767 ? 32767 : qy;
+      q[i + 2] = qz < -32767 ? -32767 : qz > 32767 ? 32767 : qz;
+    }
+    return { attr: new THREE.BufferAttribute(q, 3, true), cx: cx, cy: cy, cz: cz, s: s };
   }
 
   // V2 merge: ALWAYS emits a colour attribute = (existing colour attr or 1) ×
@@ -641,7 +772,7 @@
   const _nm3 = new THREE.Matrix3();
   function q8(v) { v = Math.round(v * 255); return v < 0 ? 0 : v > 255 ? 255 : v; }
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
-  function bakeMergeV2(meshes) {
+  function bakeMergeV2(meshes, quantPos) {
     let nPos = 0, nIdx = 0;
     const counts = new Array(meshes.length);
     for (let i = 0; i < meshes.length; i++) {
@@ -660,7 +791,11 @@
       // (a trim-box source is read box by box below: never touch its arrays)
       const BS = g._cbzBoxSource && !g._cbzBoxSource.built() && !g.attributes.color ? g._cbzBoxSource : null;
       const pa = g.attributes.position, p = BS ? null : pa.array, pc = pa.count;
+      const ps = pa && pa.normalized && !(p instanceof Float32Array) && !(p instanceof Float64Array)
+        ? (p instanceof Int16Array ? 1 / 32767 : p instanceof Int8Array ? 1 / 127 : p instanceof Uint16Array ? 1 / 65535 : p instanceof Uint8Array ? 1 / 255 : 1) : 1;
       const na = g.attributes.normal, n = BS ? null : (na ? na.array : null);
+      const ns = na && na.normalized && !(n instanceof Float32Array) && !(n instanceof Float64Array)
+        ? (n instanceof Int8Array ? 1 / 127 : n instanceof Int16Array ? 1 / 32767 : 1) : 1;
       const ca = g.attributes.color, c = BS ? null : (ca ? ca.array : null);
       // a source colour attribute may itself be 8-bit normalized
       const cs = ca && ca.normalized && !(c instanceof Float32Array) && !(c instanceof Float64Array) ? 1 / 255 : 1;
@@ -670,7 +805,7 @@
       // (Uniform scale gives a normal matrix that is rotation × 1/s — also
       // handled: we test the column length, not the matrix shape.)
       const cl = ne[0] * ne[0] + ne[1] * ne[1] + ne[2] * ne[2];
-      const ortho = Math.abs(cl - 1) < 1e-4 &&
+      const ortho = ns === 1 && Math.abs(cl - 1) < 1e-4 &&
         Math.abs(ne[3] * ne[3] + ne[4] * ne[4] + ne[5] * ne[5] - 1) < 1e-4 &&
         Math.abs(ne[6] * ne[6] + ne[7] * ne[7] + ne[8] * ne[8] - 1) < 1e-4;
       const o0 = vo * 3, o1 = (vo + pc) * 3;
@@ -690,9 +825,12 @@
             let ny = ne[1] * nx0 + ne[4] * ny0 + ne[7] * nz0;
             let nz = ne[2] * nx0 + ne[5] * ny0 + ne[8] * nz0;
             if (!ortho) { const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
-            nrm[o] = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
-            nrm[o + 1] = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
-            nrm[o + 2] = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+            const qx = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
+            const qy = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
+            const qz = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+            nrm[o] = qx < -127 ? -127 : qx > 127 ? 127 : qx;
+            nrm[o + 1] = qy < -127 ? -127 : qy > 127 ? 127 : qy;
+            nrm[o + 2] = qz < -127 ? -127 : qz > 127 ? 127 : qz;
           }
           const ib = io + b * 36, vb = vo + b * 24;
           for (let j = 0; j < 36; j++) idx[ib + j] = ti[j] + vb;
@@ -703,25 +841,44 @@
         vo += pc;
         continue;
       }
-      // positions: affine transform, unrolled
-      for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
-        const x = p[sIdx], y = p[sIdx + 1], z = p[sIdx + 2];
-        pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
-        pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      // positions: affine transform, unrolled (handles normalized Int16/Int8 & Float16 sources)
+      if (pa && pa.isFloat16BufferAttribute) {
+        for (let vi = 0, o = o0; o < o1; vi++, o += 3) {
+          const x = pa.getX(vi), y = pa.getY(vi), z = pa.getZ(vi);
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
+      } else if (ps !== 1) {
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          const x = p[sIdx] * ps, y = p[sIdx + 1] * ps, z = p[sIdx + 2] * ps;
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
+      } else {
+        for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
+          const x = p[sIdx], y = p[sIdx + 1], z = p[sIdx + 2];
+          pos[o]     = e[0] * x + e[4] * y + e[8] * z + e[12];
+          pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+          pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        }
       }
       // normals: Int8 normalized. (v*127 + 0.5)|0 rounds half away from zero
       // for v>=0 and toward zero for v<0 — within 1 LSB of Math.round, no call.
       if (n) {
         for (let sIdx = 0, o = o0; o < o1; sIdx += 3, o += 3) {
-          const nx0 = n[sIdx], ny0 = n[sIdx + 1], nz0 = n[sIdx + 2];
+          const nx0 = n[sIdx] * ns, ny0 = n[sIdx + 1] * ns, nz0 = n[sIdx + 2] * ns;
           let nx = ne[0] * nx0 + ne[3] * ny0 + ne[6] * nz0;
           let ny = ne[1] * nx0 + ne[4] * ny0 + ne[7] * nz0;
           let nz = ne[2] * nx0 + ne[5] * ny0 + ne[8] * nz0;
           if (!ortho) { const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; nx /= l; ny /= l; nz /= l; }
-          nrm[o] = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
-          nrm[o + 1] = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
-          nrm[o + 2] = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+          const qx = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
+          const qy = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
+          const qz = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+          nrm[o] = qx < -127 ? -127 : qx > 127 ? 127 : qx;
+          nrm[o + 1] = qy < -127 ? -127 : qy > 127 ? 127 : qy;
+          nrm[o + 2] = qz < -127 ? -127 : qz > 127 ? 127 : qz;
         }
       } else {
         for (let o = o0; o < o1; o += 3) { nrm[o] = 0; nrm[o + 1] = 127; nrm[o + 2] = 0; }
@@ -750,11 +907,12 @@
       vo += pc;
     }
     const out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const xform = quantPos ? quantizePosition(pos, nPos, typeof quantPos === "number" ? quantPos : 64) : null;
+    out.setAttribute("position", xform ? xform.attr : new THREE.BufferAttribute(pos, 3));
     out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
     out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
     out.setIndex(new THREE.BufferAttribute(idx, 1));
-    return { geometry: out, counts };
+    return { geometry: out, counts, xform };
   }
 
   // ---- WHAT IS IN THE FAT BUCKETS -----------------------------------------
@@ -866,8 +1024,43 @@
   CBZ.batchRoomBake = function (mesh) {
     const R = mesh && mesh._cbzRoom;
     if (!R) return null;
-    try { return bakeMergeV2(roomProxies(R)).geometry; } catch (e) { return null; }
+    try { return bakeMergeV2(roomProxies(R)).geometry; } catch (e) { return null; } finally { clearRoomProxies(); }
   };
+
+  // Spatial tile centre from world-space AABB (works for geo.translate() baked
+  // meshes whose matrixWorld translation is (0,0,0), e.g. prisonkit.stat()).
+  const _tcVec = new THREE.Vector3();
+  function worldCenterXZ(m) {
+    const g = m.geometry;
+    if (g && g.isBufferGeometry) {
+      if (!g.boundingBox && g.attributes && g.attributes.position && g.attributes.position.array) g.computeBoundingBox();
+      const bb = g.boundingBox;
+      if (bb && !bb.isEmpty()) {
+        bb.getCenter(_tcVec).applyMatrix4(m.matrixWorld);
+        return _tcVec;
+      }
+    }
+    const e = m.matrixWorld.elements;
+    _tcVec.set(e[12], e[13], e[14]);
+    return _tcVec;
+  }
+  // Inert userData keys on static prison meshes (prisonSkin, ground, non-mover
+  // static collider) do not disqualify them from batching under prisonRoot.
+  const PRISON_INERT_UD = { prisonSkin: 1, ground: 1, collider: 1 };
+  function hasBlockingUserData(m, isPrison) {
+    const ud = m.userData;
+    if (!ud) return false;
+    for (const k in ud) {
+      if (!Object.prototype.hasOwnProperty.call(ud, k)) continue;
+      if (!isPrison) return true;
+      if (!PRISON_INERT_UD[k]) return true;
+      if (k === "collider") {
+        const c = ud.collider;
+        if (c && (c._bd || c.door || c.dynamic || c.mover)) return true;
+      }
+    }
+    return false;
+  }
 
   // Merge eligible meshes found under `target`. When `recurse` is true we walk
   // the whole subtree (used for the city, whose thousands of static boxes live
@@ -877,6 +1070,7 @@
   // mode-visibility toggle (A.root.visible) while costing one draw call apiece.
   function run(target, recurse) {
     target = target || scene;
+    const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
     const v2 = !!(CBZ.CONFIG && CBZ.CONFIG.BATCH_V2);
     const wallBatch = !!CBZ.wallBatch && recurse;   // only the recursive city pass walls-batches
     const losSet = new Set(CBZ.losBlockers || []);
@@ -988,19 +1182,21 @@
         // for provably-static structural boxes that NO runtime system mutates.
         if (!wallBatch) return;
         if (!v2 && carveable.has(m)) return;                           // legacy: a hole could punch it → keep live
-        if (m.userData && m.userData.collider) return;                 // explicit physics box tag — keep identity
-        // structural boxes that DON'T move never carry interactive userData; any
-        // userData here means an interactive/elevator/door prop — leave it alone.
-        if (m.userData && Object.keys(m.userData).length > 0) return;
+        if (hasBlockingUserData(m, isPrison)) return;                  // interactive/mover/door prop — leave it alone
         const key = v2 ? mergeableKeyV2(m) : mergeableKey(m, true);
         if (!key) return;
-        // bucket PER BUILDING so each merged shell frustum-culls independently.
+        // bucket PER BUILDING (or per 112m spatial tile for direct-child prison walls)
+        // so each merged shell frustum-culls independently.
         const tg = topGroupIndex(m);
-        add("W" + tg.gi + "|" + key, m, tg.top, true);   // hide=true: original stays for LOS/collider, draws nothing
+        if (isPrison && tg.top === m) {
+          const wc = worldCenterXZ(m);
+          add("WT" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + "|" + key, m, tg.top, true);
+        } else {
+          add("W" + tg.gi + "|" + key, m, tg.top, true);   // hide=true: original stays for LOS/collider, draws nothing
+        }
         return;
       }
-      if (m.userData && Object.keys(m.userData).length > 0) return;  // referenced/interactive
-      if (m.userData && m.userData.collider) return;                 // physics box — keep identity
+      if (hasBlockingUserData(m, isPrison)) return;  // referenced/interactive/mover
       let key = v2 ? mergeableKeyV2(m) : mergeableKey(m, false);
       if (!key) return;
       if (v2) {
@@ -1015,8 +1211,8 @@
         // per-TILE buckets: each tile mesh gets a tight bounding sphere, so
         // frustum culling and core/farcull can reject the far ones (the old
         // city-wide colour buckets spanned the map and never culled).
-        const e = m.matrixWorld.elements;
-        key = "T" + Math.floor(e[12] / TILE) + "," + Math.floor(e[14] / TILE) + "|" + key;
+        const wc = worldCenterXZ(m);
+        key = "T" + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + "|" + key;
       }
       // inert deco: removed outright (unchanged) — but remember whose it was,
       // so batchHideGroup can later zero this building's slice of the shared mesh.
@@ -1059,96 +1255,119 @@
     // and a building group holds hundreds of props — 100k removes was 0.46 s
     // of the build (load-profile 2026-09-01, `remove` in three.r128).
     const doomed = new Set();
+    const canQuantInert = isPrison || !!(CBZ.CONFIG && CBZ.CONFIG.CITY_STREAM === true) || !!CBZ.isMobileDevice;
     buckets.forEach((b, bkey) => {
-      const meshes = b.meshes;
-      if (meshes.length < 2 && !b.interior) return;   // nothing to gain (a room merges even alone: it must join the near-only group)
-      let merged, counts, recipe = null;
-      if (v2 && b.interior && ROOM_RECIPE()) {
-        recipe = roomRecipe(meshes);
-        merged = recipe.geo; counts = recipe.counts;
-        census(bkey, meshes, counts, recipe.nPos);
-      } else if (v2) {
-        const r = bakeMergeV2(meshes);
-        merged = r.geometry; counts = r.counts;
-        census(bkey, meshes, counts, r.geometry.attributes.position.count);
-      } else {
-        const geos = meshes.map((m) => {
-          m.updateWorldMatrix(true, false);
-          const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-          g.applyMatrix4(m.matrixWorld);            // bake into world space (transforms normals too)
-          return g;
-        });
-        merged = mergeGeometries(geos);
-        counts = geos.map((g) => g.attributes.position.count);
-        geos.forEach((g) => g.dispose && g.dispose());
-      }
-      const proto = meshes[0];
-      // v2: shared white vertexColors material per lighting class (the source
-      // colour was baked into the verts) — the material half of the key sits
-      // after the W<gi>|/T<x>,<z>| prefix.
-      const mesh = new THREE.Mesh(merged, v2 ? v2Material(bkey.slice(bkey.indexOf("|") + 1)) : proto.material);
-      mesh.name = b.hide ? "batch-wall" : "batch-inert";
-      mesh.castShadow = proto.castShadow;         // invisible originals can't cast — merged copy carries it
-      mesh.receiveShadow = proto.receiveShadow;
-      mesh.matrixAutoUpdate = false;              // static — skip per-frame matrix work
-      // a merged-per-building shell (or per-tile bucket) needs a bounding
-      // sphere or frustum culling can't reject it.
-      if (!recipe) merged.computeBoundingSphere();
-      merged._evictable = true;                   // owned by this one mesh: core/farcull.js may drop its GPU copy when far
-      if (b.interior) {
-        // a room's merged furniture lives in the root's interiors group
-        // (farcull hides root children; the interior updater owns these)
-        const ib = b.interior.b;
-        mesh._cbzInterior = glazing(ib, ib.ox != null ? ib.ox : b.interior.g.matrixWorld.elements[12], ib.oz != null ? ib.oz : b.interior.g.matrixWorld.elements[14]);
-        mesh.visible = false;                     // shown by the updater when somebody is near
-        interiorsGroup(target).add(mesh);
-        if (recipe) {
-          // built the frame it enters the view (roomFrame), unbuilt when left
-          // behind or when anything disposes it; held weakly, so a freed stream
-          // job's rooms simply go with it
-          mesh._cbzRoom = recipe; mesh._cbzPacked = true;
-          merged.addEventListener("dispose", roomDisposed(mesh));
-          interiorMeshes.push(new WeakRef(mesh));
+      if (b.meshes.length < 2 && !b.interior) return;   // nothing to gain (a room merges even alone: it must join the near-only group)
+      const useChunks = v2 && !(b.interior && ROOM_RECIPE());
+      const chunks = useChunks ? splitChunks(b.meshes, b.tops) : [{ meshes: b.meshes, tops: b.tops }];
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
+        if (!meshes.length) continue;
+        let merged, counts, recipe = null, xform = null;
+        if (v2 && b.interior && ROOM_RECIPE()) {
+          recipe = roomRecipe(meshes);
+          merged = recipe.geo; counts = recipe.counts;
+          census(bkey, meshes, counts, recipe.nPos);
+        } else if (v2) {
+          const quantPos = !b.interior && (b.hide || canQuantInert) ? (isPrison ? 64 : 160) : 0;
+          const r = bakeMergeV2(meshes, quantPos);
+          merged = r.geometry; counts = r.counts; xform = r.xform;
+          census(bkey, meshes, counts, r.geometry.attributes.position.count);
         } else {
-          interiorMeshes.push(mesh);
-          merged.addEventListener("dispose", deadMarker(mesh));   // (made outside run(): a closure here would keep run's whole scope, every source mesh, alive)
+          const geos = meshes.map((m) => {
+            m.updateWorldMatrix(true, false);
+            const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+            g.applyMatrix4(m.matrixWorld);            // bake into world space (transforms normals too)
+            return g;
+          });
+          merged = mergeGeometries(geos);
+          counts = geos.map((g) => g.attributes.position.count);
+          geos.forEach((g) => g.dispose && g.dispose());
         }
-      } else
-      target.add(mesh);                           // baked to world space; target is identity
-      if (b.hide) {
-        // WALL pass: KEEP the originals (LOS raycasts hit visible=false meshes in
-        // r128; collider.ref + camera-occlusion read rects, not the mesh) — just
-        // stop them drawing. Do NOT remove from the graph or dispose geometry.
-        let off = 0;
-        for (let i = 0; i < meshes.length; i++) {
-          const m = meshes[i], cnt = counts[i];
-          // v2: remember each wall's slice so carveHole can hide JUST it later
-          if (v2) wallSlices.set(m, { mesh, start: off, count: cnt, _stash: null });
-          off += cnt;
-          m.visible = false; wallHidden++;
+        const proto = meshes[0];
+        // v2: shared white vertexColors material per lighting class (the source
+        // colour was baked into the verts) — the material half of the key sits
+        // after the W<gi>|/T<x>,<z>| prefix.
+        const mesh = new THREE.Mesh(merged, v2 ? v2Material(bkey.slice(bkey.indexOf("|") + 1)) : proto.material);
+        mesh.name = b.hide ? "batch-wall" : "batch-inert";
+        mesh.castShadow = proto.castShadow;         // invisible originals can't cast — merged copy carries it
+        mesh.receiveShadow = proto.receiveShadow;
+        if (xform) {
+          mesh.position.set(xform.cx, xform.cy, xform.cz);
+          mesh.scale.set(xform.s, xform.s, xform.s);
+          mesh.updateMatrix();
         }
-        // the bucket key is per-building ("W<gi>|…") — the whole merged copy
-        // belongs to ONE top group; register it for batchHideGroup/ShowGroup.
-        addRange(b.tops[0], v2 ? { mesh, whole: true, walls: meshes.slice() } : { mesh, whole: true });
-        wallMerged++;
-      } else {
-        // INERT deco: nothing references these — remove + dispose outright.
-        // Before disposing, ledger each top group's vertex range in the shared
-        // merged buffer (consecutive meshes from one group coalesce into one
-        // range — walk order is depth-first per building, so slices are contiguous).
-        let off = 0, runTop = null, runStart = 0;
-        for (let i = 0; i < counts.length; i++) {
-          const cnt = counts[i];
-          const top = b.tops[i];
-          if (top !== runTop) {
-            if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
-            runTop = top; runStart = off;
+        mesh.matrixAutoUpdate = false;              // static — skip per-frame matrix work
+        // a merged-per-building shell (or per-tile bucket) needs a bounding
+        // sphere or frustum culling can't reject it.
+        if (!recipe) merged.computeBoundingSphere();
+        merged._evictable = true;                   // owned by this one mesh: core/farcull.js may drop its GPU copy when far
+        if (b.interior) {
+          // a room's merged furniture lives in the root's interiors group
+          // (farcull hides root children; the interior updater owns these)
+          const ib = b.interior.b;
+          mesh._cbzInterior = glazing(ib, ib.ox != null ? ib.ox : b.interior.g.matrixWorld.elements[12], ib.oz != null ? ib.oz : b.interior.g.matrixWorld.elements[14]);
+          mesh.visible = false;                     // shown by the updater when somebody is near
+          interiorsGroup(target).add(mesh);
+          if (recipe) {
+            // built the frame it enters the view (roomFrame), unbuilt when left
+            // behind or when anything disposes it; held weakly, so a freed stream
+            // job's rooms simply go with it
+            mesh._cbzRoom = recipe; mesh._cbzPacked = true;
+            merged.addEventListener("dispose", roomDisposed(mesh));
+            interiorMeshes.push(new WeakRef(mesh));
+          } else {
+            interiorMeshes.push(mesh);
+            merged.addEventListener("dispose", deadMarker(mesh));   // (made outside run(): a closure here would keep run's whole scope, every source mesh, alive)
           }
-          off += cnt;
+        } else {
+          target.add(mesh);                         // baked to world space (or local+xform); target is identity
+          if (xform) mesh.updateWorldMatrix(true, false);
         }
-        if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
-        for (let i = 0; i < meshes.length; i++) { const m = meshes[i]; if (m.parent) doomed.add(m); m.geometry.dispose && m.geometry.dispose(); removed++; }
-        mergedMeshes++;
+        if (b.hide) {
+          // WALL pass: KEEP the originals (LOS raycasts hit visible=false meshes in
+          // r128; collider.ref + camera-occlusion read rects, not the mesh) — just
+          // stop them drawing. Do NOT remove from the graph or dispose geometry.
+          let off = 0;
+          for (let i = 0; i < meshes.length; i++) {
+            const m = meshes[i], cnt = counts[i];
+            // v2: remember each wall's slice so carveHole can hide JUST it later
+            if (v2) wallSlices.set(m, { mesh, start: off, count: cnt, _stash: null });
+            off += cnt;
+            m.visible = false;
+            if (isPrison) m._cbzBatchHidden = true;
+            wallHidden++;
+          }
+          // the bucket key is per-building ("W<gi>|…") or per-tile direct-child prison walls ("WT…")
+          if (bkey.charCodeAt(0) === 87 && bkey.charCodeAt(1) === 84) {
+            let rOff = 0;
+            for (let i = 0; i < counts.length; i++) {
+              addRange(tops[i], { mesh, start: rOff, count: counts[i] });
+              rOff += counts[i];
+            }
+          } else {
+            addRange(tops[0], v2 ? { mesh, whole: true, walls: meshes.slice() } : { mesh, whole: true });
+          }
+          wallMerged++;
+        } else {
+          // INERT deco: nothing references these — remove + dispose outright.
+          // Before disposing, ledger each top group's vertex range in the shared
+          // merged buffer (consecutive meshes from one group coalesce into one
+          // range — walk order is depth-first per building, so slices are contiguous).
+          let off = 0, runTop = null, runStart = 0;
+          for (let i = 0; i < counts.length; i++) {
+            const cnt = counts[i];
+            const top = tops[i];
+            if (top !== runTop) {
+              if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
+              runTop = top; runStart = off;
+            }
+            off += cnt;
+          }
+          if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
+          for (let i = 0; i < meshes.length; i++) { const m = meshes[i]; if (m.parent) doomed.add(m); m.geometry.dispose && m.geometry.dispose(); removed++; }
+          mergedMeshes++;
+        }
       }
     });
 
@@ -1265,9 +1484,11 @@
      ?cfg_BATCH_ROOM_RECIPE=0: the baked-and-packed rooms. */
   function ROOM_RECIPE() { return !(CBZ.CONFIG && CBZ.CONFIG.BATCH_ROOM_RECIPE === false); }
   const _rbox = new THREE.Box3(), _rv = new THREE.Vector3();
+  const INV255 = 1 / 255;
+  function q8(v) { return v <= 0 ? 0 : (v >= 1 ? 255 : Math.round(v * 255)); }
   function roomRecipe(meshes) {
     const n = meshes.length;
-    const src = new Array(n), counts = new Array(n), mats = new Float64Array(n * 16), tints = new Float64Array(n * 3);
+    const src = new Array(n), counts = new Array(n), mats = new Float32Array(n * 16), tints = new Uint8Array(n * 3);
     let nPos = 0;
     _rbox.makeEmpty();
     for (let i = 0; i < n; i++) {
@@ -1280,7 +1501,7 @@
       const e = m.matrixWorld.elements;
       for (let k = 0; k < 16; k++) mats[i * 16 + k] = e[k];
       const t = m.material && m.material.color;
-      tints[i * 3] = t ? t.r : 1; tints[i * 3 + 1] = t ? t.g : 1; tints[i * 3 + 2] = t ? t.b : 1;
+      tints[i * 3] = t ? q8(t.r) : 255; tints[i * 3 + 1] = t ? q8(t.g) : 255; tints[i * 3 + 2] = t ? q8(t.b) : 255;
       if (!g.boundingBox) g.computeBoundingBox();
       const bb = g.boundingBox;
       if (bb && !bb.isEmpty()) {
@@ -1297,22 +1518,54 @@
     return { geo: geo, src: src, counts: counts, mats: mats, tints: tints, nPos: nPos, ranges: [], built: false };
   }
   // the proxies bakeMergeV2 reads (geometry, matrixWorld, material.color):
-  // made for the one bake and dropped
+  // pooled with reusable Matrix4s to avoid per-bake allocation churn
+  const _rpPool = [], _rpOut = [];
   function roomProxies(R) {
-    const out = new Array(R.src.length);
-    for (let i = 0; i < R.src.length; i++) {
+    const len = R.src.length;
+    _rpOut.length = len;
+    for (let i = 0; i < len; i++) {
       const s = R.src[i];
-      const geometry = s.bs ? { attributes: { position: { count: s.pc } }, index: { count: s.ic }, _cbzBoxSource: s.bs } : s;
-      out[i] = { geometry: geometry, matrixWorld: new THREE.Matrix4().fromArray(R.mats, i * 16),
-        material: { color: { r: R.tints[i * 3], g: R.tints[i * 3 + 1], b: R.tints[i * 3 + 2] } } };
+      let p = _rpPool[i];
+      if (!p) {
+        p = {
+          geometry: null,
+          _bsGeo: { attributes: { position: { count: 0 } }, index: { count: 0 }, _cbzBoxSource: null },
+          matrixWorld: new THREE.Matrix4(),
+          material: { color: { r: 1, g: 1, b: 1 } },
+        };
+        _rpPool[i] = p;
+      }
+      if (s.bs) {
+        p._bsGeo.attributes.position.count = s.pc;
+        p._bsGeo.index.count = s.ic;
+        p._bsGeo._cbzBoxSource = s.bs;
+        p.geometry = p._bsGeo;
+      } else {
+        p.geometry = s;
+      }
+      p.matrixWorld.fromArray(R.mats, i * 16);
+      const c = p.material.color;
+      c.r = R.tints[i * 3] * INV255;
+      c.g = R.tints[i * 3 + 1] * INV255;
+      c.b = R.tints[i * 3 + 2] * INV255;
+      _rpOut[i] = p;
     }
-    return out;
+    return _rpOut;
+  }
+  function clearRoomProxies() {
+    for (let i = 0; i < _rpOut.length; i++) {
+      const p = _rpOut[i];
+      p.geometry = null;
+      p._bsGeo._cbzBoxSource = null;
+    }
+    _rpOut.length = 0;
   }
   function dropUploaded() { this.array = null; CBZ.freedStaticArrays = true; }
   function buildRoom(m) {
     const R = m._cbzRoom, g = m.geometry;
     if (R.built) { m._cbzPacked = false; return; }
-    const r = bakeMergeV2(roomProxies(R)).geometry;
+    let r;
+    try { r = bakeMergeV2(roomProxies(R)).geometry; } finally { clearRoomProxies(); }
     const P = r.attributes.position.array;
     // a building hidden while this room was a recipe: its slice is zeroed now
     for (let i = 0; i < R.ranges.length; i++) {
@@ -1411,18 +1664,43 @@
      camera's view (with a margin) is expanded and shown on this very frame,
      before it renders, which is exactly when it would have drawn anyway. */
   const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
+  const _rfList = [], _rfPool = [];
+  function _cmpRf(a, b) { return a.d2 - b.d2; }
   function roomFrame() {
     if (!interiorMeshes.length) return;
     const cam = CBZ.camera; if (!cam) return;
-    let prepared = false;
+    let prepared = false, nCand = 0;
+    const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
       if (!m || !m._want || !m._cbzPacked || m._cbzDead) continue;
       if (!prepared) { cam.updateMatrixWorld(); _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); prepared = true; }
-      const bs = m.geometry.boundingSphere; if (!bs) { expandRoom(m); m.visible = true; continue; }
-      _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
-      if (_fr.intersectsSphere(_sp)) { expandRoom(m); m.visible = true; }
+      const bs = m.geometry.boundingSphere;
+      let d2 = 0;
+      if (bs) {
+        _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
+        if (!_fr.intersectsSphere(_sp)) continue;
+        const dx = bs.center.x - cx, dy = bs.center.y - cy, dz = bs.center.z - cz;
+        d2 = dx * dx + dy * dy + dz * dz;
+      }
+      let rec = _rfPool[nCand];
+      if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };
+      rec.m = m; rec.d2 = d2;
+      _rfList[nCand++] = rec;
     }
+    if (!nCand) return;
+    _rfList.length = nCand;
+    if (nCand > 1) _rfList.sort(_cmpRf);
+    const budgetMs = CBZ.isMobileDevice ? 1.5 : 2.5;
+    const t0 = performance.now();
+    for (let i = 0; i < nCand; i++) {
+      if (i > 0 && performance.now() - t0 >= budgetMs) break;
+      const m = _rfList[i].m;
+      expandRoom(m);
+      m.visible = true;
+    }
+    for (let i = 0; i < nCand; i++) _rfList[i].m = null;
+    _rfList.length = 0;
   }
   if (CBZ.onUpdate) CBZ.onUpdate(99.9, roomFrame);
   CBZ.batchInteriorAudit = function () { let on = 0, built = 0; for (const it of interiorMeshes) { const m = it.deref ? it.deref() : it; if (!m) continue; if (m.visible) on++; if (m._cbzRoom && m._cbzRoom.built) built++; } return { meshes: interiorMeshes.length, shown: on, built: built, R: INTERIOR_R }; };
@@ -1466,8 +1744,9 @@
     if (m.onBeforeRender !== _defaultOBR) return null;
     const g = m.geometry;
     if (!g || !g.isBufferGeometry || !g.attributes.position || !g.attributes.normal) return null;
-    // positions/normals are re-baked as float; a quantized source is left alone
-    if (!(g.attributes.position.array instanceof Float32Array) || !(g.attributes.normal.array instanceof Float32Array)) return null;
+    const pa = g.attributes.position, na = g.attributes.normal;
+    if (!(pa.array instanceof Float32Array)) return null;
+    if (!(na.array instanceof Float32Array || (na.normalized && na.array instanceof Int8Array))) return null;
     // geometry groups only matter to an ARRAY material; a single material draws
     // the whole range (r128 renderObject with group null), so a BoxGeometry's
     // six face groups are no reason to keep it live
@@ -1478,14 +1757,30 @@
       const i = _texAttrs.indexOf(name);
       if (i < 0) return null;                         // tangents, skin, custom: keep live
       const a = g.attributes[name];
-      if (a.isInterleavedBufferAttribute) return null;
-      sig += name + a.itemSize + (a.normalized ? "n" : "") + a.array.constructor.name + ";";
+      if (a.isInterleavedBufferAttribute || !a.array) return null;
+      if (name === "normal" || name === "color") sig += name + a.itemSize + ";";
+      else sig += name + a.itemSize + (a.normalized ? "n" : "") + a.array.constructor.name + ";";
     }
     if (m.matrixWorld.determinant() < 0) return null;
     return mat.uuid + "|" + (m.castShadow ? 1 : 0) + (m.receiveShadow ? 1 : 0) + "|" + sig;
   }
   const _tn3 = new THREE.Matrix3();
-  function bakeMergeTextured(meshes) {
+  function canWrapTexUV(mat) {
+    if (!mat) return false;
+    const maps = [mat.map, mat.bumpMap, mat.roughnessMap, mat.metalnessMap, mat.alphaMap, mat.aoMap, mat.emissiveMap];
+    let hasAny = false;
+    for (let i = 0; i < maps.length; i++) {
+      const t = maps[i];
+      if (!t) continue;
+      hasAny = true;
+      if (t.wrapS !== THREE.RepeatWrapping || t.wrapT !== THREE.RepeatWrapping) return false;
+      if (t.offset && (t.offset.x !== 0 || t.offset.y !== 0)) return false;
+      if (t.repeat && (t.repeat.x !== 1 || t.repeat.y !== 1)) return false;
+      if (t.rotation) return false;
+    }
+    return hasAny;
+  }
+  function bakeMergeTextured(meshes, quantPos) {
     const g0 = meshes[0].geometry;
     const names = Object.keys(g0.attributes);
     let nPos = 0, nIdx = 0;
@@ -1495,37 +1790,82 @@
       counts[i] = pc; nPos += pc; nIdx += g.index ? g.index.count : pc;
     }
     const out = new THREE.BufferGeometry();
-    const dst = {};
+    const pos = new Float32Array(nPos * 3);
+    const nrm = new Int8Array(nPos * 3);
+    const dst = { position: pos, normal: nrm };
     for (const name of names) {
+      if (name === "position" || name === "normal") continue;
       const a = g0.attributes[name];
-      const Arr = name === "position" || name === "normal" ? Float32Array : a.array.constructor;
-      dst[name] = new Arr(nPos * a.itemSize);
-      out.setAttribute(name, new THREE.BufferAttribute(dst[name], a.itemSize, name === "position" || name === "normal" ? false : a.normalized));
+      if (name === "color" && a.itemSize === 3) {
+        dst[name] = new Uint8Array(nPos * 3);
+      } else {
+        dst[name] = new a.array.constructor(nPos * a.itemSize);
+      }
     }
+    const wrapUV = canWrapTexUV(meshes[0].material);
     const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
     let vo = 0, io = 0;
     for (let mi = 0; mi < meshes.length; mi++) {
       const m = meshes[mi], g = m.geometry, pc = counts[mi];
       const e = m.matrixWorld.elements;
       const ne = _tn3.getNormalMatrix(m.matrixWorld).elements;
-      const p = g.attributes.position.array, P = dst.position;
+      const pa = g.attributes.position, p = pa.array;
+      const ps = pa.normalized && !(p instanceof Float32Array) && !(p instanceof Float64Array)
+        ? (p instanceof Int16Array ? 1 / 32767 : p instanceof Int8Array ? 1 / 127 : p instanceof Uint16Array ? 1 / 65535 : p instanceof Uint8Array ? 1 / 255 : 1) : 1;
       for (let s = 0, o = vo * 3; s < pc * 3; s += 3, o += 3) {
-        const x = p[s], y = p[s + 1], z = p[s + 2];
-        P[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
-        P[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
-        P[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+        const x = p[s] * ps, y = p[s + 1] * ps, z = p[s + 2] * ps;
+        pos[o] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        pos[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        pos[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
       }
-      const n = g.attributes.normal.array, N = dst.normal;
+      const na = g.attributes.normal, n = na.array;
+      const ns = na.normalized && n instanceof Int8Array ? 1 / 127 : 1;
       for (let s = 0, o = vo * 3; s < pc * 3; s += 3, o += 3) {
-        const a = n[s], b = n[s + 1], c = n[s + 2];
+        const a = n[s] * ns, b = n[s + 1] * ns, c = n[s + 2] * ns;
         let nx = ne[0] * a + ne[3] * b + ne[6] * c, ny = ne[1] * a + ne[4] * b + ne[7] * c, nz = ne[2] * a + ne[5] * b + ne[8] * c;
         const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
-        N[o] = nx / l; N[o + 1] = ny / l; N[o + 2] = nz / l;
+        nx /= l; ny /= l; nz /= l;
+        const qx = (nx * 127 + (nx < 0 ? -0.5 : 0.5)) | 0;
+        const qy = (ny * 127 + (ny < 0 ? -0.5 : 0.5)) | 0;
+        const qz = (nz * 127 + (nz < 0 ? -0.5 : 0.5)) | 0;
+        nrm[o] = qx < -127 ? -127 : qx > 127 ? 127 : qx;
+        nrm[o + 1] = qy < -127 ? -127 : qy > 127 ? 127 : qy;
+        nrm[o + 2] = qz < -127 ? -127 : qz > 127 ? 127 : qz;
       }
       for (const name of names) {
         if (name === "position" || name === "normal") continue;
         const a = g.attributes[name];
-        dst[name].set(a.array.subarray(0, pc * a.itemSize), vo * a.itemSize);
+        if (name === "color" && a.itemSize === 3) {
+          const C = dst.color, src = a.array, o0 = vo * 3, len = pc * 3;
+          if (a.normalized && src instanceof Uint8Array) {
+            C.set(src.subarray(0, len), o0);
+          } else {
+            const cs = a.normalized && !(src instanceof Float32Array) && !(src instanceof Float64Array) ? 1 / 255 : 1;
+            for (let k = 0; k < len; k++) {
+              const v = Math.round(src[k] * cs * 255);
+              C[o0 + k] = v < 0 ? 0 : v > 255 ? 255 : v;
+            }
+          }
+        } else if ((name === "uv" || name === "uv2") && wrapUV && a.itemSize === 2 && a.array instanceof Float32Array) {
+          const src = a.array, U = dst[name], o0 = vo * 2, len = pc * 2;
+          let uMin = Infinity, uMax = -Infinity, vMin = Infinity, vMax = -Infinity;
+          for (let k = 0; k < len; k += 2) {
+            const u = src[k], v = src[k + 1];
+            if (u < uMin) uMin = u; if (u > uMax) uMax = u;
+            if (v < vMin) vMin = v; if (v > vMax) vMax = v;
+          }
+          // Exact integer UV shift is mathematically lossless under RepeatWrapping
+          // and brings worldUV patches near zero so Float16 packing keeps <0.002 UV precision.
+          const su = isFinite(uMin) ? Math.round((uMin + uMax) * 0.5) : 0;
+          const sv = isFinite(vMin) ? Math.round((vMin + vMax) * 0.5) : 0;
+          if (su || sv) {
+            for (let k = 0; k < len; k += 2) { U[o0 + k] = src[k] - su; U[o0 + k + 1] = src[k + 1] - sv; }
+          } else {
+            U.set(src.subarray(0, len), o0);
+          }
+        } else {
+          dst[name].set(a.array.subarray(0, pc * a.itemSize), vo * a.itemSize);
+        }
       }
       if (g.index) {
         const ia = g.index.array;
@@ -1537,12 +1877,38 @@
       }
       vo += pc;
     }
+    const xform = quantPos ? quantizePosition(pos, nPos, 96) : null;
+    out.setAttribute("position", xform ? xform.attr : new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+    const canHalfUV = !!(THREE.Float16BufferAttribute && THREE.DataUtils && THREE.DataUtils.toHalfFloat && goGL());
+    for (const name of names) {
+      if (name === "position" || name === "normal") continue;
+      const a = g0.attributes[name];
+      if (name === "color" && a.itemSize === 3) {
+        out.setAttribute("color", new THREE.BufferAttribute(dst.color, 3, true));
+      } else if (canHalfUV && (name === "uv" || name === "uv2") && dst[name] instanceof Float32Array) {
+        const arr = dst[name];
+        let maxAbs = 0;
+        for (let i = 0; i < arr.length; i++) { const av = arr[i] < 0 ? -arr[i] : arr[i]; if (av > maxAbs) maxAbs = av; }
+        if (maxAbs <= 8.0) {
+          const ha = new THREE.Float16BufferAttribute(arr.length, a.itemSize);
+          const haArr = ha.array, toHF = THREE.DataUtils.toHalfFloat;
+          for (let i = 0; i < arr.length; i++) haArr[i] = toHF(arr[i]);
+          out.setAttribute(name, ha);
+        } else {
+          out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+        }
+      } else {
+        out.setAttribute(name, new THREE.BufferAttribute(dst[name], a.itemSize, a.normalized));
+      }
+    }
     out.setIndex(new THREE.BufferAttribute(idx, 1));
-    return { geometry: out, counts };
+    return { geometry: out, counts, xform };
   }
   CBZ.batchTexturedUnder = function (target) {
     if (!target || target.userData._texBatched) return null;
     target.userData._texBatched = true;
+    const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
     const losSet = new Set(CBZ.losBlockers || []);
     const refSet = new Set(), liveGroups = new Set();
     for (const c of (CBZ.colliders || [])) if (c && c.ref) { refSet.add(c.ref); if (c.ref.isGroup) liveGroups.add(c.ref); }
@@ -1559,14 +1925,15 @@
       if (liveGroups.has(o)) return;
       if (o.isMesh) {
         if (o.isInstancedMesh || o.isSkinnedMesh) return;
-        if (o.userData && Object.keys(o.userData).length > 0) return;
-        if (losSet.has(o) || refSet.has(o)) return;
+        if (hasBlockingUserData(o, isPrison)) return;
+        const referenced = losSet.has(o) || refSet.has(o);
+        if (referenced && !isPrison) return;
         const k = texKey(o);
         if (!k) return;
-        const e = o.matrixWorld.elements;
-        const key = "X" + Math.floor(e[12] / TILE) + "," + Math.floor(e[14] / TILE) + "|" + k;
+        const wc = worldCenterXZ(o);
+        const key = (referenced ? "XW" : "X") + Math.floor(wc.x / TILE) + "," + Math.floor(wc.z / TILE) + "|" + k;
         let b = buckets.get(key);
-        if (!b) { b = { meshes: [], tops: [] }; buckets.set(key, b); }
+        if (!b) { b = { meshes: [], tops: [], hide: referenced }; buckets.set(key, b); }
         b.meshes.push(o); b.tops.push(topOf(o));
         return;
       }
@@ -1578,31 +1945,56 @@
     let merged = 0, removed = 0;
     const doomed = new Set();
     buckets.forEach(function (b) {
-      const meshes = b.meshes;
-      if (meshes.length < 2) return;
-      const r = bakeMergeTextured(meshes);
-      r.geometry.computeBoundingSphere();
-      const proto = meshes[0];
-      const mesh = new THREE.Mesh(r.geometry, proto.material);
-      mesh.name = "batch-tex";
-      mesh.castShadow = proto.castShadow;
-      mesh.receiveShadow = proto.receiveShadow;
-      mesh.matrixAutoUpdate = false;
-      target.add(mesh);
-      let off = 0, runTop = null, runStart = 0;
-      for (let i = 0; i < r.counts.length; i++) {
-        const top = b.tops[i];
-        if (top !== runTop) {
-          if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
-          runTop = top; runStart = off;
+      if (b.meshes.length < 2) return;
+      const chunks = splitChunks(b.meshes, b.tops);
+      for (let ci = 0; ci < chunks.length; ci++) {
+        const meshes = chunks[ci].meshes, tops = chunks[ci].tops;
+        if (!meshes.length) continue;
+        const r = bakeMergeTextured(meshes, true);
+        r.geometry.computeBoundingSphere();
+        const proto = meshes[0];
+        const mesh = new THREE.Mesh(r.geometry, proto.material);
+        mesh.name = "batch-tex";
+        mesh.castShadow = proto.castShadow;
+        mesh.receiveShadow = proto.receiveShadow;
+        if (r.xform) {
+          mesh.position.set(r.xform.cx, r.xform.cy, r.xform.cz);
+          mesh.scale.set(r.xform.s, r.xform.s, r.xform.s);
+          mesh.updateMatrix();
         }
-        off += r.counts[i];
+        mesh.matrixAutoUpdate = false;
+        target.add(mesh);
+        if (r.xform) mesh.updateWorldMatrix(true, false);
+        if (b.hide) {
+          // Referenced prison walls stay invisible in the graph for LOS/collider identity;
+          // each wall's slice is recorded in wallSlices so C4 carving (batchWallHide) works.
+          let off = 0;
+          for (let i = 0; i < meshes.length; i++) {
+            const m = meshes[i], cnt = r.counts[i];
+            wallSlices.set(m, { mesh, start: off, count: cnt, _stash: null });
+            addRange(tops[i], { mesh, start: off, count: cnt });
+            off += cnt;
+            m.visible = false;
+            if (isPrison) m._cbzBatchHidden = true;
+            removed++;
+          }
+        } else {
+          let off = 0, runTop = null, runStart = 0;
+          for (let i = 0; i < r.counts.length; i++) {
+            const top = tops[i];
+            if (top !== runTop) {
+              if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
+              runTop = top; runStart = off;
+            }
+            off += r.counts[i];
+          }
+          if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
+          // geometry is NOT disposed: textured kit geometry is often shared with
+          // live meshes elsewhere; the detached originals simply go to the GC
+          for (const m of meshes) { if (m.parent) doomed.add(m); removed++; }
+        }
+        merged++;
       }
-      if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
-      // geometry is NOT disposed: textured kit geometry is often shared with
-      // live meshes elsewhere; the detached originals simply go to the GC
-      for (const m of meshes) { if (m.parent) doomed.add(m); removed++; }
-      merged++;
     });
     if (doomed.size) {
       const parents = new Set();
@@ -1615,6 +2007,158 @@
     st.texRemoved = (st.texRemoved || 0) + removed;
     return { merged, removed };
   };
+
+  const _noop = function () {};
+  function packPrisonGeoAttrs(g, mesh, canQuantPos) {
+    const canHalf = !!(THREE.Float16BufferAttribute && THREE.DataUtils && THREE.DataUtils.toHalfFloat && goGL());
+    const na = g.attributes.normal;
+    if (na && !na.isInterleavedBufferAttribute && !na._cbzUploaded && na.itemSize === 3 && na.array instanceof Float32Array) {
+      const src = na.array, dst = new Int8Array(src.length);
+      for (let i = 0; i < src.length; i++) {
+        const v = (src[i] * 127 + (src[i] < 0 ? -0.5 : 0.5)) | 0;
+        dst[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+      }
+      g.setAttribute("normal", new THREE.BufferAttribute(dst, 3, true));
+    }
+    const ca = g.attributes.color;
+    if (ca && !ca.isInterleavedBufferAttribute && !ca._cbzUploaded && ca.itemSize === 3 && ca.array instanceof Float32Array) {
+      const src = ca.array, dst = new Uint8Array(src.length);
+      for (let i = 0; i < src.length; i++) {
+        const v = Math.round(src[i] * 255);
+        dst[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+      g.setAttribute("color", new THREE.BufferAttribute(dst, 3, true));
+    }
+    if (canHalf) {
+      const toHF = THREE.DataUtils.toHalfFloat;
+      for (const uk of ["uv", "uv2"]) {
+        const ua = g.attributes[uk];
+        if (!ua || ua.isInterleavedBufferAttribute || ua._cbzUploaded || !(ua.array instanceof Float32Array)) continue;
+        const arr = ua.array;
+        let maxAbs = 0;
+        for (let i = 0; i < arr.length; i++) { const av = arr[i] < 0 ? -arr[i] : arr[i]; if (av > maxAbs) maxAbs = av; }
+        if (maxAbs <= 8.0) {
+          const ha = new THREE.Float16BufferAttribute(arr.length, ua.itemSize);
+          const haArr = ha.array;
+          for (let i = 0; i < arr.length; i++) haArr[i] = toHF(arr[i]);
+          g.setAttribute(uk, ha);
+        }
+      }
+    }
+    if (canQuantPos && mesh) {
+      const pa = g.attributes.position;
+      if (pa && !pa.isInterleavedBufferAttribute && !pa._cbzUploaded && pa.itemSize === 3 && pa.array instanceof Float32Array) {
+        const isIdentity = mesh.children.length === 0 &&
+          mesh.position.x === 0 && mesh.position.y === 0 && mesh.position.z === 0 &&
+          mesh.quaternion.x === 0 && mesh.quaternion.y === 0 && mesh.quaternion.z === 0 && mesh.quaternion.w === 1 &&
+          mesh.scale.x === 1 && mesh.scale.y === 1 && mesh.scale.z === 1 &&
+          (!mesh.userData || Object.keys(mesh.userData).length === 0);
+        if (isIdentity) {
+          const q = quantizePosition(pa.array, pa.count, 64);
+          if (q) {
+            g.setAttribute("position", q.attr);
+            mesh.position.set(q.cx, q.cy, q.cz);
+            mesh.scale.set(q.s, q.s, q.s);
+            mesh.updateMatrix();
+            mesh.updateWorldMatrix(true, false);
+            g.boundingBox = null;
+            g.boundingSphere = null;
+          }
+        } else if (canHalf) {
+          const arr = pa.array;
+          let maxAbs = 0;
+          for (let i = 0; i < arr.length; i++) { const av = arr[i] < 0 ? -arr[i] : arr[i]; if (av > maxAbs) maxAbs = av; }
+          if (maxAbs <= 4.0) {
+            const ha = new THREE.Float16BufferAttribute(arr.length, 3);
+            const haArr = ha.array, toHF = THREE.DataUtils.toHalfFloat;
+            for (let i = 0; i < arr.length; i++) haArr[i] = toHF(arr[i]);
+            g.setAttribute("position", ha);
+          }
+        }
+      }
+    }
+  }
+  function freePrisonNonMergedArrays(R) {
+    if (!R || (CBZ.CONFIG && CBZ.CONFIG.FREE_STATIC_ARRAYS === false)) return 0;
+    const losSet = new Set(CBZ.losBlockers || []);
+    const skipGeos = new Set();
+    const dynGeos = new Set();
+    const dynOnlyGeos = new Set();
+    const visGeos = new Set();
+    const geoRefCount = new Map();
+    for (const m of losSet) if (m && m.geometry) skipGeos.add(m.geometry);
+    function scanGeos(o, dyn, mover) {
+      const isDyn = dyn || !!(o.userData && o.userData.dynamic) || o.isInstancedMesh || o.isSkinnedMesh;
+      const isMov = mover || !!(o.userData && o.userData.mover);
+      if (o.isMesh && o.geometry) {
+        geoRefCount.set(o.geometry, (geoRefCount.get(o.geometry) || 0) + 1);
+        if (isDyn) { skipGeos.add(o.geometry); dynGeos.add(o.geometry); dynOnlyGeos.add(o.geometry); }
+        else if (isMov) { skipGeos.add(o.geometry); dynGeos.add(o.geometry); }
+        if (o.visible !== false) visGeos.add(o.geometry);
+      }
+      const kids = o.children;
+      if (kids) for (let i = 0; i < kids.length; i++) scanGeos(kids[i], isDyn, isMov);
+    }
+    scanGeos(R, false, false);
+    const gpuOnly = !!(CBZ.batchGpuSliceable && CBZ.batchGpuSliceable());
+    let freed = 0;
+    function walkFree(o, inMover) {
+      if (o.userData && o.userData.dynamic) return;
+      const mv = inMover || !!(o.userData && o.userData.mover);
+      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) {
+        const g = o.geometry;
+        if (o.visible === false) {
+          // Permanently hidden batched prison walls & invisible LOS blockers are
+          // kept ONLY for THREE.Raycaster (which computes face.normal from position);
+          // strip normal/uv/color when the geometry is not shared with any visible mesh.
+          if ((o._cbzBatchHidden || losSet.has(o)) && g && g.isBufferGeometry &&
+              !g._shared && !(g.userData && g.userData._shared) && !visGeos.has(g) && !dynGeos.has(g)) {
+            if (g.attributes.normal) { g.deleteAttribute("normal"); freed++; }
+            if (g.attributes.uv) { g.deleteAttribute("uv"); freed++; }
+            if (g.attributes.uv2) { g.deleteAttribute("uv2"); freed++; }
+            if (g.attributes.color) { g.deleteAttribute("color"); freed++; }
+          }
+        } else if (g && g.isBufferGeometry && !g._shared && !(g.morphAttributes && Object.keys(g.morphAttributes).length)) {
+          const isMerged = o.name === "batch-inert" || o.name === "batch-wall" || o.name === "batch-tex";
+          if (!mv && !losSet.has(o) && !g._cbzFreed && !skipGeos.has(g)) {
+            g._cbzFreed = true;
+            if (!isMerged) {
+              packPrisonGeoAttrs(g, o, (geoRefCount.get(g) || 0) === 1);
+            }
+            if (gpuOnly) {
+              if (!g.boundingSphere) g.computeBoundingSphere();
+              if (!g.boundingBox) g.computeBoundingBox();
+              g.computeBoundingSphere = _noop;
+              g.computeBoundingBox = _noop;
+              o.raycast = _noop;
+              const ix = g.index;
+              if (ix && ix.array) {
+                if (ix._cbzUploaded) { ix.array = null; CBZ.freedStaticArrays = true; }
+                else ix.onUpload(dropUploaded);
+              }
+            }
+            for (const k in g.attributes) {
+              if (!gpuOnly && k === "position") continue;
+              const a = g.attributes[k];
+              if (!a || a.isInterleavedBufferAttribute || !a.array) continue;
+              if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; }
+              else a.onUpload(dropUploaded);
+              freed++;
+            }
+          } else if (!isMerged && !dynOnlyGeos.has(g) && !g._cbzPackedAttrs) {
+            // Visible static LOS blockers & mover doors/lockers keep position/index
+            // and raycast intact, while safely packing Float32 normal/color/uv.
+            g._cbzPackedAttrs = true;
+            packPrisonGeoAttrs(g, null, false);
+          }
+        }
+      }
+      const kids = o.children;
+      if (kids) for (let i = 0; i < kids.length; i++) walkFree(kids[i], mv);
+    }
+    walkFree(R, false);
+    return freed;
+  }
 
   // Run after every load-time world/entity module has populated the scene.
   // The window 'load' event fires once all scripts have executed, so the
@@ -1634,8 +2178,16 @@
     CBZ.batchStaticUnder(R);
     CBZ.batchTexturedUnder(R);            // the kit's textured pieces (world/prisonkit.js stat)
     if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(R);
-    // one copy of the merged shell, the GPU's, as in the city (core/citystream.js)
-    if (CBZ.freeStaticArrays) { try { CBZ.freeStaticArrays(R, { merged: true }); } catch (e) { console.error("[free arrays prison]", e); } }
+    // Release duplicate CPU Float32Arrays after GPU upload for both merged shells
+    // and non-merged static prison meshes (preserving dynamic/mover & losBlockers).
+    if (CBZ.freeStaticArrays) {
+      try {
+        CBZ.freeStaticArrays(R, { merged: true });
+        CBZ.freeStaticArrays(R, { merged: false });
+      } catch (e) { console.error("[free arrays prison]", e); }
+    }
+    try { freePrisonNonMergedArrays(R); } catch (e) { console.error("[free prison non-merged]", e); }
+    if (CBZ.prisonLook && CBZ.prisonLook.sweep) { try { CBZ.prisonLook.sweep(); } catch (e) {} }
   };
   function runOnce() {
     if (done) return;

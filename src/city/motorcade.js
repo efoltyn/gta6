@@ -2008,6 +2008,10 @@
     _stage: function () { return ensureStaged(true); },
     _teardown: function () { teardown(true); },
     _math: { makePath: makePath, pathAt: pathAt, capAt: capAt, projectS: projectS, uTurn: uTurn },
+    // the column's parts, for a convoy that is not the President's
+    // (city/hitman_m_army.js): a parked escort car, a car posed on a path, a
+    // body in a seat and out of it, the road part of a trip
+    kit: { spawnCar: spawnCar, removeCar: removeCar, carLive: carLive, poseCar: poseCar, seatIn: seatIn, unseat: unseat, roadRoute: roadRoute },
   };
   CBZ.motorcadeAudit = function () {
     const G = graph();

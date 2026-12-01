@@ -96,6 +96,8 @@
   // (feelMotion===false) → feelDt = world dt = unchanged in every mode.
   const WORLD_MAX = 0.10;
   const FEEL_MAX_CITY = 0.12, FEEL_MAX_OTHER = 0.10;
+  const SNAP_PERIODS = [1 / 60, 1 / 90, 1 / 120, 1 / 144];
+  const SNAP_TOL = 0.0012;
   if (CBZ.feelMotion === undefined) CBZ.feelMotion = true;  // default ON;
                           // honour an owner-set value (don't clobber a toggle)
 
@@ -122,6 +124,14 @@
     let dt = (t - last) / 1000;
     let realDt = Math.max(0, dt); // untouched wall-clock delta (pre-clamp)
     last = t;
+    // Snap smooth rAF deltas within ±1.2ms of common display refresh periods
+    // (60/90/120/144Hz) to eliminate compositor timestamp micro-judder.
+    let bestSnap = realDt, bestErr = SNAP_TOL;
+    for (let i = 0; i < SNAP_PERIODS.length; i++) {
+      const err = Math.abs(realDt - SNAP_PERIODS[i]);
+      if (err < bestErr) { bestErr = err; bestSnap = SNAP_PERIODS[i]; }
+    }
+    realDt = bestSnap;
     dt = Math.min(realDt, WORLD_MAX); // bounded single-step world delta
     CBZ.wallDt = Math.min(realDt, 0.25);
     if (g.state === "playing") CBZ.droppedWorldTime = (CBZ.droppedWorldTime || 0) + Math.max(0, realDt - dt);
@@ -269,7 +279,7 @@
     catch (e) { console.error("[renderFrame]", e); return false; }
   };
 
-  CBZ.startLoop = function () { schedule(); };
+  CBZ.startLoop = function () { last = performance.now(); schedule(); };
 
   // ---- HEADLESS SIM STEP (tools only — inert in normal play) --------------
   // Drives ONE update tick with a fixed dt and NO render: the whole updater +

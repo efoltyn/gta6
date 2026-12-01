@@ -123,6 +123,8 @@
     bearcat: "SWAT Armored Truck",
     // city/armored.js: the cash-in-transit truck (a registered builder; same rule as `semi`)
     armored: "Armored Cash Truck",
+    // city/fueltanker.js: 3-axle cylindrical fuel tanker truck
+    tanker: "Fuel Tanker",
   };
 
   // ---- per-style HANDLING FEEL hooks (GTA vehicle-class inspired) ----
@@ -168,6 +170,7 @@
     bearcat:     { class: "van",    accel: 0.70, top: 0.84, turn: 0.66, grip: 0.82, brake: 0.72, drift: 1.10, roll: 1.25 },
     // the CIT truck drove on the van silhouette before it had a body: same numbers
     armored:     { class: "van",    accel: 0.86, top: 0.88, turn: 0.78, grip: 0.82, brake: 0.86, drift: 1.1, roll: 1.3 },
+    tanker:      { class: "truck",  accel: 0.52, top: 0.74, turn: 0.48, grip: 0.70, brake: 0.56, drift: 1.05, roll: 1.40 },
   };
   const DEFAULT_FEEL = { class: "sedan", accel: 1.0, top: 1.0, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.6 };
   // (d) THE ONE FEEL LOOKUP. FEEL above covers the road silhouettes; a
@@ -251,9 +254,18 @@
   CBZ.cityCarTemplates = function () { return Array.from(procTemplates.values()); };
   // a phone lets a style's raw template go once no look of it is kept
   // (vehicles.js lookSweep); the next car of that style builds it again
-  CBZ.cityCarTemplateTrim = function (keep) {
+  // (idleMs: only a style no car has been made from for that long; vehicles.js
+  // passes it on every phone sweep, so a raw template is let go once its looks
+  // are finished, not only once every look of its style is)
+  const procTemplateAt = new Map();
+  CBZ.cityCarTemplateTrim = function (keep, idleMs) {
     let n = 0;
-    procTemplates.forEach(function (t, style) { if (!keep.has(style)) { procTemplates.delete(style); n++; } });
+    const now = performance.now();
+    procTemplates.forEach(function (t, style) {
+      if (keep.has(style)) return;
+      if (idleMs > 0 && now - (procTemplateAt.get(style) || 0) < idleMs) return;
+      procTemplates.delete(style); procTemplateAt.delete(style); n++;
+    });
     return n;
   };
   const tplCtx = new WeakMap();        // template -> its full brand-face context
@@ -1055,13 +1067,13 @@
     _cp.set(x || 0, y || 0, z || 0);
     return new THREE.Matrix4().compose(_cp, _cq, _cs);
   }
-  // an accumulator of transformed, toned pieces → one buffer
+  // an accumulator of transformed, toned pieces → one indexed, packed buffer
   function cabinAcc() {
     const list = [];
     const A = {
       list: list,
       put: function (geo, tone, m) {
-        const g = geo.index ? geo.toNonIndexed() : geo.clone();
+        const g = geo.clone();
         if (!g.attributes.normal) g.computeVertexNormals();
         if (m) g.applyMatrix4(m);
         list.push({ geo: g, tone: tone || TONE.struct });
@@ -1086,27 +1098,52 @@
     };
     return A;
   }
-  // non-indexed pieces (position/normal/color) → one geometry
-  function bakeAcc(A, f) {
+  // indexed pieces (Float32 pos, Int8 normal, Uint8 color, Uint16 index) → one packed geometry
+  function bakeAcc(A, f, shared) {
     shadeCabin(A.list, f);
-    let n = 0;
-    for (let i = 0; i < A.list.length; i++) n += A.list[i].geo.attributes.position.count;
-    const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), col = new Float32Array(n * 3);
-    let k = 0;
+    let n = 0, ni = 0;
+    for (let i = 0; i < A.list.length; i++) {
+      const g = A.list[i].geo, pc = g.attributes.position.count;
+      n += pc;
+      ni += g.index ? g.index.count : pc;
+    }
+    const pos = new Float32Array(n * 3);
+    const nrm = new Int8Array(n * 3);
+    const col = new Uint8Array(n * 3);
+    const idx = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    let vo = 0, io = 0;
     for (let i = 0; i < A.list.length; i++) {
       const g = A.list[i].geo;
-      pos.set(g.attributes.position.array, k);
-      nrm.set(g.attributes.normal.array, k);
-      col.set(g.attributes.color.array, k);
-      k += g.attributes.position.array.length;
+      const pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
+      const pc = pa.count, o3 = vo * 3;
+      pos.set(pa.array, o3);
+      const ns = na.array, cs = ca.array;
+      for (let k = 0; k < pc * 3; k++) {
+        const qn = Math.round(ns[k] * 127);
+        nrm[o3 + k] = qn < -127 ? -127 : qn > 127 ? 127 : qn;
+        const qc = Math.round(cs[k] * 255);
+        col[o3 + k] = qc < 0 ? 0 : qc > 255 ? 255 : qc;
+      }
+      if (g.index) {
+        const ia = g.index.array;
+        for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+        io += ia.length;
+      } else {
+        for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+        io += pc;
+      }
+      vo += pc;
       g.dispose();
     }
+    A.list.length = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
-    geo._shared = true;
+    if (shared !== false) geo._shared = true;
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
     return geo;
   }
 
@@ -1192,17 +1229,28 @@
     let tex = null;
     try {
       if (typeof document !== "undefined" && document.createElement) {
-        const cv = document.createElement("canvas");
-        cv.width = ATLAS.W; cv.height = ATLAS.H;
-        const ctx = cv.getContext && cv.getContext("2d");
-        if (ctx) { drawAtlas(ctx); tex = new THREE.CanvasTexture(cv); }
+        const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+        const dw = phone ? 256 : ATLAS.W, dh = phone ? 256 : ATLAS.H;
+        const paint = function (ctx) {
+          ctx.save();
+          if (phone) ctx.scale(dw / ATLAS.W, dh / ATLAS.H);
+          drawAtlas(ctx);
+          ctx.restore();
+        };
+        if (CBZ.lazyCanvasTexture) {
+          tex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "cabin-screens" });
+        } else {
+          const cv = document.createElement("canvas");
+          cv.width = dw; cv.height = dh;
+          const ctx = cv.getContext && cv.getContext("2d");
+          if (ctx) { paint(ctx); tex = new THREE.CanvasTexture(cv); }
+          if (tex && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
+        }
       }
     } catch (e) { tex = null; }
     if (!tex) { _atlasMat = sharedMat("interior-screen-v5", 0x04060a, { emissive: 0x0c1e2c, ei: 0.9 }); return _atlasMat; }
     if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
-    // painted once (drawAtlas): the canvas goes back once it is on the GPU (core/texfree.js)
-    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
     _atlasMat = new THREE.MeshLambertMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.92 });
     _atlasMat._shared = true;
     mats.set("interior-atlas", _atlasMat);
@@ -1217,27 +1265,37 @@
     const v1 = 1 - rect[1] / ATLAS.H, v0 = 1 - (rect[1] + rect[3]) / ATLAS.H;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) < 0.5 ? u0 : u1, uv.getY(i) < 0.5 ? v0 : v1);
     g.applyMatrix4(m);
-    return g.toNonIndexed();
+    return g;
   }
 
-  // atlas quads → one geometry that KEEPS its uvs (mergeGeo drops them)
+  // atlas quads → one indexed, packed geometry that KEEPS its uvs
   function quadsGeo(list) {
-    let n = 0;
-    for (let i = 0; i < list.length; i++) n += list[i].attributes.position.count;
-    const pos = new Float32Array(n * 3), nrm = new Float32Array(n * 3), uvs = new Float32Array(n * 2);
-    let k = 0, u = 0;
+    let n = 0, ni = 0;
     for (let i = 0; i < list.length; i++) {
-      const g = list[i];
-      pos.set(g.attributes.position.array, k); nrm.set(g.attributes.normal.array, k);
-      uvs.set(g.attributes.uv.array, u);
-      k += g.attributes.position.array.length; u += g.attributes.uv.array.length;
+      const pc = list[i].attributes.position.count;
+      n += pc; ni += list[i].index ? list[i].index.count : pc;
+    }
+    const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), uvs = new Float32Array(n * 2);
+    const idx = new Uint16Array(ni);
+    let vo = 0, io = 0;
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i], pc = g.attributes.position.count, o3 = vo * 3;
+      pos.set(g.attributes.position.array, o3);
+      const ns = g.attributes.normal.array;
+      for (let k = 0; k < pc * 3; k++) { const q = Math.round(ns[k] * 127); nrm[o3 + k] = q < -127 ? -127 : q > 127 ? 127 : q; }
+      uvs.set(g.attributes.uv.array, vo * 2);
+      if (g.index) { const ia = g.index.array; for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo; io += ia.length; }
+      else { for (let k = 0; k < pc; k++) idx[io + k] = vo + k; io += pc; }
+      vo += pc;
       g.dispose();
     }
     const out = new THREE.BufferGeometry();
     out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
     out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
     out.computeBoundingSphere();
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal"]);
     return out;
   }
 
@@ -1272,15 +1330,76 @@
     o._cbzFarOff = off;
     return off;
   };
-  function dressCabin(root, o) {
+  function plainCabinOpts(o) {
+    const out = {
+      cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW,
+      beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows,
+      seatLayout: o.seatLayout || null, openRear: !!o.openRear,
+    };
+    if (o.doorSpans && o.doorSpans.length) out.doorSpans = o.doorSpans.map(function (s) { return [s[0], s[1]]; });
+    return out;
+  }
+  function dressCabin(root, o, opts) {
     const SEATS = CBZ.carSeats;
     if (!SEATS) return null;
-    const kind = o.seatLayout || (SEATS.KIND_BY_STYLE[_cabinStyle] || null);
+    const styleKey = (opts && opts.style) || _cabinStyle || null;
+    const kind = o.seatLayout || (SEATS.KIND_BY_STYLE[styleKey] || null);
     const Lay = SEATS.layout({
       cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW,
       beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows,
     }, kind);
     const D = Lay.drive;
+    const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
+    const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
+    const roofW = D.roofW, floorY = D.floorY, wallH = D.wallH;
+    const dashTopY = D.dashTopY, dashZ = D.dashZ, dashD = D.dashD, fz = D.dashFaceZ;
+    const wheelX = D.wheelX, wheelY = D.wheelY, wheelZ = D.wheelZ, wheelR = D.wheelR;
+    const cushionY = D.cushionY;
+    const seats = Lay.seats, driver = seats[0];
+    const RAKE = 0.42;
+    const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
+    const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
+    const dialsOut = ATLAS.dials.map(function (d) {
+      // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
+      return {
+        kind: d.kind, max: d.max, a0: ATLAS.a0, a1: ATLAS.a1,
+        x: wheelX + clW * 0.5 - (d.cx / ATLAS.W) * clW,
+        y: clY + clH * 0.5 - (d.cy / ATLAS.cl[3]) * clH,
+        z: clZ - 0.016, r: (d.r / ATLAS.W) * clW,
+      };
+    });
+    const rear = seats.find((s) => s.row === 1);
+    const info = {
+      // legacy four (occupancy has read these for ages)
+      baseY: beltY, peakY: gh, cx: cz, w: cabW,
+      floorY: floorY, roofY: roofY, beltY: beltY,
+      zRear: zR, zFront: zF, rows: Lay.rows, kind: Lay.kind,
+      zRoofRear: zTR,
+      cushionY: cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
+      wheel: { x: wheelX, y: wheelY, z: wheelZ, r: wheelR, rake: RAKE },
+      steerName: "cabin_steer",
+      cluster: { dials: dialsOut },
+      dashFaceZ: fz, dashTopY: dashTopY,
+      eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
+      doorX: halfW, windowTopY: roofY - 0.05,
+      // THE SEAT MODEL (city/carseats.js), plain JSON so a template clone carries it
+      seatLayout: { kind: Lay.kind, rows: Lay.rows, seats: seats, doors: Lay.doors },
+      dressed: true,
+    };
+    root.userData.cabinInfo = info;
+    root.userData._cabinSpec = { o: plainCabinOpts(o), style: styleKey };
+    // On mobile, defer cabin_room / cabin_screens / cabin_steer until the
+    // player actually boards/enters this vehicle (ensureCabin). Saves ~10 MB
+    // of hidden interior geometry across traffic templates at boot.
+    if (CBZ.isMobileDevice && !(opts && opts.force)) {
+      root.userData._cabinBuilt = false;
+      return info;
+    }
+    buildCabinMeshes(root, o, Lay, D, !(opts && opts.disposable));
+    root.userData._cabinBuilt = true;
+    return info;
+  }
+  function buildCabinMeshes(root, o, Lay, D, sharedGeo) {
     const theme = THEMES[Lay.kind] || THEMES.sedan5;
     const A = cabinAcc();
     const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
@@ -1530,7 +1649,7 @@
     if (Lay.rows > 1) A.box(0.12, 0.006, 0.08, 0, roofY - 0.035, Lay.seats[Lay.seats.length - 1].z + 0.1, TONE.lamp);   // rear dome lamp
 
     // ---- BAKE: the room is one mesh ----------------------------------------
-    const roomGeo = bakeAcc(A, { floorY: floorY, roofY: roofY, dashTopY: dashTopY, dashFaceZ: fz, cushionY: cushionY, zF: zF, halfW: halfW });
+    const roomGeo = bakeAcc(A, { floorY: floorY, roofY: roofY, dashTopY: dashTopY, dashFaceZ: fz, cushionY: cushionY, zF: zF, halfW: halfW }, sharedGeo);
     roomGeo._cbzFar = CABIN_FAR;
     const room = new THREE.Mesh(roomGeo, cabinMat());
     room.name = "cabin_room";
@@ -1543,7 +1662,7 @@
       atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
       atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),
     ]);
-    glassGeo._shared = true;
+    if (sharedGeo) glassGeo._shared = true;
     glassGeo._cbzFar = CABIN_FAR;
     const glassM = new THREE.Mesh(glassGeo, screenMat());
     glassM.name = "cabin_screens";
@@ -1562,7 +1681,7 @@
       W.rbox(0.03, 0.03, 0.012, 0.008, s * wheelR * 0.42, -0.005, -0.012, TONE.trim);        // spoke buttons
     });
     W.rbox(0.035, wheelR * 0.8, 0.02, 0.01, 0, -wheelR * 0.52, 0.006, TONE.struct);          // 6 o'clock spoke
-    const wheelGeo2 = bakeAcc(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 });
+    const wheelGeo2 = bakeAcc(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
     wheelGeo2._cbzFar = CABIN_FAR;
     const steer = new THREE.Group();
     steer.name = "cabin_steer";
@@ -1576,37 +1695,66 @@
     wheelMesh.userData.noSeal = true;
     spin.add(wheelMesh);
     root.add(steer);
+  }
 
-    // ---- WHAT THE REST OF THE GAME READS -----------------------------------
-    const dialsOut = ATLAS.dials.map(function (d) {
-      // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
-      return {
-        kind: d.kind, max: d.max, a0: ATLAS.a0, a1: ATLAS.a1,
-        x: wheelX + clW * 0.5 - (d.cx / ATLAS.W) * clW,
-        y: clY + clH * 0.5 - (d.cy / ATLAS.cl[3]) * clH,
-        z: clZ - 0.016, r: (d.r / ATLAS.W) * clW,
-      };
+  // Mobile on-demand cabin build (on board/enter/cockpit) & >30 m exit disposal
+  const _mobCabins = [];
+  function disposeCabinVis(vis) {
+    if (!vis || !vis.userData || !vis.userData._cabinBuilt) return;
+    const names = ["cabin_room", "cabin_screens", "cabin_steer"];
+    for (let i = 0; i < names.length; i++) {
+      const ch = vis.getObjectByName(names[i]);
+      if (!ch) continue;
+      if (ch.parent) ch.parent.remove(ch);
+      ch.traverse(function (o) {
+        if (o.isMesh && o.geometry && !o.geometry._shared) {
+          try { o.geometry.dispose(); } catch (e) {}
+        }
+      });
+    }
+    vis.userData._cabinBuilt = false;
+  }
+  function ensureCabin(carOrVis) {
+    if (!carOrVis) return false;
+    const isObj = !!carOrVis.isObject3D;
+    const car = isObj ? null : carOrVis;
+    const vis = isObj ? carOrVis : (car._playerCarVisual || (car.group && car.group.userData && car.group.userData.carVisual));
+    if (!vis || !vis.userData) return false;
+    if (vis.userData._cabinBuilt) return true;
+    const spec = vis.userData._cabinSpec;
+    if (!spec || !spec.o) return false;
+    dressCabin(vis, spec.o, { force: true, style: spec.style, disposable: !!CBZ.isMobileDevice });
+    if (CBZ.isMobileDevice) {
+      let found = false;
+      for (let i = 0; i < _mobCabins.length; i++) if (_mobCabins[i].vis === vis) { _mobCabins[i].car = car || _mobCabins[i].car; found = true; break; }
+      if (!found) _mobCabins.push({ car: car, vis: vis });
+    }
+    return true;
+  }
+  CBZ.ensureCabin = ensureCabin;
+  if (CBZ.onUpdate && CBZ.isMobileDevice) {
+    let _cabSweepT = 0;
+    CBZ.onUpdate(42.5, function (dt) {
+      const P = CBZ.player;
+      if (P && P.driving && P._vehicle) ensureCabin(P._vehicle);
+      if (active) ensureCabin(active);
+      if (!_mobCabins.length) return;
+      _cabSweepT += dt || 0.016;
+      if (_cabSweepT < 0.75) return;
+      _cabSweepT = 0;
+      const px = P && P.pos ? P.pos.x : 0, pz = P && P.pos ? P.pos.z : 0;
+      const curCar = (P && P.driving && P._vehicle) ? P._vehicle : active;
+      for (let i = _mobCabins.length - 1; i >= 0; i--) {
+        const it = _mobCabins[i], c = it.car, v = it.vis;
+        if (!v || !v.parent) { disposeCabinVis(v); _mobCabins.splice(i, 1); continue; }
+        if (c && c === curCar) continue;
+        const cp = (c && c.pos) ? c.pos : (v.parent && v.parent.position);
+        if (!cp || Math.hypot(px - cp.x, pz - cp.z) > 30) {
+          disposeCabinVis(v);
+          _mobCabins.splice(i, 1);
+        }
+      }
     });
-    const rear = seats.find((s) => s.row === 1);
-    const info = {
-      // legacy four (occupancy has read these for ages)
-      baseY: beltY, peakY: gh, cx: cz, w: cabW,
-      floorY: floorY, roofY: roofY, beltY: beltY,
-      zRear: zR, zFront: zF, rows: Lay.rows, kind: Lay.kind,
-      zRoofRear: zTR,
-      cushionY: cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
-      wheel: { x: wheelX, y: wheelY, z: wheelZ, r: wheelR, rake: RAKE },
-      steerName: "cabin_steer",
-      cluster: { dials: dialsOut },
-      dashFaceZ: fz, dashTopY: dashTopY,
-      eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
-      doorX: halfW, windowTopY: roofY - 0.05,
-      // THE SEAT MODEL (city/carseats.js), plain JSON so a template clone carries it
-      seatLayout: { kind: Lay.kind, rows: Lay.rows, seats: seats, doors: Lay.doors },
-      dressed: true,
-    };
-    root.userData.cabinInfo = info;
-    return info;
   }
 
   /* LIVE PARTS for the car the player sits in (city/vehicles.js hangs these
@@ -3546,6 +3694,7 @@
       }
       procTemplates.set(style, template);
     }
+    procTemplateAt.set(style, performance.now());
     const clone = template.clone(true);
     // clone(true) copies userData by reference, so animated-group handles still
     // point at the (hidden) template. Re-resolve them against the clone by name
@@ -3690,6 +3839,7 @@
     // publish the handling-feel hook so the driving sim can read it per style.
     car._playerCarFeel = feelFor(style);
     active = car;
+    ensureCabin(car);
     placeholder(car, true);
     return true;
   }
@@ -3757,6 +3907,7 @@
       car._playerCarFeel = feelFor(car.detailStyle);
       car._visualDims = visual.userData.vehicleDims || car.dims || null;
       active = car;
+      ensureCabin(car);
       return;
     }
     car.detailStyle = car.detailStyle || inferStyle(car);
@@ -3809,6 +3960,7 @@
     car._playerCarVisual = visual;
     car._playerCarFeel = feelFor(style);
     car._visualDims = visual.userData.vehicleDims || car._visualDims || car.dims || null;
+    if (car === active) ensureCabin(car);
     return true;
   }
   CBZ.citySetCarVisual = setUnifiedVisual;
@@ -3877,7 +4029,7 @@
     // the body-building verbs a registered builder (CBZ.carStyleBuilders)
     // needs to be a first-class car: lofted shell parts, hinged doors, the
     // ONE cabin solver, mirrors and real wheels
-    addBody, loftDoor, dressCabin, addMirrors, makeWheel, placeWheels, loftCtx,
+    addBody, loftDoor, dressCabin, ensureCabin, addMirrors, makeWheel, placeWheels, loftCtx,
     BODY: BODY,
     // curved solids for the non-loft bodies (semi, motorcycle, CIT truck)
     shape: SHAPE,

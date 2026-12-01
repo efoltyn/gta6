@@ -1113,23 +1113,39 @@
     }
     // the ones who ran for the shot look for whoever fired it: a stranger is
     // shot; a uniform is only "him" with a gun out where it came from, or up
-    // high above it
+    // high above it. LOOKED FOR, NOT KNOWN: a man has to have him in his eyes
+    // (the brain's cone, light and walls) long enough to be sure (its
+    // awareness meter: about a second at 15 m, two at 30). It used to be a
+    // bare line of sight from anywhere within 45 m, the instant the first
+    // round was fired: a man with his back to the roof called the shooter
+    // three quarters of a second after the shot (seen in play), so no shot
+    // from a roof inside the wire was ever followed by a walk out.
     const st = standing(), inU = !!uniform() && st.standing === "allowed" && st.why === "in uniform";
     if (pl && pl.pos && K.at) {
+      const per = CBZ.brain && CBZ.brain.perception, pa = PA() || pl;
+      const near = d2(pl.pos.x, pl.pos.z, K.at.x, K.at.z);
+      const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun()) && near < 40;
+      const high = ((CBZ.climb && CBZ.climb.playerOn && CBZ.climb.playerOn()) || (pl.pos.y || 0) - floorY(pl.pos.x, pl.pos.z) > 2.2 || onRoof(J, pl.pos.x, pl.pos.y || 0, pl.pos.z)) && near < 30;
+      const why = !inU || armed || high;
       for (let i = 0; i < K.resp.length; i++) {
         const q = K.resp[i];
         if (!q || q.dead || q.rage) continue;
         const d = d2(q.pos.x, q.pos.z, pl.pos.x, pl.pos.z);
         const here = d2(q.pos.x, q.pos.z, K.at.x, K.at.z) < 7;
-        if (here && q.state !== "idle") holdAt(q, null);
-        if (d < 45 && los(q.pos.x, (q.pos.y || 0) + 1.6, q.pos.z, pl.pos.x, (pl.pos.y || 0) + 1.25, pl.pos.z)) {
-          const near = d2(pl.pos.x, pl.pos.z, K.at.x, K.at.z);
-          const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun()) && near < 40;
-          const high = (pl.pos.y || 0) - floorY(pl.pos.x, pl.pos.z) > 2.2 && near < 30;
-          if (!inU || armed || high) {
-            if (inU) blow(J, q, armed ? "There! The one with the rifle!" : "On the roof! That's him!");
-            hostile(q);
-          }
+        // at the spot he looks round for it
+        if (here) { if (q.state !== "idle") holdAt(q, null); if (q.group) q.group.rotation.y += Math.sin(K.t * 0.7 + i * 1.9) * dt * 1.1; }
+        if (d > 45) continue;
+        let sure;
+        if (per && per.awareness) {
+          let a = 0;
+          try { a = per.awareness(q, pa, dt, { range: 45, fovHalf: 1.25, reason: why ? 1 : 0, speed: J.speed || 0 }); } catch (e) { a = 0; }
+          sure = a >= 1;
+          // (the meter climbing is him looking: he turns to it)
+          if (why && a > 0.25 && q.state === "idle") faceTo(q, pl.pos.x, pl.pos.z);
+        } else sure = los(q.pos.x, (q.pos.y || 0) + 1.6, q.pos.z, pl.pos.x, (pl.pos.y || 0) + 1.25, pl.pos.z);
+        if (sure && why) {
+          if (inU) blow(J, q, armed ? "There! The one with the rifle!" : "On the roof! That's him!");
+          hostile(q);
         }
       }
     }

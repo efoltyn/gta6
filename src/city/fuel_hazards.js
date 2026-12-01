@@ -1,0 +1,1203 @@
+/* ============================================================
+   city/fuel_hazards.js — FUEL LEAKS, SHOOTABLE OIL FIRE TRAILS &
+   MASSIVE REALISTIC BLEVE EXPLOSIONS (TANKER TRUCKS + GAS STATIONS).
+
+   Hooks cleanly into the existing engine seams (zero parallel raycasters):
+     1. Wraps CBZ.cityDamageCar -> shooting a Fuel Tanker's cylinder punches
+        a live pouring fuel leak that lays glossy dark oil/fuel puddles and
+        moving slick trails on the street.
+     2. Wraps CBZ.bulletImpact ->
+          - Shooting ANY oil puddle on the ground ignites it immediately and
+            propagates a fast-racing ribbon of flames along connected puddles!
+          - Shooting ANY gas station pump punctures it (spraying fuel puddles
+            onto the forecourt); shooting it again or igniting its puddle sets
+            off a pump-to-pump chain reaction -> MASSIVE underground tank BLEVE!
+     3. Wraps CBZ.cityExplosion -> nearby blasts detonate intact tankers,
+        gas station pumps, and ignite oil pools.
+     4. Multi-stage volumetric BLEVE explosion composer:
+          - Blinding thermal flash + high-intensity block-lighting PointLight
+          - Expanding supersonic Mach shockwave dome + ground pressure ring
+          - 22-lobe billowing orange-white mushrooming hydrocarbon fireball
+          - Towering 60 m pitch-black oily smoke column
+          - 38 tumbling flaming steel shards & ember streaks
+          - Physical destruction: collapsed charred gas station canopy +
+            flaming pump stumps; ruptured blackened burning tanker hulk.
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ = window.CBZ || {};
+  if (!window.THREE) return;
+  const THREE = window.THREE;
+
+  const puddles = [];        // { mesh, x, y, z, r, targetR, lit, fireT, burnLife, nextSpreadT, nextFlameT }
+  const leakStreams = [];    // { mesh, car, localPt, hitGround, life, nextPuddleT, lastX, lastZ }
+  const pumpLeaks = [];      // { mesh, station, pump, life, nextPuddleT }
+  const flames = [];         // { spr, vx, vy, vz, life, maxLife, s0, s1, isSmoke, rotSpeed }
+  const domes = [];          // { mesh, life, maxLife, r0, r1, mat }
+  const rings = [];          // { mesh, life, maxLife, r0, r1, mat }
+  const chunks = [];         // { mesh, vx, vy, vz, rx, ry, rz, life, maxLife, fiery, nextSmokeT }
+  const flashes = [];        // { light, sphere, life, maxLife, maxInt, r1 }
+  const timers = [];         // { t, fn }
+  const persistentFires = []; // { x, y, z, radius, life, nextPuffT }
+
+  const MAX_PUDDLES = 120;
+  const MAX_FLAMES = 420;
+  const MAX_CHUNKS = 90;
+
+  let _oilTex = null, _fireTex = null, _smokeTex = null, _scorchTex = null;
+  let _puddleGeo = null, _scorchGeo = null, _chunkGeo = null, _sphereGeo = null, _ringGeo = null;
+  let _oilMat = null, _streamMat = null, _scorchMat = null, _charMetalMat = null, _fieryChunkMat = null;
+
+  function floorY(x, z) {
+    if (CBZ.floorAt) {
+      const y = CBZ.floorAt(x, z, 30);
+      if (isFinite(y)) return y;
+    }
+    return 0;
+  }
+
+  function makeOilTex() {
+    if (_oilTex) return _oilTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 256, 256);
+    // Organic irregular puddle silhouette built from overlapping soft blobs
+    g.save();
+    g.translate(128, 128);
+    g.beginPath();
+    for (let i = 0; i <= 40; i++) {
+      const a = (i / 40) * Math.PI * 2;
+      const rad = 88 + Math.sin(a * 3 + 0.5) * 14 + Math.cos(a * 5 - 1.1) * 9 + Math.sin(a * 7 + 2.0) * 6;
+      const px = Math.cos(a) * rad, py = Math.sin(a) * rad;
+      if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+    }
+    g.closePath();
+    const grad = g.createRadialGradient(-14, -10, 8, 0, 0, 114);
+    grad.addColorStop(0.0, "rgba(6, 5, 8, 0.98)");
+    grad.addColorStop(0.45, "rgba(12, 11, 16, 0.95)");
+    grad.addColorStop(0.76, "rgba(16, 15, 20, 0.86)");
+    grad.addColorStop(0.92, "rgba(24, 22, 26, 0.42)");
+    grad.addColorStop(1.0, "rgba(20, 18, 15, 0.0)");
+    g.fillStyle = grad;
+    g.fill();
+    // Crisp iridescent petrol-rainbow sheen + wet specular sky reflection so spilled oil glistens on dark asphalt
+    const sheen = g.createLinearGradient(-85, -65, 85, 65);
+    sheen.addColorStop(0.0, "rgba(40, 130, 185, 0.05)");
+    sheen.addColorStop(0.28, "rgba(75, 205, 235, 0.44)");
+    sheen.addColorStop(0.48, "rgba(185, 95, 225, 0.38)");
+    sheen.addColorStop(0.68, "rgba(225, 195, 78, 0.34)");
+    sheen.addColorStop(0.86, "rgba(85, 195, 145, 0.28)");
+    sheen.addColorStop(1.0, "rgba(40, 110, 150, 0.0)");
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = sheen;
+    g.fillRect(-124, -124, 248, 248);
+    // Specular wet highlight crescent
+    const spec = g.createRadialGradient(-34, -28, 4, -26, -22, 62);
+    spec.addColorStop(0.0, "rgba(220, 238, 255, 0.34)");
+    spec.addColorStop(0.5, "rgba(165, 205, 235, 0.12)");
+    spec.addColorStop(1.0, "rgba(165, 205, 235, 0.0)");
+    g.fillStyle = spec;
+    g.fillRect(-124, -124, 248, 248);
+    g.restore();
+    _oilTex = new THREE.CanvasTexture(c);
+    _oilTex.colorSpace = THREE.SRGBColorSpace;
+    return _oilTex;
+  }
+
+  function makeFireTex() {
+    if (_fireTex) return _fireTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 256, 256);
+    // Realistic organic multi-lobe turbulent hydrocarbon flame billow (soft feathered edges — zero cartoon dark rings!)
+    const lobes = [
+      [128, 132, 74, 0.55], [98, 122, 58, 0.48], [156, 126, 56, 0.48],
+      [118, 92, 54, 0.52], [142, 98, 50, 0.46], [108, 156, 52, 0.44],
+      [148, 154, 48, 0.44], [80, 136, 42, 0.38], [174, 138, 40, 0.36],
+      [128, 72, 40, 0.42], [104, 102, 42, 0.42], [152, 108, 40, 0.40],
+      [122, 168, 42, 0.35], [88, 110, 36, 0.34], [166, 114, 34, 0.34],
+    ];
+    for (const [lx, ly, lr, a] of lobes) {
+      const gr = g.createRadialGradient(lx, ly, lr * 0.05, lx, ly, lr);
+      gr.addColorStop(0.0, `rgba(255, 218, 92, ${a})`);
+      gr.addColorStop(0.32, `rgba(255, 132, 24, ${a * 0.92})`);
+      gr.addColorStop(0.64, `rgba(210, 56, 10, ${a * 0.62})`);
+      gr.addColorStop(0.86, `rgba(98, 22, 6, ${a * 0.22})`);
+      gr.addColorStop(1.0, "rgba(32, 10, 4, 0.0)");
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill();
+    }
+    // Incandescent thermal heart pockets (hot yellow-white streaks inside the billowing orange plume)
+    const cores = [
+      [126, 124, 52, 0.85], [108, 118, 34, 0.72], [144, 126, 32, 0.72],
+      [124, 100, 28, 0.68], [116, 140, 26, 0.62], [138, 108, 24, 0.62],
+    ];
+    for (const [lx, ly, lr, a] of cores) {
+      const gr = g.createRadialGradient(lx, ly, lr * 0.04, lx, ly, lr);
+      gr.addColorStop(0.0, `rgba(255, 253, 224, ${a})`);
+      gr.addColorStop(0.42, `rgba(255, 218, 96, ${a * 0.78})`);
+      gr.addColorStop(0.78, `rgba(255, 126, 22, ${a * 0.28})`);
+      gr.addColorStop(1.0, "rgba(255, 80, 10, 0.0)");
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill();
+    }
+    _fireTex = new THREE.CanvasTexture(c);
+    _fireTex.colorSpace = THREE.SRGBColorSpace;
+    return _fireTex;
+  }
+
+  function makeSmokeTex() {
+    if (_smokeTex) return _smokeTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 256, 256);
+    const lobes = [
+      [128, 128, 76, 0.56], [96, 118, 56, 0.48], [158, 126, 54, 0.48],
+      [124, 92, 52, 0.46], [134, 162, 50, 0.44], [84, 142, 42, 0.36],
+      [170, 142, 40, 0.36], [110, 106, 44, 0.42], [148, 108, 42, 0.42],
+    ];
+    for (const [lx, ly, lr, a] of lobes) {
+      const gr = g.createRadialGradient(lx, ly, lr * 0.08, lx, ly, lr);
+      gr.addColorStop(0.0, `rgba(18, 16, 15, ${a})`);
+      gr.addColorStop(0.46, `rgba(28, 25, 23, ${a * 0.78})`);
+      gr.addColorStop(0.76, `rgba(38, 35, 33, ${a * 0.34})`);
+      gr.addColorStop(1.0, "rgba(25, 24, 23, 0.0)");
+      g.fillStyle = gr;
+      g.beginPath(); g.arc(lx, ly, lr, 0, Math.PI * 2); g.fill();
+    }
+    _smokeTex = new THREE.CanvasTexture(c);
+    _smokeTex.colorSpace = THREE.SRGBColorSpace;
+    return _smokeTex;
+  }
+
+  function makeScorchTex() {
+    if (_scorchTex) return _scorchTex;
+    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.clearRect(0, 0, 256, 256);
+    const gr = g.createRadialGradient(128, 128, 14, 128, 128, 124);
+    gr.addColorStop(0.0, "rgba(8, 7, 7, 0.94)");
+    gr.addColorStop(0.45, "rgba(18, 15, 13, 0.84)");
+    gr.addColorStop(0.75, "rgba(32, 26, 22, 0.45)");
+    gr.addColorStop(1.0, "rgba(24, 20, 18, 0.0)");
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 256, 256);
+    // Radial blast streaks
+    g.strokeStyle = "rgba(10, 8, 8, 0.55)";
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      g.lineWidth = 3 + (i % 4) * 2;
+      g.beginPath();
+      g.moveTo(128 + Math.cos(a) * 20, 128 + Math.sin(a) * 20);
+      g.lineTo(128 + Math.cos(a) * (95 + (i % 3) * 14), 128 + Math.sin(a) * (95 + (i % 3) * 14));
+      g.stroke();
+    }
+    _scorchTex = new THREE.CanvasTexture(c);
+    _scorchTex.colorSpace = THREE.SRGBColorSpace;
+    return _scorchTex;
+  }
+
+  function ensureShared() {
+    if (!_puddleGeo) {
+      _puddleGeo = new THREE.PlaneGeometry(2, 2);
+      _puddleGeo.rotateX(-Math.PI / 2);
+      _scorchGeo = new THREE.PlaneGeometry(2, 2);
+      _scorchGeo.rotateX(-Math.PI / 2);
+      _chunkGeo = new THREE.DodecahedronGeometry(0.32, 0);
+      _sphereGeo = new THREE.SphereGeometry(1, 20, 14);
+      _ringGeo = new THREE.RingGeometry(0.72, 1.0, 36);
+      _ringGeo.rotateX(-Math.PI / 2);
+
+      _oilMat = new THREE.MeshStandardMaterial({
+        map: makeOilTex(), transparent: true, opacity: 0.94,
+        roughness: 0.09, metalness: 0.42, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+      });
+      _streamMat = new THREE.MeshStandardMaterial({
+        color: 0x131116, roughness: 0.10, metalness: 0.35, transparent: true, opacity: 0.92,
+      });
+      _scorchMat = new THREE.MeshBasicMaterial({
+        map: makeScorchTex(), transparent: true, opacity: 0.90, depthWrite: false,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      _charMetalMat = new THREE.MeshStandardMaterial({
+        color: 0x1b1918, roughness: 0.92, metalness: 0.22,
+      });
+      _fieryChunkMat = new THREE.MeshBasicMaterial({ color: 0xff8a24 });
+    }
+  }
+
+  function fxParent() {
+    return (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+  }
+
+  /* ============================================================
+     1. OIL / FUEL PUDDLES ON GROUND
+     ============================================================ */
+  function spawnOilPuddle(x, z, opts) {
+    opts = opts || {};
+    const parent = fxParent();
+    if (!parent) return null;
+    ensureShared();
+    // Avoid stacking duplicate puddles right on top of each other
+    for (let i = 0; i < puddles.length; i++) {
+      const p = puddles[i];
+      const d = Math.hypot(p.x - x, p.z - z);
+      if (d < 0.75) {
+        p.targetR = Math.min(3.2, Math.max(p.targetR, (opts.radius || 1.9) + 0.35));
+        p.burnLife = Math.max(p.burnLife, 22);
+        return p;
+      }
+    }
+    if (puddles.length >= MAX_PUDDLES) {
+      const old = puddles.shift();
+      if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
+    }
+    const gy = floorY(x, z);
+    const mesh = new THREE.Mesh(_puddleGeo, _oilMat);
+    const r0 = opts.startR != null ? opts.startR : 0.45;
+    const targetR = opts.radius != null ? opts.radius : (1.55 + Math.random() * 0.85);
+    mesh.position.set(x, gy + 0.028 + (puddles.length % 5) * 0.002, z);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    mesh.scale.set(r0, 1, r0);
+    mesh.renderOrder = 2;
+    mesh.userData.fuelPuddle = true;
+    parent.add(mesh);
+    const rec = {
+      mesh: mesh, x: x, y: gy + 0.028, z: z,
+      r: r0, targetR: targetR,
+      lit: false, fireT: 0, burnLife: 24,
+      nextSpreadT: 0, nextFlameT: 0,
+      ownerCar: opts.car || null,
+      ownerStation: opts.station || null,
+      byPlayer: !!opts.byPlayer,
+    };
+    puddles.push(rec);
+    if (opts.ignite) ignitePuddle(rec, !!opts.byPlayer);
+    return rec;
+  }
+
+  /* ============================================================
+     2. VOLUMETRIC FLAME & BLACK OIL-SMOKE PUFFS
+     ============================================================ */
+  function spawnPuff(x, y, z, opts) {
+    const parent = fxParent();
+    if (!parent) return null;
+    if (flames.length >= MAX_FLAMES) {
+      const old = flames.shift();
+      if (old && old.spr && old.spr.parent) old.spr.parent.remove(old.spr);
+      if (old && old.mat) old.mat.dispose();
+    }
+    opts = opts || {};
+    const isSmoke = !!opts.smoke;
+    const mat = new THREE.SpriteMaterial({
+      map: isSmoke ? makeSmokeTex() : makeFireTex(),
+      color: opts.color != null ? opts.color : (isSmoke ? 0x161413 : 0xffffff),
+      transparent: true,
+      opacity: opts.opacity != null ? opts.opacity : (isSmoke ? 0.92 : 0.96),
+      depthWrite: false,
+      blending: opts.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+    });
+    const spr = new THREE.Sprite(mat);
+    const s0 = opts.s0 != null ? opts.s0 : (isSmoke ? 1.8 : 1.4);
+    spr.position.set(x, y, z);
+    spr.scale.set(s0, s0, 1);
+    spr.renderOrder = isSmoke ? 7 : (opts.additive ? 10 : 9);
+    spr.userData.fuelFx = true;
+    parent.add(spr);
+    const rec = {
+      spr: spr, mat: mat,
+      vx: opts.vx || 0, vy: opts.vy != null ? opts.vy : (isSmoke ? 4.2 : 3.2), vz: opts.vz || 0,
+      drag: opts.drag != null ? opts.drag : 0.96,
+      life: 0, maxLife: opts.maxLife || (isSmoke ? 3.2 : 0.85),
+      s0: s0, s1: opts.s1 != null ? opts.s1 : (s0 * 2.4),
+      baseOpacity: mat.opacity,
+      isSmoke: isSmoke,
+      rotSpeed: (Math.random() - 0.5) * 1.6,
+    };
+    flames.push(rec);
+    return rec;
+  }
+
+  function addScorchDecal(x, z, radius) {
+    const parent = fxParent();
+    if (!parent) return;
+    ensureShared();
+    const gy = floorY(x, z);
+    const m = new THREE.Mesh(_scorchGeo, _scorchMat);
+    m.position.set(x, gy + 0.036, z);
+    m.rotation.y = Math.random() * Math.PI * 2;
+    m.scale.set(radius, 1, radius);
+    m.renderOrder = 2;
+    m.userData.fuelFx = true;
+    parent.add(m);
+  }
+
+  /* ============================================================
+     3. IGNITING PUDDLES & PROPAGATING FIRE TRAILS
+     ============================================================ */
+  function ignitePuddle(p, byPlayer) {
+    if (!p || p.lit) return false;
+    p.lit = true;
+    p.fireT = 0;
+    p.nextSpreadT = 0.14;
+    p.nextFlameT = 0;
+    if (byPlayer) p.byPlayer = true;
+    // Ignition flash burst + whoosh
+    spawnPuff(p.x, p.y + 0.7, p.z, { s0: p.r * 1.4, s1: p.r * 2.8, vy: 4.5, maxLife: 0.45 });
+    spawnPuff(p.x, p.y + 1.2, p.z, { smoke: true, s0: p.r * 1.1, s1: p.r * 3.0, vy: 3.6, maxLife: 2.2, opacity: 0.72 });
+    if (CBZ.sfx) { try { CBZ.sfx("fire"); } catch (e) {} }
+    return true;
+  }
+
+  function igniteAt(x, z, radius, opts) {
+    opts = opts || {};
+    const r = radius || 1.2;
+    let hit = 0;
+    for (let i = 0; i < puddles.length; i++) {
+      const p = puddles[i];
+      if (!p || p.lit) continue;
+      if (Math.hypot(p.x - x, p.z - z) <= p.r + r) {
+        if (ignitePuddle(p, !!opts.byPlayer)) hit++;
+      }
+    }
+    return hit;
+  }
+
+  /* ============================================================
+     4. HUGE REALISTIC MULTI-STAGE BLEVE EXPLOSION COMPOSER
+        (Boiling Liquid Expanding Vapor Explosion — hydrocarbon)
+     ============================================================ */
+  function detonateFuelMassive(x, y, z, opts) {
+    opts = opts || {};
+    const parent = fxParent();
+    if (!parent) return;
+    ensureShared();
+    const scale = opts.scale != null ? opts.scale : 1.0;   // 1.0 = Fuel Tanker, 1.38 = Full Gas Station
+    const gy = floorY(x, z);
+    const cy = Math.max(gy + 1.2, y != null ? y : gy + 1.6);
+    const byPlayer = !!opts.byPlayer;
+
+    // 1) Engine core blast: physics flinging, building glass shatter, blast damage, wanted heat, sound & camera shake
+    if (CBZ.cityExplosion) {
+      try {
+        CBZ.cityExplosion(x, z, {
+          power: 2.8 * scale, radius: 11.5 * scale, y: cy,
+          byPlayer: byPlayer, kind: "heavy", cause: opts.cause || "fuel explosion",
+        });
+      } catch (e) {}
+    } else if (CBZ.cityAirstrikeExplosion) {
+      try {
+        CBZ.cityAirstrikeExplosion(x, z, {
+          power: 2.8 * scale, radius: 11.5 * scale, y: cy,
+          byPlayer: byPlayer, kind: "heavy", cause: opts.cause || "fuel explosion",
+        });
+      } catch (e) {}
+    }
+    // Extra deep shockwave punch + delayed rumble
+    if (CBZ.sfx) {
+      try { CBZ.sfx("explosion", { volume: 1.4, dist: 0 }); } catch (e) {}
+      timers.push({ t: 0.22, fn: () => { try { CBZ.sfx("explosion", { volume: 1.15, dist: 15 }); } catch (e) {} } });
+    }
+    if (CBZ.shake) { try { CBZ.shake(5.8 * scale); } catch (e) {} }
+
+    // 2) Crisp initial thermal flash sphere (fast 0.22 s snap) + dynamic block-illuminating PointLight
+    const flashLight = new THREE.PointLight(0xff8e2b, 26 * scale, 105 * scale, 1.5);
+    flashLight.position.set(x, cy + 6 * scale, z);
+    parent.add(flashLight);
+    const flashMat = new THREE.MeshBasicMaterial({ color: 0xffebb8, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+    const flashSphere = new THREE.Mesh(_sphereGeo, flashMat);
+    flashSphere.position.set(x, cy + 2.0 * scale, z);
+    flashSphere.scale.setScalar(2.0 * scale);
+    flashSphere.renderOrder = 10;
+    parent.add(flashSphere);
+    flashes.push({ light: flashLight, sphere: flashSphere, mat: flashMat, life: 0, maxLife: 1.35, maxInt: 26 * scale, r1: 8.5 * scale });
+
+    // 3) Subtle crisp Mach condensation shockwave dome + glowing orange-amber ground blast pressure ring
+    const domeMat = new THREE.MeshBasicMaterial({
+      color: 0xf2dfc8, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const domeMesh = new THREE.Mesh(_sphereGeo, domeMat);
+    domeMesh.position.set(x, gy + 0.4, z);
+    domeMesh.scale.set(2.5, 1.8, 2.5);
+    domeMesh.renderOrder = 8;
+    parent.add(domeMesh);
+    domes.push({ mesh: domeMesh, mat: domeMat, life: 0, maxLife: 0.52, r0: 2.5 * scale, r1: 38 * scale });
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0xffb85c, transparent: true, opacity: 0.68, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    });
+    const ringMesh = new THREE.Mesh(_ringGeo, ringMat);
+    ringMesh.position.set(x, gy + 0.35, z);
+    ringMesh.scale.setScalar(2.4 * scale);
+    ringMesh.renderOrder = 9;
+    parent.add(ringMesh);
+    rings.push({ mesh: ringMesh, mat: ringMat, life: 0, maxLife: 0.68, r0: 2.4 * scale, r1: 42 * scale });
+
+    // 4) Cohesive 56-billow Volumetric Hydrocarbon Mushroom Fireball (seamless base roll + continuous roaring stem + boiling cap!)
+    for (let i = 0; i < 56; i++) {
+      const a = (i / 56) * Math.PI * 2 * 3.1 + Math.random() * 0.55;
+      const tier = i < 16 ? 0 : i < 34 ? 1 : 2;   // 0 = roaring ground roll, 1 = dense continuous vertical stem, 2 = huge rolling mushroom cap
+      const rad = (tier === 0 ? 4.8 : tier === 1 ? 2.4 : 5.8) * scale * (0.25 + Math.random() * 0.78);
+      const oy = (tier === 0 ? (1.2 + Math.random() * 2.4) : tier === 1 ? (3.5 + Math.random() * 6.5) : (8.5 + Math.random() * 6.2)) * scale;
+      const spdOut = (tier === 0 ? 6.2 : tier === 1 ? 2.2 : 5.4) * scale * (0.6 + Math.random() * 0.6);
+      const spdUp = (tier === 0 ? 4.5 : tier === 1 ? 10.5 : 13.5) * scale * (0.75 + Math.random() * 0.45);
+      const col = tier === 2 ? 0xffd07a : tier === 1 ? 0xffae4a : 0xff8a30;
+      spawnPuff(x + Math.cos(a) * rad, gy + oy, z + Math.sin(a) * rad, {
+        color: col,
+        additive: i % 9 === 0,
+        s0: (5.2 + Math.random() * 3.8) * scale,
+        s1: (12.8 + Math.random() * 6.2) * scale,
+        vx: Math.cos(a) * spdOut,
+        vy: spdUp,
+        vz: Math.sin(a) * spdOut,
+        drag: 0.935,
+        maxLife: 2.3 + Math.random() * 1.4,
+        opacity: 0.94,
+      });
+    }
+
+    // 5) Towering Pitch-Black Hydrocarbon Oily Smoke Plume (48 billowing soot clouds curling densely around & above cap)
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2 * 2.7 + Math.random() * 0.5;
+      const rad = (2.6 + Math.random() * 8.6) * scale;
+      const immediate = i < 24;
+      const spawnSoot = function () {
+        spawnPuff(x + Math.cos(a) * rad, gy + (immediate ? (5.5 + Math.random() * 12.5) : (4.5 + Math.random() * 10.0)) * scale, z + Math.sin(a) * rad, {
+          smoke: true,
+          color: 0x161413,
+          s0: (5.8 + Math.random() * 4.2) * scale,
+          s1: (17.5 + Math.random() * 9.0) * scale,
+          vx: Math.cos(a) * (3.2 + Math.random() * 4.4) * scale,
+          vy: (8.8 + Math.random() * 7.8) * scale,
+          vz: Math.sin(a) * (3.2 + Math.random() * 4.4) * scale,
+          drag: 0.96,
+          maxLife: 7.5 + Math.random() * 5.5,
+          opacity: 0.92,
+        });
+      };
+      if (immediate) spawnSoot();
+      else timers.push({ t: 0.14 + (i - 24) * 0.08, fn: spawnSoot });
+    }
+
+    // 6) Flaming Metal Shards & Glowing Debris Shower (36 spinning chunks)
+    const count = Math.min(38, Math.round(28 * scale));
+    for (let i = 0; i < count; i++) {
+      if (chunks.length >= MAX_CHUNKS) {
+        const old = chunks.shift();
+        if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
+      }
+      const fiery = i % 3 === 0;
+      const mesh = new THREE.Mesh(_chunkGeo, fiery ? _fieryChunkMat : _charMetalMat);
+      const sx = (0.6 + Math.random() * 1.6) * scale;
+      const sy = (0.25 + Math.random() * 0.65) * scale;
+      const sz = (0.6 + Math.random() * 1.5) * scale;
+      mesh.scale.set(sx, sy, sz);
+      mesh.position.set(x + (Math.random() - 0.5) * 3 * scale, cy + Math.random() * 2.5, z + (Math.random() - 0.5) * 3 * scale);
+      mesh.userData.fuelFx = true;
+      parent.add(mesh);
+      const a = Math.random() * Math.PI * 2;
+      const spd = (9 + Math.random() * 22) * scale;
+      chunks.push({
+        mesh: mesh,
+        vx: Math.cos(a) * spd,
+        vy: (11 + Math.random() * 19) * scale,
+        vz: Math.sin(a) * spd,
+        rx: (Math.random() - 0.5) * 11,
+        ry: (Math.random() - 0.5) * 11,
+        rz: (Math.random() - 0.5) * 11,
+        life: 0, maxLife: 4.5 + Math.random() * 3.5,
+        fiery: fiery, nextSmokeT: 0,
+      });
+    }
+
+    // 7) Massive Giant Crater Scorch Decal + Persistent Roaring Ground Oil Fire + Secondary Blast Propagation
+    addScorchDecal(x, z, 11.5 * scale);
+    persistentFires.push({ x: x, y: gy + 0.3, z: z, radius: 5.5 * scale, life: 28, nextPuffT: 0 });
+    // Ignite any nearby puddles & set off nearby tankers/gas stations!
+    igniteAt(x, z, 16 * scale, { byPlayer: byPlayer });
+    if (!opts.noChain) {
+      const cars = CBZ.cityCars || [];
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c || c.dead || !c.pos || c === opts.ignoreCar) continue;
+        const d = Math.hypot(c.pos.x - x, c.pos.z - z);
+        if (d < 22 * scale) {
+          if (c._isFuelTanker && !c._tankExploded) {
+            timers.push({ t: 0.35 + d * 0.02, fn: () => detonateTanker(c, { byPlayer: byPlayer }) });
+          } else if (CBZ.cityDamageCar) {
+            try { CBZ.cityDamageCar(c, 160 * scale, { byPlayer: byPlayer, blast: true, fromX: x, fromZ: z }); } catch (e) {}
+          }
+        }
+      }
+      const stations = CBZ.fuelStations || [];
+      for (let i = 0; i < stations.length; i++) {
+        const st = stations[i];
+        if (!st || st.destroyed || st.detonateQueued || st === opts.ignoreStation) continue;
+        if (Math.hypot(st.x - x, st.z - z) < 28 * scale) {
+          timers.push({ t: 0.45, fn: () => detonateStation(st, { byPlayer: byPlayer }) });
+        }
+      }
+    }
+  }
+
+  /* ============================================================
+     5. FUEL TANKER LEAKS & MASSIVE TANKER DETONATION
+     ============================================================ */
+  function isTanker(car) {
+    return !!(car && (car._isFuelTanker || car.style === "tanker" || (car.group && car.group.userData && car.group.userData.isFuelTanker)));
+  }
+
+  function punctureTanker(car, worldPt, opts) {
+    if (!car || car._tankExploded || !car.group) return false;
+    opts = opts || {};
+    ensureShared();
+    car._isFuelTanker = true;
+    car._tankLeaks = car._tankLeaks || [];
+    if (car._tankLeaks.length >= 3) return true;
+
+    // Convert world impact point into tanker local frame and clamp onto the cylindrical tank wall
+    car.group.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(car.group.matrixWorld).invert();
+    const lp = worldPt ? new THREE.Vector3(worldPt.x, worldPt.y, worldPt.z).applyMatrix4(inv)
+      : new THREE.Vector3(1.08, 1.85, -1.6 + (Math.random() - 0.5) * 2.5);
+    const side = lp.x >= 0 ? 1 : -1;
+    lp.x = side * 1.10;
+    lp.y = Math.max(1.35, Math.min(2.65, lp.y));
+    lp.z = Math.max(-4.1, Math.min(0.95, lp.z));
+
+    // Build an arcing curved oil/fuel stream mesh pouring from the puncture hole to the ground!
+    const curvePts = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      curvePts.push(new THREE.Vector3(
+        lp.x + side * (0.25 + t * 0.92),
+        Math.max(0.04, lp.y * (1 - t * t)),
+        lp.z + (Math.random() - 0.5) * 0.05
+      ));
+    }
+    const streamGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curvePts), 14, 0.068, 7, false);
+    const streamMesh = new THREE.Mesh(streamGeo, _streamMat);
+    streamMesh.userData.fuelFx = true;
+    car.group.add(streamMesh);
+
+    const leakRec = {
+      mesh: streamMesh, car: car, localPt: lp, side: side,
+      life: 45, nextPuddleT: 0, lastX: 1e9, lastZ: 1e9, byPlayer: !!opts.byPlayer,
+    };
+    car._tankLeaks.push(leakRec);
+    leakStreams.push(leakRec);
+
+    // Immediately drop a glossy puddle right where the stream lands!
+    const landLocal = new THREE.Vector3(lp.x + side * 1.15, 0.05, lp.z);
+    const landW = landLocal.applyMatrix4(car.group.matrixWorld);
+    spawnOilPuddle(landW.x, landW.z, { radius: 2.1, startR: 0.75, car: car, byPlayer: !!opts.byPlayer });
+    return true;
+  }
+
+  function detonateTanker(car, opts) {
+    if (!car || car._tankExploded || !car.pos) return false;
+    opts = opts || {};
+    car._tankExploded = true;
+    car.dead = true;
+    car.ai = false;
+    car.v = 0;
+    car.engineHp = 0;
+    car._onFire = true;
+    const x = car.pos.x, z = car.pos.z, y = car.pos.y || floorY(x, z);
+
+    // Remove active leak streams
+    if (car._tankLeaks) {
+      for (const l of car._tankLeaks) {
+        if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh);
+        l.life = 0;
+      }
+      car._tankLeaks.length = 0;
+    }
+
+    // Eject player if driving it
+    if (car.player && CBZ.player && CBZ.player.driving && CBZ.cityExitVehicle) {
+      try { CBZ.cityExitVehicle(); } catch (e) {}
+    }
+
+    // Visually char & rupture the tanker cylinder into a blackened hulk
+    ensureShared();
+    if (car.group) {
+      car.group.traverse(function (o) {
+        if (o.isMesh) o.material = _charMetalMat;
+        if (o.name === "tanker_cylinder") {
+          o.scale.set(1.16, 0.66, 0.96);
+          o.rotation.z = 0.24;
+          o.position.y -= 0.38;
+        }
+      });
+    }
+
+    // Fire the HUGE BLEVE explosion!
+    detonateFuelMassive(x, y + 2.1, z, {
+      scale: 1.08, byPlayer: !!opts.byPlayer, ignoreCar: car, cause: "fuel tanker explosion",
+    });
+    return true;
+  }
+
+  /* ============================================================
+     6. GAS STATION PUMP PUNCTURES, CHAIN REACTION & HUGE BLEVE
+     ============================================================ */
+  function puncturePump(station, pump, opts) {
+    if (!station || !pump || station.destroyed || pump.destroyed) return false;
+    opts = opts || {};
+    ensureShared();
+    if (!pump.leaking) {
+      pump.leaking = true;
+      pump.leakT = 0;
+      // Add glossy pouring fuel stream spraying out of the punctured dispenser onto the forecourt
+      const parent = fxParent();
+      const cs = Math.cos(station.rotY || 0), sn = Math.sin(station.rotY || 0);
+      const gx = pump.x + cs * 0.95, gz = pump.z - sn * 0.95;
+      const gy = floorY(gx, gz);
+      const pts = [
+        new THREE.Vector3(pump.x, pump.y + 1.05, pump.z),
+        new THREE.Vector3(pump.x + cs * 0.55, pump.y + 0.82, pump.z - sn * 0.55),
+        new THREE.Vector3(gx, gy + 0.04, gz),
+      ];
+      const streamGeo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.042, 6, false);
+      const mesh = new THREE.Mesh(streamGeo, _streamMat);
+      mesh.userData.fuelFx = true;
+      if (parent) parent.add(mesh);
+      pumpLeaks.push({ mesh: mesh, station: station, pump: pump, gx: gx, gz: gz, life: 40, nextPuddleT: 0, byPlayer: !!opts.byPlayer });
+      spawnOilPuddle(gx, gz, { radius: 2.4, startR: 0.85, station: station, byPlayer: !!opts.byPlayer });
+      spawnOilPuddle(pump.x - cs * 0.85, pump.z + sn * 0.85, { radius: 1.9, startR: 0.65, station: station, byPlayer: !!opts.byPlayer });
+      if (CBZ.sfx) { try { CBZ.sfx("steam"); } catch (e) {} }
+    }
+    return true;
+  }
+
+  function detonateStation(station, opts) {
+    if (!station || station.destroyed || station.detonateQueued) return false;
+    opts = opts || {};
+    station.detonateQueued = true;
+    const byPlayer = !!opts.byPlayer;
+
+    // Stage 1: Cascading pump-to-pump & propane-cage detonations!
+    let delay = 0;
+    const pumps = station.pumps || [];
+    for (let i = 0; i < pumps.length; i++) {
+      const pm = pumps[i];
+      if (!pm || pm.destroyed) continue;
+      pm.destroyed = true;
+      const d = delay;
+      timers.push({
+        t: d,
+        fn: function () {
+          if (CBZ.cityExplosion) {
+            try { CBZ.cityExplosion(pm.x, pm.z, { power: 2.1, radius: 9, y: pm.y + 1.2, byPlayer: byPlayer }); } catch (e) {}
+          }
+          spawnPuff(pm.x, pm.y + 2.2, pm.z, { s0: 3.8, s1: 9.5, vy: 8.5, maxLife: 1.6 });
+          spawnPuff(pm.x, pm.y + 3.0, pm.z, { smoke: true, s0: 3.2, s1: 10.0, vy: 6.0, maxLife: 5.0 });
+        },
+      });
+      delay += 0.28;
+    }
+    if (station.propane && !station.propane.destroyed) {
+      station.propane.destroyed = true;
+      const pr = station.propane;
+      timers.push({
+        t: delay,
+        fn: function () {
+          if (CBZ.cityExplosion) {
+            try { CBZ.cityExplosion(pr.x, pr.z, { power: 2.4, radius: 11, y: pr.y + 1.0, byPlayer: byPlayer }); } catch (e) {}
+          }
+          spawnPuff(pr.x, pr.y + 2.5, pr.z, { s0: 4.5, s1: 11.5, vy: 11.0, maxLife: 1.8 });
+        },
+      });
+      delay += 0.26;
+    }
+
+    // Stage 2: THE MASSIVE UNDERGROUND STORAGE TANK BLEVE + PHYSICAL STATION COLLAPSE!
+    const executeMainBlast = function () {
+      if (station.destroyed) return;
+      station.destroyed = true;
+      if (station.lot) station.lot.demolished = true;
+      ensureShared();
+
+      // Clean up pump leak streams for this station
+      for (let i = pumpLeaks.length - 1; i >= 0; i--) {
+        if (pumpLeaks[i].station === station) {
+          if (pumpLeaks[i].mesh && pumpLeaks[i].mesh.parent) pumpLeaks[i].mesh.parent.remove(pumpLeaks[i].mesh);
+          pumpLeaks.splice(i, 1);
+        }
+      }
+
+      // Visually wreck the gas station: kill lights, collapse & char canopy, shatter glass, replace pumps with smoking stumps
+      const ms = station.meshes || {};
+      if (ms.canopyGlow) ms.canopyGlow.visible = false;
+      if (ms.pool) ms.pool.visible = false;
+      if (ms.pumpsSign) ms.pumpsSign.visible = false;
+      if (ms.pumps) {
+        ms.pumps.visible = false;
+        if (CBZ.losBlockers) {
+          const li = CBZ.losBlockers.indexOf(ms.pumps);
+          if (li >= 0) CBZ.losBlockers.splice(li, 1);
+        }
+      }
+      if (ms.glass) ms.glass.visible = false;
+      if (ms.canopy) {
+        ms.canopy.material = _charMetalMat;
+        ms.canopy.position.y -= 2.25;
+        ms.canopy.rotation.x = 0.16;
+        ms.canopy.rotation.z = -0.14;
+        ms.canopy.updateMatrixWorld(true);
+      }
+      if (CBZ.losGridDirty) CBZ.losGridDirty();
+
+      // Add charred twisted pump stumps & persistent blazing fires on every pump island!
+      const parent = station.group || fxParent();
+      for (let i = 0; i < pumps.length; i++) {
+        const pm = pumps[i];
+        const stump = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.72, 1.32), _charMetalMat);
+        stump.position.set(pm.lx, (station.deckY - station.y) + 0.54, pm.lz);
+        stump.rotation.set(0.18, 0.12 * (i ? -1 : 1), 0.22);
+        stump.castShadow = true;
+        if (parent) parent.add(stump);
+        persistentFires.push({ x: pm.x, y: pm.y + 0.4, z: pm.z, radius: 2.2, life: 36, nextPuffT: 0 });
+      }
+      if (station.propane) {
+        persistentFires.push({ x: station.propane.x, y: station.propane.y + 0.2, z: station.propane.z, radius: 1.8, life: 32, nextPuffT: 0 });
+      }
+
+      // Fire the MASSIVE Gas Station BLEVE right from the forecourt canopy center!
+      const cc = station.canopyCenter || { x: station.x, z: station.z, y: station.deckY + 2 };
+      detonateFuelMassive(cc.x, station.deckY + 2.0, cc.z, {
+        scale: 1.38, byPlayer: byPlayer, ignoreStation: station, cause: "gas station explosion",
+      });
+    };
+
+    if (opts.instant) executeMainBlast();
+    else timers.push({ t: Math.max(0.15, delay), fn: executeMainBlast });
+    return true;
+  }
+
+  /* ============================================================
+     7. HOOK ENGINE SEAMS (cityDamageCar, bulletImpact, cityExplosion)
+        Each seam is wrapped AT MOST ONCE and preserves upstream wrapper
+        flags (_armoredWrapped, _modWrapped, etc.) so peer wrappers never
+        ping-pong / re-wrap each other.
+     ============================================================ */
+  let _dmgHooked = false, _impHooked = false, _expHooked = false;
+  function installHooks() {
+    // A) Wrap CBZ.cityDamageCar -> Fuel Tanker punctures + huge tanker BLEVE!
+    if (!_dmgHooked && typeof CBZ.cityDamageCar === "function") {
+      _dmgHooked = true;
+      const origDmg = CBZ.cityDamageCar;
+      const wrappedDmg = function (car, amount, opts) {
+        opts = opts || {};
+        if (isTanker(car) && !car._tankExploded) {
+          if (opts.blast || opts.direct) {
+            car._tankHp = (car._tankHp == null ? 55 : car._tankHp) - (amount || 40);
+            if (car._tankHp <= 0 || amount >= 45) {
+              detonateTanker(car, { byPlayer: !!opts.byPlayer });
+              return;
+            }
+          } else if (!opts.bite && !opts.crash) {
+            // Bullet hit on the Fuel Tanker -> puncture the cylinder so it leaks oil!
+            car._tankHp = (car._tankHp == null ? 55 : car._tankHp) - (amount || 4);
+            punctureTanker(car, opts.point, { byPlayer: !!opts.byPlayer });
+            if (car._tankHp <= 0) {
+              detonateTanker(car, { byPlayer: !!opts.byPlayer });
+              return;
+            }
+          }
+        }
+        return origDmg.apply(this, arguments);
+      };
+      // Preserve any upstream wrapper stamps (armored.js, modshop.js)
+      Object.assign(wrappedDmg, origDmg);
+      wrappedDmg._fuelHazardsWrapped = true;
+      CBZ.cityDamageCar = wrappedDmg;
+    }
+
+    // B) Wrap CBZ.bulletImpact -> shooting oil puddles starts fire; shooting gas pumps punctures/blows them!
+    if (!_impHooked && typeof CBZ.bulletImpact === "function") {
+      _impHooked = true;
+      const origImp = CBZ.bulletImpact;
+      const wrappedImp = function (pos, normal, opts) {
+        const res = origImp.apply(this, arguments);
+        if (pos && isFinite(pos.x) && isFinite(pos.z)) {
+          // 1. Did bullet hit an oil puddle on the ground? -> START FIRE!
+          igniteAt(pos.x, pos.z, 0.95, { byPlayer: true });
+
+          // 2. Did bullet hit a Gas Station pump dispenser or propane cage?
+          const stations = CBZ.fuelStations || [];
+          for (let i = 0; i < stations.length; i++) {
+            const st = stations[i];
+            if (!st || st.destroyed || st.detonateQueued) continue;
+            if (Math.abs(pos.x - st.x) > 18 || Math.abs(pos.z - st.z) > 18) continue;
+            // Check propane cage
+            if (st.propane && !st.propane.destroyed && Math.hypot(pos.x - st.propane.x, pos.z - st.propane.z) < 1.85 && pos.y < st.propane.y + 1.8) {
+              st.propane.hp -= 12 * ((opts && opts.power) || 1);
+              if (st.propane.hp <= 0) {
+                detonateStation(st, { byPlayer: true });
+                break;
+              }
+            }
+            // Check each fuel dispenser pump
+            const pumps = st.pumps || [];
+            for (let k = 0; k < pumps.length; k++) {
+              const pm = pumps[k];
+              if (!pm || pm.destroyed) continue;
+              if (Math.hypot(pos.x - pm.x, pos.z - pm.z) < 1.65 && pos.y >= pm.y - 0.3 && pos.y <= pm.y + 2.4) {
+                pm.hp -= 12 * ((opts && opts.power) || 1);
+                puncturePump(st, pm, { byPlayer: true });
+                if (pm.hp <= 0) {
+                  detonateStation(st, { byPlayer: true });
+                }
+                break;
+              }
+            }
+          }
+        }
+        return res;
+      };
+      Object.assign(wrappedImp, origImp);
+      wrappedImp._fuelHazardsWrapped = true;
+      CBZ.bulletImpact = wrappedImp;
+    }
+
+    // C) Wrap CBZ.cityExplosion -> RPGs/grenades ignite oil puddles & blow up nearby tankers / stations
+    if (!_expHooked && typeof CBZ.cityExplosion === "function") {
+      _expHooked = true;
+      const origExp = CBZ.cityExplosion;
+      const wrappedExp = function (x, z, opts) {
+        const res = origExp.apply(this, arguments);
+        opts = opts || {};
+        if (opts.cause === "fuel explosion" || opts.cause === "fuel tanker explosion" || opts.cause === "gas station explosion") return res;
+        const r = ((opts.radius || 6) * (opts.power || 1)) + 4;
+        igniteAt(x, z, r, { byPlayer: !!opts.byPlayer });
+        const stations = CBZ.fuelStations || [];
+        for (let i = 0; i < stations.length; i++) {
+          const st = stations[i];
+          if (!st || st.destroyed || st.detonateQueued) continue;
+          if (Math.hypot(st.x - x, st.z - z) < r + 6) {
+            timers.push({ t: 0.25, fn: () => detonateStation(st, { byPlayer: !!opts.byPlayer }) });
+          }
+        }
+        return res;
+      };
+      Object.assign(wrappedExp, origExp);
+      wrappedExp._fuelHazardsWrapped = true;
+      CBZ.cityExplosion = wrappedExp;
+    }
+  }
+
+  /* ============================================================
+     8. PER-FRAME SIMULATION TICK
+     ============================================================ */
+  function tick(dt) {
+    if (!dt || dt <= 0) return;
+    if (dt > 0.1) dt = 0.1;
+    installHooks();
+
+    // Deferred chain-reaction timers
+    for (let i = timers.length - 1; i >= 0; i--) {
+      timers[i].t -= dt;
+      if (timers[i].t <= 0) {
+        const fn = timers[i].fn;
+        timers.splice(i, 1);
+        try { fn(); } catch (e) {}
+      }
+    }
+
+    // Active tanker leak streams -> drop expanding oil puddles (and trails if moving!)
+    for (let i = leakStreams.length - 1; i >= 0; i--) {
+      const l = leakStreams[i];
+      l.life -= dt;
+      if (l.life <= 0 || !l.car || l.car._tankExploded || !l.car.group || !l.car.group.parent) {
+        if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh);
+        leakStreams.splice(i, 1);
+        continue;
+      }
+      l.nextPuddleT -= dt;
+      const landW = new THREE.Vector3(l.localPt.x + l.side * 1.15, 0.05, l.localPt.z).applyMatrix4(l.car.group.matrixWorld);
+      const moved = Math.hypot(landW.x - l.lastX, landW.z - l.lastZ);
+      if (l.nextPuddleT <= 0 || moved > 1.35) {
+        l.nextPuddleT = 0.42;
+        l.lastX = landW.x; l.lastZ = landW.z;
+        spawnOilPuddle(landW.x + (Math.random() - 0.5) * 0.35, landW.z + (Math.random() - 0.5) * 0.35, {
+          radius: 1.7 + Math.random() * 0.65, startR: 0.55, car: l.car, byPlayer: l.byPlayer,
+        });
+      }
+    }
+
+    // Active gas pump leaks -> spread puddles across forecourt
+    for (let i = pumpLeaks.length - 1; i >= 0; i--) {
+      const pl = pumpLeaks[i];
+      pl.life -= dt;
+      if (pl.life <= 0 || !pl.station || pl.station.destroyed) {
+        if (pl.mesh && pl.mesh.parent) pl.mesh.parent.remove(pl.mesh);
+        pumpLeaks.splice(i, 1);
+        continue;
+      }
+      pl.nextPuddleT -= dt;
+      if (pl.nextPuddleT <= 0) {
+        pl.nextPuddleT = 0.85;
+        const a = Math.random() * Math.PI * 2, d = 0.6 + Math.random() * 2.4;
+        spawnOilPuddle(pl.gx + Math.cos(a) * d, pl.gz + Math.sin(a) * d, {
+          radius: 1.85 + Math.random() * 0.65, station: pl.station, byPlayer: pl.byPlayer,
+        });
+      }
+    }
+
+    // Oil puddles: expand, burn, propagate fire trails, and detonate tankers / stations when flames arrive!
+    for (let i = puddles.length - 1; i >= 0; i--) {
+      const p = puddles[i];
+      if (!p.mesh || !p.mesh.parent) { puddles.splice(i, 1); continue; }
+      if (p.r < p.targetR) {
+        p.r = Math.min(p.targetR, p.r + dt * 0.72);
+        p.mesh.scale.set(p.r, 1, p.r);
+      }
+      if (!p.lit) continue;
+
+      p.fireT += dt;
+      p.burnLife -= dt;
+      p.nextFlameT -= dt;
+      p.nextSpreadT -= dt;
+
+      // Spawn roaring orange oil flames + dark black soot smoke
+      if (p.nextFlameT <= 0) {
+        p.nextFlameT = 0.085 + Math.random() * 0.06;
+        const a = Math.random() * Math.PI * 2, d = Math.random() * p.r * 0.78;
+        const fx = p.x + Math.cos(a) * d, fz = p.z + Math.sin(a) * d;
+        spawnPuff(fx, p.y + 0.55, fz, {
+          s0: 1.0 + p.r * 0.48, s1: 2.1 + p.r * 0.85,
+          vx: (Math.random() - 0.5) * 0.8, vy: 2.8 + Math.random() * 2.2, vz: (Math.random() - 0.5) * 0.8,
+          maxLife: 0.55 + Math.random() * 0.35,
+        });
+        if (Math.random() < 0.45) {
+          spawnPuff(fx, p.y + 1.4, fz, {
+            smoke: true, s0: 1.2 + p.r * 0.4, s1: 3.4 + p.r * 0.9,
+            vy: 3.6 + Math.random() * 2.0, maxLife: 2.2 + Math.random() * 1.4, opacity: 0.78,
+          });
+        }
+      }
+
+      // Propagate fire trail to neighboring oil puddles + back into leaking tankers & gas pumps!
+      if (p.nextSpreadT <= 0) {
+        p.nextSpreadT = 0.14;
+        for (let j = 0; j < puddles.length; j++) {
+          const q = puddles[j];
+          if (q === p || q.lit) continue;
+          if (Math.hypot(q.x - p.x, q.z - p.z) <= p.r + q.r + 1.45) {
+            ignitePuddle(q, p.byPlayer);
+          }
+        }
+        // Check if fire reached any Fuel Tanker!
+        const cars = CBZ.cityCars || [];
+        for (let k = 0; k < cars.length; k++) {
+          const c = cars[k];
+          if (!c || c._tankExploded || !c.pos || !isTanker(c)) continue;
+          const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
+          const hasLeak = c._tankLeaks && c._tankLeaks.length > 0;
+          if (d < (hasLeak ? 5.8 : 4.2)) {
+            if (!c._tankFuse) {
+              c._tankFuse = true;
+              // Fire licks up the leak stream for 0.45 s then MASSIVE BLEVE!
+              spawnPuff(c.pos.x, (c.pos.y || 0) + 2.2, c.pos.z, { s0: 3.0, s1: 6.5, vy: 6.0, maxLife: 0.65 });
+              timers.push({ t: 0.45, fn: () => detonateTanker(c, { byPlayer: p.byPlayer }) });
+            }
+          }
+        }
+        // Check if fire reached any Gas Station pump or propane cage!
+        const stations = CBZ.fuelStations || [];
+        for (let s = 0; s < stations.length; s++) {
+          const st = stations[s];
+          if (!st || st.destroyed || st.detonateQueued) continue;
+          const pumps = st.pumps || [];
+          for (let k = 0; k < pumps.length; k++) {
+            const pm = pumps[k];
+            if (pm && !pm.destroyed && Math.hypot(pm.x - p.x, pm.z - p.z) < p.r + 2.6) {
+              detonateStation(st, { byPlayer: p.byPlayer });
+              break;
+            }
+          }
+          if (!st.detonateQueued && st.propane && !st.propane.destroyed && Math.hypot(st.propane.x - p.x, st.propane.z - p.z) < p.r + 2.6) {
+            detonateStation(st, { byPlayer: p.byPlayer });
+          }
+        }
+      }
+
+      if (p.burnLife <= 0) {
+        addScorchDecal(p.x, p.z, p.r * 1.15);
+        if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
+        puddles.splice(i, 1);
+      }
+    }
+
+    // Persistent aftermath fires on blown tankers & gas stations
+    for (let i = persistentFires.length - 1; i >= 0; i--) {
+      const f = persistentFires[i];
+      f.life -= dt;
+      f.nextPuffT -= dt;
+      if (f.nextPuffT <= 0) {
+        f.nextPuffT = 0.11 + Math.random() * 0.08;
+        const a = Math.random() * Math.PI * 2, d = Math.random() * f.radius * 0.7;
+        const fx = f.x + Math.cos(a) * d, fz = f.z + Math.sin(a) * d;
+        spawnPuff(fx, f.y + 0.8, fz, {
+          s0: 1.6 + f.radius * 0.45, s1: 3.4 + f.radius * 0.85,
+          vy: 3.8 + Math.random() * 2.5, maxLife: 0.75 + Math.random() * 0.45,
+        });
+        if (Math.random() < 0.65) {
+          spawnPuff(fx, f.y + 2.2, fz, {
+            smoke: true, s0: 2.2 + f.radius * 0.5, s1: 6.5 + f.radius * 1.2,
+            vx: (Math.random() - 0.5) * 1.5, vy: 5.2 + Math.random() * 3.0, vz: (Math.random() - 0.5) * 1.5,
+            maxLife: 4.5 + Math.random() * 3.0, opacity: 0.84,
+          });
+        }
+      }
+      if (f.life <= 0) persistentFires.splice(i, 1);
+    }
+
+    // Update volumetric flames & smoke sprites
+    for (let i = flames.length - 1; i >= 0; i--) {
+      const f = flames[i];
+      f.life += dt;
+      const u = f.life / f.maxLife;
+      if (u >= 1 || !f.spr || !f.spr.parent) {
+        if (f.spr && f.spr.parent) f.spr.parent.remove(f.spr);
+        if (f.mat) f.mat.dispose();
+        flames.splice(i, 1);
+        continue;
+      }
+      f.vx *= Math.pow(f.drag, dt * 60);
+      f.vz *= Math.pow(f.drag, dt * 60);
+      f.spr.position.x += f.vx * dt;
+      f.spr.position.y += f.vy * dt;
+      f.spr.position.z += f.vz * dt;
+      const s = f.s0 + (f.s1 - f.s0) * Math.pow(u, 0.72);
+      f.spr.scale.set(s, s, 1);
+      f.mat.rotation += f.rotSpeed * dt;
+      f.mat.opacity = f.baseOpacity * (u < 0.15 ? u / 0.15 : Math.pow(1 - (u - 0.15) / 0.85, 1.35));
+    }
+
+    // Update thermal flash lights & spheres
+    for (let i = flashes.length - 1; i >= 0; i--) {
+      const fl = flashes[i];
+      fl.life += dt;
+      const u = fl.life / fl.maxLife;
+      if (u >= 1) {
+        if (fl.light && fl.light.parent) fl.light.parent.remove(fl.light);
+        if (fl.sphere && fl.sphere.parent) fl.sphere.parent.remove(fl.sphere);
+        if (fl.mat) fl.mat.dispose();
+        flashes.splice(i, 1);
+        continue;
+      }
+      fl.light.intensity = fl.maxInt * Math.pow(1 - u, 2.2);
+      const su = Math.min(1, u * 6.5);
+      fl.sphere.scale.setScalar(1.8 + fl.r1 * su);
+      fl.mat.opacity = Math.max(0, 0.82 * Math.pow(1 - su, 1.5));
+      fl.sphere.visible = su < 0.99;
+    }
+
+    // Update Mach shockwave domes
+    for (let i = domes.length - 1; i >= 0; i--) {
+      const d = domes[i];
+      d.life += dt;
+      const u = d.life / d.maxLife;
+      if (u >= 1) {
+        if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh);
+        if (d.mat) d.mat.dispose();
+        domes.splice(i, 1);
+        continue;
+      }
+      const r = d.r0 + (d.r1 - d.r0) * Math.pow(u, 0.55);
+      d.mesh.scale.set(r, r * 0.72, r);
+      d.mat.opacity = 0.18 * Math.pow(1 - u, 1.7);
+    }
+
+    // Update ground pressure rings
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i];
+      r.life += dt;
+      const u = r.life / r.maxLife;
+      if (u >= 1) {
+        if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh);
+        if (r.mat) r.mat.dispose();
+        rings.splice(i, 1);
+        continue;
+      }
+      const rad = r.r0 + (r.r1 - r.r0) * Math.pow(u, 0.58);
+      r.mesh.scale.setScalar(rad);
+      r.mat.opacity = 0.72 * Math.pow(1 - u, 1.6);
+    }
+
+    // Update flying debris chunks
+    for (let i = chunks.length - 1; i >= 0; i--) {
+      const c = chunks[i];
+      c.life += dt;
+      if (c.life >= c.maxLife || !c.mesh || !c.mesh.parent) {
+        if (c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
+        chunks.splice(i, 1);
+        continue;
+      }
+      c.vy -= 18.5 * dt;
+      c.mesh.position.x += c.vx * dt;
+      c.mesh.position.y += c.vy * dt;
+      c.mesh.position.z += c.vz * dt;
+      c.mesh.rotation.x += c.rx * dt;
+      c.mesh.rotation.y += c.ry * dt;
+      c.mesh.rotation.z += c.rz * dt;
+      const gy = floorY(c.mesh.position.x, c.mesh.position.z);
+      if (c.mesh.position.y < gy + 0.2) {
+        c.mesh.position.y = gy + 0.2;
+        c.vy = -c.vy * 0.35;
+        c.vx *= 0.65; c.vz *= 0.65;
+        c.rx *= 0.6; c.ry *= 0.6; c.rz *= 0.6;
+      }
+      c.nextSmokeT -= dt;
+      if (c.fiery && c.nextSmokeT <= 0 && c.life < 2.2) {
+        c.nextSmokeT = 0.08;
+        spawnPuff(c.mesh.position.x, c.mesh.position.y, c.mesh.position.z, {
+          smoke: true, s0: 0.65, s1: 2.1, vy: 1.5, maxLife: 0.9, opacity: 0.65,
+        });
+      }
+    }
+  }
+
+  if (CBZ.onUpdate) {
+    CBZ.onUpdate(42.6, tick);
+  }
+  installHooks();
+
+  function clearFx() {
+    timers.length = 0;
+    persistentFires.length = 0;
+    for (const p of puddles) if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+    puddles.length = 0;
+    for (const l of leakStreams) { if (l.mesh && l.mesh.parent) l.mesh.parent.remove(l.mesh); if (l.car && l.car._tankLeaks) l.car._tankLeaks.length = 0; }
+    leakStreams.length = 0;
+    for (const pl of pumpLeaks) if (pl.mesh && pl.mesh.parent) pl.mesh.parent.remove(pl.mesh);
+    pumpLeaks.length = 0;
+    for (const f of flames) { if (f.spr && f.spr.parent) f.spr.parent.remove(f.spr); if (f.mat) f.mat.dispose(); }
+    flames.length = 0;
+    for (const d of domes) { if (d.mesh && d.mesh.parent) d.mesh.parent.remove(d.mesh); if (d.mat) d.mat.dispose(); }
+    domes.length = 0;
+    for (const r of rings) { if (r.mesh && r.mesh.parent) r.mesh.parent.remove(r.mesh); if (r.mat) r.mat.dispose(); }
+    rings.length = 0;
+    for (const c of chunks) if (c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
+    chunks.length = 0;
+    for (const fl of flashes) { if (fl.light && fl.light.parent) fl.light.parent.remove(fl.light); if (fl.sphere && fl.sphere.parent) fl.sphere.parent.remove(fl.sphere); if (fl.mat) fl.mat.dispose(); }
+    flashes.length = 0;
+  }
+
+  CBZ.fuelHazards = {
+    spawnOilPuddle: spawnOilPuddle,
+    igniteAt: igniteAt,
+    punctureTanker: punctureTanker,
+    puncturePump: puncturePump,
+    detonateTanker: detonateTanker,
+    detonateStation: detonateStation,
+    detonateFuelMassive: detonateFuelMassive,
+    clearFx: clearFx,
+    puddles: puddles,
+    step: tick,
+  };
+})();

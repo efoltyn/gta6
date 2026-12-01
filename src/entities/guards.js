@@ -436,7 +436,6 @@
 
   function questionNpcDuringSearch(g, dt) {
     g.questionCD = Math.max(0, (g.questionCD || 0) - dt);
-    for (const n of CBZ.npcs || []) if (n.questionedT > 0) n.questionedT = Math.max(0, n.questionedT - dt);
     if (!g.investigate || g.questionCD > 0) return;
 
     const n = nearbyQuestionTarget(g);
@@ -809,7 +808,7 @@
     M.step(m, p, g.group.rotation.y, T.x, T.z, O, dt);
     g.group.rotation.y = m.yaw;
     g._walkM = (g._walkM || 0) + Math.hypot(p.x - x0, p.z - z0);
-    animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
+    if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
     return Math.hypot(tx - p.x, tz - p.z);
   }
   /* STAND: brake to a halt where he is (a sprinting screw takes a step or
@@ -821,7 +820,7 @@
     O.accel = 0; O.turnRate = 0; O.nbrs = null; O.nbrN = 0; O.lod = 1;
     M.step(m, p, g.group.rotation.y, p.x, p.z, O, dt);
     g.group.rotation.y = m.yaw;
-    animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
+    if (g.group.visible) animChar(g.char, Math.min(m.gs, m.speed + 0.4), dt);
   }
   // another system owns the body (a corpse, a bunk, an escort): forget motion
   function still(g) { CBZ.moves.reset(CBZ.moves.motor(g), g.group.position); }
@@ -834,17 +833,6 @@
     if (dx * dx + dz * dz < 1e-4) return;
     const m = CBZ.moves.motor(g);
     g.group.rotation.y = CBZ.moves.faceAt(m, g.group.rotation.y, p, x, z, dt, k >= 0.005 ? 2.2 : 0);
-  }
-  /* TURNING ROUND TO THE HAND IN HIS POCKET (systems/reactions.js
-     npcFeltHand). Quick, but a man's half-turn (~0.9 s), not the 0.55 s
-     standing snap every "face him" order uses: his head is already on you
-     (the stare), the body follows it round. */
-  const FELT_TURN = 3.6;   // rad/s
-  function feltTurn(g, dt) {
-    const p = g.group.position;
-    const dx = player.pos.x - p.x, dz = player.pos.z - p.z;
-    if (dx * dx + dz * dz < 1e-4) return;
-    g.group.rotation.y = CBZ.moves.faceAt(CBZ.moves.motor(g), g.group.rotation.y, p, player.pos.x, player.pos.z, dt, FELT_TURN);
   }
   function wrapA(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
   // the head leads the body: a yaw offset on the neck, ADDITIVE (facial.js and
@@ -1200,13 +1188,41 @@
   }
 
   // ---- per-guard think ----------------------------------------------------------
+  const GUARD_CAM_CULL_D2 = 65 * 65;
+  function setGuardShadows(g, want) {
+    if (g._shadowOn === want) return;
+    g._shadowOn = want;
+    g.group.traverse(function (o) {
+      if (!o.isMesh) return;
+      if (o._origCastShadow === undefined) o._origCastShadow = !!o.castShadow;
+      if (o._origCastShadow) o.castShadow = want;
+    });
+  }
   function think(g, dt) {
-    const pdx = player.pos.x - g.group.position.x, pdz = player.pos.z - g.group.position.z;
-    // rig draw range rides the LIVE quality tier (mid-tier ≈ the old fixed 52u)
-    const nr = CBZ.qScale ? CBZ.qScale(34, 73) : 52;
-    const renderNear = pdx * pdx + pdz * pdz < nr * nr;
-    const renderImportant = g.alert > 0 || g.hunt > 0 || g.investigate || g.kind === "warden";
-    g.group.visible = renderNear || renderImportant;
+    const p = g.group.position;
+    const camPos = (CBZ.camera && CBZ.camera.position) || player.pos;
+    const cdx = camPos.x - p.x, cdz = camPos.z - p.z;
+    const camD2 = cdx * cdx + cdz * cdz;
+    const pdx = player.pos.x - p.x, pdz = player.pos.z - p.z;
+    // rig draw range rides the LIVE quality tier (mid-tier ≈ the old fixed 52u);
+    // distant (>65m from camera) non-hunting guards cull their rig cleanly
+    const nr = Math.min(65, CBZ.qScale ? CBZ.qScale(34, 65) : 52);
+    const inCam = camD2 <= GUARD_CAM_CULL_D2;
+    const renderNear = inCam && (pdx * pdx + pdz * pdz < nr * nr);
+    const renderImportant = g.hunt > 0 || (inCam && (g.alert > 0 || g.investigate || g.kind === "warden"));
+    const vis = !!(renderNear || renderImportant);
+    if (g.group.visible !== vis) g.group.visible = vis;
+    if (vis) {
+      const lowTier = !!(CBZ.isMobileDevice || (CBZ.qualityLevel != null && CBZ.qualityLevel <= 2));
+      if (lowTier) {
+        const shDist = CBZ.qualityPedShadow != null
+          ? CBZ.qualityPedShadow
+          : (CBZ.pedLOD && CBZ.pedLOD.shadow != null ? CBZ.pedLOD.shadow : 32);
+        setGuardShadows(g, shDist > 0 && camD2 < shDist * shDist);
+      } else if (g._shadowOn === false) {
+        setGuardShadows(g, true);
+      }
+    }
     g.seesPlayer = false; g.spotted = false;
     if (g.dead) {
       noteState(g, "dead");
@@ -1216,7 +1232,7 @@
       // sprawl for the same four pivots every frame).
       if (!(CBZ.prisonCorpseTick && CBZ.prisonCorpseTick(g, dt))) {
         g.group.rotation.z = CBZ.damp(g.group.rotation.z, Math.PI / 2, 11, dt);
-        animChar(g.char, 0, dt);
+        if (g.group.visible) animChar(g.char, 0, dt);
       }
       still(g);
       updateFlashlight(g, dt);
@@ -1233,7 +1249,7 @@
       g.hunt = 0; g.alert = 0; g.investigate = null; g._chase = null; g.sus = 0;
       still(g);
       updateFlashlight(g, dt);
-      animChar(g.char, 0, dt);
+      if (g.group.visible) animChar(g.char, 0, dt);
       return false;
     }
 
@@ -1263,7 +1279,7 @@
       if (!(g.char && g.char.fall && g.char.fall.on)) g.group.rotation.z = CBZ.damp(g.group.rotation.z, Math.PI / 2, 11, dt);
       still(g);
       updateFlashlight(g, dt);
-      animChar(g.char, 0, dt);
+      if (g.group.visible) animChar(g.char, 0, dt);
       if (g.ko <= 0 && CBZ.koRise) CBZ.koRise(g);
       return false;
     } else if (g.group.rotation.z !== 0) {
@@ -1438,16 +1454,10 @@
     if (g.investigate) g.investigate = null;
 
     // ---- SUSPICIOUS ----------------------------------------------------------
-    // (a hand he felt in his pocket, systems/reactions.js npcFeltHand: he turns
-    // round to the man it belonged to, seen or not — he knows where it came from)
-    const felt = (g._feltT || 0) > 0;
     const sus = g.sus || 0;
     if (sus >= SUS_ON || (g.state === "suspicious" && sus > SUS_OFF)) {
       // head first, then the body comes round
-      if (felt) {
-        lookAtPoint(g, player.pos.x, player.pos.z);
-        feltTurn(g, dt);
-      } else if (g.susX != null) {
+      if (g.susX != null) {
         lookAtPoint(g, g.susX, g.susZ);
         faceTo(g, g.susX, g.susZ, 0.08, dt);
       }
@@ -1465,8 +1475,7 @@
     if (g.alert > 0) {
       // stop and watch: the man if he can see him, else where he last had him
       noteState(g, "alert");
-      if (felt) feltTurn(g, dt);
-      else if (g.seesPlayer) faceTo(g, player.pos.x, player.pos.z, 0.0001, dt);
+      if (g.seesPlayer) faceTo(g, player.pos.x, player.pos.z, 0.0001, dt);
       else if (g.susX != null && (g.susHold || 0) > -4) faceTo(g, g.susX, g.susZ, 0.01, dt);
       g.alert -= dt;
       stand(g, dt);
@@ -1512,7 +1521,7 @@
     g._lookWant = 0;
     // a man down, asleep, held up or on another job does not keep a pistol out
     if (g._sidearm && (g.dead || g.ko > 0 || g.asleep || g._escort || g.intimidMode === "scared")) holsterSidearm(g);
-    if (think(g, dt)) neckTurn(g, dt);
+    if (think(g, dt) && g.group.visible) neckTurn(g, dt);
   }
 
   /* ---- EARS -------------------------------------------------------------------
@@ -1592,15 +1601,17 @@
      wall resolver (actorcollide, order 25) had to push him back out. */
   const audit = { t: 0, moving: 0, stalled: 0, pushes: 0, frames: 0, per: new Map() };
   const MOVING = { patrol: 1, hunt: 1, search: 1, investigate: 1, "return": 1, social: 1, law: 1 };
+  function guardAuditOn() { return !!(CBZ.CONFIG && CBZ.CONFIG.DEBUG_GUARD_AUDIT); }
   function auditPre() {
+    if (!guardAuditOn()) return;
     for (const g of CBZ.guards) { const p = g.group.position; g._auPX = p.x; g._auPZ = p.z; g._auCmd = g._walkM || 0; }
   }
   CBZ.onUpdate(24.9, function () {
-    if (!CBZ.game || CBZ.game.mode !== "escape") return;
+    if (!guardAuditOn() || !CBZ.game || CBZ.game.mode !== "escape") return;
     for (const g of CBZ.guards) { const p = g.group.position; g._auCX = p.x; g._auCZ = p.z; }
   });
   CBZ.onUpdate(25.1, function (dt) {
-    if (!CBZ.game || CBZ.game.mode !== "escape" || CBZ.game.state !== "playing" || !(dt > 0)) return;
+    if (!guardAuditOn() || !CBZ.game || CBZ.game.mode !== "escape" || CBZ.game.state !== "playing" || !(dt > 0)) return;
     audit.t += dt; audit.frames++;
     for (const g of CBZ.guards) {
       if (g._auPX == null || !MOVING[g.state] || (g._walkM || 0) === g._auCmd) continue;   // standing on purpose (looking round, at a shut door) is not grinding
@@ -1727,6 +1738,14 @@
       prevPX = null;
     }
     frameContext(dt);
+    // Hoist NPC questioning cooldown once per frame (avoid O(G*N) decay inside per-guard loop)
+    const npcs = CBZ.npcs;
+    if (npcs) {
+      for (let i = 0; i < npcs.length; i++) {
+        const n = npcs[i];
+        if (n && n.questionedT > 0) n.questionedT = Math.max(0, n.questionedT - dt);
+      }
+    }
     // THE GUARDS' OWN PLAN BUDGET. systems/prisonnav.js hands the shared
     // budget out at order 21.75 and the inmates (order 22) spend it before the
     // next frame's guards (order 20) ever get a look in. Opening the frame here

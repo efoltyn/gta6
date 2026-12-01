@@ -1064,6 +1064,721 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(50.4, tick);
 
+  // ============================================================
+  //  ZILLOW (Real Estate, Open Land, Garages & Hangars) & CARVANA (All Vehicles)
+  //  100% Node-safe: no DOM, no THREE — feature-detects live city modules.
+  // ============================================================
+  function funds() { return (g.cash || 0) + (g.cityBank || 0); }
+  function chargeFunds(amt) {
+    amt = Math.round(amt || 0);
+    if (amt <= 0) return true;
+    if (funds() < amt) return false;
+    let owe = amt;
+    const fromCash = Math.min(g.cash || 0, owe);
+    g.cash = (g.cash || 0) - fromCash; owe -= fromCash;
+    if (owe > 0) g.cityBank = Math.max(0, (g.cityBank || 0) - owe);
+    if (CBZ.cityHudDirty) { try { CBZ.cityHudDirty(); } catch (e) {} }
+    if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
+    return true;
+  }
+  function fmtMoney(n) {
+    n = Math.round(n || 0);
+    if (n >= 1e9) return "$" + (n / 1e9).toFixed(2) + "B";
+    if (n >= 1e6) return "$" + (n / 1e6).toFixed(n % 1e6 === 0 ? 0 : 2) + "M";
+    if (n >= 1e3) return "$" + Math.round(n / 1e3) + "K";
+    return "$" + n;
+  }
+  function playerXZ() {
+    const P = CBZ.player;
+    return (P && P.pos) ? { x: +P.pos.x || 0, z: +P.pos.z || 0, yaw: (CBZ.cam && CBZ.cam.yaw) || 0 } : { x: 0, z: 0, yaw: 0 };
+  }
+  function setGps(x, z, label) {
+    if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, label); } catch (e) {} }
+    else if (CBZ.citySetWaypoint) { try { CBZ.citySetWaypoint(x, z, label); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) { try { CBZ.city.note("GPS set to " + label, 2.2); } catch (e) {} }
+    return { ok: true, msg: "GPS set to " + label };
+  }
+
+  // Deterministic listing photo slug (EXACT parity with tools/multicam-studio.mjs)
+  function catalogSlug(s) {
+    return String(s || "item")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 72) || "item";
+  }
+  function zillowPhotoPaths(id, badge) {
+    return {
+      photo: "assets/catalog/homes/" + catalogSlug(id) + ".jpg",
+      photoFallback: "assets/catalog/homes/" + catalogSlug("fallback-" + (badge || "home")) + ".jpg",
+    };
+  }
+  function carvanaPhotoPaths(id, kind, tab) {
+    return {
+      photo: "assets/catalog/cars/" + catalogSlug(id) + ".jpg",
+      photoFallback: "assets/catalog/cars/" + catalogSlug("fallback-" + (kind || tab || "car")) + ".jpg",
+    };
+  }
+
+  // ---- ZILLOW ----
+  const SPIRE_HANGAR_PRICE = 1500000;
+  function zillowWallet() {
+    const S = CBZ.cityStorage;
+    const Z = CBZ.cityZillow;
+    let ownedZ = 0;
+    try { if (Z && Z.playerEmpire) ownedZ = Z.playerEmpire().count | 0; } catch (e) {}
+    let hangars = 0, garages = 0;
+    try { if (S && S.hangarPlaces) hangars = S.hangarPlaces().length; } catch (e) {}
+    try { if (S && S.garagePlaces) garages = S.garagePlaces().length; } catch (e) {}
+    return { cash: g.cash || 0, bank: g.cityBank || 0, total: funds(), ownedCount: ownedZ, hangarCount: hangars, garageCount: garages };
+  }
+  function zillowAllItems() {
+    const out = [];
+    const me = playerXZ();
+    const S = CBZ.cityStorage;
+    const Z = CBZ.cityZillow;
+    const PL = CBZ.cityPlots;
+    const CK = CBZ.compoundKit;
+
+    // 1) Airport Hangars, Garages, Lockups & Freeport from storage.js
+    if (S && Array.isArray(S.PROPERTIES)) {
+      let spMap = {};
+      try {
+        const sps = S.spots ? S.spots() : null;
+        if (sps) for (let i = 0; i < sps.length; i++) if (sps[i] && sps[i].prop) spMap[sps[i].prop.id] = sps[i];
+      } catch (e) {}
+      for (let i = 0; i < S.PROPERTIES.length; i++) {
+        const prop = S.PROPERTIES[i];
+        const owned = !!(S.owns && S.owns(prop.id));
+        const sp = spMap[prop.id];
+        const px = sp ? sp.x : 0, pz = sp ? sp.z : 0;
+        const isHangar = prop.kind === "hangar";
+        const isGarage = prop.kind === "garage" || prop.kind === "warehouse";
+        const stId = "st:" + prop.id;
+        const stBadge = isHangar ? "HANGAR" : isGarage ? "GARAGE" : "VAULT";
+        const stPhotos = zillowPhotoPaths(stId, stBadge);
+        out.push({
+          id: stId,
+          source: "storage",
+          name: prop.name,
+          subtitle: prop.district || (isHangar ? "Airport Apron" : "Storage Facility"),
+          badge: stBadge,
+          category: isHangar ? "hangars" : "storage",
+          photo: stPhotos.photo,
+          photoFallback: stPhotos.photoFallback,
+          price: prop.cost | 0,
+          owned: owned,
+          isHome: false,
+          canBuy: !owned,
+          canFinance: false,
+          financeDown: 0,
+          x: px, z: pz,
+          dist: Math.round(Math.hypot(px - me.x, pz - me.z)),
+          cleared: false,
+          canBuildHangar: false,
+          canBuildGarage: false,
+          canDemolish: false,
+          demoCost: 0,
+          blurb: prop.desc || (isHangar ? "Stores planes, helicopters, tanks & cars permanently." : "Persistent vehicle & gear storage."),
+          prop: prop,
+        });
+      }
+    }
+
+    // 2) Spire Mega-Tower Deck Hangar
+    try {
+      const mt = CBZ.cityMegaTower ? CBZ.cityMegaTower() : null;
+      if (mt && mt.hangar) {
+        const hx = mt.hangar.x || 0, hz = mt.hangar.z || 0;
+        const owned = !!g.cityOwnsHangar;
+        const spPhotos = zillowPhotoPaths("spire:hangar", "HANGAR");
+        out.push({
+          id: "spire:hangar",
+          source: "spire",
+          name: "Spire Deck Hangar",
+          subtitle: "The Spire Mega-Tower",
+          badge: "HANGAR",
+          category: "hangars",
+          photo: spPhotos.photo,
+          photoFallback: spPhotos.photoFallback,
+          price: SPIRE_HANGAR_PRICE,
+          owned: owned,
+          isHome: false,
+          canBuy: !owned,
+          canFinance: false,
+          financeDown: 0,
+          x: hx, z: hz,
+          dist: Math.round(Math.hypot(hx - me.x, hz - me.z)),
+          cleared: false,
+          canBuildHangar: false,
+          canBuildGarage: false,
+          canDemolish: false,
+          demoCost: 0,
+          blurb: "Skyline hangar deck on The Spire. Stores jets, helicopters & armor.",
+        });
+      }
+    } catch (e) {}
+
+    // 3) Every Zillow property & open land parcel
+    if (Z && Z.listings) {
+      const raw = Z.listings() || [];
+      const metroCands = [];
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (!rec || !rec.lot) continue;
+        const owned = !!(Z.isOwned && Z.isOwned(rec));
+        if (rec.lot.metroHome && !owned) {
+          const d = Math.hypot((rec.lot.cx || 0) - me.x, (rec.lot.cz || 0) - me.z);
+          metroCands.push({ rec: rec, d: d });
+          continue;
+        }
+        out.push(wrapZillowRec(rec, me, Z, PL, CK));
+      }
+      // Keep the 36 nearest unowned suburb/countryside houses so the whole city is buyable without 400-row lag
+      metroCands.sort(function (a, b) { return a.d - b.d; });
+      const lim = Math.min(36, metroCands.length);
+      for (let i = 0; i < lim; i++) out.push(wrapZillowRec(metroCands[i].rec, me, Z, PL, CK));
+    }
+    return out;
+  }
+  function wrapZillowRec(rec, me, Z, PL, CK) {
+    const lot = rec.lot;
+    const owned = !!(Z.isOwned && Z.isOwned(rec));
+    const price = (Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
+    const canB = !!(Z.canBuy && Z.canBuy(rec));
+    const canF = !!(Z.canFinance && Z.canFinance(rec));
+    const fq = canF && Z.financeQuote ? Z.financeQuote(rec) : null;
+    const plot = owned && PL && PL.ofLot ? PL.ofLot(lot) : null;
+    const isLand = rec.category === "land" || !!lot.isLandParcel || rec.kind === "park";
+    const cleared = !!(isLand || lot.demolished || (plot && plot.cleared));
+    const lotW = lot.w || (lot.building && lot.building.w) || 20;
+    const lotD = lot.d || (lot.building && lot.building.d) || 20;
+    const hasPieceHangar = !!(plot && CK && CK.piecesOn && (CK.piecesOn(plot) || []).some(function (p) { return p && p.alive && p.defId === "hangar"; }));
+    const canBuildHangar = !!(owned && cleared && lotW >= 18 && lotD >= 18 && !hasPieceHangar);
+    const canBuildGarage = !!(owned && cleared && lotW >= 9 && lotD >= 9);
+    const dq = owned && plot && !cleared && PL && PL.demolitionQuote ? PL.demolitionQuote(plot) : null;
+    const badge = isLand ? "LAND" : rec.category === "residence" ? "HOME" : rec.category === "illegal" ? "OPS" : "BIZ";
+    const px = lot.cx || 0, pz = lot.cz || 0;
+    const isHome = !!(g.cityHome && g.cityHome.lot === lot);
+    const zlId = "zl:" + rec.id;
+    const zlPhotos = zillowPhotoPaths(zlId, badge);
+    return {
+      id: zlId,
+      source: "zillow",
+      name: rec.name || rec.address || ("Lot " + rec.id),
+      subtitle: (rec.address && rec.address !== rec.name ? rec.address + " · " : "") + Math.round(lotW) + "×" + Math.round(lotD) + "m",
+      badge: badge,
+      category: isLand ? "land" : rec.category === "residence" ? "homes" : "biz",
+      photo: zlPhotos.photo,
+      photoFallback: zlPhotos.photoFallback,
+      price: price,
+      owned: owned,
+      isHome: isHome,
+      canBuy: canB,
+      canFinance: canF && !!(fq && fq.approved !== false),
+      financeDown: fq ? (fq.down | 0) : Math.round(price * 0.2),
+      x: px, z: pz,
+      dist: Math.round(Math.hypot(px - me.x, pz - me.z)),
+      sqft: rec.sqft || Math.round(lotW * lotD * 10.76),
+      beds: rec.beds || 0,
+      storeys: rec.storeys || 1,
+      cleared: cleared,
+      hasHangar: hasPieceHangar,
+      canBuildHangar: canBuildHangar,
+      canBuildGarage: canBuildGarage,
+      canDemolish: !!(dq && dq.ok),
+      demoCost: dq && dq.ok ? (dq.cost | 0) : 0,
+      blurb: rec.blurb || (isLand ? "Open buildable land. Build a private Hangar or Garage right on this parcel." : (rec.category === "residence" ? "Residential property with full deed ownership." : "Income-producing city property.")),
+      rec: rec,
+      plot: plot,
+    };
+  }
+  function zillowList(tab) {
+    tab = tab || "all";
+    const all = zillowAllItems();
+    let list;
+    if (tab === "owned") list = all.filter(function (x) { return x.owned; });
+    else if (tab === "land") list = all.filter(function (x) { return x.badge === "LAND"; });
+    else if (tab === "hangars") list = all.filter(function (x) { return x.badge === "HANGAR" || x.badge === "GARAGE" || x.badge === "VAULT" || (x.owned && x.canBuildHangar); });
+    else if (tab === "homes") list = all.filter(function (x) { return x.badge === "HOME"; });
+    else if (tab === "biz") list = all.filter(function (x) { return x.badge === "BIZ" || x.badge === "OPS"; });
+    else list = all;
+
+    // Sort: owned first on "owned", hangars & land highlighted nicely on "all", then price / distance
+    const prio = function (x) {
+      if (tab === "all") {
+        if (x.badge === "HANGAR") return 0;
+        if (x.badge === "GARAGE") return 1;
+        if (x.badge === "LAND" && x.rec && x.rec.lot && x.rec.lot.isLandParcel) return 2;
+        if (x.owned) return 3;
+        if (x.badge === "HOME" && x.rec && x.rec.homeListed) return 4;
+        return 5;
+      }
+      if (tab === "hangars") return x.badge === "HANGAR" ? 0 : x.badge === "GARAGE" ? 1 : 2;
+      if (tab === "land") return (x.rec && x.rec.lot && x.rec.lot.isLandParcel) ? 0 : 1;
+      return x.owned ? 0 : 1;
+    };
+    list.sort(function (a, b) {
+      const pa = prio(a), pb = prio(b);
+      if (pa !== pb) return pa - pb;
+      if (tab === "homes" || tab === "biz") return (a.price - b.price) || (a.dist - b.dist);
+      return (a.dist - b.dist) || (a.price - b.price);
+    });
+    return list.slice(0, 80);
+  }
+  function findZillowItem(id) {
+    const all = zillowAllItems();
+    for (let i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
+    return null;
+  }
+  function zillowBuy(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    if (!item) return { ok: false, msg: "Listing not found." };
+    if (item.owned) return { ok: false, msg: "You already own this." };
+    if (item.source === "storage") {
+      const S = CBZ.cityStorage;
+      if (!S || !S.buy) return { ok: false, msg: "Storage broker unavailable." };
+      if (funds() < item.price) return { ok: false, msg: "Need " + fmtMoney(item.price) + "." };
+      S.buy(item.prop);
+      return { ok: !!(S.owns && S.owns(item.prop.id)), msg: S.owns && S.owns(item.prop.id) ? "Bought " + item.name + "!" : "Could not purchase." };
+    }
+    if (item.source === "spire") {
+      if (!chargeFunds(SPIRE_HANGAR_PRICE)) return { ok: false, msg: "Need " + fmtMoney(SPIRE_HANGAR_PRICE) + "." };
+      g.cityOwnsHangar = true;
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("ACQUIRED SPIRE DECK HANGAR");
+      if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
+      return { ok: true, msg: "Spire Deck Hangar is yours!" };
+    }
+    const Z = CBZ.cityZillow;
+    if (!Z || !Z.buy || !item.rec) return { ok: false, msg: "Realty unavailable." };
+    Z.buy(item.rec.id, true);
+    if (CBZ.cityPlots && CBZ.cityPlots.sync) { try { CBZ.cityPlots.sync(); } catch (e) {} }
+    const ok = !!(Z.isOwned && Z.isOwned(item.rec));
+    return { ok: ok, msg: ok ? "Deed closed: " + item.name + "!" : ((Z.lastMessage && Z.lastMessage()) || "Need " + fmtMoney(item.price) + ".") };
+  }
+  function zillowFinance(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    const Z = CBZ.cityZillow;
+    if (!item || item.source !== "zillow" || !Z || !Z.finance || !item.rec) return { ok: false, msg: "Financing unavailable." };
+    Z.finance(item.rec.id);
+    if (CBZ.cityPlots && CBZ.cityPlots.sync) { try { CBZ.cityPlots.sync(); } catch (e) {} }
+    const ok = !!(Z.isOwned && Z.isOwned(item.rec));
+    return { ok: ok, msg: ok ? "Financed " + item.name + "!" : ((Z.lastMessage && Z.lastMessage()) || "Loan declined.") };
+  }
+  function zillowSell(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    const Z = CBZ.cityZillow;
+    if (!item || item.source !== "zillow" || !Z || !Z.sell || !item.rec) return { ok: false, msg: "Cannot sell this." };
+    Z.sell(item.rec.id);
+    if (CBZ.cityPlots && CBZ.cityPlots.sync) { try { CBZ.cityPlots.sync(); } catch (e) {} }
+    const sold = !(Z.isOwned && Z.isOwned(item.rec));
+    return { ok: sold, msg: sold ? "Sold " + item.name + "." : ((Z.lastMessage && Z.lastMessage()) || "Could not sell.") };
+  }
+  function zillowSetHome(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    const Z = CBZ.cityZillow;
+    if (!item || item.source !== "zillow" || !Z || !Z.setHome || !item.rec) return { ok: false, msg: "Not a residence." };
+    Z.setHome(item.rec.id);
+    return { ok: true, msg: "Home set to " + item.name + "." };
+  }
+  function zillowGps(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    if (!item) return { ok: false, msg: "Not found." };
+    return setGps(item.x, item.z, item.name);
+  }
+  function zillowBuildOnLot(id, kind) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    if (!item || item.source !== "zillow" || !item.rec) return { ok: false, msg: "Select an owned land parcel." };
+    const PL = CBZ.cityPlots, CK = CBZ.compoundKit;
+    if (!PL || !CK) return { ok: false, msg: "Builder unavailable." };
+    if (PL.sync) PL.sync();
+    const plot = PL.ofLot ? PL.ofLot(item.rec.lot) : null;
+    if (!plot) return { ok: false, msg: "Buy this land first." };
+    const fn = kind === "hangar" ? CK.buildHangarOnPlot : CK.buildGarageOnPlot;
+    if (!fn) return { ok: false, msg: "Blueprint unavailable." };
+    const res = fn(plot, { free: false });
+    if (res && res.ok) {
+      setGps(item.x, item.z, item.name + " (" + (kind === "hangar" ? "Hangar" : "Garage") + ")");
+      return { ok: true, msg: (kind === "hangar" ? "Hangar" : "Garage") + " built on " + item.name + "!" };
+    }
+    return { ok: false, msg: (res && res.reason) || "Could not build here." };
+  }
+  function zillowDemolish(id) {
+    const item = typeof id === "object" ? id : findZillowItem(id);
+    const PL = CBZ.cityPlots;
+    if (!item || item.source !== "zillow" || !item.rec || !PL || !PL.demolish) return { ok: false, msg: "Demolition unavailable." };
+    if (PL.sync) PL.sync();
+    const plot = PL.ofLot ? PL.ofLot(item.rec.lot) : null;
+    if (!plot) return { ok: false, msg: "Not owned." };
+    const ok = !!PL.demolish(plot);
+    return { ok: ok, msg: ok ? "Demolition crew dispatched! Clear out!" : "Cannot demolish this building." };
+  }
+
+  // ---- CARVANA (All Cars, Commercial/Emergency, Military Armor, Aircraft & Boats) ----
+  const PRO_FLEET = [
+    { name: "Street Bike",        price: 4200,   body: "motorcycle", detailStyle: "motorcycle", color: 0x2a2d33, sub: "Agile city motorcycle" },
+    { name: "Ducati Superbike",   price: 21000,  body: "motorcycle", detailStyle: "motorcycle", color: 0xcc1f26, sub: "Track-spec superbike" },
+    { name: "Police Interceptor", price: 62000,  body: "suv",        detailStyle: "interceptor", livery: "police", color: 0x111317, sub: "Pursuit-rated squad SUV" },
+    { name: "Ambulance",          price: 78000,  body: "van",        detailStyle: "ambulance",   livery: "ambulance", color: 0xf2f4f6, sub: "Heavy EMS rescue box truck" },
+    { name: "Police Pursuit",     price: 88000,  body: "muscle",     detailStyle: "pursuit",     livery: "police", color: 0x111317, sub: "High-speed interceptor coupe" },
+    { name: "Bison Longhauler",   price: 96000,  body: "semi",       detailStyle: "semi",        color: 0x2b3e58, sub: "14.5m semi tractor-trailer with cargo ramp" },
+    { name: "Fuel Tanker",        price: 125000, body: "truck",      detailStyle: "tanker",      color: 0xe6e8eb, sub: "3-axle heavy fuel tanker truck" },
+    { name: "Fire Engine",        price: 195000, body: "truck",      detailStyle: "firetruck",   livery: "fire", color: 0xb3121a, sub: "Ladder pumper fire apparatus" },
+    { name: "SWAT Armored Truck", price: 280000, body: "truck",      detailStyle: "bearcat",     livery: "swat", color: 0x15181b, sub: "Tactical BearCat armored transport" },
+    { name: "Armored Cash Truck", price: 320000, body: "van",        detailStyle: "armored",     color: 0x2c3440, sub: "Bulletproof cash-in-transit van" },
+  ];
+  const MIL_GROUND = [
+    { id: "mil:technical",       unitId: "technical",        name: "Armed Technical",      price: 55000,   sub: "Gun-truck pickup w/ heavy mount" },
+    { id: "mil:hmmwv",           unitId: "hmmwv",            name: "M1151 HMMWV",          price: 85000,   sub: "Armored tactical Humvee" },
+    { id: "mil:m35_truck",       unitId: "m35_truck",        name: "M35 6x6 Cargo Truck",  price: 95000,   sub: "All-terrain military troop carrier" },
+    { id: "mil:jltv",            unitId: "jltv",             name: "Oshkosh JLTV",         price: 115000,  sub: "Joint Light Tactical Vehicle" },
+    { id: "mil:fmtv",            unitId: "fmtv",             name: "FMTV Heavy Truck",     price: 135000,  sub: "Armored logistics carrier" },
+    { id: "mil:maxxpro_mrap",    unitId: "maxxpro_mrap",     name: "MaxxPro MRAP",         price: 220000,  sub: "Mine-resistant armored truck" },
+    { id: "mil:stryker_apc",     unitId: "stryker_apc",      name: "M1126 Stryker APC",    price: 650000,  sub: "8x8 armored personnel carrier" },
+    { id: "mil:bradley_ifv",     unitId: "bradley_ifv",      name: "M2 Bradley IFV",       price: 1100000, sub: "Tracked infantry fighting vehicle" },
+    { id: "mil:m1_abrams",       unitId: "m1_abrams",        name: "M1A2 Abrams Tank",     price: 2500000, sub: "Main battle tank · 120mm cannon" },
+    { id: "mil:m270_mlrs",       unitId: "m270_mlrs",        name: "M270 MLRS Launcher",   price: 3200000, sub: "Multiple-launch rocket artillery" },
+    { id: "mil:patriot_launcher",unitId: "patriot_launcher", name: "Patriot SAM Battery",  price: 4500000, sub: "Surface-to-air missile launcher" },
+  ];
+  const AIR_FLEET = [
+    { id: "air:single",          airframeType: "single",     unitId: null,             name: "Cessna 172 Skyhawk",   price: 140000,   sub: "Single-engine civil prop plane" },
+    { id: "air:heli",            airframeType: "heli",       unitId: null,             name: "Utility Helicopter",   price: 420000,   sub: "Civil light turbine helicopter" },
+    { id: "air:vip",             airframeType: "vip",        unitId: null,             name: "VIP Executive Heli",   price: 850000,   sub: "Luxury twin-turbine executive chopper" },
+    { id: "air:turboprop",       airframeType: "turboprop",  unitId: null,             name: "King Air Turboprop",   price: 1200000,  sub: "Twin-prop regional aircraft" },
+    { id: "air:uh60_black_hawk", airframeType: null,         unitId: "uh60_black_hawk",name: "UH-60 Black Hawk",     price: 1800000,  sub: "Military assault utility helicopter" },
+    { id: "air:bizjet",          airframeType: "bizjet",     unitId: null,             name: "Gulfstream G650 Jet",  price: 2400000,  sub: "Long-range private business jet" },
+    { id: "air:f35",             airframeType: null,         unitId: "f35",            name: "F-35A Lightning II",   price: 3000000,  sub: "5th-gen stealth strike fighter" },
+    { id: "air:ah64_apache",     airframeType: null,         unitId: "ah64_apache",    name: "AH-64 Apache Gunship", price: 3400000,  sub: "Heavy attack helicopter" },
+    { id: "air:a400m",           airframeType: null,         unitId: "a400m",          name: "A400M Atlas Cargo",    price: 4500000,  sub: "4-prop military airlifter" },
+    { id: "air:narrowbody",      airframeType: "narrowbody", unitId: null,             name: "Airliner 737",         price: 5500000,  sub: "Commercial twin-jet airliner" },
+    { id: "air:widebody",        airframeType: "widebody",   unitId: null,             name: "Jumbo Widebody 747",   price: 9000000,  sub: "Heavy intercontinental widebody" },
+    { id: "air:b52",             airframeType: null,         unitId: "b52",            name: "B-52 Stratofortress",  price: 12000000, sub: "8-engine strategic heavy bomber" },
+    { id: "air:b2_spirit",       airframeType: null,         unitId: "b2_spirit",      name: "B-2 Spirit Stealth",   price: 20000000, sub: "Flying-wing stealth bomber" },
+  ];
+
+  let _proBridged = false;
+  function ensureProModelsBridged() {
+    if (_proBridged) return;
+    const E = CBZ.cityEcon;
+    if (!E || !Array.isArray(E.SPECIAL_VEHICLES)) return;
+    _proBridged = true;
+    for (let i = 0; i < PRO_FLEET.length; i++) {
+      const p = PRO_FLEET[i];
+      if (!E.SPECIAL_VEHICLES.some(function (x) { return x && x.name === p.name; })) {
+        E.SPECIAL_VEHICLES.push({
+          name: p.name, value: p.price, rarity: 0.5, color: p.color != null ? p.color : 0xe6eaf0, s: 1.0,
+          body: p.body, detailStyle: p.detailStyle, livery: p.livery || undefined,
+        });
+      }
+    }
+  }
+  function carvanaAllItems() {
+    ensureProModelsBridged();
+    const out = [];
+    const E = CBZ.cityEcon;
+    // 1) All road cars (economy.js CARS)
+    const cars = (E && Array.isArray(E.CARS)) ? E.CARS : [];
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      const bodyLabel = String(c.body || "car").toUpperCase();
+      const cid = "car:" + c.name;
+      const cp = carvanaPhotoPaths(cid, "car", "cars");
+      out.push({
+        id: cid,
+        kind: "car",
+        tab: "cars",
+        name: c.name,
+        modelName: c.name,
+        body: c.body,
+        detailStyle: c.detailStyle,
+        badge: bodyLabel,
+        photo: cp.photo,
+        photoFallback: cp.photoFallback,
+        price: c.value | 0,
+        sub: (c.maker || "Street") + " · " + (c.body || "sedan"),
+        color: c.color,
+      });
+    }
+    // 2) Bikes, Commercial, Heavy & Emergency Fleet
+    for (let i = 0; i < PRO_FLEET.length; i++) {
+      const p = PRO_FLEET[i];
+      const pid = "pro:" + p.name;
+      const pp = carvanaPhotoPaths(pid, "pro", "pro");
+      out.push({
+        id: pid,
+        kind: "car",
+        tab: "pro",
+        name: p.name,
+        modelName: p.name,
+        body: p.body,
+        detailStyle: p.detailStyle,
+        livery: p.livery || null,
+        color: p.color,
+        badge: p.body === "motorcycle" ? "BIKE" : (p.body === "semi" || p.detailStyle === "tanker") ? "HEAVY" : "FLEET",
+        photo: pp.photo,
+        photoFallback: pp.photoFallback,
+        price: p.price,
+        sub: p.sub,
+      });
+    }
+    // 3) Military Armor & Ground
+    for (let i = 0; i < MIL_GROUND.length; i++) {
+      const m = MIL_GROUND[i];
+      const mp = carvanaPhotoPaths(m.id, "armor", "military");
+      out.push({
+        id: m.id,
+        kind: "armor",
+        tab: "military",
+        name: m.name,
+        unitId: m.unitId,
+        badge: m.unitId === "m1_abrams" ? "TANK" : "MIL",
+        photo: mp.photo,
+        photoFallback: mp.photoFallback,
+        price: m.price,
+        sub: m.sub,
+      });
+    }
+    // 4) Civil & Military Aircraft
+    for (let i = 0; i < AIR_FLEET.length; i++) {
+      const a = AIR_FLEET[i];
+      const ap = carvanaPhotoPaths(a.id, "air", "air");
+      out.push({
+        id: a.id,
+        kind: "air",
+        tab: "air",
+        name: a.name,
+        unitId: a.unitId,
+        airframeType: a.airframeType,
+        badge: a.unitId ? "MIL AIR" : "AIR",
+        photo: ap.photo,
+        photoFallback: ap.photoFallback,
+        price: a.price,
+        sub: a.sub,
+      });
+    }
+    // 5) Boats & Yachts (from boatyard.js real hulls)
+    const BY = CBZ.cityBoatyard;
+    if (BY && BY.catalog) {
+      let boats = [];
+      try { boats = BY.catalog() || []; } catch (e) { boats = []; }
+      for (let i = 0; i < boats.length; i++) {
+        const b = boats[i];
+        const owned = !!(BY.owned && BY.owned(b.key));
+        const bid = "boat:" + b.key;
+        const bp = carvanaPhotoPaths(bid, "boat", "boats");
+        out.push({
+          id: bid,
+          kind: "boat",
+          tab: "boats",
+          boatKey: b.key,
+          name: b.label || b.model || b.key,
+          badge: "BOAT",
+          photo: bp.photo,
+          photoFallback: bp.photoFallback,
+          price: b.price | 0,
+          owned: owned,
+          sub: (b.loa ? b.loa.toFixed(1) + "m LOA" : "Marine hull") + (b.topKts ? " · " + Math.round(b.topKts) + " kts" : ""),
+        });
+      }
+    }
+    return out;
+  }
+  function carvanaStored() {
+    const out = [];
+    const catalog = carvanaAllItems();
+    const matchPhoto = function (s) {
+      for (let k = 0; k < catalog.length; k++) {
+        const c = catalog[k];
+        if ((s.unitId && c.unitId === s.unitId) ||
+            (s.airframeType && c.airframeType === s.airframeType) ||
+            (s.name && (c.name === s.name || c.modelName === s.name))) {
+          return { photo: c.photo, photoFallback: c.photoFallback };
+        }
+      }
+      return carvanaPhotoPaths("car:" + (s.name || "car"), s.kind || "car", "cars");
+    };
+    const S = CBZ.cityStorage;
+    if (S && S.storedSummary) {
+      let sum = [];
+      try { sum = S.storedSummary() || []; } catch (e) { sum = []; }
+      for (let i = 0; i < sum.length; i++) {
+        const s = sum[i];
+        const ph = matchPhoto(s);
+        out.push({
+          id: "stored:" + i + ":" + s.name,
+          kind: "stored",
+          tab: "mine",
+          storedKind: s.kind,
+          name: s.name,
+          badge: s.kind === "air" ? "AIR" : s.kind === "armor" ? "ARMOR" : "CAR",
+          photo: ph.photo,
+          photoFallback: ph.photoFallback,
+          price: 0,
+          owned: true,
+          sub: "Parked in " + s.placeName,
+          placeKey: s.placeKey,
+          placeName: s.placeName,
+        });
+      }
+    }
+    const BY = CBZ.cityBoatyard;
+    if (BY && BY.fleet) {
+      let fl = [];
+      try { fl = BY.fleet() || []; } catch (e) { fl = []; }
+      for (let i = 0; i < fl.length; i++) {
+        const b = fl[i];
+        const bp = carvanaPhotoPaths("boat:" + b.key, "boat", "boats");
+        out.push({
+          id: "myboat:" + b.key,
+          kind: "stored",
+          tab: "mine",
+          storedKind: "boat",
+          boatRec: b,
+          name: b.label || b.name,
+          badge: "BOAT",
+          photo: bp.photo,
+          photoFallback: bp.photoFallback,
+          price: 0,
+          owned: true,
+          sub: "Berth " + (b.berthId || "Marina"),
+        });
+      }
+    }
+    return out;
+  }
+  function carvanaList(tab) {
+    tab = tab || "cars";
+    if (tab === "mine") return carvanaStored();
+    const all = carvanaAllItems();
+    if (tab === "all") return all;
+    return all.filter(function (x) { return x.tab === tab; });
+  }
+  function carvanaPlaces() {
+    const S = CBZ.cityStorage;
+    if (!S) return { garages: [], hangars: [] };
+    let gs = [], hs = [];
+    try { gs = S.garagePlaces ? S.garagePlaces() : []; } catch (e) {}
+    try { hs = S.hangarPlaces ? S.hangarPlaces() : []; } catch (e) {}
+    return { garages: gs, hangars: hs };
+  }
+  function findClearDeliverySpot(dist) {
+    const me = playerXZ();
+    const fwdX = -Math.sin(me.yaw), fwdZ = -Math.cos(me.yaw);
+    const tries = [
+      { x: me.x + fwdX * dist, z: me.z + fwdZ * dist },
+      { x: me.x + fwdX * (dist + 6), z: me.z + fwdZ * (dist + 6) },
+      { x: me.x - fwdZ * dist, z: me.z + fwdX * dist },
+      { x: me.x + fwdZ * dist, z: me.z - fwdX * dist },
+      { x: me.x - fwdX * dist, z: me.z - fwdZ * dist },
+    ];
+    for (let i = 0; i < tries.length; i++) {
+      const p = tries[i];
+      if (CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) continue;
+      if (CBZ.pointBlocked && CBZ.pointBlocked(p.x, p.z, 2.2)) continue;
+      return { x: p.x, z: p.z, heading: me.yaw };
+    }
+    return { x: me.x + fwdX * dist, z: me.z + fwdZ * dist, heading: me.yaw };
+  }
+  function carvanaBuy(id, dest) {
+    dest = dest || "here";
+    const all = carvanaAllItems();
+    let item = null;
+    for (let i = 0; i < all.length; i++) if (all[i].id === id) { item = all[i]; break; }
+    if (!item) return { ok: false, msg: "Vehicle not found." };
+
+    // Boats route directly to boatyard.js (berth + ownership + charge)
+    if (item.kind === "boat") {
+      const BY = CBZ.cityBoatyard;
+      if (!BY || !BY.buy) return { ok: false, msg: "Marina brokerage unavailable." };
+      if (BY.owned && BY.owned(item.boatKey)) {
+        if (BY.locate) BY.locate(BY.owned(item.boatKey));
+        return { ok: true, msg: "You own this hull — marked at berth!" };
+      }
+      if (funds() < item.price) return { ok: false, msg: "Need " + fmtMoney(item.price) + "." };
+      const ok = !!BY.buy(item.boatKey);
+      return { ok: ok, msg: ok ? item.name + " berthed at the Marina!" : "Purchase failed." };
+    }
+
+    if (funds() < item.price) return { ok: false, msg: "Need " + fmtMoney(item.price) + "." };
+    const S = CBZ.cityStorage;
+
+    // Deliver into owned Garage / Hangar (persists cleanly!)
+    if (dest === "storage") {
+      if (!S) return { ok: false, msg: "Storage unavailable." };
+      const pl = carvanaPlaces();
+      if (item.kind === "air" && !pl.hangars.length) return { ok: false, msg: "Buy or build a Hangar in Zillow first!" };
+      if (item.kind !== "air" && !pl.garages.length && !pl.hangars.length) return { ok: false, msg: "Buy or build a Garage or Hangar first!" };
+      let res;
+      if (item.kind === "air") res = S.deliverAir({ unitId: item.unitId, airframeType: item.airframeType, name: item.name });
+      else if (item.kind === "armor") res = S.deliverArmor(item.unitId, { name: item.name });
+      else res = S.deliverCar(item.modelName, { color: item.color });
+      if (!res || !res.ok) return { ok: false, msg: (res && res.reason) || "No free bay." };
+      chargeFunds(item.price);
+      if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
+      const pName = (res.place && res.place.name) || "your storage";
+      if (res.place) setGps(res.place.cx, res.place.cz, item.name + " @ " + pName);
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED TO " + pName.toUpperCase());
+      return { ok: true, msg: item.name + " stored in " + pName + "!" };
+    }
+
+    // Deliver right here beside the player
+    if (item.kind === "car") {
+      const isTanker = item.detailStyle === "tanker" || item.modelName === "Fuel Tanker";
+      if (!CBZ.citySpawnOwnedCar && !(isTanker && CBZ.spawnFuelTanker)) return { ok: false, msg: "Delivery driver unavailable." };
+      ensureProModelsBridged();
+      const spot = findClearDeliverySpot(isTanker ? 11 : 9);
+      let car = null;
+      try {
+        if (isTanker && CBZ.spawnFuelTanker) {
+          car = CBZ.spawnFuelTanker(spot.x, spot.z, spot.heading, { persist: true, ai: false });
+        } else {
+          car = CBZ.citySpawnOwnedCar(spot.x, spot.z, item.modelName);
+        }
+      } catch (e) { car = null; }
+      if (!car) return { ok: false, msg: "No room to drop vehicle here." };
+      chargeFunds(item.price);
+      car.owned = true; car.stolen = false; car._persist = true;
+      car.heading = spot.heading;
+      if (car.group) car.group.rotation.y = spot.heading;
+      g.cityGarage = g.cityGarage || [];
+      g.cityGarage.push({ name: item.modelName, price: item.price });
+      if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
+      if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED: " + item.name);
+      return { ok: true, msg: item.name + " delivered right ahead!" };
+    }
+
+    if (item.kind === "armor" || item.kind === "air") {
+      if (!CBZ.citySpawnMilitaryUnit) return { ok: false, msg: "Heavy transport unavailable." };
+      const spot = findClearDeliverySpot(item.kind === "air" ? 20 : 12);
+      chargeFunds(item.price);
+      CBZ.citySpawnMilitaryUnit(item.unitId || item.airframeType, spot.x, spot.z, spot.heading, {
+        hot: false,
+        civilAirframe: item.airframeType || null,
+        name: item.name,
+      });
+      if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
+      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED: " + item.name);
+      return { ok: true, msg: item.name + " delivered! Bring to a hangar to keep." };
+    }
+    return { ok: false, msg: "Unknown vehicle type." };
+  }
+  function carvanaSummon(item) {
+    if (!item) return { ok: false, msg: "Not found." };
+    if (item.storedKind === "boat" && item.boatRec && CBZ.cityBoatyard && CBZ.cityBoatyard.locate) {
+      CBZ.cityBoatyard.locate(item.boatRec);
+      return { ok: true, msg: "Located " + item.name + " at Marina." };
+    }
+    const S = CBZ.cityStorage;
+    if (S && S.places && item.placeKey) {
+      const PL = S.places();
+      for (let i = 0; i < PL.length; i++) {
+        if (PL[i].key === item.placeKey) return setGps(PL[i].cx, PL[i].cz, item.name + " @ " + PL[i].name);
+      }
+    }
+    return { ok: false, msg: "Storage location not loaded." };
+  }
+
   CBZ.phoneApps = {
     news: news,
     // THE CALL LOG, newest first: {n, dir:"in"|"out"|"missed"|"text", name,
@@ -1091,6 +1806,23 @@
     unread: function () { return { news: UNREAD.news, calls: UNREAD.calls, social: UNREAD.social, total: UNREAD.news + UNREAD.calls + UNREAD.social + (RINGING ? 1 : 0) }; },
     markRead: function (app) { if (app in UNREAD) UNREAD[app] = 0; },
     isPresident: isPresident,
+    // Zillow & Carvana apps
+    zillowWallet: zillowWallet,
+    zillowList: zillowList,
+    zillowBuy: zillowBuy,
+    zillowFinance: zillowFinance,
+    zillowSell: zillowSell,
+    zillowSetHome: zillowSetHome,
+    zillowGps: zillowGps,
+    zillowBuildHangar: function (id) { return zillowBuildOnLot(id, "hangar"); },
+    zillowBuildGarage: function (id) { return zillowBuildOnLot(id, "garage"); },
+    zillowDemolish: zillowDemolish,
+    carvanaList: carvanaList,
+    carvanaBuy: carvanaBuy,
+    carvanaSummon: carvanaSummon,
+    carvanaPlaces: carvanaPlaces,
+    catalogSlug: catalogSlug,
+    fmtMoney: fmtMoney,
     audit: function () { return { posts: feed.length, log: LOG.length, missed: LOG.filter(function (e) { return e.dir === "missed" && !e.returned; }).length, pending: Object.keys(PENDING).length, notices: notices.length, queue: QUEUE.length, ringing: !!RINGING, conv: CONV ? CONV.id : null, hooked: hookedBus }; },
     // tests
     _tick: tick, _hook: hook, _onBus: onBus,

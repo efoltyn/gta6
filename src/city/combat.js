@@ -702,8 +702,9 @@
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
     if (CBZ.cityShatterRay) {
       // first punch spider-cracks a window, the next blows it out; a heavy goes straight through
+      // back: 0.45 lets a punch land reliably even when standing flush against glass!
       const L2 = lookDir();
-      CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, L2.x, 0, L2.z, heavy ? 3.0 : 2.7, !!heavy, { directPlayer: true });
+      CBZ.cityShatterRay(P.pos.x, (P.pos.y || 0) + 1.5, P.pos.z, L2.x, 0, L2.z, heavy ? 3.0 : 2.7, !!heavy, { directPlayer: true, back: 0.45 });
     }
   }
 
@@ -1269,15 +1270,29 @@
 
   // age out the stale aim-target memory so a wandering ped doesn't keep a
   // long-dead "I was shooting at X" flag (cheap, sliced across the crowd).
+  // (phone pool: the near list, city/peds.js, every frame; the whole roster
+  // one frame in four on the time it banked)
+  let _ageFrame = 0, _ageFarDt = 0;
+  const _ageLists = [null, null];
   CBZ.onUpdate(13, function (dt) {
     if (!econ()) return;
-    const lists = [CBZ.cityPeds, CBZ.cityCops];
+    _ageFrame++;
+    const nearL = CBZ.cityPedsNear && CBZ.cityPedsNear();
+    let lists = [CBZ.cityPeds, CBZ.cityCops], d = dt, full = true;
+    if (nearL) {
+      _ageFarDt += dt;
+      if ((_ageFrame & 3) === 0) { d = Math.min(_ageFarDt, 0.3); _ageFarDt = 0; for (let i = 0; i < nearL.length; i++) if (nearL[i]) nearL[i]._ageNear = _ageFrame; }
+      else { _ageLists[0] = nearL; _ageLists[1] = CBZ.cityCops; lists = _ageLists; full = false; }
+    }
     for (let li = 0; li < lists.length; li++) {
       const L = lists[li]; if (!L) continue;
       for (let i = 0; i < L.length; i++) {
         const a = L[i];
-        if (a && a._fireTgtT > 0) a._fireTgtT -= dt;
-        if (a && (a._breachCD > 0 || a._breachedT > 0)) tickBreach(a, dt);
+        if (!a) continue;
+        // (the far body's banked time; a near one and a cop are on dt)
+        const ad = nearL && full && li === 0 && a._ageNear !== _ageFrame ? d : dt;
+        if (a._fireTgtT > 0) a._fireTgtT -= ad;
+        if (a._breachCD > 0 || a._breachedT > 0) tickBreach(a, ad);
       }
     }
   });
@@ -1289,7 +1304,8 @@
   // on actors that aren't engaging (see applyAimPose's `engaged` gate).
   CBZ.onUpdate(90.5, function (dt) {
     if (!econ() || !CBZ.CONFIG.NPC_AIM_V2) return;
-    const lists = [CBZ.cityPeds, CBZ.cityCops];
+    // (phone pool: the arm pitch is drawn; the near list holds everybody drawn)
+    const lists = [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops];
     for (let li = 0; li < lists.length; li++) {
       const L = lists[li]; if (!L) continue;
       for (let i = 0; i < L.length; i++) {
@@ -1355,7 +1371,9 @@
       bd = dd; threat = a;
     };
     const peds = CBZ.cityPeds;
-    if (peds) for (let i = 0; i < peds.length; i++) scan(peds[i]);
+    // (a foe within 2.9 m of the player is on the near list, city/peds.js)
+    const nearL = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || peds;
+    if (nearL) for (let i = 0; i < nearL.length; i++) scan(nearL[i]);
     if (threat) {
       threat._windup = 0.25;                        // rig can read this to cock back
       if (threat.char) threat.char.windup = 0.25;

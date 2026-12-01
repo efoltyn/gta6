@@ -95,7 +95,7 @@
      world-metre UVs projected per triangle on its dominant axis (so a map
      reads at real scale on every face) and a ground-contact darkening.
      ====================================================================== */
-  // a big JS array into a Float32Array a slice a step (a streamed island's
+  // a big JS array into a typed array a slice a step (a streamed island's
   // largest single allocations, world/archipelago.js)
   function* f32Steps(arr) {
     const out = new Float32Array(arr.length), CH = 16384;
@@ -106,8 +106,46 @@
     }
     return out;
   }
-  function Acc(name, tile) { this.name = name; this.tile = tile; this.p = []; this.n = []; this.c = []; this.uv = []; }
-  Acc.prototype.count = function () { return this.p.length / 3; };
+  function* i8NormSteps(arr) {
+    const out = new Int8Array(arr.length), CH = 16384;
+    for (let i = 0; i < arr.length; i += CH) {
+      const e = Math.min(arr.length, i + CH);
+      for (let j = i; j < e; j++) {
+        const v = arr[j];
+        out[j] = Math.round((v < -1 ? -1 : v > 1 ? 1 : v) * 127);
+      }
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield 0;
+    }
+    return out;
+  }
+  function* u8ColSteps(arr) {
+    const out = new Uint8Array(arr.length), CH = 16384;
+    for (let i = 0; i < arr.length; i += CH) {
+      const e = Math.min(arr.length, i + CH);
+      for (let j = i; j < e; j++) {
+        const v = arr[j];
+        out[j] = Math.round((v < 0 ? 0 : v > 1 ? 1 : v) * 255);
+      }
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield 0;
+    }
+    return out;
+  }
+  function* idxSteps(arr, vCount) {
+    const out = vCount > 65535 ? new Uint32Array(arr.length) : new Uint16Array(arr.length), CH = 32768;
+    for (let i = 0; i < arr.length; i += CH) {
+      const e = Math.min(arr.length, i + CH);
+      for (let j = i; j < e; j++) out[j] = arr[j];
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield 0;
+    }
+    return out;
+  }
+  function Acc(name, tile, indexed) {
+    this.name = name; this.tile = tile;
+    this.p = []; this.n = []; this.c = []; this.uv = [];
+    this.idx = indexed ? [] : null;
+    this._verts = 0;
+  }
+  Acc.prototype.count = function () { return this.p ? (this.p.length / 3) : this._verts; };
 
   let THREE = null;
   let V3 = null, _e1, _e2, _fn, _nm, _tv, _tn, _m4, _q, _s, _pos, _eul;
@@ -119,28 +157,30 @@
     _tv = [new V3(), new V3(), new V3()]; _tn = [new V3(), new V3(), new V3()];
   }
 
+  function pushVert(A, p, q, col, o, top, sideX) {
+    const T = A.tile, uo = o.uo || 0, vo = o.vo || 0;
+    let u, w;
+    if (top) { if (o.grain === "x") { u = p.z; w = p.x; } else { u = p.x; w = p.z; } }
+    else if (o.hgrain) { u = p.y; w = sideX ? p.z : p.x; }
+    else { u = sideX ? p.z : p.x; w = p.y; }
+    A.uv.push((u + uo) / T, (w + vo) / T);
+    let f = 1;
+    if (o.ao != null) {
+      const t = clamp01((p.y - o.ao) / (o.aoH || 0.5));
+      f = 1 - (o.aoK != null ? o.aoK : 0.38) * (1 - t);
+    }
+    A.p.push(p.x, p.y, p.z); A.n.push(q.x, q.y, q.z);
+    A.c.push(col[0] * f, col[1] * f, col[2] * f);
+  }
   // o: { grain: "x"|"z" (top faces), hgrain: true (side faces: grain horizontal),
   //      ao: ground y, aoK, aoH, uo, vo }
   function emitTri(A, v, n, col, o) {
     _e1.subVectors(v[1], v[0]); _e2.subVectors(v[2], v[0]); _fn.crossVectors(_e1, _e2);
     const ax = Math.abs(_fn.x), ay = Math.abs(_fn.y), az = Math.abs(_fn.z);
     const top = ay >= ax && ay >= az, sideX = !top && ax >= az;
-    const T = A.tile, uo = o.uo || 0, vo = o.vo || 0;
-    for (let k = 0; k < 3; k++) {
-      const p = v[k], q = n[k];
-      let u, w;
-      if (top) { if (o.grain === "x") { u = p.z; w = p.x; } else { u = p.x; w = p.z; } }
-      else if (o.hgrain) { u = p.y; w = sideX ? p.z : p.x; }
-      else { u = sideX ? p.z : p.x; w = p.y; }
-      A.uv.push((u + uo) / T, (w + vo) / T);
-      let f = 1;
-      if (o.ao != null) {
-        const t = clamp01((p.y - o.ao) / (o.aoH || 0.5));
-        f = 1 - (o.aoK != null ? o.aoK : 0.38) * (1 - t);
-      }
-      A.p.push(p.x, p.y, p.z); A.n.push(q.x, q.y, q.z);
-      A.c.push(col[0] * f, col[1] * f, col[2] * f);
-    }
+    const base = A.idx ? (A.p.length / 3) : 0;
+    for (let k = 0; k < 3; k++) pushVert(A, v[k], n[k], col, o, top, sideX);
+    if (A.idx) A.idx.push(base, base + 1, base + 2);
   }
   // append a template (non-indexed BufferGeometry) through a matrix
   function addGeo(A, g, m, col, o) {
@@ -150,7 +190,7 @@
     for (let i = 0; i < cnt; i += 3) {
       // o.drop: faces of the template left out, by their LOCAL normal (+x 1,
       // -x 2, +y 4, -y 8, +z 16, -z 32): a box standing on the ground has no
-      // underside anyone sees (city/house_yard.js asks; the island does not)
+      // underside anyone sees
       if (o.drop) {
         const j0 = i * 3, lx = N[j0], ly = N[j0 + 1], lz = N[j0 + 2];
         if (((o.drop & 1) && lx > 0.9) || ((o.drop & 2) && lx < -0.9) || ((o.drop & 4) && ly > 0.9) || ((o.drop & 8) && ly < -0.9)
@@ -164,44 +204,141 @@
       emitTri(A, _tv, _tn, col, o);
     }
   }
+  // indexed unit-box emitter: 24 verts + 36 indices (20 verts + 30 indices with drop:8)
+  function addBoxIdx(A, m, col, o) {
+    o = o || {};
+    const g = tBoxIdx(), P = g.attributes.position.array, N = g.attributes.normal.array, I = g.index.array;
+    const drop = o.drop || 0;
+    _nm.getNormalMatrix(m);
+    for (let f = 0; f < 6; f++) {
+      const v0 = f * 4, j0 = v0 * 3;
+      const lx = N[j0], ly = N[j0 + 1], lz = N[j0 + 2];
+      if (drop && (((drop & 1) && lx > 0.9) || ((drop & 2) && lx < -0.9) || ((drop & 4) && ly > 0.9) || ((drop & 8) && ly < -0.9)
+        || ((drop & 16) && lz > 0.9) || ((drop & 32) && lz < -0.9))) continue;
+      _fn.set(lx, ly, lz).applyMatrix3(_nm).normalize();
+      const ax = Math.abs(_fn.x), ay = Math.abs(_fn.y), az = Math.abs(_fn.z);
+      const top = ay >= ax && ay >= az, sideX = !top && ax >= az;
+      const base = A.p.length / 3;
+      for (let k = 0; k < 4; k++) {
+        const j = (v0 + k) * 3;
+        _tv[0].set(P[j], P[j + 1], P[j + 2]).applyMatrix4(m);
+        pushVert(A, _tv[0], _fn, col, o, top, sideX);
+      }
+      const i0 = f * 6;
+      A.idx.push(
+        base + (I[i0] - v0), base + (I[i0 + 1] - v0), base + (I[i0 + 2] - v0),
+        base + (I[i0 + 3] - v0), base + (I[i0 + 4] - v0), base + (I[i0 + 5] - v0)
+      );
+    }
+  }
+  // indexed cylinder emitter: ~46 verts instead of 120, seamless cylindrical world-metre UVs
+  function addCylIdx(A, g, m, col, o, circum, len) {
+    o = o || {};
+    const P = g.attributes.position.array, N = g.attributes.normal.array, UV = g.attributes.uv.array;
+    const I = g.index.array, cnt = g.attributes.position.count;
+    const T = A.tile, uo = o.uo || 0, vo = o.vo || 0;
+    const base = A.p.length / 3;
+    _nm.getNormalMatrix(m);
+    for (let i = 0; i < cnt; i++) {
+      const j = i * 3;
+      _tv[0].set(P[j], P[j + 1], P[j + 2]).applyMatrix4(m);
+      _tn[0].set(N[j], N[j + 1], N[j + 2]).applyMatrix3(_nm).normalize();
+      const p = _tv[0], q = _tn[0];
+      const ay = Math.abs(q.y);
+      if (ay >= Math.abs(q.x) && ay >= Math.abs(q.z)) {
+        A.uv.push((p.x + uo) / T, (p.z + vo) / T);
+      } else {
+        A.uv.push((UV[i * 2] * circum + uo) / T, (UV[i * 2 + 1] * len + vo) / T);
+      }
+      let f = 1;
+      if (o.ao != null) {
+        const t = clamp01((p.y - o.ao) / (o.aoH || 0.5));
+        f = 1 - (o.aoK != null ? o.aoK : 0.38) * (1 - t);
+      }
+      A.p.push(p.x, p.y, p.z); A.n.push(q.x, q.y, q.z);
+      A.c.push(col[0] * f, col[1] * f, col[2] * f);
+    }
+    for (let i = 0; i < I.length; i++) A.idx.push(base + I[i]);
+  }
   // a quad p0..p3 counter-clockwise seen from the side it faces
   const _qv = [null, null, null], _qn = [null, null, null];
   function quad(A, p0, p1, p2, p3, col, o) {
     o = o || {};
     _e1.subVectors(p1, p0); _e2.subVectors(p2, p0);
-    const nn = new V3().crossVectors(_e1, _e2).normalize();
+    const nn = _tn[0].crossVectors(_e1, _e2).normalize();
     // faceUp: a ground decal must face the sky whichever way it was wound
     if (o.faceUp && nn.y < 0) { const t = p1; p1 = p3; p3 = t; nn.negate(); }
+    if (A.idx) {
+      const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
+      const top = ay >= ax && ay >= az, sideX = !top && ax >= az;
+      const base = A.p.length / 3;
+      pushVert(A, p0, nn, col, o, top, sideX);
+      pushVert(A, p1, nn, col, o, top, sideX);
+      pushVert(A, p2, nn, col, o, top, sideX);
+      pushVert(A, p3, nn, col, o, top, sideX);
+      A.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      return;
+    }
     _qn[0] = _qn[1] = _qn[2] = nn;
     _qv[0] = p0; _qv[1] = p1; _qv[2] = p2; emitTri(A, _qv, _qn, col, o);
     _qv[0] = p0; _qv[1] = p2; _qv[2] = p3; emitTri(A, _qv, _qn, col, o);
   }
+  // a pointed pentagon face a,b,c,d,e (picket fence board: 5 verts + 9 idx vs 9 verts non-indexed)
+  function pent(A, a, b, c, d, e, col, o) {
+    o = o || {};
+    if (!A.idx) { quad(A, a, b, c, e, col, o); tri(A, e, c, d, col, o); return; }
+    _e1.subVectors(b, a); _e2.subVectors(c, a);
+    const nn = _tn[0].crossVectors(_e1, _e2).normalize();
+    const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
+    const top = ay >= ax && ay >= az, sideX = !top && ax >= az;
+    const base = A.p.length / 3;
+    pushVert(A, a, nn, col, o, top, sideX);
+    pushVert(A, b, nn, col, o, top, sideX);
+    pushVert(A, c, nn, col, o, top, sideX);
+    pushVert(A, d, nn, col, o, top, sideX);
+    pushVert(A, e, nn, col, o, top, sideX);
+    A.idx.push(base, base + 1, base + 2, base, base + 2, base + 4, base + 4, base + 2, base + 3);
+  }
   function tri(A, p0, p1, p2, col, o) {
     _e1.subVectors(p1, p0); _e2.subVectors(p2, p0);
-    const nn = new V3().crossVectors(_e1, _e2).normalize();
+    const nn = _tn[0].crossVectors(_e1, _e2).normalize();
     _qn[0] = _qn[1] = _qn[2] = nn;
     _qv[0] = p0; _qv[1] = p1; _qv[2] = p2; emitTri(A, _qv, _qn, col, o || {});
   }
 
-  // cached unit templates
+  // cached unit templates (indexed for island mode, non-indexed for kitOnly callers)
   const TPL = {};
   function tBox() { return TPL.box || (TPL.box = new THREE.BoxGeometry(1, 1, 1).toNonIndexed()); }
+  function tBoxIdx() { return TPL.boxI || (TPL.boxI = new THREE.BoxGeometry(1, 1, 1)); }
   function tCyl(seg, taper, open) {
     const k = "c" + seg + "|" + taper + "|" + (open ? 1 : 0);
     return TPL[k] || (TPL[k] = new THREE.CylinderGeometry(taper, 1, 1, seg, 1, !!open).toNonIndexed());
   }
+  function tCylIdx(seg, taper, open) {
+    const k = "ci" + seg + "|" + taper + "|" + (open ? 1 : 0);
+    return TPL[k] || (TPL[k] = new THREE.CylinderGeometry(taper, 1, 1, seg, 1, !!open));
+  }
   function tSphere(w, h) {
     const k = "s" + w + "|" + h;
     return TPL[k] || (TPL[k] = new THREE.SphereGeometry(1, w, h).toNonIndexed());
+  }
+  function tSphereIdx(w, h) {
+    const k = "si" + w + "|" + h;
+    return TPL[k] || (TPL[k] = new THREE.SphereGeometry(1, w, h));
   }
   function mat4(x, y, z, sx, sy, sz, yaw, pitch, roll) {
     _eul.set(pitch || 0, yaw || 0, roll || 0, "YXZ");
     _q.setFromEuler(_eul); _s.set(sx, sy, sz); _pos.set(x, y, z);
     return _m4.compose(_pos, _q, _s);
   }
-  function box(A, x, y, z, w, h, d, yaw, col, o) { addGeo(A, tBox(), mat4(x, y, z, w, h, d, yaw), col, o); }
+  function box(A, x, y, z, w, h, d, yaw, col, o) {
+    const m = mat4(x, y, z, w, h, d, yaw);
+    if (A.idx) addBoxIdx(A, m, col, o); else addGeo(A, tBox(), m, col, o);
+  }
   function cylY(A, x, y0, z, rBot, rTop, h, seg, col, o) {
-    addGeo(A, tCyl(seg, +(rTop / rBot).toFixed(3), o && o.open), mat4(x, y0 + h / 2, z, rBot, h, rBot, 0), col, o);
+    const taper = +(rTop / rBot).toFixed(3), m = mat4(x, y0 + h / 2, z, rBot, h, rBot, 0);
+    if (A.idx) addCylIdx(A, tCylIdx(seg, taper, o && o.open), m, col, o, Math.PI * (rBot + rTop), h);
+    else addGeo(A, tCyl(seg, taper, o && o.open), m, col, o);
   }
   // a box whose LONG axis runs p0 -> p1 (rails, beams, rafters). sy = the
   // thickness in the plane holding world-up, sz = across.
@@ -213,7 +350,7 @@
     const Y = new V3().crossVectors(S, X).normalize();
     const m = new THREE.Matrix4().makeBasis(X.multiplyScalar(L), Y.multiplyScalar(sy), S.multiplyScalar(sz));
     m.setPosition((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    addGeo(A, tBox(), m, col, o);
+    if (A.idx) addBoxIdx(A, m, col, o); else addGeo(A, tBox(), m, col, o);
   }
   // a cylinder whose axis runs p0 -> p1
   function rod(A, x0, y0, z0, x1, y1, z1, r, seg, col, o) {
@@ -224,11 +361,36 @@
     const Z = new V3().crossVectors(S, Yd).normalize();
     const m = new THREE.Matrix4().makeBasis(S.multiplyScalar(r), Yd.multiplyScalar(L), Z.multiplyScalar(r));
     m.setPosition((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    addGeo(A, tCyl(seg, 1, o && o.open), m, col, o);
+    if (A.idx) addCylIdx(A, tCylIdx(seg, 1, o && o.open), m, col, o, 2 * Math.PI * r, L);
+    else addGeo(A, tCyl(seg, 1, o && o.open), m, col, o);
   }
   // a soft irregular blob (a shrub, a bale's bulge): sphere template pushed by
   // noise, normals left radial so it shades like foliage, not like facets
   function blob(A, x, y, z, rx, ry, rz, col, salt, o) {
+    o = o || {};
+    if (A.idx) {
+      const g = tSphereIdx(7, 5), P = g.attributes.position.array, I = g.index.array, cnt = g.attributes.position.count;
+      const base = A.p.length / 3;
+      const T = A.tile, uo = o.uo || 0, vo = o.vo || 0;
+      for (let i = 0; i < cnt; i++) {
+        const j = i * 3, px = P[j], py = P[j + 1], pz = P[j + 2];
+        const f = 0.78 + 0.44 * vn3(px * 1.6 + salt, py * 1.6, pz * 1.6 - salt, 5);
+        const vx = x + px * rx * f, vy = y + py * ry * f, vz = z + pz * rz * f;
+        _tn[0].set(px, py * 0.8 + 0.25, pz).normalize();
+        const ax = Math.abs(_tn[0].x), ay = Math.abs(_tn[0].y), az = Math.abs(_tn[0].z);
+        if (ay >= ax && ay >= az) A.uv.push((vx + uo) / T, (vz + vo) / T);
+        else A.uv.push(((ax >= az ? vz : vx) + uo) / T, (vy + vo) / T);
+        let af = 1;
+        if (o.ao != null) {
+          const t = clamp01((vy - o.ao) / (o.aoH || 0.5));
+          af = 1 - (o.aoK != null ? o.aoK : 0.38) * (1 - t);
+        }
+        A.p.push(vx, vy, vz); A.n.push(_tn[0].x, _tn[0].y, _tn[0].z);
+        A.c.push(col[0] * af, col[1] * af, col[2] * af);
+      }
+      for (let i = 0; i < I.length; i++) A.idx.push(base + I[i]);
+      return;
+    }
     const g = tSphere(7, 5), P = g.attributes.position.array, cnt = g.attributes.position.count;
     const vv = [new V3(), new V3(), new V3()], nn = [new V3(), new V3(), new V3()];
     for (let i = 0; i < cnt; i += 3) {
@@ -238,7 +400,7 @@
         vv[k].set(x + px * rx * f, y + py * ry * f, z + pz * rz * f);
         nn[k].set(px, py * 0.8 + 0.25, pz).normalize();
       }
-      emitTri(A, vv, nn, col, o || {});
+      emitTri(A, vv, nn, col, o);
     }
   }
   function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
@@ -290,10 +452,13 @@
     const placed = ctx.placed || [], fragile = ctx.fragile || [];
     const trees = ctx.trees || [], rockSites = ctx.rocks || [];
 
+    // island mode emits indexed geometries (24-vert boxes, 4-vert quads, 5-vert pickets,
+    // 48-vert shrubs); kitOnly (city/house_yard.js) expects flat non-indexed arrays
+    const IX = !ctx.kitOnly;
     const A = {
-      wood: new Acc("wood", 1.6), mason: new Acc("masonry", 2.2), plant: new Acc("planting", 0.9),
-      paint: new Acc("painted", 1.2), asph: new Acc("asphalt", 4), soil: new Acc("soil", 2.4),
-      rock: new Acc("rock", 2.6), lens: new Acc("lens", 1),
+      wood: new Acc("wood", 1.6, IX), mason: new Acc("masonry", 2.2, IX), plant: new Acc("planting", 0.9, IX),
+      paint: new Acc("painted", 1.2, IX), asph: new Acc("asphalt", 4, IX), soil: new Acc("soil", 2.4, IX),
+      rock: new Acc("rock", 2.6, false), lens: new Acc("lens", 1, IX),
     };
     const out = {
       fences: [], benches: [], bins: [], bales: [], barns: [], pier: null, plaza: null, lot: null, carParks: [],
@@ -453,7 +618,10 @@
       const ux = (x1 - x0) / L, uz = (z1 - z0) / L;
       const nx = -uz, nz = ux;                 // across the fence
       const yaw = Math.atan2(-uz, ux);         // box local x along the run
-      const post = function (px, pz, gy, h, w, col, acc, o) { box(acc, px, gy + h / 2 - 0.05, pz, w, h + 0.1, w, yaw, col, o || { ao: gy }); };
+      const post = function (px, pz, gy, h, w, col, acc, o) {
+        const opt = o ? Object.assign({ drop: 8 }, o) : { ao: gy, drop: 8 };
+        box(acc, px, gy + h / 2 - 0.05, pz, w, h + 0.1, w, yaw, col, opt);
+      };
       let H = 1.0;
       if (style === "picket") {
         H = 0.95;
@@ -479,24 +647,23 @@
             const d = new V3(px + ox, gy + ph, pz + oz);
             const e = new V3(px - ux * hw * sgn + ox, gy + ph - tip, pz - uz * hw * sgn + oz);
             const o = { ao: gy + 0.03, aoK: 0.35 };
-            quad(A.wood, a, b, c, e, c2, o);
-            tri(A.wood, e, c, d, c2, o);
+            pent(A.wood, a, b, c, d, e, c2, o);
           }
         }
       } else if (style === "wall") {
         H = 0.8;
         const col = tone;
-        const n = Math.max(1, Math.round(L / 0.9));
+        const n = Math.abs(g1 - g0) < 0.04 ? 1 : Math.max(1, Math.round(L / 0.9));
         for (let i = 0; i < n; i++) {
           const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2;
           const gy = g0 + (g1 - g0) * tm;
           const px = x0 + ux * L * tm, pz = z0 + uz * L * tm;
-          box(A.mason, px, gy + (H - 0.06) / 2 - 0.1, pz, L / n + 0.002, H - 0.06 + 0.2, 0.2, yaw, col, { ao: gy, aoK: 0.4, aoH: 0.4 });
+          box(A.mason, px, gy + (H - 0.06) / 2 - 0.1, pz, L / n + 0.002, H - 0.06 + 0.2, 0.2, yaw, col, { ao: gy, aoK: 0.4, aoH: 0.4, drop: 8 });
           box(A.mason, px, gy + H - 0.03, pz, L / n + 0.004, 0.06, 0.27, yaw, COL.capstone, {});
         }
-        box(A.mason, x0, g0 + 0.45 - 0.1, z0, 0.34, 1.0, 0.34, yaw, col, { ao: g0 });
+        box(A.mason, x0, g0 + 0.45 - 0.1, z0, 0.34, 1.0, 0.34, yaw, col, { ao: g0, drop: 8 });
         box(A.mason, x0, g0 + 0.92, z0, 0.4, 0.06, 0.4, yaw, COL.capstone, {});
-        box(A.mason, x1, g1 + 0.45 - 0.1, z1, 0.34, 1.0, 0.34, yaw, col, { ao: g1 });
+        box(A.mason, x1, g1 + 0.45 - 0.1, z1, 0.34, 1.0, 0.34, yaw, col, { ao: g1, drop: 8 });
         box(A.mason, x1, g1 + 0.92, z1, 0.4, 0.06, 0.4, yaw, COL.capstone, {});
         H = 0.95;
       } else if (style === "hedge") {
@@ -507,8 +674,8 @@
           const px = x0 + ux * L * tm, pz = z0 + uz * L * tm;
           const c = vary(COL.hedge, h01(px, pz, 0xf11), 0.18);
           const hh = H + (h01(px, pz, 0xf12) - 0.5) * 0.12;
-          box(A.plant, px, gy + (hh - 0.18) / 2 - 0.05, pz, L / n + 0.06, hh - 0.18 + 0.1, 0.78, yaw, c, { ao: gy, aoK: 0.55, aoH: 0.7 });
-          box(A.plant, px, gy + hh - 0.1, pz, L / n + 0.02, 0.2, 0.62, yaw, shade(c, 1.12), {});
+          box(A.plant, px, gy + (hh - 0.18) / 2 - 0.05, pz, L / n + 0.06, hh - 0.18 + 0.1, 0.78, yaw, c, { ao: gy, aoK: 0.55, aoH: 0.7, drop: 8 });
+          box(A.plant, px, gy + hh - 0.1, pz, L / n + 0.02, 0.2, 0.62, yaw, shade(c, 1.12), { drop: 8 });
         }
       } else if (style === "rail") {           // farm post-and-rail
         H = 1.2;
@@ -607,7 +774,7 @@
         if (isWalk(px, pz)) continue;
         const gy = gh(px, pz);
         const c = vary(COL.concrete, h01(px, pz, 0xa11), 0.07);
-        box(A.mason, px, gy - 0.06, pz, L / n - 0.03, 0.18, w, yaw, c, {});
+        box(A.mason, px, gy - 0.06, pz, L / n - 0.03, 0.18, w, yaw, c, { drop: 8 });
       }
     }
 
@@ -896,8 +1063,11 @@
       // tree pits for trees that grew here
       const pits = trees.filter(function (t) { return Math.abs(t.x - x) < HX && Math.abs(t.z - z) < HZ; });
       const inPit = function (px, pz) { for (const t of pits) if (Math.abs(t.x - px) < 0.9 && Math.abs(t.z - pz) < 0.9) return true; return false; };
+      // solid concrete sub-slab under the pavers (below tree-pit mulch at YT-0.04)
+      // so individual pavers and setts only emit visible top faces (4 verts vs 24!)
+      box(A.mason, x, YT - 0.3225, z, HX * 2, 0.555, HZ * 2, 0, shade(COL.granite, 0.85), { drop: 8 });
       // pavers: 1.0 m running bond, hashed tones; a 0.6 m granite sett border
-      const P = 1.0, B = 0.6;
+      const P = 1.0, B = 0.6, TOP_ONLY = 1 | 2 | 8 | 16 | 32;
       for (let i = -HX + B; i < HX - B - 1e-6; i += P) for (let j = -HZ + B; j < HZ - B - 1e-6; j += P / 2) {
         yield 0;
         if ((++__dn & 3) === 0) yield 0;
@@ -908,7 +1078,7 @@
         if (inPit(px, pz)) continue;
         const cc = vary(COL.pavers, h01(px, pz, 0xa21), 0.1);
         const y = Y(px, pz);
-        box(A.mason, px, y - 0.3, pz, (a1 - a0) - 0.012, 0.6, P / 2 - 0.012, 0, cc, {});
+        box(A.mason, px, y - 0.025, pz, (a1 - a0) - 0.012, 0.05, P / 2 - 0.012, 0, cc, { drop: TOP_ONLY });
         void a1;
       }
       // the granite sett border: along x on the two long edges, along z on the ends
@@ -916,13 +1086,15 @@
         yield 0;
         if ((++__dn & 3) === 0) yield 0;
         const c1 = vary(COL.granite, h01(x + k, z + s, 0xa22), 0.14);
-        for (let r = 0; r < 2; r++) box(A.mason, x + k + 0.15, YT - 0.3, z + s * (HZ - 0.15 - r * 0.3), 0.29, 0.6, 0.29, 0, c1, {});
+        const outDrop = TOP_ONLY & ~(s > 0 ? 16 : 32);
+        for (let r = 0; r < 2; r++) box(A.mason, x + k + 0.15, YT - 0.025, z + s * (HZ - 0.15 - r * 0.3), 0.29, 0.05, 0.29, 0, c1, { drop: r === 0 ? outDrop : TOP_ONLY });
       }
       for (let k = -HZ + 0.6; k < HZ - 0.6 - 1e-6; k += 0.3) for (const s of [-1, 1]) {
         yield 0;
         if ((++__dn & 3) === 0) yield 0;
         const c2 = vary(COL.granite, h01(x + s, z + k, 0xa23), 0.14);
-        for (let r = 0; r < 2; r++) box(A.mason, x + s * (HX - 0.15 - r * 0.3), YT - 0.3, z + k + 0.15, 0.29, 0.6, 0.29, 0, c2, {});
+        const outDrop = TOP_ONLY & ~(s > 0 ? 1 : 2);
+        for (let r = 0; r < 2; r++) box(A.mason, x + s * (HX - 0.15 - r * 0.3), YT - 0.025, z + k + 0.15, 0.29, 0.05, 0.29, 0, c2, { drop: r === 0 ? outDrop : TOP_ONLY });
       }
       for (const t of pits) {
         yield 0;
@@ -1474,6 +1646,7 @@
           yield* rock(px, g2 + sy * k2 * 0.25, pz, sx * k2, sy * k2 * 0.8, sz * k2, a, 0.2, salt + 101 * (k + 1), true);
         }
       })(__L[__i], __i); yield 0; } }
+      ico.dispose(); icoS.dispose();
     })();
 
     /* ==================================================================
@@ -1518,31 +1691,53 @@
         if (list.length >= CAP) break;
       }
       if (!list.length) return;
-      const COLS = 4, ROWS = 16, SW = 256, SH2 = 64;
-      const cvs = document.createElement("canvas");
-      cvs.width = COLS * SW; cvs.height = ROWS * SH2;
-      const g2 = cvs.getContext("2d");
-      if (!g2) return;
-      { const __L = list; for (let __i = 0; __i < __L.length; __i++) { (function (it, i) {
+      const phone = (CBZ.deviceClass || "") === "phone";
+      const COLS = 4, ROWS = 16, SW = phone ? 128 : 256, SH2 = phone ? 32 : 64;
+      const AW = COLS * SW, AH = ROWS * SH2, sc = SW / 256, pad = phone ? 1 : 2;
+      const hx = function (v) { return "#" + v.toString(16).padStart(6, "0"); };
+      const paintItems = [];
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
         const cxs = (i % COLS) * SW, cys = ((i / COLS) | 0) * SH2;
         const pal = BG[(h01(it.l.x, it.l.z, 0x5c3) * BG.length) | 0];
         it.hex = pal[0];
-        const hx = function (v) { return "#" + v.toString(16).padStart(6, "0"); };
-        g2.fillStyle = hx(pal[0]); g2.fillRect(cxs, cys, SW, SH2);
-        g2.strokeStyle = hx(pal[1]); g2.lineWidth = 3; g2.strokeRect(cxs + 5, cys + 5, SW - 10, SH2 - 10);
-        g2.fillStyle = hx(pal[1]);
-        let fs = 36;
-        g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif";
-        while (g2.measureText(it.text).width > SW - 30 && fs > 14) { fs -= 2; g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif"; }
-        g2.textAlign = "center"; g2.textBaseline = "middle";
-        g2.fillText(it.text, cxs + SW / 2, cys + SH2 / 2 + 1);
-        it.u0 = (cxs + 2) / cvs.width; it.u1 = (cxs + SW - 2) / cvs.width;
-        it.v1 = 1 - (cys + 2) / cvs.height; it.v0 = 1 - (cys + SH2 - 2) / cvs.height;
+        it.u0 = (cxs + pad) / AW; it.u1 = (cxs + SW - pad) / AW;
+        it.v1 = 1 - (cys + pad) / AH; it.v0 = 1 - (cys + SH2 - pad) / AH;
         it.chars = it.text.length;
-      })(__L[__i], __i); yield 0; } }
-      const tex = new THREE.CanvasTexture(cvs);
+        paintItems.push({ x: cxs, y: cys, bg: hx(pal[0]), fg: hx(pal[1]), text: it.text });
+      }
+      const paintAtlas = function* (g2) {
+        if (!g2) return;
+        const lw = Math.max(1.5, 3 * sc), inset = Math.round(5 * sc), fs0 = Math.round(36 * sc), fsMin = Math.max(7, Math.round(14 * sc)), maxW = SW - Math.round(30 * sc);
+        g2.textAlign = "center"; g2.textBaseline = "middle";
+        for (let i = 0; i < paintItems.length; i++) {
+          const p = paintItems[i];
+          g2.fillStyle = p.bg; g2.fillRect(p.x, p.y, SW, SH2);
+          g2.strokeStyle = p.fg; g2.lineWidth = lw; g2.strokeRect(p.x + inset, p.y + inset, SW - inset * 2, SH2 - inset * 2);
+          g2.fillStyle = p.fg;
+          let fs = fs0;
+          g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif";
+          while (g2.measureText(p.text).width > maxW && fs > fsMin) { fs = Math.max(fsMin, fs - 2); g2.font = "bold " + fs + "px Helvetica, Arial, sans-serif"; }
+          g2.fillText(p.text, p.x + SW / 2, p.y + SH2 / 2 + 1);
+          if ((i & 7) === 7) yield 0;
+        }
+      };
+      let tex = null;
+      if (CBZ.lazyCanvasTexture) {
+        tex = CBZ.lazyCanvasTexture(AW, AH, paintAtlas, { name: "island-signs" });
+      } else {
+        const cvs = document.createElement("canvas");
+        cvs.width = AW; cvs.height = AH;
+        const g2 = cvs.getContext("2d");
+        if (!g2) return;
+        for (const it2 = paintAtlas(g2); !it2.next().done;) yield 0;
+        tex = new THREE.CanvasTexture(cvs);
+        tex.name = "island-signs";
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
+      }
       if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 4;
+      tex._cbzFreeSmall = true;
       const mat = new THREE.MeshLambertMaterial({ map: tex });
       mat.name = "island-signs";
       const RC2 = roadC();
@@ -1617,12 +1812,16 @@
     const sharedRef = {};
     for (const k of Object.keys(A)) {
       const a = A[k];
-      if (!a.p.length) continue;
+      if (!a.p || !a.p.length) continue;
+      const vCount = (a.p.length / 3) | 0;
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(yield* f32Steps(a.p), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(yield* f32Steps(a.n), 3));
-      g.setAttribute("color", new THREE.BufferAttribute(yield* f32Steps(a.c), 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(yield* i8NormSteps(a.n), 3, true));
+      g.setAttribute("color", new THREE.BufferAttribute(yield* u8ColSteps(a.c), 3, true));
       g.setAttribute("uv", new THREE.BufferAttribute(yield* f32Steps(a.uv), 2));
+      if (a.idx && a.idx.length) g.setIndex(new THREE.BufferAttribute(yield* idxSteps(a.idx, vCount), 1));
+      a._verts = vCount;
+      a.p = a.n = a.c = a.uv = a.idx = null;
       if (CBZ.sphereSteps) yield* CBZ.sphereSteps(g); else g.computeBoundingSphere();
       yield 0;
       const mat = MATS[k];
@@ -1637,7 +1836,7 @@
       out.meshes[k] = m;
       sharedRef[k] = m;
       out.draws++;
-      out.stats[k] = a.count();
+      out.stats[k] = vCount;
     }
     // colliders point at the mesh they belong to (physics asks .ref.visible)
     for (const c of out.colliders) {

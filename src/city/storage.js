@@ -87,14 +87,20 @@
     { id: "garage1", name: "Two-Bay Garage", kind: "garage", cost: 35000, anchor: "carlot",
       unit: { bays: 2, perDoor: 1, depth: 7.4, h: 3.0, doorH: 2.4, pegs: 4, crates: 2, wall: 0x6f665b, door: 0x163a6e, roof: 0x25272b },
       blurb: "A lock-up off the car lot. Two bays, a roller door each." },
-    { id: "garage2", name: "Ten-Car Block", kind: "garage", cost: 140000, anchor: "carlot", after: "garage1",
+    { id: "garage2", name: "Ten-Car Block", kind: "garage", cost: 140000, anchor: "carlot",
       unit: { bays: 10, perDoor: 1, depth: 7.4, h: 3.0, doorH: 2.4, pegs: 6, crates: 4, wall: 0x6f665b, door: 0x1d4a2c, roof: 0x25272b },
       blurb: "A whole row of lock-ups. Ten bays, ten doors." },
     { id: "warehouse", name: "Dockside Warehouse", kind: "warehouse", cost: 450000, anchor: "beach",
       unit: { bays: 6, perDoor: 2, depth: 11.5, h: 4.6, doorH: 3.4, pegs: 8, crates: 8, wall: 0x596169, door: 0x7c3d10, roof: 0x2a2e33 },
       blurb: "A shed on the water. Six bays behind three wide doors, a rack and a pallet for the armoury." },
-    { id: "hangar", name: "Private Hangar", kind: "hangar", cost: 1200000, anchor: "airport",
-      blurb: "A hangar on the field. Land a stolen F-35 inside it and it is yours." },
+    { id: "hangar", name: "Halloran Private Hangar", kind: "hangar", cost: 1200000, anchor: "airport", hangarSlot: "east", cap: 8,
+      blurb: "Private arch hangar at Halloran Intl. Park any plane, helicopter, tank, or car inside and it stays." },
+    { id: "hangar_west", name: "Halloran West Hangar", kind: "hangar", cost: 1400000, anchor: "airport", hangarSlot: "west", cap: 8,
+      blurb: "Second arch hangar at Halloran Intl. Keeps fighters, helicopters, tanks, and vehicles permanently." },
+    { id: "hangar_big", name: "Halloran Mega Hangar", kind: "hangar", cost: 3200000, anchor: "airport", hangarSlot: "big", cap: 16,
+      blurb: "Massive 90x66m widebody portal hangar at Halloran Intl. Fits airliners, bombers, tanks, and a whole fleet." },
+    { id: "hangar_cape", name: "Cape Harbor Hangar", kind: "hangar", cost: 950000, anchor: "airport_cape", hangarSlot: "cape", cap: 8,
+      blurb: "Regional airport hangar at Cape Harbor. Park any aircraft, tank, or vehicle inside to keep it." },
     /* THE FREEPORT is city/govcomplex.js's `freeport` yard, and it closes
        through city/cashstore.js (money handed over in bags at the gate sits in
        an escrow that file owns, so the price left to pay is not `cost`). This
@@ -104,7 +110,7 @@
       blurb: "A bonded freight yard on its own land: dock, racks, a container yard, a cargo strip and an eight-bay vehicle block." },
   ];
   const PROP_BY_ID = {};
-  for (const p of PROPERTIES) { PROP_BY_ID[p.id] = p; p.vehCap = p.unit ? p.unit.bays : 0; }
+  for (const p of PROPERTIES) { PROP_BY_ID[p.id] = p; p.vehCap = p.unit ? p.unit.bays : (p.cap || 0); }
 
   // a crate: the item you carry, the rounds in it, how many come out at a time
   const AMMO_CRATES = [
@@ -137,6 +143,8 @@
     const s = g.cityStorage;
     if (!s.owned) s.owned = {};
     if (!Array.isArray(s.vehicles)) s.vehicles = [];
+    if (!Array.isArray(s.storedArmor)) s.storedArmor = [];
+    if (!Array.isArray(s.storedAir)) s.storedAir = [];
     if (!s.guns || typeof s.guns !== "object") s.guns = {};
     if (!Array.isArray(s.crates)) s.crates = [];
     if (!s.sites || typeof s.sites !== "object") s.sites = {};
@@ -149,15 +157,23 @@
   function vehCapTotal() {
     let c = 0; for (const p of PROPERTIES) if (owns(p.id)) c += p.vehCap || 0;
     if (CBZ.compoundKit && CBZ.compoundKit.garageBays) { try { c += CBZ.compoundKit.garageBays() | 0; } catch (e) {} }
+    if (CBZ.compoundKit && CBZ.compoundKit.hangars) { try { c += (CBZ.compoundKit.hangars().length || 0) * 8; } catch (e) {} }
     return c;
   }
-  function storedVehicleCount() { return state().vehicles.length; }
+  function storedVehicleCount() {
+    const s = state();
+    return s.vehicles.length + s.storedArmor.length + s.storedAir.length;
+  }
 
   function persist() {
     if (!CBZ.cityWorldEnsure) return;
     const w = CBZ.cityWorldEnsure(); if (!w) return;
     const s = state();
-    w.storage = { owned: clone(s.owned), vehicles: clone(s.vehicles), guns: clone(s.guns), crates: clone(s.crates), sites: clone(s.sites) };
+    w.storage = {
+      owned: clone(s.owned), vehicles: clone(s.vehicles),
+      storedArmor: clone(s.storedArmor), storedAir: clone(s.storedAir),
+      guns: clone(s.guns), crates: clone(s.crates), sites: clone(s.sites),
+    };
     if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
   }
   function hydrate() {
@@ -170,6 +186,8 @@
     if (src) {
       if (src.owned) for (const k in src.owned) if (PROP_BY_ID[k] && src.owned[k]) s.owned[k] = true;
       if (Array.isArray(src.vehicles)) s.vehicles = clone(src.vehicles).filter(function (v) { return v && typeof v === "object"; });
+      if (Array.isArray(src.storedArmor)) s.storedArmor = clone(src.storedArmor).filter(function (v) { return v && typeof v === "object" && v.unitId; });
+      if (Array.isArray(src.storedAir)) s.storedAir = clone(src.storedAir).filter(function (v) { return v && typeof v === "object" && (v.unitId || v.airframeType); });
       if (src.guns && typeof src.guns === "object") s.guns = clone(src.guns);
       if (Array.isArray(src.crates)) s.crates = clone(src.crates).filter(function (c) { return c && CRATE_BY_ID[c.id] && (c.n | 0) > 0; });
       if (src.sites && typeof src.sites === "object") s.sites = clone(src.sites);
@@ -257,7 +275,14 @@
     return regs.find(function (r) { return r.biome === "airport" && r.kind === "rect"; })
       || regs.find(function (r) { return /airport/i.test(r.name || "") && r.kind === "rect"; }) || null;
   }
-  function airportAnchor() {
+  function airportAnchor(cape) {
+    const A = arena(); const regs = (A && A.regions) || [];
+    if (cape) {
+      const ch = regs.find(function (r) { return r && r.kind === "rect" && /cape|harbor/i.test(r.name || "") && (r.biome === "airport" || /airport/i.test(r.name || "")); });
+      if (ch) return { x: (ch.minX + ch.maxX) / 2, z: (ch.minZ + ch.maxZ) / 2 };
+      const all = regs.filter(function (r) { return r && r.biome === "airport" && r.kind === "rect"; });
+      if (all.length > 1) return { x: (all[1].minX + all[1].maxX) / 2, z: (all[1].minZ + all[1].maxZ) / 2 };
+    }
     const air = airportRegion();
     if (air) return { x: (air.minX + air.maxX) / 2, z: (air.minZ + air.maxZ) / 2 };
     if (CBZ.cityMegaTower) { try { const t = CBZ.cityMegaTower(); if (t && t.hangar) return { x: t.hangar.x, z: t.hangar.z }; } catch (e) {} }
@@ -284,7 +309,8 @@
     const fallback = A && A.center ? { x: A.center.x, z: A.center.z } : { x: 0, z: 0 };
     if (prop.anchor === "carlot") { const a = carlotAnchor() || fallback; return { x: a.x, z: a.z, face: a }; }
     if (prop.anchor === "beach") { const a = beachAnchor() || fallback; return { x: a.x, z: a.z, face: fallback }; }
-    if (prop.anchor === "airport") { const a = airportAnchor() || fallback; return { x: a.x, z: a.z, face: a }; }
+    if (prop.anchor === "airport") { const a = airportAnchor(false) || fallback; return { x: a.x, z: a.z, face: a }; }
+    if (prop.anchor === "airport_cape") { const a = airportAnchor(true) || fallback; return { x: a.x, z: a.z, face: a }; }
     if (prop.anchor === "freeport") {
       const G = freeportGate(); if (!G) return { x: fallback.x, z: fallback.z, face: fallback };
       const lane = { x: G.x - G.ox * 42, z: G.z - G.oz * 42 };
@@ -534,34 +560,78 @@
     const found = [];
     const walk = function (o, depth) {
       if (o.name === "hangar") { found.push(o); return; }
-      if (o.isMesh || depth > 6) return;
+      if (o.isMesh || depth > 7) return;
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) walk(ch[i], depth + 1);
     };
     walk(root, 0);
     if (!found.length) return false;
     const b = new THREE.Box3(), v = new THREE.Vector3();
-    let best = null, bestS = Infinity;
+    const list = [];
     for (const o of found) {
       o.updateWorldMatrix(true, true);
       b.setFromObject(o);
       if (!isFinite(b.min.x) || b.max.x - b.min.x < 8) continue;
       const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-      const score = (b.max.x - b.min.x) * (b.max.z - b.min.z) + Math.hypot(cx - A0.x, cz - A0.z) * 2;
-      if (score < bestS) { bestS = score; o.getWorldDirection(v); best = { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, fx: v.x, fz: v.z }; }
+      const area = (b.max.x - b.min.x) * (b.max.z - b.min.z);
+      o.getWorldDirection(v);
+      list.push({ o: o, minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, cx: cx, cz: cz, area: area, fx: v.x, fz: v.z });
+    }
+    if (!list.length) return false;
+    const slot = U.prop.hangarSlot || "east";
+    const hall = airportAnchor(false) || A0;
+    const nearHall = list.filter(function (h) { return Math.hypot(h.cx - hall.x, h.cz - hall.z) < 700; });
+    const farHall = list.filter(function (h) { return Math.hypot(h.cx - hall.x, h.cz - hall.z) >= 700; });
+    let best = null;
+    if (slot === "cape") {
+      if (farHall.length) best = farHall[0];
+      else return false;
+    } else if (slot === "big") {
+      const pool = nearHall.length ? nearHall : list;
+      pool.sort(function (a, c) { return c.area - a.area; });
+      best = pool[0];
+    } else if (slot === "west") {
+      const pool = (nearHall.length ? nearHall : list).filter(function (h) { return h.area < 4000; });
+      pool.sort(function (a, c) { return a.cx - c.cx; });
+      best = pool[0] || (nearHall.length ? nearHall[nearHall.length - 1] : list[0]);
+    } else {
+      const pool = (nearHall.length ? nearHall : list).filter(function (h) { return h.area < 4000; });
+      pool.sort(function (a, c) { return c.cx - a.cx; });
+      best = pool[0] || (nearHall.length ? nearHall[0] : list[0]);
     }
     if (!best) return false;
-    // which way the doors look, squared to an axis
-    let fx = 0, fz = 0;
-    if (Math.abs(best.fx) > Math.abs(best.fz)) fx = Math.sign(best.fx); else fz = Math.sign(best.fz) || 1;
-    const cx = (best.minX + best.maxX) / 2, cz = (best.minZ + best.maxZ) / 2;
-    const hw = fx ? (best.maxZ - best.minZ) / 2 : (best.maxX - best.minX) / 2;
-    const hd = fx ? (best.maxX - best.minX) / 2 : (best.maxZ - best.minZ) / 2;
+    // which way the doors look, squared to an axis (or kept unit-length for Cape Harbor's rotated airfield)
+    const fl = Math.hypot(best.fx, best.fz) || 1;
+    let fx = best.fx / fl, fz = best.fz / fl;
+    if (slot !== "cape") {
+      if (Math.abs(fx) > Math.abs(fz)) { fx = Math.sign(fx); fz = 0; }
+      else { fz = Math.sign(fz) || 1; fx = 0; }
+    }
+    const cx = best.cx, cz = best.cz;
+    const hw = Math.max(12, (Math.abs(fx) > Math.abs(fz) ? (best.maxZ - best.minZ) : (best.maxX - best.minX)) / 2);
+    const hd = Math.max(12, (Math.abs(fx) > Math.abs(fz) ? (best.maxX - best.minX) : (best.maxZ - best.minZ)) / 2);
     // the sign: outside the doors, off their corner
     U.sign = { x: cx + fx * (hd + 2.2) + fz * (hw - 2), z: cz + fz * (hd + 2.2) - fx * (hw - 2), yaw: Math.atan2(fx, fz) };
-    U.keep = { minX: best.minX - 4 - (fx < 0 ? 26 : 0), maxX: best.maxX + 4 + (fx > 0 ? 26 : 0),
-               minZ: best.minZ - 4 - (fz < 0 ? 26 : 0), maxZ: best.maxZ + 4 + (fz > 0 ? 26 : 0) };
+    U.keep = { minX: best.minX - 6 - (fx < -0.2 ? 26 : 0), maxX: best.maxX + 6 + (fx > 0.2 ? 26 : 0),
+               minZ: best.minZ - 6 - (fz < -0.2 ? 26 : 0), maxZ: best.maxZ + 6 + (fz > 0.2 ? 26 : 0) };
     U.cx = cx; U.cz = cz;
+    // Oriented storage place covering the hangar interior (and apron apron threshold)
+    const ix = -fx, iz = -fz, ax = -iz, az = ix;
+    const cap = U.prop.cap || 8;
+    U.hangarPlace = {
+      key: U.prop.id, name: U.prop.name, isHangar: true, cap: cap,
+      ox: cx, oz: cz, ax: ax, az: az, ix: ix, iz: iz,
+      x0: -(hw - 1.5), x1: hw - 1.5, z0: -(hd + 6), z1: hd - 1.5,
+      cx: cx, cz: cz, hw: hw, hd: hd,
+      bay: function (i) {
+        const cols = Math.max(2, Math.floor((hw * 1.6) / 6.5));
+        const col = i % cols, row = Math.floor(i / cols);
+        const lx = (col - (cols - 1) / 2) * Math.min(8, (hw * 1.5) / cols);
+        const lz = -hd * 0.35 + row * Math.min(9, (hd * 1.2) / Math.max(1, Math.ceil(cap / cols)));
+        return { lx: lx, lz: lz };
+      },
+      shutAt: function () { return true; },
+    };
     return true;
   }
 
@@ -591,8 +661,8 @@
       if (U.readyT < 2) continue;
       if (!U.unit) {
         // (the field's dressing is built a step at a time: asked again every few seconds)
-        if (prop.anchor === "airport" && adoptHangar(U, A0)) { U.resolved = true; continue; }
-        if (prop.anchor === "airport" && airportRegion()) { U.readyT = -2; continue; }
+        if ((prop.anchor === "airport" || prop.anchor === "airport_cape") && adoptHangar(U, A0)) { U.resolved = true; continue; }
+        if ((prop.anchor === "airport" || prop.anchor === "airport_cape") && airportRegion()) { U.readyT = -2; continue; }
         U.sign = { x: A0.x, z: A0.z, yaw: 0 }; U.cx = A0.x; U.cz = A0.z; U.resolved = true;
         continue;
       }
@@ -943,13 +1013,30 @@
     persist();
     return true;
   }
-  // the F-35 keep-gate (city/playeraircraft.js): on the floor of the hangar you own, or before its doors
+  // Is (x,z) inside ANY owned hangar? Checks ALL bought airport hangars
+  // (Halloran Private, West, Mega, Cape Harbor) AND ALL player-built compound
+  // hangars on owned land! Returns the matching hangar place key (truthy) or false.
   CBZ.cityStorageHangarHit = function (x, z) {
-    if (!owns("hangar")) return false;
-    const U = unitOf("hangar");
-    if (U && U.keep) return x >= U.keep.minX && x <= U.keep.maxX && z >= U.keep.minZ && z <= U.keep.maxZ;
-    const a = (U && U.sign) || anchorOf(PROP_BY_ID.hangar);
-    return Math.abs(x - a.x) <= 14 && Math.abs(z - a.z) <= 14;
+    for (const p of PROPERTIES) {
+      if (p.kind !== "hangar" || !owns(p.id)) continue;
+      const U = unitOf(p.id);
+      if (U && U.keep && x >= U.keep.minX && x <= U.keep.maxX && z >= U.keep.minZ && z <= U.keep.maxZ) return p.id;
+      const a = (U && U.sign) || anchorOf(p);
+      if (a && Math.abs(x - a.x) <= 22 && Math.abs(z - a.z) <= 22) return p.id;
+    }
+    const CK = CBZ.compoundKit;
+    if (CK && CK.hangars) {
+      let H = null; try { H = CK.hangars(); } catch (e) { H = null; }
+      if (H) {
+        for (let i = 0; i < H.length; i++) {
+          const h = H[i];
+          const dx = x - h.x, dz = z - h.z;
+          const lx = dx * h.ax + dz * h.az, lz = dx * h.ix + dz * h.iz;
+          if (Math.abs(lx) <= h.hw + 5 && lz >= -(h.hd + 14) && lz <= h.hd + 5) return h.key;
+        }
+      }
+    }
+    return false;
   };
 
   // ============================================================
@@ -979,13 +1066,70 @@
       bay: function (i) { return { lx: (i - (n - 1) / 2) * (2 * G.hw / n), lz: 0.4 }; },
       shutAt: function () { return !!G.shut; } };
   }
+  function ckHangarPlace(H) {
+    const n = H.bays || 8;
+    return {
+      key: H.key || ("ckh:" + Math.round(H.x) + "," + Math.round(H.z)),
+      name: H.name || "Private Hangar", isHangar: true, cap: n,
+      ox: H.x, oz: H.z, ax: H.ax, az: H.az, ix: H.ix, iz: H.iz,
+      x0: -H.hw, x1: H.hw, z0: -(H.hd + 4), z1: H.hd,
+      cx: H.x, cz: H.z, hw: H.hw, hd: H.hd,
+      bay: function (i) {
+        const slots = [
+          { lx: -3.8, lz: 0.4 },  { lx: 4.2, lz: 0.8 },
+          { lx: -4.2, lz: -5.4 }, { lx: 4.2, lz: -5.4 },
+          { lx: -4.2, lz: 5.2 },  { lx: 4.2, lz: 5.2 },
+          { lx: 0.0, lz: -2.5 },  { lx: 0.0, lz: 4.0 },
+        ];
+        return slots[i % slots.length];
+      },
+      shutAt: function () { return true; },
+    };
+  }
+  function spireHangarPlace() {
+    if (!g.cityOwnsHangar || !CBZ.cityMegaTower) return null;
+    let t = null; try { t = CBZ.cityMegaTower(); } catch (e) { t = null; }
+    const h = t && t.hangar;
+    if (!h) return null;
+    const hw = Math.max(7, (h.w || 14) / 2), hd = Math.max(9, (h.d || 18) / 2);
+    return {
+      key: "spire_hangar", name: "Spire Deck Hangar", isHangar: true, cap: 6,
+      ox: h.x, oz: h.z, ax: 1, az: 0, ix: 0, iz: 1,
+      x0: -hw, x1: hw, z0: -hd, z1: hd,
+      cx: h.x, cz: h.z, hw: hw, hd: hd,
+      bay: function (i) { return { lx: ((i % 2) ? 3.2 : -3.2), lz: -3 + Math.floor(i / 2) * 5 }; },
+      shutAt: function () { return true; },
+    };
+  }
   function places() {
     const out = [];
-    for (const U of UNITS) if (U.unit && U.F && owns(U.prop.id)) out.push(U.place || (U.place = unitPlace(U)));
+    for (const U of UNITS) {
+      if (!owns(U.prop.id)) continue;
+      if (U.unit && U.F) out.push(U.place || (U.place = unitPlace(U)));
+      else if (U.prop.kind === "hangar") {
+        if (U.hangarPlace) out.push(U.hangarPlace);
+        else {
+          // Fallback hangar frame even before airport meshes stream in
+          const a = (U.sign || anchorOf(U.prop));
+          if (a) out.push({
+            key: U.prop.id, name: U.prop.name, isHangar: true, cap: U.prop.cap || 8,
+            ox: a.x, oz: a.z, ax: 1, az: 0, ix: 0, iz: 1,
+            x0: -18, x1: 18, z0: -18, z1: 18, cx: a.x, cz: a.z, hw: 18, hd: 18,
+            bay: function (i) { return { lx: ((i % 3) - 1) * 6, lz: Math.floor(i / 3) * 6 - 4 }; },
+            shutAt: function () { return true; },
+          });
+        }
+      }
+    }
     const CK = CBZ.compoundKit;
     if (CK && CK.garages) { let L = null; try { L = CK.garages(); } catch (e) { L = null; } if (L) for (const G of L) out.push(ckPlace(G)); }
+    if (CK && CK.hangars) { let H = null; try { H = CK.hangars(); } catch (e) { H = null; } if (H) for (const G of H) out.push(ckHangarPlace(G)); }
+    const sh = spireHangarPlace();
+    if (sh) out.push(sh);
     return out;
   }
+  function hangarPlaces() { return places().filter(function (p) { return !!p.isHangar; }); }
+  function garagePlaces() { return places().filter(function (p) { return !p.isHangar; }); }
   function toLocal(pl, x, z) { const dx = x - pl.ox, dz = z - pl.oz; return { x: dx * pl.ax + dz * pl.az, z: dx * pl.ix + dz * pl.iz }; }
   function toWorld(pl, lx, lz) { return { x: pl.ox + lx * pl.ax + lz * pl.ix, z: pl.oz + lx * pl.az + lz * pl.iz }; }
   function headIn(pl) { return Math.atan2(pl.ix, pl.iz); }
@@ -994,10 +1138,12 @@
   function recOfCar(c) { const r = c && c._lockupRec; return r && live.get(r) === c ? r : null; }
   function carName(c) { return (c && c.model && c.model.name) || "Sedan"; }
   function claimable(c, P) {
-    if (!c || c.dead || c.ai || c.player || c === P._vehicle || !c.pos || !(c.owned || c.stolen)) return false;
+    // GTA rule: ANY car, truck, emergency vehicle, showroom car, or stolen car
+    // you park inside your owned garage or hangar stays permanently!
+    if (!c || c.dead || c.ai || c.player || c === P._vehicle || !c.pos) return false;
     if (c.airClass || c._raceCar || recOfCar(c)) return false;
     if (CBZ.isMarineHull) { try { if (CBZ.isMarineHull(c)) return false; } catch (e) {} }
-    return Math.abs(c.v || 0) < 0.4;
+    return Math.abs(c.v || 0) < 0.5;
   }
   function dropRec(rec, car) {
     const V = state().vehicles, i = V.indexOf(rec);
@@ -1086,9 +1232,11 @@
           const rec = { place: pl.key, name: carName(c), lx: r2(l.x), lz: r2(l.z), lh: r2(wrap((c.heading || 0) - headIn(pl))) };
           if (c.color != null) rec.color = c.color;
           if (c.mods) { try { rec.mods = clone(c.mods); } catch (e) {} }
-          if (c.stolen && !c.owned) rec.hot = true;
+          // GTA garage/hangar storage: parking it inside your owned property makes it yours and keeps it!
+          c.stolen = false; c.owned = true; c._propParked = false;
           c._lockupWasPersist = !!c._persist; c._persist = true; c._lockupRec = rec; c._lockupFull = false;
           S.vehicles.push(rec); live.set(rec, c); n++; _dirty = true;
+          note("Stored " + rec.name + " in " + pl.name + " — it stays here.", 2.2);
         }
       }
       // the bodies of the cars that are kept here
@@ -1096,6 +1244,241 @@
         for (const rec of S.vehicles) if (rec.place === pl.key && !live.get(rec)) putBody(rec, pl);
       }
     }
+  }
+
+  // ============================================================
+  //  GTA HANGAR & GARAGE PERSISTENCE FOR ARMOR (TANKS/APCs) & AIRCRAFT
+  //  Bringing ANY tank, APC, Humvee, jet, bomber, airliner, bizjet, or
+  //  helicopter into ANY owned hangar (or spacious garage for armor) stores
+  //  it in w.storage.storedArmor / w.storage.storedAir and respawns it on
+  //  every visit & reload until you drive/fly it away!
+  // ============================================================
+  const liveArmor = new Map();     // entry -> militaryvehicles rec
+  const liveAir = new Map();       // entry -> militaryvehicles rec
+  const armorSpawning = new Set();
+  const airSpawning = new Set();
+
+  function placeByKey(key) {
+    const PL = places();
+    for (let i = 0; i < PL.length; i++) if (PL[i].key === key) return PL[i];
+    return null;
+  }
+  function findPlaceContaining(x, z, airOnly) {
+    const PL = airOnly ? hangarPlaces() : places();
+    for (let i = 0; i < PL.length; i++) if (insidePlace(PL[i], x, z)) return PL[i];
+    return null;
+  }
+  function spawnStoredArmor(entry, pl) {
+    if (!CBZ.citySpawnMilitaryUnit || !entry || !pl || liveArmor.get(entry) || armorSpawning.has(entry)) return;
+    const w = toWorld(pl, entry.lx || 0, entry.lz || 0);
+    const h = headIn(pl) + (entry.lh || 0);
+    armorSpawning.add(entry);
+    const rec = CBZ.citySpawnMilitaryUnit(entry.unitId, w.x, w.z, h, {
+      hot: false, name: entry.name,
+      onReady: function (r) {
+        armorSpawning.delete(entry);
+        if (r) { r._storedArmorEntry = entry; liveArmor.set(entry, r); }
+      },
+    });
+    if (rec) { armorSpawning.delete(entry); rec._storedArmorEntry = entry; liveArmor.set(entry, rec); }
+  }
+  function spawnStoredAir(entry, pl) {
+    if (!CBZ.citySpawnMilitaryUnit || !entry || !pl || liveAir.get(entry) || airSpawning.has(entry)) return;
+    const w = toWorld(pl, entry.lx || 0, entry.lz || 0);
+    const h = headIn(pl) + (entry.lh || 0);
+    airSpawning.add(entry);
+    const opts = {
+      hot: false, name: entry.name,
+      civilAirframe: entry.airframeType || null,
+      onReady: function (r) {
+        airSpawning.delete(entry);
+        if (r) { r._storedAirEntry = entry; liveAir.set(entry, r); }
+      },
+    };
+    const rec = CBZ.citySpawnMilitaryUnit(entry.unitId || "f35", w.x, w.z, h, opts);
+    if (rec) { airSpawning.delete(entry); rec._storedAirEntry = entry; liveAir.set(entry, rec); }
+  }
+  function heavyTick() {
+    const P = CBZ.player; if (!P || !P.pos) return;
+    const S = state(), PL = places(), byKey = {};
+    for (const pl of PL) byKey[pl.key] = pl;
+    const MVs = CBZ.cityMilitaryVehicles || [];
+    const activeArmor = CBZ.cityArmorRec ? CBZ.cityArmorRec() : null;
+    // 1) Track already-stored ARMOR (update pose if shifted inside; drop if driven out or destroyed)
+    for (let i = S.storedArmor.length - 1; i >= 0; i--) {
+      const entry = S.storedArmor[i], rec = liveArmor.get(entry), pl = byKey[entry.place];
+      if (!rec) continue;
+      if (!rec.group || !rec.group.parent) { liveArmor.delete(entry); continue; }
+      if (rec.destroyed) { S.storedArmor.splice(i, 1); liveArmor.delete(entry); _dirty = true; continue; }
+      if (!pl) { if (String(entry.place).indexOf("ck") === 0) { S.storedArmor.splice(i, 1); liveArmor.delete(entry); _dirty = true; } continue; }
+      if (rec === activeArmor) continue;
+      if (!insidePlace(pl, rec.pos.x, rec.pos.z)) {
+        S.storedArmor.splice(i, 1); liveArmor.delete(entry); rec._storedArmorEntry = null; _dirty = true; continue;
+      }
+      const l = toLocal(pl, rec.pos.x, rec.pos.z), lh = wrap((rec.heading || 0) - headIn(pl));
+      if (Math.abs(l.x - entry.lx) > 0.1 || Math.abs(l.z - entry.lz) > 0.1 || Math.abs(wrap(lh - (entry.lh || 0))) > 0.04) {
+        entry.lx = r2(l.x); entry.lz = r2(l.z); entry.lh = r2(lh); _dirty = true;
+      }
+    }
+    // 2) Capture newly-parked military ground units (tanks/APCs/Humvees/MLRS/Patriot) left in owned hangars or garages
+    for (let i = 0; i < MVs.length; i++) {
+      const rec = MVs[i];
+      if (!rec || rec.destroyed || rec === activeArmor || rec._storedArmorEntry) continue;
+      if (rec.kind !== "tank" && rec.kind !== "ground") continue;
+      if (!rec.pos || !rec.group || !rec.group.parent) continue;
+      for (const pl of PL) {
+        if (!insidePlace(pl, rec.pos.x, rec.pos.z)) continue;
+        const l = toLocal(pl, rec.pos.x, rec.pos.z);
+        const entry = {
+          place: pl.key, unitId: rec.unitId || "m1_abrams",
+          name: (rec.model && rec.model.name) || rec.unitId || "Armored Vehicle",
+          lx: r2(l.x), lz: r2(l.z), lh: r2(wrap((rec.heading || 0) - headIn(pl))),
+        };
+        rec.hot = false; rec.owned = true; rec.reboard = true; rec._storedArmorEntry = entry;
+        S.storedArmor.push(entry); liveArmor.set(entry, rec); _dirty = true;
+        note("Stored " + entry.name + " in " + pl.name + " — it stays here.", 2.6);
+        break;
+      }
+    }
+    // 3) Track already-stored AIRCRAFT
+    for (let i = S.storedAir.length - 1; i >= 0; i--) {
+      const entry = S.storedAir[i], rec = liveAir.get(entry), pl = byKey[entry.place];
+      if (!rec) continue;
+      if (!rec.group || !rec.group.parent) { liveAir.delete(entry); continue; }
+      if (rec.destroyed) { S.storedAir.splice(i, 1); liveAir.delete(entry); _dirty = true; continue; }
+      if (!pl) { if (String(entry.place).indexOf("ck") === 0) { S.storedAir.splice(i, 1); liveAir.delete(entry); _dirty = true; } continue; }
+      if (P._aircraft && P._aircraft.sourceRec === rec) continue;
+      if (!insidePlace(pl, rec.pos.x, rec.pos.z)) {
+        // Flown away out of its old hangar
+        S.storedAir.splice(i, 1); liveAir.delete(entry); rec._storedAirEntry = null; _dirty = true; continue;
+      }
+      const l = toLocal(pl, rec.pos.x, rec.pos.z), lh = wrap((rec.heading || 0) - headIn(pl));
+      if (Math.abs(l.x - entry.lx) > 0.15 || Math.abs(l.z - entry.lz) > 0.15 || Math.abs(wrap(lh - (entry.lh || 0))) > 0.05) {
+        entry.lx = r2(l.x); entry.lz = r2(l.z); entry.lh = r2(lh); _dirty = true;
+      }
+    }
+    // 4) Respawn stored armor & aircraft when near their owned hangar/garage
+    const sr = sightR();
+    for (const pl of PL) {
+      const dP = Math.hypot(pl.cx - P.pos.x, pl.cz - P.pos.z);
+      if (dP >= sr) continue;
+      for (const entry of S.storedArmor) if (entry.place === pl.key && !liveArmor.get(entry)) spawnStoredArmor(entry, pl);
+      if (pl.isHangar) {
+        for (const entry of S.storedAir) if (entry.place === pl.key && !liveAir.get(entry)) spawnStoredAir(entry, pl);
+      }
+    }
+  }
+  // Called by playeraircraft.js when ANY aircraft lands/parks inside ANY owned hangar
+  function captureCraft(craft) {
+    if (!craft || !craft.pos) return null;
+    const pl = findPlaceContaining(craft.pos.x, craft.pos.z, true);
+    if (!pl) return null;
+    const S = state();
+    const rec = craft.sourceRec || null;
+    // Update existing stored entry if already stored in this hangar
+    if (rec && rec._storedAirEntry) {
+      const existing = rec._storedAirEntry;
+      const l = toLocal(pl, craft.pos.x, craft.pos.z);
+      existing.place = pl.key;
+      existing.lx = r2(l.x); existing.lz = r2(l.z);
+      existing.lh = r2(wrap((craft.heading || 0) - headIn(pl)));
+      liveAir.set(existing, rec);
+      _dirty = true; persist();
+      return existing;
+    }
+    const l = toLocal(pl, craft.pos.x, craft.pos.z);
+    const entry = {
+      place: pl.key,
+      unitId: (rec && rec.unitId) || (!craft.civilian && craft.kind === "jet" ? "f35" : (craft.kind === "heli" && !craft.civilian ? "ah64_apache" : null)),
+      airframeType: (rec && rec.airframeType) || (craft.civilian ? (craft.kind === "heli" ? "vip" : "bizjet") : null),
+      name: (rec && rec.model && rec.model.name) || craft.label || (craft.kind === "heli" ? "Helicopter" : "Aircraft"),
+      lx: r2(l.x), lz: r2(l.z), lh: r2(wrap((craft.heading || 0) - headIn(pl))),
+    };
+    if (!entry.unitId && !entry.airframeType) entry.unitId = craft.kind === "heli" ? "uh60_black_hawk" : "f35";
+    S.storedAir.push(entry);
+    if (rec) {
+      rec._storedAirEntry = entry;
+      rec.hot = false; rec.owned = true; rec.reboard = true;
+      liveAir.set(entry, rec);
+    }
+    _dirty = true; persist();
+    note("Stored " + entry.name + " in " + pl.name + " — it stays here!", 2.8);
+    return entry;
+  }
+  // Delivery helpers used by Carvana phone app (deliver straight into an owned garage/hangar)
+  function pickFreeBay(pl, minDist) {
+    const S = state();
+    const all = S.vehicles.concat(S.storedArmor, S.storedAir);
+    const cap = Math.max(pl.cap || 4, 8);
+    const md = minDist || 2.8;
+    for (let i = 0; i < cap; i++) {
+      const b = pl.bay ? pl.bay(i) : { lx: ((i % 3) - 1) * 4, lz: Math.floor(i / 3) * 5 };
+      if (!all.some(function (r) { return r.place === pl.key && Math.hypot((r.lx || 0) - b.lx, (r.lz || 0) - b.lz) < md; })) {
+        return b;
+      }
+    }
+    return { lx: 0, lz: 0 };
+  }
+  function deliverCar(modelName, opts) {
+    opts = opts || {};
+    const S = state();
+    const pl = opts.placeKey ? placeByKey(opts.placeKey) : (garagePlaces()[0] || hangarPlaces()[0]);
+    if (!pl) return { ok: false, reason: "You don't own a garage or hangar yet." };
+    const existing = carsOf(pl.key);
+    if (existing.length >= (pl.cap || 2)) return { ok: false, reason: pl.name + " is full." };
+    const b = pickFreeBay(pl, 2.4);
+    const rec = { place: pl.key, name: modelName, lx: r2(b.lx), lz: r2(b.lz), lh: pl.isHangar ? r2(Math.PI) : 0 };
+    if (opts.color != null) rec.color = opts.color;
+    S.vehicles.push(rec);
+    _dirty = true; persist();
+    const P = CBZ.player;
+    if (P && P.pos && Math.hypot(pl.cx - P.pos.x, pl.cz - P.pos.z) < sightR()) putBody(rec, pl);
+    return { ok: true, place: pl, rec: rec };
+  }
+  function deliverArmor(unitId, opts) {
+    opts = opts || {};
+    const S = state();
+    const pl = opts.placeKey ? placeByKey(opts.placeKey) : (hangarPlaces()[0] || garagePlaces()[0]);
+    if (!pl) return { ok: false, reason: "You don't own a hangar or garage yet." };
+    const b = pickFreeBay(pl, 3.8);
+    const entry = { place: pl.key, unitId: unitId, name: opts.name || unitId, lx: r2(b.lx), lz: r2(b.lz), lh: r2(Math.PI) };
+    S.storedArmor.push(entry);
+    _dirty = true; persist();
+    const P = CBZ.player;
+    if (P && P.pos && Math.hypot(pl.cx - P.pos.x, pl.cz - P.pos.z) < sightR()) spawnStoredArmor(entry, pl);
+    return { ok: true, place: pl, entry: entry };
+  }
+  function deliverAir(spec, opts) {
+    opts = opts || {};
+    const S = state();
+    const pl = opts.placeKey ? placeByKey(opts.placeKey) : hangarPlaces()[0];
+    if (!pl) return { ok: false, reason: "Buy or build a Hangar first to store aircraft." };
+    const b = pickFreeBay(pl, 4.2);
+    const entry = {
+      place: pl.key, unitId: spec.unitId || null, airframeType: spec.airframeType || null,
+      name: spec.name || "Aircraft", lx: r2(b.lx), lz: r2(b.lz), lh: r2(Math.PI),
+    };
+    S.storedAir.push(entry);
+    _dirty = true; persist();
+    const P = CBZ.player;
+    if (P && P.pos && Math.hypot(pl.cx - P.pos.x, pl.cz - P.pos.z) < sightR()) spawnStoredAir(entry, pl);
+    return { ok: true, place: pl, entry: entry };
+  }
+  function storeVehicleInHangar(placeKey, spec) {
+    if (!spec) return { ok: false, reason: "Missing vehicle spec." };
+    if (spec.kind === "air") return deliverAir({ unitId: spec.unitId || spec.id, airframeType: spec.airframeType || null, name: spec.name }, { placeKey: placeKey });
+    if (spec.kind === "armor") return deliverArmor(spec.unitId || spec.id || "m1_abrams", { placeKey: placeKey, name: spec.name });
+    return deliverCar(spec.name || spec.id || "Sedan", { placeKey: placeKey, color: spec.color });
+  }
+  function storedSummary() {
+    const S = state();
+    const PL = places(), nameByKey = {};
+    for (const p of PL) nameByKey[p.key] = p.name;
+    const out = [];
+    for (const v of S.vehicles) out.push({ kind: "car", name: v.name, placeKey: v.place, placeName: nameByKey[v.place] || v.place || "Garage", rec: v });
+    for (const a of S.storedArmor) out.push({ kind: "armor", name: a.name, unitId: a.unitId, placeKey: a.place, placeName: nameByKey[a.place] || a.place || "Hangar", rec: a });
+    for (const f of S.storedAir) out.push({ kind: "air", name: f.name, unitId: f.unitId, airframeType: f.airframeType, placeKey: f.place, placeName: nameByKey[f.place] || f.place || "Hangar", rec: f });
+    return out;
   }
 
   // ============================================================
@@ -1431,6 +1814,7 @@
     resolveTick(step);
     nearTick();
     carTick();
+    heavyTick();
     if (_dirty) { _dirty = false; persist(); }
   });
 
@@ -1443,6 +1827,10 @@
     g._cityStorageHydrated = false;
     for (const pair of live) { const car = pair[1]; if (car && !carGone(car) && !car.player && CBZ.cityScrapCar) { try { CBZ.cityScrapCar(car); } catch (e) {} } }
     live.clear();
+    liveArmor.clear();
+    liveAir.clear();
+    armorSpawning.clear();
+    airSpawning.clear();
     dropUnits();
   }
   CBZ.cityStorageReset = teardown;
@@ -1481,5 +1869,10 @@
     vehCapTotal: vehCapTotal, storedVehicleCount: storedVehicleCount,
     contentsNote: contentsNote, spots: spots,
     unit: unitOf, setDoor: setDoor, places: places,
+    hangarPlaces: hangarPlaces, garagePlaces: garagePlaces,
+    captureCraft: captureCraft, deliverCar: deliverCar,
+    deliverArmor: deliverArmor, deliverAir: deliverAir,
+    storeVehicleInHangar: storeVehicleInHangar,
+    storedSummary: storedSummary,
   };
 })();

@@ -158,7 +158,11 @@
       MK.at(R.x1 - 0.45, R.z1 - 0.45, 0, y); P.figTree(MK, (b.planId | 0) + 3, 0.9);
     }
     const tex = FIT.text([firm.toUpperCase()], { bg: "#20252b", fg: "#e2c98a", w: 512, h: 96, border: false });
-    if (tex) FIT.panel(b, null, cx, y + 2.25, R.z1 - 0.03, 2.2, 0.41, Math.PI, tex, false);
+    if (tex) {
+      const pm = FIT.panel(b, null, cx, y + 2.25, R.z1 - 0.03, 2.2, 0.41, Math.PI, tex, false);
+      const ud = pm && b.group && b.group.userData;
+      if (ud) { (ud.rooms || (ud.rooms = [])).push(pm); if (ud.roomsOn !== true) { ud.roomsOn = false; pm.visible = false; } }
+    }
     K.lbox(cx, y + 2.25, R.z1 - 0.015, 2.3, 0.5, 0.02, 0x20252b);
     if (late()) yield 0;
     if (FIT.dress) {
@@ -181,16 +185,76 @@
     return { k: 0, lx: cx, lz: rz + 0.8, face: Math.PI };
   }
 
+  const lazyOffices = [];
+  const LAZY_R = 25;
+  function drainGen(it) { if (!it) return; for (let r = it.next(); !r.done; r = it.next()) {} }
+  function markGpuOnly(meshes) {
+    if (!CBZ.gpuOnlyAttrs || !meshes) return;
+    for (let i = 0; i < meshes.length; i++) {
+      const m = meshes[i];
+      if (!m || !m.isMesh || !m.geometry || m.geometry._shared) continue;
+      if (m.name && /glass|lit|sign/.test(m.name)) continue;
+      CBZ.gpuOnlyAttrs(m.geometry, ["normal", "color"]);
+    }
+  }
+  function buildLazyFloor(rec, k) {
+    const b = rec.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    if (!rec || rec.disposed || rec.built.has(k) || k < 1 || k >= rec.n || !b || b.fallen || !b.group || !IV || !FIT) return false;
+    rec.built.add(k);
+    try { IV.clear(b, k); } catch (e) {}
+    const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
+    const p0 = CBZ.platforms ? CBZ.platforms.length : 0;
+    const s0 = CBZ.propSeats ? CBZ.propSeats.length : 0;
+    const K = FIT.kit(b, { name: "office" });
+    const MK = (!rec.isTower || k <= 3) ? FIT.meshKit() : null;
+    try {
+      if (rec.isTower) drainGen(towerFloor(b, k, K, MK, null));
+      else smallFloor(b, k, K, MK);
+      const outM = MK ? FIT.flushMesh(b, MK, "island-office") : null;
+      const outK = K.flush();
+      markGpuOnly(outM);
+      markGpuOnly(outK);
+    } catch (e) { console.error("[island office lazy]", e); }
+    if (CBZ.colliders && CBZ.colliders.length > c0) for (let i = c0; i < CBZ.colliders.length; i++) rec.cols.push(CBZ.colliders[i]);
+    if (CBZ.platforms && CBZ.platforms.length > p0) for (let i = p0; i < CBZ.platforms.length; i++) rec.plats.push(CBZ.platforms[i]);
+    if (CBZ.propSeats && CBZ.propSeats.length > s0) for (let i = s0; i < CBZ.propSeats.length; i++) rec.seats.push(CBZ.propSeats[i]);
+    return true;
+  }
+  function dropLazy(rec) {
+    rec.disposed = true;
+    const idx = lazyOffices.indexOf(rec);
+    if (idx >= 0) lazyOffices.splice(idx, 1);
+    if (rec.cols.length && CBZ.colliders) {
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(rec.cols);
+      else {
+        const rm = new Set(rec.cols), C = CBZ.colliders;
+        let w = 0; for (let i = 0; i < C.length; i++) if (!rm.has(C[i])) C[w++] = C[i]; C.length = w;
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+      rec.cols.length = 0;
+    }
+    if (rec.plats.length && CBZ.platforms) {
+      if (CBZ.platformRemoveMany) CBZ.platformRemoveMany(rec.plats);
+      else {
+        const rm = new Set(rec.plats), P2 = CBZ.platforms;
+        let w = 0; for (let i = 0; i < P2.length; i++) if (!rm.has(P2[i])) P2[w++] = P2[i]; P2.length = w;
+        if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+      }
+      rec.plats.length = 0;
+    }
+    if (rec.seats.length && CBZ.propUnregister) { CBZ.propUnregister(rec.seats); rec.seats.length = 0; }
+  }
+
   function* fitOffice(b, lot, job) {
     const IV = CBZ.islandVenue, FIT = CBZ.islandFit;
     if (!IV || !FIT || !b.interior) return null;
     const K = FIT.kit(b, { name: "office" });
     const MK = FIT.meshKit();
     const firm = FIRMS[(hsh((b.planId | 0) + ":" + Math.round(b.ox)) * FIRMS.length) | 0];
-    const iid = (function () { const I = IV.island(b); return (I && I.arena && I.arena.id) || "isle"; })();
     const posts = [];
     const n = Math.max(1, b.storeys | 0);
     const isTower = b.interior.kind === "tower";
+    const lazyUpper = !!CBZ.isMobileDevice && n > 1;
     const work = [];
     if (isTower) {
       const I = b.interior, iw = I.x1, id = I.z1;
@@ -206,25 +270,50 @@
         FIT.seat(b, rx - 0.8, rz, y0, Math.PI / 2, "office chair", 0.5);
       }
       const tex = FIT.text([firm.toUpperCase()], { bg: "#20252b", fg: "#e2c98a", w: 512, h: 96, border: false });
-      if (tex) FIT.panel(b, null, -iw + 0.03, y0 + 2.2, rz, 2.4, 0.45, Math.PI / 2, tex, false);
+      if (tex) {
+        const pm = FIT.panel(b, null, -iw + 0.03, y0 + 2.2, rz, 2.4, 0.45, Math.PI / 2, tex, false);
+        const ud = pm && b.group && b.group.userData;
+        if (ud) { (ud.rooms || (ud.rooms = [])).push(pm); if (ud.roomsOn !== true) { ud.roomsOn = false; pm.visible = false; } }
+      }
       posts.push(IV.staff(b, rx - 0.75, rz - 0.4, Math.PI / 2, { job: "receptionist", hours: [8, 18], near: 150,
         dress: { archetype: "office", job: "receptionist" } }));
-      // ---- EVERY FLOOR the lift serves: the executive pieces on the first
-      // three, the furniture kit's on the floors above
-      for (let k = 1; k <= n - 1; k++) {
-        if (late()) yield 0;
-        IV.clear(b, k);
-        yield* towerFloor(b, k, K, k <= 3 ? MK : null, work);
+      if (lazyUpper) {
+        // Keep floor 1 staff metadata intact; floors 1..n-1 build lazily when approached / entered
+        const s = Math.min(iw, id) * 0.42, so = s + 0.15, lz = so + 0.95;
+        if (iw - lz >= 2.2 && id - lz >= 2.2) {
+          const bx0 = -iw, bx1 = -lz, gx = lz - 0.05, ox = (gx + iw) / 2, dz = 1.5;
+          work.push(
+            { k: 1, lx: (bx0 + bx1) / 2 + 0.75, lz: -lz + 0.85, face: -Math.PI / 2, job: "office worker" },
+            { k: 1, lx: (bx0 + bx1) / 2 + 0.75, lz: lz - 0.85, face: -Math.PI / 2, job: "office worker" },
+            { k: 1, lx: ox + 0.35, lz: dz + 0.85, face: Math.PI, job: "managing director", dress: { archetype: "exec" } });
+        }
+      } else {
+        // ---- EVERY FLOOR the lift serves: the executive pieces on the first
+        // three, the furniture kit's on the floors above
+        for (let k = 1; k <= n - 1; k++) {
+          if (late()) yield 0;
+          IV.clear(b, k);
+          yield* towerFloor(b, k, K, k <= 3 ? MK : null, work);
+        }
       }
     } else {
       const rec = yield* smallLobby(b, K, MK, firm);
       if (rec) posts.push(IV.staff(b, rec.lx, rec.lz, rec.face, { job: "receptionist", hours: [8, 18], near: 150,
         dress: { archetype: "office", job: "receptionist" } }));
-      for (let k = 1; k < n; k++) {
-        if (late()) yield 0;
-        IV.clear(b, k);
-        const w = smallFloor(b, k, K, MK);
-        if (w && k === 1) work.push(Object.assign(w, { job: "harbour clerk" }));
+      if (lazyUpper) {
+        const F1 = IV.floor(b, 1), I1 = b.interior || {};
+        let sx = F1.local.x0;
+        for (const r of I1.keepOut || []) if (r.why === "stairs") sx = Math.max(sx, r.x1 + 0.1);
+        if (F1.local.x1 - sx >= 3 && F1.local.z1 - F1.local.z0 >= 5) {
+          work.push({ k: 1, lx: F1.local.x1 - 0.6 - 0.75, lz: F1.local.z0 + 2.0, face: Math.PI / 2, job: "harbour clerk" });
+        }
+      } else {
+        for (let k = 1; k < n; k++) {
+          if (late()) yield 0;
+          IV.clear(b, k);
+          const w = smallFloor(b, k, K, MK);
+          if (w && k === 1) work.push(Object.assign(w, { job: "harbour clerk" }));
+        }
       }
     }
     if (MK) yield* FIT.flushMeshSteps(b, MK, "island-office");
@@ -242,8 +331,54 @@
       posts.push(IV.staff(b, w.lx + (isTower ? 1.4 : -0.6), w.lz + 1.2, Math.PI, { k: w.k, job: "cleaner", hours: [20, 5], near: 120,
         dress: { archetype: "worker", job: "janitor" }, exit: exitUp ? { lx: exitUp.lx, lz: exitUp.lz, k: w.k } : null }));
     }
+    if (lazyUpper) {
+      const lrec = { b: b, isTower: isTower, n: n, built: new Set([0]), cols: [], plats: [], seats: [], disposed: false };
+      lazyOffices.push(lrec);
+      return function () { dropLazy(lrec); };
+    }
     return null;
   }
+
+  let lazyT = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(36.3, function (dt) {
+    if (!lazyOffices.length || !g || g.mode !== "archipelago") return;
+    lazyT += dt || 0;
+    if (lazyT < 0.25) return;
+    lazyT = 0;
+    const P = CBZ.player;
+    if (!P || !P.pos) return;
+    const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
+    const A = CBZ.surv && CBZ.surv.arena;
+    const elevs = (A && A.elevators) || [];
+    for (let i = 0; i < lazyOffices.length; i++) {
+      const rec = lazyOffices[i], b = rec.b;
+      if (rec.disposed || !b || b.fallen || rec.built.size >= rec.n) continue;
+      const dx = Math.max(0, Math.abs(px - b.x) - (b.w || 12) / 2);
+      const dz = Math.max(0, Math.abs(pz - b.z) - (b.d || 12) / 2);
+      const d = Math.hypot(dx, dz);
+      if (d > LAZY_R) continue;
+      if (!rec.built.has(1)) { buildLazyFloor(rec, 1); return; }
+      if (d < 3.0) {
+        const fh = (b.interior && b.interior.fyOf && b.interior.fyOf[1]) || (CBZ.islandBuilding && CBZ.islandBuilding.FH) || 3.4;
+        const pk = Math.max(0, Math.round((py - (b.gy || 0)) / fh));
+        let dest = -1;
+        if (rec.isTower) {
+          for (let ei = 0; ei < elevs.length; ei++) {
+            const e = elevs[ei];
+            if (e && e.b === b && e.m && e.m.dest != null) { dest = e.m.dest | 0; break; }
+          }
+        }
+        const want = [pk, dest, pk + 1, pk - 1];
+        for (let wi = 0; wi < want.length; wi++) {
+          const fk = want[wi];
+          if (fk >= 1 && fk < rec.n && !rec.built.has(fk)) { buildLazyFloor(rec, fk); return; }
+        }
+        if (!rec.isTower) {
+          for (let fk = 2; fk < rec.n; fk++) if (!rec.built.has(fk)) { buildLazyFloor(rec, fk); return; }
+        }
+      }
+    }
+  });
 
   if (CBZ.islandVenue && CBZ.islandVenue.on) CBZ.islandVenue.on("office", fitOffice);
   CBZ.islandOffices = { firms: FIRMS };

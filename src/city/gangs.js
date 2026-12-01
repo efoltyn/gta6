@@ -3263,7 +3263,10 @@
         if (!lot) continue;
         gang.turf.push(lot);
         paintLotFor(lot, gang, false);
-        if (lot.building && lot.building.owner) { lot.building.owner.id = gang.id; lot.building.owner.type = "gang"; }
+        // (a home's owner answers its type from a getter, landlord or you:
+        // assigning it threw, and the whole restore stopped at the first home
+        // a set had taken; the set still holds the block)
+        if (lot.building && lot.building.owner) { lot.building.owner.id = gang.id; try { lot.building.owner.type = "gang"; } catch (e) {} }
       }
       recenter(gang);
       gang.treasury = rec.treasury || 0;

@@ -84,6 +84,21 @@
   function unitBox() { if (!BOX.g) { BOX.g = new THREE.BoxGeometry(1, 1, 1); BOX.g._shared = true; } return BOX.g; }
   // a pane of glass in the building's frame, solid to the floor-to-head band
   function pane(b, F, lx, ly, lz, w, h, d, solid) {
+    if (CBZ.addBreakableGlass) {
+      const wp = F.toWorld(lx, lz);
+      const recs = CBZ.addBreakableGlass(b.group, {
+        x: lx, y: ly, z: lz, w: w, h: h, d: d,
+        ox: wp.x - lx, oy: b.gy || 0, oz: wp.z - lz,
+        solid: !!solid, view: true, maxBayW: 2.2,
+      });
+      const ud = b.group.userData;
+      const rooms = ud.rooms || (ud.rooms = []);
+      for (const r of recs) if (r && r.mesh) {
+        rooms.push(r.mesh);
+        if (ud.roomsOn === false) r.mesh.visible = false;
+      }
+      return (recs[0] && recs[0].mesh) || null;
+    }
     const m = new THREE.Mesh(unitBox(), glassMat());
     m.scale.set(w, h, d); m.position.set(lx, ly, lz);
     m.castShadow = false; m.renderOrder = 2;

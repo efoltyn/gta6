@@ -12,22 +12,51 @@
        terminal is built from;
      · the Harbour Road from the town's east street down to the quay, on the
        traffic graph;
-     · a slipway at the south end with a boat hauled out on its trailer;
+     · a slipway at the north end (-z) with a boat hauled out on its trailer;
      · two timber jetties square to the quay out over the water on their
        piles, walkable, the fishing boats moored alongside (hull, deck,
-       wheelhouse, mast and boom, a gantry on the trawler);
+       wheelhouse, mast and boom, a gantry on the trawler), riding the
+       water: they heave with the sea's own surface and roll and pitch a
+       couple of degrees;
      · the fish market, an open shed on the quay with its slab counters and
        fish boxes, and the chandlery across the road (a closed store, its
        door and windows to the road);
      · what a working harbour leaves lying about: stacks of crates, nets,
        pots, and the quay lamps.
    Everything on the quay is laid in the coast's own frame (u along the
-   shore, v out to sea), so it stands square to the water it serves.
-   On a phone the nets, pots, lamps and every other pile are left out.
+   shore, north to south, v out to sea), so it stands square to the water
+   it serves. On a phone the nets, pots, lamps and every other pile are
+   left out.
 
-   COST: one merged mesh per colour (twelve), about 7k triangles, and the
+   THE GROUND. The continent's own coast runs 11 to 26 m inland of the
+   plan's here (its ragged-coast noise), under the deck. The quay used to
+   be held as land by one axis-aligned box per 50 m, and the continent holds
+   land 8 m past every region's edge (city/continent.js, "POIs are never
+   carved"); the quay runs slantwise to the axes, so that held sand up to
+   15 m out in front of the face at the north end of every box (the strip of
+   beach in front of the quay wall at the slipway end) and left the deck
+   over open sea at the south end of every box (37% of the deck read as
+   water: you dropped through the quay and swam), with a moat behind it.
+   Now the deck is a deck over the sea, as a bridge's is (link regions:
+   dry to walk and drive on), the land is held only from 14 m in from the
+   face inland (the sea's land cut is read off 28 m texels: land nearer the
+   face than that shows as sand in front of it), and both follow the face
+   in discs set square to each 10 m of it. The jetties are decks the same
+   way (their platforms alone did not hold a player up over the sea).
+   A streamed boot does not run this builder before the continent: it
+   replays the regions src/city/slice_manifest.js recorded for it, and the
+   coast is built on those. Change what is registered here and re-run
+   tools/city-slice-trace.mjs, or the old ground stays.
+
+   COST: one merged mesh per colour (twelve), about 7k triangles, the four
+   moored boats one mesh each (their colours ride a vertex colour), and the
    road's own deck: about what one small town block of shells costs, and
-   nothing at all until a slice is near it. Landmass order 36 (after the
+   nothing at all until a slice is near it. The boats' one updater does
+   nothing unless the player is within 320 m and the fleet is on screen,
+   and then takes one sea sample a frame and moves the hulls on screen.
+   The ground is 80 regions, 50 of them deck links (every deck test in
+   city/waterfield.js walks the links: about 50 cheap tests more a call,
+   on top of the ~100 the bridges already cost). Landmass order 36 (after the
    nations' towns, whose street records it reads).
 ============================================================ */
 (function () {
@@ -43,6 +72,46 @@
   };
   const WATER = -0.48;
   const D = 24;                                   // the quay's depth, face to back edge
+  const BGU = THREE.BufferGeometryUtils;
+  const cmat = CBZ.cmat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
+
+  // ---- THE MOORED BOATS RIDE THE WATER: one updater for the whole fleet.
+  // It does nothing until the player is within RIDE_R of the jetties and the
+  // fleet is on screen (and attached and shown: the streamer parks it with
+  // the rest of the harbour); then it takes ONE sample of the sea a frame,
+  // the boats in turn, and sets each hull's matrix: its height eased toward
+  // the sea's live surface, a slow roll about its length and pitch about its
+  // beam of a couple of degrees. Plain records, nothing allocated a frame.
+  // The hulls' colliders stay where they were built: the motion is a few
+  // centimetres at deck height, inside the slack of a box that already
+  // bounds a turned hull, and nobody stands on a boat (no platform).
+  const FLEET = { boats: [], group: null, sphere: new THREE.Sphere(), t: 0, k: 0 };
+  const RIDE_R = 320;
+  const _pv = new THREE.Matrix4(), _fr = new THREE.Frustum(), _bs = new THREE.Sphere();
+  if (CBZ.onUpdate) CBZ.onUpdate(48, function (dt) {
+    const F = FLEET, n = F.boats.length;
+    if (!n) return;
+    dt = dt || 0; F.t += dt;
+    const G = F.group, P = CBZ.player, cam = CBZ.camera;
+    if (!G || !P || !P.pos || !cam) return;
+    for (let o = G; o !== CBZ.scene; o = o.parent) if (!o || !o.visible) return;
+    const c = F.sphere.center, dx = P.pos.x - c.x, dz = P.pos.z - c.z;
+    if (dx * dx + dz * dz > RIDE_R * RIDE_R) return;
+    _pv.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    if (!_fr.setFromProjectionMatrix(_pv).intersectsSphere(F.sphere)) return;
+    const wf = CBZ.waterField, s = F.boats[F.k = (F.k + 1) % n];
+    if (wf && wf.surfaceY) { const y = wf.surfaceY(s.x, s.z); if (y === y) s.sea = y; }
+    const t = F.t, ease = Math.min(1, dt * 3);
+    for (let i = 0; i < n; i++) {
+      const b = F.boats[i], g = b.g;
+      b.y += (b.sea - b.y) * ease;
+      _bs.center.set(b.x, WATER + 2, b.z); _bs.radius = b.r;
+      if (!_fr.intersectsSphere(_bs)) continue;                     // this one is off screen
+      g.position.y = b.y + Math.sin(t * 1.1 + b.ph) * 0.03;
+      g.rotation.set(Math.sin(t * 0.83 + b.ph) * b.roll, b.h, Math.sin(t * 0.57 + b.ph * 1.7) * b.pitch);
+      g.updateMatrix();
+    }
+  });
 
   function settlement(id) {
     for (const cd of CBZ.COUNTRIES || []) for (const s of cd.settlements || []) if (s.id === id) return s;
@@ -77,7 +146,7 @@
       const a = line[k], b = line[k + 1];
       return a.x + (b.x - a.x) * Math.max(0, Math.min(1, (z - a.z) / (b.z - a.z || 1)));
     };
-    // THE COAST'S FRAME: t along the shore (south to north), n out to sea
+    // THE COAST'S FRAME: t along the shore (north to south: -z is north), n out to sea
     let tx = line[line.length - 1].x - line[0].x, tz = line[line.length - 1].z - line[0].z;
     { const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l; }
     const nx = tz, nz = -tx;                              // (+x, the sea side)
@@ -100,7 +169,7 @@
     const back = at(0, -D), bx = back.x + (tx / (tz || 1)) * (RZ - back.z);
     const uR = (RZ - back.z) / (tz || 1);                 // ...and where that is along the shore
 
-    // ---- the slipway at the south end: a concrete ramp from the deck down
+    // ---- the slipway at the north end: a concrete ramp from the deck down
     //      into the water between two low kerbs, a boat on its trailer at the top
     {
       const u = (Z0 + 12 - RZ) / (tz || 1), RL = 20, RW = 8, yE = -2.2;
@@ -118,25 +187,39 @@
       fsolid(u, -9, 9, 3.2, Y + 3);
     }
 
-    // ---- two timber jetties square to the quay on their piles, the boats alongside
+    // ---- two timber jetties square to the quay on their piles, the boats
+    //      alongside: those in a group of their own, one mesh a hull under a
+    //      pivot the fleet's updater (top of this file) moves
     const JL = 28, JW = 3.2;
     const plats = (CBZ.platforms = CBZ.platforms || []);
     const fleet = [[C.hullRed, true], [C.hullGreen, false], [C.hullBlue, false], [C.hullRed, false]];
+    const fleetG = new THREE.Group();
+    fleetG.name = "lowport-moored-boats";
+    root.add(fleetG);
+    FLEET.boats.length = 0; FLEET.group = fleetG;
+    const jettyDecks = [];
     let bi = 0;
     for (const ju of [-36, 30]) {
       fbox(C.timber, ju, Y - 0.06, JL / 2 - 0.5, JL, 0.24, JW);                       // the deck
       for (const sg of [-1, 1]) fbox(C.pile, ju + sg * (JW / 2 - 0.1), Y - 0.28, JL / 2 - 0.5, JL, 0.22, 0.22);   // the stringers
       for (let v = 2; v <= JL; v += LITE ? 8 : 4) for (const sg of [-1, 1]) fbox(C.pile, ju + sg * (JW / 2 + 0.12), -1.5, v, 0.32, 3.5, 0.32);
       // walkable: an axis-aligned platform every 3 m along it (a turned deck)
-      for (let v = 0; v < JL; v += 3) { const p = at(ju, v + 1.5); plats.push({ minX: p.x - 1.5, maxX: p.x + 1.5, minZ: p.z - 1.5, maxZ: p.z + 1.5, top: Y + 0.06 }); }
+      for (let v = 0; v < JL; v += 3) { const p = at(ju, v + 1.5), q = { minX: p.x - 1.5, maxX: p.x + 1.5, minZ: p.z - 1.5, maxZ: p.z + 1.5, top: Y + 0.06 }; plats.push(q); jettyDecks.push(q); }
       // a boat each side, bow to seaward
       for (const sg of [-1, 1]) {
         const f = fleet[bi++ % fleet.length];
         const L = f[1] ? 14 : 10, B = f[1] ? 4.4 : 3.4;
         const bu = ju + sg * (JW / 2 + 0.6 + B / 2), bv = 6 + L / 2, bp = at(bu, bv);
-        boat(bp.x, WATER, bp.z, ROT, L, B, f[0], f[1]);
+        mooredBoat(bp.x, bp.z, ROT, L, B, f[0], f[1]);
         fsolid(bu, bv, L, B, WATER + 2.8, WATER - 1);
       }
+    }
+    if (FLEET.boats.length) {
+      const S = FLEET.sphere; let r = 0;
+      S.center.set(0, WATER + 2, 0);
+      for (const b of FLEET.boats) { S.center.x += b.x / FLEET.boats.length; S.center.z += b.z / FLEET.boats.length; }
+      for (const b of FLEET.boats) r = Math.max(r, Math.hypot(b.x - S.center.x, b.z - S.center.z));
+      S.radius = r + 10;                                  // half the trawler, and its mast
     }
 
     // ---- the harbour road, the town's main street run on to the quay
@@ -150,7 +233,7 @@
     CBZ.registerCityRegion(city, { name: "Harbour Road", subtitle: "Lowport", kind: "rect", road: true,
       minX: eastX, maxX: bx + 2, minZ: RZ - ROAD_W / 2 - 1, maxZ: RZ + ROAD_W / 2 + 1, pad: 1 });
 
-    // ---- the fish market: an open shed on the quay north of the road, its
+    // ---- the fish market: an open shed on the quay south of the road, its
     //      slab counters and boxes under the roof, a closed back wall
     {
       const mu = uR + 19, mv = -12, MW = 22, MD = 10, MH = 4.2;      // MW along the shore, MD across
@@ -172,15 +255,31 @@
       }
       fsolid(mu, mv, 4.4, MW - 4, Y + 0.95);
     }
-    // ---- the chandlery, south of the road: a closed store, its door and
-    //      windows to the road
+    // ---- the chandlery, north of the road: timber-trimmed coastal chandlery
+    //      with pitched roof, corner pilasters, framed windows, and quay awning
     {
-      const cu = uR - 15, cv = -14, CW = 12, CD = 8, CH = 4.4;                          // CW along the shore
+      const cu = uR - 15, cv = -14, CW = 12, CD = 8, CH = 4.4;
       fbox(C.wall, cu, Y + CH / 2, cv, CD, CH, CW);
-      fbox(C.roof, cu, Y + CH + 0.15, cv, CD + 0.8, 0.3, CW + 0.8);
-      fbox(C.iron, cu + CW / 2 + 0.04, Y + 1.1, cv, 1.2, 2.2, 0.1);                     // the door, to the road (+u)
-      for (const sv of [-2.2, 2.2]) fbox(C.iron, cu + CW / 2 + 0.04, Y + 1.8, cv + sv, 1.8, 1.3, 0.08);   // the windows
-      fbox(C.white, cu + CW / 2 + 0.1, Y + 2.95, cv, CD - 1, 0.5, 0.12);                // the board over them
+      fbox(C.iron, cu, Y + 0.25, cv, CD + 0.2, 0.5, CW + 0.2);                          // stone plinth base
+      // corner pilasters
+      for (const su of [-CW / 2, CW / 2]) for (const sv of [-CD / 2, CD / 2]) {
+        fbox(C.white, cu + su, Y + CH / 2, cv + sv, 0.32, CH, 0.32);
+      }
+      // pitched roof (two sloped eaves + ridge fascia)
+      fbox(C.roof, cu, Y + CH + 0.14, cv, CD + 0.9, 0.28, CW + 0.9);
+      fbox(C.roof, cu, Y + CH + 0.62, cv, CD * 0.62, 0.72, CW + 0.4);
+      fbox(C.iron, cu, Y + CH + 1.04, cv, 0.36, 0.18, CW + 0.6);
+      // door + framed storefront windows facing the road (+u)
+      fbox(C.iron, cu + CW / 2 + 0.04, Y + 1.15, cv, 1.32, 2.3, 0.12);
+      fbox(C.timber, cu + CW / 2 + 0.08, Y + 1.12, cv, 1.1, 2.1, 0.08);
+      for (const sv of [-2.3, 2.3]) {
+        fbox(C.white, cu + CW / 2 + 0.04, Y + 1.85, cv + sv, 2.0, 1.48, 0.12);          // window frame
+        fbox(0x203542, cu + CW / 2 + 0.09, Y + 1.85, cv + sv, 1.76, 1.24, 0.08);        // glazed pane
+        fbox(C.white, cu + CW / 2 + 0.12, Y + 1.85, cv + sv, 0.08, 1.24, 0.08);         // vertical mullion
+        fbox(C.white, cu + CW / 2 + 0.14, Y + 1.10, cv + sv, 2.15, 0.14, 0.22);         // sill
+      }
+      fbox(C.white, cu + CW / 2 + 0.12, Y + 3.05, cv, CD - 0.8, 0.52, 0.14);            // fascia sign board
+      fbox(C.iron, cu + CW / 2 + 0.14, Y + 3.34, cv, CD - 0.6, 0.08, 0.22);
       fsolid(cu, cv, CD, CW, Y + CH);
     }
     // ---- what lies about on the quay: crate stacks, nets, pots, lamps
@@ -205,47 +304,185 @@
       }
     }
 
-    // a boat: hull (a box and a pointed bow), a timber deck, a wheelhouse aft
-    // of midships, a mast and boom; a trawler carries a gantry over its stern.
-    // (x, z) its middle, y its waterline, heading: its bow along the box
-    // helper's local +x turned by `heading`.
-    function boat(x, y, z, heading, L, B, hull, trawler) {
+    // Multi-station lofted coastal fishing boat / trawler: flared hull with
+    // sheerline, rubbing strake, gunwale rails, glazed wheelhouse with visor
+    // brow, mast + radar crossarm, and stern gantry/net drum.
+    function boatParts(L, B, hull, trawler) {
       const parts = [];
-      const add = function (col, g) { parts.push([col, g]); };
-      const BL = L * 0.72, BOW = L - BL, BD = 1.9;
-      { const g = new THREE.BoxGeometry(BL, BD, B); g.translate(-L / 2 + BL / 2, 0.4 - BD / 2 + 0.25, 0); add(hull, g); }
+      // ExtrudeGeometry is non-indexed while Box/Cyl/Torus are indexed; normalize
+      // every part to non-indexed so mergeGeometries succeeds with zero errors.
+      const add = function (col, g) { parts.push([col, g.index ? g.toNonIndexed() : g]); };
+      const glassC = 0x1d3442, strakeC = 0x24282d, buoyC = 0xd94826;
+      // 1. Extruded flared hull planform (smooth pointed bow + slightly tapered transom)
+      const hSh = new THREE.Shape();
+      const hl = L / 2, hb = B / 2;
+      hSh.moveTo(-hl, -hb * 0.84);
+      hSh.lineTo(-hl * 0.15, -hb);
+      hSh.quadraticCurveTo(hl * 0.55, -hb * 0.92, hl, 0);
+      hSh.quadraticCurveTo(hl * 0.55, hb * 0.92, -hl * 0.15, hb);
+      hSh.lineTo(-hl, hb * 0.84);
+      hSh.closePath();
+      // lower hull (below waterline to gunwale)
       {
-        // the bow: a three-sided prism, one edge forward at +x
-        const g = new THREE.CylinderGeometry(1, 1, BD, 3);
-        g.rotateY(Math.PI / 2);                                          // its point from +z to +x
-        g.scale(BOW / 1.5, 1, B / 1.732);
-        g.translate(-L / 2 + BL + BOW / 3, 0.4 - BD / 2 + 0.25, 0);
+        const g = new THREE.ExtrudeGeometry(hSh, { depth: 1.55, bevelEnabled: true, bevelThickness: 0.12, bevelSize: 0.10, bevelSegments: 2, curveSegments: 8 });
+        g.rotateX(-Math.PI / 2);
+        g.translate(0, -0.78, 0);
         add(hull, g);
       }
-      { const g = new THREE.BoxGeometry(BL - 0.4, 0.08, B - 0.4); g.translate(-L / 2 + BL / 2, 0.68, 0); add(C.timber, g); }
-      { const g = new THREE.BoxGeometry(L * 0.22, 1.9, B * 0.62); g.translate(-L * 0.08, 0.68 + 0.95, 0); add(C.white, g); }
-      { const g = new THREE.BoxGeometry(L * 0.24, 0.1, B * 0.7); g.translate(-L * 0.08, 0.68 + 1.95, 0); add(C.roof, g); }
-      { const g = new THREE.BoxGeometry(0.16, 5.2, 0.16); g.translate(L * 0.12, 0.68 + 2.6, 0); add(C.iron, g); }
-      { const g = new THREE.BoxGeometry(L * 0.34, 0.1, 0.1); g.rotateZ(-0.35); g.translate(0, 0.68 + 3.4, 0); add(C.iron, g); }
-      if (trawler) {
-        for (const sg of [-1, 1]) { const g = new THREE.BoxGeometry(0.2, 3.6, 0.2); g.translate(-L / 2 + 0.6, 0.68 + 1.8, sg * (B / 2 - 0.3)); add(C.iron, g); }
-        { const g = new THREE.BoxGeometry(0.2, 0.2, B - 0.4); g.translate(-L / 2 + 0.6, 0.68 + 3.6, 0); add(C.iron, g); }
-        if (!LITE) { const g = new THREE.BoxGeometry(2.4, 0.5, B * 0.6); g.translate(-L / 2 + 2.2, 0.68 + 0.3, 0); add(C.net, g); }
+      // dark rubbing strake & white boot-top band
+      {
+        const g = new THREE.ExtrudeGeometry(hSh, { depth: 0.14, bevelEnabled: false, curveSegments: 8 });
+        g.rotateX(-Math.PI / 2);
+        g.scale(1.02, 1, 1.03);
+        g.translate(0, 0.72, 0);
+        add(strakeC, g);
       }
-      for (const pr of parts) { pr[1].rotateY(heading); pr[1].translate(x, y, z); H.put(pr[0], pr[1]); }
+      // timber deck recessed inside gunwale
+      {
+        const g = new THREE.ExtrudeGeometry(hSh, { depth: 0.08, bevelEnabled: false, curveSegments: 8 });
+        g.rotateX(-Math.PI / 2);
+        g.scale(0.92, 1, 0.88);
+        g.translate(0, 0.78, 0);
+        add(C.timber, g);
+      }
+      // raised bow bulwark / foredeck cap
+      {
+        const g = new THREE.BoxGeometry(L * 0.20, 0.34, B * 0.62);
+        g.translate(hl * 0.52, 0.95, 0);
+        add(C.white, g);
+      }
+      // gunwale coaming rails along port/starboard
+      for (const sg of [-1, 1]) {
+        const g = new THREE.BoxGeometry(L * 0.64, 0.30, 0.12);
+        g.translate(-L * 0.14, 0.96, sg * (hb - 0.14));
+        add(C.white, g);
+      }
+      // 2. Glazed wheelhouse aft of midships with brow visor, framed windows & life-rings
+      const wx = -L * 0.04, wL = L * 0.25, wH = 1.95, wB = B * 0.62;
+      { const g = new THREE.BoxGeometry(wL, wH, wB); g.translate(wx, 0.82 + wH / 2, 0); add(C.white, g); }
+      // dark wrap-around bridge glazing (front windshield + port/starboard side panes)
+      { const g = new THREE.BoxGeometry(0.10, 0.68, wB * 0.84); g.translate(wx + wL / 2 + 0.02, 0.82 + wH * 0.66, 0); add(glassC, g); }
+      for (const sg of [-1, 1]) {
+        const g = new THREE.BoxGeometry(wL * 0.72, 0.64, 0.10);
+        g.translate(wx + wL * 0.06, 0.82 + wH * 0.66, sg * (wB / 2 + 0.02));
+        add(glassC, g);
+        // orange life-ring mounted on lower wheelhouse flank
+        const lr = new THREE.TorusGeometry(0.24, 0.06, 6, 12);
+        lr.translate(wx - wL * 0.12, 0.82 + 0.72, sg * (wB / 2 + 0.06));
+        add(buoyC, lr);
+      }
+      // overhanging wheelhouse roof + forward visor brow + exhaust stack
+      { const g = new THREE.BoxGeometry(wL + 0.55, 0.14, wB + 0.34); g.translate(wx + 0.14, 0.82 + wH + 0.07, 0); add(C.roof, g); }
+      { const g = new THREE.CylinderGeometry(0.14, 0.16, 1.35, 8); g.translate(wx - wL * 0.38, 0.82 + wH + 0.65, wB * 0.24); add(C.iron, g); }
+      // 3. Mast, radar crossarm & boom
+      { const g = new THREE.CylinderGeometry(0.07, 0.11, 5.2, 8); g.translate(wx + wL * 0.45, 0.82 + 2.6, 0); add(C.iron, g); }
+      { const g = new THREE.BoxGeometry(0.08, 0.08, B * 0.55); g.translate(wx + wL * 0.45, 0.82 + 4.2, 0); add(C.white, g); }
+      { const g = new THREE.CylinderGeometry(0.05, 0.07, L * 0.36, 6); g.rotateZ(Math.PI / 2 - 0.38); g.translate(wx - L * 0.06, 0.82 + 3.5, 0); add(C.iron, g); }
+      if (trawler) {
+        for (const sg of [-1, 1]) {
+          const g = new THREE.CylinderGeometry(0.09, 0.11, 3.6, 6);
+          g.translate(-hl + 0.75, 0.82 + 1.8, sg * (hb - 0.36));
+          add(C.iron, g);
+        }
+        { const g = new THREE.BoxGeometry(0.24, 0.22, B - 0.6); g.translate(-hl + 0.75, 0.82 + 3.6, 0); add(C.iron, g); }
+        // rolled net drum across stern deck
+        if (!LITE) {
+          const g = new THREE.CylinderGeometry(0.42, 0.42, B * 0.58, 10);
+          g.rotateX(Math.PI / 2);
+          g.translate(-hl + 2.1, 0.82 + 0.46, 0);
+          add(C.net, g);
+        }
+      }
+      return parts;
+    }
+    // one set down for good (the one hauled out): merged into one vertex-coloured
+    // mesh directly on root so non-indexed ExtrudeGeometry never collides with H.put's indexed boxes
+    function boat(x, y, z, heading, L, B, hull, trawler) {
+      const list = [], col = new THREE.Color();
+      for (const pr of boatParts(L, B, hull, trawler)) {
+        const g = pr[1], n = g.attributes.position.count, c = new Float32Array(n * 3);
+        col.setHex(pr[0]);
+        for (let i = 0; i < n * 3; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
+        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+        list.push(g);
+      }
+      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+      const one = merge ? merge(list) : null;
+      let mat = cmat(0xffffff, { vc: true });
+      if (!mat.vertexColors) mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const grp = new THREE.Group();
+      for (const g of one ? [one] : list) {
+        const m = new THREE.Mesh(g, mat);
+        m.castShadow = true; m.receiveShadow = true;
+        grp.add(m);
+      }
+      if (one) for (const g of list) g.dispose();
+      grp.position.set(x, y, z);
+      grp.rotation.y = heading;
+      root.add(grp);
+    }
+    // one afloat: its parts merged into one mesh, each part's colour a vertex
+    // colour, under a pivot at its waterline the fleet's updater moves
+    function mooredBoat(x, z, heading, L, B, hull, trawler) {
+      const list = [], col = new THREE.Color();
+      for (const pr of boatParts(L, B, hull, trawler)) {
+        const g = pr[1], n = g.attributes.position.count, c = new Float32Array(n * 3);
+        col.setHex(pr[0]);
+        for (let i = 0; i < n * 3; i += 3) { c[i] = col.r; c[i + 1] = col.g; c[i + 2] = col.b; }
+        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+        list.push(g);
+      }
+      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+      const one = merge ? merge(list) : null;
+      let mat = cmat(0xffffff, { vc: true });
+      if (!mat.vertexColors) mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const pivot = new THREE.Group();
+      for (const g of one ? [one] : list) {
+        const m = new THREE.Mesh(g, mat);
+        m.castShadow = true; m.receiveShadow = true;
+        m.userData.afloat = true;                     // (core/batch.js never welds a mesh carrying userData: this one moves)
+        pivot.add(m);
+      }
+      if (one) for (const g of list) g.dispose();
+      pivot.position.set(x, WATER, z);
+      pivot.rotation.set(0, heading, 0, "YZX");       // roll (x) first, then pitch (z), then the heading
+      pivot.matrixAutoUpdate = false; pivot.updateMatrix();
+      fleetG.add(pivot);
+      FLEET.boats.push({ g: pivot, x: x, z: z, h: heading, y: WATER, sea: WATER, r: L / 2 + 5,
+        ph: ((x * 0.37 + z * 0.61) % 6.283 + 6.283) % 6.283, roll: 0.15 / B, pitch: 0.12 / L });
     }
 
     H.flush("lowport-harbour");
 
-    // the quay's ground: strips that follow it (a region holds land,
-    // city/waterfield.js: down to the quay line and no further)
-    for (let i = 0; i + 5 < line.length; i += 5) {
-      const seg = line.slice(i, i + 6);
-      let xf = 1e9, xb = 1e9, z0 = 1e9, z1 = -1e9;
-      for (const p of seg) { xf = Math.min(xf, p.x); xb = Math.min(xb, p.x - nx * D); z0 = Math.min(z0, p.z, p.z - nz * D); z1 = Math.max(z1, p.z, p.z - nz * D); }
-      CBZ.registerCityRegion(city, { name: "Lowport Harbour", subtitle: "Fishing Harbour", kind: "rect", biome: "lowport",
-        minX: xb - 2, maxX: xf + 1, minZ: z0, maxZ: z1, pad: 0 });
+    // THE QUAY'S GROUND (see THE GROUND at the top), in discs set square to
+    // each 10 m stretch of face (it bends up to 20 degrees off the coast's
+    // mean line), two to a stretch, a quarter and three quarters along it:
+    //   · the DECK is a link region, as a bridge's is (city/waterfield.js
+    //     overDeck): dry to walk and drive on, the sea under it. Its discs
+    //     stand 12 m in, 5 to 7 m apart, and reach 0.6 m past the face
+    //     with the 0.6 m every deck test adds (0.1 m between two);
+    //   · the LAND is held from 14 m in from the face inland (the continent
+    //     holds 8 m past a region), which also fills the water the coast
+    //     left behind the south end. It stops 14 m short of the face
+    //     because the sea's land cut is read off 28 m texels: land any
+    //     nearer showed as sand in front of the wall.
+    const HOLD = 8, LAND_IN = 14, LAND_R = 20;
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = line[i], b = line[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+      const sx = (b.z - a.z) / l, sz = -(b.x - a.x) / l;               // square to this stretch, out to sea
+      for (const f of [0.25, 0.75]) {
+        const px = a.x + (b.x - a.x) * f, pz = a.z + (b.z - a.z) * f;
+        CBZ.registerCityRegion(city, { name: "Lowport Quay Link", subtitle: "Fishing Harbour", kind: "circle", biome: "lowport", mapLabel: false,
+          cx: px - sx * 12, cz: pz - sz * 12, r: 12, pad: 0 });
+        CBZ.registerCityRegion(city, { name: "Lowport Harbour", subtitle: "Fishing Harbour", kind: "circle", biome: "lowport",
+          cx: px - sx * (LAND_IN + LAND_R), cz: pz - sz * (LAND_IN + LAND_R), r: LAND_R - HOLD, pad: 0 });
+      }
     }
+    // the jetties are decks over the sea too: a link square on each of
+    // their platform squares (the platforms alone hold nobody up over water:
+    // the swim takes a player standing there for one in the sea)
+    for (const p of jettyDecks) CBZ.registerCityRegion(city, { name: "Lowport Jetty Link", subtitle: "Fishing Harbour", kind: "rect", mapLabel: false,
+      minX: p.minX, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ, pad: 0.2 });
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }, 36);
 })();

@@ -655,9 +655,18 @@
       // authored builder in playercars.js — see the `boat` record below).
       return CBZ.cityBuildPlayerCarVisual ? CBZ.cityBuildPlayerCarVisual(key) : null;
     }
+    /* A HULL NOBODY SAILS IS NOT KEPT (phone). The template is only cloned;
+       every clone shares its geometry (7 MB of hulls at the downtown spawn
+       for boats long gone). On a phone the cache holds it WEAKLY and each
+       clone holds it strongly, so it lives exactly as long as some boat (or
+       playercars.js's style template, itself a clone) does, and is built
+       again on the next need. ?cfg_PHONE_HULL_WEAK=0 keeps them all. */
+    const weak = !!CBZ.isMobileDevice && typeof WeakRef === "function" && !(CFG && CFG.PHONE_HULL_WEAK === false);
     let t = templates.get(key);
-    if (!t) { t = r.build(); templates.set(key, t); }
+    if (t && typeof t.deref === "function") t = t.deref();
+    if (!t) { t = r.build(); templates.set(key, weak ? new WeakRef(t) : t); }
     const clone = t.clone(true);
+    if (weak) clone._cbzHullTpl = t;
     // clone(true) copies userData by reference, so animated handles still point
     // at the template — re-resolve against THIS instance (same contract
     // makeProcedural uses for the runabout's prop).

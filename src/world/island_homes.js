@@ -95,6 +95,7 @@
       const pivot = new THREE.Group();
       pivot.position.set(PX, y, dz0);
       const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.08, 0.98), mat);
+      leaf.name = "island-flat-door";
       leaf.position.set(0, 1.04, 0.49);
       leaf.castShadow = true; leaf.receiveShadow = true;
       pivot.add(leaf);
@@ -102,7 +103,9 @@
       knob.position.set(-0.06, 1.0, 0.85);
       pivot.add(knob);
       b.group.add(pivot);
-      (b.group.userData.rooms || (b.group.userData.rooms = [])).push(pivot);
+      const ud = b.group.userData;
+      (ud.rooms || (ud.rooms = [])).push(pivot);
+      if (ud.roomsOn !== true) { ud.roomsOn = false; pivot.visible = false; }
       const col = K.lbox(PX, y + 1.05, (dz0 + dz1) / 2, 0.14, 2.1, 1.0, 0, { solid: true, noVis: true });
       const at = FIT.frame(b).w(PX - 0.6, (dz0 + dz1) / 2);
       door = { pivot: pivot, col: col, y0: col.y0, y1: col.y1, open: false, t: 0, at: { x: at.x, y: b.gy + y, z: at.z } };
@@ -174,27 +177,146 @@
     return { k: k, beds: beds, door: door, stash: { x: st.x, y: b.gy + y, z: st.z }, box: box, y: b.gy + y };
   }
 
+  /* ---- LIGHTWEIGHT METADATA + LOCKED-LANDING WALL (mobile lazy build) ----- */
+  function flatMeta(b, k) {
+    const IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    const F = IV.floor(b, k), I = b.interior || {};
+    let sx = F.local.x0;
+    for (const r of I.keepOut || []) if (r.why === "stairs") sx = Math.max(sx, r.x1 - 0.35);
+    const lg = landingOf(b, k);
+    if (!lg) return null;
+    const y = F.yLocal + 0.015;
+    const H = (I.fyOf ? I.fyOf[1] : 3.4) - 0.25;
+    const PX = sx + 0.2;
+    const xa = PX + 0.12, xb = F.local.x1, za = F.local.z0, zb = F.local.z1;
+    if (xb - xa < 5 || zb - za < 7) return null;
+    const front = (lg.z0 + lg.z1) / 2 < 0;
+    const s = front ? 1 : -1, zB = front ? zb : za;
+    const wz = zB - s * 3.0;
+    const fr = FIT.frame(b), st = fr.w(xb - 0.32, wz);
+    const a = fr.w(xa, za), c = fr.w(xb, zb);
+    const box = { minX: Math.min(a.x, c.x), maxX: Math.max(a.x, c.x), minZ: Math.min(a.z, c.z), maxZ: Math.max(a.z, c.z), y0: b.gy + y - 0.3, y1: b.gy + y + H };
+    return { k: k, beds: [], door: null, stash: { x: st.x, y: b.gy + y, z: st.z }, box: box, y: b.gy + y };
+  }
+  function flatWall(b, k, K) {
+    const IV = CBZ.islandVenue;
+    const F = IV.floor(b, k), I = b.interior || {};
+    let sx = F.local.x0;
+    for (const r of I.keepOut || []) if (r.why === "stairs") sx = Math.max(sx, r.x1 - 0.35);
+    const lg = landingOf(b, k);
+    if (!lg) return;
+    const y = F.yLocal + 0.015;
+    const H = (I.fyOf ? I.fyOf[1] : 3.4) - 0.25;
+    const PX = sx + 0.2;
+    const xa = PX + 0.12, xb = F.local.x1, za = F.local.z0, zb = F.local.z1;
+    if (xb - xa < 5 || zb - za < 7) return;
+    const WC = WALLC[(CBZ.islandFit.hash(b.planId + ":" + k) * WALLC.length) | 0];
+    const dz0 = Math.max(za + 0.2, Math.min(zb - 1.2, (lg.z0 + lg.z1) / 2 - 0.5)), dz1 = dz0 + 1.0;
+    K.lbox(PX, y + H / 2, (za + dz0) / 2, 0.12, H, dz0 - za, WC, { solid: true });
+    K.lbox(PX, y + H / 2, (dz1 + zb) / 2, 0.12, H, zb - dz1, WC, { solid: true });
+    K.lbox(PX, y + 2.1 + (H - 2.1) / 2, (dz0 + dz1) / 2, 0.12, H - 2.1, 1.0, WC);
+    K.lbox(PX - 0.07, y + 2.13, (dz0 + dz1) / 2, 0.03, 0.08, 1.14, 0x6e6a64);
+    K.lbox(PX - 0.07, y + 1.05, dz0 - 0.04, 0.03, 2.1, 0.08, 0x6e6a64);
+    K.lbox(PX - 0.07, y + 1.05, dz1 + 0.04, 0.03, 2.1, 0.08, 0x6e6a64);
+    K.lbox(PX, y + 1.04, (dz0 + dz1) / 2, 0.05, 2.08, 0.98, 0x5a3f2c, { solid: true });
+    K.lbox(PX - 0.05, y + 1.0, dz1 - 0.15, 0.08, 0.04, 0.12, 0xb08d4a);
+    K.lbox(PX - 0.07, y + 1.6, dz1 + 0.25, 0.02, 0.14, 0.2, 0xb08d4a);
+  }
+  function ensureFlatBuilt(F) {
+    const Z = F && F._lazy;
+    const b = F && F.b, IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    if (!Z || Z.built || Z.disposed || !b || b.fallen || !b.group || !IV || !FIT) return false;
+    Z.built = true;
+    try { IV.clear(b, Z.top); } catch (e) {}
+    const c0 = CBZ.colliders ? CBZ.colliders.length : 0;
+    const p0 = CBZ.platforms ? CBZ.platforms.length : 0;
+    const b0 = CBZ.propBeds ? CBZ.propBeds.length : 0;
+    const s0 = CBZ.propSeats ? CBZ.propSeats.length : 0;
+    const K = FIT.kit(b, { name: "flats" });
+    let L = null;
+    try {
+      for (let k = 1; k < Z.top; k++) flatWall(b, k, K);
+      const it = flat(b, Z.top, K, true);
+      let r = it.next();
+      while (!r.done) r = it.next();
+      L = r.value;
+      const out = K.flush();
+      if (CBZ.gpuOnlyAttrs && out) {
+        for (let i = 0; i < out.length; i++) {
+          const m = out[i];
+          if (m && m.isMesh && m.geometry && !m.geometry._shared && !(m.name && /glass|lit|sign/.test(m.name))) {
+            CBZ.gpuOnlyAttrs(m.geometry, ["normal", "color"]);
+          }
+        }
+      }
+    } catch (e) { console.error("[island flat lazy]", e); }
+    if (L) {
+      F.flat = L;
+      for (const r of L.beds) { r.isMine = function () { return mine(F); }; r.home = b; }
+      F.stashAt.x = L.stash.x; F.stashAt.z = L.stash.z; F.stashAt.y = L.stash.y;
+    }
+    if (CBZ.colliders && CBZ.colliders.length > c0) for (let i = c0; i < CBZ.colliders.length; i++) Z.cols.push(CBZ.colliders[i]);
+    if (CBZ.platforms && CBZ.platforms.length > p0) for (let i = p0; i < CBZ.platforms.length; i++) Z.plats.push(CBZ.platforms[i]);
+    if (CBZ.propBeds && CBZ.propBeds.length > b0) for (let i = b0; i < CBZ.propBeds.length; i++) Z.beds.push(CBZ.propBeds[i]);
+    if (CBZ.propSeats && CBZ.propSeats.length > s0) for (let i = s0; i < CBZ.propSeats.length; i++) Z.seats.push(CBZ.propSeats[i]);
+    return true;
+  }
+  function dropLazyFlat(F) {
+    const Z = F && F._lazy;
+    if (!Z) return;
+    Z.disposed = true;
+    if (Z.cols.length && CBZ.colliders) {
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(Z.cols);
+      else {
+        const rm = new Set(Z.cols), C = CBZ.colliders;
+        let w = 0; for (let i = 0; i < C.length; i++) if (!rm.has(C[i])) C[w++] = C[i]; C.length = w;
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+      Z.cols.length = 0;
+    }
+    if (Z.plats.length && CBZ.platforms) {
+      if (CBZ.platformRemoveMany) CBZ.platformRemoveMany(Z.plats);
+      else {
+        const rm = new Set(Z.plats), P2 = CBZ.platforms;
+        let w = 0; for (let i = 0; i < P2.length; i++) if (!rm.has(P2[i])) P2[w++] = P2[i]; P2.length = w;
+        if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+      }
+      Z.plats.length = 0;
+    }
+    if ((Z.beds.length || Z.seats.length) && CBZ.propUnregister) {
+      CBZ.propUnregister(Z.beds.concat(Z.seats));
+      Z.beds.length = 0; Z.seats.length = 0;
+    }
+  }
+
   /* ---- THE BUILDING ---------------------------------------------------- */
   function* fitFlats(b, lot, job) {
     const IV = CBZ.islandVenue, FIT = CBZ.islandFit;
     if (!IV || !FIT || !b.interior || (b.storeys | 0) < 2) return null;
-    const K = FIT.kit(b, { name: "flats" });
     const top = (b.storeys | 0) - 1;
-    let L = null;
-    for (let k = 1; k <= top; k++) {
-      if (late()) yield 0;
-      IV.clear(b, k);
-      const f = yield* flat(b, k, K, k === top);
-      if (f && k === top) L = f;
+    let L = null, lazy = null;
+    if (CBZ.isMobileDevice) {
+      // Mobile: keep letting board + full flat metadata at attach time; build upper floors lazily within 25 m
+      L = flatMeta(b, top);
+      if (!L) return null;
+      lazy = { built: false, top: top, cols: [], plats: [], beds: [], seats: [], disposed: false };
+    } else {
+      const K = FIT.kit(b, { name: "flats" });
+      for (let k = 1; k <= top; k++) {
+        if (late()) yield 0;
+        IV.clear(b, k);
+        const f = yield* flat(b, k, K, k === top);
+        if (f && k === top) L = f;
+      }
+      if (!L) { yield* K.flushSteps(); return null; }
+      yield* K.flushSteps();
     }
-    if (!L) { yield* K.flushSteps(); return null; }
     const key = islandId(b) + ":" + (b.planId != null ? b.planId : (Math.round(b.ox) + "," + Math.round(b.oz)));
     const storeys = b.storeys | 0;
     const F = { b: b, key: key, flat: L, rent: 50 * Math.round((150 + storeys * 20 + top * 15) / 50),
-      price: 1000 * Math.round((16000 + storeys * 3500 + top * 2500) / 1000), board: null };
+      price: 1000 * Math.round((16000 + storeys * 3500 + top * 2500) / 1000), board: null, _lazy: lazy };
     for (const r of L.beds) { r.isMine = function () { return mine(F); }; r.home = b; }
     // THE LETTING BOARD on the front wall, beside the street door
-    yield* K.flushSteps();
     const ld = b.ld || b.d, lw = b.lw || b.w;
     const bx = Math.min(lw / 2 - 0.5, 1.75), bz = -ld / 2 - 0.05;
     const tex = FIT.text(["TO LET", "FLAT " + (top + 1)], { bg: "#f4f1e8", fg: "#8a1d1d", w: 256, h: 160 });
@@ -204,6 +326,7 @@
     F.stashAt = { x: L.stash.x, z: L.stash.z, y: L.stash.y, F: F };
     flats.push(F);
     return function () {
+      dropLazyFlat(F);
       const i = flats.indexOf(F);
       if (i >= 0) flats.splice(i, 1);
     };
@@ -218,6 +341,7 @@
     const r = H[F.key] || (H[F.key] = { stash: { cash: 0, guns: [] } });
     r.seized = false; r.seizedDay = null;
     r.mode = "rent"; r.rent = F.rent; r.paidTo = pace() + 7;
+    ensureFlatBuilt(F);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
   }
   function buy(f) {
@@ -229,6 +353,7 @@
     const r = r0 || (H[F.key] = { stash: { cash: 0, guns: [] } });
     r.seized = false; r.seizedDay = null;
     r.mode = "own"; r.paidTo = Infinity;
+    ensureFlatBuilt(F);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
   }
   function stashOf(F) { const r = homes()[F.key]; return r ? (r.stash || (r.stash = { cash: 0, guns: [] })) : null; }
@@ -335,6 +460,22 @@
   if (CBZ.onUpdate) CBZ.onUpdate(36.5, function (dt) {
     if (!live()) return;
     for (const F of flats) doorTick(F, dt || 0);
+    acc += dt || 0;
+    if (acc >= 0.25) {
+      acc = 0;
+      const P = CBZ.player;
+      if (P && P.pos) {
+        const px = P.pos.x, pz = P.pos.z;
+        for (let i = 0; i < flats.length; i++) {
+          const F = flats[i], b = F.b;
+          if (!F._lazy || F._lazy.built || F._lazy.disposed || !b || b.fallen) continue;
+          const dx = Math.max(0, Math.abs(px - b.x) - (b.w || 10) / 2);
+          const dz = Math.max(0, Math.abs(pz - b.z) - (b.d || 10) / 2);
+          const lim = mine(F) ? 60 : 25;
+          if (dx * dx + dz * dz <= lim * lim) { ensureFlatBuilt(F); break; }
+        }
+      }
+    }
     accR += dt || 0;
     if (accR >= 2) { accR = 0; rentTick(); }
   });

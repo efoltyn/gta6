@@ -372,7 +372,7 @@
     if (swapping) unswap(this);
     const was = arguments.length === 1 && object ? object.parent : null;
     const r = add0.apply(this, arguments);
-    if (arguments.length === 1 && object && object.parent === this) {
+    if (on() && arguments.length === 1 && object && object.parent === this) {
       if (this._cbzWalk === undefined && this.children.length >= WIDE && underScene(this)) register(this);
       if (was !== this && object.children && object.children.length !== 0 && underScene(this)) discover(object);
     }
@@ -383,7 +383,7 @@
     if (swapping) unswap(this);
     const was = object ? object.parent : null;
     const r = attach0.apply(this, arguments);
-    if (object && object.parent === this) {
+    if (on() && object && object.parent === this) {
       if (this._cbzWalk === undefined && this.children.length >= WIDE && underScene(this)) register(this);
       if (was !== this && object.children && object.children.length !== 0 && underScene(this)) discover(object);
     }

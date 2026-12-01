@@ -60,7 +60,7 @@
   const THREE = window.THREE;
 
   // ---- the numbers ---------------------------------------------------------
-  const N = 512;                 // texels per side
+  const N = CBZ.isMobileDevice ? 256 : 512; // texels per side (4x less RT VRAM & fill on mobile)
   const BASE_SIZE = 153.6;       // m: 0.30 m texels near the water
   const MAX_SIZE = BASE_SIZE * 16;
   const C = 2.2;                 // m/s: signal speed of the field

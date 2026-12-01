@@ -1423,8 +1423,53 @@
     CBZ.greaterSnowMountainCount = GREAT_MAJOR.length;
     CBZ.greaterSnowLobeCount = GREAT_LOBES.length;
 
+    // On mobile, register pure-math height oracles + biome blends eagerly at
+    // boot so physics/continent/map are immediately exact, while heavy 3D
+    // mountain meshes, ski lift, ski run, Pinecrest town, causeway and peds
+    // stream smoothly via CBZ.sliceAt() as the player approaches north.
+    const _snowStream = !!(CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt);
+    let _mDrawnFn = null, _gDrawnFn = null;
+    if (_snowStream) {
+      if (CBZ.registerCityGroundHeight && CFGS.SNOW_TERRAIN_V2 !== false) {
+        CBZ.registerCityGroundHeight(function (x, z) {
+          const y = _mDrawnFn ? _mDrawnFn(x, z) : null;
+          return y == null ? mountainHeightAt(x, z) : y;
+        }, { name: "Mount Mercy terrain", biome: "snow" });
+        CBZ.registerCityGroundHeight(function (x, z) {
+          const y = _gDrawnFn ? _gDrawnFn(x, z) : null;
+          return y == null ? greaterMercyHeightAt(x, z) : y;
+        }, { name: "Greater Mercy Range terrain", biome: "snow" });
+      }
+      CBZ.cityDistantLandmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, 5600);
+      if (CBZ.makeBiomeEdgeRing && CFGS.SNOW_TERRAIN_V2 !== false) {
+        CBZ.makeBiomeEdgeRing(root, {
+          cx: CX, cz: CZ, hx: HX + 20, hz: HZ + 20, feather: 20, segments: 20,
+          spread: { west: 220 * FSC, east: 230 * FSC, north: 430 * FSC, south: 220 * FSC },
+          inner: 0x646d55, outer: 0x5a6849, featherNorm: 0.30,
+          y: 0.006, seed: 0x53170, owner: "snow",
+        });
+      }
+      if (CFGS.SNOW_TERRAIN_V2 !== false && CBZ.registerBiomeBlend) {
+        if (CBZ.worldPlan && CBZ.worldPlan.lobes && CBZ.worldPlan.lobes.snow) {
+          CBZ.registerBiomeBlend({
+            owner: "snow", name: "Mercy Range snowline", sources: CBZ.worldPlan.lobes.snow,
+            inner: 0xd9dfe0, outer: 0x77786c, roundness: 2.75, featherNorm: 0.26, seed: 0x51a3c7,
+          });
+        }
+        CBZ.registerBiomeBlend({
+          owner: "snow", name: "Greater Mercy alpine catchments",
+          sources: GREAT_MAJOR.map(function (m) {
+            const scaled = Math.pow(m.s, 0.62);
+            return { x: m.x + DX, z: m.z + DZ, rx: 350 + 180 * scaled, rz: 310 + 165 * scaled };
+          }),
+          inner: 0x676e58, outer: 0x5c684b,
+          roundness: 2.75, featherNorm: 0.30, seed: 0x6a4e91,
+        });
+      }
+    }
+
     // ---- one continuous SNOW / ROCK heightfield --------------------------
-    (function ground() {
+    function buildMercyGround() {
       if (CFGS.SNOW_TERRAIN_V2 === false) {
         const legacy = new THREE.Mesh(new THREE.PlaneGeometry(HX * 2 + 40, HZ * 2 + 40),
           new THREE.MeshLambertMaterial({ color: COL.snow }));
@@ -1703,7 +1748,8 @@
       g.userData.realGround = true;
       g.userData.distantLandmark = true;
       g.name = "mount-mercy-earth-terrain";
-      g.frustumCulled = false;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      g.frustumCulled = true;
       root.add(g);
       // far LOD: every 2nd grid line past 1.5 km (the grid is ~2 m on the
       // summits, 4 m at 1.5 km is well under a pixel); same vertex buffers
@@ -1712,14 +1758,15 @@
         // the DRAWN triangles where the grid is, the field off it (see
         // CBZ.mtnGridSampler: the field runs under every concave triangle)
         const mDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, CX, CZ) : null;
-        CBZ.registerCityGroundHeight(mDrawn
+        if (_snowStream) _mDrawnFn = mDrawn;
+        else CBZ.registerCityGroundHeight(mDrawn
           ? function (x, z) { const y = mDrawn(x, z); return y == null ? mountainHeightAt(x, z) : y; }
           : mountainHeightAt, { name: "Mount Mercy terrain", biome: "snow" });
       }
       CBZ.cityDistantLandmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, 5600);
       // Feather only beyond the snow plateau; a larger full plane underneath
       // made the biome visibly overlap the sea/terrain as a square tile.
-      if (CBZ.makeBiomeEdgeRing) {
+      if (!_snowStream && CBZ.makeBiomeEdgeRing) {
         CBZ.makeBiomeEdgeRing(root, {
           cx: CX, cz: CZ, hx: HX + 20, hz: HZ + 20, feather: 20, segments: 20,
           // Rides the footprint scale: with BIOME_ORGANIC_EDGES on this field
@@ -1736,10 +1783,14 @@
           y: 0.006, seed: 0x53170, owner: "snow",
         });
       }
-    })();
+    }
+    if (_snowStream) {
+      const mj = CBZ.sliceAt({ minX: MINX - 800, maxX: MAXX + 800, minZ: MINZ - 800, maxZ: MAXZ + 800 }, buildMercyGround, { name: "snow mount-mercy" });
+      if (mj) mj.noFree = true;
+    } else buildMercyGround();
 
     // ---- the GREATER RANGE: 10 scaled families / 50 rounded summits -------
-    (function greaterRangeGround() {
+    function buildGreaterRangeGround() {
       if (CFGS.SNOW_TERRAIN_V2 === false) return;
       const gcx = (GREAT_MINX + GREAT_MAXX) * 0.5;
       const gcz = (GREAT_MINZ + GREAT_MAXZ) * 0.5;
@@ -1977,7 +2028,8 @@
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
+      if (!geo.boundingSphere) geo.computeBoundingSphere();
+      mesh.frustumCulled = true;
       mesh.name = "greater-mercy-rounded-alpine-range";
       mesh.userData.terrain = true;
       mesh.userData.worldSurface = true;
@@ -1993,28 +2045,20 @@
       if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 2200, keepY: 0.8 });
       if (CBZ.registerCityGroundHeight) {
         const gDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, gcx, gcz) : null;
-        CBZ.registerCityGroundHeight(gDrawn
+        if (_snowStream) _gDrawnFn = gDrawn;
+        else CBZ.registerCityGroundHeight(gDrawn
           ? function (x, z) { const y = gDrawn(x, z); return y == null ? greaterMercyHeightAt(x, z) : y; }
           : greaterMercyHeightAt, {
           name: "Greater Mercy Range terrain", biome: "snow",
         });
       }
-      // Do not colour the Greater Range's 3.2 x 2.3 km allocation rectangle.
-      // Grow one organic alpine/tundra catchment around each real mountain
-      // family instead; overlapping foothills merge, empty corners remain
-      // ordinary country, and the visual/gameplay snow biome becomes much
-      // larger without ever reading as a white square.
-      // THE SNOW UP TOP, along the rest of the Mercy Range (the world plan's
-      // `snow` lobes: the high spine west and east of this massif, which the
-      // continent's relief raises). It lies where the land is high enough to
-      // hold it, so this one IS white.
-      if (CBZ.registerBiomeBlend && CBZ.worldPlan && CBZ.worldPlan.lobes && CBZ.worldPlan.lobes.snow) {
+      if (!_snowStream && CBZ.registerBiomeBlend && CBZ.worldPlan && CBZ.worldPlan.lobes && CBZ.worldPlan.lobes.snow) {
         CBZ.registerBiomeBlend({
           owner: "snow", name: "Mercy Range snowline", sources: CBZ.worldPlan.lobes.snow,
           inner: 0xd9dfe0, outer: 0x77786c, roundness: 2.75, featherNorm: 0.26, seed: 0x51a3c7,
         });
       }
-      if (CBZ.registerBiomeBlend) {
+      if (!_snowStream && CBZ.registerBiomeBlend) {
         CBZ.registerBiomeBlend({
           owner: "snow", name: "Greater Mercy alpine catchments",
           sources: GREAT_MAJOR.map(function (m) {
@@ -2027,8 +2071,30 @@
           roundness: 2.75, featherNorm: 0.30, seed: 0x6a4e91,
         });
       }
-    })();
+    }
+    if (_snowStream) {
+      const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, buildGreaterRangeGround, { name: "snow greater-range" });
+      if (gj) gj.noFree = true;
+    } else buildGreaterRangeGround();
 
+    const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 8, t: 0 };
+    function placeChairs(t) {
+      if (!lift.chairIM) return;
+      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(lift.ux, lift.uz));
+      for (let i = 0; i < lift.n; i++) {
+        // loop fraction 0..1 along the up strand (down strand offset by half)
+        let f = ((i / lift.n) + t) % 1;
+        const off = (i % 2 === 0) ? 1.4 : -1.4;        // alternate strands
+        const x = lift.baseX + (lift.topX - lift.baseX) * f + lift.uz * off;
+        const y = lift.cableY0 + (lift.cableY1 - lift.cableY0) * f - 1.2;
+        const z = lift.baseZ + (lift.topZ - lift.baseZ) * f - lift.ux * off;
+        v.set(x, y, z); m4.compose(v, q, s); lift.chairIM.setMatrixAt(i, m4);
+      }
+      lift.chairIM.instanceMatrix.needsUpdate = true;
+    }
+
+    function buildSnowResort() {
     // ---- THE RANGE: tall snow-capped PEAKS ringing the valley edges ------
     // Each peak = a rock cone + a snow-cap cone on top; base gets a collider
     // square so the player walks AROUND them. They sit on the rim, leaving a
@@ -2792,7 +2858,6 @@
 
     // ---- CHAIRLIFT line up a slope (towers + cable + moving chairs) ------
     // WHY: it carries skiers up to the ski run; chairs glide on the cable.
-    const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 8, t: 0 };
     (function chairlift() {
       const dx = lift.topX - lift.baseX, dz = lift.topZ - lift.baseZ;
       const span = Math.hypot(dx, dz);
@@ -2822,30 +2887,25 @@
         const tube = new THREE.Mesh(new THREE.TubeGeometry(path, 1, 0.08, 4, false), cableMat);
         root.add(tube);
       }
-      // instanced CHAIRS (one draw call) — positions animated in onUpdate
-      const chairG = new THREE.BoxGeometry(1.4, 0.9, 0.8);
+      // instanced CHAIRS (one draw call) — real hanger arm + seat + backrest + armrests
+      const chairParts = [
+        (function () { const g = new THREE.BoxGeometry(0.10, 1.35, 0.10); g.translate(0, 0.62, -0.18); return g; })(), // hanger arm to cable
+        (function () { const g = new THREE.BoxGeometry(1.45, 0.12, 0.56); g.translate(0, -0.05, 0.04); return g; })(), // seat bench
+        (function () { const g = new THREE.BoxGeometry(1.45, 0.62, 0.10); g.translate(0, 0.28, -0.22); return g; })(), // backrest
+        (function () { const g = new THREE.BoxGeometry(0.08, 0.34, 0.54); g.translate(-0.70, 0.14, 0.02); return g; })(), // left armrest
+        (function () { const g = new THREE.BoxGeometry(0.08, 0.34, 0.54); g.translate(0.70, 0.14, 0.02); return g; })(), // right armrest
+        (function () { const g = new THREE.BoxGeometry(1.30, 0.06, 0.08); g.translate(0, -0.42, 0.28); return g; })(), // footrest bar
+      ];
+      const BGU = THREE.BufferGeometryUtils;
+      const chairG = (BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries))
+        ? (BGU.mergeGeometries || BGU.mergeBufferGeometries)(chairParts)
+        : chairParts[1];
       lift.chairIM = new THREE.InstancedMesh(chairG, cmat(COL.chair), lift.n);
       lift.chairIM.castShadow = true;
       root.add(lift.chairIM);
       // place once so it's correct even if onUpdate is throttled
       placeChairs(0);
     })();
-
-    function placeChairs(t) {
-      if (!lift.chairIM) return;
-      const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(1, 1, 1);
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(lift.ux, lift.uz));
-      for (let i = 0; i < lift.n; i++) {
-        // loop fraction 0..1 along the up strand (down strand offset by half)
-        let f = ((i / lift.n) + t) % 1;
-        const off = (i % 2 === 0) ? 1.4 : -1.4;        // alternate strands
-        const x = lift.baseX + (lift.topX - lift.baseX) * f + lift.uz * off;
-        const y = lift.cableY0 + (lift.cableY1 - lift.cableY0) * f - 1.2;
-        const z = lift.baseZ + (lift.topZ - lift.baseZ) * f - lift.ux * off;
-        v.set(x, y, z); m4.compose(v, q, s); lift.chairIM.setMatrixAt(i, m4);
-      }
-      lift.chairIM.instanceMatrix.needsUpdate = true;
-    }
 
     // ---- SKI RUN with slalom gates (red/blue poles down the slope) -------
     (function skiRun() {
@@ -2953,6 +3013,11 @@
         }
       }
     }
+    } // end buildSnowResort
+    if (_snowStream) {
+      const rj = CBZ.sliceAt({ minX: MINX - 100, maxX: MAXX + 100, minZ: MINZ - 100, maxZ: MAXZ + 100 }, buildSnowResort, { name: "snow resort" });
+      if (rj) rj.noFree = true;
+    } else buildSnowResort();
 
     // ============================================================
     //  CAUSEWAY: winding snowy road deck south toward the speedway,
@@ -2962,7 +3027,7 @@
     //  see causewayCut at the top of this file. The deck stretches to cover
     //  however far the island moves and stops where a city begins.
     // ============================================================
-    (function causeway() {
+    function buildCauseway() {
       // CW_CX / CW_OUTER_HW are module constants precisely so the clearance
       // test above and the geometry here can never disagree about where this
       // road is. The 463..477 rect is the FALLBACK deck's own narrower body.
@@ -3039,7 +3104,11 @@
       }
       postIM.count = k; postIM.instanceMatrix.needsUpdate = true;
       root.add(postIM);
-    })();
+    }
+    if (_snowStream) {
+      const cj = CBZ.sliceAt({ minX: CW_CX - CW_HW - 40, maxX: CW_CX + CW_HW + 40, minZ: MAXZ - 40, maxZ: CAUSEWAY_MAXZ + 40 }, buildCauseway, { name: "snow causeway" });
+      if (cj) cj.noFree = true;
+    } else buildCauseway();
 
     // ---- LIFE: the resort's own people (low live count per spec) ---------
     //
@@ -3056,6 +3125,7 @@
     //  "lift operator" are registered against the same anchor by
     //  city/citystaff.js. So they commute, work a shift and get paid — they are
     //  not four new labels.
+    function buildSnowLife() {
     (function life() {
       if (!CBZ.cityMakePed || !CBZ.cityPeds) return;
       const spots = [
@@ -3149,6 +3219,7 @@
       root.add(points);
 
       CBZ.onUpdate(37.7, function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         const P = CBZ.player;
         if (!P || !P.pos) { if (points.visible) points.visible = false; return; }
         const inSnow = CBZ.cityBiomeAt && CBZ.cityBiomeAt(P.pos.x, P.pos.z) === "snow";
@@ -3174,9 +3245,16 @@
         points.position.set(cx, cy, cz);
       });
     })();
+    } // end buildSnowLife
+    if (_snowStream) {
+      const lj = CBZ.sliceAt({ minX: MINX - 100, maxX: MAXX + 100, minZ: MINZ - 100, maxZ: MAXZ + 100 }, buildSnowLife, { name: "snow life" });
+      if (lj) lj.noFree = true;
+    } else buildSnowLife();
 
     // ---- CHAIRLIFT animation (slow glide; cheap; only writes a matrix) ---
     CBZ.onUpdate(37.8, function (dt) {
+      if (CBZ.game && CBZ.game.mode !== "city") return;
+      if (!lift.chairIM) return;
       lift.t = (lift.t + dt * 0.012) % 1;     // very slow loop
       placeChairs(lift.t);
     });

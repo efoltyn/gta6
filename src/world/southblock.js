@@ -40,9 +40,33 @@
   // tile seam as well as mid-tile, so the place the texture wraps IS a joint.
   // The central path is bitumen and now reads as bitumen. Same planes, same
   // positions, same `tex.repeat.set(rx, rz)` shape — only the canvas changed.
+  function lazyGroundTex(gk, a, b, srgb) {
+    if (gk === "asphalt" && a === "#4e5257" && b === "#474b50" && srgb) {
+      return CBZ.prisonGroundTex(gk, { a: a, b: b, srgb: true });
+    }
+    const cache = CBZ._lazyGroundTex || (CBZ._lazyGroundTex = new Map());
+    const key = gk + "|" + a + "|" + b + "|" + (srgb ? "s" : "l");
+    let t = cache.get(key);
+    if (t) return t;
+    const sz = gk === "concrete" || gk === "field-grass" ? 256 : 512;
+    if (CBZ.lazyBaked) {
+      t = CBZ.lazyBaked(sz, sz, function () {
+        return CBZ.prisonGroundTex(gk, { a: a, b: b, srgb: srgb, repeat: [1, 1] });
+      }, { name: "prison-ground-" + gk });
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = (CBZ.gfxTier && CBZ.gfxTier.aniso != null) ? CBZ.gfxTier.aniso : 2;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      t._shared = true;
+      t._cbzGround = gk;
+    } else {
+      t = CBZ.prisonGroundTex(gk, { a: a, b: b, srgb: srgb });
+    }
+    cache.set(key, t);
+    return t;
+  }
   function slab(x, z, w, d, a, b, rx, rz, kind, y) {
     if (y == null) y = 0.012;
-    const tex = CBZ.prisonGroundTex ? CBZ.prisonGroundTex(kind || "concrete", { a: a, b: b, srgb: true })
+    const tex = CBZ.prisonGroundTex ? lazyGroundTex(kind || "concrete", a, b, true)
       : CBZ.checkerTex(a, b, 2);
     const lm = new THREE.MeshLambertMaterial({ map: tex });
     if (CBZ.groundLayer) CBZ.groundLayer(lm, y);
@@ -86,7 +110,10 @@
      x[-20.1,-5.1] z[84,98]; the 9 m walkway starts at x -4.5. */
   const CT = { cx: -12.6, bz: 84, w: 15, d: 14 };
   if (K) {
-    K.ground(CT.cx - 0.05, CT.bz + CT.d / 2 - 0.7, CT.w + 1.0, CT.d + 2.6, "asphalt", { y: 0.03, a: "#3d5a6b", b: "#38535f" });
+    const cw = CT.w + 1.0, cd = CT.d + 2.6;
+    const rep = (s) => (s < 6.3 ? s / 6.3 : Math.round(s / 6.3));
+    const cm = slab(CT.cx - 0.05, CT.bz + CT.d / 2 - 0.7, cw, cd, "#3d5a6b", "#38535f", rep(cw), rep(cd), "asphalt", 0.03);
+    if (cm) cm.userData.ground = "asphalt";
     const PY = 0.034, line = (x, z, w, d) => K.paint(x, z, w, d, 0xe9e9e4, PY);
     line(CT.cx, CT.bz, CT.w, 0.05);
     for (const s of [-1, 1]) line(CT.cx + s * CT.w / 2, CT.bz + CT.d / 2, 0.05, CT.d);
@@ -423,10 +450,55 @@
   const cartWash = new THREE.MeshLambertMaterial({ color: 0xe4e0d6 });
   const cartFrame = K ? K.skin("galv", 0xb4bcc4) : CBZ.cmat(0xb4bcc4);
   function mergeParts(list) {
-    const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
-    for (const g of flat) for (const n of Object.keys(g.attributes)) if (n !== "position" && n !== "normal" && n !== "uv") g.deleteAttribute(n);
-    const out = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(flat, false) : null;
-    return out || flat[0];
+    if (!list.length) return null;
+    let nPos = 0, nIdx = 0, hasUV = true;
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i], pc = g.attributes.position.count;
+      nPos += pc;
+      nIdx += g.index ? g.index.count : pc;
+      if (!g.attributes.uv) hasUV = false;
+    }
+    const pos = new Float32Array(nPos * 3);
+    const nrm = new Int8Array(nPos * 3);
+    const uv = hasUV ? new Float32Array(nPos * 2) : null;
+    const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+    let vo = 0, io = 0;
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i], pc = g.attributes.position.count;
+      pos.set(g.attributes.position.array.subarray(0, pc * 3), vo * 3);
+      const na = g.attributes.normal;
+      const o0 = vo * 3, o1 = (vo + pc) * 3;
+      if (na && na.array) {
+        const n = na.array;
+        if (na.normalized && n instanceof Int8Array) {
+          nrm.set(n.subarray(0, pc * 3), o0);
+        } else {
+          for (let s = 0, out = o0; out < o1; s++, out++) {
+            const v = (n[s] * 127 + (n[s] < 0 ? -0.5 : 0.5)) | 0;
+            nrm[out] = v < -127 ? -127 : v > 127 ? 127 : v;
+          }
+        }
+      } else {
+        for (let out = o0; out < o1; out += 3) { nrm[out] = 0; nrm[out + 1] = 127; nrm[out + 2] = 0; }
+      }
+      if (uv) uv.set(g.attributes.uv.array.subarray(0, pc * 2), vo * 2);
+      if (g.index) {
+        const ia = g.index.array;
+        for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+        io += ia.length;
+      } else {
+        for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+        io += pc;
+      }
+      vo += pc;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+    if (uv) out.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
   }
   function cart(x, z, push) {
     const X = 0.6, Z = 0.7, R0 = 0.3, R1 = 1.13;

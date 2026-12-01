@@ -46,17 +46,15 @@
   // Master revert. False = no tank, no burn, no pump prompt, byte-identical
   // driving to before this file existed.
   if (CBZ.CONFIG.VEH_FUEL == null) CBZ.CONFIG.VEH_FUEL = true;
-  // Litres burned per second at full throttle at cruising speed. This is the
-  // one tuning dial that decides "how often do I think about petrol" — raise
-  // it for pressure, drop it for convenience. Calibrated so a 55L tank driven
-  // hard lasts on the order of fifteen minutes, and gentle town driving well
-  // over half an hour.
-  if (CBZ.CONFIG.VEH_FUEL_BURN == null) CBZ.CONFIG.VEH_FUEL_BURN = 0.055;
+  // Litres burned per second at full throttle at cruising speed — calibrated so
+  // driving hard drains a 55 L tank in ~3.5-4 min (cruising ~6 min) and gas
+  // stations are a real loop you actually visit.
+  if (CBZ.CONFIG.VEH_FUEL_BURN == null) CBZ.CONFIG.VEH_FUEL_BURN = 0.24;
   // Cash per litre at the pump.
   if (CBZ.CONFIG.VEH_FUEL_PRICE == null) CBZ.CONFIG.VEH_FUEL_PRICE = 2.4;
-  // Below this fraction the low-fuel light comes on and the engine starts to
-  // stumble — the warning is diegetic (the car misbehaves) as well as visual.
-  if (CBZ.CONFIG.VEH_FUEL_LOW == null) CBZ.CONFIG.VEH_FUEL_LOW = 0.12;
+  // Below this fraction the low-fuel light & nearest-station indicator turn on
+  // and below ~45% of that the engine stumbles before running dry.
+  if (CBZ.CONFIG.VEH_FUEL_LOW == null) CBZ.CONFIG.VEH_FUEL_LOW = 0.22;
 
   const PRICE = () => CBZ.CONFIG.VEH_FUEL_PRICE;
   const on = () => CBZ.CONFIG.VEH_FUEL !== false;
@@ -68,6 +66,7 @@
      decent proxy for how much fuel a thing carries. */
   function capacityOf(car) {
     if (!car) return 55;
+    if (car.style === "tanker" || car._isFuelTanker) return 260;
     const feel = car._playerCarFeel;
     const cls = feel && feel.class;
     if (cls === "super" || cls === "sports") return 68;
@@ -83,13 +82,6 @@
     return 55;
   }
 
-  /* Lazily give a car a tank the first time anyone asks. A car you FIND in the
-     street has a deterministic partial tank keyed to where it spawned — the
-     same abandoned sedan is always the same quarter-full on every client and
-     every reload, because this is world state, not a runtime coin flip
-     (CLAUDE.md's determinism law). A car the player bought or spawned starts
-     brimmed; paying for a car and then discovering it is empty is a punchline,
-     not a mechanic. */
   function ensureTank(car) {
     if (!car || car._fuelCap != null) return car && car._fuelCap != null;
     car._fuelCap = capacityOf(car);
@@ -98,8 +90,8 @@
         car._fuel = car._fuelCap;
       } else {
         const p = car.group ? car.group.position : (car.pos || null);
-        const h = (p && CBZ.hash01) ? CBZ.hash01(p.x, p.z, 0xf0e1) : 0.62;
-        car._fuel = car._fuelCap * (0.22 + h * 0.66);   // 22%..88%
+        const h = (p && CBZ.hash01) ? CBZ.hash01(p.x, p.z, 0xf0e1) : 0.42;
+        car._fuel = car._fuelCap * (0.14 + h * 0.50);   // 14%..64% so street cars genuinely run low
       }
     }
     return true;
@@ -184,32 +176,64 @@
      forecourt. The zone finds the nearest one rather than registering one
      zone per station, so the cost is a handful of distance checks regardless
      of how many stations a seed produces. */
+  function isStationIntact(l) {
+    if (!l || l.demolished) return false;
+    const sr = l.building && l.building.stationRec;
+    if (sr && sr.destroyed) return false;
+    return true;
+  }
   function gasLots() {
     const A = CBZ.city && (CBZ.city.arena || CBZ.city);
-    const lots = A && A.lots;
-    if (!lots) return null;
-    // + the countryside's roadside gas stops (city/countryside.js via
-    //   city/metro.js): real forecourts on no town lot
+    const lots = (A && A.lots) || [];
     const roadside = CBZ.fuelForecourts || [];
-    if (!gasLots._cache || gasLots._n !== lots.length || gasLots._r !== roadside.length) {
-      gasLots._cache = lots.filter((l) => l && l.building && l.building.gas && !l.demolished).concat(roadside);
-      gasLots._n = lots.length; gasLots._r = roadside.length;
+    const live = CBZ.fuelStations || [];
+    const out = [];
+    const seen = new Set();
+    const pushIf = function (l) {
+      if (!l || !isStationIntact(l)) return;
+      const key = Math.round(l.cx || 0) + "," + Math.round(l.cz || 0);
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push(l);
+    };
+    for (let i = 0; i < lots.length; i++) if (lots[i] && lots[i].building && (lots[i].building.gas || lots[i].building.fuelStation)) pushIf(lots[i]);
+    for (let i = 0; i < roadside.length; i++) pushIf(roadside[i]);
+    for (let i = 0; i < live.length; i++) {
+      const s = live[i];
+      if (!s || s.destroyed) continue;
+      if (s.lot) pushIf(s.lot);
+      else pushIf({ cx: s.x, cz: s.z, building: { gas: true, fuelStation: true, name: s.name || "Pump & Go Fuel", door: { x: s.x, z: s.z }, stationRec: s } });
     }
-    return gasLots._cache;
+    return out;
   }
 
   function nearestPump(px, pz) {
     const g = gasLots();
     if (!g || !g.length) return null;
-    let best = null, bd = 14 * 14;               // forecourt-sized reach
+    let best = null, bd = 16 * 16;               // forecourt-sized reach
     for (let i = 0; i < g.length; i++) {
       const l = g[i];
-      const d = l.building.door || { x: l.cx, z: l.cz };
-      const dx = d.x - px, dz = d.z - pz, dd = dx * dx + dz * dz;
+      const cx = l.cx != null ? l.cx : (l.building && l.building.door ? l.building.door.x : 0);
+      const cz = l.cz != null ? l.cz : (l.building && l.building.door ? l.building.door.z : 0);
+      const dx = cx - px, dz = cz - pz, dd = dx * dx + dz * dz;
       if (dd < bd) { bd = dd; best = l; }
     }
     return best;
   }
+
+  CBZ.nearestFuelStation = function (px, pz) {
+    const g = gasLots();
+    if (!g || !g.length) return null;
+    let best = null, bd = 1e18;
+    for (let i = 0; i < g.length; i++) {
+      const l = g[i];
+      const cx = l.cx != null ? l.cx : (l.building && l.building.door ? l.building.door.x : 0);
+      const cz = l.cz != null ? l.cz : (l.building && l.building.door ? l.building.door.z : 0);
+      const dx = cx - px, dz = cz - pz, dd = dx * dx + dz * dz;
+      if (dd < bd) { bd = dd; best = { x: cx, z: cz, dist: Math.sqrt(dd), name: (l.building && l.building.name) || "Gas Station" }; }
+    }
+    return best;
+  };
 
   function priceFor(car) {
     const f = CBZ.vehicleFuel(car);

@@ -154,7 +154,7 @@
     // what THIS leg can sweep under the hip while planted (contact to
     // contact). Sideways the hip abducts/adducts, which reaches far less far
     // than it swings fore and aft: a side-step is a short step.
-    const sMax = L * (lerp(1.02 + 0.20 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.00 - 0.08 * crouch, wRun)) * (1 - 0.72 * lat);
+    const sMax = L * (lerp(1.02 + 0.20 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.12 - 0.08 * crouch, wRun)) * (1 - 0.72 * lat);
     let fc = steps / 2;
     if (v > 1e-3) {
       let sweep = duty * Math.abs(v) / fc;
@@ -171,18 +171,15 @@
     out.wRun = wRun; out.duty = duty; out.fc = fc; out.steps = fc * 2;
     out.step = v > 1e-3 ? Math.abs(v) / (fc * 2) : 0;
     const sprint = sstep(4.5, 7.0, vr);
-    // swing clearance at the ankle: a walk barely clears, a sprint folds the
-    // heel up toward the seat (the knee does that, from the ankle's path)
-    out.lift = L * (lerp(0.07 + 0.03 * clamp01(vr / 2), 0.20 + 0.30 * sprint, wRun) * (1 - 0.35 * crouch) * (1 - 0.3 * aim));
-    out.liftPeak = lerp(0.45, 0.36, wRun);           // where in the swing the foot is highest
-    // the hips' own vertical: up over a walking leg, down into a running one
-    // (the walk's double-support dip is the planted legs' geometry, solved in
-    // post), and a stance knee is never locked: a soft walk, a sprung run
-    // (on this leg every centimetre of hip drop is ~10 degrees of knee: a walk
-    // gets its dip from the planted geometry alone and a hair of softness)
+    // swing clearance at the ankle: crisp athletic knee-drive & heel recovery
+    // without extreme 125-degree butt-kick folding
+    out.lift = L * (lerp(0.06 + 0.025 * clamp01(vr / 2), 0.16 + 0.20 * sprint, wRun) * (1 - 0.35 * crouch) * (1 - 0.3 * aim));
+    out.liftPeak = lerp(0.45, 0.38, wRun);           // where in the swing the foot is highest
+    // Keep the running hips tall and springy (~20-28 deg stance knee bend)
+    // instead of dropping 6+ cm into a 56-degree Groucho squat.
     out.bobW = 0;
-    out.bobR = (0.016 + 0.003 * vr) * wRun * (1 - 0.6 * aim);
-    out.soft = lerp(0.005 + 0.004 * clamp01(vr / 1.6), 0.030 + 0.004 * Math.min(vr, 8), wRun);
+    out.bobR = (0.014 + 0.0022 * vr) * wRun * (1 - 0.6 * aim);
+    out.soft = lerp(0.004 + 0.003 * clamp01(vr / 1.6), 0.014 + 0.002 * Math.min(vr, 8), wRun);
     // the foot's rockers (+ toes down): heel strike / midfoot / forefoot
     const a = clamp01(vr / 1.4);
     out.psiTD = lerp(-0.24 * a, lerp(-0.10, 0.12, sprint), wRun) * (1 - 0.5 * crouch);
@@ -482,10 +479,10 @@
     const base = g.hipX * g.s;
     const stZ = ch.stanceZ || 0;                       // + narrows (a woman's walk), - widens (a toddler's)
     const moving = G.moving ? 1 : 0;
-    // (wider crouched, aiming, side-stepping and on a slope: a folded knee
-    // cannot carry the foot in under the body, the hip has no roll for it)
-    const k = lerp(0.95, 0.66 - 0.10 * G.M.wRun + 0.30 * G.lat, moving) + 0.22 * (ch._cb || 0) + 0.10 * G.aimK + 0.9 * Math.min(0.35, Math.abs(G.grad));
-    return Math.max(0.035, base * k - stZ * g.Lw * 0.55);
+    // Natural stance width: keeps feet tracking cleanly under each hip instead
+    // of crossing over on a tightrope (0.66 put 10 cm shoes 5.9 cm from center).
+    const k = lerp(0.98, 0.88 - 0.08 * G.M.wRun + 0.25 * G.lat, moving) + 0.22 * (ch._cb || 0) + 0.10 * G.aimK + 0.9 * Math.min(0.35, Math.abs(G.grad));
+    return Math.max(0.055, base * k - stZ * g.Lw * 0.55);
   }
   const _p = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0 };
 
@@ -524,9 +521,9 @@
     if (G.moving && !F.idle) {
       const tSt = M.duty / M.fc;                        // the stance this foot is about to start
       vx = G.vx; vz = G.vz;
-      // a little short of half: the trailing foot reaches further (it rolls
-      // up onto its ball) than a stiff-ankled heel strike can in front
-      ahead = lerp(0.42, 0.5, M.wRun) * tSt;
+      // shift the landing slightly closer under the CoM so the trailing leg
+      // gets real rear hip extension and athletic push-off during a run
+      ahead = lerp(0.40, 0.43, M.wRun) * tSt;
     }
     // the predicted root, plus the Raibert lead along the velocity
     let rx = grp.position.x + G.ox + G.vx * (G.moving ? tRem : 0) + vx * ahead;

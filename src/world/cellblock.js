@@ -628,6 +628,62 @@
     g.translate(x, y + LIFT, z);
     list.push(g);
   }
+  function packCellGeo(geo, keepUv) {
+    if (!geo || !geo.attributes) return geo;
+    if (!keepUv && geo.attributes.uv) geo.deleteAttribute("uv");
+    const na = geo.attributes.normal;
+    if (na && na.array instanceof Float32Array && na.itemSize === 3) {
+      const s = na.array, d = new Int8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < -1 ? -1 : s[i] > 1 ? 1 : s[i]) * 127);
+        d[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+      }
+      geo.setAttribute("normal", new THREE.BufferAttribute(d, 3, true));
+    }
+    const ca = geo.attributes.color;
+    if (ca && ca.array instanceof Float32Array && ca.itemSize === 3) {
+      const s = ca.array, d = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < 0 ? 0 : s[i] > 1 ? 1 : s[i]) * 255);
+        d[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(d, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, keepUv ? ["normal", "color", "uv"] : ["normal", "color"]);
+    return geo;
+  }
+  function quantCellPos(geo, mesh) {
+    if (!geo || !mesh || !geo.attributes || !geo.attributes.position) return;
+    const pa = geo.attributes.position;
+    if (!(pa.array instanceof Float32Array) || pa.itemSize !== 3 || pa.count < 3) return;
+    if (mesh.children && mesh.children.length) return;
+    if (mesh.position.x !== 0 || mesh.position.y !== 0 || mesh.position.z !== 0) return;
+    if (mesh.rotation.x !== 0 || mesh.rotation.y !== 0 || mesh.rotation.z !== 0) return;
+    if (mesh.scale.x !== 1 || mesh.scale.y !== 1 || mesh.scale.z !== 1) return;
+    const arr = pa.array, len = pa.count * 3;
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < len; i += 3) {
+      const x = arr[i], y = arr[i + 1], z = arr[i + 2];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const maxHalf = Math.max((maxX - minX) * 0.5, (maxY - minY) * 0.5, (maxZ - minZ) * 0.5);
+    if (!isFinite(maxHalf) || maxHalf > 64) return;
+    const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const s = Math.max(maxHalf, 1), inv = 32767 / s;
+    const q = new Int16Array(len);
+    for (let i = 0; i < len; i += 3) {
+      let qx = Math.round((arr[i] - cx) * inv), qy = Math.round((arr[i + 1] - cy) * inv), qz = Math.round((arr[i + 2] - cz) * inv);
+      q[i] = qx < -32767 ? -32767 : qx > 32767 ? 32767 : qx;
+      q[i + 1] = qy < -32767 ? -32767 : qy > 32767 ? 32767 : qy;
+      q[i + 2] = qz < -32767 ? -32767 : qz > 32767 ? 32767 : qz;
+    }
+    geo.setAttribute("position", new THREE.BufferAttribute(q, 3, true));
+    mesh.position.set(cx, cy, cz);
+    mesh.scale.setScalar(s);
+    geo.computeBoundingBox(); geo.computeBoundingSphere();
+  }
   function mergedMesh(list, color, dynamic, cast) {
     if (!list.length) return null;
     const BGU = THREE.BufferGeometryUtils;
@@ -638,12 +694,15 @@
     let obj;
     if (geo) {
       if (geo !== list[0]) for (let i = 0; i < list.length; i++) list[i].dispose();
+      packCellGeo(geo, false);
       obj = new THREE.Mesh(geo, CBZ.cmat(color));
+      if (!dynamic) quantCellPos(geo, obj);
       obj.castShadow = !!cast; obj.receiveShadow = true;
     } else {
       // degrade: no merge utility -> a group of boxes. Same look, more calls.
       obj = new THREE.Group();
       for (let i = 0; i < list.length; i++) {
+        packCellGeo(list[i], false);
         const m = new THREE.Mesh(list[i], CBZ.cmat(color));
         m.castShadow = false; obj.add(m);
       }
@@ -662,7 +721,7 @@
   }
   // an upright round bar on the face frame (a cylinder needs no axis swap)
   function faceBar(list, c, t, y0, y1, off) {
-    const g = new THREE.CylinderGeometry(KB.r, KB.r, y1 - y0, 8);
+    const g = new THREE.CylinderGeometry(KB.r, KB.r, y1 - y0, CBZ.isMobileDevice ? 6 : 8);
     const x = c.dx !== 0 ? c.faceX + c.dx * off : c.faceX + t;
     const z = c.dx !== 0 ? c.faceZ + t : c.faceZ + c.dz * off;
     g.translate(x, (y0 + y1) / 2 + LIFT, z);
@@ -687,7 +746,8 @@
      Lambert colour, so core/batch.js still merges it like any other box. */
   function roundedBoxGeo(w, h, d, r, sag) {
     r = Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3);
-    const g = new THREE.BoxGeometry(w, h, d, 6, 3, 10);
+    const mob = !!CBZ.isMobileDevice;
+    const g = new THREE.BoxGeometry(w, h, d, mob ? 1 : 2, 1, mob ? 2 : 4);
     const p = g.attributes.position, v = new THREE.Vector3(), q = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i);
@@ -744,7 +804,9 @@
     const geo = THREE.BufferGeometryUtils.mergeBufferGeometries(DRESS, false);
     for (const g of DRESS) g.dispose();
     DRESS.length = 0;
+    packCellGeo(geo, false);
     const m = new THREE.Mesh(geo, DRESS_MAT);
+    quantCellPos(geo, m);
     m.castShadow = false; m.receiveShadow = true;
     root.add(m);
     return m;
@@ -795,6 +857,8 @@
     faceSolid(c, gA[0], gA[1], true);
     faceSolid(c, gB[0], gB[1], true);
     c.doorCol = faceSolid(c, c.oa, c.ob, false);                  // pushed/spliced by setDoor
+    if (c.doorCol) c.doorCol.door = true;
+    c._doorColIn = false;
 
     // ---- the sliding leaf: ONE merged mesh, live (userData.dynamic) so the
     //      static batcher and staticfreeze both leave it alone. Channel
@@ -1279,13 +1343,14 @@
     const unit = (lat, y, depth, w, h, d, mat, r) => place(roundedBoxGeo(w, h, d, r, 0), mat, lat, y, depth);
     unit(0, 0.76, 0.25, 0.62, 1.02, 0.15, steel, 0.03);                    // chase panel
     unit(0, 0.19, -0.02, 0.34, 0.38, 0.34, steel, 0.06);                   // pedestal
+    const mob = !!CBZ.isMobileDevice;
     const bowl = (y, depth, r, h, stretch) => {
       const prof = [[0, 0], [r * 0.45, 0], [r * 0.79, h * 0.55], [r, h * 0.94], [r, h], [r * 0.9, h], [r * 0.72, h * 0.55], [r * 0.25, h * 0.26], [0, h * 0.26]];
-      const g = new THREE.LatheGeometry(prof.map((q) => new THREE.Vector2(q[0], q[1])), 28);
+      const g = new THREE.LatheGeometry(prof.map((q) => new THREE.Vector2(q[0], q[1])), mob ? 14 : 28);
       g.scale(1, 1, stretch);
       if (!toiletSink.bowlMat) toiletSink.bowlMat = new THREE.MeshLambertMaterial({ color: 0xb9c1c5, side: THREE.DoubleSide });
       place(g, toiletSink.bowlMat, 0, y, depth);
-      const drain = new THREE.CylinderGeometry(r * 0.14, r * 0.14, 0.006, 16);
+      const drain = new THREE.CylinderGeometry(r * 0.14, r * 0.14, 0.006, mob ? 10 : 16);
       place(drain, steelD, 0, y + h * 0.26 + 0.004, depth);
     };
     bowl(0.34, -0.06, 0.27, 0.26, 1.15);                                   // the pan
@@ -1293,7 +1358,7 @@
     unit(0, 1.17, 0.20, 0.05, 0.13, 0.05, steel, 0.015);                   // spout riser
     unit(0, 1.22, 0.15, 0.05, 0.04, 0.13, steel, 0.015);                   // spout
     for (const a of [-1, 1]) {
-      const b = new THREE.CylinderGeometry(0.03, 0.03, 0.02, 14);
+      const b = new THREE.CylinderGeometry(0.03, 0.03, 0.02, mob ? 8 : 14);
       b.rotateX(Math.PI / 2);
       place(b, steelD, a * 0.2, 1.16, 0.165);
     }
@@ -1364,17 +1429,25 @@
   // every cell window in the wing; lit, so it is not a lamp at night.
   const GLASS = [];
   const GLASS_MAT = (function () {
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 128;
-    const q = cv.getContext("2d");
-    q.clearRect(0, 0, 128, 128);
-    q.fillStyle = "rgba(196,214,210,0.10)"; q.fillRect(0, 0, 128, 128);   // the glass's own cast
-    q.strokeStyle = "rgba(58,64,70,0.55)"; q.lineWidth = 1;    // the wire, a 16 px square mesh
-    for (let i = 0; i <= 128; i += 16) {
-      q.beginPath(); q.moveTo(i + 0.5, 0); q.lineTo(i + 0.5, 128); q.stroke();
-      q.beginPath(); q.moveTo(0, i + 0.5); q.lineTo(128, i + 0.5); q.stroke();
+    const paintGlass = function (q) {
+      q.clearRect(0, 0, 128, 128);
+      q.fillStyle = "rgba(196,214,210,0.10)"; q.fillRect(0, 0, 128, 128);   // the glass's own cast
+      q.strokeStyle = "rgba(58,64,70,0.55)"; q.lineWidth = 1;    // the wire, a 16 px square mesh
+      for (let i = 0; i <= 128; i += 16) {
+        q.beginPath(); q.moveTo(i + 0.5, 0); q.lineTo(i + 0.5, 128); q.stroke();
+        q.beginPath(); q.moveTo(0, i + 0.5); q.lineTo(128, i + 0.5); q.stroke();
+      }
+    };
+    let t;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(128, 128, paintGlass, { name: "cell-wire-glass" });
+    } else {
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = 128;
+      paintGlass(cv.getContext("2d"));
+      t = new THREE.CanvasTexture(cv);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
-    const t = new THREE.CanvasTexture(cv);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.repeat.set(6, 5.6);                                     // ~2.4 cm wire squares on a 1.44 x 1.34 pane
     const m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide });
@@ -1387,7 +1460,9 @@
     const geo = THREE.BufferGeometryUtils.mergeBufferGeometries(GLASS, false);
     for (const g of GLASS) g.dispose();
     GLASS.length = 0;
+    packCellGeo(geo, true);
     const m = new THREE.Mesh(geo, GLASS_MAT);
+    quantCellPos(geo, m);
     m.castShadow = false; m.receiveShadow = false;
     root.add(m);
     return m;
@@ -1472,9 +1547,10 @@
           const leg = new THREE.CylinderGeometry(0.018, 0.022, 0.40, 8);
           leg.translate(a * 0.12, -0.02, b * 0.12); parts.push(leg);
         }
-        const flat = parts.map((g) => g.index ? g.toNonIndexed() : g);
+        const flat = parts.map((g) => { const f = g.index ? g.toNonIndexed() : g; if (f !== g) g.dispose(); return f; });
         st.geometry.dispose();
-        st.geometry = THREE.BufferGeometryUtils.mergeBufferGeometries(flat, false);
+        st.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(flat, false), false);
+        for (let fi = 0; fi < flat.length; fi++) flat[fi].dispose();
         st.castShadow = true;
       }
       useSeat(c.x + 1.15, c.z + 1.00, Math.atan2(-1.15, -1.00), 0.44);
@@ -1922,23 +1998,17 @@
       pushBox(gal, x, y - 0.08, WZ - 0.006, 0.08, 0.12, 0.012);
     }
     // the handrail's collider: a stepped band the rail's own 6 cm thick, on
-    // the flight's north edge (outside the walk lane, never across it). It is
-    // the flight's SIDE: nobody vaults or mantles across it, onto the treads
-    // or off them (a shoved man used to be read as a runner and hauled over)
+    // the flight's north edge (outside the walk lane, never across it)
     for (let i = 0; i < NP; i++) {
       const xa = xB + side * run * (i / NP), xb = xB + side * run * ((i + 1) / NP);
       const y = FY * (i / NP);
-      solid(Math.min(xa, xb), SZ0, Math.max(xa, xb), SZ0 + 0.06, y, y + FY / NP + 1.0).noVault = true;
+      solid(Math.min(xa, xb), SZ0, Math.max(xa, xb), SZ0 + 0.06, y, y + FY / NP + 1.0);
     }
-    // the walk surface + soffit + AI link: the one stair system. `steps: N`
-    // makes the surface the N plates drawn above (tread i over the i-th N-th
-    // of the run, top i * rise): the straight nosing line lay up to a riser
-    // under every plate, so everybody on this flight walked with his feet in
-    // the steel.
+    // the walk surface + soffit + AI link: the one stair system
     if (CBZ.stairs) {
       const f = CBZ.stairs.flight({
         bottom: { x: xB, y: LIFT, z: zc }, top: { x: xT, y: FY + LIFT, z: zc },
-        width: STAIR_W, underside: true, owner: "cellblock", kind: "stair", steps: N,
+        width: STAIR_W, underside: true, owner: "cellblock", kind: "stair",
       });
       if (f) { for (const c of f.cols) mine.push(c); if (f.link) stairLinks.push(f.link); }
     }
@@ -2030,14 +2100,16 @@
       add(roundedBoxGeo(1.10, 0.26, 1.28, 0.10, 0.03), 0xd8d6cc, 0, Y0 + 0.88, 0);                   // the sheets
       add(roundedBoxGeo(0.46, 0.08, 0.34, 0.03, 0.01), 0xaec2cd, 0.22, Y0 + 1.02, -0.2);             // a towel on top
       tub.geometry.dispose();
-      tub.geometry = THREE.BufferGeometryUtils.mergeBufferGeometries(P, false);
+      tub.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(P, false), false);
+      for (let pi = 0; pi < P.length; pi++) P[pi].dispose();
       tub.material = DRESS_MAT;
       const R = [];
       const rim = (g, x, z) => { g = paintGeo(g, 0x8d949b); g.translate(x, -0.04, z); R.push(g); };
       for (const b of [-1, 1]) rim(new THREE.BoxGeometry(2 * HX + 0.04, 0.035, 0.035), 0, b * HZ);
       for (const a of [-1, 1]) rim(new THREE.BoxGeometry(0.035, 0.035, 2 * HZ + 0.04), a * HX, 0);
       lip.geometry.dispose();
-      lip.geometry = THREE.BufferGeometryUtils.mergeBufferGeometries(R, false);
+      lip.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(R, false), false);
+      for (let ri = 0; ri < R.length; ri++) R[ri].dispose();
       lip.material = DRESS_MAT;
     }
     if (CBZ.pushProp) CBZ.pushProp({
@@ -2103,7 +2175,8 @@
       sg.push(g);
     }
     scr.geometry.dispose();
-    scr.geometry = THREE.BufferGeometryUtils.mergeBufferGeometries(sg, false);
+    scr.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(sg, false), false);
+    for (let si = 0; si < sg.length; si++) sg[si].dispose();
     dbox(cx, TOP + 0.012, dz + 0.10, 0.44, 0.02, 0.14, 0x2a2e33);                     // keyboard
     dbox(cx + 0.32, TOP + 0.012, dz + 0.12, 0.06, 0.02, 0.1, 0x2a2e33);               // mouse
     dbox(cx - 1.05, TOP + 0.01, dz + 0.05, 0.42, 0.02, 0.30, 0x2f3d52, 0.12);         // the shift log, open
@@ -2265,8 +2338,10 @@
       g.setAttribute("color", new THREE.BufferAttribute(arr, 3));
       if (g.attributes.uv) g.deleteAttribute("uv");
     }
-    const geo = THREE.BufferGeometryUtils.mergeBufferGeometries(parts, false);
+    const geo = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(parts, false), false);
+    for (let pi = 0; pi < parts.length; pi++) parts[pi].dispose();
     const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    quantCellPos(geo, m);
     m.receiveShadow = true;
     root.add(m);
     addBox(cx, 3.1, cz, depth - 0.3, 0.14, len - 0.4, C_PART_D, { cast: false });       // low soffit
@@ -2415,6 +2490,28 @@
   function handLatched(c) {
     return !!(CBZ.prisonDoorLatched && CBZ.prisonDoorLatched("prison-cell-" + c.i));
   }
+  function setCellDoorCol(c, on) {
+    if (!c || !c.doorCol) return;
+    c.doorCol.door = true;
+    if (on) {
+      if (c._doorColIn) return;
+      if (CBZ.colliderAdd) CBZ.colliderAdd(c.doorCol);
+      else {
+        const arr = CBZ.colliders || (CBZ.colliders = []);
+        if (arr.indexOf(c.doorCol) < 0) { arr.push(c.doorCol); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      }
+      c._doorColIn = true;
+    } else {
+      if (!c._doorColIn) return;
+      if (CBZ.colliderRemove) CBZ.colliderRemove(c.doorCol);
+      else {
+        const arr = CBZ.colliders || [];
+        const k = arr.indexOf(c.doorCol);
+        if (k >= 0) { arr.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      }
+      c._doorColIn = false;
+    }
+  }
   function setDoor(which, locked, byKey) {
     const c = typeof which === "number" ? cells[which] : which;
     if (!c || !c.doorCol) return false;
@@ -2425,14 +2522,10 @@
     // "all doors can be opened with a key")
     if (!locked && c.tier && !byKey) return false;
     if (!locked && handLatched(c)) return false;
-    const arr = CBZ.colliders || (CBZ.colliders = []);
-    const i = arr.indexOf(c.doorCol);
-    if (locked && i < 0) arr.push(c.doorCol);
-    else if (!locked && i >= 0) arr.splice(i, 1);
+    setCellDoorCol(c, !!locked);
     const moved = c.locked !== !!locked;
     c.locked = !!locked;
     c.slideT = locked ? 0 : 1;                 // 0 = shut, 1 = pocketed
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     // THE LEAF IS THE THING THAT MAKES THE NOISE, so it is voiced HERE, from
     // the moving hardware at the door's own coordinates — never at whatever
     // state change asked for it (tools/test-sound-source-contracts.mjs holds
@@ -2533,9 +2626,7 @@
             c.bars.visible = false;
             setDoor(c, false, true);
             c.blown = true;
-            const arr = CBZ.colliders || [];
-            const k = arr.indexOf(c.doorCol);
-            if (k >= 0) { arr.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+            setCellDoorCol(c, false);
             c.locked = false;
           },
         });
@@ -2636,6 +2727,11 @@
      his spot is the seat the SIT_PHYS_V1 ratchet measures (cellblockAudit's
      seatDrift), and it must stay exactly on the rig. */
   function paceBox(c, forBunk) {
+    if (forBunk) {
+      if (c._paceBoxBunk) return c._paceBoxBunk;
+    } else if (c._paceBox) {
+      return c._paceBox;
+    }
     let x0 = c.x - c.hx + 0.62, x1 = c.x + c.hx - 0.62;
     const z0 = c.z - c.hz + 0.62, z1 = c.z + c.hz - 0.62;
     // THE PACING LANE STOPS AT THE BED. Taken off the rig's own footprint, so
@@ -2646,7 +2742,10 @@
       else x1 = Math.min(x1, c.bunk.x - wide);
       if (x1 < x0) x1 = x0 = (x0 + x1) / 2;      // a cell too narrow to pace
     }
-    return { x0: x0, x1: x1, z0: z0, z1: z1 };
+    const box = { x0: x0, x1: x1, z0: z0, z1: z1 };
+    if (forBunk) c._paceBoxBunk = box;
+    else c._paceBox = box;
+    return box;
   }
   function clampInto(b, v) {
     if (v.x < b.x0) v.x = b.x0; else if (v.x > b.x1) v.x = b.x1;
@@ -2858,7 +2957,9 @@
   function inBox(b, p, pad) {
     return p.x >= b.x0 - pad && p.x <= b.x1 + pad && p.z >= b.z0 - pad && p.z <= b.z1 + pad;
   }
-  function cellBox(c) { return { x0: c.x - c.hx, x1: c.x + c.hx, z0: c.z - c.hz, z1: c.z + c.hz }; }
+  function cellBox(c) {
+    return c._cellBox || (c._cellBox = { x0: c.x - c.hx, x1: c.x + c.hx, z0: c.z - c.hz, z1: c.z + c.hz });
+  }
   // "is the cell holding this man right now" — shut leaf, and he is behind it.
   // A man locked OUT of his cell is not held: he is a straggler for the
   // schedule and prisonrest to deal with, the same as any other inmate.

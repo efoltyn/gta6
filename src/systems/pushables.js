@@ -406,9 +406,8 @@
     // around the camera). The sphere is kept current (poolBounds), so ask it.
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
-    // a phone draws loose furniture only near it (core/instcull.js drawDist):
-    // a room of chairs inside a tower across the street is pixels behind glass
-    if (window.CBZ && window.CBZ.isMobileDevice) m.userData.drawDist = 60;
+    // loose indoor furniture is sub-pixel past 60 m on phones / 120 m on desktops
+    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 60 : 120;
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;

@@ -763,6 +763,17 @@
     // (a ?cfg_MOUNT_MESH_DENSITY= override arrives as a string and is kept)
     if (CBZ.CONFIG._mountDensityDefault && CBZ.CONFIG.MOUNT_MESH_DENSITY === 1.45) CBZ.CONFIG.MOUNT_MESH_DENSITY = 0.85;
   }
+  /* THE PHONE POPULATION POOL (Gang City on a phone; ?cfg_PHONE_POP_POOL=0 is
+     the persistent population and full-rate world as before). The ambient
+     street (city/peds.js) and the moving traffic (city/vehicles.js,
+     city/traffic.js) are fixed pools round the player, recycled where the
+     camera cannot see; only people who matter persist; the work nobody near
+     can see runs at a lower rate or only inside the drawn range. Read live by
+     CBZ.phonePool(): a phone, in Gang City, with the switch on. */
+  if (CBZ.CONFIG.PHONE_POP_POOL == null) CBZ.CONFIG.PHONE_POP_POOL = CBZ.deviceClass === "phone";
+  CBZ.phonePool = function () {
+    return CBZ.CONFIG.PHONE_POP_POOL !== false && CBZ.deviceClass === "phone" && !!CBZ.game && CBZ.game.mode === "city";
+  };
   // ---- PERF LEVERS (owner-facing, feel-testable via URL) ----------------------
   // Round-3 teardown (tools/perf-ab/LOG.md) named the three biggest costs and
   // gave each its own reversible switch so the owner can flip it and PLAY the

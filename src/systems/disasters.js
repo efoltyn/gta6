@@ -2010,7 +2010,7 @@
      rides the same object. Everything the audit and the regression read
      (st.waveWall, st.waveBasePos, st.waveCols/Rows) is re-exported from it. */
   function tsuBuildWave(ctx) {
-    const st = ctx.st, H = st.H, W = ctx.R * 2.7;
+    const st = ctx.st, H = st.H, W = ctx.R * 3.4;
     const h = CBZ.tsuFaceBuild({ width: W, height: H, rnd: rnd });
     h.group.rotation.y = Math.atan2(st.dx, st.dz);
     root().add(h.group);
@@ -2187,12 +2187,28 @@
      file's own ledger. The point is the middle of the wetted face. */
   function tsuHitBuilding(b, load, ctx, o) {
     o = o || {};
+    const isRefuge = (b.h || 0) >= TSU_LIGHT_H;
+    // CONCRETE REFUGE INVARIANT: tall towers shatter glass & scar at street
+    // level but MUST NEVER cross the condemnation threshold (1.0), so rooftops
+    // remain reliable vertical evacuation refuges! Light wood frames (< 12 m)
+    // take full fractional damage and actually collapse into the torrent.
+    let amt = load;
+    if (isRefuge) {
+      const cur = b._tsuFrac || 0;
+      const room = Math.max(0, 0.82 - cur);
+      amt = Math.min(amt, room);
+      if (amt <= 0.001) return;
+      b._tsuFrac = cur + amt;
+      if (cur < 0.25 && b._tsuFrac >= 0.25 && CBZ.shatterGlass) {
+        try { CBZ.shatterGlass(b.x, b.z, Math.max(b.w || 6, b.d || 6) * 0.95); } catch (e) {}
+      }
+    }
     if (CBZ.collapse && typeof CBZ.collapse.damage === "function") {
       try {
-        CBZ.collapse.damage(b, { x: o.x != null ? o.x : b.x, y: o.y != null ? o.y : (b.gy || 0) + 1, z: o.z != null ? o.z : b.z },
-          Math.max(b.w || 4, b.d || 4) * 0.6, load, { x: o.dirx || 0, y: 0, z: o.dirz || 0 });
+        CBZ.collapse.damage(b, { x: o.x != null ? o.x : b.x, y: o.y != null ? o.y : (b.gy || 0) + 1.5, z: o.z != null ? o.z : b.z },
+          Math.max(b.w || 4, b.d || 4) * 0.65, amt, { x: o.dirx || 0, y: 0, z: o.dirz || 0 }, { frac: true });
       } catch (e) {}
-    } else structureHit(b, load, ctx, { kind: "kinetic", dirx: o.dirx || 0, dirz: o.dirz || 0 });
+    } else structureHit(b, amt, ctx, { kind: "kinetic", dirx: o.dirx || 0, dirz: o.dirz || 0 });
     if (b.fallen && ctx.st.run) ctx.st.run.setFallen(b);
   }
 
@@ -2449,19 +2465,22 @@
     const kids = b.group.children, picks = [];
     for (let i = 0; i < kids.length && picks.length < 6; i++) {
       const m = kids[i];
-      if (!m || !m.isMesh || !m.geometry || !m.geometry.parameters) continue;
-      const p = m.geometry.parameters;
-      if (p.width == null || p.height == null || p.depth == null) continue;   // walls and slabs are boxes
+      if (!m || !m.isMesh || !m.geometry) continue;
+      const bb = m.userData && m.userData.bakedBox;
+      const p = bb ? { width: bb.w, height: bb.h, depth: bb.d } : m.geometry.parameters;
+      if (!p || p.width == null || p.height == null || p.depth == null) continue;   // walls and slabs are boxes
       if (m.material && m.material.transparent) continue;                     // glass shatters; it does not float
       const dims = [p.width, p.height, p.depth].sort(function (q, w) { return q - w; });
       if (dims[1] < 1.1 || dims[2] < 2.2) continue;
       picks.push(m);
     }
     for (let i = 0; i < picks.length; i++) {
-      const p = picks[i].geometry.parameters;
+      const m = picks[i];
+      if (m.userData && m.userData.restoreBakedBox) { try { m.userData.restoreBakedBox(); } catch (e) {} }
+      const p = m.geometry.parameters;
       const thin = Math.min(p.width, p.height, p.depth) <= 0.45;
       // a body in the shared debris sim, carried by the water as a force
-      (field.takePiece || field.takeWorld)(picks[i], thin ? "panel" : "rubble");
+      (field.takePiece || field.takeWorld)(m, thin ? "panel" : "rubble");
     }
   }
 
@@ -2533,7 +2552,14 @@
     const blocks = F.blocks;
     for (let i = 0; i < blocks.length; i++) {
       const B = blocks[i], b = B.ref;
-      if (!b || b.fallen || B.fallen) continue;
+      if (!b) continue;
+      // collapse.play() sets b.fallen asynchronously in onGround: sync the run-up grid as soon as it lands
+      if (b.fallen) {
+        if (!B.fallen) F.setFallen(b);
+        if (field && !b._tsuTorn) tsuTearWalls(field, b);
+        continue;
+      }
+      if (B.fallen) continue;
       const h = B.hNow || 0, hv2 = B.hv2Now || 0;
       if (h < 0.8) continue;
       // one blow per surge peak: re-armed when the load has risen 30% past
@@ -2547,10 +2573,11 @@
       if (ul > 0.1) { ux = rs.u / ul; uz = rs.v / ul; } else { ux = st.dx; uz = st.dz; }
       const at = { x: b.x - ux * (b.w || 8) * 0.5, y: (b.gy || 0) + h * 0.5, z: b.z - uz * (b.d || 8) * 0.5, dirx: ux, dirz: uz };
       if (b.h < TSU_LIGHT_H) {
-        // a frame house goes when the water is deep and moving: ~2 m at 3 m/s
-        const k = Math.max(0, Math.min(1.4, (load - 14) / 26));
+        // exposed light wood-frame houses in deep fast flow (~2 m+ bore) get swept off
+        // their foundations while sheltered/higher houses survive scarred
+        const k = Math.max(0, Math.min(1.4, (load - 13) / 26));
         if (k <= 0) continue;
-        tsuHitBuilding(b, 0.45 + 0.85 * k, ctx, at);
+        tsuHitBuilding(b, 0.50 + 0.85 * k, ctx, at);
         if (field && b.fallen) tsuTearWalls(field, b);
       } else {
         const room = Math.max(0, TSU_CONCRETE_CAP - (b._dmg || 0));
@@ -2806,11 +2833,10 @@
          clock, the flood phase and the drain cannot tell the difference. */
       st.broke = false; st.stallT = 0; st.crashT = -1; st.frontV = st.speed;
       if (CBZ.CONFIG.TSU_SHOAL_V2 !== false) {
-        /* THE STAND IS A BEAT, NOT A PAUSE. At 1.25 s the wall came to a
-           genuine halt at the seawall and you could watch it not move; the
-           held breath and the crash still land at 0.45 s, and the wave reads
-           as standing up rather than as stopped. */
-        st.stallSecs = TSU_FAST() ? 0.45 : 1.25;
+        /* THE STAND IS A BEAT, NOT A PAUSE. 0.72 s holds the looming peak
+           over the beach long enough to feel the towering curling wall stand
+           at crawl speed before the lip violently collapses into the crash. */
+        st.stallSecs = TSU_FAST() ? 0.72 : 1.25;
         let unit = 0;
         for (let s0 = -(R + 52); s0 < R + 52; s0 += 0.5) unit += 0.5 / tsuVRel(ctx, s0);
         st.speedK = unit / Math.max(2, sweepSecs - st.stallSecs);
@@ -2864,9 +2890,28 @@
          the wall in front of it went the colour of the fog: the storyboard's
          sea shots were a brown murk with no wave in them. The colour stays;
          the haze starts past the bay and closes well past the island. */
-      ctx.env.fog = 0x2b2826; ctx.env.fogNear = 180; ctx.env.fogFar = 1500;
-      ctx.env.sunInt = 0.47; ctx.env.sunColor = 0xd6cec2;
-      ctx.env.hemiInt = 0.70; ctx.env.hemiColor = 0x7a736c;
+      /* PROGRESSIVE COASTAL-STORM ATMOSPHERE ARC:
+         Open-sea approach stays bright, dramatic coastal storm-blue so the
+         towering ocean wall glows deep sapphire & emerald-turquoise with bright
+         sunlit spray. As the wave shoals, stands and crashes into town, the sky
+         deepens into brooding high-contrast storm-slate (never dead muddy brown
+         murk!) so the charcoal-black torrent, crisp white foam and specular
+         water reflections POP in every frame. */
+      const mood = st.phase === "sweep"
+        ? Math.max(0, Math.min(1, ((st.shoal || 0) - 0.15) / 0.85))
+        : 1;
+      const lerpC = (a, b, t) => {
+        const ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255;
+        const br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        return ((Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t));
+      };
+      ctx.env.fog = lerpC(0x526576, 0x323b45, mood);
+      ctx.env.fogNear = Math.round(280 - 20 * mood);
+      ctx.env.fogFar = Math.round(1850 - 200 * mood);
+      ctx.env.sunInt = 0.88 - 0.22 * mood;
+      ctx.env.sunColor = lerpC(0xfff4e4, 0xe4e8ec, mood);
+      ctx.env.hemiInt = 0.84 - 0.08 * mood;
+      ctx.env.hemiColor = lerpC(0x9ab0c4, 0x848f9a, mood);
       if (st.phase === "sweep") {
         if (CBZ.CONFIG.TSU_SHOAL_V2 !== false && st.speedK) {
           /* ---- SLOWEST AT ITS TALLEST, THEN THE CRASH ---------------------
@@ -3005,7 +3050,7 @@
              folds the overhang away — a collapsing mass, not a curl. */
           const crashDip = st.broke ? (1 - 0.26 * Math.exp(-Math.max(0, st.crashT) * 1.15)) : 1;
           const crashCurl = st.broke ? Math.max(0.3, 1 - Math.max(0, st.crashT) * 1.1) : 1;
-          const hs = (0.40 + 0.74 * Math.pow(shoal, 1.7)) * spent * crashDip;
+          const hs = (0.44 + 0.80 * Math.pow(shoal, 1.55)) * spent * crashDip;
           /* THE FACE STANDS ON THE WATER IN FRONT OF IT, not on the flood
              behind it: its foot is the drained reef / the dry street, and it
              is as tall as the step it is carrying plus the breaking crest
@@ -3030,17 +3075,17 @@
             fade = 1 - k * k;
             faceS = st.crashS; st.faceY = st.crashY; st.faceH = st.crashH * (1 - 0.55 * k);
             if (st.wave) st.wave.visible = fade > 0.01;
-            if (CBZ.tsuWhite) CBZ.tsuWhite.seaFront({ cx: ctx.cx, cz: ctx.cz, dx: st.dx, dz: st.dz, s: st.frontS, half: ctx.R * 1.35, v: st.frontV });
+            if (CBZ.tsuWhite) CBZ.tsuWhite.seaFront({ cx: ctx.cx, cz: ctx.cz, dx: st.dx, dz: st.dz, s: st.frontS, half: ctx.R * 1.45, v: st.frontV });
           }
           CBZ.tsuFaceUpdate(st.face, {
             fade: fade,
             t: CBZ.waterClock ? CBZ.waterClock() : CBZ.now * 0.001, dt: dt,
             height: st.faceH, turbid: turbid,
-            // a spent surge does not overhang: the curl goes with the height
-            curl: (0.22 + 1.35 * shoal) * (1 - turbid * 0.62) * Math.max(0.22, spent) * crashCurl,
+            // deep plunging curl building cleanly through open-sea approach to peak stand
+            curl: (0.42 + 1.28 * Math.pow(shoal, 0.85)) * (1 - turbid * 0.42) * Math.max(0.22, spent) * crashCurl,
             foam: st.foamGain,
             // the crash tears the whole crest into the air for a beat
-            spray: st.broke && st.crashT < 0.9 ? 1.9 - st.crashT : 1,
+            spray: st.broke && st.crashT < 0.9 ? 1.75 - st.crashT : 1,
             x: ctx.cx + st.dx * faceS, y: st.faceY + Math.sin(CBZ.now * 0.005) * 0.4,
             z: ctx.cz + st.dz * faceS, seaY: st.broke ? st.faceY + 1.2 : aheadY,
             dirX: st.dx, dirZ: st.dz,
@@ -3089,10 +3134,10 @@
         st.level = CBZ.survSeaMeanY ? CBZ.survSeaMeanY() : st.floodSurge;
         st.sediment = 0.95;
         tsuPublish(ctx, 1.6);
-        // the standing flood: the haze thickens a little and warms a little
-        // more (the town is in the water now), but the light comes back up —
-        // this is the beat the player has to read roofs and routes across.
-        ctx.env.fog = 0x302d2a; ctx.env.fogNear = 150; ctx.env.fogFar = 1250; ctx.env.sunInt = 0.54; ctx.env.hemiInt = 0.76; ctx.env.hemiColor = 0x857d74;
+        // the standing flood & undertow: brooding silver-slate overcast with crisp
+        // sky reflection so the rushing dark torrent glistens and roofs read clearly
+        ctx.env.fog = 0x43484d; ctx.env.fogNear = 190; ctx.env.fogFar = 1450; ctx.env.sunInt = 0.68; ctx.env.hemiInt = 0.78; ctx.env.hemiColor = 0x8e959c;
+        if (st.run) tsuSmash(ctx);
         floodActors(dt, ctx, 1.6, "drowned in the flood", st.dx, st.dz);
         tsuCarHandoff(ctx);
         tsuFlotsam(dt, ctx, 1.6);
@@ -3352,6 +3397,33 @@
   }
   let nukeFxRuns = 0;
   const volScars = [];           // set lahar + ash blanket: they OUTLIVE the eruption
+  const MAX_VOL_SCARS = CBZ.isMobileDevice ? 1 : 2; // concurrent resident eruption scar sets (1 mobile, 2 desktop)
+  let volScarGen = 0;
+  function pushVolScars(list) {
+    if (!list || !list.length) return;
+    const gen = ++volScarGen;
+    for (let i = 0; i < list.length; i++) {
+      const sc = list[i];
+      if (!sc) continue;
+      if (sc.done) { try { sc.dispose(); } catch (e) {} continue; }
+      sc._erGen = gen;
+      volScars.push(sc);
+    }
+    const gens = [];
+    for (let i = 0; i < volScars.length; i++) {
+      const g = volScars[i] && volScars[i]._erGen;
+      if (g != null && gens.indexOf(g) < 0) gens.push(g);
+    }
+    while (gens.length > MAX_VOL_SCARS) {
+      const dropGen = gens.shift();
+      for (let i = volScars.length - 1; i >= 0; i--) {
+        if (volScars[i] && volScars[i]._erGen === dropGen) {
+          try { volScars[i].dispose(); } catch (e) {}
+          volScars.splice(i, 1);
+        }
+      }
+    }
+  }
 
   /* ---- THE LENS THE FINALE NEEDS -----------------------------------------
      WHY THE ARENA NUKE READ AS "orange geometric fake smoke", and it was
@@ -3720,7 +3792,7 @@
   function endEruption(ctx) {
     if (!ctx.st.erupting) {
       // a warning that never reached the blast still owns its steam
-      if (ctx.st.er) { const s0 = ctx.st.er.end(); for (let i = 0; i < s0.length; i++) volScars.push(s0[i]); ctx.st.er = null; }
+      if (ctx.st.er) { pushVolScars(ctx.st.er.end()); ctx.st.er = null; }
       return;
     }
     if (volAliveAtStart >= 0) {
@@ -3735,15 +3807,10 @@
          and the ash stay and erode, the bombs cool in their craters, and the
          sky — the column dispersing, the umbrella drifting off downwind —
          reports done when there is nothing left of it. */
-      const scars = E.end();
-      for (let i = 0; i < scars.length; i++) volScars.push(scars[i]);
+      pushVolScars(E.end());
       ctx.st.lastEr = E;
       ctx.st.er = null;
     }
-    /* A SCAR IS A MEMORY, NOT A LEAK: two eruptions can happen in one match
-       (the volcano and the earthquake's surprise one) and each leaves five
-       (lava, lahar, ash, bombs, sky — the sky retires itself). Ten holds both. */
-    while (volScars.length > 10) { const old = volScars.shift(); try { old.dispose(); } catch (e) {} }
     ctx.st.erWindX = ctx.st.erWindZ = null;
     ctx.st.erupting = false;
   }
@@ -3804,7 +3871,7 @@
               }
             } else sc.update(sc && sc.kind === "sky" ? skyDt : dt, null);
             // the sky retires itself once the column and the deck are gone
-            if (sc && sc.done) { sc.dispose(); volScars.splice(i, 1); i--; }
+            if (sc && sc.done) { try { sc.dispose(); } catch (e2) {} volScars.splice(i, 1); i--; }
           } catch (e) {}
         }
       }

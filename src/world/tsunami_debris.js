@@ -369,7 +369,13 @@
       const py = it.yaw;
       if (it.kind === "log") { px = (it.sx >= 0 ? 1 : -1) * HALF_PI; pz = 0; }
       else if (c.upright) px = 0;
-      else { px = snapQ(px); pz = snapQ(pz); }
+      else if (it.kind === "car") {
+        // Real stranded tsunami cars settle flat on their roof (upside-down) or
+        // on their wheels — never awkwardly balanced vertically on a side door!
+        const flipped = Math.cos(pz) < 0.25 || Math.cos(px) < 0.25;
+        pz = flipped ? Math.PI : 0;
+        px = (it.sx >= 0 ? 1 : -1) * 0.06;
+      } else { px = snapQ(px); pz = snapQ(pz); }
       _re.set(px, py, pz, it.obj.rotation.order || "XYZ");
       const q = new THREE.Quaternion().setFromEuler(_re);
       return { q: q, px: px, py: py, pz: pz, base: -lowAt(it, q) };
@@ -770,10 +776,10 @@
           root.add(m); churnMeshes.push(m);
           return m;
         };
-        const nB = opts.nBoards != null ? opts.nBoards : 14;
-        const nP = opts.nPallets != null ? opts.nPallets : 7;
-        const nR = opts.nRoofs != null ? opts.nRoofs : 3;
-        const nK = opts.nContainers != null ? opts.nContainers : 3;
+        const nB = opts.nBoards != null ? opts.nBoards : 22;
+        const nP = opts.nPallets != null ? opts.nPallets : 10;
+        const nR = opts.nRoofs != null ? opts.nRoofs : 5;
+        const nK = opts.nContainers != null ? opts.nContainers : 5;
         const mB = batch(K.board, nB, BOARD_TINTS), mP = batch(K.pallet, nP, PALLET_TINTS), mR = batch(K.roof, nR, ROOF_TINTS);
         const mK = batch(K.container, nK, CONTAINER_TINTS);
         for (let i = 0; i < nB; i++) place(new THREE.Object3D(), "panel", { mesh: mB, i: i });

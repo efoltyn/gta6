@@ -157,7 +157,18 @@
     k.box(loanX, TOP - 0.03, zc, TW + 0.05, 0.06, 0.06, STEEL, "metal");                    // top rail
     const bars = Math.max(5, Math.round(TW / 0.11));
     for (let i = 1; i < bars; i++) k.cyl(loanX - TW / 2 + (TW * i) / bars, (lr + TOP - 0.06) / 2, zc + 0.012, 0.009, 0.009, TOP - 0.06 - lr, STEEL, "metal", 0, 0, 0, 8);
-    k.box(loanX, (lr + TOP - 0.06) / 2, zc - 0.022, TW - 0.05, TOP - 0.06 - lr - 0.02, 0.01, 0, "glass");
+    if (CBZ.addBreakableGlass && S.kind === "city") {
+      const cy = (lr + TOP - 0.06) / 2, ch = TOP - 0.06 - lr - 0.02;
+      const ca = Math.cos(S.yawC), sa = Math.sin(S.yawC);
+      const wx = C.x + loanX * ca + (zc - 0.022) * sa;
+      const wz = C.z - loanX * sa + (zc - 0.022) * ca;
+      CBZ.addBreakableGlass(group, {
+        world: true, x: wx, y: cy, z: wz,
+        w: TW - 0.05, h: ch, d: 0.03, yaw: S.yawC, solid: false, view: true,
+      });
+    } else {
+      k.box(loanX, (lr + TOP - 0.06) / 2, zc - 0.022, TW - 0.05, TOP - 0.06 - lr - 0.02, 0.01, 0, "glass");
+    }
     k.cyl(loanX, FY + 1.52, zc + 0.024, 0.05, 0.05, 0.012, 0xa7abb0, "metal", Math.PI / 2, 0, 0, 20);   // speak-through grille
     k.cyl(loanX, FY + 1.52, zc + 0.026, 0.042, 0.042, 0.012, 0x2a2d31, "metal", Math.PI / 2, 0, 0, 20);
     k.box(loanX, top + 0.006, zc + 0.02, 0.34, 0.012, 0.42, 0xc0c5ca, "metal");             // stainless deal tray

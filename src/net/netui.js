@@ -105,7 +105,15 @@
   //    seconds for as long as the title screen was open. That is the console
   //    spam. One failure now stops the poll; nothing else about multiplayer
   //    changes, because a build with no server has no lobby to show either way.
-  let probeDead = false;
+  const _loc = typeof location !== "undefined" ? location : null;
+  const _host = (_loc && _loc.hostname) || "";
+  const _search = (_loc && _loc.search) || "";
+  const _wantMp = /[?&](mp|room|server|net)=/i.test(_search) || !!window.CBZ_MP_SERVER;
+  const _staticHost = !_loc || _loc.protocol === "file:" ||
+    /(?:^|\.)(?:github\.io|gitlab\.io|netlify\.app|vercel\.app|pages\.dev)$/i.test(_host) ||
+    !!CBZ.START_MODE ||
+    (!_wantMp && /[?&]mode=/i.test(_search));
+  let probeDead = _staticHost;
   function poll() {
     if (probeDead) return;
     fetch("api/info").then(function (r) {
@@ -117,7 +125,7 @@
       if (g.state === "title" && !net.active) { renderPanel(); panel.style.display = "block"; }
     }).catch(function () { probeDead = true; });
   }
-  poll();
+  if (!probeDead && g.state === "title") poll();
   setInterval(function () {
     if (net.active) { panel.style.display = "none"; return; }
     if (g.state === "title") poll(); else panel.style.display = "none";

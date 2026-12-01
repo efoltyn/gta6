@@ -942,6 +942,82 @@
   };
   PAINT.inmate_cap = PAINT.inmate;
 
+  // Shared ribbed tank / A-shirt ("wife beater") painter. Uses fp: 2 (body-width
+  // projection on both front and back) so the straps run straight over the
+  // shoulders instead of pinching into a halter top on the trapezius rings.
+  // Fabric + ribbing + shade() are painted FIRST; bare-skin neck/armhole cutouts
+  // are painted LAST in exact unmodified hx(skin) so skin matches the bare arms
+  // and neck with zero rib bleed or shade mismatch.
+  function paintRibbedTank(T, white, skin, yBot) {
+    const wc = hx(white), sk = hx(skin);
+    const rib = tone(white, -0.075), ribHi = tone(white, 0.045);
+    const trim = tone(white, -0.15), fold = tone(white, -0.10);
+    const yb = yBot != null ? yBot : 1.0;
+
+    // 1. White ribbed cotton ground
+    T.fill(wc);
+    // Fine vertical 2x2 knit ribbing on fabric only
+    for (const col of ["front", "back", "side"]) {
+      for (let x = 0.04; x < 0.98; x += 0.055) {
+        T.rect(col, x, 0, 0.016, yb, rib);
+        T.rect(col, x + 0.022, 0, 0.012, yb, ribHi);
+      }
+    }
+    // Subtle natural side/contour shading on the fabric
+    T.rect("front", 0, 0.30, 0.08, yb - 0.30, fold);
+    T.rect("front", 0.92, 0.30, 0.08, yb - 0.30, fold);
+    T.rect("back", 0, 0.30, 0.08, yb - 0.30, fold);
+    T.rect("back", 0.92, 0.30, 0.08, yb - 0.30, fold);
+    T.shade();
+
+    // 2. Smooth U-neck & curved athletic armhole curves (with 2px ribbed binding trim)
+    const frontNeck = [
+      [0.29, 0], [0.71, 0],
+      [0.70, 0.07], [0.67, 0.14], [0.62, 0.20], [0.56, 0.235],
+      [0.50, 0.245],
+      [0.44, 0.235], [0.38, 0.20], [0.33, 0.14], [0.30, 0.07],
+    ];
+    const backNeck = [
+      [0.30, 0], [0.70, 0],
+      [0.69, 0.06], [0.65, 0.12], [0.58, 0.16],
+      [0.50, 0.175],
+      [0.42, 0.16], [0.35, 0.12], [0.31, 0.06],
+    ];
+    const frontArmL = [[0, 0], [0.16, 0], [0.15, 0.09], [0.12, 0.18], [0.06, 0.26], [0, 0.31]];
+    const frontArmR = frontArmL.map((p) => [1 - p[0], p[1]]);
+    const backArmL  = [[0, 0], [0.19, 0], [0.18, 0.10], [0.15, 0.20], [0.07, 0.28], [0, 0.33]];
+    const backArmR  = backArmL.map((p) => [1 - p[0], p[1]]);
+
+    // Expand polygons slightly outward for the stitched ribbed binding trim
+    const padNeck = (pts, dx, dy) => pts.map((p) => [
+      p[0] < 0.5 ? Math.max(0, p[0] - dx) : (p[0] > 0.5 ? Math.min(1, p[0] + dx) : p[0]),
+      p[1] > 0 ? p[1] + dy : 0,
+    ]);
+    const padArm = (pts, sign, dx, dy) => pts.map((p) => [
+      p[0] === 0 || p[0] === 1 ? p[0] : Math.max(0, Math.min(1, p[0] + sign * dx)),
+      p[1] > 0 ? p[1] + dy : 0,
+    ]);
+
+    // Draw ribbed binding trim first
+    T.poly("front", padNeck(frontNeck, 0.022, 0.022), trim);
+    T.poly("back",  padNeck(backNeck,  0.022, 0.020), trim);
+    T.poly("front", padArm(frontArmL, +1, 0.020, 0.020), trim);
+    T.poly("front", padArm(frontArmR, -1, 0.020, 0.020), trim);
+    T.poly("back",  padArm(backArmL,  +1, 0.020, 0.020), trim);
+    T.poly("back",  padArm(backArmR,  -1, 0.020, 0.020), trim);
+    T.poly("side", [[0, 0], [1, 0], [1, 0.33], [0.75, 0.36], [0.25, 0.36], [0, 0.33]], trim);
+
+    // 3. Bare skin cutouts in exact unmodified wearer skin tone
+    T.rect("cap", 0, 0, 1, 1, sk);
+    T.poly("front", frontNeck, sk);
+    T.poly("back",  backNeck,  sk);
+    T.poly("front", frontArmL, sk);
+    T.poly("front", frontArmR, sk);
+    T.poly("back",  backArmL,  sk);
+    T.poly("back",  backArmR,  sk);
+    T.poly("side", [[0, 0], [1, 0], [1, 0.31], [0.75, 0.34], [0.25, 0.34], [0, 0.31]], sk);
+  }
+
   // THE JUMPSUIT TIED AT THE WAIST. The way half a real yard wears the issue
   // coverall: top peeled off, sleeves knotted round the waist, a ribbed tank
   // under it — and BARE ARMS, which is the only place arm ink is ever seen.
@@ -950,41 +1026,25 @@
   // Below the knot it IS the coverall (jumpsuit): same seat, same legs.
   PAINT.inmate_tank = function (P, c) {
     const orange = (c && c.legs != null) ? c.legs : 0xf27a1f;
-    const white = 0xe6e3d9, skin = (c && c.skin != null) ? c.skin : 0xcf9a72;
+    const white = 0xeae8e1, skin = (c && c.skin != null) ? c.skin : 0xcf9a72;
     const parts = jumpsuit(P, orange, {});
-    const oc = hx(orange), seam = tone(orange, -0.32), wc = hx(white), sk = hx(skin), rib = tone(white, -0.09);
-    const T = P.T, J = P.J, A = P.A;
-    T.fill(wc);
-    T.poly("front", [[0.30, 0], [0.70, 0], [0.64, 0.12], [0.5, 0.17], [0.36, 0.12]], sk);   // scoop neck
-    T.poly("back", [[0.34, 0], [0.66, 0], [0.5, 0.08]], sk);
-    // deep armholes: the outer shoulder is skin, the straps run over the trapezius
-    for (const col of ["front", "back"]) {
-      T.poly(col, [[0, 0], [0.22, 0], [0.13, 0.17], [0.03, 0.29], [0, 0.3]], sk);
-      T.poly(col, [[1, 0], [0.78, 0], [0.87, 0.17], [0.97, 0.29], [1, 0.3]], sk);
-    }
-    T.rect("side", 0, 0, 1, 0.28, sk);
-    T.poly("side", [[0, 0.28], [1, 0.28], [0.8, 0.32], [0.2, 0.32]], sk);
-    for (const col of ["front", "back", "side"]) for (let x = 0.08; x < 1; x += 0.11) T.rect(col, x, 0.18, 0.014, 0.52, rib);
-    // the peeled-down top bunched round the waist, the sleeves knotted in front
-    hemBand(T, oc, 0.70, 0.30);
-    hemBand(T, seam, 0.70, 0.012);
-    hemBand(T, tone(orange, -0.14), 0.75, 0.01);
-    T.poly("front", [[0.40, 0.69], [0.60, 0.69], [0.57, 0.82], [0.43, 0.82]], tone(orange, 0.10));   // the knot
-    T.rect("front", 0.495, 0.69, 0.01, 0.13, seam);
-    T.shade();
-    // the two sleeve tails hang from the knot down the front of the seat
-    J.poly("front", [[0.42, 0], [0.50, 0], [0.44, 0.64], [0.33, 0.58]], tone(orange, -0.10));
-    J.poly("front", [[0.50, 0], [0.58, 0], [0.67, 0.56], [0.56, 0.62]], tone(orange, 0.06));
-    J.rect("front", 0.33, 0.56, 0.11, 0.03, seam); J.rect("front", 0.56, 0.58, 0.11, 0.03, seam);   // hemmed cuffs
+    const oc = hx(orange), seam = tone(orange, -0.26), hi = tone(orange, 0.10), fold = tone(orange, -0.14);
+    const sk = hx(skin);
+    const T = P.T, A = P.A;
+    paintRibbedTank(T, white, skin, 0.72);
+    // the peeled-down coverall top gathered cleanly around the waist
+    hemBand(T, oc, 0.72, 0.28);
+    hemBand(T, seam, 0.72, 0.012);
+    hemBand(T, hi, 0.74, 0.025);
+    hemBand(T, fold, 0.79, 0.015);
+    // soft knotted sleeves at front-centre
+    T.poly("front", [[0.38, 0.72], [0.62, 0.72], [0.59, 0.83], [0.41, 0.83]], hi);
+    T.poly("front", [[0.43, 0.73], [0.57, 0.73], [0.55, 0.81], [0.45, 0.81]], oc);
+    T.rect("front", 0.492, 0.72, 0.016, 0.10, seam);
     A.fill(sk);
     A.shade();
-    // BARE ARMS ARE THE WEARER'S OWN (`sleeves: "none"`): applyClothes hangs
-    // flat skin on them, which is where his ink lives (entities/tattoo.js
-    // paints a whole-arm chart at 320 px round the limb; this atlas's arm
-    // row was 64 x 40 px for the entire arm). A tank has no collar: the
-    // collar band is bare neck.
     delete parts.arms;
-    return Object.assign(parts, { yoke: skin, sleeves: "none" });
+    return Object.assign(parts, { yoke: skin, sleeves: "none", fp: 2, bareNeck: 1 });
   };
 
   // the infirmary orderly: a white pull-over scrub tunic over the issue orange
@@ -1585,33 +1645,16 @@
   // architecture allows; outfits.js's flat-fallback path also carries the
   // same tone in colors.arms in case this painter is ever unavailable.
   PAINT.wifebeater = function (P, c) {
-    const white = (c && c.torso != null) ? c.torso : 0xe6e3d9;   // slightly grimy off-white ribbed cotton
-    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72;      // shared-atlas approximation — see note above
-    const T = P.T, A = P.A;
-    const wc = hx(white), sk = hx(skin), rib = tone(white, -0.09), grime = "rgba(40,34,24,0.16)";
-    // A TANK IS STRAPS AND ARMHOLES. On the old box torso a skin top band was
-    // a flat flesh shelf round the neck, so only a neckline was cut. The body
-    // has a real trapezius and armpit now, so the tank is cut where a tank is:
-    // a scoop at the front, a higher one behind, and deep ARMHOLES — the outer
-    // top corners of front and back and the top of the flank — leaving two
-    // straps over the shoulders. The collar band samples the scoop (skin) at
-    // the throat, so its front reads as bare neck too.
-    T.fill(wc);
-    T.poly("front", [[0.34, 0], [0.66, 0], [0.5, 0.24]], sk);
-    T.poly("back", [[0.38, 0], [0.62, 0], [0.5, 0.15]], sk);
-    for (const col of ["front", "back"]) {
-      T.poly(col, [[0, 0], [0.2, 0], [0.13, 0.18], [0, 0.3]], sk);
-      T.poly(col, [[1, 0], [0.8, 0], [0.87, 0.18], [1, 0.3]], sk);
-    }
-    T.poly("side", [[0, 0], [1, 0], [1, 0.26], [0.5, 0.32], [0, 0.26]], sk);
-    // ribbed texture: thin vertical lines through the fabric only
-    for (const col of ["front", "back", "side"]) for (let x = 0.08; x < 1; x += 0.11) T.rect(col, x, 0.32, 0.014, TORSO_ROW.hem - 0.32, rib);
-    T.rect("front", 0.2, 0.5, 0.16, 0.1, grime); T.rect("back", 0.5, 0.55, 0.2, 0.1, grime);   // a couple of grubby smudges
-    hemBand(T, tone(white, -0.18));                                 // hem, above the tuck
-    T.shade();
+    const white = (c && c.torso != null) ? c.torso : 0xeae8e1;   // clean off-white ribbed cotton
+    const skin = (c && c.skin != null) ? c.skin : 0xcf9a72;
+    const T = P.T;
+    paintRibbedTank(T, white, skin, 1.0);
+    // Clean stitched hem above the trouser waistband
+    hemBand(T, tone(white, -0.11), TORSO_ROW.hem, 0.012);
+    hemBand(T, tone(white, -0.05), TORSO_ROW.hem + 0.012, TORSO_ROW.hemH - 0.012);
     // bare arms, full length: the wearer's OWN flat skin (sleeves "none"), so
-    // his ink shows on them (entities/tattoo.js); legs keep the flat sweatpants
-    return { torso: 1, sleeves: "none" };
+    // his ink shows on them; bareNeck hides the raised collar band.
+    return { torso: 1, yoke: skin, sleeves: "none", fp: 2, bareNeck: 1 };
   };
 
   // ---- STREET JACKETS, cut for the shaped body -----------------------------
@@ -3429,10 +3472,10 @@
     return S && S.W > 0 ? 0.8 * (S.W + 0.03 * (S.vs || 1)) : 0;
   }
   const fpPainters = {};
-  function fpPainter(part, band, xr) {
+  function fpPainter(part, band, xr, both) {
     let b0 = band ? band[0] : 0, b1 = band ? band[1] : 1;
     if (!(b0 >= 0) || !(b1 > b0)) { b0 = 0; b1 = 1; }
-    const key = part + "|" + b0.toFixed(3) + "," + b1.toFixed(3) + "|" + xr.toFixed(4);
+    const key = part + "|" + b0.toFixed(3) + "," + b1.toFixed(3) + "|" + xr.toFixed(4) + (both ? "|b" : "");
     let p = fpPainters[key];
     if (p) return p;
     const row = ROWS[part === "jacket" ? "jacket" : part] || ROWS.torso, ry0 = row[0], ry1 = row[1];
@@ -3440,6 +3483,7 @@
       key: "cloth-fp:" + key,
       fn: function (face, u, v, x) {
         if (face === "front" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 + x / (2 * xr)));
+        else if (both && face === "back" && x != null) u = Math.min(0.996, Math.max(0.004, 0.5 - x / (2 * xr)));
         const col = COLS[face] || COLS.side, vv = rowInset(b0 + v * (b1 - b0), ry1 - ry0);
         return [(col[0] + u * (col[1] - col[0])) / W, 1 - (ry1 - vv * (ry1 - ry0)) / H];
       },
@@ -3469,10 +3513,10 @@
   function shaped(mesh) { return !!(mesh && mesh.userData && (mesh.userData.limb || mesh.userData.torsoPart)); }
   // the pelvis wears the top sliver of the leg row (where the skirt starts)
   const HIPS_PAINTER = limbPainter("leg", [0.94, 0.995]);
-  // a one-piece's hips: the leg row just UNDER its top sliver — the cloth the
-  // thigh tops themselves wear (the sliver is the row's lit top edge: on a
-  // jumpsuit it drew a paler band round the hips)
-  const ONEPIECE_HIPS = limbPainter("leg", [0.84, 0.92]);
+  // a one-piece's hips: the neutral mid-band of the leg row where L.shade()
+  // is 0% (sampling 0.84..0.92 hit the +9% top white highlight, making the
+  // pelvis glow paler than both the torso and thighs)
+  const ONEPIECE_HIPS = limbPainter("leg", [0.48, 0.58]);
   /* THE SEAT. A garment that declares `seat` has a real pelvis to paint (a
      one-piece's fly and seat pockets, an apron's skirt over the lap), and the
      leg row's 6% sliver gives the pelvis ~2 texels of height: colour only. A
@@ -3561,10 +3605,10 @@
       mesh.userData._cbzPart = "hips";
     }
   }
-  function limbDressGeom(mesh, part, xr) {
+  function limbDressGeom(mesh, part, xr, both) {
     if (!shaped(mesh) || !CBZ.humanLimbGeometry) return null;
     const band = mesh.userData.clothBand;
-    return CBZ.humanLimbGeometry(mesh, xr > 0 && mesh.userData.torsoPart ? fpPainter(part, band, xr) : limbPainter(part, band));
+    return CBZ.humanLimbGeometry(mesh, xr > 0 && mesh.userData.torsoPart ? fpPainter(part, band, xr, both) : limbPainter(part, band));
   }
 
   // ============================================================
@@ -3572,7 +3616,7 @@
   //  flat geometry+material is saved ONCE per mesh and restored on strip,
   //  so the jail/survival look survives any number of city outfit changes.
   // ============================================================
-  function dress(list, part, m, xr) {
+  function dress(list, part, m, xr, both) {
     if (!list) return;
     if (outfitGuarantee() && !m) return;             // never hand a mesh a material it can't draw
     for (let i = 0; i < list.length; i++) {
@@ -3581,7 +3625,7 @@
       if (!mesh.userData._cbzFlat) mesh.userData._cbzFlat = { g: mesh.geometry, m: mesh.material };
       // split-limb segments carry their own dims + row band (character.js tags);
       // a lofted limb bakes the same row onto its own shape (xr: TAILORING)
-      mesh.geometry = limbDressGeom(mesh, part, xr) || clothGeom(part, mesh.userData.clothDims, mesh.userData.clothBand);
+      mesh.geometry = limbDressGeom(mesh, part, xr, both) || clothGeom(part, mesh.userData.clothDims, mesh.userData.clothBand);
       mesh.material = m;
       mesh.userData._cbzPart = part;                 // "this mesh is wearing painted cloth" (audit read)
     }
@@ -3923,6 +3967,7 @@
         const s = ch.skinSlots;
         restore(s.torso); restore(s.arms); restore(s.legs); restore(s.pelvis);
         restore(s.armsLower); restore(s.legsLower); restore(s.collar);
+        if (s.collar) for (let i = 0; i < s.collar.length; i++) if (s.collar[i]) s.collar[i].visible = true;
         if (ch._jacketMesh) ch._jacketMesh.visible = false;
         sleeveHeads(ch, null);
         if (CBZ.humanSeatBadge && s.badge && s.badge.length) CBZ.humanSeatBadge(ch, 0);   // off the shell, back onto the shirt
@@ -3944,8 +3989,8 @@
     const s = ch.skinSlots;
     dressSkirt(ch, set.parts.hem, set.parts.hem && set.parts.hem.hex != null ? set.parts.hem.hex : set.bodyHex);
     dressHood(ch, set.parts.hood);
-    const xr = set.parts.fp ? tailorXR(ch) : 0;      // TAILORING: front laid out in body units
-    dress(s.torso, "torso", m, xr);
+    const xr = set.parts.fp ? tailorXR(ch) : 0;      // TAILORING: front (and fp===2: back) laid out in body units
+    dress(s.torso, "torso", m, xr, set.parts.fp === 2);
     if (set.parts.arms) { dress(s.arms, "arm", m); dress(s.armsLower, "arm", m); }
     else { restore(s.arms); restore(s.armsLower); if (set.parts.sleeves) flatSleeves(ch, set.parts.sleeves, set.bodyHex); }
     if (set.parts.legs) { dress(s.legs, "leg", m); dress(s.legsLower, "leg", m); }
@@ -4024,9 +4069,16 @@
     // ---- the SHOULDER YOKE wears the garment too (see THE SHOULDER YOKE) ----
     // Dressed LAST so a look with no yoke atlas — or the flag turned off —
     // falls back through the ordinary strip path and outfits.js flat-tints it.
+    // Tank tops / bare-neck looks hide the raised collar band altogether so
+    // the neck flows cleanly into the trapezius without a choker ring.
     let yoked = false;
-    if (yokeOn) yoked = dressYoke(s.collar, (opts && opts.iso) ? isoMat(ch, key + "~yoke", set.yoke.mat) : set.yoke.mat, xr);
-    if (!yoked) restore(s.collar);
+    if (set.parts.bareNeck) {
+      if (s.collar) for (let i = 0; i < s.collar.length; i++) if (s.collar[i]) s.collar[i].visible = false;
+    } else {
+      if (s.collar) for (let i = 0; i < s.collar.length; i++) if (s.collar[i]) s.collar[i].visible = true;
+      if (yokeOn) yoked = dressYoke(s.collar, (opts && opts.iso) ? isoMat(ch, key + "~yoke", set.yoke.mat) : set.yoke.mat, xr);
+      if (!yoked) restore(s.collar);
+    }
     ch._clothesKey = key;
     ch._clothesMat = m;
     if (CBZ.lookTex) CBZ.lookTex.wear(ch, "cloth", "cloth:" + key);

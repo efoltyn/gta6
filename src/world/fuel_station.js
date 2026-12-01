@@ -111,18 +111,19 @@
   function lcg(seed) { let s = seed >>> 0 || 1; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 
   /* The atlas is painted a panel at a time (a generator: the island's sliced
-     upload paints it across slices, core/texfree.js lazyBaked); bakeAtlas()
-     is the same picture in one go. */
-  function bakeAtlas() { const it = bakeAtlasSteps(); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
-  function* bakeAtlasSteps() {
-    const cv = document.createElement("canvas"); cv.width = cv.height = AT;
-    const g = cv.getContext("2d");
-    g.clearRect(0, 0, AT, AT);
-    const rnd = lcg(0x5f1a7);
+     upload paints it across slices, core/texfree.js lazyCanvasTexture);
+     bakeAtlas() is the same picture in one go. On phones, painted directly
+     at 512x512 (1.4 MB vs 5.6 MB mipmapped) with identical normalized UVs. */
+  function* paintAtlasSteps(g, size) {
+    const S = size || AT;
+    const sc = S / AT;
+    g.clearRect(0, 0, S, S);
     const font = function (px, w) { return (w || "bold") + " " + px + "px Helvetica, Arial, sans-serif"; };
     function text(t, x, y, px, col, align, w) {
       g.font = font(px, w); g.fillStyle = col; g.textAlign = align || "center"; g.textBaseline = "middle"; g.fillText(t, x, y);
     }
+    g.save();
+    if (sc !== 1) g.scale(sc, sc);
     // PRICE PANEL: octane rows, red LED prices, the tenth-cent 9
     (function () {
       const [x, y, w, h] = R.price;
@@ -135,7 +136,7 @@
         g.fillStyle = "#e9ecef"; g.fillRect(x + 20, ry + 8, 120, rh - 16);
         text(r[0], x + 80, ry + rh / 2, r[0].length > 3 ? 30 : 54, "#16202c");
         g.fillStyle = "#050505"; g.fillRect(x + 150, ry + 8, w - 170, rh - 16);
-        g.save(); g.shadowColor = "#ff3b1f"; g.shadowBlur = 14;
+        g.save(); g.shadowColor = "#ff3b1f"; g.shadowBlur = 14 * sc;
         text(r[1], x + 150 + (w - 170) * 0.45, ry + rh / 2 + 2, 84, "#ff3a22", "center", "bold");
         text("9", x + w - 40, ry + rh / 2 - 16, 40, "#ff3a22", "center", "bold");
         g.restore();
@@ -184,7 +185,7 @@
     (function () {
       const [x, y, w, h] = R.open;
       g.fillStyle = "#050505"; g.fillRect(x, y, w, h);
-      g.save(); g.shadowColor = "#ff2020"; g.shadowBlur = 18; g.strokeStyle = "#ff5040"; g.lineWidth = 5;
+      g.save(); g.shadowColor = "#ff2020"; g.shadowBlur = 18 * sc; g.strokeStyle = "#ff5040"; g.lineWidth = 5;
       g.strokeRect(x + 14, y + 12, w - 28, h - 24);
       text("OPEN", x + w / 2, y + h / 2 + 2, 52, "#ff6a5a"); g.restore();
     })();
@@ -211,10 +212,14 @@
       gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(0.5, "rgba(255,255,255,0.18)"); gr.addColorStop(0.56, "rgba(255,255,255,0)");
       g.fillStyle = gr; g.fillRect(x, y, w, h);
     })();
+    g.fillStyle = "#ffffff"; g.fillRect(R.white[0], R.white[1], R.white[2], R.white[3]);
+    g.restore();
     yield 0;
-    // STAINS (alpha) and WHITE paint
+    // STAINS (alpha — putImageData uses raw canvas pixels, so scale rect explicitly)
     function* stain(r, seed) {
-      const [x, y, w, h] = r, r2 = lcg(seed);
+      const x = Math.round(r[0] * sc), y = Math.round(r[1] * sc);
+      const w = Math.max(1, Math.round(r[2] * sc)), h = Math.max(1, Math.round(r[3] * sc));
+      const r2 = lcg(seed);
       const id = g.createImageData(w, h), d = id.data;
       const blobs = [];
       for (let i = 0; i < 7; i++) blobs.push([w * (0.3 + r2() * 0.4), h * (0.3 + r2() * 0.4), w * (0.08 + r2() * 0.2)]);
@@ -229,10 +234,17 @@
       g.putImageData(id, x, y);
     }
     yield* stain(R.stain, 0x0113); yield* stain(R.stain2, 0x0a51);
-    g.fillStyle = "#ffffff"; g.fillRect(R.white[0], R.white[1], R.white[2], R.white[3]);
+  }
+  function bakeAtlas(size) { const it = bakeAtlasSteps(size); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
+  function* bakeAtlasSteps(size) {
+    const S = size || AT;
+    const cv = document.createElement("canvas"); cv.width = cv.height = S;
+    const g = cv.getContext("2d");
+    yield* paintAtlasSteps(g, S);
     const t = new THREE.CanvasTexture(cv);
+    t.name = "fuel-atlas";
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 8;
+    t.anisotropy = S < AT ? 4 : 8;
     return t;
   }
 
@@ -243,9 +255,12 @@
      if a station is uploaded first, in that island's sliced upload. The
      picture is uploaded once and kept (every station on every island shares
      the texture, so no island teardown frees it). */
+  function slabSize() {
+    return ((CBZ.deviceClass || "") === "phone" || (CBZ.qualityLevel != null && CBZ.qualityLevel <= 1)) ? 512 : 1024;
+  }
   function bakeSlab() { const it = bakeSlabSteps(); let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   function* bakeSlabSteps() {
-    const N = (CBZ.qualityLevel != null && CBZ.qualityLevel <= 1) ? 512 : 1024;
+    const N = slabSize();
     const cv = document.createElement("canvas"); cv.width = cv.height = N;
     const g = cv.getContext("2d");
     const id = g.createImageData(N, N), d = id.data, rnd = lcg(0xc0c2e7);
@@ -295,9 +310,8 @@
   }
 
   // soft rounded-rect light pool (data: additive intensity)
-  function bakePool() {
-    const N = 128, cv = document.createElement("canvas"); cv.width = cv.height = N;
-    const g = cv.getContext("2d"), id = g.createImageData(N, N), d = id.data;
+  function paintPool(g) {
+    const N = 128, id = g.createImageData(N, N), d = id.data;
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const u = Math.abs(i / (N - 1) * 2 - 1), v = Math.abs(j / (N - 1) * 2 - 1);
       const du = Math.max(0, u - 0.45) / 0.55, dv = Math.max(0, v - 0.45) / 0.55;
@@ -307,7 +321,15 @@
       d[o] = b; d[o + 1] = b; d[o + 2] = b; d[o + 3] = 255;
     }
     g.putImageData(id, 0, 0);
-    return new THREE.CanvasTexture(cv);
+  }
+  function bakePool() {
+    const N = 128, cv = document.createElement("canvas"); cv.width = cv.height = N;
+    paintPool(cv.getContext("2d"));
+    const t = new THREE.CanvasTexture(cv);
+    t.name = "fuel-lightpool";
+    t._cbzFreeSmall = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    return t;
   }
 
   /* THE SLAB, PAINTED IN THE BACKGROUND. Once the run is playing on the
@@ -358,20 +380,43 @@
        the slab sat in the boot as 5 MB of canvas while no forecourt was in
        sight; both bakers are seeded (lcg), so a re-bake is the same picture */
     try {
+      const phone = (CBZ.deviceClass || "") === "phone";
+      const NA = phone ? 512 : AT;
+      const NS = slabSize();
+      const aniso = phone ? 4 : 8;
+      if (CBZ.lazyCanvasTexture) {
+        atlas = CBZ.lazyCanvasTexture(NA, NA, function* (g2) { yield* paintAtlasSteps(g2, NA); }, { name: "fuel-atlas" });
+        atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = aniso;
+        atlas._shared = true; atlas._cbzFreeSmall = true;
+      } else if (CBZ.lazyBaked) {
+        atlas = CBZ.lazyBaked(NA, NA, function () { return bakeAtlasSteps(NA); }, { name: "fuel-atlas" });
+        atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = aniso;
+        atlas._shared = true; atlas._cbzFreeSmall = true;
+      } else {
+        atlas = bakeAtlas(NA);
+        atlas._shared = true; atlas._cbzFreeSmall = true;
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(atlas);
+      }
       if (CBZ.lazyBaked) {
-        const NS = (CBZ.qualityLevel != null && CBZ.qualityLevel <= 1) ? 512 : 1024;
-        atlas = CBZ.lazyBaked(AT, AT, bakeAtlasSteps, { name: "fuel-atlas" }); atlas.colorSpace = THREE.SRGBColorSpace; atlas.anisotropy = 8;
         slab = CBZ.lazyBaked(NS, NS, slabBake, { name: "fuel-slab" });
-        slab.colorSpace = THREE.SRGBColorSpace; slab.wrapS = slab.wrapT = THREE.RepeatWrapping; slab.anisotropy = 8;
+        slab.colorSpace = THREE.SRGBColorSpace; slab.wrapS = slab.wrapT = THREE.RepeatWrapping; slab.anisotropy = aniso;
         // every station on every island draws these two through M: an
         // island's teardown must not free them (a freed one was painted again,
         // 0.5 s of noise, on the arrival of the next island with a station)
-        atlas._shared = true; slab._shared = true;
+        slab._shared = true; slab._cbzFreeSmall = true;
       } else {
-        atlas = bakeAtlas(); slab = bakeSlab();
-        if (CBZ.freeCanvasAfterUpload) { CBZ.freeCanvasAfterUpload(atlas); CBZ.freeCanvasAfterUpload(slab); }
+        slab = bakeSlab();
+        slab.name = "fuel-slab";
+        slab._shared = true; slab._cbzFreeSmall = true;
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(slab);
       }
-      pool = bakePool();
+      if (CBZ.lazyCanvasTexture) {
+        pool = CBZ.lazyCanvasTexture(128, 128, paintPool, { name: "fuel-lightpool" });
+        pool._shared = true; pool._cbzFreeSmall = true;
+      } else {
+        pool = bakePool();
+        if (pool) pool._shared = true;
+      }
     } catch (e) { /* no canvas */ }
     const sh = function (m, name) { m._shared = true; m.name = name; return m; };
     M = {
@@ -466,13 +511,30 @@
     // local AABB collider, y relative to the station ground
     function solid(x0, x1, z0, z1, y0, y1, noCam) { cols.push({ a: aabbW(x0, x1, z0, z1), y0: oy + y0, y1: oy + y1, noCam: !!noCam }); }
 
-    // ---- geometry accumulator ----------------------------------------------
+    // ---- geometry accumulator (indexed + normalized Int8/Uint8 packing) ----
     const acc = {};
     function put(key, g, c) {
-      if (g.index) { const n = g.toNonIndexed(); g.dispose(); g = n; }
-      const cnt = g.attributes.position.count, col = new Float32Array(cnt * 3);
-      for (let i = 0; i < cnt; i++) { col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2]; }
-      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      const cnt = g.attributes.position.count;
+      if (!g.index) {
+        const idx = cnt > 65535 ? new Uint32Array(cnt) : new Uint16Array(cnt);
+        for (let i = 0; i < cnt; i++) idx[i] = i;
+        g.setIndex(new THREE.BufferAttribute(idx, 1));
+      }
+      const r8 = Math.max(0, Math.min(255, Math.round(c[0] * 255)));
+      const g8 = Math.max(0, Math.min(255, Math.round(c[1] * 255)));
+      const b8 = Math.max(0, Math.min(255, Math.round(c[2] * 255)));
+      const col = new Uint8Array(cnt * 3);
+      for (let i = 0; i < cnt; i++) { col[i * 3] = r8; col[i * 3 + 1] = g8; col[i * 3 + 2] = b8; }
+      g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      const na = g.attributes.normal;
+      if (na && na.array instanceof Float32Array && na.itemSize === 3) {
+        const src = na.array, dst = new Int8Array(src.length);
+        for (let i = 0; i < src.length; i++) {
+          const v = src[i];
+          dst[i] = Math.round((v < -1 ? -1 : v > 1 ? 1 : v) * 127);
+        }
+        g.setAttribute("normal", new THREE.BufferAttribute(dst, 3, true));
+      }
       if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(cnt * 2), 2));
       (acc[key] || (acc[key] = [])).push(g);
       return g;
@@ -550,26 +612,27 @@
     const colAt = [];
     for (const ix of ISL) for (const dz of [-(pLen / 2 - 0.9), pLen / 2 - 0.9]) colAt.push([ix, pzc + dz]);
     colAt.forEach(function (p) {
-      bx("solid", p[0], deck + 0.18 + (CH - 0.18) / 2, p[1], 0.42, CH - 0.18, 0.42, C.column);
-      bx("solid", p[0], deck + 0.18 + 0.55, p[1], 0.5, 1.1, 0.5, C.clad);           // kick cladding
+      bx("canopy", p[0], deck + 0.18 + (CH - 0.18) / 2, p[1], 0.42, CH - 0.18, 0.42, C.column);
+      bx("canopy", p[0], deck + 0.18 + 0.55, p[1], 0.5, 1.1, 0.5, C.clad);           // kick cladding
       solid(p[0] - 0.25, p[0] + 0.25, p[1] - 0.25, p[1] + 0.25, 0, deck + CH);
     });
-    bx("solid", ccx, deck + CH + FH / 2, ccz, cw, FH, cd, C.fascia);                  // the fascia box
-    bx("solid", ccx, deck + CH + FH * 0.56, ccz, cw + 0.04, 0.34, cd + 0.04, C.stripe); // colour band
-    bx("solid", ccx, deck + CH + FH * 0.56 - 0.24, ccz, cw + 0.03, 0.06, cd + 0.03, C.pin);
-    bx("glow", ccx, deck + CH + 0.04, ccz, cw + 0.05, 0.05, cd + 0.05, C.led);        // LED edge strip
-    bx("solid", ccx, deck + CH + FH + 0.04, ccz, cw - 0.3, 0.08, cd - 0.3, C.roof);   // roof membrane
-    quad("glow", ccx, deck + CH - 0.02, ccz, cw - 0.06, cd - 0.06, "dn", C.soffit);
+    bx("canopy", ccx, deck + CH + FH / 2, ccz, cw, FH, cd, C.fascia);                  // the fascia box
+    bx("canopy", ccx, deck + CH + FH * 0.56, ccz, cw + 0.04, 0.34, cd + 0.04, C.stripe); // colour band
+    bx("canopy", ccx, deck + CH + FH * 0.56 - 0.24, ccz, cw + 0.03, 0.06, cd + 0.03, C.pin);
+    bx("canopyGlow", ccx, deck + CH + 0.04, ccz, cw + 0.05, 0.05, cd + 0.05, C.led);        // LED edge strip
+    bx("canopy", ccx, deck + CH + FH + 0.04, ccz, cw - 0.3, 0.08, cd - 0.3, C.roof);   // roof membrane
+    quad("canopyGlow", ccx, deck + CH - 0.02, ccz, cw - 0.06, cd - 0.06, "dn", C.soffit);
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) {
       const lx = CX0 + 1.6 + i * (cw - 3.2) / 4, lz = CZ0 + 1.4 + j * (cd - 2.8) / 2;
-      quad("glow", lx, deck + CH - 0.036, lz, 0.75, 0.75, "dn", C.led);
-      bx("solid", lx, deck + CH - 0.025, lz, 0.9, 0.01, 0.9, C.bezel);
+      quad("canopyGlow", lx, deck + CH - 0.036, lz, 0.75, 0.75, "dn", C.led);
+      bx("canopy", lx, deck + CH - 0.025, lz, 0.9, 0.01, 0.9, C.bezel);
     }
     solid(CX0, CX1, CZ0, CZ1, deck + CH, deck + CH + FH);
 
     if (late()) yield 0;
     // ---- PUMP ISLANDS + DISPENSERS -------------------------------------------
     const IY = deck + 0.18;
+    const pumpRecs = [];
     for (let k = 0; k < ISL.length; k++) {
       const ix = ISL[k];
       if (late()) yield 0;
@@ -586,33 +649,35 @@
       cy("solid", ix, IY + 0.92, z0 + 1.05, 0.27, 0.27, 0.06, C.black, 12);
       cy("solid", ix, IY + 0.35, z1 - 1.05, 0.16, 0.14, 0.3, C.blue, 10);
       bx("solid", ix, IY + 0.62, z1 - 1.05, 0.03, 0.55, 0.03, C.black);
-      // dispenser: cabinet, head, screens both sides
+      // dispenser: cabinet, head, screens both sides (separate "pumps" mesh so blast destroys them cleanly)
       const dz = zc, DH = 1.95;
-      bx("solid", ix, IY + 0.55, dz, 0.62, 1.1, 1.3, C.cabinet);
-      bx("solid", ix, IY + 1.1 + 0.425, dz, 0.66, 0.85, 1.36, C.head);
-      bx("solid", ix, IY + DH - 0.02, dz, 0.7, 0.08, 1.4, C.stripe);
-      bx("solid", ix, IY + 0.04, dz, 0.7, 0.08, 1.4, C.black);                      // plinth
+      const pw = toW(ix, dz);
+      pumpRecs.push({ x: pw[0], z: pw[1], y: oy + IY, lx: ix, lz: dz, hp: 36, leaking: false, leakT: 0, destroyed: false, nextPuddleT: 0 });
+      bx("pumps", ix, IY + 0.55, dz, 0.62, 1.1, 1.3, C.cabinet);
+      bx("pumps", ix, IY + 1.1 + 0.425, dz, 0.66, 0.85, 1.36, C.head);
+      bx("pumps", ix, IY + DH - 0.02, dz, 0.7, 0.08, 1.4, C.stripe);
+      bx("pumps", ix, IY + 0.04, dz, 0.7, 0.08, 1.4, C.black);                      // plinth
       solid(ix - 0.35, ix + 0.35, dz - 0.7, dz + 0.7, 0, IY + DH);
       for (let si = 0; si < 2; si++) {
         const sd = si ? 1 : -1;
         if (late()) yield 0;
         const fx = ix + sd * 0.332, face = sd > 0 ? "px" : "nx";
-        quad("sign", fx + sd * 0.004, IY + 1.62, dz - 0.2, 0.42, 0.28, face, [1, 1, 1], uvRect(R.lcd));
-        quad("sign", fx + sd * 0.004, IY + 1.3, dz - 0.2, 0.52, 0.13, face, [1, 1, 1], uvRect(R.buttons));
-        bx("solid", fx, IY + 1.45, dz + 0.36, 0.02, 0.36, 0.26, C.bezel);              // card reader
-        quad("sign", fx + sd * 0.004, IY + 1.84, dz + 0.36, 0.16, 0.16, face, [1, 1, 1],
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.62, dz - 0.2, 0.42, 0.28, face, [1, 1, 1], uvRect(R.lcd));
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.3, dz - 0.2, 0.52, 0.13, face, [1, 1, 1], uvRect(R.buttons));
+        bx("pumps", fx, IY + 1.45, dz + 0.36, 0.02, 0.36, 0.26, C.bezel);              // card reader
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.84, dz + 0.36, 0.16, 0.16, face, [1, 1, 1],
           uvRect(R.num, [((k * 2 + si) % 4) / 4, 0, 0.25, 1]));
         // two nozzles in their boots, hoses looping from the head
         for (let ni = 0; ni < 2; ni++) {
           const nz = ni ? 0.42 : -0.42;
           if (late()) yield 0;
           const bz = dz + nz, by = IY + 0.95;
-          bx("solid", fx + sd * 0.05, by, bz, 0.1, 0.34, 0.14, C.black);                  // boot
+          bx("pumps", fx + sd * 0.05, by, bz, 0.1, 0.34, 0.14, C.black);                  // boot
           if (!LITE) {
-            bx("solid", fx + sd * 0.12, by + 0.1, bz, 0.08, 0.1, 0.26, ni ? C.stripe : C.rubber);   // grip
-            cy("solid", fx + sd * 0.12, by - 0.08, bz - 0.1, 0.012, 0.012, 0.22, C.steel, 6);        // spout
+            bx("pumps", fx + sd * 0.12, by + 0.1, bz, 0.08, 0.1, 0.26, ni ? C.stripe : C.rubber);   // grip
+            cy("pumps", fx + sd * 0.12, by - 0.08, bz - 0.1, 0.012, 0.012, 0.22, C.steel, 6);        // spout
           }
-          tube("solid", [
+          tube("pumps", [
             [ix + sd * 0.2, IY + DH + 0.05, bz * 0.6 + dz * 0.4],
             [fx + sd * 0.25, IY + DH - 0.15, bz],
             [fx + sd * 0.42, IY + 0.9, bz + 0.05],
@@ -656,10 +721,13 @@
     // storefront: bulkhead, mullions, transom, sign band, door opening
     const DOORC = FULL ? -5.0 : sxc - 1.5, DOOR0 = DOORC - 0.9, DOOR1 = DOORC + 0.9;
     const GY0 = fy + 0.45, GY1 = fy + 2.9;
+    const realBreakGlass = !opts.onGlass && !!CBZ.addBreakableGlass;
     [[SX0, DOOR0], [DOOR1, SX1]].forEach(function (s) {
       const a = s[0] + (s[0] === SX0 ? WALL : 0), b = s[1] - (s[1] === SX1 ? WALL : 0);
       bx("solid", (a + b) / 2, fy + 0.225, SZ0 + 0.1, b - a, 0.45, 0.2, C.bulkhead);
-      solid(a, b, SZ0, SZ0 + 0.2, 0, GY1);
+      // When unified breakable glass is active, only the knee-high masonry bulkhead
+      // stays solid; the glass panes above GY0 own their own breakable colliders!
+      solid(a, b, SZ0, SZ0 + 0.2, 0, realBreakGlass ? GY0 : GY1);
       const nm = Math.max(1, Math.round((b - a) / 1.6));
       for (let i = 0; i <= nm; i++) bx("solid", a + (b - a) * i / nm, (GY0 + GY1) / 2, SZ0 + 0.1, 0.08, GY1 - GY0, 0.14, C.alum);
     });
@@ -668,14 +736,26 @@
     bx("solid", DOOR0, (fy + GY1) / 2, SZ0 + 0.1, 0.1, GY1 - fy, 0.16, C.alum);   // door jambs
     bx("solid", DOOR1, (fy + GY1) / 2, SZ0 + 0.1, 0.1, GY1 - fy, 0.16, C.alum);
     bx("solid", sxc, (GY1 + 0.08 + fy + PAR) / 2, SZ0 + WALL / 2, sw, fy + PAR - GY1 - 0.08, WALL, C.stucco);  // sign band wall
-    // glass: one pane set per station (shatters as one storefront)
+    // glass: unified breakable Executive-grade panes in city mode, fallback merged mesh for islands
     const gl = [];
-    [[SX0 + WALL, DOOR0 - 0.05], [DOOR1 + 0.05, SX1 - WALL]].forEach(function (s) {
-      const g = new THREE.BoxGeometry(s[1] - s[0], GY1 - GY0, 0.03); g.translate((s[0] + s[1]) / 2, (GY0 + GY1) / 2, SZ0 + 0.1); gl.push(g);
-    });
-    // sliding door leaves parked open behind the fixed glass
-    { const g = new THREE.BoxGeometry(0.95, GY1 - fy - 0.1, 0.03); g.translate(DOOR0 - 0.4, fy + (GY1 - fy) / 2, SZ0 + 0.22); gl.push(g); }
-    { const g = new THREE.BoxGeometry(0.95, GY1 - fy - 0.1, 0.03); g.translate(DOOR1 + 0.4, fy + (GY1 - fy) / 2, SZ0 + 0.22); gl.push(g); }
+    if (realBreakGlass) {
+      [[SX0 + WALL, DOOR0 - 0.05], [DOOR1 + 0.05, SX1 - WALL]].forEach(function (s) {
+        CBZ.addBreakableGlass(group, {
+          x: (s[0] + s[1]) / 2, y: (GY0 + GY1) / 2, z: SZ0 + 0.1,
+          w: s[1] - s[0], h: GY1 - GY0, d: 0.05, oy: oy, yaw: rotY,
+          worldPt: toW, solid: true, view: true, maxBayW: 2.0,
+        });
+      });
+      CBZ.addBreakableGlass(group, { x: DOOR0 - 0.4, y: fy + (GY1 - fy) / 2, z: SZ0 + 0.22, w: 0.95, h: GY1 - fy - 0.1, d: 0.04, oy: oy, yaw: rotY, worldPt: toW, solid: false, view: true });
+      CBZ.addBreakableGlass(group, { x: DOOR1 + 0.4, y: fy + (GY1 - fy) / 2, z: SZ0 + 0.22, w: 0.95, h: GY1 - fy - 0.1, d: 0.04, oy: oy, yaw: rotY, worldPt: toW, solid: false, view: true });
+    } else {
+      [[SX0 + WALL, DOOR0 - 0.05], [DOOR1 + 0.05, SX1 - WALL]].forEach(function (s) {
+        const g = new THREE.BoxGeometry(s[1] - s[0], GY1 - GY0, 0.03); g.translate((s[0] + s[1]) / 2, (GY0 + GY1) / 2, SZ0 + 0.1); gl.push(g);
+      });
+      // sliding door leaves parked open behind the fixed glass
+      { const g = new THREE.BoxGeometry(0.95, GY1 - fy - 0.1, 0.03); g.translate(DOOR0 - 0.4, fy + (GY1 - fy) / 2, SZ0 + 0.22); gl.push(g); }
+      { const g = new THREE.BoxGeometry(0.95, GY1 - fy - 0.1, 0.03); g.translate(DOOR1 + 0.4, fy + (GY1 - fy) / 2, SZ0 + 0.22); gl.push(g); }
+    }
     // entrance awning with downlights
     bx("solid", sxc, fy + 3.25, SZ0 - 0.75, sw + 0.4, 0.35, 1.5, C.stripe);
     bx("solid", sxc, fy + 3.25 + 0.2, SZ0 - 0.75, sw + 0.42, 0.05, 1.52, C.fascia);
@@ -803,8 +883,8 @@
       bx("solid", px, deck + 0.6 + (PH - 3.2) / 2, pz, 0.34, PH - 3.2, 0.5, C.clad);
       bx("solid", px, deck + PH - 1.4, pz, 0.36, 2.9, 2.5, C.clad);
       bx("solid", px, deck + PH + 0.12, pz, 0.46, 0.24, 2.6, C.stripe);
-      quad("sign", px + 0.185, deck + PH - 1.4, pz, 2.3, 2.7, "px", [1, 1, 1], uvRect(R.price));
-      quad("sign", px - 0.185, deck + PH - 1.4, pz, 2.3, 2.7, "nx", [1, 1, 1], uvRect(R.price));
+      quad("sign", px + 0.205, deck + PH - 1.4, pz, 2.3, 2.7, "px", [1, 1, 1], uvRect(R.price));
+      quad("sign", px - 0.205, deck + PH - 1.4, pz, 2.3, 2.7, "nx", [1, 1, 1], uvRect(R.price));
       solid(px - 0.85, px + 0.85, pz - 0.45, pz + 0.45, 0, deck + PH);
     }
 
@@ -817,33 +897,54 @@
     if (late()) yield 0;
     // ---- build the meshes ----------------------------------------------------
     const BGU = THREE.BufferGeometryUtils;
+    const matForKey = {
+      solid: m.solid, canopy: m.solid, pumps: m.solid,
+      glow: m.glow, canopyGlow: m.glow,
+      sign: m.sign, pumpsSign: m.sign,
+      label: m.label, decal: m.decal, slab: m.slab,
+    };
     let ref = null;
+    const builtMeshes = {};
     for (const key of Object.keys(acc)) {
       if (late()) yield 0;
       const geo = BGU.mergeBufferGeometries(acc[key], false);
       acc[key].forEach(function (g) { g.dispose(); });
       geo.computeBoundingSphere();
-      const mesh = new THREE.Mesh(geo, m[key]);
+      if (CBZ.gpuOnlyAttrs && !geo._shared) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+      const mesh = new THREE.Mesh(geo, matForKey[key] || m.solid);
       mesh.name = "fuel-" + key;
       mesh.userData.fuelStation = true;               // batch.js: keep identity
-      mesh.castShadow = key === "solid";
-      mesh.receiveShadow = key === "solid" || key === "slab" || key === "label";
+      mesh.castShadow = key === "solid" || key === "canopy" || key === "pumps";
+      mesh.receiveShadow = key === "solid" || key === "canopy" || key === "pumps" || key === "slab" || key === "label";
       if (key === "decal") mesh.renderOrder = 1;
       group.add(mesh);
+      builtMeshes[key] = mesh;
       if (key === "solid") ref = mesh;
     }
-    const glassMesh = new THREE.Mesh(BGU.mergeBufferGeometries(gl, false), m.glass);
-    gl.forEach(function (g) { g.dispose(); });
-    glassMesh.name = "fuel-glass"; glassMesh.renderOrder = 2; glassMesh.userData.fuelStation = true;
-    group.add(glassMesh);
+    let glassMesh = null;
+    if (gl.length) {
+      glassMesh = new THREE.Mesh(BGU.mergeBufferGeometries(gl, false), m.glass);
+      gl.forEach(function (g) { g.dispose(); });
+      glassMesh.name = "fuel-glass"; glassMesh.renderOrder = 2; glassMesh.userData.fuelStation = true;
+      group.add(glassMesh);
+      if (opts.onGlass) {
+        const c = toW(sxc, SZ0 + 0.1);
+        opts.onGlass(glassMesh, c[0], oy + (GY0 + GY1) / 2, c[1], sw / 2);
+      }
+    }
     const poolMesh = new THREE.Mesh(BGU.mergeBufferGeometries(pools, false), m.pool);
     pools.forEach(function (g) { g.dispose(); });
     poolMesh.name = "fuel-lightpool"; poolMesh.renderOrder = 1; poolMesh.userData.fuelStation = true;
     group.add(poolMesh);
     group.updateMatrixWorld(true);
-    if (opts.onGlass) {
-      const c = toW(sxc, SZ0 + 0.1);
-      opts.onGlass(glassMesh, c[0], oy + (GY0 + GY1) / 2, c[1], sw / 2);
+    // Register solid walls, pumps & canopy in CBZ.losBlockers so bullets hit dispensers & walls cleanly
+    if (CBZ.losBlockers) {
+      for (const k of ["solid", "pumps", "canopy"]) {
+        const bm = builtMeshes[k];
+        if (!bm) continue;
+        if (CBZ.losAdd) CBZ.losAdd(bm);
+        else if (CBZ.losBlockers.indexOf(bm) < 0) CBZ.losBlockers.push(bm);
+      }
     }
 
     if (late()) yield 0;
@@ -858,9 +959,28 @@
     // where the shop's door is and where its clerk stands (behind the
     // counter, facing the till), for a caller whose lot is a shop
     const dW = toW(DOORC, SZ0 - 1.6), vW = toW(SX1 - 1.7, SZ0 + 2.1);
-    return { group: group, footprint: aabbW(-W2, W2, -D2, D2), deckY: oy + deck, toWorld: toW,
+    const cW = toW(ccx, ccz);
+    const propW = FULL ? toW(3.5, 9.6) : null;
+    const list = (CBZ.fuelStations = CBZ.fuelStations || []);
+    // Prune stale detached stations from prior world builds
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (!list[i] || !list[i].group || !list[i].group.parent) list.splice(i, 1);
+    }
+    const stationRec = {
+      id: "fuelst:" + Math.round(ox) + ":" + Math.round(oz),
+      group: group, x: ox, z: oz, y: oy, deckY: oy + deck, rotY: rotY, full: FULL, w2: W2, d2: D2,
+      name: opts.brand || "Pump & Go Fuel",
+      pumps: pumpRecs,
+      propane: propW ? { x: propW[0], z: propW[1], y: oy + deck + 0.8, lx: 3.5, lz: 9.6, hp: 22, destroyed: false } : null,
+      canopyCenter: { x: cW[0], z: cW[1], y: oy + deck + CH, lx: ccx, lz: ccz, w: cw, d: cd, h: CH },
+      meshes: Object.assign({ glass: glassMesh, pool: poolMesh }, builtMeshes),
+      destroyed: false, detonateQueued: false,
       door: { x: dW[0], z: dW[1], nx: -sn, nz: -cs },
-      vendor: { x: vW[0], z: vW[1], face: Math.atan2(-cs, sn) } };
+      vendor: { x: vW[0], z: vW[1], face: Math.atan2(-cs, sn) },
+    };
+    list.push(stationRec);
+    return { group: group, footprint: aabbW(-W2, W2, -D2, D2), deckY: oy + deck, toWorld: toW,
+      door: stationRec.door, vendor: stationRec.vendor, stationRec: stationRec };
   };
   CBZ.FUEL_STATION_SIZE = { frontage: W2F * 2, depth: D2F * 2 };
   CBZ.FUEL_STATION_MIN = { frontage: 12, depth: 14 };

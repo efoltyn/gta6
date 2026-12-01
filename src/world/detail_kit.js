@@ -521,20 +521,23 @@
   // normal; the quad is centred at (cx,y,cz) and spans `w` along the wall and
   // `h` vertically.
   Sheet.prototype.quadWall = function (cx, y, cz, w, h, nx, nz, color, uvRect) {
-    // Tangent along the wall = normal rotated 90° in XZ. This particular sign
-    // (t = (-nz, nx)) puts texture-left on the VIEWER's left for all four
-    // axis-aligned faces, so lettering reads the right way round everywhere.
-    const tx = -nz, tz = nx;
+    // Tangent along the wall = reader's RIGHT when facing the sign (looking
+    // along -n): up (0,1,0) x n (nx,0,nz) = (nz, 0, -nx). That puts u0 on the
+    // viewer's left and u1 on the viewer's right on all four cardinal faces.
+    const tx = nz, tz = -nx;
     const hw = w / 2, hh = h / 2;
     const P = [];
     const corner = function (ot, oy) { P.push(cx + tx * ot, y + oy, cz + tz * ot); };
-    // ...and this winding makes the triangle normal equal (nx,0,nz), i.e. the
-    // quad faces OUT of the wall rather than into it.
-    corner(-hw, -hh); corner(hw, hh); corner(hw, -hh);
-    corner(-hw, -hh); corner(-hw, hh); corner(hw, hh);
+    // CCW winding in (right, up) plane gives outward normal (+tx) x (+up) = (nx, 0, nz).
+    corner(-hw, -hh); corner(hw, -hh); corner(hw, hh);
+    corner(-hw, -hh); corner(hw, hh); corner(-hw, hh);
     const N = [];
     for (let i = 0; i < 6; i++) N.push(nx, 0, nz);
-    this.push(P, N, colArray(color, 6), uvRect ? uvQuad(uvRect) : null, DK.h01(cx, cz, 0x77a1));
+    const uv = uvRect
+      ? [uvRect.u0, uvRect.v0, uvRect.u1, uvRect.v0, uvRect.u1, uvRect.v1,
+         uvRect.u0, uvRect.v0, uvRect.u1, uvRect.v1, uvRect.u0, uvRect.v1]
+      : null;
+    this.push(P, N, colArray(color, 6), uv, DK.h01(cx, cz, 0x77a1));
     return this;
   };
   Sheet.prototype.build = function (root) {
@@ -544,29 +547,57 @@
     let total = 0;
     for (let i = 0; i < n; i++) total += this.items[i].pos.length / 3;
     const pos = new Float32Array(total * 3);
-    const nrm = new Float32Array(total * 3);
-    const col = new Float32Array(total * 3);
+    const nrm = new Int8Array(total * 3);
+    const col = new Uint8Array(total * 3);
     const uvs = this.textured ? new Float32Array(total * 2) : null;
     const ledger = new Int32Array(n);   // cumulative vertex count per item
-    let p = 0, u = 0, v = 0;
+    let p = 0;
     for (let i = 0; i < n; i++) {
-      const it = this.items[i], vc = it.pos.length / 3;
-      pos.set(it.pos, p * 3);
-      nrm.set(it.nrm, p * 3);
-      col.set(it.col, p * 3);
+      const it = this.items[i], vc = it.pos.length / 3, o3 = p * 3;
+      pos.set(it.pos, o3);
+      for (let k = 0; k < vc * 3; k++) {
+        const qn = Math.round(it.nrm[k] * 127);
+        nrm[o3 + k] = qn < -127 ? -127 : qn > 127 ? 127 : qn;
+        const qc = Math.round(it.col[k] * 255);
+        col[o3 + k] = qc < 0 ? 0 : qc > 255 ? 255 : qc;
+      }
       if (uvs) { if (it.uv) uvs.set(it.uv, p * 2); else for (let k = 0; k < vc * 2; k++) uvs[p * 2 + k] = 0; }
-      p += vc; u = p; v = i;
+      p += vc;
       ledger[i] = p;
     }
+    this.items.length = 0;
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+    geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
     if (uvs) geo.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geo.computeBoundingSphere();
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
     const o = this.opts;
     const matOpts = { color: 0xffffff, vertexColors: true };
     if (o.map) {
+      const phone = !!(CBZ.deviceClass === "phone" || CBZ.isMobileDevice);
+      if (phone && !o.map._cbzDetailDownsized && !o.map._cbzLazy) {
+        const img = o.map.image;
+        if (img && typeof img.getContext === "function" && (img.width > 512 || img.height > 512)) {
+          try {
+            const sc = 512 / Math.max(img.width, img.height);
+            const dw = Math.max(1, Math.round(img.width * sc));
+            const dh = Math.max(1, Math.round(img.height * sc));
+            const out = document.createElement("canvas");
+            out.width = dw; out.height = dh;
+            const octx = out.getContext("2d");
+            if (octx) {
+              octx.drawImage(img, 0, 0, img.width, img.height, 0, 0, dw, dh);
+              img.width = 1; img.height = 1;
+              o.map.image = out;
+              o.map.needsUpdate = true;
+              o.map._cbzDetailDownsized = true;
+            }
+          } catch (e) {}
+        }
+      }
+      if (CBZ.freeCanvasAfterUpload && !o.map._cbzLazy) CBZ.freeCanvasAfterUpload(o.map);
       matOpts.map = o.map;
       if (o.alphaTest) {
         // CUTOUT, not blend: an alpha-tested sign still writes depth, so a
@@ -1011,19 +1042,25 @@
   //  PASS REGISTRY + THE POST-BUILD HOOK
   // =====================================================================
   const passes = [];
-  DK.register = function (order, name, fn) { passes.push({ order: order, name: name, fn: fn }); };
+  DK.register = function (order, name, fn, opts) { passes.push({ order: order, name: name, fn: fn, always: !!(opts && opts.always) }); };
 
   DK.stats = { batches: 0, sheets: 0, instances: 0, drawCalls: 0, colliders: 0 };
 
   function runPasses(city) {
-    if (!CFG.DETAIL_WORLD_V1) return;
     if (!city || !city.root) return;
+    const allOn = !!CFG.DETAIL_WORLD_V1;
+    let anyPass = allOn;
+    if (!anyPass) {
+      for (let i = 0; i < passes.length; i++) if (passes[i].always) { anyPass = true; break; }
+    }
+    if (!anyPass) return;
     if (city._worldDetailDone) return;      // buildCity is once-only, but be idempotent anyway
     city._worldDetailDone = true;
     const t0 = (typeof performance !== "undefined" ? performance.now() : Date.now());
     try { DK.begin(city); } catch (e) { console.error("[world-detail begin]", e); return; }
     passes.sort(function (a, b) { return a.order - b.order; });
     for (let i = 0; i < passes.length; i++) {
+      if (!allOn && !passes[i].always) continue;
       try { passes[i].fn(city, DK); } catch (e) { console.error("[world-detail " + passes[i].name + "]", e); }
     }
     DK.flushColliders();

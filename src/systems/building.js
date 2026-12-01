@@ -437,7 +437,8 @@
     return (p && p.stability != null) ? p.stability : 0;
   }
   function groundSupport(x, z, gr) {
-    return CBZ.findSupport ? CBZ.findSupport(x, z, gr.oy - 0.5, gr.oy + 0.5) : null;
+    const tol = isGlobal(gr) ? 0.5 : 1.35;
+    return CBZ.findSupport ? CBZ.findSupport(x, z, gr.oy - tol, gr.oy + tol) : null;
   }
   function kindAt(gx, gy, gz, slot, gr) {
     const id = occupancy.get(occKey(gx, gy, gz, slot, gr));

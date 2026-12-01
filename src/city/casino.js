@@ -41,15 +41,121 @@
 
   const GOLD = 0xc9a227;
   const FELT = 0x1d5e3a;
-  const BUILD_R = 70, FREE_R = 120;
+  const BUILD_R = CBZ.isMobileDevice ? 28 : 70;
+  const FREE_R = CBZ.isMobileDevice ? 55 : 120;
+  const LAYOUT_R = CBZ.isMobileDevice ? 28 : 55;
+  const VERT_BUILD_R = 22;
+  const VERT_FREE_R = 36;
 
   CBZ._casinoTables = CBZ._casinoTables || [];   // {x, y, z, yaw, kind: "bj"|"rl", lot}: local +Z of yaw = the players' side
   CBZ._casinoSlots = CBZ._casinoSlots || [];     // {x, y, z, yaw, kind: "sl", lot}
   let _casinoStations = 0;
   const LOTS = [];                 // every laid-out casino (lazy dressing reads these)
+  const PENDING_LAY = [];          // mobile: casinos whose interior layout/vault waits until within LAYOUT_R
 
   function h01(x, z, s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.5; }
   function kit() { return CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create() : null; }
+
+  // Pack storeFixtureKit's non-indexed Float32 output into compact indexed
+  // Uint16 (deduped) + Int8 normalized normal + Uint8 normalized color, drop
+  // unused uv on untextured finishes, and drop CPU normal/color after upload.
+  function packKitMesh(mesh) {
+    if (!mesh || !mesh.isMesh || !mesh.geometry || mesh.geometry._cbzCasinoPacked) return mesh;
+    const g = mesh.geometry;
+    const pa = g.attributes && g.attributes.position;
+    if (!pa || !pa.count) return mesh;
+    const na = g.attributes.normal, ca = g.attributes.color, ua = g.attributes.uv;
+    const mat = mesh.material;
+    const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+    const needCol = !!(mat && mat.vertexColors && ca);
+    const n = pa.count;
+    const posSrc = pa.array;
+    const nrmSrc = na ? na.array : null;
+    const colSrc = ca ? ca.array : null;
+    const uvSrc = (needUV && ua) ? ua.array : null;
+    const colScale = (ca && ca.normalized) ? 1 : 255;
+
+    // Deduplicate vertices for non-indexed geometries when small enough for Uint16
+    if (!g.index && n <= 196605) {
+      const idxArr = new Uint32Array(n);
+      const map = new Map();
+      const uPos = [];
+      const uNrm = [];
+      const uCol = needCol ? [] : null;
+      const uUv = uvSrc ? [] : null;
+      let unique = 0;
+      for (let i = 0; i < n; i++) {
+        const i3 = i * 3;
+        const x = posSrc[i3], y = posSrc[i3 + 1], z = posSrc[i3 + 2];
+        let nx = 0, ny = 127, nz = 0;
+        if (nrmSrc) {
+          nx = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3] * 127)));
+          ny = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 1] * 127)));
+          nz = Math.max(-127, Math.min(127, Math.round(nrmSrc[i3 + 2] * 127)));
+        }
+        let r = 255, gg = 255, b = 255;
+        if (colSrc) {
+          r = Math.max(0, Math.min(255, Math.round(colSrc[i3] * colScale)));
+          gg = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 1] * colScale)));
+          b = Math.max(0, Math.min(255, Math.round(colSrc[i3 + 2] * colScale)));
+        }
+        const key = (Math.round(x * 2000)) + "," + (Math.round(y * 2000)) + "," + (Math.round(z * 2000)) +
+          "|" + nx + "," + ny + "," + nz +
+          (needCol ? ("|" + r + "," + gg + "," + b) : "") +
+          (uvSrc ? ("|" + Math.round(uvSrc[i * 2] * 1024) + "," + Math.round(uvSrc[i * 2 + 1] * 1024)) : "");
+        let id = map.get(key);
+        if (id === undefined) {
+          id = unique++;
+          map.set(key, id);
+          uPos.push(x, y, z);
+          uNrm.push(nx, ny, nz);
+          if (uCol) uCol.push(r, gg, b);
+          if (uUv) uUv.push(uvSrc[i * 2], uvSrc[i * 2 + 1]);
+        }
+        idxArr[i] = id;
+      }
+      const ng = new THREE.BufferGeometry();
+      ng.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uPos), 3));
+      ng.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uNrm), 3, true));
+      if (uCol) ng.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uCol), 3, true));
+      if (uUv) ng.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uUv), 2));
+      ng.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
+      ng.computeBoundingSphere();
+      ng.computeBoundingBox();
+      ng._cbzCasinoPacked = true;
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(ng, uCol ? ["normal", "color"] : ["normal"]);
+      mesh.geometry = ng;
+      g.dispose();
+      return mesh;
+    }
+
+    // Fallback: pack normal/color in-place and drop unused uv
+    if (nrmSrc && !(nrmSrc instanceof Int8Array)) {
+      const qn = new Int8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qn[i] = Math.max(-127, Math.min(127, Math.round(nrmSrc[i] * 127)));
+      g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+    }
+    if (needCol && !(colSrc instanceof Uint8Array)) {
+      const qc = new Uint8Array(n * 3);
+      for (let i = 0; i < n * 3; i++) qc[i] = Math.max(0, Math.min(255, Math.round(colSrc[i] * colScale)));
+      g.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    }
+    if (!needUV && ua) g.deleteAttribute("uv");
+    g._cbzCasinoPacked = true;
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, needCol ? ["normal", "color"] : ["normal"]);
+    return mesh;
+  }
+  function wrapKitPack(k) {
+    if (!k || k._cbzCasinoPackWrap || typeof k.build !== "function") return k;
+    k._cbzCasinoPackWrap = true;
+    const origBuild = k.build;
+    k.build = function (parent) {
+      const out = origBuild.call(this, parent);
+      if (Array.isArray(out)) for (let i = 0; i < out.length; i++) packKitMesh(out[i]);
+      return out;
+    };
+    return k;
+  }
 
   // ---- THE FRAME: which way is IN. Buildings disagree on what door.nx means
   // (Gang City's doorPt carries the INWARD normal, other builders the outward
@@ -81,39 +187,129 @@
   function toLD(F, x, z) { const dx = x - F.ox, dz = z - F.oz; return { lat: dx * F.tx + dz * F.tz, dep: dx * F.inx + dz * F.inz }; }
 
   // ---- EXTERIOR: framed marquee with a bulb border + the mast sign ----------
+  let _marqueeTex = null, _mastTex = null;
+  function casinoMarqueeTex() {
+    if (_marqueeTex || typeof document === "undefined") return _marqueeTex;
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+    const dw = phone ? 512 : 1024, dh = phone ? 96 : 192;
+    const paint = function (x) {
+      x.save();
+      if (phone) x.scale(0.5, 0.5);
+      const gr = x.createLinearGradient(0, 0, 0, 192);
+      gr.addColorStop(0, "#240a0e"); gr.addColorStop(1, "#0d0608");
+      x.fillStyle = gr; x.fillRect(0, 0, 1024, 192);
+      x.strokeStyle = "#f2c43d"; x.lineWidth = 8; x.strokeRect(10, 10, 1004, 172);
+      x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "#ffe27a"; x.font = "900 84px Georgia, 'Times New Roman', serif";
+      x.fillText("GOLDEN ACE CASINO", 512, 82);
+      x.fillStyle = "#f2a43d"; x.font = "800 30px 'Helvetica Neue', Arial, sans-serif";
+      x.fillText("HIGH STAKES  ·  24 HOURS  ·  VIP LOUNGE", 512, 146);
+      x.restore();
+    };
+    if (CBZ.lazyCanvasTexture) {
+      _marqueeTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-marquee" });
+    } else {
+      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
+      paint(c.getContext("2d"));
+      _marqueeTex = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_marqueeTex);
+    }
+    _marqueeTex.anisotropy = 4;
+    return _marqueeTex;
+  }
+  function casinoMastTex() {
+    if (_mastTex || typeof document === "undefined") return _mastTex;
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+    const dw = phone ? 128 : 256, dh = phone ? 256 : 512;
+    const paint = function (x) {
+      x.save();
+      if (phone) x.scale(0.5, 0.5);
+      const gr = x.createLinearGradient(0, 0, 0, 512);
+      gr.addColorStop(0, "#2b0c12"); gr.addColorStop(1, "#0e0709");
+      x.fillStyle = gr; x.fillRect(0, 0, 256, 512);
+      x.strokeStyle = "#f2c43d"; x.lineWidth = 10; x.strokeRect(10, 10, 236, 492);
+      x.textAlign = "center"; x.textBaseline = "middle";
+      x.fillStyle = "#ffe27a"; x.font = "900 58px Georgia, serif";
+      x.fillText("GOLDEN", 128, 120); x.fillText("ACE", 128, 190);
+      x.fillStyle = "#e23a3a"; x.font = "900 68px Arial"; x.fillText("♦ ♠", 128, 286);
+      x.fillStyle = "#ffffff"; x.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
+      x.fillText("CASINO", 128, 380);
+      x.fillStyle = "#f2c43d"; x.font = "800 24px Arial"; x.fillText("OPEN 24/7", 128, 444);
+      x.restore();
+    };
+    if (CBZ.lazyCanvasTexture) {
+      _mastTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-mast" });
+    } else {
+      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
+      paint(c.getContext("2d"));
+      _mastTex = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_mastTex);
+    }
+    _mastTex.anisotropy = 4;
+    return _mastTex;
+  }
   function dressExterior(root, lot) {
     const b = lot.building || {};
     const F = frameOf(lot);
     const k = kit();
     if (!k) return;
-    const halfOut = F.hDeep + F.wt;                          // centre → outer door face
+    const halfOut = F.hDeep + F.wt;
     const faceW = 2 * (F.hTan + F.wt);
-    const boardW = Math.min(faceW - 1.2, 9);
-    const p = W(F, 0, -halfOut - 0.2);
-    k.frame(p.x, 0, p.z, yawOf(F, 0, -1));                   // local +Z = the street
-    // the marquee: a steel box frame, a lit face inset in it, a bulb border
-    k.box(0, 4.6, 0, boardW + 0.2, 1.5, 0.36, 0x1c1a17, "metal");
-    k.box(0, 4.6, 0.185, boardW - 0.1, 1.2, 0.02, GOLD, "glow");
-    k.box(0, 3.82, 0.05, boardW + 0.2, 0.08, 0.46, 0x1c1a17, "metal");  // soffit lip
-    const nb = Math.max(8, Math.round(boardW / 0.34));
+    const boardW = Math.min(faceW - 1.2, 9.2);
+    const yaw = yawOf(F, 0, -1);
+    const p = W(F, 0, -halfOut - 0.56);                      // clear of facade piers & cornices
+    k.frame(p.x, 0, p.z, yaw);
+    // Marquee cabinet seated cleanly above the ground storefront (y = 3.55..4.95)
+    k.box(0, 4.25, 0, boardW + 0.24, 1.4, 0.36, 0x1c1a17, "metal");
+    k.box(0, 3.52, 0.05, boardW + 0.24, 0.08, 0.46, 0x1c1a17, "metal");
+    const mob = !!CBZ.isMobileDevice;
+    const nb = Math.max(6, Math.round(boardW / (mob ? 0.72 : 0.36)));
     for (let i = 0; i <= nb; i++) {
       const x = -boardW / 2 - 0.05 + i * ((boardW + 0.1) / nb);
-      for (const y of [3.9, 5.3]) k.cyl(x, y, 0.2, 0.05, 0.05, 0.05, 0xfff0c0, "glow", Math.PI / 2, 0, 0, 6);
+      for (const y of [3.60, 4.90]) {
+        if (mob) k.box(x, y, 0.21, 0.08, 0.08, 0.05, 0xfff0c0, "glow");
+        else k.cyl(x, y, 0.21, 0.05, 0.05, 0.05, 0xfff0c0, "glow", Math.PI / 2, 0, 0, 6);
+      }
     }
-    for (let j = 1; j < 4; j++) for (const e of [-1, 1]) k.cyl(e * (boardW / 2 + 0.05), 3.9 + j * 0.35, 0.2, 0.05, 0.05, 0.05, 0xfff0c0, "glow", Math.PI / 2, 0, 0, 6);
-    // bulbs under the soffit, over the door
-    for (let i = 0; i < 9; i++) k.cyl(-2 + i * 0.5, 3.76, 0.15, 0.04, 0.04, 0.03, 0xfff6dc, "glow", 0, 0, 0, 8);
-    // the mast beside the entrance: steel pole, framed lit cabinet, cap
-    const mp = W(F, F.hTan + F.wt - 1.0, -halfOut - 1.6);
+    for (let j = 1; j < 4; j++) for (const e of [-1, 1]) {
+      if (mob) k.box(e * (boardW / 2 + 0.05), 3.60 + j * 0.32, 0.21, 0.08, 0.08, 0.05, 0xfff0c0, "glow");
+      else k.cyl(e * (boardW / 2 + 0.05), 3.60 + j * 0.32, 0.21, 0.05, 0.05, 0.05, 0xfff0c0, "glow", Math.PI / 2, 0, 0, 6);
+    }
+    for (let i = 0; i < (mob ? 5 : 9); i++) k.cyl(-2 + i * (mob ? 1.0 : 0.5), 3.46, 0.15, 0.04, 0.04, 0.03, 0xfff6dc, "glow", 0, 0, 0, 6);
+    // Mast pylon kept inside lot setback + grounded cleanly
+    const mp = W(F, F.hTan + F.wt - 1.2, -halfOut - 0.95);
+    const mgy = CBZ.floorAt ? (+CBZ.floorAt(mp.x, mp.z) || 0) : 0;
     const poleH = 12;
-    k.frame(mp.x, 0, mp.z, yawOf(F, 0, -1));
-    k.box(0, 0.15, 0, 1.0, 0.3, 1.0, 0x6a6660);                                   // footing
-    k.cyl(0, poleH / 2, 0, 0.22, 0.28, poleH, 0x3a3630, "metal", 0, 0, 0, 12);
-    k.box(0, poleH - 2.2, 0, 2.6, 4.4, 0.6, 0x1c1a17, "metal");                  // cabinet
-    for (const e of [-1, 1]) k.box(0, poleH - 2.2, e * 0.305, 2.3, 4.1, 0.01, GOLD, "glow");
+    k.frame(mp.x, mgy, mp.z, yaw);
+    k.box(0, 0.15, 0, 0.9, 0.3, 0.9, 0x6a6660);
+    k.cyl(0, poleH / 2, 0, 0.22, 0.28, poleH, 0x3a3630, "metal", 0, 0, 0, mob ? 8 : 12);
+    k.box(0, poleH - 2.2, 0, 2.6, 4.4, 0.6, 0x1c1a17, "metal");
     k.box(0, poleH + 0.08, 0, 2.8, 0.16, 0.7, 0x1c1a17, "metal");
-    k.build(root);
-    if (CBZ.colliders) CBZ.colliders.push({ minX: mp.x - 0.5, maxX: mp.x + 0.5, minZ: mp.z - 0.5, maxZ: mp.z + 0.5, y0: 0, y1: poleH });
+    const extOut = k.build(root);
+    if (Array.isArray(extOut)) for (let i = 0; i < extOut.length; i++) packKitMesh(extOut[i]);
+    // Backlit printed marquee face + double-sided mast faces (clear 3 cm proud, zero Z-fighting)
+    const mqTex = casinoMarqueeTex();
+    if (mqTex) {
+      const mqMat = new THREE.MeshBasicMaterial({ map: mqTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(boardW - 0.16, 1.16), mqMat);
+      mqMesh.position.set(p.x + Math.sin(yaw) * 0.22, 4.25, p.z + Math.cos(yaw) * 0.22);
+      mqMesh.rotation.y = yaw;
+      mqMesh.userData.casinoSign = true;
+      root.add(mqMesh);
+    }
+    const msTex = casinoMastTex();
+    if (msTex) {
+      const msMat = new THREE.MeshBasicMaterial({ map: msTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      const msGeo = new THREE.PlaneGeometry(2.36, 4.16);
+      for (const e of [1, -1]) {
+        const mf = new THREE.Mesh(msGeo, msMat);
+        mf.position.set(mp.x + Math.sin(yaw) * e * 0.34, mgy + poleH - 2.2, mp.z + Math.cos(yaw) * e * 0.34);
+        mf.rotation.y = e > 0 ? yaw : yaw + Math.PI;
+        mf.userData.casinoSign = true;
+        root.add(mf);
+      }
+    }
+    if (CBZ.colliders) CBZ.colliders.push({ minX: mp.x - 0.45, maxX: mp.x + 0.45, minZ: mp.z - 0.45, maxZ: mp.z + 0.45, y0: mgy, y1: mgy + poleH });
     void b;
   }
 
@@ -305,19 +501,21 @@
   // kidney top as a flat shape extruded up (local: flat dealer edge at -Z)
   let KID = null;
   function kidneyGeo(scale, h) {
-    const s = new THREE.Shape(), N = 18;
+    const s = new THREE.Shape(), N = CBZ.isMobileDevice ? 12 : 18;
     s.moveTo(-1.0 * scale, 0.45 * scale);
     for (let i = 1; i <= N; i++) {
       const a = Math.PI * (i / N);
       s.lineTo(-Math.cos(a) * 1.0 * scale, -(-0.45 + Math.sin(a) * 0.95) * scale + 0.0);
     }
     s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: h, steps: 1, bevelEnabled: false });
+    const g = new THREE.ExtrudeGeometry(s, { depth: h, steps: 1, bevelEnabled: false, curveSegments: CBZ.isMobileDevice ? 6 : 12 });
     g.rotateX(-Math.PI / 2);          // shape y → -z, extrude → +y
     g.computeVertexNormals();
     return g;
   }
   function blackjack(k, T, ff) {
+    wrapKitPack(k);
+    const mob = !!CBZ.isMobileDevice;
     k.frame(T.x, ff, T.z, T.yaw);                       // local +Z = players' side (toward the door)
     // shape coords: y=+0.45*s is the flat edge → after rotateX it sits at z=-0.45 (dealer)
     k.push(kidneyGeo(0.86, 0.62), 0x2a1c14, "gloss", 0, 0.08, 0);             // cabinet
@@ -326,24 +524,28 @@
     k.push(kidneyGeo(0.93, 0.02), FELT, "solid", 0, 0.75, 0);                  // felt
     // the padded rail along the arc
     const pts = [];
-    for (let i = 0; i <= 20; i++) { const a = Math.PI * (i / 20); pts.push(new THREE.Vector3(-Math.cos(a) * 0.97, 0.79, -0.45 + Math.sin(a) * 0.92)); }
-    k.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.055, 6, false), 0x2a1410, "gloss", 0, 0, 0);
+    const nRail = mob ? 14 : 20;
+    for (let i = 0; i <= nRail; i++) { const a = Math.PI * (i / nRail); pts.push(new THREE.Vector3(-Math.cos(a) * 0.97, 0.79, -0.45 + Math.sin(a) * 0.92)); }
+    k.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), mob ? 14 : 24, 0.055, mob ? 5 : 6, false), 0x2a1410, "gloss", 0, 0, 0);
     // betting spots, cards, the dealer's chip tray + shoe
     for (let j = 0; j < 5; j++) {
       const a = Math.PI * (0.15 + 0.7 * j / 4), x = -Math.cos(a) * 0.62, z = -0.45 + Math.sin(a) * 0.55;
-      k.torus(x, 0.772, z, 0.075, 0.004, 0xe8e2c8, "solid", Math.PI / 2, 0, 0, null, 16);
+      k.torus(x, 0.772, z, 0.075, 0.004, 0xe8e2c8, "solid", Math.PI / 2, 0, 0, null, mob ? 10 : 16);
       if (j % 2 === 0) for (let c = 0; c < 2; c++) k.box(x + c * 0.03, 0.773 + c * 0.001, z - 0.02, 0.063, 0.002, 0.088, 0xf4f2ec, "solid", 0, 0.2 * (c - 0.5) + a, 0);
-      for (let c = 0; c < 3; c++) k.cyl(x + 0.1, 0.776 + c * 0.0034, z + 0.03, 0.019, 0.019, 0.0033, [0xc0392b, 0x1f4a8a, 0x1c1c1e][j % 3], "solid", 0, 0, 0, 8);
+      // one stack cylinder per chip stack instead of 3 individual micro-discs
+      k.cyl(x + 0.1, 0.776 + 0.005, z + 0.03, 0.019, 0.019, 0.0102, [0xc0392b, 0x1f4a8a, 0x1c1c1e][j % 3], "solid", 0, 0, 0, 8);
     }
     k.box(0, 0.785, -0.36, 0.62, 0.03, 0.16, 0x2a1c14, "gloss");              // chip tray
-    for (let i = 0; i < 8; i++) for (let c = 0; c < 7; c++)
-      k.cyl(-0.26 + i * 0.075, 0.8 + c * 0.0034, -0.36, 0.019, 0.019, 0.0033, [0xc0392b, 0x2a7a3a, 0x1f4a8a, 0x1c1c1e, 0xe8e2c8, 0x7a2a8a, 0xc9a24a, 0xc0392b][i], "solid", 0, 0, 0, 8);
+    for (let i = 0; i < 8; i++)
+      k.cyl(-0.26 + i * 0.075, 0.8 + 0.0119, -0.36, 0.019, 0.019, 0.0238, [0xc0392b, 0x2a7a3a, 0x1f4a8a, 0x1c1c1e, 0xe8e2c8, 0x7a2a8a, 0xc9a24a, 0xc0392b][i], "solid", 0, 0, 0, 8);
     k.box(0.45, 0.83, -0.3, 0.16, 0.1, 0.24, 0x14161a, "gloss", 0, 0.3, 0);    // shoe
     k.box(-0.38, 0.775, -0.2, 0.063, 0.003, 0.088, 0xf4f2ec);                  // the dealer's up card
   }
   // opts.noWheel: leave the wheel head off (games/casino.js spins its own
   // rotor, turret and ball in the bowl's place: local (wheelX(), 0.86, 0)).
   function roulette(k, T, ff, opts) {
+    wrapKitPack(k);
+    const mob = !!CBZ.isMobileDevice;
     k.frame(T.x, ff, T.z, T.yaw);
     const noWheel = !!(opts && opts.noWheel);
     const Lh = 1.25, Dh = 0.6;
@@ -361,37 +563,39 @@
     k.box(gx0 - 0.07, 0.759, 0, 0.1, 0.002, 3 * ch - 0.012, 0x1d7a3a);
     // padded rail round the edge
     for (const e of [-1, 1]) {
-      k.cyl(0, 0.79, e * Dh, 0.05, 0.05, 2 * Lh, 0x2a1410, "gloss", 0, 0, Math.PI / 2, 8);
-      k.cyl(e * Lh, 0.79, 0, 0.05, 0.05, 2 * Dh, 0x2a1410, "gloss", Math.PI / 2, 0, 0, 8);
+      k.cyl(0, 0.79, e * Dh, 0.05, 0.05, 2 * Lh, 0x2a1410, "gloss", 0, 0, Math.PI / 2, mob ? 6 : 8);
+      k.cyl(e * Lh, 0.79, 0, 0.05, 0.05, 2 * Dh, 0x2a1410, "gloss", Math.PI / 2, 0, 0, mob ? 6 : 8);
     }
     // the wheel: wood bowl, pocket ring, cone and turret
     const wx = -Lh + 0.48;
-    k.cyl(wx, 0.8, 0, 0.42, 0.4, 0.1, 0x4a2a16, "gloss", 0, 0, 0, 28);
-    k.torus(wx, 0.852, 0, 0.405, 0.018, 0x2a1810, "gloss", Math.PI / 2, 0, 0, null, 32);   // bowl lip
+    const wSeg = mob ? 18 : 28;
+    k.cyl(wx, 0.8, 0, 0.42, 0.4, 0.1, 0x4a2a16, "gloss", 0, 0, 0, wSeg);
+    k.torus(wx, 0.852, 0, 0.405, 0.018, 0x2a1810, "gloss", Math.PI / 2, 0, 0, null, mob ? 18 : 32);   // bowl lip
     if (!noWheel) {
-    k.cyl(wx, 0.852, 0, 0.36, 0.36, 0.006, 0x2a1c14, "gloss", 0, 0, 0, 28);
+    k.cyl(wx, 0.852, 0, 0.36, 0.36, 0.006, 0x2a1c14, "gloss", 0, 0, 0, wSeg);
     for (let i = 0; i < 37; i++) {
       const a = (i / 37) * Math.PI * 2;
       k.box(wx + Math.cos(a) * 0.29, 0.858, Math.sin(a) * 0.29, 0.045, 0.006, 0.07, i === 0 ? 0x1d7a3a : (i % 2 ? 0x9a1c1c : 0x121214), "solid", 0, -a, 0);
     }
-    k.cyl(wx, 0.87, 0, 0.1, 0.24, 0.04, 0xc9a24a, "metal", 0, 0, 0, 20);
+    k.cyl(wx, 0.87, 0, 0.1, 0.24, 0.04, 0xc9a24a, "metal", 0, 0, 0, mob ? 12 : 20);
     k.cyl(wx, 0.92, 0, 0.012, 0.03, 0.08, 0xc9a24a, "metal", 0, 0, 0, 8);
     for (let i = 0; i < 4; i++) k.box(wx, 0.955, 0, 0.12, 0.01, 0.01, 0xc9a24a, "metal", 0, i * Math.PI / 4, 0);
     k.sphere(wx + 0.25, 0.866, 0.1, 0.008, 0xf4f2ec, "gloss");
     } else {
-      k.cyl(wx, 0.851, 0, 0.385, 0.385, 0.004, 0x1a0f08, "gloss", 0, 0, 0, 32);   // ball track floor under the rotor
+      k.cyl(wx, 0.851, 0, 0.385, 0.385, 0.004, 0x1a0f08, "gloss", 0, 0, 0, mob ? 20 : 32);   // ball track floor under the rotor
       for (let i = 0; i < 8; i++) {                                               // the diamond deflectors on the track
         const a = (i / 8) * Math.PI * 2;
         k.box(wx + Math.cos(a) * 0.37, 0.858, Math.sin(a) * 0.37, 0.022, 0.01, 0.012, 0xc9a24a, "metal", 0, -a, 0);
       }
     }
-    // chip stacks and the dolly
-    for (let i = 0; i < 5; i++) for (let c = 0; c < 6; c++) k.cyl(0.9 - i * 0.07, 0.765 + c * 0.0034, -0.45, 0.019, 0.019, 0.0033, [0xc0392b, 0x2a7a3a, 0x1f4a8a, 0xe8e2c8, 0x7a2a8a][i], "solid", 0, 0, 0, 8);
+    // chip stacks and the dolly (1 cylinder per stack)
+    for (let i = 0; i < 5; i++) k.cyl(0.9 - i * 0.07, 0.765 + 0.0102, -0.45, 0.019, 0.019, 0.0204, [0xc0392b, 0x2a7a3a, 0x1f4a8a, 0xe8e2c8, 0x7a2a8a][i], "solid", 0, 0, 0, 8);
   }
   const SCREEN = [0x2a5a9a, 0x7a2a6a, 0x2a7a5a, 0x8a5a1a, 0x5a2a8a];
   // opts.reels: a mechanical reel window instead of the video screen (games/
   // casino.js mounts three real spinning reels at local (+-0.15|0, 1.34, 0.02)).
   function slot(k, S2, ff, opts) {
+    wrapKitPack(k);
     const reels = !!(opts && opts.reels);
     k.frame(S2.x, ff, S2.z, S2.yaw);                                // local +Z = the player's side
     const cab = 0x1c1c22, trim = 0xc9a24a;
@@ -442,32 +646,44 @@
     k.box(0, y + 0.14, 0, Lp.len + 0.04, 0.02, 0.4, 0xc9a24a, "metal");
     k.box(0, y + 0.004, 0, Lp.len - 0.1, 0.006, 0.3, 0xfff0d0, "glow");                  // diffuser
   }
-  function cage(k, Cg, ff) {
+  function cage(k, Cg, ff, group) {
+    wrapKitPack(k);
     const K = CBZ.storeFixtureKit, C = Cg.C;
     const Lc = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
-    k.frame(C.x, 0, C.z, K.yawOf(C.tx, C.tz));                     // counter frame (+Z = the customer)
+    const yawC = K.yawOf(C.tx, C.tz);
+    k.frame(C.x, 0, C.z, yawC);                     // counter frame (+Z = the customer)
     const top = K.dressCounter(k, Lc, D, C.top, ff, { clad: 0x2a1c14, trim: 0xc9a24a, work: 0x1a1612, kick: 0x0e0c0a });
     K.till(k, -Lc / 2 + 0.55, top, D);
-    // the cage: glass over the counter, brass bars, a window per station
+    // the cage: real breakable glass over the counter, brass bars, a window per station
     const H = 1.05, y0 = top, zf = D / 2 - 0.05;
     k.box(0, y0 + H + 0.03, zf, Lc + 0.04, 0.06, 0.06, 0xc9a24a, "metal");
-    k.box(0, y0 + H / 2 + 0.2, zf - 0.01, Lc, H - 0.4, 0.01, 0, "glass");
-    const nb = Math.round(Lc / 0.12);
+    if (CBZ.addBreakableGlass && group) {
+      const ca = Math.cos(yawC), sa = Math.sin(yawC);
+      CBZ.addBreakableGlass(group, {
+        world: true, x: C.x + (zf - 0.01) * sa, y: y0 + H / 2 + 0.2, z: C.z + (zf - 0.01) * ca,
+        w: Lc, h: H - 0.4, d: 0.03, yaw: yawC, solid: false, view: true, maxBayW: 2.0,
+      });
+    } else {
+      k.box(0, y0 + H / 2 + 0.2, zf - 0.01, Lc, H - 0.4, 0.01, 0, "glass");
+    }
+    const nb = Math.round(Lc / (CBZ.isMobileDevice ? 0.20 : 0.12));
     for (let i = 0; i <= nb; i++) k.cyl(-Lc / 2 + i * (Lc / nb), y0 + H / 2, zf, 0.008, 0.008, H, 0xc9a24a, "metal", 0, 0, 0, 6);
     k.box(0, y0 + 0.22, zf, Lc, 0.03, 0.04, 0xc9a24a, "metal");     // window sill rail
-    for (let i = 0; i < 3; i++) for (let c = 0; c < 8; c++) k.cyl(-0.4 + i * 0.4, top + 0.005 + c * 0.0034, 0.05, 0.019, 0.019, 0.0033, [0xc0392b, 0x2a7a3a, 0x1c1c1e][i], "solid", 0, 0, 0, 8);
+    for (let i = 0; i < 3; i++) k.cyl(-0.4 + i * 0.4, top + 0.005 + 0.0136, 0.05, 0.019, 0.019, 0.0272, [0xc0392b, 0x2a7a3a, 0x1c1c1e][i], "solid", 0, 0, 0, 8);
   }
 
   function build(lot) {
     const L = lot._casinoLay; if (!L || L.group) return;
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const k = kit(); if (!k || !root) return;
+    wrapKitPack(k);
     const F = L.F, ff = F.ff;
     L.tables.forEach(function (T) { if (T.kind === "roulette") roulette(k, T, ff); else blackjack(k, T, ff); });
     L.slots.forEach(function (S2) { slot(k, S2, ff); });
     L.stools.forEach(function (s) { stool(k, s.x, s.z, s.h, s.yaw, ff); });
     L.lamps.forEach(function (Lp) { lampOver(k, Lp, ff, F.ceil); });
-    if (L.cage) cage(k, L.cage, ff);
+    const group = new THREE.Group();
+    if (L.cage) cage(k, L.cage, ff, group);
     if (L.bar) {
       const VF = CBZ.cityVenueFixtures, B2 = L.bar;
       k.frame(B2.bb.x, ff, B2.bb.z, B2.yaw);
@@ -479,7 +695,6 @@
       k.cyl(0, 0.2, 0.36, 0.025, 0.025, B2.len, 0xc9a24a, "metal", 0, 0, Math.PI / 2, 10);
       for (let i = 0; i < 5; i++) k.box(-B2.len / 2 + (i + 0.5) * B2.len / 5, 0.14, 0.33, 0.02, 0.12, 0.08, 0xc9a24a, "metal");
     }
-    const group = new THREE.Group();
     k.build(group);
     root.add(group);
     L.group = group;
@@ -492,14 +707,43 @@
     grp.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); });
     L.group = null;
   }
+  function runLayout(lot) {
+    if (!lot || !lot.building || lot._gamePkg || lot._casinoLay) return;
+    try {
+      if (CBZ.interiorBounded) CBZ.interiorBounded(lot.building, function () { return layoutInterior(lot); }, "casino-floor");
+      else layoutInterior(lot);
+    } catch (e) {}
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(38.7, function () {
     const P = CBZ.player, g = CBZ.game;
     if (!P || !P.pos || !g || g.mode !== "city") return;
+    const py = P.pos.y || 0;
+    const mob = !!CBZ.isMobileDevice;
+    if (PENDING_LAY.length) {
+      for (let i = PENDING_LAY.length - 1; i >= 0; i--) {
+        const lot = PENDING_LAY[i];
+        if (!lot || !lot.building || lot._casinoLay) { PENDING_LAY.splice(i, 1); continue; }
+        const tops = lot.building.floorTops;
+        const slabY = (tops && tops[0] != null) ? tops[0] : 0;
+        if (mob && Math.abs(py - slabY) > VERT_BUILD_R) continue;
+        const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz;
+        if (dx * dx + dz * dz < LAYOUT_R * LAYOUT_R) {
+          PENDING_LAY.splice(i, 1);
+          runLayout(lot);
+          if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        }
+      }
+    }
     for (let i = 0; i < LOTS.length; i++) {
       const lot = LOTS[i], L = lot._casinoLay; if (!L) continue;
+      const slabY = L.F ? L.F.slab : 0;
+      const dy = Math.abs(py - slabY);
       const dx = P.pos.x - lot.cx, dz = P.pos.z - lot.cz, d2 = dx * dx + dz * dz;
-      if (!L.group && !L.failed && d2 < BUILD_R * BUILD_R) { try { build(lot); } catch (e) { L.failed = true; } }
-      else if (L.group && d2 > FREE_R * FREE_R) free(lot);
+      if (!L.group && !L.failed && d2 < BUILD_R * BUILD_R && (!mob || dy < VERT_BUILD_R)) {
+        try { build(lot); } catch (e) { L.failed = true; }
+      } else if (L.group && (d2 > FREE_R * FREE_R || (mob && dy > VERT_FREE_R))) {
+        free(lot);
+      }
     }
   });
 
@@ -511,13 +755,24 @@
     const bw = lot.building.w, bd = lot.building.d;
     if (!(bw > 0) || !(bd > 0)) return;
     lot._casinoDressed = true;
-    try { dressExterior(root, lot); } catch (e) {}
-    // a game package (core/packages.js, order-88 claim) owns this interior
-    if (lot._gamePkg) return;
-    try {
-      if (CBZ.interiorBounded) CBZ.interiorBounded(lot.building, function () { return layoutInterior(lot); }, "casino-floor");
-      else layoutInterior(lot);
-    } catch (e) {}
+    const doBuild = function () {
+      try { dressExterior(root, lot); } catch (e) {}
+      // a game package (core/packages.js, order-88 claim) owns this interior
+      if (lot._gamePkg) return;
+      // On mobile, defer ALL casino interiors (including downtown!) until player approaches < 28 m
+      if (CBZ.isMobileDevice) {
+        PENDING_LAY.push(lot);
+        return;
+      }
+      runLayout(lot);
+    };
+    if (CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+      const rect = { minX: lot.cx - bw / 2 - 8, maxX: lot.cx + bw / 2 + 8, minZ: lot.cz - bd / 2 - 8, maxZ: lot.cz + bd / 2 + 8 };
+      const job = CBZ.sliceAt(rect, doBuild, { name: "casino " + Math.round(lot.cx) + "," + Math.round(lot.cz) });
+      if (job) job.noFree = true;
+      return;
+    }
+    doBuild();
   }
 
   // ---- ORDER-90 DRESS PASS --------------------------------------------------
@@ -529,6 +784,7 @@
     CBZ._casinoSlots.length = 0;
     for (let i = 0; i < LOTS.length; i++) free(LOTS[i]);
     LOTS.length = 0;
+    PENDING_LAY.length = 0;
     _casinoStations = 0;
     if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("casino", { stations: 0, note: "one croupier per felt, cage, bar, pit" });
     const seen = new Set();

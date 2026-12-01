@@ -149,8 +149,9 @@
   const WARN_RATE = 0.2;   // the fire clock creeps through the telegraph
   const TILE = 32;         // char tiles, cells per side
 
-  const MAXTREEFLAME = 64, MAXFLAME = 3000, MAXGLOW = 360;
-  const MAXSMOKE = 2000, MAXEMBER = 400, MAXASH = 600;
+  const MOBILE_WF = !!CBZ.isMobileDevice;
+  const MAXTREEFLAME = 64, MAXFLAME = MOBILE_WF ? 900 : 3000, MAXGLOW = 360;
+  const MAXSMOKE = MOBILE_WF ? 800 : 2000, MAXEMBER = 400, MAXASH = MOBILE_WF ? 250 : 600;
 
   /* ---- THE GPU PATH (three r187, WebGPU renderer) ------------------------
      The node renderer draws no ShaderMaterial (the five point layers below
@@ -501,7 +502,7 @@
      (the middle, low down), thinning to dark red and to nothing at the
      silhouette and the tip. Instanced: one draw for every flame burning. */
   function flameBodyGeo(n) {
-    const RAD = 14, RINGS = 12;
+    const RAD = 6, RINGS = 5;
     const pos = [], nor = [], idx = [];
     const rad = function (h) { return 0.40 * Math.pow(h, 0.42) * Math.pow(1 - h, 1.05); };
     for (let i = 0; i <= RINGS; i++) {
@@ -2095,7 +2096,7 @@
     }
     // the bed: a broken line of low tongues along the front
     if (G.ready && G.flamingN) {
-      const budget = MAXFLAME - FX.flameN - 420;
+      const budget = MAXFLAME - FX.flameN - (MOBILE_WF ? 180 : 420);
       const per = G.cs > 2.2 ? 4 : 2;
       const stride = Math.max(1, Math.ceil((G.flamingN * per) / Math.max(1, budget)));
       const boost = Math.sqrt(stride);

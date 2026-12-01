@@ -245,6 +245,10 @@
     // (the trespass report is this file's own ladder speaking: not a new crime)
     if (type === "trespass") return false;
     if (!B || !P || !inRect(B, x, z, 20) || nightRunning()) return false;
+    // a crime nobody tied to the uniform he is wearing (outfits.js: the act
+    // was unseen, the cloth still holds) is not him to the base: its own
+    // hunt (the general's lockdown, the stand-to) does the looking
+    if (uniformTrusted()) return false;
     W.where = whereAt(B, P.pos.x, P.pos.z);
     W.seenT = now();
     W.susp = Math.max(W.susp, HOSTILE_AT);

@@ -777,7 +777,7 @@
     { id: "city/careers.js", what: "freelance work off a counter + gang crew contracts", probe: function () { return !!CBZ.cityAskWork; } },
     { id: "systems/quests.js", what: "jail favors / reputation", probe: function () { return !!CBZ.quests; } },
     { id: "city/campaign.js", what: "authored hitman spine", probe: function () { return !!CBZ.cityCampaignOwnsMission; } },
-    { id: "games/jail.js", what: "player arrest arc", probe: function () { return pkgLoaded("jail"); } },
+    { id: "city/prison_bridge.js", what: "player arrest arc", probe: function () { return typeof CBZ.cityJailRelease === "function"; } },
     { id: "games/police.js", what: "PRECINCT 13 heist arc", probe: function () { return pkgLoaded("police"); } },
   ];
   function pkgLoaded(id) {

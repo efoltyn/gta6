@@ -45,7 +45,7 @@
   function armRng() { rng = CBZ.seedStream ? CBZ.seedStream("world") : (function () { let s = 90210; return function () { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; }; })(); }
   armRng();
 
-  CBZ.buildCity = function () {
+  CBZ.buildCity = function (startX, startZ) {
     if (city) return city;
     // loading-meter checkpoints (systems/bootprogress.js) — AFTER the memo
     // guard: a cached call is free and must not report a build step.
@@ -53,9 +53,12 @@
     armRng();
     const C = CBZ.CITY;
     const cx = C.center.x, cz = C.center.z;
-    // GANG CITY STREAMS (core/citystream.js): the live city boots as a slice
-    // around the downtown spawn and builds the rest as the player moves.
-    if (CBZ.streamBegin) CBZ.streamBegin(cx, cz);
+    const sx = Number.isFinite(startX) ? startX : cx;
+    const sz = Number.isFinite(startZ) ? startZ : cz;
+    // GANG CITY STREAMS (core/citystream.js): boot the slice around the chosen
+    // origin/saved spawn BEFORE landmass builders run so non-downtown origins
+    // do not double-build downtown + origin before Frame 1.
+    if (CBZ.streamBegin) CBZ.streamBegin(sx, sz);
     const N = C.blocks, BLK = C.block, ROAD = C.road;
     const step = BLK + ROAD;
     const half = (N * step) / 2;

@@ -104,19 +104,37 @@
   function canvasTex(key, w, h, paint, repeat) {
     if (tex[key]) return tex[key];
     if (typeof document === "undefined") return null;
+    // Cap large office textures (stone 1024, screens 1536) to 512 max side on phone/mobile
+    const maxSide = (CBZ.deviceClass === "phone" || CBZ.isMobileDevice) ? 512 : 4096;
+    const sc = Math.max(w, h) > maxSide ? (maxSide / Math.max(w, h)) : 1;
+    const dw = sc < 1 ? Math.max(1, Math.round(w * sc)) : w;
+    const dh = sc < 1 ? Math.max(1, Math.round(h * sc)) : h;
+    const runPaint = sc < 1
+      ? function* (g) {
+          g.save();
+          g.scale(dw / w, dh / h);
+          const it = paint(g, w, h);
+          if (it && typeof it.next === "function") {
+            let s = it.next();
+            while (!s.done) { yield s.value; s = it.next(); }
+          }
+          g.restore();
+        }
+      : function (g) { return paint(g, w, h); };
     let t;
     if (CBZ.lazyCanvasTexture) {
       // painted the first frame it is drawn (a closed office costs no canvas)
       // (a painter is a generator: the island's sliced upload paints it a
       // pass at a time, core/fxwarm.js uploadSteps; a draw paints it whole)
-      t = CBZ.lazyCanvasTexture(w, h, function (g) { return paint(g, w, h); }, { name: "exec-" + key });
+      t = CBZ.lazyCanvasTexture(dw, dh, runPaint, { name: "exec-" + key });
     } else {
-      const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+      const cv = document.createElement("canvas"); cv.width = dw; cv.height = dh;
       const g = cv.getContext("2d");
       if (!g) return null;
-      const it = paint(g, w, h);
+      const it = runPaint(g);
       if (it && typeof it.next === "function") while (!it.next().done) {}
       t = new THREE.CanvasTexture(cv);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
@@ -451,7 +469,9 @@
   // rounds with correct normals and the faces stay flat. This one shape is
   // the difference between "a box" and "a cushion / a monitor / a pot".
   function roundedBoxGeo(w, h, d, r, seg) {
-    seg = seg || 4;
+    const mob = !!CBZ.isMobileDevice;
+    seg = seg || (mob ? 2 : 4);
+    if (mob && seg > 2) seg = 2;
     r = Math.max(0.001, Math.min(r, w / 2 - 0.0005, h / 2 - 0.0005, d / 2 - 0.0005));
     const g = new THREE.BoxGeometry(1, 1, 1, seg, seg, seg);
     const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3();
@@ -551,22 +571,23 @@
     function add(mat, geo, m4, hex, keepUV) { notes.push(mat, geo, m4.clone(), hex, keepUV); }
     function make(mat, geo, m4, hex, keepUV) {
       if (typeof geo === "function") geo = geo();
-      let g = geo.index ? geo.toNonIndexed() : geo;
+      const g = (geo && geo._shared) ? geo.clone() : geo;
       if (!g.attributes.normal) g.computeVertexNormals();
       const ud = mat.userData || {};
-      if (!keepUV) {
+      const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+      if (needUV && !keepUV) {
         if (ud.tile) planarUV(g, ud.tile);
         else if (ud.fit) fitUV(g);
       }
-      if (!g.attributes.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
       g.applyMatrix4(m4);
       _c.setHex(hex == null ? 0xffffff : hex);
-      const n = g.attributes.position.count, col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
-      g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+      const r8 = Math.max(0, Math.min(255, Math.round(_c.r * 255)));
+      const g8 = Math.max(0, Math.min(255, Math.round(_c.g * 255)));
+      const b8 = Math.max(0, Math.min(255, Math.round(_c.b * 255)));
       let a = buckets.get(mat); if (!a) { a = []; buckets.set(mat, a); }
-      a.push(g);
+      a.push({ g: g, r: r8, gg: g8, b: b8 });
     }
+    const mob = !!CBZ.isMobileDevice;
     const K = {
       M: M,
       // set the furniture frame: building-local (x, z), yaw, optional lift
@@ -574,11 +595,16 @@
       world: function () { P.makeTranslation(0, Y, 0); return K; },
       box: function (mat, x, y, z, w, h, d, hex, rx, ry, rz) { add(mat, function () { return new THREE.BoxGeometry(w, h, d); }, local(x, y, z, rx, ry, rz), hex); },
       rbox: function (mat, x, y, z, w, h, d, r, hex, rx, ry, rz, seg) { add(mat, function () { return roundedBoxGeo(w, h, d, r, seg); }, local(x, y, z, rx, ry, rz), hex); },
-      cyl: function (mat, x, y, z, rt, rb, h, seg, hex, rx, ry, rz, open) { add(mat, function () { return new THREE.CylinderGeometry(rt, rb, h, seg || 16, 1, !!open); }, local(x, y, z, rx, ry, rz), hex); },
-      sphere: function (mat, x, y, z, r, hex, sx, sy, sz) {
-        add(mat, function () { const g = new THREE.SphereGeometry(r, 12, 8); g.scale(sx || 1, sy || 1, sz || 1); return g; }, local(x, y, z), hex);
+      cyl: function (mat, x, y, z, rt, rb, h, seg, hex, rx, ry, rz, open) {
+        const s = mob ? Math.max(6, Math.min(seg || 16, 12)) : (seg || 16);
+        add(mat, function () { return new THREE.CylinderGeometry(rt, rb, h, s, 1, !!open); }, local(x, y, z, rx, ry, rz), hex);
       },
-      torus: function (mat, x, y, z, r, tube, arc, hex, rx, ry, rz) { add(mat, function () { return new THREE.TorusGeometry(r, tube, 6, 14, arc || Math.PI * 2); }, local(x, y, z, rx, ry, rz), hex); },
+      sphere: function (mat, x, y, z, r, hex, sx, sy, sz) {
+        add(mat, function () { const g = new THREE.SphereGeometry(r, mob ? 8 : 12, mob ? 6 : 8); g.scale(sx || 1, sy || 1, sz || 1); return g; }, local(x, y, z), hex);
+      },
+      torus: function (mat, x, y, z, r, tube, arc, hex, rx, ry, rz) {
+        add(mat, function () { return new THREE.TorusGeometry(r, tube, mob ? 5 : 6, mob ? 10 : 14, arc || Math.PI * 2); }, local(x, y, z, rx, ry, rz), hex);
+      },
       geo: function (mat, g, x, y, z, hex, rx, ry, rz, keepUV) { add(mat, g, local(x, y, z, rx, ry, rz), hex, keepUV); },
       // a lit screen quad mapped onto atlas slot i (faces the frame's +z)
       screen: function (slot, x, y, z, w, h, rx, ry) {
@@ -589,7 +615,8 @@
       // a thin tube between two frame-local points (chair frames, cables)
       tube: function (mat, a, b, r, hex, seg) {
         const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L = Math.hypot(dx, dy, dz) || 1e-4;
-        const g = new THREE.CylinderGeometry(r, r, L, seg || 8, 1, true);
+        const s = mob ? Math.max(5, Math.min(seg || 8, 6)) : (seg || 8);
+        const g = new THREE.CylinderGeometry(r, r, L, s, 1, true);
         const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx / L, dy / L, dz / L));
         const m = new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new THREE.Vector3(1, 1, 1));
         add(mat, g, m.premultiply(P), hex);
@@ -614,37 +641,92 @@
           if (late()) yield 0;
         }
         notes.length = 0;
+        const MAX_V = 65535;
         for (const [mat, parts] of buckets) {
-          let nv = 0;
-          for (const g of parts) nv += g.attributes.position.count;
-          const pos = new Float32Array(nv * 3), nrm = new Float32Array(nv * 3), uv = new Float32Array(nv * 2), col = new Float32Array(nv * 3);
-          let o3 = 0, o2 = 0;
-          for (let pi = 0; pi < parts.length; pi++) {
-            const g = parts[pi];
-            pos.set(g.attributes.position.array, o3); nrm.set(g.attributes.normal.array, o3);
-            col.set(g.attributes.color.array, o3); uv.set(g.attributes.uv.array, o2);
-            o3 += g.attributes.position.count * 3; o2 += g.attributes.position.count * 2;
-            g.dispose();
-            if ((pi & 15) === 15 && late()) yield 0;
+          const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
+          const needCol = !!(mat && mat.vertexColors);
+          // Split into Uint16-indexable chunks (indexed + Int8 normal + Uint8 color)
+          let start = 0;
+          while (start < parts.length) {
+            let end = start, nv = 0, ni = 0;
+            while (end < parts.length) {
+              const g = parts[end].g, pc = g.attributes.position.count;
+              if (end > start && nv + pc > MAX_V) break;
+              nv += pc;
+              ni += g.index ? g.index.count : pc;
+              end++;
+            }
+            const pos = new Float32Array(nv * 3);
+            const nrm = new Int8Array(nv * 3);
+            const col = needCol ? new Uint8Array(nv * 3) : null;
+            const uv = needUV ? new Float32Array(nv * 2) : null;
+            const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+            let vo = 0, io = 0;
+            for (let pi = start; pi < end; pi++) {
+              const it = parts[pi], g = it.g;
+              const pa = g.attributes.position, na = g.attributes.normal, ua = g.attributes.uv, ca = g.attributes.color;
+              const pc = pa.count, o3 = vo * 3;
+              pos.set(pa.array, o3);
+              if (na) {
+                const ns = na.array;
+                for (let k = 0; k < pc * 3; k++) {
+                  let q = Math.round(ns[k] * 127);
+                  nrm[o3 + k] = q < -127 ? -127 : q > 127 ? 127 : q;
+                }
+              } else {
+                for (let k = 0; k < pc * 3; k += 3) { nrm[o3 + k] = 0; nrm[o3 + k + 1] = 127; nrm[o3 + k + 2] = 0; }
+              }
+              if (col) {
+                const r8 = it.r, g8 = it.gg, b8 = it.b;
+                if (ca) {
+                  const cs = ca.array, sc = ca.normalized ? (1 / 255) : 1;
+                  for (let k = 0; k < pc * 3; k += 3) {
+                    col[o3 + k] = Math.min(255, Math.round(cs[k] * sc * r8));
+                    col[o3 + k + 1] = Math.min(255, Math.round(cs[k + 1] * sc * g8));
+                    col[o3 + k + 2] = Math.min(255, Math.round(cs[k + 2] * sc * b8));
+                  }
+                } else {
+                  for (let k = 0; k < pc * 3; k += 3) { col[o3 + k] = r8; col[o3 + k + 1] = g8; col[o3 + k + 2] = b8; }
+                }
+              }
+              if (uv && ua) {
+                uv.set(ua.array, vo * 2);
+              }
+              if (g.index) {
+                const ia = g.index.array;
+                for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+                io += ia.length;
+              } else {
+                for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+                io += pc;
+              }
+              vo += pc;
+              g.dispose();
+              parts[pi] = null;
+              if ((pi & 15) === 15 && late()) yield 0;
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+            geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+            if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+            if (col) geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+            geo.setIndex(new THREE.BufferAttribute(idx, 1));
+            if (!whole && CBZ.sphereSteps) yield* CBZ.sphereSteps(geo); else geo.computeBoundingSphere();
+            if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, col ? ["normal", "color"] : ["normal"]);
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.name = name || "exec-office";
+            // non-empty userData: core/batch.js leaves the kit's own merged
+            // meshes alone (they are already one draw call per material)
+            mesh.userData.meshKit = true;
+            mesh.castShadow = false;
+            mesh.receiveShadow = !mat.transparent && mat !== M.emit && mat !== M.screen;
+            if (mat.transparent) mesh.renderOrder = 2;
+            mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+            group.add(mesh);
+            out.push(mesh);
+            start = end;
+            if (late()) yield 0;
           }
-          const geo = new THREE.BufferGeometry();
-          geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-          geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-          geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-          geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-          if (!whole && CBZ.sphereSteps) yield* CBZ.sphereSteps(geo); else geo.computeBoundingSphere();
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.name = name || "exec-office";
-          // non-empty userData: core/batch.js leaves the kit's own merged
-          // meshes alone (they are already one draw call per material)
-          mesh.userData.meshKit = true;
-          mesh.castShadow = false;
-          mesh.receiveShadow = !mat.transparent && mat !== M.emit && mat !== M.screen;
-          if (mat.transparent) mesh.renderOrder = 2;
-          mesh.matrixAutoUpdate = false; mesh.updateMatrix();
-          group.add(mesh);
-          out.push(mesh);
-          if (late()) yield 0;
         }
         buckets.clear();
         return out;
@@ -838,14 +920,37 @@
   }
 
   // =========================================================================
-  //  THE FURNISHER
+  //  THE FURNISHER (lazy on-approach on mobile so Floor 52 costs 0 MB at boot)
   // =========================================================================
+  const _pendingExec = [];
+  let _execHooked = false;
+  function hookExecTrigger() {
+    if (_execHooked || !CBZ.onUpdate) return;
+    _execHooked = true;
+    CBZ.onUpdate(5.5, function () {
+      if (!_pendingExec.length) return;
+      const g = CBZ.game;
+      if (g && g.mode !== "city") return;
+      const P = CBZ.player;
+      if (!P || !P.pos) return;
+      const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
+      for (let i = _pendingExec.length - 1; i >= 0; i--) {
+        const rec = _pendingExec[i];
+        if (rec.done || !rec.b || !rec.b.group || !rec.b.group.parent) { _pendingExec.splice(i, 1); continue; }
+        const hdP = Math.hypot(px - rec.ox, pz - rec.oz);
+        if (py > 45 && hdP < 120) {
+          _pendingExec.splice(i, 1);
+          rec.build();
+        }
+      }
+    });
+  }
+
   CBZ.cityFurnishExecOffice = function (b, baseY, lot) {
     const W = b.w, D = b.d, Y = baseY || 0;
     const wt = b.wt != null ? b.wt : 0.4;
     const ox = b.ox != null ? b.ox : (lot ? lot.cx : 0);
     const oz = b.oz != null ? b.oz : (lot ? lot.cz : 0);
-    const K = makeKit(Y), M = K.M;
     const cols = b.colliders || null;
 
     // A SEAT THAT DOES NOT DECLARE ITS CUSHION IS A SQUATTING BODY. `cushion`
@@ -905,6 +1010,82 @@
     if (CBZ.cityInteriorGlowClearBox) {
       try { CBZ.cityInteriorGlowClearBox(ox - W / 2 - 1, ox + W / 2 + 1, Y + 0.2, Y + FH - 0.2, oz - D / 2 - 1, oz + D / 2 + 1); } catch (e) {}
     }
+
+    // ---- deterministic anchors + lightweight express-lift stop (eager so
+    //      elevators.js & origins.js always see the exact Floor 50 contract) --
+    const core = anchor(CX - W * 0.085, (zLo + zHi) / 2 + 0.8, 1.6);
+    const CORE = 2.5, CH = CORE / 2, CW = 0.12;               // CW: the core's wall
+    const DW = 1.1, DH = 2.2;
+    const fz = core.z - CH;                                    // the door face
+    const cheek = CH - DW / 2;                                 // wall either side of the doorway
+    const ipx = core.x + DW / 2 + cheek / 2;
+    const cpx = core.x + DW / 2 + 0.32;
+    const leafMat = new THREE.MeshPhongMaterial({ color: 0xcfd3d8, shininess: 70, specular: 0x6a6a6a });
+    const doorLeafGeo = new THREE.BoxGeometry(DW / 2 - 0.004, DH, 0.03);
+    const liftRig = { leaves: [], open: 0, target: 0, autoClose: null, autoCloseAudible: false, trav: DW / 2 - 0.03 };
+    for (const e of [-1, 1]) {
+      const m = new THREE.Mesh(doorLeafGeo, leafMat);
+      m.position.set(core.x + e * (DW / 4 + 0.002), Y + DH / 2, fz + 0.035);
+      m.castShadow = true; m.receiveShadow = true;
+      m.name = "exec-lift-leaf";
+      m.userData.mover = true;          // batch.js must not bake it, staticfreeze.js must not freeze it: it slides
+      b.group.add(m);
+      liftRig.leaves.push({ m: m, baseX: m.position.x, baseZ: m.position.z, sx: e, sz: 0 });
+    }
+    {
+      const c = solid(core.x, DH / 2, fz + CW / 2, DW, DH, CW);          // the closed leafs
+      liftRig.col = c; liftRig.cy0 = c.y0; liftRig.cy1 = c.y1; liftRig.solid = true;
+    }
+    const btnIdle = new THREE.MeshBasicMaterial({ color: 0x8a5a16 });
+    const btnLit = new THREE.MeshBasicMaterial({ color: 0xffc56a });
+    const liftBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.006, 16), btnIdle);
+    liftBtn.rotation.x = Math.PI / 2;
+    liftBtn.position.set(cpx, Y + 1.07, fz - 0.043);
+    liftBtn.name = "exec-lift-button";
+    liftBtn.userData.mover = true;      // its material swaps; keep it out of the static batch
+    b.group.add(liftBtn);
+    const backZ = core.z + CH - CW;                           // the cab's back wall (dep 0)
+    const liftLanding = {
+      name: "Floor " + Math.round(Y / FH),
+      base: Y, floor: Y + 0.02,
+      rig: liftRig, btn: liftBtn, lamp: null, btnIdle: btnIdle, btnLit: btnLit,
+      pad: { x: ox + core.x, z: oz + fz - 0.9 },
+      btnAt: { x: ox + cpx, y: Y + 1.07, z: oz + fz - 0.05 },
+      panelAt: { x: ox + ipx, y: Y + 1.25, z: oz + fz + CW + 0.03 },
+      // cab-local frame: lat across the door, dep from the back wall to the leaf line
+      loc: function (x, z) { return { lat: x - (ox + core.x), dep: (oz + backZ) - z }; },
+      pt: function (lat, dep) { return { x: ox + core.x + lat, z: oz + backZ - dep }; },
+      door: backZ - (fz + CW / 2), half: CH - CW - 0.15, fwd: { x: 0, z: -1 },
+    };
+    const rec = { x: core.x, z: core.z - 5.6 };
+    const offX0 = xHi - Math.max(6.8, Math.min(9.2, W * 0.38));      // partition line
+    const offDoorZ = core.z;                                         // door lines up with the core walk
+    const offCz = 0;
+    const dsk = { x: xHi - 3.5, z: offCz };
+    const chr = { x: dsk.x + 0.95, z: dsk.z };
+    const lapL = { x: -0.56, z: 0.1 };                         // desk-frame (yaw PI/2): world = (z, -x)
+    const lapX = dsk.x + lapL.z, lapZ = dsk.z - lapL.x;
+    const lapYaw = Math.atan2(chr.x - lapX, chr.z - lapZ);
+    const TILT = -0.3, LW = 0.32, LH = 0.21, HZ = -0.11, HY = 0.018;
+    const lidY = HY + (LH / 2) * Math.cos(TILT), lidZ = HZ + (LH / 2) * Math.sin(TILT);
+    const nY = -Math.sin(TILT), nZ = Math.cos(TILT);           // the lid's front normal
+    const lapScreen = {
+      // world centre of the screen quad, 1.5 mm proud of the atlas screen
+      x: ox + lapX + Math.sin(lapYaw) * (lidZ + nZ * 0.006),
+      y: Y + 0.75 + lidY + nY * 0.006 + 0.004,
+      z: oz + lapZ + Math.cos(lapYaw) * (lidZ + nZ * 0.006),
+      yaw: lapYaw, tilt: TILT, w: 0.288, h: 0.18,
+    };
+    const mr = { x0: xLo + 0.15, x1: Math.min(xLo + 8.6, offX0 - 2.6), z0: zLo + 0.15, z1: zLo + 5.9 };
+    const mrOk = (mr.x1 - mr.x0) >= 6.0 && (mr.z1 - mr.z0) >= 4.6;
+    const mrC = mrOk ? { x: (mr.x0 + mr.x1) / 2, z: (mr.z0 + mr.z1) / 2 - 0.15 } : null;
+    const lng = { x: CX - W * 0.13, z: zHi - 2.5 };
+
+    let _built = false;
+    function buildExecBody(isLazy) {
+      if (_built) return;
+      _built = true;
+      const K = makeKit(Y), M = K.M;
 
     // FLOOR: honed limestone, 1200 x 600 running bond, wall to wall.
     K.world();
@@ -1077,7 +1258,14 @@
         for (const e of [-1, 1]) {
           const hz = gapZ + e * (gapW / 2 - 0.025);
           const lx = x + sd * 0.07, lz = hz + e * lw / 2;
-          K.box(M.glass, lx, DH / 2, lz, 0.012, DH - 0.03, lw, 0xffffff);
+          if (CBZ.addBreakableGlass) {
+            CBZ.addBreakableGlass(b.group, {
+              x: lx, y: Y + DH / 2, z: lz, w: 0.02, h: DH - 0.03, d: lw,
+              ox: ox, oz: oz, solid: false, view: true,
+            });
+          } else {
+            K.box(M.glass, lx, DH / 2, lz, 0.012, DH - 0.03, lw, 0xffffff);
+          }
           K.box(M.satin, lx, 0.03, lz, 0.03, 0.05, lw, C.mull);
           K.cyl(M.chrome, lx + sd * 0.04, 1.05, hz + e * (lw - 0.06), 0.013, 0.013, 1.1, 10, C.chrome);
           K.box(M.chrome, lx + sd * 0.022, 0.75, hz + e * (lw - 0.06), 0.03, 0.02, 0.02, C.chrome);
@@ -1095,22 +1283,8 @@
     // ========================================================================
     //  THE EXPRESS-LIFT CORE — walnut-clad on three faces, brushed steel doors
     //  on the -z face with a floor indicator above and a call panel beside.
-    //  A REAL LIFT, NOT A PICTURE OF ONE (owner: "fix the elevator button
-    //  opening the elevator"). The core used to be one solid box with a door
-    //  pair painted on its face and an [E] card that faded you to the street:
-    //  nothing ever opened. It is a hollow car now: three walls and a front
-    //  with a doorway, a lit cab inside, two steel leafs that slide into the
-    //  cheeks over one y-gated collider, and a call button that lights. It is
-    //  a STOP of the tower's own lift (city/elevators.js reads
-    //  b.execOffice.liftLanding): Call opens it, the car's floor panel takes
-    //  you to the lobby, the penthouse or the roof, and the lobby cab's panel
-    //  brings you back up here.
+    //  (Moving leaves + call button + liftLanding were built eagerly above.)
     // ========================================================================
-    const core = anchor(CX - W * 0.085, (zLo + zHi) / 2 + 0.8, 1.6);
-    const CORE = 2.5, CH = CORE / 2, CW = 0.12;               // CW: the core's wall
-    const DW = 1.1, DH = 2.2;
-    const fz = core.z - CH;                                    // the door face
-    const cheek = CH - DW / 2;                                 // wall either side of the doorway
     solid(core.x, FH / 2, core.z + CH - CW / 2, CORE, FH, CW);          // back
     solid(core.x - CH + CW / 2, FH / 2, core.z, CW, FH, CORE);          // sides
     solid(core.x + CH - CW / 2, FH / 2, core.z, CW, FH, CORE);
@@ -1144,7 +1318,6 @@
     K.box(M.emit, core.x, DH + 0.277, icz, 0.9, 0.006, 0.9, C.lampWarm);
     K.box(M.chrome, core.x, 0.92, core.z + CH - CW - 0.06, IN - 0.3, 0.035, 0.035, C.chrome);
     // the car's floor panel, inside by the door (the floor buttons sit here)
-    const ipx = core.x + DW / 2 + cheek / 2;
     K.rbox(M.steel, ipx, 1.2, fz + CW + 0.016, 0.12, 0.34, 0.012, 0.004, 0xe2e4e6);
     // the lift face: stainless cladding round the doorway, a proud frame,
     // the floor indicator, the call panel, a steel threshold
@@ -1158,54 +1331,13 @@
     K.at(core.x, fz - 0.032, Math.PI);
     K.screen(5, 0, DH + 0.26, 0, 0.176, 0.11);
     K.world();
-    const cpx = core.x + DW / 2 + 0.32;
     K.rbox(M.steel, cpx, 1.12, fz - 0.028, 0.1, 0.26, 0.012, 0.004, 0xe2e4e6);
     K.cyl(M.chrome, cpx, 1.17, fz - 0.036, 0.019, 0.019, 0.01, 16, C.chrome, Math.PI / 2);
     K.cyl(M.chrome, cpx, 1.07, fz - 0.036, 0.019, 0.019, 0.01, 16, C.chrome, Math.PI / 2);
-    // THE MOVING PARTS are real meshes (the kit merges everything else):
-    // the two leafs, and the call button's lamp, which the lift lights.
-    const leafMat = new THREE.MeshPhongMaterial({ color: 0xcfd3d8, shininess: 70, specular: 0x6a6a6a });
-    const doorLeafGeo = new THREE.BoxGeometry(DW / 2 - 0.004, DH, 0.03);
-    const liftRig = { leaves: [], open: 0, target: 0, autoClose: null, autoCloseAudible: false, trav: DW / 2 - 0.03 };
-    for (const e of [-1, 1]) {
-      const m = new THREE.Mesh(doorLeafGeo, leafMat);
-      m.position.set(core.x + e * (DW / 4 + 0.002), Y + DH / 2, fz + 0.035);
-      m.castShadow = true; m.receiveShadow = true;
-      m.name = "exec-lift-leaf";
-      m.userData.mover = true;          // batch.js must not bake it, staticfreeze.js must not freeze it: it slides
-      b.group.add(m);
-      liftRig.leaves.push({ m: m, baseX: m.position.x, baseZ: m.position.z, sx: e, sz: 0 });
-    }
-    {
-      const c = solid(core.x, DH / 2, fz + CW / 2, DW, DH, CW);          // the closed leafs
-      liftRig.col = c; liftRig.cy0 = c.y0; liftRig.cy1 = c.y1; liftRig.solid = true;
-    }
-    const btnIdle = new THREE.MeshBasicMaterial({ color: 0x8a5a16 });
-    const btnLit = new THREE.MeshBasicMaterial({ color: 0xffc56a });
-    const liftBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.021, 0.006, 16), btnIdle);
-    liftBtn.rotation.x = Math.PI / 2;
-    liftBtn.position.set(cpx, Y + 1.07, fz - 0.043);
-    liftBtn.name = "exec-lift-button";
-    liftBtn.userData.mover = true;      // its material swaps; keep it out of the static batch
-    b.group.add(liftBtn);
-    const backZ = core.z + CH - CW;                           // the cab's back wall (dep 0)
-    const liftLanding = {
-      name: "Floor " + Math.round(Y / FH),
-      base: Y, floor: Y + 0.02,
-      rig: liftRig, btn: liftBtn, lamp: null, btnIdle: btnIdle, btnLit: btnLit,
-      pad: { x: ox + core.x, z: oz + fz - 0.9 },
-      btnAt: { x: ox + cpx, y: Y + 1.07, z: oz + fz - 0.05 },
-      panelAt: { x: ox + ipx, y: Y + 1.25, z: oz + fz + CW + 0.03 },
-      // cab-local frame: lat across the door, dep from the back wall to the leaf line
-      loc: function (x, z) { return { lat: x - (ox + core.x), dep: (oz + backZ) - z }; },
-      pt: function (lat, dep) { return { x: ox + core.x + lat, z: oz + backZ - dep }; },
-      door: backZ - (fz + CW / 2), half: CH - CW - 0.15, fwd: { x: 0, z: -1 },
-    };
 
     // ========================================================================
     //  RECEPTION — one desk facing the lift, one bench, two planters. Space.
     // ========================================================================
-    const rec = { x: core.x, z: core.z - 5.6 };
     K.at(rec.x, rec.z, 0);
     // counter: walnut front in three coursed boards, stone transaction ledge,
     // a lower stone work surface behind it at desk height, black plinth
@@ -1265,14 +1397,8 @@
     // ========================================================================
     //  THE CORNER OFFICE — the whole +x end. ONE desk. SPACE.
     // ========================================================================
-    const offX0 = xHi - Math.max(6.8, Math.min(9.2, W * 0.38));      // partition line
-    const offDoorZ = core.z;                                         // door lines up with the core walk
     glassZ(offX0, iZ0 + SILLD, iZ1 - SILLD, offDoorZ, 1.8, 1);
     endFin(offX0, iZ0, -1); endFin(offX0, iZ1, 1);
-    const offCz = 0;
-    // THE DESK — long axis along z, his back to the +x glass
-    const dsk = { x: xHi - 3.5, z: offCz };
-    const chr = { x: dsk.x + 0.95, z: dsk.z };
     // one wool rug under the desk + guest chairs
     K.world();
     K.box(M.rug, dsk.x - 0.55, 0.018, dsk.z, 4.2, 0.012, 3.2, 0xffffff);
@@ -1310,17 +1436,7 @@
     K.box(M.paint, 0.86, 0.006, 0.12, 0.21, 0.012, 0.297, C.paper, 0, 0.06);
     K.box(M.paint, 0.98, 0.0065, 0.2, 0.21, 0.004, 0.297, C.paper, 0, -0.28);
     K.cyl(M.chrome, 0.88, 0.017, 0.1, 0.005, 0.005, 0.14, 8, C.brass, 0, 0.9, Math.PI / 2);
-    // HIS LAPTOP, open on the left of the pad and turned to the chair. A real
-    // object: machined aluminium base, the keyboard well and trackpad, a lid
-    // on its hinge tilted back 17 degrees, a black bezel and a screen. The
-    // Executive's opening is read off THIS screen (origins.js lays a live
-    // canvas over the quad using b.execOffice.laptop), never an HTML card.
-    const lapL = { x: -0.56, z: 0.1 };                         // desk-frame (yaw PI/2): world = (z, -x)
-    const lapX = dsk.x + lapL.z, lapZ = dsk.z - lapL.x;
-    const lapYaw = Math.atan2(chr.x - lapX, chr.z - lapZ);
-    const TILT = -0.3, LW = 0.32, LH = 0.21, HZ = -0.11, HY = 0.018;
-    const lidY = HY + (LH / 2) * Math.cos(TILT), lidZ = HZ + (LH / 2) * Math.sin(TILT);
-    const nY = -Math.sin(TILT), nZ = Math.cos(TILT);           // the lid's front normal
+    // HIS LAPTOP, open on the left of the pad and turned to the chair.
     K.at(lapX, lapZ, lapYaw, 0.75);
     K.rbox(M.satin, 0, 0.009, 0, LW, 0.018, 0.22, 0.006, 0xa9aeb4);          // base
     K.box(M.satin, 0, 0.0183, -0.03, 0.28, 0.0012, 0.105, 0x17181a);         // keyboard well
@@ -1330,13 +1446,6 @@
     K.rbox(M.satin, 0, lidY, lidZ, LW, LH, 0.007, 0.004, 0xa9aeb4, TILT);    // lid
     K.box(M.satin, 0, lidY + nY * 0.0037, lidZ + nZ * 0.0037, LW - 0.008, LH - 0.008, 0.0008, 0x0a0b0c, TILT);   // bezel
     K.screen(3, 0, lidY + nY * 0.0043 + 0.004, lidZ + nZ * 0.0043, 0.288, 0.18, TILT);
-    const lapScreen = {
-      // world centre of the screen quad, 1.5 mm proud of the atlas screen
-      x: ox + lapX + Math.sin(lapYaw) * (lidZ + nZ * 0.006),
-      y: Y + 0.75 + lidY + nY * 0.006 + 0.004,
-      z: oz + lapZ + Math.cos(lapYaw) * (lidZ + nZ * 0.006),
-      yaw: lapYaw, tilt: TILT, w: 0.288, h: 0.18,
-    };
     // task lamp: weighted disc, stem, a raked arm and a head lit underneath
     K.at(dsk.x - 0.3, dsk.z + 1.1, Math.PI / 2 + 0.5, 0.75);
     K.cyl(M.satin, 0, 0.01, 0, 0.085, 0.09, 0.02, 24, C.black);
@@ -1383,12 +1492,8 @@
     // ========================================================================
     //  THE MEETING ROOM — the -x/-z corner. ONE long table. Eight chairs.
     // ========================================================================
-    const mr = { x0: xLo + 0.15, x1: Math.min(xLo + 8.6, offX0 - 2.6), z0: zLo + 0.15, z1: zLo + 5.9 };
-    const mrOk = (mr.x1 - mr.x0) >= 6.0 && (mr.z1 - mr.z0) >= 4.6;
-    let mrC = null;
     if (mrOk) {
-      const mcx = (mr.x0 + mr.x1) / 2, mcz = (mr.z0 + mr.z1) / 2 - 0.15;
-      mrC = { x: mcx, z: mcz };
+      const mcx = mrC.x, mcz = mrC.z;
       wallX(mr.z1, mr.x0, mr.x1, mr.x1 - 1.0, 1.0, -1);           // solid back wall, door near +x end
       glassZ(mr.x1, iZ0 + SILLD, mr.z1 - PWT / 2, null, 0, -1);  // glass side facing the gallery
       endFin(mr.x1, iZ0, -1);
@@ -1445,7 +1550,6 @@
     // ========================================================================
     //  THE NORTH GLASS LOUNGE — two chairs and a table looking over the city
     // ========================================================================
-    const lng = { x: CX - W * 0.13, z: zHi - 2.5 };
     if (cfp(lng.x, lng.z, 1.0)) {
       K.world();
       K.box(M.rug, lng.x, 0.018, lng.z + 0.2, 3.4, 0.012, 2.4, 0xffffff);
@@ -1494,6 +1598,11 @@
     }
 
     K.flush(b.group);
+    if (isLazy) {
+      if (b.group) b.group.updateMatrixWorld(true);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+    } // end buildExecBody
 
     // ========================================================================
     //  STAMP THE CONTRACT (world coords) — origins.js + the express lift +
@@ -1530,7 +1639,16 @@
       // the walnut core as a stop of the tower's lift (city/elevators.js)
       liftLanding: liftLanding,
       keepClear: keep,
+      ensure: function () { buildExecBody(true); },
     };
+
+    if (CBZ.isMobileDevice) {
+      const recPending = { b: b, ox: ox, oz: oz, W: W, D: D, Y: Y, done: false, build: function () { recPending.done = true; buildExecBody(true); } };
+      _pendingExec.push(recPending);
+      hookExecTrigger();
+    } else {
+      buildExecBody(false);
+    }
     return b.execOffice;
   };
 })();

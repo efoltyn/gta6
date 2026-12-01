@@ -106,25 +106,38 @@
       "  float a = dot(vL, fl), c = dot(vL, cr);",
       "  float ha = abs(fl.x) * vR.x + abs(fl.y) * vR.y;",   // half extent along the flow
       "  float hc = abs(fl.y) * vR.x + abs(fl.x) * vR.y;",   // and across it
-      // contact froth all the way round, heaviest on the upstream face
-      "  float contact = exp(-max(sd, 0.0) / 0.8);",
-      "  float bank = exp(-max(sd, 0.0) / 3.0) * smoothstep(0.3 * ha, -ha - 1.0, a);",
-      // the wake: two spreading foam lines off the downstream corners
-      "  float da = a - ha;",
-      "  float behind = smoothstep(-0.5 * ha, 1.0, da);",
-      "  float spread = hc + max(da, 0.0) * 0.32;",
-      "  float edge = abs(abs(c) - spread);",
-      "  float fade = exp(-max(da, 0.0) / 16.0);",
-      "  float wake = exp(-edge / (1.1 + max(da, 0.0) * 0.06)) * behind * fade;",
-      // corner tear: the flow accelerating round the upstream corners
-      "  float corner = exp(-length(vec2(max(abs(c) - hc, 0.0), a + ha)) / 2.2) * smoothstep(hc * 0.6, hc + 0.5, abs(c));",
-      "  float cov = clamp((contact * 0.75 + bank * 1.15 + corner * 0.8 + wake * 0.7) * vR.z, 0.0, 1.0);",
-      // the water's one foam look, its pattern carried downstream with the current
+      // turbulent advected warp so contact foam, bow cushions and downstream wakes
+      // NEVER look like glowing airbrushed halos or straight diagonal laser rays!
       "  vec2 fq = vW.xz - fl * uSeaTime * uSpd;",
+      "  float w1 = cbzSNoise(fq * 0.22 + vR.w * 17.0);",
+      "  float w2 = cbzSNoise(fq * 0.58 - fl * uSeaTime * 0.6 + 9.3);",
+      "  float turb = w1 * 0.62 + w2 * 0.38;",
+      "  float sdW = max(sd + (turb - 0.5) * 1.45, 0.0);",
+      // tight frothy contact cuff + churning upstream hydraulic pile-up cushion
+      "  float contact = exp(-sdW / 0.65) * smoothstep(0.24, 0.72, turb + 0.12);",
+      "  float upMask = smoothstep(0.15 * ha, -ha - 0.8, a + (w1 - 0.5) * 2.2);",
+      "  float bank = exp(-sdW / 2.6) * upMask * smoothstep(0.18, 0.72, turb);",
+      // swirling downstream eddies & broken wake ribbons off the corners (heavily domain-warped!)
+      "  float da = a - ha;",
+      "  float behind = smoothstep(-0.35 * ha, 1.5, da);",
+      "  float spread = hc + max(da, 0.0) * 0.26 + (w1 - 0.5) * (2.6 + max(da, 0.0) * 0.24);",
+      "  float edge = abs(abs(c + (w2 - 0.5) * 2.4) - spread);",
+      "  float fade = exp(-max(da, 0.0) / 11.5);",
+      "  float wakeNoise = smoothstep(0.38, 0.78, cbzSNoise(vec2(da * 0.14 - uSeaTime * uSpd * 0.22, c * 0.36) + w1 * 1.6));",
+      "  float wake = exp(-edge / (1.35 + max(da, 0.0) * 0.08)) * behind * fade * wakeNoise * 0.62;",
+      // turbulent corner shear boil
+      "  float corner = exp(-length(vec2(max(abs(c) - hc, 0.0), a + ha)) / 2.0) * smoothstep(hc * 0.55, hc + 0.4, abs(c)) * smoothstep(0.28, 0.74, turb);",
+      "  float spdK = smoothstep(0.7, 2.2, uSpd);",
+      "  float cov = clamp((contact * 0.52 + bank * 0.92 + corner * 0.68 + wake) * vR.z * (0.35 + 0.65 * spdK), 0.0, 0.92);",
+      "  if (cov < 0.04) discard;",
       "  float fp = max(max(length(dFdx(vW.xz)), length(dFdy(vW.xz))), 0.002);",
       "  vec4 fo = cbzFoamLook(fq, cov, vec3(0.0, 1.0, 0.0), fp, uSeaTime);",
-      "  if (fo.a < 0.01) discard;",
-      "  gl_FragColor = vec4(fo.rgb, fo.a);",
+      // blend mud-froth shadow at the edges so foam integrates cleanly into dark torrent water
+      "  float edgeMud = smoothstep(0.06, 0.55, cov);",
+      "  vec3 col = mix(fo.rgb * vec3(0.54, 0.50, 0.44), fo.rgb * vec3(0.92, 0.91, 0.88), edgeMud);",
+      "  float alpha = fo.a * mix(0.55, 0.88, edgeMud);",
+      "  if (alpha < 0.015) discard;",
+      "  gl_FragColor = vec4(col, alpha);",
       "  #include <tonemapping_fragment>",
       "  #include <colorspace_fragment>",
       "  #include <fog_fragment>",

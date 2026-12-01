@@ -265,7 +265,7 @@
     }
     for (const p of P.pads || []) {
       const rec = { t: "pad", x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, sw: PAD_SW, r: PAD_R, use: p.use, cell: p.cell, cr: [0, 0, 0, 0],
-        ribs: [], bulbs: [], mouths: [], cut: false, segGrid: new Map(), src: p };
+        ribs: [], bulbs: [], mouths: [], cut: false, segGrid: null, src: p };
       S.pads.push(rec); S.padByCell.set(p.cell, rec); addCorners(rec);
     }
     // radii from the nodes: a corner is rounded only where both of its streets exist
@@ -417,20 +417,35 @@
         pad.mouths.push({ edge: m.edge, c: m.c, g: r.h + ROLL, rib: r });
         insertAtEdge(r, e, pad, PAD_SW);          // the ramp's kink: over the kerb, then flat
       }
-      // segment grid for the floor (16 m)
-      for (const r of pad.ribs) {
-        const n = r.pts.length;
+      // pad.segGrid is built lazily by ensureSegGrid(pad) on first probe() inside
+      // this pad and released after solve() (and LRU-capped at runtime) so unvisited
+      // metros keep 0 bytes of addSeg segment arrays in V8 heap.
+    }
+    const segGridBuilt = [], SEG_GRID_MAX = 16;
+    function ensureSegGrid(pad) {
+      if (pad.segGrid) return pad.segGrid;
+      if (!pad.ribs.length && !pad.bulbs.length) return null;
+      const sg = new Map();
+      pad.segGrid = sg;
+      for (let i = 0; i < pad.ribs.length; i++) {
+        const r = pad.ribs[i], n = r.pts.length;
         for (let k = 0; k < n - 1; k++) addSeg(pad, r, r.pts[k], r.pts[k + 1]);
         if (r.closed) addSeg(pad, r, r.pts[n - 1], r.pts[0]);
       }
-      for (const b of pad.bulbs) {
-        const rr = b.r + ROLL;
+      for (let i = 0; i < pad.bulbs.length; i++) {
+        const b = pad.bulbs[i], rr = b.r + ROLL;
         for (let ix = Math.floor((b.x - rr) / 16); ix <= Math.floor((b.x + rr) / 16); ix++)
           for (let iz = Math.floor((b.z - rr) / 16); iz <= Math.floor((b.z + rr) / 16); iz++) {
-            const k = ix * 65536 + iz; let l = pad.segGrid.get(k); if (!l) pad.segGrid.set(k, l = []);
+            const k = ix * 65536 + iz; let l = sg.get(k); if (!l) sg.set(k, l = []);
             l.push({ c: true, x: b.x, z: b.z, r: rr });
           }
       }
+      segGridBuilt.push(pad);
+      if (segGridBuilt.length > SEG_GRID_MAX) {
+        const old = segGridBuilt.shift();
+        if (old && old !== pad) old.segGrid = null;
+      }
+      return sg;
     }
     function insertAtEdge(r, e, pad, dist) {
       // a station where the centreline is exactly `dist` inside the pad edge,
@@ -860,7 +875,8 @@
     for (const pad of S.pads) {
       item(2, pad.x0, pad.x1, pad.z0, pad.z1, function (x, z) {
         if (pad.wet && wet(x, z, BANK)) { K = FK.excl; return null; }
-        const l = pad.segGrid.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16));
+        const sg = pad.segGrid || ensureSegGrid(pad);
+        const l = sg ? sg.get(Math.floor(x / 16) * 65536 + Math.floor(z / 16)) : null;
         if (l) {
           let bd = 1e18, bx = 0, bz = 0, br = null;
           for (let i = 0; i < l.length; i++) {
@@ -1394,9 +1410,12 @@
       skippedNodes: S.nodes.filter(function (n) { return n.skip; }).length,
     };
     // the solve itself needed the floor (lamps, drives, tile bins); the city
-    // may never be stood in: let the buckets go, the first question in it
-    // makes them again (probe above)
+    // may never be stood in: let the buckets, pad segGrids, and solve-only maps
+    // go; the first question in it remakes only the cell/pad it touches
     buckets = new Map(); fine = new Map(); bucketed = 0;
+    for (let i = 0; i < segGridBuilt.length; i++) segGridBuilt[i].segGrid = null;
+    segGridBuilt.length = 0;
+    S.byId.clear(); S.nodeMap.clear(); S.padByCell.clear();
     if (CACHE) CACHE.set(P, S);
     return S;
 
@@ -2823,7 +2842,16 @@
     };
     return _mats;
   }
-  function geometryOf(THREE, b) {
+  function freeArray() { this.array = null; }
+  function noRaycast() {}
+  function markTileGpuOnly(g, dropPos) {
+    if (CBZ && CBZ.gpuOnlyAttrs) {
+      CBZ.gpuOnlyAttrs(g, dropPos
+        ? ["position", "normal", "color", "uv", "asphaltLane", "gk", "index"]
+        : ["normal", "color", "uv", "asphaltLane", "gk"]);
+    }
+  }
+  function geometryOf(THREE, b, isTile, dropPos) {
     const n = b.n;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(b.pos.slice(0, n * 3), 3));
@@ -2837,14 +2865,76 @@
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2, cz = (b.minZ + b.maxZ) / 2;
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.hypot(b.maxX - cx, b.maxY - cy, b.maxZ - cz) + 0.01);
     g.boundingBox = new THREE.Box3(new THREE.Vector3(b.minX, b.minY, b.minZ), new THREE.Vector3(b.maxX, b.maxY, b.maxZ));
+    if (isTile) markTileGpuOnly(g, dropPos);
     return g;
+  }
+  function geometriesOf(THREE, b, isTile, dropPos) {
+    if (b.n <= 65535) return [geometryOf(THREE, b, isTile, dropPos)];
+    // Split dense >65535-vert tile buffers into Uint16-indexed chunks (2 B/idx vs 4 B/idx)
+    const out = [];
+    const remap = new Int32Array(b.n);
+    remap.fill(-1);
+    const used = [], cIdx = [];
+    const flush = function () {
+      const cn = used.length;
+      if (!cn || !cIdx.length) return;
+      const g = new THREE.BufferGeometry();
+      const pos = new Float32Array(cn * 3), nrm = new Int8Array(cn * 3);
+      const uv = b.uv ? new Float32Array(cn * 2) : null;
+      const col = b.col ? new Uint8Array(cn * 3) : null;
+      const lane = b.lane ? new Float32Array(cn * 3) : null;
+      const gk = b.gk ? new Uint8Array(cn * 2) : null;
+      let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9;
+      for (let j = 0; j < cn; j++) {
+        const s = used[j], s3 = s * 3, j3 = j * 3;
+        const x = b.pos[s3], y = b.pos[s3 + 1], z = b.pos[s3 + 2];
+        pos[j3] = x; pos[j3 + 1] = y; pos[j3 + 2] = z;
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+        if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+        nrm[j3] = b.nrm[s3]; nrm[j3 + 1] = b.nrm[s3 + 1]; nrm[j3 + 2] = b.nrm[s3 + 2];
+        if (uv) { uv[j * 2] = b.uv[s * 2]; uv[j * 2 + 1] = b.uv[s * 2 + 1]; }
+        if (col) { col[j3] = b.col[s3]; col[j3 + 1] = b.col[s3 + 1]; col[j3 + 2] = b.col[s3 + 2]; }
+        if (lane) { lane[j3] = b.lane[s3]; lane[j3 + 1] = b.lane[s3 + 1]; lane[j3 + 2] = b.lane[s3 + 2]; }
+        if (gk) { gk[j * 2] = b.gk[s * 2]; gk[j * 2 + 1] = b.gk[s * 2 + 1]; }
+        remap[s] = -1;
+      }
+      g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+      if (uv) g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      if (col) g.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      if (lane) g.setAttribute("asphaltLane", new THREE.BufferAttribute(lane, 3));
+      if (gk) g.setAttribute("gk", new THREE.BufferAttribute(gk, 2));
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(cIdx), 1));
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, cz = (minZ + maxZ) / 2;
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + 0.01);
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ));
+      if (isTile) markTileGpuOnly(g, dropPos);
+      out.push(g);
+      used.length = 0; cIdx.length = 0;
+    };
+    const idx = b.idx, ni = b.ni;
+    for (let i = 0; i < ni; i += 3) {
+      const a = idx[i], bb = idx[i + 1], c = idx[i + 2];
+      let need = 0;
+      if (remap[a] < 0) need++;
+      if (bb !== a && remap[bb] < 0) need++;
+      if (c !== a && c !== bb && remap[c] < 0) need++;
+      if (used.length + need > 65535) flush();
+      let ma = remap[a]; if (ma < 0) { ma = used.length; remap[a] = ma; used.push(a); }
+      let mb = remap[bb]; if (mb < 0) { mb = used.length; remap[bb] = mb; used.push(bb); }
+      let mc = remap[c]; if (mc < 0) { mc = used.length; remap[c] = mc; used.push(c); }
+      cIdx.push(ma, mb, mc);
+    }
+    flush();
+    return out;
   }
   let _protoGeo = { lamp: null, sleeper: null };
   function protoGeo(THREE, kind) {
-    if (!_protoGeo[kind]) _protoGeo[kind] = geometryOf(THREE, kind === "lamp" ? lampProto() : sleeperProto());
+    if (!_protoGeo[kind]) _protoGeo[kind] = geometryOf(THREE, kind === "lamp" ? lampProto() : sleeperProto(), false, false);
     return _protoGeo[kind];
   }
-  function instanced(THREE, kind, mats, arr, reach) {
+  function instanced(THREE, kind, mats, arr, reach, dropCpu) {
     const n = arr.length / 12;
     if (!n) return null;
     const src = protoGeo(THREE, kind);
@@ -2868,6 +2958,8 @@
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.hypot(maxX - cx, maxY - cy, maxZ - cz) + reach);
     const mesh = new THREE.InstancedMesh(g, mats.struct, n);
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(M, 16);
+    mesh.boundingSphere = g.boundingSphere.clone();
+    if (dropCpu) { mesh.raycast = noRaycast; }
     mesh._mgShared = true;
     return mesh;
   }
@@ -2905,19 +2997,27 @@
     const mats = materials(THREE);
     const root = S.opts.root;
     const order = { roadA: 0, roadL: 0, foot: 0, kerb: 0, ground: 0, struct: 0, paint: 1 };
+    const dropPos = !!(CBZ && (CBZ.isMobileDevice || (CBZ.slice && CBZ.slice.stream)));
     for (const k in A.bufs) {
       const b = A.bufs[k];
-      if (!b.ni) continue;
-      const m = new THREE.Mesh(geometryOf(THREE, b), mats[k]);
-      m.name = S.opts.name + "-ground-" + k + "-" + tile.key;
-      m.receiveShadow = true; m.castShadow = k === "struct";
-      m.matrixAutoUpdate = false; m.updateMatrix();
-      m.userData = { metro: P.id, metroTile: tile.key, terrain: true };
-      if (k === "paint") { m.userData.roadPaint = true; m.renderOrder = order.paint; }
-      if (root) root.add(m);
-      tile.meshes.push(m); out.drawCalls++;
+      if (!b.ni) { b.pos = b.nrm = b.uv = b.col = b.lane = b.gk = b.idx = null; continue; }
+      const geos = geometriesOf(THREE, b, true, dropPos);
+      // Release oversized grow-by-doubling Buf scratch immediately
+      b.pos = b.nrm = b.uv = b.col = b.lane = b.gk = b.idx = null;
+      for (let gi = 0; gi < geos.length; gi++) {
+        const m = new THREE.Mesh(geos[gi], mats[k]);
+        m.name = S.opts.name + "-ground-" + k + "-" + tile.key + (geos.length > 1 ? "-" + gi : "");
+        m.receiveShadow = true; m.castShadow = k === "struct";
+        m.matrixAutoUpdate = false; m.updateMatrix();
+        if (dropPos) m.raycast = noRaycast;
+        m.userData = { metro: P.id, metroTile: tile.key, terrain: true };
+        if (k === "paint") { m.userData.roadPaint = true; m.renderOrder = order.paint; }
+        if (root) root.add(m);
+        tile.meshes.push(m); out.drawCalls++;
+      }
     }
-    const lm = instanced(THREE, "lamp", mats, A.lamps, 10);
+    const lm = instanced(THREE, "lamp", mats, A.lamps, 10, dropPos);
+    A.lamps.length = 0;
     if (lm) {
       lm.name = S.opts.name + "-lamps-" + tile.key; lm.castShadow = true; lm.receiveShadow = false;
       lm.matrixAutoUpdate = false; lm.updateMatrix();
@@ -2926,7 +3026,8 @@
       if (root) root.add(lm);
       tile.meshes.push(lm); out.drawCalls++;
     }
-    const sm = instanced(THREE, "sleeper", mats, A.sleepers, 2);
+    const sm = instanced(THREE, "sleeper", mats, A.sleepers, 2, dropPos);
+    A.sleepers.length = 0;
     if (sm) {
       sm.name = S.opts.name + "-sleepers-" + tile.key; sm.castShadow = false; sm.receiveShadow = true;
       sm.matrixAutoUpdate = false; sm.updateMatrix();

@@ -49,61 +49,59 @@
   //   pbr        promote merged Lambert world geometry to Standard + env + the
   //              in-material ground-AO/detail-normal grade (core/gfx.js).
   //   aniso      anisotropic filtering cap for the surface library.
+  // ---- DEVICE TIERING (2026-09-27, owner: "very hard to run on my iPad") ----
+  // config.js classifies the machine before anything renders. Probe GPU once
+  // up front so QUALITY/GFX can size desktop Tier 4 shadows and auto defaults.
+  const DEVICE = CBZ.deviceClass || "desktop";
+  const MOBILE = DEVICE !== "desktop";
+  let GPU = "", MAX_TEX = 4096;
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension("WEBGL_debug_renderer_info");
+    GPU = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
+    const rawMaxTex = +gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    if (Number.isFinite(rawMaxTex) && rawMaxTex >= 512) MAX_TEX = rawMaxTex;
+  } catch (e) {}
+  // A desktop whose GPU is an integrated/mobile part (Intel iGPU, Mali, Adreno)
+  // starts where an iPad does and lets the auto governor climb. SwiftShader is
+  // NOT on this list: every headless tool renders through it and must keep
+  // seeing the desktop defaults it was calibrated on.
+  const LOW_GPU = !MOBILE && /Intel|Mali|Adreno|PowerVR|Microsoft Basic|llvmpipe/i.test(GPU) && !/SwiftShader/i.test(GPU);
+  CBZ.gpuName = GPU;
+  CBZ.lowPowerGPU = LOW_GPU;
+
   const GFX = [
-    { lightGain: 1.00, exposure: 1.00, bounce: 0.00, shadowHalf: 190, env: false, normals: false, pbr: false, aniso: 1 }, // 0 — no shadow pass at all
-    { lightGain: 1.00, exposure: 0.98, bounce: 0.55, shadowHalf: 170, env: false, normals: true,  pbr: false, aniso: 2 }, // 1
-    { lightGain: 1.00, exposure: 1.00, bounce: 0.85, shadowHalf: 150, env: true,  normals: true,  pbr: false, aniso: 4 }, // 2
-    { lightGain: 1.00, exposure: 1.02, bounce: 1.00, shadowHalf: 125, env: true,  normals: true,  pbr: true,  aniso: 8 }, // 3
-    { lightGain: 1.00, exposure: 1.04, bounce: 1.00, shadowHalf: 110, env: true,  normals: true,  pbr: true,  aniso: 8 }, // 4
+    { lightGain: 1.00, exposure: 1.00, bounce: 0.00, shadowHalf: 190, shadowRadius: 0,   env: false, normals: false, pbr: false, aniso: 1  }, // 0 — no shadow pass at all
+    { lightGain: 1.00, exposure: 0.98, bounce: 0.55, shadowHalf: 170, shadowRadius: 1.2, env: false, normals: true,  pbr: false, aniso: 2  }, // 1
+    { lightGain: 1.00, exposure: 1.00, bounce: 0.85, shadowHalf: 150, shadowRadius: 1.6, env: true,  normals: true,  pbr: false, aniso: 4  }, // 2
+    { lightGain: 1.00, exposure: 1.02, bounce: 1.00, shadowHalf: 125, shadowRadius: 2.2, env: true,  normals: true,  pbr: true,  aniso: 8  }, // 3
+    { lightGain: 1.00, exposure: 1.04, bounce: 1.00, shadowHalf: 95,  shadowRadius: 2.6, env: true,  normals: true,  pbr: true,  aniso: 16 }, // 4
   ];
 
+  const TIER4_SHADOW = (!MOBILE && !LOW_GPU) ? Math.min(4096, MAX_TEX) : 2048;
   const QUALITY = [
     // Even emergency mode remains legible. The city is dominated by draw
     // submission/shadow work, so crushing DPR to 0.28 blurred the image without
     // reliably moving the bottleneck. Emergency instead disables the sun pass
     // and trims render distance/actors while keeping a sane resolution floor.
-    { pr: 0.90, shadow: 512, crowd: 180,  ped: { vis: 45,  shadow: 0  }, sunShadow: false, fog: 380,  cull: 230 },  // 0 — Fast preset: crisp, short horizon
-    { pr: 0.95, shadow: 1024, crowd: 360, ped: { vis: 70,  shadow: 28 }, fog: 560,  cull: 300 },  // 1
-    { pr: 1.0, shadow: 1024, crowd: 520,  ped: { vis: 85,  shadow: 38 }, fog: 760,  cull: 390 },  // 2
+    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 45,  shadow: 0  }, sunShadow: false, fog: 380,  cull: 230 },  // 0 — Fast preset: crisp, short horizon
+    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 70,  shadow: 28 }, fog: 560,  cull: 300 },  // 1
+    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 85,  shadow: 38 }, fog: 760,  cull: 390 },  // 2
     // The actor visibility leak used to spend ~2.3k calls before the scenery
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.
     // Aircraft use a wider full-detail bubble and the same measured proxies.
-    { pr: Math.min(devicePixelRatio, 1.25), shadow: 2048, crowd: 720,  ped: { vis: 95,  shadow: 42 }, fog: 1000, cull: 500 },  // 3
-    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048, crowd: 1000, ped: { vis: 110, shadow: 50 }, fog: 1400, cull: 700 },  // 4 — full world
+    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 95,  shadow: 42 }, fog: 1000, cull: 380 },  // 3
+    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 110, shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
   ];
-  // ---- DEVICE TIERING (2026-09-27, owner: "very hard to run on my iPad") ----
-  // config.js classifies the machine before anything renders. The pr column
-  // above is a multiplier on CSS pixels, and a desktop's CSS pixel is already
-  // the cheap one; an iPad's viewport is 1180x820 CSS at DPR 2, so "pr 1.0"
-  // there is a quarter of the panel's real pixels and still looks sharp at
-  // arm's length. Tablets and phones get their own resolution column; every
-  // other budget (shadows, crowd, peds, fog, cull, gfx) keeps the shared rows.
-  const DEVICE = CBZ.deviceClass || "desktop";
-  const MOBILE = DEVICE !== "desktop";
   const MOBILE_PR = DEVICE === "phone"
-    ? [2, 2, 2, 2, 2]              // phone: 2x (measured 2026-10-14, phone profile: the frame is CPU-bound,
-                                   // pr 0.9 -> half saved nothing, -> 3x cost ~25%; 2x is sharp at arm's length)
-    : [2, 2, 2, 2, 2];             // tablet: the panel's own pixels (owner 2026-10-14: "blurry as shit
-                                   // for a tiny saving"); speed comes from logic, never from blur
+    ? [1.25, 1.4, 1.55, 1.75, 2.0]
+    : [1.25, 1.4, 1.55, 1.75, 2.0];
   if (MOBILE) for (let i = 0; i < QUALITY.length; i++) QUALITY[i].pr = Math.min(devicePixelRatio || 1, CBZ.safeBoot ? 1 : MOBILE_PR[i]);
-  // A desktop whose GPU is an integrated/mobile part (Intel iGPU, Mali, Adreno)
-  // starts where an iPad does and lets the auto governor climb. SwiftShader is
-  // NOT on this list: every headless tool renders through it and must keep
-  // seeing the desktop defaults it was calibrated on.
-  let GPU = "";
-  try {
-    const gl = renderer.getContext();
-    const ext = gl.getExtension("WEBGL_debug_renderer_info");
-    GPU = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || "");
-  } catch (e) {}
-  const LOW_GPU = !MOBILE && /Intel|Mali|Adreno|PowerVR|Microsoft Basic|llvmpipe/i.test(GPU) && !/SwiftShader/i.test(GPU);
-  CBZ.gpuName = GPU;
-  CBZ.lowPowerGPU = LOW_GPU;
   // Auto-quality ceilings. The player can still pick Best by hand; the
   // governor just never climbs a tablet past Balanced or a phone past Fast.
   const AUTO_TOP = DEVICE === "phone" ? 1 : (DEVICE === "tablet" ? 2 : (LOW_GPU ? 3 : 4));
-  const AUTO_START = DEVICE === "phone" ? 0 : ((DEVICE === "tablet" || LOW_GPU) ? 1 : 2);
+  const AUTO_START = DEVICE === "phone" ? 0 : ((DEVICE === "tablet" || LOW_GPU) ? 1 : 3);
   const DEVICE_AUTO = MOBILE || LOW_GPU;
 
   // Published live so any renderer-side system can read the current budget
@@ -139,20 +137,33 @@
     CBZ.qualityLocked = false;
   }
   CBZ.qualityDeviceAuto = deviceAuto;
-  if (!deviceAuto) try {
-    const savedPreset = localStorage.getItem("cbz_qualityPreset");
-    const saved = localStorage.getItem("cbz_qualityLevel");
-    if (savedPreset && TITLE_PRESETS[savedPreset] != null) {
-      titlePreset = savedPreset;
-      qLevel = TITLE_PRESETS[savedPreset];
-    } else if (saved !== null) {
-      const n = parseInt(saved, 10);
-      if (n >= 0 && n < QUALITY.length) {
-        qLevel = n;
-        titlePreset = n <= 1 ? "fast" : (n >= 4 ? "best" : "medium");
+  if (!deviceAuto) {
+    let hasSaved = false;
+    try {
+      const savedPreset = localStorage.getItem("cbz_qualityPreset");
+      const saved = localStorage.getItem("cbz_qualityLevel");
+      if (savedPreset && TITLE_PRESETS[savedPreset] != null) {
+        titlePreset = savedPreset;
+        qLevel = TITLE_PRESETS[savedPreset];
+        hasSaved = true;
+      } else if (saved !== null) {
+        const n = parseInt(saved, 10);
+        if (n >= 0 && n < QUALITY.length) {
+          qLevel = n;
+          titlePreset = n <= 1 ? "fast" : (n >= 4 ? "best" : "medium");
+          hasSaved = true;
+        }
       }
+    } catch (e) {}
+    // Capable desktops with no saved user override boot at High (Tier 3) with
+    // Auto enabled so they get full PBR + sharp shadows and auto-climb to Tier 4.
+    if (!hasSaved && !MOBILE && !LOW_GPU) {
+      qLevel = 3;
+      titlePreset = "auto";
+      CBZ.qualityAuto = true;
+      CBZ.qualityLocked = false;
     }
-  } catch (e) {}
+  }
 
   // The title card says what the machine is running, even when nobody chose:
   // under auto the nearest preset lights up and the label names the device,
@@ -315,6 +326,10 @@
   // too (via the applyQuality() below), so late registrants should self-apply
   // on registration if they need boot-time state.
   const qListeners = [];
+  if (Array.isArray(CBZ._pendingQualityListeners)) {
+    for (let i = 0; i < CBZ._pendingQualityListeners.length; i++) qListeners.push(CBZ._pendingQualityListeners[i]);
+    CBZ._pendingQualityListeners.length = 0;
+  }
   CBZ.onQualityChange = function (fn) { qListeners.push(fn); try { fn(qLevel); } catch (e) {} };
 
   // ---- DYNAMIC RESOLUTION ---------------------------------------------------
@@ -326,12 +341,19 @@
   let dynRes = 1;
   // floor only takes the edge off a spike; the owner's rule: no blur to save frames
   const DYN_MIN = DEVICE === "phone" ? 0.8 : 0.9;
+  const MAX_MOBILE_PX = DEVICE === "phone" ? 1150000 : 2000000;
+  const MAX_DESKTOP_PX = 4500000;
   function setRenderScale() {
     const q = QUALITY[qLevel];
-    const pr = Math.max(0.45, Math.round(q.pr * dynRes * 100) / 100);
+    let pr = q.pr * dynRes;
+    const cssPx = Math.max(1, (typeof innerWidth === "number" ? innerWidth : 1280) * (typeof innerHeight === "number" ? innerHeight : 720));
+    const maxPx = MOBILE ? MAX_MOBILE_PX : MAX_DESKTOP_PX;
+    pr = Math.min(pr, Math.sqrt(maxPx / cssPx));
+    pr = Math.max(0.45, Math.round(pr * 100) / 100);
     CBZ.dynResScale = dynRes;
     if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
   }
+  CBZ.refreshRenderScale = setRenderScale;
 
   function applyQuality() {
     const q = QUALITY[qLevel];
@@ -359,15 +381,20 @@
     const smode = CBZ.CONFIG && CBZ.CONFIG.CITY_SHADOW_MODE;
     if (smode === "off") wantShadow = false;
     else if (smode === "low") { wantShadow = true; wantMap = Math.min(wantMap, 1024); }
-    else if (smode === "high") { wantShadow = true; wantMap = 2048; }
-    if (sun.shadow.mapSize.x !== wantMap) {
+    else if (smode === "high") { wantShadow = true; wantMap = Math.max(2048, wantMap); }
+    if (wantShadow && sun.shadow.mapSize.x !== wantMap) {
       sun.shadow.mapSize.set(wantMap, wantMap);
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
     }
+    sun.shadow.radius = (CBZ.gfxTier && CBZ.gfxTier.shadowRadius) || 1.0;
     // (in play, through the warm: the switch is in every program's key, core/fxwarm.js shadowFlipWarm)
     // (always handed over in play, even unchanged: a newer tier cancels a pending switch)
     if (CBZ.game && CBZ.game.state === "playing" && CBZ.shadowFlipWarm) CBZ.shadowFlipWarm(sun, wantShadow);
     else sun.castShadow = wantShadow;
+    if (!wantShadow && !sun.castShadow && sun.shadow.map) {
+      sun.shadow.map.dispose();
+      sun.shadow.map = null;
+    }
     if (CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(true);
     else renderer.shadowMap.needsUpdate = true;
     // per-tier draw distance: city fog range + the farcull radius. Published
@@ -385,6 +412,15 @@
     qualitySettlingUntil = stamp + 800;
   }
   applyQuality();
+  // Release shadow-map VRAM immediately once a deferred shadowFlipWarm() commits castShadow = false.
+  if (CBZ.onAlways) {
+    CBZ.onAlways(1.3, function () {
+      if (!sun.castShadow && sun.shadow && sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    });
+  }
 
   const titleButtons = document.querySelectorAll("[data-quality-preset]");
   for (let i = 0; i < titleButtons.length; i++) {
@@ -395,7 +431,13 @@
   syncTitlePresetUI();
 
   // rolling FPS sampler with hysteresis (no quality ping-pong)
-  let _accum = 0, _frames = 0, _window = 0, _good = 0, _warmup = 1.5;
+  const WARMUP_S = MOBILE ? 3.5 : 5.0;
+  let _accum = 0, _frames = 0, _window = 0, _good = 0, _warmup = WARMUP_S, _wasPlaying = false;
+  CBZ.resetQualityWarmup = function (sec) {
+    _warmup = Math.max(_warmup, sec != null ? +sec : WARMUP_S);
+    _accum = 0; _frames = 0; _window = 0; _good = 0;
+    _vWorst = 0; _v2nd = 0; _vBadRun = 0; _vSpikeRun = 0; _vLongRun = 0; _vEmergencyRun = 0; _vPrev = 0;
+  };
 
   // V2 state: true-frame-time timing + per-window spike tracking + cooldown.
   // _vPrev is the wall-clock timestamp of the previous sampleFPS call; the gap
@@ -406,10 +448,10 @@
   const V_FPS_UP = 58;        // mean-fps step-up threshold (matches old 58)
   const V_GOOD_NEED = 4;      // up-step needs 4 good 0.75s windows (~3s) — strong
                               // hysteresis so we rise cautiously, never twitchy
-  const V_SPIKE_MS = 90;      // p95 frame-time over this = "spiky" → step down
-                              // even if the mean looks fine (steady beats spiky)
-  const V_SPIKE_NEED = 2;     // need the spike condition in 2 windows running so
-                              // one transient stall can't strip a tier
+  const V_SPIKE_MS = MOBILE ? 90 : 48; // p95 frame-time over this = "spiky" → step down
+                                       // even if the mean looks fine (steady beats spiky)
+  const V_SPIKE_NEED = MOBILE ? 2 : 3; // need persistent spike windows so transient
+                                       // asset/shader streams never strip desktop tiers
   let _vPrev = 0;             // performance.now() of last call (0 = uninit)
   let _vWorst = 0, _v2nd = 0; // worst + 2nd-worst true frame ms this window
                               // (p95 ≈ 2nd-worst → the single outlier is ignored)
@@ -440,6 +482,16 @@
     // iPad would climb to Balanced before the city is even built, and the
     // build reads tier-scaled budgets (population, traffic, grass) then.
     if (CBZ.game && CBZ.game.state !== "playing") {
+      _wasPlaying = false;
+      resetVWindow(true);
+      _vBadRun = 0; _vEmergencyRun = 0; _vSpikeRun = 0; _vLongRun = 0; _good = 0;
+      return;
+    }
+    if (!_wasPlaying) {
+      _wasPlaying = true;
+      // Give shader compilation, scenery cell splitting, and first uploads a
+      // full grace window so startup hitches never strip desktop tiers/shadows.
+      _warmup = WARMUP_S;
       resetVWindow(true);
       _vBadRun = 0; _vEmergencyRun = 0; _vSpikeRun = 0; _vLongRun = 0; _good = 0;
       return;
@@ -495,7 +547,7 @@
       _vBadRun = 0; _vSpikeRun = 0; _good = 0;
       _vLongRun++;
       CBZ.qualityAutoStats = { fps: 1000 / trueMs, p95: trueMs, level: qLevel, longFrames: _vLongRun };
-      if (_vLongRun >= 3 && qLevel > 0) {
+      if (_vLongRun >= (MOBILE ? 3 : 5) && qLevel > ((!MOBILE && !LOW_GPU) ? 1 : 0)) {
         qLevel--; applyQuality(); _vCool = 4; _vEmergencyRun = 0; _vLongRun = 0;
       }
       return;
@@ -562,8 +614,9 @@
     // phone/tablet the governor holds 40fps rather than 50 and may reach the
     // shadowless tier below 30 (only once resolution is already at its floor).
     let autoFloor = fps < 28 ? 1 : 2;
+    if (!MOBILE && !LOW_GPU) autoFloor = (fps < 16 && _vEmergencyRun >= 8) ? 1 : 2;
     if (MOBILE) autoFloor = fps < 30 ? 0 : 1;
-    if (fps < 22 && _vEmergencyRun >= 4) autoFloor = 0;
+    if ((MOBILE || LOW_GPU) && fps < 22 && _vEmergencyRun >= 4) autoFloor = 0;
     const resSpent = dynRes <= DYN_MIN + 1e-3 || fps < 20;
     if (_vBadRun >= 2 && qLevel > autoFloor && resSpent) {
       // The lighter tier frees headroom, so hand back part of the shed

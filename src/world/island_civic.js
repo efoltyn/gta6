@@ -190,7 +190,11 @@
       if (n >= 2 && FIT.panel) {
         const tex = FIT.text(["TOWN HALL", n >= 3 ? "COUNCIL CHAMBER   1" : "COUNCIL CHAMBER   1", n >= 3 ? "MAYOR'S OFFICE   2" : ""].filter(Boolean),
           { bg: "#1c2b24", fg: "#e8d9a8", w: 256, h: 192 });
-        if (tex) FIT.panel(b, null, X0 + 0.04, y0 + 1.55, Z0 + 5.2, 0.9, 0.68, Math.PI / 2, tex, false);
+        if (tex) {
+          const pm = FIT.panel(b, null, X0 + 0.04, y0 + 1.55, Z0 + 5.2, 0.9, 0.68, Math.PI / 2, tex, false);
+          const ud = pm && b.group && b.group.userData;
+          if (ud) { (ud.rooms || (ud.rooms = [])).push(pm); if (ud.roomsOn !== true) { ud.roomsOn = false; pm.visible = false; } }
+        }
         K.lbox(X0 + 0.02, y0 + 1.55, Z0 + 5.2, 0.03, 0.74, 0.96, 0x3a2b1e);
         // (it stands on two legs at the open side of the stair)
         for (const dz of [-0.4, 0.4]) K.lbox(X0 + 0.02, y0 + 0.6, Z0 + 5.2 + dz, 0.05, 1.2, 0.05, 0x3a2b1e, { solid: true });
@@ -387,47 +391,58 @@
      ====================================================================== */
   const offices = [];
   function posterTex(kind) {
-    const FIT = CBZ.islandFit;
     if (typeof document === "undefined") return null;
     const key = "isle-poster-" + kind;
     const cache = posterTex.c || (posterTex.c = {});
     if (cache[key]) return cache[key];
     const W = 256, Hh = 384;
-    const cv = document.createElement("canvas"); cv.width = W; cv.height = Hh;
-    const x = cv.getContext("2d");
-    if (!x) return null;
-    const star = function (cx, cy, r, col) {
-      x.fillStyle = col; x.beginPath();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
-      x.closePath(); x.fill();
+    const paint = function (x) {
+      if (!x) return;
+      const star = function (cx, cy, r, col) {
+        x.fillStyle = col; x.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.42 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+        x.closePath(); x.fill();
+      };
+      if (kind === 0) {
+        x.fillStyle = "#3e4a2f"; x.fillRect(0, 0, W, Hh);
+        x.fillStyle = "#c9a24a"; x.fillRect(0, 300, W, 14);
+        star(W / 2, 150, 78, "#e8d9a8");
+        x.fillStyle = "#e8d9a8"; x.font = "bold 64px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("ARMY", W / 2, 285);
+        x.font = "bold 20px Helvetica, Arial, sans-serif"; x.fillText("THE WINDWARD ISLES", W / 2, 350);
+      } else if (kind === 1) {
+        x.fillStyle = "#1d2a44"; x.fillRect(0, 0, W, Hh);
+        x.fillStyle = "#c8102e"; x.fillRect(0, 0, W, 40); x.fillRect(0, Hh - 40, W, 40);
+        // the chevrons of the ranks
+        x.fillStyle = "#e8d9a8";
+        for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(58, 120 + i * 40); x.lineTo(128, 80 + i * 40); x.lineTo(198, 120 + i * 40); x.lineTo(198, 140 + i * 40); x.lineTo(128, 100 + i * 40); x.lineTo(58, 140 + i * 40); x.closePath(); x.fill(); }
+        x.font = "bold 34px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("SERVE", W / 2, 290);
+        x.font = "bold 20px Helvetica, Arial, sans-serif"; x.fillText("ENLIST TODAY", W / 2, 322);
+      } else {
+        x.fillStyle = "#e9e2cf"; x.fillRect(0, 0, W, Hh);
+        x.fillStyle = "#3e4a2f"; x.fillRect(16, 16, W - 32, Hh - 32);
+        x.fillStyle = "#e9e2cf"; x.fillRect(28, 28, W - 56, 200);
+        // a horizon, a ridge, a flag on it
+        x.fillStyle = "#7d8f6a"; x.beginPath(); x.moveTo(28, 228); x.lineTo(90, 150); x.lineTo(150, 190); x.lineTo(228, 120); x.lineTo(228, 228); x.closePath(); x.fill();
+        x.fillStyle = "#2a2a2a"; x.fillRect(150, 92, 4, 100);
+        x.fillStyle = "#1d4e89"; x.fillRect(154, 92, 46, 12); x.fillStyle = "#f2c14e"; x.fillRect(154, 104, 46, 12); x.fillStyle = "#2a7f4f"; x.fillRect(154, 116, 46, 12);
+        x.fillStyle = "#e9e2cf"; x.font = "bold 30px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("DEFEND", W / 2, 285);
+        x.fillText("THE ISLES", W / 2, 322);
+      }
     };
-    if (kind === 0) {
-      x.fillStyle = "#3e4a2f"; x.fillRect(0, 0, W, Hh);
-      x.fillStyle = "#c9a24a"; x.fillRect(0, 300, W, 14);
-      star(W / 2, 150, 78, "#e8d9a8");
-      x.fillStyle = "#e8d9a8"; x.font = "bold 64px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("ARMY", W / 2, 285);
-      x.font = "bold 20px Helvetica, Arial, sans-serif"; x.fillText("THE WINDWARD ISLES", W / 2, 350);
-    } else if (kind === 1) {
-      x.fillStyle = "#1d2a44"; x.fillRect(0, 0, W, Hh);
-      x.fillStyle = "#c8102e"; x.fillRect(0, 0, W, 40); x.fillRect(0, Hh - 40, W, 40);
-      // the chevrons of the ranks
-      x.fillStyle = "#e8d9a8";
-      for (let i = 0; i < 3; i++) { x.beginPath(); x.moveTo(58, 120 + i * 40); x.lineTo(128, 80 + i * 40); x.lineTo(198, 120 + i * 40); x.lineTo(198, 140 + i * 40); x.lineTo(128, 100 + i * 40); x.lineTo(58, 140 + i * 40); x.closePath(); x.fill(); }
-      x.font = "bold 34px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("SERVE", W / 2, 290);
-      x.font = "bold 20px Helvetica, Arial, sans-serif"; x.fillText("ENLIST TODAY", W / 2, 322);
+    let t = null;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(W, Hh, paint, { name: key });
     } else {
-      x.fillStyle = "#e9e2cf"; x.fillRect(0, 0, W, Hh);
-      x.fillStyle = "#3e4a2f"; x.fillRect(16, 16, W - 32, Hh - 32);
-      x.fillStyle = "#e9e2cf"; x.fillRect(28, 28, W - 56, 200);
-      // a horizon, a ridge, a flag on it
-      x.fillStyle = "#7d8f6a"; x.beginPath(); x.moveTo(28, 228); x.lineTo(90, 150); x.lineTo(150, 190); x.lineTo(228, 120); x.lineTo(228, 228); x.closePath(); x.fill();
-      x.fillStyle = "#2a2a2a"; x.fillRect(150, 92, 4, 100);
-      x.fillStyle = "#1d4e89"; x.fillRect(154, 92, 46, 12); x.fillStyle = "#f2c14e"; x.fillRect(154, 104, 46, 12); x.fillStyle = "#2a7f4f"; x.fillRect(154, 116, 46, 12);
-      x.fillStyle = "#e9e2cf"; x.font = "bold 30px Helvetica, Arial, sans-serif"; x.textAlign = "center"; x.fillText("DEFEND", W / 2, 285);
-      x.fillText("THE ISLES", W / 2, 322);
+      const cv = document.createElement("canvas"); cv.width = W; cv.height = Hh;
+      const x = cv.getContext("2d");
+      if (!x) return null;
+      paint(x);
+      t = new window.THREE.CanvasTexture(cv);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
-    const t = new window.THREE.CanvasTexture(cv);
+    if (!t) return null;
     if (window.THREE.SRGBColorSpace != null) t.colorSpace = window.THREE.SRGBColorSpace;
+    t._cbzFreeSmall = true;
     cache[key] = t;
     return t;
   }
@@ -456,7 +471,11 @@
     const spots = [[cx - 1.7, y + 1.75, Z1 - 0.03, Math.PI], [X1 - 0.03, y + 1.6, (Z0 + Z1) / 2, -Math.PI / 2], [cx + 1.7, y + 1.75, Z1 - 0.03, Math.PI]];
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i], tex = posterTex(i);
-      if (tex) FIT.panel(b, null, s[0] + Math.sin(s[3]) * 0.02, s[1], s[2] + Math.cos(s[3]) * 0.02, pw, ph, s[3], tex, false);
+      if (tex) {
+        const pm = FIT.panel(b, null, s[0] + Math.sin(s[3]) * 0.02, s[1], s[2] + Math.cos(s[3]) * 0.02, pw, ph, s[3], tex, false);
+        const ud = pm && b.group && b.group.userData;
+        if (ud) { (ud.rooms || (ud.rooms = [])).push(pm); if (ud.roomsOn !== true) { ud.roomsOn = false; pm.visible = false; } }
+      }
       const quarter = Math.abs(Math.round(Math.sin(s[3]))) === 1;
       K.lbox(s[0], s[1], s[2], quarter ? 0.02 : pw + 0.06, ph + 0.06, quarter ? pw + 0.06 : 0.02, 0x1a1a1a);
     }
@@ -683,6 +702,15 @@
     if (!(I.buildings || []).concat(I.sites || []).some(function (b) { return b && b.use === "recruit"; })) { POOL.arena = A; return; }
     const lot = (I.parking || []).find(function (p) { return /Quay/.test(p.name || ""); });
     if (!lot || !lot.bays || lot.bays.length < 2) { POOL.arena = A; return; }
+    const cx = (lot.rect.x0 + lot.rect.x1) / 2, cz = (lot.rect.z0 + lot.rect.z1) / 2;
+    // On mobile, lazy-load and build HMMWV/JLTV only once player is within 200 m of the quay lot
+    if (CBZ.isMobileDevice) {
+      const Pl = CBZ.player, pos = (Pl && Pl.pos) || (CBZ.camera && CBZ.camera.position);
+      if (pos) {
+        const dx = pos.x - cx, dz = pos.z - cz;
+        if (dx * dx + dz * dz > 200 * 200) return;
+      }
+    }
     const M = CBZ.milModels;
     if (!M || !M.build) { POOL.arena = A; return; }
     if (!POOL_UNITS.every(function (id) { return M.has(id); })) {
@@ -693,7 +721,6 @@
     // the two free bays nearest the lot's centre (the officer stands in the
     // aisle there): a bay is free when no car of the island stands in it
     const spots = A.carSpots || [];
-    const cx = (lot.rect.x0 + lot.rect.x1) / 2, cz = (lot.rect.z0 + lot.rect.z1) / 2;
     const free = lot.bays.filter(function (b) {
       for (let i = 0; i < spots.length; i++) { const s = spots[i]; if (Math.abs(s.x - b.x) < 1.4 && Math.abs(s.z - b.z) < 1.4) return false; }
       return true;

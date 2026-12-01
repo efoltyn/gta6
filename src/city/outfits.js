@@ -1446,7 +1446,27 @@
     return !!(g.cityOutfitBlownT && CBZ.now < g.cityOutfitBlownT &&
       g.cityOutfitBlownOrg === c.org && (c.org || g.cityOutfitBlownRole === c.role));
   }
-  function trusted(c) { return !!c && (g.wanted | 0) < 2 && !blownNow(c); }
+  /* AN ACT NOBODY TIED TO THE CLOTH. A violent crime done in a trusted
+     uniform with nobody near enough to see who did it (wanted.js crime():
+     outfits' own 22 m) is still reported, a man was shot, and the stars
+     come. But what the street describes is a soldier, an officer: the
+     manhunt it raises does not see through this uniform. (A manhunt at 2
+     stars outranked every uniform, so the general's shot from a roof inside
+     the wire took the fatigues off the shooter the moment the gate called it
+     in, and nobody ever walked out.) Kept for the one worn record: taking it
+     off, or anybody blowing it, ends it. */
+  let _anonRec = null;
+  function anonymous() {
+    if (_anonRec && _anonRec !== g.cityWornOutfit) _anonRec = null;
+    return !!_anonRec;
+  }
+  function trusted(c) { return !!c && ((g.wanted | 0) < 2 || anonymous()) && !blownNow(c); }
+  CBZ.cityDisguiseUnseenAct = function () {
+    const c = disguise();
+    if (!c || !trusted(c)) return false;
+    _anonRec = g.cityWornOutfit;
+    return true;
+  };
   // THE ONE QUERY: "does the world read the player as one of YOURS right now?"
   function disguiseTrust(org) {
     const c = disguise();
@@ -1483,6 +1503,7 @@
   function disguiseBlow(by, why) {
     const c = disguise(); if (!c) return false;
     const fresh = !blownNow(c);
+    _anonRec = null;
     g.cityOutfitBlownT = CBZ.now + 120000;
     g.cityOutfitBlownOrg = c.org; g.cityOutfitBlownRole = c.role;
     lookEnd();

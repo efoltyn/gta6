@@ -163,16 +163,50 @@
   }
 
   // ============================================================
-  //  SPAWNS
+  //  SPAWNS (phone defers distant strays/guards > 110 m until < 95 m)
   // ============================================================
+  const _pendingDogs = [];
+  const DOG_DEFER_R = 110, DOG_WAKE_R = 95;
+  function spawnRefPos() {
+    const P = CBZ.player && CBZ.player.pos;
+    if (P && (P.x || P.z)) return P;
+    const S = CBZ.slice;
+    if (S && isFinite(S.x) && isFinite(S.z)) return { x: S.x, z: S.z };
+    return { x: 0, z: -700 };
+  }
+  function queueOrSpawnDog(spec, onSpawn) {
+    if (CBZ.isMobileDevice && spec && !spec.tamed && spec.role !== "k9") {
+      const rp = spawnRefPos();
+      if (Math.hypot(spec.x - rp.x, spec.z - rp.z) > DOG_DEFER_R) {
+        _pendingDogs.push({ spec: spec, onSpawn: onSpawn || null });
+        return null;
+      }
+    }
+    const d = makeDog(spec);
+    if (d && onSpawn) onSpawn(d);
+    return d;
+  }
+  function wakePendingDogs(P) {
+    if (!_pendingDogs.length || !P) return;
+    const r2 = DOG_WAKE_R * DOG_WAKE_R;
+    for (let i = _pendingDogs.length - 1; i >= 0; i--) {
+      const it = _pendingDogs[i], s = it.spec;
+      const dx = s.x - P.x, dz = s.z - P.z;
+      if (dx * dx + dz * dz < r2) {
+        _pendingDogs.splice(i, 1);
+        const d = makeDog(s);
+        if (d && it.onSpawn) it.onSpawn(d);
+      }
+    }
+  }
   function spawnStrays() {
     const spots = [[20, -640], [-60, -700], [90, -560], [-120, -600], [40, -760], [140, -680], [-40, -520], [-160, -740]];
-    for (let i = 0; i < spots.length; i++) makeDog({ x: spots[i][0], z: spots[i][1], role: "stray" });
+    for (let i = 0; i < spots.length; i++) queueOrSpawnDog({ x: spots[i][0], z: spots[i][1], role: "stray" });
     const A = ARENA(), regs = (A && A.regions) || [];
     for (let i = 0; i < regs.length; i++) {
       if (regs[i].biome === "forest") {
-        makeDog({ x: regs[i].minX + 30, z: regs[i].maxZ - 30, role: "stray", breed: "mutt" });
-        makeDog({ x: regs[i].maxX - 40, z: regs[i].minZ + 40, role: "stray", breed: "mutt" });
+        queueOrSpawnDog({ x: regs[i].minX + 30, z: regs[i].maxZ - 30, role: "stray", breed: "mutt" });
+        queueOrSpawnDog({ x: regs[i].maxX - 40, z: regs[i].minZ + 40, role: "stray", breed: "mutt" });
         break;
       }
     }
@@ -180,9 +214,10 @@
     const req = CBZ.cityDogSpawnRequests || [];
     for (let i = 0; i < req.length; i++) {
       const q = req[i]; if (!q || q._spawned) continue;
-      const d = makeDog({ x: q.x, z: q.z, role: q.role || (q.tamed ? "pet" : "guard"), breed: q.breed || (q.tamed ? null : "shepherd"),
-        tamed: !!q.tamed, name: q.name, home: { x: q.x, z: q.z }, homeRadius: Math.max(4, q.homeRadius || 12) });
-      if (d) { q._spawned = true; d.soft = q.soft !== false; }
+      q._spawned = true;
+      queueOrSpawnDog({ x: q.x, z: q.z, role: q.role || (q.tamed ? "pet" : "guard"), breed: q.breed || (q.tamed ? null : "shepherd"),
+        tamed: !!q.tamed, name: q.name, home: { x: q.x, z: q.z }, homeRadius: Math.max(4, q.homeRadius || 12) },
+        function (d) { d.soft = q.soft !== false; });
     }
   }
   // GANG YARD DOGS: one at each crew's HQ door, once the gangs exist.
@@ -198,7 +233,7 @@
       if (!door) continue;
       const vx = door.x - lot.cx, vz = door.z - lot.cz, m = Math.hypot(vx, vz) || 1;
       const x = door.x + vx / m * 3.5, z = door.z + vz / m * 3.5;
-      makeDog({ x: x, z: z, role: "guard", breed: i % 3 === 2 ? "mastiff" : "pit", gang: G.id, home: { x: x, z: z }, homeRadius: 7, heading: Math.atan2(vz, vx) });
+      queueOrSpawnDog({ x: x, z: z, role: "guard", breed: i % 3 === 2 ? "mastiff" : "pit", gang: G.id, home: { x: x, z: z }, homeRadius: 7, heading: Math.atan2(vz, vx) });
       n++;
     }
   }
@@ -871,6 +906,7 @@
   // ============================================================
   //  TICK
   // ============================================================
+  let _dgFrame = 0;
   function tick(dt) {
     if (!dt || dt > 0.5) dt = 0.05;
     clock += dt;
@@ -878,12 +914,27 @@
     if (!gangDogsDone && clock > 3) { try { spawnGangDogs(); } catch (e) { gangDogsDone = true; } }
     if (g.mode === "city") k9Manager(dt);
     const P = CBZ.player && CBZ.player.pos;
+    if (_pendingDogs.length && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
     const SG = CBZ.sight ? CBZ.sight() : null;
     const fe = (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30;
     const EX = SG ? SG.x : (P ? P.x : 0), EZ = SG ? SG.z : (P ? P.z : 0);
+    // THE PHONE POOL (config.js CBZ.phonePool): a dog past 90 m of the player
+    // and holding nobody runs one frame in four on the time it banked
+    const dtFrame = dt, dgPool = !!(CBZ.phonePool && CBZ.phonePool());
+    _dgFrame++;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i], grp = d.group;
+      dt = dtFrame;
+      if (dgPool && P && !d._grip && !(d.shakeT > 0) && !d.dead) {
+        const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
+        if (fx * fx + fz * fz > 90 * 90) {
+          d._dgBank = (d._dgBank || 0) + dtFrame;
+          if (((i + _dgFrame) & 3) !== 0) continue;
+          dt = Math.min(0.5, d._dgBank);
+        }
+      }
+      d._dgBank = 0;
       if (d.dead) {
         if (d._deathPhys && CBZ.wildlifeDeathStep) CBZ.wildlifeDeathStep(d, dt);
         else if (d._dieT != null) {

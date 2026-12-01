@@ -273,7 +273,23 @@
     "car.skid_stop": A + "car/skid_stop.m4a",
   };
   const samples = new Map(); // short key -> AudioBuffer (only successful loads)
-  function S(key) { return samples.get(key) || null; }
+  const sampleTried = new Set();
+  function loadSample(key) {
+    if (!ctx || !SAMPLES[key] || samples.has(key) || sampleTried.has(key)) return;
+    sampleTried.add(key);
+    fetch(SAMPLES[key]).then(function (res) {
+      if (!res.ok) throw new Error("missing");
+      return res.arrayBuffer();
+    }).then(decode).then(function (buffer) {
+      if (buffer) samples.set(key, buffer);
+    }).catch(function () { /* optional file — synth fallback owns this sound */ });
+  }
+  function S(key) {
+    const b = samples.get(key);
+    if (b) return b;
+    if (ctx && SAMPLES[key] && !sampleTried.has(key)) loadSample(key);
+    return null;
+  }
 
   /* ============================================================
      THE LOUDNESS SCHEME — every gain below is a real decibel
@@ -523,7 +539,9 @@
       if (!res.ok) throw new Error("HTTP " + res.status + " loading " + file);
       return res.arrayBuffer();
     }).then(decode).then(function (buffer) {
-      buffers.set(file, buffer);
+      // On mobile, never pin huge (>15s) uncompressed PCM tracks in WebAudio RAM
+      // (a 76s siren decodes to ~29 MB of stereo Float32 PCM).
+      if (!(MOBILE_AUDIO && buffer && buffer.duration > 15)) buffers.set(file, buffer);
       failed.delete(file);
       loading.delete(file);
       return buffer;
@@ -560,16 +578,18 @@
      a convenience, not a dependency: run it AFTER the boot meter has let go,
      a few files at a time, and leave the long tracks to load on first use. */
   const WARM_SKIP = /disaster_siren|police_siren/;
+  const STREAM_ON_MOBILE = /disaster_siren|police_siren/;
   const WARM_LANES = 3;
-  // iOS (owner, 2026-09-01: "a problem repeatedly occurred" on the phone) is
-  // the device that dies at the memory ceiling, and ~100 decoded cues are
-  // 40-70 MB of it. On an iPhone/iPad nothing is warmed: every cue decodes
-  // on its first play and stays cached from then on.
+  // iOS & mobile devices (owner, 2026-09-01: "a problem repeatedly occurred" on
+  // the phone) die at the memory ceiling, and ~100 decoded cues are 40-70 MB of
+  // it. On mobile nothing is eagerly pre-warmed: short cues decode on first
+  // play and long siren tracks stream via HTMLAudioElement without PCM spikes.
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent || "") ||
     (navigator.platform === "MacIntel" && (navigator.maxTouchPoints || 0) > 1);
+  const MOBILE_AUDIO = IOS || !!CBZ.isMobileDevice;
   let warmQueued = false;
   function warmAudioCache() {
-    if (warmQueued || IOS) return;
+    if (warmQueued || MOBILE_AUDIO) return;
     warmQueued = true;
     const files = allFiles().filter(function (f) { return !WARM_SKIP.test(f) && !buffers.has(f); });
     let i = 0;
@@ -585,18 +605,11 @@
     for (let lane = 0; lane < WARM_LANES; lane++) setTimeout(next, 600 + lane * 120);
   }
   CBZ.audioPreloadAll = preloadAll;   // tools that want every buffer resident right now
-  // The optional gun/car recordings: one quiet attempt each, no retries, no
-  // failure bookkeeping — absence is an expected state, synthesis covers it.
+  // The optional gun/car recordings: eager on desktop, lazy on first use on
+  // mobile so 16 decodeAudioData jobs never collide with mobile boot.
   function loadSamples() {
-    Object.keys(SAMPLES).forEach(function (key) {
-      if (samples.has(key)) return;
-      fetch(SAMPLES[key]).then(function (res) {
-        if (!res.ok) throw new Error("missing");
-        return res.arrayBuffer();
-      }).then(decode).then(function (buffer) {
-        if (buffer) samples.set(key, buffer);
-      }).catch(function () { /* optional file — synth fallback owns this sound */ });
-    });
+    if (MOBILE_AUDIO) return;
+    Object.keys(SAMPLES).forEach(loadSample);
   }
 
   function initAudio() {
@@ -1168,7 +1181,46 @@
     if (onStart) onStart(t0);
     return src;
   }
+  function playStreamed(file, p, opts, onStart) {
+    const el = new Audio(file);
+    el.preload = "auto";
+    const rate = opts.pitch || (p.pitchMin + Math.random() * (p.pitchMax - p.pitchMin));
+    try { el.playbackRate = rate; } catch (e) {}
+    try { if ("preservesPitch" in el) el.preservesPitch = false; } catch (e) {}
+    const v = p.volume * (opts.volume == null ? 1 : opts.volume) * 0.84;
+    el.volume = Math.max(0, Math.min(1, v));
+    let stopped = false, timer = 0;
+    const handle = {
+      _streamed: true,
+      el: el,
+      stop: function () {
+        if (stopped) return;
+        stopped = true;
+        if (timer) { clearTimeout(timer); timer = 0; }
+        try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {}
+      },
+    };
+    el.addEventListener("ended", function () { try { el.src = ""; } catch (e) {} }, { once: true });
+    const startPlay = function () {
+      if (stopped) return;
+      try {
+        const pr = el.play();
+        if (pr && typeof pr.catch === "function") pr.catch(function () {});
+      } catch (e) {}
+      if (onStart) onStart(ctx ? ctx.currentTime : 0);
+    };
+    const delayMs = Math.max(0, ((opts.delay || 0) + p.delay) * 1000);
+    if (delayMs > 4) timer = setTimeout(startPlay, delayMs);
+    else startPlay();
+    if (opts.onSource) opts.onSource(handle);
+    return handle;
+  }
   function playPart(p, opts, file, onStart) {
+    // Stream long siren/alarm recordings via HTMLAudioElement on mobile so
+    // decoding a 76s track never allocates a 29 MB uncompressed PCM buffer.
+    if (MOBILE_AUDIO && STREAM_ON_MOBILE.test(file) && typeof Audio === "function") {
+      return playStreamed(file, p, opts, onStart);
+    }
     const buffer = buffers.get(file);
     if (!buffer) {
       // opts.onSource: a caller that must STOP a long cue (the tornado siren)
@@ -1376,6 +1428,10 @@
     if (!s.source) { s.key = null; s.debugged = false; return; }
     const source = s.source, gain = s.gain;
     s.source = null; s.gain = null; s.key = null; s.debugged = false;
+    if (source._streamed) {
+      try { source.stop(); } catch (e) {}
+      return;
+    }
     const t = ctx ? ctx.currentTime : 0;
     const f = fade == null ? 0.35 : fade;
     try {
@@ -1392,8 +1448,14 @@
     s.desired = key;
     if (s.source && s.key === key) {
       const t = ctx.currentTime;
-      s.gain.gain.setTargetAtTime(volume == null ? cfg.volume : volume, t, 0.18);
-      s.source.playbackRate.setTargetAtTime(rate || 1, t, 0.12);
+      if (s.source._streamed && s.source.el) {
+        const v = (volume == null ? cfg.volume : volume) * 0.72;
+        s.source.el.volume = Math.max(0, Math.min(1, v));
+        try { s.source.el.playbackRate = rate || 1; } catch (e) {}
+      } else {
+        s.gain.gain.setTargetAtTime(volume == null ? cfg.volume : volume, t, 0.18);
+        s.source.playbackRate.setTargetAtTime(rate || 1, t, 0.12);
+      }
       if (!soundDebugEnabled) s.debugged = false;
       else if (!s.debugged) {
         s.debugged = true;
@@ -1402,6 +1464,25 @@
       return;
     }
     stopAudioLoop(name, 0.3, true);
+    if (MOBILE_AUDIO && STREAM_ON_MOBILE.test(cfg.file) && typeof Audio === "function") {
+      const el = new Audio(cfg.file);
+      el.loop = true;
+      el.preload = "auto";
+      const v = (volume == null ? cfg.volume : volume) * 0.72;
+      el.volume = Math.max(0, Math.min(1, v));
+      try { el.playbackRate = rate || 1; } catch (e) {}
+      try { if ("preservesPitch" in el) el.preservesPitch = false; } catch (e) {}
+      const handle = {
+        _streamed: true,
+        el: el,
+        stop: function () { try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {} },
+      };
+      try { const pr = el.play(); if (pr && typeof pr.catch === "function") pr.catch(function () {}); } catch (e) {}
+      s.key = key; s.source = handle; s.gain = null;
+      s.debugged = soundDebugEnabled;
+      debugSoundPlayed("loop:" + key, cfg.file, ctx.currentTime, caller);
+      return;
+    }
     load(cfg.file).then(function (buffer) {
       if (!buffer || s.desired !== key || s.source || !ctx) return;
       const src = ctx.createBufferSource(), gain = ctx.createGain();

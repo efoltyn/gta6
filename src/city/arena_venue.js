@@ -438,6 +438,9 @@ CBZ.arenaVenue = {
         im.name = "arena-" + k;
         V.add(im);
         p.mesh = im;
+        // (a phone lets the per-box records go once they are instances: only
+        // the support audit below reads them again. ?cfg_PHONE_ARENA_POOL_RECORDS=0)
+        if (CBZ.isMobileDevice && !(CBZ.CONFIG && CBZ.CONFIG.PHONE_ARENA_POOL_RECORDS === false)) { p.items = []; p.released = true; }
       }
     }
 
@@ -1492,7 +1495,7 @@ CBZ.arenaVenue = {
       })();
       var sg = sq.geo();
       if (sg) {
-        var sm = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: signTex, transparent: true }));
+        var sm = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ map: signTex, transparent: true, side: THREE.DoubleSide }));
         sm.userData.arenaSigns = true;
         V.add(sm);
       }
@@ -1524,7 +1527,7 @@ CBZ.arenaVenue = {
 
     (function () {   // marquee + ticket booths + queue rails on the causeway side
       var mx = CX - A - D_FACE - 9;
-      put("concrete", { x: mx, y: PY + 6.5, z: CZ, sx: 1.8, sy: 1.7, sz: 20 });
+      put("concrete", { x: mx, y: PY + 6.5, z: CZ, sx: 1.8, sy: 3.1, sz: 20 });
       put("concrete", { x: mx, y: PY + 3.25, z: CZ - 9.4, sx: 1.8, sy: 6.5, sz: 1.8 });
       put("concrete", { x: mx, y: PY + 3.25, z: CZ + 9.4, sx: 1.8, sy: 6.5, sz: 1.8 });
       solid(mx - 0.9, CZ - 10.3, mx + 0.9, CZ - 8.5, PY, PY + 6.5);
@@ -1800,6 +1803,7 @@ CBZ.arenaVenue = {
           typeof reality.supportAudit !== "function") {
         return { available: false, reason: "systems/reality.js unavailable" };
       }
+      for (var rk in pools) if (pools[rk].released) return { available: false, reason: "phone: the pool records were let go after instancing" };
       var boxes = [], skip = {};
       for (var kind in pools) {
         if (skip[kind]) continue;       // people move; this is STATIC structure

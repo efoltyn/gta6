@@ -275,10 +275,20 @@
       return new THREE.MeshStandardMaterial({ color: tint, map: tex, roughness: 0.55, metalness: 0.35, envMap: CBZ.ENV || null });
     });
   };
+  function addKitGlass(grp, o, x, y, z, w, h, d, lyaw, solid, lrx) {
+    if (!CBZ.addBreakableGlass || !o || !o.worldPt) return false;
+    CBZ.addBreakableGlass(grp, {
+      x: x, y: y, z: z, w: w, h: h, d: d,
+      yaw: (o.worldYaw || 0) + (lyaw || 0), localYaw: lyaw || 0, localRx: lrx || 0,
+      worldPt: o.worldPt, solid: !!solid, view: true, maxBayW: 2.6, maxBayH: 3.3,
+    });
+    return true;
+  }
   P.glassMat = function (opacity) {
     return once("glass|" + (opacity || 0.45), function () {
-      return CBZ.glass ? CBZ.glass({ opacity: opacity || 0.45, side: THREE.DoubleSide })
-        : new THREE.MeshLambertMaterial({ color: 0x9fc7df, transparent: true, opacity: opacity || 0.45, side: THREE.DoubleSide });
+      return (CBZ.cityViewGlassMat && CBZ.cityViewGlassMat())
+        || (CBZ.glass ? CBZ.glass({ opacity: opacity || 0.45, side: THREE.DoubleSide })
+        : new THREE.MeshLambertMaterial({ color: 0x9fc7df, transparent: true, opacity: opacity || 0.45, side: THREE.DoubleSide }));
     });
   };
   // terrazzo: the floor of every terminal hall in the world
@@ -315,6 +325,7 @@
     if (hooked || !CBZ.onUpdate) return;
     hooked = true;
     CBZ.onUpdate(48.5, function (dt) {
+      if (CBZ.game && CBZ.game.mode !== "city") return;
       dt = dt || 0;
       glowT -= dt;
       const n = Math.max(0, Math.min(1, CBZ.nightAmount == null ? 0 : CBZ.nightAmount));
@@ -461,10 +472,14 @@
   /* ---- A PAINTER over one canvas. The canvas maps a W x D metre plane;
      frame(ox, oz, yaw) sets which coordinate system the drawing calls speak
      (the field's local metres). A line is a line at any bearing. */
-  P.painter = function (W, D, pxW, pxD) {
-    const canvas = document.createElement("canvas");
-    canvas.width = pxW; canvas.height = pxD;
-    const ctx = canvas.getContext("2d");
+  P.painter = function (W, D, pxW, pxD, reuse) {
+    if (!reuse && CBZ.deviceClass === "phone") {
+      if (pxW > 2048) { pxD = Math.max(256, Math.round(pxD * (2048 / pxW))); pxW = 2048; }
+      if (pxD > 1024) pxD = 1024;
+    }
+    const canvas = (reuse && reuse.canvas) || document.createElement("canvas");
+    if (!reuse || !reuse.canvas) { canvas.width = pxW; canvas.height = pxD; }
+    const ctx = (reuse && reuse.ctx) || canvas.getContext("2d");
     const sx = pxW / W, sz = pxD / D;
     let Fo = { ox: 0, oz: 0, c: 1, s: 0 };
     function css(c) { return "#" + (c >>> 0).toString(16).padStart(6, "0"); }
@@ -838,7 +853,7 @@
           uv.setXY(i, f.u0 + u * (f.u1 - f.u0), f.v0 + v * (f.v1 - f.v0));
         }
         if (side < 0) g.rotateY(Math.PI);
-        g.translate(0, 0, side * 0.115);
+        g.translate(0, 0, side * 0.13);
         g.rotateY(s.rot || 0);
         g.translate(s.x, y, s.z);
         faceGeos.push(g);
@@ -847,7 +862,7 @@
     const grp = new THREE.Group();
     grp.name = "airfield-signs";
     // signs are internally lit: a face that glows faintly by day, bright at night
-    const fm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15 });
+    const fm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.15, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     P.glow(fm, 0.15, 0.85, root || parent);
     addMerged(grp, faceGeos, fm, {});
     addMerged(grp, frame, cmat(0x2a2c30), { cast: true });
@@ -1225,11 +1240,25 @@
       pl.rotateY(Math.PI / 8); uvScale(pl, 8, 1); pl.translate(0, 0.25, 0);
       conc.push(pl);
     }
-    if (o.slot) glassG.push(put(new THREE.BoxGeometry(0.7, H - 8, 0.06), 0, (H - 8) / 2 + 4, -A * 0.99 + 0.02));
+    if (o.slot) {
+      if (!addKitGlass(g, o, 0, (H - 8) / 2 + 4, -A * 0.99 + 0.02, 0.7, H - 8, 0.06, 0, false)) {
+        glassG.push(put(new THREE.BoxGeometry(0.7, H - 8, 0.06), 0, (H - 8) / 2 + 4, -A * 0.99 + 0.02));
+      }
+    }
     if (o.base) {
       const b = o.base;
       conc.push(put(boxM(b.w, b.h, b.d, 1), 0, b.h / 2, 0));
-      for (let k = 0; k < 2; k++) glassG.push(put(new THREE.BoxGeometry(b.w + 0.04, 1.3, b.d + 0.04), 0, 1.6 + k * 3.4, 0));
+      for (let k = 0; k < 2; k++) {
+        const wy = 1.6 + k * 3.4;
+        if (o.worldPt && CBZ.addBreakableGlass) {
+          addKitGlass(g, o, 0, wy, b.d / 2 + 0.03, b.w, 1.3, 0.06, 0, false);
+          addKitGlass(g, o, 0, wy, -b.d / 2 - 0.03, b.w, 1.3, 0.06, 0, false);
+          addKitGlass(g, o, b.w / 2 + 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
+          addKitGlass(g, o, -b.w / 2 - 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
+        } else {
+          glassG.push(put(new THREE.BoxGeometry(b.w + 0.04, 1.3, b.d + 0.04), 0, wy, 0));
+        }
+      }
       dark.push(put(new THREE.BoxGeometry(b.w + 0.3, 0.35, b.d + 0.3), 0, b.h + 0.17, 0));
       dark.push(put(new THREE.BoxGeometry(1.8, 2.4, 0.1), 0, 1.2, b.d / 2 + 0.02));
     }
@@ -1263,11 +1292,38 @@
     const sillTop = H + 0.9;
     const lean = Math.tan(REAL.towerCabRake * Math.PI / 180) * (CH - 0.9);
     const top = offsetPoly(plan, lean);
-    // sill upstand (both faces), then the raked glass
+    // sill upstand (both faces), then REAL breakable raked Executive-grade glass
     white.push(loft(plan, H, plan, sillTop, 1));
     white.push(loft(offsetPoly(plan, -0.14), H, offsetPoly(plan, -0.14), sillTop, 1, true));
     white.push(cap(plan, sillTop));
-    glassG.push(loft(plan, sillTop, top, H + CH, 1));
+    if (CBZ.addBreakableGlass) {
+      const twYaw = o.worldYaw || 0;
+      const toWFn = o.worldPt || function (lx2, lz2) { return [x + lx2, z + lz2]; };
+      const chGlass = (H + CH) - sillTop;
+      const rakeAng = Math.atan2(lean, chGlass);
+      const slantH = Math.hypot(chGlass, lean);
+      for (let i = 0; i < plan.length; i++) {
+        const a = plan[i], a2 = plan[(i + 1) % plan.length];
+        const b = top[i], b2 = top[(i + 1) % plan.length];
+        const mx = (a[0] + a2[0] + b[0] + b2[0]) * 0.25;
+        const mz = (a[1] + a2[1] + b[1] + b2[1]) * 0.25;
+        const my = (sillTop + H + CH) * 0.5;
+        const edgeL = Math.hypot(a2[0] - a[0], a2[1] - a[1]);
+        if (edgeL < 0.2) continue;
+        // Outward normal of edge (mx, mz) from cab center (0, 0)
+        const ex = a2[0] - a[0], ez = a2[1] - a[1];
+        let nx = ez / edgeL, nz = -ex / edgeL;
+        if (nx * mx + nz * mz < 0) { nx = -nx; nz = -nz; }
+        const eyaw = Math.atan2(nx, nz);
+        CBZ.addBreakableGlass(g, {
+          x: mx, y: my, z: mz, w: edgeL + 0.08, h: slantH, d: 0.06,
+          yaw: twYaw + eyaw, localYaw: eyaw, localRx: rakeAng,
+          worldPt: toWFn, solid: true, view: true, maxBayW: 2.6, maxBayH: 3.6,
+        });
+      }
+    } else {
+      glassG.push(loft(plan, sillTop, top, H + CH, 1));
+    }
     // mullions at every vertex and at the middle of each long face
     for (let i = 0; i < plan.length; i++) {
       const a = plan[i], b = top[i];
@@ -1355,7 +1411,15 @@
   P.jetBridge = function (parent, o, root) {
     const g = new THREE.Group();
     g.name = "jet-bridge";
-    const skin = [], dark = [], rubber = [], glassG = [], conc = [];
+    const skin = [], dark = [], rubber = [], glassG = [], conc = [], glassRecs = [];
+    const jbGlass = (CBZ.addBreakableGlass && o.worldPt) ? function (lx, ly, lz, w, h, d, lyaw, lrx) {
+      const recs = CBZ.addBreakableGlass(g, {
+        x: lx, y: ly, z: lz, w: w, h: h, d: d,
+        yaw: (o.worldYaw || 0) + (lyaw || 0), localYaw: lyaw || 0, localRx: lrx || 0,
+        worldPt: o.worldPt, solid: false, view: true, maxBayW: 2.4,
+      });
+      for (const r of recs) glassRecs.push(r);
+    } : null;
     const RR = 1.7, TH = 2.75;
     // ---- the rotunda and its fixed link to the facade
     const lk0x = o.ax - o.wnx * (RR + 1.5), lk0z = o.az - o.wnz * (RR + 1.5);
@@ -1371,7 +1435,8 @@
       for (const sg of [-1, 1]) {
         const ox = Math.cos(yaw) * sg * 1.45, oz = -Math.sin(yaw) * sg * 1.45;
         skin.push(put(boxM(0.1, 1.0, L, 1), mx + ox, o.ya + 0.5, mz + oz, yaw));
-        glassG.push(put(new THREE.BoxGeometry(0.04, TH - 1.4, L), mx + ox, o.ya + 1.0 + (TH - 1.4) / 2, mz + oz, yaw));
+        if (jbGlass) jbGlass(mx + ox, o.ya + 1.0 + (TH - 1.4) / 2, mz + oz, 0.05, TH - 1.4, L, yaw, 0);
+        else glassG.push(put(new THREE.BoxGeometry(0.04, TH - 1.4, L), mx + ox, o.ya + 1.0 + (TH - 1.4) / 2, mz + oz, yaw));
       }
     }
     // ---- the cab, square to the fuselage
@@ -1383,7 +1448,8 @@
     skin.push(cabPut(boxM(cw + 0.1, 0.22, cd, 1), 0, o.yb + ch - 0.1, 0));
     for (const sg of [-1, 1]) {
       skin.push(cabPut(boxM(0.1, 1.0, cd, 1), sg * cw / 2, o.yb + 0.5, 0));
-      glassG.push(cabPut(new THREE.BoxGeometry(0.04, ch - 1.35, cd), sg * cw / 2, o.yb + 1.0 + (ch - 1.35) / 2, 0));
+      if (jbGlass) jbGlass(cx + sg * cw / 2 * Math.cos(cyaw), o.yb + 1.0 + (ch - 1.35) / 2, cz - sg * cw / 2 * Math.sin(cyaw), 0.05, ch - 1.35, cd, cyaw, 0);
+      else glassG.push(cabPut(new THREE.BoxGeometry(0.04, ch - 1.35, cd), sg * cw / 2, o.yb + 1.0 + (ch - 1.35) / 2, 0));
     }
     // bellows canopy: concertina hoops from the cab face to the skin
     for (let i = 0; i < 4; i++) {
@@ -1419,7 +1485,12 @@
       for (const sg of [-1, 1]) {
         skin.push(tun(boxM(0.08, 0.95, len, 1), sm, sg * w / 2, 0.47));
         skin.push(tun(boxM(0.08, 0.5, len, 1), sm, sg * w / 2, h - 0.43));
-        glassG.push(tun(new THREE.BoxGeometry(0.04, h - 1.63, len), sm, sg * w / 2, 0.95 + (h - 1.63) / 2));
+        if (jbGlass) {
+          const gy = o.ya + dy * (sm / L) + 0.95 + (h - 1.63) / 2;
+          jbGlass(Ax + ux * sm + lxv * (sg * w / 2), gy, Az + uz * sm + lzv * (sg * w / 2), 0.05, h - 1.63, len, tyaw, pitch);
+        } else {
+          glassG.push(tun(new THREE.BoxGeometry(0.04, h - 1.63, len), sm, sg * w / 2, 0.95 + (h - 1.63) / 2));
+        }
         for (let s = s0 + 0.6; s < s1 - 0.3; s += 1.2) dark.push(tun(new THREE.BoxGeometry(0.1, h, 0.08), s, sg * (w / 2 + 0.03), h / 2 - 0.05));
       }
       dark.push(tun(new THREE.BoxGeometry(w + 0.22, h + 0.22, 0.16), s1 - 0.08, 0, h / 2 - 0.05));
@@ -1466,7 +1537,7 @@
       walls.push([cx + Math.cos(cyaw) * sg * cw / 2 + Math.sin(cyaw) * b, cz - Math.sin(cyaw) * sg * cw / 2 + Math.cos(cyaw) * b, 0.3, 0.3, o.yb, o.yb + 2.4]);
     }
     return {
-      group: g, deck: deck, walls: walls,
+      group: g, deck: deck, walls: walls, glassRecs: glassRecs,
       col: { x: colx, z: colz, w: 3.0, d: 1.2, h: legH },
       rotundaCol: { x: o.ax, z: o.az, w: 1.1, d: 1.1, h: o.ya - 0.3 },
       cab: { x: cx - o.nx * (cd / 2), z: cz - o.nz * (cd / 2), y: o.yb },
@@ -1571,7 +1642,9 @@
         const fp = prism(pts, 0.3);
         fp.translate(0, 0, zF - 0.3);
         clad.push(fp);
-        glassG.push(put(new THREE.BoxGeometry(W * 0.8, 1.6, 0.05), 0, doorH + 1.4, zF + 0.02));
+        if (!addKitGlass(g, o, 0, doorH + 1.4, zF + 0.03, W * 0.8, 1.6, 0.06, 0, false)) {
+          glassG.push(put(new THREE.BoxGeometry(W * 0.8, 1.6, 0.05), 0, doorH + 1.4, zF + 0.02));
+        }
       } else {
         const fp = prism(pts, 0.3);
         fp.translate(0, 0, zF - 0.3);
@@ -1589,7 +1662,12 @@
     for (const c of doors.cols) cols.push(c);
     // side walls: ribbon windows on a portal shed
     if (type !== "arch") {
-      for (const sg of [-1, 1]) glassG.push(put(new THREE.BoxGeometry(0.05, 1.2, D * 0.9), sg * (W / 2 + 0.03), Math.min(profile[1][1] - 1.5, 7), 0));
+      for (const sg of [-1, 1]) {
+        const wy = Math.min(profile[1][1] - 1.5, 7);
+        if (!addKitGlass(g, o, sg * (W / 2 + 0.04), wy, 0, D * 0.9, 1.2, 0.06, Math.PI / 2, false)) {
+          glassG.push(put(new THREE.BoxGeometry(0.05, 1.2, D * 0.9), sg * (W / 2 + 0.03), wy, 0));
+        }
+      }
     }
     // arch ribs / portal rafters inside, every 6 m
     for (let z = zB + 3; z < zF - 1; z += 6) {
@@ -1682,7 +1760,9 @@
       tri.translate(sg * W / 2 - 0.1, 0, 0);
       clad.push(tri);
       cols.push([sg * W / 2, 0, 0.4, D, 0, 0, Hh]);
-      glassG.push(put(new THREE.BoxGeometry(0.05, 0.9, D * 0.8), sg * (W / 2 + 0.12), Hh - 1.4, 0));
+      if (!addKitGlass(g, o, sg * (W / 2 + 0.13), Hh - 1.4, 0, D * 0.8, 0.9, 0.06, Math.PI / 2, false)) {
+        glassG.push(put(new THREE.BoxGeometry(0.05, 0.9, D * 0.8), sg * (W / 2 + 0.12), Hh - 1.4, 0));
+      }
     }
     // roof planes
     const slope = Math.hypot(D / 2, ridge - Hh);
@@ -1852,71 +1932,123 @@
     const brick = [], conc = [], dark = [], shutterUp = [], shutter = [], glassG = [], red = [], lit = [];
     const cols = [];
     const bays = [];
-    const H1 = bh + 1.8;
+    const H1 = bh + 2.0;
     // apparatus hall
     const hallW = nb * (bw + 1.2) + 1.2, hx0 = -W / 2;
     const zF = D / 2;
     for (let i = 0; i < nb; i++) {
       const x = hx0 + 1.2 + bw / 2 + i * (bw + 1.2);
-      bays.push({ x: x, z: zF - D * 0.4, open: i % 2 === 0 });
-      // pier between bays
-      conc.push(put(boxM(1.2, bh, 0.6, 1), x - bw / 2 - 0.6, bh / 2, zF));
+      bays.push({ x: x, z: zF - D * 0.28, open: i % 2 === 0 });
+      // architectural pier with base plinth and dark steel corner guards
+      conc.push(put(boxM(1.2, bh, 0.72, 1), x - bw / 2 - 0.6, bh / 2, zF));
+      dark.push(put(boxM(1.32, 0.65, 0.84, 1), x - bw / 2 - 0.6, 0.325, zF));
+      // recessed steel door jambs + header lintel
+      dark.push(put(boxM(0.14, bh, 0.36, 1), x - bw / 2 + 0.07, bh / 2, zF - 0.08));
+      dark.push(put(boxM(0.14, bh, 0.36, 1), x + bw / 2 - 0.07, bh / 2, zF - 0.08));
+      dark.push(put(boxM(bw + 0.16, 0.22, 0.42, 1), x, bh + 0.11, zF - 0.05));
       if (i % 2 === 0) {
-        shutterUp.push(put(new THREE.CylinderGeometry(0.5, 0.5, bw + 0.2, 12), x, bh + 0.5, zF - 0.2, 0, 0, Math.PI / 2));
+        // coiled overhead door drum tucked behind header + warm interior bay strip light
+        shutterUp.push(put(new THREE.CylinderGeometry(0.38, 0.38, bw - 0.1, 14), x, bh - 0.28, zF - 0.55, 0, 0, Math.PI / 2));
+        lit.push(put(new THREE.BoxGeometry(0.32, 0.08, D * 0.62), x, H1 - 0.22, 0));
       } else {
-        shutter.push(put(boxM(bw, bh, 0.12, 1, true), x, bh / 2, zF - 0.1));
-        cols.push([x, zF - 0.1, bw, 0.4, 0, 0, bh]);
+        // sectional bay door with horizontal vision-lite transom
+        shutter.push(put(boxM(bw - 0.16, bh - 0.1, 0.14, 1, true), x, bh / 2, zF - 0.16));
+        if (!addKitGlass(g, o, x, bh * 0.66, zF - 0.05, bw - 1.1, 0.52, 0.06, 0, false)) {
+          glassG.push(put(new THREE.BoxGeometry(bw - 1.1, 0.52, 0.06), x, bh * 0.66, zF - 0.06));
+        }
+        dark.push(put(boxM(bw - 0.96, 0.07, 0.12, 1), x, bh * 0.66 + 0.29, zF - 0.06));
+        dark.push(put(boxM(bw - 0.96, 0.07, 0.12, 1), x, bh * 0.66 - 0.29, zF - 0.06));
+        cols.push([x, zF - 0.16, bw, 0.4, 0, 0, bh]);
       }
+      // interior ceiling steel roof beam
+      dark.push(put(boxM(0.24, 0.36, D - 0.8, 1), x - bw / 2 - 0.6, H1 - 0.18, 0));
     }
-    conc.push(put(boxM(1.2, bh, 0.6, 1), hx0 + hallW - 0.6, bh / 2, zF));
-    conc.push(put(boxM(hallW, H1 - bh, 0.6, 1), hx0 + hallW / 2, bh + (H1 - bh) / 2, zF));
-    red.push(put(new THREE.BoxGeometry(hallW, 0.6, 0.1), hx0 + hallW / 2, bh + 0.9, zF + 0.32));
+    // right-hand end pier + plinth
+    conc.push(put(boxM(1.2, bh, 0.72, 1), hx0 + hallW - 0.6, bh / 2, zF));
+    dark.push(put(boxM(1.32, 0.65, 0.84, 1), hx0 + hallW - 0.6, 0.325, zF));
+    // spandrel header, deep red enameled architectural fascia + dark steel parapet coping
+    conc.push(put(boxM(hallW, H1 - bh, 0.72, 1), hx0 + hallW / 2, bh + (H1 - bh) / 2, zF));
+    red.push(put(boxM(hallW + 0.2, 0.72, 0.22, 1, true), hx0 + hallW / 2, bh + 0.96, zF + 0.38));
+    dark.push(put(boxM(hallW + 0.36, 0.12, 0.32, 1), hx0 + hallW / 2, bh + 1.38, zF + 0.38));
+    dark.push(put(boxM(hallW + 0.36, 0.10, 0.32, 1), hx0 + hallW / 2, bh + 0.56, zF + 0.38));
+    dark.push(put(boxM(hallW + 0.4, 0.28, D + 0.4, 1), hx0 + hallW / 2, H1 + 0.54, 0));
     // hall side/back walls
     brick.push(put(boxM(hallW, H1, 0.4, 1), hx0 + hallW / 2, H1 / 2, -D / 2));
     cols.push([hx0 + hallW / 2, -D / 2, hallW, 0.5, 0, 0, H1]);
     brick.push(put(boxM(0.4, H1, D, 1), hx0, H1 / 2, 0));
     cols.push([hx0, 0, 0.5, D, 0, 0, H1]);
-    conc.push(put(boxM(hallW, 0.5, D, 1), hx0 + hallW / 2, H1 + 0.25, 0));
-    // floor with bay lines
+    conc.push(put(boxM(hallW, 0.4, D, 1), hx0 + hallW / 2, H1 + 0.2, 0));
+    // floor slab
     conc.push(put(boxM(hallW, 0.05, D, 1), hx0 + hallW / 2, 0.025, 0));
-    // crew block: two storeys, punched windows
-    const cx0 = hx0 + hallW, cw = W - hallW, ch = 7.4;
+    // crew block: two storeys with framed windows, mullions, sills, and parapet coping
+    const cx0 = hx0 + hallW, cw = W - hallW, ch = 7.6;
     brick.push(put(boxM(cw, ch, D, 1), cx0 + cw / 2, ch / 2, 0));
+    dark.push(put(boxM(cw + 0.3, 0.28, D + 0.3, 1), cx0 + cw / 2, ch + 0.14, 0));
+    dark.push(put(boxM(cw + 0.2, 0.55, D + 0.2, 1), cx0 + cw / 2, 0.275, 0));
     cols.push([cx0 + cw / 2, 0, cw, D, 0, 0, ch]);
-    for (const y of [1.7, 5.1]) for (let x = cx0 + 1.5; x < cx0 + cw - 1; x += 2.6) {
-      glassG.push(put(new THREE.BoxGeometry(1.5, 1.4, 0.06), x, y, zF + 0.02));
-      dark.push(put(new THREE.BoxGeometry(1.7, 0.12, 0.2), x, y - 0.76, zF + 0.08));
+    for (const y of [1.85, 5.2]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) {
+      if (!addKitGlass(g, o, x, y, zF + 0.05, 1.48, 1.42, 0.06, 0, false)) {
+        glassG.push(put(new THREE.BoxGeometry(1.48, 1.42, 0.06), x, y, zF + 0.04));
+      }
+      dark.push(put(boxM(1.68, 0.12, 0.22, 1), x, y - 0.76, zF + 0.08));
+      dark.push(put(boxM(1.68, 0.10, 0.16, 1), x, y + 0.75, zF + 0.06));
+      dark.push(put(boxM(0.08, 1.48, 0.14, 1), x - 0.76, y, zF + 0.06));
+      dark.push(put(boxM(0.08, 1.48, 0.14, 1), x + 0.76, y, zF + 0.06));
+      dark.push(put(boxM(0.06, 1.42, 0.10, 1), x, y, zF + 0.06));
     }
-    dark.push(put(new THREE.BoxGeometry(1.4, 2.3, 0.08), cx0 + cw - 2, 1.15, zF + 0.03));
-    // the watch room: on the crew block roof, glazed on three sides, raked
+    // glazed entry vestibule door with canopy
+    if (!addKitGlass(g, o, cx0 + cw - 2, 1.12, zF + 0.05, 1.28, 2.15, 0.06, 0, false)) {
+      glassG.push(put(new THREE.BoxGeometry(1.28, 2.15, 0.06), cx0 + cw - 2, 1.12, zF + 0.04));
+    }
+    dark.push(put(boxM(1.52, 2.32, 0.12, 1), cx0 + cw - 2, 1.16, zF + 0.01));
+    dark.push(put(boxM(2.4, 0.14, 1.3, 1), cx0 + cw - 2, 2.55, zF + 0.65));
+    // watch room: on the crew block roof, glazed on four sides, raked
     {
       const wx = cx0 + cw / 2, wz = zF - 4.5, ww = Math.min(cw - 1, 8), wd = 6;
       const plan = [[wx - ww / 2, wz - wd / 2], [wx + ww / 2, wz - wd / 2], [wx + ww / 2, wz + wd / 2], [wx - ww / 2, wz + wd / 2]];
-      const ccw = plan;
-      conc.push(loft(ccw, ch, ccw, ch + 1.0, 1));
-      glassG.push(loft(ccw, ch + 1.0, offsetPoly(ccw, 0.45), ch + 3.0, 1));
-      dark.push(put(boxM(ww + 2.2, 0.4, wd + 2.2, 1), wx, ch + 3.2, wz));
-      lit.push(put(new THREE.BoxGeometry(ww - 1, 0.05, 0.3), wx, ch + 2.9, wz));
+      conc.push(loft(plan, ch, plan, ch + 1.0, 1));
+      if (o && o.worldPt && CBZ.addBreakableGlass) {
+        const rakeA = Math.atan2(0.45, 2.0), slant = Math.hypot(2.0, 0.45);
+        addKitGlass(g, o, wx, ch + 2.0, wz + wd / 2 + 0.22, ww + 0.45, slant, 0.06, 0, false, rakeA);
+        addKitGlass(g, o, wx, ch + 2.0, wz - wd / 2 - 0.22, ww + 0.45, slant, 0.06, Math.PI, false, rakeA);
+        addKitGlass(g, o, wx + ww / 2 + 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, Math.PI / 2, false, rakeA);
+        addKitGlass(g, o, wx - ww / 2 - 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, -Math.PI / 2, false, rakeA);
+      } else {
+        glassG.push(loft(plan, ch + 1.0, offsetPoly(plan, 0.45), ch + 3.0, 1));
+      }
+      dark.push(put(boxM(ww + 2.2, 0.38, wd + 2.2, 1), wx, ch + 3.19, wz));
+      lit.push(put(new THREE.BoxGeometry(ww - 1, 0.06, 0.3), wx, ch + 2.9, wz));
     }
-    // hose-drying tower
+    // hose-drying tower with corner pilasters, cornice coping, and framed vertical glazing
     {
       const tx = hx0 - 2.6, tz = -D / 2 + 3;
       conc.push(put(boxM(3.2, 16, 3.2, 1), tx, 8, tz));
-      dark.push(put(boxM(3.6, 0.4, 3.6, 1), tx, 16.2, tz));
-      for (let y = 3; y < 15; y += 3) glassG.push(put(new THREE.BoxGeometry(0.8, 1.2, 0.05), tx, y, tz + 1.62));
+      for (const sx of [-1.52, 1.52]) for (const sz of [-1.52, 1.52]) {
+        dark.push(put(boxM(0.28, 16.0, 0.28, 1), tx + sx, 8, tz + sz));
+      }
+      dark.push(put(boxM(3.7, 0.42, 3.7, 1), tx, 16.21, tz));
+      dark.push(put(boxM(3.5, 0.18, 3.5, 1), tx, 15.85, tz));
+      for (let y = 3; y < 15; y += 3) {
+        if (!addKitGlass(g, o, tx, y, tz + 1.63, 0.95, 1.35, 0.06, 0, false)) {
+          glassG.push(put(new THREE.BoxGeometry(0.95, 1.35, 0.06), tx, y, tz + 1.62));
+        }
+        dark.push(put(boxM(1.12, 0.10, 0.16, 1), tx, y - 0.72, tz + 1.66));
+        dark.push(put(boxM(1.12, 0.10, 0.16, 1), tx, y + 0.72, tz + 1.66));
+      }
       cols.push([tx, tz, 3.2, 3.2, 0, 0, 16]);
     }
-    // a red beacon over the doors, the station's one light that means "out"
-    const bm = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.2), lamp(0xff2a1a, 0.2, 1.4, root));
-    bm.position.set(hx0 + hallW / 2, H1 + 0.62, zF + 0.1);
+    // cylindrical rotary emergency beacon on dark mounting pedestal
+    dark.push(put(new THREE.CylinderGeometry(0.18, 0.22, 0.36, 12), hx0 + hallW / 2, H1 + 0.86, zF + 0.1));
+    const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.28, 14), lamp(0xff2a1a, 0.2, 1.6, root));
+    bm.position.set(hx0 + hallW / 2, H1 + 1.18, zF + 0.1);
     g.add(bm);
     addMerged(g, brick, P.plasterMat(0xd9d2c5), { cast: true });
-    addMerged(g, conc, P.concreteMat(0xc9c5bc), { cast: true });
-    addMerged(g, dark, cmat(0x30353b), { cast: true });
-    addMerged(g, shutter, P.cladMat(0xb8322a), { cast: true });
-    addMerged(g, shutterUp, cmat(0x9a2a24), { cast: true });
+    addMerged(g, conc, P.concreteMat(0xc4c0b6), { cast: true });
+    addMerged(g, dark, P.concreteMat(0x2d3238), { cast: true });
+    addMerged(g, shutter, P.cladMat(0x9a251f), { cast: true });
+    addMerged(g, shutterUp, P.concreteMat(0x52575e), { cast: true });
     addMerged(g, glassG, P.glassMat(0.42), { cast: false, receive: false });
-    addMerged(g, red, cmat(0xb8322a), {});
+    addMerged(g, red, P.cladMat(0x9e231d), { cast: true });
     addMerged(g, lit, lamp(0xfff2d8, 0.2, 1.2, root), {});
     return { group: g, cols: cols, bays: bays, w: W, d: D };
   };
@@ -1972,7 +2104,15 @@
       const cx = sg * (W / 2 - coreW / 2), H = NL * FH + 3.2;
       conc.push(put(boxM(coreW, H, 0.3, 1), cx, H / 2, -D / 2 + 6));
       conc.push(put(boxM(0.3, H, 6, 1), cx + sg * (coreW / 2 - 0.15), H / 2, -D / 2 + 3));
-      glassG.push(put(new THREE.BoxGeometry(2.2, H - 0.5, 2.2), cx, (H - 0.5) / 2, -D / 2 + 1.5));   // the lift shaft
+      if (o && o.worldPt && CBZ.addBreakableGlass) {
+        const lz0 = -D / 2 + 1.5, lh = H - 0.5;
+        addKitGlass(g, o, cx, lh / 2, lz0 - 1.1, 2.2, lh, 0.06, 0, false);
+        addKitGlass(g, o, cx, lh / 2, lz0 + 1.1, 2.2, lh, 0.06, 0, false);
+        addKitGlass(g, o, cx - 1.1, lh / 2, lz0, 2.2, lh, 0.06, Math.PI / 2, false);
+        addKitGlass(g, o, cx + 1.1, lh / 2, lz0, 2.2, lh, 0.06, Math.PI / 2, false);
+      } else {
+        glassG.push(put(new THREE.BoxGeometry(2.2, H - 0.5, 2.2), cx, (H - 0.5) / 2, -D / 2 + 1.5));   // the lift shaft
+      }
       dark.push(put(boxM(coreW + 0.4, 0.4, 6.4, 1), cx, H + 0.2, -D / 2 + 3));
       cols.push([cx, -D / 2 + 1.5, 2.2, 2.2, 0, 0, H]);
       // the stair: switchback flights from grade to each deck, platforms per tread
@@ -2023,7 +2163,9 @@
     for (let x = -W / 2 + 2; x < W / 2; x += 4) lit.push(put(new THREE.BoxGeometry(1.2, 0.04, 0.3), x, 4.41, 0));
     // kiosk
     dark.push(put(boxM(3, 2.8, 2.4, 1), W / 2 - 2, 1.4, -D / 2 + 2));
-    glassG.push(put(new THREE.BoxGeometry(2.6, 1.2, 0.05), W / 2 - 2, 1.8, -D / 2 + 3.22));
+    if (!addKitGlass(g, o, W / 2 - 2, 1.8, -D / 2 + 3.23, 2.6, 1.2, 0.06, 0, false)) {
+      glassG.push(put(new THREE.BoxGeometry(2.6, 1.2, 0.05), W / 2 - 2, 1.8, -D / 2 + 3.22));
+    }
     cols.push([W / 2 - 2, -D / 2 + 2, 3, 2.4, 0, 0, 2.8]);
     addMerged(g, steel, P.steelMat(0x8e969d), { cast: true });
     addMerged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
@@ -2417,9 +2559,13 @@
       white.push(put(new THREE.BoxGeometry(W - 0.6, 0.45, 0.12), cx, MY - 0.2, zm - 0.3));
       for (const seg of [[x0 + 0.3, gapA], [gapB, x1 - 0.3]]) {
         if (seg[1] - seg[0] < 0.2) continue;
-        glassG.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 1.05, 0.03), (seg[0] + seg[1]) / 2, MY + 0.55, zm - 0.3));
+        if (ctx.glass) {
+          ctx.glass(G, (seg[0] + seg[1]) / 2, MY + 0.55, zm - 0.3, seg[1] - seg[0], 1.05, 0.05, { solid: true, maxBayW: 2.6 });
+        } else {
+          glassG.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 1.05, 0.03), (seg[0] + seg[1]) / 2, MY + 0.55, zm - 0.3));
+          ctx.solid((seg[0] + seg[1]) / 2, zm - 0.3, seg[1] - seg[0], 0.25, MY - 0.1, MY + 1.15);
+        }
         steel.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 0.06, 0.08), (seg[0] + seg[1]) / 2, MY + 1.1, zm - 0.3));
-        ctx.solid((seg[0] + seg[1]) / 2, zm - 0.3, seg[1] - seg[0], 0.25, MY - 0.1, MY + 1.15);
       }
       ctx.plat(cx, (z0 + zm) / 2 - 0.15, W - 0.6, zm - z0 - 0.3, MY + 0.06);
       // soffit lights under the gate floor
@@ -2497,7 +2643,8 @@
         frame.push(put(new THREE.BoxGeometry(0.09, yt - y0, 0.22), x, (yt + y0) / 2, z + out * 0.06));
       }
       for (let y = yBase + 3.3; y < yTopFn(z) - 0.5; y += 3.3) frame.push(put(new THREE.BoxGeometry(W - 1.2, 0.1, 0.2), cx, y, z + out * 0.06));
-      // glass panes between the gaps
+      // REAL breakable Executive-grade curtain-wall glass panes between door gaps
+      // and over door transoms — each pane owns its own breakable collider!
       const xs = [x0 + 0.6];
       const gs = gaps.filter(function (g) { return g[2] <= yBase + 0.01; }).sort(function (a, b) { return a[0] - b[0]; });
       for (const g of gs) { xs.push(g[0], g[1]); }
@@ -2505,11 +2652,17 @@
       const yt = yTopFn(z);
       for (let i = 0; i < xs.length; i += 2) {
         const a = xs[i], b = xs[i + 1];
-        if (b - a > 0.1) glassG.push(put(new THREE.BoxGeometry(b - a, yt - yBase - 0.2, 0.03), (a + b) / 2, yBase + (yt - yBase) / 2, z));
+        if (b - a > 0.1) {
+          if (ctx.glass) ctx.glass(G, (a + b) / 2, yBase + (yt - yBase) / 2, z, b - a, yt - yBase - 0.16, 0.06, { solid: true, maxBayW: 2.6, maxBayH: 3.3 });
+          else glassG.push(put(new THREE.BoxGeometry(b - a, yt - yBase - 0.2, 0.03), (a + b) / 2, yBase + (yt - yBase) / 2, z));
+        }
       }
       for (const g of gs) {
         // transom glass over a door-set
-        glassG.push(put(new THREE.BoxGeometry(g[1] - g[0], yt - g[3] - 0.2, 0.03), (g[0] + g[1]) / 2, g[3] + (yt - g[3]) / 2, z));
+        if (yt - g[3] > 0.25) {
+          if (ctx.glass) ctx.glass(G, (g[0] + g[1]) / 2, g[3] + (yt - g[3]) / 2, z, g[1] - g[0], yt - g[3] - 0.16, 0.06, { solid: true, maxBayW: 2.6, maxBayH: 3.3 });
+          else glassG.push(put(new THREE.BoxGeometry(g[1] - g[0], yt - g[3] - 0.2, 0.03), (g[0] + g[1]) / 2, g[3] + (yt - g[3]) / 2, z));
+        }
         dark.push(put(new THREE.BoxGeometry(g[1] - g[0] + 0.3, 0.3, 0.35), (g[0] + g[1]) / 2, g[3] + 0.15, z + out * 0.08));
       }
       frame.push(put(new THREE.BoxGeometry(W - 1.2, 0.14, 0.24), cx, yBase + 0.07, z + out * 0.06));
@@ -2539,10 +2692,23 @@
         const h = ySof((za + zb) / 2);
         clad.push(put(boxM(0.4, h, zb - za - 0.03, 1), x, h / 2, (za + zb) / 2));
       }
-      glassG.push(put(new THREE.BoxGeometry(0.05, ySof(z0 + D * 0.5) - 1, 2.0), x + (x === x0 ? -0.22 : 0.22), (ySof(z0 + D * 0.5) - 1) / 2 + 0.5, z0 + D * 0.5));
+      const gH = ySof(z0 + D * 0.5) - 1;
+      if (ctx.glass) {
+        ctx.glass(G, x + (x === x0 ? -0.23 : 0.23), gH / 2 + 0.5, z0 + D * 0.5, 2.0, gH, 0.06, { localYaw: Math.PI / 2, solid: false, maxBayW: 2.2, maxBayH: 3.3 });
+      } else {
+        glassG.push(put(new THREE.BoxGeometry(0.05, gH, 2.0), x + (x === x0 ? -0.22 : 0.22), gH / 2 + 0.5, z0 + D * 0.5));
+      }
     }
-    // ---- wall colliders (door gaps left open; the doors own their own)
+    // ---- wall colliders: when real breakable glass is active, the glass panes
+    //      own the curtain-wall colliders (so breaking any airport pane opens a
+    //      real hole you can walk, drive, or shoot straight through!). Only the
+    //      corner structural piers, mezzanine spandrel, and opaque gables stay solid.
     function wallCols(z, gaps, y0, y1) {
+      if (ctx.glass) {
+        ctx.solid(x0 + 0.3, z, 0.6, 0.4, y0, y1);
+        ctx.solid(x1 - 0.3, z, 0.6, 0.4, y0, y1);
+        return;
+      }
       const xs = [x0];
       const gs = gaps.slice().sort(function (a, b) { return a[0] - b[0]; });
       for (const g of gs) xs.push(g[0], g[1]);
@@ -2554,6 +2720,7 @@
     wallCols(z1, landGaps, 0, hiY);
     if (two) {
       wallCols(z0, airGround, 0, MY);
+      ctx.solid(cx, z0, W, 0.35, MY - 0.45, MY + 0.08);
       // gate floor band: openings at the bridge doors
       wallCols(z0, bridgeGaps.map(function (g) { return [g[0], g[1], MY, g[3]]; }), MY, ySof(z0));
     } else {
@@ -2624,12 +2791,16 @@
         white.push(put(new THREE.BoxGeometry(1.12, 0.15, 0.6), x + 0.85, Y + 2.25, z));
         ctx.solid(x - 1.0, z, 1.2, 8.2, Y, Y + 1.4);
       }
-      // the glazed line from the lanes to both side walls (you pass through an arch)
+      // the glazed line from the lanes to both side walls (you pass through an arch — or smash the glass!)
       for (const seg of [[x0 + 0.3, lx0], [lx1, x1 - 0.3]]) {
         if (seg[1] - seg[0] < 0.2) continue;
-        glassG.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 2.4, 0.04), (seg[0] + seg[1]) / 2, Y + 1.2, z));
+        if (ctx.glass) {
+          ctx.glass(G, (seg[0] + seg[1]) / 2, Y + 1.2, z, seg[1] - seg[0], 2.4, 0.05, { solid: true, maxBayW: 2.4 });
+        } else {
+          glassG.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 2.4, 0.04), (seg[0] + seg[1]) / 2, Y + 1.2, z));
+          ctx.solid((seg[0] + seg[1]) / 2, z, seg[1] - seg[0], 0.2, Y, Y + 2.4);
+        }
         steel.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 0.08, 0.1), (seg[0] + seg[1]) / 2, Y + 2.44, z));
-        ctx.solid((seg[0] + seg[1]) / 2, z, seg[1] - seg[0], 0.2, Y, Y + 2.4);
       }
       // between lanes: the X-ray line is solid; leave the arch (x+0.35..x+1.35) open
       for (let i = 0; i < lanes.length; i++) {
@@ -2907,22 +3078,44 @@
     // one paints its own extent in its own frame and a grass ring (the
     // bounds minus that rectangle, a real hole, no overlap) fills the rest.
     let PAINT = null, groundTex = null;
+    const extraPaints = [];
     {
       const planeAxis = axis && spec.bounds;
       const PW = planeAxis ? (B.maxX - B.minX) : (X.x1 - X.x0);
       const PD = planeAxis ? (B.maxZ - B.minZ) : (X.z1 - X.z0);
-      const pxW = 4096, pxD = Math.min(2048, Math.max(512, Math.pow(2, Math.round(Math.log2(pxW * PD / PW)))));
-      PAINT = P.painter(PW, PD, pxW, pxD);
+      const maxW = CBZ.deviceClass === "phone" ? 2048 : 4096;
+      const maxD = CBZ.deviceClass === "phone" ? 1024 : 2048;
+      const pxW = maxW, pxD = Math.min(maxD, Math.max(512, Math.pow(2, Math.round(Math.log2(pxW * PD / PW)))));
       // frame: where the field origin sits in plane metres
       let ox, oz, fy;
       if (planeAxis) { ox = ap.x - B.minX; oz = ap.z - B.minZ; fy = 0; }
       else { ox = -X.x0; oz = -X.z0; fy = 0; }
-      PAINT.frame(ox, oz, fy);
-      PAINT.fill(C.GRASS);
-      for (let i = -40; i < 60; i++) PAINT.rect(0, i * 28, 4000, 14, C.GRASS_MOW, 0.07);
-      P.paintField(PAINT, ap, L);
-      if (spec.paint) { try { spec.paint(PAINT, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
-      groundTex = PAINT.texture();
+      const paintInto = function (p) {
+        p.frame(ox, oz, fy);
+        p.fill(C.GRASS);
+        for (let i = -40; i < 60; i++) p.rect(0, i * 28, 4000, 14, C.GRASS_MOW, 0.07);
+        P.paintField(p, ap, L);
+        if (spec.paint) { try { spec.paint(p, L, ap); } catch (e) { console.error("[airfield] paint", ap.id, e); } }
+        for (let i = 0; i < extraPaints.length; i++) {
+          try { extraPaints[i](p); } catch (e) { try { console.error("[airfield] paint", e); } catch (e2) {} }
+        }
+      };
+      if (CBZ.isMobileDevice && CBZ.lazyCanvasTexture) {
+        groundTex = CBZ.lazyCanvasTexture(pxW, pxD, function (ctx, canvas) {
+          const p = P.painter(PW, PD, pxW, pxD, { canvas: canvas, ctx: ctx });
+          paintInto(p);
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+        }, { name: "airfield:" + ap.id });
+        groundTex.magFilter = THREE.LinearFilter;
+        groundTex.minFilter = THREE.LinearMipmapLinearFilter;
+        groundTex.generateMipmaps = true;
+        groundTex.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
+        if (CBZ.groundLinear) CBZ.groundLinear(groundTex);
+      } else {
+        PAINT = P.painter(PW, PD, pxW, pxD);
+        paintInto(PAINT);
+        groundTex = PAINT.texture();
+      }
       const sm = P.surfaceMaterial(groundTex, PW, PD, {
         frame: { ox: ox, oz: oz, yaw: 0 }, rwy: [-H0, H0, 0, RW / 2], panel: 5,
         tdz: P.runwayRules.aimingPoint(H0 * 2).at + 50,
@@ -2973,7 +3166,12 @@
        airside service roads, a kerb line) paints INTO the canvas in local
        metres — never a ribbon laid on top of the plane. */
     ap.paint = function (fn) {
-      try { fn(PAINT); } catch (e) { try { console.error("[airfield] paint", e); } catch (e2) {} }
+      if (typeof fn !== "function") return;
+      if (PAINT) {
+        try { fn(PAINT); } catch (e) { try { console.error("[airfield] paint", e); } catch (e2) {} }
+      } else {
+        extraPaints.push(fn);
+      }
       if (groundTex) groundTex.needsUpdate = true;
     };
 
@@ -3123,6 +3321,16 @@
       F: F, root: root,
       solid: function (lx, lz, w, d, y0, y1) { solid(lx, lz, w, d, y0, y1); },
       plat: function (lx, lz, w, d, top) { plat(lx, lz, w, d, top); },
+      glass: CBZ.addBreakableGlass ? function (grp, lx, ly, lz, w, h, d, o) {
+        o = o || {};
+        return CBZ.addBreakableGlass(grp, {
+          x: lx, y: ly, z: lz, w: w, h: h, d: d,
+          yaw: yaw + (o.localYaw || 0), localYaw: o.localYaw || 0,
+          worldPt: function (px, pz) { const wp = toW(px, pz); return [wp.x, wp.z]; },
+          solid: o.solid !== false, view: true,
+          maxBayW: o.maxBayW || 2.6, maxBayH: o.maxBayH || 3.3,
+        });
+      } : null,
       seat: function (lx, y, lz, face, cush) {
         if (!CBZ.propRegisterSeat) return;
         const w = toW(lx, lz);
@@ -3273,6 +3481,11 @@
       };
       b.build = function (dock, door) {
         if (b.group) { F.remove(b.group); b.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); b.group = null; }
+        if (b.glassRecs && b.glassRecs.length && CBZ.cityGlassRecs) {
+          const dead = new Set(b.glassRecs);
+          for (let i = CBZ.cityGlassRecs.length - 1; i >= 0; i--) if (dead.has(CBZ.cityGlassRecs[i])) CBZ.cityGlassRecs.splice(i, 1);
+          b.glassRecs = [];
+        }
         for (const c of b.cols) { const k = CBZ.colliders.indexOf(c); if (k >= 0) CBZ.colliders.splice(k, 1); }
         for (const p of b.plats) { const k = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (k >= 0) CBZ.platforms.splice(k, 1); }
         b.cols = []; b.plats = [];
@@ -3282,9 +3495,11 @@
         const o = {
           ax: b.ax, az: b.az, ya: b.ya, wnx: 0, wnz: -1,
           bx: dl.lx + pull, bz: dl.lz, yb: dock ? dl.y : dl.y + 0.3, nx: 1, nz: 0,
+          worldYaw: yaw, worldPt: function (px, pz) { const wp = toW(px, pz); return [wp.x, wp.z]; },
         };
         const jb = P.jetBridge(F, o, root);
         b.group = jb.group;
+        b.glassRecs = jb.glassRecs || [];
         for (const d of jb.deck) plat(d[0], d[1], d[2], d[3], d[4], 0, b.plats);
         for (const w of jb.walls) solid(w[0], w[1], w[2], w[3], w[4], w[5], 0, b.cols);
         solid(jb.col.x, jb.col.z, jb.col.w, jb.col.d, 0, jb.col.h, 0, b.cols);
@@ -3300,6 +3515,7 @@
     if (ap.bridges.length && CBZ.onUpdate) {
       let acc = 0;
       const watch = function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!F.parent) return;
         acc += dt || 0;
         if (acc < 1.0) return;
@@ -3339,9 +3555,12 @@
     }
 
     if (laterFleet.length) {
-      const NEAR = function () { const S = CBZ.sight ? CBZ.sight() : null; return ((S && S.reach) || 400) + 150; };
+      // (from the eye's `build` ring: on a phone the fog's end, core/sight.js;
+      // +100 m covers an airliner's half length and a turn of the head)
+      const NEAR = function () { const S = CBZ.sight ? CBZ.sight() : null; return S && S.build < S.reach ? S.build + 100 : ((S && S.reach) || 400) + 150; };
       let acc = 1;
       CBZ.onUpdate(41.65, function (dt) {
+        if (CBZ.game && CBZ.game.mode !== "city") return;
         if (!laterFleet.length || !F.parent) return;
         if ((acc += dt || 0) < 1) return;
         acc = 0;
@@ -3362,10 +3581,15 @@
     if (spec.tower && !spec.tower.external) {
       const t = spec.tower;
       const H = t.H || 24;
-      const tw = P.tower(F, t.lx, t.lz, { H: H, apothem: 2.6, cabHalf: 4.4, cabH: 3.4, base: { w: 12, d: 10, h: 7 }, slot: true }, root);
+      const tw = P.tower(F, t.lx, t.lz, {
+        H: H, apothem: 2.6, cabHalf: 4.4, cabH: 3.4, base: { w: 12, d: 10, h: 7 }, slot: true,
+        worldYaw: yaw, worldPt: function (lx2, lz2) { const wp = toW(t.lx + lx2, t.lz + lz2); return [wp.x, wp.z]; },
+      }, root);
       solid(t.lx, t.lz, 12, 10, 0, 7.4);
       solid(t.lx, t.lz, 6, 6, 0, H);
-      solid(t.lx, t.lz, 10.4, 10.4, H - 0.5, tw.roofY + 0.6);
+      // Keep the solid sill slab & roof slab; the cab glazing owns its own breakable colliders!
+      solid(t.lx, t.lz, 10.4, 10.4, H - 0.5, H + 0.92);
+      solid(t.lx, t.lz, 10.8, 10.8, H + 3.4, tw.roofY + 0.6);
     }
 
     // ================= (8) THE FENCE =================
@@ -3512,17 +3736,27 @@
       ap.placeCols(res, x, z, yawL);
       return res;
     }
+    function glassOpts(o) {
+      const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0);
+      return Object.assign({}, o, {
+        worldYaw: ap.yaw + (o.yaw || 0),
+        worldPt: function (px, pz) {
+          const w = ap.toWorldL((o.lx || 0) + px * c + pz * s, (o.lz || 0) - px * s + pz * c);
+          return [w.x, w.z];
+        },
+      });
+    }
     // hangars: lamp discs hung under the rafters glow at night
     for (const h of d.hangars || []) steps.push(function () {
-      const res = P.hangar(h);
+      const res = P.hangar(glassOpts(h));
       if (res.lamps && res.lamps.length) addMerged(res.group, res.lamps, lamp(0xfff2dc, 0.4, 1.3, D), {});
       put3(res, h.lx, h.lz, h.yaw);
     });
     steps.push(function () {
-    for (const s of d.sheds || []) put3(P.shed(s), s.lx, s.lz, s.yaw);
+    for (const s of d.sheds || []) put3(P.shed(glassOpts(s)), s.lx, s.lz, s.yaw);
     if (d.fuel) put3(P.fuelFarm(d.fuel), d.fuel.lx, d.fuel.lz, d.fuel.yaw);
     if (d.fire) {
-      const res = put3(P.fireStation(d.fire, D), d.fire.lx, d.fire.lz, d.fire.yaw);
+      const res = put3(P.fireStation(glassOpts(d.fire), D), d.fire.lx, d.fire.lz, d.fire.yaw);
       const c = Math.cos(d.fire.yaw || 0), s = Math.sin(d.fire.yaw || 0);
       ap.fire = { bays: res.bays.map(function (b) {
         const lx = d.fire.lx + b.x * c + b.z * s, lz = d.fire.lz - b.x * s + b.z * c;
@@ -3530,8 +3764,8 @@
         return { x: w.x, z: w.z, heading: ap.yaw + (d.fire.yaw || 0), open: b.open };
       }) };
     }
-    if (d.carpark) put3(P.carPark(d.carpark, D), d.carpark.lx, d.carpark.lz, d.carpark.yaw);
-    if (d.rental) put3(P.rentalCanopy(d.rental, D), d.rental.lx, d.rental.lz, d.rental.yaw);
+    if (d.carpark) put3(P.carPark(glassOpts(d.carpark), D), d.carpark.lx, d.carpark.lz, d.carpark.yaw);
+    if (d.rental) put3(P.rentalCanopy(glassOpts(d.rental), D), d.rental.lx, d.rental.lz, d.rental.yaw);
     if (d.asr) put3(P.asr(d.asr, D), d.asr.lx, d.asr.lz, 0);
     if (d.radome) put3(P.radome(d.radome, D), d.radome.lx, d.radome.lz, 0);
     if (d.ulds && d.ulds.length) P.ulds(D, d.ulds);

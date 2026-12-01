@@ -729,7 +729,7 @@
     group.add(scr);
     if (CBZ.colliders) CBZ.colliders.push({ minX: p.x - 1.7, maxX: p.x + 1.7, minZ: p.z - 0.55, maxZ: p.z + 0.55, y0: 0, y1: 1.3 });
     const lab = vtag("CURRENCY EXCHANGE", "#9fffce", 2.8, 0.44);
-    if (lab) { lab.position.set(p.x, 2.0, p.z); group.add(lab); }
+    if (lab) { lab.position.set(p.x, 1.66, p.z - 0.48); lab.rotation.y = Math.PI; group.add(lab); }
     if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("forex-airport", terminal, group);
     return { x: p.x, z: p.z, group: group };
   }
@@ -774,8 +774,8 @@
       minX: x - topW / 2, maxX: x + topW / 2,
       minZ: z - topD / 2, maxZ: z + topD / 2, y0: 0, y1: 0.85,
     });
-    const lab = vtag("EXCHANGE DESK", "#bcd0ff", 2.3, 0.42);
-    if (lab) { lab.position.set(x, 1.55, z); group.add(lab); }
+    const lab = vtag("EXCHANGE DESK", "#bcd0ff", 1.8, 0.36);
+    if (lab) { lab.position.set(x - inx * 0.46, 1.06, z - inz * 0.46); lab.rotation.y = Math.atan2(-inx, -inz); group.add(lab); }
     if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("forex-bank", b, group);
     return { x: x, z: z, group: group };
   }

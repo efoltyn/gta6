@@ -852,7 +852,12 @@
   // isHorizon) while their cabins and props still park with the stream.
   // Skipped, a whole wood planted itself in view the moment the streamer
   // reached it ("you see the bare ground, and then the trees spawn in").
-  const SLICE_ALWAYS = new Set(["lm:roadrules.js#2", "lm:biome_forest.js", "lm:wildnature.js"]);
+  // On phone, do NOT force lm:biome_forest.js (3.2 km away, well past 380 m
+  // phone fog) into SLICE_ALWAYS; its data replays from the manifest and it
+  // streams in smoothly as the player drives northwest.
+  const SLICE_ALWAYS = new Set(CBZ.deviceClass === "phone"
+    ? ["lm:roadrules.js#2", "lm:wildnature.js"]
+    : ["lm:roadrules.js#2", "lm:biome_forest.js", "lm:wildnature.js"]);
   const REPLAY_ARRAYS = ["regions", "roads", "waterBodies", "noSpawn", "frontierRoads", "frontierLandmarks"];
 
   // A JSON-safe copy: plain numbers/strings/arrays/objects only. Drops
@@ -1071,6 +1076,15 @@
       CBZ.placement.reset();
       if (CBZ.worldLayout && CBZ.worldLayout.reset) CBZ.worldLayout.reset();
       if (CBZ.placement.seedFromColliders) CBZ.placement.seedFromColliders();
+    }
+    // Reserve City Beach + Pier/Dock and the Downtown Harbour Moat in the
+    // map ledger up front so no landmass/govcomplex can ever claim them.
+    if (CBZ.worldLayout && CBZ.worldLayout.mapReserve && isFinite(city.minX)) {
+      CBZ.worldLayout.mapReserve("beach:city", { minX: -162, maxX: 22, minZ: -935, maxZ: -865 }, { owner: "beach", kind: "beach" });
+      CBZ.worldLayout.mapReserve("moat:north", { minX: city.minX - 95, maxX: city.maxX + 95, minZ: city.minZ - 95, maxZ: city.minZ - 28 }, { owner: "moat", kind: "moat" });
+      CBZ.worldLayout.mapReserve("moat:south", { minX: city.minX - 95, maxX: city.maxX + 95, minZ: city.maxZ + 28, maxZ: city.maxZ + 95 }, { owner: "moat", kind: "moat" });
+      CBZ.worldLayout.mapReserve("moat:west",  { minX: city.minX - 95, maxX: city.minX - 28, minZ: city.minZ - 95, maxZ: city.maxZ + 95 }, { owner: "moat", kind: "moat" });
+      CBZ.worldLayout.mapReserve("moat:east",  { minX: city.maxX + 28, maxX: city.maxX + 95, minZ: city.minZ - 95, maxZ: city.maxZ + 95 }, { owner: "moat", kind: "moat" });
     }
     const list = CBZ._landmassBuilders.slice().sort((a, b) => a.order - b.order);
     const boot = CBZ.bootStep;

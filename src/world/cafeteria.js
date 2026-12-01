@@ -202,14 +202,17 @@
       if (!VC_MAT) VC_MAT = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
       return VC_MAT;
     }
+    const _paintColor = new THREE.Color();
     function Paint() { this.g = []; }
     Paint.prototype.add = function (g, color) {
-      if (g.index) { const t = g.toNonIndexed(); g.dispose(); g = t; }
-      for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
-      const n = g.attributes.position.count, c = new THREE.Color(color), a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-      g.setAttribute("color", new THREE.BufferAttribute(a, 3));
-      this.g.push(g); return this;
+      if (!g || !g.attributes || !g.attributes.position) return this;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      _paintColor.set(color);
+      const r = Math.max(0, Math.min(255, Math.round(_paintColor.r * 255)));
+      const grn = Math.max(0, Math.min(255, Math.round(_paintColor.g * 255)));
+      const b = Math.max(0, Math.min(255, Math.round(_paintColor.b * 255)));
+      this.g.push({ geo: g, r: r, g: grn, b: b });
+      return this;
     };
     Paint.prototype.box = function (x, y, z, w, h, d, color, ry) {
       const g = new THREE.BoxGeometry(w, h, d);
@@ -223,11 +226,58 @@
       g.translate(x, y, z); return this.add(g, color);
     };
     Paint.prototype.geometry = function () {
-      const BGU = THREE.BufferGeometryUtils;
-      if (!this.g.length || !BGU || !BGU.mergeBufferGeometries) return null;
-      const geo = this.g.length === 1 ? this.g[0] : BGU.mergeBufferGeometries(this.g, false);
-      if (this.g.length > 1) for (const q of this.g) q.dispose();
+      const items = this.g;
+      if (!items.length) return null;
+      let nPos = 0, nIdx = 0;
+      for (let i = 0; i < items.length; i++) {
+        const g = items[i].geo, pc = g.attributes.position.count;
+        nPos += pc;
+        nIdx += g.index ? g.index.count : pc;
+      }
+      const pos = new Float32Array(nPos * 3);
+      const nrm = new Int8Array(nPos * 3);
+      const col = new Uint8Array(nPos * 3);
+      const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+      let vo = 0, io = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], g = it.geo;
+        const pa = g.attributes.position, pc = pa.count;
+        pos.set(pa.array.subarray(0, pc * 3), vo * 3);
+        const na = g.attributes.normal;
+        const o0 = vo * 3, o1 = (vo + pc) * 3;
+        if (na && na.array) {
+          const n = na.array;
+          if (na.normalized && n instanceof Int8Array) {
+            nrm.set(n.subarray(0, pc * 3), o0);
+          } else {
+            const ns = na.normalized && n instanceof Int16Array ? 1 / 32767 : 1;
+            for (let s = 0, o = o0; o < o1; s++, o++) {
+              const v = (n[s] * ns * 127 + (n[s] < 0 ? -0.5 : 0.5)) | 0;
+              nrm[o] = v < -127 ? -127 : v > 127 ? 127 : v;
+            }
+          }
+        } else {
+          for (let o = o0; o < o1; o += 3) { nrm[o] = 0; nrm[o + 1] = 127; nrm[o + 2] = 0; }
+        }
+        const r8 = it.r, g8 = it.g, b8 = it.b;
+        for (let o = o0; o < o1; o += 3) { col[o] = r8; col[o + 1] = g8; col[o + 2] = b8; }
+        if (g.index) {
+          const ia = g.index.array;
+          for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+          io += ia.length;
+        } else {
+          for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+          io += pc;
+        }
+        vo += pc;
+        g.dispose();
+      }
       this.g = [];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
       return geo;
     };
     Paint.prototype.mesh = function (x, y, z, ry, o) {
@@ -398,6 +448,7 @@
        narrow frame with its latch, and behind the glass the hose racked on
        its pin rack, the angle valve and the nozzle. The "FIRE HOSE" label is
        gone: the red cabinet and the hose in it say it. ONE mesh + the glass. */
+    let HOSE_GLASS_MAT = null, HOSE_GLASS_GEO = null;
     K.hoseCab = function (x, y, z, face, o) {
       o = o || {};
       const n = nrm(face), ry = Math.atan2(n[0], n[1]);
@@ -422,8 +473,9 @@
       P.box(W / 2 - 0.045, 0, D + 0.006, 0.025, 0.08, 0.012, 0xd9d9d9); // the latch
       const wb = wallBack(x, y, z, n, 0.2);
       const m = P.mesh(x - n[0] * wb, y, z - n[1] * wb, ry);
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(W - 0.08, H - 0.08),
-        new THREE.MeshPhongMaterial({ color: 0xcfe0e8, specular: 0xffffff, shininess: 80, transparent: true, opacity: 0.18, depthWrite: false }));
+      if (!HOSE_GLASS_MAT) HOSE_GLASS_MAT = new THREE.MeshPhongMaterial({ color: 0xcfe0e8, specular: 0xffffff, shininess: 80, transparent: true, opacity: 0.18, depthWrite: false });
+      if (!HOSE_GLASS_GEO) { HOSE_GLASS_GEO = new THREE.PlaneGeometry(W - 0.08, H - 0.08); HOSE_GLASS_GEO._shared = true; }
+      const glass = new THREE.Mesh(HOSE_GLASS_GEO, HOSE_GLASS_MAT);
       glass.position.set(0, 0, D - 0.008);
       glass.renderOrder = 2;
       if (m) m.add(glass);
@@ -571,10 +623,7 @@
       const c = fh(x0 % f, (y0 + 1) % f, s), d = fh((x0 + 1) % f, (y0 + 1) % f, s);
       return (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
     }
-    function paintC(size, paint) {
-      const c = document.createElement("canvas");
-      c.width = c.height = size;
-      const g = c.getContext("2d");
+    function paintInto(g, size, paint) {
       const img = g.createImageData(size, size), D = img.data, px = [0, 0, 0];
       for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
         paint(x / size, y / size, px, x, y);
@@ -585,20 +634,17 @@
         D[i + 3] = 255;
       }
       g.putImageData(img, 0, 0);
-      return c;
     }
     const gr = (px, l) => { px[0] = px[1] = px[2] = l; };
     // distance (in px) to the nearest line of an n x n grid on a size canvas
     const edge = (x, y, cell) => { const a = x % cell, b = y % cell; return Math.min(a, cell - 1 - a, b, cell - 1 - b); };
     const SURF_TILE = { vct: 1.2192, quarry: 1.2192, walltile: 0.6096, acoustic: 1.2192, carpet: 1.0, slab: 4.0 };
-    const SURF_CANVAS = {};
-    function surfCanvas(kind) {
-      if (SURF_CANVAS[kind]) return SURF_CANVAS[kind];
-      let c;
+    const SURF_SIZE = { vct: 512, quarry: 512, walltile: 256, acoustic: 512, carpet: 256, slab: 512 };
+    function paintSurf(kind, ctx, size) {
       if (kind === "vct") {
         // 4 x 4 tiles of 305 mm; VCT is a pressed-chip sheet, so the mottle is
         // STREAKY, and it runs a quarter turn from tile to tile (ashlar laid)
-        c = paintC(512, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           const tx = (x / 128) | 0, ty = (y / 128) | 0;
           const rot = (tx + ty) & 1;
           const m = rot ? fn(u, v * 0.25 + 0.5, 96, 11 + tx) : fn(u * 0.25 + 0.5, v, 96, 11 + ty);
@@ -611,7 +657,7 @@
         });
       } else if (kind === "quarry") {
         // 8 x 8 red quarry tiles of 152 mm in a 6 mm cement grout
-        c = paintC(512, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           const tx = (x / 64) | 0, ty = (y / 64) | 0;
           const e = edge(x, y, 64);
           if (e < 2) {
@@ -625,7 +671,7 @@
         });
       } else if (kind === "walltile") {
         // 4 x 4 glazed tiles of 152 mm, stack bond, pale grout, cushion edge
-        c = paintC(256, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           const tx = (x / 64) | 0, ty = (y / 64) | 0;
           const e = edge(x, y, 64);
           let l;
@@ -636,7 +682,7 @@
       } else if (kind === "acoustic") {
         // 2 x 2 lay-in tiles of 610 mm: fissured mineral fibre on a 24 mm
         // white T-bar grid with a shadow line either side of each tee
-        c = paintC(512, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           const e = edge(x, y, 256);
           if (e < 4) { gr(px, 244); return; }
           if (e < 5.5) { gr(px, 196); return; }
@@ -647,7 +693,7 @@
         });
       } else if (kind === "carpet") {
         // 2 x 2 carpet tiles of 500 mm, loop pile, laid quarter-turn
-        c = paintC(256, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           const tx = (x / 128) | 0, ty = (y / 128) | 0;
           const rot = (tx + ty) & 1;
           const rib = rot ? Math.sin(u * Math.PI * 2 * 96) : Math.sin(v * Math.PI * 2 * 96);
@@ -658,7 +704,7 @@
       } else {
         // sealed concrete slab: saw cuts on the 4 m tile edge, trowel clouding,
         // burnish where people walk, pores
-        c = paintC(512, function (u, v, px, x, y) {
+        paintInto(ctx, size, function (u, v, px, x, y) {
           let l = 214 + (fn(u, v, 3, 61) - 0.5) * 26 + (fn(u, v, 14, 62) - 0.5) * 12 + (fn(u, v, 60, 63) - 0.5) * 8;
           if (fn(u, v, 220, 64) > 0.87) l -= 22;
           const e = edge(x, y, 512);
@@ -666,21 +712,29 @@
           gr(px, l);
         });
       }
-      SURF_CANVAS[kind] = c;
-      return c;
     }
     /* ONE TEXTURE PER FINISH, NOT ONE PER TINT: a finish material is keyed
        by kind + tint + roughness and each used to wrap the kind's one canvas
-       in a new CanvasTexture (15 uploads of the same 512 slab). Shared now;
-       the canvas goes once it is on the GPU (core/texfree.js). */
+       in a new CanvasTexture (15 uploads of the same 512 slab). Shared now,
+       and painted lazily on first draw so off-screen rooms hold zero 1 MB
+       canvases in RAM until entered (core/texfree.js). */
     const SURF_TEX = {};
     function surfTex(kind) {
       if (SURF_TEX[kind]) return SURF_TEX[kind];
-      const t = new THREE.CanvasTexture(surfCanvas(kind));
+      const size = SURF_SIZE[kind] || 512;
+      let t;
+      if (CBZ.lazyCanvasTexture) {
+        t = CBZ.lazyCanvasTexture(size, size, function (ctx) { paintSurf(kind, ctx, size); }, { name: "prison-surf-" + kind });
+      } else {
+        const c = document.createElement("canvas");
+        c.width = c.height = size;
+        paintSurf(kind, c.getContext("2d"), size);
+        t = new THREE.CanvasTexture(c);
+        if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+      }
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = 8;
+      t.anisotropy = (CBZ.gfxTier && CBZ.gfxTier.aniso != null) ? CBZ.gfxTier.aniso : 2;
       t._shared = true;
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
       return (SURF_TEX[kind] = t);
     }
     const SMATS = new Map();
@@ -744,23 +798,60 @@
       g.translate(x, y, z); this.g.push(g); return this;
     };
     Merge.prototype.mesh = function (material, o) {
-      if (!this.g.length) return null;
-      const BGU = THREE.BufferGeometryUtils;
-      let geo = null;
-      if (BGU && BGU.mergeBufferGeometries) {
-        const list = this.g.map((q) => q.index ? q.toNonIndexed() : q);
-        geo = BGU.mergeBufferGeometries(list, false);
-        for (const q of this.g) q.dispose();
+      const list = this.g;
+      if (!list.length) return null;
+      let nPos = 0, nIdx = 0, hasUV = true;
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i], pc = q.attributes.position.count;
+        nPos += pc;
+        nIdx += q.index ? q.index.count : pc;
+        if (!q.attributes.uv) hasUV = false;
       }
-      if (!geo) {                                     // no utils: a group of parts
-        const grp = new THREE.Group();
-        for (const q of this.g) grp.add(new THREE.Mesh(q, material));
-        S.add(grp); return grp;
+      const pos = new Float32Array(nPos * 3);
+      const nrm = new Int8Array(nPos * 3);
+      const uv = hasUV ? new Float32Array(nPos * 2) : null;
+      const idx = nPos > 65535 ? new Uint32Array(nIdx) : new Uint16Array(nIdx);
+      let vo = 0, io = 0;
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i], pc = q.attributes.position.count;
+        pos.set(q.attributes.position.array.subarray(0, pc * 3), vo * 3);
+        const na = q.attributes.normal;
+        const o0 = vo * 3, o1 = (vo + pc) * 3;
+        if (na && na.array) {
+          const n = na.array;
+          if (na.normalized && n instanceof Int8Array) {
+            nrm.set(n.subarray(0, pc * 3), o0);
+          } else {
+            const ns = na.normalized && n instanceof Int16Array ? 1 / 32767 : 1;
+            for (let s = 0, out = o0; out < o1; s++, out++) {
+              const v = (n[s] * ns * 127 + (n[s] < 0 ? -0.5 : 0.5)) | 0;
+              nrm[out] = v < -127 ? -127 : v > 127 ? 127 : v;
+            }
+          }
+        } else {
+          for (let out = o0; out < o1; out += 3) { nrm[out] = 0; nrm[out + 1] = 127; nrm[out + 2] = 0; }
+        }
+        if (uv) uv.set(q.attributes.uv.array.subarray(0, pc * 2), vo * 2);
+        if (q.index) {
+          const ia = q.index.array;
+          for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
+          io += ia.length;
+        } else {
+          for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
+          io += pc;
+        }
+        vo += pc;
+        q.dispose();
       }
+      this.g = [];
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
+      if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
       const m = new THREE.Mesh(geo, material);
       m.castShadow = !!(o && o.cast); m.receiveShadow = true;
       S.add(m);
-      this.g = [];
       return m;
     };
     K.Merge = Merge;

@@ -106,10 +106,10 @@
     }
     function isCandidate(m) {
       if (!m.isMesh || m.isInstancedMesh) return false;
-      if (m.userData && m.userData._localInst) return false;         // our own output
+      if (m.userData && (m.userData._localInst || m.userData.adBoard || m.userData.dynamic)) return false;
       if (m.name === "batch-inert" || m.name === "batch-wall") return false;
       const mat = m.material;
-      if (!mat || Array.isArray(mat)) return false;                  // shared single material only
+      if (!mat || Array.isArray(mat) || mat._ad) return false;       // never freeze ad-board faces
       if (m.userData && Object.keys(m.userData).length > 0) return false; // interactive/mover/door
       if (losSet.has(m) || refSet.has(m)) return false;              // referenced — keep identity
       const g = m.geometry;
@@ -203,6 +203,7 @@
     CBZ.__localInstCull = true;
     const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
     CBZ.onAlways(3.7, function () {
+      if (CBZ.game && CBZ.game.mode !== "city") return;
       const list = CBZ.__localInstPools;
       if (!list || !list.length || !CBZ.camera) return;
       const cam = CBZ.camera;

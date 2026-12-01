@@ -627,10 +627,32 @@
   function mount(def, venue) {
     const ctx = makeCtx(def, venue);
     venue.group.userData.gamePkg = def.id;      // batch.js spares userData'd groups
-    try { def.build(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); return; }
-    if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    live.push({ def, ctx, venue });
+    // Keep lot claim (_gamePkg) and api registered eagerly so interiors never
+    // double-build and gameplay APIs are immediately available. On mobile with
+    // streaming active, defer the 3D venue build() into CBZ.sliceAt() around
+    // its claimed lot/site so distant venues only materialize when approached.
     if (def.api) api[def.id] = def.api;
+    const entry = { def, ctx, venue, _built: false };
+    const runBuild = function () {
+      if (entry._built) return;
+      entry._built = true;
+      try { def.build(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); return; }
+      if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    };
+    if (CBZ.isMobileDevice && venue.kind !== "dev" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+      live.push(entry);
+      const ox = venue.origin ? (venue.origin.x || 0) : 0, oz = venue.origin ? (venue.origin.z || 0) : 0;
+      const hw = venue.lot ? Math.max(40, (venue.lot.w || 30) * 0.5 + 40) : 120;
+      const hd = venue.lot ? Math.max(40, (venue.lot.d || 30) * 0.5 + 40) : 120;
+      const rect = (venue.anchor && venue.anchor.bounds) || { minX: ox - hw, maxX: ox + hw, minZ: oz - hd, maxZ: oz + hd };
+      const job = CBZ.sliceAt(rect, runBuild, { name: "gamepkg " + def.id });
+      if (job) job.noFree = true;
+      return;
+    }
+    try { def.build(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); return; }
+    entry._built = true;
+    if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    live.push(entry);
   }
   function claimAndMount(city) {
     if (!CBZ.CONFIG.GAME_PACKAGES) return;
@@ -724,10 +746,11 @@
       let mountRetryT = 0;
       CBZ.games._ticks = 0;
       CBZ.onUpdate(CBZ.PRIO.after(CBZ.PRIO.GAMEPLAY, 50), function (dt) {
+        if (CBZ.game && CBZ.game.mode === "escape") return;
         CBZ.games._ticks++;
         animT += dt;
         for (let i = animators.length - 1; i >= 0; i--) { try { if (animators[i](dt, animT) === false) animators.splice(i, 1); } catch (err) { animators.splice(i, 1); console.error("[gamepkg anim]", err); } }
-        for (const L of live) { if (L.def.update) { try { L.def.update(L.ctx, dt); } catch (err) { console.error("[gamepkg:" + L.def.id + "] update", err); } } }
+        for (const L of live) { if (L._built !== false && L.def.update) { try { L.def.update(L.ctx, dt); } catch (err) { console.error("[gamepkg:" + L.def.id + "] update", err); } } }
         // SELF-HEALING MOUNT: the order-88 landmass pass is the fast path, but
         // build pipelines evolve and site anchors appear late — any def still
         // unmounted retries here, lots and sites alike. FRAME-counted, not

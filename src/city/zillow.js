@@ -252,19 +252,10 @@
       const stamp = (b && b.owner) || null;
       const occupant = stamp && stamp.name ? stamp.name : null;     // human-readable holder
       const occType = stamp && stamp.type ? stamp.type : null;       // business|landlord|gang|city|player
-      // marketable = legal AND (no stamp → keep legacy "for sale", or stamp says buyable).
-      // Parks/land stay non-marketable (held by the city). Illegal never marketable.
-      let marketable;
-      if (!legal) marketable = false;
-      else if (category === "land") marketable = false;             // parkland isn't bought at a desk
-      // ALMOST EVERY LOT IS FOR SALE (owner: "being able to buy almost every
-      // property in almost every lot"). The curated flag used to keep every
-      // apartment block that was not a rung of the home ladder off the market;
-      // a landlord sells for the right price, so a residence is always
-      // listed. What stays off: city-held civic buildings and parks (the
-      // stamp says city), and gang operations (illegal, taken by force).
-      else if (stamp) marketable = stamp.buyable !== false || (category === "residence" && stamp.type !== "city");
-      else marketable = true;                                        // unstamped lot → legacy behaviour
+      // EVERY PROPERTY & LAND LOT IS BUYABLE on Zillow (parks/land, residences,
+      // businesses, civic buildings, and even illegal ops at market price or
+      // seized at 35% discount when you control the turf).
+      const marketable = true;
 
       const flavor = category === "residence" ? RES_FLAVOR[(rnd() * RES_FLAVOR.length) | 0]
         : category === "commercial" ? COM_FLAVOR[(rnd() * COM_FLAVOR.length) | 0] : "";
@@ -290,11 +281,114 @@
       listings.push(rec); byId[rec.id] = rec;
     });
 
+    // ---- OPEN BUILDABLE LAND PARCELS (flat clear land great for Hangars/Garages)
+    // Discovers clear, dry, flat open land parcels across the map (airport edge,
+    // countryside, desert mesa, coastal flats, industrial fringes, plus vacant
+    // suburb parcels) so players can buy raw land and immediately build a hangar,
+    // garage, helipad, or full compound with zero demolition needed.
+    const landLots = [];
+    const landOk = function (cx, cz, w, d) {
+      const hw = w / 2 + 4, hd = d / 2 + 4;
+      if (CBZ.cityWaterAt) {
+        try {
+          for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+            if (CBZ.cityWaterAt(cx + sx * hw * 0.85, cz + sz * hd * 0.85)) return false;
+          }
+        } catch (e) {}
+      }
+      if (CBZ.floorAt) {
+        try {
+          const y0 = +CBZ.floorAt(cx, cz);
+          if (!isFinite(y0) || y0 < -0.5 || y0 > 35) return false;
+          for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const yc = +CBZ.floorAt(cx + p[0] * hw * 0.7, cz + p[1] * hd * 0.7);
+            if (!isFinite(yc) || Math.abs(yc - y0) > 1.6) return false;
+          }
+        } catch (e) {}
+      }
+      for (const r of A.roads || []) {
+        const rhx = r.vertical ? (r.w || 14) / 2 + 3 : (r.len || 100) / 2 + 3;
+        const rhz = r.vertical ? (r.len || 100) / 2 + 3 : (r.w || 14) / 2 + 3;
+        if (Math.abs(cx - r.x) < hw + rhx && Math.abs(cz - r.z) < hd + rhz) return false;
+      }
+      for (const r of A.regions || []) {
+        if (!r || r.kind !== "rect") continue;
+        if (r.biome === "airport" || r.biome === "military" || r.biome === "prison" || r.biome === "speedway") {
+          if (cx + hw > r.minX - 10 && cx - hw < r.maxX + 10 && cz + hd > r.minZ - 10 && cz - hd < r.maxZ + 10) return false;
+        }
+      }
+      for (const l of lots) {
+        if (Math.abs(cx - l.cx) < hw + (l.w || 24) / 2 + 3 && Math.abs(cz - l.cz) < hd + (l.d || 24) / 2 + 3) return false;
+      }
+      for (const l of landLots) {
+        if (Math.abs(cx - l.cx) < hw + l.w / 2 + 12 && Math.abs(cz - l.cz) < hd + l.d / 2 + 12) return false;
+      }
+      return true;
+    };
+    const addLandParcel = function (idKey, name, addr, cx, cz, w, d, price, blurb) {
+      if (byId[idKey]) return;
+      const lot = {
+        cx: Math.round(cx), cz: Math.round(cz), w: w, d: d,
+        kind: "land", isLandParcel: true, demolished: true, district: "land",
+        building: { name: name, kind: "land", park: true, ox: Math.round(cx), oz: Math.round(cz), w: w, d: d },
+      };
+      const rec = {
+        id: idKey, lot: lot, idx: -1, district: "land",
+        kind: "land", category: "land", legal: true,
+        base: price, value: price, name: name, address: addr,
+        beds: 0, sqft: Math.round(w * d * 10.76), homeTier: 0, homeListed: false, flagship: false,
+        blurb: blurb || ("Flat " + w + "x" + d + "m buildable land — ready for a Hangar, Garage, or Compound."),
+        storeys: 0, business: null, flavor: "Clear graded parcel — build ready",
+        occupant: "County Land Trust", occType: "landlord", marketable: true,
+        beta: 0.9, initialOwnerId: "city", ownerId: "city",
+        initialLegal: true, initialCategory: "land", boughtAt: 0, rent: 0,
+      };
+      landLots.push(lot);
+      listings.push(rec);
+      byId[idKey] = rec;
+    };
+    // Probe clean buildable land parcels around key regions (airfield fringe,
+    // east/west/north/south outskirts, desert, farm, coast)
+    const airR = (A.regions || []).find(function (r) { return r && r.biome === "airport" && r.kind === "rect"; });
+    const seedSpecs = [
+      { id: "land_airfield", name: "Airfield Road Hangar Parcel", addr: "100 Runway Access Rd", w: 42, d: 42, price: 95000,
+        cx: airR ? airR.maxX + 60 : center.x + 260, cz: airR ? (airR.minZ + airR.maxZ) * 0.5 : center.z + 240,
+        blurb: "Wide flat 42x42m aviation parcel beside the airport — ideal for a private Hangar." },
+      { id: "land_north_meadow", name: "North Ridge Acreage", addr: "420 North Ridge Rd", w: 42, d: 42, price: 65000,
+        cx: center.x - 40, cz: center.z - 260, blurb: "Open 42x42m flat land on the north edge — room for Hangar + Garage." },
+      { id: "land_east_flats", name: "Eastside Industrial Pad", addr: "880 Harbor Beltway", w: 36, d: 36, price: 78000,
+        cx: center.x + 280, cz: center.z - 40, blurb: "Graded 36x36m commercial-zoned pad ready for garages or a hangar." },
+      { id: "land_west_ranch", name: "West Valley Ranch Lot", addr: "1450 West Valley Pkwy", w: 48, d: 48, price: 85000,
+        cx: center.x - 320, cz: center.z + 60, blurb: "Huge 48x48m open estate lot — plenty of room for planes, tanks & compound." },
+      { id: "land_south_coast", name: "South Bay Flatlands", addr: "210 Coastal Hwy", w: 36, d: 36, price: 110000,
+        cx: center.x + 120, cz: center.z + 300, blurb: "Clear coastal 36x36m parcel near the bay — ready to build." },
+      { id: "land_desert_mesa", name: "Redrock Desert Airstrip Lot", addr: "770 Mesa Route 9", w: 48, d: 48, price: 52000,
+        cx: center.x + 620, cz: center.z - 380, blurb: "Wide-open 48x48m desert floor — affordable private hangar land." },
+      { id: "land_country_acres", name: "Countryside Homestead Acres", addr: "305 Cloverfield Ln", w: 48, d: 48, price: 48000,
+        cx: center.x - 520, cz: center.z - 420, blurb: "Quiet 48x48m countryside pasture — build a private airstrip hangar & garage." },
+      { id: "land_harbor_strip", name: "Portside Logistics Parcel", addr: "640 Docklands Way", w: 36, d: 36, price: 92000,
+        cx: center.x - 240, cz: center.z + 280, blurb: "Flat 36x36m portside lot — fast access to roads and runways." },
+    ];
+    for (let s = 0; s < seedSpecs.length; s++) {
+      const sp = seedSpecs[s];
+      let fx = null, fz = null;
+      // Spiral outward from the target anchor in 28 m steps until dry flat open ground is found
+      for (let rad = 0; rad <= 420 && fx == null; rad += 28) {
+        const steps = rad === 0 ? 1 : 12;
+        for (let k = 0; k < steps; k++) {
+          const ang = (k / steps) * Math.PI * 2;
+          const tx = sp.cx + Math.cos(ang) * rad, tz = sp.cz + Math.sin(ang) * rad;
+          if (landOk(tx, tz, sp.w, sp.d)) { fx = tx; fz = tz; break; }
+        }
+      }
+      if (fx != null) addLandParcel(sp.id, sp.name, sp.addr, fx, fz, sp.w, sp.d, sp.price, sp.blurb);
+    }
+
     // lot -> listing, so "is this lot mine" is O(1) for the map, the build
     // gate and the sale signs (it was a linear find over every listing).
     const byLot = new Map();
     for (const rec of listings) byLot.set(rec.lot, rec);
-    A.realty = { listings, byId, byLot };
+    A.realty = { listings, byId, byLot, landLots };
     return A.realty;
   }
 
@@ -386,9 +480,9 @@
     }
     return rec.ownerId;
   }
-  function canBuy(rec) { return rec.legal && rec.marketable !== false && !isOwned(rec) && !isRenting(rec); }
-  function canRent(rec) { return rec.legal && rec.marketable !== false && rec.category !== "land" && !isOwned(rec) && !isRenting(rec); }
-  function canFinance(rec) { return canBuy(rec) && buyPriceOf(rec) >= 8000; }
+  function canBuy(rec) { return !!rec && rec.marketable !== false && !isOwned(rec) && !isRenting(rec); }
+  function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category !== "land" && !isOwned(rec) && !isRenting(rec); }
+  function canFinance(rec) { return canBuy(rec) && rec.legal && buyPriceOf(rec) >= 8000; }
   // A side-effect-FREE financing quote for a listing — what the realtor (and the
   // listing panel) preview before you commit. 20% down from FIN(); the rest
   // is the principal. If the bank loan ENGINE is wired we ask it for a pre-qual
@@ -479,6 +573,20 @@
     const own = [];
     for (const id in ownedSet()) if (ownedSet()[id]) own.push(id);
     w.assets.realtyOwned = own;
+    // persist mortgages, purchase prices, and seized-to-legal conversions across reloads
+    const morts = {}, bought = {}, seizedIds = [];
+    for (const id in mortgages()) {
+      const m = mortgages()[id];
+      if (m && ownedSet()[id]) morts[id] = Object.assign({}, m);
+    }
+    for (const rec of r.listings) {
+      if (!isOwned(rec)) continue;
+      if (rec.boughtAt > 0) bought[rec.id] = Math.round(rec.boughtAt);
+      if (rec.initialLegal === false && rec.legal) seizedIds.push(rec.id);
+    }
+    w.assets.realtyMortgages = morts;
+    w.assets.realtyBoughtAt = bought;
+    w.assets.realtySeized = seizedIds;
     // what each business is holding for you (the manager's envelope)
     const tk = {};
     for (const id in takings()) if (takings()[id] > 0 && ownedSet()[id]) tk[id] = Math.floor(takings()[id]);
@@ -499,11 +607,19 @@
     const list = w && w.assets && w.assets.realtyOwned;
     if (!Array.isArray(list)) return;
     const set = ownedSet();
+    const bought = (w.assets && w.assets.realtyBoughtAt) || {};
+    const seizedSet = new Set((w.assets && Array.isArray(w.assets.realtySeized)) ? w.assets.realtySeized : []);
     for (let i = 0; i < list.length; i++) {
       const rec = r.byId[list[i]];
       if (!rec) continue;
       set[rec.id] = true; rec.ownerId = "player";
+      if (bought[rec.id] > 0) rec.boughtAt = bought[rec.id];
+      if (seizedSet.has(rec.id)) { rec.legal = true; rec.category = "commercial"; }
       takeResidence(rec);
+    }
+    const morts = w.assets && w.assets.realtyMortgages;
+    if (morts && typeof morts === "object") {
+      for (const id in morts) if (set[id] && morts[id]) mortgages()[id] = Object.assign({}, morts[id]);
     }
     const tk = w.assets.takings;
     if (tk && typeof tk === "object") for (const id in tk) if (set[id] && tk[id] > 0) takings()[id] = Math.floor(tk[id]);
@@ -567,8 +683,24 @@
     const rec = r.byId[id]; if (!rec) return;
     if (!rec.legal) {
       if (canSeize(rec)) return seize(id);
-      flash(rec.name + " can only be taken by force, control its district or earn the crew's trust.", "bad");
-      CBZ.city.note("That's a gang operation, take it over by holding the turf, not at a desk.", 2.4); if (CBZ.sfx) CBZ.sfx("empty"); return;
+      // Direct buy (Zillow phone app / cash buyout): allow buying out illegal
+      // properties at full market price and converting them into your empire!
+      if (!direct) {
+        flash(rec.name + " can only be seized cheaply if you hold the turf, or bought out via Zillow.", "bad");
+        CBZ.city.note("Hold turf to seize at 35%, or buy it outright on Zillow.", 2.4); if (CBZ.sfx) CBZ.sfx("empty"); return;
+      }
+      if (isOwned(rec)) { flash("You already own " + rec.name + ".", "bad"); return; }
+      const price = buyPriceOf(rec);
+      if (((g.cash || 0) + (g.cityBank || 0)) < price) { flash("Need " + money(price) + " cash + bank to buy out.", "bad"); CBZ.city.note("Need " + money(price) + " to close.", 2); if (CBZ.sfx) CBZ.sfx("empty"); return; }
+      charge(price);
+      delete mortgages()[rec.id];
+      ownedSet()[rec.id] = true; rec.ownerId = "player"; rec.boughtAt = price; rec.legal = true; rec.category = "commercial";
+      pushInfluence(rec);
+      CBZ.city.addRespect(Math.max(5, Math.min(40, Math.round(price / 8000))));
+      flash("Bought out " + rec.name + " for " + money(price), "ok"); CBZ.city.big("Acquired " + rec.name);
+      if (CBZ.sfx) CBZ.sfx("coin");
+      persist(); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      return;
     }
     if (isOwned(rec)) { flash("You already own " + rec.name + ".", "bad"); return; }
     if (rec.marketable === false && !direct) {
@@ -953,9 +1085,32 @@
     return Math.round(eq);
   }
 
+  function resolveRec(x) {
+    if (!x) return null;
+    if (typeof x === "string") { const r = reg(); return (r && r.byId[x]) || null; }
+    return x;
+  }
+  function setWaypoint(recOrId) {
+    const rec = resolveRec(recOrId);
+    if (!rec || !rec.lot) return false;
+    const x = rec.lot.cx, z = rec.lot.cz;
+    if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, nameOf(rec)); } catch (e) {} }
+    else if (CBZ.citySetWaypoint) { try { CBZ.citySetWaypoint(x, z, nameOf(rec)); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) CBZ.city.note("GPS set to " + nameOf(rec) + " (" + Math.round(x) + ", " + Math.round(z) + ")", 2.4);
+    return true;
+  }
+
   CBZ.cityZillow = {
     buy, finance: financeBuy, rent, sell, setHome, seize, rankings, playerEmpire,
     ownsLot: CBZ.cityOwnsLot, listings: () => reg() && reg().listings, portfolioValue,
+    landLots: () => (reg() && reg().landLots) || [],
+    recById: (id) => { const r = reg(); return (r && r.byId[id]) || null; },
+    isOwned: (x) => { const rec = resolveRec(x); return rec ? isOwned(rec) : false; },
+    canBuy: (x) => { const rec = resolveRec(x); return rec ? canBuy(rec) : false; },
+    buyPriceOf: (x) => { const rec = resolveRec(x); return rec ? buyPriceOf(rec) : 0; },
+    canFinance: (x) => { const rec = resolveRec(x); return rec ? canFinance(rec) : false; },
+    financeQuote: (x) => { const rec = resolveRec(x); return rec ? financeQuote(rec) : null; },
+    setWaypoint: setWaypoint,
     lastMessage: () => lastMsg,
     // OWNED-LOT upkeep for the address-post panel (city/plots.js)
     mortgageForLot: (lot) => { const rec = recForLot(lot); if (!rec || !mortgageOf(rec)) return null; return { balance: mortgageBalanceOf(rec), rate: mortgageRateOf(rec) }; },

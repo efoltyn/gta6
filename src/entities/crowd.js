@@ -26,44 +26,48 @@
   root.userData.dynamic = true;
   (CBZ.prisonRoot || CBZ.scene).add(root);
 
-  const unit = CBZ.boxGeom(1, 1, 1);       // the aerial overview's map dots (not people)
-
-  // Aerial tier: compact GPU point buffers, not one matrix per dot.
+  // Overview point/density/box tiers are kept lazy — Escape uses standard actors
+  // directly (overviewPoints/overviewBoxes/densityPoints stay hidden unless needed).
   const POINT_CAP = Math.min(TOTAL, Math.max(0, (CBZ.SIM_OVERVIEW_BUDGET || 12000) | 0));
-  const pointPosition = new Float32Array(POINT_CAP * 3), pointColor = new Float32Array(POINT_CAP * 3);
-  const pointGeom = new THREE.BufferGeometry();
-  const pointPosAttr = new THREE.BufferAttribute(pointPosition, 3).setUsage(THREE.DynamicDrawUsage);
-  const pointColorAttr = new THREE.BufferAttribute(pointColor, 3).setUsage(THREE.DynamicDrawUsage);
-  pointGeom.setAttribute("position", pointPosAttr); pointGeom.setAttribute("color", pointColorAttr);
-  pointGeom.setDrawRange(0, POINT_CAP);
-  const pointMat = new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: true, vertexColors: true });
-  const overviewPoints = new THREE.Points(pointGeom, pointMat);
-  overviewPoints.frustumCulled = false; overviewPoints.visible = false; overviewPoints.layers.set(1);
-  root.add(overviewPoints);
-
-  // High-altitude strategic tier: aggregate rows into a small density field.
   const WORLD = CBZ.WORLD, DENSITY_CELL = S.densityCellSize;
   const DENSITY_W = S.densityWidth, DENSITY_H = S.densityHeight;
   const DENSITY_CAP = DENSITY_W * DENSITY_H;
   const densityPopulation = S.densityPopulation, densityFaction = S.densityFaction;
-  const densityPosition = new Float32Array(DENSITY_CAP * 3), densityColor = new Float32Array(DENSITY_CAP * 3);
-  const densityGeom = new THREE.BufferGeometry();
-  const densityPosAttr = new THREE.BufferAttribute(densityPosition, 3).setUsage(THREE.DynamicDrawUsage);
-  const densityColorAttr = new THREE.BufferAttribute(densityColor, 3).setUsage(THREE.DynamicDrawUsage);
-  densityGeom.setAttribute("position", densityPosAttr); densityGeom.setAttribute("color", densityColorAttr);
-  const densityMat = new THREE.PointsMaterial({ size: 7.4, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.88 });
-  const densityPoints = new THREE.Points(densityGeom, densityMat);
-  densityPoints.frustumCulled = false; densityPoints.visible = false; densityPoints.layers.set(1);
-  root.add(densityPoints);
+  let pointPosition = null, pointColor = null, pointPosAttr = null, pointColorAttr = null, overviewPoints = null;
+  let densityPosition = null, densityColor = null, densityGeom = null, densityPosAttr = null, densityColorAttr = null, densityPoints = null;
+  let overviewBoxes = null;
+  function ensureOverviewBuffers() {
+    if (overviewPoints) return;
+    const unit = CBZ.boxGeom(1, 1, 1);
+    pointPosition = new Float32Array(POINT_CAP * 3); pointColor = new Float32Array(POINT_CAP * 3);
+    const pointGeom = new THREE.BufferGeometry();
+    pointPosAttr = new THREE.BufferAttribute(pointPosition, 3).setUsage(THREE.DynamicDrawUsage);
+    pointColorAttr = new THREE.BufferAttribute(pointColor, 3).setUsage(THREE.DynamicDrawUsage);
+    pointGeom.setAttribute("position", pointPosAttr); pointGeom.setAttribute("color", pointColorAttr);
+    pointGeom.setDrawRange(0, POINT_CAP);
+    const pointMat = new THREE.PointsMaterial({ size: 2.4, sizeAttenuation: true, vertexColors: true });
+    overviewPoints = new THREE.Points(pointGeom, pointMat);
+    overviewPoints.frustumCulled = false; overviewPoints.visible = false; overviewPoints.layers.set(1);
+    root.add(overviewPoints);
 
-  // Config A (Standard): Matrix-based instanced box dots
-  const boxMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
-  boxMat._shared = true;
-  const overviewBoxes = new THREE.InstancedMesh(unit, boxMat, POINT_CAP);
-  overviewBoxes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  overviewBoxes.frustumCulled = false;
-  overviewBoxes.visible = false;
-  root.add(overviewBoxes);
+    densityPosition = new Float32Array(DENSITY_CAP * 3); densityColor = new Float32Array(DENSITY_CAP * 3);
+    densityGeom = new THREE.BufferGeometry();
+    densityPosAttr = new THREE.BufferAttribute(densityPosition, 3).setUsage(THREE.DynamicDrawUsage);
+    densityColorAttr = new THREE.BufferAttribute(densityColor, 3).setUsage(THREE.DynamicDrawUsage);
+    densityGeom.setAttribute("position", densityPosAttr); densityGeom.setAttribute("color", densityColorAttr);
+    const densityMat = new THREE.PointsMaterial({ size: 7.4, sizeAttenuation: true, vertexColors: true, transparent: true, opacity: 0.88 });
+    densityPoints = new THREE.Points(densityGeom, densityMat);
+    densityPoints.frustumCulled = false; densityPoints.visible = false; densityPoints.layers.set(1);
+    root.add(densityPoints);
+
+    const boxMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+    boxMat._shared = true;
+    overviewBoxes = new THREE.InstancedMesh(unit, boxMat, POINT_CAP);
+    overviewBoxes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    overviewBoxes.frustumCulled = false;
+    overviewBoxes.visible = false;
+    root.add(overviewBoxes);
+  }
 
   const activeId = new Int32Array(RIG_CAP), slotOf = new Int32Array(TOTAL);
   const selected = new Uint8Array(TOTAL), heapId = new Int32Array(RIG_CAP), heapD2 = new Float64Array(RIG_CAP);
@@ -114,7 +118,7 @@
   // for (tier-4 value, or the explicit CBZ.CROWD_FACE_RIGS override); the
   // per-frame budget below rides the quality tier, so spare rigs just idle.
   const STANDARD_ACTOR_CAP = Math.max(0, Math.min(TOTAL, RIG_CAP,
-    CBZ.CROWD_REAL_ACTORS == null ? 48 : CBZ.CROWD_REAL_ACTORS | 0));
+    CBZ.CROWD_REAL_ACTORS == null ? (CBZ.deviceClass === "phone" ? 24 : 48) : CBZ.CROWD_REAL_ACTORS | 0));
   const FACE_POOL = STANDARD_ACTOR_CAP;
   // LIVE face-rig budget + promotion range: defaults ride the quality tier
   // (CBZ.qScale, read at use time each frame — pause-menu perf/quality
@@ -129,15 +133,13 @@
   const FAR_AWAY = -1000;
   const rigOf = new Int32Array(TOTAL); rigOf.fill(-1);
   const facePool = [];
-  // WOMEN IN THE CROWD (W3): this pool is built ONCE at load (not per-agent,
-  // like city/crowd.js's own promotion pool), so there's no ambient id to
-  // stream a seeded roll off yet — Math.random() here only decides the
-  // pool's fixed build split (~48% female), never a per-frame/per-agent
-  // outcome. build/longHair reuse character.js's existing fem geometry path.
+  // Built lazily on demand in syncFaceRigs() instead of eagerly spawning 48 full
+  // character rigs (1,680+ meshes) at prison init.
   function makeFaceEntry(pi) {
     const fem = false;   // a men's prison (ambientstate.js S.fem is 0 for every inmate)
     const rig = CBZ.makeCharacter({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, skin: 0xd8a177, hair: 0x2a2018, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m", longHair: fem && Math.random() < 0.6 });
     rig.group.position.y = FAR_AWAY;
+    rig.group.visible = false;
     root.add(rig.group);                                 // under the crowd root → hides with it off-escape
     const actor = {
       _crowd: true, _id: -1, _synced: false, _pi: pi, _corpseT: 0, gang: null,
@@ -148,10 +150,11 @@
       hp: 70, maxHp: 70, ko: 0, dead: true, escaped: false, looted: false,
       aiState: "wander", target: new THREE.Vector3(), loadout: null, pause: 0, speed: 2,
     };
-    facePool.push({ rig: rig, actor: actor, id: -1, pi: pi, fem: fem });
+    const entry = { rig: rig, actor: actor, id: -1, pi: pi, fem: fem };
+    facePool.push(entry);
     CBZ.npcs.push(actor);
+    return entry;
   }
-  for (let i = 0; i < FACE_POOL; i++) makeFaceEntry(i);
 
   function setRigSkin(rig, skin, hair) {
     // CBZ.paintMesh: the shared material in that colour, never a write into a
@@ -194,7 +197,7 @@
     }
     e.id = -1; a._id = -1; a.dead = true; a.intimidMode = null; a.poseHandsUp = false; a.poseAimBack = false;
     a.aiState = "wander"; a.foe = null;
-    wearValuable(a, a.char, 0); a.group.position.y = FAR_AWAY; a.group.visible = true;
+    wearValuable(a, a.char, 0); a.group.position.y = FAR_AWAY; a.group.visible = false;
   }
   // a dead agent's face rig is his body: held while it could be seen (5 s
   // minimum for the fall), released to the pool only under the corpse law
@@ -246,6 +249,10 @@
         const e = facePool[j]; if (e.id >= 0) continue;
         if (pick < 0) pick = j;
         if (!!e.fem === wantFem) { pick = j; break; }
+      }
+      if (pick < 0 && facePool.length < FACE_POOL) {
+        pick = facePool.length;
+        makeFaceEntry(pick);
       }
       if (pick >= 0) assignRig(facePool[pick], id);
     }
@@ -626,6 +633,7 @@
     densityPosAttr.needsUpdate = true; densityColorAttr.needsUpdate = true;
   }
   function renderPoints(force) {
+    ensureOverviewBuffers();
     const density = densityMode();
     if (!force && pointsAcc < (density ? 0.24 : 0.10)) return;
     pointsAcc = 0;
@@ -667,9 +675,9 @@
     const overview = !!(CBZ.simView && CBZ.simView.active);
     const density = densityMode();
     if (force || overview !== lastOverview || density !== lastDensity || CBZ.lastABTest !== CBZ.AB_TEST) {
-      overviewPoints.visible = false;
-      overviewBoxes.visible = false;
-      densityPoints.visible = false;
+      if (overviewPoints) overviewPoints.visible = false;
+      if (overviewBoxes) overviewBoxes.visible = false;
+      if (densityPoints) densityPoints.visible = false;
       lastOverview = overview;
       lastDensity = density;
       CBZ.lastABTest = CBZ.AB_TEST;

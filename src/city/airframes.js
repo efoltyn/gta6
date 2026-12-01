@@ -1966,7 +1966,28 @@
       }
     });
   }
-  if (CBZ.onUpdate) CBZ.onUpdate(56, function (dt) { lodTick(dt); });
+  /* A TYPE NOBODY FLIES IS LET GO (phone). The template is the geometry every
+     instance of its type shares (a widebody 5 MB, a narrowbody 4); kept in
+     CACHE it outlived the last aeroplane of its type. On a phone a type with
+     no live instance for 20 s leaves the cache (its geometry goes with the
+     last instance), and the next build() of it makes it again.
+     ?cfg_PHONE_AIRFRAME_RELEASE=0 keeps them. */
+  let _relAcc = 0;
+  const _idleSince = new Map();
+  function releaseTick(dt) {
+    if (!CBZ.isMobileDevice || (CBZ.CONFIG && CBZ.CONFIG.PHONE_AIRFRAME_RELEASE === false) || !CACHE.size) return;
+    if ((_relAcc += dt) < 2) return;
+    _relAcc = 0;
+    const now = performance.now(), alive = new Set();
+    _live.forEach(function (rig) { alive.add(rig.id); });
+    CACHE.forEach(function (t, id) {
+      if (alive.has(id)) { _idleSince.delete(id); return; }
+      const t0 = _idleSince.get(id);
+      if (t0 == null) { _idleSince.set(id, now); return; }
+      if (now - t0 > 20000) { CACHE.delete(id); _idleSince.delete(id); }
+    });
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(56, function (dt) { lodTick(dt); releaseTick(dt); });
   function dispose(grp) {
     const rig = rigOf(grp);
     if (rig) _live.delete(rig);

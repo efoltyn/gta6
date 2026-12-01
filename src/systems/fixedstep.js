@@ -77,7 +77,10 @@
     A.frames++;
     if (!(realDt > 0) || realDt !== realDt) return 0;
     if (realDt > 1.0) { acc = 0; A.resets++; return 1; }        // came back from somewhere
+    // Snap 60Hz jitter within ±1.5ms of one tick so steady displays never oscillate 0/2 steps.
+    if (Math.abs(realDt - S) <= 0.0015) realDt = S;
     acc += realDt;
+    if (acc >= S - 1e-6 && acc < S) acc = S;
     let n = Math.floor(acc / S);
     if (n > +C.FIXED_STEP_MAX) {
       A.dropped += n - C.FIXED_STEP_MAX;

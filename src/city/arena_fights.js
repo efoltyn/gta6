@@ -2242,6 +2242,7 @@ CBZ.arenaAudit=function(){
 
 // ================================================================ MAIN TICK
 CBZ.onUpdate(40,function(dt){
+  if(CBZ.game&&CBZ.game.mode!=="city")return;
   if(!dt||dt>0.5)dt=0.05;
   if(!arenaRoot||!CBZ.player||!CBZ.player.pos)return;
   if(!promptsWired)wirePrompts();

@@ -63,8 +63,9 @@
       if (!g.attributes.position._cbzUploaded) return;          // never on the GPU
       if (CBZ.geoReuploadable && !CBZ.geoReuploadable(g)) {
         // GPU-ONLY (its arrays were dropped after upload): read back ASYNC
-        // (core/batch.js: fenced, one per frame), packed, then released
-        if (!CBZ.batchQueueEvict) return;
+        // (core/batch.js: fenced, one per frame), packed, then released.
+        // Skip on desktop so Metal/D3D never stalls on getBufferSubData.
+        if (!CBZ.isMobileDevice || !CBZ.batchQueueEvict) return;
         CBZ.batchQueueEvict(g, function () { return evicted.has(o) && o.visible === false; }, function () {
           if (CBZ.geoCompactOwned) CBZ.geoCompactOwned(g);
           g.dispose();
@@ -262,7 +263,13 @@
   const _primeStats = { roots: 0, judged: 0, ms: 0 };
   CBZ.farcullPrimeStats = _primeStats;
 
-  let lastSweepAt = 0, cursor = 0;
+  let lastSweepAt = 0, cursor = 0, activeRoot = null;
+  function farcullRootFor(mode) {
+    if (mode === "city") return CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    if (mode === "survival") return CBZ.surv && CBZ.surv.arena && CBZ.surv.arena.root;
+    if (mode === "escape") return CBZ.prisonRoot || null;
+    return null;
+  }
   CBZ.onAlways(3.6, function () {
     // WALL-CLOCK pacing, not game-dt: dt is clamped to 0.05s/frame, so on a
     // low-fps machine (the exact machines the cull radius exists FOR) a
@@ -272,7 +279,15 @@
     if (now - lastSweepAt < 250) return;   // 4Hz is plenty for walking/driving speeds
     lastSweepAt = now;
     const g = CBZ.game;
-    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    const mode = g && g.mode;
+    const supported = mode === "city" || mode === "survival" || mode === "escape";
+    const root = supported ? farcullRootFor(mode) : null;
+    if (root !== activeRoot) {
+      if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
+      activeRoot = root;
+      primedRoot = null;
+      cursor = 0;
+    }
     /* WHAT THE CAMERA SEES (core/sight.js): measured from the EYE, out to
        the fog this eye has. It was the player's feet and a private airborne
        radius; from a heli boom or a lifted lens that hid groups standing in
@@ -282,13 +297,19 @@
        `detail` ring, core/sight.js), where the copy is whole over it. */
     const SG = CBZ.sight();
     const P = (CBZ.camera || CBZ.player) ? { x: SG.x, z: SG.z } : null;
-    const baseR = (CBZ.CONFIG && CBZ.CONFIG.CITY_FAR_CULL !== false && g && g.mode === "city")
-      ? (CBZ.cityCullRadius || 0) : 0;
+    const fogFar = (CBZ.scene && CBZ.scene.fog && isFinite(CBZ.scene.fog.far) && CBZ.scene.fog.far > 0)
+      ? CBZ.scene.fog.far : (CBZ.cityFogFar || 380);
+    const cullOn = CBZ.CONFIG && CBZ.CONFIG.CITY_FAR_CULL !== false && supported;
+    const baseR = !cullOn ? 0
+      : (mode === "city"
+        ? (CBZ.cityCullRadius || 0)
+        : (CBZ.cityCullRadius || (CBZ.isMobileDevice ? Math.min(280, fogFar) : 0)));
     const R0 = baseR;
-    const RV = R0 ? Math.max(SG.far + 30, R0) : 0;
-    const covers = CBZ.metroBuiltCovers || null;
+    const RV = R0 ? Math.max((mode === "city" ? SG.far : fogFar) + 30, R0) : 0;
+    const covers = mode === "city" ? (CBZ.metroBuiltCovers || null) : null;
     if (!root) return;
     const kids = root.children;
+    if (!kids.length) return;
     // amortize: at most ~1/4 of the children measured/tested per sweep → the
     // whole city re-evaluates every ~1s, still far faster than you can drive
     // through a fog wall. Hysteresis (show at R - hysBand()) stops boundary
@@ -296,19 +317,6 @@
     const slice = Math.max(64, Math.ceil(kids.length / 4));
     // measure the viewer BEFORE anything reads hysBand() this tick
     trackViewer(P, now, kids.length, slice);
-    // a covered shell goes past the swap band, and comes back (at RB minus
-    // the hysteresis) before the band begins: inside the band its copy
-    // leaves pixels to it, so it must be there (never nearer than the tier's
-    // radius, never farther than the fog)
-    /* THE BAND GOES OUTWARD. A group must be drawn wherever it can be seen
-       (RV: the fog's end + 30 m; RB: a covered shell's crossfade band). It
-       used to be HIDDEN at R and SHOWN again at R - hysBand, and at driving
-       speed the band is 60 m+: a shell came back 30 m INSIDE the fog (counted
-       as a handoff, seen as a building fading in out of the haze). Now it is
-       SHOWN at R (the viewer covers hysBand / 1.5 between two looks at it, so
-       it is at or past the fog's very end when it shows) and hidden only past
-       R + hysBand. (Shown at R + hysBand it drew 10% more calls on the paired
-       desktop drive, all of them fog colour.) */
     const RB = R0 ? Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
       if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
@@ -369,7 +377,9 @@
       // to re-take it, or the object stays drawn forever while the set still
       // claims we own it. Re-adding to a Set is free.
       if (o.visible) { o.visible = false; hidByUs.add(o); }
-      if (d > R + H + EVICT && hidByUs.has(o) && !evicted.has(o) && !(o.userData && o.userData.streamJob && !CBZ.isMobileDevice)) evict(o);
+      // Desktop skips GPU eviction + readbacks so Metal/D3D never stalls on
+      // getBufferSubData; mobile evicts far city buffers to stay under VRAM cap.
+      if (CBZ.isMobileDevice && d > R + H + EVICT && hidByUs.has(o) && !evicted.has(o)) evict(o);
     } else if (d < R) {
       // userData.cullLocked = "another system wants this hidden at this
       // quality tier" (city/buildings.js's masonry veneer is dropped whole at
@@ -574,7 +584,7 @@
      frame, so it is done under a per-frame BUDGET from a queue: the first
      second of play never hitches for it, and a pool simply draws the old
      way until its turn comes. */
-  const SPLIT_BUDGET_MS = 3;
+  const SPLIT_BUDGET_MS = CBZ.isMobileDevice ? 6 : 16;
   const queue = [];
   let lastPoolScan = 0, scannedKids = -1, scannedRoot = null;
   let cellsOn = true;                   // tools' in-page A/B handle only (CBZ.sceneryCells.set)
@@ -620,13 +630,17 @@
   }
   CBZ.onAlways(3.59, function () {
     if (!cellsOn) return;
-    drain(SPLIT_BUDGET_MS);
-    const now = performance.now();
-    if (now - lastPoolScan < 1000) return;
-    lastPoolScan = now;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
-    honest(root);
-    scan(root);
+    const now = performance.now();
+    // On a newly mounted city root, scan immediately instead of waiting 1 s
+    // while 300+ unsplit forest pools submit millions of off-screen triangles.
+    const freshRoot = !!(root && root !== scannedRoot);
+    if (freshRoot || now - lastPoolScan >= 1000) {
+      lastPoolScan = now;
+      honest(root);
+      scan(root);
+    }
+    drain(freshRoot ? (CBZ.isMobileDevice ? 14 : 45) : SPLIT_BUDGET_MS);
   });
 
   CBZ.sceneryCells = {
@@ -773,9 +787,18 @@
     if (!m) return true;
     return !(m.fog === false || m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled));
   }
+  const CLUTTER_REACH_RE = /thicket|bush|rock|canopy-lower|subcanopy|scrub|krummholz|undergrowth/i;
+  function poolReachFor(o, baseReach) {
+    const ud = o.userData || {};
+    const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
+    if (CLUTTER_REACH_RE.test(nm)) {
+      return Math.min(baseReach, CBZ.isMobileDevice ? 320 : 620);
+    }
+    return baseReach;
+  }
   {
     const reachHidden = new Set();
-    let reachT = 0;
+    let reachT = 0, reachRoot = null;
     const reachStat = { cands: 0, reach: 0, camY: 0 };
     // Own measurement, not viewscope's subtreeSphere: that one marks anything
     // wider than 400 m unscopeable, which is every forest chunk (1.6 km).
@@ -826,10 +849,12 @@
     }
     function restoreReach() { reachHidden.forEach(function (o) { o.layers.mask = 1; }); reachHidden.clear(); }
     CBZ.onAlways(3.61, function () {
-      const now = performance.now();
-      if (now - reachT < 300) return;
-      reachT = now;
       const g = CBZ.game, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+      const now = performance.now();
+      const rootChanged = root !== reachRoot;
+      if (!rootChanged && now - reachT < 300) return;
+      reachT = now;
+      reachRoot = root;
       const cam = CBZ.camera, fog = CBZ.scene && CBZ.scene.fog;
       if (!g || g.mode !== "city" || !root || !cam || (CBZ.CONFIG && CBZ.CONFIG.MOBILE_FOG_REACH === false)) {
         if (reachHidden.size) restoreReach();
@@ -843,10 +868,10 @@
       const kids = root.children;
       let cands = 0;
       const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
-      const hold = function (o, b) {
+      const hold = function (o, b, lim) {
         cands++;
         const d = Math.hypot(b.x - cx, b.y - cy, b.z - cz) - b.r;
-        if (d > reach) {
+        if (d > lim) {
           if (o.layers.mask !== 0) { o.layers.mask = 0; reachHidden.add(o); }
         } else if (reachHidden.has(o)) {
           o.layers.mask = 1; reachHidden.delete(o);
@@ -858,6 +883,7 @@
         // A pool dealt into frustum cells (above) is held back cell by cell:
         // its own layer mask is the split's, never this pass's.
         if (!reachSafe(o)) continue;
+        const lim = poolReachFor(o, reach);
         if (ud.cellSplit && ud.cells) {
           if (reachHidden.has(o)) reachHidden.delete(o);
           for (let k = 0; k < ud.cells.length; k++) {
@@ -865,7 +891,7 @@
             // (the cell's sphere in world space, kept with it: no object per cell per pass)
             const w = c.userData._reachS || (c.userData._reachS = { x: 0, y: 0, z: 0, r: 0 });
             w.x = s.center.x + o.position.x; w.y = s.center.y + o.position.y; w.z = s.center.z + o.position.z; w.r = s.radius;
-            hold(c, w);
+            hold(c, w, lim);
           }
           continue;
         }
@@ -874,7 +900,7 @@
         if (ud.dynamic) continue;
         const b = reachSphere(o);
         if (!b.ok || b.moving) continue;
-        hold(o, b);
+        hold(o, b, lim);
       }
       reachStat.cands = cands; reachStat.reach = reach; reachStat.camY = cam.position.y;
     });

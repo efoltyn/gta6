@@ -137,8 +137,10 @@
   // srcLambert -> promoted Standard. One entry per batcher output class, so
   // the ENTIRE merged city typically costs 2-4 promoted materials.
   const promoted = new Map();
-  // Every merged mesh we touched, so a tier drop can put it straight back.
+  // Every merged mesh we touched, held weakly so freed streamed chunks never
+  // leak forever, and compacted on sweep.
   const promotedMeshes = [];
+  const okWR = typeof WeakRef === "function";
 
   let detailTex = null;
   function getDetailTex() {
@@ -155,8 +157,14 @@
     const tex = getDetailTex();
     const wantDetail = !!tex;
     const wantAO = !!(CBZ.CONFIG.GFX_CONTACT_AO);
-    if (!wantDetail && !wantAO) return mat;
+    if (!wantDetail && !wantAO) {
+      mat.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+      mat.customProgramCacheKey = THREE.Material.prototype.customProgramCacheKey;
+      return mat;
+    }
 
+    const cacheKey = "cbzWorldPbr:" + (wantDetail ? 1 : 0) + ":" + (wantAO ? 1 : 0);
+    mat.customProgramCacheKey = function () { return cacheKey; };
     mat.onBeforeCompile = function (sh) {
       sh.uniforms.cbzDetail = { value: tex || null };
       sh.uniforms.cbzDetailScale = { value: +CBZ.CONFIG.GFX_DETAIL_SCALE || 0.42 };
@@ -198,36 +206,29 @@
         "uniform float cbzDetailStrength;\nuniform float cbzAoHeight;\nuniform float cbzAoStrength;");
 
       if (wantDetail && sh.fragmentShader.indexOf("#include <normal_fragment_maps>") >= 0) {
-        // DOMINANT-AXIS world projection. A full triplanar blend would cost
-        // three fetches; this city is built out of axis-aligned boxes, so the
-        // dominant axis is not an approximation for ~99% of its surface area
-        // and one fetch buys the same result.
+        // DOMINANT-AXIS world projection, faded smoothly over 35..110 m so
+        // distant geometry pays no detail-normal fetch or specular shimmer.
         sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>",
           "#include <normal_fragment_maps>\n" +
           "  {\n" +
-          "    vec3 cbzA = abs( cbzWNrm );\n" +
-          "    bool cbzUp = ( cbzA.y >= cbzA.x && cbzA.y >= cbzA.z );\n" +
-          "    bool cbzSideX = ( !cbzUp && cbzA.x >= cbzA.z );\n" +
-          // ONE fetch, and it sits outside every branch so the implicit
-          // derivative used for mip selection is never taken inside divergent
-          // control flow. Only the UV choice is a ternary.
-          "    vec2 cbzUV = cbzUp ? cbzWPos.xz : ( cbzSideX ? cbzWPos.zy : cbzWPos.xy );\n" +
-          "    vec3 cbzN = texture2D( cbzDetail, cbzUV * cbzDetailScale ).xyz * 2.0 - 1.0;\n" +
-          // map the tangent-space wobble back onto the two world axes the
-          // chosen projection used (the third axis is the face normal itself)
-          "    vec3 cbzOff = cbzUp ? vec3( cbzN.x, 0.0, cbzN.y )\n" +
-          "                : ( cbzSideX ? vec3( 0.0, cbzN.y, cbzN.x ) : vec3( cbzN.x, cbzN.y, 0.0 ) );\n" +
-          "    vec3 cbzPert = normalize( cbzWNrm + cbzOff * cbzDetailStrength );\n" +
-          // perturb in WORLD space, then rotate the delta into view space so
-          // it composes correctly with three's own view-space shading normal
-          "    normal = normalize( normal + mat3( viewMatrix ) * ( cbzPert - cbzWNrm ) );\n" +
+          "    float cbzDetFade = 1.0 - smoothstep( 35.0, 110.0, length( vViewPosition ) );\n" +
+          "    if ( cbzDetFade > 0.001 ) {\n" +
+          "      vec3 cbzA = abs( cbzWNrm );\n" +
+          "      bool cbzUp = ( cbzA.y >= cbzA.x && cbzA.y >= cbzA.z );\n" +
+          "      bool cbzSideX = ( !cbzUp && cbzA.x >= cbzA.z );\n" +
+          "      vec2 cbzUV = cbzUp ? cbzWPos.xz : ( cbzSideX ? cbzWPos.zy : cbzWPos.xy );\n" +
+          "      vec3 cbzN = texture2D( cbzDetail, cbzUV * cbzDetailScale ).xyz * 2.0 - 1.0;\n" +
+          "      vec3 cbzOff = cbzUp ? vec3( cbzN.x, 0.0, cbzN.y )\n" +
+          "                  : ( cbzSideX ? vec3( 0.0, cbzN.y, cbzN.x ) : vec3( cbzN.x, cbzN.y, 0.0 ) );\n" +
+          "      vec3 cbzPert = normalize( cbzWNrm + cbzOff * ( cbzDetailStrength * cbzDetFade ) );\n" +
+          "      normal = normalize( normal + mat3( viewMatrix ) * ( cbzPert - cbzWNrm ) );\n" +
+          "    }\n" +
           "  }");
       }
 
       if (wantAO && sh.fragmentShader.indexOf("#include <aomap_fragment>") >= 0) {
         // Occlude ONLY the indirect terms — that is what ambient occlusion
-        // physically is. Darkening diffuse outright would have dimmed sunlit
-        // pavement too and produced exactly the muddy world we are avoiding.
+        // physically is, using Lagarde/r187 specular occlusion on IBL specular.
         sh.fragmentShader = sh.fragmentShader.replace("#include <aomap_fragment>",
           "#include <aomap_fragment>\n" +
           "  {\n" +
@@ -235,7 +236,11 @@
           "    float cbzFace = mix( 1.0 - cbzAoStrength * 0.55, 1.0, saturate( cbzWNrm.y * 0.5 + 0.75 ) );\n" +
           "    float cbzAo = cbzGround * cbzFace;\n" +
           "    reflectedLight.indirectDiffuse *= cbzAo;\n" +
-          "    reflectedLight.indirectSpecular *= cbzAo;\n" +
+          "    #ifdef STANDARD\n" +
+          "      reflectedLight.indirectSpecular *= computeSpecularOcclusion( saturate( dot( geometryNormal, geometryViewDir ) ), cbzAo, material.roughness );\n" +
+          "    #else\n" +
+          "      reflectedLight.indirectSpecular *= cbzAo;\n" +
+          "    #endif\n" +
           "  }");
       }
     };
@@ -287,7 +292,7 @@
         const src = known ? o.userData._cbzMergeSrc : o.material;
         o.userData._cbzMergeSrc = src;
         o.material = promoteMat(src);
-        if (!known) promotedMeshes.push(o);   // never double-register on re-promote
+        if (!known) promotedMeshes.push(okWR ? new WeakRef(o) : o);   // never double-register on re-promote
         n++;
       } else if (o.material._cbzPromoted && o.userData._cbzMergeSrc) {
         o.material = o.userData._cbzMergeSrc;
@@ -299,14 +304,19 @@
 
   function refreshPromotion() {
     const on = worldPbrOn();
-    // meshes we already know about
+    // meshes we already know about (compact dead WeakRefs as we sweep)
+    let live = 0;
     for (let i = 0; i < promotedMeshes.length; i++) {
-      const o = promotedMeshes[i];
+      const ref = promotedMeshes[i];
+      const o = (ref && typeof ref.deref === "function") ? ref.deref() : ref;
+      if (!o) continue;
+      promotedMeshes[live++] = ref;
       const src = o.userData && o.userData._cbzMergeSrc;
       if (!src) continue;
       if (on && !o.material._cbzPromoted) o.material = promoteMat(src);
       else if (!on && o.material._cbzPromoted) o.material = src;
     }
+    promotedMeshes.length = live;
     // and any root that has been batched since
     if (on) {
       if (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) promoteMerged(CBZ.city.arena.root, true);
@@ -383,11 +393,25 @@
     const SC = THREE.ShaderChunk;
     if (!SC || typeof SC.lights_fragment_maps !== "string" || SC.lights_fragment_maps.indexOf("cbzEnvSky") >= 0) return;
     let src = SC.lights_fragment_maps;
-    const irr = "iblIrradiance += getLightProbeIndirectIrradiance(";
-    const rad = "radiance += getLightProbeIndirectRadiance(";
-    if (src.indexOf(irr) < 0 || src.indexOf(rad) < 0) return;   // unknown three build: leave it alone
-    src = src.split(irr).join("iblIrradiance += cbzEnvSky * getLightProbeIndirectIrradiance(");
-    src = src.split(rad).join("radiance += cbzEnvSky * getLightProbeIndirectRadiance(");
+    const r187Irr = "iblIrradiance += getIBLIrradiance(";
+    const r187Rad = "radiance += iblRadiance;";
+    const r187Cc = "clearcoatRadiance += getIBLRadiance(";
+    const r128Irr = "iblIrradiance += getLightProbeIndirectIrradiance(";
+    const r128Rad = "radiance += getLightProbeIndirectRadiance(";
+    let matched = false;
+    if (src.indexOf(r187Irr) >= 0 && src.indexOf(r187Rad) >= 0) {
+      src = src.split(r187Irr).join("iblIrradiance += cbzEnvSky * getIBLIrradiance(");
+      src = src.split(r187Rad).join("radiance += cbzEnvSky * iblRadiance;");
+      if (src.indexOf(r187Cc) >= 0) {
+        src = src.split(r187Cc).join("clearcoatRadiance += cbzEnvSky * getIBLRadiance(");
+      }
+      matched = true;
+    } else if (src.indexOf(r128Irr) >= 0 && src.indexOf(r128Rad) >= 0) {
+      src = src.split(r128Irr).join("iblIrradiance += cbzEnvSky * getLightProbeIndirectIrradiance(");
+      src = src.split(r128Rad).join("radiance += cbzEnvSky * getLightProbeIndirectRadiance(");
+      matched = true;
+    }
+    if (!matched) return;   // unknown three build: leave it alone
     SC.lights_fragment_maps = [
       "vec3 cbzEnvSky = vec3( 1.0 );",
       "#if NUM_HEMI_LIGHTS > 0",
@@ -558,13 +582,19 @@
      F. debug surface (numbers only — no HUD, per HUD doctrine)
      ================================================================= */
   CBZ.gfxStats = function () {
+    let livePromoted = 0;
+    for (let i = 0; i < promotedMeshes.length; i++) {
+      const r = promotedMeshes[i];
+      if ((r && typeof r.deref === "function") ? r.deref() : r) promotedMeshes[livePromoted++] = r;
+    }
+    promotedMeshes.length = livePromoted;
     return {
       toneMapping: !!CBZ.toneMappingOn,
       exposure: CBZ.renderer ? CBZ.renderer.toneMappingExposure : 0,
       tier: CBZ.qualityLevel,
       pbrArmed: !!CBZ.gfxPbrArmed,
       promotedMaterials: promoted.size,
-      promotedMeshes: promotedMeshes.length,
+      promotedMeshes: livePromoted,
       pbrTwins: (CBZ.pbrTwins || []).length,
       envReady: !!CBZ.ENV,
       shadowHalf: CBZ.lightRig ? CBZ.lightRig.shadowHalf() : 0,

@@ -329,7 +329,9 @@
     const cam = CBZ.camera && CBZ.camera.position, P = CBZ.player;
     const cx = cam ? cam.x : (P && P.pos ? P.pos.x : 0), cz = cam ? cam.z : (P && P.pos ? P.pos.z : 0);
     const VB = CBZ.verbs;
-    netList(CBZ.cityPeds, f, cx, cz, VB);
+    // (phone pool: the near list, city/peds.js. A body past it is undrawn and
+    // moves on the far rate's banked steps, which the net reads as jumps anyway)
+    netList((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, f, cx, cz, VB);
     netList(CBZ.cityCops, f, cx, cz, VB);
     netList(CBZ.guards, f, cx, cz, VB);
     netList(CBZ.npcs, f, cx, cz, VB);

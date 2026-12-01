@@ -433,8 +433,8 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
-      // a phone draws a sector's frames and sills only near it (core/instcull.js drawDist)
-      if (CBZ.isMobileDevice) im.userData.drawDist = 140;
+      // frames and sills are sub-pixel past 140 m on phones / 280 m on desktops
+      im.userData.drawDist = CBZ.isMobileDevice ? 140 : 280;
       root.add(im); glassPools.push(im);
     });
   }
@@ -733,22 +733,45 @@
     // CBZ.CONFIG.CITY_REFLECTIVE_GLASS is flipped back on (one-line revert).
     if (CBZ.CONFIG && CBZ.CONFIG.CITY_REFLECTIVE_GLASS == null) CBZ.CONFIG.CITY_REFLECTIVE_GLASS = false;
     const allowMirror = !!(CBZ.CONFIG && CBZ.CONFIG.CITY_REFLECTIVE_GLASS);
+    const wx = o.wx != null ? o.wx : ((ox || 0) + lx);
+    const wy = o.wy != null ? o.wy : ((o.oy || 0) + ly);
+    const wz = o.wz != null ? o.wz : ((oz || 0) + lz);
+    const yaw = o.yaw || 0;
     const rec = { mesh: null, pool: null, inst: -1, litPool: null, litId: -1, lit: false,
       tint: (o.tint || 0) % GLASS_TINTS,
       kind: (allowMirror && o.kind === "reflective") ? "reflective" : "clear",   // pooled-pane glass kind (see-through vs mirror-ish)
       frontageRole: o.role || "",
       win: o.win || null,   // the window this pane glazes (a facade window), or null
-      x: ox + lx, y: ly, z: oz + lz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
+      x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
+      yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
       shattered: false, col: null };
     if (o.external) {
-      // EXTERNAL one-offs (jewelry cases) keep a real individual mesh — the
-      // owner watches rec.mesh directly. A handful city-wide, never a cost.
-      const m = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), glassMat());
-      m.position.set(lx, ly, lz); m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1;
+      // EXTERNAL panes (executive partitions, airports, terminals, showrooms,
+      // fuel stations, shelters, display cases): one shared breakable glass
+      // material (Executive low-iron view glass when o.view is set) + real
+      // breakable collider tagged isGlassRef so bullets, melee, cars & blasts
+      // all shatter them identically.
+      const mat = o.mat || (o.view && CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat() : glassMat());
+      const m = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), mat);
+      m.position.set(lx, ly, lz);
+      if (o.localYaw) m.rotation.y = o.localYaw;
+      if (o.localRx) m.rotation.x = o.localRx;
+      m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1;
+      m.isGlassRef = true;
       group.add(m); rec.mesh = m;
       if (o.solid) {
-        const c = { minX: ox + lx - pw / 2, maxX: ox + lx + pw / 2, minZ: oz + lz - pd / 2, maxZ: oz + lz + pd / 2, ref: m, y0: ly - ph / 2, y1: ly + ph / 2 };
-        CBZ.colliders.push(c); rec.col = c;
+        let c;
+        if (yaw && CBZ.orientedCollider) {
+          c = CBZ.orientedCollider(wx, wz, Math.max(0.04, pw / 2), Math.max(0.04, pd / 2), yaw, wy - ph / 2, wy + ph / 2);
+          c.ref = m; c.isGlass = true;
+        } else {
+          const ex = yaw ? (Math.abs(rec.yc) * pw + Math.abs(rec.ys) * pd) * 0.5 : pw / 2;
+          const ez = yaw ? (Math.abs(rec.ys) * pw + Math.abs(rec.yc) * pd) * 0.5 : pd / 2;
+          c = { minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez, ref: m, isGlass: true, y0: wy - ph / 2, y1: wy + ph / 2 };
+        }
+        if (CBZ.colliderAdd) CBZ.colliderAdd(c);
+        else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+        rec.col = c;
       }
     } else {
       // POOLED pane — the ONLY rendered form now. Solid (collider-backed)
@@ -1113,13 +1136,25 @@
     let best = null, bestT = lim, bestMid = lim, bestExit = lim;
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i]; if (gp.shattered) continue;
-      let tmin = -1e9, tmax = 1e9;                     // ray-vs-AABB slab test
-      if (Math.abs(dx) < 1e-8) { if (Math.abs(gp.x - ox) > gp.hw) continue; }
-      else { let a = ((gp.x - gp.hw) - ox) / dx, b = ((gp.x + gp.hw) - ox) / dx; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
-      if (Math.abs(dy) < 1e-8) { if (Math.abs(gp.y - oy) > gp.hh) continue; }
-      else { let a = ((gp.y - gp.hh) - oy) / dy, b = ((gp.y + gp.hh) - oy) / dy; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
-      if (Math.abs(dz) < 1e-8) { if (Math.abs(gp.z - oz) > gp.hd) continue; }
-      else { let a = ((gp.z - gp.hd) - oz) / dz, b = ((gp.z + gp.hd) - oz) / dz; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
+      let tmin = -1e9, tmax = 1e9;                     // ray-vs-AABB / OBB slab test
+      let rox, roy, roz, rdx, rdy, rdz;
+      if (gp.yaw) {
+        // Transform ray into pane's yawed local frame (Three.js +Y inverse rotation)
+        const c = gp.yc != null ? gp.yc : Math.cos(gp.yaw);
+        const s = gp.ys != null ? gp.ys : Math.sin(gp.yaw);
+        const rx = ox - gp.x, rz = oz - gp.z;
+        rox = rx * c - rz * s; roy = oy - gp.y; roz = rx * s + rz * c;
+        rdx = dx * c - dz * s; rdy = dy;        rdz = dx * s + dz * c;
+      } else {
+        rox = ox - gp.x; roy = oy - gp.y; roz = oz - gp.z;
+        rdx = dx;        rdy = dy;        rdz = dz;
+      }
+      if (Math.abs(rdx) < 1e-8) { if (Math.abs(rox) > gp.hw) continue; }
+      else { let a = (-gp.hw - rox) / rdx, b = (gp.hw - rox) / rdx; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
+      if (Math.abs(rdy) < 1e-8) { if (Math.abs(roy) > gp.hh) continue; }
+      else { let a = (-gp.hh - roy) / rdy, b = (gp.hh - roy) / rdy; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
+      if (Math.abs(rdz) < 1e-8) { if (Math.abs(roz) > gp.hd) continue; }
+      else { let a = (-gp.hd - roz) / rdz, b = (gp.hd - roz) / rdz; if (a > b) { const s = a; a = b; b = s; } if (a > tmin) tmin = a; if (b < tmax) tmax = b; }
       if (tmax < tmin) continue;                        // ray misses the box entirely
       // forward segment the ray spends INSIDE this pane: [tEnter, tExit].
       const tEnter = tmin > -back ? tmin : -back;       // clamp the origin-inside case to the reach-behind
@@ -1260,6 +1295,92 @@
     o.external = true;   // owners watch rec.mesh, so external panes stay individual meshes
     addCityGlass(group, lx, ly, lz, pw, ph, pd, ox || 0, oz || 0, o, list);
     return list[0] || null;
+  };
+  // =========================================================================
+  //  ONE UNIFIED BREAKABLE GLASS SYSTEM — CBZ.addBreakableGlass(group, spec)
+  //  Executive-mode low-iron architectural glass that shatters cleanly on
+  //  bullets, melee, cars, and explosions — anywhere in the world (airports,
+  //  terminals, control towers, marina, fuel stations, bus shelters, lobbies,
+  //  casinos, shops, houses). Automatically subdivides wide/tall walls into
+  //  real individual panes and supports arbitrary yaw rotations!
+  // =========================================================================
+  CBZ.addBreakableGlass = function (group, spec) {
+    if (!group || !spec) return [];
+    const w = Math.max(0.03, +spec.w || 0.04);
+    const h = Math.max(0.05, +spec.h || 1.0);
+    const d = Math.max(0.03, +spec.d || 0.04);
+    const lx0 = +spec.x || 0, ly0 = +spec.y || 0, lz0 = +spec.z || 0;
+    const ox = spec.world ? 0 : (+spec.ox || 0);
+    const oy = spec.world ? 0 : (+spec.oy || 0);
+    const oz = spec.world ? 0 : (+spec.oz || 0);
+    const yaw = +spec.yaw || 0;
+    const localYaw = spec.localYaw != null ? +spec.localYaw : (spec.world ? yaw : 0);
+    const maxW = spec.maxBayW != null ? +spec.maxBayW : 2.6;
+    const maxH = spec.maxBayH != null ? +spec.maxBayH : 3.2;
+    const nx = (w > d && maxW > 0 && w > maxW * 1.15) ? Math.max(1, Math.round(w / maxW)) : 1;
+    const nz = (d >= w && maxW > 0 && d > maxW * 1.15) ? Math.max(1, Math.round(d / maxW)) : 1;
+    const ny = (maxH > 0 && h > maxH * 1.15) ? Math.max(1, Math.round(h / maxH)) : 1;
+    const pw = w / nx, ph = h / ny, pd = d / nz;
+    const gap = (nx > 1 || nz > 1 || ny > 1) ? 0.014 : 0;
+    const cy = yaw ? Math.cos(yaw) : 1, sy = yaw ? Math.sin(yaw) : 0;
+    const lcy = localYaw ? Math.cos(localYaw) : 1, lsy = localYaw ? Math.sin(localYaw) : 0;
+    const out = [];
+    const viewStyle = spec.view !== false;
+    for (let ix = 0; ix < nx; ix++) {
+      const dx = (ix + 0.5) * pw - w * 0.5;
+      for (let iz = 0; iz < nz; iz++) {
+        const dz = (iz + 0.5) * pd - d * 0.5;
+        for (let iy = 0; iy < ny; iy++) {
+          const dy = (iy + 0.5) * ph - h * 0.5;
+          // Local placement inside `group`
+          const px = lx0 + dx * lcy + dz * lsy;
+          const py = ly0 + dy;
+          const pz = lz0 - dx * lsy + dz * lcy;
+          // World placement for cityShatterRay / cityShatter / collider
+          let wx, wy, wz;
+          if (spec.world) {
+            wx = px; wy = py; wz = pz;
+          } else if (spec.worldPt) {
+            const p = spec.worldPt(px, pz);
+            wx = p[0]; wy = oy + py; wz = p[1];
+          } else if (yaw && !spec.localYaw) {
+            wx = ox + px * cy + pz * sy;
+            wy = oy + py;
+            wz = oz - px * sy + pz * cy;
+          } else {
+            wx = ox + px; wy = oy + py; wz = oz + pz;
+          }
+          const rec = CBZ.cityRegisterGlass(
+            group, px, py, pz,
+            Math.max(0.03, pw - (nx > 1 ? gap : 0)),
+            Math.max(0.05, ph - (ny > 1 ? gap : 0)),
+            Math.max(0.03, pd - (nz > 1 ? gap : 0)),
+            0, 0,
+            {
+              wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
+              solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
+              role: spec.role || "",
+            }
+          );
+          if (rec) out.push(rec);
+        }
+      }
+    }
+    return out;
+  };
+  // Rotate/translate cityGlass records built before `turnAll` (house_metro.js diagonal houses)
+  CBZ.cityTransformGlass = function (fromIdx, X) {
+    if (!X || !X.pt) return;
+    const r = X.r || 0;
+    for (let i = Math.max(0, fromIdx | 0); i < cityGlass.length; i++) {
+      const gp = cityGlass[i];
+      if (!gp || gp._hmX) continue;
+      gp._hmX = true;
+      const p = X.pt(gp.x, gp.z);
+      gp.x = p[0]; gp.z = p[1];
+      gp.yaw = (gp.yaw || 0) + r;
+      gp.yc = Math.cos(gp.yaw); gp.ys = Math.sin(gp.yaw);
+    }
   };
   // (the crack decals and the cracked state have no clock any more: a crack
   // goes when its pane bursts, when the pool recycles the furthest one, or
@@ -5111,7 +5232,7 @@
         // the drive-in bay open in the middle, a closed roller shutter in a
         // bay either side where the front is wide enough, the personnel door
         // at one end. No shop glass: it is a workshop, not a showroom.
-        const GW = Math.min(3.6, span * 0.3), HDR = FH - 0.75, pitch = GW + 1.1;
+        const GW = Math.min(4.4, span * 0.36), HDR = Math.max(2.72, FH - 0.45), pitch = GW + 1.1;
         bays.push({ s: f.s, t0: -GW / 2, t1: GW / 2, y1: HDR, rollup: true });
         const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
         sideDoor = { s: f.s, t: L0 + DOORW / 2 + 0.5 };
@@ -5122,7 +5243,9 @@
           if (sg < 0 ? a > sideDoor.t + DOORW / 2 + 0.6 : b < R1) rollers.push({ s: f.s, t0: a, t1: b, y1: HDR, face: true });
         }
       } else if (opts.showroom) {
-        const GW = Math.min(3.6, span * 0.42), HDR = FH - 0.9;
+        // Generous drive-out bay (4.8m wide x 2.75m+ tall) so SUVs, pickups,
+        // and sports cars on the showroom floor can drive cleanly onto the street.
+        const GW = Math.min(4.8, span * 0.50), HDR = Math.max(2.75, FH - 0.44);
         bays.push({ s: f.s, t0: -GW / 2, t1: GW / 2, y1: HDR, rollup: true });
         const L0 = -span / 2 + 0.7, L1 = -GW / 2 - 0.15;
         if (L1 - L0 > DOORW + 1.1) {
@@ -5308,12 +5431,13 @@
 
     // ---- 5. THE STREET DOOR ----------------------------------------------------
     let doorFrontKit = null;
-    // a showroom's drive-in bay: the roll-up shutter wound up in its head
+    // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
+    // (0.22 m drop, leaving >=2.53 m clear drive-through height for SUVs/trucks)
     for (const bb of bays) {
       if (!bb.rollup) continue;
       const f = FACES[bb.s];
-      FO.box(E, f, bb.t0 + 0.05, bb.t1 - 0.05, bb.y1 - 0.42, bb.y1, -0.34, -0.06, 0x8a93a0);
-      for (let i = 0; i < 4; i++) FO.box(E, f, bb.t0 + 0.1, bb.t1 - 0.1, bb.y1 - 0.12 - i * 0.09, bb.y1 - 0.09 - i * 0.09, -0.06, -0.03, 0x6b7480);
+      FO.box(E, f, bb.t0 + 0.05, bb.t1 - 0.05, bb.y1 - 0.22, bb.y1, -0.34, -0.06, 0x8a93a0);
+      for (let i = 0; i < 2; i++) FO.box(E, f, bb.t0 + 0.1, bb.t1 - 0.1, bb.y1 - 0.10 - i * 0.08, bb.y1 - 0.07 - i * 0.08, -0.06, -0.03, 0x6b7480);
     }
     if (sideDoor) {
       const f = FACES[sideDoor.s];
@@ -8359,6 +8483,21 @@
   // every car standing on a dealer's floor, by the shell it stands in
   const SHOWCARS = new WeakMap();
   CBZ.cityShowroomCars = function (group) { return (group && SHOWCARS.get(group)) || null; };
+  // Queue of real drivable indoor cars (dealership showrooms, Spire Mega-Tower
+  // ground parking deck) materialized by vehicles.js CBZ.citySpawnIndoorCars().
+  // Every indoor car is now a real CBZ.cityCars vehicle you can walk up to,
+  // enter with [F], and drive straight out the showroom bay or through the glass!
+  const indoorCarQueue = CBZ._indoorCarQueue || (CBZ._indoorCarQueue = []);
+  function queueIndoorCar(b, spec) {
+    if (!b || !b.group) return null;
+    const rec = Object.assign({
+      b: b, group: b.group, kind: "carlot", model: null, color: null,
+      lx: 0, ly: 0.16, lz: 0, ang: 0, floorY: 0, soldT: 0, stock: null,
+      spawned: false, car: null,
+    }, spec);
+    indoorCarQueue.push(rec);
+    return rec;
+  }
   function showroomFloor(b, kind, door, baseY, startIdx) {
     return bounded(b, "showroom", function () { return showroomFloorBody(b, kind, door, baseY, startIdx); });
   }
@@ -8367,46 +8506,58 @@
     const W = b.w, D = b.d, Y = baseY || 0;
     const inx = door.nx, inz = door.nz;
     const yaw = Math.atan2(-inx, -inz);             // "face the glass front" base yaw
-    // grid bounds: keep clear of the -x stairwell strip and the door aisle.
-    const xLo = -W / 2 + 2.4;
-    const xHi = W / 2 - 2.4;
-    const zLo = -D / 2 + 2.6, zHi = D / 2 - 2.6;
-    // each display bay ≈ a car footprint + a walk-around aisle (~4u square).
-    const BAY = 4.2;
+    // Generous wall & storefront glass clearance (3.0 m inside every wall) so
+    // pickup/SUV noses never poke through the front window panes.
+    const marginX = Math.min(3.0, Math.max(1.8, W * 0.22));
+    const marginZ = Math.min(3.1, Math.max(1.8, D * 0.22));
+    let xLo = -W / 2 + marginX, xHi = W / 2 - marginX;
+    let zLo = -D / 2 + marginZ, zHi = D / 2 - marginZ;
+    if (xLo > xHi) { xLo = 0; xHi = 0; }
+    if (zLo > zHi) { zLo = 0; zHi = 0; }
+    // Spacious display bays (~4.9 m pitch) so every car has room to walk around
+    // its driver door and steer cleanly out of the showroom.
+    const BAY = 4.9;
     let cols = Math.max(1, Math.floor((xHi - xLo) / BAY) + 1);
     let rows = Math.max(1, Math.floor((zHi - zLo) / BAY) + 1);
-    // cars/floor cap rides the quality tier (build-once read): ≈6 lo → ≈30 hi (perf)
-    cols = Math.min(cols, Math.round(CBZ.qScale ? CBZ.qScale(2, 5) : 3));
-    rows = Math.min(rows, Math.round(CBZ.qScale ? CBZ.qScale(3, 6) : 4));
+    const groundFloor = Y < 0.5;
+    cols = Math.min(cols, groundFloor ? 3 : 2);
+    rows = Math.min(rows, groundFloor ? 3 : 2);
     const dxc = cols > 1 ? (xHi - xLo) / (cols - 1) : 0;
     const dzc = rows > 1 ? (zHi - zLo) / (rows - 1) : 0;
-    let idx = startIdx | 0, placed = 0, MAXPF = Math.round(CBZ.qScale ? CBZ.qScale(6, 30) : 10);
+    let idx = startIdx | 0, placed = 0;
+    const MAXPF = groundFloor
+      ? Math.round(CBZ.qScale ? CBZ.qScale(3, 6) : 5)
+      : Math.round(CBZ.qScale ? CBZ.qScale(2, 4) : 3);
     const PADC = kind === "chop" ? 0x201f22 : 0x26282e;
     for (let c = 0; c < cols && placed < MAXPF; c++) {
       for (let r = 0; r < rows && placed < MAXPF; r++) {
-        const lx = xHi - c * dxc, lz = zLo + r * dzc;
-        if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.4)) continue;   // skip stair/door aisle
-        // a low circular-reading turntable pad (square box — cheap) + a thin
-        // chrome rim band so it reads as a display dais, not just floor.
-        b.lbox(lx, Y + 0.06, lz, 3.4, 0.12, 3.4, PADC, { cast: false });
-        b.lbox(lx, Y + 0.14, lz, 3.5, 0.04, 3.5, 0x6a7078, { cast: false });   // rim
-        // alternate the angle row-to-row so the grid doesn't read as parked cars.
+        const lx = cols > 1 ? (xHi - c * dxc) : (xLo + xHi) * 0.5;
+        const lz = rows > 1 ? (zLo + r * dzc) : (zLo + zHi) * 0.5;
+        if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
+        // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
+        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });   // subtle chrome rim
+        // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
-        const ang = yaw + ((r + c) & 1 ? 0.44 : -0.44);   // ~25° off-aisle showroom angle
-        // THE CAR IS THE STOCK. No placard on a post and no label in the air:
-        // a dealer's car wears its price on the windscreen and is bought
-        // standing at it (city/dealership.js reads these records and prints
-        // the sticker when you walk in).
+        const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
         const use = model || pickCarModel(0xe88a3c);
-        const vis = realCarVisual(b, lx, Y + 0.16, lz, ang, use, false);
-        if (vis && kind === "carlot" && b.group) {
+        // Queue a REAL drivable vehicle (materialized by vehicles.js into CBZ.cityCars)
+        // instead of baking static un-takable scenery geometry into the shell.
+        const rec = queueIndoorCar(b, {
+          kind: kind, model: use, color: use && use.color,
+          lx: lx, ly: Y + 0.18, lz: lz, ang: ang, floorY: Y,
+        });
+        if (rec && kind === "carlot" && b.group) {
           let L = SHOWCARS.get(b.group);
           if (!L) SHOWCARS.set(b.group, L = []);
-          // (where it stands, building-local; the visual itself is merged into the shell's batches)
-          L.push({ model: use, lx: vis.position.x, ly: vis.position.y, lz: vis.position.z, ang: ang, floorY: Y, soldT: 0 });
+          L.push(rec);
         }
         idx++; placed++;
       }
+    }
+    // If vehicle system is already live (streamed town / late build), materialize immediately
+    if (placed > 0 && CBZ.citySpawnIndoorCars && CBZ.city && CBZ.city.arena) {
+      try { CBZ.citySpawnIndoorCars(); } catch (e) {}
     }
     return placed;
   }
@@ -8414,9 +8565,9 @@
   // (the catalog index carries across floors via the caller).
   CBZ.cityFurnishShowroomFloor = function (b, kind, door, baseY, startIdx) { return showroomFloor(b, kind, door, baseY, startIdx); };
 
-  // a handful of PARKED CARS on the Spire's ground-floor deck so an empty garage
-  // still reads as a garage. They sit in the four corner quadrants, clear of the
-  // central drive lanes (the bays line up on each face's middle). Solid props.
+  // Parked cars on the Spire Mega-Tower's ground-floor garage deck — real
+  // drivable CBZ.cityCars vehicles parked clear of the central hangar bay &
+  // stairwell strip so you can walk up and drive any of them straight out.
   function deckCars(b, w, d) {
     const PAL = [0xc0392b, 0x2e86de, 0xf1c40f, 0x27ae60, 0x8e44ad, 0xecf0f1];
     const spots = [
@@ -8429,12 +8580,14 @@
       // skip the corner that shares the stairwell strip (-x side) so cars never
       // block the climb to the elevator/roof.
       if (s.x < -w * 0.18) continue;
-      // a REAL detailed car (same builder as traffic/parked/driven), rested on the
-      // deck — not a blocky box. Falls back to the box stand-in only when headless.
-      if (realCarVisual(b, s.x, 0.18, s.z, 0, pickCarModel(s.c), true)) continue;
-      b.lbox(s.x, 0.55, s.z, 2.0, 0.7, 3.9, s.c, { solid: true });          // body (fallback)
-      b.lbox(s.x, 1.15, s.z + 0.2, 1.7, 0.55, 2.0, 0x1b1f25, { cast: false }); // cabin/glass
-      b.lbox(s.x, 0.3, s.z + 1.5, 2.05, 0.18, 0.5, 0x12161b, { cast: false }); // bumper hint
+      const model = pickCarModel(s.c);
+      queueIndoorCar(b, {
+        kind: "deck", model: model, color: s.c,
+        lx: s.x, ly: 0.18, lz: s.z, ang: 0, floorY: 0,
+      });
+    }
+    if (CBZ.citySpawnIndoorCars && CBZ.city && CBZ.city.arena) {
+      try { CBZ.citySpawnIndoorCars(); } catch (e) {}
     }
   }
 
@@ -8523,20 +8676,23 @@
       b.lbox(0, ry, zIn - hbOut * 0.06, HB.slotW + 0.2, 1.0, 0.08, 0x8a939c, { solid: true });
     }
     const topY = (STOREYS - 1) * FH;                      // the top interior floor (penthouse)
-    // PENTHOUSE — the apex home dressed across the whole top floor.
-    furnishPenthouse(b, topY);
     deckCars(b, w, d);                                   // a few parked cars so the hangar deck reads as one
-    // every floor between the garage deck and the penthouse is a dressed flat —
-    // dozens of storeys of stairwell views into OTHER people's homes makes the
-    // penthouse on top read as the apex (merged tris; no extra draw calls).
-    // the storey just below the penthouse is the EXECUTIVE FLOOR (flag on) or
-    // the mansion NATATORIUM (flag off; the pool then rides one lower);
-    // every other floor is a dressed flat (merged tris; no extra draw calls).
-    for (let k = 1; k < STOREYS - 1; k++) {
-      if (k === 1) continue;                               // the hangar's upper storey: the bay is open through it
-      if (EXECF && k === STOREYS - 2) continue;           // the executive suite — dressed below
-      if (k === STOREYS - (EXECF ? 3 : 2)) furnishPoolFloor(b, k * FH);
-      else furnishApartmentFloor(b, k * FH, k);
+    // On phone, defer the Mega-Tower's 48 apartment floors + pool + penthouse
+    // until the player enters/rises in the tower (keeps ground hangar deck,
+    // exterior shell, doors, elevator, and helipad 100% live while saving ~5k meshes at boot).
+    const furnishMegaUpper = function () {
+      furnishPenthouse(b, topY);
+      for (let k = 1; k < STOREYS - 1; k++) {
+        if (k === 1) continue;                               // the hangar's upper storey: the bay is open through it
+        if (EXECF && k === STOREYS - 2) continue;           // the executive suite — dressed below
+        if (k === STOREYS - (EXECF ? 3 : 2)) furnishPoolFloor(b, k * FH);
+        else furnishApartmentFloor(b, k * FH, k);
+      }
+    };
+    if (CBZ.deviceClass === "phone") {
+      queueLazyInterior(b, lot.cx, lot.cz, furnishMegaUpper, { r: 55, minY: 4 });
+    } else {
+      furnishMegaUpper();
     }
     if (EXECF) {
       // exec_office.js (loads after this file; the city builds long after both)
@@ -8705,13 +8861,136 @@
       for (let i = shatteredList.length - 1; i >= 0; i--) if (gone.has(shatteredList[i])) { shatteredList.splice(i, 1); shatteredPanes = Math.max(0, shatteredPanes - 1); }
     },
   });
+  // ---- PHONE LAZY BUILDING INTERIORS + SURFACE/ROOFPLANT MEMORY PASSES ----
+  const _lazyInteriors = [];
+  let _lazyRoot = null;
+  let _lazyTimer = 0;
+  function makeLocalRng(seed) {
+    let s = (seed | 0) || 1337;
+    return function () { s = (s * 1664525 + 1013904223) | 0; return ((s >>> 0) % 100000) / 100000; };
+  }
+  function currentEye(city) {
+    const P = CBZ.player, S = CBZ.slice, cam = CBZ.camera;
+    if (P && P.pos && (P.pos.x || P.pos.z)) return { x: P.pos.x, z: P.pos.z };
+    if (S && S.stream) return { x: S.x || 0, z: S.z || 0 };
+    if (cam && cam.position && (cam.position.x || cam.position.z)) return { x: cam.position.x, z: cam.position.z };
+    return (city && city.center) || { x: 0, z: 0 };
+  }
+  function isFarForPhone(x, z, city, dist) {
+    if (CBZ.deviceClass !== "phone") return false;
+    const e = currentEye(city);
+    const dx = x - e.x, dz = z - e.z;
+    const lim = dist != null ? dist : 85;
+    return dx * dx + dz * dz > lim * lim;
+  }
+  function queueLazyInterior(b, ox, oz, fn, opts) {
+    opts = opts || {};
+    const rec = {
+      b: b, ox: ox, oz: oz, fn: fn, done: false,
+      r: opts.r != null ? opts.r : 45,
+      minY: opts.minY != null ? opts.minY : null,
+      root: _lazyRoot,
+    };
+    if (b) b._ensureInterior = function () {
+      if (rec.done) return;
+      rec.done = true;
+      try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
+      if (b.group) b.group.updateMatrixWorld(true);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    };
+    _lazyInteriors.push(rec);
+    return rec;
+  }
+  CBZ.cityQueueLazyInterior = queueLazyInterior;
+
+  function optimizeCitySurfaces(root) {
+    if (!root || !CBZ.gpuOnlyAttrs) return;
+    for (let i = 0; i < root.children.length; i++) {
+      const o = root.children[i];
+      if (!o || !o.isMesh || !o.geometry) continue;
+      if (o.name === "street-footway" || o.name === "mainland-city-surface") {
+        CBZ.gpuOnlyAttrs(o.geometry, ["normal", "color"]);
+      }
+    }
+  }
+  function dedupRoofPlantPools(root) {
+    if (!root) return;
+    const canon = Object.create(null);
+    for (let i = 0; i < root.children.length; i++) {
+      const o = root.children[i];
+      if (!o || !o.isInstancedMesh || !o.geometry || !o.name || o.name.indexOf("roofplant-") !== 0) continue;
+      const g = o.geometry;
+      if (g._cbzRoofShared) continue;
+      const key = o.name;
+      const first = canon[key];
+      if (!first) {
+        canon[key] = g;
+        g._cbzRoofShared = true;
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color"]);
+      } else if (first !== g && g.attributes && first.attributes &&
+          g.attributes.position && first.attributes.position &&
+          g.attributes.position.count === first.attributes.position.count) {
+        for (const ak in first.attributes) g.attributes[ak] = first.attributes[ak];
+        if (first.index) g.index = first.index;
+        g._cbzRoofShared = true;
+      }
+    }
+  }
+  let _postOptRoot = null;
+  if (CBZ.onUpdate) {
+    CBZ.onUpdate(36.85, function () {
+      const gm = CBZ.game;
+      if (!gm || gm.mode !== "city") return;
+      const A = CBZ.city && CBZ.city.arena;
+      if (!A || !A.root || A.root === _postOptRoot) return;
+      _postOptRoot = A.root;
+      optimizeCitySurfaces(A.root);
+      dedupRoofPlantPools(A.root);
+    });
+    CBZ.onUpdate(38.1, function (dt) {
+      if (!_lazyInteriors.length) return;
+      const gm = CBZ.game;
+      if (!gm || gm.mode !== "city") return;
+      _lazyTimer += dt || 0.016;
+      if (_lazyTimer < 0.15) return;
+      _lazyTimer = 0;
+      const P = CBZ.player, cam = CBZ.camera;
+      const A = CBZ.city && CBZ.city.arena;
+      const curRoot = A && A.root;
+      const px = P && P.pos ? P.pos.x : 1e9, py = P && P.pos ? P.pos.y : 0, pz = P && P.pos ? P.pos.z : 1e9;
+      const cx = cam && cam.position ? cam.position.x : px, cy = cam && cam.position ? cam.position.y : py, cz = cam && cam.position ? cam.position.z : pz;
+      let built = 0;
+      for (let i = _lazyInteriors.length - 1; i >= 0; i--) {
+        const rec = _lazyInteriors[i];
+        if (!rec || rec.done || (rec.root && curRoot && rec.root !== curRoot)) { _lazyInteriors.splice(i, 1); continue; }
+        if (!rec.b || !rec.b.group || !rec.b.group.parent) continue;
+        const r2 = rec.r * rec.r;
+        const dp2 = (px - rec.ox) * (px - rec.ox) + (pz - rec.oz) * (pz - rec.oz);
+        const dc2 = (cx - rec.ox) * (cx - rec.ox) + (cz - rec.oz) * (cz - rec.oz);
+        if (dp2 > r2 && dc2 > r2) continue;
+        if (rec.minY != null && py < rec.minY && cy < rec.minY) continue;
+        rec.done = true;
+        _lazyInteriors.splice(i, 1);
+        try { rec.fn(); } catch (e) { console.error("[lazy interior]", e); }
+        if (rec.b.group) rec.b.group.updateMatrixWorld(true);
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        if (++built >= 2) break;
+      }
+    });
+  }
+
   CBZ.cityBuildings = function (city) {
     const root = city.root, rng = city.rng;
+    _lazyInteriors.length = 0;
+    _lazyRoot = root;
+    _postOptRoot = null;
+    optimizeCitySurfaces(root);
     const C = CBZ.CITY;
     const placed = [], abandonedLots = [], homeLots = [];
     // PROPS_PURPOSE: fresh world → drop every seat/bed/poster anchor from the
     // old one; the furnishing below re-registers them in placement lockstep.
     if (CBZ.propPurposeReset) CBZ.propPurposeReset();
+    indoorCarQueue.length = 0;
 
     // ---- DISTRICT HEIGHT FIELD --------------------------------------------
     // WHY: the skyline should TELL you where the money is — the core towers
@@ -9199,7 +9478,7 @@
         // (city/facades/commercial.js), the trade's colour on its brand wall.
         const shopDress = porticoLive ? false
           : (shop.kind === "bank" || shop.kind === "security") ? ({ style: "stone" })
-          : (driveIn && shopStoreys < 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
+          : (driveIn && shopStoreys <= 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
           : (streetDress(lot, shopStoreys, true) || false);
         const shopOpts = {
           showroom: driveIn,
@@ -9224,7 +9503,8 @@
           // (doorInfo); the station hands back the walk 1.6 m outside the store
           const sd = { x: st.door.x - st.door.nx * 3.2, z: st.door.z - st.door.nz * 3.2, nx: -st.door.nx, nz: -st.door.nz };
           lot.building = { shop, name: shop.name, sign: shop.sign, side, door: sd, vendorSpot: st.vendor,
-            gas: true, station: st.group, fuelStation: true, w: fr - 1.0, d: dp - 1.0 };
+            gas: true, station: st.group, stationRec: st.stationRec, fuelStation: true, w: fr - 1.0, d: dp - 1.0 };
+          if (st.stationRec) st.stationRec.lot = lot;
           placed.push(lot);
           continue;
         }
@@ -9255,7 +9535,10 @@
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
         };
-        furnishShop(b, lot, door);
+        const deferShopInt = isFarForPhone(lot.cx, lot.cz, city, 85);
+        if (!deferShopInt) {
+          furnishShop(b, lot, door);
+        }
         // THE FIT-OUT (city/fitout.js) learns what this ground floor is: the
         // trade, the counter it stands behind, the door you came in by.
         if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
@@ -9269,15 +9552,19 @@
         if (shop.carlot || shop.chop) {
           const dealKind = shop.chop ? "chop" : "carlot";
           // ground floor placed ~ up to 10 cars; continue the catalog upstairs.
-          let carIdx = 10;
-          for (let k = 1; k < shopStoreys; k++) carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx);
+          if (deferShopInt) {
+            queueLazyInterior(b, lot.cx, lot.cz, function () {
+              furnishShop(b, lot, door);
+              let carIdx = 10;
+              for (let k = 1; k < shopStoreys; k++) carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx);
+            }, { r: 45 });
+          } else {
+            let carIdx = 10;
+            for (let k = 1; k < shopStoreys; k++) carIdx += showroomFloor(b, dealKind, door, k * FH, carIdx);
+          }
         } else {
-          // WHAT STANDS OVER A STOREFRONT IS A PROPERTY OF THE TRADE. Every
-          // shop in this game — the bank, City Hall, the hospital — used to get
-          // somebody's LIVING ROOM on every storey above its counter, because
-          // this line was `furnishApartmentFloor` for all of them. The mix table
-          // answers it once: a public counter has its own admin above it, a
-          // storefront has tenants. The apartment dresser is still the fallback.
+          // WHAT STANDS OVER A STOREFRONT IS A PROPERTY OF THE TRADE.
+          const eagerUpperK = [];
           for (let k = 1; k < shopStoreys; k++) {
             // the mixed-use storeys over the old storefront height: flats the
             // fit-out builds when you walk in (no eager interior per storey)
@@ -9285,8 +9572,19 @@
               CBZ.fitoutDeclare(b, k * FH, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k, floors: shopStoreys });
               continue;
             }
-            if (!coherentFloor(b, k * FH, shop.kind, "above"))
+            if (deferShopInt) eagerUpperK.push(k);
+            else if (!coherentFloor(b, k * FH, shop.kind, "above"))
               furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+          }
+          if (deferShopInt) {
+            queueLazyInterior(b, lot.cx, lot.cz, function () {
+              furnishShop(b, lot, door);
+              for (let ui = 0; ui < eagerUpperK.length; ui++) {
+                const k = eagerUpperK[ui];
+                if (!coherentFloor(b, k * FH, shop.kind, "above"))
+                  furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+              }
+            }, { r: 45 });
           }
         }
         // …and somebody watching the door of the trades that need one. The
@@ -9470,73 +9768,60 @@
           standBack(storeys, offOpts);
           offOpts.reach = setback;
           const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side, offOpts);
-          // dress EVERY storey above the lobby with a working office floor and
-          // collect the seat anchors building-wide, then register them ONCE so
-          // city/officejobs.js can seat a payroll of workers (witnesses + cash).
-          const deskAnchors = [];
           const v2 = interiorsV2();
-          // ground-floor LOBBY (the arrival program: one desk facing the door,
-          // a waiting row, planters) for every archetype EXCEPT the empty
-          // shell — an intentionally empty tower gets nothing, that's the point.
-          let reception = null;
-          if (v2 && officeArchetype(b) !== "empty") {
-            const kg = roomKit(b, groundTop(b));
-            const lr = CBZ.interiorProgram("lobby", { x0: kg.xLo, x1: kg.xHi, z0: kg.zLo, z1: kg.zHi, y: groundTop(b) },
-              { b: b, opts: { door: b.localDoor || { x: door.x - b.ox, z: door.z - b.oz, nx: door.nx, nz: door.nz } } });
-            if (lr && lr.anchors && lr.anchors.length) reception = lr.anchors[0];
-          }
-          for (let k = 1; k < storeys; k++) {
-            const fa = furnishOfficeFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
-            if (fa && fa.length) for (let a = 0; a < fa.length; a++) deskAnchors.push(fa[a]);
-          }
-          // INTENTIONALITY STAFFING: a SPARSE, deterministic crew of REAL peds
-          // seated AT their desks via npclife's population layer (attached rigs
-          // at true floor height — they type, they stay put, they die like
-          // anyone). Only the low, meaningful floors (1..3), ≤2 a floor, ≤6 a
-          // building incl. the receptionist; a citywide cap in interiorStaff
-          // keeps the roster honest. One desk, one owner: a staffed desk never
-          // enters the walk-in registry below.
-          if (v2 && (reception || deskAnchors.length) && CBZ.interiorStaff && CBZ.hash01) {
-            const seats = [];
-            if (reception) { reception._staffed = true; seats.push(reception); }
-            const perFloor = {};
-            for (let a = 0; a < deskAnchors.length && seats.length < 6; a++) {
-              const an = deskAnchors[a];
-              if (an.y > FH * 3 + 0.1) break;                    // anchors arrive in floor order
-              const fk = Math.round(an.y / FH);
-              if ((perFloor[fk] | 0) >= 2) continue;             // sparse: ≤2 seated workers a floor
-              if (CBZ.hash01(an.x, an.z, 0x5EA7) >= 0.3) continue;
-              perFloor[fk] = (perFloor[fk] | 0) + 1;
-              an._staffed = true; seats.push(an);
+          const dressOfficeTower = function () {
+            const deskAnchors = [];
+            // ground-floor LOBBY (the arrival program: one desk facing the door,
+            // a waiting row, planters) for every archetype EXCEPT the empty
+            // shell — an intentionally empty tower gets nothing, that's the point.
+            let reception = null;
+            if (v2 && officeArchetype(b) !== "empty") {
+              const kg = roomKit(b, groundTop(b));
+              const lr = CBZ.interiorProgram("lobby", { x0: kg.xLo, x1: kg.xHi, z0: kg.zLo, z1: kg.zHi, y: groundTop(b) },
+                { b: b, opts: { door: b.localDoor || { x: door.x - b.ox, z: door.z - b.oz, nx: door.nx, nz: door.nz } } });
+              if (lr && lr.anchors && lr.anchors.length) reception = lr.anchors[0];
             }
-            if (seats.length) CBZ.interiorStaff("interior:office:" + (lot.i | 0) + ":" + (lot.j | 0), b.group,
-              seats.map(function (s) {
-                const sy = s.y || 0;
-                // ground seats ride the 0.14-top foundation slab; upper floors
-                // ride their own 0.04-top floor covering.
-                const floorLift = sy < 0.1 ? 0.15 : 0.05;
-                return { x: s.lx != null ? s.lx : s.x - b.ox, y: sy + floorLift,
-                         z: s.lz != null ? s.lz : s.z - b.oz, yaw: s.face || 0,
-                         cushionH: s.cushionH, floorBelow: (s.floorBelow || 0) + floorLift };
-              }));
-          }
-          // C2: officejobs.js DEFINES CBZ.cityRegisterOfficeDesks and stores the
-          // anchors; optional-chained so the office still BUILDS if that file is
-          // absent (just no seated workers — never a dead floor either way).
-          // Staffed desks are excluded — the street-side walk-in pipeline
-          // (schedule → claim → sit) keeps every remaining desk exactly as before.
-          const walkIns = [];
-          for (let a = 0; a < deskAnchors.length; a++) if (!deskAnchors[a]._staffed) walkIns.push(deskAnchors[a]);
-          if (walkIns.length) CBZ.cityRegisterOfficeDesks && CBZ.cityRegisterOfficeDesks(lot, walkIns);
-          // A LOBBY WITH A DESK AND NOBODY BEHIND IT IS A STAGE SET. The
-          // receptionist is seated above (npclife); this is the security desk —
-          // one declared job through citystaff, live only when you are close
-          // enough to walk past it. Programmed towers only: an intentionally
-          // empty shell has nothing to guard, which is the point of it.
+            for (let k = 1; k < storeys; k++) {
+              const fa = furnishOfficeFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
+              if (fa && fa.length) for (let a = 0; a < fa.length; a++) deskAnchors.push(fa[a]);
+            }
+            if (v2 && (reception || deskAnchors.length) && CBZ.interiorStaff && CBZ.hash01) {
+              const seats = [];
+              if (reception) { reception._staffed = true; seats.push(reception); }
+              const perFloor = {};
+              for (let a = 0; a < deskAnchors.length && seats.length < 6; a++) {
+                const an = deskAnchors[a];
+                if (an.y > FH * 3 + 0.1) break;                    // anchors arrive in floor order
+                const fk = Math.round(an.y / FH);
+                if ((perFloor[fk] | 0) >= 2) continue;             // sparse: ≤2 seated workers a floor
+                if (CBZ.hash01(an.x, an.z, 0x5EA7) >= 0.3) continue;
+                perFloor[fk] = (perFloor[fk] | 0) + 1;
+                an._staffed = true; seats.push(an);
+              }
+              if (seats.length) CBZ.interiorStaff("interior:office:" + (lot.i | 0) + ":" + (lot.j | 0), b.group,
+                seats.map(function (s) {
+                  const sy = s.y || 0;
+                  const floorLift = sy < 0.1 ? 0.15 : 0.05;
+                  return { x: s.lx != null ? s.lx : s.x - b.ox, y: sy + floorLift,
+                           z: s.lz != null ? s.lz : s.z - b.oz, yaw: s.face || 0,
+                           cushionH: s.cushionH, floorBelow: (s.floorBelow || 0) + floorLift };
+                }));
+            }
+            const walkIns = [];
+            for (let a = 0; a < deskAnchors.length; a++) if (!deskAnchors[a]._staffed) walkIns.push(deskAnchors[a]);
+            if (walkIns.length && CBZ.cityRegisterOfficeDesks) CBZ.cityRegisterOfficeDesks(lot, walkIns);
+            if (lot.building) lot.building.deskCount = walkIns.length;
+            return walkIns.length;
+          };
           if (v2 && officeArchetype(b) !== "empty" && CBZ.CONFIG.INTERIOR_LIFE_V1 !== false)
             declareInteriorGuard(b, "office:" + (lot.i | 0) + ":" + (lot.j | 0), 1);
           lot.kind = "office";
-          lot.building = { ...b, name: "Office Tower", sign: color, side, door: doorPt, office: true, deskCount: walkIns.length };
+          lot.building = { ...b, name: "Office Tower", sign: color, side, door: doorPt, office: true, deskCount: 0 };
+          if (isFarForPhone(lot.cx, lot.cz, city, 85)) {
+            queueLazyInterior(b, lot.cx, lot.cz, dressOfficeTower, { r: 45 });
+          } else {
+            lot.building.deskCount = dressOfficeTower();
+          }
           placed.push(lot);
           continue;
         }
@@ -9601,7 +9886,9 @@
                  : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC });
             const topY2 = (stC - 1) * FH;
             const pool2 = (!houseK && tierC.tier >= 4 && stC >= 3) ? Math.max(1, Math.min(stC - 2, stC - 2)) : -1;
-            if (!houseK) {
+            const hbx = hl ? hl.x : lotRef.cx, hbz = hl ? hl.z : lotRef.cz;
+            const deferRes = isFarForPhone(hbx, hbz, city, 85);
+            if (!houseK && !deferRes) {
               furnishHome(bb, rng, tierC, topY2, lotRef);
               for (let k = 0; k < stC - 1; k++) {
                 if (k === pool2) furnishPoolFloor(bb, k * FH);
@@ -9622,7 +9909,22 @@
             Object.assign(rec, bb, keep);
             rec.deferred = false;
             if (pool2 >= 1) rec.poolY = pool2 * FH;
-            if (houseK) { try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); } }
+            if (deferRes) {
+              const locRng = makeLocalRng(((hbx | 0) * 73856093) ^ ((hbz | 0) * 19349663));
+              queueLazyInterior(bb, hbx, hbz, function () {
+                if (houseK) {
+                  try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); }
+                } else {
+                  furnishHome(bb, locRng, tierC, topY2, lotRef);
+                  for (let k = 0; k < stC - 1; k++) {
+                    if (k === pool2) furnishPoolFloor(bb, k * FH);
+                    else furnishApartmentFloor(bb, k * FH, (lotRef.i | 0) * 5 + (lotRef.j | 0) * 3 + k);
+                  }
+                }
+              }, { r: 45 });
+            } else if (houseK) {
+              try { houseK.furnish(rec, lotRef); } catch (e) { console.warn("[house]", e); }
+            }
           });
           homeLots.push(lot);
           placed.push(lot);
@@ -9631,20 +9933,24 @@
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side,
           { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
-        // the Zillow tour / safehouse elevator actually lands. The tier
-        // furnishing goes THERE (the old pass dressed y≈0, so arriving "home"
-        // meant a bare plate). Every storey under it gets the generic
-        // apartment dresser so the stair climb passes lived-in rooms.
+        // the Zillow tour / safehouse elevator actually lands.
         const topY = (storeys - 1) * FH;
-        furnishHome(b, rng, tierDef, topY, lot);
-        // MANSION-tier homes (tier>=4, 3+ storeys) get a dedicated indoor POOL
-        // floor just below the top home floor — the owner's explicit ask. Clamped
-        // to a real interior storey (never ground or top); every other storey is a
-        // dressed flat. poolStorey ∈ [1, storeys-2] by construction.
         const poolStorey = (tierDef.tier >= 4 && storeys >= 3) ? Math.max(1, Math.min(storeys - 2, storeys - 2)) : -1;   // ∈ [1, storeys-2]
-        for (let k = 0; k < storeys - 1; k++) {
-          if (k === poolStorey) furnishPoolFloor(b, k * FH);
-          else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
+        if (isFarForPhone(lot.cx, lot.cz, city, 85)) {
+          const locRng = makeLocalRng(((lot.cx | 0) * 73856093) ^ ((lot.cz | 0) * 19349663));
+          queueLazyInterior(b, lot.cx, lot.cz, function () {
+            furnishHome(b, locRng, tierDef, topY, lot);
+            for (let k = 0; k < storeys - 1; k++) {
+              if (k === poolStorey) furnishPoolFloor(b, k * FH);
+              else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
+            }
+          }, { r: 45 });
+        } else {
+          furnishHome(b, rng, tierDef, topY, lot);
+          for (let k = 0; k < storeys - 1; k++) {
+            if (k === poolStorey) furnishPoolFloor(b, k * FH);
+            else furnishApartmentFloor(b, k * FH, (lot.i | 0) * 5 + (lot.j | 0) * 3 + k);
+          }
         }
         resFacade(b, side, w, d, b.wallColor != null ? b.wallColor : color, lot);   // residential exterior dressing (b.wallColor = the FINAL shell colour: a brick walk-up's stoop must match its brick, not the discarded tower palette entry)
         lot.kind = "tower";
@@ -9795,29 +10101,77 @@
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
     return lum > 0.55 ? "#15181d" : "#ffffff";
   }
-  // PAINTED FACADE SIGN: the shop name baked onto a panel texture (bright, with
-  // a dark drop-shadow so it reads from across the street), tinted for contrast
-  // against the sign colour. Cached per name|color so repeated names are free.
+  // PAINTED FACADE SIGN: bold, high-contrast backlit signboard readable from
+  // across the avenue day and night. Dark rich slate/charcoal backing with
+  // bright trade-accent frame & glowing bold lettering so signs never wash out.
   const signTexCache = new Map();
-  function signFaceTex(name, signHex) {
-    const key = name + "|" + signHex;
+  function hexCss6(n) { return "#" + ("000000" + ((n | 0) & 0xffffff).toString(16)).slice(-6); }
+  function signFaceTex(name, signHex, opts) {
+    opts = opts || {};
+    const compact = !!opts.compact;
+    const key = name + "|" + signHex + "|" + (compact ? "b" : "f");
     let t = signTexCache.get(key); if (t) return t;
-    // LETTERS ONLY, on a transparent 6:1 ground: the painted fascia behind
-    // is the sign board, so the name reads as lettering applied to it (and,
-    // drawn unlit, as lit letters after dark) instead of a second panel
-    // stuck on the first.
-    // painted the first frame a sign is drawn, canvas given back after the
-    // upload (core/texfree.js): a street of signs nobody has seen costs nothing
+    const W = compact ? 512 : 1024, H = compact ? 256 : 192;
+    const phoneHalf = CBZ.deviceClass === "phone";
+    const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
+    const accent = hexCss6(signHex != null ? signHex : 0xffd166);
+    const label = String(name || "").toUpperCase();
     const paint = function (x) {
-      x.clearRect(0, 0, 768, 128);
-      let fs = 78; x.textAlign = "center"; x.textBaseline = "middle";
-      // a sign-maker's face (a heavy grotesque), not the game's rounded UI font
-      do { x.font = "800 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; } while (x.measureText(name).width > 720 && fs > 22);
-      x.fillStyle = "rgba(0,0,0,0.45)"; x.fillText(name, 386, 68);     // shadow
-      x.fillStyle = readableText(signHex); x.fillText(name, 384, 64);  // face text
+      x.save();
+      if (phoneHalf) x.scale(0.5, 0.5);
+      // Rich dark sign cabinet background so text ALWAYS has razor-sharp contrast
+      const gr = x.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, "#171c26");
+      gr.addColorStop(1, "#0d1017");
+      x.fillStyle = gr;
+      x.fillRect(0, 0, W, H);
+      // Bold trade-colour top/bottom accent bars & crisp inset border
+      x.fillStyle = accent;
+      x.fillRect(0, 0, W, compact ? 16 : 14);
+      x.fillRect(0, H - (compact ? 16 : 14), W, compact ? 16 : 14);
+      x.strokeStyle = accent;
+      x.lineWidth = compact ? 8 : 6;
+      x.strokeRect(10, 10, W - 20, H - 20);
+      x.textAlign = "center"; x.textBaseline = "middle";
+      if (compact) {
+        // Two-line wrap for projecting sidewalk blade signs
+        const words = label.split(/\s+/);
+        let l1 = label, l2 = "";
+        if (words.length >= 2 && label.length > 9) {
+          const mid = Math.ceil(words.length / 2);
+          l1 = words.slice(0, mid).join(" ");
+          l2 = words.slice(mid).join(" ");
+        }
+        const fit = function (str, startFs) {
+          let fs = startFs;
+          do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
+          while (x.measureText(str).width > W - 56 && fs > 24);
+        };
+        if (l2) {
+          fit(l1, 70);
+          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H * 0.36 + 3);
+          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H * 0.36);
+          fit(l2, 62);
+          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l2, W / 2 + 3, H * 0.68 + 3);
+          x.fillStyle = accent; x.fillText(l2, W / 2, H * 0.68);
+        } else {
+          fit(l1, 84);
+          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H / 2 + 3);
+          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H / 2);
+        }
+      } else {
+        let fs = 108;
+        do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
+        while (x.measureText(label).width > W - 80 && fs > 30);
+        // Subtle glow halo + crisp white uppercase lettering
+        x.fillStyle = "rgba(0,0,0,0.7)"; x.fillText(label, W / 2 + 4, H / 2 + 6);
+        x.fillStyle = "#ffffff"; x.fillText(label, W / 2, H / 2 + 2);
+      }
+      x.restore();
     };
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(768, 128, paint, { name: "shop-sign" });
-    else { const c = document.createElement("canvas"); c.width = 768; c.height = 128; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); }
+    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: compact ? "shop-blade" : "shop-sign" });
+    else { const c = document.createElement("canvas"); c.width = dw; c.height = dh; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
+    t.anisotropy = 4;
     signTexCache.set(key, t); return t;
   }
 
@@ -9827,16 +10181,18 @@
   function awningMat(hex, along) {
     const key = hex + (along ? "a" : "b");
     let m = awnMatCache.get(key); if (m) return m;
-    const c = document.createElement("canvas"); c.width = c.height = 128;
-    const x = c.getContext("2d");
     const base = "#" + ("000000" + shadeHex(hex, 0.85).toString(16)).slice(-6);
-    for (let i = 0; i < 8; i++) {
-      x.fillStyle = (i & 1) ? "#ece6d8" : base;
-      if (along) x.fillRect(0, i * 16, 128, 16); else x.fillRect(i * 16, 0, 16, 128);
-    }
-    x.fillStyle = "rgba(0,0,0,0.06)";                         // canvas weave
-    for (let i = 0; i < 128; i += 2) { x.fillRect(i, 0, 1, 128); x.fillRect(0, i, 128, 1); }
-    const t = new THREE.CanvasTexture(c);
+    const paintAwn = function (x) {
+      for (let i = 0; i < 8; i++) {
+        x.fillStyle = (i & 1) ? "#ece6d8" : base;
+        if (along) x.fillRect(0, i * 16, 128, 16); else x.fillRect(i * 16, 0, 16, 128);
+      }
+      x.fillStyle = "rgba(0,0,0,0.06)";                         // canvas weave
+      for (let i = 0; i < 128; i += 2) { x.fillRect(i, 0, 1, 128); x.fillRect(0, i, 128, 1); }
+    };
+    let t;
+    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(128, 128, paintAwn, { name: "shop-awning" });
+    else { const c = document.createElement("canvas"); c.width = c.height = 128; paintAwn(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.colorSpace = THREE.SRGBColorSpace;
     // 8 stripes per texture across a 4 m awning -> two repeats = 25 cm stripes
@@ -9890,8 +10246,8 @@
     // awning: over the glazing, never deeper than the parcel in front of it
     // rail at 2.5 + shallow pitch + 15 cm valance: valance lip clears ~2.1 m
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
-    const AD = Math.max(0.6, Math.min(1.1, reach - 0.2)), PITCH = 0.2;
-    const railY = 2.5, drop = Math.sin(PITCH) * AD;
+    const AD = Math.max(0.6, Math.min(1.05, reach - 0.2)), PITCH = 0.18;
+    const railY = 2.42, drop = Math.sin(PITCH) * AD;
     if (!driveIn) {                                             // a drive-in bay has no awning over it
       const AW = runW - 0.2;
       const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2;
@@ -9899,11 +10255,11 @@
       awn.position.set(di.x + onx * cOff, cY, di.z + onz * cOff);
       awn.rotation[along ? "z" : "x"] = along ? PITCH * di.nx : -PITCH * di.nz;   // street edge dips
       b.group.add(awn);
-      const vOff = Math.cos(PITCH) * AD, vY = railY - drop - 0.075;
-      const val = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW, 0.15, 0.018)), mat(shadeHex(awnCol, 0.78)));
+      const vOff = Math.cos(PITCH) * AD, vY = railY - drop - 0.07;
+      const val = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW, 0.14, 0.018)), mat(shadeHex(awnCol, 0.78)));
       val.position.set(di.x + onx * vOff, vY, di.z + onz * vOff);
       b.group.add(val);
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW + 0.1, 0.07, 0.08)), mat(0x2b2e33));
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW + 0.1, 0.06, 0.08)), mat(0x2b2e33));
       rail.position.set(di.x + onx * 0.04, railY, di.z + onz * 0.04);
       b.group.add(rail);
     }
@@ -9913,33 +10269,70 @@
     // generic fascia below would be a second sign under the first.
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = Math.max(0.3, KS.h - 0.12), ksW = Math.min(KS.w, ksH * 6);
-      const ks = new THREE.Mesh(new THREE.PlaneGeometry(ksW, ksH), new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), transparent: true }));
-      ks.position.set(di.x + onx * (KS.proj + 0.02), KS.y, di.z + onz * (KS.proj + 0.02));
+      const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
+      const ksMat = new THREE.MeshBasicMaterial({
+        map: signFaceTex(name, color),
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      });
+      const ks = new THREE.Mesh(new THREE.PlaneGeometry(ksW, ksH), ksMat);
+      ks.position.set(di.x + onx * (KS.proj + 0.045), KS.y, di.z + onz * (KS.proj + 0.045));
       if (along) ks.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
       else if (di.nz > 0) ks.rotation.y = Math.PI;
-      ks.renderOrder = 2; b.group.add(ks);
+      ks.renderOrder = 2; ks.userData.shopSign = true; b.group.add(ks);
       return;
     }
-    // FASCIA: one painted board the width of the shopfront, a dark cap and
-    // sill rail framing it, the name centred (never stretched across 20 m).
-    const fasY0 = 2.56, fasY1 = 3.12, fasH = fasY1 - fasY0, fasC = (fasY0 + fasY1) / 2;
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW, fasH, 0.16)), mat(color));
-    fascia.position.set(di.x + onx * 0.1, fasC, di.z + onz * 0.1);
+    // FASCIA: bold illuminated signboard sitting cleanly below the 3.20 m
+    // ground-floor belt course/cornice and proud of all pilasters/door headers.
+    const fasY0 = 2.48, fasY1 = 3.16, fasH = fasY1 - fasY0, fasC = (fasY0 + fasY1) / 2;
+    const fasDepth = 0.42;
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW, fasH, fasDepth)), mat(shadeHex(color, 0.72)));
+    fascia.position.set(di.x + onx * (fasDepth / 2), fasC, di.z + onz * (fasDepth / 2));
     b.group.add(fascia);
-    for (const ry of [fasY0 - 0.03, fasY1 + 0.03]) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW + 0.08, 0.06, 0.22)), mat(0x2b2e33));
-      cap.position.set(di.x + onx * 0.11, ry, di.z + onz * 0.11);
+    for (const ry of [fasY0 - 0.035, fasY1 + 0.035]) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW + 0.1, 0.07, fasDepth + 0.08)), mat(0x20242b));
+      cap.position.set(di.x + onx * (fasDepth / 2 + 0.02), ry, di.z + onz * (fasDepth / 2 + 0.02));
       b.group.add(cap);
     }
-    // the name, painted on the fascia's street face (6:1 canvas, drawn at 6:1)
-    const plH = fasH - 0.16, plW = Math.min(runW - 0.4, plH * 6);
-    const nameMat = new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), transparent: true });
+    // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
+    const plH = fasH - 0.06, plW = Math.min(runW - 0.24, Math.max(4.6, plH * 5.8));
+    const nameMat = new THREE.MeshBasicMaterial({
+      map: signFaceTex(name, color),
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * 0.185, fasC, di.z + onz * 0.185);
+    plate.position.set(di.x + onx * (fasDepth + 0.03), fasC, di.z + onz * (fasDepth + 0.03));
     if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
     else if (di.nz > 0) plate.rotation.y = Math.PI;
-    plate.renderOrder = 2; b.group.add(plate);
+    plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
+
+    // PROJECTING DOUBLE-SIDED BLADE SIGN (readable looking down the sidewalk!)
+    if (runW >= 5.0 && reach >= 0.85) {
+      const tx = along ? 0 : 1, tz = along ? 1 : 0;
+      const bOff = Math.min(runW * 0.42, facade * 0.42);
+      const bOut = fasDepth + 0.62;
+      const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
+      const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
+      // Steel mounting bracket back to the fascia
+      const brk = new THREE.Mesh(new THREE.BoxGeometry(...fx(0.06, 0.08, 0.64)), mat(0x20242b));
+      brk.position.set(di.x + onx * (fasDepth + 0.31) + tx * bOff, fasC, di.z + onz * (fasDepth + 0.31) + tz * bOff);
+      b.group.add(brk);
+      const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
+      cab.position.set(bx, fasC, bz);
+      b.group.add(cab);
+      const bMat = new THREE.MeshBasicMaterial({
+        map: signFaceTex(name, color, { compact: true }),
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      });
+      const bGeo = new THREE.PlaneGeometry(bladeW, bladeH);
+      for (const s of [-1, 1]) {
+        const bf = new THREE.Mesh(bGeo, bMat);
+        bf.position.set(bx + tx * s * (bladeT / 2 + 0.012), fasC, bz + tz * s * (bladeT / 2 + 0.012));
+        // Face perpendicular to the building wall (along the sidewalk!)
+        bf.rotation.y = along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2);
+        bf.userData.shopSign = true;
+        b.group.add(bf);
+      }
+    }
     // (DISPLAY WINDOWS REMOVED: two raw glass boxes used to sit flush in the
     // wall here, their street faces EXACTLY coplanar with the facade — the
     // z-fighting panels the player filmed. makeBuilding already glazes the

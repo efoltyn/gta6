@@ -325,19 +325,63 @@
   Acc.prototype.empty = function () { return !this.p.length; };
   Acc.prototype.mesh = function (mat) {
     if (!this.p.length) return null;
+    const pSrc = this.p, nSrc = this.n, cSrc = this.c;
+    const secSrc = this.sec, laneSrc = this.lane;
+    const hasSec = !!secSrc;
+    const nv = (pSrc.length / 3) | 0;
+    // Deduplicate identical vertices into an indexed Uint16 (or Uint32 if >65535)
+    // mesh with Int8 normalized normals and Uint8 normalized colors.
+    const idxArr = new Uint32Array(nv);
+    const vmap = new Map();
+    const uP = [], uN = [], uC = [];
+    const uSec = hasSec ? [] : null, uLane = hasSec ? [] : null;
+    let unique = 0;
+    for (let i = 0; i < nv; i++) {
+      const i3 = i * 3;
+      const x = pSrc[i3], y = pSrc[i3 + 1], z = pSrc[i3 + 2];
+      const nx = Math.max(-127, Math.min(127, Math.round(nSrc[i3] * 127)));
+      const ny = Math.max(-127, Math.min(127, Math.round(nSrc[i3 + 1] * 127)));
+      const nz = Math.max(-127, Math.min(127, Math.round(nSrc[i3 + 2] * 127)));
+      const r = Math.max(0, Math.min(255, Math.round(cSrc[i3] * 255)));
+      const gg = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 1] * 255)));
+      const b = Math.max(0, Math.min(255, Math.round(cSrc[i3 + 2] * 255)));
+      let key = Math.round(x * 200) + "," + Math.round(y * 200) + "," + Math.round(z * 200) +
+        "|" + nx + "," + ny + "," + nz + "|" + r + "," + gg + "," + b;
+      let s0 = 0, s1 = 0, s2 = 0, s3 = 0, l0 = 0, l1 = 0, l2 = 0, l3 = 0;
+      if (hasSec) {
+        const i4 = i * 4;
+        s0 = secSrc[i4]; s1 = secSrc[i4 + 1]; s2 = secSrc[i4 + 2]; s3 = secSrc[i4 + 3];
+        l0 = laneSrc[i4]; l1 = laneSrc[i4 + 1]; l2 = laneSrc[i4 + 2]; l3 = laneSrc[i4 + 3];
+        key += "|" + Math.round(s0 * 100) + "," + Math.round(s1 * 100) + "," + Math.round(s2 * 100) + "," + Math.round(s3 * 100) +
+          "|" + Math.round(l0 * 100) + "," + Math.round(l1 * 100) + "," + Math.round(l2 * 10) + "," + Math.round(l3 * 100);
+      }
+      let id = vmap.get(key);
+      if (id === undefined) {
+        id = unique++;
+        vmap.set(key, id);
+        uP.push(x, y, z);
+        uN.push(nx, ny, nz);
+        uC.push(r, gg, b);
+        if (hasSec) { uSec.push(s0, s1, s2, s3); uLane.push(l0, l1, l2, l3); }
+      }
+      idxArr[i] = id;
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
-    if (this.sec) {
-      g.setAttribute("aSec", new THREE.Float32BufferAttribute(this.sec, 4));
-      g.setAttribute("aLane", new THREE.Float32BufferAttribute(this.lane, 4));
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(uP), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(uN), 3, true));
+    g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uC), 3, true));
+    g.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
+    if (hasSec) {
+      const secArr = new Float32Array(uSec);
+      const laneArr = new Float32Array(uLane);
+      g.setAttribute("aSec", new THREE.BufferAttribute(secArr, 4));
+      g.setAttribute("aLane", new THREE.BufferAttribute(laneArr, 4));
       // CBZ.asphaltDetail's lane contract (world/materials.js): (u, e, w) =
       // median-relative signed lateral, metres to the deck edge, lane-effect
       // weight (only the standard 3.6 m x3 cross-section it is compiled for)
-      const n = this.sec.length / 4, al = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const lat = this.sec[i * 4], med = this.lane[i * 4], lw = this.lane[i * 4 + 1], nl = this.lane[i * 4 + 2], hf = this.lane[i * 4 + 3];
+      const al = new Float32Array(unique * 3);
+      for (let i = 0; i < unique; i++) {
+        const lat = secArr[i * 4], med = laneArr[i * 4], lw = laneArr[i * 4 + 1], nl = laneArr[i * 4 + 2], hf = laneArr[i * 4 + 3];
         const a = Math.abs(lat);
         al[i * 3] = (lat < 0 ? -1 : 1) * Math.max(0, a - med);
         al[i * 3 + 1] = Math.max(0, (hf || a) - a);
@@ -346,6 +390,9 @@
       g.setAttribute("asphaltLane", new THREE.BufferAttribute(al, 3));
     }
     g.computeBoundingSphere();
+    if (CBZ.gpuOnlyAttrs) {
+      CBZ.gpuOnlyAttrs(g, hasSec ? ["normal", "color", "aSec", "aLane", "asphaltLane"] : ["normal", "color"]);
+    }
     // the plain-number arrays are copied into the attributes above: drop them
     // (a highway record's closures keep its chunk accumulators reachable, and
     // these JS arrays were 113 MB of live heap across the continent)
@@ -1089,7 +1136,7 @@
       if (CBZ.colliders) for (let i = 0; i < cols.length; i += 2) CBZ.colliders.push(cols[i]);
     }
     const SL = !!(CBZ.slice && CBZ.sliceAt && CBZ.sliceKeepsRect && city && city.root &&
-      (!S.heightAt || S.heightAt !== CBZ.terrainHeight));
+      (CBZ.isMobileDevice || !S.heightAt || S.heightAt !== CBZ.terrainHeight));
     if (!SL) {
       // the whole city (or a relief-following road, whose ground oracle is only
       // final for the build it is drawn in): every chunk now, as always
@@ -1255,27 +1302,33 @@
     }
     const towers = [towerAt(towerT), towerAt(span - towerT)];
 
-    // ---- two A-frame towers straddling the deck (one leg each side + a
-    //      crossbeam near the top, like a real suspension tower silhouette) ----
+    // ---- two tapered steel suspension towers straddling the deck (concrete
+    //      pier footings, multi-tier portal struts, diagonal X-bracing, crown
+    //      piers, and rounded cable saddles) ----
+    const pierMat = new THREE.MeshStandardMaterial({ color: 0x9fa3a8, roughness: 0.9, metalness: 0.05 });
     towers.forEach((tw) => {
       const tg = new THREE.Group();
       tg.position.set(tw.x, tw.y, tw.z);
       const yaw = Math.atan2(dx, dz);
       tg.rotation.y = yaw;
       const legH = towerY - tw.y;
-      const legGeo = new THREE.BoxGeometry(LEG_R * 2, legH, LEG_R * 2);
+      const legGeo = new THREE.CylinderGeometry(LEG_R * 0.78, LEG_R * 1.18, legH, 8);
+      const footGeo = new THREE.BoxGeometry(LEG_R * 2.8, 3.6, LEG_R * 3.0);
+      const saddleGeo = new THREE.CylinderGeometry(LEG_R * 0.95, LEG_R * 0.95, LEG_R * 2.2, 12);
+      saddleGeo.rotateZ(Math.PI / 2);
       for (const s of [-1, 1]) {
+        const foot = new THREE.Mesh(footGeo, pierMat);
+        foot.position.set(s * railOff, 1.8, 0);
+        foot.castShadow = true;
+        tg.add(foot);
         const leg = new THREE.Mesh(legGeo, towerMat);
         leg.position.set(s * railOff, legH / 2, 0);
         leg.castShadow = true;
         tg.add(leg);
-        // SOLIDITY: the one piece of this bridge a body can actually reach.
-        // The group is yawed by atan2(dx,dz), so local +X maps to world
-        // (dz, -dx) — take the leg's world centre through THAT, never by
-        // re-typing an offset (the utility_lines wire bug). The AABB is the
-        // yawed square's own extent, so it is honest at any bearing, and it
-        // is FULL HEIGHT because the leg is a 26 m column: nothing on this
-        // bridge should be able to pass through it at any altitude.
+        // rounded cable saddle atop each leg
+        const saddle = new THREE.Mesh(saddleGeo, towerMat);
+        saddle.position.set(s * railOff, legH + 0.55, 0);
+        tg.add(saddle);
         const lx = tw.x + s * railOff * dz, lz = tw.z - s * railOff * dx;
         const ext = LEG_R * (Math.abs(dz) + Math.abs(dx));
         if (CBZ.colliders) CBZ.colliders.push({
@@ -1283,12 +1336,28 @@
           ref: leg, noCam: true,
         });
       }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(railOff * 2 + 1.1, 1.0, 1.0), towerMat);
-      beam.position.set(0, legH - 3.0, 0);
-      tg.add(beam);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(railOff * 2 + 1.4, 0.8, 1.4), towerMat);
-      cap.position.set(0, legH + 0.4, 0);
-      tg.add(cap);
+      // Portal crossbeams (above deck clearance + upper strut + crown tie)
+      const spanW = railOff * 2;
+      for (const fy of [0.46, 0.74, 0.95]) {
+        const y = legH * fy;
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(spanW + 0.8, fy > 0.9 ? 1.1 : 0.75, 0.9), towerMat);
+        beam.position.set(0, y, 0);
+        tg.add(beam);
+      }
+      // Diagonal X-bracing between portal tiers
+      const bayH = legH * 0.28;
+      const diagLen = Math.hypot(spanW * 0.92, bayH);
+      const diagAng = Math.atan2(bayH, spanW * 0.92);
+      const diagGeo = new THREE.BoxGeometry(diagLen, 0.36, 0.36);
+      for (const baseF of [0.46, 0.74]) {
+        const midY = legH * (baseF + 0.11);
+        for (const sg of [-1, 1]) {
+          const br = new THREE.Mesh(diagGeo, towerMat);
+          br.position.set(0, midY, 0);
+          br.rotation.z = sg * diagAng;
+          tg.add(br);
+        }
+      }
       group.add(tg);
     });
 
@@ -1371,14 +1440,19 @@
     if (!cv || !cv.getContext || !cv.getContext("2d")) return null;   // (only the capability probe)
     cv.width = 1; cv.height = 1;
     const specs = [];
+    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
+    const dw = phone ? 512 : ATLAS_W, dh = phone ? 512 : ATLAS_H;
     const paintAll = function (g) {
+      g.save();
+      if (phone) g.scale(dw / ATLAS_W, dh / ATLAS_H);
       g.fillStyle = "#1f6b3a"; g.fillRect(0, 0, ATLAS_W, ATLAS_H);
       for (let i = 0; i < specs.length; i++) if (specs[i]) paintPanel(g, i, specs[i]);
+      g.restore();
     };
     let tex;
-    if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(ATLAS_W, ATLAS_H, paintAll);
+    if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(dw, dh, paintAll, { name: "hwy-signs" });
     else {
-      cv.width = ATLAS_W; cv.height = ATLAS_H;
+      cv.width = dw; cv.height = dh;
       tex = new THREE.CanvasTexture(cv);
       if (CBZ.texKeep) CBZ.texKeep(tex);
     }
@@ -1412,14 +1486,23 @@
   // panel content: { routes:[n...], dir:"NORTH", arrow: radians (0 = up), exit: "5" }
   function drawPanel(spec) {
     const A = atlas();
-    if (!A || _slot >= 10) return null;
-    const i = _slot++, sx = (i % 2) * SLOT_W, sy = Math.floor(i / 2) * SLOT_H;
+    if (!A) return null;
+    const key = JSON.stringify(spec || {});
+    A.byKey = A.byKey || {};
+    if (A.byKey[key]) return A.byKey[key];
+    const maxSlots = Math.floor(ATLAS_W / SLOT_W) * Math.floor(ATLAS_H / SLOT_H);
+    if (_slot >= maxSlots) return null;
+    const cols = Math.max(1, Math.floor(ATLAS_W / SLOT_W));
+    const i = _slot++, sx = (i % cols) * SLOT_W, sy = Math.floor(i / cols) * SLOT_H;
     A.specs[i] = spec;
     A.paint();
-    return { u0: sx / ATLAS_W, u1: (sx + SLOT_W) / ATLAS_W, v0: 1 - (sy + SLOT_H) / ATLAS_H, v1: 1 - sy / ATLAS_H };
+    const uv = { u0: sx / ATLAS_W, u1: (sx + SLOT_W) / ATLAS_W, v0: 1 - (sy + SLOT_H) / ATLAS_H, v1: 1 - sy / ATLAS_H };
+    A.byKey[key] = uv;
+    return uv;
   }
   function paintPanel(g, i, spec) {
-    const sx = (i % 2) * SLOT_W, sy = Math.floor(i / 2) * SLOT_H;
+    const cols = Math.max(1, Math.floor(ATLAS_W / SLOT_W));
+    const sx = (i % cols) * SLOT_W, sy = Math.floor(i / cols) * SLOT_H;
     if (spec.chevron) {
       g.fillStyle = "#e8b81a"; g.fillRect(sx, sy, SLOT_W, SLOT_H);
       g.fillStyle = "#111";
@@ -1431,12 +1514,20 @@
     } else {
       g.fillStyle = "#1f6b3a"; g.fillRect(sx, sy, SLOT_W, SLOT_H);
       g.strokeStyle = "#ffffff"; g.lineWidth = 6; g.strokeRect(sx + 8, sy + 8, SLOT_W - 16, SLOT_H - 16);
-      let x = sx + 70;
+      let x = sx + 64;
       const routes = spec.routes || [];
-      for (const r of routes) { shield(g, x, sy + 88, 92, r); x += 104; }
-      g.fillStyle = "#ffffff"; g.font = "bold 50px Arial, Helvetica, sans-serif"; g.textAlign = "left"; g.textBaseline = "middle";
-      if (spec.dir) g.fillText(spec.dir, x - 16, sy + 84);
-      if (spec.arrow != null) arrow(g, sx + SLOT_W - 70, sy + 110, 110, spec.arrow);
+      const shieldSize = routes.length > 1 ? 82 : 92;
+      const shieldStep = routes.length > 1 ? 92 : 104;
+      for (const r of routes) { shield(g, x, sy + 88, shieldSize, r); x += shieldStep; }
+      g.fillStyle = "#ffffff"; g.textAlign = "left"; g.textBaseline = "middle";
+      if (spec.dir) {
+        const textX = x - 12;
+        const maxDirW = (sx + SLOT_W - (spec.arrow != null ? 124 : 24)) - textX;
+        let fs = 50;
+        do { g.font = "bold " + fs + "px Arial, Helvetica, sans-serif"; fs -= 3; } while (g.measureText(spec.dir).width > maxDirW && fs > 24);
+        g.fillText(spec.dir, textX, sy + 84);
+      }
+      if (spec.arrow != null) arrow(g, sx + SLOT_W - 64, sy + 110, 102, spec.arrow);
       if (spec.exit) {
         g.fillStyle = "#ffffff"; g.font = "bold 34px Arial, Helvetica, sans-serif"; g.textAlign = "left";
         g.fillText("EXIT " + spec.exit, sx + 30, sy + 170);
@@ -1493,11 +1584,12 @@
       A.box(cx - fx * 0.05, o.y0 + H + 0.4, cz - fz * 0.05, rx, rz, pw / 2, Math.max(2.4, ph) / 2, 0.03, DARK);   // panel back
     }
   };
-  // a chevron/object marker on a post, facing (fx,fz)
+  // a chevron/object marker on a post, facing (fx,fz), with solid backing board
   CBZ.highwayChevronSign = function (x, y0, z, fx, fz) {
-    const A = gantryAcc();
-    A.box(x, y0 + 1.0, z, fx, fz, 0.05, 1.0, 0.05, col(0x8d949b));
-    signQuad(drawPanel({ chevron: true }), x + fx * 0.06, y0 + 2.1, z + fz * 0.06, fx, fz, 1.9, 0.76);
+    const A = gantryAcc(), rx = fz, rz = -fx;
+    A.box(x, y0 + 1.05, z, fx, fz, 0.05, 1.05, 0.05, col(0x8d949b));
+    A.box(x + fx * 0.03, y0 + 2.1, z + fz * 0.03, rx, rz, 0.96, 0.39, 0.025, col(0x4c5258));
+    signQuad(drawPanel({ chevron: true }), x + fx * 0.08, y0 + 2.1, z + fz * 0.08, fx, fz, 1.9, 0.76);
   };
 
   // ============================================================
@@ -1582,10 +1674,15 @@
       }
       if (root && _signAcc && _signAcc.p.length && _atlas) {
         const g = new THREE.BufferGeometry();
+        const nv = (_signAcc.p.length / 3) | 0;
+        const qn = new Int8Array(_signAcc.n.length);
+        for (let i = 0; i < qn.length; i++) { const q = Math.round(_signAcc.n[i] * 127); qn[i] = q < -127 ? -127 : q > 127 ? 127 : q; }
         g.setAttribute("position", new THREE.Float32BufferAttribute(_signAcc.p, 3));
-        g.setAttribute("normal", new THREE.Float32BufferAttribute(_signAcc.n, 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
         g.setAttribute("uv", new THREE.Float32BufferAttribute(_signAcc.uv, 2));
         g.computeBoundingSphere();
+        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal"]);
+        _signAcc = null;
         const m = new THREE.Mesh(g, _atlas.mat);
         m.matrixAutoUpdate = false; m.updateMatrix(); m.userData.hwy = true;
         root.add(m);
@@ -1605,8 +1702,19 @@
     }
     if (!best) return;
     const R = best.rec, a = R.at(best.w.s0 + 1), b = R.at(best.w.s1 - 1);
-    buildSuspensionDressing(R.group, [{ x: a.x, z: a.z }, { x: b.x, z: b.z }], R.half * 2, R.deckY,
-      function (x, z) { return R.spec.heightAt ? R.spec.heightAt(x, z) + R.deckY : R.deckY; });
+    const buildBridge = function () {
+      buildSuspensionDressing(R.group, [{ x: a.x, z: a.z }, { x: b.x, z: b.z }], R.half * 2, R.deckY,
+        function (x, z) { return R.spec.heightAt ? R.spec.heightAt(x, z) + R.deckY : R.deckY; });
+    };
+    if (CBZ.isMobileDevice && CBZ.slice && CBZ.sliceAt) {
+      const pad = 40;
+      CBZ.sliceAt({
+        minX: Math.min(a.x, b.x) - pad, maxX: Math.max(a.x, b.x) + pad,
+        minZ: Math.min(a.z, b.z) - pad, maxZ: Math.max(a.z, b.z) + pad,
+      }, buildBridge, { name: "highway landmark-bridge" });
+      return;
+    }
+    buildBridge();
   }
 
   /* Gantries at the causeway mouths that leave the downtown grid: over the

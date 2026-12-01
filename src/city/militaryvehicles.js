@@ -617,14 +617,9 @@
     // the abandoned hull becomes a solid obstacle again wherever it now rests
     // (a no-op for a strapped one — see restoreParkedCollider)
     if (rec) restoreParkedCollider(rec);
-    // ...AND EVERYTHING COMES BACK OUT. `taken` normally stays true forever so
-    // an abandoned hull cannot be re-boarded as free scenery, which is right on
-    // an apron and catastrophic in a hold: it would mean the tank you flew
-    // across the map can never be driven off the aeroplane again. A load you
-    // strapped down yourself is not scenery, so it stays yours to take back.
-    if (held && rec) rec.taken = false;
-    // a machine its world parks for you to use again (The Isles' motor pool)
-    if (rec && rec.reboard) rec.taken = false;
+    // Every armor hull stays re-boardable after you step out (whether parked on
+    // the street, strapped inside a cargo hold, or stored in an owned hangar/garage).
+    if (rec && !rec.destroyed) rec.taken = false;
     if (_restoreChar && CBZ.playerChar && CBZ.playerChar.group && P) {
       CBZ.playerChar.group.visible = !P.dead;
       if (P) CBZ.playerChar.group.position.copy(P.pos);
@@ -1273,5 +1268,123 @@
   // cargo plane's, the semi's trailer when that wave lands — can strap any of
   // its machines down. No per-vehicle registration, no trigger volumes, no
   // state of our own. Feature-detected; without the file this line is inert.
+  // ============================================================
+  //  CANONICAL SPAWNER FOR OWNED / STORED MILITARY UNITS & CIVIL AIRCRAFT
+  //  Used by storage.js (restoring tanks, APCs, jets, bombers, airliners,
+  //  and helicopters inside owned hangars/garages) AND Carvana (delivering
+  //  purchased heavy hardware or aircraft cleanly to the player or hangar).
+  // ============================================================
+  function kindForUnit(id, def) {
+    if (!def) return "tank";
+    if (def.drive === "rotor") return "heli";
+    if (def.domain === "air") return "plane";
+    const arm = (def.stats && def.stats.armour) || {};
+    if ((arm.front || 0) > 250 || /abrams|tank/i.test(id)) return "tank";
+    return "ground";
+  }
+  function makeUnitRec(made, x, z, heading, opts) {
+    opts = opts || {};
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    if (!made || !made.group || !root) return null;
+    const grp = made.group, rotY = heading || 0;
+    const gy = opts.y != null ? opts.y : floorY(x, z, 0.5);
+    grp.position.set(x, gy, z);
+    grp.rotation.set(0, rotY, 0);
+    if (made.veh) made.veh.h = made.veh.yaw = made.veh.heading = rotY;
+    grp.userData.dynamic = true;
+    root.add(grp);
+    const kind = kindForUnit(made.unitId, made.def);
+    const bw = made.colliderW || made.footW || 3, bl = made.colliderL || made.footL || 5;
+    const sideways = Math.abs(Math.sin(rotY)) > 0.5;
+    const hx = (sideways ? bl : bw) * 0.5, hz = (sideways ? bw : bl) * 0.5;
+    let solid = null;
+    if (made.unitId !== "a400m" && CBZ.colliders) {
+      solid = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: gy, y1: gy + (made.height || 3), ref: null, veh: grp };
+      if (CBZ.colliderAdd) CBZ.colliderAdd(solid);
+      else { CBZ.colliders.push(solid); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    }
+    grp.userData.milKind = kind;
+    grp.userData.milName = opts.name || made.name || made.unitId;
+    if (made.aircraftDims) grp.userData.aircraftDims = made.aircraftDims;
+    const rec = {
+      group: grp, pos: grp.position, heading: rotY,
+      kind: kind, model: { name: opts.name || made.name || made.unitId },
+      unitId: made.unitId, unit: made,
+      collider: solid, colliderW: made.colliderW || null, colliderL: made.colliderL || null,
+      modelYawOffset: 0, groundOffset: 0,
+      aircraftDims: made.aircraftDims || null,
+      footW: made.footW || 3, footL: made.footL || 5,
+      taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot,
+    };
+    if (made.unitId === "ah64_apache") rec.attackHeli = true;
+    if (made.unitId === "a400m") { rec.cargoLifter = true; rec.airClass = "airliner"; rec.armed = false; }
+    registerVehicle(rec);
+    if (opts.onReady) { try { opts.onReady(rec); } catch (e) {} }
+    return rec;
+  }
+  CBZ.citySpawnMilitaryUnit = function (unitId, x, z, heading, opts) {
+    opts = opts || {};
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+    if (!root) return null;
+    // Civil aircraft branch (airframes.js / debugBuildAircraft)
+    if (opts.civilAirframe) {
+      const type = opts.civilAirframe;
+      const gy = opts.y != null ? opts.y : floorY(x, z, 0.5);
+      let grp = null, isHeli = false, yawOff = 0, name = opts.name || "Aircraft";
+      if (type === "heli" || type === "vip") {
+        isHeli = true;
+        const AB = CBZ.debugBuildAircraft;
+        if (AB) {
+          try { grp = (type === "vip" && AB.vip) ? AB.vip({ name: name }) : (AB.heli ? AB.heli() : null); } catch (e) { grp = null; }
+        }
+        if (!grp && CBZ.airframes && CBZ.airframes.build) {
+          try { grp = CBZ.airframes.build("heli", { variant: type === "vip" ? "vip" : "civil" }); } catch (e) { grp = null; }
+        }
+      } else if (CBZ.airframes && CBZ.airframes.build) {
+        yawOff = -Math.PI / 2;
+        try { grp = CBZ.airframes.build(type, { noseX: true }); } catch (e) { grp = null; }
+      }
+      if (!grp) return null;
+      const belly = isHeli ? ((grp.userData && +grp.userData.belly) || 1.2) : 0;
+      grp.position.set(x, gy + belly, z);
+      grp.rotation.set(0, (heading || 0) + yawOff, 0);
+      grp.userData.dynamic = true;
+      grp.userData.milKind = isHeli ? "heli" : "plane";
+      grp.userData.milName = name;
+      root.add(grp);
+      const dims = grp.userData.aircraftDims || null;
+      const rec = {
+        group: grp, pos: grp.position, heading: heading || 0,
+        kind: isHeli ? "heli" : "plane", model: { name: name },
+        civilian: true, airframeType: type,
+        flightKind: isHeli ? "heli" : (type === "narrowbody" || type === "widebody" ? "airliner" : "privatejet"),
+        modelYawOffset: yawOff, groundOffset: belly,
+        aircraftDims: dims,
+        footW: dims ? dims.length : (isHeli ? 3.6 : 12),
+        footL: dims ? dims.span : (isHeli ? 11.5 : 12),
+        taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot,
+      };
+      registerVehicle(rec);
+      if (opts.onReady) { try { opts.onReady(rec); } catch (e) {} }
+      return rec;
+    }
+    const M = CBZ.milModels;
+    if (!M) return null;
+    if (M.has && M.has(unitId)) {
+      let made = null;
+      try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1 }); } catch (e) { made = null; }
+      return makeUnitRec(made, x, z, heading, opts);
+    }
+    if (M.load) {
+      M.load([unitId]).then(function () {
+        if (!M.has || !M.has(unitId)) return;
+        let made = null;
+        try { made = M.build(unitId, { seed: Math.abs(Math.round(x * 7 + z * 13)) || 1 }); } catch (e) { made = null; }
+        makeUnitRec(made, x, z, heading, opts);
+      }).catch(function () {});
+    }
+    return null;
+  };
+
   if (CBZ.vehicleHoldWatch) CBZ.vehicleHoldWatch(function () { return props; });
 })();

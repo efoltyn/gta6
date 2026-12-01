@@ -208,7 +208,7 @@
   }
   function wheel(parent, x, z, r, width, out) {
     const wd = width == null ? 0.3 : width;
-    if (!wheelMat) { wheelMat = new THREE.MeshLambertMaterial({ vertexColors: true }); wheelMat._shared = true; }
+    if (!wheelMat) { wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.18 }); wheelMat._shared = true; }
     const w = geoMesh(parent, wheelGeom(r, wd), wheelMat, x, r, z, { rz: Math.PI / 2, noCast: true });
     w.userData.playerWheel = true;      // spins when the PLAYER drives it too
     if (out) out.push(w);
@@ -471,40 +471,31 @@
   }
 
   function buildFollowMe() {
-    // Checkered, yellow, beacon on the roof, "FOLLOW ME" board. The checker is
-    // the repo's own checkerTex so it costs one small canvas, not a texture
-    // pipeline; it degrades to flat yellow when that helper is absent.
-    const g = new THREE.Group();
-    const wheels = [];
-    const body = vmat("paint", 0xf2c010);
-    const dark = cmat(0x1a1c20);
-    let check = cmat(0xf2c010);
-    if (CBZ.checkerTex) {
-      try {
-        const tex = CBZ.checkerTex("#f2c010", "#1a1c20", 6);
-        tex.repeat.set(3, 1);
-        check = new THREE.MeshLambertMaterial({ map: tex });
-        check._shared = true;
-      } catch (e) { check = cmat(0xf2c010); }
+    // Use the lofted playercars.js SUV visual in high-vis airport yellow with
+    // a roof lightbar + chequered FOLLOW ME board instead of the legacy taperBox van.
+    if (CBZ.cityBuildPlayerCarVisual) {
+      const grp = CBZ.cityBuildPlayerCarVisual({ body: "suv", color: 0xf2c010 });
+      const wheels = [];
+      grp.traverse(function (o) {
+        if (o && o.userData && o.userData.playerWheel) wheels.push(o);
+      });
+      const dark = cmat(0x1a1c20);
+      let check = cmat(0xf2c010);
+      if (CBZ.checkerTex) {
+        try {
+          const tex = CBZ.checkerTex("#f2c010", "#1a1c20", 6);
+          tex.repeat.set(3, 1);
+          check = new THREE.MeshLambertMaterial({ map: tex });
+          check._shared = true;
+        } catch (e) { check = cmat(0xf2c010); }
+      }
+      bx(grp, 1.18, 0.09, 0.30, 0, 1.88, -0.15, dark, { noCast: true });
+      bx(grp, 1.08, 0.30, 0.07, 0, 2.06, -0.15, check, { noCast: true });
+      const bm = beaconLamp(grp, 0.36, 1.94, -0.15, 0xffb648, 0.28, 0.14);
+      return { grp: grp, wheels: wheels, beacon: bm, dims: { width: 1.95, length: 4.5, height: 2.2, wheelbase: 2.75 } };
     }
-    geoMesh(g, taperBox(1.82, 0.62, 4.10, { nz: 0.88, tz: 0.92, top: 0.86 }), body, 0, 0.74, 0);
-    // A REAL FOLLOW-ME IS A HIGH-ROOF OPS VAN, not a saloon — and it has to be,
-    // because a 0.56 m greenhouse cannot hold a driver. Roof 1.92 over a cabin
-    // floor of 0.62 gives 1.30 of head room; the board and beacon ride up with
-    // it, which is exactly where a rooftop FOLLOW ME board belongs.
-    bx(g, 1.54, 0.92, 1.74, 0, 1.46, -0.18, body);                    // greenhouse
-    bx(g, 1.42, 0.42, 0.08, 0, 1.44, 0.70, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 1.42, 0.42, 0.08, 0, 1.44, -1.06, vmat("glass", 0x1d3a4a), { noCast: true });
-    for (const s of [-1, 1]) bx(g, 0.08, 0.40, 1.50, s * 0.78, 1.44, -0.18, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 0.50, 0.44, 0.46, -0.34, 0.83, -0.05, dark);                 // driver's seat
-    for (const s of [-1, 1]) bx(g, 0.04, 0.30, 3.10, s * 0.93, 0.72, -0.10, check, { noCast: true });   // checker flanks
-    bx(g, 1.10, 0.34, 0.08, 0, 2.14, -0.18, check, { noCast: true });  // roof board
-    bx(g, 1.18, 0.10, 0.34, 0, 1.96, -0.18, dark, { noCast: true });   // board mount / light bar base
-    bx(g, 0.44, 0.16, 0.20, -0.34, 1.98, -0.18, mat(0xffb648, { emissive: 0xffb648, ei: 0.9 }), { noCast: true });
-    const bm = beaconLamp(g, 0.34, 1.98, -0.18, 0xffb648, 0.30, 0.16);
-    bx(g, 1.60, 0.16, 0.10, 0, 0.62, 2.06, dark, { noCast: true });    // bumper
-    for (const s of [-1, 1]) for (const z of [1.28, -1.30]) wheel(g, s * 0.80, z, 0.33, 0.26, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 1.9, length: 4.2, height: 2.2, wheelbase: 2.6 } });
+    const g = new THREE.Group();
+    return { grp: g, wheels: [], beacon: null, dims: { width: 1.95, length: 4.5, height: 2.2, wheelbase: 2.75 } };
   }
 
   // THE BODIES ARE PUBLIC: island_airport.js's scripted pushback uses the
@@ -553,35 +544,18 @@
   }
 
   function buildCrashTender() {
-    // ARFF crash tender, 6x6: a wide low cab with a raked windscreen and a
-    // roof monitor, a water/foam body with roller-shutter lockers down both
-    // flanks, a bumper turret, big off-road wheels. 12 m, 3.0 m, 3.6 m.
+    // Use the high-craft PBR fire engine from city/emergencykit.js instead of
+    // the legacy 30-line BoxGeometry crash tender.
+    if (CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck) {
+      const grp = CBZ.carStyleBuilders.firetruck();
+      const wheels = [];
+      grp.traverse(function (o) {
+        if (o && o.userData && o.userData.playerWheel) wheels.push(o);
+      });
+      return { grp: grp, wheels: wheels, beacon: null, dims: { width: 2.5, length: 9.0, height: 3.1, wheelbase: 4.9 } };
+    }
     const g = new THREE.Group();
-    const wheels = [];
-    const red = vmat("paint", 0xc0241c);
-    const white = cmat(0xeceeef);
-    const dark = cmat(0x24272b);
-    const steel = vmat("chrome", 0xc8ccd2);
-    bx(g, 2.6, 0.5, 11.2, 0, 0.95, -0.2, cmat(0x2a2d31));              // chassis
-    geoMesh(g, taperBox(2.95, 1.9, 2.6, { nz: 0.86, top: 0.9 }), red, 0, 2.1, 4.2);   // cab
-    bx(g, 2.7, 0.9, 0.1, 0, 2.55, 5.45, vmat("glass", 0x1d3a4a), { noCast: true });   // windscreen
-    for (const s of [-1, 1]) bx(g, 0.1, 0.8, 1.6, s * 1.46, 2.5, 4.2, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 0.5, 0.45, 0.46, -0.6, 1.9, 4.0, dark);                      // driver's seat
-    // the body: tank + lockers with shutters
-    bx(g, 2.95, 2.4, 7.4, 0, 2.3, -1.9, red);
-    for (const s of [-1, 1]) for (let k = 0; k < 4; k++) bx(g, 0.05, 1.5, 1.6, s * 1.49, 2.05, 0.9 - k * 1.8, cmat(0xb8bcc0), { noCast: true });
-    bx(g, 3.0, 0.22, 11.3, 0, 1.55, -0.2, white, { noCast: true });   // the white band
-    bx(g, 2.6, 0.12, 7.0, 0, 3.56, -1.9, steel, { noCast: true });   // roof walkway
-    // roof monitor on the cab and the bumper turret
-    geoMesh(g, cylGeom(0.28, 0.3, 10), steel, 0, 3.2, 4.0);
-    bx(g, 0.18, 0.18, 1.6, 0, 3.42, 4.6, steel);
-    bx(g, 0.14, 0.14, 1.0, 0, 1.0, 6.1, steel);
-    bx(g, 2.9, 0.3, 0.2, 0, 0.8, 5.55, dark);                          // bumper
-    // light bar
-    bx(g, 1.8, 0.12, 0.3, 0, 3.08, 5.0, dark, { noCast: true });
-    const bm = beaconLamp(g, 0, 3.2, 5.0, 0xff2a1a, 0.5, 0.14);
-    for (const s of [-1, 1]) for (const z of [3.9, -1.6, -3.4]) wheel(g, s * 1.2, z, 0.65, 0.5, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 3.0, length: 12.0, height: 3.6, wheelbase: 7.3 } });
+    return { grp: g, wheels: [], beacon: null, dims: { width: 2.5, length: 9.0, height: 3.1, wheelbase: 4.9 } };
   }
 
   // THE BODIES ARE PUBLIC

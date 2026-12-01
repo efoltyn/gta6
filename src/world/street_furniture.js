@@ -447,22 +447,12 @@
   };
 
   // =====================================================================
-  //  THE PASS
+  //  THE PASS (regulatory street signs ALWAYS run; clutter waits on DETAIL_WORLD_V1)
   // =====================================================================
   DK.register(20, "street-furniture", function (city, DK) {
     if (CBZ.CONFIG.DETAIL_STREET_FURNITURE === false) return;
+    const fullFurniture = !!(CBZ.CONFIG && CBZ.CONFIG.DETAIL_WORLD_V1);
     const root = city.root;
-    // What this pass no longer does: the site BARRIER (a work zone with no
-    // work), the pallet stacks and the crate-on-a-crate at back walls are all
-    // gone (2026-09-27 de-slop). Dumpster and bollard declare their collider
-    // and half-width to CBZ.alleyOk through DK.free, so at most ONE solid can
-    // stand in any 14 m of alley and only where it leaves a 2.4 m run. The
-    // flat grain (litter, weeds, drains) opts OUT: a stain is not a prop and
-    // must not spend an alley's budget.
-    // Seat everything on the DRAWN street surface: the landmass floor
-    // (DK.groundY) is 0 across the city, but the footway is a raised slab
-    // (city.street.heightAt: road, gutter, kerb, footway). Posts, bollards
-    // and drains read the higher of the two, so no base is ever buried.
     const street = city.street;
     function gY(x, z) {
       const g0 = DK.groundY(x, z);
@@ -473,53 +463,41 @@
 
     // Regulatory signs are never thinned by the quality tier: a STOP sign that
     // vanishes on an iPad is a rule the player cannot see. (cls "solid" keeps
-    // every instance; each is still one draw.) The faces sample only their own
-    // plate pixels, so the alphaTest never actually cuts anything: it is there
-    // because DK.sheet makes a mapped sheet OPAQUE (depth-writing) only when
-    // one is given, and a sign must sort like the solid plate it is.
+    // every instance; each is still one draw.)
     const posts = DK.batch("sign-post", signPostProto(), { cls: "solid", cast: false });
     const faces = DK.sheet("sign-face", { cls: "solid", map: signAtlas(), alphaTest: 0.45, unlit: false });
-    const bollards = DK.batch("bollard", bollardProto(), { cls: "solid", cast: true });
-    const drains = DK.batch("storm-drain", drainProto(), { cls: "fine", cast: false });
-    const dumps = DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true });
-    const bags = DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false });
-    const bikes = DK.batch("bike", bikeProto(), { cls: "decor", cast: false });
-    const litter = DK.batch("litter", litterProto(), { cls: "fine", cast: false });
-    const weeds = DK.batch("weeds", weedProto(), { cls: "fine", cast: false });
+    const bollards = fullFurniture ? DK.batch("bollard", bollardProto(), { cls: "solid", cast: true }) : null;
+    const drains = fullFurniture ? DK.batch("storm-drain", drainProto(), { cls: "fine", cast: false }) : null;
+    const dumps = fullFurniture ? DK.batch("dumpster", dumpsterProto(), { cls: "solid", cast: true }) : null;
+    const bags = fullFurniture ? DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false }) : null;
+    const bikes = fullFurniture ? DK.batch("bike", bikeProto(), { cls: "decor", cast: false }) : null;
+    const litter = fullFurniture ? DK.batch("litter", litterProto(), { cls: "fine", cast: false }) : null;
+    const weeds = fullFurniture ? DK.batch("weeds", weedProto(), { cls: "fine", cast: false }) : null;
 
     // ---- sign helpers ----------------------------------------------------
-    // One post instance + a front face and a matching BACK face, so walking
-    // behind a sign shows a blank grey plate instead of mirrored lettering.
-    // Faces sample exactly their plate's pixels (faceUV), so the quad IS the
-    // plate: no cutout margin, no halo.
     function post(x, z, nx, nz, postH) {
       const y = gY(x, z);
       posts.add(x, y, z, { sy: (postH || 3.0) / 3.0, ry: Math.atan2(-nx, -nz) });
-      // SOLID: a 3 m galvanised post on a kerb is not pass-through.
       DK.solid(x, z, 0.12, 0.12, null);
       DK.claim(x, z);
       return y;
     }
     function sign(x, z, nx, nz, cellFront, cellBack, w, h, mountY, postH) {
       const y = post(x, z, nx, nz, postH);
-      faces.quadWall(x + nx * 0.04, y + mountY, z + nz * 0.04, w, h, nx, nz, 0xffffff, faceUV(cellFront));
-      faces.quadWall(x - nx * 0.04, y + mountY, z - nz * 0.04, w, h, -nx, -nz, 0xffffff, faceUV(cellBack));
+      faces.quadWall(x + nx * 0.045, y + mountY, z + nz * 0.045, w, h, nx, nz, 0xffffff, faceUV(cellFront));
+      faces.quadWall(x - nx * 0.045, y + mountY, z - nz * 0.045, w, h, -nx, -nz, 0xffffff, faceUV(cellBack));
     }
-    // a regular polygon face (the STOP octagon is REAL eight-sided geometry,
-    // not a textured square), UV-mapped onto the same polygon in the atlas.
-    // Tangent/winding follow Sheet.quadWall: texture-left on the viewer's left,
-    // triangle normal = (nx, 0, nz).
+    // Regular polygon face (STOP octagon): viewer's right = (nz, -nx),
+    // CCW order (centre, v0, v1) faces outward (nx, 0, nz) without mirroring.
     function polyFace(cx, cy, cz, R, sides, rot, nx, nz, cellI, rPx) {
-      const tx = -nz, tz = nx;
+      const tx = nz, tz = -nx;
       const col = cellI % GRID, row = (cellI / GRID) | 0;
       const uc = (col * CELL + CELL / 2) / ATLAS_PX, vc = 1 - (row * CELL + CELL / 2) / ATLAS_PX;
       const ru = (rPx - 0.5) / ATLAS_PX;
       const P = [], Nn = [], U = [];
       for (let k = 0; k < sides; k++) {
         const a0 = rot + k * Math.PI * 2 / sides, a1 = rot + (k + 1) * Math.PI * 2 / sides;
-        // (centre, v1, v0): with angles increasing counter-clockwise in the
-        // (tangent, up) plane this order faces (nx, 0, nz)
-        const vx = [0, Math.cos(a1), Math.cos(a0)], vy = [0, Math.sin(a1), Math.sin(a0)];
+        const vx = [0, Math.cos(a0), Math.cos(a1)], vy = [0, Math.sin(a0), Math.sin(a1)];
         for (let q = 0; q < 3; q++) {
           P.push(cx + tx * vx[q] * R, cy + vy[q] * R, cz + tz * vx[q] * R);
           Nn.push(nx, 0, nz);
@@ -644,7 +622,9 @@
         // +dir traffic (lanes on the + side) enters at u0; -dir at u1
         for (let s = -1; s <= 1; s += 2) {
           const u = s > 0 ? u0 + gap * 0.35 : u1 - gap * 0.35;
-          const lat = s * (half + 0.6);
+          // Right-hand side of travel in keep-right coordinates (+Z travels on -X kerb; +X travels on +Z kerb).
+          const latSide = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(r.vertical, s) : (r.vertical ? -s : s);
+          const lat = latSide * (half + 0.6);
           const x = r.vertical ? r.x + lat : u, z = r.vertical ? u : r.z + lat;
           const nx = r.vertical ? 0 : -s, nz = r.vertical ? -s : 0;
           if (!DK.free(x, z, { doorR: 3.0, ring: 1 })) continue;
@@ -677,14 +657,14 @@
         return true;
       }
       // (b) kerb-inlet storm drain — sits ON the kerb line, flush, no collider
-      if (h > 0.90 && drainN < DRAIN_MAX) {
+      if (drains && h > 0.90 && drainN < DRAIN_MAX) {
         const gx = p.x - p.nx * 0.95, gz = p.z - p.nz * 0.95;   // back at the gutter
         drains.add(gx, gY(gx, gz), gz, { ry: Math.atan2(-p.nx, -p.nz) });
         drainN++;
         return true;
       }
       // (c) bollard — guards a shopfront or a plaza corner
-      if (h > 0.60 && h < 0.66 && bollN < BOLL_MAX) {
+      if (bollards && h > 0.60 && h < 0.66 && bollN < BOLL_MAX) {
         const bx = p.x + p.nx * 0.5, bz = p.z + p.nz * 0.5;
         if (!DK.free(bx, bz, { doorR: 2.6, ring: 1, alley: { solid: true, r: 0.18 } })) return false;
         // Bollards come in threes on real pavements.
@@ -699,7 +679,7 @@
         return true;
       }
       // (d) a bike leaning/chained against the property line
-      if (h > 0.44 && h < 0.485 && bikeN < BIKE_MAX) {
+      if (bikes && h > 0.44 && h < 0.485 && bikeN < BIKE_MAX) {
         const bx = p.x + p.nx * 0.75, bz = p.z + p.nz * 0.75;
         if (!DK.free(bx, bz, { doorR: 3.0, ring: 1 })) return false;
         // yaw only: the kit composes Euler XYZ, so an extra roll here would be
@@ -724,7 +704,7 @@
     // nothing where the player rarely looks straight on.
     let dumpN = 0, bagN = 0;
     const DUMP_MAX = DK.count(55), BAG_MAX = DK.count(110);
-    DK.eachBuilding(city, function (bi) {
+    if (fullFurniture) DK.eachBuilding(city, function (bi) {
       const facesOf = DK.buildingFaces(bi);
       // rank faces: never the door face, prefer the one facing away from any road
       const cands = [];
@@ -782,7 +762,7 @@
     // cheaper way to make a kerb stop reading as an extruded rectangle.
     let litN = 0, weedN = 0;
     const LIT_MAX = DK.count(320), WEED_MAX = DK.count(560);
-    DK.eachKerb(city, 3.1, 0x4451, function (p) {
+    if (fullFurniture) DK.eachKerb(city, 3.1, 0x4451, function (p) {
       const h = p.h;
       let did = false;
       // litter collects IN the gutter, against the kerb face
@@ -811,7 +791,7 @@
     }, { band: 1.0, free: { doorR: 1.6, ring: 0, props: false, alley: false } });
 
     // weeds also creep up the base of every building wall
-    DK.eachBuilding(city, function (bi) {
+    if (fullFurniture) DK.eachBuilding(city, function (bi) {
       if (weedN >= WEED_MAX) return;
       const fs = DK.buildingFaces(bi);
       for (let f = 0; f < fs.length; f++) {
@@ -836,14 +816,14 @@
     // ---- build (order is cosmetic; each is one draw) --------------------
     posts.build(root);
     faces.build(root);
-    bollards.build(root);
-    drains.build(root);
-    dumps.build(root);
-    bags.build(root);
-    bikes.build(root);
-    litter.build(root);
-    weeds.build(root);
+    if (bollards) bollards.build(root);
+    if (drains) drains.build(root);
+    if (dumps) dumps.build(root);
+    if (bags) bags.build(root);
+    if (bikes) bikes.build(root);
+    if (litter) litter.build(root);
+    if (weeds) weeds.build(root);
     // hand the census to city/props.js's ratchet (CBZ.propPurgeAudit)
     if (CBZ.propPurgeCensus) CBZ.propPurgeCensus({ alleyRemoved: cutN, alleySolids: dumpN + bollN });
-  });
+  }, { always: true });
 })();

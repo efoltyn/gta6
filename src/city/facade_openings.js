@@ -516,75 +516,73 @@
     return out;
     function numberAt() {
       if (o.number == null || !E.number) return;
-      // on the other side of the door from the lantern, at eye height; a shop
-      // (glass both sides of its door) carries it on the head over the door
-      const nt = o.numberOver ? t : t - (W / 2 + 0.36) * (o.lampSide || 1);
-      const ny = o.numberOver ? top + 0.22 : Math.min(top - 0.1, yb + 1.85);
-      const c = FO.at(f, nt, ny, 0.015, 0, 0, 0);
-      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.15);
+      // On the other side of the door from the lantern at eye height; on shops
+      // mount beside the door jamb on a clear pier or just below the fascia so
+      // it never gets buried behind the awning rail or fascia board.
+      const nt = o.numberOver ? t - (W / 2 + 0.34) * (o.lampSide || 1) : t - (W / 2 + 0.38) * (o.lampSide || 1);
+      const ny = o.numberOver ? Math.min(top - 0.14, yb + 1.92) : Math.min(top - 0.1, yb + 1.85);
+      // Stand proud of facade cladding (SKIN 0.05..0.12) and trim so digits never clip inside.
+      const c = FO.at(f, nt, ny, 0.12, 0, 0, 0);
+      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18);
       out.push("number");
     }
   };
 
   /* ---- HOUSE NUMBERS -------------------------------------------------------------
-     Brass digits standing 15 mm off the wall beside the door. One tiny shared
-     atlas (ten digits on a 320x40 canvas, freed after upload), every digit an
-     instance of one quad in a pool per 320 m cell: a handful of draw calls for
-     every number in the city. The digit's cell in the atlas rides an instance
-     attribute. A host passes its group (for the identity host the pool hangs
-     on), the WORLD position of the number's centre, the outward normal, the
-     text and the digit height. */
-  let numPending = [], numAtlas = null, numMat = null, numGeo = null;
+     Crisp brass digits on a dark plaque standing proud of facade cladding.
+     Baked directly into one merged BufferGeometry per 320 m cell with real
+     per-digit UVs (no onBeforeCompile vUv shader hack — works identically in
+     Three r187 WebGL and WebGPU, 1 draw call per cell). */
+  let numPending = [], numAtlas = null, numMat = null;
   const numPools = [];
   function numberAtlas() {
     if (numAtlas || typeof document === "undefined" || !window.THREE) return numAtlas;
-    const c = document.createElement("canvas"); c.width = 320; c.height = 40;
+    const c = document.createElement("canvas"); c.width = 640; c.height = 80;
     const x = c.getContext("2d");
     if (!x) return null;
-    x.clearRect(0, 0, 320, 40);
-    x.fillStyle = "#c9a45a"; x.strokeStyle = "#5a4320"; x.lineWidth = 2;
-    x.font = "bold 34px Georgia, 'Times New Roman', serif";
+    x.fillStyle = "#161a20"; x.fillRect(0, 0, 640, 80);
+    x.strokeStyle = "#d4af5a"; x.lineWidth = 3;
+    x.strokeRect(2, 2, 636, 76);
+    x.fillStyle = "#f4dc96"; x.strokeStyle = "#3a280c"; x.lineWidth = 3;
+    x.font = "900 58px Georgia, 'Times New Roman', serif";
     x.textAlign = "center"; x.textBaseline = "middle";
-    for (let i = 0; i < 10; i++) { x.strokeText(String(i), i * 32 + 16, 21); x.fillText(String(i), i * 32 + 16, 21); }
+    for (let i = 0; i < 10; i++) {
+      x.strokeText(String(i), i * 64 + 32, 42);
+      x.fillText(String(i), i * 64 + 32, 42);
+    }
     const T = window.THREE;
     numAtlas = new T.CanvasTexture(c);
     if (T.SRGBColorSpace != null) numAtlas.colorSpace = T.SRGBColorSpace;
-    numAtlas.anisotropy = 2;
-    // the pixels are on the GPU after the first upload: drop the canvas
-    numAtlas.onUpdate = function () { try { numAtlas.image = { width: 320, height: 40 }; } catch (e) {} };
+    numAtlas.anisotropy = 4;
     return numAtlas;
   }
   function numberMaterial() {
     if (numMat) return numMat;
     const T = window.THREE;
-    numMat = new T.MeshLambertMaterial({ map: numberAtlas(), transparent: true, alphaTest: 0.35, depthWrite: true });
-    numMat.onBeforeCompile = function (sh) {
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute float aDigit;")
-        .replace("#include <uv_vertex>", "#include <uv_vertex>\n#ifdef USE_UV\n vUv.x = (vUv.x + aDigit) / 10.0;\n#endif");
-    };
-    numMat.customProgramCacheKey = function () { return "cbz-house-number"; };
+    numMat = new T.MeshLambertMaterial({
+      map: numberAtlas(), emissive: 0xffe4a0, emissiveMap: numberAtlas(), emissiveIntensity: 0.22,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
     numMat._shared = true;
     return numMat;
   }
   CBZ.facadeNumber = function (group, wx, wy, wz, nrm, text, h) {
     text = String(text).replace(/[^0-9]/g, "").slice(0, 4);
     if (!text.length) return;
-    h = h || 0.15;
-    const dw = h * 0.62, n = text.length;
+    h = h || 0.18;
+    const dw = h * 0.68, n = text.length;
     const nx = nrm.x || 0, nz = nrm.z != null ? nrm.z : 0;
-    // tangent: the reader's right when facing the wall
-    const tx = -nz, tz = nx;
+    // Viewer's RIGHT when facing the wall (up x n = (nz, 0, -nx))
+    const tx = nz, tz = -nx;
     for (let i = 0; i < n; i++) {
-      const off = (i - (n - 1) / 2) * dw * 0.92;
-      numPending.push({ x: wx + tx * off, y: wy, z: wz + tz * off, nx: nx, nz: nz, w: dw, h: h, dg: +text[i], _grp: group });
+      const off = (i - (n - 1) / 2) * dw * 0.96;
+      numPending.push({ x: wx + tx * off, y: wy, z: wz + tz * off, nx: nx, nz: nz, tx: tx, tz: tz, w: dw, h: h, dg: +text[i], _grp: group });
     }
   };
   CBZ.facadeNumbersFlush = function () {
     if (!numPending.length || !window.THREE) return;
     const T = window.THREE;
     const batch = numPending; numPending = [];
-    if (!numGeo) { numGeo = new T.PlaneGeometry(1, 1); }
     const mat = numberMaterial();
     let root = null;
     for (const r of batch) { if (r._grp) { root = CBZ.poolIdentityHost ? CBZ.poolIdentityHost(r._grp) : r._grp.parent; if (root) break; } }
@@ -592,33 +590,50 @@
     if (!root) return;
     const SECT = 320, cells = new Map();
     for (const r of batch) { const k = Math.floor(r.x / SECT) + "," + Math.floor(r.z / SECT); let a = cells.get(k); if (!a) { a = []; cells.set(k, a); } a.push(r); }
-    const m4 = new T.Matrix4(), q = new T.Quaternion(), p = new T.Vector3(), sc = new T.Vector3(), az = new T.Vector3(0, 0, 1), nv = new T.Vector3();
     cells.forEach(function (recs) {
-      const g = numGeo.clone();
-      const dig = new Float32Array(recs.length);
+      const n = recs.length;
+      const pos = new Float32Array(n * 18);
+      const nrm = new Float32Array(n * 18);
+      const uv = new Float32Array(n * 12);
       let nx0 = 1e9, nx1 = -1e9, ny0 = 1e9, ny1 = -1e9, nz0 = 1e9, nz1 = -1e9;
-      for (const r of recs) { nx0 = Math.min(nx0, r.x); nx1 = Math.max(nx1, r.x); ny0 = Math.min(ny0, r.y); ny1 = Math.max(ny1, r.y); nz0 = Math.min(nz0, r.z); nz1 = Math.max(nz1, r.z); }
-      g.boundingSphere = new T.Sphere(new T.Vector3((nx0 + nx1) / 2, (ny0 + ny1) / 2, (nz0 + nz1) / 2), Math.hypot(nx1 - nx0, ny1 - ny0, nz1 - nz0) / 2 + 1);
-      const im = new T.InstancedMesh(g, mat, recs.length);
-      for (let i = 0; i < recs.length; i++) {
-        const r = recs[i];
-        nv.set(r.nx, 0, r.nz).normalize();
-        q.setFromUnitVectors(az, nv);
-        m4.compose(p.set(r.x, r.y, r.z), q, sc.set(r.w, r.h, 1));
-        im.setMatrixAt(i, m4);
-        dig[i] = r.dg;
+      for (let i = 0; i < n; i++) {
+        const r = recs[i], hw = r.w * 0.5, hh = r.h * 0.5;
+        const tx = r.tx != null ? r.tx : r.nz, tz = r.tz != null ? r.tz : -r.nx;
+        const x0 = r.x - tx * hw, z0 = r.z - tz * hw;
+        const x1 = r.x + tx * hw, z1 = r.z + tz * hw;
+        const y0 = r.y - hh, y1 = r.y + hh;
+        nx0 = Math.min(nx0, x0, x1); nx1 = Math.max(nx1, x0, x1);
+        ny0 = Math.min(ny0, y0); ny1 = Math.max(ny1, y1);
+        nz0 = Math.min(nz0, z0, z1); nz1 = Math.max(nz1, z0, z1);
+        const u0 = (r.dg + 0.03) / 10, u1 = (r.dg + 0.97) / 10;
+        const p = i * 18, u = i * 12;
+        // CCW outward quad: BL, BR, TR / BL, TR, TL
+        pos[p] = x0; pos[p + 1] = y0; pos[p + 2] = z0;
+        pos[p + 3] = x1; pos[p + 4] = y0; pos[p + 5] = z1;
+        pos[p + 6] = x1; pos[p + 7] = y1; pos[p + 8] = z1;
+        pos[p + 9] = x0; pos[p + 10] = y0; pos[p + 11] = z0;
+        pos[p + 12] = x1; pos[p + 13] = y1; pos[p + 14] = z1;
+        pos[p + 15] = x0; pos[p + 16] = y1; pos[p + 17] = z0;
+        for (let k = 0; k < 6; k++) { nrm[p + k * 3] = r.nx; nrm[p + k * 3 + 1] = 0; nrm[p + k * 3 + 2] = r.nz; }
+        uv[u] = u0; uv[u + 1] = 0; uv[u + 2] = u1; uv[u + 3] = 0; uv[u + 4] = u1; uv[u + 5] = 1;
+        uv[u + 6] = u0; uv[u + 7] = 0; uv[u + 8] = u1; uv[u + 9] = 1; uv[u + 10] = u0; uv[u + 11] = 1;
       }
-      g.setAttribute("aDigit", new T.InstancedBufferAttribute(dig, 1));
-      im.instanceMatrix.needsUpdate = true;
-      im.castShadow = false; im.receiveShadow = false;
-      im.frustumCulled = true;
-      im.name = "house-numbers";
-      im.userData.worldSpacePool = "houseNumbers";
-      root.add(im);
-      numPools.push(im);
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.BufferAttribute(pos, 3));
+      g.setAttribute("normal", new T.BufferAttribute(nrm, 3));
+      g.setAttribute("uv", new T.BufferAttribute(uv, 2));
+      g.boundingSphere = new T.Sphere(new T.Vector3((nx0 + nx1) / 2, (ny0 + ny1) / 2, (nz0 + nz1) / 2), Math.hypot(nx1 - nx0, ny1 - ny0, nz1 - nz0) / 2 + 1);
+      const mesh = new T.Mesh(g, mat);
+      mesh.castShadow = false; mesh.receiveShadow = false;
+      mesh.frustumCulled = true;
+      mesh.name = "house-numbers";
+      mesh.userData.worldSpacePool = "houseNumbers";
+      mesh.userData.digitCount = n;
+      root.add(mesh);
+      numPools.push(mesh);
     });
   };
-  CBZ.facadeNumberStats = function () { let n = 0; for (const p of numPools) n += p.count; return { pools: numPools.length, digits: n, pending: numPending.length }; };
+  CBZ.facadeNumberStats = function () { let n = 0; for (const p of numPools) n += (p.userData && p.userData.digitCount) || p.count || 0; return { pools: numPools.length, digits: n, pending: numPending.length }; };
 
   /* ---- WHERE A GRAMMAR LEFT THE WALL OPEN -------------------------------------
      recs: the facade's own boxes, building-local [x,y,z,w,h,d,col]. A box that

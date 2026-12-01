@@ -129,20 +129,98 @@
     kevlar: new THREE.MeshLambertMaterial({ color: 0x2b3a2c }),
   };
 
+  const isPhone = CBZ.deviceClass === "phone";
+  const isMob = !!CBZ.isMobileDevice;
+  function packGeo(g, keepUv) {
+    if (!g || !g.attributes) return g;
+    if (!keepUv && g.attributes.uv) g.deleteAttribute("uv");
+    const na = g.attributes.normal;
+    if (na && na.array instanceof Float32Array && na.itemSize === 3) {
+      const s = na.array, d = new Int8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < -1 ? -1 : s[i] > 1 ? 1 : s[i]) * 127);
+        d[i] = v < -127 ? -127 : v > 127 ? 127 : v;
+      }
+      g.setAttribute("normal", new THREE.BufferAttribute(d, 3, true));
+    }
+    const ca = g.attributes.color;
+    if (ca && ca.array instanceof Float32Array && ca.itemSize === 3) {
+      const s = ca.array, d = new Uint8Array(s.length);
+      for (let i = 0; i < s.length; i++) {
+        const v = Math.round((s[i] < 0 ? 0 : s[i] > 1 ? 1 : s[i]) * 255);
+        d[i] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+      g.setAttribute("color", new THREE.BufferAttribute(d, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color"]);
+    return g;
+  }
+  function quantPosGeo(g, mesh, lim) {
+    if (!g || !mesh || !g.attributes || !g.attributes.position) return;
+    const pa = g.attributes.position;
+    if (!(pa.array instanceof Float32Array) || pa.itemSize !== 3 || pa.count < 3) return;
+    if (mesh.children && mesh.children.length) return;
+    if (mesh.position.x !== 0 || mesh.position.y !== 0 || mesh.position.z !== 0) return;
+    if (mesh.rotation.x !== 0 || mesh.rotation.y !== 0 || mesh.rotation.z !== 0) return;
+    if (mesh.scale.x !== 1 || mesh.scale.y !== 1 || mesh.scale.z !== 1) return;
+    const arr = pa.array, len = pa.count * 3;
+    let minX = Infinity, minY = Infinity, minZ = Infinity, maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < len; i += 3) {
+      const x = arr[i], y = arr[i + 1], z = arr[i + 2];
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+      if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+    }
+    const maxHalf = Math.max((maxX - minX) * 0.5, (maxY - minY) * 0.5, (maxZ - minZ) * 0.5);
+    if (!isFinite(maxHalf) || maxHalf > (lim || 32)) return;
+    const cx = (minX + maxX) * 0.5, cy = (minY + maxY) * 0.5, cz = (minZ + maxZ) * 0.5;
+    const s = Math.max(maxHalf, 1), inv = 32767 / s;
+    const q = new Int16Array(len);
+    for (let i = 0; i < len; i += 3) {
+      let qx = Math.round((arr[i] - cx) * inv), qy = Math.round((arr[i + 1] - cy) * inv), qz = Math.round((arr[i + 2] - cz) * inv);
+      q[i] = qx < -32767 ? -32767 : qx > 32767 ? 32767 : qx;
+      q[i + 1] = qy < -32767 ? -32767 : qy > 32767 ? 32767 : qy;
+      q[i + 2] = qz < -32767 ? -32767 : qz > 32767 ? 32767 : qz;
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(q, 3, true));
+    mesh.position.set(cx, cy, cz);
+    mesh.scale.setScalar(s);
+    g.computeBoundingBox(); g.computeBoundingSphere();
+  }
+  function packMeshes(out) {
+    if (!out) return out;
+    if (Array.isArray(out)) {
+      for (let i = 0; i < out.length; i++) {
+        const m = out[i];
+        if (m && m.geometry) {
+          packGeo(m.geometry, !!(m.material && m.material.map));
+          quantPosGeo(m.geometry, m, 32);
+        }
+      }
+    } else if (out.geometry) {
+      packGeo(out.geometry, !!(out.material && out.material.map));
+      quantPosGeo(out.geometry, out, 32);
+    }
+    return out;
+  }
+  const _rackVcMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+  _rackVcMat._shared = true;
+  const _rm3 = new THREE.Matrix3(), _rv = new THREE.Vector3();
+
   function box(parent, sx, sy, sz, mat, x, y, z, rx, ry, rz) {
     const m = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), mat);
     m.position.set(x || 0, y || 0, z || 0);
     m.rotation.set(rx || 0, ry || 0, rz || 0);
-    m.castShadow = true;
+    m.castShadow = false;
     parent.add(m);
     return m;
   }
 
   function cyl(parent, r, len, mat, x, y, z, rx, ry, rz) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 12), mat);
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, isMob ? 8 : 12), mat);
     m.position.set(x || 0, y || 0, z || 0);
     m.rotation.set(rx || 0, ry || 0, rz || 0);
-    m.castShadow = true;
+    m.castShadow = false;
     parent.add(m);
     return m;
   }
@@ -169,6 +247,7 @@
       const merged = BGU.mergeBufferGeometries(geos);
       if (merged) {
         for (let i = 0; i < geos.length; i++) geos[i].dispose();
+        packGeo(merged, !!(material && material.map));
         const mesh = new THREE.Mesh(merged, material);
         mesh.castShadow = cast !== false;
         mesh.receiveShadow = true;
@@ -194,44 +273,45 @@
      the text running along +Z (the reading direction for somebody standing
      in the yard looking east). One plane, one lazy canvas. */
   function stencil(text, x, yMid, zMid, w, h, color) {
-    const CW = 1024, CHh = Math.max(64, Math.round(CW * h / w));
+    const CW = isPhone ? 512 : 1024, CHh = Math.max(48, Math.round(CW * h / w));
     const css = "#" + ("000000" + (color >>> 0).toString(16)).slice(-6);
     const paint = function (g, cv) {
       const W = cv.width, H = cv.height;
+      const sc = W / 1024;
       g.clearRect(0, 0, W, H);
       let size = Math.round(H * 0.78);
       g.textAlign = "center"; g.textBaseline = "middle";
       for (;;) {
         g.font = "900 " + size + "px Impact, 'Arial Black', 'Helvetica Neue', Arial, sans-serif";
-        if (g.measureText(text).width + size * 0.12 * text.length <= W * 0.94 || size < 16) break;
-        size -= 4;
+        if (g.measureText(text).width + size * 0.12 * text.length <= W * 0.94 || size < 12) break;
+        size -= 2;
       }
       // letter-spaced by hand (canvas letterSpacing is not everywhere)
       const gap = size * 0.12, widths = [];
       let total = 0;
       for (const ch of text) { const cw = g.measureText(ch).width; widths.push(cw); total += cw + gap; }
       total -= gap;
-      g.filter = "blur(1.2px)";                      // overspray
+      g.filter = "blur(" + (1.2 * sc).toFixed(2) + "px)";                      // overspray
       g.fillStyle = css;
       let cx = (W - total) / 2;
       for (let i = 0; i < text.length; i++) { g.fillText(text[i], cx + widths[i] / 2, H * 0.5); cx += widths[i] + gap; }
       g.filter = "none";
       // the bridges: two horizontal ties cut through every letter
       g.globalCompositeOperation = "destination-out";
-      const bh = Math.max(3, size * 0.05);
+      const bh = Math.max(2, size * 0.05);
       g.fillRect(0, H * 0.5 - size * 0.17 - bh / 2, W, bh);
       g.fillRect(0, H * 0.5 + size * 0.17 - bh / 2, W, bh);
       // a dry roller: a few faint passes where the paint did not take
       let s = 1337;
       const rnd = function () { s = (s * 16807) % 2147483647; return s / 2147483647; };
       g.globalAlpha = 0.35;
-      for (let i = 0; i < 40; i++) g.fillRect(rnd() * W, rnd() * H, 2 + rnd() * 30, 1 + rnd() * 3);
+      for (let i = 0; i < 40; i++) g.fillRect(rnd() * W, rnd() * H, (2 + rnd() * 30) * sc, Math.max(1, (1 + rnd() * 3) * sc));
       g.globalAlpha = 1;
       g.globalCompositeOperation = "source-over";
     };
     let t;
     if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(CW, CHh, paint, { name: "armory-stencil" });
-    else { const c = document.createElement("canvas"); c.width = CW; c.height = CHh; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); }
+    else { const c = document.createElement("canvas"); c.width = CW; c.height = CHh; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({
       map: t, transparent: true, alphaTest: 0.35, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -303,10 +383,13 @@
   const armory = {
     gate, lamp, set: doorSet, slab: gateSlab, reader: reader, open: false, t: 0, slots: [],
     collider: CK.leafCollider(doorSet, DZ0, DZ1, 0, DOOR_H, gateSlab || gate),   // the leaf's slab, floor to head
+    _colIn: false,
   };
-  CBZ.colliders.push(armory.collider);
+  armory.collider.door = true;
+  if (CBZ.colliderAdd) CBZ.colliderAdd(armory.collider);
+  else { CBZ.colliders.push(armory.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+  armory._colIn = true;
   if (CBZ.losBlockers && gateSlab) CBZ.losBlockers.push(gateSlab);
-  if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
 
   // ------------------------------------------------------------------
   //  THE RACK — a weapon is supported by the hardware it is displayed on.
@@ -333,7 +416,7 @@
       R.box(FX - 0.03, 3.13, 1, 0.08, 0.08, 11.72, STEEL);                                             // cornice
       R.box(FX - 0.02, 0.45, 1, 0.05, 0.1, 11.62, STEEL);                                              // plinth rail
       R.box(FX + 0.3, 0.2, 1, 0.66, 0.4, 11.6, 0x1d2126);                                              // the base under it
-      R.mesh(0, 0, 0);
+      packMeshes(R.mesh(0, 0, 0));
     }
   }
   for (let i = -2; i <= 2; i++)
@@ -374,6 +457,70 @@
     };
     const model = builder ? builder({ THREE, box: displayBox, cyl: displayCyl, mat: mats, display: true }) : fallbackGun();
     model.traverse(function (o) { if (o.material === mats.skin) o.visible = false; });
+    // Bake static opaque weapon display parts into one packed vertex-colored mesh
+    // (cuts ~250 dynamic unmerged meshes down to ~14, Int8 normals + Uint8 colors + Uint16 indices).
+    model.position.set(0, 0, 0);
+    model.rotation.set(0, 0, 0);
+    model.scale.set(1, 1, 1);
+    model.updateMatrixWorld(true);
+    const take = [];
+    model.traverse(function (o) {
+      if (!o.isMesh || !o.visible || o.isInstancedMesh || o.isSkinnedMesh) return;
+      const mt = o.material;
+      if (!mt || Array.isArray(mt) || mt.visible === false || mt.map || mt.transparent) return;
+      if (mt.emissive && mt.emissive.getHex() !== 0) return;
+      const g = o.geometry;
+      if (!g || !g.attributes || !g.attributes.position || !g.attributes.normal) return;
+      take.push(o);
+    });
+    if (take.length > 1) {
+      let nv = 0, ni = 0;
+      for (let i = 0; i < take.length; i++) {
+        const g = take[i].geometry;
+        nv += g.attributes.position.count;
+        ni += g.index ? g.index.count : g.attributes.position.count;
+      }
+      const pos = new Float32Array(nv * 3), nor = new Int8Array(nv * 3), col = new Uint8Array(nv * 3);
+      const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+      let vo = 0, io = 0;
+      for (let i = 0; i < take.length; i++) {
+        const o = take[i], g = o.geometry, P = g.attributes.position, N = g.attributes.normal;
+        const c = o.material.color;
+        const cr = Math.round((c.r < 0 ? 0 : c.r > 1 ? 1 : c.r) * 255);
+        const cg = Math.round((c.g < 0 ? 0 : c.g > 1 ? 1 : c.g) * 255);
+        const cb = Math.round((c.b < 0 ? 0 : c.b > 1 ? 1 : c.b) * 255);
+        _rm3.getNormalMatrix(o.matrixWorld);
+        for (let j = 0; j < P.count; j++) {
+          _rv.set(P.getX(j), P.getY(j), P.getZ(j)).applyMatrix4(o.matrixWorld);
+          const q = (vo + j) * 3;
+          pos[q] = _rv.x; pos[q + 1] = _rv.y; pos[q + 2] = _rv.z;
+          _rv.set(N.getX(j), N.getY(j), N.getZ(j)).applyMatrix3(_rm3).normalize();
+          nor[q] = Math.round((_rv.x < -1 ? -1 : _rv.x > 1 ? 1 : _rv.x) * 127);
+          nor[q + 1] = Math.round((_rv.y < -1 ? -1 : _rv.y > 1 ? 1 : _rv.y) * 127);
+          nor[q + 2] = Math.round((_rv.z < -1 ? -1 : _rv.z > 1 ? 1 : _rv.z) * 127);
+          col[q] = cr; col[q + 1] = cg; col[q + 2] = cb;
+        }
+        if (g.index) { const I = g.index.array; for (let j = 0; j < I.length; j++) idx[io++] = I[j] + vo; }
+        else for (let j = 0; j < P.count; j++) idx[io++] = vo + j;
+        vo += P.count;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3, true));
+      geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      geo.setIndex(new THREE.BufferAttribute(idx, 1));
+      geo.computeBoundingBox(); geo.computeBoundingSphere();
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+      for (let i = 0; i < take.length; i++) {
+        const o = take[i];
+        if (o.parent) o.parent.remove(o);
+        if (o.geometry && !o.geometry._shared) o.geometry.dispose();
+      }
+      const baked = new THREE.Mesh(geo, _rackVcMat);
+      baked.castShadow = false;
+      quantPosGeo(geo, baked, 8);
+      model.add(baked);
+    }
     model.scale.setScalar(rackScale(id));
     model.rotation.set(0, 0, 0);
     return model;
@@ -630,7 +777,7 @@
         const sh = new THREE.CylinderGeometry(0.004, 0.004, 0.14, 6); sh.translate(x, 2.72, FZ - 0.03); T.add(sh, STEEL);
       }
       flat(24.92, 2.9, 0.24, 0.02, DARK, 0, 0.01);
-      T.mesh(0, 0, 0);
+      packMeshes(T.mesh(0, 0, 0));
     }
 
     // ---- the workbench, with a gun stripped down on it. A room reads as a
@@ -660,7 +807,7 @@
       for (const bx of [-0.09, 0.09]) W.cyl(bx, 0.006, 0, 0.012, 0.012, 0.012, VS, 6);   // bolt heads
       const MAT = new AK.Pen(bin, AK.yawM(23.35, 0.97, 7.05, 0), false);
       MAT.box(0, 0.003, 0, 1.0, 0.006, 0.4, 0x1f3a2c);                  // the cleaning mat
-      bin.flush(ROOT);
+      packMeshes(bin.flush(ROOT));
       const gun = buildRackModel("carbine");
       gun.rotation.set(Math.PI / 2, Math.PI / 2, 0);                     // barrel along the bench, on its side
       gun.updateMatrixWorld(true);
@@ -689,7 +836,7 @@
       }
       AK.ammoCan(bin, 25.6, sh.tops[3], -5.42, 0);                       // two high at the end of the top
       AK.ammoCan(bin, 25.6, sh.tops[3] + 0.2, -5.42, 0.04);
-      bin.flush(ROOT);
+      packMeshes(bin.flush(ROOT));
     }
 
     /* ==================================================================
@@ -732,7 +879,7 @@
       const rk = AK.shieldRack(bin, 19.61, 2.60, E, 5);
       if (CBZ.colliders) CBZ.colliders.push({ minX: 19.25, maxX: 19.27 + rk.hz * 2, minZ: 2.60 - rk.hx, maxZ: 2.60 + rk.hx, rack: true, noBreach: true });
       AK.lockers(bin, 19.25 + 0.2335, 6.0, E, 8);
-      bin.flush(ROOT);
+      packMeshes(bin.flush(ROOT));
     }
 
     // ==================================================================
@@ -795,7 +942,7 @@
     // the roof: bars across on flat straps
     for (let x = CX0 + 0.2; x < CX1 - 0.1; x += B.pitch * 2) CP.cyl(x, CH + 0.02, CZM, B.r, CZD, BC, 8, Math.PI / 2);
     for (let k = 0; k < 4; k++) CP.box(CXM, CH + 0.02, CZ0 + 0.4 + k * (CZD - 0.8) / 3, CX1 - CX0, B.strapT, B.strap, BC);
-    CP.mesh(ROOT, true);
+    packMeshes(CP.mesh(ROOT, true));
 
     // the swinging leaf, on the kit's barred leaf; a padlock on a hasp
     // instead of the kit's lock box, because the saw is cutting a PADLOCK.
@@ -810,7 +957,7 @@
       PL.box(GW - 0.04, 1.42, 0.07, 0.1, 0.05, 0.02, 0x8b95a1);                         // the hasp
       PL.box(GW - 0.04, 1.3, 0.085, 0.07, 0.085, 0.03, 0x6e6a5e);                         // padlock body
       PL.add(new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI).translate(GW - 0.04, 1.345, 0.085), 0x9aa2aa);   // shackle
-      PL.mesh(pivot, true);
+      packMeshes(PL.mesh(pivot, true));
     }
     const cageLamp = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.006, 12).rotateX(Math.PI / 2),
       new THREE.MeshLambertMaterial({ color: 0xffb347, emissive: 0xff7a1a, emissiveIntensity: 1.0 }));
@@ -820,9 +967,10 @@
     inner.gate = pivot;
     inner.leaf = leaf2;
     inner.lamp = cageLamp;
-    inner.collider = { minX: GX0, maxX: GX1, minZ: CZ1 - 0.09, maxZ: CZ1 + 0.09, ref: leaf2, y0: 0, y1: CH };
-    CBZ.colliders.push(inner.collider);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    inner.collider = { minX: GX0, maxX: GX1, minZ: CZ1 - 0.09, maxZ: CZ1 + 0.09, ref: leaf2, y0: 0, y1: CH, door: true };
+    if (CBZ.colliderAdd) CBZ.colliderAdd(inner.collider);
+    else { CBZ.colliders.push(inner.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    inner._colIn = true;
 
     // ---- what is actually IN the cage. Rule (c): a CATEGORY, not a number.
     // The rack gives you a sidearm, a pump, a carbine, an SMG and a taser —
@@ -864,8 +1012,10 @@
       const HP = HB ? new CBZ.armoryKit.Pen(HB, null, true) : null;
       if (HP) {
         HP.box(25.10, 1.66, HZ, 0.008, 2.56, 1.56, 0x3f444b);                         // the board
-        for (let gy = 0.5; gy < 2.92; gy += 0.1) for (let gz = -0.7; gz <= 0.71; gz += 0.1)
-          if ((Math.round(gy * 10) + Math.round(gz * 10)) % 2 === 0) HP.box(25.095, gy, HZ + gz, 0.002, 0.012, 0.012, 0x1d2024);   // pegholes
+        if (!isPhone) {
+          for (let gy = 0.5; gy < 2.92; gy += 0.1) for (let gz = -0.7; gz <= 0.71; gz += 0.1)
+            if ((Math.round(gy * 10) + Math.round(gz * 10)) % 2 === 0) HP.box(25.095, gy, HZ + gz, 0.002, 0.012, 0.012, 0x1d2024);   // pegholes
+        }
         for (const e of [-1, 1]) HP.box(25.08, 1.66, HZ + e * 0.79, 0.04, 2.62, 0.04, 0x2b313a);   // frame stiles
         for (const yy of [0.35, 2.97]) HP.box(25.08, yy, HZ, 0.04, 0.04, 1.62, 0x2b313a);        // rails
       } else addBox(24.98, 1.66, HZ, 0.20, 2.62, 1.62, 0x3c2f22, { cast: false });
@@ -891,7 +1041,7 @@
           taken: false, cool: 0, x: 23.90, z: HZ, gated: true,
         });
       }
-      if (HB) HB.flush(ROOT);
+      if (HB) packMeshes(HB.flush(ROOT));
     }
     // ammunition for it, because a locked rifle with no rounds is a prop
     // (a wooden munitions crate and two M2A1 cans on it; they were two boxes
@@ -903,7 +1053,7 @@
       AK.ammoCan(CB, 24.45, top, -4.88, 0.1);
       AK.ammoCan(CB, 24.80, top, -4.82, -0.15);
       AK.crate(CB, 22.15, 0, -3.30, 0, 0.72, 0.56, 0.52, 0x3a4129);      // the demolition crate (below)
-      CB.flush(ROOT);
+      packMeshes(CB.flush(ROOT));
     } else {
       addBox(24.62, 0.22, -4.86, 0.72, 0.44, 0.52, 0x3f4a33, {});
       addBox(22.15, 0.29, -3.30, 0.72, 0.58, 0.52, 0x2e3328, {});
@@ -943,6 +1093,20 @@
     addBox(23.40, 0.062, -1.55, 3.60, 0.006, 0.1, 0xb89a2a, { cast: false });
   }
 
+  function innerColSet(on) {
+    if (!inner.collider) return;
+    if (on) {
+      if (inner._colIn) return;
+      if (CBZ.colliderAdd) CBZ.colliderAdd(inner.collider);
+      else { if (CBZ.colliders.indexOf(inner.collider) === -1) { CBZ.colliders.push(inner.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+      inner._colIn = true;
+    } else {
+      if (!inner._colIn) return;
+      if (CBZ.colliderRemove) CBZ.colliderRemove(inner.collider);
+      else { const i = CBZ.colliders.indexOf(inner.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+      inner._colIn = false;
+    }
+  }
   inner.setOpen = function (v, quiet) {
     if (!inner.gate) return false;
     v = !!v;
@@ -954,10 +1118,9 @@
       if (CBZ.prisonPromptClear) CBZ.prisonPromptClear("gunroom-cage");
     } else {
       inner.saw = 0;          // the leaf swings home in the tick below
-      if (CBZ.colliders.indexOf(inner.collider) === -1) CBZ.colliders.push(inner.collider);
+      innerColSet(true);
       if (inner.lamp) { inner.lamp.material.color.setHex(0xffb347); inner.lamp.material.emissive.setHex(0xff7a1a); }
     }
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (!quiet) {
       if (v) CBZ.sfx("key");
       CBZ.sfx(v ? "door_open" : "door_close");
@@ -972,11 +1135,16 @@
      existed only as a branch. Same five statements, named, and they now run
      BOTH ways. systems/state.js's reset calls armory.reset(). */
   armory.solid = function (on) {
-    const i = CBZ.colliders.indexOf(armory.collider);
-    if (on && i < 0) CBZ.colliders.push(armory.collider);
-    else if (!on && i >= 0) CBZ.colliders.splice(i, 1);
-    else return;
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    on = !!on;
+    if (on === armory._colIn) return;
+    if (on) {
+      if (CBZ.colliderAdd) CBZ.colliderAdd(armory.collider);
+      else { const i = CBZ.colliders.indexOf(armory.collider); if (i < 0) { CBZ.colliders.push(armory.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+    } else {
+      if (CBZ.colliderRemove) CBZ.colliderRemove(armory.collider);
+      else { const i = CBZ.colliders.indexOf(armory.collider); if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
+    }
+    armory._colIn = on;
     const L = CBZ.losBlockers, sl = armory.slab;
     if (L && sl) { const li = L.indexOf(sl); if (on && li < 0) L.push(sl); else if (!on && li >= 0) L.splice(li, 1); }
   };
@@ -1059,10 +1227,7 @@
         const step = dt * 1.9;
         inner.t = want > inner.t ? Math.min(want, inner.t + step) : Math.max(want, inner.t - step);
         inner.gate.rotation.y = -inner.t * Math.PI / 2;   // swings out into the room, square to the front
-        if (inner.open && inner.t >= 0.4) {
-          const i = CBZ.colliders.indexOf(inner.collider);
-          if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        }
+        if (inner.open && inner.t >= 0.4 && inner._colIn) innerColSet(false);
       }
     }
     if (!armory.open) {

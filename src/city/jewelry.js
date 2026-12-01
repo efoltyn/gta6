@@ -538,10 +538,13 @@
     cityStore = makeStore({ kind: "city", lot: lot, jw: b.jewelry, C: K ? K.counterOf(lot) : null, FY: FY,
       root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(lot) : null, where: "city",
       inStore: function (x, z) { return inBounds(cityStore, x, z); } });
-    // the city glass is built with the run (a re-glaze restores it), so the
-    // showroom stands from the first look
-    cityStore.dressed = true;
-    buildDisplays(cityStore);
+    // On mobile, defer the 1.7 MB jewelry-case showroom until the player walks
+    // within DRESS_R (tickStore calls dress(S) cleanly, and cityJewelryBuy
+    // ensures it on demand). Desktop keeps it eager for instant glass showcase.
+    if (!CBZ.isMobileDevice) {
+      cityStore.dressed = true;
+      buildDisplays(cityStore);
+    }
     return cityStore;
   }
   function dress(S) {
@@ -725,6 +728,7 @@
   CBZ.cityJewelryBuy = function (idOrLabel) {
     const S = ensureCity();
     if (!S) return false;
+    if (!S.dressed) dress(S);
     for (const cs of S.cases) for (const p of cs.pieces) {
       if (p.taken || !p.buyable) continue;
       if (p.visualId === idOrLabel || p.label === idOrLabel || p.name === idOrLabel) return buyPiece(cs, p);

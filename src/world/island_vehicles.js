@@ -110,7 +110,12 @@
     return TOWN_MODELS.map(function (n) { return E.carByName(n); }).filter(Boolean);
   };
   const PHONE = (CBZ.deviceClass || "") === "phone";
-  const BUILD_PER_FRAME = PHONE ? 2 : 5;   // cars stood up per frame (a car is a few ms to build)
+  function isMobile() { return !!CBZ.isMobileDevice || (CBZ.deviceClass || "") === "phone" || (CBZ.deviceClass || "") === "tablet"; }
+  function activeCap() { return (CBZ.deviceClass || "") === "phone" ? 24 : 36; }
+  const BUILD_PER_FRAME = PHONE ? 1 : (CBZ.isMobileDevice ? 2 : 5);   // cars stood up per frame (a car is a few ms to build)
+  const MOBILE_SPAWN_R = 110;      // mobile: only materialize parked car spots within 110 m
+  const MOBILE_RECYCLE_R = 150;    // mobile: recycle untouched parked cars > 150 m back to spot queue
+  const MOBILE_SPECIAL_R = 200;    // mobile: lazy-spawn jet, VIP heli, and speedboat within 200 m
   const REST_MOVE = 0.6;           // m a parked car must be moved before its rest pose follows it
 
   // the live state, rebuilt per match
@@ -121,13 +126,24 @@
     queue: [],                     // spots still to stand a car on
     pad: null,                     // the helipad record (built once per arena)
     heli: null,                    // the parked craft
+    wantHeli: false,               // mobile: lazy-spawn heli when within MOBILE_SPECIAL_R
     jet: null,                     // the archipelago's parked jet (the airstrip)
     boats: [],                     // { car, spot } the archipelago's speedboat on the quay
+    wantBoatSpot: null,            // mobile: lazy-spawn boat when within MOBILE_SPECIAL_R
+    recycleT: 0,                   // throttle for far-car recycling
     fallenSeen: new Set(),         // towers already handled as fallen this match
     armCar: null, armHeli: null,   // what the pinned verb would act on
     drivenLift: 0, drivenFloat: 0, // driven-car weather state
     heliAsh: 0,
   };
+
+  function nearPlayer(x, z, r) {
+    const Pl = P();
+    const pos = (Pl && Pl.pos) || (CBZ.camera && CBZ.camera.position);
+    if (!pos) return true;
+    const dx = pos.x - x, dz = pos.z - z;
+    return dx * dx + dz * dz <= r * r;
+  }
 
   function on() { return g && !!WORLDS[g.mode] && CBZ.surv && CBZ.surv.arena; }
   function P() { return CBZ.player; }
@@ -280,15 +296,77 @@
       S.queue.push(s);
     }
   }
+  function recyclable(r, px, pz) {
+    const c = r.car;
+    if (!c || !r.spot) return false;
+    if (r.out || c.player || c._everDriven || c._playerLeft || c._playerOwned) return false;
+    if (c._disaster || c._disasterTouched || c._wrecked || c._husk || c._onFire || c._smoking || c._exploded || c.dead) return false;
+    if (c._heldBy || (c._forSale && c._sold)) return false;
+    if (c.crumple > 0 || (c.engineHp != null && c.engineHp < 100)) return false;
+    if (Math.abs(c.pos.x - r.spot.x) > 0.5 || Math.abs(c.pos.z - r.spot.z) > 0.5) return false;
+    const dx = c.pos.x - px, dz = c.pos.z - pz;
+    return dx * dx + dz * dz > MOBILE_RECYCLE_R * MOBILE_RECYCLE_R;
+  }
+  let recycledCount = 0;
+  function recycleFarCars(dt) {
+    if (!isMobile() || !S.arena || !S.cars.length) return;
+    S.recycleT = (S.recycleT || 0) - (dt || 0);
+    if (S.recycleT > 0) return;
+    S.recycleT = 0.25;
+    const Pl = P(), pos = (Pl && Pl.pos) || (CBZ.camera && CBZ.camera.position);
+    if (!pos) return;
+    const px = pos.x, pz = pos.z, A = S.arena;
+    let n = 0;
+    for (let i = S.cars.length - 1; i >= 0 && n < 3; i--) {
+      const r = S.cars[i];
+      if (!recyclable(r, px, pz)) continue;
+      S.cars.splice(i, 1);
+      if (A.cars) { const k = A.cars.indexOf(r.car); if (k >= 0) A.cars.splice(k, 1); }
+      scrapCar(r.car);
+      S.queue.push(r.spot);
+      n++; recycledCount++;
+    }
+    if (recycledCount >= 8 && CBZ.cityCarCachePrune) {
+      recycledCount = 0;
+      try { CBZ.cityCarCachePrune(); } catch (e) {}
+    }
+  }
   function buildSome() {
     const A = S.arena;
     if (!A || !S.queue.length || !CBZ.cityAddParkedCar) return;
     // (a car is a few ms on a desktop and 25-40 on a phone-class core: the
     // next one waits for the next frame once this frame's cars took 2 ms)
     const t0 = performance.now();
-    for (let n = 0; n < BUILD_PER_FRAME && S.queue.length; n++) {
+    if (!isMobile()) {
+      for (let n = 0; n < BUILD_PER_FRAME && S.queue.length; n++) {
+        if (n > 0 && performance.now() - t0 > 2) break;
+        const spot = S.queue.pop();
+        if (spotTaken(spot)) { held.push(spot); continue; }
+        const car = standCar(spot);
+        if (!car) continue;
+        S.cars.push({ car: car, spot: spot, out: false });
+        if (A.cars) A.cars.push(car);
+      }
+      return;
+    }
+    // Mobile: hold spots > MOBILE_SPAWN_R in S.queue and materialize only near spots up to activeCap()
+    const cap = activeCap();
+    if (S.cars.length >= cap) return;
+    const Pl = P(), pos = (Pl && Pl.pos) || (CBZ.camera && CBZ.camera.position);
+    const px = pos ? pos.x : (A.center ? A.center.x : 0);
+    const pz = pos ? pos.z : (A.center ? A.center.z : 0);
+    const r2Max = MOBILE_SPAWN_R * MOBILE_SPAWN_R;
+    for (let n = 0; n < BUILD_PER_FRAME && S.queue.length && S.cars.length < cap; n++) {
       if (n > 0 && performance.now() - t0 > 2) break;
-      const spot = S.queue.pop();
+      let bi = -1, bd2 = r2Max;
+      for (let i = 0; i < S.queue.length; i++) {
+        const sp = S.queue[i], dx = sp.x - px, dz = sp.z - pz, d2 = dx * dx + dz * dz;
+        if (d2 <= bd2) { bd2 = d2; bi = i; }
+      }
+      if (bi < 0) break;
+      const spot = S.queue[bi];
+      S.queue[bi] = S.queue[S.queue.length - 1];
+      S.queue.pop();
       if (spotTaken(spot)) { held.push(spot); continue; }
       const car = standCar(spot);
       if (!car) continue;
@@ -993,16 +1071,30 @@
     if (S.pad) { if (S.pad.b.fallen) dropPad(); else raisePad(); }
     try { resetFleet(A); } catch (e) { console.error("[island cars]", e); }
     // (a helicopter you are flying stays yours: no second one on the new pad)
-    if (S.pad && !S.pad.dropped && !(S.heli && S.heli === flown)) { try { S.heli = parkHeli(); } catch (e) { console.error("[island heli]", e); S.heli = null; } }
+    S.wantHeli = !!(S.pad && !S.pad.dropped && !(S.heli && S.heli === flown));
+    if (S.wantHeli && (!isMobile() || nearPlayer(S.pad.centre.x, S.pad.centre.z, MOBILE_SPECIAL_R))) {
+      S.wantHeli = false;
+      try { S.heli = parkHeli(); } catch (e) { console.error("[island heli]", e); S.heli = null; }
+    }
+    S.wantBoatSpot = null;
     if (islandHopping()) {
       if (!(S.jet && S.jet === flown) && A.airstrip) {
-        if (S.jet && CBZ.airUnpark) { try { CBZ.airUnpark(S.jet); } catch (e) {} }
-        try { S.jet = parkJet(A); } catch (e) { console.error("[island jet]", e); S.jet = null; }
+        if (S.jet && CBZ.airUnpark) { try { CBZ.airUnpark(S.jet); } catch (e) {} S.jet = null; }
+        const st = A.airstrip.stand;
+        if (!isMobile() || !st || nearPlayer(st.x, st.z, MOBILE_SPECIAL_R)) {
+          try { S.jet = parkJet(A); } catch (e) { console.error("[island jet]", e); S.jet = null; }
+        }
       }
       if (!(ridden && ridden._islandBoat) && !S.boats.length) {
         const sp = boatSpot(A);
-        const b = sp ? standBoat(sp) : null;
-        if (b) S.boats.push({ car: b, spot: sp, out: false });
+        if (sp) {
+          if (!isMobile() || nearPlayer(sp.x, sp.z, MOBILE_SPECIAL_R)) {
+            const b = standBoat(sp);
+            if (b) S.boats.push({ car: b, spot: sp, out: false });
+          } else {
+            S.wantBoatSpot = sp;
+          }
+        }
       }
     }
     S.fallenSeen.clear();
@@ -1014,9 +1106,14 @@
     const ridden = Pl && Pl.driving ? Pl._vehicle : null;
     retirePad();
     scrapFleet(ridden);
+    if (ridden && ridden._islandCar) {
+      ridden._arenaRoot = A.root;
+      if (ridden.group && A.root && ridden.group.parent !== A.root) A.root.add(ridden.group);
+    }
     if (flown && flown.group && A.root && flown.group.parent !== A.root) A.root.add(flown.group);
     if (S.heli && S.heli !== flown) unparkHeli();
     if (S.jet && S.jet !== flown) { if (CBZ.airUnpark) { try { CBZ.airUnpark(S.jet); } catch (e) {} } S.jet = null; }
+    S.wantHeli = false; S.wantBoatSpot = null;
     S.arena = A;
   }
   function teardown() {
@@ -1027,7 +1124,7 @@
     if (Pl && Pl.driving && Pl._vehicle && Pl._vehicle._islandCar && CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} }
     unparkHeli();
     if (S.jet && CBZ.airUnpark) { try { CBZ.airUnpark(S.jet); } catch (e) {} }
-    S.jet = null;
+    S.jet = null; S.wantHeli = false; S.wantBoatSpot = null;
     // a new match puts the boat back on the quay (setup stands a fresh one)
     for (let i = 0; i < S.boats.length; i++) scrapCar(S.boats[i].car);
     S.boats.length = 0;
@@ -1055,15 +1152,31 @@
       S.stats = st;
       setup();
     }
+    recycleFarCars(Math.min(dt || 0, 0.1));
     buildSome();
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.1);
+    // Mobile lazy-spawn for VIP heli, speedboat, and F-35A once within 200 m
+    if (S.wantHeli && !S.heli && S.pad && !S.pad.dropped && (!isMobile() || nearPlayer(S.pad.centre.x, S.pad.centre.z, MOBILE_SPECIAL_R))) {
+      S.wantHeli = false;
+      try { S.heli = parkHeli(); } catch (e) { console.error("[island heli]", e); S.heli = null; }
+    }
+    if (S.wantBoatSpot && islandHopping() && !S.boats.length && (!isMobile() || nearPlayer(S.wantBoatSpot.x, S.wantBoatSpot.z, MOBILE_SPECIAL_R))) {
+      const sp = S.wantBoatSpot; S.wantBoatSpot = null;
+      const b = standBoat(sp);
+      if (b) S.boats.push({ car: b, spot: sp, out: false });
+    }
     // THE RUNWAY'S F-35 ARRIVES WITH ITS FILE. The jet is the units/vehicles
     // F-35A, which loads on demand: until it is on the page parkJet answers
-    // null (and has asked for it), so ask again once a second.
+    // null (and has asked for it), so ask again once a second (within 200 m on mobile).
     if (islandHopping() && !S.jet && S.arena && S.arena.airstrip && (S.jetT = (S.jetT || 0) - dt) <= 0) {
-      S.jetT = 1;
-      try { S.jet = parkJet(S.arena); } catch (e) { console.error("[island jet]", e); S.jet = null; S.jetT = 30; }
+      const st2 = S.arena.airstrip.stand;
+      if (!isMobile() || !st2 || nearPlayer(st2.x, st2.z, MOBILE_SPECIAL_R)) {
+        S.jetT = 1;
+        try { S.jet = parkJet(S.arena); } catch (e) { console.error("[island jet]", e); S.jet = null; S.jetT = 30; }
+      } else {
+        S.jetT = 0.5;
+      }
     }
     restockHeld(dt);
     const Pl = P();

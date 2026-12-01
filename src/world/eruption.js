@@ -191,7 +191,7 @@
       for (let i = pyroFading.length - 1; i >= 0; i--) {
         const f = pyroFading[i];
         f.update(dt, opts);
-        if (f.faded !== false) { f.dispose(); pyroFading.splice(i, 1); }
+        if (f.faded !== false) { try { f.dispose(); } catch (e) {} pyroFading.splice(i, 1); }
       }
     }
     let fieldT = 0;
@@ -812,30 +812,52 @@
       if (E.lahar) { scars.push(E.lahar.harden()); E.lahar = null; }
       if (E.ash) { scars.push(E.ash); E.ash = null; }
       if (E.bombs) { const B = E.bombs; scars.push({ kind: "bombs", update: function (dt) { B.update(dt); }, dispose: function () { B.dispose(); } }); E.bombs = null; }
-      const col = E.column, umb = E.umbrella, ph = E.phreatic;
+      let col = E.column, umb = E.umbrella, ph = E.phreatic;
       E.column = E.umbrella = E.phreatic = null;
       if (col) col.wane();
       if (umb) umb.starve();
       const sky = {
-        kind: "sky", done: false,
+        kind: "sky", done: false, _disposed: false,
         update: function (dt) {
           if (sky.done) return;
           const w = H.wind() || {};
           const night = H.night ? clamp(+H.night() || 0, 0, 1) : 0;
-          if (col && !col.done) col.update(dt, E.windX, E.windZ, { night: night });
-          if (umb && !umb.done) umb.update(dt, E.windX, E.windZ, { night: night, windSpeed: w.speed > 0 ? w.speed : 6 });
-          if (ph && !ph.done) ph.update(dt, { night: night });
+          // Dispose each volumetric GPU resource immediately as soon as it finishes dispersing
+          if (col) {
+            if (!col.done) col.update(dt, E.windX, E.windZ, { night: night });
+            if (col.done) { try { col.dispose(); } catch (e) {} col = null; }
+          }
+          if (umb) {
+            if (!umb.done) umb.update(dt, E.windX, E.windZ, { night: night, windSpeed: w.speed > 0 ? w.speed : 6 });
+            if (umb.done) { try { umb.dispose(); } catch (e) {} umb = null; }
+          }
+          if (ph) {
+            if (!ph.done) ph.update(dt, { night: night });
+            if (ph.done) { try { ph.dispose(); } catch (e) {} ph = null; }
+          }
           tickPyroFading(dt, { night: night, windX: E.windX, windZ: E.windZ });
           tickCars(dt);
-          if ((!col || col.done) && (!umb || umb.done) && (!ph || ph.done) && !pyroFading.length && !sinking.length) sky.done = true;
+          if (!col && !umb && !ph && !pyroFading.length && !sinking.length) {
+            sky.done = true;
+            sky.dispose();
+          }
         },
         dispose: function () {
-          if (col) col.dispose(); if (umb) umb.dispose(); if (ph) ph.dispose();
-          for (let i = 0; i < pyroFading.length; i++) pyroFading[i].dispose();
+          if (sky._disposed) return;
+          sky._disposed = true;
+          sky.done = true;
+          if (col) { try { col.dispose(); } catch (e) {} col = null; }
+          if (umb) { try { umb.dispose(); } catch (e) {} umb = null; }
+          if (ph) { try { ph.dispose(); } catch (e) {} ph = null; }
+          for (let i = 0; i < pyroFading.length; i++) { try { pyroFading[i].dispose(); } catch (e) {} }
           pyroFading.length = 0;
         },
       };
-      scars.push(sky);
+      if (!col && !umb && !ph && !pyroFading.length && !sinking.length) {
+        sky.dispose();
+      } else {
+        scars.push(sky);
+      }
       return scars;
     };
 

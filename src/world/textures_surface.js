@@ -339,7 +339,7 @@
   function bake(name, N) {
     const key = name + "|" + N;
     let got = bakeCache.get(key);
-    if (got) return got;
+    if (got && got.color.width > 1 && got.normal.width > 1 && got.rough.width > 1) return got;
     const s = SURFACES[name];
     if (!s) return null;
 
@@ -419,8 +419,13 @@
     return got;
   }
 
+  function defaultQ() {
+    return CBZ.deviceClass === "phone" ? 0 : (CBZ.deviceClass === "tablet" ? 1 : 2);
+  }
+
   function anisoCap() {
-    const cap = +CBZ.CONFIG.GFX_SURFACE_ANISO || 0;
+    const tierAniso = CBZ.gfxTier && CBZ.gfxTier.aniso;
+    const cap = tierAniso != null ? +tierAniso : (+CBZ.CONFIG.GFX_SURFACE_ANISO || 0);
     if (cap <= 1) return 1;
     try {
       const max = CBZ.renderer && CBZ.renderer.capabilities && CBZ.renderer.capabilities.getMaxAnisotropy
@@ -428,6 +433,35 @@
       return Math.max(1, Math.min(cap, max));
     } catch (e) { return 1; }
   }
+
+  function applyTexAniso(t, a) {
+    if (!t || t.anisotropy === a) return;
+    t.anisotropy = a;
+    if (!t._cbzFreed && t.image && t.image.width > 1) { t.needsUpdate = true; return; }
+    try {
+      const r = CBZ.renderer, p = r && r.properties && r.properties.get(t);
+      if (!p || !p.__webglTexture) return;
+      const gl = r.getContext(), ext = gl && gl.getExtension("EXT_texture_filter_anisotropic");
+      if (!ext) return;
+      const prev = gl.getParameter(gl.TEXTURE_BINDING_2D);
+      gl.bindTexture(gl.TEXTURE_2D, p.__webglTexture);
+      gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT, a);
+      gl.bindTexture(gl.TEXTURE_2D, prev);
+      p.__currentAnisotropy = a;
+    } catch (e) {}
+  }
+
+  function refreshSurfaceAniso() {
+    const a = anisoCap();
+    texCache.forEach(function (got) {
+      if (!got) return;
+      applyTexAniso(got.map, a);
+      applyTexAniso(got.normalMap, a);
+      applyTexAniso(got.roughnessMap, a);
+    });
+  }
+  if (CBZ.onQualityChange) CBZ.onQualityChange(refreshSurfaceAniso);
+  else (CBZ._pendingQualityListeners = CBZ._pendingQualityListeners || []).push(refreshSurfaceAniso);
 
   function mkTex(canvas, repeat, srgb) {
     const t = new THREE.CanvasTexture(canvas);
@@ -440,11 +474,13 @@
     return t;
   }
 
-  // Live texture resolution: half-size on the two cheapest tiers so a weak GPU
-  // pays a quarter of the upload/sampling cost (tier 0 never gets here at all).
+  // Live texture resolution: 512 on desktop Tiers 3-4 for crisp close-up
+  // micro-detail, 128 on phone Tiers 0-1 (and weak tiers) to save VRAM/fill.
   function resFor() {
     const base = Math.max(64, +CBZ.CONFIG.GFX_SURFACE_RES || 256);
-    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
+    const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : defaultQ();
+    if (!CBZ.isMobileDevice && q >= 3) return Math.min(1024, Math.max(512, base));
+    if (CBZ.deviceClass === "phone" && q <= 1) return Math.min(128, Math.max(64, base >> 1));
     return q <= 1 ? Math.max(64, base >> 1) : base;
   }
 
@@ -453,7 +489,7 @@
   // the feature flag is down.
   function texturesOn() {
     if (!CBZ.CONFIG.GFX_SURFACE_TEX) return false;
-    return (CBZ.qualityLevel == null ? 2 : CBZ.qualityLevel) >= 1;
+    return (CBZ.qualityLevel != null ? CBZ.qualityLevel : defaultQ()) >= 1;
   }
   CBZ.surfaceTexOn = texturesOn;
 
@@ -625,13 +661,17 @@
     "float gndH( vec2 p ) { p = fract( p * vec2( 443.897, 441.423 ) ); p += dot( p, p.yx + 19.19 ); return fract( ( p.x + p.y ) * p.x ); }",
     "float gndVn( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );",
     "  return mix( mix( gndH( i ), gndH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( gndH( i + vec2( 0.0, 1.0 ) ), gndH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",
-    // two reads of one tiling map, the second rotated + enlarged, mixed by a
-    // slow noise. The maps are sRGB-tagged (surfaceMaps' colour map), so the
-    // GPU hands back linear texels (three r187); no decode here.
+    // two reads of one tiling map on desktop Tiers 2+, single tap on mobile /
+    // Tiers 0-1 to halve ground texture bandwidth.
     "vec3 gndTap( sampler2D m, vec2 uv, float w ) {",
+    "#ifdef GND_SINGLE_TAP",
+    "  return texture2D( m, uv ).rgb;",
+    "#else",
     "  vec3 a = texture2D( m, uv ).rgb;",
     "  vec3 b = texture2D( m, mat2( 0.8, -0.6, 0.6, 0.8 ) * uv * 0.3125 + vec2( 0.37, 0.11 ) ).rgb;",
-    "  return mix( a, b, 0.25 + 0.5 * w ); }",
+    "  return mix( a, b, 0.25 + 0.5 * w );",
+    "#endif",
+    "}",
   ].join("\n");
   /* THE FAR CITY MAP. One RGBA atlas holding every metro's ground as seen
      from kilometres off (RGB = sqrt of linear albedo, A = 0 none / 0.5 ground
@@ -873,6 +913,7 @@
     const mg = surfaceMaps("grass", { repeat: 1 }), md = surfaceMaps("dirt", { repeat: 1 });
     const ms = surfaceMaps("sand", { repeat: 1 }), mr = surfaceMaps("rock", { repeat: 1 });
     const MAPS = !!(mg && md && ms && mr);
+    const SINGLE_TAP = !!(CBZ.isMobileDevice || (CBZ.qualityLevel != null ? CBZ.qualityLevel : defaultQ()) <= 1);
     function inv(t) { const m = surfaceMapMean(t); return new THREE.Vector3(1 / Math.max(0.02, m[0]), 1 / Math.max(0.02, m[1]), 1 / Math.max(0.02, m[2])); }
     const U = {
       uGndTile: { value: new THREE.Vector4(1 / tile.grass, 1 / tile.dirt, 1 / tile.sand, 1 / tile.rock) },
@@ -900,7 +941,7 @@
           "vGndN = normalize( mat3( modelMatrix ) * objectNormal );\n" +
           "vGndD = length( mvPosition.xyz );");
       sh.fragmentShader = fs0
-        .replace("#include <common>", "#include <common>\n" + (MAPS ? "#define GND_MAPS\n" : "") +
+        .replace("#include <common>", "#include <common>\n" + (MAPS ? "#define GND_MAPS\n" : "") + (SINGLE_TAP ? "#define GND_SINGLE_TAP\n" : "") +
           "varying vec3 vGndW;\nvarying vec3 vGndN;\nvarying float vGndD;\n" +
           "#ifdef GND_MAPS\nuniform sampler2D uGndG;\nuniform sampler2D uGndD;\nuniform sampler2D uGndS;\nuniform sampler2D uGndR;\n" +
           "uniform vec3 uGndKG;\nuniform vec3 uGndKD;\nuniform vec3 uGndKS;\nuniform vec3 uGndKR;\n#endif\n" +
@@ -926,9 +967,9 @@
           "  float fade = 1.0 - smoothstep( uGndFar * 0.35, uGndFar, vGndD );\n" +
           "  float w9 = gndVn( xz / 9.0 );\n" +
           "  if ( fade > 0.001 ) {\n" +
-          "    vec3 tG = gndTap( uGndG, xz * uGndTile.x, w9 ) * uGndKG;\n" +
-          "    vec3 tD = gndTap( uGndD, xz * uGndTile.y, w9 ) * uGndKD;\n" +
-          "    vec3 tS = sandW > 0.001 ? gndTap( uGndS, xz * uGndTile.z, w9 ) * uGndKS : vec3( 1.0 );\n" +
+          "    vec3 tG = ( grassW > 0.001 && rockW < 0.999 ) ? gndTap( uGndG, xz * uGndTile.x, w9 ) * uGndKG : vec3( 1.0 );\n" +
+          "    vec3 tD = ( grassW < 0.999 && sandW < 0.999 && rockW < 0.999 ) ? gndTap( uGndD, xz * uGndTile.y, w9 ) * uGndKD : vec3( 1.0 );\n" +
+          "    vec3 tS = ( sandW > 0.001 && rockW < 0.999 ) ? gndTap( uGndS, xz * uGndTile.z, w9 ) * uGndKS : vec3( 1.0 );\n" +
           "    vec3 tR = rockW > 0.001 ? gndTap( uGndR, xz * uGndTile.w, w9 ) * uGndKR : vec3( 1.0 );\n" +
           "    det = mix( mix( mix( tD, tG, grassW ), tS, sandW ), tR, rockW );\n" +
           // the vertex owns the hue; the map brings brightness and a little
@@ -991,7 +1032,7 @@
           "}")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin3" + (MAPS ? "m" : "p"); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin3" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d"); };
     return mat;
   };
 })();

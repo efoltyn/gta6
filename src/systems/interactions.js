@@ -208,6 +208,7 @@
     }
     return false;
   }
+  const _reachTmp = [], _reachSkip = [];
   function prisonReach(at, o) {
     const P = CBZ.player;
     if (!at || !P || !P.pos) return false;
@@ -222,17 +223,21 @@
     if (L <= pad) return true;
     // the thing's own body is not in the way of the thing: a box that holds
     // the point (the safe the dial is on, the leaf the lock is in) is skipped
-    let skip = o.skip ? o.skip.slice() : [];
-    const cols = CBZ.colliders || [];
+    _reachSkip.length = 0;
+    if (o.skip) for (let i = 0; i < o.skip.length; i++) _reachSkip.push(o.skip[i]);
+    const cols = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(at.x, at.z, 1.5, _reachTmp) : (CBZ.colliders || []);
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (!c || at.x <= c.minX || at.x >= c.maxX || at.z <= c.minZ || at.z >= c.maxZ) continue;
       if (c.y0 != null && (at.y < c.y0 || at.y > c.y1)) continue;
-      skip.push(c);
+      _reachSkip.push(c);
     }
     const k = (L - pad) / L;
     bx = ex + (bx - ex) * k; by = ey + (by - ey) * k; bz = ez + (bz - ez) * k;
-    return !segBlocked(ex, ey, ez, bx, by, bz, skip);
+    const ok = !segBlocked(ex, ey, ez, bx, by, bz, _reachSkip);
+    _reachTmp.length = 0;
+    _reachSkip.length = 0;
+    return ok;
   }
   CBZ.prisonReach = prisonReach;
 

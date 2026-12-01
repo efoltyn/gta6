@@ -248,6 +248,10 @@
   const _v = new THREE.Vector3(), _rt = new THREE.Vector3(), _up = new THREE.Vector3(), _fd = new THREE.Vector3();
   const _Y = new THREE.Vector3(0, 1, 0);
   const _cc = new THREE.Color();
+  // 1x1 transparent placeholder used while a mobile impostor RT waits to be
+  // baked lazily on first draw; swapped to the real atlas without recompiling.
+  const EMPTY_TEX = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1, THREE.RGBAFormat);
+  EMPTY_TEX.needsUpdate = true;
 
   function renderBake(rec) {
     const r = CBZ.renderer;
@@ -314,6 +318,25 @@
     return ok;
   }
 
+  function ensureBaked(rec) {
+    if (!rec || rec.baked || !impostorsOn) return !!(rec && rec.baked);
+    rec.albedo = makeTarget(rec.size);
+    rec.normal = makeTarget(rec.size);
+    if (!renderBake(rec)) {
+      rec.albedo.dispose(); rec.normal.dispose();
+      rec.albedo = rec.normal = null;
+      impostorsOn = false; publishRange();
+      return false;
+    }
+    rec.baked = true;
+    if (rec.uni) {
+      rec.uni.cbzImpAlb.value = rec.albedo.texture;
+      rec.uni.cbzImpNrm.value = rec.normal.texture;
+    }
+    watchContext();
+    return true;
+  }
+
   /* bake(key, parts, opts) -> rec | null
        parts: [{ geometry, material, matrix (THREE.Matrix4, part -> tree
        space; the tree's ground point is the origin, +Y up), slot }]
@@ -342,15 +365,18 @@
       }
     });
     rad *= 1.02;
-    const size = opts.size || 512;
+    // On mobile cap impostor RT atlases to 256 px (4x less VRAM per pair) and
+    // bake lazily on first visible use instead of all variants eagerly at boot.
+    const size = CBZ.isMobileDevice ? Math.min(256, opts.size || 256) : (opts.size || 512);
     const rec = {
       key: key, parts: parts.map(function (p) { return { geometry: p.geometry, material: p.material, matrix: p.matrix.clone(), slot: p.slot == null ? -1 : p.slot }; }),
       center: center, radius: rad, size: size,
-      albedo: makeTarget(size), normal: makeTarget(size),
+      albedo: null, normal: null, baked: false, uni: null,
     };
-    if (!renderBake(rec)) { rec.albedo.dispose(); rec.normal.dispose(); impostorsOn = false; publishRange(); return null; }
+    if (!CBZ.isMobileDevice) {
+      if (!ensureBaked(rec)) return null;
+    }
     bakes.set(key, rec);
-    watchContext();
     return rec;
   }
 
@@ -363,7 +389,7 @@
     // the atlases exist only on the GPU: a restored context gets them redrawn
     // (three rebuilds the render targets empty on first use)
     cv.addEventListener("webglcontextrestored", function () {
-      setTimeout(function () { bakes.forEach(function (rec) { renderBake(rec); }); }, 0);
+      setTimeout(function () { bakes.forEach(function (rec) { if (rec.baked) renderBake(rec); }); }, 0);
     }, false);
   }
 
@@ -458,9 +484,10 @@
     const uni = {
       cbzImpC: { value: rec.center },
       cbzImpR: { value: rec.radius },
-      cbzImpAlb: { value: rec.albedo.texture },
-      cbzImpNrm: { value: rec.normal.texture },
+      cbzImpAlb: { value: rec.albedo ? rec.albedo.texture : EMPTY_TEX },
+      cbzImpNrm: { value: rec.normal ? rec.normal.texture : EMPTY_TEX },
     };
+    rec.uni = uni;
     m.customProgramCacheKey = function () { return "cbz-tree-impostor"; };
     m.onBeforeCompile = function (sh) {
       for (const k in uni) sh.uniforms[k] = uni[k];
@@ -504,6 +531,8 @@
     // it is one draw for the whole country by design)
     mesh.userData.farLod = "impostor";
     mesh.userData.treeImpostor = rec.key;
+    mesh.userData._treeBakeRec = rec;
+    if (CBZ.isMobileDevice && !rec.baked) mesh.visible = false;
     // the quad a ray would meet is not where the shader draws it, and a tree
     // past the impostor range is nothing a bullet or a camera test should hit
     mesh.raycast = function () {};
@@ -589,7 +618,7 @@
   function publishRange() {
     U.cbzLodD.value.set(R.mid, impostorsOn ? R.imp : 1e6, R.fade, U.cbzLodD.value.w);
   }
-  let lastEye = null;
+  let lastEye = null, pendingLazy = false;
   CBZ.onAlways && CBZ.onAlways(97.3, function () {
     const SG = CBZ.sight ? CBZ.sight() : null;
     if (!SG) return;
@@ -597,8 +626,10 @@
     if (!tracked.length) return;
     const e = { x: SG.x, y: SG.y, z: SG.z };
     const now = performance.now();
-    if (lastEye && Math.abs(e.x - lastEye.x) + Math.abs(e.y - lastEye.y) + Math.abs(e.z - lastEye.z) < 4 && now - lastEye.t < 250) return;
+    if (!pendingLazy && lastEye && Math.abs(e.x - lastEye.x) + Math.abs(e.y - lastEye.y) + Math.abs(e.z - lastEye.z) < 4 && now - lastEye.t < 250) return;
     lastEye = { x: e.x, y: e.y, z: e.z, t: now };
+    let bakedNow = 0;
+    pendingLazy = false;
     for (let i = tracked.length - 1; i >= 0; i--) {
       const t = tracked[i], m = t.m;
       if (!m.parent) {
@@ -622,7 +653,12 @@
       } else {
         const s = poolSphere(t);
         if (!s) continue;
-        const v = inBand(s.x, s.y, s.z, s.r, rg[0], rg[1], e);
+        let v = inBand(s.x, s.y, s.z, s.r, rg[0], rg[1], e);
+        const brec = m.userData._treeBakeRec;
+        if (v && brec && !brec.baked) {
+          if (bakedNow < 2) { bakedNow++; if (!ensureBaked(brec)) v = false; }
+          else { v = false; pendingLazy = true; }
+        }
         if (m.visible !== v) m.visible = v;
       }
     }

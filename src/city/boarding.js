@@ -1572,6 +1572,7 @@
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (!c || c.player || c.dead || c._cineLocked || !c.pos) continue;
+      if (Math.abs((c.pos.y || 0) - (P.pos.y || 0)) > 2.35) continue;
       const cx = c.pos.x - P.pos.x, cz = c.pos.z - P.pos.z;
       if (cx * cx + cz * cz > 49) continue;
       // a car still rolling offers no door (the pull-out's own speed rule)

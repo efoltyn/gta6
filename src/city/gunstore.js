@@ -1461,7 +1461,7 @@
       for (const sx of [-1, 1]) for (let p = 0; p < 3; p++) k.box(sx * (CW / 2 - 0.011), FY + 0.09 + p * 0.135, 0, 0.022, 0.128, CDp - 0.044, PINE);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (CW / 2 - 0.05), FY + CH / 2, sz * (CDp / 2 + 0.008), 0.07, CH, 0.016, PINED);
       k.box(0.2, FY + 0.05, -CDp / 2 - 0.12, CW, 0.022, 0.5, PINE, "solid", 1.1, 0, 0);     // the lid, leaning on it
-      sh.quad(k, sh.cell("stencil", 256, 64, artSign(["RIFLES  10 EA"], "#b9925a", "#3a2a16")), 0, FY + 0.24, CDp / 2 + 0.002, 0.5, 0.11);
+      sh.quad(k, sh.cell("stencil", 256, 64, artSign(["RIFLES  10 EA"], "#b9925a", "#3a2a16")), 0, FY + 0.24, CDp / 2 + 0.014, 0.5, 0.11);
       const pick = S.longNames.indexOf("AK-47") >= 0 ? "AK-47" : S.longNames[0];
       for (let i = 0; i < 4; i++) {
         const s = gunSlot(S, pick), lx = -CW / 2 + 0.2 + i * 0.25;
@@ -2109,7 +2109,13 @@
            picks the piece it touches, so on touch every row answers. */
         const Pl = CBZ.player, byEye = !(ctx && ctx.tap) && !CBZ.touchMode && !!Pl;
         const eye = byEye ? Pl.pos.y + 1.62 : 0, tilt = byEye ? Math.tan(((CBZ.cam && CBZ.cam.pitch) || 0) - 0.10) : 0;
+        // A WALL BETWEEN: the back room's stock and bench answer from the back
+        // room, the shop's pieces from the shop (from the bench the gun wall's
+        // LMG, on the partition's other face, was the card: Take, through it)
+        const SP = S.kind === "city" && S.plan && S.plan.plan ? S.plan : null;
+        const pv = SP ? SP.plan(px, pz).v : null, inBack = pv != null && pv > SP.SD + SP.T * 0.5;
         for (const s of S.slots) {
+          if (pv != null && !s.gate && !!(s.back || s.bench) !== inBack) continue;
           if (byEye && (s.row || s.low)) {
             const line = eye - tilt * Math.hypot(s.x - px, s.z - pz);
             // (the shelving under a rack is nearer than the guns over it: it answers when you look down at it)
@@ -2117,7 +2123,7 @@
           }
           _list.push(s);
         }
-        if (S.tillCand) _list.push(S.tillCand);
+        if (S.tillCand && !inBack) _list.push(S.tillCand);
         return _list;
       },
       reach: function (s) { return s.reach || 3; },

@@ -153,7 +153,7 @@
 
     // ---- 2b. THE STAFF LOT ------------------------------------------------
     const lw = LOT.x1 - LOT.x0, ld = LOT.z1 - LOT.z0;
-    K.ground((LOT.x0 + LOT.x1) / 2, (LOT.z0 + LOT.z1) / 2, lw, ld, "asphalt", { y: ROAD_Y + 0.004, a: "#4a4e53", b: "#44484d" });
+    lazyGround(K, ROOT, (LOT.x0 + LOT.x1) / 2, (LOT.z0 + LOT.z1) / 2, lw, ld, "asphalt", { y: ROAD_Y + 0.004, a: "#4a4e53", b: "#44484d" });
     const nBays = Math.floor((lw - 2) / BAY_W);
     const bx0 = (LOT.x0 + LOT.x1) / 2 - nBays * BAY_W / 2;
     for (const row of [0, 1]) {
@@ -241,12 +241,56 @@
      Every piece is a real collider and a real line-of-sight blocker
      (CBZ.losBlockers): the guards' eyes and the lamps ask the same walls.
      ========================================================== */
+  function lazyGround(K, ROOT, x, z, w, d, kind, o) {
+    o = o || {};
+    const kinds = { asphalt: ["#4e5257", "#474b50"], turf: ["#6f8a4a", "#5d7a3e"], concrete: ["#8e908b", "#858782"], gravel: ["#8a857a", "#7d786e"], track: ["#8a4d3d", "#7a4335"] };
+    const gk = kind === "turf" ? "yard-grass" : kind === "track" || kind === "gravel" ? "asphalt" : kind;
+    const ab = kinds[kind] || kinds.concrete;
+    const a = o.a || ab[0], b = o.b || ab[1], srgb = kind !== "turf";
+    if (!CBZ.lazyBaked || !CBZ.prisonGroundTex || (gk === "asphalt" && a === "#4e5257" && b === "#474b50" && srgb)) {
+      return K.ground(x, z, w, d, kind, o);
+    }
+    const cache = CBZ._lazyGroundTex || (CBZ._lazyGroundTex = new Map());
+    const key = gk + "|" + a + "|" + b + "|" + (srgb ? "s" : "l");
+    let tex = cache.get(key);
+    if (!tex) {
+      const sz = gk === "concrete" || gk === "field-grass" ? 256 : 512;
+      tex = CBZ.lazyBaked(sz, sz, function () {
+        return CBZ.prisonGroundTex(gk, { a: a, b: b, srgb: srgb, repeat: [1, 1] });
+      }, { name: "prison-ground-" + gk });
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = (CBZ.gfxTier && CBZ.gfxTier.aniso != null) ? CBZ.gfxTier.aniso : 2;
+      if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
+      tex._shared = true;
+      tex._cbzGround = gk;
+      cache.set(key, tex);
+    }
+    const rep = (s) => (s < 6.3 ? s / 6.3 : Math.round(s / 6.3));
+    const y = o.y != null ? o.y : 0.02;
+    const mat = new THREE.MeshLambertMaterial({ map: tex });
+    if (CBZ.groundLayer) CBZ.groundLayer(mat, y);
+    const pg = new THREE.PlaneGeometry(w, d);
+    if (CBZ.groundTile) CBZ.groundTile(pg, tex, rep(w), rep(d)); else tex.repeat.set(rep(w), rep(d));
+    const m = new THREE.Mesh(pg, mat);
+    m.rotation.x = -Math.PI / 2; m.position.set(x, y, z);
+    m.receiveShadow = true;
+    m.userData.ground = kind;
+    ROOT.add(m);
+    if (o.program && K.program) K.program(o.program, x - w / 2, x + w / 2, z - d / 2, z + d / 2);
+    return m;
+  }
   function canvasTex(size, paint) {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    const x = c.getContext("2d");
-    paint(x, size);
-    const t = new THREE.CanvasTexture(c);
+    let t;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(size, size, function (ctx) { paint(ctx, size); });
+    } else {
+      const c = document.createElement("canvas");
+      c.width = c.height = size;
+      const x = c.getContext("2d");
+      paint(x, size);
+      t = new THREE.CanvasTexture(c);
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    }
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     return t;
   }
@@ -264,7 +308,10 @@
     // an invisible axis-aligned box: what the guards' and the lamps' rays hit
     function screen(x0, x1, z0, z1, y1) {
       const w = x1 - x0, d = z1 - z0;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, y1, d), blockMat);
+      const g = new THREE.BoxGeometry(w, y1, d);
+      g.deleteAttribute("normal");
+      g.deleteAttribute("uv");
+      const m = new THREE.Mesh(g, blockMat);
       m.position.set((x0 + x1) / 2, y1 / 2, (z0 + z1) / 2);
       m.visible = false;
       ROOT.add(m);
@@ -304,13 +351,13 @@
     const glass = K.skin("glass");
 
     // ---- the perimeter track and the road inside the outer wall (gravel)
-    K.ground((F.trackX0 + F.trackX1) / 2, F.trackZ, F.trackX1 - F.trackX0, F.trackW, "gravel", { y: 0.012 });
-    K.ground((F.farX0 + F.farX1) / 2, F.farZ, F.farX1 - F.farX0, F.trackW, "gravel", { y: 0.012 });
+    lazyGround(K, ROOT, (F.trackX0 + F.trackX1) / 2, F.trackZ, F.trackX1 - F.trackX0, F.trackW, "gravel", { y: 0.012 });
+    lazyGround(K, ROOT, (F.farX0 + F.farX1) / 2, F.farZ, F.farX1 - F.farX0, F.trackW, "gravel", { y: 0.012 });
 
     // ---- the ditch: a muddy bed between two spoil banks, gaps for the
     // farm crossings, a culvert under the track
     const DX = F.ditchX, BANK_OFF = 2.1, BANK_W = 1.6, BANK_TOP = 0.6, BANK_H = 1.4;
-    K.ground(DX, (F.ditchZ0 + F.ditchZ1) / 2, 2.6, F.ditchZ1 - F.ditchZ0, "gravel", { y: 0.01, a: "#3f4636", b: "#363d2f" });
+    lazyGround(K, ROOT, DX, (F.ditchZ0 + F.ditchZ1) / 2, 2.6, F.ditchZ1 - F.ditchZ0, "gravel", { y: 0.01, a: "#3f4636", b: "#363d2f" });
     const cuts = [[F.trackZ - 3.4, F.trackZ + 3.4]];           // the culvert: no bank over the track
     for (let z = F.ditchZ0 + 70; z < F.ditchZ1 - 20; z += 72) {
       if (Math.abs(z - F.hedgeZ) < 14 || Math.abs(z - F.trackZ) < 14) continue;
@@ -396,7 +443,7 @@
       }
     }
     for (let x = C.x0; x < C.x1 - 1; x += 26) for (let z = C.z0; z < C.z1 - 1; z += 28) screen(x, Math.min(C.x1, x + 26), z, Math.min(C.z1, z + 28), CROP_H - 0.1);
-    K.ground((C.x0 + C.x1) / 2, (C.z0 + C.z1) / 2, C.x1 - C.x0, C.z1 - C.z0, "gravel", { y: 0.008, a: "#4c5a2c", b: "#434f27" });
+    lazyGround(K, ROOT, (C.x0 + C.x1) / 2, (C.z0 + C.z1) / 2, C.x1 - C.x0, C.z1 - C.z0, "gravel", { y: 0.008, a: "#4c5a2c", b: "#434f27" });
 
     // ---- the pipes for the next stretch of drain, laid out beside the ditch
     const PIPE_R = 0.8, PIPE_L = 2.4, PX = DX - 6.5;
@@ -572,6 +619,10 @@
   // build (city/vehicles.js finishes a style once), never four in one frame
   function buildSome(dt) {
     if (!S.queue.length || !CBZ.prisonCarRoot) return;
+    // Defer outside staff vehicles until player escapes or nears the outer lot (z > 85)
+    // so entering jail never eagerly spawns city vehicles + PMREM env maps
+    const P = CBZ.player && CBZ.player.pos;
+    if (!S.out && !(P && P.z > 85)) return;
     if ((S.buildT -= dt) > 0) return;
     S.buildT = PHONE ? 0.6 : 0.25;
     const spot = S.queue.pop();
@@ -964,7 +1015,7 @@
     if (t + 0.5 < S.lastElapsed || S.lastElapsed < 0) newRun();
     S.lastElapsed = t;
     if (g.state !== "playing") return;
-    buildSome(dt);
+    if (S.out || (CBZ.player && CBZ.player.pos && CBZ.player.pos.z > 85)) buildSome(dt);
     armVerbs();
     gateTick(dt);
     fieldTick(dt);

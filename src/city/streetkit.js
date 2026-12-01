@@ -1305,6 +1305,13 @@
         heightAt: G.heightAt, regionAt: G.regionAt, solve: G });
     }
 
+    /* THE LAID STREETS' SCRATCH GOES. Every accumulator above is a geometry by
+       now, but the closures this returns (paintRedKerb, finishRed, lotMesh)
+       share build()'s scope, so their plain number arrays (the road's alone
+       5 MB a grid, 10 MB of them for downtown and its towns) lived as long as
+       the street. Emptied here; `red` and lotLoops stay (the closures use them). */
+    // (?cfg_BUILD_SCRATCH_DROP=0 keeps them, for the A/B)
+    if (!(CBZ.CONFIG && CBZ.CONFIG.BUILD_SCRATCH_DROP === false)) for (const A of [road, foot, kerb, tact, white, yellow, iron, grime]) { A.pos = A.uv = A.idx = A.col = A.lane = A.nrm = null; }
     return {
       profile: P, solve: G, meshes: meshes, stats: stats, roadMaterial: roadMat,
       heightAt: G.heightAt, regionAt: G.regionAt,

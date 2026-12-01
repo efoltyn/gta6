@@ -78,7 +78,8 @@
      kick is "front", a roundhouse "round", a leg kick "low"), a knee, an
      elbow, a head, or anything in the hand. In the ring your one button
      throws punches only, chest to chest as well (gloveYourHands below turns
-     systems/melee.js's knee-and-elbow inside sequence into uppercut and hook),
+     systems/melee.js's knee-and-elbow inside sequence into uppercut and hook,
+     and into a shut guard a body shot),
      so a knee or an elbow that lands is one you went out of your way to
      throw, and the referee calls it. */
   const FOUL_KIND = /^(front|round|low|kick|knee|elbow|headbutt|butt|bat|slash|stab)$/;
@@ -239,8 +240,33 @@
     if (ped.char) { ped.char.winded = 0; ped.char.handsUp = false; }
     Vb.guard(ped, !!guard);
   }
-  // THE ENGINE'S FIGHTER, under boxing rules: fists only, and he never
-  // follows a man to the floor
+  /* INSIDE. Chest to chest nothing whiffs: two bodies stand ~0.72 m apart
+     there (they are not let closer) and every short punch reaches. What
+     stopped them was the guard: a man squared up and not throwing carries his
+     forearms at his chin, and CBZ.verbs takes every HEAD-level blow that meets
+     them on the forearms, at any range (an uppercut or a hook inside 3 of 3;
+     a body shot goes under, 3 of 3 clean). So inside, a boxer who finds the
+     head shut digs to the body, and goes upstairs the moment the hands are
+     busy (he is throwing, rocked, gassed). Both corners: the fighter below,
+     and your button (gloveYourHands). */
+  const CLINCH = 0.9;               // m centre to centre: chest to chest
+  const DOWNSTAIRS = { upper: "bodyStraight", hook: "body", cross: "bodyStraight", jab: "body", overhand: "bodyStraight" };
+  // his hands are up at his chin and nothing has them busy (what CBZ.verbs' guard needs)
+  function shut(a) {
+    const Vb = VB(), B = Vb && Vb.body ? Vb.body(a) : null, ch = B && B.ch;
+    if (!ch) return false;
+    if ((ch.blockK || 0) > 0.55) return true;
+    return !!ch.fightStance && !(ch.punchT > 0) && !(ch.kickT > 0) && !(ch.dodgeT > 0) &&
+      !((ch.winded || 0) > 0.7) && !(ch.hitReact && ch.hitReact.on);
+  }
+  function gap(a, b) {
+    const Vb = VB(), A = Vb && Vb.body ? Vb.body(a) : null, Bq = Vb && Vb.body ? Vb.body(b) : null;
+    return A && Bq && A.pos && Bq.pos ? Math.hypot(Bq.pos.x - A.pos.x, Bq.pos.z - A.pos.z) : 99;
+  }
+  function insideKind(kind, att, def) { return DOWNSTAIRS[kind] && gap(att, def) < CLINCH && shut(def) ? DOWNSTAIRS[kind] : kind; }
+  // THE ENGINE'S FIGHTER, under boxing rules: fists only, he never follows a
+  // man to the floor, and inside he works where it is open (a better man
+  // finds the opening more often)
   function boxer(ped, skill, aggr) {
     const Vb = VB();
     if (!Vb || !Vb.fighter) return null;
@@ -248,13 +274,18 @@
     ped._vfS = null;
     const F = Vb.fighter(ped, { skill: skill, aggression: aggr, style: "boxer" });
     const throwIt = F.strikeAct;
-    F.strikeAct = function (kind, o, t) { return throwIt.call(this, GLOVED[kind] || kind, o, t); };
+    F.strikeAct = function (kind, o, t) {
+      let k = GLOVED[kind] || kind;
+      if (t && this.rng() < 0.55 + 0.45 * skill) k = insideKind(k, ped, t);
+      return throwIt.call(this, k, o, t);
+    };
     return F;
   }
   // YOUR HANDS ARE GLOVED IN THE RING. systems/melee.js picks the blow for
   // the one button; chest to chest it throws knees and elbows. In a round of
-  // your bout those come out as an uppercut and a hook instead (a deliberate
-  // kick, on the back key, is still a kick, and a foul).
+  // your bout those come out as an uppercut and a hook instead, and into a
+  // shut guard they go to the body (INSIDE above). A deliberate kick, on the
+  // back key, is still a kick, and a foul.
   const GLOVE_CLOSE = { knee: "upper", elbow: "hook" };
   (function gloveYourHands() {
     const M = CBZ.melee;
@@ -263,7 +294,10 @@
     const w = function (c) {
       const r = orig.apply(this, arguments);
       const b = BOUT;
-      if (r && b && b.kind === "player" && !b.over && b.phase === "round" && GLOVE_CLOSE[r.kind]) r.kind = GLOVE_CLOSE[r.kind];
+      if (r && b && b.kind === "player" && !b.over && b.phase === "round" && r.verb === "strike" && !(c && c.weapon)) {
+        if (GLOVE_CLOSE[r.kind]) r.kind = GLOVE_CLOSE[r.kind];
+        if (b.blue.ped) r.kind = insideKind(r.kind, playerActor(), b.blue.ped);
+      }
       return r;
     };
     w._boxWrap = true;
@@ -287,6 +321,7 @@
     const b = BOUT;
     if (!b || b.phase !== "round" || (att !== b.red && att !== b.blue)) { res.reaction = "none"; return; }
     if (downOf(actorOf(def))) { res.reaction = "none"; return; }
+    b.idleT = 0;                         // they are working: the referee lets them (breakClinch)
     const pw = res.power != null ? res.power : 0.6, zm = res.dmgMul || 1;
     const Vb = VB();
     // A HARD ONE UNDER THE RIBS drops a man to a knee: that is CBZ.verbs' own
@@ -717,30 +752,35 @@
     if (o.player) { const st = CBZ.player.stamina == null ? 100 : CBZ.player.stamina; if (st < 30) u += 0.2; }
     return u * Math.max(0.3, s.legs);
   }
-  // BREAK! Two men chest to chest are not boxing: neither can throw a clean
-  // punch (and the engine's fighter whiffs everything at that range). The
-  // referee steps in, says it, and walks them apart; the man in the house
-  // corner takes the step back.
+  // BREAK! Inside they may work (INSIDE above). The referee breaks two men
+  // who are HOLDING: chest to chest with nothing arriving for a second and a
+  // half, or any clinch past four seconds. He lets the punch in the air land
+  // first (he used to cut it off, and that was a miss too), says it, and
+  // walks them apart: each man takes a real step back, yours as well, so a
+  // man on the ropes is broken off too. You can always walk out yourself.
+  const HOLD_SEC = 1.5, CLINCH_MAX = 4;
   function breakClinch(b, dt) {
     const a = actorOf(b.red), c = actorOf(b.blue);
     const pa = posOf(b.red), pc = posOf(b.blue);
-    if (!a || !c || downOf(a) || downOf(c)) { b.clinchT = 0; return; }
     const d = Math.hypot(pc.x - pa.x, pc.z - pa.z);
     b.breakCD = Math.max(0, (b.breakCD || 0) - dt);
-    b.clinchT = d < 0.88 ? (b.clinchT || 0) + dt : 0;
-    if (b.clinchT < 1.3 || b.breakCD > 0) return;
-    b.clinchT = 0; b.breakCD = 2.5;
+    if (!a || !c || downOf(a) || downOf(c) || d >= CLINCH) { b.clinchT = 0; b.idleT = 0; return; }
+    b.clinchT = (b.clinchT || 0) + dt;
+    b.idleT = (b.idleT || 0) + dt;                       // landed() zeroes it
+    if (b.breakCD > 0 || (b.idleT < HOLD_SEC && b.clinchT < CLINCH_MAX)) return;
+    const Vb = VB();
+    if (!Vb) return;
+    const flying = Vb.strikeOf(a) || Vb.strikeOf(c);
+    if (flying && b.clinchT < CLINCH_MAX + 1) return;
+    b.clinchT = 0; b.idleT = 0; b.breakCD = 2.5;
     refSay("Break!", 1.2);
     const ux = (pc.x - pa.x) / (d || 1), uz = (pc.z - pa.z) / (d || 1);
-    const Vb = VB();
-    [[b.blue, 1], [b.red, -1]].forEach(function (pr) {
-      const sd = pr[0];
-      if (sd.player || !sd.ped) return;
-      if (Vb) Vb.cancelStrike(sd.ped);
-      const k = b.kind === "player" ? 0.75 : 0.4;
-      sd.ped.pos.x += ux * pr[1] * k; sd.ped.pos.z += uz * pr[1] * k;
-      if (CBZ.bodyTeleported) CBZ.bodyTeleported(sd.ped);
-      hold(sd.ped);
+    [[b.red, -1], [b.blue, 1]].forEach(function (pr) {
+      const sd = pr[0], who = actorOf(sd);
+      if (Vb.strikeOf(who)) Vb.cancelStrike(who);
+      // (his own feet wait for the step to finish before they move him again)
+      if (sd.F) { sd.F.state = "rest"; sd.F.restT = Math.max(sd.F.restT || 0, 0.6); sd.F.stepCD = Math.max(sd.F.stepCD || 0, 0.45); sd.F.counterT = 0; sd.F.combo = null; }
+      Vb.step(who, ux * pr[1], uz * pr[1], 0.5, 0.36);
     });
   }
   // the fight works its way back off the ropes: a pair pinned in a corner cannot

@@ -44,9 +44,11 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
+  const _defPoint = CBZ.isMobileDevice ? (CBZ.deviceClass === "phone" ? 4 : 6) : 16;
+  const _defSpot = CBZ.isMobileDevice ? 4 : 8;
   if (CBZ.CONFIG.LIGHT_COUNT_PIN == null) CBZ.CONFIG.LIGHT_COUNT_PIN = true;
-  if (CBZ.CONFIG.LIGHT_BUDGET_POINT == null) CBZ.CONFIG.LIGHT_BUDGET_POINT = 16;
-  if (CBZ.CONFIG.LIGHT_BUDGET_SPOT == null) CBZ.CONFIG.LIGHT_BUDGET_SPOT = 8;
+  if (CBZ.CONFIG.LIGHT_BUDGET_POINT == null) CBZ.CONFIG.LIGHT_BUDGET_POINT = _defPoint;
+  if (CBZ.CONFIG.LIGHT_BUDGET_SPOT == null) CBZ.CONFIG.LIGHT_BUDGET_SPOT = _defSpot;
 
   const reg = { point: new Set(), spot: new Set() };
   const OrigPoint = THREE.PointLight, OrigSpot = THREE.SpotLight;
@@ -135,8 +137,12 @@
      ranks for itself. */
   const ranked = { point: new Set(), spot: new Set() };
   let frameNo = 0, rankedFrame = -1;
+  const _candPool = [];
+  let _candUsed = 0;
+  function _cmpCand(a, b) { return a.d - b.d; }
   function rankPass(kind, budget) {
     candidates.length = 0;
+    _candUsed = 0;
     const cam = CBZ.camera;
     for (const l of reg[kind]) {
       if (!l.parent && !l._cbzPinDummy) { reg[kind].delete(l); continue; }
@@ -144,16 +150,25 @@
       l.getWorldPosition(_wp);
       // `userData.pinFirst` (the player's own torch) always makes the cut: a
       // third-person camera can stand farther from it than from a searchlight
-      candidates.push([l.userData.pinFirst ? -1 : _wp.distanceToSquared(cam.position), l]);
+      let rec = _candPool[_candUsed];
+      if (!rec) _candPool[_candUsed] = rec = { d: 0, l: null };
+      _candUsed++;
+      rec.d = l.userData.pinFirst ? -1 : _wp.distanceToSquared(cam.position);
+      rec.l = l;
+      candidates.push(rec);
     }
-    candidates.sort((a, b) => a[0] - b[0]);
+    candidates.sort(_cmpCand);
     const set = ranked[kind];
     set.clear();
-    for (let i = 0; i < candidates.length && i < budget; i++) set.add(candidates[i][1]);
+    for (let i = 0; i < candidates.length && i < budget; i++) set.add(candidates[i].l);
+    for (let i = 0; i < _candUsed; i++) _candPool[i].l = null;
     candidates.length = 0;
   }
+  const _bOut = [16, 8];
   function budgets() {
-    return [Math.max(1, +CBZ.CONFIG.LIGHT_BUDGET_POINT || 16), Math.max(1, +CBZ.CONFIG.LIGHT_BUDGET_SPOT || 8)];
+    _bOut[0] = Math.max(1, +CBZ.CONFIG.LIGHT_BUDGET_POINT || _defPoint);
+    _bOut[1] = Math.max(1, +CBZ.CONFIG.LIGHT_BUDGET_SPOT || _defSpot);
+    return _bOut;
   }
   function rankNow() {
     const b = budgets();

@@ -155,7 +155,14 @@
       // landmark towers and low-rises are worth climbing, not just facades.
       if (CBZ.cityFurnishApartment) {
         const fh = b.FH || 4;
-        for (let k = 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, (((x | 0) + (z | 0)) >> 2) + k);
+        const dressAnnexFloors = function () {
+          for (let k = 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, (((x | 0) + (z | 0)) >> 2) + k);
+        };
+        if (CBZ.deviceClass === "phone" && CBZ.cityQueueLazyInterior) {
+          CBZ.cityQueueLazyInterior(b, x, z, dressAnnexFloors, { r: 45 });
+        } else {
+          dressAnnexFloors();
+        }
       }
       return { b, lot };
     }
@@ -198,6 +205,7 @@
       bcol[i * 3] = bc.r; bcol[i * 3 + 1] = bc.g; bcol[i * 3 + 2] = bc.b;
     }
     bgeo.setAttribute("color", new THREE.BufferAttribute(bcol, 3));
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(bgeo, ["normal", "color"]);
     // the beach sits at y 0: under the skin's default sand band, so it reads sand
     const beach = new THREE.Mesh(bgeo, skin("annex-beach-ground", [0.6, 2.2]));
     beach.position.set(cx, 0, cz);
@@ -231,6 +239,7 @@
       icol[i * 3] = ic.r; icol[i * 3 + 1] = ic.g; icol[i * 3 + 2] = ic.b;
     }
     igeo.setAttribute("color", new THREE.BufferAttribute(icol, 3));
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(igeo, ["normal", "color"]);
     // turf sits at y 0 too: the sand band is moved below it so only the
     // colour (g/r) decides grass vs soil on the island itself
     const island = new THREE.Mesh(igeo, skin("annex-island-ground", [-0.35, -0.1]));
@@ -286,6 +295,7 @@
       const tex = new THREE.CanvasTexture(cv);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = 4;
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       return tex;
     }
     // The deck and its road START AT THE MAINLAND CARRIAGEWAY'S EDGE, not at
@@ -402,11 +412,13 @@
     // flank the centre avenue; the other landmarks face the ring avenue from
     // the rim band, which leaves every inner block to the apartments.
     const cell = function (i) { return (i + 0.5) * GRID; };
-    tower(cx + cell(-1), cz + cell(-1), 19, 20, 38, 0x667991, "TWIN TOWER WEST");
-    tower(cx + cell(0), cz + cell(-1), 19, 20, 32, 0x71849d, "TWIN TOWER EAST");
-    tower(cx + cell(-3), cz + cell(-1), 14, 15, 8, 0x596b82, "NORTHWEST TOWER");
-    tower(cx + cell(2), cz + cell(0), 15, 15, 9, 0x8f8578, "SOUTHEAST TOWER");
-    tower(cx + cell(0), cz + cell(-3), 14, 14, 7, 0x5e7d86, "NORTHEAST TOWER");
+    function buildAnnexTowers() {
+      tower(cx + cell(-1), cz + cell(-1), 19, 20, 38, 0x667991, "TWIN TOWER WEST");
+      tower(cx + cell(0), cz + cell(-1), 19, 20, 32, 0x71849d, "TWIN TOWER EAST");
+      tower(cx + cell(-3), cz + cell(-1), 14, 15, 8, 0x596b82, "NORTHWEST TOWER");
+      tower(cx + cell(2), cz + cell(0), 15, 15, 9, 0x8f8578, "SOUTHEAST TOWER");
+      tower(cx + cell(0), cz + cell(-3), 14, 14, 7, 0x5e7d86, "NORTHEAST TOWER");
+    }
 
     // ---- service station: world/fuel_station.js, the SAME builder the
     //      disaster island uses (canopy, dispensers, lit store you can walk
@@ -418,12 +430,25 @@
       const odd = Math.abs(Math.round(Math.sin(rotY))) === 1;
       const w = odd ? SZ.depth : SZ.frontage, d = odd ? SZ.frontage : SZ.depth;
       addPlaced(x, z, w, d);
-      // fuelStation: its forecourt is a way in (city/props.js keeps the kerb
-      // furniture off it, which needs to know it is a station)
-      lots.push({ cx: x, cz: z, w, d, kind: "gas", district: "island", building: { name: "Island Gas", fuelStation: true } });
-      if (CBZ.buildFuelStation) {
-        CBZ.buildFuelStation({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2 });
-      }
+      const st = CBZ.buildFuelStation
+        ? CBZ.buildFuelStation({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Island Gas" })
+        : null;
+      const shopDef = { kind: "gas", name: "Island Gas", gas: true, retail: true };
+      const sd = st && st.door
+        ? { x: st.door.x - st.door.nx * 3.2, z: st.door.z - st.door.nz * 3.2, nx: -st.door.nx, nz: -st.door.nz }
+        : { x, z, nx: 0, nz: 1 };
+      const lotRec = {
+        cx: x, cz: z, w, d, kind: "gas", district: "island",
+        building: {
+          shop: shopDef, name: "Island Gas", gas: true, fuelStation: true,
+          door: sd, vendorSpot: st ? st.vendor : null,
+          station: st ? st.group : null, stationRec: st ? st.stationRec : null,
+          w, d,
+        },
+      };
+      if (st && st.stationRec) st.stationRec.lot = lotRec;
+      lots.push(lotRec);
+      if (city.shopLots) city.shopLots.push(lotRec);
     }
 
     // ISLAND CARS ARE REAL CARS (user-filmed: the old two-box props read as a
@@ -483,46 +508,41 @@
       }
     }
 
-    gasStation(cx - 60, cz + 80 - ROADW / 2 - 1.2 - 13, Math.PI);   // front edge on the shoulder
-    showroom(cx + cell(2), cz + cell(-1));
+    function buildAnnexLowRise() {
+      gasStation(cx - 60, cz + 80 - ROADW / 2 - 1.2 - 13, Math.PI);   // front edge on the shoulder
+      showroom(cx + cell(2), cz + cell(-1));
 
-    // ---- enterable low-rise town around the former terrain peaks ----
-    // what low-rise walls are made of: buff and red brick, stucco, render,
-    // concrete (it was salmon, sky blue, lemon, mint, lilac: a toy town)
-    const PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
+      // ---- enterable low-rise town around the former terrain peaks ----
+      const PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
+      const slots = [];
+      for (let gi = -3; gi <= 2; gi++) for (let gj = -3; gj <= 2; gj++) {
+        const sx = cx + (gi + 0.5) * GRID, sz = cz + (gj + 0.5) * GRID;
+        const dc = Math.hypot(sx - cx, sz - cz);
+        if (dc < 40 || dc > R - 28) continue;              // keep the ring read
+        slots.push({ x: sx, z: sz });
+      }
+      for (let i = slots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
+      let made = 0;
+      for (const sl of slots) {
+        if (made >= 15) break;
+        const w = 8 + rng() * 4.5, d = 8 + rng() * 4.5;
+        // jitter inside the cell, clear of the road margins by construction
+        const play = Math.max(0, (GRID - ROADW) / 2 - Math.max(w, d) / 2 - 1.4);
+        const x = sl.x + (rng() - 0.5) * 2 * play;
+        const z = sl.z + (rng() - 0.5) * 2 * play;
+        if (clashes(x, z, w, d, 4)) continue;              // hand-placed anchors only
+        const storeys = 1 + ((rng() * 3) | 0);
+        const rec = registerBuilding(x, z, w, d, storeys, PALETTE[(rng() * PALETTE.length) | 0], "Island Apartments", "tower");
+        rng();   // the old floating "ISLAND BLOCK" board's roll (RNG order preserved)
+        made++;
+      }
+    }
     function nearRoad(x, z, w, d) {
       for (let k = -2; k <= 2; k++) {
         if (Math.abs(x - (cx + k * GRID)) < w / 2 + ROADW / 2 + 1.2) return true;
         if (Math.abs(z - (cz + k * GRID)) < d / 2 + ROADW / 2 + 1.2) return true;
       }
       return false;
-    }
-    // METHOD (PROCGEN.md #1): no rejection sampling. The legal spots are
-    // known by construction — the cell interiors between the island's road
-    // lines, inside the buildable annulus. Enumerate them, shuffle
-    // deterministically, take the first 15. The old loop threw up to 900
-    // random polar darts against an O(n) clash scan to land the same count.
-    const slots = [];
-    for (let gi = -3; gi <= 2; gi++) for (let gj = -3; gj <= 2; gj++) {
-      const sx = cx + (gi + 0.5) * GRID, sz = cz + (gj + 0.5) * GRID;
-      const dc = Math.hypot(sx - cx, sz - cz);
-      if (dc < 40 || dc > R - 28) continue;              // keep the ring read
-      slots.push({ x: sx, z: sz });
-    }
-    for (let i = slots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
-    let made = 0;
-    for (const sl of slots) {
-      if (made >= 15) break;
-      const w = 8 + rng() * 4.5, d = 8 + rng() * 4.5;
-      // jitter inside the cell, clear of the road margins by construction
-      const play = Math.max(0, (GRID - ROADW) / 2 - Math.max(w, d) / 2 - 1.4);
-      const x = sl.x + (rng() - 0.5) * 2 * play;
-      const z = sl.z + (rng() - 0.5) * 2 * play;
-      if (clashes(x, z, w, d, 4)) continue;              // hand-placed anchors only
-      const storeys = 1 + ((rng() * 3) | 0);
-      const rec = registerBuilding(x, z, w, d, storeys, PALETTE[(rng() * PALETTE.length) | 0], "Island Apartments", "tower");
-      rng();   // the old floating "ISLAND BLOCK" board's roll (RNG order preserved)
-      made++;
     }
 
     // ---- island street materials ----
@@ -776,7 +796,7 @@
     //      set of colliders is kept (only the biggest few trunks) so the island
     //      still feels solid where you'd brush a trunk, without thousands of
     //      AABBs — matching the biome_forest discipline. ----------------------
-    (function islandTrees() {
+    function islandTrees() {
       const trees = [];
       for (let i = 0; i < 64; i++) {
         const a = rng() * Math.PI * 2, dist = 20 + rng() * (R - 24);
@@ -905,12 +925,57 @@
           CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true, noBreach: true });
         }
       }
-    })();
+    }
     const CAR_COLORS = [0xe24b4b, 0x3c6fd6, 0xf2c43d, 0x4caf6e, 0xe8e8ee, 0x2a2d33, 0xe88a3c];
-    for (let i = 0; i < roadSegs.length; i += 2) {
-      const r = roadSegs[i], off = (rng() < 0.5 ? -1 : 1) * ROADW * 0.25, along = (rng() - 0.5) * r.len * 0.65;
-      const x = r.x + (r.vertical ? off : along), z = r.z + (r.vertical ? along : off);
-      if (!blocked(x, z)) parkedCar(x, z, r.vertical, CAR_COLORS[(rng() * CAR_COLORS.length) | 0], false);
+    function buildAnnexCars() {
+      for (let i = 0; i < roadSegs.length; i += 2) {
+        const r = roadSegs[i], off = (rng() < 0.5 ? -1 : 1) * ROADW * 0.25, along = (rng() - 0.5) * r.len * 0.65;
+        const x = r.x + (r.vertical ? off : along), z = r.z + (r.vertical ? along : off);
+        if (!blocked(x, z)) parkedCar(x, z, r.vertical, CAR_COLORS[(rng() * CAR_COLORS.length) | 0], false);
+      }
+    }
+    let _annex3DBuilt = false;
+    function buildAnnex3D(isLate) {
+      if (_annex3DBuilt) return;
+      _annex3DBuilt = true;
+      buildAnnexTowers();
+      buildAnnexLowRise();
+      islandTrees();
+      buildAnnexCars();
+      if (isLate) {
+        if (CBZ.cityFlushPools) try { CBZ.cityFlushPools(); } catch (e) {}
+        try { spawnAnnexCars(); } catch (e) {}
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+    }
+    const _phoneAnnex = CBZ.deviceClass === "phone";
+    const _sAnnex = CBZ.slice;
+    const _spX = (_sAnnex && _sAnnex.stream && _sAnnex.x != null) ? _sAnnex.x : ((city.center && city.center.x) || 0);
+    const _spZ = (_sAnnex && _sAnnex.stream && _sAnnex.z != null) ? _sAnnex.z : ((city.center && city.center.z) || 0);
+    const _annexRect = { minX: cx - R, maxX: cx + R, minZ: cz - R, maxZ: cz + R };
+    if (_phoneAnnex && _sAnnex && _sAnnex.stream && CBZ.sliceAt && CBZ.sliceKeepsRect &&
+        !CBZ.sliceKeepsRect(_annexRect.minX, _annexRect.maxX, _annexRect.minZ, _annexRect.maxZ)) {
+      const aJob = CBZ.sliceAt(_annexRect, function () { buildAnnex3D(true); }, { name: "annex-3d" });
+      if (aJob) aJob.noFree = true;
+    } else if (_phoneAnnex && Math.hypot(_spX - cx, _spZ - cz) > 350 && CBZ.onUpdate) {
+      let _annexWatchDone = false;
+      const _watchRoot = root;
+      CBZ.onUpdate(38.4, function () {
+        if (_annexWatchDone) return;
+        const gm = CBZ.game;
+        if (gm && gm.mode !== "city") return;
+        const curRoot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
+        if (curRoot && curRoot !== _watchRoot) { _annexWatchDone = true; return; }
+        const P = CBZ.player, cam = CBZ.camera;
+        const px = P && P.pos ? P.pos.x : 1e9, pz = P && P.pos ? P.pos.z : 1e9;
+        const ex = cam && cam.position ? cam.position.x : px, ez = cam && cam.position ? cam.position.z : pz;
+        if (Math.hypot(px - cx, pz - cz) < 310 || Math.hypot(ex - cx, ez - cz) < 310) {
+          _annexWatchDone = true;
+          buildAnnex3D(true);
+        }
+      });
+    } else {
+      buildAnnex3D(false);
     }
 
     // The two shore streets a causeway docks onto: centreline z, half width,

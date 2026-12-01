@@ -110,6 +110,7 @@
     let peakLandVol = 0, landVol = 0, inflow = 0;
     let forcing = null;
     let tex = null, texData = null, texDirty = true;
+    let etaVizA = null, etaVizB = null;
 
     const cxAt = (i) => x0 + (i + 0.5) * dx, czAt = (j) => z0 + (j + 0.5) * dx;
 
@@ -552,9 +553,39 @@
         tex.name = "tsunami-runup";
       }
       if (texDirty) {
+        if (!etaVizA) { etaVizA = new Float32Array(NN); etaVizB = new Float32Array(NN); }
         for (let k = 0; k < NN; k++) {
           const hk = h[k];
-          const eta = hk > WET ? zb[k] + hk : zb[k] - DRY_LIFT;
+          etaVizA[k] = hk > WET ? zb[k] + hk : zb[k] - DRY_LIFT;
+        }
+        /* KILL THE VOXEL STAIRCASE ON DIAGONAL FRONTS: where a deep wet cell
+           borders a dry cell (or a steep >1 m drop along the curved beach),
+           bilinear sampling of raw grid cells forms giant axis-aligned stairs.
+           Two light isotropic 3x3 passes on steep-gradient cells ONLY (visual
+           GPU texture only — physics h/u/v stay untouched) turn the staircase
+           into a smooth, organic plunging water front. */
+        for (let pass = 0; pass < 2; pass++) {
+          const src = pass === 0 ? etaVizA : etaVizB;
+          const dst = pass === 0 ? etaVizB : etaVizA;
+          dst.set(src);
+          for (let j = 1; j < n - 1; j++) {
+            const row = j * n;
+            for (let i = 1; i < n - 1; i++) {
+              const k = row + i;
+              const c0 = src[k];
+              const l = src[k - 1], r = src[k + 1], d0 = src[k - n], u0 = src[k + n];
+              const jump = Math.max(Math.abs(l - c0), Math.abs(r - c0), Math.abs(d0 - c0), Math.abs(u0 - c0));
+              if (jump < 0.75) continue;
+              const d1 = src[k - n - 1], d2 = src[k - n + 1], u1 = src[k + n - 1], u2 = src[k + n + 1];
+              const avg = (c0 * 4 + (l + r + d0 + u0) * 2 + (d1 + d2 + u1 + u2)) / 16;
+              // keep dry cells safely tucked below their bed so dry ground never gets wetted
+              dst[k] = h[k] > WET ? avg : Math.min(zb[k] - 0.12, avg);
+            }
+          }
+        }
+        for (let k = 0; k < NN; k++) {
+          const hk = h[k];
+          const eta = etaVizA[k];
           let e = Math.round(((eta - ENC_LO) / ENC_SPAN) * 65535);
           e = e < 0 ? 0 : e > 65535 ? 65535 : e;
           const o4 = k * 4;

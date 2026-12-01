@@ -28,17 +28,65 @@
   const CFG = CBZ.CONFIG || (CBZ.CONFIG = {});
   if (CFG.TEX_FREE == null) CFG.TEX_FREE = true;
 
-  // only big canvases (1 MB+): small ones are often read again as SOURCES
-  // (entities/pedinstance.js paints a ped's skin into its atlas page from them)
-  const STABLE_S = 30, MIN_PX = 512 * 512, SWEEP_S = 3;
+  // only big canvases (1 MB+ on desktop, 256 KB+ on mobile): small ones are
+  // often read again as SOURCES (entities/pedinstance.js paints a ped's skin
+  // into its atlas page from them), unless flagged _cbzFreeSmall = true.
+  const MOBILE = !!CBZ.isMobileDevice;
+  const STABLE_S = MOBILE ? 3 : 18;
+  const MIN_PX = MOBILE ? 256 * 256 : 512 * 512;
+  const SWEEP_S = MOBILE ? 2 : 3;
+  const MAX_DIM = CBZ.deviceClass === "phone" ? 1024 : (CBZ.deviceClass === "tablet" ? 2048 : 4096);
+  const okWR = typeof WeakRef === "function";
   const tracked = [];                 // WeakRef<CanvasTexture>
-  const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0 };
+  const A = { tracked: 0, freed: 0, freedMB: 0, repaintedAfterFree: 0, names: [], lazyPainted: 0, lazyReleased: 0, capped: 0 };
+
+  function giveBack(c) { if (c && !c.isConnected && c.width * c.height > 1) { c.width = 1; c.height = 1; } }
+
+  function capCanvasInPlace(c) {
+    if (!c || typeof c.getContext !== "function" || c.isConnected || c._cbzKeepSize) return c;
+    const w = c.width | 0, h = c.height | 0;
+    if (w <= MAX_DIM && h <= MAX_DIM) return c;
+    const s = MAX_DIM / Math.max(w, h);
+    const dw = Math.max(1, Math.round(w * s)), dh = Math.max(1, Math.round(h * s));
+    try {
+      const tmp = document.createElement("canvas");
+      tmp.width = dw; tmp.height = dh;
+      const tctx = tmp.getContext("2d");
+      if (!tctx) return c;
+      tctx.drawImage(c, 0, 0, w, h, 0, 0, dw, dh);
+      c.width = dw; c.height = dh;
+      const cctx = c.getContext("2d");
+      if (cctx) cctx.drawImage(tmp, 0, 0);
+      giveBack(tmp);
+      A.capped++;
+    } catch (e) {}
+    return c;
+  }
+
+  function trackCanvasRef(c, tex) {
+    if (!c || typeof c.getContext !== "function" || !tex || !okWR) return;
+    let refs = c._cbzTexRefs;
+    if (!refs) refs = c._cbzTexRefs = [];
+    for (let i = refs.length - 1; i >= 0; i--) {
+      const r = refs[i].deref();
+      if (!r) refs.splice(i, 1);
+      else if (r === tex) return;
+    }
+    refs.push(new WeakRef(tex));
+  }
 
   // every CanvasTexture made from here on is watched (a subclass: instanceof
   // THREE.CanvasTexture and the isCanvasTexture flag hold as before)
   const Orig = THREE.CanvasTexture;
   class Watched extends Orig {
-    constructor(a, b, c, d, e, f, g, h, i) { super(a, b, c, d, e, f, g, h, i); tracked.push(new WeakRef(this)); A.tracked++; this._cbzOwner = CBZ._texOwner || null; }
+    constructor(a, b, c, d, e, f, g, h, i) {
+      if (a && typeof a.getContext === "function") capCanvasInPlace(a);
+      super(a, b, c, d, e, f, g, h, i);
+      if (okWR) tracked.push(new WeakRef(this));
+      A.tracked++;
+      this._cbzOwner = CBZ._texOwner || null;
+      if (a && typeof a.getContext === "function") trackCanvasRef(a, this);
+    }
   }
   THREE.CanvasTexture = Watched;
 
@@ -120,7 +168,52 @@
     });
   }
 
-  function sweep() {
+  function freeCanvasIfReady(c, R, now, forceNow, justUploaded) {
+    if (!c || typeof c.getContext !== "function" || c.isConnected || c.width * c.height <= 1) return false;
+    const refs = c._cbzTexRefs;
+    const live = [];
+    if (refs && refs.length) {
+      let rw = 0;
+      for (let i = 0; i < refs.length; i++) {
+        const rt = refs[i].deref();
+        if (!rt) continue;
+        refs[rw++] = refs[i];
+        live.push(rt);
+      }
+      refs.length = rw;
+    }
+    if (justUploaded && live.indexOf(justUploaded) < 0) live.push(justUploaded);
+    if (!live.length) return false;
+
+    for (let i = 0; i < live.length; i++) {
+      const rt = live[i];
+      if (rt._cbzKeep) return false;
+      if (rt === justUploaded) continue;
+      if (rt._cbzFreed) continue;
+      const rp = R && R.properties ? R.properties.get(rt) : null;
+      if (!rp || rp.__version !== rt.version) { rt._cbzSeen = null; return false; }
+      if (!forceNow) {
+        if (rt._cbzSeen == null || rt._cbzSeenV !== rt.version) { rt._cbzSeen = now; rt._cbzSeenV = rt.version; return false; }
+        if (now - rt._cbzSeen < STABLE_S) return false;
+      }
+    }
+
+    const w = c.width, h = c.height;
+    const mb = w * h * 4 / 1048576;
+    c.width = 1; c.height = 1;
+    for (let i = 0; i < live.length; i++) {
+      const rt = live[i];
+      rt._cbzW = w; rt._cbzH = h;
+      rt._cbzFreed = true;
+    }
+    A.freed++; A.freedMB += mb;
+    const labelTex = justUploaded || live[0];
+    if (A.names.length < 24) A.names.push(((labelTex && labelTex.name) || "canvas") + " " + mb.toFixed(1) + "MB");
+    CBZ.freedStaticArrays = true;                 // a lost context comes back by reload
+    return true;
+  }
+
+  function sweep(forceNow) {
     if (CFG.TEX_FREE === false) return;
     const R = CBZ.renderer; if (!R || !R.properties) return;
     const now = performance.now() / 1000;
@@ -130,26 +223,21 @@
       if (!t || t._cbzFreed || t._cbzKeep) continue;   // gone, done, or live: drop the ref
       tracked[w++] = tracked[i];
       const c = t.image;
-      if (!c || typeof c.getContext !== "function" || !(c.width * c.height >= MIN_PX)) continue;
+      if (!c || typeof c.getContext !== "function" || c.width * c.height <= 1) continue;
+      if (!t._cbzFreeSmall && !(c.width * c.height >= MIN_PX)) continue;
       if (c.isConnected) continue;                  // on the page (HUD, minimap)
       const p = R.properties.get(t);
       if (!p || p.__version !== t.version) { t._cbzSeen = null; continue; }   // not uploaded, or stale
-      if (t._cbzSeen == null || t._cbzSeenV !== t.version) { t._cbzSeen = now; t._cbzSeenV = t.version; continue; }
-      if (now - t._cbzSeen < STABLE_S) continue;
-      // shared canvases: every texture on it must be settled (a clone not yet
-      // uploaded would upload the 1x1)
-      if (c._cbzTexCount && c._cbzTexCount > 1) continue;
-      const mb = c.width * c.height * 4 / 1048576;
-      t._cbzW = c.width; t._cbzH = c.height;
-      c.width = 1; c.height = 1;
-      t._cbzFreed = true;
-      A.freed++; A.freedMB += mb;
-      if (A.names.length < 24) A.names.push((t.name || "canvas") + " " + mb.toFixed(1) + "MB");
-      CBZ.freedStaticArrays = true;                 // a lost context comes back by reload
+      if (t._cbzSeen == null || t._cbzSeenV !== t.version) { t._cbzSeen = now; t._cbzSeenV = t.version; if (!forceNow) continue; }
+      if (!forceNow && now - t._cbzSeen < STABLE_S) continue;
+      // shared canvases: free once every live referencing texture has uploaded
+      freeCanvasIfReady(c, R, now, !!forceNow, null);
     }
     tracked.length = w;
   }
-  // count textures per canvas at upload time (clone() shares the canvas)
+  CBZ.texFreeSweepNow = function () { sweep(true); return { freed: A.freed, freedMB: +A.freedMB.toFixed(1) }; };
+
+  // track live referencing textures per canvas (clone() shares the canvas)
   const OT = THREE.Texture.prototype.clone;
   THREE.Texture.prototype.clone = function () {
     // a lazy texture's clone is lazy too (Texture.copy reads .image, which
@@ -164,10 +252,18 @@
       return t;
     }
     const t = OT.call(this);
-    const c = this.image; if (c && typeof c.getContext === "function") c._cbzTexCount = (c._cbzTexCount || 1) + 1;
+    const c = this.image;
+    if (c && typeof c.getContext === "function") {
+      trackCanvasRef(c, this);
+      trackCanvasRef(c, t);
+      if (okWR) tracked.push(new WeakRef(t));
+    }
     return t;
   };
-  setInterval(sweep, SWEEP_S * 1000);
+  setInterval(function () {
+    if (typeof document !== "undefined" && document.hidden) return;
+    sweep(false);
+  }, SWEEP_S * 1000);
 
   /* ---- PAINTED WHEN FIRST DRAWN, GIVEN BACK ONCE UPLOADED ------------------
      CBZ.lazyCanvasTexture(w, h, paint[, opts]) returns a CanvasTexture whose
@@ -180,13 +276,13 @@
      on a desk in a closed room: no canvas at all until someone sees it.
      opts.keep: keep the canvas after upload (a texture read as a SOURCE by
      other code). The painter must be pure: same picture every call. */
-  // a canvas handed back is shrunk at once: its backing store goes now, not
-  // whenever the collector gets to the element (a canvas on the page is left)
-  function giveBack(c) { if (c && !c.isConnected && c.width * c.height > 1) { c.width = 1; c.height = 1; } }
   CBZ.lazyCanvasTexture = function (w, h, paint, opts) {
     opts = opts || {};
     const t = new Orig(undefined);          // not Watched: this one frees itself
     t._cbzOwner = CBZ._texOwner || null;
+    const capScale = (!opts.keepSize && (w > MAX_DIM || h > MAX_DIM)) ? (MAX_DIM / Math.max(w, h)) : 1;
+    const dw = capScale < 1 ? Math.max(1, Math.round(w * capScale)) : w;
+    const dh = capScale < 1 ? Math.max(1, Math.round(h * capScale)) : h;
     let cv = null, job = null;
     /* A PAINTER MAY BE A GENERATOR (yield between its passes): read .image
        and it runs to the end, as always; t._cbzPaintSteps() is the same
@@ -209,7 +305,23 @@
       try { r = paint(cpu ? c.getContext("2d", { willReadFrequently: true }) : c.getContext("2d"), c); } catch (e) { console.error("[lazy canvas]", t.name || "", e); }
       job = { c: c, it: r && typeof r.next === "function" ? r : null };
     };
-    const end = function () { cv = job.c; job = null; A.lazyPainted++; };
+    const end = function () {
+      let c = job.c; job = null;
+      if (capScale < 1 && c && (c.width > dw || c.height > dh)) {
+        try {
+          const out = document.createElement("canvas");
+          out.width = dw; out.height = dh;
+          const octx = out.getContext("2d");
+          if (octx) {
+            octx.drawImage(c, 0, 0, c.width, c.height, 0, 0, dw, dh);
+            giveBack(c);
+            c = out;
+            A.capped++;
+          }
+        } catch (e) {}
+      }
+      cv = c; A.lazyPainted++;
+    };
     Object.defineProperty(t, "image", {
       configurable: true, enumerable: true,
       get: function () {
@@ -233,7 +345,7 @@
       }
       if (job) end();
     };
-    t._cbzLazy = true; t._cbzLazyW = w; t._cbzLazyH = h;   // (sizes for censuses: reading .image paints)
+    t._cbzLazy = true; t._cbzLazyW = dw; t._cbzLazyH = dh;   // (sizes for censuses: reading .image paints)
     t._cbzLazyPaint = { w: w, h: h, paint: paint, opts: opts };   // (clone() makes another lazy one)
     // a reader that copied the pixels out (entities/pedinstance.js's atlas)
     // hands the canvas back; the next read paints it again
@@ -316,14 +428,25 @@
     const prev = t.onUpdate;
     t.onUpdate = function (tex) {
       if (prev) prev.call(this, tex);
-      const c = tex.image;
-      if (!c || typeof c.getContext !== "function" || c.isConnected || tex._cbzFreed) return;
-      if (c._cbzTexCount && c._cbzTexCount > 1) return;
-      const mb = c.width * c.height * 4 / 1048576;
-      tex._cbzW = c.width; tex._cbzH = c.height;
-      c.width = 1; c.height = 1;
-      tex._cbzFreed = true; A.freed++; A.freedMB += mb;
-      CBZ.freedStaticArrays = true;
+      const target = tex || this;
+      const c = target && target.image;
+      if (!c || typeof c.getContext !== "function" || c.isConnected || target._cbzFreed) return;
+      freeCanvasIfReady(c, CBZ.renderer, performance.now() / 1000, true, target);
+    };
+    return t;
+  };
+  /* A DataTexture uploaded once: drop its CPU typed-array copy right after the
+     GL upload so it only lives in GPU memory. */
+  CBZ.freeDataAfterUpload = function (t) {
+    if (!t || CFG.TEX_FREE === false) return t;
+    const prev = t.onUpdate;
+    t.onUpdate = function (tex) {
+      if (prev) prev.call(this, tex);
+      const target = tex || this;
+      if (target && target.image && target.image.data) {
+        target.image.data = null;
+        CBZ.freedStaticArrays = true;
+      }
     };
     return t;
   };
@@ -457,7 +580,10 @@
         idleMB -= r.mb;
       }
     }
-    setInterval(sweepLooks, LOOK_SWEEP_S * 1000);
+    setInterval(function () {
+      if (typeof document !== "undefined" && document.hidden) return;
+      sweepLooks();
+    }, LOOK_SWEEP_S * 1000);
     function audit() {
       let n = 0, mb = 0, worn = 0, idleMB = 0, texs = 0;
       recs.forEach(function (r) {

@@ -20,6 +20,15 @@
   function makeNpc(opts) {
     const lifeDef = CBZ.npcLife ? CBZ.npcLife.resolve("jailInmate") : { id: "jailInmate", actor: {}, life: { routine: true } };
     opts = Object.assign({}, lifeDef.actor, opts || {});
+    // On phone, pool per-inmate ink seeds to 2 deterministic variants per ink
+    // family so the yard keeps every heritage + tattoo style while slashing
+    // unique 320x320 / 448x224 tattoo sheets & pedinst-page slots by ~70%.
+    if (CBZ.deviceClass === "phone" && opts.skin && opts.skin.ink) {
+      const raw = String(opts.skin.inkSeed || (opts.data && opts.data.name) || CBZ.npcs.length);
+      let h = 2166136261;
+      for (let i = 0; i < raw.length; i++) h = Math.imul(h ^ raw.charCodeAt(i), 16777619);
+      opts.skin = Object.assign({}, opts.skin, { inkSeed: "ink|" + opts.skin.ink + "|" + (h & 1) });
+    }
     const ch = makeCharacter(opts.skin);
     // WHO HE IS (entities/heritage.js): a rolled look carries heritage/ink/
     // beard/tank; stamp the head ink + the tags the wardrobe reads off the rig.

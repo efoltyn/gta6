@@ -1100,7 +1100,7 @@
       downed.push(a);
     }
     if (m === "city") {
-      const L = CBZ.cityPeds, C = CBZ.cityCops;
+      const L = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, C = CBZ.cityCops;
       if (L) for (let i = 0; i < L.length; i++) take(L[i]);
       if (C) for (let i = 0; i < C.length; i++) take(C[i]);
     } else if (m === "escape") {
@@ -1437,8 +1437,11 @@
     const step = Math.min(cityAcc, 0.12);
     cityAcc = 0;
     cityList.length = 0;
-    for (let i = 0; i < CBZ.cityPeds.length; i++) {
-      const p = CBZ.cityPeds[i];
+    // (phone pool: two bodies nobody can see touching each other is nothing;
+    // the near list, city/peds.js, is every body inside the drawn band's hold)
+    const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    for (let i = 0; i < roster.length; i++) {
+      const p = roster[i];
       // ONLY WHAT YOU CAN SEE IS IN YOUR WAY. A body minted spawn-hidden
       // (peds.js `_spawnHidden`, not yet drawn) or a pooled rig parked off
       // the map is not a person on the street yet: solid while undrawn, it

@@ -227,7 +227,27 @@
       box(grp, bx - sx * 0.05, y + 0.12, z, 0.02, 0.2, L, SKIRT, { rotX: rx, receive: false });          // skirt panel
       box(grp, bx, y + 0.22, z, 0.14, 0.03, L, CLAD, { rotX: rx });                                       // inner decking
       box(grp, bx + sx * 0.06, y + 0.12, z, 0.06, 0.24, L, CLAD, { rotX: rx, receive: false });          // outer decking
-      box(grp, bx, y + 0.64, z, 0.016, 0.82, L, 0, { rotX: rx, receive: false, mat: glassMat() });        // glass
+      if (CBZ.addBreakableGlass && Math.abs(rx) < 0.01) {
+        CBZ.addBreakableGlass(grp, {
+          world: true, x: bx, y: y + 0.64, z: z, w: 0.03, h: 0.82, d: L,
+          solid: false, view: true, maxBayW: 2.2,
+        });
+      } else if (CBZ.addBreakableGlass) {
+        // Sloped escalator balustrade glass: subdivide along the run into real
+        // breakable glass segments so bullets/blasts shatter escalator panels!
+        const nP = Math.max(2, Math.round(L / 1.8));
+        const segL = L / nP;
+        const cR = Math.cos(rx), sR = Math.sin(rx);
+        for (let pi = 0; pi < nP; pi++) {
+          const off = (pi + 0.5) * segL - L * 0.5;
+          CBZ.addBreakableGlass(grp, {
+            world: true, x: bx, y: y + 0.64 - off * sR, z: z + off * cR,
+            w: 0.03, h: 0.82, d: segL - 0.02, localRx: rx, solid: false, view: true,
+          });
+        }
+      } else {
+        box(grp, bx, y + 0.64, z, 0.016, 0.82, L, 0, { rotX: rx, receive: false, mat: glassMat() });        // glass
+      }
       box(grp, bx, y + 1.06, z, 0.05, 0.03, L, TRIM, { rotX: rx });                                        // handrail guide
     };
     for (const sx of [-1, 1]) {

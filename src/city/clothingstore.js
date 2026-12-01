@@ -568,7 +568,7 @@
     const col = function (lat0, lat1, d0, d1, y1) {
       const a = at(lat0, d0), c2 = at(lat1, d1);
       const r = { minX: Math.min(a.x, c2.x), maxX: Math.max(a.x, c2.x), minZ: Math.min(a.z, c2.z), maxZ: Math.max(a.z, c2.z), y0: FF - 0.2, y1: FF + y1 };
-      if (CBZ.colliders) { CBZ.colliders.push(r); S.cols.push(r); }
+      S.cols.push(r);
     };
 
     const { wall, forms, tux } = partitionStock(S.tailor);
@@ -771,7 +771,13 @@
     S._alcove = !!fr;
     S.tux = tux;
     kit.build(group);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (S.cols.length) {
+      if (CBZ.colliderAddMany) CBZ.colliderAddMany(S.cols);
+      else if (CBZ.colliders) {
+        for (let i = 0; i < S.cols.length; i++) CBZ.colliders.push(S.cols[i]);
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+    }
     if (CBZ.interiorTrackFixture && !S.island) CBZ.interiorTrackFixture("clothing-store", b, group);
 
     // ---- THE WINDOW (street-facing, display only) --------------------------
@@ -827,11 +833,14 @@
       grp.traverse(function (o) { if (o.isMesh && o.geometry && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} } });
     }
     if (S.cols.length && CBZ.colliders) {
-      const set = new Set(S.cols), C = CBZ.colliders;
-      let w = 0;
-      for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
-      C.length = w;
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(S.cols);
+      else {
+        const set = new Set(S.cols), C = CBZ.colliders;
+        let w = 0;
+        for (let i = 0; i < C.length; i++) if (!set.has(C[i])) C[w++] = C[i];
+        C.length = w;
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
     }
     S.cols = []; S.group = null; S.winGroup = null; S.slots = []; S.till = null; S.dressed = false; S.near = false;
   }
@@ -1172,7 +1181,9 @@
     STORES.push(S);
     return true;
   }
-  const DRESS_R = 80;         // past the window's 26 m read, with room to build it unseen
+  const PHONE = CBZ.deviceClass === "phone";
+  const DRESS_R = PHONE ? 30 : 80;     // past the window's 26 m read, with room to build it unseen
+  const UNDRESS_R = PHONE ? 45 : 0;    // phone: release 6.4 MB racks after leaving the high street
   function dress(S) {
     if (!S.built || S.dressed) return;
     S.dressed = true;
@@ -1227,7 +1238,9 @@
       const live = S.island || cityOn;
       if (!live) { if (S.group) S.group.visible = false; if (S.winGroup) S.winGroup.visible = false; S.near = false; continue; }
       const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
-      if (!S.dressed && dx * dx + dz * dz < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
+      const d2 = dx * dx + dz * dz;
+      if (!S.dressed && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
+      else if (UNDRESS_R && S.dressed && d2 > UNDRESS_R * UNDRESS_R && HELD.store !== S) undress(S);
       // The racks may ONLY render when the player is actually INSIDE the store
       // shell (plus a small doorway lip). r128's raycaster can't cull a hung
       // garment behind opaque walls, so the merch was reading through the glass

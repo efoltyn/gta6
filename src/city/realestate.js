@@ -983,6 +983,7 @@
       g.cityOwnsPenthouse = !!w.cityOwnsPenthouse;
       g.cityOwnsHeli = !!w.cityOwnsHeli;
       g.cityOwnsHangar = !!w.cityOwnsHangar;
+      g.cityOwnsJet = !!w.cityOwnsJet;
       if (w.cityHome) CBZ.cityHomeRestore(w.cityHome);
     }
   };

@@ -34,7 +34,7 @@
              the near form.
 
    A system asks:
-     CBZ.sight()                     -> { far, near, detail, reach, camFar,
+     CBZ.sight()                     -> { far, near, detail, reach, build, camFar,
                                           airborne, x, y, z (eye), px, pz
                                           (player), eyeOff }
      CBZ.sightSees(x, z, r)          could a thing of radius r at x,z still be
@@ -69,7 +69,7 @@
   }
   CBZ.sightAirFar = airFar;
 
-  const S = { far: 1000, near: 160, detail: 1036, reach: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
+  const S = { far: 1000, near: 160, detail: 1036, reach: 1400, build: 1400, camFar: 1400, airborne: false, x: 0, y: 0, z: 0, px: 0, pz: 0, eyeOff: 0 };
 
   CBZ.sight = function () {
     const cam = CBZ.camera, P = CBZ.player, pos = P && P.pos;
@@ -89,7 +89,8 @@
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     S.far = S.airborne ? Math.max(g, airFar(eyeY)) : g;
     S.near = Math.max(90, Math.round(S.far * 0.16));
-    S.detail = g + 36;
+    const cull = +CBZ.cityCullRadius;
+    S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
     // THE FOG IS PLANAR, A DISTANCE TEST IS RADIAL. r128 fogs by view depth
     // (-mvPosition.z), so a thing in the corner of the frame is as hazy as
     // its depth, not its range: it reaches `far` depth at far / cos(the
@@ -105,6 +106,17 @@
     // trace of contrast that grows with the eye's height: 2 m of range per
     // metre of eye height (the phone reach pass's measured margin).
     S.reach = S.far * k + Math.max(0, ey) * 2;
+    /* WHAT A PHONE BUILDS (the phone memory policy). `reach` keeps the raised
+       eye's haze margin (2 m per metre of eye height: 775 m from the downtown
+       rooftop spawn, where the fog ends at 380 m), and every builder that
+       stood things up out to it filled a phone with aircraft, a speedway and
+       a sea of fish nobody could see. On a phone a builder asks `build`: the
+       fog's end through the frame's corner (far * k) plus a 40 m margin, from
+       the eye; whatever is past it is a far form (metro HLOD, terrain, tree
+       impostors) or nothing. In the air it is `reach` (the air fog is the
+       horizon). Everywhere else `build` is `reach`, so the desktop builds
+       exactly what it did. ?cfg_PHONE_BUILD_REACH=0 turns it off. */
+    S.build = (CBZ.isMobileDevice && !S.airborne && CBZ.CONFIG && CBZ.CONFIG.PHONE_BUILD_REACH !== false) ? S.far * k + 40 : S.reach;
     // distant landmarks / metro HLOD may ask for projection room past the fog
     const landmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, CBZ.metroViewFar || 0);
     S.camFar = S.airborne ? Math.max(7000, S.far + 900, landmarkFar) : Math.max(1400, S.far + 180, landmarkFar);

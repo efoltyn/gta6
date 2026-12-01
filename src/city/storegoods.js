@@ -75,10 +75,11 @@
 
   const TOWN_SHELVED = { guns: 1, pawn: 1, clothing: 1, boutique: 1, jewelry: 1 };
 
-  const LIVE_R = 48;        // a store BUILDS this far out (no pop-in at the glass)
-  const SHOW_R = 26;        // …and DRAWS its goods only this close
-  const MAX_LIVE = 3;       // never more than this many stores standing at once
-  const REACH = 2.6;        // arm's length at the shelf
+  const isLow = !!(CBZ.lowPowerGPU || CBZ.deviceClass === "phone");
+  const LIVE_R = isLow ? 28 : 48;    // a store BUILDS this far out (no pop-in at the glass)
+  const SHOW_R = 26;                 // …and DRAWS its goods only this close
+  const MAX_LIVE = isLow ? 1 : 3;    // never more than this many stores standing at once
+  const REACH = 2.6;                 // arm's length at the shelf
   // A STORE HAS A STOCK BUDGET, in units on the shelves and in the triangles
   // they cost (a phone draws this). Past it the boards left over stand EMPTY,
   // and the planner fills the eye-level boards first, so what goes bare is
@@ -87,8 +88,8 @@
   // 760k was the first cut: a gas station alone hit ~750k triangles, and with
   // three stores live on a strip that is a frame a phone cannot draw. With the
   // shelf LOD (half the round segments) 420k faces about as many units as the
-  // old 760k did; a low-power GPU halves it.
-  const TRI_BUDGET = (CBZ.lowPowerGPU ? 0.5 : 1) * 420000;
+  // old 760k did; phones and low-power GPUs cap at 150k.
+  const TRI_BUDGET = isLow ? 150000 : 420000;
 
   /* ---- THE PLAN, PER TRADE ------------------------------------------------
      walls     which side walls get a run of bays (+1 / -1 on the tangent)

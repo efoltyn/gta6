@@ -43,6 +43,9 @@
     const cars = CBZ.cityCars;
     if (!cars || !cars.length || !(dt > 0)) return;
 
+    // (phone pool, config.js CBZ.phonePool: an idle hull rides the swell
+    // within 150 m, about where a phone still draws its hull's motion)
+    const farM = CBZ.phonePool && CBZ.phonePool() ? 150 : FAR_M;
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (!car || car.dead || !car.group || !car.pos || car._airborne) continue;
@@ -58,7 +61,7 @@
         const cam = CBZ.camera && CBZ.camera.position, P = CBZ.player && CBZ.player.pos;
         const dc = cam ? (car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z) : 0;
         const dp = P ? (car.pos.x - P.x) * (car.pos.x - P.x) + (car.pos.z - P.z) * (car.pos.z - P.z) : 0;
-        if (dc > FAR_M * FAR_M && dp > FAR_M * FAR_M) continue;
+        if (dc > farM * farM && dp > farM * farM) continue;
       }
       // a hull on dry land belongs to the road path; one the water carried
       // over a street (a flood) is still the water's while there is water

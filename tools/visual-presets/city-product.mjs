@@ -66,17 +66,14 @@ async function stageCityProduct(input) {
   // ---- boot once per page --------------------------------------------------
   let S = window.__cityProduct;
   if (!S) {
-    const booted = await until(() => CBZ.game && CBZ.stepSim && document.getElementById("playBtn") &&
-      document.querySelector('[data-mode="city"]'), 360000);
+    const booted = await until(() => CBZ.game && CBZ.stepSim && CBZ.bootComplete && CBZ.startRun && CBZ.setMode, 360000);
     if (!booted) return { ok: false, error: "never booted" };
     if (CBZ.CONFIG) { CBZ.CONFIG.CITY_HITMAN_CAMPAIGN = false; CBZ.CONFIG.GANG_PERSIST = false; CBZ.CONFIG.CONTROLS_AUTO = false; }
-    document.querySelector('[data-mode="city"]').click();
-    const playing = await until(() => {
-      if (CBZ.game.state === "playing") return true;
-      const b = document.getElementById("playBtn"); if (b) b.click();
-      return CBZ.game.state === "playing";
-    }, 180000, 300);
-    if (!playing) return { ok: false, error: "never reached playing" };
+    if (CBZ.game.state !== "playing" || CBZ.game.mode !== "city") {
+      if (CBZ.game.mode !== "city") CBZ.setMode("city");
+      CBZ.startRun();
+    }
+    if (CBZ.game.state !== "playing") return { ok: false, error: "never reached playing" };
     await until(() => { const c = document.getElementById("bootload"); return !c || getComputedStyle(c).display === "none"; }, 30000, 50);
     if (CBZ.game.cityCampaign) CBZ.game.cityCampaign.phase = "endless_contracts";
     try { if (CBZ.setQualityLevel) CBZ.setQualityLevel(3); } catch (_) {}
@@ -420,6 +417,11 @@ async function stageCityProduct(input) {
 
   // ---- the title: the one word the portal allows on a cover ---------------
   hideChrome();
+  // The game portal renders its own title outside the image.
+  if (new URLSearchParams(location.search).get("coverTitle") === "0") {
+    S.title.style.display = "none";
+    return result;
+  }
   const title = S.title;
   const px = Math.round(Math.min(innerWidth * 0.135, innerHeight * 0.17));
   title.style.cssText = "position:fixed;z-index:2147483647;top:" + (portrait ? 5 : 4.5) + "%;left:3%;right:3%;text-align:center;color:#fff;" +

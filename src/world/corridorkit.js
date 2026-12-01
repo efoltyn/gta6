@@ -428,8 +428,8 @@
   function leafCollider(set, a0, a1, y0, y1, ref) {
     const P = set.plane, c = P.along ? P.fixed - P.lz : P.fixed + P.lz;
     return P.along
-      ? { minX: c - LEAF_HALF, maxX: c + LEAF_HALF, minZ: Math.min(a0, a1), maxZ: Math.max(a0, a1), ref: ref, y0: y0, y1: y1 }
-      : { minX: Math.min(a0, a1), maxX: Math.max(a0, a1), minZ: c - LEAF_HALF, maxZ: c + LEAF_HALF, ref: ref, y0: y0, y1: y1 };
+      ? { minX: c - LEAF_HALF, maxX: c + LEAF_HALF, minZ: Math.min(a0, a1), maxZ: Math.max(a0, a1), ref: ref, y0: y0, y1: y1, door: true }
+      : { minX: Math.min(a0, a1), maxX: Math.max(a0, a1), minZ: c - LEAF_HALF, maxZ: c + LEAF_HALF, ref: ref, y0: y0, y1: y1, door: true };
   }
 
   /* ==========================================================
@@ -454,17 +454,22 @@
      clear; a closing one is solid again at once — unless a body is standing
      in the doorway, in which case the leaf waits for him (a closer does not
      crush a man into the frame, and a box that appears around him would). */
-  function colIn(d) { return CBZ.colliders.indexOf(d.collider) >= 0; }
+  function colIn(d) { return !!d._colIn; }
   function colAdd(d) {
-    if (colIn(d)) return;
-    CBZ.colliders.push(d.collider);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (!d || !d.collider || d._colIn) return;
+    d.collider.door = true;
+    if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
+    else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    d._colIn = true;
   }
   function colDrop(d) {
-    const i = CBZ.colliders.indexOf(d.collider);
-    if (i < 0) return;
-    CBZ.colliders.splice(i, 1);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (!d || !d.collider || !d._colIn) return;
+    if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
+    else {
+      const i = CBZ.colliders.indexOf(d.collider);
+      if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    }
+    d._colIn = false;
   }
   // a shut steel leaf blocks sight; a barred one never did
   function losSet(d, on) {

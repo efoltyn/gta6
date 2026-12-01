@@ -1529,11 +1529,14 @@
     grp.position.set(+opts.x || 0, +opts.y || 0, +opts.z || 0);
     const fx = opts.flyX != null ? +opts.flyX : 1, fz = opts.flyZ != null ? +opts.flyZ : 0;
     grp.rotation.y = Math.atan2(-fz, fx);           // local +x -> (flyX, flyZ)
-    grp.add(hwMesh(staffHardware(h, opts.finial || (/^standard:/.test(id) || NATIONS[id] ? "eagle" : "spear"), opts.cord !== false)));
+    const hw = hwMesh(staffHardware(h, opts.finial || (/^standard:/.test(id) || NATIONS[id] ? "eagle" : "spear"), opts.cord !== false));
+    if (!opts.outdoor) hw.castShadow = false;
+    grp.add(hw);
     const Hf = opts.hoist > 0.3 ? +opts.hoist : 0.86;
     const L = Hf * e.ratio[1] / e.ratio[0];
     const off = 0.02, top = h - 0.1;
     const cloth = tagCloth(new THREE.Mesh(drapeGeo(L, Hf, opts.outdoor ? 0.3 : 0, off), e.mat), id, "staff");
+    if (!opts.outdoor) cloth.castShadow = false;
     cloth.position.y = top;
     grp.add(cloth);
     const fr = new THREE.Mesh(fringeGeo(L, Hf, off), fringeMat());

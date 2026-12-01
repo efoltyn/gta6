@@ -1394,7 +1394,9 @@
     return v;
   }
   // every building of the plan, once: the fabric's view of it (shared by
-  // the near tile, the far tile and the facade kit)
+  // the near tile, the far tile and the facade kit); tracked so trim() frees
+  // it immediately after tile builds go idle (pure & deterministic, lazy rebuild)
+  const _varPlans = new Set();
   function planVariants(P) {
     if (P.__mfVar) return P.__mfVar;
     const B = P.bldgs, out = new Array(B.length);
@@ -1416,6 +1418,7 @@
       prevV = v; prevB = b;
     }
     Object.defineProperty(P, "__mfVar", { value: out, enumerable: false, configurable: true });
+    _varPlans.add(P);
     return out;
   }
   function vbOf(P, i) { return planVariants(P)[i]; }
@@ -2840,10 +2843,14 @@
   function disposeKit(P, cell) {
     if (!cell) return;
     if (JOB && JOB.tile === cell) { JOB = null; COLS = null; REF = null; KI = null; nv = 0; ni = 0; }
+    const bx = (cell.ix + 0.5) * KIT_CELL, bz = (cell.iz + 0.5) * KIT_CELL;
     for (const m of cell.meshes || []) {
       const old = m.geometry;
       m.geometry = new THREE.BufferGeometry();
       if (old) old.dispose();
+      m.position.set(bx, 0, bz);
+      m.scale.set(1, 1, 1);
+      m.updateMatrix();
       m.visible = false;
     }
     cell.built = false; cell.chunks = 0;
@@ -2944,10 +2951,10 @@
         if (opts.root) { opts.root.add(t.mesh); opts.root.add(t.far); }
         tiles.push(t);
       } else {
-        if (t.mesh && t.mesh.geometry) t.mesh.geometry.boundingSphere = t.sphere.clone();
+        if (t.mesh && t.mesh.geometry && !t.built) t.mesh.geometry.boundingSphere = t.sphere.clone();
         if (t.far && t.far.geometry && !t.farBuilt) t.far.geometry.boundingSphere = t.sphere.clone();
       }
-      if (P.__mfVar) delete P.__mfVar;
+      if (P.__mfVar) { delete P.__mfVar; _varPlans.delete(P); }
       return { tile: t, fresh: !had };
     };
     return { tiles: tiles, material: m, kit: kit, add: add };
@@ -2967,14 +2974,24 @@
   //  to the end in one go.
   // ---------------------------------------------------------------------
   let JOB = null;
+  let _trimTimer = 0;
+  function cancelTrim() {
+    if (_trimTimer) { try { clearTimeout(_trimTimer); } catch (e) {} _trimTimer = 0; }
+  }
+  function scheduleTrim() {
+    if (typeof setTimeout !== "function") return;
+    if (_trimTimer) clearTimeout(_trimTimer);
+    _trimTimer = setTimeout(function () { _trimTimer = 0; if (!JOB) trim(); }, 250);
+  }
   // far: false = the near tile, true = the far HLOD, "kit" = a facade cell
   function job(P, tile, far) {
+    cancelTrim();
     if (JOB) runJob(JOB, Infinity);            // a sync caller cut in: finish the one in flight first
     const kit = far === "kit";
     const J = { P: P, tile: tile, far: far === true, kit: kit, ids: far === true && !!P.farIds, lod: kit ? (tile.lod | 0) : 0, anchor: kit ? tile.anchor || null : null,
       chunks: kit ? [] : null, vbase: 0, k: 0, st: 0, ms: 0, done: false, result: null, marks: null,
       // per building: [index, first index entry, end index entry, first collider, end collider]
-      rng: kit ? null : [] };
+      rng: kit ? null : [], vcuts: kit ? null : [] };
     JOB = J;
     nv = 0; ni = 0;
     if (kit) { oX = (tile.ix + 0.5) * KIT_CELL; oZ = (tile.iz + 0.5) * KIT_CELL; }
@@ -3026,55 +3043,144 @@
         frame(0, 0, 0);
         if (J.marks) J.marks.push(i, v0, nv);
         if (J.rng) J.rng.push(i, i0, ni, c0, COLS ? COLS.length : 0);
+        if (J.vcuts) J.vcuts.push(nv, ni, J.rng ? J.rng.length : 0);
         if (now() >= end) break;
       }
-      if (J.k >= tile.idx.length) while (J.st < stations.length) { station(P, P.stations[stations[J.st++]]); frame(0, 0, 0); }
+      if (J.k >= tile.idx.length) while (J.st < stations.length) {
+        station(P, P.stations[stations[J.st++]]); frame(0, 0, 0);
+        if (J.vcuts) J.vcuts.push(nv, ni, J.rng ? J.rng.length : 0);
+      }
     } finally { FAR = false; IDS = false; tY = 0; }
     J.ms += now() - t0;
     if (J.k < tile.idx.length || J.kb || J.st < stations.length) return null;
     J.done = true;
     J.result = finish(J);
     JOB = null;
+    scheduleTrim();
     return J.result;
   }
   function freeArray() { this.array = null; }
-  // the writer's arrays so far, as a geometry with its own bounds
-  function writtenGeometry(sphere, free, ids) {
-    const g = new THREE.BufferGeometry();
-    const pos = POS ? POS.slice(0, nv * 3) : new Float32Array(0);
-    const attrs = [
-      ["position", new THREE.BufferAttribute(pos, 3)],
-      ["normal", new THREE.BufferAttribute(nv ? NRM.slice(0, nv * 4) : new Int8Array(0), 4, true)],
-      ["aMfC", new THREE.BufferAttribute(nv ? AC.slice(0, nv * 4) : new Uint8Array(0), 4, true)],
-      ["aMfG", new THREE.BufferAttribute(nv ? AG.slice(0, nv * 4) : new Uint8Array(0), 4, true)],
-      ["aMfP", new THREE.BufferAttribute(nv ? AP.slice(0, nv * 4) : new Uint8Array(0), 4, false)],
-      ["aMfU", new THREE.BufferAttribute(nv ? AU.slice(0, nv * 4) : new Int16Array(0), 4, false)],
-    ];
-    if (ids) attrs.push(["aFarId", new THREE.BufferAttribute(nv && FID ? FID.slice(0, nv) : new Uint16Array(0), 1, false)]);
-    for (const a of attrs) g.setAttribute(a[0], a[1]);
-    const index = nv < 65536 ? Uint16Array.from(ni ? IDX.subarray(0, ni) : []) : IDX.slice(0, ni);
-    g.setIndex(new THREE.BufferAttribute(index, 1));
-    // bounds from what was written
+  function boundsOf(v0, v1) {
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (let k = 0; k < pos.length; k += 3) {
-      const x = pos[k], y = pos[k + 1], z = pos[k + 2];
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
+    const end = v1 * 3;
+    for (let k = v0 * 3; k < end; k += 3) {
+      const x = POS[k], y = POS[k + 1], z = POS[k + 2];
+      if (x < x0) x0 = x; if (x > x1) x1 = x;
+      if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
-    if (nv) {
-      g.boundingBox = new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
-      const c = new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-      g.boundingSphere = new THREE.Sphere(c, Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 0.5);
-    } else if (sphere) g.boundingSphere = sphere.clone();
-    // THE FAR TILE KEEPS NO CPU COPY. Once its arrays are on the GPU they
-    // are dropped (it is never raycast, never rebuilt in place, never read
-    // back), so the whole distant city costs video memory only.
-    // (a facade cell likewise: never raycast, never read back)
-    if (free && FREE_FAR) {
-      for (const a of attrs) a[1].onUpload(freeArray);
-      g.index.onUpload(freeArray);
+    return { x0: x0, x1: x1, y0: y0, y1: y1, z0: z0, z1: z1 };
+  }
+  function quantFromBounds(B, quantLim) {
+    if (!quantLim) return null;
+    const maxHalf = Math.max((B.x1 - B.x0) * 0.5, (B.y1 - B.y0) * 0.5, (B.z1 - B.z0) * 0.5);
+    if (!isFinite(maxHalf) || maxHalf > quantLim) return null;
+    return { cx: (B.x0 + B.x1) * 0.5, cy: (B.y0 + B.y1) * 0.5, cz: (B.z0 + B.z1) * 0.5, s: Math.max(maxHalf, 1) };
+  }
+  // a slice [v0, v1) / [i0, i1) of the writer's arrays as a packed geometry
+  // with local normalized Int16 position (6 B/vert vs 12 B/vert) and Uint16 index
+  function writtenSlice(v0, v1, i0, i1, sphere, free, ids, qOverride, quantLim) {
+    const g = new THREE.BufferGeometry();
+    const cntV = v1 - v0, cntI = i1 - i0;
+    if (!cntV || !POS) {
+      g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(0), 3));
+      g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(0), 4, true));
+      g.setAttribute("aMfC", new THREE.BufferAttribute(new Uint8Array(0), 4, true));
+      g.setAttribute("aMfG", new THREE.BufferAttribute(new Uint8Array(0), 4, true));
+      g.setAttribute("aMfP", new THREE.BufferAttribute(new Uint8Array(0), 4, false));
+      g.setAttribute("aMfU", new THREE.BufferAttribute(new Int16Array(0), 4, false));
+      if (ids) g.setAttribute("aFarId", new THREE.BufferAttribute(new Uint16Array(0), 1, false));
+      g.setIndex(new THREE.BufferAttribute(new Uint16Array(0), 1));
+      if (sphere) g.boundingSphere = sphere.clone();
+      return { g: g, bytes: 0, vertices: 0, triangles: 0, q: null };
     }
-    const bytes = nv * (12 + 4 + 4 + 4 + 4 + 8 + (ids ? 2 : 0)) + index.byteLength;
-    return { g: g, bytes: bytes, vertices: nv, triangles: ni / 3 };
+    const B = boundsOf(v0, v1);
+    const q = qOverride !== undefined ? qOverride : quantFromBounds(B, quantLim);
+    let posAttr;
+    if (q) {
+      const inv = 32767 / q.s, cx = q.cx, cy = q.cy, cz = q.cz;
+      const qpos = new Int16Array(cntV * 3);
+      for (let k = 0, s3 = v0 * 3; k < qpos.length; k += 3, s3 += 3) {
+        const a = Math.round((POS[s3] - cx) * inv);
+        const b = Math.round((POS[s3 + 1] - cy) * inv);
+        const c = Math.round((POS[s3 + 2] - cz) * inv);
+        qpos[k] = a < -32767 ? -32767 : a > 32767 ? 32767 : a;
+        qpos[k + 1] = b < -32767 ? -32767 : b > 32767 ? 32767 : b;
+        qpos[k + 2] = c < -32767 ? -32767 : c > 32767 ? 32767 : c;
+      }
+      posAttr = new THREE.BufferAttribute(qpos, 3, true);
+      const invS = 1 / q.s;
+      g.boundingBox = new THREE.Box3(
+        new THREE.Vector3((B.x0 - cx) * invS, (B.y0 - cy) * invS, (B.z0 - cz) * invS),
+        new THREE.Vector3((B.x1 - cx) * invS, (B.y1 - cy) * invS, (B.z1 - cz) * invS)
+      );
+      g.boundingSphere = new THREE.Sphere(
+        new THREE.Vector3(((B.x0 + B.x1) * 0.5 - cx) * invS, ((B.y0 + B.y1) * 0.5 - cy) * invS, ((B.z0 + B.z1) * 0.5 - cz) * invS),
+        Math.hypot(B.x1 - B.x0, B.y1 - B.y0, B.z1 - B.z0) * 0.5 * invS + 0.5 * invS
+      );
+    } else {
+      posAttr = new THREE.BufferAttribute(POS.slice(v0 * 3, v1 * 3), 3);
+      g.boundingBox = new THREE.Box3(new THREE.Vector3(B.x0, B.y0, B.z0), new THREE.Vector3(B.x1, B.y1, B.z1));
+      g.boundingSphere = new THREE.Sphere(
+        new THREE.Vector3((B.x0 + B.x1) * 0.5, (B.y0 + B.y1) * 0.5, (B.z0 + B.z1) * 0.5),
+        Math.hypot(B.x1 - B.x0, B.y1 - B.y0, B.z1 - B.z0) * 0.5 + 0.5
+      );
+    }
+    const attrs = [
+      ["position", posAttr],
+      ["normal", new THREE.BufferAttribute(NRM.slice(v0 * 4, v1 * 4), 4, true)],
+      ["aMfC", new THREE.BufferAttribute(AC.slice(v0 * 4, v1 * 4), 4, true)],
+      ["aMfG", new THREE.BufferAttribute(AG.slice(v0 * 4, v1 * 4), 4, true)],
+      ["aMfP", new THREE.BufferAttribute(AP.slice(v0 * 4, v1 * 4), 4, false)],
+      ["aMfU", new THREE.BufferAttribute(AU.slice(v0 * 4, v1 * 4), 4, false)],
+    ];
+    if (ids) attrs.push(["aFarId", new THREE.BufferAttribute(FID ? FID.slice(v0, v1) : new Uint16Array(cntV), 1, false)]);
+    for (const a of attrs) g.setAttribute(a[0], a[1]);
+    let index;
+    if (cntV <= 65535) {
+      index = new Uint16Array(cntI);
+      if (v0 === 0) for (let k = 0; k < cntI; k++) index[k] = IDX[i0 + k];
+      else for (let k = 0; k < cntI; k++) index[k] = IDX[i0 + k] - v0;
+    } else {
+      index = new Uint32Array(cntI);
+      if (v0 === 0) for (let k = 0; k < cntI; k++) index[k] = IDX[i0 + k];
+      else for (let k = 0; k < cntI; k++) index[k] = IDX[i0 + k] - v0;
+    }
+    g.setIndex(new THREE.BufferAttribute(index, 1));
+    // THE FAR TILE (AND STREAMED / MOBILE NEAR TILES + FACADE CELLS) KEEP NO
+    // CPU COPY via CBZ.gpuOnlyAttrs (which drops CPU arrays safely after upload
+    // while supporting transparent WebGL2 readback if farcull/cut ever re-uploads).
+    if (CBZ.gpuOnlyAttrs) {
+      const dropNames = (free && FREE_FAR)
+        ? (ids ? ["position", "normal", "aMfC", "aMfG", "aMfP", "aMfU", "aFarId", "index"] : ["position", "normal", "aMfC", "aMfG", "aMfP", "aMfU", "index"])
+        : (ids ? ["normal", "aMfC", "aMfG", "aMfP", "aMfU", "aFarId"] : ["normal", "aMfC", "aMfG", "aMfP", "aMfU"]);
+      CBZ.gpuOnlyAttrs(g, dropNames);
+    }
+    const bytes = cntV * ((q ? 6 : 12) + 4 + 4 + 4 + 4 + 8 + (ids ? 2 : 0)) + index.byteLength;
+    return { g: g, bytes: bytes, vertices: cntV, triangles: cntI / 3, q: q };
+  }
+  function writtenGeometry(sphere, free, ids, quantLim) {
+    return writtenSlice(0, nv, 0, ni, sphere, free, ids, undefined, quantLim);
+  }
+  function applyMeshQuant(mesh, baseX, baseZ, q) {
+    if (q) {
+      mesh.position.set(baseX + q.cx, q.cy, baseZ + q.cz);
+      mesh.scale.setScalar(q.s);
+    } else {
+      mesh.position.set(baseX, 0, baseZ);
+      mesh.scale.set(1, 1, 1);
+    }
+    mesh.updateMatrix();
+  }
+  function clearExtraChunks(mesh) {
+    const ch = mesh && mesh._mfChunks;
+    if (!ch || !ch.length) return;
+    for (let i = 0; i < ch.length; i++) {
+      const m = ch[i];
+      if (m.parent) m.parent.remove(m);
+      if (m.geometry) m.geometry.dispose();
+    }
+    mesh._mfChunks = null;
   }
   /* A FACADE CELL IS WRITTEN IN CHUNKS. Once the writer holds KIT_FLUSH_V
      vertices they become a finished geometry (16-bit index, ~2 MB) and the
@@ -3084,7 +3190,7 @@
   const KIT_FLUSH_V = 60000;
   function kitFlush(J) {
     if (!nv) return;
-    const w = writtenGeometry(null, true);
+    const w = writtenGeometry(null, true, false, 160);
     J.chunks.push(w);
     J.vbase += nv;
     nv = 0; ni = 0;
@@ -3093,19 +3199,75 @@
     const t0 = now(), tile = J.tile, far = J.far, kit = J.kit;
     if (kit) return finishKit(J, t0);
     const mesh = far ? tile.far : tile.mesh;
+    clearExtraChunks(mesh);
+    const baseX = (tile.x0 + tile.x1) / 2, baseZ = (tile.z0 + tile.z1) / 2;
     // (the streamed/phone city drops a NEAR tile's JS copy after upload too:
     // it is never raycast either (its colliders are boxes, COLS), and metro
     // tiles a drive passed held ~50 MB of JS after it, memscope/abtrack)
-    const w = writtenGeometry(tile.sphere, far || !!(CBZ.slice && CBZ.slice.stream), J.ids), g = w.g;
-    const old = mesh.geometry;
-    mesh.geometry = g;
-    if (old && old !== g) old.dispose();
+    const free = far || !!(CBZ.slice && CBZ.slice.stream) || !!CBZ.isMobileDevice;
+    if (free && FREE_FAR) mesh.raycast = noRaycast;
+    let totalBytes = 0, totalTris = 0;
+    let chunkRngs = null;
+    if (nv > 65535 && !J.ids && J.vcuts && J.vcuts.length) {
+      // Split dense >65535-vert tiles at building boundaries into Uint16 chunks
+      // sharing one uniform mesh.scale/position so child chunks inherit cleanly.
+      const gq = quantFromBounds(boundsOf(0, nv), 600);
+      applyMeshQuant(mesh, baseX, baseZ, gq);
+      const splits = [];
+      let cv0 = 0, ci0 = 0, cr0 = 0, pv = 0, pi = 0, pr = 0;
+      const vc = J.vcuts;
+      for (let k = 0; k < vc.length; k += 3) {
+        const ev = vc[k], ei = vc[k + 1], er = vc[k + 2];
+        if (ev - cv0 > 65535 && pv > cv0) {
+          splits.push([cv0, pv, ci0, pi, cr0, pr]);
+          cv0 = pv; ci0 = pi; cr0 = pr;
+        }
+        pv = ev; pi = ei; pr = er;
+      }
+      if (nv > cv0 || ni > ci0) splits.push([cv0, nv, ci0, ni, cr0, J.rng ? J.rng.length : 0]);
+      const baseMat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      const extras = [];
+      chunkRngs = [];
+      for (let s = 0; s < splits.length; s++) {
+        const sp = splits[s];
+        const w = writtenSlice(sp[0], sp[1], sp[2], sp[3], s === 0 ? tile.sphere : null, free, false, gq, 0);
+        totalBytes += w.bytes; totalTris += w.triangles;
+        const lr = [];
+        if (J.rng) {
+          for (let r = sp[4]; r < sp[5]; r += 5) lr.push(J.rng[r], J.rng[r + 1] - sp[2], J.rng[r + 2] - sp[2], J.rng[r + 3], J.rng[r + 4]);
+        }
+        chunkRngs.push(lr);
+        if (s === 0) {
+          const old = mesh.geometry;
+          mesh.geometry = w.g;
+          if (old && old !== w.g) old.dispose();
+        } else {
+          const cm = new THREE.Mesh(w.g, baseMat);
+          cm.name = mesh.name + ":c" + s;
+          cm.matrixAutoUpdate = false; cm.updateMatrix();
+          cm.castShadow = mesh.castShadow; cm.receiveShadow = mesh.receiveShadow; cm.frustumCulled = true;
+          if (free && FREE_FAR) cm.raycast = noRaycast;
+          cm.userData = mesh.userData;
+          mesh.add(cm);
+          extras.push(cm);
+        }
+      }
+      if (extras.length) mesh._mfChunks = extras;
+    } else {
+      const w = writtenGeometry(tile.sphere, free, J.ids, 600), g = w.g;
+      applyMeshQuant(mesh, baseX, baseZ, w.q);
+      const old = mesh.geometry;
+      mesh.geometry = g;
+      if (old && old !== g) old.dispose();
+      totalBytes = w.bytes; totalTris = w.triangles;
+    }
     if (far) tile.farBuilt = true; else tile.built = true;
     // THE CUT-OUT RANGES: where each building's triangles and colliders sit in
     // this build, so one building can be taken out of the merged mesh by draw
     // groups (city/metro_promote.js) without touching the GPU buffers, which a
     // far tile no longer has a CPU copy of
-    if (far) tile.farRng = J.rng; else { tile.nearRng = J.rng; tile.colsAll = COLS; }
+    if (far) { tile.farRng = J.rng; tile.farChunkRngs = chunkRngs; }
+    else { tile.nearRng = J.rng; tile.nearChunkRngs = chunkRngs; tile.colsAll = COLS; }
     applyCut(J.P, tile, far);
     // the far tile's window lights replace this tile's last set (a GPU-lost
     // rebuild writes the same key)
@@ -3114,7 +3276,7 @@
     mesh.visible = false;                         // metro.js decides which of the pair is drawn
     const cols = COLS; COLS = null; REF = null;
     const out = { colliders: far ? [] : cols, empty: nv === 0,
-      stats: { ms: J.ms + (now() - t0), vertices: nv, triangles: w.triangles, bytes: w.bytes, buildings: tile.idx.length, far: far, kit: false } };
+      stats: { ms: J.ms + (now() - t0), vertices: nv, triangles: totalTris, bytes: totalBytes, buildings: tile.idx.length, far: far, kit: false } };
     if (J.marks) out.marks = J.marks;
     return out;
   }
@@ -3123,10 +3285,12 @@
     kitFlush(J);
     COLS = null; REF = null;
     let vertices = 0, triangles = 0, bytes = 0;
+    const baseX = (cell.ix + 0.5) * KIT_CELL, baseZ = (cell.iz + 0.5) * KIT_CELL;
     const meshes = cell.meshes || (cell.meshes = []);
     for (let k = 0; k < J.chunks.length; k++) {
       const w = J.chunks[k];
       const m = meshes[k] || (meshes[k] = kitMesh(cell, k));
+      applyMeshQuant(m, baseX, baseZ, w.q);
       const old = m.geometry;
       m.geometry = w.g;
       if (old && old !== w.g) old.dispose();
@@ -3138,6 +3302,7 @@
       const old = meshes[k].geometry;
       meshes[k].geometry = new THREE.BufferGeometry();
       if (old) old.dispose();
+      applyMeshQuant(meshes[k], baseX, baseZ, null);
       meshes[k].visible = false;
     }
     cell.chunks = J.chunks.length;
@@ -3164,13 +3329,15 @@
   function disposeTile(P, tile) {
     if (!tile || !tile.mesh) return;
     if (JOB && JOB.tile === tile && !JOB.far) { JOB = null; COLS = null; REF = null; }   // dropped mid-build
+    clearExtraChunks(tile.mesh);
+    applyMeshQuant(tile.mesh, (tile.x0 + tile.x1) / 2, (tile.z0 + tile.z1) / 2, null);
     const old = tile.mesh.geometry;
     const g = new THREE.BufferGeometry();
     if (tile.sphere) g.boundingSphere = tile.sphere.clone();
     tile.mesh.geometry = g;
     if (old) old.dispose();
     tile.built = false;
-    tile.nearRng = null; tile.colsAll = null;
+    tile.nearRng = null; tile.nearChunkRngs = null; tile.colsAll = null;
     setMaterial(tile.mesh, Array.isArray(tile.mesh.material) ? tile.mesh.material[0] : tile.mesh.material);
     tile.mesh.visible = false;
   }
@@ -3185,18 +3352,21 @@
      array so three honours the groups. Cut buildings are also skipped by
      the facade-cell writer and their near colliders are taken out.
      --------------------------------------------------------------------- */
-  function setMaterial(mesh, m) {
-    if (!mesh) return;
+  function setMaterialOne(mesh, m) {
     const g = mesh.geometry;
     const cut = !!(g && g.groups && g.groups.length);
     const cur = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
     if (cur !== m || Array.isArray(mesh.material) !== cut) mesh.material = cut ? [m] : m;
   }
-  function applyCut(P, tile, far) {
-    const mesh = far ? tile.far : tile.mesh;
+  function setMaterial(mesh, m) {
+    if (!mesh) return;
+    setMaterialOne(mesh, m);
+    const ch = mesh._mfChunks;
+    if (ch) for (let i = 0; i < ch.length; i++) setMaterialOne(ch[i], m);
+  }
+  function applyCutOne(mesh, rng, cut, base) {
     if (!mesh || !mesh.geometry) return 0;
-    const g = mesh.geometry, rng = far ? tile.farRng : tile.nearRng, cut = P && P.__cut;
-    const base = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const g = mesh.geometry;
     if (g.groups && g.groups.length) g.clearGroups();
     const iv = [];
     if (rng && cut && cut.size && g.index) {
@@ -3210,8 +3380,23 @@
       if (N > s) g.addGroup(s, N - s, 0);
       if (!g.groups.length) g.addGroup(0, 0, 0);        // all of it cut: an empty draw
     }
-    setMaterial(mesh, base);
+    setMaterialOne(mesh, base);
     return iv.length;
+  }
+  function applyCut(P, tile, far) {
+    const mesh = far ? tile.far : tile.mesh;
+    if (!mesh || !mesh.geometry) return 0;
+    const cut = P && P.__cut;
+    const base = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+    const cr = far ? tile.farChunkRngs : tile.nearChunkRngs;
+    if (cr && cr.length) {
+      let n = applyCutOne(mesh, cr[0], cut, base);
+      const ch = mesh._mfChunks;
+      if (ch) for (let i = 0; i < ch.length; i++) n += applyCutOne(ch[i], cr[i + 1], cut, base);
+      return n;
+    }
+    const rng = far ? tile.farRng : tile.nearRng;
+    return applyCutOne(mesh, rng, cut, base);
   }
   function colsOf(tile, i) {
     const out = [], rng = tile.nearRng, all = tile.colsAll;
@@ -3252,8 +3437,15 @@
     if (out.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(out);
     return out.length;
   }
-  // release the writer's scratch (after a burst of tile builds)
-  function trim() { if (JOB) return; POS = NRM = AC = AG = AP = AU = IDX = FID = null; CAP = ICAP = 0; }
+  // release the writer's scratch + cached planVariants (after a burst of tile builds)
+  function trim() {
+    cancelTrim();
+    if (JOB) return;
+    POS = NRM = AC = AG = AP = AU = IDX = FID = null; CAP = ICAP = 0;
+    WP = WA = WB = null; WCAP = 0; WN = 0;
+    _varPlans.forEach(function (P) { if (P && P.__mfVar) delete P.__mfVar; });
+    _varPlans.clear();
+  }
 
   // ---------------------------------------------------------------------
   //  BUILD EVERYTHING (node checks, small towns)
@@ -3276,6 +3468,7 @@
       far.vertices += f.stats.vertices; far.triangles += f.stats.triangles; far.bytes += f.stats.bytes;
       far.worstMs = Math.max(far.worstMs, f.stats.ms); if (!f.empty) far.drawCalls++;
     }
+    trim();
     return {
       meshes: meshes, colliders: colliders, tiles: pr.tiles, material: pr.material,
       stats: { buildings: P.bldgs.length, vertices: vertices, triangles: triangles, bytes: bytes, ms: now() - t0, drawCalls: meshes.length,

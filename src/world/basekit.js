@@ -385,10 +385,53 @@
   ====================================================================== */
   function T() { return G.THREE; }
   const MATS = {};
+  function makeCorrugatedTex() {
+    if (MATS._corrTex) return MATS._corrTex;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#b8bec4"; g.fillRect(0, 0, 128, 128);
+    for (let x = 0; x < 128; x += 8) {
+      g.fillStyle = "rgba(0,0,0,0.16)"; g.fillRect(x, 0, 3, 128);
+      g.fillStyle = "rgba(255,255,255,0.14)"; g.fillRect(x + 3, 0, 2, 128);
+    }
+    const tex = new (T().CanvasTexture)(c);
+    tex.wrapS = tex.wrapT = T().RepeatWrapping;
+    tex.repeat.set(6, 4);
+    return (MATS._corrTex = tex);
+  }
+  function makeConcTex() {
+    if (MATS._concTex) return MATS._concTex;
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "#c8c5bc"; g.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 420; i++) {
+      const x = (i * 53) % 128, y = (i * 97) % 128;
+      g.fillStyle = i % 2 ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.05)";
+      g.fillRect(x, y, 4, 4);
+    }
+    g.strokeStyle = "rgba(0,0,0,0.14)"; g.lineWidth = 1;
+    for (let y = 32; y < 128; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); }
+    const tex = new (T().CanvasTexture)(c);
+    tex.wrapS = tex.wrapT = T().RepeatWrapping;
+    tex.repeat.set(3, 3);
+    return (MATS._concTex = tex);
+  }
   function cm(hex, o) {
-    if (CBZ.cmat) return CBZ.cmat(hex, o);
-    const k = hex + "|" + (o && o.emissive || 0);
-    return MATS[k] || (MATS[k] = new (T().MeshLambertMaterial)({ color: hex, emissive: (o && o.emissive) || 0, emissiveIntensity: o && o.ei != null ? o.ei : 1 }));
+    const em = (o && o.emissive) || 0;
+    const k = "pbr:" + hex + "|" + em;
+    if (MATS[k]) return MATS[k];
+    const isSteel = hex === 0x6a7078 || hex === 0x3f444b || hex === 0x7a8189 || hex === 0x8a9097 || hex === 0x5c6066;
+    const isConc = hex === 0x9b988f || hex === 0x7d7a72 || hex === 0x8c897f || hex === 0xb3b0a6 || hex === 0x8f8c83 || hex === 0x7b8178;
+    return (MATS[k] = new (T().MeshStandardMaterial)({
+      color: hex,
+      map: isConc ? makeConcTex() : (isSteel ? makeCorrugatedTex() : null),
+      roughness: isSteel ? 0.56 : 0.88,
+      metalness: isSteel ? 0.34 : 0.06,
+      emissive: em,
+      emissiveIntensity: o && o.ei != null ? o.ei : (em ? 1 : 0),
+    }));
   }
   function own(key, make) { return MATS["own:" + key] || (MATS["own:" + key] = make()); }
   const C = {
@@ -736,7 +779,7 @@
   // MAINTENANCE HANGAR: steel arch on 8 m walls, doors slid open into pockets
   function hangar(K, host, b) {
     const THREE = T(), w = b.w, d = b.d, WALL = 8, RISE = 7, y = host.y || 0;
-    const shellM = own("hangarRoof", function () { return new THREE.MeshLambertMaterial({ color: C.roof, side: THREE.DoubleSide }); });
+    const shellM = own("hangarRoof", function () { return new THREE.MeshStandardMaterial({ color: C.roof, map: makeCorrugatedTex(), roughness: 0.55, metalness: 0.32, side: THREE.DoubleSide }); });
     const wallM = cm(0x7b8178), frameM = cm(C.steelD), doorM = cm(0x8a9097), liteM = cm(0xf2f4f0, { emissive: 0xdfe6e0, ei: 0.9 });
     const g = new THREE.Group(); g.position.set(b.x, y, b.z); g.rotation.y = b.yaw || 0;
     const B = new Batch();
@@ -808,11 +851,15 @@
   function tower(K, host, b) {
     const THREE = T(), y = host.y || 0, h = b.h || 24;
     const conc = cm(0xb3b0a6), concD = cm(0x8f8c83), steel = cm(C.steelD);
-    const glass = own("towerGlass", function () { return new THREE.MeshLambertMaterial({ color: 0x2c4658, emissive: 0x1b3444, emissiveIntensity: 0.8, transparent: true, opacity: 0.82 }); });
+    const glass = own("towerGlass", function () { return new THREE.MeshStandardMaterial({ color: 0x20384a, roughness: 0.14, metalness: 0.65, emissive: 0x162a38, emissiveIntensity: 0.45, transparent: true, opacity: 0.86 }); });
+    const redBand = cm(C.red), whiteBand = cm(C.white);
     const g = new THREE.Group(); g.position.set(b.x, y, b.z); g.rotation.y = b.yaw || 0;
     const B = new Batch();
     B.box(conc, 0, 2.2, 0, b.w, 4.4, b.d);                            // ops block
     B.box(concD, 0, 4.55, 0, b.w + 0.4, 0.3, b.d + 0.4);
+    // aviation red/white obstruction collar near top of tower shaft
+    B.box(redBand, 0, h - 5.2, 0, 5.1, 1.4, 5.1);
+    B.box(whiteBand, 0, h - 6.6, 0, 5.05, 1.2, 5.05);
     for (let x = -b.w / 2 + 2; x <= b.w / 2 - 2; x += 2.6) B.box(glass, x, 2.6, b.d / 2 + 0.02, 1.6, 1.4, 0.06);
     B.box(cm(C.door), 0, 1.2, b.d / 2 + 0.03, 1.6, 2.4, 0.06);
     const sx = -b.w / 2 + 4, sz = -1;                                   // the shaft rises from the block's west end

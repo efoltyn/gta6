@@ -97,7 +97,7 @@
       const G = CBZ.navGrid;
       if (!G || !on() || !CBZ.WORLD) return false;
       const c = centre();
-      return G.focus(c.x, c.z, reach(), { watchColliders: true });
+      return G.focus(c.x, c.z, reach(), { watchColliders: true, ignoreDoors: true });
     },
   };
 
@@ -107,7 +107,7 @@
     if (!G) return;
     if (!on() || !g || g.mode !== "escape" || g.state !== "playing" || !CBZ.WORLD) { G.idle(); return; }
     const c = centre();
-    if (!G.focus(c.x, c.z, reach(), { watchColliders: true })) { G.idle(); return; }
+    if (!G.focus(c.x, c.z, reach(), { watchColliders: true, ignoreDoors: true })) { G.idle(); return; }
     G.frame(PLANS_PER_FRAME);
   });
 

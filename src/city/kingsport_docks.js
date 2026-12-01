@@ -202,22 +202,55 @@
       const ux = Math.cos(ang), uz = Math.sin(ang), nx = -uz, nz = ux;   // n: out over the water (+z side)
       const at = function (u, v) { return { x: cx + ux * u + nx * v, z: zq + uz * u + nz * v }; };
       const rot = -ang;
-      // four legs: 18 m apart along the quay, the seaward pair 6 m in from the face, the landward 30 m
+      // four legs + yellow safety bogie feet + diagonal portal bracing
       for (const u of [-9, 9]) for (const v of [-6, -30]) {
         const p = at(u, v);
         box(COL.red, p.x, 16, p.z, 1.4, 32, 1.4, rot);
+        box(0xd9a21b, p.x, QUAY_Y + 0.9, p.z, 2.1, 1.6, 2.2, rot);      // safety bogie bumper
         solid(p.x - 1, p.z - 1, p.x + 1, p.z + 1, 32);
       }
-      // the portal beams and the sill beams
-      for (const v of [-6, -30]) { const p = at(0, v); box(COL.red, p.x, 31.5, p.z, 20, 1.6, 1.6, rot); box(COL.red, p.x, 9, p.z, 20, 1, 1, rot); }
-      for (const u of [-9, 9]) { const p = at(u, -18); box(COL.red, p.x, 31.5, p.z, 1.6, 1.6, 25, rot); }
-      // the boom: 50 m over the water, 22 m back over the yard, a girder box
+      // portal beams, sill beams, and side cross-bracing
+      for (const v of [-6, -30]) {
+        const p = at(0, v);
+        box(COL.red, p.x, 31.5, p.z, 20, 1.6, 1.6, rot);
+        box(COL.red, p.x, 9, p.z, 20, 1.1, 1.1, rot);
+        box(COL.red, p.x, 20.2, p.z, 20, 0.7, 0.7, rot);
+      }
+      for (const u of [-9, 9]) {
+        const p = at(u, -18);
+        box(COL.red, p.x, 31.5, p.z, 1.6, 1.6, 25, rot);
+        box(COL.red, p.x, 15.5, p.z, 0.8, 0.8, 25, rot);
+      }
+      // boom girder + underside trolley rail
       const B = at(0, -30 + (72 / 2) - 22 + 14);
-      box(COL.white, B.x, 36, B.z, 3.2, 2.4, 72, rot);
-      // the apex frame and the forestays, the machinery house, the trolley
-      const A = at(0, -18); box(COL.red, A.x, 44, A.z, 2, 22, 2, rot);
-      const M = at(0, -32); box(COL.grey, M.x, 39, M.z, 8, 5, 10, rot);
-      const T = at(0, 20); box(COL.grey, T.x, 33.5, T.z, 4, 2.6, 5, rot);
+      box(COL.white, B.x, 36, B.z, 3.2, 2.2, 72, rot);
+      box(COL.grey, B.x, 34.7, B.z, 2.0, 0.4, 72, rot);
+      // A-frame apex (twin inclined legs), machinery house, diagonal forestays & backstays, glazed trolley cab
+      for (const u of [-4.5, 4.5]) {
+        const A = at(u, -18);
+        box(COL.red, A.x, 44, A.z, 1.3, 24, 1.3, rot);
+      }
+      { const Atop = at(0, -18); box(COL.red, Atop.x, 55.6, Atop.z, 11.0, 1.4, 1.6, rot); }
+      // stepped diagonal stay struts from apex (v=-18, y=55) to waterside boom (v=+36, y=36) & landside (v=-34, y=36)
+      for (const u of [-3.6, 3.6]) {
+        for (let st = 1; st <= 5; st++) {
+          const f = st / 6;
+          const pf = at(u * (1 - f * 0.55), -18 + f * 54);
+          box(COL.white, pf.x, 55 - f * 18.5, pf.z, 0.42, 0.42, 9.8, rot);
+        }
+        for (let st = 1; st <= 2; st++) {
+          const f = st / 3;
+          const pb = at(u * (1 - f * 0.35), -18 - f * 18);
+          box(COL.white, pb.x, 55 - f * 18.5, pb.z, 0.42, 0.42, 7.0, rot);
+        }
+      }
+      const M = at(0, -32);
+      box(COL.grey, M.x, 39, M.z, 8.2, 5.2, 10.2, rot);
+      box(COL.white, M.x, 41.7, M.z, 8.6, 0.35, 10.6, rot);
+      const T = at(0, 20);
+      box(COL.grey, T.x, 33.4, T.z, 4.2, 2.4, 5.2, rot);
+      box(0x203848, T.x, 32.1, T.z, 2.4, 1.3, 2.4, rot);                // glazed operator cab under trolley
+      box(0xd9a21b, T.x, 26.5, T.z, 11.5, 0.9, 2.5, rot);               // yellow spreader bar suspended below cab
       // the rails the crane runs on
       for (const v of [-6, -30]) {
         const p = at(0, v); box(COL.rail, p.x, QUAY_Y + 0.05, p.z, 120, 0.12, 0.4, rot);

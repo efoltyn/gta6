@@ -1879,6 +1879,31 @@
       if (PLATE_KEEP_SHORE && sGrid) rec.s = sGrid;
       CBZ.bakePut("continent-plate", PLATE_SIG, rec);
     }
+    // Pack continent-underlay normals (Int8 normalized) + colors (Uint8 normalized),
+    // drop unused uv (groundSkin samples world XZ), and release CPU normal/color
+    // copies after GPU upload -> saves ~14-18 MB across CPU + GPU.
+    {
+      const nAttr = geo.attributes.normal;
+      if (nAttr && nAttr.array && !(nAttr.array instanceof Int8Array)) {
+        const srcN = nAttr.array, nI8 = new Int8Array(srcN.length);
+        for (let i = 0; i < srcN.length; i++) {
+          const v = srcN[i];
+          nI8[i] = v >= 1 ? 127 : (v <= -1 ? -127 : Math.round(v * 127));
+        }
+        geo.setAttribute("normal", new THREE.BufferAttribute(nI8, 3, true));
+      }
+      const cAttr0 = geo.attributes.color;
+      if (cAttr0 && cAttr0.array && !(cAttr0.array instanceof Uint8Array)) {
+        const srcC = cAttr0.array, cU8 = new Uint8Array(srcC.length);
+        for (let i = 0; i < srcC.length; i++) {
+          const v = srcC[i];
+          cU8[i] = v >= 1 ? 255 : (v <= 0 ? 0 : Math.round(v * 255));
+        }
+        geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
+      }
+      if (geo.attributes.uv) geo.deleteAttribute("uv");
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "index"]);
+    }
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
     // island): the land cover above stays the macro albedo; per pixel the
     // shader lays grass / soil / sand / stone detail over it by what the
@@ -1944,12 +1969,13 @@
         // A record replayed from the slice manifest says it the old way: a
         // town street, `kit`, that is `rural`.)
         CBZ.groundRoadField.build(rect, (city.roads || []).filter(function (r) { return r && !r.metro && !r.track && !(r.rural && r.kit); }),
-          hw.map(function (s) { return { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, half: Math.max(1, s.half - 2) }; }), 2048);
+          hw.map(function (s) { return { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, half: Math.max(1, s.half - 2) }; }),
+          CBZ.deviceClass === "phone" ? 1024 : 2048);
       };
       CBZ.groundRoadField.follow();
       if (!CBZ.groundRoadField.hooked && CBZ.onAlways) {
         CBZ.groundRoadField.hooked = true;
-        CBZ.onAlways(96, function () { if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(); });
+        CBZ.onAlways(96, function () { if (CBZ.game && CBZ.game.mode !== "city") return; if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(); });
       }
     }
     /* ---- continentCoverAt: THE GRASS FIELD'S QUESTION (world/grassfield.js)
@@ -2059,7 +2085,7 @@
            TypeError (stack and all) per 25 cm sample, ~27 us each, 625 per
            6 m chunk = the grass field's ~20 ms a frame downtown, for a chunk
            that came out empty anyway. */
-        const C = cAttr.array;
+        const C = cAttr._cbzGone ? null : cAttr.array;
         if (!C) return true;
         // THE COAST MEMO, not the raw field: the grass asks this per blade
         // sample as the player drives into new ground, and the raw field walks
@@ -2076,9 +2102,10 @@
         let a, b, c, wa, wb, wc;                                      // the plate's own triangle split
         if (tx + tz <= 1) { a = base; b = base + 1; c = base + ST; wa = 1 - tx - tz; wb = tx; wc = tz; }
         else { a = base + ST + 1; b = base + ST; c = base + 1; wa = tx + tz - 1; wb = 1 - tx; wc = 1 - tz; }
-        const r = C[a * 3] * wa + C[b * 3] * wb + C[c * 3] * wc;
-        const g = C[a * 3 + 1] * wa + C[b * 3 + 1] * wb + C[c * 3 + 1] * wc;
-        const bl = C[a * 3 + 2] * wa + C[b * 3 + 2] * wb + C[c * 3 + 2] * wc;
+        const cs = (cAttr.normalized && !(C instanceof Float32Array)) ? (1 / 255) : 1;
+        const r = (C[a * 3] * wa + C[b * 3] * wb + C[c * 3] * wc) * cs;
+        const g = (C[a * 3 + 1] * wa + C[b * 3 + 1] * wb + C[c * 3 + 1] * wc) * cs;
+        const bl = (C[a * 3 + 2] * wa + C[b * 3 + 2] * wb + C[c * 3 + 2] * wc) * cs;
         // WHICH land cover is this? The nearest entries of the plate's OWN
         // palette (decoded like the plate), soft-weighted in chroma+log-lum
         landUse(r, g, bl);
@@ -3365,9 +3392,11 @@
         set.n++;
       }
 
+      let impostorsBuilt = false;
       // the mid set of one chunk (+ its impostor entries and the contact
-      // layer), at boot
+      // layer), at boot (or streamed on mobile for distant chunks >1400 m)
       function plantMid(ch) {
+        if (ch.mid) return;
         const nT = ch.stems.length, spires = !!spireG;
         let cone = 0;
         if (spires) for (let i = 0; i < nT; i++) if (ch.stems[i].conifer) cone++;
@@ -3376,7 +3405,8 @@
         const nBroadBole = splitBole ? broad : nT;
         const vB = chunkVariant(ch, "landscape-crown"), vS = chunkVariant(ch, "conifer-spire"), vK = chunkVariant(ch, "krummholz");
         const M = ch.mid = { meshes: [], feet: [] };
-        const solo = function (base) { return TL.fade(base, "solo"); };
+        const initBand = (ch.planted && (!ch.job || ch.job.state === "built")) ? "mid" : "solo";
+        const solo = function (base) { return TL.fade(base, initBand); };
         const pool = function (geo, base, n) {
           const m = new THREE.InstancedMesh(geo, solo(base), n);
           m.userData.cbzLodBase = base;
@@ -3408,11 +3438,13 @@
           else { tM.setMatrixAt(tI, dummy.matrix); tC[tI * 3] = _bark.r; tC[tI * 3 + 1] = _bark.g; tC[tI * 3 + 2] = _bark.b; tI++; }
           // the impostor: ground point, yaw, and this tree's size against
           // the baked one (width from the crown, height from the crown's top)
-          const F0 = K.spire ? CF0.spire : CF0.broad;
-          const w = K.sx / F0.sx;
-          _ip.set(st.x, K.gy, st.z); _iq.setFromAxisAngle(_iY, K.rot); _is.set(w, K.top / F0.top, w);
-          _im4.compose(_ip, _iq, _is);
-          impNote(K.spire ? "spire" : "broad", K.spire ? vS : vB, _im4, col, _bark);
+          if (!impostorsBuilt) {
+            const F0 = K.spire ? CF0.spire : CF0.broad;
+            const w = K.sx / F0.sx;
+            _ip.set(st.x, K.gy, st.z); _iq.setFromAxisAngle(_iY, K.rot); _is.set(w, K.top / F0.top, w);
+            _im4.compose(_ip, _iq, _is);
+            impNote(K.spire ? "spire" : "broad", K.spire ? vS : vB, _im4, col, _bark);
+          }
           if (feet) feet.push(st.x, K.gy, st.z, K.footR, 0);
         }
         if (bM) { finishPool(bM, bC, "landscape-crown-mid", "backcountry-mid-canopies"); M.meshes.push(bM); }
@@ -3426,12 +3458,12 @@
             scrubXform(ch.scrub[i]);
             kM.setMatrixAt(i, dummy.matrix);
             kC[i * 3] = col.r; kC[i * 3 + 1] = col.g; kC[i * 3 + 2] = col.b;
-            impNote("scrub", vK, dummy.matrix, col, null);
+            if (!impostorsBuilt) impNote("scrub", vK, dummy.matrix, col, null);
           }
           finishPool(kM, kC, "krummholz-mid", "backcountry-mid-krummholz");
           M.meshes.push(kM);
         }
-        for (let i = 0; i < M.meshes.length; i++) TL.track(M.meshes[i], "solo");
+        for (let i = 0; i < M.meshes.length; i++) TL.track(M.meshes[i], initBand);
         if (feet && feet.length) for (const m of CBZ.treeFoot.add(city.root, feet, { name: "backcountry-" + ch.cx + "," + ch.cz, heightAt: reliefAt, fogScale: 0.08 })) {
           m.userData.terrain = true; M.feet.push(m);
         }
@@ -3479,6 +3511,7 @@
       // ---- build one chunk's worth of forest ---------------------------
       const forestChunks = [];
       let forestMeshes = 0;
+      const _spawnX = CBZ.slice ? CBZ.slice.x : 0, _spawnZ = CBZ.slice ? CBZ.slice.z : -700;
       if (CARPET) {
         chunkMap.forEach(function (ch) {
           const nT = ch.stems.length;
@@ -3488,7 +3521,19 @@
           const broad = nT - cone;
           forestChunks.push(ch);
           ch.planted = false;
-          if (LODK) plantMid(ch);
+          const h = CHUNK / 2 + 40;          // crowns overhang the chunk edge
+          if (LODK) {
+            // On mobile, do NOT plant mid-trees for every 1.6 km chunk across the
+            // entire 14.5x13 km continent at boot; defer distant (>1400 m) chunks
+            // into CBZ.sliceAt() so they stream in smoothly as the player travels.
+            if (CBZ.isMobileDevice && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && Math.hypot(ch.cx - _spawnX, ch.cz - _spawnZ) > 1400) {
+              const mJob = CBZ.sliceAt({ minX: ch.cx - h, maxX: ch.cx + h, minZ: ch.cz - h, maxZ: ch.cz + h }, function () { plantMid(ch); },
+                { name: "backcountry mid " + ch.cx + "," + ch.cz });
+              if (mJob) mJob.noFree = true;
+            } else {
+              plantMid(ch);
+            }
+          }
           // CITY SLICES: a chunk's NEAR form is the unit of the stream. Its
           // stems are already decided (the plan above is position-hash only);
           // planting the boles, colliders and audit chain is what waits.
@@ -3578,17 +3623,16 @@
           ch.planted = true;
           if (LODK) {
             for (let i = 0; i < ch.meshes.length; i++) if (ch.meshes[i].isInstancedMesh) TL.track(ch.meshes[i], "near");
-            for (let i = 0; i < ch.mid.meshes.length; i++) TL.setBand(ch.mid.meshes[i], "mid");
+            if (ch.mid) for (let i = 0; i < ch.mid.meshes.length; i++) TL.setBand(ch.mid.meshes[i], "mid");
           }
           };
           if (CBZ.slice && CBZ.sliceAt) {
-            const h = CHUNK / 2 + 40;          // crowns overhang the chunk edge
             const job = CBZ.sliceAt({ minX: ch.cx - h, maxX: ch.cx + h, minZ: ch.cz - h, maxZ: ch.cz + h }, plant,
               { name: "backcountry forest " + ch.cx + "," + ch.cz });
             ch.job = job;
           } else plant();
         });
-        if (LODK) buildImpostors();
+        if (LODK) { buildImpostors(); impostorsBuilt = true; }
         /* ---- WHICH MID BAND (the near form is planted or not) ------------
            The streamer can plant, park or free a chunk's near form on any
            tick: its mid set covers 0..IMP while the near form is missing and
@@ -3601,6 +3645,7 @@
         const chunkList = forestChunks;
         let lastX = 1e9, lastZ = 1e9;
         CBZ.onAlways(97.4, function () {
+          if (CBZ.game && CBZ.game.mode !== "city") return;
           if (!CBZ.camera && !(CBZ.player && CBZ.player.pos)) return;
           let changed = false;
           for (let i = 0; i < chunkList.length; i++) {

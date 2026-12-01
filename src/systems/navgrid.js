@@ -150,13 +150,40 @@
     return out;
   }
 
+  let shadowBuf = null, shadowDbuf = null;
+  let _lastColLen = -1, _cachedStaticCols = 0;
+  function countStaticCols() {
+    const cols = CBZ.colliders || [];
+    if (cols.length === _lastColLen) return _cachedStaticCols;
+    let n = 0;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (!c || c._bd || c.door) continue;
+      n++;
+    }
+    _lastColLen = cols.length;
+    _cachedStaticCols = n;
+    return n;
+  }
+
   function startBuild(centreX, centreZ, reach) {
     const w = Math.max(1, Math.ceil((reach * 2) / STEP));
-    const buf = (job && job.buf && job.buf.length === w * w) ? job.buf : new Uint8Array(w * w);
+    const len = w * w;
+    const buf = (job && job.buf && job.buf.length === len) ? job.buf
+      : (shadowBuf && shadowBuf.length === len && shadowBuf !== blocked) ? shadowBuf
+      : new Uint8Array(len);
     buf.fill(0);
-    const dbuf = (job && job.dbuf && job.dbuf.length === w * w) ? job.dbuf : new Uint16Array(w * w);
+    const dbuf = (job && job.dbuf && job.dbuf.length === len) ? job.dbuf
+      : (shadowDbuf && shadowDbuf.length === len && shadowDbuf !== dgrid) ? shadowDbuf
+      : new Uint16Array(len);
     dbuf.fill(0);
+    shadowBuf = buf;
+    shadowDbuf = dbuf;
     const boxes = gather(centreX, centreZ, reach, _boxes).slice();
+    // (the scratch list lets go at once: between builds it held every
+    // collider of the last window, and through collider.ref the pieces a far
+    // shell had already parked as numbers, 7 MB at the downtown spawn)
+    _boxes.length = 0;
     job = {
       buf: buf, dbuf: dbuf, doors: [], n: w, oX: centreX - reach, oZ: centreZ - reach,
       cx: centreX, cz: centreZ, half: reach, boxes: boxes, i: 0, ms: 0,
@@ -269,10 +296,13 @@
     }
     cnx = cnz = CN;
     labelCoarse(job.buf, job.n, CN);
+    const prevBlocked = blocked, prevDgrid = dgrid;
     blocked = job.buf; dgrid = job.dbuf; dcols = job.doors; nx = nz = job.n; oX = job.oX; oZ = job.oZ;
+    if (prevBlocked && prevBlocked !== blocked) shadowBuf = prevBlocked;
+    if (prevDgrid && prevDgrid !== dgrid) shadowDbuf = prevDgrid;
     cx0 = job.cx; cz0 = job.cz; half = job.half;
     buildMs = job.ms; builds++; version++;
-    builtCols = (CBZ.colliders || []).length;
+    builtCols = countStaticCols();
     builtT = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
     job = null;
     return true;
@@ -296,7 +326,11 @@
         if (buf[id0] || ccomp[id0] !== 255) continue;
         const L = label < 4 ? label : 3;
         if (label < 4) label++;
-        let qh = 0, qt = 0, best = crep[c * 4 + L], bestD = best >= 0 ? (() => { const bx = best % N, bz = (best / N) | 0; return (bx - mx) * (bx - mx) + (bz - mz) * (bz - mz); })() : Infinity;
+        let qh = 0, qt = 0, best = crep[c * 4 + L], bestD = Infinity;
+        if (best >= 0) {
+          const bx = best % N, bz = (best / N) | 0;
+          bestD = (bx - mx) * (bx - mx) + (bz - mz) * (bz - mz);
+        }
         ccomp[id0] = L; _lq[qt++] = id0;
         while (qh < qt) {
           const id = _lq[qh++], x = id % N, z = (id / N) | 0;
@@ -326,7 +360,7 @@
     const now = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
     const stale = !blocked || half !== reach
       || Math.abs(x - cx0) > keep || Math.abs(z - cz0) > keep
-      || (watch && (CBZ.colliders || []).length !== builtCols)
+      || (watch && countStaticCols() !== builtCols)
       || (CBZ.navVoidsVersion || 0) !== builtVoids
       || now - builtT > REBUILD_BACKSTOP || now < builtT;
     if (stale && !job) startBuild(x, z, reach);

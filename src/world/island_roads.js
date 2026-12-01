@@ -478,98 +478,123 @@
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = wrapS; t.wrapT = wrapT;
     try { t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4; } catch (e) { t.anisotropy = 4; }
+    t._cbzFreeSmall = true;
+    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     t.needsUpdate = true;
     return t;
   }
+  function makeLazyTex(THREE, W, H, wrapS, wrapT, renderer, name, paint, extra) {
+    if (typeof document === "undefined" || !document.createElement) return null;
+    let t = null;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(W, H, paint, { name: name });
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = wrapS; t.wrapT = wrapT;
+      try { t.anisotropy = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4; } catch (e) { t.anisotropy = 4; }
+      t._cbzFreeSmall = true;
+      t.needsUpdate = true;
+    } else {
+      const c = makeCanvas(W, H);
+      if (!c) return null;
+      const ctx = c.getContext("2d");
+      if (!ctx) return null;
+      paint(ctx, c);
+      t = finishTex(THREE, c, wrapS, wrapT, renderer);
+      t.name = name;
+    }
+    if (extra) extra(t);
+    return t;
+  }
   function bakeRoad(THREE, lo, renderer) {
-    const key = "road" + lo;
+    const low = !!(lo || (CBZ.deviceClass || "") === "phone");
+    const key = "road" + low;
     if (_tex[key] !== undefined) return _tex[key];
-    const W = lo ? 256 : 512, H = W * 4, ppm = W / 7;
-    const c = makeCanvas(W, H);
-    if (!c) return (_tex[key] = null);
-    const ctx = c.getContext("2d"), img = ctx.createImageData(W, H);
-    const P = function (u0, u1, v0, v1, tone) { return { x0: (u0 + 3.5) * ppm, x1: (u1 + 3.5) * ppm, y0: v0 * ppm, y1: v1 * ppm, tone: tone }; };
-    const patches = [P(0.55, 2.75, 5.0, 7.3, 0.034), P(-2.95, -1.15, 17.2, 20.6, 0.058), P(-0.9, 0.9, 25.1, 26.3, 0.04)];
-    paintAsphalt(img, W, H, ppm, true, patches);
-    ctx.putImageData(img, 0, 0);
-    const r = mulberry(0x51a7);
-    const wrap = [[0, -H], [0, 0], [0, H]];
-    // patch edges: crisp saw cuts, tar sealed
-    ctx.lineJoin = "miter";
-    for (const pa of patches) {
-      ctx.strokeStyle = "rgba(8,8,9,0.5)"; ctx.lineWidth = Math.max(1.5, 0.025 * ppm);
-      ctx.strokeRect(pa.x0, pa.y0, pa.x1 - pa.x0, pa.y1 - pa.y0);
-    }
-    // cold joints at the gutter pans
-    ctx.strokeStyle = "rgba(8,8,9,0.6)"; ctx.lineWidth = Math.max(1, 0.02 * ppm);
-    ctx.beginPath(); ctx.moveTo(GUT * ppm, 0); ctx.lineTo(GUT * ppm, H); ctx.moveTo(W - GUT * ppm, 0); ctx.lineTo(W - GUT * ppm, H); ctx.stroke();
-    // the longitudinal centre-joint crack: periodic meander, gated in runs
-    const gate = lattice(1, H, 3 * ppm, 211);
-    let run = [];
-    for (let y = 0; y <= H; y += 5) {
-      const on = gate(0, y) > 0.38;
-      const x = W / 2 + ppm * (0.035 * Math.sin(2 * Math.PI * 3 * y / H + 1.3) + 0.02 * Math.sin(2 * Math.PI * 7 * y / H) + 0.012 * Math.sin(2 * Math.PI * 17 * y / H));
-      if (on) run.push([x, y]);
-      if ((!on || y + 5 > H) && run.length > 1) { sealed(ctx, run, ppm, wrap); run = []; }
-      else if (!on) run = [];
-    }
-    // transverse cracks, gutter seam to gutter seam (one runs part way)
-    [[4.2, 1], [13.6, 0.55], [22.9, 1]].forEach(function (tc, k) {
-      const pts = crackPts(r, GUT * ppm + (k === 1 ? W * 0.4 : 0), tc[0] * ppm, (r() - 0.5) * 0.2, (W - 2 * GUT * ppm) * tc[1], 4, 0.42);
-      sealed(ctx, pts, ppm, wrap);
+    const W = low ? 256 : 512, H = W * 4, ppm = W / 7;
+    const t = makeLazyTex(THREE, W, H, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping, renderer, "island-road", function (ctx) {
+      if (!ctx) return;
+      const img = ctx.createImageData(W, H);
+      const P = function (u0, u1, v0, v1, tone) { return { x0: (u0 + 3.5) * ppm, x1: (u1 + 3.5) * ppm, y0: v0 * ppm, y1: v1 * ppm, tone: tone }; };
+      const patches = [P(0.55, 2.75, 5.0, 7.3, 0.034), P(-2.95, -1.15, 17.2, 20.6, 0.058), P(-0.9, 0.9, 25.1, 26.3, 0.04)];
+      paintAsphalt(img, W, H, ppm, true, patches);
+      ctx.putImageData(img, 0, 0);
+      const r = mulberry(0x51a7);
+      const wrap = [[0, -H], [0, 0], [0, H]];
+      // patch edges: crisp saw cuts, tar sealed
+      ctx.lineJoin = "miter";
+      for (const pa of patches) {
+        ctx.strokeStyle = "rgba(8,8,9,0.5)"; ctx.lineWidth = Math.max(1.5, 0.025 * ppm);
+        ctx.strokeRect(pa.x0, pa.y0, pa.x1 - pa.x0, pa.y1 - pa.y0);
+      }
+      // cold joints at the gutter pans
+      ctx.strokeStyle = "rgba(8,8,9,0.6)"; ctx.lineWidth = Math.max(1, 0.02 * ppm);
+      ctx.beginPath(); ctx.moveTo(GUT * ppm, 0); ctx.lineTo(GUT * ppm, H); ctx.moveTo(W - GUT * ppm, 0); ctx.lineTo(W - GUT * ppm, H); ctx.stroke();
+      // the longitudinal centre-joint crack: periodic meander, gated in runs
+      const gate = lattice(1, H, 3 * ppm, 211);
+      let run = [];
+      for (let y = 0; y <= H; y += 5) {
+        const on = gate(0, y) > 0.38;
+        const x = W / 2 + ppm * (0.035 * Math.sin(2 * Math.PI * 3 * y / H + 1.3) + 0.02 * Math.sin(2 * Math.PI * 7 * y / H) + 0.012 * Math.sin(2 * Math.PI * 17 * y / H));
+        if (on) run.push([x, y]);
+        if ((!on || y + 5 > H) && run.length > 1) { sealed(ctx, run, ppm, wrap); run = []; }
+        else if (!on) run = [];
+      }
+      // transverse cracks, gutter seam to gutter seam (one runs part way)
+      [[4.2, 1], [13.6, 0.55], [22.9, 1]].forEach(function (tc, k) {
+        const pts = crackPts(r, GUT * ppm + (k === 1 ? W * 0.4 : 0), tc[0] * ppm, (r() - 0.5) * 0.2, (W - 2 * GUT * ppm) * tc[1], 4, 0.42);
+        sealed(ctx, pts, ppm, wrap);
+      });
+      // alligator cracking in an outer wheel path
+      {
+        const xc = (3.5 - 2.6) * ppm, y0 = 9.0 * ppm, y1 = 11.6 * ppm, sp = 0.12 * ppm;
+        const cols = Math.round(0.7 * ppm / sp), rows = Math.round((y1 - y0) / sp);
+        const pt = [];
+        for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+          pt.push([xc - 0.35 * ppm + i * sp + (r() - 0.5) * sp * 0.7, y0 + j * sp + (r() - 0.5) * sp * 0.7]);
+        }
+        ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(xc - 0.4 * ppm, y0, 0.8 * ppm, y1 - y0);
+        ctx.strokeStyle = "rgba(4,4,4,0.7)"; ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+          const p = pt[j * (cols + 1) + i];
+          const edgeFade = Math.min(i, cols - i, j, rows - j);
+          if (i < cols && r() < (edgeFade ? 0.85 : 0.4)) { const q = pt[j * (cols + 1) + i + 1]; ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+          if (j < rows && r() < (edgeFade ? 0.85 : 0.4)) { const q = pt[(j + 1) * (cols + 1) + i]; ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
+        }
+        ctx.stroke();
+      }
+      // stray hairlines + discrete oil drips down each lane centre
+      for (let k = 0; k < 7; k++) {
+        const pts = crackPts(r, (GUT + 0.3 + r() * 6) * ppm, r() * H, r() * Math.PI * 2, (0.4 + r() * 1.4) * ppm, 3, 0.6);
+        hairline(ctx, pts, wrap, 0.5);
+      }
+      for (let k = 0; k < 26; k++) {
+        const lane = r() < 0.5 ? -1.75 : 1.75, x = (3.5 + lane + (r() - 0.5) * 0.35) * ppm, y = r() * H;
+        const rad = (0.03 + r() * 0.07) * ppm;
+        ctx.fillStyle = "rgba(0,0,0," + (0.12 + r() * 0.2).toFixed(3) + ")";
+        for (const o of wrap) { ctx.beginPath(); ctx.ellipse(x, y + o[1], rad, rad * (1 + r()), 0, 0, Math.PI * 2); ctx.fill(); }
+      }
     });
-    // alligator cracking in an outer wheel path
-    {
-      const xc = (3.5 - 2.6) * ppm, y0 = 9.0 * ppm, y1 = 11.6 * ppm, sp = 0.12 * ppm;
-      const cols = Math.round(0.7 * ppm / sp), rows = Math.round((y1 - y0) / sp);
-      const pt = [];
-      for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-        pt.push([xc - 0.35 * ppm + i * sp + (r() - 0.5) * sp * 0.7, y0 + j * sp + (r() - 0.5) * sp * 0.7]);
-      }
-      ctx.fillStyle = "rgba(0,0,0,0.12)"; ctx.fillRect(xc - 0.4 * ppm, y0, 0.8 * ppm, y1 - y0);
-      ctx.strokeStyle = "rgba(4,4,4,0.7)"; ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
-        const p = pt[j * (cols + 1) + i];
-        const edgeFade = Math.min(i, cols - i, j, rows - j);
-        if (i < cols && r() < (edgeFade ? 0.85 : 0.4)) { const q = pt[j * (cols + 1) + i + 1]; ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
-        if (j < rows && r() < (edgeFade ? 0.85 : 0.4)) { const q = pt[(j + 1) * (cols + 1) + i]; ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); }
-      }
-      ctx.stroke();
-    }
-    // stray hairlines + discrete oil drips down each lane centre
-    for (let k = 0; k < 7; k++) {
-      const pts = crackPts(r, (GUT + 0.3 + r() * 6) * ppm, r() * H, r() * Math.PI * 2, (0.4 + r() * 1.4) * ppm, 3, 0.6);
-      hairline(ctx, pts, wrap, 0.5);
-    }
-    for (let k = 0; k < 26; k++) {
-      const lane = r() < 0.5 ? -1.75 : 1.75, x = (3.5 + lane + (r() - 0.5) * 0.35) * ppm, y = r() * H;
-      const rad = (0.03 + r() * 0.07) * ppm;
-      ctx.fillStyle = "rgba(0,0,0," + (0.12 + r() * 0.2).toFixed(3) + ")";
-      for (const o of wrap) { ctx.beginPath(); ctx.ellipse(x, y + o[1], rad, rad * (1 + r()), 0, 0, Math.PI * 2); ctx.fill(); }
-    }
-    const t = finishTex(THREE, c, THREE.ClampToEdgeWrapping, THREE.RepeatWrapping, renderer);
     return (_tex[key] = t);
   }
   function bakeJunction(THREE, lo, renderer) {
     const key = "junc" + lo;
     if (_tex[key] !== undefined) return _tex[key];
     const W = lo ? 256 : 512, ppm = W / 7;
-    const c = makeCanvas(W, W);
-    if (!c) return (_tex[key] = null);
-    const ctx = c.getContext("2d"), img = ctx.createImageData(W, W);
-    const patches = [{ x0: 4.3 * ppm, x1: 5.8 * ppm, y0: 1.0 * ppm, y1: 2.5 * ppm, tone: 0.036 }];
-    paintAsphalt(img, W, W, ppm, false, patches);
-    ctx.putImageData(img, 0, 0);
-    const offs = [];
-    for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) offs.push([ox, oy]);
-    const r = mulberry(0x7c11);
-    ctx.strokeStyle = "rgba(8,8,9,0.5)"; ctx.lineWidth = Math.max(1.5, 0.025 * ppm);
-    ctx.strokeRect(patches[0].x0, patches[0].y0, patches[0].x1 - patches[0].x0, patches[0].y1 - patches[0].y0);
-    sealed(ctx, crackPts(r, 0.6 * ppm, 5.2 * ppm, -0.5, 4.8 * ppm, 4, 0.5), ppm, offs);
-    sealed(ctx, crackPts(r, 2.2 * ppm, 0.2 * ppm, 1.2, 3.4 * ppm, 4, 0.5), ppm, offs);
-    for (let k = 0; k < 6; k++) hairline(ctx, crackPts(r, r() * W, r() * W, r() * 6.28, (0.4 + r()) * ppm, 3, 0.6), offs, 0.5);
-    const t = finishTex(THREE, c, THREE.RepeatWrapping, THREE.RepeatWrapping, renderer);
+    const t = makeLazyTex(THREE, W, W, THREE.RepeatWrapping, THREE.RepeatWrapping, renderer, "island-junc", function (ctx) {
+      if (!ctx) return;
+      const img = ctx.createImageData(W, W);
+      const patches = [{ x0: 4.3 * ppm, x1: 5.8 * ppm, y0: 1.0 * ppm, y1: 2.5 * ppm, tone: 0.036 }];
+      paintAsphalt(img, W, W, ppm, false, patches);
+      ctx.putImageData(img, 0, 0);
+      const offs = [];
+      for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) offs.push([ox, oy]);
+      const r = mulberry(0x7c11);
+      ctx.strokeStyle = "rgba(8,8,9,0.5)"; ctx.lineWidth = Math.max(1.5, 0.025 * ppm);
+      ctx.strokeRect(patches[0].x0, patches[0].y0, patches[0].x1 - patches[0].x0, patches[0].y1 - patches[0].y0);
+      sealed(ctx, crackPts(r, 0.6 * ppm, 5.2 * ppm, -0.5, 4.8 * ppm, 4, 0.5), ppm, offs);
+      sealed(ctx, crackPts(r, 2.2 * ppm, 0.2 * ppm, 1.2, 3.4 * ppm, 4, 0.5), ppm, offs);
+      for (let k = 0; k < 6; k++) hairline(ctx, crackPts(r, r() * W, r() * W, r() * 6.28, (0.4 + r()) * ppm, 3, 0.6), offs, 0.5);
+    });
     return (_tex[key] = t);
   }
   // one 2.0 m (u, across) x 1.5 m (v, along) broom-finished panel
@@ -577,32 +602,32 @@
     const key = "walk" + lo;
     if (_tex[key] !== undefined) return _tex[key];
     const W = lo ? 128 : 256;
-    const c = makeCanvas(W, W);
-    if (!c) return (_tex[key] = null);
-    const ctx = c.getContext("2d"), img = ctx.createImageData(W, W), d = img.data;
-    const n1 = lattice(W, W, W / 3, 301), n2 = lattice(W, W, W / 12, 302);
-    const m = W / 42, j = Math.max(1, W / 128);
-    for (let y = 0; y < W; y++) {
-      const broom = 0.965 + 0.07 * ihash(0, y, 305) + 0.02 * ihash(1, y >> 1, 306);
-      for (let x = 0; x < W; x++) {
-        const i = (y * W + x) * 4, h = ihash(x, y, 307);
-        const e = Math.min(x, y, W - 1 - x, W - 1 - y);
-        let v = 0.2 * (0.88 + 0.24 * n1(x, y)) * (0.95 + 0.1 * n2(x, y)) * (0.96 + 0.08 * h);
-        if (e < j) v *= 0.36;                         // scored joint
-        else if (e < m) v *= 1.04;                    // tooled margin: smooth
-        else v *= broom;
-        d[i] = s8(v); d[i + 1] = s8(v * 0.985); d[i + 2] = s8(v * 0.95); d[i + 3] = 255;
+    const t = makeLazyTex(THREE, W, W, THREE.RepeatWrapping, THREE.RepeatWrapping, renderer, "island-walk", function (ctx) {
+      if (!ctx) return;
+      const img = ctx.createImageData(W, W), d = img.data;
+      const n1 = lattice(W, W, W / 3, 301), n2 = lattice(W, W, W / 12, 302);
+      const m = W / 42, j = Math.max(1, W / 128);
+      for (let y = 0; y < W; y++) {
+        const broom = 0.965 + 0.07 * ihash(0, y, 305) + 0.02 * ihash(1, y >> 1, 306);
+        for (let x = 0; x < W; x++) {
+          const i = (y * W + x) * 4, h = ihash(x, y, 307);
+          const e = Math.min(x, y, W - 1 - x, W - 1 - y);
+          let v = 0.2 * (0.88 + 0.24 * n1(x, y)) * (0.95 + 0.1 * n2(x, y)) * (0.96 + 0.08 * h);
+          if (e < j) v *= 0.36;                         // scored joint
+          else if (e < m) v *= 1.04;                    // tooled margin: smooth
+          else v *= broom;
+          d[i] = s8(v); d[i + 1] = s8(v * 0.985); d[i + 2] = s8(v * 0.95); d[i + 3] = 255;
+        }
       }
-    }
-    ctx.putImageData(img, 0, 0);
-    const r = mulberry(0x3a1);
-    for (let k = 0; k < 9; k++) {             // gum spots
-      ctx.fillStyle = "rgba(24,24,24," + (0.2 + r() * 0.25).toFixed(2) + ")";
-      ctx.beginPath(); ctx.arc(m + r() * (W - 2 * m), m + r() * (W - 2 * m), 0.8 + r() * 1.6 * W / 256, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.fillStyle = "rgba(92,62,30,0.1)";     // an old leaf / rust stain
-    ctx.beginPath(); ctx.ellipse(W * 0.66, W * 0.3, W * 0.09, W * 0.05, 0.6, 0, Math.PI * 2); ctx.fill();
-    const t = finishTex(THREE, c, THREE.RepeatWrapping, THREE.RepeatWrapping, renderer);
+      ctx.putImageData(img, 0, 0);
+      const r = mulberry(0x3a1);
+      for (let k = 0; k < 9; k++) {             // gum spots
+        ctx.fillStyle = "rgba(24,24,24," + (0.2 + r() * 0.25).toFixed(2) + ")";
+        ctx.beginPath(); ctx.arc(m + r() * (W - 2 * m), m + r() * (W - 2 * m), 0.8 + r() * 1.6 * W / 256, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = "rgba(92,62,30,0.1)";     // an old leaf / rust stain
+      ctx.beginPath(); ctx.ellipse(W * 0.66, W * 0.3, W * 0.09, W * 0.05, 0.6, 0, Math.PI * 2); ctx.fill();
+    });
     return (_tex[key] = t);
   }
   /* Decal atlas, 4 x 4 cells: 0 paint (wear alpha), 1 manhole, 2 grate,
@@ -611,55 +636,53 @@
     const key = "decal" + lo;
     if (_tex[key] !== undefined) return _tex[key];
     const S = lo ? 256 : 512, C = S / 4;
-    const c = makeCanvas(S, S);
-    if (!c) return (_tex[key] = null);
-    const ctx = c.getContext("2d");
-    const img = ctx.createImageData(S, S), d = img.data;
-    const wear = lattice(C, C, C / 6, 401), wear2 = lattice(C, C, C / 20, 402);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const i = (y * S + x) * 4, cell = ((y / C) | 0) * 4 + ((x / C) | 0), lx = x % C, ly = y % C;
-      const h = ihash(x, y, 403);
-      let r = 0, g = 0, b = 0, a = 0;
-      if (cell === 0) {        // thermoplastic paint: worn by tyres, grit showing through
-        const w = wear(lx, ly) * 0.7 + wear2(lx, ly) * 0.3;
-        a = Math.round(255 * clamp01(0.95 - clamp01((w - 0.62) * 3) * 0.75 - (h < 0.08 ? 0.5 : 0)));   // 0..255, not 0..1 (was invisible paint)
-        r = g = b = 255;
-      } else if (cell === 1) { // cast iron manhole cover
-        const dx = lx - C / 2 + 0.5, dy = ly - C / 2 + 0.5, rr = Math.hypot(dx, dy), R0 = C / 2 - 2;
-        if (rr <= R0) {
-          let v = 0.045;
-          if (rr > R0 - C * 0.06) v = 0.075;                                   // rim
-          else if (((Math.floor((dx + dy) / (C * 0.07)) + Math.floor((dx - dy) / (C * 0.07))) & 1) === 0) v = 0.062;  // diamond tread
-          if (Math.abs(rr - R0 * 0.55) < C * 0.012) v = 0.03;
-          v *= 0.85 + 0.3 * h;
-          r = s8(v * 1.08); g = s8(v * 0.98); b = s8(v * 0.9); a = rr > R0 - 1 ? 180 : 255;
+    const t = makeLazyTex(THREE, S, S, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, renderer, "island-decals", function (ctx) {
+      if (!ctx) return;
+      const img = ctx.createImageData(S, S), d = img.data;
+      const wear = lattice(C, C, C / 6, 401), wear2 = lattice(C, C, C / 20, 402);
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+        const i = (y * S + x) * 4, cell = ((y / C) | 0) * 4 + ((x / C) | 0), lx = x % C, ly = y % C;
+        const h = ihash(x, y, 403);
+        let r = 0, g = 0, b = 0, a = 0;
+        if (cell === 0) {        // thermoplastic paint: worn by tyres, grit showing through
+          const w = wear(lx, ly) * 0.7 + wear2(lx, ly) * 0.3;
+          a = Math.round(255 * clamp01(0.95 - clamp01((w - 0.62) * 3) * 0.75 - (h < 0.08 ? 0.5 : 0)));   // 0..255, not 0..1 (was invisible paint)
+          r = g = b = 255;
+        } else if (cell === 1) { // cast iron manhole cover
+          const dx = lx - C / 2 + 0.5, dy = ly - C / 2 + 0.5, rr = Math.hypot(dx, dy), R0 = C / 2 - 2;
+          if (rr <= R0) {
+            let v = 0.045;
+            if (rr > R0 - C * 0.06) v = 0.075;                                   // rim
+            else if (((Math.floor((dx + dy) / (C * 0.07)) + Math.floor((dx - dy) / (C * 0.07))) & 1) === 0) v = 0.062;  // diamond tread
+            if (Math.abs(rr - R0 * 0.55) < C * 0.012) v = 0.03;
+            v *= 0.85 + 0.3 * h;
+            r = s8(v * 1.08); g = s8(v * 0.98); b = s8(v * 0.9); a = rr > R0 - 1 ? 180 : 255;
+          }
+        } else if (cell === 2) { // curb-side grate: frame + slots
+          const fr = C * 0.07;
+          const inFrame = lx < fr || ly < fr || lx >= C - fr || ly >= C - fr;
+          const slot = !inFrame && (Math.floor((lx - fr) / (C * 0.086)) % 2 === 1);
+          const v = inFrame ? 0.07 : slot ? 0.004 : 0.05;
+          r = s8(v * (0.9 + 0.2 * h)); g = s8(v * (0.88 + 0.2 * h)); b = s8(v * 0.85); a = 255;
+        } else if (cell === 3) { // oil stain
+          const dx = (lx - C / 2) / (C / 2), dy = (ly - C / 2) / (C / 2);
+          const rr = Math.hypot(dx, dy) + (wear(lx * 2, ly * 2) - 0.5) * 0.5;
+          a = clamp01((0.85 - rr) * 1.6) * 150 * (0.8 + 0.2 * h);
+          r = g = b = 4;
+        } else if (cell === 4) { r = g = b = 3; a = 255; }
+        else if (cell === 5) {   // light pool falloff
+          const rr = Math.hypot(lx - C / 2 + 0.5, ly - C / 2 + 0.5) / (C / 2);
+          const f = clamp01(1 - rr); const v = f * f * (3 - 2 * f);
+          r = g = b = 255; a = Math.round(255 * v);
+        } else if (cell === 7) { // detectable warning: yellow, truncated domes
+          const sp = C / 9, qx = (lx % sp) - sp / 2, qy = (ly % sp) - sp / 2;
+          const dome = Math.hypot(qx, qy) < sp * 0.3;
+          r = dome ? 215 : 190; g = dome ? 160 : 136; b = dome ? 30 : 18; a = 245;
         }
-      } else if (cell === 2) { // curb-side grate: frame + slots
-        const fr = C * 0.07;
-        const inFrame = lx < fr || ly < fr || lx >= C - fr || ly >= C - fr;
-        const slot = !inFrame && (Math.floor((lx - fr) / (C * 0.086)) % 2 === 1);
-        const v = inFrame ? 0.07 : slot ? 0.004 : 0.05;
-        r = s8(v * (0.9 + 0.2 * h)); g = s8(v * (0.88 + 0.2 * h)); b = s8(v * 0.85); a = 255;
-      } else if (cell === 3) { // oil stain
-        const dx = (lx - C / 2) / (C / 2), dy = (ly - C / 2) / (C / 2);
-        const rr = Math.hypot(dx, dy) + (wear(lx * 2, ly * 2) - 0.5) * 0.5;
-        a = clamp01((0.85 - rr) * 1.6) * 150 * (0.8 + 0.2 * h);
-        r = g = b = 4;
-      } else if (cell === 4) { r = g = b = 3; a = 255; }
-      else if (cell === 5) {   // light pool falloff
-        const rr = Math.hypot(lx - C / 2 + 0.5, ly - C / 2 + 0.5) / (C / 2);
-        const f = clamp01(1 - rr); const v = f * f * (3 - 2 * f);
-        r = g = b = 255; a = Math.round(255 * v);
-      } else if (cell === 7) { // detectable warning: yellow, truncated domes
-        const sp = C / 9, qx = (lx % sp) - sp / 2, qy = (ly % sp) - sp / 2;
-        const dome = Math.hypot(qx, qy) < sp * 0.3;
-        r = dome ? 215 : 190; g = dome ? 160 : 136; b = dome ? 30 : 18; a = 245;
+        d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a;
       }
-      d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = a;
-    }
-    ctx.putImageData(img, 0, 0);
-    const t = finishTex(THREE, c, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, renderer);
-    t.premultiplyAlpha = false;
+      ctx.putImageData(img, 0, 0);
+    }, function (tex) { tex.premultiplyAlpha = false; });
     return (_tex[key] = t);
   }
   /* Sign atlas, 4 x 4 cells: 0 STOP, 1 YIELD, 2 SPEED LIMIT 25, 3 ALL WAY,
@@ -669,88 +692,87 @@
     const key = "sign" + lo;
     if (_tex[key] !== undefined) return _tex[key];
     const S = lo ? 256 : 512, C = S / 4;
-    const c = makeCanvas(S, S);
-    if (!c) return (_tex[key] = null);
-    const ctx = c.getContext("2d");
-    const FONT = "Helvetica, Arial, sans-serif";
-    const cellXY = function (i) { return [(i % 4) * C, Math.floor(i / 4) * C]; };
-    ctx.fillStyle = "#8f9296"; ctx.fillRect(0, 0, S, S);
-    // STOP (R1-1): 30 in octagon, white border
-    {
-      const o = cellXY(0), m = SIGN_M[0], cx = o[0] + C / 2, cy = o[1] + C / 2;
-      const oct = function (rad) {
-        ctx.beginPath();
-        for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + k * Math.PI / 4; ctx.lineTo(cx + Math.cos(a) * rad, cy - Math.sin(a) * rad); }
-        ctx.closePath();
-      };
-      const R0 = 0.406 / m * C;
-      ctx.fillStyle = "#ffffff"; oct(R0); ctx.fill();
-      ctx.fillStyle = "#b3121b"; oct(R0 * 0.93); ctx.fill();
-      ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "bold " + Math.round(C * 0.25) + "px " + FONT;
-      ctx.fillText("STOP", cx, cy + C * 0.01, R0 * 1.55);
-    }
-    // YIELD (R1-2): inverted triangle, red band, white centre
-    {
-      const o = cellXY(1), m = SIGN_M[1], cx = o[0] + C / 2, cy = o[1] + C / 2;
-      const side = 0.9 / m * C, hgt = side * Math.sqrt(3) / 2;
-      const tri = function (s) {
-        const hh = s * Math.sqrt(3) / 2;
-        ctx.beginPath(); ctx.moveTo(cx - s / 2, cy - hh / 2); ctx.lineTo(cx + s / 2, cy - hh / 2); ctx.lineTo(cx, cy + hh / 2); ctx.closePath();
-      };
-      ctx.fillStyle = "#ffffff"; tri(side); ctx.fill();
-      ctx.fillStyle = "#b3121b"; tri(side * 0.95); ctx.fill();
-      ctx.fillStyle = "#ffffff"; ctx.save(); ctx.translate(0, -hgt * 0.02); tri(side * 0.52); ctx.restore(); ctx.fill();
-      ctx.fillStyle = "#b3121b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "bold " + Math.round(C * 0.075) + "px " + FONT;
-      ctx.fillText("YIELD", cx, cy - hgt * 0.2, side * 0.36);
-    }
-    // SPEED LIMIT 25 (R2-1): 24 x 30 in
-    {
-      const o = cellXY(2), m = SIGN_M[2], cx = o[0] + C / 2, cy = o[1] + C / 2;
-      const w = 0.6 / m * C, h = 0.75 / m * C;
-      ctx.fillStyle = "#f4f4f2"; ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
-      ctx.strokeStyle = "#111"; ctx.lineWidth = Math.max(2, C * 0.012);
-      ctx.strokeRect(cx - w / 2 + C * 0.02, cy - h / 2 + C * 0.02, w - C * 0.04, h - C * 0.04);
-      ctx.fillStyle = "#111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "bold " + Math.round(C * 0.1) + "px " + FONT;
-      ctx.fillText("SPEED", cx, cy - h * 0.3, w * 0.8);
-      ctx.fillText("LIMIT", cx, cy - h * 0.13, w * 0.8);
-      ctx.font = "bold " + Math.round(C * 0.3) + "px " + FONT;
-      ctx.fillText("25", cx, cy + h * 0.18, w * 0.84);
-    }
-    // ALL WAY (R1-3P): 18 x 6 in plaque, white on red
-    {
-      const o = cellXY(3), m = SIGN_M[3], cx = o[0] + C / 2, cy = o[1] + C / 2;
-      const w = 0.45 / m * C, h = 0.15 / m * C;
-      ctx.fillStyle = "#ffffff"; ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
-      ctx.fillStyle = "#b3121b"; ctx.fillRect(cx - w / 2 + 2, cy - h / 2 + 2, w - 4, h - 4);
-      ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "bold " + Math.round(h * 0.62) + "px " + FONT;
-      ctx.fillText("ALL WAY", cx, cy + h * 0.03, w * 0.88);
-    }
-    // aluminium sign back (brushed)
-    {
-      const o = cellXY(4);
-      ctx.fillStyle = "#a4a7ab"; ctx.fillRect(o[0], o[1], C, C);
-      for (let y = 0; y < C; y += 2) { ctx.fillStyle = "rgba(255,255,255," + (ihash(y, 4, 501) * 0.08).toFixed(3) + ")"; ctx.fillRect(o[0], o[1] + y, C, 1); }
-    }
-    { const o = cellXY(5); ctx.fillStyle = "#ffffff"; ctx.fillRect(o[0], o[1], C, C); }
-    // Type III barricade rail: orange / white 45-degree stripes on a 2.4 x 0.2 m board
-    {
-      const o = cellXY(6);
-      ctx.fillStyle = "#f4f4f2"; ctx.fillRect(o[0], o[1], C, C);
-      ctx.save(); ctx.beginPath(); ctx.rect(o[0], o[1], C, C); ctx.clip();
-      ctx.fillStyle = "#e0561a";
-      const pxm = C / 2.4, pym = C / 0.2, dx = 0.2 * pxm, sw = 0.15 * pxm;
-      for (let k = -2; k < 18; k++) {
-        const x0 = o[0] + k * 0.3 * pxm;
-        ctx.beginPath(); ctx.moveTo(x0, o[1] + C); ctx.lineTo(x0 + sw, o[1] + C); ctx.lineTo(x0 + sw + dx, o[1]); ctx.lineTo(x0 + dx, o[1]); ctx.closePath(); ctx.fill();
+    const t = makeLazyTex(THREE, S, S, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, renderer, "island-road-signs", function (ctx) {
+      if (!ctx) return;
+      const FONT = "Helvetica, Arial, sans-serif";
+      const cellXY = function (i) { return [(i % 4) * C, Math.floor(i / 4) * C]; };
+      ctx.fillStyle = "#8f9296"; ctx.fillRect(0, 0, S, S);
+      // STOP (R1-1): 30 in octagon, white border
+      {
+        const o = cellXY(0), m = SIGN_M[0], cx = o[0] + C / 2, cy = o[1] + C / 2;
+        const oct = function (rad) {
+          ctx.beginPath();
+          for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + k * Math.PI / 4; ctx.lineTo(cx + Math.cos(a) * rad, cy - Math.sin(a) * rad); }
+          ctx.closePath();
+        };
+        const R0 = 0.406 / m * C;
+        ctx.fillStyle = "#ffffff"; oct(R0); ctx.fill();
+        ctx.fillStyle = "#b3121b"; oct(R0 * 0.93); ctx.fill();
+        ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.round(C * 0.25) + "px " + FONT;
+        ctx.fillText("STOP", cx, cy + C * 0.01, R0 * 1.55);
       }
-      void pym;
-      ctx.restore();
-    }
-    const t = finishTex(THREE, c, THREE.ClampToEdgeWrapping, THREE.ClampToEdgeWrapping, renderer);
+      // YIELD (R1-2): inverted triangle, red band, white centre
+      {
+        const o = cellXY(1), m = SIGN_M[1], cx = o[0] + C / 2, cy = o[1] + C / 2;
+        const side = 0.9 / m * C, hgt = side * Math.sqrt(3) / 2;
+        const tri = function (s) {
+          const hh = s * Math.sqrt(3) / 2;
+          ctx.beginPath(); ctx.moveTo(cx - s / 2, cy - hh / 2); ctx.lineTo(cx + s / 2, cy - hh / 2); ctx.lineTo(cx, cy + hh / 2); ctx.closePath();
+        };
+        ctx.fillStyle = "#ffffff"; tri(side); ctx.fill();
+        ctx.fillStyle = "#b3121b"; tri(side * 0.95); ctx.fill();
+        ctx.fillStyle = "#ffffff"; ctx.save(); ctx.translate(0, -hgt * 0.02); tri(side * 0.52); ctx.restore(); ctx.fill();
+        ctx.fillStyle = "#b3121b"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.round(C * 0.075) + "px " + FONT;
+        ctx.fillText("YIELD", cx, cy - hgt * 0.2, side * 0.36);
+      }
+      // SPEED LIMIT 25 (R2-1): 24 x 30 in
+      {
+        const o = cellXY(2), m = SIGN_M[2], cx = o[0] + C / 2, cy = o[1] + C / 2;
+        const w = 0.6 / m * C, h = 0.75 / m * C;
+        ctx.fillStyle = "#f4f4f2"; ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+        ctx.strokeStyle = "#111"; ctx.lineWidth = Math.max(2, C * 0.012);
+        ctx.strokeRect(cx - w / 2 + C * 0.02, cy - h / 2 + C * 0.02, w - C * 0.04, h - C * 0.04);
+        ctx.fillStyle = "#111"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.round(C * 0.1) + "px " + FONT;
+        ctx.fillText("SPEED", cx, cy - h * 0.3, w * 0.8);
+        ctx.fillText("LIMIT", cx, cy - h * 0.13, w * 0.8);
+        ctx.font = "bold " + Math.round(C * 0.3) + "px " + FONT;
+        ctx.fillText("25", cx, cy + h * 0.18, w * 0.84);
+      }
+      // ALL WAY (R1-3P): 18 x 6 in plaque, white on red
+      {
+        const o = cellXY(3), m = SIGN_M[3], cx = o[0] + C / 2, cy = o[1] + C / 2;
+        const w = 0.45 / m * C, h = 0.15 / m * C;
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(cx - w / 2, cy - h / 2, w, h);
+        ctx.fillStyle = "#b3121b"; ctx.fillRect(cx - w / 2 + 2, cy - h / 2 + 2, w - 4, h - 4);
+        ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.round(h * 0.62) + "px " + FONT;
+        ctx.fillText("ALL WAY", cx, cy + h * 0.03, w * 0.88);
+      }
+      // aluminium sign back (brushed)
+      {
+        const o = cellXY(4);
+        ctx.fillStyle = "#a4a7ab"; ctx.fillRect(o[0], o[1], C, C);
+        for (let y = 0; y < C; y += 2) { ctx.fillStyle = "rgba(255,255,255," + (ihash(y, 4, 501) * 0.08).toFixed(3) + ")"; ctx.fillRect(o[0], o[1] + y, C, 1); }
+      }
+      { const o = cellXY(5); ctx.fillStyle = "#ffffff"; ctx.fillRect(o[0], o[1], C, C); }
+      // Type III barricade rail: orange / white 45-degree stripes on a 2.4 x 0.2 m board
+      {
+        const o = cellXY(6);
+        ctx.fillStyle = "#f4f4f2"; ctx.fillRect(o[0], o[1], C, C);
+        ctx.save(); ctx.beginPath(); ctx.rect(o[0], o[1], C, C); ctx.clip();
+        ctx.fillStyle = "#e0561a";
+        const pxm = C / 2.4, pym = C / 0.2, dx = 0.2 * pxm, sw = 0.15 * pxm;
+        for (let k = -2; k < 18; k++) {
+          const x0 = o[0] + k * 0.3 * pxm;
+          ctx.beginPath(); ctx.moveTo(x0, o[1] + C); ctx.lineTo(x0 + sw, o[1] + C); ctx.lineTo(x0 + sw + dx, o[1]); ctx.lineTo(x0 + dx, o[1]); ctx.closePath(); ctx.fill();
+        }
+        void pym;
+        ctx.restore();
+      }
+    });
     return (_tex[key] = t);
   }
   // uv of local (lx, ly) (y up, metres) inside atlas cell i, where the cell
@@ -763,42 +785,112 @@
   }
 
   /* ======================================================================
-     GEOMETRY ACCUMULATOR (non-indexed, flat normals, winding self-checked)
+     GEOMETRY ACCUMULATOR (indexed quads/tris, growable TypedArrays,
+     packed Int8 normals + Uint8 colors + Uint16 indices, zero JS array bloat)
      ====================================================================== */
-  // a big JS array into a Float32Array a slice a step (a streamed island's
-  // largest single allocations, world/archipelago.js)
-  function* f32Steps(arr) {
-    const out = new Float32Array(arr.length), CH = 16384;
-    for (let i = 0; i < arr.length; i += CH) {
-      const e = Math.min(arr.length, i + CH);
-      for (let j = i; j < e; j++) out[j] = arr[j];
-      if (!CBZ.sliceLate || CBZ.sliceLate()) yield 0;
-    }
-    return out;
+  function Acc(cMax) {
+    this.cMax = cMax || 1;
+    this.invC = 255 / this.cMax;
+    this.vCap = 256;
+    this.iCap = 384;
+    this.nv = 0;
+    this.ni = 0;
+    this.finalCount = 0;
+    this.p = new Float32Array(this.vCap * 3);
+    this.n = new Int8Array(this.vCap * 3);
+    this.uv = new Float32Array(this.vCap * 2);
+    this.c = new Uint8Array(this.vCap * 3);
+    this.ix = new Uint32Array(this.iCap);
   }
-  function Acc() { this.p = []; this.n = []; this.uv = []; this.c = []; }
+  Acc.prototype._growV = function (need) {
+    let cap = this.vCap;
+    while (cap < need) cap <<= 1;
+    const p = new Float32Array(cap * 3); p.set(this.p.subarray(0, this.nv * 3)); this.p = p;
+    const n = new Int8Array(cap * 3); n.set(this.n.subarray(0, this.nv * 3)); this.n = n;
+    const uv = new Float32Array(cap * 2); uv.set(this.uv.subarray(0, this.nv * 2)); this.uv = uv;
+    const c = new Uint8Array(cap * 3); c.set(this.c.subarray(0, this.nv * 3)); this.c = c;
+    this.vCap = cap;
+  };
+  Acc.prototype._growI = function (need) {
+    let cap = this.iCap;
+    while (cap < need) cap <<= 1;
+    const ix = new Uint32Array(cap); ix.set(this.ix.subarray(0, this.ni)); this.ix = ix;
+    this.iCap = cap;
+  };
+  Acc.prototype._v = function (V, nx8, ny8, nz8) {
+    const i = this.nv++;
+    const i3 = i * 3, i2 = i * 2, k = this.invC;
+    this.p[i3] = V[0]; this.p[i3 + 1] = V[1]; this.p[i3 + 2] = V[2];
+    this.n[i3] = nx8; this.n[i3 + 1] = ny8; this.n[i3 + 2] = nz8;
+    this.uv[i2] = V[3]; this.uv[i2 + 1] = V[4];
+    let r = Math.round(V[5] * k), g = Math.round(V[6] * k), b = Math.round(V[7] * k);
+    this.c[i3] = r < 0 ? 0 : r > 255 ? 255 : r;
+    this.c[i3 + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+    this.c[i3 + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+    return i;
+  };
+  function _n8(v) { const q = Math.round((v < -1 ? -1 : v > 1 ? 1 : v) * 127); return q < -127 ? -127 : q > 127 ? 127 : q; }
   // V = [x, y, z, u, v, r, g, b]; N = intended outward normal
   Acc.prototype.tri = function (A, B, C, nx, ny, nz) {
     const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
     const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
     if (cx * cx + cy * cy + cz * cz < 1e-14) return;
     if (cx * nx + cy * ny + cz * nz < 0) { const T = B; B = C; C = T; }
-    for (const V of [A, B, C]) {
-      this.p.push(V[0], V[1], V[2]); this.n.push(nx, ny, nz); this.uv.push(V[3], V[4]); this.c.push(V[5], V[6], V[7]);
+    if (this.nv + 3 > this.vCap) this._growV(this.nv + 3);
+    if (this.ni + 3 > this.iCap) this._growI(this.ni + 3);
+    const nx8 = _n8(nx), ny8 = _n8(ny), nz8 = _n8(nz);
+    const i0 = this._v(A, nx8, ny8, nz8);
+    const i1 = this._v(B, nx8, ny8, nz8);
+    const i2 = this._v(C, nx8, ny8, nz8);
+    this.ix[this.ni++] = i0; this.ix[this.ni++] = i1; this.ix[this.ni++] = i2;
+  };
+  Acc.prototype.quad = function (A, B, C, D, nx, ny, nz) {
+    const ux1 = B[0] - A[0], uy1 = B[1] - A[1], uz1 = B[2] - A[2], vx1 = C[0] - A[0], vy1 = C[1] - A[1], vz1 = C[2] - A[2];
+    const cx1 = uy1 * vz1 - uz1 * vy1, cy1 = uz1 * vx1 - ux1 * vz1, cz1 = ux1 * vy1 - uy1 * vx1;
+    const ok1 = (cx1 * cx1 + cy1 * cy1 + cz1 * cz1) >= 1e-14;
+    const ux2 = C[0] - A[0], uy2 = C[1] - A[1], uz2 = C[2] - A[2], vx2 = D[0] - A[0], vy2 = D[1] - A[1], vz2 = D[2] - A[2];
+    const cx2 = uy2 * vz2 - uz2 * vy2, cy2 = uz2 * vx2 - ux2 * vz2, cz2 = ux2 * vy2 - uy2 * vx2;
+    const ok2 = (cx2 * cx2 + cy2 * cy2 + cz2 * cz2) >= 1e-14;
+    if (!ok1 && !ok2) return;
+    if (!ok1) { this.tri(A, C, D, nx, ny, nz); return; }
+    if (!ok2) { this.tri(A, B, C, nx, ny, nz); return; }
+    if (this.nv + 4 > this.vCap) this._growV(this.nv + 4);
+    if (this.ni + 6 > this.iCap) this._growI(this.ni + 6);
+    const nx8 = _n8(nx), ny8 = _n8(ny), nz8 = _n8(nz);
+    const i0 = this._v(A, nx8, ny8, nz8);
+    const i1 = this._v(B, nx8, ny8, nz8);
+    const i2 = this._v(C, nx8, ny8, nz8);
+    const i3 = this._v(D, nx8, ny8, nz8);
+    if (cx1 * nx + cy1 * ny + cz1 * nz < 0) {
+      this.ix[this.ni++] = i0; this.ix[this.ni++] = i2; this.ix[this.ni++] = i1;
+    } else {
+      this.ix[this.ni++] = i0; this.ix[this.ni++] = i1; this.ix[this.ni++] = i2;
+    }
+    if (cx2 * nx + cy2 * ny + cz2 * nz < 0) {
+      this.ix[this.ni++] = i0; this.ix[this.ni++] = i3; this.ix[this.ni++] = i2;
+    } else {
+      this.ix[this.ni++] = i0; this.ix[this.ni++] = i2; this.ix[this.ni++] = i3;
     }
   };
-  Acc.prototype.quad = function (A, B, C, D, nx, ny, nz) { this.tri(A, B, C, nx, ny, nz); this.tri(A, C, D, nx, ny, nz); };
-  Acc.prototype.geo = function (THREE) {
-    if (!this.p.length) return null;
+  Acc.prototype.release = function () {
+    this.finalCount = this.nv;
+    this.p = null; this.n = null; this.uv = null; this.c = null; this.ix = null;
+  };
+  Acc.prototype.geo = function (THREE, opts) {
+    if (!this.nv) return null;
+    const nv = this.nv, ni = this.ni;
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.p), 3));
-    g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(this.n), 3));
-    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.c), 3));
+    g.setAttribute("position", new THREE.BufferAttribute(this.p.slice(0, nv * 3), 3));
+    if (!opts || opts.normal !== false) g.setAttribute("normal", new THREE.BufferAttribute(this.n.slice(0, nv * 3), 3, true));
+    if (!opts || opts.uv !== false) g.setAttribute("uv", new THREE.BufferAttribute(this.uv.slice(0, nv * 2), 2));
+    if (!opts || opts.color !== false) g.setAttribute("color", new THREE.BufferAttribute(this.c.slice(0, nv * 3), 3, true));
+    const idx = nv <= 65535 ? new Uint16Array(this.ix.subarray(0, ni)) : this.ix.slice(0, ni);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
     g.computeBoundingSphere(); g.computeBoundingBox();
+    this.release();
     return g;
   };
-  Acc.prototype.count = function () { return this.p.length / 3; };
+  Acc.prototype.count = function () { return this.p ? this.nv : this.finalCount; };
 
   /* ======================================================================
      BUILD
@@ -849,7 +941,7 @@
     const uvT = [0, 0];
 
     /* ---------------- ROADS (directional asphalt) ---------------- */
-    const roadA = new Acc(), juncA = new Acc();
+    const roadA = new Acc(1.15), juncA = new Acc(1.15);
     const OFFS = [-3.5, -3.15, -1.75, 0, 1.75, 3.15, 3.5];
     function roadTone(x, z) {
       const n = wnoise(x, z, 23, 0x5a1) * 0.6 + wnoise(x, z, 7, 0x5a2) * 0.4;
@@ -959,7 +1051,7 @@
 
     /* ---------------- SIDEWALKS ---------------- */
     yield 0;
-    const walkA = new Acc();
+    const walkA = new Acc(1.15);
     function tone(x, z, salt) {
       const k = (0.86 + 0.2 * wh(Math.floor(x / 1.5), Math.floor(z / 1.5), salt)) * (0.9 + 0.14 * wnoise(x, z, 9, 0x6b1));
       return k;
@@ -1445,14 +1537,20 @@
     poolMat.color.setRGB(1.0, 0.72, 0.42); poolMat.name = "survival-streetlight-pool";
 
     const meshes = {};
-    function* add(name, acc, mat, setup) {
-      if (!acc.p.length) return null;
+    function* add(name, acc, mat, setup, opts) {
+      if (!acc.nv) { acc.release(); return null; }
+      const nv = acc.nv, ni = acc.ni;
       const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(yield* f32Steps(acc.p), 3));
-      g.setAttribute("normal", new THREE.BufferAttribute(yield* f32Steps(acc.n), 3));
-      g.setAttribute("uv", new THREE.BufferAttribute(yield* f32Steps(acc.uv), 2));
-      g.setAttribute("color", new THREE.BufferAttribute(yield* f32Steps(acc.c), 3));
+      g.setAttribute("position", new THREE.BufferAttribute(acc.p.slice(0, nv * 3), 3));
+      if (!opts || opts.normal !== false) g.setAttribute("normal", new THREE.BufferAttribute(acc.n.slice(0, nv * 3), 3, true));
+      if (!opts || opts.uv !== false) g.setAttribute("uv", new THREE.BufferAttribute(acc.uv.slice(0, nv * 2), 2));
+      if (!opts || opts.color !== false) g.setAttribute("color", new THREE.BufferAttribute(acc.c.slice(0, nv * 3), 3, true));
+      const idx = nv <= 65535 ? new Uint16Array(acc.ix.subarray(0, ni)) : acc.ix.slice(0, ni);
+      g.setIndex(new THREE.BufferAttribute(idx, 1));
+      if (acc.cMax !== 1 && mat && mat.color && mat.vertexColors) mat.color.multiplyScalar(acc.cMax);
+      acc.release();
       if (CBZ.sphereSteps) yield* CBZ.sphereSteps(g, true); else { g.computeBoundingSphere(); g.computeBoundingBox(); }
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal", "color"]);
       yield 0;
       const m = new THREE.Mesh(g, mat);
       m.name = name;
@@ -1468,8 +1566,8 @@
     yield* add("survival-sidewalks", walkA, walkMat, function (m) { m.receiveShadow = true; });
     yield* add("survival-road-paint", decA, decMat, function (m) { m.renderOrder = 1; m.userData.roadPaint = true; m.receiveShadow = true; });
     yield* add("survival-street-furniture", furA, furMat, function (m) { m.castShadow = true; m.receiveShadow = true; });
-    const lensMesh = yield* add("survival-streetlight-lens", lensA, lensMat, function (m) { m.userData.roadPaint = true; m.userData.noCoat = true; });
-    const poolMesh = yield* add("survival-streetlight-pools", poolA, poolMat, function (m) { m.renderOrder = 2; m.visible = false; m.userData.roadPaint = true; });
+    const lensMesh = yield* add("survival-streetlight-lens", lensA, lensMat, function (m) { m.userData.roadPaint = true; m.userData.noCoat = true; }, { normal: false, uv: false, color: false });
+    const poolMesh = yield* add("survival-streetlight-pools", poolA, poolMat, function (m) { m.renderOrder = 2; m.visible = false; m.userData.roadPaint = true; }, { normal: false, color: false });
 
     // night: lenses glow, pools fade in. One colour + one opacity per frame.
     let lastK = -1;

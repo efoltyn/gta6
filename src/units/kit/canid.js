@@ -404,7 +404,8 @@
     "headL", "muzK", "skullW", "skullH", "muzW", "muzH", "stop", "flews", "cheek", "headAng", "eyeK"];
   const _mutts = Object.create(null);
   function muttRow(R0, seed) {
-    seed = (seed | 0) % 6; if (seed < 0) seed += 6;
+    const mod = CBZ.isMobileDevice ? 2 : 6;
+    seed = (seed | 0) % mod; if (seed < 0) seed += mod;
     if (_mutts[seed]) return _mutts[seed];
     const r = mkRng(seed * 7919 + 101);
     const par = R0.mix[seed % R0.mix.length];
@@ -1800,6 +1801,42 @@
   // ==========================================================================
   //  CACHE: shape per (row, mutt shape, sex, lod); colour per (coat, collar)
   // ==========================================================================
+  function packCanidBaseGeo(geo) {
+    if (!geo || geo._cbzCanidPacked) return geo;
+    const THREE = W.THREE;
+    const pa = geo.attributes && geo.attributes.position;
+    if (!pa) return geo;
+    const n = pa.count;
+    const na = geo.attributes.normal;
+    if (na && na.array && !(na.array instanceof Int8Array)) {
+      const src = na.array, qn = new Int8Array(src.length);
+      for (let i = 0; i < src.length; i++) { const q = Math.round(src[i] * 127); qn[i] = q < -127 ? -127 : q > 127 ? 127 : q; }
+      geo.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
+    }
+    const sia = geo.attributes.skinIndex;
+    if (sia && sia.array && !(sia.array instanceof Uint8Array)) {
+      const src = sia.array, qsi = new Uint8Array(src.length);
+      for (let i = 0; i < src.length; i++) qsi[i] = src[i] & 255;
+      geo.setAttribute("skinIndex", new THREE.BufferAttribute(qsi, 4, false));
+    }
+    if (geo.index && geo.index.array && n <= 65535 && !(geo.index.array instanceof Uint16Array)) {
+      geo.setIndex(new THREE.BufferAttribute(new Uint16Array(geo.index.array), 1));
+    }
+    geo._cbzCanidPacked = true;
+    return geo;
+  }
+  function packCanidColor(geo) {
+    if (!geo || !geo.attributes) return geo;
+    const THREE = W.THREE;
+    const ca = geo.attributes.color;
+    if (ca && ca.array && !(ca.array instanceof Uint8Array)) {
+      const src = ca.array, qc = new Uint8Array(src.length);
+      for (let i = 0; i < src.length; i++) { const q = Math.round(src[i] * 255); qc[i] = q < 0 ? 0 : q > 255 ? 255 : q; }
+      geo.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
+    }
+    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+    return geo;
+  }
   const _shapes = new Map(), _geos = new Map();
   function shapeOf(D, lod) {
     const key = D.row.id + "|" + (D.row.shapeSeed != null ? D.row.shapeSeed : "") + "|" + D.sex + "|" + lod;
@@ -1807,6 +1844,9 @@
     if (!s) {
       const out = buildShape(D, lod);
       const b = CBZ.loftKit.build(out.G, { colour: function () { return 0x808080; }, boundingSphere: out.bs });
+      packCanidBaseGeo(b.geo);
+      if (b.shape && b.shape.base && b.shape.base !== b.geo) packCanidBaseGeo(b.shape.base);
+      packCanidColor(b.geo);
       s = { shape: b.shape, geo: b.geo, bs: out.bs, key: key };
       _shapes.set(key, s);
     }
@@ -1820,6 +1860,7 @@
       const C = D.row.coats[coat] || D.row.coats[Object.keys(D.row.coats)[0]];
       const fn = coatFn(D, C, (D.row.id.length * 977) ^ (coat.length * 131), collarHex);
       g = CBZ.loftKit.variant(sh.shape, fn, sh.bs);
+      packCanidColor(g);
       _geos.set(key, g);
     }
     return g;
@@ -1841,8 +1882,9 @@
     const seed = Math.abs((o.seed | 0) || 1);
     const r = mkRng(seed * 2654435761 + 17);
     let R0 = ROWS[id] || ROWS.mutt;
-    const sex = o.sex || (r() < 0.5 ? "m" : "f");
-    const shape = R0.mix ? (o.shape != null ? o.shape : seed % 6) : null;
+    const mob = !!CBZ.isMobileDevice;
+    const sex = o.sex || (mob ? "m" : (r() < 0.5 ? "m" : "f"));
+    const shape = R0.mix ? (o.shape != null ? (mob ? (o.shape & 1) : o.shape) : (mob ? (seed & 1) : (seed % 6))) : null;
     const D = dims(R0, { sex: sex, shape: shape });
     tailSetup(D); legBind(D);
     const R = D.row;

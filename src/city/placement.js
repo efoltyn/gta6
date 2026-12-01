@@ -443,7 +443,8 @@
   // country region, and the continent "wilds" underlay that overlaps everything
   // by design) is excluded — it manages its own spacing via CBZ.placement.
   var MAP_PEERS = { farmland: 1, desert: 1, forest: 1, snow: 1,
-                    arena: 1, speedway: 1, airport: 1, military: 1 };
+                    arena: 1, speedway: 1, airport: 1, military: 1,
+                    beach: 1, moat: 1 };
   function mapArea(r) { return Math.max(0, r.maxX - r.minX) * Math.max(0, r.maxZ - r.minZ); }
   function mapOverlapArea(a, b) {
     var ox = Math.min(a.maxX, b.maxX) - Math.max(a.minX, b.minX);

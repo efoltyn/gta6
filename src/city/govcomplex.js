@@ -655,7 +655,15 @@
         // glass mid-wall; a stone surround proud of the face; the sill slab
         // one pane mesh per face: a flat sheet of glass, never a box of air
         const q = at(o.t, -T / 2);
-        kit.box("glass" + i, q.x, (o.y0 + o.y1) / 2, q.z, alongX ? o.w : 0.03, o.y1 - o.y0, alongX ? 0.03 : o.w);
+        if (CBZ.addBreakableGlass) {
+          CBZ.addBreakableGlass(root, {
+            world: true, x: q.x, y: (o.y0 + o.y1) / 2, z: q.z,
+            w: alongX ? o.w : 0.04, h: o.y1 - o.y0, d: alongX ? 0.04 : o.w,
+            solid: true, view: true, maxBayW: 2.2,
+          });
+        } else {
+          kit.box("glass" + i, q.x, (o.y0 + o.y1) / 2, q.z, alongX ? o.w : 0.03, o.y1 - o.y0, alongX ? 0.03 : o.w);
+        }
         bx(TRIM, 0, o.y1 + 0.07, 0.025, o.w + 0.3, 0.14, 0.05);
         bx(TRIM, -o.w / 2 - 0.08, (o.y0 + o.y1) / 2, 0.025, 0.16, o.y1 - o.y0, 0.05);
         bx(TRIM, o.w / 2 + 0.08, (o.y0 + o.y1) / 2, 0.025, 0.16, o.y1 - o.y0, 0.05);
@@ -1234,7 +1242,7 @@
   function paintedTex(kind) {
     if (PAINTED[kind] !== undefined) return PAINTED[kind];
     PAINTED[kind] = null;
-    const N = kind === "helipad" ? 1024 : 512;
+    const N = kind === "helipad" ? (CBZ.deviceClass === "phone" ? 512 : 1024) : 512;
     /* PAINTED ON FIRST SIGHT (core/texfree.js): the estates are far from
        downtown and mostly parked, so their skins (7 MB of canvas) are painted
        the first frame one is drawn and handed back after the upload. The
@@ -1611,7 +1619,12 @@
       piece(t0, t1, y0, o.y0);
       piece(t0, t1, o.y1, y1);
       a = t1;
-      if (o.door) { colAt(ca, t0, y0, y1); colAt(t0, t1, o.y1, y1); ca = t1; }
+      if (o.door || CBZ.addBreakableGlass) {
+        colAt(ca, t0, y0, y1);
+        if (!o.door && o.y0 > y0 + 0.02) colAt(t0, t1, y0, o.y0);
+        if (o.y1 < y1 - 0.02) colAt(t0, t1, o.y1, y1);
+        ca = t1;
+      }
     }
     piece(a, span / 2, y0, y1);
     colAt(ca, span / 2, y0, y1);
@@ -2996,7 +3009,15 @@
           kw.box(SKD, ql.x, o2.y1 + 0.12, ql.z, fAlongX ? o2.w + 0.6 : 0.12, 0.24, fAlongX ? 0.12 : o2.w + 0.6);
           continue;
         }
-        kw.box("glass" + k, q.x, (o2.y0 + o2.y1) / 2, q.z, fAlongX ? o2.w : 0.03, o2.y1 - o2.y0, fAlongX ? 0.03 : o2.w);
+        if (CBZ.addBreakableGlass) {
+          CBZ.addBreakableGlass(root, {
+            world: true, x: q.x, y: (o2.y0 + o2.y1) / 2, z: q.z,
+            w: fAlongX ? o2.w : 0.04, h: o2.y1 - o2.y0, d: fAlongX ? 0.04 : o2.w,
+            solid: true, view: true, maxBayW: 2.2,
+          });
+        } else {
+          kw.box("glass" + k, q.x, (o2.y0 + o2.y1) / 2, q.z, fAlongX ? o2.w : 0.03, o2.y1 - o2.y0, fAlongX ? 0.03 : o2.w);
+        }
         const qs = fAlongX ? { x: x + o2.t, z: z + f.z * (po + 0.06) } : { x: x + f.x * (po + 0.06), z: z + o2.t };
         kw.box(SK, qs.x, o2.y0 - 0.05, qs.z, fAlongX ? o2.w + 0.3 : 0.14, 0.1, fAlongX ? 0.14 : o2.w + 0.3);
       }
@@ -4992,142 +5013,8 @@
        fans the full circle if that side is built up. Modest: 132 x 116 m, the
        smallest footprint in the registry.
        ================================================================ */
-    {
-      id: "countyjail", name: "County Jail", subtitle: "County Sheriff's Detention Facility",
-      hx: 66, hz: 58, bearing: null, edgeOfCity: true, keepOut: "civ", gateSide: 1,
-      // the full sweep, City Hall's own numbers: which side of a city has
-      // clear ground is not something this file may assume.
-      fan: 22, fanStep: 16 * Math.PI / 180,
-      // START the search on the law's side of town. `cityPoliceStation()` is
-      // police.js's own answer and is asked FIRST; it needs `CBZ.city.arena`,
-      // which mode.js publishes only after buildCity returns, so on the first
-      // build we ask the same question of the arena we are being handed.
-      bearingFrom: function (city) {
-        if (CBZ.cityPoliceStation) {
-          try { const st = CBZ.cityPoliceStation(); if (st) return { x: st.x, z: st.z }; } catch (e) {}
-        }
-        const L = (city && city.shopLots) || null;
-        if (!L || !L.length) return null;
-        const lot = L.find(function (l) { return l && l.kind === "cityhall"; })
-          || L.find(function (l) { return l && l.kind === "bank"; })
-          || L.find(function (l) { return l && l.building && l.building.door; });
-        if (!lot) return null;
-        const d = lot.building && lot.building.door;
-        return d ? { x: d.x, z: d.z } : { x: lot.cx, z: lot.cz };
-      },
-      // A SHERIFF, NOT A WARDEN — the pen is systems/capture.js's and has its
-      // own staff. tier 3 is City Hall's tier: a real detail of deputies (org
-      // "police" → power.js's `presetFor` government preset → spawnCopGuard),
-      // not a head-of-state ring.
-      principal: { key: null, tier: 3, org: "police", lawful: true, role: "County Sheriff", job: "official", wealth: 0.55 },
-      // the people who commute HERE do a job, and it is not clerking — and it
-      // is the SHERIFF'S job: "sheriff's deputy" is a jobFit row (CAT.sheriff,
-      // county khaki + campaign hat), so the detail walking this yard reads as
-      // officers instead of anonymous rent-a-guards (owner, 2026-08-16). The
-      // khaki still carries no cop flag — a look, not a skeleton key.
-      work: { kind: "security", role: "sheriff's deputy", patrol: true },
-      // FLOOR 0 IS DELIBERATELY "none": it is the cellblock and the booking
-      // hall, and games/jail.js dresses it. dressShell skips a floor named
-      // "none", so the two files cannot both furnish one plate. Floor 1 is the
-      // sheriff's own office, and that IS this file's job.
-      interiors: { main: ["none", "bosssuite"], aux: ["storage"] },
-      build: function (c) {
-        const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        // ---- the numbers, declared ONCE and published to jail.js below ----
-        const WALL_H = 4.6, WALL_T = 0.7;      // a real yard wall, not a garden wall
-        const BW = 54, BD = 28, BCZ = cz - 32; // the jail building
-        const BFZ = BCZ + BD / 2;              // its front face = the court's back wall
-        const YX = 34, YFZ = cz + 26;          // the walled court
-        const GATE_W = 12;                     // the sally port
-        const WEAK_Z = cz + 6, WEAK_W = 2.6;   // THE ONE WEAK POINT, east wall
-        pad(root, R, M.concrete, "countyjail");
-        // the court floor and the public forecourt in front of the wall
-        slab(root, cx, (BFZ + YFZ) / 2, YX * 2, YFZ - BFZ, M.concreteD, YG);
-        slab(root, cx, (YFZ + R.maxZ) / 2, 52, R.maxZ - YFZ, M.paving, YS);
-
-        // ---- THE BUILDING. One call to the shell factory every tower and
-        // civic building in this game is made of: real walls, a real roof,
-        // real colliders, a stair core, floor plates and the batch merge.
-        const main = civic(root, cx, BCZ, BW, BD, 2, M.concrete, 1,
-          { kind: "federal", crown: "flat", order: "pilaster", motto: "COUNTY JAIL", stone: true }, "County Jail");
-        c.main = main;
-
-        // ---- THE COURT. Four runs of wall closed on its fourth side by the
-        // building's own front facade, so the yard is ATTACHED to the jail
-        // rather than floating beside it.
-        wallRun(root, cx - YX, YFZ, cx + YX, YFZ, WALL_H, WALL_T, M.concrete, cx, GATE_W);       // front + sally port
-        wallRun(root, cx - YX, BFZ, cx - YX, YFZ, WALL_H, WALL_T, M.concrete, 0, 0);             // west
-        wallRun(root, cx + YX, BFZ, cx + YX, YFZ, WALL_H, WALL_T, M.concrete, WEAK_Z, WEAK_W);   // east + THE WEAK POINT
-        wallRun(root, cx - YX, BFZ, cx - BW / 2, BFZ, WALL_H, WALL_T, M.concrete, 0, 0);         // return to the west corner
-        wallRun(root, cx + BW / 2, BFZ, cx + YX, BFZ, WALL_H, WALL_T, M.concrete, 0, 0);         // return to the east corner
-        // razor wire along every coping, one InstancedMesh for the lot. `r` is
-        // the yaw repeat() reads per point: a coil lies ALONG the wall it sits
-        // on, so the side runs are turned a quarter — the geometry is 1.9 m long
-        // on its own X and a wall running in Z would otherwise wear it crossways.
-        const wire = [];
-        for (let x = cx - YX + 1.1; x <= cx + YX - 1.0; x += 2.2) wire.push({ x: x, z: YFZ, r: 0 });
-        for (let z = BFZ + 1.1; z <= YFZ - 1.0; z += 2.2) {
-          wire.push({ x: cx - YX, z: z, r: Math.PI / 2 });
-          wire.push({ x: cx + YX, z: z, r: Math.PI / 2 });
-        }
-        repeat(root, bg(1.9, 0.26, 0.26), M.fenceP, wire, function () { return WALL_H + 0.34; });
-
-        // ---- THE ONE HONEST WEAK POINT. A service gate whose leaf hangs off
-        // one pin and has not latched in years: the hinge posts and the leaf
-        // are drawn, the leaf swung back against the wall, and the 2.6 m
-        // opening carries NO COLLIDER. That opening is the whole escape, and
-        // it is one hole in one wall — everything else here is solid.
-        cyl(root, cx + YX, WALL_H / 2, WEAK_Z - WEAK_W / 2, 0.1, 0.12, WALL_H, M.steelD, 8);
-        cyl(root, cx + YX, WALL_H / 2, WEAK_Z + WEAK_W / 2, 0.1, 0.12, WALL_H, M.steelD, 8);
-        box(root, cx + YX + 0.16, 1.6, WEAK_Z + WEAK_W / 2 + 1.15, 0.1, 3.2, 2.2, M.steelD);
-        // the bin line somebody stacked against the wall beside it
-        box(root, cx + YX - 2.2, 0.78, WEAK_Z + 4.4, 2.4, 1.56, 1.4, M.steelD);
-        col(cx + YX - 2.2, WEAK_Z + 4.4, 2.4, 1.4, 0, 1.56);
-
-        // ---- the sally port is MANNED, and the yard is LIT ----------------
-        gatehouse(root, cx, YFZ - 6, true, M.concreteD);
-        floodMast(root, cx - YX + 3, BFZ + 4, 11.0);
-        floodMast(root, cx + YX - 3, BFZ + 4, 11.0);
-        floodMast(root, cx - YX + 3, YFZ - 4, 11.0);
-        floodMast(root, cx + YX - 3, YFZ - 4, 11.0);
-        // exercise-yard markings + a bench line against the west wall
-        slab(root, cx - 14, (BFZ + YFZ) / 2 + 2, 22, 15, M.paint, YM);
-        for (let i = 0; i < 3; i++) {
-          box(root, cx - YX + 2.6, 0.45, BFZ + 12 + i * 7, 0.7, 0.28, 4.2, M.stoneDk, { cast: false });
-          col(cx - YX + 2.6, BFZ + 12 + i * 7, 0.7, 4.2, 0, 0.45);
-        }
-
-        // ---- staff parking, the impound strip and the civic approach ------
-        // The two flanks are 32 m of clear pad each, running the full 116 m of
-        // the rect: the jail block is only x +/-27 and the walled court x +/-YX
-        // (34), so nothing but the fence bounds these lots in z. They were 24
-        // x 44 in the middle of that, which is a quarter of the ground.
-        parkingSea(root, cx - 50, cz - 16, 28, 76);       // staff, west of the court
-        parkingSea(root, cx + 50, cz - 16, 28, 76);       // impound, east — the way out runs through it
-        flagpole(root, cx - 13, YFZ + 12, 12);
-        flagpole(root, cx + 13, YFZ + 12, 12);
-        const lamps = [];
-        for (let i = 0; i < 3; i++) { lamps.push({ x: cx - 20, z: YFZ + 10 + i * 10 }); lamps.push({ x: cx + 20, z: YFZ + 10 + i * 10 }); }
-        lampRow(root, lamps);
-
-        // ---- WHAT games/jail.js IS HANDED. Every one of these is a number
-        // this builder already committed to; jail.js re-derives none of them,
-        // which is what keeps the bars in the doorway and the escape at the
-        // gate that is actually open.
-        c.site.jail = {
-          origin: { x: cx, z: cz },
-          building: main ? main.b : null,
-          lot: main ? main.lot : null,
-          door: main ? main.door : null,
-          court: { minX: cx - YX, maxX: cx + YX, minZ: BFZ, maxZ: YFZ },
-          wallH: WALL_H,
-          sally: { x: cx, z: YFZ, w: GATE_W },
-          stop: { x: cx, z: YFZ + 14 },              // the cruiser's kerb, outside the wire
-          weak: { x: cx + YX, z: WEAK_Z, ox: 1, oz: 0, w: WEAK_W },
-        };
-        return { gate: { x: cx, z: R.maxZ }, seat: main };
-      },
-    },
+    /* County Jail removed — arrests book at Precinct 13 and transfer directly
+       to the real State Penitentiary (mode: "escape") via city/prison_bridge.js. */
     /* ================================================================
        11. THE FREEPORT — THE ONE COMPLEX THAT IS *YOURS*.
 
@@ -5555,7 +5442,9 @@
   // actually counting).
   function whyBlocked(city, rect, ownId, LB, belt) {
     if (rect.minX < belt.minX || rect.maxX > belt.maxX || rect.minZ < belt.minZ || rect.maxZ > belt.maxZ) return "belt";
-    if (isFinite(city.minX) && hit(rect, { minX: city.minX, maxX: city.maxX, minZ: city.minZ, maxZ: city.maxZ }, CLEAR)) return "mainland";
+    // Exclude Downtown Mainland PLUS its 95 m Harbour Moat (continent.js BAY0=28..BAY1=95)
+    // and City Beach/Pier/Floating Dock so no govcomplex ever lands in harbour water or on the beach.
+    if (isFinite(city.minX) && hit(rect, { minX: city.minX - 95, maxX: city.maxX + 95, minZ: city.minZ - 95, maxZ: city.maxZ + 95 }, CLEAR)) return "mainland-moat";
     const a = city.annex;
     if (a && isFinite(a.cx) && hit(rect, { minX: a.cx - a.radius, maxX: a.cx + a.radius, minZ: a.cz - a.radius, maxZ: a.cz + a.radius }, CLEAR)) return "annex";
     const regs = city.regions || [];
@@ -5916,11 +5805,17 @@
       const a = clean[i], b = clean[i + 1];
       if (Math.abs(a.x - b.x) < 0.5 && Math.abs(a.z - b.z) < 0.5) continue;
       const HALF = 13;
-      const reg = CBZ.registerCityRegion(city, {
-        name: site.def.name + " Approach", subtitle: site.def.subtitle, kind: "rect", road: true,
+      const legR = {
         minX: Math.min(a.x, b.x) - HALF, maxX: Math.max(a.x, b.x) + HALF,
         minZ: Math.min(a.z, b.z) - HALF, maxZ: Math.max(a.z, b.z) + HALF,
-        pad: 1, terrainGrade: true,
+      };
+      // If an approach leg spans the Downtown Harbour Moat (BAY0=28..BAY1=95),
+      // name it "Bridge" so continent.js keeps the harbour moat open water under it.
+      const crossesMoat = isFinite(city.minX) && hit(legR, { minX: city.minX - 95, maxX: city.maxX + 95, minZ: city.minZ - 95, maxZ: city.maxZ + 95 }, 0);
+      const reg = CBZ.registerCityRegion(city, {
+        name: site.def.name + (crossesMoat ? " Bridge" : " Approach"), subtitle: site.def.subtitle, kind: "rect", road: true,
+        minX: legR.minX, maxX: legR.maxX, minZ: legR.minZ, maxZ: legR.maxZ,
+        pad: 1, terrainGrade: !crossesMoat,
       });
       if (reg) { reg._govOwner = site.id; site.regions.push(reg); }
     }
@@ -6548,10 +6443,19 @@
       const ky = (kRoom ? kRoom.y : v.y) + 1.52;
       b.lbox(kx, ky, kz, 0.9 * Math.abs(kn.z) + 0.24 * Math.abs(kn.x), 0.72,
         0.9 * Math.abs(kn.x) + 0.24 * Math.abs(kn.z), SRM.steelD, { cast: false });
-      const glass = new THREE.MeshLambertMaterial({ color: 0xbfe9f7, transparent: true, opacity: 0.4 });
-      srMesh(b, bg(0.72 * Math.abs(kn.z) + 0.05 * Math.abs(kn.x), 0.54,
-        0.72 * Math.abs(kn.x) + 0.05 * Math.abs(kn.z)), glass,
-        kx + kn.x * 0.14, ky, kz + kn.z * 0.14);
+      if (CBZ.addBreakableGlass && b.group) {
+        CBZ.addBreakableGlass(b.group, {
+          x: kx + kn.x * 0.14, y: ky, z: kz + kn.z * 0.14,
+          w: 0.72 * Math.abs(kn.z) + 0.05 * Math.abs(kn.x), h: 0.54,
+          d: 0.72 * Math.abs(kn.x) + 0.05 * Math.abs(kn.z),
+          ox: b.ox, oz: b.oz, solid: false, view: true,
+        });
+      } else {
+        const glass = new THREE.MeshLambertMaterial({ color: 0xbfe9f7, transparent: true, opacity: 0.4 });
+        srMesh(b, bg(0.72 * Math.abs(kn.z) + 0.05 * Math.abs(kn.x), 0.54,
+          0.72 * Math.abs(kn.x) + 0.05 * Math.abs(kn.z)), glass,
+          kx + kn.x * 0.14, ky, kz + kn.z * 0.14);
+      }
       const keyMat = new THREE.MeshLambertMaterial({ color: SRM.sealG, emissive: SRM.sealG, emissiveIntensity: 0.4 });
       v.keyMesh = srMesh(b, bg(0.06 * Math.abs(kn.z) + 0.03, 0.26, 0.06 * Math.abs(kn.x) + 0.03), keyMat,
         kx + kn.x * 0.05, ky - 0.02, kz + kn.z * 0.05);
@@ -6948,6 +6852,15 @@
       site.seatPoint = { x: site.cx, z: site.cz + 6, face: 0 };
       site.gate = { x: site.cx, z: site.rect.maxZ };
       const drawSite = (function (site, def) { return function () {
+        // Re-entry cleanup when a freed mobile site streams back in
+        for (let k = _shells.length - 1; k >= 0; k--) if (_shells[k] && _shells[k].site === def.id) _shells.splice(k, 1);
+        for (let k = _bays.length - 1; k >= 0; k--) if (_bays[k] && _bays[k].site === def.id) _bays.splice(k, 1);
+        if (site.strongroom) {
+          const si = SR.indexOf(site.strongroom);
+          if (si >= 0) SR.splice(si, 1);
+          site.strongroom = null;
+        }
+        site._pendingDress = null;
         // ---- draw it -------------------------------------------------------
         let out = null;
         _curSite = def.id;                 // parkingSea() files its bays under this
@@ -6975,70 +6888,55 @@
         }
 
         // ---- THE INSIDE (§5c) ----------------------------------------------
-        // Before the road and before the people: the rooms are static geometry
-        // and belong to the same build pass the shells did, so mode.js's one-shot
-        // batch swallows them. The bodies arrive later, through power.js, and
-        // land in these rooms because of the ledger dressComplex stamps.
-        // A slice / the streamed city (core/citystream.js) furnishes a complex
-        // only when it comes within sight: the rooms were most of the builder's
-        // ~51k meshes, and a phone at the downtown spawn built all ten sites'.
-        // With no slice, sliceAt runs it right here, exactly as before.
         const dressIt = function () { try { dressComplex(site); } catch (e) { console.error("[govcomplex] interiors " + def.id, e); } };
-        // NEVER FREED, only parked: the rooms are drawn INTO the shells' own
-        // groups, which this job does not own (it captures what lands at the
-        // top of the city root), so a free took the colliders and left every
-        // mesh standing, and the re-run drew the whole interior a second time
-        // over it: two leaves in every doorway, the old one shut with no
-        // collider and a dead door record in front of the live one, so E at the
-        // Oval Office door "opened" a door that was no longer there. (metro.js's
-        // far tiles are noFree for the same reason.)
-        const ij = CBZ.sliceAt ? CBZ.sliceAt(site.rect, dressIt, { name: "gov interiors " + def.id }) : (dressIt(), null);
-        if (ij) ij.noFree = true;
+        const _sGov = CBZ.slice, _pGov = CBZ.player;
+        const _gx = (_pGov && _pGov.pos && (_pGov.pos.x || _pGov.pos.z)) ? _pGov.pos.x : (_sGov ? _sGov.x : 0);
+        const _gz = (_pGov && _pGov.pos && (_pGov.pos.x || _pGov.pos.z)) ? _pGov.pos.z : (_sGov ? _sGov.z : 0);
+        const _govFar = CBZ.deviceClass === "phone" && !site.job &&
+          Math.hypot(Math.max(site.rect.minX - _gx, 0, _gx - site.rect.maxX), Math.max(site.rect.minZ - _gz, 0, _gz - site.rect.maxZ)) > 75;
+        if (_govFar) {
+          site._pendingDress = dressIt;
+        } else {
+          // NEVER FREED independently of its parent shell job (when site.job frees on mobile,
+          // freeJob frees this child job AND the shells together cleanly).
+          const ij = CBZ.sliceAt ? CBZ.sliceAt(site.rect, dressIt, { name: "gov interiors " + def.id }) : (dressIt(), null);
+          if (ij) ij.noFree = true;
+        }
 
-        // ---- the road, then the people -------------------------------------
-        site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
-        if (def.household) AUDIT.householdStations += def.household.length;
-        AUDIT.household += staffHousehold(city, site);
-        if (CBZ.cityStaffStations) CBZ.cityStaffStations("govcomplex", AUDIT.householdStations);
+        // ---- the road, then the people (once per world, idempotent on re-entry)
+        if (!site._linkedOnce) {
+          site._linkedOnce = true;
+          site.roads = linkRoad(city, site, streamFor(def.id + ":road"));
+          if (def.household) AUDIT.householdStations += def.household.length;
+          AUDIT.household += staffHousehold(city, site);
+          if (CBZ.cityStaffStations) CBZ.cityStaffStations("govcomplex", AUDIT.householdStations);
 
-        // ---- the job people do here ---------------------------------------
-        // Anchors are pure data on the schedule/goal brain aigoals.js already
-        // runs; the gate and the forecourt are real posts, so staff commute to
-        // a real place instead of standing in an empty field.
-        if (CBZ.registerWorkAnchor) {
-          // keepOut is a good proxy for "what kind of job is this" and it covers
-          // nine of the ten rows — but not all: a county jail is a `civ` keep-out
-          // (its posted staff belong there) and is emphatically not staffed by
-          // office workers. A row may therefore name its own trade.
-          const wk = def.work || null;
-          CBZ.registerWorkAnchor({
-            biome: "city", kind: wk ? wk.kind : (def.keepOut === "hard" ? "security" : "cityhall"),
-            role: wk ? wk.role : (def.keepOut === "hard" ? "security guard" : "office worker"),
-            x: site.gate.x, z: site.gate.z, cap: 4,
-            patrol: wk ? !!wk.patrol : def.keepOut === "hard",
-            home: { x: site.cx, z: site.cz },
-            spots: [
-              { x: site.gate.x, z: site.gate.z },
-              { x: site.seatPoint.x, z: site.seatPoint.z },
-              { x: site.cx, z: site.cz },
-            ],
-          });
-          // ...and a SECOND anchor for the household, because a cook and a
-          // groundskeeper do not commute to a gatehouse. `kind: "estate"` is what
-          // citystaff.js's TRADES registers every household trade against, so
-          // these six jobs route through aigoals.js's existing schedule/goal
-          // brain exactly like a farmer routes to a field.
-          if (def.household && def.household.length) {
+          if (CBZ.registerWorkAnchor) {
+            const wk = def.work || null;
             CBZ.registerWorkAnchor({
-              biome: "city", kind: "estate", role: "housekeeper",
-              x: site.cx, z: site.cz, cap: def.household.length,
+              biome: "city", kind: wk ? wk.kind : (def.keepOut === "hard" ? "security" : "cityhall"),
+              role: wk ? wk.role : (def.keepOut === "hard" ? "security guard" : "office worker"),
+              x: site.gate.x, z: site.gate.z, cap: 4,
+              patrol: wk ? !!wk.patrol : def.keepOut === "hard",
               home: { x: site.cx, z: site.cz },
               spots: [
+                { x: site.gate.x, z: site.gate.z },
                 { x: site.seatPoint.x, z: site.seatPoint.z },
                 { x: site.cx, z: site.cz },
-                { x: (site.cx + site.gate.x) / 2, z: (site.cz + site.gate.z) / 2 },
               ],
             });
+            if (def.household && def.household.length) {
+              CBZ.registerWorkAnchor({
+                biome: "city", kind: "estate", role: "housekeeper",
+                x: site.cx, z: site.cz, cap: def.household.length,
+                home: { x: site.cx, z: site.cz },
+                spots: [
+                  { x: site.seatPoint.x, z: site.seatPoint.z },
+                  { x: site.cx, z: site.cz },
+                  { x: (site.cx + site.gate.x) / 2, z: (site.cz + site.gate.z) / 2 },
+                ],
+              });
+            }
           }
         }
 
@@ -7051,7 +6949,8 @@
         !CBZ.sliceKeepsRect(site.rect.minX, site.rect.maxX, site.rect.minZ, site.rect.maxZ);
       if (streamIt) {
         site.job = CBZ.sliceAt(site.rect, drawSite, { name: "gov site " + def.id });
-        if (site.job) site.job.noFree = true;
+        // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
+        if (site.job) site.job.noFree = !CBZ.isMobileDevice;
       } else {
         drawSite();
         staffSite(city, site);
@@ -7106,6 +7005,21 @@
       for (let i = 0; i < SITES.length; i++) {
         const s = SITES[i];
         if (!s.rect) continue;
+        // Wake deferred mobile downtown gov interiors on approach (within 65 m of site rect)
+        if (s._pendingDress && P && P.pos) {
+          const cam = CBZ.camera;
+          const dpx = Math.max(s.rect.minX - P.pos.x, 0, P.pos.x - s.rect.maxX);
+          const dpz = Math.max(s.rect.minZ - P.pos.z, 0, P.pos.z - s.rect.maxZ);
+          const dcx = cam && cam.position ? Math.max(s.rect.minX - cam.position.x, 0, cam.position.x - s.rect.maxX) : 1e9;
+          const dcz = cam && cam.position ? Math.max(s.rect.minZ - cam.position.z, 0, cam.position.z - s.rect.maxZ) : 1e9;
+          if (dpx * dpx + dpz * dpz < 65 * 65 || dcx * dcx + dcz * dcz < 65 * 65) {
+            const fn = s._pendingDress;
+            s._pendingDress = null;
+            fn();
+            if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+          }
+        }
+        if (s.job && s.job.state === "queued" && s.built) s.built = false;
         if (!s.def.principal) continue;      // an unstaffed row (the Freeport)
         if (!s.built) continue;              // a far compound not streamed in yet: nobody to post
         // THE PLAYER HAS NO STAND-IN. When the player holds this seat the

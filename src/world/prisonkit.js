@@ -108,10 +108,7 @@
     for (let i = 0; i < oct; i++) { s += vnoise(u, v, f, seed + i * 7919) * amp; tot += amp; amp *= 0.5; f *= 2; }
     return s / tot;
   }
-  function canvasOf(size, paint) {
-    const c = document.createElement("canvas");
-    c.width = c.height = size;
-    const g = c.getContext("2d");
+  function paintPixels(g, size, paint) {
     const img = g.createImageData(size, size);
     const d = img.data;
     const px = { r: 0, g: 0, b: 0, a: 255 };
@@ -123,35 +120,21 @@
       d[i] = px.r; d[i + 1] = px.g; d[i + 2] = px.b; d[i + 3] = px.a;
     }
     g.putImageData(img, 0, 0);
-    return c;
   }
-  function tex(canvas, aniso) {
-    const t = new THREE.CanvasTexture(canvas);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.anisotropy = aniso || 8;
-    return t;
-  }
-  /* ONE TEXTURE PER SURFACE, NOT ONE PER TINT. A skin material is keyed by
-     kind + tint + roughness, and each used to wrap the kind's one canvas in a
-     NEW CanvasTexture: the same picture uploaded once per tint. The texture is
-     shared now (its settings are the kind's alone), and once it is on the GPU
-     its canvas goes (core/texfree.js): nothing paints these again, and a
-     tint made later reuses the texture, never the canvas. */
-  const SURF_TEX = {};
-  function surfaceTex(kind, aniso) {
-    const k = kind + "@" + aniso;
-    if (SURF_TEX[k]) return SURF_TEX[k];
-    const t = tex(surface(kind), aniso);
-    t._shared = true;
-    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
-    return (SURF_TEX[k] = t);
+  function gfxAniso() {
+    return (CBZ.gfxTier && CBZ.gfxTier.aniso != null) ? CBZ.gfxTier.aniso : 2;
   }
   const grey = (px, l) => { px.r = px.g = px.b = Math.max(0, Math.min(255, l)); };
-
-  const CANVAS = {};
-  function surface(kind) {
-    if (CANVAS[kind]) return CANVAS[kind];
-    let c;
+  function surfaceSize(kind) {
+    const isPhone = CBZ.deviceClass === "phone";
+    if (kind === "panel" || kind === "block" || kind === "wood") return isPhone ? 256 : 512;
+    if (kind === "chainlink") return isPhone ? 384 : 512;
+    if (kind === "concrete" || kind === "steel" || kind === "galv" || kind === "roller" || kind === "grating") return 256;
+    if (kind === "corrugated") return 128;
+    return 64;
+  }
+  function paintSurface(kind, g, c) {
+    const size = c.width;
     if (kind === "panel") {
       /* precast concrete panels, 4 x 4 m tile: a vertical and a horizontal
          joint on the tile edge (so the wrap IS the joint), four form-tie
@@ -160,7 +143,7 @@
       const streaks = [];
       for (let i = 0; i < 9; i++) streaks.push({ u: rnd(), w: 0.006 + rnd() * 0.02, len: 0.3 + rnd() * 0.7, a: 0.10 + rnd() * 0.22 });
       const rust = [{ u: rnd(), a: 0.5 }, { u: rnd(), a: 0.35 }];
-      c = canvasOf(512, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         let l = 198 + (fbm(u, v, 3, 4, 11) - 0.5) * 34 + (fbm(u, v, 40, 2, 12) - 0.5) * 16;
         const eu = Math.min(u, 1 - u), ev = Math.min(v, 1 - v);
         // tie holes: 4 per panel, 22 mm dark discs
@@ -184,7 +167,7 @@
         if (rr > 0) { px.r = Math.min(255, px.r + 60 * rr); px.g -= 20 * rr; px.b -= 50 * rr; }
       });
     } else if (kind === "concrete") {
-      c = canvasOf(256, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         let l = 196 + (fbm(u, v, 4, 4, 21) - 0.5) * 34 + (fbm(u, v, 32, 2, 22) - 0.5) * 18;
         const pore = fbm(u, v, 90, 1, 23);
         if (pore > 0.82) l -= 40;
@@ -195,7 +178,7 @@
       const rnd = lcg(777);
       const specks = [];
       for (let i = 0; i < 26; i++) specks.push({ u: rnd(), v: rnd(), r: 0.004 + rnd() * 0.012 });
-      c = canvasOf(256, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         let l = 226 + (fbm(u, v, 24, 2, 31) - 0.5) * 9 + (fbm(u, v, 2, 2, 32) - 0.5) * 8;
         let rr = 0;
         for (const s of specks) {
@@ -206,7 +189,7 @@
         if (rr > 0) { px.r = Math.min(255, px.r - 40 * rr); px.g -= 100 * rr; px.b -= 140 * rr; }
       });
     } else if (kind === "galv") {
-      c = canvasOf(256, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const cell = vnoise(u, v, 9, 41);
         let l = 218 + (Math.floor(cell * 6) / 6 - 0.5) * 22 + (fbm(u, v, 64, 1, 42) - 0.5) * 6;
         grey(px, l);
@@ -215,7 +198,7 @@
       /* 2 m tile of 50 mm diamond mesh. Drawn as two families of diagonal
          lines; the wire is 2.4 px wide so it still reads at mid distance. */
       const N = 40;
-      c = canvasOf(512, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const a = (u + v) * N, b = (u - v) * N;
         const da = Math.abs(a - Math.round(a)), db = Math.abs(b - Math.round(b));
         const w = 0.09;
@@ -225,14 +208,14 @@
       });
     } else if (kind === "roller") {
       // a roller-shutter door: 0.3 m slats, dark groove between, one tile per leaf
-      c = canvasOf(256, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const slat = (v * 14) % 1;
         let l = 222 + (fbm(u, v, 3, 2, 61) - 0.5) * 10 + Math.sin(slat * Math.PI) * 8;
         if (slat < 0.10 || slat > 0.95) l -= 60;
         grey(px, l);
       });
     } else if (kind === "corrugated") {
-      c = canvasOf(128, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         let l = 220 + Math.sin(u * Math.PI * 2 * 8) * 16 + (fbm(u, v, 6, 2, 71) - 0.5) * 8;
         grey(px, l);
       });
@@ -240,7 +223,7 @@
       /* painted concrete block, 1.6 m tile = 4 blocks x 8 courses of
          400 x 200 mm in running bond; 10 mm mortar joints read dark through
          the paint, each block a hair different in tone, a soft roller texture */
-      c = canvasOf(512, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const course = Math.floor(v * 8), yy = (v * 8) % 1;
         const xx = ((u * 4) + (course % 2) * 0.5) % 1;
         const bx = Math.floor((u * 4) + (course % 2) * 0.5);
@@ -255,7 +238,7 @@
          world-metre UVs that is along z on a top face and up a side face),
          wavy growth rings, a few darker figure flecks and one faint plank
          joint per metre. Grey, so the tint is the species (oak, walnut). */
-      c = canvasOf(512, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const warp = (fbm(u, v, 3, 2, 101) - 0.5) * 0.08 + Math.sin(v * 6.283 * 2 + u * 9) * 0.004;
         const ring = (u + warp) * 46;
         const fr = ring - Math.floor(ring);
@@ -269,17 +252,36 @@
       });
     } else if (kind === "grating") {
       // open steel grating for the deck: 30 x 100 mm bars, seen from above
-      c = canvasOf(256, function (u, v, px) {
+      paintPixels(g, size, function (u, v, px) {
         const gx = (u * 33) % 1, gy = (v * 10) % 1;
         let l = 205 + (fbm(u, v, 20, 1, 81) - 0.5) * 10;
         if (gx < 0.3 || gy < 0.12) l -= 95;
         grey(px, l);
       });
     } else {
-      c = canvasOf(64, function (u, v, px) { grey(px, 220); });
+      paintPixels(g, size, function (u, v, px) { grey(px, 220); });
     }
-    CANVAS[kind] = c;
-    return c;
+  }
+  /* ONE LAZY TEXTURE PER SURFACE, NOT ONE PER TINT. Painted only on first GPU
+     upload and its backing canvas is released right after upload (core/texfree.js). */
+  const SURF_TEX = {};
+  function surfaceTex(kind, aniso) {
+    if (SURF_TEX[kind]) return SURF_TEX[kind];
+    const sz = surfaceSize(kind);
+    let t;
+    if (CBZ.lazyCanvasTexture) {
+      t = CBZ.lazyCanvasTexture(sz, sz, function (g, c) { paintSurface(kind, g, c); }, { name: "prison-" + kind });
+    } else {
+      const c = document.createElement("canvas"); c.width = c.height = sz;
+      paintSurface(kind, c.getContext("2d"), c);
+      t = new THREE.CanvasTexture(c);
+      t.name = "prison-" + kind;
+      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+    }
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = aniso != null ? aniso : gfxAniso();
+    t._shared = true;
+    return (SURF_TEX[kind] = t);
   }
 
   /* ==========================================================
@@ -295,31 +297,43 @@
     const key = kind + ":" + (tint == null ? "" : tint) + (rough != null ? ":" + rough : "");
     if (MATS.has(key)) return MATS.get(key);
     let m;
+    const usePbr = !(CBZ.gfxTier && !CBZ.gfxTier.pbr);
     if (kind === "lit") {
       // a lit tube: emissive, merged; corridors and vestibules are lit 24 h —
       // on the prison's circuit, so the blackout (systems/prisonnight.js)
       // takes every one of them out together (one shared material, one face)
-      m = new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xffe9a8, emissiveIntensity: 1.0, roughness: 0.5, metalness: 0.0 });
+      m = usePbr
+        ? new THREE.MeshStandardMaterial({ color: 0xfff6dc, emissive: 0xffe9a8, emissiveIntensity: 1.0, roughness: 0.5, metalness: 0.0 })
+        : new THREE.MeshLambertMaterial({ color: 0xfff6dc, emissive: 0xffe9a8, emissiveIntensity: 1.0 });
       const face = { face: true, mat: m, kind: "allnight", x: 0, z: 0, color: 0xfff6dc, emissive: 0xffe9a8, ei: 1.0, off: 0x2b2b2b };
       if (CBZ.prisonLights && CBZ.prisonLights.register) { try { CBZ.prisonLights.register(face); } catch (e) {} }
       else (CBZ._prisonLateFixtures || (CBZ._prisonLateFixtures = [])).push(face);
     } else if (kind === "glass") {
-      m = new THREE.MeshStandardMaterial({
-        color: tint != null ? tint : 0x4b6e86, transparent: true, opacity: 0.42,
-        roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false,
-        envMap: CBZ.ENV || null, envMapIntensity: 0.9,
-      });
+      m = usePbr
+        ? new THREE.MeshStandardMaterial({
+            color: tint != null ? tint : 0x4b6e86, transparent: true, opacity: 0.42,
+            roughness: 0.08, metalness: 0.55, side: THREE.DoubleSide, depthWrite: false,
+            envMap: CBZ.ENV || null, envMapIntensity: 0.9,
+          })
+        : new THREE.MeshLambertMaterial({
+            color: tint != null ? tint : 0x4b6e86, transparent: true, opacity: 0.42,
+            side: THREE.DoubleSide, depthWrite: false,
+          });
     } else {
-      const map = surfaceTex(kind === "polished" ? "concrete" : kind, kind === "chainlink" ? 16 : 8);
+      const map = surfaceTex(kind === "polished" ? "concrete" : kind, gfxAniso());
       const metal = kind === "galv" || kind === "chainlink" || kind === "grating";
-      m = new THREE.MeshStandardMaterial({
-        color: tint != null ? tint : 0xffffff, map: map,
-        bumpMap: kind === "chainlink" ? null : map,
-        bumpScale: kind === "wood" ? 0.003 : kind === "panel" ? 0.02 : kind === "concrete" ? 0.008 : kind === "block" ? 0.012 : kind === "roller" ? 0.01 : kind === "corrugated" ? 0.012 : kind === "polished" ? 0.003 : 0.002,
-        roughness: rough != null ? rough : kind === "wood" ? 0.62 : metal ? 0.42 : kind === "steel" ? 0.55 : kind === "roller" ? 0.6 : kind === "block" ? 0.72 : 0.92,
-        metalness: metal ? 0.72 : kind === "steel" || kind === "roller" || kind === "corrugated" ? 0.35 : kind === "polished" ? 0.06 : 0.0,
-        envMap: CBZ.ENV || null, envMapIntensity: metal ? 0.8 : kind === "polished" ? 0.7 : 0.45,
-      });
+      m = usePbr
+        ? new THREE.MeshStandardMaterial({
+            color: tint != null ? tint : 0xffffff, map: map,
+            bumpMap: kind === "chainlink" ? null : map,
+            bumpScale: kind === "wood" ? 0.003 : kind === "panel" ? 0.02 : kind === "concrete" ? 0.008 : kind === "block" ? 0.012 : kind === "roller" ? 0.01 : kind === "corrugated" ? 0.012 : kind === "polished" ? 0.003 : 0.002,
+            roughness: rough != null ? rough : kind === "wood" ? 0.62 : metal ? 0.42 : kind === "steel" ? 0.55 : kind === "roller" ? 0.6 : kind === "block" ? 0.72 : 0.92,
+            metalness: metal ? 0.72 : kind === "steel" || kind === "roller" || kind === "corrugated" ? 0.35 : kind === "polished" ? 0.06 : 0.0,
+            envMap: CBZ.ENV || null, envMapIntensity: metal ? 0.8 : kind === "polished" ? 0.7 : 0.45,
+          })
+        : new THREE.MeshLambertMaterial({
+            color: tint != null ? tint : 0xffffff, map: map,
+          });
       if (kind === "chainlink") {
         m.transparent = true; m.alphaTest = 0.08; m.side = THREE.DoubleSide; m.depthWrite = true;
       }
@@ -327,7 +341,7 @@
     }
     m.name = "prison-" + key;
     m.userData.prisonKit = kind;
-    if (typeof CBZ.gfxRegisterPbr === "function") { try { CBZ.gfxRegisterPbr(m); } catch (e) {} }
+    if (usePbr && typeof CBZ.gfxRegisterPbr === "function") { try { CBZ.gfxRegisterPbr(m); } catch (e) {} }
     MATS.set(key, m);
     return m;
   }
@@ -421,10 +435,21 @@
   function coilRun(x0, z0, x1, z1, y, r, mat) {
     const dx = x1 - x0, dz = z1 - z0, len = Math.sqrt(dx * dx + dz * dz);
     if (len < 0.5) return 0;
-    const curve = new Helix(len, r || 0.36, 0.42);
-    const g = new THREE.TubeGeometry(curve, curve.turns * 7, 0.018, 3, false);
+    const pitch = CBZ.isMobileDevice ? 0.65 : 0.42;
+    const curve = new Helix(len, r || 0.36, pitch);
+    const g = new THREE.TubeGeometry(curve, curve.turns * 4, 0.018, 3, false);
     stat(g, mat, x0, y, z0, { ry: -Math.atan2(dz, dx), cast: false });
     return len;
+  }
+  let _hatchHoleMat = null;
+  function getHatchHoleMat() {
+    if (_hatchHoleMat) return _hatchHoleMat;
+    _hatchHoleMat = new THREE.MeshBasicMaterial({ color: 0x050607 });
+    // unlit near-black reads grey in the blackout (systems/prisonnight.js): black then
+    const face = { face: true, mat: _hatchHoleMat, kind: "allnight", tint: true, x: 0, z: 0, color: 0x050607 };
+    if (CBZ.prisonLights && CBZ.prisonLights.register) { try { CBZ.prisonLights.register(face); } catch (e) {} }
+    else (CBZ._prisonLateFixtures || (CBZ._prisonLateFixtures = [])).push(face);
+    return _hatchHoleMat;
   }
 
   /* ==========================================================
@@ -718,13 +743,7 @@
       grip.userData.mover = true;
       pivot.add(lid); pivot.add(grip);
       root().add(pivot);
-      const hole = new THREE.Mesh(new THREE.BoxGeometry(HS - 0.06, 0.004, HS - 0.06), new THREE.MeshBasicMaterial({ color: 0x050607 }));
-      {
-        // unlit near-black reads grey in the blackout (systems/prisonnight.js): black then
-        const face = { face: true, mat: hole.material, kind: "allnight", tint: true, x: 0, z: 0, color: 0x050607 };
-        if (CBZ.prisonLights && CBZ.prisonLights.register) { try { CBZ.prisonLights.register(face); } catch (e) {} }
-        else (CBZ._prisonLateFixtures || (CBZ._prisonLateFixtures = [])).push(face);
-      }
+      const hole = new THREE.Mesh(new THREE.BoxGeometry(HS - 0.06, 0.004, HS - 0.06), getHatchHoleMat());
       hole.position.set(hatchC.x, fl + 0.008, hatchC.z);
       hole.visible = false; hole.userData.mover = true;
       root().add(hole);
@@ -952,10 +971,11 @@
   // given back once it is on the GPU; 21 plates were 6.9 MB of canvases kept
   // beside their textures for the whole run)
   function signPlate(text, x, y, z, w, h, ry, fg, bg) {
-    const CW = 512, CH = Math.max(64, Math.round(512 * h / w));
+    const CW = CBZ.deviceClass === "phone" ? 256 : 512, CH = Math.max(32, Math.round(CW * h / w));
     const paint = function (g, c) {
       g.fillStyle = bg || "#b3261e"; g.fillRect(0, 0, c.width, c.height);
-      g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 8; g.strokeRect(6, 6, c.width - 12, c.height - 12);
+      const bw = Math.max(2, Math.round(8 * c.width / 512)), ins = Math.max(3, Math.round(6 * c.width / 512));
+      g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = bw; g.strokeRect(ins, ins, c.width - ins * 2, c.height - ins * 2);
       g.fillStyle = fg || "#f3f3ef";
       g.textAlign = "center"; g.textBaseline = "middle";
       const lines = String(text).split("\n");
@@ -963,14 +983,14 @@
       for (;;) {
         g.font = "700 " + size + "px Arial, Helvetica, sans-serif";
         const widest = Math.max.apply(null, lines.map((ln) => g.measureText(ln).width));
-        if (widest <= c.width * 0.9 || size <= 12) break;
+        if (widest <= c.width * 0.9 || size <= 10) break;
         size -= 2;
       }
       lines.forEach((ln, i) => g.fillText(ln, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * c.height * 0.46));
     };
     let t;
     if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(CW, CH, paint, { name: "sign" });
-    else { const c = document.createElement("canvas"); c.width = CW; c.height = CH; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); }
+    else { const c = document.createElement("canvas"); c.width = CW; c.height = CH; paint(c.getContext("2d"), c); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshLambertMaterial({ map: t, side: THREE.DoubleSide }));
     m.position.set(x, y, z); m.rotation.y = ry || 0;
     m.userData.sign = true;

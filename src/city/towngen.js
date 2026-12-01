@@ -760,7 +760,7 @@
     // it, a second design of the same thing. What stays here is the clinic's
     // deep entrance canopy on two posts (the door a fallen player wakes
     // outside), measured off the shell like everything on the front.
-    const CANOPY_TOP = 2.9;
+    const CANOPY_TOP = 2.52;
     function frontOf(lt, bw, bd) {
       const nx = lt.door.nx, nz = lt.door.nz, alongZ = Math.abs(nx) > 0.5;
       const half = alongZ ? bw / 2 : bd / 2, span = alongZ ? bd : bw;
@@ -1228,8 +1228,11 @@
           // only the two POSTS are solid: the board spans y 1.95-3.45, over a
           // standing head, and the gap between the posts is walkable
           for (const ps of [-1, 1]) solid(bx + ps * (bw2 / 2 - 0.3), bz, 0.4, 0.4, Y0 + 3.2);
+          const sw2 = Math.min(bw2 - 0.6, cfg.name.length * 0.6 + 1.6);
           const s = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
-          if (s) { s.position.set(bx, Y0 + 2.7, bz + 0.16); s.scale.set(Math.min(bw2 - 0.6, cfg.name.length * 0.6 + 1.6), 1.1, 1); root.add(s); }
+          if (s) { s.position.set(bx, Y0 + 2.7, bz + 0.16); s.scale.set(sw2, 1.1, 1); root.add(s); }
+          const sb = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
+          if (sb) { sb.position.set(bx, Y0 + 2.7, bz - 0.16); sb.rotation.y = Math.PI; sb.scale.set(sw2, 1.1, 1); root.add(sb); }
         } else {
           const s = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
           if (s) { s.position.set(sx, 5.5, sz); s.scale.set(Math.min(14, cfg.name.length * 1.3 + 4), 3, 1); root.add(s); }
