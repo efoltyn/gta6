@@ -1902,7 +1902,7 @@
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
       if (geo.attributes.uv) geo.deleteAttribute("uv");
-      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "index"]);
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal", "color", "index"] : ["normal", "color", "index"]);
     }
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
     // island): the land cover above stays the macro albedo; per pixel the

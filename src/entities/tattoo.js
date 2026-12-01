@@ -1649,6 +1649,9 @@
   // -> the texture, null while it is queued, false when it can never paint
   function ready(kind, key) {
     if (!key) return null;
+    // On phones skip generating dozens of 320x160 / 448x224 per-NPC tattoo canvases
+    // during live play (saves ~10-15 MB of GPU + canvas backing store on iOS Safari).
+    if (CBZ.deviceClass === "phone" && CBZ.tattoo.lazy !== false) return false;
     const id = kind + "|" + key;
     const t = TEX.get(id);
     if (t && !t._cbzDead) return t;

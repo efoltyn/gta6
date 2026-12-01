@@ -1652,9 +1652,25 @@
         const shade = 0.86 + faceLight * 0.20;
         fcolors[i * 3] = _c.r * shade; fcolors[i * 3 + 1] = _c.g * shade; fcolors[i * 3 + 2] = _c.b * shade;
       }
-      outGeo.setAttribute("color", new THREE.BufferAttribute(fcolors, 3));
+      if (CBZ.isMobileDevice) {
+        const cU8 = new Uint8Array(fcolors.length);
+        for (let i = 0; i < fcolors.length; i++) {
+          const v = fcolors[i];
+          cU8[i] = v >= 1 ? 255 : (v <= 0 ? 0 : Math.round(v * 255));
+        }
+        outGeo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
+        if (fn && fn.array && !(fn.array instanceof Int8Array)) {
+          const srcN = fn.array, nI8 = new Int8Array(srcN.length);
+          for (let i = 0; i < srcN.length; i++) nI8[i] = Math.max(-127, Math.min(127, Math.round(srcN[i] * 127)));
+          outGeo.setAttribute("normal", new THREE.BufferAttribute(nI8, 3, true));
+        }
+        if (outGeo.attributes.uv) outGeo.deleteAttribute("uv");
+      } else {
+        outGeo.setAttribute("color", new THREE.BufferAttribute(fcolors, 3));
+      }
       if (outGeo !== geo) geo.dispose();
       outGeo.computeBoundingSphere();
+      if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(outGeo, ["position", "normal", "color", "index"]);
       const tile = new THREE.Mesh(outGeo, terrMat);
       tile.position.y = -0.06;             // city ground always wins the flat depth fight
       tile.receiveShadow = true;
@@ -1775,9 +1791,25 @@
         bandColor2(y, slope, wob, _c);
         fcolors[i * 3] = _c.r; fcolors[i * 3 + 1] = _c.g; fcolors[i * 3 + 2] = _c.b;
       }
-      flatGeo.setAttribute("color", new THREE.BufferAttribute(fcolors, 3));
+      if (CBZ.isMobileDevice) {
+        const cU8 = new Uint8Array(fcolors.length);
+        for (let i = 0; i < fcolors.length; i++) {
+          const v = fcolors[i];
+          cU8[i] = v >= 1 ? 255 : (v <= 0 ? 0 : Math.round(v * 255));
+        }
+        flatGeo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
+        if (fn && fn.array && !(fn.array instanceof Int8Array)) {
+          const srcN = fn.array, nI8 = new Int8Array(srcN.length);
+          for (let i = 0; i < srcN.length; i++) nI8[i] = Math.max(-127, Math.min(127, Math.round(srcN[i] * 127)));
+          flatGeo.setAttribute("normal", new THREE.BufferAttribute(nI8, 3, true));
+        }
+        if (flatGeo.attributes.uv) flatGeo.deleteAttribute("uv");
+      } else {
+        flatGeo.setAttribute("color", new THREE.BufferAttribute(fcolors, 3));
+      }
       geo.dispose();
       flatGeo.computeBoundingSphere();
+      if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(flatGeo, ["position", "normal", "color"]);
       const tile = new THREE.Mesh(flatGeo, terrMat);
       tile.position.y = -0.06;
       tile.receiveShadow = true;

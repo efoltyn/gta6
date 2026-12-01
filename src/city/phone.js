@@ -51,21 +51,60 @@
   const BODY = { w: 0.072, h: 0.150, d: 0.0085 };
   const GLASS = { w: 0.0655, h: 0.131 };          // 1:2, the canvas's aspect
   const CW = 512, CH = 1024;
+  function phoneBackingScale() { return CBZ.deviceClass === "phone" ? 0.75 : 1; }
 
-  let cv = null, ctx = null, tex = null, screenMat = null;
+  let cv = null, ctx = null, tex = null, screenMat = null, cvScale = 1, lastClock = "";
   function ensureCanvas() {
-    if (cv) return true;
-    cv = document.createElement("canvas"); cv.width = CW; cv.height = CH;
+    const sc = phoneBackingScale();
+    const pw = Math.round(CW * sc), ph = Math.round(CH * sc);
+    if (cv && ctx && tex) {
+      if (cv.width !== pw || cv.height !== ph) {
+        cv.width = pw; cv.height = ph;
+        cvScale = sc;
+        tex.needsUpdate = true;
+      }
+      if (screenMat && screenMat.map !== tex) { screenMat.map = tex; screenMat.needsUpdate = true; }
+      if (VIEW && VIEW.userData && VIEW.userData.glass && VIEW.userData.glass.material && VIEW.userData.glass.material.map !== tex) {
+        VIEW.userData.glass.material.map = tex;
+        VIEW.userData.glass.material.needsUpdate = true;
+      }
+      return true;
+    }
+    cv = document.createElement("canvas"); cv.width = pw; cv.height = ph;
+    cvScale = sc;
     ctx = cv.getContext("2d");
     if (!ctx) { cv = null; return false; }
     tex = new THREE.CanvasTexture(cv);
     if (THREE.SRGBColorSpace != null) tex.colorSpace = THREE.SRGBColorSpace;   // core/renderer.js outputs sRGB
     tex.generateMipmaps = false;
     tex.minFilter = THREE.LinearFilter; tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = 4;
-    screenMat = new THREE.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false });
-    screenMat._shared = true;
+    tex.anisotropy = 1;
+    if (!screenMat) {
+      screenMat = new THREE.MeshBasicMaterial({ map: tex, fog: false, toneMapped: false });
+      screenMat._shared = true;
+    } else {
+      screenMat.map = tex;
+      screenMat.needsUpdate = true;
+    }
+    if (VIEW && VIEW.userData && VIEW.userData.glass && VIEW.userData.glass.material) {
+      VIEW.userData.glass.material.map = tex;
+      VIEW.userData.glass.material.needsUpdate = true;
+    }
     return true;
+  }
+  function releaseCanvas() {
+    if (CBZ.deviceClass !== "phone") return;
+    if (tex) { try { tex.dispose(); } catch (e) {} }
+    tex = null;
+    if (screenMat) { screenMat.map = null; screenMat.needsUpdate = true; }
+    if (VIEW && VIEW.userData && VIEW.userData.glass && VIEW.userData.glass.material) {
+      VIEW.userData.glass.material.map = null;
+      VIEW.userData.glass.material.needsUpdate = true;
+    }
+    if (cv) {
+      try { cv.width = 1; cv.height = 1; } catch (e) {}
+      cv = null; ctx = null;
+    }
   }
 
   // one handset: graphite slab, the glass inset on its face, two side keys,
@@ -125,7 +164,7 @@
   const ST = { open: false, app: "home",
     scroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
     maxScroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
-    zTab: "all", zSel: null, cTab: "cars", cSel: null,
+    zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
 
   function playing() { return g.mode === "city" && g.state === "playing"; }
@@ -173,6 +212,8 @@
     if (CBZ.heldItem && CBZ.heldItem.current && CBZ.heldItem.current() === "phone") { try { CBZ.heldItem.clear(); } catch (e) {} }
     if (VIEW) VIEW.visible = false;
     ST.drag = null;
+    if (CBZ.isMobileDevice) clearThumbCache();
+    releaseCanvas();
     if (relock !== false && CBZ.requestLock && g.state === "playing" && !CBZ.touchMode && !(CBZ.fullMap && CBZ.fullMap.active)) {
       try { CBZ.requestLock(); } catch (e) {}
     }
@@ -637,7 +678,11 @@
     } catch (e) {}
     entry.img = null;
   }
-  function requestThumb(url) {
+  function clearThumbCache() {
+    thumbCache.forEach(function (entry) { releaseThumbEntry(entry); });
+    thumbCache.clear();
+  }
+  function requestThumb(url, fallbackUrl) {
     if (!url || thumbFailed.has(url)) return null;
     const hitEntry = thumbCache.get(url);
     if (hitEntry) {
@@ -665,6 +710,7 @@
         thumbCache.delete(url);
         releaseThumbEntry(entry);
         if (thumbFailed.size < 256) thumbFailed.add(url);
+        if (fallbackUrl && fallbackUrl !== url) requestThumb(fallbackUrl);
       }
       ST.dirty = true;
     };
@@ -672,6 +718,7 @@
       if (thumbCache.get(url) === entry) thumbCache.delete(url);
       releaseThumbEntry(entry);
       if (thumbFailed.size < 256) thumbFailed.add(url);
+      if (fallbackUrl && fallbackUrl !== url) requestThumb(fallbackUrl);
       ST.dirty = true;
     };
     try { img.src = url; } catch (e) {
@@ -775,9 +822,14 @@
     }
     ctx.fillRect(x, y, w, h);
 
-    let entry = url ? requestThumb(url) : null;
+    let entry = url ? requestThumb(url, fallbackUrl) : null;
     if ((!entry || (entry.state !== "ok" && entry.state !== "loading")) && fallbackUrl && fallbackUrl !== url) {
       entry = requestThumb(fallbackUrl);
+    }
+    // While primary url is in flight, show cached fallback immediately if already decoded
+    if (entry && entry.state === "loading" && fallbackUrl && fallbackUrl !== url) {
+      const fbHit = thumbCache.get(fallbackUrl);
+      if (fbHit && fbHit.state === "ok") entry = fbHit;
     }
     if (entry && entry.state === "ok" && entry.img) {
       const im = entry.img;
@@ -858,6 +910,26 @@
       hit(x, y, tw, h, function () { onPick(t.id); });
     }
   }
+  function drawSortBar(cur, accent, onPick) {
+    const pad = 16, gap = 8, y = 216, h = 34;
+    const bw = Math.floor((CW - pad * 2 - gap) / 2);
+    const opts = [
+      { id: "desc", label: "Most Expensive ↓" },
+      { id: "asc", label: "Least Expensive ↑" },
+    ];
+    for (let i = 0; i < opts.length; i++) {
+      const o = opts[i], x = pad + i * (bw + gap), active = cur === o.id;
+      ctx.fillStyle = active ? "rgba(255,255,255,.15)" : "rgba(255,255,255,.045)";
+      rr(x, y, bw, h, 11); ctx.fill();
+      ctx.strokeStyle = active ? accent : "rgba(255,255,255,.10)";
+      ctx.lineWidth = active ? 2.2 : 1.2;
+      rr(x, y, bw, h, 11); ctx.stroke();
+      font(16, "800"); ctx.fillStyle = active ? "#fff" : "#9aa7ba";
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(o.label, x + bw / 2, y + h / 2 + 0.5);
+      hit(x, y, bw, h, function () { onPick(o.id); });
+    }
+  }
   function drawWalletStrip(leftText, rightText, accent) {
     ctx.fillStyle = "rgba(255,255,255,.05)"; rr(16, 120, CW - 32, 40, 12); ctx.fill();
     font(20, "800"); ctx.fillStyle = accent || "#7fe0a5"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
@@ -897,12 +969,14 @@
     const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
     const w = (Ap && Ap.zillowWallet) ? Ap.zillowWallet() : { total: 0, ownedCount: 0, hangarCount: 0, garageCount: 0 };
 
-    if (ST.zSel && Ap && Ap.zillowList) {
+    if (ST.zSel && Ap && (Ap.zillowGet || Ap.zillowList)) {
       header("Zillow", function () { ST.zSel = null; ST.scroll.zillow = 0; ST.dirty = true; });
       drawWalletStrip("Funds " + fmt(w.total), w.ownedCount + " Owned · " + w.hangarCount + " Hangars", "#7fe0a5");
-      const all = Ap.zillowList("all").concat(Ap.zillowList(ST.zTab));
-      let item = null;
-      for (let i = 0; i < all.length; i++) if (all[i].id === ST.zSel) { item = all[i]; break; }
+      let item = Ap.zillowGet ? Ap.zillowGet(ST.zSel) : null;
+      if (!item && Ap.zillowList) {
+        const all = Ap.zillowList(ST.zTab, ST.zSort).concat(Ap.zillowList("all", ST.zSort));
+        for (let i = 0; i < all.length; i++) if (all[i].id === ST.zSel) { item = all[i]; break; }
+      }
       if (!item) { ST.zSel = null; ST.dirty = true; return; }
 
       const rows = [];
@@ -914,9 +988,12 @@
         if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
           drawThumbBox(24, heroY, CW - 48, heroH, 18, item.photo, item.photoFallback, item.badge, true);
         }
-        const bw = drawPill(38, heroY + heroH - 40, item.badge, badgeColor(item.badge));
-        if (item.owned) drawPill(46 + bw, heroY + heroH - 40, item.isHome ? "YOUR HOME" : "OWNED", "#2bb673");
-        else if (item.cleared) drawPill(46 + bw, heroY + heroH - 40, "BUILD READY", "#1f7a52");
+        let px = 38;
+        if (item.badge !== "HOME") {
+          px += drawPill(px, heroY + heroH - 40, item.badge, badgeColor(item.badge)) + 8;
+        }
+        if (item.owned) drawPill(px, heroY + heroH - 40, item.isHome ? "YOUR HOME" : "OWNED", "#2bb673");
+        else if (item.cleared) drawPill(px, heroY + heroH - 40, "BUILD READY", "#1f7a52");
         h += heroH + 16;
         font(31, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
         lines(item.name, CW - 48, 2).forEach(function (l) { ctx.fillText(l, 24, y + h); h += 38; });
@@ -989,7 +1066,8 @@
     header("Zillow");
     drawWalletStrip("Funds " + fmt(w.total), w.ownedCount + " Owned · " + w.hangarCount + " Hangars", "#7fe0a5");
     drawTabs(Z_TABS, ST.zTab, "#0f62fe", function (id) { ST.zTab = id; ST.scroll.zillow = 0; ST.dirty = true; });
-    const items = (Ap && Ap.zillowList) ? Ap.zillowList(ST.zTab) : [];
+    drawSortBar(ST.zSort, "#0f62fe", function (mode) { ST.zSort = mode; ST.scroll.zillow = 0; ST.dirty = true; });
+    const items = (Ap && Ap.zillowList) ? Ap.zillowList(ST.zTab, ST.zSort) : [];
     const rows = [];
     if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
       rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
@@ -999,29 +1077,39 @@
       rows.push(function (y) {
         const h = 124;
         // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
-        if (y + h < 204 || y > BAR_Y + 14) return h;
+        if (y + h < 244 || y > BAR_Y + 14) return h;
         ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
         ctx.strokeStyle = it.owned ? "rgba(43,182,115,.45)" : "rgba(255,255,255,.08)";
         ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
         // Crisp left thumbnail photo
         const tx = 28, ty = y + 15, tw = 148, th = 94;
         drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
-        if (it.owned) drawMicroTag(tx + 6, ty + th - 26, "OWNED", "rgba(43,182,115,0.92)");
+        if (it.owned) drawMicroTag(tx + 6, ty + th - 26, it.isHome ? "YOUR HOME" : "OWNED", "rgba(43,182,115,0.92)");
         else if (it.canBuildHangar) drawMicroTag(tx + 6, ty + th - 26, "HANGAR OK", "rgba(0,143,179,0.92)");
         // Right text column
         const rx = tx + tw + 14, rw = CW - 30 - rx;
-        drawPill(rx, y + 16, it.badge, badgeColor(it.badge));
-        font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-        ctx.fillText(fmt(it.price), CW - 30, y + 30);
-        font(23, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 52);
-        font(18, "500"); ctx.fillStyle = C.dim;
-        ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 83);
+        if (it.badge === "HOME") {
+          // Real Zillow residential card: lead with bold Price, then Street Address, then bd · sqft (NO redundant HOME pill!)
+          font(25, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "left"; ctx.textBaseline = "top";
+          ctx.fillText(fmt(it.price), rx, y + 16);
+          font(21, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+          ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 50);
+          font(17, "500"); ctx.fillStyle = C.dim;
+          ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 81);
+        } else {
+          drawPill(rx, y + 16, it.badge, badgeColor(it.badge));
+          font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+          ctx.fillText(fmt(it.price), CW - 30, y + 30);
+          font(22, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
+          ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 52);
+          font(17, "500"); ctx.fillStyle = C.dim;
+          ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 83);
+        }
         hit(18, y + 6, CW - 36, h - 12, function () { ST.zSel = it.id; ST.scroll.zillow = 0; ST.dirty = true; }, true);
         return h;
       });
     });
-    listIn("zillow", 218, rows);
+    listIn("zillow", 256, rows);
   }
 
   // ---- CARVANA APP ----
@@ -1104,7 +1192,8 @@
     header("Carvana");
     drawWalletStrip("Funds " + fmt(w.total), pl.garages.length + " Garages · " + pl.hangars.length + " Hangars", "#6be6ff");
     drawTabs(C_TABS, ST.cTab, "#00a8c6", function (id) { ST.cTab = id; ST.scroll.carvana = 0; ST.dirty = true; });
-    const items = (Ap && Ap.carvanaList) ? Ap.carvanaList(ST.cTab) : [];
+    drawSortBar(ST.cSort, "#00a8c6", function (mode) { ST.cSort = mode; ST.scroll.carvana = 0; ST.dirty = true; });
+    const items = (Ap && Ap.carvanaList) ? Ap.carvanaList(ST.cTab, ST.cSort) : [];
     const rows = [];
     if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
       rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
@@ -1114,7 +1203,7 @@
       rows.push(function (y) {
         const h = 120;
         // Skip offscreen rows so we never churn the 10-slot LRU thumbnail cache
-        if (y + h < 204 || y > BAR_Y + 14) return h;
+        if (y + h < 244 || y > BAR_Y + 14) return h;
         ctx.fillStyle = "rgba(255,255,255,.055)"; rr(18, y + 6, CW - 36, h - 12, 16); ctx.fill();
         ctx.strokeStyle = it.owned ? "rgba(0,168,198,.45)" : "rgba(255,255,255,.08)";
         ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
@@ -1127,7 +1216,7 @@
         const rx = tx + tw + 14, rw = CW - 30 - rx;
         drawPill(rx, y + 15, it.badge, badgeColor(it.badge));
         font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#6be6ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
-        ctx.fillText(it.kind === "stored" ? "STORED" : fmt(it.price), CW - 30, y + 29);
+        ctx.fillText(it.kind === "stored" ? (it.price > 0 ? fmt(it.price) : "STORED") : fmt(it.price), CW - 30, y + 29);
         font(23, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
         ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 50);
         font(18, "500"); ctx.fillStyle = C.dim;
@@ -1143,12 +1232,15 @@
         return h;
       });
     });
-    listIn("carvana", 218, rows);
+    listIn("carvana", 256, rows);
   }
 
   function paint() {
+    if (!ST.open) return;
     if (!ensureCanvas()) return;
+    if (ctx.setTransform) ctx.setTransform(cvScale, 0, 0, cvScale, 0, 0);
     ST.hits.length = 0;
+    lastClock = clockText();
     const gr = ctx.createLinearGradient(0, 0, 0, CH);
     gr.addColorStop(0, C.bg1); gr.addColorStop(1, C.bg0);
     ctx.fillStyle = gr; ctx.fillRect(0, 0, CW, CH);
@@ -1334,7 +1426,7 @@
       if (px >= h.x && px <= h.x + h.w && py >= h.y && py <= h.y + h.h) {
         try { h.fn(); } catch (e) {}
         if (CBZ.sfx) { try { CBZ.sfx("switch", { volume: 0.12, pitch: 2 }); } catch (e) {} }
-        paint();
+        if (ST.open) paint();
         return true;
       }
     }
@@ -1498,10 +1590,12 @@
     RECT = screenRect();
     coverT -= dt;
     if (coverT <= 0) { coverT = 0.2; coverHud(RECT); }
-    // a call's timer and the ringing pulse move; everything else is a clock
+    // a call's timer and the ringing pulse move; everything else repaints only when the clock minute changes
     ST.paintT += dt;
     const live = !!(ring || (Ap && Ap.conv()));
-    if (ST.dirty || ST.paintT > (live ? 0.25 : 1.0)) paint();
+    const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
+    if (toastDone) { ST.toast = null; ST.dirty = true; }
+    if (ST.dirty || (live ? ST.paintT > 0.25 : (ST.paintT > 1.0 && clockText() !== lastClock))) paint();
   }
   if (CBZ.onAlways) CBZ.onAlways(52.2, tick);
 
@@ -1513,7 +1607,18 @@
       chip: CBZ.cityPhoneChip(), apps: A() ? A().audit() : null,
     };
   };
-  // tests: tap a canvas pixel directly, read the hit list
+  // tests: tap a canvas pixel directly, read the hit list, set tab/sort
   CBZ._phoneTap = function (px, py) { if (ST.open) { paint(); return tapAt(px, py); } return false; };
   CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h }; }); };
+  CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel }; };
+  CBZ._phoneView = function (opts) {
+    opts = opts || {};
+    if (opts.zTab != null) { ST.zTab = opts.zTab; ST.zSel = null; ST.scroll.zillow = 0; }
+    if (opts.zSort != null) { ST.zSort = opts.zSort; ST.scroll.zillow = 0; }
+    if (opts.cTab != null) { ST.cTab = opts.cTab; ST.cSel = null; ST.scroll.carvana = 0; }
+    if (opts.cSort != null) { ST.cSort = opts.cSort; ST.scroll.carvana = 0; }
+    ST.dirty = true;
+    if (ST.open) paint();
+    return CBZ._phoneState();
+  };
 })();

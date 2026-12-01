@@ -1132,7 +1132,7 @@
     try { if (S && S.garagePlaces) garages = S.garagePlaces().length; } catch (e) {}
     return { cash: g.cash || 0, bank: g.cityBank || 0, total: funds(), ownedCount: ownedZ, hangarCount: hangars, garageCount: garages };
   }
-  function zillowAllItems() {
+  function zillowAllItems(sort) {
     const out = [];
     const me = playerXZ();
     const S = CBZ.cityStorage;
@@ -1229,14 +1229,22 @@
         const owned = !!(Z.isOwned && Z.isOwned(rec));
         if (rec.lot.metroHome && !owned) {
           const d = Math.hypot((rec.lot.cx || 0) - me.x, (rec.lot.cz || 0) - me.z);
-          metroCands.push({ rec: rec, d: d });
+          const p = (Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
+          metroCands.push({ rec: rec, d: d, p: p });
           continue;
         }
         out.push(wrapZillowRec(rec, me, Z, PL, CK));
       }
-      // Keep the 36 nearest unowned suburb/countryside houses so the whole city is buyable without 400-row lag
-      metroCands.sort(function (a, b) { return a.d - b.d; });
-      const lim = Math.min(36, metroCands.length);
+      // Sample metro/suburb houses honoring the active price sort so the true
+      // highest- and lowest-priced houses across the entire map appear at top!
+      if (sort === "desc") {
+        metroCands.sort(function (a, b) { return (b.p - a.p) || (a.d - b.d); });
+      } else if (sort === "asc") {
+        metroCands.sort(function (a, b) { return (a.p - b.p) || (a.d - b.d); });
+      } else {
+        metroCands.sort(function (a, b) { return a.d - b.d; });
+      }
+      const lim = Math.min(48, metroCands.length);
       for (let i = 0; i < lim; i++) out.push(wrapZillowRec(metroCands[i].rec, me, Z, PL, CK));
     }
     return out;
@@ -1262,11 +1270,38 @@
     const isHome = !!(g.cityHome && g.cityHome.lot === lot);
     const zlId = "zl:" + rec.id;
     const zlPhotos = zillowPhotoPaths(zlId, badge);
+    const cleanAddr = String(rec.address || "").replace(/,\s*$/, "").trim();
+    const rawName = String(rec.name || "").trim();
+    const isGenericHomeName = !rawName || /^(house|home|apartments?|residence|island tower)\b/i.test(rawName);
+    const storeys = rec.storeys || 1;
+    const sqft = rec.sqft || Math.round((lotW * lotD * storeys * (badge === "HOME" ? 7.2 : 10.76)) / 50) * 50;
+    const beds = badge === "HOME" ? (rec.beds || Math.max(1, Math.min(6, Math.round((lotW * lotD * storeys) / 145)))) : 0;
+
+    // On real Zillow, residences ALWAYS headline with the street address (never "House"!)
+    // and show clean Zillow specs (beds · sqft) beneath it.
+    let displayName, displaySub;
+    if (badge === "HOME") {
+      displayName = cleanAddr || (isGenericHomeName ? ("Lot " + rec.id) : rawName);
+      const specBits = [];
+      if (!isGenericHomeName && rawName !== displayName) specBits.push(rawName);
+      if (beds > 0) specBits.push(beds + " bd");
+      if (sqft > 0) specBits.push(sqft.toLocaleString() + " sqft");
+      displaySub = specBits.length ? specBits.join(" · ") : (Math.round(lotW) + "×" + Math.round(lotD) + "m");
+    } else if (badge === "LAND") {
+      displayName = (!rawName || /^public park$/i.test(rawName)) && cleanAddr ? cleanAddr : (rawName || cleanAddr || ("Lot " + rec.id));
+      displaySub = (cleanAddr && cleanAddr !== displayName ? cleanAddr + " · " : (rawName && rawName !== displayName ? rawName + " · " : "")) + Math.round(lotW) + "×" + Math.round(lotD) + "m";
+    } else {
+      const isGenericBiz = !rawName || /^(business|derelict block|illegal business)$/i.test(rawName);
+      displayName = isGenericBiz && cleanAddr ? cleanAddr : (rawName || cleanAddr || ("Lot " + rec.id));
+      displaySub = (cleanAddr && cleanAddr !== displayName ? cleanAddr + " · " : "") + Math.round(lotW) + "×" + Math.round(lotD) + "m";
+    }
+
     return {
       id: zlId,
       source: "zillow",
-      name: rec.name || rec.address || ("Lot " + rec.id),
-      subtitle: (rec.address && rec.address !== rec.name ? rec.address + " · " : "") + Math.round(lotW) + "×" + Math.round(lotD) + "m",
+      name: displayName,
+      address: cleanAddr || displayName,
+      subtitle: displaySub,
       badge: badge,
       category: isLand ? "land" : rec.category === "residence" ? "homes" : "biz",
       photo: zlPhotos.photo,
@@ -1279,9 +1314,9 @@
       financeDown: fq ? (fq.down | 0) : Math.round(price * 0.2),
       x: px, z: pz,
       dist: Math.round(Math.hypot(px - me.x, pz - me.z)),
-      sqft: rec.sqft || Math.round(lotW * lotD * 10.76),
-      beds: rec.beds || 0,
-      storeys: rec.storeys || 1,
+      sqft: sqft,
+      beds: beds,
+      storeys: storeys,
       cleared: cleared,
       hasHangar: hasPieceHangar,
       canBuildHangar: canBuildHangar,
@@ -1293,9 +1328,10 @@
       plot: plot,
     };
   }
-  function zillowList(tab) {
+  function zillowList(tab, sort) {
     tab = tab || "all";
-    const all = zillowAllItems();
+    sort = (sort === "desc" || sort === "asc") ? sort : null;
+    const all = zillowAllItems(sort);
     let list;
     if (tab === "owned") list = all.filter(function (x) { return x.owned; });
     else if (tab === "land") list = all.filter(function (x) { return x.badge === "LAND"; });
@@ -1304,29 +1340,41 @@
     else if (tab === "biz") list = all.filter(function (x) { return x.badge === "BIZ" || x.badge === "OPS"; });
     else list = all;
 
-    // Sort: owned first on "owned", hangars & land highlighted nicely on "all", then price / distance
-    const prio = function (x) {
-      if (tab === "all") {
-        if (x.badge === "HANGAR") return 0;
-        if (x.badge === "GARAGE") return 1;
-        if (x.badge === "LAND" && x.rec && x.rec.lot && x.rec.lot.isLandParcel) return 2;
-        if (x.owned) return 3;
-        if (x.badge === "HOME" && x.rec && x.rec.homeListed) return 4;
-        return 5;
-      }
-      if (tab === "hangars") return x.badge === "HANGAR" ? 0 : x.badge === "GARAGE" ? 1 : 2;
-      if (tab === "land") return (x.rec && x.rec.lot && x.rec.lot.isLandParcel) ? 0 : 1;
-      return x.owned ? 0 : 1;
-    };
-    list.sort(function (a, b) {
-      const pa = prio(a), pb = prio(b);
-      if (pa !== pb) return pa - pb;
-      if (tab === "homes" || tab === "biz") return (a.price - b.price) || (a.dist - b.dist);
-      return (a.dist - b.dist) || (a.price - b.price);
-    });
+    if (sort === "desc") {
+      list.sort(function (a, b) { return (b.price - a.price) || (a.dist - b.dist); });
+    } else if (sort === "asc") {
+      list.sort(function (a, b) { return (a.price - b.price) || (a.dist - b.dist); });
+    } else {
+      // Fallback default when called without an explicit sort mode
+      const prio = function (x) {
+        if (tab === "all") {
+          if (x.badge === "HANGAR") return 0;
+          if (x.badge === "GARAGE") return 1;
+          if (x.badge === "LAND" && x.rec && x.rec.lot && x.rec.lot.isLandParcel) return 2;
+          if (x.owned) return 3;
+          if (x.badge === "HOME" && x.rec && x.rec.homeListed) return 4;
+          return 5;
+        }
+        if (tab === "hangars") return x.badge === "HANGAR" ? 0 : x.badge === "GARAGE" ? 1 : 2;
+        if (tab === "land") return (x.rec && x.rec.lot && x.rec.lot.isLandParcel) ? 0 : 1;
+        return x.owned ? 0 : 1;
+      };
+      list.sort(function (a, b) {
+        const pa = prio(a), pb = prio(b);
+        if (pa !== pb) return pa - pb;
+        if (tab === "homes" || tab === "biz") return (a.price - b.price) || (a.dist - b.dist);
+        return (a.dist - b.dist) || (a.price - b.price);
+      });
+    }
     return list.slice(0, 80);
   }
   function findZillowItem(id) {
+    if (!id) return null;
+    if (String(id).indexOf("zl:") === 0) {
+      const Z = CBZ.cityZillow;
+      const rec = Z && Z.recById ? Z.recById(String(id).slice(3)) : null;
+      if (rec && rec.lot) return wrapZillowRec(rec, playerXZ(), Z, CBZ.cityPlots, CBZ.compoundKit);
+    }
     const all = zillowAllItems();
     for (let i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
     return null;
@@ -1586,16 +1634,17 @@
   function carvanaStored() {
     const out = [];
     const catalog = carvanaAllItems();
-    const matchPhoto = function (s) {
+    const matchCatalog = function (s) {
       for (let k = 0; k < catalog.length; k++) {
         const c = catalog[k];
         if ((s.unitId && c.unitId === s.unitId) ||
             (s.airframeType && c.airframeType === s.airframeType) ||
             (s.name && (c.name === s.name || c.modelName === s.name))) {
-          return { photo: c.photo, photoFallback: c.photoFallback };
+          return { photo: c.photo, photoFallback: c.photoFallback, price: c.price | 0 };
         }
       }
-      return carvanaPhotoPaths("car:" + (s.name || "car"), s.kind || "car", "cars");
+      const p = carvanaPhotoPaths("car:" + (s.name || "car"), s.kind || "car", "cars");
+      return { photo: p.photo, photoFallback: p.photoFallback, price: 0 };
     };
     const S = CBZ.cityStorage;
     if (S && S.storedSummary) {
@@ -1603,7 +1652,7 @@
       try { sum = S.storedSummary() || []; } catch (e) { sum = []; }
       for (let i = 0; i < sum.length; i++) {
         const s = sum[i];
-        const ph = matchPhoto(s);
+        const ph = matchCatalog(s);
         out.push({
           id: "stored:" + i + ":" + s.name,
           kind: "stored",
@@ -1613,7 +1662,7 @@
           badge: s.kind === "air" ? "AIR" : s.kind === "armor" ? "ARMOR" : "CAR",
           photo: ph.photo,
           photoFallback: ph.photoFallback,
-          price: 0,
+          price: ph.price || 0,
           owned: true,
           sub: "Parked in " + s.placeName,
           placeKey: s.placeKey,
@@ -1638,7 +1687,7 @@
           badge: "BOAT",
           photo: bp.photo,
           photoFallback: bp.photoFallback,
-          price: 0,
+          price: (b.price | 0) || 0,
           owned: true,
           sub: "Berth " + (b.berthId || "Marina"),
         });
@@ -1646,12 +1695,21 @@
     }
     return out;
   }
-  function carvanaList(tab) {
+  function carvanaList(tab, sort) {
     tab = tab || "cars";
-    if (tab === "mine") return carvanaStored();
-    const all = carvanaAllItems();
-    if (tab === "all") return all;
-    return all.filter(function (x) { return x.tab === tab; });
+    sort = (sort === "desc" || sort === "asc") ? sort : null;
+    let list;
+    if (tab === "mine") list = carvanaStored();
+    else {
+      const all = carvanaAllItems();
+      list = tab === "all" ? all : all.filter(function (x) { return x.tab === tab; });
+    }
+    if (sort === "desc") {
+      list.sort(function (a, b) { return ((b.price || 0) - (a.price || 0)) || (a.name < b.name ? -1 : 1); });
+    } else if (sort === "asc") {
+      list.sort(function (a, b) { return ((a.price || 0) - (b.price || 0)) || (a.name < b.name ? -1 : 1); });
+    }
+    return list;
   }
   function carvanaPlaces() {
     const S = CBZ.cityStorage;
@@ -1809,6 +1867,7 @@
     // Zillow & Carvana apps
     zillowWallet: zillowWallet,
     zillowList: zillowList,
+    zillowGet: findZillowItem,
     zillowBuy: zillowBuy,
     zillowFinance: zillowFinance,
     zillowSell: zillowSell,

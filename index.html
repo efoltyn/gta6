@@ -418,7 +418,7 @@ document.body.appendChild(b);}}catch(e){}})();
      mountain heightfield (no hollow ridge sheets) + per-material fog scale.
      Must load right after terrain.js and before city/world.js.
      Revert: CBZ.CONFIG.TERRAIN_SOLID = false. -->
-<script src="src/world/terrain_overhaul.js?v=c1122"></script>
+<script src="src/world/terrain_overhaul.js?v=iphone1201"></script>
 <!-- Geology kit: shared Quilez erosion / ridged multifractal / drainage / strata /
      snow-cover / adaptive-mesh helpers, used by city/biome_snow (the real walkable
      mountains), world/terrain_overhaul (the backdrop range) and city/continent
@@ -620,10 +620,10 @@ document.body.appendChild(b);}}catch(e){}})();
        every body's hand (character.js builds it) — so it loads before bodies -->
   <script src="src/systems/fphands.js?v=look1123"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
-  <script src="src/entities/tattoo.js?v=look1123"></script>
+  <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=mount1125"></script>
+  <script src="src/entities/character.js?v=glute1201"></script>
   <script src="src/entities/headwear.js?v=look1123"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a"></script>
@@ -1033,10 +1033,10 @@ document.body.appendChild(b);}}catch(e){}})();
      C4 — are covered structurally), plus its verb and its worth. Loads
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
-<script src="src/city/itemicons.js?v=r187a"></script>
+<script src="src/city/itemicons.js?v=iphone1201"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
 <script src="src/systems/helditem_model.js?v=mil0929"></script>
-<script src="src/systems/inventory.js?v=stall1022"></script>
+<script src="src/systems/inventory.js?v=iphone1201"></script>
 <!-- LOADING METER: the boot card's percentage, drawn on a worker thread so it
      keeps counting through the 20-30 s synchronous world build (the main
      thread cannot repaint during that). Must load BEFORE state.js, which
@@ -1538,7 +1538,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/adboard.js?v=cd0929"></script>
 <script src="src/city/mode.js?v=police2c"></script>
 <script src="src/city/economy.js?v=verbs1201"></script>
-<script src="src/city/clothes.js?v=look1123"></script>
+<script src="src/city/clothes.js?v=glute1201"></script>
 <script src="src/city/outfits.js?v=look1123"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/city/hunger.js?v=stam1009"></script>
@@ -1570,7 +1570,7 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=cmd1022o"></script>
-<script src="src/entities/pedinstance.js?v=look1123-pop1"></script>
+<script src="src/entities/pedinstance.js?v=iphone1201"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=oldhumans1107"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1637,7 +1637,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=c1122+pr3-ph5+fin1122-ph6b+pr3b-ph8"></script>
+<script src="src/city/vehicles.js?v=iphone1201"></script>
 <script src="src/city/carinstances.js?v=stick187"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029"></script>
@@ -1780,7 +1780,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/tornado.js?v=fx1121"></script>
 <script src="src/city/aircraftimpact.js?v=jetbound1022"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g"></script>
-<script src="src/city/house_metro.js?v=house1122r6+sub1122c"></script>
+<script src="src/city/house_metro.js?v=iphone1201"></script>
 <script src="src/city/shops.js?v=nopanel1122"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
@@ -1904,7 +1904,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/systems/resources.js?v=ground1001"></script>
 <script src="src/city/explosives.js?v=mil0929"></script>
-<script src="src/systems/helditems.js?v=arms1009b"></script>
+<script src="src/systems/helditems.js?v=iphone1201"></script>
 <script src="src/city/armored.js?v=deslop1"></script>
 <script src="src/city/death.js?v=rpgblast1013"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
@@ -2036,7 +2036,7 @@ document.body.appendChild(b);}}catch(e){}})();
      query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
 <script src="src/world/grassfield.js?v=r187a"></script>
 <script src="src/city/metro_ground.js?v=r187c"></script>
-<script src="src/city/metro.js?v=plan1122+bld1122b+bld1122f"></script>
+<script src="src/city/metro.js?v=iphone1201"></script>
 <script src="src/city/metro_structs.js?v=wreal0929"></script>
 <script src="src/city/spawnplaces.js?v=sim2"></script>
 <script src="src/city/scenedirector.js?v=w09290218"></script>
@@ -2141,8 +2141,8 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=world1122b"></script>
-<script src="src/city/phone.js?v=r187a"></script>
+<script src="src/city/phone_apps.js?v=iphone1201"></script>
+<script src="src/city/phone.js?v=iphone1201"></script>
 <script src="src/city/killfeed.js?v=street1009"></script>
 <!-- THE MORGUE (DEATH_DROPS_V2 / CORPSE_PERSIST / EMS_RESPONSE): what a death
      leaves behind and who comes for it. Wraps cityKillPed + cityHurtCop the
@@ -2476,7 +2476,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/river.js?v=plan1122"></script>
 <!-- THE CONTINENT: runs after every landmass builder (order 97) and fills the
      ocean between POIs with walkable backcountry — one world, not circles. -->
-<script src="src/city/continent.js?v=plan1122+bld1122g-ph7"></script>
+<script src="src/city/continent.js?v=iphone1201"></script>
 <script src="src/city/demographics.js?v=world1"></script>
 <!-- X6: the affinity matrix (country/state/city relations) — after
      countries.js (CBZ.COUNTRIES) and officials.js/polity.js (both already
@@ -2883,7 +2883,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/gfx.js?v=day1122"></script>
 <script src="src/city/localinst.js?v=li2-ph7"></script>
 <script src="src/core/profile.js?v=street1009"></script>
-<script src="src/core/fxwarm.js?v=r187c"></script>
+<script src="src/core/fxwarm.js?v=iphone1201"></script>
 <script src="src/city/cctv.js?v=r187d"></script>
 <script src="src/core/loop.js?v=front1001-ph8"></script>
 <script src="src/main.js?v=sharkmode1"></script>

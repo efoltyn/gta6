@@ -2928,7 +2928,16 @@
       const rx = (P && P.pos && (P.pos.x || P.pos.z)) ? P.pos.x : (S ? S.x : (cam ? cam.position.x : 0));
       const rz = (P && P.pos && (P.pos.x || P.pos.z)) ? P.pos.z : (S ? S.z : (cam ? cam.position.z : 0));
       const dx = x - rx, dz = z - rz;
-      if (dx * dx + dz * dz > 95 * 95) phoneFar = true;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > 62 * 62) phoneFar = true;
+      else if (d2 > 28 * 28) {
+        let built = 0;
+        for (let i = 0; i < CBZ.cityCars.length; i++) {
+          const cc = CBZ.cityCars[i];
+          if (cc && !cc._deferred && !cc._shed && !cc.dead) built++;
+        }
+        if (built >= 22) phoneFar = true;
+      }
     }
     if (outOfSlice || phoneFar) {
       const grp = new THREE.Group();
@@ -7874,11 +7883,19 @@
     held: function (c) { return (c && c._disaster) || null; },
   };
   const PROXY_IN2 = 35 * 35;            // == carinstances.js PROXY_IN (it re-checks the band itself)
-  const PHONE_DEF_WAKE2 = 90 * 90;
+  const PHONE_DEF_WAKE2 = 60 * 60;
+  const PHONE_DEF_NEAR2 = 24 * 24;
+  const PHONE_MAX_ACTIVE = 24;
   function pumpPhoneDeferred(camx, camz) {
     if (!_phoneDeferred.length || g.mode !== "city") return;
     const P = CBZ.player;
     const px = P && P.pos ? P.pos.x : camx, pz = P && P.pos ? P.pos.z : camz;
+    let active = 0;
+    const all = CBZ.cityCars || [];
+    for (let i = 0; i < all.length; i++) {
+      const cc = all[i];
+      if (cc && !cc._deferred && !cc._shed && !cc.dead) active++;
+    }
     const n = Math.min(24, _phoneDeferred.length);
     let builds = 0;
     for (let k = 0; k < n; k++) {
@@ -7893,11 +7910,12 @@
       const dcx = c.pos.x - camx, dcz = c.pos.z - camz;
       const dpx = c.pos.x - px, dpz = c.pos.z - pz;
       const d2 = Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz);
-      if (d2 < PHONE_DEF_WAKE2) {
+      if (d2 < PHONE_DEF_WAKE2 && (active < PHONE_MAX_ACTIVE || d2 < PHONE_DEF_NEAR2)) {
         if (++builds > 2) { _phoneDefCursor++; continue; }
         _phoneDeferred[_phoneDefCursor] = _phoneDeferred[_phoneDeferred.length - 1];
         _phoneDeferred.pop();
         materializeCar(c);
+        active++;
       } else {
         _phoneDefCursor++;
       }

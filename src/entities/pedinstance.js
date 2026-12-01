@@ -408,7 +408,7 @@
   function pageImage(C, PH, data) { return { data: data || new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH }; }
   function newPage(C) {
     const gpu = gpuPagesOk();
-    const s = C.proto, img = gpu ? { data: null, width: C.PW, height: C.PH0 } : pageImage(C, C.PH0);
+    const s = C.proto, img = pageImage(C, C.PH0);
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
     t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -429,11 +429,9 @@
       CBZ.freedStaticArrays = true;
     };
     /* EVERY PAGE IS BORN ON THE GPU when there is a renderer to hold it: the
-       texture is allocated empty (texImage2D with no pixels), every slot is
-       written straight into it (paintSlot's copyTextureToTexture) and a
-       growth copies the old rows texture to texture (gpuGrow). No page keeps
-       a CPU copy (5.5 MB of them at the phone boot, plus the full-page
-       garbage every growth made). */
+       texture is initialized with a transient typed buffer (WebGL2 texSubImage2D
+       rejects null in three r187) and the CPU buffer is dropped immediately, so
+       no page keeps a CPU copy. */
     if (gpu) {
       let born = false;
       try {
@@ -441,8 +439,7 @@
         const pr = CBZ.renderer.properties.get(t);
         born = !!(pr && pr.__webglInit);
       } catch (e) { born = false; }
-      if (born) { P.gpuOnly = true; CBZ.freedStaticArrays = true; }
-      else { const im = pageImage(C, C.PH0); t.image = im; P.data = im.data; t.needsUpdate = true; }
+      if (born) { P.data = null; if (t.image) t.image.data = null; P.gpuOnly = true; CBZ.freedStaticArrays = true; }
     }
     C.pages.push(P);
     return P;
@@ -486,7 +483,9 @@
     const gl = R.getContext(), C = P.cls, oldPH = P.PH, st = R.state;
     const pr = R.properties.get(P.tex);
     if (!gl || !pr || !pr.__webglTexture || !gl.copyTexSubImage2D) return false;
-    const tmp = new THREE.DataTexture(null, C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
+    // WebGL2 texSubImage2D rejects null data (GL_INVALID_VALUE 1281) in three r187;
+    // hand R.initTexture a transient typed buffer and drop the CPU reference immediately.
+    const tmp = new THREE.DataTexture(new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
     tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
     tmp.colorSpace = P.tex.colorSpace;
     const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -494,6 +493,7 @@
     let ok = false;
     try {
       R.initTexture(tmp);
+      if (tmp.image) tmp.image.data = null;
       const tp = R.properties.get(tmp);
       if (!tp || !tp.__webglTexture) return false;
       // 1. old rows -> scratch
@@ -515,9 +515,10 @@
       // the striped torsos and missing trousers on suits, uniforms and every
       // other paged outfit. A disposed texture is allocated again at its size.
       P.tex.dispose();
-      P.tex.image = { data: null, width: C.PW, height: PH };
+      P.tex.image = { data: new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
       P.tex.needsUpdate = true;
       R.initTexture(P.tex);
+      P.tex.image.data = null;
       const pp = R.properties.get(P.tex);
       if (!pp || !pp.__webglInit) throw new Error("page not re-allocated");
       // 3. scratch -> the top rows of the page, then its mips
@@ -600,9 +601,10 @@
         if (!old) throw new Error("no rows to carry");
         P.data = null;
         P.tex.dispose();                         // (immutable storage: see gpuGrow)
-        P.tex.image = { data: null, width: C.PW, height: PH };
+        P.tex.image = { data: new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
         P.tex.needsUpdate = true;
         R.initTexture(P.tex);
+        P.tex.image.data = null;
         const pr = R.properties.get(P.tex);
         if (!pr || !pr.__webglInit) throw new Error("page not on the GPU");
         R.copyTextureToTexture({ isDataTexture: true, image: { data: old, width: C.PW, height: oldPH } }, P.tex, null, new THREE.Vector2(0, PH - oldPH));

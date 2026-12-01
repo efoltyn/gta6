@@ -108,7 +108,12 @@
   // a one-line revert to the 12x12 sprite sheet below, byte-identically.
   if (C.ITEM_ICONS_RENDERED == null) C.ITEM_ICONS_RENDERED = true;
   function on() { return C.ITEM_ICONS_V2 !== false; }
-  function rendersOn() { return C.ITEM_ICONS_RENDERED !== false && !!CBZ.itemAsset; }
+  function rendersOn() {
+    // On phones skip spinning up a second WebGLRenderer (~25-35 MB iOS Metal/ANGLE
+    // context + renderbuffer overhead) and use the built-in crisp 2D sprite sheet.
+    if (CBZ.deviceClass === "phone" && C.ITEM_ICONS_RENDERED !== "force") return false;
+    return C.ITEM_ICONS_RENDERED !== false && !!CBZ.itemAsset;
+  }
 
   // ============================================================
   //  1. THE SPRITE SHEET — 12x12, one string per row.
@@ -1010,7 +1015,7 @@
     return "data:image/svg+xml," + svg
       .replace(/%/g, "%25").replace(/#/g, "%23")
       .replace(/</g, "%3C").replace(/>/g, "%3E")
-      .replace(/"/g, "%22").replace(/ /g, "%20");
+      .replace(/"/g, "%22").replace(/'/g, "%27").replace(/ /g, "%20");
   }
 
   const cache = Object.create(null);

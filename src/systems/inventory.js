@@ -379,12 +379,16 @@
   }
   function refresh() { const list = entries(); render(list); sig = M.signature(list, mode()); return list; }
 
+  function phoneToggleAllowed(entry) {
+    return !!(entry && entry.kind === "phone" && CBZ.phoneIsOpen && CBZ.phoneIsOpen());
+  }
   bar.addEventListener("mousedown", function (ev) {
     const c = ev.target.closest && ev.target.closest(".hb");
     if (!c) return;
     ev.preventDefault(); ev.stopPropagation();
-    if (blocked()) return;
-    if (pick(shown[+c.dataset.i])) refresh();
+    const entry = shown[+c.dataset.i];
+    if (blocked() && !phoneToggleAllowed(entry)) return;
+    if (pick(entry)) refresh();
   });
   // touch: a tap picks the cell, a sideways swipe along the bar steps guns.
   // (Compat mouse events after touchend are swallowed by preventDefault.)
@@ -398,10 +402,11 @@
     const t = ev.changedTouches && ev.changedTouches[0];
     if (!s || !t) return;
     ev.preventDefault();
-    if (blocked()) return;
+    const entry = s.el ? shown[+s.el.dataset.i] : null;
+    if (blocked() && !phoneToggleAllowed(entry)) return;
     const dx = t.clientX - s.x, dy = t.clientY - s.y;
-    if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) { stepGun(dx < 0 ? 1 : -1); refresh(); return; }
-    if (s.el && pick(shown[+s.el.dataset.i])) refresh();
+    if (!blocked() && Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) { stepGun(dx < 0 ? 1 : -1); refresh(); return; }
+    if (entry && pick(entry)) refresh();
   }, { passive: false });
 
   addEventListener("keydown", function (ev) {

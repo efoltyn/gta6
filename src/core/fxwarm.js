@@ -585,6 +585,10 @@
   CBZ.warmDrivingSet = function () {
     if (drivingWarmed || !CBZ.scene || !CBZ.renderer) return null;
     drivingWarmed = true;
+    // On phones never bulk-upload all car templates + interior fitouts (~680 geos,
+    // ~60 textures) 3-5 s into play: that GPU surge hits right when players open/close
+    // the phone and pushes iOS Safari over the Jetsam ceiling.
+    if (CBZ.deviceClass === "phone") return null;
     const objs = [];
     try { if (CBZ.cityCarTemplates) CBZ.cityCarTemplates().forEach(function (t) { if (t) objs.push(t); }); } catch (e) {}
     try { if (CBZ.waterFxWarmObjects) CBZ.waterFxWarmObjects().forEach(function (o) { objs.push(o); }); } catch (e) {}

@@ -727,9 +727,11 @@
     const corp = ["corp_castellano", "corp_vance", "corp_sterling", "corp_okafor", "corp_petrov", "corp_zhang"][(h01(b.x, b.z, 0x5a1f) * 6) | 0];
     const num = 2 + ((h01(b.x, b.z, 0x5a20) * 98) | 0) * 2 + (h01(b.x, b.z, 0x5a23) < 0.5 ? 1 : 0);
     const street = STREETS[(h01(b.x, b.z, 0x5a21) * STREETS.length) | 0] + " " + KINDS[(h01(b.x, b.z, 0x5a22) * KINDS.length) | 0];
+    const cleanTown = M.name ? (", " + M.name) : "";
+    const addr = num + " " + street + cleanTown;
     const rec = {
       id: id, lot: lot, idx: -1, district: "metro", kind: "home", category: "residence", legal: true,
-      base: h.price, value: h.price, name: "House on " + street, address: num + " " + street + ", " + (M.name || ""),
+      base: h.price, value: h.price, name: addr, address: addr,
       beds: h.beds, sqft: h.sqft, homeTier: 0, homeListed: false, flagship: false, blurb: "", storeys: lot.building.storeys || 1,
       business: null, flavor: "", occupant: null, occType: null, marketable: true, beta: 0.7 + h01(b.x, b.z, 0x5a24) * 0.6,
       initialOwnerId: corp, ownerId: corp, initialLegal: true, initialCategory: "residence", boughtAt: 0, rent: Math.round(h.price * 0.0016 / 5) * 5,

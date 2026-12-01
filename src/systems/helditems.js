@@ -305,7 +305,10 @@
     const ch = CBZ.playerChar;
     const sock = ch && ch.sockets && ch.sockets.rightHand;
     const fp = !!(CBZ.fps && CBZ.fps.active);
-    const show = held && !fp && sock && !(held === "grenade" && throwGone > 0);
+    // On phone displays the full-screen VIEW handset already fills the viewport;
+    // skip allocating/attaching the redundant 3P phone prop mesh.
+    const show = held && !fp && sock && !(held === "grenade" && throwGone > 0) &&
+      !(held === "phone" && CBZ.deviceClass === "phone");
     if (tpKind && (tpKind !== held || !show)) {
       const old = PROPS.tp[tpKind];
       if (old) old.visible = false;
