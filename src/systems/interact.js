@@ -17,8 +17,9 @@
                his verbs. E is the first one, then J, K, L. A pill's key fires
                only while that pill is the one shown (prisonPrompt's bound
                keys), so a door beside him never takes the same press.
-     TOUCH     nothing on anybody until you tap him (systems/touch.js raycasts
-               the tap against the prison's people and calls select()). His
+     TOUCH     the man you walk up to, as on a keyboard, or the man you tap
+               (systems/touch.js raycasts the tap against the prison's people
+               and calls select()); a tap on nothing puts them away. His
                verbs appear in THE DOCK, left of the right-thumb cluster
                (owner, on the first pass: "put those buttons back where they
                were so that they don't overlap with other buttons"); tap one.
@@ -548,8 +549,10 @@
   // CONDITION for the button, not a word printed on it, so without one there
   // is no Tie at all.
   function hasRope() { return !!(CBZ.econ && CBZ.econ.hasItem && CBZ.econ.hasItem("Bedsheet Rope")); }
-  function capVerbs(v) {
+  function capVerbs(v, a) {
     if (v.indexOf("restrain") >= 0 && !hasRope()) v = v.filter(function (x) { return x !== "restrain"; });
+    // a pocket is an arm away (economy.js pocketReach): out of reach, no Pickpocket
+    if (a && v.indexOf("steal") >= 0 && CBZ.econ && CBZ.econ.pocketReach && !CBZ.econ.pocketReach(a)) v = v.filter(function (x) { return x !== "steal"; });
     // CUFFED (CBZ.arrest.playerCuffed): only what a mouth can do
     const C = CBZ.cuffedPlayer;
     if (C && C.on()) {
@@ -602,7 +605,7 @@
   /* ==========================================================================
      WHO WEARS THE VERBS
      ========================================================================== */
-  let current = null, cooldown = 0, selected = null, faceT = 0;
+  let current = null, cooldown = 0, selected = null, faceT = 0, waved = null;
   let shownVerbs = [], shownFor = null;
 
   function touchUI() { return !!CBZ.touchMode; }
@@ -685,9 +688,22 @@
   function pickCurrent(dt) {
     const held = heldTarget();
     if (held) return held;
+    /* TOUCH: a man you tapped keeps his verbs; otherwise the man you walk
+       up to wears them, exactly as on a keyboard (owner 2026-12-01: "when a
+       player walks up to you ... you see the interaction options. Right now
+       you have to tap them"). A tap on empty ground puts away the man shown
+       then, until he is out of reach or someone else is in front of you. */
     if (touchUI()) {
       if (selected && (!reach(selected) || d2Of(selected) > (RANGE * 1.6) * (RANGE * 1.6))) selected = null;
-      return selected;
+      if (selected) return selected;
+      if (waved && (!reach(waved) || d2Of(waved) > RANGE * RANGE * 1.4)) waved = null;
+      const f = faced();
+      if (f && f === waved) return null;
+      waved = null;
+      if (f) { faceT = HOLD_T; return f; }
+      faceT -= dt;
+      if (current && current !== waved && faceT > 0 && reach(current) && d2Of(current) < RANGE * RANGE * 1.4 && !heldTargetStale(current)) return current;
+      return null;
     }
     // KEYBOARD: the faced man, held a beat through a glance away (so a
     // press never lands on a man who just stepped in front of the one you meant)
@@ -793,7 +809,7 @@
       if (shownVerbs.length) { shownVerbs = []; shownFor = null; clearCluster(); }
       return;
     }
-    const verbs = capVerbs(verbsFor(a));
+    const verbs = capVerbs(verbsFor(a), a);
     a._verbs = verbs;
     shownVerbs = verbs; shownFor = a;
     render(a, verbs);
@@ -805,7 +821,7 @@
     if (cooldown > 0 || CBZ.game.state !== "playing") return;
     const who = fresh ? (current || shownFor) : (shownFor || current);
     if (!who || !reach(who)) return;
-    const verbs = (!fresh && who === shownFor && shownVerbs.length) ? shownVerbs : capVerbs(verbsFor(who));
+    const verbs = (!fresh && who === shownFor && shownVerbs.length) ? shownVerbs : capVerbs(verbsFor(who), who);
     if (!(idx >= 0) || idx >= verbs.length) return;
     cooldown = 0.35;
     const v = verbs[idx];
@@ -828,11 +844,13 @@
   // indexes into the list CBZ.prisonVerbsFor(current) returns right now
   CBZ.doInteract = function (idx) { doAction(idx, true); };
   CBZ.prisonInteractTarget = function () { return current; };
-  CBZ.prisonVerbsFor = function (a) { return a ? capVerbs(verbsFor(a)) : []; };
+  CBZ.prisonVerbsFor = function (a) { return a ? capVerbs(verbsFor(a), a) : []; };
   // systems/touch.js: a tap on a person selects him (null: tap elsewhere)
   CBZ.prisonPeople = {
     select: function (a) {
       if (a && !reach(a)) a = null;
+      // a tap off him puts away the man whose verbs are up
+      if (!a && current) { waved = current; faceT = 0; }
       selected = a || null;
       return !!selected;
     },

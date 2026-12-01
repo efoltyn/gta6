@@ -183,8 +183,8 @@
          off, and the animation is `punchKind:"stab"` (entities/character.js) —
          a chambered piston, not a swing;
        · it OPENS people: `melee:"blade"` makes wounds.js draw the slit instead
-         of the bruise, and a blade kill hands gore.js the "stabbed" cause that
-         throws its arterial arcs. Both of those have been in this engine for
+         of the bruise, and vitals.wound opens a bleed that gore.js bleeds
+         (and spurts, if it found an artery). Both of those have been in this engine for
          months with nothing in the prison able to reach them;
        · you cannot forearm-block a point the way you can block a fist, so the
          block roll drops from 0.16 to 0.06;
@@ -237,7 +237,7 @@
     // already on top of him: every press is the next blow on him
     const onHim = CBZ.player._gnpOn && floored(CBZ.player._gnpOn) && !CBZ.player._gnpOn.escaped ? CBZ.player._gnpOn : null;
     const low = onHim || (actor ? (floored(actor) && actor.group && !actor.escaped ? actor : null) : floorTarget());
-    if (low) return groundBlow(low, !!(opts && opts.blade) && shankOn());
+    if (low) return groundBlow(low, !!(opts && opts.blade) && shankOn(), opts && opts.floorKick);
     const hasTarget = punchable(actor);
     if (actor && !hasTarget) return { ok: false, msg: "" };
     // Fists never stop working. Tired means WEAKER, not blocked — the damage
@@ -269,9 +269,9 @@
       : blade ? "stab" : (heavy ? (close ? "headbutt" : "hook") : (next % 2 ? "jab" : "cross"));
     // no man named: square up to where you are looking; the swing finds
     // whoever is actually there
-    if (!hasTarget && CBZ.playerChar && CBZ.lerpAngle) {
-      CBZ.playerChar.group.rotation.y = CBZ.lerpAngle(CBZ.playerChar.group.rotation.y, cameraFacingYaw(), 0.85);
-    }
+    // (he TURNS there over the wind-up, verbs_strike faceYaw: he used to be
+    // put 85% of the way round in the frame the button went down)
+    const lookYaw = !hasTarget && CBZ.playerChar ? cameraFacingYaw() : null;
     /* THE BAG BUFF, RETIRED. A shiv in your pocket does not make your KNUCKLES
        harder; a shiv in the bag lets you DRAW it (systems/inventory.js hands
        the weapon row over on pickup). Bare fists are an honest 11.
@@ -293,6 +293,7 @@
       kind, heavy, arm: blade ? "r" : (picked && opts.arm) || undefined, speed: cuffs ? 0.8 : undefined,
       weapon: blade ? BLADE_W : null,
       candidates: hasTarget ? null : candidates,
+      faceYaw: lookYaw,
       maxLunge,
       onLand: function (res) { landPunch(res, attack); if (butt) hurtSelf(); },
       onBlocked: function (res) { blockedPunch(res, attack); },
@@ -369,10 +370,10 @@
     const out = V ? V.blunt(actor, { zone: res.zone || "head", power: res.power, weapon: BLUNT_W[res.kind] || "fist", heavy,
       by: CBZ.player, dirX: res.dir.x, dirZ: res.dir.z, mul: attack.fresh * scale * moment,
       fromX: CBZ.player.pos.x, fromZ: CBZ.player.pos.z }) : "none";
-    /* BLOOD IS EARNED, AND IT IS NOT A DICE ROLL (owner: "blood flying if it's
-       a hard enough punch but no fake shit blood on every punch"). A HEAVY
-       blow on a man already rocked splits him, at the point the fist landed. */
-    if (heavy && V && V.daze(actor) > 0.5) res.blood = 0.45;
+    /* BLOOD IS EARNED (owner: "no fake shit blood on every punch"): whether
+       this one split his face is vitals.blunt's call (VT.lacerate), and the
+       split bleeds from then on; what flies at the blow is only what was
+       already wet on him (gore.js goreBlow, from verbs_strike's landing). */
     if (out === "ko") {
       // OUT COLD: vitals already put him on the floor for 12-30 s
       res.reaction = "none";
@@ -409,15 +410,26 @@
     }
     return _gp;
   }
-  function groundBlow(actor, blade) {
+  function groundBlow(actor, blade, floorKick) {
     const V = CBZ.verbs;
     const next = CBZ.now - lastPunch < 980 ? combo + 1 : 1;
-    const cost = blade ? 0.16 : 0.26;
+    const cost = blade ? 0.16 : floorKick === "stomp" ? 0.32 : 0.26;
     const stam = Math.max(0, stamina - cost);
     const fresh = blade ? (0.66 + 0.34 * stam) : (0.35 + 0.65 * stam);
+    // STANDING OVER HIM, the stick pulled back: the boot (V.groundKick: a
+    // soccer kick on the tap, the stomp on the power release). Anything
+    // else, or once you are on him, is the mount below.
+    let S = null;
+    if (floorKick && !blade && V.groundKick && !(V.mountOf && V.mountOf(playerActor()))) {
+      S = V.groundKick(playerActor(), actor, {
+        kind: floorKick, heavy: floorKick === "stomp",
+        onLand: function (res) { landOnFloor(actor, false, fresh * (floorKick === "stomp" ? 1.5 : 1.15), res); },
+        onWhiff: whiffPunch,
+      });
+    }
     // a man down is MOUNTED and pounded (verbs_strike V.groundStrike); a body
     // the mount cannot take (no rig) still gets the boot or the blade
-    let S = V.groundStrike ? V.groundStrike(playerActor(), actor, {
+    if (!S) S = V.groundStrike ? V.groundStrike(playerActor(), actor, {
       weapon: blade ? BLADE_W : null,
       onLand: function (res) { landOnFloor(actor, blade, fresh, res); },
     }) : null;
@@ -449,19 +461,19 @@
     if (blade) {
       stabHits++; bladeWounds++;
       if (CBZ.bodyWound) { try { CBZ.bodyWound(actor, pt, { melee: "blade", cal: 0.7, fromX: P.x, fromZ: P.z }); } catch (e) { /* wounds off */ } }
-      if (CBZ.goreImpact) CBZ.goreImpact(pt.x, pt.y, pt.z, { amount: 0.7, blade: true, dir: { x: dx, y: -0.4, z: dz } });
+      // (the mount's own landing throws the blood; the plain boot-or-blade path has no landing of its own)
+      if (!res && CBZ.goreBlow) CBZ.goreBlow(actor, playerActor(), pt, { dir: { x: dx, z: dz }, dy: -0.4, force: 0.7, blade: true });
       const W = V ? V.wound(actor, { kind: "stab", point: pt, by: CBZ.player, dirX: dx, dirZ: dz, fromX: P.x, fromZ: P.z, critical: !wasDead }) : null;
       if (!wasDead && (actor.dead || (W && W.outcome === "dead"))) finishFx(actor, guardish, true);
       return;
     }
     if (wasDead) return;                                      // a boot into a corpse moves nothing but the air
     // from the mount: a fist, an elbow or a hammerfist into a head with the
-    // floor behind it; a hard one splits him (and the blood goes on the floor)
+    // floor behind it; a hard one can split him (vitals), and it bleeds there
     const heavyG = !!(res && (res.kind === "gnpElbow" || res.kind === "hammer"));
     const out = V ? V.blunt(actor, { zone: "head", power: (res ? res.power * (res.dmgMul || 1) : 0.7) * fresh,
       weapon: res ? (res.kind === "gnpElbow" ? "elbow" : "fist") : "kick", heavy: res ? heavyG : true, by: CBZ.player,
       dirX: dx, dirZ: dz, fromX: P.x, fromZ: P.z }) : "none";
-    if (res && heavyG && V && V.daze && V.daze(actor) > 0.4) res.blood = 0.4;
     if (out === "dead" || actor.dead) finishFx(actor, guardish, false);
   }
   // his forearms took it: a chip through the guard, and you eat the rebound
@@ -513,7 +525,6 @@
   // the beat: hitstop, a breath of slow motion, the ledger.
   function execute(actor, guardish, blade, res) {
     res.reaction = "dead";                           // prisoncorpse / aiKill own the body now
-    if (!blade) res.blood = 1.1;
     finishFx(actor, guardish, blade);
   }
   function finishFx(actor, guardish, blade) {
@@ -667,7 +678,7 @@
           if (S) { stamina = Math.max(0, stamina - 0.3); CBZ.game._lawSwingT = CBZ.game.elapsed || 0; theLaw(t, false, t.kind === "guard" || t.kind === "warden"); }
           return !!S;
         }
-        return punch(null, spec.verb === "ground" ? null : spec).ok;
+        return punch(null, spec.verb === "ground" ? (spec.kind === "stomp" || spec.kind === "soccer" ? { floorKick: spec.kind } : null) : spec).ok;
       },
       guard(on) { CBZ.player._blocking = on ? 1 : 0; if (CBZ.playerChar) CBZ.playerChar.fightStance = !!on; },
       // walked in cuffs: the back of the head into the screw holding you

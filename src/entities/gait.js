@@ -138,7 +138,10 @@
     const crouch = clamp01(o.crouch || 0), aim = clamp01(o.aim || 0);
     const lat = clamp01(o.lat || 0), back = clamp01(o.back || 0);
     // a crouch, a raised rifle, sideways and backward all RUN later
-    const tr = 2.1 + 0.5 * crouch + 0.6 * aim + 0.5 * lat + 0.6 * back;
+    // (...except backward: a backward WALK runs out of leg early, the front
+    // foot can only leave off its heel, so a quick backpedal is a short
+    // bounding step sooner than a forward walk would break into a run)
+    const tr = 2.1 + 0.5 * crouch + 0.6 * aim + 0.5 * lat - 0.4 * back;
     const wRun = sstep(tr, tr + 0.6, vr);
     // natural cadence (steps/s on the reference leg)
     const vw = Math.min(vr, 2.6);
@@ -154,14 +157,24 @@
     // what THIS leg can sweep under the hip while planted (contact to
     // contact). Sideways the hip abducts/adducts, which reaches far less far
     // than it swings fore and aft: a side-step is a short step.
-    const sMax = L * (lerp(1.02 + 0.20 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.12 - 0.08 * crouch, wRun)) * (1 - 0.72 * lat);
+    /* (2026-11-24) THE WALK PLUNGED. The cap was 1.22 leg lengths at the
+       jail's 2 m/s walk: a foot 43 cm ahead of the hip at heel strike and
+       60 cm behind it at toe-off, on a leg that is 80 cm hip to ankle. A
+       straight leg only spans that with the hip 17 cm lower, so every step
+       dropped the body into a 60 degree knee bend on the front leg and
+       popped it back up (11 cm at an inmate's 1.4 m/s). A brisk walk on
+       this leg sweeps about 1.1 of it, gives up double support before it
+       gives up cadence (the walk that is nearly a run), and the trailing
+       foot rolls up onto its toe to make the reach (ankleFrom, post). */
+    const sMax = L * (lerp(1.02 + 0.09 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.00 - 0.08 * crouch, wRun)) * (1 - 0.60 * lat) * (1 - 0.30 * back);
     let fc = steps / 2;
     if (v > 1e-3) {
       let sweep = duty * Math.abs(v) / fc;
       if (sweep > sMax) {
         // a run gives up ground time first (more flight), a walk can't (it
         // would stop being a walk): it steps quicker
-        const dMin = wRun > 0.5 ? 0.20 : duty;
+        // (a fast walk's double support shrinks to a few percent before the step quickens)
+        const dMin = wRun > 0.5 ? 0.20 : Math.min(duty, 0.56);
         duty = Math.max(dMin, sMax * fc / Math.abs(v));
         sweep = duty * Math.abs(v) / fc;
         if (sweep > sMax) { fc = duty * Math.abs(v) / sMax; sweep = sMax; }
@@ -169,6 +182,24 @@
       out.sweep = sweep;
     } else out.sweep = 0;
     out.wRun = wRun; out.duty = duty; out.fc = fc; out.steps = fc * 2;
+    /* THE RUN IS A BOUNCE, AND ITS SIZE IS NOT A STYLE. The hips used to ride
+       a cosine with stance and flight given equal halves: highest a moment
+       before the foot came down, so the foot was reached for with a locked
+       leg (the hips dropping 4-6 cm onto it at the instant of landing), and
+       HIGHER at mid-stance than at touchdown. A runner is a mass on a
+       spring: in the air he is a projectile (the rise is g t^2 / 8 for the
+       time he is off the ground), he lands at the height he left at with
+       the knee already bent, sinks to mid-stance and is thrown back up; the
+       sink that matches the flight (same vertical speed at the two ends of
+       the stance) is g t_flight t_stance / 2 pi. Both come out of the
+       cadence and ground time above: ~4 cm of sink at a 3 m/s jog with 1 cm
+       of flight, ~3 cm with 3 cm of flight at a sprint. */
+    {
+      const tSt = duty / fc, tFl = Math.max(0, 0.5 - duty) / fc;
+      const q = wRun * (1 - 0.6 * aim) * (1 - 0.4 * crouch);
+      out.runF = q * 9.81 * tFl * tFl / 8;
+      out.runA = q * 9.81 * tFl * tSt / TAU;
+    }
     out.step = v > 1e-3 ? Math.abs(v) / (fc * 2) : 0;
     const sprint = sstep(4.5, 7.0, vr);
     // swing clearance at the ankle: crisp athletic knee-drive & heel recovery
@@ -178,12 +209,30 @@
     // Keep the running hips tall and springy (~20-28 deg stance knee bend)
     // instead of dropping 6+ cm into a 56-degree Groucho squat.
     out.bobW = 0;
-    out.bobR = (0.014 + 0.0022 * vr) * wRun * (1 - 0.6 * aim);
-    out.soft = lerp(0.004 + 0.003 * clamp01(vr / 1.6), 0.014 + 0.002 * Math.min(vr, 8), wRun);
+    out.bobR = 0;                                    // (the run's bounce is runA / runF above)
+    /* how far under standing height a runner's hips are AT FOOT STRIKE: far
+       enough that the leg meets the ground bent (15 degrees at a jog, 23 at
+       a sprint) with the foot where it lands (share: the part of the stance
+       sweep that is ahead of the hip at touchdown). Solved on this leg
+       (thigh 0.456, shin 0.464, ankle 0.09 of the hip height). */
+    const share = lerp(0.36, 0.33, wRun);
+    const kTD = 0.26 + 0.14 * sprint;
+    const xf = Math.max(0, share * out.sweep - 0.02 * L);
+    const dk2 = (0.2076 + 0.2158 + 2 * 0.4556 * 0.4645 * Math.cos(kTD)) * L * L;
+    const hTD = clamp(L - (Math.sqrt(Math.max(0.05 * L * L, dk2 - xf * xf)) + 0.09 * L), 0.02 * L, 0.075 * L);
+    out.runA = Math.min(out.runA, Math.max(0, 0.092 * L - hTD));   // (mid-stance knee stays under ~50 degrees)
+    out.share = share;
+    out.soft = lerp(0.005 + 0.004 * clamp01(vr / 1.6), hTD, wRun);
     // the foot's rockers (+ toes down): heel strike / midfoot / forefoot
     const a = clamp01(vr / 1.4);
     out.psiTD = lerp(-0.24 * a, lerp(-0.10, 0.12, sprint), wRun) * (1 - 0.5 * crouch);
-    out.psiLO = lerp(0.50 * a + 0.05, 0.80, wRun);
+    // (toe-off: the foot is pitched ~50 degrees at a walk, heel well up; it was 31)
+    out.psiLO = lerp(0.16 + 0.74 * a, 0.80, wRun);
+    // going BACKWARD the toe lands first (heel up ~17 degrees) and the foot
+    // leaves flat off its heel, toes barely up: not the forward roll mirrored
+    // (that pitched the toes up 50 degrees on a foot out in front)
+    out.psiTDb = 0.30 * a * (1 - 0.5 * crouch);
+    out.psiLOb = -0.14 * a;
     out.heelRise = lerp(0.52, 0.30, wRun);            // stance share where a free heel would rise
     out.vr = vr; out.k = k;
     return out;
@@ -209,6 +258,7 @@
       foot, T, S, ha, D,
       hb: 0.27 * D,                 // heel contact behind the ankle (footwear: ankle at -0.20 D, heel at -0.50 D, rounded)
       bf: 0.40 * D,                 // the ball ahead of it
+      tf: 0.60 * D,                 // the front edge of the sole the shoe rolls up onto (it is rigid: no toe joint)
       W: dims.W || 0.3,
       hipX: Math.abs(ll.userData._rootX != null ? ll.userData._rootX : ll.position.x) || (P.hipX || 0.23),
       hipY, s,
@@ -223,7 +273,8 @@
   function footRec() {
     return { sw: false, u: 0, ur: 3, dur: 0.3, x: 0, y: 0, z: 0, yaw: 0,
       ax: 0, ay: 0, az: 0, sx: 0, sy: 0, sz: 0, syaw: 0, spsi: 0, tx: 0, ty: 0, tz: 0, tyaw: 0,
-      tyOk: false, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null };
+      tyOk: false, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
+      cx: 0, cz: 0, cyaw: 0 };                       // this frame's contact (a planted foot turned on its ball)
   }
   function state(ch) {
     let G = ch._gv;
@@ -381,17 +432,22 @@
   function body(ch, out) {
     out = out || {};
     const G = ch._gv, g = geo(ch);
-    out.bob = 0; out.lean = 0; out.roll = 0; out.yaw = 0; out.aim = 0; out.c = 0;
+    out.bob = 0; out.lean = 0; out.roll = 0; out.yaw = 0; out.aim = 0; out.c = 0; out.run = 0;
     if (!G || !g) return out;
     const M = G.M, c = frac((ch.phase || 0) / TAU);
     out.c = c;
     const s = g.s;
+    out.run = M.wRun;
     if (G.moving) {
-      // mid-stance of each leg: a walking body vaults over it (highest), a
-      // running one sinks into it (lowest)
-      const cms = TD[1] + M.duty * 0.5;
-      const w = Math.cos(4 * PI * (c - cms));
-      out.bob = (M.bobW * w - M.bobR * w - M.soft) / s;
+      // a walk's dip is the planted legs' geometry (post); a run sinks into
+      // each stance and flies between them (mix: runA / runF)
+      let y = -M.soft;
+      if (M.wRun > 0 && M.duty < 0.5) {
+        const x = frac((c - TD[1]) * 2), d2 = 2 * M.duty;     // through the half cycle that starts at a touchdown
+        if (x < d2) y -= M.runA * Math.sin(PI * x / d2);
+        else { const u = (x - d2) / (1 - d2); y += M.runF * 4 * u * (1 - u); }
+      }
+      out.bob = y / s;
     }
     // a raised rifle walks soft: the hips ride lower, the knees take the bumps
     out.bob -= 0.025 * G.aimK * (G.moving ? 1 : 0.5) / s;
@@ -412,7 +468,11 @@
   /* ---- FOOT GEOMETRY ---------------------------------------------------------
      The ankle from a contact. (px, py, pz): the sole point under the ankle when
      the foot lies flat; yaw: the foot's heading; psi: its pitch (+ toes down).
-     Toes up rolls about the heel, toes down about the ball. World metres. */
+     Toes up rolls about the heel, toes down about the FRONT EDGE of the
+     sole (g.tf). The shoe is one rigid piece: pitched about the ball, as it
+     was, the 7 cm of sole ahead of the ball went 4 cm under the floor at
+     toe-off, and the pivot being that far back cost the trailing leg 5 cm
+     of reach, which the hips paid for. World metres. */
   const _ank = { x: 0, y: 0, z: 0 };
   function ankleFrom(g, px, py, pz, yaw, psi, out) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -420,7 +480,7 @@
     const c = Math.cos(psi), sn = Math.sin(psi);
     let up, fw, ox;
     if (psi < 0) { const hb = g.hb * s; ox = -hb; up = ha * c - hb * sn; fw = ha * sn + hb * c; }
-    else { const bf = g.bf * s; ox = bf; up = ha * c + bf * sn; fw = ha * sn - bf * c; }
+    else { const tf = g.tf * s; ox = tf; up = ha * c + tf * sn; fw = ha * sn - tf * c; }
     out.x = px + fx * (ox + fw); out.z = pz + fz * (ox + fw); out.y = py + up;
     return out;
   }
@@ -486,18 +546,60 @@
   }
   const _p = { x: 0, y: 0, z: 0 }, _q = { x: 0, y: 0, z: 0 };
 
+  /* ---- WHERE A STANDING FOOT BELONGS (body frame, metres) --------------------
+     Under the hip, a touch of toe-out. In a FIGHTING STANCE (ch._gSt, written
+     by entities/meleeposes.js: the sign of the lead side, 0 = none) the lead
+     foot is a foot's length forward and the rear one back and out, turned
+     out, heel light. They are the same spots meleeposes holds the feet at
+     when it solves the legs itself (a kick, a footwork step), so handing the
+     legs between the two moves nothing. Because they are ordinary rest
+     spots, squaring up, standing down and turning to face a man are all
+     taken in steps by the rest logic in post, never slid. */
+  const _rs = { lat: 0, fore: 0, toe: 0 };
+  const _bs = { x: 0, z: 0 };
+  function restSpot(ch, G, g, i) {
+    const st = G.moving ? 0 : (ch._gSt || 0);
+    if (st) {
+      const lead = SIDE[i] === st;
+      _rs.lat = SIDE[i] * (g.hipX + (lead ? 0.03 : 0.10)) * g.s;
+      _rs.fore = (lead ? 0.30 : -0.30) * g.s;
+      _rs.toe = SIDE[i] * (lead ? 0.12 : 0.50);
+    } else {
+      _rs.lat = SIDE[i] * neutralLat(ch, G, g); _rs.fore = 0; _rs.toe = SIDE[i] * TOE_OUT;
+    }
+    return _rs;
+  }
+
   function plantInit(ch, G, g) {
     const grp = ch.group, yaw = grp.rotation.y + (G.hy || 0);
     const c = Math.cos(yaw), s = Math.sin(yaw);
-    const lat = neutralLat(ch, G, g);
+    // meleeposes was solving the legs: its feet (group frame, rig units;
+    // [+X leg x, z, -X leg x, z]) are where they are planted, not the rest spots
+    const mf = ch._mOwn && ch._mFt ? ch._mFt : null;
+    /* STANDING UP OFF THE FLOOR (entities/meleeposes.js sets ch._gFeetNow for
+       the last beat of a get-up): the feet are planted where the get-up has
+       them, one forward and one back, read off the drawn legs. They used to
+       be planted side by side under him while the keyed pose faded out, so
+       both feet slid ~15 cm together along the floor as he straightened. Now
+       he stands up over the feet he rose on and steps them in. */
+    const drawn = ch._gFeetNow && W.THREE && ch.parts.ll.userData.foot && ch.parts.rl.userData.foot;
+    if (drawn) grp.updateMatrixWorld(true);
     for (let i = 0; i < 2; i++) {
-      const F = G.feet[i], lx = SIDE[i] * lat;
-      F.x = grp.position.x + G.ox + lx * c;
-      F.z = grp.position.z + G.oz - lx * s;
+      const F = G.feet[i], R = restSpot(ch, G, g, i);
+      const lat = mf ? mf[i ? 0 : 2] * g.s : R.lat, fore = mf ? mf[i ? 1 : 3] * g.s : R.fore;
+      F.x = grp.position.x + G.ox + lat * c + fore * s;
+      F.z = grp.position.z + G.oz - lat * s + fore * c;
+      if (drawn) {
+        const e = (i ? ch.parts.rl : ch.parts.ll).userData.foot.matrixWorld.elements;
+        // (only a foot that is near the body and near the floor: a pose that
+        // has it somewhere else is not a foot to stand on)
+        if (Math.hypot(e[12] - grp.position.x, e[14] - grp.position.z) < 0.7 * g.Lw && e[13] - grp.position.y < 0.35 * g.Lw) { F.x = e[12]; F.z = e[14]; }
+      }
+      if (CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, F.x, grp.position.y, F.z, yaw + R.toe, _bs)) { F.x = _bs.x; F.z = _bs.z; }
       const gy = groundY(F.x, F.z, grp.position.y + 0.6);
       F.y = gy != null && Math.abs(gy - grp.position.y) < 0.6 ? gy : grp.position.y;
-      F.yaw = yaw + (G.hy || 0) + SIDE[i] * TOE_OUT;    // a touch of toe-out
-      F.sw = false; F.u = 0; F.psi = 0; F.idle = false;
+      F.yaw = yaw + (G.hy || 0) + R.toe;                // a touch of toe-out
+      F.sw = false; F.u = 0; F.psi = 0; F.idle = false; F.over = false;
       ankleFrom(g, F.x, F.y, F.z, F.yaw, 0, _ank);
       F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
     }
@@ -507,7 +609,7 @@
   function liftFoot(F, dur, psi) {
     F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur);
     F.sx = F.ax; F.sy = F.ay; F.sz = F.az; F.syaw = F.yaw; F.spsi = psi;
-    F.tyOk = false; F.gy = null;
+    F.tyOk = false; F.gy = null; F.over = false; F.bp = false; F.top = null;
   }
 
   // the landing: contact under the predicted hip, half a stance ahead of it
@@ -516,14 +618,23 @@
     const yaw0 = grp.rotation.y;
     const yawP = yaw0 + clamp(G.yawRate, -4, 4) * Math.min(tRem, 0.5) + (G.hy || 0);
     const c = Math.cos(yawP), s = Math.sin(yawP);
-    const lat = neutralLat(ch, G, g) * SIDE[i];
+    // a foot stepping at rest goes to its rest spot (a stance's is fore or aft)
+    const R = restSpot(ch, G, g, i);
+    const lat = R.lat, fore = R.fore, toe = R.toe;
     let ahead = 0, vx = 0, vz = 0;
     if (G.moving && !F.idle) {
       const tSt = M.duty / M.fc;                        // the stance this foot is about to start
       vx = G.vx; vz = G.vz;
-      // shift the landing slightly closer under the CoM so the trailing leg
-      // gets real rear hip extension and athletic push-off during a run
-      ahead = lerp(0.40, 0.43, M.wRun) * tSt;
+      // a little short of half: the trailing foot reaches further (it rolls
+      // up onto its ball) than a stiff-ankled heel strike can in front
+      // (0.42 put a walking heel 43 cm out in front of the hip, further than
+      // the straight front leg reaches without the hips coming down for it)
+      // (...and a run's symmetric 0.5 put a sprinter's foot 43 cm out in
+      // front of him, braking on a locked leg: a runner lands a third of the
+      // sweep ahead of his hips and leaves the rest behind. Backward the
+      // toe-first landing reaches well and the foot in front does not, so
+      // more of the sweep is behind the hips at the start.)
+      ahead = lerp(M.share || 0.36, 0.56, G.back) * tSt;
     }
     // the predicted root, plus the Raibert lead along the velocity
     let rx = grp.position.x + G.ox + G.vx * (G.moving ? tRem : 0) + vx * ahead;
@@ -533,7 +644,7 @@
       const lr = (vx * c - vz * s) * ahead;               // lateral share of the lead
       rx -= lr * 0.35 * c; rz += lr * 0.35 * s;
     }
-    let tx = rx + lat * c, tz = rz - lat * s;
+    let tx = rx + lat * c + fore * s, tz = rz - lat * s + fore * c;
     // NO CROSSOVER: the swing foot lands on its own side of the planted one
     const O = G.feet[1 - i];
     const minSep = Math.max(0.06, g.W * g.s * 0.55);
@@ -541,8 +652,14 @@
     let tlx = (tx - (grp.position.x + G.ox)) * c - (tz - (grp.position.z + G.oz)) * s;
     if (SIDE[i] > 0 && tlx < olx + minSep) { const d = olx + minSep - tlx; tx += d * c; tz -= d * s; tlx += d; }
     if (SIDE[i] < 0 && tlx > olx - minSep) { const d = tlx - (olx - minSep); tx -= d * c; tz += d * s; tlx -= d; }
+    /* NOT IN A MAN. The landing is tested against the drawn parts of whoever
+       is near (systems/humancontact.js CBZ.bodyParts: a lying man's arm, a
+       standing man's foot) and moved to the nearest floor where the sole is
+       in nobody; the stride comes out shorter, longer or wider by that. */
+    const BP = CBZ.bodyParts;
+    if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
     F.tx = tx; F.tz = tz;
-    F.tyaw = yawP + SIDE[i] * TOE_OUT;
+    F.tyaw = yawP + toe;
     // the ground there: asked once the foot is on its way down (one query a step)
     if (!F.tyOk && F.u > 0.45) {
       const gy = groundY(tx, tz, grp.position.y + 0.6);
@@ -555,7 +672,13 @@
 
   /* the stance foot's pitch at stance progress sp (0 touchdown .. 1 toe-off),
      forward travel; mirrored for a body going backward */
+  function tdPsi(M, dirK) { return dirK >= 0 ? M.psiTD * dirK : -M.psiTDb * dirK; }
   function stancePsi(M, sp, dir) {
+    if (dir < 0) {
+      if (sp < 0.22) return M.psiTDb * (1 - ease(sp / 0.22));
+      if (sp < 0.70) return 0;
+      return M.psiLOb * Math.pow((sp - 0.70) / 0.30, 1.5);
+    }
     let p;
     if (sp < 0.14) p = M.psiTD * (1 - ease(sp / 0.14));
     else if (sp < M.heelRise) p = 0;
@@ -565,7 +688,7 @@
   function swingPsi(M, F, u, dir) {
     const mid = -0.10 * dir;
     if (u < 0.4) return lerp(F.spsi, mid, ease(u / 0.4));
-    return lerp(mid, M.psiTD * dir * (F.idle ? 0 : 1), ease((u - 0.4) / 0.6));
+    return lerp(mid, F.idle ? 0 : tdPsi(M, dir), ease((u - 0.4) / 0.6));
   }
 
   /* ---- POST: plant, swing, solve --------------------------------------------
@@ -575,6 +698,26 @@
      claims them (a fight stance's own foot IK, a fall, a kick). */
   const _t = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
   const _hip = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }];
+  // how far the hips must come down for foot i's ankle to be in the straight
+  // leg's reach (model units; <= 0: it reaches). _nz: the ankle's fore/aft
+  // from its hip (model frame, - = behind)
+  let _nz = 0, _nyaw = 0;
+  function needOf(ch, G, g, i, F) {
+    toModel(ch, G, F.ax, F.ay, F.az, _p);
+    const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
+    const R = g.dmax * g.dmax - tx * tx - tz * tz;
+    // (along the FOOT's heading: rolling up on the toe only brings the ankle
+    // toward a hip that is ahead of the foot the way the foot points)
+    const fa = (F.sw ? F.yaw : F.cyaw) - _nyaw;
+    _nz = tx * Math.sin(fa) + tz * Math.cos(fa);
+    return R > 0 ? -ty - Math.sqrt(R) : -ty - 0.05;
+  }
+  // pitch a planted foot about this frame's contact and re-place its ankle
+  function rollTo(g, F, psi) {
+    F.psi = psi;
+    ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, psi, _ank);
+    F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
+  }
   function post(ch, dt) {
     const G = ch && ch._gv, g = ch && geo(ch);
     if (!G || !g || !ch.group || !ch.model || !ch.body) return;
@@ -585,10 +728,12 @@
     if (want) {
       if (Math.abs(grp.rotation.x) + Math.abs(grp.rotation.z) > 0.25 || Math.abs(grp.scale.y - 1) > 0.02) want = 0;
       else if (Math.abs(mdl.rotation.x) + Math.abs(mdl.rotation.z) > 0.05) want = 0;
-      else if (ch.koT > 0 || ch.koPose || (MP && MP.fallActive && MP.fallActive(ch))) want = 0;
-      else if (ch.kickT > 0 || (ch.footStep && ch.footStep.on)) want = 0;
+      // (ch._gFeetNow: the last beat of a get-up, see plantInit)
+      else if (ch.koT > 0 || ch.koPose || (MP && MP.fallActive && MP.fallActive(ch) && !ch._gFeetNow)) want = 0;
+      else if (ch.kickT > 0 || (ch.footStep && ch.footStep.on) || (ch._mStep && ch._mStep.on)) want = 0;
       else if (ch._sKeepLegs) want = 0;                // a soldier move that keys its own legs (a dive, a crawl)
-      else want = 1 - clamp01(ch._mK || 0);             // the fight stance solves its own feet
+      else if (ch._mountK > 0) want = 0;               // kneeling astride a man (meleeposes' mount)
+      // (a fight stance's feet are planted here like any others: restSpot)
       /* DISTANCE LOD. The solve costs ~10 us a body; past ~60 m a planted
          foot's centimetres are under a pixel, so a far body walks the cheap
          sine legs at the same cadence (blended, with hysteresis: no pop). */
@@ -604,13 +749,18 @@
     if (want === 0 && G.w < 0.02) G.w = 0;
     const W0 = G.w;
     if (W0 <= 0) {
-      G.init = false; ch._gFootW = 0;
+      G.init = false; ch._gFootW = 0; ch._gFeetNow = false;
       for (const k of LEGS) {
         const leg = ch.parts[k];
         if (leg && leg.rotation.order !== "XYZ") { leg.rotation.y = 0; leg.rotation.order = "XYZ"; }
       }
       return;
     }
+    // meleeposes had the legs (a kick, a footwork step, the mount): the old
+    // plants are void, the feet are taken back where it leaves them
+    const mel = ch.kickT > 0 || (ch.footStep && ch.footStep.on) || ch._mountK > 0 || (ch._mStep && ch._mStep.on);
+    if (mel) G.adopt = true;
+    else if (G.adopt) { G.adopt = false; G.init = false; }
     if (!G.init) plantInit(ch, G, g);
     const M = G.M, yaw = grp.rotation.y;
     const c = frac((ch.phase || 0) / TAU);
@@ -662,7 +812,8 @@
           const leg = i ? ch.parts.rl : ch.parts.ll;
           const knee = leg.userData.low ? leg.userData.low.rotation.x : 0;
           const other = G.feet[1 - i];
-          if ((F.psi > 1.12 || knee > 1.95) && (!other.sw || other.u > 0.82 || M.wRun > 0.5)) {
+          // (F.over: up on its toe and the leg still cannot reach it, see REACH below)
+          if ((F.psi > 1.12 || knee > 1.95 || F.over) && (!other.sw || other.u > 0.82 || M.wRun > 0.5)) {
             liftFoot(F, (1 - cl) / M.fc, F.psi);
             F.idle = false; F.cl0 = cl; F.u = 0;
           }
@@ -679,22 +830,25 @@
     if (!moving) {
       G.restT += dt;
       swinging = (G.feet[0].sw ? 1 : 0) + (G.feet[1].sw ? 1 : 0);
-      if (!swinging && G.restT > 0.07) {
-        const lat = neutralLat(ch, G, g);
+      // (a man squared up moves his feet quicker than one standing about)
+      const stance = !!ch._gSt;
+      if (!swinging && G.restT > (stance ? 0.03 : 0.07)) {
         const yH = yaw + (G.hy || 0);
         const cy = Math.cos(yH), sy = Math.sin(yH);
         let worst = -1, ws = 1;
         for (let i = 0; i < 2; i++) {
-          const F = G.feet[i];
-          const nx = grp.position.x + G.ox + SIDE[i] * lat * cy, nz = grp.position.z + G.oz - SIDE[i] * lat * sy;
+          const F = G.feet[i], R = restSpot(ch, G, g, i);
+          let nx = grp.position.x + G.ox + R.lat * cy + R.fore * sy, nz = grp.position.z + G.oz - R.lat * sy + R.fore * cy;
+          // (where it would be put down: beside a body that lies on its rest spot, not stepping at it for ever)
+          if (CBZ.bodyParts && CBZ.bodyParts.near(ch) && CBZ.bodyParts.footSpot(ch, nx, grp.position.y, nz, yH + R.toe, _bs)) { nx = _bs.x; nz = _bs.z; }
           const off = Math.hypot(F.x - nx, F.z - nz) / (0.085 * g.Lw / 0.665);
-          const tw = Math.abs(wrap(F.yaw - (yH + SIDE[i] * TOE_OUT))) / 0.40;
+          const tw = Math.abs(wrap(F.yaw - (yH + R.toe))) / 0.40;
           const sc = Math.max(off, tw);
           if (sc > ws) { ws = sc; worst = i; }
         }
         if (worst >= 0) {
           const F = G.feet[worst];
-          liftFoot(F, 0.30 * Math.sqrt(g.Lw / 0.665), 0);
+          liftFoot(F, (stance ? 0.22 : 0.30) * Math.sqrt(g.Lw / 0.665), 0);
           F.idle = true; F.ur = 1 / F.dur;
           G.restT = 0;
         }
@@ -708,7 +862,7 @@
       if (F.sw) {
         const tRem = F.idle ? (1 - F.u) * F.dur : (1 - F.u) * (1 - (F.cl0 != null ? F.cl0 : M.duty)) / Math.max(0.2, M.fc);
         swingTarget(ch, G, g, i, F, tRem);
-        const psiT = F.idle ? 0 : M.psiTD * dir * alongK;
+        const psiT = F.idle ? 0 : tdPsi(M, dir * alongK);
         ankleFrom(g, F.tx, F.ty, F.tz, F.tyaw, psiT, _ank);
         // a run's foot stays back early in the swing (the heel folds up
         // behind) and whips through late; a walk carries it evenly
@@ -717,7 +871,30 @@
         F.ax = lerp(F.sx, _ank.x, e); F.az = lerp(F.sz, _ank.z, e);
         const pk = F.idle ? 0.5 : M.liftPeak;
         const arc = Math.sin(PI * Math.pow(clamp01(F.u), Math.log(0.5) / Math.log(pk)));
-        F.ay = lerp(F.sy, _ank.y, ease(F.u)) + (F.idle ? 0.045 * g.Lw / 0.665 : lift) * arc;
+        /* A STEP UP IS TAKEN EARLY, A STEP DOWN LATE. Height went with
+           distance on one ease: half way across to a tread 18 cm up the
+           ankle was only half way up, toes through the riser; half way to a
+           tread below it was already half way down, heel through the
+           nosing. The foot is up to the height of a higher landing by ~60%
+           of the swing, and holds the height it left until ~40% before it
+           starts down to a lower one. On the flat the two are the same. */
+        /* ...AND OVER WHOEVER IS LYING IN THE WAY: the top of any body
+           under the foot's path (looked up once a swing, a little after it
+           leaves) is cleared by the sole, a step over him, not through. */
+        if (F.top == null && F.u > 0.08) {
+          F.top = 0;
+          const BPs = CBZ.bodyParts;
+          if (BPs && BPs.near(ch)) {
+            for (let q = 1; q <= 3; q++) {
+              const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25)) - grp.position.y;
+              if (tp > F.top) F.top = tp;
+            }
+          }
+        }
+        const over = F.top > 0.02 ? Math.min(F.top + 0.05, 0.55 * g.Lw) : 0;
+        const dyv = _ank.y - F.sy, kv = clamp01((Math.abs(dyv) - 0.03) / 0.06);
+        const ev = lerp(ease(F.u), dyv > 0 ? ease(clamp01(F.u * 1.6)) : ease(clamp01((F.u - 0.375) * 1.6)), kv);
+        F.ay = lerp(F.sy, _ank.y, ev) + Math.max(F.idle ? 0.045 * g.Lw / 0.665 : lift, over) * arc;
         F.yaw = F.syaw + wrap(F.tyaw - F.syaw) * e;
         F.psi = swingPsi(M, F, F.u, dir * alongK);
         F.psiW = F.idle ? 0.6 : 1;
@@ -732,32 +909,92 @@
           const bx = F.x + Math.sin(F.yaw) * bf, bz = F.z + Math.cos(F.yaw) * bf;
           F.x = bx - Math.sin(ny) * bf; F.z = bz - Math.cos(ny) * bf; F.yaw = ny;
         }
-        let psi = 0;
+        let psi = 0, cx = F.x, cz = F.z, cyaw = F.yaw;
         if (moving && !F.idle) {
           const cl = frac(c - TD[i]);
           psi = stancePsi(M, clamp01(cl / dutyOf(i)), dir) * alongK;
+        } else if (ch._gSt) {
+          // a punch thrown off this foot: the heel comes up and the foot
+          // turns on its ball (meleeposes asks; the ball stays where it is)
+          psi = (i ? ch._gHeel1 : ch._gHeel0) || 0;
+          const dy = (i ? ch._gTurn1 : ch._gTurn0) || 0;
+          if (dy) {
+            const bf = g.tf * g.s;                      // (the point the raised heel pivots on: ankleFrom)
+            const bx = F.x + Math.sin(F.yaw) * bf, bz = F.z + Math.cos(F.yaw) * bf;
+            cyaw = F.yaw + dy;
+            cx = bx - Math.sin(cyaw) * bf; cz = bz - Math.cos(cyaw) * bf;
+          }
+        } else if (Math.abs(F.psi) > 0.004) {
+          // STOPPED MID-STRIDE: the heel that was up comes down, it does not
+          // snap flat the frame the body stops (the hips dropped with it)
+          psi = dt > 0 ? damp(F.psi, 0, 12, dt) : F.psi;
         }
-        F.psi = psi; F.psiW = 1;
-        ankleFrom(g, F.x, F.y, F.z, F.yaw, psi, _ank);
+        F.psi = psi; F.psiW = 1; F.cx = cx; F.cz = cz; F.cyaw = cyaw;
+        ankleFrom(g, cx, F.y, cz, cyaw, psi, _ank);
         F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
       }
     }
 
     // ---- the hips come down as far as the planted legs need ----
+    // (any travel: a side-step's and a backpedal's trailing foot comes up on
+    // its toe like a walk's, where the foot points the way the hips went)
+    const canRoll = true;
+    _nyaw = yaw;
     for (let i = 0; i < 2; i++) {
       const leg = i ? ch.parts.rl : ch.parts.ll;
       _hip[i].x = leg.position.x; _hip[i].y = leg.position.y; _hip[i].z = leg.position.z;
     }
-    let need = 0;
+    /* REACH: THE HEEL COMES UP BEFORE THE HIPS COME DOWN. A trailing foot
+       the straight leg can no longer reach used to be reached by lowering
+       the whole body to it. A person's trailing foot rolls up onto its toe
+       instead (that is what the heel rise is for) and, when even that runs
+       out, it leaves the ground. So: the feet that cannot help themselves
+       (the front foot, a foot coming in to land) say how far the hips must
+       drop; the planted trailing foot is rolled up just far enough to need
+       no more than that or a small allowance (5% of the leg: the dip a walk
+       really has at double support); if it cannot make it at full pitch it
+       is marked `over` and the clock above lifts it early. */
+    let need = 0, rollI = -1, rollN = 0;
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
       const wgt = F.sw ? sstep(0.55, 0.85, F.u) : 1;
+      F.over = false;
       if (wgt <= 0) continue;
-      toModel(ch, G, F.ax, F.ay, F.az, _p);
-      const tx = _p.x - _hip[i].x, ty = _p.y - _hip[i].y, tz = _p.z - _hip[i].z;
-      const R = g.dmax * g.dmax - tx * tx - tz * tz;
-      const dn = R > 0 ? -ty - Math.sqrt(R) : -ty - 0.05;
+      const dn = needOf(ch, G, g, i, F);
+      // (the planted foot furthest behind the hip, flat or already rolling up)
+      if (canRoll && !F.sw && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
+        if (rollI >= 0) need = Math.max(need, rollN);
+        rollI = i; rollN = dn;
+        continue;
+      }
       if (dn > 0) need = Math.max(need, dn * wgt);
+    }
+    if (rollI >= 0) {
+      const F = G.feet[rollI], leg = rollI ? ch.parts.rl : ch.parts.ll;
+      const allow = Math.max(0.05 * g.hipY, need);
+      let dn = rollN;
+      if (dn > allow) {
+        const fl = (leg.userData.foot && leg.userData.foot.userData.flex) || [-0.35, 0.7];
+        const pMax = Math.min(1.15, Math.max(fl[1], 0.30) + 0.45);
+        const p0 = F.psi;
+        if (p0 < pMax) {
+          rollTo(g, F, pMax);
+          dn = needOf(ch, G, g, rollI, F);
+          if (dn > allow) F.over = dir > 0 && dn > allow + 0.012 * g.hipY;
+          else {
+            // the least pitch that makes the reach (the need falls as the heel rises)
+            let lo = p0, hi = pMax;
+            for (let it = 0; it < 7; it++) {
+              const mid = (lo + hi) * 0.5;
+              rollTo(g, F, mid);
+              if (needOf(ch, G, g, rollI, F) > allow) lo = mid; else hi = mid;
+            }
+            rollTo(g, F, hi);
+            dn = needOf(ch, G, g, rollI, F);
+          }
+        } else F.over = dir > 0 && dn > allow + 0.012 * g.hipY;
+      }
+      if (dn > 0) need = Math.max(need, dn);
     }
     need = Math.min(need, g.hipY * 0.45);
     if (need > G.drop) G.drop = need; else G.drop = damp(G.drop, need, 16, dt);
@@ -809,7 +1046,7 @@
           const want = lo > hi ? (lo + hi) / 2 : clamp(psi, lo, hi);
           if (Math.abs(want - psi) < 1e-4) break;
           psi = want; F.psi = psi;
-          ankleFrom(g, F.x, F.y, F.z, F.yaw, psi, _ank);
+          ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, psi, _ank);
           F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
           toModel(ch, G, F.ax, F.ay, F.az, _p);
           ik(i);
@@ -839,9 +1076,10 @@
       // the ball sideways along the floor. (At partial weight the ankle solve
       // blends it, see footPitch.)
       const foot = leg.userData.foot;
-      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.yaw, F.psi);
+      if (foot && W0 >= 0.98 && THREE()) footOrient(foot, yaw, leg, low, F.sw ? F.yaw : F.cyaw, F.psi);
     }
     ch._gFootW = W0;
+    ch._gFeetNow = false;
   }
   // foot local = (shin world)^-1 * (heading, pitch); the rig's group and
   // model carry only a yaw and a scale while the gait owns the legs
@@ -862,7 +1100,8 @@
   }
   function touchdown(ch, G, g, F, i) {
     // the swing's own last target is the contact (no pop)
-    F.sw = false; F.u = 0; F.idle = false;
+    F.sw = false; F.u = 0; F.idle = false; F.over = false;
+    if (F.bp) { F.bp = false; if (CBZ.bodyParts) CBZ.bodyParts.count("feet"); }
     F.x = F.tx; F.z = F.tz; F.y = F.ty; F.yaw = F.tyaw;
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null

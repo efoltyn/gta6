@@ -1238,8 +1238,9 @@
     work: (S) => S.A.depth + S.T.depth + 0.27 * S.A.arm,
     dur(S, ph) {
       if (S.verb === "uncuff") return ph === "align" ? 0.45 : ph === "contact" ? 0.32 : ph === "drive" ? 0.6 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
-      if (S.ground) return ph === "align" ? 0.6 : ph === "contact" ? 0.6 : ph === "drive" ? 1.6 : ph === "outcome" ? 0.1 : ph === "release" ? (lifting(S) ? liftDur(S) : 0.5) : 0;
-      return ph === "align" ? 0.45 : ph === "contact" ? 0.5 : ph === "drive" ? 1.45 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
+      // (2026-11: ~25% longer than it was; a pair of cuffs is not a snap of the fingers)
+      if (S.ground) return ph === "align" ? 0.75 : ph === "contact" ? 0.75 : ph === "drive" ? 2.0 : ph === "outcome" ? 0.1 : ph === "release" ? (lifting(S) ? liftDur(S) : 0.5) : 0;
+      return ph === "align" ? 0.55 : ph === "contact" ? 0.6 : ph === "drive" ? 1.8 : ph === "outcome" ? 0.12 : ph === "release" ? 0.35 : 0;
     },
     poseA: (S) => S.ground ? "a.kneelCuff" : S.phase === "approach" || S.phase === "align" ? "a.reach" : "a.cuff",
     // on the floor his body is STRIKE's own face-down lie (meleeposes.js
@@ -2307,7 +2308,7 @@
   const _bh = new THREE.Vector3(), _bf = new THREE.Vector3();
   const _bres = { landed: false, blocked: false, slipped: false, zone: "head", dmgMul: 1, reaction: "stagger", point: null,
     dir: { x: 0, z: 0 }, power: 0.85, kind: "headbutt", target: null, attacker: null, heavy: true, weapon: null, stagger: true,
-    blood: 0, force: 0, counter: false, blind: true, parried: false, guardBroken: false, ko: false };
+    force: 0, counter: false, blind: true, parried: false, guardBroken: false, ko: false };
   function stepButt(S, dt) {
     const b = S.butt, A = S.A, T = S.T;
     const was = b.t;
@@ -2329,7 +2330,7 @@
       r.landed = true; r.zone = "head"; r.dmgMul = 1; r.reaction = "stagger"; r.point = _bf;
       const yaw = T.yaw();
       r.dir.x = -Math.sin(yaw); r.dir.z = -Math.cos(yaw);
-      r.target = S.a; r.attacker = S.t; r.blood = 0;
+      r.target = S.a; r.attacker = S.t;
       if (o.onLand) { try { o.onLand(r); } catch (e) { if (CBZ.CONFIG && CBZ.CONFIG.DEBUG) console.error("[verbs] butt", e); } }
       if (S.done) return;
       const off = S.a;
@@ -2545,6 +2546,7 @@
     _pp.writhe = B === S.T ? S.writhe : 0;
     _pp.moving = B === S.A ? S.aSpeed > 0.4 : S.tSpeed > 0.4;
     _pp.knee = null;
+    _pp.fold = B === S.T && S.carryFold != null ? S.carryFold : null;      // (how far a carried man's trunk hangs: placeTarget, from the two bodies)
     _pp.buttF = 0; _pp.buttS = 0;
     if (S.butt && B === S.T) { _pp.buttF = buttCock(S.butt); _pp.buttS = buttSnap(S.butt); }
     if (S.ground && B === S.A && S.gs) { _pp.knee = groundKnee(S); _pp.kneeSide = S.gs.side; _pp.twist = S.gs.twist; }
@@ -2656,6 +2658,7 @@
     return false;
   }
 
+  const _hcO = { x: 0, y: 0, z: 0 };
   function placeTarget(S, A, T, dt, yawA) {
     if (S.opts.noMove) {
       // the caller owns both roots (a cutscene, a netted body): poses and hands only
@@ -2747,6 +2750,11 @@
     }
 
     if (o.anchor && o.anchorK > 0) {
+      // (his parts as last drawn are taken NOW: the measuring below stands his rig at the
+      // origin for a moment, and a set built after that, by the fit test further down,
+      // was a set of parts at the origin: it compared the carrier with nothing)
+      const BPk = CBZ.bodyParts;
+      if (BPk && BPk.partsOf) BPk.partsOf(T.ch, 0);
       // closed loop: put HIS contact point on the grabber's shoulder
       contactPoint(A.ch, "shoulderTopR", _W, false);
       const CY = (VP() && VP().CARRY) || { back: 0.24, up: 0.03 };
@@ -2756,10 +2764,82 @@
       const ap = o.anchorPitch;
       // orient first, then measure the offset root -> anchor on the posed rig
       orient(T, yaw, ap, 0);
-      T.ch.group.position.set(0, 0, 0);
+      /* THE 20 m JUMP. To measure root -> anchor the held man's rig is stood
+         at the origin for a moment. For an NPC, T.pos IS that rig's
+         position (one object), and it was left there: a dozen lines on,
+         the wall sweep takes him "from where he is to where the hold puts
+         him", and where he was had just become (0, 0, 0). Every frame of a
+         carry in the hall swept a body 24 m down the block from the world's
+         origin to the carrier's shoulder. While he was low the way was
+         open; once the lift had him a metre up the sweep's band met the
+         head of the cell-block doorway, stopped there, and "the pair moves
+         as one" moved the CARRIER by the 20 m the sweep fell short. The
+         position is put back as soon as the rig has been measured (the
+         measuring reads the matrices, which keep the origin pose until
+         the next update, as before). */
+      const gp0 = T.ch.group.position, gx0 = gp0.x, gy0 = gp0.y, gz0 = gp0.z;
+      gp0.set(0, 0, 0);
       T.ch.group.updateMatrixWorld(true);
+      gp0.set(gx0, gy0, gz0);
       contactPoint(T.ch, o.anchor, _C, true);
+      /* THE FIREMAN CARRY, FROM THE TWO BODIES. The table put the front of
+         his belt 26 cm BEHIND the top of the shoulder and folded his trunk
+         52 degrees further down the back. So his hips hung behind the
+         shoulder and his thighs came forward THROUGH the carrier's shoulder
+         and chest to reach the front; his arms (75 degrees forward of a
+         trunk that points back and down) went into the carrier's back; and
+         his head ended at the height of the carrier's hip, where the thigh
+         swings back. All of it re-solved every frame of the carry.
+           He is a V folded at the HIPS over the carrier's shoulder: trunk
+         down the back, legs down the front, a right angle between them.
+         The round top of the carrier's trunk on that side (its drawn
+         capsule: centre c, radius rA) sits inside the V, touching both
+         arms of it: the hip joints are on the V's own middle line at
+         (rA + his thickness + 1 cm) x sqrt 2 from c. The V leans so the
+         trunk is 30 degrees below level behind and the legs 60 below
+         level in front. Sideways his hips are far enough out that they
+         clear the carrier's head (its radius, half his width, 1.5 cm).
+         How far the trunk hangs is cut back if his head would come down
+         to the carrier's hip height (a tall man on a short one): it stays
+         above it, out behind, clear of the thighs' swing. On the way up
+         the same construction is walked from "belly against the front of
+         the shoulder" to this. */
+      let fit = false, ax0 = 0, az0 = 0, rxw = 0, rzw = 0;
+      const PAk = o.anchor === "belt" && BPk && BPk.partsOf && T.ch.parts && T.ch.parts.ll && T.ch.parts.rl ? BPk.partsOf(A.ch, 0) : null;
+      if (PAk && PAk.ok) {
+        const fa = PAk.f, tp = T.ch.profile || {}, ts = T.scale || 0.7;
+        const mAx = S._ax != null ? A.pos.x - S._ax : 0, mAz = S._az != null ? A.pos.z - S._az : 0;
+        const cx = fa[10] + mAx, cy = fa[11], cz = fa[12] + mAz, rA = fa[13];           // the top of his right trunk half, as drawn
+        const rT = Math.max((tp.torsoD || 0.29) * 0.5, (tp.legW || 0.268) * 0.5) * ts, halfT = (tp.torsoW || 0.412) * 0.5 * ts;
+        const CP0 = (VP() && VP().CARRY) || { pitch: 1.6 };
+        const sk = smooth((ap - 0.35) / Math.max(0.2, CP0.pitch - 0.35));               // 0 standing in front .. 1 over the shoulder
+        const D = (rA + rT + 0.012) * lerp(1, 1.414, sk);
+        let dF = lerp(0.98, 0.259, sk), dU = lerp(0.2, 0.966, sk);
+        const dl = Math.hypot(dF, dU); dF /= dl; dU /= dl;
+        rxw = -Math.cos(yawA); rzw = Math.sin(yawA);                                     // the carrier's right
+        const latC = (cx - A.pos.x) * rxw + (cz - A.pos.z) * rzw;
+        const latH = (fa[14] + mAx - A.pos.x) * rxw + (fa[16] + mAz - A.pos.z) * rzw;
+        /* (SIDEWAYS FROM THE START. The offset that clears the carrier's head
+           came in with the roll, so for the first half of the lift he was
+           still centred on the carrier and went up and over with his trunk
+           where the carrier's head is: 19 cm of head in trunk. It is the
+           carrier's SHOULDER that goes into his belly: he is drawn across to
+           it while he is still upright in front (the first fifth of the
+           lift, the blend onto the anchor), and comes up beside the head.) */
+        const lat = Math.max(latC + 0.03, latH + fa[20] + halfT + 0.015);
+        const wx = cx + rxw * (lat - latC) + fx * dF * D, wy = cy + dU * D + 0.4 * o.liftUp, wz = cz + rzw * (lat - latC) + fz * dF * D;
+        // his hip joints, on the rig stood at the origin above
+        const e1 = T.ch.parts.ll.matrixWorld.elements, e2 = T.ch.parts.rl.matrixWorld.elements;
+        _C.set((e1[12] + e2[12]) * 0.5, (e1[13] + e2[13]) * 0.5, (e1[14] + e2[14]) * 0.5);
+        _W.set(wx, wy, wz);
+        // how far his trunk hangs: 30 degrees below level, less if his head would reach the carrier's hips
+        const Lth = Math.max(0.3, (T.shoulderY - T.hipY) + 0.30 * ts / 0.7), rHt = 0.2 * ts / 0.7;
+        const sn = Math.max(0.09, Math.min(0.5, (wy - (A.pos.y + A.hipY + rHt + 0.03)) / Lth));
+        S.carryFold = PI / 2 + Math.asin(sn) - CP0.pitch;
+        fit = true;
+      }
       let ax = _W.x - _C.x, ay = _W.y - _C.y, az = _W.z - _C.z;
+      ax0 = ax; az0 = az;
       /* HIS LEGS COME TO YOUR HANDS. The shoulder rest is tuned on the
          average body, but a heavy or muscular carrier's arms hang further out
          (a wider chest) and the far hand reaches across to the far thigh: 7 cm
@@ -2783,6 +2863,8 @@
           ax -= lx * sh; az -= lz * sh;
         }
       }
+      // (the hands may draw the load ALONG the shoulder to close a grip, never in toward the carrier's head)
+      if (fit && (ax - ax0) * rxw + (az - az0) * rzw < 0) { ax = ax0; az = az0; }
       const k = smooth(o.anchorK);
       x = lerp(x, ax, k); y = lerp(y, ay, k); z = lerp(z, az, k);
       pitch = lerp(pitch, ap, k);
@@ -2804,6 +2886,29 @@
       }
       yaw = yb;
       pitch = lerp(S.x0.pitch, pitch, k);
+    }
+    /* HE IS PLACED WHERE THE TWO BODIES FIT. The table above puts a grabbed
+       man 0.44 m in front (the holder's thigh was in his trunk) and a
+       carried man's belly on the shoulder (his head was in the carrier's
+       trunk on the way up, and against the carrier's thigh on the walk),
+       whatever the two bodies are. The part solver is asked, on the two
+       rigs as drawn, how far along which line that spot has to move for
+       his trunk and head (standing: his thighs too) to clear the holder's
+       trunk, head and thighs (systems/humancontact.js holdClear), and he
+       is placed there. Out at once; back in no faster than 12 cm/s, so a
+       carrier's swinging thigh does not pump him. Not a man on the floor
+       (the pin, the drag): those are placed off the floor's own points. */
+    if (!o.ground && !o.drag && CBZ.bodyParts && CBZ.bodyParts.holdClear && T.pos && T.ch && A.ch) {
+      const HV = S._hc || (S._hc = { x: 0, y: 0, z: 0 });
+      const mAx = S._ax != null ? A.pos.x - S._ax : 0, mAz = S._az != null ? A.pos.z - S._az : 0;
+      let wx = x - A.pos.x, wz = z - A.pos.z;
+      const wl = Math.hypot(wx, wz);
+      if (wl > 1e-3) { wx /= wl; wz /= wl; } else { wx = fx; wz = fz; }
+      const moved = CBZ.bodyParts.holdClear(A.ch, T.ch, x - T.pos.x - mAx, y - T.pos.y, z - T.pos.z - mAz, !!(o.anchor && o.anchorK > 0), wx, wz, _hcO);
+      const nl = moved ? Math.hypot(_hcO.x, _hcO.y, _hcO.z) : 0, pl = Math.hypot(HV.x, HV.y, HV.z);
+      if (nl >= pl) { HV.x = _hcO.x; HV.y = _hcO.y; HV.z = _hcO.z; }
+      else if (pl > 1e-5) { const k = Math.max(nl / pl, 1 - 0.12 * dt / pl); HV.x *= k; HV.y *= k; HV.z *= k; }
+      x += HV.x; y += HV.y; z += HV.z;
     }
     // bodies do not go through walls: THE ONE MOVER takes him from where he
     // is to where the hold puts him, swept (a wall or a shut door between

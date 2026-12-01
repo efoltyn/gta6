@@ -107,7 +107,8 @@
     if (!V || !V.strike) return null;
     const blow = { M, swing, stabbing, kind };
     return V.strike(n, playerA(), {
-      kind, arm, weapon: stabbing ? SHANK_W : null, maxLunge: 0.6,
+      kind, arm, weapon: stabbing ? SHANK_W : null,
+      maxLunge: kind === "hook" || kind === "body" ? 0.8 : 0.6,   // a hook is thrown from a step closer (verbs_strike REACH)
       heavy: kind === "headbutt" || kind === "upper",
       onLand: function (res) { if (!landBlow(n, blow, res)) res.reaction = "none"; },
       // a shove is CBZ.verbs.shove when CORE's sessions exist: the world
@@ -3173,16 +3174,24 @@
         dir: kg ? { x: vp.x - kg.position.x, z: vp.z - kg.position.z } : null,
         amount: playerKill ? 1.2 : 0.85, player: false, sfx: playerKill ? "hit" : false,
         // How he was killed, forwarded rather than guessed. gore.js already
-        // branches on this ("blade" → arterial arcs, "blunt" → a slow well);
+        // branches on this ("blade" → no round's spray, "blunt" → teeth);
         // this choke point simply never passed it, so every death in the
         // prison — shanking included — sprayed like a gunshot.
         melee: opts.melee || null,
+        // and the cause vitals named ("bled out" throws nothing as he dies)
+        cause: opts.cause || null,
         // WHO: the body the blood belongs to, so a blade kill's arterial
         // pulse rides the falling body instead of the spot he stood on
         actor: victim,
         // a round through him sprays out of the far side (the gun paths say
         // so, V.roundExits); a blade or a fist never exits
         exit: opts.melee ? false : (opts.exit != null ? !!opts.exit : undefined),
+        // WHERE the round went in and what it was (fpsmode's kill shot): the
+        // hole the corpse carries goes there, not at a guessed chest-high
+        // point in the middle of him (a headshot used to leave its only hole
+        // in his belly). No weapon key: the prison's kills never sever.
+        imp: opts.shot && opts.shot.point ? { point: opts.shot.point, cal: opts.shot.cal, dist: opts.shot.dist } : null,
+        head: !!(opts.shot && opts.shot.head) || opts.cause === "headshot",
       });
     }
     victim.aiState = "dead";
@@ -3388,7 +3397,6 @@
       // THE POINT GOES IN: a bleed where it went in; out of hp he goes down
       // bleeding, and he dies only of what it hit or of the blood
       if (CBZ.bodyWound) { try { CBZ.bodyWound(f, res.point, { melee: "blade", cal: 0.7, fromX: n.group.position.x, fromZ: n.group.position.z }); } catch (e) {} }
-      if (CBZ.goreImpact) CBZ.goreImpact(res.point.x, res.point.y, res.point.z, { amount: 0.7, blade: true, dir: { x: res.dir.x, y: 0.35, z: res.dir.z } });
       const W = VT.wound(f, { kind: "stab", zone: res.zone, point: res.point, by: n,
         dirX: res.dir.x, dirZ: res.dir.z, fromX: n.group.position.x, fromZ: n.group.position.z, critical: f.hp <= 0 });
       if (f.hp <= 0) f.hp = 1;
@@ -3554,8 +3562,16 @@
     if (n.huntPlayer > 0) {
       n.huntPlayer -= dt;
       const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;
-      n.target.set(px, 0, pz);
       const d = Math.hypot(px - n.group.position.x, pz - n.group.position.z);
+      /* HE STOPS AT ARM'S LENGTH. His target was your own position, so he
+         walked until the two bodies met and threw everything from chest to
+         chest. He comes to 1.15 m (a jab's distance), facing you, and backs
+         out to it when you close on him. */
+      if (d > 0.05) {
+        const k = 1.15 / d;
+        n.target.set(px + (n.group.position.x - px) * k, 0, pz + (n.group.position.z - pz) * k);
+        if (d < 2.2) { n._faceYaw = Math.atan2(px - n.group.position.x, pz - n.group.position.z); n._faceTTL = 0.3; }
+      } else n.target.set(px, 0, pz);
       n.hitCD -= dt;
       // he SQUARES UP inside striking range — the wind-up is the telegraph, and
       // it is what the printed line used to stand in for.
@@ -4320,6 +4336,7 @@
      (systems/brain_prison.js), the one place a witness report becomes heat. */
   function playerReported(n, amount, reportMeta, g) {
     reportMeta = reportMeta || {};
+    if (CBZ.playerInCustody && CBZ.playerInCustody()) return;      // in custody: no sighting to file
     const spot = n.reportedPlayerLastKnown || reportMeta.lastKnown || null;
     const where = spot ? nearestLandmark(spot.x, spot.z) : null;
     if (CBZ.recordWitnessReport) {
@@ -4343,6 +4360,8 @@
 
   function sendNpcToSnitch(n, amount, meta) {
     if (!alive(n) || n.role === "merchant" || n.role === "dealer") return false;
+    // nobody runs to tell on a man the screws already have in hand
+    if (CBZ.playerInCustody && CBZ.playerInCustody()) return false;
     if (tryGangInterceptSnitch(n, amount, meta || {})) return true;
     meta = meta || {};
     if (n._demand) endDemand(n, null);

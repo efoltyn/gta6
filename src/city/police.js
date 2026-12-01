@@ -1044,6 +1044,8 @@
       if (CBZ.cityWearOutfit) CBZ.cityWearOutfit("police", { silent: true });
       if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Pistol");
       if (CBZ.cityAddAmmo) CBZ.cityAddAmmo(36);
+      const inv = g.cityInv || (g.cityInv = {});
+      if (!(inv.Handcuffs > 0)) inv.Handcuffs = 1;          // the duty belt's cuffs
     } catch (e) {}
     copBark(c, ["Welcome to the department, officer."]);
   }

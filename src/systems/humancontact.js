@@ -980,12 +980,28 @@
   }
   function playerOf(m) { for (let i = 0; i < _live.length; i++) if (isPlayer(_live[i])) return _live[i]; return cityPlayer; }
   /* where the pair touches and how they are pushed apart */
+  const TIGHT_MIN = 0.46, TIGHT_EASE = 0.6;
+  function tightT(a) {
+    const ch = (isPlayer(a) && !a._remote) ? CBZ.playerChar : (a.char || a.ch);
+    if (ch && (ch.punchT > 0 || ch.kickT > 0)) a._bcTight = clock;
+    return a._bcTight != null ? clock - a._bcTight : 9;
+  }
   function separatePair(A, B, m, relax) {
     const ap = posOf(A), bp = posOf(B); if (!ap || !bp) return;
     let dx = bp.x - ap.x, dz = bp.z - ap.z;
     let min = radiusOf(A) + radiusOf(B);
     const pa = isPlayer(A), pb = isPlayer(B);
     if (m === "escape" && (pa ? fightingYou(B) : (pb && fightingYou(A)))) min += FIGHT_GAP;
+    /* IN A BLOW THE PARTS DECIDE, NOT THE BARREL. The root capsule is 72 cm
+       across two men (88 for the player in a fight); a knee is thrown from
+       52, an uppercut from 74. The lunge put the striker inside the barrel
+       and the barrel put him back out, every frame: he was shoved off the
+       man he was hitting and the close blows could not reach. While either
+       man of a pair is mid-blow (and for a moment after, easing back) the
+       barrel shrinks to the trunks' own depth and the part pass keeps what
+       is actually solid apart. */
+    const tg = Math.min(tightT(A), tightT(B)), inFight = tg < TIGHT_EASE;
+    if (inFight) min = TIGHT_MIN + Math.max(0, min - TIGHT_MIN) * smooth01(tg / TIGHT_EASE);
     const d2 = dx * dx + dz * dz;
     let nx = 0, nz = 0, overlap = 0, found = false;
     // where they stood at the end of the last pass: already touching then =
@@ -1065,7 +1081,12 @@
       if (pa && !pb) press(B, nx, nz, m); else if (pb && !pa) press(A, -nx, -nz, m);
     }
     let close = overlap;
-    if (!pa && !pb && !remote) {
+    /* (TWO NPCs IN A FIGHT ARE CLOSED IN FULL, like a pair the player is in.
+       The soft 60%-past-2-cm correction is for a queue or a crowd, so it
+       does not buzz; on two men trading blows, with the barrel already
+       shrunk to let the blows in, it let their roots sit inside even
+       that: 43 cm apart, a trunk in a forearm.) */
+    if (!pa && !pb && !remote && !inFight) {
       if (overlap <= SLOP) close = 0;
       else close = (overlap - SLOP) * SOFT;
     }
@@ -1196,7 +1217,13 @@
         const bucket = downGrid.bucket(cx, cz); if (!bucket) continue;
         for (let k = 0; k < bucket.length; k++) {
           const D = bucket[k];
-          if (D === S || S._gnpOn === D || (isPlayer(S) && CBZ.player && CBZ.player._gnpOn === D)) continue;
+          if (D === S) continue;
+          // (his real limbs and trunk, wherever they lie, are what a standing
+          // man is kept off: partPass. The line below is only for a pair the
+          // part solver cannot take: no rig, or over its cap.)
+          const dq = posOf(D), qx = dq.x - p.x, qz = dq.z - p.z, q2 = qx * qx + qz * qz;
+          const byParts = q2 < 4.4 && Math.abs((dq.y || 0) - (p.y || 0)) <= 1.2 && notePair(S, D, q2);
+          if (S._gnpOn === D || (isPlayer(S) && CBZ.player && CBZ.player._gnpOn === D)) continue;
           // the officer walking in to kneel on him (the same verb, still in
           // its approach) is going to him on purpose: never pushed off him
           if (S._bcSess && S._bcSess === sessionOf(D)) continue;
@@ -1212,6 +1239,7 @@
           const ux = sp > 1e-3 ? (S._bcVx || 0) / sp : 0, uz = sp > 1e-3 ? (S._bcVz || 0) / sp : 0;
           const across = sp >= 0.6 && Math.abs(ux * n.x + uz * n.z) > 0.45;
           if (!across) {
+            if (byParts) continue;
             // put the foot down beside him, quickly but not as a snap
             const push = Math.min(min - n.d, Math.max(0.03, 3.2 * (dt || 0.016)));
             p.x += n.x * push; p.z += n.z * push;
@@ -1237,6 +1265,1037 @@
   }
 
   /* ============================================================
+     BODY PARTS - a person is solid part by part (CBZ.bodyParts).
+
+   Owner, 2026-11-24, looking at a stomp: "one guy is literally standing
+   through another guy with their foot phased through the other guy... Why
+   are there not mesh colliders with people?"
+
+   Because a person was ONE vertical capsule at the root (and one line on
+   the floor when down). Nothing below the root existed for contact: no
+   foot, shin, thigh, forearm, fist or head. A foot was planted, a lunge
+   stepped and a fist driven by the pose code with no test against the
+   other man, and a blow "landed" on a zone sphere, not on him.
+
+   Now every rig has its drawn parts as colliders, read live off its own
+   joints in whatever pose it is in (standing, crouched, falling, lying,
+   seated, carried): 13 capsules fitted to the drawn limbs.
+       trunk (two side by side, pelvis to shoulders: the box's width and
+       depth), head, upper arm and forearm+hand x2, thigh and shin x2,
+       foot x2 (heel to toe along the sole)
+   A rig's set is rebuilt at most once a frame, on demand, only when
+   something near it asks. One service, used by everything:
+     - the pass above finds who is near whom (the root capsule stays as the
+       cheap broad phase and is all the instanced crowd ever gets) and
+       hands the nearest pairs to partPass (order 92, after every pose
+       writer), which
+         . tests every limb of each man, segment against segment, against
+           every part of the other, and re-solves a limb found in him (the
+           elbow or knee swung out, the hand or foot moved off him): no
+           source can leave a limb in somebody. A standing foot is moved
+           along the floor and keeps its new spot;
+         . moves the two ROOTS apart for what only the root can clear
+           (trunk, head, the thighs at the hip).
+     - footSpot / topAt: where a foot may come down. entities/gait.js asks
+       for every landing, rest step and plant; entities/meleeposes.js for the
+       feet it holds (a kick's standing foot, a lunge, a stagger step). A
+       landing inside somebody is moved to the nearest free floor, and the
+       swing clears what it crosses.
+     - strikeHit: what a fist, elbow, knee, shin or foot is touching, how
+       deep, and the surface normal there (systems/verbs_strike.js: the
+       contact test of every blow; the zone spheres only name the result).
+   People with their hands ON each other by a verb (a hold, a carry, an
+   escort: one session) keep their arms and their roots where the verb put
+   them: a gripping hand is in the thing it grips. Their legs, trunks and
+   heads are tested like anyone's.
+
+   Cost: nothing for a body with nobody within 1.6 m. A near pair that is
+   not touching: 169 segment tests. One that is: ~600, at worst ~1,150
+   (pure arithmetic, no allocation) plus an IK solve for each limb moved;
+   at most PAIR_MAX pairs a frame, the ones nearest the player first. CBZ.bodyPartAudit() reports
+   what it did and the deepest overlap it left.
+     ============================================================ */
+  const NP = 13, ST = 7;
+  const PART = ["trunkL", "trunkR", "head", "upperArmL", "forearmL", "upperArmR", "forearmR", "thighL", "shinL", "thighR", "shinR", "footL", "footR"];
+  const M_ALL = (1 << NP) - 1;
+  const M_SELF = 1 | 2 | 4;
+  const M_ARMS = (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6);
+  const PAIR_MAX = 16, CAND_MAX = 64, NEAR = 1.6;
+  let bpFrame = 1;
+  if (CBZ.onUpdate) CBZ.onUpdate(0.2, function () { bpFrame++; });
+  function rigOf(a) {
+    if (!a) return null;
+    if (isPlayer(a) && !a._remote) return CBZ.playerChar || a.char || null;
+    const ch = a.char || a.ch;
+    return ch && ch.parts && ch.group ? ch : null;
+  }
+  function wp(o, f, i) { const e = o.matrixWorld.elements; f[i] = e[12]; f[i + 1] = e[13]; f[i + 2] = e[14]; }
+  function lp(o, x, y, z, f, i) {
+    const e = o.matrixWorld.elements;
+    f[i] = e[0] * x + e[4] * y + e[8] * z + e[12];
+    f[i + 1] = e[1] * x + e[5] * y + e[9] * z + e[13];
+    f[i + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+  }
+  // fresh: 0 = the matrices as last drawn (a frame old at worst), 1 = bring
+  // this rig's world matrices up to date first, 2 = the caller just did
+  function partsOf(ch, fresh) {
+    let P = ch._bp;
+    if (!P) P = ch._bp = { f: new Float32Array(NP * ST), frame: -1, mf: -1, x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0, s: 0.7, ok: false, ch: ch };
+    if (P.frame === bpFrame && (!fresh || P.mf === bpFrame)) return P;
+    const pr = ch.parts, lo = ch.low, body = ch.body, g = ch.group, sk = ch.sockets;
+    P.ok = false;
+    if (!pr || !lo || !body || !g || !sk || !pr.la || !pr.ra || !pr.ll || !pr.rl || !lo.la || !lo.ra || !lo.ll || !lo.rl || !sk.leftHand || !sk.rightHand) return P;
+    if (fresh === 1 && P.mf !== bpFrame) g.updateMatrixWorld(true);
+    if (fresh) P.mf = bpFrame;
+    P.frame = bpFrame;
+    const pf = ch.profile || {}, f = P.f;
+    const be = body.matrixWorld.elements;
+    const s = Math.hypot(be[0], be[1], be[2]) || 0.7;
+    P.s = s;
+    const tW = pf.torsoW || 0.412, tD = pf.torsoD || 0.29, lW = pf.legW || 0.268, aW = pf.armW || 0.174;
+    const hipY = ch.hipY > 0 ? ch.hipY : (pf.legUp || 0.585) + (pf.legLo || 0.655);
+    const shY = pr.la.position.y;
+    const x1 = Math.max(0, tW * 0.5 - tD * 0.5);
+    // trunk: his left half, his right half
+    lp(body, x1, hipY - 0.06, 0, f, 0); lp(body, x1, shY - 0.10, 0, f, 3); f[6] = tD * 0.5 * s;
+    lp(body, -x1, hipY - 0.06, 0, f, ST); lp(body, -x1, shY - 0.10, 0, f, ST + 3); f[ST + 6] = tD * 0.5 * s;
+    // head
+    let o = 2 * ST;
+    if (ch.head) { wp(ch.head, f, o); wp(ch.head, f, o + 3); }
+    else { lp(body, 0, shY + 0.34, 0, f, o); lp(body, 0, shY + 0.34, 0, f, o + 3); }
+    f[o + 6] = 0.47 * (pf.headSize || 0.55) * (pf.headK || 1) * s;
+    // arms: shoulder -> elbow, elbow -> past the wrist into the hand
+    for (let k = 0; k < 2; k++) {
+      const up = k ? pr.ra : pr.la, el = k ? lo.ra : lo.la, hd = k ? sk.rightHand : sk.leftHand;
+      o = (3 + 2 * k) * ST;
+      wp(up, f, o); wp(el, f, o + 3); f[o + 6] = aW * 0.5 * s;
+      o += ST;
+      wp(el, f, o); wp(hd, f, o + 3);
+      const vx = f[o + 3] - f[o], vy = f[o + 4] - f[o + 1], vz = f[o + 5] - f[o + 2], vl = Math.hypot(vx, vy, vz) || 1, ex = 0.09 * s / vl;
+      f[o + 3] += vx * ex; f[o + 4] += vy * ex; f[o + 5] += vz * ex;
+      f[o + 6] = aW * 0.45 * s;
+    }
+    // legs: hip -> knee, knee -> ankle, the foot heel to toe
+    for (let k = 0; k < 2; k++) {
+      const th = k ? pr.ll : pr.rl, kn = k ? lo.ll : lo.rl, ft = th.userData && th.userData.foot;
+      o = (7 + 2 * k) * ST;
+      wp(th, f, o); wp(kn, f, o + 3); f[o + 6] = lW * 0.5 * s;
+      o += ST;
+      wp(kn, f, o);
+      if (ft) wp(ft, f, o + 3); else lp(kn, 0, -(pf.legLo || 0.655), 0, f, o + 3);
+      f[o + 6] = lW * (pf.shinK || 0.9) * 0.5 * s;
+      const fo = (11 + k) * ST;
+      const d = ft && ft.userData && ft.userData.dims;
+      if (d) {
+        const ha = ft.position.y - d.sole, rf = Math.min(d.W, d.H) * 0.5;
+        lp(ft, 0, -ha + rf, -0.30 * d.D + rf, f, fo); lp(ft, 0, -ha + rf, 0.70 * d.D - rf, f, fo + 3);
+        f[fo + 6] = rf * s;
+      } else {
+        f[fo] = f[fo + 3] = f[o + 3]; f[fo + 1] = f[fo + 4] = f[o + 4]; f[fo + 2] = f[fo + 5] = f[o + 5];
+        f[fo + 6] = 0.06 * s / 0.7;
+      }
+    }
+    let x0 = 1e9, y0 = 1e9, z0 = 1e9, xm = -1e9, ym = -1e9, zm = -1e9;
+    for (let i = 0, q = 0; i < NP; i++, q += ST) {
+      const r = f[q + 6];
+      for (let e = 0; e < 6; e += 3) {
+        const x = f[q + e], y = f[q + e + 1], z = f[q + e + 2];
+        if (!(x === x)) return P;                                  // a rig not placed yet
+        if (x - r < x0) x0 = x - r; if (x + r > xm) xm = x + r;
+        if (y - r < y0) y0 = y - r; if (y + r > ym) ym = y + r;
+        if (z - r < z0) z0 = z - r; if (z + r > zm) zm = z + r;
+      }
+    }
+    P.x0 = x0; P.x1 = xm; P.y0 = y0; P.y1 = ym; P.z0 = z0; P.z1 = zm;
+    P.ok = true;
+    return P;
+  }
+  // ---- the two tests (pure arithmetic) ----
+  // out: depth (m, > 0 = inside), n (out of the part), s (the point on the
+  // part's surface), part, d (centre to axis), rr (the two radii)
+  function hitRec() { return { depth: 0, nx: 0, ny: 1, nz: 0, sx: 0, sy: 0, sz: 0, part: -1, d: 0, rr: 0, cx: 0, cy: 0, cz: 0 }; }
+  const _h = hitRec(), _h2 = hitRec(), _fh = hitRec();
+  let tests = 0;
+  function sphVsParts(P, px, py, pz, r, mask, out) {
+    out.depth = 0; out.part = -1;
+    if (!P.ok || px + r < P.x0 || px - r > P.x1 || py + r < P.y0 || py - r > P.y1 || pz + r < P.z0 || pz - r > P.z1) return false;
+    const f = P.f;
+    for (let i = 0, o = 0; i < NP; i++, o += ST) {
+      if (!((mask >> i) & 1)) continue;
+      tests++;
+      const ax = f[o], ay = f[o + 1], az = f[o + 2], ex = f[o + 3] - ax, ey = f[o + 4] - ay, ez = f[o + 5] - az;
+      const rr = f[o + 6] + r, l2 = ex * ex + ey * ey + ez * ez;
+      let t = l2 > 1e-10 ? ((px - ax) * ex + (py - ay) * ey + (pz - az) * ez) / l2 : 0;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      const cx = ax + ex * t, cy = ay + ey * t, cz = az + ez * t;
+      const dx = px - cx, dy = py - cy, dz = pz - cz, d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2), dep = rr - d;
+      if (dep <= out.depth) continue;
+      out.depth = dep; out.part = i; out.d = d; out.rr = rr;
+      if (d > 1e-5) { out.nx = dx / d; out.ny = dy / d; out.nz = dz / d; } else { out.nx = 0; out.ny = 1; out.nz = 0; }
+      out.cx = cx; out.cy = cy; out.cz = cz;
+      out.sx = cx + out.nx * f[o + 6]; out.sy = cy + out.ny * f[o + 6]; out.sz = cz + out.nz * f[o + 6];
+    }
+    return out.depth > 0;
+  }
+  // capsule i of A against capsule j of B: depth and the normal from B to A
+  const _cc = { depth: 0, nx: 0, ny: 0, nz: 0, bx: 0, by: 0, bz: 0, s: 0 };
+  function capVsCap(fa, oa, fb, ob) {
+    tests++;
+    const p1x = fa[oa], p1y = fa[oa + 1], p1z = fa[oa + 2], d1x = fa[oa + 3] - p1x, d1y = fa[oa + 4] - p1y, d1z = fa[oa + 5] - p1z;
+    const p2x = fb[ob], p2y = fb[ob + 1], p2z = fb[ob + 2], d2x = fb[ob + 3] - p2x, d2y = fb[ob + 4] - p2y, d2z = fb[ob + 5] - p2z;
+    const rx = p1x - p2x, ry = p1y - p2y, rz = p1z - p2z;
+    const a = d1x * d1x + d1y * d1y + d1z * d1z, e = d2x * d2x + d2y * d2y + d2z * d2z, ff = d2x * rx + d2y * ry + d2z * rz;
+    let s = 0, t = 0;
+    if (a <= 1e-10 && e <= 1e-10) { s = 0; t = 0; }
+    else if (a <= 1e-10) { t = ff / e; t = t < 0 ? 0 : t > 1 ? 1 : t; }
+    else {
+      const c = d1x * rx + d1y * ry + d1z * rz;
+      if (e <= 1e-10) { s = -c / a; s = s < 0 ? 0 : s > 1 ? 1 : s; }
+      else {
+        const b = d1x * d2x + d1y * d2y + d1z * d2z, den = a * e - b * b;
+        s = den > 1e-12 ? (b * ff - c * e) / den : 0;
+        s = s < 0 ? 0 : s > 1 ? 1 : s;
+        t = (b * s + ff) / e;
+        if (t < 0) { t = 0; s = -c / a; s = s < 0 ? 0 : s > 1 ? 1 : s; }
+        else if (t > 1) { t = 1; s = (b - c) / a; s = s < 0 ? 0 : s > 1 ? 1 : s; }
+      }
+    }
+    const qx = p2x + d2x * t, qy = p2y + d2y * t, qz = p2z + d2z * t;
+    const nx = p1x + d1x * s - qx, ny = p1y + d1y * s - qy, nz = p1z + d1z * s - qz;
+    const d = Math.sqrt(nx * nx + ny * ny + nz * nz), rr = fa[oa + 6] + fb[ob + 6];
+    _cc.depth = rr - d; _cc.bx = qx; _cc.by = qy; _cc.bz = qz; _cc.s = s; _cc.rr = rr;
+    if (d > 1e-5) { _cc.nx = nx / d; _cc.ny = ny / d; _cc.nz = nz / d; } else { _cc.nx = 0; _cc.ny = 1; _cc.nz = 0; }
+    return _cc.depth;
+  }
+
+  // ---- who is near whom (filled by resolve, used by partPass and the gait) ----
+  const candA = new Array(CAND_MAX), candB = new Array(CAND_MAX), candS = new Float32Array(CAND_MAX);
+  const pairA = new Array(PAIR_MAX), pairB = new Array(PAIR_MAX);
+  let candN = 0, pairN = 0, pairsDropped = 0, bpClamp = null;
+  function nearRig(ch, other) {
+    if (ch._bpNf !== bpFrame) { ch._bpNf = bpFrame; ch._bpNn = 0; if (!ch._bpN) ch._bpN = [null, null, null, null]; }
+    if (ch._bpNn < 4) ch._bpN[ch._bpNn++] = other;
+  }
+  function notePair(A, B, d2) {
+    const ca = rigOf(A), cb = rigOf(B);
+    if (!ca || !cb || ca === cb) return false;
+    nearRig(ca, cb); nearRig(cb, ca);
+    if (candN >= CAND_MAX) { pairsDropped++; return false; }
+    // nearest the player first (a pair the player is in: first of all)
+    let sc = d2;
+    const P = CBZ.player && CBZ.player.pos, ap = posOf(A), bp = posOf(B);
+    if (isPlayer(A) || isPlayer(B)) sc = -1 + d2 * 0.01;
+    else if (ca.punchT > 0 || ca.kickT > 0 || cb.punchT > 0 || cb.kickT > 0 || (ca.hitReact && ca.hitReact.on) || (cb.hitReact && cb.hitReact.on)) sc = -0.5 + d2 * 0.01;
+    else if (P && ap && bp) { const mx = (ap.x + bp.x) * 0.5 - P.x, mz = (ap.z + bp.z) * 0.5 - P.z; sc = mx * mx + mz * mz + d2 * 0.01; }
+    candA[candN] = A; candB[candN] = B; candS[candN] = sc; candN++;
+    return true;
+  }
+  function selectPairs() {
+    pairN = 0;
+    const n = Math.min(PAIR_MAX, candN);
+    for (let k = 0; k < n; k++) {
+      let bi = -1, bs = 1e18;
+      for (let i = 0; i < candN; i++) if (candS[i] < bs) { bs = candS[i]; bi = i; }
+      if (bi < 0) break;
+      pairA[pairN] = candA[bi]; pairB[pairN] = candB[bi]; pairN++;
+      candS[bi] = 1e19;
+    }
+    if (candN > PAIR_MAX) pairsDropped += candN - PAIR_MAX;
+    for (let i = 0; i < candN; i++) { candA[i] = null; candB[i] = null; }
+    candN = 0;
+  }
+
+  // ---- the audit ----
+  const AU = { frames: 0, pairs: 0, tests: 0, deepest: 0, deepestA: "", deepestB: "", deepestPartA: "", deepestPartB: "",
+    deepestBefore: 0, rootPushes: 0, feetReplaced: 0, limbsPushed: 0, limbFrames: 0, strikesStopped: 0, heldPairs: 0, pairsDropped: 0 };
+  // limb re-solves and standing-foot moves by contact (his part * NP + the other's part)
+  const LFB = new Int32Array(NP * NP), FRB = new Int32Array(NP * NP);
+  const strikeLog = [];
+  function byTable(T) {
+    const o = {};
+    for (let i = 0; i < NP; i++) for (let j = 0; j < NP; j++) if (T[i * NP + j]) o[PART[i] + ">" + PART[j]] = T[i * NP + j];
+    return o;
+  }
+  // the worst frame of the window: what the two men were doing when the pass left the most overlap
+  const WORST = { depth: 0, frame: 0, parts: ["", ""], actors: ["", ""], attackerState: "", targetState: "", bothStriking: false,
+    rootDist: 0, rigDist: 0, at: [0, 0, 0, 0, 0, 0], capsuleR: [0, 0], capsuleShrunk: false, firstToYield: "", solvesThatFrame: 0, rootPushesThatFrame: 0, before: 0,
+    poses: ["", ""], rootTakenBack: 0, detail: [null, null] };
+  function stateOf(a, ch) {
+    const f = ch.fall, knee = f && f.on && (f.variant === "liver" || f.variant === "kneel");
+    if (lying(a)) return knee ? "kneeling" : f && f.on && f.ko ? "down (out cold)" : "down";
+    if (f && f.on) return f.phase === "getup" ? "getting up" : knee ? "kneeling" : "falling";
+    if (ch.punchT > 0) return "striking (" + (ch.punchKind || "punch") + ")";
+    if (ch.kickT > 0) return "striking (" + (ch.kickKind || "kick") + " kick)";
+    if (ch.mount) return "mounted";
+    if (ch._mountGo) return "getting on";
+    if ((ch.blockK || 0) > 0.55) return "blocking";
+    if ((ch.hitReact && ch.hitReact.on) || (ch.footStep && ch.footStep.on) || ch.staggerT > 0) return "staggering";
+    return ch.fightStance ? "guard" : "standing";
+  }
+  function nameOf(a) { return a ? (isPlayer(a) ? "player" : String(a.name || a.id || a.kind || "actor")) : ""; }
+  // what else has this rig's arms (the audit: "standing" says nothing about a held pose)
+  function poseOf(a, ch) {
+    let s = ch.pose ? String(ch.pose) : "";
+    const add = function (on, w) { if (on) s += (s ? "+" : "") + w; };
+    add(ch.sitting, "sit"); add(ch.aimingPose, "aim"); add(ch.carryPose, "carry"); add(ch.bladeCarry, "blade"); add(ch.cuffed, "cuffed");
+    add(ch.reachT > 0, "reach"); add((ch._mK || 0) > 0.05, "stanceK" + (ch._mK || 0).toFixed(2)); add(ch.koPose, "ko");
+    const S = sessionOf(a);
+    add(!!S, "hold:" + ((S && (S.kind || S.verb)) || "?") + (S && S.a === a ? "(holder)" : "(held)"));
+    const r = a._react || a.reaction;
+    add(!!(r && (r.kind || r.name)), "react:" + (r && (r.kind || r.name)));
+    return s || "none";
+  }
+  /* EVERYTHING ABOUT ONE MAN ON THE WORST FRAME (the audit's worst.detail[0|1],
+     same order as worst.actors). Metres, world. part = the two ends of the
+     axis of his part that is in the other man, partR its radius; root = his
+     position, rig = his drawn group's (they differ for the player until the
+     next frame); knee/ankle = the ends of each shin; trunkL/trunkR = the two
+     ends of each half of his trunk. mountK = how far down the kneel is
+     (0 standing .. 1 seated), mountStage = the climb-on (stage 0 walk, 1
+     turn, 2 step over; slide 1 = at the seat; flank = which side he came
+     from; pre = feet stepped back first; leaving), step = the leg being
+     carried over (leg 0 = his left, u = 0..1). stanceFeet = the gait is
+     planting a fighting stance (sign of the lead side; 0 = square).
+     hold = the hold he is in: verb, phase, k, work (the table's distance),
+     fit (how far the clearance moved the held man this frame). */
+  function r3(v) { return v == null || v !== v ? null : +(+v).toFixed(3); }
+  function seg(f, o) { return [r3(f[o]), r3(f[o + 1]), r3(f[o + 2]), r3(f[o + 3]), r3(f[o + 4]), r3(f[o + 5])]; }
+  function rigDetail(a, ch, P, pi) {
+    const f = P.f, g = ch.group, p = posOf(a), st = ch._mStep, G = ch._gv, S = sessionOf(a);
+    let M = null;
+    try { const V = CBZ.verbs; M = V && V.mountOf ? V.mountOf(isPlayer(a) ? realPlayerActor() : a) : null; } catch (e) { M = null; }
+    return {
+      part: seg(f, pi * ST), partR: r3(f[pi * ST + 6]),
+      root: p ? [r3(p.x), r3(p.y || 0), r3(p.z)] : null, rig: [r3(g.position.x), r3(g.position.y), r3(g.position.z)], yaw: r3(g.rotation.y),
+      kneeL: seg(f, 8 * ST).slice(0, 3), ankleL: seg(f, 8 * ST).slice(3), kneeR: seg(f, 10 * ST).slice(0, 3), ankleR: seg(f, 10 * ST).slice(3),
+      shinR: r3(f[8 * ST + 6]), trunkL: seg(f, 0), trunkR: seg(f, ST), trunkRad: r3(f[6]),
+      mountK: r3(ch._mountK || 0), mount: !!ch.mount, mountGo: !!ch._mountGo,
+      mountStage: M ? { stage: M.stage == null ? null : M.stage, slide: M.slide, flank: M.flank == null ? null : M.flank, pre: M.pre || 0, leaving: M.leaving || 0, frac: r3(M.frac), standA: r3(M.standA) } : null,
+      step: st && st.on ? { leg: st.leg, u: r3(st.t / st.dur), h: r3(st.h) } : null,
+      stanceFeet: ch._gSt || 0, gaitW: G ? r3(G.w) : null, gaitAdopt: !!(G && G.adopt), legsOwnedByPose: !!ch._mOwn,
+      punchT: r3(ch.punchT || 0), punchDur: r3(ch.punchDur || 0), kickT: r3(ch.kickT || 0), lean: r3(ch.body ? ch.body.rotation.x : 0),
+      hold: S ? { verb: S.verb, phase: S.phase, k: r3(S.k), holder: S.a === a || (isPlayer(a) && S.A && S.A.isPlayer), work: r3(S.work),
+        fit: S._hc ? [r3(S._hc.x), r3(S._hc.y), r3(S._hc.z)] : null, done: !!S.done } : null,
+    };
+  }
+  function seen(depth, A, B, pa, pb) {
+    if (depth > AU.deepest) { AU.deepest = depth; AU.deepestA = nameOf(A); AU.deepestB = nameOf(B); AU.deepestPartA = pa; AU.deepestPartB = pb; }
+  }
+  /* CBZ.bodyPartAudit(keep): what the part solver did since the last call
+     (keep = true: do not reset the window).
+       frames          part passes run
+       pairs           pairs of people narrow-tested
+       tests           segment tests made
+       deepest         the deepest overlap LEFT between any part of one
+                       man and any part of another after the pass acted
+                       (m, segment against segment), with who and which
+                       parts (for two people in one hold: all but the arms)
+       deepestBefore   the deepest overlap FOUND before anything was moved
+       rootPushes      times two roots were moved apart by their parts
+       feetReplaced    standing feet put down somewhere else (each move
+                       stays: it is not repeated)
+       limbsPushed     times a limb STARTED being held off a body (it was
+                       not the frame before)
+       limbFrames      limb re-solves in all (a limb held off a body it is
+                       posed into is re-solved every frame it is)
+       strikesStopped  blows stopped at the surface they met
+       limbFramesBy    the same, by contact: "his part>the other's part":
+                       the contact that is re-solved every frame is the
+                       one with the big number
+       feetReplacedBy  the standing-foot moves, by the same key
+       strikes         what became of each blow in the window ("kind: ...")
+       worst           the frame of the window that was left with the most
+                       overlap: depth (after) and before, frame (the pass
+                       number in the window), parts, actors [first, second],
+                       attackerState / targetState (striking (kind), blocking,
+                       staggering, guard, standing, falling, down, kneeling,
+                       getting up, getting on, mounted; the attacker is the
+                       one striking, else the first), bothStriking, rootDist
+                       (m, between the two positions), rigDist (between the
+                       two rigs the parts are read from), at (the middle of
+                       each of the two parts, world x y z, x y z),
+                       capsuleR [each], capsuleShrunk (the pair's root
+                       capsules are at their mid-blow 0.46 m), firstToYield
+                       (whose limbs were solved first), solvesThatFrame,
+                       rootPushesThatFrame
+       heldPairs       pairs in one hold whose gripping hands were left alone
+       pairsDropped    near pairs not tested (over the per-frame cap) */
+  CBZ.bodyPartAudit = function (keep) {
+    const r = { frames: AU.frames, pairs: AU.pairs, tests: AU.tests, deepest: AU.deepest,
+      deepestActors: [AU.deepestA, AU.deepestB], deepestParts: [AU.deepestPartA, AU.deepestPartB], deepestBefore: AU.deepestBefore,
+      rootPushes: AU.rootPushes, feetReplaced: AU.feetReplaced, limbsPushed: AU.limbsPushed, limbFrames: AU.limbFrames, strikesStopped: AU.strikesStopped,
+      heldPairs: AU.heldPairs, pairsDropped: AU.pairsDropped,
+      limbFramesBy: byTable(LFB), feetReplacedBy: byTable(FRB), strikes: strikeLog.slice(),
+      worst: WORST.depth > 0 ? { depth: WORST.depth, before: WORST.before, frame: WORST.frame, parts: WORST.parts.slice(), actors: WORST.actors.slice(),
+        attackerState: WORST.attackerState, targetState: WORST.targetState, bothStriking: WORST.bothStriking, rootDist: WORST.rootDist,
+        rigDist: WORST.rigDist, at: WORST.at.slice(),
+        capsuleR: WORST.capsuleR.slice(), capsuleShrunk: WORST.capsuleShrunk, firstToYield: WORST.firstToYield,
+        solvesThatFrame: WORST.solvesThatFrame, rootPushesThatFrame: WORST.rootPushesThatFrame,
+        poses: WORST.poses.slice(), rootTakenBack: +WORST.rootTakenBack.toFixed(3), detail: WORST.detail.slice() } : null };
+    if (!keep) {
+      WORST.depth = 0;
+      LFB.fill(0); FRB.fill(0); strikeLog.length = 0;
+      AU.frames = AU.pairs = AU.tests = AU.rootPushes = AU.feetReplaced = AU.limbsPushed = AU.limbFrames = AU.strikesStopped = AU.heldPairs = AU.pairsDropped = 0;
+      AU.deepest = AU.deepestBefore = 0; AU.deepestA = AU.deepestB = AU.deepestPartA = AU.deepestPartB = "";
+    }
+    return r;
+  };
+
+  // ---- re-solving a limb (entities/meleeposes.js's two-bone IK) ----
+  let _T = null, _Pv = null;
+  function scratch() { const T3 = window.THREE; if (!_T && T3) { _T = new T3.Vector3(); _Pv = new T3.Vector3(); } return !!_T; }
+  function mounted(A, B) {
+    const P = CBZ.player;
+    return A._gnpOn === B || B._gnpOn === A || (P && ((isPlayer(A) && P._gnpOn === B) || (isPlayer(B) && P._gnpOn === A)));
+  }
+  // the horizontal way out of a part, and how far (a point at height: the
+  // sideways distance at which a sphere clears a capsule it is over)
+  const _esc = { x: 0, z: 0, d: 0 };
+  function escape(h, fromX, fromZ) {
+    let nx = h.nx, nz = h.nz;
+    const nh = Math.hypot(nx, nz);
+    if (nh < 0.2) { nx = fromX - h.cx; nz = fromZ - h.cz; const l = Math.hypot(nx, nz); if (l > 1e-4) { nx /= l; nz /= l; } else { nx = 1; nz = 0; } }
+    else { nx /= nh; nz /= nh; }
+    const dy = h.d * h.ny, h0 = h.d * nh;
+    const need = Math.sqrt(Math.max(0, h.rr * h.rr - dy * dy));
+    _esc.x = nx; _esc.z = nz; _esc.d = Math.max(0, need - h0);
+    return _esc;
+  }
+  /* WHERE A FOOT MAY COME DOWN. (x, z) on the floor at height y, the foot
+     heading yaw; out.x / out.z = the nearest spot where the foot and the
+     ankle over it (heel and ball, each a sphere the width of the shin) are
+     in nobody. False when nothing had to move. */
+  const _fs = { x: 0, z: 0 };
+  function footSpot(ch, x, y, z, yaw, out) {
+    out = out || _fs;
+    out.x = x; out.z = z;
+    if (!ch || !(ch._bpNf >= bpFrame - 1) || !ch._bpNn) return false;
+    const sc = ((ch._bp && ch._bp.s) || 0.7) / 0.7, r = 0.088 * sc;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), g = ch.group.position;
+    let moved = false;
+    for (let it = 0; it < 3; it++) {
+      let best = 0.002, ex = 0, ez = 0;
+      for (let n = 0; n < ch._bpNn; n++) {
+        const o = ch._bpN[n];
+        if (!o || !o.group || o.group.visible === false) continue;
+        const P = partsOf(o, 0);
+        if (!P.ok) continue;
+        for (let e = 0; e < 2; e++) {
+          const off = e ? 0.12 * sc : -0.05 * sc;
+          if (sphVsParts(P, out.x + fx * off, y + r, out.z + fz * off, r, M_ALL, _fh) && _fh.depth > best) {
+            const q = escape(_fh, g.x, g.z);
+            best = _fh.depth; ex = q.x * (q.d + 0.012); ez = q.z * (q.d + 0.012);
+          }
+        }
+      }
+      if (best <= 0.002) break;
+      out.x += ex; out.z += ez; moved = true;
+    }
+    // (never further than a stride from where it was asked: past that it is asked again next step)
+    if (moved) { const dx = out.x - x, dz = out.z - z, d = Math.hypot(dx, dz), lim = 0.45 * sc; if (d > lim) { out.x = x + dx / d * lim; out.z = z + dz / d * lim; } }
+    return moved;
+  }
+  // the top of whatever body lies over (x, z): world y, or -1e9 for bare floor
+  // pad: how far beyond a part's own radius still counts as over it (7 cm: a sole's width; a caller
+  // asking for a standing SHIN's clearance passes more)
+  function topAt(ch, x, z, pad) {
+    let top = -1e9;
+    if (!ch || !(ch._bpNf >= bpFrame - 1) || !ch._bpNn) return top;
+    for (let n = 0; n < ch._bpNn; n++) {
+      const o = ch._bpN[n];
+      if (!o || !o.group || o.group.visible === false) continue;
+      const P = partsOf(o, 0);
+      if (!P.ok || x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue;
+      const f = P.f;
+      for (let i = 0, q = 0; i < NP; i++, q += ST) {
+        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez;
+        let t = l2 > 1e-10 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = x - (ax + ex * t), dz = z - (az + ez * t), rr = f[q + 6] + (pad > 0 ? pad : 0.07);
+        if (dx * dx + dz * dz > rr * rr) continue;
+        const y = f[q + 1] + (f[q + 4] - f[q + 1]) * t + f[q + 6];
+        if (y > top) top = y;
+      }
+    }
+    return top;
+  }
+  // the deepest overlap of X's parts in mx against Y's parts in my (the
+  // record: i, j, depth, the normal out of Y, where along X's part, the
+  // point on Y's axis and Y's radius there)
+  function dRec() { return { depth: 0, i: -1, j: -1, nx: 0, ny: 1, nz: 0, s: 0, qx: 0, qy: 0, qz: 0, rb: 0, rr: 0 }; }
+  const _d = dRec(), _d2 = dRec(), _d3 = dRec();
+  function deepest(PX, mx, PY, my, out, floor) {
+    out.depth = floor; out.i = -1; out.j = -1;
+    const fa = PX.f, fb = PY.f;
+    for (let i = 0; i < NP; i++) {
+      if (!((mx >> i) & 1)) continue;
+      for (let j = 0; j < NP; j++) {
+        if (!((my >> j) & 1)) continue;
+        const d = capVsCap(fa, i * ST, fb, j * ST);
+        if (d > out.depth) {
+          out.depth = d; out.i = i; out.j = j; out.nx = _cc.nx; out.ny = _cc.ny; out.nz = _cc.nz;
+          out.s = _cc.s; out.qx = _cc.bx; out.qy = _cc.by; out.qz = _cc.bz; out.rb = fb[j * ST + 6]; out.rr = _cc.rr;
+        }
+      }
+    }
+    return out.i >= 0;
+  }
+  /* WHAT A BLOW IS TOUCHING. The striking SEGMENT of the attacker (segs: his
+     forearm and fist, his shin and foot, his thigh to the knee, his head: a
+     mask of his own parts) and the striking point (a sphere, r: a weapon's
+     tip, the knuckles) against the target's parts as posed this frame. A
+     round kick's foot wrapping round a guard, a forearm crossing a forearm,
+     are contacts like the fist's own. An arm in the way is met first.
+     Returns { part, depth (m; > 0 inside, down to -skin = touching), n (out
+     of him), s (the point on his surface) } or null. */
+  const _sh = { part: -1, depth: 0, nx: 0, ny: 1, nz: 0, sx: 0, sy: 0, sz: 0 };
+  function strikeHit(tch, ach, segs, px, py, pz, r, skin) {
+    const PY = partsOf(tch, 2);
+    if (!PY.ok) return null;
+    return shTake(PY, ach, segs, px, py, pz, r, skin, M_ARMS) || shTake(PY, ach, segs, px, py, pz, r, skin, M_ALL & ~M_ARMS) ? _sh : null;
+  }
+  function shTake(PY, ach, segs, px, py, pz, r, skin, my) {
+    {
+      let dep = -skin, src = 0;
+      if (ach && segs) {
+        const PX = partsOf(ach, 1);
+        if (PX.ok && deepest(PX, segs, PY, my, _d3, -skin)) { dep = _d3.depth; src = 1; }
+      }
+      if (sphVsParts(PY, px, py, pz, r + skin, my, _h2) && _h2.depth - skin > dep) { dep = _h2.depth - skin; src = 2; }
+      if (!src) return false;
+      _sh.depth = dep;
+      if (src === 1) {
+        _sh.part = _d3.j; _sh.nx = _d3.nx; _sh.ny = _d3.ny; _sh.nz = _d3.nz;
+        _sh.sx = _d3.qx + _d3.nx * _d3.rb; _sh.sy = _d3.qy + _d3.ny * _d3.rb; _sh.sz = _d3.qz + _d3.nz * _d3.rb;
+      } else {
+        _sh.part = _h2.part; _sh.nx = _h2.nx; _sh.ny = _h2.ny; _sh.nz = _h2.nz; _sh.sx = _h2.sx; _sh.sy = _h2.sy; _sh.sz = _h2.sz;
+      }
+      return true;
+    }
+  }
+
+  /* ---- THE PASS (order 92, after every pose writer) ----------------------
+     For each near pair, in this order:
+       1. every LIMB of each man (upper and lower segment, and the foot)
+          against every part of the other, segment against segment. A limb
+          found in him is re-solved: the contact is on the forearm or the
+          shin -> the elbow / knee and the hand / foot are both moved off
+          him, in the share that moves the touching point out; on the upper
+          arm or the thigh -> the elbow / knee swings out round the limb's
+          own line (the IK's pole), and if that cannot clear it the hand or
+          foot gives too. A foot that is STANDING is moved along the floor
+          and stays where it is put (the gait's plant, the strike layer's
+          spot, a kick's anchor): placed once, not pushed every frame.
+       2. what only the ROOT can clear (trunk, head, the thighs at the hip)
+          moves the roots apart, the whole overlap, the same frame.
+     The overlap left after both is what the audit calls `deepest`.
+     People in one hold keep their arms where the hold put them (a gripping
+     hand is in what it grips) and their roots where the verb put them;
+     their legs, trunks and heads are tested like anyone's. */
+  const M_TRUNK = 1 | 2 | 4 | (1 << 7) | (1 << 9);
+  const M_LIMB = [(1 << 3) | (1 << 4), (1 << 5) | (1 << 6), (1 << 7) | (1 << 8) | (1 << 11), (1 << 9) | (1 << 10) | (1 << 12)];
+  function plantedFoot(ch, k) {
+    if (ch._mountK > 0 || ch.sitting || ch.lying) return false;
+    if (ch.fall && ch.fall.on) return false;
+    if (ch.kickT > 0 && ((ch.kickLeg === "l") === !k)) return false;
+    const fs = ch.footStep;
+    if (fs && fs.on) return false;
+    const G = ch._gv;
+    if (G && G.init && G.w > 0.5 && G.feet) return !G.feet[k ? 0 : 1].sw;
+    return !!(ch._mOwn && ch._mFt);
+  }
+  function movePlant(ch, k, dx, dz) {
+    const G = ch._gv, g = ch.group;
+    if (G && G.init && G.w > 0.5 && G.feet) { const F = G.feet[k ? 0 : 1]; if (F && !F.sw) { F.x += dx; F.z += dz; } }
+    if (ch._mFt && g) {
+      const MP = CBZ.meleePoses, sc = (MP && MP.dims ? MP.dims(ch).scale : 0.7) || 0.7;
+      const yaw = g.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw), i = k ? 2 : 0;
+      ch._mFt[i] += (dx * c - dz * sn) / sc; ch._mFt[i + 1] += (dx * sn + dz * c) / sc;
+      const A = ch._mPl;
+      if (A && A.on && ((ch.kickLeg === "l") === !!k)) { A.x += dx; A.z += dz; }
+    }
+  }
+  function pushed(ch, li) {
+    let st = ch._bpLp;
+    if (!st) st = ch._bpLp = new Int32Array(4);
+    if (st[li] < bpFrame - 1) AU.limbsPushed++;
+    st[li] = bpFrame;
+    AU.limbFrames++;
+  }
+  // li: 0 left arm, 1 right arm, 2 left leg, 3 right leg (his own left / right)
+  // flat: he is lying on the floor: his limb gives along the floor, never up off it
+  function fixLimb(X, chX, PX, li, PY, round, flat) {
+    const MP = CBZ.meleePoses;
+    if (!MP || !MP.solveArm || !MP.solveLeg || !MP.dims || !scratch() || !chX.model) return false;
+    if (!deepest(PX, M_LIMB[li], PY, M_ALL, _d, 0.003)) return false;
+    const f = PX.f, arm = li < 2, k = li & 1;
+    const iU = arm ? 3 + 2 * k : 7 + 2 * k, oW = (iU + 1) * ST;
+    const dep = _d.depth + 0.002;
+    const dx = _d.nx * dep, dy = _d.ny * dep, dz = _d.nz * dep;
+    let mx = 0, my = 0, mz = 0, ex = 0, ey = 0, ez = 0;
+    const onUpper = _d.i === iU, onFoot = !arm && _d.i === 11 + k;
+    const planted = !arm && plantedFoot(chX, k);
+    if (flat) {
+      /* A LIMB LYING ON THE FLOOR SLIDES, IT DOES NOT RISE. A lying man's
+         arm in a standing man's shin was solved like any limb: out along
+         the contact, and for a contact on the upper arm by swinging the
+         elbow round the line from shoulder to hand. For an arm flat on
+         the floor that swing has only one way to go, UP: the elbow tented
+         off the floor, the rider's leg met it higher, pushed it higher,
+         and a knocked-out man's arm stood straight up beside the rider
+         (thigh in upper arm, half a metre off the floor). On the floor
+         the whole limb is moved SIDEWAYS, elbow and hand (knee and foot)
+         by the same amount, away from what is in it, by the distance at
+         which it clears at its own height. */
+      let hx = _d.nx, hz = _d.nz;
+      const nh0 = Math.hypot(hx, hz);
+      let nh = nh0;
+      if (nh < 0.25) {
+        // (something is ON it: off to the side its own middle is on, from the other part's axis)
+        const o = _d.i * ST;
+        hx = (f[o] + f[o + 3]) * 0.5 - _d.qx; hz = (f[o + 2] + f[o + 5]) * 0.5 - _d.qz;
+        nh = Math.hypot(hx, hz);
+        if (nh < 1e-3) { const gp = chX.group.position; hx = gp.x - _d.qx; hz = gp.z - _d.qz; nh = Math.hypot(hx, hz) || 1; }
+      }
+      hx /= nh; hz /= nh;
+      const dc = _d.rr - _d.depth, dyc = dc * _d.ny, hc = dc * nh0;
+      const sideOff = Math.sqrt(Math.max(0, _d.rr * _d.rr - dyc * dyc)) - hc + 0.004;
+      const dist = Math.min(0.25, Math.max(dep / Math.max(nh0, 0.4), sideOff));
+      mx = ex = hx * dist; mz = ez = hz * dist;
+      pushed(chX, li);
+    } else if (planted && !onUpper) {
+      // a standing foot: along the floor, and it stays there
+      let hx = _d.nx, hz = _d.nz, nh = Math.hypot(hx, hz);
+      if (nh < 0.25) { const gp = chX.group.position; hx = gp.x - _d.qx; hz = gp.z - _d.qz; const l = Math.hypot(hx, hz) || 1; hx /= l; hz /= l; nh = 0.4; }
+      else { hx /= nh; hz /= nh; }
+      const t = onFoot ? 1 : Math.max(_d.s, 0.4);
+      // (a foot ON a part, the contact pointing up, has to come off it sideways by the
+      // distance at which a foot at that height clears it, not by the overlap: the root rule's own sum)
+      const dc = _d.rr - _d.depth, dyc = dc * _d.ny, hc = dc * Math.hypot(_d.nx, _d.nz);
+      const sideOff = Math.sqrt(Math.max(0, _d.rr * _d.rr - dyc * dyc)) - hc + 0.004;
+      const dist = Math.min(0.3, Math.max(dep / Math.max(nh, 0.4), sideOff) / t);
+      ex = hx * dist; ez = hz * dist; mx = ex * 0.5; mz = ez * 0.5;
+      movePlant(chX, k, ex, ez);
+      AU.feetReplaced++; FRB[_d.i * NP + _d.j]++;
+    } else if (onUpper) {
+      const tt = Math.max(_d.s, 0.35), q = 1 / tt;
+      mx = dx * q; my = dy * q; mz = dz * q;
+      const ml = Math.hypot(mx, my, mz);
+      if (ml > 0.25) { mx *= 0.25 / ml; my *= 0.25 / ml; mz *= 0.25 / ml; }
+      if (round > 0 && !planted) { ex = dx * 0.6; ey = dy * 0.6; ez = dz * 0.6; }
+      pushed(chX, li);
+    } else {
+      const t = onFoot ? 1 : _d.s, S = (1 - t) * (1 - t) + t * t, a = (1 - t) / S, b = t / S;
+      mx = dx * a; my = dy * a; mz = dz * a; ex = dx * b; ey = dy * b; ez = dz * b;
+      pushed(chX, li);
+    }
+    if (flat || !(planted && !onUpper)) LFB[_d.i * NP + _d.j]++;
+    let part;
+    if (arm) {
+      part = k ? chX.parts.ra : chX.parts.la;
+      const low = k ? chX.low.ra : chX.low.la, sock = k ? chX.sockets.rightHand : chX.sockets.leftHand;
+      const e = sock.matrixWorld.elements;
+      _T.set(e[12] + ex, e[13] + ey, e[14] + ez); chX.body.worldToLocal(_T);
+      _Pv.set(f[oW] + mx, f[oW + 1] + my, f[oW + 2] + mz); chX.body.worldToLocal(_Pv); _Pv.sub(part.position);
+      MP.solveArm(chX, k ? "R" : "L", _T, _Pv, low.rotation.y, part.position.z, 1, null);
+    } else {
+      part = k ? chX.parts.ll : chX.parts.rl;
+      const D = MP.dims(chX);
+      // the leg solve's end: g2 down the shin from the knee
+      const vx = f[oW + 3] - f[oW], vy = f[oW + 4] - f[oW + 1], vz = f[oW + 5] - f[oW + 2], vl = Math.hypot(vx, vy, vz) || 1, q = D.g2 * PX.s / vl;
+      _T.set(f[oW] + vx * q + ex, f[oW + 1] + vy * q + ey, f[oW + 2] + vz * q + ez); chX.model.worldToLocal(_T);
+      _Pv.set(f[oW] + mx, f[oW + 1] + my, f[oW + 2] + mz); chX.model.worldToLocal(_Pv); _Pv.sub(part.position);
+      MP.solveLeg(chX, k ? "R" : "L", _T, _Pv, 1);
+    }
+    // the limb as it now is
+    part.updateMatrixWorld(true);
+    PX.frame = -1; partsOf(chX, 2);
+    return true;
+  }
+  // a fighter's own fists out of his own trunk and head
+  function ownHands(X, chX, PX) {
+    if (!((chX._mK || 0) > 0.05) || chX.cuffed) return;
+    const MP = CBZ.meleePoses;
+    if (!MP || !MP.solveArm || !scratch()) return;
+    const f = PX.f, sc = PX.s / 0.7;
+    for (let k = 0; k < 2; k++) {
+      const o = (4 + 2 * k) * ST;
+      if (!sphVsParts(PX, f[o + 3], f[o + 4], f[o + 5], 0.045 * sc, M_SELF, _h) || _h.depth <= 0.004) continue;
+      const part = k ? chX.parts.ra : chX.parts.la, low = k ? chX.low.ra : chX.low.la, sock = k ? chX.sockets.rightHand : chX.sockets.leftHand;
+      const e = sock.matrixWorld.elements, dp = _h.depth + 0.002;
+      _T.set(e[12] + _h.nx * dp, e[13] + _h.ny * dp, e[14] + _h.nz * dp); chX.body.worldToLocal(_T);
+      _Pv.set(f[o], f[o + 1], f[o + 2]); chX.body.worldToLocal(_Pv); _Pv.sub(part.position);
+      MP.solveArm(chX, k ? "R" : "L", _T, _Pv, low.rotation.y, part.position.z, 1, null);
+      part.updateMatrixWorld(true);
+      PX.frame = -1; partsOf(chX, 2);
+      pushed(chX, k);
+    }
+  }
+  /* UNDER A RIDER, THE LIMP ARM GIVES, ONCE. A knocked-out man's arm lying
+     where the rider's thigh or shin comes down was re-solved off the leg
+     and the leg off the arm, both, every frame (the fall keys the arm
+     back, the mount keys the leg back). The arm has no muscle in it: it is
+     the one that moves, and it stays moved (entities/meleeposes.js
+     limpNudge shifts where it rests); the rider's leg is then not touched.
+     A conscious man's arms are his own and are left to the limb pass. */
+  function limpYield(B, chB, PB, PA) {
+    const MP = CBZ.meleePoses, fl = chB.fall;
+    if (!MP || !MP.limpNudge || !fl || !fl.on || !fl.ko) return;
+    const f = PB.f;
+    const cx = (f[0] + f[3] + f[7] + f[10]) * 0.25, cy = (f[1] + f[4] + f[8] + f[11]) * 0.25, cz = (f[2] + f[5] + f[9] + f[12]) * 0.25;
+    for (let k = 0; k < 2; k++) {
+      if (!deepest(PB, M_LIMB[k], PA, M_ALL, _d, 0.003)) continue;
+      const o = (4 + 2 * k) * ST;
+      // out from his body, or in toward it: whichever way the contact pushes his elbow
+      const out = _d.nx * (f[o] - cx) + _d.ny * (f[o + 1] - cy) + _d.nz * (f[o + 2] - cz) >= 0 ? 1 : -1;
+      MP.limpNudge(chB, k, out * 0.08);
+      fixLimb(B, chB, PB, k, PA, 0, true);
+    }
+  }
+  /* WHERE A HELD MAN FITS (CBZ.bodyParts.holdClear, asked by systems/verbs.js
+     placeTarget each time it places him). A hold's table says where the
+     held man goes (a grab: so far in front; a carry: belly on the shoulder,
+     so far behind it), tuned on one pair of bodies; on another pair, or
+     with the holder's thigh forward, that spot is inside the holder. This
+     answers, from the two men's drawn parts, how far along which line the
+     held man has to be moved from the table's spot for his trunk and head
+     (and, standing, his thighs) to be clear of the holder's trunk, head and
+     thighs by a finger's width: nothing if he already is; else the
+     shortest distance along the line of the deepest contact (kept on the
+     floor's plane for a man who is standing; any way, up included, for a
+     man who is carried), found by halving. No memory: the same two poses
+     give the same answer.
+       b: the move from where his parts were last drawn to the table's spot
+       (the holder's own move since then taken off). out: the extra move. */
+  function shift3(P, dx, dy, dz) {
+    const f = P.f;
+    for (let o = 0; o < NP * ST; o += ST) { f[o] += dx; f[o + 1] += dy; f[o + 2] += dz; f[o + 3] += dx; f[o + 4] += dy; f[o + 5] += dz; }
+    P.x0 += dx; P.x1 += dx; P.y0 += dy; P.y1 += dy; P.z0 += dz; P.z1 += dz;
+  }
+  const HC_A = 1 | 2 | 4 | (1 << 7) | (1 << 9), HC_GAP = 0.008;
+  let _hcCur = 0;
+  function hcAt(PT, mT, PA, ax, ay, az, d) {
+    shift3(PT, ax * (d - _hcCur), ay * (d - _hcCur), az * (d - _hcCur));
+    _hcCur = d;
+    return deepest(PT, mT, PA, HC_A, _d2, -HC_GAP);
+  }
+  function holdClear(chA, chT, bx, by, bz, carried, awayX, awayZ, out) {
+    out.x = out.y = out.z = 0;
+    if (!chA || !chT || !chA.group || !chT.group) return false;
+    const PA = partsOf(chA, 0), PT = partsOf(chT, 0);
+    if (!PA.ok || !PT.ok) return false;
+    const mT = carried ? 1 | 2 | 4 : HC_A;
+    let moved = false;
+    shift3(PT, bx, by, bz);
+    if (deepest(PT, mT, PA, HC_A, _d2, -HC_GAP)) {
+      let ax = _d2.nx, ay = carried ? _d2.ny : 0, az = _d2.nz, al = Math.hypot(ax, ay, az);
+      /* (A MAN HELD ON HIS FEET GOES OUT ALONG THE HOLD'S OWN LINE, always.
+         It was the line of the deepest contact, and the hold's line only
+         when that contact pointed up. Behind a man for the cuffs, the
+         holder's forward thigh and the held man's thigh on the same side
+         CROSS, in two planes a few centimetres apart: the contact between
+         them points sideways. He was moved sideways off that thigh, onto
+         the other one, and the search along that line ended wherever it
+         ended: the standing cuff sat with the two left thighs 21 cm in
+         each other, 31 cm between the roots. Straight away from the holder
+         always ends clear.) */
+      if (!carried) { ax = awayX; az = awayZ; al = Math.hypot(ax, az); }
+      if (al > 1e-4) {
+        ax /= al; ay /= al; az /= al;
+        _hcCur = 0;
+        let lo = 0, hi = 0.4;
+        if (hcAt(PT, mT, PA, ax, ay, az, hi)) lo = hi;
+        else for (let it = 0; it < 6; it++) { const mid = (lo + hi) * 0.5; if (hcAt(PT, mT, PA, ax, ay, az, mid)) lo = mid; else hi = mid; }
+        const d = lo >= 0.4 ? 0.4 : hi;
+        shift3(PT, -ax * _hcCur, -ay * _hcCur, -az * _hcCur);
+        out.x = ax * d; out.y = ay * d; out.z = az * d;
+        moved = true;
+      }
+    }
+    shift3(PT, -bx, -by, -bz);
+    return moved;
+  }
+  function shiftParts(P, dx, dz) {
+    const f = P.f;
+    for (let o = 0; o < NP * ST; o += ST) { f[o] += dx; f[o + 2] += dz; f[o + 3] += dx; f[o + 5] += dz; }
+    P.x0 += dx; P.x1 += dx; P.z0 += dz; P.z1 += dz;
+  }
+  let rootBack = 0;                          // m of root push the wall clamp took back (the audit's worst record)
+  function moveRoot(a, ch, P, dx, dz) {
+    const p = posOf(a);
+    if (!p) return;
+    p.x += dx; p.z += dz;
+    if (bpClamp) { const x0 = p.x, z0 = p.z; bpClamp(a); dx += p.x - x0; dz += p.z - z0; rootBack += Math.hypot(p.x - x0, p.z - z0); }
+    // (the player's rig is placed from his position next frame: it goes now, so what is drawn is what was solved)
+    if (ch.group.position !== p) { ch.group.position.x += dx; ch.group.position.z += dz; }
+    shiftParts(P, dx, dz);
+  }
+  // all: every part of both (what the limbs could not clear is the roots' to
+  // clear); else only what a limb never can (trunk, head, the thighs at the hip)
+  /* (THE STRIKING LIMB IS NOT LEFT OUT of the `all` stage. It was, on the
+     thought that a blow's own contact must never move the roots; but the
+     jammed cases ARE a striking limb: a jab's upper arm against a
+     staggering man's flung forearm, a hook's forearm in his trunk as he
+     reels into it, two men both throwing with an upper arm across a
+     forearm. Left out, nothing was allowed to clear them: 2-11 cm stayed.
+     A blow that lands is already on his surface (the strike holds it
+     there), so it leaves nothing for this stage to act on.) */
+  const _dr = { depth: 0, i: -1, j: -1, nx: 0, ny: 1, nz: 0, s: 0, qx: 0, qy: 0, qz: 0, rb: 0, rr: 0 };
+  function rootStage(A, B, PA, PB, chA, chB, all, dA, dB) {
+    let mA = all ? M_ALL : M_TRUNK, mB = all ? M_ALL : M_TRUNK;
+    if (!all && chA.kickT > 0) mA &= ~(chA.kickLeg === "l" ? 1 << 7 : 1 << 9);
+    if (!all && chB.kickT > 0) mB &= ~(chB.kickLeg === "l" ? 1 << 7 : 1 << 9);
+    for (let it = 0; it < 3; it++) {
+      if (!deepest(PA, mA, PB, mB, _d2, 0.006)) return;
+      let nx = _d2.nx, nz = _d2.nz, nh = Math.hypot(nx, nz);
+      const ap = posOf(A), bp = posOf(B);
+      if (!ap || !bp) return;
+      if (nh < 0.3) {
+        // (a contact that is one part ON the other: apart along the line between the two men;
+        // for the trunk stage, as it was, away from the point of the other man that is touched)
+        if (all) { nx = ap.x - bp.x; nz = ap.z - bp.z; }
+        else { nx = ap.x - _d2.qx; nz = ap.z - _d2.qz; }
+        nh = Math.hypot(nx, nz);
+        if (nh < 1e-4) { nx = ap.x - bp.x; nz = ap.z - bp.z; nh = Math.hypot(nx, nz) || 1; }
+        nx /= nh; nz /= nh; nh = 0.5;
+      } else { nx /= nh; nz /= nh; }
+      /* HOW FAR: when the two parts are side by side, the overlap itself.
+         When one is ON the other (a thigh over a trunk, a forearm across a
+         shoulder: the contact points mostly up), moving the roots apart by
+         the overlap does not clear it: the upper part has to come off the
+         lower one sideways, by the distance at which a part at that height
+         clears it. (The trunk stage used to move by overlap / 0.5 and stop:
+         a thigh 6 cm into the top of a man's trunk stayed in it.) */
+      const dc = _d2.rr - _d2.depth, dyc = dc * _d2.ny, hc = dc * Math.hypot(_d2.nx, _d2.nz);
+      const side = Math.sqrt(Math.max(0, _d2.rr * _d2.rr - dyc * dyc)) - hc;
+      // (the whole of it, the frame it is found: 15 cm a frame left an 11-17 cm jam between two NPCs there for the eye)
+      let push = Math.min(0.3, Math.max(_d2.depth, side) + 0.003);
+      /* TWO TRUNKS LEANING INTO EACH OTHER GO APART ALONG THE LINE BETWEEN
+         THE MEN. Both mid-blow, both leaning in, the two trunks cross like
+         an X seen from the side: their axes all but meet (19 cm deep of a
+         possible 20), and the direction "out of the other part" is then
+         SIDEWAYS, across the line between the men, or whatever the last
+         millimetre makes it. The roots were shoved sideways by the depth,
+         which brought the other half of each trunk into the other man, and
+         again, three times a stage: four pushes and 7 cm still in. When
+         the trunks' own contact does not point along the line between the
+         two men, they are moved along that line, by the distance at which
+         the two trunks as posed this frame no longer touch (found by
+         halving, 5 mm). */
+      if (!all && !dA && !dB && _d2.i < 2 && _d2.j < 2) {
+        let lx = ap.x - bp.x, lz = ap.z - bp.z;
+        const ll = Math.hypot(lx, lz);
+        if (ll > 0.06) {
+          lx /= ll; lz /= ll;
+          if (nx * lx + nz * lz < 0.8) {
+            let lo = 0, hi = 0.3, cur = 0;
+            for (let k = 0; k < 6; k++) {
+              const mid = (lo + hi) * 0.5;
+              shiftParts(PA, lx * (mid - cur), lz * (mid - cur)); cur = mid;
+              if (deepest(PA, 3, PB, 3, _dr, 0.002)) lo = mid; else hi = mid;
+            }
+            shiftParts(PA, -lx * cur, -lz * cur);
+            nx = lx; nz = lz; push = Math.min(0.3, hi + 0.003);
+          }
+        }
+      }
+      const pa = isPlayer(A), pb = isPlayer(B);
+      let wA, wB;
+      if (dA && dB) return;
+      if (dA) { wA = 0; wB = 1; } else if (dB) { wA = 1; wB = 0; }
+      else {
+        const ma = massOf(A), mb = massOf(B);
+        wA = mb / (ma + mb); wB = 1 - wA;
+        if (pa) wA = Math.max(wA, 0.5); else if (pb) wB = Math.max(wB, 0.5);
+        const sm = wA + wB; wA /= sm; wB /= sm;
+      }
+      if (A._remote) wA = 0;
+      if (B._remote) wB = 0;
+      if (wA <= 0 && wB <= 0) return;
+      if (wA > 0) moveRoot(A, chA, PA, nx * push * wA, nz * push * wA);
+      if (wB > 0) moveRoot(B, chB, PB, -nx * push * wB, -nz * push * wB);
+      AU.rootPushes++;
+    }
+  }
+  let rigSeq = 0;
+  function partPass() {
+    if (!pairN) return;
+    AU.frames++;
+    const t0 = tests;
+    for (let p = 0; p < pairN; p++) {
+      let A = pairA[p], B = pairB[p];
+      pairA[p] = pairB[p] = null;
+      /* WHO IS ON THE FLOOR IS ASKED HERE. It was read off `_bcDown`, which
+         the contact pass writes only on the bodies in the list it is handed,
+         and the prison hands it the STANDING cast: a knocked-out man never
+         got the flag. To this pass he was a man on his feet (the audit
+         called him "falling"): the limp-arm rule under a rider never ran,
+         "the man on his feet answers first" never applied, and the roots
+         of a standing man and a lying one were split by mass. */
+      let dA = lying(A), dB = lying(B);
+      // (the man on his feet answers first: his legs move off a lying man's limbs, not the limbs off his legs)
+      if (dA && !dB) { const t = A; A = B; B = t; dA = false; dB = true; }
+      const chA = rigOf(A), chB = rigOf(B);
+      if (!chA || !chB || chA === chB || chA.group.visible === false || chB.group.visible === false) continue;
+      const PA = partsOf(chA, 1), PB = partsOf(chB, 1);
+      if (!PA.ok || !PB.ok) continue;
+      if (PA.x0 > PB.x1 + 0.03 || PB.x0 > PA.x1 + 0.03 || PA.z0 > PB.z1 + 0.03 || PB.z0 > PA.z1 + 0.03 || PA.y0 > PB.y1 + 0.03 || PB.y0 > PA.y1 + 0.03) continue;
+      AU.pairs++;
+      const sa = sessionOf(A), grip = !!sa && sa === sessionOf(B);
+      // what is tested and reported: everything, but the arms of two people in one hold
+      const mm = grip ? M_ALL & ~M_ARMS : M_ALL;
+      if (grip) AU.heldPairs++;
+      const any = deepest(PA, mm, PB, mm, _d, 0);
+      if (any && _d.depth > AU.deepestBefore) AU.deepestBefore = _d.depth;
+      if (any && _d.depth > 0.003) {
+        const before = _d.depth, lf0 = AU.limbFrames, rp0 = AU.rootPushes, rb0 = rootBack;
+        /* (A RIDER is one who is over the man: stepping across him or down on
+           his knees. While he is still WALKING to his place beside the man
+           he is a man on his feet next to a man on the floor like any
+           other: his feet are placed clear of the limbs and his root is
+           kept off them, and nothing of the lying man is moved for him.) */
+        const over = mounted(A, B) && (chA.mount || !!(chA._mStep && chA._mStep.on));
+        const ride = dB && !dA && over;
+        /* ONE MAN GIVES WAY, THEN THE OTHER, THEN THE ROOTS. It used to take
+           turns limb by limb (his arm, the other's arm, his leg, the
+           other's leg, three times round): with both men moving, each
+           re-solve of one man's limb was made against a pose of the other
+           that the very next call changed, an elbow swung out of a forearm
+           went into the trunk behind it, and which man was "first" was
+           whichever the grid happened to list first that frame. Two men
+           both throwing, or one throwing while the other flinched or
+           stepped, never settled: 100-500 re-solves a move and 5-17 cm
+           left at the end of them.
+             WHO YIELDS is fixed for the pair and does not change from
+           frame to frame: a man on his feet before a man on the floor
+           (his feet are placed once and kept); of two on their feet, the
+           one who is striking when only one is (the blow stops on the
+           other man, the other man is not moved by it); otherwise the one
+           whose rig was built first (an order that never flips).
+             HE IS SOLVED TO THE END FIRST: all four limbs against the other
+           man as he stands, up to four passes, until nothing of his is in
+           him. Only then is what is still left solved on the other man.
+             WHAT IS STILL LEFT AFTER BOTH is something no limb can clear
+           (an upper arm in an upper arm with the shoulders too close, a
+           thigh in a trunk): the two ROOTS go apart by it, the whole of
+           it, the same frame. That is the case that never converged: two
+           men both mid-blow, their root capsules both shrunk to let the
+           blows in, chest to chest with their arms jammed. */
+        let X = A, chX = chA, PX = PA, Y = B, chY = chB, PY = PB;
+        if (ride) {
+          /* A RIDER AND THE MAN UNDER HIM. The seat places the rider: his
+             hips over the trunk, his thighs down its sides, his knees out
+             past its width (entities/meleeposes.js mountPose, solved from
+             the man's own trunk). Those legs are not this pass's to move:
+             solved first, "to the end", against a trunk they are placed
+             ON, four re-solves each bent them off the seat and into him
+             (that was the regression: 3-7 cm of thigh in trunk, 180-545
+             re-solves). Under a rider the man on the floor gives: a limp
+             arm is moved aside and stays (limpYield), then whatever of his
+             is still in the rider is solved; of the rider only the arms
+             (and, until he is down on his knees, the feet he is still
+             standing on). */
+          limpYield(B, chB, PB, PA);
+          for (let it = 0; it < 4; it++) {
+            let did = false;
+            for (let li = 0; li < 4; li++) if (fixLimb(B, chB, PB, li, PA, it, true)) did = true;
+            if (!did) break;
+          }
+          for (let it = 0; it < 4; it++) {
+            let did = false;
+            for (let li = 0; li < (chA.mount ? 2 : 4); li++) if (fixLimb(A, chA, PA, li, PB, it)) did = true;
+            if (!did) break;
+          }
+        } else {
+        if (!dA && !dB) {
+          const sA = chA.punchT > 0 || chA.kickT > 0, sB = chB.punchT > 0 || chB.kickT > 0;
+          const idA = chA._bpId || (chA._bpId = ++rigSeq), idB = chB._bpId || (chB._bpId = ++rigSeq);
+          if (sA !== sB ? sB : idB < idA) { X = B; chX = chB; PX = PB; Y = A; chY = chA; PY = PA; }
+        }
+        for (let side = 0; side < 2; side++) {
+          for (let it = 0; it < 4; it++) {
+            let did = false;
+            for (let li = grip ? 2 : 0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, X === B ? dB : dA)) did = true;
+            if (!did) break;
+          }
+          const t = X; X = Y; Y = t;
+          const tc = chX; chX = chY; chY = tc;
+          const tp = PX; PX = PY; PY = tp;
+        }
+        }
+        if (!grip && !over && !A._bcSkip && !B._bcSkip) {
+          rootStage(A, B, PA, PB, chA, chB, false, dA, dB);
+          if (deepest(PA, mm, PB, mm, _d, 0) && _d.depth > 0.008) rootStage(A, B, PA, PB, chA, chB, true, dA, dB);
+        }
+        let left = 0;
+        if (deepest(PA, mm, PB, mm, _d, 0)) { left = _d.depth; seen(left, A, B, PART[_d.i], PART[_d.j]); }
+        if (left > WORST.depth) {
+          const sA = chA.punchT > 0 || chA.kickT > 0, sB = chB.punchT > 0 || chB.kickT > 0;
+          const atkB = sB && !sA, ap = posOf(A), bp = posOf(B);
+          WORST.depth = left; WORST.before = before; WORST.frame = AU.frames;
+          WORST.parts[0] = PART[_d.i]; WORST.parts[1] = PART[_d.j];
+          WORST.actors[0] = nameOf(A); WORST.actors[1] = nameOf(B);
+          WORST.attackerState = (atkB ? nameOf(B) : nameOf(A)) + ": " + (atkB ? stateOf(B, chB) : stateOf(A, chA));
+          WORST.targetState = (atkB ? nameOf(A) : nameOf(B)) + ": " + (atkB ? stateOf(A, chA) : stateOf(B, chB));
+          WORST.bothStriking = sA && sB;
+          WORST.rootDist = ap && bp ? Math.hypot(ap.x - bp.x, ap.z - bp.z) : 0;
+          // (the two RIGS, which is what the parts are read from, and the middle of each of the two parts, world x y z:
+          // a record whose rootDist says the men are apart and whose rigDist says they are not has found a body
+          // whose position and whose rig disagree)
+          const ga = chA.group.position, gb = chB.group.position, fa = PA.f, fb = PB.f, oa = _d.i * ST, ob = _d.j * ST;
+          WORST.rigDist = Math.hypot(ga.x - gb.x, ga.z - gb.z);
+          WORST.at[0] = (fa[oa] + fa[oa + 3]) * 0.5; WORST.at[1] = (fa[oa + 1] + fa[oa + 4]) * 0.5; WORST.at[2] = (fa[oa + 2] + fa[oa + 5]) * 0.5;
+          WORST.at[3] = (fb[ob] + fb[ob + 3]) * 0.5; WORST.at[4] = (fb[ob + 1] + fb[ob + 4]) * 0.5; WORST.at[5] = (fb[ob + 2] + fb[ob + 5]) * 0.5;
+          WORST.capsuleR[0] = radiusOf(A); WORST.capsuleR[1] = radiusOf(B);
+          WORST.capsuleShrunk = Math.min(A._bcTight != null ? clock - A._bcTight : 9, B._bcTight != null ? clock - B._bcTight : 9) < TIGHT_EASE;
+          WORST.firstToYield = nameOf(X);          // (swapped twice above: X is again the one solved first)
+          WORST.solvesThatFrame = AU.limbFrames - lf0; WORST.rootPushesThatFrame = AU.rootPushes - rp0;
+          // (actors[0], actors[1] order; how much of this frame's root pushes the wall clamp undid, m)
+          WORST.poses[0] = poseOf(A, chA); WORST.poses[1] = poseOf(B, chB); WORST.rootTakenBack = rootBack - rb0;
+          WORST.detail[0] = rigDetail(A, chA, PA, _d.i); WORST.detail[1] = rigDetail(B, chB, PB, _d.j);
+        }
+      }
+      if (!grip) { ownHands(A, chA, PA); ownHands(B, chB, PB); }
+    }
+    pairN = 0;
+    AU.tests += tests - t0;
+    AU.pairsDropped += pairsDropped; pairsDropped = 0;
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(92, partPass);
+  CBZ.bodyParts = {
+    NAMES: PART, partsOf, strikeHit, footSpot, topAt, holdClear,
+    near(ch) { return !!(ch && ch._bpNf >= bpFrame - 1 && ch._bpNn); },
+    count(what) { if (what === "feet") AU.feetReplaced++; else if (what === "strike") AU.strikesStopped++; },
+    // what became of a blow (systems/verbs_strike.js): kept for the audit
+    note(kind, what) { if (strikeLog.length < 24) strikeLog.push(kind + ": " + what); },
+    // a point out of everybody near this rig (the hand of a man reeling, about to be flung into the man who hit him)
+    clearPoint(ch, v, r) {
+      if (!ch || !(ch._bpNf >= bpFrame - 1) || !ch._bpNn) return false;
+      let moved = false;
+      for (let n = 0; n < ch._bpNn; n++) {
+        const o = ch._bpN[n];
+        if (!o || !o.group || o.group.visible === false) continue;
+        const P = partsOf(o, 0);
+        if (!P.ok || !sphVsParts(P, v.x, v.y, v.z, r, M_ALL, _h)) continue;
+        const d = _h.depth + 0.004;
+        v.x += _h.nx * d; v.y += _h.ny * d; v.z += _h.nz * d;
+        moved = true;
+      }
+      return moved;
+    },
+    // a point (a hand a pose is about to place) out of a body's parts, to its surface: true if it moved
+    pushOut(tch, v, r) {
+      const P = partsOf(tch, 0);
+      if (!P.ok || !sphVsParts(P, v.x, v.y, v.z, r, M_ALL, _h)) return false;
+      const d = _h.depth + 0.004;
+      v.x += _h.nx * d; v.y += _h.ny * d; v.z += _h.nz * d;
+      return true;
+    },
+  };
+
+  /* ============================================================
      THE PASS
      ============================================================ */
   const _live = [];
@@ -1245,6 +2304,7 @@
     const m = opts.mode || CBZ.game.mode;
     clock += Math.max(0, dt || 0);
     passDt = Math.max(0, dt || 0);
+    bpClamp = opts.clamp || null;
     hookNet();
     let grid = grids[m];
     if (!grid) grid = grids[m] = CBZ.makeGrid(opts.cell || CELL);
@@ -1260,7 +2320,13 @@
       a._bcGoing = !a._remote && going(a);
       const S = a._remote ? null : sessionOf(a);
       a._bcSess = S;
-      if (heldTarget(a, S)) { a._bcSkip = true; a._bcFresh = false; continue; }
+      if (heldTarget(a, S)) {
+        a._bcSkip = true; a._bcFresh = false; a._bcDown = false;
+        // (he is the verb's to place, but his parts and his holder's are still
+        // tested, all but the arms that have hold of each other: partPass)
+        if (S.a && S.a !== a) notePair(a, S.a, 0);
+        continue;
+      }
       measure(a, p);
       a._bcX0 = p.x; a._bcZ0 = p.z;     // where this pass found him (the city clamp skips the unmoved)
       a._contactIndex = _live.length;
@@ -1276,8 +2342,12 @@
           const B = bucket[k];
           if (B._contactIndex <= i) continue;
           if (A._remote && B._remote) continue;
+          const bq = posOf(B);
+          if (Math.abs((bq.y || 0) - (ap.y || 0)) > Y_BAND) continue;
+          // near enough to touch: their PARTS are tested after the poses (partPass)
+          const ndx = bq.x - ap.x, ndz = bq.z - ap.z, nd2 = ndx * ndx + ndz * ndz;
+          if (nd2 < NEAR * NEAR) notePair(A, B, nd2);
           if (A._bcSess && A._bcSess === B._bcSess) continue;
-          if (Math.abs((posOf(B).y || 0) - (ap.y || 0)) > Y_BAND) continue;
           separatePair(A, B, m, false);
         }
       }
@@ -1347,6 +2417,7 @@
       break;
     }
     if (opts.downed !== false) stepOver(list, m, dt, opts.clamp || null);
+    selectPairs();
     for (let i = 0; i < list.length; i++) { const a = list[i], p = posOf(a); if (p) stamp(a, p); }
   }
 

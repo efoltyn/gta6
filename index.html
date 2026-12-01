@@ -551,9 +551,9 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d"></script>
-<script src="src/world/materials.js?v=r187a"></script>
+<script src="src/world/materials.js?v=look1123"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e"></script>
-<script src="src/world/prisonkit.js?v=day1122"></script>
+<script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
      tower ladder in every game is made here and registered with climb.js. -->
@@ -618,13 +618,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 3. entities -->
   <!-- the ONE hand: first person (gun kit hands, fists, car wheel, bailout) AND
        every body's hand (character.js builds it) — so it loads before bodies -->
-  <script src="src/systems/fphands.js?v=hands1122"></script>
+  <script src="src/systems/fphands.js?v=look1123"></script>
   <!-- ink in skin: tattoo charts for arms / hands / head, profiles, the FP sync; before character.js (its arm UVs read the chart split) -->
-  <script src="src/entities/tattoo.js?v=looks1022b"></script>
+  <script src="src/entities/tattoo.js?v=look1123"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
-  <script src="src/entities/footwear.js?v=feet1"></script>
-  <script src="src/entities/character.js?v=arms1122"></script>
-  <script src="src/entities/headwear.js?v=anatomy1122"></script>
+  <script src="src/entities/footwear.js?v=look1123"></script>
+  <script src="src/entities/character.js?v=mount1125"></script>
+  <script src="src/entities/headwear.js?v=look1123"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a"></script>
   <!-- sunglasses FITTED to the head they are worn on (every pair: bling, the detail kit, the portrait, warlord); after character.js + jewelry_kit.js (its street environment) -->
@@ -652,7 +652,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves.js?v=jailai1020"></script>
 <!-- THE FEET PLANT (entities/gait.js): cadence, stride and the planted-foot
      leg solve every human walks with; animChar calls it (after moves.js). -->
-<script src="src/entities/gait.js?v=butt1022"></script>
+<script src="src/entities/gait.js?v=parts1125i"></script>
 <!-- CBZ.bodyDoors: PEOPLE OPEN DOORS, every game. A body walking a route
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
@@ -666,7 +666,7 @@ document.body.appendChild(b);}}catch(e){}})();
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=r187a"></script>
 <script src="src/systems/armour.js?v=inf1028c"></script>
-<script src="src/entities/combatkit.js?v=r187a"></script>
+<script src="src/entities/combatkit.js?v=look1123"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
      of them (city/hitman_m_army.js dresses a private army in one). -->
@@ -676,12 +676,12 @@ document.body.appendChild(b);}}catch(e){}})();
      with its clips baked into a bone texture; LOD1/LOD2 are the rig's own
      tiers, LOD3 impostors rendered from it. mob.js, the arena seats and the
      race grandstands draw through it. Lazy: bakes on first use. -->
-<script src="src/entities/crowdgpu.js?v=stick187"></script>
+<script src="src/entities/crowdgpu.js?v=look1123"></script>
 <!-- THE ONE CROWD STORE (entities/crowdstore.js): every crowd member is a row
      of typed arrays (position, clip, look, affiliation, alive/hurt/dead). It
      draws through crowdgpu.js, takes every blast, round, car and nuke through
      one damage path, and counts the dead for the news. After crowdgpu. -->
-<script src="src/entities/crowdstore.js?v=looks1022b"></script>
+<script src="src/entities/crowdstore.js?v=wound1125e"></script>
 <!-- CBZ.verbs: THE ONE library of what two people do to each other with their
      hands, for every game: grab, carry, throw, shove, tackle, cuff, frisk,
      drag, escort, choke, shield, mug (verbs.js), the bodies both of them wear
@@ -692,21 +692,21 @@ document.body.appendChild(b);}}catch(e){}})();
      size), the cuffs the cuff verb closes on a wrist, the open pair in an
      officer's hand and the case on a cop's / prison officer's duty belt. -->
 <script src="src/entities/handcuffs.js?v=mc5ae55"></script>
-<script src="src/systems/verbs.js?v=arrest1122"></script>
+<script src="src/systems/verbs.js?v=jump1125"></script>
 <!-- CBZ.arrest: getting arrested is a contest, not a cutscene. The one rule
      (compliant / subdued / outnumbered-from-behind), the struggle's odds, the
      committed tackle lunge, the taser, and the one physical take of the
      player (hands on, two wrists, the escort) every game's law calls. -->
-<script src="src/systems/arrest.js?v=arrest1122"></script>
+<script src="src/systems/arrest.js?v=cops1123"></script>
 <!-- systems/cuffedplayer.js: what a cuffed player can do (hands gate at the window's capture
      phase, speed/stamina/get-up numbers, the grey bar) and how the room treats him; reads
      CBZ.arrest.playerCuffed. Before input.js and every game module. -->
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
-<script src="src/entities/verbposes.js?v=butt1022"></script>
-<script src="src/entities/meleeposes.js?v=shot1122"></script>
-<script src="src/systems/verbs_strike.js?v=shot1122"></script>
-<script src="src/systems/melee.js?v=butt1022"></script>
-<script src="src/systems/bodyfall.js?v=shot1122"></script>
+<script src="src/entities/verbposes.js?v=jump1125"></script>
+<script src="src/entities/meleeposes.js?v=kneel1125d"></script>
+<script src="src/systems/verbs_strike.js?v=kneel1125d"></script>
+<script src="src/systems/melee.js?v=anim1125"></script>
+<script src="src/systems/bodyfall.js?v=wound1125e"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -719,9 +719,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CBZ.eyes: how a hurt body sees. No red screen anywhere: near death the
      a light red rim, grey colour and a heartbeat; the view never closes while alive (lids are for the dead). -->
 <script src="src/systems/eyes.js?v=rounds1013"></script>
-<script src="src/systems/vitals.js?v=shot1122"></script>
-<script src="src/systems/verbs_pickup.js?v=w09290250"></script>
-<script src="src/entities/player.js?v=hands1122"></script>
+<script src="src/systems/vitals.js?v=gun1125"></script>
+<script src="src/systems/verbs_pickup.js?v=look1123"></script>
+<script src="src/entities/player.js?v=look1123"></script>
 <script src="src/entities/coins.js"></script>
 <!-- Legacy down-state decals were REMOVED, not merely untagged (the file itself
      is gone as of 2026-07-26; this comment used to describe it in the present
@@ -733,7 +733,7 @@ document.body.appendChild(b);}}catch(e){}})();
      memory, witnesses, morale, the authority ladder). Pure logic with no
      parse-time dependencies, so it loads before its first consumers
      (entities/security.js, entities/guards.js). -->
-<script src="src/systems/brain.js?v=nopitch1022+pr4"></script>
+<script src="src/systems/brain.js?v=cops1123"></script>
 <!-- systems/command.js: CBZ.command, orders obeyed or not (every game). Pure
      logic over CBZ.brain + CBZ.voice; games register their bodies (use). -->
 <script src="src/systems/command.js?v=cmd1022o"></script>
@@ -742,7 +742,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4. systems — economy/quests load before actors that reference them -->
 <script src="src/systems/audio.js?v=silt1020"></script>
 <script src="src/systems/hud.js?v=noobj1022"></script>
-<script src="src/systems/economy.js?v=day1122"></script>
+<script src="src/systems/economy.js?v=left1123"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
 <script src="src/weapons/weapon-data.js?v=hold1122"></script>
@@ -750,7 +750,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/weapon-scale.js?v=nations1026"></script>
 <script src="src/weapons/optics.js?v=anchor1"></script>
 <script src="src/weapons/appearances/sidearm.js?v=hands1122"></script>
-<script src="src/weapons/appearances/shotgun.js?v=hands1122"></script>
+<script src="src/weapons/appearances/shotgun.js?v=look1123"></script>
 <script src="src/weapons/appearances/carbine.js?v=arms1122"></script>
 <script src="src/weapons/appearances/smg.js?v=mce86a5"></script>
 <script src="src/weapons/appearances/taser.js?v=hold1122"></script>
@@ -766,13 +766,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/appearances/revolver.js?v=hands1122"></script>
 <script src="src/weapons/appearances/deagle.js?v=hands1122"></script>
 <script src="src/weapons/appearances/uzi.js?v=hands1122"></script>
-<script src="src/weapons/appearances/sniper.js?v=mce86a5"></script>
+<script src="src/weapons/appearances/sniper.js?v=look1123"></script>
 <script src="src/weapons/appearances/lmg.js?v=mce86a5"></script>
 <script src="src/weapons/appearances/shank.js?v=anchor1"></script>
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=anchor1"></script>
-<script src="src/systems/actorweapons.js?v=arms1122"></script>
+<script src="src/systems/actorweapons.js?v=look1123"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -781,7 +781,7 @@ document.body.appendChild(b);}}catch(e){}})();
      know which gun was out) and choreographs the reload the same way.
      After holsterprops — it reads the gun that module just placed. -->
 <script src="src/systems/gunhands.js?v=hands1122"></script>
-<script src="src/systems/prisondrops.js?v=icon1028"></script>
+<script src="src/systems/prisondrops.js?v=take1123"></script>
 
 <!-- 2c. rooms (use addBox + addPack) -->
 <script src="src/world/roombuild.js"></script>
@@ -789,7 +789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/lounge.js?v=jas1020"></script>
 <!-- the armory display kit: the real carriers/helmets people wear, harvested onto mannequins, hooks and shelves (CBZ.armoryKit) -->
 <script src="src/world/armorykit.js?v=jas1020"></script>
-<script src="src/world/gunroom.js?v=jas1020"></script>
+<script src="src/world/gunroom.js?v=look1123"></script>
 <script src="src/world/ventilation.js?v=day1122"></script>
 <script src="src/world/escape_routes.js?v=day1122"></script>
 <script src="src/world/southblock.js?v=canvas1029"></script>
@@ -804,7 +804,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- 3b. actors that depend on economy -->
 <script src="src/entities/vision.js"></script>
-<script src="src/entities/guards.js?v=day1122+pr3"></script>
+<script src="src/entities/guards.js?v=left1123+pr3"></script>
 <script src="src/entities/searchlight.js?v=day1122+pr4"></script>
 <script src="src/entities/keycard.js?v=day1122"></script>
 <!-- Shared NPC identity/placement layer: jail actors, city scenes and moving
@@ -818,7 +818,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Before npc.js (its key holders are indexed by car) and ai.js. -->
 <script src="src/systems/prisoncars.js?v=own1122"></script>
 <script src="src/entities/npc.js?v=race1121"></script>
-<script src="src/entities/ai.js?v=day1122"></script>
+<script src="src/entities/ai.js?v=gun1125"></script>
 <!-- ADMINISTRATION, and a warden who lives somewhere. Builds the block north
      of the cell wing (CBZ.WORLD.adminWing) behind the staff door cellblock.js
      now opens, and puts the Warden on a day: rounds, his desk, his quarters.
@@ -826,7 +826,7 @@ document.body.appendChild(b);}}catch(e){}})();
      warden it schedules is spawned there) and after roofs.js (it asks
      CBZ.prisonRoof for its own ceiling); BEFORE prisonschedule.js, whose
      block ids it reads at runtime. -->
-<script src="src/world/adminwing.js?v=day1122"></script>
+<script src="src/world/adminwing.js?v=left1123"></script>
 
 <!-- THE COMPOUND'S REAL SIZE (owner 2026-08-11: "the prison should be bigger…
      think of scale of human vs prison size"). 92x195 m of authored prison was
@@ -842,7 +842,7 @@ document.body.appendChild(b);}}catch(e){}})();
      so it borrows the same CBZ.jailBoost run watcher; and it must follow
      world/yard.js, which cuts the four gate gaps this file stands gates in. -->
 <script src="src/world/prisonwings.js?v=c1122"></script>
-<script src="src/world/prisongrounds.js?v=tow929"></script>
+<script src="src/world/prisongrounds.js?v=left1123"></script>
 <script src="src/world/corridors.js?v=door929"></script>
 
 <!-- ============ THE ENGINE LAYER THE PRISON WAVE PROVED WAS MISSING ==========
@@ -882,7 +882,7 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js's cameras multiply by, so darkness is priced once.
      After cellblock/guards/searchlight/npc (all read at parse), before the
      detection sweep that consumes the result. -->
-<script src="src/systems/prisonschedule.js?v=police2c"></script>
+<script src="src/systems/prisonschedule.js?v=left1123"></script>
 <script src="src/systems/prisonnight.js?v=day1122"></script>
 <!-- THE PLAYER'S FLASHLIGHT: owning a Guard Torch (prison) or a Flashlight
      (city) buys one shadowless SpotLight + floor pool, toggled through
@@ -924,14 +924,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=rigid1122-pop1"></script>
-<script src="src/systems/physics.js?v=c1122"></script>
+<script src="src/systems/physics.js?v=anim1125"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
 <script src="src/systems/climb.js?v=speedway1009"></script>
 <!-- The tower post officers (entities/towerwatch.js): after guards.js, prisonkit.js (CBZ.prisonTowers) and climb.js. -->
-<script src="src/entities/towerwatch.js?v=nopitch1022"></script>
+<script src="src/entities/towerwatch.js?v=cops1123"></script>
 <!-- THE MOVING-PLATFORM PRIMITIVE. Nothing in this engine could carry a
      standing actor on a surface that moves — 30+ CBZ.platforms sites, none
      re-centring on a moving parent. CBZ.movingPlatform(parent, spec) carries
@@ -954,7 +954,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/ambientstate.js?v=men1123"></script>
 <script src="src/entities/crowd.js?v=men1123"></script>
 <script src="src/systems/simulation.js?v=scale8"></script>
-<script src="src/systems/detection.js?v=stall1022"></script>
+<script src="src/systems/detection.js?v=left1123"></script>
 <script src="src/systems/aitactics.js?v=tac1"></script>
 <!-- HOW WELL A PERSON FIGHTS (NPC_COMBAT_IQ). The ONE competence model —
      role x weapon -> reaction, settle, burst, accuracy, cover quality — plus
@@ -975,28 +975,28 @@ document.body.appendChild(b);}}catch(e){}})();
      actorweapons' self-heal pass is city-only. -->
 <script src="src/systems/prisonshanks.js?v=armed1"></script>
 <script src="src/systems/prisonlaw.js?v=law1"></script>
-<script src="src/systems/capture.js?v=police2c"></script>
+<script src="src/systems/capture.js?v=cops1123"></script>
 <!-- the prison as a configuration of CBZ.brain: registration, the executor,
      yard law (a screw runs the ladder on a fight), witnesses, clique morale
      and rout, proportional retaliation -->
-<script src="src/systems/brain_prison.js?v=stall1022+pr3"></script>
+<script src="src/systems/brain_prison.js?v=wound1125e"></script>
 <script src="src/systems/markers.js?v=day1122"></script>
 <script src="src/systems/music.js?v=samples1"></script>
-<script src="src/systems/reinforcements.js?v=leave1014"></script>
-<script src="src/systems/lockdown.js?v=outside1122"></script>
+<script src="src/systems/reinforcements.js?v=cops1123"></script>
+<script src="src/systems/lockdown.js?v=cops1123"></script>
 <!-- THE WARDEN'S HEAD: routine table, incident orders (shakedown/lockdown), summons to his office. world/adminwing.js drives his body off CBZ.warden. -->
 <script src="src/systems/prisonwarden.js?v=police2c"></script>
 <!-- TELLING: what the player saw or heard becomes something he can tell a guard or the warden; an officer checks it, the world changes, the yard finds out. -->
 <script src="src/systems/prisonsnitch.js?v=nopitch1022"></script>
 <script src="src/systems/difficulty.js?v=sharkmode1"></script>
-<script src="src/systems/reactions.js?v=hold1122-ph5-pop1"></script>
+<script src="src/systems/reactions.js?v=anim1125-pop1"></script>
 <script src="src/systems/facial.js?v=anatomy1122"></script>
 <script src="src/systems/ambient.js"></script>
 <script src="src/systems/weather.js?v=c1122"></script>
 <script src="src/systems/compass.js"></script>
-<script src="src/systems/combat.js?v=mvoice1butt10"></script>
+<script src="src/systems/combat.js?v=wound1125e"></script>
 <script src="src/systems/killstreaks.js?v=jailv1001"></script>
-<script src="src/systems/interact.js?v=map1122"></script>
+<script src="src/systems/interact.js?v=verbs1201"></script>
 <!-- TRADE: your pockets and his on one table (opened by the Trade verb on a person). -->
 <script src="src/systems/prisontrade.js?v=deal1122"></script>
 <!-- FRIENDSHIP IS OFFERED, NOT BROWSED. BEFRIEND used to sit on every inmate's
@@ -1014,14 +1014,14 @@ document.body.appendChild(b);}}catch(e){}})();
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
 <script src="src/systems/liftpanel.js?v=lpanel1022"></script>
-<script src="src/systems/interactions.js?v=outside1122"></script>
+<script src="src/systems/interactions.js?v=take1123"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
 <!-- THE LIFT, AS A MACHINE (no THREE, no DOM): call / go / park, the doors'
      holds. city/elevators.js and world/disaster_arena.js are its two bodies;
      both load after this. -->
 <script src="src/systems/liftcore.js?v=lpanel1022"></script>
-<script src="src/systems/escapeplan.js?v=day1122"></script>
+<script src="src/systems/escapeplan.js?v=take1123"></script>
 <!-- WHAT A THING IN YOUR BAG LOOKS LIKE: one real 3D object per item KIND,
      which city/itemicons.js photographs for the slot and city/inventory.js
      drops on the pavement. Needs THREE + actorweapons + materials, all
@@ -1076,7 +1076,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
-<script src="src/systems/fpsmode.js?v=day1122"></script>
+<script src="src/systems/fpsmode.js?v=look1123"></script>
 <script src="src/systems/gunfx.js?v=canvas1029"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
 
@@ -1537,16 +1537,16 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=pres1028"></script>
 <script src="src/city/adboard.js?v=cd0929"></script>
 <script src="src/city/mode.js?v=police2c"></script>
-<script src="src/city/economy.js?v=world1122b"></script>
-<script src="src/city/clothes.js?v=body1122f"></script>
-<script src="src/city/outfits.js?v=disg1122b+pr3"></script>
+<script src="src/city/economy.js?v=verbs1201"></script>
+<script src="src/city/clothes.js?v=look1123"></script>
+<script src="src/city/outfits.js?v=look1123"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <script src="src/city/hunger.js?v=stam1009"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=cmd1022o"></script>
-<script src="src/city/wanted.js?v=police3a-ph7+pr4"></script>
+<script src="src/city/wanted.js?v=punch1123"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
 <script src="src/city/worldstate.js?v=islesave1022+pr4"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
@@ -1570,7 +1570,7 @@ document.body.appendChild(b);}}catch(e){}})();
      demand ladder: a mugger, a doorman, a corner crew, a guard asking first).
      peds.js think() yields to it; nothing runs at parse. -->
 <script src="src/city/ladder.js?v=cmd1022o"></script>
-<script src="src/entities/pedinstance.js?v=fixA1122b-pop1"></script>
+<script src="src/entities/pedinstance.js?v=look1123-pop1"></script>
 <!-- THE BLENDER PEOPLE: the nearest peds wear real skinned bodies (MakeHuman CC0 pack, assets/people) driven by their own procedural rig; after pedinstance.js (it hands rigs back) and character.js (facePose) -->
 <script src="src/entities/people.js?v=oldhumans1107"></script>
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
@@ -1608,7 +1608,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=isleopen1022"></script>
 <script src="src/city/security.js?v=disg1122"></script>
 <script src="src/city/vips.js?v=mladdervoice1-ph7+pr4"></script>
-<script src="src/city/police.js?v=police2c-disg"></script>
+<script src="src/city/police.js?v=verbs1201"></script>
 <script src="src/city/aircraftphysics.js?v=planes1009b"></script>
 <script src="src/city/aircraft.js?v=fx1102"></script>
 <script src="src/city/traffic.js?v=opensea1029"></script>
@@ -1666,7 +1666,7 @@ document.body.appendChild(b);}}catch(e){}})();
      is priced through CBZ.detonate so it damages buildings like any other
      impact of that mass and speed. After playeraircraft.js (uses the exported
      setCraftRotation) and after cockpit_view.js. Revert: ?cfg_BAILOUT=0. -->
-<script src="src/city/bailout.js?v=island1014"></script>
+<script src="src/city/bailout.js?v=look1123"></script>
 <!-- elevator-grammar boarding doors for every flyable aircraft: the door
      visibly opens, you walk in through the opening, it closes, THEN flight
      control hands over (and the reverse on exit). Wired behind the existing
@@ -1877,7 +1877,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with real per-segment limits it wins automatically with no edit here.
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <script src="src/city/carcluster.js?v=speedunit1"></script>
-<script src="src/city/interact.js?v=shops1122d"></script>
+<script src="src/city/interact.js?v=left1123"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
 <script src="src/city/orders.js?v=world1122b"></script>
@@ -1890,11 +1890,11 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.cityJobs (aigoals.js, below) is only ever read at RUN time.
      Revert with ?cfg_ROLE_VERBS=0 / ?cfg_OBJECT_VERBS=0. -->
 <script src="src/city/roleverbs.js?v=vault1013"></script>
-<script src="src/city/restrain.js?v=noobj1022"></script>
+<script src="src/city/restrain.js?v=verbs1201"></script>
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=trunk1022"></script>
 <script src="src/city/custody.js?v=people1022"></script>
-<script src="src/city/combat.js?v=keep1122d-pop1"></script>
+<script src="src/city/combat.js?v=wound1125e-pop1"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
      entries above). Loads right after city/combat.js, whose lightAttack/
@@ -2204,7 +2204,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/campaign_ui.js?v=ptouch1028"></script>
 <script src="src/city/campaign.js?v=c1122-ph7"></script>
 <script src="src/city/cinematics.js?v=rigid1122"></script>
-<script src="src/systems/humancontact.js?v=wall1122-pop1"></script>
+<script src="src/systems/humancontact.js?v=range1125-pop1"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
@@ -2231,12 +2231,12 @@ document.body.appendChild(b);}}catch(e){}})();
      always-updater is in the sort -->
 <!-- projected decals: blood cut out of the struck mesh's own triangles (cars) -->
 <script src="src/systems/surfacedecal.js?v=carblood930"></script>
-<script src="src/systems/gore.js?v=soft1122a"></script>
+<script src="src/systems/gore.js?v=gun1125"></script>
 <!-- the attackers' teeth (systems/dentition.js): every family's dental arch
      from real anatomy, or the attacker's own built body; wounds.js strikes
      each tooth against the bitten body. Before wounds.js. -->
 <script src="src/systems/dentition.js?v=bite1122b"></script>
-<script src="src/systems/wounds.js?v=bite1122j"></script>
+<script src="src/systems/wounds.js?v=gun1125"></script>
 <!-- BLOOD IS EARNED — the disaster island's trauma ledger + cause table.
      Owner-filmed: gore fired on EVERY survival death (a man who FROZE SOLID
      sprayed arterial red) and never for the violent, physical, player-caused
@@ -2245,7 +2245,7 @@ document.body.appendChild(b);}}catch(e){}})();
      nothing itself. After gore.js + wounds.js (routes through CBZ.goreImpact,
      CBZ.gore and CBZ.bodyWound), before core/loop.js so its clock makes the
      boot sort. Consumers: grapple.js, physics.js, modes/survival.js. -->
-<script src="src/systems/trauma.js?v=landblood1022"></script>
+<script src="src/systems/trauma.js?v=wound1125e"></script>
 <!-- PREDATOR GRAMMAR — the shared answer to "a thing hunts you and takes you":
      predatorHunt (stalking FSM w/ menace gauge), predatorSeize (the grab),
      predatorDread (tension bus). Medium-agnostic, so a shark and a bear run the
@@ -2874,7 +2874,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/losgrid.js?v=opensea1029-ph7"></script>
 <script src="src/core/staticfreeze.js?v=sf1"></script>
 <script src="src/systems/settings.js?v=nodash1"></script>
-<script src="src/core/batch.js?v=r187a-ph7"></script>
+<script src="src/core/batch.js?v=drops1124-ph7"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

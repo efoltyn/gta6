@@ -73,14 +73,33 @@
   const sstep = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   /* ---- THE BEAT — shared with the first-person fist (systems/fpsmode.js
-     animFists runs the identical drive curve off the same punchT/punchDur).
-     The fist is fully out at prog 0.43 in both views. */
-  const BEAT = MP.BEAT = { driveStart: 0.16, driveLen: 0.54, impact: 0.43, recover: 0.62 };
-  function driveOf(p) { return Math.sin(clamp01((p - BEAT.driveStart) / BEAT.driveLen) * Math.PI); }
+     animFists runs MP.drive off the same punchT/punchDur). The fist is fully
+     out at prog 0.43 in both views.
+     THE LIMB IS NOT A SINE. A half sine leaves the guard at its top speed and
+     is slowest where it lands: a punch that floats into the man. A real one
+     is the other way round: it starts from rest, is still accelerating at
+     full reach, snaps back as fast as it went out, and then settles into the
+     guard slowly. And the body goes first: hips and shoulders are half way
+     round when the arm is a fifth of the way out (bodyOf), and they hold a
+     moment after the fist has gone before they come back. */
+  // bounce: where a blocked arm's clock is put (it comes off the guard, it does not hang on it)
+  const BEAT = MP.BEAT = { driveStart: 0.16, driveLen: 0.54, impact: 0.43, recover: 0.62, bounce: 0.50 };
+  const OUT_LEN = BEAT.impact - BEAT.driveStart, BACK_LEN = 0.39;
+  function limbOf(u, r) {            // u: 0..1 going out, r: 0..1 coming back
+    if (u < 1) return u <= 0 ? 0 : u * u * (1.5 - 0.5 * u);
+    if (r >= 1) return 0;
+    const q = 1 - r;
+    return q * q * (0.25 + 0.75 * q);
+  }
+  function driveOf(p) { return limbOf((p - BEAT.driveStart) / OUT_LEN, (p - BEAT.impact) / BACK_LEN); }
   MP.drive = driveOf;
+  // the hips and shoulders: under way before the arm, home after it
+  function bodyOf(p) { return sstep(0.08, BEAT.impact, p) * (1 - sstep(0.50, 0.94, p)); }
+  MP.bodyDrive = bodyOf;
   // kicks: chamber first, so the foot arrives a touch later in the timer
-  const KICK_START = 0.22, KICK_LEN = 0.50;
-  function kickDriveOf(p) { return Math.sin(clamp01((p - KICK_START) / KICK_LEN) * Math.PI); }
+  const KICK_START = 0.22, KICK_LEN = 0.50, KICK_OUT = 0.25, KICK_BACK = 0.30;
+  function kickDriveOf(p) { return limbOf((p - KICK_START) / KICK_OUT, (p - KICK_START - KICK_OUT) / KICK_BACK); }
+  MP.kickDrive = kickDriveOf;
   MP.kickImpactP = KICK_START + KICK_LEN / 2;
   MP.impactP = BEAT.impact;
 
@@ -101,9 +120,9 @@
   const KIND = MP.KINDS = {
     jab:          { dur: 0.30, hand: "lead", path: "straight", level: "head", hip: 0.16, wind: 0.05, fwd: 0.06, lean: 0.06, pro: 0.10, roll: 1.30 },
     cross:        { dur: 0.38, hand: "rear", path: "straight", level: "head", hip: 0.74, wind: 0.14, fwd: 0.12, lean: 0.10, pro: 0.12, roll: 1.30, heel: 1 },
-    hook:         { dur: 0.42, hand: "lead", path: "hook", level: "head", hip: 0.86, wind: 0.26, fwd: 0.03, lean: 0.03, pro: 0.04, roll: 0.25, pivot: 1, ext: -0.85 },
+    hook:         { dur: 0.42, hand: "lead", path: "hook", level: "head", hip: 0.86, wind: 0.26, fwd: 0.03, lean: 0.03, pro: 0.04, roll: 0.25, pivot: 1, ext: -1.30 },
     upper:        { dur: 0.42, hand: "rear", path: "upper", level: "head", hip: 0.44, wind: 0.14, fwd: 0.05, lean: 0.0, pro: 0.05, roll: -0.35, dip: 0.16, heel: 1, ext: -1.0 },
-    body:         { dur: 0.44, hand: "lead", path: "hook", level: "body", hip: 0.78, wind: 0.22, fwd: 0.04, lean: 0.24, pro: 0.04, roll: 0.25, dip: 0.20, pivot: 1, ext: -0.75 },
+    body:         { dur: 0.44, hand: "lead", path: "hook", level: "body", hip: 0.78, wind: 0.22, fwd: 0.04, lean: 0.24, pro: 0.04, roll: 0.25, dip: 0.20, pivot: 1, ext: -1.15 },
     bodyStraight: { dur: 0.40, hand: "rear", path: "straight", level: "body", hip: 0.62, wind: 0.10, fwd: 0.09, lean: 0.24, pro: 0.10, roll: 1.30, dip: 0.20, heel: 1 },
     overhand:     { dur: 0.48, hand: "rear", path: "over", level: "head", hip: 0.86, wind: 0.20, fwd: 0.12, lean: 0.24, pro: 0.12, roll: 1.00, heel: 1 },
     elbow:        { dur: 0.36, hand: "lead", path: "elbow", level: "head", hip: 0.92, wind: 0.34, fwd: 0.06, lean: 0.04, pro: 0.02, roll: 0, ext: -2.2 },
@@ -140,14 +159,18 @@
     round: { dur: 0.65, leg: "rear", level: "body" },
     low:   { dur: 0.55, leg: "rear", level: "legs" },
     knee:  { dur: 0.50, leg: "rear", level: "body" },
+    // at a man on the floor (systems/verbs_strike.js V.groundKick; level
+    // "floor" = his trunk where it lies)
+    stomp:  { dur: 0.72, leg: "rear", level: "floor" },
+    soccer: { dur: 0.62, leg: "rear", level: "floor" },
   };
-  function kickKey(k) { return k === "round" || k === "roundKick" ? "round" : k === "low" ? "low" : k === "knee" ? "knee" : "front"; }
+  function kickKey(k) { return k === "round" || k === "roundKick" ? "round" : k === "low" ? "low" : k === "knee" ? "knee" : k === "stomp" ? "stomp" : k === "soccer" ? "soccer" : "front"; }
   MP.kickKey = kickKey;
   MP.durOf = function (kind, heavy) {
     const kk = KICK[kind] ? KICK[kind] : (kind === "kick" || kind === "roundKick") ? KICK[kickKey(kind)] : KIND[kindKey(kind)];
     return kk.dur * (heavy ? 1.15 : 1);
   };
-  MP.isKick = function (kind) { return kind === "kick" || kind === "roundKick" || kind === "knee" || kind === "front" || kind === "round" || kind === "low" || kind === "lowKick"; };
+  MP.isKick = function (kind) { return kind === "kick" || kind === "roundKick" || kind === "knee" || kind === "front" || kind === "round" || kind === "low" || kind === "lowKick" || kind === "stomp" || kind === "soccer"; };
   // "l" | "r" (the rig's arm/leg letters). Orthodox by default: lead = left.
   MP.leadSide = function (ch) { return ch && ch.southpaw ? "r" : "l"; };
   MP.armFor = function (ch, kind) {
@@ -306,6 +329,9 @@
     let mdt = dt;
     if (ch.freezeT > 0) { ch.freezeT = Math.max(0, ch.freezeT - wall); mdt = 0; }
     ch._mdt = mdt;
+    // last frame this layer solved the legs, or read the gait's feet (see _mFt)
+    const hadFeet = !!(ch._mOwn || ch._mFtS);
+    ch._mOwn = ch._mFtS = false;
     // back out last frame's additive head-snap offsets (added by MP.react)
     if (ch._rNx || ch._rNy || ch._rNz) {
       if (ch.neck) { ch.neck.rotation.x -= ch._rNx; ch.neck.rotation.y -= ch._rNy; ch.neck.rotation.z -= ch._rNz; }
@@ -344,7 +370,20 @@
        cuffs hold them (armK below). Standing in cuffs is still no stance. */
     const cuffStrike = !!ch.cuffed && (punching || kicking) && !ch.verbHold;
     const hard = ch.surrender || ch.handsUp || (ch.cuffed && !cuffStrike) || ch.verbHold || fallActive(ch);
-    const stanceOK = ch.fightStance && !ch.aimingPose && !ch.carryPose && !ch.bladeCarry;
+    /* THE HANDS STAY UP BETWEEN BLOWS. A body nobody had told to guard (the
+       player: his fightStance is only the held block) squared up for the
+       0.3 s of each punch and dropped out of it again before the next: fists
+       to the chin and down to the thighs, feet apart and together, once per
+       tap. A man who has just thrown, or just been hit in a fight he is in,
+       keeps his guard for the same 2.5 s the first-person fists keep theirs
+       (fpsmode guardHold). Walking off drops it in under a second. */
+    if (((punching && ch.punchKind !== "shove") || kicking) && !ch.cuffed) ch._mHold = 2.5;   // (a shove is not a fight)
+    else if (ch._mHold > 0) {
+      if (hr && hr.on && !hr.shot && hr.t < 0.1) ch._mHold = 2.5;
+      ch._mHold -= dt * (moving && (ch._mMv || 0) > 0.9 ? 4 : 1);
+    }
+    const held = ch._mHold > 0 && !ch.cuffed;
+    const stanceOK = (ch.fightStance || held) && !ch.aimingPose && !ch.carryPose && !ch.bladeCarry;
     // THE MOUNT blends in and out on its own clock: on top of a downed man
     // the stance below kneels astride him (ch.mount is written by
     // systems/verbs_strike.js V.groundStrike, cleared when he gets up or you
@@ -353,7 +392,8 @@
     if (ch._mountK < 0.004 && !ch.mount) ch._mountK = 0;
     const mounted = ch._mountK > 0;
     const act = punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || (fs && fs.on) ||
-      (hr && hr.on) || ch.staggerT > 0 || mounted;
+      (hr && hr.on) || ch.staggerT > 0 || mounted || !!(ch._mStep && ch._mStep.on);
+    let mStepOn = false;
     /* A MAN WHO IS NOT FIGHTING DOES NOT SQUARE UP TO BE HIT. A reaction or
        a step on a body with no guard up (a bystander shot in the street, a
        guard shoved by an inmate) used to pull the whole boxing stance in
@@ -364,11 +404,28 @@
        A passive body reacts from the pose it was already in: every channel
        below starts at its current value and the reaction adds deltas. */
     // (latched at rest, so a guard that drops still fades out of its stance)
-    const fighting = ch.fightStance || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted;
+    const fighting = ch.fightStance || held || punching || kicking || ch.blockT > 0 || ch.blockK > 0 || dodging || mounted;
     if (fighting) ch._mPas = false;
     else if (!(ch._mK > 0.01)) ch._mPas = true;
     const passive = !!ch._mPas;
     const want = !hard && (act || stanceOK) ? 1 : 0;
+    /* THE STANCE'S FEET ARE PLANTED FEET. This layer used to hold both feet
+       at fixed spots in the body's own frame, so every turn to keep facing
+       the other man swung them round on the floor like a compass, and
+       squaring up or standing down slid them 20 cm apart and together. The
+       spots are now where entities/gait.js plants and re-steps the feet
+       (ch._gSt: the lead side's sign; 0 = stand normally): turning or
+       drifting in the stance is taken in steps, a foot at a time. The leg
+       solve below only runs when the gait cannot have the legs (a kick, a
+       footwork step, the mount, a rig with no gait). */
+    /* (NOT WHILE HE IS GETTING ON A DOWNED MAN, ch._mountGo. He stands
+       across the man at a distance worked out for feet under the hips
+       (systems/verbs_strike.js, 28 cm off his side). Squared up, the lead
+       foot is 21 cm AHEAD of the root: toward the man, its ankle 7 cm from
+       his side, and that shin leaned into his ribs as the hips went over.
+       Always the lead leg, so always the left.) */
+    ch._gSt = want && !passive && !mounted && !ch._mountGo && !ch.cuffed && (ch.fightStance || held) ? (ch.southpaw ? -1 : 1) : 0;
+    ch._gHeel0 = ch._gHeel1 = ch._gTurn0 = ch._gTurn1 = 0;
     if (want && hr && hr.on && hr.t < 0.05) ch._mK = Math.max(ch._mK || 0, 0.85);   // a hit does not fade in
     ch._mK = damp(ch._mK || 0, want, want ? 16 : 7, dt);
     ch._mMv = damp(ch._mMv || 0, moving ? 1 : 0, 9, dt);
@@ -432,9 +489,141 @@
     rearW.set(-lx * 0.22, D.chinY - 0.02 - gy, D.faceZ + 0.02);
     PL.set(0.55, -1, -0.25); PR.set(-0.55, -1, -0.25);          // elbows down, tucked to the ribs
     // feet (group frame, rig units): lead foot forward, rear back and out, rear heel up
+    // (the same spots gait.js plants: STANCE there)
     leadF.set(lx * (D.hipX + 0.03), D.footY, 0.30);
     rearF.set(-lx * (D.hipX + 0.10), D.footY + 0.025, -0.30);
+    if (lx > 0) ch._gHeel0 = 0.10; else ch._gHeel1 = 0.10;      // the rear heel is light
     QL.set(0.25, 0.1, 1); QR.set(-0.25, 0.1, 1);                 // knees track over the toes
+    }
+    /* THE FEET START WHERE THEY STAND. When this layer takes the legs (a
+       kick, a footwork step) it used to put both feet on its own spots at
+       once: a man kicking from a square stand had his plant foot slide 20 cm
+       forward under him during the chamber. While the gait has the legs its
+       planted feet are sampled here every frame (group frame, rig units),
+       and those are the spots this layer works from when it takes over; the
+       gait takes them back where this layer leaves them (gait.js plantInit
+       reads _mFt while _mOwn) and steps them home. */
+    const GV = ch._gv;
+    const FT = ch._mFt || (ch._mFt = new Float32Array(4));       // [Lx, Lz, Rx, Rz], made once per rig
+    // (GV.adopt: the gait has already let go to this layer, its plants are void)
+    if (CBZ.gait && ch._gOn && GV && GV.init && GV.w > 0.5 && !GV.adopt && ch.group) {
+      const g = ch.group, yaw = g.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw), inv = 1 / D.scale;
+      for (let i = 0; i < 2; i++) {
+        const F = GV.feet[i];
+        const dx = (F.sw ? F.tx : F.x) - g.position.x - (GV.ox || 0), dz = (F.sw ? F.tz : F.z) - g.position.z - (GV.oz || 0);
+        const o = i ? 0 : 2;                                      // gait foot 1 is the leg on +X ("L" here)
+        FT[o] = (dx * c - dz * sn) * inv; FT[o + 1] = (dx * sn + dz * c) * inv;
+      }
+      ch._mFtV = ch._mFtS = true;
+    } else if (!hadFeet) ch._mFtV = false;
+    /* ...AND THEY STAY THERE WHEN THE ROOT TURNS. The spots are kept in the
+       body's frame, so a root turning while this layer has the legs (the
+       turn to face a man now takes the wind-up, systems/verbs_strike.js)
+       swung both feet round with it like the legs of a compass. The turn is
+       taken back out of them: they stay where they are on the floor and
+       the body turns over them; the gait steps them round afterward. */
+    {
+      const gyaw = ch.group ? ch.group.rotation.y : 0;
+      if (ch._mFtV && !ch._mFtS && hadFeet && ch._mYawP != null) {
+        let da = (gyaw - ch._mYawP) % (Math.PI * 2);
+        if (da > Math.PI) da -= Math.PI * 2; else if (da < -Math.PI) da += Math.PI * 2;
+        if (da && Math.abs(da) < 1.2) {
+          const c = Math.cos(da), sn = Math.sin(da);
+          for (let o = 0; o < 4; o += 2) {
+            const lx = FT[o], lz = FT[o + 1];
+            FT[o] = lx * c - lz * sn; FT[o + 1] = lx * sn + lz * c;
+          }
+        }
+      }
+      ch._mYawP = gyaw;
+    }
+    /* THE STANDING FOOT OF A KICK IS A SPOT ON THE FLOOR, not a spot under
+       the body. The feet above are kept in the body's frame, so anything
+       that moved or turned the root while the leg was out (the last of a
+       walk the kick was thrown from, a shove, the turn to face him) dragged
+       the one foot that was on the ground along with it. While a kick has
+       the legs and no footwork step is moving the root on purpose, the
+       plant foot is held where it stands in the world and the hips ride
+       over it; a root that has gone further than the leg can stand on
+       drags it (that is a slide, and it is one). */
+    const PLn = ch._mPl || (ch._mPl = { on: false, x: 0, z: 0, n: -1, at: 0 });
+    if (ch.kickT > 0 && ch._mFtV && ch.group && !(fs && fs.on)) {
+      const g = ch.group, yaw = g.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const o = ch.kickLeg === "l" ? 2 : 0;                       // kicking with the +X leg: the -X foot stands
+      // (a spot kept from another kick, or from before this rig sat out some
+      // frames on the floor, is not this kick's foot)
+      const nowMs = CBZ.now || 0, swingN = ch._mSwingN || 0;
+      if (PLn.n !== swingN || Math.abs(nowMs - PLn.at) > 250) PLn.on = false;
+      PLn.n = swingN; PLn.at = nowMs;
+      if (!PLn.on) {
+        PLn.on = true;
+        PLn.x = g.position.x + (FT[o] * c + FT[o + 1] * sn) * D.scale;
+        PLn.z = g.position.z + (-FT[o] * sn + FT[o + 1] * c) * D.scale;
+      } else {
+        const dx = PLn.x - g.position.x, dz = PLn.z - g.position.z;
+        let px = (dx * c - dz * sn) / D.scale, pz = (dx * sn + dz * c) / D.scale;
+        const far = Math.hypot(px, pz), lim = 0.62 * (D.g1 + D.g2);
+        if (far > lim) {
+          px *= lim / far; pz *= lim / far;
+          PLn.x = g.position.x + (px * c + pz * sn) * D.scale;
+          PLn.z = g.position.z + (-px * sn + pz * c) * D.scale;
+        }
+        FT[o] = px; FT[o + 1] = pz;
+      }
+    } else PLn.on = false;
+    /* ...AND NEVER IN ANOTHER MAN. The spots this layer holds (a kick's
+       standing foot, where a lunge or a stagger step comes down) are tested
+       against the drawn parts of whoever is near (CBZ.bodyParts) and moved
+       to the nearest free floor: the kicker stood in the arm of the man he
+       was stomping. */
+    const BPm = CBZ.bodyParts;
+    if (BPm && ch._mFtV && !ch._mFtS && ch.group && BPm.near(ch)) {
+      const g = ch.group, yaw = g.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw);
+      for (let o = 0; o < 4; o += 2) {
+        const wx = g.position.x + (FT[o] * c + FT[o + 1] * sn) * D.scale, wz = g.position.z + (-FT[o] * sn + FT[o + 1] * c) * D.scale;
+        if (!BPm.footSpot(ch, wx, g.position.y, wz, yaw, _bfs)) continue;
+        const dx = _bfs.x - g.position.x, dz = _bfs.z - g.position.z;
+        FT[o] = (dx * c - dz * sn) / D.scale; FT[o + 1] = (dx * sn + dz * c) / D.scale;
+        if (PLn.on && o === (ch.kickLeg === "l" ? 2 : 0)) { PLn.x = _bfs.x; PLn.z = _bfs.z; }
+        BPm.count("feet");
+      }
+    }
+    if (ch._mFtV) { FL.x = FT[0]; FL.z = FT[1]; FR.x = FT[2]; FR.z = FT[3]; }
+    else { FT[0] = FL.x; FT[1] = FL.z; FT[2] = FR.x; FT[3] = FR.z; }   // nobody had them: this layer's own spots
+    /* STEPPING OVER A MAN (ch._mStep, written by systems/verbs_strike.js for
+       the climb onto a downed man): one foot is carried from where it
+       stands (sx, sz) to a spot on the far side of him (tx, tz), world
+       metres, and the whole way it is `h` above the floor (his highest
+       part under the path, and a hand's width): up in the first quarter,
+       across at that height, down in the last. The knee leads, high; the
+       weight goes onto the foot that stays. When it is down the foot
+       belongs where it landed (this layer's spot for it). */
+    const ms = ch._mStep;
+    if (ms && ms.on && ch.group) {
+      ms.t += mdt;
+      const u = clamp01(ms.t / ms.dur), e = sstep(0.12, 0.88, u);
+      const g = ch.group, yaw = g.rotation.y, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const wx = lerp(ms.sx, ms.tx, e) - g.position.x, wz = lerp(ms.sz, ms.tz, e) - g.position.z;
+      const F = ms.leg ? FR : FL, Q = ms.leg ? QR : QL, O = ms.leg ? FL : FR, o = ms.leg ? 2 : 0, oo = ms.leg ? 0 : 2;
+      // (the root comes across and turns during this step: the foot that is
+      // not stepping is a spot on the floor, not a spot under the body)
+      if (!ms.init) {
+        ms.init = true;
+        ms.ox = g.position.x + (FT[oo] * c + FT[oo + 1] * sn) * D.scale;
+        ms.oz = g.position.z + (-FT[oo] * sn + FT[oo + 1] * c) * D.scale;
+      }
+      {
+        const qx = ms.ox - g.position.x, qz = ms.oz - g.position.z;
+        O.x = (qx * c - qz * sn) / D.scale; O.z = (qx * sn + qz * c) / D.scale;
+        FT[oo] = O.x; FT[oo + 1] = O.z;
+      }
+      F.x = (wx * c - wz * sn) / D.scale; F.z = (wx * sn + wz * c) / D.scale;
+      F.y = D.footY + (ms.h / D.scale) * (sstep(0, 0.25, u) * (1 - sstep(0.75, 1, u)));
+      Q.set((ms.leg ? -1 : 1) * 0.3, 0.55, 1);
+      S.legK = 1;
+      S.mX += clamp(O.x, -0.3, 0.3) * 0.45 * Math.sin(Math.PI * u);
+      mStepOn = true;
+      if (u >= 1) { ms.on = false; FT[o] = F.x; FT[o + 1] = F.z; }
     }
     if (mounted) mountPose(ch, D, ch._mountK);
 
@@ -447,6 +636,8 @@
       let d = driveOf(p);
       // a blow that landed stops ON the man, it does not go through him
       if (ch.punchLandP >= 0 && p > ch.punchLandP) d = Math.min(d, ch._mLandD != null ? ch._mLandD : d);
+      // db: the body's share (feet, hips, shoulders), ahead of the arm
+      const db = bodyOf(p);
       const w = sstep(0, 0.14, p) * (1 - sstep(0.14, 0.34, p));
       const lvl = sstep(0, 0.30, p) * (1 - sstep(0.66, 1, p));
       const both = k.hand === "both";
@@ -454,41 +645,48 @@
       const sx = side === "L" ? 1 : -1, byDir = -sx;
       aimSide = side;
       // ---- from the ground up ----
-      S.by += byDir * (k.hip * d - k.wind * w);
-      if (both) S.by = lerp(S.by, 0, Math.max(w, d));             // two hands square the shoulders
-      S.mZ += k.fwd * d;                                          // weight rolls onto the lead leg
+      S.by += byDir * (k.hip * db - k.wind * w);
+      if (both) S.by = lerp(S.by, 0, Math.max(w, db));            // two hands square the shoulders
+      S.mZ += k.fwd * db;                                         // weight rolls onto the lead leg
       if (k.level === "ground") {
         // from the mount the hips drive forward and down into him: a punch
         // posts the weight over his face, the elbow DIVES the whole torso on him
         const dive = k.path === "groundElbow";
-        S.mZ += (dive ? 0.40 : 0.12) * d;
-        S.dl += (dive ? 0.0 : 0.04) * d;
+        S.mZ += (dive ? 0.40 : 0.12) * db;
+        // (the hips stay ON him: they used to drop 3 cm into his chest with each punch)
       }
       if (k.path === "upper") {
         const dip = sstep(0, 0.20, p) * (1 - sstep(0.20, 0.46, p));
-        S.dl += (k.dip || 0) * dip - 0.05 * d;                    // sink, then drive up through the legs
-        S.bx += 0.14 * dip - 0.06 * d;
+        S.dl += (k.dip || 0) * dip - 0.05 * db;                   // sink, then drive up through the legs
+        S.bx += 0.14 * dip - 0.06 * db;
         S.bz += -sx * 0.10 * dip;                                 // the punching shoulder drops to load
       } else if (k.dip) {
         S.dl += k.dip * lvl;                                      // level change: the fist goes to rib height
         S.bx += k.lean * lvl;
         S.bz += -sx * 0.16 * lvl * (k.path === "hook" ? 1 : 0.4);
       } else {
-        S.bx += k.lean * d;
+        S.bx += k.lean * db;
       }
       if (k.path === "clinch") {                                  // headbutt: cock back, then through him
         S.bx += -0.36 * sstep(0, 0.25, p) * (1 - d) + 0.50 * d;
         S.nx += -0.45 * sstep(0, 0.25, p) * (1 - d) + 0.70 * d;
       }
       if (k.path === "shove") S.bx += -0.14 * w;                  // rock back before the push
-      // rear heel turns / lead foot pivots: heel up, knee turns in
+      // rear heel turns / lead foot pivots: heel up, knee turns in. A planted
+      // foot does it on its own ball (entities/gait.js reads _gHeel/_gTurn:
+      // 0 = the leg on -X, 1 = the leg on +X); the pole and the lift are for
+      // a frame this layer solves the legs itself.
       if (k.heel) {
-        rearF.y += 0.05 * d;
-        (rear === "L" ? QL : QR).x = lerp((rear === "L" ? QL : QR).x, (rear === "L" ? -0.7 : 0.7), d);
+        rearF.y += 0.05 * db;
+        (rear === "L" ? QL : QR).x = lerp((rear === "L" ? QL : QR).x, (rear === "L" ? -0.7 : 0.7), db);
+        if (rear === "L") { ch._gHeel1 += 0.42 * db; ch._gTurn1 -= 0.55 * db; }
+        else { ch._gHeel0 += 0.42 * db; ch._gTurn0 += 0.55 * db; }
       }
       if (k.pivot) {
-        leadF.y += 0.03 * d;
-        (lead === "L" ? QL : QR).x = lerp((lead === "L" ? QL : QR).x, (lead === "L" ? -0.8 : 0.8), d);
+        leadF.y += 0.03 * db;
+        (lead === "L" ? QL : QR).x = lerp((lead === "L" ? QL : QR).x, (lead === "L" ? -0.8 : 0.8), db);
+        if (lead === "L") { ch._gHeel1 += 0.30 * db; ch._gTurn1 -= 0.60 * db; }
+        else { ch._gHeel0 += 0.30 * db; ch._gTurn0 += 0.60 * db; }
       }
       // ---- the wrist path ----
       const W = side === "L" ? WL : WR, Pp = side === "L" ? PL : PR;
@@ -499,8 +697,8 @@
       S._p = p; S._d = d; S._w = w; S._k = k; S._side = side; S._sx = sx; S._both = both;
       if (!both) {
         // the guard hand stays home at the jaw (a touch tighter on power shots)
-        O.z -= 0.05 * d * (k.hip > 0.5 ? 1 : 0.4);
-        O.y += 0.02 * d;
+        O.z -= 0.05 * db * (k.hip > 0.5 ? 1 : 0.4);
+        O.y += 0.02 * db;
       }
       if (side === "L") { S.pzL = 0.04 + k.pro * d; S.rollL = sx * (k.roll || 0) * d; }
       else { S.pzR = 0.04 + k.pro * d; S.rollR = sx * (k.roll || 0) * d; }
@@ -524,20 +722,86 @@
       S.kickSide = kSide;
       S.legK = 1;                                                 // a kick owns the legs even mid-step
       const sx = kSide === "L" ? 1 : -1;
+      /* THE WEIGHT GOES ONTO THE STANDING LEG, THE STANDING FOOT STAYS PUT.
+         The plant foot used to be dragged back under the hips while it bore
+         the whole body (18 cm along the floor on the chamber, and out again
+         on the way down). The hips travel over the foot instead: `over` is
+         how far the plant foot is in front of them. */
+      const plantF = kSide === "L" ? FR : FL;
+      const plantZ = plantF.z;
+      const over = plantZ * kch;
+      /* ...AND SIDEWAYS OVER IT TOO. The hips stayed on the centre line, a
+         hand's width inside the one foot that was on the floor: a man on one
+         leg with his weight where there was no leg. They go across until
+         the standing hip is over its foot (a round kick, whose trunk leans
+         away over that foot as well, goes a little less far). */
+      S.mX += plantF.x * (key === "round" || key === "low" ? 0.55 : 0.75) * kch;
+      /* HE STANDS UP ON THE LEG HE STANDS ON. The stance's own crouch (7% of
+         the hip height) plus a "soft knee" stayed on through the kick; with
+         the hips brought over the foot there is nothing left for that drop
+         to be but knee, and the standing knee was bent 50 degrees: a kick
+         thrown from a half squat. A standing leg is all but straight (about
+         15 to 20 degrees); a low kick sits into it a little more. */
+      const standDl = key === "low" || key === "soccer" ? 0.05 : 0.025;
+      S.dl = lerp(S.dl, standDl, kch);
+      // the kicking-side hand and the other one (body frame)
+      const kW = kSide === "L" ? WL : WR, oW = kSide === "L" ? WR : WL;
+      const kP = kSide === "L" ? PL : PR;
       if (key === "front") {
         S.bx += -0.26 * ke + 0.06 * kch;                          // lean back as the foot drives out
-        S.mZ += 0.16 * ke;                                        // the hips thrust through the teep
-        S.dl += 0.02;
+        // over the plant foot, then the hips thrust through the teep (from a
+        // square stand there is no foot in front to come over: the thrust is all of it)
+        S.mZ += 0.75 * over + (0.08 + 0.5 * Math.max(0, 0.22 - 0.75 * plantZ)) * ke;
+        // the hands stay home; the kicking side's drops a little to balance the leg
+        kW.y -= 0.14 * ke; kW.x += sx * 0.08 * ke; kW.z -= 0.04 * ke;
       } else if (key === "round" || key === "low") {
+        const high = key === "round";
         const turn = sstep(0.06, 0.42, kp) * (1 - sstep(0.72, 1, kp));
-        S.mYaw = -sx * (key === "round" ? 1.05 : 0.70) * turn;    // the plant foot pivots, the hip turns over
-        S.bz += sx * (key === "round" ? 0.30 : 0.18) * ke;        // counter-lean off the kicking side
-        S.bx += (key === "low" ? -0.18 : -0.10) * ke;
-        S.mZ += 0.06 * ke;
+        const yaw = -sx * (high ? 1.05 : 0.70) * turn;            // the plant foot pivots, the hip turns over
+        S.mYaw = yaw;
+        // the shoulders stay behind the hips and the eyes stay on him: the
+        // whole body used to turn as one block, face and all, 60 degrees off the man
+        S.by += -0.40 * yaw; S.ny += -0.70 * yaw;
+        S.bz += sx * (high ? 0.30 : 0.18) * ke;                   // counter-lean off the kicking side
+        S.bx += (high ? -0.10 : -0.18) * ke;
+        S.mZ += 0.75 * over + (0.06 + 0.5 * Math.max(0, 0.22 - 0.75 * plantZ)) * ke;
+        // the arm on the kicking side swings down and back against the leg;
+        // the other glove stays on the jaw
+        _t.set(sx * 0.46, D.shY - 0.46, -0.16);
+        kW.lerp(_t, (high ? 0.85 : 0.55) * ke);
+        kP.lerp(_t2.set(sx * 0.5, -0.3, -1), ke);
+        oW.x += sx * 0.05 * ke; oW.y += 0.03 * ke;
+      } else if (key === "stomp") {
+        /* THE STOMP: the knee comes up over him, he looks down at where it
+           is going, and the heel is driven straight down with the body's
+           weight dropping behind it (the standing knee gives as it lands).
+           The arms come out and down: a man on one leg over a body. */
+        S.bx += 0.14 * kch + 0.10 * ke;
+        S.nx += 0.32 * kch;
+        S.mZ += 0.75 * over + 0.04 * kch;
+        S.dl += 0.05 * ke;
+        kW.y -= 0.18 * kch; kW.x += sx * 0.16 * kch; kW.z += 0.04 * kch;
+        oW.y -= 0.12 * kch; oW.x -= sx * 0.14 * kch;
+      } else if (key === "soccer") {
+        /* THE SOCCER KICK: the leg goes back from the hip with the knee
+           folding (the trunk a little over him, the kicking side's
+           shoulder forward), then swings through low and straightens into
+           his side; the trunk rocks back off it and the shoulders turn
+           against the leg, the opposite arm coming across. */
+        const bsw = kch * (1 - ke);
+        S.bx += 0.12 * bsw - 0.14 * ke;
+        S.nx += 0.26 * kch;
+        S.by += sx * (0.26 * ke - 0.16 * bsw);
+        S.bz += sx * 0.08 * ke;
+        S.mZ += 0.75 * over + 0.06 * ke;
+        _t.set(sx * 0.44, D.shY - 0.44, -0.18);
+        kW.lerp(_t, 0.7 * ke);
+        kP.lerp(_t2.set(sx * 0.5, -0.3, -1), ke);
+        oW.x += sx * 0.10 * ke; oW.z += 0.10 * ke; oW.y -= 0.06 * ke;
       } else {                                                    // knee: curl over it, rise onto the plant toe
         S.bx += 0.24 * ke;
-        S.dl += -0.05 * ke;
-        S.mZ += 0.10 * ke;
+        S.dl += -0.02 * ke;                                       // (the standing leg is nearly straight already: see standDl)
+        S.mZ += 0.5 * over + 0.10 * ke;
       }
     }
 
@@ -583,8 +847,25 @@
       const sr = stepRootOf(p);
       const s1 = sstep(0, 0.55, p), s2 = sstep(0.40, 1, p);
       const first = fs.lead === "L" ? FL : FR, second = fs.lead === "L" ? FR : FL;
-      first.x += fs.x * (s1 - sr); first.z += fs.z * (s1 - sr); first.y += 0.08 * Math.sin(Math.PI * s1);
-      second.x += fs.x * (s2 - sr); second.z += fs.z * (s2 - sr); second.y += 0.06 * Math.sin(Math.PI * s2);
+      // (a step given as a line on the floor, fs.world, is read in the body's
+      // frame as it is THIS frame: the root may be turning while it steps)
+      let stx = fs.x, stz = fs.z;
+      if (fs.world && ch.group) {
+        const gy = ch.group.rotation.y, c = Math.cos(gy), sn = Math.sin(gy);
+        stx = fs.wx * c - fs.wz * sn; stz = fs.wx * sn + fs.wz * c;
+      }
+      first.x += stx * (s1 - sr); first.z += stz * (s1 - sr); first.y += 0.08 * Math.sin(Math.PI * s1);
+      second.x += stx * (s2 - sr); second.z += stz * (s2 - sr); second.y += 0.06 * Math.sin(Math.PI * s2);
+    }
+    if (kicking) {
+      // the standing leg of a kick is nearly straight (standDl), but never so
+      // straight that it cannot reach its foot (the hips still arriving off
+      // the step in, a root that has drifted): the hips stay as low as the
+      // leg needs, and the sole stays on the floor
+      const pf = kSide === "L" ? FR : FL;
+      const phx = (kSide === "L" ? -1 : 1) * D.hipX + S.mX - pf.x, phz = S.mZ - pf.z;
+      const pr = (D.g1 + D.g2) * 0.985;
+      S.dl = Math.max(S.dl, D.hipY - pf.y - Math.sqrt(Math.max(0.01, pr * pr - phx * phx - phz * phz)));
     }
 
     // ================= APPLY ==============================================
@@ -625,6 +906,21 @@
       WR.set(-0.22, WL.y, WL.z);
       PL.set(0.5, -1, 0); PR.set(-0.5, -1, 0);
     }
+    /* A REELING MAN'S HANDS GO OUT, NOT INTO THE MAN WHO HIT HIM. A
+       stagger throws the arms out for balance and a fold brings them in to
+       cover, to spots in his own frame; with the other man a forearm away
+       those spots are inside him, every frame of the reaction, and the
+       part pass pushed them out again every frame (85-157 re-solves a
+       blow, 2-5 cm left on the worst frame). The spot is taken to the
+       surface of whoever is there before the arm is solved. Not the arm
+       that is punching: its hand is aimed, and stops, by the strike. */
+    const BPc = CBZ.bodyParts;
+    if (BPc && BPc.clearPoint && BPc.near(ch) && !ch.cuffed && ((hr && hr.on) || ch.staggerT > 0)) {
+      // (12 cm, not 7: the hand cleared him and the forearm behind it still lay across the arm that hit him)
+      const rH = 0.12 * D.scale / 0.7;
+      if (!(S._k && S._side === "L")) { _t.copy(WL); b.localToWorld(_t); if (BPc.clearPoint(ch, _t, rH)) { b.worldToLocal(_t); WL.copy(_t); } }
+      if (!(S._k && S._side === "R")) { _t.copy(WR); b.localToWorld(_t); if (BPc.clearPoint(ch, _t, rH)) { b.worldToLocal(_t); WR.copy(_t); } }
+    }
     const armK = ch.cuffed ? 0 : K * S.armK;     // wrists locked behind him: the strike never moves them
     if (armK > 0.002) {
       const ext = S._k && S._k.ext != null && !S._both ? S._k.ext : null;
@@ -632,8 +928,11 @@
       solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK, S._side === "R" ? ext : null);
     }
 
-    // legs: feet planted by IK (group frame → model frame)
-    if (legK > 0.002) {
+    // legs: feet planted by IK (group frame → model frame). Not while the
+    // gait has them outright: it plants the same spots in the world.
+    const gaitLegs = !kickK && !(fs && fs.on) && !mounted && !mStepOn && !!CBZ.gait && !!ch._gOn && !!GV && GV.w >= 0.999;
+    if (legK > 0.002 && !gaitLegs) {
+      ch._mOwn = true;
       if (kickK) kickLegs(ch, D, kickK, kSide, kp, ke, kch);
       toModel(ch, FL); toModel(ch, FR);
       _poleYaw = ch._mMr || 0;                                    // knees turn with the pivoting hips
@@ -652,6 +951,7 @@
     if (r) { const c = Math.cos(r), sn = Math.sin(r), x = v.x, z = v.z; v.x = x * c + z * sn; v.z = -x * sn + z * c; }
     return v;
   }
+  const _bfs = { x: 0, z: 0 };
   let _poleYaw = 0;
   function rotPole(v) {
     const r = -_poleYaw;
@@ -751,7 +1051,7 @@
         _C.copy(W).lerp(_t, chamber * (1 - d));
         W.copy(_C).lerp(aim, d);
         P.set(sx * 0.75, 0.55 - 0.45 * d, -0.55 - 0.35 * d);
-        postHand(side, aim, d);
+        postHand(ch, D, side, aim, d);
         break;
       }
       case "groundElbow": {
@@ -764,7 +1064,7 @@
         _t2.set(aim.x - sx * 0.04, aim.y + 0.30, aim.z - 0.04);
         W.lerp(_t2, d);
         P.set(sx * 0.4 * (1 - d), 1 - 1.5 * d, 0.2 + 1.1 * d);
-        postHand(side, aim, d);
+        postHand(ch, D, side, aim, d);
         break;
       }
       case "hammer": {
@@ -774,7 +1074,7 @@
         W.copy(_C).lerp(aim, d);
         W.y += 0.10 * Math.sin(Math.PI * d);
         P.set(sx * 0.85, 0.35 - 0.5 * d, -0.45);
-        postHand(side, aim, d);
+        postHand(ch, D, side, aim, d);
         break;
       }
       case "clinch": {
@@ -789,6 +1089,36 @@
     }
   }
 
+  const _ks = { kx: 0, kneeY: 0, hipH: 0, clear: false, kz: 0.12 };
+  function kneelSolve(ch, D) {
+    let kx = D.hipX + 0.26, kneeY = D.footY + 0.07, clear = false;
+    const kz = 0.12;
+    let thighY = Math.sqrt(Math.max(0.03, D.g1 * D.g1 - (kx - D.hipX) * (kx - D.hipX) - kz * kz));
+    let hipH = D.footY + 0.07 + thighY + 0.04;               // knee pad + thigh, posted a touch up
+    if (ch._mountTop != null && ch._mountR > 0 && ch.group) {
+      const top = (ch._mountTop - ch.group.position.y) / D.scale, rT = ch._mountR / D.scale;
+      const cT = Math.max(0, ch._mountHalfW / D.scale - rT), yT = top - rT;           // his trunk's nearer axis, in the rider's frame
+      hipH = Math.max(hipH, top + 0.06 + D.torsoD * 0.5 + 0.012);
+      // (4 cm, not 1.5: measured 2 cm IN him at 1.5. The hips ride his breathing, the trunk
+      // under the seat is not level, the rider's pelvis turns with each punch: the sum is that much)
+      const rr = rT + D.legW * 0.5 + 0.057;
+      for (let y = D.footY + 0.09; y <= hipH - 0.12; y += 0.02) {
+        const out = Math.sqrt(Math.max(0.0004, D.g1 * D.g1 - (hipH - y) * (hipH - y) - kz * kz));
+        // the trunk's axis to the thigh's line, hip joint -> knee, in the plane across him
+        const ex = out, ey = y - hipH, l2 = ex * ex + ey * ey;
+        let t = l2 > 1e-8 ? ((cT - D.hipX) * ex + (yT - hipH) * ey) / l2 : 0;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const qx = cT - D.hipX - ex * t, qy = yT - hipH - ey * t;
+        kx = D.hipX + out; kneeY = y;
+        if (qx * qx + qy * qy >= rr * rr) { clear = true; break; }
+      }
+    }
+    _ks.kx = kx; _ks.kneeY = kneeY; _ks.hipH = hipH; _ks.clear = clear; _ks.kz = kz;
+    return _ks;
+  }
+  /* how far out from the middle of the man the kneel's foot is (m): systems/verbs_strike.js
+     lands the leg that steps over him there, so the foot comes down once, where it kneels */
+  MP.mountFootOut = function (ch) { const D = dims(ch); return (kneelSolve(ch, D).kx + 0.03) * D.scale; };
   /* ---- THE MOUNT: kneeling astride a man on his back ---------------------
      Knees on the floor either side of his ribs, shins lying back along the
      floor, hips posted over his belly, torso over him, chin down on him,
@@ -798,11 +1128,34 @@
      knees, and the knees here are out wide. Root placement (where the actor
      is on him, which way he faces) is verbs_strike.js's job. */
   function mountPose(ch, D, m) {
-    const kx = D.hipX + 0.26, kz = 0.12;
-    const thighY = Math.sqrt(Math.max(0.03, D.g1 * D.g1 - (kx - D.hipX) * (kx - D.hipX) - kz * kz));
-    const hipH = D.footY + 0.07 + thighY + 0.04;             // knee pad + thigh, posted a touch up
+    /* THE SEAT IS HIS TRUNK, AND THE KNEEL IS SOLVED ROUND IT.
+       systems/verbs_strike.js reads the downed man's drawn trunk where the
+       rider sits and publishes its top (ch._mountTop, world y), its half
+       width on the floor (ch._mountHalfW) and its radius (ch._mountR), m.
+         - the hips: the bottom of the rider's pelvis on that top;
+         - each knee: the thigh is a fixed length, so from that hip the
+           knee can only be so far out for a given height. It is put as
+           low as it goes with the thigh still CLEAR of the side of the
+           trunk (the thigh's own thickness and 1.5 cm), and the foot is
+           put where the shin then reaches the floor behind it.
+       On this body (a 40 cm thigh, 19 cm thick, over a trunk 29 cm wide
+       and 29 cm high) the knee cannot be on the floor without the thigh
+       cutting the corner of his ribs by ~4 cm: that corner was what the
+       limb pass was re-solving on every frame of the mount. The knee
+       comes out wider and rides about 10 cm higher than it did (its
+       underside just off the floor), beside him, the shin running down
+       and back to a foot on the floor. With no trunk published (a body with
+       no rig): the old kneel, knees on the floor. */
+    const KS = kneelSolve(ch, D), kx = KS.kx, kneeY = KS.kneeY, hipH = KS.hipH, clear = KS.clear, kz = KS.kz;
+    /* OUT, THEN DOWN. Hips, knees and feet all went to the kneel on one
+       blend, so half way down the knees were half way out: inside his
+       width, at the height of his ribs, and the shins came down through
+       the side of his trunk (9 cm, every time). The knees and feet go out
+       to their final width over the first half; the hips come down and
+       the feet go back over the second, with the legs already outside him. */
+    const mOut = sstep(0, 0.5, m), mDn = sstep(0.35, 1, m);
     const breath = 0.012 * Math.sin((ch.breath || 0) * 3.1);
-    S.dl = lerp(S.dl, D.hipY - hipH + breath, m);
+    S.dl = lerp(S.dl, D.hipY - hipH + breath, mDn);
     S.mZ = lerp(S.mZ, 0, m); S.mX = lerp(S.mX, 0, m); S.mYaw = lerp(S.mYaw, 0, m);
     S.bx = lerp(S.bx, 0.40, m); S.by = lerp(S.by, 0, m); S.bz = lerp(S.bz, 0, m);
     S.nx = lerp(S.nx, 0.55, m); S.ny = lerp(S.ny, 0, m);
@@ -811,16 +1164,53 @@
     _t.set(0.20, D.shY - 0.18, 0.30); WL.lerp(_t, m);
     _t.x = -0.20; WR.lerp(_t, m);
     PL.lerp(_t2.set(0.6, -1, -0.2), m); PR.lerp(_t2.set(-0.6, -1, -0.2), m);
+    if (clear) {
+      // the knee is where it was solved to be: the foot a shin's length from
+      // it, on the floor behind; the leg's pole is the knee itself, from the hip
+      const drop = Math.max(0, kneeY - (D.footY + 0.06)), back = Math.sqrt(Math.max(0.01, D.g2 * D.g2 - drop * drop));
+      const fx = kx + 0.03, fy = D.footY + 0.06, fz = kz - back;
+      // (a hand's width wider on the way down than where they end: a shin coming down
+      // beside his trunk clipped its far side by 3-4 cm half way)
+      const wide = 0.08 * Math.sin(Math.PI * mDn);
+      FL.set(lerp(FL.x, fx, mOut) + wide, lerp(FL.y, fy, mDn), lerp(FL.z, fz, mDn));
+      FR.set(lerp(FR.x, -fx, mOut) - wide, lerp(FR.y, fy, mDn), lerp(FR.z, fz, mDn));
+      // (the knee turns out first: its pole goes sideways with the feet, and down with the hips)
+      /* (THE KNEE IS OUT BEFORE IT IS DOWN. The knee goes where the leg's
+         pole points, and the pole's forward part came round with the DROP:
+         half way down it still pointed mostly ahead, so the knee was in
+         front of the hip, 21 cm out, inside his width (his trunk's half
+         width and the shin's own thickness are 23), and the shin from it
+         back to the foot ran through the near side of his trunk. Widening
+         the foot did not move the knee. The pole swings out sideways with
+         the FEET, in the first half: by the time the hips start down the
+         knee is over its own spot, 35 cm out, and the whole shin comes
+         down outside him.) */
+      QL.set(lerp(QL.x, kx - D.hipX, mOut) + wide, lerp(QL.y, kneeY - hipH, mDn), lerp(QL.z, kz, mOut));
+      QR.set(lerp(QR.x, -(kx - D.hipX), mOut) - wide, lerp(QR.y, kneeY - hipH, mDn), lerp(QR.z, kz, mOut));
+    } else {
     // feet: behind the knees, shins on the floor, toes pointed back
     _t.set(kx + 0.04, D.footY + 0.06, kz - D.g2 * 0.96); FL.lerp(_t, m);
     _t.x = -(kx + 0.04); FR.lerp(_t, m);
     QL.lerp(_t2.set(0.55, -0.1, 1), m); QR.lerp(_t2.set(-0.55, -0.1, 1), m);
+    }
   }
   // the other hand on a ground strike: posted on his chest, pinning him
-  function postHand(side, aim, d) {
+  function postHand(ch, D, side, aim, d) {
     const O = side === "L" ? WR : WL, OP = side === "L" ? PR : PL, ox = side === "L" ? -1 : 1;
     _t2.set(aim.x + ox * 0.16, aim.y - 0.05, aim.z - 0.30);
     O.lerp(_t2, 0.55 + 0.35 * d);
+    /* ON HIM, NOT IN HIM. The spot is measured off his face (a hand's
+       breadth to the side, a forearm toward the rider), which on most
+       bodies is inside the top of his chest or the root of his arm: the
+       posting hand was authored 5 cm into him and pushed out again by the
+       part pass on every frame of the mount. It is put on the surface of
+       whatever of his is there (CBZ.bodyParts.pushOut; ch._mountOn is the
+       man under him, written by systems/verbs_strike.js). */
+    const BP = CBZ.bodyParts, on = ch._mountOn;
+    if (BP && BP.pushOut && on && on.group && on.group.visible !== false) {
+      _t2.copy(O); ch.body.localToWorld(_t2);
+      if (BP.pushOut(on, _t2, 0.065 * D.scale / 0.7)) { ch.body.worldToLocal(_t2); O.copy(_t2); }
+    }
     OP.set(ox * 0.7, -0.6, -0.3);
   }
 
@@ -829,34 +1219,70 @@
     const F = side === "L" ? FL : FR, Q = side === "L" ? QL : QR;
     const plant = side === "L" ? FR : FL, PQ = side === "L" ? QR : QL;
     const sx = side === "L" ? 1 : -1;
-    // the plant foot comes under the hips
-    plant.x = lerp(plant.x, -sx * D.hipX * 0.8, ch01); plant.z = lerp(plant.z, 0.04, ch01);
+    // (the plant foot stays where it stands: the hips came over it, MP.strike)
     const aimW = ch.kickAim || null;
     if (key === "front") {
-      _C.set(sx * D.hipX * 0.7, D.footY + 0.55, 0.20);           // knee up, foot under it
+      _C.set(sx * D.hipX * 0.7, D.footY + 0.55, S.mZ + 0.12);    // knee up, foot under it (the hips have come forward)
       if (aimW) { _A.copy(aimW); ch.group.worldToLocal(_A); _A.divideScalar(D.scale); }
       else _A.set(sx * 0.10, D.hipY + 0.10, 1.05);
       F.lerp(_C, ch01); F.lerp(_A, e);
       Q.set(sx * 0.15, 0.7, 1);
+    } else if (key === "stomp") {
+      // the leg's end (this solve's foot point is 2 cm above the sole) goes
+      // to the spot, heel first; the chamber is over it, knee to the chest
+      if (aimW) { _A.copy(aimW); ch.group.worldToLocal(_A); _A.divideScalar(D.scale); }
+      else _A.set(sx * D.hipX * 0.6, D.footY + 0.22, 0.62);
+      _A.y += 0.02; _A.z -= 0.03;
+      _C.set(lerp(sx * D.hipX * 0.8, _A.x, 0.6), D.footY + 0.85, lerp(S.mZ + 0.30, _A.z, 0.6));
+      F.lerp(_C, ch01); F.lerp(_A, e);
+      Q.set(sx * 0.2, 0.6, 1);
+    } else if (key === "soccer") {
+      // back behind the hip with the knee folded, then through, low, to a
+      // foot's length short of the spot (the instep is what lands)
+      if (aimW) { _A.copy(aimW); ch.group.worldToLocal(_A); _A.divideScalar(D.scale); }
+      else _A.set(sx * D.hipX * 0.5, D.footY + 0.16, 0.95);
+      // (the instep is 14 cm ahead of and above the leg's end with the shin
+      // raked forward as it is at contact: MP.strikePoint)
+      const al = Math.hypot(_A.x, _A.z) || 1;
+      _A.x -= _A.x / al * 0.14; _A.z -= _A.z / al * 0.14;
+      _A.y = Math.max(_A.y - 0.14, D.footY + 0.04);
+      _C.set(sx * D.hipX * 0.9, D.footY + 0.50, S.mZ - 0.50);
+      F.lerp(_C, ch01); F.lerp(_A, e);
+      // the foot comes through low, under the hip, clear of the floor
+      F.y = Math.max(F.y - 0.06 * Math.sin(Math.PI * e), Math.min(_A.y, D.footY + 0.07));
+      Q.set(sx * 0.1, 0.3, 1);
     } else if (key === "knee") {
       // the foot comes up behind as the knee drives up and forward
-      _C.set(sx * D.hipX * 0.6, D.footY + 0.20, -0.12);
+      // (measured from the HIPS, which have come forward over the standing
+      // foot: left at fixed spots the foot stayed 15 cm behind them and the
+      // shin was flung up at his own backside)
+      _C.set(sx * D.hipX * 0.6, D.footY + 0.20, S.mZ - 0.20);
       F.lerp(_C, ch01);
-      _A.set(sx * D.hipX * 0.5, D.footY + 0.78, 0.10);
+      _A.set(sx * D.hipX * 0.5, D.footY + 0.78, S.mZ + 0.02);
       F.lerp(_A, e);
       Q.set(0, 0.35, 1);
     } else {
       // round / low: chamber out to the side, then the shin sweeps across
       const high = key === "round";
-      _C.set(sx * 0.62, D.footY + (high ? 0.62 : 0.34), -0.10);
+      _C.set(sx * 0.62, D.footY + (high ? 0.62 : 0.46), -0.10);
       if (aimW) { _A.copy(aimW); ch.group.worldToLocal(_A); _A.divideScalar(D.scale); }
       else _A.set(-sx * 0.05, high ? D.hipY + 0.28 : D.hipY - 0.30, 1.0);
+      // the SHIN lands, so the foot goes on past the point (sent to the
+      // point itself, the knee had to fold to a right angle to get it there)
+      _A.z += high ? 0.12 : 0.10; _A.x -= sx * (high ? 0.10 : 0.06);
       F.lerp(_C, ch01);
       const sweep = e;
       F.set(lerp(F.x, _A.x, sweep), lerp(F.y, _A.y, Math.min(1, sweep * 1.4)), lerp(F.z, _A.z, sweep));
       F.x += sx * 0.25 * Math.sin(Math.PI * sweep);              // the arc
+      // a low kick CHOPS: the shin comes over the top and down into the
+      // thigh (it used to rise into it from shin height)
+      if (!high) F.y += 0.16 * Math.sin(Math.PI * sweep);
       Q.set(-sx * 0.2, 1, 0.35);                                  // the knee turns over
-      PQ.x *= 1 - ch01;
+      // THE STANDING FOOT PIVOTS with the hips, on its ball: toes out the way
+      // the hip turned, heel off the floor while it turns
+      const a = (ch._mMr || 0) * 1.15;
+      PQ.set(Math.sin(a), 0.1, Math.cos(a));
+      plant.y += 0.035 * Math.min(1, Math.abs(a));
     }
   }
 
@@ -907,6 +1333,8 @@
       S.bz += -sgn * 0.16 * amt * f;                              // he dips onto the hurt side
       const F = hr.side === "L" ? FL : FR;
       F.z += 0.06 * f; F.y += 0.03 * f;
+      // (planted by the gait: that knee gives forward over a lifted heel)
+      if (hr.side === "L") ch._gHeel1 += 0.35 * f * amt; else ch._gHeel0 += 0.35 * f * amt;
       S.bx += 0.10 * f;
     } else if (hr.kind === "stagger" || hr.kind === "liver") {
       const s = sstep(0, 0.06, t) * (1 - sstep(0.22, Math.max(0.3, hr.dur), t));
@@ -956,6 +1384,7 @@
     let fs = ch.footStep;
     if (!fs) fs = ch.footStep = { on: false, t: 0, dur: 0.4, x: 0, z: 0, lead: "L" };
     fs.on = true; fs.t = 0; fs.dur = dur || 0.4; fs.x = x; fs.z = z; fs.lead = lead || "L";
+    fs.world = false; fs.wx = 0; fs.wz = 0;
     return fs;
   };
 
@@ -1253,11 +1682,19 @@
     const t = g.on ? g.t : 9;
     const h = impulse(t, 0.035, 9) * (g.amt || 1);
     const back = f.variant !== "face";
+    if (g.trunk) {
+      // a boot into the body: the trunk rocks off it and curls round it, the
+      // head only follows
+      if (ch.neck && h) { ch.neck.rotation.y += g.lx * 0.18 * h; ch.neck.rotation.x += 0.16 * Math.abs(h); }
+      ch.body.rotation.z += g.lx * 0.12 * h;
+      ch.body.rotation.x += (back ? 0.10 : -0.06) * Math.abs(h);
+    } else {
     if (ch.neck && h) {
       ch.neck.rotation.y += g.lx * 0.70 * h;                   // turned by it
       ch.neck.rotation.x += (back ? -0.22 : 0.18) * Math.abs(h); // into the floor and back up
     }
     ch.body.rotation.x += (back ? 0.05 : -0.05) * Math.abs(h);
+    }
     // covering up: decays over a second and a half after the last one
     const cover = f.ko ? 0 : clamp01(1.6 - t) * Math.min(1, t * 12);
     if (cover > 0) {
@@ -1268,10 +1705,10 @@
       if (L.ra) L.ra.rotation.x = lerp(L.ra.rotation.x, -2.1, cover);
     }
   }
-  MP.groundHit = function (ch, lx, amt) {
+  MP.groundHit = function (ch, lx, amt, trunk) {
     let g = ch.gHit;
-    if (!g) g = ch.gHit = { on: false, t: 0, lx: 0, amt: 1 };
-    g.on = true; g.t = 0; g.lx = lx < 0 ? -1 : 1; g.amt = amt == null ? 1 : amt;
+    if (!g) g = ch.gHit = { on: false, t: 0, lx: 0, amt: 1, trunk: false };
+    g.on = true; g.t = 0; g.lx = lx < 0 ? -1 : 1; g.amt = amt == null ? 1 : amt; g.trunk = !!trunk;
   };
 
   /* ============================================================
@@ -1471,6 +1908,19 @@
     return true;
   };
   // true while the limp springs are still moving (bodyfall.js does not let a body sleep under them)
+  /* a limp arm moved aside and LEFT there: where it comes to rest is shifted
+     (arm 0 = his left; d radians, + = out from the body), so the springs
+     carry it out of the way and it lies where it was put. For the rider's
+     knee coming down on it (systems/humancontact.js): pushed off every
+     frame and keyed back every frame, it never settled. */
+  MP.limpNudge = function (ch, arm, d) {
+    const L = ch && ch._limp;
+    if (!L || !L.init) return false;
+    const i = arm ? 3 : 1;
+    L.r[i] = clamp(L.r[i] + d, LMIN[i], LMAX[i]);
+    L.sleep = false; L.quiet = 0;
+    return true;
+  };
   MP.limpBusy = function (ch) { const L = ch && ch._limp; return !!(L && L.init && !L.sleep); };
 
   /* ---- DRAGGING HIMSELF (bodyfall.js moves the root; ch._drag = { on, t }):
@@ -1618,6 +2068,9 @@
           mirrorInto(keys[seq[seq.length - 2][0]], side, KA);
           for (let c = 0; c < CH; c++) OUT[c] = KA[c];
           w = 1 - sstep(seq[seq.length - 2][1], seq[seq.length - 1][1], f.gt);
+          // he is on his feet: the gait plants them where they are drawn and
+          // solves the legs over them while this pose lets go (gait.js plantInit)
+          ch._gFeetNow = true;
         }
       }
       if (f.on || w > 0) writePose(ch, OUT, f.on ? w : 0);
@@ -1732,7 +2185,9 @@
     if (MP.isKick(kind)) {
       const leg = L ? ch.parts.rl : ch.parts.ll, low = leg && leg.userData.low;
       const kk = kickKey(kind === "lowKick" ? "low" : kind);
-      if (kk === "knee") out.set(0, 0, D.legW * 0.4);
+      if (kk === "stomp") out.set(0, -D.g2 - 0.02, 0.03);         // the heel side of the sole
+      else if (kk === "soccer") out.set(0, -D.g2 + 0.03, 0.20);   // the instep
+      else if (kk === "knee") out.set(0, 0, D.legW * 0.4);
       else if (kk === "front") out.set(0, -D.g2 + 0.02, 0.10);
       else out.set(0, -D.g2 * 0.72, 0.06);                      // the shin
       return at(low, out);

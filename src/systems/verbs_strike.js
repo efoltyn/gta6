@@ -28,8 +28,8 @@
        A high guard stops head shots from the front (the forearms take it and
        give; the attacker's arm bounces back); body shots go under it.
      · The caller's onLand(res) applies HP and the game's consequences and may
-       overrule the reaction (res.reaction = "dead" | "knockdown" | "none" | ...,
-       res.blood = amount for a split). Then the reaction plays, both rigs
+       overrule the reaction (res.reaction = "dead" | "knockdown" | "none" | ...;
+       whether the skin split is vitals.js's call). Then the reaction plays, both rigs
        freeze together for the hitstop, and the player's lens shakes only if
        the player is in it.
 
@@ -128,10 +128,40 @@
 
   /* ---- the blow table: natural reach (m, centre to centre, two adults with
      no step), power, and the stagger step a clean one forces ---- */
+  /* (2026-11-23) THE HOOKS CAME IN, THE KICKS WENT OUT. A hook keeps its
+     elbow near a right angle now (meleeposes KIND ext), so the fist is 0.55 m
+     from the shoulder, not 0.65: thrown from the old 1.30 it would stop short
+     of him. The kicks were the other way: a leg is 0.87 m and the hips come
+     over the standing foot, but the table had a man step in to 0.83-0.87 m to
+     kick, closer than he punches, so every kick landed half folded with the
+     knee still bent 90 degrees. They are thrown from where a leg reaches:
+     front 1.15 (the foot can meet his belly out to 1.32, or 1.16 from a
+     square stand with no stance under it), round 1.02, low 1.08.
+     (Same day, after the first capture: still folded. At 1.06 m the foot is
+     sent to a belly 0.99 rig units from the hip of a 1.25 leg, a knee bent
+     62 degrees; main's kicks read as kicks because they met him near 1.2 m.
+     Now front 1.28, round 1.15, low 1.15: the leg is all but straight when
+     it lands. And a strike has a NEAR limit as well as a far one: see RANGE
+     in V.strike.)
+     (11-24: the front kick still met him with the knee bent ~50 degrees.
+     The foot stops when it touches (contact: the ball of the foot against
+     the belly zone, a 16 cm sphere whose front is 17 cm ahead of his
+     centre), and from 1.18 m that happens 13 cm before the leg is out. From
+     1.24 m (1.35 x 0.92) it happens with the knee at ~30 degrees and 2.5 cm
+     of leg still in hand; any further and a man leaning back is missed.)
+     (11-25: contact is his real surface now, CBZ.bodyParts, not the zone
+     sphere. The front of his shirt is 7 cm behind where the belly and liver
+     spheres stood, so every blow to the trunk has 7 cm further to go: the
+     trunk blows are thrown from 7 cm (x 1/0.92) nearer. The front kick is
+     back at 1.28: the same ~25-30 degree knee at contact, on the shirt.) */
   const REACH = {
-    jab: 1.28, cross: 1.30, hook: 1.30, upper: 0.80, body: 1.32, bodyStraight: 1.12, overhand: 1.42,
-    elbow: 0.92, headbutt: 0.74, stab: 0.95, shove: 1.10, front: 0.95, round: 0.90, low: 0.95, knee: 0.62,
+    jab: 1.28, cross: 1.30, hook: 1.00, upper: 0.80, body: 1.05, bodyStraight: 1.05, overhand: 1.42,
+    elbow: 0.92, headbutt: 0.74, stab: 0.90, shove: 1.10, front: 1.28, round: 1.09, low: 1.15, knee: 0.57,
     gnp: 1.0, gnpElbow: 0.9, hammer: 1.0,
+    // a man on the floor (V.groundKick): measured to the spot on him the foot
+    // goes to, not to his root. The stomp comes down just in front of the
+    // standing foot; the soccer kick meets him with the leg nearly out.
+    stomp: 0.52, soccer: 0.74,
     // with a weapon in the hand the reach is the weapon's (the contact point
     // is carried out along the forearm by weapon.len, see WEAPON below)
     bat: 1.80, slash: 1.30, butt: 1.40,
@@ -139,9 +169,36 @@
   const POWER = {
     jab: 0.35, cross: 0.75, hook: 0.82, upper: 0.82, body: 0.70, bodyStraight: 0.62, overhand: 0.92,
     elbow: 0.80, headbutt: 0.85, stab: 0.55, shove: 0.55, front: 0.72, round: 0.95, low: 0.62, knee: 0.88,
-    gnp: 0.62, gnpElbow: 0.86, hammer: 0.72,
+    gnp: 0.62, gnpElbow: 0.86, hammer: 0.72, stomp: 0.95, soccer: 0.85,
     bat: 1.0, slash: 0.42, butt: 0.85,
   };
+  // the nearest a straight is thrown from (m, two adults): inside it he gives ground first
+  // (the bent-arm blows have one too: two trunks and a folded arm do not fit in less. A hook thrown
+  // from 46 cm put the upper arm 14 cm through the other man's guard)
+  const NEAR = { jab: 0.80, cross: 0.82, bodyStraight: 0.72, overhand: 0.88, butt: 0.85,
+    hook: 0.56, body: 0.56, upper: 0.50, elbow: 0.50 };
+  /* WHERE HE WILL BE WHEN IT LANDS. A blow's step (in to its reach, or back
+     to its near limit) was measured to where the other man stands NOW. He is
+     often on his way somewhere: the rest of a stagger step (that was
+     counted, and only when it took him away), or HIS OWN step in behind a
+     blow of his own, which was not. Two inmates throwing at each other from
+     1.3 m each stepped the whole way in to hooking range of where the other
+     had been, and met 40-60 cm apart: chest to chest, arms and heads in
+     each other, for the part pass to pull apart every frame. The player's
+     exchanges did not show it only because the man he hits is mostly
+     reeling, not stepping in. Returns metres along (ux, uz), the line from
+     the striker to him: negative = he is coming nearer. */
+  function closing(T, ux, uz) {
+    let pend = 0;
+    for (let i = 0; i < moves.length; i++) {
+      const m = moves[i];
+      if (m.a === T) pend += m.D * (1 - m.last) * (m.dx * ux + m.dz * uz);
+    }
+    const ts = strikeOf(T);
+    if (ts && ts.lunge.D > 0.03) pend += ts.lunge.D * (1 - ts.lunge.last) * (ts.lunge.dx * ux + ts.lunge.dz * uz);
+    return pend;
+  }
+  const _pk0 = { Ba: null, kind: null, att: null };
   const ZONE_MUL = { jaw: 1.3, head: 1.0, liver: 1.25, body: 0.8, legs: 0.6 };
   const FIST_R = 0.05;                      // m: the striking surface (knuckles, elbow point, shin)
   /* WEAPONS: what a held thing adds to a blow. len = how far past the hand
@@ -178,7 +235,8 @@
     if (!kind || kind === "straight") return "cross";
     return kind;
   }
-  function isKick(k) { return k === "front" || k === "round" || k === "low" || k === "knee"; }
+  function isKick(k) { return k === "front" || k === "round" || k === "low" || k === "knee" || k === "stomp" || k === "soccer"; }
+  function isFloorKick(k) { return k === "stomp" || k === "soccer"; }
   V.powerOf = function (kind) { return POWER[kindOf(kind)] || 0.6; };
   V.reachOf = function (kind, a) {
     const k = kindOf(kind), B = a ? bod(a) : null;
@@ -194,7 +252,7 @@
   function newRes() {
     return { landed: false, blocked: false, slipped: false, zone: null, dmgMul: 1, reaction: "none",
       point: new THREE.Vector3(), dir: { x: 0, z: 1 }, power: 0.5, kind: "jab", target: null, attacker: null,
-      heavy: false, weapon: null, stagger: false, blood: 0, strike: null,
+      heavy: false, weapon: null, stagger: false, strike: null,
       parried: false, guardBroken: false, ko: false, force: 0, counter: false, blind: false };
   }
   function getSt() {
@@ -234,9 +292,23 @@
     let c, r;
     if (level === "ground") {
       // his face where it lies: the skull's centre, lifted to its upper surface
-      out.copy(Z.head.c); out.y += Z.head.r * 0.55;
+      // (ON the skull, and a fist's length off it: the WRIST is what is sent
+      // to the aim, and the fist is 11 cm of hand past it. Sent to a point
+      // inside the head, as it was, every mounted punch ended 7 cm in his face.)
+      out.copy(Z.head.c); out.y += Z.head.r * 0.9 + 0.11 * (Z.scale / 0.7);
       const dx = from.x - out.x, dz = from.z - out.z, d = Math.hypot(dx, dz) || 1;
-      out.x += (dx / d) * Z.head.r * 0.25; out.z += (dz / d) * Z.head.r * 0.25;
+      out.x += (dx / d) * Z.head.r * 0.45; out.z += (dz / d) * Z.head.r * 0.45;
+      return out;
+    }
+    if (level === "floor") {
+      // the middle of his trunk where it lies, whichever way up: a stomp
+      // comes down on its upper surface, a soccer kick goes into the side
+      // of it that faces the kicker
+      out.copy(Z.cA).add(Z.dA).add(Z.cB).add(Z.dB).multiplyScalar(0.25);
+      // (ON the trunk, not in it: the sole on its top, the instep on its side)
+      if (kind === "stomp") { out.y += Z.chestR * 0.95; return out; }
+      const dx = from.x - out.x, dz = from.z - out.z, d = Math.hypot(dx, dz) || 1;
+      out.x += (dx / d) * Z.chestR * 1.3; out.z += (dz / d) * Z.chestR * 1.3;
       return out;
     }
     if (level === "legs") { out.copy(Z.lA).lerp(Z.lB, 0.55); r = Z.legR; c = out; }
@@ -311,6 +383,36 @@
       finish(prev, true);
     }
     if (live.length >= MAX) return null;
+    /* RANGE, BOTH WAYS. A blow used to step IN to its range and never out:
+       after a hook or a knee had closed the two men up, the next kick was
+       thrown chest to chest, the leg folded between them. A long kick is
+       thrown from its own distance: closer than that the striker takes the
+       ground back first (a step back on his feet, the same root-and-feet
+       step as the lunge, reversed), and with a wall behind him or too much
+       to make up he throws the knee, which is the kick that belongs there.
+       A straight punch has a near limit too (NEAR): inside it he gives a
+       short step back so the arm has room to go out. */
+    let aim0 = tgt || null;
+    if (!aim0 && opts.candidates) { _pk0.Ba = Ba; _pk0.kind = kind; _pk0.att = att; aim0 = pickAim(_pk0, opts); _pk0.Ba = _pk0.att = null; }
+    let backD = 0;
+    if (aim0 && opts.lunge !== false && Ba.pos && !opts.standAt) {
+      const Bt0 = bod(aim0), tp0 = opts.aimAt || (Bt0 && Bt0.pos), ap0 = Ba.pos;
+      const floorK = isFloorKick(kind);
+      const long = kind === "front" || kind === "round" || kind === "low" || floorK;
+      const sc0 = ch ? scaleOf(ch) / 0.7 : 1;
+      const want0 = long ? V.reachOf(kind, att) * 0.92 : (NEAR[kind] || 0) * sc0;
+      if (tp0 && want0 > 0) {
+        const dx0 = tp0.x - ap0.x, dz0 = tp0.z - ap0.z, d0 = Math.hypot(dx0, dz0) || 1e-4;
+        // (measured to where he will be: see closing)
+        const back = want0 - (d0 + closing(aim0, dx0 / d0, dz0 / d0));
+        if (back > (long ? 0.08 : 0)) {
+          const cap = long ? 0.55 : 0.30, y0 = (ap0.y || 0) + 0.6, far = Math.min(back, cap) + 0.4;
+          const shut = walled(ap0.x, y0, ap0.z, ap0.x - dx0 / d0 * far, y0, ap0.z - dz0 / d0 * far);
+          if (long && !floorK && (shut || back > cap) && d0 < 0.95 * sc0) kind = "knee";
+          else if (!shut) backD = Math.min(back + (long ? 0 : 0.08), cap);
+        }
+      }
+    }
     const kick = isKick(kind);
     const S = getSt();
     S.on = true; S.id = ++serial;
@@ -323,7 +425,7 @@
     S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas) * (opts.speed ? 1 / opts.speed : 1);
     S.power = clamp01((opts.power != null ? opts.power : (POWER[kind] || 0.6) + (S.heavy ? 0.18 : 0)) * (1 - 0.35 * gas));
     S.t = 0; S.p = 0; S.landed = false; S.whiffed = false; S.aimLocked = false; S.hasAim = false; S.beat = false;
-    S.lastPT = -1; S.stall = 0; S.walled = false;
+    S.lastPT = -1; S.stall = 0; S.walled = false; S.turn = 0; S.faceYaw = null; S.pvOk = false; S._hd = 0; S._hOn = false;
     S.rng = opts.rng || Math.random;
     // opts.aimErr (m): how far off the line this hand throws (a novice ~0.1,
     // a pro ~0.02); lateral and vertical, fixed for the blow
@@ -337,10 +439,10 @@
     const res = S.res;
     res.landed = false; res.blocked = false; res.slipped = false; res.zone = null; res.dmgMul = 1;
     res.parried = false; res.guardBroken = false; res.ko = false; res.force = 0; res.counter = false; res.blind = false;
-    res.reaction = "none"; res.stagger = false; res.blood = 0; res.kind = kind; res.heavy = S.heavy;
+    res.reaction = "none"; res.stagger = false; res.kind = kind; res.heavy = S.heavy;
     res.weapon = S.weapon; res.attacker = att; res.target = null; res.power = S.power; res.strike = S;
     // the player swings at whoever is in front: pick the aim among the candidates
-    if (!S.tgt && opts.candidates) S.aimT = pickAim(S, opts); else S.aimT = S.tgt;
+    S.aimT = aim0;
     // ---- the swing on the rig ----
     if (ch) {
       ch._mSwingN = (ch._mSwingN || 0) + 1;
@@ -356,39 +458,86 @@
     // ---- square up, and step in if he is out of reach ----
     const T = S.aimT;
     if (T) {
-      const Bt = bod(T), tp = Bt && Bt.pos, ap = Ba.pos;
+      const Bt = bod(T), tp = opts.aimAt || (Bt && Bt.pos), ap = Ba.pos;
       if (tp && ap) {
         const dx = tp.x - ap.x, dz = tp.z - ap.z, d = Math.hypot(dx, dz) || 1e-4;
-        Ba.face(Math.atan2(dx, dz), opts.snap != null ? opts.snap : 0.85);
+        /* HE TURNS TO FACE HIM, HE IS NOT TURNED. The root used to be put
+           85% of the way round on the frame the blow began: up to 60
+           degrees in one frame, the whole body spun like a figure on a
+           pole. He turns at the rate a man pivots (stepStrike, TURN_RATE)
+           while the blow winds up; the fist or foot is aimed at a point in
+           the world, so it goes to the man whether or not the chest has
+           finished coming round, and the feet are planted feet that step
+           round after him. snap >= 1 still faces at once (a caller that
+           has already placed him), snap 0 does not turn him at all. */
+        const snap = opts.snap != null ? opts.snap : 0.85;
+        if (snap >= 1) Ba.face(Math.atan2(dx, dz), 1);
+        else if (snap > 0) S.turn = 1;
         if (opts.lunge !== false && ch) {
           // follow a man you have backed up: the rest of his stagger step counts
-          let pend = 0;
-          for (let i = 0; i < moves.length; i++) {
-            const m = moves[i];
-            if (m.a === T) pend += m.D * (1 - m.last) * ((m.dx * dx + m.dz * dz) / d);
-          }
+          // (and a man stepping in behind a blow of his own is that much nearer when this lands: closing)
+          const pend = closing(T, dx / d, dz / d);
           // the reach table is measured against a man in his stance, chin
           // out over the lead foot; one standing square carries his head a
           // hand further back, and the step has to cover that too
           let chin = 0;
           const tch0 = Bt.ch;
-          if (tch0 && tch0.parts && S.level !== "legs") {
+          if (tch0 && tch0.parts && S.level !== "legs" && !kick) {   // (a kick goes to the body: his chin is not its range)
             const Z = zonesOf(tch0);
             const fwd = -((Z.jaw.c.x - tp.x) * dx + (Z.jaw.c.z - tp.z) * dz) / d;
             chin = Math.max(0, 0.20 * (scaleOf(tch0) / 0.7) - fwd);
           }
-          const need = d + Math.max(0, pend) + chin - V.reachOf(kind, att) * 0.92;
+          /* A KICK IS THROWN OFF A FOOT THAT IS ON THE FLOOR. The step and
+             the kick used to start on the same frame: the standing foot was
+             in the air making the step while the kicking foot was already
+             coming up to the chamber, and the root slid the whole distance
+             (up to 0.75 m in a quarter of a second) with nothing under it.
+             The step is taken first, at a step's pace for its length; the
+             kick's own clock starts as the standing foot comes down
+             (ch.kickT above its duration is the wait: meleeposes and the
+             contact pass both read that as "not begun"), and the hips are
+             still arriving over that foot when the leg goes out. */
+          const kickWait = function (stepT, share) {
+            if (!kick) return;
+            ch.kickT = S.dur + stepT * share;
+          };
+          if (backD > 0.03) {
+            // too close for this blow: the rear foot goes back first and the root follows
+            S.lunge.D = backD; S.lunge.dx = -dx / d; S.lunge.dz = -dz / d; S.lunge.last = 0;
+            const stepT = kick ? 0.20 + 0.30 * backD : S.dur * 0.5;
+            const fs0 = MP.startStep(ch, 0, -backD / scaleOf(ch), stepT, MP.leadSide(ch) === "l" ? "R" : "L");
+            fs0.world = true; fs0.wx = -dx / d * backD / scaleOf(ch); fs0.wz = -dz / d * backD / scaleOf(ch);
+            kickWait(stepT, 0.9);                                 // both feet are back and down
+          }
+          const need = backD > 0.03 ? 0 : d + pend + chin - V.reachOf(kind, att) * 0.92;
           const maxL = opts.maxLunge != null ? opts.maxLunge : (Ba.isPlayer ? 0.75 : 0.45);
-          const D = Math.max(0, Math.min(maxL, need));
+          /* (NOT INTO A MAN WHO IS DOWN. A standing blow at a man on the floor
+             or on one knee cannot land (he is kicked or mounted, V.groundKick
+             / V.groundStrike), but it still took its step to its range of
+             his ROOT: a knee stepped 0.7 m in and stood the attacker's
+             thigh in a kneeling man's chest. Thrown from where he stands.) */
+          let D = Bt.down() && !isFloorKick(kind) && S.level !== "ground" ? 0 : Math.max(0, Math.min(maxL, need));
+          // (opts.standAt: the caller has chosen the spot on the floor he throws it from: the step goes THERE)
+          let lx = dx / d, lz = dz / d;
+          if (opts.standAt) {
+            const qx = opts.standAt.x - ap.x, qz = opts.standAt.z - ap.z, ql = Math.hypot(qx, qz);
+            D = Math.min(ql, maxL + 0.35);
+            if (ql > 1e-4) { lx = qx / ql; lz = qz / ql; }
+          }
           if (D > 0.03 && !walled(ap.x, (ap.y || 0) + 1.2, ap.z, tp.x, (tp.y || 0) + 1.2, tp.z)) {
-            S.lunge.D = D; S.lunge.dx = dx / d; S.lunge.dz = dz / d; S.lunge.last = 0;
+            S.lunge.D = D; S.lunge.dx = lx; S.lunge.dz = lz; S.lunge.last = 0;
             const lead = MP.leadSide(ch) === "l" ? "L" : "R";
             // the lead foot goes first; the root arrives by the impact beat
-            MP.startStep(ch, 0, D / scaleOf(ch), S.dur * (kick ? 0.5 : 0.62), lead);
+            const stepT = kick ? 0.22 + 0.30 * D : S.dur * 0.62;
+            const fs1 = MP.startStep(ch, 0, D / scaleOf(ch), stepT, lead);
+            // (the step is a line on the floor: the root is still turning to face him as it is taken)
+            fs1.world = true; fs1.wx = lx * D / scaleOf(ch); fs1.wz = lz * D / scaleOf(ch);
+            kickWait(stepT, 0.5);                                 // the lead foot has landed (meleeposes: s1 is down by 0.55)
           }
         }
       }
     }
+    if (!T && opts.faceYaw != null) { S.turn = 1; S.faceYaw = opts.faceYaw; }
     live.push(S);
     return S;
   };
@@ -403,7 +552,8 @@
   function pickAim(S, opts) {
     CAND.length = 0;
     try { opts.candidates(CAND); } catch (e) { CAND.length = 0; }
-    const Ba = S.Ba, ap = Ba.pos, yaw = Ba.yaw();
+    // (opts.faceYaw: where he is LOOKING, when the body has not turned there yet)
+    const Ba = S.Ba, ap = Ba.pos, yaw = opts.faceYaw != null ? opts.faceYaw : Ba.yaw();
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     const range = V.reachOf(S.kind, S.att) + (opts.maxLunge != null ? opts.maxLunge : 0.75) + 0.15;
     let best = null, bs = 1e9;
@@ -480,10 +630,10 @@
     // the attacker's rig stops ON him (or bounces off the guard)
     const ch = Ba.ch;
     if (ch) {
-      if (S.kick) { ch.kickLandP = S.p; ch._mKLandE = Math.sin(clamp01((S.p - 0.22) / 0.5) * Math.PI); }
+      if (S.kick) { ch.kickLandP = S.p; ch._mKLandE = MP.kickDrive ? MP.kickDrive(S.p) : Math.sin(clamp01((S.p - 0.22) / 0.5) * Math.PI); }
       else {
         ch.punchLandP = S.p; ch._mLandD = MP.drive(S.p);
-        if (blocked) ch.punchT = Math.min(ch.punchT, ch.punchDur * (1 - MP.BEAT.recover));
+        if (blocked) ch.punchT = Math.min(ch.punchT, ch.punchDur * (1 - (MP.BEAT.bounce || MP.BEAT.recover)));
       }
     }
     const o = S.opts;
@@ -543,12 +693,9 @@
         // contact point 45 cm toward the attacker and scatters it)
         try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
       }
-      // a blade that lands CUTS, and a cut bleeds into the air (gore.js: heavy
-      // drops + a short stream); a fist bleeds only when combat says it split
-      const cut = !!(S.weapon && S.weapon.blade);
-      if ((res.blood > 0 || cut) && CBZ.goreImpact) {
-        CBZ.goreImpact(res.point.x, res.point.y, res.point.z, { amount: res.blood || 0.8, blade: cut, dir: { x: res.dir.x, y: 0.35, z: res.dir.z } });
-      }
+      // the blood a landed blow throws (gore.js goreBlow: what was already
+      // wet on him there, and off the fist or blade that swung)
+      if (CBZ.goreBlow) CBZ.goreBlow(c, S.att, res.point, { dir: res.dir, dy: 0.35, force: res.force, zone: res.zone, blade: !!(S.weapon && S.weapon.blade) });
       // you beat him to the punch: whatever he was throwing is gone
       const his = strikeOf(c);
       if (his) finish(his, true);
@@ -699,6 +846,7 @@
      THE PASS (order 86): after every rig is posed, before reactions (89),
      grapple's late write (90) and CORE's holds (91).
      ============================================================ */
+  const TURN_RATE = 7.5;   // rad/s: a man pivoting to face someone (60 degrees in 0.14 s)
   const moves = [];     // root motion riding a rig's footStep: { a, B, ch, D, dx, dz, last, on }
   let clock = 0;        // this pass's own seconds (the shot load bleeds on it)
   const falls = [];     // fallen actors whose ko timer the rig's get-up follows
@@ -761,6 +909,9 @@
       if (ko > 0 && ko === F.lastKo) { ko = Math.max(0, ko - dt); F.a.ko = ko; F.counted = true; }
       F.lastKo = ko;
       if (f.phase === "fall" || f.phase === "down") f.hold = ko > F.gt + 0.05;
+      // (PINNED: a man with a rider on him, or stepping across him, stays down until the rider is off.
+      // He used to sit up and rise THROUGH the man kneeling on him: a trunk in a trunk, an arm at the rider's thigh.)
+      if (ridden(F.a)) f.hold = true;
       if (f.phase === "down" && !f.hold) MP.getUp(ch);
     }
   }
@@ -790,11 +941,30 @@
       S.lunge.last = sr;
       if (dd > 0) moveBy(Ba, S.lunge.dx * S.lunge.D * dd, S.lunge.dz * S.lunge.D * dd);
     }
+    // ---- the turn to face him (see V.strike): a pivot's rate, until the blow has gone ----
+    if (S.turn && ch && ch.group) {
+      let want = S.faceYaw;
+      const Tt = S.aimT, Btt = Tt ? bod(Tt) : null;
+      const tq = S.level === "floor" && S.hasAim ? S.aim : (S.opts.aimAt || (Btt && Btt.pos));
+      if (tq && Ba.pos) {
+        const tdx = tq.x - Ba.pos.x, tdz = tq.z - Ba.pos.z;
+        if (tdx * tdx + tdz * tdz > 0.01) want = Math.atan2(tdx, tdz);
+      }
+      if (want == null || p >= (S.kick ? MP.kickImpactP : MP.BEAT.impact) || S.landed) S.turn = 0;
+      else {
+        const cur = ch.group.rotation.y;
+        let dy = (want - cur) % TAU;
+        if (dy > Math.PI) dy -= TAU; else if (dy < -Math.PI) dy += TAU;
+        const stp = TURN_RATE * dt;
+        if (Math.abs(dy) <= stp) { Ba.face(want, 1); if (!tq) S.turn = 0; }
+        else Ba.face(cur + (dy > 0 ? stp : -stp), 1);
+      }
+    }
     // ---- the aim: tracked through the wind-up, committed on the drive ----
     const T = S.aimT;
     if (T && ch && !S.landed) {
       const Bt = bod(T), tch = Bt && Bt.ch;
-      if (tch && !Bt.dead()) {
+      if (tch && (!Bt.dead() || S.level === "floor")) {
         if (!S.aimLocked) {
           const Z = zonesOf(tch);
           aimPoint(Z, S.level, S.kind, S.arm, Ba.pos, S.aim);
@@ -833,6 +1003,7 @@
     if (!B || !B.ch || !B.pos || B.dead() || B.down()) return null;
     const dx = P.x - B.pos.x, dz = P.z - B.pos.z;
     if (dx * dx + dz * dz > 1.44) return null;
+    S._hd = 0; S._hOn = false;
     const Z = zonesOf(B.ch);
     // a raised guard takes it on the forearms
     const tch = B.ch;
@@ -845,8 +1016,39 @@
        head still snapping from the last one, are all open. */
     const stance = !guarding && tch.fightStance && (tch._mK || 0) > 0.6 && !(tch.punchT > 0) && !(tch.kickT > 0) && !(tch.dodgeT > 0) &&
       !(tch.hitReact && tch.hitReact.on && tch.hitReact.t < 0.35) && !((tch.winded || 0) > 0.7);
-    if ((guarding || (stance && S.level === "head")) && S.level !== "legs" && forearmTouch(Z, P, r)) return "block";
-    const zone = hitZone(Z, P, r, S.level === "legs");
+    /* THE BLOW MEETS THE PART IT TOUCHES (systems/humancontact.js
+       CBZ.bodyParts: his drawn limbs, trunk and head as posed this frame).
+       It used to be tested against zone spheres that are not his surface
+       (the belly's stood 7 cm proud of his shirt, nothing at all covered an
+       arm that was not "guarding") once a frame, so a fist moving 12 cm a
+       frame was found up to 12 cm inside him and stopped THERE. The part
+       says what was touched, how deep, and the surface point; contact()
+       backs the limb out to that surface. The zones only NAME the result
+       now (chin or skull, liver or ribs). An arm in the way is met first:
+       it is a block if he is guarding, and a blow on the arm if he is not. */
+    const BP = CBZ.bodyParts;
+    let zone;
+    if (BP && BP.strikeHit) {
+      // (the whole striking segment, not only its point: a round kick's foot
+      // wrapping round his guard, a forearm crossing a forearm, are contacts)
+      const h = BP.strikeHit(tch, S.Ba && S.Ba.ch, strikeSegs(S), P.x, P.y, P.z, r, HIT_SKIN);
+      if (!h) return null;
+      const pi = h.part;
+      _w.set(h.sx, h.sy, h.sz);
+      if (pi === 2) { const jr = Z.jaw.r + r; zone = _w.distanceToSquared(Z.jaw.c) <= 2.1 * jr * jr ? "jaw" : "head"; }
+      else if (pi <= 1) { const lr = Z.liver.r + r; zone = _w.distanceToSquared(Z.liver.c) <= lr * lr ? "liver" : "body"; }
+      else if (pi <= 6) {
+        if (S.level === "legs") { _legSide = pi <= 4 ? "L" : "R"; zone = "legs"; }       // a hand hanging by the thigh: the kick goes on into the leg
+        else zone = guarding || (stance && S.level === "head") ? "block" : "body";
+      }
+      else { _legSide = (pi === 7 || pi === 8 || pi === 11) ? "L" : "R"; zone = "legs"; }
+      S._hOn = true; S._hd = Math.max(0, h.depth); S._hnx = h.nx; S._hny = h.ny; S._hnz = h.nz; S._hsx = h.sx; S._hsy = h.sy; S._hsz = h.sz;
+      if (zone === "block") return zone;
+    } else {
+      // (a page without the part solver: the old spheres)
+      if ((guarding || (stance && S.level === "head")) && S.level !== "legs" && forearmTouch(Z, P, r)) return "block";
+      zone = hitZone(Z, P, r, S.level === "legs");
+    }
     // a head moving off the line that the fist only finds at the rim of the
     // skull: it slides off — that is what a slip is
     if (zone === "head" && tch.dodgeT > 0) {
@@ -856,8 +1058,26 @@
     return zone;
   }
   const _el = new THREE.Vector3();
+  // the attacker's own parts that carry this blow (systems/humancontact.js
+  // PART order: 3/5 upper arms, 4/6 forearm + fist, 7/9 thighs, 8/10 shins,
+  // 11/12 feet, 2 head; the first of each pair is his left)
+  function strikeSegs(S) {
+    const L = S.arm === "l";
+    switch (S.kind) {
+      case "front": case "stomp": return 1 << (L ? 11 : 12);
+      case "round": case "low": case "soccer": return (1 << (L ? 8 : 10)) | (1 << (L ? 11 : 12));
+      case "knee": return 1 << (L ? 7 : 9);
+      case "headbutt": return 4;
+      case "elbow": case "gnpElbow": return (1 << (L ? 3 : 5)) | (1 << (L ? 4 : 6));
+      case "shove": return (1 << 4) | (1 << 6);
+      default: return 1 << (L ? 4 : 6);
+    }
+  }
+  const HIT_SKIN = 0.015;   // m: how near a surface counts as touching it (the limb is backed out by the same)
   function contact(S, ch, MP) {
     MP.strikePoint(ch, S.kind, S.arm, _v);
+    const drv = S.kick ? (MP.kickDrive ? MP.kickDrive(S.p) : 1) : MP.drive(S.p);
+    S._hd = 0; S._hOn = false;
     let r = FIST_R * (scaleOf(ch) / 0.7) * (S.kick ? 1.3 : 1);
     if (S.wrow && !S.kick && S.wrow.len > 0) {
       // the weapon meets him, not the hand: carry the point out along the
@@ -880,7 +1100,23 @@
       for (let i = 0; !hit && i < CAND.length; i++) { zone = testTarget(S, CAND[i], _v, r); if (zone) hit = CAND[i]; }
       CAND.length = 0;
     }
-    if (!hit) return;
+    if (!hit) { S.pvx = _v.x; S.pvy = _v.y; S.pvz = _v.z; S.pd = drv; S.pvOk = true; return; }
+    /* IT STOPS AT HIS SURFACE. The limb is found S._hd inside the part on
+       this frame; last frame it was outside, at drive S.pd. How far the
+       striking point moves per unit of drive is known from those two
+       frames, so the drive at which it first touched is solved, and that is
+       where the limb is held (meleeposes: _mLandD / _mKLandE). The point
+       the blow is resolved at is the point on his surface. (This frame's
+       pose is put right by the part pass, which pushes the hand or foot
+       out and re-solves the limb.) */
+    let landD = -1;
+    if (S._hOn) {
+      if (S._hd > 0 && S.pvOk && drv > S.pd + 1e-4) {
+        const sp = Math.hypot(_v.x - S.pvx, _v.y - S.pvy, _v.z - S.pvz) / (drv - S.pd);
+        if (sp > 1e-3) landD = Math.max(S.pd, drv - S._hd / sp);
+      }
+      _v.set(S._hsx, S._hsy, S._hsz);
+    }
     // nothing lands through a wall
     const ap = S.Ba.pos;
     if (!S.walled && walled(ap.x, (ap.y || 0) + 1.15, ap.z, _v.x, _v.y, _v.z)) { S.walled = true; whiff(S); return; }
@@ -894,6 +1130,10 @@
       if ((ax * fx + az * fz) / al > 0.2) blocked = true;
     }
     resolveOn(S, hit, zone, _v, blocked);
+    if (S._hOn && S.landed && CBZ.bodyParts) {
+      if (landD >= 0) { if (S.kick) ch._mKLandE = landD; else ch._mLandD = landD; }
+      CBZ.bodyParts.count("strike");
+    }
   }
   function riglessMark(S) {
     const T = S.aimT;
@@ -953,10 +1193,49 @@
     if (!B || !B.pos || B.down()) return false;
     return stepAlong(a, B, B.ch, dx, dz, dist == null ? 0.35 : dist, dur || 0.34);
   };
+  /* A MAN WHO IS KNOCKED BACK STEPS WHERE THERE IS FLOOR. A stagger, a reel,
+     a shove all take their step straight along the blow, and the root goes
+     with it: into whoever stands or lies there. The part pass put him back
+     out, the next frame of the step put him back in, for the length of the
+     step (two or three root pushes a frame, ~280 limb re-solves, 2-7 cm
+     left). The step is chosen ONCE, before it is taken: along the blow if
+     the place it ends is clear; else turned 30 or 60 degrees to either
+     side, the first that is; else a quarter of the length. Clear = not
+     nearer than 62 cm to another man than he already is, and nobody lying
+     under it. (Feet and root still move on the one curve: nothing is
+     corrected mid-step.) */
+  const _cs = { dx: 0, dz: 0, D: 0 };
+  function clearStep(ch, p, dx, dz, D) {
+    _cs.dx = dx; _cs.dz = dz; _cs.D = D;
+    const BP = CBZ.bodyParts;
+    if (!ch || !p || !BP || !BP.near || !BP.near(ch) || !ch._bpN || !BP.topAt) return _cs;
+    const fy = p.y || 0;
+    for (let k = 0; k < 6; k++) {
+      let ex = dx, ez = dz, dd = D;
+      if (k === 5) dd = D * 0.25;
+      else if (k > 0) {
+        const a = (k & 1 ? 1 : -1) * 0.55 * ((k + 1) >> 1), ca = Math.cos(a), sa = Math.sin(a);
+        ex = dx * ca + dz * sa; ez = -dx * sa + dz * ca;
+      }
+      const qx = p.x + ex * dd, qz = p.z + ez * dd;
+      let ok = true;
+      for (let n = 0; n < (ch._bpNn || 0) && ok; n++) {
+        const o = ch._bpN[n];
+        if (!o || !o.group || o.group.visible === false) continue;
+        const g = o.group.position;
+        const d1 = Math.hypot(qx - g.x, qz - g.z), d0 = Math.hypot(p.x - g.x, p.z - g.z);
+        if (d1 < 0.62 && d1 < d0 - 0.01) ok = false;
+      }
+      if (ok && BP.topAt(ch, qx, qz) > fy + 0.06) ok = false;
+      if (ok || k === 5) { _cs.dx = ex; _cs.dz = ez; _cs.D = dd; return _cs; }
+    }
+    return _cs;
+  }
   function stepAlong(a, B, ch, dx, dz, D, dur) {
     const MP = MPf();
     const l = Math.hypot(dx, dz) || 1;
     dx /= l; dz /= l;
+    if (ch && B.pos) { clearStep(ch, B.pos, dx, dz, D); dx = _cs.dx; dz = _cs.dz; D = _cs.D; }
     if (!ch || !MP) { moveBy(B, dx * D, dz * D); return true; }
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const lx = dx * c - dz * s, lz = dx * s + dz * c;          // world → his frame
@@ -1059,13 +1338,16 @@
     // shot that staggers him keeps him going for a second step.
     const mass = o.mass > 0 ? o.mass : 1;
     if (o.stagger && B.pos) {
-      const D = (0.16 + 0.34 * power) * mass;
+      // (the step goes where there is floor: clearStep; the reaction's own lean stays along the blow)
+      clearStep(ch, B.pos, dx, dz, (0.16 + 0.34 * power) * mass);
+      const D = _cs.D, sdx = _cs.dx, sdz = _cs.dz;
+      const slx = sdx * c - sdz * s, slz = sdx * s + sdz * c;
       const sc = scaleOf(ch);
-      const lead = Math.abs(hr.lx) > Math.abs(hr.lz) ? (hr.lx > 0 ? "L" : "R") : (MP.leadSide(ch) === "l" ? "R" : "L");
-      const fs = MP.startStep(ch, hr.lx * D / sc, hr.lz * D / sc, 0.38 + 0.12 * power, lead);
+      const lead = Math.abs(slx) > Math.abs(slz) ? (slx > 0 ? "L" : "R") : (MP.leadSide(ch) === "l" ? "R" : "L");
+      const fs = MP.startStep(ch, slx * D / sc, slz * D / sc, 0.38 + 0.12 * power, lead);
       fs.gen = (fs.gen || 0) + 1;
-      pushMove(t, B, ch, D, dx, dz, fs.gen);
-      if ((o.heavy || power >= 0.9) && !B.isPlayer) reel(t, B, ch, dx, dz, 1, D * 0.55, 0.32);
+      pushMove(t, B, ch, D, sdx, sdz, fs.gen);
+      if ((o.heavy || power >= 0.9) && !B.isPlayer) reel(t, B, ch, sdx, sdz, 1, D * 0.55, 0.32);
     } else if (B.pos && !B.isPlayer && power > 0.3 && !(ch.footStep && ch.footStep.on)) {
       // a clean one that does not stagger him still moves his weight: a short
       // give along the blow, the feet going with it
@@ -1405,6 +1687,10 @@
      ============================================================ */
   const mounts = [];
   const GNP_SEQ = ["gnp", "gnp", "gnpElbow", "gnp", "gnp", "hammer"];
+  function ridden(a) {
+    for (let i = 0; i < mounts.length; i++) { const M = mounts[i]; if (M.t === a && (M.slide >= 1 || M.stage === 2 || M.leaving)) return true; }
+    return false;
+  }
   function mountOf(a) { for (let i = 0; i < mounts.length; i++) if (mounts[i].a === a) return mounts[i]; return null; }
   V.mountOf = mountOf;
   function dismount(M) {
@@ -1412,7 +1698,8 @@
     if (i >= 0) mounts.splice(i, 1);
     if (M.a) M.a._gnpOn = null;
     const ch = M.Ba && M.Ba.ch;
-    if (ch) ch.mount = false;
+    if (ch && ch._mStep) ch._mStep.on = false;
+    if (ch) { ch.mount = false; ch._mountGo = false; ch._mountTop = null; ch._mountHalfW = 0; ch._mountR = 0; ch._mountOn = null; }
     if (M.Ba && M.Ba.isPlayer && CBZ.player) {
       CBZ.player._gnpOn = null;
       if (M.crouchSet) CBZ.player.crouch = false;
@@ -1427,6 +1714,8 @@
     if (!tch.head || !tch.body) return null;
     let M = mountOf(att);
     if (M && M.t !== tgt) { dismount(M); M = null; }
+    // (he was getting off: still on his knees or just up, he goes back down; already stepping off, the blow has to wait)
+    if (M && M.leaving) { if (M.leaving === 1) M.leaving = 0; else return null; }
     if (!M) {
       const d = Math.hypot(Bt.pos.x - Ba.pos.x, Bt.pos.z - Ba.pos.z);
       if (d > (opts.reach || 2.2)) return null;
@@ -1438,7 +1727,11 @@
         CBZ.player._gnpOn = tgt;
         if (!CBZ.player.crouch) { CBZ.player.crouch = true; M.crouchSet = true; }   // the eye comes down with you
       }
-      if (Ba.ch) Ba.ch.mount = true;
+      /* HE GETS ON HIM, HE IS NOT SLID THROUGH HIM. The kneel used to begin
+         the frame the button went down, while the root was still sliding
+         across the floor to the seat. He walks to the seat, kneels when
+         he is over it, and the first blow waits for that (stepMounts). */
+      if (Ba.ch) { Ba.ch.mount = false; Ba.ch._mountGo = true; }
     }
     M.idle = 0;
     const blade = !!(opts.weapon && opts.weapon.blade);
@@ -1455,6 +1748,97 @@
     M.n++;
     return S;
   };
+  /* ============================================================
+     THE BOOT — a standing man's kicks at a man on the floor.
+     There was no kick for him: a standing kick's contact test skips a
+     downed body, so the only thing a man on his feet could do to one on
+     the floor was get down on him. V.groundKick(att, tgt, opts) throws
+       "stomp"   the knee comes up over him and the heel is driven down
+                 onto his trunk with the weight behind it
+       "soccer"  the leg swings back and through, low, into his side
+     from where the kicker stands (he steps in or back to the range the
+     leg needs, the same step a standing kick takes, measured to the SPOT
+     on the body, not to its root). It resolves on its beat like the
+     mounted blows, but only if the foot is actually at the spot then:
+     kicked from too far, or at a man who has been dragged off, it is a
+     miss. Not from the mount (you are kneeling on him). opts: kind,
+     heavy, power, onLand(res), onWhiff(res), maxLunge, rng.
+     ============================================================ */
+  const _gk = new THREE.Vector3(), _gkp = new THREE.Vector3();
+  V.groundKick = function (att, tgt, opts) {
+    opts = opts || EMPTY;
+    const MP = MPf(), Ba = bod(att), Bt = bod(tgt);
+    if (!MP || !Ba || !Bt || !Bt.ch || !Ba.ch || !Bt.pos || !Ba.pos || Ba.dead() || Ba.down() || !Bt.down()) return null;
+    if (!Bt.ch.body || !MP.KICKS || !MP.KICKS.stomp) return null;
+    if (mountOf(att)) return null;
+    const kind = opts.kind === "stomp" ? "stomp" : "soccer";
+    aimPoint(zonesOf(Bt.ch), "floor", kind, null, Ba.pos, _gk);
+    const d = Math.hypot(_gk.x - Ba.pos.x, _gk.z - Ba.pos.z);
+    const maxL = opts.maxLunge != null ? opts.maxLunge : (Ba.isPlayer ? 0.75 : 0.45);
+    if (d - V.reachOf(kind, att) * 0.92 > maxL + 0.12) return null;          // too far to step to: walk up first
+    /* WHERE HE STANDS TO DO IT, chosen before the kick. He used to step
+       straight toward the spot on the man to the kick's range and plant
+       there, whatever of the man lay under him: the standing shin in an
+       outflung forearm, and the part pass moving that foot about during
+       the kick. The place is on the circle of the kick's range round the
+       spot: where he already is on it if both feet are on clear floor
+       there (each foot probed heel, middle and toe against the man's
+       parts, with a shin's clearance), else the nearest bearing to either
+       side that is, out to a quarter turn. He steps to it, then kicks. */
+    let standAt = null;
+    const BP = CBZ.bodyParts, kch = Ba.ch;
+    if (BP && BP.topAt && BP.near && BP.near(kch)) {
+      const R = V.reachOf(kind, att) * 0.92, fy = (Ba.pos.y || 0) + 0.05, sc = scaleOf(kch) / 0.7;
+      const b0 = Math.atan2(Ba.pos.x - _gk.x, Ba.pos.z - _gk.z);
+      for (let q = 0; q < 7 && !standAt; q++) {
+        const a = b0 + (q === 0 ? 0 : (q & 1 ? 1 : -1) * 0.5 * ((q + 1) >> 1));
+        const qx = _gk.x + Math.sin(a) * R, qz = _gk.z + Math.cos(a) * R;
+        if (Math.hypot(qx - Ba.pos.x, qz - Ba.pos.z) > maxL + 0.3) continue;
+        const fx = -Math.sin(a), fz = -Math.cos(a), rx = fz, rz = -fx;   // facing the spot from there; his own left
+        let clear = true;
+        for (let k = 0; k < 4 && clear; k++) {
+          // the two feet of a stance (lead forward and in, rear back and out) and of a square stand
+          const lat = (k === 0 ? 0.115 : k === 1 ? -0.164 : k === 2 ? 0.09 : -0.09) * sc, fore = (k === 0 ? 0.21 : k === 1 ? -0.21 : 0) * sc;
+          for (let e = -1; e <= 1 && clear; e++) {
+            const o = fore + (e < 0 ? -0.07 : e > 0 ? 0.13 : 0.03) * sc;
+            // (a SHIN's clearance, 11 cm, not a sole's 7: the shin above the foot is thicker than the foot)
+            if (BP.topAt(kch, qx + rx * lat + fx * o, qz + rz * lat + fz * o, 0.11 * sc) > fy) clear = false;
+          }
+          /* ...AND WHERE THE SHIN LEANS TO. In the kick the hips go across over
+             the standing foot and forward: the knee of that leg ends a hand's
+             width in toward the middle and ahead of its ankle, and the shin
+             between them was in a thigh the foot itself had cleared. */
+          if (clear && BP.topAt(kch, qx + rx * lat * 0.35 + fx * (fore + 0.10 * sc), qz + rz * lat * 0.35 + fz * (fore + 0.10 * sc), 0.11 * sc) > fy) clear = false;
+        }
+        if (clear) standAt = { x: qx, z: qz };
+      }
+    }
+    return V.strike(att, tgt, { kind, heavy: !!opts.heavy, power: opts.power, rng: opts.rng, maxLunge: maxL, standAt: standAt,
+      aimAt: { x: _gk.x, y: _gk.y, z: _gk.z }, onWhiff: opts.onWhiff || null,
+      onBeat: function (St) { floorKickLand(St, tgt, opts); } });
+  };
+  const _fkM = { t: null };
+  const _mfs = { x: 0, z: 0 };
+  function floorKickLand(S, tgt, opts) {
+    const MP = MPf(), Ba = S.Ba, ch = Ba && Ba.ch, Bt = bod(tgt);
+    if (!MP || !ch || !Bt || !Bt.pos) return;
+    // is the foot there? (the leg is at full reach on this beat)
+    MP.strikePoint(ch, S.kind, S.arm, _gkp);
+    const tol = 0.26 * (scaleOf(ch) / 0.7);
+    if (!S.hasAim || !Bt.down() || _gkp.distanceToSquared(S.aim) > tol * tol) { S.landed = false; whiff(S); return; }
+    // it stops on him
+    ch.kickLandP = S.p; ch._mKLandE = MP.kickDrive ? MP.kickDrive(S.p) : 1;
+    if (CBZ.bodyParts) CBZ.bodyParts.count("strike");
+    _fkM.t = tgt;
+    groundLand(S, _fkM, opts);
+    _fkM.t = null;
+    // a body with nothing holding it up is moved by it
+    const tch = Bt.ch, f = tch && tch.fall;
+    if (f && f.on && f.ko && MP.limpKick && S.res) {
+      const yaw = Bt.yaw(), lx = S.res.dir.x * Math.cos(yaw) - S.res.dir.z * Math.sin(yaw);
+      MP.limpKick(tch, "core", lx >= 0 ? 1 : -1, 0.5 + 0.6 * S.res.power, S.kind === "stomp" ? 0 : 0.6, 0);
+    }
+  }
   function groundLand(S, M, opts) {
     const Ba = S.Ba, Bt = bod(M.t);
     if (!Ba || !Bt || !Bt.pos) return;
@@ -1469,7 +1853,7 @@
     // a man covering up under you takes some of it on his forearms
     const covering = tch && tch.gHit && tch.gHit.on && tch.fall && !tch.fall.ko && tch.gHit.t < 1.2;
     res.dmgMul = (res.zone === "head" ? 1 : 0.8) * (covering ? 0.7 : 1);
-    res.reaction = "none"; res.stagger = false; res.blood = 0;
+    res.reaction = "none"; res.stagger = false;
     if (opts.onLand) opts.onLand(res);
     if (!S.Ba) return;
     const bothP = Ba.isPlayer || Bt.isPlayer;
@@ -1477,17 +1861,14 @@
     if (bothP && CBZ.shake) CBZ.shake(0.12 + 0.32 * res.power);
     if (Ba.isPlayer && CBZ.fpsPunchLanded) CBZ.fpsPunchLanded(S.kind, S.heavy || res.power > 0.8);
     const MP = MPf();
-    if (tch && MP && MP.groundHit && !Bt.dead()) MP.groundHit(tch, S.arm === "l" ? 1 : -1, 0.55 + 0.6 * res.power);
+    if (tch && MP && MP.groundHit && !Bt.dead()) MP.groundHit(tch, S.arm === "l" ? 1 : -1, 0.55 + 0.6 * res.power, S.level === "floor");
     if (CBZ.trauma && CBZ.trauma.strike) {
       try {
         CBZ.trauma.strike(M.t, 3 + 7 * res.power, { dir: { x: res.dir.x, y: -0.6, z: res.dir.z }, fromX: Ba.pos.x, fromZ: Ba.pos.z,
           y: res.point.y - ((Bt.pos && Bt.pos.y) || 0), zone: res.zone, flesh: 1 });
       } catch (e) { /* trauma off in this mode */ }
     }
-    const cut = !!(S.weapon && S.weapon.blade);
-    if ((res.blood > 0 || cut) && CBZ.goreImpact) {
-      CBZ.goreImpact(res.point.x, res.point.y, res.point.z, { amount: res.blood || 0.8, blade: cut, dir: { x: res.dir.x, y: -0.5, z: res.dir.z } });
-    }
+    if (CBZ.goreBlow) CBZ.goreBlow(M.t, S.att, res.point, { dir: res.dir, dy: -0.5, force: res.power, zone: res.zone, blade: !!(S.weapon && S.weapon.blade) });
   }
   const _mh = new THREE.Vector3(), _mb = new THREE.Vector3();
   function stepMounts(dt) {
@@ -1496,9 +1877,20 @@
       M.idle += dt;
       const busy = !!strikeOf(M.a);
       // walking off him: your own feet moved you since the mount placed you
-      if (p) { const mv = Math.hypot(p.x - M.lastX, p.z - M.lastZ); if (M.slide >= 1 && mv > 0.012) M.drift += mv; }
-      if (!p || Ba.dead() || Ba.down() || !Bt.pos || !tch || !tch.head || !Bt.down() ||
-          (!busy && M.idle > (Ba.isPlayer ? 1.7 : 1.2)) || M.drift > 0.22) { dismount(M); continue; }
+      if (p) { const mv = Math.hypot(p.x - M.lastX, p.z - M.lastZ); if (M.slide >= 1 && !M.leaving && mv > 0.012) M.drift += mv; }
+      if (!p || Ba.dead() || Ba.down() || !Bt.pos || !tch || !tch.head || !Bt.down() || M.drift > 0.22) { dismount(M); continue; }
+      /* HE GETS OFF THE WAY HE GOT ON. When the mount is over (no blow for a
+         while; the man under him is coming round) he used to be let go
+         where he knelt: he stood up in place on top of the man, a leg
+         either side or through him, and the contact rules shoved him off.
+         From the seat he rises, the leg that crossed is stepped back over
+         to the side he came from, his root goes back to the stand point
+         with it, and only then is he free. */
+      const fl = tch.fall;
+      if (!M.leaving && ((!busy && M.idle > (Ba.isPlayer ? 1.7 : 1.2)) || (fl && fl.on && fl.phase === "getup"))) {
+        if (M.slide >= 1 && Ba.ch && M.flank != null) { M.leaving = 1; M.leaveT = 0; }
+        else { if (busy) V.cancelStrike(M.a); dismount(M); continue; }
+      }
       // astride his belly, facing his head
       tch.head.getWorldPosition(_mh); tch.body.getWorldPosition(_mb);
       let ux = _mh.x - _mb.x, uz = _mh.z - _mb.z;
@@ -1506,13 +1898,305 @@
       if (L < 0.2) { ux = Bt.pos.x - p.x; uz = Bt.pos.z - p.z; }
       const l2 = Math.hypot(ux, uz) || 1; ux /= l2; uz /= l2;
       const s = scaleOf(tch) / 0.7;
-      const tx = _mb.x + ux * 0.38 * s, tz = _mb.z + uz * 0.38 * s;
-      M.slide = Math.min(1, M.slide + dt / 0.3);
-      const k = 1 - Math.exp(-dt * (M.slide >= 1 ? 30 : 12));
-      moveBy(Ba, (tx - p.x) * k, (tz - p.z) * k);
-      Ba.face(Math.atan2(ux, uz), Math.min(1, dt * 12));
+      /* ON HIS TRUNK AS IT LIES. The seat was measured 0.38 m from the
+         origin of his body group toward his head, and that origin is at
+         his hip joints: the rider knelt across his pelvis with his knees
+         in the man's thighs. It is taken off his drawn trunk instead
+         (CBZ.bodyParts: pelvis end to shoulder end): the rider's hips are
+         45% of the way up it, over the low ribs, his knees on the floor
+         outside the trunk above the hips and below the arms' roots. */
+      let bx0 = _mb.x, bz0 = _mb.z, along = 0.38 * s, seatW = 0, bodyOK = false, aMin = 0, aMax = 0;
+      const BPm = CBZ.bodyParts, PT = BPm && BPm.partsOf ? BPm.partsOf(tch, 0) : null;
+      if (PT && PT.ok) {
+        const f = PT.f, px = (f[0] + f[7]) * 0.5, pz = (f[2] + f[9]) * 0.5;
+        const dx = (f[3] + f[10]) * 0.5 - px, dz = (f[5] + f[12]) * 0.5 - pz, l = Math.hypot(dx, dz);
+        if (l > 0.2) {
+          ux = dx / l; uz = dz / l; bx0 = px; bz0 = pz;
+          const rs = Ba.ch ? scaleOf(Ba.ch) : 0.7;
+          // his trunk across the floor, and where the rider's knees come down beside it
+          const halfW = Math.hypot(f[0] - f[7], f[2] - f[9]) * 0.5 + f[6];
+          const kneeX = Math.max(0.39 * rs, halfW + 0.094 * rs / 0.7 + 0.015), kneeZ = 0.085 * rs / 0.7;
+          /* ...CLEAR OF HIS ARMS. The seat starts 45% of the way up his
+             trunk and comes down toward his hips until neither knee is on
+             one of his arms as they lie (chosen while getting on, then
+             kept: a seat that followed his arms would crawl). If no seat
+             is clear the knee comes down on the arm: a limp one is moved
+             aside and stays there (humancontact limpYield). */
+          if (M.frac == null || M.slide < 1) {
+            const fy = (Bt.pos.y || 0) + 0.09 * rs / 0.7;
+            // (no lower than 0.38: sat nearer his hips, as it was allowed to be
+            // when his arms lay along his ribs, the rider's shins lay across his thighs)
+            let pick = 0.45;
+            for (let q = 0; q < 2; q++) {
+              const fr = 0.45 - 0.07 * q, cx = px + ux * (fr * l + kneeZ), cz = pz + uz * (fr * l + kneeZ);
+              let ok = true;
+              for (let sd = -1; sd <= 1 && ok; sd += 2) {
+                const kx0 = cx + uz * kneeX * sd, kz0 = cz - ux * kneeX * sd;
+                for (let a = 3; a <= 6 && ok; a++) {
+                  const o = a * 7, ex = f[o + 3] - f[o], ey = f[o + 4] - f[o + 1], ez = f[o + 5] - f[o + 2], l2 = ex * ex + ey * ey + ez * ez;
+                  let t = l2 > 1e-10 ? ((kx0 - f[o]) * ex + (fy - f[o + 1]) * ey + (kz0 - f[o + 2]) * ez) / l2 : 0;
+                  t = t < 0 ? 0 : t > 1 ? 1 : t;
+                  const qx = kx0 - f[o] - ex * t, qy = fy - f[o + 1] - ey * t, qz = kz0 - f[o + 2] - ez * t, rr = f[o + 6] + 0.10 * rs / 0.7;
+                  if (qx * qx + qy * qy + qz * qz < rr * rr) ok = false;
+                }
+              }
+              if (ok) { pick = fr; break; }
+            }
+            M.frac = pick;
+          }
+          along = M.frac * l;
+          // the top of his trunk under the seat (meleeposes: the rider's pelvis rests over it)
+          if (Ba.ch) {
+            const yl = f[1] + (f[4] - f[1]) * M.frac, yr = f[8] + (f[11] - f[8]) * M.frac;
+            Ba.ch._mountTop = Math.max(yl, yr) + f[6];
+            Ba.ch._mountHalfW = halfW; Ba.ch._mountR = f[6];
+          }
+          seatW = halfW;
+          // how far he reaches along his own line, heels to crown (from the pelvis end of the trunk)
+          aMin = 1e9; aMax = -1e9;
+          for (let o = 0; o < 13 * 7; o += 7) {
+            for (let e = 0; e < 6; e += 3) {
+              const a = (f[o + e] - px) * ux + (f[o + e + 2] - pz) * uz;
+              if (a - f[o + 6] < aMin) aMin = a - f[o + 6];
+              if (a + f[o + 6] > aMax) aMax = a + f[o + 6];
+            }
+          }
+          bodyOK = true;
+        }
+      }
+      const tx = bx0 + ux * along, tz = bz0 + uz * along;
+      /* THE CLIMB ON (seen from the side and from above: he ran in from the
+         man's feet straight up the length of him, standing on his shins,
+         his thighs, his belly; stood there turned sideways with a leg held
+         out across his arm; then snapped round and was kneeling).
+         Nothing took him ROUND the man: the walk went to the seat, which
+         is on the man. It goes in three parts, and at no time is a foot
+         put on him or his root over him while he stands on both feet.
+           1. THE WALK, round him. To a STAND POINT on the floor beside his
+              trunk at the seat's station, on the nearer side (the other
+              one if something of his lies on that spot and not on the
+              other). If the rider is not already out on that side he
+              first goes out to a lane beside the body: sideways, when he
+              is past the man's feet or head (or is standing on him); round
+              the nearer end when he is alongside on the far side. Then
+              down the lane. An ordinary walk (1.7 m/s, the legs told so):
+              each footfall is tested against the man's parts and a
+              swinging foot is lifted over a limb it crosses (the gait).
+           2. He turns to face ACROSS the man.
+           3. ONE STEP OVER. The far leg is carried over the trunk at the
+              height of the highest thing under its path and 9 cm, to the
+              kneel's foot spot on the far side (tested, moved to free
+              floor); the near foot stays where it stands; over that same
+              step his root comes across to the seat and he turns to face
+              the head. When the foot is down he lowers onto his knees.
+         If the stand point is not reached in time (2 s and the walk's own
+         length) he does not kneel through him: the mount is off and the
+         blow that was waiting on it is dropped. NPC riders take the same
+         path. A man with no parts to read (no rig): straight to the seat,
+         as before. */
+      const rc = Ba.ch;
+      const ddx = tx - p.x, ddz = tz - p.z, dd = Math.hypot(ddx, ddz);
+      const yawAlong = Math.atan2(ux, uz);
+      if (M.leaving && rc && rc.group) {
+        M.leaveT += dt;
+        const sd = M.flank, perpX = uz, perpZ = -ux, rs = scaleOf(rc), fy = p.y || 0;
+        const off = seatW + 0.28 * rs / 0.7, sa = M.standA != null ? M.standA : along;
+        const qx = bx0 + ux * sa + perpX * off * sd, qz = bz0 + uz * sa + perpZ * off * sd;      // where he stood before he stepped over
+        rc.mount = false; rc._mountGo = true; rc._mountOn = tch;
+        if (M.leaving === 1) {
+          // up off his knees first (the kneel lets go of the legs; the feet come back to where they stood astride)
+          if ((rc._mountK || 0) < 0.02 || M.leaveT > 1.2) {
+            const g = rc.group, yaw = g.rotation.y, cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const G = rc._gv, useG = !!(G && G.init && G.w > 0.5 && G.feet && !G.adopt), FTm = rc._mFt;
+            const gi = sd > 0 ? 0 : 1;                              // the leg that crossed him
+            let fx = p.x, fz = p.z, ok = false;
+            if (useG) { fx = G.feet[gi].x; fz = G.feet[gi].z; ok = !G.feet[0].sw && !G.feet[1].sw; }
+            else if (FTm) { const o = gi ? 0 : 2; fx = g.position.x + (FTm[o] * cy + FTm[o + 1] * sy) * rs; fz = g.position.z + (-FTm[o] * sy + FTm[o + 1] * cy) * rs; ok = true; }
+            if (ok || M.leaveT > 1.6) {
+              // down beside the other foot, on the side he came from, a foot's width toward the man's hips
+              let lx2 = qx - ux * 0.14 * rs / 0.7, lz2 = qz - uz * 0.14 * rs / 0.7;
+              if (BPm && BPm.footSpot && BPm.footSpot(rc, lx2, fy, lz2, yaw, _mfs)) { lx2 = _mfs.x; lz2 = _mfs.z; }
+              let top = 0;
+              if (BPm && BPm.topAt) for (let k = 1; k <= 5; k++) { const tq = BPm.topAt(rc, fx + (lx2 - fx) * k / 6, fz + (lz2 - fz) * k / 6) - fy; if (tq > top) top = tq; }
+              const st = rc._mStep || (rc._mStep = { on: false, init: false, t: 0, dur: 0.5, leg: 0, sx: 0, sz: 0, tx: 0, tz: 0, h: 0, ox: 0, oz: 0 });
+              st.on = true; st.init = false; st.t = 0; st.leg = gi ? 0 : 1; st.sx = fx; st.sz = fz; st.tx = lx2; st.tz = lz2;
+              st.h = Math.min(0.62 * rs / 0.7, Math.max(0.12, top + 0.09));
+              st.dur = 0.55;
+              M.leaving = 2; M.rx0 = p.x; M.rz0 = p.z;
+            }
+          }
+        } else {
+          // the step back over: his root goes back to the stand point as the foot travels
+          const st = rc._mStep, u = st && st.on ? clamp01(st.t / st.dur) : 1, e = clamp01((u - 0.15) / 0.85), e2 = e * e * (3 - 2 * e);
+          moveBy(Ba, M.rx0 + (qx - M.rx0) * e2 - p.x, M.rz0 + (qz - M.rz0) * e2 - p.z);
+          if (!st || !st.on) { dismount(M); continue; }
+        }
+        M.lastX = p.x; M.lastZ = p.z;
+        continue;
+      }
+      if (M.slide < 1 && bodyOK && rc && rc.group) {
+        // (may end this frame at once: a man already at the seat, see below; the seated branch takes him next frame)
+        const perpX = uz, perpZ = -ux;                               // to the rider's LEFT of the trunk's line, once he faces the head
+        const ra = (p.x - bx0) * ux + (p.z - bz0) * uz, rl = (p.x - bx0) * perpX + (p.z - bz0) * perpZ;
+        const rs = scaleOf(rc), fy = p.y || 0;
+        // (0.28 out from his side: standing across him the rider's toes point AT him, a foot's length
+        // ahead of the ankle; at 0.17 they were 5 cm in his ribs while he stood there)
+        const off = seatW + 0.28 * rs / 0.7, lane = off + 0.10;
+        if (M.flank == null) {
+          /* WHERE HE STANDS. Beside the trunk, on floor that nothing of the
+             man lies on: both of the rider's feet go there (three probes,
+             a foot's width apart along him). The nearer side at the seat's
+             station first, then a hand's length toward his hips or his
+             head on that side, then the same on the other side; an
+             outflung arm on the nearer side sends him to a clear station
+             or round to the other. (It used to probe one point, and stood
+             him on the arm.) If nowhere is clear: the nearer side, and
+             his feet are put down beside what lies there. */
+          let sd = rl >= 0 ? 1 : -1, sa = along, found = false;
+          if (BPm && BPm.topAt) {
+            for (let q = 0; q < 6 && !found; q++) {
+              const sg = q < 3 ? sd : -sd, da = q % 3 === 0 ? 0 : q % 3 === 1 ? -0.16 : 0.16;
+              let clear = true;
+              for (let k = -1; k <= 1 && clear; k++) {
+                const a1 = along + da + k * 0.12;
+                if (BPm.topAt(rc, bx0 + ux * a1 + perpX * off * sg, bz0 + uz * a1 + perpZ * off * sg) > fy + 0.06) clear = false;
+              }
+              if (clear) { sd = sg; sa = along + da; found = true; }
+            }
+          }
+          M.flank = sd; M.standA = sa; M.stage = 0; M.walkT = 0;      // (M.side is the punching hand: this is which side of him)
+          M.budget = 2.0 + (Math.abs(rl - sd * off) + Math.abs(ra - sa) + (rl * sd < 0 ? 2 * off : 0)) / 1.4;
+          /* ALREADY AT THE SEAT (he was on him a moment ago: the mount lapsed
+             between two blows and this is the next one): he goes back down
+             where he is. Starting the walk again from on top of the man
+             took him off sideways through the man's ribs and arm and round
+             again. */
+          if (Math.abs(rl) < off * 0.6 && Math.abs(ra - along) < 0.3) M.slide = 1;
+        }
+        const sd = M.flank;
+        const yawAcross = Math.atan2(-perpX * sd, -perpZ * sd);
+        if (M.slide >= 1) {
+          // (already there)
+        } else if (M.stage === 0) {
+          M.walkT += dt;
+          // where to next: the stand point, or the way round to it
+          let ga = M.standA, gl = sd * off, last = true;
+          if (rl * sd < off - 0.04) {
+            last = false;
+            if (ra < aMin - 0.15 || ra > aMax + 0.15 || Math.abs(rl) < off) { ga = ra; gl = sd * lane; }   // clear of his ends, or on him: straight out to the lane
+            else { ga = ra - aMin < aMax - ra ? aMin - 0.35 : aMax + 0.35; gl = rl; }                    // alongside on the far side: round the nearer end
+          }
+          const gx = bx0 + ux * ga + perpX * gl - p.x, gz = bz0 + uz * ga + perpZ * gl - p.z, gd = Math.hypot(gx, gz);
+          const stp = Math.min(gd, 1.7 * dt);
+          if (gd > 1e-4) moveBy(Ba, gx / gd * stp, gz / gd * stp);
+          rc._verbWalk = CBZ.now || 0;
+          if (gd > 0.15) Ba.face(Math.atan2(gx, gz), Math.min(1, dt * 8));
+          if (last && gd - stp < 0.06) M.stage = 1;
+          else if (M.walkT > M.budget) { V.cancelStrike(M.a); dismount(M); continue; }
+        } else if (M.stage === 1) {
+          // across him, both feet down, then the step
+          M.walkT += dt;
+          Ba.face(yawAcross, Math.min(1, dt * 9));
+          let dyw = (yawAcross - rc.group.rotation.y) % TAU;
+          if (dyw > Math.PI) dyw -= TAU; else if (dyw < -Math.PI) dyw += TAU;
+          const G = rc._gv, useG = !!(G && G.init && G.w > 0.5 && G.feet && !G.adopt), FTm = rc._mFt;
+          const gi = sd > 0 ? 0 : 1;                                // the leg that crosses: his right (gait foot 0) from the left side, his left from the right
+          const swing = useG && (G.feet[0].sw || G.feet[1].sw);
+          const stepping = !!(rc._mStep && rc._mStep.on);
+          /* BOTH FEET STAND CLEAR OF HIM FIRST. The stand point is the
+             root's; a foot left ahead of it (the lead foot of a stance, the
+             last stride of the walk in) is nearer the man than that, and
+             the shin over it leans into his side when the hips cross. A
+             foot whose ankle is less than a shin's thickness and 4 cm from
+             his side is stepped back level with the root, one at a time,
+             before the leg goes over. */
+          let early = false;
+          if (Math.abs(dyw) < 0.2 && !swing && !stepping && (useG || FTm) && (M.pre || 0) < 2) {
+            const g = rc.group, yaw = g.rotation.y, cy = Math.cos(yaw), sy = Math.sin(yaw);
+            const need = seatW + 0.125 * rs / 0.7;
+            for (let j = 0; j < 2 && !early; j++) {
+              let ax, az;
+              if (useG) { ax = G.feet[j].x; az = G.feet[j].z; }
+              else { const o = j ? 0 : 2; ax = g.position.x + (FTm[o] * cy + FTm[o + 1] * sy) * rs; az = g.position.z + (-FTm[o] * sy + FTm[o + 1] * cy) * rs; }
+              const fa2 = (ax - bx0) * ux + (az - bz0) * uz, fl2 = ((ax - bx0) * perpX + (az - bz0) * perpZ) * sd;
+              if (fl2 >= need) continue;
+              const st = rc._mStep || (rc._mStep = { on: false, init: false, t: 0, dur: 0.5, leg: 0, sx: 0, sz: 0, tx: 0, tz: 0, h: 0, ox: 0, oz: 0 });
+              st.on = true; st.init = false; st.t = 0; st.leg = j ? 0 : 1; st.sx = ax; st.sz = az;
+              st.tx = bx0 + ux * fa2 + perpX * off * sd; st.tz = bz0 + uz * fa2 + perpZ * off * sd;
+              st.h = 0.07 * rs / 0.7; st.dur = 0.28;
+              M.pre = (M.pre || 0) + 1; early = true;
+            }
+          }
+          if (early || stepping) {
+            // (a foot is on its way back)
+          } else if (Math.abs(dyw) < 0.2 && !swing && (useG || FTm)) {
+            const g = rc.group, yaw = g.rotation.y, cy = Math.cos(yaw), sy = Math.sin(yaw);
+            let fx, fz;
+            if (useG) { fx = G.feet[gi].x; fz = G.feet[gi].z; }
+            else { const o = gi ? 0 : 2; fx = g.position.x + (FTm[o] * cy + FTm[o + 1] * sy) * rs; fz = g.position.z + (-FTm[o] * sy + FTm[o + 1] * cy) * rs; }
+            /* WHERE THE LEG COMES DOWN. On the far side at the kneel's own
+               foot spot (entities/meleeposes.js mountFootOut: the foot lands
+               once and kneels there), never nearer his side than a shin's
+               thickness and 4 cm. If something of his lies there (the arm
+               along his far side), further OUT from him, then a hand toward
+               his hips or his head; never back in.
+               It used to be handed to the foot-spot finder, which moves a
+               foot off a body toward the stepper's own ROOT: and the root
+               was still on the near side. A spot on his far arm was moved
+               back across him, and the ankle came down 14 cm from his
+               centre line, inside his trunk (measured: 13 cm deep), to be
+               slid out again during the kneel. */
+            const MPk = MPf();
+            const wMin = seatW + 0.125 * rs / 0.7;
+            const wFoot = Math.max(wMin + 0.035, MPk && MPk.mountFootOut ? MPk.mountFootOut(rc) : 0.33 * rs / 0.7);
+            let lx2 = tx - perpX * wFoot * sd, lz2 = tz - perpZ * wFoot * sd;
+            if (BPm && BPm.topAt) {
+              let found = false;
+              for (let q = 0; q < 12 && !found; q++) {
+                const w = wFoot + 0.06 * ((q / 3) | 0), da = q % 3 === 0 ? 0 : q % 3 === 1 ? -0.12 : 0.12;
+                const cx = tx + ux * da - perpX * w * sd, cz = tz + uz * da - perpZ * w * sd;
+                // (the ankle and the ball of the foot, as it will point once he faces the head; a shin's clearance)
+                if (BPm.topAt(rc, cx, cz, 0.11 * rs / 0.7) > fy + 0.05) continue;
+                if (BPm.topAt(rc, cx + ux * 0.12 * rs / 0.7, cz + uz * 0.12 * rs / 0.7, 0.07 * rs / 0.7) > fy + 0.05) continue;
+                lx2 = cx; lz2 = cz; found = true;
+              }
+            }
+            let top = 0;
+            if (BPm && BPm.topAt) for (let k = 1; k <= 5; k++) { const tq = BPm.topAt(rc, fx + (lx2 - fx) * k / 6, fz + (lz2 - fz) * k / 6) - fy; if (tq > top) top = tq; }
+            const st = rc._mStep || (rc._mStep = { on: false, init: false, t: 0, dur: 0.5, leg: 0, sx: 0, sz: 0, tx: 0, tz: 0, h: 0, ox: 0, oz: 0 });
+            st.on = true; st.init = false; st.t = 0; st.leg = gi ? 0 : 1; st.sx = fx; st.sz = fz; st.tx = lx2; st.tz = lz2;
+            st.h = Math.min(0.62 * rs / 0.7, Math.max(0.12, top + 0.09));
+            st.dur = 0.55;
+            M.stage = 2; M.rx0 = p.x; M.rz0 = p.z; M.yaw0 = yaw;
+          } else if (M.walkT > M.budget + 1.2) { V.cancelStrike(M.a); dismount(M); continue; }
+        } else {
+          // the step over: the root comes across to the seat and he turns to the head as the foot travels
+          const st = rc._mStep, u = st && st.on ? clamp01(st.t / st.dur) : 1, e = clamp01((u - 0.15) / 0.85), e2 = e * e * (3 - 2 * e);
+          moveBy(Ba, M.rx0 + (tx - M.rx0) * e2 - p.x, M.rz0 + (tz - M.rz0) * e2 - p.z);
+          Ba.face(lerpAngle(M.yaw0, yawAlong, e2), 1);
+          if (!st || !st.on) M.slide = 1;
+        }
+      } else if (M.slide < 1) {
+        // (no parts to plan round: to the seat)
+        const stp = Math.min(dd, 1.7 * dt);
+        if (dd > 1e-4) moveBy(Ba, ddx / dd * stp, ddz / dd * stp);
+        if (rc) rc._verbWalk = CBZ.now || 0;
+        M.walkT = (M.walkT || 0) + dt;
+        Ba.face(yawAlong, Math.min(1, dt * 7));
+        if (dd - stp < 0.05 || M.walkT > 1.8) M.slide = 1;
+      } else {
+        const k = 1 - Math.exp(-dt * 30);
+        moveBy(Ba, ddx * k, ddz * k);
+        Ba.face(yawAlong, Math.min(1, dt * 12));
+      }
       M.lastX = p.x; M.lastZ = p.z;
-      if (Ba.ch) Ba.ch.mount = true;
+      if (Ba.ch) {
+        Ba.ch._mountGo = true; Ba.ch.mount = M.slide >= 1; Ba.ch._mountOn = tch;
+        if (M.slide < 1 || (Ba.ch._mountK || 0) < 0.85) {
+          const st = strikeOf(M.a);
+          if (st && !st.kick && Ba.ch.punchT > 0) Ba.ch.punchT = Math.max(Ba.ch.punchT, st.dur + 0.001);
+        }
+      }
     }
   }
 

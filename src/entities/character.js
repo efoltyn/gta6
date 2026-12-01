@@ -33,7 +33,13 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  const mat = CBZ.mat, cmat = CBZ.cmat, boxGeom = CBZ.boxGeom;
+  const boxGeom = CBZ.boxGeom;
+  // Every material on a body is marked to show its authored colour on screen
+  // (the look curve, world/materials.js). Pages without that file get the
+  // plain materials they always had.
+  const lookMat = CBZ.lookMat || function (m) { return m; };
+  const cmat = CBZ.bodyMat || CBZ.cmat;
+  const mat = function (color, opts) { return lookMat(CBZ.mat(color, opts)); };
   let _headBase = null;
 
   CBZ.CONFIG = CBZ.CONFIG || {};
@@ -1534,7 +1540,7 @@
     if (_hairMats[k]) return _hairMats[k];
     const map = hairTex(kind);
     if (!map) return (_hairMats[k] = cmat(hex));
-    const m = new THREE.MeshLambertMaterial({ color: hex, map: map, alphaTest: kind === "stubble" ? 0 : 0.5 });
+    const m = lookMat(new THREE.MeshLambertMaterial({ color: hex, map: map, alphaTest: kind === "stubble" ? 0 : 0.5 }));
     m._shared = true;
     return (_hairMats[k] = m);
   }
@@ -1924,7 +1930,7 @@
       }
     } catch (e) { map = null; }
     // Phong: the specular highlight off a light is the WET look of a real eye
-    m = new THREE.MeshPhongMaterial({ color: map ? 0xffffff : 0xe6e0d4, map: map, specular: 0x3c3c3c, shininess: 80 });
+    m = lookMat(new THREE.MeshPhongMaterial({ color: map ? 0xffffff : 0xe6e0d4, map: map, specular: 0x3c3c3c, shininess: 80 }));
     m._shared = true;
     _eyeMats[hex] = m;
     return m;
@@ -2092,7 +2098,7 @@
         }
       }
     } catch (e) { map = null; }
-    _farEyeMat = new THREE.MeshLambertMaterial({ color: map ? 0xffffff : 0x9a8f84, map: map });
+    _farEyeMat = lookMat(new THREE.MeshLambertMaterial({ color: map ? 0xffffff : 0x9a8f84, map: map }));
     _farEyeMat._shared = true;
     return _farEyeMat;
   }
@@ -6551,7 +6557,10 @@
     const hy = hipYOf(ch);
     for (const leg of [ch.parts.ll, ch.parts.rl]) {
       const sx = leg.userData._rootX != null ? leg.userData._rootX : (leg.userData._rootX = leg.position.x);
-      _lrP.set(sx, hy, 0).applyMatrix4(ch.body.matrix);
+      // (the pelvis's own turn against the chest, animChar: the hip joint on
+      // the side of the leading leg goes forward with it)
+      const pa = ch._pelvYaw || 0;
+      _lrP.set(pa ? sx * Math.cos(pa) : sx, hy, pa ? -sx * Math.sin(pa) : 0).applyMatrix4(ch.body.matrix);
       leg.position.copy(_lrP);
     }
     ch._legRootsMoved = true;
@@ -7414,7 +7423,28 @@
   const _gaitBody = {};
   function animChar(ch, speed, dt) {
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
+    ch._pelvT = 0;
     animCharBody(ch, speed, dt);
+    /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
+       are one rigid block (`body`), so the stride's counter-rotation turned
+       the hips WITH the shoulders: the hip on the side of the leading leg
+       went back as that leg went forward. There is no waist joint, and
+       splitting the torso would re-seat every garment, wound and mount that
+       hangs on `body`. The pelvis is its own mesh on that block, though:
+       it takes a small yaw of its own about the spine (the locomotion
+       branch sets ch._pelvT; any other pose leaves it 0 and it eases home
+       here), and the leg roots turn with it (legRootsFollow). Seen from
+       above the chest turns ~4 degrees one way and the hips ~4 the other
+       at a walk, more at a run. What does NOT turn with it: things hung on
+       `body` over the hips (a belt band, a holster, a jacket's skirt) stay
+       with the chest, and the pelvis slides ~1.5 cm under them. */
+    if (ch._pelvT || ch._pelvYaw) {
+      const pv = ch._pelv !== undefined ? ch._pelv : (ch._pelv = (ch.skinSlots && ch.skinSlots.pelvis && ch.skinSlots.pelvis[0]) || null);
+      let a = dt > 0 ? damp(ch._pelvYaw || 0, ch._pelvT, 12, dt) : (ch._pelvYaw || 0);
+      if (!ch._pelvT && Math.abs(a) < 0.002) a = 0;
+      ch._pelvYaw = a;
+      if (pv) pv.rotation.y = a;
+    }
     // THE THIGHS HANG FROM THE PELVIS, IN EVERY POSE: the walk's bob, the
     // crouch's drop, the counter-rotation and every posed branch move `body`
     // (the pelvis is on it) while the legs ride `model` — a sprint's bob put
@@ -7625,7 +7655,8 @@
     const moving = speed > 0.2;
     const walkRef = (CBZ.TUNE && CBZ.TUNE.walkSpeed) || 6.4;
     const norm = Math.min(speed / walkRef, 1);          // 0..1 stand→brisk
-    const run2 = clamp01((speed - walkRef) / (walkRef * 0.7)); // sprint layer
+    const run2 = clamp01((speed - walkRef) / (walkRef * 0.7)); // run layer (full at a jog)
+    const run3 = clamp01((speed - walkRef * 1.7) / (walkRef * 1.5)); // sprint layer (jog -> flat out)
     ch.breath += dt;
     const J = ch.low || {};
     const setKnee = (j, x, rate) => { if (j) { j.rotation.x = damp(j.rotation.x, Math.max(0, x), rate, dt); j.rotation.y = damp(j.rotation.y, 0, 12, dt); j.rotation.z = damp(j.rotation.z, 0, 12, dt); } };
@@ -8888,7 +8919,10 @@
     // (a held pose can be a crouch: poses.js coverHead, a civilian taking
     // cover, folds the legs the same way while he stays put)
     const _pc = !moving && ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose];
-    ch._cb = damp(ch._cb || 0, ch.crouch || (_pc && _pc.crouch) ? 1 : 0, 12, dt);
+    // (not while he is getting on or sitting on a downed man: the player's
+    // crouch flag is only there to bring the eye down, and the crouch pose
+    // dropped his hips another 27 cm THROUGH the man he was kneeling on)
+    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch) ? 1 : 0, 12, dt);
     const cb = ch._cb;
     const hipAmp = (0.30 + 0.26 * norm + 0.16 * run2) * (1 - 0.35 * cb) * GA.hipAmp;
     const swing = sinP * hipAmp;
@@ -9120,7 +9154,7 @@
         ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget, armRate, dt);
         // the off arm hangs like the idle one: wide of the ribs and of any vest
         ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, ch.armOutZ != null ? ch.armOutZ : -0.08, 6, dt);
-        const elbBase = moving ? 0.30 + 0.42 * norm + 0.62 * run2 : 0.22 + Math.sin(ch.breath * 2.2) * 0.02;
+        const elbBase = moving ? 0.22 + 0.30 * norm + 0.82 * run2 : 0.22 + Math.sin(ch.breath * 2.2) * 0.02;
         const foldL = moving ? Math.max(0, -laTarget) * 0.8 : 0;
         setElbow(J.la, -(elbBase + foldL), armRate - 2);
       }
@@ -9135,25 +9169,39 @@
       // ped brain (peds.js sets ch.pose) and game packages (packages.js ctx.npc).
       CBZ.charPoses[ch.pose](ch, dt);
     } else {
-      // Natural athletic arm counter-swing: relaxed pendulum on a walk (~20 deg,
-      // soft ~16-34 deg elbow), dynamic ~90 deg runner's pump on a run/sprint
-      // driving cleanly forward and behind the hip without chicken-winging out.
+      // counter-swing with an elbow that deepens with pace: relaxed ~14° at
+      // idle, a soft 35-45° at a walk, a real ~90° runner's pump at sprint.
+      // The elbow also folds a little extra as the arm swings FORWARD (a
+      // straight back-swing + bent fore-swing is what reads "human").
+      // Men recruit the shoulders and arms more; women hold the upper body
+      // quieter and let the pelvis do the work (Bruening 2015). GA.armAmp
+      // carries that, and it is also what silences a new walker's arms —
+      // reciprocal arm swing does not appear until ~18 months.
+      // (run2 is full at a 3.4 m/s jog: with nothing above it a jogger pumped
+      // his arms +-43 degrees, exactly as a 6.4 m/s sprinter did. A jog
+      // carries them ~30 degrees, a sprint drives them ~50.)
       const wRun = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-      const armSwing = (0.30 * norm + 0.38 * wRun + 0.16 * run2) * GA.armAmp;
-      const laTarget = moving ? sinP * armSwing : 0;
-      const raTarget = moving ? -sinP * armSwing : 0;
+      const armAmp = hipAmp * (0.95 - 0.05 * run2 + 0.50 * run3) * GA.armAmp;
+      const laTarget = moving ? swing * armAmp / hipAmp * (0.55 + 0.45 * hipAmp) : 0;
+      const raTarget = moving ? -swing * armAmp / hipAmp * (0.55 + 0.45 * hipAmp) : 0;
+      // HIGH GUARD: before a toddler can balance, the arms ride up and out to
+      // the sides like a tightrope walker. It is the single most recognisable
+      // thing about a new walker and it costs one blend on channels the idle
+      // carry already owns. guard is 0 for every other body, so this whole
+      // block collapses to exactly the old targets.
       const gd = GA.guard || 0;
       const carryZ = ch.armOutZ != null ? ch.armOutZ : -0.08;
       const outZ = carryZ - 0.02 * wRun + gd * 0.85;
       ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, laTarget * (1 - gd) - gd * 0.55, armRate, dt);
       ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, raTarget * (1 - gd) - gd * 0.55, armRate, dt);
-      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, outZ, 8, dt);
-      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -outZ, 8, dt);
-      // Natural elbow flexion: loose on walk back-swing, soft bend on walk
-      // forward swing, athletic ~90-100 deg runner's pump when sprinting.
-      const elbBase = moving ? (0.18 + 0.12 * norm + 0.86 * wRun + 0.18 * run2) : 0.20 + Math.sin(ch.breath * 2.2) * 0.02;
-      const foldL = moving ? Math.max(0, -laTarget) * lerpN(0.65, 0.45, wRun) - Math.max(0, laTarget) * 0.22 * wRun : 0;
-      const foldR = moving ? Math.max(0, -raTarget) * lerpN(0.65, 0.45, wRun) - Math.max(0, raTarget) * 0.22 * wRun : 0;
+      ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, outZ, 6, dt);
+      ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, -outZ, 6, dt);
+      // (norm is 1 at the jail's 2 m/s walk: 0.30 + 0.42 held every walker's
+      // elbows at 41 degrees, 61 on the forward swing, a race-walker's arms.
+      // A walking arm hangs: ~30 degrees, ~50 forward; the run is unchanged.)
+      const elbBase = moving ? 0.22 + 0.30 * norm + 0.82 * run2 : 0.22 + Math.sin(ch.breath * 2.2) * 0.02;
+      const foldL = moving ? Math.max(0, -laTarget) * 0.8 : 0;   // forward swing folds
+      const foldR = moving ? Math.max(0, -raTarget) * 0.8 : 0;
       setElbow(J.la, -(elbBase + foldL + gd * 0.55), armRate - 2);
       setElbow(J.ra, -(elbBase + foldR + gd * 0.55), armRate - 2);
     }
@@ -9190,7 +9238,9 @@
     const bobTarget = GB ? GB.bob * GA.bob - cb * (0.38 - 0.11 * Math.min(1, speed / 2.6))
       : (moving ? -Math.abs(sinP) * (0.03 + 0.05 * norm + 0.03 * run2) * GA.bob : 0) - cb * 0.38;
     const idleBreath = moving ? 0 : Math.sin(ch.breath * 2.2) * 0.012;
-    ch.bob = damp(ch.bob, bobTarget, 12, dt);
+    // (a run's stance is 0.13-0.26 s: at the walk's 12/s the drawn hips lagged
+    // the bounce by a third of it and halved it; the target is already smooth)
+    ch.bob = damp(ch.bob, bobTarget, 12 + 30 * (GB ? GB.run : 0), dt);
     ch.body.position.y = ch.bob + idleBreath;
     // The upper-body group is authored in model space with its origin at the
     // feet, while the legs pivot at the hips.  Pitching that group to create a
@@ -9228,15 +9278,20 @@
     // lean into the run / hunch the crouch: upright (~2.5 deg) at a casual walk,
     // athletic forward drive (~12-14 deg) at a run/sprint.
     const backK = GT && ch._gv ? ch._gv.back : 0;
-    const wRunBody = GT && ch._gv && ch._gv.M ? ch._gv.M.wRun : run2;
-    let leanTarget = (0.042 * norm + 0.145 * wRunBody + 0.04 * run2) * (1 - 1.4 * backK) + cb * 0.16;
+    // (a walk leans ~4 degrees, not the 7 it had; a run keeps its 12.5)
+    // (...which every pace from a 3.4 m/s jog up shared: a jog leans ~7, a
+    // flat sprint ~13; the start's extra lean is the measured acceleration's)
+    let leanTarget = (norm * 0.07 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
     ch.lean = damp(ch.lean, leanTarget, 8, dt);
     ch.body.rotation.x = ch.lean;
     // shoulders counter-rotate the stride (right shoulder leads the left
     // foot): subtle at a walk, athletic twist at a sprint.
     const yTurn = !moving && GT && ch._gv ? Math.max(-0.16, Math.min(0.16, ch._gv.yawRate * 0.05)) : 0;
-    const yGait = (moving ? sinP * (0.055 * norm + 0.09 * wRunBody + 0.04 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
+    const yGait = (moving ? sinP * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw * (1 - aimK) : 0) + yTurn;
+    // the pelvis's own turn, relative to the chest: the hip of the leading leg
+    // forward (see animChar). Not under a fight stance, a crouch or a raised gun.
+    if (moving) ch._pelvT = -sinP * (0.07 + 0.07 * norm + 0.09 * run2) * GA.yaw * (1 - aimK) * (1 - cb) * (1 - Math.min(1, ch._mK || 0));
 
     // ---- LIMP: the body dips toward the hurt leg as it bears weight ----
     if (sev > 0.02 && moving && !legGone) {
