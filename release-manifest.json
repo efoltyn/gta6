@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "ef95ff5877e83022d7b32648863da7415ef4079d",
-  "createdAt": "2026-12-01T17:44:16.190Z",
+  "sourceCommit": "3bd00454fc90951f70edcc9466eac0b15e35aeef",
+  "createdAt": "2026-12-01T18:11:53.535Z",
   "fileCount": 1902,
-  "totalBytes": 101492538,
+  "totalBytes": 101477719,
   "files": [
     {
       "file": "src/battle/ai/morale.js",
@@ -833,8 +833,8 @@
     },
     {
       "file": "src/city/creature_combat.js",
-      "bytes": 27748,
-      "sha256": "6f7007a09a013b7b2b73439428e39dccf5e277177ce05de7ef366902a86315d1"
+      "bytes": 27750,
+      "sha256": "c6a28318acef55d583b7b62af3bf0c2c6b8bb644dc0f65c7bfe7c4892d1e1393"
     },
     {
       "file": "src/city/crown.js",
@@ -1313,8 +1313,8 @@
     },
     {
       "file": "src/city/house_metro.js",
-      "bytes": 31240,
-      "sha256": "7bf5858398a9f6a29e2df30ae5008c9afcbc75e5251230ee21db2d66240fd98d"
+      "bytes": 31220,
+      "sha256": "c32409a9a033c1ff98b9ab3118cd73c92ec05acaac736111e9db9be0c6960f39"
     },
     {
       "file": "src/city/house_plan.js",
@@ -1493,8 +1493,8 @@
     },
     {
       "file": "src/city/marine_predation.js",
-      "bytes": 37552,
-      "sha256": "498582513481232cbb525dd1d380f2dfa8d3f050910d581dde8ab6c76c66502a"
+      "bytes": 37469,
+      "sha256": "a502cf2e0996fd7b419fceb23d041590fdaefba6774f25db10720f421df6d7f9"
     },
     {
       "file": "src/city/medics.js",
@@ -1683,13 +1683,13 @@
     },
     {
       "file": "src/city/phone.js",
-      "bytes": 48743,
-      "sha256": "c9ec179e4eabb7cbabfc445743c83c56cab3624ed2c305dfa9e8b2011ec51d26"
+      "bytes": 46532,
+      "sha256": "d55abb5251db1f7d7e91d280b1f5e86b07a5879c696e19fc241ec13783611ec4"
     },
     {
       "file": "src/city/phone_apps.js",
-      "bytes": 63894,
-      "sha256": "9479c622cac3df627b5d66c249cc643581b981106f2bac63197652c17ffecc04"
+      "bytes": 61716,
+      "sha256": "44bb503aeccefd835c7498e7b192401f0e00b1d2b1b7ee6ddfc0ad0c869cfdd0"
     },
     {
       "file": "src/city/piracy.js",
@@ -2213,8 +2213,8 @@
     },
     {
       "file": "src/city/wildlife.js",
-      "bytes": 88909,
-      "sha256": "9d77479b14817f8d8f50202a0063be3876b008b0d4f542b3f5deb8c51a96b979"
+      "bytes": 88925,
+      "sha256": "a70c685c42fb562fe095bee9c42135546d6dc5a4aee62f05b5ee54e0d0840999"
     },
     {
       "file": "src/city/wildlife_orca.js",
@@ -2238,8 +2238,8 @@
     },
     {
       "file": "src/city/wildlife_tame.js",
-      "bytes": 102256,
-      "sha256": "aedc86443c02ba0c39490f8d7985f8ffa3de816365e2e29260fb67d73369b06e"
+      "bytes": 97840,
+      "sha256": "e44f79104849a22104168e5ee988dbdefd211b1fd70db664429edbb1e3965313"
     },
     {
       "file": "src/city/wildlife_traits.js",
@@ -2638,8 +2638,8 @@
     },
     {
       "file": "src/entities/survivorbot.js",
-      "bytes": 41002,
-      "sha256": "89c8947177314cab39a066c505c063b29e372cd8a8f197419ef3d16c38f2ebfe"
+      "bytes": 41019,
+      "sha256": "6f25cd13448d230026b90fdd8bd601cfed9c2cfc6db809332323c857315f04fe"
     },
     {
       "file": "src/entities/tattoo.js",
@@ -2958,8 +2958,8 @@
     },
     {
       "file": "src/modes/shark_sim.js",
-      "bytes": 29677,
-      "sha256": "6f21d158cafccd96f8c7438fc1ea06258c99b8b345fe92be0e438f0328105c22"
+      "bytes": 29003,
+      "sha256": "76f328127a5484d3a43dc7eb781f67f5f6aefdc7651ae20ae8180103954d2858"
     },
     {
       "file": "src/modes/shark_title.js",
@@ -3508,8 +3508,8 @@
     },
     {
       "file": "src/systems/gore.js",
-      "bytes": 163315,
-      "sha256": "1aed13f1f75862a538d5f4534a639e3db3e9ca1d1bdbea43d8119b7a70c36874"
+      "bytes": 157821,
+      "sha256": "687c5f4112bd8f626b9c8eb0174719e533ef7669e5e334191583d10fc4b775ac"
     },
     {
       "file": "src/systems/gpufx.js",
@@ -5308,8 +5308,8 @@
     },
     {
       "file": "src/world/water_wake.js",
-      "bytes": 35560,
-      "sha256": "7ebcc3d071626dbc3693deb2042b04a8636eda7cb84e3a03073041a726cc564b"
+      "bytes": 35782,
+      "sha256": "c879c0e6b90cc7b58c3716fd8afad5796c60ca97ea474240698152ceeb07ef6c"
     },
     {
       "file": "src/world/water_wakefield.js",
