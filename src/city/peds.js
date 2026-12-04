@@ -4236,6 +4236,21 @@
     return tgt.isPlayer ? (g.wanted | 0) >= 1 : (tgt.npcWanted | 0) >= 1;
   }
 
+  /* SHOTS FIRED IS THE CRIME, not only a round that lands. An NPC used to
+     become a police matter only when he HIT somebody (hurtActor's offense),
+     so a gangster emptying a pistol at you and missing was invisible to the
+     cop across the street. Every unlawful round now books him (police.js
+     chooseTarget: a man shooting AT YOU outranks everything else on the
+     street, and an officer who heard the shots knows who fired). A gang war
+     is a crime on both sides: cops go in on whoever is shooting. */
+  function shotsFired(att, tgt) {
+    att._firedT = CBZ.now; att._firedAt = tgt;
+    if (att.kind === "cop" || att.isCop || lawfulSecurityAct(att, tgt)) return;
+    // your own people answering someone who is on YOU (or on them) is defence
+    const PAc = CBZ.city && CBZ.city.playerActor;
+    if ((att.companion || att.recruited) && tgt.rage && (tgt.rage === PAc || tgt.rage === att)) return;
+    if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, tgt.isPlayer ? 14 : 10, "shots-fired");
+  }
   const _hurtWP = { x: 0, y: 0, z: 0 }, _hurtWO = { fromX: 0, fromZ: 0, melee: undefined };
   // a man swinging a blade (nobody on the street carries one yet; the field
   // is read so the day one does, his swing cuts instead of punching)
@@ -4539,6 +4554,8 @@
       // aim first so the muzzle is oriented, then test a REAL line of fire from the
       // muzzle to the target in 3D (angle + elevation + walls all count).
       if (CBZ.actorAimAt) CBZ.actorAimAt(att, tgt);
+      // the gun comes onto him before the trigger breaks (actorweapons.js)
+      if (CBZ.actorOnMark && !CBZ.actorOnMark(att, tgt, dt)) { att.attackCD = 0.05; return; }
       const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(att, tmp) : { x: att.pos.x, y: (att.pos.y || 0) + 1.4, z: att.pos.z };
       const ty = (tgt.pos.y || 0) + (tgt.isPlayer ? 1.5 : 1.3);
       // NO clear line (a wall / roof edge / parapet sits between the muzzle and the
@@ -4588,6 +4605,7 @@
       // follow-ups fly through the hole (cityShotHole lets LOS/tracers pass).
       if (CBZ.cityShatterRay) CBZ.cityShatterRay(from.x, from.y, from.z, to.x - from.x, to.y - from.y, to.z - from.z, d3 + 0.6, true);
       if (hit) hurtActor(att, tgt, shot ? shot.dmg : baseDmg, false);
+      shotsFired(att, tgt);
       // INCOMING IS A THING THAT HAPPENS TO YOU. A round that goes past an
       // armed bystander's ear makes THEM shoot worse and want the wall — the
       // one line that turns "covering fire" from a word in a comment into a
@@ -6334,7 +6352,11 @@
       const memT = (ped.mem && !ped.mem.dead && ped.mem.pos) ? ped.mem : null;
       let src = memT, thx, thz;
       if (memT) { thx = memT.pos.x; thz = memT.pos.z; }
-      else if (ped.alarmed > 0 || (playerThreat && dpl < 14)) { src = CBZ.city.playerActor; thx = px; thz = pz; }
+      // YOU only when you ARE the threat (hot or armed, close). An alarm with
+      // no known author (gunfire down the block, a panic, a scream) used to
+      // default to the player, so an armed bystander turned and shot the
+      // executive standing next to him for something somebody else did.
+      else if (playerThreat && dpl < 14) { src = CBZ.city.playerActor; thx = px; thz = pz; }
       else if (CBZ.cityPanicFrom && CBZ.cityPanicFrom(ped.pos.x, ped.pos.z, _panicAt)) { thx = _panicAt.x; thz = _panicAt.z; }
       else { thx = px; thz = pz; }
       const foeIsPlayer = !!src && (src === CBZ.city.playerActor || src.isPlayer);

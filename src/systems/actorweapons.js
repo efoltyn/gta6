@@ -2214,6 +2214,35 @@
     return out.set(pos.x, (pos.y || 0) + 1.42, pos.z).addScaledVector(fwd, 0.46);
   }
 
+  /* ON THE MARK: a shooter fires when his body (and so his gun) is turned
+     onto what he is shooting at. actorAimAt turns a body at a bounded 7 rad/s
+     and the fire paths used to shoot on the same call regardless, so a man
+     still turning sent his round, and his flash, out of the side of a gun
+     pointed somewhere else (measured: median 43 degrees off the bore).
+     Returns true when the gun is on him (within ~20 degrees of yaw). Off it,
+     the body keeps turning; a man who has been bringing it round for most of
+     a second gets there (the mover pulling him toward his walk line must not
+     be able to hold his fire forever). */
+  const ON_MARK = 0.35, ON_MARK_MAX = 0.7;
+  function actorOnMark(actor, target, dt) {
+    if (!actor || !target || !actor.group) return true;
+    const ap = actor.pos || actor.group.position, tp = target.pos || (target.group && target.group.position);
+    if (!ap || !tp) return true;
+    const dx = tp.x - ap.x, dz = tp.z - ap.z;
+    if (dx * dx + dz * dz < 0.25) return true;
+    const want = Math.atan2(dx, dz);
+    let d = (want - actor.group.rotation.y) % (Math.PI * 2);
+    if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) <= ON_MARK) { actor._offMarkAt = 0; return true; }
+    // real time, not calls: a cop asks once per shot cycle, a ped every few frames
+    const t = GD.now() || 0;            // seconds (the draw ledger clock)
+    if (!actor._offMarkAt || t - (actor._offMarkLast || 0) > 0.5) actor._offMarkAt = t;
+    actor._offMarkLast = t;
+    if (t - actor._offMarkAt >= ON_MARK_MAX) { actor.group.rotation.y = want; actor._offMarkAt = 0; return true; }
+    actorAimAt(actor, target, Math.max(dt || 0, 0.05));
+    return false;
+  }
+
   function actorAimAt(actor, target, dt) {
     if (!actor || !target || !actor.group) return;
     // a jail actor keeps his position on the group (no .pos)
@@ -2721,6 +2750,7 @@
   CBZ.actorHolster = actorHolster;
   CBZ.actorMuzzle = actorMuzzle;
   CBZ.actorAimAt = actorAimAt;
+  CBZ.actorOnMark = actorOnMark;
   CBZ.actorReadyPose = function (actor, dt) {
     const prop = syncActorWeapon(actor);
     if (!prop || !actor || !actor.char) return prop;

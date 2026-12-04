@@ -1146,12 +1146,18 @@
     for (let i = 0; i < f.length && behind < 3; i++) if (f[i].kind !== "dog" && hyp(f[i].pos.x, f[i].pos.z, t.pos.x, t.pos.z) < 20) behind++;
     T += behind * 0.07 + (pres ? 0.08 : 0);
     if (T > 1) T = 1;
-    if (CBZ.cityRelShift) { try { CBZ.cityRelShift(t, "intimidated", A.aiming ? 1.5 : 1); } catch (e) {} }
+    // HIS GUN IS ALREADY ON YOU: the threat does not scare him (voice.js
+    // "threatened" upper branch: he laughs it off, or he shoots)
+    let upper = false;
+    if (CBZ.voice && CBZ.voice.gunOn) { try { upper = !!CBZ.voice.gunOn(t, P); } catch (e) { upper = false; } }
+    if (!upper) {
+      if (CBZ.cityRelShift) { try { CBZ.cityRelShift(t, "intimidated", A.aiming ? 1.5 : 1); } catch (e) {} }
+      t.fear = Math.max(t.fear || 0, Math.round(T * 6));
+    } else if (CBZ.cityRelShift) { try { CBZ.cityRelShift(t, "snubbed", 1); } catch (e) {} }
     const guarded = !!(t.vip || t.protectedBy || t._foreignLeader || t._presOfficer || t._powerOf);
-    t.fear = Math.max(t.fear || 0, Math.round(T * 6));
     let res = null;
     if (CBZ.voice && CBZ.voice.react) {
-      try { res = CBZ.voice.react(t, "threatened", { by: P, threat: T, aimed: A.aiming, guarded: guarded, force: true }); } catch (e) { res = null; }
+      try { res = CBZ.voice.react(t, "threatened", { by: P, threat: T, aimed: A.aiming, armed: A.armed, upper: upper, guarded: guarded, force: true }); } catch (e) { res = null; }
     }
     if (pres) polAct("threaten", t, null);
     return res;

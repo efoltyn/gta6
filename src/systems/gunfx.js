@@ -221,7 +221,18 @@
     s.material.opacity = peak;
     s.visible = true;
     const life = opts.life || 0.06;
-    liveFlashes.push({ spr: s, life: life, max: life, peak: peak });
+    // AN NPC'S FLASH IS ON HIS GUN. The shot is decided in the brain pass,
+    // before the arms take their final pose; reAnchor() (late update, after
+    // every pose layer) moves this flash onto the barrel the player is
+    // looking at. Depth-tested, so it is never painted through his own body
+    // or a wall (the old always-on-top sprite read as a light floating near
+    // the man, not a gun going off).
+    const actor = opts.actor && opts.actor.group ? opts.actor : null;
+    s.material.depthTest = !!actor;
+    const rec = { spr: s, life: life, max: life, peak: peak, actor: actor, pl: -1, len: 0, r: 0,
+      dx: dir ? dir.x : 0, dy: dir ? dir.y : 0, dz: dir ? dir.z : 0 };
+    liveFlashes.push(rec);
+    if (actor) { reAnchor(rec); }
     if (dir) {
       const M = ensurePlume();
       _plD.set(dir.x, dir.y, dir.z);
@@ -229,9 +240,11 @@
         _plD.normalize();
         const i = plHead; plHead = (plHead + 1) % PL_CAP;
         const len = base * (0.55 + rng() * 0.35), r = base * (0.09 + rng() * 0.05);
+        rec.pl = i; rec.len = len; rec.r = r;
+        if (actor) { _plD.set(rec.dx, rec.dy, rec.dz); _plP.copy(s.position); }
+        else _plP.set(pos.x, pos.y, pos.z);
         _plQ.setFromUnitVectors(UP, _plD);
         _plS.set(r, len, r);
-        _plP.set(pos.x, pos.y, pos.z);
         _plM.compose(_plP, _plQ, _plS);
         M.setMatrixAt(i, _plM);
         M.setColorAt(i, _plC.setHex(0xffc870));
@@ -242,6 +255,53 @@
     }
     return s;
   };
+
+  /* ---- reAnchor: put a live NPC flash on the gun as it is DRAWN this frame.
+     Measured before this existed (173 NPC shots, a gang firefight): the flash
+     plume ran a median 43 degrees off the gun's own barrel (p90 130: out the
+     side or the back of the gun), and a body drawn as a far stand-in left
+     its flash up to metres off it. Now: a visible gun -> its muzzle point and
+     its bore (the weapon model's local -Z, weapons/appearances); a body not
+     drawn as a rig -> his chest, half a metre down the line of fire. ---- */
+  const _raM = new THREE.Vector3(), _raB = new THREE.Vector3();
+  function reAnchor(f) {
+    const a = f.actor;
+    if (!a || a.dead || !a.group) return;
+    const pr = a._weaponProp;
+    let ok = false;
+    if (pr && pr.visible && pr.userData && pr.userData.muzzle && a.group.visible) {
+      pr.updateMatrixWorld(true);
+      pr.localToWorld(_raM.copy(pr.userData.muzzle));
+      _raB.copy(pr.userData.muzzle); _raB.z -= 1;
+      pr.localToWorld(_raB).sub(_raM);
+      if (_raB.lengthSq() > 1e-6) {
+        _raB.normalize();
+        f.spr.position.copy(_raM);
+        f.dx = _raB.x; f.dy = _raB.y; f.dz = _raB.z;
+        ok = true;
+      }
+    }
+    if (!ok && a.pos) {
+      const L = Math.hypot(f.dx, f.dy, f.dz) || 1;
+      f.spr.position.set(a.pos.x + f.dx / L * 0.55, (a.pos.y || 0) + 1.35 + f.dy / L * 0.55, a.pos.z + f.dz / L * 0.55);
+    }
+    if (f.pl >= 0 && plMesh) {
+      _plD.set(f.dx, f.dy, f.dz);
+      if (_plD.lengthSq() > 1e-6) {
+        _plD.normalize();
+        _plQ.setFromUnitVectors(UP, _plD);
+        _plS.set(f.r, f.len, f.r);
+        _plM.compose(f.spr.position, _plQ, _plS);
+        plMesh.setMatrixAt(f.pl, _plM);
+        plMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+  }
+  // after every pose layer (animChar 34-36, the NPC aim pass 90.5, the late
+  // hand layers 91-92), before the frame is drawn
+  if (CBZ.onUpdate) CBZ.onUpdate(99.9, function () {
+    for (let i = 0; i < liveFlashes.length; i++) { const f = liveFlashes[i]; if (f.actor) reAnchor(f); }
+  });
 
   /* ============================================================ THE ROUND
      CBZ.tracer(from, to, opts) — EVERY SHOT THE GAME DRAWS FOR A GUN THAT
@@ -386,10 +446,19 @@
       _rdDir.set(dx / len, dy / len, dz / len);
       const ms = opts.muzzleScale != null ? opts.muzzleScale : 0.9;
       if (ms > 0) {
-        // the plume grows with the powder the cartridge burns (bore as its proxy)
-        const k = ms * (0.75 + Math.min(1.6, sp.mm / 9) * 0.35);
+        // the plume grows with the powder the cartridge burns. SMALL ARMS
+        // (under 14 mm): a hand's length for a pistol, a forearm for a rifle,
+        // as the plume's own spec says. The bore-only formula drew a 9 mm
+        // plume 0.55-0.9 m long and 0.2-0.3 m fat (measured): a white wedge
+        // off the gun, not a flash. Muzzle velocity is the powder proxy here,
+        // so a rifle's flash outgrows a pistol's (by bore it was the reverse).
+        // Cannon and heavier keep the old law.
+        const k = sp.mm < 14
+          ? ms * (0.24 + 0.12 * Math.min(2, sp.v / 360))
+          : ms * (0.75 + Math.min(1.6, sp.mm / 9) * 0.35);
         const night = Math.min(1, CBZ.nightAmount || 0);
-        CBZ.muzzleFlash(from, { scale: k * (1 + inc * 0.5 + night * 0.3), dir: _rdDir, life: 0.05 + inc * 0.03 });
+        const who = !mine && opts.shooter && opts.shooter.group && opts.shooter.char ? opts.shooter : null;
+        CBZ.muzzleFlash(from, { scale: k * (1 + inc * 0.5 + night * 0.3), dir: _rdDir, life: 0.05 + inc * 0.03, actor: who });
       }
       if (opts.brass !== false && !mine) ejectFor(from, _rdDir, sp);
     }
@@ -1211,7 +1280,10 @@
       const f = liveFlashes[i];
       f.life -= dt;
       f.spr.material.opacity = Math.max(0, f.life / f.max) * (f.peak != null ? f.peak : 1);
-      if (f.life <= 0) { f.spr.visible = false; flashPool.push(f.spr); liveFlashes.splice(i, 1); }
+      if (f.life <= 0) {
+        f.spr.visible = false; flashPool.push(f.spr); liveFlashes.splice(i, 1);
+        f.actor = null;
+      }
     }
     // bullet-impact streaks: integrate velocity + gravity, stretch along motion
     for (let i = 0; i < streaks.length; i++) {

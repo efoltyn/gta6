@@ -1852,6 +1852,12 @@
     if (CBZ.gunVoice) CBZ.gunVoice(weapon, CBZ.player ? Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z) : 0);
     else if (CBZ.sfx) CBZ.sfx("shoot_smg");
     if (shooter && shooter.ammo > 0) shooter.ammo--;          // a magazine is finite; a long pass runs dry
+    // a drive-by is shots fired (peds.js shotsFired): the gunman is booked
+    // whether or not the round lands, and an officer in earshot knows who
+    if (shooter && shooter.pos && !shooter.dead) {
+      shooter._firedT = CBZ.now; shooter._firedAt = v;
+      if (CBZ.cityNpcOffense) CBZ.cityNpcOffense(shooter, v.isPlayer ? 14 : 10, "drive-by");
+    }
     if (!hitRoll) return true;
     const dmg = (weapon === "AK-47" ? 14 : 10) + rng() * 9;
     if (v.isPlayer) {

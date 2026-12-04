@@ -3236,8 +3236,15 @@
       if (d > 60) continue;
       // he has to KNOW about this one: already on him, a witness called it in,
       // or he sees him himself.
-      if (p !== cur && !LAW.reportedRecently(p, 30) && !LAW.sight(cop, p, 45, false)) continue;
-      const sc = (p.npcWanted | 0) * 24 + (p.armed ? 12 : 0) - d * 0.6 + (p === cur ? STICKY : 0);
+      // (or HEARD him: a man firing within earshot in the last few seconds —
+      // the shots are where he is, peds.js shotsFired stamps it)
+      const firing = p._firedT != null && CBZ.now - p._firedT < 5000;
+      if (p !== cur && !(firing && d < 70) && !LAW.reportedRecently(p, 30) && !LAW.sight(cop, p, 45, false)) continue;
+      // A MAN SHOOTING AT YOU: the officer is there for the citizen being
+      // shot at. Outranks the rest of the street (not a wanted player: then
+      // the force is busy with you, and the score above already weighs you).
+      const onYou = firing && p._firedAt === pa && (g.wanted | 0) === 0 ? 40 : 0;
+      const sc = (p.npcWanted | 0) * 24 + (p.armed ? 12 : 0) + onYou - d * 0.6 + (p === cur ? STICKY : 0);
       if (sc > bestScore) { bestScore = sc; best = p; bestPed = p; }
     }
     // multiplayer (sim host): remote players are chaseable/shootable too —
@@ -4089,6 +4096,8 @@
     drawGun(c, "fired");
     if (c.armed && CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
     if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt);
+    // the gun comes onto him before the trigger breaks (actorweapons.js)
+    if (CBZ.actorOnMark && !CBZ.actorOnMark(c, tgt, dt)) { c.shootCD = Math.max(c.shootCD || 0, 0.05); return false; }
     const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(c, tmp) : { x: c.pos.x, y: 1.4, z: c.pos.z };
     // FINAL line-of-fire gate from the CHEST, not the muzzle tip: a cop pressed
     // against a facade can poke the barrel INSIDE/THROUGH the 0.4 wall box, and a

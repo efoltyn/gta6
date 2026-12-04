@@ -462,6 +462,16 @@
     war: { "*": ["That's him!", "You're dead here.", "Light him up!"] },
     rival: { "*": ["You don't belong here.", "Off our block.", "Wrong block."] },
     scoffFight: { "*": ["You threatening me?", "Big mistake.", "Now we got a problem."] },
+    // you threaten the man whose gun is already on you
+    upperScoff: {
+      "*": ["With what?", "You threatening me? Look at my hand.", "Ha. Say that again.", "I'm the one holding the gun.", "Cute. Keep talking."],
+      gangster: ["With what, homie?", "You see what I'm holding?", "Ha. On my block?", "Say it again. Slower."],
+    },
+    upperStandoff: {
+      "*": ["You first.", "Go ahead. I'm faster.", "You really wanna find out?", "Lower it or lose it."],
+      gangster: ["You first, homie.", "Try me.", "Go ahead. Blink."],
+    },
+    upperShoot: { "*": ["Wrong answer.", "Nah. You're done.", "Talk to God."], gangster: ["Wrong block.", "Nah. You done."], law: ["Your choice.", "Shots! Shots!"] },
     scared: { "*": ["Okay! I'm going!", "I'm leaving!", "Alright, alright!"] },
     witness: { "*": ["Somebody call the cops!", "Did you see that?", "Oh my God."] },
     // ---- A SHOPKEEPER behind his counter (systems/shopfloor.js: the gun
@@ -619,6 +629,16 @@
   }
   function gunUpNow(a) {
     return !!(a.poseAimBack || a.intimidMode === "standoff" || a.intimidMode === "draw" || a._gunPose === "aim");
+  }
+  // is `a` holding a gun ON `by` right now: drawn, and either his fight is
+  // with him or the barrel is up and turned his way
+  function gunOn(a, by, ap, d) {
+    if (!a || !by || out(a) || capability(a) !== "gun" || !(d < 35)) return false;
+    if ((a.rage === by || a.foe === by) && drawn(a)) return true;
+    if (!gunUpNow(a)) return false;
+    const yaw = yawOf(a), bp = posOf(by);
+    if (yaw == null || !bp) return true;
+    return ((bp.x - ap.x) * Math.sin(yaw) + (bp.z - ap.z) * Math.cos(yaw)) / (d || 1) > 0.7;
   }
   const DEFIANT = { standoff: 1, seeGun: 1, hitBack: 1, shoveBack: 1, stop: 1, bumped: 1, shoved: 1, carCutoff: 1, hesGotAGun: 1, seeHit: 1, leaveMe: 1 };
   const MEEK = { comply: 1, dontWantTrouble: 1, cower: 1 };
@@ -864,6 +884,21 @@
       // by who he is: the law squares up or draws, a hard man with a gun
       // draws, a man with a detail calls it, the rest back off or go quiet.
       case "threatened": {
+        // HIS GUN IS ALREADY ON YOU. A threat from the man at the wrong end
+        // of the barrel is a joke to him, or the last thing you say. Owner
+        // (2026-12-03): "they have a gun pointed at me, a threat should be
+        // joked at or make them shoot even sometimes". Never meek here: the
+        // roll is his nerve (aggression), whether you are aiming back, and
+        // whether you are holding anything at all.
+        if (ctx.upper) {
+          const youAim = !!ctx.aimed, youArmed = !!ctx.armed;
+          let shoot = youAim ? 0.1 + ag * 0.3 : youArmed ? 0.08 + ag * 0.22 : 0.05 + ag * 0.18;
+          if (r === "gangster") shoot += 0.08;
+          if (law) shoot = youAim ? shoot * 0.6 : 0;      // an officer does not shoot an empty-handed mouth
+          if (rnd() < shoot) return D("fight", "upperShoot", 0.95, "angry");
+          if (law) return D("draw", youArmed ? "standoff" : "warn", 0.9);
+          return D("draw", youAim ? "upperStandoff" : "upperScoff", 0.95);
+        }
         if (ctx.guarded && st !== "ready") return D("call", "security", 0.9);
         if (law) return cap === "gun" && T > 0.45 ? D("draw", "standoff", 0.6) : D("squareUp", "warn", 0.6);
         if (st === "ready") return T > 0.5 ? D("draw", "standoff", 0.7) : D("squareUp", "scoffFight", 0.6);
@@ -902,6 +937,7 @@
     const T = ctx.threat != null ? ctx.threat : by ? threat(a, by, ctx) : clamp01(1 - ctx.d / 30) * 0.5;
     const r = role(a), cap = capability(a), P = persona(a), st = stance(a, cap, r, P);
     if (ev === "aimedAt" && ctx.aimed == null) ctx.aimed = true;
+    if (ev === "threatened" && ctx.upper == null && by && ap) ctx.upper = gunOn(a, by, ap, ctx.d);
     const dd = decide(a, ev, T, r, cap, st, P, ctx);
     let how = ctx.how || dd.how;
     // the caller moved the body (or the grab verb holds it): speak only
@@ -1176,6 +1212,7 @@
     __core: true,
     threat: threat, react: react, line: line, say: function (a, topic, ctx) { return say(a, topic, ctx); },
     role: role, setPerform: setPerform, setNear: setNear,
+    gunOn: function (a, by) { const ap = posOf(a), bp = posOf(by); return !!(ap && bp && gunOn(a, by, ap, Math.hypot(bp.x - ap.x, bp.z - ap.z))); },
     runner: runner, runnerAt: runnerAt, witness: witness, helpCall: helpCall, perform: perform,
     knows: knows, pick: pick, capability: capability, stance: function (a) { const c = capability(a), r = role(a); return stance(a, c, r, persona(a)); },
     friends: friends, tick: tick, LINES: LINES,

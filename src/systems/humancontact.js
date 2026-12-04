@@ -614,13 +614,23 @@
       }
       return;
     }
+    // ONE OF HIS OWN knocked into him (a crowded HQ stairwell, a set on a
+    // corner): a look, never a grudge. This used to grudge and RALLY the whole
+    // set against its own man, and the HQ alarm (occupy.js) then woke every
+    // floor into a brawl with itself.
+    const byYou = !!(source && isPlayer(source));
+    if (!byYou && src && ((a.gang && src.gang === a.gang) || (a.faction && src.faction === a.faction))) return;
     a.mem = src && src.pos ? src : a.mem;
     a.alarmed = Math.max(a.alarmed || 0, 3 + severity * 5);
     a.fear = Math.min(10, (a.fear || 0) + severity * 3);
     if (severity < 0.55) return;
 
     const inv = inventoryOf(a);
-    if (a.gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(a.gang, 0.25 + severity * 0.35);
+    // cityGangProvoke is the crew's hostility TO YOU (gangs.js). Only your
+    // shoulder raises it: two strangers colliding on the pavement used to
+    // provoke every crew in the city at the player inside a minute, and then
+    // any gangster you walked past opened up on you.
+    if (byYou && a.gang && CBZ.cityGangProvoke) CBZ.cityGangProvoke(a.gang, 0.25 + severity * 0.35);
     if (level >= 0.88 && !inv.armed && inv.canCarjack && Math.random() < 0.58) {
       if (CBZ.cityNpcCarjack(a, src)) return;
     }

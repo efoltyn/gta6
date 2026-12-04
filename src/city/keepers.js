@@ -105,13 +105,16 @@
     p._keepBusy = false;
     p.moveOrder = null;
   }
-  function fight(p, k) {
+  // `who`: the man he is going for. Defaults to you; a keeper set on someone
+  // else (a rival crew, whoever shot him) keeps HIS target.
+  function fight(p, k, who) {
     free(p);
     k.mode = "loose";
     p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; p.poseAimBack = false;
-    p.rage = PA(); p.mem = PA(); p.state = "fight";
+    who = who && !who.dead && who.pos ? who : PA();
+    p.rage = who; p.mem = who; p.state = "fight";
     p.alarmed = Math.max(p.alarmed || 0, 6);
-    if (once(k, "fight", 8)) say(p, p.vendor ? pick(["Not in my store!", "Wrong place, pal.", "Drop it!"], p) : pick(["Drop the weapon!", "Security! Drop it!"], p));
+    if (who === PA() && once(k, "fight", 8)) say(p, p.vendor ? pick(["Not in my store!", "Wrong place, pal.", "Drop it!"], p) : pick(["Drop the weapon!", "Security! Drop it!"], p));
   }
   function bolt(p, k, why) {
     free(p);
@@ -364,9 +367,11 @@
     // ---- AT HIS POST ----
     // somebody already set him on you (city/shopfloor.js defend, a drawer
     // emptied in front of the vault guard)
-    if (p.rage && p.armed) { fight(p, k); return false; }
+    // (whoever he was set on: this used to rewrite ANY rage to the player, so
+    // a gang HQ guard squaring up to a rival woke the building against you)
+    if (p.rage && p.armed) { fight(p, k, p.rage); return false; }
     if (hurt) {
-      if (p.armed) { fight(p, k); return false; }
+      if (p.armed) { fight(p, k, p.lastAttacker || p.mem); return false; }
       bolt(p, k, pick(["Don't shoot! Don't shoot!", "Help! Somebody help!"], p));
       return false;
     }
