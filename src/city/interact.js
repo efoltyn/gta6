@@ -1291,11 +1291,62 @@
 
   // ================== OPTIONS ==================
   const nm = (p) => p.name || "them";
+  const isKo = (p) => !!(CBZ.cityIsKnockedOut
+    ? CBZ.cityIsKnockedOut(p)
+    : (p && !p.dead && ((p.ko || 0) > 0 || (CBZ.vitals && CBZ.vitals.cuffable && CBZ.vitals.cuffable(p)))));
+  function lootBodyAction(p) {
+    if (!p) return;
+    const doLoot = function () {
+      const fn = CBZ.cityLootBody || CBZ.cityLootCorpse;
+      const dl = fn ? fn(p) : null;
+      if (dl) surfaceLoot(dl);
+    };
+    const Vb = CBZ.verbs;
+    if (!CBZ.player.driving && Vb && Vb.takeFrom) {
+      if (Vb.pickupOf && Vb.pickupOf(CBZ.player)) { doLoot(); return; }
+      const started = Vb.takeFrom(CBZ.player, p, { at: "pocketR", kind: "cash", key: p, onTaken: doLoot });
+      if (!started) doLoot();
+    } else {
+      doLoot();
+    }
+  }
+
+  // ---- KNOCKED OUT PERSON (civ, gangster, cop, guard, vendor, official):
+  //      you don't need to kill them to loot them — knocking someone out gives
+  //      the exact same Loot / Strip / Unstrap options as a corpse, while hiding
+  //      awake-only talk/mug/surrender verbs until they get back up. ----
+  I.register("ped", {
+    id: "ped-ko-loot", slot: "i", prio: 95,
+    canShow: (p) => isKo(p) && !p._koLooted && !(p.deadLoot && p.deadLoot.looted) && !!(CBZ.cityLootBody || CBZ.cityLootCorpse),
+    label: "Loot",
+    onSelect: (p) => lootBodyAction(p),
+  });
+  I.register("ped", {
+    id: "ped-ko-armor", slot: "j", prio: 60, bad: true,
+    canShow: (p) => g.mode === "city" && isKo(p) && !p._armorTaken && !!CBZ.cityLootArmorFromCorpse &&
+      !!((p._armorLoot && p._armorLoot.length) || (p._armorKit && p._armorKit.length)),
+    label: "Unstrap",
+    onSelect: function (p) {
+      if (!p || p._armorTaken || !CBZ.cityLootArmorFromCorpse) return;
+      if ((!p._armorLoot || !p._armorLoot.length) && p._armorKit && p._armorKit.length) p._armorLoot = p._armorKit.slice();
+      const took = CBZ.cityLootArmorFromCorpse(p);
+      p._armorTaken = true;
+      const label = corpseArmorKitName(p) || "their armor";
+      if (CBZ.city && CBZ.city.note) CBZ.city.note(took === false ? "Nothing to strip." : "Stripped " + label + " · armor equipped.", 1.8);
+    },
+  });
+  I.register("ped", {
+    id: "ped-ko-strip", slot: "k", prio: 40, bad: true,
+    canShow: (p) => isKo(p) && !p._clothesTaken && (g.cityOutfitChanging || 0) <= 0 &&
+      !!(p.char && p.char.skinSlots) && !!CBZ.cityOutfitSwapWithCorpse,
+    label: "Strip",
+    onSelect: (p) => CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(p),
+  });
 
   // ---- GUNPOINT (needsGunDrawn): the HOSTAGE demands ----
-  I.register("ped:civ", { id: "gp-rob", slot: "i", needsGunDrawn: true, bad: true, label: "Rob", onSelect: (p) => mug(p) });
-  I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
-  I.register("ped:civ", { id: "gp-ransom", slot: "k", needsGunDrawn: true, bad: true, label: "Ransom", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "gp-rob", slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
+  I.register("ped:civ", { id: "gp-ransom", slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
   // A VERB THE ATTACK BUTTON ALREADY DOES IS NEVER A KEY (owner 2026-10-22:
   // "Punch as one of IJKL is dumb because pressing the attack button is
   // already punch"). Execute (the trigger), Punch and Sucker-punch (LMB) are
@@ -1311,15 +1362,15 @@
   // under a card titled Marcus said it twice). Names live only in describe()
   // titles and in dialogue/notes, which are exempt.
   I.register("ped:civ", {
-    id: "ped-promote", wheel: true, prio: 60, canShow: (p) => inMyGang(p) && p.rank !== "lt" && !!CBZ.cityPlayerGangPromote,
+    id: "ped-promote", wheel: true, prio: 60, canShow: (p) => !isKo(p) && inMyGang(p) && p.rank !== "lt" && !!CBZ.cityPlayerGangPromote,
     label: "Promote",
     onSelect: (p) => CBZ.cityPlayerGangPromote(p),
   });
-  I.register("ped:civ", { id: "ped-mug", slot: "i", prio: 10, bad: true, label: "Mug", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "ped-mug", slot: "i", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Mug", onSelect: (p) => mug(p) });
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
-  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => crewmate(p), label: "Check in", onSelect: (p) => prospectOrWork(p) });
+  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Check in", onSelect: (p) => prospectOrWork(p) });
   I.register("ped:civ", { id: "ped-swing", wheel: true, prio: 10, bad: true, label: "Punch", onSelect: (p) => attack(p) });
 
   // ---- LIVING PED, slot K: the crew ladder (claim-crew > prospect >
@@ -1327,7 +1378,7 @@
   //      all is city/roles.js's table (role -> verbs); prio only orders them.
   I.register("ped:civ", {
     id: "ped-crew-favor", slot: "k", prio: 50,
-    canShow: (p) => crewmate(p) && !!(CBZ.cityCanBefriend && CBZ.cityCanBefriend(p) && CBZ.cityDoFavor),
+    canShow: (p) => !isKo(p) && crewmate(p) && !!(CBZ.cityCanBefriend && CBZ.cityCanBefriend(p) && CBZ.cityDoFavor),
     label: "Help",
     onSelect: (p) => CBZ.cityDoFavor(p),
   });
@@ -1338,7 +1389,7 @@
   const initReady = () => !!(CBZ.cityGangInitiateReady && CBZ.cityGangInitiateReady());
   const courtedBy = (p) => !!(p && p.gang && CBZ.cityProspectGangId && CBZ.cityProspectGangId() === p.gang);
   I.register("ped:civ", {
-    id: "ped-prospect", slot: "k", prio: 43, canShow: (p) => !!joinableGangOf(p) && !(initReady() && courtedBy(p)),
+    id: "ped-prospect", slot: "k", prio: 43, canShow: (p) => !isKo(p) && !!joinableGangOf(p) && !(initReady() && courtedBy(p)),
     label: function (p) {
       const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
       if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) return "Help";
@@ -1352,24 +1403,24 @@
     },
   });
   // GETTING MADE, asked of one of them to his face: the beating, or the job
-  I.register("ped:civ", { id: "ped-put-in-jump", prio: 46, forceYes: true, canShow: (p) => initReady() && courtedBy(p),
+  I.register("ped:civ", { id: "ped-put-in-jump", prio: 46, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Get jumped in", onSelect: () => CBZ.cityGangInitiate("jump") });
-  I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => initReady() && courtedBy(p),
+  I.register("ped:civ", { id: "ped-put-in-hit", prio: 45, forceYes: true, canShow: (p) => !isKo(p) && initReady() && courtedBy(p),
     label: "Do a hit", onSelect: () => CBZ.cityGangInitiate("work") });
   // a feared ped hands over cash without a fight
-  I.register("ped:civ", { id: "ped-shakedown", slot: "k", prio: 42, bad: true, canShow: (p) => fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "ped-shakedown", slot: "k", prio: 42, bad: true, canShow: (p) => !isKo(p) && fearsYou(p), label: "Shake down", onSelect: (p) => demandRansom(p) });
   // (Recruit is city/playergang.js's: the question, and what he says to it.)
-  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, role: "dealer", needsItem: drugIn, label: "Sell", onSelect: (p) => CBZ.cityDealTo(p) });
+  I.register("ped:civ", { id: "ped-sell", slot: "k", prio: 38, bad: true, role: "dealer", canShow: (p) => !isKo(p), needsItem: drugIn, label: "Sell", onSelect: (p) => CBZ.cityDealTo(p) });
 
   // ---- LIVING PED, slot L ----
-  I.register("ped:civ", { id: "ped-leave-crew", slot: "l", prio: 50, bad: true, canShow: (p) => crewmate(p), label: "Quit", onSelect: () => CBZ.cityLeaveGang && CBZ.cityLeaveGang() });
-  I.register("ped:civ", { id: "ped-pickpocket", slot: "l", prio: 10, bad: true, label: "Pickpocket", onSelect: (p) => pickpocket(p) });
+  I.register("ped:civ", { id: "ped-leave-crew", slot: "l", prio: 50, bad: true, canShow: (p) => !isKo(p) && crewmate(p), label: "Quit", onSelect: () => CBZ.cityLeaveGang && CBZ.cityLeaveGang() });
+  I.register("ped:civ", { id: "ped-pickpocket", slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
 
   // ---- COPS: the menu is built from the SITUATION, not a fixed list ----
   // surrender is also live whenever a cop is mid-CHALLENGE (police.js
   // arrest-first stamps c._challenged) — the FREEZE hint points here.
-  I.register("ped:cop", { id: "cop-surrender", slot: "i", canShow: (c, ctx) => ctx.wanted >= 1 || !!(c && c._challenged && !c.dead), label: "Surrender", onSelect: (c) => copSurrender(c) });
-  I.register("ped:cop", { id: "cop-alibi", slot: "j", canShow: (c, ctx) => ctx.wanted >= 1 && ctx.wanted <= 2, label: "Bluff", onSelect: (c) => copAlibi(c) });
+  I.register("ped:cop", { id: "cop-surrender", slot: "i", canShow: (c, ctx) => !isKo(c) && (ctx.wanted >= 1 || !!(c && c._challenged && !c.dead)), label: "Surrender", onSelect: (c) => copSurrender(c) });
+  I.register("ped:cop", { id: "cop-alibi", slot: "j", canShow: (c, ctx) => !isKo(c) && ctx.wanted >= 1 && ctx.wanted <= 2, label: "Bluff", onSelect: (c) => copAlibi(c) });
   // the design rule: there's ALWAYS a malicious option — here, assault
   I.register("ped:cop", { id: "cop-punch", wheel: true, bad: true, label: "Sucker-punch", onSelect: (c) => copAssault(c) });
 
@@ -1377,9 +1428,15 @@
   // (there is no "shop" verb on a clerk: a shop's goods stand in its room,
   //  and what you can ask the person behind the counter is city/shops.js's
   //  counter rows, options on him like these)
-  I.register("ped:vendor", { id: "vendor-rob", slot: "i", bad: true, canShow: (v) => !!v.vendor && !v.vendor.demolished, label: "Rob", onSelect: (v) => robRegister(v) });
+  I.register("ped:vendor", { id: "vendor-rob", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished, label: "Rob", onSelect: (v) => robRegister(v) });
 
-  // ---- CORPSE: take the fit (loot is automatic — see the walk-over loop) ----
+  // ---- CORPSE: explicit Loot (if still unlooted in reach) + take the fit ----
+  I.register("corpse", {
+    id: "corpse-loot", slot: "i", prio: 95,
+    canShow: (b) => !!b && !!b.dead && !!b.deadLoot && !b.deadLoot.looted && !!(CBZ.cityLootBody || CBZ.cityLootCorpse),
+    label: "Loot",
+    onSelect: (b) => lootBodyAction(b),
+  });
   I.register("corpse", {
     id: "corpse-clothes", slot: "i", bad: true,
     label: "Strip",   // bare verb (owner: never "take their clothes, <outfit>")

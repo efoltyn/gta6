@@ -927,7 +927,7 @@
 
     // whoever the panel is offering interactions on turns to LOOK at you
     const t = pick.t;
-    if (t && t.group && !t.dead && (t.kind || t.vendor)) t._faceT = 0.45;
+    if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t))) t._faceT = 0.45;
     // hands-up ONLY under a genuinely DRAWN firearm (ctx.gunDrawn already gates
     // on cityHasGun: not melee, not holstered, a real gun) — never on an unarmed
     // / holstered approach, even if some gunpoint-flagged source slips through.

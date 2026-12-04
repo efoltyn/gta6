@@ -3120,6 +3120,8 @@
     }
     const zone = o.zone || "", site = o.site || zone || "body";
     const cov = coverOf(site, zone);
+    const resCap = o.kill ? Math.min(cov.cap, 5) : cov.cap;
+    const wickCap = o.kill ? Math.min(cov.wick, 40) : cov.wick;
     const w = {
       id: ++woundSeq, actor: actor || null, node: o.node || null, local: new THREE.Vector3(), dirL: null,
       at: o.at || null, fixed: o.x != null && !o.node && !o.at, fx: +o.x || 0, fy0: +o.y || 0, fz: +o.z || 0,
@@ -3127,13 +3129,13 @@
       vb: o.vb || null, mlps: 0, vtLast: -1, cav: 0, extNow: 1,
       lps: Math.max(0, Math.min(0.06, +o.lps || 0)), tau: Math.max(1, +o.tau || 30),
       ext: o.vb ? (EXT_FRAC[zone] != null ? EXT_FRAC[zone] : 1) : 1,
-      exposed: o.exposed != null ? !!o.exposed : cov.exposed, resCap: cov.cap, res: 0,
+      exposed: o.exposed != null ? !!o.exposed : cov.exposed, resCap, res: 0,
       out: 0, internal: 0, t: 0, deadT: -1, peak: 0, openDead: bodyDead(actor),
       x: 0, y: 0, z: 0, have: false, nx: 0, nz: 1,
       dpx: 0, dpy: 0, dpz: 0, dvx: 0, dvy: 0, dvz: 0, dpHave: false,
       floorY: 0, floorT: 0, lying: false,
       pend: 0, pour: 0, pourT: 0, jet: 0, beatT: Math.random() * 0.4,
-      wick: 0, wickCap: cov.wick, soakT: 0, soakShown: 0, side: Math.random() < 0.5 ? -1 : 1,
+      wick: 0, wickCap, soakT: 0, soakShown: 0, side: Math.random() < 0.5 ? -1 : 1,
       entry: null, sx: null, sz: 0, wet: false, probeT: 0, chum: null,
       drips: 0, spurts: 0, chin: null, hand: null,
     };
@@ -3520,7 +3522,7 @@
     const node = best >= 0 ? BC_M[best] : null;
     if (node) { _pl.set(x, y, z); node.worldToLocal(_pl); }
     const zone = best >= 0 ? BC_Z0[best] : "";
-    return openWound(actor, { node, local: node ? _pl : null, zone, site: o.site || zone, lps: o.lps, tau: o.tau, artery: !!o.artery });
+    return openWound(actor, { node, local: node ? _pl : null, zone, site: o.site || zone, lps: o.lps, tau: o.tau, artery: !!o.artery, kill: !!o.kill });
   }
   // is this body already bleeding from a real hole (more than a split lip's
   // trickle: over 1 ml/s out through the skin)?
@@ -4396,6 +4398,17 @@
     glShape(e);
     return e;
   }
+  // Immediate wet ground spill through the unified pool ledger (e.g. fatal
+  // high-speed fall impact onto asphalt, still clipped at kerbs & routed into
+  // sea dye when over open water).
+  CBZ.gorePour = function (x, y, z, ml) {
+    if (!CBZ.scene || !(ml > 0)) return null;
+    const fy = decalFloorAt(x, z, y != null ? y + 0.25 : undefined, true);
+    const sy0 = seatY, ss0 = seatSolid;
+    seatY = fy + 0.05; seatSolid = true;
+    try { return landPour(x, fy, z, Math.min(900, Math.max(10, +ml || 80)), null); }
+    finally { seatY = sy0; seatSolid = ss0; }
+  };
   /* ---- WHERE A LYING BODY'S BLOOD REACHES THE FLOOR ------------------------
      Blood cannot spread between a body and the floor it lies on. From a wound
      on a man lying down it runs over him, under gravity, to where he meets
@@ -5658,12 +5671,12 @@
      with tau 90 s; a lying body's low holes drain faster than its high ones,
      see A WOUND BLEEDS). It drips while the body falls, soaks his clothes,
      and comes out from under his outline once he is down. */
-  const KILL_DRAIN = { shot: 600, head: 500, blast: 1200, blade: 800, blunt: 100, bite: 800, fall: 700 };
-  const KILL_TAU = 90;
+  const KILL_DRAIN = { shot: 600, head: 550, blast: 1200, blade: 850, blunt: 140, bite: 850, fall: 750 };
+  const KILL_TAU = 34;
   function killWound(actor, x, y, z, how) {
     if (!actor || bleedsAlready(actor)) return null;
     const ml = KILL_DRAIN[how] || KILL_DRAIN.shot;
-    return woundOn(actor, x, y, z, { lps: ml / KILL_TAU / 1000, tau: KILL_TAU, site: how === "head" ? "head" : "" });
+    return woundOn(actor, x, y, z, { lps: ml / KILL_TAU / 1000, tau: KILL_TAU, site: how === "head" ? "head" : "", kill: true });
   }
 
   // ---- NO CORPSE STAIN (owner 2026-10-09: "I don't really like clothes

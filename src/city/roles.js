@@ -111,6 +111,7 @@
     "power-detail-stop": "pass", "power-pay-respects": "pass", "power-detail-word": "pass",
     "cop-surrender": "law", "cop-alibi": "law",
     "official-petition": "politics", "official-endorse": "politics", "vip-endorse": "politics", "run-sign": "politics",
+    "ped-ko-loot": "loot", "ped-ko-strip": "loot", "ped-ko-armor": "loot",
   };
   const PREFIX = [["rs-", "restrain"], ["fol-", "crew"], ["gp-", "gunpoint"]];
   function kindOf(o) {
@@ -126,20 +127,20 @@
   const ROLE_VERBS = {
     // a stranger: your fist, your hand in his pocket, a gun in his face, a
     // threat if you outrank him, his trade if he has one, a place in your crew
-    civ:      ["fight", "rob", "gunpoint", "pickpocket", "threaten", "talk", "service", "recruit", "gang", "restrain", "politics", "pass"],
+    civ:      ["fight", "rob", "gunpoint", "pickpocket", "threaten", "talk", "service", "recruit", "gang", "restrain", "politics", "pass", "loot"],
     // a set's soldier: the same, plus the road into his crew (and his corner's product)
-    gang:     ["fight", "rob", "gunpoint", "pickpocket", "threaten", "talk", "service", "gang", "recruit", "restrain", "pass"],
+    gang:     ["fight", "rob", "gunpoint", "pickpocket", "threaten", "talk", "service", "gang", "recruit", "restrain", "pass", "loot"],
     // your own people take orders; nobody mugs his own man from a menu
-    crew:     ["crew", "talk", "restrain"],
+    crew:     ["crew", "talk", "restrain", "loot"],
     // the law: give up, bluff, pay, or swing on him
-    cop:      ["law", "bribe", "fight", "restrain"],
+    cop:      ["law", "bribe", "fight", "restrain", "loot"],
     // a guard guards something: he lets you through for money, he looks away,
     // you take his card, or you go through him
-    security: ["bribe", "keycard", "pass", "fight", "gunpoint", "restrain", "talk"],
+    security: ["bribe", "keycard", "pass", "fight", "gunpoint", "restrain", "talk", "loot"],
     // a keeper: buy his stock, sell to the pawnbroker, rob the register
-    vendor:   ["buy", "sell", "rob", "racket", "job", "fight", "restrain"],
+    vendor:   ["buy", "sell", "rob", "racket", "job", "fight", "restrain", "loot"],
     // a man with a seat: politics, money, pressure
-    official: ["politics", "bribe", "threaten", "pass", "fight", "gunpoint", "restrain"],
+    official: ["politics", "bribe", "threaten", "pass", "fight", "gunpoint", "restrain", "loot"],
   };
   const SETS = {};
   for (const r in ROLE_VERBS) { SETS[r] = Object.create(null); ROLE_VERBS[r].forEach(function (k) { SETS[r][k] = 1; }); }
@@ -237,7 +238,7 @@
     return !!(occ && P && P._occupyPass && P._occupyPass[occ.id]);
   }
   function bribeDeal(p, ctx) {
-    if (!p || p.dead || p.restraint || p.hostage || p._bribeBurned) return null;
+    if (!p || p.dead || p.restraint || p.hostage || p._bribeBurned || (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p))) return null;
     const stars = (ctx ? ctx.wanted : g.wanted) | 0;
     const role = roleOf(p);
     if (role === "cop") {

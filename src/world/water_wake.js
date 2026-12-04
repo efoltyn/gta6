@@ -268,7 +268,6 @@
   // direction (the same volume of water, at the grain real spray has).
   // Ballistic; dies under the live surface.
   function spawnDrop(x, y, z, vx, vy, vz, size, growPerSec, ttl, alpha) {
-    if (sharkNoSpray()) return false;
     if (!pos) return false;
     const cap = budget();
     if (count >= cap) return false;
@@ -293,7 +292,6 @@
   // flies on the same ballistic law as a drop (with the drag a loose mass of
   // spray has), swells as it goes, and falls back into the sea.
   function spawnPuff(x, y, z, vx, vy, vz, size, ttl, alpha) {
-    if (sharkNoSpray()) return false;
     if (!pos || count >= budget()) return false;
     if (!visPass(x, z)) return false;
     put(x, y, z, vx, vy, vz, size, size * 0.35, ttl, alpha, KIND_PUFF, surfY(x, z) - size * 0.3);
@@ -302,7 +300,6 @@
 
   // MIST: a large, very faint soft puff that drifts and fades.
   function spawnMist(x, y, z, vx, vy, vz, size, ttl, alpha) {
-    if (sharkNoSpray()) return false;
     if (!pos || count >= budget()) return false;
     if (!visPass(x, z)) return false;
     put(x, y, z, vx, vy, vz, size, size * 0.6, ttl, alpha, KIND_MIST, -1e9);
@@ -502,7 +499,7 @@
   //   ttl    seconds; it rises through ~a third of it and falls back
   //   alpha  peak opacity
   CBZ.waterCrown = function (o) {
-    if (!o || !fxOn() || sharkNoSpray()) return false;
+    if (!o || !fxOn()) return false;
     buildCrown();
     if (!crownPos) return false;
     // a sheet you are standing inside is not drawn (it would fill the lens);

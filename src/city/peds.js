@@ -3815,7 +3815,7 @@
       CBZ.vitals.tase(ped, 6, { dirX: ped.pos.x - fromX, dirZ: ped.pos.z - fromZ, power: 0.6 });
       ped.ko = Math.max(ped.ko || 0, 6.5);
     } else {
-      ped.ko = Math.max(ped.ko || 0, 8);
+      ped.ko = Math.max(ped.ko || 0, 12);
       // a plane-seated body's group is PARENT-LOCAL — the knockdown lie-flat
       // writes world coords onto it and teleports the rig (see cityKillPed's
       // seated gate); a tased passenger just slumps unconscious where they sit.
@@ -3971,7 +3971,7 @@
       if (!dir && imp && imp.fromX != null) dir = { x: ped.pos.x - imp.fromX, z: ped.pos.z - imp.fromZ };
       const cLow = ("" + (cause || "")).toLowerCase();
       const isBoom = cLow === "explosion";
-      const isHead = !isBoom && (!!(imp && imp.headshot) || cLow === "headshot");
+      const isHead = !isBoom && (!!(imp && (imp.headshot || imp.head)) || cLow === "headshot");
       const isBlade = cLow === "stabbed" || cLow === "executed" || (imp && imp.melee === "blade");
       const isBlunt = cLow === "beaten" || cLow.indexOf("beaten to") === 0 || cLow === "finished off";
       const isBled = cLow === "bled out";
@@ -4127,46 +4127,99 @@
     if (att && att !== CBZ.city.playerActor && CBZ.cityNpcFriendDeath) CBZ.cityNpcFriendDeath(ped, att);
   };
 
+  // Canonical knockout / incapacitated check for Gang City (shared by KO loot,
+  // interact verbs, roles, and outfits).
+  function isKnockedOut(p) {
+    if (!p || p.dead) return false;
+    if ((p.ko || 0) > 0) return true;
+    if (CBZ.vitals && CBZ.vitals.cuffable) {
+      try { if (CBZ.vitals.cuffable(p)) return true; } catch (e) {}
+    }
+    return false;
+  }
+  CBZ.cityIsKnockedOut = isKnockedOut;
+
   // bodies carry a real haul — cash plus whatever they were holding. The big one:
-  // a dead ped's CARRIED VALUABLES (their watch/ring/chain — assigned by who they
-  // are in makePed) drop to the corpse, so killing the right rich person and looting
-  // them is occasionally a life-changing fortune (a Patek / a 7-figure ring).
-  function rollDeadLoot(ped) {
+  // a downed/dead ped's CARRIED VALUABLES (their watch/ring/chain — assigned by who they
+  // are in makePed) drop into their loot table, so knocking out OR killing the right rich
+  // person and looting them pays the exact same haul (and never double-pays if killed later).
+  function rollBodyLoot(ped) {
+    if (!ped) return null;
+    if (ped._koLooted) {
+      ped.deadLoot = { cash: 0, items: [], looted: true };
+      return ped.deadLoot;
+    }
+    if (ped.deadLoot) return ped.deadLoot;
     const econ = CBZ.cityEcon;
-    let cash = (ped.cash || 0) + (econ ? econ.rollCash(ped.wealth) : 20) + (ped.gang ? 60 + ((rng() * 240) | 0) : 0);
+    const isCop = ped.kind === "cop" || !!ped.isCop;
+    let cash = (ped.cash || 0) + (econ ? econ.rollCash(isCop ? 0.45 : ped.wealth) : 20) + (ped.gang ? 60 + ((rng() * 240) | 0) : 0);
     const items = [];
     if (ped.loot) items.push(ped.loot);
     // fold in everything they were carrying — these are the jackpots.
     if (ped.valuables && ped.valuables.length) for (const v of ped.valuables) if (v) items.push(v);
     if (econ) {
-      if (rng() < 0.6) items.push(econ.randomLoot(ped.wealth > 0.6 || ped.gang));
-      if (ped.gang) { items.push(rng() < 0.5 ? "Coke" : "Weed"); if (rng() < 0.4) items.push("Ammo Box"); }
-      if (rng() < 0.3) items.push(["Phone", "Wallet", "Cash Stack", "Sunglasses"][(rng() * 4) | 0]);
+      if (isCop) {
+        if (rng() < 0.55) items.push("Ammo Box");
+        if (rng() < 0.35) items.push(rng() < 0.5 ? "Phone" : "Wallet");
+      } else {
+        if (rng() < 0.6) items.push(econ.randomLoot(ped.wealth > 0.6 || ped.gang));
+        if (ped.gang) { items.push(rng() < 0.5 ? "Coke" : "Weed"); if (rng() < 0.4) items.push("Ammo Box"); }
+        if (rng() < 0.3) items.push(["Phone", "Wallet", "Cash Stack", "Sunglasses"][(rng() * 4) | 0]);
+      }
     }
     ped.deadLoot = { cash: Math.round(cash), items, looted: false };
-    _corpseAdd(ped);          // the ONE place a body becomes lootable
+    return ped.deadLoot;
+  }
+  function rollDeadLoot(ped) {
+    const dl = rollBodyLoot(ped);
+    if (dl && !dl.looted) _corpseAdd(ped);   // the ONE place a body becomes auto-lootable
   }
 
-  // loot a corpse (interact.js [I] near a body): take the whole haul
+  // loot a dead OR knocked-out body (interact.js [I] Loot or walk-over corpse): take the whole haul
   CBZ.cityLootCorpse = function (ped) {
-    if (!ped || !ped.dead || !ped.deadLoot || ped.deadLoot.looted) return null;
+    const down = isKnockedOut(ped);
+    if (!ped || (!ped.dead && !down)) return null;
+    if (!ped.deadLoot) rollBodyLoot(ped);
+    if (!ped.deadLoot || ped.deadLoot.looted) return null;
     const dl = ped.deadLoot; dl.looted = true;
+    ped._koLooted = true;
+    ped.robbed = true;
+    ped.cash = 0;
+    ped.loot = null;
+    if (ped.valuables) ped.valuables.length = 0;
     _corpseDrop(ped);         // auto-loot re-asks for the nearest body in the same
                               // frame until it runs dry; drop it here and that loop
                               // shrinks its own search instead of re-walking the crowd
     const econ = CBZ.cityEcon;
     if (dl.cash > 0 && CBZ.city) CBZ.city.addCash(dl.cash);
     // E4 CIRCULATION: same debit as a live robbery (see cityRobPed) — a
-    // looted corpse's cash leaves its district+class cohort wallet too.
+    // looted body's cash leaves its district+class cohort wallet too.
     if (dl.cash > 0 && CBZ.npcEcon && CBZ.npcEcon.debit && econ && econ.districtAt && ped.pos) {
       CBZ.npcEcon.debit(econ.districtAt(ped.pos.x, ped.pos.z), CBZ.npcEcon.classFor(ped.wealth), dl.cash);
     }
     const got = [];
     for (const it of dl.items) { if (it && econ) { econ.add(it, 1); got.push(it); } }
+    // Disarm a knocked-out armed person when looting them: drop their weapon right beside them
+    if (!ped.dead && ped.armed && ped.weapon) {
+      const weap = ped.weapon;
+      dropWeapon(ped.pos.x, ped.pos.z, weap, ped.ammo || 24, { y: ped.pos.y, body: ped });
+      ped.armed = false; ped.weapon = null; ped.ammo = 0;
+      if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} }
+      got.push(weap);
+    }
+    // Expose worn armor kit on a knocked-out armored cop/SWAT so armor.js wrap can strip it too
+    if (!ped.dead && ped._armorKit && ped._armorKit.length && !ped._armorLoot && !ped._armorTaken) {
+      ped._armorLoot = ped._armorKit.slice();
+    }
+    // Lift any carried keys/keycards off the body
+    if (ped._keys && ped._keys.length && CBZ.cityKeys && CBZ.cityKeys.lift) {
+      try { CBZ.cityKeys.lift(ped, ped.dead ? "corpse" : "gunpoint"); } catch (e) {}
+    }
     if (CBZ.sfx) CBZ.sfx("loot");
-    CBZ.city && CBZ.city.note("Looted body: $" + dl.cash + (got.length ? " + " + got.join(", ") : ""), 2);
+    CBZ.city && CBZ.city.note((ped.dead ? "Looted body: $" : "Looted: $") + dl.cash + (got.length ? " + " + got.join(", ") : ""), 2);
     return dl;
   };
+  CBZ.cityLootBody = CBZ.cityLootCorpse;
   // Nearest LOOTABLE body. The auto-loot scanner (interact.js) asks every frame
   // and re-asks once per body in a pile, so this used to be the single most
   // re-walked list in the game. PED_SCAN_GRID answers it from the corpse list —

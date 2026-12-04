@@ -2579,7 +2579,8 @@
   // ============================================================
   let _pendingSwap = null, _heldMenu = false, _copDressT = 0;
   CBZ.cityOutfitSwapWithCorpse = function (body) {
-    if (!body || !body.dead || body._clothesTaken) return false;
+    const down = !!(body && (body.dead || (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(body))));
+    if (!body || !down || body._clothesTaken) return false;
     if (_pendingSwap || (g.cityOutfitChanging || 0) > 0) return false;
     if (CBZ.player && (CBZ.player.dead || CBZ.player.driving)) return false;
     const theirs = CBZ.cityOutfitOf(body);

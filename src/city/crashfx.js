@@ -520,18 +520,22 @@
   // Fatal impact splats route directly through unified CBZ.gore (no fake flat
   // y=0.05 MeshBasicMaterial sticker pool).
   CBZ.cityImpactSplat = function (x, y, z, opts) {
-    opts = opts || {};
+    const scale = typeof opts === "number" && isFinite(opts) ? Math.max(0.5, Math.min(2.5, opts)) : 1;
+    opts = (opts && typeof opts === "object") ? opts : {};
     const player = !!opts.player;
-    const speed = opts.speed || 18;
-    const power = Math.min(2.4, Math.max(1, speed / 16));
+    const speed = opts.speed || (18 * scale);
+    const power = Math.min(2.4, Math.max(0.8, speed / 16));
     if (CBZ.gore) {
       try {
         CBZ.gore(x, y != null ? y : 0.6, z, {
-          dir: opts.dir || null, amount: player ? 1.5 : 1.25,
+          dir: opts.dir || null, amount: player ? 1.5 : (1.2 * scale),
           player: player, actor: opts.actor || (player && CBZ.city ? CBZ.city.playerActor : null),
           cause: "fall", fall: true, explosion: false,
         });
       } catch (e) {}
+    }
+    if (CBZ.gorePour) {
+      try { CBZ.gorePour(x, y, z, Math.round(145 * power)); } catch (e) {}
     }
     if (CBZ.sfx) CBZ.sfx("ko");
     if (CBZ.shake) CBZ.shake(Math.min(2.0, 0.9 + power * 0.4));

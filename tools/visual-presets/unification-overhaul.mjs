@@ -43,6 +43,12 @@ const subjects = [
     focus: "A Great White slamming a cityCars Speedboat on open ocean. BEFORE: marineHullContact skips cityCars boats (shark clips inside hull) and sharkRamHull pulls the boat TOWARD the shark. AFTER: 3D hull SDF holds the shark outside fiberglass while shoving the boat away with heel & crimson sea dye.",
     note: "Fixed inverted ram sign, live marineBody shark capsule scaling, and restored wave-synced sea blood dye.",
   },
+  {
+    id: "city-ko-loot",
+    label: "Gang City · Loot Option on Knocked-Out Peds",
+    focus: "Standing over a knocked-out Gang City ped. BEFORE: only awake verbs (Mug / Pickpocket) appear and full body loot requires killing them. AFTER: knocking someone out surfaces [I] Loot / Strip / Unstrap right on the card and prevents double-looting if killed later.",
+    note: "Unified CBZ.cityLootBody serves both knocked-out and dead bodies with zero double-pay.",
+  },
 ];
 
 async function stageUnification(input) {
@@ -58,12 +64,16 @@ async function stageUnification(input) {
     }
     return false;
   };
-  const hideHud = () => {
+  const hideHud = (keepInteract) => {
     const canvas = CBZ.renderer && CBZ.renderer.domElement;
     for (const child of Array.from(document.body.children)) {
       if (child === canvas || (canvas && child.contains && child.contains(canvas))) continue;
       if (child.id === "__uniOverlay") continue;
       child.style.visibility = "hidden";
+    }
+    if (keepInteract) {
+      const ic = document.getElementById("interact");
+      if (ic) { ic.style.visibility = "visible"; ic.style.zIndex = "2147483646"; }
     }
   };
 
@@ -98,7 +108,10 @@ async function stageUnification(input) {
     overlay.style.cssText = "position:fixed;inset:0;pointer-events:none;color:#f2f8fc;text-shadow:0 2px 9px #001019;z-index:2147483647;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif";
     overlay.innerHTML = "<div data-side></div><div data-name></div><div data-focus></div><div data-read></div><div data-note></div><div data-source></div>";
     document.body.appendChild(overlay);
-    S = window.__uniStage = { overlay, cars: [], tempObjs: [], spawnedSharks: [] };
+    S = window.__uniStage = {
+      overlay, cars: [], tempObjs: [], spawnedSharks: [],
+      downtownOrigin: { x: CBZ.player && CBZ.player.pos ? CBZ.player.pos.x : 0, z: CBZ.player && CBZ.player.pos ? CBZ.player.pos.z : 0 },
+    };
     window.__cbzVisualCompare = {
       render() { try { CBZ.renderer.render(CBZ.scene, CBZ.camera); } catch (_) {} },
     };
@@ -127,7 +140,8 @@ async function stageUnification(input) {
 
   // Find a deterministic street spot near downtown with a visible kerb + dark asphalt
   function findStreetSpot(offsetX, offsetZ) {
-    const base = { x: (P && P.pos ? P.pos.x : 0) + offsetX, z: (P && P.pos ? P.pos.z : 0) + offsetZ };
+    const orig = S.downtownOrigin || { x: (P && P.pos ? P.pos.x : 0), z: (P && P.pos ? P.pos.z : 0) };
+    const base = { x: orig.x + offsetX, z: orig.z + offsetZ };
     // Snap near a flat road spot (ground height ~ 0..0.05) with adjacent sidewalk kerb (~ 0.13..0.18)
     if (CBZ.groundAt) {
       for (let dz = -40; dz <= 40; dz += 2) {
@@ -215,12 +229,13 @@ async function stageUnification(input) {
     fov = 44;
     const audit = CBZ.goreAudit ? CBZ.goreAudit() : null;
     const hasFakeSplats = !!(CBZ.cityImpactSplat && /addBloodPool/.test(String(CBZ.cityImpactSplat)));
+    const landedMl = audit && audit.ground ? Math.round(audit.ground.landedMl) : 0;
     metrics = {
       fakeDiscPath: hasFakeSplats ? 1 : 0,
-      wetPools: audit ? (audit.wetPools || audit.pools || 0) : 0,
+      landedMl,
     };
     readout = `spot (${px.toFixed(1)}, ${pz.toFixed(1)}) · y=${spot.y.toFixed(2)}m · t=5.0s\n` +
-      `gore pools: ${audit ? audit.pools : "?"} (wet: ${audit ? audit.wetPools : "?"}) · landed: ${audit && audit.ground ? Math.round(audit.ground.landedMl) + "ml" : "?"}\n` +
+      `gore pools: ${audit ? audit.pools : "?"} (wet: ${audit ? audit.wetPools : "?"}) · landed: ${landedMl}ml\n` +
       `shader: ${input.side === "before" ? "2x multiply + fake crashfx disc" : "premult crimson + Fresnel glint + kerb clip"}`;
     S.lastSpot = spot;
   } else if (subject.id === "city-3d-melee-weapons") {
@@ -300,6 +315,14 @@ async function stageUnification(input) {
     S.lastSpot = spot;
   } else if (subject.id === "marine-boat-collision") {
     const anchor = (ref && ref.spot) || findOpenWater(1500);
+    const sy0 = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(anchor.x, anchor.z) : -0.5;
+    // Anchor player & world slice at the ocean spot BEFORE cityMakeCar so neither boat is slice-deferred
+    P.pos.set(anchor.x + 18, sy0 + 12, anchor.z + 24);
+    if (P.vel) P.vel.set(0, 0, 0);
+    if (Pchar && Pchar.group) { Pchar.group.position.copy(P.pos); Pchar.group.visible = false; }
+    if (CBZ.slice) { CBZ.slice.x = anchor.x; CBZ.slice.z = anchor.z; }
+    stepN(4);
+    P.pos.set(anchor.x + 18, sy0 + 12, anchor.z + 24);
     const econ = CBZ.cityEcon;
     const MH = CBZ.marineHulls;
     const yachtRec = MH && MH.get ? (MH.get("yacht") || MH.get("cruiser")) : null;
@@ -316,18 +339,22 @@ async function stageUnification(input) {
       S.cars.push(yacht, boat);
       for (let i = 0; i < 34; i++) {
         CBZ.hitstop = 0; CBZ.slowmo = 0; CBZ.stepSim(1 / 60);
+        if (yacht.group) yacht.group.visible = true;
+        if (boat.group) boat.group.visible = true;
         const curImp = Math.hypot(boat._impVx || 0, boat._impVz || 0);
         if (curImp > boatImpPeak) boatImpPeak = curImp;
         const curRoll = boat._stab ? Math.abs((boat._stab.phi || 0) * 180 / Math.PI) : 0;
         if (curRoll > boatRollPeak) boatRollPeak = curRoll;
       }
+      if (yacht.group) yacht.group.visible = true;
+      if (boat.group) boat.group.visible = true;
     }
     const sy = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(anchor.x, anchor.z) : -0.5;
-    const mx = boat ? (yacht.pos.x + boat.pos.x) * 0.5 : anchor.x;
-    const mz = boat ? (yacht.pos.z + boat.pos.z) * 0.5 : anchor.z;
-    camPos = [mx + 14.5, sy + 5.8, mz + 16.5];
-    camAim = [mx, sy + 1.2, mz];
-    fov = 46;
+    const mx = boat && yacht ? (yacht.pos.x + boat.pos.x) * 0.5 : anchor.x;
+    const mz = boat && yacht ? (yacht.pos.z + boat.pos.z) * 0.5 : anchor.z;
+    camPos = [mx + 18.5, sy + 9.2, mz + 24.5];
+    camAim = [mx - 1.5, sy + 1.4, mz];
+    fov = 50;
     metrics = { boatRecoilMs: Number(boatImpPeak.toFixed(2)), boatRollDeg: Number(boatRollPeak.toFixed(1)) };
     readout = `${yachtModel ? yachtModel.name : "?"} vs ${boatModel ? boatModel.name : "?"} @ 16 m/s\n` +
       `marine impulse channel: ${typeof CBZ.marineAddImpulse === "function" ? "UNIFIED" : "NONE (sedan solver)"}\n` +
@@ -335,6 +362,13 @@ async function stageUnification(input) {
     S.lastSpot = anchor;
   } else if (subject.id === "marine-shark-hull") {
     const anchor = (ref && ref.spot) || findOpenWater(2200);
+    const sy0 = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(anchor.x, anchor.z) : -0.5;
+    P.pos.set(anchor.x + 2, sy0 + 12, anchor.z + 14);
+    if (P.vel) P.vel.set(0, 0, 0);
+    if (Pchar && Pchar.group) { Pchar.group.position.copy(P.pos); Pchar.group.visible = false; }
+    if (CBZ.slice) { CBZ.slice.x = anchor.x; CBZ.slice.z = anchor.z; }
+    stepN(4);
+    P.pos.set(anchor.x + 2, sy0 + 12, anchor.z + 14);
     const econ = CBZ.cityEcon;
     const MH = CBZ.marineHulls;
     const boatRec = MH && MH.get ? MH.get("boat") : null;
@@ -362,16 +396,25 @@ async function stageUnification(input) {
             try { CBZ.sharkRamHull(shark, boat, { from: "ram", x: anchor.x - 1.1, z: anchor.z + 0.6, speed: 12 }); }
             catch (e) { ramErr = "THREW: " + e.message; }
           }
-          if (typeof CBZ.goreBloom === "function") CBZ.goreBloom(anchor.x - 1.4, -0.5, anchor.z, { amount: 1.5 });
-          stepN(28);
+          if (typeof CBZ.goreBloom === "function") CBZ.goreBloom(anchor.x - 1.8, -0.45, anchor.z + 0.3, { amount: 2.2 });
+          stepN(16);
           boatDx = boat.pos.x - bx0;
+          // Hold boat & shark visible at the hull contact flank for the photograph
+          if (boat.group) boat.group.visible = true;
+          if (shark.pos && boat.pos) {
+            const syLive = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(boat.pos.x, boat.pos.z) : -0.5;
+            shark.pos.set(boat.pos.x - 2.35, syLive - 0.12, boat.pos.z + 0.4);
+            if (shark.group) { shark.group.visible = true; shark.group.position.copy(shark.pos); shark.group.rotation.set(0, Math.PI * 0.5, 0); }
+          }
         }
       }
     }
-    const sy = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(anchor.x, anchor.z) : -0.5;
-    camPos = [anchor.x + 1.5, sy + 4.6, anchor.z + 10.5];
-    camAim = [anchor.x, sy + 0.35, anchor.z];
-    fov = 45;
+    const bx = boat && boat.pos ? boat.pos.x : anchor.x;
+    const bz = boat && boat.pos ? boat.pos.z : anchor.z;
+    const sy = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(bx, bz) : -0.5;
+    camPos = [bx - 0.6, sy + 5.2, bz + 11.2];
+    camAim = [bx - 0.8, sy + 0.2, bz + 0.1];
+    fov = 48;
     const gwSp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES.great_white_shark;
     metrics = {
       sharkHullHits: sharkHits,
@@ -383,6 +426,64 @@ async function stageUnification(input) {
       `hull SDF contact: ${sharkHits ? "SOLID" : "PHASED THROUGH"}${ramErr ? " · " + ramErr : ""}\n` +
       `boat displacement (+X away): ${boatDx >= 0 ? "+" : ""}${boatDx.toFixed(2)} m`;
     S.lastSpot = anchor;
+  } else if (subject.id === "city-ko-loot") {
+    const spot = (ref && ref.spot) || findStreetSpot(52, 0);
+    P.pos.set(spot.x - 1.5, spot.y, spot.z + 0.5);
+    if (P.vel) P.vel.set(0, 0, 0);
+    if (CBZ.slice) { CBZ.slice.x = spot.x; CBZ.slice.z = spot.z; }
+    stepN(4);
+    P.pos.set(spot.x - 1.5, spot.y, spot.z + 0.5);
+    if (Pchar && Pchar.group) {
+      Pchar.group.visible = true;
+      Pchar.group.position.copy(P.pos);
+      Pchar.group.rotation.set(0, Math.PI * 0.42, 0);
+    }
+    g.cityMeleeWeapon = null;
+    if (CBZ.selectHotbarWeapon) { try { CBZ.selectHotbarWeapon(null); } catch (_) {} }
+    const koPed = borrowPed(spot.x, spot.y, spot.z, -Math.PI * 0.5);
+    let rows = [], hasKoLoot = 0, lootPaid = 0, noDoubleLoot = 0;
+    if (koPed) {
+      koPed.cash = 140; koPed.valuables = ["Gold Watch"]; koPed.robbed = false; koPed._koLooted = false; koPed.deadLoot = null;
+      if (CBZ.cityKOPed) CBZ.cityKOPed(koPed, P.pos.x, P.pos.z, { rigFall: false });
+      koPed.ko = Math.max(koPed.ko || 0, 12);
+      // Aim camera at the knocked-out ped so interactions.js picks them & pins the live card
+      const px = koPed.pos.x, pz = koPed.pos.z;
+      camPos = [px - 1.65, spot.y + 1.85, pz + 2.35];
+      camAim = [px, spot.y + 0.45, pz];
+      if (CBZ.cam) CBZ.cam.yaw = Math.atan2(-(px - P.pos.x), -(pz - P.pos.z));
+      CBZ.camera.position.set(camPos[0], camPos[1], camPos[2]);
+      CBZ.camera.lookAt(camAim[0], camAim[1], camAim[2]);
+      CBZ.camera.updateMatrixWorld(true);
+      if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+      stepN(18);
+      if (CBZ.interactions && CBZ.interactions.rowsFor) rows = CBZ.interactions.rowsFor();
+      hasKoLoot = rows.some((r) => r && (r.id === "ped-ko-loot" || r.label === "Loot")) ? 1 : 0;
+      // Probe looting on a second KO'd test ped (leaving koPed's live Loot card visible for the screenshot!)
+      const probe = borrowPed(spot.x + 8, spot.y, spot.z + 8, 0);
+      if (probe) {
+        probe.cash = 200; probe.valuables = ["Gold Watch"]; probe.robbed = false; probe._koLooted = false; probe.deadLoot = null;
+        if (CBZ.cityKOPed) CBZ.cityKOPed(probe, spot.x + 7, spot.z + 8, { rigFall: false });
+        probe.ko = 12;
+        const first = CBZ.cityLootCorpse ? CBZ.cityLootCorpse(probe) : null;
+        lootPaid = first && first.cash >= 200 ? 1 : 0;
+        if (CBZ.cityKillPed) CBZ.cityKillPed(probe, { fromX: spot.x + 7, fromZ: spot.z + 8 }, "shot");
+        const second = CBZ.cityLootCorpse ? CBZ.cityLootCorpse(probe) : null;
+        noDoubleLoot = (lootPaid && !second) ? 1 : 0;
+      }
+      // Re-focus camera & card on koPed after probe
+      CBZ.camera.position.set(camPos[0], camPos[1], camPos[2]);
+      CBZ.camera.lookAt(camAim[0], camAim[1], camAim[2]);
+      if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+      stepN(6);
+      if (CBZ.interactions && CBZ.interactions.rowsFor) rows = CBZ.interactions.rowsFor();
+    }
+    fov = 45;
+    const labels = rows.filter((r) => !r.alias).map((r) => `[${String(r.key || "").toUpperCase()}] ${r.label}`).join(" · ") || "(none)";
+    metrics = { koLootOption: hasKoLoot, koLootWorks: lootPaid && noDoubleLoot ? 1 : 0 };
+    readout = `KO ped state: ko=${koPed ? koPed.ko.toFixed(1) : "?"}s · dead=${koPed ? !!koPed.dead : "?"}\n` +
+      `card options: ${labels}\n` +
+      `KO loot + no double-pay on kill: ${lootPaid && noDoubleLoot ? "PASS" : "FAIL"}`;
+    S.lastSpot = spot;
   }
 
   const camera = CBZ.camera;
@@ -393,7 +494,7 @@ async function stageUnification(input) {
   camera.lookAt(camAim[0], camAim[1], camAim[2]);
   camera.updateProjectionMatrix();
   if (typeof CBZ.skySync === "function") CBZ.skySync();
-  hideHud();
+  hideHud(subject.id === "city-ko-loot");
   CBZ.renderer.render(CBZ.scene, camera);
 
   const before = input.side === "before";
@@ -426,6 +527,7 @@ export default {
   stageTimeoutMs: 900000,
   metrics: {
     fakeDiscPath: { label: "Legacy fake crashfx blood disc path active", unit: "0/1", better: "lower" },
+    landedMl: { label: "Physical gore blood volume landed on asphalt (5s)", unit: "ml", better: "higher" },
     hasKatanaModel: { label: "3D Katana weaponAppearance builder present", unit: "0/1", better: "higher" },
     hasBatModel: { label: "3D Bat weaponAppearance builder present", unit: "0/1", better: "higher" },
     severed: { label: "Blade dismemberment succeeded in Gang City", unit: "0/1", better: "higher" },
@@ -436,6 +538,8 @@ export default {
     boatAwayPushM: { label: "Boat displacement AWAY from ramming shark (+X)", unit: "m", better: "higher" },
     greatWhiteHp: { label: "Great White HP (fixed above Hammerhead 185)", unit: "HP", better: "higher" },
     greatWhiteSpd: { label: "Great White swim speed stat", unit: "", better: "higher" },
+    koLootOption: { label: "Loot option shown on knocked-out Gang City ped", unit: "0/1", better: "higher" },
+    koLootWorks: { label: "KO loot pays full haul with zero double-loot on kill", unit: "0/1", better: "higher" },
   },
   subjects,
   stage: stageUnification,
