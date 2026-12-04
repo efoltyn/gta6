@@ -2418,6 +2418,17 @@
   };
   // the man who knows the combination, with his hands up beside it
   function safeInsider(sf) {
+    // a store's safe: its own keeper, hands up beside it (city/keepers.js
+    // walks him there when you tell him to open it)
+    if (sf.keeper) {
+      const p = sf.keeper();
+      // (only once he has been walked to it: hands up at his post beside it
+      // is not "open the safe", that is the keeper's own step)
+      if (p && !p.dead && p.pos && p._keepBusy) {
+        const dx = p.pos.x - sf.x, dz = p.pos.z - sf.z;
+        if (dx * dx + dz * dz < 2.6 * 2.6 && Math.abs(p.pos.y - sf.y) < 2.6) return p;
+      }
+    }
     if (!sf.venue) return null;
     const L = staffBodies();
     for (let i = 0; i < L.length; i++) {
@@ -2519,6 +2530,100 @@
     });
   }
   wireSafeFixtures();
+
+  /* ---- THE STORE'S SAFE ------------------------------------------------------
+     Owner (2026-12-03): "adding cash registers, and small safes to some of
+     them ... getting them to open safe is another step, or ... c4 or
+     explosives working on safes". A corner store's drop safe was a number on
+     the ledger and a "Crack $N" row at an unwatched counter: no safe stood
+     anywhere. Now the stores that keep one (city/buildings.js: behind the
+     counter against the back wall; world/fuel_station.js: in the clerk's
+     corner) stand a real floor safe there, THE safe above: a charge opens it
+     (the breach target and the blast coupling), or the keeper does it for you
+     with a gun on him (city/keepers.js "Open the safe"), and what is in it is
+     the store's own drop-safe balance on the one ledger (CBZ.cityTill point
+     "safe"), paid out as cash on the floor.
+     A city has dozens of these, so a safe is BUILT only while you are near
+     its store (a site is plain data until then) and taken down when you
+     leave; an open door is remembered for the pace day the owner takes to
+     shut it again.
+       CBZ.cityStoreSafeSite(lot, { parent, lx, ly, lz, yaw, grade? }) -> site
+     ========================================================================= */
+  const STORE_SITES = [];
+  const SITE_IN = 55, SITE_OUT = 95;
+  CBZ.cityStoreSafeSite = function (lot, site) {
+    if (!lot || !site || !site.parent) return null;
+    if (lot._safeSite && lot._safeSite.parent === site.parent) return lot._safeSite;
+    site.lot = lot; site.sf = null; site.wasOpen = false; site.openT = 0; site.wx = null; site.wz = null;
+    lot._safeSite = site;
+    STORE_SITES.push(site);
+    return site;
+  };
+  CBZ.cityStoreSafeSites = function () { return STORE_SITES.slice(); };
+  function attached(o) { while (o) { if (o === CBZ.scene) return true; o = o.parent; } return false; }
+  function buildStoreSafe(st) {
+    const P = st.parent, lot = st.lot, TL = CBZ.cityTill;
+    P.updateWorldMatrix(true, false);
+    const V = new THREE.Vector3();
+    const toW = function (lx, lz) { V.set(lx, st.ly, lz).applyMatrix4(P.matrixWorld); return { x: V.x, z: V.z }; };
+    V.set(st.lx, st.ly, st.lz).applyMatrix4(P.matrixWorld);
+    const wy = V.y;
+    const nm = ((lot.building && lot.building.name) || "Store") + " safe";
+    let sf = null;
+    try {
+      sf = CBZ.citySafe({ parent: P, lx: st.lx, ly: st.ly, lz: st.lz, yaw: st.yaw || 0, toWorld: toW, gy: wy - st.ly, floorY: wy,
+        grade: st.grade || "floor", of: 0, refillDays: 3, name: nm, venue: null,
+        id: "storesafe:" + Math.round(lot.cx || 0) + "," + Math.round(lot.cz || 0) });
+    } catch (e) { console.error("[store safe]", e); sf = null; }
+    if (!sf) return null;
+    sf.lot = lot;
+    sf.keeper = function () { return (lot.building && lot.building.vendor) || null; };
+    // the safe IS the store's drop-safe balance (the gun shop's rule)
+    if (TL && TL.declare && TL.holds && TL.take && TL.points && TL.points(lot).indexOf("safe") >= 0) {
+      TL.declare(sf, { name: nm, kind: "safe", point: "safe",
+        amount: function () { return TL.holds(lot, { point: "safe" }).amount || 0; },
+        drain: function (n) { TL.take(lot, { point: "safe", max: n, by: "player", rob: true }); } });
+    }
+    if (st.wasOpen && paceNow() - st.openT < 1) {
+      sf.open = true; sf.openT = st.openT; sf.hp = 0; sf.swing = SSWING; sf.opening = 0;
+      if (sf.pivot) sf.pivot.rotation.y = -SSWING;
+      for (let i = 0; i < sf.bricks.length; i++) if (sf.bricks[i]) sf.bricks[i].visible = false;
+    }
+    lot._realSafe = sf;
+    return sf;
+  }
+  let _siteClock = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(47.6, function (dt) {
+    if (!STORE_SITES.length || !g || g.mode !== "city") return;
+    _siteClock -= dt || 0;
+    if (_siteClock > 0) return;
+    _siteClock = 0.5;
+    const Pl = CBZ.player;
+    if (!Pl || !Pl.pos) return;
+    for (let i = STORE_SITES.length - 1; i >= 0; i--) {
+      const st = STORE_SITES[i];
+      if (!attached(st.parent) || (st.lot && st.lot.demolished)) {
+        if (st.sf) CBZ.citySafeDrop(st.sf);
+        if (st.lot && st.lot._realSafe === st.sf) st.lot._realSafe = null;
+        if (st.lot && st.lot._safeSite === st) st.lot._safeSite = null;
+        st.sf = null; STORE_SITES.splice(i, 1);
+        continue;
+      }
+      if (st.wx == null) {
+        st.parent.updateWorldMatrix(true, false);
+        const V = new THREE.Vector3(st.lx, st.ly, st.lz).applyMatrix4(st.parent.matrixWorld);
+        st.wx = V.x; st.wz = V.z;
+      }
+      const dx = st.wx - Pl.pos.x, dz = st.wz - Pl.pos.z, dd = dx * dx + dz * dz;
+      if (!st.sf && dd < SITE_IN * SITE_IN) st.sf = buildStoreSafe(st);
+      else if (st.sf && dd > SITE_OUT * SITE_OUT) {
+        st.wasOpen = !!st.sf.open; st.openT = st.sf.openT || 0;
+        CBZ.citySafeDrop(st.sf);
+        if (st.lot._realSafe === st.sf) st.lot._realSafe = null;
+        st.sf = null;
+      }
+    }
+  });
 
   /* ---- THE DRESS PASS --------------------------------------------------------
      Order 90, the same landmass slot city/casino.js dresses its floors in, so

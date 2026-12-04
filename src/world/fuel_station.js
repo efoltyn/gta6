@@ -778,17 +778,24 @@
     quad("glow", IX1, (fy + CEIL) / 2, izc, id, CEIL - fy, "nx", C.inWall);
     for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++)
       quad("glow", IX0 + 1.6 + i * (iw - 3.2) / 3, CEIL - 0.01, IZ0 + 1.3 + j * 2.4, 1.2, 0.3, "dn", C.panel);
-    // wall coolers along the back
+    // THE STORE'S FLOOR. In Gang City (opts.realGoods) the coolers, the
+    // gondolas and everything on them are city/storegoods.js's: real catalog
+    // items you can take off the shelf, pay for at this counter or walk out
+    // with (CBZ.storeGoodsStation). The painted cooler and the bare boards
+    // below are only for a caller with no shop floor (the disaster island).
+    // Owner, 2026-12-03: "in gas stations i dont want fake snacks etc sitting
+    // on fake painted shelves".
+    const RG = !!opts.realGoods;
     const KX0 = SX0 + 0.8, KX1 = SX1 - 5.0, kxc = (KX0 + KX1) / 2;
-    bx("glow", kxc, fy + 1.05, IZ1 - 0.4, KX1 - KX0, 2.1, 0.8, C.inDark);
-    quad("sign", kxc, fy + 1.05, IZ1 - 0.805, KX1 - KX0 - 0.2, 1.95, "nz", [1, 1, 1], uvRect(R.cooler));
-    solid(KX0, KX1, IZ1 - 0.8, IZ1, 0, fy + 2.1);
-    // two gondola runs, stocked both faces
+    if (!RG) {
+      bx("glow", kxc, fy + 1.05, IZ1 - 0.4, KX1 - KX0, 2.1, 0.8, C.inDark);
+      quad("sign", kxc, fy + 1.05, IZ1 - 0.805, KX1 - KX0 - 0.2, 1.95, "nz", [1, 1, 1], uvRect(R.cooler));
+      solid(KX0, KX1, IZ1 - 0.8, IZ1, 0, fy + 2.1);
+    }
+    // two gondola runs (bare, for a caller with no shop floor)
     const gz = SZ0 + 2.15, GX0 = SX0 + 0.9, GX1 = SX1 - 4.0, gL = (GX1 - GX0 - 0.9) / 2;
-    [[GX0, GX0 + gL], [GX1 - gL, GX1]].forEach(function (run) {
+    if (!RG) [[GX0, GX0 + gL], [GX1 - gL, GX1]].forEach(function (run) {
       const g0 = run[0], g1 = run[1], gc = (g0 + g1) / 2, gl2 = g1 - g0;
-      // a double-sided gondola: the spine, the base deck, four boards a side
-      // (empty: see the GOODS note in the atlas)
       bx("glow", gc, fy + 0.8, gz, gl2, 1.6, 0.06, C.gondola);
       bx("glow", gc, fy + 0.07, gz, gl2, 0.14, 0.8, C.inDark);
       if (!LITE) for (const sd of [-1, 1]) for (let k = 0; k < 3; k++)
@@ -796,13 +803,22 @@
       bx("glow", gc, fy + 1.6, gz, gl2 + 0.02, 0.03, 0.12, C.inDark);
       solid(g0, g1, gz - 0.4, gz + 0.4, 0, fy + 1.6);
     });
-    // counter, register, back rack
-    bx("glow", SX1 - 2.6, fy + 0.5, SZ0 + 2.1, 0.8, 1.0, 3.0, C.counter);
-    bx("glow", SX1 - 2.6, fy + 1.02, SZ0 + 2.1, 0.9, 0.04, 3.1, C.inWall);
-    bx("glow", SX1 - 2.55, fy + 1.2, SZ0 + 1.4, 0.3, 0.3, 0.35, C.inDark);
-    quad("glow", SX1 - 2.72, fy + 1.3, SZ0 + 1.4, 0.24, 0.16, "nx", [0.35, 0.75, 0.9]);
+    // the counter, and THE REGISTER on it: a POS built like one (the cash
+    // drawer, the stem, the screen turned to the clerk, the receipt printer),
+    // facing the clerk's side (+x). It was a dark cube and a cyan square.
+    const CTX = SX1 - 2.6, CTZ = SZ0 + 2.1, CTOP = fy + 1.04, RZ = SZ0 + 1.4;
+    bx("glow", CTX, fy + 0.5, CTZ, 0.8, 1.0, 3.0, C.counter);
+    bx("glow", CTX, fy + 1.02, CTZ, 0.9, 0.04, 3.1, C.inWall);
+    bx("glow", CTX + 0.02, CTOP + 0.05, RZ, 0.4, 0.1, 0.42, C.inDark);                     // cash drawer
+    bx("glow", CTX + 0.02, CTOP + 0.103, RZ, 0.3, 0.006, 0.36, lin(0x3a3e44, 0.55));       // drawer lid seam
+    bx("glow", CTX + 0.15, CTOP + 0.19, RZ, 0.05, 0.18, 0.05, lin(0x3a3e44, 0.55));       // stem
+    bx("glow", CTX + 0.15, CTOP + 0.38, RZ, 0.035, 0.25, 0.36, lin(0x1d1f22, 0.55));      // screen housing
+    quad("glow", CTX + 0.17, CTOP + 0.38, RZ, 0.31, 0.2, "px", [0.38, 0.58, 0.66]);        // the screen, to the clerk
+    bx("glow", CTX + 0.08, CTOP + 0.065, RZ + 0.34, 0.2, 0.13, 0.15, lin(0x34383e, 0.55));  // receipt printer
+    bx("glow", CTX + 0.0, CTOP + 0.132, RZ + 0.34, 0.06, 0.004, 0.08, lin(0xf4f2ea, 0.62)); // paper curl
+    // the back bar behind the clerk: bare boards (nothing painted on them)
     bx("glow", SX1 - 0.6, fy + 1.3, SZ0 + 2.4, 0.2, 2.2, 3.4, C.inDark);
-    for (let k = 0; k < 4; k++) bx("glow", SX1 - 0.82, fy + 0.85 + k * 0.36, SZ0 + 2.4, 0.26, 0.025, 3.3, C.gondola);   // the back bar's shelves, bare
+    for (let k = 0; k < 4; k++) bx("glow", SX1 - 0.82, fy + 0.85 + k * 0.36, SZ0 + 2.4, 0.26, 0.025, 3.3, C.gondola);
     solid(SX1 - 3.0, SX1 - 2.2, SZ0 + 0.6, SZ0 + 3.6, 0, fy + 1.05);
     solid(SX1 - 0.9, SX1 - 0.5, SZ0 + 0.7, SZ0 + 4.1, 0, fy + 2.4);
 
@@ -979,8 +995,20 @@
       vendor: { x: vW[0], z: vW[1], face: Math.atan2(-cs, sn) },
     };
     list.push(stationRec);
+    // THE SHOP FLOOR, for a caller that stocks it (city/storegoods.js
+    // CBZ.storeGoodsStation) and keeps a safe behind the counter (city/bank.js
+    // CBZ.cityStoreSafe): the room, the counter, the safe's corner, all
+    // station-local (the group's own frame)
+    const shopFloor = {
+      group: group, x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, fy: fy, wall: WALL, gy: oy,
+      counter: { x: CTX, z: CTZ, w: 0.8, d: 3.0 },
+      register: { x: CTX + 0.02, y: CTOP + 0.1, z: RZ },
+      safe: { lx: SX1 - 1.55, lz: IZ1 - 0.36, yaw: Math.PI },
+      toWorld: function (lx, lz) { const w = toW(lx, lz); return { x: w[0], z: w[1] }; },
+    };
+    stationRec.shopFloor = shopFloor;
     return { group: group, footprint: aabbW(-W2, W2, -D2, D2), deckY: oy + deck, toWorld: toW,
-      door: stationRec.door, vendor: stationRec.vendor, stationRec: stationRec };
+      door: stationRec.door, vendor: stationRec.vendor, stationRec: stationRec, shopFloor: shopFloor };
   };
   CBZ.FUEL_STATION_SIZE = { frontage: W2F * 2, depth: D2F * 2 };
   CBZ.FUEL_STATION_MIN = { frontage: 12, depth: 14 };

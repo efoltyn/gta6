@@ -555,7 +555,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -1262,7 +1262,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
@@ -1327,7 +1327,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929"></script>
 <script src="src/city/beach.js?v=plan1122"></script>
-<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f"></script>
+<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=plan1122-ph2"></script>
@@ -1404,7 +1404,7 @@ document.body.appendChild(b);}}catch(e){}})();
      wrapper; loads before towngen.js (which consumes CBZ.settlementsCompose)
      and after worldmap.js (whose cityWorldGeo it wraps). -->
 <script src="src/city/settlements.js?v=pres0929b+bld1122g"></script>
-<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a"></script>
+<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1449,7 +1449,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
 <script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2"></script>
+<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a"></script>
 <script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5"></script>
@@ -1784,7 +1784,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/aircraftimpact.js?v=jetbound1022"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g"></script>
 <script src="src/city/house_metro.js?v=iphone1201"></script>
-<script src="src/city/shops.js?v=nopanel1122"></script>
+<script src="src/city/shops.js?v=nopanel1122+safe1203"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
@@ -1915,20 +1915,20 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <script src="src/city/zillow.js?v=nopanel1122"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
-<script src="src/city/bank.js?v=c1122"></script>
+<script src="src/city/bank.js?v=c1122+safe1203"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
-<script src="src/city/keepers.js?v=fixB2"></script>
+<script src="src/city/keepers.js?v=fixB2+safe1203"></script>
 <script src="src/city/pawnshop.js?v=misleopstutte"></script>
-<script src="src/city/clothingstore.js?v=nopanel1122"></script>
+<script src="src/city/clothingstore.js?v=nopanel1122+safe1203"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
      gondola aisles, a cooler bank and its packaged goods for the few stores
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=fixB2"></script>
+<script src="src/city/storegoods.js?v=fixB2+safe1203"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -1975,7 +1975,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout.js?v=r187a+house1122r3"></script>
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2"></script>
 <script src="src/city/fitout_house.js?v=house1122"></script>
-<script src="src/city/fitout_work.js?v=fixB2"></script>
+<script src="src/city/fitout_work.js?v=fixB2+safe1203"></script>
 <script src="src/city/fitout_gang.js?v=loose1013"></script>
 <script src="src/city/family.js?v=ekey2"></script>
 <script src="src/city/swim.js?v=sea1122d"></script>
@@ -2039,7 +2039,7 @@ document.body.appendChild(b);}}catch(e){}})();
      query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
 <script src="src/world/grassfield.js?v=r187a"></script>
 <script src="src/city/metro_ground.js?v=r187c"></script>
-<script src="src/city/metro.js?v=iphone1201b"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203"></script>
 <script src="src/city/metro_structs.js?v=wreal0929"></script>
 <script src="src/city/spawnplaces.js?v=sim2"></script>
 <script src="src/city/scenedirector.js?v=w09290218"></script>
@@ -2058,7 +2058,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=nopanel1122"></script>
+<script src="src/city/racket.js?v=nopanel1122+safe1203"></script>
 <script src="src/city/stickup.js?v=c1122"></script>
 <script src="src/city/aim_dossier.js?v=notag1122"></script>
 <script src="src/city/millionaires.js?v=ladder1022-ph7"></script>

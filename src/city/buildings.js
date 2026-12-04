@@ -6206,6 +6206,39 @@
   // slid / narrowed along its wall onto the run clear of the reserved stair
   // core and lift chase. doorNx: the door's inward x normal (0 = door on a
   // ±z wall, so the counter runs along x). Shared by city + town shops.
+  /* THE STORE'S SAFE (city/bank.js CBZ.cityStoreSafeSite): some trades keep
+     a floor safe behind the counter, against the back wall at the end of the
+     counter away from the register, its door to the clerk. A filling station
+     always does (in the clerk's corner, world/fuel_station.js), and it is the
+     one that stocks its shelves with real goods (city/storegoods.js). */
+  const SAFE_TRADES = { gas: 1, store: 0.75, food: 0.55, hardware: 0.65, electronics: 0.8, drugs: 0.9, transit: 0.5, barber: 0.35, eyewear: 0.4, gym: 0.3 };
+  function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
+    const odds = SAFE_TRADES[kind];
+    if (!odds || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
+    if (CBZ.hash01 && CBZ.hash01(lot.cx, lot.cz, 77) > odds) return null;
+    const inx = door.nx, inz = door.nz, tx = -inz, tz = inx;
+    const halfIn = (inx ? b.w : b.d) / 2, wt = b.wt != null ? b.wt : WT;
+    const hLat = (inx ? cd : cw) / 2;
+    if (hLat < 0.9) return null;
+    const cLat = ccx * tx + ccz * tz;
+    const dIn = halfIn - wt - 0.36;                       // its back to the back wall
+    for (const sd of [1, -1]) {
+      const lat = cLat + sd * (hLat - 0.42);
+      const lx = inx * dIn + tx * lat, lz = inz * dIn + tz * lat;
+      if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 0.32)) continue;
+      return CBZ.cityStoreSafeSite(lot, { parent: b.group, lx: lx, ly: groundTop(b) + 0.06, lz: lz, yaw: Math.atan2(-inx, -inz) });
+    }
+    return null;
+  }
+  // a filling station's store: its shelves stocked with the real goods, its safe
+  function stationShopFloor(lot, st) {
+    const sf = st && st.shopFloor;
+    if (!sf) return;
+    if (CBZ.storeGoodsStation) { try { CBZ.storeGoodsStation(lot, sf); } catch (e) { console.error("[station goods]", e); } }
+    if (CBZ.cityStoreSafeSite) CBZ.cityStoreSafeSite(lot, { parent: sf.group, lx: sf.safe.lx, ly: sf.fy + 0.01, lz: sf.safe.lz, yaw: sf.safe.yaw });
+  }
+  CBZ.cityStationShopFloor = stationShopFloor;
+
   function fitCounter(b, doorNx, ccx, ccz, cw, cd) {
     const alongX = !doorNx, wt = b.wt != null ? b.wt : WT;
     const c0 = alongX ? ccz - cd / 2 - 1.4 : ccx - cw / 2 - 1.4;     // its band + the clerk behind it
@@ -7235,11 +7268,8 @@
           decor(off(tp, -0.3, 0), TT + 0.012, 0.14, 0.024, 0.1, 0x2a2d31);                         // scale body
           decor(off(tp, -0.3, 0.012), TT + 0.026, 0.1, 0.004, 0.07, 0xb9bec4);                       // platter
           glow(off(tp, -0.3, -0.04), TT + 0.025, 0.06, 0.004, 0.016, 0x9fd8a0, 0.35);               // readout
-          for (let i = 0; i < 5; i++) {
-            const q = off(tp, 0.02 + (i % 3) * 0.11, -0.1 + ((i / 3) | 0) * 0.14);
-            decor(q, TT + 0.004, 0.07, 0.008, 0.09, 0xdfe7e1);                                      // the bag
-            decor(q, TT + 0.01, 0.035, 0.01, 0.04, 0x5c7a38);                                       // what is in it
-          }
+          // (the five painted baggies on it are gone: product you could not
+          //  take is not product. What the trap sells is sold over its counter.)
         }
         // (the "stash shelves" that used to follow never placed: deleted)
         break;
@@ -7251,11 +7281,9 @@
         // counter and where the clerk stands; plus a plain box "gadget island"
         // in the door-to-till aisle. (The wall shelving and its teal "screens"
         // never placed. The shelves are city/storegoods.js now.)
-        const PIC = [0x6f9fc0, 0x8fb57a, 0xc9a06a];
-        for (let i = -1; i <= 1; i++) {
-          backWallBox(i * 1.45, 1.95, 1.24, 0.72, 0.05, 0x121417);
-          backWallBox(i * 1.45, 1.95, 1.16, 0.64, 0.056, PIC[i + 1], { emissive: PIC[i + 1], ei: 0.5, cast: false });
-        }
+        // (DELETED 2026-12-03: the three sets were pictures on boxes you could
+        //  not buy. The store's TVs are the real "Flat TV" on its shelves,
+        //  city/storegoods.js: take one, pay for it or run.)
         break;
       }
       case "hardware": {
@@ -9551,7 +9579,7 @@
           const nOut = [[0, -1], [0, 1], [-1, 0], [1, 0]][side];
           const fr = nOut[1] ? lot.w : lot.d, dp = nOut[1] ? lot.d : lot.w;
           const st = CBZ.buildFuelStation({ parent: root, x: lot.cx, z: lot.cz, y: 0, rotY: Math.atan2(-nOut[0], -nOut[1]),
-            frontage: fr - 1.0, depth: dp - 1.0, deck: 0.06, walkRise: 0.15, apron: 0 });
+            frontage: fr - 1.0, depth: dp - 1.0, deck: 0.06, walkRise: 0.15, apron: 0, realGoods: true });
           lot.kind = shop.kind;
           // the mainland's door point is 1.6 m inside, its normal inward
           // (doorInfo); the station hands back the walk 1.6 m outside the store
@@ -9559,6 +9587,7 @@
           lot.building = { shop, name: shop.name, sign: shop.sign, side, door: sd, vendorSpot: st.vendor,
             gas: true, station: st.group, stationRec: st.stationRec, fuelStation: true, w: fr - 1.0, d: dp - 1.0 };
           if (st.stationRec) st.stationRec.lot = lot;
+          stationShopFloor(lot, st);
           placed.push(lot);
           continue;
         }
@@ -9590,6 +9619,7 @@
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
         };
+        if (!gunPlan) storeSafeBehindCounter(b, lot, shop.kind, door, ccx, ccz, cw, cd);
         const deferShopInt = isFarForPhone(lot.cx, lot.cz, city, 85);
         if (!deferShopInt) {
           furnishShop(b, lot, door);

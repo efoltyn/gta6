@@ -462,9 +462,12 @@
     // (an island trade names its own: the chandlery's torches and first aid)
     const stock = (b.stock || e.stockFor(kind) || []).filter(function (n) { return !!e.ITEMS[n]; });
     if (!stock.length) return null;
-    if (typeof b.clearFloorPoint !== "function") return null;
+    // (a FIXED floor, b.fixedPlan, is laid out by the shell that owns it: a
+    //  filling station's store, CBZ.storeGoodsStation below)
+    const FX = b.fixedPlan || null;
+    if (!FX && typeof b.clearFloorPoint !== "function") return null;
     const F = frameOf(b);
-    if (!F || F.Ti < 3.2) return null;
+    if (!F || (!FX && F.Ti < 3.2)) return null;
     const prof = PROFILE[kind] || DEFAULT_PROFILE;
     const K = counterOf(b, F);
     const FY = ((b.floorTops && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
@@ -493,6 +496,11 @@
     };
 
     // ---- the runs, the lanes, and what takes a slice of them ----
+    if (FX) {
+      plan.runs = (FX.runs || []).slice(); plan.lanes = (FX.lanes || []).slice(); plan.tables = [];
+      plan.cooler = FX.cooler || null; plan.coffee = FX.coffee || null;
+      if (FX.warmerTop != null && K && K.hLat > 1.2) plan.warmer = { l: K.cLat + (K.hLat - 0.52), d: K.cIn - K.hIn + 0.3, top: FX.warmerTop };
+    } else {
     plan.runs = planWalls(plan, prof, F, b, K);
     plan.lanes = (b.planHints && b.planHints.lanes === 0) ? [] : planLanes(plan, prof, F, b, K);
     plan.tables = planTables(plan, F, b, K);
@@ -520,6 +528,7 @@
       // the end of the counter away from the till (the till sits at lat -0.7)
       const sd = K.cLat - 0.7 <= K.cLat ? 1 : -1;
       plan.warmer = { l: K.cLat + sd * (K.hLat - 0.52), d: K.cIn - K.hIn + 0.3, top: 1.245 };
+    }
     }
 
     layoutBoards(plan);
@@ -776,8 +785,9 @@
     S.live = S.live.filter(function (p) { return p._island; });
     const lots = A.shopLots || A.lots || [];
     for (let i = 0; i < lots.length; i++) {
-      const lot = lots[i];
-      if (!lot || !lot.building || lot.demolished) continue;
+      const lot0 = lots[i];
+      if (!lot0 || !lot0.building || lot0.demolished) continue;
+      const lot = shimOf(lot0);                 // (a filling station's store floor)
       if (!lot.building.group) continue;       // a shell not built yet (streamed): planned when it is
       if (BY_LOT.get(lot)) continue;
       let p = null;
@@ -792,7 +802,9 @@
      nothing to plan against. */
   CBZ.storeGoodsPlan = function (lot) {
     const A = S.arena || (CBZ.city && CBZ.city.arena) || null;
-    if (!A || !lot || !lot.building || !lot.building.group || lot.demolished) return null;
+    if (lot && lot.demolished) return null;
+    lot = shimOf(lot);
+    if (!A || !lot || !lot.building || !lot.building.group) return null;
     const had = BY_LOT.get(lot);
     if (had && PLANS.indexOf(had) >= 0) return null;          // planned, and still live
     let p = null;
@@ -1133,6 +1145,70 @@
        The same plan, fixtures, goods and verbs as a Gang City store, stood
        and torn down by the same tick; dispose takes it out for good (its
        island leaving). */
+  /* A FILLING STATION'S STORE (world/fuel_station.js, opts.realGoods) is a
+     wide, shallow room with its door in the long glass front: the planner's
+     walls-and-lanes layout (a door in a short wall, lanes running deep) has
+     no room in it. So the station's floor is laid out here, FIXED, the way a
+     forecourt store is: the reach-in coolers and the coffee bar along the
+     back wall, a run of shelving after them, a gondola down the middle
+     parallel to the glass, the hot case on the counter. The frame turns a
+     quarter so "in" runs along the room (from the far end to the counter) and
+     the counter's customer side is the planner's own. Everything on it is a
+     real catalog item: take it, pay at the counter, or walk out with it.
+       CBZ.storeGoodsStation(lot, shopFloor) -> the shim lot (lot.building.goodsShim)
+     The city's landmass pass and CBZ.storeGoodsPlan plan the shim in the
+     lot's place. */
+  function shimOf(lot) { return (lot && lot.building && lot.building.goodsShim) || lot; }
+  CBZ.storeGoodsStation = function (lot, sf) {
+    if (!lot || !lot.building || !sf || !sf.group || !THREE) return null;
+    if (lot.building.goodsShim) return lot.building.goodsShim;
+    const WT = sf.wall || 0.25, iw = sf.x1 - sf.x0, id = sf.z1 - sf.z0;
+    const cx = (sf.x0 + sf.x1) / 2, cz = (sf.z0 + sf.z1) / 2;
+    const halfIn = iw / 2 + WT, Ti = id / 2;
+    const K = { x: sf.counter.x - cx, z: sf.counter.z - cz, w: sf.counter.w, d: sf.counter.d };
+    const cIn = K.x + halfIn, hIn = K.w / 2;
+    const g0 = WT + 0.3, g1 = cIn - hIn - 1.25;
+    if (g1 - g0 < 2 * BAY) return null;
+    const sub = new THREE.Group();
+    sub.name = "station-shop-floor";
+    sub.position.set(cx, 0, cz);
+    sf.group.add(sub);
+    // the back wall (+lat): coolers first, the coffee bar, shelving to the counter aisle
+    const L = g1 - g0;
+    const nc = Math.max(2, Math.min(Math.floor(L / BAY) - 1, Math.round(L * 0.45 / BAY)));
+    const cooler = { s: 1, d0: g0, d1: g0 + nc * BAY, doors: Math.max(2, Math.floor(nc * BAY / 0.76)) };
+    let d = cooler.d1, coffee = null;
+    if (g1 - d >= 3 * BAY) { coffee = { s: 1, d0: d, d1: d + 2 * BAY }; d = coffee.d1; }
+    const runs = [];
+    const nb = Math.floor((g1 - d) / BAY + 1e-6);
+    if (nb >= 1) runs.push({ s: 1, d0: d, d1: d + nb * BAY, bays: nb });
+    // a gondola down the middle, parallel to the glass: 1.1 m to the coolers'
+    // doors, the wide aisle in front of it along the glass from the door
+    const c = Ti - COOL.deep - 1.1 - GOND.half;
+    const lanes = [];
+    const a0 = g0 + 0.2, a1 = g1 - 0.2;
+    if (a1 - a0 >= 2.4 && c - GOND.half > -Ti + 1.2) {
+      if (a1 - a0 > 6.5) {
+        const seg = (a1 - a0 - 1.4) / 2;
+        lanes.push({ c: c, d0: a0, d1: a0 + seg }, { c: c, d0: a1 - seg, d1: a1 });
+      } else lanes.push({ c: c, d0: a0, d1: a1 });
+    }
+    const shim = {
+      kind: "gas", cx: lot.cx, cz: lot.cz, town: lot.town || null, station: true,
+      building: {
+        shop: { kind: "gas" }, group: sub, name: lot.building.name || null,
+        localDoor: { x: -halfIn, z: 0, nx: 1, nz: 0 },
+        w: iw + 2 * WT, d: id + 2 * WT, wt: WT, floorTops: [sf.fy - 0.05],
+        counterLocal: K,
+        fixedPlan: { runs: runs, lanes: lanes, cooler: cooler, coffee: coffee, warmerTop: sf.fy + 1.045 },
+        where: "city",
+      },
+    };
+    Object.defineProperty(shim.building, "vendor", { get: function () { return lot.building ? lot.building.vendor : null; } });
+    lot.building.goodsShim = shim;
+    return shim;
+  };
+
   CBZ.storeGoodsMount = function (lot) {
     if (!lot || !lot.building || !lot.building.group) return null;
     let p = null;
@@ -1348,12 +1424,12 @@
   // the names actually standing in this store (city/shops.js: what a clerk
   // hands over the counter is the rest of his stock)
   CBZ.cityGoodsLive = function (lot) {
-    const p = lot && BY_LOT.get(lot);
+    const p = lot && BY_LOT.get(shimOf(lot));
     return p ? p.names : null;
   };
   // the boards goods stand on, in world coords (tools / tripods)
   CBZ.cityStoreGoodsShelves = function (lot) {
-    const p = lot && BY_LOT.get(lot);
+    const p = lot && BY_LOT.get(shimOf(lot));
     if (!p) return null;
     return p.boards.map(function (bo) {
       return { x: bo.wx, y: bo.wy, z: bo.wz, top: bo.y, fx: bo.wfx, fz: bo.wfz, island: bo.kind !== "wall", kind: bo.kind };

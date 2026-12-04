@@ -334,30 +334,11 @@
     P.span(B, 0.11, 0.19, 0.07, 0.15, y + 0.92, 0.08, C.dark);                    // head
   }
   function shelfUnit(B, x, z, yaw, len, salt) {
-    const r = B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
-    // cartons on the four standing surfaces: plinth top + three boards
-    const gap = (2.0 - 0.35) / 4;
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), lx = Math.cos(yaw), lz = -Math.sin(yaw);
-    for (let k = 0; k < 4; k++) {
-      const yb = B.fy + (k === 0 ? 0.30 : 0.30 + gap * k + 0.05);
-      const hMax = k === 0 ? gap - 0.02 : gap - 0.1;
-      let u = -len / 2 + 0.1;
-      let i = 0;
-      while (u < len / 2 - 0.3 && i < 5) {
-        const h = B.h(x + u, z + k, salt + i);
-        const w = 0.28 + h * 0.22, hh = Math.min(hMax, 0.2 + h * 0.18);
-        if (u + w > len / 2 - 0.08) break;
-        if (h < 0.82) {
-          const cu = u + w / 2, cf = -0.02;
-          const cx = x + lx * cu + fx * cf, cz = z + lz * cu + fz * cf;
-          const sw = Math.abs(lx) > 0.5;
-          box(B, cx, yb, cz, sw ? w : 0.34, hh, sw ? 0.34 : w, h < 0.4 ? C.carton : C.carton2);
-          box(B, cx, yb + hh * 0.55, cz, sw ? w + 0.004 : 0.345, 0.03, sw ? 0.345 : w + 0.004, 0xd8c7a0);   // tape band
-        }
-        u += w + 0.05; i++;
-      }
-    }
-    return r;
+    // bare boards. (The rows of anonymous taped cartons on them were stock
+    // that was never anything: owner, 2026-12-03, "i dont like fake shit in
+    // interiors like fake shit on shelves". The stockroom's one real find is
+    // its loot spot, B.loot.)
+    return B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
   }
   function mopBucket(B, x, z) {
     box(B, x, B.fy, z, 0.36, 0.32, 0.3, C.yellow);

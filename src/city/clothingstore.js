@@ -507,7 +507,10 @@
     cy(k, P, 0, y, reach / 2 + 0.02, 0.008, reach, CHROME, "metal", Math.PI / 2);
     sph(k, P, 0, y, reach + 0.02, 0.013, 0.013, 0.013, CHROME, "metal");        // ball end
   }
-  // the nesting table of folded stacks
+  // the nesting table of folded stacks. Every pile is a REAL garment of the
+  // store's (its slot is pushed by the caller at the pile: owner, 2026-12-03,
+  // no fake goods); the spare stacks on the lower shelf that stood for
+  // nothing are gone.
   function foldTable(k, P, w, d, cols) {
     const top = 0.78;
     bx(k, P, 0, top - 0.02, 0, w, 0.04, d, FIN.oak, "gloss");
@@ -524,9 +527,7 @@
         bx(k, P, x + jx, yy + 0.004, jz + 0.111, 0.28, 0.012, 0.004, tone(col, -0.2));   // the fold line
       }
     }
-    // a lower shelf of spare stacks, two piles
-    for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++)
-      bx(k, P, (i - 0.5) * 0.4, 0.252 + j * 0.034, 0, 0.28, 0.03, 0.22, cols[(i + 2) % cols.length]);
+    return n;
   }
 
   // ============================================================
@@ -665,10 +666,18 @@
     const tLat = -heroSide * 1.9, tDepth = Math.max(2.7, walk + 0.9), TW = 1.4, TD = 0.8;
     if (!S.tailor && wallFace - REACH - 0.3 - (Math.abs(tLat) + TW / 2) >= 0.8 && 2 * halfIn > 7) {
       const p = L2(tLat, tDepth);
-      const cols = [];
-      for (let i = 0; i < wall.length && cols.length < 6; i += Math.max(1, Math.floor(wall.length / 6))) cols.push(lookFor(wall[i].visualId).c);
-      if (!cols.length) cols.push(0xd8d4ca, 0x2b3a5a, 0x6e1f2b);
-      foldTable(kit, xf(p.x, FF, p.z, 0), TW, TD, cols);
+      // the piles: the store's own folding garments (tees, hoodies, denim)
+      const folds = wall.filter(function (it) { return /tee|hoodie|jean|pant|shirt|track/i.test(it.name || ""); });
+      const pileOf = folds.length ? folds : wall.slice();
+      const nP = Math.max(2, Math.floor(TW / 0.36)), cols = [];
+      for (let i = 0; i < nP && pileOf.length; i++) cols.push(lookFor(pileOf[i % pileOf.length].visualId).c);
+      if (pileOf.length) {
+        foldTable(kit, xf(p.x, FF, p.z, 0), TW, TD, cols);
+        for (let i = 0; i < nP; i++) {
+          const w = at(tLat - TW / 2 + (i + 0.5) * (TW / nP), tDepth);
+          S.slots.push(itemSlot(pileOf[i % pileOf.length], w.x, FF + 0.9, w.z));
+        }
+      }
       col(tLat - TW / 2, tLat + TW / 2, tDepth - TD / 2, tDepth + TD / 2, 0.8);
     }
 

@@ -551,7 +551,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -1668,13 +1668,13 @@ document.body.appendChild(b);}}catch(e){}})();
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
-<script src="src/city/keepers.js?v=fixB2"></script>
+<script src="src/city/keepers.js?v=fixB2+safe1203"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
      gondola aisles, a cooler bank and its packaged goods for the few stores
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=fixB2"></script>
+<script src="src/city/storegoods.js?v=fixB2+safe1203"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -1713,7 +1713,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout.js?v=r187a+house1122r3"></script>
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2"></script>
 <script src="src/city/fitout_house.js?v=house1122"></script>
-<script src="src/city/fitout_work.js?v=fixB2"></script>
+<script src="src/city/fitout_work.js?v=fixB2+safe1203"></script>
 <script src="src/city/fitout_gang.js?v=loose1013"></script>
 <script src="src/city/swim.js?v=sea1122d"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
@@ -1753,7 +1753,7 @@ document.body.appendChild(b);}}catch(e){}})();
      query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
 <script src="src/world/grassfield.js?v=r187a"></script>
 <script src="src/city/metro_ground.js?v=r187c"></script>
-<script src="src/city/metro.js?v=iphone1201b"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203"></script>
 <script src="src/city/metro_structs.js?v=wreal0929"></script>
 <!-- WHO A PERSON IS AND WHAT YOU CAN DO TO HIM: the role -> verbs table the
      registry filters every street verb through, the one-line title over a
@@ -1767,7 +1767,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=nopanel1122"></script>
+<script src="src/city/racket.js?v=nopanel1122+safe1203"></script>
 <script src="src/city/stickup.js?v=c1122"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift

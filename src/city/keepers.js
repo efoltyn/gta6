@@ -200,16 +200,88 @@
     }
     return true;
   }
+  /* ---- THE STORE'S SAFE (city/bank.js CBZ.cityStoreSafeSite) -------------
+     Owner (2026-12-03): "getting them to open safe is another step". The
+     register is the first ask (city/racket.js "Rob"); the safe behind the
+     counter is the second. The keeper knows the combination, but he does not
+     open it because you asked once: he stalls until he is scared enough
+     (fear builds under the muzzle; "Threaten" adds to it; a round fired
+     near him adds the most), and a man with nerve takes longer. Then he
+     walks to it with his hands up and works the dial while you keep the gun
+     on him; look away and he hits the button and runs. A charge needs no
+     keeper at all (city/bank.js: the safe's breach target). */
+  function safeOfKeeper(p) {
+    const lot = p && p.vendor, sf = lot && lot._realSafe;
+    return sf && sf.keeper && sf.keeper() === p ? sf : null;
+  }
+  function safeNeed(p) { const nerve = p.nerve != null ? p.nerve : 0.5; return 0.85 + nerve * 0.55; }
+  function demandSafe(p) {
+    const sf = safeOfKeeper(p);
+    if (!sf || sf.open) return false;
+    const k = K(p);
+    if (k.mode === "escort" || k.mode === "open") return true;
+    if (p.armed && p.poseAimBack) { say(p, pick(["The safe? Come and get it.", "You want what's in the back? Over my body."], p), 2.4); return true; }
+    k.fear = Math.min(1.6, k.fear + 0.12);
+    k.demand = true; k.vault = null; k.safe = sf; k.stallT = 0;
+    if (k.fear < safeNeed(p)) say(p, pick(["There's nothing in it! It all goes to the bank!", "I don't have the combination, the owner does!", "It's on a time lock, man, I can't!"], p), 2.6);
+    return true;
+  }
+  // THREATEN: words. They count for less than a gun going off.
+  function threatenKeeper(p) {
+    const k = K(p), Pl = P();
+    if (!Pl || p.dead) return false;
+    // his own gun up against yours: words do not win a stand-off. He backs
+    // down, laughs at you, or ends it.
+    if (p.armed && p.poseAimBack) {
+      const nerve = p.nerve != null ? p.nerve : 0.5;
+      const close = d2(p, Pl.pos.x, Pl.pos.z) < 4.5 * 4.5;
+      const roll = ((p.slice || 0) * 0.173 + now() * 0.53) % 1;
+      const yieldOdds = 0.3 + (crewCovered(p) ? 0.3 : 0) + (close ? 0.12 : 0) - nerve * 0.3;
+      if (roll < yieldOdds) { k.yields = true; k.standoff = Math.max(k.standoff, 1.31); return true; }
+      if (roll > 0.72 - nerve * 0.15) { say(p, pick(["Talk to this.", "Wrong store to run your mouth in."], p), 2); fight(p, k); return true; }
+      say(p, pick(["You're gonna talk me to death? My gun's pointed at you too.", "Cute. Still my store.", "Big words. Smaller gun."], p), 2.6);
+      return true;
+    }
+    k.fear = Math.min(1.6, k.fear + 0.35);
+    p.fear = Math.min(10, (p.fear || 0) + 2);
+    if (!p.surrender && CBZ.citySurrender && playerArmed()) CBZ.citySurrender(p, { hold: 4, pause: 0.6, fear: 8, toward: PA(), panic: false });
+    say(p, k.fear >= 1.2
+      ? pick(["Okay! OKAY! Whatever you want!", "Please! I'll do it, I'll do it!"], p)
+      : pick(["Easy... easy, man. I hear you.", "Alright, alright. Nobody needs to get hurt.", "I've got kids, man. Please."], p), 2.4);
+    return true;
+  }
+  // A ROUND FIRED NEAR HIM (yours: law.js CBZ.cityGunshot, the player's one
+  // noise door) scares a held keeper more than anything you can say
+  const SHOT = { x: 0, z: 0, t: -99 };
+  function shotNear(p, k) {
+    if (SHOT.t <= (k.shotSeen || -99)) return;
+    if (now() - SHOT.t > 1.2) return;
+    if (d2(p, SHOT.x, SHOT.z) > 16 * 16) return;
+    k.shotSeen = SHOT.t;
+    if (p.armed && p.poseAimBack) {
+      // a shot near an armed man in a stand-off: he takes it as the first one
+      const nerve = p.nerve != null ? p.nerve : 0.5;
+      if (((p.slice || 0) * 0.37 + now() * 0.71) % 1 < 0.35 + nerve * 0.4) { fight(p, k); return; }
+      k.yields = true; k.standoff = Math.max(k.standoff, 1.31);
+      return;
+    }
+    k.fear = Math.min(1.6, k.fear + 0.6);
+    p.fear = Math.min(10, (p.fear || 0) + 4);
+    if (once(k, "shot", 3)) say(p, pick(["DON'T SHOOT! Okay! OKAY!", "Jesus! Alright! Alright!", "Stop! I'll do it!"], p), 2.2);
+  }
+
   function beginEscort(p, k) {
-    const v = k.vault;
-    if (!v || v.open) { k.demand = false; return; }
-    k.mode = "escort"; k.way = vaultWay(p, v); k.awayT = 0; k.best = 1e9; k.stuckT = 0;
+    const v = k.safe || k.vault;
+    if (!v || v.open) { k.demand = false; k.safe = null; return; }
+    k.mode = "escort"; k.awayT = 0; k.best = 1e9; k.stuckT = 0;
+    k.way = k.safe ? [{ x: v.fx, z: v.fz }] : vaultWay(p, v);
     free(p);
-    say(p, pick(["Okay! Okay. I'll open it. Don't shoot.", "Alright, alright, it's this way."], p), 2.6);
+    say(p, k.safe ? pick(["Okay! Okay. The safe. Don't shoot.", "Alright... it's back here. Easy."], p)
+      : pick(["Okay! Okay. I'll open it. Don't shoot.", "Alright, alright, it's this way."], p), 2.6);
   }
   // walking to the door with his hands up, then working the lock
   function escortThink(p, k, dt) {
-    const v = k.vault, Pl = P();
+    const v = k.safe || k.vault, Pl = P();
     if (!v || v.open || !Pl) { endEscort(p, k); return; }
     const watched = covered(p) || (now() - k.lastCovered < 0.5);
     if (watched) k.awayT = 0; else k.awayT += dt;
@@ -217,7 +289,7 @@
     if (k.awayT > 4.0 || !playerArmed()) {
       k.demand = false;
       alarm(p, k);
-      bolt(p, k, "Help! He's robbing the bank!");
+      bolt(p, k, k.safe ? "Help! Robbery! Somebody call it in!" : "Help! He's robbing the bank!");
       return;
     }
     if (k.mode === "escort") {
@@ -251,6 +323,25 @@
     if (p.char) p.char.handsUp = false;
     if (CBZ.cityPedFaceTo) CBZ.cityPedFaceTo(p, v.x, v.z, 0.5);
     k.openT += dt;
+    if (k.safe) {
+      // AT THE SAFE: down on one knee at the dial (the pose is the cower's crouch)
+      p.poseCower = Math.max(p.poseCower || 0, 0.3);
+      if (k.openT > 0.8 && once(k, "dial", 30)) say(p, "Left... right... it sticks. Hold on.", 2.2);
+      if (k.openT >= 3.2) {
+        const sf = k.safe;
+        const ok = CBZ.citySafeOpen ? CBZ.citySafeOpen(sf, "insider") : false;
+        endEscort(p, k);
+        p.surrender = true; p.surrenderT = 3; p.state = "surrender"; p.poseHandsUp = true;
+        if (ok) say(p, "It's open. That's all of it. Take it.", 2.4);
+        // up and a step aside from its door, away from you, hands up
+        const nx = sf.fx - sf.x, nz = sf.fz - sf.z, nl = Math.hypot(nx, nz) || 1;
+        const tx = -nz / nl, tz = nx / nl;
+        const sd = (Pl.pos.x - sf.fx) * tx + (Pl.pos.z - sf.fz) * tz >= 0 ? -1 : 1;
+        k.mode = "aside"; k.asideT = 0;
+        k.aside = { x: sf.fx + tx * sd * 0.9, z: sf.fz + tz * sd * 0.9 };
+      }
+      return;
+    }
     if (k.openT > 1.2 && once(k, "lock", 30)) say(p, "Code... and the wheel. It takes a second.", 2.2);
     if (k.openT >= 4.0) {
       const ok = CBZ.cityVaultOpenBy ? CBZ.cityVaultOpenBy(v, p) : false;
@@ -289,7 +380,7 @@
     p.moveOrder = { x: a.x, z: a.z, speed: (p.baseSpeed || 1.3) * 0.9, stop: 0.3, t: CBZ.now || 0 };
   }
   function endEscort(p, k) {
-    k.mode = "loose"; k.demand = false; k.way = null; k.openT = 0;
+    k.mode = "loose"; k.demand = false; k.way = null; k.openT = 0; k.safe = null;
     p._keepBusy = false; p._keepThrough = false; p.moveOrder = null;
   }
 
@@ -365,6 +456,7 @@
     }
 
     // ---- AT HIS POST ----
+    shotNear(p, k);
     // somebody already set him on you (city/shopfloor.js defend, a drawer
     // emptied in front of the vault guard)
     // (whoever he was set on: this used to rewrite ANY rage to the player, so
@@ -417,7 +509,7 @@
       k.fear = Math.min(1.6, k.fear + dt * 0.22);
       if (k.demand) {
         k.stallT += dt;
-        if (k.fear >= 1) { beginEscort(p, k); return true; }
+        if (k.fear >= (k.safe ? safeNeed(p) : 1)) { beginEscort(p, k); return true; }
         if (k.stallT > 3 && once(k, "stall", 5)) say(p, pick(["Okay, okay... just give me a second...", "Please... please don't..."], p));
       }
       return false;
@@ -452,7 +544,9 @@
 
   CBZ.cityKeeper = {
     think: think,
-    demandVault: demandVault, emptyDrawer: emptyDrawer,
+    demandVault: demandVault, emptyDrawer: emptyDrawer, demandSafe: demandSafe, threaten: threatenKeeper,
+    // how scared he is (0..1.6): city/racket.js's robbery reads it
+    fearOf: function (p) { return p && p._keep ? p._keep.fear : 0; },
     // walk a held-up keeper somewhere with his hands up (city/gunstore.js: the
     // clerk who opened the back room goes in ahead of you, to the safe)
     walkTo: function (p, pts, done) {
@@ -486,6 +580,36 @@
       },
       onSelect: function (p) { emptyDrawer(p); },
     });
+    // THE STORE'S COUNTER at gunpoint (city/racket.js's card: Rob, Extort):
+    // Threaten, and the safe behind him
+    I.register("ped:vendor:gp", {
+      id: "keep-threaten", slot: "j", needsGunDrawn: true, bad: true,
+      label: "Threaten",
+      sub: function (v) { return v && v.armed && v.poseAimBack ? "his gun is up too" : "scare him into doing what you say"; },
+      canShow: function (v) { const k = v && v._keep; return !!(v && !v.dead && v.vendor && !(k && (k.mode === "escort" || k.mode === "open" || k.mode === "aside"))); },
+      onSelect: function (v) { threatenKeeper(v); },
+    });
+    I.register("ped:vendor:gp", {
+      id: "keep-safe", slot: "k", needsGunDrawn: true, bad: true,
+      label: "Open the safe",
+      sub: function (v) {
+        const sf = safeOfKeeper(v), TL = CBZ.cityTill;
+        const n = sf && TL && TL.holds ? (TL.holds(sf, {}).amount | 0) : 0;
+        return n > 0 ? "~$" + n.toLocaleString("en-US") + " behind the counter" : "the safe behind the counter";
+      },
+      canShow: function (v) { const sf = safeOfKeeper(v); const k = v && v._keep; return !!(sf && !sf.open && !v.dead && !(k && (k.mode === "escort" || k.mode === "open"))); },
+      onSelect: function (v) { demandSafe(v); },
+    });
+    // your shots, heard (law.js's one noise door)
+    if (CBZ.cityGunshot && !CBZ.cityGunshot._keepers) {
+      const G0 = CBZ.cityGunshot;
+      const G1 = function (x, z, shooter) {
+        if (shooter && (shooter === PA() || shooter === P() || shooter.isPlayer)) { SHOT.x = x; SHOT.z = z; SHOT.t = now(); }
+        return G0.apply(this, arguments);
+      };
+      G1._keepers = true;
+      CBZ.cityGunshot = G1;
+    }
     return true;
   }
   if (!wire() && CBZ.onUpdate) CBZ.onUpdate(46.9, function () { if (g && g.mode === "city") wire(); });

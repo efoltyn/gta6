@@ -487,7 +487,7 @@
       const w = odd ? SZ.depth : SZ.frontage, d = odd ? SZ.frontage : SZ.depth;
       addPlaced(x, z, w, d);
       const st = CBZ.buildFuelStation
-        ? CBZ.buildFuelStation({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Island Gas" })
+        ? CBZ.buildFuelStation({ parent: root, x, z, y: 0, rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Island Gas", realGoods: !!CBZ.storeGoodsStation })
         : null;
       const shopDef = { kind: "gas", name: "Island Gas", gas: true, retail: true };
       const sd = st && st.door
@@ -503,6 +503,8 @@
         },
       };
       if (st && st.stationRec) st.stationRec.lot = lotRec;
+      // real goods on its shelves, a real safe behind its counter
+      if (st && CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(lotRec, st);
       lots.push(lotRec);
       if (city.shopLots) city.shopLots.push(lotRec);
     }

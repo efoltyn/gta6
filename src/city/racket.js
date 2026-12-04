@@ -449,7 +449,10 @@
     // (city/stickup.js: the crew covering). One gun he may try; three he
     // will not.
     const guns = (CBZ.cityStickup && CBZ.cityStickup.covering) ? CBZ.cityStickup.covering(lot) : 0;
-    const intimidation = Math.min(0.97, 0.45 + (g.respect || 0) / 600 + playerDrip() / 150 + (armed ? 0.2 : 0) + guns * 0.14);
+    // (and how scared he already is: threatened, or a round fired near him,
+    // city/keepers.js "Threaten")
+    const scared = v && CBZ.cityKeeper && CBZ.cityKeeper.fearOf ? CBZ.cityKeeper.fearOf(v) : 0;
+    const intimidation = Math.min(0.97, 0.45 + (g.respect || 0) / 600 + playerDrip() / 150 + (armed ? 0.2 : 0) + guns * 0.14 + scared * 0.22);
     const resisted = ARMED_KINDS[lot.kind] && Math.random() > intimidation;
     if (resisted && v && v.armed) {
       // the counterman draws instead of paying — now it's a gunfight.

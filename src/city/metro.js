@@ -871,13 +871,16 @@
       const build1 = function () {
         if (CBZ.buildFuelStation) {
           try {
-            const st = CBZ.buildFuelStation({ parent: g, x: f.x, z: f.z, y: 0, rotY: f.rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Highway Fuel & Mart" });
+            const st = CBZ.buildFuelStation({ parent: g, x: f.x, z: f.z, y: 0, rotY: f.rotY, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Highway Fuel & Mart", realGoods: !!CBZ.storeGoodsStation });
             if (st) {
               fcRec.building.door = st.door ? { x: st.door.x - st.door.nx * 3.2, z: st.door.z - st.door.nz * 3.2, nx: -st.door.nx, nz: -st.door.nz } : fcRec.building.door;
               fcRec.building.vendorSpot = st.vendor || null;
               fcRec.building.station = st.group || null;
               fcRec.building.stationRec = st.stationRec || null;
               if (st.stationRec) st.stationRec.lot = fcRec;
+              // real goods on its shelves, a real safe behind its counter
+              if (CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(fcRec, st);
+              if (CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(fcRec);
             }
           } catch (e) { console.error("[metro] forecourt", e); }
         }

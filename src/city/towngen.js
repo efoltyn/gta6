@@ -993,10 +993,13 @@
               let st = null;
               try {
                 st = CBZ.buildFuelStation({ parent: root, x: lt.cx, z: lt.cz, y: LOT_Y, rotY: Math.atan2(-lt.door.nx, -lt.door.nz),
-                  frontage: fr - 0.4, depth: dp - 0.4, deck: 0.05, walkRise: 0.15, apron: 0 });
+                  frontage: fr - 0.4, depth: dp - 0.4, deck: 0.05, walkRise: 0.15, apron: 0, realGoods: true });
               } catch (e) { st = null; if (window.console) console.warn("[town fuel]", e); }
               if (st) {
                 bb.door = st.door; bb.vendorSpot = st.vendor; bb.gas = true; bb.station = st.group;
+                // its shelves are real goods, its safe a real safe (city/buildings.js)
+                if (CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(lotRec, st);
+                if (late && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec);
                 return;
               }
             }

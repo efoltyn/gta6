@@ -1597,7 +1597,7 @@
           label: (t) => { const n = CBZ.cityTill.holds(t.lot, { point: "safe" }).amount;
                           return "Crack " + fmt$(n); },
           // (a shop whose drop safe is a real safe in its back room, city/gunstore.js, is cracked there)
-          canShow: (t) => CBZ.CONFIG.TILL_SAFE_POINTS && !t.lot._realSafe && CBZ.cityTill.points(t.lot).indexOf("safe") >= 0 &&
+          canShow: (t) => CBZ.CONFIG.TILL_SAFE_POINTS && !t.lot._realSafe && !t.lot._safeSite && CBZ.cityTill.points(t.lot).indexOf("safe") >= 0 &&
                           CBZ.cityTill.holds(t.lot, { point: "safe" }).amount > 0,
           onSelect: (t) => crackSafe(t.lot) },
       ],

@@ -1470,7 +1470,7 @@
       const gx = GAS_X, gz = GAS_Z;
       if (CBZ.buildFuelStation) {
         try {
-          const fs = CBZ.buildFuelStation({ parent: root, x: gx, z: gz, y: 0, rotY: 0, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Saltlands Fuel" });
+          const fs = CBZ.buildFuelStation({ parent: root, x: gx, z: gz, y: 0, rotY: 0, deck: 0.06, walkRise: 0, apron: 1.2, brand: "Saltlands Fuel", realGoods: !!CBZ.storeGoodsStation });
           if (fs) {
             const shopDef = { kind: "gas", name: "Saltlands Fuel", gas: true, retail: true };
             const sd = fs.door ? { x: fs.door.x - fs.door.nx * 3.2, z: fs.door.z - fs.door.nz * 3.2, nx: -fs.door.nx, nz: -fs.door.nz } : { x: gx, z: gz, nx: 0, nz: 1 };
@@ -1479,6 +1479,7 @@
               building: { shop: shopDef, name: "Saltlands Fuel", gas: true, fuelStation: true, door: sd, vendorSpot: fs.vendor || null, station: fs.group, stationRec: fs.stationRec },
             };
             if (fs.stationRec) fs.stationRec.lot = fcLot;
+            if (CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(fcLot, fs);
             if (city && city.shopLots) city.shopLots.push(fcLot);
             (CBZ.fuelForecourts = CBZ.fuelForecourts || []).push(fcLot);
           }
