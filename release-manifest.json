@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "712c40e9011b0a075c4e7db76df2b290999676f5",
-  "createdAt": "2026-12-04T02:45:56.950Z",
-  "fileCount": 1902,
-  "totalBytes": 101489188,
+  "sourceCommit": "e43d0bfac9ebb1268885f9a3cecbb43b0c20369a",
+  "createdAt": "2026-12-04T02:46:19.116Z",
+  "fileCount": 1892,
+  "totalBytes": 100705902,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -32,7 +32,7 @@
       "kept": 394,
       "dropped": 411,
       "keptMB": 23.11,
-      "droppedMB": 23.99
+      "droppedMB": 24
     },
     "gang-city": {
       "mode": "city",
@@ -449,8 +449,8 @@
     },
     {
       "file": "src/city/airport_kit.js",
-      "bytes": 115422,
-      "sha256": "f5df39e2c0a86cd714c3ed3b295831cc80c0a4747ffa8c8a1a3b07ff9d6721da"
+      "bytes": 115505,
+      "sha256": "9290474081b9325f60c50b1b7b7f24edbc3868dea1512aaa2f140693fd7bbd61"
     },
     {
       "file": "src/city/airside.js",
@@ -619,8 +619,8 @@
     },
     {
       "file": "src/city/buildings_civic.js",
-      "bytes": 35889,
-      "sha256": "218a48ba681cb6785eb634bae2da2f959a5f9661d5d6e717a6ff084fc550f170"
+      "bytes": 35903,
+      "sha256": "4f6e4cfc5af72b028a4f587db9d3e9762a94ccdeda8cc054dcfdb40693075a2b"
     },
     {
       "file": "src/city/bunkers.js",
@@ -979,8 +979,8 @@
     },
     {
       "file": "src/city/escalators.js",
-      "bytes": 10213,
-      "sha256": "249faa08bce2882854d1126be4a1acba74ca1bd6ffc34f8263f737a89e0bdf46"
+      "bytes": 10420,
+      "sha256": "df08f574fc96ecd19b2099f84e2426ea298d114336a80555830d09aec5135a87"
     },
     {
       "file": "src/city/exec_office.js",
@@ -989,8 +989,8 @@
     },
     {
       "file": "src/city/expansion.js",
-      "bytes": 30555,
-      "sha256": "c43ec205b9638852e796bc97cb055c82d7e6d4af0561ecdadd68da82b2d99e9a"
+      "bytes": 30595,
+      "sha256": "f9b6c28565024489b9447e39ba3c39dccecb7f8d013e68255b92bfa884cf6ee7"
     },
     {
       "file": "src/city/explosives.js",
@@ -1439,8 +1439,8 @@
     },
     {
       "file": "src/city/island_airport.js",
-      "bytes": 62272,
-      "sha256": "dbfa70617f0d628a50461fa4e6504554638cfcd49d9ca307c265e38faf825e7a"
+      "bytes": 62283,
+      "sha256": "d73f1b527bd9f3fcee33051e6c071b411cc61b6f6235e24deaf8d3f4067e9e96"
     },
     {
       "file": "src/city/island_military.js",
@@ -1869,8 +1869,8 @@
     },
     {
       "file": "src/city/props.js",
-      "bytes": 117583,
-      "sha256": "48cf63724d78a3805cccbed23247da30d541184dd47363c9d696f8d43c7f8be8"
+      "bytes": 117941,
+      "sha256": "37cf67e3431419dab53de3b138119dca87363f880dd7b385c2cc60db8c37b54e"
     },
     {
       "file": "src/city/propuse.js",
@@ -2074,8 +2074,8 @@
     },
     {
       "file": "src/city/stuntjumps.js",
-      "bytes": 3123,
-      "sha256": "4b3754a66945c42525f9e8d7a94ba5100e3f6b606114d2f37fb7f48c7da8386e"
+      "bytes": 3564,
+      "sha256": "bea313817b9c07c4e0ac3954bdf204108e51f7c7ca90bfbc0b1b7981476fd81f"
     },
     {
       "file": "src/city/swim.js",
@@ -9508,59 +9508,9 @@
       "sha256": "1ab24fbde4e52cc8e9de5feebba3725a2b9db9cbba06366e5f3fc5452109a499"
     },
     {
-      "file": "thumbs/the-isles.jpg",
-      "bytes": 66006,
-      "sha256": "9eaf18632f32d8ef30d702964c0f4c72a26ee0986d544c973ce4c487745c992b"
-    },
-    {
-      "file": "thumbs/shark-sim.jpg",
-      "bytes": 50874,
-      "sha256": "d3e8e786353f3f8740a2f5fa6c3073cb33934602f41d174f32022e96e6356085"
-    },
-    {
-      "file": "thumbs/disaster-survival.jpg",
-      "bytes": 84658,
-      "sha256": "fdd781bb04fe118a1fedc15d06ae764d7da20454737558e557b71bdbbaac4389"
-    },
-    {
-      "file": "thumbs/prison-escape.jpg",
-      "bytes": 81774,
-      "sha256": "5c82d48842e63364c60fb42e4d920e63ed37bdafc0ee4046d70d210535ff76c9"
-    },
-    {
-      "file": "thumbs/gang-city.jpg",
-      "bytes": 115558,
-      "sha256": "4420768cba800b514421d77b751bb2f640819607c7d186272e1acce398ea0e6e"
-    },
-    {
-      "file": "thumbs/gun-game.jpg",
-      "bytes": 56981,
-      "sha256": "9c34a42ddb183fa6ece15bf0fef2168a7cdc8b9e7ab9054940469ac76dd70bc2"
-    },
-    {
-      "file": "thumbs/npc-war.jpg",
-      "bytes": 46969,
-      "sha256": "2ce5ebb3961e04955dc5d8387785b68917215dc034bb820f3651cd9ce483f30d"
-    },
-    {
-      "file": "thumbs/bomb-survivor.jpg",
-      "bytes": 54655,
-      "sha256": "acbd45922bd872b0cd7a3a020aa1b6627cb00a9e3f5c22432e70d69b2aeac5e2"
-    },
-    {
-      "file": "thumbs/desert-warlord.jpg",
-      "bytes": 75590,
-      "sha256": "ea171c30d04f2ac5daa2320b73ca80089e1ff684e89ee650f98fe0c92db2c376"
-    },
-    {
-      "file": "thumbs/president.jpg",
-      "bytes": 151466,
-      "sha256": "4ebea7ea01ea728dea3a166d43e46405cfdbf1a6ff7b041b98270e72fe896a9a"
-    },
-    {
       "file": "index.html",
-      "bytes": 8553,
-      "sha256": "e01078e2746706c1427a6528be92893c7a57a7716ea6fe718f560692dca8c40c"
+      "bytes": 8644,
+      "sha256": "d126b3b8cec315a61635f3bb4332f280cd9d4a1ed0253aa363e6ecd973f654b0"
     },
     {
       "file": ".nojekyll",
