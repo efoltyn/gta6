@@ -1648,24 +1648,42 @@
   function cityWatch(S, group, k, at, FY) {
     const P = S.plan, sh = S.sheet, V0 = P.wt, CY = FY + 2.62;
     const uc = (P.ua + P.ub) / 2;
+    // Mount each camera's vertical wall plate 0.000 m flush against an actual
+    // interior wall face (yaw-only; headGeoWall pitches only the housing).
+    // [mountU, mountV, outDu, outDv, aimU, aimV, label]
     const spots = [
-      [P.ua + 0.3, V0 + 0.3, uc, P.cv - 1.5], [P.ub - 0.3, V0 + 0.3, uc, P.cv - 1.5],
-      [P.rackU1 + 0.25, P.SD - 0.25, P.doorU, V0 + 1.2], [P.ua + 0.3, P.SD + P.T + P.BD - 0.3, P.gateU, P.SD + P.T + 0.6],
+      [P.ua + 0.55, V0, 0, 1, uc, P.cv - 1.5, "Sales Floor West"],
+      [P.ub - 0.55, V0, 0, 1, uc, P.cv - 1.5, "Sales Floor East"],
+      [P.rackU1 + 0.55, P.SD, 0, -1, P.doorU, V0 + 1.2, "Sales Counter"],
+      [P.ua + 0.65, P.SD + P.T + P.BD, 0, -1, P.gateU, P.SD + P.T + 0.6, "Back Room"],
     ];
     S.cams = [];
     const geos = [];
     let head = null;
-    try { head = CBZ.cctvGeo && CBZ.cctvGeo.wall ? CBZ.cctvGeo.wall() : null; } catch (e) { head = null; }
+    try { head = CBZ.cctvGeo && CBZ.cctvGeo.wall ? CBZ.cctvGeo.wall(-0.24) : null; } catch (e) { head = null; }
     const o = new THREE.Object3D();
     for (const sp of spots) {
-      const a = P.w(sp[0], sp[1]), b = P.w(sp[2], sp[3]);
-      const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
-      const cam = { id: "gunshop:" + Math.round(a.x * 10) + "," + Math.round(a.z * 10), kind: "guns", pos: { x: a.x, y: CY, z: a.z },
-        aimYaw: Math.atan2(dx, dz), aimPitch: -Math.atan2(CY - (FY + 1.0), d) };
+      const mount = P.w(sp[0], sp[1]);
+      const lens = P.w(sp[0] + sp[2] * 0.48, sp[1] + sp[3] * 0.48);
+      const aim = P.w(sp[4], sp[5]);
+      const dx = aim.x - lens.x, dz = aim.z - lens.z, d = Math.hypot(dx, dz) || 1;
+      const cam = {
+        id: "gunshop:" + Math.round(lens.x * 10) + "," + Math.round(lens.z * 10),
+        name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
+        kind: "guns",
+        lot: S.lot || null,
+        pos: { x: lens.x, y: CY + 0.12, z: lens.z },
+        mountKind: "wall",
+        mountPos: { x: mount.x, y: CY, z: mount.z },
+        aimYaw: Math.atan2(dx, dz),
+        aimPitch: -Math.atan2((CY + 0.12) - (FY + 1.0), d),
+      };
       S.cams.push(cam);
       if (CBZ.cctvCameras) CBZ.cctvCameras.push(cam);
       if (head) {
-        o.position.set(a.x, CY, a.z); o.lookAt(b.x, FY + 1.0, b.z); o.updateMatrix();
+        o.position.set(mount.x, CY, mount.z);
+        o.rotation.set(0, P.yaw(sp[2], sp[3]), 0);
+        o.updateMatrix();
         geos.push(head.clone().applyMatrix4(o.matrix));
       }
     }

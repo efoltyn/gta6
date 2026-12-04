@@ -51,6 +51,8 @@
   const BODY = { w: 0.072, h: 0.150, d: 0.0085 };
   const GLASS = { w: 0.0655, h: 0.131 };          // 1:2, the canvas's aspect
   const CW = 512, CH = 1024;
+  // Live 3D CCTV feed viewport inside the Cams app (canvas pixels -> glass local)
+  const CAM_VP = { x: 24, y: 214, w: 464, h: 274 };
   function phoneBackingScale() { return CBZ.deviceClass === "phone" ? 0.75 : 1; }
 
   let cv = null, ctx = null, tex = null, screenMat = null, cvScale = 1, lastClock = "";
@@ -133,18 +135,29 @@
     const glass = new THREE.Mesh(G.glass, glassMat);
     glass.position.set(0, 0.0015, BODY.d / 2 + 0.0002);
     grp.add(glass);
+    let camFeed = null;
+    if (view) {
+      const pw = (CAM_VP.w / CW) * GLASS.w, ph = (CAM_VP.h / CH) * GLASS.h;
+      const cx = ((CAM_VP.x + CAM_VP.w / 2) / CW - 0.5) * GLASS.w;
+      const cy = 0.0015 + (0.5 - (CAM_VP.y + CAM_VP.h / 2) / CH) * GLASS.h;
+      const fm = new THREE.MeshBasicMaterial({ color: 0x0b1016, fog: false, toneMapped: false, transparent: true, depthWrite: false });
+      camFeed = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), fm);
+      camFeed.position.set(cx, cy, BODY.d / 2 + 0.00055);
+      camFeed.visible = false;
+      grp.add(camFeed);
+    }
     const k1 = new THREE.Mesh(G.key, keyMat); k1.position.set(BODY.w / 2 + 0.0006, 0.03, 0); grp.add(k1);
     const k2 = new THREE.Mesh(G.key, keyMat); k2.position.set(-BODY.w / 2 - 0.0006, 0.035, 0); grp.add(k2);
     const lens = new THREE.Mesh(G.lens, keyMat); lens.position.set(-0.016, 0.052, -BODY.d / 2 - 0.0007); grp.add(lens);
-    grp.userData.glass = glass; grp.userData.body = body;
+    grp.userData.glass = glass; grp.userData.body = body; grp.userData.camFeed = camFeed;
     grp.traverse(function (o) {
       o.castShadow = false; o.receiveShadow = false;
       if (view) {
         // the handset you are looking at: drawn after the world (the depth clear
         // in first person, depthTest off in third), never culled, never fogged
         o.frustumCulled = false;
-        if (o.material) { o.material.transparent = true; o.material.depthWrite = true; }
-        o.renderOrder = o === glass ? 1004 : 1003;
+        if (o.material) { o.material.transparent = true; o.material.depthWrite = o !== camFeed; }
+        o.renderOrder = o === camFeed ? 1005 : (o === glass ? 1004 : 1003);
       } else o.userData.dynamic = true;
     });
     return grp;
@@ -157,14 +170,39 @@
     if (CBZ.camera) CBZ.camera.add(VIEW);
     return VIEW;
   }
+  function syncCamFeed(cam) {
+    const F = CBZ.cctvPhoneFeed || null;
+    if (ST.open && cam && F) {
+      const v = view();
+      const cf = v && v.userData && v.userData.camFeed;
+      if (cf) {
+        const mat = F.material();
+        if (mat && cf.material !== mat) {
+          mat.transparent = true;
+          mat.depthWrite = false;
+          mat.fog = false;
+          cf.material = mat;
+        }
+        const fp = fpActive() && ST.fpFrame >= ST.frame - 2;
+        if (cf.material && cf.material.depthTest !== fp) { cf.material.depthTest = fp; cf.material.needsUpdate = true; }
+        F.setCam(cam);
+        if (!F.isFresh()) { try { F.renderNow(cam); } catch (e) {} }
+        cf.visible = true;
+      }
+      return;
+    }
+    if (VIEW && VIEW.userData && VIEW.userData.camFeed) VIEW.userData.camFeed.visible = false;
+    if (F) { try { F.setCam(null); } catch (e) {} }
+  }
   // helditems.js asks for the prop the body holds in third person
   CBZ.phoneBuildProp = function () { return build("tp"); };
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home",
-    scroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
-    maxScroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0 },
+    scroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0, cams: 0 },
+    maxScroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0, cams: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
+    camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
 
   function playing() { return g.mode === "city" && g.state === "playing"; }
@@ -210,6 +248,7 @@
     RECT = null;
     uncoverAll();
     if (CBZ.heldItem && CBZ.heldItem.current && CBZ.heldItem.current() === "phone") { try { CBZ.heldItem.clear(); } catch (e) {} }
+    syncCamFeed(null);
     if (VIEW) VIEW.visible = false;
     ST.drag = null;
     if (CBZ.isMobileDevice) clearThumbCache();
@@ -401,9 +440,38 @@
     ctx.beginPath(); ctx.arc(x + s * 0.31, y + s * 0.67, s * 0.045, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(x + s * 0.70, y + s * 0.67, s * 0.045, 0, Math.PI * 2); ctx.fill();
   }
+  function iconCams(x, y, s) {
+    // Crisp security bullet camera + dark glass lens + glowing red REC dot
+    ctx.save();
+    // Subtle inner lens frame
+    ctx.strokeStyle = "rgba(127,224,165,0.35)"; ctx.lineWidth = Math.max(2, s * 0.03);
+    rr(x + s * 0.12, y + s * 0.14, s * 0.76, s * 0.72, s * 0.14); ctx.stroke();
+    // Wall bracket & arm
+    ctx.fillStyle = "#9fb0c2";
+    ctx.fillRect(x + s * 0.18, y + s * 0.48, s * 0.08, s * 0.24);
+    ctx.fillRect(x + s * 0.24, y + s * 0.56, s * 0.16, s * 0.07);
+    // Camera housing (angled slightly downward)
+    ctx.translate(x + s * 0.54, y + s * 0.47);
+    ctx.rotate(0.24);
+    ctx.fillStyle = "#f2f5f7";
+    rr(-s * 0.24, -s * 0.12, s * 0.42, s * 0.23, s * 0.05); ctx.fill();
+    // Sun shield overhang
+    ctx.fillStyle = "#d4dde6";
+    ctx.fillRect(-s * 0.24, -s * 0.15, s * 0.48, s * 0.05);
+    // Lens hood & glass
+    ctx.fillStyle = "#141c24";
+    ctx.fillRect(s * 0.16, -s * 0.09, s * 0.10, s * 0.17);
+    ctx.fillStyle = "#2dd4bf";
+    ctx.beginPath(); ctx.arc(s * 0.23, 0, s * 0.042, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Red REC indicator top-right inside frame
+    ctx.fillStyle = "#ef4444";
+    ctx.beginPath(); ctx.arc(x + s * 0.75, y + s * 0.27, s * 0.068, 0, Math.PI * 2); ctx.fill();
+  }
   function drawHome() {
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
+    const ownCams = Ap && Ap.camsOwnedCount ? Ap.camsOwnedCount() : 0;
     font(94, "300"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText(clockText(), CW / 2, 168);
     let d = 0; try { d = CBZ.worldDay ? CBZ.worldDay() | 0 : 0; } catch (e) {}
@@ -420,16 +488,17 @@
       { id: "map", label: "Map", col: "#2f6b4f", icon: iconMap, n: 0 },
       { id: "zillow", label: "Zillow", col: "#0f62fe", icon: iconZillow, n: 0 },
       { id: "carvana", label: "Carvana", col: "#00a8c6", icon: iconCarvana, n: 0 },
+      { id: "cams", label: "Cams", col: "#172636", icon: iconCams, n: ownCams },
     ];
-    const S = 142, GAP = 52, x0 = (CW - S * 2 - GAP) / 2, y0 = 324;
+    const COLS = 3, S = 118, GAP = 34, x0 = (CW - S * COLS - GAP * (COLS - 1)) / 2, y0 = 320;
     tiles.forEach(function (t, i) {
-      const x = x0 + (i % 2) * (S + GAP), y = y0 + Math.floor(i / 2) * (S + 64);
-      ctx.fillStyle = t.col; rr(x, y, S, S, 34); ctx.fill();
+      const x = x0 + (i % COLS) * (S + GAP), y = y0 + Math.floor(i / COLS) * (S + 58);
+      ctx.fillStyle = t.col; rr(x, y, S, S, 28); ctx.fill();
       t.icon(x, y, S);
-      font(26, "600"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
-      ctx.fillText(t.label, x + S / 2, y + S + 10);
-      badge(x + S - 8, y + 8, t.n);
-      hit(x - 10, y - 8, S + 20, S + 50, function () {
+      font(24, "600"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(t.label, x + S / 2, y + S + 9);
+      badge(x + S - 6, y + 6, t.n);
+      hit(x - 8, y - 6, S + 16, S + 44, function () {
         if (t.id === "map") { if (CBZ.fullMap && CBZ.fullMap.open) { close(false); try { CBZ.fullMap.open(); } catch (e) {} } return; }
         setApp(t.id);
       });
@@ -1235,6 +1304,193 @@
     listIn("carvana", 256, rows);
   }
 
+  function camBadgeCol(b) {
+    if (b === "HOME") return "#2f9e5b";
+    if (b === "BIZ" || b === "BANK") return "#0f62fe";
+    if (b === "HANGAR" || b === "GARAGE" || b === "VAULT") return "#d68910";
+    if (b === "TURF" || b === "OPS") return "#b3261e";
+    if (b === "SEC" || b === "PD") return "#2d6cdf";
+    if (b === "LAND") return "#16a085";
+    return "#4f6275";
+  }
+
+  function drawCams() {
+    header("Security Cams");
+    // Top-right LIVE pill
+    ctx.fillStyle = "#2b1216"; rr(CW - 122, 82, 98, 34, 17); ctx.fill();
+    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(CW - 102, 99, 6, 0, Math.PI * 2); ctx.fill();
+    font(19, "800"); ctx.fillStyle = "#fca5a5"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText("LIVE", CW - 88, 99);
+
+    const Ap = A();
+    const ownedCams = Ap && Ap.camsList ? Ap.camsList("owned") : [];
+    const cityCams = Ap && Ap.camsList ? Ap.camsList("city") : [];
+    const tab = ST.camTab === "city" ? "city" : "owned";
+    const cams = tab === "city" ? cityCams : ownedCams;
+
+    // Tab pills: My Places | City Cams
+    const tabs = [
+      { id: "owned", label: "My Places (" + ownedCams.length + ")" },
+      { id: "city", label: "City Cams (" + cityCams.length + ")" },
+    ];
+    const tw = (CW - 58) / 2;
+    for (let i = 0; i < tabs.length; i++) {
+      const t = tabs[i], tx = 24 + i * (tw + 10), ty = 136, active = tab === t.id;
+      ctx.fillStyle = active ? "#1b7a58" : "#1c222b";
+      rr(tx, ty, tw, 38, 12); ctx.fill();
+      font(20, "700"); ctx.fillStyle = active ? "#ffffff" : C.dim;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(t.label, tx + tw / 2, ty + 19);
+      hit(tx, ty, tw, 38, function () {
+        if (ST.camTab !== t.id) { ST.camTab = t.id; ST.camId = null; ST.scroll.cams = 0; }
+      });
+    }
+
+    if (!cams.length) {
+      syncCamFeed(null);
+      ctx.fillStyle = "#121821"; rr(24, 196, CW - 48, 340, 20); ctx.fill();
+      ctx.strokeStyle = "#263242"; ctx.lineWidth = 2; rr(24, 196, CW - 48, 340, 20); ctx.stroke();
+      iconCams(CW / 2 - 52, 224, 104);
+      font(28, "700"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillText(tab === "owned" ? "No Owned Properties Yet" : "No Cameras Online", CW / 2, 342);
+      font(21, "500"); ctx.fillStyle = C.dim;
+      const msg = tab === "owned"
+        ? "Buy a home, business, hangar, or compound on Zillow to monitor its live CCTV feeds here."
+        : "City security cameras are offline.";
+      const ml = lines(msg, CW - 104, 3);
+      for (let i = 0; i < ml.length; i++) ctx.fillText(ml[i], CW / 2, 384 + i * 28);
+      if (tab === "owned") {
+        // Open Zillow button
+        ctx.fillStyle = "#0f62fe"; rr(48, 474, 198, 46, 12); ctx.fill();
+        font(21, "700"); ctx.fillStyle = "#fff"; ctx.textBaseline = "middle";
+        ctx.fillText("Open Zillow", 147, 497);
+        hit(48, 474, 198, 46, function () { setApp("zillow"); });
+        // Preview City Cams button
+        ctx.fillStyle = "#263547"; rr(266, 474, 198, 46, 12); ctx.fill();
+        ctx.fillStyle = "#dbe7f5";
+        ctx.fillText("City Cams", 365, 497);
+        hit(266, 474, 198, 46, function () { ST.camTab = "city"; ST.camId = null; ST.scroll.cams = 0; });
+      }
+      return;
+    }
+
+    // Active camera selection
+    let selIdx = 0;
+    if (ST.camId) {
+      for (let i = 0; i < cams.length; i++) if (cams[i].id === ST.camId) { selIdx = i; break; }
+    }
+    const sel = cams[selIdx];
+    ST.camId = sel.id;
+    syncCamFeed(sel);
+
+    // Monitor outer frame + top OSD status strip (above CAM_VP so live GPU texture never covers text!)
+    ctx.fillStyle = "#0a0e14"; rr(20, 182, CW - 40, 310, 14); ctx.fill();
+    ctx.strokeStyle = "#2a3b4d"; ctx.lineWidth = 2; rr(20, 182, CW - 40, 310, 14); ctx.stroke();
+    // Top OSD header bar (y = 184..214)
+    ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(38, 199, 5.5, 0, Math.PI * 2); ctx.fill();
+    font(17, "800"); ctx.fillStyle = "#e6f2ed"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(sel.channelCode + "  ·  " + sel.camLabel.toUpperCase(), 50, 199);
+    font(17, "600"); ctx.fillStyle = "#89a3b8"; ctx.textAlign = "right";
+    ctx.fillText(clockText() + "  " + (selIdx + 1) + "/" + cams.length, CW - 32, 199);
+    // Dark inner glass backing under live GPU camFeed quad
+    ctx.fillStyle = "#080c10"; ctx.fillRect(CAM_VP.x, CAM_VP.y, CAM_VP.w, CAM_VP.h);
+
+    // Bottom control bar (y = 500..554): < Prev | Name & Distance | Next > | GPS
+    const cy = 500;
+    ctx.fillStyle = "#1c2530"; rr(22, cy, 56, 52, 12); ctx.fill();
+    font(28, "700"); ctx.fillStyle = "#e8f0f8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("‹", 50, cy + 25);
+    hit(22, cy, 56, 52, function () {
+      const next = (selIdx - 1 + cams.length) % cams.length;
+      ST.camId = cams[next].id;
+      if (CBZ.cctvPhoneFeed) { try { CBZ.cctvPhoneFeed.renderNow(cams[next]); } catch (e) {} }
+    });
+
+    // Selected camera title + sub
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    font(22, "700"); ctx.fillStyle = C.text;
+    const tName = lines(sel.propName, 250, 1)[0] || sel.propName;
+    ctx.fillText(tName, 88, cy + 2);
+    font(18, "600"); ctx.fillStyle = "#7fe0a5";
+    ctx.fillText(sel.camLabel + " · " + sel.dist + " m", 88, cy + 29);
+
+    // Next >
+    ctx.fillStyle = "#1c2530"; rr(346, cy, 56, 52, 12); ctx.fill();
+    font(28, "700"); ctx.fillStyle = "#e8f0f8"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("›", 374, cy + 25);
+    hit(346, cy, 56, 52, function () {
+      const next = (selIdx + 1) % cams.length;
+      ST.camId = cams[next].id;
+      if (CBZ.cctvPhoneFeed) { try { CBZ.cctvPhoneFeed.renderNow(cams[next]); } catch (e) {} }
+    });
+
+    // GPS button
+    ctx.fillStyle = "#1d7a52"; rr(410, cy, 80, 52, 12); ctx.fill();
+    font(20, "800"); ctx.fillStyle = "#ffffff";
+    ctx.fillText("GPS", 450, cy + 26);
+    hit(410, cy, 80, 52, function () {
+      if (Ap && Ap.camsGps) {
+        const res = Ap.camsGps(sel);
+        toast(res && res.msg ? res.msg : ("GPS set to " + sel.propName), !!(res && res.ok));
+      }
+    });
+
+    if (ST.toast) {
+      ctx.fillStyle = ST.toastOk ? "#15472d" : "#5c1c1c";
+      rr(24, 558, CW - 48, 34, 10); ctx.fill();
+      font(18, "700"); ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(ST.toast, CW / 2, 575);
+    }
+
+    // Scrollable camera list
+    const listTop = ST.toast ? 598 : 562;
+    const rows = cams.map(function (c) {
+      return function (y) {
+        const h = 82, active = c.id === sel.id;
+        ctx.fillStyle = active ? "#152a24" : "#151a22";
+        rr(22, y + 4, CW - 44, h - 8, 14); ctx.fill();
+        ctx.strokeStyle = active ? "#2dd48f" : "#242c38";
+        ctx.lineWidth = active ? 2.5 : 1.5;
+        rr(22, y + 4, CW - 44, h - 8, 14); ctx.stroke();
+
+        // Badge pill
+        ctx.fillStyle = camBadgeCol(c.propBadge);
+        rr(34, y + 16, 74, 24, 6); ctx.fill();
+        font(15, "800"); ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(c.propBadge, 71, y + 28);
+
+        // Channel code under badge
+        font(15, "700"); ctx.fillStyle = active ? "#7fe0a5" : C.dim;
+        ctx.fillText(c.channelCode, 71, y + 58);
+
+        // Property name & angle
+        ctx.textAlign = "left"; ctx.textBaseline = "top";
+        font(22, "700"); ctx.fillStyle = C.text;
+        const rn = lines(c.propName, 265, 1)[0] || c.propName;
+        ctx.fillText(rn, 120, y + 14);
+        font(18, "500"); ctx.fillStyle = active ? "#a7f3d0" : C.dim;
+        ctx.fillText(c.camLabel + "  ·  " + c.dist + " m", 120, y + 44);
+
+        // Right-side status
+        if (active) {
+          ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(CW - 92, y + 41, 5, 0, Math.PI * 2); ctx.fill();
+          font(16, "800"); ctx.fillStyle = "#fca5a5"; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+          ctx.fillText("LIVE", CW - 82, y + 41);
+        } else {
+          font(18, "700"); ctx.fillStyle = "#6b7d91"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+          ctx.fillText("VIEW ›", CW - 36, y + 41);
+        }
+
+        hit(22, y + 4, CW - 44, h - 8, function () {
+          ST.camId = c.id;
+          if (CBZ.cctvPhoneFeed) { try { CBZ.cctvPhoneFeed.renderNow(c); } catch (e) {} }
+        }, true);
+        return h;
+      };
+    });
+    listIn("cams", listTop, rows);
+  }
+
   function paint() {
     if (!ST.open) return;
     if (!ensureCanvas()) return;
@@ -1248,14 +1504,15 @@
     const Ap = A();
     const conv = Ap ? Ap.conv() : null;
     const ring = Ap ? Ap.ringing() : null;
-    if (conv) drawCall(conv);
-    else if (ring) drawIncoming(ring);
-    else if (ST.app === "news") drawNews();
-    else if (ST.app === "calls") drawCalls();
-    else if (ST.app === "social") drawSocial();
-    else if (ST.app === "zillow") drawZillow();
-    else if (ST.app === "carvana") drawCarvana();
-    else drawHome();
+    if (conv) { syncCamFeed(null); drawCall(conv); }
+    else if (ring) { syncCamFeed(null); drawIncoming(ring); }
+    else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
+    else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
+    else if (ST.app === "social") { syncCamFeed(null); drawSocial(); }
+    else if (ST.app === "zillow") { syncCamFeed(null); drawZillow(); }
+    else if (ST.app === "carvana") { syncCamFeed(null); drawCarvana(); }
+    else if (ST.app === "cams") drawCams();
+    else { syncCamFeed(null); drawHome(); }
     homeBar();
     tex.needsUpdate = true;
     ST.dirty = false; ST.paintT = 0;
@@ -1610,13 +1867,16 @@
   // tests: tap a canvas pixel directly, read the hit list, set tab/sort
   CBZ._phoneTap = function (px, py) { if (ST.open) { paint(); return tapAt(px, py); } return false; };
   CBZ._phoneHits = function () { return ST.hits.map(function (h) { return { x: h.x, y: h.y, w: h.w, h: h.h }; }); };
-  CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel }; };
+  CBZ._phoneState = function () { return { app: ST.app, zTab: ST.zTab, zSort: ST.zSort, zSel: ST.zSel, cTab: ST.cTab, cSort: ST.cSort, cSel: ST.cSel, camTab: ST.camTab, camId: ST.camId }; };
   CBZ._phoneView = function (opts) {
     opts = opts || {};
+    if (opts.app != null) { ST.app = opts.app; }
     if (opts.zTab != null) { ST.zTab = opts.zTab; ST.zSel = null; ST.scroll.zillow = 0; }
     if (opts.zSort != null) { ST.zSort = opts.zSort; ST.scroll.zillow = 0; }
     if (opts.cTab != null) { ST.cTab = opts.cTab; ST.cSel = null; ST.scroll.carvana = 0; }
     if (opts.cSort != null) { ST.cSort = opts.cSort; ST.scroll.carvana = 0; }
+    if (opts.camTab != null) { ST.camTab = opts.camTab; ST.camId = null; ST.scroll.cams = 0; }
+    if (opts.camId != null) { ST.camId = opts.camId; }
     ST.dirty = true;
     if (ST.open) paint();
     return CBZ._phoneState();

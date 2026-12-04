@@ -7331,14 +7331,19 @@
       }
       case "security": {
         // THE CCTV BANK on the back wall behind the counter: six monitors in two
-        // rows on a wall rail, grey camera feeds (a feed is not neon cyan). It
-        // used to stand at 2hi-2.6, which is the counter's own line, so the
-        // "monitors" ran through the counter top. (Its shelving never placed.)
+        // rows on a wall rail, wired to 6 distinct live multi-channel CCTV feeds!
         backWallBox(0, 1.72, 3.1, 0.06, 0.04, 0x2a2d31);                                  // wall rail
         for (let r = 0; r < 2; r++) for (let i = -1; i <= 1; i++) {
           const y = 1.5 + r * 0.44;
-          backWallBox(i * 0.92, y, 0.84, 0.4, 0.07, 0x16181b);
-          backWallBox(i * 0.92, y, 0.76, 0.34, 0.076, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false });
+          const lat = i * 0.92;
+          backWallBox(lat, y, 0.84, 0.4, 0.07, 0x16181b);
+          backWallBox(lat, y, 0.76, 0.34, 0.076, 0x7f949e, { emissive: 0x7f949e, ei: 0.38, cast: false });
+          if (CBZ.cctvAddScreen) {
+            const dFront = Bwall - 0.03 - 0.076;
+            const wx = (b.ox || 0) + inx * (-halfIn + dFront) + tx * lat;
+            const wz = (b.oz || 0) + inz * (-halfIn + dFront) + tz * lat;
+            CBZ.cctvAddScreen(wx, y, wz, -inx, -inz, { w: 0.74, h: 0.32, channel: r * 3 + (i + 1) });
+          }
         }
         break;
       }
@@ -8726,6 +8731,13 @@
       furnishPenthouse(b, topY);
       for (let k = 1; k < STOREYS - 1; k++) {
         if (k === 1) continue;                               // the hangar's upper storey: the bay is open through it
+        if (k === 2) {
+          // Floor 2 (first full floor directly above the hangar bay): dedicated
+          // multi-screen CCTV Security Control Room watching the tower & city!
+          if (!dressFloorWith(b, k * FH, "securityroom")) furnishApartmentFloor(b, k * FH, k);
+          b.securityFloor = k * FH;
+          continue;
+        }
         if (EXECF && k === STOREYS - 2) continue;           // the executive suite — dressed below
         if (k === STOREYS - (EXECF ? 3 : 2)) furnishPoolFloor(b, k * FH);
         else furnishApartmentFloor(b, k * FH, k);

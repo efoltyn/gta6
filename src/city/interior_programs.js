@@ -2539,6 +2539,167 @@
   }
 
   // ========================================================================
+  //  SECURITY CONTROL ROOM (`securityroom`) — dedicated multi-screen CCTV
+  //  surveillance room in big towers, office slabs, and civic landmarks.
+  //  Features a 6-screen (2x3) live multi-channel wall monitor bank, a dual-
+  //  operator console desk with 3 live desktop monitors, 42U NVR server racks
+  //  with status LEDs, and a security guard post.
+  // ========================================================================
+  function progSecurityRoom(r, h, opts) {
+    shell(h, r, true);
+    const A = approach(r, h, opts);
+    const anchors = [];
+    const y = r.y;
+    const dep = A.depth, span = A.span;
+    if (dep < 4.2 || span < 3.6) return progDeskFarm(r, h);
+
+    // Optional front vestibule partition when the floorplate is deep enough
+    const hasPart = dep >= 8.2;
+    const partD = 2.0;
+    if (hasPart) {
+      const dl = Math.max(-(span / 2 - 1.4), Math.min(span / 2 - 1.4, A.gapLat));
+      A.divider(partD, dl, 2.0, h.fh - 0.1);
+    }
+
+    // ---- 1) THE 6-SCREEN (2x3) LIVE CCTV MONITOR WALL on the far wall ----
+    const wallD = dep - 0.22;
+    const cols = span >= 4.4 ? 3 : 2;
+    const rows = 2;
+    const availW = Math.min(span - 1.1, 4.6);
+    const mw = Math.min(1.12, (availW - (cols - 1) * 0.14) / cols);
+    const mh = Math.min(0.60, mw * 0.56);
+    const pitchX = mw + 0.14;
+    const pitchY = mh + 0.14;
+    const bankW = cols * mw + (cols - 1) * 0.14;
+    const row0Y = 1.24;                                  // lower monitor center
+    const bankMidY = row0Y + pitchY * 0.5;
+    const bankH = rows * mh + 0.28;
+
+    // Equipment credenza under the monitor wall (solid base + top)
+    A.fitbox(A.at(wallD - 0.22, 0), 0.36, bankW + 0.45, 0.72, 0.54, P.steel, { solid: true });
+    A.fitbox(A.at(wallD - 0.22, 0), 0.74, bankW + 0.52, 0.04, 0.58, P.worktop);
+    // NVR recorder boxes tucked on the credenza top with glowing status LEDs
+    for (const sx of [-1, 1]) {
+      const nl = sx * Math.min(bankW * 0.32, 1.1);
+      A.fitbox(A.at(wallD - 0.22, nl), 0.81, 0.56, 0.10, 0.38, P.bezel);
+      A.fitbox(A.at(wallD - 0.42, nl - 0.16), 0.82, 0.06, 0.025, 0.02, 0x39d98a, { emissive: 0x39d98a, ei: 0.75 });
+      A.fitbox(A.at(wallD - 0.42, nl - 0.04), 0.82, 0.06, 0.025, 0.02, 0xe8a838, { emissive: 0xe8a838, ei: 0.65 });
+    }
+    // Wall backing frame + overhead status header rail
+    A.fitbox(A.at(wallD, 0), bankMidY, bankW + 0.28, bankH + 0.16, 0.06, P.bezel);
+    const hdrY = row0Y + pitchY + mh * 0.5 + 0.14;
+    if (hdrY < h.fh - 0.22) {
+      A.fitbox(A.at(wallD - 0.04, 0), hdrY, bankW + 0.24, 0.09, 0.06, P.steel);
+      // Red/green/amber LIVE status pips along top rail
+      for (let p = 0; p < cols; p++) {
+        const pl = (p - (cols - 1) / 2) * pitchX;
+        A.fitbox(A.at(wallD - 0.08, pl - 0.08), hdrY, 0.05, 0.035, 0.02, 0xd92e2e, { emissive: 0xd92e2e, ei: 0.85 });
+        A.fitbox(A.at(wallD - 0.08, pl + 0.06), hdrY, 0.05, 0.035, 0.02, 0x39d98a, { emissive: 0x39d98a, ei: 0.75 });
+      }
+    }
+
+    // The 6 (or 4) wall screens — each bound to its own live CCTV channel 0..5
+    let chIdx = 0;
+    for (let rw = 0; rw < rows; rw++) {
+      const sy = row0Y + rw * pitchY;
+      for (let cl = 0; cl < cols; cl++) {
+        const sl = (cl - (cols - 1) / 2) * pitchX;
+        A.fitbox(A.at(wallD - 0.05, sl), sy, mw, mh, 0.05, P.bezel);
+        A.fitbox(A.at(wallD - 0.085, sl), sy, mw - 0.07, mh - 0.07, 0.014, P.glow, { emissive: P.glow, ei: 0.35 });
+        if (CBZ.cctvAddScreen) {
+          const sp = A.at(wallD - 0.095, sl);
+          CBZ.cctvAddScreen(h.ox + sp.x, y + sy, h.oz + sp.z, -A.nx, -A.nz, {
+            w: mw - 0.08, h: mh - 0.08, channel: chIdx,
+          });
+        }
+        chIdx++;
+      }
+    }
+
+    // ---- 2) DUAL-OPERATOR SURVEILLANCE CONSOLE facing the monitor wall ----
+    const minDeskD = hasPart ? partD + 2.2 : 1.9;
+    const deskD = Math.max(minDeskD, wallD - 2.55);
+    if (wallD - deskD >= 1.55) {
+      const dLen = Math.min(span - 1.6, 3.8);
+      const dp = A.at(deskD, 0);
+      if (A.obox(dp, 0.36, dLen, 0.72, 0.82, P.desk, { solid: true, pad: 0.35 })) {
+        A.obox(dp, 0.74, dLen + 0.08, 0.04, 0.88, P.worktop, { pad: 0.35 });
+        A.obox(A.at(deskD + 0.38, 0), 0.81, dLen, 0.10, 0.06, P.bezel, { pad: 0.35 });
+        // 3 desktop surveillance monitors on the console (live channels 0, 2, 4)
+        const nDeskMon = dLen >= 2.6 ? 3 : 2;
+        const dmPitch = Math.min(0.95, (dLen - 0.5) / nDeskMon);
+        for (let i = 0; i < nDeskMon; i++) {
+          const ml = (i - (nDeskMon - 1) / 2) * dmPitch;
+          const mp = A.at(deskD + 0.20, ml);
+          A.obox(mp, 0.81, 0.06, 0.12, 0.05, P.bezel, { pad: 0.25 });
+          A.obox(mp, 1.04, 0.58, 0.36, 0.04, P.bezel, { pad: 0.25 });
+          const mg = A.at(deskD + 0.17, ml);
+          A.obox(mg, 1.04, 0.52, 0.30, 0.012, P.screen, { pad: 0.25 });
+          if (CBZ.cctvAddScreen) {
+            const sp = A.at(deskD + 0.16, ml);
+            CBZ.cctvAddScreen(h.ox + sp.x, y + 1.04, h.oz + sp.z, -A.nx, -A.nz, {
+              w: 0.50, h: 0.29, channel: (i * 2) % 6,
+            });
+          }
+          // Keyboard & control pad in front of screen
+          A.obox(A.at(deskD - 0.18, ml), 0.77, 0.44, 0.02, 0.15, P.bezel, { pad: 0.25 });
+        }
+        // Two operator chairs behind the console facing the monitor wall
+        const nSeats = dLen >= 2.4 ? 2 : 1;
+        for (let i = 0; i < nSeats; i++) {
+          const sl = nSeats === 2 ? (i === 0 ? -0.82 : 0.82) : 0;
+          const cp = A.at(deskD - 0.92, sl);
+          if (inRect(r, cp.x, cp.z, 0.45) && h.clear(cp.x, cp.z, 0.45)) {
+            taskChair(h, cp.x, y, cp.z, A.nx, A.nz);
+            anchors.push({
+              x: h.ox + cp.x, y: y, z: h.oz + cp.z, face: A.faceOut, lx: cp.x, lz: cp.z,
+              cushionH: 0.45, floorBelow: 0,
+            });
+          }
+        }
+      }
+    }
+
+    // ---- 3) 42U SERVER & NVR RECORDING RACKS flanking the monitor bank & side wall ----
+    if (span >= bankW + 1.9) {
+      for (const side of [-1, 1]) {
+        const rl = side * (bankW / 2 + 0.68);
+        A.fitbox(A.at(wallD - 0.36, rl), 1.08, 0.72, 2.16, 0.78, P.bezel, { solid: true });
+        A.fitbox(A.at(wallD - 0.76, rl), 1.82, 0.44, 0.045, 0.02, 0x39d98a, { emissive: 0x39d98a, ei: 0.85 });
+        A.fitbox(A.at(wallD - 0.76, rl), 1.56, 0.38, 0.045, 0.02, 0x4ca6ff, { emissive: 0x4ca6ff, ei: 0.75 });
+        A.fitbox(A.at(wallD - 0.76, rl), 1.30, 0.32, 0.045, 0.02, 0xe8a838, { emissive: 0xe8a838, ei: 0.75 });
+        A.fitbox(A.at(wallD - 0.76, rl), 1.04, 0.40, 0.045, 0.02, 0x39d98a, { emissive: 0x39d98a, ei: 0.80 });
+      }
+    }
+    if (span >= 5.6) {
+      const rackLat = (span / 2) - 0.55;
+      const nRacks = Math.min(3, Math.max(1, Math.floor((dep - (hasPart ? partD + 1.6 : 1.6)) / 1.35)));
+      for (let i = 0; i < nRacks; i++) {
+        const rd = wallD - 0.9 - i * 1.15;
+        if (rd < (hasPart ? partD + 0.9 : 1.2)) break;
+        const rp = A.at(rd, rackLat);
+        if (A.obox(rp, 1.08, 0.76, 2.16, 0.84, P.bezel, { solid: true, pad: 0.35 })) {
+          // Glowing drive-bay LED strips on the inward-facing front of each rack
+          const lp = A.at(rd, rackLat - 0.40);
+          A.fitbox(lp, 1.65, 0.02, 0.05, 0.42, 0x39d98a, { emissive: 0x39d98a, ei: 0.8 });
+          A.fitbox(lp, 1.38, 0.02, 0.05, 0.34, 0x4ca6ff, { emissive: 0x4ca6ff, ei: 0.7 });
+          A.fitbox(lp, 1.10, 0.02, 0.05, 0.28, 0xe8a838, { emissive: 0xe8a838, ei: 0.7 });
+        }
+      }
+    }
+
+    // ---- 4) Guard post watching the control room ----
+    const gp = A.at(Math.max(1.2, deskD - 1.9), -(span / 2 - 1.2));
+    if (inRect(r, gp.x, gp.z, 0.45) && h.clear(gp.x, gp.z, 0.45)) {
+      anchors.push({
+        x: h.ox + gp.x, y: y, z: h.oz + gp.z, face: A.faceOut, lx: gp.x, lz: gp.z,
+        role: "guard", pose: "foldarms", floorBelow: 0,
+      });
+    }
+    return { anchors: anchors };
+  }
+
+  // ========================================================================
   //  PER-FLOOR ROOM RECT — the resolver occupy.js and every future per-floor
   //  caller needs, and the one function this kit was missing. It reproduces
   //  buildings.js's own roomKit() usable band EXACTLY (facade thickness, the
@@ -6520,6 +6681,10 @@
       for (let i = -1; i <= 1; i++) {                                               // the camera wall of monitors
         B(A.at(dd + 0.40, dl + i * 0.95), 0.77, 0.62, 0.40, 0.06, P.bezel);
         B(A.at(dd + 0.43, dl + i * 0.95), 0.80, 0.54, 0.32, 0.02, P.screen);
+        if (CBZ.cctvAddScreen) {
+          const mp = A.at(dd + 0.445, dl + i * 0.95);
+          CBZ.cctvAddScreen(h.ox + mp.x, r.y + 0.96, h.oz + mp.z, A.nx, A.nz, { w: 0.52, h: 0.30, channel: i + 1 });
+        }
       }
       const c1 = A.at(dd + 1.35, dl - 0.8), c2 = A.at(dd + 1.35, dl + 0.8);
       for (const c of [c1, c2]) if (inRect(r, c.x, c.z, 0.5)) {
@@ -6616,6 +6781,17 @@
     // two live feeds, brighter than the field (the map on the left, a camera right)
     F.lit(A.at(vwD - 0.12, -vwW / 2 + vwW * 1.5 / 6), vwY + 0.15 + vwH / 3 + 0.03, vwW * 2 / 6 - 0.1, vwH * 2 / 3 - 0.08, 0.02, P.screen, 0.5);
     F.lit(A.at(vwD - 0.12, vwW / 2 - vwW / 12), vwY + 0.19, vwW / 6 - 0.1, vwH / 3 - 0.08, 0.02, P.screen, 0.5);
+    // Register 6 distinct live multi-channel CCTV feeds across the big video wall
+    if (CBZ.cctvAddScreen) {
+      const tileW = vwW / 6 - 0.12, tileH = vwH / 3 - 0.10;
+      for (let col = 0; col < 6; col++) {
+        const tl = -vwW / 2 + vwW * (col + 0.5) / 6;
+        const row = col < 3 ? 2 : 1;
+        const ty = vwY + 0.15 + vwH * (row + 0.5) / 3;
+        const sp = A.at(vwD - 0.135, tl);
+        CBZ.cctvAddScreen(h.ox + sp.x, r.y + ty, h.oz + sp.z, -A.nx, -A.nz, { w: tileW, h: tileH, channel: col });
+      }
+    }
     // the clock row over the wall: six faces, no words
     if (F.ceil - (vwY + vwH + 0.3) > 0.5) for (let i = 0; i < 6; i++) {
       const cl = -vwW / 2 + vwW * (i + 0.5) / 6, cy = vwY + vwH + 0.42;
@@ -8501,7 +8677,7 @@
   const PROGRAMS = {
     empty: progEmpty, deskfarm: progDeskFarm, meeting: progMeeting, storage: progStorage, lobby: progLobby,
     checkpoint: progCheckpoint, quarters: progQuarters, bosssuite: progBossSuite,
-    residential: progResidential, breakroom: progBreakroom,
+    residential: progResidential, breakroom: progBreakroom, securityroom: progSecurityRoom,
     statehall: progStateHall, stateresidence: progStateResidence, stateprivate: progStatePrivate,
     cabinetroom: progCabinetRoom, ovaloffice: progOvalOffice,
   };
@@ -8542,7 +8718,7 @@
     return out;
   };
   CBZ.interiorProgramNames = ["empty", "deskfarm", "meeting", "storage", "lobby", "checkpoint",
-    "quarters", "bosssuite", "residential", "breakroom", "statehall", "stateresidence", "stateprivate",
+    "quarters", "bosssuite", "residential", "breakroom", "securityroom", "statehall", "stateresidence", "stateprivate",
     "cabinetroom", "ovaloffice"].concat(Object.keys(FEDERAL_PROGRAMS)).concat(CIVIC_NAMES);
   // THE PARTITION ALONE — one thin full-run SOLID wall with ONE doorway and a
   // lintel over it, in the host's local frame. It is the only wall this kit
@@ -8658,6 +8834,15 @@
     const n = Math.max(1, spec.floors | 0), k = Math.max(0, spec.floor | 0);
     if (k === 0 && fam.ground) return fam.ground;
     if (k === 0 && !fam.ground) return null;          // the trade dresser owns it
+    // Big office/civic towers (n >= 4) and high-security venues (bank, casino,
+    // security HQ, civic landmarks with n >= 2) host a dedicated multi-screen
+    // CCTV Security Control Room on floor 1 (right above the lobby / main floor).
+    const highSec = spec.kind === "bank" || spec.kind === "casino" || spec.kind === "security"
+      || spec.kind === "federal" || spec.kind === "courthouse" || spec.kind === "cityhall";
+    if (k === 1 && ((n >= 4 && (famName === "office" || famName === "suite" || famName === "archive" || famName === "civic" || famName === "workspace"))
+        || (n >= 2 && highSec))) {
+      return "securityroom";
+    }
     if (fam.amenity && fam.every > 0 && n > fam.every && (k % fam.every) === 0) return fam.amenity;
     // the module repeats on a per-BUILDING phase, so one tower reads as one
     // legible stack and two towers do not read cloned.

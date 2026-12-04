@@ -5,48 +5,29 @@
    them is cameras. Add cameras to the game, and there's a purpose for
    computers. Put footage from the cameras."
 
-   So this file is two halves that meet in the middle:
+   Two halves that meet in the middle:
 
-     1) CAMERAS IN THE WORLD — small voxel-simple security-camera props
-        (chunky box body + lens barrel + a mount arm) placed DETERMINISTICALLY
-        where a city actually watches itself: the bank / gun-store / jewelry
-        fronts, the precinct, the military gate, the airport terminal, the
-        executive tower lobby, and a hashed handful of street poles. Every
-        camera is ONE instance in a shared InstancedMesh (2 draw calls for the
-        whole layer — one head pool + one pole pool), and each registers
-        { id, pos, aimYaw, aimPitch, kind } in CBZ.cctvCameras.
+     1) CAMERAS IN THE WORLD — flush-mounted security-camera props placed
+        DETERMINISTICALLY where the city watches itself: bank / gun-store /
+        jewelry / casino / Sentinel Security / civic landmarks, the precinct,
+        the military gate, the airport terminal, the executive mega-tower
+        flanking pier, major downtown towers, and a hashed subset of street
+        lamp shafts.
+        Three non-tilted mount pools (wall plate, 360° lamp-shaft clamp,
+        pole-cap flange) keep every mounting plate/collar strictly plumb/level
+        and flush against its support while ONLY the camera housing pitches
+        down on its ball knuckle. Every camera registers
+        { id, name, kind, lot, pos, aimYaw, aimPitch } in CBZ.cctvCameras.
 
-     2) FOOTAGE ON COMPUTERS — the desk terminals (interior_programs.js
-        desk-farms) and the exec office cluster register their monitor faces
-        as feed screens (CBZ.cctvAddScreen, build-path). At runtime, while a
-        monitor is ACTUALLY IN VIEW, ONE shared low-res WebGLRenderTarget
-        (256x144) is rendered from ONE cctv camera (round-robin every ~2s), and
-        a small pool of unlit overlay quads maps that texture onto the nearest
-        monitor faces. The footage is desaturated/cooled by a plain material
-        colour multiply (no shaders). It is a RUNTIME-VISUAL layer only.
-
-   BUDGET / GATING. Measured 2026-09-28 (tools/speed.mjs, real GPU): the old
-   gate was "a monitor within 24 m of the player", which is TRUE at the Gang
-   Life spawn with every monitor behind a wall. The feed re-rendered the scene
-   every other frame for nobody, and its FIRST render was a 0.9-1.0 s hitch
-   compiling 66 programs. Now:
-     • OFF below quality tier 2, outside CITY mode, or while not playing.
-     • A feed renders only while one of the mapped monitors is IN VIEW: inside
-       the main camera frustum, facing the camera, within READ_RANGE, and not
-       behind a wall (one CBZ.losRaycast per candidate, re-tested every
-       LOS_EVERY seconds). Nothing in view = no render target touched at all.
-     • In view it renders at FEED_HZ (security footage is low frame rate; the
-       monitor holds the last frame between renders), not every other frame.
-     • The pass is SCOPED (see above renderFeed) and must render with the SAME
-       light count as the main view, so it reuses the main view's programs.
-     • It never renders off a real animation frame (heartbeat guard; headless
-       CBZ.stepSim ticks the updater chain with NO rendering).
-     • The camera props themselves are 2 static draw calls, always fine.
-
-   DETERMINISM: placement is a pure function of the built world (lot doors,
-   published anchors) + CBZ.hash01 for the street-pole subset — never
-   Math.random, never a shared rng() stream. The feed (render target, overlay
-   pool) is runtime visual and touches no build state.
+     2) MULTI-CHANNEL FOOTAGE ON MONITORS + 3D PHONE CAMS APP —
+        Security control rooms, Sentinel Security's monitor wall, ops centers,
+        desk terminals, and the executive office register monitor faces via
+        CBZ.cctvAddScreen(x, y, z, nx, nz, opts). A 6-channel round-robin RT
+        bank (256x144 each, rendering 1 channel per tick at FEED_HZ) lets
+        multi-screen security rooms display up to 6 DIFFERENT live camera
+        feeds simultaneously at the same tiny per-tick GPU budget.
+        CBZ.cctvPhoneFeed provides a dedicated lazy 320x200 live feed RT for
+        the 3D smartphone's Security Cams app (zero cost when closed).
 
    OFF: CBZ.CONFIG.CCTV_V1 = false (config.js) removes the whole layer.
 ============================================================ */
@@ -60,64 +41,77 @@
 
   // ---- tunables (one-line knobs; owner judges the look by playing) --------
   const RT_W = 256, RT_H = 144;        // shared feed resolution (low, CCTV-grade)
-  const SCREEN_RANGE = 24;             // monitors within this of the player get a feed overlay
+  const PHONE_RT_W = 320, PHONE_RT_H = 200; // 3D smartphone Cams app live feed
+  const FEED_CHANNELS = 6;             // distinct live camera channels for multi-screen rooms
+  const SCREEN_RANGE = 26;             // monitors within this of the player get a feed overlay
   const SCREEN_RANGE2 = SCREEN_RANGE * SCREEN_RANGE;
-  const READ_RANGE = 18;               // the CAMERA must be this close to an overlaid monitor to render its feed
+  const READ_RANGE = 22;               // the CAMERA must be this close to an overlaid monitor to render its feed
   const READ_RANGE2 = READ_RANGE * READ_RANGE;
-  const FEED_HZ = 10;                  // feed renders per second while a monitor is in view
+  const FEED_HZ = 10;                  // max world-monitor RT renders per second (round-robin across channels)
+  const PHONE_FEED_HZ = 8;             // live phone Cams app refresh rate while open
   const LOS_EVERY = 0.25;              // seconds between wall tests of one monitor
-  const OVERLAY_POOL = 8;              // max live feed screens shown at once (draw-call cap)
-  const CYCLE_SEC = 2.2;              // round-robin dwell per camera
-  const MOUNT_H = 3.15;               // wall-camera mount height (above a door)
-  const POLE_H = 4.4;                 // street/gate camera pole height
-  const CAM_PITCH = -0.40;            // wall cams look slightly down at the approach
-  const POLE_PITCH = -0.52;           // pole cams look further down
-  const FEED_FOV = 64;                // cctv lens field of view
-  const FEED_TINT = 0xbcc8d4;         // cool, slightly desaturated monitor multiply (no shader)
-  const SCREEN_GAP = 0.025;           // live feed floats over the physical glass
-  const STREET_POLE_MAX = 8;          // cap on hashed street-pole cameras
-  const STREET_POLE_THRESH = 0.14;    // hash01 gate for a lot to earn a street pole
+  const OVERLAY_POOL = 16;             // max live feed screens shown at once (supports 6-screen wall + consoles)
+  const CYCLE_SEC = 4.5;               // dwell per camera before advancing the channel offset
+  const MOUNT_H = 3.25;                // standard wall-camera mount height (above ground)
+  const SHOP_MOUNT_H = 3.56;           // clears storefront fascia signboard (y = 2.48..3.23)
+  const POLE_H = 4.4;                  // street/gate camera pole height
+  const CAM_PITCH = -0.36;             // wall cams pitch down cleanly on their ball knuckle
+  const POLE_PITCH = -0.48;            // lamp & pole cams pitch further down
+  const FEED_FOV = 64;                 // cctv lens field of view
+  const FEED_TINT = 0xc2d0dc;          // cool, slightly desaturated monitor multiply (no shader)
+  const PHONE_FEED_TINT = 0xeaf4f2;    // crisp phone monitor tint
+  const SCREEN_GAP = 0.018;            // live feed sits slightly proud of the physical glass
+  const STREET_POLE_MAX = 8;           // cap on hashed street-pole cameras
+  const STREET_POLE_THRESH = 0.14;     // hash01 gate for a lamp post to earn a street cam
+  const TOWER_CAM_MAX = 4;             // additional tall downtown tower exterior cameras
   // ---- scoped-feed knobs (see the SCOPED FEED block above renderFeed) -----
-  const FEED_FAR_FULL = 520;          // the as-shipped feed far plane
-  const FEED_FAR_MIN = 260;           // never scope tighter than this, whatever a tier publishes
-  const SCOPE_PAD = 18;               // metres of slack added to every measured subtree sphere
-  const SCOPE_MEASURES = 24;          // fresh subtree measurements allowed per feed render
+  const FEED_FAR_FULL = 520;           // the as-shipped feed far plane
+  const FEED_FAR_MIN = 260;            // never scope tighter than this, whatever a tier publishes
+  const SCOPE_PAD = 18;                // metres of slack added to every measured subtree sphere
+  const SCOPE_MEASURES = 24;           // fresh subtree measurements allowed per feed render
 
   // ---- public buses -------------------------------------------------------
-  CBZ.cctvCameras = CBZ.cctvCameras || [];   // { id, pos:{x,y,z}, aimYaw, aimPitch, kind }
-  const screens = [];                         // feed-screen anchors { x,y,z, nx,nz } (world + OUTWARD normal)
+  CBZ.cctvCameras = CBZ.cctvCameras || [];   // { id, name, kind, lot, pos:{x,y,z}, aimYaw, aimPitch }
+  const screens = [];                         // feed-screen anchors { x,y,z, nx,nz, w,h, channel, losT, losClear }
   CBZ.cctvScreens = screens;                  // read-only view for probes (tools, console)
 
-  // Build-path registration from the interior builders (deskfarm / exec
-  // office). World coords + the OUTWARD screen normal (the way a viewer faces
-  // it). Deduped within 0.15m so a same-seed rebuild (the determinism re-run)
-  // can re-register without the list growing, and capped hard.
-  CBZ.cctvAddScreen = function (x, y, z, nx, nz) {
+  // Build-path registration from interior builders (security rooms, Sentinel
+  // Security, ops centers, desk farms, exec office). World coords + OUTWARD
+  // screen normal. Optional opts: { w, h, channel }. Deduped within 0.14m.
+  CBZ.cctvAddScreen = function (x, y, z, nx, nz, opts) {
     if (!CBZ.CONFIG.CCTV_V1) return;
     const L = Math.hypot(nx || 0, nz || 0) || 1;
     const ux = (nx || 0) / L, uz = (nz != null ? nz : 1) / L;
     for (let i = 0; i < screens.length; i++) {
       const s = screens[i];
-      if (Math.abs(s.x - x) < 0.15 && Math.abs(s.y - y) < 0.15 && Math.abs(s.z - z) < 0.15) return;
+      if (Math.abs(s.x - x) < 0.14 && Math.abs(s.y - y) < 0.14 && Math.abs(s.z - z) < 0.14) return;
     }
-    if (screens.length >= 3000) return;      // pathological guard; per-source caps keep this far below
-    // losT/losClear: the cached wall test (see screenInView)
-    screens.push({ x: x, y: y, z: z, nx: ux, nz: uz, losT: -1e9, losClear: false });
+    if (screens.length >= 4000) return;
+    const o = opts || null;
+    const w = (o && o.w > 0.05) ? +o.w : 0.5;
+    const h = (o && o.h > 0.05) ? +o.h : 0.3;
+    const ch = (o && o.channel != null && isFinite(o.channel))
+      ? (((o.channel | 0) % FEED_CHANNELS) + FEED_CHANNELS) % FEED_CHANNELS
+      : (screens.length % FEED_CHANNELS);
+    screens.push({ x: x, y: y, z: z, nx: ux, nz: uz, w: w, h: h, channel: ch, losT: -1e9, losClear: false });
   };
 
-
   // ========================================================================
-  //  GEOMETRY — a real BULLET camera (vertex-coloured, merged: a whole camera
-  //  is one instance). Head canonical FORWARD is +z (Object3D.lookAt aligns a
-  //  mesh's +z with its target), the pivot is the housing's centre.
-  //  A security bullet is ~0.3 m of round aluminium housing under a sun
-  //  shield, a dark bezel with the lens and its IR ring, a rear cap the cable
-  //  leaves from, on a knuckle bracket. (The old head was a 0.34 x 0.32 x 0.52
-  //  box with a 24 cm lens drum — the size of a TV camera, three times a real
-  //  one, which is why every bank front read as a toy.) Shown ~1.25x life so it
-  //  still reads at street distance.
-  //  Two mounts, two geometries: WALL (the bracket runs back to a plate on the
-  //  facade, or the lamp shaft) and POLE (the knuckle drops onto the pole top).
+  //  GEOMETRY — bullet security cameras whose MOUNTING PLATES / CLAMPS /
+  //  FLANGES NEVER TILT!
+  //
+  //  Each geometry is placed with YAW-ONLY rotation around its exact support
+  //  contact point:
+  //    • headGeoWall(pitch):  origin (0,0,0) = exact back face of vertical wall
+  //      plate; outward normal = +Z. Only the camera head pitches down around
+  //      its ball knuckle at (0, 0.095, 0.285).
+  //    • headGeoClamp(pitch): origin (0,0,0) = exact center axis of street-lamp
+  //      shaft at mount height (r ≈ 0.108 m); two 360° galvanized banding
+  //      straps hug the pole with zero air gap while the arm + pitched head
+  //      project along +Z.
+  //    • headGeoPole(pitch):  origin (0,0,0) = exact top face of the pole cap;
+  //      horizontal adaptor flange sits flush at y = 0 centered on the pole
+  //      axis while ONLY the camera head pitches down on its ball knuckle.
   // ========================================================================
   function col(hex) { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
   const _e3 = new THREE.Euler(), _q3 = new THREE.Quaternion(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3(1, 1, 1);
@@ -129,7 +123,6 @@
   // A Y-axis cylinder laid along +Z (rotation.x = PI/2 points +Y at +Z)
   function Z(x, y, z) { return TR(Math.PI / 2, 0, 0, x, y, z); }
 
-  // bake ONE part into head-local space with a solid vertex colour
   function bakePart(geo, mat4, rgb) {
     const g = geo.index ? geo.toNonIndexed() : geo;
     g.applyMatrix4(mat4);
@@ -159,211 +152,458 @@
     return out;
   }
   const C_BODY = col(0xd9dbd8), C_SHIELD = col(0xe8e9e6), C_DARK = col(0x1b1d21), C_BEZEL = col(0x2a2d32),
-    C_GLASS = col(0x1f4a5c), C_IR = col(0x4a1c1c), C_METAL = col(0x9aa0a6), C_CABLE = col(0x141518);
-  // the camera itself, both mounts: housing, shield, bezel, lens, IR ring, cap
-  function housingParts() {
+    C_GLASS = col(0x1f4a5c), C_IR = col(0x4a1c1c), C_METAL = col(0x9aa0a6), C_STRAP = col(0x7e858c),
+    C_CABLE = col(0x141518), C_LED = col(0xd92e2e);
+
+  // Camera housing + sun shield + lens + IR ring + saddle clamp, pitched by
+  // `pitch` (negative = nose down) around the ball-joint pivot (px, py, pz).
+  function housingPartsAt(px, py, pz, pitch) {
     const R = 0.075, L = 0.32;
-    const P = [
+    const parts = [
       bakePart(new THREE.CylinderGeometry(R, R, L, 14), Z(0, 0, 0.0), C_BODY),                       // housing
       bakePart(new THREE.CylinderGeometry(R * 1.02, R * 1.02, 0.035, 14), Z(0, 0, -L / 2 - 0.012), C_BEZEL),   // rear cap
       bakePart(new THREE.CylinderGeometry(R * 1.03, R * 1.03, 0.03, 14), Z(0, 0, L / 2 + 0.01), C_BEZEL),     // front bezel
-      bakePart(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 0.006, 14), Z(0, 0, L / 2 + 0.027), C_DARK),    // the black face
+      bakePart(new THREE.CylinderGeometry(R * 0.82, R * 0.82, 0.006, 14), Z(0, 0, L / 2 + 0.027), C_DARK),    // black face
       bakePart(new THREE.CylinderGeometry(0.03, 0.034, 0.03, 12), Z(0, 0, L / 2 + 0.04), C_DARK),             // lens barrel
       bakePart(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 12), Z(0, 0, L / 2 + 0.056), C_GLASS),         // lens glass
+      // saddle clamp directly under housing -> joins the ball knuckle cleanly
+      bakePart(new THREE.BoxGeometry(0.064, 0.022, 0.115), T(0, -0.082, -0.015), C_METAL),
+      bakePart(new THREE.CylinderGeometry(0.018, 0.018, 0.036, 8), T(0, -0.10, -0.015), C_METAL),
+      // tiny status indicator dot on front bezel
+      bakePart(new THREE.BoxGeometry(0.014, 0.014, 0.008), T(0.044, 0.044, L / 2 + 0.028), C_LED),
     ];
-    for (let k = 0; k < 8; k++) {                                                                   // IR LED ring
+    for (let k = 0; k < 8; k++) {
       const a = k * Math.PI / 4 + Math.PI / 8;
-      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.005, 6), Z(Math.cos(a) * 0.05, Math.sin(a) * 0.05, L / 2 + 0.03), C_IR));
+      parts.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.005, 6), Z(Math.cos(a) * 0.05, Math.sin(a) * 0.05, L / 2 + 0.03), C_IR));
     }
-    // the SUN SHIELD: a half-shell over the top, overhanging the face
-    // (theta from PI/2 sweeps the -z half, which the +X quarter turn lays on top)
-    P.push(bakePart(new THREE.CylinderGeometry(R + 0.014, R + 0.014, L + 0.07, 14, 1, true, Math.PI / 2, Math.PI), Z(0, 0, 0.035), C_SHIELD));
-    return P;
+    // sun shield half-shell over top
+    parts.push(bakePart(new THREE.CylinderGeometry(R + 0.014, R + 0.014, L + 0.07, 14, 1, true, Math.PI / 2, Math.PI), Z(0, 0, 0.035), C_SHIELD));
+
+    // Transform: shift saddle bottom (0, -0.11, -0.015) to origin, rotate nose down
+    // (+X rotation by -pitch when pitch < 0), then translate to ball knuckle (px, py, pz).
+    const mShift = T(0, 0.11, 0.015);
+    const mRot = TR(-(pitch != null ? pitch : CAM_PITCH), 0, 0, 0, 0, 0);
+    const mPos = T(px, py, pz);
+    const M = new THREE.Matrix4().multiplyMatrices(mPos, mRot).multiply(mShift);
+    for (let i = 0; i < parts.length; i++) parts[i].applyMatrix4(M);
+    return parts;
   }
-  // the KNUCKLE under the housing: a saddle clamp, a short stem, the ball
-  function knuckleParts() {
-    return [
-      bakePart(new THREE.BoxGeometry(0.06, 0.02, 0.12), T(0, -0.083, -0.02), C_METAL),
-      bakePart(new THREE.CylinderGeometry(0.016, 0.016, 0.05, 8), T(0, -0.11, -0.03), C_METAL),
-      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, -0.14, -0.03), C_METAL),
+
+  // WALL-MOUNTED CAMERA: back face of vertical mounting plate sits at z = 0.000.
+  function headGeoWall(pitch) {
+    const P = [
+      bakePart(new THREE.BoxGeometry(0.14, 0.19, 0.022), T(0, 0, 0.011), C_METAL),                 // plumb wall plate (z = 0..0.022)
+      bakePart(new THREE.CylinderGeometry(0.019, 0.022, 0.27, 8), Z(0, 0, 0.15), C_METAL),         // horizontal arm (z = 0.015..0.285)
+      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0, 0.285), C_METAL),                   // elbow
+      bakePart(new THREE.CylinderGeometry(0.018, 0.02, 0.09, 8), T(0, 0.045, 0.285), C_METAL),     // short vertical riser
+      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0.095, 0.285), C_METAL),               // ball knuckle
+      // conduit cable tucked cleanly from wall plate up into the rear cap
+      bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.16, 6), TR(0.76, 0, 0, 0, 0.068, 0.088), C_CABLE),
     ];
+    for (const sx of [-0.048, 0.048]) for (const sy of [-0.072, 0.072])
+      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6), Z(sx, sy, 0.024), C_DARK));
+    return mergeParts(P.concat(housingPartsAt(0, 0.095, 0.285, pitch != null ? pitch : CAM_PITCH)));
   }
-  function headGeoWall() {
-    const P = housingParts().concat(knuckleParts());
-    // the bracket arm, ball -> back and up to the wall plate, cable alongside
-    P.push(bakePart(new THREE.CylinderGeometry(0.018, 0.022, 0.3, 8), Z(0, -0.14, -0.18), C_METAL));
-    P.push(bakePart(new THREE.BoxGeometry(0.13, 0.18, 0.018), T(0, -0.14, -0.33), C_METAL));        // wall plate
-    for (const sx of [-0.045, 0.045]) for (const sy of [-0.07, 0.07])
-      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6), Z(sx, -0.14 + sy, -0.318), C_DARK));   // its four fixings
-    P.push(bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.2, 5), TR(Math.PI / 2 + 0.6, 0, 0, 0, -0.07, -0.22), C_CABLE));   // the cable
-    return mergeParts(P);
+
+  // LAMP-SHAFT CLAMP CAMERA: origin (0,0,0) = center axis of tapered street-lamp
+  // shaft at y0 + 5.0 (shaft radius ≈ 0.114 m). Two 360° galvanized banding
+  // straps wrap cleanly outside the pole shaft while the bracket & pitched housing project +Z.
+  function headGeoClamp(pitch) {
+    const P = [
+      bakePart(new THREE.CylinderGeometry(0.132, 0.132, 0.034, 20), T(0, -0.062, 0), C_STRAP),     // lower pole band (clean wrap)
+      bakePart(new THREE.CylinderGeometry(0.130, 0.130, 0.034, 20), T(0, 0.062, 0), C_STRAP),      // upper pole band (clean wrap)
+      bakePart(new THREE.BoxGeometry(0.12, 0.19, 0.026), T(0, 0, 0.128), C_METAL),                 // clamp saddle plate
+      bakePart(new THREE.CylinderGeometry(0.019, 0.022, 0.26, 8), Z(0, 0, 0.258), C_METAL),        // horizontal arm (z = 0.13..0.39)
+      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0, 0.39), C_METAL),                    // elbow
+      bakePart(new THREE.CylinderGeometry(0.018, 0.02, 0.09, 8), T(0, 0.045, 0.39), C_METAL),      // vertical riser
+      bakePart(new THREE.SphereGeometry(0.026, 10, 6), T(0, 0.095, 0.39), C_METAL),                // ball knuckle
+      // conduit cable cleanly tucked between saddle plate and rear cap
+      bakePart(new THREE.CylinderGeometry(0.006, 0.006, 0.15, 6), TR(0.78, 0, 0, 0, 0.068, 0.198), C_CABLE),
+    ];
+    for (const sx of [-0.04, 0.04]) for (const sy of [-0.062, 0.062])
+      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.01, 6), Z(sx, sy, 0.142), C_DARK));
+    return mergeParts(P.concat(housingPartsAt(0, 0.095, 0.39, pitch != null ? pitch : POLE_PITCH)));
   }
-  function headGeoPole() {
-    const P = housingParts().concat(knuckleParts());
-    // the knuckle drops to an adaptor plate that sits on the pole's cap
-    P.push(bakePart(new THREE.CylinderGeometry(0.02, 0.022, 0.12, 8), T(0, -0.21, -0.03), C_METAL));
-    P.push(bakePart(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 12), T(0, -0.27, -0.03), C_METAL));
-    return mergeParts(P);
+
+  // POLE-CAP CAMERA: origin (0,0,0) = exact top face of the site pole cap
+  // (y = y0 + POLE_H - 0.275). Adaptor flange sits strictly level at y = 0
+  // dead-centered on the pole axis; ONLY the housing pitches on the ball joint.
+  function headGeoPole(pitch) {
+    const P = [
+      bakePart(new THREE.CylinderGeometry(0.078, 0.084, 0.026, 14), T(0, 0.013, 0), C_METAL),      // level flange (y = 0..0.026)
+      bakePart(new THREE.CylinderGeometry(0.022, 0.026, 0.145, 10), T(0, 0.092, 0), C_METAL),      // vertical riser post
+      bakePart(new THREE.SphereGeometry(0.028, 10, 6), T(0, 0.168, 0), C_METAL),                   // ball knuckle
+    ];
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + Math.PI / 4;
+      P.push(bakePart(new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6), T(Math.cos(a) * 0.056, 0.028, Math.sin(a) * 0.056), C_DARK));
+    }
+    return mergeParts(P.concat(housingPartsAt(0, 0.168, 0, pitch != null ? pitch : POLE_PITCH)));
   }
-  // A SITE CCTV POLE: anchor-bolted base plate, the tapered galvanised shaft,
-  // its handhole, the NEMA junction box strapped at 2.4 m, the top cap. The
-  // camera sits on the cap (headGeoPole); the pole is yawed with its camera.
+
+  // A SITE CCTV POLE: anchor-bolted base plate (bottom at y = 0.000), tapered
+  // galvanised shaft, handhole, NEMA junction box at 2.4 m, top cap (top face
+  // at y = POLE_H - 0.275 where headGeoPole seats flush).
   function poleGeo() {
     const POLE = col(0x8d9398), DARK = col(0x3a3f45), BOX = col(0xbfc3c4);
     const P = [
-      bakePart(new THREE.BoxGeometry(0.36, 0.025, 0.36), T(0, 0.0125, 0), DARK),                       // base plate
-      bakePart(new THREE.CylinderGeometry(0.075, 0.1, POLE_H - 0.31, 12), T(0, (POLE_H - 0.31) / 2 + 0.025, 0), POLE),   // shaft
-      bakePart(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), T(0, POLE_H - 0.29, 0), POLE),          // top cap
-      bakePart(new THREE.BoxGeometry(0.07, 0.14, 0.02), T(0, 0.55, 0.095), DARK),                       // handhole cover
-      bakePart(new THREE.BoxGeometry(0.26, 0.32, 0.14), T(0, 2.4, -0.16), BOX),                          // junction box
-      bakePart(new THREE.BoxGeometry(0.24, 0.02, 0.15), T(0, 2.57, -0.16), BOX),                         // its lid lip
-      bakePart(new THREE.CylinderGeometry(0.012, 0.012, 1.7, 5), T(0.0, 3.4, -0.105), DARK),           // conduit up to the camera
+      bakePart(new THREE.BoxGeometry(0.36, 0.025, 0.36), T(0, 0.0125, 0), DARK),                                       // base plate
+      bakePart(new THREE.CylinderGeometry(0.075, 0.1, POLE_H - 0.31, 12), T(0, (POLE_H - 0.31) / 2 + 0.025, 0), POLE), // shaft
+      bakePart(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), T(0, POLE_H - 0.29, 0), POLE),                        // top cap (top = POLE_H - 0.275)
+      bakePart(new THREE.BoxGeometry(0.07, 0.14, 0.02), T(0, 0.55, 0.095), DARK),                                      // handhole cover
+      bakePart(new THREE.BoxGeometry(0.26, 0.32, 0.14), T(0, 2.4, -0.16), BOX),                                        // junction box
+      bakePart(new THREE.BoxGeometry(0.24, 0.02, 0.15), T(0, 2.57, -0.16), BOX),                                       // lid lip
+      bakePart(new THREE.CylinderGeometry(0.012, 0.012, 1.7, 5), T(0.0, 3.4, -0.105), DARK),                           // conduit
     ];
     for (const sx of [-0.14, 0.14]) for (const sz of [-0.14, 0.14])
-      P.push(bakePart(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 6), T(sx, 0.045, sz), DARK));    // anchor nuts
-    for (const sy of [2.3, 2.5]) P.push(bakePart(new THREE.CylinderGeometry(0.092, 0.092, 0.02, 12), T(0, sy, 0), DARK));   // banding straps
+      P.push(bakePart(new THREE.CylinderGeometry(0.014, 0.014, 0.05, 6), T(sx, 0.045, sz), DARK));
+    for (const sy of [2.3, 2.5]) P.push(bakePart(new THREE.CylinderGeometry(0.092, 0.092, 0.02, 12), T(0, sy, 0), DARK));
     return mergeParts(P);
   }
 
-  // for the lab turntable (the asset kit), nothing else
-  CBZ.cctvGeo = { wall: headGeoWall, pole: headGeoPole, poleGeo: poleGeo, POLE_H: POLE_H };
+  CBZ.cctvGeo = { wall: headGeoWall, clamp: headGeoClamp, pole: headGeoPole, poleGeo: poleGeo, POLE_H: POLE_H };
 
   // ========================================================================
-  //  FEED RESOURCES — created ONCE, reused across city rebuilds.
+  //  FEED RESOURCES — 6-channel world monitor RT bank + lazy 3D phone RT.
   // ========================================================================
-  let rt = null, feedCam = null, feedMat = null, overlays = null, feedRoot = null, resReady = false;
+  let rts = null, feedMats = null, rtFreshCh = null, feedCam = null, overlays = null, feedRoot = null, resReady = false;
+  let phoneRT = null, phoneMat = null, phoneFresh = false, phoneCamSpec = null, phoneFeedT = 0;
+
+  function makeRT(w, h) {
+    const t = new THREE.WebGLRenderTarget(w, h, {
+      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat,
+    });
+    t.texture.generateMipmaps = false;
+    if (THREE.screenTarget) THREE.screenTarget(t);
+    else if (THREE.SRGBColorSpace) t.texture.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+
   function buildFeedResources() {
     if (resReady) return;
     resReady = true;
-    rt = new THREE.WebGLRenderTarget(RT_W, RT_H, {
-      minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat,
-    });
-    rt.texture.generateMipmaps = false;
-    // render into the RT exactly as onto the screen (tone map + sRGB out,
-    // the screen's own programs: the feed compiles nothing of its own), and
-    // the monitor below decodes it (tools/three/entry.js THREE.screenTarget)
-    if (THREE.screenTarget) THREE.screenTarget(rt);
-    else if (THREE.SRGBColorSpace) rt.texture.colorSpace = THREE.SRGBColorSpace;
+    rts = [];
+    feedMats = [];
+    rtFreshCh = [];
+    for (let ch = 0; ch < FEED_CHANNELS; ch++) {
+      const t = makeRT(RT_W, RT_H);
+      const m = new THREE.MeshBasicMaterial({
+        map: t.texture, color: FEED_TINT,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      });
+      if ("toneMapped" in m) m.toneMapped = false;
+      if (THREE.screenTargetMap) THREE.screenTargetMap(m);
+      rts.push(t);
+      feedMats.push(m);
+      rtFreshCh.push(false);
+    }
     feedCam = new THREE.PerspectiveCamera(FEED_FOV, RT_W / RT_H, 0.3, FEED_FAR_FULL);
-    // unlit screen: the RT texture reads as self-lit; the colour multiply gives
-    // the desaturated, cool CCTV cast with no custom shader.
-    feedMat = new THREE.MeshBasicMaterial({
-      map: rt.texture, color: FEED_TINT,
-      // Secondary protection for steep viewing angles. The physical gap below
-      // is the primary fix; polygon offset keeps the dynamic quad stable on
-      // drivers with coarse depth precision without changing static batching.
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    if ("toneMapped" in feedMat) feedMat.toneMapped = false;
-    if (THREE.screenTargetMap) THREE.screenTargetMap(feedMat);
     feedRoot = new THREE.Group();
     feedRoot.name = "cctv-feeds";
-    const quad = new THREE.PlaneGeometry(0.5, 0.3);
+    const unitQuad = new THREE.PlaneGeometry(1, 1);
     overlays = [];
     for (let i = 0; i < OVERLAY_POOL; i++) {
-      const m = new THREE.Mesh(quad, feedMat);
+      const m = new THREE.Mesh(unitQuad, feedMats[i % FEED_CHANNELS]);
       m.castShadow = false; m.receiveShadow = false; m.frustumCulled = false;
       m.visible = false;
-      m.userData.cctv = true;                 // spare it from the batcher (non-empty userData)
+      m.userData.cctv = true;
       feedRoot.add(m);
       overlays.push(m);
     }
     CBZ.scene.add(feedRoot);
   }
 
-  // ========================================================================
-  //  PLACEMENT — rebuilt per world (arena identity). One head InstancedMesh
-  //  for every camera + one pole InstancedMesh for the pole-mounted ones.
-  // ========================================================================
-  let camRoot = null, headMesh = null, headPoleMesh = null, poleMesh = null;
-  const _heads = [];   // { pos:{x,y,z}, dir:{x,y,z}, pole } — the mesh is the HOUSING's pose
-  const _poles = [];   // { x, z, yaw }
-
-  function addCam(kind, x, y, z, yaw, pitch, pole, fwd) {
-    const cp = Math.cos(pitch), sp = Math.sin(pitch);
-    const dir = { x: Math.sin(yaw) * cp, y: sp, z: Math.cos(yaw) * cp };
-    // fwd: the housing stands this far ahead of its mount point (a lamp's
-    // shaft, a pole's cap), so the bracket reaches back to it, not into it
-    const hx = x + Math.sin(yaw) * (fwd || 0), hz = z + Math.cos(yaw) * (fwd || 0);
-    CBZ.cctvCameras.push({ id: "cctv" + CBZ.cctvCameras.length, kind: kind, pos: { x: hx, y: y, z: hz }, aimYaw: yaw, aimPitch: pitch });
-    _heads.push({ pos: { x: hx, y: y, z: hz }, dir: dir, pole: !!pole });
-    if (pole) _poles.push({ x: x, z: z, yaw: yaw });
+  function ensurePhoneRT() {
+    buildFeedResources();
+    if (!phoneRT) {
+      phoneRT = makeRT(PHONE_RT_W, PHONE_RT_H);
+      phoneMat = new THREE.MeshBasicMaterial({
+        map: phoneRT.texture, color: PHONE_FEED_TINT,
+        fog: false, transparent: false, depthWrite: false,
+      });
+      if ("toneMapped" in phoneMat) phoneMat.toneMapped = false;
+      if (THREE.screenTargetMap) THREE.screenTargetMap(phoneMat);
+    }
+    return phoneMat;
   }
-  // lot.building.door is a point 1.6m INSIDE the threshold carrying the INWARD
-  // normal (nx,nz) — step back to the facade, mount just outside it, aim out+down.
-  // Guarded storefronts carry a fascia signboard from y = 2.48..3.23 projecting
-  // 0.45 m, so mount shop wall cameras cleanly ABOVE the fascia cap (y = 3.56)
-  // rather than right through the middle of the sign.
-  function addWallCamDoor(kind, door) {
-    if (!door || door.x == null) return false;
-    const nx = door.nx || 0, nz = door.nz != null ? door.nz : 1;
-    const L = Math.hypot(nx, nz) || 1;
-    const inx = nx / L, inz = nz / L;                          // inward unit
-    const fx = door.x - inx * 1.6, fz = door.z - inz * 1.6;    // facade / threshold
-    const isShop = kind === "bank" || kind === "guns" || kind === "jewelry";
-    const h = isShop ? Math.max(MOUNT_H, 3.56) : MOUNT_H;
-    const out = isShop ? 0.36 : 0.3;
-    addCam(kind, fx - inx * out, h, fz - inz * out, Math.atan2(-inx, -inz), CAM_PITCH, false);
+
+  // ========================================================================
+  //  GROUND & COLLIDER HELPERS — keep every camera seated 0.000 m flush.
+  // ========================================================================
+  function groundAt(x, z) {
+    let y = 0;
+    try {
+      if (CBZ.cityGroundHeightAt) {
+        const g = +CBZ.cityGroundHeightAt(x, z);
+        if (Number.isFinite(g)) y = g;
+      }
+    } catch (e) {}
+    try {
+      const st = (CBZ.streetKit && CBZ.streetKit.heightAt) ? CBZ.streetKit : (CBZ.city && CBZ.city.arena && CBZ.city.arena.street);
+      if (st && typeof st.heightAt === "function") {
+        const h = +st.heightAt(x, z);
+        if (Number.isFinite(h) && h > y) y = h;
+      }
+    } catch (e) {}
+    return y;
+  }
+
+  function colliderAt(px, py, pz) {
+    const L = CBZ.colliders || [];
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i];
+      if (!c) continue;
+      if (px < c.minX || px > c.maxX || pz < c.minZ || pz > c.maxZ) continue;
+      if (c.y0 != null && py < c.y0) continue;
+      if (c.y1 != null && py > c.y1) continue;
+      // ignore tiny thin lamp/pole colliders when searching for a building wall
+      if ((c.maxX - c.minX) < 0.45 && (c.maxZ - c.minZ) < 0.45) continue;
+      return c;
+    }
+    return null;
+  }
+
+  // Snap a proposed wall-plate point (fx, my, fz) with outward unit normal (ox, oz)
+  // flush to the exact outer face of the solid building wall collider behind it.
+  // Returns { x, y, z, hit: true } if a real wall collider backs the point.
+  function snapWallCollider(fx, my, fz, ox, oz) {
+    // Search slightly outward (-0.35) to inward (+1.2) along -outward for the
+    // outermost solid wall face.
+    for (let d = -0.35; d <= 1.25; d += 0.04) {
+      const c = colliderAt(fx - ox * d, my, fz - oz * d);
+      if (!c) continue;
+      // Snap cleanly to the exact outer face of this collider along (ox, oz)
+      let sx = fx, sz = fz;
+      if (Math.abs(ox) > 0.5) sx = ox > 0 ? c.maxX : c.minX;
+      else sz = oz > 0 ? c.maxZ : c.minZ;
+      return { x: sx, y: my, z: sz, hit: true };
+    }
+    return { x: fx, y: my, z: fz, hit: false };
+  }
+
+  // ========================================================================
+  //  PLACEMENT — rebuilt per world (arena identity).
+  //  Three head pools (wall, lamp-clamp, pole-cap) + one pole pool.
+  // ========================================================================
+  let camRoot = null, headWallMesh = null, headClampMesh = null, headPoleMesh = null, poleMesh = null;
+  const _walls = [];   // { x, y, z, yaw } — back face of vertical wall plate
+  const _clamps = [];  // { x, y, z, yaw } — center axis of street-lamp shaft
+  const _poleHeads = []; // { x, y, z, yaw } — top face of site pole cap
+  const _poles = [];   // { x, y0, z, yaw }
+
+  function pushCamRecord(kind, name, lot, lx, ly, lz, yaw, pitch, mountKind, mx, my, mz) {
+    CBZ.cctvCameras.push({
+      id: "cctv" + CBZ.cctvCameras.length,
+      kind: kind,
+      name: name || kind,
+      lot: lot || null,
+      pos: { x: lx, y: ly, z: lz },
+      aimYaw: yaw,
+      aimPitch: pitch,
+      mountKind: mountKind,
+      mountPos: { x: mx, y: my, z: mz },
+    });
+  }
+
+  function addWallMount(kind, mx, my, mz, ox, oz, name, lot) {
+    const yaw = Math.atan2(ox, oz);
+    _walls.push({ x: mx, y: my, z: mz, yaw: yaw });
+    // Lens glass stands ~0.50 m proud of the wall plate and +0.12 m above plate center
+    pushCamRecord(kind, name, lot, mx + ox * 0.50, my + 0.12, mz + oz * 0.50, yaw, CAM_PITCH, "wall", mx, my, mz);
     return true;
   }
-  function addPoleCam(kind, x, z, yaw) { addCam(kind, x, POLE_H, z, yaw, POLE_PITCH, true, 0.14); }
-  // a head mounted on an EXISTING tall prop (a street lamp) — no pole of our
-  // own; its wall bracket clamps to the shaft, so the housing stands proud of it
-  function addHeadCam(kind, x, y, z, yaw) { addCam(kind, x, y, z, yaw, POLE_PITCH, false, 0.42); }
 
-  function placeCameras(arena, city) {
-    CBZ.cctvCameras.length = 0; _heads.length = 0; _poles.length = 0;
-    const center = arena.center || { x: 0, z: 0 };
+  function addClampMount(kind, lx, ly, lz, yaw, name, lot) {
+    _clamps.push({ x: lx, y: ly, z: lz, yaw: yaw });
+    const sx = Math.sin(yaw), sz = Math.cos(yaw);
+    pushCamRecord(kind, name, lot, lx + sx * 0.60, ly + 0.12, lz + sz * 0.60, yaw, POLE_PITCH, "clamp", lx, ly, lz);
+    return true;
+  }
 
-    // 1) shop fronts a city actually guards (bank / gun store / jewelry)
-    const GUARDED = { bank: 1, guns: 1, jewelry: 1 };
-    const shopLots = arena.shopLots || (arena.lots || []).filter(function (l) { return l.building && l.building.shop; });
-    for (let i = 0; i < shopLots.length; i++) {
-      const b = shopLots[i] && shopLots[i].building, shop = b && b.shop;
-      if (shop && GUARDED[shop.kind]) addWallCamDoor(shop.kind, b.door);
+  function addPoleCam(kind, x, z, yaw, name, lot) {
+    const y0 = groundAt(x, z);
+    const capTopY = y0 + POLE_H - 0.275;
+    _poles.push({ x: x, y0: y0, z: z, yaw: yaw });
+    _poleHeads.push({ x: x, y: capTopY, z: z, yaw: yaw });
+    const sx = Math.sin(yaw), sz = Math.cos(yaw);
+    pushCamRecord(kind, name, lot, x + sx * 0.26, capTopY + 0.23, z + sz * 0.26, yaw, POLE_PITCH, "pole", x, capTopY, z);
+    return true;
+  }
+
+  // Resolve a flush wall-mounted camera on ANY building lot (downtown buildings.js
+  // shells, towngen.js town shops, Mega-Tower flanking pier, civic landmarks).
+  // Never trusts whether door.nx/nz is inward vs outward — derives the true
+  // outward normal directly from the building center -> door vector, places on
+  // the exact outer shell face, and snaps/validates against real wall colliders
+  // so a camera can NEVER float inside an open bay, portico, or doorway!
+  function addLotWallCam(kind, lot, opts) {
+    if (!lot || !lot.building) return false;
+    const b = lot.building;
+    const door = b.door;
+    if (!door || door.x == null) return false;
+    opts = opts || {};
+
+    const bx = b.ox != null ? b.ox : (b.x != null ? b.x : lot.cx);
+    const bz = b.oz != null ? b.oz : (b.z != null ? b.z : lot.cz);
+    const bw = b.w || lot.w || 12;
+    const bd = b.d || lot.d || 12;
+
+    // Determine TRUE outward cardinal normal (ox, oz) pointing from center -> door
+    let ox = 0, oz = 0;
+    const ddx = door.x - bx, ddz = door.z - bz;
+    if (Math.abs(ddx) > 0.25 || Math.abs(ddz) > 0.25) {
+      if (Math.abs(ddx) >= Math.abs(ddz)) ox = ddx > 0 ? 1 : -1;
+      else oz = ddz > 0 ? 1 : -1;
+    } else if (typeof b.side === "number") {
+      if (b.side === 0) oz = -1;
+      else if (b.side === 1) oz = 1;
+      else if (b.side === 2) ox = -1;
+      else ox = 1;
+    } else {
+      const L = Math.hypot(door.nx || 0, door.nz || 0) || 1;
+      ox = -(door.nx || 0) / L; oz = -(door.nz != null ? door.nz : 1) / L;
     }
 
-    // 2) executive tower lobby (flagship mega-tower street entrance)
+    const tx = -oz, tz = ox;                                    // tangent along facade
+    const halfSpan = (Math.abs(ox) > 0.5 ? bd : bw) / 2;
+    const halfDepth = (Math.abs(ox) > 0.5 ? bw : bd) / 2;
+
+    // Base tangential coordinate: door center along wall (clamped inside facade)
+    const doorTan = (door.x - bx) * tx + (door.z - bz) * tz;
+    const baseTan = Math.max(-(halfSpan - 0.6), Math.min(halfSpan - 0.6, doorTan + (opts.tanOff || 0)));
+
+    const fx0 = bx + ox * halfDepth + tx * baseTan;
+    const fz0 = bz + oz * halfDepth + tz * baseTan;
+    const y0 = groundAt(fx0, fz0);
+    const isShop = kind === "bank" || kind === "guns" || kind === "jewelry" || kind === "security" || kind === "casino";
+    const isCivic = kind === "cityhall" || kind === "courthouse" || kind === "federal";
+    const baseH = opts.h != null ? opts.h : (isCivic ? 4.35 : (isShop ? SHOP_MOUNT_H : MOUNT_H));
+    const my0 = y0 + baseH;
+
+    // Validate & snap flush onto an actual solid building wall collider.
+    let best = snapWallCollider(fx0, my0, fz0, ox, oz);
+    if (!best.hit && (CBZ.colliders && CBZ.colliders.length)) {
+      // If center is an open double-height bay / portico / hangar mouth, shift
+      // tangentially to the nearest solid structural pier!
+      const shifts = [1.5, -1.5, 2.6, -2.6, 3.8, -3.8, 5.2, -5.2, 6.8, -6.8, 8.2, -8.2];
+      for (let i = 0; i < shifts.length; i++) {
+        const t2 = baseTan + shifts[i];
+        if (Math.abs(t2) > halfSpan - 0.45) continue;
+        const p2 = snapWallCollider(bx + ox * halfDepth + tx * t2, my0, bz + oz * halfDepth + tz * t2, ox, oz);
+        if (p2.hit) { best = p2; break; }
+      }
+      // Or try slightly higher onto a solid header spandrel if still unhit
+      if (!best.hit) {
+        for (let dh = 0.7; dh <= 2.8; dh += 0.7) {
+          const p3 = snapWallCollider(fx0, my0 + dh, fz0, ox, oz);
+          if (p3.hit) { best = p3; break; }
+        }
+      }
+    }
+
+    const label = opts.name || (b.name ? (b.name + " Front") : (kind.toUpperCase() + " Front"));
+    return addWallMount(kind, best.x, best.y, best.z, ox, oz, label, lot);
+  }
+
+  function placeCameras(arena, city) {
+    CBZ.cctvCameras.length = 0;
+    _walls.length = 0; _clamps.length = 0; _poleHeads.length = 0; _poles.length = 0;
+    const center = arena.center || { x: 0, z: 0 };
+
+    // 1) Guarded shop & civic fronts (bank, guns, jewelry, security, casino, civic landmarks)
+    const GUARDED = { bank: 1, guns: 1, jewelry: 1, security: 1, casino: 1, cityhall: 1, courthouse: 1, federal: 1 };
+    const shopLots = arena.shopLots || (arena.lots || []).filter(function (l) { return l.building && l.building.shop; });
+    const usedLots = new Set();
+    for (let i = 0; i < shopLots.length; i++) {
+      const lot = shopLots[i], b = lot && lot.building, shop = b && b.shop;
+      const sk = (shop && shop.kind) || lot.kind;
+      if (sk && GUARDED[sk]) {
+        if (addLotWallCam(sk, lot)) usedLots.add(lot);
+      }
+    }
+
+    // 2) Executive Mega-Tower — ground floor has a 13m x 5.6m OPEN hangar bay
+    //    centered on the front face! Mount cleanly on the solid structural pier
+    //    flanking the hangar bay (never floating in midair inside the doorway!).
     try {
       const mt = CBZ.cityMegaTower && CBZ.cityMegaTower();
-      const md = mt && mt.lot && mt.lot.building && mt.lot.building.door;
-      addWallCamDoor("exec", md);
-    } catch (e) {}
-
-    // 3) the JAIL — its compound gate if the game-package venue is mounted,
-    //    else the civic/precinct front (cityPoliceStation → City Hall door).
-    try {
-      const jail = CBZ.games && CBZ.games.api && CBZ.games.api.jail;
-      const o = jail && jail.anchor && jail.anchor();
-      if (o && o.x != null) addPoleCam("jail", o.x, o.z + 8, 0);   // front gate on +Z wall, faces out
-      else {
-        const st = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
-        if (st && st.lot && st.lot.building) addWallCamDoor("jail", st.lot.building.door);
+      const mlot = mt && mt.lot;
+      const mb = mlot && mlot.building;
+      if (mlot && mb) {
+        const hbW = (mb.hangar && mb.hangar.door && mb.hangar.door.w) || 13;
+        const pierOff = hbW / 2 + 1.1;
+        addLotWallCam("exec", mlot, { tanOff: pierOff, h: 3.6, name: (mb.name || "The Spire") + " Entrance" });
+        usedLots.add(mlot);
       }
     } catch (e) {}
 
-    // 4) military gate — a pole cam at the base's east checkpoint, facing out (+X)
+    // 3) The JAIL / PRECINCT 13:
+    //    Precinct 13's `door` is ALREADY at the outer wall face (o.z + 10.3)
+    //    with outward normal +Z, NOT 1.6 m inside! Mount flush on its lintel
+    //    face and snap to its wall collider (fixes the 1.9 m floating camera!).
+    try {
+      const jail = CBZ.games && CBZ.games.api && CBZ.games.api.jail;
+      const o = jail && jail.anchor && jail.anchor();
+      if (o && o.x != null) {
+        addPoleCam("jail", o.x, o.z + 8, 0, "Jail Gate Cam", null);
+      } else {
+        const st = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
+        if (st && st.precinct && st.x != null) {
+          const d = st.lot && st.lot.building && st.lot.building.door;
+          const ox = d ? -(d.nx || 0) : 0, oz = d ? -(d.nz != null ? d.nz : -1) : 1;
+          const L = Math.hypot(ox, oz) || 1;
+          const ux = ox / L, uz = oz / L;
+          const tx = -uz, tz = ux;
+          // Precinct 13's doorway spans ±2.0 m; mount flush on the solid brick
+          // pier immediately beside the entrance so the plate sits solidly on the
+          // masonry wall (never floating 1.9 m out over the front steps!).
+          const px = st.x + tx * 2.55, pz = st.z + tz * 2.55;
+          const y0 = groundAt(px, pz);
+          const snapped = snapWallCollider(px, y0 + 3.15, pz, ux, uz);
+          addWallMount("jail", snapped.x, snapped.y, snapped.z, ux, uz, "Precinct 13 Entrance", st.lot || null);
+        } else if (st && st.lot && st.lot.building) {
+          addLotWallCam("jail", st.lot, { name: "Police Station Front" });
+        }
+      }
+    } catch (e) {}
+
+    // 4) Military gate — pole cam at the base's east checkpoint, grounded via groundAt
     try {
       const MB = CBZ._militaryBase;
-      if (MB && MB.center && MB.maxX != null) addPoleCam("military", MB.maxX + 6, MB.center.z, Math.PI / 2);
+      if (MB && MB.center && MB.maxX != null) addPoleCam("military", MB.maxX + 6, MB.center.z, Math.PI / 2, "Military Gate Cam", null);
     } catch (e) {}
 
-    // 5) airport terminal — a pole cam over the arrivals apron
+    // 5) Airport terminal — pole cam over arrivals apron, grounded via groundAt
     try {
       const sp = arena.airportSpawn || (city && city.airportSpawn);
-      if (sp && sp.x != null) addPoleCam("terminal", sp.x + 3, sp.z - 4, sp.yaw != null ? sp.yaw : Math.PI);
+      if (sp && sp.x != null) addPoleCam("terminal", sp.x + 3, sp.z - 4, sp.yaw != null ? sp.yaw : Math.PI, "Airport Apron Cam", null);
     } catch (e) {}
 
-    // 6) a few STREET cameras — a deterministic hashed subset of EXISTING
-    //    street-lamp poles, head mounted near the top, aimed at the junction.
+    // 6) Tall downtown office towers — deterministic subset so building security
+    //    rooms show crisp varied views around major skyscrapers too.
+    const tallCands = (arena.lots || []).filter(function (l) {
+      return l && !usedLots.has(l) && l.building && l.building.door && (l.building.storeys || 0) >= 6
+        && (l.kind === "office" || l.kind === "tower");
+    });
+    tallCands.sort(function (a, b) {
+      return ((b.building.storeys || 0) - (a.building.storeys || 0)) || ((a.cx || 0) - (b.cx || 0));
+    });
+    for (let i = 0; i < tallCands.length && i < TOWER_CAM_MAX; i++) {
+      const lt = tallCands[i];
+      if (addLotWallCam("tower", lt, { name: (lt.building.name || "Downtown Tower") + " Plaza" })) usedLots.add(lt);
+    }
+
+    // 7) STREET cameras — deterministic hashed subset of EXISTING street-lamp
+    //    poles, clamped 360° directly onto the shaft at groundAt + 5.0 m.
     const lamps = (arena.streetProps || []).filter(function (p) { return p && p.type === "lamp"; });
-    let poles = 0;
-    for (let i = 0; i < lamps.length && poles < STREET_POLE_MAX; i++) {
+    let lampCams = 0;
+    for (let i = 0; i < lamps.length && lampCams < STREET_POLE_MAX; i++) {
       const p = lamps[i];
       const h = CBZ.hash01 ? CBZ.hash01(p.x, p.z, 0x0cca) : ((i * 0.61803398875) % 1);
       if (h > STREET_POLE_THRESH) continue;
-      addHeadCam("street", p.x, 5.0, p.z, Math.atan2(center.x - p.x, center.z - p.z));  // watch inbound
-      poles++;
+      const y0 = groundAt(p.x, p.z);
+      addClampMount("street", p.x, y0 + 5.0, p.z, Math.atan2(center.x - p.x, center.z - p.z), "Street Cam #" + (lampCams + 1), null);
+      lampCams++;
     }
 
     buildCamMeshes();
@@ -371,22 +611,24 @@
 
   function buildCamMeshes() {
     if (!camRoot) { camRoot = new THREE.Group(); camRoot.name = "cctv-cams"; CBZ.scene.add(camRoot); }
-    // dispose any previous world's meshes
     for (let i = camRoot.children.length - 1; i >= 0; i--) {
       const m = camRoot.children[i]; camRoot.remove(m); if (m.geometry) m.geometry.dispose();
     }
-    headMesh = headPoleMesh = poleMesh = null;
+    headWallMesh = headClampMesh = headPoleMesh = poleMesh = null;
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     const dummy = new THREE.Object3D();
-    // one instanced pool per MOUNT (wall/lamp bracket, pole knuckle)
-    const pool = function (geo, list) {
-      if (!list.length) return null;
+
+    // Every pool uses YAW-ONLY rotation so wall plates, lamp clamps, and pole
+    // flanges remain 100% plumb/level and flush to their support!
+    const pool = function (name, geo, list) {
+      if (!list.length) { geo.dispose(); return null; }
       const m = new THREE.InstancedMesh(geo, mat, list.length);
+      m.name = name;
       m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
       for (let i = 0; i < list.length; i++) {
         const c = list[i];
-        dummy.position.set(c.pos.x, c.pos.y, c.pos.z);
-        dummy.lookAt(c.pos.x + c.dir.x, c.pos.y + c.dir.y, c.pos.z + c.dir.z);   // mesh +z → aim dir
+        dummy.position.set(c.x, c.y != null ? c.y : (c.y0 || 0), c.z);
+        dummy.rotation.set(0, c.yaw || 0, 0);
         dummy.updateMatrix();
         m.setMatrixAt(i, dummy.matrix);
       }
@@ -394,19 +636,11 @@
       camRoot.add(m);
       return m;
     };
-    headMesh = pool(headGeoWall(), _heads.filter(function (c) { return !c.pole; }));
-    headPoleMesh = pool(headGeoPole(), _heads.filter(function (c) { return c.pole; }));
-    if (_poles.length) {
-      poleMesh = new THREE.InstancedMesh(poleGeo(), mat, _poles.length);
-      poleMesh.frustumCulled = false; poleMesh.castShadow = false; poleMesh.receiveShadow = false;
-      for (let i = 0; i < _poles.length; i++) {
-        dummy.position.set(_poles[i].x, 0, _poles[i].z);
-        dummy.rotation.set(0, _poles[i].yaw || 0, 0); dummy.updateMatrix();   // the junction box faces away from the view
-        poleMesh.setMatrixAt(i, dummy.matrix);
-      }
-      poleMesh.instanceMatrix.needsUpdate = true;
-      camRoot.add(poleMesh);
-    }
+
+    headWallMesh = pool("cctv-head-wall", headGeoWall(CAM_PITCH), _walls);
+    headClampMesh = pool("cctv-head-clamp", headGeoClamp(POLE_PITCH), _clamps);
+    headPoleMesh = pool("cctv-head-pole", headGeoPole(POLE_PITCH), _poleHeads);
+    poleMesh = pool("cctv-pole", poleGeo(), _poles);
   }
 
   // ========================================================================
@@ -416,18 +650,15 @@
   function ensureInit() {
     const city = CBZ.city, arena = city && city.arena;
     if (!arena || !arena.lots) return false;
-    if (placedArena === arena) return true;      // already placed for this world
+    if (placedArena === arena) return true;
     placedArena = arena;
     buildFeedResources();
     placeCameras(arena, city);
     return true;
   }
 
-
   // ========================================================================
-  //  HEARTBEAT — a real animation frame ran recently. Keeps the render cost
-  //  out of headless CBZ.stepSim bursts (the math gate), which run a tight
-  //  synchronous loop with no rAF between ticks.
+  //  HEARTBEAT — a real animation frame ran recently.
   // ========================================================================
   let lastRealFrame = -1e9;
   function perfNow() { return (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now(); }
@@ -437,31 +668,23 @@
   }
 
   // ========================================================================
-  //  THE FEED PUMP — round-robins one camera into the shared RT and maps it
-  //  onto the nearest monitor faces. Fully gated; zero cost when idle.
+  //  MULTI-CHANNEL FEED PUMP + PHONE LIVE FEED
   // ========================================================================
-  let cycleT = 0, camIdx = 0, feedT = 0, simT = 0, rtFresh = false;
+  let cycleT = 0, camBaseIdx = 0, chCursor = 0, feedT = 0, simT = 0;
   const _near = [];
   function deactivate() {
     if (overlays) for (let i = 0; i < overlays.length; i++) overlays[i].visible = false;
     if (feedRoot) feedRoot.visible = false;
   }
 
-  /* IS THIS MONITOR ON SCREEN? Cheapest test first: range, then facing (the
-     glass faces the viewer), then the main camera frustum, then a wall test.
-     The wall test is the one that matters at the Gang Life spawn: the desk
-     farms are INSIDE buildings, and a player on the pavement outside is in
-     range, in frustum and on the facing side of half of them. It is one
-     grid-broadphased ray (core/losgrid.js) from the camera to just short of
-     the glass, cached per monitor for LOS_EVERY seconds. */
   const _viewF = new THREE.Frustum(), _viewM = new THREE.Matrix4(), _viewS = new THREE.Sphere();
   const _losRay = new THREE.Raycaster(), _losO = new THREE.Vector3(), _losD = new THREE.Vector3(), _camP = new THREE.Vector3();
   function screenInView(s, cp) {
     const vx = cp.x - s.x, vy = cp.y - s.y, vz = cp.z - s.z;
     const d2 = vx * vx + vy * vy + vz * vz;
     if (d2 > READ_RANGE2) return false;
-    if (vx * s.nx + vz * s.nz <= 0) return false;            // looking at the back of the monitor
-    _viewS.center.set(s.x, s.y, s.z); _viewS.radius = 0.4;
+    if (vx * s.nx + vz * s.nz <= 0) return false;
+    _viewS.center.set(s.x, s.y, s.z); _viewS.radius = Math.max(0.45, Math.max(s.w, s.h) * 0.65);
     if (!_viewF.intersectsSphere(_viewS)) return false;
     if (simT - s.losT >= LOS_EVERY) {
       s.losT = simT;
@@ -471,7 +694,7 @@
         _losO.set(cp.x, cp.y, cp.z);
         _losD.set(-vx / d, -vy / d, -vz / d);
         _losRay.set(_losO, _losD);
-        _losRay.near = 0; _losRay.far = d - 0.35;           // stop short of the monitor's own body
+        _losRay.near = 0; _losRay.far = d - 0.35;
         const hits = CBZ.losRaycast(_losRay, CBZ.losBlockers);
         s.losClear = !hits || hits.length === 0;
       }
@@ -479,38 +702,7 @@
     return s.losClear;
   }
 
-  /* ========================================================================
-     SCOPED FEED — the extra render costs a POSTAGE STAMP, not a second frame.
-
-     The target is 256x144, so the feed's PIXEL cost is nothing; what costs is
-     the CPU half of `renderer.render(scene, feedCam)`: r128's projectObject
-     walk over ~150k objects plus draw submission. Two levers:
-
-       1) FAR PLANE = CBZ.cityCullRadius, the per-tier full-detail radius
-          core/farcull.js culls the real city at, clamped to [260, 520].
-
-       2) SUBTREE VISIBILITY. Every top-level child of the city arena root
-          gets a measured world sphere (CBZ.subtreeSphere, core/viewscope.js);
-          anything whose sphere misses the feed frustum is hidden for this one
-          render and restored in a `finally`. r128 already frustum-rejects
-          each mesh by its own sphere, so skipping a subtree whose padded
-          union sphere misses cannot remove a mesh that would have drawn.
-
-     LIGHTS. A subtree that holds a LIGHT is never hidden (b.lit). A light
-     lights what is inside the frustum from outside it, and more to the point
-     r128 keys EVERY lit program by the scene's light counts
-     (WebGLPrograms.getParameters numPointLights / numSpotLights): hiding one
-     point light made the feed a different light setup from the main view, so
-     its first render compiled a second copy of every lit material in sight
-     and every later render flipped the shared light-state version, forcing
-     every material in BOTH views to re-derive its program key.
-
-     A layer mask would not work: r128's projectObject tests layers only for
-     what an object DRAWS, never whether its children are walked, and
-     world/water_underwater.js relies on the CCTV camera keeping the default
-     mask ("the mirror and CCTV cameras keep the default layer mask").
-  ======================================================================== */
-  const _scopeHidden = [];                    // objects WE hid, in the order we hid them
+  const _scopeHidden = [];
   const _scopeFrustum = new THREE.Frustum();
   const _scopeM = new THREE.Matrix4();
   const _scopeSph = new THREE.Sphere();
@@ -518,40 +710,21 @@
 
   function feedFar() {
     const r = CBZ.cityCullRadius || 0;
-    if (!r) return FEED_FAR_FULL;             // no tier published yet → legacy depth
+    if (!r) return FEED_FAR_FULL;
     return Math.max(FEED_FAR_MIN, Math.min(FEED_FAR_FULL, r));
   }
 
-  // Hand back everything WE hid. A restore that can run twice and cannot throw
-  // is the only shape allowed: a city left invisible is unrecoverable.
   function scopeRestore() {
     for (let i = _scopeHidden.length - 1; i >= 0; i--) _scopeHidden[i].visible = true;
     _scopeHidden.length = 0;
   }
 
-  /* THREE TIERS OF SKIP. The arena's top-level children were the only thing
-     scoped, and after that pass a feed still walked ~12k nodes: ~8k of them
-     inside the WORLD-SPANNING arena groups (the highway network, the
-     airfields' dressing, wide district groups: r > 400 m, which a single
-     sphere cannot drop) and the rest under the scene's own top level (the
-     streamed and dressing roots that are not under the arena). So:
-       1) arena children, as before (the 256 px monitor accepts `loose`);
-       2) ONE LEVEL INSIDE a world-spanning, static, unlit arena group: its
-          children are tested by their own spheres;
-       3) the SCENE's top-level children (not the arena, not lights, not
-          the CCTV's own roots).
-     Tiers 2 and 3 are strict: a subtree holding a light, an instanced pool or
-     a frustumCulled=false mesh (`loose`: its sphere is not its footprint) or
-     anything marked dynamic is never hidden, so they drop exactly what r128
-     would have frustum-rejected mesh by mesh, and the feed is unchanged. */
   let _scopeBudget = 0, _scopeSeen = 0;
-  // 0 = tested (hidden or kept), 1 = skipped, 2 = world-spanning static group
   function scopeOne(o, strict) {
     if (!o || !o.visible) return 1;
     if (!o.isMesh && !o.isGroup) return 1;
-    if (o === camRoot || o === feedRoot) return 1;   // renderFeed owns those two
+    if (o === camRoot || o === feedRoot) return 1;
     if (!CBZ.subtreeSphereMeasured(o)) {
-      // a first measurement is a subtree walk; unmeasured stays VISIBLE
       if (_scopeBudget <= 0) return 1;
       _scopeBudget--; auMeasured++;
     }
@@ -560,13 +733,13 @@
     if (b.dyn) return (b.r > 400 && o.isGroup && o.children.length && !(o.userData && o.userData.dynamic) &&
       o.position.x === b.px && o.position.z === b.pz) ? 2 : 1;
     if (strict && b.loose) return 1;
-    if (o.position.x !== b.px || o.position.z !== b.pz) { b.dyn = true; return 1; }   // it moved: an actor
+    if (o.position.x !== b.px || o.position.z !== b.pz) { b.dyn = true; return 1; }
     _scopeSeen++;
     _scopeSph.center.set(b.x, b.y, b.z);
     _scopeSph.radius = b.r + SCOPE_PAD;
     if (_scopeFrustum.intersectsSphere(_scopeSph)) return 0;
     o.visible = false;
-    _scopeHidden.push(o);                   // recorded AS it is hidden
+    _scopeHidden.push(o);
     return 0;
   }
 
@@ -576,8 +749,6 @@
     _scopeM.multiplyMatrices(feedCam.projectionMatrix, feedCam.matrixWorldInverse);
     _scopeFrustum.setFromProjectionMatrix(_scopeM);
     _scopeBudget = SCOPE_MEASURES; _scopeSeen = 0;
-    // only ever hide something CURRENTLY visible (farcull, demolition and the
-    // quality tiers own what is hidden), meshes and groups only (never a light)
     const kids = root.children;
     for (let i = 0; i < kids.length; i++) {
       if (scopeOne(kids[i], false) !== 2) continue;
@@ -590,63 +761,188 @@
     return _scopeHidden.length;
   }
 
-  function renderFeed() {
-    const cam = CBZ.cctvCameras[camIdx % CBZ.cctvCameras.length];
-    if (!cam) return;
-    const p = cam.pos, cp = Math.cos(cam.aimPitch), sp = Math.sin(cam.aimPitch);
+  // Render ONE camera spec into a specific WebGLRenderTarget.
+  function renderCamToTarget(cam, target, aspect) {
+    if (!cam || !cam.pos || !target || !CBZ.renderer) return false;
+    buildFeedResources();
+    const p = cam.pos;
+    const pitch = cam.aimPitch != null ? cam.aimPitch : CAM_PITCH;
+    const yaw = cam.aimYaw != null ? cam.aimYaw : 0;
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
     feedCam.position.set(p.x, p.y, p.z);
-    feedCam.lookAt(p.x + Math.sin(cam.aimYaw) * cp, p.y + sp, p.z + Math.cos(cam.aimYaw) * cp);
+    feedCam.lookAt(p.x + Math.sin(yaw) * cp, p.y + sp, p.z + Math.cos(yaw) * cp);
     const far = feedFar();
-    if (feedCam.far !== far) { feedCam.far = far; feedCam.updateProjectionMatrix(); }
+    const fov = cam.fov || FEED_FOV;
+    const asp = aspect || (RT_W / RT_H);
+    if (feedCam.far !== far || feedCam.fov !== fov || Math.abs(feedCam.aspect - asp) > 0.001) {
+      feedCam.far = far; feedCam.fov = fov; feedCam.aspect = asp;
+      feedCam.updateProjectionMatrix();
+    }
     const renderer = CBZ.renderer;
     const prevTarget = renderer.getRenderTarget();
     const prevAuto = renderer.shadowMap ? renderer.shadowMap.autoUpdate : true;
-    // hide the whole CCTV layer from its own feed (no camera-films-camera, no
-    // screen-in-screen feedback) and don't trigger an extra shadow pass.
-    const camVis = camRoot ? camRoot.visible : false, feedVis = feedRoot.visible;
-    if (camRoot) camRoot.visible = false; feedRoot.visible = false;
+    // Hide CCTV layer + in-hand 3D phone viewmodel during feed capture
+    const camVis = camRoot ? camRoot.visible : false, feedVis = feedRoot ? feedRoot.visible : false;
+    if (camRoot) camRoot.visible = false;
+    if (feedRoot) feedRoot.visible = false;
+    const hiddenCamKids = [];
+    if (CBZ.camera && CBZ.camera.children) {
+      for (let i = 0; i < CBZ.camera.children.length; i++) {
+        const ch = CBZ.camera.children[i];
+        if (ch && ch.visible) { ch.visible = false; hiddenCamKids.push(ch); }
+      }
+    }
     if (renderer.shadowMap) renderer.shadowMap.autoUpdate = false;
     auHidden = 0;
+    let ok = false;
     try {
       const aroot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       if (aroot) auHidden = scopeApply(aroot);
-      renderer.setRenderTarget(rt);
-      // proxied parked cars are culled against the PLAYER's camera
-      // (city/carinstances.js); the monitor may look the other way
+      renderer.setRenderTarget(target);
       if (CBZ.carInstanceFullDraw) CBZ.carInstanceFullDraw();
       renderer.render(CBZ.scene, feedCam);
-      rtFresh = true;
+      ok = true;
     } catch (e) {
-      /* headless/context loss — fail soft */
+      ok = false;
     } finally {
-      scopeRestore();          // FIRST: a city left hidden is the unrecoverable outcome
+      scopeRestore();
       renderer.setRenderTarget(prevTarget || null);
       if (renderer.shadowMap) renderer.shadowMap.autoUpdate = prevAuto;
-      if (camRoot) camRoot.visible = camVis; feedRoot.visible = feedVis;
+      if (camRoot) camRoot.visible = camVis;
+      if (feedRoot) feedRoot.visible = feedVis;
+      for (let i = 0; i < hiddenCamKids.length; i++) hiddenCamKids[i].visible = true;
     }
-    auRenders++;
+    if (ok) auRenders++;
+    return ok;
   }
+
+  // Pick a distinct city camera for monitor channel `ch` (0..5) so every screen
+  // in a multi-screen security room shows a DIFFERENT live camera feed!
+  function camForChannel(ch) {
+    const list = CBZ.cctvCameras;
+    const N = list.length;
+    if (!N) return null;
+    // Spread channels evenly across the camera list (coprime-ish stride)
+    const stride = N >= FEED_CHANNELS ? Math.max(1, Math.floor(N / FEED_CHANNELS)) : 1;
+    const idx = (camBaseIdx + ch * stride) % N;
+    return list[idx];
+  }
+
+  function renderChannel(ch) {
+    if (!rts || !rts[ch]) return false;
+    const cam = camForChannel(ch);
+    if (!cam) return false;
+    const ok = renderCamToTarget(cam, rts[ch], RT_W / RT_H);
+    if (ok) rtFreshCh[ch] = true;
+    return ok;
+  }
+
+  function applyOverlays(n) {
+    let anyFresh = false;
+    for (let i = 0; i < overlays.length; i++) {
+      const o = overlays[i];
+      if (i >= n) { o.visible = false; continue; }
+      const s = _near[i].s;
+      const ch = s.channel % FEED_CHANNELS;
+      if (!rtFreshCh[ch]) { o.visible = false; continue; }
+      anyFresh = true;
+      if (o.material !== feedMats[ch]) o.material = feedMats[ch];
+      o.position.set(s.x + s.nx * SCREEN_GAP, s.y, s.z + s.nz * SCREEN_GAP);
+      o.rotation.set(0, Math.atan2(s.nx, s.nz), 0);
+      o.scale.set(s.w || 0.5, s.h || 0.3, 1);
+      o.visible = true;
+    }
+    feedRoot.visible = anyFresh;
+  }
+
+  // Public 3D smartphone live feed API
+  CBZ.cctvPhoneFeed = {
+    material: function () { return ensurePhoneRT(); },
+    setCam: function (spec) {
+      const prevId = phoneCamSpec && phoneCamSpec.id;
+      phoneCamSpec = spec || null;
+      if (!spec) { phoneFresh = false; return; }
+      ensurePhoneRT();
+      if (spec.id !== prevId) { phoneFresh = false; phoneFeedT = 0; }
+    },
+    getCam: function () { return phoneCamSpec; },
+    isFresh: function () { return !!phoneFresh; },
+    renderNow: function (spec) {
+      if (spec) {
+        phoneCamSpec = spec;
+        ensurePhoneRT();
+      }
+      if (!phoneCamSpec || !phoneRT) return false;
+      const ok = renderCamToTarget(phoneCamSpec, phoneRT, PHONE_RT_W / PHONE_RT_H);
+      if (ok) phoneFresh = true;
+      return ok;
+    },
+  };
+
+  // Synchronous render helper for headless `ba` captures & tests: renders ALL
+  // visible nearby multi-channel monitor feeds PLUS any active phone feed.
+  CBZ.cctvRenderNow = function (opts) {
+    if (!CBZ.CONFIG.CCTV_V1 || !ensureInit()) return { channels: 0, phone: false };
+    opts = opts || {};
+    let renderedCh = 0;
+    const camera = CBZ.camera;
+    const P = CBZ.player;
+    const refPos = opts.pos || (camera ? _camP.setFromMatrixPosition(camera.matrixWorld) : (P && P.pos));
+    if (refPos && screens.length && CBZ.cctvCameras.length) {
+      _near.length = 0;
+      const rx = refPos.x, ry = refPos.y, rz = refPos.z;
+      for (let i = 0; i < screens.length; i++) {
+        const s = screens[i];
+        const dx = s.x - rx, dy = s.y - ry, dz = s.z - rz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 < SCREEN_RANGE2) _near.push({ s: s, d2: d2 });
+      }
+      _near.sort(function (a, b) { return a.d2 - b.d2; });
+      const n = Math.min(_near.length, OVERLAY_POOL);
+      const chSet = [];
+      for (let i = 0; i < n; i++) {
+        const ch = _near[i].s.channel % FEED_CHANNELS;
+        if (chSet.indexOf(ch) < 0) chSet.push(ch);
+      }
+      for (let i = 0; i < chSet.length; i++) {
+        if (renderChannel(chSet[i])) renderedCh++;
+      }
+      applyOverlays(n);
+    }
+    let phoneOk = false;
+    if (phoneCamSpec && phoneRT) {
+      phoneOk = renderCamToTarget(phoneCamSpec, phoneRT, PHONE_RT_W / PHONE_RT_H);
+      if (phoneOk) phoneFresh = true;
+    }
+    return { channels: renderedCh, near: _near.length, phone: phoneOk };
+  };
 
   function tick(dt) {
     if (!CBZ.CONFIG.CCTV_V1) return;
     const g = CBZ.game;
     if (!g || g.state !== "playing" || g.mode !== "city") { if (camRoot) camRoot.visible = false; deactivate(); return; }
     if (!ensureInit()) { deactivate(); return; }
-    if (camRoot) camRoot.visible = true;                     // camera props are cheap — always on in the city
+    if (camRoot) camRoot.visible = true;
 
-    // ---- everything below is the FEED; gate it hard ----
-    // A page that draws nothing (?cfg_RENDER_FRAMES=0, core/loop.js's no-draw
-    // lever) must not draw the feed either; the rAF beat alone is not proof
-    // (HUD/DOM writes keep the compositor beating on such a page).
     if (CBZ.CONFIG.RENDER_FRAMES === false) { deactivate(); return; }
-    if (perfNow() - lastRealFrame > 40) { deactivate(); return; }        // headless stepSim → no render
+    if (perfNow() - lastRealFrame > 40) { deactivate(); return; }
     const tier = CBZ.getQualityLevel ? CBZ.getQualityLevel() : 4;
-    if (tier < 2) { deactivate(); return; }                              // off at tiers 0-1 (like the backdrop)
-    if (!CBZ.cctvCameras.length || !screens.length) { deactivate(); return; }
-    const P = CBZ.player; if (!P || !P.pos) { deactivate(); return; }
+    if (tier < 2) { deactivate(); return; }
     simT += dt;
 
-    // nearest monitor faces to the player, within range
+    // 1) Dedicated 3D Phone Cams live feed (independent of nearby wall monitors!)
+    if (phoneCamSpec && phoneRT) {
+      phoneFeedT -= dt;
+      if (phoneFeedT <= 0 || !phoneFresh) {
+        phoneFeedT = 1 / PHONE_FEED_HZ;
+        if (renderCamToTarget(phoneCamSpec, phoneRT, PHONE_RT_W / PHONE_RT_H)) phoneFresh = true;
+      }
+    }
+
+    // 2) World monitor bank (multi-screen security rooms & desk terminals)
+    if (!CBZ.cctvCameras.length || !screens.length) { deactivate(); return; }
+    const P = CBZ.player; if (!P || !P.pos) { deactivate(); return; }
+
     _near.length = 0;
     const px = P.pos.x, py = P.pos.y, pz = P.pos.z;
     for (let i = 0; i < screens.length; i++) {
@@ -655,76 +951,84 @@
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 < SCREEN_RANGE2) _near.push({ s: s, d2: d2 });
     }
-    if (!_near.length) { deactivate(); rtFresh = false; return; }       // no monitors near → truly idle
+    if (!_near.length) { deactivate(); for (let c = 0; c < FEED_CHANNELS; c++) rtFreshCh[c] = false; return; }
     _near.sort(function (a, b) { return a.d2 - b.d2; });
     const n = Math.min(_near.length, OVERLAY_POOL);
 
-    // is any overlaid monitor actually on screen?
     let inView = false;
     const camera = CBZ.camera;
+    const usedCh = [];
     if (camera) {
       camera.updateMatrixWorld();
       _viewM.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       _viewF.setFromProjectionMatrix(_viewM);
       _camP.setFromMatrixPosition(camera.matrixWorld);
-      for (let i = 0; i < n && !inView; i++) { inView = screenInView(_near[i].s, _camP); if (inView) auSeen = _near[i].s; }
+      for (let i = 0; i < n; i++) {
+        const s = _near[i].s;
+        if (screenInView(s, _camP)) {
+          inView = true;
+          auSeen = s;
+          const ch = s.channel % FEED_CHANNELS;
+          if (usedCh.indexOf(ch) < 0) usedCh.push(ch);
+        }
+      }
     }
     auInView = inView;
 
-    // round-robin the source camera every ~CYCLE_SEC
     cycleT += dt;
-    if (cycleT >= CYCLE_SEC) { cycleT = 0; camIdx = (camIdx + 1) % CBZ.cctvCameras.length; }
+    if (cycleT >= CYCLE_SEC) { cycleT = 0; camBaseIdx = (camBaseIdx + 1) % CBZ.cctvCameras.length; }
 
-    if (inView) {
+    if (inView && usedCh.length) {
       feedT -= dt;
-      if (feedT <= 0 || !rtFresh) { feedT = 1 / FEED_HZ; renderFeed(); }
+      // Prioritize any channel that has never drawn yet so a 6-screen wall fills
+      // completely in ~0.6 s on first entry, then refreshes smoothly round-robin.
+      let pickCh = -1;
+      for (let i = 0; i < usedCh.length; i++) {
+        if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
+      }
+      if (pickCh >= 0 || feedT <= 0) {
+        if (pickCh < 0) {
+          pickCh = usedCh[chCursor % usedCh.length];
+          chCursor = (chCursor + 1) % usedCh.length;
+        }
+        feedT = 1 / FEED_HZ;
+        renderChannel(pickCh);
+      }
     }
-    // Never show an RT that was never drawn (it would read as black glass).
-    if (!rtFresh) { deactivate(); return; }
 
-    // map the shared feed onto the nearest monitors
-    feedRoot.visible = true;
-    for (let i = 0; i < overlays.length; i++) {
-      const o = overlays[i];
-      if (i >= n) { o.visible = false; continue; }
-      const s = _near[i].s;
-      o.position.set(s.x + s.nx * SCREEN_GAP, s.y, s.z + s.nz * SCREEN_GAP);
-      o.rotation.set(0, Math.atan2(s.nx, s.nz), 0);          // visible +z face points along the outward normal
-      o.visible = true;
-    }
+    applyOverlays(n);
   }
 
-  // playing-only updater; runs before the main render (loop.js) so the RT is
-  // fresh when the monitor material is drawn. Order is late (LATE band) so the
-  // player position is already integrated this frame.
   if (CBZ.onUpdate) CBZ.onUpdate(92, tick);
   else CBZ.updaters.push({ order: 92, fn: tick });
 
-  // small introspection helper (no HUD) — handy for probes / owner console
   CBZ.cctvInfo = function () {
-    return { cameras: CBZ.cctvCameras.length, screens: screens.length, poles: _poles.length, active: !!(feedRoot && feedRoot.visible), inView: auInView };
+    return {
+      cameras: CBZ.cctvCameras.length,
+      screens: screens.length,
+      walls: _walls.length,
+      clamps: _clamps.length,
+      poles: _poles.length,
+      channels: FEED_CHANNELS,
+      active: !!(feedRoot && feedRoot.visible),
+      inView: auInView,
+      phoneActive: !!(phoneCamSpec && phoneFresh),
+    };
   };
 
-  /* CBZ.cctvFeedAudit() — is the extra render small, and is it happening?
-       renders        — feed renders so far (0 while no monitor was in view)
-       inView         — a mapped monitor passed the on-screen test last tick
-       lastHiddenCount / candidates — subtrees the last feed skipped, out of
-                        the measured static ones it considered (`0 of 0` =
-                        the scope is still warming, not "found nothing")
-       far            — the depth in force */
-  // probes: one feed render from camera `i` (default: the current one), timed
   CBZ.cctvFeedBench = function (i) {
     if (!ensureInit() || !CBZ.cctvCameras.length) return null;
-    if (i != null) camIdx = i;
+    if (i != null) camBaseIdx = i;
     const t0 = perfNow();
-    renderFeed();
+    renderChannel(0);
     return { ms: perfNow() - t0, hidden: auHidden, candidates: auCandidates };
   };
   CBZ.cctvFeedAudit = function () {
     return {
       renders: auRenders,
       inView: auInView,
-      seen: auInView && auSeen ? { x: auSeen.x, y: auSeen.y, z: auSeen.z, nx: auSeen.nx, nz: auSeen.nz } : null,
+      channels: FEED_CHANNELS,
+      seen: auInView && auSeen ? { x: auSeen.x, y: auSeen.y, z: auSeen.z, nx: auSeen.nx, nz: auSeen.nz, channel: auSeen.channel } : null,
       lastHiddenCount: auHidden,
       far: feedCam ? feedCam.far : 0,
       candidates: auCandidates,

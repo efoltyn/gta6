@@ -1837,6 +1837,282 @@
     return { ok: false, msg: "Storage location not loaded." };
   }
 
+  // ========================================================================
+  //  SECURITY CAMS APP — live CCTV feeds of every building & place you own
+  //  (Zillow homes/businesses/land, current safehouse, storage hangars/garages,
+  //  Spire Deck Hangar, player gang hideouts, plus player-placed compound cams),
+  //  plus a City Public tab for street/landmark cameras.
+  // ========================================================================
+  function camGroundY(x, z) {
+    try {
+      if (CBZ.cityGroundHeightAt) {
+        const y = +CBZ.cityGroundHeightAt(x, z);
+        if (Number.isFinite(y)) return y;
+      }
+    } catch (e) {}
+    return 0;
+  }
+
+  function camsForOwnedPlace(place, me, out, usedWorldCamIds) {
+    const lot = place.lot || null;
+    const b = lot && lot.building ? lot.building : null;
+    const cx = place.x != null ? place.x : (b && b.ox != null ? b.ox : (lot ? lot.cx : 0));
+    const cz = place.z != null ? place.z : (b && b.oz != null ? b.oz : (lot ? lot.cz : 0));
+    const bw = Math.max(6, (b && b.w) || (lot && lot.w) || place.w || 14);
+    const bd = Math.max(6, (b && b.d) || (lot && lot.d) || place.d || 14);
+    const y0 = camGroundY(cx, cz);
+    const dist = Math.round(Math.hypot(cx - me.x, cz - me.z));
+    const propName = place.name || (b && b.name) || "Owned Property";
+    const propBadge = place.badge || "OWNED";
+    const propId = place.id || ("prop:" + Math.round(cx) + "," + Math.round(cz));
+    const added = [];
+    const pushOne = function (subId, label, pos, yaw, pitch, fov) {
+      const rec = {
+        id: propId + ":" + subId,
+        propId: propId,
+        propName: propName,
+        propBadge: propBadge,
+        camLabel: label,
+        channelCode: "CAM-" + String(out.length + 1).padStart(2, "0"),
+        pos: pos,
+        aimYaw: yaw,
+        aimPitch: pitch,
+        fov: fov || 66,
+        owned: true,
+        x: cx,
+        z: cz,
+        dist: dist,
+      };
+      out.push(rec);
+      added.push(rec);
+    };
+
+    // 1) Player-placed compound CCTV cameras on this plot
+    try {
+      const CK = CBZ.compoundKit;
+      const plot = place.plot || (lot && CBZ.cityPlots && CBZ.cityPlots.ofLot ? CBZ.cityPlots.ofLot(lot) : null);
+      if (plot && CK && CK.piecesOn) {
+        const pieces = CK.piecesOn(plot) || [];
+        let cc = 0;
+        for (let i = 0; i < pieces.length; i++) {
+          const p = pieces[i];
+          if (!p || !p.alive) continue;
+          const k = p.kind || p.defId;
+          if (k !== "camera") continue;
+          cc++;
+          const yaw = ((p.rot || 0) * Math.PI / 2) + Math.PI;
+          const sx = Math.sin(yaw), sz = Math.cos(yaw);
+          const px = (p.x || cx) + sx * 0.55, py = (p.y != null ? p.y : y0 + 3.2) + 0.36, pz = (p.z || cz) + sz * 0.55;
+          pushOne("comp" + cc, "Compound Cam #" + cc, { x: px, y: py, z: pz }, yaw, -0.34, 68);
+        }
+      }
+    } catch (e) {}
+
+    // 2) Existing physical city CCTV cameras mounted on or inside this lot
+    const worldCams = CBZ.cctvCameras || [];
+    const maxR = Math.max(bw, bd) * 0.65 + 3.5;
+    let hasExterior = false, hasInterior = false;
+    for (let i = 0; i < worldCams.length; i++) {
+      const c = worldCams[i];
+      if (!c || !c.pos || usedWorldCamIds.has(c.id)) continue;
+      const match = (lot && c.lot === lot) || (Math.hypot(c.pos.x - cx, c.pos.z - cz) <= maxR && c.kind !== "street");
+      if (!match) continue;
+      usedWorldCamIds.add(c.id);
+      const isIn = String(c.id || "").indexOf("gunshop:") === 0 || (Math.abs(c.pos.x - cx) < bw * 0.45 && Math.abs(c.pos.z - cz) < bd * 0.45);
+      if (isIn) hasInterior = true; else hasExterior = true;
+      const niceLabel = c.name && c.name.indexOf("·") >= 0
+        ? c.name.split("·").slice(1).join("·").trim()
+        : (isIn ? "Interior Cam" : "Front Entrance");
+      pushOne("w" + i, niceLabel, { x: c.pos.x, y: c.pos.y, z: c.pos.z }, c.aimYaw, c.aimPitch, 66);
+    }
+
+    // Derive true outward cardinal normal from center -> door (works for downtown + towns)
+    let ox = 0, oz = 1;
+    const door = b && b.door;
+    if (door && door.x != null) {
+      const ddx = door.x - cx, ddz = door.z - cz;
+      if (Math.abs(ddx) > 0.25 || Math.abs(ddz) > 0.25) {
+        if (Math.abs(ddx) >= Math.abs(ddz)) { ox = ddx > 0 ? 1 : -1; oz = 0; }
+        else { ox = 0; oz = ddz > 0 ? 1 : -1; }
+      }
+    }
+    const tx = -oz, tz = ox;
+    const halfD = (Math.abs(ox) > 0.5 ? bw : bd) / 2;
+    const halfS = (Math.abs(ox) > 0.5 ? bd : bw) / 2;
+    const cleared = !!place.cleared || !b || !!(lot && lot.demolished);
+    const storeys = (b && b.storeys) || place.storeys || 1;
+
+    // 3) Auto-provision Front Entrance / Perimeter Cam if no physical exterior cam exists
+    if (!hasExterior) {
+      if (place.isSpireHangar) {
+        const hx = cx + ox * (halfD + 1.2) + tx * 6.5, hz = cz + oz * (halfD + 1.2) + tz * 6.5;
+        pushOne("front", "Hangar Bay Apron", { x: hx, y: y0 + 4.4, z: hz }, Math.atan2(ox, oz) - 0.25, -0.34, 70);
+      } else if (cleared) {
+        const px = cx + ox * (halfD - 0.8) + tx * (halfS - 0.8);
+        const pz = cz + oz * (halfD - 0.8) + tz * (halfS - 0.8);
+        pushOne("perim", "Lot Overview", { x: px, y: y0 + 6.4, z: pz }, Math.atan2(cx - px, cz - pz), -0.42, 72);
+      } else {
+        const fx = cx + ox * (halfD + 0.65), fz = cz + oz * (halfD + 0.65);
+        pushOne("front", "Front Entrance", { x: fx, y: y0 + 3.65, z: fz }, Math.atan2(ox, oz), -0.34, 68);
+      }
+    }
+
+    // 4) Interior / Lobby Cam for undemolished buildings
+    if (!hasInterior && !cleared && b && !place.isSpireHangar) {
+      const ix = cx + ox * Math.max(0.5, halfD - 1.5) + tx * Math.max(0.5, halfS - 1.5);
+      const iz = cz + oz * Math.max(0.5, halfD - 1.5) + tz * Math.max(0.5, halfS - 1.5);
+      const fy = (b.home && b.home.flagship && b.home.floorY > 1) ? b.home.floorY : y0;
+      const label = (b.home && b.home.flagship) ? "Penthouse Living" : (propBadge === "HOME" ? "Interior Hall" : "Lobby / Floor");
+      const iy = fy + 2.62;
+      pushOne("interior", label, { x: ix, y: iy, z: iz }, Math.atan2(cx - ix, cz - iz), -0.26, 70);
+    }
+
+    // 5) Rooftop / Skyline / Hangar Overlook for tall buildings, hangars, or yards
+    if (storeys >= 3 || place.isStorage || place.isSpireHangar) {
+      const roofY = place.isStorage ? (y0 + 7.2) : (y0 + storeys * 3.2 + 2.4);
+      const rx = cx - ox * Math.max(1.5, halfD - 1.2) - tx * Math.max(1.5, halfS - 1.2);
+      const rz = cz - oz * Math.max(1.5, halfD - 1.2) - tz * Math.max(1.5, halfS - 1.2);
+      const rLabel = place.isSpireHangar ? "Spire Helipad Deck" : (place.isStorage ? "Yard / Apron High" : "Roof / Perimeter");
+      pushOne("roof", rLabel, { x: rx, y: roofY, z: rz }, Math.atan2(cx - rx, cz - rz), -0.32, 70);
+    }
+    return added.length;
+  }
+
+  function camsOwnedPlaces() {
+    const G = CBZ.game || g;
+    const places = [];
+    const seenLots = new Set();
+    const seenIds = new Set();
+    const Z = CBZ.cityZillow;
+    const S = CBZ.cityStorage;
+    const PL = CBZ.cityPlots;
+
+    // 1) All Zillow-owned homes, businesses, shops, and land parcels
+    if (Z && Z.listings && Z.isOwned) {
+      const raw = Z.listings() || [];
+      for (let i = 0; i < raw.length; i++) {
+        const rec = raw[i];
+        if (!rec || !rec.lot || !Z.isOwned(rec)) continue;
+        seenLots.add(rec.lot);
+        const plot = PL && PL.ofLot ? PL.ofLot(rec.lot) : null;
+        const isLand = rec.category === "land" || !!rec.lot.isLandParcel || rec.kind === "park";
+        const cleared = !!(isLand || rec.lot.demolished || (plot && plot.cleared));
+        const badge = isLand ? "LAND" : rec.category === "residence" ? "HOME" : rec.category === "illegal" ? "OPS" : "BIZ";
+        const nm = String(rec.name || rec.address || (rec.lot.building && rec.lot.building.name) || "Property").replace(/,\s*$/, "");
+        places.push({
+          id: "zl:" + rec.id, name: nm, badge: badge, lot: rec.lot, plot: plot,
+          x: rec.lot.cx, z: rec.lot.cz, storeys: rec.storeys || (rec.lot.building && rec.lot.building.storeys) || 1,
+          cleared: cleared,
+        });
+        seenIds.add("zl:" + rec.id);
+      }
+    }
+
+    // 2) Active safehouse / home (even starter apartment or penthouse)
+    if (G.cityHome && G.cityHome.lot && !seenLots.has(G.cityHome.lot)) {
+      const hl = G.cityHome.lot;
+      seenLots.add(hl);
+      const nm = (G.cityHome.home && G.cityHome.home.name) || (hl.building && hl.building.name) || "My Safehouse";
+      places.push({
+        id: "home:active", name: nm, badge: "HOME", lot: hl,
+        x: hl.cx, z: hl.cz, storeys: (hl.building && hl.building.storeys) || 1, cleared: false,
+      });
+    }
+
+    // 3) Owned storage hangars, garages, and vaults
+    if (S && S.props && S.owns) {
+      const props = S.props() || [];
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (!p || !S.owns(p.id)) continue;
+        const badge = p.kind === "hangar" ? "HANGAR" : p.kind === "vault" ? "VAULT" : "GARAGE";
+        places.push({
+          id: "st:" + p.id, name: p.name || "Storage Property", badge: badge, lot: null,
+          x: p.cx != null ? p.cx : p.x, z: p.cz != null ? p.cz : p.z,
+          w: p.w || 18, d: p.d || 18, isStorage: true, cleared: false,
+        });
+      }
+    }
+
+    // 4) Owned Spire Deck Hangar (The Mega-Tower)
+    try {
+      const mt = CBZ.cityMegaTower && CBZ.cityMegaTower();
+      if (G.cityOwnsHangar && mt && mt.lot && !seenLots.has(mt.lot)) {
+        seenLots.add(mt.lot);
+        places.push({
+          id: "spire:hangar", name: "Spire Deck Hangar", badge: "HANGAR", lot: mt.lot,
+          x: mt.lot.cx, z: mt.lot.cz, storeys: (mt.lot.building && mt.lot.building.storeys) || 52,
+          isSpireHangar: true, cleared: false,
+        });
+      }
+    } catch (e) {}
+
+    // 5) Player-controlled gang hideouts / turf buildings
+    const arena = CBZ.city && CBZ.city.arena;
+    if (G.playerGangId && arena && arena.lots) {
+      for (let i = 0; i < arena.lots.length; i++) {
+        const lt = arena.lots[i];
+        if (!lt || seenLots.has(lt) || !lt.building) continue;
+        if (lt.building.gang === G.playerGangId) {
+          seenLots.add(lt);
+          places.push({
+            id: "turf:" + i, name: lt.building.name || "Gang Hideout", badge: "TURF", lot: lt,
+            x: lt.cx, z: lt.cz, storeys: lt.building.storeys || 1, cleared: false,
+          });
+        }
+      }
+    }
+
+    return places;
+  }
+
+  function camsList(tab) {
+    tab = tab || "owned";
+    const me = playerXZ();
+    const out = [];
+    if (tab === "city") {
+      const worldCams = CBZ.cctvCameras || [];
+      for (let i = 0; i < worldCams.length; i++) {
+        const c = worldCams[i];
+        if (!c || !c.pos) continue;
+        const kindMap = { bank: "BANK", guns: "SHOP", jewelry: "SHOP", security: "SEC", casino: "CASINO", exec: "TOWER", tower: "TOWER", jail: "PD", military: "MIL", terminal: "AIR", street: "STREET", cityhall: "CIVIC", courthouse: "CIVIC", federal: "GOV" };
+        out.push({
+          id: "city:" + (c.id || i),
+          propId: "city:" + (c.kind || "pub"),
+          propName: c.name || ((c.kind || "City").toUpperCase() + " Cam"),
+          propBadge: kindMap[c.kind] || "CITY",
+          camLabel: c.mountKind === "clamp" ? "Traffic Cam" : (c.mountKind === "pole" ? "Perimeter Pole" : "Exterior Cam"),
+          channelCode: "PUB-" + String(i + 1).padStart(2, "0"),
+          pos: { x: c.pos.x, y: c.pos.y, z: c.pos.z },
+          aimYaw: c.aimYaw,
+          aimPitch: c.aimPitch,
+          fov: 66,
+          owned: false,
+          x: c.pos.x,
+          z: c.pos.z,
+          dist: Math.round(Math.hypot(c.pos.x - me.x, c.pos.z - me.z)),
+        });
+      }
+      return out;
+    }
+
+    const places = camsOwnedPlaces();
+    const usedWorld = new Set();
+    for (let i = 0; i < places.length; i++) {
+      camsForOwnedPlace(places[i], me, out, usedWorld);
+    }
+    return out;
+  }
+
+  function camsOwnedCount() {
+    try { return camsList("owned").length; } catch (e) { return 0; }
+  }
+
+  function camsGps(cam) {
+    if (!cam || cam.x == null || cam.z == null) return { ok: false, msg: "No GPS coordinates." };
+    return setGps(cam.x, cam.z, cam.propName || "Camera");
+  }
+
   CBZ.phoneApps = {
     news: news,
     // THE CALL LOG, newest first: {n, dir:"in"|"out"|"missed"|"text", name,
@@ -1880,6 +2156,10 @@
     carvanaBuy: carvanaBuy,
     carvanaSummon: carvanaSummon,
     carvanaPlaces: carvanaPlaces,
+    // Security Cams app (owned buildings & places + city public cameras)
+    camsList: camsList,
+    camsOwnedCount: camsOwnedCount,
+    camsGps: camsGps,
     catalogSlug: catalogSlug,
     fmtMoney: fmtMoney,
     audit: function () { return { posts: feed.length, log: LOG.length, missed: LOG.filter(function (e) { return e.dir === "missed" && !e.returned; }).length, pending: Object.keys(PENDING).length, notices: notices.length, queue: QUEUE.length, ringing: !!RINGING, conv: CONV ? CONV.id : null, hooked: hookedBus }; },

@@ -1461,7 +1461,7 @@
     // two stay the market. World coords + outward normal toward the chair.
     if (CBZ.cctvAddScreen) {
       const mx = dsk.x - 0.26 + 0.66 * 0.08, mz = dsk.z + 0.66, yaw = Math.atan2(chr.x - mx, chr.z - mz);
-      CBZ.cctvAddScreen(ox + mx - Math.sin(yaw) * 0.0335, Y + 0.75 + 0.16 + 0.17, oz + mz - Math.cos(yaw) * 0.0335, Math.sin(yaw), Math.cos(yaw));
+      CBZ.cctvAddScreen(ox + mx - Math.sin(yaw) * 0.0335, Y + 0.75 + 0.16 + 0.17, oz + mz - Math.cos(yaw) * 0.0335, Math.sin(yaw), Math.cos(yaw), { w: 0.58, h: 0.32, channel: 0 });
     }
     // the working surface: a leather pad, keyboard, mouse, a coffee, the phone,
     // the signature pages with a pen on them, the lamp
