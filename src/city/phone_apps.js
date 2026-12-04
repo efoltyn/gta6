@@ -2074,7 +2074,8 @@
       const worldCams = CBZ.cctvCameras || [];
       for (let i = 0; i < worldCams.length; i++) {
         const c = worldCams[i];
-        if (!c || !c.pos) continue;
+        // a building's indoor cameras are its owner's, not the city's
+        if (!c || !c.pos || c.interior) continue;
         const kindMap = { bank: "BANK", guns: "SHOP", jewelry: "SHOP", security: "SEC", casino: "CASINO", exec: "TOWER", tower: "TOWER", jail: "PD", military: "MIL", terminal: "AIR", street: "STREET", cityhall: "CIVIC", courthouse: "CIVIC", federal: "GOV" };
         out.push({
           id: "city:" + (c.id || i),

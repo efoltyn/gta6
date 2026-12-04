@@ -1606,7 +1606,7 @@
       // visible face sits at screenZ+0.01 looking +z at the seat. Register the
       // actual outer glass, not the box centre, for the live overlay.
       if (feedReg < 3 && CBZ.cctvAddScreen) {
-        CBZ.cctvAddScreen(h.ox + dx, y + 1.06, h.oz + screenZ + 0.004, 0, 1);
+        CBZ.cctvAddScreen(h.ox + dx, y + 1.06, h.oz + screenZ + 0.004, 0, 1, { b: h.b });
         feedReg++;
       }
     }
@@ -2609,7 +2609,7 @@
         if (CBZ.cctvAddScreen) {
           const sp = A.at(wallD - 0.095, sl);
           CBZ.cctvAddScreen(h.ox + sp.x, y + sy, h.oz + sp.z, -A.nx, -A.nz, {
-            w: mw - 0.08, h: mh - 0.08, channel: chIdx,
+            w: mw - 0.08, h: mh - 0.08, channel: chIdx, b: h.b,
           });
         }
         chIdx++;
@@ -2638,7 +2638,7 @@
           if (CBZ.cctvAddScreen) {
             const sp = A.at(deskD + 0.16, ml);
             CBZ.cctvAddScreen(h.ox + sp.x, y + 1.04, h.oz + sp.z, -A.nx, -A.nz, {
-              w: 0.50, h: 0.29, channel: (i * 2) % 6,
+              w: 0.50, h: 0.29, channel: (i * 2) % 6, b: h.b,
             });
           }
           // Keyboard & control pad in front of screen
@@ -2686,6 +2686,21 @@
           A.fitbox(lp, 1.10, 0.02, 0.05, 0.28, 0xe8a838, { emissive: 0xe8a838, ei: 0.7 });
         }
       }
+    }
+
+    // ---- THIS ROOM WATCHES THIS BUILDING (city/cctv.js lays the building's
+    // own cameras: its doors, its lobby, its back and sides) — and the room
+    // itself is on camera, high on the monitor wall just past the racks,
+    // looking back at the operators' chairs. (Not the room's corner: a control
+    // room that takes a whole floor plate puts that corner 10 m away.)
+    if (CBZ.cctvSite) {
+      const cm = A.at(dep - 0.02, -Math.min(span / 2 - 0.45, bankW / 2 + 1.25));
+      const ca = A.at(Math.max(1.0, deskD - 0.9), 0);
+      CBZ.cctvSite(h.b, { room: {
+        mount: { x: h.ox + cm.x, y: y + Math.min(h.fh - 0.45, 2.8), z: h.oz + cm.z },
+        normal: { x: -A.nx, z: -A.nz },
+        aim: { x: h.ox + ca.x, y: y + 0.9, z: h.oz + ca.z },
+      } });
     }
 
     // ---- 4) Guard post watching the control room ----
@@ -6682,8 +6697,10 @@
         B(A.at(dd + 0.40, dl + i * 0.95), 0.77, 0.62, 0.40, 0.06, P.bezel);
         B(A.at(dd + 0.43, dl + i * 0.95), 0.80, 0.54, 0.32, 0.02, P.screen);
         if (CBZ.cctvAddScreen) {
+          // the guard at the door watches THIS building's cameras
+          if (i === -1 && CBZ.cctvSite) CBZ.cctvSite(h.b);
           const mp = A.at(dd + 0.445, dl + i * 0.95);
-          CBZ.cctvAddScreen(h.ox + mp.x, r.y + 0.96, h.oz + mp.z, A.nx, A.nz, { w: 0.52, h: 0.30, channel: i + 1 });
+          CBZ.cctvAddScreen(h.ox + mp.x, r.y + 0.96, h.oz + mp.z, A.nx, A.nz, { w: 0.52, h: 0.30, channel: i + 1, b: h.b });
         }
       }
       const c1 = A.at(dd + 1.35, dl - 0.8), c2 = A.at(dd + 1.35, dl + 0.8);

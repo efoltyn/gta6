@@ -1666,6 +1666,18 @@
       const mount = P.w(sp[0], sp[1]);
       const lens = P.w(sp[0] + sp[2] * 0.48, sp[1] + sp[3] * 0.48);
       const aim = P.w(sp[4], sp[5]);
+      // city/cctv.js stands it: the head pans to what the feed watches, and
+      // the camera draws in the city's shared camera pools
+      if (CBZ.cctvWallCam) {
+        const yaw = P.yaw(sp[2], sp[3]);
+        const cam = CBZ.cctvWallCam({
+          mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
+          aim: { x: aim.x, y: FY + 1.0, z: aim.z },
+          name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
+          label: sp[6], kind: "guns", lot: S.lot || null,
+        });
+        if (cam) { S.cams.push(cam); continue; }
+      }
       const dx = aim.x - lens.x, dz = aim.z - lens.z, d = Math.hypot(dx, dz) || 1;
       const cam = {
         id: "gunshop:" + Math.round(lens.x * 10) + "," + Math.round(lens.z * 10),
