@@ -545,13 +545,16 @@
     }
     const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
   }
-  function addBloodPool(x, z, radius) {
+  function addBloodPool(x, z, radius, gy) {
     if (!splatTex) splatTex = makeSplatTexture();
     while (splats.length > 10) { const o = splats.shift(); scene.remove(o.mesh); o.mat.dispose(); }
     const mat = new THREE.MeshBasicMaterial({ map: splatTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
     const mesh = new THREE.Mesh(scorchGeo, mat);   // reuse the shared 1x1 plane
     mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = rng() * 6.28;
-    mesh.position.set(x, 0.05, z); mesh.scale.setScalar(0.4);
+    // ON the surface the body is lying on (a kerb, a plinth, a roof), not at
+    // street level: a fixed 0.05 put a fall's pool under the sidewalk, where
+    // only the parts reaching the road showed, metres from the body
+    mesh.position.set(x, (gy != null ? gy : 0) + 0.03, z); mesh.scale.setScalar(0.4);
     mesh.renderOrder = 2; scene.add(mesh);
     splats.push({ mesh, mat, t: 0, r0: 0.4, r1: radius * 2, hold: 16 + rng() * 8 });
   }
@@ -570,11 +573,17 @@
     // FX budget rides the perf/quality slider — tier0 sheds ~65% of burst
     // particles, Best (tier 4) is byte-identical. Sampled ONCE per burst.
     const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
-    // crimson sheet skidding out low across the ground (the splash on impact)
-    pointBurst(x, z, Math.max(1, Math.round((player ? 40 : 26) * power * fxq)), 0x8a0a0a, 0.17, 3 + speed * 0.28, 0.6, false);
-    pointBurst(x, z, Math.max(1, Math.round(14 * power * fxq)), 0xc01818, 0.12, 5 + speed * 0.3, 0.42, false);
-    // a lingering dark-red blood POOL spreading at the impact seat
-    addBloodPool(x, z, (player ? 2.4 : 1.7) * power);
+    /* The splash is the blood the body carried, thrown on impact: it leaves
+       at a few metres a second whatever height he fell from (the fall's
+       energy goes into the body, not into the blood), so it lands within a
+       couple of metres. It used to leave at up to 20 m/s and paint the road
+       five metres away. The POOL is what bleeds out of one body: a metre or
+       so across, not the 11 m sheet the speed dial grew it to. */
+    const gy = CBZ.groundAt ? CBZ.groundAt(x, z, y != null ? y : 1) : 0;
+    const flick = 2.2 + Math.min(speed, 30) * 0.07;
+    pointBurst(x, z, Math.max(1, Math.round((player ? 40 : 26) * power * fxq)), 0x8a0a0a, 0.17, flick, 0.5, false);
+    pointBurst(x, z, Math.max(1, Math.round(14 * power * fxq)), 0xc01818, 0.12, flick * 1.25, 0.38, false);
+    addBloodPool(x, z, (player ? 0.75 : 0.6) * Math.min(1.5, power), gy);
     // the layered blood event (spray/mist/gibs/pool/wall) — gibs-lite, the works
     if (CBZ.gore) { try { CBZ.gore(x, y != null ? y : 1.0, z, { dir: opts.dir || null, amount: player ? 1.7 : 1.3, player: player, explosion: false }); } catch (e) {} }
     // bone-crunch + wet impact (layered real foley), heavy shake + hitstop

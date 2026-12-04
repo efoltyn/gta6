@@ -232,6 +232,27 @@
   // inset), registered as a y-banded solid through ctx.solid (buildings.js)
   // instead of drawn. Pass the numbers you drew with, so the body cannot
   // drift from the picture. No-op on a host ctx without ctx.solid.
+  /* A STRAIGHT MEMBER AT ANY ANGLE IN THE FACE: a diagonal brace, a raking
+     strut. From (t0,y0) to (t1,y1) along face f, `wid` across the member in
+     the face plane, `proj` proud of the wall. The host lays it as ONE box
+     rotated into the line (ctx.beam), so a diagonal is a diagonal. A host
+     without ctx.beam (the kit's dry measuring passes) gets the old stack of
+     axis-aligned blocks along the line, which only has to occupy the same
+     volume, not look like anything. */
+  F.beam = function (ctx, f, t0, y0, t1, y1, wid, proj, col, inset) {
+    if (!(proj > 0) || !(wid > 0)) return;
+    const n = f.out * (f.halfN + (inset || 0) + proj / 2);
+    if (typeof ctx.beam === "function") {
+      if (f.horiz) ctx.beam(t0, y0, n, t1, y1, n, wid, proj, 0, f.out, col);
+      else ctx.beam(n, y0, t0, n, y1, t1, wid, proj, f.out, 0, col);
+      return;
+    }
+    const L = Math.hypot(t1 - t0, y1 - y0), k = Math.max(1, Math.round(L / 1.4));
+    for (let i = 0; i < k; i++) {
+      const u = (i + 0.5) / k;
+      F.box(ctx, f, t0 + (t1 - t0) * u, y0 + (y1 - y0) * u, Math.abs(t1 - t0) / k + wid * 0.55, Math.abs(y1 - y0) / k + wid * 0.55, proj, col, inset);
+    }
+  };
   F.solidBox = function (ctx, f, t, cy, len, h, proj, inset, so) {
     if (!ctx.solid || !(proj > 0)) return null;
     const n = f.halfN + (inset || 0) + proj / 2;
@@ -1158,6 +1179,40 @@
     roundGuard("dome", function (x, y, z, r) { return [x - r, x + r, y, y + r, z - r, z + r]; });
     ctx.dbox = carving(origDbox);
     if (origLbox) ctx.lbox = carving(origLbox);
+    /* A BEAM THROUGH A KEEP-CLEAR VOLUME is cut, not boxed around. The box
+       carve re-emits the parts of an AABB outside the volume, which for a
+       stack of blocks along a diagonal left the outer halves of the blocks
+       hanging in the executive storey's windows as floating grey slabs. A
+       beam is walked along its length in short lengths; every length whose
+       envelope touches a volume goes, the runs between are laid as beams. */
+    const origBeam = ctx.beam;
+    if (keep && typeof origBeam === "function") {
+      ctx.beam = function (x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
+        const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz);
+        if (!(L > 0)) return;
+        const ux = dx / L, uy = dy / L, uz = dz / L;
+        // across the member in the face: v = n x u
+        const vx = -nz * uy, vy = nz * ux - nx * uz, vz = nx * uy;
+        const ex = Math.abs(vx) * wid / 2 + Math.abs(nx) * dep / 2;
+        const ey = Math.abs(vy) * wid / 2;
+        const ez = Math.abs(vz) * wid / 2 + Math.abs(nz) * dep / 2;
+        const N = Math.max(8, Math.ceil(L / 0.25));
+        let run = -1;
+        const lay = function (i0, i1) {
+          const a0 = i0 / N, a1 = i1 / N;
+          origBeam.call(ctx, x0 + dx * a0, y0 + dy * a0, z0 + dz * a0, x0 + dx * a1, y0 + dy * a1, z0 + dz * a1, wid, dep, nx, nz, col);
+        };
+        for (let i = 0; i < N; i++) {
+          const a0 = i / N, a1 = (i + 1) / N;
+          const px0 = x0 + dx * a0, px1 = x0 + dx * a1, py0 = y0 + dy * a0, py1 = y0 + dy * a1, pz0 = z0 + dz * a0, pz1 = z0 + dz * a1;
+          const hit = hitsClear(keep, Math.min(px0, px1) - ex, Math.max(px0, px1) + ex, Math.min(py0, py1) - ey, Math.max(py0, py1) + ey,
+            Math.min(pz0, pz1) - ez, Math.max(pz0, pz1) + ez);
+          if (hit) { if (run >= 0) { lay(run, i); run = -1; } }
+          else if (run < 0) run = i;
+        }
+        if (run >= 0) lay(run, N);
+      };
+    }
 
     /* CUT THE HOLE. Every box a facade lays on the entrance face is checked
        against the doorway, and any box that would cover it is re-emitted as
@@ -1264,6 +1319,7 @@
     // the carves are build-time only
     ctx.dbox = origDbox;
     if (origLbox) ctx.lbox = origLbox;
+    if (origBeam) ctx.beam = origBeam;
     for (const k in roundWraps) ctx[k] = roundWraps[k];
 
     const doorProj = Math.max(0.30, Math.min(6.5, deepest + 0.16));

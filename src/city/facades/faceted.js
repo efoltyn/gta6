@@ -67,13 +67,10 @@
       for (let i = 0; i <= nm; i++) mk.push(pod + Math.round((ST - pod) * i / nm));
       const modLine = new Set(mk);
 
-      // a stepped diagonal on face f from (t0, y0) to (t1, y1)
+      // a diagonal on face f from (t0, y0) to (t1, y1): one straight member
+      // (it was a staircase of square blocks)
       function diag(f, t0, y0, t1, y1, wid, proj, col) {
-        const n = Math.max(5, Math.round(Math.hypot(t1 - t0, y1 - y0) / 1.3));
-        for (let s = 0; s < n; s++) {
-          const u = (s + 0.5) / n;
-          F.box(ctx, f, t0 + (t1 - t0) * u, y0 + (y1 - y0) * u, Math.abs(t1 - t0) / n + wid * 0.55, Math.abs(y1 - y0) / n + wid * 0.55, proj, col);
-        }
+        F.beam(ctx, f, t0, y0, t1, y1, wid, proj, col);
       }
 
       // ================================================================

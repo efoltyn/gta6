@@ -62,40 +62,42 @@
   var THREE = window.THREE;
 
   // ---- tunables ------------------------------------------------------------
-  var MAX_INSTANCES = 1400;   // hard cap across all layers (≈700 windows × 2)
+  /* EVERY WINDOW GETS ITS ROOM. The cap used to be 1400 instances for the
+     whole city, so the first ~1400 windows built got a panel and every other
+     one in the city got nothing: some windows read as rooms, the rest as the
+     hollow shell. One instanced quad per window is 64 bytes and a vertex
+     shader pass; the cost of a room is paid per covered pixel, so the cap is
+     only a memory guard now. */
+  var LAYER_MAX = 6000;       // instances per layer (4 layers)
+  var MAX_INSTANCES = 20000;  // hard cap across all layers
   var DEFAULT_INSET = 0.18;   // metres the panel sits behind the opening plane
-  var CULL_NONE = 0;          // we let the GPU frustum-cull the instanced mesh
 
-  // SHARED look tables. Two material "rooms": a COOL/neutral room and a WARM
-  // (lamp/incandescent) room. Each is one MeshBasicMaterial, unlit. We animate
-  // its color (dim-day → glow-night) and opacity by CBZ.nightAmount. The
-  // material's color MULTIPLIES the shared ROOM-DEPTH gradient texture (see
-  // makeRoomTexture) — so every panel already carries floor/back-wall/ceiling
-  // contrast and reads as a real room with depth, not a flat tinted panel.
-  //
-  // WHY THESE NUMBERS (the fix): the old DAY tones (~0.10 RGB, 0.62 opacity)
-  // were so dim a clear pane over them read as "the colour of the building" —
-  // the exact complaint. Research (arch-viz fake interiors, fake-interior
-  // shaders) is unanimous: the plane must be SELF-LUMINOUS, noticeably brighter
-  // than a shadowed wall, and carry an internal gradient so the eye reads DEPTH.
-  // So the daytime room is now a clearly-lit shaded interior (mid-grey, ~0.95
-  // opaque so it OCCLUDES the void behind and you plainly see a room), still a
-  // touch below the sunlit facade so it never glows unnaturally in daylight.
-  // Because the gradient texture darkens the ceiling band and brightens the
-  // floor/back-wall on its own, the flat color can be relatively bright without
-  // looking like a glowing solid box.
-  var DAY = {
-    cool: { r: 0.52, g: 0.56, b: 0.62, o: 0.96 },  // bright shadowed grey room
-    warm: { r: 0.60, g: 0.54, b: 0.46, o: 0.96 }   // bright warm-toned room
-  };
-  var NIGHT = {
-    cool: { r: 0.62, g: 0.70, b: 0.88, o: 0.97 },  // cool TV/fluorescent glow
-    warm: { r: 1.00, g: 0.74, b: 0.42, o: 0.97 }   // warm lamp glow
-  };
-  // Windows flagged lit:false never glow — they stay at the DAY dim level even
-  // at night (vacant/dark room). They use the same shared materials but their
-  // night ramp factor is forced to 0 by routing them to a "dark" layer.
+  /* ---- A ROOM, NOT A PAINTING OF ONE --------------------------------------
+     OWNER (exec mode): "weird gray slabs on some of the windows".
 
+     What hung behind every window was a flat plane 12-18 cm inside the glass,
+     96% opaque, unlit, painted with a vertical grey gradient (dark band =
+     "ceiling", light band = "floor"). Square on it read as a room at a glance
+     from the street; from anywhere else (above it from the 50th floor, off to
+     the side, close up) it was what it is: a grey card filling the window,
+     the same picture in every window, with no parallax at all.
+
+     Now the same quad is a WINDOW INTO A BOX. The fragment shader casts the
+     view ray through the quad into a room of real size behind it (wider than
+     the window, floor below the sill, ceiling above the head, 4-7 m deep) and
+     shades what the ray hits: floor, ceiling, side walls, back wall, a piece
+     of furniture standing in it, a door or a picture on the back wall, blinds
+     on some windows. Look up from the street and you see ceilings; look down
+     from a tower and you see floors; walk past and the side walls slide. It is
+     interior mapping (van Dongen 2008; the window shader in Spider-Man and
+     Forza Horizon), one instanced quad per window, no textures.
+
+     Light is physical in shape, if not in units: by day the room is lit
+     through its window, bright by the glass and falling off with depth, the
+     ceiling lit by bounce from the floor; at night a lit room is lit by its
+     ceiling fitting (inverse-square from the fitting, warm or cool), a vacant
+     one is dark. Every room's size, colours, furniture and blinds come from a
+     hash of its position: same window, same room, every visit. */
   // ---- state ---------------------------------------------------------------
   var built = false;
   var geo = null;                 // shared 1x1 XY plane
@@ -108,120 +110,31 @@
 
   function ensureThree() { if (!THREE) THREE = window.THREE; return !!THREE; }
 
-  // ---- ROOM-DEPTH texture --------------------------------------------------
-  // ONE shared CanvasTexture, ~white so the material color tints it cleanly.
-  // It is a vertical gradient that fakes a room with DEPTH on a flat plane —
-  // the standard arch-viz / fake-interior trick: the eye reads the gradient as
-  // ceiling → back wall → floor receding in shadow. Painted purely in greys
-  // (luminance), so the day/night material color sets the hue/brightness and
-  // this only supplies the internal light/shadow STRUCTURE. Built once.
-  //   • top band  : CEILING — darkest (in shadow, no window light reaches it)
-  //   • upper-mid : where daylight from the window grazes the back wall — bright
-  //   • mid→lower : BACK WALL falling into shadow with depth — mid greys
-  //   • bottom    : FLOOR catching the most window light — brightest, with a
-  //                 soft warm pool, then a thin dark skirting line at the base.
-  // A faint vertical seam down the centre hints at a back corner so two side
-  // walls are implied — enough parallax-free depth cue to never read as flat.
-  var _roomTex = null, _roomTexLit = null;
-  // THE LIT ROOM has its lights on: the same room with a ceiling fitting in
-  // the top band, the pool it throws on the ceiling round it and a wash down
-  // the back wall. A lit room's ceiling is the BRIGHT part of the view from the
-  // street, not the dark one, and that single cue is what reads as "someone
-  // switched the lights on" instead of "a beige panel got brighter".
-  function makeLitRoomTexture() {
-    if (_roomTexLit) return _roomTexLit;
-    var base = makeRoomTexture();
-    var cv = document.createElement("canvas");
-    cv.width = 64; cv.height = 128;
-    var g = cv.getContext("2d");
-    g.drawImage(base.image, 0, 0);
-    var cg = g.createRadialGradient(32, 5, 1, 32, 5, 30);
-    cg.addColorStop(0, "rgba(255,255,255,0.55)"); cg.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = cg; g.fillRect(0, 0, 64, 24);
-    var wg = g.createRadialGradient(32, 30, 2, 32, 30, 34);
-    wg.addColorStop(0, "rgba(255,255,255,0.16)"); wg.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = wg; g.fillRect(0, 10, 64, 60);
-    g.fillStyle = "#ffffff"; g.fillRect(21, 3, 22, 3);          // the fitting itself
-    _roomTexLit = new THREE.CanvasTexture(cv);
-    _roomTexLit.wrapS = _roomTexLit.wrapT = THREE.ClampToEdgeWrapping;
-    if (THREE.SRGBColorSpace != null) _roomTexLit.colorSpace = THREE.SRGBColorSpace;
-    // MIPMAPPED (64x128 is a power of two): a 1.5 m window at 100 m covers ~10
-    // pixels of this 64-texel painting, and with LinearFilter alone every turn
-    // of the view re-picked which texels landed: the room panels shimmered
-    // as dark-grey squares behind the glass while the camera moved.
-    _roomTexLit.minFilter = THREE.LinearMipmapLinearFilter;
-    _roomTexLit.generateMipmaps = true;
-    return _roomTexLit;
-  }
-  function makeRoomTexture() {
-    if (_roomTex) return _roomTex;
-    var cv = document.createElement("canvas");
-    cv.width = 64; cv.height = 128;            // tall: top=ceiling, bottom=floor
-    var g = cv.getContext("2d");
-    // base vertical gradient: dark ceiling → lit back wall → bright floor.
-    var grad = g.createLinearGradient(0, 0, 0, 128);
-    grad.addColorStop(0.00, "#3a3a3a");        // ceiling: in shadow
-    grad.addColorStop(0.10, "#5a5a5a");        // ceiling/wall corner
-    grad.addColorStop(0.34, "#9a9a9a");        // upper back wall: catches light
-    grad.addColorStop(0.60, "#6e6e6e");        // back wall recedes into shadow
-    grad.addColorStop(0.82, "#b6b6b6");        // floor near wall: lit
-    grad.addColorStop(0.96, "#d8d8d8");        // foreground floor: brightest
-    grad.addColorStop(1.00, "#454545");        // skirting / front sill shadow
-    g.fillStyle = grad; g.fillRect(0, 0, 64, 128);
-    // soft floor light-pool (radial, lower-centre) — a believable lit spot.
-    var rg = g.createRadialGradient(32, 104, 4, 32, 104, 40);
-    rg.addColorStop(0, "rgba(255,255,255,0.30)");
-    rg.addColorStop(1, "rgba(255,255,255,0)");
-    g.fillStyle = rg; g.fillRect(0, 64, 64, 64);
-    // faint back-corner seam (implies two side walls meeting) — subtle.
-    g.fillStyle = "rgba(0,0,0,0.10)";
-    g.fillRect(31, 18, 2, 84);
-    // very soft side vignette so edges fall to shadow (side walls in gloom).
-    var sg = g.createLinearGradient(0, 0, 64, 0);
-    sg.addColorStop(0.00, "rgba(0,0,0,0.28)");
-    sg.addColorStop(0.18, "rgba(0,0,0,0)");
-    sg.addColorStop(0.82, "rgba(0,0,0,0)");
-    sg.addColorStop(1.00, "rgba(0,0,0,0.28)");
-    g.fillStyle = sg; g.fillRect(0, 0, 64, 128);
-    _roomTex = new THREE.CanvasTexture(cv);
-    _roomTex.wrapS = _roomTex.wrapT = THREE.ClampToEdgeWrapping;
-    if (THREE.SRGBColorSpace != null) _roomTex.colorSpace = THREE.SRGBColorSpace;
-    // mipmapped: seen far more often from the street than near (see the lit twin)
-    _roomTex.minFilter = THREE.LinearMipmapLinearFilter;
-    _roomTex.generateMipmaps = true;
-    return _roomTex;
-  }
-
   function build() {
     if (built || !ensureThree()) return built;
     // ONE plane, faces +Z by default; we orient per-instance via the matrix.
     geo = new THREE.PlaneGeometry(1, 1);
-    var roomTex = makeRoomTexture();
-    // unlit and FRONT-SIDED: the plane's +Z faces OUT through the opening, so
-    // it reads from every street angle and is culled from INSIDE the room.
-    // It used to be DoubleSide, which meant anyone standing in a real, fully
-    // furnished tower floor looked at a 96%-opaque grey painting of a room
-    // hung 0.18 m inside every window: the exec suite 160 m up "showed only
-    // flat grey haze" because every curtain-wall bay had this panel in it.
-    // depthWrite OFF so it never z-fights the pane and stays behind the glass.
-    // The shared ROOM-DEPTH texture supplies floor/wall/ceiling contrast; the
-    // material color tints it day→night.
-    var litTex = makeLitRoomTexture();
-    function mk(lit) {
-      return new THREE.MeshBasicMaterial({
-        color: 0x808080, map: lit ? litTex : roomTex, transparent: true, opacity: 0.96,
-        depthWrite: false, side: THREE.FrontSide, fog: true
-      });
+    // FRONT-SIDED: the plane's +Z faces OUT through the opening, so the room
+    // is seen from the street side and culled from inside the building (a
+    // real furnished floor never has a room drawn over it). OPAQUE and depth
+    // writing: what is behind the window is a solid room now, so the frame
+    // members in front of it occlude it by depth like any other surface.
+    function mk(lit, warm) {
+      var m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.FrontSide, fog: true });
+      m.userData.uLit = { value: lit ? 1 : 0 };
+      m.userData.uWarm = { value: warm ? 1 : 0 };
+      m.onBeforeCompile = function (sh, rd) { roomShader.call(m, sh, rd); };
+      m.customProgramCacheKey = function () { return "cityRoomWindow1"; };
+      return m;
     }
-    mats = { coolLit: mk(true), warmLit: mk(true), coolDark: mk(false), warmDark: mk(false) };
+    mats = { coolLit: mk(true, false), warmLit: mk(true, true), coolDark: mk(false, false), warmDark: mk(false, true) };
     layers = {};
     counts = {};
     Object.keys(mats).forEach(function (k) {
-      var im = new THREE.InstancedMesh(geo, mats[k], MAX_INSTANCES);
+      var im = new THREE.InstancedMesh(geo, mats[k], LAYER_MAX);
       im.count = 0;                       // grow as windows register
       im.castShadow = false; im.receiveShadow = false;  // unlit, off the sun pass
       im.frustumCulled = true;            // big bounding sphere; still cheap
-      im.renderOrder = -1;                // draw before glass panes
       im.name = "cityInteriorGlow_" + k;
       // DECLARE THE COORDINATE SPACE. Every matrix written below is composed
       // from WORLD coordinates, so this pool is only correct while its whole
@@ -268,7 +181,7 @@
     var key = keyFor(opts);
     var im = layers[key];
     var idx = counts[key];
-    if (idx >= MAX_INSTANCES) return null;
+    if (idx >= LAYER_MAX) return null;
 
     // outward normal (Vector3 or {x,z}); default +Z
     var nx = 0, nz = 1;
@@ -293,6 +206,7 @@
     counts[key] = idx + 1;
     if (idx + 1 > im.count) im.count = idx + 1;
     im.instanceMatrix.needsUpdate = true;
+    im.boundingSphere = null;          // grown: three re-measures it for culling
     total++;
 
     // First time a layer gets an instance, attach it. THE COMMENT ABOVE SAID
@@ -369,7 +283,13 @@
      same way every other pooled record in the city comes back.
 
      Returns how many it cleared, so a caller/gate can assert it happened. */
+  /* A CLEARED BOX IS A REAL INTERIOR (the executive suite, a blasted-open
+     storey): a window that breaks inside one later must not get the dark
+     stand-in room either. Shooting out a pane of the 50th-floor suite put a
+     brown box behind the hole, walling the real office off from the street. */
+  var REAL_REGIONS = [];
   CBZ.cityInteriorGlowClearBox = function (minX, maxX, y0, y1, minZ, maxZ) {
+    REAL_REGIONS.push([minX, maxX, y0, y1, minZ, maxZ]);
     if (roomIM && !built) roomsInBox(minX, maxX, y0, y1, minZ, maxZ, function (r, i) { r.dead = true; r.hidden = true; roomShow(r); rooms.splice(i, 1); });
     if (!built || !ensureThree()) return 0;
     if (!__clearM) { __clearM = new THREE.Matrix4(); __clearP = new THREE.Vector3(); }
@@ -620,6 +540,13 @@
     var ux0 = w.u0 - 0.05, ux1 = w.u1 + 0.05, f0 = w.fixed - 0.7, f1 = w.fixed + 0.7;
     w.panels = breakPanels(w.horiz ? ux0 : f0, w.horiz ? ux1 : f1, w.y0 - 0.1, w.y1 + 0.1, w.horiz ? f0 : ux0, w.horiz ? f1 : ux1);
     if (w.furnished) return null;               // a real room is already behind this glass
+    {
+      var cxw = w.horiz ? (w.u0 + w.u1) / 2 : w.fixed - nx * 0.5, czw = w.horiz ? w.fixed - nz * 0.5 : (w.u0 + w.u1) / 2, cyw = (w.y0 + w.y1) / 2;
+      for (var rr = 0; rr < REAL_REGIONS.length; rr++) {
+        var q = REAL_REGIONS[rr];
+        if (cxw >= q[0] && cxw <= q[1] && cyw >= q[2] && cyw <= q[3] && czw >= q[4] && czw <= q[5]) return null;
+      }
+    }
     if (!ensureRooms(parent)) return null;
     var y0 = (w.fy0 != null ? w.fy0 : w.y0 - 0.9) + 0.015, y1 = w.fy1 != null ? w.fy1 : w.y1 + 0.4;   // floor a hair over the slab: never coplanar
     var u0 = w.u0 - ROOM_SIDE, u1 = w.u1 + ROOM_SIDE;
@@ -701,6 +628,7 @@
     CBZ.cityInteriorMend();
     BROKEN = {};
     HIDE_REGIONS.length = 0;
+    REAL_REGIONS.length = 0;
     nightApplied = -1;
   };
 
@@ -714,36 +642,142 @@
     // ease the ramp so windows "come on" around dusk, matching buildings.js's
     // hysteresis band (~0.45..0.6) rather than fading linearly all day.
     var glow = (n - 0.30) / 0.45; glow = glow < 0 ? 0 : glow > 1 ? 1 : glow;
-    glow = glow * glow * (3 - 2 * glow);   // smoothstep
-
-    // LIT rooms: bright shaded day → warm/cool glow-night.
-    setMat(mats.warmLit, DAY.warm, NIGHT.warm, glow, 0);
-    setMat(mats.coolLit, DAY.cool, NIGHT.cool, glow, 0);
-    // DARK (vacant/unlit) rooms: by DAY they read exactly like a lit room —
-    // sunlight fills any room through the glass — so they sit at the full bright
-    // daytime depth. By NIGHT they must NOT glow; instead they DARKEN toward a
-    // dim shadowed interior (a room with the lights off, still faintly readable
-    // by streetlight, never pitch black). So we fade the day tone DOWN by glow
-    // rather than ramping toward the night glow.
-    setMat(mats.warmDark, DAY.warm, DAY.warm, 0, glow);
-    setMat(mats.coolDark, DAY.cool, DAY.cool, 0, glow);
+    U_GLOW.value = glow * glow * (3 - 2 * glow);   // smoothstep
   }
 
-  // t = day→night glow lerp (0..1). dark = how much to DARKEN the result toward
-  // an unlit shadowed room (0 = none, 1 = nearly off); used for vacant rooms at
-  // night so they don't glow. Brightness floor keeps them faintly readable.
-  function setMat(m, day, night, t, dark) {
-    var r = lerp(day.r, night.r, t);
-    var gg = lerp(day.g, night.g, t);
-    var b = lerp(day.b, night.b, t);
-    var o = lerp(day.o, night.o, t);
-    if (dark) {
-      var k = lerp(1, 0.22, dark);       // fade toward 22% — dim, not black
-      r *= k; gg *= k; b *= k;
-      o = lerp(o, 0.88, dark);           // stay opaque enough to read as a room
-    }
-    m.color.setRGB(r, gg, b);
-    m.opacity = o;
+  // ---- THE ROOM SHADER -----------------------------------------------------
+  var U_GLOW = { value: 0 };      // 0 = daylight through the window .. 1 = night
+  var ROOM_VERT_HEAD = [
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;",
+  ].join("\n");
+  var ROOM_VERT = [
+    "{",
+    "#ifdef USE_INSTANCING",
+    "  mat4 rIM = instanceMatrix;",
+    "#else",
+    "  mat4 rIM = mat4(1.0);",
+    "#endif",
+    "  vec3 rAX = rIM[0].xyz, rAY = rIM[1].xyz, rAZ = rIM[2].xyz;",
+    "  float rSX = max(length(rAX), 1e-4), rSY = max(length(rAY), 1e-4);",
+    "  vec3 rUX = rAX / rSX, rUY = rAY / rSY, rUZ = normalize(rAZ);",
+    "  vec3 rW = (modelMatrix * rIM * vec4(position, 1.0)).xyz;",
+    "  vec3 rD = rW - cameraPosition;",
+    "  vRoomV = vec3(dot(rD, rUX), dot(rD, rUY), dot(rD, rUZ));",
+    "  vRoomP = vec3(position.x * rSX, position.y * rSY, 0.0);",
+    "  vRoomS = vec2(rSX, rSY);",
+    "  vec3 rC = (modelMatrix * rIM[3]).xyz;",
+    "  vRoomH = fract(sin(vec4(dot(rC, vec3(12.9898, 78.233, 37.719)), dot(rC, vec3(39.346, 11.135, 83.155)),",
+    "                          dot(rC, vec3(73.156, 52.235, 9.151)), dot(rC, vec3(27.17, 91.03, 61.79)))) * 43758.5453);",
+    "}",
+  ].join("\n");
+  var ROOM_FRAG_HEAD = [
+    "varying vec3 vRoomP;", "varying vec3 vRoomV;", "varying vec2 vRoomS;", "varying vec4 vRoomH;",
+    "uniform float uGlow;", "uniform float uLit;", "uniform float uWarm;",
+    // ray vs axis-aligned box, entering from outside: t of the near face (or -1)
+    "float roomBox(vec3 o, vec3 r, vec3 lo, vec3 hi, out vec3 n) {",
+    "  vec3 ir = 1.0 / r;",
+    "  vec3 t0 = (lo - o) * ir, t1 = (hi - o) * ir;",
+    "  vec3 tn = min(t0, t1), tf = max(t0, t1);",
+    "  float a = max(max(tn.x, tn.y), tn.z), b = min(min(tf.x, tf.y), tf.z);",
+    "  if (a > b || b < 0.0) return -1.0;",
+    "  n = a == tn.x ? vec3(-sign(r.x), 0.0, 0.0) : a == tn.y ? vec3(0.0, -sign(r.y), 0.0) : vec3(0.0, 0.0, -sign(r.z));",
+    "  return a;",
+    "}",
+    "vec3 roomColor() {",
+    "  vec4 h = vRoomH;",
+    "  float W = vRoomS.x, H = vRoomS.y;",
+    "  vec3 o = vRoomP;",
+    "  vec3 r = normalize(vRoomV);",
+    "  r.z = min(r.z, -1e-3);",                              // always into the room
+    "  r.x = abs(r.x) < 1e-4 ? 1e-4 : r.x; r.y = abs(r.y) < 1e-4 ? 1e-4 : r.y;",
+    // the room: wider than its window, floor under the sill, ceiling over the head
+    "  float hw = max(W * 0.5 + 0.9 + h.x * 1.2, 1.7);",
+    "  float sill = clamp(3.1 - H - 0.3, 0.05, 1.0);",
+    "  float fy = -H * 0.5 - sill, cy = H * 0.5 + 0.3;",
+    "  float D = 4.0 + h.y * 3.5;",
+    "  float cx = (h.w - 0.5) * 0.8;",                        // the room is not centred on every window
+    "  float lx = -hw + cx, rx = hw + cx;",
+    "  vec3 ir = 1.0 / r;",
+    "  float tx = ((r.x > 0.0 ? rx : lx) - o.x) * ir.x;",
+    "  float ty = ((r.y > 0.0 ? cy : fy) - o.y) * ir.y;",
+    "  float tz = (-D - o.z) * ir.z;",
+    "  float t = min(min(tx, ty), tz);",
+    "  vec3 p = o + r * t;",
+    "  int face = t == tz ? 0 : (t == ty ? (r.y > 0.0 ? 1 : 2) : 3);",   // 0 back, 1 ceiling, 2 floor, 3 side
+    // palettes (linear): walls, floors
+    "  vec3 wallA = mix(vec3(0.62, 0.60, 0.56), vec3(0.55, 0.58, 0.60), step(0.5, h.z));",
+    "  wallA = mix(wallA, vec3(0.60, 0.52, 0.42), step(0.82, h.z));",
+    "  vec3 flr = mix(vec3(0.28, 0.17, 0.09), vec3(0.32, 0.31, 0.30), step(0.45, fract(h.z * 7.0)));",
+    "  flr = mix(flr, vec3(0.18, 0.20, 0.25), step(0.8, fract(h.z * 7.0)));",
+    "  vec3 alb; vec3 n;",
+    "  if (face == 0) { alb = wallA * 0.92; n = vec3(0.0, 0.0, 1.0); }",
+    "  else if (face == 1) { alb = vec3(0.78, 0.77, 0.74); n = vec3(0.0, -1.0, 0.0); }",
+    "  else if (face == 2) { alb = flr; n = vec3(0.0, 1.0, 0.0); }",
+    "  else { alb = wallA; n = vec3(-sign(r.x), 0.0, 0.0); }",
+    // floor boards / tiles: a faint grain along the depth
+    "  if (face == 2) alb *= 0.9 + 0.1 * step(0.5, fract(p.x * (fract(h.z * 7.0) < 0.45 ? 5.0 : 1.6)));",
+    // skirting and a door or a picture on the back wall
+    "  if (face != 1 && p.y < fy + 0.09) alb = vec3(0.70, 0.69, 0.66);",
+    "  if (face == 0) {",
+    "    float dx = lx + 0.5 + h.w * (rx - lx - 1.9);",
+    "    if (h.x > 0.45 && p.x > dx && p.x < dx + 0.9 && p.y < fy + 2.05) alb = mix(vec3(0.30, 0.20, 0.12), vec3(0.75, 0.74, 0.70), step(0.7, h.x));",
+    "    else if (h.x <= 0.45 && abs(p.x - cx) < 0.45 && abs(p.y - (fy + 1.55)) < 0.32) alb = vec3(0.12, 0.13, 0.15) + 0.25 * vec3(h.y, h.w, h.z);",
+    "  }",
+    // ceiling fitting
+    "  float lampZ = -D * 0.45;",
+    "  bool fitting = face == 1 && abs(p.x - cx) < 0.6 && abs(p.z - lampZ) < 0.3;",
+    // one piece of furniture: a desk, a sofa on the back wall, or a tall unit on a side
+    "  float kind = fract(h.y * 11.0);",
+    "  vec3 blo, bhi, fcol;",
+    "  if (kind < 0.4) { float bx = cx + (h.w - 0.5) * (hw - 1.0); blo = vec3(bx - 0.75, fy, -D * 0.55 - 0.4); bhi = vec3(bx + 0.75, fy + 0.75, -D * 0.55 + 0.4); fcol = vec3(0.24, 0.16, 0.10); }",
+    "  else if (kind < 0.75) { blo = vec3(cx - 1.1, fy, -D); bhi = vec3(cx + 1.1, fy + 0.85, -D + 0.85); fcol = mix(vec3(0.20, 0.22, 0.26), vec3(0.35, 0.26, 0.20), h.w); }",
+    "  else { float sx2 = h.x > 0.5 ? rx - 0.45 : lx; blo = vec3(sx2, fy, -D * 0.7); bhi = vec3(sx2 + 0.45, fy + 1.9, -D * 0.7 + 1.0); fcol = vec3(0.45, 0.42, 0.38); }",
+    "  vec3 bn; float tb = roomBox(o, r, blo, bhi, bn);",
+    "  if (tb > 0.0 && tb < t) { t = tb; p = o + r * t; n = bn; alb = fcol * (bn.y > 0.5 ? 1.15 : 0.85); fitting = false; face = 4; }",
+    // corner shadow (ambient occlusion at the room's edges)
+    "  float e = min(min(p.x - lx, rx - p.x), min(min(p.y - fy, cy - p.y), p.z + D));",
+    "  if (face == 0) e = min(min(p.x - lx, rx - p.x), min(p.y - fy, cy - p.y));",
+    "  else if (face == 1 || face == 2) e = min(min(p.x - lx, rx - p.x), p.z + D);",
+    "  else if (face == 3) e = min(min(p.y - fy, cy - p.y), p.z + D);",
+    "  float ao = face == 4 ? 0.85 : 0.55 + 0.45 * smoothstep(0.0, 0.6, e);",
+    // DAY: light through the window, strongest by the glass, gone with depth;
+    // the ceiling only sees the bounce off the floor
+    "  float depth = -p.z;",
+    "  float day = 0.10 + 0.55 * exp(-depth * 0.42);",
+    "  if (face == 1) day *= 0.55;",
+    "  if (face == 2 || (face == 4 && n.y > 0.5)) day *= 1.25;",
+    // NIGHT: the ceiling fitting, inverse-square
+    "  vec3 lp = vec3(cx, cy - 0.05, lampZ);",
+    "  vec3 dl = lp - p; float d2 = dot(dl, dl);",
+    "  float lam = max(dot(n, dl * inversesqrt(max(d2, 1e-4))), 0.0);",
+    "  if (face == 1) lam = 0.35;",
+    "  float lamp = (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",
+    "  vec3 lampCol = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.78, 0.50), uWarm);",
+    "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * uLit * uGlow * lampCol + 0.012);",
+    "  if (fitting) col = mix(vec3(0.55), lampCol * 3.0, uLit * uGlow);",
+    // BLINDS on some windows, drawn down part way: slats in the window plane
+    "  if (h.w > 0.62) {",
+    "    float bl = H * 0.5 - H * (0.12 + 0.6 * fract(h.w * 13.0));",
+    "    if (vRoomP.y > bl) {",
+    "      float sl = 0.82 + 0.18 * smoothstep(0.35, 0.5, fract(vRoomP.y / 0.05));",
+    "      vec3 bc = vec3(0.70, 0.69, 0.66) * sl;",
+    "      col = bc * (0.45 * (1.0 - uGlow) + uLit * uGlow * 0.55 * lampCol + 0.015);",
+    "    }",
+    "  }",
+    "  return col;",
+    "}",
+  ].join("\n");
+  function roomShader(shader, renderer) {
+    var m = this;
+    shader.uniforms.uGlow = U_GLOW;
+    shader.uniforms.uLit = m.userData.uLit;
+    shader.uniforms.uWarm = m.userData.uWarm;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\n" + ROOM_VERT_HEAD)
+      .replace("#include <project_vertex>", "#include <project_vertex>\n" + ROOM_VERT);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\n" + ROOM_FRAG_HEAD)
+      .replace("vec4 diffuseColor = vec4( diffuse, opacity );", "vec4 diffuseColor = vec4( roomColor(), 1.0 );");
   }
 
   // throttled updater — a few Hz is plenty for a dusk ramp. 0.34 = order slot

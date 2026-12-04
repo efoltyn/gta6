@@ -28,7 +28,7 @@
    WHAT THE GRAMMAR LAYS (all metres)
      * corner megacolumns, 1.6 m each way, segment per X zone
      * X's: one per ~14 storeys per face (2-3 on a game tower), diagonals
-       1.2 m wide as stepped blocks, a node block where they cross
+       1.2 m wide, each one straight member, a node block where they cross
      * ties: 1.1 m deep bands at every zone line, same projection as the X
      * floor spandrels: 1.07 m flush bands; mullion webs every 1.5 m — the
        host glazes each vision band as a "curtain" ribbon behind them
@@ -114,12 +114,13 @@
         for (const f of faces) {
           const a = f.span / 2 - CW - BW * 0.3;
           const ya = y0 + 0.6, yb = y1 - 0.6;
-          const n = Math.max(6, Math.round(Math.hypot(2 * a, yb - ya) / (ctx.lite ? 2.8 : 1.4)));   // coarser steps on a phone
+          // each diagonal is ONE straight member corner to corner (it was a
+          // staircase of square blocks, which read as a stepped grey slab
+          // across the windows); run a little past both ends so it seats
+          // under the corner column and the tie instead of stopping short
+          const L = Math.hypot(2 * a, yb - ya), ext = BW * 0.4 / L;
           for (const dir of [1, -1]) {
-            for (let s = 0; s < n; s++) {
-              const u = (s + 0.5) / n, t = dir * (-a + 2 * a * u), y = ya + (yb - ya) * u;
-              F.box(ctx, f, t, y, (2 * a) / n + BW * 0.55, (yb - ya) / n + BW * 0.55, P, METAL);
-            }
+            F.beam(ctx, f, dir * -a * (1 + ext), ya - (yb - ya) * ext, dir * a * (1 + ext), yb + (yb - ya) * ext, BW, P, METAL);
           }
           // the node where the diagonals cross
           F.box(ctx, f, 0, (ya + yb) / 2, BW * 1.9, BW * 1.9, P + 0.06, METAL_L);

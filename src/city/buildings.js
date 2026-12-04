@@ -4577,6 +4577,46 @@
       if (!(bw > 0) || !(bh > 0) || !(bd > 0)) return;
       decoList.push([lx, ly, lz, bw, bh, bd, col]);
     }
+    /* A MEMBER AT AN ANGLE (facade kit F.beam): one box from p0 to p1,
+       `wid` across it in the face, `dep` along the face normal (nx, nz).
+       Merged per colour into one mesh at the flush, like the deco boxes. */
+    const beamList = [];
+    function beam(x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
+      if (!(wid > 0) || !(dep > 0) || !Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1)) return;
+      if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < 0.02) return;
+      beamList.push([x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col]);
+    }
+    const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
+    function flushBeams() {
+      if (!beamList.length) return;
+      const BGU = THREE.BufferGeometryUtils;
+      const byCol = new Map();
+      for (const r of beamList) {
+        _bU.set(r[3] - r[0], r[4] - r[1], r[5] - r[2]);
+        const L = _bU.length(); _bU.multiplyScalar(1 / L);
+        _bN.set(r[8], 0, r[9]).normalize();
+        _bV.crossVectors(_bN, _bU).normalize();
+        _bN.crossVectors(_bU, _bV);
+        const g = new THREE.BoxGeometry(L, r[6], r[7]);
+        _bM.makeBasis(_bU, _bV, _bN).setPosition((r[0] + r[3]) / 2, (r[1] + r[4]) / 2, (r[2] + r[5]) / 2);
+        g.applyMatrix4(_bM);
+        let arr = byCol.get(r[10]); if (!arr) { arr = []; byCol.set(r[10], arr); }
+        arr.push(g);
+      }
+      beamList.length = 0;
+      byCol.forEach(function (geos, col) {
+        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+        const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
+        const list = geo ? [geo] : geos;
+        for (const g of list) {
+          const m = new THREE.Mesh(g, matD);
+          m.name = "facade-beam";
+          m.castShadow = false; m.receiveShadow = true;
+          bgroup.add(m);
+        }
+        if (geo) for (const g of geos) g.dispose();
+      });
+    }
     function flushDeco(fixed) {
       const BGU = THREE.BufferGeometryUtils;
       if (CBZ.facadeOpenings && decoList.length) CBZ.facadeOpenings.resolveCoplanar(decoList, fixed || null);
@@ -4882,6 +4922,7 @@
         hash: bhash,
         dbox: kitRec,
         lbox: kitRec,
+        beam: beam,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
         doorW: DOORW, doorH: doorTop,
@@ -5775,6 +5816,7 @@
       }
     }
     flushDeco(structBoxes.concat(veneerRecs, roundRecs, trimLocal));
+    flushBeams();
 
     // PER-FLOOR ARRIVAL HEIGHTS (ground..roof) for the elevator agent's multi-
     // stop logic (elevators.js consumes b.floorTops). Each entry is the exact

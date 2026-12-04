@@ -35,7 +35,7 @@
    Pompidou colour-coding (blue air, green water, yellow power, red lifts)
    on a white frame; HSBC grey steel with a red accent.
 
-   Everything is ctx.dbox (merged). Diagonals are short stepped blocks.
+   Everything is ctx.dbox (merged). Diagonals are straight members (F.beam).
 ============================================================ */
 (function () {
   "use strict";
@@ -137,12 +137,9 @@
             for (let k = 1; k + 2 <= ST; k += 4) {
               const ya = k * FH + 0.25, yb = (k + 2) * FH - 0.1;
               for (const dir of [1, -1]) {
-                const n = Math.max(4, Math.round(Math.hypot(tb - ta, yb - ya) / 0.6));
-                for (let s = 0; s < n; s++) {
-                  const u = (s + 0.5) / n;
-                  const t = dir > 0 ? ta + (tb - ta) * u : tb - (tb - ta) * u;
-                  F.box(ctx, f, t, ya + (yb - ya) * u, (tb - ta) / n + 0.05, (yb - ya) / n + 0.1, 0.16, F.shade(FRAME, 1.06), COL_IN + 0.08);
-                }
+                // one straight tube corner to corner (was a run of stepped blocks)
+                if (dir > 0) F.beam(ctx, f, ta, ya, tb, yb, 0.14, 0.16, F.shade(FRAME, 1.06), COL_IN + 0.08);
+                else F.beam(ctx, f, tb, ya, ta, yb, 0.14, 0.16, F.shade(FRAME, 1.06), COL_IN + 0.08);
               }
             }
           }

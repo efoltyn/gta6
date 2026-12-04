@@ -1156,6 +1156,48 @@
       }
     }
 
+    /* PIER CASINGS. OWNER: "weird gray slabs on some of the windows".
+       The tower shell is a run of curtain openings with a pier of SOLID wall
+       between groups of them, and that wall is the tower's exterior colour
+       (0x223040 navy) on both faces. Only the four corner piers got a plaster
+       casing above, so from the desk every mid-wall pier read as a window
+       bay filled with a dark grey-blue slab, flush with the glass. Real
+       offices case every column. Read the piers off this storey's own pane
+       records (whatever the facade grammar laid) and case each one the way
+       the corners are cased: plaster from the sill cabinet to the bulkhead,
+       as deep as the cabinet so the line along the glass stays straight. */
+    if (b.windows) {
+      const spans = { zp: [], zn: [], xp: [], xn: [] };
+      for (const r of b.windows) {
+        if (!r || r.external || r.y < Y + 0.2 || r.y > Y + FH - 0.2) continue;
+        const lx = r.x - ox, lz = r.z - oz;
+        if (r.hd < r.hw) (lz > 0 ? spans.zp : spans.zn).push([lx - r.hw, lx + r.hw]);
+        else (lx > 0 ? spans.xp : spans.xn).push([lz - r.hd, lz + r.hd]);
+      }
+      const CASE_D = SILLD + 0.02;
+      for (const f of faces) {
+        const list = f.axis === "z" ? (f.s > 0 ? spans.zp : spans.zn) : (f.s > 0 ? spans.xp : spans.xn);
+        if (!list.length) continue;
+        list.sort(function (p, q) { return p[0] - q[0]; });
+        // the run this face is responsible for, inside the corner casings
+        const lo = Math.max(f.lo, (f.axis === "z" ? iX0 : iZ0) + 0.62), hi = Math.min(f.hi, (f.axis === "z" ? iX1 : iZ1) - 0.62);
+        let cur = lo;
+        const gaps = [];
+        for (const sp of list) {
+          if (sp[0] > cur + 0.25) gaps.push([cur, Math.min(sp[0], hi)]);
+          if (sp[1] > cur) cur = sp[1];
+        }
+        if (hi > cur + 0.25) gaps.push([cur, hi]);
+        for (const g of gaps) {
+          if (g[1] - g[0] < 0.25) continue;   // a mullion joint, not a pier
+          const c = (g[0] + g[1]) / 2, len = g[1] - g[0] + 0.04;
+          const dm = f.at - f.s * CASE_D / 2;
+          if (f.axis === "z") K.box(M.paint, c, (SILL + SOFFIT) / 2, dm, len, SOFFIT - SILL, CASE_D, C.plaster);
+          else K.box(M.paint, dm, (SILL + SOFFIT) / 2, c, CASE_D, SOFFIT - SILL, len, C.plaster);
+        }
+      }
+    }
+
     // ---- ceiling fixtures (unlit emissive faces: no real lights) -----------
     const lightSpots = [];
     function downlight(x, z) {

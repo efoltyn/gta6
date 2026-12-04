@@ -1226,6 +1226,23 @@
   };
 
   CBZ.cityRagdoll = function (target, point, dir, imp) { return start(target, point, dir, imp, false); };
+  /* THE BODY ARRIVES WITH ITS OWN VELOCITY. A man who hits the street from
+     a height is not standing still with a shove to come: every point of him
+     is still moving at the speed he fell, and only the parts that touch the
+     ground stop. Seed that velocity (all 13 points, vertical included) on a
+     body cityRagdoll just took, and drop the on-his-feet dying buckle (a fall
+     has no standing beat). The ground clamp does the rest: feet stop, the
+     knees and hips fold, the trunk and head go on down. Returns true if the
+     body is ours. */
+  CBZ.ragdollVelocity = function (target, vx, vy, vz) {
+    const s = target && target._ragSlot != null ? slots[target._ragSlot] : null;
+    if (!s || s.ped !== target) return false;
+    const q = s.kv; s.kicked = true; s.dyt = 0; s.noBeat = true;
+    for (let i = 0; i < 13; i++) {
+      q[i * 3] -= (vx || 0) * KICK_DT; q[i * 3 + 1] -= (vy || 0) * KICK_DT; q[i * 3 + 2] -= (vz || 0) * KICK_DT;
+    }
+    return true;
+  };
   /* YOUR OWN BODY, IN ANY MODE. The mode gate above is about who else gets a
      solved corpse; the player's death is one body, always near the camera,
      and the prison's was a plank tipped over on its heels (capture.js rotated

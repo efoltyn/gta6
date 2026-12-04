@@ -515,6 +515,10 @@
     // the body's flight line tells you where the shot came from.
     const a = Math.random() * 6.28;
     let fx = Math.cos(a), fz = Math.sin(a);
+    // a fall goes down along the line it was travelling, not a random one
+    const fv = splatDeath && String(reason || "").indexOf("fell") >= 0 ? P._fellVel : null;
+    P._fellVel = null;
+    if (fv) { const hl = Math.hypot(fv.x, fv.z); if (hl > 0.2) { fx = fv.x / hl; fz = fv.z / hl; } }
     if (!splatDeath && imp && imp.fromX != null) {
       const ddx = P.pos.x - imp.fromX, ddz = P.pos.z - imp.fromZ, dl = Math.hypot(ddx, ddz);
       if (dl > 0.01) { fx = ddx / dl + (Math.random() - 0.5) * 0.5; fz = ddz / dl + (Math.random() - 0.5) * 0.5; }
@@ -533,16 +537,27 @@
       _ragP.x = P.pos.x - fx * 0.25;
       _ragP.y = P.pos.y + (imp && imp.headshot ? 2.05 : 1.25);
       _ragP.z = P.pos.z - fz * 0.25;
+      // a fall carries no blow: the body's own velocity is the whole story
+      if (fv) { mag = 1; _ragD.x = fx * 0.1; _ragD.z = fz * 0.1; }
       ragged = CBZ.cityRagdoll(CBZ.city.playerActor, _ragP, _ragD, mag);
+      if (ragged && fv && CBZ.ragdollVelocity) {
+        /* The feet are already on the ground (physics.js stopped the root
+           there); the rest of him is still doing the speed he fell at. The
+           clamp at the feet folds him from the bottom up. Capped where the
+           13-point solver still holds its stick lengths in one substep. */
+        const vy = Math.max(-24, fv.y);
+        CBZ.ragdollVelocity(CBZ.city.playerActor, fv.x, vy, fv.z);
+      }
     }
     // spinning ragdoll fling (physics.js handles player._death in non-escape modes)
     P._death = ragged ? {
       // verlet owns the body — physics.js just idles in its landed branch
       vx: 0, vz: 0, vy: 0, spin: 0, spin2: 0, t: 0, landed: true, seed: Math.random() * 6.28,
     } : splatDeath ? {
-      // low, flat crumple — barely leaves the ground, lands almost immediately
-      vx: Math.cos(a) * (1.2 + Math.random() * 1.5), vz: Math.sin(a) * (1.2 + Math.random() * 1.5),
-      vy: 1.0 + Math.random() * 1.0, spin: (Math.random() * 2 - 1) * 9, spin2: (Math.random() * 2 - 1) * 7,
+      // no ragdoll slot: the body goes flat where it hit, along its own
+      // travel. No hop off the pavement and no spin: nothing threw it.
+      vx: fv ? fv.x * 0.3 : 0, vz: fv ? fv.z * 0.3 : 0,
+      vy: 0, spin: 0, spin2: 0,
       t: 0, landed: false, seed: Math.random() * 6.28,
     } : {
       vx: fx * (3 + Math.random() * 3) * fK, vz: fz * (3 + Math.random() * 3) * fK,
@@ -851,7 +866,7 @@
     // ARMOR drops with the body: respawn bare. cityArmorResetPlayer clears the
     // pool + kit + unmounts the vest/helmet prop (armor.js). Fallback zeroes the
     // pool if armor.js is absent so the legacy absorb path stays sane.
-    P._death = null; P._fellSpeed = 0; P._fallPeak = 0;
+    P._death = null; P._fellSpeed = 0; P._fellVel = null; P._fallPeak = 0;
     if (CBZ.cityArmorResetPlayer) CBZ.cityArmorResetPlayer();
     else { P._armor = 0; P._armorMax = 0; }
     g.hunger = Math.max(40, g.hunger || 0);

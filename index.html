@@ -924,7 +924,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=rigid1122-pop1"></script>
-<script src="src/systems/physics.js?v=anim1125"></script>
+<script src="src/systems/physics.js?v=winfall1203"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
@@ -1259,19 +1259,19 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=shops1122d+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
      govcomplex.js does to this same office shell: a spec at the call site.
      Inert until a caller passes {dress:{style}} (or ?cfg_FACADE_KIT_CITY=1). -->
-<script src="src/city/facade_kit.js?v=arrive1022+bld1122a+bld1122e"></script>
+<script src="src/city/facade_kit.js?v=winfall1203+bld1122a+bld1122e"></script>
 <script src="src/city/facades/brick.js?v=mrg10200048+bld1122b"></script>
 <script src="src/city/facades/stone.js?v=mrg10200048"></script>
 <script src="src/city/facades/mosque.js?v=mrg10200048"></script>
 <script src="src/city/facades/artdeco.js?v=mrg10200048"></script>
 <script src="src/city/facades/brutalist.js?v=mrg10200048"></script>
-<script src="src/city/facades/hightech.js?v=mrg10200048"></script>
+<script src="src/city/facades/hightech.js?v=winfall1203"></script>
 <script src="src/city/facades/pagoda.js?v=mrg10200048"></script>
 <script src="src/city/facades/gothic.js?v=mrg10200048"></script>
 <script src="src/city/facades/adobe.js?v=mrg10200048"></script>
@@ -1285,11 +1285,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/sunburst.js?v=faccom1020"></script>
 <script src="src/city/facades/bundled.js?v=faccom1020"></script>
 <script src="src/city/facades/pyramid.js?v=faccom1020"></script>
-<script src="src/city/facades/faceted.js?v=faccom1020"></script>
+<script src="src/city/facades/faceted.js?v=winfall1203"></script>
 <script src="src/city/facades/pencil.js?v=faccom1020"></script>
 <script src="src/city/facades/postmodern.js?v=faccom1020"></script>
 <script src="src/city/facades/neogothic.js?v=faccom1020"></script>
-<script src="src/city/facades/megabrace.js?v=faccom1020+bld1122e"></script>
+<script src="src/city/facades/megabrace.js?v=winfall1203+bld1122e"></script>
 <!-- HOUSE GRAMMARS. The same contract written for the DOMESTIC end of the range:
      every one of these owns a real roof (gable, hip, tile, turret, floating
      plane) where the shell had a parapet, and every one dresses AROUND the base
@@ -1315,12 +1315,12 @@ document.body.appendChild(b);}}catch(e){}})();
      buildings.js call it at build time. -->
 <script src="src/city/house_yard.js?v=house1020b+house1122r6+sub1122b"></script>
 <script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g"></script>
-<script src="src/city/interiorlight.js?v=r187a"></script>
+<script src="src/city/interiorlight.js?v=winfall1203"></script>
 <script src="src/city/citynav.js?v=people1022"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=collapse1014b"></script>
 <script src="src/city/elevators.js?v=liftride1122"></script>
-<script src="src/city/exec_office.js?v=r187a"></script>
+<script src="src/city/exec_office.js?v=winfall1203"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929"></script>
 <script src="src/city/beach.js?v=plan1122"></script>
@@ -1625,7 +1625,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
      blasts and fires draw through it) and nukefx (reads the atlas). -->
 <script src="src/systems/volfx.js?v=r187a"></script>
-<script src="src/city/crashfx.js?v=r187a-ph7"></script>
+<script src="src/city/crashfx.js?v=winfall1203"></script>
 <script src="src/city/crashdeform.js?v=cardraws1020"></script>
 <script src="src/city/emergencykit.js?v=r187a"></script>
 <script src="src/city/fueltanker.js"></script>
@@ -1906,9 +1906,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=iphone1201"></script>
 <script src="src/city/armored.js?v=deslop1"></script>
-<script src="src/city/death.js?v=rpgblast1013"></script>
+<script src="src/city/death.js?v=winfall1203"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
-<script src="src/city/ragdoll.js?v=bodymove1022"></script>
+<script src="src/city/ragdoll.js?v=winfall1203"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <script src="src/city/zillow.js?v=nopanel1122"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->

@@ -35,6 +35,16 @@
   // fence, a sofa back) is never a FLOOR: a foot cannot be planted on it, so
   // stepTopAt does not stand a body on its top. It stays a blocker.
   const STAND_MIN = 0.25;
+  const AIR_STEER = 0.7;          // 1/s: how much the stick bends a flight (on foot it is 11-14)
+  /* AIR DRAG on a falling body: drag = k v^2 with k set so a man tops out at
+     ~54 m/s (belly-to-earth terminal velocity). Without it a fall from the
+     160 m executive floor hit the street at 84 m/s and nothing ever slowed. */
+  const FALL_DRAG = 1 / (54 * 54);
+  function airFall(p, h) {
+    const g = (CBZ.TUNE && CBZ.TUNE.gravity) || 22;
+    const v = p.vy || 0;
+    p.vy = v - g * h + (v < 0 ? g * FALL_DRAG * v * v * h : 0);
+  }
 
   // ---- static-world collision broad phase ---------------------------
   // Most colliders are inert walls and props. Index their expanded bounds
@@ -1156,6 +1166,13 @@
   const TRAV_CATCH_LOW = 0.30;      // ledge must be at least this far above the feet to be a catch
   const TRAV_CATCH_REACH = 1.05;    // how far in FRONT of the body the hands find a lip
   const TRAV_CATCH_RISE = 0.9;      // and no faster than this UPWARD (a rising body has not fallen yet)
+  /* AND NO FASTER THAN THIS DOWNWARD. Hands can arrest a body that has
+     dropped about a metre: past that the load on the fingers is several
+     times body weight and the grip tears off the lip. This gate was missing,
+     so a man falling from storey 50 at 40 m/s grabbed a window sill on the
+     way past, stopped dead, and (the catch zeroes the fall) walked away
+     unhurt. 6.5 m/s is a one-metre drop at this game's gravity (22). */
+  const TRAV_CATCH_MAX_FALL = 6.5;
   const travQuery = [], travClearQuery = [];
   const travPoint = { x: 0, y: 0, z: 0 };
   const travBounds = window.THREE && window.THREE.Box3 ? new window.THREE.Box3() : null;
@@ -1943,6 +1960,7 @@
     if (actor._traversal || actor.dead || actor.driving || actor.inCar || actor.grounded) return null;
     if (actor.noVault || actor._noTraversal) return null;
     if ((actor.vy || 0) > TRAV_CATCH_RISE) return null;      // still going up: nothing has gone wrong yet
+    if (-(actor.vy || 0) > TRAV_CATCH_MAX_FALL) return null;  // too fast: the grip tears off the lip
     const ap = travPos(actor);
     if (!ap) return null;
     let dl = Math.hypot(dirX, dirZ);
@@ -2722,10 +2740,15 @@
     if (hard && CBZ.sfx) { CBZ.sfx("ko"); CBZ.sfx("hit"); }
     if (CBZ.doHitstop && excess > 8) CBZ.doHitstop(Math.min(0.14, 0.04 + excess * 0.006));
     if (CBZ.cityHurtPlayer) {
-      // hand the impact speed to death.js so the splat FX scales to the fall.
+      // hand the impact speed to death.js so the splat FX scales to the fall,
+      // and the body's real velocity so the corpse goes down along it.
       player._fellSpeed = v;
+      player._fellVel = { x: player._impVx || 0, y: -v, z: player._impVz || 0 };
       // "fell" reason so death.js's WASTED path can render the gory splat.
       CBZ.cityHurtPlayer(dmg, player.pos.x, player.pos.z, "fell", false, null, false);
+      // a dead man does not finish a knee-bend or a parkour roll: the landing
+      // pose armed above is the living body's, the ragdoll owns this one
+      if (player.dead && playerChar) playerChar.landPose = null;
     }
   }
 
@@ -3195,7 +3218,16 @@
       else {
         const vdt = (CBZ.feelDt != null ? CBZ.feelDt : dt);
         const want = Math.hypot(desX, desZ), have = Math.hypot(player._velX || 0, player._velZ || 0);
-        const kv = 1 - Math.exp(-(want >= have ? 11 : 14) * vdt);
+        /* NOTHING TO PUSH ON IN THE AIR. The legs change the body's velocity
+           by pushing on the ground; off it, the stick used to keep the same
+           authority it has on foot (a full sprint gained or killed in ~0.2 s),
+           so a man who walked out of a window 160 m up could stop his drift,
+           turn round in mid-air and steer back into the facade onto a lower
+           sill. Airborne, the body keeps the momentum it left with; the stick
+           only twists it a little (AIR_STEER), the way a diver's arms do. */
+        const airborne = !player.grounded && !player._traversal && !mountedAnimal && !player._swim;
+        const kv = airborne ? 1 - Math.exp(-AIR_STEER * vdt)
+          : 1 - Math.exp(-(want >= have ? 11 : 14) * vdt);
         player._velX = (player._velX || 0) + (desX - (player._velX || 0)) * kv;
         player._velZ = (player._velZ || 0) + (desZ - (player._velZ || 0)) * kv;
         if (want === 0 && Math.hypot(player._velX, player._velZ) < 0.06) { player._velX = 0; player._velZ = 0; }
@@ -3321,16 +3353,16 @@
           // walked off an edge taller than a stair (a roof rim, a balcony) —
           // hand off to gravity so you actually fall instead of snapping down.
           player.grounded = false;
-          player.vy -= T.gravity * subDt;
+          airFall(player, subDt);
           player.pos.y += player.vy * subDt; clampCeiling(player);
           if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
-          if (player.pos.y <= support) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; cityFallLand(ims); }
+          if (player.pos.y <= support) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; player._impVx = velX; player._impVz = velZ; cityFallLand(ims); }
         }
       } else {
-        player.vy -= T.gravity * subDt;
+        airFall(player, subDt);
         player.pos.y += player.vy * subDt; clampCeiling(player);
         if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;   // track peak downward speed this fall
-        if (player.pos.y <= support && player.vy <= 0) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; cityFallLand(ims); } // landed
+        if (player.pos.y <= support && player.vy <= 0) { player.pos.y = support; const ims = -player.vy; player.vy = 0; player.grounded = true; player._impVx = velX; player._impVz = velZ; cityFallLand(ims); } // landed
       }
 
       resolveCollisions();
