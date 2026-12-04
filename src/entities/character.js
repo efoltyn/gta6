@@ -10653,6 +10653,27 @@
        headAtlas                  the head UV layout heritage.js paints ink into
        hairStyles()               the HAIR_STYLES ids
        eyeColours                 named eye colours (heritage.js rolls from these) */
+  /* ONE WAY TO CHANGE A PERSON'S SKIN. A pooled rig (a Gang City street
+     ped promoted to a full body, the prison crowd's face pool) is built with
+     a placeholder tone and repainted for whoever it now is. Those repaints
+     wrote the head and hands but left ch.skinTone at the placeholder tan,
+     and skinTone is what the hit reactions (grapple.js / reactions.js
+     normalizeHead) snap the head back to, and what bare-armed garments are
+     painted in. So the first punch on a Black man turned his face light.
+     Paint and record together, here, always. */
+  function charSetSkin(rig, hex) {
+    if (!rig || hex == null) return false;
+    hex = hex >>> 0;
+    rig.skinTone = hex;
+    const R = humanRegions(rig);
+    if (CBZ.paintMesh) {
+      for (const m of R.head) CBZ.paintMesh(m, hex);
+      for (const m of R.hands) CBZ.paintMesh(m, hex);
+      if (rig.head && R.head.indexOf(rig.head) < 0) CBZ.paintMesh(rig.head, hex);
+    }
+    return true;
+  }
+  CBZ.charSetSkin = charSetSkin;
   function humanRegions(rig) {
     const s = (rig && rig.skinSlots) || {};
     const L = (a) => (a || []).filter(Boolean);

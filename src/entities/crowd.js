@@ -160,8 +160,9 @@
     // CBZ.paintMesh: the shared material in that colour, never a write into a
     // shared one (hair is a cmat: an in-place setHex would recolour every
     // head of hair in the game that shared it)
-    CBZ.paintMesh(rig.head, skin);
-    (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); });
+    // painted AND recorded as his tone (see CBZ.charSetSkin)
+    if (CBZ.charSetSkin) CBZ.charSetSkin(rig, skin);
+    else { rig.skinTone = skin; CBZ.paintMesh(rig.head, skin); (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); }); }
     (rig.skinSlots.hair || []).forEach(function (m) { CBZ.paintMesh(m, hair); });
   }
   function assignRig(e, id) {

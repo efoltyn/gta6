@@ -1817,11 +1817,9 @@
     if (!L) return;
     if (ch._clothesKey != null && CBZ.cityApplyClothes) { try { CBZ.cityApplyClothes(ch, null); } catch (e) {} }
     if (ch._bandana && CBZ.cityAttachBandana) { try { CBZ.cityAttachBandana(ch, null); } catch (e) {} }
-    const Rg = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
-    if (Rg && CBZ.paintMesh) {
-      for (const m of Rg.head || []) CBZ.paintMesh(m, L.skin);
-      for (const m of Rg.hands || []) CBZ.paintMesh(m, L.skin);
-    }
+    // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
+    // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
+    if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
     C.dressRig(ch, look);
     ped.outfit = L.shirt;
   }
