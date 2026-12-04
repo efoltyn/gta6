@@ -1035,6 +1035,8 @@
               else drawCounter();
               // vendor stands BEHIND the real counter (replaces the estimate above)
               bb.vendorSpot = { x: lt.cx + ccx + inx * 1.2, z: lt.cz + ccz + inz * 1.2, face: Math.atan2(lt.door.nx, lt.door.nz) };
+              // some trades keep a real safe behind it (city/buildings.js)
+              if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
               if (CBZ.cityFurnishInterior) { try { CBZ.cityFurnishInterior(b, sk, { nx: inx, nz: inz }); } catch (e) {} }
               if (CBZ.cityFurnishApartment) {
                 const fh = b.FH || 3.2;

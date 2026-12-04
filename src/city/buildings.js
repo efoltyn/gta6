@@ -6238,6 +6238,7 @@
     if (CBZ.cityStoreSafeSite) CBZ.cityStoreSafeSite(lot, { parent: sf.group, lx: sf.safe.lx, ly: sf.fy + 0.01, lz: sf.safe.lz, yaw: sf.safe.yaw });
   }
   CBZ.cityStationShopFloor = stationShopFloor;
+  CBZ.cityStoreSafeBehindCounter = storeSafeBehindCounter;
 
   function fitCounter(b, doorNx, ccx, ccz, cw, cd) {
     const alongX = !doorNx, wt = b.wt != null ? b.wt : WT;

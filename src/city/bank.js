@@ -2592,14 +2592,15 @@
     lot._realSafe = sf;
     return sf;
   }
-  let _siteClock = 0;
-  if (CBZ.onUpdate) CBZ.onUpdate(47.6, function (dt) {
+  let _siteNext = -1;
+  if (CBZ.onUpdate) CBZ.onUpdate(47.61, function () {
     if (!STORE_SITES.length || !g || g.mode !== "city") return;
-    _siteClock -= dt || 0;
-    if (_siteClock > 0) return;
-    _siteClock = 0.5;
     const Pl = CBZ.player;
     if (!Pl || !Pl.pos) return;
+    // twice a second, on the wall clock (no dt bookkeeping to stall)
+    const tn = (typeof performance !== "undefined" ? performance.now() : Date.now());
+    if (tn < _siteNext) return;
+    _siteNext = tn + 500;
     for (let i = STORE_SITES.length - 1; i >= 0; i--) {
       const st = STORE_SITES[i];
       if (!attached(st.parent) || (st.lot && st.lot.demolished)) {
