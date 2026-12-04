@@ -1819,33 +1819,64 @@
         onExit: function () { if (B) B.lidWant = 0; },
         verbs: [{
           key: "E",
+          /* THE CASE OPENS ON THE WHOLE CASE, and that view used to have no
+             verb at all: E there (the obvious press) shut the case, and on a
+             phone there was no button. Only a player who knew to step to a
+             gun with A/D or a swipe could take one ("I can't pick up the
+             guns inside it"). The overview now takes everything that is in
+             the foam, one gun at a time by hand, or puts it all back; each
+             gun's own view still takes or returns just that gun. */
           verb: function (i) {
+            if (i === 0) {
+              let inCase = 0, onYou = 0;
+              for (let k = 0; k < LOADOUT.length; k++) { if (carrying(LOADOUT[k].id)) onYou++; else inCase++; }
+              return inCase ? "Take all" : onYou ? "Put all back" : "";
+            }
             const it = LOADOUT[i - 1]; if (!it) return "";
             return carrying(it.id) ? "Put it back" : "Take " + it.noun;
           },
           /* BY HAND (systems/verbs_pickup.js). The body is out of frame in
              this lens, so the take plays on the lens hand: it reaches into
              the foam, closes on the gun and lifts it out (the gun is yours on
-             the grab frame); "Put it back" is the same reach reversed, the
-             gun comes out of your hand and lands in its cut-out (it is back
-             in the case on the release frame). */
+             the grab frame); "Put it back" is the same reach reversed. The
+             gun changes hands on that frame OR after a second at the latest:
+             a hand that never reaches (no lens hand, a take cut short) must
+             never leave the gun in the case. */
           onUse: function (i) {
-            const it = LOADOUT[i - 1]; if (!it) return;
-            const model = B && B.guns && B.guns[it.key];
             const after = function () {
               syncCase();
               if (CBZ.hmInspect && CBZ.hmInspect.refreshVerb) CBZ.hmInspect.refreshVerb();
             };
-            const Vb = CBZ.verbs;
-            if (carrying(it.id)) {
-              const put = function () { returnGun(it); after(); };
-              if (Vb && Vb.putDown && model) Vb.putDown(CBZ.player, model, null, { pose: "grip", lens: true, onPlaced: put });
-              else put();
-            } else {
-              const take = function () { giveGun(it); after(); };
-              if (Vb && Vb.pickup && model) Vb.pickup(CBZ.player, model, { pose: "grip", keep: true, lens: true, onTaken: take });
-              else take();
+            const one = function (it, done) {
+              const model = B && B.guns && B.guns[it.key];
+              const Vb = CBZ.verbs;
+              let fired = false;
+              const putBack = carrying(it.id);
+              const act = function () {
+                if (fired) return; fired = true;
+                if (putBack) returnGun(it); else giveGun(it);
+                if (model) model.visible = !carrying(it.id);
+                after();
+                if (done) done();
+              };
+              setTimeout(act, 1100);
+              try {
+                if (putBack && Vb && Vb.putDown && model) Vb.putDown(CBZ.player, model, null, { pose: "grip", lens: true, onPlaced: act });
+                else if (!putBack && Vb && Vb.pickup && model) Vb.pickup(CBZ.player, model, { pose: "grip", keep: true, lens: true, onTaken: act });
+                else act();
+              } catch (e) { act(); }
+            };
+            if (i === 0) {
+              let anyIn = false;
+              for (let k = 0; k < LOADOUT.length; k++) if (!carrying(LOADOUT[k].id)) anyIn = true;
+              const list = LOADOUT.filter(function (it) { return anyIn ? !carrying(it.id) : carrying(it.id); });
+              let k = 0;
+              const next = function () { if (k < list.length) one(list[k++], next); };
+              next();
+              return;
             }
+            const it = LOADOUT[i - 1]; if (!it) return;
+            one(it, null);
           },
         }],
       });
