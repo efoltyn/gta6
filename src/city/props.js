@@ -2563,20 +2563,27 @@
         // kerb mesh deliberately does NOT set it — it is plain lit geometry and
         // the batcher is welcome to fold it into the rest of the static world.
         if (exempt) m.userData.roadPaint = true;
+        m.userData.terrain = true;
         root.add(m);
         return m;
       }
+      // Match downtown streetkit asphalt & granite kerb realism (linear reflectance + 0.10x terrainFogScale)
       const fillM = new THREE.MeshLambertMaterial({
-        color: 0x282a30, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+        color: 0x131417, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
       });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(fillM, 0.10);
       fillM._shared = true;
-      const paintM = new THREE.MeshBasicMaterial({
-        color: 0xeef1f5, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
+      const kerbM = new THREE.MeshLambertMaterial({ color: 0x4b4a46 });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(kerbM, 0.10);
+      kerbM._shared = true;
+      const paintM = new THREE.MeshLambertMaterial({
+        color: 0x999b99, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6,
       });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(paintM, 0.10);
       paintM._shared = true;
       if (DRAW) {
         sink(fillP, fillN, fillM, "junction-surface", true, 2);
-        sink(kerbP, kerbN, smat(0xb9ad88), "junction-kerbs", false, null);
+        sink(kerbP, kerbN, kerbM, "junction-kerbs", false, null);
         sink(paintP, paintN, paintM, "junction-markings", true, 3);
       }
 
@@ -2996,7 +3003,7 @@
       // calls; the lamp's far form is its LOD light (core/lodlights.js, below),
       // which is fully up by 154 m. The cell gate measures to a cell's nearest
       // point, so a lens is never gone before its light is in.
-      }), { cast: false, receive: false, maxDist: 250 }).addTo(root);
+      }), { cast: false, receive: false, maxDist: "sight" }).addTo(root);
       lampPools.bulb = lenses;
     }
     // EVERY LAMP HEAD IS A LIGHT AT DISTANCE (core/lodlights.js): the kerb and
@@ -3827,7 +3834,7 @@
         const Kd = KIT[kind];
         if (!Kd || !ITEMS[kind].length) continue;
         if (CBZ.gpuOnlyAttrs && Kd.whole) CBZ.gpuOnlyAttrs(Kd.whole, ["normal", "color"]);
-        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], { cast: kind !== "grate", maxDist: { px: 0.9 } }).addTo(root);   // a bin/hydrant/bench is still a pixel at ~1 km (it was cut at 320 m)
+        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], { cast: kind !== "grate", maxDist: CBZ.isMobileDevice ? { px: 0.9 } : "sight" }).addTo(root);   // never pop inside view on desktop
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }
       // street trees stand to the eye's fog ("sight", core/sight.js): a 420 m gate

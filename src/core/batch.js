@@ -1625,7 +1625,7 @@
   }
   CBZ.roomStats = { built: 0, unbuilt: 0 };
   function INTERIOR_SPLIT() { return !(CBZ.CONFIG && CBZ.CONFIG.BATCH_INTERIOR_SPLIT === false); }
-  const INTERIOR_R = 130;
+  const INTERIOR_R = CBZ.isMobileDevice ? 130 : 280;
   const interiorMeshes = [];
   function interiorsGroup(target) {
     let g = target.userData._cbzInteriors;

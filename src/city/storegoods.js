@@ -76,8 +76,8 @@
   const TOWN_SHELVED = { guns: 1, pawn: 1, clothing: 1, boutique: 1, jewelry: 1 };
 
   const isLow = !!(CBZ.lowPowerGPU || CBZ.deviceClass === "phone");
-  const LIVE_R = isLow ? 28 : 48;    // a store BUILDS this far out (no pop-in at the glass)
-  const SHOW_R = 26;                 // …and DRAWS its goods only this close
+  const LIVE_R = isLow ? 28 : 64;    // a store BUILDS this far out (no pop-in at the glass)
+  const SHOW_R = isLow ? 26 : 36;    // …and DRAWS its goods only this close
   const MAX_LIVE = isLow ? 1 : 3;    // never more than this many stores standing at once
   const REACH = 2.6;                 // arm's length at the shelf
   // A STORE HAS A STOCK BUDGET, in units on the shelves and in the triangles

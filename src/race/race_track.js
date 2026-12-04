@@ -472,11 +472,17 @@
       grass: new THREE.MeshLambertMaterial({ map: T.grass, vertexColors: true }),
       struct: new THREE.MeshLambertMaterial({ map: T.noise, vertexColors: true }),
       mark: new THREE.MeshLambertMaterial({ map: T.mark, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
-      link: new THREE.MeshLambertMaterial({ map: T.link, color: 0xb9c0c6, transparent: false, alphaTest: 0.35, side: THREE.DoubleSide }),
+      link: new THREE.MeshLambertMaterial({ map: T.link, color: 0x5a6066, transparent: false, alphaTest: 0.35, side: THREE.DoubleSide }),
       signs: null,
     };
     const signs = signAtlas(THREE);
     M.signs = new THREE.MeshLambertMaterial({ map: signs.tex, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    const _cbzT = typeof window !== "undefined" ? window.CBZ : null;
+    if (_cbzT && _cbzT.terrainFogScale) {
+      for (const mk of ["concrete", "asphalt", "grass", "struct", "mark", "link", "signs"]) {
+        if (M[mk]) _cbzT.terrainFogScale(M[mk], 0.10);
+      }
+    }
 
     const W3 = (s, u, y) => { core.toWorld(s, u, y, F); return [F.x, F.y, F.z]; };
     const up = [0, 1, 0];

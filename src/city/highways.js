@@ -260,6 +260,10 @@
     if (!m) {
       m = step === 0 && _mats && _mats[kind] ? _mats[kind] : makeDeck(kind);
       if (step) { m.polygonOffset = true; m.polygonOffsetFactor = -step; m.polygonOffsetUnits = -2 * step; }
+      // Highway decks, ramps, concrete, dirt, paint and barriers share 0.10x
+      // terrainFogScale + aerialHaze with streetkit.js & continent.js so distant
+      // elevated freeways never wash chalk-white against crisp green terrain.
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
       _decks.set(k, m);
     }
     return m;
@@ -277,6 +281,14 @@
       paint: new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }),
       furn: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     };
+    if (CBZ.terrainFogScale) {
+      CBZ.terrainFogScale(_mats.asphalt, 0.10);
+      CBZ.terrainFogScale(_mats.ramp, 0.10);
+      CBZ.terrainFogScale(_mats.concrete, 0.10);
+      CBZ.terrainFogScale(_mats.dirt, 0.10);
+      CBZ.terrainFogScale(_mats.paint, 0.10);
+      CBZ.terrainFogScale(_mats.furn, 0.10);
+    }
     if (CBZ.onQualityChange) CBZ.onQualityChange(function (lv) { _detailU.value = lv >= 1 ? 1 : 0; });
     return _mats;
   }
@@ -1135,8 +1147,9 @@
       }
       if (CBZ.colliders) for (let i = 0; i < cols.length; i += 2) CBZ.colliders.push(cols[i]);
     }
-    const SL = !!(CBZ.slice && CBZ.sliceAt && CBZ.sliceKeepsRect && city && city.root &&
-      (CBZ.isMobileDevice || !S.heightAt || S.heightAt !== CBZ.terrainHeight));
+    // On desktop build all highway chunks upfront (each 400 m chunk is frustum-culled
+    // and cheap) so highways never pop into player view; keep chunk streaming on mobile.
+    const SL = !!(CBZ.isMobileDevice && CBZ.slice && CBZ.sliceAt && CBZ.sliceKeepsRect && city && city.root);
     if (!SL) {
       // the whole city (or a relief-following road, whose ground oracle is only
       // final for the build it is drawn in): every chunk now, as always
@@ -1459,6 +1472,7 @@
     tex.colorSpace = THREE.SRGBColorSpace;           // sRGB-authored colours (the pale-sign bug class)
     tex.anisotropy = 4;
     const mat = new THREE.MeshLambertMaterial({ map: tex, emissive: 0x111111, emissiveMap: tex });
+    if (CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.10);
     _atlas = { tex: tex, mat: mat, specs: specs, eager: !CBZ.lazyCanvasTexture,
       // the eager fallback paints into its own canvas at once
       paint: function () { if (_atlas.eager) paintAll(tex.image.getContext("2d")); tex.needsUpdate = true; } };
@@ -1633,7 +1647,8 @@
   // chunk re-shows its detail within one frame of the camera arriving.
   function detailCull(k) {
     return function (renderer, scene, camera) {
-      const far = CBZ.sight ? CBZ.sight().reach : 910;
+      const reach = CBZ.sight ? CBZ.sight().reach : 910;
+      const far = CBZ.isMobileDevice ? reach : Math.max(reach, 3500);
       const p = camera.position;
       const d = Math.hypot(k.c.x - p.x, k.c.z - p.z, (k.c.y - p.y) * 0.5) - k.r;
       const on = d < far;

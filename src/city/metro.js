@@ -106,15 +106,16 @@
   const THREE = window.THREE;
 
   const TILE = 800;
+  const _MOB_METRO = !!CBZ.isMobileDevice;
   // streaming radii (metres from the camera to a tile's rect)
-  const BUILD_R = 1500, DROP_R = 2600;          // on the ground
+  const BUILD_R = _MOB_METRO ? 1500 : 2200, DROP_R = _MOB_METRO ? 2600 : 3400;          // on the ground
   const BUILD_R_AIR = 2800, DROP_R_AIR = 4200;  // above ~120 m
   // the city's haze completes where the ground's does: fog.far / its scale
   // (metro_fabric.js FOG_SCALE == metro_ground.js's 0.10). Capped so the far
   // plane never runs past what depth precision can order.
   const HAZE_SCALE = 0.10, VIEW_MAX = 14000;
   // per-frame budget for all metro building work (sliced jobs)
-  const BUDGET_MS = 3;
+  const BUDGET_MS = _MOB_METRO ? 3 : 7;
   // THE FACADE CELLS (metro_fabric.js FACADE CELLS): the real facade kit on
   // the buildings near the camera, one mesh per 100 m cell. Built inside
   // KIT_R (distance from the camera to the cell's rect, height included),
@@ -122,7 +123,7 @@
   // with KIT_HYST of hysteresis so a cell on a level edge does not flip.
   // Only cells up to level 1 (~110 m) cast shadows: the sun's shadow
   // frustum is ~70 m round the player anyway. ?cfg_METRO_FACADES=0 = off.
-  const KIT_R = 250, KIT_DROP = 300, KIT_HYST = 15, KIT_SHADOW_LOD = 1;
+  const KIT_R = _MOB_METRO ? 250 : 380, KIT_DROP = _MOB_METRO ? 300 : 460, KIT_HYST = 15, KIT_SHADOW_LOD = 1;
 
   CBZ.metroCities = [];
   // EVERYTHING THE STREAMER DRIVES: the planned cities, then the countryside
@@ -1206,7 +1207,7 @@
     if (_cur || _pending.length) pump();
     else if (!_mapsDone) farMapPump();
     const now = performance.now();
-    if (now - _lastSweep < 400) return;
+    if (now - _lastSweep < (_MOB_METRO ? 400 : 200)) return;
     _lastSweep = now;
     builtSweep();
     const cam = CBZ.camera, P = CBZ.player;
@@ -1214,13 +1215,28 @@
     const alt = cam ? cam.position.y : 2;
     const air = !!(alt > 120 && (!CBZ.sight || CBZ.sight().airborne));
     _cx = x; _cz = z;
+    // Camera horizontal forward vector so ahead tiles & facade cells always build first
+    let fwdX = 0, fwdZ = 0;
+    const cm = cam && cam.matrixWorld && cam.matrixWorld.elements;
+    if (cm) {
+      const fx = -cm[8], fz = -cm[10], fl = Math.hypot(fx, fz);
+      if (fl > 1e-4) { fwdX = fx / fl; fwdZ = fz / fl; }
+    }
+    const prioOf = function (rect, d) {
+      if (!fwdX && !fwdZ) return d;
+      const vx = (rect.x0 + rect.x1) * 0.5 - x, vz = (rect.z0 + rect.z1) * 0.5 - z;
+      const vl = Math.hypot(vx, vz) || 1;
+      const dot = (vx * fwdX + vz * fwdZ) / vl;
+      return dot >= 0 ? d * (1 - 0.45 * dot) : d + 300 * (-dot);
+    };
     // THE NEAR RADIUS is a detail distance (the street fog still sets it:
     // inside it the near tile's awnings, AC boxes and stoops are over a
     // pixel). THE VIEW RADIUS is where the city's own haze completes.
     const fog = CBZ.scene && CBZ.scene.fog;
     const fogFar = (fog && fog.far) || CBZ.cityFogFar || 1400;
     const SEE = fogFar + 60;
-    const BR = Math.min(air ? BUILD_R_AIR : BUILD_R, SEE + 200), DR = Math.max(BR + 600, air ? DROP_R_AIR : DROP_R);
+    const BR = Math.min(air ? BUILD_R_AIR : BUILD_R, _MOB_METRO ? (SEE + 200) : Math.max(SEE + 700, 1900));
+    const DR = Math.max(BR + 600, air ? DROP_R_AIR : DROP_R);
     _showR = BR + 150;
     SWAP_U.value = _showR;
     _viewR = Math.min(VIEW_MAX, fogFar / HAZE_SCALE);
@@ -1266,10 +1282,10 @@
       for (const t of M.tiles) {
         const d0 = rectDist(t, x, z);
         const d = ahead ? Math.min(d0, rectDist(t, AH.x, AH.z)) : d0;
-        if (!t.built && d < BR) want.push({ M: M, t: t, d: d });
+        if (!t.built && d < BR) want.push({ M: M, t: t, d: prioOf(t, d) });
         // a near tile is let go only once its far tile can stand in
         else if ((t.gndBuilt || t.fabBuilt) && d > DR && (!t.fab || t.fab.farBuilt)) dropTile(M, t);
-        if (t.fab && !t.fab.farBuilt && (d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: d });
+        if (t.fab && !t.fab.farBuilt && (d0 < _viewR || t.fabBuilt || d < BR)) (d < BR ? farFirst : wantFar).push({ M: M, t: t, d: prioOf(t, d) });
       }
     }
     want.sort(function (a, b) { return a.d - b.d; });
@@ -1278,11 +1294,15 @@
     // THE COPY FIRST: a tile about to be wanted near gets its far form before
     // its near work, so while it loads its own simplified copy stands there
     for (const w of farFirst) _pending.push({ M: w.M, t: w.t, part: "far" });
-    for (const w of want) {
+    // Nearby tiles (<900 m) build first, then nearby facade dressing (kitNear)
+    // so driving fast never starves street-front facades behind 2 km tiles.
+    const wantClose = [], wantMid = [];
+    for (const w of want) (w.d < 900 ? wantClose : wantMid).push(w);
+    for (const w of wantClose) {
       if (!w.t.gndBuilt) _pending.push({ M: w.M, t: w.t, part: "gnd" });
       if (!w.t.fabBuilt) _pending.push({ M: w.M, t: w.t, part: "fab" });
     }
-    // ---- facade cells: the close levels go before the distant skyline,
+    // ---- facade cells: the close levels go before distant tiles & skyline,
     //      the rest after it
     const kitNear = [], kitFar = [];
     const kitOn = !!(CBZ.metroFabric && CBZ.metroFabric.disposeKit) && !(CBZ.CONFIG && CBZ.CONFIG.METRO_FACADES === false);
@@ -1307,7 +1327,7 @@
         // (kitDirty: a building in it was promoted or restored, metro_promote.js)
         const moved = !!(a && Math.abs(alt - a.y) > a.slack) || !!c.kitDirty;
         if (c.built && c.lodBuilt === lod && !moved) continue;
-        const job = { M: M, t: c, part: "kit", lod: lod, rebuild: moved, d: d, anchor: { y: alt, slack: Math.max(15, 0.3 * eyeH) } };
+        const job = { M: M, t: c, part: "kit", lod: lod, rebuild: moved, d: prioOf(c, d), anchor: { y: alt, slack: Math.max(15, 0.3 * eyeH) } };
         (lod <= 1 ? kitNear : kitFar).push(job);
       }
       M.kitLive = live;
@@ -1315,6 +1335,10 @@
     kitNear.sort(function (a, b) { return a.d - b.d; });
     kitFar.sort(function (a, b) { return a.d - b.d; });
     for (const j of kitNear) _pending.push(j);
+    for (const w of wantMid) {
+      if (!w.t.gndBuilt) _pending.push({ M: w.M, t: w.t, part: "gnd" });
+      if (!w.t.fabBuilt) _pending.push({ M: w.M, t: w.t, part: "fab" });
+    }
     for (const w of wantFar) _pending.push({ M: w.M, t: w.t, part: "far" });
     for (const j of kitFar) _pending.push(j);
   });
@@ -1541,7 +1565,9 @@
     g.name = "metro-built"; g.userData.terrain = true; g.userData.metro = "built";
     root.add(g);
     builtTexture(BUILT.recs.length);
-    BUILT.mat = MF.fadeMaterial("far", { plain: true, raw: true, cover: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
+    // Share terrainFogScale(0.10) + aerialHaze with metro cities & continent ground
+    // instead of plain fogScale=1.0 (which turned distant downtown towers chalk-white)
+    BUILT.mat = MF.fadeMaterial("far", { raw: true, cover: true, readyMap: { map: BUILT.mapU, size: BUILT.sizeU, attr: "aFarId" } });
     BUILT.prep = MF.prepare(P, { root: g, tile: TILE, name: "built", noKit: true });
     const M = BUILT.M = { id: "built", name: "Built world", tier: "built", biome: null, plan: P, regions: [], group: g, tiles: [], site: null, lakes: [],
       fabric: BUILT.prep, ground: null, trees: [], built: true };
@@ -1577,7 +1603,7 @@
       if (!builtBuild(A)) return;
     }
     const SG = CBZ.sight ? CBZ.sight() : null;
-    BUILT.reach = SG ? SG.reach + 60 : 1400;
+    BUILT.reach = SG ? Math.max(SG.reach + 60, _MOB_METRO ? 1400 : 3800) : 1400;
     const root = A.root;
     const shells = (root.userData && root.userData.shells) || [];
     for (let i = BUILT.shellsSeen; i < shells.length; i++) {

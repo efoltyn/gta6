@@ -100,7 +100,10 @@
     const eyeY = Math.max(ey, pos ? pos.y : 0);
     const isPhone = CBZ.deviceClass === "phone";
     S.far = S.airborne ? Math.max(g, isPhone ? Math.min(1800, airFar(eyeY)) : airFar(eyeY)) : g;
-    S.near = Math.max(90, Math.round(S.far * 0.16));
+    // Start scene fog at 48% of fogFar (was 16%, which smeared bright white fog
+    // over 300-800 m structures against 0.10x terrainFogScale ground) while still
+    // saturating cleanly onto fog.color at fogFar (preserving sky-seam & farcull).
+    S.near = Math.max(120, Math.round(S.far * 0.48));
     const cull = +CBZ.cityCullRadius;
     S.detail = (cull > 0 ? Math.min(g, cull) : g) + 36;
     // THE FOG IS PLANAR, A DISTANCE TEST IS RADIAL. r128 fogs by view depth

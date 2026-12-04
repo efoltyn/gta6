@@ -126,11 +126,11 @@
      TIERS
      ================================================================== */
   const TIERS = [
-    { D0: 10, A: 6, R: 28 },
-    { D0: 18, A: 8, R: 40 },
-    { D0: 28, A: 10, R: 56 },
-    { D0: 36, A: 10, R: 64 },
-    { D0: 40, A: 12, R: 68 },
+    { D0: 10, A: 6, R: 36 },
+    { D0: 18, A: 8, R: 50 },
+    { D0: 28, A: 10, R: 68 },
+    { D0: 36, A: 10, R: 78 },
+    { D0: 40, A: 11, R: 84 },
   ];
   const CHUNK = 6;
   const RING = [14, 32];            // L0 | L1 | L2 boundaries (m)
@@ -336,7 +336,7 @@
      THE SHADER (Lambert, patched)
      ================================================================== */
   const VERT_PARS = [
-    "attribute vec4 aGfPos;", "attribute vec4 aGfPar;", "attribute vec4 aGfCol;",
+    "attribute vec4 aGfPos;", "attribute vec4 aGfPar;", "attribute vec4 aGfCol;", "attribute float aGfBorn;",
     "uniform vec4 uGfWind;",        // dir x, dir z, strength, time
     "uniform vec4 uGfLod;",         // A, R, fade start, max widen
     "uniform vec4 uGfPush[2];",     // x, z, radius, strength
@@ -357,7 +357,8 @@
     "float gfWant = gfA * gfA * ( 1.0 - smoothstep( uGfLod.z, uGfLod.y, gfD ) );",
     // (smoothstep with equal edges is undefined in GLSL: guard the far end)
     "float gfKeep = gfWant > 1e-4 ? 1.0 - smoothstep( gfWant * 0.72, gfWant, aGfPar.z ) : 0.0;",
-    "gfH *= gfKeep;",
+    "float gfGrow = smoothstep( 0.0, 0.38, uGfWind.w - aGfBorn );",
+    "gfH *= gfKeep * gfGrow;",
     "vec3 transformed = gfRoot;",
     "vec3 gfN = vec3( 0.0, 1.0, 0.0 );",
     "vGfCol = vec3( 0.0 );",
@@ -480,7 +481,8 @@
      ================================================================== */
   function Pool(THREE, lod, cap, mat) {
     this.cap = cap;
-    this.A = { pos: new Float32Array(cap * 4), par: new Float32Array(cap * 4), col: new Uint8Array(cap * 4) };
+    this.A = { pos: new Float32Array(cap * 4), par: new Float32Array(cap * 4), col: new Uint8Array(cap * 4), born: new Float32Array(cap) };
+    this.A.born.fill(-10);
     this.free = [[0, cap]];
     this.hwm = 0; this.used = 0;
     this.dirty0 = Infinity; this.dirty1 = -1;
@@ -489,8 +491,14 @@
     this.aPos = new THREE.InstancedBufferAttribute(this.A.pos, 4);
     this.aPar = new THREE.InstancedBufferAttribute(this.A.par, 4);
     this.aCol = new THREE.InstancedBufferAttribute(this.A.col, 4, true);
-    [this.aPos, this.aPar, this.aCol].forEach(function (a) { if (a.setUsage) a.setUsage(THREE.DynamicDrawUsage); });
-    g.setAttribute("aGfPos", this.aPos); g.setAttribute("aGfPar", this.aPar); g.setAttribute("aGfCol", this.aCol);
+    this.aBorn = new THREE.InstancedBufferAttribute(this.A.born, 1);
+    [this.aPos, this.aPar, this.aCol, this.aBorn].forEach(function (a) {
+      if (a.setUsage) a.setUsage(THREE.DynamicDrawUsage);
+      // Initial bufferData() uploads the full array without clearing updateRanges;
+      // clear them once that first full upload lands so frame 2 starts clean.
+      if (a.onUpload) a.onUpload(function () { if (this.clearUpdateRanges) this.clearUpdateRanges(); });
+    });
+    g.setAttribute("aGfPos", this.aPos); g.setAttribute("aGfPar", this.aPar); g.setAttribute("aGfCol", this.aCol); g.setAttribute("aGfBorn", this.aBorn);
     g.instanceCount = 0;
     const m = new THREE.Mesh(g, mat);
     m.name = "grass-field-L" + lod;
@@ -534,15 +542,33 @@
     if (s < this.dirty0) this.dirty0 = s;
     if (s + n > this.dirty1) this.dirty1 = s + n;
   };
+  function mergeRange(a, start, count) {
+    if (!a) return;
+    const ur = a.updateRanges;
+    if (ur && ur.length > 0) {
+      let lo = start, hi = start + count;
+      for (let i = 0; i < ur.length; i++) {
+        const r = ur[i];
+        if (r.start < lo) lo = r.start;
+        if (r.start + r.count > hi) hi = r.start + r.count;
+      }
+      a.clearUpdateRanges();
+      a.addUpdateRange(lo, hi - lo);
+    } else {
+      a.addUpdateRange(start, count);
+    }
+    a.needsUpdate = true;
+  }
   Pool.prototype.flush = function () {
     if (!this.geo) return;
     this.geo.instanceCount = this.hwm;
     this.mesh.visible = this.hwm > 0;
     if (this.dirty1 < 0) return;
     const off = this.dirty0, cnt = this.dirty1 - this.dirty0;
-    [this.aPos, this.aPar, this.aCol].forEach(function (a) {
-      a.clearUpdateRanges(); a.addUpdateRange(off * 4, cnt * 4); a.needsUpdate = true;
-    });
+    mergeRange(this.aPos, off * 4, cnt * 4);
+    mergeRange(this.aPar, off * 4, cnt * 4);
+    mergeRange(this.aCol, off * 4, cnt * 4);
+    mergeRange(this.aBorn, off, cnt);
     this.dirty0 = Infinity; this.dirty1 = -1;
   };
   Pool.prototype.dispose = function () {
@@ -558,7 +584,7 @@
     this.T = T;
     this.U = {
       uGfWind: { value: THREE ? new THREE.Vector4(1, 0, 0.3, 0) : null },
-      uGfLod: { value: THREE ? new THREE.Vector4(T.A, T.R, T.R * 0.72, 3.2) : null },
+      uGfLod: { value: THREE ? new THREE.Vector4(T.A, T.R, T.R * 0.62, 3.2) : null },
       uGfPush: { value: THREE ? [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] : null },
     };
     this.mat = THREE ? makeMaterial(THREE, this.U) : null;
@@ -596,11 +622,27 @@
     const k = Math.floor(-2 * Math.log2(w));
     return Math.min(1, Math.pow(2, -k / 2));
   }
-  Field.prototype.update = function (camX, camZ, budgetMs, now, cover) {
+  Field.prototype.invalidate = function (minX, maxX, minZ, maxZ) {
+    if (minX == null) {
+      for (const [key, c] of this.chunks) { this.pools[c.lod].release(c.s, c.n); this.chunks.delete(key); }
+      this._idle = false;
+      return;
+    }
+    const ci0 = Math.floor(minX / CHUNK), ci1 = Math.floor(maxX / CHUNK);
+    const cj0 = Math.floor(minZ / CHUNK), cj1 = Math.floor(maxZ / CHUNK);
+    for (let cj = cj0; cj <= cj1; cj++) for (let ci = ci0; ci <= ci1; ci++) {
+      const key = ci * 65536 + cj;
+      const c = this.chunks.get(key);
+      if (c) { this.pools[c.lod].release(c.s, c.n); this.chunks.delete(key); }
+    }
+    this._idle = false;
+  };
+  Field.prototype.update = function (camX, camZ, budgetMs, now, cover, fwdX, fwdZ, curTime) {
     const T = this.T, R = T.R;
     // at rest with nothing owed: nothing to do (the blades are on the GPU)
     if (this._idle && Math.abs(camX - this._cx) < 0.25 && Math.abs(camZ - this._cz) < 0.25) return 0;
     this._cx = camX; this._cz = camZ;
+    const hasFwd = isFinite(fwdX) && isFinite(fwdZ) && (fwdX * fwdX + fwdZ * fwdZ) > 0.01;
     const ci0 = Math.floor((camX - R) / CHUNK), ci1 = Math.floor((camX + R) / CHUNK);
     const cj0 = Math.floor((camZ - R) / CHUNK), cj1 = Math.floor((camZ + R) / CHUNK);
     const todo = [];
@@ -616,23 +658,33 @@
       seen.add(key);
       const c = this.chunks.get(key);
       const lod = lodOf(d), frac = fracFor(d, T);
+      // Prioritize chunks IN FRONT of the camera so moving forward never
+      // starves ahead grass while filling chunks behind the player's back.
+      let prio = d;
+      if (hasFwd && d > 1) {
+        const vx = (x0 + CHUNK * 0.5) - camX, vz = (z0 + CHUNK * 0.5) - camZ;
+        const vl = Math.sqrt(vx * vx + vz * vz) || 1;
+        const dot = (vx * fwdX + vz * fwdZ) / vl;
+        prio = dot >= 0 ? d * (1 - 0.55 * dot) : d + 120 * (-dot);
+      }
       // regenerate when it moved to a finer LOD or needs more ranks than it has
-      if (!c) todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: d });
-      else if (lod < c.lod || frac > c.frac + 1e-6) todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: d });
+      if (!c) todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: prio, isNew: true });
+      else if (lod < c.lod || frac > c.frac + 1e-6) todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: prio, isNew: false });
       // receding: coarser geometry and fewer ranks, once clearly past the
       // boundary, and only after everything that is missing or too thin
       else if (lod > c.lod && d > (lod === 1 ? RING[0] : RING[1]) + HYST * 2) {
         // a finer pool under pressure lets go of what it no longer needs at
         // once (usually behind you); it grows back coarser after the rest
         const fp = this.pools[c.lod];
-        if (fp.used > fp.cap * 0.8) { fp.release(c.s, c.n); this.chunks.delete(key); todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: d + 500 }); }
-        else todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: d + 1000 });
+        if (fp.used > fp.cap * 0.8) { fp.release(c.s, c.n); this.chunks.delete(key); todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: prio + 500, isNew: false }); }
+        else todo.push({ key: key, ci: ci, cj: cj, d: d, lod: lod, frac: frac, p: prio + 1000, isNew: false });
       }
     }
     // drop everything out of range
     for (const [key, c] of this.chunks) if (!seen.has(key)) { this.pools[c.lod].release(c.s, c.n); this.chunks.delete(key); }
     todo.sort(function (a, b) { return a.p - b.p; });
     const t0 = now();
+    const fadeOn = isFinite(curTime) && this.stats.chunks > 100;
     let gens = 0;
     for (const t of todo) {
       if (gens > 0 && now() - t0 > budgetMs) break;
@@ -654,6 +706,9 @@
         pool.A.pos.set(scratch.pos.subarray(0, n * 4), s * 4);
         pool.A.par.set(scratch.par.subarray(0, n * 4), s * 4);
         pool.A.col.set(scratch.col.subarray(0, n * 4), s * 4);
+        // Brand-new chunks smoothly grow in over 0.38s; LOD upgrades & initial fill start full height
+        const bVal = (fadeOn && t.isNew) ? curTime : -10;
+        pool.A.born.fill(bVal, s, s + n);
         pool.mark(s, n);
       }
       this.chunks.set(t.key, { lod: t.lod, frac: t.frac, s: s, n: n });
@@ -713,14 +768,24 @@
       if (vp) p1.set(vp.x, vp.z, 2.6, 1);
       else p0.set(P.pos.x, P.pos.z, 0.65, 1);
     }
-    // budget: generous until the near field is in, then a sliver a frame
-    const near = field.stats.chunks < 20;
-    field.update(cam.x, cam.z, near ? 4 : 1.2, nowFn, coverFn);
+    // Camera horizontal forward vector for ahead-first chunk generation
+    let fwdX = 0, fwdZ = -1;
+    const cm = CBZ.camera && CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
+    if (cm) {
+      const fx = -cm[8], fz = -cm[10], fl = Math.hypot(fx, fz);
+      if (fl > 1e-4) { fwdX = fx / fl; fwdZ = fz / fl; }
+    }
+    // Budget: keep the visible field ahead filled seamlessly without stalling frames
+    const near = field.stats.chunks < 40 || (field.stats.pending || 0) > 24;
+    const mob = !!CBZ.isMobileDevice;
+    const bud = near ? (mob ? 3.5 : 8) : (mob ? 2.0 : 4.5);
+    field.update(cam.x, cam.z, bud, nowFn, coverFn, fwdX, fwdZ, time);
   }
   if (CBZ.onAlways) CBZ.onAlways(90, tick);
 
   CBZ.grassField = {
     setEnabled: function (on) { enabled = !!on; if (!enabled && field) for (const p of field.pools) p.mesh.visible = false; },
+    invalidate: function (minX, maxX, minZ, maxZ) { if (field) field.invalidate(minX, maxX, minZ, maxZ); },
     stats: function () {
       if (!field) return { live: false, providers: CBZ.groundCover.providers() };
       return Object.assign({ live: true, tier: field.T, pools: field.pools.map(function (p) { return { cap: p.cap, used: p.used, hwm: p.hwm }; }), providers: CBZ.groundCover.providers() }, field.stats);

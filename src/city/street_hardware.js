@@ -216,11 +216,12 @@
   };
 
   // ---------------------------------------------------------------------
-  //  PALETTE (Lambert .color is linear in this repo — the house look)
+  //  PALETTE (LINEAR Lambert reflectance — sRGB hex 0x9aa0a4 blew out to
+  //  blinding pure white poles under ACES + outputColorSpace SRGB)
   // ---------------------------------------------------------------------
-  const GALV = 0x9aa0a4, GALV_DK = 0x7c8286, CONCRETE = 0x8f8b84, HOUSING = 0x16181b,
-    BACKPLATE = 0x121417, SIG_YELLOW = 0xe3b81c, ALU = 0x8e9499, LUM_BODY = 0x8a9096, LUM_BELLY = 0x5e6368,
-    BUTTON = 0xb8bdc1;
+  const GALV = 0x464b50, GALV_DK = 0x31353a, CONCRETE = 0x44423d, HOUSING = 0x16181b,
+    BACKPLATE = 0x121417, SIG_YELLOW = 0x9e7208, ALU = 0x40454a, LUM_BODY = 0x3c4146, LUM_BELLY = 0x24282c,
+    BUTTON = 0x585d62;
 
   // ---------------------------------------------------------------------
   //  DIMENSIONS the placer needs (single source: the prototypes read them)
@@ -498,7 +499,7 @@
   // that size is still a pixel (and inside the eye's fog); "sight" = to the
   // fog. A lamp post's head (0.6 m) is the default. resetSets() at the start
   // of each world build.
-  const HW_DIST = { px: 0.6 };
+  const HW_DIST = CBZ.isMobileDevice ? { px: 0.9 } : "sight";
   function gateOf(set) {
     const m = set.maxDist;
     if (!m) return 0;

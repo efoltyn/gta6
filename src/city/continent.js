@@ -1902,7 +1902,12 @@
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
       if (geo.attributes.uv) geo.deleteAttribute("uv");
-      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal", "color", "index"] : ["normal", "color", "index"]);
+      // Keep `color` (Uint8Array, ~0.3 MB) in CPU memory so CBZ.continentCoverAt
+      // can always read backcountry land cover for 3D grass (dropping it via
+      // gpuOnlyAttrs OR freeStaticArrays nulled color.array after frame 1 and
+      // killed ALL backcountry 3D grass blades!).
+      if (geo.attributes.color) geo.attributes.color._cbzKeep = true;
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal", "index"] : ["normal", "index"]);
     }
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
     // island): the land cover above stays the macro albedo; per pixel the
@@ -2111,8 +2116,9 @@
         landUse(r, g, bl);
         const gw = LU.g;
         if (gw < 0.05) return true;                                   // dirt, sand, rock, bed
-        const Y = pAttr.array;
-        out.y = (Y[a * 3 + 1] * wa + Y[b * 3 + 1] * wb + Y[c * 3 + 1] * wc) + (COAST ? 0 : -0.06);
+        const Y = pAttr._cbzGone ? null : pAttr.array;
+        out.y = Y ? ((Y[a * 3 + 1] * wa + Y[b * 3 + 1] * wb + Y[c * 3 + 1] * wc) + (COAST ? 0 : -0.06))
+                  : (reliefAt(x, z) + (COAST ? 0 : -0.06));
         // meadow, patchy at 7 m; a mown verge along every road
         const patch = 0.55 + 0.45 * noise2(x, z, 7.3, 0x6a11);
         const verge = rd < 5 ? 1 : rd < 9 ? 1 - (rd - 5) / 4 : 0;
@@ -3097,6 +3103,7 @@
         ? { color: 0xffffff, vertexColors: true, flatShading: true }
         : { color: 0x3f7a3f });
       const rockMat = new THREE.MeshLambertMaterial(V2 ? { color: 0xffffff, flatShading: true, vertexColors: !!rockG.attributes.color } : { color: 0x8b8f96 });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(rockMat, 0.10);
       const trunks = new THREE.InstancedMesh(trunkG, trunkMat, Math.max(1, CARPET ? 1 : nTree));
       const canopies = new THREE.InstancedMesh(canopyG, canopyMat, Math.max(1, CARPET ? 1 : nTree));
       const rocks = new THREE.InstancedMesh(rockG, rockMat, nRock);

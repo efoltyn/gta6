@@ -406,8 +406,8 @@
     // around the camera). The sphere is kept current (poolBounds), so ask it.
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
-    // loose indoor furniture is sub-pixel past 60 m on phones / 120 m on desktops
-    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 60 : 120;
+    // Keep loose furniture drawn past mid-street sightlines so chairs never pop inside windows
+    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 90 : 320;
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;

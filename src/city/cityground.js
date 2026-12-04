@@ -675,6 +675,9 @@
       }
       st.S.needsUpdate = true; st.M.needsUpdate = true; st.upS = st.upM = false; st.painted = true;
       stats.paints++;
+      if (CBZ.grassField && CBZ.grassField.invalidate) {
+        CBZ.grassField.invalidate(st.x0 - 6, st.x0 + st.N * st.cell + 6, st.z0 - 6, st.z0 + st.N * st.cell + 6);
+      }
       queue.shift();
       if (Date.now() - t0 >= budget) return;
     }

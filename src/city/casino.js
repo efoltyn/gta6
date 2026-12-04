@@ -215,6 +215,7 @@
       if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_marqueeTex);
     }
     _marqueeTex.anisotropy = 4;
+    if (THREE.SRGBColorSpace) _marqueeTex.colorSpace = THREE.SRGBColorSpace;
     return _marqueeTex;
   }
   function casinoMastTex() {
@@ -246,6 +247,7 @@
       if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_mastTex);
     }
     _mastTex.anisotropy = 4;
+    if (THREE.SRGBColorSpace) _mastTex.colorSpace = THREE.SRGBColorSpace;
     return _mastTex;
   }
   function dressExterior(root, lot) {

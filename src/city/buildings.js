@@ -433,8 +433,8 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
-      // frames and sills are sub-pixel past 140 m on phones / 280 m on desktops
-      im.userData.drawDist = CBZ.isMobileDevice ? 140 : 280;
+      // On mobile drop tiny trim past 180 m; on desktop farcull swaps whole buildings cleanly into BUILT
+      if (CBZ.isMobileDevice) im.userData.drawDist = 180;
       root.add(im); glassPools.push(im);
     });
   }
@@ -10173,6 +10173,7 @@
     if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: compact ? "shop-blade" : "shop-sign" });
     else { const c = document.createElement("canvas"); c.width = dw; c.height = dh; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
     t.anisotropy = 4;
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     signTexCache.set(key, t); return t;
   }
 
@@ -10407,7 +10408,9 @@
     x.strokeStyle = "#caa64a"; x.lineWidth = 4; x.strokeRect(4, 4, 120, 56);
     x.fillStyle = "#e8d8a8"; x.font = "900 40px Fredoka, Arial Black, sans-serif";
     x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("" + num, 64, 34);
-    t = new THREE.CanvasTexture(c); numTexCache.set(num, t); return t;
+    t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    numTexCache.set(num, t); return t;
   }
 
   // ---- RESIDENTIAL FACADE dressing (homes/towers get NO storefront sign) ----
@@ -10513,6 +10516,7 @@
     x.fillRect(148, 70, 22, 116);    // right leg
     x.fillRect(86, 117, 84, 22);     // crossbar
     const t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     _helipadTex = t; return t;
   }
   function makeHelipad(b, lot) {

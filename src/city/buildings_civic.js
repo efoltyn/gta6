@@ -734,7 +734,9 @@
     x.fillStyle = "rgba(0,0,0,0.55)"; x.fillText(text, 255, 47);
     x.fillStyle = "rgba(255,255,255,0.30)"; x.fillText(text, 257, 49);
     x.fillStyle = "rgba(40,36,30,0.85)"; x.fillText(text, 256, 48);
-    t = new THREE.CanvasTexture(c); plaqueCache.set(key, t); return t;
+    t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    plaqueCache.set(key, t); return t;
   };
   const sealCache = new Map();
   CBZ.civicSealTex = function (kind) {
@@ -774,7 +776,9 @@
       }
       x.closePath(); x.fill();
     }
-    t = new THREE.CanvasTexture(c); sealCache.set(kind, t); return t;
+    t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    sealCache.set(kind, t); return t;
   };
 })();
 

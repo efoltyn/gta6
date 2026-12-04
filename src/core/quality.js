@@ -91,8 +91,8 @@
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.
     // Aircraft use a wider full-detail bubble and the same measured proxies.
-    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 95,  shadow: 42 }, fog: 1000, cull: 380 },  // 3
-    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 110, shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
+    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 160, shadow: 42 }, fog: 1000, cull: 380 },  // 3
+    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 190, shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
   ];
   const MOBILE_PR = DEVICE === "phone"
     ? [1.25, 1.4, 1.55, 1.75, 2.0]

@@ -414,6 +414,7 @@
       geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
       const gm = new THREE.MeshLambertMaterial({ map: tex });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(gm, 0.10);
       gm.polygonOffset = true; gm.polygonOffsetFactor = 1; gm.polygonOffsetUnits = 2;
       const ground = new THREE.Mesh(geo, gm);
       ground.rotation.x = -Math.PI / 2;

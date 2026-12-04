@@ -142,7 +142,12 @@
        and impostors, scenery pools, which never park: core/slice.js
        isHorizon). The ring is measured from the EYE: keepR adds how far the
        camera stands off the body (a heli boom, a lifted lens). */
-    const view = function () { return CBZ.sight().detail; };
+    const view = function () {
+      const SG = CBZ.sight();
+      // Keep streamed content (highways, towns, arenas, pruned cells, props without
+      // a BUILT far copy) built PAST fog.far so nothing spawns inside visible range.
+      return Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
+    };
     const S = {
       name: "stream", stream: true, x: cx, z: cz, r: 300,
       label: "Gang City (streamed)",
@@ -449,7 +454,16 @@
   }
   CBZ.geoReuploadable = reuploadable;
   function releaseGPU(o) {
-    o.traverse(function (c) { const g = c.geometry; if (g && g.dispose && g.attributes && reuploadable(g)) g.dispose(); });
+    o.traverse(function (c) {
+      const g = c.geometry;
+      // Never dispose a geometry whose CPU arrays were already freed (unpark would
+      // crash WebGL reading null.byteLength); when disposing, clear _cbzUploaded so
+      // freeStaticArrays / gpuOnlyAttrs know the buffer must upload before dropping.
+      if (!g || !g.dispose || !g.attributes || g._cbzFreed || !reuploadable(g)) return;
+      g.dispose();
+      for (const k in g.attributes) if (g.attributes[k]) g.attributes[k]._cbzUploaded = false;
+      if (g.index) g.index._cbzUploaded = false;
+    });
   }
   function removeFrom(arr, list) {
     if (!arr || !list || !list.length) return;
@@ -671,6 +685,9 @@
     if (job.los && CBZ.losBlockers) { for (const m of job.los) CBZ.losBlockers.push(m); job.los = null; }
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (job.rect && CBZ.grassField && CBZ.grassField.invalidate) {
+      CBZ.grassField.invalidate(job.rect.minX - 24, job.rect.maxX + 24, job.rect.minZ - 24, job.rect.maxZ + 24);
+    }
   }
   function settle(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
@@ -699,6 +716,9 @@
       try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
+    }
+    if (job.rect && CBZ.grassField && CBZ.grassField.invalidate) {
+      CBZ.grassField.invalidate(job.rect.minX - 24, job.rect.maxX + 24, job.rect.minZ - 24, job.rect.maxZ + 24);
     }
   }
 
@@ -763,7 +783,7 @@
       for (const k in g.attributes) {
         if (KEEP[k] && !gpuOnly) continue;
         const a = g.attributes[k];
-        if (!a || a._cbzGO || a.isInterleavedBufferAttribute || !a.array) continue;
+        if (!a || a._cbzGO || a._cbzKeep || a.isInterleavedBufferAttribute || !a.array) continue;
         if (a._cbzUploaded) { a.array = null; CBZ.freedStaticArrays = true; } else a.onUpload(dropArray);
         n++;
       }

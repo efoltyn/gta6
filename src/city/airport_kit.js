@@ -217,16 +217,21 @@
         if (maps) {
           const m = new THREE.MeshStandardMaterial({ color: tint, roughness: rough, metalness: metal, envMap: CBZ.ENV || null });
           CBZ.surfaceApply(m, kind, { repeat: 1, roughness: rough, metalness: metal });
+          if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
           return m;
         }
       }
-      return cmat(tint);
+      const m = cmat(tint).clone();
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
+      return m;
     });
   }
-  P.concreteMat = function (tint) { return surfMat("concrete", tint == null ? 0xc9c6bf : tint, 0.9, 0.02); };
-  P.plasterMat = function (tint) { return surfMat("plaster", tint == null ? 0xe9e6df : tint, 0.86, 0.0); };
-  P.woodMat = function (tint) { return surfMat("wood", tint == null ? 0x9a7a55 : tint, 0.7, 0.0); };
-  P.steelMat = function (tint) { return surfMat("metal", tint == null ? 0xb8bec4 : tint, 0.55, 0.35); };
+  // Linear reflectance values (previously sRGB hex 0xe9e6df / 0xc9c6bf blew out
+  // to blinding chalk-white under ACES + outputColorSpace SRGB)
+  P.concreteMat = function (tint) { return surfMat("concrete", tint == null ? 0x72706b : tint, 0.9, 0.02); };
+  P.plasterMat = function (tint) { return surfMat("plaster", tint == null ? 0x8e8b85 : tint, 0.86, 0.0); };
+  P.woodMat = function (tint) { return surfMat("wood", tint == null ? 0x685036 : tint, 0.7, 0.0); };
+  P.steelMat = function (tint) { return surfMat("metal", tint == null ? 0x5c6268 : tint, 0.55, 0.35); };
 
   function canvasTex(w, h, paint, srgb) {
     const c = document.createElement("canvas");
@@ -235,7 +240,7 @@
     const t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1);
-    if (srgb && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    if (srgb !== false && THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }
   P.canvasTex = canvasTex;
@@ -272,7 +277,9 @@
           x.fillRect(px, 0, 1, H);
         }
       });
-      return new THREE.MeshStandardMaterial({ color: tint, map: tex, roughness: 0.55, metalness: 0.35, envMap: CBZ.ENV || null });
+      const m = new THREE.MeshStandardMaterial({ color: tint, map: tex, roughness: 0.55, metalness: 0.35, envMap: CBZ.ENV || null });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
+      return m;
     });
   };
   function addKitGlass(grp, o, x, y, z, w, h, d, lyaw, solid, lrx) {
@@ -310,7 +317,12 @@
   // profiled metal cladding panel in a colour (hangars, sheds, gables)
   P.cladMat = function (tint) { return P.corrugatedMat(tint); };
   P.cladMat2 = function (tint) {
-    return once("clad2|" + tint, function () { const m = P.corrugatedMat(tint).clone(); m.side = THREE.DoubleSide; return m; });
+    return once("clad2|" + tint, function () {
+      const base = P.corrugatedMat(tint);
+      const m = new THREE.MeshStandardMaterial({ color: base.color, map: base.map, roughness: 0.55, metalness: 0.35, envMap: CBZ.ENV || null, side: THREE.DoubleSide });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
+      return m;
+    });
   };
 
   /* ---- THE NIGHT. Airfield lamps are LAMPS: dark lenses by day, lit at
@@ -1704,12 +1716,13 @@
       cols.push([sg * (W / 2 + 0.2), zF + 0.5, 0.9, 2.0, 0, 0, doorH]);
     }
     // double-sided: the hangar is seen from inside through its open doors
-    addMerged(g, clad, P.cladMat2(o.tint || 0xc7ccd1), { cast: true });
-    addMerged(g, roof, P.cladMat2(o.roofTint || 0xaab1b8), { cast: true });
+    // Linear reflectance tints (0xc7ccd1 / 0xaab1b8 blew out bright white in daylight)
+    addMerged(g, clad, P.cladMat2(o.tint || 0x585e64), { cast: true });
+    addMerged(g, roof, P.cladMat2(o.roofTint || 0x464c52), { cast: true });
     addMerged(g, dark, cmat(0x3b4148), { cast: true });
-    addMerged(g, steel, P.steelMat(0x9ea6ad), { cast: false });
+    addMerged(g, steel, P.steelMat(0x52585e), { cast: false });
     addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
-    addMerged(g, floor, P.concreteMat(0xb9bcbc), {});
+    addMerged(g, floor, P.concreteMat(0x5a5c5d), {});
     addMerged(g, yellow, cmat(0xe0b020), { cast: true });
     return { group: g, cols: cols, lamps: lampsG, doorGap: doors.gap, doorH: doorH };
   };
@@ -2224,7 +2237,7 @@
       refl.push(put(new THREE.BoxGeometry(0.5, 0.4, 0.4), 0, 1.15, 1.9));
       refl.push(member(-2.5, 0, -0.4, 2.5, 0, -0.4, 0.12));     // back truss
     }
-    addMerged(ant, refl, new THREE.MeshLambertMaterial({ color: 0xdfe3e6, side: THREE.DoubleSide }), { cast: true });
+    addMerged(ant, refl, new THREE.MeshLambertMaterial({ color: 0x80858a, side: THREE.DoubleSide }), { cast: true });
     ant.children.forEach(function (c) { c.matrixAutoUpdate = true; });
     ant.userData.dynamic = true;
     g.add(ant);
@@ -2253,7 +2266,8 @@
     addMerged(g, conc, P.concreteMat(0xd0ccc3), { cast: true });
     addMerged(g, dark, cmat(0x3a3f45), { cast: true });
     // faceted: the panels read because the icosahedron is flat-shaded
-    const dm = new THREE.MeshLambertMaterial({ color: 0xf1f1ee });
+    const dm = new THREE.MeshLambertMaterial({ color: 0x8c8d8a });
+    if (CBZ.terrainFogScale) CBZ.terrainFogScale(dm, 0.10);
     addMerged(g, dome, dm, { cast: true });
     const ob = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), lamp(0xff3a2a, 0.25, 1.6, root));
     ob.position.set(0, Ht + 1.0 + R * 1.45 + 0.1, 0);
@@ -2339,6 +2353,7 @@
       const x2 = c.getContext("2d");
       for (let i = 0; i < 5; i++) { x2.fillStyle = i % 2 ? "#f1efe8" : "#e8631f"; x2.fillRect(0, i * 64 / 5, 8, 64 / 5 + 1); }
       _sockTex = new THREE.CanvasTexture(c);
+      if (THREE.SRGBColorSpace) _sockTex.colorSpace = THREE.SRGBColorSpace;
     }
     const sm = once("windsock", function () { return new THREE.MeshLambertMaterial({ map: _sockTex, side: THREE.DoubleSide }); });
     const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.18, 3.4, 12, 1, true), sm);
@@ -2934,12 +2949,12 @@
     addMerged(G, floorG, P.terrazzoMat(), {});
     addMerged(G, frame, cmat(0x3a414a), { cast: true });
     addMerged(G, glassG, P.glassMat(0.36), { cast: false, receive: false });
-    addMerged(G, clad, P.plasterMat(0xe2ded6), { cast: true });
-    addMerged(G, roofTop, P.steelMat(0xc4c9cd), { cast: true });
-    addMerged(G, soffit, P.woodMat(0xc9b08c), {});
+    addMerged(G, clad, P.plasterMat(0x848078), { cast: true });
+    addMerged(G, roofTop, P.steelMat(0x5c6268), { cast: true });
+    addMerged(G, soffit, P.woodMat(0x7c6448), {});
     addMerged(G, dark, cmat(0x2b3037), { cast: true });
-    addMerged(G, steel, P.steelMat(0xdadddf), { cast: true });
-    addMerged(G, white, P.steelMat(0xeef0f1), { cast: true });
+    addMerged(G, steel, P.steelMat(0x646a70), { cast: true });
+    addMerged(G, white, P.steelMat(0x787c80), { cast: true });
     addMerged(G, wood, P.woodMat(0xa68461), { cast: true });
     addMerged(G, belt, cmat(0x1e2124), {});
     addMerged(G, lit, lamp(0xfff4dc, 0.35, 1.25, root), {});

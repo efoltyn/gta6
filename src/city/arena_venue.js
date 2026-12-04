@@ -137,6 +137,7 @@ function ctex(w, h, draw) {
   if (CB && CB.lazyCanvasTexture) {
     try {
       var lt = CB.lazyCanvasTexture(w, h, function (c) { draw(c, w, h); }, { name: "arena-canvas" });
+      if (THREE.SRGBColorSpace) lt.colorSpace = THREE.SRGBColorSpace;
       Object.defineProperty(lt, "_canvas", { configurable: true, get: function () { return lt.image; } });
       Object.defineProperty(lt, "_ctx", { configurable: true, get: function () { return lt.image.getContext("2d"); } });
       return lt;
@@ -147,6 +148,7 @@ function ctex(w, h, draw) {
     var c = cv.getContext("2d"); if (!c) return null;
     draw(c, w, h);
     var t = new THREE.CanvasTexture(cv);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     t._canvas = cv; t._ctx = c;
     return t;
   } catch (e) { return null; }

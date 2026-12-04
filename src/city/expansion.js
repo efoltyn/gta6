@@ -262,19 +262,9 @@
     //      fall-guard (no gap a car can slip through). All boxes are periodic,
     //      not per-meter, so the draw-call cost stays in the low tens. ----
     const SIDE = 8.7;                 // deck-edge / barrier centre on Z
-    // colour buckets reused across all elements (keeps Lambert count low)
-    const C_DECK = 0x8d939c, C_CURB = 0x707782, C_RAIL = 0x9aa3ad, C_PYLON = 0xb9c0c8, C_CABLE = 0xd9dde2;
-    // deck base (slightly proud, with a structural fascia look) + road surface + centre dashes.
-    // PAINTED, NOT GEOMETRY (floating-yellow-line fix): the old deck/road were
-    // untextured Lambert planes and every dash was its OWN MeshBasicMaterial
-    // plane — core/batch.js folded them into DIFFERENT per-tile colour buckets
-    // (Lambert vs Basic), and core/farcull.js then hid each merged bucket by
-    // its own bounding sphere, so the dashes and the deck popped in/out OUT OF
-    // SYNC = a yellow line floating over open water. Now both surfaces carry a
-    // tiling grain texture (textured materials are batch-EXEMPT, same as every
-    // other road surface — see mergeableKeyV2), and ALL dashes merge into ONE
-    // full-span geometry (userData keeps it live) whose cull sphere matches the
-    // deck's — the paint and the deck can never cull apart again.
+    // colour buckets reused across all elements (LINEAR Lambert reflectance —
+    // sRGB hex 0xb9c0c8 / 0xd9dde2 blew out to blinding white under ACES)
+    const C_DECK = 0x454950, C_CURB = 0x353940, C_RAIL = 0x484e56, C_PYLON = 0x565c64, C_CABLE = 0x666c74;
     function bakeTarmac(hex) {
       let cv = null;
       try { cv = document.createElement("canvas"); } catch (e) { return null; }
@@ -293,51 +283,115 @@
         g.fillRect((rnd() * S) | 0, (rnd() * S) | 0, 1, 1);
       }
       const tex = new THREE.CanvasTexture(cv);
+      if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
       tex.anisotropy = 4;
       if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
       return tex;
     }
+    const _kit = CBZ.streetKit;
+    const _kitLook = _kit && _kit.look ? _kit.look() : null;
     // The deck and its road START AT THE MAINLAND CARRIAGEWAY'S EDGE, not at
     // bridgeStart (2 m short of the last street's centreline): laid from
     // there, the dark bridge road sat 5 mm over 11 m of the city street and
     // the concrete deck 2.5 cm under it, two different grains fighting for
     // the same pixels. The railings, pylons and road record keep bridgeStart.
     const deckX0 = Math.max(bridgeStart, city.xLines[city.xLines.length - 1] + ((CBZ.CITY && CBZ.CITY.road) || 18) / 2);
-    function deckPlane(d, hex, fallbackColor, y, step) {
-      const w = bridgeEnd - deckX0;
-      const tex = bakeTarmac(hex);
-      let mtl;
-      if (tex) { tex.repeat.set(w / 8, d / 8); mtl = new THREE.MeshLambertMaterial({ map: tex }); }
-      else mtl = new THREE.MeshLambertMaterial({ color: fallbackColor });   // no-canvas stub — colour fallback
-      // depth order over the island street its far end lands on (step 2 beats
-      // the island network's step 1, see roadMat below)
-      if (step) { mtl.polygonOffset = true; mtl.polygonOffsetFactor = -step; mtl.polygonOffsetUnits = -2 * step; }
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), mtl);
-      p.rotation.x = -Math.PI / 2; p.position.set((deckX0 + bridgeEnd) / 2, y, cz);
-      p.receiveShadow = true; root.add(p);
+    function deckPlane(d, hex, fallbackColor, y, step, kind) {
+      const x0 = deckX0, x1 = bridgeEnd, z0 = cz - d / 2, z1 = cz + d / 2;
+      const g = new THREE.BufferGeometry();
+      const uvScale = kind === "foot" ? 6 : 4;
+      let mtl = null;
+      if (kind === "road" && _kit && _kit.sharedAsphalt) {
+        // Split along centreline (z0..cz, cz..z1) so asphaltLane.y (distance to curb)
+        // interpolates 0 -> hw -> 0 instead of 0 everywhere across a single quad!
+        const hw = d / 2;
+        const pos = new Float32Array([
+          x0, y, z0, x0, y, cz, x1, y, cz,  x0, y, z0, x1, y, cz, x1, y, z0,
+          x0, y, cz, x0, y, z1, x1, y, z1,  x0, y, cz, x1, y, z1, x1, y, cz,
+        ]);
+        const nrm = new Float32Array(36);
+        for (let i = 1; i < 36; i += 3) nrm[i] = 1;
+        const uv = new Float32Array([
+          x0 / uvScale, z0 / uvScale, x0 / uvScale, cz / uvScale, x1 / uvScale, cz / uvScale,
+          x0 / uvScale, z0 / uvScale, x1 / uvScale, cz / uvScale, x1 / uvScale, z0 / uvScale,
+          x0 / uvScale, cz / uvScale, x0 / uvScale, z1 / uvScale, x1 / uvScale, z1 / uvScale,
+          x0 / uvScale, cz / uvScale, x1 / uvScale, z1 / uvScale, x1 / uvScale, cz / uvScale,
+        ]);
+        const lane = new Float32Array([
+          -hw, 0, 1,  0, hw, 1,  0, hw, 1,  -hw, 0, 1,  0, hw, 1, -hw, 0, 1,
+            0, hw, 1, hw, 0, 1, hw, 0, 1,    0, hw, 1, hw, 0, 1,   0, hw, 1,
+        ]);
+        g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+        g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        g.setAttribute("asphaltLane", new THREE.BufferAttribute(lane, 3));
+        mtl = _kit.sharedAsphalt(3.5, 1);
+      } else {
+        const pos = new Float32Array([
+          x0, y, z0, x0, y, z1, x1, y, z1,
+          x0, y, z0, x1, y, z1, x1, y, z0,
+        ]);
+        const nrm = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
+        const uv = new Float32Array([
+          x0 / uvScale, z0 / uvScale, x0 / uvScale, z1 / uvScale, x1 / uvScale, z1 / uvScale,
+          x0 / uvScale, z0 / uvScale, x1 / uvScale, z1 / uvScale, x1 / uvScale, z0 / uvScale,
+        ]);
+        g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+        g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        if (kind === "foot" && _kitLook && _kitLook.footMat) {
+          g.setAttribute("color", new THREE.BufferAttribute(new Float32Array([
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+          ]), 3));
+          mtl = _kitLook.footMat;
+        } else {
+          const tex = bakeTarmac(hex);
+          if (tex) mtl = new THREE.MeshLambertMaterial({ map: tex });
+          else mtl = new THREE.MeshLambertMaterial({ color: fallbackColor });
+          if (step) { mtl.polygonOffset = true; mtl.polygonOffsetFactor = -step; mtl.polygonOffsetUnits = -2 * step; }
+          if (CBZ.terrainFogScale) CBZ.terrainFogScale(mtl, 0.10);
+        }
+      }
+      g.computeBoundingSphere();
+      const p = new THREE.Mesh(g, mtl);
+      p.name = kind === "road" ? "annex-bridge-road" : "annex-bridge-deck";
+      p.receiveShadow = true;
+      p.matrixAutoUpdate = false; p.updateMatrix();
+      p.userData.terrain = true; p.userData.worldSurface = true; p.userData.islandSurface = true;
+      root.add(p);
       return p;
     }
-    deckPlane(18, "#8d939c", C_DECK, 0.025, 0);
-    deckPlane(ROADW, "#33363d", 0x33363d, 0.055, 2);
+    deckPlane(18, "#8d939c", C_DECK, 0.025, 0, "foot");
+    deckPlane(ROADW, "#33363d", 0x16171b, 0.055, 2, "road");
     {
       // same dash cadence/footprint as the old per-plane loop (centres at x,
       // 2.8×0.28), accumulated into one BufferGeometry; y sits paint-thin over
       // the road (0.015) with a polygonOffset decal material doing the real
       // depth separation — paint, not hovering geometry.
-      const dashPos = [], dashY = 0.07, hw = 0.14;
+      const dashPos = [], dashNrm = [], dashCol = [], dashY = 0.07, hw = 0.14;
       for (let x = deckX0 + 3; x < bridgeEnd; x += 7) {
         const x0 = x - 1.4, x1 = x + 1.4;
         dashPos.push(
           x0, dashY, cz - hw, x0, dashY, cz + hw, x1, dashY, cz + hw,
           x0, dashY, cz - hw, x1, dashY, cz + hw, x1, dashY, cz - hw);
+        for (let k = 0; k < 6; k++) { dashNrm.push(0, 1, 0); dashCol.push(1, 1, 1); }
       }
       const dg = new THREE.BufferGeometry();
       dg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(dashPos), 3));
-      const dash = new THREE.Mesh(dg, new THREE.MeshBasicMaterial({
-        color: 0xf2d14a, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }));
-      dash.matrixAutoUpdate = false; dash.renderOrder = 1;
+      dg.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(dashNrm), 3));
+      dg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(dashCol), 3));
+      dg.computeBoundingSphere();
+      let dashMat = _kitLook && _kitLook.yellow ? _kitLook.yellow : null;
+      if (!dashMat) {
+        dashMat = new THREE.MeshLambertMaterial({ color: 0x9e660c, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+        if (CBZ.terrainFogScale) CBZ.terrainFogScale(dashMat, 0.10);
+      }
+      const dash = new THREE.Mesh(dg, dashMat);
+      dash.name = "annex-bridge-paint";
+      dash.matrixAutoUpdate = false; dash.updateMatrix(); dash.renderOrder = 1;
       dash.userData.roadPaint = true;   // batch-exempt: keeps its decal material + culls as one full span
+      dash.userData.terrain = true;
       root.add(dash);
     }
 
@@ -545,73 +599,98 @@
       return false;
     }
 
-    // ---- island street materials ----
-    // wet-road tie-in (feature-detected, load-order safe): one shared
-    // CBZ.roadMat() instance reused for every segment plane below (same
-    // sharing pattern as the flat Lambert it replaces), kept damp-looking by
-    // materials.js as CBZ.weather.intensity rises. Falls back to the plain
-    // Lambert if materials.js hasn't loaded yet.
-    // The island streets get the SAME baked tarmac grain the
-    // bridge deck in this very file already had (bakeTarmac), on world-scaled
-    // UVs so one shared material tiles at a constant metres-per-repeat across
-    // segments of every length — the discipline city/world.js's quadField uses
-    // downtown. The old path handed roadMat NO map at all, which is why the
-    // island read as flat painted cardboard next to its own textured bridge.
-    const streetTex = bakeTarmac("#33363d");
-    const kerbTex = bakeTarmac("#8d939c");
-    if (streetTex) streetTex.repeat.set(1, 1);       // UVs already carry the world scale
-    if (kerbTex) kerbTex.repeat.set(1, 1);
-    const roadMat = CBZ.roadMat
-      ? CBZ.roadMat(streetTex ? { color: 0xffffff, map: streetTex, detailRepeat: 1 } : { color: 0x33363d })
-      : new THREE.MeshLambertMaterial(streetTex ? { map: streetTex } : { color: 0x33363d });
-    const kerbMat = CBZ.roadMat
-      ? CBZ.roadMat(kerbTex ? { color: 0xffffff, map: kerbTex, detailRepeat: 1 } : { color: 0x8d939c })
-      : new THREE.MeshLambertMaterial(kerbTex ? { map: kerbTex } : { color: 0x8d939c });
-    // ONE merged surface for the whole island network (was ~40 planes + 25
-    // junction squares). Quads are pushed here and built into three meshes
-    // after the grid is laid — see the note at the build site.
-    const SURF_UV = 6;                       // metres per texture repeat
-    const rdP = [], rdN = [], rdU = [];      // asphalt
-    const kbP = [], kbN = [], kbU = [];      // concrete shoulder
-    const dashAll = [];                      // every centre dash, one mesh
-    // WORLD-SPACE UVs. They were per-quad (0 at each quad's own corner), so
-    // at every crossing the two road quads, 2 mm apart, showed the tarmac
-    // grain at two different offsets and fought over which one you saw.
-    // Anchored to the world, both quads sample the same texel at the same
-    // spot, and the crossing reads as one surface.
-    function surfQuad(P, N, U, x0, x1, z0, z1, y) {
+    // ---- island street materials: SAME photorealistic streetkit.js look as downtown spawn ----
+    // Previously bakeTarmac("#8d939c") / ("#33363d") omitted SRGBColorSpace and
+    // asphaltDetail, turning the annex sidewalks blinding pure white and the
+    // asphalt fake light-grey clay, while missing terrain/worldSurface flags let
+    // farcull/slice pop the road & sidewalk right inside character view.
+    let roadMat = _kit && _kit.sharedAsphalt ? _kit.sharedAsphalt(3.5, 1) : null;
+    if (!roadMat) {
+      const streetTex = bakeTarmac("#33363d");
+      if (streetTex) streetTex.repeat.set(1, 1);
+      roadMat = CBZ.roadMat
+        ? CBZ.roadMat(streetTex ? { color: 0xffffff, map: streetTex, detailRepeat: 1 } : { color: 0x16171b })
+        : new THREE.MeshLambertMaterial(streetTex ? { map: streetTex } : { color: 0x16171b });
+      roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -2;
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(roadMat, 0.10);
+    }
+    let kerbMat = _kitLook && _kitLook.footMat ? _kitLook.footMat : null;
+    if (!kerbMat) {
+      const kerbTex = bakeTarmac("#8d939c");
+      if (kerbTex) kerbTex.repeat.set(1, 1);
+      kerbMat = new THREE.MeshLambertMaterial(kerbTex ? { map: kerbTex } : { color: 0x454950 });
+      kerbMat.polygonOffset = true; kerbMat.polygonOffsetFactor = 1; kerbMat.polygonOffsetUnits = 2;
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(kerbMat, 0.10);
+    }
+    const graniteKerbMat = (_kitLook && _kitLook.kerbMat) || kerbMat;
+    // ONE merged surface for the whole island network.
+    const SURF_UV = 6;                       // metres per footway slab texture repeat (4 x 1.5 m slabs)
+    const rdP = [], rdN = [], rdU = [], rdL = [];      // asphalt (+ asphaltLane)
+    const kbP = [], kbN = [], kbU = [], kbC = [];      // concrete sidewalk footway (+ vertex colors)
+    const krP = [], krN = [], krU = [], krC = [];      // raised 3D granite curbs along street edges
+    const dashAll = [], dashNrm = [], dashCol = [];    // every centre dash, one mesh
+    function surfQuad(P, N, U, x0, x1, z0, z1, y, C, L, vertical, centerCoord, halfW) {
       const u0 = x0 / SURF_UV, u1 = x1 / SURF_UV, v0 = -z1 / SURF_UV, v1 = -z0 / SURF_UV;
       P.push(x0, y, z0, x0, y, z1, x1, y, z1, x0, y, z0, x1, y, z1, x1, y, z0);
       for (let i = 0; i < 6; i++) N.push(0, 1, 0);
       U.push(u0, v1, u0, v0, u1, v0, u0, v1, u1, v0, u1, v1);
+      if (C) { for (let i = 0; i < 6; i++) C.push(1, 1, 1); }
+      if (L) {
+        const pts = [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]];
+        for (let i = 0; i < 6; i++) {
+          const u = vertical ? (pts[i][0] - centerCoord) : (pts[i][1] - centerCoord);
+          const e = Math.max(0, halfW - Math.abs(u));
+          L.push(u, e, 1);
+        }
+      }
     }
-    function surfMesh(P, N, U, material, name) {
+    // Raised 3D granite kerb stone strip (top + vertical road face), using streetkit kerb UV layout
+    function kerbStrip(x0, x1, z0, z1, y0, y1, vertical, faceSign) {
+      const len = vertical ? Math.abs(z1 - z0) : Math.abs(x1 - x0);
+      const u0 = 0, u1 = len / 4;
+      // top face (v: 0..0.48)
+      krP.push(x0, y1, z0, x0, y1, z1, x1, y1, z1, x0, y1, z0, x1, y1, z1, x1, y1, z0);
+      for (let i = 0; i < 6; i++) { krN.push(0, 1, 0); krC.push(1, 1, 1); }
+      if (vertical) krU.push(u0, 0.02, u1, 0.02, u1, 0.48, u0, 0.02, u1, 0.48, u0, 0.48);
+      else krU.push(u0, 0.02, u0, 0.48, u1, 0.48, u0, 0.02, u1, 0.48, u1, 0.02);
+      // vertical kerb face toward carriageway (v: 0.52..0.98)
+      if (vertical) {
+        const fx = faceSign > 0 ? x1 : x0, nx = faceSign > 0 ? 1 : -1;
+        if (nx > 0) krP.push(fx, y0, z0, fx, y1, z0, fx, y1, z1, fx, y0, z0, fx, y1, z1, fx, y0, z1);
+        else krP.push(fx, y0, z0, fx, y1, z1, fx, y1, z0, fx, y0, z0, fx, y0, z1, fx, y1, z1);
+        for (let i = 0; i < 6; i++) { krN.push(nx, 0, 0); krC.push(1, 1, 1); }
+        krU.push(u0, 0.98, u0, 0.52, u1, 0.52, u0, 0.98, u1, 0.52, u1, 0.98);
+      } else {
+        const fz = faceSign > 0 ? z1 : z0, nz = faceSign > 0 ? 1 : -1;
+        if (nz > 0) krP.push(x0, y0, fz, x1, y1, fz, x0, y1, fz, x0, y0, fz, x1, y0, fz, x1, y1, fz);
+        else krP.push(x0, y0, fz, x0, y1, fz, x1, y1, fz, x0, y0, fz, x1, y1, fz, x1, y0, fz);
+        for (let i = 0; i < 6; i++) { krN.push(0, 0, nz); krC.push(1, 1, 1); }
+        krU.push(u0, 0.98, u1, 0.52, u0, 0.52, u0, 0.98, u1, 0.98, u1, 0.52);
+      }
+    }
+    function surfMesh(P, N, U, material, name, C, L) {
       if (!P.length) return null;
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
       g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3));
       g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+      if (C && C.length) g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
+      if (L && L.length) g.setAttribute("asphaltLane", new THREE.BufferAttribute(new Float32Array(L), 3));
       g.computeBoundingSphere();
       const m = new THREE.Mesh(g, material);
       m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       m.name = name;
       m.userData.islandSurface = true;   // non-empty userData: batch.js spares it
+      m.userData.terrain = true;         // farcull/slice: permanent ground surface, never pop in view
+      m.userData.worldSurface = true;
       root.add(m);
       return m;
     }
-    // road-paint decal material: polygonOffset (not y-lift) does the depth
-    // separation, so the dashes read as paint on the asphalt (shared by every
-    // merged per-segment dash mesh below).
-    const lineMat = new THREE.MeshBasicMaterial({ color: 0xf2d14a, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
-    // The asphalt is pulled one step forward of the concrete shoulders: each
-    // axis's shoulder runs on under the crossing road only 6-10 mm below it,
-    // which the depth buffer cannot hold apart at street distance. (The paint
-    // above sits a step beyond the asphalt, the bridge road a step beyond it.)
-    roadMat.polygonOffset = true; roadMat.polygonOffsetFactor = -1; roadMat.polygonOffsetUnits = -2;
-    // ...and the shoulder one step BACK: it is the lowest street layer (4 cm
-    // over the island turf), and the fuel stations' drive-in aprons (0.056,
-    // world/fuel_station.js) lie on it only 1.2 cm up.
-    kerbMat.polygonOffset = true; kerbMat.polygonOffsetFactor = 1; kerbMat.polygonOffsetUnits = 2;
+    let lineMat = _kitLook && _kitLook.yellow ? _kitLook.yellow : null;
+    if (!lineMat) {
+      lineMat = new THREE.MeshLambertMaterial({ color: 0x9e660c, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
+      if (CBZ.terrainFogScale) CBZ.terrainFogScale(lineMat, 0.10);
+    }
     function blocked(x, z) {
       for (const p of placed) {
         if (Math.abs(p.x - x) < p.w / 2 + ROADW / 2 + 0.8 && Math.abs(p.z - z) < p.d / 2 + ROADW / 2 + 0.8) return true;
@@ -708,20 +787,42 @@
       // the shoulders wrap a junction end (closes the outer corner), never a port
       const s0 = base + L.a - (L.aJ ? KERB : 0), s1 = base + L.b + (L.bJ ? KERB : 0);
       const r0 = base + L.a, r1 = base + L.b;
-      if (vertical) {
-        surfQuad(kbP, kbN, kbU, fixed - HWR - KERB, fixed - HWR, s0, s1, kY);
-        surfQuad(kbP, kbN, kbU, fixed + HWR, fixed + HWR + KERB, s0, s1, kY);
-        surfQuad(rdP, rdN, rdU, fixed - HWR, fixed + HWR, r0, r1, rY);
-      } else {
-        surfQuad(kbP, kbN, kbU, s0, s1, fixed - HWR - KERB, fixed - HWR, kY);
-        surfQuad(kbP, kbN, kbU, s0, s1, fixed + HWR, fixed + HWR + KERB, kY);
-        surfQuad(rdP, rdN, rdU, r0, r1, fixed - HWR, fixed + HWR, rY);
-      }
       // centre dashes, every 6 m, never through a junction box
       const crossT = [];
       for (const m of KS) {
         const O = (vertical ? lines.cross : lines.ave)[m];
         if (O && k * GRID >= O.a && k * GRID <= O.b) crossT.push(m * GRID);
+      }
+      if (vertical) {
+        surfQuad(kbP, kbN, kbU, fixed - HWR - KERB, fixed - HWR, s0, s1, kY, kbC);
+        surfQuad(kbP, kbN, kbU, fixed + HWR, fixed + HWR + KERB, s0, s1, kY, kbC);
+        // Split road along centreline so asphaltLane.y (kerb distance) interpolates 0 -> HWR -> 0
+        surfQuad(rdP, rdN, rdU, fixed - HWR, fixed, r0, r1, rY, null, rdL, true, fixed, HWR);
+        surfQuad(rdP, rdN, rdU, fixed, fixed + HWR, r0, r1, rY, null, rdL, true, fixed, HWR);
+      } else {
+        surfQuad(kbP, kbN, kbU, s0, s1, fixed - HWR - KERB, fixed - HWR, kY, kbC);
+        surfQuad(kbP, kbN, kbU, s0, s1, fixed + HWR, fixed + HWR + KERB, kY, kbC);
+        surfQuad(rdP, rdN, rdU, r0, r1, fixed - HWR, fixed, rY, null, rdL, false, fixed, HWR);
+        surfQuad(rdP, rdN, rdU, r0, r1, fixed, fixed + HWR, rY, null, rdL, false, fixed, HWR);
+      }
+      // Raised granite curb strips along each straight block span between junctions
+      // (stops 6.2 m clear of junction centrelines so props.js rounded returns join cleanly)
+      const cutPts = [L.a];
+      for (const c of crossT) cutPts.push(c);
+      cutPts.push(L.b);
+      cutPts.sort(function (a, b) { return a - b; });
+      const KB_CLR = HWR + 3.4, KW = 0.24, KY0 = 0.04, KY1 = 0.17;
+      for (let si = 0; si + 1 < cutPts.length; si++) {
+        const a = cutPts[si] + (si === 0 && !L.aJ ? 0.5 : KB_CLR);
+        const b = cutPts[si + 1] - (si + 1 === cutPts.length - 1 && !L.bJ ? 0.5 : KB_CLR);
+        if (b - a < 2.0) continue;
+        if (vertical) {
+          kerbStrip(fixed - HWR - KW, fixed - HWR, base + a, base + b, KY0, KY1, true, 1);
+          kerbStrip(fixed + HWR, fixed + HWR + KW, base + a, base + b, KY0, KY1, true, -1);
+        } else {
+          kerbStrip(base + a, base + b, fixed - HWR - KW, fixed - HWR, KY0, KY1, false, 1);
+          kerbStrip(base + a, base + b, fixed + HWR, fixed + HWR + KW, KY0, KY1, false, -1);
+        }
       }
       const dashes = Math.max(1, Math.floor(len / 6));
       const dashY = 0.065;   // paint-thin over the 0.05 road; polygonOffset does the rest
@@ -736,6 +837,7 @@
         dashAll.push(
           lx - hx, dashY, lz - hz, lx - hx, dashY, lz + hz, lx + hx, dashY, lz + hz,
           lx - hx, dashY, lz - hz, lx + hx, dashY, lz + hz, lx + hx, dashY, lz - hz);
+        for (let q = 0; q < 6; q++) { dashNrm.push(0, 1, 0); dashCol.push(1, 1, 1); }
       }
       const seg = { x, z, len, vertical, district: "island", w: ROADW, lanesPerDir: 1, laneW: 3.0 };
       roadSegs.push(seg); city.roads.push(seg);
@@ -747,17 +849,21 @@
       layStreet(k, false);
     }
 
-    // THE THREE ISLAND SURFACE MESHES. Asphalt + concrete shoulder + paint, for
-    // the whole network: 3 draws.
-    surfMesh(kbP, kbN, kbU, kerbMat, "annex-street-shoulder");
-    surfMesh(rdP, rdN, rdU, roadMat, "annex-street-surface");
+    // THE FOUR ISLAND SURFACE MESHES. Asphalt + concrete footway + granite kerb + paint.
+    surfMesh(kbP, kbN, kbU, kerbMat, "annex-street-shoulder", kbC);
+    surfMesh(krP, krN, krU, graniteKerbMat, "annex-street-kerb", krC);
+    surfMesh(rdP, rdN, rdU, roadMat, "annex-street-surface", null, rdL);
     if (dashAll.length) {
       const dg = new THREE.BufferGeometry();
       dg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(dashAll), 3));
+      dg.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(dashNrm), 3));
+      dg.setAttribute("color", new THREE.BufferAttribute(new Float32Array(dashCol), 3));
       dg.computeBoundingSphere();
       const dmesh = new THREE.Mesh(dg, lineMat);
+      dmesh.name = "annex-street-paint";
       dmesh.matrixAutoUpdate = false; dmesh.updateMatrix(); dmesh.renderOrder = 1;
       dmesh.userData.roadPaint = true;   // batch-exempt: keeps the decal material
+      dmesh.userData.terrain = true;
       root.add(dmesh);
     }
 
@@ -1018,6 +1124,52 @@
     // path any future island should use instead of another special case.
     if (CBZ.terrainFlattenUnder) {
       CBZ.terrainFlattenUnder({ name: "Commerce Annex", cx: cx, cz: cz, r: R + 14, pad: 2 });
+    }
+    // Register East Annex lawn with CBZ.groundCover so real 3D grass blades grow
+    // across the island's turf (matching downtown/backcountry), excluded cleanly
+    // from streets, concrete footways, buildings, fuel aprons and beach sand.
+    if (CBZ.groundCover) {
+      const _gLin = CBZ.groundLinear ? CBZ.groundLinear(C_TURF) : new THREE.Color(0x142009);
+      const _gLush = CBZ.groundLinear ? CBZ.groundLinear(C_LUSH) : new THREE.Color(0x0b1c09);
+      const _gDry = CBZ.groundLinear ? CBZ.groundLinear(C_DRY) : new THREE.Color(0x282110);
+      CBZ.groundCover.register("annex", function (x, z, out) {
+        const dx = x - cx, dz = z - cz;
+        const r2 = dx * dx + dz * dz;
+        if (r2 > (R + 14) * (R + 14)) return false;
+        out.g = 0;
+        const r = Math.sqrt(r2);
+        if (r > R - 2.5) return true; // beach sand rim
+        // Exclude streets + shoulders (+ small kerb buffer)
+        const swHalf = HWR + KERB + 0.35;
+        for (let ki = 0; ki < KS.length; ki++) {
+          const k = KS[ki];
+          const lv = lines.ave[k];
+          if (lv && Math.abs(dx - k * GRID) < swHalf && dz >= lv.a - KERB - 0.35 && dz <= lv.b + KERB + 0.35) return true;
+          const lh = lines.cross[k];
+          if (lh && Math.abs(dz - k * GRID) < swHalf && dx >= lh.a - KERB - 0.35 && dx <= lh.b + KERB + 0.35) return true;
+        }
+        // Exclude buildings, showrooms, fuel stations
+        for (let i = 0; i < placed.length; i++) {
+          const p = placed[i];
+          if (Math.abs(x - p.x) < p.w / 2 + 1.4 && Math.abs(z - p.z) < p.d / 2 + 1.4) return true;
+        }
+        const dry = Math.max(0, Math.min(1, gnoise(x, z, 37, 0x51a4) * 0.65));
+        const lush = Math.max(0, Math.min(1, 1 - gnoise(x, z, 23, 0x51a5)));
+        const edgeFade = r > R - 10 ? Math.max(0, (R - 2.5 - r) / 7.5) : 1;
+        out.g = 0.95 * edgeFade;
+        out.y = 0.02;
+        out.dry = dry;
+        out.wild = 0.25;
+        out.h = 1.25;
+        out.flw = 0.025;
+        const rr = _gLin.r + (_gLush.r - _gLin.r) * lush * 0.35;
+        const gg = _gLin.g + (_gLush.g - _gLin.g) * lush * 0.35;
+        const bb = _gLin.b + (_gLush.b - _gLin.b) * lush * 0.35;
+        out.r = rr + (_gDry.r - rr) * dry * 0.35;
+        out.gr = gg + (_gDry.g - gg) * dry * 0.35;
+        out.b = bb + (_gDry.b - bb) * dry * 0.35;
+        return true;
+      }, 15);
     }
     return annex;
   };
