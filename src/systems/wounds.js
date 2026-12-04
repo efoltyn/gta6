@@ -1020,6 +1020,9 @@
     if (best.ax !== "x") P.x = cl(P.x, hx, rh);
     if (best.ax !== "y") P.y = cl(P.y, hy, upright ? rv : rh);
     if (best.ax !== "z") P.z = cl(P.z, hz, rh);
+    // Re-hug the real curved torso/limb surface after sliding downward so
+    // growing blood soak stains never lift off tapered ribs, thighs, or arms.
+    hugDecal(m, part, PROUD_SOAK_V2);
     return true;
   }
   CBZ.woundSoak = function (actor, x, y, z, ml, up) {

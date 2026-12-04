@@ -141,30 +141,53 @@
     return i;
   }
 
+  function blobGroundY(x, z, objY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let g = NaN;
+    if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
+    if (!isFinite(g) && CBZ.floorAt) g = +CBZ.floorAt(x, z);
+    if (!isFinite(g)) g = 0;
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, objY != null ? objY + 0.45 : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > g + 0.004) return s + 0.012;
+    }
+    return g;
+  }
+
   // every held slot recomposes its quad each frame (position/yaw/scale only —
   // one Object3D compose per slot, the same cost peds/cars already pay per part).
   function updateSlots(ppx, ppz) {
     for (let s = 0; s < CAP; s++) {
       const o = owner[s]; if (!o) continue;
       if (kind[s] === 2 ? !carAlive(o) : !pedAlive(o)) { release(s); continue; }
-      const x = o.pos.x, z = o.pos.z;
+      const x = o.pos.x, z = o.pos.z, oy = o.pos.y || 0;
       const dx = x - ppx, dz = z - ppz;
       if (dx * dx + dz * dz > DROP2) { release(s); continue; }   // recycle by distance
-      const gy = (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) + GY;
+      const surfY = blobGroundY(x, z, oy);
+      // Never float a ground shadow over open water, or far below an airborne body
+      const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
+      const lift = Math.max(0, oy - surfY);
+      if (overWater || lift > 4.5) {
+        mesh.setMatrixAt(s, HIDE);
+        continue;
+      }
+      const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
+      const gy = surfY + 0.014;
       dum.position.set(x, gy, z);
       if (kind[s] === 2) {
         // car: stretched ellipse under the chassis, following the yaw —
         // sized off the car's REAL footprint when vehicles.js stamped dims.
         const dims = o.dims;
         dum.rotation.set(-Math.PI / 2, 0, o.group.rotation.y);
-        dum.scale.set(((dims && dims.width) || 2.2) * 1.1, ((dims && dims.length) || 4.5) * 1.05, 1);
+        dum.scale.set(((dims && dims.width) || 2.2) * 1.1 * airScale, ((dims && dims.length) || 4.5) * 1.05 * airScale, 1);
       } else if (o.dead) {
         // corpse: long smear aligned under the lying body
         dum.rotation.set(-Math.PI / 2, 0, o.char && o.char.group ? o.char.group.rotation.y : 0);
-        dum.scale.set(1.5, 2.3, 1);
+        dum.scale.set(1.5 * airScale, 2.3 * airScale, 1);
       } else {
         // walker: round contact blob, pressed a touch wider when moving fast
-        const ss = 1.15 + Math.min(1, (o.speed || 0) * 0.2) * 0.2;
+        const ss = (1.15 + Math.min(1, (o.speed || 0) * 0.2) * 0.2) * airScale;
         dum.rotation.set(-Math.PI / 2, 0, 0);
         dum.scale.set(ss, ss * 0.94, 1);
       }

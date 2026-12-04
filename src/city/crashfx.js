@@ -289,6 +289,61 @@
   // TRUE-WORLD ground sample: where wreckage actually comes to rest (rooftops,
   // raised terrain, breaches), not a flat hardcoded y. Falls back to 0.
   function floorAt(x, z) { return CBZ.floorAt ? CBZ.floorAt(x, z) : 0; }
+  function decalGroundY(x, z, refY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let g = NaN;
+    if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
+    if (!isFinite(g)) g = floorAt(x, z);
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > g + 0.004) return s + 0.012;
+    }
+    return g;
+  }
+  function isOpenWaterAt(x, z, y) {
+    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(x, z)) return false;
+    if (CBZ.groundAt) {
+      try { const s = +CBZ.groundAt(x, z, (y != null ? y : 0) + 0.35); if (isFinite(s) && s > 0.25) return false; } catch (e) {}
+    }
+    return true;
+  }
+  // Shrink a flat circular ground decal's radius so it never overhangs rooftop
+  // edges, bridges, piers, steps, curbs, or open water.
+  function clampGroundRadius(x, z, gy, r) {
+    let maxR = r;
+    for (let i = 0; i < 8; i++) {
+      const a = i * (Math.PI / 4), dx = Math.cos(a), dz = Math.sin(a);
+      const bad = function (d) {
+        const px = x + dx * d, pz = z + dz * d;
+        if (isOpenWaterAt(px, pz, gy)) return true;
+        const py = decalGroundY(px, pz, gy + 0.35);
+        return (gy - py) > 0.16;
+      };
+      if (bad(maxR)) {
+        let lo = 0, hi = maxR;
+        for (let it = 0; it < 5; it++) {
+          const mid = (lo + hi) * 0.5;
+          if (bad(mid)) hi = mid; else lo = mid;
+        }
+        if (lo < maxR) maxR = lo;
+      }
+    }
+    return maxR;
+  }
+  const _gdUP = new THREE.Vector3(0, 1, 0), _gdN = new THREE.Vector3(), _gdQ = new THREE.Quaternion(), _gdQ2 = new THREE.Quaternion();
+  const _gdFlat = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+  function alignFlatDecal(mesh, x, z, r, yaw) {
+    const h = Math.max(0.45, r * 0.5);
+    const sx = (floorAt(x + h, z) - floorAt(x - h, z)) / (2 * h);
+    const sz = (floorAt(x, z + h) - floorAt(x, z - h)) / (2 * h);
+    if (Math.abs(sx) > 0.45 || Math.abs(sz) > 0.45) _gdN.set(0, 1, 0);
+    else _gdN.set(-sx, 1, -sz).normalize();
+    _gdQ.setFromUnitVectors(_gdUP, _gdN);
+    _gdQ2.setFromAxisAngle(_gdUP, yaw);
+    mesh.quaternion.copy(_gdQ).multiply(_gdQ2).multiply(_gdFlat);
+  }
+  const _cfxNoop = function () {};
 
   /* DEBRIS LIVES IN systems/debris.js (CBZ.debris). This file used to keep its
      own pool of grey 0.28 m boxes (plus a "rubble" box, a jagged prism and a
@@ -500,23 +555,27 @@
   }
   const scorchGeo = new THREE.PlaneGeometry(1, 1); scorchGeo._shared = true;
   function addScuff(x, z, radius, hold) {
+    const gy = decalGroundY(x, z, undefined);
     // Never stamp a burn decal on open water — it floated on the sea as a flat
     // black disc. Guarding the single builder covers all three call sites.
-    if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) return;
+    if (isOpenWaterAt(x, z, gy)) return;
+    const r = clampGroundRadius(x, z, gy, radius);
+    if (r < 0.16) return;
     if (!scorchTex) scorchTex = makeScorchTexture();
     while (scorches.length > 12) { const o = scorches.shift(); scene.remove(o.mesh); o.mesh.material.dispose(); }
-    const mat = new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    const mat = new THREE.MeshBasicMaterial({ map: scorchTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     const mesh = new THREE.Mesh(scorchGeo, mat);
-    mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = rng() * 6.28;
-    mesh.position.set(x, floorAt(x, z) + 0.045, z); mesh.scale.setScalar(radius * 2);
-    mesh.renderOrder = 1; scene.add(mesh);
+    alignFlatDecal(mesh, x, z, r, rng() * 6.28);
+    mesh.position.set(x, gy + 0.018, z); mesh.scale.setScalar(r * 2);
+    mesh.renderOrder = 1;
+    mesh.raycast = _cfxNoop;
+    mesh.userData.decal = true; mesh.userData.noHit = true; mesh.userData.goreDecal = true;
+    scene.add(mesh);
     // scorch marks linger as black road stains; airstrikes pass a longer hold
     scorches.push({ mesh, mat, t: 0, hold: (hold || 11) + rng() * 5, grow: 0 });
   }
 
   // ---- GORY FALL/HARD-IMPACT splat — a body hitting the ground at speed ----
-  // Reuses the pooled-decal + pointBurst + chunk machinery, then routes through
-  // CBZ.gore for the blood burst/gibs. A dark-red blood POOL decal spreads at the
   // Fatal impact splats route directly through unified CBZ.gore (no fake flat
   // y=0.05 MeshBasicMaterial sticker pool).
   CBZ.cityImpactSplat = function (x, y, z, opts) {
@@ -1083,15 +1142,21 @@
   }
   function writeMark(rec) {
     const M = ensureMarks();
+    const r = clampGroundRadius(rec.x, rec.z, rec.gy, rec.r);
+    if (r < 0.25) {
+      const im = M[rec.variant & 3];
+      im.setMatrixAt(rec.slot, ZERO_M); im.instanceMatrix.needsUpdate = true;
+      return;
+    }
     // lie on the ground's actual slope, clamped (a kerb is not a slope)
-    const h = Math.max(0.6, rec.r * 0.5);
+    const h = Math.max(0.6, r * 0.5);
     const sx = (floorAt(rec.x + h, rec.z) - floorAt(rec.x - h, rec.z)) / (2 * h);
     const sz = (floorAt(rec.x, rec.z + h) - floorAt(rec.x, rec.z - h)) / (2 * h);
     if (Math.abs(sx) > 0.45 || Math.abs(sz) > 0.45) _dn.set(0, 1, 0);
     else _dn.set(-sx, 1, -sz).normalize();
     _dq.setFromUnitVectors(_UP, _dn);
     _dq2.setFromAxisAngle(_UP, rec.yaw); _dq.multiply(_dq2);
-    _dm.compose(_dv.set(rec.x, rec.gy + 0.03, rec.z), _dq, _ds.set(rec.r * 2, 1, rec.r * 2));
+    _dm.compose(_dv.set(rec.x, rec.gy + 0.018, rec.z), _dq, _ds.set(r * 2, 1, r * 2));
     const im = M[rec.variant & 3];
     im.setMatrixAt(rec.slot, _dm); im.instanceMatrix.needsUpdate = true;
   }
@@ -1100,12 +1165,13 @@
   // not hover over a freshly dug bowl, so a sunk floor skips the mark.
   const pendingMarks = [];
   function queueMark(x, z, r, gy) {
-    if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) return;       // never on water
+    if (isOpenWaterAt(x, z, gy)) return;       // never on open water
     if (pendingMarks.length >= 8) pendingMarks.shift();
     pendingMarks.push({ x: x, z: z, r: r, gy: gy, t: 0 });
   }
   function landMark(m) {
-    const gy = floorAt(m.x, m.z);
+    const gy = decalGroundY(m.x, m.z, m.gy != null ? m.gy + 0.35 : undefined);
+    if (isOpenWaterAt(m.x, m.z, gy)) return;
     if (gy < m.gy - 0.35) return;          // a crater was dug here: the bowl is the mark
     const res = marks.place(m.x, m.z, m.r, (rng() * 4) | 0, rng() * 6.2832);
     if (res.evicted && markMeshes) {
@@ -1163,7 +1229,7 @@
   function writeSoot(im, rec) {
     _dn.set(rec.nx, 0, rec.nz);
     _dq.setFromUnitVectors(_ZF, _dn);
-    _dm.compose(_dv.set(rec.x + rec.nx * 0.025, rec.y, rec.z + rec.nz * 0.025), _dq, _ds.set(rec.w, rec.h, 1));
+    _dm.compose(_dv.set(rec.x + rec.nx * 0.010, rec.y, rec.z + rec.nz * 0.010), _dq, _ds.set(rec.w, rec.h, 1));
     im.setMatrixAt(rec.slot, _dm); im.instanceMatrix.needsUpdate = true;
   }
   function isGlassMat(m) {
@@ -1256,6 +1322,7 @@
   const _smN = new THREE.Vector3(), _smM3 = new THREE.Matrix3();
   function surfaceRay(px, py, pz, n, far) {
     if (!CBZ.losRaycast || !CBZ.losBlockers || !CBZ.losBlockers.length) return null;
+    if (CBZ.cityShotHole && Math.abs(n.y) < 0.7 && CBZ.cityShotHole(px, py, pz, n.x, n.z)) return null;
     _smO.set(px + n.x * 0.5, py + n.y * 0.5, pz + n.z * 0.5);
     _smD.set(-n.x, -n.y, -n.z);
     _smRc.set(_smO, _smD); _smRc.near = 0; _smRc.far = far || 1.0;

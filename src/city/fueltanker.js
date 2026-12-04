@@ -262,20 +262,106 @@
       put(tankGroup, hatchGeo, m.chrome, 0, tankY + tankR + 0.12, hz);
       put(tankGroup, cached("tk_hcap", () => new THREE.CylinderGeometry(0.22, 0.22, 0.06, 12)), m.accent, 0, tankY + tankR + 0.22, hz);
     }
-    // Side FLAMMABLE stripe plaques + UN-1203 red diamond hazmat placards on both flanks & rear
-    const stripeGeo = cached("tk_stpl", () => new THREE.PlaneGeometry(3.4, 0.56));
-    const placGeo = cached("tk_plq", () => new THREE.PlaneGeometry(0.76, 0.76));
+    // Curved cylindrical & elliptical-dome patches for the FLAMMABLE stripes and
+    // UN-1203 hazmat placards so decals hug the stainless tank within ~5 mm instead
+    // of floating 10–18 cm off the curved cylinder and rear dome as flat planes.
+    const _decalNoop = function () {};
+    function cylPatchGeo(key, R, lenZ, arcH, sideSign, yOff, segH) {
+      return cached(key, function () {
+        const rows = segH || 12;
+        const midTh = Math.asin(clamp(yOff / R, -0.82, 0.82));
+        const dTh = arcH / R;
+        const halfL = lenZ * 0.5;
+        const pos = [], nrm = [], uv = [], idx = [];
+        for (let j = 0; j <= rows; j++) {
+          const v = j / rows;
+          const th = midTh + (v - 0.5) * dTh;
+          const ct = Math.cos(th), st = Math.sin(th);
+          const x = sideSign * R * ct, y = R * st;
+          const nx = sideSign * ct, ny = st;
+          for (let i = 0; i <= 1; i++) {
+            const u = i;
+            const z = sideSign > 0 ? (halfL - u * lenZ) : (-halfL + u * lenZ);
+            pos.push(x, y, z);
+            nrm.push(nx, ny, 0);
+            uv.push(u, v);
+          }
+        }
+        for (let j = 0; j < rows; j++) {
+          const r0 = j * 2, r1 = r0 + 2;
+          idx.push(r0, r0 + 1, r1 + 1, r0, r1 + 1, r1);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        return g;
+      });
+    }
+    function domePatchGeo(key, R, zScale, w, h, yOff, segs) {
+      return cached(key, function () {
+        const n = segs || 10;
+        const pos = [], nrm = [], uv = [], idx = [];
+        const r2 = R * R, rz2 = (R * zScale) * (R * zScale);
+        for (let j = 0; j <= n; j++) {
+          const v = j / n;
+          const y = yOff + (v - 0.5) * h;
+          for (let i = 0; i <= n; i++) {
+            const u = i / n;
+            const x = (0.5 - u) * w;
+            const rem = Math.max(0.01, r2 - x * x - y * y);
+            const z = -zScale * Math.sqrt(rem);
+            let nx = x / r2, ny = y / r2, nz = z / rz2;
+            const nl = Math.hypot(nx, ny, nz) || 1;
+            nx /= nl; ny /= nl; nz /= nl;
+            pos.push(x + nx * 0.006, y + ny * 0.006, z + nz * 0.006);
+            nrm.push(nx, ny, nz);
+            uv.push(u, v);
+          }
+        }
+        const stride = n + 1;
+        for (let j = 0; j < n; j++) {
+          for (let i = 0; i < n; i++) {
+            const a = j * stride + i, b = a + 1, c = a + stride, d = c + 1;
+            idx.push(a, b, d, a, d, c);
+          }
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(idx);
+        g.computeBoundingSphere();
+        return g;
+      });
+    }
+    function tagTankDecal(mesh) {
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.raycast = _decalNoop;
+      mesh.userData.decal = true;
+      mesh.userData.noHit = true;
+      mesh.userData.goreDecal = true;
+      return mesh;
+    }
+    const decalR = tankR + 0.005;
     for (const s of [-1, 1]) {
-      put(tankGroup, stripeGeo, sideStripeMat(), s * (tankR + 0.03), tankY + 0.08, tankZ + 0.15, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
-      put(tankGroup, placGeo, placardMat(), s * (tankR + 0.04), tankY - 0.16, tankZ - 2.05, 0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+      const sk = s > 0 ? "R" : "L";
+      const sGeo = cylPatchGeo("tk_stpl_c_" + sk, decalR, 3.05, 0.54, s, 0.08, 12);
+      const pGeo = cylPatchGeo("tk_plq_c_" + sk, decalR, 0.70, 0.70, s, -0.10, 12);
+      tagTankDecal(put(tankGroup, sGeo, sideStripeMat(), 0, tankY, tankZ + 0.16));
+      tagTankDecal(put(tankGroup, pGeo, placardMat(), 0, tankY, tankZ - 1.82));
       // Under-belly pipe manifold, hose tube & brass discharge valves
       put(tankGroup, cached("tk_htube", () => new THREE.CylinderGeometry(0.095, 0.095, 4.8, 10)), m.steelRing, s * 0.96, 1.24, tankZ, Math.PI / 2, 0, 0);
       for (let vi = 0; vi < 3; vi++) {
         put(tankGroup, cached("tk_valv", () => new THREE.CylinderGeometry(0.065, 0.065, 0.22, 8)), m.brass, s * 0.98, 1.02, -0.55 - vi * 0.42, 0, 0, Math.PI / 2);
       }
     }
-    // Rear end-cap UN-1203 diamond placard + rear access ladder climbing the tank
-    put(tankGroup, placGeo, placardMat(), 0, tankY + 0.05, tankZ - tankLen / 2 - tankR * 0.43, 0, Math.PI, 0);
+    // Rear end-cap UN-1203 diamond placard curved onto the elliptical dome + rear access ladder
+    const rearPlacGeo = domePatchGeo("tk_rplq_d", tankR, 0.42, 0.72, 0.72, 0.05, 10);
+    tagTankDecal(put(tankGroup, rearPlacGeo, placardMat(), 0, tankY, tankZ - tankLen / 2));
     for (const s of [-1, 1]) {
       put(tankGroup, cached("tk_ladr", () => new THREE.CylinderGeometry(0.025, 0.025, 2.35, 6)), m.chrome, 0.52 + s * 0.19, 2.05, -4.64, 0.12, 0, 0);
     }

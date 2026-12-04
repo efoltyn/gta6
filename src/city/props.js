@@ -1114,7 +1114,8 @@
       }
     } else if (s.type === "hydrant") {
       if (imp) imp(p, n, { kind: "spark", power: 1 });
-      if (hole) hole(p, n, { size: 0.16, surface: "carpaint" });
+      if (s._mz) s._mz(s);
+      if (hole && s.group) hole(p, n, { size: 0.14, surface: "carpaint", parent: s.group, dir: d });
       if (!s.gy || s.gy.t <= 0) {                      // POP — the street fountain
         s.gy = { x: s.x, z: s.z, t: 20, acc: 0 };
         geysers.push(s.gy);
@@ -1125,11 +1126,11 @@
       // mount the hole ON that group — a scene-parented hole stayed hanging
       // in the air where the bin used to stand once it went over.
       tipProp(s, d.x, d.z, 0, 0.45);
-      if (hole) hole(p, n, { size: 0.15, surface: "carpaint", parent: s.group || undefined });
+      if (hole && s.group) hole(p, n, { size: 0.15, surface: "carpaint", parent: s.group, dir: d });
     } else if (s.type === "newsbox") {
       if (imp) imp(p, n, { kind: "chip", power: 0.8, color: 0x9aa0a8 });
       tipProp(s, d.x, d.z, 0.1, 0.6);
-      if (hole) hole(p, n, { size: 0.14, surface: "carpaint", parent: s.group || undefined });
+      if (hole && s.group) hole(p, n, { size: 0.14, surface: "carpaint", parent: s.group, dir: d });
     } else if (s.type === "cone") {
       if (imp) imp(p, n, { kind: "chip", power: 0.6, color: 0xff6a1a });
       tipProp(s, d.x, d.z, 0.3, 1.5);                  // light plastic FLIES
@@ -1143,14 +1144,19 @@
       // shatter + a witnessed crime + a cop alarm). We do NOT fork heat: these
       // are the same cityCrime/cityAlarm calls combat.js's grenade already makes.
       if (imp) imp(p, n, { kind: "spark", power: 1.2 });
-      if (hole) hole(p, n, { size: 0.14, surface: "metal" });
+      let blew = false;
       if (!s.exploded) {
         s.hp = (s.hp || 1) - 1;
-        if (s.hp <= 0) cookOff(s, true);
+        if (s.hp <= 0) { cookOff(s, true); blew = true; }
+      }
+      if (!blew && !s.exploded) {
+        if (s._mz) s._mz(s);
+        if (hole && s.group) hole(p, n, { size: 0.14, surface: "metal", parent: s.group, dir: d });
       }
     } else {                                           // mailbox / meter: bolted steel
       if (imp) imp(p, n, { kind: "spark", power: 0.9 });
-      if (hole) hole(p, n, { size: 0.13, surface: "carpaint" });
+      if (s._mz) s._mz(s);
+      if (hole && s.group) hole(p, n, { size: 0.12, surface: "carpaint", parent: s.group, dir: d });
     }
     return s;
   }

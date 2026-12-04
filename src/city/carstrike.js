@@ -869,10 +869,14 @@
       }
       // the screen stars where a head (or a shoulder, harder) went into it
       // (car.noGlass: a hull with no windscreen, NPC War's armour, has nothing to star)
-      if (e.lab === 3 && st.cracks < 2 && !car.noGlass) { if (crackScreen(car, e, head)) { st.cracks++; CS.audit.cracks++; } }
+      let bloodPt = P;
+      if (e.lab === 3 && st.cracks < 2 && !car.noGlass) {
+        const hitPt = crackScreen(car, e, head);
+        if (hitPt) { st.cracks++; CS.audit.cracks++; if (hitPt.x != null) bloodPt = hitPt; }
+      }
       // and the blood is where he hit, not where a guess said
       if (CBZ.goreCarStrike && st.blood < 3) {
-        try { CBZ.goreCarStrike(car, e.x, e.y, e.z, -e.nx, -e.ny, -e.nz, head ? 0.9 : 0.6); st.blood++; } catch (err) {}
+        try { CBZ.goreCarStrike(car, bloodPt.x, bloodPt.y, bloodPt.z, -e.nx, -e.ny, -e.nz, head ? 0.9 : 0.6); st.blood++; } catch (err) {}
       }
       if (head && car.player && CBZ.sfx) CBZ.sfx(e.lab === 3 ? "glass" : "hit", { volume: Math.min(1, 0.4 + e.close * 0.06) });
     }
@@ -931,9 +935,12 @@
     return false;
   };
 
-  /* ---- THE SCREEN CRACK: a star of fractures on the glass, parented to the
-     car (so it drives away with it), on the screen plane at the point the
-     head hit. One canvas, one material, at most two per car, twelve live. */
+  /* ---- THE SCREEN CRACK: projected directly onto the car's REAL glass
+     triangles (CBZ.surfaceDecal), parented to the struck glass mesh so it
+     hugs curved windscreens, clips cleanly at the A-pillars/roofline/cowl,
+     refits when crashdeform dents the cabin, and can never float in air or
+     catch blood/bullet raycasts. One canvas, one material, at most two per
+     car, twelve live. */
   let _crackTex = null, _crackMat = null;
   const _cracks = [];
   function crackTexture() {
@@ -968,30 +975,156 @@
     _crackTex = new THREE.CanvasTexture(c);
     return _crackTex;
   }
-  const _nrm = THREE ? new THREE.Vector3() : null, _z = THREE ? new THREE.Vector3(0, 0, 1) : null;
+  const _nrm = THREE ? new THREE.Vector3() : null;
+  const _crRay = THREE ? new THREE.Raycaster() : null;
+  const _crO = THREE ? new THREE.Vector3() : null;
+  const _crD = THREE ? new THREE.Vector3() : null;
+  const _crBx = THREE ? new THREE.Vector3() : null;
+  const _crBy = THREE ? new THREE.Vector3() : null;
+  const _crBz = THREE ? new THREE.Vector3() : null;
+  const _crPt = THREE ? new THREE.Vector3() : null;
+  const _crBw = THREE ? new THREE.Matrix4() : null;
+  const _crBwi = THREE ? new THREE.Matrix4() : null;
+  const _crToBox = THREE ? new THREE.Matrix4() : null;
+  const _crNm = THREE ? new THREE.Matrix3() : null;
+  function isCrackGlassMesh(o) {
+    if (!o || !o.isMesh || !o.visible || o.isSkinnedMesh || o.isInstancedMesh) return false;
+    if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_steer") return false;
+    const u = o.userData;
+    if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.charRig || u.pilot)) return false;
+    const mat = o.material;
+    if (!mat || Array.isArray(mat) || mat.visible === false || mat.polygonOffset) return false;
+    if (u && u.carGlass) return true;
+    if (mat._bodyPaint || mat._playerCarOwned) return false;
+    return !!(mat.transmission > 0 || (mat.transparent && (mat.opacity == null || mat.opacity < 0.95)));
+  }
+  function gatherGlassMeshes(root, out) {
+    out.length = 0;
+    const tagged = [], loose = [];
+    (function walk(o, top) {
+      if (!top && o.visible === false) return;
+      const u = o.userData;
+      if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.charRig || u.pilot)) return;
+      if (isCrackGlassMesh(o) && o.geometry && o.geometry.attributes && o.geometry.attributes.position) {
+        if (u && u.carGlass) tagged.push(o); else loose.push(o);
+      }
+      const ch = o.children;
+      if (ch) for (let i = 0; i < ch.length; i++) walk(ch[i], false);
+    })(root, true);
+    const pick = tagged.length ? tagged : loose;
+    for (let i = 0; i < pick.length; i++) out.push(pick[i]);
+    return out;
+  }
+  function rayGlass(meshes, ox, oy, oz, dx, dy, dz, far) {
+    _crO.set(ox, oy, oz); _crD.set(dx, dy, dz).normalize();
+    _crRay.set(_crO, _crD); _crRay.near = 0; _crRay.far = far;
+    if (CBZ.camera) _crRay.camera = CBZ.camera;
+    let best = null;
+    for (let i = 0; i < meshes.length; i++) {
+      let hits;
+      try { hits = _crRay.intersectObject(meshes[i], false); } catch (err) { continue; }
+      for (let k = 0; k < hits.length; k++) {
+        const h = hits[k];
+        if (h.face && (!best || h.distance < best.distance)) best = h;
+      }
+    }
+    return best;
+  }
+  function dropCrack(i) {
+    const rec = _cracks.splice(i, 1)[0];
+    if (!rec) return;
+    if (rec.mesh && rec.mesh.parent) rec.mesh.parent.remove(rec.mesh);
+    if (rec.mesh && rec.mesh.geometry) rec.mesh.geometry.dispose();
+  }
+  const _crMeshes = [];
   function crackScreen(car, e, head) {
-    if (!THREE || !car.group || !car.group.add || typeof document === "undefined") return false;
+    const SD = CBZ.surfaceDecal;
+    if (!THREE || !SD || !car.group || !car.group.add || typeof document === "undefined") return false;
     const tex = crackTexture(); if (!tex) return false;
-    if (!_crackMat) _crackMat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, opacity: 0.92 });
-    const size = head ? 0.62 : 0.85;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(size, size), _crackMat);
-    // the group's frame IS the car-local frame the contact was measured in
-    m.position.set(e.lx + e.lnx * 0.012, e.ly + e.lny * 0.012, e.lz + e.lnz * 0.012);
-    _nrm.set(e.lnx, e.lny, e.lnz).normalize();
-    m.quaternion.setFromUnitVectors(_z, _nrm);
-    m.rotation.z += (e.lx * 7.3) % 3.14;
-    m.renderOrder = 3;
+    if (!_crackMat) {
+      _crackMat = new THREE.MeshBasicMaterial({
+        map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -4, opacity: 0.92,
+      });
+      _crackMat._shared = true;
+    }
+    car.group.updateWorldMatrix(true, true);
+    gatherGlassMeshes(car.group, _crMeshes);
+    if (!_crMeshes.length) return false;
+    // Raycast from just outside the contact point back into the REAL glass mesh.
+    // Because carstrike's extruded profile uses full body width (hw), a glancing
+    // hit near the A-pillar can sit outside the tapered greenhouse — pull toward
+    // the car's midline if the first ray misses so we never float in air.
+    let hit = rayGlass(_crMeshes, e.x + e.nx * 0.45, e.y + e.ny * 0.45, e.z + e.nz * 0.45, -e.nx, -e.ny, -e.nz, 1.5);
+    if (!hit && Math.abs(e.lx) > 0.22) {
+      _crPt.set(e.lx * 0.5, e.ly, e.lz).applyMatrix4(car.group.matrixWorld);
+      hit = rayGlass(_crMeshes, _crPt.x + e.nx * 0.55, _crPt.y + e.ny * 0.55, _crPt.z + e.nz * 0.55, -e.nx, -e.ny, -e.nz, 1.6);
+    }
+    if (!hit) {
+      _crPt.set(e.lx * 0.2, Math.max(0.95, e.ly - 0.06), e.lz).applyMatrix4(car.group.matrixWorld);
+      hit = rayGlass(_crMeshes, _crPt.x + e.nx * 0.55, _crPt.y + e.ny * 0.55, _crPt.z + e.nz * 0.55, -e.nx, -e.ny, -e.nz, 1.7);
+    }
+    _crMeshes.length = 0;
+    if (!hit || !hit.object || !hit.face) return false;
+    let perCar = 0, oldest = -1;
+    for (let i = 0; i < _cracks.length; i++) {
+      if (_cracks[i].car === car) { perCar++; if (oldest < 0) oldest = i; }
+    }
+    if (perCar >= 2 && oldest >= 0) dropCrack(oldest);
+    const host = hit.object;
+    _crNm.getNormalMatrix(host.matrixWorld);
+    _nrm.copy(hit.face.normal).applyMatrix3(_crNm).normalize();
+    if (_nrm.x * e.nx + _nrm.y * e.ny + _nrm.z * e.nz < 0) _nrm.negate();
+    if (_nrm.lengthSq() < 1e-6) return false;
+    const size = head ? 0.56 : 0.74;
+    const depth = 0.14;
+    _crBz.copy(_nrm);
+    _crBy.set(0, 1, 0).addScaledVector(_crBz, -_crBz.y);
+    if (_crBy.lengthSq() < 1e-4) _crBy.set(1, 0, 0).addScaledVector(_crBz, -_crBz.x);
+    _crBy.normalize().applyAxisAngle(_crBz, (e.lx * 7.3) % 3.14);
+    _crBx.crossVectors(_crBy, _crBz).normalize();
+    _crPt.copy(hit.point).addScaledVector(_crBz, (0.05 - 0.09) * 0.5);
+    _crBw.makeBasis(
+      _crBx.clone().multiplyScalar(size),
+      _crBy.clone().multiplyScalar(size),
+      _crBz.clone().multiplyScalar(depth)
+    );
+    _crBw.setPosition(_crPt);
+    _crBwi.copy(_crBw).invert();
+    _crToBox.multiplyMatrices(_crBwi, host.matrixWorld);
+    const d = SD.project(host.geometry, _crToBox.elements, { minFacing: 0.22, maxTris: 400 });
+    if (!d) return false;
+    const off = 0.0025 / Math.max(1e-4, host.matrixWorld.getMaxScaleOnAxis());
+    const pos = new Float32Array(d.n * 3), nrm = new Float32Array(d.n * 3);
+    if (!SD.refit(d, host.geometry, off, pos, nrm)) return false;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(d.uv, 2));
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, _crackMat);
+    m.matrixAutoUpdate = false;
+    m.raycast = function () {};
+    m.castShadow = m.receiveShadow = false;
+    m.renderOrder = (host.renderOrder | 0) + 1;
     m.name = "screen-crack";
     m.userData.noMerge = true;
-    car.group.add(m);
-    _cracks.push(m);
-    while (_cracks.length > 12) { const o = _cracks.shift(); if (o.parent) o.parent.remove(o); if (o.geometry) o.geometry.dispose(); }
-    return true;
+    m.userData.goreDecal = true;
+    m.userData.decal = true;
+    m.userData.noHit = true;
+    host.add(m);
+    _cracks.push({
+      mesh: m, host: host, car: car, d: d, pos: pos, nrm: nrm, off: off,
+      srcGeo: host.geometry, ver: host.geometry.attributes.position.version,
+    });
+    while (_cracks.length > 12) dropCrack(0);
+    return { x: hit.point.x, y: hit.point.y, z: hit.point.z };
   }
+  CS.crackScreen = crackScreen;
   CS.clearCracks = function (car) {
     for (let i = _cracks.length - 1; i >= 0; i--) {
-      const o = _cracks[i];
-      if (!car || o.parent === car.group) { if (o.parent) o.parent.remove(o); if (o.geometry) o.geometry.dispose(); _cracks.splice(i, 1); }
+      const rec = _cracks[i];
+      if (!car || rec.car === car) dropCrack(i);
     }
   };
 
@@ -999,6 +1132,24 @@
      is the "thrown forward as the car brakes" half of a real strike. Runs
      after traffic (37) so it is the last word on the speed this frame. */
   if (CBZ.onUpdate) CBZ.onUpdate(37.55, function (dt) {
+    // keep live screen cracks glued to dented glass and drop ones on despawned cars
+    if (_cracks.length && CBZ.surfaceDecal) {
+      for (let i = _cracks.length - 1; i >= 0; i--) {
+        const rec = _cracks[i], h = rec.host;
+        let inWorld = false;
+        for (let p = h; p; p = p.parent) if (p.isScene) { inWorld = true; break; }
+        if (!inWorld) { dropCrack(i); continue; }
+        const g = h.geometry, pa = g && g.attributes && g.attributes.position;
+        if (pa && (g !== rec.srcGeo || pa.version !== rec.ver)) {
+          rec.srcGeo = g; rec.ver = pa.version;
+          if (CBZ.surfaceDecal.refit(rec.d, g, rec.off, rec.pos, rec.nrm)) {
+            rec.mesh.geometry.attributes.position.needsUpdate = true;
+            rec.mesh.geometry.attributes.normal.needsUpdate = true;
+            rec.mesh.geometry.computeBoundingSphere();
+          }
+        }
+      }
+    }
     const L = CBZ.cityCars;
     if (!L || !L.length) return;
     for (let i = 0; i < L.length; i++) {

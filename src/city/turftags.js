@@ -90,18 +90,171 @@
     return tex;
   }
 
+  const _tagNoop = function () {};
+  const _tagRc = new THREE.Raycaster();
+  const _tagO = new THREE.Vector3(), _tagD = new THREE.Vector3();
+  const _tagN = new THREE.Vector3(), _tagM3 = new THREE.Matrix3();
+
+  function isGlassOrDecal(o, face) {
+    if (!o || !o.isMesh || !o.visible || o._bulletHole) return true;
+    const u = o.userData;
+    if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx)) return true;
+    let m = o.material;
+    if (Array.isArray(m)) m = m[(face && face.materialIndex) || 0] || m[0];
+    if (!m || m.visible === false || m.polygonOffset) return true;
+    if (m.transmission > 0 || (m.transparent && (m.opacity == null || m.opacity < 0.95))) return true;
+    return !!(CBZ.debris && CBZ.debris.kindOf && CBZ.debris.kindOf(m) === "glass");
+  }
+
+  const _tagSph = new THREE.Sphere(), _tagPt = new THREE.Vector3(), _tagIM = new THREE.Matrix4(), _tagWM = new THREE.Matrix4();
+
+  // Gather visible rendered solid meshes under arena root (including instanced &
+  // batched dressed pilasters, storefront surrounds, and masonry cladding) whose
+  // bounds can overlap this building's front face.
+  function gatherFacadeMeshes(root, f) {
+    const out = [];
+    if (!root) return out;
+    const rad = f.half + 3.0;
+    _tagPt.set(f.mx, 2.0, f.mz);
+    root.traverse(function (o) {
+      if (!o || !o.isMesh || !o.visible || o._bulletHole) return;
+      const u = o.userData;
+      if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx || u.roadPaint || u.worldSpacePool === "cityGlassTeeth" || u.worldSpacePool === "houseNumbers")) return;
+      const geo = o.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) return;
+      if (o.isInstancedMesh) {
+        // InstancedMesh geometry boundingSphere is only the unit proto at origin;
+        // use instance boundingSphere if computed, otherwise include so raycast checks instances.
+        if (o.boundingSphere && o.boundingSphere.center.distanceTo(_tagPt) > o.boundingSphere.radius + rad) return;
+      } else {
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        if (geo.boundingSphere) {
+          _tagSph.copy(geo.boundingSphere).applyMatrix4(o.matrixWorld);
+          if (_tagSph.center.distanceTo(_tagPt) > _tagSph.radius + rad) return;
+        }
+      }
+      out.push(o);
+    });
+    return out;
+  }
+
+  // Probe the real facade geometry (both CBZ.losBlockers AND the actual rendered
+  // facade/batched/instanced cladding meshes) so graffiti sits flush (1.5 cm
+  // proud of the outermost visible solid masonry/pilaster face) and NEVER floats
+  // 34 cm off a wall, gets buried behind dressed pilasters, or floats over glass.
+  function probeWallSpot(facadeMeshes, cx, cy, cz, ox, oz, tx, tz, w, h) {
+    if (!CBZ.losRaycast || !CBZ.losBlockers || !CBZ.losBlockers.length) return null;
+    const halfW = w * 0.44, halfH = h * 0.42;
+    const pts = [
+      [0, 0],
+      [-halfW, -halfH], [halfW, -halfH],
+      [-halfW, halfH], [halfW, halfH],
+    ];
+    let minD = 1e9, maxD = -1e9, bestX = cx, bestZ = cz;
+    const startOff = 1.45;
+    _tagD.set(-ox, 0, -oz);
+    for (let i = 0; i < pts.length; i++) {
+      const px = cx + tx * pts[i][0], py = cy + pts[i][1], pz = cz + tz * pts[i][0];
+      if (CBZ.cityShotHole && CBZ.cityShotHole(px, py, pz, ox, oz)) return null;
+      _tagO.set(px + ox * startOff, py, pz + oz * startOff);
+      _tagRc.set(_tagO, _tagD); _tagRc.near = 0; _tagRc.far = startOff + 1.25;
+      let best = null;
+      try {
+        const hits = CBZ.losRaycast(_tagRc, CBZ.losBlockers);
+        if (hits) {
+          for (let k = 0; k < hits.length; k++) {
+            const hk = hits[k];
+            if (!hk || !hk.face || !hk.object) continue;
+            if (!best || hk.distance < best.distance) best = hk;
+          }
+        }
+      } catch (e) { return null; }
+      if (facadeMeshes && facadeMeshes.length) {
+        for (let mi = 0; mi < facadeMeshes.length; mi++) {
+          let gh;
+          try { gh = _tagRc.intersectObject(facadeMeshes[mi], false); } catch (e) { continue; }
+          for (let k = 0; k < gh.length; k++) {
+            const hk = gh[k];
+            if (!hk || !hk.face || !hk.object) continue;
+            if (!best || hk.distance < best.distance) best = hk;
+          }
+        }
+      }
+      if (!best || isGlassOrDecal(best.object, best.face)) return null;
+      // Face must actually look outward along (ox, 0, oz) (account for InstancedMesh matrix)
+      if (best.object.isInstancedMesh && best.instanceId != null) {
+        best.object.getMatrixAt(best.instanceId, _tagIM);
+        _tagWM.multiplyMatrices(best.object.matrixWorld, _tagIM);
+        _tagM3.getNormalMatrix(_tagWM);
+      } else {
+        _tagM3.getNormalMatrix(best.object.matrixWorld);
+      }
+      _tagN.copy(best.face.normal).applyMatrix3(_tagM3).normalize();
+      if (_tagN.x * ox + _tagN.z * oz < 0.75) return null;
+      const d = best.distance;
+      if (d < minD) { minD = d; bestX = best.point.x; bestZ = best.point.z; }
+      if (d > maxD) maxD = d;
+      if (maxD - minD > 0.08) return null;   // recessed window, doorway, or corner step
+    }
+    // Seat flush 1.5 cm proud of the outermost rendered coplanar wall hit
+    const faceCoord = (bestX * ox + bestZ * oz) + 0.015;
+    const curCoord = cx * ox + cz * oz;
+    const shift = faceCoord - curCoord;
+    return { x: cx + ox * shift, y: cy, z: cz + oz * shift };
+  }
+
+  function findSolidSpot(root, b, f, key) {
+    const facadeMeshes = gatherFacadeMeshes(root, f);
+    const side = (hash(key) & 1) ? 1 : -1;
+    const scales = [1.0, 0.74, 0.56];
+    const door = b && b.door;
+    for (let si = 0; si < scales.length; si++) {
+      const sc = scales[si], w = W * sc, h = H * sc;
+      const lim = f.half - w * 0.55;
+      if (lim < 0.2) continue;
+      // Prefer the deterministic preferred side first, then sweep across the facade
+      const baseA = Math.min(lim, Math.max(1.2, f.half * 0.52));
+      const alongs = [
+        baseA * side, -baseA * side,
+        lim * side, -lim * side,
+        lim * 0.75 * side, -lim * 0.75 * side,
+        lim * 0.35 * side, -lim * 0.35 * side,
+        0,
+      ];
+      for (let ai = 0; ai < alongs.length; ai++) {
+        const a = alongs[ai];
+        if (Math.abs(a) > lim + 0.01) continue;
+        const cx = f.mx + f.tx * a, cz = f.mz + f.tz * a;
+        // Stay clear of recessed entrance doorway openings
+        if (door && Math.hypot(cx - door.x, cz - door.z) < 1.35) continue;
+        let gy = 0.1;
+        if (CBZ.floorAt) {
+          const v = +CBZ.floorAt(cx + f.ox * 0.6, cz + f.oz * 0.6);
+          if (isFinite(v)) gy = Math.max(0, Math.min(1.2, v));
+        }
+        const hit = probeWallSpot(facadeMeshes, cx, gy + 1.35, cz, f.ox, f.oz, f.tx, f.tz, w, h);
+        if (hit) return { x: hit.x, y: hit.y, z: hit.z, scale: sc };
+      }
+    }
+    return null;
+  }
+
   function ensurePool(root) {
     if (pool.length && pool[0].mesh.parent === root) return;
     for (const p of pool) if (p.mesh.parent) p.mesh.parent.remove(p.mesh);
     pool.length = 0;
     const geo = new THREE.PlaneGeometry(W, H);
     for (let i = 0; i < N; i++) {
-      const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      const mat = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.visible = false; mesh.renderOrder = 2;
+      mesh.raycast = _tagNoop;
       mesh.userData.transient = true;
+      mesh.userData.decal = true;
+      mesh.userData.noHit = true;
+      mesh.userData.goreDecal = true;
       root.add(mesh);
-      pool.push({ mesh: mesh, lot: null, key: "" });
+      pool.push({ mesh: mesh, lot: null, key: "", hasSpot: false });
     }
   }
 
@@ -114,6 +267,7 @@
     if (!A || !A.root || !P || !P.pos || !CBZ.cityLotFront) return;
     if (A.root !== lastRoot) { lastRoot = A.root; for (const k in texes) { try { texes[k].dispose(); } catch (e) {} delete texes[k]; } }
     ensurePool(A.root);
+    const hasLos = !!(CBZ.losRaycast && CBZ.losBlockers && CBZ.losBlockers.length);
     const cands = [];
     for (const lot of allLots(A)) {
       const b = lot.building;
@@ -125,28 +279,35 @@
     cands.sort(function (a, b) { return a.d2 - b.d2; });
     for (let i = 0; i < pool.length; i++) {
       const s = pool[i], c = cands[i];
-      if (!c) { s.mesh.visible = false; s.lot = null; s.key = ""; continue; }
+      if (!c) { s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false; continue; }
       const lot = c.lot, b = lot.building;
       const rec = gangOf(b.gang);
       const color = rec && rec.color != null ? rec.color : (b.gangColor != null ? b.gangColor : 0xb079ea);
       const name = (rec && rec.name) || b.gang;
       const key = b.gang + "|" + color + "|" + name + "|" + Math.round(lot.cx) + "," + Math.round(lot.cz);
-      if (s.key !== key) {
+      if (s.key !== key || !s.hasSpot) {
         const f = CBZ.cityLotFront(lot);
-        if (!f) { s.mesh.visible = false; s.lot = null; s.key = ""; continue; }
-        // Clear of dressed corner piers (0.22–0.36 m deep) and door openings
-        const side = (hash(key) & 1) ? 1 : -1;
-        const along = Math.max(1.5, Math.min(f.half - 2.1, f.half * 0.52)) * side;
-        const x = f.mx + f.tx * along + f.ox * 0.34, z = f.mz + f.tz * along + f.oz * 0.34;
-        let y = 0.1;
-        if (CBZ.floorAt) { const gy = +CBZ.floorAt(x + f.ox * 0.6, z + f.oz * 0.6); if (isFinite(gy)) y = Math.max(0, Math.min(1.2, gy)); }
-        s.mesh.position.set(x, y + 1.35, z);
+        if (!f) { s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false; continue; }
+        let spot = hasLos ? findSolidSpot(A.root, b, f, key) : null;
+        if (!spot && !hasLos) {
+          // Geometry not streamed into losBlockers yet: retry next tick, stay hidden
+          s.mesh.visible = false; s.lot = null; s.key = ""; s.hasSpot = false;
+          dirty = true;
+          continue;
+        }
+        if (!spot) {
+          // Pure glass/open facade or breached wall: never float graffiti in mid-air
+          s.mesh.visible = false; s.lot = lot; s.key = key; s.hasSpot = true;
+          continue;
+        }
+        s.mesh.position.set(spot.x, spot.y, spot.z);
         s.mesh.rotation.set(0, Math.atan2(f.ox, f.oz), 0);
+        s.mesh.scale.set(spot.scale, spot.scale, 1);
         s.mesh.material.map = texFor(b.gang, color, name);
         s.mesh.material.needsUpdate = true;
-        s.lot = lot; s.key = key;
+        s.lot = lot; s.key = key; s.hasSpot = true;
+        s.mesh.visible = true;
       }
-      s.mesh.visible = true;
     }
   }
 

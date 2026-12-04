@@ -708,12 +708,18 @@
     const t = new THREE.CanvasTexture(c); t.transparent = true;
     _crackTex = t; return t;
   }
-  function crackMat() {
-    // each crack fades independently, so each gets its own cheap material
-    // (shared canvas texture though) — capped at a couple dozen live cracks.
-    return new THREE.MeshBasicMaterial({ map: crackTex(), transparent: true, depthWrite: false, opacity: 0.96 });
+  let _glassCrackMat = null;
+  function glassCrackMat() {
+    if (_glassCrackMat) return _glassCrackMat;
+    _glassCrackMat = new THREE.MeshBasicMaterial({
+      map: crackTex(), transparent: true, depthWrite: false, opacity: 0.96,
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    _glassCrackMat._shared = true;
+    return _glassCrackMat;
   }
-  const crackQuads = [];   // pooled spider-crack decals fading toward a burst
+  const _decalNoop = function () {};
+  const crackQuads = [];   // pooled spider-crack decals waiting for a burst
 
   // register a pane; group/local coords mirror lbox, (ox,oz) → world. opts.solid
   // makes it a height-gated collider (showroom walls) tracked so a burst frees
@@ -861,21 +867,41 @@
     if (crackQuads.length >= crackCap()) {
       const old = crackQuads.splice(farCrack(), 1)[0];
       CBZ.scene.remove(old.mesh);
-      if (old.mesh.material) old.mesh.material.dispose();
       old.mesh.geometry.dispose();
     }
-    const horiz = gp.hd < gp.hw;   // pane wider in X than Z → faces ±Z
-    const sz = Math.min(1.5, Math.max(0.7, gp.span));
-    const q = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), crackMat());
-    const px = hx != null ? hx : gp.x, py = hy != null ? hy : gp.y, pz = hz != null ? hz : gp.z;
-    if (horiz) {
-      const off = bz != null ? (bz >= 0 ? 0.05 : -0.05) : (gp.z >= 0 ? 0.05 : -0.05);
-      q.position.set(px, py, gp.z + off);
-    } else {
-      const off = bx != null ? (bx >= 0 ? 0.05 : -0.05) : (gp.x >= 0 ? 0.05 : -0.05);
-      q.position.set(gp.x + off, py, pz); q.rotation.y = Math.PI / 2;
+    const horiz = gp.hd <= gp.hw;        // pane wider along local X than Z → faces local ±Z
+    const yc = gp.yc != null ? gp.yc : Math.cos(gp.yaw || 0);
+    const ys = gp.ys != null ? gp.ys : Math.sin(gp.yaw || 0);
+    // local +X -> (yc, 0, -ys), local +Z -> (ys, 0, yc)
+    const ux = horiz ? yc : ys, uz = horiz ? -ys : yc;
+    let nx = horiz ? ys : yc, nz = horiz ? yc : -ys;
+    const halfW = Math.max(0.06, horiz ? gp.hw : gp.hd);
+    const halfH = Math.max(0.06, gp.hh);
+    const halfT = horiz ? gp.hd : gp.hw;
+    if (bx != null || bz != null) {
+      if (nx * (bx || 0) + nz * (bz || 0) < 0) { nx = -nx; nz = -nz; }
+    } else if (nx * gp.x + nz * gp.z < 0) {
+      nx = -nx; nz = -nz;
     }
+    const maxSpan = Math.min(halfW * 2, halfH * 2) * 0.94;
+    const sz = Math.min(1.4, Math.min(maxSpan, Math.max(0.32, Math.min(gp.span, maxSpan))));
+    const halfSz = sz * 0.5;
+    const px = hx != null ? hx : gp.x, py = hy != null ? hy : gp.y, pz = hz != null ? hz : gp.z;
+    let du = (px - gp.x) * ux + (pz - gp.z) * uz;
+    let dv = py - gp.y;
+    const limU = Math.max(0, halfW - halfSz);
+    const limV = Math.max(0, halfH - halfSz);
+    du = Math.max(-limU, Math.min(limU, du));
+    dv = Math.max(-limV, Math.min(limV, dv));
+    const lift = halfT + 0.005;
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), glassCrackMat());
+    q.position.set(gp.x + ux * du + nx * lift, gp.y + dv, gp.z + uz * du + nz * lift);
+    q.rotation.y = Math.atan2(nx, nz);
     q.renderOrder = 3;
+    q.raycast = _decalNoop;
+    q.userData.decal = true;
+    q.userData.noHit = true;
+    q.userData.goreDecal = true;
     CBZ.scene.add(q);
     crackQuads.push({ mesh: q, gp });
   }
@@ -931,10 +957,11 @@
     const host = gp.pool ? (CBZ.poolIdentityHost(gp.pool) || gp.pool.parent) : (gp._grp ? CBZ.poolIdentityHost(gp._grp) : null) || CBZ.scene;
     const im = teethPool(host);
     if (!im) return;
-    const horiz = gp.hd < gp.hw;
+    const horiz = gp.hd <= gp.hw;
+    const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
     const W = Math.max(gp.hw, gp.hd) * 2, H = gp.hh * 2;
-    const nx = horiz ? 0 : 1, nz = horiz ? 1 : 0;      // the pane's normal (either sign: the tooth is two-sided)
-    const ux = horiz ? 1 : 0, uz = horiz ? 0 : 1;      // along the pane
+    const nx = horiz ? ys : yc, nz = horiz ? yc : -ys;      // the pane's normal (either sign: the tooth is two-sided)
+    const ux = horiz ? yc : ys, uz = horiz ? -ys : yc;      // along the pane
     const cap = Math.min(0.42, 0.32 * Math.min(W, H));
     const ids = gp.teethIds || (gp.teethIds = []);
     // edge: [start u, start y, dir along the edge (u,y), inward (u,y), length, count]
@@ -1002,8 +1029,19 @@
     if (gp.mesh) gp.mesh.visible = false;
     else paneShow(gp, false);          // pooled pane: zero its instance matrix
     if (gp.col) CBZ.colliderRemove(gp.col);   // incremental: the glass debris below queries the grid
-    // clear any lingering crack decal for this pane
-    for (let i = crackQuads.length - 1; i >= 0; i--) if (crackQuads[i].gp === gp) { CBZ.scene.remove(crackQuads[i].mesh); crackQuads.splice(i, 1); }
+    // clear any lingering crack decal for this pane + bullet holes on its face
+    for (let i = crackQuads.length - 1; i >= 0; i--) {
+      if (crackQuads[i].gp === gp) {
+        CBZ.scene.remove(crackQuads[i].mesh);
+        if (crackQuads[i].mesh.geometry) crackQuads[i].mesh.geometry.dispose();
+        crackQuads.splice(i, 1);
+      }
+    }
+    if (CBZ.bulletHolesClearInBox) {
+      const yc = gp.yc != null ? Math.abs(gp.yc) : 1, ys = gp.ys != null ? Math.abs(gp.ys) : 0;
+      const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
+      CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
+    }
     openHole(gp);                       // teeth in the frame, the room behind it
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: its own box and its own glass, cut into radial
@@ -1603,9 +1641,9 @@
   // now a thin seam onto the real thing.)
   // a shared CRACKED-CONCRETE decal (jagged radiating fracture lines on a faint
   // grey scuff) painted once — the tier-2 wound mark before a wall blows open.
-  let _crackMat = null;
-  function crackMat() {
-    if (_crackMat) return _crackMat;
+  let _wallCrackMat = null;
+  function wallCrackMat() {
+    if (_wallCrackMat) return _wallCrackMat;
     const c = document.createElement("canvas"); c.width = 64; c.height = 64;
     const x = c.getContext("2d");
     // faint concrete bruise behind the cracks
@@ -1626,8 +1664,9 @@
       x.stroke();
     }
     const t = new THREE.CanvasTexture(c);
-    _crackMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    return _crackMat;
+    _wallCrackMat = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    _wallCrackMat._shared = true;
+    return _wallCrackMat;
   }
   // orient a decal quad so its +Z faces along the surface normal (nx,ny,nz)
   const _nrm = new THREE.Vector3(), _q = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1);
@@ -1731,11 +1770,49 @@
   const crackPool = []; let crackIdx = 0;
   function wallCrackCap() { return (CBZ.qScale ? CBZ.qScale(24, CBZ.isMobileDevice ? 48 : 128) : 48) | 0; }
   const _wcd = new THREE.Vector3();
-  function placeCrack(px, py, pz, nx, nz, scale) {
+  function placeCrack(px, py, pz, nx, nz, scale, col) {
     if (!CBZ.scene) return;
+    const nl = Math.hypot(nx || 0, nz || 0);
+    if (nl < 1e-4) return;
+    nx /= nl; nz /= nl;
+    let s = scale || 1.3;
+    let x = px, y = py, z = pz;
+    // Clamp flush onto the real wall collider face and within its edges so cracks
+    // never float proud of a facade or hang off corners / sills / window openings.
+    if (col && col.minX != null && col.maxX != null) {
+      const horiz = Math.abs(nz) >= Math.abs(nx);
+      const faceSpan = horiz ? (col.maxX - col.minX) : (col.maxZ - col.minZ);
+      const y0 = col.y0 != null ? col.y0 : 0;
+      const y1 = col.y1 != null ? col.y1 : (y + 2);
+      const wallH = y1 - y0;
+      const maxS = Math.min(faceSpan, wallH) * 0.92 / 0.3;
+      if (maxS < 0.45) return;
+      s = Math.min(s, maxS);
+      const half = 0.15 * s;
+      if (horiz) {
+        x = Math.max(col.minX + half, Math.min(col.maxX - half, x));
+        z = (nz > 0 ? col.maxZ : col.minZ) + nz * 0.008;
+      } else {
+        z = Math.max(col.minZ + half, Math.min(col.maxZ - half, z));
+        x = (nx > 0 ? col.maxX : col.minX) + nx * 0.008;
+      }
+      y = Math.max(y0 + half, Math.min(y1 - half, y));
+    } else {
+      x += nx * 0.008; z += nz * 0.008;
+    }
+    if (CBZ.cityShotHole && CBZ.cityShotHole(x, y, z, nx, nz)) return;
     let m = null;
     for (let i = 0; i < crackPool.length && !m; i++) if (!crackPool[i].visible) m = crackPool[i];
-    if (!m && crackPool.length < wallCrackCap()) { m = new THREE.Mesh(crackGeo(), crackMat()); m.renderOrder = 3; CBZ.scene.add(m); crackPool.push(m); }
+    if (!m && crackPool.length < wallCrackCap()) {
+      m = new THREE.Mesh(crackGeo(), wallCrackMat());
+      m.renderOrder = 3;
+      m.raycast = _decalNoop;
+      m.userData.decal = true;
+      m.userData.noHit = true;
+      m.userData.goreDecal = true;
+      CBZ.scene.add(m);
+      crackPool.push(m);
+    }
     if (!m) {
       const cam = CBZ.camera;
       let bs = -Infinity;
@@ -1750,11 +1827,13 @@
         }
         if (sc > bs) { bs = sc; m = crackPool[i]; }
       }
-      m.visible = true;
     }
+    m.visible = true;
     if (m.parent !== CBZ.scene) CBZ.scene.add(m);
-    m.position.set(px + nx * 0.025, py, pz + nz * 0.025); aimDecal(m, nx, 0, nz); m.rotateZ(Math.random() * Math.PI);
-    const s = scale || 1.3; m.scale.set(s, s, s);
+    m.position.set(x, y, z);
+    aimDecal(m, nx, 0, nz);
+    m.rotateZ(Math.random() * Math.PI);
+    m.scale.set(s, s, s);
   }
   // INTERNAL: accumulate a wound on an ALREADY-LOCATED wall collider (cityDamage-
   // Building calls this — it found `best` for us). Tiers fire as the total climbs.
@@ -1782,7 +1861,11 @@
     // adds one crack, capped at 2, so a pummelled wall visibly spiderwebs).
     if (rec.dmg >= 1.6 && before < rec.dmg && rec.t2 < 2 && Math.floor((rec.dmg - 1.6) / 0.6) >= rec.t2) {
       rec.t2++;
-      placeCrack(sx + (Math.random() - 0.5) * 0.5, sy + (Math.random() - 0.5) * 0.5, sz, nx, nz, 1.2 + Math.random() * 0.5);
+      // Jitter ONLY along the wall tangent (-nz, nx) and Y — never along the normal!
+      const nl = Math.hypot(nx || 0, nz || 0) || 1;
+      const tx = -(nz || 0) / nl, tz = (nx || 0) / nl;
+      const ju = (Math.random() - 0.5) * 0.45, jv = (Math.random() - 0.5) * 0.45;
+      placeCrack(sx + tx * ju, sy + jv, sz + tz * ju, nx, nz, 1.2 + Math.random() * 0.5, col);
       CBZ.cityChunk(sx, sy, sz, { count: 2 + ((Math.random() * 2) | 0), force: 3, dirx: nx, dirz: nz, material: col.ref ? col.ref.material : null });
     }
     // TIER 3 (>=2.8): the wall finally GIVES — promote to a real walk-through
@@ -2554,6 +2637,13 @@
       gp.shattered = true; shatteredPanes++; shatteredList.push(gp);
       if (gp.mesh) gp.mesh.visible = false; else paneShow(gp, false);
       if (gp.col) CBZ.colliderRemove(gp.col);
+      for (let qi = crackQuads.length - 1; qi >= 0; qi--) {
+        if (crackQuads[qi].gp === gp) {
+          CBZ.scene.remove(crackQuads[qi].mesh);
+          if (crackQuads[qi].mesh.geometry) crackQuads[qi].mesh.geometry.dispose();
+          crackQuads.splice(qi, 1);
+        }
+      }
       // A PANE IS MATERIAL TOO. It leaves in the same instant the concrete
       // does, so it falls as ITS OWN glass rather than as more grey masonry —
       // which is why a curtain wall now sheds mostly glass and a brick pier
@@ -2565,6 +2655,21 @@
         minZ: gp.z - gp.hd, maxZ: gp.z + gp.hd,
         mat: gm, glass: true,
       });
+    }
+    // Clear wall cracks & world bullet holes that sat on the blown-out opening
+    {
+      const bx0 = horiz ? u0 - 0.15 : fixed - thick * 0.5 - 0.35;
+      const bx1 = horiz ? u1 + 0.15 : fixed + thick * 0.5 + 0.35;
+      const bz0 = horiz ? fixed - thick * 0.5 - 0.35 : u0 - 0.15;
+      const bz1 = horiz ? fixed + thick * 0.5 + 0.35 : u1 + 0.15;
+      const by0 = v0 - 0.15, by1 = v1 + 0.15;
+      for (let ci = 0; ci < crackPool.length; ci++) {
+        const cm = crackPool[ci];
+        if (!cm.visible) continue;
+        const p = cm.position;
+        if (p.x >= bx0 && p.x <= bx1 && p.y >= by0 && p.y <= by1 && p.z >= bz0 && p.z <= bz1) cm.visible = false;
+      }
+      if (CBZ.bulletHolesClearInBox) CBZ.bulletHolesClearInBox(bx0, bx1, by0, by1, bz0, bz1);
     }
     // THE FAKE INTERIOR GOES WITH THE GLASS IT WAS BEHIND. city/interiorlight.js
     // parks one painted room-plane 0.18 m inside every opening; with the bay

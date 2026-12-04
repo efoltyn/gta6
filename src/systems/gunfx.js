@@ -573,7 +573,7 @@
     const pw = Math.min(2, 0.6 + r.mm / 12);
     CBZ.bulletImpact(_hp3, _hn3, { kind: "spark", power: pw });
     if (V.color != null) CBZ.bulletImpact(_hp3, _hn3, { kind: "chip", power: pw * 0.8, color: V.color });
-    CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, parent: grp, car: true, noProp: true });
+    CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, parent: grp, car: true, noProp: true, dir: { x: r.dx, y: r.dy, z: r.dz } });
     if (CBZ.sfx) { try { CBZ.sfx("ricochet", { volume: 0.35 + Math.min(0.4, r.mm / 40) }); } catch (e) { /* audio off */ } }
   }
   // the crack (or the whiz) of a round passing your head
@@ -881,7 +881,11 @@
     return best;
   }
   const _fp3 = [0, 0, 0];
-  function slotAt(i, out) { out[0] = slotPos[i * 3]; out[1] = slotPos[i * 3 + 1]; out[2] = slotPos[i * 3 + 2]; return true; }
+  function slotAt(i, out) {
+    if (slotPos[i * 3 + 1] < -9000) return false;
+    out[0] = slotPos[i * 3]; out[1] = slotPos[i * 3 + 1]; out[2] = slotPos[i * 3 + 2];
+    return true;
+  }
 
   // ---- HOW BIG IS A BULLET HOLE, ACTUALLY (WOUND_DECAL_V2) -----------------
   //  A 9 mm bore leaves a ~9 mm hole; what you SEE is the spall / chip ring /
@@ -1042,8 +1046,10 @@
     return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
   }
 
-  let holeMat = null, holeInst = null, aTileI = null;
-  const tileGeos = {};          // kind → PlaneGeometry carrying aTile per VERTEX (mounted holes)
+  let holeMat = null, holeMatMounted = null, holeInst = null, aTileI = null, aClipI = null;
+  const tileGeos = {};          // kind → PlaneGeometry carrying aTile per VERTEX (fallback mounted holes)
+  const HOLE_ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+  const _holeNoop = function () {};
   function tileOff(kind, out, o) {
     const t = TILE[kind] | 0;
     out[o] = (t % AT_COLS) / AT_COLS;
@@ -1051,21 +1057,37 @@
   }
   function ensureHoles() {
     if (holeMat) return;
+    const atlas = paintAtlas();
     holeMat = new THREE.MeshLambertMaterial({
-      map: paintAtlas(), transparent: true, depthWrite: false,
+      map: atlas, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
     holeMat._shared = true;
     holeMat.onBeforeCompile = function (sh) {
-      sh.vertexShader = "attribute vec2 aTile;\n" + sh.vertexShader.replace(
+      sh.vertexShader = "attribute vec2 aTile;\nattribute vec4 aClip;\nvarying vec2 vHPos;\nvarying vec4 vHClip;\n" + sh.vertexShader.replace(
         "#include <uv_vertex>",
-        "#include <uv_vertex>\n#ifdef USE_UV\n  vUv = vUv * vec2(0.25, 0.5) + aTile;\n#endif");
+        "#include <uv_vertex>\n#ifdef USE_MAP\n  vMapUv = vMapUv * vec2(0.25, 0.5) + aTile;\n#endif\n#ifdef USE_UV\n  vUv = vUv * vec2(0.25, 0.5) + aTile;\n#endif\n  vHPos = position.xy;\n  vHClip = aClip;");
+      sh.fragmentShader = "varying vec2 vHPos;\nvarying vec4 vHClip;\n" + sh.fragmentShader.replace(
+        "void main() {",
+        "void main() {\n  if (vHPos.x < vHClip.x || vHPos.x > vHClip.y || vHPos.y < vHClip.z || vHPos.y > vHClip.w) discard;");
     };
-    holeMat.customProgramCacheKey = function () { return "cbzHoleAtlas1"; };
+    holeMat.customProgramCacheKey = function () { return "cbzHoleAtlas3"; };
+    holeMatMounted = new THREE.MeshLambertMaterial({
+      map: atlas, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    });
+    holeMatMounted._shared = true;
     const g = new THREE.PlaneGeometry(1, 1);
     aTileI = new THREE.InstancedBufferAttribute(new Float32Array(HOLE_MAX * 2), 2);
     aTileI.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute("aTile", aTileI);
+    const clipArr = new Float32Array(HOLE_MAX * 4);
+    for (let i = 0; i < HOLE_MAX; i++) {
+      clipArr[i * 4] = -1; clipArr[i * 4 + 1] = 1; clipArr[i * 4 + 2] = -1; clipArr[i * 4 + 3] = 1;
+    }
+    aClipI = new THREE.InstancedBufferAttribute(clipArr, 4);
+    aClipI.setUsage(THREE.DynamicDrawUsage);
+    g.setAttribute("aClip", aClipI);
     g._shared = true;
     holeInst = new THREE.InstancedMesh(g, holeMat, HOLE_MAX);
     holeInst.count = 0;
@@ -1073,34 +1095,51 @@
     holeInst.receiveShadow = true;
     holeInst.renderOrder = 4;
     holeInst._bulletHole = true;
+    holeInst.raycast = _holeNoop;
     holeInst.userData.noHit = true;
+    holeInst.userData.decal = true;
+    holeInst.userData.goreDecal = true;
     holeInst.name = "bulletHoles";
     scene.add(holeInst);
     const ks = Object.keys(TILE);
+    const tOff = [0, 0];
     for (let i = 0; i < ks.length; i++) {
       const pg = new THREE.PlaneGeometry(1, 1);
-      const a = new Float32Array(pg.attributes.position.count * 2);
-      for (let v = 0; v < pg.attributes.position.count; v++) tileOff(ks[i], a, v * 2);
-      pg.setAttribute("aTile", new THREE.BufferAttribute(a, 2));
+      tileOff(ks[i], tOff, 0);
+      const uv = pg.attributes.uv;
+      for (let v = 0; v < uv.count; v++) {
+        uv.setXY(v, uv.getX(v) * 0.25 + tOff[0], uv.getY(v) * 0.5 + tOff[1]);
+      }
       pg._shared = true;
       tileGeos[ks[i]] = pg;
     }
   }
   let instFill = 0;
-  const mounted = [];            // real meshes riding a car / door
+  const mounted = [];            // surface-projected (or fallback) hole records riding cars / doors / props
   let holeSeq = 0;
   const _zAxis = new THREE.Vector3(0, 0, 1);
   const _hq = new THREE.Quaternion();
   const _spinQ = new THREE.Quaternion();
   const _hp = new THREE.Vector3();
   const _hn = new THREE.Vector3();
+  const _hd = new THREE.Vector3();
+  const _hx = new THREE.Vector3();
   const _hy = new THREE.Vector3();
   const _ht = new THREE.Vector3();
   const _hs = new THREE.Vector3();
   const _hm = new THREE.Matrix4();
+  const _hBw = new THREE.Matrix4();
+  const _hBwi = new THREE.Matrix4();
+  const _hToBox = new THREE.Matrix4();
+  const _hBs = new THREE.Sphere();
+  const _hPt = new THREE.Vector3();
+  const _hBox = new THREE.Box3();
   const _ray = new THREE.Raycaster();
   const _nm = new THREE.Matrix3();
   const _UP = new THREE.Vector3(0, 1, 0);
+  const _hColScratch = [];
+  const _hTgt = [], _hTgtW = [];
+  const _hClip = [-1, 1, -1, 1];
   // Orient +Z along the normal and spin in-plane. Wood keeps its splinters on
   // the grain (the tile's Y to world-up); everything else spins freely so no
   // two holes on a wall share a silhouette.
@@ -1119,6 +1158,227 @@
     _spinQ.setFromAxisAngle(_zAxis, spin);
     q.multiply(_spinQ);
     return q;
+  }
+  function isHoleTarget(o, isCar) {
+    if (!o || !o.isMesh || !o.visible || o.isSkinnedMesh || o.isInstancedMesh || o._bulletHole) return false;
+    if (o.name === "screen-crack") return false;
+    if (isCar && (o.name === "cabin_room" || o.name === "cabin_screens" || o.name === "cabin_steer")) return false;
+    const u = o.userData;
+    if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.transient || u.charRig || u.pilot || u.roadPaint)) return false;
+    const mat = o.material;
+    if (!mat || mat.visible === false || (!Array.isArray(mat) && mat.polygonOffset)) return false;
+    return !!(o.geometry && o.geometry.attributes && o.geometry.attributes.position);
+  }
+  function isGlassObj(o) {
+    if (!o) return false;
+    if (o.userData && o.userData.carGlass) return true;
+    let m = o.material;
+    if (Array.isArray(m)) m = m[0];
+    if (!m) return false;
+    if (m.transmission > 0) return true;
+    return !!(m.transparent && (m.opacity == null || m.opacity < 0.95) && !m._bodyPaint);
+  }
+  function gatherHoleMeshes(root, isCar, out) {
+    out.length = 0;
+    (function walk(o, top) {
+      if (!top && o.visible === false) return;
+      const u = o.userData;
+      if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.charRig || u.pilot)) return;
+      if (isHoleTarget(o, isCar)) out.push(o);
+      const ch = o.children;
+      if (ch) for (let i = 0; i < ch.length; i++) walk(ch[i], false);
+    })(root, true);
+    return out;
+  }
+  function rayHoleMeshes(meshes, ox, oy, oz, dx, dy, dz, far) {
+    _ray.ray.origin.set(ox, oy, oz);
+    _ray.ray.direction.set(dx, dy, dz).normalize();
+    _ray.near = 0; _ray.far = far;
+    if (CBZ.camera) _ray.camera = CBZ.camera;
+    let best = null;
+    for (let i = 0; i < meshes.length; i++) {
+      let its;
+      try { its = _ray.intersectObject(meshes[i], false); } catch (e) { continue; }
+      for (let k = 0; k < its.length; k++) {
+        const h = its[k];
+        if (h.face && (!best || h.distance < best.distance)) best = h;
+      }
+    }
+    return best;
+  }
+  function holeGroundY(x, z, refY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let g = NaN;
+    if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
+    if (!isFinite(g) && CBZ.floorAt) g = +CBZ.floorAt(x, z);
+    if (!isFinite(g)) g = 0;
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > g + 0.004) return s + 0.01;
+    }
+    return g;
+  }
+  function overOpenWater(x, y, z) {
+    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(x, z)) return false;
+    if (CBZ.groundAt) {
+      try { const s = +CBZ.groundAt(x, z, y + 0.35); if (isFinite(s) && s > 0.25) return false; } catch (e) {}
+    }
+    return true;
+  }
+  // Compute tight world-space clip bounds in the hole quad's local [-0.5, 0.5] frame
+  // so world bullet holes never overhang building corners, window jambs, thin poles,
+  // rooftop edges, or curbs. Returns false if the hit is completely off-surface.
+  function clipWorldHole(hp, hn, s, kind, opts, outQ, outClip) {
+    outClip[0] = -1; outClip[1] = 1; outClip[2] = -1; outClip[3] = 1;
+    const r = s * 0.5;
+    if (Math.abs(hn.y) >= 0.65) {
+      if (overOpenWater(hp.x, hp.y, hp.z)) return false;
+      const gy0 = hp.y;
+      let xMin = -r, xMax = r, zMin = -r, zMax = r, clipped = false;
+      const dropAt = function (wx, wz) {
+        if (overOpenWater(wx, gy0, wz)) return true;
+        const gy = holeGroundY(wx, wz, gy0 + 0.35);
+        return (gy0 - gy) > 0.12;
+      };
+      const bisect = function (dx, dz) {
+        let lo = 0, hi = r;
+        for (let it = 0; it < 4; it++) {
+          const mid = (lo + hi) * 0.5;
+          if (dropAt(hp.x + dx * mid, hp.z + dz * mid)) hi = mid; else lo = mid;
+        }
+        return lo;
+      };
+      if (dropAt(hp.x + r, hp.z)) { xMax = bisect(1, 0); clipped = true; }
+      if (dropAt(hp.x - r, hp.z)) { xMin = -bisect(-1, 0); clipped = true; }
+      if (dropAt(hp.x, hp.z + r)) { zMax = bisect(0, 1); clipped = true; }
+      if (dropAt(hp.x, hp.z - r)) { zMin = -bisect(0, -1); clipped = true; }
+      if (!clipped) { orientHole(outQ, hn, kind); return true; }
+      if (xMax - xMin < s * 0.15 || zMax - zMin < s * 0.15) return false;
+      // Align quad X=+X, Y=-Z (normal +Y), then rotate by multiples of 90 deg
+      _hx.set(1, 0, 0).addScaledVector(hn, -hn.x).normalize();
+      _hy.crossVectors(hn, _hx).normalize();
+      _hBw.makeBasis(_hx, _hy, hn);
+      outQ.setFromRotationMatrix(_hBw);
+      const u0 = xMin / s, u1 = xMax / s;
+      // _hy = hn × _hx ≈ (0, 0, -1) when hn ≈ (0, 1, 0), so local +Y maps to -Z
+      const v0 = (_hy.z < 0 ? -zMax : zMin) / s;
+      const v1 = (_hy.z < 0 ? -zMin : zMax) / s;
+      outClip[0] = u0; outClip[1] = u1; outClip[2] = v0; outClip[3] = v1;
+      return true;
+    }
+    // Vertical / near-vertical wall or post
+    const hl = Math.hypot(hn.x, hn.z) || 1;
+    const nx = hn.x / hl, nz = hn.z / hl;
+    if (CBZ.cityShotHole && CBZ.cityShotHole(hp.x, hp.y, hp.z, nx, nz)) return false;
+    const tx = -nz, tz = nx;
+    const u0 = hp.x * tx + hp.z * tz;
+    let uMin = u0 - r - 0.1, uMax = u0 + r + 0.1;
+    let yMin = hp.y - r - 0.1, yMax = hp.y + r + 0.1;
+    let haveBounds = false;
+    // 1) Try struck mesh's world bounding box (if it's a single bounded panel/pillar)
+    const obj = opts.object;
+    if (obj && obj.isMesh && !obj.isInstancedMesh && obj.geometry) {
+      try {
+        _hBox.setFromObject(obj);
+        const bx = _hBox.max.x - _hBox.min.x, by = _hBox.max.y - _hBox.min.y, bz = _hBox.max.z - _hBox.min.z;
+        if (bx < 40 && bz < 40 && by < 100 &&
+            hp.x >= _hBox.min.x - 0.18 && hp.x <= _hBox.max.x + 0.18 &&
+            hp.y >= _hBox.min.y - 0.18 && hp.y <= _hBox.max.y + 0.18 &&
+            hp.z >= _hBox.min.z - 0.18 && hp.z <= _hBox.max.z + 0.18) {
+          const cx = (_hBox.min.x + _hBox.max.x) * 0.5, cz = (_hBox.min.z + _hBox.max.z) * 0.5;
+          const halfU = Math.abs(tx) * bx * 0.5 + Math.abs(tz) * bz * 0.5;
+          const cu = cx * tx + cz * tz;
+          uMin = Math.max(uMin, cu - halfU);
+          uMax = Math.min(uMax, cu + halfU);
+          yMin = Math.max(yMin, _hBox.min.y);
+          yMax = Math.min(yMax, _hBox.max.y);
+          haveBounds = true;
+        }
+      } catch (e) {}
+    }
+    // 2) Tighten against matching nearby collider (catches thin posts, corners, carved wall remnants)
+    if (CBZ.queryCollidersNear) {
+      const near = CBZ.queryCollidersNear(hp.x, hp.z, 1.2, _hColScratch);
+      let bestC = null, bestDist = 0.22;
+      for (let i = 0; i < near.length; i++) {
+        const c = near[i];
+        if (!c || c.minX == null) continue;
+        if (c.y0 != null && c.y1 != null && (hp.y < c.y0 - 0.12 || hp.y > c.y1 + 0.12)) continue;
+        const cx = Math.max(c.minX, Math.min(c.maxX, hp.x));
+        const cz = Math.max(c.minZ, Math.min(c.maxZ, hp.z));
+        const d = Math.hypot(hp.x - cx, hp.z - cz);
+        if (d < bestDist) { bestDist = d; bestC = c; }
+      }
+      if (bestC) {
+        const bx = bestC.maxX - bestC.minX, bz = bestC.maxZ - bestC.minZ;
+        const cx = (bestC.minX + bestC.maxX) * 0.5, cz = (bestC.minZ + bestC.maxZ) * 0.5;
+        let halfU = Math.abs(tx) * bx * 0.5 + Math.abs(tz) * bz * 0.5;
+        // Thin round posts/poles register as square boxes; trim slightly so decals don't stick past curved rim
+        if (bx < 0.7 && bz < 0.7 && Math.abs(bx - bz) < 0.15) halfU *= 0.86;
+        const cu = cx * tx + cz * tz;
+        uMin = Math.max(uMin, cu - halfU);
+        uMax = Math.min(uMax, cu + halfU);
+        if (bestC.y0 != null) yMin = Math.max(yMin, bestC.y0);
+        if (bestC.y1 != null) yMax = Math.min(yMax, bestC.y1);
+        haveBounds = true;
+      }
+    }
+    // 3) Trim away from open/broken window holes (cityShotHole)
+    if (CBZ.cityShotHole) {
+      const sh = function (du, dy) { return CBZ.cityShotHole(hp.x + tx * du, hp.y + dy, hp.z + tz * du, nx, nz); };
+      if (sh(r, 0)) {
+        let lo = 0, hi = r;
+        for (let it = 0; it < 4; it++) { const mid = (lo + hi) * 0.5; if (sh(mid, 0)) hi = mid; else lo = mid; }
+        uMax = Math.min(uMax, u0 + lo); haveBounds = true;
+      }
+      if (sh(-r, 0)) {
+        let lo = 0, hi = r;
+        for (let it = 0; it < 4; it++) { const mid = (lo + hi) * 0.5; if (sh(-mid, 0)) hi = mid; else lo = mid; }
+        uMin = Math.max(uMin, u0 - lo); haveBounds = true;
+      }
+      if (sh(0, r)) {
+        let lo = 0, hi = r;
+        for (let it = 0; it < 4; it++) { const mid = (lo + hi) * 0.5; if (sh(0, mid)) hi = mid; else lo = mid; }
+        yMax = Math.min(yMax, hp.y + lo); haveBounds = true;
+      }
+      if (sh(0, -r)) {
+        let lo = 0, hi = r;
+        for (let it = 0; it < 4; it++) { const mid = (lo + hi) * 0.5; if (sh(0, -mid)) hi = mid; else lo = mid; }
+        yMin = Math.max(yMin, hp.y - lo); haveBounds = true;
+      }
+    }
+    const dL = u0 - uMin, dR = uMax - u0, dB = hp.y - yMin, dT = yMax - hp.y;
+    if (!haveBounds || (dL >= r && dR >= r && dB >= r && dT >= r)) {
+      orientHole(outQ, hn, kind);
+      return true;
+    }
+    if (Math.min(uMax, u0 + r) - Math.max(uMin, u0 - r) < s * 0.14) return false;
+    if (Math.min(yMax, hp.y + r) - Math.max(yMin, hp.y - r) < s * 0.14) return false;
+    // Align quad local X to wall tangent (tx,0,tz), local Y to world up, Z to hn
+    _hx.set(tx, 0, tz).addScaledVector(hn, -(tx * hn.x + tz * hn.z)).normalize();
+    _hy.crossVectors(hn, _hx).normalize();
+    if (_hy.y < 0) { _hy.negate(); _hx.negate(); }
+    _hBw.makeBasis(_hx, _hy, hn);
+    outQ.setFromRotationMatrix(_hBw);
+    const pad = 0.003;
+    const signX = _hx.x * tx + _hx.z * tz >= 0 ? 1 : -1;
+    const cu0 = (signX > 0 ? (uMin + pad - u0) : (u0 - (uMax - pad))) / s;
+    const cu1 = (signX > 0 ? (uMax - pad - u0) : (u0 - (uMin + pad))) / s;
+    const cv0 = (yMin + pad - hp.y) / s;
+    const cv1 = (yMax - pad - hp.y) / s;
+    outClip[0] = Math.max(-0.5, cu0); outClip[1] = Math.min(0.5, cu1);
+    outClip[2] = Math.max(-0.5, cv0); outClip[3] = Math.min(0.5, cv1);
+    return (outClip[1] - outClip[0] >= 0.12 && outClip[3] - outClip[2] >= 0.12);
+  }
+  function dropMounted(idx) {
+    const rec = mounted.splice(idx, 1)[0];
+    if (!rec) return;
+    for (let i = 0; i < rec.pieces.length; i++) {
+      const p = rec.pieces[i];
+      if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
+      if (p.mesh && p.mesh.geometry && !p.mesh.geometry._shared) p.mesh.geometry.dispose();
+    }
   }
   let routingProps = false;   // re-entry guard: prop reactions stamp holes of their own
   CBZ.bulletHole = function (pos, normal, opts) {
@@ -1139,32 +1399,39 @@
     if (_hn.lengthSq() < 1e-6) _hn.set(0, 0, 1); else _hn.normalize();
     _hp.set(pos.x, pos.y, pos.z);
     let kind = opts.surface || kindFor(opts.material, opts.object);
-    // CAR / DOOR SNAP: a parented point/normal comes off a bounding-box slab
-    // test; back out along the normal, fire a short ray back in, and stamp on
-    // the first REAL panel struck (true point + true face normal + that
-    // panel's own material). No panel on the ray = no hole: a floating disc
-    // is exactly the bug.
+    // CAR / DOOR / PROP SNAP: a parented point/normal often comes off a coarse
+    // bounding-box slab test. Fire a ray along the actual shot direction (opts.dir)
+    // or back along -normal into the REAL visible exterior meshes (skipping decals,
+    // screen-cracks, occupants, cabin interior) so every mounted hole lands on real
+    // triangles and gets projected onto them via CBZ.surfaceDecal.
+    let bestHit = null;
     if (parent !== scene) {
       if (parent.updateWorldMatrix) parent.updateWorldMatrix(true, true);
-      _ray.ray.origin.copy(_hp).addScaledVector(_hn, 1.5);
-      _ray.ray.direction.copy(_hn).negate();
-      _ray.near = 0; _ray.far = 4;
-      let best = null;
-      parent.traverse(function (o) {
-        if (!o.isMesh || !o.visible || o._bulletHole) return;
-        const its = _ray.intersectObject(o, false);
-        if (its.length && its[0].face && (!best || its[0].distance < best.distance)) best = its[0];
-      });
-      if (!best) return null;
-      _hp.copy(best.point);
-      _nm.getNormalMatrix(best.object.matrixWorld);
-      _hn.copy(best.face.normal).applyMatrix3(_nm).normalize();
+      gatherHoleMeshes(parent, !!opts.car, _hTgt);
+      if (!_hTgt.length) return null;
+      if (opts.dir && (opts.dir.x || opts.dir.y || opts.dir.z)) {
+        _hd.set(opts.dir.x, opts.dir.y, opts.dir.z);
+        if (_hd.lengthSq() > 1e-6) {
+          _hd.normalize();
+          bestHit = rayHoleMeshes(_hTgt, _hp.x - _hd.x * 1.5, _hp.y - _hd.y * 1.5, _hp.z - _hd.z * 1.5, _hd.x, _hd.y, _hd.z, 4.0);
+        }
+      }
+      if (!bestHit) {
+        bestHit = rayHoleMeshes(_hTgt, _hp.x + _hn.x * 1.5, _hp.y + _hn.y * 1.5, _hp.z + _hn.z * 1.5, -_hn.x, -_hn.y, -_hn.z, 4.0);
+      }
+      if (!bestHit || !bestHit.object || !bestHit.face) { _hTgt.length = 0; return null; }
+      _hp.copy(bestHit.point);
+      _nm.getNormalMatrix(bestHit.object.matrixWorld);
+      _hn.copy(bestHit.face.normal).applyMatrix3(_nm).normalize();
       if (_hn.lengthSq() < 1e-6) _hn.set(0, 1, 0);
+      // Ensure normal faces back toward incoming ray
+      if (_hn.dot(_ray.ray.direction) > 0) _hn.negate();
       if (!opts.surface) {
-        let pm = best.object.material;
-        if (Array.isArray(pm)) pm = pm[(best.face && best.face.materialIndex) || 0] || pm[0];
-        const k = kindFor(pm, best.object);
+        let pm = bestHit.object.material;
+        if (Array.isArray(pm)) pm = pm[(bestHit.face && bestHit.face.materialIndex) || 0] || pm[0];
+        const k = kindFor(pm, bestHit.object);
         if (k) kind = k;
+        if (isGlassObj(bestHit.object)) kind = "glass";
       }
       // painted bodywork: the classifier's grey-default is sheet steel here
       if (opts.car && (kind == null || kind === "concrete" || kind === "metal" || kind === "brick" || kind === "wood")) kind = "carpaint";
@@ -1173,22 +1440,24 @@
     // street-level hit with a wall-style normal → the pock lies FLAT on the
     // asphalt; mounted bodywork is exempt (a rocker-panel hole is vertical).
     if (pos.y < 0.2 && Math.abs(_hn.y) < 0.5 && parent === scene) _hn.set(0, 1, 0);
-    const s = boreMm(opts) * 0.001 * SPREAD[kind] * (0.85 + rng() * 0.3);
+    let s = boreMm(opts) * 0.001 * SPREAD[kind] * (0.85 + rng() * 0.3);
+    if (kind === "glass") s = Math.min(0.32, s);
     // FLUSH: a hair along the TRUE normal (never a visible gap edge-on) and
-    // polygonOffset wins the depth test. Mounted panels lead the transform by
-    // a frame, so they keep a slightly larger floor.
-    const off = Math.max(parent !== scene ? 0.004 : 0.002, Math.min(0.006, s * 0.03));
-    _hp.addScaledVector(_hn, off);
+    // polygonOffset wins the depth test.
+    const off = Math.max(parent !== scene ? 0.003 : 0.002, Math.min(0.006, s * 0.03));
     const seq = ++holeSeq;
     if (parent === scene) {
-      orientHole(_hq, _hn, kind);
+      if (Math.abs(_hn.y) >= 0.65) {
+        const gy = holeGroundY(_hp.x, _hp.z, _hp.y + 0.35);
+        if (Math.abs(gy - _hp.y) < 0.25) _hp.y = gy;
+      }
+      if (!clipWorldHole(_hp, _hn, s, kind, opts, _hq, _hClip)) return null;
+      _hp.addScaledVector(_hn, off);
       _hm.compose(_hp, _hq, _hs.set(s, s, 1));
       const cap = Math.min(HOLE_MAX, holeCap());
       let slot;
       if (instFill < cap) { slot = instFill++; }
       else {
-        // full: recycle the hole furthest from the lens (a tier drop shrinks
-        // the cap: the instances past it simply stop drawing)
         if (instFill > cap) instFill = cap;
         slot = farthestOf(instFill, slotAt);
       }
@@ -1196,86 +1465,230 @@
       if (holeInst.parent !== scene) scene.add(holeInst);   // a world rebuild swept the scene
       holeInst.setMatrixAt(slot, _hm);
       tileOff(kind, aTileI.array, slot * 2);
+      const c4 = slot * 4;
+      aClipI.array[c4] = _hClip[0]; aClipI.array[c4 + 1] = _hClip[1];
+      aClipI.array[c4 + 2] = _hClip[2]; aClipI.array[c4 + 3] = _hClip[3];
       holeInst.count = instFill;
       holeInst.instanceMatrix.needsUpdate = true;
       aTileI.needsUpdate = true;
+      aClipI.needsUpdate = true;
       return holeInst;
     }
-    // ---- mounted: a real mesh on the moving body ----
-    let m = null;
-    let count = 0, oldest = null;
-    for (let i = 0; i < mounted.length; i++) {
-      const h = mounted[i];
-      if (!h.visible) { if (!m) m = h; continue; }
-      if (h.parent !== parent) {
-        // a hole on a car that has left the world (scrapped, despawned) is
-        // nobody's hole any more: the first free slot
-        if (!m && !inScene(h)) { m = h; }
-        continue;
+    // ---- mounted: project directly onto the struck mesh triangles (and any shut
+    // door/trunk leaves on a car) so the hole curves with fenders/windscreens/hydrants,
+    // clips cleanly at window frames/edges, rides opening doors, and refits on dents.
+    let count = 0, oldestIdx = -1;
+    for (let i = mounted.length - 1; i >= 0; i--) {
+      const r = mounted[i];
+      if (!inScene(r.root)) { dropMounted(i); continue; }
+      if (r.root === parent) {
+        count++;
+        if (oldestIdx < 0 || r.seq < mounted[oldestIdx].seq) oldestIdx = i;
       }
-      count++;
-      if (!oldest || h._holeSeq < oldest._holeSeq) oldest = h;
     }
-    if (count >= holePerCar()) m = oldest;          // one riddled sedan must not eat the pool
-    if (!m) {
-      if (mounted.length < mountCap()) {
-        m = new THREE.Mesh(tileGeos[kind], holeMat);
-        m.renderOrder = 4;
-        m.receiveShadow = true;
-        m._bulletHole = true;
-        mounted.push(m);
-      } else m = mounted[farthestOf(mounted.length, mountAt)];
+    if (count >= holePerCar() && oldestIdx >= 0) dropMounted(oldestIdx);
+    else if (mounted.length >= mountCap()) dropMounted(farthestOf(mounted.length, mountAt));
+
+    const SD = CBZ.surfaceDecal;
+    const pieces = [];
+    if (SD && bestHit && bestHit.object) {
+      const hitGlass = isGlassObj(bestHit.object) || kind === "glass";
+      const vIn = hitGlass ? 0.055 : 0.07;
+      const vOut = hitGlass ? 0.045 : 0.06;
+      const depth = vIn + vOut;
+      orientHole(_hq, _hn, kind);
+      _hx.set(1, 0, 0).applyQuaternion(_hq).normalize();
+      _hy.set(0, 1, 0).applyQuaternion(_hq).normalize();
+      _hPt.copy(_hp).addScaledVector(_hn, (vOut - vIn) * 0.5);
+      _hBw.makeBasis(
+        _hx.clone().multiplyScalar(s),
+        _hy.clone().multiplyScalar(s),
+        _hn.clone().multiplyScalar(depth)
+      );
+      _hBw.setPosition(_hPt);
+      _hBwi.copy(_hBw).invert();
+      const bR = 0.5 * Math.sqrt(2 * s * s + depth * depth);
+
+      // Candidate hosts: matching glass/opaque meshes of parent + shut car door/lid leaves
+      _hTgtW.length = 0;
+      const hosts = [], hostW = [];
+      for (let i = 0; i < _hTgt.length; i++) {
+        const o = _hTgt[i];
+        if (o !== bestHit.object && isGlassObj(o) !== hitGlass) continue;
+        hosts.push(o);
+        hostW.push(o.matrixWorld);
+      }
+      if (opts.car) {
+        const vis = (parent.userData && parent.userData.carVisual) || parent;
+        const rig = vis._cbzDoorRig || parent._cbzDoorRig;
+        if (rig && !rig.split) {
+          const leaves = rig.lid ? (rig.doors || []).concat([rig.lid]) : (rig.doors || []);
+          for (let di = 0; di < leaves.length; di++) {
+            const g = leaves[di];
+            if (!g || g.parent) continue;
+            g.updateMatrix();
+            for (let k = 0; k < g.children.length; k++) {
+              const m = g.children[k];
+              if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) continue;
+              if (!m.material || Array.isArray(m.material) || m.material.polygonOffset) continue;
+              if (isGlassObj(m) !== hitGlass) continue;
+              m.updateMatrix();
+              hosts.push(m);
+              hostW.push(new THREE.Matrix4().multiplyMatrices(vis.matrixWorld, g.matrix).multiply(m.matrix));
+            }
+          }
+        }
+      }
+      const tilePair = [0, 0];
+      tileOff(kind, tilePair, 0);
+      for (let i = 0; i < hosts.length; i++) {
+        const host = hosts[i], W = hostW[i], geo = host.geometry;
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        if (geo.boundingSphere) {
+          _hBs.copy(geo.boundingSphere).applyMatrix4(W);
+          if (_hBs.center.distanceTo(_hPt) > _hBs.radius + bR) continue;
+        }
+        _hToBox.multiplyMatrices(_hBwi, W);
+        const proj = SD.project(geo, _hToBox.elements, { minFacing: 0.22, maxTris: 200 });
+        if (!proj) continue;
+        const pOff = 0.0028 / Math.max(1e-4, W.getMaxScaleOnAxis());
+        const posArr = new Float32Array(proj.n * 3), nrmArr = new Float32Array(proj.n * 3);
+        if (!SD.refit(proj, geo, pOff, posArr, nrmArr)) continue;
+        const uvArr = new Float32Array(proj.n * 2);
+        for (let v = 0; v < proj.n; v++) {
+          uvArr[v * 2] = proj.uv[v * 2] * 0.25 + tilePair[0];
+          uvArr[v * 2 + 1] = proj.uv[v * 2 + 1] * 0.5 + tilePair[1];
+        }
+        const pGeo = new THREE.BufferGeometry();
+        pGeo.setAttribute("position", new THREE.BufferAttribute(posArr, 3));
+        pGeo.setAttribute("normal", new THREE.BufferAttribute(nrmArr, 3));
+        pGeo.setAttribute("uv", new THREE.BufferAttribute(uvArr, 2));
+        pGeo.computeBoundingSphere();
+        const pm = new THREE.Mesh(pGeo, holeMatMounted);
+        pm.matrixAutoUpdate = false;
+        pm.raycast = _holeNoop;
+        pm.castShadow = false;
+        pm.receiveShadow = !hitGlass;
+        pm.renderOrder = Math.max(4, (host.renderOrder | 0) + 1);
+        pm._bulletHole = true;
+        pm.userData.noMerge = true;
+        pm.userData.goreDecal = true;
+        pm.userData.decal = true;
+        pm.userData.noHit = true;
+        host.add(pm);
+        pieces.push({
+          mesh: pm, host: host, d: proj, pos: posArr, nrm: nrmArr, off: pOff,
+          srcGeo: geo, ver: geo.attributes.position.version,
+        });
+      }
     }
-    m.geometry = tileGeos[kind];
-    m._holeSeq = seq;
-    if (m.parent !== parent) parent.add(m);
-    m.visible = true;
-    parent.worldToLocal(_hp);
-    parent.getWorldQuaternion(_hq);
-    _hn.applyQuaternion(_hq.invert()).normalize();
-    orientHole(m.quaternion, _hn, kind);
-    m.position.copy(_hp);
-    m.scale.set(s, s, 1);
-    return m;
+    _hTgt.length = 0;
+    if (!pieces.length) {
+      // Fallback only when CBZ.surfaceDecal is unavailable (e.g. minimal headless test)
+      if (SD) return null;
+      const host = (bestHit && bestHit.object) || parent;
+      const pm = new THREE.Mesh(tileGeos[kind], holeMatMounted);
+      pm.renderOrder = 4;
+      pm.receiveShadow = true;
+      pm._bulletHole = true;
+      pm.raycast = _holeNoop;
+      pm.userData.goreDecal = true;
+      pm.userData.decal = true;
+      pm.userData.noHit = true;
+      _hp.addScaledVector(_hn, off);
+      host.add(pm);
+      host.worldToLocal(_hp);
+      host.getWorldQuaternion(_hq);
+      _hn.applyQuaternion(_hq.invert()).normalize();
+      orientHole(pm.quaternion, _hn, kind);
+      pm.position.copy(_hp);
+      pm.scale.set(s, s, 1);
+      pieces.push({ mesh: pm, host: host, d: null });
+    }
+    mounted.push({ root: parent, seq: seq, kind: kind, pieces: pieces, wx: _hp.x, wy: _hp.y, wz: _hp.z });
+    return pieces[0].mesh;
   };
   function inScene(o) { while (o) { if (o === scene) return true; o = o.parent; } return false; }
-  const _mw = new THREE.Vector3();
   function mountAt(i, out) {
-    const h = mounted[i];
-    if (!h.visible || !inScene(h)) return false;
-    h.getWorldPosition(_mw);
-    out[0] = _mw.x; out[1] = _mw.y; out[2] = _mw.z;
+    const r = mounted[i];
+    if (!r || !inScene(r.root)) return false;
+    const p = r.root.position;
+    out[0] = p ? p.x : r.wx; out[1] = p ? p.y : r.wy; out[2] = p ? p.z : r.wz;
     return true;
   }
+  // Remove any world bullet holes inside an axis-aligned box (used when a wall
+  // is breached by carveHole or a window pane shatters so holes never float in air)
+  CBZ.bulletHolesClearInBox = function (minX, maxX, minY, maxY, minZ, maxZ) {
+    if (!holeInst || instFill <= 0) return 0;
+    let cleared = 0;
+    for (let i = 0; i < instFill; i++) {
+      const y = slotPos[i * 3 + 1];
+      if (y < -9000) continue;
+      const x = slotPos[i * 3], z = slotPos[i * 3 + 2];
+      if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
+        holeInst.setMatrixAt(i, HOLE_ZERO_M);
+        slotPos[i * 3 + 1] = -9999;
+        cleared++;
+      }
+    }
+    if (cleared) holeInst.instanceMatrix.needsUpdate = true;
+    return cleared;
+  };
   // wipe every pock (new run / world rebuild) — pools survive, marks don't
   CBZ.bulletHolesReset = function () {
     instFill = 0;
     if (holeInst) holeInst.count = 0;
-    for (let i = 0; i < mounted.length; i++) {
-      mounted[i].visible = false;
-      if (mounted[i].parent !== scene) scene.add(mounted[i]);  // un-mount from dead cars
-    }
+    for (let i = mounted.length - 1; i >= 0; i--) dropMounted(i);
   };
   // for the tools: how many marks of each surface are live
   CBZ.bulletHoleAudit = function () {
     const by = {};
+    let worldLive = 0;
     if (aTileI) {
       for (let i = 0; i < instFill; i++) {
+        if (slotPos[i * 3 + 1] < -9000) continue;
+        worldLive++;
         const u = aTileI.array[i * 2], v = aTileI.array[i * 2 + 1];
         const t = Math.round(u * AT_COLS) + (AT_ROWS - 1 - Math.round(v * AT_ROWS)) * AT_COLS;
         const k = Object.keys(TILE)[t] || "?";
         by[k] = (by[k] || 0) + 1;
       }
     }
-    let mountedLive = 0;
-    for (let i = 0; i < mounted.length; i++) if (mounted[i].visible) mountedLive++;
-    return { world: instFill, mounted: mountedLive, bySurface: by, drawCalls: (instFill ? 1 : 0) + mountedLive };
+    let mountedLive = 0, mountedPieces = 0;
+    for (let i = 0; i < mounted.length; i++) {
+      if (!inScene(mounted[i].root)) continue;
+      mountedLive++;
+      mountedPieces += mounted[i].pieces.length;
+      const k = mounted[i].kind || "?";
+      by[k] = (by[k] || 0) + 1;
+    }
+    return { world: worldLive, mounted: mountedLive, bySurface: by, drawCalls: (worldLive ? 1 : 0) + mountedPieces };
   };
 
   // one always-updater fades + recycles every transient (runs in all modes,
   // like the rig/facial layers, so brief bursts never freeze mid-fade).
   CBZ.onAlways(54, function (dt) {
     stepRounds(dt);
+    // Keep projected mounted bullet holes glued to dented car panels and drop dead roots
+    if (mounted.length && CBZ.surfaceDecal) {
+      for (let i = mounted.length - 1; i >= 0; i--) {
+        const r = mounted[i];
+        if (!inScene(r.root)) { dropMounted(i); continue; }
+        for (let k = 0; k < r.pieces.length; k++) {
+          const p = r.pieces[k];
+          if (!p.d || !p.host) continue;
+          const g = p.host.geometry, pa = g && g.attributes && g.attributes.position;
+          if (pa && (g !== p.srcGeo || pa.version !== p.ver)) {
+            p.srcGeo = g; p.ver = pa.version;
+            if (CBZ.surfaceDecal.refit(p.d, g, p.off, p.pos, p.nrm)) {
+              p.mesh.geometry.attributes.position.needsUpdate = true;
+              p.mesh.geometry.attributes.normal.needsUpdate = true;
+              p.mesh.geometry.computeBoundingSphere();
+            }
+          }
+        }
+      }
+    }
     for (let i = liveFlashes.length - 1; i >= 0; i--) {
       const f = liveFlashes[i];
       f.life -= dt;

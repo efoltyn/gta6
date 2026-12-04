@@ -48,12 +48,65 @@
   let _puddleGeo = null, _scorchGeo = null, _chunkGeo = null, _sphereGeo = null, _ringGeo = null;
   let _oilMat = null, _streamMat = null, _scorchMat = null, _charMetalMat = null, _fieryChunkMat = null;
 
-  function floorY(x, z) {
-    if (CBZ.floorAt) {
-      const y = CBZ.floorAt(x, z, 30);
-      if (isFinite(y)) return y;
+  function floorY(x, z, refY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let g = NaN;
+    if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
+    if (!isFinite(g) && CBZ.floorAt) {
+      const y = +CBZ.floorAt(x, z, 30);
+      if (isFinite(y)) g = y;
     }
-    return 0;
+    if (!isFinite(g)) g = 0;
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > g + 0.004) return s + 0.012;
+    }
+    return g;
+  }
+  function isOpenWaterAt(x, z, y) {
+    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(x, z)) return false;
+    if (CBZ.groundAt) {
+      try { const s = +CBZ.groundAt(x, z, (y != null ? y : 0) + 0.35); if (isFinite(s) && s > 0.25) return false; } catch (e) {}
+    }
+    return true;
+  }
+  function clampRadiusToSurface(x, z, gy, r) {
+    let maxR = r;
+    for (let i = 0; i < 8; i++) {
+      const a = i * (Math.PI / 4), dx = Math.cos(a), dz = Math.sin(a);
+      const bad = function (d) {
+        const px = x + dx * d, pz = z + dz * d;
+        if (isOpenWaterAt(px, pz, gy)) return true;
+        const py = floorY(px, pz, gy + 0.35);
+        return (gy - py) > 0.16;
+      };
+      if (bad(maxR)) {
+        let lo = 0, hi = maxR;
+        for (let it = 0; it < 5; it++) {
+          const mid = (lo + hi) * 0.5;
+          if (bad(mid)) hi = mid; else lo = mid;
+        }
+        if (lo < maxR) maxR = lo;
+      }
+    }
+    return maxR;
+  }
+  const _fhUP = new THREE.Vector3(0, 1, 0), _fhN = new THREE.Vector3(), _fhQ = new THREE.Quaternion(), _fhQ2 = new THREE.Quaternion();
+  const _fhNoop = function () {};
+  function alignToSlope(mesh, x, z, r, yaw) {
+    const f = CBZ.floorAt;
+    if (f) {
+      const h = Math.max(0.45, r * 0.5);
+      const sx = (+f(x + h, z) - +f(x - h, z)) / (2 * h);
+      const sz = (+f(x, z + h) - +f(x, z - h)) / (2 * h);
+      if (isFinite(sx) && isFinite(sz) && Math.abs(sx) <= 0.45 && Math.abs(sz) <= 0.45) {
+        _fhN.set(-sx, 1, -sz).normalize();
+      } else _fhN.set(0, 1, 0);
+    } else _fhN.set(0, 1, 0);
+    _fhQ.setFromUnitVectors(_fhUP, _fhN);
+    _fhQ2.setFromAxisAngle(_fhUP, yaw);
+    mesh.quaternion.copy(_fhQ).multiply(_fhQ2);
   }
 
   function makeOilTex() {
@@ -238,13 +291,19 @@
     opts = opts || {};
     const parent = fxParent();
     if (!parent) return null;
+    const gy = floorY(x, z, opts.y != null ? opts.y + 0.35 : undefined);
+    if (isOpenWaterAt(x, z, gy)) return null;
+    const rawTarget = opts.radius != null ? opts.radius : (1.55 + Math.random() * 0.85);
+    const targetR = clampRadiusToSurface(x, z, gy, rawTarget);
+    if (targetR < 0.22) return null;
     ensureShared();
     // Avoid stacking duplicate puddles right on top of each other
     for (let i = 0; i < puddles.length; i++) {
       const p = puddles[i];
       const d = Math.hypot(p.x - x, p.z - z);
       if (d < 0.75) {
-        p.targetR = Math.min(3.2, Math.max(p.targetR, (opts.radius || 1.9) + 0.35));
+        const grown = Math.min(3.2, Math.max(p.targetR, (opts.radius || 1.9) + 0.35));
+        p.targetR = Math.max(p.r, clampRadiusToSurface(p.x, p.z, p.y - 0.018, grown));
         p.burnLife = Math.max(p.burnLife, 22);
         return p;
       }
@@ -253,18 +312,20 @@
       const old = puddles.shift();
       if (old && old.mesh && old.mesh.parent) old.mesh.parent.remove(old.mesh);
     }
-    const gy = floorY(x, z);
     const mesh = new THREE.Mesh(_puddleGeo, _oilMat);
-    const r0 = opts.startR != null ? opts.startR : 0.45;
-    const targetR = opts.radius != null ? opts.radius : (1.55 + Math.random() * 0.85);
-    mesh.position.set(x, gy + 0.028 + (puddles.length % 5) * 0.002, z);
-    mesh.rotation.y = Math.random() * Math.PI * 2;
+    const r0 = Math.min(targetR, opts.startR != null ? opts.startR : 0.45);
+    mesh.position.set(x, gy + 0.018 + (puddles.length % 5) * 0.0015, z);
+    alignToSlope(mesh, x, z, targetR, Math.random() * Math.PI * 2);
     mesh.scale.set(r0, 1, r0);
     mesh.renderOrder = 2;
+    mesh.raycast = _fhNoop;
     mesh.userData.fuelPuddle = true;
+    mesh.userData.decal = true;
+    mesh.userData.noHit = true;
+    mesh.userData.goreDecal = true;
     parent.add(mesh);
     const rec = {
-      mesh: mesh, x: x, y: gy + 0.028, z: z,
+      mesh: mesh, x: x, y: gy + 0.018, z: z,
       r: r0, targetR: targetR,
       lit: false, fireT: 0, burnLife: 24,
       nextSpreadT: 0, nextFlameT: 0,
@@ -322,14 +383,21 @@
   function addScorchDecal(x, z, radius) {
     const parent = fxParent();
     if (!parent) return;
+    const gy = floorY(x, z, undefined);
+    if (isOpenWaterAt(x, z, gy)) return;
+    const r = clampRadiusToSurface(x, z, gy, radius);
+    if (r < 0.22) return;
     ensureShared();
-    const gy = floorY(x, z);
     const m = new THREE.Mesh(_scorchGeo, _scorchMat);
-    m.position.set(x, gy + 0.036, z);
-    m.rotation.y = Math.random() * Math.PI * 2;
-    m.scale.set(radius, 1, radius);
+    m.position.set(x, gy + 0.020, z);
+    alignToSlope(m, x, z, r, Math.random() * Math.PI * 2);
+    m.scale.set(r, 1, r);
     m.renderOrder = 2;
+    m.raycast = _fhNoop;
     m.userData.fuelFx = true;
+    m.userData.decal = true;
+    m.userData.noHit = true;
+    m.userData.goreDecal = true;
     parent.add(m);
   }
 

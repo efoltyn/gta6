@@ -85,6 +85,9 @@
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -4,
     vertexShader: [
       "attribute float aAlpha;",
       "varying float vAlpha;",
@@ -179,27 +182,57 @@
     resetTrack(t);
   }
 
+  function skidGroundY(x, z, refY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let g = NaN;
+    if (A && A.groundDecalY) g = +A.groundDecalY(x, z);
+    if (!isFinite(g) && CBZ.floorAt) g = +CBZ.floorAt(x, z);
+    if (!isFinite(g)) g = 0.05;
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > g + 0.004) return s + 0.010;
+    }
+    return g;
+  }
+  function skidOnWater(x, z, gy) {
+    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(x, z)) return false;
+    return gy <= 0.25;
+  }
+
   // lay one self-contained rubber quad segment from (t.lastX,t.lastZ) to (x,z)
   // into the next ring slot. Independent of neighbouring slots — safe to
   // overwrite any slot at any time, so a wraparound never stitches a seam.
   function writeSegment(t, x, z) {
     const dx = x - t.lastX, dz = z - t.lastZ, len = Math.hypot(dx, dz);
     if (len < 0.02) { t.lastX = x; t.lastZ = z; return; } // degenerate step, just re-anchor
+    const car = t.owner && t.owner.car;
+    const carY = (car && car.pos && car.pos.y != null) ? car.pos.y : 0;
+    const refY = carY + 0.55;
+    const x0 = t.lastX, z0 = t.lastZ;
+    const g0 = skidGroundY(x0, z0, refY);
+    const g1 = skidGroundY(x, z, refY);
+    // Never lay rubber on open water, while airborne, or across vertical cliff/ramp drops
+    if (skidOnWater(x0, z0, g0) || skidOnWater(x, z, g1) ||
+        (car && car.pos && car.pos.y != null && (car.pos.y - g1) > 0.40) ||
+        Math.abs(g1 - g0) > 0.65) {
+      t.lastX = x; t.lastZ = z;
+      return;
+    }
     const px = (-dz / len) * WIDTH, pz = (dx / len) * WIDTH;
-    // micro Y-stagger (deterministic) so overlapping trails never z-fight, and
-    // sit a hair above vehicles.js's existing rubber-quad layer (y~0.078).
-    const y = 0.079 + rng() * 0.0015;
+    // micro Y-stagger (deterministic) so overlapping trails never z-fight
+    const lift = 0.011 + rng() * 0.002;
+    const y0 = g0 + lift, y1 = g1 + lift;
     const slot = t.ring; t.ring = (t.ring + 1) % SEGS;
     if (t.live < SEGS) t.live++;
     const o = slot * 18;
     const p = t.pos;
-    const x0 = t.lastX, z0 = t.lastZ;
-    p[o] = x0 + px; p[o + 1] = y; p[o + 2] = z0 + pz;
-    p[o + 3] = x0 - px; p[o + 4] = y; p[o + 5] = z0 - pz;
-    p[o + 6] = x - px; p[o + 7] = y; p[o + 8] = z - pz;
-    p[o + 9] = x0 + px; p[o + 10] = y; p[o + 11] = z0 + pz;
-    p[o + 12] = x - px; p[o + 13] = y; p[o + 14] = z - pz;
-    p[o + 15] = x + px; p[o + 16] = y; p[o + 17] = z + pz;
+    p[o] = x0 + px; p[o + 1] = y0; p[o + 2] = z0 + pz;
+    p[o + 3] = x0 - px; p[o + 4] = y0; p[o + 5] = z0 - pz;
+    p[o + 6] = x - px; p[o + 7] = y1; p[o + 8] = z - pz;
+    p[o + 9] = x0 + px; p[o + 10] = y0; p[o + 11] = z0 + pz;
+    p[o + 12] = x - px; p[o + 13] = y1; p[o + 14] = z - pz;
+    p[o + 15] = x + px; p[o + 16] = y1; p[o + 17] = z + pz;
     t.ages[slot] = 0;
     t.lastX = x; t.lastZ = z;
     t.posAttr.needsUpdate = true;

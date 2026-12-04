@@ -4114,6 +4114,57 @@
   // a mark's seat height: flush on a flat floor (polygonOffset does the rest);
   // on terrain a flat quad spans a curved hill, so it keeps the old clearance.
   function landLift(s) { return s && s.grade >= FLATISH ? 0.05 : 0.015; }
+  // CLIP GROUND BLOOD AT LEDGES, CURBS, ROOFS, STEPS & PIERS.
+  // A ground pool, drop or smear near a rooftop edge, raised platform, step,
+  // sidewalk curb or pier would otherwise overhang empty air. Probe the 4
+  // cardinal extents against expected slope height: on flat/continuous terrain
+  // nothing drops and aCell.w stays 0; when any edge drops > 8 cm (or hits
+  // open water), binary-search the exact ledge and clip via LD_FS (aCell.w = 2).
+  function clipGroundSlot(slot, cx, cz, cy, radX, radZ, s) {
+    if (!ldCell || !ldClipA || slot < 0) return;
+    const rx = Math.max(0.06, Math.abs(radX)), rz = Math.max(0.06, Math.abs(radZ));
+    if (rx < 0.08 && rz < 0.08) return;
+    const flat = !s || s.grade < FLATISH;
+    const gx = flat ? 0 : s.gx;
+    const gz = flat ? 0 : s.gz;
+    const tol = flat ? 0.045 : 0.085;
+    const bad = (px, pz) => {
+      const exp = cy + gx * (px - cx) + gz * (pz - cz);
+      const h = decalFloorAt(px, pz, exp + 0.14, true);
+      if (!isFinite(h)) return true;
+      if (flat ? Math.abs(exp - h) > tol : (exp - h) > tol) return true;
+      if (seaFloorDepth(px, pz) > 0) return true;
+      return false;
+    };
+    const scanAxis = (dx, dz, span) => {
+      let lo = 0, hi = span, found = false;
+      const step = 0.25;
+      for (let d = Math.min(0.2, span); d < span - 1e-4; d += step) {
+        if (bad(cx + dx * d, cz + dz * d)) { hi = d; lo = Math.max(0, d - step); found = true; break; }
+      }
+      if (!found && bad(cx + dx * span, cz + dz * span)) {
+        hi = span; lo = Math.max(0, span - step); found = true;
+      }
+      if (!found) return null;
+      for (let k = 0; k < 5; k++) {
+        const mid = (lo + hi) * 0.5;
+        if (bad(cx + dx * mid, cz + dz * mid)) hi = mid; else lo = mid;
+      }
+      return Math.max(0.015, lo - 0.008);
+    };
+    const nx = scanAxis(-1, 0, rx), px = scanAxis(1, 0, rx);
+    const nz = scanAxis(0, -1, rz), pz = scanAxis(0, 1, rz);
+    if (nx == null && px == null && nz == null && pz == null) {
+      if (ldCell.array[slot * 4 + 3] !== 0) {
+        ldCell.array[slot * 4 + 3] = 0; ldCell.needsUpdate = true;
+        ldClip(slot, -1e4, 1e4, -1e4, 1e4);
+      }
+      return;
+    }
+    ldCell.array[slot * 4 + 3] = 2;
+    ldCell.needsUpdate = true;
+    ldClip(slot, nx != null ? -nx : -1e4, px != null ? px : 1e4, nz != null ? -nz : -1e4, pz != null ? pz : 1e4);
+  }
 
   /* spawnSplat(x, z, grow, color, linger, o) — one ground mark. `grow` is its
      RADIUS in metres. o.kind picks the shape:
@@ -4167,7 +4218,7 @@
     seatDecal(m, x, z, spin, landLift(s), s);
     m.scale.set(sx, sy, 1);
     ldWrite(c.slot, m, cell, 0, growT, dryT, grow0, thick, thrEnd, 1, 0);
-    if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(c.slot, x, z, Math.max(Math.abs(sx), Math.abs(sy)) * 0.5);
+    clipGroundSlot(c.slot, x, z, m.position.y - landLift(s), Math.max(Math.abs(sx), Math.abs(sy)) * 0.5, Math.max(Math.abs(sx), Math.abs(sy)) * 0.5, s);
     const rec = {
       m, slot: c.slot, land: kind, t: 0, grow: g, max: g, hold, fade, rim, spin,
       // snow that falls FROM NOW buries it; a big pool takes more of it than a
@@ -4273,7 +4324,8 @@
     m.updateMatrix();
     if (ldMesh && rec.slot >= 0) {
       ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
-      if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(rec.slot, cx, cz, R * 1.75 * k);
+      const rad = R * 1.725 * k;
+      clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s);
     }
     rec.grow = rec.max = R;
     e.r = R; e.cx = cx; e.cz = cz; e.k = k;
@@ -4307,7 +4359,8 @@
     m.updateMatrix();
     if (ldMesh && rec.slot >= 0) {
       ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
-      if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(rec.slot, cx, cz, Math.max(along, ro) * 1.75);
+      const rad = Math.max(along, ro) * 1.725;
+      clipGroundSlot(rec.slot, cx, cz, m.position.y - landLift(s), rad, rad, s);
     }
     rec.grow = rec.max = R;
     e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz;
@@ -4605,6 +4658,9 @@
     seatDecal(c.m, cx, cz, Math.atan2(-dx, -dz), landLift(s), s);   // local +y axis → world (dx,dz)
     c.m.scale.set(w / 0.85, len / 1.92, 1);
     ldWrite(c.slot, c.m, CELL_SMEAR, 0, 0.45, 30, 0, 0.85, 0.06, 1, 0);
+    const sRadX = (Math.abs(dx) * len + Math.abs(dz) * w) * 0.52;
+    const sRadZ = (Math.abs(dz) * len + Math.abs(dx) * w) * 0.52;
+    clipGroundSlot(c.slot, cx, cz, c.m.position.y - landLift(s), sRadX, sRadZ, s);
     const near = dist2Cam(x0, z0) < 24 * 24;
     const rec = {
       m: c.m, slot: c.slot, land: "smear", streak: true, x0, z0, dx, dz, t: 0, grow: len, max: len,
@@ -4801,12 +4857,54 @@
         const al = nx * bx + nz * bz;
         if (al > 0.97) { _wf.a0 = tc - span / 2; _wf.a1 = tc + span / 2; }
         else if (al < -0.97) { _wf.a0 = -tc - span / 2; _wf.a1 = -tc + span / 2; }
-        else { _wf.a0 = -1e4; _wf.a1 = 1e4; }
+        else {
+          // ROUND POST / CURVED PROP / ANGLED FACE: clip to the solid's real
+          // projected width along the hit's horizontal tangent (-nz, nx) so
+          // blood on a lamp pole, hydrant or bollard never sticks out into air.
+          const utx = -nz, utz = nx;
+          let halfW, uMid;
+          if (ori) {
+            const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
+            halfW = c.hw * Math.abs(utx * co - utz * si) + c.hd * Math.abs(utx * si + utz * co);
+            uMid = utx * c.cx + utz * c.cz;
+          } else {
+            const hx0 = (c.maxX - c.minX) * 0.5, hz0 = (c.maxZ - c.minZ) * 0.5;
+            const cx0 = (c.minX + c.maxX) * 0.5, cz0 = (c.minZ + c.maxZ) * 0.5;
+            uMid = utx * cx0 + utz * cz0;
+            // A near-square thin post (pole, hydrant, bollard, tree trunk) is
+            // circular in cross-section: use the inscribed radius so nothing
+            // protrudes past the curved silhouette.
+            const round = Math.min(hx0, hz0) < 0.7 && Math.max(hx0, hz0) < Math.min(hx0, hz0) * 1.45;
+            halfW = round ? Math.min(hx0, hz0) * 0.88 : (hx0 * Math.abs(utx) + hz0 * Math.abs(utz)) * 0.95;
+          }
+          _wf.a0 = uMid - halfW; _wf.a1 = uMid + halfW;
+        }
         _wf.b0 = Math.max(-1e4, y0); _wf.b1 = Math.min(1e4, y1);
       } else {
         _wf.nx = 0; _wf.ny = kind === 1 ? 1 : -1; _wf.nz = 0;
-        if (ori) { _wf.a0 = -1e4; _wf.a1 = 1e4; _wf.b0 = -1e4; _wf.b1 = 1e4; }
-        else { _wf.a0 = c.minX; _wf.a1 = c.maxX; _wf.b0 = c.minZ; _wf.b1 = c.maxZ; }
+        if (ori) {
+          // Clip top/underside marks on an oriented box (angled table/crate/roof)
+          // to the exact world-X and world-Z chords through (hx, hz) inside the OBB.
+          const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
+          const dx0 = hx - c.cx, dz0 = hz - c.cz;
+          const lx = dx0 * co - dz0 * si, lz = dx0 * si + dz0 * co;
+          const chord = (vx, vz) => {
+            let lo = -1e4, hi = 1e4;
+            const slab = (p0, v, h) => {
+              if (Math.abs(v) < 1e-6) { if (Math.abs(p0) > h) { lo = 1; hi = -1; } return; }
+              let a = (-h - p0) / v, b = (h - p0) / v;
+              if (a > b) { const w = a; a = b; b = w; }
+              if (a > lo) lo = a; if (b < hi) hi = b;
+            };
+            slab(lx, vx, c.hw); slab(lz, vz, c.hd);
+            return lo <= hi ? [lo, hi] : [-0.02, 0.02];
+          };
+          const cxR = chord(co, si), czR = chord(-si, co);
+          _wf.a0 = hx + cxR[0]; _wf.a1 = hx + cxR[1];
+          _wf.b0 = hz + czR[0]; _wf.b1 = hz + czR[1];
+        } else {
+          _wf.a0 = c.minX; _wf.a1 = c.maxX; _wf.b0 = c.minZ; _wf.b1 = c.maxZ;
+        }
       }
       return _wf;
     }
@@ -5074,15 +5172,18 @@
   }
   const _vbList = [];
   // the meshes blood can land on: drawn (below the root: a proxied car's
-  // group is hidden while its instances draw it), not a body, not a decal
+  // group is hidden while its instances draw it), not a body, not a decal,
+  // never a floating crack/bullet-hole/livery overlay or interior cabin mesh.
   function vehMeshes(root, out, visOnly) {
     out.length = 0;
     (function walk(o, top) {
       if (!top && visOnly !== false && o.visible === false) return;
+      if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_room" || o.name === "cabin_screens" || o.name === "cabin_steer") return;
       const u = o.userData;
-      if (u && (u.occupant || u.goreDecal || u.charRig || u.pilot)) return;
+      if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.transient || u.roadPaint || u.charRig || u.pilot)) return;
       if (o.isMesh && !o.isSkinnedMesh && !o.isInstancedMesh && o.geometry && o.geometry.attributes &&
-          o.geometry.attributes.position && o.material && !Array.isArray(o.material) && o.material.visible !== false) out.push(o);
+          o.geometry.attributes.position && o.material && !Array.isArray(o.material) &&
+          o.material.visible !== false && !o.material.polygonOffset) out.push(o);
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) walk(ch[i], false);
     })(root, true);
@@ -5335,30 +5436,34 @@
     }
     _by.normalize();
     _bx.crossVectors(_by, _bz).normalize();
-    const depth = VD_IN + VD_OUT;
-    _vt.copy(hit.p).addScaledVector(_bz, (VD_OUT - VD_IN) * 0.5);
+    const vIn = hit.glass ? 0.07 : VD_IN;
+    const vOut = hit.glass ? 0.045 : VD_OUT;
+    const depth = vIn + vOut;
+    _vt.copy(hit.p).addScaledVector(_bz, (vOut - vIn) * 0.5);
     _bW.makeBasis(_bx.clone().multiplyScalar(sx), _by.clone().multiplyScalar(sy), _bz.clone().multiplyScalar(depth));
     _bW.setPosition(_vt);
     _bWi.copy(_bW).invert();
     const bR = 0.5 * Math.sqrt(sx * sx + sy * sy + depth * depth);
 
     // WHAT IT IS CUT OUT OF: every drawn mesh of this vehicle, plus each door
-    // leaf parked off the graph (vehicles.js bakeShutDoors), posed shut — so
-    // the blood is already on the leaf when the door swings open
+    // leaf and trunk lid parked off the graph (vehicles.js bakeShutDoors),
+    // posed shut — so the blood is already on the leaf when the door or trunk opens
     root.updateWorldMatrix(true, true);
     vehMeshes(root, _tgt, true);
     _tgtW.length = 0;
     for (let i = 0; i < _tgt.length; i++) _tgtW.push(_tgt[i].matrixWorld);
     const vis = (root.userData && root.userData.carVisual) || root;
     const rig = vis._cbzDoorRig || root._cbzDoorRig;
-    if (rig && rig.doors && !rig.split) {
-      for (let di = 0; di < rig.doors.length; di++) {
-        const g = rig.doors[di];
-        if (g.parent) continue;
+    if (rig && !rig.split) {
+      const leaves = rig.lid ? (rig.doors || []).concat([rig.lid]) : (rig.doors || []);
+      for (let di = 0; di < leaves.length; di++) {
+        const g = leaves[di];
+        if (!g || g.parent) continue;
         g.updateMatrix();
         for (let k = 0; k < g.children.length; k++) {
           const m = g.children[k];
           if (!m.isMesh || !m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) continue;
+          if (!m.material || Array.isArray(m.material) || m.material.polygonOffset) continue;
           m.updateMatrix();
           _tgt.push(m);
           _tgtW.push(new THREE.Matrix4().multiplyMatrices(vis.matrixWorld, g.matrix).multiply(m.matrix));
@@ -5375,7 +5480,7 @@
         if (_bs.center.distanceTo(_vt) > _bs.radius + bR) continue;
       }
       _toBox.multiplyMatrices(_bWi, W);
-      const d = SD.project(geo, _toBox.elements, { minFacing: 0.05, maxTris: 900 });
+      const d = SD.project(geo, _toBox.elements, { minFacing: 0.16, maxTris: 900 });
       if (!d) continue;
       const glass = vehGlass(host);
       const p = vdPiece(glass);

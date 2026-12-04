@@ -260,10 +260,20 @@
       [A.boxBot + 0.14, A.top - 0.14].forEach(function (y) {
         for (let z = bB + 0.15; z < bF - 0.1; z += 0.22) CYLX(root, plate, 0.012, 0.012, s * (hw + 0.004), y, z, "x", 6);
       });
-      // the company stripe and name
+      // the company stripe and name (curb side s=-1 sits aft of the crew door
+      // so the livery never floats across the door frame, hinges, or window)
       RBX(root, gold, s * hw, s * (hw + 0.008), 1.36, 1.50, bB + 0.06, bF - 0.06, 0.003);
-      const nm = put(root, new THREE.PlaneGeometry(2.6, 0.49), liveryMat(), s * (hw + 0.012), 2.02, bm + 0.2, 0, s * Math.PI / 2, 0);
+      const livW = s < 0 ? 2.05 : 2.6, livH = s < 0 ? 0.39 : 0.49;
+      const livZ = s < 0 ? -2.02 : (bm + 0.2);
+      const livY = s < 0 ? 2.04 : 2.02;
+      const nm = put(root, new THREE.PlaneGeometry(livW, livH), liveryMat(), s * (hw + 0.005), livY, livZ, 0, s * Math.PI / 2, 0);
       nm.geometry._shared = true;
+      nm.castShadow = false;
+      nm.receiveShadow = false;
+      nm.raycast = function () {};
+      nm.userData.decal = true;
+      nm.userData.noHit = true;
+      nm.userData.goreDecal = true;
       // gun ports: a steel boss with a dark port
       [-2.75, -0.55].forEach(function (z) {
         CYLX(root, plate, 0.075, 0.03, s * (hw + 0.012), 1.70, z, "x", 18);

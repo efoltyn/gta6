@@ -4639,7 +4639,10 @@
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(skidPosArr, 3));
       geo.computeBoundingSphere();
-      const m = new THREE.MeshBasicMaterial({ color: 0x0c0d10, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+      const m = new THREE.MeshBasicMaterial({
+        color: 0x0c0d10, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+      });
       m._shared = true;
       skidMesh = new THREE.Mesh(geo, m);
       skidMesh.frustumCulled = false;                        // verts span blocks; 1 call is cheaper than reculling
@@ -4648,21 +4651,41 @@
       CBZ.scene.add(skidMesh);
     } catch (e) { skidDead = true; }                          // stub renderer (headless) — marks just skip
   }
-  function laySkidSegment(x0, z0, x1, z1) {
+  function skidSurfaceY(x, z, refY) {
+    const A = CBZ.city && CBZ.city.arena;
+    let gy = NaN;
+    if (A && A.groundDecalY) gy = +A.groundDecalY(x, z);
+    if (!isFinite(gy) && CBZ.floorAt) gy = +CBZ.floorAt(x, z);
+    if (!isFinite(gy)) gy = 0.05;
+    if (CBZ.groundAt) {
+      let s = NaN;
+      try { s = +CBZ.groundAt(x, z, refY != null ? refY : undefined); } catch (e) { s = NaN; }
+      if (isFinite(s) && s > gy + 0.004) return s + 0.010;
+    }
+    return gy;
+  }
+  function laySkidSegment(x0, z0, x1, z1, carY) {
     ensureSkidMesh();
     if (!skidMesh) return;
     const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
     if (len < 0.05) return;
+    const refY = (carY != null ? carY : 0) + 0.55;
+    const g0 = skidSurfaceY(x0, z0, refY);
+    const g1 = skidSurfaceY(x1, z1, refY);
+    if (CBZ.cityWaterAt && ((CBZ.cityWaterAt(x0, z0) && g0 <= 0.25) || (CBZ.cityWaterAt(x1, z1) && g1 <= 0.25))) return;
+    if (carY != null && (carY - g1) > 0.40) return;          // airborne: no rubber in mid-air
+    if (Math.abs(g1 - g0) > 0.65) return;                    // step/cliff discontinuity
     const px = (-dz / len) * SKID_W * 0.5, pz = (dx / len) * SKID_W * 0.5;
-    const y = 0.078 + (skidRing % 5) * 0.0012;               // micro-stagger: crossing marks never z-fight
+    const lift = 0.010 + (skidRing % 5) * 0.0012;            // micro-stagger: crossing marks never z-fight
+    const y0 = g0 + lift, y1 = g1 + lift;
     const o = skidRing * 18; skidRing = (skidRing + 1) % SKID_MAX;
     const p = skidPosArr;
-    p[o] = x0 + px; p[o + 1] = y; p[o + 2] = z0 + pz;
-    p[o + 3] = x0 - px; p[o + 4] = y; p[o + 5] = z0 - pz;
-    p[o + 6] = x1 - px; p[o + 7] = y; p[o + 8] = z1 - pz;
-    p[o + 9] = x0 + px; p[o + 10] = y; p[o + 11] = z0 + pz;
-    p[o + 12] = x1 - px; p[o + 13] = y; p[o + 14] = z1 - pz;
-    p[o + 15] = x1 + px; p[o + 16] = y; p[o + 17] = z1 + pz;
+    p[o] = x0 + px; p[o + 1] = y0; p[o + 2] = z0 + pz;
+    p[o + 3] = x0 - px; p[o + 4] = y0; p[o + 5] = z0 - pz;
+    p[o + 6] = x1 - px; p[o + 7] = y1; p[o + 8] = z1 - pz;
+    p[o + 9] = x0 + px; p[o + 10] = y0; p[o + 11] = z0 + pz;
+    p[o + 12] = x1 - px; p[o + 13] = y1; p[o + 14] = z1 - pz;
+    p[o + 15] = x1 + px; p[o + 16] = y1; p[o + 17] = z1 + pz;
     skidMesh.geometry.attributes.position.needsUpdate = true;
   }
   // lay strips under both rear wheels while the tyres are working hard. Anchors
@@ -4683,8 +4706,9 @@
     const moved = Math.hypot(lx - S.lx, lz - S.lz);
     if (!S.on || moved > 3.5) S.on = true;                   // (re)anchor this frame, draw from the next
     else if (moved > 0.55) {
-      laySkidSegment(S.lx, S.lz, lx, lz);
-      if (!two) laySkidSegment(S.rx, S.rz, rx, rz);
+      const cy = car.pos.y;
+      laySkidSegment(S.lx, S.lz, lx, lz, cy);
+      if (!two) laySkidSegment(S.rx, S.rz, rx, rz, cy);
     } else return;                                           // not far enough yet — keep the anchor
     S.lx = lx; S.lz = lz; S.rx = rx; S.rz = rz;
   }

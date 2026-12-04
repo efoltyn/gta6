@@ -4391,7 +4391,7 @@
           CBZ.bulletImpact(hit.point, hit.normal, { kind: "spark", power: cal });
           if (hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "chip", power: cal * 0.8, color: car.color });
         }
-        if (CBZ.bulletHole && car.group) CBZ.bulletHole(hit.point, hit.normal, { size: 0.12 + cal * 0.1, parent: car.group, dist: hit.dist, car: true });
+        if (CBZ.bulletHole && car.group) CBZ.bulletHole(hit.point, hit.normal, { size: 0.12 + cal * 0.1, parent: car.group, dist: hit.dist, car: true, dir: shotDir });
         carShudder(car, cal);
         if (acc.carThud < 0) acc.carThud = hit.dist;
       } else if (hit.wall && glassPockSuppress) {
