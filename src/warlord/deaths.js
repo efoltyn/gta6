@@ -641,8 +641,10 @@
         /* cityKillPed's own amount for a gunshot is 1.0 and gore.js reads
            >= 1.3 as a headshot; we say `head` outright instead, which is the
            explicit half of the same switch. */
-        amount: 1,
-        head: f.head,
+        amount: f.boom ? 1.8 : 1,
+        head: !f.boom && f.head,
+        explosion: !!f.boom,
+        cause: f.boom ? "explosion" : (f.head ? "headshot" : "shot"),
         /* THE CLOTH IS HIS SIDE'S. gore.js tints its shredded-cloth particles
            with it; the skin default (0xc98a5e) is left alone because
            studio.cast picks a skin per variant that this file has no honest

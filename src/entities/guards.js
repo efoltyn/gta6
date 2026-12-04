@@ -144,7 +144,7 @@
     const name = warden ? "the Warden" : "Officer " + CO_NAMES[guardNo % CO_NAMES.length] + (guardNo++ >= CO_NAMES.length ? " " + Math.ceil(guardNo / CO_NAMES.length) : "");
     const id = guardNo || 0;
     const g = {
-      char: ch, group: ch.group, wedge, flashlight,
+      char: ch, group: ch.group, pos: ch.group.position, name, wedge, flashlight,
       waypoints: waypoints.map((p) => new THREE.Vector3(p[0], 0, p[1])),
       start: new THREE.Vector3(waypoints[0][0], 0, waypoints[0][1]),
       wi: 0, speed, viewDist, half, alert: 0, dead: false, ko: 0,

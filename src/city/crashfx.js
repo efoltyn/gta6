@@ -517,76 +517,22 @@
   // ---- GORY FALL/HARD-IMPACT splat — a body hitting the ground at speed ----
   // Reuses the pooled-decal + pointBurst + chunk machinery, then routes through
   // CBZ.gore for the blood burst/gibs. A dark-red blood POOL decal spreads at the
-  // impact seat (its own pool, separate from the soot scorch), a low crimson
-  // spatter sheets out, and the whole thing gets a heavy shake + bone-crunch +
-  // hitstop. Bounded: pools cap and recycle, so a spammed fall can't flood FX.
-  const splats = [];
-  let splatTex = null;
-  function makeSplatTexture() {
-    const c = document.createElement("canvas"); c.width = c.height = 128;
-    const ctx = c.getContext("2d"), r = 64, g = ctx.createRadialGradient(r, r, 0, r, r, r);
-    g.addColorStop(0.0, "rgba(96,8,8,0.95)");
-    g.addColorStop(0.4, "rgba(120,12,12,0.9)");
-    g.addColorStop(0.72, "rgba(80,6,6,0.5)");
-    g.addColorStop(1.0, "rgba(40,0,0,0.0)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
-    // ragged limbs of spatter flicked out past the pool's edge (Tarantino fan)
-    for (let i = 0; i < 26; i++) {
-      const a = rng() * 6.2832, rr = 40 + rng() * 24;
-      ctx.beginPath(); ctx.arc(r + Math.cos(a) * rr, r + Math.sin(a) * rr, 2 + rng() * 6, 0, 6.2832);
-      ctx.fillStyle = "rgba(110,6,6," + (0.3 + rng() * 0.55) + ")"; ctx.fill();
-    }
-    // a couple of darker clots near the centre so it doesn't read as a flat disc
-    ctx.globalCompositeOperation = "multiply";
-    for (let i = 0; i < 10; i++) {
-      const a = rng() * 6.2832, rr = rng() * 30;
-      ctx.beginPath(); ctx.arc(r + Math.cos(a) * rr, r + Math.sin(a) * rr, 4 + rng() * 9, 0, 6.2832);
-      ctx.fillStyle = "rgba(60,0,0,0.6)"; ctx.fill();
-    }
-    const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
-  }
-  function addBloodPool(x, z, radius, gy) {
-    if (!splatTex) splatTex = makeSplatTexture();
-    while (splats.length > 10) { const o = splats.shift(); scene.remove(o.mesh); o.mat.dispose(); }
-    const mat = new THREE.MeshBasicMaterial({ map: splatTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
-    const mesh = new THREE.Mesh(scorchGeo, mat);   // reuse the shared 1x1 plane
-    mesh.rotation.x = -Math.PI / 2; mesh.rotation.z = rng() * 6.28;
-    // ON the surface the body is lying on (a kerb, a plinth, a roof), not at
-    // street level: a fixed 0.05 put a fall's pool under the sidewalk, where
-    // only the parts reaching the road showed, metres from the body
-    mesh.position.set(x, (gy != null ? gy : 0) + 0.03, z); mesh.scale.setScalar(0.4);
-    mesh.renderOrder = 2; scene.add(mesh);
-    splats.push({ mesh, mat, t: 0, r0: 0.4, r1: radius * 2, hold: 16 + rng() * 8 });
-  }
-
-  // x,y,z = impact point; opts.player flags the player's own splat (more gore),
-  // opts.speed scales the violence. Safe to call without THREE gore loaded.
+  // Fatal impact splats route directly through unified CBZ.gore (no fake flat
+  // y=0.05 MeshBasicMaterial sticker pool).
   CBZ.cityImpactSplat = function (x, y, z, opts) {
     opts = opts || {};
-    // NO MODE GATE (see THE GUARD THAT WAS THE BUG). A body hitting concrete
-    // at speed is the same event in a yard as on a street; every layer below
-    // is this file's own pools plus CBZ.gore/sfx/shake, all shared. Today's
-    // only caller is city/death.js, so the city read is byte-identical.
     const player = !!opts.player;
     const speed = opts.speed || 18;
-    const power = Math.min(2.4, Math.max(1, speed / 16));   // visual dial, clamped
-    // FX budget rides the perf/quality slider — tier0 sheds ~65% of burst
-    // particles, Best (tier 4) is byte-identical. Sampled ONCE per burst.
-    const fxq = CBZ.qScale ? CBZ.qScale(0.35, 1) : 1;
-    /* The splash is the blood the body carried, thrown on impact: it leaves
-       at a few metres a second whatever height he fell from (the fall's
-       energy goes into the body, not into the blood), so it lands within a
-       couple of metres. It used to leave at up to 20 m/s and paint the road
-       five metres away. The POOL is what bleeds out of one body: a metre or
-       so across, not the 11 m sheet the speed dial grew it to. */
-    const gy = CBZ.groundAt ? CBZ.groundAt(x, z, y != null ? y : 1) : 0;
-    const flick = 2.2 + Math.min(speed, 30) * 0.07;
-    pointBurst(x, z, Math.max(1, Math.round((player ? 40 : 26) * power * fxq)), 0x8a0a0a, 0.17, flick, 0.5, false);
-    pointBurst(x, z, Math.max(1, Math.round(14 * power * fxq)), 0xc01818, 0.12, flick * 1.25, 0.38, false);
-    addBloodPool(x, z, (player ? 0.75 : 0.6) * Math.min(1.5, power), gy);
-    // the layered blood event (spray/mist/gibs/pool/wall) — gibs-lite, the works
-    if (CBZ.gore) { try { CBZ.gore(x, y != null ? y : 1.0, z, { dir: opts.dir || null, amount: player ? 1.7 : 1.3, player: player, explosion: false }); } catch (e) {} }
-    // bone-crunch + wet impact (layered real foley), heavy shake + hitstop
+    const power = Math.min(2.4, Math.max(1, speed / 16));
+    if (CBZ.gore) {
+      try {
+        CBZ.gore(x, y != null ? y : 0.6, z, {
+          dir: opts.dir || null, amount: player ? 1.5 : 1.25,
+          player: player, actor: opts.actor || (player && CBZ.city ? CBZ.city.playerActor : null),
+          cause: "fall", fall: true, explosion: false,
+        });
+      } catch (e) {}
+    }
     if (CBZ.sfx) CBZ.sfx("ko");
     if (CBZ.shake) CBZ.shake(Math.min(2.0, 0.9 + power * 0.4));
     if (CBZ.doHitstop) CBZ.doHitstop(Math.min(0.22, 0.1 + power * 0.05));
@@ -2742,16 +2688,6 @@
       else if (s.t < s.hold) s.mat.opacity = 0.9;                  // linger as a black mark
       else { s.mat.opacity = Math.max(0, 0.9 * (1 - (s.t - s.hold) / 3)); if (s.t - s.hold >= 3) { scene.remove(s.mesh); s.mat.dispose(); scorches.splice(i, 1); } }
     }
-    // blood pools: spread out fast on impact, hold as a dark stain, then fade
-    for (let i = splats.length - 1; i >= 0; i--) {
-      const s = splats[i]; s.t += dt;
-      const grow = Math.min(1, s.t / 0.5);                          // spread over the first half-second
-      const r = s.r0 + (s.r1 - s.r0) * (1 - Math.pow(1 - grow, 3));
-      s.mesh.scale.setScalar(r);
-      if (s.t < 0.2) s.mat.opacity = (s.t / 0.2) * 0.92;            // snap in
-      else if (s.t < s.hold) s.mat.opacity = 0.92;                 // linger
-      else { s.mat.opacity = Math.max(0, 0.92 * (1 - (s.t - s.hold) / 4)); if (s.t - s.hold >= 4) { scene.remove(s.mesh); s.mat.dispose(); splats.splice(i, 1); } }
-    }
   });
 
   // ---- FIRST-BLAST PREWARM (the owner-filmed rocket freeze, part 1) ---------
@@ -2770,7 +2706,6 @@
   // identically, so cross-client FX determinism is preserved (it only shifts
   // relative to older builds, which is fine: streams are per-version).
   scorchTex = makeScorchTexture();
-  splatTex = makeSplatTexture();
   puffTex = makePuffTexture();
   smokeTex = makeSmokeTexture();
   for (let i = 0; i < RING_CAP; i++) if (!burstPool[i]) burstPool[i] = makeBurstSlot();

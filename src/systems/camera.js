@@ -720,6 +720,7 @@
       !(CBZ.cineCam && CBZ.cineCam.active) && !(CBZ.cityCam && CBZ.cityCam.death);
     if (!on) { aqFollowLast = null; aqFollowIdle = 0; return; }
     if (aqFollowLast != null && Math.abs(cam.yaw - aqFollowLast) > 1e-6) aqFollowIdle = 0;
+    else if (CBZ.keys && (CBZ.keys.a || CBZ.keys.d)) aqFollowIdle = 0;
     else aqFollowIdle += fdt;
     if (aqFollowIdle < AQ_FOLLOW_DELAY) { aqFollowLast = cam.yaw; return; }
     // A shark sitting still has no "behind" worth swinging to: the follow

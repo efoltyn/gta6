@@ -752,8 +752,8 @@
     let n = 0;
     for (const m of live) {
       if (n >= need) break;
-      m._jumpIn = true; m._oldW = m.weapon; m.rage = CBZ.city.playerActor; m.state = "fight";
-      m.weapon = "Bat"; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(m);   // fists/bats only — a beating, not a shooting
+      m._jumpIn = true; m._oldW = m.weapon; m._oldArmed = m.armed; m._oldAmmo = m.ammo; m.rage = CBZ.city.playerActor; m.state = "fight";
+      m.weapon = "Bat"; m.armed = false; m.ammo = 0; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(m);   // fists/bats only — never fire bullets out of a Bat
       m.target.set(CBZ.player.pos.x, 0, CBZ.player.pos.z); m.pause = 0; m.path = null;
       n++;
     }
@@ -764,7 +764,7 @@
 
   function endJumpIn(success, rec) {
     if (jumpedIn) {
-      for (const m of (rec ? rec.members : [])) { if (m && m._jumpIn) { m._jumpIn = false; m.rage = null; m.state = "walk"; m.weapon = m._oldW || "Pistol"; m._oldW = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(m); } }
+      for (const m of (rec ? rec.members : [])) { if (m && m._jumpIn) { m._jumpIn = false; m.rage = null; m.state = "walk"; m.weapon = m._oldW || "Pistol"; m.armed = m._oldArmed != null ? m._oldArmed : true; m.ammo = m._oldAmmo != null ? m._oldAmmo : 17; m._oldW = null; m._oldArmed = null; m._oldAmmo = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(m); } }
     }
     jumpedIn = null;
     if (success) patchIn(rec, "jumped");

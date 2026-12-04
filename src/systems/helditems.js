@@ -52,7 +52,8 @@
   function blastLive() { return CBZ.modeHas ? CBZ.modeHas("blast") : mode() === "city"; }
   function c4Count() { try { return CBZ.cityC4Count ? CBZ.cityC4Count() | 0 : 0; } catch (e) { return 0; } }
   function planted() { try { return CBZ.cityC4Planted ? CBZ.cityC4Planted() | 0 : 0; } catch (e) { return 0; } }
-  function grenades() { try { return mode() === "city" && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
+  function econMode() { return CBZ.economyMode ? CBZ.economyMode() : mode() === "city"; }
+  function grenades() { try { return econMode() && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
   function rolls() { try { return CBZ.vitals && CBZ.vitals.bandages ? CBZ.vitals.bandages() | 0 : 0; } catch (e) { return 0; } }
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
@@ -62,7 +63,7 @@
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
     if (!gunDrawn()) return;
-    if (mode() === "city" && CBZ.cityHolster) CBZ.cityHolster(true);
+    if (econMode() && CBZ.cityHolster) CBZ.cityHolster(true);
     else if (CBZ.playerHolster) CBZ.playerHolster(true);
   }
   // cuffed (CBZ.arrest.playerCuffed): hands behind the back hold nothing

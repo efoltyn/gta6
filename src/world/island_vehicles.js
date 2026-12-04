@@ -1002,7 +1002,7 @@
       const c = best.car;
       // the verb is armed by reach alone; the pill is how it is shown (and tapped)
       if (CBZ.prisonPrompt) CBZ.prisonPrompt("island-car-drive", "@islandCarDrive", "Drive",
-        { at: { x: c.pos.x, y: c.pos.y + 1.7, z: c.pos.z }, key: "e", bind: true, d2: bd * bd });
+        { at: { x: c.pos.x, y: c.pos.y + 1.7, z: c.pos.z }, key: "f", bind: true, d2: bd * bd });
     }
     // the helicopter, and the archipelago's jet: whichever you stand at
     let hb = null, hd = 1e9;
@@ -1015,7 +1015,7 @@
     if (hb) {
       S.armHeli = hb;
       if (CBZ.prisonPrompt) CBZ.prisonPrompt("island-heli-board", "@islandHeliBoard", "Board",
-        { at: { x: hb.pos.x, y: hb.pos.y + 1.2, z: hb.pos.z }, key: "e", bind: true, d2: Math.max(0.01, (hd - 2) * (hd - 2)) });
+        { at: { x: hb.pos.x, y: hb.pos.y + 1.2, z: hb.pos.z }, key: "f", bind: true, d2: Math.max(0.01, (hd - 2) * (hd - 2)) });
     }
   }
 

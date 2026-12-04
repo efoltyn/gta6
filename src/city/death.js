@@ -231,7 +231,14 @@
     if (runOut) P.hp = 1;                              // down, awake, bleeding: vitals holds you on the floor
     else if (!headshot && !V.cuffable(P)) P.stun = Math.max(P.stun || 0, 0.08 + Math.min(0.12, dmg / 400));   // the round rocks you a beat
     const sev = Math.min(1, dmg / ((P.maxHp || 200) * 0.5));
-    if (CBZ.gore && P.pos) CBZ.gore(P.pos.x, P.pos.y + 1.1, P.pos.z, { amount: 0.5 + sev * 0.6, player: true, dir: (fromX != null ? { x: dx, z: dz } : null) });
+    if (P.pos) {
+      const hdir = fromX != null ? { x: dx, z: dz } : null;
+      if (kind === "bullet" && CBZ.gore && CBZ.gore.spray) {
+        CBZ.gore.spray(P.pos.x, P.pos.y + 1.15, P.pos.z, { dir: hdir, amount: 0.45 + sev * 0.55, head: !!headshot, player: true });
+      } else if (CBZ.goreImpact) {
+        CBZ.goreImpact(P.pos.x, P.pos.y + 1.1, P.pos.z, { dir: hdir, amount: 0.45 + sev * 0.55, player: true, mist: false });
+      }
+    }
     return true;
   }
   // THE HOLE ON YOUR BODY, on the frame of the hit (systems/wounds.js): the
@@ -599,9 +606,12 @@
       // the burst scales with the killing force too; a fatal headshot pops
       // (skull frags + instant wall paint), a fatal run-over drags a smear.
       const ranOver = ("" + (reason || "")).toLowerCase().indexOf("run over") >= 0;
+      const isBoom = isExplosionCause(reason);
       CBZ.gore(P.pos.x, P.pos.y + 1.0, P.pos.z, {
         dir: gdir, amount: Math.min(2, 1.05 + fK * 0.35), player: true,
-        head: !!(imp && imp.headshot), pop: popped,
+        actor: (CBZ.city && CBZ.city.playerActor) || (CBZ.playerActor ? CBZ.playerActor() : null),
+        imp: imp || null, cause: reason || "",
+        head: !isBoom && !!(imp && imp.headshot), explosion: isBoom, pop: popped,
         smear: ranOver, smearLen: ranOver ? 3 + fK * 2.5 : 0,
       });
     }

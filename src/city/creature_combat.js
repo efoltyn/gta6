@@ -178,7 +178,7 @@
   // predator_anim.js feeds it to the land biters' maw layer.
   // One-line revert: CBZ.CONFIG.BITE_SNAP = false restores the old envelope.
   var BITE_OPEN_AT = 0.08, BITE_FULL_AT = 0.36, BITE_HOLD_TO = 0.56, BITE_SHUT_AT = 0.82;
-  var AQUATIC_BITE_BASE_S = 1.48;
+  var AQUATIC_BITE_BASE_S = 0.78;
   function biteCurve(p) {
     if (CBZ.CONFIG && CBZ.CONFIG.BITE_SNAP === false) return Math.min(1, strikeEnv(p) * 1.45);
     if (p <= BITE_OPEN_AT || p >= BITE_SHUT_AT) return 0;
@@ -196,13 +196,13 @@
      This is not a species table: any authored aquatic biter inherits it. */
   function aquaticBiteDuration(actor, targetKind, target) {
     var sc = actorScale(actor);
-    var d = AQUATIC_BITE_BASE_S + Math.max(-0.08, Math.min(0.26, (sc - 1) * 0.14));
-    if (targetKind === 'ship') d += 0.20;
-    d = Math.max(1.40, Math.min(1.95, d));
+    var d = AQUATIC_BITE_BASE_S + Math.max(-0.06, Math.min(0.22, (sc - 1) * 0.11));
+    if (targetKind === 'ship') d += 0.18;
+    d = Math.max(0.72, Math.min(1.18, d));
     if (target && CBZ.CONFIG && CBZ.CONFIG.BITE_CINEMATIC !== false) {
       var la = CBZ.marineBodyLen ? CBZ.marineBodyLen(actor) : 0;
       var lt = CBZ.marineBodyLen ? CBZ.marineBodyLen(target) : 0;
-      if (la > 0 && lt >= la * 0.85) d += 0.45;
+      if (la > 0 && lt >= la * 0.85) d += 0.30;
     }
     return d;
   }

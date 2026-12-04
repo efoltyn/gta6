@@ -1468,6 +1468,15 @@
     // to land on the same model or an inmate frisked for a shiv draws a Glock.
     Shank: "shank", shank: "shank",
     Shiv: "shank", shiv: "shank",
+    Bat: "bat", bat: "bat",
+    Knife: "knife", knife: "knife",
+    Machete: "machete", machete: "machete",
+    Sword: "sword", sword: "sword",
+    Katana: "katana", katana: "katana",
+    Hatchet: "hatchet", hatchet: "hatchet",
+    Pickaxe: "pickaxe", pickaxe: "pickaxe",
+    Crowbar: "crowbar", crowbar: "crowbar",
+    Baton: "baton", baton: "baton",
   };
 
   const mat = {

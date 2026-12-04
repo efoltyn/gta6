@@ -53,7 +53,7 @@
     if (!tex || !THREE.MeshBasicMaterial) return (CBZ._blobShadowMat = null);
     CBZ._blobShadowMat = new THREE.MeshBasicMaterial({
       map: tex, transparent: true, depthWrite: false,            // never occludes, never z-buffers
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,   // floats clear of the road plane
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,   // sits beneath blood decals (-2/-4)
     });
     return CBZ._blobShadowMat;
   };
@@ -62,7 +62,7 @@
   const GATE2 = 45 * 45;                 // acquire inside 45u — past that a blob is sub-pixel
   const DROP2 = 52 * 52;                 // release past 52u (hysteresis: no boundary flicker)
   const PED_SCAN = 22, CAR_SCAN = 12, COP_SCAN = 8;   // per-frame acquisition time-slice budgets
-  const GY = 0.04;                       // quad lift above the ground (with polygonOffset)
+  const GY = 0.008;                      // sits below gore land decals (0.015) so shadows never smear over blood pools
 
   let mesh = null, built = false;
   const owner = new Array(CAP).fill(null);   // slot → ped/cop/car record (or null)
@@ -82,6 +82,7 @@
     mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, CAP);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.castShadow = false; mesh.receiveShadow = false; mesh.frustumCulled = false;
+    mesh.renderOrder = -6;
     mesh.name = "city-blob-shadows";
     // park EVERY slot off-map up front (identity instances would draw at the origin)
     freeTop = 0;

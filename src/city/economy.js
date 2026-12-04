@@ -85,8 +85,12 @@
     // 40mm drum launcher: the RPG's exact explosion (same engine blast data),
     // six lobbed rounds per reload instead of one — see weapons/weapon-data.js.
     "Grenade Launcher": { value: 8500, tag: "weapon", gun: "glauncher", dmg: 1, rof: 0.72, ammo: 6 },
-    Bat:           { value: 80,   tag: "weapon", melee: true, dmg: 26 },
+    Bat:           { value: 80,   tag: "weapon", melee: true, dmg: 28 },
     Knife:         { value: 120,  tag: "weapon", melee: true, dmg: 40 },
+    Machete:       { value: 260,  tag: "weapon", melee: true, sever: true, dmg: 52 },
+    Sword:         { value: 650,  tag: "weapon", melee: true, sever: true, dmg: 64 },
+    Katana:        { value: 1200, tag: "weapon", melee: true, sever: true, dmg: 68 },
+    Baton:         { value: 95,   tag: "weapon", melee: true, dmg: 22 },
     // --- throwables (lobbed, arcing — see city/combat.js grenade system) ---
     // a real area weapon: power/radius a bit under the RPG. Carried as a COUNT in
     // g.cityGrenades; thrown with [T]. tag:'throwable' so shops stock/sell it.
@@ -238,8 +242,8 @@
     Wood:          { value: 2,   tag: "resource" },
     Stone:         { value: 3,   tag: "resource" },
     Scrap:         { value: 4,   tag: "resource" },
-    Hatchet:       { value: 40,  tag: "tool", melee: true, dmg: 24 },
-    Pickaxe:       { value: 45,  tag: "tool", melee: true, dmg: 22 },
+    Hatchet:       { value: 40,  tag: "tool", melee: true, sever: true, dmg: 44 },
+    Pickaxe:       { value: 45,  tag: "tool", melee: true, dmg: 38 },
   };
 
   // ============================================================
@@ -386,9 +390,9 @@
   jewel("grill_diamond", "glasses", 12, 4000, "Diamond Grill (Composable)", "grill");
 
   const SHOP_STOCK = {
-    guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Ammo Box", "Body Armor", "Knife", "Bat"],
+    guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
-    pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife"],
+    pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.
     clothing:    ["Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
                   "Bomber Jacket", "Silk Shirt", "Designer Jeans", "Loafers", "Designer Shades", "Fedora", "Designer Jacket",

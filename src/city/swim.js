@@ -1122,6 +1122,7 @@
     const carX = P.pos.x - cx0, carZ = P.pos.z - cz0;      // what the water did
     if (CBZ.collideSlide) CBZ.collideSlide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
     else if (CBZ.collide) CBZ.collide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
+    if (CBZ.marineSwimmerCollide) CBZ.marineSwimmerCollide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
     // If a wall ate the step, the velocity has to lose it too — otherwise you
     // build up a spring against the seawall and shoot off when you slide free.
     // The water's own carry is not your velocity: it is re-applied each frame.

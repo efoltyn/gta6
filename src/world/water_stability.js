@@ -665,7 +665,9 @@
       // swept into a wall: the hull stops against it and swings
       if (CBZ.collide && (st.cvx * st.cvx + st.cvz * st.cvz) > 0.25) {
         _probe.x = p.x; _probe.y = st.Y; _probe.z = p.z;
+        _probe._ignoreRig = rec._deckRig || rec.group;
         CBZ.collide(_probe, clamp(g.beam * 0.5, 0.5, 6), st.Y - g.draft, st.Y + g.freeboard + 1);
+        _probe._ignoreRig = null;
         const px = _probe.x - p.x, pz = _probe.z - p.z, pm = Math.hypot(px, pz);
         if (pm > 1e-3) {
           p.x = _probe.x; p.z = _probe.z;

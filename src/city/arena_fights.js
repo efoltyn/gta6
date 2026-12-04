@@ -1808,31 +1808,60 @@ function tickCage(dt,pp){
   if(d>22){ note("You fled the cage. No purse for runners.",4); recordLoss(false); endCageFight(); return; }
   f.t+=dt;
   var sk=(f.card&&f.card.skill)||0.45;
-  var mv=0.3;
-  if(d>1.5){
-    var s=(1.8+sk*1.1)*dt;                                   // better fighters cut the ring off
-    og.position.x+=(pp.x-og.position.x)/d*s;
-    og.position.z+=(pp.z-og.position.z)/d*s;
-    mv=1.6;
-  }
-  clampCage(og.position);
   var Vb=VB(), oa=f.oppA;
-  if(!(Vb&&Vb.strikeOf(oa)))face(opp,pp.x,pp.z);
-  if(Vb&&Math.random()<dt*(0.3+sk*0.6))Vb.block(oa,0.5);          // brings the guard up
-  f.ocd-=dt;
-  if(Vb&&d<2.0&&f.ocd<=0){                                       // he swings at you
-    f.ocd=Math.max(0.55,1.35-sk*0.9)+Math.random()*0.7;
-    var oh=6+sk*10, pa=(CBZ.city&&CBZ.city.playerActor)||(Vb.playerActor&&Vb.playerActor());
-    var hit=function(res){
-      if(!pfight||pfight.over>0){ res.reaction="none"; return; }
-      // your guard is the city's own parry/chip system (it wraps cityHurtPlayer)
-      var took=res.blocked?oh:oh*res.dmgMul;
-      if(typeof CBZ.cityHurtPlayer==="function"){try{CBZ.cityHurtPlayer(took,og.position.x,og.position.z,"beaten in the cage",false,oa);}catch(e){}}
-      f.myHp-=res.blocked?took*0.3:took;
-    };
-    if(pa){
-      if(Math.random()<0.25)Vb.kick(oa,pa,{kind:Math.random()<0.5?"roundKick":"lowKick",onLand:hit});
-      else Vb.strike(oa,pa,{kind:PUNCHES[(Math.random()*PUNCHES.length)|0],onLand:hit});
+  var pa=(CBZ.city&&CBZ.city.playerActor)||(Vb&&Vb.playerActor&&Vb.playerActor());
+  var mv=0.3;
+  // Drive the MMA cage opponent with the shared melee.js Fighter (real spacing,
+  // feints, counters, kicks, guard reads) instead of raw position lerps.
+  if(Vb&&pa&&CBZ.melee&&CBZ.melee.fighter){
+    if(!f.F){
+      var oh=6+sk*10;
+      f.F=CBZ.melee.fighter(oa,{
+        skill:Math.min(1,0.35+sk*0.65), aggression:0.72,
+        onLand:function(res){
+          if(!pfight||pfight.over>0){ res.reaction="none"; return; }
+          var took=res.blocked?oh*0.3:oh*res.dmgMul;
+          if(typeof CBZ.cityHurtPlayer==="function"){try{CBZ.cityHurtPlayer(took,og.position.x,og.position.z,"beaten in the cage",false,oa,false,{melee:true});}catch(e){}}
+          f.myHp-=took;
+        },
+      });
+    }
+    var st=f.F.tick(dt,pa,{});
+    if(st&&st.goal){
+      var gx=st.goal.x-og.position.x, gz=st.goal.z-og.position.z, gd=Math.hypot(gx,gz);
+      if(gd>0.12){
+        var sp=(st.speed||2.1)*dt;
+        og.position.x+=gx/gd*Math.min(sp,gd);
+        og.position.z+=gz/gd*Math.min(sp,gd);
+        mv=st.speed||1.8;
+      }
+    }
+    clampCage(og.position);
+    if(!(Vb.strikeOf&&Vb.strikeOf(oa)))face(opp,pp.x,pp.z);
+  }else{
+    if(d>1.5){
+      var s=(1.8+sk*1.1)*dt;
+      og.position.x+=(pp.x-og.position.x)/d*s;
+      og.position.z+=(pp.z-og.position.z)/d*s;
+      mv=1.6;
+    }
+    clampCage(og.position);
+    if(!(Vb&&Vb.strikeOf(oa)))face(opp,pp.x,pp.z);
+    if(Vb&&Math.random()<dt*(0.3+sk*0.6))Vb.block(oa,0.5);
+    f.ocd-=dt;
+    if(Vb&&d<2.0&&f.ocd<=0){
+      f.ocd=Math.max(0.55,1.35-sk*0.9)+Math.random()*0.7;
+      var oh2=6+sk*10;
+      var hit=function(res){
+        if(!pfight||pfight.over>0){ res.reaction="none"; return; }
+        var took=res.blocked?oh2*0.3:oh2*res.dmgMul;
+        if(typeof CBZ.cityHurtPlayer==="function"){try{CBZ.cityHurtPlayer(took,og.position.x,og.position.z,"beaten in the cage",false,oa,false,{melee:true});}catch(e){}}
+        f.myHp-=took;
+      };
+      if(pa){
+        if(Math.random()<0.25)Vb.kick(oa,pa,{kind:Math.random()<0.5?"roundKick":"lowKick",onLand:hit});
+        else Vb.strike(oa,pa,{kind:PUNCHES[(Math.random()*PUNCHES.length)|0],onLand:hit});
+      }
     }
   }
   anim(opp,mv,dt);

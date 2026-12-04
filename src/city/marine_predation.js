@@ -1296,8 +1296,9 @@
      ROLLING is bounded by the number of concurrent finishers (in practice 1). */
   const ROLLING = [];
   function beginRoll(a, target) {
+    if (target && target._mpRollImmuneT && target._mpRollImmuneT > (CBZ.now || 0) * 0.001) return;
     const m = mp(a);
-    target._mpRoll = { by: a, t: 0, dur: ROLL_S };
+    target._mpRoll = { by: a, t: 0, dur: ROLL_S, escape: 0, lastKeys: 0 };
     m.rolling = target; m.rollT = 0;
     if (ROLLING.indexOf(target) < 0 && ROLLING.length < 8) ROLLING.push(target);
     AUDIT.rolls++;
@@ -1349,10 +1350,51 @@
     if (tp && CBZ.goreBloom && Math.random() < dt * 1.5) {
       try { CBZ.goreBloom(tp.x, (tp.y || 0) + 0.5, tp.z, { amount: 0.6, arterial: true }); } catch (e) {}
     }
-    // damage delivered across the roll, so it dies AT the inversion.
-    hurt(t, dpsAgainst(a, t) * 2.4 * dt, a, "drowned by a pod of " + label(a) + "s");
+    // PLAYER COUNTERPLAY: when an orca rolls the player's shark, frantic
+    // thrashing (Space / Shift / A / D taps) builds escape momentum and lets
+    // you break free instead of suffering an un-interactive instant-kill cutscene.
+    const isPlayerMount = !!(CBZ.player && CBZ.player._aquaticMount === t);
+    if (isPlayerMount) {
+      const K = CBZ.keys || {};
+      const mask = (K[" "] ? 1 : 0) | (K.shift ? 2 : 0) | (K.a ? 4 : 0) | (K.d ? 8 : 0) | (K.w ? 16 : 0);
+      const edge = mask & ~(R.lastKeys || 0);
+      R.lastKeys = mask;
+      if (edge) {
+        R.escape = (R.escape || 0) + (edge & 1 ? 0.24 : 0.14);
+        if (CBZ.shake) CBZ.shake(0.12);
+      } else if (mask & 3) {
+        R.escape = (R.escape || 0) + dt * 0.22;
+      }
+      if (R.escape >= 1) {
+        // Broke free! Shove the orca off with a burst of white water + 5.5 s immunity.
+        t._mpRollImmuneT = (CBZ.now || performance.now()) * 0.001 + 5.5;
+        t._mpRoll = null; clearTonic(t);
+        m.rolling = null; m.rollT = -1;
+        if (CBZ.swimJaw) { try { CBZ.swimJaw(a, 0); } catch (e) {} }
+        if (typeof CBZ.predatorStagger === "function") { try { CBZ.predatorStagger(a, 1.4); } catch (e) {} }
+        if (hp && tp) {
+          const ex = hp.x - tp.x, ez = hp.z - tp.z, el = Math.hypot(ex, ez) || 1;
+          hp.x += (ex / el) * 4.5; hp.z += (ez / el) * 4.5;
+          if (CBZ.waterRippleAt) { try { CBZ.waterRippleAt(tp.x, tp.z, 2.8); } catch (e) {} }
+        }
+        if (CBZ.shake) CBZ.shake(0.35);
+        if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: 0.55 }); } catch (e) {} }
+        return false;
+      }
+    }
+    // damage delivered across the roll; on the player shark, survival is
+    // decided by real HP rather than an unconditional instant-kill execute.
+    hurt(t, dpsAgainst(a, t) * (isPlayerMount ? 1.55 : 2.4) * dt, a, "drowned by a pod of " + label(a) + "s");
     if (p >= 1 || t.dead) {
-      if (!t.dead) hurt(t, maxHpOf(t), a, "drowned by a pod of " + label(a) + "s");
+      if (!t.dead) {
+        if (isPlayerMount) {
+          hurt(t, maxHpOf(t) * 0.35, a, "drowned by a pod of " + label(a) + "s");
+          t._mpRollImmuneT = (CBZ.now || performance.now()) * 0.001 + 4.5;
+          clearTonic(t);
+        } else {
+          hurt(t, maxHpOf(t), a, "drowned by a pod of " + label(a) + "s");
+        }
+      }
       t._mpRoll = null; m.rolling = null; m.rollT = -1;
       if (CBZ.swimJaw) { try { CBZ.swimJaw(a, 0); } catch (e) {} }   // let go
       return false;                       // hurt() books the kill, once
@@ -1658,14 +1700,18 @@
     const p = car.pos || (car.group && car.group.position);
     if (!p) return false;
     const h = (car.heading != null) ? car.heading
-      : (car.group ? -car.group.rotation.y : 0);
+      : (car.group ? car.group.rotation.y : 0);
     _t0 = J.x - p.x; _t1 = J.z - p.z;
     const c = Math.cos(h), s = Math.sin(h);
-    // hull-local: +u along the keel, +v across the beam
-    const u = _t0 * c + _t1 * s;
-    const v = -_t0 * s + _t1 * c;
+    // Boat convention: bow = (+sin h, +cos h), port = (+cos h, -sin h).
+    const along = _t0 * s + _t1 * c;
+    const across = _t0 * c - _t1 * s;
     const tol = 0.35 + gapeOf(a) * 0.25;                 // a snout is a box, be fair
-    return Math.abs(u) <= spec.loa * 0.5 + tol && Math.abs(v) <= spec.beam * 0.5 + tol;
+    if (Math.abs(along) > spec.loa * 0.5 + tol || Math.abs(across) > spec.beam * 0.5 + tol) return false;
+    const gy = (car.group ? car.group.position.y : p.y) || 0;
+    const yLo = gy - (spec.draft || 0.8) - tol;
+    const yHi = gy + (spec.freeboard || 1.2) + 1.4 + tol;
+    return J.y >= yLo && J.y <= yHi;
   }
 
   /* THE BITE ITSELF. Everything visible about it is composed from primitives
@@ -2432,9 +2478,10 @@
     // WHERE IT COMES FROM. A shark taking a surface target comes up from below
     // and behind — so the approach bearing is the boat's own stern quarter,
     // and the dive target is deep until the last moment.
-    const hd = (car.heading != null) ? car.heading : (car.group ? -car.group.rotation.y : 0);
-    const sternX = tp.x - Math.cos(hd) * (loa * 0.8);
-    const sternZ = tp.z - Math.sin(hd) * (loa * 0.8);
+    // Boat bow is (+sin hd, +cos hd), so stern is -(sin hd, cos hd).
+    const hd = (car.heading != null) ? car.heading : (car.group ? car.group.rotation.y : 0);
+    const sternX = tp.x - Math.sin(hd) * (loa * 0.8);
+    const sternZ = tp.z - Math.cos(hd) * (loa * 0.8);
     const sh = a._shark;
 
     if (d > reach) {

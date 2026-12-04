@@ -600,22 +600,27 @@
     const ch = CBZ.playerChar;
     const g = CBZ.game;
     const inTP = !(CBZ.fps && CBZ.fps.active);
+    const econ = CBZ.economyMode ? CBZ.economyMode() : (g && g.mode === "city");
+    const meleeHeldName = (econ && g && g.cityMeleeWeapon && !g.cityMeleeStowed && !(CBZ.cityHasGun && CBZ.cityHasGun())) ? g.cityMeleeWeapon : null;
+    const gunShown = !!(CBZ.playerArmed && CBZ.playerArmed());
     const show = ch && ch.sockets && inTP &&
       // (the warlord's battle is a "slice" page that mounts fpsmode for its
       // one armed man: his third-person gun is this held prop too)
-      g && (g.mode === "city" || g.mode === "escape" || (g.mode === "slice" && CBZ.warlord && CBZ.warlord.gunplay)) &&
+      g && (econ || g.mode === "escape" || (g.mode === "slice" && CBZ.warlord && CBZ.warlord.gunplay)) &&
       CBZ.player && !CBZ.player.dead && !CBZ.player.driving && !CBZ.player._swim &&
-      CBZ.playerArmed && CBZ.playerArmed();
-    // heldId: currentWeaponId is the canonical drawn id, but fpsmode's
-    // normalizeWeapon() can leave it null while fps.weapon still points at a
-    // real owned weapon (stale legacy-"Gun" fallback path) — fall back to the
-    // fps slot id, gated on actually OWNING weapons so a ghost "Gun" item
-    // never conjures a prop the character canonically doesn't have.
-    let heldId = show ? (CBZ.currentWeaponId || null) : null;
-    if (!heldId && show && CBZ.weaponInventory && CBZ.weaponInventory.length &&
-        CBZ.fps && CBZ.FPS_WEAPONS && CBZ.FPS_WEAPONS[CBZ.fps.weapon]) {
-      const fid = CBZ.FPS_WEAPONS[CBZ.fps.weapon].id;
-      if (CBZ.weaponInventory.indexOf(fid) >= 0) heldId = fid;
+      (gunShown || !!meleeHeldName);
+    let heldId = null;
+    if (show) {
+      if (gunShown) {
+        heldId = CBZ.currentWeaponId || null;
+        if (!heldId && CBZ.weaponInventory && CBZ.weaponInventory.length &&
+            CBZ.fps && CBZ.FPS_WEAPONS && CBZ.FPS_WEAPONS[CBZ.fps.weapon]) {
+          const fid = CBZ.FPS_WEAPONS[CBZ.fps.weapon].id;
+          if (CBZ.weaponInventory.indexOf(fid) >= 0) heldId = fid;
+        }
+      } else if (meleeHeldName) {
+        heldId = CBZ.weaponIdFromName ? CBZ.weaponIdFromName(meleeHeldName) : String(meleeHeldName).toLowerCase();
+      }
     }
     if (!heldId) {
       if (hand.prop) hand.prop.visible = false;

@@ -878,7 +878,7 @@
   // propuse.js is absent or CBZ.CONFIG.PROPS_PURPOSE=false the registries stay
   // empty and these zones never surface.
   I.registerZone({
-    id: "zone-seat", kind: "seat", prio: 6, driving: false,
+    id: "zone-seat", islands: true, kind: "seat", prio: 6, driving: false,
     // BODY ARCS: while a sit/stand/lie transition owns the body there is no
     // verb — you're already committed. (CBZ.propArcActive, degrade-safe.)
     find: function (px, pz, ctx) {
@@ -892,7 +892,7 @@
     options: [{ id: "seat-sit", slot: "e", label: "Sit down", onSelect: function (seat) { CBZ.propSit(CBZ.player, seat); } }],
   });
   I.registerZone({
-    id: "zone-bed", kind: "bed", prio: 6, driving: false,
+    id: "zone-bed", islands: true, kind: "bed", prio: 6, driving: false,
     find: function (px, pz, ctx) {
       if (CBZ.propArcActive && CBZ.propArcActive(CBZ.player)) return null;
       return CBZ.propNearestBed ? CBZ.propNearestBed(px, pz, REACH, ctx.pos.y) : null;

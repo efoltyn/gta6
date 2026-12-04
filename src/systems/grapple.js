@@ -931,27 +931,27 @@
     CBZ.sfx && CBZ.sfx("punch");
     CBZ.shake && CBZ.shake(0.18);
   }
-  function punch() {
+  function punch(spec) {
     const v = VB(), pa = me();
-    if (!v || !pa) return;
-    if (v.holding(pa)) { release(true); return; }   // LMB while holding = throw
-    // GANG CITY'S FISTS are its own (systems/melee.js through city/combat.js:
-    // stamina, posture, the street's damage and law). The dock's Punch is a
-    // tap of that one button, never a second punch.
-    if (CBZ.game.mode === "city") {
-      if (CBZ.melee && CBZ.melee.trigger) { CBZ.melee.trigger(true); CBZ.melee.trigger(false); }
-      return;
+    if (!v || !pa) return false;
+    if (v.holding(pa)) { release(true); return true; }   // LMB while holding = throw
+    if (CBZ.game.mode === "city" || CBZ.game.mode === "archipelago") {
+      if (CBZ.melee && CBZ.melee.trigger) { CBZ.melee.trigger(true); CBZ.melee.trigger(false); return true; }
+      return false;
     }
-    if (!v.strike) return;
-    CBZ.fpsPunchAnim && CBZ.fpsPunchAnim();        // the first-person hand swings
-    // alternating fists, every third blow inside a combo winding into a hook
+    if (!v.strike) return false;
+    CBZ.fpsPunchAnim && CBZ.fpsPunchAnim();
     swingCombo = (CBZ.now - lastSwing < 980) ? swingCombo + 1 : 1;
     lastSwing = CBZ.now;
-    const kind = swingCombo % 3 === 0 ? "hook" : (swingCombo % 2 ? "jab" : "cross");
-    // no target, no damage here: the blow lands on the frame the fist reaches
-    // somebody (or it is a miss), and landPunch applies it
-    v.strike(pa, null, { kind: kind, candidates: botsInReach, onLand: landPunch });
-    CBZ.sfx && CBZ.sfx("whoosh");
+    const kind = (spec && spec.kind) || (swingCombo % 3 === 0 ? "hook" : (swingCombo % 2 ? "jab" : "cross"));
+    const yaw = CBZ.cam ? Math.atan2(-Math.sin(CBZ.cam.yaw), -Math.cos(CBZ.cam.yaw)) : undefined;
+    const S = v.strike(pa, null, {
+      kind, heavy: !!(spec && spec.heavy), arm: spec && spec.arm,
+      faceYaw: yaw, maxLunge: (spec && spec.lunge) ? 0.95 : 0.78,
+      candidates: botsInReach, onLand: landPunch,
+    });
+    if (S && CBZ.sfx) CBZ.sfx("whoosh");
+    return !!S;
   }
   function push() {
     const v = VB(), pa = me();
@@ -978,12 +978,47 @@
     holding() { const v = VB(), pa = me(); return !!(v && pa && v.holding(pa)); },
   };
 
-  // ---- input (survival only; jail keeps its own combat) ----
+  // ---- input (survival uses unified melee.js 1-button grammar on LMB, shove on RMB) ----
+  if (CBZ.melee && CBZ.melee.adapt) {
+    CBZ.melee.adapt("survival", {
+      ready() { return CBZ.game.mode === "survival" && CBZ.game.state === "playing" && !(CBZ.player && (CBZ.player.dead || CBZ.player.driving)); },
+      context(c) {
+        const list = botsInReach();
+        let bd = 99, down = false;
+        const P = CBZ.player && CBZ.player.pos;
+        if (P) for (let i = 0; i < list.length; i++) {
+          const b = list[i], d = Math.hypot(b.pos.x - P.x, b.pos.z - P.z);
+          if (d < bd) { bd = d; down = !!(b.ko > 0 || (CBZ.vitals && CBZ.vitals.cuffable(b))); }
+        }
+        c.dist = bd; c.down = down; c.cuffed = false;
+      },
+      strike(spec) {
+        const v = VB(), pa = me();
+        if (v && pa && v.holding(pa)) { release(true); return true; }
+        if (spec.verb === "tackle" && v && v.tackle && pa) {
+          const t = v.pick ? v.pick(pa, "tackle", { candidates: botsInReach() }) : null;
+          if (t && v.tackle(pa, t, {})) return true;
+        }
+        return punch(spec);
+      },
+      guard(on) { if (CBZ.player) CBZ.player._blocking = on ? 1 : 0; if (CBZ.playerChar) CBZ.playerChar.fightStance = !!on; },
+    });
+  }
   function active() { return CBZ.game.mode === "survival" && CBZ.game.state === "playing" && document.pointerLockElement; }
   document.addEventListener("mousedown", function (e) {
     if (!active()) return;
-    if (e.button === 0) { e.preventDefault(); punch(); }
-    else if (e.button === 2) { e.preventDefault(); push(); }
+    if (e.button === 0) {
+      e.preventDefault();
+      const v = VB(), pa = me();
+      if (v && pa && v.holding(pa)) { release(true); return; }
+      if (CBZ.melee && CBZ.melee.trigger) CBZ.melee.trigger(true);
+      else punch();
+    } else if (e.button === 2) { e.preventDefault(); push(); }
+  });
+  document.addEventListener("mouseup", function (e) {
+    if (e.button === 0 && CBZ.game.mode === "survival" && CBZ.melee && CBZ.melee.holding && CBZ.melee.holding()) {
+      CBZ.melee.trigger(false);
+    }
   });
   addEventListener("keydown", function (e) {
     if (!active() || e.repeat) return;
@@ -1001,15 +1036,16 @@
      two: a grab that HOLD E started ends when E comes up (set down), and LMB
      with him in your hands throws him instead of throwing a punch. A drawn
      gun keeps the trigger (you shoot from behind him). */
+  function econOn() { return CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city"; }
   function cityHands() {
-    return CBZ.game.mode === "city" && CBZ.game.state === "playing" && !CBZ.cityMenuOpen &&
+    return econOn() && CBZ.game.state === "playing" && !CBZ.cityMenuOpen &&
       !(CBZ.player && (CBZ.player.dead || CBZ.player.driving));
   }
   addEventListener("keydown", function (e) { if (String(e.key || "").toLowerCase() === "e") eDown = true; }, true);
   addEventListener("keyup", function (e) {
     if (String(e.key || "").toLowerCase() !== "e") return;
     eDown = false;
-    if (CBZ.game.mode !== "city") return;
+    if (!econOn()) return;
     const v = VB(), pa = me();
     const S = v && pa ? v.sessionOf(pa) : null;
     if (S && S.a === pa && S._byE && (S.verb === "grab" || S.verb === "carry" || S.verb === "drag")) release(false);

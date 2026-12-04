@@ -1872,8 +1872,7 @@
     CBZ.addHeat(45); // gunfire brings the whole block down on you
     if (CBZ.prisonOffense) CBZ.prisonOffense("assault", { severity: 4, seenBy: null });
   }
-  // prison only: in the city F is get in / get out, never a trigger
-  addEventListener("keydown", (e) => { if (e.key.toLowerCase() === "f" && g.mode === "escape") fire(); });
+  // F is unified enter/exit vehicle/seat across all modes (LMB aims/fires via fpsmode.js).
 
   // (runs even when not playing)
   CBZ.onAlways(70, function () {

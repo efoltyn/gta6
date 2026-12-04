@@ -207,13 +207,19 @@
      is moving and heavy; a knife adds nothing to the push, it cuts). The
      caller's opts.weapon may carry its own len/force; kind picks the row. */
   const WEAPON = {
-    bat:   { len: 0.55, force: 1.6, r: 0.06 },
-    pipe:  { len: 0.45, force: 1.5, r: 0.05 },
-    club:  { len: 0.45, force: 1.5, r: 0.05 },
-    baton: { len: 0.42, force: 1.35, r: 0.04 },
-    knife: { len: 0.14, force: 1.0, r: 0.02, blade: true },
-    shank: { len: 0.10, force: 1.0, r: 0.02, blade: true },
-    rifle: { len: 0.30, force: 1.4, r: 0.06 },
+    bat:     { len: 0.55, force: 1.6, r: 0.06 },
+    pipe:    { len: 0.45, force: 1.5, r: 0.05 },
+    club:    { len: 0.45, force: 1.5, r: 0.05 },
+    crowbar: { len: 0.48, force: 1.5, r: 0.04 },
+    baton:   { len: 0.42, force: 1.35, r: 0.04 },
+    pickaxe: { len: 0.60, force: 1.65, r: 0.05, blade: true },
+    hatchet: { len: 0.34, force: 1.45, r: 0.04, blade: true, sever: true },
+    knife:   { len: 0.16, force: 1.0, r: 0.02, blade: true },
+    shank:   { len: 0.12, force: 1.0, r: 0.02, blade: true },
+    machete: { len: 0.48, force: 1.35, r: 0.035, blade: true, sever: true },
+    sword:   { len: 0.86, force: 1.55, r: 0.04, blade: true, sever: true },
+    katana:  { len: 0.92, force: 1.50, r: 0.035, blade: true, sever: true },
+    rifle:   { len: 0.30, force: 1.4, r: 0.06 },
   };
   function weaponRow(w) {
     if (!w) return null;

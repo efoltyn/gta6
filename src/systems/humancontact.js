@@ -1001,7 +1001,7 @@
     let dx = bp.x - ap.x, dz = bp.z - ap.z;
     let min = radiusOf(A) + radiusOf(B);
     const pa = isPlayer(A), pb = isPlayer(B);
-    if (m === "escape" && (pa ? fightingYou(B) : (pb && fightingYou(A)))) min += FIGHT_GAP;
+    if ((m === "escape" || m === "city" || m === "archipelago") && (pa ? fightingYou(B) : (pb && fightingYou(A)))) min += FIGHT_GAP;
     /* IN A BLOW THE PARTS DECIDE, NOT THE BARREL. The root capsule is 72 cm
        across two men (88 for the player in a fight); a knee is thrown from
        52, an uppercut from 74. The lunge put the striker inside the barrel
@@ -2398,7 +2398,7 @@
           const hp = posOf(H);
           if (Math.abs((hp.y || 0) - (pp.y || 0)) > Y_BAND) continue;
           let min = radiusOf(P) + radiusOf(H);
-          if (m === "escape" && fightingYou(H)) min += FIGHT_GAP;
+          if ((m === "escape" || m === "city" || m === "archipelago") && fightingYou(H)) min += FIGHT_GAP;
           let dx = hp.x - pp.x, dz = hp.z - pp.z, d = Math.hypot(dx, dz);
           if (d >= min) continue;
           if (d < 1e-4) { dx = 1; dz = 0; d = 1; }
@@ -2510,30 +2510,48 @@
     return e;
   }
   let cityAcc = 0;
+  function cityMeleeLive() {
+    const ch = CBZ.playerChar, V = CBZ.verbs;
+    if (ch && (ch.punchT > 0 || ch.kickT > 0 || ch.blockT > 0)) return true;
+    if (V && V.strikeOf && CBZ.player && V.strikeOf(CBZ.player)) return true;
+    if (CBZ.city && CBZ.city.playerActor && V && V.strikeOf && V.strikeOf(CBZ.city.playerActor)) return true;
+    if (CBZ.melee && CBZ.melee.attackersOn) {
+      if (CBZ.melee.attackersOn(CBZ.player) > 0) return true;
+      if (CBZ.city && CBZ.city.playerActor && CBZ.melee.attackersOn(CBZ.city.playerActor) > 0) return true;
+    }
+    return false;
+  }
   CBZ.onUpdate(38, function (dt) {
-    if (CBZ.game.mode !== "city" || !CBZ.city || CBZ.player.driving) return;
+    const econ = CBZ.economyMode ? CBZ.economyMode() : (CBZ.game.mode === "city");
+    if (!econ || CBZ.player.driving) return;
+    if (CBZ.game.mode === "city" && !CBZ.city) return;
     cityAcc += dt;
     const hz = CBZ.qScale ? CBZ.qScale(12, 30) : 30;
-    if (cityAcc < 1 / hz) return;
+    // Run every frame while in melee / fighting so 13-capsule partPass() at @92
+    // is NEVER starved of pairs for 1-4 frames mid-punch (matches Jail @25).
+    if (!cityMeleeLive() && cityAcc < 1 / hz) return;
     const step = Math.min(cityAcc, 0.12);
     cityAcc = 0;
     cityList.length = 0;
-    // (phone pool: two bodies nobody can see touching each other is nothing;
-    // the near list, city/peds.js, is every body inside the drawn band's hold)
-    const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
-      // ONLY WHAT YOU CAN SEE IS IN YOUR WAY. A body minted spawn-hidden
-      // (peds.js `_spawnHidden`, not yet drawn) or a pooled rig parked off
-      // the map is not a person on the street yet: solid while undrawn, it
-      // was an invisible wall (a mob's freshly promoted front rows).
-      if (p._spawnHidden || p._parked) continue;
+      if (!p || p._spawnHidden || p._parked) continue;
       if (!p.dead && !p.culled && !p.inCar && !p._traversal &&
           !(CBZ.body && CBZ.body.busy(p))) cityList.push(p);
     }
-    for (let i = 0; i < CBZ.cityCops.length; i++) {
-      const c = CBZ.cityCops[i];
-      if (!c.dead && !c._traversal && !(CBZ.body && CBZ.body.busy(c))) cityList.push(c);
+    const cops = CBZ.cityCops || [];
+    for (let i = 0; i < cops.length; i++) {
+      const c = cops[i];
+      if (c && !c.dead && !c._traversal && !(CBZ.body && CBZ.body.busy(c))) cityList.push(c);
+    }
+    // Include MMA cage / ring opponents so they collide physically too
+    if (CBZ.cityArenaCageTargets) {
+      const cage = CBZ.cityArenaCageTargets();
+      if (cage) for (let i = 0; i < cage.length; i++) {
+        const a = cage[i];
+        if (a && !a.dead && a.pos && cityList.indexOf(a) < 0) cityList.push(a);
+      }
     }
     if (!CBZ.player.dead && !CBZ.player._traversal) {
       cityPlayer.pos = CBZ.player.pos; cityPlayer.r = CBZ.player.radius || 0.55; cityList.push(cityPlayer);
@@ -2546,7 +2564,7 @@
         if (R && R.pos && R.group && !R.dead && !R.driving) cityList.push(remoteEntry(R));
       }
     }
-    resolve(cityList, step, { mode: "city", clamp: clampCity });
+    resolve(cityList, step, { mode: CBZ.game.mode, clamp: CBZ.game.mode === "city" ? clampCity : null });
   });
 
   /* the other half of a multiplayer impact: HE ran into ME */

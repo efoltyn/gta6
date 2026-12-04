@@ -195,7 +195,7 @@
     if (AQUATIC_RIDES[sp.id]) return AQUATIC_RIDES[sp.id];
     const id = String(sp.id || "aquatic");
     const scale = Math.max(0.25, sp.scale || 1);
-    const cruise = Math.max(3.2, Math.min(8.5, (sp.spd || 1.5) * 2.05));
+    const cruise = Math.max(3.6, Math.min(12.5, (sp.spd || 1.5) * 2.45));
     const hunter = !!(sp.bite > 0) || /shark|megalodon|orca|barracuda/.test(id);
     // ---- THE BALLISTIC ARC IS SIZED TO THE BODY, NOT TYPED PER SPECIES ----
     // `breach: id === "dolphin"` was the fake jump. Give every strong swimmer
@@ -222,12 +222,12 @@
       mult: cruise / (((CBZ.TUNE && CBZ.TUNE.walkSpeed) || 6.4)),
       aquatic: true,
       cruise: cruise,
-      sprint: cruise * (id === "dolphin" ? 1.58 : 1.44),
-      turn: Math.max(0.55, 2.2 / (0.65 + scale * 0.55)),
-      rise: DIVE_ON() ? Math.max(2.0, Math.min(5.2, cruise * 0.44))
-                      : Math.max(1.8, Math.min(4.0, cruise * 0.36)),
-      dive: DIVE_ON() ? Math.max(2.4, Math.min(6.2, cruise * 0.54))
-                      : Math.max(2.0, Math.min(4.5, cruise * 0.40)),
+      sprint: cruise * (id === "dolphin" ? 1.62 : 1.56),
+      turn: Math.max(0.65, 2.35 / (0.62 + scale * 0.52)),
+      rise: DIVE_ON() ? Math.max(2.6, Math.min(7.2, cruise * 0.56))
+                      : Math.max(2.2, Math.min(5.4, cruise * 0.45)),
+      dive: DIVE_ON() ? Math.max(3.0, Math.min(8.2, cruise * 0.64))
+                      : Math.max(2.4, Math.min(6.0, cruise * 0.50)),
       breach: canBreach,
       breachVel: canBreach ? Math.sqrt(2 * BREACH_G * apex) : 0,
       breachApex: canBreach ? apex : 0,
@@ -1354,6 +1354,25 @@
        mesh's own local box, then transform the point back to world: a true OBB
        narrow phase that follows heading/pitch and excludes every decoration.
        Non-marine actors and ships keep their full body box. */
+    /* A BOAT'S MAST IS NOT ITS HULL. When the target is a marine boat, measure
+       against the boat's exact 3D hull SDF in its own local frame (sea_craft.js)
+       instead of a world-space Box3 that encloses sails, flybridges and water. */
+    if ((target._seaCraft || (CBZ.isMarineHull && CBZ.isMarineHull(target))) &&
+        CBZ.seaCraft && typeof CBZ.seaCraft.collider === "function" && typeof CBZ.seaCraft.hullSdf === "function") {
+      const S = CBZ.seaCraft.collider(target);
+      if (S) {
+        const gp = target.group.position;
+        const invQ = target.group.quaternion.clone().invert();
+        const loc = biteHullLocalV.set(mouth.x - gp.x, mouth.y - gp.y, mouth.z - gp.z).applyQuaternion(invQ);
+        const sdOut = { nx: 0, ny: 0, nz: 0 };
+        const d = CBZ.seaCraft.hullSdf(S, loc.x, loc.y, loc.z, sdOut);
+        // Closest surface point in world space (for wound/splash/biteV consumers)
+        const surfLoc = biteHullSurfaceV.set(loc.x - sdOut.nx * d, loc.y - sdOut.ny * d, loc.z - sdOut.nz * d);
+        biteV.copy(surfLoc).applyQuaternion(target.group.quaternion).add(gp);
+        biteHullActive = null;
+        return Math.max(0, d);
+      }
+    }
     let hull = target._biteContactHull;
     if (hull === undefined && target.species && target.species.aquatic) {
       hull = null;
@@ -1868,6 +1887,9 @@
       // table — everything a disaster death already gets. x5 because a
       // shark bite on a person is a resolution, not a health tax.
       if (!CBZ.surv || !CBZ.surv.hurt) return false;
+      // Ensure the bitten swimmer holds a full character rig so dismemberment
+      // always severs cleanly instead of hitting a 2-mesh proxy.
+      if (!target.char && CBZ.ensureSurvivorBotRig) { try { CBZ.ensureSurvivorBotRig(target); } catch (e) {} }
       const lethal = (target.hp == null ? 100 : target.hp) - damage * 5 <= 0;
       biteHumanWound(a, target, lethal);
       CBZ.surv.hurt(target, damage * 5, {
@@ -1887,7 +1909,10 @@
         // of seconds.
         lens: false,
       });
-      if (lethal) holdIfSwimming(a, target);
+      if (lethal) {
+        holdIfSwimming(a, target);
+        if (CBZ.doHitstop) { try { CBZ.doHitstop(0.032); } catch (e) {} }
+      }
       humanBiteBlood(target, !!target.dead, biteSev);
     } else if (kind === "ship") {
       const shipDamage = Math.max(145, Math.round(damage * 2.5));
@@ -1912,9 +1937,14 @@
         if (typeof CBZ.sharkRamHull === "function") CBZ.sharkRamHull(a, target, { from: "ram", x: biteV.x, z: biteV.z });
       }
       target._megalodonBites = (target._megalodonBites || 0) + 1;
-      target.vx = (target.vx || 0) + Math.cos(ride.head) * (2.5 + scale);
-      target.vz = (target.vz || 0) + Math.sin(ride.head) * (2.5 + scale);
+      if (CBZ.marineAddImpulse) {
+        CBZ.marineAddImpulse(target, Math.cos(ride.head) * (2.8 + scale * 1.1), Math.sin(ride.head) * (2.8 + scale * 1.1), 0);
+      } else {
+        target.vx = (target.vx || 0) + Math.cos(ride.head) * (2.5 + scale);
+        target.vz = (target.vz || 0) + Math.sin(ride.head) * (2.5 + scale);
+      }
       target.v = Math.max(0, (target.v || 0) * 0.35);
+      if (CBZ.doHitstop) { try { CBZ.doHitstop(0.045); } catch (e) {} }
       AQUATIC_AUDIT.shipBites++;
     } else if (kind === "ram") {
       /* THE SHOULDER-CHECK. No bite lands — the swing plays out and the hull
@@ -2220,12 +2250,12 @@
     AQUATIC_AUDIT.lastSeatError = 0;
     AQUATIC_AUDIT.lastSeatBelowJaw = 0;
     AQUATIC_AUDIT.lastSeatFrames = 0;
-    ride.attackCd = ride.attackDur + (pick.kind === "ship" ? 1.1 : 0.90);
+    ride.attackCd = ride.attackDur + (pick.kind === "ship" ? 0.55 : 0.28);
     a._atkAnim = 0;
     if (ride.water) {
       const boost = ride.target
-        ? Math.max((R.cruise || 5.5) * 0.32, Math.min((R.cruise || 5.5) * 0.92, pick.d / (R.shipBite ? 0.72 : 0.58)))
-        : (R.cruise || 5.5) * 0.85;
+        ? Math.max((R.cruise || 6.5) * 0.72, Math.min((R.sprint || 10.5) * 1.02, pick.d / (R.shipBite ? 0.55 : 0.44)))
+        : (R.cruise || 6.5) * 1.05;
       ride.water.v = Math.max(ride.water.v || 0, boost);
     }
     AQUATIC_AUDIT.attacks++;
@@ -3355,6 +3385,18 @@
     } else {
       let wantVy = vin > 0 ? (R.rise || 4) : (vin < 0 ? -(R.dive || 4) : 0);
       let vAct = !!vin;
+      // Smooth camera-pitch vertical steering when actively swimming and not
+      // pressing Space/C: look down to dive beneath boats, look up to climb.
+      if (!vAct && len > 0.001 && !biteTgt && !blockedInput && cam && cam.pitch != null) {
+        const cp = cam.pitch;
+        if (cp > 0.28) {
+          wantVy = -Math.min(R.dive || 4, (cp - 0.20) * (R.dive || 4) * 0.92);
+          vAct = true;
+        } else if (cp < -0.14) {
+          wantVy = Math.min(R.rise || 4, (-cp - 0.08) * (R.rise || 4) * 0.92);
+          vAct = true;
+        }
+      }
       /* ..AND THE DEPTH CLOSES TOO. An explicit rise/dive always wins, but
          with no thumb on the axis a bite in flight pulls the body's column
          toward the meal's — the missing metre of depth was most auto-bite
@@ -4251,10 +4293,10 @@
     SC.surfM += (surfB - SC.surfM) * (1 - Math.exp(-dt / 2.5));
     const subM = SC.surfM - (W.y + back), strike = ride.attackT > 0;
     if (air || shallow) SC.side = 1;
-    else if (SC.side > 0 && (strike ? sub > 0.25 : (subM > 0.12 || sub > 0.15))) SC.side = -1;
-    else if (SC.side < 0 && (strike ? sub < -0.3 : (subM < -0.06 && sub < 0))) SC.side = 1;
+    else if (SC.side > 0 && (strike ? sub > 0.28 : (subM > 0.18 || sub > 0.22))) SC.side = -1;
+    else if (SC.side < 0 && (strike ? sub < -0.32 : (subM < -0.12 && sub < -0.04))) SC.side = 1;
     const sideT = SC.side > 0 ? 1 : 0;
-    const step = dt / 0.3;
+    const step = dt / 0.42;
     SC.sideK = SC.sideK < sideT ? Math.min(sideT, SC.sideK + step) : Math.max(sideT, SC.sideK - step);
     const sk = SC.sideK * SC.sideK * (3 - 2 * SC.sideK);
     // above the water the lens rides LOW behind the dorsal, so the back and

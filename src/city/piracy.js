@@ -1411,6 +1411,7 @@
      Degrade-safe by construction: no spec, no water, or the player at the helm
      and it returns -1 having touched nothing.
      ========================================================================= */
+  const _autoProbe = { x: 0, y: 0, z: 0, _ignoreRig: null };
   CBZ.marineAutopilot = function (car, dt, cmd) {
     if (C.MARINE_AUTOPILOT === false) return -1;
     if (!car || !car.pos || !car.group || car.dead || car.player) return -1;
@@ -1498,7 +1499,40 @@
     car.vx = fx * u; car.vz = fz * u;
     car.pos.x += car.vx * dt;
     car.pos.z += car.vz * dt;
+    if (CBZ.marineStepImpulse) CBZ.marineStepImpulse(car, dt);
     car._steerInput = clamp(err, -1, 1);
+
+    // Quay / seawall / marina pontoon collision along the hull's keel line so
+    // autopilot craft bounce off docks and harbour walls instead of sailing through them.
+    if (CBZ.collide && S && S.loa) {
+      const rad = clamp((S.beam || 2) * 0.46, 0.7, 3.2);
+      const rideTmp = seaY(car.pos.x, car.pos.z);
+      const feetY = rideTmp - (S.draft || 0.7);
+      const headY = rideTmp + (S.deckY != null ? S.deckY : 1.0) + 1.0;
+      const half = (S.loa || 6) * 0.36;
+      const pfx = Math.sin(car.heading || h), pfz = Math.cos(car.heading || h);
+      let pushX = 0, pushZ = 0;
+      const pr = _autoProbe;
+      pr._ignoreRig = car._deckRig || car.group;
+      for (let pi = -1; pi <= 1; pi++) {
+        pr.x = car.pos.x + pfx * half * pi;
+        pr.z = car.pos.z + pfz * half * pi;
+        pr.y = rideTmp;
+        const bx = pr.x, bz = pr.z;
+        CBZ.collide(pr, rad, feetY, headY);
+        pushX += pr.x - bx; pushZ += pr.z - bz;
+      }
+      pr._ignoreRig = null;
+      const pm = Math.hypot(pushX, pushZ);
+      if (pm > 0.002) {
+        const sc = Math.min(1, 0.4 / pm);
+        car.pos.x += pushX * sc; car.pos.z += pushZ * sc;
+        if (pm > 0.04) {
+          car.v *= 0.45; car.vx *= 0.45; car.vz *= 0.45;
+          car.heading = (car.heading || h) + clamp((pushX * pfz - pushZ * pfx) * 0.35, -0.45, 0.45);
+        }
+      }
+    }
 
     // A hull that has been steered onto rock or sand hands itself back rather
     // than grinding across a beach. water_helm.js's CBZ.marineShoreBlock is

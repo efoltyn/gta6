@@ -890,7 +890,15 @@
         CBZ.body.knockdown(b, { dir: { x: -Math.sin(yw), z: -Math.cos(yw) }, force: 1, t: 9999 });
       }
     }
-    if (CBZ.gore) CBZ.gore(b.pos.x, b.pos.y + 1.0, b.pos.z, { amount: melee ? 0.4 : 0.95, cloth: b.outfit, skin: b.skin });
+    if (CBZ.gore) {
+      const gdir = kp ? { x: b.pos.x - kp.x, z: b.pos.z - kp.z } : null;
+      CBZ.gore(b.pos.x, b.pos.y + 1.0, b.pos.z, {
+        actor: b, dir: gdir, amount: melee ? 0.55 : (headshot ? 1.3 : 1.0),
+        head: !!headshot, melee: melee ? "blunt" : undefined,
+        cause: melee ? "beaten" : (headshot ? "headshot" : "shot"),
+        cloth: b.outfit, skin: b.skin,
+      });
+    }
     if (CBZ.cityKillFeed) CBZ.cityKillFeed(nameOf(kRec), b.name, label);
     // humiliation: the victim loses a rung
     if (humiliate && b.rung > 0 && kRec) { b.rung--; b.rungKills = 0; }
@@ -922,6 +930,14 @@
     if (CBZ.fpsApplyView) CBZ.fpsApplyView(false);   // the death cam takes the lens
     // your gun leaves your hand too, and lies where you fell (fpsmode's shared drop)
     if (CBZ.fpsDeathDrop) { try { CBZ.fpsDeathDrop(); } catch (e) {} }
+    if (CBZ.gore && CBZ.player && CBZ.player.pos) {
+      const pdir = byBot && byBot.pos ? { x: CBZ.player.pos.x - byBot.pos.x, z: CBZ.player.pos.z - byBot.pos.z } : null;
+      CBZ.gore(CBZ.player.pos.x, CBZ.player.pos.y + 1.0, CBZ.player.pos.z, {
+        actor: CBZ.playerActor ? CBZ.playerActor() : null, dir: pdir,
+        amount: melee ? 0.65 : 1.05, melee: melee ? "blunt" : undefined,
+        cause: melee ? "beaten" : "shot", player: true,
+      });
+    }
     if (CBZ.shake) CBZ.shake(1.0);
     if (CBZ.sfx) CBZ.sfx("ko");
     if (CBZ.doSlowmo) CBZ.doSlowmo(0.4);
@@ -1238,8 +1254,29 @@
       return prevGP.apply(this, arguments);
     };
   }
+  if (CBZ.melee && CBZ.melee.adapt) {
+    CBZ.melee.adapt("gungame", {
+      ready() { return g.mode === "gungame" && g.state === "playing" && !!gg.match && !(CBZ.player && CBZ.player.dead); },
+      context(c) { c.dist = 1.6; c.down = false; c.cuffed = false; },
+      strike(spec) { return !!playerMelee(true, spec); },
+      guard(on) { if (CBZ.player) CBZ.player._blocking = on ? 1 : 0; },
+    });
+  }
+  document.addEventListener("mousedown", function (e) {
+    if (e.button !== 0 || g.mode !== "gungame" || g.state !== "playing" || !gg.match || !document.pointerLockElement) return;
+    if (CBZ.fps && CBZ.fps.active) return;
+    if (CBZ.playerArmed && CBZ.playerArmed()) return;
+    e.preventDefault();
+    if (CBZ.melee && CBZ.melee.trigger) CBZ.melee.trigger(true);
+    else playerMelee(true);
+  });
+  document.addEventListener("mouseup", function (e) {
+    if (e.button === 0 && g.mode === "gungame" && CBZ.melee && CBZ.melee.holding && CBZ.melee.holding()) CBZ.melee.trigger(false);
+  });
   window.addEventListener("keydown", function (e) {
-    if (e.code !== "KeyF" || e.repeat || g.mode !== "gungame" || g.state !== "playing") return;
+    if (e.code !== "KeyV" && e.code !== "KeyF") return;
+    if (e.repeat || g.mode !== "gungame" || g.state !== "playing") return;
+    if (e.code === "KeyF" && CBZ.playerArmed && CBZ.playerArmed() && CBZ.fps && CBZ.fps.active) return;
     const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
     playerMelee(false);
   });

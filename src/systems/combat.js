@@ -641,7 +641,7 @@
   // throws the power shot. This file is the prison's adapter: what can be
   // hit, and what a landed blow costs. The city has its own (city/combat.js).
   function fightReady() {
-    if (CBZ.islandModeOn(CBZ.game.mode) || CBZ.game.mode === "city") return false;
+    if (CBZ.islandModeOn(CBZ.game.mode) || CBZ.game.mode === "city" || CBZ.game.mode === "gungame") return false;
     if (CBZ.game.state !== "playing" || CBZ.player.dead) return false;
     if (CBZ.fps && CBZ.fps.active) return false;
     if (CBZ.playerArmed && CBZ.playerArmed()) return false;

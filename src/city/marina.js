@@ -1709,7 +1709,13 @@
     //     adopting the block can never break walking on the dock.
     // =====================================================================
     if (C.MARINA_FLOAT !== false && CBZ.movingPlatform) {
-      try { pontoonRig = CBZ.movingPlatform(pontoonGrp, { decks: decks, riders: true, yaw: false, camYaw: false }); } catch (e) { pontoonRig = null; }
+      // Submerged/bumper walls below the deck top stop boats and swimmers from
+      // phasing through floating wooden pontoons while letting pedestrians walk
+      // seamlessly over the deck top (feetY >= d.top > y1).
+      const pontoonWalls = decks.map(function (d) {
+        return { x: d.x, z: d.z, w: d.w, d: d.d, y0: -1.4, y1: d.top - 0.14 };
+      });
+      try { pontoonRig = CBZ.movingPlatform(pontoonGrp, { decks: decks, walls: pontoonWalls, riders: true, yaw: false, camYaw: false }); } catch (e) { pontoonRig = null; }
     }
     if (!pontoonRig) { for (const p of localPlats) { CBZ.platforms.push(p); staticPlats.push(p); } }
 

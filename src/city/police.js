@@ -2274,7 +2274,18 @@
       if (CBZ.gore) {
         let dir = imp && imp.dir ? { x: imp.dir.x || 0, z: imp.dir.z || 0 }
           : (imp && imp.fromX != null ? { x: cop.pos.x - imp.fromX, z: cop.pos.z - imp.fromZ } : null);
-        CBZ.gore(cop.pos.x, cop.pos.y + 1.0, cop.pos.z, { dir, amount: imp && imp.headshot ? 1.3 : 1.0, head: !!(imp && imp.headshot), player: false });
+        const cCause = (imp && imp.cause) || (imp && imp.headshot ? "headshot" : "");
+        const cLow = ("" + cCause).toLowerCase();
+        const cBoom = cLow === "explosion";
+        const cBled = cLow === "bled out";
+        CBZ.gore(cop.pos.x, cop.pos.y + 1.0, cop.pos.z, {
+          dir, amount: cBoom ? 1.8 : (imp && imp.headshot ? 1.3 : 1.0),
+          head: !cBoom && !!(imp && imp.headshot), explosion: cBoom,
+          actor: cop, imp: imp || null, cause: cCause,
+          melee: imp && imp.melee ? imp.melee : undefined,
+          exit: imp && imp.exit !== undefined ? imp.exit : undefined,
+          player: false, lens: !cBled,
+        });
       }
       let copRagged = false;
       // ONLY WHAT THROWS A BODY GETS THE LIMP VERLET ONE (a car, a blast: the

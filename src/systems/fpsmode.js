@@ -5557,7 +5557,7 @@
       const w = weapon();
       return (w && w.melee) ? "tp" : "fp";
     }
-    if (g && g.mode === "city" && g.cityMeleeWeapon) return "tp";
+    if (g && (CBZ.economyMode ? CBZ.economyMode() : g.mode === "city") && g.cityMeleeWeapon) return "tp";
     if (CBZ.playerFlashlight && CBZ.playerFlashlight.on && CBZ.playerFlashlight.on()) return "fp";
     if (CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()) return "fp";
     return "tp";
@@ -5743,9 +5743,7 @@
     // frames, which produced "leftover" weapon switches after you stopped
     // mashing. Instead we read the live key state once per frame below
     // (rising-edge + cooldown), so buffered duplicates collapse to nothing.
-    // F fires too, except in the city, where F is get in / get out
-    // (city/interactions.js key map) and a trigger on it would shoot the car.
-    else if (k === "f" && (fps.active || shoulderActive()) && !CBZ.islandModeOn(CBZ.game.mode) && CBZ.game.mode !== "city") fireControl(true);
+    // F is unified enter/exit vehicle/seat across all modes (never fire).
     // H: homing on/off (owner toggle). Missile-class contexts only; state
     // cue is the rack sfx pitch + the lock squares standing down — no HUD.
     else if (k === "h" && CBZ.lockonHomingSet &&
@@ -5753,9 +5751,6 @@
       CBZ.lockonHomingSet(!CBZ.lockonHomingOn());
       if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.3, pitch: CBZ.lockonHomingOn() ? 1.25 : 0.8 });
     }
-  });
-  addEventListener("keyup", (e) => {
-    if (e.key.toLowerCase() === "f" && CBZ.game.mode !== "city") fireControl(false);
   });
 
   // ---- per-run reset ----
@@ -5912,8 +5907,8 @@
     // press (key was up last frame, down now) and only when off cooldown,
     // so a backlog of buffered keydowns can never replay as extra switches.
     const qNow = !!(CBZ.keys && CBZ.keys["q"]);
-    // (not in the city: Q there is the verb wheel, and the mouse wheel swaps)
-    if (qNow && !qWasDown && switchCD <= 0 && aiming && armed() && CBZ.game.mode !== "city") switchWeapon(1);
+    // (not in city/archipelago: Q there is the verb wheel, and the mouse wheel swaps)
+    if (qNow && !qWasDown && switchCD <= 0 && aiming && armed() && !(CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city")) switchWeapon(1);
     qWasDown = qNow;
 
     updateRockets(dt);   // (b) in-flight RPG projectiles: fly the arc, detonate on arrival

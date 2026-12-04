@@ -1082,7 +1082,7 @@
     // the island's own verbs and buses: the street's people and police are
     // Gang City's (a hit goes to city/peds.js / city/police.js), a boat's
     // crew is survival's (surv.hurt)
-    caps: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1 },
+    caps: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1, melee: 1, dismember: 1, decks: 1, marineCollide: 1, trauma: 1 },
     actors: function (out) {
       const b = CBZ.bots || [];
       for (let i = 0; i < b.length; i++) out.push(b[i]);

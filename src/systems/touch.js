@@ -1085,7 +1085,8 @@
      intercept first (his column, his helicopter). */
   function wheelOn(rec) {
     const VW = CBZ.verbWheel;
-    return !!(VW && CBZ.game.mode === "city" && VW.openFor(rec));
+    const ok = CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city";
+    return !!(VW && ok && VW.openFor(rec));
   }
   function triggerTarget(kind, rec) {
     if (!recAlive(kind, rec)) return false;

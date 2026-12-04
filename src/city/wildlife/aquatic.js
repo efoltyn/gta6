@@ -1601,8 +1601,8 @@
 
   S({
     id: "great_white_shark", name: "Great White Shark", biome: "water",
-    rarity: "rare", hp: 140, fur: "Shark Fin", furValue: 260,
-    meat: "Shark Meat", meatValue: 30, packs: 3, spd: 2.6, danger: 0.6,
+    rarity: "rare", hp: 320, fur: "Shark Fin", furValue: 260,
+    meat: "Shark Meat", meatValue: 30, packs: 3, spd: 3.8, danger: 0.6,
     // 4.35 model units x 1.08 = 4.7 m (adult females 4.5-5 m); sizeVary
     // spreads individuals ~4.2-5.2 m
     bite: 30, aquatic: true, scale: 1.08, sizeVary: 0.10, color: 0x2c3338,
@@ -1710,7 +1710,7 @@
   S({
     id: "megalodon", name: "Megalodon", biome: "water", rarity: "legendary",
     hp: 1200, fur: "Legendary Megalodon Tooth", furValue: 3000, respawn: false,
-    packs: 1, spd: 2.4, danger: 0.8, bite: 60, aquatic: true,
+    packs: 1, spd: 4.3, danger: 0.8, bite: 60, aquatic: true,
     // 6.5 model units x 2.6 = a 16.5 m animal
     scale: 2.6, color: 0x22282c,
     swimDepth: 5.0,
@@ -1781,8 +1781,8 @@
   });
   S({
     id: "hammerhead_shark", name: "Great Hammerhead", biome: "water",
-    rarity: "rare", hp: 150, fur: "Shark Fin", furValue: 300,
-    meat: "Shark Meat", meatValue: 30, spd: 2.5, danger: 0.5,
+    rarity: "rare", hp: 185, fur: "Shark Fin", furValue: 300,
+    meat: "Shark Meat", meatValue: 30, spd: 3.4, danger: 0.5,
     // 4.5 model units x 0.95 = a 4.2 m adult (great hammerheads run 3.5-5 m)
     bite: 26, aquatic: true, scale: 0.95, sizeVary: 0.10, color: 0x312f29,
     clearance: 40, swimDepth: 1.75,
@@ -1855,8 +1855,8 @@
   });
   S({
     id: "bull_shark", name: "Bull Shark", biome: "water",
-    rarity: "uncommon", hp: 110, fur: "Shark Fin", furValue: 190,
-    meat: "Shark Meat", meatValue: 24, spd: 2.7, danger: 0.55,
+    rarity: "uncommon", hp: 125, fur: "Shark Fin", furValue: 190,
+    meat: "Shark Meat", meatValue: 24, spd: 3.1, danger: 0.55,
     // 3.5 model units x 0.76 = a 2.6 m adult (2.4-3.5 m)
     bite: 24, aquatic: true, scale: 0.76, sizeVary: 0.10, color: 0x2f3335,
     clearance: 12, swimDepth: 1.2,

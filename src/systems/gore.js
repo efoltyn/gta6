@@ -543,6 +543,7 @@
   ].join("\n");
   const LD_FS = [
     "uniform sampler2D uMap;",
+    "uniform float uLight;",
     "varying vec2 vUv; varying vec4 vS;",
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC;",
@@ -552,9 +553,9 @@
     "  float gx = texture2D(uMap, vUv + vec2(1.0 / 512.0, 0.0)).r - t.r;",
     "  float gy = texture2D(uMap, vUv + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float thr = vS.x;",
-    "  float cov = smoothstep(thr, thr + 0.02, t.r);",
+    "  float cov = smoothstep(thr, thr + 0.018, t.r);",
     "  float c = cov * vS.z;",
-    // no wall under this texel (past a jamb, a corner, a window's edge): nothing
+    // no surface under this texel (past a jamb, corner, window, or kerb drop): nothing
     "  if (vF.x < vC.x || vF.x > vC.y || vF.y < vC.z || vF.y > vC.w) c = 0.0;",
     "  float dist = length(vView);",
     "  c *= 1.0 - smoothstep(48.0, 72.0, dist);",
@@ -565,13 +566,18 @@
     // thin blood dries first; the middle of a pool stays wet longest
     "  float dry = clamp(vS.y * (1.55 - depth * vS.w * 0.75), 0.0, 1.0);",
     "  dry = dry * dry * (3.0 - 2.0 * dry);",
-    "  vec3 fresh = mix(vec3(0.76, 0.115, 0.100), vec3(0.54, 0.028, 0.022), body);",
-    "  vec3 dried = mix(vec3(0.42, 0.125, 0.085), vec3(0.27, 0.058, 0.036), body);",
-    "  vec3 F = mix(fresh, dried, dry);",
+    // Premultiplied crimson body + additive wet glint: reads identically rich
+    // wet dark-red on pale Jail concrete AND dark Gang City asphalt (old 2x
+    // multiply turned near-black with dead highlights on dark city roads).
+    "  vec3 fresh = mix(vec3(0.56, 0.024, 0.018), vec3(0.36, 0.011, 0.009), body);",
+    "  vec3 dried = mix(vec3(0.24, 0.044, 0.024), vec3(0.15, 0.024, 0.014), body);",
+    "  vec3 col = mix(fresh, dried, dry) * uLight;",
     // coffee ring: a dried edge is darker than just inside it
-    "  F *= 1.0 - dry * (1.0 - clamp(depth / 0.25, 0.0, 1.0)) * 0.22;",
-    // WET GLINT: the meniscus tilts the surface at the edge; a fixed overhead
-    // key light catches it. Gone as it dries.
+    "  col *= 1.0 - dry * (1.0 - clamp(depth / 0.25, 0.0, 1.0)) * 0.28;",
+    "  float a = clamp(pow(c, 0.55) * mix(0.80, 0.97, body) * mix(1.0, 0.88, dry), 0.0, 0.97);",
+    // WET GLINT: additive specular + Fresnel off the meniscus rim so wet
+    // blood catches light cleanly even on dark shaded asphalt.
+    "  vec3 addGlint = vec3(0.0);",
     "  float wet = (1.0 - dry) * (1.0 - dry);",
     "  if (wet > 0.02) {",
     "    vec3 V = normalize(vView);",
@@ -579,15 +585,12 @@
     "    float mb = (1.0 - depth) * (1.0 - depth) * 26.0 + 3.0;",
     "    vec3 N = normalize(N0 - (vTx * gx + vTy * gy) * mb);",
     "    vec3 L = normalize(vec3(0.3, 1.0, 0.22));",
-    // a GLINT is crisp — on or off, a few texels wide. A soft half-strength
-    // white over red is exactly pink, so there is no soft half-strength.
-    "    float spec = smoothstep(0.35, 0.6, pow(max(dot(N, normalize(L + V)), 0.0), 40.0));",
-    "    float fres = pow(1.0 - max(dot(N, V), 0.0), 5.0);",
-    "    F = mix(F, vec3(1.25, 1.22, 1.2), clamp(wet * (spec * 0.8 + fres * 0.2), 0.0, 0.8));",
+    "    float spec = smoothstep(0.28, 0.54, pow(max(dot(N, normalize(L + V)), 0.0), 34.0));",
+    "    float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);",
+    "    float g = wet * clamp(spec * 0.90 + fres * 0.34, 0.0, 0.95) * c;",
+    "    addGlint = vec3(0.68, 0.50, 0.45) * g * uLight;",
     "  }",
-    "  vec3 k = vec3(1.0 + (F.r - 1.0) * c, vec2(1.0) + (F.gb - vec2(1.0)) * pow(c, 0.3));",
-    // 2x multiply: blend is src*dst + dst*src, so 0.5 = leave the floor alone
-    "  gl_FragColor = vec4(clamp(k * 0.5, 0.0, 1.0), 1.0);",
+    "  gl_FragColor = vec4(col * a + addGlint, a);",
     "}",
   ].join("\n");
 
@@ -608,14 +611,14 @@
       ldClipA.setUsage(THREE.DynamicDrawUsage);
       ldGeo.setAttribute("aClip", ldClipA);
       ldMat = new THREE.ShaderMaterial({
-        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 } },
+        uniforms: { uMap: { value: landAtlas() }, uTime: { value: 0 }, uLight: { value: 1.0 } },
         vertexShader: LD_VS, fragmentShader: LD_FS,
         transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
         blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
-        blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcColorFactor,
+        blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-        fog: false, lights: false,
+        fog: false, lights: false, toneMapped: false,
       });
       ldMat._shared = true;
       ldMesh = new THREE.InstancedMesh(ldGeo, ldMat, LD_CAP);
@@ -744,6 +747,10 @@
     ldClock += dt;
     if (!ldMesh) return;
     ldMat.uniforms.uTime.value = ldClock;
+    let dl = 1.0;
+    if (CBZ.dayLight != null && isFinite(CBZ.dayLight)) dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.dayLight));
+    else if (CBZ.sky && typeof CBZ.sky.dayFactor === "number") dl = 0.42 + 0.58 * Math.max(0, Math.min(1, CBZ.sky.dayFactor));
+    ldMat.uniforms.uLight.value = dl;
     if (ldMatDirty) { ldMesh.instanceMatrix.needsUpdate = true; ldMatDirty = false; }
     if (ldFxDirty) { ldFx.needsUpdate = true; ldFxDirty = false; }
   }
@@ -1579,8 +1586,17 @@
   // out of the wound along `dir` in a handful of puffs that billow open into
   // one dark cloud and hang in the water for half a minute.
   CBZ.goreBloom = function (x, y, z, opts) {
-    // Floating underwater blood clouds removed.
-    return;
+    if (!waterOn() || !CBZ.scene) return;
+    opts = opts || {};
+    const amt = Math.max(0.25, Math.min(3, opts.amount == null ? 1 : opts.amount));
+    const sy = seaY(x, z);
+    const depth = sy - y;
+    // Surface-riding wave-synced dye film (no floating underwater billboards).
+    if (depth < 4.5) {
+      const k = Math.max(0.25, 1 - Math.max(0, depth) / 5.0);
+      filmAdd(x, z, (0.08 + amt * 0.16 + (opts.arterial ? 0.10 : 0)) * k, opts);
+      PLUME_AUDIT.blooms++;
+    }
   };
 
   /* ---- THE FILM ON TOP: BLOOD AT THE SURFACE IS A LEDGER, NOT A TIMER -----
@@ -1602,10 +1618,10 @@
      never a red sheet. The old film was a 4 m alpha disc per
      call, held 14 s and faded over 9 more, laid by a dice roll every chum
      tick: a sheet that spread metres wide and kept growing. */
-  const FILM_M2_PER_L = 2.0;       // area a litre covers at the threshold of being seen
-  const FILM_TAU = 2.6;            // s: the top layer's blood mixing down
-  const FILM_L_PER_AMOUNT = 0.12;  // goreSlick's 0.3..3 'amount' as litres at the top
-  const FILM_A = 0.6;              // the film's density at its freshest
+  const FILM_M2_PER_L = 2.4;       // area a litre covers at the threshold of being seen
+  const FILM_TAU = 6.2;            // s: the top layer's blood mixing down
+  const FILM_L_PER_AMOUNT = 0.16;  // goreSlick's 0.3..3 'amount' as litres at the top
+  const FILM_A = 0.72;             // the film's density at its freshest
   const FILM_GONE = 0.004;         // litres: below this the patch is water again
   let slickN = 0;                  // live water films (kept in step by freeSlick)
   function slickCap() { return CBZ.qScale ? CBZ.qScale(8, 20) : 12; }
@@ -1888,9 +1904,51 @@
   }
   const SLICK_LOD2 = 130 * 130;   // beyond this a film of blood on water is nothing
   const FILM_AUDIT = { added: 0, joined: 0, made: 0 };
-  // Water surface blood blotch films removed alongside underwater blood clouds.
+  // Wave-synced surface water blood dye film (rides live sea mesh vertex shader;
+  // zero floating opaque underwater billboards).
   function filmAdd(x, z, litres, opts) {
-    return;
+    if (!(litres > 0) || !waterOn() || !CBZ.scene) return;
+    if (dist2Cam(x, z) > SLICK_LOD2) return;
+    FILM_AUDIT.added += litres;
+    let best = null, bd = Infinity;
+    for (let i = 0; i < splats.length; i++) {
+      const p = splats[i];
+      if (!p.water || p.bt > 0) continue;
+      const dx = p.m.position.x - x, dz = p.m.position.z - z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d < (p.R || 0) + 0.8 && d < bd) { bd = d; best = p; }
+    }
+    if (best && !(opts && (opts.vx || opts.vz))) {
+      const k = litres / (best.L + litres);
+      best.m.position.x += (x - best.m.position.x) * k * 0.5;
+      best.m.position.z += (z - best.m.position.z) * k * 0.5;
+      best.L += litres;
+      FILM_AUDIT.joined++;
+      return;
+    }
+    if (slickN >= slickCap()) recycleFarSlick();
+    if (splats.length > landCap()) recycleFarSplat();
+    const o = opts || {};
+    const floorY = isFinite(+o.floorY) ? +o.floorY : null;
+    const m = new THREE.Mesh(filmGeo(), filmSync());
+    m.rotation.x = -Math.PI / 2;
+    m.rotation.z = Math.random() * 6.28;
+    m.position.set(x, seaY(x, z), z);
+    m.renderOrder = 3; m.scale.set(0.05, 0.05, 1);
+    m.frustumCulled = false;
+    m.onBeforeRender = filmBeforeRender;
+    scene().add(m);
+    const bt = Math.max(0, +o.decay || 0);
+    slickN++;
+    FILM_AUDIT.made++;
+    splats.push({
+      m, water: true, t: 0, L: litres, R: 0, hold: Infinity, fade: 1, grow: 0, max: 0,
+      ax: 0.82 + Math.random() * 0.36, az: 0.82 + Math.random() * 0.36,
+      cx: 0, cz: 0, curT: 0, syT: 0,
+      bx: +o.vx || 0, bz: +o.vz || 0, bt, bt0: bt || 1, floorY, bedK: filmBedK(x, z),
+      drawA: 0, floorW: -1e9,
+    });
+    m.userData.film = splats[splats.length - 1];
+    filmSeat(splats[splats.length - 1]);
   }
   /* OVER A BRIGHT BED IT IS FAINTER STILL. In the clear shallows the sand a
      metre down is the brightest thing under the film, and any filter over it
@@ -1956,8 +2014,18 @@
   const KC_X = new Float32Array(4), KC_Z = new Float32Array(4), KC_T = new Float32Array(4).fill(-99);
   let kcI = 0;
   CBZ.goreKillCloud = function (x, y, z, opts) {
-    // Floating underwater kill blood clouds removed.
-    return false;
+    if (!waterOn() || !CBZ.scene) return false;
+    if (typeof x !== "number" || typeof y !== "number" || typeof z !== "number") return false;
+    if (!isFinite(x) || !isFinite(y) || !isFinite(z)) return false;
+    if (!woundInWater(x, y, z)) return false;
+    for (let i = 0; i < 4; i++) {
+      if (plumeClock - KC_T[i] < 2.0 && Math.hypot(x - KC_X[i], z - KC_Z[i]) < 4.0) return false;
+    }
+    KC_X[kcI] = x; KC_Z[kcI] = z; KC_T[kcI] = plumeClock; kcI = (kcI + 1) & 3;
+    const amt = opts && opts.amount != null ? opts.amount : 1.4;
+    filmAdd(x, z, 0.45 + amt * 0.35, opts);
+    PLUME_AUDIT.kills++;
+    return true;
   };
 
   /* ============================================================
@@ -2235,9 +2303,8 @@
      landing mark's size, when the caller knows it better than the drop does.
      ml: the blood it carries, when that is more than its drawn sphere. */
   function airDrop(x, y, z, vx, vy, vz, r, trail0, brk, markR, ml) {
-    if (sharkMode()) return -1;
-    // a wound under the sea does not throw drops: it blooms (THE WATER MEDIUM)
-    if (wetEvent) { AIR_AUDIT.water++; puffFromBit(x, y, z, vx, vy, vz, r * 20, false); return -1; }
+    // a wound under the sea does not throw drops: it dyes the surface film
+    if (wetEvent) { AIR_AUDIT.water++; surfaceSlick(x, z, Math.max(0.15, r * 12)); return -1; }
     if (!airReady()) return -1;
     const i = airSlot();
     r *= +CBZ.CONFIG.GORE_DROP_SCALE || 1;
@@ -3210,7 +3277,7 @@
       if (a && !dead && !w.mouth && (w.openDead || w.deadT >= 0)) { endWound(w); WOUNDS.splice(i, 1); continue; }
       if (dead && w.deadT < 0) w.deadT = w.t;
       const fy = woundFloor(w, dt);
-      const lying = w.y - fy < LIE_H;
+      const lying = w.y - fy < LIE_H || (dead && w.y - fy < 0.85) || !!(a && (a.ko > 0 || a.downed) && w.y - fy < 0.75);
       // A CORPSE DRAINS BY GRAVITY: lying, a hole on the down side (low on the
       // body) empties faster than one on top (x1.4 at the floor .. x0.6 at
       // 26 cm up)
@@ -3819,24 +3886,65 @@
   const slopeMemo = new Map();
   const _V_Z = new THREE.Vector3(0, 0, 1);
   const _V_N = new THREE.Vector3();
-  // dH/dx, dH/dz and the unit normal at (x,z). Forward differences — a decal
-  // does not need a centred stencil, and the one-sided pair halves the cost.
+  // dH/dx, dH/dz and the unit normal at (x,z). Step-aware centered stencil:
+  // Gang City streetkit kerbs (13 cm road->sidewalk steps) are vertical drops,
+  // not hillsides — reject single-sided height jumps so kerbside blood pools
+  // lie flat on their slab instead of tilting, hovering 5 cm, and sliding off.
   function groundGrad(x, z) {
     const key = (Math.floor(x / SLOPE_CELL) + 8192) * 65536 + (Math.floor(z / SLOPE_CELL) + 8192);
     let s = slopeMemo.get(key);
     if (s) return s;
-    const e = 1.1, h0 = floorAt(x, z);
-    let gx = (floorAt(x + e, z) - h0) / e, gz = (floorAt(x, z + e) - h0) / e;
-    // a sinkhole lip / cliff edge is a CLIFF, not a slope: a wall-steep gradient
-    // would tip the decal onto its side and read as a floating flag. Clamp the
-    // fit to something a pool could plausibly cling to and let it lie flatter.
+    const e = 0.55, h0 = floorAt(x, z);
+    const hxp = floorAt(x + e, z), hxm = floorAt(x - e, z);
+    const hzp = floorAt(x, z + e), hzm = floorAt(x, z - e);
+    const dxp = hxp - h0, dxm = h0 - hxm;
+    const dzp = hzp - h0, dzm = h0 - hzm;
+    const STEP_CUT = 0.055;
+    let stepped = false;
+    let gx = 0, gz = 0;
+    if (Math.abs(dxp) > STEP_CUT && Math.abs(dxm) < 0.025) { gx = dxm / e; stepped = true; }
+    else if (Math.abs(dxm) > STEP_CUT && Math.abs(dxp) < 0.025) { gx = dxp / e; stepped = true; }
+    else if (Math.abs(dxp - dxm) > STEP_CUT * 1.4) { gx = 0; stepped = true; }
+    else gx = (hxp - hxm) / (2 * e);
+    if (Math.abs(dzp) > STEP_CUT && Math.abs(dzm) < 0.025) { gz = dzm / e; stepped = true; }
+    else if (Math.abs(dzm) > STEP_CUT && Math.abs(dzp) < 0.025) { gz = dzp / e; stepped = true; }
+    else if (Math.abs(dzp - dzm) > STEP_CUT * 1.4) { gz = 0; stepped = true; }
+    else gz = (hzp - hzm) / (2 * e);
     if (!isFinite(gx)) gx = 0; if (!isFinite(gz)) gz = 0;
     const g2 = Math.hypot(gx, gz);
     if (g2 > 1.4) { gx *= 1.4 / g2; gz *= 1.4 / g2; }
     const inv = 1 / Math.sqrt(gx * gx + gz * gz + 1);
-    s = { gx, gz, nx: -gx * inv, ny: inv, nz: -gz * inv, grade: Math.min(g2, 1.4) };
-    if (slopeMemo.size < 96) slopeMemo.set(key, s);
+    s = { gx, gz, nx: -gx * inv, ny: inv, nz: -gz * inv, grade: Math.min(g2, 1.4), stepped };
+    if (!stepped && slopeMemo.size < 96) slopeMemo.set(key, s);
     return s;
+  }
+  // Clip a flat ground pool to its slab edge when a vertical kerb drop lies
+  // inside its quad, using LD_VS/LD_FS's built-in world-XZ aClip (aCell.w = 2).
+  function clipGroundKerb(slot, cx, cz, reach) {
+    if (slot < 0 || !ldCell || !ldClipA) return;
+    const r = Math.min(2.2, Math.max(0.3, reach || 0.5));
+    const h0 = decalFloorAt(cx, cz);
+    const DROP = 0.045;
+    let x0 = -1e4, x1 = 1e4, z0 = -1e4, z1 = 1e4, hit = false;
+    function scanAxis(dx, dz) {
+      let lo = 0, hi = r, found = false;
+      for (let d = 0.2; d <= r + 1e-4; d += 0.25) {
+        if (Math.abs(decalFloorAt(cx + dx * d, cz + dz * d) - h0) > DROP) { hi = d; lo = Math.max(0, d - 0.25); found = true; break; }
+      }
+      if (!found) return null;
+      for (let k = 0; k < 4; k++) {
+        const mid = (lo + hi) * 0.5;
+        if (Math.abs(decalFloorAt(cx + dx * mid, cz + dz * mid) - h0) > DROP) hi = mid; else lo = mid;
+      }
+      return lo;
+    }
+    const px = scanAxis(1, 0); if (px != null) { x1 = px; hit = true; }
+    const nx = scanAxis(-1, 0); if (nx != null) { x0 = -nx; hit = true; }
+    const pz = scanAxis(0, 1); if (pz != null) { z1 = pz; hit = true; }
+    const nz = scanAxis(0, -1); if (nz != null) { z0 = -nz; hit = true; }
+    ldCell.array[slot * 4 + 3] = hit ? 2 : 0;
+    ldCell.needsUpdate = true;
+    ldClip(slot, x0, x1, z0, z1);
   }
   // lay a plane decal ON the surface at (x,z), spun by `spin` about its own
   // normal and lifted `lift` clear of it. `s` may be null → the original flat
@@ -4057,6 +4165,7 @@
     seatDecal(m, x, z, spin, landLift(s), s);
     m.scale.set(sx, sy, 1);
     ldWrite(c.slot, m, cell, 0, growT, dryT, grow0, thick, thrEnd, 1, 0);
+    if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(c.slot, x, z, Math.max(Math.abs(sx), Math.abs(sy)) * 0.5);
     const rec = {
       m, slot: c.slot, land: kind, t: 0, grow: g, max: g, hold, fade, rim, spin,
       // snow that falls FROM NOW buries it; a big pool takes more of it than a
@@ -4160,7 +4269,10 @@
     try { seatDecal(m, cx, cz, spin, landLift(s), s); } finally { seatY = sy0; seatSolid = ss0; }
     m.scale.set(R * 3.45, R * 3.45 * k, 1);
     m.updateMatrix();
-    if (ldMesh && rec.slot >= 0) { ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true; }
+    if (ldMesh && rec.slot >= 0) {
+      ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
+      if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(rec.slot, cx, cz, R * 1.75 * k);
+    }
     rec.grow = rec.max = R;
     e.r = R; e.cx = cx; e.cz = cz; e.k = k;
     GROUND_AUDIT.resized++;
@@ -4191,7 +4303,10 @@
     try { seatDecal(m, cx, cz, Math.atan2(-e.enx, -e.enz), landLift(s), s); } finally { seatY = sy0; seatSolid = ss0; }
     m.scale.set(along * 3.45, ro * 3.45, 1);
     m.updateMatrix();
-    if (ldMesh && rec.slot >= 0) { ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true; }
+    if (ldMesh && rec.slot >= 0) {
+      ldMesh.setMatrixAt(rec.slot, m.matrix); ldMatDirty = true;
+      if (cityMode() && (!s || s.grade < FLATISH)) clipGroundKerb(rec.slot, cx, cz, Math.max(along, ro) * 1.75);
+    }
     rec.grow = rec.max = R;
     e.r = R; e.ro = ro; e.k = EDGE_LONG; e.cx = cx; e.cz = cz;
     GROUND_AUDIT.resized++;
@@ -5914,7 +6029,7 @@
   //  gives death.js an explicit same-frame restore on player respawn.
   // ============================================================
   const severed = [];                      // { actor, ch, items:[{ key, part, stump }] }
-  const SEV_CAP = 24;
+  const SEV_CAP = 48;
   /* ---- THE STUMP IS A WOUND, NOT A CAP -------------------------------------
      OWNER, on a shark taking a leg: "it puts a red square where i bit them."
      He is describing this, literally:
@@ -6016,18 +6131,31 @@
   // it. A neck stump faces UP and out of the shoulders (+1); a shoulder and a
   // hip both face DOWN, along the limb that left (-1). That one number is what
   // stops a head wearing an upside-down leg wound.
-  // arms + head hang off ch.body; legs hang off the root group (character.js).
+  // Joint radius & axis per cut key. Stump cap is parented DIRECTLY to
+  // `part.parent` at `part.position`, so it automatically inherits exact
+  // humanScale (~0.70), shoulder/hip/elbow/knee/neck coordinates, and L/R side.
   const STUMPS = {
-    head: { px: 0, py: 1.96, pz: 0, r: 0.19, onBody: true, ay: 1 },
-    la: { px: -0.62, py: 1.78, pz: 0, r: 0.16, onBody: true, ay: -1 },
-    ra: { px: 0.62, py: 1.78, pz: 0, r: 0.16, onBody: true, ay: -1 },
-    ll: { px: -0.23, py: 0.9, pz: 0, r: 0.18, onBody: false, ay: -1 },
-    rl: { px: 0.23, py: 0.9, pz: 0, r: 0.18, onBody: false, ay: -1 },
+    head:   { r: 0.16, onBody: true,  ay:  1 },
+    la:     { r: 0.13, onBody: true,  ay: -1 },
+    ra:     { r: 0.13, onBody: true,  ay: -1 },
+    ll:     { r: 0.16, onBody: false, ay: -1 },
+    rl:     { r: 0.16, onBody: false, ay: -1 },
+    la_low: { r: 0.10, onBody: true,  ay: -1, low: "la" },
+    ra_low: { r: 0.10, onBody: true,  ay: -1, low: "ra" },
+    ll_low: { r: 0.12, onBody: false, ay: -1, low: "ll" },
+    rl_low: { r: 0.12, onBody: false, ay: -1, low: "rl" },
   };
   const SEV_LIMBS = ["ll", "rl", "la", "ra"];
+  const SEV_ALL = ["head", "la", "ra", "la_low", "ra_low", "ll", "rl", "ll_low", "rl_low"];
   function actorChar(a) { return a ? (a.char || (a.isPlayer ? CBZ.playerChar : null)) : null; }
-  // "head" = the whole neck group so the face/hair/cap fly WITH the skull
-  function partOf(ch, key) { return key === "head" ? ch.neck : (ch.parts ? ch.parts[key] : null); }
+  // "head" = neck group; "la_low"/"ra_low"/"ll_low"/"rl_low" = forearm/shin child groups
+  function partOf(ch, key) {
+    if (!ch) return null;
+    if (key === "head") return ch.neck || ch.head || null;
+    const s = STUMPS[key];
+    if (s && s.low) return (ch.low && ch.low[s.low]) || null;
+    return ch.parts ? ch.parts[key] : null;
+  }
 
   /* ---- THE MOUTHFUL ----------------------------------------------------
      Owner, 2026-09-01: "how limbs come apart — I hate fake shit." What was
@@ -6179,36 +6307,41 @@
     const _sm = part.matrixWorld.elements;
     const wetHere = wetEvent || (waterOn() && woundInWater(_sm[12], _sm[13], _sm[14]));
     if (!r) {
-      // Never make an existing corpse visibly regrow just to free a pool slot.
-      // At the cap the new cosmetic sever is suppressed; the older body stays
-      // anatomically consistent until its normal corpse/recycle cleanup.
-      if (severed.length >= SEV_CAP) return false;
-      // deadAtSever: was this body ALREADY a corpse when the part came off? It
-      // is the whole basis of the permanence rule in severAudit() below — a
-      // corpse that is alive again has been respawned or recycled, while a
-      // living person who loses a limb has simply lost it.
+      if (severed.length >= SEV_CAP) {
+        // Evict the furthest dead corpse (>18 m away) so long battles/City chaos never stall
+        let evict = -1, bestD2 = 18 * 18;
+        for (let i = 0; i < severed.length; i++) {
+          const sr = severed[i], sa = sr.actor;
+          const sAlive = sa && (sa.isPlayer ? !(CBZ.player && CBZ.player.dead) : !sa.dead);
+          if (sAlive) continue;
+          const sp = bodyPos(sa);
+          const sd2 = sp ? dist2Cam(sp.x, sp.z) : 1e9;
+          if (sd2 > bestD2) { bestD2 = sd2; evict = i; }
+        }
+        if (evict >= 0) { restoreRecord(severed[evict]); severed.splice(evict, 1); }
+        else return false;
+      }
       r = {
         actor, ch, items: [],
         deadAtSever: !!(actor.isPlayer ? (CBZ.player && CBZ.player.dead) : actor.dead),
       };
       severed.push(r);
     }
-    // THE BLENDER PEOPLE (entities/people.js): a rig wearing a real body
-    // loses the real limb — its skin collapses into the joint under a flesh
-    // and bone cap, and the piece that flies is that limb (skin, sleeve,
-    // hand), CPU-skinned in the pose it had. The proc part below still
-    // hides (every reader of `visible` keeps working); its stump only marks
-    // where the blood leaves, moved onto the real joint.
     const realGib = ch._people && CBZ.people && CBZ.people.sever ? CBZ.people.sever(ch, key, opts) : null;
     part.visible = false;
-    // ---- STUMP ANCHOR: invisible origin node only (no fake floating red stump mesh) ----
+    // ---- FITTED STUMP CAP: parented directly to `part.parent` at `part.position`
+    // so it inherits humanScale (~0.70), exact joint origin, and exact L/R side
+    // without ever floating or inverting.
     const J = STUMPS[key];
-    const parent = J.onBody ? (ch.body || ch.group) : ch.group;
+    const parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
     let stump = null;
     if (parent) {
-      stump = new THREE.Object3D();
-      stump.position.set(J.px, J.py, J.pz);
+      stump = new THREE.Mesh(stumpGeo(), stumpMat());
+      stump.name = "sever-stump-" + key;
+      stump.position.copy(part.position);
+      stump.scale.set(J.r * 2, J.r * 1.15, J.r * 2);
       stump.rotation.set(J.ay < 0 ? Math.PI : 0, Math.random() * 6.28, 0);
+      stump.castShadow = false; stump.receiveShadow = false;
       parent.add(stump);
       if (realGib && realGib.userData && realGib.userData.pivot) {
         parent.updateWorldMatrix(true, false);
@@ -6216,19 +6349,18 @@
       }
     }
     r.items.push({ key, part, stump });
-    // THE OPEN JOINT IS A WOUND: the stump (its +Y is the way the cut faces)
-    // spurts while the heart has beats in it and then drains (A WOUND
-    // BLEEDS), riding the body wherever it goes, and stops the instant the
-    // part is restored or the rig recycled (the stump leaves the graph).
-    if (stump && !sharkMode() && (debrisLaw() || survMode())) {
-      openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: key === "head" ? "neck" : (key === "la" ? "armL" : key === "ra" ? "armR" : key === "ll" ? "legL" : "legR"),
-        artery: true, lps: key === "head" ? 0.03 : (key === "ll" || key === "rl" ? 0.025 : 0.015), tau: 25, exposed: true });
+    // Persist severed keys on actor so rigRelease/rigRebuild never silently regrows limbs
+    if (!actor._severedKeys) actor._severedKeys = [];
+    if (actor._severedKeys.indexOf(key) < 0) actor._severedKeys.push(key);
+    // Open arterial stump wound across all modes (water wounds feed sea dye, air spurts drops)
+    if (stump && (debrisLaw() || survMode() || sharkMode())) {
+      const zName = key === "head" ? "neck" : (key.indexOf("la") === 0 ? "armL" : key.indexOf("ra") === 0 ? "armR" : key.indexOf("ll") === 0 ? "legL" : "legR");
+      openWound(actor, { node: stump, dir: _UPY, site: "stump", zone: zName,
+        artery: true, lps: key === "head" ? 0.032 : (key === "ll" || key === "rl" ? 0.025 : 0.015), tau: 25, exposed: true });
     }
-    // a severed LEG = the rig can't stand: flag the char so entities/character.js
-    // drops it into a one-legged collapse/crawl (limpSpeedMul → 0) instead of
-    // walking on a missing limb. -1 = left leg gone, +1 = right. Cleared on the
-    // restore-on-reuse audit below so a recycled rig starts whole.
-    if (key === "ll" || key === "rl") { ch.legGone = key === "ll" ? -1 : 1; ch.legHurt = null; }
+    if (key === "ll" || key === "rl" || key === "ll_low" || key === "rl_low") {
+      ch.legGone = key.charAt(0) === "l" ? -1 : 1; ch.legHurt = null;
+    }
     // ---- INTO THE MOUTH THAT TOOK IT (see THE MOUTHFUL above) --------------
     const biter = biterActor(opts);
     const jaws = !opts.noFly && !opts.boom ? mouthOf(biter) : null;
@@ -6313,13 +6445,12 @@
       const it = r.items[i];
       if (it.part) it.part.visible = true;
       if (it.stump) rm(it.stump);
-      if (it.key === "ll" || it.key === "rl") hadLeg = true;
-      // a regrown head clears the decap guard so a recycled rig can be
-      // decapitated (and geyser) fresh — never permanently flagged.
+      if (it.key === "ll" || it.key === "rl" || it.key === "ll_low" || it.key === "rl_low") hadLeg = true;
       if (it.key === "head" && r.actor) r.actor._decapped = false;
     }
     r.items.length = 0;
     if (r.actor && r.actor._lostLimb) r.actor._lostLimb = null;
+    if (r.actor && r.actor._severedKeys) r.actor._severedKeys.length = 0;
     // a regrown leg can stand again — clear the can't-walk flag (character.js)
     if (hadLeg && r.ch) r.ch.legGone = 0;
   }
@@ -6343,8 +6474,48 @@
     severBody(ped, key, { adopt: true, dir, boom: true, noFly: far });
   }
 
-  // public: explicit sever (death.js drives the PLAYER's headshot/blast losses)
+  // public: explicit sever + point-guided anatomical sever (swords, machetes, axes, blasts)
   CBZ.goreSever = function (actor, key, opts) { return severBody(actor, key, opts || {}); };
+  CBZ.goreSeverByPoint = function (actor, point, opts) {
+    opts = opts || {};
+    if (!actor) return null;
+    if (CBZ.childSafe && CBZ.childSafe.isChild && CBZ.childSafe.isChild(actor)) return null;
+    const ch = actorChar(actor);
+    if (!ch) return null;
+    const z = ("" + (opts.zone || "")).toLowerCase();
+    let key = null;
+    if (z === "head" || z === "jaw" || z === "neck") key = "head";
+    else if (point && point.x != null) {
+      // Pick the nearest intact limb or sub-limb (forearm/shin/arm/leg/head) to the blade contact point
+      let best = null, bd = 1e9;
+      for (let i = 0; i < SEV_ALL.length; i++) {
+        const k = SEV_ALL[i];
+        const p = partOf(ch, k);
+        if (!p || p.visible === false) continue;
+        // Skip sub-limb if parent limb is already hidden
+        const st = STUMPS[k];
+        if (st && st.low && ch.parts && ch.parts[st.low] && ch.parts[st.low].visible === false) continue;
+        p.updateWorldMatrix(true, false);
+        p.getWorldPosition(_mfV);
+        const yOff = k === "head" ? 0.14 : (st && st.low ? -0.16 : -0.18);
+        const d = Math.hypot(_mfV.x - point.x, (_mfV.y + yOff) - point.y, _mfV.z - point.z);
+        if (d < bd) { bd = d; best = k; }
+      }
+      key = best;
+    }
+    if (!key) {
+      const avail = SEV_ALL.filter((k) => { const p = partOf(ch, k); return p && p.visible !== false; });
+      if (avail.length) key = avail[(Math.random() * avail.length) | 0];
+    }
+    if (!key) return null;
+    const ok = severBody(actor, key, opts);
+    if (ok && key === "head" && !actor._decapped && actor.pos) {
+      actor._decapped = true;
+      const d = opts.dir || { x: 0, z: 1 };
+      neckStumpSpurt(actor, actor.pos.x, (actor.pos.y || 0) + 1.45, actor.pos.z, d.x || 0, d.z || 1, 1);
+    }
+    return ok ? key : null;
+  };
   // public: restore EVERYTHING this actor lost (player respawn / rig handback)
   CBZ.goreRestoreBody = function (actor) {
     if (!actor) return;
@@ -6454,10 +6625,9 @@
        anything off. A caller that knows its victim now simply says so. */
     if (!ctx && opts.actor) ctx = { ped: opts.actor, imp: opts.imp || null, cause: opts.cause || "", used: true };
     const cause = ctx ? ("" + (ctx.cause || "")).toLowerCase() : "";
-    // headshot / explosion get a heavier, mistier, gorier treatment. Callers
-    // signal a headshot either explicitly (opts.head) or with a fat amount(>=1.3).
-    const head = !!opts.head || amt >= 1.3 || cause === "headshot";
-    const boom = !!opts.explosion;
+    const boom = !!opts.explosion || cause === "explosion";
+    const fallCause = !!opts.fall || cause === "fall" || cause === "fell";
+    const head = !boom && !fallCause && (!!opts.head || cause === "headshot" || (amt >= 1.3 && !opts.melee));
     const big = head || boom;
     // melee kills read by their weapon: blunt knocks teeth loose then bleeds
     // out slow; a blade opens an artery. Run-overs drag a smear down the road.
@@ -6584,8 +6754,8 @@
           // neck with a heavy arterial geyser so the stump reads visceral. The
           // restore-on-reuse audit regrows the head on any recycle, so a reused
           // rig is never permanently headless. Pistol/SMG never reach here.
-          if (popHead && cityMode() && !ctx.ped._decapped && headDecaps(ctx.imp)) {
-            ctx.ped._decapped = true;   // guard: one geyser per head (cleared on regrow)
+          if (popHead && !ctx.ped._decapped && headDecaps(ctx.imp)) {
+            ctx.ped._decapped = true;
             neckStumpSpurt(ctx.ped, x, y, z, dx, dz, lod);
           }
         }
@@ -6715,7 +6885,7 @@
     // he drains from, which drips while he goes down and pools under itself
     // once he is down (killWound / A WOUND BLEEDS). A man shot dead on his
     // feet has no pool until he is on the floor.
-    if (victim && !victim.isPlayer) {
+    if (victim && (!victim.isPlayer || victim.dead)) {
       const wp = (ctx.imp && ctx.imp.point && ctx.imp.point.x != null) ? ctx.imp.point : null;
       const how = boom ? "blast" : blade ? "blade" : blunt ? "blunt" : bitten ? "bite" : head ? "head" : (!hasDir ? "fall" : "shot");
       // at the hole the body now carries (the same point bodyWound marked above)

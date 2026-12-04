@@ -149,6 +149,7 @@
   const rigs = [];
   let nDeck = 0, nWall = 0;      // active rigs carrying decks / walls (early-out counters)
   let nLate = 0;                 // ...of which run on the LATE pass (12.8)
+  let nMarine = 0;               // ...of which run post-buoyancy on the MARINE pass (38.8)
   let riding = null;             // the rig the player is standing on right now
   let lastVx = 0, lastVz = 0, lastVy = 0;   // rider-point platform velocity, last ridden frame
   const launch = { vx: 0, vz: 0, t: 0 };
@@ -182,47 +183,66 @@
   //   mx = a*f + b*e*d,  my = a*e - b*f*d,  mz = -b*c
   // Sanity: pitch=roll=0 → (0,1,0) i.e. worldY = ly, flat, byte-identical to a
   // static platform record.
-  function bakePose(p) {
+  function bakePose(p, order) {
     p.c = Math.cos(p.yaw); p.s = Math.sin(p.yaw);
     const a = Math.cos(p.pitch), b = Math.sin(p.pitch);
     const e = Math.cos(p.roll), f = Math.sin(p.roll);
-    p.mx = a * f + b * e * p.s;
-    p.my = a * e - b * f * p.s;
-    p.mz = -b * p.c;
+    if (order === "YXZ") {
+      // Row 1 of Ry(yaw) * Rx(pitch) * Rz(roll): yaw does NOT tilt Y!
+      p.mx = a * f;
+      p.my = a * e;
+      p.mz = -b;
+    } else {
+      p.mx = a * f + b * e * p.s;
+      p.my = a * e - b * f * p.s;
+      p.mz = -b * p.c;
+    }
   }
 
-  // Read the parent's live transform into `out`. Three accepted parent shapes,
-  // in the order they are tested:
-  //   • a function(out) -> {x,y,z,yaw[,pitch,roll]}  (callers with no object)
-  //   • an Object3D (or anything with .position and .rotation)
-  //   • any record with {position|pos} and {heading}  (a vehicles.js car:
-  //     vehicles.js writes `car.group.rotation.y = car.heading`, so the two
-  //     conventions agree and the LOCAL frame is the model's own frame)
   function readPose(rig, out) {
     const src = rig.src;
+    let order = "XYZ";
+    let usedQuat = false;
     if (rig.fn) {
       const r = src(rig.scratch) || rig.scratch;
       out.x = +r.x || 0; out.y = +r.y || 0; out.z = +r.z || 0;
       out.yaw = +r.yaw || 0;
       out.pitch = +r.pitch || 0; out.roll = +r.roll || 0;
+      if (r.order) order = r.order;
     } else {
       const p = src.position || src.pos;
       if (!p) return false;
       out.x = p.x; out.y = p.y; out.z = p.z;
       const rot = src.rotation;
-      if (rot) { out.yaw = rot.y; out.pitch = rot.x; out.roll = rot.z; }
-      else {
+      if (rot) {
+        out.yaw = rot.y; out.pitch = rot.x; out.roll = rot.z;
+        if (rot.order) order = rot.order;
+      } else {
         out.yaw = src.heading != null ? src.heading : 0;
         out.pitch = src._pitch || 0; out.roll = src._roll || 0;
+        order = "YXZ";
+      }
+      if (rig.obj3d && rig.tilt && src.quaternion) {
+        // Exact Row 1 from the live Three.js quaternion — immune to XYZ/YXZ
+        // Euler order mismatches on pitching/rolling hulls!
+        const q = src.quaternion;
+        const qx = q.x, qy = q.y, qz = q.z, qw = q.w;
+        // Derive true heading (XZ projection of local +Z) when tilted
+        const fzX = 2 * (qx * qz + qw * qy);
+        const fzZ = 1 - 2 * (qx * qx + qy * qy);
+        if (rig.yaw && (fzX * fzX + fzZ * fzZ) > 1e-6) out.yaw = Math.atan2(fzX, fzZ);
+        if (!rig.yaw) out.yaw = 0;
+        out.c = Math.cos(out.yaw); out.s = Math.sin(out.yaw);
+        out.mx = 2 * (qx * qy + qw * qz);
+        out.my = 1 - 2 * (qx * qx + qz * qz);
+        out.mz = 2 * (qy * qz - qw * qx);
+        usedQuat = true;
       }
     }
     if (!rig.tilt) { out.pitch = 0; out.roll = 0; }
-    // `yaw:false` = this rig ignores its parent's heading entirely: a purely
-    // TRANSLATING platform (a lift, a piston). Riders are carried but never
-    // revolved, and the local frame stays world-axis-aligned about the pivot.
     if (!rig.yaw) out.yaw = 0;
     if (!(out.x === out.x) || !(out.y === out.y) || !(out.z === out.z)) return false;   // NaN parent: refuse
-    bakePose(out);
+    if (!usedQuat) bakePose(out, order);
     return true;
   }
 
@@ -337,9 +357,11 @@
   // is the prison/jail call form and stays byte-identical.
   CBZ.mpCollide = function (pos, radius, feetY, headY) {
     if (!CF.MOVING_PLATFORMS || !nWall || !activeMode()) return;
+    const ig = pos && pos._ignoreRig;
     for (let i = 0; i < rigs.length; i++) {
       const rig = rigs[i];
       if (!rig.active || rig.detached || !rig.walls) continue;
+      if (ig && (ig === rig || ig === rig.handle || ig === rig.src)) continue;
       const p = rig.pose;
       const dx = pos.x - p.x, dz = pos.z - p.z;
       const rr = rig.r + radius;
@@ -399,6 +421,41 @@
   //  single one that came before.
   // ============================================================
   let pendingLate = null;          // the ridden rig, when it is a late one
+  let pendingMarine = null;        // the ridden rig, when it is a marine post-buoyancy rig
+
+  // Carry nearby grounded NPCs and downed bodies standing on this moving deck
+  // so people on moving yachts/boats stay aboard instead of falling off.
+  function carryActorsOnRig(rig) {
+    if (!rig || !rig.active || rig.detached || !rig.decks || !rig.riders) return;
+    const p0 = rig.prev, p1 = rig.pose;
+    const dpx = p1.x - p0.x, dpy = p1.y - p0.y, dpz = p1.z - p0.z;
+    const dyaw = angDelta(p0.yaw, p1.yaw);
+    if (Math.abs(dpx) < 1e-5 && Math.abs(dpy) < 1e-5 && Math.abs(dpz) < 1e-5 && Math.abs(dyaw) < 1e-5) return;
+    if (Math.abs(dpx) > MAX_STEP || Math.abs(dpz) > MAX_STEP || Math.abs(dpy) > MAX_STEP || Math.abs(dyaw) > MAX_YAW_STEP) return;
+    const lists = [CBZ.cityPeds, CBZ.cityCops, CBZ.cityGangMembers];
+    const r2 = rig.r2 + 4;
+    for (let li = 0; li < lists.length; li++) {
+      const L = lists[li];
+      if (!L || !L.length) continue;
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i];
+        if (!a || !a.pos || a._vehicle || a._inCar || a._aboardSeat != null) continue;
+        const ax = a.pos.x - p0.x, az = a.pos.z - p0.z;
+        if (ax * ax + az * az > r2) continue;
+        const t0 = rigTopAt(rig, p0, a.pos.x, a.pos.z, Infinity);
+        if (!(t0 > -Infinity) || Math.abs(a.pos.y - t0) > 0.35) continue;
+        toLocalXZ(p0, a.pos.x, a.pos.z, _l);
+        const lx = _l.x, lz = _l.z;
+        const nx = p1.x + lx * p1.c + lz * p1.s;
+        const nz = p1.z - lx * p1.s + lz * p1.c;
+        const t1 = rigTopAt(rig, p1, nx, nz, Infinity);
+        a.pos.x = nx; a.pos.z = nz;
+        if (t1 > -Infinity) a.pos.y += (t1 - t0);
+        if (a.group && a.group.position !== a.pos) a.group.position.copy(a.pos);
+        if (dyaw && rig.bodyYaw && a.group) a.group.rotation.y += dyaw;
+      }
+    }
+  }
 
   // The rider carry, lifted verbatim out of the tick so BOTH passes can run
   // it. Returns the rig it carried, or null when the motion was a teleport.
@@ -451,11 +508,12 @@
     return cur;
   }
 
-  // prev <- pose, pose <- parent, for one half of the rig list.
-  function latchPoses(wantLate) {
+  // prev <- pose, pose <- parent, for one pass group ("early" | "late" | "marine").
+  function latchPoses(pass) {
     for (let i = 0; i < rigs.length; i++) {
       const rig = rigs[i];
-      if (!!rig.late !== wantLate) continue;
+      const rp = rig.marine ? "marine" : (rig.late ? "late" : "early");
+      if (rp !== pass) continue;
       copyPose(rig.pose, rig.prev);
       if (!rig.active) continue;
       // An Object3D lifted out of the scene graph (a demolished building, a
@@ -472,17 +530,43 @@
   function lateTick(dt) {
     if (!CF.MOVING_PLATFORMS || !nLate) { pendingLate = null; return; }
     if (!(dt > 0)) dt = 1 / 60;
-    latchPoses(true);
+    latchPoses("late");
     if (pendingLate) {
       if (!carryRider(pendingLate, dt)) riding = null;
       pendingLate = null;
     }
-    for (let i = 0; i < rigs.length; i++) if (rigs[i].late) snapDecks(rigs[i]);
+    for (let i = 0; i < rigs.length; i++) {
+      if (rigs[i].late && !rigs[i].marine) {
+        carryActorsOnRig(rigs[i]);
+        snapDecks(rigs[i]);
+      }
+    }
   }
   CBZ.onUpdate(12.8, lateTick);
 
+  // THE MARINE PASS — 38.8. After sea_craft (37.9), unified boat collisions
+  // (38.2), and water_buoyancy (38.5); eliminates the 1-frame deck lag on
+  // moving/rolling boats and carries both player and NPCs aboard.
+  function marineTick(dt) {
+    if (!CF.MOVING_PLATFORMS || !nMarine) { pendingMarine = null; return; }
+    if (!(dt > 0)) dt = 1 / 60;
+    latchPoses("marine");
+    if (pendingMarine) {
+      if (!carryRider(pendingMarine, dt)) riding = null;
+      pendingMarine = null;
+    }
+    for (let i = 0; i < rigs.length; i++) {
+      if (rigs[i].marine) {
+        carryActorsOnRig(rigs[i]);
+        snapDecks(rigs[i]);
+      }
+    }
+  }
+  CBZ.onUpdate(38.8, marineTick);
+
   function tick(dt) {
     pendingLate = null;
+    pendingMarine = null;
     if (!CF.MOVING_PLATFORMS || !rigs.length) { riding = null; return; }
     if (!(dt > 0)) dt = 1 / 60;
     const P = CBZ.player;
@@ -505,14 +589,14 @@
       if (bestRig && Math.abs(P.pos.y - best) <= STICK_EPS) cur = bestRig;
     }
 
-    // ---- 2) LATCH EVERY RIG'S NEW POSE (prev <- pose, pose <- parent) ----
-    latchPoses(false);
+    // ---- 2) LATCH EVERY EARLY RIG'S NEW POSE (prev <- pose, pose <- parent) ----
+    latchPoses("early");
 
     // ---- 3) CARRY THE RIDER ------------------------------------------------
-    // A LATE rig has not moved yet this frame (its owner ticks at 11 / 11.6 /
-    // 12), so carrying it here would carry last frame's motion. It is handed
-    // to lateTick instead, which runs once the aeroplane has actually flown.
-    if (cur && cur.late) pendingLate = cur;
+    // LATE (12.8) and MARINE (38.8) rigs move later this frame; defer carry
+    // to their pass so the deck and rider arrive on the exact same frame.
+    if (cur && cur.marine) pendingMarine = cur;
+    else if (cur && cur.late) pendingLate = cur;
     else if (cur) cur = carryRider(cur, dt);
 
     // ---- 4) LEAVING: inherit the platform velocity ------------------------
@@ -545,23 +629,24 @@
     }
 
     // ---- 5) FREEZE THIS FRAME'S DECK SHAPES -------------------------------
-    // Poses are latched at the TOP of the tick (prev <- pose) because the
-    // parent moves outside this file. Deck shapes are latched at the BOTTOM,
-    // because their owner animates them BEFORE we run (a hold lowering its ramp
-    // ticks at 9.4) — snapshotting at the top would already have lost the value
-    // we need to difference against.
-    for (let i = 0; i < rigs.length; i++) if (!rigs[i].late) snapDecks(rigs[i]);
+    for (let i = 0; i < rigs.length; i++) {
+      if (!rigs[i].late && !rigs[i].marine) {
+        carryActorsOnRig(rigs[i]);
+        snapDecks(rigs[i]);
+      }
+    }
   }
   CBZ.onUpdate(9.5, tick);
 
   function recount() {
-    nDeck = 0; nWall = 0; nLate = 0;
+    nDeck = 0; nWall = 0; nLate = 0; nMarine = 0;
     for (let i = 0; i < rigs.length; i++) {
       const r = rigs[i];
       if (!r.active) continue;
       if (r.decks) nDeck++;
       if (r.walls) nWall++;
-      if (r.late) nLate++;
+      if (r.marine) nMarine++;
+      else if (r.late) nLate++;
     }
   }
 
@@ -685,6 +770,7 @@
       // frame the vehicle does. Every vehicle-mounted room wants this; nothing
       // that is moved before 9.5 should ever set it.
       late: spec.late === true,
+      marine: spec.marine === true,
       r: r + 0.001, r2: (r + 0.001) * (r + 0.001),
       active: true, detached: false,
       pose: newPose(), prev: newPose(),
@@ -702,6 +788,8 @@
         const i = rigs.indexOf(rig);
         if (i >= 0) rigs.splice(i, 1);
         if (riding === rig) { riding = null; lastVx = lastVz = lastVy = 0; }
+        if (pendingLate === rig) pendingLate = null;
+        if (pendingMarine === rig) pendingMarine = null;
         rig.active = false;
         recount();
       },
@@ -754,6 +842,7 @@
         return null;
       },
     };
+    rig.handle = handle;
     rig.handle = handle;
     return handle;
   };

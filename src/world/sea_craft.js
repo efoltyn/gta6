@@ -411,12 +411,14 @@
       rec.heading += err * Math.min(1, dt * 0.45);
     }
     rec.v = 0; rec.vx = 0; rec.vz = 0;
+    stepMarineImpulse(rec, dt);
   }
 
   function moveDrifting(rec, dt) {
     rec.v *= Math.max(0, 1 - dt * 0.8);
     rec.pos.x += rec.vx * dt; rec.pos.z += rec.vz * dt;
     rec.vx *= Math.max(0, 1 - dt * 0.9); rec.vz *= Math.max(0, 1 - dt * 0.9);
+    stepMarineImpulse(rec, dt);
     if (typeof CBZ.marineShoreBlock === "function") {
       try { CBZ.marineShoreBlock(rec, rec._hullSpec, dt); } catch (e) {}
     }
@@ -1131,7 +1133,7 @@
      can step over the side of, a hard enough shove puts them in. A kayak
      rammed by anything takes a push of 6 — the paddler always goes. */
   function staggerCrew(rec, push, lift, side) {
-    if (!rec.crew.length) return;
+    if (!rec || !rec.crew || !rec.crew.length) return;
     const fb = num(stabOf(rec._hullSpec).freeboard, 0.5);
     const standing = push > 0.9 + fb * 0.6 || lift > 0.35;
     const seated = push > 2.0 + fb * 0.8 || lift > 0.7;
@@ -1382,12 +1384,16 @@
       }
     }
     // the shove, the white water and the beat of lens. The push runs along the
-    // contact line, i.e. away from the animal that just hit her.
+    // contact line, i.e. away from the animal that just hit her (p - ap).
     const m = Math.hypot(dx, dz) || 1;
+    const nxPush = dx / m, nzPush = dz / m;
     const push = clamp(moment / Math.max(1, num(s.massT, 1) * 9.81), 0, 6);
-    rec.vx = num(rec.vx, 0) - (dx / m) * push;
-    rec.vz = num(rec.vz, 0) - (dz / m) * push;
-    rec.v = num(rec.v, 0) * 0.75;
+    const fx = Math.sin(rec.heading || 0), fz = Math.cos(rec.heading || 0);
+    const hitX = num(o.x, ap.x) - p.x, hitZ = num(o.z, ap.z) - p.z;
+    const along = hitX * fx + hitZ * fz;
+    const yawImp = clamp((along * (nxPush * c - nzPush * sn)) * push / Math.max(4, num(s.loa, 6) * 1.4), -1.4, 1.4);
+    addMarineImpulse(rec, nxPush * push, nzPush * push, yawImp);
+    rec.v = num(rec.v, 0) * 0.78;
     // ..and the PEOPLE feel the shove: the hull's own velocity change and the
     // heave under it decide who goes over the rail she is now heeled to
     const lift = under ? (typeof CBZ.hullStabLift === "function" ? num(CBZ.hullStabLift(rec), 0) : clamp(moment * 0.02, 0, 2.2)) : 0;
@@ -1483,12 +1489,14 @@
     };
   }
   function finishShape(S) {
-    let hbM = 0, ext = 0;
+    let hbM = 0, ext = 0, yMin = Infinity, yMax = -Infinity;
     for (let j = 0; j < S.n; j++) {
       if (S.hb[j] > hbM) hbM = S.hb[j];
+      if (S.keel[j] < yMin) yMin = S.keel[j];
+      if (S.sheer[j] > yMax) yMax = S.sheer[j];
       ext = Math.max(ext, Math.abs(S.keel[j]), Math.abs(S.sheer[j]));
     }
-    S.hbMax = hbM; S.ext = ext;
+    S.hbMax = hbM; S.ext = ext; S.yMin = yMin; S.yMax = yMax;
     S.R = Math.hypot(Math.max(Math.abs(S.z0), Math.abs(S.z1)), hbM);
     return S;
   }
@@ -1561,8 +1569,76 @@
     S.src = "mesh";
     return finishShape(S);
   }
+  // ============================================================
+  //  §5a. UNIFIED MARINE IMPULSE CHANNEL + LIVE BOAT LIST
+  //  Every marine hull (sea_craft[] AND cityCars boats) shares ONE impulse
+  //  velocity channel (_impVx/_impVz/_impYaw) that survives autopilot/anchor
+  //  writes and decays smoothly through water drag.
+  // ============================================================
+  function addMarineImpulse(rec, dvx, dvz, dyaw) {
+    if (!rec) return;
+    if (Number.isFinite(dvx)) rec._impVx = clamp(num(rec._impVx, 0) + dvx, -16, 16);
+    if (Number.isFinite(dvz)) rec._impVz = clamp(num(rec._impVz, 0) + dvz, -16, 16);
+    if (Number.isFinite(dyaw)) rec._impYaw = clamp(num(rec._impYaw, 0) + dyaw, -2.8, 2.8);
+  }
+  function stepMarineImpulse(rec, dt) {
+    if (!rec || !rec.pos) return;
+    const ivx = num(rec._impVx, 0), ivz = num(rec._impVz, 0), iyw = num(rec._impYaw, 0);
+    if (!ivx && !ivz && !iyw) return;
+    const linDamp = Math.exp(-dt * (rec.anchored ? 2.4 : 1.55));
+    const yawDamp = Math.exp(-dt * 2.2);
+    rec.pos.x += ivx * dt;
+    rec.pos.z += ivz * dt;
+    if (iyw) rec.heading = (rec.heading || 0) + iyw * dt;
+    rec._impVx = Math.abs(ivx * linDamp) < 0.01 ? 0 : ivx * linDamp;
+    rec._impVz = Math.abs(ivz * linDamp) < 0.01 ? 0 : ivz * linDamp;
+    rec._impYaw = Math.abs(iyw * yawDamp) < 0.004 ? 0 : iyw * yawDamp;
+  }
+  CBZ.marineAddImpulse = addMarineImpulse;
+  CBZ.marineStepImpulse = stepMarineImpulse;
+
+  function hullSpecOf(rec) {
+    if (!rec) return null;
+    if (rec._hullSpec) return rec._hullSpec;
+    if (CBZ.marineHulls && typeof CBZ.marineHulls.specFor === "function") {
+      try {
+        const s = CBZ.marineHulls.specFor(rec);
+        if (s) { rec._hullSpec = s; return s; }
+      } catch (e) {}
+    }
+    return null;
+  }
+
+  const _allBoats = [];
+  function allLiveMarineHulls() {
+    _allBoats.length = 0;
+    for (let i = 0; i < craft.length; i++) {
+      const r = craft[i];
+      if (!r || r.dead || r._engulf || r._hidden || !r.group || !r.pos) continue;
+      if (r._sinking && !(r._sinkT > 6)) continue;
+      _allBoats.push(r);
+    }
+    const cars = CBZ.cityCars;
+    if (cars && cars.length) {
+      const mode = CBZ.game && CBZ.game.mode;
+      const inWorld = CBZ.vehicleInWorld;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c || c.dead || c._airborne || !c.group || !c.group.parent || !c.pos) continue;
+        if (inWorld && mode && !inWorld(c, mode)) continue;
+        const isBoat = CBZ.isMarineHull ? CBZ.isMarineHull(c) : !!(c.model && c.model.body === "boat");
+        if (!isBoat) continue;
+        if (CBZ.cityWaterAt && !CBZ.cityWaterAt(c.pos.x, c.pos.z) && !(c._stab && c._stab.wet)) continue;
+        hullSpecOf(c);
+        _allBoats.push(c);
+      }
+    }
+    return _allBoats;
+  }
+  CBZ.marineAllBoats = allLiveMarineHulls;
+
   function shapeOf(rec) {
-    const spec = rec && rec._hullSpec;
+    const spec = hullSpecOf(rec);
     if (!spec) return null;
     let S = _shapeBySpec.get(spec);
     if (S) return S;
@@ -1658,23 +1734,39 @@
       const g = a.group;
       if (g) {
         try {
-          let hull = null;
-          g.traverse(function (o) { if (!hull && o.isMesh && o.geometry && /hull$/i.test(o.name || "")) hull = o; });
-          if (hull) {
-            if (!hull.geometry.boundingBox) hull.geometry.computeBoundingBox();
-            g.updateMatrixWorld(true);
-            _colM.multiplyMatrices(_colInv.copy(g.matrixWorld).invert(), hull.matrixWorld);
-            _colBox.copy(hull.geometry.boundingBox).applyMatrix4(_colM);
-            const bx = _colBox.max.x - _colBox.min.x;
+          const mbd = g.userData && g.userData.marineBody;
+          if (mbd && mbd.trunk) {
+            const tb = mbd.trunk;
+            const bx = tb.max.x - tb.min.x;
             if (bx > 0.2 && isFinite(bx)) {
-              c = { x0: _colBox.min.x, x1: _colBox.max.x, abs: false,
-                    R: ((_colBox.max.y - _colBox.min.y) + (_colBox.max.z - _colBox.min.z)) * 0.25 };
+              c = { x0: tb.min.x, x1: tb.max.x, abs: false, liveLen: false,
+                    R: ((tb.max.y - tb.min.y) + (tb.max.z - tb.min.z)) * 0.25 };
+            }
+          }
+          if (!c) {
+            let hull = null;
+            g.traverse(function (o) { if (!hull && o.isMesh && o.geometry && /hull$/i.test(o.name || "")) hull = o; });
+            if (hull) {
+              if (!hull.geometry.boundingBox) hull.geometry.computeBoundingBox();
+              g.updateMatrixWorld(true);
+              _colM.multiplyMatrices(_colInv.copy(g.matrixWorld).invert(), hull.matrixWorld);
+              _colBox.copy(hull.geometry.boundingBox).applyMatrix4(_colM);
+              const bx = _colBox.max.x - _colBox.min.x;
+              if (bx > 0.2 && isFinite(bx)) {
+                c = { x0: _colBox.min.x, x1: _colBox.max.x, abs: false, liveLen: false,
+                      R: ((_colBox.max.y - _colBox.min.y) + (_colBox.max.z - _colBox.min.z)) * 0.25 };
+              }
             }
           }
         } catch (e) { c = null; }
       }
-      if (!c) { const L = lenOf(a) || 3; c = { x0: -0.5 * L, x1: 0.5 * L, R: 0.09 * L, abs: true }; }
+      if (!c) { c = { x0: -0.5, x1: 0.5, R: 0.09, abs: false, liveLen: true }; }
       a._hullCap = c;
+    }
+    if (c.liveLen) {
+      const L = lenOf(a) || 3;
+      out.x0 = c.x0 * L; out.x1 = c.x1 * L; out.R = Math.max(0.08, c.R * L);
+      return out;
     }
     const sc = c.abs ? null : (a.group && a.group.scale);
     const sx = sc ? Math.abs(sc.x) : 1, sg = sc ? (Math.abs(sc.y) + Math.abs(sc.z)) * 0.5 : 1;
@@ -1688,25 +1780,29 @@
      skipHeadOf: the hull its jaws are committed to (head spheres stand down
      for that one), ramOK: a hard hit may be the ram (the player's). */
   function marineHullContact(a, B) {
-    if (!craft.length || !a || !B) return 0;
+    if (!a || !B) return 0;
+    const boats = allLiveMarineHulls();
+    if (!boats.length) return 0;
     const cap = capsuleOf(a, _capOut);
     const reach = Math.max(Math.abs(cap.x0), Math.abs(cap.x1)) + cap.R;
     const mA = Math.max(0.01, tonnesOf(a));
     let hits = 0;
-    for (let c = 0; c < craft.length; c++) {
-      const rec = craft[c];
-      if (!rec || rec.dead || rec._sinking || rec._engulf || rec._hidden || !rec.group) continue;
+    for (let c = 0; c < boats.length; c++) {
+      const rec = boats[c];
+      if (!rec || !rec.group) continue;
+      const spec = hullSpecOf(rec);
       const S = shapeOf(rec);
-      if (!S) continue;
+      if (!S || !spec) continue;
       const gp = rec.group.position;
       const dx = B.x - gp.x, dz = B.z - gp.z, rr = S.R + reach + 0.3;
       if (dx * dx + dz * dz > rr * rr) continue;
       if (Math.abs(B.y - gp.y) > S.ext + reach + 0.3) continue;
       _colQ.copy(rec.group.quaternion).invert();
-      const mB = Math.max(0.01, num(rec._hullSpec.massT, 1));
+      const mB = Math.max(0.01, num(spec.massT, 1));
       const shareA = mB / (mA + mB);
       const skipHead = B.skipHeadOf === rec;
-      const vbx = num(rec._cvx, 0), vbz = num(rec._cvz, 0);
+      const vbx = num(rec._cvx, num(rec.vx, 0)) + num(rec._impVx, 0);
+      const vbz = num(rec._cvz, num(rec.vz, 0)) + num(rec._impVz, 0);
       let touched = false, closing = 0, push = 0, cx = 0, cy = 0, cz = 0, nx = 0, ny = 0, nz = 0;
       for (let it = 0; it < 4; it++) {
         let best = 0.001, bi = -1, bs = 0, br = 0;
@@ -1728,8 +1824,15 @@
         // a shove next tick (the water owns her height, so never vertical).
         B.x += nx * best; B.y += ny * best; B.z += nz * best;
         push += best;
-        rec._colDX = num(rec._colDX, 0) - nx * best * (1 - shareA);
-        rec._colDZ = num(rec._colDZ, 0) - nz * best * (1 - shareA);
+        if (rec._seaCraft) {
+          rec._colDX = num(rec._colDX, 0) - nx * best * (1 - shareA);
+          rec._colDZ = num(rec._colDZ, 0) - nz * best * (1 - shareA);
+        } else if (rec.pos) {
+          const sxp = clamp(-nx * best * (1 - shareA), -0.6, 0.6);
+          const szp = clamp(-nz * best * (1 - shareA), -0.6, 0.6);
+          rec.pos.x += sxp; rec.pos.z += szp;
+          rec.group.position.x = rec.pos.x; rec.group.position.z = rec.pos.z;
+        }
         cx = B.x + B.ax * bs - nx * br; cy = B.y + B.ay * bs - ny * br; cz = B.z + B.az * bs - nz * br;
         // the velocity INTO the hull, taken off in the hull's share of the
         // mass; the vertical all to the animal (the sea holds the boat up)
@@ -1747,6 +1850,44 @@
     return hits;
   }
   CBZ.marineHullContact = marineHullContact;
+
+  /* SWIMMERS CANNOT PHASE THROUGH BOAT HULLS. Uses the exact same unified
+     3D hull SDF as marineHullContact: a swimmer at the surface slides around
+     the topsides and transom (never inside the fiberglass) while still able
+     to dive cleanly under the keel or board over the stern. */
+  CBZ.marineSwimmerCollide = function (pos, radius, feetY, headY) {
+    if (!pos) return false;
+    const boats = allLiveMarineHulls();
+    if (!boats.length) return false;
+    const r = Math.max(0.28, +radius || 0.45);
+    const yMid = ((feetY != null ? feetY : pos.y) + (headY != null ? headY : pos.y + 1.5)) * 0.5;
+    let moved = false;
+    for (let c = 0; c < boats.length; c++) {
+      const rec = boats[c];
+      if (!rec || !rec.group) continue;
+      const S = shapeOf(rec);
+      if (!S) continue;
+      const gp = rec.group.position;
+      const dx = pos.x - gp.x, dz = pos.z - gp.z, rr = S.R + r + 0.5;
+      if (dx * dx + dz * dz > rr * rr) continue;
+      if (yMid < gp.y + S.yMin - r || yMid > gp.y + S.yMax + r) continue;
+      _colQ.copy(rec.group.quaternion).invert();
+      _colL.set(pos.x - gp.x, yMid - gp.y, pos.z - gp.z).applyQuaternion(_colQ);
+      const d = hullSdf(S, _colL.x, _colL.y, _colL.z, _sd);
+      if (d < r) {
+        const pen = r - d;
+        _colN.set(_sd.nx, _sd.ny, _sd.nz).applyQuaternion(rec.group.quaternion);
+        // keep push horizontal so a swimmer beside the hull slides round it
+        const hm = Math.hypot(_colN.x, _colN.z);
+        if (hm > 0.15) {
+          pos.x += (_colN.x / hm) * pen;
+          pos.z += (_colN.z / hm) * pen;
+          moved = true;
+        }
+      }
+    }
+    return moved;
+  };
 
   function hullContactReact(a, rec, B, closing, mA, mB, px, py, pz, nx, ny, nz) {
     if (B.ramOK && closing >= RAM_MIN) {
@@ -1773,8 +1914,7 @@
       try { CBZ.hullHeelImpulse(rec, dp * lever / 0.1, { from: ny < -0.6 ? "under" : "nudge", x: px, z: pz, dur: 0.1 }); } catch (e) {}
     }
     const sh = clamp(dp / mB, 0, 4);
-    rec.vx = num(rec.vx, 0) - nx * sh;
-    rec.vz = num(rec.vz, 0) - nz * sh;
+    addMarineImpulse(rec, -nx * sh, -nz * sh, 0);
     COLA.nudges++;
   }
 
@@ -1800,21 +1940,41 @@
     const h = rec.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
     const r = Math.max(0.2, S.hbMax);
     const a = S.z0 + r, b = Math.max(a, S.z1 - r);
+    const spec = hullSpecOf(rec) || {};
     o.ax = rec.pos.x + fx * a; o.az = rec.pos.z + fz * a;
     o.bx = rec.pos.x + fx * b; o.bz = rec.pos.z + fz * b;
-    o.r = r; o.m = Math.max(0.01, num(rec._hullSpec.massT, 1));
+    o.r = r; o.m = Math.max(0.05, num(spec.massT, 1));
+    o.loa = Math.max(2, num(spec.loa, 6));
+    o.beam = Math.max(0.6, num(spec.beam, 2));
     return o;
   }
-  const _sa = {}, _sb = {};
-  function boatPairs() {
-    for (let i = 0; i < craft.length; i++) {
-      const A = craft[i];
-      if (!A || A.dead || A._sinking || A._engulf || A._hidden || !A.pos) continue;
+  function boatGroundVel(rec, out) {
+    if (rec._seaCraft) {
+      out.x = num(rec._cvx, num(rec.vx, 0)) + num(rec._impVx, 0);
+      out.z = num(rec._cvz, num(rec.vz, 0)) + num(rec._impVz, 0);
+    } else {
+      const h = rec.heading || 0;
+      const vx = Number.isFinite(rec.vx) ? rec.vx : Math.sin(h) * num(rec.v, 0);
+      const vz = Number.isFinite(rec.vz) ? rec.vz : Math.cos(h) * num(rec.v, 0);
+      out.x = vx + num(rec._impVx, 0);
+      out.z = vz + num(rec._impVz, 0);
+    }
+    return out;
+  }
+  const _sa = {}, _sb = {}, _va = { x: 0, z: 0 }, _vb = { x: 0, z: 0 };
+  function boatPairs(dt) {
+    const boats = allLiveMarineHulls();
+    const n = boats.length;
+    if (n < 2) return;
+    const nowS = (CBZ.now != null ? CBZ.now * 0.001 : performance.now() * 0.001);
+    for (let i = 0; i < n; i++) {
+      const A = boats[i];
+      if (!A || !A.pos || !A.group) continue;
       const SA = shapeOf(A);
       if (!SA) continue;
-      for (let j = i + 1; j < craft.length; j++) {
-        const Bc = craft[j];
-        if (!Bc || Bc.dead || Bc._sinking || Bc._engulf || Bc._hidden || !Bc.pos) continue;
+      for (let j = i + 1; j < n; j++) {
+        const Bc = boats[j];
+        if (!Bc || !Bc.pos || !Bc.group) continue;
         const SB = shapeOf(Bc);
         if (!SB) continue;
         const dx = A.pos.x - Bc.pos.x, dz = A.pos.z - Bc.pos.z, rr = SA.R + SB.R;
@@ -1824,14 +1984,100 @@
         const want = _sa.r + _sb.r;
         if (_ss.d2 >= want * want) continue;
         const d = Math.sqrt(_ss.d2);
-        let nx = 1, nz = 0;
+        let nx = 1, nz = 0;                               // normal points Bc -> A
         if (d > 1e-4) { nx = (_ss.px - _ss.qx) / d; nz = (_ss.pz - _ss.qz) / d; }
         else { const l = Math.hypot(dx, dz) || 1; nx = dx / l; nz = dz / l; }
-        const pen = want - d, kA = _sb.m / (_sa.m + _sb.m);
+        const pen = want - d;
+        const mA = _sa.m, mB = _sb.m, tm = mA + mB;
+        const kA = mB / tm, kB = mA / tm;
+        // 1. Mass-weighted positional separation (a 90 t yacht barely moves vs a 0.35 t PWC)
         A.pos.x += nx * pen * kA; A.pos.z += nz * pen * kA;
-        Bc.pos.x -= nx * pen * (1 - kA); Bc.pos.z -= nz * pen * (1 - kA);
-        // the way on is spent against the other hull
-        A.v = num(A.v, 0) * 0.96; Bc.v = num(Bc.v, 0) * 0.96;
+        Bc.pos.x -= nx * pen * kB; Bc.pos.z -= nz * pen * kB;
+        A.group.position.x = A.pos.x; A.group.position.z = A.pos.z;
+        Bc.group.position.x = Bc.pos.x; Bc.group.position.z = Bc.pos.z;
+        if (A.player && CBZ.player && CBZ.player.driving) { CBZ.player.pos.x = A.pos.x; CBZ.player.pos.z = A.pos.z; }
+        if (Bc.player && CBZ.player && CBZ.player.driving) { CBZ.player.pos.x = Bc.pos.x; CBZ.player.pos.z = Bc.pos.z; }
+
+        // 2. Relative closing velocity along normal -> impulse, yaw torque, heel/capsize
+        boatGroundVel(A, _va); boatGroundVel(Bc, _vb);
+        const closing = (_vb.x - _va.x) * nx + (_vb.z - _va.z) * nz; // >0 when approaching
+        if (closing > 0.2) {
+          const e = 0.34;
+          const mu = (mA * mB) / tm;                      // reduced mass in tonnes
+          const jImp = (1 + e) * mu * closing;            // t*m/s (kN*s)
+          const dvA = clamp(jImp / mA, 0, 12);
+          const dvB = clamp(jImp / mB, 0, 12);
+          const cx = (_ss.px + _ss.qx) * 0.5, cz = (_ss.pz + _ss.qz) * 0.5;
+          // yaw spin from off-center bow/stern contact lever arm
+          const hA = A.heading || 0, hB = Bc.heading || 0;
+          const rAx = cx - A.pos.x, rAz = cz - A.pos.z;
+          const rBx = cx - Bc.pos.x, rBz = cz - Bc.pos.z;
+          const izA = Math.max(1.5, mA * (_sa.loa * _sa.loa + _sa.beam * _sa.beam) * 0.085);
+          const izB = Math.max(1.5, mB * (_sb.loa * _sb.loa + _sb.beam * _sb.beam) * 0.085);
+          // torque about Y: r_z * F_x - r_x * F_z (positive increases heading toward +X from +Z)
+          const tauA = (rAz * (nx * jImp) - rAx * (nz * jImp)) / izA;
+          const tauB = (rBz * (-nx * jImp) - rBx * (-nz * jImp)) / izB;
+          addMarineImpulse(A, nx * dvA, nz * dvA, clamp(tauA * 0.85, -1.8, 1.8));
+          addMarineImpulse(Bc, -nx * dvB, -nz * dvB, clamp(tauB * 0.85, -1.8, 1.8));
+          // scrub forward throttle along impact
+          const fAx = Math.sin(hA), fAz = Math.cos(hA);
+          const fBx = Math.sin(hB), fBz = Math.cos(hB);
+          const scrubA = Math.max(0, -(fAx * nx + fAz * nz));
+          const scrubB = Math.max(0, (fBx * nx + fBz * nz));
+          if (Number.isFinite(A.v)) A.v *= 1 - clamp(scrubA * kA * 0.72, 0, 0.75);
+          if (Number.isFinite(Bc.v)) Bc.v *= 1 - clamp(scrubB * kB * 0.72, 0, 0.75);
+
+          // 3. Hydrodynamic roll / heel / capsize from lateral impulse on topsides
+          const hitA = !(A._boatColAt && nowS - A._boatColAt < 0.25);
+          const hitB = !(Bc._boatColAt && nowS - Bc._boatColAt < 0.25);
+          if (typeof CBZ.hullHeelImpulse === "function" && closing > 0.8) {
+            if (hitA) {
+              const latA = nx * Math.cos(hA) - nz * Math.sin(hA);
+              const momA = jImp * Math.max(0.4, _sa.beam * 0.45) * 4.2 * (latA >= 0 ? -1 : 1);
+              try {
+                CBZ.hullHeelImpulse(A, momA, { from: "boat", x: cx, z: cz, dur: 0.14 });
+                if (A._seaCraft && CBZ.hullCapsized && CBZ.hullCapsized(A)) onCapsize(A);
+              } catch (e2) {}
+            }
+            if (hitB) {
+              const latB = -nx * Math.cos(hB) + nz * Math.sin(hB);
+              const momB = jImp * Math.max(0.4, _sb.beam * 0.45) * 4.2 * (latB >= 0 ? -1 : 1);
+              try {
+                CBZ.hullHeelImpulse(Bc, momB, { from: "boat", x: cx, z: cz, dur: 0.14 });
+                if (Bc._seaCraft && CBZ.hullCapsized && CBZ.hullCapsized(Bc)) onCapsize(Bc);
+              } catch (e2) {}
+            }
+          }
+
+          // 4. Crew stagger, hull damage, spray & crunch SFX on solid impacts
+          if (closing > 2.2 && (hitA || hitB)) {
+            A._boatColAt = nowS; Bc._boatColAt = nowS;
+            if (A._seaCraft && dvA > 1.2) staggerCrew(A, dvA, 0, nx * Math.cos(hA) - nz * Math.sin(hA) >= 0 ? -1 : 1);
+            if (Bc._seaCraft && dvB > 1.2) staggerCrew(Bc, dvB, 0, -nx * Math.cos(hB) + nz * Math.sin(hB) >= 0 ? -1 : 1);
+            const dmgA = closing > 4.2 ? clamp((closing - 3.5) * 4.5 * kA, 0, 55) : 0;
+            const dmgB = closing > 4.2 ? clamp((closing - 3.5) * 4.5 * kB, 0, 55) : 0;
+            if (dmgA > 2) {
+              if (A._seaCraft) hurt(A, dmgA, { point: { x: cx, y: A.group.position.y + 0.3, z: cz }, normal: { x: nx, y: 0, z: nz } });
+              else if (CBZ.cityDamageCar) { try { CBZ.cityDamageCar(A, dmgA, { bite: true, noFire: true }); } catch (e2) {} }
+            }
+            if (dmgB > 2) {
+              if (Bc._seaCraft) hurt(Bc, dmgB, { point: { x: cx, y: Bc.group.position.y + 0.3, z: cz }, normal: { x: -nx, y: 0, z: -nz } });
+              else if (CBZ.cityDamageCar) { try { CBZ.cityDamageCar(Bc, dmgB, { bite: true, noFire: true }); } catch (e2) {} }
+            }
+            splash(cx, cz, clamp(0.6 + closing * 0.14 + Math.min(_sa.loa, _sb.loa) * 0.04, 0.7, 2.8));
+            if (CBZ.waterHit) { try { CBZ.waterHit(cx, A.group.position.y, cz, { speed: closing, mass: mu * 1000, kind: "vehicle" }); } catch (e2) {} }
+            if (CBZ.shake && (A.player || Bc.player)) {
+              try { CBZ.shake(clamp(0.14 + closing * 0.035, 0.12, 0.65)); } catch (e2) {}
+            }
+            if (CBZ.sfx) {
+              const P = CBZ.player && CBZ.player.pos;
+              const pd = P ? Math.hypot(P.x - cx, P.z - cz) : 0;
+              if (pd < 85) { try { CBZ.sfx(closing > 6.5 ? "ko" : "hit", { volume: clamp((1 - pd / 85) * 0.65, 0.12, 0.65) }); } catch (e2) {} }
+            }
+          }
+        } else {
+          A.v = num(A.v, 0) * 0.96; Bc.v = num(Bc.v, 0) * 0.96;
+        }
         COLA.boatPairs++;
       }
     }
@@ -1867,7 +2113,8 @@
      deliberate hits — so a shark that only swims into a hull nudges it. */
   const _wb = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, vx: 0, vy: 0, vz: 0, skipHeadOf: null, ramOK: false };
   CBZ.onUpdate(47.3, function (dt) {
-    if (!craft.length) return;
+    const boats = allLiveMarineHulls();
+    if (!boats.length) return;
     const list = CBZ.cityWildlife;
     if (!list || !list.length) return;
     dt = clamp(num(dt, 0.016), 0.001, 0.05);
@@ -1884,7 +2131,14 @@
       _wb.skipHeadOf = (a._mp && a._mp.shipTarget) || null;
       if (marineHullContact(a, _wb)) {
         gp.x = _wb.x; gp.y = _wb.y; gp.z = _wb.z;
-        if (a._waterMove) { a._waterMove.x = gp.x; a._waterMove.z = gp.z; }
+        const hSpd = Math.hypot(_wb.vx, _wb.vz);
+        if (hSpd > 0.25) {
+          const defH = Math.atan2(_wb.vz, _wb.vx);
+          if (a._waterMove) { a._waterMove.x = gp.x; a._waterMove.z = gp.z; a._waterMove.heading = defH; }
+          if (a.heading != null) a.heading = defH;
+        } else if (a._waterMove) {
+          a._waterMove.x = gp.x; a._waterMove.z = gp.z;
+        }
       }
       a._hcX = gp.x; a._hcY = gp.y; a._hcZ = gp.z;
     }
@@ -2477,9 +2731,8 @@
     const spot = threatT <= 0;
     if (spot) { threatT = 0.3; spotTick(); }
     tierTick(dt);
-    // §5b: the hulls' share of last frame's contacts, then hull vs hull
+    // §5b: the hulls' share of last frame's shark contacts
     applyContactShoves(dt);
-    boatPairs();
     for (let i = craft.length - 1; i >= 0; i--) {
       const rec = craft[i];
       if (!rec || !rec.group || !rec.group.parent) { craft.splice(i, 1); continue; }
@@ -2534,6 +2787,28 @@
     }
     farDraw();
     linesTick();
+  });
+
+  // Order 38.2: UNIFIED MARINE BOAT-VS-BOAT COLLISION + IMPULSE STEP.
+  // Runs AFTER vehicles (11 / 37) and sea_craft movers (37.9), and BEFORE
+  // water_buoyancy (38.5) so separation, recoil, yaw spin, and heel impulses
+  // land on the exact same frame across EVERY boat in EVERY mode.
+  CBZ.onUpdate(38.2, function (dt) {
+    dt = clamp(num(dt, 0.016), 0.001, 0.05);
+    const cars = CBZ.cityCars;
+    if (cars && cars.length) {
+      const mode = CBZ.game && CBZ.game.mode;
+      const inWorld = CBZ.vehicleInWorld;
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c || c.dead || c.player || !c.pos || !c.group) continue;
+        if (!c._impVx && !c._impVz && !c._impYaw) continue;
+        if (inWorld && mode && !inWorld(c, mode)) continue;
+        stepMarineImpulse(c, dt);
+        c.group.position.x = c.pos.x; c.group.position.z = c.pos.z;
+      }
+    }
+    boatPairs(dt);
   });
 
   // ============================================================

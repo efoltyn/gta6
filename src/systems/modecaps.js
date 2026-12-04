@@ -111,10 +111,11 @@
      A mode absent from this table has NO shared capabilities — which is the
      safe answer for a future mode nobody has thought about yet. -------- */
   const CAPS = {
-    city: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 0, breach: 1 },
-    escape: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1 },
-    gungame: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1 },
-    survival: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1 },
+    city: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 0, breach: 1, melee: 1, dismember: 1, decks: 1, marineCollide: 1, trauma: 1 },
+    escape: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1, melee: 1, dismember: 1, decks: 0, marineCollide: 0, trauma: 1 },
+    gungame: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1, melee: 1, dismember: 1, decks: 0, marineCollide: 0, trauma: 1 },
+    survival: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1, melee: 1, dismember: 1, decks: 1, marineCollide: 1, trauma: 1 },
+    sharksim: { traverse: 0, stepLedge: 0, blast: 0, blastActors: 0, breach: 0, melee: 0, dismember: 1, decks: 1, marineCollide: 1, trauma: 1 },
   };
   CBZ.MODE_CAPS = CAPS;
 
@@ -256,10 +257,27 @@
       out.push(a);
     }
   }
-  // Position accessor shared with physics.js's traversal: city peds and survival
-  // /gungame bots carry `.pos`; prison guards and inmates ARE their group.
+  // Position & identity accessors shared across every mode: city peds, survival/
+  // gungame bots, and now prison guards/inmates all carry `.pos` aliased to
+  // `group.position`.
   function actorPos(a) { return (a && (a.pos || (a.group && a.group.position))) || null; }
+  function actorName(a) { return (a && (a.name || (a.data && a.data.name))) || ""; }
   CBZ.actorPos = CBZ.actorPos || actorPos;
+  CBZ.actorName = CBZ.actorName || actorName;
+  if (!CBZ.playerActor) {
+    const _pa = {
+      isPlayer: true,
+      get pos() { return CBZ.player && CBZ.player.pos; },
+      get group() { return CBZ.playerChar && CBZ.playerChar.group; },
+      get char() { return CBZ.playerChar || null; },
+      get hp() { return CBZ.player ? CBZ.player.hp : 0; },
+      set hp(v) { if (CBZ.player) CBZ.player.hp = v; },
+      get maxHp() { return (CBZ.player && CBZ.player.maxHp) || 100; },
+      get dead() { return !!(CBZ.player && CBZ.player.dead); },
+      get name() { return "You"; },
+    };
+    CBZ.playerActor = function () { return CBZ.player ? _pa : null; };
+  }
 
   CBZ.worldActors = function (out) {
     out = out || [];

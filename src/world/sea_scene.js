@@ -1317,26 +1317,41 @@
       return r;
     };
   }
-  // boats: pushed out of the same circles after they move
+  // boats: pushed out of the same circles after they move, probed at bow/mid/stern
   function pushCraft() {
-    const list = CBZ.seaCraft && CBZ.seaCraft.list ? CBZ.seaCraft.list() : null;
+    const list = CBZ.marineAllBoats ? CBZ.marineAllBoats()
+      : (CBZ.seaCraft && CBZ.seaCraft.list ? CBZ.seaCraft.list() : null);
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
       if (!r || r.dead || !r.pos) continue;
       const spec = r._hullSpec || {};
-      const pad = Math.max(0.6, (spec.beam || 2) * 0.5);
-      const o = blockedAt(r.pos.x, r.pos.z, pad);
-      if (!o || o.under) continue;
-      const dx = r.pos.x - o.x, dz = r.pos.z - o.z, dl = Math.hypot(dx, dz) || 1;
-      const nx = dx / dl, nz = dz / dl, want = o.r + pad;
-      const push = Math.min(1.2, want - dl);
-      r.pos.x += nx * push; r.pos.z += nz * push;
+      const pad = Math.max(0.6, (spec.beam || 2) * 0.48);
+      const half = Math.max(0, (spec.loa || 4) * 0.34);
+      const h = r.heading || 0, fx = Math.sin(h), fz = Math.cos(h);
+      let pushX = 0, pushZ = 0, hitAny = false;
+      for (let k = -1; k <= 1; k++) {
+        const px = r.pos.x + fx * half * k, pz = r.pos.z + fz * half * k;
+        const o = blockedAt(px, pz, pad);
+        if (!o || o.under) continue;
+        const dx = px - o.x, dz = pz - o.z, dl = Math.hypot(dx, dz) || 1;
+        const want = o.r + pad;
+        if (dl < want) {
+          const push = Math.min(1.2, want - dl);
+          pushX += (dx / dl) * push; pushZ += (dz / dl) * push;
+          hitAny = true;
+        }
+      }
+      if (!hitAny) continue;
+      const pm = Math.hypot(pushX, pushZ) || 1;
+      const sc = Math.min(1, 1.2 / pm);
+      const nx = pushX / pm, nz = pushZ / pm;
+      r.pos.x += pushX * sc; r.pos.z += pushZ * sc;
       if (r.group) { r.group.position.x = r.pos.x; r.group.position.z = r.pos.z; }
       const into = -((r.vx || 0) * nx + (r.vz || 0) * nz);
       if (into > 0) {
         r.vx = (r.vx || 0) + nx * into; r.vz = (r.vz || 0) + nz * into;
-        if (typeof r.v === "number") r.v *= 0.7;
+        if (typeof r.v === "number") r.v *= 0.68;
       }
       S.pushes = (S.pushes || 0) + 1;
     }

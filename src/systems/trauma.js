@@ -79,7 +79,8 @@
   // and it was not what was reported. One test, in one place, rather than a
   // mode check copied to each hook.
   function on() {
-    return CBZ.CONFIG.SURV_TRAUMA !== false && !!(CBZ.game && CBZ.islandModeOn(CBZ.game.mode));
+    if (CBZ.CONFIG.SURV_TRAUMA === false || !CBZ.game) return false;
+    return CBZ.modeHas ? CBZ.modeHas("trauma") : !!CBZ.islandModeOn(CBZ.game.mode);
   }
 
   // ---- the ledger's units ---------------------------------------------------

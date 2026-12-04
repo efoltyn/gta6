@@ -231,6 +231,8 @@
     if (s) return s;
     // Steal the farthest unpinned rig from the pool
     const cam = CBZ.camera ? CBZ.camera.position : (CBZ.player ? CBZ.player.pos : null);
+    const Ppos = CBZ.player ? CBZ.player.pos : null;
+    const isShark = !!(CBZ.game && CBZ.game.mode === "sharksim");
     let victim = null, bestD2 = -1;
     for (let i = 0; i < rigPool.length; i++) {
       const o = rigPool[i].owner;
@@ -238,6 +240,12 @@
       if (!o.dead && CBZ.body && CBZ.body.busy && CBZ.body.busy(o)) continue;
       const d2 = cam ? (o.pos.x - cam.x) * (o.pos.x - cam.x) + (o.pos.z - cam.z) * (o.pos.z - cam.z) : 0;
       if (o._aboard && d2 < 55 * 55) continue;
+      // In Shark Sim, protect living swimmers near the shark so prey you bite
+      // always has a full character rig capable of clean dismemberment.
+      if (isShark && !o.dead && Ppos && (o._swim || o._swimming)) {
+        const dp2 = (o.pos.x - Ppos.x) * (o.pos.x - Ppos.x) + (o.pos.z - Ppos.z) * (o.pos.z - Ppos.z);
+        if (dp2 < 45 * 45) continue;
+      }
       const score = o.dead ? d2 + 10000 : d2;
       if (score > bestD2) { bestD2 = score; victim = rigPool[i]; }
     }

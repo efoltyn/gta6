@@ -1477,6 +1477,49 @@
     }
   }
   CBZ.sharkSimRestart = restartMatch;
+  /* REACTIVE BOAT DEFENSE (tiers 2-3): alarmed offshore fishing/cruiser boats
+     fire harpoon shots into the water when a Great White or Megalodon circles
+     close, adding real physical risk and splash cues without any HUD text. */
+  function harpoonDefenseTick(dt) {
+    const S = sim.shark;
+    if (!S || S.dead || sim.tier < 2 || !CBZ.seaCraft || !CBZ.seaCraft.list) return;
+    sim.harpT = (sim.harpT || 1.5) - dt;
+    if (sim.harpT > 0) return;
+    sim.harpT = 2.4;
+    const list = CBZ.seaCraft.list();
+    for (let i = 0; i < list.length; i++) {
+      const c = list[i];
+      if (!c || c.dead || c._capsized || c._sinking || !(c.crew && c.crew.length)) continue;
+      if (!(c.alarm > 0.25)) continue;
+      const k = c.key || "";
+      if (!/sportfish|trawler|cruiser|console|yacht/.test(k)) continue;
+      const dx = S.pos.x - c.pos.x, dz = S.pos.z - c.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d < 6 || d > 28) continue;
+      // Only hits if shark is relatively shallow (< 4.2 m deep) — diving dodges harpoons!
+      const sy = seaYAt(S.pos.x, S.pos.z);
+      const depth = sy - (S.pos.y || sy);
+      if (depth > 4.2) continue;
+      if (CBZ.waterHit) { try { CBZ.waterHit(S.pos.x, sy, S.pos.z, { speed: 12, mass: 35, kind: "drop" }); } catch (e) {} }
+      if (CBZ.sfx) { try { CBZ.sfx("hit", { volume: 0.4 }); } catch (e) {} }
+      // 45% hit chance when cruising near the surface; diving/sprinting dodges cleanly
+      if (Math.random() < 0.45 && CBZ.cityWildlifeHit) {
+        const dmg = sim.tier >= 3 ? 28 : 16;
+        try { CBZ.cityWildlifeHit(S, { x: c.pos.x, z: c.pos.z }, { damage: dmg, cause: "harpooned from a boat" }); } catch (e) {}
+        if (CBZ.shake) CBZ.shake(0.24);
+      }
+      return; // at most one boat fires per window
+    }
+  }
+
+  window.addEventListener("mousedown", function (e) {
+    if (e.button !== 0 || g.mode !== "sharksim" || g.state !== "playing" || !sim.on || sim.ended) return;
+    if (CBZ.cityMountedAnimalAttack) {
+      sim.fireN = (sim.fireN || 0) + 1;
+      CBZ.cityMountedAnimalAttack(true);
+    }
+  });
+
   window.addEventListener("keydown", function (e) {
     if (g.mode !== "sharksim" || e.repeat) return;
     const k = (e.key || "").toLowerCase();
@@ -1627,6 +1670,7 @@
     podPressure(dt);
     podShow(dt);
     fleetTick(dt);
+    harpoonDefenseTick(dt);
     growTick(dt);
     restock(dt);
     hudTick(dt);
@@ -1686,7 +1730,7 @@
     /* The capability declaration systems/modecaps.js reads off this
        descriptor: same island verbs as survival, every funnel routed to
        survival's own buses — this game's people ARE the island's crowd. */
-    caps: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1 },
+    caps: { traverse: 1, stepLedge: 1, blast: 1, blastActors: 1, breach: 1, dismember: 1, decks: 1, marineCollide: 1, trauma: 1 },
     actors(out) {
       const b = CBZ.bots || [];
       for (let i = 0; i < b.length; i++) out.push(b[i]);

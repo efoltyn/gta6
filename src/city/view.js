@@ -61,7 +61,8 @@
     // read the live game record rather than the one captured at load: a boot
     // that REPLACES CBZ.game would otherwise leave this key wired to a corpse
     const G = CBZ.game || g;
-    if (!G || G.mode !== "city" || G.state !== "playing") return;
+    if (!G || G.state !== "playing") return;
+    if (CBZ.vehicleModeOn ? !CBZ.vehicleModeOn(G.mode) : G.mode !== "city") return;
     if (CBZ.cityMenuOpen) return;
     // A CAR or a BOAT answers [V]; on foot it does nothing (the hands pick
     // the view). Aircraft do not reach here: cockpit_view.js owns the key

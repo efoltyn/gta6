@@ -170,7 +170,8 @@
   let nPushed = 0;
   function playerStep() {
     const P = CBZ.player, g = CBZ.game;
-    if (!P || !P.pos || P.dead || P.driving || !g || g.mode !== "city" || !GRID.size) return null;
+    const pushOk = CBZ.economyMode ? CBZ.economyMode() : (g && g.mode === "city");
+    if (!P || !P.pos || P.dead || P.driving || !g || !pushOk || !GRID.size) return null;
     const mx = +P.moveX || 0, mz = +P.moveZ || 0, sp = Math.hypot(mx, mz);
     if (sp < 0.4) return null;
     const hx = mx / sp, hz = mz / sp, x = P.pos.x, z = P.pos.z, y = P.pos.y || 0;

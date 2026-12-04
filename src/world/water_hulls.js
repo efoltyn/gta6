@@ -3842,7 +3842,7 @@
     if (CFG.WATER_HULLS === false || CFG.BOAT_DECKS === false) return;
     if (!CBZ.movingPlatform) return;
     const g = CBZ.game;
-    if (!g || g.mode !== "city") return;
+    if (!g || !(CBZ.modeHas ? CBZ.modeHas("decks") : (g.mode === "city" || g.mode === "archipelago"))) return;
     const cars = CBZ.cityCars;
     if (!cars) return;
     deckScanT += dt;
@@ -3878,7 +3878,8 @@
         // option — it needs carDynamics and the frame's input state — and only
         // hulls slow enough for the lag to be invisible get a deck rig at all
         // (the RIB and the runabout deliberately have none).
-        const rig = CBZ.movingPlatform(car.group, rec.deck);
+        const deckSpec = Object.assign({}, rec.deck, { marine: true });
+        const rig = CBZ.movingPlatform(car.group, deckSpec);
         if (rig && !rig.inert) car._deckRig = rig;
       } catch (e) { /* a broken platform must never break a boat */ }
     }

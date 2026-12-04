@@ -51,7 +51,6 @@
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
 
   function fxOn() { return CFG.WATER_V2 !== false; }
-  function sharkNoSpray() { return !!(CBZ.game && CBZ.game.mode === "sharksim"); }
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
 
   let _fxSeed = 0x9E3779B9 >>> 0;
@@ -1385,12 +1384,6 @@
     sweepDrift(dt);
     sweepAnimals(dt);
     emitRain(dt);
-    if (sharkNoSpray()) {
-      hideAll();
-      if (count > 0) count = 0;
-      if (crownCount > 0) crownClearAll();
-      return;
-    }
     if (!points && !count) { if (crownMesh) { sceneLight(); crownTick(dt); } return; }
     build();
     if (!points || !pos) return;

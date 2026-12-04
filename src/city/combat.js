@@ -160,13 +160,27 @@
   // (Knife) → fast, deep HP/bleed, light posture; fists → balanced.
   function weaponFeel() {
     const w = it();
-    if (!w || !w.melee) return { post: 1.0, kb: 1.0, bleed: 0, reach: 0, name: "fists" };
+    if (!w || !w.melee) return { post: 1.0, kb: 1.0, bleed: 0, reach: 0, name: "fists", kind: null, sever: false };
     const n = (g.cityMeleeWeapon || "").toLowerCase();
-    if (n.indexOf("bat") >= 0 || n.indexOf("pipe") >= 0 || n.indexOf("club") >= 0 || n.indexOf("crowbar") >= 0)
-      return { post: 1.9, kb: 1.7, bleed: 0, reach: 0.6, name: "blunt" };
-    if (n.indexOf("knife") >= 0 || n.indexOf("machete") >= 0 || n.indexOf("blade") >= 0 || n.indexOf("sword") >= 0)
-      return { post: 0.7, kb: 0.8, bleed: 0.5, reach: 0.3, name: "blade" };
-    return { post: 1.3, kb: 1.2, bleed: 0.1, reach: 0.4, name: "melee" };
+    if (n.indexOf("katana") >= 0)
+      return { post: 1.0, kb: 1.0, bleed: 1.0, reach: 0.92, name: "blade", kind: "katana", sever: true };
+    if (n.indexOf("sword") >= 0)
+      return { post: 1.1, kb: 1.1, bleed: 0.95, reach: 0.86, name: "blade", kind: "sword", sever: true };
+    if (n.indexOf("machete") >= 0)
+      return { post: 0.95, kb: 0.95, bleed: 0.85, reach: 0.48, name: "blade", kind: "machete", sever: true };
+    if (n.indexOf("hatchet") >= 0 || n.indexOf("axe") >= 0)
+      return { post: 1.4, kb: 1.3, bleed: 0.75, reach: 0.34, name: "blade", kind: "hatchet", sever: true };
+    if (n.indexOf("pickaxe") >= 0)
+      return { post: 1.6, kb: 1.4, bleed: 0.55, reach: 0.60, name: "blade", kind: "pickaxe", sever: false };
+    if (n.indexOf("knife") >= 0 || n.indexOf("blade") >= 0 || n.indexOf("shank") >= 0 || n.indexOf("shiv") >= 0)
+      return { post: 0.7, kb: 0.8, bleed: 0.6, reach: 0.16, name: "blade", kind: "knife", sever: false };
+    if (n.indexOf("baton") >= 0)
+      return { post: 1.6, kb: 1.35, bleed: 0, reach: 0.42, name: "blunt", kind: "baton", sever: false };
+    if (n.indexOf("crowbar") >= 0)
+      return { post: 1.75, kb: 1.5, bleed: 0.1, reach: 0.48, name: "blunt", kind: "crowbar", sever: false };
+    if (n.indexOf("bat") >= 0 || n.indexOf("pipe") >= 0 || n.indexOf("club") >= 0)
+      return { post: 1.9, kb: 1.7, bleed: 0, reach: 0.55, name: "blunt", kind: "bat", sever: false };
+    return { post: 1.3, kb: 1.2, bleed: 0.1, reach: 0.4, name: "melee", kind: "bat", sever: false };
   }
 
   /* ---- ONE BLOW INTO ONE BODY (systems/vitals.js owns what it does).
@@ -200,6 +214,31 @@
     }
     const dir = res && res.dir ? res.dir : null;
     if (blade) {
+      // Heavy/cleaving blades (Sword, Katana, Machete, Hatchet) sever limbs cleanly
+      // through the exact same CBZ.goreSever pipeline Shark Sim uses!
+      if (feel.sever && CBZ.goreSeverByPoint && !t.isPlayer &&
+          (heavy || lethal || (o && o.critical) || (res && (res.zone === "head" || res.zone === "jaw" || res.zone === "neck")) || Math.random() < 0.45)) {
+        const sevKey = CBZ.goreSeverByPoint(t, res && res.point ? res.point : null, {
+          dir: dir || { x: t.pos.x - fx, z: t.pos.z - fz },
+          zone: (o && o.zone) || (res && res.zone) || "",
+          blade: true,
+        });
+        if (sevKey === "head") {
+          if (CBZ.doHitstop) CBZ.doHitstop(0.11);
+          if (CBZ.shake) CBZ.shake(0.55);
+          if (t.kind === "cop" && CBZ.cityHurtCop) CBZ.cityHurtCop(t, 9999, { fromX: fx, fromZ: fz, dir, headshot: true, melee: "blade", cause: "executed" });
+          else if (CBZ.cityKillPed) CBZ.cityKillPed(t, { fromX: fx, fromZ: fz, dir, headshot: true, melee: "blade", force: 7 }, "executed");
+          return "dead";
+        }
+        if (sevKey) {
+          if (CBZ.doHitstop) CBZ.doHitstop(0.08);
+          if (CBZ.shake) CBZ.shake(0.38);
+          V.wound(t, { kind: "slash", zone: sevKey.indexOf("l") === 0 ? "legL" : "armR",
+            point: res && res.point ? res.point : null, by: CBZ.player, critical: true, fromX: fx, fromZ: fz });
+          if (t.dead) return "dead";
+          return (sevKey.indexOf("ll") === 0 || sevKey.indexOf("rl") === 0) ? "down" : "cut";
+        }
+      }
       const w = V.wound(t, { kind: heavy || (o && o.stab) ? "stab" : "slash", zone: (o && o.zone) || (res && res.zone) || "",
         point: res && res.landed !== false && res.point ? res.point : null, by: CBZ.player, critical: lethal || !!(o && o.critical), fromX: fx, fromZ: fz });
       if (t.dead) return "dead";
@@ -297,39 +336,43 @@
     const L = lookDir(), yaw = Math.atan2(L.x, L.z);
     ch.group.rotation.y = CBZ.lerpAngle ? CBZ.lerpAngle(ch.group.rotation.y, yaw, 0.7) : yaw;
   }
-  const BLADE_W = { kind: "knife", blade: true, mass: 0.3 };
-  // a bat / pipe / club: the swing reaches with the weapon and lands heavy
-  // (verbs_strike WEAPON: the contact point rides out along the forearm)
-  const BAT_W = { kind: "bat", mass: 1.0 };
-  function heldW(feel) { return feel.name === "blade" ? BLADE_W : (feel.name === "blunt" || feel.name === "melee") ? BAT_W : null; }
-  function swing(kind, tier, dmg) {
+  function heldW(feel) {
+    if (!feel || !feel.kind) return null;
+    return { kind: feel.kind, blade: feel.name === "blade", sever: !!feel.sever, mass: feel.name === "blade" ? (feel.sever ? 0.85 : 0.3) : 1.0 };
+  }
+  function camFaceYaw() {
+    const L = lookDir();
+    return Math.atan2(L.x, L.z);
+  }
+  function swing(kind, tier, dmg, spec) {
     const V = CBZ.verbs, pa = playerActor();
     if (!V || !V.strike || !pa) return null;
     const feel = weaponFeel();
     const heavy = tier !== "light";
+    // Low stamina scales blow power softly like Jail instead of dead-locking fists
+    const stamScale = 0.55 + 0.45 * Math.min(1, stam() / 30);
+    const scaledDmg = Math.max(4, Math.round(dmg * stamScale));
     // rig-less targets (wildlife, remote players) are picked by the look cone
-    const special = aimSpecial(heavy ? 2.1 : 1.95, 0.3);
-    faceLook();
+    const special = aimSpecial(heavy ? 2.1 + feel.reach * 0.5 : 1.95 + feel.reach * 0.5, 0.3);
     const S = V.strike(pa, special, {
       kind, heavy,
+      arm: spec && spec.arm ? spec.arm : undefined,
+      faceYaw: camFaceYaw(),
+      maxLunge: (spec && spec.lunge) ? 0.95 : 0.78,
       weapon: heldW(feel),
       candidates: special ? null : cityCandidates,
-      onLand: function (res) { landCity(res, dmg, tier, kind); },
-      onBlocked: function (res) { blockedCity(res, dmg, kind); },
-      onBeat: special ? function () { landSpecial(special, dmg, tier); } : null,
+      onLand: function (res) { landCity(res, scaledDmg, tier, kind); },
+      onBlocked: function (res) { blockedCity(res, scaledDmg, kind); },
+      onBeat: special ? function () { landSpecial(special, scaledDmg, tier); } : null,
     });
     if (!S) return null;
     if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
-    // TOUGH NPCs GET THEIR HANDS UP. What was a hidden block roll on the
-    // damage is now a guard in front of his face: a head shot lands on his
-    // forearms (and you eat the rebound), a body shot goes under it, and a
-    // heavy is thrown before he can cover.
     const T = S.aimT;
     if (T && !heavy && isTough(T) && !(T._broken > 0) && !(T.ko > 0) && !(T.hp <= (T.maxHp || 100) * 0.3) &&
         !(CBZ.body && CBZ.body.busy && CBZ.body.busy(T))) {
       const pf = posture(T) / (T._postMax || postureMax(T));
-      const blockChance = (T.kind === "cop" ? 0.34 : (T.gang ? 0.30 : 0.22)) * (1 - pf * 0.4);
-      if (Math.random() < blockChance) V.block(T, 0.5, true);   // already up: a cover, never a parry
+      const blockChance = (T.kind === "cop" ? 0.22 : (T.gang ? 0.18 : 0.14)) * (1 - pf * 0.45);
+      if (Math.random() < blockChance) V.block(T, 0.45, true);
     }
     return S;
   }
@@ -410,8 +453,8 @@
       if (pa && t.kind !== "cop" && CBZ.cityStruck) CBZ.cityStruck(pa, t, false);
     }
     if (CBZ.sfx) CBZ.sfx("hit");
-    addSelfPosture(10);
-    if (Math.random() < 0.5) selfStagger(0.30);
+    addSelfPosture(7);
+    if (CBZ.shake) CBZ.shake(0.14);
     combo = 0; comboT = 0;
     lastTarget = t;
     void kind;
@@ -479,9 +522,9 @@
     else if (out === "ko" || out === "down") res.reaction = "none";          // vitals put him down in his own rig
     else {
       if (out === "knockdown" || finisher || counter || broken) {
-        if (t.kind === "cop" && CBZ.body) {
-          // a cop has no count of his own: the body layer owns his fall
-          CBZ.body.hit(t, { fromX: fx, fromZ: fz, force: (finisher ? 9 : 6.5) * feel.kb, knockdown: 1.1 });
+        if (CBZ.verbs && CBZ.verbs.knockdown) {
+          const dx = t.pos.x - fx, dz = t.pos.z - fz, dl = Math.hypot(dx, dz) || 1;
+          CBZ.verbs.knockdown(t, { dir: { x: dx / dl, z: dz / dl }, ko: false, dur: 4, power: finisher ? 0.95 : 0.75 });
           res.reaction = "none";
         } else {
           t.ko = Math.max(t.ko || 0, 5); t.alarmed = 6;
@@ -546,14 +589,26 @@
     if (!V || !V.groundStrike || !pa || !t || t.dead) return false;
     const feel = weaponFeel();
     const base = (it() && it().dmg) || 16;
-    const S = V.groundStrike(pa, t, { kind: kind || undefined, weapon: feel.name === "blade" ? BLADE_W : null,
+    const S = V.groundStrike(pa, t, { kind: kind || undefined, weapon: heldW(feel),
       onLand: function (res) { landGround(t, res, base, feel); } });
     if (!S) return false;
     markFighting();
     if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();
     combo = 0; comboT = 0;
     spend(kind ? 8 : 4);
-    fireCD = 0.22;
+    return true;
+  }
+  function groundKick(t, kind) {
+    const V = CBZ.verbs, pa = playerActor();
+    if (!V || !V.groundKick || !pa || !t || t.dead) return false;
+    const feel = weaponFeel();
+    const base = (it() && it().dmg) || 16;
+    const S = V.groundKick(pa, t, { kind: kind || "soccer",
+      onLand: function (res) { landGround(t, res, base * 1.15, feel); } });
+    if (!S) return false;
+    markFighting();
+    combo = 0; comboT = 0;
+    spend(kind === "stomp" ? 9 : 6);
     return true;
   }
   function landGround(t, res, base, feel) {
@@ -583,16 +638,15 @@
     spend(7);
     const feel = weaponFeel();
     const down = t.ko > 0 || (CBZ.body && CBZ.body.busy && CBZ.body.busy(t)) || (CBZ.vitals && CBZ.vitals.cuffable(t));
-    faceLook();
     const S = V && V.strike && pa ? V.strike(pa, down ? null : t, {
       kind: feel.name === "blade" ? "stab" : (down ? "overhand" : "upper"), heavy: true,
-      lunge: !down, weapon: feel.name === "blade" ? BLADE_W : null,
+      faceYaw: camFaceYaw(),
+      lunge: !down, weapon: heldW(feel),
       onLand: function (res) { if (res.target === t) { finishOff(t, feel, res); res.reaction = t.dead ? "dead" : "none"; } },
       onBeat: down ? function () { finishOff(t, feel, null); } : null,
     }) : null;
-    if (!S) finishOff(t, feel, null);            // no rig to swing: resolve it now
-    else if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();
-    fireCD = 0.55; heavyCD = 0.3;
+    if (S && CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();
+    return !!S;
   }
   /* THE FINISHER IS A BLOW, NOT A DEATH SENTENCE. With fists (or a bat) it is
      the biggest blunt blow you can throw: a man on his feet with his guard
@@ -618,8 +672,8 @@
       ? meleeHurt(t, base * 2.6, r, true, feel, { stab: true, zone: Math.random() < 0.4 ? "neck" : "chest", critical: wasDown })
       : meleeHurt(t, base * 1.9, r, true, feel, { zone: wasDown ? "head" : (r.zone === "jaw" ? "jaw" : "head"), mul: wasDown ? 1.6 : 1.5 });
     if (out === "ko" && !wasDown && t.kind !== "cop") knockedOut(t);
-    if (!t.dead && !wasDown && out !== "ko" && out !== "down" && CBZ.body) {
-      CBZ.body.hit(t, { fromX: P.pos.x, fromZ: P.pos.z, force: 9 * feel.kb, knockdown: 1.3 });
+    if (!t.dead && !wasDown && out !== "ko" && out !== "down" && CBZ.verbs && CBZ.verbs.knockdown) {
+      CBZ.verbs.knockdown(t, { dir: { x: dx / d, z: dz / d }, ko: false, dur: 4.5, power: 0.9 });
     }
     if (CBZ.sfx) CBZ.sfx("ko");
     if (t.dead && CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(2);   // a brutal finish earns respect
@@ -709,52 +763,48 @@
 
   // ---- LIGHT attack: chains jab → cross → hook (3rd = finisher) -----------
   function lightAttack(spec) {
-    if (pBrokenT > 0) return;                    // you're guard-broken, can't swing
-    if (staggerT > 0 || tired()) return;         // gassed: the guard sags (ch.winded), the fists stay home
+    if (pBrokenT > 0 || staggerT > 0) return false;
     // on top of him already: the next blow goes into him
-    if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn)) return;
-    // an open foe in front → DEATHBLOW instead of a jab; a man DOWN is
-    // mounted and pounded out (verbs_strike V.groundStrike)
+    if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn)) return true;
     const fin = finisherTarget();
-    if (fin) { if (!(isDown(fin) && groundPound(fin))) doFinisher(fin); return; }
-    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return; } }
+    if (fin) {
+      if (isDown(fin)) { if (groundPound(fin)) return true; }
+      else if (doFinisher(fin)) return true;
+    }
+    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, false); return true; } }
     markFighting();
     const next = (comboT > 0 && combo < 3) ? combo + 1 : 1;
     const finisher = next >= 3;
-    // chest to chest there is no room to turn a hook over: the forehead goes in
     const near = finisher ? aimTarget(0.85, 0.5) : null;
-    // the button's grammar (systems/melee.js M.pick) names the blow; a bare
-    // call keeps the jab-cross-hook rhythm
     const kind = spec && spec.kind ? spec.kind : finisher ? (near && weaponFeel().name !== "blade" ? "headbutt" : "hook") : KINDS[(next - 1) % 3];
     const base = it() ? it().dmg : 16;
-    // jab/cross scale up through the chain; the hook (3rd) is the big one
     const dmg = finisher ? Math.round(base * 1.9) : Math.round(base * (1 + (next - 1) * 0.18));
-    const S = swing(kind, finisher ? "finisher" : "light", dmg);
-    if (!S) return;                              // the last swing still owns the fists
+    const S = swing(kind, finisher ? "finisher" : "light", dmg, spec);
+    if (!S) return false;
     combo = next; comboT = COMBO_WINDOW;
-    spend(finisher ? 9 : 5);
+    spend(finisher ? 8 : 4);
     if (!S.aimT) swingAtWorld(false);
-    fireCD = finisher ? 0.34 : 0.22;
+    return true;
   }
 
   // ---- HEAVY attack: slow, costly, staggers/knocks down -------------------
   function heavyAttack(spec) {
-    if (pBrokenT > 0) return;                    // guard-broken — can't swing
-    if (heavyCD > 0 || staggerT > 0) return;
-    if (tired()) return;
-    if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn, "gnpElbow")) { heavyCD = 0.45; return; }
+    if (pBrokenT > 0 || staggerT > 0) return false;
+    if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn, "gnpElbow")) return true;
     const fin = finisherTarget();
-    if (fin) { if (!(isDown(fin) && groundPound(fin, "gnpElbow"))) doFinisher(fin); return; }
-    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); heavyCD = 0.5; return; } }
+    if (fin) {
+      if (isDown(fin)) { if (groundPound(fin, "gnpElbow")) return true; }
+      else if (doFinisher(fin)) return true;
+    }
+    if (!aimTarget(2.1, 0.3)) { const c = corpseTarget(1.9); if (c) { corpseSwing(c, true); return true; } }
     markFighting();
     combo = 0; comboT = 0;
     const base = it() ? it().dmg : 16;
-    const S = swing(spec && spec.kind ? spec.kind : "overhand", "heavy", Math.round(base * 2.4));   // the power shot (a looping overhand by default)
-    if (!S) return;
-    spend(16);
+    const S = swing(spec && spec.kind ? spec.kind : "overhand", "heavy", Math.round(base * 2.4), spec);
+    if (!S) return false;
+    spend(14);
     if (!S.aimT) swingAtWorld(true);
-    heavyCD = 0.6;
-    fireCD = 0.5;
+    return true;
   }
 
   function it() { return currentWeaponItem(); }
@@ -792,9 +842,13 @@
       // can't land a round on you through the building. Their gun got lowered in
       // the actorMuzzle wrap; here we make the damage agree with the visual.
       if (attacker && attacker._losBlocked && fromX != null && !attacker.isPlayer) return;
-      // only melee-range threats are parryable/blockable (guns/cars unaffected)
+      // Only actual MELEE blows are parryable/blockable — never point-blank gunshots or cars!
       const meleeRange = (fromX != null) && (Math.hypot((fromX) - P.pos.x, (fromZ) - P.pos.z) < 2.25);
-      if (guardT > 0 && !headshot && meleeRange && !P.dead && pBrokenT <= 0) {
+      const rLow = ("" + (reason || "")).toLowerCase();
+      const isMeleeHit = meleeRange && !(attacker && attacker.isCar) && !(hit && (hit.shot || hit.wkey || hit.cal)) &&
+        (!!(hit && hit.melee) || /beat|punch|melee|cage|stab|slash|kick|elbow|knee|headbutt|brawl/.test(rLow) ||
+         (attacker && !attacker.armed && rLow.indexOf("shot") < 0 && rLow.indexOf("gun") < 0 && rLow.indexOf("blast") < 0));
+      if (guardT > 0 && !headshot && isMeleeHit && !P.dead && pBrokenT <= 0) {
         if (parryT > 0) {
           // PERFECT PARRY / DEFLECT → negate, slam the attacker's POSTURE (Sekiro:
           // a deflect barely dents you but wrecks them), riposte, bullet-time.
@@ -1487,8 +1541,12 @@
       return;
     }
     if (cuffedNow()) {
-      if (e.button === 0 && fireCD <= 0) { e.preventDefault(); cuffKick(); }
-      return;                                // no guard, no heavy: the hands are behind you
+      if (e.button === 0) {
+        e.preventDefault();
+        if (CBZ.melee && CBZ.melee.trigger) { CBZ.melee.trigger(true); return; }
+        if (fireCD <= 0) cuffKick();
+      }
+      return;
     }
     if (CBZ.cityHasGun()) return;            // a gun is out → the engine gun system owns the mouse
     if (e.button === 0) {
@@ -1535,25 +1593,29 @@
         c.cuffed = cuffedNow();
         const feel = weaponFeel();
         c.weapon = heldW(feel);
-        const t = aimTarget(3.6, 0.5);
-        c.dist = t ? Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) : 99;
-        c.down = !!((P._gnpOn && !P._gnpOn.dead) || (t && isDown(t)));
+        const standT = aimTarget(3.6, 0.5);
+        const nearStanding = standT && !isDown(standT) ? Math.hypot(standT.pos.x - P.pos.x, standT.pos.z - P.pos.z) : 99;
+        c.dist = standT ? Math.hypot(standT.pos.x - P.pos.x, standT.pos.z - P.pos.z) : 99;
+        // Standing foe within 1.9 m takes priority over downed foe (matches Jail)
+        c.down = !!((P._gnpOn && !P._gnpOn.dead) || (nearStanding > 1.9 && standT && isDown(standT)));
       },
       strike(spec) {
         if (CBZ.cityMountedAnimalAttack && CBZ.cityMountedAnimalAttack(true)) return true;
         if (cuffedNow()) { if (fireCD > 0) return false; cuffKick(); return true; }
+        if (spec.verb === "ground" && (spec.kind === "stomp" || spec.kind === "soccer")) {
+          const t = aimTarget(2.4, 0.25);
+          if (t && isDown(t) && groundKick(t, spec.kind)) return true;
+        }
         if (spec.verb === "tackle") {
           const t = aimTarget(3.4, 0.6), V = CBZ.verbs, pa = playerActor();
-          if (t && V && V.tackle && pa && !isDown(t) && !tired()) {
+          if (t && V && V.tackle && pa && !isDown(t)) {
             const S = V.tackle(pa, t, {});
-            if (S) { markFighting(); spend(14); fireCD = 0.6; return true; }
+            if (S) { markFighting(); spend(14); return true; }
           }
           spec = { kind: "cross", heavy: false, lunge: 1 };
         }
-        if (spec.heavy) { heavyAttack(spec); return true; }
-        if (fireCD > 0) return false;
-        lightAttack(spec);
-        return true;
+        if (spec.heavy) return !!heavyAttack(spec);
+        return !!lightAttack(spec);
       },
       guard(on) {
         lmbGuard = !!on;

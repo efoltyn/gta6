@@ -72,10 +72,9 @@
     try { return !!(document.body && document.body.classList.contains("touch")); } catch (e) { return false; }
   }
   function num(v, d) { return (typeof v === "number" && isFinite(v)) ? v : d; }
-  // THE WAY-OUT KEY. Gang City's key map (city/interactions.js) is F for in
-  // and out of anything; the other games keep E for a seat, where E is the
-  // one hand key they have always had. A cockpit is F everywhere.
-  function OUT() { return G().mode === "city" ? "f" : "e"; }
+  // THE WAY-OUT KEY. Unified across every game mode: F gets you in and out of
+  // every vehicle, boat, aircraft, mount, and seat; E is the interact/grab key.
+  function OUT() { return "f"; }
 
   // ---- where each seat's verb belongs -------------------------------------
   function doorPoint(car, P) {

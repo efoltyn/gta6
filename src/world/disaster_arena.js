@@ -4549,7 +4549,7 @@
       window.addEventListener("keydown", function (e) {
         if (e.repeat || (e.key !== "e" && e.key !== "E")) return;
         const g = CBZ.game;
-        if (!g || g.state !== "playing" || g.mode !== "survival") return;
+        if (!g || g.state !== "playing" || !(CBZ.islandModeOn ? CBZ.islandModeOn(g.mode) : g.mode === "survival")) return;
         CBZ._islandDoorUse();
       });
       let tp = null;
@@ -4561,7 +4561,7 @@
         if (!p || p.id !== e.pointerId) return;
         if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 14 || performance.now() - p.t > 400) return;   // a drag or a hold is not a tap
         const g = CBZ.game;
-        if (!g || g.state !== "playing" || g.mode !== "survival") return;
+        if (!g || g.state !== "playing" || !(CBZ.islandModeOn ? CBZ.islandModeOn(g.mode) : g.mode === "survival")) return;
         CBZ._islandDoorTap(e.clientX, e.clientY);
       }, true);
     }

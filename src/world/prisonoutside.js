@@ -666,7 +666,7 @@
       S.armCar = best;
       const c = best.car;
       CBZ.prisonPrompt("prison-car-drive", "@prisonCarDrive", "Drive",
-        { at: { x: c.pos.x, y: c.pos.y + 1.7, z: c.pos.z }, key: "e", bind: true, d2: bd * bd, noReach: true });
+        { at: { x: c.pos.x, y: c.pos.y + 1.7, z: c.pos.z }, key: "f", bind: true, d2: bd * bd, noReach: true });
     }
   }
 

@@ -2487,6 +2487,11 @@
     // (the SWAT truck is plate steel; a fire engine is not).
     else if (bk === "truck") { mass = 3.0; armor = 0.3; repair = 0.78; }
     else if (bk === "hatch") { mass = 0.96; armor = 0.04; repair = 0.9; }
+    else if (bk === "boat") {
+      const mSpec = CBZ.marineHulls && CBZ.marineHulls.specFor ? CBZ.marineHulls.specFor({ model: model }) : null;
+      mass = mSpec && mSpec.massT > 0 ? mSpec.massT : 2.2;
+      armor = 0.22; repair = 1.15;
+    }
     if (s > 1.35) { mass *= 0.94; repair *= 1.25; }     // exotics are lighter and expensive to fix
     if (model && model.armor != null) armor = model.armor;
     return { mass, armor, repair };
@@ -7051,7 +7056,13 @@
   // dead record would re-enter the damage ladder it has already finished.
   // (race cars touch each other through the racing model's own contact, city/speedway_race.js)
   // (a car a disaster is carrying is out of the solve: CBZ.vehicleDisaster owns where it goes)
-  function solidCar(c) { return c && (!c.dead || c._husk) && !c._raceCar && !c._disaster && CBZ.vehicleInWorld(c, g.mode); }
+  function solidCar(c) {
+    if (!c || (c.dead && !c._husk) || c._raceCar || c._disaster || !CBZ.vehicleInWorld(c, g.mode)) return false;
+    // Marine boats over water are solved by the unified marine boat collider
+    // (world/sea_craft.js @38.2), never the 9 m sedan road solver.
+    if (isMarineCar(c) && CBZ.cityWaterAt && c.pos && CBZ.cityWaterAt(c.pos.x, c.pos.z)) return false;
+    return true;
+  }
   // something that can drive INTO a contact this frame (a parked car shoved
   // by one is a mover from then on: carCrash hands it velocity and a wreck timer)
   function carMoving(c) {

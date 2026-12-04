@@ -3218,6 +3218,12 @@
       if (D.jobRecast && /security|guard|vendor/i.test(p.job || "") && CBZ.cityRedressPed) {
         try { CBZ.cityRedressPed(p); } catch (e) {}
       }
+      if (p._severedKeys && CBZ.goreSever) {
+        const sk = p._severedKeys.slice();
+        for (let si = 0; si < sk.length; si++) {
+          try { CBZ.goreSever(p, sk[si], { silent: true, reapply: true }); } catch (e) {}
+        }
+      }
       rigStats.rebuilt++;
       return;
     }
@@ -3229,6 +3235,12 @@
     if (holder && holder.isObject3D) { ng.quaternion.copy(holder.quaternion); ng.visible = holder.visible; }
     p.char = nc; p.group = ng;
     p._handLod = 1;
+    if (p._severedKeys && CBZ.goreSever) {
+      const sk = p._severedKeys.slice();
+      for (let si = 0; si < sk.length; si++) {
+        try { CBZ.goreSever(p, sk[si], { silent: true, reapply: true }); } catch (e) {}
+      }
+    }
     rigStats.rebuilt++;
     const sig = rigSig(ng);
     if (sig !== D.sig) { rigStats.mismatched++; rigStats.last = (p.name || "?") + " " + D.sig + " -> " + sig; }
@@ -3834,7 +3846,7 @@
         if (a.kind === "cop") {
           // (no fromX: combat.js's LOS gate drops a cop hit whose shooter is walled off
           // right now, and a man bleeding out is not being shot this frame)
-          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2 });
+          if (CBZ.cityHurtCop) CBZ.cityHurtCop(a, 1e6, { attacker: att || (byPlayer ? CBZ.city.playerActor : null), byPlayer: byPlayer, force: 2, cause: cause || "bled out" });
           return !!a.dead;
         }
         if (!CBZ.cityKillPed) return false;
@@ -3957,26 +3969,21 @@
     if (CBZ.gore && ped.pos) {
       let dir = imp && imp.dir ? { x: imp.dir.x || 0, z: imp.dir.z || 0 } : null;
       if (!dir && imp && imp.fromX != null) dir = { x: ped.pos.x - imp.fromX, z: ped.pos.z - imp.fromZ };
-      // an explosion tears a body apart — heavier mist/spray/gibs than a clean shot.
-      const goreAmt = cause === "explosion" ? 1.9 : 1.0;
-      CBZ.gore(ped.pos.x, ped.pos.y + 1.0, ped.pos.z, { dir, amount: goreAmt, cloth: ped.outfit, skin: ped.skin });
-      // ---- EXPLOSION DISMEMBERMENT: a blast can tear a limb clean off. Hide it on
-      // the corpse + spray a second gore burst at the stump (a torn limb flung from
-      // the wound). LEAK-SAFE: a dead rig is never revived — pooled corpses are
-      // replaced by a fresh makeCharacter (crowd.js:313) and standalone corpses are
-      // disposed, so no living ped ever inherits a missing limb. Real, gruesome,
-      // INTENTIONAL — the limb-loss you saw is now a designed effect, not a glitch.
-      if (cause === "explosion" && ped.char && ped.char.parts && rng() < 0.5) {
-        const LIMBS = ["ll", "rl", "la", "ra"];                 // legs read most dramatic
-        const key = LIMBS[(rng() * LIMBS.length) | 0];
-        const limb = ped.char.parts[key];
-        if (limb && limb.visible !== false) {
-          limb.visible = false;                                  // blown clean off
-          ped._lostLimb = key;
-          const stumpY = (key.charAt(1) === "l") ? 0.55 : 1.4;   // leg low, arm high
-          CBZ.gore(ped.pos.x, ped.pos.y + stumpY, ped.pos.z, { dir, amount: 1.5, cloth: ped.outfit, skin: ped.skin });
-        }
-      }
+      const cLow = ("" + (cause || "")).toLowerCase();
+      const isBoom = cLow === "explosion";
+      const isHead = !isBoom && (!!(imp && imp.headshot) || cLow === "headshot");
+      const isBlade = cLow === "stabbed" || cLow === "executed" || (imp && imp.melee === "blade");
+      const isBlunt = cLow === "beaten" || cLow.indexOf("beaten to") === 0 || cLow === "finished off";
+      const isBled = cLow === "bled out";
+      const goreAmt = isBoom ? 1.9 : (isHead ? 1.3 : 1.0);
+      CBZ.gore(ped.pos.x, ped.pos.y + 1.0, ped.pos.z, {
+        dir, amount: goreAmt, cloth: ped.outfit, skin: ped.skin,
+        actor: ped, imp: imp || null, cause: cause || "",
+        head: isHead, explosion: isBoom,
+        melee: isBlade ? "blade" : (isBlunt ? "blunt" : undefined),
+        exit: imp && imp.exit !== undefined ? imp.exit : undefined,
+        lens: !isBled,
+      });
     }
     // VERLET RAGDOLL (city/ragdoll.js): a near, on-screen full-rig kill flops for
     // REAL — point impulse scaled by what actually hit them (a 9mm crumples, an
@@ -4522,8 +4529,8 @@
       const t = res.target;
       if (att.dead || !t || t.dead) { res.reaction = "none"; return; }
       punchSfx(att, t);
-      const dmg = 16 + rng() * 8;
-      hurtActor(att, t, (t.isPlayer && res.blocked) ? dmg : dmg * res.dmgMul, true, res);
+      const dmg = 11 + rng() * 6;
+      hurtActor(att, t, (t.isPlayer && res.blocked) ? dmg * 0.35 : dmg * res.dmgMul, true, res);
     };
     return att._pedLand;
   }
@@ -4550,7 +4557,8 @@
     const IQ = iq();
     const prf = IQ && IQ.profile ? IQ.profile(att) : null;
     const gunReach = prf && prf.cls !== "none" ? prf.hi + 4 : 26;
-    if (att.armed && att.ammo > 0 && dh < gunReach) {
+    const isMeleeW = !!(att.weapon && CBZ.weaponById && (CBZ.weaponById(att.weapon) || {}).melee);
+    if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach) {
       // aim first so the muzzle is oriented, then test a REAL line of fire from the
       // muzzle to the target in 3D (angle + elevation + walls all count).
       if (CBZ.actorAimAt) CBZ.actorAimAt(att, tgt);
@@ -4615,31 +4623,17 @@
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
       crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
-    } else if (dh < 2.4) {
+    } else if (dh < 3.0) {
       // melee — needs a real reach: no clubbing a rooftop target from the street below.
       if (Math.abs((tgt.pos.y || 0) - (att.pos.y || 0)) > 2.2) return;
-      // A PUNCH IS AN EXCHANGE (systems/combat_iq.js). This branch used to be
-      // three lines — cooldown, sound, damage — with NO wind-up at all, which
-      // is exactly why city/combat.js had to fake a telegraph from the outside
-      // and why two brawlers stood inside each other trading invisible hits.
-      // melee() runs the beat (approach, circle at the edge of reach, guard an
-      // incoming swing, telegraph, commit, recover) and returns "swing" on the
-      // ONE tick the blow actually lands; everything else is footwork, and the
-      // wind-up it raises is the SAME _windup/char.windup the rig and the
-      // player's parry window already read.
-      // attackCD stays at ZERO between beats on purpose: the FSM advances by the
-      // frame dt handed to it, so it must be called every frame or its beats run
-      // long by exactly the throttle ratio. (The armed branch above does not need
-      // this — posture() ticks that shooter's timers every frame from move().)
-      // With the real fight loaded (systems/melee.js) the exchange throws its
-      // own blows and each LANDED one runs pedLanded (the street's damage);
-      // "swing" only comes back from the rig-less fallback beat.
-      const beat = IQ && IQ.melee ? IQ.melee(att, tgt, dt || 0.016, { reach: 1.85, onLand: pedLandFor(att), quit: true }) : null;
+      const wRow = att.weapon && CBZ.weaponById ? CBZ.weaponById(att.weapon) : null;
+      const wSpec = wRow && wRow.melee ? { kind: wRow.id, blade: wRow.woundKind === "blade", sever: !!wRow.sever } : null;
+      const beat = IQ && IQ.melee ? IQ.melee(att, tgt, dt || 0.016, { reach: wSpec && wRow.range ? Math.min(2.6, wRow.range) : 1.85, weapon: wSpec, onLand: pedLandFor(att), quit: true }) : null;
       if (beat && beat !== "swing") { att.attackCD = 0; return; }
       att.attackCD = 0.5 + rng() * 0.4;
-      npcSwing(att, tgt, 16 + rng() * 8);
-    } else if (att._iqM && IQ && IQ.meleeReset) {
-      IQ.meleeReset(att);                                  // out of the bout — drop the beat state
+      npcSwing(att, tgt, 11 + rng() * 6);
+    } else if (dh > 5.8 && att._iqM && IQ && IQ.meleeReset) {
+      IQ.meleeReset(att);                                  // genuinely out of the bout (hysteresis stops 2.4 m resets)
     }
   }
 
@@ -7548,16 +7542,12 @@
       // a fistfighter engages at the melee beat's own reach (the FSM needs to be
       // ticking while it circles at the edge of it); npcAttack still gates the
       // blow itself on 2.4 exactly as before.
-      const want = gunner ? prf.hi + 0.4 : (ped.armed ? 9 : (ped._iqM ? 2.35 : 1.7));
+      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? 2.85 : 2.1));
       const mayFire = !gunner || slot === "fire" || slot === "peek";
       if (d <= want + 0.4 && mayFire) {
         npcAttack(ped, ped.rage, dt);
-        // A FIGHTER HOLDING A POSITION IS NOT A STATUE, but one that has reached
-        // the spot it chose should plant and shoot. The old code zeroed speed
-        // for everybody the instant they were in range, which is why a firefight
-        // was a row of parked bodies.
         const goalD = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
-        if (goalD < (gunner ? 0.9 : 0.5) || (!prf && !ped._iqM)) spd = 0;
+        if (goalD < (gunner ? 0.9 : 0.25) || (!prf && !ped._iqM)) spd = 0;
       }
       // STOP TO SHOOT (systems/combat_iq.js 3b/3c). A gunner PLANTED on the
       // position it picked — or mid-burst anywhere — stands still and keeps
@@ -7583,9 +7573,14 @@
       // not flip the spine between the mark and the road every frame.
       const wasCf = ped._combatFace === ped.rage;
       ped._combatFace = null;
-      if (gunner && spd > 0 && CBZ.CONFIG.NPC_IQ_POSITIONS !== false) {
+      if (spd > 0 && CBZ.CONFIG.NPC_IQ_POSITIONS !== false) {
         const goalD2 = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
-        if (goalD2 < (wasCf ? 6 : 4.5) && d < prf.hi * 1.15 + (wasCf ? 7 : 4)) ped._combatFace = ped.rage;
+        if (gunner) {
+          if (goalD2 < (wasCf ? 6 : 4.5) && d < prf.hi * 1.15 + (wasCf ? 7 : 4)) ped._combatFace = ped.rage;
+        } else if (ped._iqM || d < (wasCf ? 5.0 : 3.6)) {
+          // Unarmed/melee brawlers keep facing their opponent while circling/stepping back
+          if (goalD2 < (wasCf ? 5.5 : 4.0)) ped._combatFace = ped.rage;
+        }
       }
     } else {
       if (ped._iqM && CBZ.combatIQ && CBZ.combatIQ.meleeReset) CBZ.combatIQ.meleeReset(ped);   // fight's over — drop the beat state

@@ -39,7 +39,7 @@
     scene.add(ch.group);
 
     const n = {
-      char: ch, group: ch.group, kind: "inmate", role: opts.role,
+      char: ch, group: ch.group, pos: ch.group.position, name: (opts.data && opts.data.name) || "", kind: "inmate", role: opts.role,
       // Outfit assignment is authored at the actor, while the actual garment
       // remains city/outfits.js + city/clothes.js's shared responsibility.
       prisonOutfit: opts.prisonOutfit || "inmate",

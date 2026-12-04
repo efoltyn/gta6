@@ -258,7 +258,8 @@
   addEventListener("keydown", function (e) {
     if (!on()) return;
     const g = CBZ.game;
-    if (!g || g.mode !== "city" || g.state !== "playing") return;
+    if (!g || g.state !== "playing") return;
+    if (CBZ.vehicleModeOn ? !CBZ.vehicleModeOn(g.mode) : g.mode !== "city") return;
     if (CBZ.cityMenuOpen) return;
     if (e.repeat || !e.key || e.key.toLowerCase() !== "v") return;
     if (!craftNow()) return;                 // on foot: view.js handles it

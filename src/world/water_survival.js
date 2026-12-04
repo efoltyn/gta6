@@ -236,19 +236,16 @@
         : cityMove(x, z, heading, distance, clearance, t, out);
     };
     /* THE SHORELINE A BOAT GROUNDS ON (world/water_helm.js marineShoreBlock)
-       in the archipelago: the island's own depth field, so a speedboat
-       stops at the beach it can see instead of reading Gang City's coast.
-       Archipelago only — the disaster island and Shark Sim keep what they
-       had, byte for byte. */
-    const archOn = function () { return survOn() && CBZ.game.mode === "archipelago"; };
+       in EVERY island mode (archipelago, survival, sharksim): use the island's
+       own depth field instead of Gang City's coast. */
     if (typeof wf.shoreAt === "function") {
       const cityShore = wf.shoreAt;
-      wf.shoreAt = function (x, z) { return archOn() ? islandShore(x, z) : cityShore.apply(wf, arguments); };
+      wf.shoreAt = function (x, z) { return survOn() ? islandShore(x, z) : cityShore.apply(wf, arguments); };
     }
     if (typeof wf.shoreGradient === "function") {
       const cityGrad = wf.shoreGradient;
       wf.shoreGradient = function (x, z, step, out) {
-        if (!archOn()) return cityGrad.apply(wf, arguments);
+        if (!survOn()) return cityGrad.apply(wf, arguments);
         step = Math.max(2, +step || 8);
         const gx = islandShore(x + step, z) - islandShore(x - step, z);
         const gz = islandShore(x, z + step) - islandShore(x, z - step);

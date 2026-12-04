@@ -312,6 +312,13 @@
     let rx = fz, rz = -fx;                            // local +x = PORT (makeBoat's convention)
     let vx = car.vx, vz = car.vz;
     if (!Number.isFinite(vx) || !Number.isFinite(vz)) { vx = fx * (car.v || 0); vz = fz * (car.v || 0); }
+    // Fold any collision/ram impulse from the shared marine impulse channel
+    // straight into real naval surge/sway/yaw dynamics.
+    if (car._impVx || car._impVz || car._impYaw) {
+      vx += car._impVx || 0; vz += car._impVz || 0;
+      car._yawRate = (car._yawRate || 0) + (car._impYaw || 0);
+      car._impVx = 0; car._impVz = 0; car._impYaw = 0;
+    }
     let u = vx * fx + vz * fz;                        // surge (signed: - is astern)
     let w = vx * rx + vz * rz;                        // sway  (+ is to port)
 
@@ -479,6 +486,7 @@
       const headY = rideY + (S.deckY != null ? S.deckY : 1) + 1.2;
       const half = S.loa * 0.36;
       let pushX = 0, pushZ = 0;
+      _probe._ignoreRig = car._deckRig || car.group;
       for (let i = -1; i <= 1; i++) {
         _probe.x = car.pos.x + fx * half * i;
         _probe.z = car.pos.z + fz * half * i;
@@ -487,6 +495,7 @@
         CBZ.collide(_probe, rad, feetY, headY);
         pushX += _probe.x - bx; pushZ += _probe.z - bz;
       }
+      _probe._ignoreRig = null;
       const pm = Math.hypot(pushX, pushZ);
       if (pm > 0.001) {
         // Clamp so a hull wedged in a corner is nudged out over a few frames

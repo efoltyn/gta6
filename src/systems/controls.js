@@ -113,19 +113,12 @@
      matters: the parachute outranks the aircraft you just left. */
   function context() {
     const g = CBZ.game, P = CBZ.player;
-    // THE DISASTER ISLAND has one card, on foot, at the start of a match
-    // (owner: "the controls should be shown until the player presses a key")
-    if (g && g.mode === "survival") {
-      if (g.state !== "playing" || !P || P.dead || P.driving || P._aircraft) return "";
-      if (CBZ.surv && CBZ.surv.spectating) return "";
-      return "island";
-    }
-    if (!g || g.mode !== "city" || !P || P.dead) return "";
+    if (!g || g.state !== "playing" || !P || P.dead) return "";
+    if (CBZ.surv && CBZ.surv.spectating) return "";
+    if (g.mode === "sharksim") return "sharksim";
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return "chute";
     const craft = P._aircraft;
     if (craft) return craft.kind === "heli" ? "heli" : "plane";
-    // Riding outranks the vehicle you are riding IN: the controls in the
-    // shotgun seat are not the driving card with two rows crossed out.
     if (CBZ.cityPaxRiding && CBZ.cityPaxRiding()) return "pax";
     if (P.driving && P._vehicle) {
       const feel = P._vehicle._playerCarFeel;
@@ -134,7 +127,11 @@
           (P._vehicle.model && P._vehicle.model.body === "boat"));
       return marine ? "boat" : "drive";
     }
-    return "foot";
+    if (g.mode === "survival") return "island";
+    if (g.mode === "escape") return "escape";
+    if (g.mode === "gungame") return "gungame";
+    if (CBZ.economyMode ? CBZ.economyMode() : g.mode === "city") return "foot";
+    return "";
   }
 
   /* ---- THE CARD ----------------------------------------------------------- */
@@ -265,12 +262,9 @@
     // Only ever ONCE per context per session, and never over a menu.
     if (seen[now] || openId || CBZ.cityMenuOpen) return;
     if (!defs[now]) return;
-    // On foot is the one context nobody needs taught — WASD in a third-person
-    // game is not a discovery. Riding as a passenger is taught by the seat
-    // itself (the door label and the seat pill, systems/seat_exit.js), so a
-    // sheet over the middle of the screen on every first taxi is noise. Both
-    // stay reachable on [?] and never pop.
-    if (now === "foot" || now === "pax") { seen[now] = true; return; }
+    // On-foot/mode cards stay reachable on [?] and never auto-pop (except
+    // survival's "island" card, which pops once and fades on first key).
+    if (now === "foot" || now === "pax" || now === "escape" || now === "gungame" || now === "sharksim") { seen[now] = true; return; }
     C.show(now);
   });
 
@@ -313,11 +307,11 @@
       ["W / A / S / D", "Move"],
       ["Shift", "Sprint"],
       ["Space", "Jump"],
-      ["E", "Use what you are looking at"],
-      ["Hold E", "Its heavier use, where it has one"],
-      ["F", "Get in, get out"],
-      ["Q", "Everything you can do to it"],
-      ["?", "Show the controls for whatever you are doing"],
+      ["Mouse 1 / Mouse 2", "Punch, slash, fire / block, aim"],
+      ["E / Hold E", "Interact / grab, drag"],
+      ["F", "Get in, get out of vehicles and seats"],
+      ["Q", "Actions wheel"],
+      ["?", "Show controls"],
       ["Space / Esc", "Close this card"],
     ],
     touchRows: [
@@ -457,9 +451,10 @@
       ["Shift", "Sprint"],
       ["Space", "Jump"],
       ["C", "Crouch, slide at a sprint"],
-      ["Mouse 1 / Mouse 2", "Punch / shove"],
-      ["Hold E", "Grab and hold a person"],
-      ["E", "Drive, get out"],
+      ["Mouse 1 / Mouse 2", "Punch, throw / block, shove"],
+      ["E / Hold E", "Open doors, use / grab a person"],
+      ["F", "Drive, board, get out"],
+      ["V", "First-person vehicle / cockpit view"],
       ["I / J / K / L", "The moves on the person you look at"],
       ["1-9", "Use what you carry"],
       ["Esc", "Pause"],
@@ -469,6 +464,42 @@
       ["DRAG", "Look"],
       ["PRESS STICK", "Crouch"],
       ["BUTTONS", "Look at a person to grab, punch or shove"],
+    ],
+  });
+
+  C.declare("escape", {
+    title: "Prison Escape",
+    rows: [
+      ["W / A / S / D", "Move"],
+      ["Shift / Ctrl", "Sprint / crouch, sneak"],
+      ["Space", "Jump, vault"],
+      ["Mouse 1 / Mouse 2", "Punch, swing, fire / block, aim"],
+      ["E / Hold E", "Interact, doors / grab, drag"],
+      ["F", "Enter, exit vehicles and seats"],
+      ["R", "Reload"],
+      ["M / Tab", "Map / yard rankings"],
+    ],
+  });
+
+  C.declare("gungame", {
+    title: "Gun Game",
+    rows: [
+      ["W / A / S / D", "Move"],
+      ["Shift / Space", "Sprint / jump"],
+      ["Mouse 1 / Mouse 2", "Fire, melee / aim, block"],
+      ["R", "Reload"],
+    ],
+  });
+
+  C.declare("sharksim", {
+    title: "Shark Sim",
+    rows: [
+      ["W / A / S / D", "Swim and carve"],
+      ["Shift", "Sprint / lunge (with Space at surface to breach)"],
+      ["Space / C", "Rise / dive (or look up/down while swimming)"],
+      ["Mouse 1", "Bite (also bites automatically when prey is in front)"],
+      ["Tap Space", "Thrash free from an orca roll"],
+      ["P / Esc", "Pause"],
     ],
   });
 
