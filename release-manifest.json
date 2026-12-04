@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "b90c67fa3354dd7ff2079a1d5b4e0a7ad2fb9f39",
-  "createdAt": "2026-12-04T02:22:06.252Z",
+  "sourceCommit": "85fc09b3a80b82ca826011ffaefe8a836061c7d4",
+  "createdAt": "2026-12-04T02:35:58.479Z",
   "fileCount": 1892,
-  "totalBytes": 100617890,
+  "totalBytes": 100618462,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -1359,8 +1359,8 @@
     },
     {
       "file": "src/city/hitman_room.js",
-      "bytes": 72220,
-      "sha256": "3485d38008f581969d710dba204c03874d1929ef8f5f8f93e73ce4753bb3f25c"
+      "bytes": 72786,
+      "sha256": "74281fea2753bb8de685ac099e988bb74057666a2b374a1979ec72e4143590ee"
     },
     {
       "file": "src/city/house_metro.js",
@@ -9454,13 +9454,13 @@
     },
     {
       "file": "gang-city.html",
-      "bytes": 65626,
-      "sha256": "25eee24400efef4a527d6c4da721ab99ac1acf07289b5520e5e938cb6370a099"
+      "bytes": 65629,
+      "sha256": "419b2ee92264e25d53760261e4bf1d33b8870261e47bc4f1ace2d3acda1dd55d"
     },
     {
       "file": "stick-city.html",
-      "bytes": 65708,
-      "sha256": "3851d2f186e5bcbb8566ec2c883f6bb55650710ec7ded7a8649b8ed9c335ef55"
+      "bytes": 65711,
+      "sha256": "485d250a6dedb84dc095001221f870fc6397aa9a0a44cdd0bc360c3959100d51"
     },
     {
       "file": "gun-game.html",
