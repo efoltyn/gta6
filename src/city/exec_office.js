@@ -1332,6 +1332,13 @@
     solid(core.x + CH - CW / 2, FH / 2, core.z, CW, FH, CORE);
     for (const e of [-1, 1]) solid(core.x + e * (DW / 2 + cheek / 2), FH / 2, fz + CW / 2, cheek, FH, CW);
     solid(core.x, (DH + FH) / 2, fz + CW / 2, DW, FH - DH, CW);           // over the doorway
+    // cab ceiling lid (camera-only so a jumper isn't pushed sideways, while the
+    // third-person camera stays strictly under the walnut cab's lit ceiling)
+    (CBZ.camColliders || (CBZ.camColliders = [])).push({
+      minX: ox + core.x - CH, maxX: ox + core.x + CH,
+      minZ: oz + fz, maxZ: oz + core.z + CH,
+      y0: Y + DH + 0.26, y1: Y + CEIL, mode: "city",
+    });
     K.world();
     // the core's mass above the cab ceiling, and its walls' dark cores
     K.box(M.satin, core.x, (DH + 0.32 + CEIL) / 2, core.z, CORE - 0.04, CEIL - DH - 0.32, CORE - 0.04, 0x1a1715);

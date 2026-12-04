@@ -803,11 +803,51 @@
   // clamped to `dist`. Colliders carry an optional [y0,y1] vertical span (the
   // survival buildings); prison walls have none and act full-height. Tree
   // trunks opt out via noCam so they don't jostle the camera.
-  // Broadphase (perf): the camera arm is a few metres, but this used to slab-
-  // test EVERY collider (~82k in the city) every frame — measured ~5.4ms. Query
-  // the collider grid around the arm's midpoint instead; the radius covers the
-  // whole segment so behaviour is identical, the candidate list is O(local).
+  //
+  // NEAR-WALL RULE: if the ray origin is in free air (outside the unexpanded
+  // solid) yet within `rad` of a wall face, the expanded box returns t0=0.
+  // Skipping t0<=0 blindly used to let the camera fly straight through elevator
+  // and tight-room walls whenever the player stood near one. Instead, when the
+  // origin sits inside the padding shell, we test the unexpanded solid: rays
+  // moving AWAY or PARALLEL pass freely, while any ray heading INTO the wall
+  // stops strictly in front of its face (tu - pad), never crossing it.
+  // Broadphase (perf): query the collider grid around the arm's midpoint.
   const _sweepNear = [];
+  function sweepAxisBox(ox, oy, oz, dx, dy, dz, bx0, bx1, by0, by1, bz0, bz1, best, rad) {
+    const minX = bx0 - rad, maxX = bx1 + rad, minZ = bz0 - rad, maxZ = bz1 + rad;
+    const minY = by0 - rad, maxY = by1 + rad;
+    let t0 = 0, t1 = best, ta, tb, tmp;
+    if (dx > -1e-8 && dx < 1e-8) { if (ox < minX || ox > maxX) return best; }
+    else { ta = (minX - ox) / dx; tb = (maxX - ox) / dx; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
+    if (dy > -1e-8 && dy < 1e-8) { if (oy < minY || oy > maxY) return best; }
+    else { ta = (minY - oy) / dy; tb = (maxY - oy) / dy; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
+    if (dz > -1e-8 && dz < 1e-8) { if (oz < minZ || oz > maxZ) return best; }
+    else { ta = (minZ - oz) / dz; tb = (maxZ - oz) / dz; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) return best; }
+    if (t0 > 0.001) return t0 < best ? t0 : best;
+    // Origin is inside the rad-expanded shell (t0 <= 0.001). Ignore only if
+    // already embedded inside the real solid; if in free air, block rays that
+    // head into the unexpanded wall face.
+    if (ox > bx0 && ox < bx1 && oy > by0 && oy < by1 && oz > bz0 && oz < bz1) return best;
+    const tu = slabT(ox, oy, oz, dx, dy, dz, bx0, bx1, by0, by1, bz0, bz1, best);
+    if (tu >= 0) {
+      const safe = Math.max(0, tu - Math.min(rad, 0.14));
+      if (safe < best) return safe;
+    }
+    return best;
+  }
+  function sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad) {
+    const by0 = c.y0 != null ? c.y0 : -1e4, by1 = c.y1 != null ? c.y1 : 1e4;
+    if (c.yaw && c.cx != null && c.hw != null && c.hd != null) {
+      // cheap conservative AABB reject before OBB transform
+      if (slabT(ox, oy, oz, dx, dy, dz, c.minX - rad, c.maxX + rad, by0 - rad, by1 + rad, c.minZ - rad, c.maxZ + rad, best) < 0) return best;
+      const co = Math.cos(c.yaw), si = Math.sin(c.yaw);
+      const rx = ox - c.cx, rz = oz - c.cz;
+      return sweepAxisBox(rx * co - rz * si, oy, rx * si + rz * co,
+        dx * co - dz * si, dy, dx * si + dz * co,
+        -c.hw, c.hw, by0, by1, -c.hd, c.hd, best, rad);
+    }
+    return sweepAxisBox(ox, oy, oz, dx, dy, dz, c.minX, c.maxX, by0, by1, c.minZ, c.maxZ, best, rad);
+  }
   function sweepColliders(ox, oy, oz, dx, dy, dz, dist, rad) {
     let best = dist;
     const cs = CBZ.queryCollidersNear
@@ -819,30 +859,19 @@
       const c = cs[i];
       if (c.noCam) continue;
       if ((c._city && !sweepCityOn) || (c._prison && !sweepPrisonOn)) continue;   // hidden city geometry never grabs the jail camera
-      const minX = c.minX - rad, maxX = c.maxX + rad, minZ = c.minZ - rad, maxZ = c.maxZ + rad;
-      const minY = (c.y0 != null ? c.y0 : -1e4) - rad, maxY = (c.y1 != null ? c.y1 : 1e4) + rad;
-      let t0 = 0, t1 = best, ta, tb, tmp;
-      if (dx > -1e-8 && dx < 1e-8) { if (ox < minX || ox > maxX) continue; }
-      else { ta = (minX - ox) / dx; tb = (maxX - ox) / dx; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-      if (dy > -1e-8 && dy < 1e-8) { if (oy < minY || oy > maxY) continue; }
-      else { ta = (minY - oy) / dy; tb = (maxY - oy) / dy; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-      if (dz > -1e-8 && dz < 1e-8) { if (oz < minZ || oz > maxZ) continue; }
-      else { ta = (minZ - oz) / dz; tb = (maxZ - oz) / dz; if (ta > tb) { tmp = ta; ta = tb; tb = tmp; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; if (t0 > t1) continue; }
-      if (t0 > 0.001 && t0 < best) best = t0;   // t0<=0 → pivot already inside; ignore
+      best = sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad);
     }
     // CAMERA-ONLY BOXES (CBZ.camColliders): surfaces a lens must not pass
-    // that are not physics walls — a moving lift car's ceiling (world/
-    // disaster_arena.js keeps its box on the car every frame). A handful at
-    // most, so no grid: the same slab test.
+    // that are not physics walls — lift car ceilings (city/elevators.js,
+    // city/exec_office.js, world/disaster_arena.js). A handful at most, so
+    // no grid: the same near-wall-safe sweep test.
     const cc = CBZ.camColliders;
     if (cc && cc.length) {
       for (let i = 0; i < cc.length; i++) {
         const c = cc[i];
         // a box belongs to one world (city, prison and island share coordinates)
         if (!c || c.off || (c.mode && !(CBZ.game && CBZ.game.mode === c.mode))) continue;
-        const t = slabT(ox, oy, oz, dx, dy, dz, c.minX - rad, c.maxX + rad,
-          (c.y0 != null ? c.y0 : -1e4) - rad, (c.y1 != null ? c.y1 : 1e4) + rad, c.minZ - rad, c.maxZ + rad, best);
-        if (t > 0.001 && t < best) best = t;
+        best = sweepColliderBox(c, ox, oy, oz, dx, dy, dz, best, rad);
       }
     }
     return best;
@@ -930,11 +959,34 @@
     if (d < 1e-3) return false;
     const free = clearDist(ox, oy, oz, pos.x, pos.y, pos.z, rad || 0.3);
     if (free >= d - 1e-3) return false;
-    const k = Math.min(1, Math.max(minD || 0.35, free) / d);
+    const floorD = minD != null ? minD : 0.35;
+    const k = Math.min(1, Math.max(floorD, free) / d);
     pos.set(ox + dx * k, oy + dy * k, oz + dz * k);
     return true;
   }
   CBZ.camPullback = function (ox, oy, oz, pos, rad, minD) { return pullback(ox, oy, oz, pos, rad, minD); };
+  // Seamless mid-ride elevator swap: carry camera + look over by the exact
+  // cab-to-cab delta (and cab rotation when two stops face different ways) so
+  // the rig never drags 50 floors through the building over SmoothDamp frames.
+  CBZ.camTeleportDelta = function (dx, dy, dz, dyaw, nx, ny, nz) {
+    camera.position.x += dx; camera.position.y += dy; camera.position.z += dz;
+    look.x += dx; look.y += dy; look.z += dz;
+    prev.x += dx; prev.y += dy; prev.z += dz;
+    if (dyaw && Math.abs(dyaw) > 1e-4 && nx != null && nz != null) {
+      const c = Math.cos(dyaw), s = Math.sin(dyaw);
+      const rx = camera.position.x - nx, rz = camera.position.z - nz;
+      camera.position.x = nx + rx * c + rz * s;
+      camera.position.z = nz - rx * s + rz * c;
+      const lx = look.x - nx, lz = look.z - nz;
+      look.x = nx + lx * c + lz * s;
+      look.z = nz - lx * s + lz * c;
+      if (smYawOn) smYaw += dyaw;
+    }
+    camV.x.v = camV.y.v = camV.z.v = 0;
+    lookV.x.v = lookV.y.v = lookV.z.v = 0;
+    roomT = 0;
+    pivCap = 1e9;
+  };
 
   /* ---- THE WASTED CAMERA SEES THE BODY -----------------------------------
      Owner (iPad, 2026-10-09): "when it shows WASTED, the camera spins around,
@@ -1166,6 +1218,11 @@
   const ROOM_TAU = 0.30;                       // damp time constant (both directions)
   let roomT = 0, roomCeil = CEIL_PROBE, roomSpan = ROOM_PROBE * 2, encK = 0;
   let pivCap = 1e9;                            // the highest the pivot may sit (under the lid over you)
+  // Indoor vehicle chase state (first-floor showrooms, garages, Spire parking
+  // deck, hangars, underpasses): drops instantly when entering under a ceiling,
+  // eases back out smoothly when leaving into open sky.
+  let carCeilCap = 1e9, carRoofK = 0;
+  const _carCamAudit = { roofK: 0, ceilY: null, clipped: false };
   // where the room probes stand: the rig height, except on the island, whose
   // 2.1-2.4 m outdoor pivot is above a lift car's lid (probe from the head)
   function roomProbeH() { return CBZ.game && CBZ.game.mode === "survival" ? Math.min(height, 1.55) : height; }
@@ -1187,25 +1244,17 @@
     roomT -= fdt;
     if (roomT <= 0) {
       roomT = 1 / ROOM_HZ;
-      // CEILING: colliders first (walls and slabs the world registers as
-      // boxes), then the LOS meshes as the backstop — a roof that exists only
-      // as geometry is exactly what death.js's isIndoors needed its up-ray for.
-      let up = sweepColliders(px, py, pz, 0, 1, 0, CEIL_PROBE, 0.30);
-      if (up >= CEIL_PROBE && CBZ.losBlockers && CBZ.losBlockers.length) {
-        _upOrg.set(px, py, pz);
-        _upRay.set(_upOrg, _upDir); _upRay.far = CEIL_PROBE;
-        const h = CBZ.losRaycast ? CBZ.losRaycast(_upRay, CBZ.losBlockers)
-                                 : _upRay.intersectObjects(CBZ.losBlockers, false);
-        if (h.length && h[0].distance < up) up = h[0].distance;
-      }
-      roomCeil = up;
+      // Use clearDist (both colliders/camColliders AND losBlockers) on every
+      // probe so building floor slabs, elevator lids, and walls always register
+      // even when a higher box sits above a lower LOS ceiling slab.
+      roomCeil = clearDist(px, py, pz, px, py + CEIL_PROBE, pz, 0.30);
       // FLOOR PLAN: wall to wall on each world axis, and the NARROWER axis
       // wins — a corridor is as tight as its narrow side, and it is the narrow
       // side the boom has to live inside.
-      const xp = sweepColliders(px, py, pz, 1, 0, 0, ROOM_PROBE, 0.30);
-      const xm = sweepColliders(px, py, pz, -1, 0, 0, ROOM_PROBE, 0.30);
-      const zp = sweepColliders(px, py, pz, 0, 0, 1, ROOM_PROBE, 0.30);
-      const zm = sweepColliders(px, py, pz, 0, 0, -1, ROOM_PROBE, 0.30);
+      const xp = clearDist(px, py, pz, px + ROOM_PROBE, py, pz, 0.30);
+      const xm = clearDist(px, py, pz, px - ROOM_PROBE, py, pz, 0.30);
+      const zp = clearDist(px, py, pz, px, py, pz + ROOM_PROBE, 0.30);
+      const zm = clearDist(px, py, pz, px, py, pz - ROOM_PROBE, 0.30);
       roomSpan = Math.min(xp + xm, zp + zm);
     }
     const want = Math.min(1 - sstep(CEIL_TIGHT, CEIL_OPEN, roomCeil),
@@ -1463,7 +1512,88 @@
         : hull ? Math.max(10.0, hLoa * 0.40 + 3.5) : 10.0 * (1 - CHASE_DROP * spK)) * tzk;
       const ahead = craft && craft.cameraAhead != null ? craft.cameraAhead
         : hull ? Math.max(6.0, hLoa * 0.30) : 6.0 + CHASE_LEAD_GAIN * spK;
-      const tx = player.pos.x - cfx * back, ty = player.pos.y + up, tz = player.pos.z - cfz * back;
+      const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
+      // INDOOR / BUILDING-CONTAINED VEHICLE CHASE: the classic outdoor GTA
+      // chase sits 9.5m back and 10m up — on the 1st floor of a dealership,
+      // garage, or Spire parking deck (3.0m ceiling) that parked the camera
+      // three storeys up or outside the building wall. Probe directly above
+      // the vehicle for a ceiling, lower + tighten cleanly into a GTA-style
+      // garage chase when under a roof, and spring-arm-sweep against every
+      // wall, glass pane, and slab so the lens never leaves the building.
+      let backEff = back, upEff = up, aheadEff = ahead;
+      let lookUp = hull ? Math.max(0.6, (hull.deckY || 0) * 0.8) : 0.6;
+      let tx = px - cfx * backEff, ty = py + upEff, tz = pz - cfz * backEff;
+      let pivY = py + (craft ? 2.0 : 1.42);
+      let underRoof = false;
+      _carCamAudit.clipped = false;
+      if (!hull) {
+        const probeTop = py + up + 1.0;
+        const ceilFree = clearDist(px, pivY, pz, px, probeTop, pz, 0.30);
+        const hitCeil = ceilFree < (probeTop - pivY - 0.05);
+        const rawCeilY = hitCeil ? (pivY + ceilFree) : 1e9;
+        // Drop immediately when entering under a roof (never poke through the
+        // ceiling on Frame 1); ease back up smoothly when driving out to open sky.
+        if (hitCeil) {
+          if (rawCeilY < carCeilCap || rawCeilY - carCeilCap > 4.0) carCeilCap = rawCeilY;
+          else carCeilCap += (rawCeilY - carCeilCap) * (1 - Math.exp(-8 * fdt));
+        } else if (carCeilCap < 1e8) {
+          const skyY = py + up + 0.5;
+          carCeilCap += (skyY - carCeilCap) * (1 - Math.exp(-4.5 * fdt));
+          if (carCeilCap >= py + up - 0.05) carCeilCap = 1e9;
+        }
+        underRoof = carCeilCap < py + up - 0.05;
+        const availUp = underRoof ? Math.max(1.45, Math.min(up, carCeilCap - py)) : up;
+        const wantRoofK = underRoof ? Math.max(0, Math.min(1, (up - availUp) / Math.max(1.0, up - 2.2))) : 0;
+        // Snap in quickly when spawning/boarding directly inside a building
+        const enteringFresh = hitCeil && carRoofK < 0.05 && Math.hypot(camera.position.x - px, camera.position.z - pz) < 7.0 && camera.position.y < rawCeilY + 0.4;
+        if (enteringFresh) carRoofK = wantRoofK;
+        else carRoofK += (wantRoofK - carRoofK) * (1 - Math.exp(-(wantRoofK > carRoofK ? 12 : 4.5) * fdt));
+        if (carRoofK < 0.002) carRoofK = 0;
+        _carCamAudit.roofK = carRoofK;
+        _carCamAudit.ceilY = hitCeil ? +rawCeilY.toFixed(2) : null;
+        if (underRoof || carRoofK > 0.002) {
+          const indoorBack = (craft ? Math.min(back, 10.5 * tzk) : Math.min(back, 5.2 * tzk));
+          backEff = back + (indoorBack - back) * carRoofK;
+          upEff = Math.min(up, availUp);
+          aheadEff = ahead + (Math.min(ahead, 4.0) - ahead) * carRoofK;
+          if (roadCar) lookUp = 0.6 + (1.05 - 0.6) * carRoofK;
+        }
+        pivY = Math.min(pivY, carCeilCap - 0.10);
+        tx = px - cfx * backEff;
+        ty = Math.min(py + upEff, carCeilCap);
+        tz = pz - cfz * backEff;
+        const bdx = tx - px, bdy = ty - pivY, bdz = tz - pz;
+        const boomD = Math.sqrt(bdx * bdx + bdy * bdy + bdz * bdz);
+        if (boomD > 0.01) {
+          const free = clearDist(px, pivY, pz, tx, ty, tz, 0.34);
+          if (free < boomD - 1e-3) {
+            _carCamAudit.clipped = true;
+            const d = Math.max(0.55, free);
+            const k = d / boomD;
+            tx = px + bdx * k;
+            ty = pivY + bdy * k;
+            tz = pz + bdz * k;
+            // When a rear wall pulls the boom in tight behind a road car, lift
+            // the lens toward the ceiling (if clear) so it looks down OVER the
+            // car roof instead of clipping into the trunk/cabin, and shorten
+            // look-ahead proportionally so the car stays framed.
+            if (roadCar && free < boomD * 0.85) {
+              aheadEff *= (0.45 + 0.55 * (free / boomD));
+              const wantLift = Math.min(py + 2.65, carCeilCap);
+              if (wantLift > ty + 0.05) {
+                const upFree = clearDist(tx, ty, tz, tx, wantLift, tz, 0.30);
+                const liftY = ty + upFree;
+                const ld = Math.hypot(tx - px, liftY - pivY, tz - pz);
+                if (ld > 0.01 && clearDist(px, pivY, pz, tx, liftY, tz, 0.30) >= ld - 0.05) ty = liftY;
+              }
+            }
+          }
+        }
+        ty = Math.max(ty, py + 0.85);
+        if (carCeilCap < 1e8) ty = Math.min(ty, carCeilCap);
+      } else {
+        carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null;
+      }
       // AIRCRAFT FOLLOW AT SPEED (FLIGHT_SPEED_V2): a fixed 0.12s boom lags
       // ~smoothTime·speed behind its target, so at the new jet top speeds the
       // craft would drift toward the frame edge. Shrink the follow time as speed
@@ -1475,21 +1605,32 @@
       // as tightly as 210 used to. A rocket only shrinks it further, still clamped.
       const airSpd = craft ? (craft.speed || 0) : 0;
       const fastAir = craft && (!CBZ.CONFIG || CBZ.CONFIG.FLIGHT_SPEED_V2 !== false);
-      const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : 0.12;
+      const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : (underRoof || _carCamAudit.clipped ? 0.06 : 0.12);
       const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : 0.10;
       camera.position.x = smoothDamp(camera.position.x, tx, camV.x, posS, fdt);
       camera.position.y = smoothDamp(camera.position.y, ty, camV.y, posS, fdt);
       camera.position.z = smoothDamp(camera.position.z, tz, camV.z, posS, fdt);
-      look.x = smoothDamp(look.x, player.pos.x + cfx * ahead, lookV.x, lookSf, fdt);
-      // The look point rides at deck height on a hull — the player pos is the
-      // WATERLINE on a boat, and a camera 60m up staring at the waterline puts
-      // a superyacht in the bottom third of the frame. 0.6 is the car constant
-      // and the small-boat floor.
-      const lookUp = hull ? Math.max(0.6, (hull.deckY || 0) * 0.8) : 0.6;
-      look.y = smoothDamp(look.y, player.pos.y + lookUp, lookV.y, lookSf, fdt);
-      look.z = smoothDamp(look.z, player.pos.z + cfz * ahead, lookV.z, lookSf, fdt);
+      // Hard post-damp containment: SmoothDamp must never carry the lens across
+      // a wall or above the ceiling during a fast turn, boarding, or doorway exit.
+      if (!hull) {
+        if (carCeilCap < 1e8 && camera.position.y > carCeilCap) { camera.position.y = carCeilCap; camV.y.v = 0; }
+        if (pullback(px, pivY, pz, camera.position, 0.28, 0.45)) {
+          camV.x.v = camV.y.v = camV.z.v = 0;
+          _carCamAudit.clipped = true;
+        }
+      }
+      look.x = smoothDamp(look.x, px + cfx * aheadEff, lookV.x, lookSf, fdt);
+      look.y = smoothDamp(look.y, py + lookUp, lookV.y, lookSf, fdt);
+      look.z = smoothDamp(look.z, pz + cfz * aheadEff, lookV.z, lookSf, fdt);
       camera.lookAt(look);
-      if (shakeAmt > 0.001) { const s = shakeAmt; camera.position.x += (Math.random() - 0.5) * s; camera.position.y += (Math.random() - 0.5) * s; shakeAmt *= Math.pow(0.0006, sdt); if (shakeAmt < 0.01) shakeAmt = 0; }
+      if (shakeAmt > 0.001) {
+        const s = shakeAmt;
+        camera.position.x += (Math.random() - 0.5) * s;
+        camera.position.y += (Math.random() - 0.5) * s;
+        if (!hull && (underRoof || _carCamAudit.clipped)) pullback(px, pivY, pz, camera.position, 0.24, 0.45);
+        shakeAmt *= Math.pow(0.0006, sdt);
+        if (shakeAmt < 0.01) shakeAmt = 0;
+      }
       // high-speed road buzz: smooth incommensurate sines (never white noise,
       // which reads as a broken camera), applied AFTER lookAt so it rocks the
       // lens a hair rather than dragging the framing around
@@ -1592,7 +1733,11 @@
       cam.pitch = Math.max(pl[0], Math.min(pl[1], cam.pitch));
     }
 
-    // player velocity (planar) for look-ahead + FOV kick
+    // player velocity (planar) for look-ahead + FOV kick. Reset indoor driving
+    // state whenever not in the driving chase branch above, and force a fresh
+    // room probe on large teleports so stale outdoor/indoor readings never lag.
+    carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null; _carCamAudit.clipped = false;
+    if (Math.hypot(player.pos.x - prev.x, player.pos.y - prev.y, player.pos.z - prev.z) > 4.0) roomT = 0;
     vel.set((player.pos.x - prev.x) / Math.max(dt, 1e-4), 0, (player.pos.z - prev.z) / Math.max(dt, 1e-4));
     prev.copy(player.pos);
     const spd = Math.hypot(vel.x, vel.z);
@@ -1825,10 +1970,30 @@
     // SHOULDER SWAP (CAM_SHOULDER_SWAP): shoulderK eases -1↔1 through centre,
     // flipping the whole side-offset family (framing AND aim offsets together
     // so the ADS punch-in lands over whichever shoulder is active).
-    const targetSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM * 0.22 : TP.SIDE * 0.25) : (shoulder ? (nonTpPresent() ? 0.30 : 0.26) : (meleeFocus ? 0.12 : 0)))) * sK * armK;
-    const camSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM : TP.SIDE) : (shoulder ? (nonTpPresent() ? 1.05 : 0.86) : (meleeFocus ? 0.32 : 0)))) * sK * armK;
-    const baseX = tx + rightX * targetSide;
-    const baseZ = tz + rightZ * targetSide;
+    // In very tight enclosed spaces (elevators, narrow stairwells: span < 4m),
+    // ease the shoulder side-offset gently toward centre so the lens sits
+    // cleanly behind the character inside the cab instead of smashing into the
+    // right wall. Normal rooms (>= 4m) and streets keep sideRoomK === 1.
+    const tightSide = (roomK > 0 && roomSpan < 4.0) ? Math.max(0.15, Math.min(1, (roomSpan - 1.4) / 2.6)) : 1;
+    const sideRoomK = 1 - (1 - tightSide) * roomK;
+    const targetSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM * 0.22 : TP.SIDE * 0.25) : (shoulder ? (nonTpPresent() ? 0.30 : 0.26) : (meleeFocus ? 0.12 : 0)))) * sK * armK * sideRoomK;
+    const camSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM : TP.SIDE) : (shoulder ? (nonTpPresent() ? 1.05 : 0.86) : (meleeFocus ? 0.32 : 0)))) * sK * armK * sideRoomK;
+    // Stage-1 pivot validation: sweep from the player's true spine (tx, baseY,
+    // tz) to the shoulder-shifted pivot (baseX, baseY, baseZ) so the boom ray
+    // origin can NEVER start inside or past an adjacent wall/elevator skin.
+    let baseX = tx + rightX * targetSide;
+    let baseZ = tz + rightZ * targetSide;
+    {
+      const sideD = Math.hypot(baseX - tx, baseZ - tz);
+      if (sideD > 0.01) {
+        const sideFree = clearDist(tx, baseY, tz, baseX, baseY, baseZ, 0.20);
+        if (sideFree < sideD) {
+          const sk = Math.max(0, sideFree) / sideD;
+          baseX = tx + (baseX - tx) * sk;
+          baseZ = tz + (baseZ - tz) * sk;
+        }
+      }
+    }
     const ox = Math.sin(yaw) * cp * orbitDist;
     const oy = sp * orbitDist;
     const oz = Math.cos(yaw) * cp * orbitDist;
@@ -1843,82 +2008,42 @@
 
     // ---- camera collision (spring-arm): pull the camera in to just before
     // the nearest solid between the player and the desired cam position, so a
-    // wall behind you never sits between the camera and the character. We test
-    // BOTH the LOS meshes AND a swept-sphere against EVERY solid collider —
-    // many walls (the whole prison) aren't LOS-flagged, which is exactly why
-    // the camera used to clip straight through them. The sphere radius pads the
-    // near-plane so thin walls can't poke through. (Standard third-person
-    // camera-collision / boxcast technique.)
+    // wall or ceiling NEVER sits between the camera and the character.
+    // clearDist tests BOTH LOS meshes and swept colliders/camColliders with a
+    // consistent sphere radius, and returns the exact free distance before any
+    // solid surface. A solid wall is a HARD boundary — we never force a minimum
+    // distance past `free` (the old city minCam=1.6 / INT_MIN_CAM=0.75 literally
+    // shoved the camera straight through elevator and room walls outside the
+    // building whenever the wall behind you was closer than minCam).
     _ro.set(baseX, baseY, baseZ);
     _rd.set(dx - baseX, dy - baseY, dz - baseZ);
     const rayDist = _rd.length();
-    _rd.normalize();
-    let occ = rayDist;
-    raycaster.set(_ro, _rd); raycaster.far = rayDist;
-    const hit = CBZ.losRaycast ? CBZ.losRaycast(raycaster, CBZ.losBlockers) : raycaster.intersectObjects(CBZ.losBlockers, false);
-    if (hit.length > 0 && hit[0].distance < occ) occ = hit[0].distance;
-    occ = Math.min(occ, sweepColliders(baseX, baseY, baseZ, _rd.x, _rd.y, _rd.z, rayDist, 0.34));
-    // A PERSON behind you may pull the lens in only to a spot IN FRONT of him.
-    // The floor below (1.6 m in the city) is longer than the gap to a crew
-    // member following at your back, so the old clamp parked the lens behind
-    // HIS head at 1.6 m: on the owner's iPad (2026-09-29) two followers' heads
-    // filled the lower half of the screen and the player was a blob. When the
-    // lens cannot land in front of the person, it keeps its full boom and the
-    // person is simply a person standing between you and the camera.
-    const occActor = sweepActors(baseX, baseY, baseZ, _rd.x, _rd.y, _rd.z, rayDist, 0.30);
-    if (occActor < occ) {
-      const floorNow = (CBZ.game.mode === "city" && !player.driving) ? 1.5 : 0.28;
-      if (occActor - 0.25 >= floorNow) occ = occActor;
-    }
-    if (occ < rayDist) {
-      // The DENSE city boxes the camera in on all sides; with a 0.28 floor it
-      // slammed to your back every step (a broken first-person feel). Keep a
-      // usable third-person distance there — accept a touch of wall clip over a
-      // collapsed camera. The open prison/island rarely trigger this, so they
-      // keep their tight 0.28 pull-in.
-      // City floor keeps the third-person cam usable in the dense grid (a tighter
-      // floor slammed it to your back every step). But the armed over-shoulder /
-      // ADS tier WANTS to ride in tight (DIST_AIM ~1.45 on RMB) — with the 2.4
-      // floor the Fortnite ADS punch-in could never land near a wall. So while
-      // armed in the city we relax the floor toward the spring-arm minimum so the
-      // tight ADS frame actually happens; the side-offset keeps the character in
-      // shot, not buried in the lens.
-      // PRIMARY FIX: split the collision floor by ADS state. Resting-armed must
-      // NOT collapse tight (a wall behind you in the dense street would yank the
-      // boom from 4.8 → ~1.1, ballooning the character + dropping the angle low —
-      // THE main 3PS framing bug). Only RMB/ADS may ride in close for the punch-in.
-      // CAM_OCCLUDE_FADE: the old floors (3.0/2.6) refused to follow the wall,
-      // so a wall behind you BALLOONED the character (boom pinned at floor) or
-      // clipped. Under the flag the boom FOLLOWS the wall down to a tight 1.5
-      // instead — Minecraft-style "the camera respects walls" — which kills the
-      // balloon pop. (A true occluder fade is deferred: per-group opacity isn't
-      // affordable on merged batch materials; follow-the-wall is the honest v1.)
-      const noBalloon = CBZ.CONFIG.CAM_OCCLUDE_FADE !== false && TP;
-      let minCam = (CBZ.game.mode === "city" && !player.driving)
-        ? (tpPresent ? ((CBZ.isADS && CBZ.isADS()) ? (noBalloon ? 1.5 : 1.8) : (noBalloon ? 1.5 : 2.6)) : (noBalloon ? 1.6 : 3.0))
-        : 0.28;
-      // CAM_ROOM_BOOM: the 1.6 m city floor is a STREET number — it exists so a
-      // wall behind you in the dense grid can't slam the boom to your back. In a
-      // 4 m room it is the opposite bug: the floor holds the lens INSIDE the
-      // wall, which is exactly the "no clipping" half of the owner's interior
-      // note. Where the room probes say we are in a room, the floor rides down
-      // with the enclosure to the spring-arm minimum, because in a room the
-      // boom is short BY DESIGN and has nothing to protect.
-      // …and it may only ever LOWER the floor. Reading this as an unconditional
-      // lerp toward INT_MIN_CAM was safe while the room probes were city-only
-      // (every city floor is 1.5-3.0, i.e. above it), but the prison's floor is
-      // 0.28 — there the same line would PUSH the lens out to 0.75 in exactly
-      // the cells it exists to let it into. `minCam` is a floor; a room lifting
-      // a floor is never the intent.
-      if (roomK > 0 && minCam > INT_MIN_CAM) minCam = minCam + (INT_MIN_CAM - minCam) * roomK;
-      const d = Math.max(minCam, occ - 0.25);
-      dx = baseX + _rd.x * d; dy = baseY + _rd.y * d; dz = baseZ + _rd.z * d;
+    let worldOccluded = false;
+    if (rayDist > 1e-4) {
+      _rd.multiplyScalar(1 / rayDist);
+      const freeWorld = clearDist(baseX, baseY, baseZ, dx, dy, dz, 0.26);
+      let finalD = rayDist;
+      if (freeWorld < rayDist - 1e-3) {
+        worldOccluded = true;
+        finalD = Math.max(0.0, freeWorld);
+      }
+      // A PERSON behind you may pull the lens in only to a spot IN FRONT of him
+      // (without collapsing into your own head); never overrides a closer wall.
+      const occActor = sweepActors(baseX, baseY, baseZ, _rd.x, _rd.y, _rd.z, finalD, 0.30);
+      if (occActor < finalD) {
+        const floorNow = (CBZ.game.mode === "city" && !player.driving) ? 1.5 : 0.28;
+        if (occActor - 0.25 >= floorNow) finalD = occActor - 0.25;
+      }
+      if (finalD < rayDist) {
+        dx = baseX + _rd.x * finalD;
+        dy = baseY + _rd.y * finalD;
+        dz = baseZ + _rd.z * finalD;
+      }
     }
     // never drop below the surface you're standing on (no looking up through
-    // floors). Under CAM_RDR2_ORBIT the radial arm clamp above has already
-    // solved for this, so this is the guard for the cases it can't see (a ledge
-    // behind you, a boom the collision clamp pushed somewhere odd).
+    // floors), and never push back above an overhead ceiling cap.
     dy = Math.max(dy, camFloorY);
+    if (pivCap < 1e8) dy = Math.min(dy, pivCap + 0.12);
 
     // look target leads the player in the direction of travel. In survival we
     // ease the forward lead (a long lead drops the player low in frame when
@@ -2154,6 +2279,11 @@
     camera.position.x = smoothDamp(camera.position.x, dx, camV.x, posS, fdt);
     camera.position.y = smoothDamp(camera.position.y, dy, camV.y, TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.075 : 0.025) : (tpPresent ? 0.08 : TP.DAMP_POS * 1.1)) : 0.10, fdt);
     camera.position.z = smoothDamp(camera.position.z, dz, camV.z, posS, fdt);
+    // Hard post-damp guard: SmoothDamp moves along a chord and must never park
+    // the lens on the far side of an elevator wall, doorway, or ceiling.
+    if (!chuteState && pullback(baseX, baseY, baseZ, camera.position, 0.22, 0.0)) {
+      camV.x.v = camV.y.v = camV.z.v = 0;
+    }
     // the lens is inside your own head: hide the rig rather than open the skull
     {
       const ax = camera.position.x - baseX, ay = camera.position.y - baseY, az = camera.position.z - baseZ;
@@ -2192,6 +2322,7 @@
       camera.position.x += (Math.random() - 0.5) * s;
       camera.position.y += (Math.random() - 0.5) * s;
       camera.position.z += (Math.random() - 0.5) * s;
+      if (!chuteState && (worldOccluded || roomK > 0.2)) pullback(baseX, baseY, baseZ, camera.position, 0.18, 0.0);
       shakeAmt *= Math.pow(0.0006, sdt); // fast decay, in REAL time — see sdt
       if (shakeAmt < 0.01) shakeAmt = 0;
     }
@@ -2282,6 +2413,7 @@
       aimPitch: cam.pitch, rigPitch: _rigPitch,
       aimBandUp: FIX_AIM_UP, aimBandDown: FIX_AIM_DOWN,
       aimDecoupled: CBZ.camAimDecoupled(),
+      carRoofK: _carCamAudit.roofK, carCeilY: _carCamAudit.ceilY, carClipped: _carCamAudit.clipped,
     };
   };
 

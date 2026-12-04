@@ -106,6 +106,17 @@
     const c = { minX, maxX, minZ, maxZ, y0, y1, ref: ref || null };
     CBZ.colliders.push(c); return c;
   }
+  function camSolid(y0, y1, minX, maxX, minZ, maxZ) {
+    const c = { minX, maxX, minZ, maxZ, y0, y1, mode: "city" };
+    (CBZ.camColliders || (CBZ.camColliders = [])).push(c);
+    return c;
+  }
+  function addLos(b, m) {
+    if (!m) return m;
+    if (CBZ.losBlockers) CBZ.losBlockers.push(m);
+    if (b && b.losMeshes) b.losMeshes.push(m);
+    return m;
+  }
   function plat(minX, maxX, minZ, maxZ, top, ramp) {
     const p = { minX, maxX, minZ, maxZ, top };
     if (ramp) p.ramp = ramp;
@@ -347,36 +358,54 @@
     //      sliding leafs over one y-gated collider, a call panel whose button
     //      lights when pressed, a hall lantern, and the car's floor panel.
     function cabAt(RBASE, roof) {
-      { // back skin against the building wall
-        const p = P(0, 0.08), sz = tn(IW, 0.12);
-        box(grp, p.x, RBASE + 1.25, p.z, sz.w, CAB_H, sz.d, CABWALL);
+      { // back skin against the building wall — solid on every stop (critical on
+        // the roof where the building's exterior wall stops at y = h, so without
+        // a real collider + LOS blocker here the third-person camera flew right
+        // out the back of the rooftop elevator penthouse into open sky)
+        const p = P(0, 0.08), sz = tn(IW + 0.16, 0.16);
+        const m = box(grp, p.x, RBASE + CAB_H / 2, p.z, sz.w, CAB_H, sz.d, CABWALL);
+        solidAt(p, sz, RBASE, RBASE + CAB_H, m);
+        addLos(b, m);
       }
       for (const s of [-1, 1]) {  // side walls (solid: the cab is a sealed room)
         const p = P(s * SIDE, CD + 0.02), sz = tn(0.16, CABDEP);
         const m = box(grp, p.x, RBASE + CAB_H / 2, p.z, sz.w, CAB_H, sz.d, STEEL, { cast: true });
         solidAt(p, sz, RBASE, RBASE + CAB_H, m);
+        addLos(b, m);
       }
-      { // ceiling (the roof end wears a cap) + the small lit light panel
+      { // ceiling (the roof end wears a cap) + the small lit light panel.
+        // Camera-only box + LOS blocker so room-sense, pivCap, and the spring
+        // arm always see the cab lid even though cityCarveShaft opened the
+        // building's floor slabs above the shaft (not a physics collider so a
+        // jumper is never shoved sideways out of the car).
         const p = P(0, CD + 0.02), sz = tn(IW + 0.18, CABDEP + 0.2);
         const ls = tn(Math.min(0.95, IW * 0.46), Math.min(0.95, CABDEP * 0.43));
-        if (roof) box(grp, p.x, RBASE + CAB_H + 0.13, p.z, sz.w + 0.4, 0.14, sz.d + 0.4, 0x474f59);
-        else box(grp, p.x, RBASE + CAB_H + 0.11, p.z, sz.w, 0.12, sz.d, STEEL);
+        const cm = roof
+          ? box(grp, p.x, RBASE + CAB_H + 0.13, p.z, sz.w + 0.4, 0.14, sz.d + 0.4, 0x474f59)
+          : box(grp, p.x, RBASE + CAB_H + 0.11, p.z, sz.w, 0.12, sz.d, STEEL);
+        addLos(b, cm);
+        const cw = roof ? sz.w + 0.4 : sz.w, cd = roof ? sz.d + 0.4 : sz.d;
+        camSolid(RBASE + CAB_H - 0.06, RBASE + CAB_H + 0.24,
+          ox + p.x - cw / 2, ox + p.x + cw / 2, oz + p.z - cd / 2, oz + p.z + cd / 2);
         box(grp, p.x, RBASE + CAB_H - 0.04, p.z, ls.w, 0.07, ls.d, 0xe8ddc2, { emissive: 0xfff1cd, ei: 0.95 });
       }
       { // cab floor slab (its top is the EXACT arrival height = RBASE + 0.16)
         const p = P(0, CD + 0.07), sz = tn(IW, CABDEP + 0.2);
-        box(grp, p.x, RBASE + 0.08, p.z, sz.w, 0.16, sz.d, CABFLOOR);
+        const fm = box(grp, p.x, RBASE + 0.08, p.z, sz.w, 0.16, sz.d, CABFLOOR);
+        addLos(b, fm);
         plat(ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, RBASE + 0.16);
       }
       for (const s of [-1, 1]) {  // door frame cheeks (the roof end: the penthouse front wall)
         const p = P(s * FRAMELAT, GDOOR + 0.04), sz = tn(0.6, 0.55);
         const m = box(grp, p.x, RBASE + 1.6, p.z, sz.w, 3.2, sz.d, roof ? PH_RENDER : STEEL, { cast: true });
         solidAt(p, sz, RBASE, RBASE + 3.2, m);
+        addLos(b, m);
       }
       { // header (solid: a jump can put a head in it)
         const p = P(0, GDOOR + 0.04), sz = tn(IW + 0.58, 0.55);
         const m = box(grp, p.x, RBASE + 2.82, p.z, sz.w, 0.84, sz.d, roof ? PH_RENDER : STEEL, { cast: true });
         solidAt(p, sz, RBASE + 2.4, RBASE + 3.24, m);
+        addLos(b, m);
       }
       // NO dark reveal strip: the leafs ARE the closed door, and behind them
       // sits the real lit cab room, so the opened doors frame the cab itself.
@@ -468,9 +497,18 @@
         const r = pb(l0, l1, DB, DF, 0, TOP, PH_RENDER);
         solid(RBASE, RBASE + TOP, ox + r.c.x - r.sz.w / 2, ox + r.c.x + r.sz.w / 2, oz + r.c.z - r.sz.d / 2, oz + r.c.z + r.sz.d / 2);
       }
-      pb(-LO, LO, DB, 0.02, 0, TOP, PH_RENDER);          // back wall
-      pb(-LO, LO, DF, DFF, 3.24, TOP, PH_RENDER);        // front wall above the header
-      pb(-LO - 0.05, LO + 0.05, DB - 0.02, DFF + 0.05, TOP, TOP + 0.16, PH_RENDER);        // roof slab
+      { // back wall: solid so neither player nor camera can leave the rooftop penthouse out its rear
+        const rb = pb(-LO, LO, DB, 0.02, 0, TOP, PH_RENDER);
+        solid(RBASE, RBASE + TOP, ox + rb.c.x - rb.sz.w / 2, ox + rb.c.x + rb.sz.w / 2, oz + rb.c.z - rb.sz.d / 2, oz + rb.c.z + rb.sz.d / 2);
+      }
+      {
+        const rf = pb(-LO, LO, DF, DFF, 3.24, TOP, PH_RENDER);        // front wall above the header
+        solid(RBASE + 3.24, RBASE + TOP, ox + rf.c.x - rf.sz.w / 2, ox + rf.c.x + rf.sz.w / 2, oz + rf.c.z - rf.sz.d / 2, oz + rf.c.z + rf.sz.d / 2);
+      }
+      {
+        const rr = pb(-LO - 0.05, LO + 0.05, DB - 0.02, DFF + 0.05, TOP, TOP + 0.16, PH_RENDER);        // roof slab
+        camSolid(RBASE + TOP - 0.04, RBASE + TOP + 0.24, ox + rr.c.x - rr.sz.w / 2, ox + rr.c.x + rr.sz.w / 2, oz + rr.c.z - rr.sz.d / 2, oz + rr.c.z + rr.sz.d / 2);
+      }
       pb(-LO - 0.1, LO + 0.1, DB - 0.05, DFF + 0.1, TOP + 0.16, TOP + 0.22, PH_COPING);   // coping
       pb(-LO - 0.1, LO + 0.1, DFF + 0.04, DFF + 0.1, TOP + 0.02, TOP + 0.22, PH_COPING);  // coping drip, door face
       // painted steel door frame round the lift opening + a drip canopy
@@ -866,6 +904,7 @@
       for (const lot of A.elevatorLots || []) { try { buildElevator(lot); } catch (e) { console.error("[elevator]", e); } }
       for (const lot of A.fireEscapeLots || []) { try { buildFireEscape(lot); } catch (e) { console.error("[fire escape]", e); } }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.losGridDirty) CBZ.losGridDirty();
     } catch (e) { console.error("[elevators]", e); }
   }
 
@@ -1055,12 +1094,16 @@
   function swap(el, from, to, P) {
     const a = el.stops[from], b2 = el.stops[to];
     const L = a.loc(P.pos.x, P.pos.z);
+    const ox0 = P.pos.x, oy0 = P.pos.y, oz0 = P.pos.z;
     const pt = b2.pt(clamp(L.lat, -0.7, 0.7), clamp(L.dep, 0.35, b2.door - 0.5));
-    teleport(pt.x, b2.floor + 0.04, pt.z);
+    const ny = b2.floor + 0.04;
+    teleport(pt.x, ny, pt.z);
+    let dy = 0;
     if (a.fwd && b2.fwd && CBZ.cam && typeof CBZ.cam.yaw === "number") {
-      const dy = yawOf(b2.fwd) - yawOf(a.fwd);
+      dy = yawOf(b2.fwd) - yawOf(a.fwd);
       if (Math.abs(dy) > 1e-4) CBZ.cam.yaw += dy;
     }
+    if (CBZ.camTeleportDelta) CBZ.camTeleportDelta(pt.x - ox0, ny - oy0, pt.z - oz0, dy, pt.x, ny, pt.z);
   }
 
   // one trip leg for the machine: an empty car coming to a call (a beat,
