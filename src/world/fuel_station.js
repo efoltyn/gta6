@@ -662,27 +662,27 @@
         const sd = si ? 1 : -1;
         if (late()) yield 0;
         const fx = ix + sd * 0.332, face = sd > 0 ? "px" : "nx";
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.62, dz - 0.2, 0.42, 0.28, face, [1, 1, 1], uvRect(R.lcd));
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.3, dz - 0.2, 0.52, 0.13, face, [1, 1, 1], uvRect(R.buttons));
-        bx("pumps", fx, IY + 1.45, dz + 0.36, 0.02, 0.36, 0.26, C.bezel);              // card reader
-        quad("pumpsSign", fx + sd * 0.004, IY + 1.84, dz + 0.36, 0.16, 0.16, face, [1, 1, 1],
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.62, dz - 0.16, 0.40, 0.28, face, [1, 1, 1], uvRect(R.lcd));
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.3, dz - 0.16, 0.42, 0.13, face, [1, 1, 1], uvRect(R.buttons));
+        bx("pumps", fx, IY + 1.45, dz + 0.24, 0.02, 0.36, 0.24, C.bezel);              // card reader
+        quad("pumpsSign", fx + sd * 0.004, IY + 1.84, dz + 0.24, 0.16, 0.16, face, [1, 1, 1],
           uvRect(R.num, [((k * 2 + si) % 4) / 4, 0, 0.25, 1]));
-        // two nozzles in their boots, hoses looping from the head
+        // two nozzles in their boots, tucked onto the outer cabinet cheeks (±0.56) clear of screens/buttons/numbers
         for (let ni = 0; ni < 2; ni++) {
-          const nz = ni ? 0.42 : -0.42;
+          const nz = ni ? 0.56 : -0.56;
           if (late()) yield 0;
           const bz = dz + nz, by = IY + 0.95;
           bx("pumps", fx + sd * 0.05, by, bz, 0.1, 0.34, 0.14, C.black);                  // boot
           if (!LITE) {
-            bx("pumps", fx + sd * 0.12, by + 0.1, bz, 0.08, 0.1, 0.26, ni ? C.stripe : C.rubber);   // grip
-            cy("pumps", fx + sd * 0.12, by - 0.08, bz - 0.1, 0.012, 0.012, 0.22, C.steel, 6);        // spout
+            bx("pumps", fx + sd * 0.12, by + 0.1, bz, 0.08, 0.1, 0.22, ni ? C.stripe : C.rubber);   // grip
+            cy("pumps", fx + sd * 0.12, by - 0.08, bz - 0.08, 0.012, 0.012, 0.22, C.steel, 6);        // spout
           }
           tube("pumps", [
-            [ix + sd * 0.2, IY + DH + 0.05, bz * 0.6 + dz * 0.4],
+            [ix + sd * 0.2, IY + DH + 0.05, bz * 0.8 + dz * 0.2],
             [fx + sd * 0.25, IY + DH - 0.15, bz],
-            [fx + sd * 0.42, IY + 0.9, bz + 0.05],
+            [fx + sd * 0.42, IY + 0.9, bz + (ni ? 0.04 : -0.04)],
             [fx + sd * 0.34, IY + 0.3, bz],
-            [fx + sd * 0.2, by + 0.02, bz + 0.13],
+            [fx + sd * 0.2, by + 0.02, bz + (ni ? 0.06 : -0.06)],
           ], 0.019, C.rubber);
         }
       }
@@ -761,11 +761,11 @@
     bx("solid", sxc, fy + 3.25 + 0.2, SZ0 - 0.75, sw + 0.42, 0.05, 1.52, C.fascia);
     quad("glow", sxc, fy + 3.06, SZ0 - 0.75, sw + 0.3, 1.4, "dn", C.soffit);
     for (let i = 0; i < 6; i++) quad("glow", SX0 + 1.2 + i * (sw - 2.4) / 5, fy + 3.055, SZ0 - 0.75, 0.3, 0.3, "dn", C.ledWarm);
-    // OPEN + 24 HOURS in the glass, lit
-    quad("sign", DOOR0 - 1.7, fy + 2.2, SZ0 + 0.14, 0.9, 0.34, "nz", [1, 1, 1], uvRect(R.open));
-    quad("label", DOOR1 + 1.3, fy + 2.35, SZ0 + 0.13, 0.7, 0.36, "nz", [1, 1, 1], uvRect(R.hours));
-    // store-front bollards (a car can't reach the glass)
-    for (let x = SX0 + 0.8; x < SX1; x += 2.2) if (x < DOOR0 - 0.6 || x > DOOR1 + 0.6) bollard(x, SZ0 - 1.22, fy);
+    // OPEN + 24 HOURS mounted cleanly on the exterior glass face (proud of mullions at SZ0 + 0.03)
+    quad("sign", DOOR0 - 1.7, fy + 2.2, SZ0 + 0.022, 0.9, 0.34, "nz", [1, 1, 1], uvRect(R.open));
+    quad("label", DOOR1 + 1.3, fy + 2.35, SZ0 + 0.022, 0.7, 0.36, "nz", [1, 1, 1], uvRect(R.hours));
+    // store-front bollards (a car can't reach the glass; skip directly in front of the ICE merchandiser)
+    for (let x = SX0 + 0.8; x < SX1; x += 2.2) if (x >= SX0 + 2.0 && (x < DOOR0 - 0.6 || x > DOOR1 + 0.6)) bollard(x, SZ0 - 1.22, fy);
     if (late()) yield 0;
     // ---- interior (lit from inside: unlit Basic colours) ----
     const IX0 = SX0 + WALL + 0.01, IX1 = SX1 - WALL - 0.01, IZ1 = SZ1 - WALL - 0.01, IZ0 = SZ0 + 0.2;

@@ -639,17 +639,20 @@ CBZ.arenaVenue = {
         c.fillStyle = bg[i]; c.fillRect(i * 256, 0, 256, h);
         c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = 4;
         c.strokeRect(i * 256 + 6, 6, 244, h - 12);
-        c.fillStyle = fg[i]; c.font = "bold 44px Arial";
+        c.fillStyle = fg[i]; c.font = "bold 34px Arial";
         c.textAlign = "center"; c.textBaseline = "middle";
-        c.fillText(names[i], i * 256 + 128, h / 2);
+        c.fillText(names[i], i * 256 + 128, h / 2, 224);
       }
     });
     if (hoardTex) {
       var hq = new QuadBatch();
-      walkRing(D0 - 0.74, 5.2, function (s) {
+      // Match ringSolid's exact 4.5 m chord pitch (line 628) and pull 8 cm clear
+      // of the bowl-front inner face (D0 - 0.70) so curved corner chords align 1:1
+      // with zero wall protrusion.
+      walkRing(D0 - 0.78, 4.5, function (s) {
         if (gateGap(s, GATE_HW + 1)) return;
         var cell = Math.min(3, (h01(s.x, s.z, 0xa17) * 4) | 0);
-        hq.add(s.x, PY + FRONT_H * 0.55, s.z, s.len * 0.98, FRONT_H * 0.72,
+        hq.add(s.x, PY + FRONT_H * 0.55, s.z, s.len * 0.92, FRONT_H * 0.72,
                s.yaw + Math.PI, cell / 4 + 0.002, 0.02, (cell + 1) / 4 - 0.002, 0.98);
       });
       var hg = hq.geo();
@@ -1512,7 +1515,16 @@ CBZ.arenaVenue = {
       c.fillText("FIGHT COMPLEX", w / 2, h - 46);
     });
     if (nameTex) {
-      var nq = new QuadBatch(), dS = D_FACE + 0.2;
+      // Vertical steel facade fins reach out to D_OUT + 2.45 (= D_FACE + 0.45).
+      // Mount each stadium nameplate on a dark steel cabinet standing cleanly
+      // proud of the fins (D_FACE + 0.45..0.71) with the lit face at D_FACE + 0.74
+      // so zero steel ribs ever slice through the IRONJAW ARENA lettering.
+      var dCab = D_FACE + 0.58, dS = D_FACE + 0.74;
+      put("dark", { x: CX - A - dCab, y: PY + 11.6, z: CZ, sx: 0.26, sy: 6.0, sz: 30.6 });
+      put("dark", { x: CX + A + dCab, y: PY + 11.6, z: CZ, sx: 0.26, sy: 6.0, sz: 30.6 });
+      put("dark", { x: CX, y: PY + 11.6, z: CZ + B + dCab, sx: 30.6, sy: 6.0, sz: 0.26 });
+      put("dark", { x: CX, y: PY + 11.6, z: CZ - B - dCab, sx: 30.6, sy: 6.0, sz: 0.26 });
+      var nq = new QuadBatch();
       nq.add(CX - A - dS, PY + 11.6, CZ, 30, 5.6, yawOf(-1, 0), 0, 0, 1, 1);
       nq.add(CX + A + dS, PY + 11.6, CZ, 30, 5.6, yawOf(1, 0), 0, 0, 1, 1);
       nq.add(CX, PY + 11.6, CZ + B + dS, 30, 5.6, yawOf(0, 1), 0, 0, 1, 1);

@@ -3298,39 +3298,63 @@
     }
 
     // ----- BILLBOARD: tall steel legs + a big lit ad board -----------------
-    const billLegM = smat(0x4a4f57), billFrameM = smat(0x2a2d33);
+    const billLegM = smat(0x4a4f57), billFrameM = smat(0x2a2d33), billPlinthM = smat(0x7c8086);
+    const placedBillboards = [];
+    function billboardGroundY(x, z) {
+      if (city.street && typeof city.street.heightAt === "function") {
+        const sy = +city.street.heightAt(x, z);
+        if (Number.isFinite(sy)) return sy;
+      }
+      if (typeof city.groundHeightAt === "function") {
+        const gy = +city.groundHeightAt(x, z);
+        if (Number.isFinite(gy)) return gy;
+      }
+      if (typeof CBZ.floorAt === "function") {
+        const fy = +CBZ.floorAt(x, z);
+        if (Number.isFinite(fy)) return fy;
+      }
+      return 0;
+    }
     function billboard(x, z, yaw, big) {
       const W = big ? 8.5 : 6.0, H = big ? 4.2 : 3.0, post = big ? 8.0 : 6.5;
-      const gy = (city.street && typeof city.street.heightAt === "function" ? +city.street.heightAt(x, z) : 0) || (CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0);
+      const gy = billboardGroundY(x, z);
       const g = new THREE.Group(); g.position.set(x, gy, z); g.rotation.y = yaw;
       g.userData.dynamic = true;
       const legG = geo("billLeg" + (big ? "B" : "S"), () => new THREE.CylinderGeometry(0.22, 0.28, post, 7));
-      for (const lx of [-W * 0.3, W * 0.3]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, post / 2, 0); l.castShadow = true; g.add(l); }
+      const plinthG = geo("billPlinth", () => new THREE.BoxGeometry(0.95, 0.42, 0.95));
+      for (const lx of [-W * 0.3, W * 0.3]) {
+        const p = new THREE.Mesh(plinthG, billPlinthM); p.position.set(lx, 0.21, 0); g.add(p);
+        const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, post / 2, 0); l.castShadow = true; g.add(l);
+      }
       const brace = new THREE.Mesh(geo("billBrace" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W * 0.7, 0.16, 0.16)), billLegM);
       brace.position.set(0, post * 0.55, 0); g.add(brace);
+      const brace2 = new THREE.Mesh(geo("billBrace2" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W * 0.7, 0.14, 0.14)), billLegM);
+      brace2.position.set(0, post * 0.85, 0); g.add(brace2);
       const frame = new THREE.Mesh(geo("billFrame" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W + 0.4, H + 0.4, 0.3)), billFrameM);
       frame.position.set(0, post + H / 2, 0); g.add(frame);
       const pickF = pickAd(x, z, { allowWanted: big });
-      const pickB = pickAd(x, z, { allowWanted: false });
+      const pickB = pickAd(x + 19, z - 11, { allowWanted: false });
+      const matF = adMatFor(pickF.ad), matB = adMatFor(pickB.ad);
       const boardG = geo("billBoard" + (big ? "B" : "S"), () => new THREE.PlaneGeometry(W, H));
-      const front = new THREE.Mesh(boardG, adMatFor(pickF.ad)); front.position.set(0, post + H / 2, 0.19); front.userData.adBoard = true; front.userData.dynamic = true; g.add(front);
-      const back = new THREE.Mesh(boardG, adMatFor(pickB.ad)); back.position.set(0, post + H / 2, -0.19); back.rotation.y = Math.PI; back.userData.adBoard = true; back.userData.dynamic = true; g.add(back);
-      nightAds.push(adMatFor(pickF.ad), adMatFor(pickB.ad));
+      const front = new THREE.Mesh(boardG, matF); front.position.set(0, post + H / 2, 0.19); front.userData.adBoard = true; front.userData.dynamic = true; g.add(front);
+      const back = new THREE.Mesh(boardG, matB); back.position.set(0, post + H / 2, -0.19); back.rotation.y = Math.PI; back.userData.adBoard = true; back.userData.dynamic = true; g.add(back);
+      nightAds.push(matF, matB);
       regDynAd(front, pickF, x, gy + post + H / 2, z);
       regDynAd(back, pickB, x, gy + post + H / 2, z);
-      adBoards.push({ mesh: front, mesh2: back, x, z, y: gy, kind: big ? "bill" : "small", mat0: adMatFor(pickF.ad), mat0b: adMatFor(pickB.ad) });
-      // walkway light bars under BOTH faces
+      adBoards.push({ mesh: front, mesh2: back, x, z, y: gy, kind: big ? "bill" : "small", mat0: matF, mat0b: matB });
+      // catwalk + walkway light bars under BOTH faces
       const barG = geo("billBar" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W, 0.1, 0.4));
       const barM = smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.1 });
       for (const s of [1, -1]) {
         const bar = new THREE.Mesh(barG, barM);
-        bar.position.set(0, post - 0.1, s * 0.4); g.add(bar);
+        bar.position.set(0, post - 0.1, s * 0.42); g.add(bar);
         nightLamps.push(bar);
       }
       root.add(g);
-      solidCollider(x - Math.cos(yaw) * W * 0.3, z + Math.sin(yaw) * W * 0.3, 0.35, g, false);
-      solidCollider(x + Math.cos(yaw) * W * 0.3, z - Math.sin(yaw) * W * 0.3, 0.35, g, false);
+      solidCollider(x - Math.cos(yaw) * W * 0.3, z + Math.sin(yaw) * W * 0.3, 0.38, g, false);
+      solidCollider(x + Math.cos(yaw) * W * 0.3, z - Math.sin(yaw) * W * 0.3, 0.38, g, false);
       city.streetProps.push({ x, z, type: "billboard" });
+      placedBillboards.push({ x, z });
     }
 
     // ----- BILLBOARD ROAD-CLEARANCE TEST (BUG FIX) -------------------------
@@ -3827,60 +3851,159 @@
     // Rooftop & building-wall billboards run whenever BILLBOARDS_ON is true
     const lots = (STREET_CLUTTER || BILLBOARDS_ON) ? city.lots : [];
 
-    // ----- BILLBOARDS on the perimeter wall + a few rooftops ---------------
-    // Big roadside billboards face inward along the outer walls (you see them as
-    // you drive the ring road); their legs sit just inside the sidewalk band.
-    // BUG FIX: the old fixed +6 inset dropped a board's legs straight into the
-    // outermost cross-street (that street's kerb is only ~4.5 from the wall). We
-    // now push each board INWARD (along its facing normal, away from the wall)
-    // until its full footprint clears every road kerb, then place it — and skip
-    // it entirely if no inset within reach is clear (better a gap than a board
-    // in the carriageway). The inward direction is the board's local +z normal:
-    // world (sin yaw, cos yaw).
+    // ----- BILLBOARDS: real freestanding steel-leg billboards + clean rooftops --
+    // Ads live on REAL billboards (tall steel-leg roadside structures on the wide
+    // waterfront ring-road aprons, clear boulevard setbacks & East Annex approaches,
+    // plus double-sided rooftop trusses on flat-roofed commercial/office towers) —
+    // NEVER bolted over building front doors, shop facades, windows, or civic landmarks.
     const mnX = city.minX, mxX = city.maxX, mnZ = city.minZ, mxZ = city.maxZ;
     const bbStepX = (mxX - mnX) / 4, bbStepZ = (mxZ - mnZ) / 4;
-    // A board may not stand inside a lot footprint (it would clip the facade).
-    // This helper deliberately lives outside the STREET_CLUTTER block because
-    // both placement helpers close over it.
-    function insideLot(x, z) {
+    const SHORE = city.shore || { EW: mnX - 26, EE: mxX + 26, ES: mnZ - 26, EN: mxZ + 26, beach: null };
+    const BEACH_GAP = SHORE.beach || null;
+
+    const NO_AD_CIVIC_KINDS = {
+      cityhall: 1, courthouse: 1, federal: 1, library: 1, cityannex: 1,
+      postoffice: 1, dmv: 1, firestation: 1, hospital: 1, police: 1, bank: 1, security: 1,
+    };
+    function billboardClearsBuildings(x, z, yaw, big, marg) {
+      const fp = billboardFootprint(yaw, big);
+      const m = marg == null ? 4.5 : marg;
       for (const lot of doorLots()) {
-        const hw = lot.w / 2 + 1.0, hd = (lot.d != null ? lot.d : lot.w) / 2 + 1.0;
-        if (Math.abs(x - lot.cx) < hw && Math.abs(z - lot.cz) < hd) return true;
+        const b = lot.building;
+        if (!b) continue;
+        // Keep completely out of parks (hedges, iron railings, paths), civic landmarks,
+        // and real building shells with enough clearance so neither face stares into a wall.
+        const lk = lot.kind || (b.shop && b.shop.kind) || "";
+        const isCiv = !!(b.civic || NO_AD_CIVIC_KINDS[lk] || (b.shop && NO_AD_CIVIC_KINDS[b.shop.kind]));
+        const bx = b.park ? lot.cx : (b.ox != null ? b.ox : lot.cx);
+        const bz = b.park ? lot.cz : (b.oz != null ? b.oz : lot.cz);
+        const pad = isCiv ? Math.max(m, 9.0) : m;
+        const hw = (b.park ? lot.w / 2 : (b.w ? b.w / 2 : lot.w / 2)) + pad;
+        const hd = (b.park ? (lot.d != null ? lot.d : lot.w) / 2 : (b.d ? b.d / 2 : (lot.d != null ? lot.d : lot.w) / 2)) + pad;
+        if (Math.abs(x - bx) < hw + fp.extX && Math.abs(z - bz) < hd + fp.extZ) return false;
+      }
+      return true;
+    }
+    function nearShopFront(x, z, r) {
+      const r2 = r * r;
+      for (const lot of doorLots()) {
+        const b = lot.building;
+        if (!b || !b.shop || !b.door) continue;
+        const fx = b.door.x - (b.door.nx || 0) * 1.6;
+        const fz = b.door.z - (b.door.nz || 0) * 1.6;
+        const dx = x - fx, dz = z - fz;
+        if (dx * dx + dz * dz < r2) return true;
       }
       return false;
     }
-    // place a board at base (bx,bz) facing `yaw`, sliding it INWARD along
-    // (inX,inZ) AND laterally along the kerb (the board tangent) until its whole
-    // footprint clears every road. The lateral slide matters because a mid-wall
-    // board lands square on the perpendicular CENTRAL road, and its width — not
-    // its depth — straddles that carriageway: only stepping it sideways off the
-    // centre-line clears it. First clear spot wins; give up rather than place in
-    // the street.
-    function placePerimBoard(bx, bz, yaw, big, inX, inZ) {
-      const tx = inZ, tz = -inX;            // kerb tangent (perp to the inward dir)
-      for (let step = 0; step <= 9; step++) {
-        const ix = bx + inX * step * 1.5, iz = bz + inZ * step * 1.5;
-        for (const lat of [0, 9, -9, 16, -16, 22, -22]) {
+    function billboardClearsPoles(x, z, yaw, big) {
+      const W = big ? 8.5 : 6.0;
+      const tx = Math.cos(yaw), tz = -Math.sin(yaw);
+      const pts = [[x, z], [x - tx * W * 0.3, z - tz * W * 0.3], [x + tx * W * 0.3, z + tz * W * 0.3]];
+      for (const pb of placedBillboards) {
+        const dx = x - pb.x, dz = z - pb.z;
+        if (dx * dx + dz * dz < 26 * 26) return false;
+      }
+      for (const p of allPoles) {
+        for (const q of pts) {
+          const dx = q[0] - p.x, dz = q[1] - p.z;
+          if (dx * dx + dz * dz < 2.6 * 2.6) return false;
+        }
+      }
+      for (const sp of city.streetProps) {
+        for (const q of pts) {
+          const dx = q[0] - sp.x, dz = q[1] - sp.z;
+          if (dx * dx + dz * dz < 2.4 * 2.4) return false;
+        }
+      }
+      return true;
+    }
+    function onMainlandApron(x, z, yaw, big) {
+      const fp = billboardFootprint(yaw, big);
+      const pad = 4.2;
+      if (x - fp.extX < SHORE.EW + pad || x + fp.extX > SHORE.EE - pad) return false;
+      if (z - fp.extZ < SHORE.ES + pad || z + fp.extZ > SHORE.EN - pad) return false;
+      // Never stand in the south beach sand / boardwalk / palm row
+      if (BEACH_GAP && z - fp.extZ < mnZ - 0.5 && x + fp.extX > BEACH_GAP.x0 - 10 && x - fp.extX < BEACH_GAP.x1 + 10) return false;
+      // Never stand inside the West Quay beach parking lot (beach.js: x < minX - 4.5, z in [cz - 88, cz + 88])
+      const cz0 = (mnZ + mxZ) / 2;
+      if (x - fp.extX < mnX - 2.0 && z + fp.extZ > cz0 - 92 && z - fp.extZ < cz0 + 92) return false;
+      return true;
+    }
+    function canPlaceBillboard(x, z, yaw, big, roadMarg, checkMainland) {
+      if (Math.abs(x) > 9990 || Math.abs(z) > 9990) return false;
+      if (checkMainland !== false && !onMainlandApron(x, z, yaw, big)) return false;
+      if (nearDoor(x, z, 5.5) || nearShopFront(x, z, 8.5)) return false;
+      if (!billboardClearsRoads(x, z, yaw, big, roadMarg == null ? 1.4 : roadMarg)) return false;
+      if (!billboardClearsBuildings(x, z, yaw, big, 4.5)) return false;
+      if (!billboardClearsPoles(x, z, yaw, big)) return false;
+      return true;
+    }
+    // Place a freestanding perimeter billboard on the WIDE outer waterfront apron
+    // (between the outer ring road kerb and the 26 m seawall), stepping OUTWARD
+    // from the ring road and sliding laterally off cross-streets & causeway gates.
+    // Facing `yaw` points INWARD toward the ring road and downtown skyline.
+    function placePerimBoard(bx, bz, yaw, big, outX, outZ) {
+      const tx = -outZ, tz = outX;            // tangent along the waterfront apron
+      for (let step = 0; step <= 8; step++) {
+        const ix = bx + outX * step * 1.6, iz = bz + outZ * step * 1.6;
+        for (const lat of [0, 10, -10, 18, -18, 28, -28, 38, -38]) {
           const x = ix + tx * lat, z = iz + tz * lat;
-          if (Math.abs(x) > 9990 || Math.abs(z) > 9990) continue;
-          if (insideLot(x, z) || nearDoor(x, z, 3)) continue;
-          if (billboardClearsRoads(x, z, yaw, big, 1.0)) { deferFarProp(x, z, function () { billboard(x, z, yaw, big); }, "perim-board"); return true; }
+          if (canPlaceBillboard(x, z, yaw, big, 1.8, true)) {
+            deferFarProp(x, z, function () { billboard(x, z, yaw, big); }, "perim-board");
+            return true;
+          }
         }
       }
       return false;
     }
     if (BILLBOARDS_ON) {
+      // North waterfront apron (outside mxZ ring road, facing south -z into downtown)
       for (let k = 1; k <= 3; k++) {
-        // north & south walls (face inward: +z from the south wall, -z from north)
-        placePerimBoard(mnX + bbStepX * k, mnZ + 6, 0, true, 0, 1);
-        placePerimBoard(mnX + bbStepX * k, mxZ - 6, Math.PI, true, 0, -1);
-        // west & east walls (face inward: +x from west wall, -x from east)
-        placePerimBoard(mnX + 6, mnZ + bbStepZ * k, Math.PI / 2, true, 1, 0);
-        placePerimBoard(mxX - 6, mnZ + bbStepZ * k, -Math.PI / 2, k === 2 ? false : true, -1, 0);
+        const cant = k === 1 ? 0.18 : k === 3 ? -0.18 : 0;
+        placePerimBoard(mnX + bbStepX * k, mxZ + 6.8, Math.PI + cant, true, 0, 1);
+      }
+      // South waterfront apron (east & west of the beach gap, facing north +z into downtown)
+      placePerimBoard(mnX + 26, mnZ - 6.8, -0.18, true, 0, -1);
+      placePerimBoard(mxX - 42, mnZ - 6.8, 0.16, true, 0, -1);
+      placePerimBoard(mxX - 96, mnZ - 6.8, 0, true, 0, -1);
+      // West waterfront apron (strictly north & south of the West Quay beach parking lot!)
+      const czMid = (mnZ + mxZ) / 2;
+      placePerimBoard(mnX - 7.5, czMid - 122, Math.PI / 2 - 0.16, true, -1, 0);
+      placePerimBoard(mnX - 7.5, czMid + 122, Math.PI / 2 + 0.16, true, -1, 0);
+      // East waterfront apron (outside mxX ring road, facing west -x into downtown)
+      for (let k = 1; k <= 3; k++) {
+        const cant = k === 1 ? 0.16 : k === 3 ? -0.16 : 0;
+        placePerimBoard(mxX + 7.5, mnZ + bbStepZ * k, -Math.PI / 2 + cant, k === 2 ? false : true, 1, 0);
+      }
+      // East Annex outer ring apron billboards (when East Annex landmass is present)
+      if (city.annex && Number.isFinite(city.annex.cx) && Number.isFinite(city.annex.cz) && city.annex.radius > 40) {
+        const ax = city.annex.cx, az = city.annex.cz, ar = city.annex.radius;
+        const annexSpots = [
+          [ax - ar + 14, az - 32, Math.PI / 2 - 0.15, true],
+          [ax - ar + 14, az + 34, Math.PI / 2 + 0.15, true],
+          [ax + 24, az + ar - 14, Math.PI, false],
+          [ax - 24, az - ar + 14, 0, false],
+        ];
+        for (const sp of annexSpots) {
+          let placed = false;
+          for (const dOff of [0, 4, -4, 8, -8]) {
+            const x = sp[0] + dOff, z = sp[1] + dOff * 0.5;
+            if (Math.hypot(x - ax, z - az) > ar - 8) continue;
+            if (canPlaceBillboard(x, z, sp[2], sp[3], 1.6, false)) {
+              deferFarProp(x, z, function () { billboard(x, z, sp[2], sp[3]); }, "annex-board");
+              placed = true;
+              break;
+            }
+          }
+          void placed;
+        }
       }
     }
 
-    // ----- CORE-AVENUE BILLBOARDS: the priciest faces in the city ----------
+    // ----- CORE-AVENUE FREESTANDING BILLBOARDS -----------------------------
+    // Only where genuine setback / corner apron space clears both roads AND
+    // building shells (never in front of a shop sign or doorway).
     const cAvX = (mnX + mxX) / 2, cAvZ = (mnZ + mxZ) / 2;
     let vAve = null, hAve = null, bvd = 1e9, bhd = 1e9;
     for (const r of city.roads) {
@@ -3889,19 +4012,15 @@
     }
     function coreBoard(road, s) {
       if (!road) return;
-      // Turn toward oncoming traffic along this avenue, falling back to
-      // kerb-parallel small boards when sidewalk setback is tight.
       const tries = road.vertical
-        ? [[s > 0 ? 0 : Math.PI, true], [s > 0 ? -0.35 : Math.PI - 0.35, false], [s > 0 ? -Math.PI / 2 : Math.PI / 2, false]]
-        : [[s > 0 ? -Math.PI / 2 : Math.PI / 2, true], [s > 0 ? -Math.PI / 2 + 0.35 : Math.PI / 2 + 0.35, false], [s > 0 ? Math.PI : 0, false]];
+        ? [[s > 0 ? -Math.PI / 2 : Math.PI / 2, false], [s > 0 ? -0.35 : Math.PI - 0.35, false]]
+        : [[s > 0 ? Math.PI : 0, false], [s > 0 ? -Math.PI / 2 + 0.35 : Math.PI / 2 + 0.35, false]];
       for (const [yaw, big] of tries) {
         for (const t of [38, 24, 52, 16, 64, -38, -24, 80, -80, 110, -110]) {
-          for (const band of [city.ROAD / 2 + 2.2, city.ROAD / 2 + 3.6, city.ROAD / 2 + 5.2, city.ROAD / 2 + 7.2]) {
+          for (const band of [city.ROAD / 2 + 2.6, city.ROAD / 2 + 4.2, city.ROAD / 2 + 6.0]) {
             const bx = road.vertical ? road.x + s * band : road.x + s * t;
             const bz = road.vertical ? road.z + s * t : road.z + s * band;
-            if (Math.abs(bx) > 9990 || Math.abs(bz) > 9990) continue;
-            if (insideLot(bx, bz) || nearDoor(bx, bz, 3.2)) continue;
-            if (!billboardClearsRoads(bx, bz, yaw, big, 0.35)) continue;
+            if (!canPlaceBillboard(bx, bz, yaw, big, 0.75, true)) continue;
             billboard(bx, bz, yaw, big);
             return;
           }
@@ -3910,59 +4029,15 @@
     }
     if (BILLBOARDS_ON) for (const s of [-1, 1]) { coreBoard(vAve, s); coreBoard(hAve, s); }
 
-    // ----- BUILDING-WALL BILLBOARDS + ROOFTOP BILLBOARDS --------------------
-    // Mounted proud of downtown building upper facades (never blocked by street
-    // trim, never blocking sidewalks or doors!) + double-sided rooftop boards
-    // facing outward toward the street on tall flat-roofed buildings.
-    function wallBillboard(lot, b, hKnown) {
-      if (!b || b.park || !b.w || !b.d || !b.door || b.helipad) return false;
-      const h = hKnown || b.h || b.height || ((b.storeys || 0) * (b.FH || 3.2)) || 0;
-      if (h < 9.5) return false;
-      const w = b.w, d = b.d;
-      const cx = b.ox != null ? b.ox : lot.cx, cz = b.oz != null ? b.oz : lot.cz;
-      // Mount on the street-facing wall above the ground floor (y = 5.4..9.6 m)
-      const inx = b.door.nx || 0, inz = b.door.nz || 0;
-      const onx = -inx, onz = -inz;
-      if (Math.abs(onx) + Math.abs(onz) < 0.5) return false;
-      const alongX = Math.abs(onz) > 0.5;
-      const faceSpan = alongX ? w : d;
-      const halfDepth = (alongX ? d : w) / 2;
-      if (faceSpan < 9.0) return false;
-      const bw = Math.min(9.4, faceSpan - 2.2), bh = Math.min(4.3, Math.max(2.6, bw * 0.46));
-      const mountY = Math.min(h - bh / 2 - 1.0, Math.max(6.2, h * 0.54));
-      if (mountY - bh / 2 < 4.0 || mountY + bh / 2 > h - 0.4) return false;
-      // Stand 0.54 m proud of the raw shell so pilasters, cornices & cladding never occlude it
-      const out = halfDepth + 0.54;
-      const wx = cx + onx * out, wz = cz + onz * out;
-      const yaw = Math.atan2(onx, onz);
-      const grp = new THREE.Group();
-      grp.position.set(wx, mountY, wz);
-      grp.rotation.y = yaw;
-      grp.userData.dynamic = true;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.44, bh + 0.44, 0.24), billFrameM);
-      frame.position.set(0, 0, -0.08); grp.add(frame);
-      // Two rear steel standoff brackets back into the masonry wall
-      for (const sx of [-bw * 0.36, bw * 0.36]) {
-        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.18, bh * 0.72, 0.56), billLegM);
-        brk.position.set(sx, 0, -0.33); grp.add(brk);
-      }
-      const pick = pickAd(wx, wz, { allowWanted: true });
-      const adM = adMatFor(pick.ad);
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(bw, bh), adM);
-      board.position.set(0, 0, 0.06);
-      board.userData.adBoard = true; board.userData.dynamic = true;
-      grp.add(board);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.1, 0.36), smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.12 }));
-      bar.position.set(0, -bh / 2 - 0.26, 0.26); grp.add(bar);
-      nightLamps.push(bar);
-      nightAds.push(adM);
-      regDynAd(board, pick, wx, mountY, wz);
-      adBoards.push({ mesh: board, x: wx, z: wz, y: 0, kind: "wall", mat0: adM });
-      root.add(grp);
-      return true;
-    }
-
-    let wallBoardCount = 0, roofBoardCount = 0;
+    // ----- ROOFTOP BILLBOARDS (flat-roofed non-civic towers ONLY) ----------
+    // Civic landmarks (City Hall, Courthouse, Federal, Post Office, DMV, Library,
+    // Fire Station, Hospital, Bank) and crowned/pitched/helipad roofs NEVER get
+    // rooftop ads. Legs seat strictly inside the actual upper roof slab.
+    const NO_ROOF_AD_KINDS = {
+      cityhall: 1, courthouse: 1, federal: 1, library: 1, cityannex: 1,
+      postoffice: 1, dmv: 1, firestation: 1, hospital: 1, police: 1, bank: 1, security: 1,
+    };
+    let roofBoardCount = 0;
     for (const lot of lots) {
       const b = lot.building; if (!b || b.park) continue;
       const realH = b.h || b.height || ((b.storeys || 0) * (b.FH || 3.2)) || 0;
@@ -3983,25 +4058,25 @@
       if (halfW > 3 && halfD > 3) { rng(); }
       if (halfW > 2.5 && halfD > 2.5) rng();
 
-      // Downtown & commercial building-wall billboards on multi-storey buildings
-      if (BILLBOARDS_ON && wallBoardCount < 28 && realH >= 9.5 && realH <= 56 && !b.civic) {
-        const wh = CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, 0x9b11) : 0.5;
-        if (b.shop ? wh < 0.42 : wh < 0.24) {
-          if (farPropAt(lot.cx, lot.cz, 200)) {
-            const lotC = lot, bC = b, hC = realH;
-            deferFarProp(lot.cx, lot.cz, function () { wallBillboard(lotC, bC, hC); }, "wall-board");
-            wallBoardCount++;
-          } else if (wallBillboard(lot, b, realH)) wallBoardCount++;
-        }
-      }
-
-      // Double-sided rooftop billboards on flat-roofed tall buildings, standing cleanly above parapet
-      if (BILLBOARDS_ON && roofBoardCount < 24 && realH >= 12 && halfW > 3.0 && halfD > 3.0 && !b.helipad && !b.pitchedRoof && rng() < 0.26) {
+      // Double-sided rooftop billboards on flat-roofed tall commercial/office towers
+      // Keep the exact rng() draw order intact, then apply civic & roof-slab guards.
+      const legacyRoofRoll = (BILLBOARDS_ON && roofBoardCount < 24 && realH >= 12 && halfW > 3.0 && halfD > 3.0 && !b.helipad && !b.pitchedRoof)
+        ? (rng() < 0.26) : false;
+      const lk = lot.kind || (b.shop && b.shop.kind) || "";
+      const roofForbidden = !!(b.civic || b.roofCrowned || b.helipad || b.pitchedRoof || b.execOffice
+        || NO_ROOF_AD_KINDS[lk] || (b.shop && NO_ROOF_AD_KINDS[b.shop.kind]));
+      const slabHW = ((b.slabW != null ? b.slabW : (b.w || lot.w)) / 2) - 1.2;
+      const slabHD = ((b.slabD != null ? b.slabD : (b.d || lot.d)) / 2) - 1.2;
+      const extraRoofPick = !legacyRoofRoll && BILLBOARDS_ON && roofBoardCount < 16 && realH >= 14
+        && (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, 0x9b47) < 0.36 : false);
+      if (BILLBOARDS_ON && roofBoardCount < 18 && !roofForbidden && slabHW >= 3.8 && slabHD >= 3.8 && (legacyRoofRoll || extraRoofPick)) {
         const inx = (b.door && b.door.nx) || 0, inz = (b.door && b.door.nz) || -1;
         const onx = -inx, onz = -inz;
         const roofY = realH + (b.parapetH || 0.75);
-        const bx = rcx + onx * Math.max(1.0, (Math.abs(onx) > 0.5 ? halfW : halfD) * 0.52);
-        const bz = rcz + onz * Math.max(1.0, (Math.abs(onz) > 0.5 ? halfD : halfW) * 0.52);
+        // Keep the 7.0 m frame cleanly inside the roof slab edge
+        const maxOff = Math.max(0.8, (Math.abs(onx) > 0.5 ? slabHW : slabHD) - 1.4);
+        const bx = rcx + onx * Math.min(maxOff, Math.max(1.0, (Math.abs(onx) > 0.5 ? slabHW : slabHD) * 0.45));
+        const bz = rcz + onz * Math.min(maxOff, Math.max(1.0, (Math.abs(onz) > 0.5 ? slabHD : slabHW) * 0.45));
         const buildRoofBoard = function () {
           const bg = new THREE.Group();
           bg.position.set(bx, roofY, bz);

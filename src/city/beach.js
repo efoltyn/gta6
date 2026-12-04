@@ -847,9 +847,15 @@
     (function palmsBuild() {
       const VK = CBZ.vegetationKit;
       const list = [];
+      // Plant the boardwalk palm line on the ocean/dune edge of the boardwalk
+      // (d = 6.75, or behind PLAZA) instead of right at d = 0.75 on the street
+      // kerb, so tall palm crowns and trunks never bury the street-name blades
+      // or speed-limit signs along the waterfront boulevard.
       for (let x = X0 + 6; x < X1 - 4; x += 13) {
         if (allGaps.some(function (gx) { return Math.abs(x - gx) < 3.2; })) continue;
-        list.push({ x: x + (rng() - 0.5) * 2, d: 0.75, h: 7.0 + rng() * 2.6 });
+        const px = x + (rng() - 0.5) * 2;
+        const inPlaza = px > PLAZA.x0 - 1.4 && px < PLAZA.x1 + 1.4;
+        list.push({ x: px, d: inPlaza ? PLAZA.d1 + 0.6 : BWK.d1 + 0.75, h: 7.0 + rng() * 2.6 });
       }
       for (const c of [[X0 + 31, 9.4], [X0 + 34, 8.2], [X0 + 63.5, 8.6], [X0 + 97, 9.2], [X0 + 127, 8.4], [X0 + 130.5, 9.6]]) {
         list.push({ x: c[0], d: c[1], h: 5.6 + rng() * 3.2 });

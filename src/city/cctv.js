@@ -291,13 +291,19 @@
   }
   // lot.building.door is a point 1.6m INSIDE the threshold carrying the INWARD
   // normal (nx,nz) — step back to the facade, mount just outside it, aim out+down.
+  // Guarded storefronts carry a fascia signboard from y = 2.48..3.23 projecting
+  // 0.45 m, so mount shop wall cameras cleanly ABOVE the fascia cap (y = 3.56)
+  // rather than right through the middle of the sign.
   function addWallCamDoor(kind, door) {
     if (!door || door.x == null) return false;
     const nx = door.nx || 0, nz = door.nz != null ? door.nz : 1;
     const L = Math.hypot(nx, nz) || 1;
     const inx = nx / L, inz = nz / L;                          // inward unit
     const fx = door.x - inx * 1.6, fz = door.z - inz * 1.6;    // facade / threshold
-    addCam(kind, fx - inx * 0.3, MOUNT_H, fz - inz * 0.3, Math.atan2(-inx, -inz), CAM_PITCH, false);
+    const isShop = kind === "bank" || kind === "guns" || kind === "jewelry";
+    const h = isShop ? Math.max(MOUNT_H, 3.56) : MOUNT_H;
+    const out = isShop ? 0.36 : 0.3;
+    addCam(kind, fx - inx * out, h, fz - inz * out, Math.atan2(-inx, -inz), CAM_PITCH, false);
     return true;
   }
   function addPoleCam(kind, x, z, yaw) { addCam(kind, x, POLE_H, z, yaw, POLE_PITCH, true, 0.14); }

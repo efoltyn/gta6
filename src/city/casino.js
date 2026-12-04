@@ -276,15 +276,22 @@
       else k.cyl(e * (boardW / 2 + 0.05), 3.60 + j * 0.32, 0.21, 0.05, 0.05, 0.05, 0xfff0c0, "glow", Math.PI / 2, 0, 0, 6);
     }
     for (let i = 0; i < (mob ? 5 : 9); i++) k.cyl(-2 + i * (mob ? 1.0 : 0.5), 3.46, 0.15, 0.04, 0.04, 0.03, 0xfff6dc, "glow", 0, 0, 0, 6);
-    // Mast pylon kept inside lot setback + grounded cleanly
-    const mp = W(F, F.hTan + F.wt - 1.2, -halfOut - 0.95);
+    // Mast pylon stood on the OPPOSITE frontage corner from signAwning's blade sign
+    // and turned 90° perpendicular to the facade (classic Vegas street pylon) so
+    // BOTH illuminated faces read cleanly up and down the avenue with zero face
+    // buried against the brick wall.
+    const reach = (b.reach != null && b.reach > 0.8) ? b.reach : 1.5;
+    const mastOut = Math.min(reach + 0.55, Math.max(1.55, reach));
+    const mp = W(F, -(F.hTan + F.wt - 1.2), -halfOut - mastOut);
     const mgy = CBZ.floorAt ? (+CBZ.floorAt(mp.x, mp.z) || 0) : 0;
     const poleH = 12;
-    k.frame(mp.x, mgy, mp.z, yaw);
+    const mastYaw = yaw + Math.PI / 2;
+    const mastW = 2.0, mastH = 4.2, mastD = 0.56;
+    k.frame(mp.x, mgy, mp.z, mastYaw);
     k.box(0, 0.15, 0, 0.9, 0.3, 0.9, 0x6a6660);
     k.cyl(0, poleH / 2, 0, 0.22, 0.28, poleH, 0x3a3630, "metal", 0, 0, 0, mob ? 8 : 12);
-    k.box(0, poleH - 2.2, 0, 2.6, 4.4, 0.6, 0x1c1a17, "metal");
-    k.box(0, poleH + 0.08, 0, 2.8, 0.16, 0.7, 0x1c1a17, "metal");
+    k.box(0, poleH - 2.2, 0, mastW + 0.2, mastH + 0.2, mastD, 0x1c1a17, "metal");
+    k.box(0, poleH + 0.08, 0, mastW + 0.4, 0.16, mastD + 0.1, 0x1c1a17, "metal");
     const extOut = k.build(root);
     if (Array.isArray(extOut)) for (let i = 0; i < extOut.length; i++) packKitMesh(extOut[i]);
     // Backlit printed marquee face + double-sided mast faces (clear 3 cm proud, zero Z-fighting)
@@ -300,11 +307,11 @@
     const msTex = casinoMastTex();
     if (msTex) {
       const msMat = new THREE.MeshBasicMaterial({ map: msTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const msGeo = new THREE.PlaneGeometry(2.36, 4.16);
+      const msGeo = new THREE.PlaneGeometry(mastW, mastH);
       for (const e of [1, -1]) {
         const mf = new THREE.Mesh(msGeo, msMat);
-        mf.position.set(mp.x + Math.sin(yaw) * e * 0.34, mgy + poleH - 2.2, mp.z + Math.cos(yaw) * e * 0.34);
-        mf.rotation.y = e > 0 ? yaw : yaw + Math.PI;
+        mf.position.set(mp.x + Math.sin(mastYaw) * e * (mastD / 2 + 0.04), mgy + poleH - 2.2, mp.z + Math.cos(mastYaw) * e * (mastD / 2 + 0.04));
+        mf.rotation.y = e > 0 ? mastYaw : mastYaw + Math.PI;
         mf.userData.casinoSign = true;
         root.add(mf);
       }

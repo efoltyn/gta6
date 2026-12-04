@@ -4344,7 +4344,7 @@
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
     if (opts.boarded) return "derelict";
-    if (opts.showroom || opts.retail) return "shop";
+    if (opts.showroom || opts.retail || opts.storefront) return "shop";
     if (opts.district === "industrial" || opts.industrial) return "service";
     if (dressDef && TOWNHOUSE_STYLES[dressDef.id] && storeys <= 4) return "townhouse";
     if (dressDef && HOUSE_STYLES[dressDef.id]) return "house";
@@ -5816,7 +5816,7 @@
       // (opts.keepPlanes: govcomplex.js's houseDress); see the release below.
       fixedPlanes: opts.keepPlanes ? structBoxes.concat(veneerRecs, roundRecs, trimLocal, decoFixed) : null,
       reach: opts.reach != null ? opts.reach : null, // parcel depth past the wall (the footway starts there)
-      roofCx: ox + slabCx, roofCz: oz + slabCz };   // world centre of the solid roof slab (clear of the -x stairwell)
+      roofCx: ox + slabCx, roofCz: oz + slabCz, slabW, slabD };   // world centre + size of the solid roof slab (clear of the -x stairwell)
     // A swinging entrance only speaks when this player caused its cycle or is
     // physically inside THIS shell. Keep the ownership link on the mechanism,
     // not on a global "indoors" flag that could bless a different building.
@@ -9532,6 +9532,7 @@
         lot.building = {
           ...b, shop, name: shop.name, sign: shop.sign, side, door: doorPt,
           vendorSpot: { x: vsx, z: vsz, face: Math.atan2(-door.nx, -door.nz) },
+          civic: !!(civicKind || civicSpec || isCivic),
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
         };

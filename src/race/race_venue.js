@@ -140,6 +140,12 @@
       jumbo: new THREE.MeshBasicMaterial({ map: T.jumbo, toneMapped: false }),
       sky: new THREE.MeshBasicMaterial({ map: T.sky, alphaTest: 0.4, side: THREE.BackSide, fog: false }),
     };
+    const _cbzV = typeof window !== "undefined" ? window.CBZ : null;
+    if (_cbzV && _cbzV.terrainFogScale) {
+      for (const mk of ["struct", "signs", "flag"]) {
+        if (M[mk]) _cbzV.terrainFogScale(M[mk], 0.10);
+      }
+    }
     M.lot = M.struct;
 
     // ---- stand samples: regular steps + aisle bands every 24 m of mid-bowl arc ------------------
@@ -259,7 +265,8 @@
         let y = 0; const lean = 0.6;
         const band = (h, kind) => {
           const ya = (c) => yF(c) + y, yb = (c) => yF(c) + y + h, la = lean * y / SUITE_H, lb = lean * (y + h) / SUITE_H;
-          const a = W3(s0, uF - la, ya(secA)), b = W3(s1, uF - la, ya(secB)), c = W3(s1, uF - lb, yb(secB)), d = W3(s0, uF - lb, yb(secA));
+          const off = kind === "sign" ? 0.09 : 0;
+          const a = W3(s0, uF - la - off, ya(secA)), b = W3(s1, uF - la - off, ya(secB)), c = W3(s1, uF - lb - off, yb(secB)), d = W3(s0, uF - lb - off, yb(secA));
           if (kind === "glass") gl.quad(a, b, c, d, y < 3 ? [0.7, 0.57, 0.38] : [0.62, 0.54, 0.41], iw);
           else if (kind === "sign") { const r = signs.sponsorsWide[(Math.floor(core.wrapS(sm + 400) / 26)) % 4], f0 = ((core.wrapS(s0 + 400)) % 26) / 26, f1 = f0 + (s1 - s0) / 26; sg.quad(a, b, c, d, white, iw, signs.uvBL(r, 1 - f0, Math.max(0, 1 - f1))); }
           else me.quad(a, b, c, d, [0.86, 0.86, 0.84], iw);
@@ -587,10 +594,11 @@
         me.box(cab[0], 0.0, cab[2], 3.0, 0.6, 2.2, yaw, [0.08, 0.08, 0.08]);
         me.box(tr[0], 1.1, tr[2], 16, 3.0, 2.6, yaw, [0.94, 0.94, 0.92], { cols: [null, null, null, null, tc, tc] });
         me.box(tr[0], 0.0, tr[2], 15, 1.1, 2.3, yaw, [0.08, 0.08, 0.08]);
-        // livery panels on both trailer sides
+        // livery panels on both trailer sides (anchored directly to trailer center `tr` so curvature never clips)
         const sg = B.get("signs"), r = signs.sponsors[i % 8];
         for (const e of [-1, 1]) {
-          const t = tan(s), side = [t[0] * e, 0, t[2] * e], ctr = W3(s + e * 1.32, uB - 15.0, 2.55);
+          const t = tan(s), side = [t[0] * e, 0, t[2] * e];
+          const ctr = [tr[0] + t[0] * e * 1.33, 2.55, tr[2] + t[2] * e * 1.33];
           const P = (du, dy) => [ctr[0] - n[0] * du, ctr[1] + dy, ctr[2] - n[2] * du];
           const uvs = e > 0 ? signs.uvBL(r) : signs.uvBL(r, 1, 0);
           sg.quad(P(-5.8, -1.2), P(5.8, -1.2), P(5.8, 1.2), P(-5.8, 1.2), white, side, uvs);
