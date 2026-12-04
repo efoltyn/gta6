@@ -352,33 +352,43 @@
     // UP lane carries you toward the HIGH (dirZ) end; DOWN lane the other way.
     const a = makeEscalator({ root, cx: bankX - gap / 2, cz: bankZ, run, width, y0, riseY, dirZ, up: true });
     const b = makeEscalator({ root, cx: bankX + gap / 2, cz: bankZ, run, width, y0, riseY, dirZ, up: false });
-    // THE TOP. Both banks stand in the open ("ground -> mezzanine") and there
-    // never was a mezzanine: the high landing was a drawn plate with no
-    // platform, so the up lane delivered you 4.6 m up onto air and you fell.
-    // One shared deck spans both lanes' heads, railed on every open edge.
-    const zHigh = bankZ + dirZ * run / 2, DD = 3.2, top = y0 + riseY + 0.16;
+    // THE TOP. Standalone outdoor banks build a railed upper deck; banks landing
+    // on a real interior mezzanine (opts.openTop, e.g. Halloran Terminal) flush
+    // straight onto the existing slab without blocking the exit with a rail cage.
+    const zHigh = bankZ + dirZ * run / 2, top = y0 + riseY + 0.16;
     const x0 = bankX - gap / 2 - width / 2 - 0.35, x1 = bankX + gap / 2 + width / 2 + 0.35;
-    const zA = Math.min(zHigh, zHigh + dirZ * DD), zB = Math.max(zHigh, zHigh + dirZ * DD);
-    const deck = new THREE.Group(); deck.matrixAutoUpdate = false; root.add(deck);
-    box(deck, (x0 + x1) / 2, top - 0.15, (zA + zB) / 2, x1 - x0, 0.3, zB - zA, DECK);
-    CBZ.platforms.push({ minX: x0, maxX: x1, minZ: zA, maxZ: zB, top: top });
-    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-    const zFar = zHigh + dirZ * DD;
-    const rail = function (ax, az, bx2, bz2) {
-      const mx = (ax + bx2) / 2, mz = (az + bz2) / 2, lx = Math.abs(bx2 - ax), lz = Math.abs(bz2 - az);
-      box(deck, mx, top + 1.05, mz, Math.max(0.08, lx), 0.08, Math.max(0.08, lz), TRIM);
-      box(deck, mx, top + 0.52, mz, Math.max(0.03, lx), 1.0, Math.max(0.03, lz), STEEL, { receive: false });
-      CBZ.colliders.push({ minX: Math.min(ax, bx2) - 0.06, maxX: Math.max(ax, bx2) + 0.06,
-                           minZ: Math.min(az, bz2) - 0.06, maxZ: Math.max(az, bz2) + 0.06,
-                           y0: top - 0.3, y1: top + 1.1 });
-    };
-    rail(x0, zFar, x1, zFar);                         // far edge
-    rail(x0, zHigh, x0, zFar);                        // both sides
-    rail(x1, zHigh, x1, zFar);
-    // the head edge between the two lanes (their balustrades sit at +-w/2+0.07)
-    rail(bankX - gap / 2 + width / 2 + 0.07, zHigh, bankX + gap / 2 - width / 2 - 0.07, zHigh);
-    rail(x0, zHigh, bankX - gap / 2 - width / 2 - 0.07, zHigh);
-    rail(bankX + gap / 2 + width / 2 + 0.07, zHigh, x1, zHigh);
+    if (opts.openTop) {
+      // Short flush threshold bridge connecting both escalator heads to the mezzanine slab
+      const DD = 0.85;
+      const zA = Math.min(zHigh, zHigh + dirZ * DD), zB = Math.max(zHigh, zHigh + dirZ * DD);
+      const deck = new THREE.Group(); deck.matrixAutoUpdate = false; root.add(deck);
+      box(deck, (x0 + x1) / 2, top - 0.14, (zA + zB) / 2, x1 - x0, 0.24, zB - zA, DECK);
+      CBZ.platforms.push({ minX: x0, maxX: x1, minZ: zA, maxZ: zB, top: top });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    } else {
+      const DD = 3.2;
+      const zA = Math.min(zHigh, zHigh + dirZ * DD), zB = Math.max(zHigh, zHigh + dirZ * DD);
+      const deck = new THREE.Group(); deck.matrixAutoUpdate = false; root.add(deck);
+      box(deck, (x0 + x1) / 2, top - 0.15, (zA + zB) / 2, x1 - x0, 0.3, zB - zA, DECK);
+      CBZ.platforms.push({ minX: x0, maxX: x1, minZ: zA, maxZ: zB, top: top });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+      const zFar = zHigh + dirZ * DD;
+      const rail = function (ax, az, bx2, bz2) {
+        const mx = (ax + bx2) / 2, mz = (az + bz2) / 2, lx = Math.abs(bx2 - ax), lz = Math.abs(bz2 - az);
+        box(deck, mx, top + 1.05, mz, Math.max(0.08, lx), 0.08, Math.max(0.08, lz), TRIM);
+        box(deck, mx, top + 0.52, mz, Math.max(0.03, lx), 1.0, Math.max(0.03, lz), STEEL, { receive: false });
+        CBZ.colliders.push({ minX: Math.min(ax, bx2) - 0.06, maxX: Math.max(ax, bx2) + 0.06,
+                             minZ: Math.min(az, bz2) - 0.06, maxZ: Math.max(az, bz2) + 0.06,
+                             y0: top - 0.3, y1: top + 1.1 });
+      };
+      rail(x0, zFar, x1, zFar);                         // far edge
+      rail(x0, zHigh, x0, zFar);                        // both sides
+      rail(x1, zHigh, x1, zFar);
+      // the head edge between the two lanes (their balustrades sit at +-w/2+0.07)
+      rail(bankX - gap / 2 + width / 2 + 0.07, zHigh, bankX + gap / 2 - width / 2 - 0.07, zHigh);
+      rail(x0, zHigh, bankX - gap / 2 - width / 2 - 0.07, zHigh);
+      rail(bankX + gap / 2 + width / 2 + 0.07, zHigh, x1, zHigh);
+    }
     return [a, b];
   }
 
@@ -399,21 +409,11 @@
       // it serves instead of a literal spot guessed from the region.
       const esc = A.airportTerminal && A.airportTerminal.escalator;
       if (esc) {
-        makeBank({ root, bankX: esc.x, bankZ: esc.z, run: esc.run, riseY: esc.riseY, y0: 0, width: esc.width, dirZ: esc.dirZ });
+        makeBank({
+          root, bankX: esc.x, bankZ: esc.z, run: esc.run, riseY: esc.riseY,
+          y0: 0, width: esc.width, dirZ: esc.dirZ, openTop: esc.openTop !== false,
+        });
       }
-
-      // ---- DOWNTOWN CORE flagship bank -----------------------------------
-      // Place a grand criss-cross bank near the city centre intersection — a
-      // clearly public ground→mezzanine lift in the heart of downtown.
-      const ctr = A.center || { x: 0, z: 0 };
-      // offset off the central intersection onto a clear sidewalk plaza spot
-      const ROAD = A.ROAD || 14;
-      makeBank({
-        root,
-        bankX: ctr.x + ROAD / 2 + 6,
-        bankZ: ctr.z - ROAD / 2 - 8,
-        run: 9, riseY: 4.6, y0: 0, width: 2.0, dirZ: -1,
-      });
 
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     } catch (e) {

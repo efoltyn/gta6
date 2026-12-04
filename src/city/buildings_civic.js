@@ -1435,10 +1435,13 @@
     const E = g0 + H;
     const ww = alongX ? L : D, dd = alongX ? D : L;
     pen.box(STONE, ww, 0.7, dd, cx, E + 0.35, cz);
-    pen.box(CAP, ww + 0.5, 0.3, dd + 0.5, cx, E + 0.85, cz);
+    // Keep the cornice and parapet flush along the abutting long axis (x0..x1
+    // or z0..z1) so they never stab into adjacent Capitol wings' 2nd-floor windows;
+    // overhang +0.5 m ONLY on the open transverse facades.
+    pen.box(CAP, alongX ? ww : ww + 0.5, 0.3, alongX ? dd + 0.5 : dd, cx, E + 0.85, cz);
     pen.box(STONED, ww - 0.3, 0.05, dd - 0.3, cx, E - 0.02, cz);          // the soffit's shadow line
     for (const s of [-1, 1]) {
-      pen.box(CAP, alongX ? L + 0.5 : 0.3, 0.7, alongX ? 0.3 : L + 0.5, cx + (alongX ? 0 : s * (dd / 2 + 0.1)), E + 1.35, cz + (alongX ? s * (dd / 2 + 0.1) : 0));
+      pen.box(CAP, alongX ? L : 0.3, 0.7, alongX ? 0.3 : L, cx + (alongX ? 0 : s * (dd / 2 + 0.1)), E + 1.35, cz + (alongX ? s * (dd / 2 + 0.1) : 0));
     }
     pen.box(0xa9a397, ww, g0, dd, cx, g0 / 2, cz);
     pen.flush("civic-colonnade");

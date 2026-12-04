@@ -396,25 +396,27 @@
     }
 
     // continuous SOLID fall-guard curb, one per side (low + thin, part of the
-    // railing base). noCam so the chase camera doesn't clip on it. This is the
-    // ONLY barrier collider — the posts/rails/cables below are all decorative.
-    box(bridgeX, 0.45, cz - SIDE, bridgeLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
-    box(bridgeX, 0.45, cz + SIDE, bridgeLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
+    // railing base). Start at deckX0 (the eastern edge of Downtown's ring road),
+    // NOT bridgeStart, so barriers, railings, and the west portal never jut 11 m
+    // across the mainland street carriageway.
+    const railX0 = deckX0, railLen = Math.max(10, bridgeEnd - railX0), railX = (railX0 + bridgeEnd) / 2;
+    box(railX, 0.45, cz - SIDE, railLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
+    box(railX, 0.45, cz + SIDE, railLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
 
     // see-through railings: vertical posts every ~5m + twin horizontal top rails.
     for (const sz of [cz - SIDE, cz + SIDE]) {
-      for (let x = bridgeStart + 2.5; x <= bridgeEnd - 2.5; x += 5) {
+      for (let x = railX0 + 2.5; x <= bridgeEnd - 2.5; x += 5) {
         box(x, 1.0, sz, 0.16, 1.4, 0.16, C_RAIL, { cast: false });        // post (non-solid; curb holds the line)
       }
-      box(bridgeX, 1.55, sz, bridgeLen, 0.1, 0.1, C_RAIL, { cast: false }); // upper rail
-      box(bridgeX, 1.1, sz, bridgeLen, 0.08, 0.08, C_RAIL, { cast: false }); // mid rail
+      box(railX, 1.55, sz, railLen, 0.1, 0.1, C_RAIL, { cast: false });   // upper rail
+      box(railX, 1.1, sz, railLen, 0.08, 0.08, C_RAIL, { cast: false });  // mid rail
     }
 
     // two cable-stayed pylons + fan cables. Pylons straddle the deck (a leg on
     // each side joined by a cross-beam over the road); cables sweep from the
     // tower top down to deck anchor points fore and aft.
     const PYH = 19;                                   // pylon height above deck
-    for (const px of [bridgeStart + bridgeLen * 0.30, bridgeStart + bridgeLen * 0.70]) {
+    for (const px of [railX0 + railLen * 0.30, railX0 + railLen * 0.70]) {
       for (const sz of [cz - SIDE, cz + SIDE]) {
         box(px, PYH / 2, sz, 1.1, PYH, 1.1, C_PYLON, { solid: true, noCam: true }); // tapered leg (also a soft pier collider)
       }
@@ -435,14 +437,14 @@
 
     // span end portals — slim gateway frames where the bridge meets land, so
     // the entrance reads as a deliberate threshold rather than an open seam.
-    for (const ex of [bridgeStart + 1.5, bridgeEnd - 1.5]) {
+    for (const ex of [railX0 + 1.5, bridgeEnd - 1.5]) {
       box(ex, 2.6, cz - SIDE, 0.6, 5.2, 0.6, C_PYLON, { cast: false });
       box(ex, 2.6, cz + SIDE, 0.6, 5.2, 0.6, C_PYLON, { cast: false });
       box(ex, 5.0, cz, 0.6, 0.6, SIDE * 2 + 0.6, C_PYLON, { cast: false });
     }
 
     // the deck barriers run the full span; AABB matches the curb edges (cz±SIDE)
-    city.bridge = { minX: bridgeStart - 2, maxX: bridgeEnd + 5, minZ: cz - (SIDE + 0.5), maxZ: cz + (SIDE + 0.5) };
+    city.bridge = { minX: railX0 - 1, maxX: bridgeEnd + 5, minZ: cz - (SIDE + 0.5), maxZ: cz + (SIDE + 0.5) };
     city.roads.push({ x: bridgeX, z: cz, vertical: false, len: bridgeLen, district: "bridge", w: ROADW, lanesPerDir: 1, laneW: 3.0 });
 
     // ---- landmark towers: every former mountain position becomes skyline ----

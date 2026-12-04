@@ -21,7 +21,7 @@
     x = ((x >>> 16) ^ x) * 0x45d9f3b;
     return ((x >>> 16) ^ x) >>> 0;
   }
-  function makeRamp(root, road, index) {
+  function makeRamp(root, road, index, roads) {
     const h = hash(index), sign = (h & 1) ? 1 : -1;
     const len = 9.5 + ((h >>> 4) % 30) / 10;
     const width = Math.max(4.2, Math.min(6.4, ((road.w || 14) / Math.max(1, (road.lanesPerDir || 1) * 2)) * 0.92));
@@ -43,6 +43,21 @@
     // position, not the road's centre, because a long road can start outside a
     // zone and end well inside it.
     if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) { refused++; return null; }
+    // Never place a stunt ramp inside a kerbed urban street grid (Downtown/towns)
+    // or across any perpendicular cross-street intersection where it blocks stop
+    // bars/crosswalks and launches straight into traffic poles or corner walls.
+    const SK = CBZ.streetKit;
+    if (SK && SK.regionAt && SK.surfaces && SK.surfaces.length && SK.regionAt(x, z) === 0) { refused++; return null; }
+    if (Array.isArray(roads)) {
+      for (let q = 0; q < roads.length; q++) {
+        const o = roads[q];
+        if (!o || o === road || !!o.vertical === !!road.vertical) continue;
+        const alongO = o.vertical ? Math.abs(z - o.z) : Math.abs(x - o.x);
+        if (alongO > (o.len || 0) / 2 + 12) continue;
+        const distO = o.vertical ? Math.abs(x - o.x) : Math.abs(z - o.z);
+        if (distO < (o.w || 14) / 2 + len / 2 + 12) { refused++; return null; }
+      }
+    }
     const angle = THREE.MathUtils.degToRad(11.5 + ((h >>> 22) % 4));
     const mat = new THREE.MeshLambertMaterial({ color: (h & 2) ? 0x72523a : 0x626a70, roughness: 0.95 });
     const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.32, len), mat);
@@ -58,7 +73,9 @@
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, Math.max(0.5, rise * 0.62), 0.18), supportMat);
       const backX = x + fx * len * 0.38 + (road.vertical ? side * width * 0.38 : 0);
       const backZ = z + fz * len * 0.38 + (!road.vertical ? side * width * 0.38 : 0);
-      post.position.set(backX, Math.max(0.25, rise * 0.31), backZ); root.add(post);
+      post.position.set(backX, Math.max(0.25, rise * 0.31), backZ);
+      post.name = "stunt-ramp-post";
+      root.add(post);
     }
     const rec = { x, z, fx, fz, width, len, rise, id: index, deck };
     ramps.push(rec);
@@ -88,7 +105,7 @@
       if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
       const h = hash(i + 73);
       if ((h % 5) !== 0 && made < 8) continue;
-      if (makeRamp(root, r, i + 1)) made++;
+      if (makeRamp(root, r, i + 1, roads)) made++;
     }
   }
 

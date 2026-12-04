@@ -4191,26 +4191,38 @@
       city.streetProps.push({ x, z, type: "cart" });
     }
 
-    // one camp strip on a lot edge. Local frame: t runs along the edge,
-    // n points out toward the street (tents hug the wall, barrel at the kerb).
+    // one camp strip on a building wall. Local frame: t runs along the wall,
+    // n points out toward the street (tents hug the actual building wall, barrel
+    // and shopping cart stay strictly inside the setback/inner sidewalk, NEVER
+    // spilling over the kerb into the street carriageway).
     function buildCamp(lot, edge) {
-      const hw = lot.w / 2;
-      const F = edge === 0 ? { ox: lot.cx, oz: lot.cz - hw, tx: 1, tz: 0, nx: 0, nz: -1 }
-            : edge === 1   ? { ox: lot.cx, oz: lot.cz + hw, tx: 1, tz: 0, nx: 0, nz: 1 }
-            : edge === 2   ? { ox: lot.cx - hw, oz: lot.cz, tx: 0, tz: 1, nx: -1, nz: 0 }
-            :                { ox: lot.cx + hw, oz: lot.cz, tx: 0, tz: 1, nx: 1, nz: 0 };
+      const b = lot.building;
+      const ox0 = b && isFinite(b.ox) ? b.ox : lot.cx;
+      const oz0 = b && isFinite(b.oz) ? b.oz : lot.cz;
+      const hwx = b && b.w > 2 ? b.w / 2 : (lot.w / 2 - 2.5);
+      const hwz = b && b.d > 2 ? b.d / 2 : (lot.d / 2 - 2.5);
+      const span = (edge === 0 || edge === 1) ? hwx * 2 : hwz * 2;
+      const F = edge === 0 ? { ox: ox0, oz: oz0 - hwz, tx: 1, tz: 0, nx: 0, nz: -1 }
+            : edge === 1   ? { ox: ox0, oz: oz0 + hwz, tx: 1, tz: 0, nx: 0, nz: 1 }
+            : edge === 2   ? { ox: ox0 - hwx, oz: oz0, tx: 0, tz: 1, nx: -1, nz: 0 }
+            :                { ox: ox0 + hwx, oz: oz0, tx: 0, tz: 1, nx: 1, nz: 0 };
       const at = (t, n) => ({ x: F.ox + F.tx * t + F.nx * n, z: F.oz + F.tz * t + F.nz * n });
-      const tOff = (rng() - 0.5) * lot.w * 0.25;
-      // the whole strip (≈±3 along the edge) must clear doors and the map rim
-      for (const tt of [-2.8, 0, 2.8]) {
-        const p = at(tOff + tt, 0.9);
+      const SK = CBZ.streetKit;
+      const onRoad = (px, pz) => !!(SK && SK.regionAt && SK.surfaces && SK.surfaces.length && SK.regionAt(px, pz) === 0);
+      const tOff = (rng() - 0.5) * Math.max(2, span - 8) * 0.35;
+      // the whole strip (including barrel & shopping cart out to n=2.4 m) must
+      // clear doors, the map rim, AND the road carriageway (with 0.6 m curb margin)
+      for (const tt of [-3.6, -2.0, 0, 2.0, 3.6]) {
+        const p = at(tOff + tt, 1.0);
         if (Math.abs(p.x) > 9990 || nearDoor(p.x, p.z, 2.8)) return false;
+        const pOut = at(tOff + tt, 2.6);
+        if (onRoad(p.x, p.z) || onRoad(pOut.x, pOut.z)) return false;
       }
       const ridgeYaw = F.tx ? 0 : -Math.PI / 2;       // tent ridge runs along the edge
       const nT = 2 + ((rng() * 2) | 0);               // 2–3 tents per camp
       for (let i = 0; i < nT; i++) {
         const tt = tOff + (i - (nT - 1) / 2) * 2.6 + (rng() - 0.5) * 0.4;
-        const band = 0.1 + rng() * 0.25;              // hugging the wall line
+        const band = 0.72 + rng() * 0.18;             // clear of wall face (tent half-width ~0.65)
         const p = at(tt, band);
         const tent = new THREE.Mesh(tentG, TARPS[(rng() * TARPS.length) | 0]);
         tent.position.set(p.x, GY, p.z); tent.rotation.y = ridgeYaw + (rng() - 0.5) * 0.16;
@@ -4224,8 +4236,8 @@
         root.add(flap);
         solidCollider(p.x, p.z, 0.8, tent);
       }
-      // the FIRE BARREL out at the kerb — the camp's hearth
-      const bp = at(tOff + (rng() - 0.5) * 1.4, 1.75);
+      // the FIRE BARREL out in front of the tents — strictly off the street
+      const bp = at(tOff + (rng() - 0.5) * 1.4, 2.0);
       const barrel = new THREE.Mesh(barrelG, rustM);
       barrel.position.set(bp.x, GY + 0.48, bp.z); barrel.castShadow = true; root.add(barrel);
       const ember = new THREE.Mesh(emberG, emberM);
@@ -4258,7 +4270,7 @@
       // captured before use, so the deterministic stream is untouched).
       const nC = 2 + ((rng() * 2) | 0);
       for (let i = 0; i < nC; i++) {
-        const p = at(tOff + (rng() - 0.5) * 5.0, 0.7 + rng() * 0.8);
+        const p = at(tOff + (rng() - 0.5) * 5.0, 1.35 + rng() * 0.45);
         const card = new THREE.Mesh(cardG, cardM);
         const cyaw = rng() * 6.28;
         // on the drawn ground, 2 cm proud: the fixed 0.12 left the card's top
@@ -4268,8 +4280,8 @@
         // head toward the card's local +z end (world (sin cyaw, cos cyaw))
         if (CBZ.propRegisterBed) CBZ.propRegisterBed(p.x, 0, p.z, Math.sin(cyaw), Math.cos(cyaw), 1.9, 0.14, "bedroll", null);
       }
-      // a loaded SHOPPING CART parked at the end of the row
-      const cp = at(tOff + (rng() < 0.5 ? -1 : 1) * 3.4, 1.2 + rng() * 0.6);
+      // a loaded SHOPPING CART parked at the end of the row (clear of curb/road)
+      const cp = at(tOff + (rng() < 0.5 ? -1 : 1) * 3.4, 1.65 + rng() * 0.35);
       shoppingCart(cp.x, cp.z, rng() * 6.28);
       const cc = at(tOff, 1.0);
       camps.push({ x: cc.x, z: cc.z, r: 3.6 });        // anchor: vagrants/cops read this

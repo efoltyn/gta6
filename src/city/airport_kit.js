@@ -2511,9 +2511,10 @@
     const d0 = isl[0];
     const desk = { lx: d0.x - 1.7 - 1.6, lz: d0.z1 - 1.6, face: Math.PI / 2 };
     // security: a glazed line across the building between landside and the
-    // gates — on the gate floor just past the stair head (two levels), or on
-    // the ground floor in front of the lounge (one level)
-    const secZ = two ? zm - 3.5 : hall0 - 3;
+    // gates — set back 5.5 m from the mezzanine edge so the 4.3 m X-ray
+    // roller tables stay well inside the slab with a clean concourse in front
+    // of the stair and escalator heads (instead of poking through the railing).
+    const secZ = two ? zm - 5.5 : hall0 - 3;
     const secY = two ? mezzY + 0.06 : 0;
     const secLanes = [];
     const nLanes = Math.max(2, Math.min(5, Math.floor(W / 40) + 2));
@@ -2568,11 +2569,15 @@
     if (two) {
       floorG.push(put(boxM(W - 0.6, 0.08, zm - z0 - 0.3, 2), cx, MY + 0.02, (z0 + zm) / 2 - 0.15));
       clad.push(put(boxM(W - 0.6, 0.4, zm - z0 - 0.3, 1), cx, MY - 0.24, (z0 + zm) / 2 - 0.15));
-      // the slab edge: a steel fascia and a glass balustrade (gap at the stair head)
+      // the slab edge: a steel fascia and a glass balustrade (gaps at stair head
+      // and at the paired escalator bank at st.x + 7 on full two-level terminals)
       const st = pl.stair;
       const gapA = st.x - st.w / 2 - 0.2, gapB = st.x + st.w / 2 + 0.2;
       white.push(put(new THREE.BoxGeometry(W - 0.6, 0.45, 0.12), cx, MY - 0.2, zm - 0.3));
-      for (const seg of [[x0 + 0.3, gapA], [gapB, x1 - 0.3]]) {
+      const railSegs = W >= 80
+        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 2.8], [st.x + 7 + 2.8, x1 - 0.3]]
+        : [[x0 + 0.3, gapA], [gapB, x1 - 0.3]];
+      for (const seg of railSegs) {
         if (seg[1] - seg[0] < 0.2) continue;
         if (ctx.glass) {
           ctx.glass(G, (seg[0] + seg[1]) / 2, MY + 0.55, zm - 0.3, seg[1] - seg[0], 1.05, 0.05, { solid: true, maxBayW: 2.6 });

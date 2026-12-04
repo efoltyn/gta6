@@ -2433,7 +2433,7 @@
         ox: (TERM_X0 + TERM_X1) / 2, oz: TERM_Z, w: TERM_W, d: TERM_D, h: AP.terminal.eave,
         group: AP.terminal.group, airfield: AP.id,
         gateFloorY: tp.mezzY + 0.06,
-        escalator: st ? { x: st.x + RWY_CX + 7, z: tp.zm + RWY_Z + 4.5, run: 8, riseY: tp.mezzY - 0.1, dirZ: -1, width: 1.9 } : null,
+        escalator: st ? { x: st.x + RWY_CX + 7, z: tp.zm + RWY_Z + 3.9, run: 8, riseY: tp.mezzY - 0.1, dirZ: -1, width: 1.9, openTop: true } : null,
       };
     }
 
