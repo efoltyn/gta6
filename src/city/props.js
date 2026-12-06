@@ -3990,8 +3990,8 @@
     }
     /* (The perimeter billboards that stood on the waterfront apron, three or
        four a side facing the town like a highway's, are deleted: the apron is
-       the quay walk now, city/downtown_blocks.js. The boards on the core
-       streets, the rooftops, the bus shelters and the annex stay.) */
+       the quay walk now, city/downtown_blocks.js. The rooftop boards, the
+       bus shelters and the annex's boards stay.) */
     if (BILLBOARDS_ON) {
       // East Annex outer ring apron billboards (when East Annex landmass is present)
       if (city.annex && Number.isFinite(city.annex.cx) && Number.isFinite(city.annex.cz) && city.annex.radius > 40) {

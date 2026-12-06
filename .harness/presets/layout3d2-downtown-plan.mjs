@@ -9,8 +9,9 @@
 import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
 const lotOf = (kind) => `H.lot((l, b) => l.kind === "${kind}" || (b.shop && b.shop.kind === "${kind}"))`;
-// (near 2.5: a passer-by at the lens is clipped, not a wall of face)
-const eye = (x, z, tx, tz, ty, fov) => `return { pos: [${x}, 1.75, ${z}], look: [${tx}, ${ty == null ? 5 : ty}, ${tz}], fov: ${fov || 70}, near: 2.5, stand: [${x}, 0.3, ${z}], steps: 60, settleMs: 2500 };`;
+// (near 1.5: a passer-by at the lens is clipped, not a wall of face; the
+// ground in the bottom of the frame is further off than that)
+const eye = (x, z, tx, tz, ty, fov) => `return { pos: [${x}, 1.75, ${z}], look: [${tx}, ${ty == null ? 5 : ty}, ${tz}], fov: ${fov || 70}, near: 1.5, stand: [${x}, 0.3, ${z}], steps: 60, settleMs: 2500 };`;
 
 export default layout3dPreset({
   id: "layout3d2-downtown-plan",
@@ -31,15 +32,15 @@ export default layout3dPreset({
 
     { id: "city-hall-front", kind: "layout", label: "City Hall from in front of its door (the camera follows City Hall)",
       focus: "BEFORE: its door opens onto a four-lane road with a tower block across it. AFTER: its door opens onto the square: paving to its steps, the park's lawn and fountain in front.",
-      view: `const l = ${lotOf("cityhall")}; const v = H.street(l.building, 24, 0, { eye: 1.75, aim: 6.5, fov: 62 }); v.near = 2.5; return v;` },
+      view: `const l = ${lotOf("cityhall")}; const v = H.street(l.building, 24, 0, { eye: 1.75, aim: 6.5, fov: 62 }); v.near = 1.5; return v;` },
 
-    { id: "avenue-fronts", kind: "layout", label: "The avenue at eye height, from the causeway end",
+    { id: "avenue-fronts", kind: "layout", label: "The avenue at eye height, from the middle of the road at the causeway end",
       focus: "BEFORE: the road in from the causeway runs past the side walls of buildings whose doors face the middle of the map. AFTER: the avenue has a median and a parking lane, the buildings on it face it, and the steel highway billboards that stood along it are gone.",
-      view: eye(-7.2, -560, -7.2, -700, 6) },
+      view: eye(0, -562, 0, -700, 6) },
 
-    { id: "main-street", kind: "layout", label: "Main Street at eye height, looking east to the bridge",
+    { id: "main-street", kind: "layout", label: "Main Street from its north pavement, looking east to the bridge",
       focus: "BEFORE: the street to the bridge is the same road as all the others: the courthouse, a gang hideout and a jeweller on one side, the federal building and two towers on the other, each alone on its block. AFTER: it is the shopping street: bank, jeweller, outfitter and optician on the left, estate agent, offices and flats on the right, doors on the street, trees at the kerb.",
-      view: eye(16, -703.2, 150, -699, 5) },
+      view: eye(16, -709, 150, -702, 5) },
 
     { id: "quay-walk", kind: "layout", label: "The west quay, from 130 m",
       focus: "BEFORE: a car park 176 m long runs down the quay, round the corner from the beach it is for, one side of a ring of parking bays painted round the whole downtown. AFTER: the water's edge is a paved walk with a row of trees and benches facing the water; the courthouse and federal building's car park is behind them, inside the block, off Court Street.",
