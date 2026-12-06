@@ -654,7 +654,9 @@
       if (rec || b) {
         const door = rec ? { x: rec.door.x, z: rec.door.z, nx: 0, nz: 1 } : { x: bx, z: bz - bd / 2 + 1.6, nx: 0, nz: 1 };
         barnLot = { cx: bx, cz: bz, w: bw, d: bd, kind: "barn", district: "farmland",
-          building: Object.assign({}, b || { w: rec.w, d: rec.d, group: rec.group }, { name: "Red Barn", door }) };
+          // (as the snow cabin: the kit's barn carries where it stands and its size)
+          building: Object.assign({}, b || { w: rec.w, d: rec.d, group: rec.group, ox: bx - 4, oz: bz, storeys: 1, FH: 3.2, wt: 0.3,
+            floorTops: [0.14], localDoor: { x: door.x - (bx - 4), z: door.z - bz, nx: 0, nz: 1 } }, { name: "Red Barn", door }) };
         lots.push(barnLot);
       }
     }

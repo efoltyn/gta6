@@ -2840,7 +2840,11 @@
       cabL.position.set(cabRec ? cabRec.hearth.x : cx, 1.4, cabRec ? cabRec.hearth.z : cz - 3.2); root.add(cabL);
       if (city.lots && (cb || cabRec)) {
         city.lots.push({ cx, cz, w: cw, d: cd, kind: "cabin", district: "snow",
-          building: Object.assign({}, cb || { w: cw, d: cd, group: cabRec.group }, { name: "Hunter's Cabin",
+          // (the kit's cabin is not a makeBuilding shell, but everything that
+          //  walks the lot list reads where a building stands and how big it is:
+          //  a record with no ox/oz put the before/after camera at NaN)
+          building: Object.assign({}, cb || { w: cw, d: cd, group: cabRec.group, ox: cx, oz: cz, storeys: 1, FH: 3.2, wt: 0.3,
+            floorTops: [0.14], localDoor: { x: 0, z: -cd / 2, nx: 0, nz: 1 } }, { name: "Hunter's Cabin",
             door: { x: cx, z: cz - cd / 2 + 1.6, nx: 0, nz: 1 } }) });
       }
       // ---- REST/WARM-UP interaction: a small zone at the fireplace corner ----

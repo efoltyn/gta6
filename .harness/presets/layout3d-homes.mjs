@@ -86,9 +86,9 @@ const subjects = [
     focus: "BEFORE: the storey sold as the pool floor is an empty white plate: the pool was never drawn, and no lift or stair reaches it. AFTER: a pool hall: the pool, loungers, changing rooms with showers and a WC, a hot tub and a sauna, and the lift stops here.",
     view: `${T("/Apex Penthouse/")} return Object.assign(H.plan(b, 49, { tilt: 0.35 }), { steps: 90 });` },
 
-  { id: "cabin", kind: "layout", label: "The Hunter's Cabin, from above",
-    focus: "BEFORE: the cabin is an empty box with a strip light: no bed, no kitchen, no bathroom. AFTER: a cabin somebody lives in: a room with a kitchen corner, a table, a sofa and a TV, a bedroom with a wardrobe, and a bathroom.",
-    view: `${T("/Hunter.s Cabin/")} return Object.assign(H.plan(b, 0, { pad: 1.8 }), { steps: 180, settleMs: 2500, again: true });` },
+  // (The Hunter's Cabin page is gone: in the merged build the cabin is the log
+  //  cabin city/outskirts_kit.js builds, shown in layout3d-waterfront-outskirts.
+  //  The house plan this lane gave the old shell only runs if that kit is absent.)
 ];
 
 export default layout3dPreset({
