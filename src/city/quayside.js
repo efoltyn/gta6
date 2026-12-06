@@ -117,7 +117,7 @@
     const len = a1 - a0;
     if (!(len > 1)) return;
     const at = function (along, across) { return horiz ? [along, across] : [across, along]; };
-    const B = function (along, across, y, l, h, t, col) {
+    const B = function (along, y, across, l, h, t, col) {
       const p = at(along, across);
       A.box(p[0], y, p[1], horiz ? l : t, h, horiz ? t : l, col);
     };
