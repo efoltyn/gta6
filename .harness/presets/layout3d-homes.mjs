@@ -29,14 +29,16 @@ const subjects = [
     focus: "BEFORE: behind its shop windows the whole ground floor is one empty concrete box (the small house standing in it is the hitman's room). AFTER: a lobby inside the door, the laundry and the manager's office behind the windows, flats behind them, the lift at the end of the hall.",
     view: `${T("/The Studio/")} return Object.assign(H.plan(b, 0), { steps: 90 });` },
 
+  // (the player is stood on the pavement outside the door for these two, so the
+  // people who walk up to talk to him gather out there and not in the picture)
   { id: "lobby", kind: "layout", label: "Open-Plan Flat tower: the way in",
     focus: "BEFORE: the entrance is a bare box two flats wide, with nothing in it but a grey slab. AFTER: a lobby: mailboxes and the door panel on the wall by the street door, a directory and plants, the hall to the lift, and a room of the building either side (a notice board and a bench are on the wall behind the camera).",
-    view: `${T("/Open-Plan Flat/")} return Object.assign(H.eye(b, 0.6, -2.5, 4.8, 2.3, { fov: 86 }), { steps: 90 });` },
+    view: `${T("/Open-Plan Flat/")} const v = H.eye(b, 0.6, -2.5, 4.8, 2.3, { fov: 86, eye: 2.3, aim: 0.9 }); const F = H.frame(b); const s = F.at(-3.5, 0, F.gy + 0.2); v.stand = [s.x, s.y, s.z]; v.steps = 90; return v;` },
 
   { id: "mailboxes", kind: "fake3d", label: "Open-Plan Flat tower: the mailboxes",
     focus: "BEFORE: a grey slab with three grey rectangles on it, standing in the middle of the floor. AFTER: a cabinet on the wall with a locked door and a name card for every flat, a slot for outgoing post, two parcel lockers and a ledge.",
     view: `${T("/Open-Plan Flat/")} const d = b.localDoor, tx = -d.nz, tz = d.nx; const mx = b.ox + d.x + d.nx * 3.0 + tx * 1.35, mz = b.oz + d.z + d.nz * 3.0 + tz * 1.35; const fy = H.frame(b).floorY(0);
-      return { pos: [mx - tx * 2.4 + d.nx * 0.3, fy + 1.5, mz - tz * 2.4 + d.nz * 0.3], look: [mx, fy + 1.15, mz], fov: 60, stand: [b.ox + d.x + d.nx * 3, fy + 0.1, b.oz + d.z + d.nz * 3], steps: 90 };` },
+      return { pos: [mx - tx * 2.4 + d.nx * 0.3, fy + 1.5, mz - tz * 2.4 + d.nz * 0.3], look: [mx, fy + 1.15, mz], fov: 60, stand: [b.ox + d.x - d.nx * 3.5, fy + 0.1, b.oz + d.z - d.nz * 3.5], steps: 90 };` },
 
   { id: "stairs-and-lift", kind: "layout", label: "Open-Plan Flat tower: second storey, from above",
     focus: "BEFORE: the corridor reaches neither the stairs (they are inside the corner flat) nor the lift (it opens into a living room), and the bays over the street door are a bare hole on every storey. AFTER: the hall runs from the front to the lift, a cross hall leads to the stair door, and flats fill the floor.",
@@ -83,11 +85,15 @@ const subjects = [
   { id: "pool-flagship", kind: "layout", label: "The flagship tower: its pool floor, from above",
     focus: "BEFORE: the storey sold as the pool floor is an empty white plate: the pool was never drawn, and no lift or stair reaches it. AFTER: a pool hall: the pool, loungers, changing rooms with showers and a WC, a hot tub and a sauna, and the lift stops here.",
     view: `${T("/Apex Penthouse/")} return Object.assign(H.plan(b, 49, { tilt: 0.35 }), { steps: 90 });` },
+
+  { id: "cabin", kind: "layout", label: "The Hunter's Cabin, from above",
+    focus: "BEFORE: the cabin is an empty box with a strip light: no bed, no kitchen, no bathroom. AFTER: a cabin somebody lives in: a room with a kitchen corner, a table, a sofa and a TV, a bedroom with a wardrobe, and a bathroom.",
+    view: `${T("/Hunter.s Cabin/")} return Object.assign(H.plan(b, 0, { pad: 1.8 }), { steps: 180, settleMs: 2500, again: true });` },
 ];
 
 export default layout3dPreset({
   id: "layout3d-homes",
   title: "Homes",
-  description: "Blocks of flats get a real floor plan (lobby, halls, lift landing, stair door, flats on every storey); the Apex Penthouse and the towers' pool floors become rooms with real fittings.",
+  description: "Blocks of flats get a real floor plan (lobby, halls, lift landing, stair door, flats on every storey); the Apex Penthouse and the towers' pool floors become rooms with real fittings; the hunter's cabin becomes a house.",
   subjects,
 });

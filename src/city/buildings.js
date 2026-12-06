@@ -7978,6 +7978,17 @@
     // tenement. The `residential` program DECLINES a plate too small to hold two
     // flats (which genuinely IS one flat) and the dresser below still owns that
     // case, so nothing regresses on a small shell.
+    /* A ONE-STOREY SHELL TOO SMALL FOR A HALL OF FLATS IS A HOUSE BY ITSELF
+       (the hunter's cabin: 9 m by 7 m). It was offered to the flats' program,
+       which found no flat whose door was clear and left a bare box with a
+       strip light. It gets a house's floor plan (city/house_plan.js: a room
+       to live and cook in, a bedroom, a bathroom). */
+    if ((baseY || 0) < 1 && (b.storeys | 0) <= 1 && Math.min(b.w || 99, b.d || 99) < 12
+        && CBZ.cityHouse && CBZ.cityHouse.furnish && interiorsV2() && CBZ.CONFIG.INTERIOR_COHERENCE_V1 !== false) {
+      let hp = null;
+      try { hp = CBZ.cityHouse.furnish(b, null); } catch (e) { hp = null; if (window.console) console.warn("[cabin]", e); }
+      if (hp) return;
+    }
     // (a ground storey of flats: the whole building is flats, city/res_plan.js)
     if ((baseY || 0) < 1) b.resBlock = true;
     const res = coherentFloor(b, baseY, "home");
