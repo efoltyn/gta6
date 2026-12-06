@@ -40,7 +40,7 @@
   const MAIN_W = 12.6;     // Main Street: a lane each way and kerbside parking
   const SHOP_D = 21;       // a Main Street lot's depth
   const SHOP_F = 14.5;     // its least frontage (a 13 m shop shell)
-  const HOUSE_F = 20;      // a house lot's frontage, about
+  const HOUSE_F = 17.5;    // a house lot's frontage, about (a 12 m house, its side yards and a drive)
   const HOUSE_D = 26;      // a house lot's depth, at most
   const VERGE = 2.6;       // grass between a lane's edge and a lot line
   const FRINGE_MAX = 37;   // nothing of the town stands further out than this
