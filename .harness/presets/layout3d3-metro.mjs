@@ -83,7 +83,8 @@ ${cutaway(46)}`,
     {
       id: "goldspire-eye", kind: "layout", label: "Goldspire: the avenue along the old town",
       focus: "BEFORE: from the avenue you looked across a wide lawn to the old town's towers. AFTER: the avenue has its street wall: the new frontage on the old town's side of the road.",
-      view: `${city("goldspire-ring")} const c = (P.cores || [])[0]; if (!c) return null; const x = (c.minX + c.maxX) / 2; return { pos: [x + 70, 1.7, c.maxZ + 40], look: [x - 20, 6, c.maxZ + 10], fov: 70, stand: [x + 70, 0.5, c.maxZ + 40], steps: 90, settleMs: 3000 };`,
+      // (from the old town's centre: its padded rect is 22 m smaller on the new build)
+      view: `${city("goldspire-ring")} const c = (P.cores || [])[0]; if (!c) return null; const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2; return { pos: [x + 70, 1.7, z + 186], look: [x - 20, 6, z + 156], fov: 70, stand: [x + 70, 0.5, z + 186], steps: 90, settleMs: 3000 };`,
     },
     // ---------------------------------------------------------------- Gang City North
     {
@@ -136,8 +137,8 @@ ${cutaway(46)}`,
     },
     {
       id: "rail-west-end", kind: "layout", label: "Kingsport: the west end of the main line",
-      focus: "BEFORE: the line ran on past the last works and stopped in the field at the city's west edge. AFTER: it ends at buffer stops by the works it serves.",
-      view: `${city("kingsport")} const r = P.rail.find((q) => !q.yard); if (!r) return null; const a = r.ends ? r.a0 : r.a0; return H.air(a + 120, r.at - 110, 60, a, r.at);`,
+      focus: "BEFORE: the line ran on past the works, over the last avenue, and stopped dead in the field at the city's west edge. AFTER: it ends at buffer stops beside the works it serves, short of the avenue.",
+      view: `${city("kingsport")} const r = P.rail.find((q) => !q.yard); if (!r) return null; return H.air(-4930, r.at - 120, 62, -5050, r.at);`,
     },
   ],
 });

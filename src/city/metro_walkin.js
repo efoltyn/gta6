@@ -58,12 +58,15 @@
   const WI = (CBZ.metroWalkin = {});
   const CELL = 48, SCAN = 0.25;
   const PHONE = !!CBZ.isMobileDevice;
-  const TALL = PHONE ? 14 : 40;            // storeys: a taller shell stays tile on this device
+  const TALL = PHONE ? 14 : 80;            // storeys: a taller shell stays tile on this device
   const live = [], byB = new Map(), refused = new WeakSet(), IDX = new WeakMap(), SIDES = new WeakMap(), SH = new WeakMap();
   const stats = { built: 0, freed: 0, refused: 0, lastMs: 0, maxMs: 0, byType: {} };
   let rootRef = null, scanT = 0, pending = null;
-  // what has no inside to walk into (house_metro.js owns the houses)
-  const SKIP = { house: 1, stadium: 1, tank: 1, silo: 1, pavilion: 1, clocktower: 1, barn: 1 };
+  // what has no inside to walk into (house_metro.js owns the houses).
+  // HARNESS TRAP: a multi-storey car park (metro_fabric.js garage(): open
+  // decks) has no shell form in buildings.js; raised as an ordinary shell it
+  // would swap its decks for windows, so it stays the tile's.
+  const SKIP = { house: 1, stadium: 1, tank: 1, silo: 1, pavilion: 1, clocktower: 1, barn: 1, garage: 1 };
 
   function q(lo, hi) { return CBZ.qScale ? CBZ.qScale(lo, hi) : hi; }
   // THE DOOR, NOT THE STREET: a building is raised when you stand at its
@@ -85,6 +88,9 @@
   function plans() {
     const out = [];
     for (const M of CBZ.metroCities || []) if (M && M.plan && M.plan.bldgs) out.push(M);
+    // (the countryside streams through the same tiles: its diners, shops and sheds too)
+    const C = CBZ.metroCountryside;
+    if (C && C.plan && C.plan.bldgs) out.push(C);
     return out;
   }
 
@@ -360,9 +366,11 @@
       if (e.X) built.frameYaw = rTurn;
       e.built = built;
       e.lot = { cx: b.x, cz: b.z, w: foot.w, d: foot.d, building: built, kind: "metro", metro: M.id, metroIndex: i, district: M.id };
-      // the stair core up every storey, inside this job so it leaves with it
-      if (storeys >= 2 && CBZ.cityStairCore) { try { CBZ.cityStairCore(e.lot); } catch (err) {} }
       try { furnish(e, built); } catch (err) { if (window.console) console.warn("[metro walk-in] inside", err); }
+      // the stair core up every storey, inside this job so it leaves with it
+      // (not where the inside planned its own stair: a house's hall stair
+      // lets the core's reservation go, house_plan.js furnish)
+      if (storeys >= 2 && built.stairPlan && CBZ.cityStairCore) { try { CBZ.cityStairCore(e.lot); } catch (err) {} }
       if (e.X && m) { try { TK.turnAll(e.X, root, m); } catch (err) { if (window.console) console.warn("[metro walk-in] turn", err); } }
     }, "metro-walkin");
     if (!e.built) {

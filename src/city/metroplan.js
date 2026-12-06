@@ -3190,7 +3190,16 @@
         take(c - h - 45, c + h + 45);
       }
       if (s1 <= s0) continue;
-      const n0 = Math.max(r.a0, s0), n1 = Math.min(r.a1, s1);
+      let n0 = Math.max(r.a0, s0), n1 = Math.min(r.a1, s1);
+      // never across a street at its end: a buffer stop stands on the works'
+      // side of the last street the line crosses, not in the field past it
+      const cross = al === "x" ? "x" : "z";
+      for (const s of P.streets) {
+        if (s.axis !== cross || !(s.a0 < r.at && s.a1 > r.at)) continue;
+        const h = s.w / 2 + 8;
+        if (s.at > n0 - h && s.at < n0 + 60) n0 = Math.max(n0, s.at + h);
+        if (s.at < n1 + h && s.at > n1 - 60) n1 = Math.min(n1, s.at - h);
+      }
       if (n1 - n0 < 200) continue;
       // (no railway leaves a metro: both ends are termini, at the works or the yard)
       r.ends = { a0: "buffer", a1: "buffer" };

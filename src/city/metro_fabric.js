@@ -757,6 +757,7 @@
   // every mass, roof and setback at its true size, minus the parts under a
   // pixel past ~1 km (AC boxes, awnings, stoops, soffits, parapet returns)
   let FAR = false;
+  let YARD_RUN = null;           // [index, collider] marks round a terrace's yard (row -> runJob)
   // IDS: the job writes each vertex's building index (aFarId) for a far copy
   // whose buildings fade one by one (city/metro.js BUILT); FID grows with POS
   let IDS = false, FID = null, bId = 0;
@@ -2033,7 +2034,13 @@
     }
     rf.bayW = bayW; rf.bayX = bayX; rf.bayTop = Math.min(st, 2) * fh;
     // (?cfg_METRO_ROW_YARDS=0 leaves the yards out: how the phone cost of a terrace yard is measured)
-    if (b.yd > 3 && !(CBZ.CONFIG && CBZ.CONFIG.METRO_ROW_YARDS === false)) rowYard(b, rf, hw, hd, st, fh, seed);
+    // (its own run of the tile's index buffer: a house made real and cut out
+    // of the tile, city/metro_walkin.js, keeps its yard, fences and wing)
+    if (b.yd > 3 && !(CBZ.CONFIG && CBZ.CONFIG.METRO_ROW_YARDS === false)) {
+      YARD_RUN = [ni, COLS ? COLS.length : 0];
+      rowYard(b, rf, hw, hd, st, fh, seed);
+      YARD_RUN.push(ni, COLS ? COLS.length : 0);
+    }
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
     // cornice along the front
     const cy = mansard ? deckY + 0.1 : parTop;
@@ -3595,13 +3602,19 @@
         const v0 = nv, i0 = ni, c0 = COLS ? COLS.length : 0;
         const vb = vbOf(P, i);
         BVAR = vb.v ? vb.v.vbits | 0 : 0;
-        tY = +vb.y || 0; bId = i;
+        tY = +vb.y || 0; bId = i; YARD_RUN = null;
         try { emit(P, vb, masks[i]); }
         catch (e) { if (typeof console !== "undefined") console.warn("[metro_fabric] building", B[i] && B[i].id, e); }
         BVAR = 0; tY = 0;
         frame(0, 0, 0);
         if (J.marks) J.marks.push(i, v0, nv);
-        if (J.rng) J.rng.push(i, i0, ni, c0, COLS ? COLS.length : 0);
+        if (J.rng) {
+          const c1 = COLS ? COLS.length : 0, Y = YARD_RUN && YARD_RUN.length === 4 ? YARD_RUN : null;
+          // a terrace's yard is a run of its own under the id -1 - i: never cut
+          if (Y) J.rng.push(i, i0, Y[0], c0, Y[1], -1 - i, Y[0], Y[2], Y[1], Y[3], i, Y[2], ni, Y[3], c1);
+          else J.rng.push(i, i0, ni, c0, c1);
+        }
+        YARD_RUN = null;
         if (J.vcuts) J.vcuts.push(nv, ni, J.rng ? J.rng.length : 0);
         if (now() >= end) break;
       }
