@@ -5,6 +5,9 @@
 
      node tools/look.mjs --preset <preset.mjs> --out <dir> [--root <tree>]
                    [--subjects a,b] [--side before|after] [--w 1180 --h 700]
+                   [--phone]       run the game's phone profile (iPhone UA + touch): half the
+                                   memory of desktop (1.8 vs 3.4 GB measured), phone quality,
+                                   shipped terrain bakes; use it for play checks
                    [--eval "js"]   run an expression after the last shot and print its JSON
                                    (e.g. --eval "JSON.stringify(CBZ.city.arena.lots.length)")
 
@@ -42,7 +45,13 @@ function callableSource(fn) {
 const rig = await launch({ rafBudget: 0, gpu: "real", window: `${W},${H}` });
 let failed = 0;
 try {
-  await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: false });
+  const phone = !!args.phone;
+  await rig.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 1, mobile: phone });
+  if (phone) {
+    await rig.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    await rig.send("Emulation.setUserAgentOverride", { platform: "iPhone",
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1" });
+  }
   const query = new URLSearchParams(preset.urlParams || {}).toString();
   await rig.open(preset.page || "index.html", query);
   const t0 = Date.now();
@@ -51,7 +60,7 @@ try {
   if (preset.initScript) console.error("note: preset.initScript is not run by look.mjs");
   for (const subject of subjects) {
     const input = { subject, side, sourceUrl: rig.origin, width: W, height: H,
-      frame: { id: "desktop", width: W, height: H, dsf: 1, mobile: false },
+      frame: { id: phone ? "phone" : "desktop", width: W, height: H, dsf: 1, mobile: phone },
       beforeLabel: preset.beforeLabel || "BEFORE", afterLabel: preset.afterLabel || "AFTER", referenceStage: null };
     let res = null;
     try { res = await rig.evl(`(${callableSource(preset.stage)})(${JSON.stringify(input)})`, true); }
