@@ -34,11 +34,11 @@ export default layout3dPreset({
       view: `const l = ${lotOf("cityhall")}; const v = H.street(l.building, 24, 0, { eye: 1.75, aim: 6.5, fov: 62 }); v.near = 2.5; return v;` },
 
     { id: "avenue-fronts", kind: "layout", label: "The avenue at eye height, from the causeway end",
-      focus: "BEFORE: the road in from the causeway runs past the side walls of buildings whose doors face the middle of the map. AFTER: the avenue has a median and a parking lane, and the buildings on it face it.",
+      focus: "BEFORE: the road in from the causeway runs past the side walls of buildings whose doors face the middle of the map. AFTER: the avenue has a median and a parking lane, the buildings on it face it, and the steel highway billboards that stood along it are gone.",
       view: eye(-7.2, -560, -7.2, -700, 6) },
 
     { id: "main-street", kind: "layout", label: "Main Street at eye height, looking east to the bridge",
-      focus: "BEFORE: the street to the bridge is the same road as all the others: the courthouse, a gang hideout and a jeweller on one side, the federal building and two towers on the other, each alone on its block. AFTER: it is the shopping street: bank, jeweller, outfitter and optician on the left, estate agent and flats on the right, doors on the street, trees at the kerb.",
+      focus: "BEFORE: the street to the bridge is the same road as all the others: the courthouse, a gang hideout and a jeweller on one side, the federal building and two towers on the other, each alone on its block. AFTER: it is the shopping street: bank, jeweller, outfitter and optician on the left, estate agent, offices and flats on the right, doors on the street, trees at the kerb.",
       view: eye(16, -703.2, 150, -699, 5) },
 
     { id: "quay-walk", kind: "layout", label: "The west quay, from 130 m",

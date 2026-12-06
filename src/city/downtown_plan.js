@@ -43,6 +43,14 @@
                   gun shop
      Dockyard     the south-east corner: pawn shop, chop shop, two hideouts
 
+   THE ADDRESSES. Every parcel whose door is on a street has an address on
+   it (lot.address: a hundred a block, even one side, odd the other); a door
+   on a square is number one on the square. The brass number by the door and
+   the property listing read it.
+
+   THE WATER'S EDGE. Between the quay roads and the seawall is the quay walk
+   (city/downtown_blocks.js), not parking.
+
    CBZ.downtownPlan(cx, cz) -> the plan in world metres (see the return at
    the bottom). city/world.js lays the streets and parcels from it,
    city/buildings.js builds what each parcel says, city/cityground.js paints
@@ -79,8 +87,8 @@
 
   /* THE PARCELS. [column, row, use, front, district, options]
      use     a trade (the shop kind), "lux" (the Apex tower), "home:<tier id>"
-             (a listed home), "apts" (a block of flats), "hideout", "park",
-             "motel"
+             (a listed home), "apts" (a block of flats), "office" (an office
+             block: glass, desks, people at work), "hideout", "park", "motel"
      front   the street face the door is on: N (-z) S (+z) W (-x) E (+x)
      options st: storeys (the first sweep fitted its interiors to these)
              at: [u, v] where the parcel is not on its column / row
@@ -100,7 +108,7 @@
     [1, 1, "federal",    "E", MT, { st: 4 }],
     [2, 1, "cityhall",   "S", MT, { st: 4, at: [-43, -96] }],
     [4, 1, "home:spire", "W", MT, { st: 11 }],
-    [5, 1, "apts",       "E", MT, { st: 8 }],
+    [5, 1, "office",     "E", MT, { st: 8 }],          // the financial district's office block
     [6, 1, "apts",       "W", EG, { st: 4 }],
     [7, 1, "apts",       "E", EG, { st: 4 }],
     [2, 2, "park",       "S", MT, { at: [-43, -44], size: 46 }],
@@ -119,7 +127,7 @@
     [2, 4, "postoffice", "N", MT, { st: 3 }],
     [3, 4, "dmv",        "N", MT, { st: 3 }],
     [4, 4, "realtor",    "N", HS, { st: 3 }],
-    [5, 4, "apts",       "N", HS, { st: 5 }],
+    [5, 4, "office",     "N", HS, { st: 5 }],          // offices over Main Street
     [6, 4, "apts",       "N", HS, { st: 4 }],
     // Market Street: the projects, the hospital, the south gate, the docks
     [0, 5, "hideout",    "N", SS],
