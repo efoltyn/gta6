@@ -142,7 +142,10 @@
     // All pools live under ONE container child of the root. core/farcull sweeps
     // root.children and would fight our per-pool visibility if the pools were
     // direct children; instead it sees the (map-spanning, always-visible-in-city)
-    // container as a single node and leaves the per-pool cull to us.
+    // container as a single node and leaves the per-pool cull to us. (It
+    // measured the container by its pools' prototypes at the world origin
+    // until it measured a pool by its instances, and so hid every pool a
+    // fog's length from the origin: most of downtown on a phone's Fast tier.)
     let poolRoot = root.getObjectByName ? root.getObjectByName("local-inst-pools") : null;
     if (!poolRoot) { poolRoot = new THREE.Group(); poolRoot.name = "local-inst-pools"; root.add(poolRoot); }
     const pools = CBZ.__localInstPools = CBZ.__localInstPools || [];
@@ -176,7 +179,7 @@
       im.updateMatrix();
       // world-space bounding sphere for the manual frustum cull
       b.box.getCenter(_c); b.box.getSize(_s);
-      pools.push({ im: im, cx: _c.x, cy: _c.y, cz: _c.z, r: _s.length() * 0.5 + 1 });
+      pools.push({ im: im, cx: _c.x, cy: _c.y, cz: _c.z, r: _s.length() * 0.5 + 1, fogged: fogPlain(b.mat) });
       poolRoot.add(im);
       poolCount++;
     });
@@ -198,6 +201,17 @@
      world (a freed stream job, a demolished or carved wall, a far shell's
      unbuilt pieces: city/buildings.js). Measured: 8,250 of 8,250 removed
      wall meshes still alive after a GC, held by exactly these two Sets. */
+  /* PAST THE FOG, THE SAME RULE (core/viewscope.js's fog half): a pool
+     wholly past core/sight.js's `reach` from the eye can only paint fog
+     colour, so it is not drawn either. Only a pool whose material takes the
+     scene fog plainly qualifies (a fog-free glow, a blended or fog-scaled
+     surface is seen past it), and only while the fog is the linear one
+     sight.js measures. */
+  function fogPlain(m) {
+    if (!m || Array.isArray(m) || m.fog === false || m.isShaderMaterial || m.isRawShaderMaterial) return false;
+    if (m.blending !== undefined && m.blending !== THREE.NormalBlending && m.blending !== THREE.NoBlending) return false;
+    return !(m.userData && m.userData._cbzFogScaled);
+  }
   function armPoolCull() {
     if (CBZ.__localInstCull) return;
     CBZ.__localInstCull = true;
@@ -210,10 +224,12 @@
       cam.updateMatrixWorld();
       _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _fr.setFromProjectionMatrix(_pm);
+      const fog = CBZ.scene && CBZ.scene.fog, SG = fog && fog.isFog && CBZ.sight ? CBZ.sight() : null;
+      const reach = SG && SG.reach > 0 ? SG.reach : Infinity;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         _sp.center.set(p.cx, p.cy, p.cz); _sp.radius = p.r;
-        p.im.visible = _fr.intersectsSphere(_sp);
+        p.im.visible = _fr.intersectsSphere(_sp) && !(p.fogged && reach < Infinity && Math.hypot(p.cx - SG.x, p.cz - SG.z) - p.r > reach);
       }
     });
   }

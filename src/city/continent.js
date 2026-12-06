@@ -1325,7 +1325,6 @@
       const a = F[k] + (F[k + 1] - F[k]) * tx, c = F[k + lfNX] + (F[k + lfNX + 1] - F[k + lfNX]) * tx;
       return a + (c - a) * tz;
     }
-    const isMercyTerrain = function (b) { return /mount-mercy/i.test(b.name || ""); };
     const TOWN_SURF = /mini-city|country-settlement|town-street|mainland-city/i;
     (function seedLandform() {
       // ---- roads: every record, every deck, every highway corridor
@@ -1359,11 +1358,17 @@
         if (c && [c.x0, c.z0, c.x1, c.z1].every(Number.isFinite)) lfSeg(fRoad, c.x0, c.z0, c.x1, c.z1, (+c.half || 15) + 8);
       }
       // ---- places: every authored floor, graded pad, declared footprint, region, lot, deck
+      // MOUNT MERCY'S RECT. Its massif is a sparse mesh standing on this
+      // plate, and the plate is its valley: it lies flat across the rect to
+      // meet the massif's zero-height foot, and the land only rises off it
+      // the way it rises off a road (a road-width ramp). Read from the
+      // published bounds, not from the mesh: on a phone the mesh streams in
+      // long after the plate is laid.
+      const MB = CBZ.mtnMercyBounds;
+      if (MB) lfRect(fRoad, MB.minX, MB.maxX, MB.minZ, MB.maxZ);
       for (let i = 0; i < authoredSurfaceBounds.length; i++) {
         const b = authoredSurfaceBounds[i];
-        // Mount Mercy's own heightfield is ground, not a pad: it only needs
-        // the land to meet its (zero-height) rim, i.e. a road-width ramp.
-        lfRect(isMercyTerrain(b) ? fRoad : fPlace, b.minX, b.maxX, b.minZ, b.maxZ);
+        lfRect(fPlace, b.minX, b.maxX, b.minZ, b.maxZ);
         if (TOWN_SURF.test(b.name || "")) lfRect(fTown, b.minX, b.maxX, b.minZ, b.maxZ);
       }
       for (let i = 0; i < gradedRegs.length; i++) {
@@ -1700,6 +1705,7 @@
       base.lerp(c2, blendSmooth(Math.min(1, sum)) * 0.94);
     }
     function blendSmooth(v) { return v * v * (3 - 2 * v); }
+    const DESERT_TINT = typeof CBZ.desertPlateTint === "function" ? CBZ.desertPlateTint : null;
     const cx0 = (minX + maxX) / 2, cz0 = (minZ + maxZ) / 2;
     const GROUND_Y = -0.06;                                   // interior land level
     const SEA_Y = CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48;
@@ -1794,6 +1800,9 @@
         if (wood > 0) c.lerp(cWood, wood * 0.75);
       }
       applyBiomeLandCover(c, wx, wz);
+      // the desert's far dune sea and buttes (city/biome_desert.js): where
+      // its erg is not built the plate is the desert you see
+      if (DESERT_TINT) DESERT_TINT(c, wx, wz);
       const reliefY = countryHeightAt(wx, wz);
       rGrid[i] = reliefY;
       let y = GROUND_Y + reliefY;
@@ -3448,7 +3457,9 @@
         const nBroadBole = splitBole ? broad : nT;
         const vB = chunkVariant(ch, "landscape-crown"), vS = chunkVariant(ch, "conifer-spire"), vK = chunkVariant(ch, "krummholz");
         const M = ch.mid = { meshes: [], feet: [] };
-        const initBand = (ch.planted && (!ch.job || ch.job.state === "built")) ? "mid" : "solo";
+        // (solo until a near form is drawn: the band tick below hands over)
+        const initBand = "solo";
+        ch.midBand = initBand;
         const solo = function (base) { return TL.fade(base, initBand); };
         const pool = function (geo, base, n) {
           const m = new THREE.InstancedMesh(geo, solo(base), n);
@@ -3662,12 +3673,10 @@
             }
           }
           ti += C.ti + C.cti;
-          // the near form is in: it carries 0..MID, the mid set hands over
+          // the near form is in: it carries 0..MID once it is drawn, and the
+          // mid set hands over then (the band tick below, nearShown)
           ch.planted = true;
-          if (LODK) {
-            for (let i = 0; i < ch.meshes.length; i++) if (ch.meshes[i].isInstancedMesh) TL.track(ch.meshes[i], "near");
-            if (ch.mid) for (let i = 0; i < ch.mid.meshes.length; i++) TL.setBand(ch.mid.meshes[i], "mid");
-          }
+          if (LODK) for (let i = 0; i < ch.meshes.length; i++) if (ch.meshes[i].isInstancedMesh) TL.track(ch.meshes[i], "near");
           };
           if (CBZ.slice && CBZ.sliceAt) {
             const job = CBZ.sliceAt({ minX: ch.cx - h, maxX: ch.cx + h, minZ: ch.cz - h, maxZ: ch.cz + h }, plant,
@@ -3687,6 +3696,31 @@
         const FOOT_END = (CBZ.treeFoot && CBZ.treeFoot.FADE_END) || 1300;
         const chunkList = forestChunks;
         let lastX = 1e9, lastZ = 1e9;
+        /* THE MID SET STEPS BACK ONLY FOR A NEAR FORM THAT IS DRAWN. It
+           handed 0..MID to the near form the moment that was PLANTED. The
+           streamer settles a chunk's near form into a group of its own
+           (core/citystream.js settle), and core/farcull.js measured that
+           group by its pools' prototypes at the world origin and hid it a
+           fog's length from downtown (fixed there: a pool in a group is
+           measured by its instances). So every streamed chunk drew a 200 m
+           disc round the eye with no tree in it, only the trees' dark feet:
+           the Redhollow's bare banks. The hand-over now also asks that a
+           near pool of the chunk hangs in the scene, shown, on the camera's
+           layer (or its cells do, once core/farcull.js has dealt it into
+           cells): whatever hides a near form, the mid copies stay. */
+        function nearShown(ch) {
+          for (let k = 0; k < ch.meshes.length; k++) {
+            const m = ch.meshes[k];
+            if (!m.isInstancedMesh) continue;
+            let o = m;
+            while (o && o.visible !== false && o !== CBZ.scene) o = o.parent;
+            if (o !== CBZ.scene) continue;
+            if (m.layers.mask & 1) return true;
+            const cells = m.userData.cells;
+            if (cells) for (let c = 0; c < cells.length; c++) if (cells[c].visible !== false && (cells[c].layers.mask & 1)) return true;
+          }
+          return false;
+        }
         CBZ.onAlways(97.4, function () {
           if (CBZ.game && CBZ.game.mode !== "city") return;
           if (!CBZ.camera && !(CBZ.player && CBZ.player.pos)) return;
@@ -3696,10 +3730,14 @@
             const planted = !!(ch.planted && (!ch.job || ch.job.state === "built"));
             if (planted !== !!ch.wasPlanted) {
               ch.wasPlanted = planted; changed = true;
-              if (LODK && ch.mid) {
-                for (let k = 0; k < ch.mid.meshes.length; k++) TL.setBand(ch.mid.meshes[k], planted ? "mid" : "solo");
-                // a near form the streamer handed back (unparked, not re-planted)
-                if (planted) for (let k = 0; k < ch.meshes.length; k++) if (ch.meshes[k].isInstancedMesh) TL.track(ch.meshes[k], "near");
+              // a near form the streamer handed back (unparked, not re-planted)
+              if (LODK && planted) for (let k = 0; k < ch.meshes.length; k++) if (ch.meshes[k].isInstancedMesh) TL.track(ch.meshes[k], "near");
+            }
+            if (LODK && ch.mid) {
+              const band = planted && nearShown(ch) ? "mid" : "solo";
+              if (band !== ch.midBand) {
+                ch.midBand = band;
+                for (let k = 0; k < ch.mid.meshes.length; k++) TL.setBand(ch.mid.meshes[k], band);
               }
             }
           }

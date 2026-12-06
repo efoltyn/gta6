@@ -272,6 +272,15 @@
   function getPool(key, src, geo, paint, neg, paintSigKey) {
     let p = pools.get(key);
     if (p) return p;
+    // The part's geometry is the model's, shared by every car of that model
+    // and now by this pool, which stands in the scene for good: it must never
+    // be packed away with a parked job that held one of those cars (the
+    // streamer packs what nothing in the scene draws), and if that already
+    // happened it comes back now.
+    if (geo) {
+      if (CBZ.geoExpandAll && geo.attributes && ((geo.attributes.position && geo.attributes.position._cbzQ) || (geo.attributes.normal && geo.attributes.normal._cbzQn))) CBZ.geoExpandAll(geo);
+      (geo.userData || (geo.userData = {}))._shared = true;
+    }
     p = {
       key: key, geo: geo, mat: null, paintRec: null, colored: false,
       cast: !!src.castShadow, recv: !!src.receiveShadow, order: src.renderOrder | 0, neg: neg,

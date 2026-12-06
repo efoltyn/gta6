@@ -406,7 +406,7 @@
     [315, -1722, 250,  330, -1848, 88],    // S0 north
     [548, -1708, 218,  575, -1560, 40],    // S2 south
     [548, -1708, 218,  562, -1850, 84],    // S2 north
-    [705, -1648, 158,  872, -1630, 24],    // S3 east
+    [705, -1648, 158,  826, -1632, 24],    // S3 east (its tip kept 70 m off the rect's east edge, or the edge cut it)
     [705, -1648, 158,  680, -1540, 30],    // S3 south-west
     [705, -1648, 158,  800, -1522, 20],    // S3 south-east
     [705, -1648, 158,  736, -1838, 62],    // S3 north
@@ -513,7 +513,14 @@
     // the resort valley stays a valley; the north foot runs down into the
     // trough between this massif and the Greater Mercy Range (and a third of
     // the rect costs nothing)
-    const fade = smooth01((-z - 1330) / 240) * smooth01((z - A_MINZ - 6) / 120);
+    // (the north foot comes down 6-80 m inside the rect, on a line that
+    // wanders with a 300 m noise: it used to reach the ground exactly on the
+    // rect's north edge, so from the air the massif ended on a ruled line)
+    // ...and the south foot, where the massif gives way to the resort valley,
+    // wanders 110 m either side of its line for the same reason
+    const footN = 6 + 74 * noiseAt(x * 0.0033 + 5, z * 0.0011 - 9);
+    const footS = 1330 + 110 * (2 * noiseAt(x * 0.0029 - 11, z * 0.0013 + 4) - 1);
+    const fade = smooth01((-z - footS) / 240) * smooth01((z - A_MINZ - footN) / 120);
     if (fade <= 0) return 0;
     // a domain warp so no arm is ruler-straight: arêtes wander and kink
     const wx = x + (noiseAt(x * 0.0042 + 17, z * 0.0042 - 31) - 0.5) * 46 + (mNoise(x, z, 90, S_RIDGE + 7) - 0.5) * 16;
@@ -638,15 +645,30 @@
   // AUTHORED-frame field — every constant in the body is stage-1
   // coordinates; the world-facing snowTerrainHeightAt below maps through
   // the dial, so the whole massif translates rigidly with the biome.
+  const MERCY_FOOT = 3;
   function snowTerrainHeightAtA(x, z) {
     if (x < A_MINX || x > A_MAXX || z < A_MINZ || z > A_MAXZ) return 0;
 
     let h = mercyMacro(x, z);
     h *= mercyFineA(x, z, h);
+    // the massif's east and west flanks are broad and ran out to the rect's
+    // sides, where the edge cut them along two ruled lines: they now come
+    // down over 160 m to a line wandering 0-140 m inside each side
+    const eX = Math.min(x - A_MINX, A_MAXX - x) - 140 * noiseAt(x * 0.0017 + 3, z * 0.0031 - 8);
+    h *= smooth01(eX / 160);
+    // THE FOOT: under MERCY_FOOT metres the massif's ridge tails (they run on
+    // for hundreds of metres at a few metres) are no part of it. The relief
+    // comes off the valley floor smoothly and the mesh, which is drawn only
+    // where the mountain is (buildMercyGround), ends on the mountain's own
+    // foot instead of at the rect's edges.
+    if (h <= MERCY_FOOT) h = 0;
+    else { const e = h - MERCY_FOOT; h = e * e / (e + MERCY_FOOT); }
 
-    // Low polar hummocks keep the valley/ice field from being a mathematically
-    // perfect plane, but remain subtle enough for the resort and lake.
-    const polar = Math.pow(noiseAt(x * 0.018 - 8, z * 0.018 + 12), 2) * 1.15 * smooth01((-z - 1180) / 130);
+    // Low hummocks on the massif's own skirt keep its foot from being a
+    // perfect plane. Not out in the valley: there the ground is the country's
+    // own (the plate, see the mesh's strip in buildMercyGround), and a valley
+    // floor raised a metre off it was the edge of a rectangle.
+    const polar = Math.pow(noiseAt(x * 0.018 - 8, z * 0.018 + 12), 2) * 1.15 * smooth01((-z - 1180) / 130) * smooth01((h - 0.3) / 5);
     h += polar;
 
     // THE LIFT CORRIDOR. The cable is a straight span from the base station
@@ -872,6 +894,41 @@
       };
       capsule(sd, Math.atan2(B.z - A.z, B.x - A.x), bd * 0.5, "saddle");
       GREAT_LOBES.push(sd);
+    }
+  })();
+  // ARMS OFF THE MAIN CREST. The saddles tie each summit to its nearest
+  // neighbour, so the seven front summits tied only to each other and stood
+  // in a row on the plain before the main crest (families 7-9): from the
+  // valley a line of separate hills, and the tallest of them, standing
+  // alone at the east end, a cone. A range is a crest with arms: every
+  // front summit now sits at the end of a spur that runs down to it from
+  // the nearest summit of the main crest, falling as it goes (the spur law
+  // in greatLobeH), so each is the last high point of an arm of the range.
+  (function arms() {
+    const MAIN = [7, 8, 9];
+    for (let i = 0; i < 7; i++) {
+      const F = GREAT_LOBES[i * 5];
+      let best = -1, bd = Infinity;
+      for (const j of MAIN) {
+        const M = GREAT_LOBES[j * 5], d = Math.hypot(M.x - F.x, M.z - F.z);
+        if (d < bd) { bd = d; best = j; }
+      }
+      const M = GREAT_LOBES[best * 5];
+      const ux = (F.x - M.x) / bd, uz = (F.z - M.z) / bd;
+      // from just off the main summit to just short of the front one
+      const x0 = M.x + ux * M.sig * 0.8, z0 = M.z + uz * M.sig * 0.8;
+      const x1 = F.x - ux * F.sig * 0.5, z1 = F.z - uz * F.sig * 0.5;
+      const half = Math.hypot(x1 - x0, z1 - z0) * 0.5;
+      const sig = Math.max(60, F.sig * 0.9);
+      const arm = {
+        x: (x0 + x1) * 0.5, z: (z0 + z1) * 0.5, sx: sig, sz: sig,
+        // high where it leaves the crest, about two fifths of the front
+        // summit's height where it reaches it (spur law: 1 at the crest end,
+        // 0.62 at the far end)
+        a: Math.min(0.55 * M.a, 0.64 * F.a + 0.10 * M.a), major: false, arm: true,
+      };
+      capsule(arm, Math.atan2(z1 - z0, x1 - x0), half, "spur");
+      GREAT_LOBES.push(arm);
     }
   })();
   // one lobe's height at (x,z): capsule cross-profile x crest law x gullies
@@ -1100,6 +1157,7 @@
     const v = +C.SNOW_MASSIF_AMP;
     return Number.isFinite(v) && v > 0 ? v : 1;
   }
+  const GREAT_FOOT = 12;            // metres of relief under which the range is no part of the mountain (see THE FOOT)
   function greaterMercyHeightAtA(x, z) {
     if (x < GREAT_A_MINX || x > GREAT_A_MAXX || z < GREAT_A_MINZ || z > GREAT_A_MAXZ) return 0;
     let h = greatMacro(x, z);
@@ -1117,9 +1175,21 @@
     // down to the plain. It now eases to nothing over the last 520 m, and
     // city/continent.js's foothills (up to ~58 m within 2.8 km of this rect)
     // rise to meet it: the range stands on its own apron.
-    const dIn = Math.min(x - GREAT_A_MINX, GREAT_A_MAXX - x, z - GREAT_A_MINZ, GREAT_A_MAXZ - z);
-    if (dIn < 520) { const t = dIn / 520; h *= t * t * (3 - 2 * t); }
-    return Math.max(0, h);
+    // (the ease runs 520 m in from a line that wanders 0-260 m inside the
+    // envelope, so where the range dies out it does not do so parallel to
+    // the envelope's four sides)
+    const dIn = Math.min(x - GREAT_A_MINX, GREAT_A_MAXX - x, z - GREAT_A_MINZ, GREAT_A_MAXZ - z)
+      - 260 * noiseAt(x * 0.0021 - 3, z * 0.0021 + 7);
+    if (dIn < 520) { const t = dIn < 0 ? 0 : dIn / 520; h *= t * t * (3 - 2 * t); }
+    // THE FOOT. The range stands on the plate (rangeBaseAt), and a family's
+    // gaussian tail runs on for a kilometre at a few metres: the mesh would
+    // then be drawn (in its own skin) right out to the eased edge, and its
+    // outline would be the envelope's. Under GREAT_FOOT metres it is no part
+    // of the mountain: the relief comes off the plate smoothly (no kink at
+    // the foot) and the mesh ends on the mountain's own foot line.
+    if (h <= GREAT_FOOT) return 0;
+    const e = h - GREAT_FOOT;
+    return e * e / (e + GREAT_FOOT);
   }
   CBZ.mtnGreatBounds = { minX: GREAT_MINX, maxX: GREAT_MAXX, minZ: GREAT_MINZ, maxZ: GREAT_MAXZ };
 
@@ -1187,8 +1257,30 @@
   // these are the same closures, not a second implementation).
   CBZ.mtnMercyFieldA = snowTerrainHeightAtA;
   CBZ.mtnGreatFieldA = greaterMercyHeightAtA;
-  // world-facing oracle — dial-mapped.
-  function greaterMercyHeightAt(x, z) { return greaterMercyHeightAtA(x - DX, z - DZ); }
+  /* THE RANGE STANDS ON THE COUNTRY. The ground plate (city/continent.js)
+     lifts the land along the plan's Mercy Range and its foothills, inside
+     this envelope too: 100-140 m of smooth swell across its middle. The
+     range's field was laid on y = 0, so the plate buried the lower 100 m of
+     every family and the small ones showed only their tops: smooth green
+     domes on a plain, and the forest belt on their flanks under the plate.
+     The field is now RELIEF ON THE PLATE: the drawn plate's own height
+     (CBZ.countryReliefAt, published once the plate exists) plus the range's
+     relief. Where the relief dies the range's mesh is not drawn and meets the
+     plate exactly. Before the plate exists the base is 0, which is why the
+     range's mesh and its forest are built after the continent (rangeLate). */
+  function rangeBaseAt(x, z) {
+    const f = CBZ.countryReliefAt;
+    if (typeof f !== "function") return 0;
+    const b = f(x, z);
+    return b > 0 ? b : 0;
+  }
+  // the range's own relief above the plate (world frame)
+  function greaterMercyReliefAt(x, z) { return greaterMercyHeightAtA(x - DX, z - DZ); }
+  // world-facing oracle — dial-mapped; the ground: plate + relief
+  function greaterMercyHeightAt(x, z) {
+    const r = greaterMercyHeightAtA(x - DX, z - DZ);
+    return x < GREAT_MINX || x > GREAT_MAXX || z < GREAT_MINZ || z > GREAT_MAXZ ? r : rangeBaseAt(x, z) + r;
+  }
 
   function greaterMercyNormalAt(x, z, out) {
     out = out || new THREE.Vector3();
@@ -1303,6 +1395,10 @@
   }
   CBZ.snowPineKit = { canopy: snowPineCanopy, snow: snowPineSnow, material: pineMaterial };
 
+  // the Greater Range's mesh and forest, raised once the plate exists
+  // (see THE RANGE STANDS ON THE COUNTRY): set by the builder, run by the
+  // late builder registered after it
+  let _rangeLate = null;
   CBZ.addLandmass(function (city) {
     const root = city.root;
     if (!root) return;
@@ -1353,7 +1449,7 @@
         SNOW_BUILDING_CLEARINGS.push(padA);
       }
       if (pad.cx >= GREAT_MINX && pad.cx <= GREAT_MAXX && pad.cz >= GREAT_MINZ && pad.cz <= GREAT_MAXZ &&
-          greaterMercyHeightAt(pad.cx, pad.cz) > 0.8) {
+          greaterMercyReliefAt(pad.cx, pad.cz) > 0.8) {
         GREAT_BUILDING_CLEARINGS.push(padA);
       }
     }
@@ -1573,7 +1669,6 @@
       const snowShadow = new THREE.Color(0xd4dfe4), iceBlue = new THREE.Color(0xaec7d4);
       const lakeIce = new THREE.Color(COL.ice), lakeIceDeep = new THREE.Color(COL.iceDeep);
       const granite = new THREE.Color(0x4d4b48), graniteDark = new THREE.Color(0x202527);
-      const tundraEdge = new THREE.Color(0x5e6f52);
       // Alpine soil/tundra/turf — what shows on SHALLOW ground below the snow.
       // The old field had no soil at all: every non-snow pixel was granite, so
       // gentle benches read as bare rock slabs.
@@ -1716,10 +1811,6 @@
           // ice is neither snow nor rock nor forest: the skin leaves it alone
           if (mats) { mats[i * 4] = 0; mats[i * 4 + 1] = 0; mats[i * 4 + 2] = 0; mats[i * 4 + 3] = 0; }
         }
-        // Eighty metres of tundra -> snow transition prevents the playable
-        // cold biome from advertising its rectangular allocation boundary.
-        const edgeD = Math.min(wx - MINX, MAXX - wx, wz - MINZ, MAXZ - wz);
-        rc.copy(c); c.copy(tundraEdge).lerp(rc, smooth01(edgeD / 82));
         // Unlit path only: a shallow value multiplier stands in for the sun.
         // Under the skin the sun is the sun.
         const shade = SKIN ? 1 : 0.76 + faceLight * 0.28;
@@ -1736,6 +1827,30 @@
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       if (mats) geo.setAttribute("aMat", new THREE.BufferAttribute(mats, 4));
       geo.computeVertexNormals();
+      /* THE MOUNTAIN STANDS ON THE COUNTRY, NOT ON A TILE. This mesh is the
+         biome's whole rectangle, and its flat valley floor (meadow, the
+         resort's pads, the road bed) was drawn by it in its own green, under
+         its own shader, out to four ruled edges: from the air a bright green
+         rectangle with a mountain on it. The country's ground (the continent
+         plate, never carved under a sparse mesh, and held flat over this
+         rect: continent.js) is the valley now; this mesh keeps the massif
+         down to its foot, the piste and the frozen lake, so its edge is the
+         mountain's own foot and the lake's shore. */
+      const MKEEP = new Uint8Array(pa.count);                       // 1: this vertex is the mountain's (the far LOD reads it too)
+      if (geo.index) {
+        const src = geo.index.array, kept = [];
+        const lx = 180 + DX - CX, lz = -1380 + DZ - CZ;            // the lake, mesh-local
+        for (let v = 0; v < pa.count; v++) {
+          const dx = pa.getX(v) - lx, dz = pa.getZ(v) - lz;
+          MKEEP[v] = pa.getY(v) >= 0.05 || dx * dx + dz * dz < 100 * 100 ? 1 : 0;
+        }
+        for (let i = 0; i < src.length; i += 3) {
+          const a = src[i], b = src[i + 1], d = src[i + 2];
+          if (!MKEEP[a] && !MKEEP[b] && !MKEEP[d]) continue;
+          kept.push(a, b, d);
+        }
+        geo.setIndex(pa.count > 65535 ? new THREE.BufferAttribute(new Uint32Array(kept), 1) : new THREE.BufferAttribute(new Uint16Array(kept), 1));
+      }
       geo.computeBoundingSphere();
       // Lit, per-pixel skin (world/alpine_skin.js). The unlit Basic material
       // is the fallback for a build without the skin module.
@@ -1764,6 +1879,7 @@
       g.userData.terrain = true;
       g.userData.worldSurface = true;
       g.userData.realGround = true;
+      g.userData.sparseTerrain = true;
       g.userData.distantLandmark = true;
       g.name = "mount-mercy-earth-terrain";
       if (!geo.boundingSphere) geo.computeBoundingSphere();
@@ -1771,7 +1887,7 @@
       root.add(g);
       // far LOD: every 2nd grid line past 1.5 km (the grid is ~2 m on the
       // summits, 4 m at 1.5 km is well under a pixel); same vertex buffers
-      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(g, { stride: 2, near: 1500 });
+      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(g, { stride: 2, near: 1500, keepY: 0.5, levelOf: MKEEP });
       if (CBZ.registerCityGroundHeight) {
         // the DRAWN triangles where the grid is, the field off it (see
         // CBZ.mtnGridSampler: the field runs under every concave triangle)
@@ -1888,9 +2004,14 @@
       const STRATA_G = HAS_KIT && CFGS.MOUNT_STRATA_V1 !== false;
       const _mixG = { v: 0 };
       const n = new THREE.Vector3(), light = new THREE.Vector3(-0.36, 0.83, 0.43).normalize();
-      const gH = vertexMemo(greaterMercyHeightAt);
+      // the paint reads the range's own relief (its snowline, treeline and
+      // strata are the mountain's, not the plate's under it); the vertex
+      // stands on the plate (rangeBaseAt): plate + relief
+      const gH = vertexMemo(greaterMercyReliefAt);
+      const REL = new Float32Array(pa.count);
       // BAKED ONCE PER VERSION (core/bakecache.js): the range's heights and
-      // paint are a pure function of its grid, its placement and the config
+      // paint are a pure function of its grid, its placement, the config and
+      // the plate under it (itself a pure function of the version)
       let GSIG = null, GBAKE = null;
       if (CBZ.bakeSig && CBZ.bakeGet) {
         try {
@@ -1898,17 +2019,18 @@
           for (let i = 0; i < pa.count; i++) { ax[i * 2] = pa.getX(i); ax[i * 2 + 1] = pa.getZ(i); }
           GSIG = CBZ.bakeSig("greater-range|" + CBZ.bakeHashArr(ax) + "|" + CBZ.bakeHash({ gcx: gcx, gcz: gcz, DX: DX, DZ: DZ, SKIN: SKIN, STRATA_G: STRATA_G, cfg: CFGS }));
           GBAKE = CBZ.bakeGet("greater-range", GSIG);
-          if (GBAKE && !(GBAKE.y && GBAKE.y.length === pa.count && GBAKE.c && GBAKE.c.length === colors.length && (!mats || (GBAKE.m && GBAKE.m.length === mats.length)))) GBAKE = null;
+          if (GBAKE && !(GBAKE.y && GBAKE.y.length === pa.count && GBAKE.r && GBAKE.r.length === pa.count && GBAKE.c && GBAKE.c.length === colors.length && (!mats || (GBAKE.m && GBAKE.m.length === mats.length)))) GBAKE = null;
         } catch (e) { GSIG = null; GBAKE = null; }
       }
       if (GBAKE) {
         for (let i = 0; i < pa.count; i++) pa.setY(i, GBAKE.y[i]);
-        colors.set(GBAKE.c); if (mats) mats.set(GBAKE.m);
+        REL.set(GBAKE.r); colors.set(GBAKE.c); if (mats) mats.set(GBAKE.m);
       }
       for (let i = GBAKE ? pa.count : 0; i < pa.count; i++) {
         const wx = gcx + pa.getX(i), wz = gcz + pa.getZ(i);
         const y = gH(wx, wz);
-        pa.setY(i, y);
+        REL[i] = y;
+        pa.setY(i, rangeBaseAt(wx, wz) + y);
         greaterMercyNormalAt(wx, wz, n);
         const slope = 1 - n.y;
         const grain = noiseAt(wx * 0.011 + 39, wz * 0.011 - 71);
@@ -1995,20 +2117,20 @@
       if (!GBAKE && GSIG && CBZ.bakePut) {
         const Y = new Float32Array(pa.count);
         for (let i = 0; i < pa.count; i++) Y[i] = pa.getY(i);
-        CBZ.bakePut("greater-range", GSIG, { y: Y, c: colors, m: mats || new Float32Array(0) });
+        CBZ.bakePut("greater-range", GSIG, { y: Y, r: REL, c: colors, m: mats || new Float32Array(0) });
       }
       pa.needsUpdate = true;
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
       if (mats) geo.setAttribute("aMat", new THREE.BufferAttribute(mats, 4));
-      // Keep only the actual mountain skin. PlaneGeometry stores a rectangular
-      // grid, but zero-height cells are not part of the range and previously
-      // rendered as a kilometre-wide white tile. The continent remains beneath
-      // these indexed slopes, so every removed cell becomes ordinary earth.
+      // Keep only the actual mountain skin: a cell with no relief over the
+      // plate is not part of the range, and the plate under it (never carved:
+      // sparseTerrain) is the ground there, at the very height the mesh's
+      // edge stands on (rangeBaseAt), so the range has no skirt and no seam.
       if (geo.index) {
         const src = geo.index.array, kept = [];
         for (let i = 0; i < src.length; i += 3) {
           const a = src[i], b = src[i + 1], d = src[i + 2];
-          if (Math.max(pa.getY(a), pa.getY(b), pa.getY(d)) < 0.8) continue;
+          if (Math.max(REL[a], REL[b], REL[d]) < 0.8) continue;
           kept.push(a, b, d);
         }
         geo.setIndex(kept);
@@ -2060,7 +2182,7 @@
       // far LOD: every 2nd grid line once the camera is 2.2 km from the
       // range's box (8 m -> 16 m spacing is ~0.4 deg there, under aerial
       // haze); the strip rule above is re-applied to the coarse cells
-      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 2200, keepY: 0.8 });
+      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 2200, keepY: 0.8, levelOf: REL });
       if (CBZ.registerCityGroundHeight) {
         const gDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, gcx, gcz) : null;
         if (_snowStream) _gDrawnFn = gDrawn;
@@ -2090,10 +2212,24 @@
         });
       }
     }
-    if (_snowStream) {
-      const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, buildGreaterRangeGround, { name: "snow greater-range" });
-      if (gj) gj.noFree = true;
-    } else buildGreaterRangeGround();
+    // THE RANGE IS RAISED AFTER THE PLATE: it stands on it (rangeBaseAt), so
+    // its mesh and its forest are made by the late builder below, once the
+    // continent has published its drawn height (streamed: queued then).
+    _rangeLate = function () {
+      const make = function () { buildGreaterRangeGround(); greaterBelt(); };
+      if (_snowStream) {
+        const gj = CBZ.sliceAt({ minX: GREAT_MINX - 800, maxX: GREAT_MAXX + 800, minZ: GREAT_MINZ - 800, maxZ: GREAT_MAXZ + 800 }, make, { name: "snow greater-range" });
+        if (gj) gj.noFree = true;
+      } else make();
+    };
+    // the range's forest belt waits for both the range (its ground) and the
+    // resort's pine kit (its trees), whichever comes second plants it
+    let _beltKit = null, _beltWanted = false;
+    function greaterBelt() {
+      if (!_beltKit) { _beltWanted = true; return; }
+      const k = _beltKit; _beltKit = null; _beltWanted = false;
+      k();
+    }
 
     const lift = { chairIM: null, baseX: LIFT_A.bx + DX, baseZ: LIFT_A.bz + DZ, topX: LIFT_A.tx + DX, topZ: LIFT_A.tz + DZ, towerTopY: 16, chairY: 10, n: 8, t: 0 };
     function placeChairs(t) {
@@ -2641,8 +2777,11 @@
               const x = o.minX + (i + CBZ.hash01(i, j, o.salt)) * o.cell;
               const z = o.minZ + (j + CBZ.hash01(i, j, o.salt + 1)) * o.cell;
               const gy = o.heightAt(x, z);
-              if (!(gy > o.floorY)) continue;
-              const hold = 1 - smooth01((gy - o.treeline) / o.fade);
+              // floor and treeline on the mountain's own height (levelAt: the
+              // range's relief over the plate it stands on)
+              const lv = o.levelAt ? o.levelAt(x, z) : gy;
+              if (!(lv > o.floorY)) continue;
+              const hold = 1 - smooth01((lv - o.treeline) / o.fade);
               if (hold <= 0.02 || CBZ.hash01(i, j, o.salt + 2) > hold * o.density) continue;
               o.normalAt(x, z, tN);
               if (tN.y < 0.60) continue;                       // cliff: bare rock
@@ -2670,7 +2809,7 @@
               // a treeline STUNTS before it stops: the last trees up a real
               // slope are half-height krummholz, not full spruce cut off at a
               // contour. Full size below treeline-fade, ~half at the line.
-              const stunt = 1 - 0.5 * smooth01((gy - (o.treeline - o.fade)) / (o.fade * 1.6));
+              const stunt = 1 - 0.5 * smooth01(((o.levelAt ? o.levelAt(x, z) : gy) - (o.treeline - o.fade)) / (o.fade * 1.6));
               const sc = (o.scale0 + CBZ.hash01(i, j, o.salt + 3) * o.scale1) * stunt;
               q.setFromAxisAngle(up, CBZ.hash01(i, j, o.salt + 4) * Math.PI * 2);
               const trunkTop = gy + 1.6 * sc;
@@ -2723,20 +2862,24 @@
           if (z > -1735 + DZ && z < -1285 + DZ && Math.abs(x - snowRunXAt(z)) < 30) return true;   // piste
           return false;
         };
-        CBZ.snowForestBelt = {
-          mercy: belt({
+        CBZ.snowForestBelt = CBZ.snowForestBelt || {};
+        CBZ.snowForestBelt.mercy = belt({
             name: "mount-mercy-forest", heightAt: mountainHeightAt, normalAt: snowTerrainNormalAt,
             minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, cell: 7.5, count: 3200,
             floorY: 4, treeline: 62, fade: 36, density: 0.92, scale0: 0.8, scale1: 1.2,
             salt: 0x5f01, shadows: true, reject: mercyReject,
-          }),
-          greater: belt({
-            name: "greater-mercy-forest", heightAt: greaterMercyHeightAt, normalAt: greaterMercyNormalAt,
+          });
+        // the range's belt stands on the range (plate + relief: heightAt) and
+        // its floor and treeline are the mountain's own (levelAt: the relief)
+        _beltKit = function () {
+          CBZ.snowForestBelt.greater = belt({
+            name: "greater-mercy-forest", heightAt: greaterMercyHeightAt, levelAt: greaterMercyReliefAt, normalAt: greaterMercyNormalAt,
             minX: GREAT_MINX, maxX: GREAT_MAXX, minZ: GREAT_MINZ, maxZ: GREAT_MAXZ, cell: 15, count: 5000,
             floorY: 6, treeline: 118, fade: 62, density: 0.95, scale0: 1.1, scale1: 1.3,
             salt: 0x5f11, shadows: false, reject: function (x, z) { return inTown(x, z); },
-          }),
+          });
         };
+        if (_beltWanted) greaterBelt();
       })();
     })();
 
@@ -3358,4 +3501,10 @@
       }
     }
   }, 30);
+  // after the continent (97), before the highways' late pass, the backdrop
+  // (98) and the mountain rocks (98.4), which stand on what is raised here
+  CBZ.addLandmass(function () {
+    const f = _rangeLate; _rangeLate = null;
+    if (f) f();
+  }, 97.2);
 })();

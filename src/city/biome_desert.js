@@ -92,8 +92,6 @@
   const SAND      = 0xcdb486;             // sun-worn ochre, not yellow plastic
   const SAND_DK   = 0xb49a70;             // dune-shadow / riverbed
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
-  const RED_ROCK  = 0x946044;             // muted mesa sandstone
-  const RED_DK    = 0x684637;             // mesa shadow band
   const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
   const SCRUB     = 0x8a8a4a;             // dry desert brush
@@ -184,35 +182,61 @@
     return smooth01(outside / Math.max(1, feather));
   }
 
-  // Weathered buttes are part of the heightfield. A BUTTE HAS A PROFILE: a
-  // flat caprock, a sheer band where the cap breaks off, a ledge, the broken
-  // slope under it and a talus apron into the sand; and an outline bitten
-  // into bays and spurs. (It was an ellipse run through two smoothsteps: a
-  // round mound with a flat top, the "smooth cone" of the desert.)
-  function desertMesaHeightAt(x, z) {
-    let best = 0;
+  // Weathered buttes. A BUTTE HAS A PROFILE: a flat caprock, a sheer band
+  // where the cap breaks off, a ledge, the broken slope under it and a talus
+  // apron into the sand; and an outline bitten into bays and spurs.
+  //
+  // THE PROFILE IS READ IN THE BUTTE'S OWN CONTOUR COORDINATE `d`: 0 in the
+  // middle, the cap's edge at c0, the foot of the sheer band at 0.86, the
+  // foot of the broken slope at 1, and MESA_RIM where the apron runs out into
+  // the sand. Each butte is drawn as its own mesh whose rings lie on lines of
+  // equal d (buildButte, inside the builder): it used to be baked into the
+  // erg's 7 m grid, and a curved cliff on a square grid can only be drawn as
+  // steps (the rows of saw teeth along every scarp, and a zigzag where the
+  // red rock met the sand).
+  const MESA_RIM = 1.55;
+  let _mesaDMin = Infinity;          // the smallest d the last desertMesaHeightAt saw
+  function mesaLobe(i, th) {
+    return 1 + 0.13 * Math.sin(3 * th + i * 1.7) + 0.08 * Math.sin(5 * th + i * 2.9) + 0.05 * Math.sin(8 * th + i);
+  }
+  // the outline's 38 m wander, in units of d
+  function mesaWander(i, x, z) {
     const n2 = CBZ.noise2 || function () { return 0.5; };
+    return (n2(x + i * 211, z - i * 97, 38, 0x3e5a) - 0.5) * 0.12;
+  }
+  // the sheer band's width in d: never narrower than ~28 m across
+  function mesaBand(m) { return Math.max(0.12, 28 / ((m.w + m.d) / 4)); }
+  // d of butte i at (x, z), or Infinity past its reach
+  function mesaD(i, x, z) {
+    const m = MESAS[i];
+    const dx = (x - m.x) / (m.w * 0.5), dz = (z - m.z) / (m.d * 0.5);
+    const r = Math.hypot(dx, dz);
+    if (r > 2.2) return Infinity;
+    return r / mesaLobe(i, Math.atan2(dz, dx)) + mesaWander(i, x, z);
+  }
+  // butte i's height at contour d (the strata term reads the world position)
+  function mesaProfile(i, d, x, z) {
+    const m = MESAS[i];
+    const band = mesaBand(m), c0 = 0.86 - band;
+    let t;
+    if (d < c0) t = 1 - 0.03 * smooth01(d / c0);
+    else if (d < 0.86) t = 0.97 - 0.42 * smooth01((d - c0) / band);
+    else if (d < 0.92) t = 0.55 - 0.05 * smooth01((d - 0.86) / 0.06);
+    else if (d < 1.0) t = 0.50 - 0.22 * smooth01((d - 0.92) / 0.08);
+    else t = 0.28 * (1 - smooth01((d - 1.0) / 0.55));
+    const strata = 0.97 + 0.03 * Math.sin((x + z) * 0.09 + i * 2.1);
+    return m.h * 1.45 * t * strata;
+  }
+  function desertMesaHeightAt(x, z) {
+    let best = 0, dMin = Infinity;
     for (let i = 0; i < MESAS.length; i++) {
-      const m = MESAS[i];
-      const dx = (x - m.x) / (m.w * 0.5), dz = (z - m.z) / (m.d * 0.5);
-      const r = Math.hypot(dx, dz);
-      if (r > 2.2) continue;
-      const th = Math.atan2(dz, dx);
-      const lobe = 1 + 0.13 * Math.sin(3 * th + i * 1.7) + 0.08 * Math.sin(5 * th + i * 2.9) + 0.05 * Math.sin(8 * th + i);
-      const d = r / lobe + (n2(x + i * 211, z - i * 97, 38, 0x3e5a) - 0.5) * 0.12;
-      // the scarp is never narrower than ~28 m across (four cells of the
-      // erg's 7 m grid): on one or two cells a cliff is a row of saw teeth
-      const band = Math.max(0.12, 28 / ((m.w + m.d) / 4)), c0 = 0.86 - band;
-      let t;
-      if (d < c0) t = 1 - 0.03 * smooth01(d / c0);
-      else if (d < 0.86) t = 0.97 - 0.42 * smooth01((d - c0) / band);
-      else if (d < 0.92) t = 0.55 - 0.05 * smooth01((d - 0.86) / 0.06);
-      else if (d < 1.0) t = 0.50 - 0.22 * smooth01((d - 0.92) / 0.08);
-      else t = 0.28 * (1 - smooth01((d - 1.0) / 0.55));
-      const strata = 0.97 + 0.03 * Math.sin((x + z) * 0.09 + i * 2.1);
-      const h = m.h * 1.45 * t * strata;
+      const d = mesaD(i, x, z);
+      if (d === Infinity) continue;
+      if (d < dMin) dMin = d;
+      const h = mesaProfile(i, d, x, z);
       if (h > best) best = h;
     }
+    _mesaDMin = dMin;
     return best;
   }
 
@@ -424,18 +448,40 @@
   // the gas station on east), easing to 0 over 120 m west of that
   const SPINE_BENCH_X0 = GAS_X - 150;
   function spineBench(x) { return smooth01((x - SPINE_BENCH_X0 + 120) / 120); }
-  // the mesa term of the last in-basin desertHeightAt call: the tiled bake
-  // keeps it per grid point so the vertex colour never evaluates it twice
+  /* WHERE THE DUNES ARE. The erg is laid on a rectangle (a grid is one), and
+     the plan's basin runs past that rectangle on the east and the south, so
+     the dune field used to stop dead along two ruled lines, and from the air
+     the desert was a rectangle of dunes in a khaki plain. Now the dunes are
+     the basin, held inside the sand the ground plate paints (the desert's
+     land-cover blend, DESERT_SPEC: no dune runs out onto ground painted
+     scrub) and kept off the rectangle's edges by a wandering band 60-420 m
+     deep. Wherever the dune field ends it ends in sand, along a line the
+     wind drew; past it the plate's own sand runs on to the basin's rim. */
+  let DESERT_SPEC = null;
+  function duneFieldAt(x, z) {
+    let f = basinAt(x, z);
+    if (f <= 0) return 0;
+    if (DESERT_SPEC && CBZ.biomeBlendWeightAt) {
+      f *= smooth01((CBZ.biomeBlendWeightAt(DESERT_SPEC, x, z) - 0.72) / 0.22);
+      if (f <= 0) return 0;
+    }
+    const n2 = CBZ.noise2 || function () { return 0.5; };
+    const edge = Math.min(x - MINX, MAXX - x, z - MINZ, MAXZ - z);
+    return f * smooth01((edge - 60 - 360 * n2(x, z, 640, 0x5de1)) / 260);
+  }
+  // the butte term of the last in-basin desertHeightAt call (ergGridHeightAt
+  // reads it to know how far to let the grid down)
   let _lastMesa = NaN;
   function desertHeightAt(x, z) {
-    _lastMesa = NaN;
+    _lastMesa = NaN; _mesaDMin = Infinity;
     if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
     const mesa = desertMesaHeightAt(x, z);
     _lastMesa = mesa;
-    // the dunes are the basin's (they die toward its edge); a butte is rock
-    // and stands wherever it stands
-    const dune = desertDuneHeightAt(x, z);
-    let h = Math.max(dune > 0 ? dune * basinAt(x, z) : 0, mesa);
+    // the dunes are the dune field's (duneFieldAt); a butte is rock and
+    // stands wherever it stands
+    const field = duneFieldAt(x, z);
+    const dune = field > 0 ? desertDuneHeightAt(x, z) : 0;
+    let h = Math.max(dune > 0 ? dune * field : 0, mesa);
 
     // Roads and settlements sit on broad graded benches, not on hovering
     // planes.  The terrain eases into every bench over tens of metres.
@@ -458,6 +504,25 @@
     const edge = Math.min(x - MINX, MAXX - x, z - MINZ, MAXZ - z);
     h *= smooth01(edge / 34);
     return Math.max(0, h);
+  }
+  /* THE ERG'S OWN GRID UNDER A BUTTE. The butte is its own mesh, so the
+     7 m grid only has to stay out of its way: inside a butte's apron the grid
+     is let down a few metres (more under the tall parts), so a grid chord
+     can never poke through the butte's surface, and it rises back to the
+     true ground by the apron's outer edge, where the two meet. Triangles
+     wholly under a butte are not drawn at all (ergIndexFor). */
+  const ERG_DROP_IN = 1.2;
+  function ergGridHeightAt(x, z) {
+    const h = desertHeightAt(x, z), dm = _mesaDMin;
+    if (!(dm < MESA_RIM)) return h;
+    const drop = (3 + 0.15 * (_lastMesa > 0 ? _lastMesa : 0)) * (1 - smooth01((dm - ERG_DROP_IN) / (MESA_RIM - ERG_DROP_IN)));
+    return Math.max(0, h - drop);
+  }
+  // the smallest butte contour coordinate at (x, z) (Infinity: no butte near)
+  function mesaDMinAt(x, z) {
+    let dm = Infinity;
+    for (let i = 0; i < MESAS.length; i++) { const d = mesaD(i, x, z); if (d < dm) dm = d; }
+    return dm;
   }
 
   function desertNormalAt(x, z, out) {
@@ -748,6 +813,27 @@
     // the erg cracks, and `centre + half` vs `centre + width - half` is not.
     // One global formula, one answer. UVs are global for the same reason —
     // the grain sheet is ONE sheet over the basin, not 36 copies of one.
+    // THE DESERT'S LAND COVER, the plate's paint (an organic influence baked
+    // into the continent, not a plane). Registered before the erg is baked:
+    // the dunes stay inside the sand it paints (duneFieldAt). Its core is
+    // SAND as the plate draws it (0xd5b981 through the plate's colour decode
+    // is the erg's own sand under its sand sheet), so where the erg is not
+    // built (it streams round the player) or not drawn (flat ground) the
+    // desert is still sand, and the dunes round the player are no rectangle.
+    // The world plan's `desert` lobes are the shape: the land cover, the biome
+    // the game reports (cityBiomeAt reads this field; `shaped`: inside this
+    // file's rectangle but outside the basin is not desert) and the dune field.
+    const DESERT_BLEND = {
+      cx: CX, cz: CZ, hx: HX, hz: HZ, feather: 100, segments: 20,
+      feathers: { west: 0 }, owner: "desert",
+      // (the legacy separated-archipelago mode only: a feather ring mesh)
+      spread: { west: 70 * FSC, east: 620 * FSC, north: 170 * FSC, south: 520 * FSC },
+      sources: (PLAN && PLAN.lobes && PLAN.lobes.desert) || null, shaped: true,
+      inner: 0xd5b981, outer: 0x68744e, featherNorm: 0.23,
+      y: 0.005, seed: 0x5dec7,
+    };
+    if (CFG.CITY_CONTINENT !== false && CBZ.registerBiomeBlend) DESERT_SPEC = CBZ.registerBiomeBlend(DESERT_BLEND);
+    else if (CBZ.makeBiomeEdgeRing) CBZ.makeBiomeEdgeRing(root, DESERT_BLEND);
     const TILED = CFG.DESERT_TERRAIN_V2 !== false;
     const ERG_TILES = TILED ? 6 : 1;
     const GSEG_X = TILED
@@ -760,62 +846,49 @@
     const STEP_X = (HX * 2) / GRID_X, STEP_Z = (HZ * 2) / GRID_Z;
     const duneMat = makeDuneRippleMaterial(SAND);
     const ergSun = new THREE.Vector3(-0.55, 0.74, 0.39).normalize();
-    const ergC = new THREE.Color(), ergEdgeC = new THREE.Color();
+    const ergC = new THREE.Color();
     const ergSand = new THREE.Color(SAND), ergCrest = new THREE.Color(SAND_PALE);
-    const ergLee = new THREE.Color(SAND_DK), ergRed = new THREE.Color(RED_ROCK), ergRedDk = new THREE.Color(RED_DK);
-    const ergEdge = new THREE.Color(0x9b8b5f);
+    const ergLee = new THREE.Color(SAND_DK);
     const ergN = new THREE.Vector3();
     // The colour of one erg vertex, given its world position, its height and
     // its surface normal. Identical maths in both bakes — only where `n` comes
     // from differs, and that is the whole point of (2) above.
-    function ergVertexColor(wx, wz, y, n, out, mesaKnown) {
-      const mesaY = mesaKnown === mesaKnown && mesaKnown != null ? mesaKnown : desertMesaHeightAt(wx, wz);
-      const light = Math.max(0, n.dot(ergSun)), slope = 1 - n.y;
-      if (mesaY > 2.2) {
-        out.copy(ergRed).lerp(ergRedDk, smooth01((slope - 0.08) / 0.5));
-        out.multiplyScalar(0.90 + 0.08 * Math.sin(y * 0.42));
-      } else {
-        out.copy(ergLee).lerp(ergSand, 0.42 + light * 0.44);
-        out.lerp(ergCrest, smooth01((n.y - 0.72) / 0.25) * 0.24);
-      }
-      // The dune sea dies into dry sage over a broad interior band. The
-      // continent continues this exact hue through its organic influence,
-      // so the allocation rectangle has no visible colour seam from above.
-      const edgeDist = Math.min(wx - MINX, MAXX - wx, wz - MINZ, MAXZ - wz);
-      // ...and the basin's own planned edge inside the rectangle (basinAt)
-      ergEdgeC.copy(ergEdge).lerp(out, smooth01(edgeDist / 105) * (mesaY > 2.2 ? 1 : basinAt(wx, wz)));
-      out.copy(ergEdgeC);
+    function ergVertexColor(wx, wz, y, n, out) {
+      // Sand, lit by the dune's own slope. Only sand: the erg is drawn only
+      // where the dune field is (ergIndexFor), every butte is its own mesh
+      // with its own rock, and where the field ends the ground plate's own
+      // sand (DESERT_BLEND) carries on, then fades to scrub at the basin's rim.
+      const light = Math.max(0, n.dot(ergSun));
+      out.copy(ergLee).lerp(ergSand, 0.42 + light * 0.44);
+      out.lerp(ergCrest, smooth01((n.y - 0.72) / 0.25) * 0.24);
       return out;
     }
+    /* THE FAR DUNE SEA, on the ground plate (city/continent.js calls this for
+       every plate vertex, before its colour decode). The erg streams in round
+       the player; past it the plate is the desert. Painted flat sand, the
+       dunes round the player stood out as a rectangle of relief in a smooth
+       plain, so the plate carries the dunes' big light and shade: the same
+       sun on the field's slope read over a 60 m stencil, which keeps the
+       draa swells and drops the small dunes the plate's 38 m grid cannot
+       draw. A butte far off is its red rock. 1 / untouched off the field. */
+    const _ptN = new THREE.Vector3(), _ptRock = new THREE.Color(0xc18854);   // the butte rock under the sand sheet, in the plate's colour space
+    function desertPlateTint(c, x, z) {
+      if (x < MINX + 20 || x > MAXX - 20 || z < MINZ + 20 || z > MAXZ - 20) return c;
+      const e = 30;
+      const hx = desertHeightAt(x + e, z) - desertHeightAt(x - e, z);
+      const hz = desertHeightAt(x, z + e) - desertHeightAt(x, z - e);
+      if (hx === 0 && hz === 0) return c;
+      _ptN.set(-hx / (2 * e), 1, -hz / (2 * e)).normalize();
+      const shade = Math.max(0.78, Math.min(1.14, 1 + 0.55 * (_ptN.dot(ergSun) - ergSun.y)));
+      c.multiplyScalar(shade);
+      const rock = desertMesaHeightAt(x, z);
+      if (rock > 3) c.lerp(_ptRock, smooth01((rock - 3) / 8) * 0.85);
+      return c;
+    }
     // ---- the ONE-PLANE bake (DESERT_TERRAIN_V2 off: a flat floor) -------------
+    // (only with DESERT_TERRAIN_V2 off: the old flat floor, no dunes, no buttes)
     function buildErgSinglePlane() {
-      const geo = CFG.DESERT_TERRAIN_V2 !== false
-        ? new THREE.PlaneGeometry(HX * 2, HZ * 2, GSEG_X, GSEG_Z)
-        : plane(CX, CZ, HX * 2, HZ * 2, 0.02);
-      if (CFG.DESERT_TERRAIN_V2 !== false) {
-        geo.rotateX(-Math.PI / 2);
-        const pa = geo.attributes.position;
-        const colors = new Float32Array(pa.count * 3);
-        for (let i = 0; i < pa.count; i++) {
-          const wx = CX + pa.getX(i), wz = CZ + pa.getZ(i);
-          const y = desertHeightAt(wx, wz);
-          pa.setY(i, y);
-          desertNormalAt(wx, wz, ergN);
-          ergVertexColor(wx, wz, y, ergN, ergC);
-          colors[i * 3] = ergC.r; colors[i * 3 + 1] = ergC.g; colors[i * 3 + 2] = ergC.b;
-        }
-        pa.needsUpdate = true;
-        geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-        geo.computeVertexNormals();
-        geo.computeBoundingSphere();
-      }
-      const m = new THREE.Mesh(geo, duneMat);
-      // Freeze only after applying the world translation. Updating the matrix at
-      // local origin and then mutating position left the renderer/build audit
-      // disagreeing about where this 880x940m floor lived, carving a blue-looking
-      // dry hole beside Diamond Speedway.
-      if (CFG.DESERT_TERRAIN_V2 !== false) m.position.set(CX, 0, CZ);
-      return [m];
+      return [new THREE.Mesh(plane(CX, CZ, HX * 2, HZ * 2, 0.02), duneMat)];
     }
     // ---- the TILED bake ------------------------------------------------------
     /* THE STREAMED ERG IS BAKED STRAIGHT INTO ITS RECORDS (memfit, 2026-10).
@@ -854,15 +927,14 @@
       const q8 = function (v) { v = Math.round(v * 127); return v < -127 ? -127 : v > 127 ? 127 : v; };
       const u8 = function (v) { v = Math.round(v * 255); return v < 0 ? 0 : v > 255 ? 255 : v; };
       const hw = GSEG_X + 3, hh = GSEG_Z + 3;
-      let H = null, MG = null;
+      let H = null;
       function fillTile(ti, tj, Y, Nq, Cq, base) {
-        if (!H) { H = new Float32Array(hw * hh); MG = new Float64Array(hw * hh); }
+        if (!H) H = new Float32Array(hw * hh);
         const g0 = ti * GSEG_X, h0 = tj * GSEG_Z;
         for (let b = 0; b < hh; b++) {
           const wz = MINZ + (h0 + b - 1) * STEP_Z;
           for (let a = 0; a < hw; a++) {
-            H[b * hw + a] = desertHeightAt(MINX + (g0 + a - 1) * STEP_X, wz);
-            MG[b * hw + a] = _lastMesa;
+            H[b * hw + a] = ergGridHeightAt(MINX + (g0 + a - 1) * STEP_X, wz);
           }
         }
         for (let row = 0; row <= GSEG_Z; row++) for (let col = 0; col <= GSEG_X; col++) {
@@ -870,7 +942,7 @@
           const wx = MINX + (g0 + col) * STEP_X, wz = MINZ + (h0 + row) * STEP_Z;
           const hI = (row + 1) * hw + (col + 1), y = H[hI];
           ergN.set(-(H[hI + 1] - H[hI - 1]) / (2 * STEP_X), 1, -(H[hI + hw] - H[hI - hw]) / (2 * STEP_Z)).normalize();
-          ergVertexColor(wx, wz, y, ergN, ergC, MG[hI]);
+          ergVertexColor(wx, wz, y, ergN, ergC);
           // (through float32, exactly as the old path read them back off its arrays)
           Y[v] = y;
           Nq[v * 3] = q8(Math.fround(ergN.x)); Nq[v * 3 + 1] = q8(Math.fround(ergN.y)); Nq[v * 3 + 2] = q8(Math.fround(ergN.z));
@@ -884,7 +956,7 @@
         Y = RB ? RB.y : new Float32Array(NV); Nq = RB ? RB.n : new Int8Array(NV * 3); Cq = RB ? RB.c : new Uint8Array(NV * 3);
         if (!RB) {
           for (let tj = 0; tj < T; tj++) for (let ti = 0; ti < T; ti++) fillTile(ti, tj, Y, Nq, Cq, (tj * T + ti) * nvT);
-          H = MG = null;
+          H = null;
           if (RSIG && CBZ.bakePut) CBZ.bakePut("desert-erg-rec", RSIG, { y: Y, n: Nq, c: Cq });
         }
       }
@@ -907,7 +979,6 @@
       const out = [];
       const hw = GSEG_X + 3, hh = GSEG_Z + 3;      // halo grid: one ring outside
       const H = new Float32Array(hw * hh);
-      const MG = new Float64Array(hw * hh);      // the mesa term at each grid point (NaN outside)
       // BAKED ONCE PER VERSION (core/bakecache.js): every tile's positions,
       // normals and paint, a pure function of the grid and the config
       let ESIG = null, EB = null, eo = 0;
@@ -933,6 +1004,7 @@
               ua.setXY(row * (GSEG_X + 1) + col, (g0 + col) / GRID_X, 1 - (h0 + row) / GRID_Z);
             }
             geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+            geo.setIndex(ergIndexFor(g0, h0, function (v) { return pa.getY(v); }));
             geo.computeBoundingSphere();
             out.push(new THREE.Mesh(geo, duneMat));
             continue;
@@ -941,8 +1013,7 @@
           for (let b = 0; b < hh; b++) {
             const wz = MINZ + (h0 + b - 1) * STEP_Z;
             for (let a = 0; a < hw; a++) {
-              H[b * hw + a] = desertHeightAt(MINX + (g0 + a - 1) * STEP_X, wz);
-              MG[b * hw + a] = _lastMesa;
+              H[b * hw + a] = ergGridHeightAt(MINX + (g0 + a - 1) * STEP_X, wz);
             }
           }
           const geo = new THREE.PlaneGeometry(HX * 2 / ERG_TILES, HZ * 2 / ERG_TILES, GSEG_X, GSEG_Z);
@@ -964,12 +1035,13 @@
                        -(H[hI + hw] - H[hI - hw]) / (2 * STEP_Z)).normalize();
               normals.setXYZ(i, ergN.x, ergN.y, ergN.z);
               ua.setXY(i, gi / GRID_X, 1 - gj / GRID_Z);
-              ergVertexColor(wx, wz, y, ergN, ergC, MG[hI]);
+              ergVertexColor(wx, wz, y, ergN, ergC);
               colors[i * 3] = ergC.r; colors[i * 3 + 1] = ergC.g; colors[i * 3 + 2] = ergC.b;
             }
           }
           pa.needsUpdate = true; ua.needsUpdate = true; normals.needsUpdate = true;
           geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+          geo.setIndex(ergIndexFor(g0, h0, function (v) { return pa.getY(v); }));
           geo.computeBoundingSphere();
           out.push(new THREE.Mesh(geo, duneMat));
           if (ESIG) { EP.push(pa.array); EN.push(normals.array); EC.push(colors); }
@@ -994,7 +1066,7 @@
         geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
         geo.setAttribute("uv", new THREE.BufferAttribute(U, 2));
         geo.setAttribute("color", new THREE.BufferAttribute(C, 3));
-        geo.setIndex(ergIndex(GSEG_X, GSEG_Z).clone());   // own copy: a freed tile disposes its index buffer
+        geo.setIndex(ergIndexFor(rec.g0, rec.h0, function (v) { return rec.y[v]; }));
         geo.computeBoundingSphere();
         dressErg(new THREE.Mesh(geo, duneMat), k, total);
       };
@@ -1010,7 +1082,8 @@
        tx + tz = 1 — exactly as continent.js's TERRAIN_PHYSICS_MATCH does for
        the plate. Both bakes (one plane, or ERG_TILES² tiles) share this one
        global lattice, so one sampler is exact for either. */
-    function ergSurfaceAt(x, z) {
+    // the erg's drawn triangles at (x, z)
+    function ergLatticeAt(x, z) {
       if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
       const fx = (x - MINX) / STEP_X, fz = (z - MINZ) / STEP_Z;
       let i0 = Math.floor(fx), j0 = Math.floor(fz);
@@ -1019,12 +1092,22 @@
       const tx = fx - i0, tz = fz - j0;
       const x0 = MINX + i0 * STEP_X, x1 = MINX + (i0 + 1) * STEP_X;
       const z0 = MINZ + j0 * STEP_Z, z1 = MINZ + (j0 + 1) * STEP_Z;
-      const b = desertHeightAt(x0, z1), d = desertHeightAt(x1, z0);
+      const b = ergGridHeightAt(x0, z1), d = ergGridHeightAt(x1, z0);
       if (tx + tz <= 1) {
-        const a = desertHeightAt(x0, z0);
+        const a = ergGridHeightAt(x0, z0);
         return a + (d - a) * tx + (b - a) * tz;
       }
-      return desertHeightAt(x1, z1) * (tx + tz - 1) + b * (1 - tx) + d * (1 - tz);
+      return ergGridHeightAt(x1, z1) * (tx + tz - 1) + b * (1 - tx) + d * (1 - tz);
+    }
+    // ...and on a butte, the butte's own fine surface (its mesh follows the
+    // field to a few centimetres), easing onto the erg over the outer apron
+    // exactly as the butte's mesh does (buildButte)
+    function ergSurfaceAt(x, z) {
+      if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
+      const dm = mesaDMinAt(x, z);
+      if (!(dm < MESA_RIM)) return ergLatticeAt(x, z);
+      const fine = desertHeightAt(x, z), wE = smooth01((dm - 1.3) / (MESA_RIM - 1.3));
+      return wE <= 0 ? fine : fine + (ergLatticeAt(x, z) - fine) * wE;
     }
     // the PlaneGeometry(…, GSEG_X, GSEG_Z) triangle order, shared by every tile
     let _ergIdx = null;
@@ -1039,11 +1122,213 @@
       groundMesh.matrixAutoUpdate = false; groundMesh.updateMatrix();
       groundMesh.userData.terrain = true; groundMesh.userData.worldSurface = true;
       groundMesh.userData.realGround = true;
+      // drawn only where it has a shape (ergIndexFor): the plate under it is
+      // never carved, it IS the ground wherever the erg is not drawn
+      if (TILED) groundMesh.userData.sparseTerrain = true;
       groundMesh.name = total > 1 ? ("saltlands-desert-surface-" + mi) : "saltlands-desert-surface";
       root.add(groundMesh);
     }
+
+    /* ======================================================================
+       THE BUTTES, EACH ITS OWN GROUND. A butte's mesh is a polar grid whose
+       rings lie on its contours (lines of equal d, solved per bearing, so the
+       38 m wander of the outline is in the ring and not across it): a few
+       coarse rings on the cap, eight through the sheer band, the ledge, the
+       broken slope, six down the talus apron. The cliff is one clean band of
+       quads, the brink and the foot are rings, and the rock gives way to the
+       sand round a ring instead of across grid cells. The outer ring lies
+       exactly on the erg's own triangles and wears the erg's own sand, so the
+       two meet with no step and no seam; the erg under the butte is let down
+       (ergGridHeightAt) and, where wholly covered, not drawn (ergIndexFor).
+    ====================================================================== */
+    const BUTTE_REACH = 2.05;      // the normalised radius the rim can reach (rim d + wander, times the widest lobe)
+    const BUTTE_BOX = MESAS.map(function (m, i) {
+      const ex = BUTTE_REACH * m.w * 0.5, ez = BUTTE_REACH * m.d * 0.5;
+      return { i: i, minX: m.x - ex, maxX: m.x + ex, minZ: m.z - ez, maxZ: m.z + ez };
+    });
+    const ERG_HIDE_D = 1.15;       // a grid triangle with all three corners inside this is under the butte
+    const ERG_FLAT_Y = 0.05;       // ...or with all three this low is flat ground the plate draws
+    /* THE ERG IS DRAWN ONLY WHERE IT HAS A SHAPE. A grid triangle wholly
+       under a butte, or flat (out past the dune field, on a road's or the
+       town's bench), is left out: the plate under it (never carved, see
+       dressErg) is the same sand there, so the erg's own outline is the dune
+       field's and not its tiles'. yAt(v): the height of grid vertex v. */
+    function ergIndexFor(g0, h0, yAt) {
+      const base = ergIndex(GSEG_X, GSEG_Z);
+      const x0 = MINX + g0 * STEP_X, z0 = MINZ + h0 * STEP_Z;
+      const x1 = x0 + GSEG_X * STEP_X, z1 = z0 + GSEG_Z * STEP_Z;
+      const near = BUTTE_BOX.filter(function (b) { return b.maxX > x0 && b.minX < x1 && b.maxZ > z0 && b.minZ < z1; });
+      const drop = new Uint8Array((GSEG_X + 1) * (GSEG_Z + 1));
+      let any = false;
+      for (let row = 0, v = 0; row <= GSEG_Z; row++) {
+        const z = z0 + row * STEP_Z;
+        for (let col = 0; col <= GSEG_X; col++, v++) {
+          if (yAt(v) < ERG_FLAT_Y) { drop[v] = 1; any = true; continue; }
+          const x = x0 + col * STEP_X;
+          for (let k = 0; k < near.length; k++) {
+            const b = near[k];
+            if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
+            if (mesaD(b.i, x, z) < ERG_HIDE_D) { drop[v] = 1; any = true; break; }
+          }
+        }
+      }
+      if (!any) return base.clone();   // own copy: a freed tile disposes its index buffer
+      const src = base.array, kept = new src.constructor(src.length);
+      let n = 0;
+      for (let t = 0; t < src.length; t += 3) {
+        const a = src[t], b = src[t + 1], c = src[t + 2];
+        if (drop[a] && drop[b] && drop[c]) continue;
+        kept[n++] = a; kept[n++] = b; kept[n++] = c;
+      }
+      return new THREE.BufferAttribute(kept.slice(0, Math.max(3, n)), 1);
+    }
+    // the rings, in d: the centre, the cap, the brink, the sheer band, the
+    // ledge, the broken slope and the talus apron out to the rim
+    function butteRings(i) {
+      const m = MESAS[i], band = mesaBand(m), c0 = 0.86 - band;
+      const R = [0, c0 * 0.3, c0 * 0.58, c0 * 0.8, c0 * 0.93, c0];
+      for (let k = 1; k <= 8; k++) R.push(c0 + band * k / 8);
+      R.push(0.89, 0.92, 0.945, 0.97, 1.0);
+      // the apron at about the erg's own 7 m spacing, so where a dune runs
+      // over the butte's foot it is drawn as finely as the dune beside it
+      const nA = Math.max(6, Math.ceil((MESA_RIM - 1.0) * (m.w + m.d) * 0.25 / 7));
+      for (let k = 1; k <= nA; k++) R.push(1.0 + (MESA_RIM - 1.0) * k / nA);
+      return R;
+    }
+    // where ring d meets bearing th: r solved against the outline's wander
+    // (d grows along every bearing, so the answer is one point and the
+    // rings never cross)
+    function butteRingPoint(i, d, th, out) {
+      const m = MESAS[i], lobe = mesaLobe(i, th), c = Math.cos(th), s = Math.sin(th);
+      let r = d * lobe, x = m.x, z = m.z;
+      for (let it = 0; it < 7; it++) {
+        x = m.x + r * c * m.w * 0.5; z = m.z + r * s * m.d * 0.5;
+        r = Math.max(0, d - mesaWander(i, x, z)) * lobe;
+      }
+      out.x = m.x + r * c * m.w * 0.5; out.z = m.z + r * s * m.d * 0.5;
+      return out;
+    }
+    const BUTTE_CAP = new THREE.Color(0xa9744f), BUTTE_BRINK = new THREE.Color(0x7a4b36);
+    const BUTTE_RED = new THREE.Color(0x9c5d3e), BUTTE_PALE = new THREE.Color(0xbd8a62), BUTTE_DARK = new THREE.Color(0x744634);
+    const BUTTE_LEDGE = new THREE.Color(0xa97352), BUTTE_SLOPE = new THREE.Color(0x8c5539), BUTTE_TALUS = new THREE.Color(0x9a6a4c);
+    const _bc = new THREE.Color(), _bs = new THREE.Color();
+    // rock by zone, in beds ~3.4 m thick (each its own shade of red, pale or
+    // dark), varnish streaks down the sheer band, the talus going to sand
+    function butteColor(i, d, y, x, z, arc, n, out) {
+      const m = MESAS[i], band = mesaBand(m), c0 = 0.86 - band;
+      const n2 = CBZ.noise2 || function () { return 0.5; };
+      const bedK = Math.floor(y / 3.4 + i * 0.37);
+      const bh = CBZ.hash01 ? CBZ.hash01(bedK, i, 0x3e61) : 0.5;
+      const bed = bh < 0.22 ? BUTTE_DARK : (bh > 0.62 ? BUTTE_PALE : BUTTE_RED);
+      if (d < c0) {
+        out.copy(BUTTE_CAP).multiplyScalar(0.94 + 0.12 * n2(x, z, 23, 0x3e62));
+        out.lerp(BUTTE_BRINK, smooth01((d - (c0 - 0.06)) / 0.06) * 0.55);
+      } else if (d < 0.86) {
+        // the sheer band: the beds, and dark varnish run down it in streaks
+        out.copy(bed);
+        const streak = n2(arc, 0, 7, 0x3e63);
+        out.lerp(BUTTE_DARK, smooth01((streak - 0.45) / 0.3) * 0.45 * smooth01((d - c0) / (band * 0.4)));
+      } else if (d < 0.92) {
+        out.copy(BUTTE_LEDGE).lerp(bed, 0.3);
+      } else if (d < 1.0) {
+        out.copy(BUTTE_SLOPE).lerp(bed, 0.45);
+      } else {
+        out.copy(BUTTE_TALUS).lerp(bed, 0.2 * (1 - smooth01((d - 1.0) / 0.2)));
+      }
+      // the apron runs out into the sand, and where a dune has climbed over
+      // the butte's foot it is sand whatever the rock under it
+      ergVertexColor(x, z, y, n, _bs);
+      const mesaH = mesaProfile(i, d, x, z);
+      const sandW = Math.max(Math.pow(smooth01((d - 1.0) / (MESA_RIM - 1.0)), 0.8), smooth01((y - mesaH - 0.3) / 1.5));
+      out.lerp(_bs, sandW);
+      return out;
+    }
+    let _butteMat = null;
+    function buildButte(i) {
+      const m = MESAS[i], R = butteRings(i), NR = R.length;
+      const NA = Math.max(96, Math.min(192, Math.round(2 * Math.PI * 0.86 * (m.w + m.d) * 0.25 / 4.5)));
+      const nv = 1 + (NR - 1) * NA;
+      const P = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3);
+      const D = new Float32Array(nv), ARC = new Float32Array(nv);
+      const pt = { x: 0, z: 0 };
+      // the centre, then ring by ring
+      P[0] = m.x; P[1] = desertHeightAt(m.x, m.z); P[2] = m.z; D[0] = 0;
+      const perim = 2 * Math.PI * (m.w + m.d) * 0.25;
+      for (let k = 1; k < NR; k++) {
+        for (let j = 0; j < NA; j++) {
+          const v = 1 + (k - 1) * NA + j, th = j / NA * Math.PI * 2;
+          butteRingPoint(i, R[k], th, pt);
+          P[v * 3] = pt.x; P[v * 3 + 2] = pt.z;
+          // the outer apron eases onto the erg's own triangles: the rim lies
+          // exactly on them, so the two meshes meet with no step
+          const fine = desertHeightAt(pt.x, pt.z), wE = smooth01((R[k] - 1.3) / (MESA_RIM - 1.3));
+          P[v * 3 + 1] = wE <= 0 ? fine : fine + (ergLatticeAt(pt.x, pt.z) - fine) * wE;
+          D[v] = R[k]; ARC[v] = th / (Math.PI * 2) * perim;
+        }
+      }
+      for (let v = 0; v < nv; v++) { U[v * 2] = (P[v * 3] - MINX) / (HX * 2); U[v * 2 + 1] = 1 - (P[v * 3 + 2] - MINZ) / (HZ * 2); }
+      const idx = [];
+      for (let j = 0; j < NA; j++) idx.push(0, 1 + (j + 1) % NA, 1 + j);
+      for (let k = 1; k < NR - 1; k++) {
+        const a0 = 1 + (k - 1) * NA, b0 = 1 + k * NA;
+        for (let j = 0; j < NA; j++) {
+          const j1 = (j + 1) % NA;
+          const a = a0 + j, b = a0 + j1, c = b0 + j, d = b0 + j1;
+          idx.push(a, b, d, a, d, c);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+      geo.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+      geo.setIndex(nv > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
+      geo.computeVertexNormals();
+      // the rim's normal is the erg's (a central difference on its grid), so
+      // the light does not change where the two meshes meet
+      const N = geo.attributes.normal;
+      for (let j = 0; j < NA; j++) {
+        const v = 1 + (NR - 2) * NA + j, x = P[v * 3], z = P[v * 3 + 2];
+        ergN.set(-(ergLatticeAt(x + STEP_X, z) - ergLatticeAt(x - STEP_X, z)) / (2 * STEP_X), 1,
+                 -(ergLatticeAt(x, z + STEP_Z) - ergLatticeAt(x, z - STEP_Z)) / (2 * STEP_Z)).normalize();
+        N.setXYZ(v, ergN.x, ergN.y, ergN.z);
+      }
+      for (let v = 0; v < nv; v++) {
+        ergN.set(N.getX(v), N.getY(v), N.getZ(v));
+        butteColor(i, D[v], P[v * 3 + 1], P[v * 3], P[v * 3 + 2], ARC[v], ergN, _bc);
+        C[v * 3] = _bc.r; C[v * 3 + 1] = _bc.g; C[v * 3 + 2] = _bc.b;
+      }
+      geo.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      geo.computeBoundingSphere();
+      if (!_butteMat) {
+        // the erg's own material (same sand sheet, same light), drawn in front
+        // of the erg where the two coincide at the rim
+        _butteMat = duneMat.clone();
+        _butteMat.polygonOffset = true; _butteMat.polygonOffsetFactor = -1; _butteMat.polygonOffsetUnits = -2;
+      }
+      const mesh = new THREE.Mesh(geo, _butteMat);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      mesh.userData.terrain = true; mesh.userData.worldSurface = true; mesh.userData.realGround = true;
+      mesh.name = "saltlands-butte-" + i;
+      root.add(mesh);
+      return mesh;
+    }
+    // Streamed, a butte is its own job over every erg tile it touches: it is
+    // there whenever any of the ground round it is.
+    function scheduleButtes(streamed) {
+      const T = ERG_TILES, TW = HX * 2 / T, TD = HZ * 2 / T;
+      for (let i = 0; i < MESAS.length; i++) {
+        if (!streamed) { buildButte(i); continue; }
+        const b = BUTTE_BOX[i];
+        const ti0 = Math.max(0, Math.floor((b.minX - MINX) / TW)), ti1 = Math.min(T - 1, Math.floor((b.maxX - MINX) / TW));
+        const tj0 = Math.max(0, Math.floor((b.minZ - MINZ) / TD)), tj1 = Math.min(T - 1, Math.floor((b.maxZ - MINZ) / TD));
+        const rect = { minX: MINX + ti0 * TW, maxX: MINX + (ti1 + 1) * TW, minZ: MINZ + tj0 * TD, maxZ: MINZ + (tj1 + 1) * TD };
+        CBZ.sliceAt(rect, (function (k) { return function () { buildButte(k); }; })(i), { name: "desert butte " + i });
+      }
+    }
+    const ERG_STREAM = !!(TILED && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CFG.DESERT_TILE_STREAM !== false);
     const ergMeshes = TILED ? buildErgTiles() : buildErgSinglePlane();
     for (let mi = 0; mi < ergMeshes.length; mi++) dressErg(ergMeshes[mi], mi, ergMeshes.length);
+    if (TILED) scheduleButtes(ERG_STREAM);
     if (CFG.DESERT_TERRAIN_V2 !== false && CBZ.registerCityGroundHeight) {
       CBZ.registerCityGroundHeight(ergSurfaceAt, { name: "Saltlands dunes and mesas", biome: "desert" });
       CBZ.desertTerrainHeightAt = desertHeightAt;
@@ -1053,6 +1338,7 @@
       // selecting a mesa talus and declaring the whole biome good.
       CBZ.desertDuneHeightAt = desertDuneHeightAt;
       CBZ.desertMesaHeightAt = desertMesaHeightAt;
+      CBZ.desertPlateTint = desertPlateTint;
     }
     // wind-streak patches (two tones, two merged meshes — 2 draw calls)
     const patchDk = [], patchPale = [];
@@ -1067,31 +1353,6 @@
     mergeAdd(patchDk, cmat(SAND_DK), { receive: true });
     mergeAdd(patchPale, cmat(SAND_PALE), { receive: true });
 
-    // Feather only OUTSIDE the basin. The old full-size apron was a second
-    // rectangular floor underneath the desert, which is why aerial views read
-    // as overlapping map tiles instead of a continuous landscape.
-    if (CBZ.makeBiomeEdgeRing) {
-      CBZ.makeBiomeEdgeRing(root, {
-        cx: CX, cz: CZ, hx: HX, hz: HZ, feather: 100, segments: 20,
-        feathers: { west: 0 }, owner: "desert",
-        // The core stays tucked against the speedway to the west, while the
-        // actual erg now sprawls into the expanded eastern/southern country.
-        // This is land-cover influence baked into the continent, not a plane.
-        // THE SPREAD RIDES THE FOOTPRINT SCALE, and with BIOME_ORGANIC_EDGES
-        // on it is no longer only paint: cityBiomeAt reads this field outside
-        // the rect, so this is the number that actually makes the Saltlands a
-        // desert you cross rather than a tan tile. Left absolute it would have
-        // become proportionally SMALLER every time the basin grew.
-        spread: { west: 70 * FSC, east: 620 * FSC, north: 170 * FSC, south: 520 * FSC },
-        // THE BASIN'S REAL SHAPE is the world plan's (its `desert` lobes): the
-        // land cover, the biome the game reports and the dunes' own edge
-        // (basinAt above) are that one shape. `shaped`: inside this file's
-        // rectangle but outside the basin is not desert (worldmap.js).
-        sources: (PLAN && PLAN.lobes && PLAN.lobes.desert) || null, shaped: true,
-        inner: 0x9b8b5f, outer: 0x68744e, featherNorm: 0.23,
-        y: 0.005, seed: 0x5dec7,
-      });
-    }
 
     // =====================================================================
     //  2) DUNES — low rolling mounds you walk OVER visually (no colliders).
@@ -1405,30 +1666,7 @@
     boneIM.castShadow = true; root.add(boneIM);
     } // DESERT_PROP_SCATTER
 
-    // =====================================================================
-    //  8) RED-ROCK MESAS — the only big individually-placed solids. Each =
-    //     two low-poly eroded frustums in a muted sandstone tone with a darker
-    //     shadow stratum, plus a full-height
-    //     collider you WALK AROUND. A handful, spaced as landmarks so the
-    //     basin has orientation cues from far off.
-    // =====================================================================
-    const mesaBase = [], mesaCap = [], mesaBand = [];
-    (CFG.DESERT_TERRAIN_V2 !== false ? [] : MESAS).forEach((m, mi) => {
-      const bh = m.h * 0.68, ch = m.h - bh;
-      const sides = 7 + (mi % 3), yaw = (mi * 2.399963) % Math.PI;
-      // Elliptical frustums read as weathered rock from every angle. The old
-      // stacked boxes looked like buildings accidentally dropped in the sand.
-      const gb = new THREE.CylinderGeometry(0.40, 0.52, bh, sides, 1, false);
-      gb.scale(m.w, 1, m.d); gb.rotateY(yaw); gb.translate(m.x, bh / 2, m.z); mesaBase.push(gb);
-      const gc = new THREE.CylinderGeometry(0.30, 0.41, ch, Math.max(6, sides - 1), 1, false);
-      gc.scale(m.w, 1, m.d); gc.rotateY(yaw + 0.13); gc.translate(m.x, bh + ch / 2, m.z); mesaCap.push(gc);
-      const gd = new THREE.CylinderGeometry(0.505, 0.515, bh * 0.14, sides, 1, false);
-      gd.scale(m.w, 1, m.d); gd.rotateY(yaw); gd.translate(m.x, bh * 0.30, m.z); mesaBand.push(gd);
-      solid(m.x, m.z, m.w * 0.94, m.d * 0.94, m.h);
-    });
-    mergeAdd(mesaBase, cmat(RED_ROCK), { cast: true, receive: true });
-    mergeAdd(mesaCap, cmat(RED_ROCK), { cast: true, receive: true });
-    mergeAdd(mesaBand, cmat(RED_DK), { cast: true, receive: true });
+    // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)
 
     // =====================================================================
     //  9) THE DESERT HIGHWAY EAST OF TOWN — the SPINE the motel and the

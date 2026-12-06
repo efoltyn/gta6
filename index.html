@@ -402,7 +402,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the GLTF/DRACO/RGBE/3MF loaders, BufferGeometryUtils, the meshlet
      pipeline). Built by tools/three/build.mjs from tools/three/entry.js; the
      r128 build and its separate loader scripts are gone. -->
-<script src="src/vendor/three.r187.js?v=fire1102"></script>
+<script src="src/vendor/three.r187.js?v=fire1102+nat3"></script>
 <!-- real frustum culling for InstancedMesh pools (every camera, shadow pass included); must precede every InstancedMesh -->
 <script src="src/core/instcull.js?v=ph1122"></script>
 <!-- procedural backdrop terrain: noise (public-domain simplex/perlin) then
@@ -429,7 +429,7 @@ document.body.appendChild(b);}}catch(e){}})();
      rockscliffs.js's fractured boulders on the mountains you can actually walk on.
      MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
      city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
-<script src="src/world/mountain_detail.js?v=ph1122"></script>
+<script src="src/world/mountain_detail.js?v=ph1122+nat3"></script>
 <!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
      Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
 <script src="src/world/alpine_skin.js?v=wreal0929"></script>
@@ -455,7 +455,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+grass1206"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+nat3"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1477,10 +1477,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
 <script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+grass1206"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+l3d3rd"></script>
+<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206"></script>
-<script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+grass1206"></script>
-<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+l3d3tp"></script>
+<script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+nat3"></script>
+<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3"></script>
 <script src="src/city/snowboard.js?v=c1122"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -1670,7 +1670,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
 <script src="src/city/vehicles.js?v=iphone1201b+l3d2veh"></script>
-<script src="src/city/carinstances.js?v=stick187"></script>
+<script src="src/city/carinstances.js?v=stick187+nat3"></script>
 <script src="src/city/carparks.js?v=l3d2veh"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029"></script>
@@ -2542,7 +2542,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/river.js?v=plan1122"></script>
 <!-- THE CONTINENT: runs after every landmass builder (order 97) and fills the
      ocean between POIs with walkable backcountry — one world, not circles. -->
-<script src="src/city/continent.js?v=iphone1201+nat1206+grass1206"></script>
+<script src="src/city/continent.js?v=iphone1201+nat1206+nat3b"></script>
 <script src="src/city/demographics.js?v=world1"></script>
 <!-- X6: the affinity matrix (country/state/city relations) — after
      countries.js (CBZ.COUNTRIES) and officials.js/polity.js (both already
@@ -2934,7 +2934,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/street_furniture.js?v=r187a+grass1206"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
 <script src="src/world/building_dress.js?v=roof1-st1+bld1122b"></script>
-<script src="src/core/farcull.js?v=cardraws1020+bld1122f+dc1206"></script>
+<script src="src/core/farcull.js?v=cardraws1020+bld1122f+nat3"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=merge1014c"></script>
 <script src="src/core/losgrid.js?v=opensea1029-ph7"></script>
@@ -2947,7 +2947,7 @@ document.body.appendChild(b);}}catch(e){}})();
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=day1122"></script>
-<script src="src/city/localinst.js?v=li2-ph7"></script>
+<script src="src/city/localinst.js?v=li2-ph7+nat3"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=iphone1201"></script>
 <script src="src/city/cctv.js?v=r187d"></script>

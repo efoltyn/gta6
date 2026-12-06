@@ -148,6 +148,13 @@
     g.computeVertexNormals();
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.name = name;
+    // Every kit geometry is built once and cached (farmGeoCache): the five
+    // scarecrows, every bale, post and hedge of every farm share it, across
+    // streamed jobs and rebuilds. SHARED, so the streamer never disposes or
+    // packs it (core/citystream.js): it used to pack the scarecrow's when one
+    // farm job parked while another farm's scarecrows were still standing,
+    // and the shadow pass then read a null array (the farm render crash).
+    g.userData._shared = true;
     return g;
   };
   function m4(x, y, z, rx, ry, rz) {

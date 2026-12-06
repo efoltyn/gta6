@@ -846,6 +846,9 @@
        opts.near    metres from the mesh's world box at which it switches
        opts.keepY   drop coarse cells whose every covered vertex is below
                     this height (the sparse-terrain strip the full mesh did)
+       opts.levelOf per-vertex values keepY is read against instead of the
+                    vertex height (the Greater Range strips by its relief
+                    over the plate, not by its height)
      Needs a geometry from CBZ.mtnGridGeometry (userData.cols/rows). */
   CBZ.mtnIndexLod = function (mesh, opts) {
     opts = opts || {};
@@ -856,6 +859,7 @@
     const keepY = opts.keepY == null ? -Infinity : +opts.keepY;
     const nx = full.userData.cols, nz = full.userData.rows;
     const py = full.attributes.position;
+    const lv = opts.levelOf || null;
     const idx = [];
     for (let j0 = 0; j0 < nz - 1; j0 += S) {
       const j1 = Math.min(j0 + S, nz - 1);
@@ -864,7 +868,7 @@
         if (keepY > -Infinity) {
           let m = -Infinity;
           for (let j = j0; j <= j1 && m < keepY; j++)
-            for (let i = i0; i <= i1; i++) { const y = py.getY(j * nx + i); if (y > m) m = y; }
+            for (let i = i0; i <= i1; i++) { const y = lv ? lv[j * nx + i] : py.getY(j * nx + i); if (y > m) m = y; }
           if (m < keepY) continue;
         }
         const a = j0 * nx + i0, b = j0 * nx + i1, c = j1 * nx + i0, d = j1 * nx + i1;
