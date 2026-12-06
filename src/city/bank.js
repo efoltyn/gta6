@@ -3667,6 +3667,10 @@
       if (!UD || !UD.freeDoor) return;
       const p = P.at(dC, L(u));
       // (runX: the wall runs along local x. A wall across the building does when the door faces +-z.)
+      // HARNESS TRAP: which side `swing` +1 opens to was not checked against the
+      // door kit, and these are doors anybody may open (free): staff walk their
+      // routes through them and so does the player. A locked staff door wants
+      // the kit's secured-door rule taught about bank staff first.
       const runX = runAcross ? !P.alongX : P.alongX;
       try {
         const dr = UD.freeDoor(b, fy, p.x, p.z, runX, PLAN_DOOR - 0.04, DOORH, hex, -1, swing || 1, label, "bank");
@@ -3994,6 +3998,8 @@
     if (CBZ.CONFIG.BANK_VAULT_V1 === false || !lot || lot.kind !== "bank" || !lot.building) return 0;
     // a strongroom whose doorway left the scene with a streamed-out shell is
     // not this shell's: let go of it and build the room again
+    // HARNESS TRAP: written from core/citystream.js's comments, never watched
+    // happen (leave a town until its bank is freed, come back).
     const old = lot._vaultRoom;
     if (old && old.group && !attached(old.group)) { try { CBZ.cityVaultDrop(old); } catch (e) {} }
     if (lot._vaultRoom) return 0;
