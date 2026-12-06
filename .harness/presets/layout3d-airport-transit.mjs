@@ -53,7 +53,7 @@ export default layout3dPreset({
     {
       id: "gate-seats", kind: "fake3d", label: "Halloran: gate lounge seating",
       focus: "BEFORE: pastel blue slabs on a white brick with white sticks for armrests. No legs, no frame. AFTER: airport beam seating: a steel beam on two legs with feet, shaped seat and back shells with pads, armrests, in back-to-back rows.",
-      view: HLR + `const g = ap.bridges[1]; return { pos: W(g.ax + 4.6, pl.z0 + 2.6, MY + 1.35), look: W(g.ax + 8.6, pl.z0 + 5.4, MY + 0.5), fov: 60, stand: W(g.ax + 4.6, pl.z0 + 2.6, MY + 0.2) };`,
+      view: HLR + `const g = ap.bridges[1]; return { pos: W(g.ax + 5.5, pl.z0 + 3.1, MY + 1.3), look: W(g.ax + 8.5, pl.z0 + 5.5, MY + 0.45), fov: 60, stand: W(g.ax + 5.5, pl.z0 + 3.1, MY + 0.2) };`,
     },
     {
       id: "gate-desk", kind: "fake3d", label: "Halloran: a gate, its desk and its door",

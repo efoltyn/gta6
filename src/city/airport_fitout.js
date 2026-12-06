@@ -383,15 +383,15 @@
     pen.box("steel", 0.05, 1.2, 0.05, XR + 0.6, 0.6, 0);
     pen.box("glass", AX - 0.565 - (XR + 0.63), 1.0, 0.03, (AX - 0.565 + XR + 0.63) / 2, 0.68, 0);
     pen.box("steel", AX - 0.565 - (XR + 0.6), 0.04, 0.05, (AX - 0.565 + XR + 0.6) / 2, 1.2, 0);
-    // the search table past the arch
-    pen.push(AX + 0.2, 0, -3.1);
+    // the search table past the arch, to one side of the way through
+    pen.push(AX + 1.25, 0, -2.3);
     pen.box("steel", 1.3, 0.04, 0.6, 0, 0.88, 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pen.box("steel", 0.04, 0.86, 0.04, sx * 0.6, 0.43, sz * 0.25);
     pen.box("steel", 1.2, 0.03, 0.5, 0, 0.3, 0);
     pen.pop();
     pen.solid(ctx, XR, 0, 1.05, 2 * (1.35 + BL), 0, 1.6);
     pen.solid(ctx, (XR + 0.5 + AX - 0.44) / 2 - 0.1, 0, AX - 0.44 - (XR + 0.5) - 0.2, 0.2, 0, 1.25);
-    pen.solid(ctx, AX + 0.2, -3.1, 1.3, 0.6, 0, 0.9);
+    pen.solid(ctx, AX + 1.25, -2.3, 1.3, 0.6, 0, 0.9);
   }
 
   /* ---- BEAM SEATING: one back-to-back unit of 2 x 4 seats, instanced ----
@@ -758,8 +758,8 @@
       pen.box("frame", 1.2, 0.05, 0.2, 0, 2.22, 0);
       signs.put(pen, r ? "WOMEN" : "MEN", 0, 2.48, 0.19, 0.9, 0);
       // the baffle: you turn round it, nobody sees in
-      pen.tbox("tile", 1.7, H - 0.5, 0.1, -s * 0.25, (H - 0.5) / 2, -1.25);
-      pen.solid(ctx, -s * 0.25, -1.25, 1.7, 0.2, 0, H - 0.5);
+      pen.tbox("tile", 1.7, H - 0.5, 0.1, -s * 0.25, (H - 0.5) / 2, -1.6);
+      pen.solid(ctx, -s * 0.25, -1.6, 1.7, 0.2, 0, H - 0.5);
       // cubicles along the back wall: partitions on feet, doors, pans
       const cw = (2 * hw) / 3;
       for (let i = 0; i < 3; i++) {
