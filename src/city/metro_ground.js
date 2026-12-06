@@ -119,6 +119,13 @@
     const qx = ax + dx * t - px, qz = az + dz * t - pz;
     return Math.sqrt(qx * qx + qz * qz);
   }
+  // a terrace block's service alley [x0, x1, z0, z1]: down the long middle,
+  // from footway to footway (b: a block record with its footway width sw)
+  function alleyRect(b, w) {
+    const alongX = (b.x1 - b.x0) >= (b.z1 - b.z0);
+    if (alongX) { const m = (b.z0 + b.z1) / 2; return [b.x0 + b.sw, b.x1 - b.sw, m - w / 2, m + w / 2]; }
+    const m = (b.x0 + b.x1) / 2; return [m - w / 2, m + w / 2, b.z0 + b.sw, b.z1 - b.sw];
+  }
   // world point of a straight street at (along a, lateral u)
   function SP(s, a, u) { return s.axis === "x" ? [s.at + u, a] : [a, s.at + u]; }
 
@@ -804,8 +811,8 @@
     for (const pk of P.parks || []) S.parks.push(pk);
     for (const pk of parking) {
       if (pk.fills) continue;
-      if (pk.inBlock && pk.inBlock.use === "industrial") continue;     // the yard IS the block's asphalt
-      let r = { x0: pk.x0, x1: pk.x1, z0: pk.z0, z1: pk.z1, kind: pk.kind };
+      if (pk.inBlock && pk.inBlock.use === "industrial" && !(pk.inBlock.src && pk.inBlock.src.yardBase)) continue;     // the yard IS the block's asphalt
+      let r = { x0: pk.x0, x1: pk.x1, z0: pk.z0, z1: pk.z1, kind: pk.kind, src: pk };
       for (const p of S.pads) if (pk.x0 < p.x1 && pk.x1 > p.x0 && pk.z0 < p.z1 && pk.z1 > p.z0) {
         r.x0 = Math.max(r.x0, p.x0 + PAD_SW + 0.4); r.x1 = Math.min(r.x1, p.x1 - PAD_SW - 0.4);
         r.z0 = Math.max(r.z0, p.z0 + PAD_SW + 0.4); r.z1 = Math.min(r.z1, p.z1 - PAD_SW - 0.4);
@@ -1345,12 +1352,13 @@
       }
       // lawn blocks (and their row-house stoop strips)
       for (const b of S.blocks) {
-        if (b.plaza || b.lotAll || b.use === "industrial" || b.use === "cbd" || b.use === "midtown") continue;
+        if (b.plaza || b.lotAll || (b.use === "industrial" && !(b.src && b.src.yardBase)) || b.use === "cbd" || b.use === "midtown") continue;
         add(b.x0, b.x1, b.z0, b.z1, { t: 2, b: b });
         if (b.use === "rows") {
           const alongX = (b.x1 - b.x0) >= (b.z1 - b.z0), i0 = b.sw - 0.2, i1 = b.sw + 1.7;
           if (alongX) { rect(b.x0 + b.sw + 1.8, b.x1 - b.sw - 1.8, b.z0 + i0, b.z0 + i1); rect(b.x0 + b.sw + 1.8, b.x1 - b.sw - 1.8, b.z1 - i1, b.z1 - i0); }
           else { rect(b.x0 + i0, b.x0 + i1, b.z0 + b.sw + 1.8, b.z1 - b.sw - 1.8); rect(b.x1 - i1, b.x1 - i0, b.z0 + b.sw + 1.8, b.z1 - b.sw - 1.8); }
+          if (b.src && b.src.alley) { const r = alleyRect(b, b.src.alley); rect(r[0] - 0.2, r[1] + 0.2, r[2] - 0.2, r[3] + 0.2); }
         }
       }
       return { CB: CB, map: map };
@@ -1922,14 +1930,17 @@
       kerbRing(st, b.sw, yIn, null, tone);
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
       if (b.plaza) { FO.N(0, 1, 0).T(0.97); fanInner(st, b.sw, FO, Y.walk, worldUV, [cx, cz]); return; }
-      if (b.use === "industrial" || b.lotAll) {
+      if ((b.use === "industrial" && !(b.src && b.src.yardBase)) || b.lotAll) {
         RA.N(0, 1, 0).L(0, 99, 0); fanInner(st, b.sw, RA, Y.lot, roadUV, [cx, cz]);
         if (b.lotAll) stalls({ x0: b.x0 + b.sw + 0.3, x1: b.x1 - b.sw - 0.3, z0: b.z0 + b.sw + 0.3, z1: b.z1 - b.sw - 0.3 }, Y.lot);
         return;
       }
       if (b.use === "cbd" || b.use === "midtown") { GR.N(0, 1, 0).K(GK.paving).C(COL.paving); fanInner(st, b.sw, GR, Y.lot, null, [cx, cz]); return; }
       GR.N(0, 1, 0).K(GK.lawn, hsh(cx, cz, 9) < 0.5 ? 0 : 1).C(b.use === "rows" ? COL.lawn : COL.lawnDry);
-      fanInner(st, b.sw, GR, Y.lot, null, [cx, cz]);
+      // (a yard or car park on this lawn: the lawn goes round it, see pad())
+      const holes = S.lots.filter(function (l) { return l.x0 < b.x1 - b.sw && l.x1 > b.x0 + b.sw && l.z0 < b.z1 - b.sw && l.z1 > b.z0 + b.sw; });
+      if (holes.length) lawnAround(b, holes, b.sw, Y.lot);
+      else fanInner(st, b.sw, GR, Y.lot, null, [cx, cz]);
       if (b.use === "rows") {
         // stoops + front paths: a paved strip along the two long faces
         const alongX = (b.x1 - b.x0) >= (b.z1 - b.z0);
@@ -1946,6 +1957,15 @@
           }
           const ids = q.map(function (p) { return FO.v(p[0], Y.lot + 0.012, p[1], p[0] / 6, p[1] / 1.5); });
           FO.q(ids[0], ids[1], ids[2], ids[3]);
+        }
+        // the service alley down the middle (metroplan.js rowBlock), open
+        // to the footway at both ends of the block
+        const al = b.src && b.src.alley;
+        if (al) {
+          const r = alleyRect(b, al);
+          GR.N(0, 1, 0).K(GK.concrete).C(COL.concreteDark);
+          const ids = [[r[0], r[2]], [r[1], r[2]], [r[1], r[3]], [r[0], r[3]]].map(function (p) { return GR.v(p[0], Y.lot + 0.01, p[1], 0, 0); });
+          GR.q(ids[0], ids[1], ids[2], ids[3]);
         }
       }
       if (b.use === "inner") {
@@ -2005,7 +2025,14 @@
       // lawn
       const lawnCol = p.use === "park" ? COL.lawnPark : COL.lawn;
       GR.N(0, 1, 0).K(GK.lawn, p.use === "park" || p.use === "campus" || p.use === "stadium" ? 0 : 255).C(lawnCol);
-      if (!p.cut) { fanInner(st, PAD_SW, GR, Y.lawn, null, [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2]); return; }
+      if (!p.cut) {
+        // a pad with car parks on it (the mall, the stadium): the lawn is
+        // drawn AROUND them, never under them (a lot 2.5 cm over a lawn
+        // lost the depth test from the air and read as paint on grass)
+        const holes = S.lots.filter(function (l) { return l.x0 < p.x1 && l.x1 > p.x0 && l.z0 < p.z1 && l.z1 > p.z0; });
+        if (holes.length) { lawnAround(p, holes); return; }
+        fanInner(st, PAD_SW, GR, Y.lawn, null, [(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2]); return;
+      }
       lawnStrips(p);
     }
     function dryIntervals(p, z, x0, x1) {
@@ -2035,6 +2062,23 @@
       // first point in (lo, hi] where test() is true (bisection, 5 steps)
       for (let i = 0; i < 5; i++) { const m = (lo + hi) / 2; if (test(m)) hi = m; else lo = m; }
       return (lo + hi) / 2;
+    }
+    function lawnAround(p, holes, inset, y) {
+      inset = inset == null ? PAD_SW : inset; y = y == null ? Y.lawn : y;
+      const x0 = p.x0 + inset, x1 = p.x1 - inset, z0 = p.z0 + inset, z1 = p.z1 - inset;
+      const zs = [z0, z1];
+      for (const h of holes) { if (h.z0 > z0 && h.z0 < z1) zs.push(h.z0); if (h.z1 > z0 && h.z1 < z1) zs.push(h.z1); }
+      zs.sort(function (a, b) { return a - b; });
+      for (let i = 0; i < zs.length - 1; i++) {
+        const za = zs[i], zb = zs[i + 1];
+        if (zb - za < 0.05) continue;
+        const zm = (za + zb) / 2;
+        const cuts = holes.filter(function (h) { return h.z0 <= zm && h.z1 >= zm; }).map(function (h) { return [h.x0, h.x1]; }).sort(function (a, b) { return a[0] - b[0]; });
+        let xa = x0;
+        const emit = function (a, b) { if (b - a < 0.05) return; GR.q(GR.v(a, y, za), GR.v(b, y, za), GR.v(b, y, zb), GR.v(a, y, zb)); };
+        for (const c of cuts) { emit(xa, Math.min(x1, c[0])); xa = Math.max(xa, c[1]); }
+        emit(xa, x1);
+      }
     }
     function lawnStrips(p) {
       const x0 = p.x0 + PAD_SW, x1 = p.x1 - PAD_SW, z0 = p.z0 + PAD_SW, z1 = p.z1 - PAD_SW;
@@ -2674,24 +2718,63 @@
 
     // ---------- PARKING ----------
     function stalls(r, y) {
-      const alongX = (r.x1 - r.x0) >= (r.z1 - r.z0);
+      // the planner's lot rule (metroplan.js lotLayout): bands, islands and
+      // the walk laid from the lot as planned, kept to the part drawn here
+      const LIB = CBZ && CBZ.metroPlanLib;
+      const src = r.src && r.src.islands && LIB && LIB.lotLayout ? r.src : null;
+      const LL = src ? LIB.lotLayout(src.x0, src.x1, src.z0, src.z1) : null;
+      const alongX = LL ? LL.alongX : (r.x1 - r.x0) >= (r.z1 - r.z0);
       const L0 = alongX ? r.x0 : r.z0, L1 = alongX ? r.x1 : r.z1, S0 = alongX ? r.z0 : r.x0, S1 = alongX ? r.z1 : r.x1;
       const pt = function (l, s) { return alongX ? [l, s] : [s, l]; };
-      const bands = [];
-      let s = S0 + 0.8;
-      while (s + 18.2 <= S1 - 0.5) { bands.push([s, s + 5.4]); bands.push([s + 12.8, s + 18.2]); s += 18.2 + 0.4; }
+      let bands = [];
+      if (LL) bands = LL.bands.filter(function (b) { return b[0] >= S0 - 0.01 && b[1] <= S1 + 0.01; });
+      else { let s = S0 + 0.8; while (s + 18.2 <= S1 - 0.5) { bands.push([s, s + 5.4]); bands.push([s + 12.8, s + 18.2]); s += 18.2 + 0.4; } }
       if (!bands.length) return;
+      const walk = LL ? LL.walk : null;
+      if (LL) {
+        // the planted islands: a granite kerb round a strip of lawn, broken
+        // where the walk crosses
+        const runs = walk ? [[L0 + 3, walk[0] - 0.4], [walk[1] + 0.4, L1 - 3]] : [[L0 + 3, L1 - 3]];
+        for (const isl of LL.islands) {
+          if (isl[0] < S0 || isl[1] > S1) continue;
+          for (const ru of runs) {
+            if (ru[1] - ru[0] < 4) continue;
+            const a = pt(ru[0], isl[0]), b = pt(ru[1], isl[1]);
+            const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+            const yk = y + 0.13;
+            ST.K(GK.concrete).C(COL.concrete);
+            ST.N(0, 0, -1); ST.q(ST.v(x1, y, z0), ST.v(x0, y, z0), ST.v(x0, yk, z0), ST.v(x1, yk, z0));
+            ST.N(0, 0, 1); ST.q(ST.v(x0, y, z1), ST.v(x1, y, z1), ST.v(x1, yk, z1), ST.v(x0, yk, z1));
+            ST.N(-1, 0, 0); ST.q(ST.v(x0, y, z0), ST.v(x0, y, z1), ST.v(x0, yk, z1), ST.v(x0, yk, z0));
+            ST.N(1, 0, 0); ST.q(ST.v(x1, y, z1), ST.v(x1, y, z0), ST.v(x1, yk, z0), ST.v(x1, yk, z1));
+            GR.N(0, 1, 0).K(GK.lawn, 255).C(COL.lawnPark);
+            GR.q(GR.v(x0, yk, z0), GR.v(x1, yk, z0), GR.v(x1, yk, z1), GR.v(x0, yk, z1));
+          }
+        }
+        // the walk to the doors, across every aisle and island: concrete
+        // flush with the asphalt (cars cross it)
+        if (walk) {
+          const a = pt(walk[0], S0 + 0.3), b = pt(walk[1], S1 - 0.3), yw = y + 0.008;
+          const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+          FO.N(0, 1, 0).T(0.95);
+          FO.q(FO.v(x0, yw, z0, x0 / 6, z0 / 1.5), FO.v(x1, yw, z0, x1 / 6, z0 / 1.5), FO.v(x1, yw, z1, x1 / 6, z1 / 1.5), FO.v(x0, yw, z1, x0 / 6, z1 / 1.5));
+        }
+      }
       PA.N(0, 1, 0).C(WHITE, 0.85);
       const yp = y + 0.006;
       for (const b of bands) {
         for (let l = L0 + 3; l <= L1 - 3; l += 2.7) {
+          if (walk && l > walk[0] - 0.3 && l < walk[1] + 0.3) continue;
           const p0 = pt(l - 0.05, b[0]), p1 = pt(l + 0.05, b[0]), p2 = pt(l + 0.05, b[1]), p3 = pt(l - 0.05, b[1]);
           PA.q(PA.v(p0[0], yp, p0[1]), PA.v(p1[0], yp, p1[1]), PA.v(p2[0], yp, p2[1]), PA.v(p3[0], yp, p3[1]));
         }
       }
     }
     function lot(d) {
-      const r = d.l, y = Y.lot + 0.004;
+      // (2.5 cm over the lawn it is drawn on: at 0.4 cm the pad's lawn
+      // won the depth test in patches from any height and the car park
+      // read as stall lines painted on grass)
+      const r = d.l, y = Y.lot + 0.025;
       RA.N(0, 1, 0).L(0, 99, 0);
       RA.q(RA.v(r.x0, y, r.z0, r.x0 * 0.25, r.z0 * 0.25), RA.v(r.x1, y, r.z0, r.x1 * 0.25, r.z0 * 0.25), RA.v(r.x1, y, r.z1, r.x1 * 0.25, r.z1 * 0.25), RA.v(r.x0, y, r.z1, r.x0 * 0.25, r.z1 * 0.25));
       if (r.kind === "lot") stalls(r, y);
@@ -3202,10 +3285,11 @@
     for (const b of P.blocks || []) {
       const inner = { x0: b.x0 + b.sw, x1: b.x1 - b.sw, z0: b.z0 + b.sw, z1: b.z1 - b.sw };
       const c = plazaB.has(b) ? tone(FM.walk, 0.97)
-        : (b.use === "industrial" || lotAll.has(b)) ? FM.asphalt
+        : ((b.use === "industrial" && !b.yardBase) || lotAll.has(b)) ? FM.asphalt
         : (b.use === "cbd" || b.use === "midtown") ? FM.paving
         : b.use === "rows" ? FM.lawn : FM.dry;
       bandRect(inner, 128, flat(c, 903));
+      if (b.alley && b.use === "rows") { const r = alleyRect(b, b.alley); ops.push(function () { rect(r[0], r[2], r[1], r[3], 128, flat(lin(COL.concreteDark), 905)); }); }
       const tk = b.use === "cbd" ? 1.0 : b.use === "industrial" ? 0.9 : 0.96;
       ops.push(function () { ring(b, b.sw, 128, flat(tone(FM.walk, tk), 904)); });
     }
@@ -3216,7 +3300,7 @@
     // lots that do not fill a block (yards in industrial blocks are the
     // block's own asphalt already)
     for (const pk of P.parking || []) {
-      if (pk.kind === "yard") continue;
+      if (pk.kind === "yard" && !pk.works) continue;
       bandRect(pk, 128, flat(FM.asphalt, 916));
     }
     for (const r of P.rail || []) ops.push(function () {

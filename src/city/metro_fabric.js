@@ -1638,6 +1638,7 @@
       quad(bayX - bayW / 2, yb, hd, bayX + bayW / 2, yb, hd, bayX + bayW / 2, yb, hd + pj, bayX - bayW / 2, yb, hd + pj, 0, -1, 0, 0, 0, bayW, pj);
     }
     rf.bayW = bayW; rf.bayX = bayX; rf.bayTop = Math.min(st, 2) * fh;
+    if (b.yd > 3) rowYard(b, rf, hw, hd, st, fh, seed);
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
     // cornice along the front
     const cy = mansard ? deckY + 0.1 : parTop;
@@ -1668,6 +1669,106 @@
     frame(0, 0, 0);
     rowCollider(b, rf, top);
     return top;
+  }
+
+  /* THE YARD BEHIND A TERRACE HOUSE (metroplan.js rowBlock: `yd` is the
+     strip from the back wall to the service alley's edge). What a real
+     rowhouse block has back there, built, not painted:
+       * a BACK EXTENSION on about half of them: the two-storey kitchen wing
+         against the party line, windows and a door to the yard (massing,
+         so the far tile keeps the comb of wings seen from the air);
+       * the PARTY FENCE on the line to the neighbour (board fence or a
+         brick yard wall, by house), from the back wall or the wing to the
+         alley; the last house of a run also closes its far side;
+       * on the alley: a GARAGE (a third of them; a real opening with the
+         door set back in it) or the rear fence with its GATE.
+     Local frame: the front is +z, the back wall at -hd, the alley edge at
+     -hd - yd. One collider per fence run, wing and garage. Near tile only,
+     bar the wing. */
+  function rowYard(b, rf, hw, hd, st, fh, seed) {
+    const yd = b.yd, zB = -hd, zA = -hd - yd;
+    const c = Math.cos(rf.rot), s = Math.sin(rf.rot);
+    const alongX = b.face === "s" || b.face === "n";
+    const low = (alongX ? c : -s) > 0 ? -1 : 1;           // local x sign of the run's low end
+    const W = function (lx, lz) { return [b.x + lx * c + lz * s, b.z - lx * s + lz * c]; };
+    const col = function (lx0, lx1, lz0, lz1, y1) {
+      const p = W((lx0 + lx1) / 2, (lz0 + lz1) / 2);
+      oriented(p[0], p[1], Math.abs(lx1 - lx0) / 2, Math.abs(lz1 - lz0) / 2, rf.rot, 0, y1);
+    };
+    // the back extension: on the low side, so it never meets the next
+    // house's party fence
+    let wingD = 0;
+    if (st >= 2 && yd >= 12 && rf.Wd >= 4.6 && hq(b.x, b.z, 911) < 0.55) {
+      wingD = Math.min(5.5, yd - 8);
+      const ww = Math.min(4, Math.max(2.8, rf.Wd * 0.55)), wst = Math.min(st, 2);
+      const wx = low * (hw - ww / 2), wz = zB - wingD / 2, wTop = GY + wst * fh;
+      facade(b.wall, b.glass, M_ROW, fh, 2.3, wst * fh); bSeed = seed;
+      walls(wx, wz, ww / 2, wingD / 2, FOOT, wTop + 0.35, function (k) {
+        bFl = 0;
+        if (k === 0) return false;                         // against the back wall
+        // the party side is blank; the yard side has the kitchen door
+        const party = low < 0 ? 3 : 1;
+        if (k === party) bFl = F_BLANK;
+        else if (k === 4 - party) { bFl = F_DOOR; bDoor = 0; }
+      });
+      plain(deckOf(b), M_DECK);
+      topQuad(wx, wz, ww / 2, wingD / 2, wTop + 0.35);
+      col(wx - ww / 2, wx + ww / 2, zB - wingD, zB, wTop + 0.35);
+    }
+    if (FAR) return;
+    const brickWall = hq(b.x, b.z, 912) < 0.4;
+    const fenceHex = brickWall ? shade(b.wall, 0.78) : [0x6e5a44, 0x7c7468, 0x5a4a3a][(hq(b.x, b.z, 913) * 3) | 0];
+    const fH = brickWall ? 1.65 : 1.8, fT = brickWall ? 0.11 : 0.04;
+    const fenceBrush = function () { if (brickWall) plain(fenceHex, M_BRICK, F_BLANK); else plain(fenceHex, M_BARN); };
+    const fenceTop = function (x0, x1, z0, z1) {          // brick coping / timber cap rail
+      if (brickWall) { plain(0x9a958a); box((x0 + x1) / 2, (z0 + z1) / 2, Math.abs(x1 - x0) / 2 + 0.03, Math.abs(z1 - z0) / 2 + 0.03, GY + fH, GY + fH + 0.07); }
+    };
+    // garage or gate on the alley
+    const garage = rf.Wd >= 4.8 && hq(b.x, b.z, 914) < 0.33;
+    const gD = 5.6, gH = 2.75;
+    let zFenceEnd = zA;
+    if (garage) {
+      const gw = hw - 0.03, t = 0.22, dW = Math.min(2.6, rf.Wd - 1.4), dH = 2.2, gz0 = zA, gz1 = zA + gD;
+      const gHex = brickWall ? shade(b.wall, 0.82) : 0x8d8578;
+      // the body behind the door line, then the front wall round the opening
+      plain(gHex, M_BRICK, F_BLANK);
+      box(0, (gz0 + t + gz1) / 2, gw, (gz1 - gz0 - t) / 2, FOOT, GY + gH);
+      const jw = (2 * gw - dW) / 2;
+      box(-gw + jw / 2, gz0 + t / 2, jw / 2, t / 2, FOOT, GY + gH);
+      box(gw - jw / 2, gz0 + t / 2, jw / 2, t / 2, FOOT, GY + gH);
+      box(0, gz0 + t / 2, dW / 2, t / 2, GY + dH, GY + gH);
+      // the roll-up door, set back in the opening
+      plain([0x5d6266, 0x7b3a2c, 0x3f4a3e, 0xb9b3a6][(hq(b.x, b.z, 915) * 4) | 0], M_METAL, F_BLANK);
+      quad(dW / 2, FOOT, gz0 + t - 0.005, -dW / 2, FOOT, gz0 + t - 0.005, -dW / 2, GY + dH, gz0 + t - 0.005, dW / 2, GY + dH, gz0 + t - 0.005, 0, 0, -1, 0, 0, dW, dH);
+      // a felt roof with a lip
+      plain(0x3a3836, M_DECK);
+      box(0, (gz0 + gz1) / 2 - 0.1, gw + 0.05, gD / 2 + 0.15, GY + gH, GY + gH + 0.12);
+      col(-gw, gw, gz0, gz1, GY + gH + 0.12);
+      zFenceEnd = gz1;
+    } else {
+      // the rear fence with its gate (the gate on the side away from the wing)
+      const gx = -low * (hw - 1.0), gw2 = 0.5;
+      const xa = -hw, xb = gx - gw2, xc = gx + gw2, xd = hw;
+      fenceBrush();
+      if (xb - xa > 0.1) box((xa + xb) / 2, zA + fT, (xb - xa) / 2, fT, FOOT, GY + fH);
+      if (xd - xc > 0.1) box((xc + xd) / 2, zA + fT, (xd - xc) / 2, fT, FOOT, GY + fH);
+      fenceTop(xa, xb, zA, zA + 2 * fT); fenceTop(xc, xd, zA, zA + 2 * fT);
+      // the gate leaf: boards in a frame, a hand's width clear of the posts
+      plain(0x5a4632, M_BARN);
+      box(gx, zA + fT, gw2 - 0.03, 0.03, GY + 0.08, GY + 1.7);
+      col(-hw, hw, zA, zA + 2 * fT, GY + fH);
+    }
+    // party fences, from the house (or its wing) to the alley (or the garage)
+    const zF0 = zB - (wingD > 0 ? wingD : 0), zF1 = zFenceEnd + (garage ? 0 : 2 * fT);
+    const fence = function (lx, z0) {
+      if (z0 - zF1 < 0.5) return;
+      fenceBrush();
+      box(lx, (z0 + zF1) / 2, fT, (z0 - zF1) / 2, FOOT, GY + fH);
+      fenceTop(lx - fT, lx + fT, zF1, z0);
+      col(lx - fT, lx + fT, zF1, z0, GY + fH);
+    };
+    fence(low * (hw - fT), zF0);
+    if (b.ye) fence(-low * (hw - fT), zB);
   }
 
   /* A HOUSE'S PARTS, from its plan record: the garage wing inside the
