@@ -937,11 +937,16 @@
       // that stood through the house's own roof.
       const fb = build(root, fx, fz, fw, fd, 2, 0xe7ddc9, 0, { stairs: true, dress: { style: "queenanne" } });
       const door = { x: fx, z: fz - fd / 2 + 1.6, nx: 0, nz: 1 };
-      lots.push({ cx: fx, cz: fz, w: fw, d: fd, kind: "house", district: "farmland", building: { ...(fb || {}), name: "Farmhouse", door } });
-      // dress interiors if the shared dresser exists
-      if (CBZ.cityFurnishApartment && fb) {
-        const fh = fb.FH || 4;
-        for (let k = 0; k < 2; k++) CBZ.cityFurnishApartment(fb, k * fh, ((fx | 0) + (fz | 0) + k) & 0x7fffffff);
+      const farmLot = { cx: fx, cz: fz, w: fw, d: fd, kind: "house", district: "farmland", building: { ...(fb || {}), name: "Farmhouse", door } };
+      lots.push(farmLot);
+      // A FARMHOUSE IS A HOUSE (city/house_plan.js: the hall and its stair,
+      // the living room, the kitchen, the dining room and the study, the
+      // bedrooms and the bathroom upstairs). Both storeys used to be dressed
+      // as a hall of flats: five bare rooms a floor with a bed each, no
+      // kitchen and no bathroom anywhere in the house.
+      if (fb && CBZ.cityHouse && CBZ.cityHouse.furnish) {
+        fb.name = "Farmhouse";
+        try { CBZ.cityHouse.furnish(fb, farmLot); } catch (e) { console.warn("[farmhouse]", e); }
       }
     }
 

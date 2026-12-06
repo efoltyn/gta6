@@ -1216,9 +1216,16 @@
           try { b = mk(root, bx, bz, w, d, storeys, color, sideArg, tradeDress); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
-          // object spread used to make it)
+          // object spread used to make it).
+          // A PARCEL THE STREAMER FREED AND BUILT AGAIN is a new shell on the
+          // same record: only the data decided above (and what other systems
+          // wrote that the shell does not carry) wins over it. Keeping every
+          // key kept the FIRST shell's group, lbox and colliders, so the house
+          // plan drew its walls, doors and stair into the shell that had gone,
+          // and a house you came back to was an empty box.
+          if (!bb._lotKeys) Object.defineProperty(bb, "_lotKeys", { value: Object.keys(bb), enumerable: false });
           const keep = {};
-          for (const k in bb) keep[k] = bb[k];
+          for (const k in bb) if (bb._lotKeys.indexOf(k) >= 0 || !(k in b)) keep[k] = bb[k];
           Object.assign(bb, b, keep);
           bb.storeys = b.storeys != null ? b.storeys : storeys;
           if (isShop) {

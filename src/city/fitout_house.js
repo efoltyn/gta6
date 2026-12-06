@@ -25,6 +25,15 @@
      the stair its strings, its balusters and handrail, a cupboard under it,
                the balustrade round the well upstairs
 
+   A building of rooms (house_plan.js lodging) adds: the corridor (a runner,
+   lights, numbers by the doors), the office (a counter in its hatch with a
+   bell and the register, the key board, the clerk's desk), the room to let
+   (the bed with its head on the wall behind the shower room, a TV on a
+   dresser at its foot, a table at the window, the wardrobe in the entry),
+   the shower room, the flophouse cubicle, bunk rooms (real bunks on four
+   posts with a ladder and a guard rail), the mess, a flat's lobby and its
+   living room with the kitchen on the corridor wall.
+
    WHO LIVES HERE decides the finish (plan.tier, from the neighbourhood's
    own wealth): vinyl and carpet, a small sofa, a blind and a bare bulb in a
    poor street; oak, curtains and shaded lights in an ordinary one; parquet
@@ -123,7 +132,9 @@
     const prep = function (r) {
       r._keep = [];
       for (const dr of r.doors) {
-        const hw = dr.w / 2 + (dr.leaf ? 0.15 : 0.04), reach = Math.max(1.05, dr.leaf ? dr.w + 0.15 : 1.0);
+        // (a room to let is small: its door's leaf, hung to fold back on the
+        // shower room's wall, needs only its own swing)
+        const hw = dr.w / 2 + (dr.leaf ? 0.15 : 0.04), reach = r.type === "guest" ? dr.w + 0.04 : Math.max(1.05, dr.leaf ? dr.w + 0.15 : 1.0);
         if (dr.wall === "front") r._keep.push({ d0: r.d0, d1: r.d0 + reach, t0: dr.a - hw, t1: dr.a + hw });
         else if (dr.wall === "back") r._keep.push({ d0: r.d1 - reach, d1: r.d1, t0: dr.a - hw, t1: dr.a + hw });
         else if (dr.wall === "lo") r._keep.push({ d0: dr.a - hw, d1: dr.a + hw, t0: r.t0, t1: r.t0 + reach });
@@ -136,8 +147,9 @@
         const sp = plan.spots[nm];
         if (!sp || sp.room !== r) continue;
         const len = nm === "rack" ? 1.6 : nm === "wardrobe" ? 1.3 : 0.8, deep = nm === "rack" ? 0.36 : 0.66;
-        const along = sp.fd ? len / 2 : deep / 2 + 0.3, across = sp.fd ? deep / 2 + 0.3 : len / 2;
-        r._keep.push({ d0: sp.d - along - (sp.fd ? 0 : 0), d1: sp.d + along, t0: sp.t - across, t1: sp.t + across, spot: nm });
+        // (against a wall at constant d the piece is long in t, and the other way round)
+        const halfD = sp.fd ? deep / 2 + 0.3 : len / 2, halfT = sp.fd ? len / 2 : deep / 2 + 0.3;
+        r._keep.push({ d0: sp.d - halfD, d1: sp.d + halfD, t0: sp.t - halfT, t1: sp.t + halfT, spot: nm });
       }
     };
     const hit = function (a, c) { return a.d1 > c.d0 + 0.01 && a.d0 < c.d1 - 0.01 && a.t1 > c.t0 + 0.01 && a.t0 < c.t1 - 0.01; };
@@ -214,11 +226,12 @@
     };
 
     // ---- 1. FLOORS, CEILING ------------------------------------------------------
-    const WET = { bath: 1, wc: 1 };
+    const WET = { bath: 1, wc: 1, ensuite: 1 };
     const floorOf = function (r) {
       if (WET[r.type]) return [T.wet, T.wetTint, 0.6];
-      if (r.type === "kitchen") return [T.kitchen, T.kitTint, 0.6];
-      if (r.type === "bed" || r.type === "dress" || r.type === "store") return [T.bed, T.bedTint, 1.0];
+      if (r.type === "kitchen" || r.type === "mess") return [T.kitchen, T.kitTint, 0.6];
+      if (r.type === "bed" || r.type === "dress" || r.type === "store" || r.type === "guest" || r.type === "cubicle" || r.type === "bunks") return [T.bed, T.bedTint, 1.0];
+      if (r.type === "corridor" && plan.use === "inn") return ["carpet", 0x7a6a72, 1.0];
       return [T.floor, T.floorTint, 1.0];
     };
     /* (the ceiling is laid room by room like the floor: each room's lights are
@@ -719,9 +732,17 @@
       if (hasTub) {
         const ac = leafW === sideLo ? Wd.hi - 0.03 - tubL / 2 : Wd.lo + 0.03 + tubL / 2;
         const sill = winsOn(r, far).reduce(function (m, q) { return Math.min(m, q.y0); }, 9);
-        rw(r, far, ac, fy + 0.28, 0.39, tubL, 0.56, 0.75, PORC);                       // the tub's apron and rim
-        rw(r, far, ac, fy + 0.562, 0.39, tubL - 0.14, 0.004, 0.6, 0xb9c6cc, { faces: 4 });   // the water line in shadow
+        // THE TUB IS A VESSEL: an apron, a back and two ends round a basin 40 cm
+        // deep, a rolled rim on top (it was one white box with a grey line on its lid)
         const te = ac + (leafW === sideLo ? 1 : -1) * (tubL / 2 - 0.12);              // the tap end, by the far side wall
+        rw(r, far, ac, fy + 0.28, 0.055, tubL, 0.56, 0.08, PORC);                       // the back, on the wall
+        rw(r, far, ac, fy + 0.28, 0.725, tubL, 0.56, 0.08, PORC);                       // the apron
+        for (const e of [-1, 1]) rw(r, far, ac + e * (tubL / 2 - 0.05), fy + 0.28, 0.39, 0.1, 0.56, 0.59, PORC);   // the ends
+        rw(r, far, ac, fy + 0.08, 0.39, tubL - 0.2, 0.16, 0.59, 0xe9edee);             // the basin's floor → 0.16
+        rw(r, far, ac, fy + 0.565, 0.735, tubL + 0.02, 0.03, 0.1, 0xfafaf8);           // the rolled rim
+        rw(r, far, ac, fy + 0.565, 0.045, tubL + 0.02, 0.03, 0.09, 0xfafaf8);
+        rw(r, far, ac, fy + 0.03, 0.76, tubL - 0.1, 0.06, 0.012, 0xdedcd6);            // the apron's shadow line at the floor
+        rw(r, far, te - (leafW === sideLo ? 0.12 : -0.12), fy + 0.165, 0.39, 0.05, 0.006, 0.05, CHROME);   // the plug
         rw(r, far, te, fy + 0.66, 0.39, 0.05, 0.14, 0.05, CHROME);
         rw(r, far, te - (leafW === sideLo ? 0.08 : -0.08), fy + 0.72, 0.39, 0.16, 0.03, 0.03, CHROME);
         if (sill > 2.0 || !r.ext[far]) { rw(r, far, te, fy + 1.5, 0.06, 0.022, 1.3, 0.022, CHROME); rw(r, far, te, fy + 2.12, 0.2, 0.2, 0.014, 0.2, CHROME); }
@@ -766,7 +787,30 @@
       if (utility || (depth > 3.5 && plan.tier !== "poor")) {
         // room to spare: the washing machine and a linen cupboard
         const wm = put(r, leafW, inFrom(r, dw, room - 0.45), 0.62, 0.6, 0.5);
-        if (wm) { hb(wm.d, fy + 0.43, wm.t, 0.6, 0.86, 0.6, 0xe9eaea); const f = at(r, wm.wall, wm.a, 0.02 + 0.6 + 0.008); hb(f.d, fy + 0.42, f.t, W_isD(wm.wall) ? 0.012 : 0.34, 0.34, W_isD(wm.wall) ? 0.34 : 0.012, 0x39424a); const R = F.R(wm.R.d0, wm.R.d1, wm.R.t0, wm.R.t1); B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 0.86); }
+        if (wm) {
+          // A WASHING MACHINE: the cabinet, the control strip with its dial and
+          // the soap drawer, and a round door: a chrome ring (eight bars) round
+          // tinted glass. (It was a white box with a dark square on it.)
+          const isD = W_isD(wm.wall);
+          hb(wm.d, fy + 0.43, wm.t, 0.6, 0.86, 0.6, 0xe9eaea);
+          const face = function (off) { return at(r, wm.wall, wm.a, 0.02 + 0.6 + off); };
+          const fp = function (off, along, y, w, h, col) { const q = at(r, wm.wall, wm.a + along, 0.02 + 0.6 + off); hb(q.d, y, q.t, isD ? 0.012 : w, h, isD ? w : 0.012, col); };
+          fp(0.006, 0, fy + 0.79, 0.58, 0.1, 0xdcdedf);                       // the control strip
+          fp(0.012, -0.2, fy + 0.79, 0.14, 0.06, 0xf4f4f2);                   // the soap drawer
+          fp(0.016, 0.18, fy + 0.79, 0.05, 0.05, 0x8a8e92);                   // the dial
+          fp(0.014, 0.06, fy + 0.79, 0.1, 0.025, 0x1c2a30);                   // the display
+          const c = face(0.012), cy = fy + 0.4, rr = 0.17;
+          for (let i = 0; i < 8; i++) {
+            const a0 = (i / 8) * Math.PI * 2, a1 = ((i + 1) / 8) * Math.PI * 2;
+            const p0 = at(r, wm.wall, wm.a + Math.cos(a0) * rr, 0.02 + 0.6 + 0.012), p1 = at(r, wm.wall, wm.a + Math.cos(a1) * rr, 0.02 + 0.6 + 0.012);
+            const P0 = F.P(p0.d, p0.t), P1 = F.P(p1.d, p1.t);
+            B.beam(P0.x, cy + Math.sin(a0) * rr, P0.z, P1.x, cy + Math.sin(a1) * rr, P1.z, 0.035, 0.03, 0xc9cdd1);
+          }
+          fp(0.008, 0, cy, 0.24, 0.24, 0x2c3a42);                             // the glass
+          fp(0.009, 0, cy, 0.17, 0.3, 0x2c3a42); fp(0.009, 0, cy, 0.3, 0.17, 0x2c3a42);
+          void c;
+          const R = F.R(wm.R.d0, wm.R.d1, wm.R.t0, wm.R.t1); B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 0.86);
+        }
         const lc = put(r, otherW, inFrom(r, dw, room - 0.4), 0.7, 0.42, 0.5, { noWin: true });
         if (lc) kit("wardrobe", lc, { len: 0.7, h: 1.9, deep: 0.42, tone: { wood: 0xe9e6de } });
       }
@@ -830,11 +874,292 @@
       void lSide;
     };
 
+    /* ---- ROOMS OFF A CORRIDOR (house_plan.js lodging: the inn, the
+       flophouse, the bunkhouse, the flats) -------------------------------- */
+    const sideOf = function (r) { const sd = r.sd || 1; return { sd: sd, outer: sd > 0 ? "hi" : "lo", spine: sd > 0 ? "lo" : "hi" }; };
+    // a bed: its head on wall w at P (from put), drawn and filed; nightstands where they fit
+    const bedAt = function (r, w, P, L, wide, ns, idx, duvet) {
+      const W = wallOf(r, w);
+      const c = at(r, w, P.a, 0.14 + L / 2), cp = F.P(c.d, c.t);
+      const bd = B.furn("bed", cp.x, cp.z, F.yaw(-W.dd, -W.dt), { len: L, wide: wide, tone: { linen: 0xe8e8ee, duvet: duvet, frame: tone.frame } });
+      if (bd && bd.beds && bd.beds[0]) r._bedRec = r._bedRec || bd.beds[0];
+      B.loot(cp.x, cp.z, "mattress");
+      if (ns) for (const e of ns) {
+        const na = P.a + e * (wide / 2 + 0.3);
+        if (na < W.lo + 0.24 || na > W.hi - 0.24) continue;
+        const n0 = at(r, w, na, 0.25);
+        const ty = FP.nightstand(B, G, n0.d, n0.t, look.wood, W.dd, W.dt);
+        const lq = F.P(n0.d, n0.t);
+        FP.tableLamp(B, lq.x, lq.z, ty, { rect: loc(r) });
+      }
+      return { c: c, x: cp.x, z: cp.z, yaw: F.yaw(-W.dd, -W.dt) };
+    };
+    const R_corridor = function (r) {
+      const tc = (r.t0 + r.t1) / 2, len = r.d1 - r.d0;
+      const S = plan.stair, walk = S ? (S.open > 0 ? [S.lane[1], r.t1] : [r.t0, S.lane[0]]) : [r.t0, r.t1];
+      const wc = (walk[0] + walk[1]) / 2, ww = walk[1] - walk[0];
+      // a runner down the walk, a light every three metres
+      rug(len / 2 + 0.2, wc, len - 1.0, Math.min(0.9, ww - 0.45), plan.use === "flop" ? shade(look.rug, 0.7) : look.rug);
+      const nL = Math.max(2, Math.round(len / 3));
+      for (let i = 0; i < nL; i++) lightAt(r, r.d0 + len * (i + 0.5) / nL, wc, { kind: "dome", r: 3.6, i: 0.5 });
+      if (k === 0) hb(0.35, fy + 0.007, 0, 0.55, 0.014, 1.1, 0x3a2e24, { faces: 4 });
+      // the number by every door (a brass plate on the corridor side)
+      for (const dr of r.doors) {
+        if (dr.w > 1.2) continue;
+        const wl = dr.wall, pa = dr.a + dr.w / 2 + 0.16;
+        rw(r, wl, pa, fy + 1.5, 0.008, 0.12, 0.08, 0.01, plan.use === "flats" ? 0x2a2a2a : 0xb99347);
+      }
+      // a plant at the corridor's far end, an extinguisher on the wall by the stair
+      const pe = F.P(r.d1 - 0.4, wc);
+      if (ww > 1.4) FP.plant(B, pe.x, pe.z, fy, true, salt + k);
+      const exW = S && S.open > 0 ? "hi" : "lo";
+      for (let ed = Math.min(r.d1 - 1.0, (S ? S.dT : 3) + 0.6); ed > 0.8; ed -= 0.35) {
+        const ex = at(r, exW, ed, 0.09);
+        if (!free(r, { d0: ed - 0.2, d1: ed + 0.2, t0: ex.t - 0.15, t1: ex.t + 0.15 })) continue;
+        hb(ex.d, fy + 0.95, ex.t, 0.16, 0.5, 0.16, 0xb3221c);
+        hb(ex.d, fy + 1.24, ex.t, 0.06, 0.08, 0.06, 0x222222);
+        break;
+      }
+    };
+    const R_office = function (r) {
+      const O = sideOf(r), hatch = r.doors.filter(function (d) { return d.hatch; })[0];
+      if (!hatch) return;
+      // THE COUNTER: across the hatch, just inside it, with a lift flap at the
+      // far end for the clerk; a bell and the register on it
+      const cL = hatch.w - 0.62, ca = hatch.a - 0.31;
+      const W = wallOf(r, O.spine);
+      const p0 = at(r, O.spine, ca, 0.3);
+      if (W.d == null) {
+        hb(p0.d, fy + 0.5, p0.t, cL, 1.0, 0.56, shade(look.wood, 0.8));                      // the front
+        hb(p0.d, fy + 1.03, p0.t + O.sd * 0.03, cL + 0.06, 0.05, 0.66, 0x3a3430);              // the top
+        hb(p0.d, fy + 0.85, p0.t + O.sd * 0.29, cL - 0.04, 0.03, 0.04, 0x2a2622);             // the staff shelf's lip
+        hb(p0.d + 0.25, fy + 1.1, p0.t, 0.08, 0.06, 0.08, 0xc9a34a);                          // the bell
+        hb(p0.d - 0.3, fy + 1.068, p0.t + O.sd * 0.08, 0.34, 0.025, 0.24, 0x5a2a22);          // the register
+        hb(p0.d - 0.3, fy + 1.082, p0.t + O.sd * 0.08, 0.32, 0.004, 0.22, 0xf2eee2);
+        const fl0 = at(r, O.spine, hatch.a + hatch.w / 2 - 0.3, 0.3);
+        hb(fl0.d, fy + 1.55, fl0.t + O.sd * 0.26, 0.56, 1.0, 0.04, shade(look.wood, 0.8));    // the flap, up against its post
+        const R = F.R(p0.d - cL / 2, p0.d + cL / 2, Math.min(p0.t - 0.28, p0.t + 0.28), Math.max(p0.t - 0.28, p0.t + 0.28));
+        B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 1.05);
+        r._keep.push({ d0: p0.d - cL / 2 - 0.1, d1: hatch.a + hatch.w / 2 + 0.1, t0: Math.min(p0.t, p0.t + O.sd * 1.4), t1: Math.max(p0.t, p0.t + O.sd * 1.4) });
+      }
+      // the key board on the back wall: a hook and a fob for every room
+      const kb = at(r, "back", (r.t0 + r.t1) / 2 + O.sd * 0.2, 0.02);
+      hb(kb.d, fy + 1.6, kb.t, 0.03, 0.6, 0.9, shade(look.wood, 0.7));
+      for (let i = 0; i < 12; i++) {
+        const kt = kb.t - 0.36 + (i % 6) * 0.144, ky = fy + 1.75 - Math.floor(i / 6) * 0.28;
+        hb(kb.d - 0.03, ky, kt, 0.03, 0.012, 0.012, 0xb99347);
+        if (H(salt, i, 0xB0A) < 0.7) hb(kb.d - 0.035, ky - 0.07, kt, 0.012, 0.1, 0.035, [0xb3221c, 0x2a5a9a, 0x3a7a3a][i % 3]);
+      }
+      // the clerk's desk and chair, a filing cabinet, a safe-coloured cash box
+      const dk = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.62, 0.8);
+      if (dk) { B.furn("desk", dk.x, dk.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.6 }); FP.tableLamp(B, F.P(dk.d, dk.t).x, F.P(dk.d, dk.t).z, fy + 0.745, { rect: loc(r) }); }
+      const fc = put(r, "back", O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5);
+      if (fc) { hb(fc.d, fy + 0.66, fc.t, W_isD("back") ? 0.6 : 0.46, 1.32, W_isD("back") ? 0.46 : 0.6, 0x7d8288); for (let q = 0; q < 4; q++) { const f2 = at(r, "back", fc.a, 0.62 + 0.004); hb(f2.d, fy + 0.2 + q * 0.32, f2.t, 0.012, 0.27, 0.4, 0x8a9096); } }
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.2, i: 0.6 });
+    };
+    const R_guest = function (r, idx) {
+      const O = sideOf(r), L = 2.05, len = r.d1 - r.d0, zone = r.t1 - r.t0;
+      // the entry's mouth into the bedroom stays clear
+      if (r.alc) r._keep.push({ d0: r.alc.d0 + (r.ens === "a" ? 0.45 : 0), d1: r.alc.d1 - (r.ens === "z" ? 0.45 : 0), t0: O.sd > 0 ? r.t0 : r.t1 - 0.8, t1: O.sd > 0 ? r.t0 + 0.8 : r.t1 });
+      const wide = len >= 3.6 || r.master ? 1.5 : 1.35;
+      // the bed's head on the wall behind the shower room, along the room
+      const headW = r.ens === "z" || r.endBath === "z" ? "back" : "front";
+      let head = null, P = null, ns = [-1, 1];
+      if (len >= L + 0.16 + 0.75) {
+        P = put(r, headW, null, wide + 1.0, L + 0.16, 0, { gap: 0 });
+        if (!P) { P = put(r, headW, O.sd > 0 ? r.t1 : r.t0, wide + 0.5, L + 0.16, 0, { gap: 0 }); ns = [O.sd > 0 ? -1 : 1]; }
+        if (P) head = headW;
+      }
+      if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.5, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = [1]; }
+      if (!P && zone >= L + 0.16) { P = put(r, O.outer, null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = O.outer; ns = null; }
+      if (!P) { P = put(r, OPP[headW], null, wide + 0.1, L + 0.16, 0, { gap: 0 }); head = OPP[headW]; ns = null; }
+      if (P) {
+        const bd = bedAt(r, head, P, L, wide, ns, idx, pick(FP.LINEN, 30 + idx));
+        art(r, head, P.a, fy + 1.55, Math.min(1.1, wide), 0.6, FP.ART[(H(salt + idx, 9, 0xA27) * FP.ART.length) | 0]);
+        if (r._bedRec && !owned && H(salt, 40 + idx, 0x9E4) < 0.35) B.person({ x: bd.x, z: bd.z, face: bd.yaw, bed: r._bedRec, when: "night", opts: { resident: true } });
+        // the TV on a dresser across from the foot of the bed
+        const tv = put(r, OPP[head], P.a, 1.1, 0.42, 0.4) || put(r, O.outer, null, 1.1, 0.42, 0.5);
+        if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.1);
+      }
+      // a small table and a chair at the window
+      const tb = put(r, O.outer, null, 0.75, 0.6, 0.55);
+      if (tb) { B.furn("table", tb.x, tb.z, tb.yaw, { len: 0.75, deep: 0.6, seats: 1, tone: { wood: look.wood, cloth: look.sofa } }); hb(tb.d, fy + 0.77, tb.t, 0.2, 0.02, 0.28, 0xf2eee2); }
+      // the wardrobe in the entry, across from the shower room's door
+      const own = plan.spots.wardrobe && plan.spots.wardrobe.room === r;
+      const wOpt = { len: 1.0, h: 2.0, deep: 0.58, tone: { wood: look.wood } };
+      if (own) { const sp = plan.spots.wardrobe, p = F.P(sp.d, sp.t); if (B.furn("wardrobe", p.x, p.z, F.yaw(-sp.fd, -sp.ft), Object.assign({}, wOpt, { len: 1.2 }))) B.loot(p.x, p.z, "closet"); }
+      else if (r.alc) {
+        const a = r.alc, far = r.ens === "a", dC = far ? a.d1 - 0.31 : a.d0 + 0.31, tC = (a.t0 + a.t1) / 2, p = F.P(dC, tC);
+        if (a.d1 - a.d0 >= 1.5 && B.furn("wardrobe", p.x, p.z, F.yaw(far ? -1 : 1, 0), Object.assign({}, wOpt, { len: Math.min(1.0, a.t1 - a.t0 - 0.9) }))) B.loot(p.x, p.z, "closet");
+      } else {
+        const wp = put(r, OPP[head || "front"], null, 1.0, 0.58, 0.5, { noWin: true });
+        if (wp && kit("wardrobe", wp, wOpt)) B.loot(wp.x, wp.z, "closet");
+      }
+      // a luggage rack by the wardrobe, a lamp in the entry
+      if (r.alc) { const a = r.alc, p = F.P((a.d0 + a.d1) / 2, (a.t0 + a.t1) / 2); B.light(p.x, p.z, { kind: "can", r: 2.6, i: 0.45, rect: loc(a) }); }
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: plan.tier === "poor" ? "bulb" : "dome", r: 4.2, i: 0.55 });
+    };
+    // A SHOWER ROOM: a shower in the far corner away from the door's leaf,
+    // the WC beside it (or on the leaf's wall past the leaf), a basin by the door
+    const R_ensuite = function (r) {
+      const dr = r.doors[0]; if (!dr) return;
+      const dw = dr.wall, far = OPP[dw], Wd = wallOf(r, dw);
+      const width = Wd.hi - Wd.lo, depth = Wd.deep;
+      const sideLo = W_isD(dw) ? "lo" : "front", sideHi = OPP[sideLo];
+      const leafW = (dr.a - Wd.lo) <= (Wd.hi - dr.a) ? sideLo : sideHi, otherW = OPP[leafW];
+      const sw = width >= 1.55 ? 0.82 : 0.72;
+      // the shower: a tray, glass on its open sides, the riser and the head
+      const ac = leafW === sideLo ? Wd.hi - 0.02 - sw / 2 : Wd.lo + 0.02 + sw / 2, e = leafW === sideLo ? -1 : 1;
+      rw(r, far, ac, fy + 0.025, 0.02 + sw / 2, sw, 0.05, sw, 0xeeeeec);
+      rw(r, far, ac, fy + 0.052, 0.02 + sw / 2, 0.12, 0.004, 0.12, 0x9aa0a4, { faces: 4 });            // the drain
+      rw(r, far, ac + e * sw / 2, fy + 1.05, 0.02 + sw / 2, 0.01, 1.95, sw, 0xcfe3ea, { glass: true });  // the side panel
+      rw(r, far, ac + e * sw * 0.2, fy + 1.05, 0.02 + sw, sw * 0.55, 1.95, 0.01, 0xcfe3ea, { glass: true });   // the fixed front pane
+      rw(r, far, ac + e * sw / 2, fy + 1.05, 0.02 + sw, 0.025, 1.95, 0.025, CHROME);                      // its post
+      rw(r, far, ac, fy + 1.4, 0.045, 0.022, 1.05, 0.022, CHROME);
+      rw(r, far, ac, fy + 1.95, 0.17, 0.022, 0.022, 0.26, CHROME);
+      rw(r, far, ac, fy + 1.93, 0.28, 0.2, 0.018, 0.2, CHROME);
+      rw(r, far, ac, fy + 1.1, 0.04, 0.14, 0.14, 0.03, CHROME);
+      const s0 = at(r, far, ac - sw / 2, 0), s1 = at(r, far, ac + sw / 2, sw + 0.04);
+      r._keep.push({ d0: Math.min(s0.d, s1.d), d1: Math.max(s0.d, s1.d), t0: Math.min(s0.t, s1.t), t1: Math.max(s0.t, s1.t) });
+      // the WC: on the far wall at the leaf's corner where there is width, else on the leaf's wall past the leaf
+      if (width - sw >= 0.78) wcOn(r, far, leafW === sideLo ? Wd.lo + 0.42 : Wd.hi - 0.42);
+      else wcOn(r, leafW, inFrom(r, dw, Math.max(dr.w + 0.32, depth - 0.42)));
+      // the basin by the door on the other wall, with its mirror
+      if (depth - sw >= 0.66) vanityOn(r, otherW, inFrom(r, dw, 0.36));
+      rw(r, leafW, inFrom(r, dw, Math.min(depth - 0.3, dr.w + 0.35)), fy + 1.15, 0.05, 0.45, 0.02, 0.02, CHROME);
+      rw(r, leafW, inFrom(r, dw, Math.min(depth - 0.3, dr.w + 0.35)), fy + 0.95, 0.065, 0.4, 0.38, 0.03, look.accent);
+      const c = at(r, dw, (Wd.lo + Wd.hi) / 2, depth * 0.5), cp = F.P(c.d, c.t);
+      B.light(cp.x, cp.z, { kind: "dome", r: 2.8, i: 0.7, rect: loc(r) });
+    };
+    const R_cubicle = function (r, idx) {
+      const O = sideOf(r), L = 1.95;
+      // a single bed with its head on the window wall, a chair, a hook rail
+      const P = put(r, O.outer, null, 0.95, L + 0.1, 0.5, { gap: 0 }) || put(r, "back", null, 0.95, L + 0.1, 0.5, { gap: 0 });
+      if (P) bedAt(r, P.wall, P, L, 0.9, null, idx, pick([0x6a6a5a, 0x5a6a7a, 0x7a5a4a, 0x8a8a7a], 50 + idx));
+      const ch = put(r, "front", null, 0.5, 0.5, 0.5);
+      if (ch) B.furn("chair", ch.x, ch.z, ch.yaw, {});
+      const cs = put(r, "back", null, 0.6, 0.42, 0.5);
+      if (cs) { kit("credenza", cs, { len: 0.6, h: 0.75, deep: 0.42, n: 2, tone: { wood: 0x7a6a58 } }); hb(cs.d, fy + 0.8, cs.t, 0.18, 0.1, 0.12, 0x3a3a3a); }
+      const hw = O.spine, ha = Math.max(r.d0 + 0.3, Math.min(r.d1 - 0.3, (r.d0 + r.d1) / 2 + 0.6));
+      rw(r, hw, ha, fy + 1.7, 0.03, 0.6, 0.04, 0.04, 0x5a4a3a);
+      const cc = FP.COATS[(H(salt, idx, 0xC0B) * FP.COATS.length) | 0];
+      rw(r, hw, ha - 0.15, fy + 1.32, 0.1, 0.36, 0.7, 0.14, cc);
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "bulb", r: 3.2, i: 0.5 });
+    };
+    // A BUNK BED: two frames on four corner posts, a ladder at the foot, a
+    // guard rail on the top bunk; the lower bunk is a bed you can sleep in
+    const bunk = function (r, w, P, idx) {
+      const W = wallOf(r, w), L = 1.95, wd = 0.9;
+      const c = at(r, w, P.a, 0.14 + L / 2), cp = F.P(c.d, c.t), yaw = F.yaw(-W.dd, -W.dt);
+      const bd = B.furn("bed", cp.x, cp.z, yaw, { len: L, wide: wd, tone: { linen: 0xe8e8ee, duvet: pick([0x5a6a4a, 0x4a5a6a, 0x7a4a3a], 60 + idx), frame: 0x3a3a3a } });
+      if (bd && bd.beds && bd.beds[0] && !r._bedRec) r._bedRec = bd.beds[0];
+      const hb2 = function (dl, y, tl, sd, h, st, col) {          // in the bunk's own (along w, off w) terms
+        const p = at(r, w, P.a + tl, 0.14 + L / 2 + dl);
+        if (W.d != null) hb(p.d, y, p.t, sd, h, st, col, { free: true, faces: 63 }); else hb(p.d, y, p.t, st, h, sd, col, { free: true, faces: 63 });
+      };
+      const STEEL = 0x3a3d40;
+      for (const a of [-1, 1]) for (const b2 of [-1, 1]) hb2(b2 * (L / 2 + 0.02), fy + 0.9, a * (wd / 2 + 0.02), 0.05, 1.8, 0.05, STEEL);      // posts
+      for (const a of [-1, 1]) hb2(0, fy + 1.12, a * (wd / 2 + 0.02), L + 0.04, 0.08, 0.04, STEEL);                                         // upper side rails
+      for (const b2 of [-1, 1]) hb2(b2 * (L / 2 + 0.02), fy + 1.12, 0, 0.04, 0.08, wd, STEEL);                                             // upper end rails
+      hb2(0, fy + 1.15, 0, L - 0.04, 0.03, wd - 0.04, 0x6a5a48);                                                                          // the slats' board
+      hb2(0, fy + 1.24, 0, L - 0.08, 0.15, wd - 0.08, 0xe8e8ee);                                                                          // mattress
+      hb2(-L * 0.12, fy + 1.33, 0, L * 0.66, 0.05, wd - 0.06, pick([0x6a4a3a, 0x3a4a5a, 0x5a5a4a], 70 + idx));                          // blanket
+      hb2(L / 2 - 0.3, fy + 1.36, 0, 0.36, 0.1, wd - 0.3, 0xf2f2f0);                                                                      // pillow
+      for (const b2 of [-1, 1]) hb2(b2 * (L / 2 - 0.55) + 0.1, fy + 1.5, wd / 2 + 0.02, 0.03, 0.22, 0.03, STEEL);                       // guard rail posts
+      hb2(0.1, fy + 1.6, wd / 2 + 0.02, L - 1.0, 0.03, 0.03, STEEL);                                                                      // guard rail
+      // the ladder at the foot, on the open side
+      for (const q of [-1, 1]) hb2(-(L / 2 - 0.2) + q * 0.17, fy + 0.65, wd / 2 + 0.06, 0.03, 1.3, 0.03, STEEL);
+      for (let i = 0; i < 4; i++) hb2(-(L / 2 - 0.2), fy + 0.35 + i * 0.25, wd / 2 + 0.06, 0.34, 0.025, 0.025, STEEL);
+      B.loot(cp.x, cp.z, "mattress");
+    };
+    const R_bunks = function (r, idx) {
+      const O = sideOf(r), L = 1.95;
+      // bunks with their heads on the side walls (the room's partitions), lockers by the door
+      let n = 0;
+      for (const w of ["front", "back"]) {
+        const W = wallOf(r, w), span = W.hi - W.lo;
+        const m = Math.max(1, Math.min(2, Math.floor((span - 0.9) / 1.4)));
+        for (let i = 0; i < m; i++) {
+          const pref = O.sd > 0 ? W.hi - 0.6 - i * 1.4 : W.lo + 0.6 + i * 1.4;
+          const P = put(r, w, pref, 1.05, L + 0.16, 0.55, { gap: 0 });
+          if (P) { bunk(r, w, P, idx * 4 + n); n++; }
+        }
+      }
+      const lk = put(r, O.spine, null, 1.26, 0.5, 0.7, {});
+      if (lk) kit("locker", lk, { n: 3 });
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "bulb", r: 4.2, i: 0.55 });
+    };
+    // the mess: the kitchen run on the room's back partition, a long table with benches
+    const R_mess = function (r) {
+      const O = sideOf(r);
+      const W = wallOf(r, "back");
+      const a0 = O.sd > 0 ? W.hi - 0.08 : W.lo + 0.08, a1 = O.sd > 0 ? W.lo + 1.0 : W.hi - 1.0;
+      kitchenRun(r, "back", a0, a1);
+      const len = r.d1 - r.d0;
+      const tb = tableSet(r, r.d0 + (len - 0.7) * 0.45, (r.t0 + r.t1) / 2, Math.min(2.4, len - 2.2), 0.85, 6, true);
+      if (tb) B.light(tb.x, tb.z, { kind: "pendant", drop: 0.7, r: 4.2, i: 0.6, rect: loc(r), shade: look.accent });
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome", r: 4.6, i: 0.5 });
+    };
+    // a flat's lobby: a mat, coats on a rail, a light
+    const R_lobby = function (r) {
+      const O = sideOf(r);
+      const md = (r.d0 + r.d1) / 2;
+      const m = at(r, O.spine, md, 0.32);
+      hb(m.d, fy + 0.007, m.t, 0.85, 0.014, 0.5, 0x4a3a2a, { faces: 4 });
+      const wa = r.d1 - 0.35;
+      rw(r, O.spine, wa, fy + 1.72, 0.02, 0.5, 0.06, 0.02, look.wood);
+      const cc = FP.COATS[(H(salt, 17, 0xC0C) * FP.COATS.length) | 0];
+      rw(r, O.spine, wa, fy + 1.3, 0.09, 0.36, 0.66, 0.14, cc);
+      lightAt(r, md, (r.t0 + r.t1) / 2, { kind: "dome", r: 2.6, i: 0.5 });
+    };
+    // a flat's living room: the kitchen on the corridor wall, the table by it,
+    // the sofa against the lobby wall facing the window, the TV at the window
+    const R_flatliv = function (r, idx, studio) {
+      const O = sideOf(r);
+      const ran = kitchenRun(r, O.spine, r.d0 + 0.08, r.d1 - (studio ? 1.15 : 0.12));
+      const tb = tableSet(r, r.d0 + 1.2, O.sd > 0 ? r.t0 + 1.6 : r.t1 - 1.6, 1.0, 0.75, 2, true);
+      if (tb) B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.4, i: 0.55, rect: loc(r), shade: look.accent });
+      if (studio) {
+        const P = put(r, "back", O.sd > 0 ? r.t1 - 1.0 : r.t0 + 1.0, 1.4 + 0.6, 2.05 + 0.16, 0.5, { gap: 0 }) || put(r, O.outer, null, 1.4 + 0.1, 2.05 + 0.16, 0.5, { gap: 0 });
+        if (P) bedAt(r, P.wall, P, 2.05, 1.4, [O.sd > 0 ? -1 : 1], idx, look.linen);
+        const ac = put(r, "front", O.sd > 0 ? r.t1 - 0.8 : r.t0 + 0.8, 0.95, 0.92, 0.5);
+        if (ac) kit("armchair", ac, { tone: tone });
+        const tv = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.42, 0.6);
+        if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.2);
+      } else {
+        const sofaLen = Math.min(T.sofa, (r.t1 - r.t0) - 1.6);
+        const sofa = sofaLen >= 1.5 ? put(r, "back", O.sd > 0 ? r.t1 - sofaLen / 2 - 0.3 : r.t0 + sofaLen / 2 + 0.3, sofaLen, 0.9, 0.9) : null;
+        if (sofa) {
+          kit("sofa", sofa, { len: sofaLen, tone: tone });
+          const ct = at(r, "back", sofa.a, 0.02 + 0.9 + 0.5), cp = F.P(ct.d, ct.t);
+          B.furn("coffee", cp.x, cp.z, sofa.yaw, { len: Math.min(1.1, sofaLen - 0.6), deep: 0.5, tone: tone });
+          r._keep.push({ d0: ct.d - 0.35, d1: ct.d + 0.35, t0: ct.t - 0.6, t1: ct.t + 0.6 });
+          rug(ct.d, ct.t, 1.7, sofaLen + 0.4, look.rug);
+          const tv = put(r, "front", sofa.a, 1.3, 0.42, 0.5);
+          if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, 1.3);
+        }
+        const ac = put(r, O.outer, r.d0 + 1.0, 0.95, 0.92, 0.5);
+        if (ac && plan.tier !== "poor") kit("armchair", ac, { tone: tone });
+      }
+      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: T.light, drop: 0.5, r: 5 });
+      void ran;
+    };
+
     let bedIdx = 0;
     for (const r of fl.rooms) {
       prep(r);
       try {
-        if (r.type === "hall" || r.type === "landing") R_hall(r);
+        if (r.type === "corridor") R_corridor(r);
+        else if (r.type === "office") R_office(r);
+        else if (r.type === "guest") R_guest(r, bedIdx++);
+        else if (r.type === "ensuite") R_ensuite(r);
+        else if (r.type === "cubicle") R_cubicle(r, bedIdx++);
+        else if (r.type === "bunks") R_bunks(r, bedIdx++);
+        else if (r.type === "mess") R_mess(r);
+        else if (r.type === "lobby") R_lobby(r);
+        else if (r.type === "flatliv") R_flatliv(r, bedIdx++, false);
+        else if (r.type === "flatstudio") R_flatliv(r, bedIdx++, true);
+        else if (r.type === "hall" || r.type === "landing") R_hall(r);
         else if (r.type === "living") R_living(r);
         else if (r.type === "kitchen") R_kitchen(r);
         else if (r.type === "dining") R_dining(r);
