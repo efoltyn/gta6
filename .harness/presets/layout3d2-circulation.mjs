@@ -42,9 +42,9 @@ export default layout3dPreset({
     },
     {
       id: "town-tower-lift", kind: "layout",
-      label: "Neon Noodle, a 36-storey tower on Neon Row: ground floor",
-      focus: "BEFORE: the towers of the town skylines were built after the lift list was made, so a 36-storey block had a stair and nothing else. AFTER: every lot of five storeys or more gets a lift; here it stands off the dining room with a landing on every floor.",
-      view: `const l = H.byName(/Neon Noodle/); return H.plan(l.building, 0);`,
+      label: "Neon Noodle, a 36-storey tower on Neon Row: the flats on floor 3",
+      focus: "BEFORE: the towers of the town skylines were built after the lift list was made, so a 36-storey block had a stair and nothing else. AFTER: every lot of five storeys or more gets a lift, its place fixed before the flats are planned; here the hall ends at its doors, and it lands on all 36 floors.",
+      view: `const l = H.byName(/Neon Noodle/); return Object.assign(H.plan(l.building, 3), { steps: 60, settleMs: 2500 });`,
     },
     {
       id: "ironjaw-concourse", kind: "layout",

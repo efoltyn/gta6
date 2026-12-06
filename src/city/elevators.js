@@ -526,14 +526,15 @@
       if (m.base > 2.9 && m.base < h - 2.8 && m.base - last.base > 2.9) levels.push(m);
     }
     levels.push({ base: h, roof: true, name: "Roof" });
-    // THE LANDINGS ARE CLEAR. An upper storey was furnished before the lift
-    // went up; anything a furnisher stood wholly inside a landing's cab room
+    // THE LANDINGS ARE CLEAR. Every storey (a town tower's ground floor too:
+    // its lift goes up the first time somebody comes near) was furnished
+    // before the lift; anything a furnisher stood wholly inside a landing's cab room
     // or the 1.4 m in front of its doors (a sofa, a desk, a shelf) goes, its
     // collider, its walk top and its mesh, so every landing opens onto floor.
     {
       const a = P(-(FRAMELAT + 0.35), 0), c = P(FRAMELAT + 0.35, GDOOR + 1.4);
       const lr = { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) };
-      for (const L of levels) if (!L.roof && L.base >= 1) clearLanding(b, lr, L.base);
+      for (const L of levels) if (!L.roof) clearLanding(b, lr, L.base < 1 ? 0.14 : L.base);
       // and the lazy fit-outs that come later keep off it (walked, not stood on)
       if (b.keepRects) b.keepRects.push(lr);
     }
