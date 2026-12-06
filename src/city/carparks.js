@@ -19,9 +19,10 @@
    paint street cars wear (vehicles.js streetPaint), not its catalogue colour.
 
    Sources registered here:
-     - every metro city's plan.parking "lot" (metroplan.js), with the stall
-       grid metro_ground.js paints (bands of two 5.4 m rows on a 7.4 m aisle,
-       2.7 m bays), and its door on the side facing the building it serves;
+     - every car park a metro city paints (metro_ground.js: its solve's lots
+       and the blocks a lot fills), with the same stall grid it paints (bands
+       of two 5.4 m rows on a 7.4 m aisle, 2.7 m bays), and its door on the
+       side facing the building it serves;
    and by their builders:
      - the airport's surface lot and its multi-storey's ground deck
        (island_airport.js).
@@ -180,10 +181,16 @@
   }
   function metroLots() {
     for (const M of CBZ.metroCities || []) {
-      const P = M.plan; if (!P || !P.parking) continue;
+      const P = M.plan, S = M.solve;
+      if (!P || !S) continue;
       const B = P.bldgs || [];
-      P.parking.forEach(function (r, i) {
-        if (r.kind !== "lot") return;
+      // the rects metro_ground.js actually paints stalls in: the lots as the
+      // solve clipped them to their pad / block / the rail, and the blocks a
+      // lot fills whole (their inner edge, 0.3 m in)
+      const rects = [];
+      for (const l of S.lots || []) if (l.kind === "lot") rects.push(l);
+      for (const b of S.blocks || []) if (b.lotAll) rects.push({ x0: b.x0 + b.sw + 0.3, x1: b.x1 - b.sw - 0.3, z0: b.z0 + b.sw + 0.3, z1: b.z1 - b.sw - 0.3 });
+      rects.forEach(function (r, i) {
         const st = stallsOfLot(r); if (!st.length) return;
         // the building it serves: the nearest one to the lot's middle; the
         // door is the point of the lot nearest that building
