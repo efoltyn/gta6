@@ -1769,6 +1769,52 @@
     parent.add(m);
     return m;
   }
+  /* ONE DRAW A MATERIAL. The meshes straight under `parent` that share a
+     material become one mesh: the same triangles and attributes, the same
+     material, the same place (each part's placement baked into its copy; a
+     shared geometry such as a CBZ.boxGeom size is copied, never touched).
+     Run before `parent` is first drawn: the parts it replaces never reach the
+     GPU, so nothing has to be given back. A material whose parts will not
+     merge (different attributes, or arrays already let go) keeps its parts. */
+  function mergeByMat(parent) {
+    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+    if (!merge) return 0;
+    const by = new Map();
+    for (const m of parent.children) {
+      if (!m.isMesh || m.isInstancedMesh || Array.isArray(m.material)) continue;
+      let L = by.get(m.material);
+      if (!L) by.set(m.material, (L = []));
+      L.push(m);
+    }
+    let saved = 0;
+    by.forEach(function (L, mat) {
+      if (L.length < 2) return;
+      let out = null;
+      try {
+        const geos = [];
+        for (const m of L) {
+          const a = m.geometry.attributes;
+          for (const k in a) if (!a[k].array || a[k].array.length < a[k].count * a[k].itemSize) return;
+          m.updateMatrix();
+          const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+          g.clearGroups();
+          g.applyMatrix4(m.matrix);
+          geos.push(g);
+        }
+        out = merge(geos, false);
+      } catch (e) { out = null; }
+      if (!out) return;
+      out.computeBoundingSphere();
+      const one = new THREE.Mesh(out, mat);
+      one.castShadow = L.some(function (m) { return m.castShadow; });
+      one.receiveShadow = L.some(function (m) { return m.receiveShadow; });
+      one.matrixAutoUpdate = false; one.updateMatrix();
+      for (const m of L) parent.remove(m);
+      parent.add(one);
+      saved += L.length - 1;
+    });
+    return saved;
+  }
 
   /* THE DOOR ASSEMBLY, in a local frame where +Z is OUT of the vault (toward
      the room you stand in) and +X runs across the opening. It is built once
@@ -3083,7 +3129,11 @@
     for (const sx of [-1, 1]) vbox(grp, t, h, d, M2.body, sx * (w / 2 - t / 2), h / 2, 0);
     vbox(grp, w, t, d, M2.body, 0, h - t / 2, 0);
     vbox(grp, w, t, d, M2.body, 0, t / 2, 0);
-    // the money inside, visible the moment the door is off
+    // the money inside, visible the moment the door is off (shown and hidden
+    // all at once: one group, merged below)
+    const cash = new THREE.Group();
+    cash.name = "safe-cash";
+    grp.add(cash);
     const bricks = [];
     const nB = G.bricks;
     for (let i = 0; i < nB; i++) {
@@ -3094,8 +3144,8 @@
       if (by + 0.1 > h - t) break;
       let m = null;
       if (CBZ.itemAssetBaked) { try { m = CBZ.itemAssetBaked(null, null, null, { kind: "cashbrick" }); } catch (e) { m = null; } }
-      if (m) { m.position.set(bx, by - 0.055, -d * 0.1); m.rotation.y = Math.PI / 2; grp.add(m); }
-      else m = vbox(grp, bw, 0.1, Math.min(0.16, d * 0.5), M2.note, bx, by, -d * 0.1);
+      if (m) { m.position.set(bx, by - 0.055, -d * 0.1); m.rotation.y = Math.PI / 2; cash.add(m); }
+      else m = vbox(cash, bw, 0.1, Math.min(0.16, d * 0.5), M2.note, bx, by, -d * 0.1);
       bricks.push(m);
     }
     // the door, hung on its left edge
@@ -3124,6 +3174,17 @@
       vcyl(pivot, 0.016, 0.016, 0.02, 10, M2.ring, w * 0.5, h * 0.62, 0.08, Math.PI / 2, 0, 0);
       vbox(pivot, w * 0.3, 0.022, 0.03, M2.chrome, w * 0.5, h * 0.82, 0.085);
     }
+    // A SAFE WAS SIXTEEN DRAWS: the carcass's five boxes, and the door, its
+    // face, two hinges, the dial in its ring, the knob, the index mark and the
+    // lever's three parts, each a mesh. Every shop has one now, and they are
+    // drawn through the walls: inside an island shop on the phone profile
+    // 304 draw calls were safes (tools/speed.mjs --places, 2026-12-06; 170
+    // before the layout waves). The carcass never moves and the door assembly
+    // only swings as one (sf.pivot), and the cash is shown and hidden all at
+    // once (sf.bricks), so each is one mesh a material.
+    mergeByMat(grp);
+    mergeByMat(pivot);
+    mergeByMat(cash);
     spec.parent.add(grp);
     // where it is in the world
     const c = toW(spec.lx, spec.lz);
@@ -3138,7 +3199,7 @@
       _bal: Math.max(0, Math.round(spec.of || 0)), _t: null,
       hp0: G.hp, hp: G.hp, sev: G.sev,
       open: false, opening: 0, swing: 0, openT: 0,
-      group: grp, pivot: pivot, bricks: bricks, col: null, _breachReg: null,
+      group: grp, pivot: pivot, bricks: bricks.length ? [cash] : [], col: null, _breachReg: null,
     };
     if (G.solid) {
       // its footprint in the world (a quarter-turn building, so a box stays a box)
