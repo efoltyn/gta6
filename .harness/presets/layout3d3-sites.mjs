@@ -290,7 +290,7 @@ if (window.__jf === 1) {
       for (let i = 0; i < 30 * 60; i++) {
         CBZ.stepSim(1 / 30);
         const as = cr.airspeed != null ? cr.airspeed : cr.speed;
-        if (!rot && as > 70) { K.s = true; rot = true; r.rotateAtRun = Math.round(cr.pos.x - x0); }
+        if (!rot && as > 40) { K.s = true; rot = true; r.rotateAtRun = Math.round(cr.pos.x - x0); }
         if (rot && cr.pos.y - y0 > 50) K.s = false;
         if (i % 60 === 0) trace.push([Math.round(i / 30), Math.round(as || 0), Math.round(cr.pos.y - y0), cr._afs ? cr._afs.gear : null]);
         if (cr.pos.y - y0 > 75 && cr._afs && cr._afs.gear === 0) break;
