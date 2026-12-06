@@ -1800,7 +1800,7 @@
       pen.tbox("wall", 2.2, 1.0, 0.2, 1.5, 0.5, bd / 2 - 0.1);                       // under the hatch
       pen.tbox("wall", 2.2, 0.68, 0.2, 1.5, 2.54, bd / 2 - 0.1);                     // over it
       pen.tbox("wall", 0.5, 2.88, 0.2, 0.15, 1.44, bd / 2 - 0.1);                    // between them
-      P.fit.staffDoor(pen, { put: function () {} }, -1.1, 0.96, null);
+      pen.push(0, 0, bd / 2 - 0.1); P.fit.staffDoor(pen, null, -1.1, 0.96, null); pen.pop();
       pen.box("steel", 2.3, 0.05, 0.5, 1.5, 1.02, bd / 2 + 0.1);                     // the hatch's counter
       for (let i = 0; i < 6; i++) pen.box("steel", 2.1, 0.1, 0.03, 1.5, 2.15 - i * 0.11, bd / 2 - 0.05);   // its shutter, half down
       for (const sx of [-1, 1]) pen.box("steel", 0.06, 1.2, 0.1, 1.5 + sx * 1.1, 1.6, bd / 2 - 0.05);
