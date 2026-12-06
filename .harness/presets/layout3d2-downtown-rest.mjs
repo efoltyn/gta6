@@ -108,8 +108,8 @@ const subjects = [
     view: K("bank") + ` return H.eye(b, 6, 0, 20, 3, { floor: 1, fov: 85, aim: 2.4 });` },
   { id: "station-safe", kind: "layout", label: "Filling station: the shop's safe",
     focus: "BEFORE: the safe stands on the floor at the end of the counter, in the clerk's corner, where every customer and the forecourt through the glass can see it. AFTER: it is let into the back of the counter, its door on the clerk's side; from the shop floor there is no safe to see.",
-    view: GAS + ` const fy = (sf.gy || 0) + (sf.fy || 0), cx = sf.counter.x, p = W(cx - 1.35, sf.z1 - 0.95), q = W(cx + 1.0, sf.z1 - 0.7);
-      return { pos: [p.x, fy + 1.62, p.z], look: [q.x, fy + 0.62, q.z], fov: 70, stand: [st.door.x, gy + 0.3, st.door.z], steps: 40, settleMs: 1500 };` },
+    view: GAS + ` const fy = (sf.gy || 0) + (sf.fy || 0), cx = sf.counter.x, p = W(cx - 2.4, sf.z1 - 1.3), q = W(cx + 0.9, sf.z1 - 0.55);
+      return { pos: [p.x, fy + 2.0, p.z], look: [q.x, fy + 0.5, q.z], fov: 66, stand: [st.door.x, gy + 0.3, st.door.z], steps: 40, settleMs: 1500 };` },
   { id: "theatre-windows", kind: "layout", label: "City Hospital: the operating theatre from outside",
     focus: "BEFORE: clear windows: from across the street you look in at the operating table. AFTER: the theatre's outside walls are lined on the inside; the windows are blanked.",
     view: K("hospital") + ` const p = F.at(F.D + 9, s * -8.0, F.floorY(1) + 1.9), q = F.at(F.D, s * -8.0, F.floorY(1) + 1.3); return { pos: [p.x, p.y, p.z], look: [q.x, q.y, q.z], fov: 55, stand: (function () { const t = F.at(F.D - 3.2, s * -8.0, F.floorY(1) + 0.2); return [t.x, t.y, t.z]; })(), steps: 30 };` },
