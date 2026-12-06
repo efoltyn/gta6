@@ -17,12 +17,20 @@
    "wallS": 655
   },
   "m": {
-   "file": "m-base3-2.json",
-   "commit": "5b08dadb97",
-   "at": "2026-12-06T20:20:26.379Z",
+   "file": "m-main-20261206-181829.json",
+   "commit": "aeeccd2f52",
+   "at": "2026-12-06T23:28:05.191Z",
    "device": "phone",
-   "load": 10.75,
-   "wallS": 435.6
+   "load": 7.19,
+   "wallS": 575.2
+  },
+  "me": {
+   "file": "m-now-20261206-181829.json",
+   "commit": "6f4f46947b",
+   "at": "2026-12-06T23:35:40.714Z",
+   "device": "phone",
+   "load": 7.75,
+   "wallS": 455.3
   }
  },
  "boot": {
@@ -40,10 +48,16 @@
     "peak": 791
    },
    "m": {
-    "live": 609,
+    "live": 606,
+    "heap": 429,
+    "gpu": 150,
+    "peak": 770
+   },
+   "me": {
+    "live": 614,
     "heap": 430,
-    "gpu": 151,
-    "peak": 769
+    "gpu": 153,
+    "peak": 809
    }
   },
   "survival": {
@@ -63,7 +77,13 @@
     "live": 234,
     "heap": 180,
     "gpu": 50,
-    "peak": 311
+    "peak": 281
+   },
+   "me": {
+    "live": 280,
+    "heap": 214,
+    "gpu": 63,
+    "peak": 369
    }
   },
   "archipelago": {
@@ -80,10 +100,16 @@
     "peak": 306
    },
    "m": {
-    "live": 293,
-    "heap": 244,
-    "gpu": 38,
-    "peak": 334
+    "live": 257,
+    "heap": 212,
+    "gpu": 40,
+    "peak": 323
+   },
+   "me": {
+    "live": 344,
+    "heap": 292,
+    "gpu": 41,
+    "peak": 398
    }
   }
  },
@@ -92,7 +118,7 @@
    "b0": {
     "calls": 716,
     "tris": 2977,
-    "ms": 40.3,
+    "ms": 48.9,
     "gpu": 7.2,
     "live": null,
     "mb": 875,
@@ -164,16 +190,16 @@
     }
    },
    "m": {
-    "calls": 659,
-    "tris": 2842,
-    "ms": 39.2,
+    "calls": 643,
+    "tris": 2870,
+    "ms": 47.5,
     "gpu": 6.8,
     "live": 687,
-    "mb": 945,
-    "arr": 8109,
-    "arrBy": "u src/city/turftags.js:322 6426",
-    "sea": 14.6,
-    "crowd": 259,
+    "mb": 958,
+    "arr": 7784,
+    "arrBy": "u src/city/turftags.js:322 6196",
+    "sea": 17.6,
+    "crowd": 248,
     "lifts": 50,
     "flags": 0,
     "safes": 0,
@@ -198,13 +224,49 @@
       "lz": -838
      }
     }
+   },
+   "me": {
+    "calls": 1539,
+    "tris": 3185,
+    "ms": 26.5,
+    "gpu": 8.9,
+    "live": 745,
+    "mb": 1047,
+    "arr": 2241,
+    "arrBy": "u src/city/expansion.js:1245 905",
+    "sea": 0.4,
+    "crowd": 0,
+    "lifts": 12,
+    "flags": 0,
+    "safes": 0,
+    "cars": 220,
+    "probe": null,
+    "info": {
+     "junction": [
+      82,
+      -700
+     ]
+    },
+    "spot": {
+     "x": 82,
+     "y": 0.05,
+     "z": -678,
+     "cam": {
+      "x": 82,
+      "y": 1.7,
+      "z": -678,
+      "lx": 82,
+      "ly": 1.6,
+      "lz": -838
+     }
+    }
    }
   },
   "city/federal": {
    "b0": {
     "calls": 450,
     "tris": 1930,
-    "ms": 27.8,
+    "ms": 26.2,
     "gpu": 5.3,
     "live": null,
     "mb": 978,
@@ -274,20 +336,55 @@
     }
    },
    "m": {
-    "calls": 672,
-    "tris": 2489,
-    "ms": 44.6,
-    "gpu": 6.5,
-    "live": 861,
-    "mb": 1120,
-    "arr": 456,
-    "arrBy": "render 249",
-    "sea": 14.2,
-    "crowd": 290,
+    "calls": 677,
+    "tris": 2484,
+    "ms": 42,
+    "gpu": 9,
+    "live": 862,
+    "mb": 1128,
+    "arr": 783,
+    "arrBy": "render 723",
+    "sea": 13.7,
+    "crowd": 298,
     "lifts": 0,
     "flags": 78,
     "safes": 0,
     "cars": 250,
+    "probe": null,
+    "info": {
+     "floors": 7,
+     "w": 124,
+     "d": 34
+    },
+    "spot": {
+     "x": -2797,
+     "y": 8.05,
+     "z": -1363,
+     "cam": {
+      "x": -2797,
+      "y": 9.7,
+      "z": -1363,
+      "lx": -2683,
+      "ly": 9.6,
+      "lz": -1363
+     }
+    }
+   },
+   "me": {
+    "calls": 337,
+    "tris": 2745,
+    "ms": 24.3,
+    "gpu": 7.1,
+    "live": 954,
+    "mb": 1210,
+    "arr": 729,
+    "arrBy": "a src/entities/pedinstance.js:1886 647",
+    "sea": 0.5,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 7,
+    "safes": 0,
+    "cars": 224,
     "probe": null,
     "info": {
      "floors": 7,
@@ -313,7 +410,7 @@
    "b0": {
     "calls": 513,
     "tris": 1372,
-    "ms": 22.7,
+    "ms": 25.5,
     "gpu": 4.8,
     "live": null,
     "mb": 986,
@@ -385,20 +482,20 @@
     }
    },
    "m": {
-    "calls": 504,
-    "tris": 1409,
-    "ms": 34.2,
-    "gpu": 4.7,
-    "live": 959,
-    "mb": 1155,
-    "arr": 544,
-    "arrBy": "render 437",
-    "sea": 14.8,
-    "crowd": 184,
+    "calls": 558,
+    "tris": 1462,
+    "ms": 38.4,
+    "gpu": 8,
+    "live": 954,
+    "mb": 1165,
+    "arr": 1544,
+    "arrBy": "render 1438",
+    "sea": 16.4,
+    "crowd": 223,
     "lifts": 0,
     "flags": 0,
     "safes": 0,
-    "cars": 250,
+    "cars": 249,
     "probe": null,
     "info": {
      "city": "capeharbor-ring",
@@ -419,13 +516,49 @@
       "lz": 3215
      }
     }
+   },
+   "me": {
+    "calls": 345,
+    "tris": 1244,
+    "ms": 17.7,
+    "gpu": 3.1,
+    "live": 1060,
+    "mb": 1276,
+    "arr": 293,
+    "arrBy": "u src/city/peds.js:8172 269",
+    "sea": 0.5,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 227,
+    "probe": null,
+    "info": {
+     "city": "capeharbor-ring",
+     "rows": 65,
+     "x": 980,
+     "z": 3069
+    },
+    "spot": {
+     "x": 980,
+     "y": 0.1,
+     "z": 3069,
+     "cam": {
+      "x": 980,
+      "y": 1.75,
+      "z": 3069,
+      "lx": 980,
+      "ly": 1.6500000000000001,
+      "lz": 3209
+     }
+    }
    }
   },
   "city/carpark": {
    "b0": {
     "calls": 190,
     "tris": 1052,
-    "ms": 22.6,
+    "ms": 22.1,
     "gpu": 3.3,
     "live": null,
     "mb": 834,
@@ -495,20 +628,20 @@
     }
    },
    "m": {
-    "calls": 270,
-    "tris": 1097,
-    "ms": 34.9,
-    "gpu": 4.2,
-    "live": 945,
-    "mb": 951,
-    "arr": 167,
-    "arrBy": "u src/world/sea_craft.js:2115 69",
-    "sea": 16.9,
-    "crowd": 227,
+    "calls": 299,
+    "tris": 1133,
+    "ms": 34.2,
+    "gpu": 3.2,
+    "live": 941,
+    "mb": 995,
+    "arr": 523,
+    "arrBy": "a src/entities/pedinstance.js:1847 431",
+    "sea": 16.4,
+    "crowd": 252,
     "lifts": 0,
     "flags": 0,
     "safes": 0,
-    "cars": 342,
+    "cars": 339,
     "probe": null,
     "info": {
      "bays": 3620,
@@ -528,13 +661,48 @@
       "lz": 4154
      }
     }
+   },
+   "me": {
+    "calls": 100,
+    "tris": 1902,
+    "ms": 14.4,
+    "gpu": 4,
+    "live": 1063,
+    "mb": 1130,
+    "arr": 67,
+    "arrBy": "u src/city/carparks.js:174 51",
+    "sea": 0.5,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 282,
+    "probe": null,
+    "info": {
+     "bays": 2250,
+     "x": -2540,
+     "z": 2430
+    },
+    "spot": {
+     "x": -2540.40747366653,
+     "y": 0.21000000000000002,
+     "z": 2429.5677542835374,
+     "cam": {
+      "x": -2540.40747366653,
+      "y": 1.8599999999999999,
+      "z": 2429.5677542835374,
+      "lx": -2590.4884629008598,
+      "ly": 1.3599999999999999,
+      "lz": 2422.3639693540044
+     }
+    }
    }
   },
   "city/freight": {
    "b0": {
     "calls": 199,
     "tris": 1211,
-    "ms": 20.8,
+    "ms": 21.4,
     "gpu": 2.9,
     "live": null,
     "mb": 830,
@@ -602,20 +770,54 @@
     }
    },
    "m": {
-    "calls": 289,
-    "tris": 1313,
-    "ms": 30.7,
-    "gpu": 3.6,
-    "live": 959,
-    "mb": 984,
-    "arr": 220,
-    "arrBy": "a src/entities/pedinstance.js:1847 191",
-    "sea": 15,
-    "crowd": 206,
+    "calls": 295,
+    "tris": 1326,
+    "ms": 31.5,
+    "gpu": 2.7,
+    "live": 953,
+    "mb": 1013,
+    "arr": 119,
+    "arrBy": "u src/city/carparks.js:174 79",
+    "sea": 14.6,
+    "crowd": 211,
     "lifts": 0,
     "flags": 0,
     "safes": 0,
-    "cars": 251,
+    "cars": 249,
+    "probe": null,
+    "info": {
+     "x": -1685,
+     "z": 3725
+    },
+    "spot": {
+     "x": -1685,
+     "y": 0.145,
+     "z": 3725,
+     "cam": {
+      "x": -1685,
+      "y": 8.095,
+      "z": 3725,
+      "lx": -1485,
+      "ly": 1.095,
+      "lz": 3689
+     }
+    }
+   },
+   "me": {
+    "calls": 99,
+    "tris": 2013,
+    "ms": 13.1,
+    "gpu": 4.6,
+    "live": 1064,
+    "mb": 1119,
+    "arr": 171,
+    "arrBy": "u src/city/carparks.js:174 154",
+    "sea": 0.5,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 227,
     "probe": null,
     "info": {
      "x": -1685,
@@ -640,7 +842,7 @@
    "b0": {
     "calls": 220,
     "tris": 1129,
-    "ms": 31.5,
+    "ms": 25.3,
     "gpu": 3.2,
     "live": null,
     "mb": 991,
@@ -702,20 +904,51 @@
     }
    },
    "m": {
-    "calls": 227,
-    "tris": 966,
-    "ms": 32.2,
-    "gpu": 3.8,
-    "live": 1011,
-    "mb": 1046,
-    "arr": 6644,
-    "arrBy": "u src/city/turftags.js:322 6407",
-    "sea": 15,
-    "crowd": 178,
+    "calls": 283,
+    "tris": 1087,
+    "ms": 25.9,
+    "gpu": 3.2,
+    "live": 1040,
+    "mb": 1239,
+    "arr": 6821,
+    "arrBy": "u src/city/turftags.js:322 6556",
+    "sea": 13.2,
+    "crowd": 219,
     "lifts": 0,
     "flags": 0,
     "safes": 0,
     "cars": 252,
+    "probe": null,
+    "info": null,
+    "spot": {
+     "x": 4364,
+     "y": 32.449999999999996,
+     "z": -1903,
+     "cam": {
+      "x": 4364,
+      "y": 34.1,
+      "z": -1903,
+      "lx": 4565,
+      "ly": 18,
+      "lz": -2125
+     }
+    }
+   },
+   "me": {
+    "calls": 126,
+    "tris": 2556,
+    "ms": 17.9,
+    "gpu": 7.7,
+    "live": 1145,
+    "mb": 1315,
+    "arr": 1034,
+    "arrBy": "u src/core/citystream.js:1133 966",
+    "sea": 0.7,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 230,
     "probe": null,
     "info": null,
     "spot": {
@@ -737,7 +970,7 @@
    "b0": {
     "calls": 350,
     "tris": 1383,
-    "ms": 23.3,
+    "ms": 21.5,
     "gpu": 6.9,
     "live": null,
     "mb": 945,
@@ -799,20 +1032,51 @@
     }
    },
    "m": {
-    "calls": 505,
-    "tris": 1398,
-    "ms": 33.6,
-    "gpu": 5.8,
-    "live": 1040,
-    "mb": 1264,
-    "arr": 655,
-    "arrBy": "u src/city/gunstore.js:2549 469",
-    "sea": 14.4,
-    "crowd": 221,
+    "calls": 501,
+    "tris": 1411,
+    "ms": 31,
+    "gpu": 5.2,
+    "live": 1075,
+    "mb": 1249,
+    "arr": 569,
+    "arrBy": "u src/city/gunstore.js:2549 421",
+    "sea": 13.6,
+    "crowd": 272,
     "lifts": 0,
     "flags": 0,
     "safes": 0,
     "cars": 258,
+    "probe": null,
+    "info": null,
+    "spot": {
+     "x": 301.5,
+     "y": 0.05,
+     "z": -2219,
+     "cam": {
+      "x": 301.5,
+      "y": 2.1,
+      "z": -2219,
+      "lx": 299,
+      "ly": 3.2,
+      "lz": -2330
+     }
+    }
+   },
+   "me": {
+    "calls": 228,
+    "tris": 1517,
+    "ms": 20.1,
+    "gpu": 7.9,
+    "live": 1176,
+    "mb": 1328,
+    "arr": 793,
+    "arrBy": "u src/city/gunstore.js:2561 591",
+    "sea": 0.6,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 235,
     "probe": null,
     "info": null,
     "spot": {
@@ -834,7 +1098,7 @@
    "b0": {
     "calls": 125,
     "tris": 669,
-    "ms": 7.5,
+    "ms": 8.1,
     "gpu": 3.5,
     "live": null,
     "mb": 284,
@@ -902,14 +1166,14 @@
     }
    },
    "m": {
-    "calls": 168,
-    "tris": 986,
-    "ms": 8.8,
-    "gpu": 3,
+    "calls": 166,
+    "tris": 921,
+    "ms": 9.6,
+    "gpu": 3.1,
     "live": 267,
-    "mb": 288,
-    "arr": 319,
-    "arrBy": "render 308",
+    "mb": 317,
+    "arr": 689,
+    "arrBy": "render 598",
     "sea": 0,
     "crowd": 0,
     "lifts": 0,
@@ -934,13 +1198,47 @@
       "lz": 618.5
      }
     }
+   },
+   "me": {
+    "calls": 390,
+    "tris": 1043,
+    "ms": 11.9,
+    "gpu": 3.2,
+    "live": 298,
+    "mb": 307,
+    "arr": 87,
+    "arrBy": "u src/world/island_vehicles.js:1134 40",
+    "sea": 0,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 24,
+    "probe": null,
+    "info": {
+     "by": "?",
+     "buildings": 115
+    },
+    "spot": {
+     "x": -2.0500000000000007,
+     "y": 4.356604075833643,
+     "z": 623.2714285714286,
+     "cam": {
+      "x": -2.0500000000000007,
+      "y": 6.006604075833644,
+      "z": 623.2714285714286,
+      "lx": 117.95,
+      "ly": 5.906604075833643,
+      "lz": 623.2714285714286
+     }
+    }
    }
   },
   "archipelago/isles": {
    "b0": {
     "calls": 468,
     "tris": 881,
-    "ms": 13.1,
+    "ms": 15.2,
     "gpu": 4.9,
     "live": null,
     "mb": 463,
@@ -1008,16 +1306,16 @@
     }
    },
    "m": {
-    "calls": 474,
-    "tris": 1179,
-    "ms": 8.6,
-    "gpu": 4.8,
-    "live": 392,
-    "mb": 451,
-    "arr": 473,
-    "arrBy": "u src/city/gunstore.js:2549 217",
+    "calls": 452,
+    "tris": 1152,
+    "ms": 10,
+    "gpu": 2.9,
+    "live": 358,
+    "mb": 438,
+    "arr": 350,
+    "arrBy": "u src/city/gunstore.js:2549 215",
     "sea": 0,
-    "crowd": 64,
+    "crowd": 45,
     "lifts": 0,
     "flags": 0,
     "safes": 114,
@@ -1040,13 +1338,47 @@
       "lz": 30025
      }
     }
+   },
+   "me": {
+    "calls": 434,
+    "tris": 1128,
+    "ms": 16.2,
+    "gpu": 3.3,
+    "live": 423,
+    "mb": 488,
+    "arr": 960,
+    "arrBy": "u src/city/gunstore.js:2561 485",
+    "sea": 0,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 112,
+    "cars": 32,
+    "probe": null,
+    "info": {
+     "by": "house",
+     "buildings": 107
+    },
+    "spot": {
+     "x": 4.050000000000001,
+     "y": 4.356604075833643,
+     "z": 30023.27142857143,
+     "cam": {
+      "x": 4.050000000000001,
+      "y": 6.006604075833644,
+      "z": 30023.27142857143,
+      "lx": 124.05,
+      "ly": 5.906604075833643,
+      "lz": 30023.27142857143
+     }
+    }
    }
   },
   "archipelago/islesshop": {
    "b0": {
     "calls": 805,
     "tris": 1566,
-    "ms": 14.8,
+    "ms": 14.4,
     "gpu": 5.1,
     "live": null,
     "mb": 464,
@@ -1112,16 +1444,16 @@
     }
    },
    "m": {
-    "calls": 1189,
-    "tris": 1764,
-    "ms": 13.9,
-    "gpu": 5.3,
-    "live": 434,
-    "mb": 454,
+    "calls": 1168,
+    "tris": 1688,
+    "ms": 13.5,
+    "gpu": 4.4,
+    "live": 407,
+    "mb": 421,
     "arr": 92,
-    "arrBy": "render 67",
+    "arrBy": "render 59",
     "sea": 0,
-    "crowd": 176,
+    "crowd": 172,
     "lifts": 0,
     "flags": 0,
     "safes": 304,
@@ -1143,49 +1475,118 @@
       "lz": 30084.699999999997
      }
     }
+   },
+   "me": {
+    "calls": 969,
+    "tris": 1664,
+    "ms": 16.5,
+    "gpu": 4,
+    "live": 446,
+    "mb": 500,
+    "arr": 528,
+    "arrBy": "render 282",
+    "sea": 0,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 152,
+    "cars": 32,
+    "probe": null,
+    "info": {
+     "shop": "Harbour Guns"
+    },
+    "spot": {
+     "x": 1.6,
+     "y": 4.466050610815786,
+     "z": 30069.3,
+     "cam": {
+      "x": 1.6,
+      "y": 6.116050610815786,
+      "z": 30069.3,
+      "lx": 1.2,
+      "ly": 5.616050610815786,
+      "lz": 30078.699999999997
+     }
+    }
    }
   },
   "city/towerlift": {
    "m": {
-    "calls": 715,
-    "tris": 2516,
-    "ms": 43.7,
-    "gpu": 4.4,
-    "live": 1180,
-    "mb": 1506,
-    "arr": 988,
-    "arrBy": "a src/entities/pedinstance.js:1847 834",
-    "sea": 17.3,
-    "crowd": 212,
+    "calls": 720,
+    "tris": 2532,
+    "ms": 32.1,
+    "gpu": 8.2,
+    "live": 1220,
+    "mb": 1560,
+    "arr": 1034,
+    "arrBy": "render 975",
+    "sea": 13.8,
+    "crowd": 259,
     "lifts": 151,
     "flags": 0,
     "safes": 57,
-    "cars": 254,
+    "cars": 255,
     "probe": {
      "liftBefore": false,
      "lift": {
       "built": true,
-      "frame": 28,
-      "frameMs": 71,
-      "by": "u src/city/peds.js:8171 18",
+      "frame": 31,
+      "frameMs": 50,
+      "liftMs": 5,
+      "by": "u src/world/sea_craft.js:2115 14",
       "next": [
-       33,
-       34,
-       32,
-       33
+       31,
+       30,
+       31,
+       34
       ],
-      "worstMs": 1204,
-      "medianMs": 40.6,
-      "frames": 37
+      "worstMs": 1012,
+      "worst": [
+       [
+        0,
+        1012,
+        "u src/core/batch.js:366 956"
+       ],
+       [
+        31,
+        50,
+        "u src/world/sea_craft.js:2115 14"
+       ],
+       [
+        15,
+        47,
+        "u src/world/sea_craft.js:2115 13"
+       ]
+      ],
+      "medianMs": 31,
+      "frames": 40
      },
      "core": {
       "built": false,
       "frame": -1,
       "frameMs": null,
+      "liftMs": null,
       "by": null,
       "next": [],
-      "worstMs": 130,
-      "medianMs": 37.2,
+      "worstMs": 72,
+      "worst": [
+       [
+        7,
+        72,
+        "u src/city/elevators.js:2113 25"
+       ],
+       [
+        0,
+        45,
+        "render 14"
+       ],
+       [
+        23,
+        45,
+        "u src/world/sea_craft.js:2115 13"
+       ]
+      ],
+      "medianMs": 31.1,
       "frames": 90
      },
      "stops": 26
@@ -1211,18 +1612,118 @@
     }
    },
    "b0": null,
-   "b0main": null
+   "b0main": null,
+   "me": {
+    "calls": 288,
+    "tris": 2763,
+    "ms": 36.3,
+    "gpu": 11,
+    "live": 1337,
+    "mb": 1688,
+    "arr": 1063,
+    "arrBy": "render 1013",
+    "sea": 0.7,
+    "crowd": 0,
+    "lifts": 9,
+    "flags": 0,
+    "safes": 24,
+    "cars": 228,
+    "probe": {
+     "liftBefore": false,
+     "lift": {
+      "built": true,
+      "frame": 33,
+      "frameMs": 63,
+      "liftMs": 4,
+      "by": "a src/systems/camera.js:2567 17",
+      "next": [
+       101,
+       96,
+       76,
+       38
+      ],
+      "worstMs": 657,
+      "worst": [
+       [
+        0,
+        657,
+        "u src/core/batch.js:366 448"
+       ],
+       [
+        1,
+        141,
+        "u src/city/peds.js:8172 73"
+       ],
+       [
+        34,
+        101,
+        "a src/systems/camera.js:2567 22"
+       ]
+      ],
+      "medianMs": 38.2,
+      "frames": 42
+     },
+     "core": {
+      "built": false,
+      "frame": -1,
+      "frameMs": null,
+      "liftMs": null,
+      "by": null,
+      "next": [],
+      "worstMs": 1391,
+      "worst": [
+       [
+        6,
+        1391,
+        "render 1322"
+       ],
+       [
+        4,
+        309,
+        "u src/city/traffic.js:1484 128"
+       ],
+       [
+        7,
+        281,
+        "render 45"
+       ]
+      ],
+      "medianMs": 34.8,
+      "frames": 90
+     },
+     "stops": 26
+    },
+    "info": {
+     "name": "Exchange Square Deli",
+     "storeys": 25,
+     "x": 160,
+     "z": 1413
+    },
+    "spot": {
+     "x": 159.6242188748085,
+     "y": 0.05,
+     "z": 1361.15,
+     "cam": {
+      "x": 159.6242188748085,
+      "y": 1.7,
+      "z": 1361.15,
+      "lx": 159.6242188748085,
+      "ly": 6,
+      "lz": 1407.15
+     }
+    }
+   }
   },
   "survival/islandshop": {
    "m": {
     "calls": 454,
     "tris": 1400,
-    "ms": 8.3,
+    "ms": 9.5,
     "gpu": 4.2,
-    "live": 290,
-    "mb": 314,
-    "arr": 53,
-    "arrBy": "render 40",
+    "live": 291,
+    "mb": 311,
+    "arr": 48,
+    "arrBy": "render 30",
     "sea": 0,
     "crowd": 0,
     "lifts": 0,
@@ -1248,7 +1749,206 @@
     }
    },
    "b0": null,
-   "b0main": null
+   "b0main": null,
+   "me": {
+    "calls": 595,
+    "tris": 1506,
+    "ms": 13.1,
+    "gpu": 3.4,
+    "live": 324,
+    "mb": 356,
+    "arr": 147,
+    "arrBy": "u src/world/disaster_arena.js:7219 110",
+    "sea": 0,
+    "crowd": 0,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 24,
+    "probe": null,
+    "info": {
+     "shop": "?"
+    },
+    "spot": {
+     "x": 1.6,
+     "y": 4.466050610815786,
+     "z": 669.3,
+     "cam": {
+      "x": 1.6,
+      "y": 6.116050610815786,
+      "z": 669.3,
+      "lx": 1.2,
+      "ly": 5.616050610815786,
+      "lz": 679.0999999999999
+     }
+    }
+   }
+  },
+  "city/checks": {
+   "m": {
+    "calls": 910,
+    "tris": 3474,
+    "ms": 47.1,
+    "gpu": 13.7,
+    "live": 1262,
+    "mb": 1266,
+    "arr": 17600,
+    "arrBy": "u src/city/turftags.js:322 17367",
+    "sea": 14.7,
+    "crowd": 441,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 255,
+    "probe": {
+     "tagsWorstFrame": 81,
+     "tags": {
+      "shown": 2,
+      "walls": 3,
+      "oldFinderMs": 15433,
+      "compare": [
+       "no wall (old)",
+       "no wall (old)",
+       "same"
+      ]
+     },
+     "hull": {
+      "boats": 24,
+      "hits": 1,
+      "pushedOut": 0.03
+     },
+     "flags": {
+      "pools": 0,
+      "staffsInPools": 0,
+      "staffsOnTheirOwn": 4
+     },
+     "lift": {
+      "lifts": 42,
+      "audit": 22,
+      "building": "The Apex Penthouse",
+      "landings": 53,
+      "instancedPools": 0,
+      "called": true,
+      "groundOpen": 24,
+      "rideAsked": true,
+      "arrived": true,
+      "landing": 4,
+      "frames": 230,
+      "openLeaf": [
+       -9.3,
+       11.45
+      ],
+      "leafShut": [
+       -8.7,
+       11.45
+      ]
+     }
+    },
+    "info": {
+     "lot": [
+      137,
+      -629
+     ],
+     "held": 8
+    },
+    "spot": {
+     "x": 137,
+     "y": 0.05,
+     "z": -654,
+     "cam": {
+      "x": 137,
+      "y": 1.7,
+      "z": -654,
+      "lx": 137,
+      "ly": 1.6,
+      "lz": -642
+     }
+    }
+   },
+   "me": {
+    "calls": 977,
+    "tris": 3346,
+    "ms": 69.5,
+    "gpu": 9.1,
+    "live": 1394,
+    "mb": 1439,
+    "arr": 2018,
+    "arrBy": "render 910",
+    "sea": 0.7,
+    "crowd": 441,
+    "lifts": 0,
+    "flags": 0,
+    "safes": 0,
+    "cars": 228,
+    "probe": {
+     "tagsWorstFrame": 283,
+     "tags": {
+      "shown": 0,
+      "walls": 3,
+      "oldFinderMs": 24333,
+      "compare": [
+       "differs by 1000000000.000 m",
+       "no wall (old)",
+       "no wall (old)"
+      ]
+     },
+     "hull": {
+      "boats": 25,
+      "hits": 1,
+      "pushedOut": 0.03
+     },
+     "flags": {
+      "pools": 6,
+      "staffsInPools": 4,
+      "staffsOnTheirOwn": 0
+     },
+     "lift": {
+      "lifts": 50,
+      "audit": 22,
+      "building": "The Apex Penthouse",
+      "landings": 53,
+      "instancedPools": 3,
+      "called": true,
+      "groundOpen": 24,
+      "rideAsked": true,
+      "arrived": true,
+      "landing": 4,
+      "frames": 230,
+      "openLeafDrawn": [
+       -9.3,
+       11.45
+      ],
+      "openLeaf": [
+       -9.3,
+       11.45
+      ],
+      "leafShut": [
+       -8.7,
+       11.45
+      ]
+     }
+    },
+    "info": {
+     "lot": [
+      136,
+      -629
+     ],
+     "held": 9
+    },
+    "spot": {
+     "x": 135.5,
+     "y": 0.05,
+     "z": -654,
+     "cam": {
+      "x": 135.5,
+      "y": 1.7,
+      "z": -654,
+      "lx": 135.5,
+      "ly": 1.6,
+      "lz": -642
+     }
+    }
+   }
   }
  },
  "note": "Written by tools/phone-numbers.mjs from tools/speed.mjs --device phone --places tools/phone-places.js runs. b0: before the layout waves; m: main as the third wave found it; me: this build. ms is the median frame (max of CPU and GPU) on the test Mac at the phone's settings; b0's is scaled to the m run's machine load (b0main: the main run taken beside it). live: MB in use after a forced GC, the session so far."
