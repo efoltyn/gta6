@@ -34,11 +34,19 @@ const GO = `
   const CK = window.__l3dChecks = window.__l3dChecks || {};
   const built = async (l) => { for (let t = 0; t < 8 && !(l.building && l.building.group && l.building.ox != null); t++) { CBZ.player.pos.set(l.cx, 2, l.cz); step(45); await wait(700); } if (!(l.building && l.building.ox != null)) throw new Error("lot never built at " + Math.round(l.cx) + "," + Math.round(l.cz)); return l; };
   // the home lot on the parcel at (x, z), whatever it is called on this build
-  const AT = async (x, z) => {
+  // (a tree whose towns another lane re-planned has no parcel there: the
+  // nearest home of the town that matches re, else the nearest home, within
+  // 220 m; the page then centres on the lot it found)
+  const AT = async (x, z, re) => {
     CBZ.player.pos.set(x, 2, z); step(45); await wait(1200);
     let l = null, bd = 6;
     for (const q of lotsOf()) { if (!q || !q.building || q.kind !== "home") continue; const d = Math.hypot(q.cx - x, q.cz - z); if (d < bd) { bd = d; l = q; } }
-    if (!l) throw new Error("no home lot at " + x + "," + z);
+    for (const pass of re ? [re, null] : [null]) {
+      if (l) break;
+      bd = 220;
+      for (const q of lotsOf()) { if (!q || !q.building || q.kind !== "home" || (pass && !pass.test(String(q.building.name)))) continue; const d = Math.hypot(q.cx - x, q.cz - z); if (d < bd) { bd = d; l = q; } }
+    }
+    if (!l) throw new Error("no home lot near " + x + "," + z);
     return built(l);
   };
   /* DRY GULCH'S PARCELS, the same on both builds: its homes nearest one
@@ -112,8 +120,11 @@ const CHK_WORLD = `if (after && !CK.world) { try {
       carsMoved: cars.filter((c, i) => Math.hypot(c.pos.x - c0[i][0], c.pos.z - c0[i][1]) > 4).length + "/" + cars.length,
       pedsMoved: peds.filter((p, i) => Math.hypot(p.pos.x - p0[i][0], p.pos.z - p0[i][1]) > 1).length + "/" + peds.length };
   } catch (e) { CK.world = { err: String(e && e.message || e) }; } }`;
-const CHK_PINECREST = `if (after) { try { CK.pinecrest = [[687, -3589], [705, -3589], [723, -3589], [723, -3671]].map((a) => { let l = null, bd = 6; for (const q of lotsOf()) { if (!q || !q.building || q.kind !== "home") continue; const d = Math.hypot(q.cx - a[0], q.cz - a[1]); if (d < bd) { bd = d; l = q; } }
-    const hp = l && l.building._house; return { at: a, name: l ? l.building.name : null, plan: hp ? hp.kind : null, rooms: hp ? hp.floors.map((f) => f.rooms.map((r) => r.type).join(",")) : null }; }); } catch (e) { CK.pinecrest = { err: String(e && e.message || e) }; } }`;
+// every home Pinecrest has (its lots carry the town's name): what it is
+// called, and the plan of those built so far
+const CHK_PINECREST = `if (after) { try { CK.pinecrest = lotsOf().filter((q) => q && q.building && q.kind === "home" && q.town === "Pinecrest")
+    .sort((p, q) => Math.hypot(p.cx - 705, p.cz + 3589) - Math.hypot(q.cx - 705, q.cz + 3589)).map((l) => {
+    const hp = l.building._house; return { at: [Math.round(l.cx), Math.round(l.cz)], name: l.building.name || null, plan: hp ? hp.kind : null, rooms: hp ? hp.floors.map((f) => f.rooms.map((r) => r.type).join(",")) : null }; }); } catch (e) { CK.pinecrest = { err: String(e && e.message || e) }; } }`;
 const CHK_TRAILER = `if (after && !CK.trailer) { try { ${ROWS}
     const P = await DG(); const l = P.trailer; if (!l) throw new Error("no trailer");
     CK.dryGulch = P.all.map((q) => q.building.name + "@" + Math.round(q.cx) + "," + Math.round(q.cz));
@@ -358,12 +369,13 @@ export default layout3dMixedPreset({
       label: "Pinecrest, the ski village: three of its first houses, upstairs, roofs off",
       focus: "BEFORE: the houses a town is sure to have were all called House and built as family houses, even in a village whose homes are chalets and a bunk lodge. AFTER: they take the town's own names; the ones that are bunk lodges are built as one: bunk rooms and a washroom.",
       view: `${GO} return (async () => { ${CHK_WORLD}
-        const l = await AT(705, -3589); for (const a of [[687, -3589], [723, -3589]]) { try { await AT(a[0], a[1]); } catch (e) {} }
+        const l = await AT(705, -3589, after ? /Bunk Lodge/ : null);
+        for (const a of [[-18, 0], [18, 0]]) { try { await AT(l.cx + a[0], l.cz + a[1]); } catch (e) {} }
         ${CHK_PINECREST}
         const b = l.building, cy = H.frame(b).floorY(1) + 2.3;
-        const v = { pos: [705, cy + 35, -3589 + 0.5], look: [705, cy, -3589], up: [0, 0, -1], fov: 55, clipY: cy, stand: [705, 1, -3589], steps: 60, settleMs: 1200 };
-        const pc = Array.isArray(CK.pinecrest) ? CK.pinecrest : null;
-        return pc ? say(v, { pinecrest: pc, world: CK.world || null }, "Pinecrest's four sure homes: " + pc.map((q) => (q.name || "?") + (q.plan ? " (" + q.plan + ")" : "")).join(", ") + ".") : v; })();` },
+        const v = { pos: [l.cx, cy + 35, l.cz + 0.5], look: [l.cx, cy, l.cz], up: [0, 0, -1], fov: 55, clipY: cy, stand: [l.cx, 1, l.cz], steps: 60, settleMs: 1200 };
+        const pc = Array.isArray(CK.pinecrest) && CK.pinecrest.length ? CK.pinecrest : null;
+        return pc ? say(v, { pinecrest: pc, world: CK.world || null }, "Pinecrest's homes, nearest first: " + pc.slice(0, 6).map((q) => (q.name || "?") + (q.plan ? " (" + q.plan + ")" : "")).join(", ") + ".") : v; })();` },
     { id: "desert-front", kind: "fake3d",
       label: "Dry Gulch: a homestead from the street",
       focus: "BEFORE: every home in the desert town was built as a shop: plate-glass shop windows and a glass shop door under a brown fascia. AFTER: a house front, with windows and a front door.",
