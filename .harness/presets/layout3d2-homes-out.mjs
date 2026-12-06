@@ -52,8 +52,9 @@ const BATH = `${GO} return (async () => { const l = await FIND(/^House$/, ${HA[0
   let R = null; for (const fl of P.floors) for (const r of fl.rooms) if (!R && r.type === "bath" && r.doors[0] && r.doors[0].wall === "front" && r.d1 - r.d0 >= 2.3 && r.t1 - r.t0 >= 1.6) R = r;
   if (!R) throw new Error("no bathroom with a bath");
   const F = P.F, gy = (b.group && b.group.position.y) || 0, y = gy + P.tops[R.k], dr = R.doors[0];
-  const p0 = F.P(R.d0 + 0.3, dr.a), p1 = F.P(R.d1 - 0.35, (R.t0 + R.t1) / 2);
-  return { pos: [b.ox + p0.x, y + 1.75, b.oz + p0.z], look: [b.ox + p1.x, y + 0.35, b.oz + p1.z], fov: 84, stand: [b.ox + p0.x, y + 0.1, b.oz + p0.z], steps: 90 }; })();`;
+  // (the bath runs along the far wall: stand 1.4 m off it and look down into the tub)
+  const tc = (R.t0 + R.t1) / 2, p0 = F.P(R.d1 - 1.45, tc + 0.25), p1 = F.P(R.d1 - 0.4, tc), st = F.P(R.d0 + 0.5, dr.a);
+  return { pos: [b.ox + p0.x, y + 1.6, b.oz + p0.z], look: [b.ox + p1.x, y + 0.25, b.oz + p1.z], fov: 72, stand: [b.ox + st.x, y + 0.1, b.oz + st.z], steps: 90 }; })();`;
 
 const subjects = [
   { id: "motel-plan", kind: "layout", label: "Neon Reef's Strip Motel, from above",
