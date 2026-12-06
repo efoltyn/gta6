@@ -103,7 +103,14 @@
     // --- the Narrows and the Inner Harbour (north shore, then the basin).
     //     The speedway's bowl stands 100 m back from both: the Saltlands
     //     Highway runs down that strip and along the head of the gulf.
-    [1180, 20], [680, 12], [572, -160], [560, -455], [300, -470], [218, -400], [218, 290], [270, 425],
+    // (layout sweep, downtown-shore) The basin's west shore was one ruled
+    // 690 m line at x = 218 and its north shore a ruled line at z = -470:
+    // a bay drawn with a set square. The marina's quay keeps its straight
+    // run (a built quay is straight; city/marina.js measures its basin off
+    // it); south of the marina, east of it and along the Narrows the shore
+    // wanders as ground.
+    [1180, 26], [1000, -6], [860, 30], [740, 6], [680, 12], [572, -160], [566, -330], [548, -440], [500, -452], [440, -482], [370, -472], [300, -470], [218, -400], [218, -190],
+    [206, -60], [232, 70], [258, 170], [236, 280], [270, 425],
     [700, 405], [1140, 385],
     // --- the gulf's west shore, going south: Goldspire, Cape Harbor, Kings Point
     [1190, 1250], [1160, 2350], [1270, 2900], [1500, 3420], [1520, 3920], [1260, 4520], [800, 5020],

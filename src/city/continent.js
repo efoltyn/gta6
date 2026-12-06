@@ -547,10 +547,51 @@
        from the one you actually wade in at. */
     const beachBulge = (HARBOR && hasCity && typeof CBZ.cityBeachBulge === "function")
       ? function (x, z) { return +CBZ.cityBeachBulge(city, x, z) || 0; } : null;
+    /* THE FAR BANK HAS A SHAPE (layout sweep, downtown-shore). The water round
+       downtown was a moat: 67 m wide all the way round, square outside
+       corners, drawn with a ruler. The NEAR side stays the straight quay (it
+       is a built wall, and swim.js reads it as a rectangle), but the far bank
+       is ground, and ground wanders: it comes in by up to 34 m in places,
+       so the channel narrows and widens, and its outer corners are rounded
+       off like a river bend. It never goes PAST the old 95 m line, so the
+       land the metro planner kept clear (worldmap.js "moat:*") stays clear.
+       Kept at full width: opposite the beach (it faces open water) and the
+       south-east corner, where the channel opens into the Inner Harbour. */
+    const BAY_RC = 78, BAY_WOB = 42;
+    function bayOuterSigned(x, z) {
+      // + on the far bank, - in the channel
+      const dx = Math.max(city.minX - x, 0, x - city.maxX);
+      const dz = Math.max(city.minZ - z, 0, z - city.maxZ);
+      const k = BAY1 - BAY_RC;
+      const e = Math.hypot(Math.max(dx - k, 0), Math.max(dz - k, 0)) - BAY_RC;
+      let wob = noise2(x + 410, z - 230, 130, 8831);
+      wob = BAY_WOB * sm(Math.max(0, Math.min(1, (wob - 0.2) / 0.6)));
+      // the beach faces the full width: the bank backs off smoothly round it
+      if (z < city.minZ) {
+        const bx0 = city.center.x - 150, bx1 = city.center.x + 10;
+        const out = Math.max(bx0 - x, 0, x - bx1);
+        wob *= sm(Math.min(1, out / 90));
+      }
+      let o = e + wob;
+      // the Commerce Annex has a built quay on this bank (expansion.js): a
+      // straight wall ANNEX_QUAY m out from the slab, blended into the
+      // natural bank either side of the district
+      const az = Math.abs(z - city.center.z);
+      if (x > city.maxX && az < 150) {
+        const t = sm(Math.min(1, (150 - az) / 34));
+        o = o + ((dx - ANNEX_QUAY) - o) * t;
+      }
+      return o;
+    }
+    const ANNEX_QUAY = 73;          // expansion.js ANNEX_QUAY: keep the two equal
+    CBZ.cityMoatBank = function (x, z) { return hasCity ? bayOuterSigned(x, z) : 1; };
+    CBZ.cityAnnexQuayX = hasCity ? city.maxX + ANNEX_QUAY : NaN;
     function baySigned(x, z, bd) {
       const b0 = beachBulge ? BAY0 + beachBulge(x, z) : BAY0;
-      return bd <= b0 ? (b0 - bd)
-           : (bd >= BAY1 ? (bd - BAY1) : -Math.min(bd - b0, BAY1 - bd));
+      if (bd <= b0) return b0 - bd;
+      if (bd >= BAY1) return bd - BAY1;
+      const o = bayOuterSigned(x, z);
+      return o >= 0 ? o : -Math.min(bd - b0, -o);
     }
     function bayDist(x, z) {
       // CHEBYSHEV distance outside the city rect — deliberately square, so

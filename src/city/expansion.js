@@ -2,7 +2,8 @@
    city/expansion.js - the life-game island district.
 
    This copies the disaster arena's world language into CITY mode:
-   a circular island, beach, street grid, enterable low-rise town,
+   a district on the far bank of the downtown channel (its own quay,
+   no beach: see THE ANNEX IS NOT A DISC below), street grid, enterable low-rise town,
    trees, parked cars, a service station and an auto showroom. The
    disaster hills are replaced with a central pair of massive towers
    and three additional climbable skyline towers. A bridge continues
@@ -99,6 +100,7 @@
 
     const root = city.root;
     const R = 120, ROADW = 7, GRID = 40;
+    const ANNEX_QUAY = 73;     // the quay, metres out from the slab: continent.js ANNEX_QUAY
     const cx = city.maxX + 215, cz = city.center.z;
     const lots = [], placed = [], roadSegs = [];
 
@@ -182,42 +184,62 @@
     // its sand, as sRGB display colours — the skin decodes them.
     const C_LUSH = new THREE.Color(0x40613a), C_TURF = new THREE.Color(0x56683a);
     const C_DRY = new THREE.Color(0x857a57), C_SCRUB = new THREE.Color(0x565d40);
-    const C_DIRT = new THREE.Color(0x6f5d4a), C_SAND = new THREE.Color(0xc4b08a);
-    const C_WETSAND = new THREE.Color(0x9c8a66);
+    const C_DIRT = new THREE.Color(0x6f5d4a);
     const skin = function (name, sandY) {
       return CBZ.groundSkin ? CBZ.groundSkin({ name: name, srgb: true, far: 420, sandY: sandY })
         : new THREE.MeshLambertMaterial({ vertexColors: true });
     };
 
-    const bgeo = new THREE.RingGeometry(R, R + 14, 128, 4);
-    bgeo.rotateX(-Math.PI / 2);
-    const bpos = bgeo.attributes.position, bcol = new Float32Array(bpos.count * 3);
-    const bc = new THREE.Color();
-    for (let i = 0; i < bpos.count; i++) {
-      const lx = bpos.getX(i), lz = bpos.getZ(i);
-      const wx = lx + cx, wz = lz + cz;
-      const t = Math.min(1, Math.max(0, (Math.hypot(lx, lz) - R) / 14));
-      bc.copy(C_SAND).lerp(C_WETSAND, sm01(t * 1.18));
-      // drift + wrack line so the annulus is not one flat swatch
-      const dr = gnoise(wx, wz, 34, 0x51a1) - 0.5;
-      bc.offsetHSL(0, 0, dr * 0.055);
-      bc.lerp(C_DIRT, Math.max(0, gnoise(wx, wz, 11, 0x51a2) - 0.72) * 0.5);
-      bcol[i * 3] = bc.r; bcol[i * 3 + 1] = bc.g; bcol[i * 3 + 2] = bc.b;
+    /* THE ANNEX IS NOT A DISC (layout sweep, downtown-shore). It was a
+       compass circle of lawn with a ring of beach sand round it, standing on
+       dry land: sand 300 m from the sea, the edge of a drawing. It is now the
+       district on the far bank of the downtown channel: its WEST side is a
+       straight built quay facing downtown (city/quayside.js draws the wall;
+       continent.js holds the bank on the same line, ANNEX_QUAY), and the rest
+       of its edge follows its streets, rounded where a block ends, kerbed
+       where the district's ground meets the country. No sand.
+       ANNEX_OUTLINE is in metres from the island centre (x east, z south),
+       star-shaped from the centre so a ray finds one edge. */
+    const QUAY_U = (city.maxX + ANNEX_QUAY) - cx;          // the quay line, local x
+    const ANNEX_OUTLINE = [
+      [QUAY_U, -108], [-60, -104], [10, -102], [70, -106], [104, -96], [118, -60],
+      [114, 0], [118, 50], [104, 92], [60, 104], [0, 102], [-70, 106], [QUAY_U, 108],
+    ];
+    function edgeR(th) {
+      // distance from the centre to the outline along angle th (x = cos, z = sin)
+      const dx = Math.cos(th), dz = Math.sin(th);
+      let best = 1e9;
+      for (let i = 0, n = ANNEX_OUTLINE.length; i < n; i++) {
+        const a = ANNEX_OUTLINE[i], b = ANNEX_OUTLINE[(i + 1) % n];
+        const ex = b[0] - a[0], ez = b[1] - a[1];
+        const den = dx * ez - dz * ex;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = (a[0] * ez - a[1] * ex) / den, u = (a[0] * dz - a[1] * dx) / den;
+        if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && t < best) best = t;
+      }
+      return best < 1e9 ? best : R;
     }
-    bgeo.setAttribute("color", new THREE.BufferAttribute(bcol, 3));
-    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(bgeo, ["normal", "color"]);
-    // the beach sits at y 0: under the skin's default sand band, so it reads sand
-    const beach = new THREE.Mesh(bgeo, skin("annex-beach-ground", [0.6, 2.2]));
-    beach.position.set(cx, 0, cz);
-    beach.receiveShadow = true;
-    beach.userData.terrain = true; beach.userData.worldSurface = true; beach.name = "annex-beach-surface";
-    root.add(beach);
-
-    const igeo = new THREE.RingGeometry(0.02, R, 128, 26);
+    const _edgeTab = new Float32Array(721);
+    for (let i = 0; i <= 720; i++) _edgeTab[i] = edgeR(i / 720 * Math.PI * 2);
+    function edgeAt(lx, lz) {
+      let th = Math.atan2(lz, lx); if (th < 0) th += Math.PI * 2;
+      const f = th / (Math.PI * 2) * 720, i = Math.min(719, f | 0), t = f - i;
+      return _edgeTab[i] + (_edgeTab[i + 1] - _edgeTab[i]) * t;
+    }
+    CBZ.annexInside = function (x, z, margin) {
+      const lx = x - cx, lz = z - cz;
+      return Math.hypot(lx, lz) <= edgeAt(lx, lz) - (margin || 0);
+    };
+    CBZ.annexOutline = function () { return ANNEX_OUTLINE.map(function (p) { return [p[0] + cx, p[1] + cz]; }); };
+    const igeo = new THREE.RingGeometry(0.02 / R, 1, 180, 26);
     igeo.rotateX(-Math.PI / 2);
     const ipos = igeo.attributes.position, icol = new Float32Array(ipos.count * 3);
     const ic = new THREE.Color();
     for (let i = 0; i < ipos.count; i++) {
+      // unit ring -> the outline: each spoke is stretched to the edge's radius
+      const ux = ipos.getX(i), uz = ipos.getZ(i), ur = Math.hypot(ux, uz) || 1e-6;
+      const er = edgeAt(ux / ur, uz / ur);
+      ipos.setXYZ(i, ux * er, 0, uz * er);
       const lx = ipos.getX(i), lz = ipos.getZ(i);
       const wx = lx + cx, wz = lz + cz;
       // THREE SMOOTH FIELDS, no cell hash: a 74 m land-use mosaic (mown park
@@ -233,9 +255,9 @@
       // island-wide drift so 240 m of turf is not one repeated swatch
       const drift = gnoise(wx, wz, 155, 0x51b3) - 0.5;
       ic.offsetHSL(0, drift * 0.05, drift * 0.045);
-      // the last few metres blend into the beach: a shoreline, not a circle
-      const rim = Math.min(1, Math.max(0, (Math.hypot(lx, lz) - (R - 9)) / 9));
-      if (rim > 0) ic.lerp(C_SAND, sm01(rim) * 0.9);
+      // the last metres are a worn verge along the kerb, not sand
+      const rim = Math.min(1, Math.max(0, (Math.hypot(lx, lz) - (edgeAt(lx, lz) - 5)) / 5));
+      if (rim > 0) ic.lerp(C_DRY, sm01(rim) * 0.45);
       icol[i * 3] = ic.r; icol[i * 3 + 1] = ic.g; icol[i * 3 + 2] = ic.b;
     }
     igeo.setAttribute("color", new THREE.BufferAttribute(icol, 3));
@@ -255,19 +277,31 @@
     const bridgeEnd = cx - R + 12;
     const bridgeLen = bridgeEnd - bridgeStart;
     const bridgeX = (bridgeStart + bridgeEnd) / 2;
-    // ---- INTENTIONAL CABLE-STAYED BRIDGE (replaces the old blank gray slab
-    //      walls). One coherent style: a structural concrete deck with curbs,
-    //      see-through steel railings (posts + twin top rails), two tapered
-    //      pylons straddling the deck near the 1/3 / 2/3 spans, and fan cables
-    //      sweeping from each pylon top to the deck. The visible railing is
-    //      open so you see the water through it; behind it a single thin,
-    //      continuous SOLID curb collider per side runs the whole span as the
-    //      fall-guard (no gap a car can slip through). All boxes are periodic,
-    //      not per-meter, so the draw-call cost stays in the low tens. ----
+    /* ---- THE ANNEX BRIDGE (layout sweep, downtown-shore). It was a road
+       painted on a plane lying 0.5 m over the water, with two 19 m
+       cable-stay pylons and fan cables holding up a deck that needed no
+       holding up: a suspension bridge with no clearance, nothing under it,
+       no thickness. It is now a small concrete road bridge of the kind that
+       crosses a city channel: the deck RISES off each bank on a ramp held by
+       retaining walls, spans the water in two spans on a central pier with
+       cutwaters, carries a 0.85 m slab with an edge beam you can see from
+       the water, a steel railing on a concrete upstand and lamps. The deck
+       height is a ground-height provider, so feet, AI wheels and the
+       player's car all drive the same hump; the colliders and the road
+       record are unchanged. ---- */
     const SIDE = 8.7;                 // deck-edge / barrier centre on Z
+    const WQ0 = city.maxX + 28, WQ1 = city.maxX + ANNEX_QUAY;   // the water under it
+    const DECK_H = 2.4;               // deck rise over the water
+    let BR_X0 = 0, BR_X1 = 0;         // the deck's ends (set once deckX0 is known)
+    function deckY(x) {
+      if (x <= BR_X0 + 2 || x >= BR_X1 - 4) return 0;
+      const up = sm01((x - (BR_X0 + 2)) / (WQ0 + 10 - (BR_X0 + 2)));
+      const dn = 1 - sm01((x - (WQ1 - 10)) / ((BR_X1 - 4) - (WQ1 - 10)));
+      return DECK_H * Math.min(up, dn);
+    }
     // colour buckets reused across all elements (LINEAR Lambert reflectance —
     // sRGB hex 0xb9c0c8 / 0xd9dde2 blew out to blinding white under ACES)
-    const C_DECK = 0x454950, C_CURB = 0x353940, C_RAIL = 0x484e56, C_PYLON = 0x565c64, C_CABLE = 0x666c74;
+    const C_DECK = 0x454950;
     function bakeTarmac(hex) {
       let cv = null;
       try { cv = document.createElement("canvas"); } catch (e) { return null; }
@@ -300,61 +334,52 @@
     // the concrete deck 2.5 cm under it, two different grains fighting for
     // the same pixels. The railings, pylons and road record keep bridgeStart.
     const deckX0 = Math.max(bridgeStart, city.maxX != null ? city.maxX : city.xLines[city.xLines.length - 1] + ((CBZ.CITY && CBZ.CITY.road) || 18) / 2);
+    BR_X0 = deckX0; BR_X1 = bridgeEnd;
+    // stations along the deck: 2 m, so the hump is smooth under a car
+    const deckXs = [];
+    for (let x = deckX0; x < bridgeEnd; x += 2) deckXs.push(x);
+    deckXs.push(bridgeEnd);
     function deckPlane(d, hex, fallbackColor, y, step, kind) {
-      const x0 = deckX0, x1 = bridgeEnd, z0 = cz - d / 2, z1 = cz + d / 2;
+      const z0 = cz - d / 2, z1 = cz + d / 2;
       const g = new THREE.BufferGeometry();
       const uvScale = kind === "foot" ? 6 : 4;
       let mtl = null;
-      if (kind === "road" && _kit && _kit.sharedAsphalt) {
-        // Split along centreline (z0..cz, cz..z1) so asphaltLane.y (distance to curb)
-        // interpolates 0 -> hw -> 0 instead of 0 everywhere across a single quad!
-        const hw = d / 2;
-        const pos = new Float32Array([
-          x0, y, z0, x0, y, cz, x1, y, cz,  x0, y, z0, x1, y, cz, x1, y, z0,
-          x0, y, cz, x0, y, z1, x1, y, z1,  x0, y, cz, x1, y, z1, x1, y, cz,
-        ]);
-        const nrm = new Float32Array(36);
-        for (let i = 1; i < 36; i += 3) nrm[i] = 1;
-        const uv = new Float32Array([
-          x0 / uvScale, z0 / uvScale, x0 / uvScale, cz / uvScale, x1 / uvScale, cz / uvScale,
-          x0 / uvScale, z0 / uvScale, x1 / uvScale, cz / uvScale, x1 / uvScale, z0 / uvScale,
-          x0 / uvScale, cz / uvScale, x0 / uvScale, z1 / uvScale, x1 / uvScale, z1 / uvScale,
-          x0 / uvScale, cz / uvScale, x1 / uvScale, z1 / uvScale, x1 / uvScale, cz / uvScale,
-        ]);
-        const lane = new Float32Array([
-          -hw, 0, 1,  0, hw, 1,  0, hw, 1,  -hw, 0, 1,  0, hw, 1, -hw, 0, 1,
-            0, hw, 1, hw, 0, 1, hw, 0, 1,    0, hw, 1, hw, 0, 1,   0, hw, 1,
-        ]);
-        g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-        g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-        g.setAttribute("asphaltLane", new THREE.BufferAttribute(lane, 3));
-        mtl = _kit.sharedAsphalt(3.5, 1);
-      } else {
-        const pos = new Float32Array([
-          x0, y, z0, x0, y, z1, x1, y, z1,
-          x0, y, z0, x1, y, z1, x1, y, z0,
-        ]);
-        const nrm = new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]);
-        const uv = new Float32Array([
-          x0 / uvScale, z0 / uvScale, x0 / uvScale, z1 / uvScale, x1 / uvScale, z1 / uvScale,
-          x0 / uvScale, z0 / uvScale, x1 / uvScale, z1 / uvScale, x1 / uvScale, z0 / uvScale,
-        ]);
-        g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        g.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-        g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-        if (kind === "foot" && _kitLook && _kitLook.footMat) {
-          g.setAttribute("color", new THREE.BufferAttribute(new Float32Array([
-            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
-          ]), 3));
-          mtl = _kitLook.footMat;
-        } else {
-          const tex = bakeTarmac(hex);
-          if (tex) mtl = new THREE.MeshLambertMaterial({ map: tex });
-          else mtl = new THREE.MeshLambertMaterial({ color: fallbackColor });
-          if (step) { mtl.polygonOffset = true; mtl.polygonOffsetFactor = -step; mtl.polygonOffsetUnits = -2 * step; }
-          if (CBZ.terrainFogScale) CBZ.terrainFogScale(mtl, 0.10);
+      const P = [], U = [], Ln = [], Cc = [];
+      const road = kind === "road" && _kit && _kit.sharedAsphalt;
+      // one strip of quads per 2 m station; the road splits on its centreline
+      // so asphaltLane.y (distance to kerb) runs 0 -> hw -> 0
+      const bands = road ? [[z0, cz, -d / 2, 0], [cz, z1, 0, d / 2]] : [[z0, z1, 0, 0]];
+      for (let i = 0; i + 1 < deckXs.length; i++) {
+        const xa = deckXs[i], xb = deckXs[i + 1], ya = y + deckY(xa), yb = y + deckY(xb);
+        for (const bd of bands) {
+          const za = bd[0], zb = bd[1];
+          P.push(xa, ya, za, xa, ya, zb, xb, yb, zb, xa, ya, za, xb, yb, zb, xb, yb, za);
+          U.push(xa / uvScale, za / uvScale, xa / uvScale, zb / uvScale, xb / uvScale, zb / uvScale,
+            xa / uvScale, za / uvScale, xb / uvScale, zb / uvScale, xb / uvScale, za / uvScale);
+          if (road) {
+            const hw = d / 2, la = Math.abs(bd[2]) > 0 ? 0 : hw, lb = Math.abs(bd[3]) > 0 ? 0 : hw;
+            // lane attr: (x, y, 1) where y is metres to the kerb at this vertex
+            const oa = bd[2], ob = bd[3];
+            Ln.push(oa, la, 1, ob, lb, 1, ob, lb, 1, oa, la, 1, ob, lb, 1, oa, la, 1);
+          }
+          for (let k = 0; k < 6; k++) Cc.push(1, 1, 1);
         }
+      }
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+      g.computeVertexNormals();
+      if (road) {
+        g.setAttribute("asphaltLane", new THREE.Float32BufferAttribute(Ln, 3));
+        mtl = _kit.sharedAsphalt(3.5, 1);
+      } else if (kind === "foot" && _kitLook && _kitLook.footMat) {
+        g.setAttribute("color", new THREE.Float32BufferAttribute(Cc, 3));
+        mtl = _kitLook.footMat;
+      } else {
+        const tex = bakeTarmac(hex);
+        if (tex) mtl = new THREE.MeshLambertMaterial({ map: tex });
+        else mtl = new THREE.MeshLambertMaterial({ color: fallbackColor });
+        if (step) { mtl.polygonOffset = true; mtl.polygonOffsetFactor = -step; mtl.polygonOffsetUnits = -2 * step; }
+        if (CBZ.terrainFogScale) CBZ.terrainFogScale(mtl, 0.10);
       }
       g.computeBoundingSphere();
       const p = new THREE.Mesh(g, mtl);
@@ -374,10 +399,10 @@
       // depth separation — paint, not hovering geometry.
       const dashPos = [], dashNrm = [], dashCol = [], dashY = 0.07, hw = 0.14;
       for (let x = deckX0 + 3; x < bridgeEnd; x += 7) {
-        const x0 = x - 1.4, x1 = x + 1.4;
+        const x0 = x - 1.4, x1 = x + 1.4, y0 = dashY + deckY(x0), y1 = dashY + deckY(x1);
         dashPos.push(
-          x0, dashY, cz - hw, x0, dashY, cz + hw, x1, dashY, cz + hw,
-          x0, dashY, cz - hw, x1, dashY, cz + hw, x1, dashY, cz - hw);
+          x0, y0, cz - hw, x0, y0, cz + hw, x1, y1, cz + hw,
+          x0, y0, cz - hw, x1, y1, cz + hw, x1, y1, cz - hw);
         for (let k = 0; k < 6; k++) { dashNrm.push(0, 1, 0); dashCol.push(1, 1, 1); }
       }
       const dg = new THREE.BufferGeometry();
@@ -398,52 +423,75 @@
       root.add(dash);
     }
 
-    // continuous SOLID fall-guard curb, one per side (low + thin, part of the
-    // railing base). Start at deckX0 (the eastern edge of Downtown's ring road),
-    // NOT bridgeStart, so barriers, railings, and the west portal never jut 11 m
-    // across the mainland street carriageway.
+    // continuous SOLID fall-guard curb, one per side: the COLLIDER is the
+    // same full-height box it always was (the deck is between the two, at
+    // whatever height); what is DRAWN follows the deck.
     const railX0 = deckX0, railLen = Math.max(10, bridgeEnd - railX0), railX = (railX0 + bridgeEnd) / 2;
-    box(railX, 0.45, cz - SIDE, railLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
-    box(railX, 0.45, cz + SIDE, railLen, 0.9, 0.3, C_CURB, { solid: true, noCam: true });
-
-    // see-through railings: vertical posts every ~5m + twin horizontal top rails.
     for (const sz of [cz - SIDE, cz + SIDE]) {
-      for (let x = railX0 + 2.5; x <= bridgeEnd - 2.5; x += 5) {
-        box(x, 1.0, sz, 0.16, 1.4, 0.16, C_RAIL, { cast: false });        // post (non-solid; curb holds the line)
-      }
-      box(railX, 1.55, sz, railLen, 0.1, 0.1, C_RAIL, { cast: false });   // upper rail
-      box(railX, 1.1, sz, railLen, 0.08, 0.08, C_RAIL, { cast: false });  // mid rail
+      CBZ.colliders.push({ minX: railX - railLen / 2, maxX: railX + railLen / 2, minZ: sz - 0.15, maxZ: sz + 0.15, noCam: true });
     }
-
-    // two cable-stayed pylons + fan cables. Pylons straddle the deck (a leg on
-    // each side joined by a cross-beam over the road); cables sweep from the
-    // tower top down to deck anchor points fore and aft.
-    const PYH = 19;                                   // pylon height above deck
-    for (const px of [railX0 + railLen * 0.30, railX0 + railLen * 0.70]) {
-      for (const sz of [cz - SIDE, cz + SIDE]) {
-        box(px, PYH / 2, sz, 1.1, PYH, 1.1, C_PYLON, { solid: true, noCam: true }); // tapered leg (also a soft pier collider)
-      }
-      box(px, PYH + 0.4, cz, 1.0, 1.0, SIDE * 2 + 1.2, C_PYLON, { cast: false });    // cross-beam over the road
-      // fan cables: from each tower-top corner to staggered deck anchors fore & aft
-      for (const sz of [cz - SIDE, cz + SIDE]) {
-        for (const dir of [-1, 1]) {
-          for (let k = 1; k <= 3; k++) {
-            const ax = px + dir * (4 + k * 5);          // deck anchor along the span
-            const dx = ax - px, dy = PYH, midx = (px + ax) / 2;
-            const len = Math.hypot(dx, dy);
-            const cab = box(midx, PYH / 2 + 0.6, sz, 0.07, len, 0.07, C_CABLE, { cast: false });
-            cab.rotation.z = Math.atan2(dx, dy);        // tilt the cable from vertical toward the anchor
-          }
+    if (CBZ.shoreAcc) {
+      const SA = CBZ.shoreAcc();
+      const conc = SA.col(0x9c9a93), concDk = SA.col(0x77756f), concWet = SA.col(0x4d4c46),
+        steel = SA.col(0x3b4148), lampC = SA.col(0x2c3035), glow = SA.col(0xf3e7c4);
+      const SLAB = 0.85, W = 2 * SIDE + 0.6;
+      const overWater = function (x) { return x > WQ0 - 0.5 && x < WQ1 + 0.5; };
+      for (let i = 0; i + 1 < deckXs.length; i++) {
+        const xa = deckXs[i], xb = deckXs[i + 1], xm = (xa + xb) / 2, L = xb - xa;
+        const ya = deckY(xa), yb = deckY(xb), ym = (ya + yb) / 2, pitch = Math.atan2(yb - ya, L);
+        const len = Math.hypot(L, yb - ya) + 0.02;
+        if (overWater(xm)) {
+          // the slab: soffit underneath, edge beam each side
+          SA.box(xm, ym - SLAB / 2 + 0.02, cz, len, SLAB, W - 1.2, concDk, 0, 0, pitch);
+          for (const s2 of [-1, 1]) SA.box(xm, ym - SLAB / 2 + 0.12, cz + s2 * (W / 2 - 0.3), len, SLAB + 0.2, 0.6, conc, 0, 0, pitch);
+        } else if (ym > 0.05) {
+          // the ramp on land: fill held by two retaining walls
+          const h = ym + 0.6;
+          for (const s2 of [-1, 1]) SA.box(xm, h / 2 - 0.6 + 0.12, cz + s2 * (W / 2 - 0.3), L + 0.02, h + 0.2, 0.6, conc);
+          SA.box(xm, ym / 2 - 0.3, cz, L + 0.02, ym + 0.6 - 0.04, W - 1.2, concDk);
+        }
+        // the parapet upstand under the railing
+        for (const s2 of [-1, 1]) SA.box(xm, ym + 0.32, cz + s2 * SIDE, len, 0.5, 0.42, conc, 0, 0, pitch);
+        // the top rail and the mid rail
+        for (const s2 of [-1, 1]) {
+          SA.box(xm, ym + 1.25, cz + s2 * SIDE, len, 0.07, 0.07, steel, 0, 0, pitch);
+          SA.box(xm, ym + 0.88, cz + s2 * SIDE, len, 0.04, 0.04, steel, 0, 0, pitch);
         }
       }
+      // posts every 2 m
+      for (let x = railX0 + 1; x <= bridgeEnd - 1; x += 2) {
+        const y = deckY(x);
+        for (const s2 of [-1, 1]) SA.box(x, y + 0.9, cz + s2 * SIDE, 0.08, 0.75, 0.08, steel);
+      }
+      // the pier in the middle of the channel, with a cutwater at each end
+      const PX = (WQ0 + WQ1) / 2, py = deckY(PX) - SLAB, ph = py + 3.2;
+      SA.box(PX, py - ph / 2, cz, 1.6, ph, W - 3, concWet);
+      SA.box(PX, py - 0.3, cz, 2.2, 0.6, W - 1.6, conc);                  // pier cap
+      for (const s2 of [-1, 1]) SA.box(PX, py - ph / 2, cz + s2 * ((W - 3) / 2), 1.13, ph, 1.13, concWet, Math.PI / 4);
+      // the abutment walls at each quay line, down into the water
+      for (const ax of [WQ0 - 0.3, WQ1 + 0.3]) {
+        const ay = deckY(ax) - SLAB;
+        SA.box(ax, (ay - 3.2) / 2, cz, 0.9, ay + 3.2, W, conc);
+      }
+      // lamps: four a side, staggered
+      for (let k = 0; k < 4; k++) {
+        const x = railX0 + 10 + k * (railLen - 20) / 3;
+        const s2 = k % 2 ? 1 : -1, y = deckY(x), zz = cz + s2 * (SIDE + 0.35);
+        SA.cyl(x, y + 0.55, zz, 0.07, 0.1, 6.4, 8, lampC);
+        SA.box(x, y + 6.9, zz - s2 * 0.6, 0.12, 0.1, 1.3, lampC);
+        SA.box(x, y + 6.8, zz - s2 * 1.2, 0.5, 0.14, 0.3, glow);
+      }
+      const m = SA.build("annex-bridge-structure");
+      if (m) { m.castShadow = true; m.receiveShadow = true; root.add(m); }
     }
-
-    // span end portals — slim gateway frames where the bridge meets land, so
-    // the entrance reads as a deliberate threshold rather than an open seam.
-    for (const ex of [railX0 + 1.5, bridgeEnd - 1.5]) {
-      box(ex, 2.6, cz - SIDE, 0.6, 5.2, 0.6, C_PYLON, { cast: false });
-      box(ex, 2.6, cz + SIDE, 0.6, 5.2, 0.6, C_PYLON, { cast: false });
-      box(ex, 5.0, cz, 0.6, 0.6, SIDE * 2 + 0.6, C_PYLON, { cast: false });
+    // the hump is walked and driven as drawn
+    if (CBZ.registerCityGroundHeight) {
+      const zA = cz - SIDE, zB = cz + SIDE;
+      CBZ.registerCityGroundHeight(function (x, z) {
+        if (x <= BR_X0 || x >= BR_X1 || z < zA || z > zB) return 0;
+        const y = deckY(x);
+        return y > 0 ? y + 0.055 : 0;
+      }, { name: "annex-bridge-deck" });
     }
 
     // the deck barriers run the full span; AABB matches the curb edges (cz±SIDE)
@@ -1131,6 +1179,8 @@
     // path any future island should use instead of another special case.
     if (CBZ.terrainFlattenUnder) {
       CBZ.terrainFlattenUnder({ name: "Commerce Annex", cx: cx, cz: cz, r: R + 14, pad: 2 });
+      // the corners of the district's own outline reach past that circle
+      CBZ.terrainFlattenUnder({ name: "Commerce Annex quay", minX: cx + QUAY_U, maxX: cx + 120, minZ: cz - 110, maxZ: cz + 110 });
     }
     // Register East Annex lawn with CBZ.groundCover so real 3D grass blades grow
     // across the island's turf (matching downtown/backcountry), excluded cleanly
@@ -1142,10 +1192,12 @@
       CBZ.groundCover.register("annex", function (x, z, out) {
         const dx = x - cx, dz = z - cz;
         const r2 = dx * dx + dz * dz;
-        if (r2 > (R + 14) * (R + 14)) return false;
+        if (r2 > 200 * 200) return false;
+        const r = Math.sqrt(r2), er = edgeAt(dx, dz);
+        if (r > er) return false;
         out.g = 0;
-        const r = Math.sqrt(r2);
-        if (r > R - 2.5) return true; // beach sand rim
+        if (r > er - 2.5) return true; // the kerbed edge
+        if (x < cx + QUAY_U + 12) return true; // the quay promenade
         // Exclude streets + shoulders (+ small kerb buffer)
         const swHalf = HWR + KERB + 0.35;
         for (let ki = 0; ki < KS.length; ki++) {
@@ -1162,7 +1214,7 @@
         }
         const dry = Math.max(0, Math.min(1, gnoise(x, z, 37, 0x51a4) * 0.65));
         const lush = Math.max(0, Math.min(1, 1 - gnoise(x, z, 23, 0x51a5)));
-        const edgeFade = r > R - 10 ? Math.max(0, (R - 2.5 - r) / 7.5) : 1;
+        const edgeFade = r > er - 10 ? Math.max(0, (er - 2.5 - r) / 7.5) : 1;
         out.g = 0.95 * edgeFade;
         out.y = 0.02;
         out.dry = dry;
