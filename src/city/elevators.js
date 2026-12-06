@@ -2081,6 +2081,8 @@
       for (const p of CBZ.platforms) {
         if (own.has(p) || p.stair || p.maxX <= x0 || p.minX >= x1 || p.maxZ <= z0 || p.minZ >= z1) continue;
         if (!(p.top > core.stops[0] + 0.05) || p.top > b.h + 0.5) continue;
+        // the roof over a core that stops at the top floor is its ceiling, not a block
+        if (!core.roof && p.top > b.h - 0.5) continue;
         out.blockedPlats++;
         if (out.samples.length < 8) out.samples.push({ kind: "plat", x: +b.ox.toFixed(1), z: +b.oz.toFixed(1), top: +p.top.toFixed(2) });
       }
