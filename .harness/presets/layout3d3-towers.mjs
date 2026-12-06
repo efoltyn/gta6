@@ -343,6 +343,8 @@ return Object.assign(H.plan(b, 1), { steps: 60, settleMs: 1500, data: d, metrics
   if (up.ok) {
     const lk = await walkPath([{ x: o.x - 2.6, z: o.z + 1.4 }, { x: o.x + 1.0, z: o.z - 1.0 }], { max: 300 });
     r.lookout = lk.ok; r.lookoutY = r2(P.pos.y - Y);
+    // back round the well's west end (its rail runs along the south side) to the stair head
+    await walkTo(o.x - 2.6, o.z + 1.4, { max: 300 });
     const dn = await route({ x: P.pos.x, y: P.pos.y, z: P.pos.z }, { x: o.x + 3.1, y: Y, z: o.z });
     r.down = dn.ok; r.downY = r2(P.pos.y - Y);
     r.out = await walkTo(o.x + 4.9, o.z, { max: 200 });
