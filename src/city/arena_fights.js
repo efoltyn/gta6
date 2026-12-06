@@ -351,9 +351,11 @@ CBZ.addLandmass(function(city){
   var SOLID=!!CFG.ARENA_SOLID_PROPS;
 
   // Batch a list of {x,y,z,sx,sy,sz,rx,ry,rz} boxes into ONE InstancedMesh.
-  function instBoxes(items,material){
+  // `geo` (optional): any unit-sized shape instead of the box (the shrubs in
+  // the forecourt planters are unit icosahedra).
+  function instBoxes(items,material,geo){
     if(!items.length)return null;
-    var m=new THREE.InstancedMesh(unitBox,material,items.length);
+    var m=new THREE.InstancedMesh(geo||unitBox,material,items.length);
     m.frustumCulled=false;              // r128 InstancedMesh has no real bounds
     m.castShadow=true; m.receiveShadow=true;
     var M=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),
@@ -411,6 +413,10 @@ CBZ.addLandmass(function(city){
   root.add(island);
 
   var concrete=[],gold=[],white=[],redP=[],blueP=[],dark=[],rail=[],steel=[],sandBits=[];
+  // the forecourt and back-of-house props are built from what they are made
+  // of: painted panel, timber, soil and leaf, yellow skip steel, cardboard,
+  // lit glass
+  var cream=[],wood=[],soil=[],leaf=[],skipY=[],card=[],glowW=[],glassD=[];
   var fightRealityExtras=[];
   var realityPools={
     concrete:concrete,gold:gold,white:white,red:redP,blue:blueP,
@@ -1253,17 +1259,118 @@ CBZ.addLandmass(function(city){
       solid(bx-0.2,bz-0.2,bx+0.2,bz+0.2,PY,PY+2.2);
     }
     // ---- 7. stalls on the north forecourt, benches, planters --------------
-    function stall(sx2,sz2,face,tone){
-      dark.push({x:sx2,y:PY+1.35,z:sz2,sx:3.6,sy:2.7,sz:2.4});        // kiosk body
-      (tone?redP:blueP).push({x:sx2,y:PY+2.85,z:sz2,sx:4.4,sy:0.22,sz:3.4}); // awning
-      steel.push({x:sx2,y:PY+2.0,z:sz2+face*1.35,sx:3.0,sy:0.12,sz:0.5});    // counter
-      white.push({x:sx2,y:PY+2.62,z:sz2+face*1.7,sx:3.4,sy:0.5,sz:0.08});    // menu board
+    // A STALL IS A LITTLE BUILDING WITH A HATCH IN IT. These were a dark
+    // cube under a red or blue lid with a grey slab and a white slab stuck on
+    // it: the race stadium's lemonade stands. Each is now a kiosk: a plinth,
+    // three panelled walls and a back door, a counter cabinet with a timber
+    // top on brackets, an open serving hatch under a roller-shutter box, a
+    // canvas awning on struts with a scalloped valance, a lit sign on the
+    // roof, and inside what it sells (a grill, fryer and drinks fountain and
+    // a glass-door fridge; or shirts on a rail and caps on a shelf).
+    // Local frame: x along the front, z toward the customer (face = +-1 on world z).
+    var stallSigns=[];
+    function stall(sx2,sz2,face,tone,kind){
+      var T=tone?redP:blueP, T2=tone?blueP:redP;
+      function P(pool,lx,y,lz,w,h,d,o){
+        var it={x:sx2+lx,y:PY+y,z:sz2+face*lz,sx:w,sy:h,sz:d};
+        if(o&&o.rx)it.rx=face*o.rx;
+        pool.push(it); return it;
+      }
+      var W=3.6,D=2.4,HW=W/2,HD=D/2;
+      P(dark,0,0.08,0,W+0.1,0.16,D+0.1);                                   // plinth
+      P(cream,0,1.41,-HD+0.05,W,2.5,0.1);                                  // back wall
+      for(var e=-1;e<=1;e+=2){
+        P(cream,e*(HW-0.05),1.41,0,0.1,2.5,D);                             // side walls
+        P(T,e*(HW-0.04),0.55,0,0.12,0.5,D-0.2);                            // painted dado band
+        P(steel,e*HW,1.41,HD,0.08,2.5,0.08);                               // corner posts
+        P(steel,e*HW,1.41,-HD,0.08,2.5,0.08);
+      }
+      // the front: a counter cabinet below the hatch, piers either side, a header
+      P(T,0,0.6,HD-0.05,W,0.88,0.1);                                       // cabinet face
+      P(dark,0,0.21,HD-0.02,W,0.1,0.12);                                   // kick strip
+      for(var pn=0;pn<4;pn++)P(cream,-1.35+pn*0.9,0.62,HD+0.005,0.74,0.58,0.02);   // panel insets
+      P(wood,0,1.08,HD+0.12,W+0.1,0.06,0.5);                               // counter top
+      for(var bk=-1;bk<=1;bk++)P(steel,bk*1.4,0.96,HD+0.18,0.05,0.18,0.3);   // brackets under it
+      for(e=-1;e<=1;e+=2)P(cream,e*(HW-0.12),1.68,HD-0.05,0.24,1.16,0.1); // hatch piers
+      P(cream,0,2.46,HD-0.05,W,0.42,0.1);                                  // header
+      P(dark,0,2.32,HD+0.04,W-0.36,0.18,0.18);                             // roller-shutter box
+      for(e=-1;e<=1;e+=2)P(steel,e*(HW-0.26),1.68,HD+0.02,0.05,1.14,0.07); // shutter guides
+      P(steel,0,2.72,0,W+0.3,0.1,D+0.3);                                   // roof slab
+      // awning: canvas pitched off the header on two struts, scalloped valance
+      P(T,0,2.5,HD+0.55,W+0.2,0.04,1.08,{rx:0.29});
+      for(var vi=0;vi<8;vi++)P((vi%2)?white:T,-HW+0.24+vi*0.45,2.24,HD+1.07,0.44,0.2,0.03);
+      for(e=-1;e<=1;e+=2)P(steel,e*(HW-0.2),2.12,HD+0.48,0.04,0.04,1.02,{rx:-0.4});
+      for(var lp=0;lp<3;lp++)P(glowW,-1.1+lp*1.1,2.21,HD+0.32,0.5,0.03,0.08);   // lamps under it
+      // roof sign: a framed box with its name on both faces (quads below)
+      P(dark,0,3.1,0.2,W-0.5,0.62,0.16);
+      for(e=-1;e<=1;e+=2)P(steel,e*1.1,2.86,0.2,0.06,0.18,0.06);
+      stallSigns.push({x:sx2,y:PY+3.1,z:sz2+face*(0.2+0.085),yaw:face>0?0:Math.PI,kind:kind});
+      stallSigns.push({x:sx2,y:PY+3.1,z:sz2+face*(0.2-0.085),yaw:face>0?Math.PI:0,kind:kind});
+      // back door: a framed leaf with a handle and a step
+      P(cream,0.9,1.15,-HD-0.03,1.02,2.12,0.04);
+      P(dark,0.9,1.13,-HD-0.06,0.88,2.0,0.04);
+      P(gold,0.55,1.1,-HD-0.1,0.04,0.04,0.12);
+      P(concrete,0.9,0.06,-HD-0.35,1.1,0.12,0.5);
+      // inside, seen through the hatch
+      if(kind==="food"){
+        P(steel,-0.45,0.47,-HD+0.4,2.4,0.94,0.6);                          // back counter
+        P(dark,-1.05,0.98,-HD+0.4,0.8,0.08,0.5);                           // griddle
+        P(steel,-1.05,1.08,-HD+0.18,0.8,0.12,0.06);                        // splashback
+        P(steel,-0.1,1.1,-HD+0.4,0.44,0.34,0.5);                           // fryer
+        P(dark,-0.1,1.29,-HD+0.4,0.36,0.04,0.42);                          // fryer well
+        P(steel,0.6,1.24,-HD+0.4,0.5,0.6,0.36);                            // drinks fountain
+        for(var nz=0;nz<4;nz++)P(white,0.42+nz*0.12,1.02,-HD+0.6,0.04,0.08,0.04);
+        P(glassD,HW-0.45,1.11,-HD+0.38,0.68,1.9,0.6);                      // glass-door fridge
+        P(steel,HW-0.45,1.11,-HD+0.69,0.7,1.92,0.03);
+        P(glassD,HW-0.45,1.11,-HD+0.705,0.56,1.72,0.01);
+        P(dark,-1.3,1.16,HD-0.02,0.34,0.12,0.28);                          // till on the counter
+        P(white,0.4,1.15,HD+0.05,0.12,0.1,0.1);                            // napkins
+        P(redP,0.62,1.17,HD+0.05,0.05,0.14,0.05);                          // sauce bottles
+        P(gold,0.72,1.17,HD+0.05,0.05,0.14,0.05);
+      } else {
+        P(wood,0,1.25,-HD+0.25,W-0.6,0.04,0.3);                            // cap shelf
+        for(var cp=0;cp<6;cp++)P(cp%2?T2:dark,-1.25+cp*0.5,1.32,-HD+0.25,0.26,0.1,0.22);
+        P(steel,0,2.02,-HD+0.3,W-0.6,0.03,0.03);                           // hanging rail
+        for(var sh=0;sh<6;sh++){
+          var sp=[T,white,dark,T2,white,T][sh];
+          P(sp,-1.25+sh*0.5,1.72,-HD+0.3,0.42,0.56,0.04);                  // a shirt on a hanger
+          P(steel,-1.25+sh*0.5,1.99,-HD+0.3,0.02,0.06,0.02);
+        }
+        for(var st=0;st<3;st++)P(st%2?white:T,-0.8+st*0.55,1.17,HD-0.05,0.38,0.12+st*0.03,0.3);  // folded stacks
+        P(dark,1.3,1.16,HD-0.02,0.34,0.12,0.28);                           // till
+      }
       solid(sx2-1.9,sz2-1.3,sx2+1.9,sz2+1.3,PY,PY+2.8);
+      solid(sx2-1.85,sz2+face*1.3,sx2+1.85,sz2+face*1.48,PY,PY+1.12);    // counter lip
       // the vendor stands BEHIND the counter, facing the customer side
       return {x:sx2,z:sz2+face*0.85,face:face>0?0:Math.PI};
     }
-    var merch=stall(CX-95,CZ+16,1,true);
-    var food =stall(CX-95,CZ+25,1,false);
+    var merch=stall(CX-95,CZ+16,1,true,"merch");
+    var food =stall(CX-95,CZ+25,1,false,"food");
+    if(ctex&&CBZ.arenaVenue&&CBZ.arenaVenue.quads&&stallSigns.length){
+      var sgTex=ctex(512,128,function(c,w,h){
+        var cells=[["FIGHT MERCH","#c22333"],["FOOD & DRINK","#2246c2"]];
+        for(var i=0;i<2;i++){
+          var x0=i*w/2;
+          c.fillStyle="#14161b"; c.fillRect(x0,0,w/2,h);
+          c.strokeStyle=cells[i][1]; c.lineWidth=8; c.strokeRect(x0+6,6,w/2-12,h-12);
+          c.fillStyle="#fff2d0"; c.font="bold 40px Arial"; c.textAlign="center"; c.textBaseline="middle";
+          c.fillText(cells[i][0],x0+w/4,h/2,w/2-30);
+        }
+      });
+      if(sgTex){
+        var sq=CBZ.arenaVenue.quads();
+        for(var si=0;si<stallSigns.length;si++){
+          var sg=stallSigns[si], u0=sg.kind==="food"?0.5:0;
+          sq.add(sg.x,sg.y,sg.z,2.9,0.54,sg.yaw,u0+0.004,0.02,u0+0.496,0.98);
+        }
+        var sgg=sq.geo();
+        if(sgg){
+          var sgm=new THREE.Mesh(sgg,new THREE.MeshBasicMaterial({map:sgTex}));
+          sgm.userData.arenaStallSigns=true;
+          root.add(sgm);
+        }
+      }
+    }
     if(CBZ.furnish){
       // benches face the entry axis; the boxes go into THIS file's root and
       // this file's collider ledger, never materials.js's global scene.
@@ -1291,10 +1398,25 @@ CBZ.addLandmass(function(city){
     // planters, in a straight run down the forecourt's west edge — inside the
     // 107-unit apron band, so every one of them stands on real platform
     var PLANT=[-22,-14,14,22,29];
+    // A PLANTER HOLDS A PLANT. These were a concrete block with a grey slab
+    // on top. Now: four walls with a coping, soil sunk below the rim, and a
+    // shrub of leaf clumps (one instanced draw for all of them).
     for(var pl2=0;pl2<PLANT.length;pl2++){
       var px2=CX-97, pz2=CZ+PLANT[pl2];
-      concrete.push({x:px2,y:PY+0.35,z:pz2,sx:2.2,sy:0.7,sz:2.2});
-      dark.push({x:px2,y:PY+0.76,z:pz2,sx:1.9,sy:0.16,sz:1.9});
+      for(var pw=-1;pw<=1;pw+=2){
+        concrete.push({x:px2+pw*0.98,y:PY+0.35,z:pz2,sx:0.24,sy:0.7,sz:2.2});
+        concrete.push({x:px2,y:PY+0.35,z:pz2+pw*0.98,sx:1.72,sy:0.7,sz:0.24});
+        concrete.push({x:px2+pw*1.0,y:PY+0.73,z:pz2,sx:0.32,sy:0.07,sz:2.3});      // coping
+        concrete.push({x:px2,y:PY+0.73,z:pz2+pw*1.0,sx:1.68,sy:0.07,sz:0.32});
+      }
+      soil.push({x:px2,y:PY+0.55,z:pz2,sx:1.74,sy:0.1,sz:1.74});
+      var nClump=5+((CBZ.hash01(px2,pz2,0x3C)*3)|0);
+      for(var lc=0;lc<nClump;lc++){
+        var la=lc*2.4+CBZ.hash01(px2,pz2+lc,0x3D)*0.8, lr=lc?0.35+0.25*CBZ.hash01(px2+lc,pz2,0x3E):0;
+        var ls=lc?0.55+0.25*CBZ.hash01(px2,pz2,lc):0.95;
+        leaf.push({x:px2+Math.cos(la)*lr,y:PY+0.62+ls*0.42+(lc?0:0.25),z:pz2+Math.sin(la)*lr,
+                   sx:ls,sy:ls*0.85,sz:ls,ry:la});
+      }
       solid(px2-1.1,pz2-1.1,px2+1.1,pz2+1.1,PY,PY+0.7);
     }
     // ---- 8. THE BACK OF HOUSE. A venue whose every side looks like the front
@@ -1310,18 +1432,65 @@ CBZ.addLandmass(function(city){
       var yx=CX+AER_OUT+2.5, yOut=CX+fenceHalf(CZ)-1.5;
       concrete.push({x:(yx-2.5+yOut)/2,y:PY+0.06,z:CZ,
                      sx:yOut-yx+2.5,sy:0.12,sz:30});                   // yard slab
+      // SKIPS: open steel bins with sloped ends, a top rim, side ribs,
+      // lifting lugs and runners, rubbish showing over the rim (they were a
+      // dark box with a grey lid).
       for(var d2=0;d2<5;d2++){
         var dz2=CZ-13+d2*6.5;
-        dark.push({x:yx,y:PY+0.9,z:dz2,sx:2.2,sy:1.8,sz:4.4});         // skip
-        steel.push({x:yx,y:PY+1.85,z:dz2,sx:2.4,sy:0.14,sz:4.6});      // lid
+        skipY.push({x:yx,y:PY+0.2,z:dz2,sx:1.9,sy:0.08,sz:3.2});                 // floor
+        for(var sw=-1;sw<=1;sw+=2){
+          skipY.push({x:yx+sw*1.0,y:PY+0.6,z:dz2,sx:0.06,sy:0.8,sz:3.3});        // sides, lower
+          skipY.push({x:yx+sw*1.0,y:PY+1.4,z:dz2,sx:0.06,sy:0.8,sz:4.1});        // sides, upper
+          skipY.push({x:yx,y:PY+1.0,z:dz2+sw*1.95,sx:2.0,sy:1.7,sz:0.06,rx:sw*0.36});   // sloped ends
+          dark.push({x:yx+sw*1.04,y:PY+1.8,z:dz2,sx:0.1,sy:0.1,sz:4.5});          // top rim
+          dark.push({x:yx,y:PY+1.8,z:dz2+sw*2.25,sx:2.1,sy:0.1,sz:0.1});
+          for(var rb=-1;rb<=1;rb++)skipY.push({x:yx+sw*1.05,y:PY+1.0,z:dz2+rb*1.2,sx:0.06,sy:1.6,sz:0.12});   // ribs
+          for(var lg=-1;lg<=1;lg+=2)steel.push({x:yx+sw*1.1,y:PY+1.55,z:dz2+lg*1.7,sx:0.12,sy:0.22,sz:0.1});  // lugs
+          dark.push({x:yx+sw*0.6,y:PY+0.08,z:dz2,sx:0.16,sy:0.16,sz:3.4});        // runners
+        }
+        // what was thrown in: flattened boxes and a sack, over the rim
+        card.push({x:yx-0.3,y:PY+1.62,z:dz2-0.6,sx:0.9,sy:0.5,sz:0.7,ry:0.3});
+        card.push({x:yx+0.35,y:PY+1.7,z:dz2+0.7,sx:0.7,sy:0.4,sz:0.9,ry:-0.5,rz:0.2});
+        dark.push({x:yx+0.1,y:PY+1.6,z:dz2+0.05,sx:0.6,sy:0.45,sz:0.5,ry:0.8});
         solid(yx-1.2,dz2-2.3,yx+1.2,dz2+2.3,PY,PY+1.9);
       }
+      // PALLETS AND ROLL CAGES where the deliveries are dropped (they were
+      // seven concrete blocks of random height): a timber pallet with its
+      // boxes stacked on it, or a steel roll cage on castors with stock in it.
       for(var cr=0;cr<7;cr++){
         var cx2=yx+4+(cr%3)*2.4, cz2=CZ-9+Math.floor(cr/3)*7.5;
-        var ch2=0.9+CBZ.hash01(cx2,cz2,0x2B)*0.7;
-        concrete.push({x:cx2,y:PY+ch2/2,z:cz2,sx:1.8,sy:ch2,sz:1.8,
-                       ry:CBZ.hash01(cx2,cz2,0x2C)*0.5-0.25});
-        solid(cx2-1.0,cz2-1.0,cx2+1.0,cz2+1.0,PY,PY+ch2);
+        var ch2=0.9+CBZ.hash01(cx2,cz2,0x2B)*0.7, cyaw=CBZ.hash01(cx2,cz2,0x2C)*0.5-0.25;
+        var cc=Math.cos(cyaw), cs=Math.sin(cyaw);
+        var LP=function(pool,lx,y,lz,w,h,d){
+          pool.push({x:cx2+lx*cc+lz*cs,y:PY+y,z:cz2-lx*cs+lz*cc,sx:w,sy:h,sz:d,ry:cyaw});
+        };
+        if(cr%3!==1){
+          LP(wood,0,0.135,0,1.2,0.03,1.0);                                    // pallet deck
+          for(var pr=-1;pr<=1;pr++){
+            LP(wood,0,0.06,pr*0.44,1.2,0.1,0.1);                              // stringers
+            LP(wood,pr*0.55,0.02,0,0.1,0.04,1.0);
+          }
+          var layers=Math.max(2,Math.round(ch2/0.4));
+          for(var ly=0;ly<layers;ly++)for(var bx2=0;bx2<4;bx2++){
+            LP(card,(bx2%2?0.29:-0.29),0.15+0.2+ly*0.4,(bx2<2?0.24:-0.24),0.56,0.38,0.46);
+          }
+          LP(white,0,0.15+layers*0.4+0.01,0,1.18,0.02,0.98);                  // wrap over the top
+          solid(cx2-0.75,cz2-0.75,cx2+0.75,cz2+0.75,PY,PY+0.15+layers*0.4);
+        } else {
+          for(var cxp=-1;cxp<=1;cxp+=2)for(var czp=-1;czp<=1;czp+=2){
+            LP(steel,cxp*0.38,0.95,czp*0.33,0.04,1.6,0.04);                   // corner uprights
+            LP(dark,cxp*0.32,0.06,czp*0.28,0.1,0.12,0.1);                     // castors
+          }
+          LP(steel,0,0.17,0,0.8,0.04,0.7);                                    // base
+          for(var mh=0;mh<5;mh++){                                            // mesh sides
+            var my=0.45+mh*0.3;
+            LP(steel,0,my,0.33,0.76,0.02,0.02); LP(steel,0,my,-0.33,0.76,0.02,0.02);
+            LP(steel,0.38,my,0,0.02,0.02,0.66);
+          }
+          for(var mv=-2;mv<=2;mv++){ LP(steel,mv*0.15,0.95,0.33,0.02,1.56,0.02); LP(steel,mv*0.15,0.95,-0.33,0.02,1.56,0.02); }
+          LP(card,0,0.42,0,0.66,0.46,0.56); LP(card,0.05,0.88,0.02,0.6,0.4,0.5);
+          solid(cx2-0.5,cz2-0.45,cx2+0.5,cz2+0.45,PY,PY+1.75);
+        }
       }
       // Loading dock: a raised platform OUTSIDE the facade with a roller door
       // on it. It has to stand clear of CX+FACE_X — that is the facade's OUTER
@@ -1345,8 +1514,23 @@ CBZ.addLandmass(function(city){
       if(SOLID&&CBZ.stairs)CBZ.stairs.flight({
         bottom:{x:CX+FACE_X+3.05,y:PY,z:CZ+5.6},top:{x:CX+FACE_X+1.25,y:PY+1.2,z:CZ+5.6},
         width:2.6,overlap:0.3,kind:"stair",owner:"arena-dock"});
-      steel.push({x:CX+FACE_X+0.15,y:PY+2.9,z:CZ,sx:0.3,sy:3.4,sz:6.4});
-      dark.push({x:CX+FACE_X+0.6,y:PY+4.75,z:CZ,sx:1.4,sy:0.4,sz:7.2});
+      // THE DOCK DOOR is an opening with a door in it, not a grey slab on
+      // the wall: concrete jambs and a lintel, the roller door set back in
+      // them with its slats, guide rails and bottom bar, the coil box over
+      // it, rubber dock bumpers and a lamp on an arm.
+      var DX=CX+FACE_X, DH=3.4, DW=6.0;
+      for(var dj=-1;dj<=1;dj+=2){
+        concrete.push({x:DX+0.35,y:PY+1.2+DH/2,z:CZ+dj*(DW/2+0.95),sx:0.7,sy:DH+0.2,sz:1.9});  // jambs (fill the facade portal to its edge)
+        steel.push({x:DX+0.12,y:PY+1.2+DH/2,z:CZ+dj*(DW/2-0.04),sx:0.12,sy:DH,sz:0.08});       // guide rails
+        dark.push({x:DX+4.68,y:PY+0.85,z:CZ+dj*2.6,sx:0.16,sy:0.45,sz:0.3});                    // bumpers on the dock face
+      }
+      concrete.push({x:DX+0.35,y:PY+1.2+DH+0.35,z:CZ,sx:0.7,sy:0.5,sz:DW+3.8});              // lintel
+      steel.push({x:DX+0.05,y:PY+1.2+DH/2,z:CZ,sx:0.06,sy:DH,sz:DW});                        // door leaf
+      for(var sl=0;sl<11;sl++)concrete.push({x:DX+0.1,y:PY+1.35+sl*0.3,z:CZ,sx:0.03,sy:0.05,sz:DW-0.1});   // slat joints
+      dark.push({x:DX+0.12,y:PY+1.26,z:CZ,sx:0.08,sy:0.1,sz:DW});                            // bottom bar
+      dark.push({x:DX+0.55,y:PY+1.2+DH+0.95,z:CZ,sx:0.7,sy:0.6,sz:DW+0.4});                  // coil box
+      steel.push({x:DX+0.9,y:PY+5.0,z:CZ+DW/2+0.9,sx:1.1,sy:0.06,sz:0.06});                  // lamp arm
+      glowW.push({x:DX+1.4,y:PY+4.94,z:CZ+DW/2+0.9,sx:0.3,sy:0.08,sz:0.3});
     })();
     // ---- 9. queue switchbacks feeding arena_venue.js's ticket booths -------
     // The booths are at CX - MARQ + 2.5 and their rails now run OUTWARD (see
@@ -1426,6 +1610,14 @@ CBZ.addLandmass(function(city){
   instBoxes(rail,mat(0x992222));
   instBoxes(steel,mat(0x2a2f38));
   instBoxes(sandBits,mat(0xbba46a));
+  instBoxes(cream,mat(0xe6dfcc));
+  instBoxes(wood,mat(0x7a5432));
+  instBoxes(soil,mat(0x3b2c20));
+  instBoxes(leaf,mat(0x2c5226),new THREE.IcosahedronGeometry(0.5,1));
+  instBoxes(skipY,mat(0xd49a1c));
+  instBoxes(card,mat(0xb08a5a));
+  instBoxes(glowW,mat(0xfff2d0,{emissive:0xfff2d0,ei:0.6}));
+  instBoxes(glassD,mat(0x2c3a44,{emissive:0x9fc4d8,ei:0.25}));
   if(typeof CBZ.markCollidersDirty==="function")CBZ.markCollidersDirty();
 
   // ---- live spectators in REAL seats --------------------------------------
@@ -2339,4 +2531,232 @@ CBZ.onUpdate(40,function(dt){
   if(pitBout&&Math.hypot(pp.x-PX,pp.z-PZ)<PIT_SIM)tickPit(dt);
 });
 
+})();
+
+// ============================================================================
+// THE COLISEUM FIGHT CLUB (the downtown "arena" shop lot, where the fight
+// card is sold). Its ground floor used to be fitted out as a corner shop:
+// rows of empty white gondola shelving with a cold case and a coffee station
+// (city/storegoods.js ran the "arena" kind through its store profile). A fight
+// club is a boxing gym: a raised ring with ropes and corner pads, bleacher
+// benches for the people who come to watch, a line of heavy bags, speed bags
+// on the wall, a mirror wall over floor mats, a judges' table. The counter
+// the fit-out stood (where the card is sold) stays where it is.
+// Drawn lazily like a casino floor: built within ~60 m, freed past ~110 m.
+// ============================================================================
+(function(){
+"use strict";
+var CBZ=window.CBZ, THREE=window.THREE;
+if(!CBZ||!THREE||typeof CBZ.addLandmass!=="function"||typeof CBZ.onUpdate!=="function")return;
+var BUILD_R=CBZ.isMobileDevice?26:60, FREE_R=CBZ.isMobileDevice?50:110;
+var CLUBS=[];
+function frameOf(lot){
+  var b=lot.building, ox=b.ox!=null?b.ox:lot.cx, oz=b.oz!=null?b.oz:lot.cz;
+  var dr=b.door||{nx:0,nz:1}, ax=Math.abs(dr.nx||0)>Math.abs(dr.nz||0), sg;
+  if(dr.x!=null&&dr.z!=null){var d=ax?(ox-dr.x):(oz-dr.z); sg=Math.abs(d)>0.05?Math.sign(d):-Math.sign(ax?dr.nx:(dr.nz||1));}
+  else sg=-Math.sign(ax?dr.nx:(dr.nz||1));
+  var inx=ax?sg:0, inz=ax?0:sg, wt=b.wt!=null?b.wt:0.3;
+  var tops=b.floorTops, slab=tops&&tops[0]!=null?tops[0]:0.14, next=tops&&tops[1]!=null?tops[1]:slab+3.2;
+  return {ox:ox,oz:oz,inx:inx,inz:inz,tx:-inz,tz:inx,ff:slab+0.04,ceil:next-0.212,
+    hD:(ax?b.w:b.d)/2-wt, hL:(ax?b.d:b.w)/2-wt};
+}
+function W(F,dep,lat){ return {x:F.ox+F.inx*dep+F.tx*lat, z:F.oz+F.inz*dep+F.tz*lat}; }
+function yawTo(F,dDep,dLat){ return Math.atan2(F.inx*dDep+F.tx*dLat, F.inz*dDep+F.tz*dLat); }
+function layout(lot){
+  var b=lot.building; if(!b||!b.w||!b.d)return;
+  var F=frameOf(lot); if(F.hD<7||F.hL<7)return;
+  var clearAt=function(dep,lat){
+    if(typeof b.clearFloorPoint!=="function")return true;
+    var p=W(F,dep,lat); try{return !!b.clearFloorPoint(p.x-F.ox,p.z-F.oz,0.05);}catch(e){return true;}
+  };
+  var rectClear=function(d0,d1,l0,l1){
+    for(var a=0;a<=3;a++)for(var c=0;c<=3;c++)if(!clearAt(d0+(d1-d0)*a/3,l0+(l1-l0)*c/3))return false;
+    return true;
+  };
+  // the side whose back half is free (the stair core takes a back corner)
+  var s=rectClear(F.hD*0.35,F.hD-0.3,-F.hL+0.3,-F.hL+4.5)?-1:1;
+  var L={F:F,s:s,lot:lot,group:null};
+  var col=function(d0,d1,l0,l1,y1){
+    var a=W(F,d0,l0), q=W(F,d1,l1);
+    if(CBZ.colliders)CBZ.colliders.push({minX:Math.min(a.x,q.x),maxX:Math.max(a.x,q.x),minZ:Math.min(a.z,q.z),maxZ:Math.max(a.z,q.z),y0:0,y1:F.ff+y1});
+  };
+  // the ring: centred a little to the free side, clear of the counter at the back
+  var RH=0.9, RS=2.75, AP=3.05;
+  var rd=Math.min(1.6,F.hD-8.2), rl=s*Math.min(2.4,F.hL-AP-6.2);
+  L.ring={dep:rd,lat:rl};
+  col(rd-AP,rd+AP,rl-AP,rl+AP,RH-0.05);
+  if(CBZ.platforms){var a1=W(F,rd-AP,rl-AP),a2=W(F,rd+AP,rl+AP);
+    CBZ.platforms.push({minX:Math.min(a1.x,a2.x),maxX:Math.max(a1.x,a2.x),minZ:Math.min(a1.z,a2.z),maxZ:Math.max(a1.z,a2.z),top:F.ff+RH});}
+  // bleachers: three rows on the door side of the ring, facing it
+  L.bleach={dep:rd-AP-3.0,lat:rl,len:Math.min(9,2*F.hL-6)};
+  col(L.bleach.dep-1.2,L.bleach.dep+1.2,rl-L.bleach.len/2,rl+L.bleach.len/2,1.3);
+  // heavy bags: a row along the other wall's front half
+  L.bags=[]; for(var i=0;i<6;i++){var bd=-F.hD+3.0+i*1.55; if(bd>F.hD*0.2)break; if(rectClear(bd-0.5,bd+0.5,-s*(F.hL-2.3),-s*(F.hL-1.0)))L.bags.push(bd);}
+  for(i=0;i<L.bags.length;i++)col(L.bags[i]-0.25,L.bags[i]+0.25,-s*(F.hL-1.4),-s*(F.hL-1.9),1.9);
+  // the mats and the mirror wall: the free side's back half
+  L.mats={d0:Math.max(rd+AP+1.0,F.hD*0.35),d1:F.hD-0.4,l:s*(F.hL-0.02)};
+  // speed bags on the other wall behind the heavy bags
+  L.speed=[]; for(i=0;i<3;i++){var sd=(L.bags.length?L.bags[L.bags.length-1]:-F.hD+2)+1.6+i*1.2; if(rectClear(sd-0.4,sd+0.4,-s*(F.hL-0.9),-s*(F.hL-0.1)))L.speed.push(sd);}
+  // the judges' table on the ring's open side
+  L.judges={dep:rd,lat:rl-s*(AP+1.6)};
+  col(rd-1.0,rd+1.0,L.judges.lat-0.35,L.judges.lat+0.35,0.8);
+  if(CBZ.propRegisterSeat){
+    for(var r=0;r<3;r++)for(var q2=0;q2<6;q2++){
+      var p=W(F,L.bleach.dep+0.8-r*0.8,rl-L.bleach.len/2+0.75+q2*(L.bleach.len-1.5)/5);
+      try{CBZ.propRegisterSeat(p.x,F.ff+r*0.42,p.z,yawTo(F,1,0),"bench",lot,{cushion:0.45,floorBelow:0});}catch(e){}
+    }
+  }
+  if(CBZ.cityStaffPost){
+    var key=Math.round(lot.cx)+"_"+Math.round(lot.cz), tp=W(F,rd+0.6,rl-s*0.4);
+    try{CBZ.cityStaffPost({venue:"coliseum",id:"coliseum:"+key+":trainer",job:"boxing trainer",archetype:"worker",
+      x:W(F,rd-AP-0.6,rl+s*(AP-0.6)).x,z:W(F,rd-AP-0.6,rl+s*(AP-0.6)).z,face:yawTo(F,1,0),pose:"foldarms"});}catch(e){}
+    void tp;
+  }
+  lot._coliseum=L; CLUBS.push(lot);
+}
+function build(lot){
+  var L=lot._coliseum, KIT=CBZ.storeFixtureKit; if(!L||L.group||!KIT)return;
+  var F=L.F, ff=F.ff, s=L.s, k=KIT.create();
+  var at=function(dep,lat,dDep,dLat,y){var p=W(F,dep,lat); k.frame(p.x,y==null?ff:y,p.z,yawTo(F,dDep,dLat)); return p;};
+  var RH=0.9, RS=2.75, AP=3.05, rd=L.ring.dep, rl=L.ring.lat;
+  // ---- the ring: steel stage, padded apron skirt, canvas, posts, ropes ----
+  at(rd,rl,1,0);
+  k.box(0,RH/2,0,2*AP-0.1,RH-0.04,2*AP-0.1,0x14161a,"solid");                        // skirt
+  for(var e=-1;e<=1;e+=2){
+    k.box(e*(AP-0.02),RH/2,0,0.04,RH-0.1,2*AP-0.4,0x1d3f6e,"solid");                  // skirt panels
+    k.box(0,RH/2,e*(AP-0.02),2*AP-0.4,RH-0.1,0.04,0x8c1f2c,"solid");
+  }
+  k.box(0,RH-0.02,0,2*AP,0.06,2*AP,0x2a2c30,"metal");                                // deck edge
+  k.box(0,RH+0.03,0,2*AP-0.12,0.05,2*AP-0.12,0xd8d4c4,"solid");                     // canvas
+  k.box(0,RH+0.056,0,2*RS-0.6,0.004,2*RS-0.6,0xb8b2a0,"solid");                     // the worn middle
+  var CORN=[0x8c1f2c,0xe8e4da,0x1d3f6e,0xe8e4da];
+  for(var c=0;c<4;c++){
+    var cx=(c===0||c===3?-1:1)*RS, cz=(c<2?-1:1)*RS;
+    k.cyl(cx,RH+0.75,cz,0.06,0.07,1.5,0x2a2c30,"metal",0,0,0,10);                  // post
+    k.box(cx,RH+0.85,cz,0.26,1.25,0.26,CORN[c],"gloss");                              // corner pad
+    for(var t=0;t<3;t++)k.cyl(cx,RH+0.42+t*0.42,cz,0.045,0.045,0.16,0xb8bcc2,"metal",0,0,0,8);   // turnbuckles
+  }
+  for(t=0;t<3;t++){
+    var ry=RH+0.42+t*0.42, rc=[0xe8e4da,0x8c1f2c,0xe8e4da][t];
+    for(e=-1;e<=1;e+=2){
+      k.cyl(0,ry,e*RS,0.022,0.022,2*RS,rc,"gloss",0,0,Math.PI/2,6);                // ropes along x
+      k.cyl(e*RS,ry,0,0.022,0.022,2*RS,rc,"gloss",Math.PI/2,0,0,6);                // ropes along z
+    }
+  }
+  for(e=-1;e<=1;e+=2)for(var sp=-1;sp<=1;sp++)k.box(e*RS,RH+0.63,sp*1.4,0.03,0.42,0.02,0xe8e4da,"solid");   // rope spacers
+  // steps at the near corner, corner stools and buckets
+  k.box(-AP-0.45,0.15,-RS+0.3,0.9,0.3,0.9,0x2a2c30,"metal");                         // steps up to the apron
+  k.box(-AP-0.3,0.45,-RS+0.3,0.6,0.3,0.9,0x2a2c30,"metal");
+  k.box(-AP-0.15,0.75,-RS+0.3,0.3,0.3,0.9,0x2a2c30,"metal");
+  [[-1,-1,0x8c1f2c],[1,1,0x1d3f6e]].forEach(function(q){
+    var x=q[0]*(RS-0.45), z=q[1]*(RS-0.45);
+    k.cyl(x,RH+0.36,z,0.2,0.2,0.05,q[2],"gloss",0,0,0,14);                          // stool seat
+    for(var l=0;l<3;l++){var a=l*2.1; k.cyl(x+Math.cos(a)*0.14,RH+0.18,z+Math.sin(a)*0.14,0.015,0.015,0.36,0x6a6e74,"metal",0,0,0,6);}
+    k.cyl(x+q[0]*0.4,RH+0.17,z,0.13,0.11,0.28,0x2a3a6a,"gloss",0,0,0,12);           // bucket
+  });
+  // ---- the bleachers: aluminium planks on steel frames, three rows up ----
+  var B=L.bleach;
+  at(B.dep,B.lat,1,0);
+  for(var r=0;r<3;r++){
+    var bz=0.8-r*0.8, by=0.42+r*0.42;                                                 // the back row is the high one
+    k.box(0,by,bz,B.len,0.05,0.3,0xb8bcc2,"metal");                                  // seat plank
+    if(r>0)k.box(0,by-0.35,bz+0.22,B.len,0.04,0.24,0xb8bcc2,"metal");               // foot plank
+  }
+  for(var f=0;f<=Math.round(B.len/2.2);f++){
+    var fx=-B.len/2+0.2+f*(B.len-0.4)/Math.round(B.len/2.2);
+    k.box(fx,0.65,-0.8,0.06,1.3,0.06,0x3a3e44,"metal");                              // back leg
+    k.box(fx,0.2,0.8,0.06,0.4,0.06,0x3a3e44,"metal");                                // front leg
+    k.box(fx,0.45,-0.2,0.05,0.05,1.75,0x3a3e44,"metal",0.5,0,0);                    // raked stringer
+  }
+  for(f=0;f<=Math.round(B.len/2.2);f++)k.box(-B.len/2+0.2+f*(B.len-0.4)/Math.round(B.len/2.2),1.45,-1.0,0.04,0.9,0.04,0x3a3e44,"metal");
+  k.box(0,1.9,-1.0,B.len,0.04,0.04,0x3a3e44,"metal");                                // back rail
+  // ---- heavy bags on chains from a ceiling beam ----
+  var bl=-s*(F.hL-1.65);
+  for(var i=0;i<L.bags.length;i++){
+    at(L.bags[i],bl,0,s);
+    var top=F.ceil-ff;
+    k.box(0,top-0.08,0,0.2,0.12,1.2,0x2a2c30,"metal");                               // beam stub
+    k.cyl(0,top-0.4,0,0.012,0.012,0.6,0x9aa0a6,"metal",0,0,0,5);                   // chain
+    k.cyl(0,top-0.75,0,0.05,0.12,0.1,0x2a2c30,"metal",0,0,0,10);                   // swivel cap
+    k.cyl(0,top-1.35,0,0.18,0.18,1.1,i%2?0x8c1f2c:0x2a2018,"gloss",0,0,0,14);      // the bag
+    k.cyl(0,top-1.92,0,0.17,0.12,0.06,0x14161a,"gloss",0,0,0,14);
+  }
+  if(L.bags.length){var bb=L.bags; at((bb[0]+bb[bb.length-1])/2,bl,0,s); k.box(0,F.ceil-ff-0.05,0,0.16,0.1,bb[bb.length-1]-bb[0]+1.4,0x2a2c30,"metal");}
+  // ---- speed bags on wall platforms ----
+  var wl=-s*(F.hL-0.05);
+  for(i=0;i<L.speed.length;i++){
+    at(L.speed[i],wl,0,s);
+    k.box(0,1.95,0.04,0.7,1.1,0.06,0x2a2c30,"metal");                                 // back board
+    k.box(0,2.06,0.32,0.62,0.05,0.62,0x4a3020,"gloss");                              // rebound board
+    for(e=-1;e<=1;e+=2)k.box(e*0.26,2.02,0.18,0.04,0.06,0.3,0x2a2c30,"metal");
+    k.cyl(0,1.95,0.32,0.006,0.006,0.12,0x9aa0a6,"metal",0,0,0,5);
+    k.sphere(0,1.83,0.32,0.1,0x8c1f2c,"gloss",0.85,1.2,0.85);                       // the bag
+  }
+  // ---- mats and the mirror wall ----
+  var M=L.mats, md=(M.d0+M.d1)/2;
+  if(M.d1-M.d0>2){
+    at(md,s*(F.hL-1.8),1,0);
+    k.box(0,0.02,0,M.d1-M.d0,0.04,3.4,0x1c2a3a,"solid");                              // rubber mat
+    for(var mi=0;mi<Math.floor((M.d1-M.d0)/1.0);mi++)k.box(-(M.d1-M.d0)/2+0.5+mi*1.0,0.042,0,0.01,0.004,3.4,0x10161e,"solid");
+    at(md,M.l,0,-s);
+    k.box(0,1.35,0.02,M.d1-M.d0-0.4,1.9,0.02,0,"glass");                             // mirror
+    k.box(0,0.38,0.03,M.d1-M.d0-0.3,0.04,0.04,0x9aa0a6,"metal");
+    k.box(0,2.32,0.03,M.d1-M.d0-0.3,0.04,0.04,0x9aa0a6,"metal");
+    // a skipping-rope hook and a medicine ball rack under the mirror
+    at(md,s*(F.hL-0.4),0,-s);
+    k.box(0,0.5,0,1.6,0.04,0.4,0x2a2c30,"metal");
+    for(e=-1;e<=1;e+=2)k.box(e*0.75,0.25,0,0.04,0.5,0.4,0x2a2c30,"metal");
+    for(i=0;i<3;i++)k.sphere(-0.5+i*0.5,0.66,0,0.14,[0x8c1f2c,0x2a2c30,0x1d3f6e][i],"solid");
+  }
+  // ---- the judges' table ----
+  at(L.judges.dep,L.judges.lat,0,-s);
+  k.box(0,0.74,0,2.0,0.04,0.7,0x2a1c14,"gloss");
+  k.box(0,0.38,0.3,1.96,0.72,0.03,0x14161a,"solid");                                 // modesty panel (ring side)
+  for(e=-1;e<=1;e+=2)k.box(e*0.96,0.37,0,0.04,0.74,0.66,0x14161a,"solid");
+  k.cyl(0.6,0.83,0.1,0.07,0.08,0.14,0xc9a227,"metal",0,0,0,12);                     // the bell
+  for(i=0;i<3;i++){
+    k.box(-0.6+i*0.6,0.77,-0.05,0.3,0.01,0.22,0xf4f2ec,"solid");                      // score cards
+    k.box(-0.6+i*0.6,0.46,-0.6,0.44,0.05,0.42,0x1d2129,"solid");                       // chairs
+    k.box(-0.6+i*0.6,0.72,-0.8,0.44,0.5,0.04,0x1d2129,"solid");
+    for(var lg=0;lg<4;lg++)k.box(-0.6+i*0.6+(lg%2?0.19:-0.19),0.22,-0.6+(lg<2?0.18:-0.18),0.03,0.44,0.03,0x3a3e44,"metal");
+  }
+  var grp=new THREE.Group(); grp.name="coliseum-gym";
+  k.build(grp);
+  var root=(CBZ.city&&CBZ.city.arena&&CBZ.city.arena.root)||CBZ.scene;
+  root.add(grp); L.group=grp;
+  if(CBZ.interiorTrackFixture){try{CBZ.interiorTrackFixture("coliseum-gym",lot.building,grp);}catch(e2){}}
+}
+function free(lot){
+  var L=lot._coliseum; if(!L||!L.group)return;
+  if(L.group.parent)L.group.parent.remove(L.group);
+  L.group.traverse(function(o){if(o.isMesh&&o.geometry)o.geometry.dispose();});
+  L.group=null;
+}
+CBZ.addLandmass(function(city){
+  var A=city||(CBZ.city&&CBZ.city.arena)||null; if(!A)return;
+  for(var i=0;i<CLUBS.length;i++)free(CLUBS[i]);
+  CLUBS.length=0;
+  var seen={};
+  var scan=function(arr){
+    if(!arr)return;
+    for(var j=0;j<arr.length;j++){
+      var lot=arr[j];
+      if(!lot||lot.kind!=="arena"||!lot.building||!lot.building.w)continue;
+      var key=Math.round(lot.cx)+","+Math.round(lot.cz); if(seen[key])continue; seen[key]=1;
+      try{ if(CBZ.interiorBounded)CBZ.interiorBounded(lot.building,function(){layout(lot);return 1;},"coliseum-gym"); else layout(lot); }catch(e){}
+    }
+  };
+  scan(A.shopLots); scan(A.lots);
+  if(CBZ.markCollidersDirty)CBZ.markCollidersDirty();
+},90.2);
+CBZ.onUpdate(38.8,function(){
+  var P=CBZ.player, g=CBZ.game;
+  if(!P||!P.pos||!g||g.mode!=="city"||!CLUBS.length)return;
+  for(var i=0;i<CLUBS.length;i++){
+    var lot=CLUBS[i], L=lot._coliseum; if(!L)continue;
+    var dx=P.pos.x-lot.cx, dz=P.pos.z-lot.cz, d2=dx*dx+dz*dz;
+    if(!L.group&&!L.failed&&d2<BUILD_R*BUILD_R){ try{build(lot);}catch(e){L.failed=true;} }
+    else if(L.group&&d2>FREE_R*FREE_R)free(lot);
+  }
+});
 })();
