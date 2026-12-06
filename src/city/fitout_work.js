@@ -1103,7 +1103,7 @@
     cityhall: ["terrazzo", 0xffffff], courthouse: ["terrazzo", 0xf0ece4], federal: ["terrazzo", 0xe8e8ea],
     cityannex: ["terrazzo", 0xffffff], postoffice: ["vinyl", 0xe6ebf0], dmv: ["vinyl", 0xe2e6dc],
     library: ["carpet", 0x9ab09a], realtor: ["wood", 0xffffff], firestation: ["concrete", 0xc8c2b8],
-    electronics: ["vinyl", 0xf4f4f4], hardware: ["concrete", 0xe0dace], security: ["vinyl", 0xccd0d6],
+    electronics: ["vinyl", 0xf4f4f4], pharmacy: ["vinyl", 0xf2f4f2], hardware: ["concrete", 0xe0dace], security: ["vinyl", 0xccd0d6],
     pawn: ["vinyl", 0xd8ccb8], gas: ["vinyl", 0xffffff], raceway: ["vinyl", 0xd8dce6],
     carlot: ["tile", 0xe6e8ea],
   };
@@ -1120,14 +1120,14 @@
   // trades that get a stockroom when the room is not already back-walled
   // the trades with a TV on over the counter (planShop)
   const TV_KINDS = { food: 1, bar: 1, barber: 1, gym: 1, hospital: 1, gas: 1, pawn: 1, security: 1, drugs: 1, store: 1, liquor: 1 };
-  const STOCK_KINDS = { store: 1, gas: 1, electronics: 1, hardware: 1, security: 1, gym: 1, drugs: 1,
+  const STOCK_KINDS = { store: 1, gas: 1, electronics: 1, pharmacy: 1, hardware: 1, security: 1, gym: 1, drugs: 1,
     hospital: 1, barber: 1, eyewear: 1, paintball: 1 };
   // the trades that keep buildings.js's back-of-house partition (and so get no
   // stockroom here): the bank and the civic halls
   const BACK_OF_HOUSE = { bank: 1, cityhall: 1, courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1, library: 1 };
   const CLAD = {
     food: [0xb8bcc0, 0xc23a36, 0xd8d8d4], hospital: [0xf2f3f4, 0x5b8bd0, 0xe8ecef], gas: [0xd8dadc, 0xe24b4b, 0x9aa0a6],
-    electronics: [0xf2f3f4, 0x39d0c0, 0x2a2d31], hardware: [0xc8a878, 0xffd166, 0x8a7a5a], bar: [0x3a2618, 0xc9a54a, 0x2a1a10],
+    electronics: [0xf2f3f4, 0x39d0c0, 0x2a2d31], pharmacy: [0xf4f6f4, 0x2f8a5a, 0x2a2d31], hardware: [0xc8a878, 0xffd166, 0x8a7a5a], bar: [0x3a2618, 0xc9a54a, 0x2a1a10],
     drugs: [0x5a5048, 0x4caf6e, 0x4a4038], gym: [0x2e3238, 0x66d9c0, 0x3a3f46], barber: [0xf0ece4, 0x6bb6ff, 0xd8d0c4],
     security: [0x49566b, 0x49a0c0, 0x5a6270],
   };
@@ -1200,7 +1200,18 @@
     if (kind === "drugs") { eagerAt(hi2 - 4.0, halfTan - 1.7, 0.9, 1.4); eagerAt(hi2 - 6.0, halfTan - 2.4, 0.9, 0.8); }
     if (kind === "gym") { for (let i = 0; i < 2; i++) for (let s = -1; s <= 1; s += 2) eagerAt(5.4 + i * 3.0, s * (halfTan - 1.8), 0.9, 1.0); eagerAt(hi2 - 3.4, halfTan - 1.6, 0.7, 1.4); }
     if (kind === "hospital") { for (let i = 0; i < 2; i++) eagerAt(5.6 + i * 3.2, -(halfTan - 1.9), 0.9, 1.3); }
-    if (kind === "barber") { for (let s = -1; s <= 1; s += 2) eagerAt(6.0, s * (halfTan - 1.6), 0.9, 0.6); }
+    if (kind === "barber") {
+      // the row of stations and the basin down the -tangent wall, the waiting row down the other
+      const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
+      for (const dIn of ST) { eagerAt(dIn, -(Ti - 0.25), 0.05, 0.7); eagerAt(dIn, -(Ti - 1.3), 0.6, 0.6); }
+      if (ST.length) { const bIn = ST[ST.length - 1] + 1.8; eagerAt(bIn, -(Ti - 0.3), 0.05, 0.6); eagerAt(bIn, -(Ti - 1.15), 0.5, 0.6); }
+      for (let i = 0; i < 5; i++) eagerAt(2.6 + i * 0.62, Ti - 0.34, 0.2, 0.35);
+    }
+    if (kind === "pharmacy") {
+      // the dispensary behind the counter, the waiting chairs by its end
+      for (const lat of [-2.15, -1.05, 0, 1.05, 2.15]) eagerAt(Bi - 0.2, lat, 0.05, 0.55);
+      for (let i = 0; i < 3; i++) eagerAt(hi2 - 4.5 + i * 0.62, -(Ti - 0.36), 0.2, 0.35);
+    }
     // (hardware/gas/electronics/security/generic eager floor pieces are gone:
     //  their sales floors are storegoods.js's, already in the ledger above)
     // (the diner's four eager booth tables are gone: fitout_trades.js lays
@@ -1417,7 +1428,7 @@
     }
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
     if (kind === "hardware") shopPegboard(B, F, S, Ti, wt, inSg);
-    if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg);
+    if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn);
     if (kind === "gym") { shopGymMirror(B, F, Ti, wt, Bi, inSg); shopGymMats(B, F, ept, along, halfIn); }
     if (kind === "hospital") shopWaiting(B, F, S, Ti, wt, occ);
     if (kind === "firestation") shopBayStripes(B, F, ept, along, halfIn, wt);
@@ -1639,17 +1650,21 @@
       return;
     }
   }
-  function shopBarberMirrors(B, F, ept, halfTan, Ti, inSg) {
-    for (let s = -1; s <= 1; s += 2) {
-      if (!ept(6.0, s * (halfTan - 1.6), 0.9)) continue;
-      if (inSg(5.4, 6.6)) continue;
-      const P = Frame(F.x(s * Ti, 5.45), F.z(s * Ti, 5.45), F.nx, F.nz, -s * F.ax, -s * F.az);
-      if (winHit(B, P, 0, 1.1, B.fy + 0.9, B.fy + 2.2)) continue;
+  // a mirror over each station of the row city/buildings.js stands down the
+  // -tangent wall (CBZ.cityBarberStations: the same depths), a lamp over it
+  function shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn) {
+    const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
+    const s = -1;
+    for (const dIn of ST) {
+      if (!ept(dIn, s * (halfTan - 1.3), 0.6)) continue;
+      if (inSg(dIn - 0.6, dIn + 0.6)) continue;
+      const P = Frame(F.x(s * Ti, dIn - 0.55), F.z(s * Ti, dIn - 0.55), F.nx, F.nz, -s * F.ax, -s * F.az);
+      if (winHit(B, P, 0, 1.1, B.fy + 0.95, B.fy + 2.2)) continue;
       const y = B.fy;
-      P.span(B, 0, 1.1, 0, 0.03, y + 0.95, 1.25, 0x2a2d31);
-      P.span(B, 0.04, 1.06, 0.03, 0.035, y + 0.99, 1.17, C.mirror);
-      P.span(B, 0.05, 1.05, 0, 0.26, y + 0.86, 0.03, 0xe8e4dc);                        // ledge
-      for (let i = 0; i < 3; i++) P.span(B, 0.2 + i * 0.25, 0.27 + i * 0.25, 0.08, 0.15, y + 0.89, 0.16 + i * 0.03, [0x39d0c0, 0xe8e8e8, 0x6b4a2a][i]);
+      P.span(B, 0, 1.1, 0, 0.03, y + 0.98, 1.25, 0x2a2d31);
+      P.span(B, 0.04, 1.06, 0.03, 0.035, y + 1.02, 1.17, C.mirror);
+      P.span(B, 0.2, 0.9, 0.02, 0.1, y + 2.28, 0.07, 0x2a2d31);                         // the lamp over it
+      P.span(B, 0.22, 0.88, 0.1, 0.105, y + 2.29, 0.05, 0xfff3d6);
     }
   }
   function shopGymMirror(B, F, Ti, wt, Bi, inSg) {

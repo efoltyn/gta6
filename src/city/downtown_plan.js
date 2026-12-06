@@ -96,7 +96,9 @@
              drive: true = cars cross the footway here (a forecourt trade)
              safe: true = it keeps a floor safe behind the counter (the
                    optician, the trap house and the transit hub did on the
-                   old grid, where a coin on the lot's position decided) */
+                   old grid, where a coin on the lot's position decided)
+             driveHalf: the crossing's half width where it is wider than a
+                   car's (the fire station's two engine doors) */
   const PARCELS = [
     // the beachfront row (Beach Drive), west of the avenue
     [0, 0, "motel",      "N", NP, { drive: true }],
@@ -159,7 +161,7 @@
        where the yards were wider than the yards need) */
     [1, 2, "cityannex",   "E", MT, { st: 3 }],                        // Court Street, between the federal building and the courthouse, across from the park
     [6, 2, "library",     "W", MT, { st: 2 }],                        // Exchange Street, in front of the shops' car park
-    [7, 4, "firestation", "N", HS, { st: 2, drive: true }],           // the bridge head: the engines straight out onto Main Street
+    [7, 4, "firestation", "N", HS, { st: 2, drive: true, driveHalf: 6.2 }],   // the bridge head: the engines straight out onto Main Street
     [1, 7, "barber",      "E", SS, { st: 2, at: [-100, 104], size: 20 }],   // Court Street, the projects' side
     [2, 7, "pharmacy",    "W", CH, { st: 2, at: [-62, 104], size: 24 }],    // Court Street, behind the hospital
     [4, 7, "electronics", "W", IW, { st: 2, at: [27, 104] }],               // Central Avenue, south of Market Street
@@ -234,7 +236,7 @@
         i: p[0], j: p[1],                      // the parcel's column and row: one parcel each
         district: p[4], kind: null, building: null, grid: true,
         face: { nx: n[0], nz: n[1], side: SIDE[p[3]] },
-        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive, safe: o.safe != null ? !!o.safe : null },
+        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive, safe: o.safe != null ? !!o.safe : null, driveHalf: o.driveHalf || 0 },
       };
       const b = blockAt(lot.cx, lot.cz);
       if (!b) throw new Error("[downtown plan] parcel " + p[0] + "," + p[1] + " is not on a block");

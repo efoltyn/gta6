@@ -145,7 +145,8 @@
       standX: kerbX - nx * STAND_IN, standZ: kerbZ - nz * STAND_IN,
       // see the header: right = (cos h, -sin h), and the near lane's right is -n
       heading: Math.atan2(nz, -nx),
-      half: DRIVE_W / 2,
+      // (a planned parcel may want a wider crossing: the fire station's engine doors)
+      half: (lot.plan && lot.plan.driveHalf) || DRIVE_W / 2,
     };
     _cache.set(lot, a);
     return a;
@@ -375,7 +376,7 @@
          for the centreline already (a town; the grid's kerb ring runs before
          any house exists, so a grid house keeps its garage on the centreline). */
       const dAt = b && isFinite(b.driveAt) && !lot.grid ? b.driveAt : 0;
-      const dHalf = b && isFinite(b.driveHalf) && !lot.grid ? b.driveHalf : DRIVE_W / 2;
+      const dHalf = (lot.plan && lot.plan.driveHalf) || (b && isFinite(b.driveHalf) && !lot.grid ? b.driveHalf : DRIVE_W / 2);
       const otx = -nz * dAt, otz = nx * dAt;                // along the street
       const a = {
         nx: nx, nz: nz,

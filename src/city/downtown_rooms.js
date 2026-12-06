@@ -653,6 +653,15 @@
     const Ti = Q.Ti, Bi = Q.Bi;
     Q.pole = U.firePole(Q);
     Q.VB = Q.pole.VB;
+    // THE BAYS STAND BEHIND THE ENGINE DOORS (city/buildings.js apparatusBays,
+    // on the record): the same centre lines and widths, so an engine parked
+    // in a bay drives straight out of its door
+    const AP = b && b.apparatus && b.apparatus.bays && b.apparatus.bays.length === 2 ? b.apparatus.bays : null;
+    Q.ab = AP ? Math.abs(AP[1].t) : min(3.1, Ti * 0.4);
+    Q.bw = AP ? AP[1].w + 0.1 : 3.8;
+    // an engine is 9 m: its nose 1.2 m in from the door, its tail 0.6 m
+    // short of the back rooms' wall
+    if (Q.VB < F.wt + 11.0) return null;
     Q.WO = min(5.0, max(4.0, (Q.colR + Ti) * 0.22));                         // the watch office
     Q.tk0 = Q.colR - Q.WO;
     Q.wcW = 3.4; Q.wc0 = Q.tk0 - Q.wcW - T / 2;
@@ -665,17 +674,23 @@
     const WALL = 0xe9e4da, WT = { tint: WALL }, RED = 0xb8412f, YEL = 0xe0c03a;
     // ---- THE BAY
     finish(P, -Ti, w0, Ti, VB - T / 2, "concrete", 0xbfc2c4, { mod: 4.0, i: 0.6 });
-    const bw = 3.8, ab = min(3.1, Ti * 0.4), bv0 = w0 + 0.7, bv1 = VB - 1.0;
+    const bw = Q.bw, ab = Q.ab, bv0 = w0 + 0.7, bv1 = VB - 1.0;
+    // where an engine stands in its bay (city/firehouse.js parks it there):
+    // the rear axle 1.5 m behind its middle, the chock just behind the wheels
+    const ec = w0 + 5.7, chock = ec + 1.5 + 0.62;
     for (const e of [-1, 1]) {
       const a = e * ab;
       for (const s of [-1, 1]) P.box(a + s * bw / 2, (bv0 + bv1) / 2, 0.003, 0.12, 0.006, bv1 - bv0, YEL);            // the bay lines
       P.box(a, bv0 + 0.9, 0.003, bw - 0.3, 0.006, 1.6, RED);                                                         // KEEP CLEAR at the door
       for (let i = 0; i < 4; i++) P.box(a - bw / 2 + 0.55 + i * 0.9, bv0 + 0.9, 0.004, 0.18, 0.006, 1.5, 0xf2f2ee);
-      // the stop: a chock bar for the rear wheels; the exhaust rail overhead with its drop
-      P.box(a, VB - 2.2, 0, 1.8, 0.12, 0.22, YEL); P.solid(a - 0.9, VB - 2.31, a + 0.9, VB - 2.09, 0, 0.12);
-      P.box(a, (bv0 + bv1) / 2, H - 0.2, 0.16, 0.12, bv1 - bv0 - 1.0, 0x8a9098);
-      for (const vv of [bv0 + 0.6, bv1 - 0.6]) P.box(a, vv, H - 0.08, 0.06, 0.08, 0.06, 0x6a7078);
-      const dv = VB - 4.6;
+      // the stop: a chock bar for the rear wheels (a low kerb the tyres touch,
+      // never a wall in the way); the exhaust rail overhead, behind the raised
+      // door's leaves, with its drop at the engine's tail pipe
+      P.box(a, chock, 0, 1.8, 0.1, 0.22, YEL);
+      const r0 = w0 + 4.9, r1 = bv1 - 0.5;
+      P.box(a, (r0 + r1) / 2, H - 0.2, 0.16, 0.12, r1 - r0, 0x8a9098);
+      for (const vv of [r0 + 0.3, r1 - 0.3]) P.box(a, vv, H - 0.08, 0.06, 0.08, 0.06, 0x6a7078);
+      const dv = min(ec + 4.8, VB - 1.2);                                                                     // (just behind the tail, clear of the body)
       P.box(a, dv, H - 0.34, 0.22, 0.14, 0.3, 0x2a2d31); P.cyl(a, dv, 1.55, 0.16, H - 1.9, 0x2a2d31, { seg: 10 });   // the trolley, the hose drop
       P.cyl(a, dv, 1.25, 0.22, 0.3, RED, { seg: 10 });                                                                // its boot (the tail pipe goes in here)
     }

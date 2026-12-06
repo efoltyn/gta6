@@ -416,6 +416,8 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/civic_rooms.js',
   'src/city/civic_upper.js',
   'src/city/downtown_rooms.js',
+  'src/city/firehouse.js',
+  'src/city/park_kit.js',
   'src/city/gov_rooms.js',
   'src/city/gov_federal.js',
   'src/city/fitout_trades.js',

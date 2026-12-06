@@ -1020,6 +1020,26 @@
       const u = takeParked(A, kind);
       if (u) { if (rollOut(u, A, tx, tz)) return u; despawnEmergency(u); }
     }
+    // DOWNTOWN: the engine standing in Engine Co. 7's bay (city/firehouse.js)
+    // is the one that answers. It leaves from the street in front of its door
+    // when nobody is watching the station (it does not drive itself out of
+    // the bay past you); its bay is refilled the same way later.
+    if (!isle && kind === "firetruck" && CBZ.cityFirehouseExit && !offDowntown(A, tx, tz)) {
+      for (let i = 0; i < parked.length; i++) {
+        const u = parked[i];
+        if (!u._firehouse || u.kind !== kind || u.dead || u._reap || u.player || u.stolen || !u.group || !u.group.parent) continue;
+        const X = CBZ.cityFirehouseExit(u);
+        if (!X) break;
+        const cam = CBZ.camera && CBZ.camera.position;
+        if (cam && Math.hypot(u.pos.x - cam.x, u.pos.z - cam.z) < 140 && CBZ.roadInView && (CBZ.roadInView(u.pos.x, u.pos.z) || CBZ.roadInView(X.x, X.z))) break;
+        parked.splice(i, 1); u._parkedUnit = false;
+        u.pos.x = X.x; u.pos.z = X.z; u.heading = X.heading;
+        if (u.group) { u.group.position.x = X.x; u.group.position.z = X.z; }
+        if (rollOut(u, A, tx, tz)) return u;
+        despawnEmergency(u);
+        break;
+      }
+    }
     const ap = isle ? (stationStart(A, kind, tx, tz) || roadApproach(A, tx, tz)) : offDowntown(A, tx, tz) ? roadApproach(A, tx, tz) : null;
     if (isle && !ap) return null;                 // no road reaches it: nobody drives through the houses
     // downtown: enter from the city edge along a road far from the incident

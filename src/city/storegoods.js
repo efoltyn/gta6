@@ -112,6 +112,8 @@
     food:        { walls: [1], wallStart: 6.0, lanes: 0, cooler: 4, coffee: false, warmer: true, maxBays: 3, fromBack: true },
     hardware:    { walls: [-1, 1], wallStart: 4.4, lanes: 3, cooler: 0, coffee: false },
     electronics: { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 0, coffee: false },
+    // the chemist's front of shop: bays down the walls, two runs of gondola, a drinks case
+    pharmacy:    { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 3, coffee: false },
     security:    { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 0, coffee: false },
     hospital:    { walls: [1], wallStart: 12.6, lanes: 0, cooler: 0, coffee: false },
     gym:         { walls: [1], wallStart: 10.6, lanes: 0, cooler: 3, coffee: false, maxBays: 5 },

@@ -91,7 +91,7 @@
   //  someone's home or an office tower. We tag each anchor record with
   //  .gig 'pickup'|'drop' + .role so the helpers + goGigRun can filter fast.
   // ============================================================
-  const PICKUP_KINDS = ["food", "electronics", "hardware", "clothing", "pawn", "gas", "transit"];
+  const PICKUP_KINDS = ["food", "electronics", "hardware", "clothing", "pawn", "gas", "transit", "pharmacy"];
   const CABSTAND_KINDS = ["transit", "gas", "casino", "bar"];
   const DROP_SHOP_KINDS = ["office", "bank", "cityhall", "realtor"];  // office-side dropoffs (shopLots)
 

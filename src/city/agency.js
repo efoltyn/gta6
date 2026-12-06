@@ -333,7 +333,7 @@
     const K = { bank: "the bank", office: "the office block", tower: "the tower", food: "the diner", club: "the club",
       casino: "the casino", guns: "the gun shop", security: "the security depot", carlot: "the car lot", shop: "the shop",
       cityhall: "City Hall", gas: "the gas station", hardware: "the hardware store", clothing: "the clothes shop",
-      gym: "the gym", barber: "the barber's", electronics: "the electronics store", hospital: "the hospital", chop: "the body shop", bar: "the bar" };
+      gym: "the gym", barber: "the barber's", electronics: "the electronics store", pharmacy: "the pharmacy", hospital: "the hospital", chop: "the body shop", bar: "the bar" };
     return K[lot.kind] || "the building";
   }
   function spotAt(lot, out, side) {
