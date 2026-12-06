@@ -1537,9 +1537,66 @@
     // 1.2-2.3 km later into rough grazing and wood. Fields keep to the flat:
     // they give way on uplands and steep ground (the landform's upland
     // term) and on the plains beside rivers they run right to the bank.
-    // Parcels are the SAME 190 m grid the hedgerows are planted on, axis-
-    // aligned with the roads, some pairs merged into 380 m fields.
-    const FIELD_GRID = 190, FIELD_OX = minX + 37, FIELD_OZ = minZ + 61;
+    /* FIELDS ARE LAID OUT BY FARMS, NOT BY A RULER. The parcels were one
+       190 m square grid over the whole country, every edge north-south or
+       east-west: from the air a 14 km checkerboard of identical squares.
+       Now the country is dealt into FARMS (a jittered 1.5 km lattice, each
+       farm the land nearest its steading) and each farm lays its own fields:
+       one bearing for the whole farm (a third square to the roads, the rest
+       turned up to 34 degrees, half of them running the other way), strips
+       of its own width across that bearing, and along each strip fields of
+       their own length, staggered from strip to strip. Where two farms meet
+       their fields meet at an angle, the way a patchwork does. fieldParcel()
+       is the one answer: the crop of the field at (x, z) and how far (x, z)
+       is from its nearest field edge; the ground paints the first and the
+       hedgerows (below) are planted on the second. */
+    const FARM_CELL = 1500;
+    // farm (i, j): its steading, its bearing and its strip width
+    function farmOf(i, j, o) {
+      o.i = i; o.j = j;
+      o.x = (i + 0.12 + 0.76 * hsh(i, j, 8870)) * FARM_CELL;
+      o.z = (j + 0.12 + 0.76 * hsh(i, j, 8871)) * FARM_CELL;
+      const hA = hsh(i, j, 8872);
+      const ang = (hA < 0.3 ? 0 : (hA - 0.65) * 1.7) + (hsh(i, j, 8873) < 0.5 ? Math.PI / 2 : 0);
+      o.ca = Math.cos(ang); o.sa = Math.sin(ang);
+      o.B = 150 + 120 * hsh(i, j, 8874);
+      return o;
+    }
+    // strip `row` of farm F: its key, field length and stagger
+    function stripOf(F, row, o) {
+      o.rk = row * 7.3 + F.i * 101.1; o.sk = F.j * 53.7;
+      o.A = 260 + 320 * hsh(o.rk, o.sk, 8875);
+      o.off = hsh(o.rk, o.sk, 8876) * o.A;
+      return o;
+    }
+    // the farm whose land (x, z) is: the nearest steading
+    const _farmA = {}, _farmT = {}, _strip = {};
+    function farmAt(x, z) {
+      const gi = Math.floor(x / FARM_CELL), gj = Math.floor(z / FARM_CELL);
+      let b1 = Infinity, b2 = Infinity, bi = 0, bj = 0;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
+        farmOf(gi + di, gj + dj, _farmT);
+        const d = (x - _farmT.x) * (x - _farmT.x) + (z - _farmT.z) * (z - _farmT.z);
+        if (d < b1) { b2 = b1; b1 = d; bi = gi + di; bj = gj + dj; } else if (d < b2) b2 = d;
+      }
+      farmOf(bi, bj, _farmA);
+      _farmA.edge = (Math.sqrt(b2) - Math.sqrt(b1)) * 0.5;      // to the farm's boundary
+      return _farmA;
+    }
+    const _fp = { crop: 0, shade: 1, edge: 0 };
+    function fieldParcel(x, z) {
+      const F = farmAt(x, z);
+      const dx = x - F.x, dz = z - F.z;
+      const u = dx * F.ca + dz * F.sa, v = -dx * F.sa + dz * F.ca;
+      const row = Math.floor(v / F.B), S = stripOf(F, row, _strip);
+      const col = Math.floor((u + S.off) / S.A);
+      const fv = v - row * F.B, fu = u + S.off - col * S.A;
+      _fp.edge = Math.min(fv, F.B - fv, fu, S.A - fu, F.edge);
+      const k = hsh(col * 3.1 + S.rk, row * 1.7 + S.sk, 8841);
+      _fp.crop = k < 0.04 ? 7 : Math.min(6, Math.floor((k - 0.04) / 0.96 * 7));
+      _fp.shade = 0.94 + 0.12 * hsh(col * 3.1 + S.rk, row * 1.7 + S.sk, 8844);
+      return _fp;
+    }
     // ...AND THE VALLEYS ARE FARM COUNTRY WHOLE (the plan's `farmland`:
     // Mercy Valley, the Coyle Plain): fields from the range's foot to the
     // coast whether or not a town is near, which is what a highway through
@@ -1563,12 +1620,8 @@
     function fieldAt(x, z, out, wIn) {
       const w = wIn == null ? fieldWeightAt(x, z) : wIn;
       if (w <= 0) return 0;
-      const cu = Math.floor((x - FIELD_OX) / FIELD_GRID), cv = Math.floor((z - FIELD_OZ) / FIELD_GRID);
-      // some neighbours share a crop: a 380 m field, split on alternate rows
-      const pu = hsh(cu >> 1, cv, 8842) < 0.5 ? cu >> 1 : cu;
-      const k = hsh(pu * 3 + (pu === cu ? 1 : 0), cv, 8841);
-      const i = k < 0.04 ? 7 : Math.min(6, Math.floor((k - 0.04) / 0.96 * 7));
-      out.copy(CROPS[i]).multiplyScalar(0.94 + 0.12 * hsh(pu, cv, 8844));
+      const p = fieldParcel(x, z);
+      out.copy(CROPS[p.crop]).multiplyScalar(p.shade);
       return w;
     }
     // Where woods want to be: the uplands and slopes (+), never the farm
@@ -1727,9 +1780,13 @@
           // wash can cover the first metres without exposing a coplanar slab.
           y = SUBMERGED_Y + sm(Math.min(1, s / 26)) * (GROUND_Y + reliefY - SUBMERGED_Y);
           if (fresh) {
-            c2.copy(c).lerp(cLush, 0.45);
-            if (s < 7) c.copy(cWet).lerp(cDirt, sm(s / 7));
-            else c.copy(cDirt).lerp(c2, sm((s - 7) / 19));
+            // a river bank is grass and sedge down to a strip of wet mud at
+            // the water, not 26 m of bare tan earth (the banks read as two
+            // sand ribbons laid along every river)
+            // (the plate's cells are 38 m: whatever the first dry vertex is
+            // painted spreads over a whole cell, so mud is kept to it alone)
+            c2.copy(c).lerp(cLush, 0.55);
+            c.copy(c2).lerp(cDirt, (1 - sm(Math.min(1, s / 7))) * 0.55);
           }
           else if (s < 6) c.copy(cWet).lerp(cSand, sm(s / 6));
           else if (s < 15) c.copy(cSand);
@@ -2983,11 +3040,17 @@
           }
         }
 
-        // ---- 2. RIPARIAN: a broken line along each bank ---------------------
+        // ---- 2. RIPARIAN: belts of wet woodland along the banks --------------
+        // This was ONE FILE of equal trees 18-25 m back from the water every
+        // 16 m, both banks, the same distance all the way: from the air two
+        // dotted lines drawn along the river. A river grows a BELT: willow
+        // and alder from the top of the bank back 15-60 m, thick in some
+        // reaches, thin in others, broken by open banks where the meadow runs
+        // down to the water; trees in it stand in clumps, not in a row.
         const dRip = DEN("riparian");
         for (let rv = 0; rv < RIVS.length && dRip > 0; rv++) {
           const P = RIVS[rv].pts, Hf = RIVS[rv].half;
-          const STEP_R = 16 / Math.max(0.25, Math.min(3, dRip));
+          const STEP_R = 10 / Math.max(0.25, Math.min(3, dRip));
           for (let i = 0; i + 1 < P.length; i++) {
             const ax = P[i].x, az = P[i].z, vx = P[i + 1].x - ax, vz = P[i + 1].z - az;
             const L = Math.hypot(vx, vz); if (!(L > 1)) continue;
@@ -2996,12 +3059,24 @@
               const cx = ax + tx * u, cz = az + tz * u;
               const half = Hf[i] + (Hf[i + 1] - Hf[i]) * (u / L);
               for (const side of [-1, 1]) {
-                // runs with breaks: a 300 m field decides which reaches carry trees
-                if (FLOOK.noise(cx + side * 1000, cz, 300, 8850) < 0.42) continue;
-                const off = half + 18 + H01(cx, cz + side, 8851) * 7;
-                const jit = (H01(cx - side, cz, 8852) - 0.5) * STEP_R * 0.5;
-                stem(cx + nx * off * side + tx * jit, cz + nz * off * side + tz * jit, "riparian",
-                  { conifer: false, wet: 1, sep: 11, c: 0.5, sc: 0.85 + H01(cx, cz, 8853) * 0.2 });
+                // the reach: a belt, a thin fringe, or open bank (a 420 m field)
+                const reach = FLOOK.noise(cx + side * 1000, cz, 420, 8850);
+                if (reach < 0.3) continue;
+                const deep = 18 + 55 * Math.min(1, (reach - 0.3) / 0.4) * (0.35 + 0.65 * FLOOK.noise(cx, cz + side * 700, 160, 8854));
+                // clumps: a 45 m field decides where along the reach the trees gather
+                const clump = FLOOK.noise(cx - side * 300, cz, 45, 8858);
+                const n = clump > 0.5 ? Math.max(2, Math.round(deep / 13)) : (clump > 0.3 ? 1 : 0);
+                for (let k = 0; k < n; k++) {
+                  const jit = (H01(cx - side, cz + k * 5.3, 8852) - 0.5) * STEP_R * 1.6;
+                  const sc = 0.72 + H01(cx + k, cz, 8853) * 0.45;
+                  // where the valley side is too steep at the bank, the tree
+                  // stands at the top of it: step out until the ground holds one
+                  let off = half + 17 + H01(cx + k * 3.1, cz + side, 8851) * deep;
+                  for (let tries = 0; tries < 4; tries++, off += 7) {
+                    if (stem(cx + nx * off * side + tx * jit, cz + nz * off * side + tz * jit, "riparian",
+                      { conifer: false, wet: 1, sep: 6.5, c: 0.6, sc: sc })) break;
+                  }
+                }
               }
             }
           }
@@ -3052,35 +3127,57 @@
           }
         }
 
-        // ---- 3. HEDGEROWS: windbreaks on field edges in farm country --------
-        // Fields are a 190 m grid; each field EDGE (one grid segment) is
-        // planted or not as a whole, so a windbreak runs the full edge and
-        // stops at the corner, the way a farmer plants it.
+        // ---- 3. HEDGEROWS: on the edges of the fields the ground paints ------
+        // They used to stand on a 190 m world grid, every line north-south or
+        // east-west, whatever the fields did. Now every farm's own field edges
+        // are walked (fieldParcel's farms, strips and fields, above): each
+        // edge is planted or not as a whole, so a hedge runs one field side
+        // and stops at the corner; it stops where the farm's land ends; the
+        // trees in it are uneven in size and spacing, with gaps for a gate.
         const dHedge = DEN("hedgerow");
         if (dHedge > 0) {
-          const FIELD = 190, HSTEP = 20;
-          const ox = minX + 37, oz = minZ + 61;          // grid anchor off the plate corner
-          const pickP = Math.min(1, 0.16 * dHedge);
-          // axis 0: edges running north-south (constant x); axis 1: east-west.
-          for (let axis = 0; axis < 2; axis++) {
-            const l0 = axis === 0 ? ox : oz, l1 = axis === 0 ? maxX : maxZ;
-            const a0 = axis === 0 ? oz : ox, a1 = axis === 0 ? maxZ : maxX;
-            const aStart = (axis === 0 ? minZ : minX);
-            for (let line = l0; line < l1; line += FIELD) {
-              for (let seg = a0 - Math.ceil((a0 - aStart) / FIELD) * FIELD; seg < a1; seg += FIELD) {
-                const mx = axis === 0 ? line : seg + FIELD / 2, mz = axis === 0 ? seg + FIELD / 2 : line;
-                // farm country = the Coyle Valley's cover OR the field ring
-                // round every town (the same field weight the ground paints)
-                const cov = CBZ.biomeBlendDominantAt ? CBZ.biomeBlendDominantAt(biomeBlends, mx, mz) : null;
-                const inFarm = cov && cov.biome === "farmland" && (cov.weight || 0) >= 0.45;
-                if (!inFarm && fieldWeightAt(mx, mz) < 0.55) continue;
-                if (H01(mx, mz, 8860 + axis) > (inFarm ? pickP : pickP * 0.25)) continue;
-                for (let u = HSTEP * 0.5; u < FIELD; u += HSTEP) {
-                  const jit = (H01(mx + u, mz - u, 8862) - 0.5) * 3;
-                  const px = axis === 0 ? line + jit : seg + u, pz = axis === 0 ? seg + u : line + jit;
-                  if (H01(px, pz, 8863) < 0.12) continue;        // the odd gap / dead stem
-                  stem(px, pz, "hedgerow", { conifer: false, sep: 12, c: 0.35, sc: 0.72 + H01(px, pz, 8864) * 0.16 });
-                }
+          const pickP = Math.min(1, 0.22 * dHedge), F = {}, Sg = {};
+          const R = FARM_CELL * 0.95;                    // a farm's land reaches no farther than this from its steading
+          const i0 = Math.floor(minX / FARM_CELL) - 1, i1 = Math.floor(maxX / FARM_CELL) + 1;
+          const j0 = Math.floor(minZ / FARM_CELL) - 1, j1 = Math.floor(maxZ / FARM_CELL) + 1;
+          const planted = function (x, z, inFarm) {
+            const fa = farmAt(x, z);
+            if (fa.i !== F.i || fa.j !== F.j) return;                     // that is the next farm's land
+            if (H01(x, z, 8863) < 0.1) return;                             // the odd gap / dead stem
+            stem(x, z, "hedgerow", { conifer: false, sep: 9, c: 0.35, sc: 0.64 + H01(x, z, 8864) * 0.32 });
+          };
+          const walk = function (u0, v0, u1, v1, key) {
+            // one field edge in farm F's frame, (u0,v0) -> (u1,v1)
+            const mu = (u0 + u1) / 2, mv = (v0 + v1) / 2;
+            const mx = F.x + mu * F.ca - mv * F.sa, mz = F.z + mu * F.sa + mv * F.ca;
+            if (mx < minX + 30 || mx > maxX - 30 || mz < minZ + 30 || mz > maxZ - 30) return;
+            const cov = CBZ.biomeBlendDominantAt ? CBZ.biomeBlendDominantAt(biomeBlends, mx, mz) : null;
+            const inFarm = cov && cov.biome === "farmland" && (cov.weight || 0) >= 0.45;
+            if (H01(key, F.i * 31 + F.j, 8860) > (inFarm ? pickP : pickP * 0.3)) return;
+            if (!inFarm && fieldWeightAt(mx, mz) < 0.55) return;
+            const L = Math.hypot(u1 - u0, v1 - v0);
+            const gate = H01(key, mu, 8865) * L;          // a gap for the field gate
+            for (let s = 6 + H01(mu, key, 8866) * 8; s < L - 4; s += 11 + H01(s, key, 8862) * 12) {
+              if (Math.abs(s - gate) < 9) continue;
+              const t = s / L, jit = (H01(s + key, mu, 8867) - 0.5) * 3.5;
+              const pu = u0 + (u1 - u0) * t, pv = v0 + (v1 - v0) * t;
+              const nu = -(v1 - v0) / L, nv = (u1 - u0) / L;
+              const qu = pu + nu * jit, qv = pv + nv * jit;
+              planted(F.x + qu * F.ca - qv * F.sa, F.z + qu * F.sa + qv * F.ca, inFarm);
+            }
+          };
+          for (let fi = i0; fi <= i1; fi++) for (let fj = j0; fj <= j1; fj++) {
+            farmOf(fi, fj, F);
+            if (F.x < minX - R || F.x > maxX + R || F.z < minZ - R || F.z > maxZ + R) continue;
+            const r0 = Math.floor(-R / F.B), r1 = Math.ceil(R / F.B);
+            for (let row = r0; row <= r1; row++) {
+              stripOf(F, row, Sg);
+              const v = row * F.B;
+              const c0 = Math.floor((-R + Sg.off) / Sg.A), c1 = Math.ceil((R + Sg.off) / Sg.A);
+              for (let col = c0; col <= c1; col++) {
+                const ua = col * Sg.A - Sg.off, ub = ua + Sg.A;
+                walk(ua, v, ub, v, Sg.rk + col * 13.1);                    // the strip's lower side under this field
+                walk(ua, v, ua, v + F.B, Sg.rk + col * 13.1 + 0.5);        // the field's end
               }
             }
           }
@@ -3100,12 +3197,17 @@
               const cx = d.vertical ? d.x : d.x + t0 + STRETCH / 2, cz = d.vertical ? d.z + t0 + STRETCH / 2 : d.z;
               if (H01(cx, cz, 8870) > Math.min(1, 0.28 * dAve)) continue;
               const sz = 0.92 + H01(cx, cz, 8871) * 0.10;
-              for (let u = 30; u < STRETCH - 30; u += ASTEP) {
-                for (const side of [-1, 1]) {
-                  const along = t0 + u;
-                  const px = d.vertical ? d.x + side * OFF : d.x + along;
-                  const pz = d.vertical ? d.z + along : d.z + side * OFF;
-                  stem(px, pz, "avenue", { conifer: false, sep: 10, c: 0.3, sc: sz });
+              // planted together, but trees die and are replaced: the pitch
+              // wanders 19-29 m, the odd one is gone or young, and no two
+              // stand at exactly the same distance from the road
+              for (const side of [-1, 1]) {
+                for (let u = 30 + H01(cx, cz + side, 8872) * 8; u < STRETCH - 30; u += 19 + H01(cx + u, cz - side, 8873) * 10) {
+                  const along = t0 + u, hh = H01(cx + u * side, cz, 8874);
+                  if (hh < 0.12) continue;
+                  const off = OFF + (H01(cx - u, cz + side * 3, 8875) - 0.5) * 2.4;
+                  const px = d.vertical ? d.x + side * off : d.x + along;
+                  const pz = d.vertical ? d.z + along : d.z + side * off;
+                  stem(px, pz, "avenue", { conifer: false, sep: 10, c: 0.3, sc: sz * (hh < 0.22 ? 0.62 : 0.88 + 0.24 * H01(px, pz, 8876)) });
                 }
               }
             }

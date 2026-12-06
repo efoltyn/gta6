@@ -150,14 +150,21 @@
   // landmark, so when the basin doubles they have to spread with it or seven
   // buttes cluster in the middle of an empty rectangle. Heights are authored
   // and stay authored — a bigger basin is not a reason for taller rock.
+  // (A MESA IS A TABLE OF ROCK, NOT A MOUND: they were 55-100 m across in a
+  //  4.4 km basin, from the air seven brown pimples. They are three times
+  //  that now, the size a butte is, and desertMesaHeightAt gives them a
+  //  caprock and a cliff.)
+  // (rw, rd: the footprint the layout reserves, which is the old one. It
+  //  gates the cactus scatter, and the cactus scatter draws from the stream
+  //  Dry Gulch is built from: a bigger reservation re-deals the town.)
   const MESAS = [
-    { x: CX - 220 * FSC, z: CZ - 150 * FSC, w: 70, d: 55, h: 24 },
-    { x: CX + 180 * FSC, z: CZ + 120 * FSC, w: 95, d: 70, h: 30 },
-    { x: CX + 120 * FSC, z: CZ - 200 * FSC, w: 55, d: 60, h: 20 },
-    { x: CX - 140 * FSC, z: CZ + 180 * FSC, w: 60, d: 48, h: 22 },
-    { x: CX - 260 * FSC, z: CZ + 340 * FSC, w: 84, d: 66, h: 38 },
-    { x: CX + 250 * FSC, z: CZ + 300 * FSC, w: 62, d: 74, h: 28 },
-    { x: CX + 40 * FSC, z: CZ + 400 * FSC, w: 100, d: 80, h: 44 },
+    { x: CX - 220 * FSC, z: CZ - 150 * FSC, w: 225, d: 175, h: 24, rw: 70, rd: 55 },
+    { x: CX + 180 * FSC, z: CZ + 120 * FSC, w: 300, d: 225, h: 30, rw: 95, rd: 70 },
+    { x: CX + 120 * FSC, z: CZ - 200 * FSC, w: 175, d: 190, h: 20, rw: 55, rd: 60 },
+    { x: CX - 140 * FSC, z: CZ + 180 * FSC, w: 190, d: 155, h: 22, rw: 60, rd: 48 },
+    { x: CX - 260 * FSC, z: CZ + 340 * FSC, w: 270, d: 210, h: 38, rw: 84, rd: 66 },
+    { x: CX + 250 * FSC, z: CZ + 300 * FSC, w: 200, d: 235, h: 28, rw: 62, rd: 74 },
+    { x: CX + 40 * FSC, z: CZ + 400 * FSC, w: 320, d: 255, h: 44, rw: 100, rd: 80 },
   ];
   const HAS_TOWN = typeof CBZ.buildTown === "function";
   function inTown(x, z) {
@@ -179,20 +186,33 @@
     return smooth01(outside / Math.max(1, feather));
   }
 
-  // Weathered buttes are part of the heightfield now.  A broad talus skirt
-  // connects each cap to the basin; noisy elliptical distance keeps the edge
-  // from looking like a perfect cylinder while preserving a readable plateau.
+  // Weathered buttes are part of the heightfield. A BUTTE HAS A PROFILE: a
+  // flat caprock, a sheer band where the cap breaks off, a ledge, the broken
+  // slope under it and a talus apron into the sand; and an outline bitten
+  // into bays and spurs. (It was an ellipse run through two smoothsteps: a
+  // round mound with a flat top, the "smooth cone" of the desert.)
   function desertMesaHeightAt(x, z) {
     let best = 0;
+    const n2 = CBZ.noise2 || function () { return 0.5; };
     for (let i = 0; i < MESAS.length; i++) {
       const m = MESAS[i];
-      const edgeNoise = (terrainNoise(x * 0.027 + i * 17, z * 0.027 - i * 9) - 0.5) * 0.13;
-      const dx = (x - m.x) / (m.w * 0.54), dz = (z - m.z) / (m.d * 0.54);
-      const d = Math.hypot(dx, dz) + edgeNoise;
-      const cap = 1 - smooth01((d - 0.48) / 0.38);
-      const talus = 1 - smooth01((d - 0.76) / 0.62);
-      const strata = 0.96 + 0.04 * Math.sin((x + z) * 0.09 + i * 2.1);
-      const h = m.h * 1.45 * Math.max(cap, talus * 0.16) * strata;
+      const dx = (x - m.x) / (m.w * 0.5), dz = (z - m.z) / (m.d * 0.5);
+      const r = Math.hypot(dx, dz);
+      if (r > 2.2) continue;
+      const th = Math.atan2(dz, dx);
+      const lobe = 1 + 0.13 * Math.sin(3 * th + i * 1.7) + 0.08 * Math.sin(5 * th + i * 2.9) + 0.05 * Math.sin(8 * th + i);
+      const d = r / lobe + (n2(x + i * 211, z - i * 97, 38, 0x3e5a) - 0.5) * 0.12;
+      // the scarp is never narrower than ~28 m across (four cells of the
+      // erg's 7 m grid): on one or two cells a cliff is a row of saw teeth
+      const band = Math.max(0.12, 28 / ((m.w + m.d) / 4)), c0 = 0.86 - band;
+      let t;
+      if (d < c0) t = 1 - 0.03 * smooth01(d / c0);
+      else if (d < 0.86) t = 0.97 - 0.42 * smooth01((d - c0) / band);
+      else if (d < 0.92) t = 0.55 - 0.05 * smooth01((d - 0.86) / 0.06);
+      else if (d < 1.0) t = 0.50 - 0.22 * smooth01((d - 0.92) / 0.08);
+      else t = 0.28 * (1 - smooth01((d - 1.0) / 0.55));
+      const strata = 0.97 + 0.03 * Math.sin((x + z) * 0.09 + i * 2.1);
+      const h = m.h * 1.45 * t * strata;
       if (h > best) best = h;
     }
     return best;
@@ -410,7 +430,10 @@
     if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
     const mesa = desertMesaHeightAt(x, z);
     _lastMesa = mesa;
-    let h = Math.max(desertDuneHeightAt(x, z), mesa);
+    // the dunes are the basin's (they die toward its edge); a butte is rock
+    // and stands wherever it stands
+    const dune = desertDuneHeightAt(x, z);
+    let h = Math.max(dune > 0 ? dune * basinAt(x, z) : 0, mesa);
 
     // Roads and settlements sit on broad graded benches, not on hovering
     // planes.  The terrain eases into every bench over tens of metres.
@@ -428,7 +451,6 @@
     h *= corridorGate(x, z);
     const edge = Math.min(x - MINX, MAXX - x, z - MINZ, MAXZ - z);
     h *= smooth01(edge / 34);
-    if (h > 0) h *= basinAt(x, z);
     return Math.max(0, h);
   }
 
@@ -603,7 +625,7 @@
       if (HAS_TOWN) layout.reserve("desert:dry-gulch", TOWN, { pad: 12 + TOWN_EDGE });
       layout.reserve("desert:highway", { minX: MINX, maxX: MAXX, minZ: HWY_Z - 7, maxZ: HWY_Z + 7 }, { pad: 4 });
       MESAS.forEach(function (m, i) {
-        layout.reserve("desert:mesa:" + i, { minX: m.x - m.w / 2, maxX: m.x + m.w / 2, minZ: m.z - m.d / 2, maxZ: m.z + m.d / 2 }, { pad: 10 });
+        layout.reserve("desert:mesa:" + i, { minX: m.x - m.rw / 2, maxX: m.x + m.rw / 2, minZ: m.z - m.rd / 2, maxZ: m.z + m.rd / 2 }, { pad: 10 });
       });
       layout.reserve("desert:gas-and-diner", { minX: GAS_X - 10, maxX: GAS_X + 36, minZ: HWY_Z + 4, maxZ: HWY_Z + 36 }, { pad: 5 });
       layout.reserve("desert:motel", { minX: MOTEL_X - 26, maxX: MOTEL_X + 26, minZ: MOTEL_Z - 16, maxZ: MOTEL_Z + 16 }, { pad: 6 });
@@ -740,7 +762,7 @@
       // so the allocation rectangle has no visible colour seam from above.
       const edgeDist = Math.min(wx - MINX, MAXX - wx, wz - MINZ, MAXZ - wz);
       // ...and the basin's own planned edge inside the rectangle (basinAt)
-      ergEdgeC.copy(ergEdge).lerp(out, smooth01(edgeDist / 105) * basinAt(wx, wz));
+      ergEdgeC.copy(ergEdge).lerp(out, smooth01(edgeDist / 105) * (mesaY > 2.2 ? 1 : basinAt(wx, wz)));
       out.copy(ergEdgeC);
       return out;
     }
@@ -1151,6 +1173,9 @@
     cactusSpots.forEach(c => {
       const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(c.x, c.z) : 0;
       const yaw = rng() * Math.PI;                    // drawn HERE like before (stream order)
+      // a saguaro does not grow on the buttes' cliffs and caprock: its draws
+      // are taken (the stream is the town's too) and it is simply not drawn
+      const onRock = desertMesaHeightAt(c.x, c.z) > 2.5;
       let seatRef = gy, parts = null;
       if (TREES2) {
         const oracle = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; };
@@ -1163,8 +1188,9 @@
         dummy.position.set(c.x, gy + c.h / 2, c.z);
         dummy.scale.set(1, c.h, 1); dummy.rotation.set(0, yaw, 0);
       }
+      if (onRock) dummy.scale.set(0, 0, 0);
       dummy.updateMatrix(); trunkIM.setMatrixAt(ti++, dummy.matrix);
-      if (TREES2 && ctbb) {
+      if (TREES2 && ctbb && !onRock) {
         parts = [];
         CBZ.treeAabbPush(parts, dummy.matrix, ctbb.min.x, ctbb.min.y, ctbb.min.z, ctbb.max.x, ctbb.max.y, ctbb.max.z);
       }
@@ -1182,9 +1208,11 @@
           dummy.position.set(c.x + side * 0.5, gy + ay + len / 2, c.z);
           dummy.scale.set(1, len, 1); dummy.rotation.set(0, 0, side * 0.15);
         }
+        if (onRock) dummy.scale.set(0, 0, 0);
         dummy.updateMatrix(); armIM.setMatrixAt(ai++, dummy.matrix);
         if (parts && cabb) CBZ.treeAabbPush(parts, dummy.matrix, cabb.min.x, cabb.min.y, cabb.min.z, cabb.max.x, cabb.max.y, cabb.max.z);
       }
+      if (onRock) return;
       if (parts) CBZ.treeRegisterTree("desert", seatRef, parts);
       solid(c.x, c.z, 0.7, 0.7, c.h);
     });

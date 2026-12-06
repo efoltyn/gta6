@@ -486,7 +486,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/airports.js?v=air1"></script>
 <!-- tree connection-law registry + CBZ.treeAudit() — must precede every
      vegetation builder (they register planted parts into it) -->
-<script src="src/world/treeaudit.js?v=allmain1"></script>
+<script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
 <!-- Shared scenery-scale vegetation archetypes. Biomes own ecology/placement;
      this owns mature wood, irregular crowns, canopy roof and thicket grammar. -->
 <script src="src/world/vegetation.js?v=r187a"></script>
@@ -1231,7 +1231,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=tsu1130"></script>
+<script src="src/world/water_spec.js?v=tsu1130+nat1206"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1471,8 +1471,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
 <script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205"></script>
-<script src="src/city/biome_forest.js?v=c1122+bld1122a"></script>
+<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206"></script>
+<script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205"></script>
 <script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205"></script>
 <script src="src/city/snowboard.js?v=c1122"></script>
@@ -1490,7 +1490,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4d-3. WILD NATURE — lush instanced trees/rocks/grass forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
-<script src="src/world/wildnature.js?v=crow1122a"></script>
+<script src="src/world/wildnature.js?v=crow1122a+nat1206"></script>
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
      then every biome batch of species, then the hunting engine and the dog
      companion system (both self-register as high-order landmasses). -->
@@ -1934,7 +1934,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the cone. (systems/craft.js is DELETED — owner mandate "kill crafting";
      its one live organ, the mode-aware item store, moved to
      CBZ.econ.itemStore in systems/economy.js.) -->
-<script src="src/systems/resources.js?v=ground1001"></script>
+<script src="src/systems/resources.js?v=ground1001+nat1206"></script>
 <script src="src/city/explosives.js?v=mil0929"></script>
 <script src="src/systems/helditems.js?v=iphone1201"></script>
 <script src="src/city/armored.js?v=deslop1"></script>
@@ -2530,7 +2530,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/river.js?v=plan1122"></script>
 <!-- THE CONTINENT: runs after every landmass builder (order 97) and fills the
      ocean between POIs with walkable backcountry — one world, not circles. -->
-<script src="src/city/continent.js?v=iphone1201"></script>
+<script src="src/city/continent.js?v=iphone1201+nat1206"></script>
 <script src="src/city/demographics.js?v=world1"></script>
 <!-- X6: the affinity matrix (country/state/city relations) — after
      countries.js (CBZ.COUNTRIES) and officials.js/polity.js (both already

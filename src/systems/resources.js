@@ -88,6 +88,9 @@
             // same envelope as the authored pair below: [1.35 .. 4.00],
             // widest radius 1.0, tip radius 0.62 — solved, not re-typed.
             const crown = CBZ.treeCrownGeo({ tiers: 2, r: 1.0, h: 2.65, y0: 1.35, seg: 7, taper: 0.62, site: "harvest" });
+            // the factory's trunk carries a bark colour ramp; this crown has none,
+            // and a merge refuses parts whose attributes differ
+            if (trunk.attributes.color && !crown.attributes.color) trunk.deleteAttribute("color");
             if (merge) { const m = merge([trunk, crown], false); if (m) return m; }
             return crown;
           }
