@@ -15,9 +15,9 @@ export default layout3dPreset({
   description: "Billboards, the homeless camps, park trees and hedges rebuilt from real parts; the pavement furniture that never got built now stands on every street.",
   subjects: [
     { id: "bare-avenue", kind: "layout",
-      label: "Downtown avenue: the pavements",
+      label: "Downtown corner: the pavement",
       focus: "BEFORE: not one bin, hydrant, meter, news box or street tree on any pavement in the city. The street furniture pass quit on its first line every time (it was handed a street record missing two fields). AFTER: it runs: trees in grates, meters, bins, news boxes and hydrants at the kerb.",
-      view: `return { pos: [6.2, 1.7, -656], look: [9.5, 0.7, -688], fov: 62, stand: [6.2, 0.2, -660] };` },
+      view: `return { pos: [3.2, 1.6, -693.5], look: [10.5, 0.8, -680], fov: 64, stand: [3.2, 0.2, -693.5] };` },
     { id: "bus-stop", kind: "layout",
       label: "Avenue kerb where the bus stops",
       focus: "BEFORE: buses had nowhere to stop; no shelter, no stop sign, nothing on the avenues. AFTER: a glass shelter with a bench, an ad box and the stop's flag pole, back to the shops and open to the road.",
