@@ -136,7 +136,7 @@
         for (let k = 0; k < 3; k++) PA.rect(0, 259 + k * 0.9, 4.0, 0.45, W);
       },
       dressing: {
-        hangars: [{ lx: -258, lz: 162, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5 }],
+        hangars: [{ lx: -258, lz: 162, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5, aircraft: "turboprop" }],
         sheds: [{ lx: -340, lz: 168, yaw: Math.PI, w: 50, d: 28, h: 9, airside: 3, docks: 4 }],
         fuel: { lx: -440, lz: 165, yaw: 0, tanks: [[-11, -2, 7, 10], [11, -2, 7, 10]], bund: { x0: -21, z0: -12, x1: 21, z1: 10 } },
         fire: { lx: -170, lz: 150, yaw: Math.PI, bays: 3 },

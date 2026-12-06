@@ -545,26 +545,26 @@
   const FLEET = { gen: 0, state: "idle", stands: null, root: null, queue: [], promise: null, checkT: 0 };
   // the crash-rescue station's fire engines (parked once, after the build)
   const FIRE = { bays: [], done: true };
-  // The engines are the city's fire engine model (city/emergencykit.js), the
-  // one the airports' crash tenders are; they stand in the bays as fixtures.
-  // HARNESS TRAP: they are not drivable: the catalogue has no "Fire Engine"
-  // row for cityAddParkedCar (carByName falls back to the first car).
+  // The engines are the city's fire engine (city/emergencykit.js's fleet
+  // row), parked as real vehicles nose out of their bays toward the field:
+  // get in and drive one out. (They were bare models with a box collider,
+  // because the parked-car call only took a catalogue name and the fleet's
+  // rows are not in the catalogue.)
   if (CBZ.onUpdate) CBZ.onUpdate(55.12, function () {
     if (FIRE.done || !FIRE.bays.length || !CBZ.game || CBZ.game.mode !== "city") return;
-    const A = CBZ.city && CBZ.city.arena, mk = CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck;
+    const A = CBZ.city && CBZ.city.arena, EK = CBZ.emergencyKit;
+    if (!A || !A.root || !CBZ.cityAddParkedCar) return;      // the city is not running yet: next tick
     FIRE.done = true;
-    if (!A || !A.root || !mk) return;
+    const model = EK && EK.models && EK.models.firetruck;
+    if (!model) return;
+    FIRE.cars = [];
     FIRE.bays.forEach(function (q) {
-      let g = null;
-      try { g = mk(); } catch (e) { g = null; }
-      if (!g) return;
-      g.position.set(q.x, 0, q.z); g.rotation.y = 0;
-      g.userData.fixture = "fort-brandt-fire-engine";
-      A.root.add(g);
-      col(q.x, q.z, 2.6, 9.0, 0, 3.2);
+      let c = null;
+      try { c = CBZ.cityAddParkedCar(q.x, q.z, 0, { model: model }); } catch (e) { c = null; }
+      if (c) { c._fixture = "fort-brandt-fire-engine"; FIRE.cars.push(c); }
     });
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   });
+  CBZ.fortFireEngines = function () { return (FIRE.cars || []).slice(); };
   function fleetIds() {
     const out = [];
     (FLEET.stands || []).forEach(function (q) { if (out.indexOf(q.id) < 0) out.push(q.id); });
@@ -782,6 +782,27 @@
     // is ready only once the city runs, so they are parked on the first tick)
     FIRE.bays = (KIT.fire && KIT.fire.bays) ? KIT.fire.bays.map(function (q) { return { x: CEN_X + q.x, z: CEN_Z + q.z, open: q.open }; }) : [];
     FIRE.done = false;
+
+    // THE CAR PARK HAS CARS IN IT. The plan's staff lot (two rows of painted
+    // stalls by the headquarters) stood empty but for four utility vehicles
+    // on their stands: the soldiers' and the staff's own cars park here. The
+    // shared filler (city/carparks.js) stands real cars in the stalls when
+    // the eye comes near, fullest by the drive in from the cross road.
+    if (PLAN && CBZ.carParks && PLAN.marks && PLAN.marks.stalls) {
+      const luv = PLAN.stands.filter(function (s) { return s.kind === "luv" && !s.rank; });
+      const st = [];
+      PLAN.marks.stalls.forEach(function (s) {
+        const step = (s.x1 - s.x0) / s.n;
+        for (let i = 0; i < s.n; i++) {
+          const x = s.x0 + (i + 0.5) * step, z = s.z + s.dir * s.d / 2;
+          if (luv.some(function (u) { return Math.abs(u.x - x) < 2.2 && Math.abs(u.z - z) < s.d; })) continue;   // a utility vehicle's stand
+          st.push({ x: CEN_X + x, z: CEN_Z + z, h: s.dir > 0 ? Math.PI : 0 });                                // nose in to the kerb
+        }
+      });
+      const drive = PLAN.pave.find(function (p) { return p.id === "parking-drive"; });
+      CBZ.carParks.register({ id: "fort-brandt:staff", stalls: st, cap: 24,
+        door: drive ? { x: CEN_X + (drive.x0 + drive.x1) / 2, z: CEN_Z + (drive.z0 + drive.z1) / 2 } : null });
+    }
 
     // ---- THE MACHINES: which unit stands on which stand. Nothing is built
     // here: the fleet loads and parks when the player comes near (FLEET).

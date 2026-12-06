@@ -230,6 +230,9 @@
     P.anchors.parade = { x: -110, z: -46 };
     build("stand", -110, -16, 16, 4, { id: "reviewing" });         // reviewing stand on the gate-road edge
     pave("lot", rect(-62, -128, -14, -96), "parking");
+    // its way in: the aisle runs on east into a two-lane drive down to the
+    // cross road (the lot stood on the grass 6 m off the road, no way in)
+    pave("lot", rect(-14, -134, -4, -102), "parking-drive");
     P.marks.stalls.push({ x0: -60, x1: -16, z: -128, d: 6, n: 15, dir: 1 });
     P.marks.stalls.push({ x0: -60, x1: -16, z: -96, d: 6, n: 15, dir: -1 });
     [-52, -43, -34, -25].forEach(function (x) { stand("luv", x, -124, Math.PI, "Light Utility Vehicle"); });

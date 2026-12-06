@@ -575,24 +575,39 @@
       // the hall: a notice board and an extinguisher by the door, a duty table
       prop(job, 2.8, 0.06, 0, function (p) { noticeBoard(p, 1.2); });
       prop(job, -2.8, 0.06, 0, extinguisher);
-      // the bays: bunks head to the wall on both long walls, a wall locker between each pair
+      /* THE BAYS, an open-bay dormitory laid out the way the army lays one:
+         the wing's whole length, from the hall wall to the end wall, is cut
+         into equal bed spaces (a bunk and its wall locker each), and the
+         wing's 15 m depth holds three rows, not two: a row head to each long
+         wall and a double row head to head down the middle, with a pair of
+         lockers back to back between its bunks. Two 2.5 m aisles run between
+         the rows, and the hall door opens into the front one. (It was a run
+         of six bunks a wall starting a bunk away from the hall and stopping
+         4 m short of the end wall, with a 10 m empty floor between the rows.) */
       for (const sg of [-1, 1]) {
-        const xa = sg * 5.6, xb = sg * (hw - 0.6);
-        const n = Math.floor((Math.abs(xb - xa) + 0.1) / 2.3);
+        const x0 = 4.6 + 0.08, x1 = hw - 0.08, L = x1 - x0;
+        const n = Math.max(1, Math.floor(L / 2.3)), pitch = L / n;
+        const zm = D / 2;
+        const rows = [
+          { zc: 1.15, ry: 0, lz: 0.3, lry: 0, fz: 2.55 },                       // head to the front wall
+          { zc: D - 1.15, ry: Math.PI, lz: D - 0.3, lry: Math.PI, fz: D - 2.55 }, // head to the back wall
+          { zc: zm - 1.07, ry: Math.PI, lz: zm - 0.27, lry: Math.PI, fz: zm - 2.47 }, // the middle row, front half
+          { zc: zm + 1.07, ry: 0, lz: zm + 0.27, lry: 0, fz: zm + 2.47 },          // the middle row, back half
+        ];
         for (let k = 0; k < n; k++) {
-          const x = xa + sg * (0.55 + k * 2.3);
-          for (const wallZpos of [0, D]) {
-            const back = wallZpos === 0;
-            const zc = back ? 1.15 : D - 1.15;
-            if (!f.clear(x - 1.4, x + 1.4, zc - 1.4, zc + 1.6, 0.2)) continue;
-            if (back && Math.abs(x) < 6.2) continue;
-            bunks.push([x, zc, y, back ? 0 : Math.PI]);
-            foot.push([x, back ? 2.55 : D - 2.55, y, back ? 0 : Math.PI]);
-            lockers.push([x + sg * 1.15, back ? 0.3 : D - 0.3, y, back ? 0 : Math.PI]);
-            solidF(job, f, x, zc, 0.95, 2.05, y, y + 1.75);
+          const cx = sg * (x0 + (k + 0.5) * pitch);
+          const bx = cx - sg * 0.5, lx = cx + sg * 0.66;                         // the bunk, and its locker on the end-wall side
+          for (const r of rows) {
+            if (!f.clear(Math.min(bx, lx) - 0.5, Math.max(bx, lx) + 0.5, r.zc - 1.4, r.zc + 1.4, 0.2)) continue;
+            bunks.push([bx, r.zc, y, r.ry]);
+            foot.push([bx, r.fz, y, r.ry]);
+            lockers.push([lx, r.lz, y, r.lry]);
+            solidF(job, f, bx, r.zc, 0.95, 2.05, y, y + 1.75);
           }
         }
-        prop(job, sg * (hw - 0.06), D / 2, sg > 0 ? -Math.PI / 2 : Math.PI / 2, extinguisher);
+        // the end wall: the bay's notice board and an extinguisher by the aisles
+        prop(job, sg * (hw - 0.06), 3.9, sg > 0 ? -Math.PI / 2 : Math.PI / 2, function (p) { noticeBoard(p, 1.2); });
+        prop(job, sg * (hw - 0.06), D - 3.9, sg > 0 ? -Math.PI / 2 : Math.PI / 2, extinguisher);
       }
       job.pen.pop();
     }

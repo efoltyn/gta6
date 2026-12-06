@@ -1420,33 +1420,70 @@
     C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 1.8, 0.06, 2), -hwc, FL + 0.38, zd(10.6)));
     C.put("int", "leather", KT.xf(KT.rbox(0.14, 0.62, 1.8, 0.06, 2), -hwc - 0.26, FL + 0.7, zd(10.6)));
     for (let i = 0; i < 3; i++) seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: zd(10.0 + i * 0.6), face: -HP });
-    // galley (port, aft of the door): a cabinet of drawers under a stone
-    // counter with a sink, a coffee machine on it. It was one brown box.
+    // galley (port, aft of the door): the cabinet under a stone counter with
+    // its sink and coffee machine, a microwave behind a glass door in the
+    // cabinet where the top drawers were, a waste flap, a fiddle rail on the
+    // counter, and over the counter's aft half a shallow locker hung under
+    // the curve of the hull with a light under it. (It was one brown box;
+    // then a cabinet of drawers with nothing else.)
     {
       const gx = hwc - 0.05, gz = zd(4.95), fx = gx - 0.28;
       C.put("int", "wood", KT.xf(KT.rbox(0.56, 0.92, 1.1, 0.02, 1), gx + 0.02, FL + 0.46, gz));
       C.put("int", "liner", KT.xf(KT.rbox(0.62, 0.04, 1.14, 0.01, 1), gx, FL + 0.94, gz));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.012, 0.035, 1.08), fx - 0.035, FL + 0.975, gz));          // the fiddle rail
       for (const dzq of [0.27, -0.27]) for (let r = 0; r < 3; r++) {
+        if (r === 2 || (dzq < 0 && r === 1)) continue;                                                   // (the waste flap's and the microwave's places)
         C.put("int", "wood", KT.xf(KT.rbox(0.02, 0.26, 0.5, 0.008, 1), fx - 0.005, FL + 0.17 + r * 0.29, gz + dzq));
         C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.015, 0.02, 0.14), fx - 0.02, FL + 0.26 + r * 0.29, gz + dzq));
       }
+      C.put("int", "bare", KT.xf(KT.rbox(0.02, 0.24, 0.5, 0.008, 1), fx - 0.006, FL + 0.75, gz + 0.27));          // the waste flap
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.014, 0.03, 0.3), fx - 0.02, FL + 0.84, gz + 0.27));
+      C.put("int", "dark", KT.xf(KT.rbox(0.02, 0.5, 0.5, 0.01, 1), fx - 0.008, FL + 0.66, gz - 0.27));          // the microwave's door
+      C.put("int", "glass", KT.xf(new THREE.BoxGeometry(0.006, 0.3, 0.32), fx - 0.02, FL + 0.68, gz - 0.3));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.02, 0.36, 0.02), fx - 0.024, FL + 0.66, gz - 0.06));
       C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.3, 0.012, 0.32), gx, FL + 0.962, gz - 0.25));
       C.put("int", "shell", KT.tube([[gx + 0.2, FL + 0.96, gz - 0.25], [gx + 0.2, FL + 1.1, gz - 0.25], [gx + 0.08, FL + 1.08, gz - 0.25]], 0.012, 6, 5));
       C.put("int", "dark", KT.xf(KT.rbox(0.25, 0.32, 0.22, 0.02, 1), gx + 0.08, FL + 1.12, gz + 0.3));
+      // the locker over the counter's aft half, its outboard face under the hull's curve
+      const uy0 = FL + 1.2, uy1 = FL + 1.42, ux1 = B.halfWidthAt(gz, uy1) - 0.1, ux0 = ux1 - 0.28, uz = gz - 0.27;
+      C.put("int", "wood", KT.xf(KT.rbox(ux1 - ux0, uy1 - uy0, 0.56, 0.012, 1), (ux0 + ux1) / 2, (uy0 + uy1) / 2, uz));
+      C.put("int", "wood", KT.xf(KT.rbox(0.018, uy1 - uy0 - 0.04, 0.52, 0.006, 1), ux0 - 0.008, (uy0 + uy1) / 2, uz));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.018, 0.014, 0.12), ux0 - 0.02, uy0 + 0.04, uz));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.2, 0.008, 0.5), (ux0 + ux1) / 2, uy0 - 0.005, uz));    // the light under it
     }
-    // aft lavatory: a partition with a doorway and its pocket door half out,
-    // a toilet against the aft bulkhead, a vanity with a basin. It was a flat
-    // brown slab across the cabin with no way through it.
-    bulkhead(C, B, zd(12.6), FL, { w: 0.62, h: 1.45 }, 1, "wood");
-    C.put("int", "wood", KT.xf(KT.rbox(0.3, 1.42, 0.03, 0.01, 1), 0.31, FL + 0.72, zd(12.6) - 0.025));
-    C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.02, 0.12, 0.05), 0.175, FL + 0.95, zd(12.6) - 0.025));
-    C.put("int", "cover", KT.xf(KT.rbox(0.36, 0.4, 0.42, 0.05, 2), 0, FL + 0.2, zd(13.72)));
-    C.put("int", "shell", KT.xf(KT.rbox(0.38, 0.04, 0.45, 0.02, 1), 0, FL + 0.42, zd(13.7)));
+    // aft lavatory: a partition with a doorway in a trimmed frame and its
+    // pocket door half out (a recessed pull, the vacant/occupied sign over
+    // it), and in the room a toilet that is a toilet (pedestal, bowl, seat,
+    // the lid up against the aft wall, the flush plate), the vanity with its
+    // basin and tap, a mirror over it, a towel ring, a stone floor. It was a
+    // flat brown slab across the cabin; then a doorway onto a white box.
     {
-      const vx = -(B.halfWidthAt(zd(13.0), FL + 0.4) - 0.1 - 0.21);
-      C.put("int", "wood", KT.xf(KT.rbox(0.42, 0.8, 0.62, 0.02, 1), vx, FL + 0.4, zd(13.05)));
-      C.put("int", "liner", KT.xf(KT.rbox(0.46, 0.03, 0.66, 0.01, 1), vx, FL + 0.815, zd(13.05)));
-      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.24, 0.012, 0.28), vx, FL + 0.832, zd(13.05)));
+      const zb = zd(12.6), dw = 0.62, dh = 1.45;
+      bulkhead(C, B, zb, FL, { w: dw, h: dh }, 1, "wood");
+      for (const sx of [-1, 1]) C.put("int", "leather", KT.xf(KT.rbox(0.05, dh + 0.03, 0.08, 0.01, 1), sx * (dw / 2 + 0.02), FL + dh / 2, zb - 0.02));
+      C.put("int", "leather", KT.xf(KT.rbox(dw + 0.14, 0.06, 0.08, 0.01, 1), 0, FL + dh + 0.03, zb - 0.02));
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(1.6, 0.1, 0.012), 0, FL + 0.05, zb + 0.008));               // the kick strip
+      C.put("int", "wood", KT.xf(KT.rbox(dw, dh - 0.03, 0.035, 0.01, 1), dw / 2 + 0.01, FL + (dh - 0.03) / 2, zb - 0.025));   // the pocket door, half out
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.03, 0.14, 0.04), 0.05, FL + 0.95, zb - 0.025));
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.16, 0.05, 0.01), 0, FL + dh + 0.12, zb + 0.006));
+      C.put("int", "screen", KT.xf(new THREE.BoxGeometry(0.12, 0.03, 0.006), 0, FL + dh + 0.12, zb + 0.012));
+      // the floor in stone
+      C.put("int", "cover", KT.xf(new THREE.BoxGeometry(1.5, 0.012, zb - zd(14.0) - 0.08), 0, FL + 0.006, (zb + zd(14.0)) / 2));
+      // the toilet: a pedestal and bowl turned on a lathe, the seat, the lid up, the flush plate
+      const tz = zd(13.62);
+      const ped = new THREE.LatheGeometry([[0.0, 0.0], [0.13, 0.0], [0.11, 0.08], [0.12, 0.22], [0.17, 0.33], [0.2, 0.4], [0.19, 0.41], [0.0, 0.41]].map(function (p) { return new THREE.Vector2(p[0], p[1]); }), 18);
+      C.put("int", "cover", KT.xf(ped, 0, FL, tz, 0, 0, 0, 1, 1, 1.22));
+      C.put("int", "shell", KT.xf(new THREE.TorusGeometry(0.17, 0.025, 6, 18).rotateX(Math.PI / 2), 0, FL + 0.425, tz, 0, 0, 0, 1, 1, 1.22));
+      C.put("int", "cover", KT.xf(KT.rbox(0.4, 0.5, 0.03, 0.03, 1), 0, FL + 0.68, tz - 0.28, -0.12, 0, 0));   // the lid, up
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.16, 0.1, 0.01), 0, FL + 1.0, zd(14.0) + 0.06));
+      const vz = zd(13.05), vx = -(B.halfWidthAt(vz, FL + 0.4) - 0.1 - 0.21);
+      C.put("int", "wood", KT.xf(KT.rbox(0.42, 0.8, 0.62, 0.02, 1), vx, FL + 0.4, vz));
+      C.put("int", "liner", KT.xf(KT.rbox(0.46, 0.03, 0.66, 0.01, 1), vx, FL + 0.815, vz));
+      C.put("int", "cover", KT.xf(new THREE.CylinderGeometry(0.15, 0.11, 0.08, 16), vx + 0.02, FL + 0.8, vz));     // the basin
+      C.put("int", "bare", KT.tube([[vx - 0.15, FL + 0.84, vz], [vx - 0.15, FL + 0.98, vz], [vx - 0.05, FL + 0.97, vz]], 0.012, 6, 5));
+      const mx = -(B.halfWidthAt(vz, FL + 1.08) - 0.13);                                                         // the mirror, leaning in with the hull
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.012, 0.36, 0.46), mx, FL + 1.08, vz, 0, 0, -0.3));
+      C.put("int", "bare", KT.xf(new THREE.TorusGeometry(0.09, 0.012, 5, 14), vx + 0.05, FL + 1.0, vz + 0.38, 0, 0, 0));   // a towel ring
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.3, 0.01, 0.3), 0, FL + 1.5, zd(13.3)));
     }
     C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), 0.52, FL + 1.78, zd(8.5)));
@@ -2280,6 +2317,14 @@
       rig._orphan = 0;
       g.getWorldPosition(_gv);
       const d = _gv.distanceTo(_cv) - (rig.meta.dims.length || 10) * 0.35;
+      // an airframe that stands where it cannot be seen from far off (one in
+      // for maintenance inside a hangar: city/airport_kit.js sets hideBeyond)
+      // is not drawn at all past that distance
+      if (rig.hideBeyond) {
+        const shown = g.visible ? d < rig.hideBeyond * LOD_HYST : d < rig.hideBeyond;
+        if (shown !== g.visible) g.visible = shown;
+        if (!shown) return;
+      }
       const near = rig.lod === 0 ? d < NEAR_R * LOD_HYST : d < NEAR_R;
       const inside = rig.lodInt ? d < INTERIOR_R * LOD_HYST : d < INTERIOR_R;
       if ((near ? 0 : 1) !== rig.lod) {

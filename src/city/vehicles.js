@@ -3891,8 +3891,11 @@
       if (old._propParked && old._arenaRoot !== root && (old._world || "city") === world) CBZ.cityCars.splice(i, 1);
     }
     const econ = CBZ.cityEcon;
-    let model = null;
-    if (opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
+    // opts.model: a catalogue record handed in whole (the emergency fleet's
+    // rows, CBZ.emergencyKit.models, are not in the economy's catalogue, so a
+    // fire engine parked by name came out as the first car in the list)
+    let model = opts.model || null;
+    if (!model && opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
     if (!model) model = parkedModelAt(x, z);
     const c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined);
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;

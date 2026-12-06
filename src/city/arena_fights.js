@@ -750,7 +750,7 @@ CBZ.addLandmass(function(city){
     if(!CFG.ARENA_SITE)return;
     var VS=CBZ.venueSite;
     var M=(venue&&venue.metrics)||null;
-    siteInfo={fencePanels:0,gates:0,bays:0,keepouts:0,park:[],
+    siteInfo={fencePanels:0,gates:0,bays:0,keepouts:0,lots:[],
               faceClear:0,fenceVerts:0,onSiteBays:0,overflowBays:0};
 
     // ---- 0. KEEP-OUTS come first because they are the one part that does not
@@ -1024,8 +1024,8 @@ CBZ.addLandmass(function(city){
     //          of STALL_W x STALL_D either side of an AISLE_W aisle), lit by
     //          twin-head masts on planted strips, and joined to the venue's
     //          apron by a paved walk. A module that meets ground another place
-    //          has claimed is not laid. The cars go into siteInfo.park, which
-    //          the deferred filler below already reads.
+    //          has claimed is not laid. Each lot's stalls go to the shared car
+    //          park filler (city/carparks.js) at the end.
     (function groundLots(){
       var BGU=THREE.BufferGeometryUtils;
       if(!BGU||!BGU.mergeBufferGeometries)return;
@@ -1059,8 +1059,9 @@ CBZ.addLandmass(function(city){
         }
         solid(x-0.2,z-0.2,x+0.2,z+0.2);
       }
-      var made=0;
+      var made=0, lotsOut=[];
       for(var side=-1;side<=1;side+=2){
+        var stalls=[];
         // the south lot starts further east: Commerce Annex's island and beach
         // come up to the road on that side
         var LX0=side<0?512:548, cols=Math.floor((LX1-LX0)/STALL_W);
@@ -1079,8 +1080,7 @@ CBZ.addLandmass(function(city){
           }
           for(c=0;c<cols;c++){
             var sx=LX0+(c+0.5)*STALL_W;
-            siteInfo.park.push({x:sx,z:z0+STALL_D/2,heading:0});
-            siteInfo.park.push({x:sx,z:z0+MOD-STALL_D/2,heading:Math.PI});
+            stalls.push({x:sx,z:z0+STALL_D/2,h:0},{x:sx,z:z0+MOD-STALL_D/2,h:Math.PI});
             made+=2;
           }
           // kerb at the far (east) end of every module; the planted strip and
@@ -1093,6 +1093,8 @@ CBZ.addLandmass(function(city){
         }
         if(!mods)continue;
         var zlo=Math.min(zEdge,zFar), zhi=Math.max(zEdge,zFar);
+        lotsOut.push({id:"ironjaw:"+(side<0?"north":"south"),stalls:stalls,door:{x:CX,z:zEdge},
+          box:{x0:FX0,x1:LX1,z0:zlo,z1:zhi}});
         // the feeder down the west side, and the throat off the Mercy road
         slab.push(P(FX1-FX0,zhi-zlo,(FX0+FX1)/2,(zlo+zhi)/2));
         slab.push(P(FX0-ROAD_X0-11.5,AISLE_W+2,(FX0+ROAD_X0+11.5)/2,zEdge+side*(STALL_D+AISLE_W/2)));
@@ -1121,6 +1123,14 @@ CBZ.addLandmass(function(city){
       add(lens,lm(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
       siteInfo.groundBays=made;
       siteInfo.bays+=made;
+      // THE CARS: the shared car park filler (city/carparks.js) stands real,
+      // enterable cars in these bays when the eye comes near, fullest by the
+      // walk to the doors and thinning out to the far rows, and takes the
+      // untouched ones away again when it leaves. (The old filler put 42 cars
+      // in list order, so all of them landed in the north lot's first rows
+      // and the south lot stood empty.)
+      siteInfo.lots=lotsOut.map(function(L){return L.box;});
+      if(CBZ.carParks)for(var li=0;li<lotsOut.length;li++)CBZ.carParks.register({id:lotsOut[li].id,stalls:lotsOut[li].stalls,door:lotsOut[li].door});
     })();
     // ---- 5. lamps: down the causeway, across the forecourt, over the lot ---
     if(VS&&VS.lampRow){
@@ -1597,48 +1607,6 @@ CBZ.addLandmass(function(city){
   return null;
 },40);
 
-// ================================================== THE CARS IN THE CAR PARK
-// DEFERRED, and not by preference: CBZ.cityMakeCar dereferences
-// CBZ.city.arena.root, and city/mode.js only assigns CBZ.city.arena AFTER
-// buildCity() RETURNS — so a car spawned from inside a landmass builder throws.
-// (island_speedway.js had exactly that bug for its whole life and its park has
-// been empty ever since; airside.js:1261 documents the same one-shot trick.)
-// `parkRoot` rather than a done-flag, because cityAddParkedCar purges every
-// fixture whose arena root is stale, so a world rebuild has to re-fill.
-// A REAL LOT IS MOSTLY EMPTY, AND METAL IS THE EXPENSIVE PART. The bay count
-// went from 16 to ~240 in this change, and 0.65 of that is 156 full vehicle
-// rigs standing on one island — a frame cost paid for scenery. A dark arena's
-// lot is nearly empty anyway (that is the whole reason ARENA_CROWD_EVENT
-// exists), so the fill is a rate AND a hard ceiling, and the ceiling bites in
-// list order: the island's own bays are pushed first, so the cars that DO
-// exist are the ones parked closest to the door — which is exactly how a lot
-// fills before a card.
-var ARENA_PARK_FILL=0.34;
-var ARENA_PARK_CARS=42;
-var parkRoot=null;
-CBZ.onUpdate(55.44,function(){
-  if(!CFG.ARENA_FIGHTS||!CFG.ARENA_SITE)return;
-  if(!CBZ.game||CBZ.game.mode!=="city")return;
-  if(!CBZ.city||!CBZ.city.arena||!CBZ.cityAddParkedCar)return;
-  if(!siteInfo||!siteInfo.park.length)return;
-  if(parkRoot===CBZ.city.arena.root)return;
-  parkRoot=CBZ.city.arena.root;
-  // WHICH BAYS ARE TAKEN IS A POSITION HASH. This runs long after the build,
-  // so a draw on any shared seeded stream here would be order-dependent and
-  // could not be byte-identical per seed; hash01 is position-pure and is.
-  var made=0;
-  for(var i=0;i<siteInfo.park.length&&made<ARENA_PARK_CARS;i++){
-    var s=siteInfo.park[i];
-    if(CBZ.hash01&&CBZ.hash01(s.x,s.z,0x1A7)>ARENA_PARK_FILL)continue;
-    var c=null;
-    try{ c=CBZ.cityAddParkedCar(s.x,s.z,s.heading,{}); }catch(e){ c=null; }
-    if(!c)continue;
-    made++;
-    c._venueSite="ironjaw";
-    if(c.group)c.group.userData.arenaPark=true;
-  }
-});
-
 // ------------------------------------------------- the shared site census
 // One function pushed into CBZ.venueSite, which is what CBZ.venueSiteAudit()
 // reads — so a third venue never costs an edit to the audit (same shape as
@@ -1648,8 +1616,11 @@ CBZ.onUpdate(55.44,function(){
 if(CBZ.venueSite&&CBZ.venueSite.census){
   CBZ.venueSite.census("ironjaw",function(){
     var i,parked=0,staff=0,posts=0,keepouts=0,roads=0;
-    var cars=CBZ.cityCars||[];
-    for(i=0;i<cars.length;i++)if(cars[i]&&cars[i]._venueSite==="ironjaw")parked++;
+    var cars=CBZ.cityCars||[], LB=(siteInfo&&siteInfo.lots)||[];
+    for(i=0;i<cars.length;i++){
+      var cr=cars[i]; if(!cr||!cr.pos||cr.dead)continue;
+      for(var k=0;k<LB.length;k++)if(cr.pos.x>LB[k].x0&&cr.pos.x<LB[k].x1&&cr.pos.z>LB[k].z0&&cr.pos.z<LB[k].z1){parked++;break;}
+    }
     var sp=CBZ.cityStaffPosts?CBZ.cityStaffPosts():[];
     for(i=0;i<sp.length;i++){
       if(!sp[i]||sp[i].venue!=="ironjaw")continue;
@@ -1677,14 +1648,9 @@ if(CBZ.venueSite&&CBZ.venueSite.census){
       onSiteBays:siteInfo?siteInfo.onSiteBays:0,
       overflowWhy:siteInfo?(siteInfo.overflowWhy||null):null,
       overflowBays:siteInfo?siteInfo.overflowBays:0,
-      // `parked` is capped on purpose (ARENA_PARK_CARS) — a 240-bay lot with
-      // 240 vehicle rigs in it is a frame budget spent on scenery, and a real
-      // lot is nearly empty when the house is dark. So `fill` is reported
-      // against the CAP, and the cap is reported beside it: a lot that stops
-      // filling still shows up, and one that was never built reads 0 bays.
-      carCap:ARENA_PARK_CARS,
-      fill:(siteInfo&&siteInfo.bays)
-        ?+(parked/Math.min(siteInfo.bays,ARENA_PARK_CARS)).toFixed(2):0};
+      // `parked` is every car standing in the two car parks now (the shared
+      // filler caps a lot and fills it only while the eye is near)
+      fill:(siteInfo&&siteInfo.bays)?+(parked/siteInfo.bays).toFixed(2):0};
   });
 }
 

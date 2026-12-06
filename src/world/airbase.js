@@ -1,55 +1,25 @@
 /* ============================================================
-   world/airbase.js — AN AIR BASE, ANYWHERE, WITH AEROPLANES ON IT.
+   world/airbase.js — MILITARY AIRFRAMES FOR PAGES THAT DO NOT LOAD THE CITY.
 
-   WHY THIS EXISTS, AND WHY IT IS NOT city/island_military.js. Fort
-   Brandt (`city/island_military.js`, 90 kB) is a PLACE in the shipped
-   world: it registers as an archipelago landmass, hangs off the world
-   layout dial, feeds the causeway checkpoint, the armory, the militia
-   roster and the strategic-weapons chain in `city/strategic.js`. All of
-   that is correct and none of it is portable — you cannot ask it for
-   "an air base at these coordinates on this terrain" because it does
-   not take coordinates, it takes the whole city.
+   `CBZ.airbase.bomber()`, `.fighter()`, `.heli()`, `.tank()`, `.truck()`,
+   `.cargo()`: a machine as a THREE.Group at the origin, nose down -Z, +Y up,
+   so `group.rotation.y = heading` aims it. Each asks the engine's own model
+   first (city/strategic.js's B-2, city/island_military.js's CBZ.milModels)
+   and only the bomber and the fighter fall back to a primitive (a planform
+   extruded to thickness) when those files are not loaded. `usingReal()`
+   says which you got; `group.userData.airframe` carries {kind, span,
+   length, name}. core/studio.js hands these out as models; the battle
+   pages and bomb-survivor load the pack for them.
 
-   This file is the PORTABLE answer to the same question. Give it a
-   position, a heading and a ground-height function and it returns a
-   working installation: runway, taxiway, apron, hangars, tower, fuel
-   farm, radar, fence, gate — plus real aeroplanes parked on it. It has
-   exactly one dependency (THREE) and two optional ones (CBZ.cmat /
-   CBZ.micro.addCollider), so it stands up on a slice page or inside the
-   full engine without changing a line.
+   THE BASE IS GONE. This file also used to build a whole portable air base
+   (a slab with world/basekit.js's plan raised on it, aircraft on its
+   stands). No page, mode or tool ever called it, and when the second wave
+   moved the hangar and shed fit-out out of the shared planner into Fort
+   Brandt's own file, that base's sheds were left empty. Fort Brandt
+   (city/island_military.js) is the one base in the game; the builder was
+   deleted rather than kept as a second, emptier copy of it.
 
-   THE PAD. Terrain is not flat and an air base is. Rather than deform
-   the terrain (which would mean owning a heightmap this file cannot
-   see), the base builds itself on a CONCRETE PLATFORM raised to the
-   highest ground under its footprint and skirted down 16 m. That is
-   also how real installations on rough ground are built, so the honest
-   engineering answer and the cheap rendering answer are the same one.
-
-   THE AIRFRAMES ARE THE POINT. `CBZ.airbase.bomber()` and
-   `.fighter()` are exported on their own, because "I need a flying wing
-   / a delta fighter as a THREE.Group at the origin, nose down -Z" is a
-   thing half a dozen callers want and none of them want the base
-   attached. Both are built from a 2-D PLANFORM extruded to thickness —
-   the same way the shape is actually specified in the real world — so
-   the silhouette from above (the only view that matters for an aircraft
-   seen from a cockpit or a map) is right by construction rather than by
-   stacking boxes until it looks close.
-
-     bomber   flying wing, 52.4 m span / 21 m length (the real 2.50
-              ratio), 33° leading edge, W sawtooth trailing edge, no
-              tail surfaces at all — a tailless wing IS the shape.
-     fighter  17 m delta, twin canted stabilators, bubble canopy,
-              wingtip rails. Reads as a fighter at 800 m, which is the
-              distance it will be read from.
-
-   NOSE CONVENTION: every airframe returned points down −Z with +Y up,
-   so `group.rotation.y = heading` aims it and nothing has to remember
-   an offset. `group.userData.airframe` carries {span,length,kind}.
-
-   Flags: AIRBASE_V1 (master), AIRBASE_FIGHTERS (flight-line count).
-   THE LAYOUT is world/basekit.js's plan (the same planner Fort Brandt uses);
-   this file owns the slab, the rotation, world colliders and seating.
-   Audit: CBZ.airbaseAudit().
+   Flag: AIRBASE_V1 (master).
 ============================================================ */
 (function () {
   "use strict";
@@ -60,7 +30,6 @@
   CBZ.CONFIG = CBZ.CONFIG || {};
   const C = CBZ.CONFIG;
   if (C.AIRBASE_V1 == null) C.AIRBASE_V1 = true;
-  if (C.AIRBASE_FIGHTERS == null) C.AIRBASE_FIGHTERS = 8;
   if (C.AIRBASE_V1 === false) return;
 
   function cm(hex, o) { return CBZ.cmat ? CBZ.cmat(hex, o) : new THREE.MeshLambertMaterial({ color: hex }); }
@@ -78,20 +47,6 @@
      whatever model gets pointed at this file next with no call site edited. */
   const _bb = new THREE.Box3();
   function boxOf(g) { return _bb.setFromObject(g); }
-
-  // Seat `g` at pad-local (lx,lz) with yaw `yaw` so its lowest point rests on
-  // the slab top `top`. CALL BEFORE root.add(g): Box3.setFromObject reads
-  // world matrices, so an unparented group measures in its own frame — which
-  // is the same pad-local frame `top` is expressed in. Once it is inside the
-  // root, the same measurement comes back in world metres and the sum is off
-  // by the whole pad height.
-  function seat(g, lx, lz, top, yaw) {
-    g.rotation.y = yaw;
-    g.position.set(lx, 0, lz);
-    const low = boxOf(g).min.y;               // empty group ⇒ +Infinity
-    g.position.y = top - (isFinite(low) ? low : 0);
-    return g.position.y;
-  }
 
   const M = {
     concrete: 0x9a978d, runway: 0x33363a, paint: 0xe4e0d2, tarmac: 0x4a4d52,
@@ -352,232 +307,4 @@
     }
     g.userData.gearDrop = drop + 0.62;
   }
-
-  // ---------------------------------------------------------------- BUILD
-  /* THE LAYOUT IS NOT AUTHORED HERE ANY MORE. world/basekit.js plans every
-     military base in the repo (CBZ.basePlan) and raises its structures
-     (CBZ.baseKit.raise) — Fort Brandt in the shipped world and this portable
-     field are the same plan at two sizes. This function owns only what is
-     portable about it: the slab on rough ground, the rotation, the colliders
-     in world space, and seating the aeroplanes on their wheels. */
-  airbase.build = function (opts) {
-    opts = opts || {};
-    const CX = opts.x || 0, CZ = opts.z || 0;
-    const HEAD = opts.heading || 0;                       // runway bearing, radians
-    const groundAt = opts.groundAt || function () { return 0; };
-    if (!CBZ.basePlan || !CBZ.baseKit || !CBZ.baseKit.raise) {
-      console.warn("[airbase] world/basekit.js is not loaded; no base to build");
-      return null;
-    }
-
-    const RW_LEN = opts.runwayLength || 1800;
-    const PAD_L = RW_LEN + 240, PAD_W = 760;
-
-    // THE PAD (see header): find the highest ground under the footprint and
-    // stand the whole installation on a slab at that height.
-    let padY = -Infinity;
-    for (let i = -6; i <= 6; i++) for (let j = -3; j <= 3; j++) {
-      const lx = (i / 6) * (PAD_L / 2), lz = (j / 3) * (PAD_W / 2);
-      const wx = CX + lx * Math.cos(HEAD) + lz * Math.sin(HEAD);
-      const wz = CZ - lx * Math.sin(HEAD) + lz * Math.cos(HEAD);
-      const h = groundAt(wx, wz);
-      if (h > padY) padY = h;
-    }
-    if (!isFinite(padY)) padY = 0;
-    padY += 0.6;
-
-    const root = new THREE.Group();
-    root.position.set(CX, padY, CZ);
-    root.rotation.y = HEAD;
-    root.name = "airbase";
-    (opts.parent || CBZ.scene).add(root);
-
-    // ---- LOCAL → WORLD, and it must be THREE's rotation, not a plausible
-    // one. `root.rotation.y = HEAD` builds the matrix
-    //        [  cos 0 sin ]
-    //        [   0  1  0  ]
-    //        [ -sin 0 cos ]
-    // so local +X lands on world (cos, −sin) and local +Z on (sin, cos).
-    // Writing (cos, +sin) / (−sin, cos) instead is a REFLECTION, and every
-    // landmark and collider went through it together, so nothing looked wrong
-    // until a camera pointed at a hangar photographed empty apron.
-    const cosH = Math.cos(HEAD), sinH = Math.sin(HEAD);
-    function wx(lx, lz) { return CX + lx * cosH + lz * sinH; }
-    function wz(lx, lz) { return CZ - lx * sinH + lz * cosH; }
-    // A rotated box has no exact AABB; take the box's own extent along the
-    // world axes (exact for an axis-aligned base, a slight over-block at 45°).
-    function solidAt(lx, lz, w, d, y0, y1, tag) {
-      const cx = wx(lx, lz), cz = wz(lx, lz);
-      const ew = (Math.abs(cosH) * w + Math.abs(sinH) * d) / 2;
-      const ed = (Math.abs(sinH) * w + Math.abs(cosH) * d) / 2;
-      return collide({
-        minX: cx - ew, maxX: cx + ew, minZ: cz - ed, maxZ: cz + ed,
-        y0: y0 != null ? padY + y0 : undefined, y1: y1 != null ? padY + y1 : undefined,
-        tag: tag || "base",
-      });
-    }
-
-    const P = CBZ.basePlan({
-      hx: PAD_L / 2, hz: PAD_W / 2, northGate: null, runwayLength: RW_LEN,
-      fighters: Math.max(0, C.AIRBASE_FIGHTERS | 0), hangars: 4,
-    });
-    const base = {
-      root: root, x: CX, z: CZ, y: padY, heading: HEAD,
-      parked: [], hangars: [], props: [],
-      pad: { length: PAD_L, width: PAD_W },
-      groundY: padY, plan: P,
-    };
-
-    // ---- the slab + its skirt (the painted skin sits on its top face)
-    (function pad() {
-      const slab = new THREE.Mesh(bg(PAD_L, 1.2, PAD_W), cm(M.concrete));
-      slab.position.set(0, -0.6, 0);
-      slab.receiveShadow = true;
-      root.add(slab);
-      const skirt = new THREE.Mesh(bg(PAD_L + 26, 18, PAD_W + 26), cm(M.sand));
-      skirt.position.set(0, -10, 0);
-      root.add(skirt);
-    })();
-
-    // ---- THE PLAN, RAISED: ground skin, shelters, hangars, tower, fuel farm,
-    //      sheds, revetments, igloos, range, towers, HESCO
-    const axis = Math.abs(Math.sin(2 * HEAD)) < 1e-6;
-    const out = CBZ.baseKit.raise(P, {
-      root: root, y: 0, worldY: padY, groundLift: 0.03, res: 2048,
-      axisAligned: axis, ladders: false,
-      toWorld: function (lx, lz) { return { x: wx(lx, lz), z: wz(lx, lz) }; },
-      solid: solidAt,
-    });
-    base.groundMesh = out.ground || null;
-
-    // ---- the runway, both conventions published once
-    (function runway() {
-      // This base lays out along local +X, so a heading here means "the runway
-      // points at (cos H, −sin H)". systems/airframe.js puts the nose down
-      // local −Z, so the SAME direction is a different number to an aeroplane:
-      const AIR_HEAD = Math.atan2(-Math.cos(HEAD), Math.sin(HEAD));
-      const R = P.runway, RZ = R.z;
-      base.runway = {
-        length: R.len, width: R.w,
-        heading: HEAD,          // base convention: runway runs toward (cos,−sin)
-        airHeading: AIR_HEAD,   // airframe convention: hand this to af.place()
-        cx: wx(0, RZ), cz: wz(0, RZ), y: padY,
-        startX: wx(R.x0 + 60, RZ), startZ: wz(R.x0 + 60, RZ),
-        endX: wx(R.x1 - 60, RZ), endZ: wz(R.x1 - 60, RZ),
-      };
-      const az = (P.apron.z0 + P.apron.z1) / 2, ax = (P.apron.x0 + P.apron.x1) / 2;
-      base.apron = { x: wx(ax, az), z: wz(ax, az), y: padY };
-      P.build.forEach(function (b) {
-        if (b.kind === "hangar") base.hangars.push({ lx: b.x, lz: b.z, x: wx(b.x, b.z), z: wz(b.x, b.z) });
-      });
-      const tw = P.build.filter(function (b) { return b.kind === "tower"; })[0];
-      if (tw) base.tower = { x: wx(tw.x, tw.z), z: wz(tw.x, tw.z), y: padY + (out.tower ? out.tower.h : 33) };
-    })();
-
-    // ---- the fleet, on the plan's stands. Every airframe this file hands
-    //      out points −Z, the plan's yaw is +Z-forward: add π.
-    (function park() {
-      const SURF = 0.03;                       // the painted skin's top
-      const make = {
-        fighter: function (i) { return airbase.fighter({ color: i % 2 ? M.jet : M.jetD, name: "FIGHTER " + (i + 1) }); },
-        b2: function () { return airbase.bomber({}); },
-        bomber: function () { return realModel("milModels.bomber", { kind: "bomber", name: "B-52" }); },
-        cargo: function () { return airbase.cargo({ name: "TRANSPORT" }); },
-        drone: function () { return realModel("milModels.drone", { kind: "drone", name: "RECON DRONE" }); },
-        heli: function (i) { return airbase.heli({ name: "HELO " + (i + 1) }); },
-        attackHeli: function () { return realModel("milModels.attackHeli", { kind: "heli", name: "GUNSHIP" }) || airbase.heli({ name: "GUNSHIP" }); },
-        tank: function (i) { return airbase.tank({ name: "TANK " + (i + 1) }); },
-        truck: function (i) { return airbase.truck({ name: "TRUCK " + (i + 1) }); },
-        ifv: function () { return realModel("milModels.ifv", { kind: "ifv" }); },
-        apc: function () { return realModel("milModels.apc", { kind: "apc" }); },
-        luv: function () { return realModel("milModels.luv", { kind: "luv" }); },
-        patriot: function () { return realModel("milModels.patriot", { kind: "patriot" }); },
-        mlrs: function () { return realModel("milModels.mlrs", { kind: "mlrs" }); },
-      };
-      const D = CBZ.baseKit.DIMS;
-      P.stands.forEach(function (s, i) {
-        const fn = make[s.kind];
-        const g = fn ? fn(i) : null;
-        if (!g) return;
-        const yaw = (s.yaw || 0) + Math.PI;
-        const gy = seat(g, s.x, s.z, SURF, yaw);
-        root.add(g);
-        const kind = s.kind === "b2" ? "bomber" : s.kind;
-        const rec = {
-          kind: kind, group: g, x: wx(s.x, s.z), z: wz(s.x, s.z), y: padY + gy,
-          heading: HEAD + yaw, airframe: g.userData.airframe, stand: s,
-        };
-        base.parked.push(rec);
-        if (s.kind === "b2" || (s.kind === "bomber" && !base.bomber)) base.bomber = rec;
-        const dm = D[s.kind];
-        if (dm && !s.shelter) {
-          const side = Math.abs(Math.sin(s.yaw || 0)) > 0.5;
-          // the solid is the body, not the wing: a span-wide box walls off the apron
-          const bw = /fighter|drone|b2|bomber|cargo/.test(s.kind) ? Math.min(dm.w, 9) : dm.w;
-          solidAt(s.x, s.z, side ? dm.l : bw, side ? bw : dm.l, 0, 5, /heli/.test(s.kind) ? "heli" : "aircraft");
-        }
-      });
-    })();
-
-    // ---- the wire: instanced posts, chain-link fabric, one gate on the east face
-    (function fence() {
-      const HL = PAD_L / 2 - 2, HW = PAD_W / 2 - 2, step = 4, GATE = 14;
-      const pts = [];
-      const runs = [
-        [-HL, -HW, HL, -HW], [-HL, HW, HL, HW], [-HL, -HW, -HL, HW],
-        [HL, -HW, HL, -GATE], [HL, GATE, HL, HW],
-      ];
-      runs.forEach(function (r) {
-        const len = Math.hypot(r[2] - r[0], r[3] - r[1]), n = Math.max(1, Math.round(len / step));
-        for (let i = 0; i <= n; i++) pts.push([r[0] + (r[2] - r[0]) * i / n, r[1] + (r[3] - r[1]) * i / n]);
-        CBZ.baseKit.chainLink(root, r[0], r[1], r[2], r[3], 2.05, 0.1);
-        const horiz = Math.abs(r[2] - r[0]) > Math.abs(r[3] - r[1]);
-        solidAt((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, horiz ? len : 0.4, horiz ? 0.4 : len, 0, 2.4, "fence");
-      });
-      const posts = new THREE.InstancedMesh(bg(0.14, 2.4, 0.14), cm(M.steelD), pts.length);
-      const d = new THREE.Object3D();
-      pts.forEach(function (p, i) { d.position.set(p[0], 1.2, p[1]); d.updateMatrix(); posts.setMatrixAt(i, d.matrix); });
-      posts.instanceMatrix.needsUpdate = true; posts.castShadow = true;
-      root.add(posts);
-      base.gate = { x: wx(HL, 0), z: wz(HL, 0) };
-    })();
-
-    // ---- where a player standing at this base begins: off the bomber's
-    //      quarter on the open ground behind the flight line, already LOOKING
-    //      at it. Derived from the two positions, so moving either keeps the gaze.
-    (function spawn() {
-      const b = base.bomber;
-      const s = b && b.stand ? b.stand : { x: 0, z: P.apron.z0 };
-      const lx = s.x + 40, lz = P.apron.z0 - 7;
-      const sx = wx(lx, lz), sz = wz(lx, lz);
-      const dx = (b ? b.x : CX) - sx, dz = (b ? b.z : CZ) - sz;
-      base.spawn = { x: sx, z: sz, y: padY, heading: Math.atan2(-dx, -dz) };
-    })();
-    base.ground = function () { return padY; };
-    base.contains = function (x, z) {
-      const dx = x - CX, dz = z - CZ;
-      // inverse of wx/wz above: [cos −sin; sin cos]
-      const lx = dx * cosH - dz * sinH, lz = dx * sinH + dz * cosH;
-      return Math.abs(lx) <= PAD_L / 2 && Math.abs(lz) <= PAD_W / 2;
-    };
-    // the ground height a walker should stand on here: the pad inside the
-    // fence, natural terrain outside it. One function, no seam to remember.
-    base.floorAt = function (x, z, fallback) {
-      return base.contains(x, z) ? padY : (fallback != null ? fallback : groundAt(x, z));
-    };
-
-    airbase.last = base;
-    (airbase.all = airbase.all || []).push(base);
-    return base;
-  };
-
-  CBZ.airbaseAudit = function () {
-    const all = airbase.all || [];
-    return {
-      bases: all.length,
-      parked: all.reduce(function (n, b) { return n + b.parked.length; }, 0),
-      hangars: all.reduce(function (n, b) { return n + b.hangars.length; }, 0),
-      last: all.length ? { x: airbase.last.x, z: airbase.last.z, y: airbase.last.y } : null,
-    };
-  };
 })();
