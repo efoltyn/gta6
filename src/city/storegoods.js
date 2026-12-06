@@ -699,7 +699,7 @@
     let ptr = 0;
     for (let bi = 0; bi < boards.length; bi++) {
       const bo = boards[bi];
-      let pos = -bo.len / 2 + 0.02;
+      let pos = bo._pos != null ? bo._pos : -bo.len / 2 + 0.02;      // (after what seedBoards stood there)
       const end = bo.len / 2 - 0.02;
       let misses = 0;
       while (pos < end - 0.05 && misses < names.length && !overBudget(plan, share)) {
@@ -718,6 +718,32 @@
         had[name] = (had[name] | 0) + plan.slots.slice(-n).reduce(function (a, q) { return a + q.units.length; }, 0);
         pos += n * (fit.fw + GAP) + 0.03;
         ptr++;
+      }
+      bo._pos = pos;
+    }
+  }
+  /* EVERY PRODUCT WITHIN REACH. The shelf verb takes the column nearest your
+     hand (nearestSlot): a column at the same spot on a board above or below
+     one laid earlier is never the nearest, so a product that only stood up
+     on the top board or down on the deck over another's columns could not be
+     taken at all, and the counter did not sell it either ("it is on the
+     shelves"). The station shop's burner phones were that: twelve products on
+     one bay, and the phones went on the top board. So before the fill, one
+     block of each product goes on the best boards (eye level first): those
+     columns are laid first, so where you stand in front of one it is the
+     one your hand reaches. */
+  function seedBoards(plan, boards, names) {
+    for (let ni = 0; ni < names.length; ni++) {
+      const name = names[ni], P = protoOf(name);
+      for (let bi = 0; bi < boards.length; bi++) {
+        const bo = boards[bi], fit = fitOn(P, bo);
+        if (!fit) continue;
+        const pos = bo._pos != null ? bo._pos : -bo.len / 2 + 0.02, end = bo.len / 2 - 0.02;
+        if (fit.fw + GAP > end - pos) continue;
+        const n = Math.max(1, Math.min(fit.fw > 0.25 ? 1 : 2, Math.floor((end - pos) / (fit.fw + GAP))));
+        placeBlock(plan, bo, pos, name, fit, n, rowsFor(fit, bo, 2));
+        bo._pos = pos + n * (fit.fw + GAP) + 0.03;
+        break;
       }
     }
   }
@@ -770,6 +796,7 @@
       const ra = a.kind === "table" ? -1 : (RANK[a.kind] || [])[a.level], rc = c.kind === "table" ? -1 : (RANK[c.kind] || [])[c.level];
       return (ra == null ? 9 : ra) - (rc == null ? 9 : rc) || (a.kind === "cap") - (c.kind === "cap") || a.d - c.d;
     });
+    seedBoards(plan, pool, dry);
     fillBoards(plan, pool, dry, 2, 13);
     for (const sl of plan.slots) { const u = sl.units[0]; sl.lx = u.lx; sl.ly = u.ly; sl.lz = u.lz; }
   }
@@ -1445,6 +1472,14 @@
   CBZ.cityGoodsLive = function (lot) {
     const p = lot && BY_LOT.get(shimOf(lot));
     return p ? p.names : null;
+  };
+  // every product column standing in this store, in world coords, with the
+  // board it stands on (probes: can a hand reach it?)
+  CBZ.cityStoreGoodsSlots = function (lot) {
+    const p = lot && BY_LOT.get(shimOf(lot));
+    if (!p) return null;
+    if (!p.worldFresh) refreshWorld(p);
+    return p.slots.map(function (sl) { return { name: sl.name, x: +sl.x.toFixed(2), y: +sl.y.toFixed(2), z: +sl.z.toFixed(2), left: onShelf(sl) }; });
   };
   // the boards goods stand on, in world coords (tools / tripods)
   CBZ.cityStoreGoodsShelves = function (lot) {

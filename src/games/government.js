@@ -1139,6 +1139,47 @@
       p.controlled = p._propSeat === rec;
     }
   }
+  /* THE SPEAKER AND THE CLERK GO BACK TO WORK. Their asks (Convene the
+     session, file for office) are only offered to a calm man, and a scare
+     (a shot in the street outside, a body on the square, a stray round)
+     stood them up and set them running, or left them frozen behind the
+     lectern still "fleeing": the session could not be convened again that
+     day, or ever. Like a councillor back to his chair (tickSeats): once
+     nothing threatens the room for ten seconds he is himself again at his
+     place, walking back to it if he is near, put back at it if he ran off
+     out of sight. A threat in the room (your gun drawn and close, a hand on
+     him, somebody he is fighting) still has him. */
+  function tickPosts(dt) {
+    if (!V || !L) return;
+    const P = CBZ.player, armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    const posts = [[V.speaker, 0, L.zLect - 0.74, 0], [V.clerk, L.clerk.x, L.clerk.z - 0.78, 0]];
+    for (let i = 0; i < posts.length; i++) {
+      const h = posts[i][0], p = h && h.ped;
+      if (!p || p.dead || (p.ko || 0) > 0 || !p.pos) continue;
+      const home = worldOf(posts[i][1], posts[i][2]);
+      const dHome = Math.hypot(p.pos.x - home.x, p.pos.z - home.z);
+      if (calm(p) && !p._keepFree && dHome < 1.2) { h._quietT = 0; continue; }
+      const close = P && P.pos && Math.hypot(P.pos.x - home.x, P.pos.z - home.z) < 18;
+      if ((armed && close) || p.rage || p.restraint || p.surrender || (p.surrenderT || 0) > 0) { h._quietT = 0; h._walking = false; continue; }
+      h._quietT = (h._quietT || 0) + dt;
+      if (h._quietT < 10) continue;
+      // near: he walks back (out of his post while he does); far, and nobody in
+      // the room to see him arrive: he is back
+      if (dHome > 1.2 && !(dHome > 14 && !close) && !h._stuck) {
+        if (!h._walking) { h._walking = true; h._walkT = 0; p.controlled = true; p.staffPost = null; p._keepFree = false; p.state = "walk"; }
+        h._walkT += dt;
+        if (!stepPed(p, home.x, home.z, 1.4) && h._walkT < 20) continue;
+        if (h._walkT >= 20) h._stuck = true;
+      }
+      h._walking = false; h._stuck = false; h._quietT = 0;
+      if (p.pos && p.pos.set && dHome > 1.2) { p.pos.set(home.x, p.pos.y, home.z); if (p.group) p.group.position.set(home.x, p.group.position.y, home.z); }
+      p.moveOrder = null; p.path = null; p.finalGoal = null; p.speed = 0; p.state = "idle";
+      p.fear = 0; p.alarmed = 0; p.rage = null; p._cbResp = null; p._cbAfter = null; p._cbUntil = 0; p._reactHold = 0;
+      p._keepFree = false; if (p._keep) { p._keep.mode = "post"; p._keep.held = false; p._keep.fear = 0; p._keep.quiet = 0; p._keep.calmT = 0; }
+      p.controlled = false;
+      p.staffPost = { x: home.x, z: home.z, face: L.th + (posts[i][3] || 0) };
+    }
+  }
   // the page going into the slot
   function tickStrip(dt) {
     if (!V || !V.strip || !(V.stripT > 0)) return;
@@ -1821,6 +1862,7 @@
       driveAuditor();
       driveGuard(dt);
       tickSeats(dt);
+      tickPosts(dt);
       tickClock(dt);
       tickDial();
       tickStrip(dt);

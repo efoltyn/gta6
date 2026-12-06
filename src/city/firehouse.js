@@ -54,14 +54,16 @@
       // at the head, the horizontal tracks back under the ceiling, and the
       // sections lying on them (bottom section forward, at the head, the one
       // you see from the street, with its rubber seal and its lift handle)
-      const H2 = h + 0.24;                              // the tracks' line, just under the slab
+      // the tracks' line: just over the head, under the bay's ceiling (the
+      // fit-out hangs it 0.2 under the slab above, ~h + 0.2 on a 4.6 m storey)
+      const H2 = h + 0.12;
       const deep = Math.min(h + 0.3, 4.6);              // a door's height of track
       for (const e of [t0 - 0.08, t1 + 0.08]) {
         box(e - 0.05, e + 0.05, 0.13, h - 0.25, iw - 0.1, iw, STEEL);                 // the vertical guide
         // the radius: three short pieces turning the guide from up to back
         box(e - 0.05, e + 0.05, h - 0.25, h - 0.05, iw - 0.14, iw - 0.02, STEEL);
-        box(e - 0.05, e + 0.05, h - 0.07, h + 0.12, iw - 0.26, iw - 0.1, STEEL);
-        box(e - 0.05, e + 0.05, h + 0.1, H2 + 0.05, iw - 0.42, iw - 0.22, STEEL);
+        box(e - 0.05, e + 0.05, h - 0.12, h + 0.02, iw - 0.26, iw - 0.1, STEEL);
+        box(e - 0.05, e + 0.05, h, H2 + 0.05, iw - 0.42, iw - 0.22, STEEL);
         box(e - 0.05, e + 0.05, H2 - 0.03, H2 + 0.05, iw - 0.4 - deep, iw - 0.4, STEEL);  // the horizontal track
         box(e - 0.03, e + 0.03, H2 + 0.05, H2 + 0.3, iw - 0.4 - deep + 0.1, iw - 0.4 - deep + 0.2, STEEL);   // its hanger to the slab
       }
