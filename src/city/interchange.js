@@ -712,7 +712,11 @@
         CBZ.highwayGantry({ x: x, z: gz, px: x, pz: pz, tx: hx, tz: hz, y0: G.sRec.deckY,
           span: outer, panelSpan: SS.trav - SS.medHalf + 4, panels: panels });
       };
-      const thru = { routes: [thrNum], dir: card(-G.tDir), arrow: 0 };
+      // straight on is the through route only where it goes on past the T
+      // (at the Crosstown junction the Coast Freeway ends and the way on
+      // north is the two-lane Coast Road: no route shield on that panel)
+      const thrEndOn = -G.tDir < 0 ? G.thrRec.z - G.thrRec.len / 2 : G.thrRec.z + G.thrRec.len / 2;
+      const thru = { routes: Math.abs(thrEndOn - G.Z0) > 30 ? [thrNum] : [], dir: card(-G.tDir), arrow: 0 };
       const exitP = { routes: [thrNum], dir: card(G.tDir), arrow: arrowA, exit: exitNo };
       const stemLen = Math.abs(G.stemRec.len) - 40;
       place(Math.min(P.T0 + 300, stemLen), G.sRec.half + 1.2, exitRight ? [thru, exitP] : [exitP, thru]);
