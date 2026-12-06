@@ -105,7 +105,11 @@
     store:       { walls: [-1, 1], wallStart: 3.4, lanes: 3, cooler: 5, coffee: false },
     gas:         { walls: [-1, 1], wallStart: 3.4, lanes: 3, cooler: 6, coffee: true, warmer: true },
     transit:     { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 4, coffee: true, warmer: true },
-    food:        { walls: [-1, 1], wallStart: 10.6, lanes: 1, centreStart: 10.6, cooler: 4, coffee: false, warmer: true },
+    // a diner is a dining room, not a grocery: no gondolas, no wall bays; one
+    // drinks cooler at the back of a side wall by the counter (fromBack keeps
+    // the bays nearest the counter) and the warmer on the counter. The room
+    // itself (booths, tables, the kitchen line) is city/fitout_trades.js.
+    food:        { walls: [1], wallStart: 6.0, lanes: 0, cooler: 4, coffee: false, warmer: true, maxBays: 3, fromBack: true },
     hardware:    { walls: [-1, 1], wallStart: 4.4, lanes: 3, cooler: 0, coffee: false },
     electronics: { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 0, coffee: false },
     security:    { walls: [-1, 1], wallStart: 3.4, lanes: 2, cooler: 0, coffee: false },
@@ -372,9 +376,18 @@
         i = j + 1;
       }
     }
+    // fromBack: only the run nearest the counter on each side
+    if (prof.fromBack) {
+      for (let i = out.length - 1; i >= 0; i--) {
+        if (out.some(function (q) { return q !== out[i] && q.s === out[i].s && q.d1 > out[i].d1; })) out.splice(i, 1);
+      }
+    }
     // a small trade keeps only a few bays
     if (prof.maxBays) {
-      for (const r of out) if (r.bays > prof.maxBays) { r.d1 = r.d0 + prof.maxBays * BAY; r.bays = prof.maxBays; }
+      for (const r of out) if (r.bays > prof.maxBays) {
+        if (prof.fromBack) r.d0 = r.d1 - prof.maxBays * BAY; else r.d1 = r.d0 + prof.maxBays * BAY;
+        r.bays = prof.maxBays;
+      }
     }
     return out;
   }
