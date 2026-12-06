@@ -259,6 +259,9 @@
     // against the sky.
     const snagGeo = (function () {
       const trunk = trunkOf(0.07, 0.20, 3, 2.4);
+      // (the factory bakes a bark colour; this file's white material draws
+      // none, and the bare limbs merged with it below carry none)
+      if (trunk.attributes.color) trunk.deleteAttribute("color");
       const parts = [trunk];
       // THE DEAD SPRUCE'S SILHOUETTE: a whorl ladder of bare, broken
       // branches — near level, longest low down, snapped short higher up —

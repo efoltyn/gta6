@@ -399,7 +399,7 @@
     if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * vRep);
     bole.translate(0, y0 + H / 2, 0);
     const n = (CFG.TREES_ROOTS === false) ? 0 : (o.roots == null ? 4 : o.roots);
-    if (n <= 0) { stats.trunks++; note(stats.sites, o.site); return bole; }
+    if (n <= 0) { barkRamp(bole, y0, H); stats.trunks++; note(stats.sites, o.site); return bole; }
 
     // rise/dip default to a FRACTION OF H — see the non-uniform-scale note in
     // the block header. A caller drawing a uniformly scaled mesh passes metres.
@@ -449,10 +449,34 @@
       stats.spurs++;
     }
     const g = mergeParts(parts);
+    barkRamp(g, y0, H);
     if (g.computeBoundingSphere) g.computeBoundingSphere();
     stats.trunks++; stats.rooted++; note(stats.sites, o.site);
     return g;
   };
+
+  /* THE BARK HAS A COLOUR. Every trunk this factory makes is drawn by the
+     vegetation kit's bark material (vertexColors on) in the estates, the
+     islands, the streets and the parks, and WebGL feeds a missing `color`
+     attribute as (0,0,0): those trunks drew pitch black, bark map and all.
+     Four callers had each patched it for themselves (barkShade, rampColor,
+     a fill(1)); the factory now bakes the ramp once for all of them: the
+     root flare a little darker (it sits in the soil and the shade), full
+     bark tone from 40% of the height up. A material without vertexColors
+     ignores it. */
+  function barkRamp(g, y0, H) {
+    const T = window.THREE;
+    const pos = g && g.attributes && g.attributes.position;
+    if (!T || !pos || g.attributes.color) return g;
+    const n = pos.count, c = new Float32Array(n * 3), span = Math.max(0.01, H * 0.4);
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(1, Math.max(0, (pos.getY(i) - y0) / span));
+      const v = 0.68 + 0.32 * t;
+      c[i * 3] = v; c[i * 3 + 1] = v; c[i * 3 + 2] = v;
+    }
+    g.setAttribute("color", new T.BufferAttribute(c, 3));
+    return g;
+  }
 
   // A site that still hand-rolls a blob canopy declares it here, so the
   // ratchet counts what is LEFT rather than what was migrated. An audit that

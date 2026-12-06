@@ -2101,7 +2101,18 @@
       "  float fp = max(eyeD * uPixAng / max(abs(V.y), 0.04), 0.002);",
       "  vec3 rflow = uWater2.w > 0.5 ? cbzFlowAt(vSeaWorld.xz) : vec3(0.0);",
       "  float calm = vSeaMisc.x;",
-      kind === "external" ? "  float depth = 30.0;" : "  float depth = cbzFieldDepth(field) * (1.0 - max(vSeaMisc.z, rflow.z));",
+      /* A LAKE OR A RIVER HAS A BODY. The depth used to be multiplied by
+         (1 - max(lake, river channel)): ZERO in the middle of every lake and
+         every river reach near the camera. Zero depth draws water as clear
+         as glass, so the carved bed showed through: the Mercy River was a
+         grey concrete capsule with a blue rim (the capsule is the shape of
+         the four channel segments nearest the eye) and the Redhollow lake a
+         white disc in a blue ring. A river now keeps the depth the shore
+         field gives it, the same water from bank to bank; a lake, whose
+         field knows no depth, has a body of its own (2.4 m and a little
+         silt): dark water out to the shallows at its shore. */
+      kind === "external" ? "  float depth = 30.0; float fresh = 0.0;"
+        : "  float fresh = vSeaMisc.z; float depth = mix(cbzFieldDepth(field), 2.4, fresh);",
       "  vec2 wst;",
       "  vec4 ws = cbzWaveSurf(sp, uSeaTime, uSeaMul.xy, depth, calm, fp, wst);",
       "  vec2 slope = ws.xy;",
@@ -2117,7 +2128,7 @@
       "  vec4 wk = cbzWake(vSeaWorld.xz);",
       "  slope += wk.xy; foamC = max(foamC, wk.z);",
       "  if (rflow.z > 0.01) { vec3 fr = cbzFlowRipple(vSeaWorld.xz, rflow.xy, rflow.z, fp, uSeaTime); slope += fr.xy; foamC = max(foamC, fr.z * 0.5); }",
-      "  float turb = 0.0;",
+      "  float turb = 0.12 * fresh;",
       "  float crest = max(hN, 0.0);",
       "  float allow = uClarity.x * (1.0 - smoothstep(uClarity.z, uClarity.w, eyeD));",
       // the wave-made foam is kept apart so a surface's own inputs can gate it

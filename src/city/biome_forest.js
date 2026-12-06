@@ -55,6 +55,8 @@
   const CW_MINZ = MAXZ, CW_MAXZ = (-700 + _MILOFF.dz) - 250;
   const LAKE_X = CX - 150, LAKE_Z = CZ + 90, LAKE_R = 95;
 
+  function smooth01(v) { v = v < 0 ? 0 : (v > 1 ? 1 : v); return v * v * (3 - 2 * v); }
+
   // ---- a tiny local seeded RNG (owner rule #5) --------------------------
   // mulberry32 — deterministic so the same forest grows every run.
   function makeRng(seed) {
@@ -114,59 +116,97 @@
     //  GROUND — mossy forest floor (one big plane, slightly above the
     //  sea/ground so it reads as its own terrain).
     // ================================================================
-    // baked hash-colour variation (moss / fern / leaf-litter / duff patches)
-    // so kilometres of floor stop reading as one flat slab. Deterministic per
-    // seed (position hash only — the biome's rng stream is untouched).
-    // 80 x 68 over the authored 796 x 676 m floor is a ~10 m colour cell; the
-    // cell is the constant, so the segment counts follow the footprint rather
-    // than letting the moss/fern patches stretch as the forest grows.
+    // THE FLOOR IS DARK WHERE THE TREES ARE. Its colour used to be moss and
+    // duff in 34 m and 11 m hash cells right out to a ruled band near the
+    // rectangle: from the air a dark square tile with a pixel pattern, the
+    // wood's outline nowhere in it. The positions (the lake basin) are laid
+    // here; paintFloor() below colours it once the trees stand: duff and moss
+    // under the stands, the valley's own grass in the glades, the meadows
+    // and everything outside the wood's outline, on smooth fields.
     const floorGeo = new THREE.PlaneGeometry(HX * 2 + 16, HZ * 2 + 16,
       Math.max(80, Math.round((HX * 2 + 16) / 9.95)),
       Math.max(68, Math.round((HZ * 2 + 16) / 9.94)));
     floorGeo.rotateX(-Math.PI / 2);
     {
       const fpos = floorGeo.attributes.position;
-      const fcol = new Float32Array(fpos.count * 3);
-      const cMoss = new THREE.Color(0x35451f), cDuffC = new THREE.Color(0x2c3a18);
-      const cLeaf = new THREE.Color(0x4a5526), cFern = new THREE.Color(0x3b5a28);
-      const cLakeBed = new THREE.Color(0x343b32), cLakeMud = new THREE.Color(0x665d40);
-      const cLakeShore = new THREE.Color(0x7a6a44);
-      const cForestEdge = new THREE.Color(0x4b6338);
-      const fc = new THREE.Color(), edgeColor = new THREE.Color();
       for (let i = 0; i < fpos.count; i++) {
         const wx = fpos.getX(i) + CX, wz = fpos.getZ(i) + CZ;
-        const h1 = CBZ.hash01 ? CBZ.hash01(Math.floor(wx / 34), Math.floor(wz / 34), 8821) : 0.5;
-        const h2 = CBZ.hash01 ? CBZ.hash01(Math.floor(wx / 11), Math.floor(wz / 11), 8822) : 0.5;
-        fc.copy(h1 < 0.5 ? cMoss : (h1 < 0.78 ? cFern : cLeaf));
-        if (h2 > 0.88) fc.copy(cDuffC);
         const lakeD = Math.hypot(wx - LAKE_X, wz - LAKE_Z);
         if (lakeD <= LAKE_R) {
           // A real basin exposes the ONE world-ocean mesh below. Keep every
           // underwater vertex beneath the lowest 0.355m swell so green ground
           // can never flash through a trough.
           const t = Math.max(0, Math.min(1, lakeD / LAKE_R));
-          const sm = t * t * (3 - 2 * t);
-          fpos.setY(i, -1.72 + sm * 0.62);
-          fc.copy(cLakeBed).lerp(cLakeMud, sm * 0.72);
+          fpos.setY(i, -1.72 + t * t * (3 - 2 * t) * 0.62);
         } else if (lakeD < LAKE_R + 14) {
           // The dry bank is part of this same heightfield, not another circle
           // laid on top. It rises from the submerged edge to the forest floor.
           let t = (lakeD - LAKE_R) / 14; t = t * t * (3 - 2 * t);
           fpos.setY(i, -1.10 + t * 1.10);
-          fc.copy(cLakeShore).lerp(cMoss, t);
         }
-        const edgeDist = Math.min(wx - (MINX - 8), (MAXX + 8) - wx, wz - (MINZ - 8), (MAXZ + 8) - wz);
-        // the duff starts where the wood does: behind the same wandering
-        // meadow line the trees are cut back to (raggedEdge), not a ruled band
-        const rn = vh(wx, wz, 230, 0x4fa1), rimLine = 25 + 165 * rn * rn;
-        edgeColor.copy(cForestEdge).lerp(fc, Math.max(0, Math.min(1, (edgeDist - 8 - rimLine * 0.7) / 70)));
-        fc.copy(edgeColor);
-        const shade = 0.9 + h2 * 0.14;
-        fcol[i * 3] = fc.r * shade; fcol[i * 3 + 1] = fc.g * shade; fcol[i * 3 + 2] = fc.b * shade;
       }
-      floorGeo.setAttribute("color", new THREE.BufferAttribute(fcol, 3));
+      floorGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(fpos.count * 3).fill(0.3), 3));
       floorGeo.attributes.position.needsUpdate = true;
       floorGeo.computeVertexNormals();
+    }
+    function paintFloor(stands) {
+      const fpos = floorGeo.attributes.position, fcol = floorGeo.attributes.color.array;
+      // stem density on a 16 m grid, blurred twice: ~1 inside a stand, 0 in the open
+      const G = 16, gx0 = MINX - 24, gz0 = MINZ - 24;
+      const nx = Math.ceil((HX * 2 + 48) / G) + 1, nz = Math.ceil((HZ * 2 + 48) / G) + 1;
+      let D = new Float32Array(nx * nz), T = new Float32Array(nx * nz);
+      for (const L of stands) for (let k = 0; k < L.length; k++) {
+        const i = Math.round((L[k].x - gx0) / G), j = Math.round((L[k].z - gz0) / G);
+        if (i >= 0 && j >= 0 && i < nx && j < nz) D[j * nx + i] += 1;
+      }
+      for (let pass = 0; pass < 2; pass++) {
+        for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+          let s = 0, n = 0;
+          for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+            const a = i + di, b = j + dj;
+            if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
+            s += D[b * nx + a]; n++;
+          }
+          T[j * nx + i] = s / n;
+        }
+        const sw = D; D = T; T = sw;
+      }
+      const dens = function (x, z) {
+        const fx = Math.max(0, Math.min(nx - 1.001, (x - gx0) / G)), fz = Math.max(0, Math.min(nz - 1.001, (z - gz0) / G));
+        const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
+        const a = D[j * nx + i], b = D[j * nx + i + 1], c = D[(j + 1) * nx + i], d = D[(j + 1) * nx + i + 1];
+        return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz;
+      };
+      const cMoss = new THREE.Color(0x35451f), cDuffC = new THREE.Color(0x2c3a18);
+      const cLeaf = new THREE.Color(0x4a5526), cFern = new THREE.Color(0x3b5a28);
+      const cLakeBed = new THREE.Color(0x343b32), cLakeMud = new THREE.Color(0x665d40);
+      const cLakeShore = new THREE.Color(0x7a6a44);
+      const cOpen = new THREE.Color(0x4b6338), cMeadow = new THREE.Color(0x56683a);
+      const fc = new THREE.Color(), open = new THREE.Color();
+      for (let i = 0; i < fpos.count; i++) {
+        const wx = fpos.getX(i) + CX, wz = fpos.getZ(i) + CZ;
+        // the woodland floor, on smooth fields (no cells)
+        const m1 = vh(wx, wz, 60, 8821), m2 = vh(wx, wz, 17, 8822);
+        fc.copy(cMoss).lerp(cFern, smooth01((m1 - 0.40) / 0.25)).lerp(cLeaf, smooth01((m1 - 0.70) / 0.2) * 0.7);
+        fc.lerp(cDuffC, smooth01((m2 - 0.62) / 0.25) * 0.8);
+        // the open ground: the country's own grass, a little meadow drift
+        open.copy(cOpen).lerp(cMeadow, smooth01((vh(wx, wz, 140, 8823) - 0.45) / 0.35) * 0.6);
+        fc.lerp(open, 1 - smooth01((dens(wx, wz) - 0.18) / 0.75));
+        const lakeD = Math.hypot(wx - LAKE_X, wz - LAKE_Z);
+        if (lakeD <= LAKE_R) {
+          const t = Math.max(0, Math.min(1, lakeD / LAKE_R));
+          fc.copy(cLakeBed).lerp(cLakeMud, t * t * (3 - 2 * t) * 0.72);
+        } else if (lakeD < LAKE_R + 14) {
+          let t = (lakeD - LAKE_R) / 14; t = t * t * (3 - 2 * t);
+          fc.copy(cLakeShore).lerp(fc, t);
+        }
+        // the last metres of the rectangle are the valley's grass whatever stands there
+        const edgeDist = Math.min(wx - (MINX - 8), (MAXX + 8) - wx, wz - (MINZ - 8), (MAXZ + 8) - wz);
+        fc.lerp(cOpen, 1 - smooth01(edgeDist / 30));
+        const shade = 0.93 + m2 * 0.1;
+        fcol[i * 3] = fc.r * shade; fcol[i * 3 + 1] = fc.g * shade; fcol[i * 3 + 2] = fc.b * shade;
+      }
+      floorGeo.attributes.color.needsUpdate = true;
     }
     // the shared ground skin (world/textures_surface.js): duff, moss and the
     // lake bank get soil / grass / stone detail per pixel instead of paint
@@ -492,20 +532,28 @@
       return !(FLOOK && FLOOK.grove) || FLOOK.grove("redhollow", x, z, RH_KEEP, { cell: 70, salt: 0x4f90 });
     }
     // THE WOOD HAS NO RULER EDGE (owner, of the flyover: "a square of trees on
-    // a square floor"). The margin is cut back by a meadow line that wanders
-    // 25-190 m in from the rect (a 230 m lobe field + a scatter ramp across
-    // it), so the forest ends in bays and tongues; outside the rect the
+    // a square floor"). The first cut wandered 25-190 m in from the rect, and
+    // from the air the wood still had four straight sides and four corners.
+    // Now the wood has an OUTLINE of its own: the rectangle with its corners
+    // rounded off (a radius of 60% of the short side), pulled in a further
+    // 40-370 m by a 420 m sweep and 130 m bays and tongues. Past the line the
+    // stand breaks into groups over 60 m and ends. Outside the rect the
     // backcountry's own stands (forest cover weight) carry it on irregularly.
-    // A POSITION hash applied after every rng draw, like the glades: the
+    // A POSITION test applied after every rng draw, like the glades: the
     // stream (cabins, tents, deer) is untouched.
+    function woodInside(x, z) {
+      const qx = HX - Math.abs(x - CX), qz = HZ - Math.abs(z - CZ);
+      const R = 0.6 * Math.min(HX, HZ);
+      const sdf = (qx < R && qz < R) ? R - Math.hypot(R - qx, R - qz) : Math.min(qx, qz);
+      const n = vh(x, z, 420, 0x4fa1) * 0.7 + vh(x, z, 130, 0x4fa3) * 0.3;
+      return sdf - (40 + 330 * n * n);
+    }
     function raggedEdge(x, z) {
-      const d = Math.min(x - MINX, MAXX - x, z - MINZ, MAXZ - z);
-      if (d > 200) return false;
-      const n = vh(x, z, 230, 0x4fa1);
-      const line = 25 + 165 * n * n;
-      if (d >= line) return false;
-      const t = d / line;                       // 0 at the rect .. 1 at the line
-      return (CBZ.hash01 ? CBZ.hash01(x, z, 0x4fa2) : 1) > t * t;
+      const d = woodInside(x, z);
+      if (d >= 60) return false;
+      if (d <= 0) return true;
+      const g = vh(x, z, 34, 0x4fa2);                 // groups, not a sprinkle
+      return g > 0.25 + 0.75 * (d / 60);
     }
     // The old sqrt(FSC) pitch quietly made every tree 20% farther apart when
     // the biome grew, causing a 31% local-density regression. Scene-scale trees
@@ -599,6 +647,7 @@
       }
     }
 
+    paintFloor([trees, roundTrees]);
     const N = trees.length;
     // ---- THE SECOND SILHOUETTE ---------------------------------------
     // A share of the mature storey wears the kit's conifer spire instead of
@@ -776,14 +825,18 @@
     const RN = roundTrees.length;
     // (the scenery storey used a bare cylinder: a pole standing in the duff
     // with no flare and no roots. Same grammar as every other trunk now.)
-    const roundTrunkGeo = GRAM && CBZ.treeTrunkGeo
+    // (it was gated on GRAM, which is OFF whenever the scenery kit is on: the
+    // sentence above was not true and the storey stood on bare cylinders)
+    const roundTrunkGeo = CBZ.treeTrunkGeo
       ? CBZ.treeTrunkGeo({ rTop: SCENERY ? 0.24 : 0.20, rBase: SCENERY ? 0.38 : 0.30, h: 1, seg: 5, roots: 3, spread: 2.4, flare: 1.4, site: "forest" })
       : (function () {
         const g = new THREE.CylinderGeometry(SCENERY ? 0.24 : 0.20, SCENERY ? 0.38 : 0.30, 1, 5);
         g.translate(0, 0.5, 0);
         return g;
       })();
-    const roundTrunkMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    // the subcanopy bole wears the same painted bark as the mature wood (it
+    // was a plain white Lambert: smooth pale poles standing in the wood)
+    const roundTrunkMat = SCENERY ? KIT.material("mature-wood") : new THREE.MeshLambertMaterial({ color: 0xffffff });
     roundTrunkMat._shared = true;
     const roundTrunkInst = new THREE.InstancedMesh(roundTrunkGeo, roundTrunkMat, RN);
     // The subcanopy storey is the one you actually brush past, so it gets the
