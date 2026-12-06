@@ -9302,12 +9302,25 @@
       }
     }
 
+    /* A PLANNED PARCEL IS WHAT THE PLAN SAYS (city/downtown_plan.js: lot.plan).
+       Everything above this line decides which building lands on which lot by
+       ranking, reserving and rolling; downtown's parcels now carry their own
+       answer (`use`: a trade, a civic building, the Apex tower, a listed home,
+       a block of flats, a hideout, the park, the motel), the street their
+       door is on (lot.face) and, for the buildings the first sweep fitted
+       interiors to, their storeys. The rolls above still run and still draw
+       (the stream after this loop is used by the props); a planned parcel
+       just does not read them. A lot without a plan (the fallback grid) is
+       dealt as before. */
+    const shopOfKind = function (k) { for (const sh of SHOPS) if (sh.kind === k) return sh; return null; };
+    const tierOfId = function (id) { for (const h of HOME_TIERS) if (h.id === id) return h; return null; };
     for (const lot of city.lots) {
-      const isLux = lot === lux;
-      const isCivic = lot === civicLot;              // the reserved City Hall anchor
-      const civicShop = civicAssign.get(lot) || null; // a reserved GOV building anchor
-      const forcedTier = reserved.get(lot) || null;   // a reserved listed-level lot
-      const essentialSlot = essentialSlots.has(lot);  // cannot be consumed by park/hideout rolls
+      const P = lot.plan || null, use = P ? String(P.use || "") : "";
+      const isLux = P ? use === "lux" : lot === lux;
+      const isCivic = P ? use === "cityhall" : lot === civicLot;   // the City Hall anchor
+      const civicShop = P ? ((CBZ.civicShop && CBZ.civicShop(use)) || null) : (civicAssign.get(lot) || null); // a GOV building anchor
+      const forcedTier = P ? (use.indexOf("home:") === 0 ? tierOfId(use.slice(5)) : null) : (reserved.get(lot) || null);   // a listed-level lot
+      const essentialSlot = P ? false : essentialSlots.has(lot);  // cannot be consumed by park/hideout rolls
       const r = rng();
       // CH-PLAN: the SAME r draw, but compared against a per-lot threshold that
       // falls/rises with distance from the centre (parkProbFor/abandonedProbFor)
@@ -9319,7 +9332,7 @@
       // "dumb unowned corner": no collider/door requirement. We still give it a
       // benign lot.building stub so the city has NO unowned lots — owned by the
       // city. Downstream that touches lot.building.door already null-guards it.
-      if (!isLux && !isCivic && !civicShop && !forcedTier && !essentialSlot && r < parkP) {
+      if (P ? use === "park" : (!isLux && !isCivic && !civicShop && !forcedTier && !essentialSlot && r < parkP)) {
         lot.kind = "park"; makePark(root, lot, rng);
         // A park needs NO collider/door. But a few downstream lot.building.door
         // consumers (careers' courier drop, lotDoor) read .door unguarded once a
@@ -9348,7 +9361,12 @@
       let setback = isLux ? 1 : (isCivic || civicShop) ? Math.max(streetSetback(lot), 3.2) : streetSetback(lot);
       let w = lot.w - 2 * setback, d = lot.d - 2 * setback;
       const toCx = city.center.x - lot.cx, toCz = city.center.z - lot.cz;
-      const side = Math.abs(toCx) > Math.abs(toCz) ? (toCx > 0 ? 3 : 2) : (toCz > 0 ? 1 : 0);
+      // THE DOOR IS ON THE STREET THE PARCEL FRONTS (the plan's `face`). It
+      // used to be on whichever face was turned toward the middle of the map,
+      // which on half the blocks was a side street while a blank wall ran
+      // along the main road.
+      const side = lot.face && lot.face.side != null ? lot.face.side
+        : Math.abs(toCx) > Math.abs(toCz) ? (toCx > 0 ? 3 : 2) : (toCz > 0 ? 1 : 0);
       let door = doorInfo(lot.cx, lot.cz, w, d, side);
       let doorPt = { x: door.x + door.nx * 1.6, z: door.z + door.nz * 1.6, nx: door.nx, nz: door.nz };
       // a lot that wears something deeper than its street's own grammar (the
@@ -9371,7 +9389,7 @@
       // threshold shifts with the lot's geometry.
       const lv = city.landValue ? city.landValue(lot.cx || 0, lot.cz || 0) : 0.5;
       const abandonedMul = Math.max(0.5, Math.min(1.5, 1 + (0.5 - lv) * 0.8));
-      if (!isLux && !isCivic && !civicShop && !forcedTier && !essentialSlot && r < parkP + Math.min(0.6, abandonedP * abandonedMul)) {
+      if (P ? use === "hideout" : (!isLux && !isCivic && !civicShop && !forcedTier && !essentialSlot && r < parkP + Math.min(0.6, abandonedP * abandonedMul))) {
         // Keep the gang turf/stash gameplay, but remove the old boarded derelict
         // visual shell. Those near-windowless boxes were clipping into the read of
         // shops like Cluckin' Diner / The Trap House and made good glass blocks feel
@@ -9380,7 +9398,7 @@
         // A crew's building is a building OF ITS STREET — the same grammar,
         // walls and setback as its neighbours (a hideout that looks different
         // is a hideout the cops can spot). Capped at 4 storeys.
-        const storeys = Math.max(1, Math.min(4, districtStoreys(lot)));
+        const storeys = Math.max(1, Math.min(4, (P && P.storeys) || districtStoreys(lot)));
         rng(); rng();   // the old palette + facade-variant draws (RNG order preserved)
         const color = streetWall(lot);
         const hideOpts = { facade: "office", district: districtKind(lot), dress: streetDress(lot, storeys, false) || false };
@@ -9415,6 +9433,10 @@
         // like the City Hall anchor above — these trades never enter shopQueue,
         // so the shuffle draws the same number of values as it always did.
         shop = civicShop;
+      } else if (P) {
+        // the plan's trade (a parcel that is flats, a listed home or the
+        // tower finds no trade of that name and falls through to those)
+        shop = shopOfKind(use);
       } else if (!isLux && !isCivic && !forcedTier) {
         if (essentialSlot && shopIdx < nEssential) { shop = dealBestFor(lot, shopIdx, nEssential); shopIdx++; }
         else if (!essentialSlot && shopIdx >= nEssential && shopIdx < shopQueue.length && rng() < 0.4 * extraShopMulFor(lot)) { shop = dealBestFor(lot, shopIdx, shopQueue.length); shopIdx++; }
@@ -9432,11 +9454,14 @@
         const dk = districtKind(lot);
         if (dk === "core" || dk === "commercial") rng();   // the old height roll (RNG order preserved)
         const driveIn = !!(shop.gas || shop.carlot || shop.chop || shop.showroom);
-        const baseShopSt = (driveIn && dk !== "core" && dk !== "commercial") ? shop.storeys
+        let baseShopSt = (driveIn && dk !== "core" && dk !== "commercial") ? shop.storeys
           : Math.max(shop.storeys, SS.shopSt);
         const civicKind = !!(CBZ.CIVIC_FACADE_KINDS && CBZ.CIVIC_FACADE_KINDS.has(shop.kind));
         const mixSt = (!driveIn && !civicKind && (dk === "core" || dk === "commercial")) ? (SS.mixSt || 0) : 0;
-        const shopStoreys = Math.max(baseShopSt, mixSt);
+        let shopStoreys = Math.max(baseShopSt, mixSt);
+        // the plan's height (what the trade's rooms were fitted to): the
+        // trade keeps its own storeys below it, flats fill the rest
+        if (P && P.storeys > 0) { shopStoreys = Math.max(shop.storeys, P.storeys); baseShopSt = Math.min(baseShopSt, shopStoreys); }
         // FACADE POLICY BY TRADE. Still NO deliberately sealed facades — the
         // owner's blank-block complaint stands. What changes: the civic trades
         // (and the bank / security firm, which have always been civic in
@@ -9783,7 +9808,7 @@
         // the rest are generic, occupied apartments (off the market).
         // Heights ride the district field (core 4-8 … projects low-rise);
         // floor of 2 so every HOME keeps an upstairs to furnish.
-        const storeys = Math.max(2, districtStoreys(lot));
+        const storeys = Math.max(2, (P && P.storeys) || districtStoreys(lot));
         rng();   // the old palette draw (RNG order preserved)
         const color = streetWall(lot);
         const dk = districtKind(lot);
@@ -9968,7 +9993,7 @@
         // HARNESS TRAP: this branch was run in node only (the claim's own logic), never
         // booted with ?stream=0: the streamed city, which is every normal boot, takes the
         // parcel after the loop instead.
-        if (!listed && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
+        if (!listed && (!P || use === "motel") && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side,
           { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
@@ -10012,7 +10037,14 @@
     // THE MOTEL (city/motel.js) takes one plain apartment parcel whose block
     // is still a record (see homeCell): the rim of the grid if it can. No
     // rng draw: every other parcel is what it was.
-    if (CBZ.cityMotelClaim) { try { CBZ.cityMotelClaim(city, homeLots); } catch (e) { console.error("[motel]", e); } }
+    // (on the planned downtown: the parcel the plan gave it, on the beachfront row)
+    if (CBZ.cityMotelClaim) {
+      try {
+        const planned = homeLots.filter(function (l) { return l.plan && l.plan.use === "motel"; });
+        if (planned.length) { if (CBZ.cityMotelClaim(city, planned)) { const k = homeLots.indexOf(planned[0]); if (k >= 0 && planned[0].kind === "motel") homeLots.splice(k, 1); } }
+        else CBZ.cityMotelClaim(city, homeLots);
+      } catch (e) { console.error("[motel]", e); }
+    }
 
     // the streamed apartment cells (see homeCell): one job each, IN STEPS
     // (core/citystream.js): one block a step, so a 200 ms cell is spread over

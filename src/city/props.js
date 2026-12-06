@@ -3445,7 +3445,9 @@
       let KIT = null;
       try { KIT = kerbKit(); } catch (e) { console.warn("[kerb kit]", e); return; }
       const VC = HW.hardwareMaterial(false);
-      const X = G.X, Z = G.Z, N = G.N, h = G.h, S = G.S;
+      const X = G.X, Z = G.Z, NXk = G.NX != null ? G.NX : G.N, NZk = G.NZ != null ? G.NZ : G.N, R = G.R;
+      // each street has its own half width (the avenue 10 m, the back lane 3.5)
+      const hxk = G.hx || X.map(function () { return G.h; }), hzk = G.hz || Z.map(function () { return G.h; });
       const YW = st.profile ? st.profile.yWalk : 0.18;
       function hsh(x, z, salt) { return CBZ.hash01 ? CBZ.hash01(x, z, salt) : 0.5; }
       function dkind(x, z) { const d = city.districtAt ? city.districtAt(x, z) : null; return (d && d.kind) || "residential"; }
@@ -3669,20 +3671,23 @@
         shopDoors.push({ lot: lot, x: d.x, z: d.z, ex: -d.nx, ez: -d.nz, kind: b.shop.kind });
       }
       const faces = [];
-      for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const s of [-1, 1]) {
-        if (s < 0 ? i === 0 : i === N) continue;
-        faces.push({ vertical: true, line: i, c: X[i], a: Z[j] + S + 0.9, b: Z[j + 1] - S - 0.9, s: s, ave: !!(G.isAve && G.isAve(i)) });
+      // (a face starts past the crossing street's edge and the corner's return)
+      for (let i = 0; i <= NXk; i++) for (let j = 0; j < NZk; j++) for (const s of [-1, 1]) {
+        if (s < 0 ? i === 0 : i === NXk) continue;
+        faces.push({ vertical: true, line: i, c: X[i], h: hxk[i], a: Z[j] + hzk[j] + R + 0.9, b: Z[j + 1] - hzk[j + 1] - R - 0.9, s: s,
+          ave: !!(G.isAve && G.isAve(i)), wide: hxk[i] >= 7.5 });
       }
-      for (let j = 0; j <= N; j++) for (let i = 0; i < N; i++) for (const s of [-1, 1]) {
-        if (s < 0 ? j === 0 : j === N) continue;
-        faces.push({ vertical: false, line: j, c: Z[j], a: X[i] + S + 0.9, b: X[i + 1] - S - 0.9, s: s, ave: false });
+      for (let j = 0; j <= NZk; j++) for (let i = 0; i < NXk; i++) for (const s of [-1, 1]) {
+        if (s < 0 ? j === 0 : j === NZk) continue;
+        faces.push({ vertical: false, line: j, c: Z[j], h: hzk[j], a: X[i] + hxk[i] + R + 0.9, b: X[i + 1] - hxk[i + 1] - R - 0.9, s: s,
+          ave: false, wide: hzk[j] >= 7.5 });
       }
       for (const F of faces) {
         const L = F.b - F.a;
         if (L < 6) continue;
         // world point at distance u along the face, `off` metres from the kerb face
         const P = function (u, off) {
-          const lat = F.c + F.s * (h + off), al = F.a + u;
+          const lat = F.c + F.s * (F.h + off), al = F.a + u;
           return F.vertical ? { x: lat, z: al } : { x: al, z: lat };
         };
         const bx = F.vertical ? F.s : 0, bz = F.vertical ? 0 : F.s;      // toward the buildings
@@ -3770,7 +3775,10 @@
         const dStreet = FLs && FLs.density ? FLs.density("street") : 1;
         const treeP = (dk === "residential" ? 0.62 : busy ? 0.38 : dk === "projects" ? 0.25 : 0.0) * dStreet;
         const lineKey = (F.vertical ? 1 : 2) * 7919 + F.line * 131;
-        if (GRAM && dStreet > 0 && hsh(lineKey, lineKey * 0.37, 0x6a) < treeP) {
+        // THE TWO MAIN STREETS ARE ALWAYS PLANTED (the avenue and Main Street:
+        // the widest two in town, city/downtown_plan.js). The rest keep the coin.
+        const mainSt = !!(city.plan && F.wide);
+        if (GRAM && dStreet > 0 && (mainSt || hsh(lineKey, lineKey * 0.37, 0x6a) < treeP)) {
           const pitch = 11 / Math.min(1.6, Math.max(0.5, dStreet));
           const n = Math.max(1, Math.floor(L / pitch));
           for (let k = 0; k < n; k++) {
@@ -3785,6 +3793,14 @@
             if (spotOK(p.x, p.z, 0.22, 1.8)) meter(p.x, p.z, bx, bz);
           }
         }
+      }
+
+      // ---- THE SQUARES' AND GARDENS' TREES (city/downtown_blocks.js says
+      // where: city.planTrees). The same tree in the same iron grate, on the
+      // square's paving instead of the footway.
+      if (GRAM && city.planTrees) for (const t of city.planTrees) {
+        const reg = st.regionAt(t.x, t.z);
+        if ((reg === 1 || reg === 2) && !insideBuilding(t.x, t.z) && !nearDoor(t.x, t.z, 2.4) && clearAt(t.x, t.z, 0.75)) tree(t.x, t.z);
       }
 
       // ---- SHOP FRONTS: a bin by the kerb, and the dressing the trade puts

@@ -2075,8 +2075,10 @@
   }
   function takeLot(city, lot, height) {
     const toCx = city.center.x - lot.cx, toCz = city.center.z - lot.cz;
-    const nx = Math.abs(toCx) > Math.abs(toCz) ? (toCx > 0 ? 1 : -1) : 0;
-    const nz = nx ? 0 : (toCz > 0 ? 1 : -1);
+    // the street the parcel fronts when the plan says (city/downtown_plan.js), else the face toward the centre
+    const F = lot.face && (lot.face.nx || lot.face.nz) ? lot.face : null;
+    const nx = F ? F.nx : Math.abs(toCx) > Math.abs(toCz) ? (toCx > 0 ? 1 : -1) : 0;
+    const nz = F ? F.nz : nx ? 0 : (toCz > 0 ? 1 : -1);
     const gy = city.street && city.street.yLot != null ? city.street.yLot : 0.125;
     unbuild();
     const M = build({ root: city.root, lot: lot, x: lot.cx, z: lot.cz, gy: gy, nx: nx, nz: nz,
@@ -2100,7 +2102,9 @@
       const N = (CBZ.CITY && CBZ.CITY.blocks) || 6;
       const D = city.districts && city.districts[lot.district], k = D ? D.kind : "";
       if (!lot.grid || k === "projects" || k === "industrial" || k === "core" || Math.min(lot.w || 0, lot.d || 0) < 29) return false;
-      if (!(lot.i === 0 || lot.i === N - 1 || lot.j === 0 || lot.j === N - 1)) return false;
+      // (a planned parcel was chosen for it; otherwise only the rim of the grid)
+      const planned = !!(lot.plan && lot.plan.use === "motel");
+      if (!planned && !(lot.i === 0 || lot.i === N - 1 || lot.j === 0 || lot.j === N - 1)) return false;
       takeLot(city, lot, height);
       return true;
     }

@@ -119,7 +119,8 @@
     // highways / arterials (the new mini-city + island network) have no city-grid
     // intersection, so this can be null while you drive a causeway — you're never
     // "inside" one out there (avoids a null deref + a phantom red-light ticket).
-    const inside = it != null && Math.abs(P.pos.x - it.x) < A.ROAD / 2 + 1.5 && Math.abs(P.pos.z - it.z) < A.ROAD / 2 + 1.5;
+    // (the junction's own box: its two streets' half widths, world.js it.hx / it.hz)
+    const inside = it != null && Math.abs(P.pos.x - it.x) < (it.hx || A.ROAD / 2) + 1.5 && Math.abs(P.pos.z - it.z) < (it.hz || A.ROAD / 2) + 1.5;
     // count it once, on entry, while moving with a red against your heading
     if (inside && !prevInside && Math.hypot(v.vx || 0, v.vz || 0) > 6) {
       const vertical = Math.abs(v.vz || 0) > Math.abs(v.vx || 0);

@@ -2462,7 +2462,8 @@
         const g = z.owner && !isPlayer && CBZ.cityGangById ? CBZ.cityGangById(z.owner) : null;
         const col = isPlayer ? 0xffd451 : (g ? g.color : 0x46505e);
         const hx = hex6(col), mx = p.x(z.cx), mz = p.z(z.cz);
-        const w = zw * p.sc * 0.97, d = zd * p.sc * 0.97;
+        // (a planned district is drawn as the ground its lots cover: turf.js z.box)
+        const w = (z.box ? z.box.maxX - z.box.minX : zw * 0.97) * p.sc, d = (z.box ? z.box.maxZ - z.box.minZ : zd * 0.97) * p.sc;
         ctx.fillStyle = hx; ctx.globalAlpha = z.owner ? (0.1 + 0.3 * (z.strength || 0.4)) : 0.05;
         ctx.fillRect(mx - w / 2, mz - d / 2, w, d);
         ctx.globalAlpha = z.owner ? 0.72 : 0.22; ctx.strokeStyle = hx; ctx.lineWidth = isPlayer ? 2.6 : 1.6;
@@ -2564,8 +2565,26 @@
     let popMax = 0.001;
     for (const d of list) popMax = Math.max(popMax, d.pop || 0);
     const zw = (A.maxX - A.minX) / 3, zd = (A.maxZ - A.minZ) / 3;
+    /* THE PLANNED DOWNTOWN: a district is where its parcels are (city/
+       downtown_plan.js), so its wash and its name go over the ground they
+       cover. (It was a third of the slab each way, in grid order: the name
+       "Ironworks" lettered over whatever happened to stand in the south
+       middle.) */
+    let boxes = null;
+    if (A.plan && A.lots) {
+      boxes = {};
+      for (const l of A.lots) {
+        if (!l || !l.plan || typeof l.district !== "number") continue;
+        const b = boxes[l.district] || (boxes[l.district] = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
+        const hw = (l.w || 30) / 2 + 2, hd = (l.d || l.w || 30) / 2 + 2;
+        b.minX = Math.min(b.minX, l.cx - hw); b.maxX = Math.max(b.maxX, l.cx + hw);
+        b.minZ = Math.min(b.minZ, l.cz - hd); b.maxZ = Math.max(b.maxZ, l.cz + hd);
+      }
+    }
     for (let i = 0; i < list.length; i++) {
       const d = list[i], q = d.q != null ? d.q : i;   // q = dj*3 + di (world.js carve)
+      const b = boxes && boxes[q];
+      if (boxes) { if (b) fn(d, p.x((b.minX + b.maxX) / 2), p.z((b.minZ + b.maxZ) / 2), (b.maxX - b.minX) * p.sc, (b.maxZ - b.minZ) * p.sc, (d.pop || 0) / popMax); continue; }
       fn(d, p.x(A.minX + ((q % 3) + 0.5) * zw), p.z(A.minZ + (((q / 3) | 0) + 0.5) * zd), zw * p.sc, zd * p.sc, (d.pop || 0) / popMax);
     }
   }

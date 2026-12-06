@@ -123,9 +123,12 @@
     if (cached) return cached;
     const ctr = center || centreOf(lot);
     const toCx = ctr.x - lot.cx, toCz = ctr.z - lot.cz;
-    // the face turned toward the centre — buildings.js:doorInfo's `side`
+    // the street front the plan gave the parcel (city/downtown_plan.js: the
+    // face its door is on), else the face turned toward the centre —
+    // buildings.js:doorInfo's `side`
     let nx = 0, nz = 0;
-    if (Math.abs(toCx) > Math.abs(toCz)) nx = toCx > 0 ? 1 : -1;
+    if (lot.face && (lot.face.nx || lot.face.nz)) { nx = lot.face.nx; nz = lot.face.nz; }
+    else if (Math.abs(toCx) > Math.abs(toCz)) nx = toCx > 0 ? 1 : -1;
     else nz = toCz > 0 ? 1 : -1;
     // The lot pad is inset 2 m inside its block, so the kerb line is
     // (lot.w/2 + 2) out along the normal — the same arithmetic world.js's
@@ -198,7 +201,9 @@
      you if the grid itself has stopped being served.
 
      Returns the distance from the lot centre to the kerb line, or 0.  */
+  let _kerbRoad = null;                      // the road the last kerbAlong() found
   function kerbAlong(lot, nx, nz, roads, maxReach) {
+    _kerbRoad = null;
     if (!roads || !roads.length) return 0;
     let best = 0;
     for (let i = 0; i < roads.length; i++) {
@@ -216,7 +221,7 @@
       }
       if (d <= 1 || d > maxReach) continue;                 // behind us, or too far to serve
       if (lateral > 2) continue;                            // the segment does not reach this parcel
-      if (!best || d < best) best = d;
+      if (!best || d < best) { best = d; _kerbRoad = r; }
     }
     return best;
   }
@@ -324,16 +329,29 @@
          the fallback cannot pull a driveway off the face world.js already cut
          its kerb for. */
       let kAlong = kerbAlong(lot, nx, nz, roads, 34);
+      let kRoad = _kerbRoad;
       if (!kAlong) {
         let bestD = 0, bnx = 0, bnz = 0;
         for (const c of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           if (c[0] === nx && c[1] === nz) continue;
           const d = kerbAlong(lot, c[0], c[1], roads, 34);
-          if (d && (!bestD || d < bestD)) { bestD = d; bnx = c[0]; bnz = c[1]; }
+          if (d && (!bestD || d < bestD)) { bestD = d; bnx = c[0]; bnz = c[1]; kRoad = _kerbRoad; }
         }
         if (!bestD) { _roadless++; continue; }
         kAlong = bestD; nx = bnx; nz = bnz;
         doorAlong = null;                    // the door is on a different face now
+      }
+      /* A PLANNED PARCEL WITH NO FORECOURT HAS NO CROSSING (city/
+         downtown_plan.js `drive`). A shop, a bank or City Hall on a downtown
+         street does not have a driveway up to its front door; its kerb is
+         whole and a car left for it stands at that kerb, in the street's
+         parking lane where the street has one (else on the footway edge, as
+         every stand used to). */
+      const kerbside = !!(lot.plan && !lot.plan.drive);
+      let laneStand = false;
+      if (kerbside && kRoad && CBZ.roadLanes) {
+        const L = CBZ.roadLanes(kRoad);
+        laneStand = (kRoad.w || 18) / 2 - (L.medianHalf + L.lanesPerDir * L.laneW) >= 1.9;
       }
 
       const kerbX = lot.cx + nx * (kAlong - 0.2), kerbZ = lot.cz + nz * (kAlong - 0.2);
@@ -367,6 +385,9 @@
         heading: Math.atan2(nz, -nx),                       // see the header
         half: dHalf, atX: otx, atZ: otz,
       };
+      if (laneStand) {                                      // in the parking lane, 1.15 m off the kerb face
+        a.standX = lot.cx + nx * (kAlong + 1.15); a.standZ = lot.cz + nz * (kAlong + 1.15);
+      }
 
       // ---- THE APRON. A paved run from the building's frontage out toward
       // the street, at the door's own centreline.
@@ -388,7 +409,7 @@
       // as a parking bay glued onto the lawn. Off-grid parcels keep theirs.
       // (a rural lane has no paving at all: a hut's yard is swept dirt)
       const groundOwns = kitted && (!!ST.rural || (!!CBZ.cityGround && (lot.grid || !!ST.ground)));
-      if (!groundOwns && (!kitted || along >= 0.4)) {
+      if (!kerbside && !groundOwns && (!kitted || along >= 0.4)) {
         const off = kitted ? 0 : -0.3;
         const ay = kitted ? ST.yLot + 0.02 : 0.12;
         const mx = lot.cx + nx * (frontage + along / 2 + off) + otx;
@@ -437,6 +458,8 @@
       if (b) {
         b.approach = { x: a.x, z: a.z, nx: a.nx, nz: a.nz, half: a.half, atX: a.atX, atZ: a.atZ,
                        standX: a.standX, standZ: a.standZ, heading: a.heading };
+        // (no crossing: city/cityground.js paints no driveway for it)
+        if (kerbside) b.approach.kerbside = true;
       }
     }
 

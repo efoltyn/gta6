@@ -178,11 +178,46 @@
     if (CBZ.zoningFor && A) { try { const Z = CBZ.zoningFor(A); if (Z) return Z; } catch (e) {} }
     return CBZ.zoning || null;
   }
+  // what one parcel adds to the mix of the footway in front of it
+  function lotMix(A, lot) {
+    const D = A.districts && typeof lot.district === "number" ? A.districts[lot.district] : null;
+    const kind = D && USE[D.kind] ? D.kind : (D && D.kind === "docks" ? "industrial" : "commercial");
+    const m = Object.assign({}, USE[kind]);
+    const b = lot.building, sk = b && b.shop && b.shop.kind;
+    if (sk === "bar" || sk === "casino" || sk === "arena") m.n += 0.6;
+    else if (sk === "food") m.s += 0.35;
+    else if (sk) m.s += 0.25;
+    return { m: m, kind: kind };
+  }
   function arenaRings(A) {
     const out = [];
-    const lots = (A.lots || []).slice();
-    if (A.annex && A.annex.lots) for (const l of A.annex.lots) lots.push(l);
     const Z = zoningOf(A);
+    /* THE PLANNED DOWNTOWN: ONE RING ROUND EACH BLOCK (city/downtown_plan.js).
+       A block holds several parcels now, and a ring round every parcel ran
+       the crowd through the 2 m passages between neighbours and cut the
+       crossings (a neighbour's ring stood in every crossing's way). The ring
+       is the footway's centreline round the whole block, 1 m inside the kerb
+       line; its mix is the mean of its parcels'. */
+    const planned = !!(A.plan && A.blocks && A.blocks.length);
+    if (planned) for (const b of A.blocks) {
+      if (!b.lots || !b.lots.length) continue;
+      const m = { o: 0, s: 0, h: 0, n: 0, l: 0, base: 0 };
+      const kinds = {};
+      let lead = b.lots[0], kind = "commercial", kn = 0;
+      for (const lot of b.lots) {
+        const q = lotMix(A, lot);
+        for (const k in m) m[k] += (q.m[k] || 0) / b.lots.length;
+        kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+        if (kinds[q.kind] > kn) { kn = kinds[q.kind]; kind = q.kind; }
+        if (lot.building && lot.building.shop && !(lead.building && lead.building.shop)) lead = lot;
+      }
+      const mx = (b.minX + b.maxX) / 2, mz = (b.minZ + b.maxZ) / 2;
+      out.push({ x0: b.minX + 1.0, x1: b.maxX - 1.0, z0: b.minZ + 1.0, z1: b.maxZ - 1.0, hw: 0.85, mix: m, base: m.base,
+        I: Z && Z.intensityAt ? clamp(Z.intensityAt(mx, mz), 0, 1) : 1, lot: lead, office: false, kind: kind });
+    }
+    const lots = planned ? [] : (A.lots || []).slice();
+    if (planned) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
+    if (A.annex && A.annex.lots) for (const l of A.annex.lots) lots.push(l);
     for (const lot of lots) {
       if (!lot || !(lot.w > 4) || !isFinite(lot.cx) || !isFinite(lot.cz)) continue;
       // the footway is the 2 m between the lot pad and the kerb (world.js):

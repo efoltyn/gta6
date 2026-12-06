@@ -1555,8 +1555,14 @@
        2.74 x 5.49 stalls, 7.32 m aisle) north and south of the military
        causeway's mouth, so beach traffic has somewhere to leave a car.
        ===================================================================== */
+    /* ON THE PLANNED DOWNTOWN THE BEACH CAR PARK IS A LOT, NOT THE QUAY
+       (city/downtown_plan.js: at the end of the avenue, off the Back Lane,
+       where the beach is). This one ran 176 m down the WEST quay, round the
+       corner from a beach that is on the north shore, and was the west side
+       of a ring of parking round the whole slab. It is only laid for a city
+       without a plan. */
     const beachBays = [];
-    (function parking() {
+    if (!city.plan) (function parking() {
       const STALL_W = 2.74, STALL_D = 5.49, AISLE = 7.32;
       const MODULE = STALL_D * 2 + AISLE;
       const x1 = minX - 4.5, x0 = x1 - MODULE;

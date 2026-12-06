@@ -3980,6 +3980,8 @@
   "src/systems/intimidate.js",
   "src/modes/gungame.js",
   "src/systems/gungamehud.js",
+  "src/city/downtown_plan.js",
+  "src/city/downtown_blocks.js",
   "src/city/world.js",
   "src/city/interior_programs.js",
   "src/city/office_kit.js",

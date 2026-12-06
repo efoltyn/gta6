@@ -3161,35 +3161,52 @@
      clear of the junction box, the crosswalk and stop bar (ROAD/2 + 6.5) and
      of the lot's own driveway. Capped at KERB_CAP cars: parked fixtures are
      matrix-held and frustum-culled, so the price is draw calls, not sim. */
-  const KERB_CAP = 64;
+  const KERB_CAP = 48;   // (was 64: the car parks behind the blocks hold the rest, city/downtown_blocks.js)
   function spawnKerbParking(A) {
     if (!CBZ.cityAddParkedCar || !A.roads || !A.xLines || !A.zLines) return;
     if (CBZ.CONFIG && CBZ.CONFIG.KERB_PARKING === false) return;
     for (const c of CBZ.cityCars) if (c._kerbParked && c._arenaRoot === A.root) return;   // already dressed
-    const ROAD = A.ROAD, BAY = 6.4, SIDE = ROAD / 2 - 1.0;
-    const mid = (A.xLines.length - 1) / 2;
+    const BAY = 6.4;
     const bays = [];
+    // the driveway crossings of a block (the same list the street kit cut the
+    // kerb for: world.js -> streetkit drives), so no bay stands across one
+    const G = A.street && A.street.solve, NZb = G && G.NZ != null ? G.NZ : (A.zLines.length - 1);
     for (const r of A.roads) {
-      if (r.district) continue;                                   // core grid only
+      if (r.district || !r.grid) continue;                        // core grid only
       const lines = r.vertical ? A.zLines : A.xLines;
+      const widths = r.vertical ? A.zWidths : A.xWidths;
       const li = r.vertical ? A.xLines.indexOf(r.x) : A.zLines.indexOf(r.z);
-      const core = Math.abs(li - mid) <= 1;
+      if (li < 0) continue;
+      /* EACH STREET PARKS BY ITS OWN SECTION. A car stands 1 m inside the
+         kerb face, and only on a street with a parking lane beside its travel
+         lanes (the avenue, the 12 m streets, the quays): Main Street's two
+         lanes each way run kerb to kerb and the back lane is 7 m, so nobody
+         parks on either. (Every street used to be the one 18 m section.) */
+      const half = (r.w != null ? r.w : A.ROAD) / 2, SIDE = half - 1.0;
+      const LN = CBZ.roadLanes ? CBZ.roadLanes(r) : null;
+      const room = LN ? half - (LN.medianHalf + LN.lanesPerDir * LN.laneW) : 1.5;
+      if (room < 1.4) continue;
+      const core = !!(r.avenue || r.cls === "street");
       for (let j = 0; j < lines.length - 1; j++) {
-        const a0 = lines[j] + ROAD / 2 + 6.5, a1 = lines[j + 1] - ROAD / 2 - 6.5;
+        const h0 = (widths ? widths[j] : A.ROAD) / 2, h1 = (widths ? widths[j + 1] : A.ROAD) / 2;
+        const a0 = lines[j] + h0 + 6.5, a1 = lines[j + 1] - h1 - 6.5;
         if (a1 - a0 < BAY) continue;
         const nb = Math.floor((a1 - a0) / BAY);
         const start = a0 + ((a1 - a0) - nb * BAY) / 2 + BAY / 2;
         for (let side = -1; side <= 1; side += 2) {
-          // the lot this face belongs to → its driveway (approach.js) stays open
-          const i = r.vertical ? (side > 0 ? li : li - 1) : j;
-          const jj = r.vertical ? j : (side > 0 ? li : li - 1);
-          const lot = A.lotAt ? A.lotAt(i, jj) : null;
-          const ap = lot && CBZ.cityLotApproach ? CBZ.cityLotApproach(lot, A.center) : null;
+          // the block this face belongs to: a kerb to park at, and its crossings stay open
+          const bi = r.vertical ? (side > 0 ? li : li - 1) : j;
+          const bj = r.vertical ? j : (side > 0 ? li : li - 1);
+          if (bi < 0 || bj < 0 || bi >= A.xLines.length - 1 || bj >= A.zLines.length - 1) continue;   // the quay's water side: no kerb
+          const face = r.vertical ? (side > 0 ? "x-" : "x+") : (side > 0 ? "z-" : "z+");
+          const dvs = G && G.drives ? G.drives[bi * NZb + bj] : null;
           for (let b = 0; b < nb; b++) {
             const along = start + b * BAY;
             const x = r.vertical ? r.x + side * SIDE : along;
             const z = r.vertical ? along : r.z + side * SIDE;
-            if (ap && Math.abs((r.vertical ? ap.z : ap.x) - along) < ap.half + 4) continue;
+            let cut = false;
+            if (dvs) for (const dv of dvs) if (dv.face === face && Math.abs(dv.at - along) < dv.half + 4) { cut = true; break; }
+            if (cut) continue;
             const h = carHash(x, z, 91);
             if (h > (core ? 0.4 : 0.18)) continue;
             // parked WITH the flow of its side of the street: the traffic
@@ -8735,7 +8752,7 @@
       // per box (the old per-frame coin-flip re-rolled every frame a car sat in
       // the intersection — most cars turned at almost every corner, so traffic
       // read as aimless wandering instead of people going somewhere).
-      const insideInt = it != null && Math.abs(c.pos.x - it.x) < A.ROAD / 2 + 0.5 && Math.abs(c.pos.z - it.z) < A.ROAD / 2 + 0.5;
+      const insideInt = it != null && Math.abs(c.pos.x - it.x) < (it.hx || A.ROAD / 2) + 0.5 && Math.abs(c.pos.z - it.z) < (it.hz || A.ROAD / 2) + 0.5;
       if (insideInt && red && c.ranRedCD <= 0 && c.v > 4) {
         c.ranRedCD = 3; ranRed(c);
       }
@@ -8980,7 +8997,9 @@
     const newLane = laneOffset(road, newDir, idx);
     // clear of the box: past the half width of the road being LEFT (a
     // derived junction knows it; the downtown grid is one width everywhere)
-    const lead = (J ? (wantVertical ? J.hb : J.ha) : A.ROAD / 2) + 1.2;
+    // (the grid's streets have their own widths now: the junction record
+    // carries its box, world.js it.hx / it.hz)
+    const lead = (J ? (wantVertical ? J.hb : J.ha) : (wantVertical ? (it.hz || A.ROAD / 2) : (it.hx || A.ROAD / 2))) + 1.2;
 
     // P0: where we are now, snapped onto the current lane's lateral line
     const P0 = c.vertical ? { x: c.road.x + c.lane, z: c.pos.z }

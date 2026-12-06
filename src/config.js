@@ -414,9 +414,16 @@
     // The switch is kept, not deleted — flip this back to "airport" whenever
     // the airport itself needs iterating on.
     playerSpawn: "story",
-    blocks: 6,             // 6×6 grid of city blocks (room for shops + homes + turf)
-    block: 34,             // block size (building lot)
-    road: 18,              // four 3.6m lanes + 1.8m curb/clear zone per side
+    // THE DOWNTOWN SLAB'S ENVELOPE: blocks x (block + road) = 312 m between
+    // the outer street centrelines of the old even grid, + a road = 330 m kerb
+    // to kerb. The streets and parcels inside it are city/downtown_plan.js's
+    // (an avenue, a main street, side streets, a lane; 16 blocks of several
+    // parcels); these three numbers still size the slab, the seawall and every
+    // rect that mirrors them (polity.js, fullmap.js), and are the even grid a
+    // build without the plan falls back to.
+    blocks: 6,
+    block: 34,             // a one-parcel block: a 30 m parcel and its two 2 m footways
+    road: 18,              // the nominal street: four 3.6m lanes + 1.8m curb/clear zone per side
     // Full per-rig peds are ~16 draw calls EACH — the single biggest GPU cost in
     // the city. The street population (city/streetlife.js: the real human,
     // GPU-instanced through entities/crowdgpu.js, ~5 draw calls for hundreds)

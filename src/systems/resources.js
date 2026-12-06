@@ -269,8 +269,14 @@
     const C = CBZ.CITY, cx = C.center.x, cz = C.center.z;
     const N = C.blocks, BLK = C.block, ROAD = C.road;
     const step = BLK + ROAD, half = (N * step) / 2;
-    const xLines = [], zLines = [];
-    for (let k = 0; k <= N; k++) { xLines.push(cx - half + k * step); zLines.push(cz - half + k * step); }
+    // the streets the city actually laid (city/world.js: uneven, each its own
+    // width), else the even grid config describes
+    const xLines = [], zLines = [], xHalf = [], zHalf = [];
+    const AR = CBZ.city && CBZ.city.arena;
+    if (AR && AR.xLines && AR.zLines && AR.xLines.length && AR.zLines.length) {
+      for (let k = 0; k < AR.xLines.length; k++) { xLines.push(AR.xLines[k]); xHalf.push(((AR.xWidths && AR.xWidths[k]) || ROAD) / 2); }
+      for (let k = 0; k < AR.zLines.length; k++) { zLines.push(AR.zLines[k]); zHalf.push(((AR.zWidths && AR.zWidths[k]) || ROAD) / 2); }
+    } else for (let k = 0; k <= N; k++) { xLines.push(cx - half + k * step); zLines.push(cz - half + k * step); xHalf.push(ROAD / 2); zHalf.push(ROAD / 2); }
     const spanLo = -half + 4, spanHi = half - 4;   // local coordinate along a line, relative to its own axis centre
     const kinds = ["tree", "rock", "scrap"];
     const need = { tree: QUOTA.tree, rock: QUOTA.rock, scrap: QUOTA.scrap };
@@ -290,8 +296,8 @@
     // lines, walk along x. Candidates sit just past the road's shoulder
     // (ROAD/2 + a few metres — the sidewalk/park fringe), never ON the road.
     const axes = [
-      { lines: xLines, vertical: true },
-      { lines: zLines, vertical: false },
+      { lines: xLines, half: xHalf, vertical: true },
+      { lines: zLines, half: zHalf, vertical: false },
     ];
     outer:
     for (let ai = 0; ai < axes.length; ai++) {
@@ -308,7 +314,7 @@
           const localAlong = along - (axis.vertical ? cz : cx);
           if (Math.abs(localAlong - spanLo) < CORNER_BUFFER || Math.abs(localAlong - spanHi) < CORNER_BUFFER) continue;
           const side = rng() < 0.5 ? -1 : 1;
-          const off = (ROAD / 2) + 2.5 + rng() * 4;
+          const off = axis.half[li] + 2.5 + rng() * 4;
           let x, z;
           if (axis.vertical) { x = L + off * side; z = along; } else { x = along; z = L + off * side; }
           if (tooClose(placed, x, z, MIN_SPACING)) continue;
