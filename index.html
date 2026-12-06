@@ -1247,6 +1247,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a"></script>
 <script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b"></script>
+<!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
+<script src="src/city/office_kit.js?v=l3d1205"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1323,6 +1325,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=collapse1014b"></script>
 <script src="src/city/elevators.js?v=liftride1122"></script>
+<!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
+<script src="src/city/tower_lobby.js?v=l3d1205"></script>
 <script src="src/city/exec_office.js?v=winfall1203"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929"></script>

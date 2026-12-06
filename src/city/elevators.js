@@ -310,7 +310,20 @@
   const DOOR_HW = 0.78;        // door opening half-width (collider span)
   function buildElevator(lot) {
     _col = [];
-    try { buildElevatorBody(lot); } finally {
+    try {
+      buildElevatorBody(lot);
+      // the flagship's car deck: the lift gets a residents' lobby round its
+      // ground landing (city/tower_lobby.js), merged with the lift's boxes
+      const lb = lot.building, el0 = elevators[elevators.length - 1];
+      if (lb && lb.hangar && el0 && el0.b === lb && el0.stops && el0.stops[0] && CBZ.cityTowerLobby) {
+        try {
+          CBZ.cityTowerLobby(lot, el0.stops[0], {
+            box: function (x, y, z, w, hh, d, hex, o) { return box(lb.group, x, y, z, w, hh, d, hex, o || null); },
+            solid: solid,
+          });
+        } catch (e) { console.error("[tower lobby]", e); }
+      }
+    } finally {
       const list = _col; _col = null;
       const b = lot.building, el = elevators[elevators.length - 1];
       if (b && b.group && el && el.b === b) {

@@ -1562,15 +1562,64 @@
     const s = Math.sqrt(cap / (cols * rows));
     return [Math.max(1, Math.floor(cols * s)), Math.max(1, Math.floor(rows * s))];
   }
-  function progDeskFarm(r, h) {
-    shell(h, r);
+  // THE MANAGER'S OFFICE. A big plate stamped wall to wall with one desk
+  // module (a 25 m floor is 56 identical desks) is nobody's office: whoever
+  // runs the floor sits in a glazed room in the far corner, away from the
+  // door and the stairs. On a plate big enough the farm keeps that corner
+  // clear and builds the room there: two glass walls to the shell's two
+  // walls, a door, his desk facing the door, two chairs for visitors, a
+  // credenza and a plant. Returns the room rect (host-local) or null.
+  function managerOffice(r, h, o) {
+    const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
+    const KIT = CBZ.officeKit;
+    if (!SH || !KIT || !(r.x1 - r.x0 >= 17 && r.z1 - r.z0 >= 15)) return null;
+    const MW = 6.4, MD = 5.0;
+    const din = (o && o.door && o.door.nx != null) ? o.door : (h.b.localDoor || { x: 0, z: r.z0, nx: 0, nz: 1 });
+    // the corners, farthest from the door first
+    const cs = [[SH.x0, SH.z0], [SH.x1, SH.z0], [SH.x0, SH.z1], [SH.x1, SH.z1]].sort(function (a, b) {
+      return Math.hypot(b[0] - din.x, b[1] - din.z) - Math.hypot(a[0] - din.x, a[1] - din.z);
+    });
+    for (let i = 0; i < 2; i++) {
+      const cx0 = cs[i][0], cz0 = cs[i][1];
+      const sx = cx0 > 0 ? -1 : 1, sz = cz0 > 0 ? -1 : 1;           // into the plate
+      const R = { x0: Math.min(cx0, cx0 + sx * MW), x1: Math.max(cx0, cx0 + sx * MW), z0: Math.min(cz0, cz0 + sz * MD), z1: Math.max(cz0, cz0 + sz * MD) };
+      // the whole room must be clear floor (no stair core, no lift chase)
+      let ok = true;
+      for (let a = 0.15; a <= 0.86 && ok; a += 0.35) for (let e = 0.15; e <= 0.86 && ok; e += 0.35)
+        if (!h.clear(R.x0 + (R.x1 - R.x0) * a, R.z0 + (R.z1 - R.z0) * e, 0.3)) ok = false;
+      if (!ok) continue;
+      const y = r.y, H = h.fh - 0.2;
+      const fx = cx0 + sx * MW, fz = cz0 + sz * MD;                   // the two glass walls' lines
+      // the long glass wall (along x at z = fz) with the door near its inner end
+      KIT.glassPartition(h.b.lbox, "x", fz, cx0, fx, y, H, [{ c: fx - sx * 1.0, w: 0.95 }]);
+      KIT.glassPartition(h.b.lbox, "z", fx, cz0, fz, y, H, null);
+      const F = CBZ.furnish;
+      if (F && F.desk) {
+        const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+        // his desk in the middle of the room, facing the door (the glass)
+        const dx = cx0 + sx * MW * 0.5, dz = cz0 + sz * MD * 0.42;
+        try { F.desk(dx, y, dz, Math.atan2(0, sz), Object.assign({ len: 1.8, deep: 0.85 }, fo)); } catch (e) {}
+        if (F.chair) for (const s of [-1, 1]) {
+          try { F.chair(dx + s * 0.55, y, dz + sz * 1.25, Math.atan2(0, -sz), fo); } catch (e) {}
+        }
+        if (F.credenza) { try { F.credenza(dx, y, cz0 + sz * 0.3, Math.atan2(0, sz), Object.assign({ len: 1.8, h: 0.72, deep: 0.45 }, fo)); } catch (e) {} }
+        if (F.planter) { try { F.planter(cx0 + sx * 0.45, y, fz - sz * 0.5, 0, { box: h.b.lbox, ox: h.ox, oz: h.oz, kind: "tree", s: 1.0 }); } catch (e) {} }
+      }
+      return R;
+    }
+    return null;
+  }
+  function progDeskFarm(r, h, o) {
+    if (!(o && o.noShell)) shell(h, r);
     const anchors = [];
     let feedReg = 0;              // CCTV: cap live-feed monitor faces per floor (city/cctv.js)
     const y = r.y;
+    const mgr = (o && o.noShell) ? null : managerOffice(r, h, o);
+    const inMgr = function (x, z, m) { return !!mgr && x > mgr.x0 - m && x < mgr.x1 + m && z > mgr.z0 - m && z < mgr.z1 + m; };
     const spanX = (r.x1 - r.x0) - 2.0, spanZ = (r.z1 - r.z0) - 2.8;
     if (spanX < 0.5 || spanZ < 0.5) return { anchors: anchors };
     const cap = gridCap(Math.max(1, 1 + Math.floor(spanX / PITCH_X)),
-                        Math.max(1, 1 + Math.floor(spanZ / PITCH_Z)), DESK_CAP);
+                        Math.max(1, 1 + Math.floor(spanZ / PITCH_Z)), (o && o.cap) || DESK_CAP);
     const cols = cap[0], rows = cap[1];
     const gx0 = cx(r) - ((cols - 1) * PITCH_X) / 2;
     const gz0 = cz(r) - ((rows - 1) * PITCH_Z) / 2 - 0.3;   // station reaches +1.15 (chair side)
@@ -1580,6 +1629,7 @@
       // gate BOTH the chair and the desk body — the door aisle / stair strip /
       // elevator chase punch clean holes in the grid, nothing else does.
       if (!h.clear(dx, seatZ, 0.6) || !h.clear(dx, dz, 0.7)) continue;
+      if (inMgr(dx, dz, 1.3) || inMgr(dx, seatZ, 1.0)) continue;    // the manager's room and the walk to its door
       // A BENCH DESK, not a block: a 30 mm top on two panel legs with a
       // modesty panel, a slim monitor on a neck with its glass 3 mm proud (the
       // old glass hovered 2.5 cm off a 6 cm slab), and a task chair. The
@@ -1610,7 +1660,7 @@
         feedReg++;
       }
     }
-    return { anchors: anchors };
+    return { anchors: anchors, fit: mgr ? { keep: [mgr] } : null };
   }
 
   // ========================================================================
@@ -1639,11 +1689,43 @@
       room = din.nx > 0 ? { x0: xc2, x1: r.x1, z0: r.z0, z1: r.z1 } : { x0: r.x0, x1: xc2, z0: r.z0, z1: r.z1 };
       if (room.x1 - room.x0 < 3.4) return { anchors: anchors };
     }
-    const mx2 = (room.x0 + room.x1) / 2, mz2 = (room.z0 + room.z1) / 2;
-    if (!h.clear(mx2, mz2, 1.0)) return { anchors: anchors };     // core/shaft owns the centre — an empty room is still a room
+    let mx2 = (room.x0 + room.x1) / 2, mz2 = (room.z0 + room.z1) / 2;
     // ONE long table, its long axis ACROSS the approach (the exec-suite read)
     const tanSpan = alongX ? (room.z1 - room.z0) : (room.x1 - room.x0);
     const TL = Math.max(2.2, Math.min(4.6, tanSpan - 3.0));
+    // A BOARDROOM IS A ROOM. On a big plate (a hospital's or a speedway's
+    // admin floor is 23 m square) the half-plate "room" was a 12 x 23 m hall
+    // with one table standing in the middle of it and nothing else on the
+    // floor. So the table gets a glazed boardroom against the far wall, sized
+    // to the table and its chairs, with a door, and the screen on its back
+    // wall; the open floor in front of it is the waiting lounge.
+    let board = null;
+    const roomDepth = alongX ? (room.x1 - room.x0) : (room.z1 - room.z0);
+    const SHm = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
+    if (SHm && CBZ.officeKit && (roomDepth >= 7.0 || tanSpan >= 11.0)) {
+      const BD = Math.min(6.2, roomDepth + 0.4), BW = Math.min(tanSpan + 0.8, TL + 4.4);
+      const fwd = alongX ? din.nx : din.nz;                         // +1: the far wall is the high side
+      const farF = alongX ? (fwd > 0 ? SHm.x1 : SHm.x0) : (fwd > 0 ? SHm.z1 : SHm.z0);
+      const frontF = farF - fwd * BD;
+      const latC = alongX ? (room.z0 + room.z1) / 2 : (room.x0 + room.x1) / 2;
+      const latLo = alongX ? SHm.z0 : SHm.x0, latHi = alongX ? SHm.z1 : SHm.x1;
+      const b0 = Math.max(latLo, latC - BW / 2), b1 = Math.min(latHi, latC + BW / 2);
+      const dC = (farF + frontF) / 2;
+      if (alongX) { mx2 = dC; mz2 = latC; } else { mx2 = latC; mz2 = dC; }
+      if (h.clear(mx2, mz2, 1.0)) {
+        board = alongX ? { x0: Math.min(farF, frontF), x1: Math.max(farF, frontF), z0: b0, z1: b1 }
+                       : { x0: b0, x1: b1, z0: Math.min(farF, frontF), z1: Math.max(farF, frontF) };
+        const GP = CBZ.officeKit.glassPartition, wallTop = h.fh - 0.2;
+        const doorC = b1 - 0.9;
+        // the front, with its door near one end; the sides when the room is narrower than the plate
+        GP(h.b.lbox, alongX ? "z" : "x", frontF, b0, b1, y, wallTop, [{ c: doorC, w: 0.95 }]);
+        for (const L of [b0, b1]) {
+          if (Math.abs(L - latLo) < 0.3 || Math.abs(L - latHi) < 0.3) continue;   // the shell is that wall
+          GP(h.b.lbox, alongX ? "x" : "z", L, frontF, farF, y, wallTop, null);
+        }
+      } else { mx2 = (room.x0 + room.x1) / 2; mz2 = (room.z0 + room.z1) / 2; }
+    }
+    if (!h.clear(mx2, mz2, 1.0)) return { anchors: anchors };     // core/shaft owns the centre — an empty room is still a room
     const tb = function (across, hh, deep, ly, c) {
       h.b.lbox(mx2, y + ly, mz2, alongX ? deep : across, hh, alongX ? across : deep, c, { cast: false });
     };
@@ -1692,7 +1774,31 @@
       alongX ? 0.004 : 2.22, 1.2, alongX ? 2.22 : 0.004, P.glow, { emissive: P.glow, ei: 0.4, cast: false });
     ceilingStrip(h.b.lbox(mx2, y + ceilOff(h, y), mz2, alongX ? 0.34 : TL * 0.8, 0.01, alongX ? TL * 0.8 : 0.34, P.light,
       { emissive: P.light, ei: 0.3, cast: false }));
-    return { anchors: anchors };
+    // THE WAITING LOUNGE in front of the boardroom: a sofa and two armchairs
+    // round a low table, off the line to the boardroom door
+    let lounge = null;
+    if (board && CBZ.furnish && CBZ.furnish.sofa) {
+      const FK = CBZ.furnish, fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "cool" };
+      const fwd = alongX ? din.nx : din.nz;
+      const frontF = alongX ? (fwd > 0 ? board.x0 : board.x1) : (fwd > 0 ? board.z0 : board.z1);
+      const latC = alongX ? (board.z0 + board.z1) / 2 : (board.x0 + board.x1) / 2;
+      const ld = frontF - fwd * 3.4, ll = latC - Math.min(2.2, (alongX ? board.z1 - board.z0 : board.x1 - board.x0) / 4);
+      const P2 = function (dd, l) { return alongX ? { x: dd, z: l } : { x: l, z: dd }; };
+      const yawTo = function (dx, dz) { return Math.atan2(dx, dz); };
+      const ct = P2(ld, ll);
+      if (inRect(r, ct.x, ct.z, 1.6) && h.clear(ct.x, ct.z, 1.4)) {
+        lounge = { x0: ct.x - 2.2, x1: ct.x + 2.2, z0: ct.z - 2.2, z1: ct.z + 2.2 };
+        // the sofa with its back to the boardroom, looking back the way you came
+        const sp = P2(ld + fwd * 1.05, ll);
+        FK.sofa(sp.x, y, sp.z, alongX ? yawTo(-fwd, 0) : yawTo(0, -fwd), Object.assign({ len: 2.0 }, fo));
+        if (FK.coffee) FK.coffee(ct.x, y, ct.z, alongX ? yawTo(-fwd, 0) : yawTo(0, -fwd), Object.assign({ len: 1.0, deep: 0.55 }, fo));
+        for (const s2 of [-1, 1]) {
+          const ap = P2(ld - fwd * 0.2, ll + s2 * 1.45);
+          if (FK.armchair && h.clear(ap.x, ap.z, 0.5)) FK.armchair(ap.x, y, ap.z, alongX ? yawTo(0, -s2) : yawTo(-s2, 0), fo);
+        }
+      }
+    }
+    return { anchors: anchors, fit: board ? { table: { x: mx2, z: mz2, TL: TL }, board: board, lounge: lounge } : null };
   }
 
   // ========================================================================
@@ -1756,12 +1862,43 @@
     // THE DESK — one long front desk square to the door
     const pd = at(dIn, 0);
     if (inRect(r, pd.x, pd.z, 1.2) && h.clear(pd.x, pd.z, 0.9)) {
-      // a reception counter: set-back plinth, the front panel, a transaction
-      // ledge at 1.05 for visitors and the staff worktop at 0.76 behind it
-      obox(at(dIn - 0.04, 0), 0.05, 2.5, 0.1, 0.72, P.bezel);
-      obox(pd, 0.55, 2.6, 0.9, 0.8, P.desk);
-      obox(at(dIn - 0.08, 0), 1.035, 2.8, 0.05, 0.72, P.worktop);
-      obox(at(dIn + 0.55, 0), 0.745, 2.4, 0.03, 0.5, P.worktop);
+      // A RECEPTION DESK, built the way a joiner builds one (it was a grey
+      // block with a slab on it): a recessed plinth, the visitor face in
+      // timber panels with dark reveals and a steel kick line, stone end
+      // panels, the raised transaction ledge on brackets at 1.06 for
+      // visitors, and on the staff side a worktop at 0.76 with knee space,
+      // two drawer pedestals, the monitor, keyboard and phone, and a bell
+      // and the visitors' book on the ledge.
+      const RW = 2.6, WOOD = P.wood, DARK = P.bezel, STONE = P.marble;
+      const fF = dIn - 0.35;                                               // visitor face
+      obox(at(dIn - 0.12, 0), 0.05, RW - 0.1, 0.1, 0.48, DARK);             // plinth, set back
+      obox(at(dIn - 0.14, 0), 0.55, RW, 0.9, 0.42, WOOD, { cast: false, solid: true });   // the counter body
+      const np = 4, pnw = RW / np;
+      for (let i = 0; i < np; i++) obox(at(fF - 0.008, -RW / 2 + pnw * (i + 0.5)), 0.56, pnw - 0.02, 0.86, 0.016, WOOD);   // face panels
+      for (let i = 1; i < np; i++) obox(at(fF - 0.004, -RW / 2 + pnw * i), 0.56, 0.012, 0.86, 0.012, DARK);             // reveals
+      obox(at(fF - 0.012, 0), 0.115, RW, 0.03, 0.012, 0x9aa0a6);              // steel kick line
+      for (const e of [-1, 1]) obox(at(dIn + 0.12, e * (RW / 2 + 0.03)), 0.53, 0.06, 1.06, 0.98, STONE);   // stone end panels
+      obox(at(fF + 0.05, 0), 1.045, RW, 0.03, 0.42, STONE);                  // the transaction ledge → 1.06
+      for (const l of [-0.9, 0, 0.9]) obox(at(fF + 0.18, l), 1.0, 0.04, 0.06, 0.16, 0x9aa0a6);   // its brackets
+      // the staff side: worktop with knee space, two pedestals
+      obox(at(dIn + 0.37, 0), 0.745, RW - 0.1, 0.03, 0.62, P.worktop);
+      for (const l of [-0.85, 0.85]) {
+        obox(at(dIn + 0.37, l), 0.37, 0.42, 0.7, 0.56, P.desk);
+        for (let k = 0; k < 3; k++) {
+          obox(at(dIn + 0.66, l), 0.13 + k * 0.23, 0.38, 0.2, 0.012, 0x6a7380);
+          obox(at(dIn + 0.674, l), 0.2 + k * 0.23, 0.12, 0.015, 0.012, 0xb9bec4);
+        }
+      }
+      // monitor (neck, panel, glass toward the chair), keyboard, phone
+      obox(at(dIn + 0.12, -0.45), 0.81, 0.05, 0.1, 0.05, DARK);
+      obox(at(dIn + 0.13, -0.45), 1.03, 0.56, 0.34, 0.03, DARK);
+      obox(at(dIn + 0.148, -0.45), 1.04, 0.52, 0.3, 0.004, P.screen, { cast: false, emissive: P.screen, ei: 0.35 });
+      obox(at(dIn + 0.42, -0.45), 0.77, 0.44, 0.02, 0.15, 0x2a2d31);
+      obox(at(dIn + 0.4, 0.55), 0.785, 0.2, 0.05, 0.18, 0x2f3338);
+      // on the ledge: a brass bell and the visitors' book
+      obox(at(fF + 0.08, 0.7), 1.08, 0.08, 0.04, 0.08, P.gold);
+      obox(at(fF + 0.1, -0.2), 1.07, 0.36, 0.02, 0.26, 0xefe9da);
+      obox(at(fF + 0.1, -0.2), 1.083, 0.37, 0.006, 0.27, 0x6a2f2c);
       // INTERIOR_LOOT_V1: the one desk on the arrival floor, and the only
       // container in this kit that is never thinned — there is exactly one
       // reception desk per lobby and skipping it would be skipping the lobby.
@@ -2070,7 +2207,19 @@
       // dinner, mid-meal: table, four chairs, four plates, one chair pushed out
       const tD = Math.min(2.4, (homeEnd - 2.0) * 0.5), td = 2.0;
       const tp = A.at(td, half - 1.5);
-      if (A.obox(tp, 0.74, 1.15, 0.08, tD, P.wood, { pad: 0.55 })) {
+      // the dining set is the furniture kit's table with its four chairs (legs,
+      // aprons, seats that register themselves). It was a slab on a block with
+      // four two-box chairs round it.
+      const FK = CBZ.furnish || null;
+      const fo = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      const tableOk = inRect(r, tp.x, tp.z, 0.6) && h.clear(tp.x, tp.z, 0.55);
+      if (tableOk && FK && FK.table) {
+        // its long side runs with the way in, so the chairs face across it
+        FK.table(tp.x, y, tp.z, Math.atan2(A.tx, A.tz), Object.assign({ len: Math.max(1.6, tD), deep: 0.95, seats: 4 }, fo));
+        for (let i = -1; i <= 1; i += 2) for (let s = -1; s <= 1; s += 2)   // the plates, on the top (0.74)
+          A.fitbox(A.at(td + i * (tD * 0.2), half - 1.5 + s * 0.24), 0.75, 0.26, 0.02, 0.26, P.marble);
+      }
+      if (tableOk && !(FK && FK.table) && A.obox(tp, 0.74, 1.15, 0.08, tD, P.wood, { pad: 0.55 })) {
         A.obox(tp, 0.36, 0.9, 0.68, tD * 0.75, P.wood, { pad: 0.55 });
         for (let i = -1; i <= 1; i += 2) for (let s = -1; s <= 1; s += 2) {
           const cp = A.at(td + i * (tD * 0.28), half - 1.5 + s * 0.85);
@@ -2080,6 +2229,8 @@
         }
         for (let i = -1; i <= 1; i += 2) for (let s = -1; s <= 1; s += 2)   // the plates
           A.obox(A.at(td + i * (tD * 0.2), half - 1.5 + s * 0.5), 0.8, 0.34, 0.03, 0.34, P.marble, { pad: 0.3 });
+      }
+      if (tableOk) {
         // two of them still at the table, facing across it at each other
         anchorAt(A, anchors, td - tD * 0.28, half - 2.56, A.faceOut, "family", "stand");
         anchorAt(A, anchors, td + tD * 0.28, half - 0.44, A.faceIn, "family", "stand");
@@ -2088,12 +2239,22 @@
       const sd = Math.max(td + 2.4, homeEnd - 3.2);
       A.obox(A.at(sd + 0.6, -half + 1.9), 0.011, Math.min(4.0, span * 0.5), 0.016, Math.min(3.2, homeEnd * 0.34), P.rug, { pad: 0.7 });
       const sp = A.at(sd, -half + 1.9);
-      if (A.obox(sp, 0.36, 2.5, 0.44, 0.9, P.sofa, { pad: 0.6 })) {
-        A.obox(A.at(sd - 0.42, -half + 1.9), 0.72, 2.5, 0.62, 0.16, P.sofa, { pad: 0.6 });   // backrest
-        seatReg(h, sp.x, y, sp.z, A.faceOut, "sofa", 0.58);
+      const FK2 = CBZ.furnish || null;
+      const fo2 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "warm" };
+      if (FK2 && FK2.sofa && inRect(r, sp.x, sp.z, 0.6) && h.clear(sp.x, sp.z, 0.6)) {
+        // the kit's sofa (feet, three cushions, arms, its own seats) and coffee table
+        FK2.sofa(sp.x, y, sp.z, A.faceOut, Object.assign({ len: 2.4 }, fo2));
         anchorAt(A, anchors, sd + 0.05, -half + 2.75, A.faceOut, "family", "stand");
+        const ct = A.at(sd + 1.35, -half + 1.9);
+        if (FK2.coffee && h.clear(ct.x, ct.z, 0.4)) FK2.coffee(ct.x, y, ct.z, A.faceOut, Object.assign({ len: 1.2, deep: 0.6 }, fo2));
+      } else {
+        if (A.obox(sp, 0.36, 2.5, 0.44, 0.9, P.sofa, { pad: 0.6 })) {
+          A.obox(A.at(sd - 0.42, -half + 1.9), 0.72, 2.5, 0.62, 0.16, P.sofa, { pad: 0.6 });   // backrest
+          seatReg(h, sp.x, y, sp.z, A.faceOut, "sofa", 0.58);
+          anchorAt(A, anchors, sd + 0.05, -half + 2.75, A.faceOut, "family", "stand");
+        }
+        A.obox(A.at(sd + 1.5, -half + 1.9), 0.24, 1.3, 0.1, 0.6, P.wood, { pad: 0.5 });        // low table
       }
-      A.obox(A.at(sd + 1.5, -half + 1.9), 0.24, 1.3, 0.1, 0.6, P.wood, { pad: 0.5 });        // low table
       // the wall screen on the divider, facing the sofa
       if (twoRoom) {
         A.obox(A.at(dv - 0.14, -half + 1.9), 1.55, 2.0, 1.05, 0.07, P.bezel, { pad: 0.4 });
@@ -2101,13 +2262,62 @@
           1.55, 1.75, 0.85, 0.03, P.glow, { emissive: P.glow, ei: 0.5, pad: 0.4 });
       }
       // the kitchen run down one wall + a warm pendant over the table
-      for (let i = 0; i < 3; i++) {
-        A.obox(A.at(1.4 + i * 1.05, -half + 0.35), 0.46, 1.0, 0.9, 0.62, P.desk, { pad: 0.45 });
-        A.obox(A.at(1.4 + i * 1.05, -half + 0.35), 0.94, 1.02, 0.06, 0.66, P.marble, { pad: 0.45 });
+      // THE KITCHEN RUN, joinery not furniture, against the side wall: a
+      // fridge at the end, then base units on a kick with door fronts and
+      // pulls, a stone top with the sink and its tap, the hob, and wall
+      // cupboards over it. (It was three grey blocks with a slab on each,
+      // standing a metre off the wall.)
+      {
+        // kb: a box by its depth/lateral CENTRE, its BOTTOM ly, its size along
+        // the run (sd), its height, and its size off the wall (sl)
+        const kb = function (d, l, ly, sdd, hh, sl, c, o) {
+          const p = A.at(d, l);
+          h.b.lbox(p.x, y + ly + hh / 2, p.z, A.along ? sdd : sl, hh, A.along ? sl : sdd, c, o || { cast: false });
+        };
+        const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
+        // the side wall's lateral (the shell face, not the furnishing rect)
+        let wallL = -span / 2 - 0.4;
+        if (SH) {
+          const o = A.at(0, 0);
+          wallL = -Math.abs(A.tx ? (A.tx > 0 ? o.x - SH.x0 : SH.x1 - o.x) : (A.tz > 0 ? o.z - SH.z0 : SH.z1 - o.z));
+        }
+        const K0 = 1.05, K1 = 4.25;                   // its depth span
+        const kl = wallL + 0.32;                       // the run's centreline, 0.64 deep off the wall
+        const probe = A.at((K0 + K1) / 2, Math.max(kl + 0.3, -span / 2 + 0.2));
+        if (inRect(r, probe.x, probe.z, 0.05) && h.clear(probe.x, probe.z, 0.35)) {
+          const cab = 0xd8d4cb, front = 0xe6e2d8, kick = 0x2a2d31, top = P.marble, pull = 0x9aa0a6;
+          const fz = kl + 0.32;                       // the run's front face
+          // fridge: body, two doors with a split and their handles
+          kb(K0 + 0.36, kl, 0, 0.68, 1.86, 0.62, 0xdadcdc, { cast: false, solid: true });
+          kb(K0 + 0.36, fz + 0.006, 1.02, 0.66, 0.82, 0.012, 0xe6e8e8);
+          kb(K0 + 0.36, fz + 0.006, 0.04, 0.66, 0.96, 0.012, 0xe6e8e8);
+          kb(K0 + 0.64, fz + 0.03, 1.06, 0.03, 0.3, 0.03, pull);
+          kb(K0 + 0.64, fz + 0.03, 0.62, 0.03, 0.32, 0.03, pull);
+          // base units
+          const b0 = K0 + 0.74, bl = K1 - b0, bc = (b0 + K1) / 2;
+          kb(bc, kl - 0.03, 0, bl - 0.04, 0.1, 0.54, kick);
+          kb(bc, kl, 0.1, bl, 0.76, 0.6, cab, { cast: false, solid: true });
+          const nU = Math.max(2, Math.round(bl / 0.6)), uw = bl / nU;
+          for (let i = 0; i < nU; i++) {
+            const uc = b0 + uw * (i + 0.5);
+            kb(uc, fz - 0.014, 0.13, uw - 0.012, 0.7, 0.012, front);                     // door front
+            kb(uc + uw * 0.32, fz, 0.7, 0.016, 0.03, 0.016, pull);                       // its pull
+          }
+          kb(bc, kl + 0.01, 0.86, bl + 0.02, 0.04, 0.64, top);                          // worktop → 0.90
+          const sk = b0 + 0.55;                                                          // the sink
+          kb(sk, kl + 0.02, 0.898, 0.5, 0.004, 0.4, 0x9ea6ac);
+          kb(sk, kl - 0.22, 0.9, 0.04, 0.24, 0.04, 0xc8ccd2);
+          kb(sk, kl - 0.13, 1.12, 0.04, 0.03, 0.18, 0xc8ccd2);
+          const hb = K1 - 0.5;                                                           // the hob
+          kb(hb, kl, 0.9, 0.58, 0.012, 0.52, 0x14171c);
+          for (let a = -1; a <= 1; a += 2) for (let e = -1; e <= 1; e += 2)
+            kb(hb + a * 0.15, kl + e * 0.12, 0.912, 0.18, 0.004, 0.18, 0x3a3d42);
+          // wall cupboards over the worktop, clear of the fridge
+          kb(bc, wallL + 0.17, 1.5, bl, 0.7, 0.34, cab);
+          for (let i = 0; i < nU; i++) kb(b0 + uw * (i + 0.5), wallL + 0.346, 1.52, uw - 0.012, 0.66, 0.012, front);
+        }
       }
       A.obox(A.at(td, half - 1.5), h.fh - 0.75, 0.7, 0.14, 0.7, P.lamp, { emissive: P.lamp, ei: 0.55, pad: 0.5 });
-      // a kid's toy left on the rug — the detail that says people live here
-      A.obox(A.at(sd + 1.9, -half + 3.0), 0.14, 0.3, 0.28, 0.3, 0x3f9a4f, { pad: 0.3 });
     }
 
     /* ---------------- THE OFFICE (far half) ------------------------------ */
@@ -2115,32 +2325,43 @@
     const deskD = dep - 2.4;
     const dp = A.at(deskD, 0);
     let bossPlaced = false;
-    if (deskD > o0 + 0.4 && A.obox(dp, 0.4, 2.9, 0.78, 1.15, P.wood, { pad: 0.7 })) {
+    // THE FURNITURE IS THE KIT'S AND THE KIT'S OWN PIECES (city/furniture.js
+    // bossDesk: pedestals with drawer fronts, the writing pad, the monitor and
+    // the high-back throne on its column; city/office_kit.js: the aquarium,
+    // the safe, the framed pictures). It was a slab on a block, a two-box
+    // chair, three boxes of "aquarium", a grey cube of "safe" and three gold
+    // planks hung half a metre off the wall.
+    const FK3 = CBZ.furnish || null, OK3 = CBZ.officeKit || null;
+    const fo3 = { box: h.b.lbox, ox: h.ox, oz: h.oz, tone: "exec" };
+    // the far wall's real face (the furnishing rect stops 0.4 m short of it)
+    const SH3 = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
+    let farD = dep + 0.4;
+    if (SH3) {
+      const o = A.at(0, 0);
+      farD = Math.abs(A.nx ? (A.nx > 0 ? SH3.x1 - o.x : o.x - SH3.x0) : (A.nz > 0 ? SH3.z1 - o.z : o.z - SH3.z0));
+    }
+    if (FK3 && FK3.bossDesk && deskD > o0 + 0.4 && inRect(r, dp.x, dp.z, 1.0) && h.clear(dp.x, dp.z, 0.7)) {
+      // the desk faces the way in; its throne stands on the far side (+depth)
+      FK3.bossDesk(dp.x, y, dp.z, A.faceIn, Object.assign({ len: 2.6, deep: 1.1 }, fo3));
+      bossPlaced = !!anchorAt(A, anchors, deskD + 1.07, 0, A.faceIn, "boss", "sit", 0.5);
+      // two visitors' chairs on the near side, facing him
+      for (let s = -1; s <= 1; s += 2) {
+        const gp = A.at(deskD - 1.4, s * 0.85);
+        if (FK3.chair && h.clear(gp.x, gp.z, 0.4)) FK3.chair(gp.x, y, gp.z, A.faceOut, fo3);
+      }
+    } else if (deskD > o0 + 0.4 && A.obox(dp, 0.4, 2.9, 0.78, 1.15, P.wood, { pad: 0.7 })) {
       A.obox(dp, 0.81, 3.1, 0.08, 1.3, P.marble, { pad: 0.7 });                     // the top
-      A.obox(A.at(deskD - 0.35, 0.9), 0.9, 0.55, 0.1, 0.42, P.bezel, { pad: 0.5 }); // papers
-      A.obox(A.at(deskD - 0.3, -0.95), 1.02, 0.5, 0.34, 0.06, P.bezel, { pad: 0.5 });
-      // The chair is on the +depth side: put the display on that face. The old
-      // -0.32 coordinate put it through the back of the monitor.
-      A.obox(A.at(deskD - 0.27 + SCREEN_GAP + 0.01, -0.95),
-        1.02, 0.42, 0.26, 0.02, P.screen, { pad: 0.5 });
-      // the chair, and the man in it — back to the glass, facing the only way in
       const bp = A.at(deskD + 1.05, 0);
       A.obox(bp, 0.44, 0.62, 0.14, 0.62, P.chair, { pad: 0.5 });
       A.obox(A.at(deskD + 1.32, 0), 0.95, 0.66, 0.9, 0.12, P.chair, { pad: 0.5 });
       seatReg(h, bp.x, y, bp.z, A.faceIn, "boss", 0.51);
       bossPlaced = !!anchorAt(A, anchors, deskD + 1.05, 0, A.faceIn, "boss", "sit", 0.51);
-      // two chairs waiting on the near side of the desk
-      for (let s = -1; s <= 1; s += 2) {
-        const gp = A.at(deskD - 1.5, s * 0.95);
-        if (!A.obox(gp, 0.42, 0.5, 0.12, 0.5, P.chair, { pad: 0.4 })) continue;
-        A.obox(A.at(deskD - 1.78, s * 0.95), 0.8, 0.5, 0.62, 0.12, P.chair, { pad: 0.4 });
-        seatReg(h, gp.x, y, gp.z, A.faceOut, "chair", 0.48);
-      }
     }
-    // THE AQUARIUM — the one prop you remember the room by. Lit water on a
-    // dark plinth against the far wall, glowing across the desk at night.
-    { const ap = A.at(dep - 0.75, half - 1.4);
-      if (A.obox(ap, 0.4, 2.1, 0.8, 0.55, P.wood, { pad: 0.5 })) {
+    // THE AQUARIUM — the one prop you remember the room by, on its cabinet
+    // against the far wall, glowing across the desk at night.
+    { const ad = Math.min(dep - 0.3, farD - 0.3), ap = A.at(ad, half - 1.4);
+      if (OK3 && inRect(r, ap.x, ap.z, -0.3) && h.clear(ap.x, ap.z, 0.5)) OK3.aquarium(h.b.lbox, ap.x, y, ap.z, -A.nx, -A.nz, { len: 2.0, solid: true });
+      else if (!OK3 && A.obox(ap, 0.4, 2.1, 0.8, 0.55, P.wood, { pad: 0.5 })) {
         A.obox(ap, 1.32, 2.0, 1.0, 0.5, P.water, { emissive: P.water, ei: 0.6, pad: 0.5 });
         A.obox(ap, 1.86, 2.1, 0.08, 0.55, P.steel, { pad: 0.5 });
       } }
@@ -2151,13 +2372,31 @@
     // (CBZ.interiorLootTake). Its cash scales with the tower's wealth tier,
     // which is the only "difficulty" here that pays differently.
     const suiteW = suiteWealth(h);
-    if (A.obox(A.at(dep - 0.8, -half + 1.3), 0.5, 1.6, 1.0, 0.5, P.wood, { pad: 0.5 }))
-      lootAtA(A, dep - 0.8, -half + 1.3, "cabinet", { wealth: suiteW });
-    A.obox(A.at(dep - 0.8, -half + 1.3), 1.08, 1.4, 0.16, 0.4, P.gold, { emissive: P.gold, ei: 0.25, pad: 0.5 });
-    if (A.obox(A.at(dep - 0.7, -half + 2.7), 0.35, 0.8, 0.7, 0.6, P.steel, { pad: 0.45 }))   // the safe
-      lootAtA(A, dep - 0.7, -half + 2.7, "safe", { wealth: suiteW });
-    for (let i = -1; i <= 1; i++)
-      A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
+    { const cd = Math.min(dep - 0.25, farD - 0.27), cp = A.at(cd, -half + 1.3);
+      if (FK3 && FK3.credenza && inRect(r, cp.x, cp.z, -0.3) && h.clear(cp.x, cp.z, 0.5)) {
+        FK3.credenza(cp.x, y, cp.z, A.faceIn, Object.assign({ len: 1.6, h: 0.9, deep: 0.5 }, fo3));
+        lootAtA(A, cd, -half + 1.3, "cabinet", { wealth: suiteW });
+        // the bottles on it: a decanter, three bottles, two glasses
+        const bt = [[-0.55, 0.3, 0x5a2a14], [-0.38, 0.3, 0x2f4a2a], [-0.22, 0.26, 0x6a4a1a], [0.0, 0.2, 0xc9b88a]];
+        for (const q of bt) { A.fitbox(A.at(cd - 0.05, -half + 1.3 + q[0]), 0.9 + q[1] / 2, 0.08, q[1], 0.08, q[2]); A.fitbox(A.at(cd - 0.05, -half + 1.3 + q[0]), 0.9 + q[1] + 0.04, 0.03, 0.08, 0.03, q[2]); }
+        for (const g of [0.25, 0.38]) A.fitbox(A.at(cd - 0.1, -half + 1.3 + g), 0.95, 0.06, 0.1, 0.06, 0xcfd6dc);
+      } else if (A.obox(A.at(dep - 0.8, -half + 1.3), 0.5, 1.6, 1.0, 0.5, P.wood, { pad: 0.5 })) {
+        lootAtA(A, dep - 0.8, -half + 1.3, "cabinet", { wealth: suiteW });
+        A.obox(A.at(dep - 0.8, -half + 1.3), 1.08, 1.4, 0.16, 0.4, P.gold, { emissive: P.gold, ei: 0.25, pad: 0.5 });
+      } }
+    { const sd2 = Math.min(dep - 0.3, farD - 0.32), spp = A.at(sd2, -half + 2.7);
+      if (OK3 && inRect(r, spp.x, spp.z, -0.3) && h.clear(spp.x, spp.z, 0.45)) {
+        OK3.safe(h.b.lbox, spp.x, y, spp.z, -A.nx, -A.nz, { solid: true });
+        lootAtA(A, sd2, -half + 2.7, "safe", { wealth: suiteW });
+      } else if (A.obox(A.at(dep - 0.7, -half + 2.7), 0.35, 0.8, 0.7, 0.6, P.steel, { pad: 0.45 }))   // the safe
+        lootAtA(A, dep - 0.7, -half + 2.7, "safe", { wealth: suiteW });
+    }
+    // three pictures ON the far wall, over the desk
+    for (let i = -1; i <= 1; i++) {
+      const pp = A.at(farD - 0.005, i * 1.5);
+      if (OK3) OK3.picture(h.b.lbox, pp.x, y, pp.z, -A.nx, -A.nz, { w: 0.7, h: 0.5, yb: 1.85, art: [0x3a5a6a, 0x6a2f2c, 0x4f5b3a][i + 1] });
+      else A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
+    }
     // one warm lamp over the desk, one over the aquarium
     A.obox(A.at(deskD, 0), h.fh - 0.7, 1.3, 0.1, 0.5, P.lamp, { emissive: P.lamp, ei: 0.5, pad: 0.6 });
 
@@ -2527,14 +2766,18 @@
       A.obox(t, 0.38, 1.2, 0.08, 1.2, P.worktop, { pad: 0.7 });
       A.obox(t, 0.2, 0.9, 0.36, 0.9, P.desk, { pad: 0.7 });
     }
-    // a vending machine in the corner: the detail that says "this is the floor
-    // people come to", one lit face, two boxes.
-    const vendingD = A.depth - 0.9;
+    // a drinks machine in the corner, its back to the far wall and its front to
+    // the room: the detail that says "this is the floor people come to". It
+    // was a grey box with a lit card stuck on it; it is the real machine now
+    // (city/office_kit.js: feet, framed lit door, buttons, card reader, the
+    // delivery bay).
+    const vendingD = A.depth - 0.48;
     const vendingLat = A.lat(A.span / 2 - 1.2, 1.0);
     const v = A.at(vendingD, vendingLat);
-    if (A.obox(v, 0.9, 0.9, 1.8, 0.7, P.steel, { pad: 0.5 }))
-      A.obox(A.at(vendingD - 0.35 - SCREEN_GAP - 0.03, vendingLat),
-        1.15, 0.62, 1.0, 0.06, P.glow, { emissive: P.glow, ei: 0.4, pad: 0.5 });
+    if (inRect(r, v.x, v.z, 0.12) && h.clear(v.x, v.z, 0.5)) {
+      if (CBZ.officeKit) CBZ.officeKit.vending(h.b.lbox, v.x, y, v.z, -A.nx, -A.nz, { solid: true });
+      else A.obox(v, 0.9, 0.9, 1.8, 0.7, P.steel, { pad: 0.5 });
+    }
     return { anchors: [] };
   }
 
@@ -2545,13 +2788,100 @@
   //  operator console desk with 3 live desktop monitors, 42U NVR server racks
   //  with status LEDs, and a security guard post.
   // ========================================================================
+  // A CONTROL ROOM IS A ROOM, NOT A FLOOR. On a big plate (every bank,
+  // casino, court, federal building and the Spire put one on floor 1 or 2,
+  // and their plates are 23-28 m square) the program used to stand its
+  // console and monitor wall at the far end of the WHOLE floor: one desk and
+  // a TV wall in a 25 m hall with nothing else on it. A real one is a locked
+  // room of a few metres off the security office. So on a big plate the
+  // control room takes a walled band at the far end (a solid wall across with
+  // one door, side walls when the plate is wider than the room) and the near
+  // part of the floor is the security staff's office: their desks. The
+  // control room itself is exactly the old program run on its own rect, so
+  // the monitor wall, the console, the CCTV channels and cctvSite are
+  // untouched.
+  const SEC_ROOM_D = 7.2, SEC_ROOM_W = 11.0;
   function progSecurityRoom(r, h, opts) {
-    shell(h, r, true);
+    const A0 = approach(r, h, opts);
+    const dep0 = A0.depth, span0 = A0.span;
+    if (!(dep0 >= SEC_ROOM_D + 5.5 && span0 >= 8.0)) return securityControl(r, h, opts, false);
+    shell(h, r);
+    const y = r.y, wallH = h.fh - 0.1;
+    const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(h.b) : null;
+    // the walled band: depth [D0, far wall], lateral [-RW/2, RW/2] about the centreline
+    const D0 = dep0 - SEC_ROOM_D;
+    const RW = Math.min(span0, SEC_ROOM_W);
+    const fullW = RW >= span0 - 1.0;
+    const toRect = function (d0, d1, l0, l1) {
+      const p = A0.at(d0, l0), q = A0.at(d1, l1);
+      return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z), y: y };
+    };
+    // the far wall's real face, and the side walls' (the rect stops 0.4 short)
+    const shellD = function () {
+      const o = A0.at(0, 0);
+      if (!SH) return dep0 + 0.4;
+      return Math.abs(A0.nx ? (A0.nx > 0 ? SH.x1 - o.x : o.x - SH.x0) : (A0.nz > 0 ? SH.z1 - o.z : o.z - SH.z0));
+    };
+    const farD = shellD();
+    const latEdge = function (sg) {          // the shell face on the +t (sg 1) / -t (sg -1) side
+      if (!SH) return sg * (span0 / 2 + 0.4);
+      const o = A0.at(0, 0), t = sg > 0 ? { x: A0.tx, z: A0.tz } : { x: -A0.tx, z: -A0.tz };
+      const d = t.x ? (t.x > 0 ? SH.x1 - o.x : o.x - SH.x0) : (t.z > 0 ? SH.z1 - o.z : o.z - SH.z0);
+      return sg * Math.abs(d);
+    };
+    const L0 = fullW ? latEdge(-1) : -RW / 2, L1 = fullW ? latEdge(1) : RW / 2;
+    // THE WALLS (solid, real colliders): across at D0 with the door on the
+    // centreline, and the two sides back to the far wall
+    const wa = A0.at(D0, L0), wb = A0.at(D0, L1), wg = A0.at(D0, 0);
+    if (A0.along) wallZ(h, y, wa.x, wa.z, wb.z, wg.z, 1.0, wallH);
+    else wallX(h, y, wa.z, wa.x, wb.x, wg.x, 1.0, wallH);
+    if (!fullW) for (const L of [L0, L1]) {
+      const p = A0.at(D0, L), q = A0.at(farD, L);
+      if (A0.along) wallX(h, y, p.z, p.x, q.x, 1e9, 1, wallH);
+      else wallZ(h, y, p.x, p.z, q.z, 1e9, 1, wallH);
+    }
+    // the door leaf, standing open against the wall inside the room, and a
+    // card reader beside the opening on the office side
+    { const lf = A0.at(D0 + 0.5, 0.5 + 0.03);
+      h.b.lbox(lf.x, y + 1.03, lf.z, A0.along ? 0.92 : 0.04, 2.04, A0.along ? 0.04 : 0.92, 0x4a5058, { cast: false });
+      const cr = A0.at(D0 - 0.07, 0.75);
+      h.b.lbox(cr.x, y + 1.2, cr.z, A0.along ? 0.02 : 0.08, 0.12, A0.along ? 0.08 : 0.02, 0x14181e, { cast: false });
+      h.b.lbox(cr.x - A0.nx * 0.012, y + 1.24, cr.z - A0.nz * 0.012, A0.along ? 0.004 : 0.03, 0.012, A0.along ? 0.03 : 0.004, 0x39d98a, { cast: false, emissive: 0x39d98a, ei: 0.8 }); }
+    // THE CONTROL ROOM: the old program on its own rect, arriving through that door
+    const rc = toRect(D0 + 0.4, dep0, Math.max(-span0 / 2, L0 + 0.4), Math.min(span0 / 2, L1 - 0.4));
+    const dIn = A0.at(D0, 0);
+    const outC = securityControl(rc, h, { door: { x: dIn.x, z: dIn.z, nx: A0.nx, nz: A0.nz } }, true) || { anchors: [] };
+    // THE SECURITY OFFICE: the staff's desks on the near part of the plate
+    // the guards' desks: a dozen, in the half of the office by the control
+    // room door (a security office is not a call centre), then their lockers
+    // down one side wall and a briefing table by the way in
+    const ro = toRect(Math.max(0, D0 - 9.0), D0 - 0.6, -span0 / 2 + 4.0, span0 / 2 - 4.0);
+    let outD = null;
+    if (ro.x1 - ro.x0 > 3 && ro.z1 - ro.z0 > 3) outD = progDeskFarm(ro, h, { noShell: true, cap: 12 });
+    const FK = CBZ.furnish || null;
+    if (FK && FK.locker) {
+      const latL = span0 / 2 - 0.3, faceL = Math.atan2(-A0.tx, -A0.tz);
+      for (let i = 0; i < 4; i++) {
+        const lp = A0.at(D0 - 1.2 - i * 1.35, latL);
+        if (inRect(r, lp.x, lp.z, -0.2) && h.clear(lp.x, lp.z, 0.35))
+          FK.locker(lp.x, y, lp.z, faceL, { box: h.b.lbox, ox: h.ox, oz: h.oz, n: 3 });
+      }
+    }
+    if (FK && FK.table) {
+      const tp = A0.at(Math.min(4.0, D0 * 0.35), -span0 / 2 + 2.6);
+      if (inRect(r, tp.x, tp.z, 1.0) && h.clear(tp.x, tp.z, 1.2))
+        FK.table(tp.x, y, tp.z, Math.atan2(A0.tx, A0.tz), { box: h.b.lbox, ox: h.ox, oz: h.oz, len: 2.4, deep: 1.0, seats: 6, tone: "cool" });
+    }
+    const anchors = (outC.anchors || []).concat((outD && outD.anchors) || []);
+    return { anchors: anchors };
+  }
+  function securityControl(r, h, opts, noShell) {
+    if (!noShell) shell(h, r, true);
     const A = approach(r, h, opts);
     const anchors = [];
     const y = r.y;
     const dep = A.depth, span = A.span;
-    if (dep < 4.2 || span < 3.6) return progDeskFarm(r, h);
+    if (dep < 4.2 || span < 3.6) return progDeskFarm(r, h, noShell ? { noShell: true } : null);
 
     // Optional front vestibule partition when the floorplate is deep enough
     const hasPart = dep >= 8.2;
@@ -2661,7 +2991,16 @@
     }
 
     // ---- 3) 42U SERVER & NVR RECORDING RACKS flanking the monitor bank & side wall ----
-    if (span >= bankW + 1.9) {
+    // Each rack is the real cabinet now (city/office_kit.js: plinth, posts,
+    // panels, rails, and the servers in it with their drive caddies and
+    // lights). It used to be one black box with four lit strips on its face.
+    const KIT = CBZ.officeKit || null;
+    if (span >= bankW + 1.9 && KIT) {
+      for (const side of [-1, 1]) {
+        const rp = A.at(wallD - 0.42, side * (bankW / 2 + 0.68));
+        KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.nx, -A.nz, { d: 0.8, solid: true, seed: 0.21 + side * 0.13 });
+      }
+    } else if (span >= bankW + 1.9) {
       for (const side of [-1, 1]) {
         const rl = side * (bankW / 2 + 0.68);
         A.fitbox(A.at(wallD - 0.36, rl), 1.08, 0.72, 2.16, 0.78, P.bezel, { solid: true });
@@ -2678,7 +3017,11 @@
         const rd = wallD - 0.9 - i * 1.15;
         if (rd < (hasPart ? partD + 0.9 : 1.2)) break;
         const rp = A.at(rd, rackLat);
-        if (A.obox(rp, 1.08, 0.76, 2.16, 0.84, P.bezel, { solid: true, pad: 0.35 })) {
+        if (KIT) {
+          // its back to the side wall, its open front to the aisle
+          if (inRect(r, rp.x, rp.z, 0.12) && h.clear(rp.x, rp.z, 0.35))
+            KIT.serverRack(h.b.lbox, rp.x, y, rp.z, -A.tx, -A.tz, { d: 0.82, solid: true, seed: 0.55 + i * 0.17 });
+        } else if (A.obox(rp, 1.08, 0.76, 2.16, 0.84, P.bezel, { solid: true, pad: 0.35 })) {
           // Glowing drive-bay LED strips on the inward-facing front of each rack
           const lp = A.at(rd, rackLat - 0.40);
           A.fitbox(lp, 1.65, 0.02, 0.05, 0.42, 0x39d98a, { emissive: 0x39d98a, ei: 0.8 });
