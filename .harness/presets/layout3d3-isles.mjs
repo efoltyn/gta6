@@ -13,6 +13,8 @@ import { layout3dIslesPreset } from "./lib/layout3d-isles-stage.mjs";
 const ROBBERY = fs.readFileSync(new URL("./lib/layout3d3-isles-robbery.js", import.meta.url), "utf8");
 // the disaster check's failing rows, run in the live page (lib/layout3d3-isles-dcheck.js)
 const DCHECK = fs.readFileSync(new URL("./lib/layout3d3-isles-dcheck.js", import.meta.url), "utf8");
+// the fire call and the car lot's card, played (lib/layout3d3-isles-venues.js)
+const VENUES = fs.readFileSync(new URL("./lib/layout3d3-isles-venues.js", import.meta.url), "utf8");
 
 // fly to another island of The Isles and wait until it stands (the player is
 // moved there; the archipelago builds it on the loop's always-chain)
@@ -80,6 +82,10 @@ export default layout3dIslesPreset({
       label: "The Isles: the used car lot, from the air",
       focus: "BEFORE: a plain white slab with the cars bunched in its front middle and the back half empty. AFTER: an asphalt lot with painted bays: a row of cars along the front facing the street, an aisle behind it out to the gate, a second row facing the aisle, the sales cabin in the back corner with two customer bays beside it, the name on a pole sign at the gate, the bunting kept.",
       view: `const s = H.site("carlot"); const F = H.frame(s); const c = F.at(F.D * 0.52, 0, s.gy + 0.3); const p = F.at(-15, -22, s.gy + 20); return { pos: [p.x, p.y, p.z], look: [c.x, c.y, c.z], fov: 55, stand: [c.x, s.gy + 1, c.z], steps: 30, settleMs: 800 };` },
+    { id: "isles-fire-call", mode: "archipelago", kind: "play",
+      label: "The Isles: a fire call, and a car on the lot",
+      focus: "PLAYED: a call goes out and the station's engine takes it: BEFORE it was parked at the kerb and drove off from there; AFTER it rolls out of its own bay through its door onto the street. The box also lists what a car on the used car lot offers you (test drive, buy).",
+      view: VENUES },
     { id: "isles-bank-robbery", mode: "archipelago", kind: "play",
       label: "The Isles: the bank, robbed at gunpoint",
       focus: "PLAYED on Port Royal: a pistol on a teller (he has no key and says the manager has), the guards shot, the gun on the manager: he walks with his hands up through the staff door and the cash room to the strongroom and works the lock; the door swings and the money lands on the floor. Seen from the cash room afterwards.",
