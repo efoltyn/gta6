@@ -221,6 +221,19 @@
       if (Math.abs((lot.cz + size / 2) - (b.maxZ - FW)) < 0.6) lot.fronts.push(1);
       if (Math.abs((lot.cx - size / 2) - (b.minX + FW)) < 0.6) lot.fronts.push(2);
       if (Math.abs((lot.cx + size / 2) - (b.maxX - FW)) < 0.6) lot.fronts.push(3);
+      /* ITS ADDRESS: the street its door is on, and a number the way a
+         surveyor numbers one: a hundred a block along the street, even on
+         one side, odd on the other, rising every 6 m. A door that opens on a
+         square (City Hall) is number one on that square. */
+      const f = lot.face.side;
+      if (lot.fronts.indexOf(f) >= 0) {
+        const alongX = f < 2;                                 // a N or S face is on a street running along x
+        const st = alongX ? ZL[f === 0 ? b.bj : b.bj + 1] : XL[f === 2 ? b.bi : b.bi + 1];
+        const blockIdx = alongX ? b.bi : b.bj;
+        const off = alongX ? (lot.cx - size / 2) - b.minX : (lot.cz - size / 2) - b.minZ;
+        const odd = (f === 0 || f === 2) ? 1 : 0;
+        lot.address = { num: (blockIdx + 1) * 100 + 2 * Math.round(off / 6) + odd, street: st.name };
+      }
       lots.push(lot);
     }
     for (const b of blocks) {
@@ -239,6 +252,12 @@
       });
     });
     for (const g of ground) { const b = blockAt((g.minX + g.maxX) / 2, (g.minZ + g.maxZ) / 2); g.bi = b ? b.bi : -1; g.bj = b ? b.bj : -1; }
+    // a door that opens on a square, not a street: number one on the square
+    for (const l of lots) {
+      if (l.address || l.plan.use === "park") continue;
+      const px = l.cx + l.face.nx * (l.w / 2 + 3), pz = l.cz + l.face.nz * (l.d / 2 + 3);
+      for (const g of ground) if (g.role === "plaza" && px >= g.minX && px <= g.maxX && pz >= g.minZ && pz <= g.maxZ) { l.address = { num: 1, street: g.name }; break; }
+    }
 
     /* WHICH DISTRICT IS (x, z) IN. The parcel it is on, else the nearest
        parcel's: a street belongs to the district it runs through. Baked to a

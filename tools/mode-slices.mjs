@@ -348,6 +348,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/streetkit.js',
   'src/city/street_hardware.js',
   'src/city/cityground.js',
+  'src/city/downtown_blocks.js',
   'src/city/house_yard.js',
   'src/city/house_plan.js',
   'src/city/res_plan.js',

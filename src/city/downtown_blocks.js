@@ -19,10 +19,14 @@
                 same iron grates as the street trees: this file only says
                 where (city.planTrees).
 
+     quay walk  the 26 m between the quay roads and the seawall: a kerb, the
+                whole width paved, granite bands, trees, benches by the
+                parapet (buildQuayWalk, below).
+
    Parking used to be a ring: bays painted down the outside of every quay
    road and a 176 m lot along the west quay. It is now where a city keeps
    it: at the kerb of the streets that have a parking lane, and in these
-   lots behind the blocks.
+   lots behind the blocks. The ring is the quay walk.
 
    Everything static is merged: one mesh of paint, one of concrete, one of
    fence steel (+ the fence fabric runs). The cars are the game's own parked
@@ -273,10 +277,211 @@
     if (sm) { sm.castShadow = true; sm.receiveShadow = true; root.add(sm); }
     stop.dispose();
     city.planTrees = trees;
+    city.planBenches = [];
     _lots = { root: root, parks: parks, parked: false };
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
     city._blockStats = { carParks: parks.length, stalls: parks.reduce(function (a, p) { return a + p.stalls.length; }, 0), trees: trees.length };
+    // the quay walk needs every road that comes through the seawall to exist
+    // (the causeways are laid later in the same build): it is laid after them
+    const qw = function () { buildQuayWalk(city); };
+    if (!(CBZ.roadGapAfterRoads && CBZ.roadGapAfterRoads(qw))) qw();
     return null;
+  }
+
+  /* THE QUAY WALK. Between the quay roads' outer kerb and the seawall lay
+     26 m of bare asphalt all the way round downtown, painted with parking
+     bays on every side: a car park in a ring round the town, on its best
+     ground, the water's edge. A waterfront city puts a walk there. This lays
+     one: a granite kerb on the road edge, then the whole width paved at
+     footway height (the street kit's own paving), two granite bands along it,
+     a row of trees in grates and benches by the parapet looking at the
+     water. It opens wherever a road comes through the seawall (world.js
+     city.shore.gates, and any road that crosses the apron) and stops at the
+     beach, which has its own boardwalk. The floor under it is registered, so
+     people walk on it and not 18 cm inside it. */
+  // two rows of trees (by the road, and down the middle of the walk, staggered), benches by the parapet
+  const QW = { kerb: 0.3, treeRows: [[5.2, 0], [14.0, 0.5]], treePitch: 9, benchD: 23.2, benchPitch: 18, bands: [9.4, 18.6], bandW: 0.6 };
+  function buildQuayWalk(city) {
+    if (!city || !city.plan || !city.shore || city._quayWalk || !city.root) return;
+    const S = city.shore;
+    const L = CBZ.streetKit && CBZ.streetKit.look ? CBZ.streetKit.look() : null;
+    if (!L || !L.footMat || !L.kerbMat) return;
+    const minX = city.minX, maxX = city.maxX, minZ = city.minZ, maxZ = city.maxZ;
+    // out to the seawall's inner face (the wall is 1.4 m thick on its line)
+    const OUT = Math.min(minX - S.EW, S.EE - maxX, minZ - S.ES, S.EN - maxZ) - 0.7;
+    if (!(OUT > 6)) return;
+    const Y = city.street && city.street.yWalk != null ? city.street.yWalk : 0.18;
+
+    // ---- where roads come through: cut intervals per side, along its axis
+    const cuts = { "x-": [], "x+": [], "z-": [], "z+": [] };
+    for (const g of (S.gates || [])) if (cuts[g.side]) cuts[g.side].push([g.a0, g.a1]);
+    if (S.beach && isFinite(S.beach.x0)) cuts["z-"].push([S.beach.x0, S.beach.x1]);
+    // any other road record that runs across the band (a causeway, a ramp)
+    const bandOf = {
+      "x-": { x0: minX - OUT + 0.5, x1: minX - 1.5, z0: minZ - OUT, z1: maxZ + OUT },
+      "x+": { x0: maxX + 1.5, x1: maxX + OUT - 0.5, z0: minZ - OUT, z1: maxZ + OUT },
+      "z-": { x0: minX - OUT, x1: maxX + OUT, z0: minZ - OUT + 0.5, z1: minZ - 1.5 },
+      "z+": { x0: minX - OUT, x1: maxX + OUT, z0: maxZ + 1.5, z1: maxZ + OUT - 0.5 },
+    };
+    for (const r of (city.roads || [])) {
+      if (!r || !(r.len > 0) || r.grid) continue;
+      const hw = (r.w || 12) / 2 + 0.6;
+      const rx0 = r.vertical ? r.x - hw : r.x - r.len / 2, rx1 = r.vertical ? r.x + hw : r.x + r.len / 2;
+      const rz0 = r.vertical ? r.z - r.len / 2 : r.z - hw, rz1 = r.vertical ? r.z + r.len / 2 : r.z + hw;
+      for (const side in bandOf) {
+        const B = bandOf[side];
+        if (rx1 <= B.x0 || rx0 >= B.x1 || rz1 <= B.z0 || rz0 >= B.z1) continue;
+        if (side[0] === "x") cuts[side].push([Math.max(B.z0, rz0), Math.min(B.z1, rz1)]);
+        else cuts[side].push([Math.max(B.x0, rx0), Math.min(B.x1, rx1)]);
+      }
+    }
+    // what is left of [a0, a1] once the cuts are taken out
+    function pieces(a0, a1, cs) {
+      const m = cs.filter(function (c) { return c[1] > a0 && c[0] < a1; }).sort(function (a, b) { return a[0] - b[0]; });
+      const out = []; let t = a0;
+      for (const c of m) { if (c[0] - t > 1.0) out.push([t, c[0]]); t = Math.max(t, c[1]); }
+      if (a1 - t > 1.0) out.push([t, a1]);
+      return out;
+    }
+
+    // ---- the geometry: paving (footway material), granite (kerb material)
+    function Buf() { this.p = []; this.u = []; this.c = []; this.n = []; this.i = []; }
+    Buf.prototype.quad = function (P, U, n, tone) {          // 4 corners, CCW seen from n
+      const b = this.p.length / 3;
+      for (let k = 0; k < 4; k++) { this.p.push(P[k][0], P[k][1], P[k][2]); this.u.push(U[k][0], U[k][1]); this.c.push(tone, tone, tone); this.n.push(n[0], n[1], n[2]); }
+      // wind so the face looks along n
+      const ax = P[1][0] - P[0][0], ay = P[1][1] - P[0][1], az = P[1][2] - P[0][2];
+      const bx = P[2][0] - P[0][0], by = P[2][1] - P[0][1], bz = P[2][2] - P[0][2];
+      const d = (ay * bz - az * by) * n[0] + (az * bx - ax * bz) * n[1] + (ax * by - ay * bx) * n[2];
+      if (d >= 0) this.i.push(b, b + 1, b + 2, b, b + 2, b + 3); else this.i.push(b, b + 2, b + 1, b, b + 3, b + 2);
+    };
+    Buf.prototype.mesh = function (mat, name) {
+      if (!this.i.length) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(this.p, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(this.u, 2));
+      g.setAttribute("color", new THREE.Float32BufferAttribute(this.c, 3));
+      g.setAttribute("normal", new THREE.Float32BufferAttribute(this.n, 3));
+      g.setIndex(this.i);
+      g.computeBoundingSphere();
+      const m = new THREE.Mesh(g, mat);
+      m.name = name; m.receiveShadow = true; m.castShadow = false;
+      m.matrixAutoUpdate = false; m.updateMatrix();
+      m.userData.terrain = true;
+      return m;
+    };
+    const pave = new Buf(), stone = new Buf();
+    // a flat run: `along` a0..a1 on the side's axis, d0..d1 out from the grid edge
+    function W(side, a, d) {            // world (x, z) of (along, out)
+      if (side === "x-") return [minX - d, a];
+      if (side === "x+") return [maxX + d, a];
+      if (side === "z-") return [a, minZ - d];
+      return [a, maxZ + d];
+    }
+    function flat(buf, side, a0, a1, d0, d1, y, uv) {
+      const p = [W(side, a0, d0), W(side, a1, d0), W(side, a1, d1), W(side, a0, d1)];
+      buf.quad(p.map(function (q) { return [q[0], y, q[1]]; }), uv, [0, 1, 0], 1);
+    }
+    // a vertical face at out-distance d (or along-position a), facing `n`
+    function faceAt(buf, side, a0, a1, d0, d1, y0, y1, n, tone) {
+      const A = W(side, a0, d0), B = W(side, a1, d1);
+      const len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+      const vF = 0.5 - Math.min(0.5, (y1 - y0) / 0.32);
+      buf.quad([[A[0], y0, A[1]], [B[0], y0, B[1]], [B[0], y1, B[1]], [A[0], y1, A[1]]],
+        [[0, vF], [len / 4, vF], [len / 4, 0.5], [0, 0.5]], n, tone == null ? 0.86 : tone);
+    }
+    const NRM = { "x-": [1, 0, 0], "x+": [-1, 0, 0], "z-": [0, 0, 1], "z+": [0, 0, -1] };   // toward the town
+    const OUTN = { "x-": [-1, 0], "x+": [1, 0], "z-": [0, -1], "z+": [0, 1] };             // toward the water
+    const rects = [];                    // the walk's footprint, for the floor below
+    const trees = city.planTrees || (city.planTrees = []);
+    const benches = city.planBenches || (city.planBenches = []);
+    let walked = 0;
+    function lay(side, a0, a1, withKerb, isCorner) {
+      const n = NRM[side];
+      const dk = withKerb ? QW.kerb : 0;
+      // the granite kerb on the road edge (top band + the face to the road)
+      if (withKerb) {
+        flat(stone, side, a0, a1, 0, QW.kerb, Y, [[a0 / 4, 0.53], [a1 / 4, 0.53], [a1 / 4, 0.98], [a0 / 4, 0.98]]);
+        faceAt(stone, side, a0, a1, 0, 0, 0, Y, n);
+      }
+      // the paving, between the granite bands
+      const edges = [dk].concat(QW.bands.reduce(function (a, b) { a.push(b, b + QW.bandW); return a; }, []), [OUT]);
+      for (let k = 0; k + 1 < edges.length; k++) {
+        const d0 = edges[k], d1 = edges[k + 1], band = (k % 2) === 1;
+        if (band) flat(stone, side, a0, a1, d0, d1, Y, [[a0 / 4, 0.55], [a1 / 4, 0.55], [a1 / 4, 0.95], [a0 / 4, 0.95]]);
+        else flat(pave, side, a0, a1, d0, d1, Y, [[a0 / 6, d0 / 1.6], [a1 / 6, d0 / 1.6], [a1 / 6, d1 / 1.6], [a0 / 6, d1 / 1.6]]);
+      }
+      // the cut ends: a kerb face down to the road through the gap
+      if (!isCorner) {
+        const dir = side[0] === "x" ? [0, 0, 1] : [1, 0, 0];
+        faceAt(stone, side, a0, a0, 0, OUT, 0, Y, [-dir[0], 0, -dir[2]]);
+        faceAt(stone, side, a1, a1, 0, OUT, 0, Y, dir);
+      }
+      const p0 = W(side, a0, 0), p1 = W(side, a1, OUT);
+      rects.push({ x0: Math.min(p0[0], p1[0]), x1: Math.max(p0[0], p1[0]), z0: Math.min(p0[1], p1[1]), z1: Math.max(p0[1], p1[1]) });
+      walked += a1 - a0;
+      if (isCorner) return;
+      // trees down the walk, benches by the parapet between them
+      const o = OUTN[side];
+      const nt = Math.floor((a1 - a0 - 4) / QW.treePitch);
+      for (const row of QW.treeRows) for (let k = 0; k <= nt; k++) {
+        const f = (k + row[1]) / Math.max(1, nt);
+        if (f > 1) continue;
+        const a = a0 + 2 + (a1 - a0 - 4) * (nt ? f : 0.5);
+        const q = W(side, a, row[0]);
+        trees.push({ x: q[0], z: q[1], y: Y, free: true });
+      }
+      const nb = Math.floor((a1 - a0 - 6) / QW.benchPitch);
+      for (let k = 0; k < nb; k++) {
+        const a = a0 + 3 + (a1 - a0 - 6) * ((k + 0.5) / nb);
+        const q = W(side, a, QW.benchD);
+        benches.push({ x: q[0], z: q[1], y: Y, fx: o[0], fz: o[1] });
+      }
+    }
+    for (const side of ["x-", "x+"]) for (const pc of pieces(minZ, maxZ, cuts[side])) lay(side, pc[0], pc[1], true, false);
+    for (const side of ["z-", "z+"]) for (const pc of pieces(minX, maxX, cuts[side])) lay(side, pc[0], pc[1], true, false);
+    /* THE FOUR CORNERS: the paving and the granite bands turn the corner
+       (each layer is the ring at its distance from the road's corner, an L of
+       two rectangles), so the bands of the two sides meet in a mitre-free L
+       instead of one running through the other. */
+    const layers = [[0, QW.bands[0], false], [QW.bands[0], QW.bands[0] + QW.bandW, true],
+      [QW.bands[0] + QW.bandW, QW.bands[1], false], [QW.bands[1], QW.bands[1] + QW.bandW, true], [QW.bands[1] + QW.bandW, OUT, false]];
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const px = sx < 0 ? minX : maxX, pz = sz < 0 ? minZ : maxZ;
+      // (dx, dz) out from the corner -> world rect
+      const R = function (dx0, dx1, dz0, dz1) {
+        if (!(dx1 - dx0 > 1e-3 && dz1 - dz0 > 1e-3)) return null;
+        const xa = px + sx * dx0, xb = px + sx * dx1, za = pz + sz * dz0, zb = pz + sz * dz1;
+        return { x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb) };
+      };
+      for (const L2 of layers) {
+        for (const r of [R(L2[0], L2[1], 0, L2[1]), R(0, L2[0], L2[0], L2[1])]) {
+          if (!r) continue;
+          const P4 = [[r.x0, Y, r.z0], [r.x1, Y, r.z0], [r.x1, Y, r.z1], [r.x0, Y, r.z1]];
+          // (granite: the kerb atlas's top band, v 0.55..0.95 across the band)
+          if (L2[2]) stone.quad(P4, P4.map(function (q, k) { return [(q[0] + q[2]) / 4, k < 2 ? 0.55 : 0.95]; }), [0, 1, 0], 1);
+          else pave.quad(P4, P4.map(function (q) { return [q[0] / 6, q[2] / 1.6]; }), [0, 1, 0], 1);
+        }
+      }
+      const r = R(0, OUT, 0, OUT);
+      rects.push(r);
+    }
+    const pm = pave.mesh(L.footMat, "quay-walk-paving");
+    const sm = stone.mesh(L.kerbMat, "quay-walk-granite");
+    if (pm) city.root.add(pm);
+    if (sm) city.root.add(sm);
+    // the floor: the walk is at footway height wherever it is laid
+    if (CBZ.registerCityGroundHeight && rects.length) {
+      const R = rects;
+      const bx0 = minX - OUT - 1, bx1 = maxX + OUT + 1, bz0 = minZ - OUT - 1, bz1 = maxZ + OUT + 1;
+      CBZ.registerCityGroundHeight(function (x, z) {
+        if (x < bx0 || x > bx1 || z < bz0 || z > bz1) return 0;
+        if (x > minX && x < maxX && z > minZ && z < maxZ) return 0;          // the town itself: the street kit's
+        for (let k = 0; k < R.length; k++) { const r = R[k]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return Y; }
+        return 0;
+      }, { id: "downtown-quay-walk" });
+    }
+    city._quayWalk = { metres: Math.round(walked), pieces: rects.length, trees: trees.filter(function (t) { return t.free; }).length, benches: benches.length };
   }
 
   // Order 68.5: after the approaches (67) and the ground paint (68), inside

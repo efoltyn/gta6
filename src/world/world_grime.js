@@ -106,73 +106,11 @@
     const streets = DK.streetRoads(city);
     const ROADW = city.ROAD || 18;
 
-    // =====================================================================
-    //  1) KERB PAINT + PARKING BAYS
-    // =====================================================================
-    // A kerb run picks ONE zoning per stretch (red fire lane / yellow loading
-    // / white parking bays / unpainted) so the street reads as administered
-    // rather than confetti. Zoning is hashed per road + stretch index.
-    const RED = 0xb63630, YEL = 0xd9b13a, WHT = 0xdfe3e4;
-    let bayN = 0;
-    const BAY_MAX = DK.count(420);
-    // Kerb paint has to sit ON a kerb, and only the mainland grid actually has
-    // one (city/world.js:roadDetail rings every block with a 0.34m × 0.22m
-    // kerb box at BLK/2-0.2, i.e. exactly road-half + 0.2). Town lanes and
-    // biome roads have no kerb geometry, so painting a stripe at kerb height
-    // there would leave a 23cm-high floating ribbon. Restrict to the grid.
-    function hasKerb(r) {
-      if (r.district) return false;
-      if (r.w != null && Math.abs(r.w - ROADW) > 0.5) return false;
-      const bx = city.minX, bX = city.maxX, bz = city.minZ, bZ = city.maxZ;
-      if (![bx, bX, bz, bZ].every(Number.isFinite)) return false;
-      return r.x >= bx - 30 && r.x <= bX + 30 && r.z >= bz - 30 && r.z <= bZ + 30;
-    }
-    for (let i = 0; i < streets.length; i++) {
-      const r = streets[i];
-      const half = (r.w != null ? r.w : ROADW) / 2;
-      const kerbed = hasKerb(r);
-      const kerbOff = half + 0.17;                 // ON the kerb top (world.js's kerb is 0.34 wide at BLK/2-0.2)
-      const stretch = 13;
-      const n = Math.floor(r.len / stretch);
-      if (n < 1) continue;
-      for (let k = 0; k < n; k++) {
-        const t = -r.len / 2 + (k + 0.5) * (r.len / n);
-        for (let s = -1; s <= 1; s += 2) {
-          const cx = r.vertical ? r.x + s * kerbOff : r.x + t;
-          const cz = r.vertical ? r.z + t : r.z + s * kerbOff;
-          const zone = DK.h01(cx, cz, 0x6101);
-          const gy = DK.groundY(cx, cz);
-          const L = r.len / n - 1.4;
-          if (L < 3) continue;
-          if (!kerbed) {
-            // no kerb here — the bays below still apply (they are painted on
-            // the carriageway), the kerb stripes do not.
-          } else if (zone < 0.13) {
-            // fire lane — solid red down the kerb face/top
-            paint.quadXZ(cx, gy + Y_KERB, cz, r.vertical ? 0.36 : L, r.vertical ? L : 0.36, 0, RED, null);
-          } else if (zone < 0.24) {
-            // loading zone — yellow
-            paint.quadXZ(cx, gy + Y_KERB, cz, r.vertical ? 0.36 : L, r.vertical ? L : 0.36, 0, YEL, null);
-          } else if (zone < 0.62 && bayN < BAY_MAX) {
-            // parking bays: a T-mark every 5.6m just inside the gutter
-            const bayOff = half - 2.4;
-            const nb = Math.max(1, Math.floor(L / 5.6));
-            for (let b = 0; b <= nb && bayN < BAY_MAX; b++) {
-              const bt = t - L / 2 + b * (L / nb);
-              const bx = r.vertical ? r.x + s * bayOff : r.x + bt;
-              const bz = r.vertical ? r.z + bt : r.z + s * bayOff;
-              const by = DK.groundY(bx, bz) + Y_ROAD;
-              // stem, pointing in from the kerb
-              paint.quadXZ(bx, by, bz, r.vertical ? 2.2 : 0.13, r.vertical ? 0.13 : 2.2, 0, WHT, null);
-              // and the cross-bar at the kerb end
-              const tx = r.vertical ? bx + s * 1.05 : bx, tz = r.vertical ? bz : bz + s * 1.05;
-              paint.quadXZ(tx, by, tz, r.vertical ? 0.13 : 1.5, r.vertical ? 1.5 : 0.13, 0, WHT, null);
-              bayN++;
-            }
-          }
-        }
-      }
-    }
+    // (1) KERB PAINT + PARKING BAYS is deleted: it painted only roads exactly
+    // ROAD wide, which no street is since downtown was laid from its plan
+    // (city/downtown_plan.js), so it drew nothing. The street kit paints the
+    // bays where a street has a parking lane; world.js paints the red kerbs
+    // at hydrants.)
 
     // =====================================================================
     //  2) CRACK NETWORKS
@@ -228,11 +166,17 @@
     for (let i = 0; i < inter.length && skidN < SKID_MAX; i++) {
       const it = inter[i];
       const gy = DK.groundY(it.x, it.z) + Y_ROAD;
-      const stop = ROADW / 2 + 2.9;
+      // each street its own half width and lanes (the junction record's
+      // hx / hz, world.js; the grid's xLanes / zLanes): a skid at the 18 m
+      // street's stop line stood in the middle of a back lane's crossing
+      const hxI = it.hx != null ? it.hx : ROADW / 2, hzI = it.hz != null ? it.hz : ROADW / 2;
+      const nlX = (city.xLanes && city.xLanes[it.i]) || 2, nlZ = (city.zLanes && city.zLanes[it.j]) || 2;
       for (let ap = 0; ap < 4; ap++) {
         if (DK.h01(it.x + ap, it.z - ap, 0x6121) > 0.5) continue;
         const vert = ap < 2, s = (ap % 2) ? 1 : -1;
-        const lane = 3.6 * (ap % 2 ? 0.5 : -0.5) * 2;
+        const stop = (vert ? hzI : hxI) + 2.9;
+        const nl = vert ? nlX : nlZ, lw = Math.min(3.6, (vert ? hxI : hzI) / nl);
+        const lane = (nl > 1 ? lw : lw / 2) * (ap % 2 ? 1 : -1);
         // two parallel streaks 1.55m apart (a real track width)
         for (let w = -1; w <= 1; w += 2) {
           const off = lane + w * 0.78;
@@ -245,7 +189,7 @@
       }
       // an arcing scuff through the box, where somebody took the corner hot
       if (DK.h01(it.x, it.z, 0x6123) < 0.45) {
-        const R = ROADW * 0.42, a0 = ((DK.h01(it.x, it.z, 0x6124) * 4) | 0) * (Math.PI / 2);
+        const R = Math.min(hxI, hzI) * 0.84, a0 = ((DK.h01(it.x, it.z, 0x6124) * 4) | 0) * (Math.PI / 2);
         for (let s2 = 0; s2 < 6; s2++) {
           const a = a0 + s2 * 0.19;
           const px = it.x + Math.cos(a) * R, pz = it.z + Math.sin(a) * R;

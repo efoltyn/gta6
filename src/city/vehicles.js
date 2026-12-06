@@ -8490,7 +8490,7 @@
         if (J && (J.a === r || J.b === r)) offJ = J;
       }
       const distToInt = !it ? 1e9 : (r.vertical ? (it.z - c.pos.z) * c.dirSign : (it.x - c.pos.x) * c.dirSign);
-      const red = CBZ.cityIsRed(r.vertical);
+      const red = !(it && it.noSignal) && CBZ.cityIsRed(r.vertical);   // (a bend has no lights)
       const stopGap = TR().stopGap || 6.5;
       // calm drivers ANTICIPATE the red — ease to a smooth stop at the line from
       // further out (reads clearly as obeying the signal). Reckless ones gamble.
@@ -8515,7 +8515,10 @@
       // The IDM term below settles at its jam gap s0 short of whatever point
       // it is given, so it is handed that point pushed s0 forward.
       const halfLen = ((c.dims && c.dims.length > 0) ? c.dims.length : 4.6) / 2;
-      let stopBack = CBZ.cityStopPoint(A.ROAD / 2, Math.max(1.8, Math.min(3.0, 0.16 * A.ROAD)), halfLen);
+      // (the bar clears the CROSSING street's own half width: the grid's
+      // streets are not one width any more, world.js it.hx / it.hz)
+      const hCross = it && it.hx != null ? (r.vertical ? it.hz : it.hx) : A.ROAD / 2;
+      let stopBack = CBZ.cityStopPoint(hCross, Math.max(1.8, Math.min(3.0, 0.16 * A.ROAD)), halfLen);
       if (CBZ.roadJunctionAt && it) {
         try {
           const J = CBZ.roadJunctionAt(it.x, it.z);

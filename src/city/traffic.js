@@ -124,7 +124,7 @@
     // count it once, on entry, while moving with a red against your heading
     if (inside && !prevInside && Math.hypot(v.vx || 0, v.vz || 0) > 6) {
       const vertical = Math.abs(v.vz || 0) > Math.abs(v.vx || 0);
-      if (CBZ.cityIsRed(vertical) && ticketCD <= 0) {
+      if (!it.noSignal && CBZ.cityIsRed(vertical) && ticketCD <= 0) {
         ticketCD = 4;
         // only a problem if a cop is around to see it (unseen = no narration —
         // the red light you blew through tells its own story)

@@ -239,8 +239,9 @@
 
       // the number on the building's own door (city/facade_openings.js), so the
       // listing and the brass digits by the front door agree
-      const num = (b && b.houseNumber) || (100 + (((lot.i | 0) * 17 + (lot.j | 0) * 7 + idx * 3) % 89) * 10);
-      const street = STREETS[(idx + (lot.i | 0)) % STREETS.length];
+      const num = (b && b.houseNumber) || (lot.address && lot.address.num) || (100 + (((lot.i | 0) * 17 + (lot.j | 0) * 7 + idx * 3) % 89) * 10);
+      // the street its door is on (city/downtown_plan.js lot.address), else a name off the list
+      const street = (lot.address && lot.address.street) || STREETS[(idx + (lot.i | 0)) % STREETS.length];
       const addr = num + " " + street + (island ? ", Bay Island" : "");
 
       // ---- read buildings.js's owner stamp (may be ABSENT on annex lots) ------
