@@ -1732,10 +1732,12 @@
          the whole sky, a white stick laid on the field. The earth is the
          country's: sand in the desert, dark gravel in the snow, brown loam
          elsewhere, taken well down (flat ground takes the whole sun). */
-      const EARTH = fl === "desert" ? 0x8a7552 : fl === "snow" ? 0x4e4a45 : 0x6a5a44;
-      const LANE = mixHex(EARTH, 0, 0.42);
-      const VERGE_G = mixHex(LANE, fl === "desert" ? 0x7a6a48 : 0x3d4622, 0.55);
-      const CROWN = mixHex(fl === "desert" ? 0x8c7a55 : 0x44522a, 0, 0.3);
+      // (tones as laid: the sun and sky lift flat ground about two and a half
+      // times, so a mid brown here was a pale beige slab on the field)
+      const DESERT = fl === "desert", SNOW = fl === "snow";
+      const LANE = DESERT ? 0x413626 : SNOW ? 0x23211f : 0x2e2518;
+      const VERGE_G = DESERT ? 0x3a3224 : 0x212513;
+      const CROWN = DESERT ? 0x36301f : 0x1f2711;
       const laneG = [], laneV = [], laneC = [], ends = [];
       // lay a flat sheet on the land under it (out here the ground is the
       // country's, graded within 12 cm of level: fringeFree)
@@ -1773,7 +1775,7 @@
         driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045)));
       }
       // (a drive is gravel laid on the earth: a shade lighter than the lane)
-      if (driveG.length) mergeAdd(root, driveG, layerMat(mixHex(LANE, 0x7d776c, 0.35), 1), { receive: true });
+      if (driveG.length) mergeAdd(root, driveG, layerMat(DESERT ? 0x3d3528 : 0x322e28, 1), { receive: true });
       for (const si of FR.sites) {
         const alongX = !!si.nz;                             // its front faces north or south: its width runs along x
         const o = { root: root, x: si.x, z: si.z, y: 0.03, nx: si.nx, nz: si.nz, w: alongX ? si.w : si.d, d: alongX ? si.d : si.w, name: cfg.name };
