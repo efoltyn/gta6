@@ -505,11 +505,6 @@
     m.position.set(x, y, z); parent.add(m);
     return m;
   }
-  function addCylinder(parent, x, y, z, r0, r1, h, hex, seg) {
-    const m = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg || 12), cmat(hex));
-    m.position.set(x, y, z); parent.add(m);
-    return m;
-  }
   function addCol(x, z, w, d, y0, y1) {
     const c = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: y0 || 0, y1: y1 == null ? 3 : y1 };
     CBZ.colliders.push(c); ROOM.cols.push(c);
@@ -546,14 +541,348 @@
 
      A real one: walnut-panelled walls to a navy acoustic band, a long table
      under three recessed lights, the country's live state on a video wall
-     at its end with a screen either side, a row of clocks over them, the
-     seal and the standards; a watch floor of three consoles along one side.
+     at its end with a screen either side, world clocks over them, the seal
+     and the standards; along one long wall the watch floor (a console run of
+     three positions), along the other a credenza under three screens.
      Everything stands on the floor top (the old carpet was 5 cm proud of
      it, and every piece stood on that), the carpet tops out 1.8 cm over it.
      ==================================================================== */
   function glow(m, hex, ei) { if (m && CBZ.cmat) m.material = CBZ.cmat(hex, { emissive: hex, ei: ei }); return m; }
   const PANEL = 0x4a3524, STILE = 0x3a2b1e, STEEL = 0x2b3038, TRIM = 0x8b96a6;
   const NAVY = 0x17283f, BRASS = 0xb99347, CARPET = 0x263c58, PAPER = 0xd8d2c4;
+
+  /* ---- THE ROOM'S FITTINGS, built from their parts ----------------------
+     The video wall's frame and the screens beside it, the clocks, the
+     watch-floor consoles, the credenza and its screens, the door's reader and
+     the phones are drawn with city/gov_rooms.js's pen (a = across the piece,
+     to the right of someone facing it; y = up from the floor; f = out of its
+     front): boxes, turned profiles and rods into ONE vertex-coloured mesh for
+     the whole room, with the civic rooms' cast seal (CBZ.govRooms.seal) in
+     it. Every lit face (the pictures on the screens, the phones' and the
+     reader's displays, the standby lamps) is a quad of ONE unlit mesh on ONE
+     painted atlas. The flags are the flag kit's own (CBZ.flags.staff). */
+  const ATLAS_W = 1024, ATLAS_H = 512;
+  // the atlas, [x, y, w, h] in pixels: six 16:9 pictures, the two small
+  // displays, four lamp colours
+  const SCR = {
+    map: [4, 4, 336, 189], news: [344, 4, 336, 189], aerial: [684, 4, 336, 189],
+    vtc: [4, 198, 336, 189], data: [344, 198, 336, 189], log: [684, 198, 336, 189],
+    phone: [8, 400, 120, 60], reader: [144, 400, 80, 56],
+    ledG: [240, 404, 12, 12], ledR: [260, 404, 12, 12], ledA: [280, 404, 12, 12], ledB: [300, 404, 12, 12],
+  };
+  // what the screens show: a world map with its contacts and tracks, a news
+  // channel, a drone's camera, a video call, readiness charts, a signals log.
+  // Seeded: the same pictures every time.
+  function paintScreens(cc) {
+    let sd = 90731;
+    const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    const fill = function (x, y, w, h, col) { cc.fillStyle = col; cc.fillRect(x, y, w, h); };
+    const text = function (t, x, y, px, col, bold) { cc.font = (bold ? "bold " : "") + px + "px monospace"; cc.fillStyle = col; cc.fillText(t, x, y); };
+    const line = function (x0, y0, x1, y1) { cc.beginPath(); cc.moveTo(x0, y0); cc.lineTo(x1, y1); cc.stroke(); };
+    const oval = function (x, y, rx, ry) { cc.beginPath(); cc.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); cc.fill(); };
+    const dome = function (x, y, rx, ry) { cc.beginPath(); cc.ellipse(x, y, rx, ry, 0, Math.PI, 0); cc.fill(); };
+    cc.textAlign = "left"; cc.textBaseline = "alphabetic";
+    fill(0, 0, ATLAS_W, ATLAS_H, "#05070a");
+    // THE MAP
+    let r = SCR.map, x = r[0], y = r[1], w = r[2], h = r[3];
+    fill(x, y, w, h, "#071a2c");
+    cc.strokeStyle = "rgba(90,150,210,0.22)"; cc.lineWidth = 1;
+    for (let i = 1; i < 12; i++) line(x + i * w / 12, y + 18, x + i * w / 12, y + h);
+    for (let j = 1; j < 6; j++) line(x, y + 18 + j * (h - 18) / 6, x + w, y + 18 + j * (h - 18) / 6);
+    cc.fillStyle = "#2a5a44";
+    for (const L of [[0.17, 0.36, 0.12], [0.26, 0.74, 0.08], [0.49, 0.32, 0.11], [0.55, 0.66, 0.09], [0.75, 0.38, 0.15], [0.86, 0.78, 0.06]]) {
+      cc.beginPath();
+      for (let k = 0; k < 16; k++) {
+        const a = k / 16 * Math.PI * 2, rr = L[2] * w * (0.7 + 0.5 * rnd());
+        const px = x + L[0] * w + Math.cos(a) * rr, py = y + 18 + L[1] * (h - 18) + Math.sin(a) * rr * 0.6;
+        if (k) cc.lineTo(px, py); else cc.moveTo(px, py);
+      }
+      cc.closePath(); cc.fill();
+    }
+    cc.setLineDash([4, 3]); cc.strokeStyle = "#f2c14e"; cc.lineWidth = 1.5;
+    for (let k = 0; k < 4; k++) {
+      const ax = x + w * (0.12 + rnd() * 0.3), ay = y + 30 + rnd() * (h - 50), bx = x + w * (0.55 + rnd() * 0.35), by = y + 30 + rnd() * (h - 50);
+      cc.beginPath(); cc.moveTo(ax, ay); cc.quadraticCurveTo((ax + bx) / 2, Math.min(ay, by) - 30, bx, by); cc.stroke();
+    }
+    cc.setLineDash([]); cc.lineWidth = 1;
+    for (let k = 0; k < 9; k++) {
+      const px = x + 12 + rnd() * (w - 24), py = y + 28 + rnd() * (h - 40);
+      cc.fillStyle = cc.strokeStyle = k % 3 ? "#ff5a4e" : "#58a6ff";
+      oval(px, py, 3, 3); cc.beginPath(); cc.arc(px, py, 7, 0, Math.PI * 2); cc.stroke();
+    }
+    fill(x, y, w, 16, "#0d2b4a"); text("GLOBAL SITUATION", x + 6, y + 12, 11, "#9cc9ff", true); text("1432Z", x + w - 44, y + 12, 11, "#9cc9ff", true);
+    // THE NEWS: the anchor at the desk, the city behind, the lower third
+    r = SCR.news; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    const grad = cc.createLinearGradient(x, y, x + w, y + h); grad.addColorStop(0, "#123a78"); grad.addColorStop(1, "#06142e");
+    cc.fillStyle = grad; cc.fillRect(x, y, w, h);
+    cc.fillStyle = "rgba(140,190,250,0.16)";
+    for (let k = 0; k < 13; k++) { const bw = 9 + rnd() * 14, bh = 24 + rnd() * 62; cc.fillRect(x + 160 + k * 13, y + 128 - bh, bw, bh); }
+    cc.fillStyle = "#1a2132"; dome(x + 92, y + h - 40, 64, 48);
+    fill(x + 87, y + h - 92, 10, 14, "#b98a6e");
+    cc.fillStyle = "#eef0f4"; cc.beginPath(); cc.moveTo(x + 80, y + h - 86); cc.lineTo(x + 104, y + h - 86); cc.lineTo(x + 92, y + h - 64); cc.closePath(); cc.fill();
+    cc.fillStyle = "#c6957a"; oval(x + 92, y + h - 108, 16, 21);
+    cc.fillStyle = "#3a2a20"; dome(x + 92, y + h - 116, 17, 14);
+    fill(x, y + h - 52, w, 22, "#c0161f"); text("BREAKING NEWS", x + 8, y + h - 36, 13, "#ffffff", true);
+    fill(x, y + h - 30, w, 18, "#f2f2f2"); text("TROOPS MASS ON THE NORTHERN BORDER", x + 8, y + h - 17, 11, "#14171c", true);
+    fill(x, y + h - 12, w, 12, "#0a0c10"); text("MARKETS FALL 3%  |  CABINET MEETS AT NOON  |  STORM WARNING", x + 6, y + h - 3, 9, "#b8c0cc");
+    fill(x + 8, y + 8, 36, 15, "#c0161f"); text("LIVE", x + 13, y + 20, 11, "#ffffff", true);
+    // THE DRONE: fields and roofs from 18,000 ft, the road, the reticle
+    r = SCR.aerial; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#2b302b");
+    for (let k = 0; k < 46; k++) { const v = 36 + (rnd() * 44 | 0); fill(x + rnd() * (w - 30), y + rnd() * (h - 20), 12 + rnd() * 40, 8 + rnd() * 28, "rgb(" + v + "," + (v + 6) + "," + v + ")"); }
+    cc.strokeStyle = "#8d9289"; cc.lineWidth = 4; line(x, y + h * 0.64, x + w, y + h * 0.46);
+    cc.lineWidth = 3; line(x + w * 0.36, y, x + w * 0.47, y + h);
+    fill(x + w * 0.52, y + h * 0.26, 26, 18, "#c4c8bf"); fill(x + w * 0.57, y + h * 0.33, 14, 22, "#b4b8af");
+    for (let k = 0; k < 6; k++) { const u = 0.08 + 0.84 * rnd(); fill(x + w * u, y + h * (0.64 - 0.18 * u) - 1, 4, 2, "#eef0ea"); }
+    cc.strokeStyle = "#ffffff"; cc.lineWidth = 1.5;
+    { const mx = x + w / 2, my = y + h / 2;
+      line(mx - 42, my, mx - 12, my); line(mx + 12, my, mx + 42, my); line(mx, my - 32, mx, my - 10); line(mx, my + 10, mx, my + 32);
+      cc.strokeRect(mx - 20, my - 15, 40, 30); }
+    text("ALT 18450", x + 6, y + 14, 10, "#ffffff"); text("HDG 274", x + 6, y + 26, 10, "#ffffff"); text("IR WHT", x + w - 48, y + 14, 10, "#ffffff");
+    text("38.8977N 077.0365W", x + w - 130, y + h - 8, 10, "#ffffff");
+    cc.fillStyle = "#ff3030"; oval(x + 12, y + h - 12, 4, 4); text("REC", x + 20, y + h - 8, 10, "#ffffff");
+    // THE CALL: four principals, each in his own office
+    r = SCR.vtc; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#0b0d10");
+    const tiles = [["#3d4a5a", "#c89878", "DEFENCE"], ["#4b3d33", "#8a5f48", "STATE"], ["#2f4038", "#d6a98a", "INTELLIGENCE"], ["#3e3e50", "#b07e62", "TREASURY"]];
+    for (let k = 0; k < 4; k++) {
+      const tx = x + (k % 2) * w / 2 + 2, ty = y + (k >> 1) * h / 2 + 2, tw = w / 2 - 4, th = h / 2 - 4, T = tiles[k];
+      cc.save(); cc.beginPath(); cc.rect(tx, ty, tw, th); cc.clip();
+      fill(tx, ty, tw, th, T[0]);
+      cc.fillStyle = "rgba(0,0,0,0.18)"; for (let s = 1; s < 4; s++) cc.fillRect(tx, ty + s * th / 4, tw, 2);
+      cc.fillStyle = "#1c2230"; dome(tx + tw / 2, ty + th + 4, tw * 0.3, th * 0.42);
+      cc.fillStyle = T[1]; oval(tx + tw / 2, ty + th * 0.46, tw * 0.075, th * 0.2);
+      fill(tx, ty + th - 14, tw, 14, "rgba(0,0,0,0.55)"); text(T[2], tx + 4, ty + th - 4, 10, "#ffffff", true);
+      cc.restore();
+    }
+    // THE READINESS BOARD: two trends, a bar chart, the alert state
+    r = SCR.data; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#0a1220"); text("READINESS", x + 8, y + 16, 11, "#8fc1ff", true);
+    const chart = function (x0, y0, cw, ch, col, bars) {
+      cc.strokeStyle = "rgba(140,170,210,0.28)"; cc.lineWidth = 1; cc.strokeRect(x0, y0, cw, ch);
+      for (let s = 1; s < 4; s++) line(x0, y0 + s * ch / 4, x0 + cw, y0 + s * ch / 4);
+      if (bars) {
+        cc.fillStyle = col;
+        for (let k = 0; k < 10; k++) { const v = 0.2 + 0.75 * rnd(); cc.fillRect(x0 + 4 + k * (cw - 8) / 10, y0 + ch - v * ch, (cw - 8) / 10 - 3, v * ch); }
+        return;
+      }
+      cc.strokeStyle = col; cc.lineWidth = 2; cc.beginPath();
+      let v = 0.5;
+      for (let k = 0; k <= 24; k++) {
+        v = Math.max(0.08, Math.min(0.92, v + (rnd() - 0.5) * 0.25));
+        if (k) cc.lineTo(x0 + k * cw / 24, y0 + ch - v * ch); else cc.moveTo(x0, y0 + ch - v * ch);
+      }
+      cc.stroke();
+    };
+    chart(x + 8, y + 26, 152, 70, "#f29d38", false); chart(x + 176, y + 26, 152, 70, "#3fd0c0", false); chart(x + 8, y + 110, 152, 70, "#5a9cff", true);
+    text("DEFCON", x + 180, y + 124, 11, "#8fc1ff", true); text("3", x + 182, y + 170, 42, "#ffcc33", true);
+    text("ALERT", x + 240, y + 124, 11, "#8fc1ff", true); text("72%", x + 240, y + 162, 24, "#ff6a5a", true);
+    // THE SIGNALS LOG
+    r = SCR.log; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#030806"); fill(x, y, w, 14, "#0f2a1a"); text("SIGNALS LOG", x + 6, y + 11, 10, "#7dffa8", true);
+    const words = ["CABLE", "FLASH", "PRIORITY", "ROUTINE", "OPS", "SIGINT", "ACK", "RELAY", "EMBASSY", "PATROL", "CONTACT", "BRIEF", "RECALL", "NAVAL"];
+    for (let k = 0; k < 13; k++) {
+      let s = String(900 + k * 7) + "Z ";
+      for (let q = 3 + (rnd() * 4 | 0); q > 0; q--) s += words[rnd() * words.length | 0] + " ";
+      text(s, x + 6, y + 27 + k * 12, 10, k === 9 ? "#ffd166" : "#7dffa8");
+    }
+    // a desk phone's display, the reader's, the lamps
+    r = SCR.phone; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#a9c7a0"); text("LINE 1  SECURE", x + 4, y + 14, 10, "#1b2a1b", true); text("14:32", x + 4, y + 34, 16, "#1b2a1b", true);
+    fill(x + 4, y + 41, w - 8, 1, "#1b2a1b"); text("DIR HOLD CONF", x + 4, y + 54, 9, "#1b2a1b");
+    r = SCR.reader; x = r[0]; y = r[1]; w = r[2]; h = r[3];
+    fill(x, y, w, h, "#06120c"); text("PRESENT", x + 5, y + 15, 9, "#7dffa8", true); text("CARD", x + 5, y + 27, 9, "#7dffa8", true);
+    cc.strokeStyle = "#7dffa8"; cc.lineWidth = 2; cc.strokeRect(x + 52, y + 8, 20, 28); text("PIN ----", x + 5, y + 48, 9, "#4fbf7a");
+    for (const k of [["ledG", "#46ff8c"], ["ledR", "#ff3b30"], ["ledA", "#ffb020"], ["ledB", "#5aa8ff"]]) { r = SCR[k[0]]; fill(r[0], r[1], r[2], r[3], k[1]); }
+  }
+  // the atlas's material: painted when it is first drawn (canvasTexLive: a
+  // room nobody has walked into holds no canvas), once a session
+  let SCREEN_MAT = null;
+  function screenMat() {
+    if (SCREEN_MAT) return SCREEN_MAT;
+    const A = canvasTexLive(ATLAS_W, ATLAS_H);
+    if (A.paintWith) A.paintWith(function () { paintScreens(A.cc); });
+    else { paintScreens(A.cc); A.paint(); }
+    SCREEN_MAT = new THREE.MeshBasicMaterial({ map: A.tex });
+    return SCREEN_MAT;
+  }
+  // the lit faces, as quads into one geometry. add(P, a, y, f, psi, tilt, w, h, key):
+  // centred on pen P's (a, y, f), turned psi more than the pen, tilted back by
+  // tilt (its top away from the viewer), w x h, showing atlas panel `key`
+  function srLitList() {
+    const pos = [], uv = [], idx = [];
+    return {
+      add: function (P, a, y, f, psi, tilt, w, h, key) {
+        const yaw = P.yaw + (psi || 0), t = tilt || 0;
+        const ax = Math.cos(yaw), az = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
+        const ux = -fx * Math.sin(t), uy = Math.cos(t), uz = -fz * Math.sin(t);
+        const cx = P.wx(a, f), cy = P.y + y, cz = P.wz(a, f), hw = w / 2, hh = h / 2, n = pos.length / 3;
+        for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(cx + ax * c[0] * hw + ux * c[1] * hh, cy + uy * c[1] * hh, cz + az * c[0] * hw + uz * c[1] * hh);
+        const r = SCR[key], u0 = (r[0] + 1) / ATLAS_W, u1 = (r[0] + r[2] - 1) / ATLAS_W, v0 = 1 - (r[1] + r[3] - 1) / ATLAS_H, v1 = 1 - (r[1] + 1) / ATLAS_H;
+        uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+        idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      },
+      mesh: function () {
+        if (!idx.length) return null;
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        geo.setIndex(idx);
+        geo.computeBoundingSphere();
+        const m = new THREE.Mesh(geo, screenMat());
+        m.name = "situation-room-screens";
+        m.matrixAutoUpdate = false; m.updateMatrix();
+        return m;
+      },
+    };
+  }
+  // a sub-assembly turned psi in a pen's frame: where its own (da, df) lands
+  function srTurn(a, f, psi, da, df) { const c = Math.cos(psi), s = Math.sin(psi); return [a + da * c + df * s, f - da * s + df * c]; }
+
+  // A FLAT PANEL ON THE WALL: centre (a, yc), W x Hh, on a mount `off` off the
+  // wall, `dep` deep, a bezel `bz` wide standing 4 mm proud of the glass and a
+  // standby lamp on it. key: its picture (null: the caller hangs its own)
+  function srDisplay(P, L, a, yc, W, Hh, off, dep, bz, key) {
+    const y0 = yc - Hh / 2, fF = off + dep;
+    for (const s of [-1, 1]) P.box(0x3a3f47, a + s * W * 0.24, yc - Hh * 0.3, off / 2, 0.05, Hh * 0.6, off);   // the mount's rails
+    P.box(0x15171b, a, y0, off + dep / 2, W, Hh, dep);                                                       // the panel
+    P.box(0x23262b, a, y0 + Hh - bz, fF + 0.003, W, bz, 0.006);                                              // the bezel
+    P.box(0x23262b, a, y0, fF + 0.003, W, bz, 0.006);
+    for (const s of [-1, 1]) P.box(0x23262b, a + s * (W - bz) / 2, y0 + bz, fF + 0.003, bz, Hh - 2 * bz, 0.006);
+    if (key) L.add(P, a, yc, fF + 0.002, 0, 0, W - 2 * bz, Hh - 2 * bz, key);
+    L.add(P, a + W / 2 - bz - 0.04, y0 + bz / 2, fF + 0.0065, 0, 0, 0.012, 0.006, "ledB");
+  }
+  // A 24-INCH MONITOR: a 16 mm panel with a 1 cm bezel and a deeper chin, the
+  // electronics behind it, the VESA head; centre (a, yc, f), turned psi.
+  // Returns where its arm takes hold.
+  function srMonitor(P, L, a, yc, f, psi, key) {
+    let p = srTurn(a, f, psi, 0, 0); P.box(0x15171b, p[0], yc - 0.165, p[1], 0.545, 0.33, 0.016, psi);
+    p = srTurn(a, f, psi, 0, -0.023); P.box(0x1d2025, p[0], yc - 0.12, p[1], 0.36, 0.22, 0.03, psi);
+    p = srTurn(a, f, psi, 0, -0.045); P.box(0x2a2e34, p[0], yc - 0.05, p[1], 0.1, 0.1, 0.016, psi);
+    p = srTurn(a, f, psi, 0, 0.0095); L.add(P, p[0], yc + 0.005, p[1], psi, 0, 0.525, 0.296, key);
+    p = srTurn(a, f, psi, 0.23, 0.0085); L.add(P, p[0], yc - 0.155, p[1], psi, 0, 0.008, 0.004, "ledB");
+    return srTurn(a, f, psi, 0, -0.053);
+  }
+  // A DESK PHONE: the base, the key face sloped up toward the caller with its
+  // display and twelve keys, the handset in its cradle on the left. (a, y, f)
+  // its centre on the top it stands on, turned psi; col the body, hand the handset
+  function srPhone(P, L, a, y, f, psi, col, hand) {
+    const T = 0.36, ct = Math.cos(T), st = Math.sin(T);
+    const at = function (da, df) { return srTurn(a, f, psi, da, df); };
+    let p = at(0, 0); P.box(col, p[0], y, p[1], 0.24, 0.026, 0.19, psi);
+    p = at(0.03, -0.065); P.box(col, p[0], y + 0.026, p[1], 0.15, 0.055, 0.05, psi);
+    const sy = y + 0.058, sf = -0.005;
+    p = at(0.03, sf); P.box(col, p[0], sy - 0.008, p[1], 0.15, 0.016, 0.17, psi, T);
+    // a point on the face's top: u across, v up the slope, lift off it
+    const on = function (u, v, lift) {
+      const q = at(0.03 + u, sf + 0.008 * st - v * ct + lift * st);
+      return [q[0], sy + 0.008 * ct + v * st + lift * ct, q[1]];
+    };
+    let q = on(0, 0.045, 0.001); L.add(P, q[0], q[1], q[2], psi, Math.PI / 2 - T, 0.09, 0.045, "phone");
+    for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) { q = on(c * 0.026, -0.005 - r * 0.02, 0.003); P.box(0x8d949c, q[0], q[1] - 0.003, q[2], 0.018, 0.006, 0.013, psi, T); }
+    const hc = hand != null ? hand : 0x16181b;
+    p = at(-0.085, 0); P.box(hc, p[0], y + 0.026, p[1], 0.045, 0.03, 0.2, psi);
+    for (const e of [-1, 1]) { p = at(-0.085, e * 0.075); P.box(hc, p[0], y + 0.026, p[1], 0.055, 0.045, 0.055, psi); }
+  }
+  // A WALL CLOCK, 43 cm: a turned black bezel, a white dial sunk in it with
+  // twelve marks, the hour, minute and red second hands, the boss. f0: the
+  // face of the wall it hangs on
+  const SR_CLOCK = [[0.172, 0], [0.205, 0], [0.214, 0.012], [0.212, 0.03], [0.203, 0.042], [0.188, 0.047], [0.176, 0.041], [0.172, 0]];
+  const SR_CLOCK_H = [7, 12, 17, 22];          // four time zones
+  function srClock(P, a, yc, f0, hh, mm, ss) {
+    const K = CBZ.govRooms._kit, R = Math.PI / 2;
+    P.geo(0x1c1f24, K.gLathe("sitroom-clock", SR_CLOCK, 28), a, yc, f0, 1, 1, 1, 0, R);
+    P.geo(0xf3f0e7, K.gCyl(28, 1), a, yc, f0 + 0.02, 0.174, 0.006, 0.174, 0, R);
+    for (let k = 0; k < 12; k++) {
+      const t = k * Math.PI / 6, big = k % 3 === 0, rr = big ? 0.142 : 0.148;
+      P.geo(0x1c1f24, K.gBox(), a + Math.sin(t) * rr, yc + Math.cos(t) * rr, f0 + 0.0235, big ? 0.011 : 0.005, big ? 0.04 : 0.026, 0.002, 0, 0, -t);
+    }
+    const hand = function (t, len, w, col, df) { P.geo(col, K.gBox(), a + Math.sin(t) * len * 0.38, yc + Math.cos(t) * len * 0.38, f0 + df, w, len, 0.002, 0, 0, -t); };
+    hand(((hh % 12) + mm / 60) * Math.PI / 6, 0.12, 0.011, 0x15171b, 0.026);
+    hand(mm * Math.PI / 30, 0.175, 0.007, 0x15171b, 0.029);
+    hand(ss * Math.PI / 30, 0.19, 0.0025, 0xb3241e, 0.032);
+    P.geo(0x15171b, K.gCyl(12, 1), a, yc, f0 + 0.031, 0.009, 0.006, 0.009, 0, R);
+  }
+  // THE CLEARANCE READER: a brushed steel backplate, the reader with its
+  // display and status lamp, a 3 x 4 keypad, the card pad. P on the wall's face
+  function srReader(P, L) {
+    const y0 = 1.06;
+    P.box(0xa9afb6, 0, y0, 0.009, 0.13, 0.31, 0.01);
+    P.box(0x1b1e23, 0, y0 + 0.025, 0.031, 0.1, 0.26, 0.034);
+    L.add(P, 0, y0 + 0.232, 0.0485, 0, 0, 0.074, 0.05, "reader");
+    L.add(P, 0, y0 + 0.27, 0.0485, 0, 0, 0.05, 0.007, "ledG");
+    for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) P.box(0x8d949c, c * 0.027, y0 + 0.105 + r * 0.023, 0.05, 0.02, 0.016, 0.005);
+    P.box(0x2b3036, 0, y0 + 0.04, 0.0495, 0.08, 0.05, 0.003);
+    P.box(0xc9ced4, 0, y0 + 0.058, 0.0515, 0.014, 0.014, 0.002);
+  }
+  // THE WATCH FLOOR: one console run of n positions, PW wide each, its back
+  // to the wall (P on the wall's face). A steel bay for the machines on a
+  // black kick plate, louvred doors into the knee wells, walnut end panels and
+  // dividers, a worktop with a rubber nose and a cable upstand; at each
+  // position a pole arm with two monitors, a keyboard and mouse, a phone.
+  // keys: the monitors' pictures, left to right
+  function srWatchFloor(P, L, n, PW, keys) {
+    const LEN = n * PW, B0 = 0.07, F1 = 0.9, TOP = 0.76, CW = 0.45;
+    P.box(0x14171b, 0, 0, (B0 + CW - 0.03) / 2, LEN - 0.06, 0.1, CW - B0 - 0.03);
+    P.box(STEEL, 0, 0.1, (B0 + CW) / 2, LEN - 0.04, TOP - 0.13, CW - B0);
+    for (let i = 0; i <= n; i++) P.box(PANEL, -LEN / 2 + i * PW + (i === 0 ? 0.0125 : i === n ? -0.0125 : 0), 0, (B0 + F1) / 2, 0.025, TOP - 0.03, F1 - B0);
+    P.box(0x3b3f46, 0, TOP - 0.03, (B0 + F1) / 2, LEN + 0.02, 0.03, F1 - B0);
+    P.rod(0x15171a, -LEN / 2 - 0.01, TOP - 0.015, F1, LEN / 2 + 0.01, TOP - 0.015, F1, 0.015, 10);
+    P.box(STEEL, 0, TOP, B0 + 0.015, LEN + 0.02, 0.09, 0.03);
+    for (let i = 0; i < n; i++) {
+      const c = (i - (n - 1) / 2) * PW;
+      for (const s of [-1, 1]) {
+        const dc = c + s * PW / 4;
+        P.box(0x353a42, dc, 0.13, CW + 0.006, PW / 2 - 0.06, TOP - 0.19, 0.012);
+        for (let k = 0; k < 6; k++) P.box(0x17191d, dc, 0.42 + k * 0.03, CW + 0.0125, PW / 2 - 0.22, 0.01, 0.003);
+      }
+      // the pole on its flange at the back, a collar, an arm out to each monitor
+      P.cyl(0x2a2e34, c, TOP, 0.155, 0.05, 0.05, 0.012, 16);
+      P.cyl(0x2a2e34, c, TOP, 0.155, 0.017, 0.017, 0.56, 12);
+      P.cyl(0x2a2e34, c, TOP + 0.56, 0.155, 0.021, 0.021, 0.02, 12);
+      P.cyl(0x2a2e34, c, TOP + 0.37, 0.155, 0.026, 0.026, 0.05, 12);
+      for (const s of [-1, 1]) {
+        const m = srMonitor(P, L, c + s * 0.29, TOP + 0.41, 0.29, -s * 0.2, keys[(i * 2 + (s > 0 ? 1 : 0)) % keys.length]);
+        P.rod(0x2a2e34, c, TOP + 0.395, 0.155, m[0], TOP + 0.395, m[1], 0.013, 8);
+        P.cyl(0x2a2e34, m[0], TOP + 0.37, m[1], 0.018, 0.018, 0.05, 10);
+      }
+      // the keyboard (its case, five rows of keys), the mouse on its mat, the phone
+      P.box(0x23262b, c, TOP, 0.64, 0.44, 0.018, 0.145);
+      for (let r = 0; r < 5; r++) P.box(0x40444b, c - 0.012, TOP + 0.018, 0.585 + r * 0.026, 0.39, 0.008, 0.02);
+      P.box(0x1b1e22, c + 0.36, TOP, 0.63, 0.24, 0.003, 0.2);
+      P.ball(0x2c2f35, c + 0.36, TOP + 0.012, 0.64, 0.031, 0.017, 0.055, 10);
+      srPhone(P, L, c - 0.58, TOP, 0.5, 0.5, 0x2b2e33, null);
+    }
+  }
+  // THE CREDENZA: a black plinth set back, a dark carcass that shows only in
+  // the reveals, walnut end panels, twelve walnut doors in pairs with brass
+  // bar pulls, a granite top with a rounded nose; on it the secure phone, a
+  // letter tray, binders between bookends and the conference codec. P on the
+  // wall's face, the run `len` long
+  function srCredenza(P, L, len) {
+    const B0 = 0.065, D = 0.5, HC = 0.74, F0 = B0 + D;
+    P.box(0x14171b, 0, 0, B0 + (D - 0.05) / 2, len - 0.08, 0.08, D - 0.05);
+    P.box(0x22180f, 0, 0.08, B0 + (D - 0.02) / 2, len - 0.04, HC - 0.11, D - 0.02);
+    for (const s of [-1, 1]) P.box(PANEL, s * (len / 2 - 0.0125), 0, B0 + D / 2, 0.025, HC - 0.03, D);
+    const nd = 12, dw = (len - 0.05) / nd;
+    for (let i = 0; i < nd; i++) {
+      const a = -(len - 0.05) / 2 + dw * (i + 0.5), e = a + (i % 2 ? -1 : 1) * (dw / 2 - 0.05);
+      P.box(0x5b3d28, a, 0.095, F0 - 0.009, dw - 0.004, HC - 0.15, 0.018);
+      P.rod(0xc9a45a, e, 0.42, F0 + 0.028, e, 0.62, F0 + 0.028, 0.007, 8);
+      for (const yy of [0.44, 0.6]) P.rod(0xc9a45a, e, yy, F0, e, yy, F0 + 0.028, 0.005, 6);
+    }
+    P.box(0x2a2b2e, 0, HC - 0.03, B0 + D / 2, len + 0.03, 0.03, D + 0.02);
+    P.rod(0x2a2b2e, -len / 2 - 0.015, HC - 0.015, F0 + 0.01, len / 2 + 0.015, HC - 0.015, F0 + 0.01, 0.015, 10);
+    srPhone(P, L, -2.45, HC, 0.34, 0, 0xcfc8b8, 0x2a2b2e);
+    P.box(0x2e3238, -1.45, HC, 0.33, 0.34, 0.006, 0.26);
+    for (const s of [-1, 1]) { P.box(0x2e3238, -1.45 + s * 0.167, HC, 0.33, 0.006, 0.055, 0.26); P.box(0x2e3238, -1.45, HC, 0.33 + s * 0.127, 0.34, 0.055, 0.006); }
+    P.box(0xeeeae0, -1.45, HC + 0.006, 0.33, 0.3, 0.028, 0.22);
+    const BIND = [0x1f3a66, 0x6e1a2c, 0x1b1e23, 0x1f3a66, 0x2f4a3a];
+    for (let k = 0; k < 5; k++) { const ba = 1.25 + k * 0.064; P.box(BIND[k], ba, HC, 0.3, 0.056, 0.31, 0.27); P.box(0xeeeae0, ba, HC + 0.19, 0.4355, 0.034, 0.07, 0.002); }
+    for (const s of [-1, 1]) P.box(0x2e3238, 1.378 + s * 0.183, HC, 0.3, 0.004, 0.17, 0.16);
+    P.box(0x111316, 0, HC, 0.33, 0.44, 0.045, 0.22);
+    L.add(P, 0.17, HC + 0.0225, 0.4405, 0, 0, 0.008, 0.005, "ledG");
+  }
   function buildRoom() {
     if (!CFG.PRESIDENCY_SITROOM || !window.THREE) return false;
     const site = mansionSite();
@@ -700,10 +1029,7 @@
     }
     if (doorOnX) addBox(grp, fOut, Y + 2.73, dC, 0.34, 0.22, GAP + 0.46, TRIM);
     else addBox(grp, dC, Y + 2.73, fOut, GAP + 0.46, 0.22, 0.34, TRIM);
-    // the clearance reader beside it (outside), its lamp green
-    const rd = doorOnX ? { x: dSide + outS * 0.16, z: dC + GAP / 2 + 0.55 } : { x: dC + GAP / 2 + 0.55, z: dSide + outS * 0.16 };
-    addBox(grp, rd.x, Y + 1.18, rd.z, 0.18, 0.52, 0.18, STEEL);
-    addBox(grp, rd.x + (doorOnX ? outS * 0.1 : 0), Y + 1.2, rd.z + (doorOnX ? 0 : outS * 0.1), doorOnX ? 0.035 : 0.14, 0.2, doorOnX ? 0.14 : 0.035, 0x66d89c);
+    // (its clearance reader is with the fittings below)
     // vision glass travels with the leaf
     const vision = addBox(door, 0, 0.16, 0, doorOnX ? 0.18 : 0.82, 0.52, doorOnX ? 0.82 : 0.18, 0x8fb0c4);
     vision.material = new THREE.MeshBasicMaterial({ color: 0x8fb0c4, transparent: true, opacity: 0.42 });
@@ -751,17 +1077,12 @@
         ROOM.seats += hr && hr.seats ? hr.seats.length : 0;
       } catch (e) {}
     }
-    // briefing books, a map, two red phones: a table people work at
+    // briefing books, a map, two red phones (drawn with the fittings below):
+    // a table people work at
     const along = function (a, b) { return alongX ? { x: tcx + a, z: tcz + b } : { x: tcx + b, z: tcz + a }; };
     const tw = function (a, b, y, la, lb, h, col) { const p = along(a, b); return addBox(grp, p.x, Y + y, p.z, alongX ? la : lb, h, alongX ? lb : la, col); };
     tw(0, 0, 0.7535, len * 0.62, 0.56, 0.027, 0x3b2b27);
-    for (const s of [-1, 1]) {
-      tw(s * len * 0.3, 0.5, 0.768, 0.34, 0.48, 0.055, PAPER);
-      tw(s * len * 0.42, -0.5, 0.80, 0.22, 0.34, 0.12, 0x8f3434);
-      // the handset lying in its cradle across the top, and the dial plate
-      tw(s * len * 0.42, -0.5, 0.875, 0.07, 0.32, 0.05, 0x5c1d1d);
-      tw(s * len * 0.42 + 0.06, -0.5, 0.862, 0.06, 0.12, 0.006, 0xd8d2c4);
-    }
+    for (const s of [-1, 1]) tw(s * len * 0.3, 0.5, 0.768, 0.34, 0.48, 0.055, PAPER);
     tw(far * 0.4, 0, 0.768, 1.4, 0.9, 0.012, 0xcfc6a8);
     // THE WAR IS ORDERED FROM THESE (city/warroom.js; wireZones below): the
     // red phone on the left is the line to the army (War / Peace), the one on
@@ -775,85 +1096,98 @@
       head: { x: headX, z: headZ },
       spot: function (a, b) { return along(far * a, b); } };
 
-    // ---- THE VIDEO WALL at the far end: the country's live board, a screen
-    // either side, a row of clocks over them, the seal above the board
+    // ---- THE VIDEO WALL at the far end: the country's live board (this face
+    // is ROOM.board's picture; its frame is with the fittings)
     const wallF = alongX ? (far > 0 ? fx1 : fx0) : (far > 0 ? fz1 : fz0);
     const inw = -far;                                // from the far wall back into the room
-    const onWall = function (lat, y, w, h, depth, off, col) {
-      const n = wallF + inw * (off + depth / 2);
-      return alongX ? addBox(grp, n, Y + y, cz + lat, depth, h, w, col) : addBox(grp, cx + lat, Y + y, n, w, h, depth, col);
-    };
     const span = alongX ? fz1 - fz0 : fx1 - fx0;
     const bw = Math.min(6.4, span - 5.0);
-    onWall(0, 1.85, bw + 0.3, 1.9, 0.10, 0.04, STEEL);
     const face = new THREE.Mesh(new THREE.PlaneGeometry(bw, bw / 4), new THREE.MeshBasicMaterial({ map: ROOM.board.tex }));
     const fn = wallF + inw * 0.16;
     if (alongX) { face.position.set(fn, Y + 1.85, cz); face.rotation.y = inw > 0 ? Math.PI / 2 : -Math.PI / 2; }
     else { face.position.set(cx, Y + 1.85, fn); face.rotation.y = inw > 0 ? 0 : Math.PI; }
     grp.add(face);
-    for (const e of [-1, 1]) {
-      const lat = e * (bw / 2 + 1.25);
-      onWall(lat, 1.85, 1.9, 1.15, 0.08, 0.04, STEEL);
-      glow(onWall(lat, 1.85, 1.75, 1.0, 0.02, 0.12, 0x39516a), 0x39516a, 0.55);
-      // two clocks over each side screen
-      for (const k of [-0.5, 0.5]) {
-        onWall(lat + k, 3.0, 0.46, 0.46, 0.05, 0.04, 0x1b1e23);
-        onWall(lat + k, 3.0, 0.38, 0.38, 0.01, 0.09, 0xf1ece0);
-        onWall(lat + k, 3.04, 0.02, 0.14, 0.01, 0.1, 0x1b1e23);
-        onWall(lat + k + 0.04, 3.0, 0.1, 0.02, 0.01, 0.1, 0x1b1e23);
+
+    // ---- THE FITTINGS (THE ROOM'S FITTINGS, above buildRoom). Each face they
+    // stand on gets a frame: at (x, z) on the face, looking into the room
+    // along (nx, nz); a runs along the face, f out of it. What stands on the
+    // floor is solid (solidRect: an a/f rectangle of a frame, floor to y1).
+    const GR = CBZ.govRooms, KIT = { group: grp }, LIT = srLitList();
+    const draw = !!(GR && GR.pen && GR.flush && GR.seal && GR._kit);
+    const frameAt = function (x, z, nx, nz) {
+      const yaw = Math.atan2(nx, nz), s = Math.sin(yaw), c = Math.cos(yaw);
+      return { yaw: yaw, wx: function (a, f) { return x + a * c + f * s; }, wz: function (a, f) { return z - a * s + f * c; },
+        pen: function () { return GR.pen(KIT, x, Y, z, yaw); } };
+    };
+    const solidRect = function (Fr, a0, a1, f0, f1, y1) {
+      const xa = Fr.wx(a0, f0), xb = Fr.wx(a1, f1), za = Fr.wz(a0, f0), zb = Fr.wz(a1, f1);
+      const c = addCol((xa + xb) / 2, (za + zb) / 2, Math.abs(xb - xa), Math.abs(zb - za), Y, Y + y1);
+      c.noStep = true; c.noBreach = true;           // furniture: a blocker, never a stair or a wall to blow open
+      return c;
+    };
+    // the far wall: the board's frame (a 15 cm bezel 4 mm proud of its face),
+    // a screen either side, a pair of world clocks over each, the seal over the
+    // board on the acoustic band (clear of the brass datum under it)
+    const farF = alongX ? frameAt(wallF, cz, inw, 0) : frameAt(cx, wallF, 0, inw);
+    if (draw) {
+      const P = farF.pen();
+      srDisplay(P, LIT, 0, 1.85, bw + 0.3, 1.9, 0.04, 0.118, 0.15, null);
+      for (const e of [-1, 1]) {
+        const lat = e * (bw / 2 + 1.25);
+        srDisplay(P, LIT, lat, 1.85, 1.9, 1.15, 0.07, 0.045, 0.028, e < 0 ? "news" : "aerial");
+        for (const k of [-0.5, 0.5]) srClock(P, lat + k, 3.12, 0.03, SR_CLOCK_H[(e + 1) + (k > 0 ? 1 : 0)], 10, 37);
       }
-    }
-    const seal = addCylinder(grp, 0, 0, 0, 0.42, 0.42, 0.06, BRASS, 24);
-    { const n = wallF + inw * 0.07;
-      if (alongX) { seal.position.set(n, Y + 3.25, cz); seal.rotation.z = Math.PI / 2; }
-      else { seal.position.set(cx, Y + 3.25, n); seal.rotation.x = Math.PI / 2; } }
-    ROOM.stateSymbols++;
-    for (const e of [-1, 1]) {
-      const lat = e * (span / 2 - 0.5);
-      const p = alongX ? { x: wallF + inw * 0.45, z: cz + lat } : { x: cx + lat, z: wallF + inw * 0.45 };
-      addBox(grp, p.x, Y + 0.15, p.z, 0.44, 0.30, 0.44, 0x1b1e23);
-      addBox(grp, p.x, Y + 1.46, p.z, 0.05, 2.32, 0.05, BRASS);
-      addBox(grp, p.x + (alongX ? 0 : -e * 0.47), Y + 2.05, p.z + (alongX ? -e * 0.47 : 0), alongX ? 0.04 : 0.9, 1.0, alongX ? 0.9 : 0.04, e < 0 ? 0x2f4f86 : 0x8f3434);
-      addCol(p.x, p.z, 0.44, 0.44, Y, Y + 0.3);
+      GR.seal(null, { p: function () { return { x: farF.wx(0, 0.03), z: farF.wz(0, 0.03) }; }, y: Y, h: { b: KIT } }, 0, 0, 3.35, 0.42, null, farF.yaw);
       ROOM.stateSymbols++;
     }
+    // the nation's flag (on the left as you face the board) and the head of
+    // state's standard, on their staffs in the two corners, falling toward it
+    if (CBZ.flags && CBZ.flags.staff) {
+      const nat = CBZ.flags.home ? CBZ.flags.home() : "republic";
+      const ax = Math.cos(farF.yaw), az = -Math.sin(farF.yaw);
+      for (const e of [-1, 1]) {
+        const lat = e * (span / 2 - 0.55);
+        try { CBZ.flags.staff(grp, { x: farF.wx(lat, 0.5), y: Y, z: farF.wz(lat, 0.5), flyX: -e * ax, flyZ: -e * az, id: e < 0 ? nat : "standard:" + nat }); } catch (err) {}
+        solidRect(farF, lat - 0.19, lat + 0.19, 0.31, 0.69, 2.45);
+        ROOM.stateSymbols++;
+      }
+    }
 
-    // ---- THE WATCH FLOOR: three consoles along the side wall away from the door
+    // ---- THE WATCH FLOOR along one long wall: a console run of three
+    // positions, each with its own task chair (loose, like the table's)
+    const watchF = alongX ? frameAt(tcx, fz0, 0, 1) : frameAt(fx0, tcz, 1, 0);
+    if (draw) srWatchFloor(watchF.pen(), LIT, 3, 1.8, ["map", "log", "aerial", "data", "vtc", "map"]);
+    solidRect(watchF, -2.7, 2.7, 0.07, 0.915, 0.76);
     let stationSeats = 0;
-    const sideF = alongX ? fz0 : fx0;                // a long side wall
-    for (let i = 0; i < 3; i++) {
-      const a = (i - 1) * 2.1;
-      const px = alongX ? tcx + a : sideF + 0.55, pz = alongX ? sideF + 0.55 : tcz + a;
-      addBox(grp, px, Y + 0.37, pz, alongX ? 1.5 : 0.7, 0.74, alongX ? 0.7 : 1.5, STEEL);
-      addBox(grp, px, Y + 0.76, pz, alongX ? 1.6 : 0.78, 0.04, alongX ? 0.78 : 1.6, TRIM);
-      for (const k of [-0.36, 0.36]) {
-        const mx = alongX ? px + k : sideF + 0.3, mz = alongX ? sideF + 0.3 : pz + k;
-        addBox(grp, mx, Y + 1.08, mz, alongX ? 0.62 : 0.05, 0.4, alongX ? 0.05 : 0.62, 0x14181e);
-        addBox(grp, mx + (alongX ? 0 : 0.035), Y + 1.08, mz + (alongX ? 0.035 : 0), alongX ? 0.56 : 0.01, 0.34, alongX ? 0.01 : 0.56, 0x7ba2b8);
-      }
-      addCol(px, pz, alongX ? 1.5 : 0.7, alongX ? 0.7 : 1.5, Y, Y + 0.78);
-      if (CBZ.furnish && CBZ.furnish.chair) {
-        try {
-          const cxp = alongX ? px : sideF + 1.35, czp = alongX ? sideF + 1.35 : pz;
-          const cr = CBZ.furnish.chair(cxp, Y, czp, alongX ? Math.PI : -Math.PI / 2, { box: kitBox, ox: 0, oz: 0, oy: 0, tone: "exec", loose: kitLoose });
-          stationSeats += cr && cr.seats ? cr.seats.length : 0;
-        } catch (e) {}
-      }
+    for (let i = 0; i < 3 && CBZ.furnish && CBZ.furnish.taskChair; i++) {
+      const c = (i - 1) * 1.8;
+      try {
+        const cr = CBZ.furnish.taskChair(watchF.wx(c, 1.35), Y, watchF.wz(c, 1.35), watchF.yaw + Math.PI,
+          { box: kitBox, ox: 0, oz: 0, oy: 0, tone: "exec", loose: kitLoose });
+        stationSeats += cr && cr.seats ? cr.seats.length : 0;
+      } catch (e) {}
     }
     ROOM.seats += stationSeats;
-    // ---- the other long wall: a low cabinet under three live screens
-    const sideG = alongX ? fz1 : fx1;
-    for (let i = 0; i < 3; i++) {
-      const a = (i - 1) * 2.3;
-      const px = alongX ? tcx + a : sideG - 0.08, pz = alongX ? sideG - 0.08 : tcz + a;
-      addBox(grp, px, Y + 1.95, pz, alongX ? 1.9 : 0.06, 1.1, alongX ? 0.06 : 1.9, STEEL);
-      glow(addBox(grp, px + (alongX ? 0 : -0.04), Y + 1.95, pz + (alongX ? -0.04 : 0), alongX ? 1.76 : 0.02, 0.98, alongX ? 0.02 : 1.76, 0x39516a), 0x39516a, 0.5);
+    // ---- THE OTHER LONG WALL: the credenza under three screens, a conference
+    // camera on the middle one
+    const credF = alongX ? frameAt(tcx, fz1, 0, -1) : frameAt(fx1, tcz, -1, 0);
+    if (draw) {
+      const P = credF.pen();
+      srCredenza(P, LIT, 6.6);
+      for (let i = 0; i < 3; i++) srDisplay(P, LIT, (i - 1) * 2.3, 1.95, 1.9, 1.1, 0.075, 0.05, 0.028, ["vtc", "map", "data"][i]);
+      P.box(0x111316, 0, 2.5, 0.135, 0.28, 0.065, 0.09);
+      P.rod(0x07080a, 0, 2.5325, 0.18, 0, 2.5325, 0.195, 0.024, 16);
     }
-    {
-      const px = alongX ? tcx : sideG - 0.27, pz = alongX ? sideG - 0.27 : tcz;
-      addBox(grp, px, Y + 0.36, pz, alongX ? 6.6 : 0.5, 0.72, alongX ? 0.5 : 6.6, PANEL);
-      addBox(grp, px, Y + 0.735, pz, alongX ? 6.7 : 0.54, 0.03, alongX ? 0.54 : 6.7, STILE);
-      addCol(px, pz, alongX ? 6.6 : 0.5, alongX ? 0.5 : 6.6, Y, Y + 0.75);
+    solidRect(credF, -3.315, 3.315, 0.055, 0.59, 0.74);
+    // ---- THE DOOR'S CLEARANCE READER, in the corridor on the latch side; the
+    // two red phones, each facing the seats on its side of the table
+    const doorF = doorOnX ? frameAt(dSide, dC + GAP / 2 + 0.55, outS, 0) : frameAt(dC + GAP / 2 + 0.55, dSide, 0, outS);
+    if (draw) {
+      srReader(doorF.pen(), LIT);
+      for (const p of ROOM.redPhones) srPhone(GR.pen(KIT, p.x, Y, p.z, alongX ? Math.PI : -Math.PI / 2), LIT, 0, 0.74, 0, 0, 0x8f3434, 0x5c1d1d);
+      GR.flush(null, { b: KIT });                    // the one mesh, into this room's group
+      const lm = LIT.mesh();
+      if (lm) grp.add(lm);
     }
     // ---- light: three recessed panels over the table, under the acoustic ceiling
     for (const k of [-1, 0, 1]) {

@@ -29,6 +29,15 @@ const EYE = (args, o) => ` return Object.assign(H.eye(b, ${args}, ${JSON.stringi
 const MID = (k, dep, lat, hgt) => ` const F = H.frame(b), fy = F.floorY(${k}); const c = F.at(${dep}, ${lat}, fy);
   return { pos: [c.x, fy + ${hgt}, c.z], look: [c.x, fy, c.z], fov: 50, up: [F.nx, 0, F.nz], clipY: fy + 2.3, stand: [c.x, fy + 0.1, c.z], steps: 50, settleMs: 2500 };`;
 
+// THE PRESIDENCY'S ROOMS exist only while a President sits: these views swear
+// one in (once per run) and build the Situation Room. They come last, so no
+// earlier page sees a presidency running.
+const PRES = `if (!window.__gp) { window.__gp = {}; try { window.__gp.begin = CBZ.presidencyBegin && CBZ.presidencyBegin(); } catch (e) {}
+  try { window.__gp.room = CBZ.presidency._buildRoom(); } catch (e) {} for (let i = 0; i < 60; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 1500)); }
+  const RM = CBZ.presidency.sitRoom && CBZ.presidency.sitRoom(); if (!RM) throw new Error("no situation room");
+  try { if (CBZ.propStand) CBZ.propStand(CBZ.player, { instant: true }); } catch (e) {}
+  const T = RM.table, Y = RM.floorY, sp = (a, b, y) => { const p = T.spot(a, b); return [p.x, Y + y, p.z]; };`;
+
 const subjects = [
   // ---------------------------------------------------------------- grounds and gates
   { id: "gov-capitol-grounds", kind: "layout", label: "The Capitol: the grounds from the air",
@@ -105,6 +114,14 @@ const subjects = [
   { id: "gov-defence-plan", kind: "layout", label: "Defence Headquarters: the entrance pavilion from above",
     focus: "BEFORE: the operations floor is a bare hall 60 m long with one glass box of consoles standing in the middle of it. AFTER: offices and meeting rooms on a corridor, and the operations room across the end of the building with its rows of consoles facing the video wall.",
     view: B("defence", "Joint Command Annex", PLAN(1)) },
+
+  // ---------------------------------------------------------------- the Situation Room (presidency running)
+  { id: "gov-sitroom-wall", kind: "fake3d", label: "The Situation Room: the end wall",
+    focus: "BEFORE: the two flags are coloured cards on brass sticks, the seal is a plain brass disc, the clocks are flat squares and the screens beside the board are blank pale panels. AFTER: the nation's flag and the President's standard on real flag stands, a cast seal with stars and a shield, round wall clocks with hands, and thin framed screens showing the news and a drone feed.",
+    view: S("execmansion", PRES + ` return { pos: sp(-T.len / 2 + 0.3, 0.6, 1.7), look: sp(T.len / 2 + 3.2, 0.3, 2.3), fov: 46, stand: sp(-T.len / 2 - 1.6, 0, 0.1), steps: 30, settleMs: 2000 };`) },
+  { id: "gov-sitroom-watch", kind: "fake3d", label: "The Situation Room: the watch desks",
+    focus: "BEFORE: each watch desk is a grey box with two box monitors on it and a dining chair. AFTER: one console run with a steel equipment bay, vented doors, wood end panels and a worktop with a rubber edge; each seat has two thin monitors on an arm, a keyboard, a mouse, a desk phone and an office chair.",
+    view: S("execmansion", PRES + ` return { pos: sp(-2.9, -2.4, 1.75), look: sp(0.3, -6.6, 0.95), fov: 58, stand: sp(-T.len / 2 - 1.6, 0, 0.1), steps: 30, settleMs: 2000 };`) },
 ];
 
 export default layout3dPreset({
