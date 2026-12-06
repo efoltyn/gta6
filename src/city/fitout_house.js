@@ -1127,10 +1127,11 @@
       const md = (r.d0 + r.d1) / 2;
       const m = at(r, O.spine, md, 0.32);
       hb(m.d, fy + 0.007, m.t, 0.85, 0.014, 0.5, 0x4a3a2a, { faces: 4 });
-      const wa = Math.max(r.d0 + 0.4, r.d1 - 0.45);
+      // (between the front door, in the middle of this wall, and the end wall)
+      const wa = Math.max(r.d0 + 0.3, r.d1 - 0.29);
       const cc = FP.COATS[(H(salt, 17, 0xC0C) * FP.COATS.length) | 0];
-      coatRail(r, O.spine, wa, fy + 1.72, 0.5, 2, [{ col: cc }]);
-      shoePair(r, O.spine, Math.max(r.d0 + 0.3, wa - 0.05), 0.18, 0x2a2420);
+      coatRail(r, O.spine, wa, fy + 1.72, 0.36, 1, [{ col: cc }]);
+      shoePair(r, O.spine, Math.max(r.d0 + 0.3, wa - 0.04), 0.18, 0x2a2420);
       lightAt(r, md, (r.t0 + r.t1) / 2, { kind: "dome", r: 2.6, i: 0.5 });
     };
     // a flat's living room: the kitchen on the corridor wall, the table by it,
