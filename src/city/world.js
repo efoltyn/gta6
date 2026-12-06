@@ -59,19 +59,40 @@
     // origin/saved spawn BEFORE landmass builders run so non-downtown origins
     // do not double-build downtown + origin before Frame 1.
     if (CBZ.streamBegin) CBZ.streamBegin(sx, sz);
-    const N = C.blocks, BLK = C.block, ROAD = C.road;
-    const step = BLK + ROAD;
-    const half = (N * step) / 2;
+    // BLK: the one-parcel block (lotHalf below); ROAD: the nominal street a
+    // road record without its own `w` is taken to have. The slab's envelope is
+    // the plan's (its quay roads' outer kerb, the seawall 26 m beyond it).
+    const BLK = C.block, ROAD = C.road;
 
     const root = new THREE.Group();
     CBZ.scene.add(root);
 
-    // grid road centre-lines (N+1 lines bounding N blocks, both axes)
-    const xLines = [], zLines = [];
-    for (let k = 0; k <= N; k++) { xLines.push(cx - half + k * step); zLines.push(cz - half + k * step); }
-    const minX = xLines[0] - ROAD / 2, maxX = xLines[N] + ROAD / 2;
-    const minZ = zLines[0] - ROAD / 2, maxZ = zLines[N] + ROAD / 2;
+    /* THE STREETS AND PARCELS COME FROM THE PLAN (city/downtown_plan.js).
+       This was a loop: N+1 lines every 52 m both ways, one 30 m parcel in the
+       middle of every block. The plan lays an avenue, a main street, three
+       ordinary streets, a back lane and four quay roads, each with its own
+       width and lanes, and two to six parcels on each block between them.
+       (The even grid it replaced is deleted, fallback and all.) */
+    if (!CBZ.downtownPlan) throw new Error("[city] city/downtown_plan.js did not load before city/world.js");
+    const PLAN = CBZ.downtownPlan(cx, cz);
+    const xLines = PLAN.xLines.slice(), zLines = PLAN.zLines.slice();
+    const xWidths = PLAN.xWidths.slice(), zWidths = PLAN.zWidths.slice();
+    const xLanesN = PLAN.xLanes.slice(), zLanesN = PLAN.zLanes.slice();
+    // blocks per axis (the plan keeps the two equal: the intersection table
+    // is indexed i * (N + 1) + j by everything that walks it)
+    const NX = xLines.length - 1, NZ = zLines.length - 1, N = NZ;
+    // the mean pitch of the streets: a "one block" distance for the walkers
+    // and pickers that ask for one (the streets are no longer evenly spaced)
+    const step = (xLines[NX] - xLines[0]) / NX;
+    const minX = xLines[0] - xWidths[0] / 2, maxX = xLines[NX] + xWidths[NX] / 2;
+    const minZ = zLines[0] - zWidths[0] / 2, maxZ = zLines[NZ] + zWidths[NZ] / 2;
     const spanX = maxX - minX, spanZ = maxZ - minZ;
+    // nearest street line to a coordinate (the lines are few and uneven)
+    function nearLine(L, v) {
+      let b = 0, bd = Infinity;
+      for (let k = 0; k < L.length; k++) { const d = Math.abs(L[k] - v); if (d < bd) { bd = d; b = k; } }
+      return b;
+    }
 
     // ---- ground: the whole street layer (road, harbour apron, kerbs,
     //      footways, markings, lot pads) is ONE solved cross-section built by
@@ -174,26 +195,46 @@
     const TRAF = (C.traf) || {};
     const lanesPerDir = Math.max(1, (TRAF.lanesPerDir != null ? TRAF.lanesPerDir : 2) | 0);
     const laneW = (TRAF.laneW != null ? TRAF.laneW : 3.6);
-    // ---- THE TWO ARTERIAL AVENUES (xLines[2]/xLines[4]) ----------------------
-    // Same four 3.6 m travel lanes as every street (the traffic contract), plus
-    // a raised 0.7 m median and a double yellow each side of it: the avenue's
-    // hierarchy cue. Stamped onto the two road records (avenue:true).
-    const AVENUE_LINES = [2, 4];
+    // ---- THE AVENUE ---------------------------------------------------------
+    // Two 3.6 m lanes each way, a raised 0.7 m median with a double yellow each
+    // side of it, a parking lane at each kerb. Stamped onto its road record
+    // (avenue: true, median, medianW). Every street carries its own width and
+    // lanes (w, lanesPerDir, laneW): the lane contract (config.js
+    // CBZ.roadLanes) reads them, so traffic drives each street as it is drawn.
+    // (the plan has ONE avenue, the widest street in town, with the median;
+    // the fallback grid keeps the old two)
+    const AVENUE_LINES = [];
+    PLAN.xStreets.forEach(function (st, i) { if (st.median) AVENUE_LINES.push(i); });
     function isAvenueLine(i) { return AVENUE_LINES.indexOf(i) >= 0; }
-    const AVE_LANES = lanesPerDir, AVE_LANEW = laneW, AVE_MEDIAN = 0.7;
-    xLines.forEach((x, i) => {              // avenues (run along z)
-      const seg = { x, z: (minZ + maxZ) / 2, vertical: true, len: spanZ, w: ROAD, grid: true };
-      if (isAvenueLine(i)) { seg.avenue = true; seg.lanesPerDir = AVE_LANES; seg.laneW = AVE_LANEW; }
+    const AVE_MEDIAN = 0.7;
+    // a street's lane width: the contract's 3.6 m, or what its half holds
+    function laneWidthOf(w, n) { return Math.min(laneW, (w / 2) / Math.max(1, n)); }
+    xLines.forEach((x, i) => {              // streets that run along z
+      const n = xLanesN[i] || lanesPerDir, st = PLAN.xStreets[i];
+      const seg = { x, z: (minZ + maxZ) / 2, vertical: true, len: spanZ, w: xWidths[i], grid: true,
+        lanesPerDir: n, laneW: laneWidthOf(xWidths[i], n) };
+      seg.name = st.name; seg.cls = st.cls;
+      // (median/medianW: the lane contract's own fields, config.js CBZ.roadLanes)
+      if (isAvenueLine(i)) { seg.avenue = true; seg.median = true; seg.medianW = AVE_MEDIAN; }
       roads.push(seg);
     });
-    zLines.forEach((z) => {                 // cross-streets (run along x)
-      roads.push({ x: (minX + maxX) / 2, z, vertical: false, len: spanX, w: ROAD, grid: true });
+    zLines.forEach((z, j) => {              // streets that run along x
+      const n = zLanesN[j] || lanesPerDir, st = PLAN.zStreets[j];
+      const seg = { x: (minX + maxX) / 2, z, vertical: false, len: spanX, w: zWidths[j], grid: true,
+        lanesPerDir: n, laneW: laneWidthOf(zWidths[j], n) };
+      seg.name = st.name; seg.cls = st.cls;
+      roads.push(seg);
     });
 
     // ---- intersections (signal phase records; the paint is the kit's) ----
     const intersections = [];
     xLines.forEach((x, i) => zLines.forEach((z, j) => {
-      intersections.push({ x, z, i, j, phase: (i + j) % 2 === 0 ? 0 : 1, t: rng() * 6, ns: true, light: null });
+      // hx / hz: the junction box's half extents (the two streets' own half widths)
+      // the four corners of the quay roads are bends, not crossings: two legs,
+      // nothing to give way to, so no signals (noSignal: props.js stands no
+      // masts, vehicles.js and traffic.js read no red there)
+      const bend = (i === 0 || i === NX) && (j === 0 || j === NZ);
+      intersections.push({ x, z, i, j, hx: xWidths[i] / 2, hz: zWidths[j] / 2, phase: (i + j) % 2 === 0 ? 0 : 1, t: rng() * 6, ns: true, light: null, noSignal: bend });
     }));
 
     // ---- blocks: lots + a DISTRICT-flavoured lot pad ----
@@ -205,50 +246,60 @@
     // (district field hoisted here — the lot pads need it at build time;
     // the spawn-weight pickers further down reuse these same definitions)
     const DISTRICTS = (C.districts && C.districts.length) ? C.districts : [];
-    const dSpan = Math.ceil(N / 3);
-    function districtQ(i, j) {
-      const di = Math.min(2, (i / dSpan) | 0), dj = Math.min(2, (j / dSpan) | 0);
-      return dj * 3 + di;
-    }
-    // The footway is 2 m inside the block envelope (BLK), so the lot pad is
-    // BLK - 4 and the full 18 m of carriageway shows between kerbs.
+    // The footway is 2 m inside the block's kerb line; the block's pad (one
+    // mesh per block, below) is everything behind it.
+    const FOOTWAY = PLAN.footway;
     const LOT_HALF = (BLK - 4) / 2;
-    const lots = [], lotPads = [];
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
-      const bx = (xLines[i] + xLines[i + 1]) / 2;
-      const bz = (zLines[j] + zLines[j + 1]) / 2;
-      const dq = districtQ(i, j);
-      lotPads.push({ bi: i, bj: j });
-      // `grid` (additive): this parcel's kerb, footway and driveway mouth are
-      // drawn by the street kit; approach.js only surfaces the lot side.
-      lots.push({ cx: bx, cz: bz, w: BLK - 4, d: BLK - 4, i, j, district: dq, kind: null, building: null, grid: true });
-    }
+    const lots = [], lotPads = [], blocks = [];
+    for (let i = 0; i < NX; i++) for (let j = 0; j < NZ; j++) lotPads.push({ bi: i, bj: j });
+    /* A PARCEL (plan): cx/cz/w/d as ever; `i`/`j` its column and row among
+       the parcels (one parcel each, so they still key a parcel); `bi`/`bj`
+       the block it stands on; `face` the street front its door is on;
+       `fronts` which of its edges are on a street; `plan` what stands on it
+       (city/buildings.js reads it). `grid`: its kerb, footway and driveway
+       mouth are the street kit's. */
+    for (const l of PLAN.lots) lots.push(l);
+    for (const b of PLAN.blocks) blocks.push(b);
+    for (const b of blocks) { const D = DISTRICTS[b.district]; b.kind = D ? D.kind : null; b.name = D ? D.name : null; }
+    function blockOf(bi, bj) { return blocks[bi * NZ + bj] || null; }
 
     // ---- THE STREET (city/streetkit.js): road + harbour apron, rounded
     //      kerbs, footways, ramps, driveway mouths, markings, ironwork. ----
-    // The driveway mouths come from the SAME solve approach.js uses (one
-    // crossing per parcel, on the face turned toward the city centre) so the
-    // dropped kerb and the driveway can never disagree.
+    // The driveway mouths come from the SAME solve approach.js uses (on the
+    // street front the plan gave the parcel) so the dropped kerb and the
+    // driveway can never disagree.
+    // A block has as many crossings as it has ways in: a parcel whose trade
+    // takes cars across the footway (the motel court, the car dealer, the
+    // chop shop; every parcel on the fallback grid), and the gate of each
+    // car park and yard behind the parcels. The kit takes a list per block.
     const driveways = [];
+    function addDrive(bi, bj, d) { const k = bi * NZ + bj; (driveways[k] || (driveways[k] = [])).push(d); }
     for (const lot of lots) {
+      if (!lot.plan.drive) continue;
       const ap = CBZ.cityLotApproach ? CBZ.cityLotApproach(lot, { x: cx, z: cz }) : null;
       if (!ap) continue;
-      driveways[lot.i * N + lot.j] = ap.nx
+      addDrive(lot.bi, lot.bj, ap.nx
         ? { face: ap.nx > 0 ? "x+" : "x-", at: ap.z, half: ap.half, flare: 1.1 }
-        : { face: ap.nz > 0 ? "z+" : "z-", at: ap.x, half: ap.half, flare: 1.1 };
+        : { face: ap.nz > 0 ? "z+" : "z-", at: ap.x, half: ap.half, flare: 1.1 });
+    }
+    for (const g of PLAN.ground) for (const gt of [g.gate, g.gate2]) {
+      if (!gt || g.bi < 0) continue;
+      addDrive(g.bi, g.bj, { face: gt.face, at: gt.face[0] === "x" ? gt.z : gt.x, half: 3.0, flare: 1.1 });
     }
     // the kerb-return radius roadrules.js solves for this cross-section
-    // (AASHTO design vehicle, capped by the 2 m footway): ~4.8 m
-    const cornerR = CBZ.roadCornerRadius ? CBZ.roadCornerRadius(roads[0], roads[N + 1], 2.0) : 4.8;
+    // (AASHTO design vehicle, capped by the 2 m footway): ~4.8 m. The kit
+    // caps it at the narrowest street's half width (the Back Lane: 3.5 m).
+    const cornerR = CBZ.roadCornerRadius ? CBZ.roadCornerRadius(roads[0], roads[NX + 1], 2.0) : 4.8;
     // a new world: the previous build's streets (downtown + every town the
     // same kit laid) leave the floor registry before this one's are laid
     if (CBZ.streetKit && CBZ.streetKit.reset) CBZ.streetKit.reset();
     const street = CBZ.streetKit ? CBZ.streetKit.build({
-      root, xLines, zLines, ROAD, BLK, lotHalf: LOT_HALF, cornerR,
+      root, xLines, zLines, ROAD, BLK, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR,
+      xWidths, zWidths, xLanes: xLanesN, zLanes: zLanesN,
       laneW, lanesPerDir, aveMedian: AVE_MEDIAN,
       isAvenue: isAvenueLine,
-      // painted turn arrows on the Midtown approaches: the money-side streets look administered
-      isMidtown: function (i, j) { return i >= 2 && i <= 4 && j >= 2 && j <= 4; },
+      // painted turn arrows where the two-lane streets meet (the avenue and Main Street)
+      isMidtown: function (i, j) { return xLanesN[i] > 1 && zLanesN[j] > 1; },
       driveways,
     }) : null;
     if (!street) console.error("[city] city/streetkit.js did not load: the grid has no streets");
@@ -261,7 +312,7 @@
     // 6 m slab canvas, one per district, three draw calls.
     if (street) {
       const gmat = CBZ.cityGround
-        ? CBZ.cityGround.material({ lots, districts: DISTRICTS, xLines, zLines })
+        ? CBZ.cityGround.material({ lots, districts: DISTRICTS, xLines, zLines, ground: PLAN.ground })
         : new THREE.MeshLambertMaterial({ color: 0x77766f });
       street.lotMesh("lot-ground", lotPads, gmat, 1 / 8);
     }
@@ -311,11 +362,11 @@
           quad([a[0], yB, a[1]], [a[0], yT, a[1]], [b[0], yT, b[1]], [b[0], yB, b[1]], n, [u0, vFace0], [u0, 0.5], [u1, 0.5], [u1, vFace0]);
         }
       }
-      const noseOff = street.solve.stop1 + 0.8;
       AVENUE_LINES.forEach((i) => {
         const x = xLines[i];
-        for (let j = 0; j < N; j++) {
-          const z0 = zLines[j] + noseOff, z1 = zLines[j + 1] - noseOff;
+        for (let j = 0; j < NZ; j++) {
+          // (the nose clears each crossing street's own stop bar)
+          const z0 = zLines[j] + street.solve.stopFar(zWidths[j] / 2) + 0.8, z1 = zLines[j + 1] - street.solve.stopFar(zWidths[j + 1] / 2) - 0.8;
           if (z1 - z0 < 1.5) continue;
           medianRun(x, z0, z1);
         }
@@ -425,33 +476,55 @@
     const GATE = 22;
     gapWall(EE, (ES + (cz - GATE / 2)) / 2, T, cz - GATE / 2 - ES);
     gapWall(EE, ((cz + GATE / 2) + EN) / 2, T, EN - (cz + GATE / 2));
+    // the gates above, for what is laid between the grid and this wall (the
+    // quay walk, city/downtown_blocks.js): a road comes through each one.
+    // side: which wall ("x-" west, "x+" east, "z-" the beach side, "z+" the
+    // causeway side); a0..a1 along it.
+    const SHORE_GATES = [
+      { side: "z+", a0: cx - NGATE / 2, a1: cx + NGATE / 2 },
+      { side: "x+", a0: cz - GATE / 2, a1: cz + GATE / 2 },
+    ];
+    if (wgz - WGATE / 2 > ES + T && wgz + WGATE / 2 < EN - T) SHORE_GATES.push({ side: "x-", a0: wgz - WGATE / 2, a1: wgz + WGATE / 2 });
 
     // ---- waypoint helpers ----
+    // the parcel in column i, row j (the plan's parcel lattice)
     function lotAt(i, j) { return lots.find((l) => l.i === i && l.j === j); }
-    function randomSidewalkPoint() {
-      // a point on the sidewalk ring around a random block
-      const l = lots[(rng() * lots.length) | 0];
-      const edge = (rng() * 4) | 0, t = (rng() - 0.5) * l.w;
-      const off = l.w / 2 + 1.6;
-      if (edge === 0) return { x: l.cx + t, z: l.cz - off };
-      if (edge === 1) return { x: l.cx + t, z: l.cz + off };
-      if (edge === 2) return { x: l.cx - off, z: l.cz + t };
-      return { x: l.cx + off, z: l.cz + t };
+    // the parcels on block (bi, bj)
+    function lotsOnBlock(bi, bj) { const b = blockOf(bi, bj); return b ? b.lots : []; }
+    /* A POINT ON THE FOOTWAY IN FRONT OF A PARCEL. A parcel used to be alone
+       on its block, so all four of its edges were footway. Now its side and
+       back edges are a neighbour, a yard or a passage: only the edges the
+       plan says are on a street (`fronts`) are picked. 1.0 m out: the middle
+       of the 2 m footway. (A parcel with no street edge, the park in the
+       square, is walked all round: it stands in paving.) */
+    const EDGE_OUT = 1.0;
+    function sidewalkOf(l, r) {
+      const F = l.fronts && l.fronts.length ? l.fronts : [0, 1, 2, 3];
+      const edge = F[(r() * F.length) | 0];
+      const t = (r() - 0.5) * (edge < 2 ? l.w : (l.d || l.w)) * 0.92;
+      if (edge === 0) return { x: l.cx + t, z: l.cz - (l.d || l.w) / 2 - EDGE_OUT };
+      if (edge === 1) return { x: l.cx + t, z: l.cz + (l.d || l.w) / 2 + EDGE_OUT };
+      if (edge === 2) return { x: l.cx - l.w / 2 - EDGE_OUT, z: l.cz + t };
+      return { x: l.cx + l.w / 2 + EDGE_OUT, z: l.cz + t };
+    }
+    function randomSidewalkPoint() { return sidewalkOf(lots[(rng() * lots.length) | 0], rng); }
+    // the centre of a travel lane of road r, either direction (its own lanes)
+    function laneOffsetOf(r, sign) {
+      const L = CBZ.roadLanes ? CBZ.roadLanes(r) : null;
+      return sign * (L ? L.medianHalf + 0.5 * L.laneW : (r.w || ROAD) * 0.22);
     }
     function randomRoadPoint() {
       const r = roads[(rng() * roads.length) | 0];
       const along = (rng() - 0.5) * r.len * 0.9;
-      const lane = (rng() < 0.5 ? -1 : 1) * (ROAD * 0.22);
+      const lane = laneOffsetOf(r, rng() < 0.5 ? -1 : 1);
       return r.vertical ? { x: r.x + lane, z: r.z + along, vertical: true }
                         : { x: r.x + along, z: r.z + lane, vertical: false };
     }
     function nearestIntersection(x, z) {
-      // Intersections are a regular (N+1)² grid. The nearest 2D point is
-      // exactly the independently nearest x-line and z-line, so avoid scanning
-      // the whole grid for every traffic car, every frame.
-      const i = Math.max(0, Math.min(N, Math.round((x - xLines[0]) / step)));
-      const j = Math.max(0, Math.min(N, Math.round((z - zLines[0]) / step)));
-      return intersections[i * (N + 1) + j];
+      // Intersections are every x line against every z line, so the nearest
+      // one is the independently nearest line on each axis (the lines are
+      // unevenly spaced: found by scan, five a side).
+      return intersections[nearLine(xLines, x) * (NZ + 1) + nearLine(zLines, z)];
     }
     // ---- DISTRICT FIELD: busy and quiet by DESIGN -----------------------
     // WHY: pacing. config.js CITY.districts gives every 2×2-lot quadrant a
@@ -461,28 +534,12 @@
     // takeover map and the population field agree. All weights live in
     // config; the pickers below are deterministic from the caller's rng,
     // so the harness world stays stable.
-    // (DISTRICTS / districtQ now live ABOVE the lot loop — the lot pads need
-    // the district kind at build time, and each lot is stamped at push.)
-    function districtAt(x, z) {
-      const i = Math.max(0, Math.min(N - 1, ((x - xLines[0]) / step) | 0));
-      const j = Math.max(0, Math.min(N - 1, ((z - zLines[0]) / step) | 0));
-      return DISTRICTS[districtQ(i, j)] || null;
-    }
-    // OFFICE-TOWER POLICY (consumed by city/buildings.js): which TALL towers read
-    // as workplaces instead of homes. WHY: downtown/midtown should be glass office
-    // stacks full of seated workers (witnesses + payroll), not just apartments —
-    // the skyline tells you where the 9-to-5 money is. Deterministic (NO rng draw,
-    // so the world build stays byte-identical): only the busy commercial cores
-    // (core = Midtown, commercial = Eastgate/Westend/Harborside) qualify, and a
-    // stable ~half of THOSE lots flip — a lot-index parity hash — so a believable
-    // MIX of offices and flats lines each downtown block rather than all-or-none.
-    // buildings.js further gates on storeys>=3 and never overrides a listed home.
-    function officeLot(lot) {
-      if (!lot) return false;
-      const D = DISTRICTS[lot.district];
-      if (!D || (D.kind !== "core" && D.kind !== "commercial")) return false;
-      return (((lot.i | 0) * 3 + (lot.j | 0)) & 1) === 0;   // stable subset (~half)
-    }
+    // the plan knows which district every parcel, street and yard is in
+    function districtAt(x, z) { return DISTRICTS[PLAN.districtIndexAt(x, z)] || null; }
+    // OFFICE-TOWER POLICY (consumed by city/buildings.js): which towers are
+    // workplaces. A parcel is what the plan says it is (none is an office
+    // block yet: the towers on the plan are homes and flats).
+    function officeLot(lot) { return !!(lot && lot.plan && lot.plan.use === "office"); }
     // cumulative lot weights, built once per key (no rng draws → world build
     // is byte-identical to before; only the CALLERS' picks redistribute).
     function lotCum(key) {
@@ -502,14 +559,6 @@
       for (let k = 0; k < w.cum.length; k++) if (x <= w.cum[k]) return lots[k];
       return lots[lots.length - 1];
     }
-    function sidewalkOf(l, r) {           // a point on a lot's sidewalk ring
-      const edge = (r() * 4) | 0, t = (r() - 0.5) * l.w;
-      const off = l.w / 2 + 1.6;
-      if (edge === 0) return { x: l.cx + t, z: l.cz - off };
-      if (edge === 1) return { x: l.cx + t, z: l.cz + off };
-      if (edge === 2) return { x: l.cx - off, z: l.cz + t };
-      return { x: l.cx + off, z: l.cz + t };
-    }
     // density-weighted sidewalk point: downtown draws ~4× the docks. Pass your
     // own rng for a deterministic stream; defaults to the city rng.
     function weightedSidewalkPoint(r) { r = r || rng; return sidewalkOf(pickWeightedLot(popW, r), r); }
@@ -519,13 +568,14 @@
     function copBeatPoint(r) {
       r = r || rng;
       const l = pickWeightedLot(copW, r);
-      const lane = (r() < 0.5 ? -1 : 1) * (ROAD * 0.22);
-      if (r() < 0.5) {                    // a bordering avenue (runs along z)
-        const x = xLines[l.i + (r() < 0.5 ? 0 : 1)];
-        return { x: x + lane, z: l.cz + (r() - 0.5) * l.d, vertical: true };
+      const sg = r() < 0.5 ? -1 : 1;
+      // the streets round the parcel's BLOCK (bi/bj index the street lines)
+      if (r() < 0.5) {                    // a bordering street that runs along z
+        const k = l.bi + (r() < 0.5 ? 0 : 1);
+        return { x: xLines[k] + laneOffsetOf(roads[k], sg), z: l.cz + (r() - 0.5) * l.d, vertical: true };
       }
-      const z = zLines[l.j + (r() < 0.5 ? 0 : 1)];   // a bordering cross-street
-      return { x: l.cx + (r() - 0.5) * l.w, z: z + lane, vertical: false };
+      const k = l.bj + (r() < 0.5 ? 0 : 1);          // a bordering cross-street
+      return { x: l.cx + (r() - 0.5) * l.w, z: zLines[k] + laneOffsetOf(roads[NX + 1 + k], sg), vertical: false };
     }
 
     function clampRect(p, x0, x1, z0, z1) {
@@ -594,49 +644,6 @@
       p.x = bx; p.z = bz;
     }
 
-    // ---- LAND-VALUE FIELD (PROCGEN.md roadmap #3) -----------------------
-    // WHY: "field → structure → detail" (Minecraft's pipeline / SimCity land
-    // value) — a cheap global scalar sampled by structures downstream (right
-    // now: districtStoreys' height gradient + the abandoned-lot gate in
-    // buildings.js), instead of every consumer hand-rolling its own distance
-    // math. Three ingredients, purely geometric + a coarse deterministic
-    // noise field — NO rng draw, so this is byte-identical every build:
-    //   1) distance-to-centre falloff (money concentrates downtown)
-    //   2) waterfront/seawall proximity bonus (coastal lots command a premium)
-    //   3) low-frequency smoothed hash noise so the falloff isn't a perfect
-    //      bullseye — a few "good blocks near the edge" / "so-so blocks near
-    //      the core" the way real land value maps are lumpy, not radial.
-    // Returns roughly [0,1]; consumers may exceed slightly at the water/core
-    // overlap corners, which is fine (they treat it as a continuous weight).
-    const _lvRmax = Math.hypot(half, half) || 1;   // centre→corner distance
-    // smoothstep-interpolated CBZ.hash01 over a coarse (140m) grid: cheap,
-    // deterministic, order-independent (no dependency on window.noise / the
-    // terrain module's seeding order).
-    const LV_CELL = 140, LV_SALT = 0xA17;
-    function lvSmooth(t) { return t * t * (3 - 2 * t); }
-    function lvNoise(x, z) {
-      const gx = x / LV_CELL, gz = z / LV_CELL;
-      const x0 = Math.floor(gx), z0 = Math.floor(gz);
-      const fx = lvSmooth(gx - x0), fz = lvSmooth(gz - z0);
-      const h00 = CBZ.hash01(x0 * LV_CELL, z0 * LV_CELL, LV_SALT);
-      const h10 = CBZ.hash01((x0 + 1) * LV_CELL, z0 * LV_CELL, LV_SALT);
-      const h01 = CBZ.hash01(x0 * LV_CELL, (z0 + 1) * LV_CELL, LV_SALT);
-      const h11 = CBZ.hash01((x0 + 1) * LV_CELL, (z0 + 1) * LV_CELL, LV_SALT);
-      const a = h00 + (h10 - h00) * fx, b = h01 + (h11 - h01) * fx;
-      return a + (b - a) * fz;   // [0,1)
-    }
-    // distance (rectilinear, to the nearest seawall line) — 0 right at the
-    // water, growing inland. EW/EE/ES/EN are the four seawall lines above.
-    const LV_WATER_RANGE = 140;   // waterfront premium fades out by ~140m inland
-    function landValueAt(x, z) {
-      const dd = Math.hypot(x - cx, z - cz);
-      const distScore = 1 - Math.min(1, dd / _lvRmax);                  // 1 centre → 0 rim
-      const distToWater = Math.max(0, Math.min(x - EW, EE - x, z - ES, EN - z));
-      const waterBonus = Math.max(0, 1 - distToWater / LV_WATER_RANGE) * 0.35;
-      const jitter = (lvNoise(x, z) - 0.5) * 0.3;                       // ±0.15, low-frequency
-      return Math.max(0, Math.min(1, distScore * 0.6 + waterBonus + jitter));
-    }
-
     // ---- THE CITY FLOOR IS THE DRAWN STREET ----
     // The street kit samples every road, kerb, footway, ramp and apron vertex
     // from ONE analytic surface (street.heightAt), so physics reads that same
@@ -669,7 +676,16 @@
 
     city = {
       root, center: { x: cx, z: cz },
+      // N blocks a side; `step` the MEAN street pitch (they are uneven now:
+      // ask xLines/zLines, or a road's own `w`, for anything exact); BLK the
+      // one-parcel block (parcel + footways); ROAD the nominal street width a
+      // road record without its own `w` is taken to have.
       N, step, BLK, ROAD, xLines, zLines, minX, maxX, minZ, maxZ,
+      // per street line: its width and lanes each way (same order as the lines)
+      NX, NZ, xWidths, zWidths, xLanes: xLanesN, zLanes: zLanesN,
+      // the blocks between the streets ({bi, bj, minX..maxZ, lots, district,
+      // kind}) and the plan they came from (null on the fallback grid)
+      blocks, blockOf, lotsOnBlock, plan: PLAN,
       lots, roads, intersections, rng,
       // street census (ba preset city-roads-traffic reads the first two):
       // road-surface vertices, lane/crosswalk paint quads (every one worn in
@@ -695,7 +711,7 @@
       seaMat,
       // the waterfront lines + the south seawall's beach gap (city/beach.js
       // builds sand/boardwalk/pier inside this span; the wall above skips it)
-      shore: { EW, EE, ES, EN, beach: { x0: BX0, x1: BX1 } },
+      shore: { EW, EE, ES, EN, beach: { x0: BX0, x1: BX1 }, gates: SHORE_GATES },
       // Universal ground-height oracle (mode.js routes CBZ.floorAt here in
       // city mode): the street surface on the grid (see streetY above), the
       // registered reachable landmasses everywhere else, whichever is higher.
@@ -704,18 +720,15 @@
       groundDecalY: groundDecalYAt,
       // rendered support for wheel/suspension probes (vehicles.js)
       vehicleSurfaceY: vehicleSurfaceYAt,
-      // land-value field (PROCGEN.md roadmap #3): distance-to-centre falloff +
-      // waterfront proximity bonus + low-freq deterministic noise, ~[0,1].
-      // Sampled by buildings.js (height gradient, abandoned-lot gate) — cheap
-      // enough to call per-lot at build time or per-frame at runtime.
-      landValue: landValueAt,
       lotAt, randomSidewalkPoint, randomRoadPoint, nearestIntersection, clampToCity,
       // district personality field (peds/crowd density, casting, cop beats)
       districts: DISTRICTS, districtAt, weightedSidewalkPoint, copBeatPoint,
       // which tall towers are OFFICES (workplaces) vs homes — buildings.js reads it
       officeLot,
       // a clear spawn: the central intersection sidewalk corner
-      spawn: { x: cx + ROAD / 2 + 2, z: cz + ROAD / 2 + 2 },
+      // (the south-east corner of the avenue and Main Street: on the footway,
+      // inside the kerb's return)
+      spawn: { x: cx + xWidths[nearLine(xLines, cx)] / 2 + 1.7, z: cz + zWidths[nearLine(zLines, cz)] / 2 + 1.7 },
       transients: [],
       reset() {
         // remove any per-run transient meshes (crashed cars, drops, fx) so a
@@ -732,29 +745,6 @@
       },
     };
 
-    // ---- THE WORLD STREAM STAYS WHERE IT WAS ----
-    // The old decal pass (manholes, gutter grates, asphalt patches, skid
-    // stains) drew from the shared "world" rng stream, which city.rng hands
-    // on to buildings/props. All of that is now hash-seeded in the street kit
-    // and the asphalt shader, but removing the draws would reshuffle every
-    // building in the city. So the exact count and order of the old draws is
-    // consumed here and discarded. (Pure bookkeeping: nothing is drawn.)
-    (function burnLegacyStreetRng() {
-      for (const r of roads) {                          // manhole covers
-        const n = Math.max(1, Math.floor(r.len / 40));
-        for (let i = 1; i < n; i++) { if (rng() > 0.6) continue; rng(); rng(); }
-      }
-      for (let k = 0; k < intersections.length; k++) { rng(); rng(); rng(); rng(); }   // gutter grates
-      for (const r of roads) {                          // asphalt patches
-        const n = Math.max(2, Math.floor(r.len / 30));
-        for (let i = 0; i < n; i++) { if (rng() > 0.55) continue; for (let q = 0; q < 7; q++) rng(); }
-      }
-      for (let k = 0; k < intersections.length; k++) {  // skid stains
-        if (rng() > 0.5) continue;
-        for (let q = 0; q < 8; q++) rng();
-      }
-    })();
-
     // ---- RED KERB painter (hydrant fire lanes) ----
     // props.js places hydrants AFTER this, so the pass at the bottom of
     // buildCity decides WHICH hydrants get a fire lane and WHICH lot (so which
@@ -763,7 +753,7 @@
     let redCurbsPainted = 0;   // census for CBZ.solidityAudit()
     function paintRedCurb(lot, px, pz) {
       if (!street || !lot) return;
-      if (street.paintRedKerb(lot.i, lot.j, px, pz)) redCurbsPainted++;
+      if (street.paintRedKerb(lot.bi != null ? lot.bi : lot.i, lot.bj != null ? lot.bj : lot.j, px, pz)) redCurbsPainted++;
     }
 
     // ---- let sibling modules furnish the city (buildings, props, lights) ----

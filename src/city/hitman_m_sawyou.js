@@ -467,7 +467,12 @@
     // threshold, a stride inside. Everything before is an intersection centre.
     const nDoor = raw.length >= 3 ? 3 : raw.length;
     const cross = raw.slice(0, raw.length - nDoor), tail = raw.slice(raw.length - nDoor);
-    const A = arena(), off = ((A && A.ROAD) || 18) / 2 + 1.5;
+    // a crossing's pavement corner, out past each street's own half width
+    // (the junction's hx / hz, city/world.js: the grid's streets run from a
+    // 7 m lane to a 20 m avenue, so one ROAD/2 corner was a building's wall)
+    const A = arena(), off0 = ((A && A.ROAD) || 18) / 2;
+    const offX = cross.map(function (c) { const it = A && A.nearestIntersection ? A.nearestIntersection(c.x, c.z) : null; return (it && it.hx != null && Math.abs(it.x - c.x) < 1 ? it.hx : off0) + 1.5; });
+    const offZ = cross.map(function (c) { const it = A && A.nearestIntersection ? A.nearestIntersection(c.x, c.z) : null; return (it && it.hz != null && Math.abs(it.z - c.z) < 1 ? it.hz : off0) + 1.5; });
     const e = M.eye;
     // how much of a straight walk between two points your roof can see
     const seenLeg = function (ax, az, bx, bz) {
@@ -486,11 +491,11 @@
     for (let i = 0; i < cross.length; i++) {
       cost.push([0, 0, 0, 0]); back.push([-1, -1, -1, -1]);
       for (let k = 0; k < 4; k++) {
-        const x = cross[i].x + K[k][0] * off, z = cross[i].z + K[k][1] * off;
+        const x = cross[i].x + K[k][0] * offX[i], z = cross[i].z + K[k][1] * offZ[i];
         if (i === 0) { cost[0][k] = Math.hypot(x - fromX, z - fromZ) + seenLeg(fromX, fromZ, x, z) * 2.2; continue; }
         let best = Infinity, bj = 0;
         for (let j = 0; j < 4; j++) {
-          const px = cross[i - 1].x + K[j][0] * off, pz = cross[i - 1].z + K[j][1] * off;
+          const px = cross[i - 1].x + K[j][0] * offX[i - 1], pz = cross[i - 1].z + K[j][1] * offZ[i - 1];
           const c = cost[i - 1][j] + Math.hypot(x - px, z - pz) + seenLeg(px, pz, x, z) * 2.2;
           if (c < best) { best = c; bj = j; }
         }
@@ -503,12 +508,12 @@
       let k = 0, best = Infinity;
       const last = cross.length - 1;
       for (let j = 0; j < 4; j++) {
-        const x = cross[last].x + K[j][0] * off, z = cross[last].z + K[j][1] * off;
+        const x = cross[last].x + K[j][0] * offX[last], z = cross[last].z + K[j][1] * offZ[last];
         const c = cost[last][j] + Math.hypot(t0.x - x, t0.z - z) + seenLeg(x, z, t0.x, t0.z) * 2.2;
         if (c < best) { best = c; k = j; }
       }
       const chain = [];
-      for (let i = last; i >= 0; i--) { chain.push({ x: cross[i].x + K[k][0] * off, z: cross[i].z + K[k][1] * off }); k = back[i][k]; }
+      for (let i = last; i >= 0; i--) { chain.push({ x: cross[i].x + K[k][0] * offX[i], z: cross[i].z + K[k][1] * offZ[i] }); k = back[i][k]; }
       chain.reverse();
       for (let i = 0; i < chain.length; i++) out.push(chain[i]);
     }

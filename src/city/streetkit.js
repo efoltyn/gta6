@@ -243,8 +243,12 @@
       }
       return d;
     }
-    // driveways: one per block at most (key bi * NZ + bj), from approach.js
-    const drives = ctx.driveways || [];
+    // driveways: a LIST per block (key bi * NZ + bj), from approach.js and
+    // the plan's yard gates. A block of several parcels and a car park has
+    // several crossings; a caller that hands one record per block (the towns)
+    // gets a list of one.
+    const drives = [];
+    { const src = ctx.driveways || []; for (let k = 0; k < src.length; k++) { const d = src[k]; if (d) drives[k] = Array.isArray(d) ? d : [d]; } }
     function profile(d, delta, lip, run) {
       const drop = delta * (P.yWalk - P.yRoad - lip);
       const k = d <= KT ? 1 : Math.max(0, 1 - (d - KT) / run);
@@ -285,11 +289,13 @@
           if (dl2 > 0) { const f = profile(d, dl2, P.rampLip, P.rampRun); if (f < y) y = f; }
         }
       } else {
-        const dv = drives[bi * NZ + bj];
-        if (dv) {
+        const dvs = drives[bi * NZ + bj];
+        if (dvs) {
           let face, along;
           if (ax - HX >= az - HZ) { face = px > 0 ? "x+" : "x-"; along = z; } else { face = pz > 0 ? "z+" : "z-"; along = x; }
-          if (face === dv.face) {
+          for (let q = 0; q < dvs.length; q++) {
+            const dv = dvs[q];
+            if (face !== dv.face) continue;
             const dist = Math.abs(along - dv.at) - dv.half;
             const delta = dist <= 0 ? 1 : 1 - sstep(dist / dv.flare);
             if (delta > 0) { const f = profile(d, delta, P.driveLip, P.driveRun); if (f < y) y = f; }
@@ -879,7 +885,7 @@
     }
     function footTone(x, z) { return 0.94 + hsh(Math.floor(x / 1.5), Math.floor(z / 1.5), 41) * 0.1; }
     for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) {
-      const dv = G.drives[bi * NZ + bj] || null;
+      const dvs = G.drives[bi * NZ + bj] || null;
       const segs = [];
       // corner helper: station list over alpha, in the requested direction
       function cornerSeg(ji, jj, sx, sz, forward) {
@@ -902,29 +908,38 @@
         const ts = [];
         const n = Math.max(1, Math.ceil(len / 0.8));
         for (let k = 0; k <= n; k++) ts.push(k * len / n);
-        let dA = null, dB = null;
-        if (dv && dv.face === face) {
-          // driveway: apron edges get a duplicated station (crisp tone step)
+        // every driveway on this face: [start, end] of its apron along the kerb
+        const aprons = [];
+        if (dvs) for (const dv of dvs) {
+          if (dv.face !== face) continue;
+          // apron edges get a duplicated station (crisp tone step)
           const along0 = nz !== 0 ? x0 : z0, sgn = nz !== 0 ? dx : dz;
           const tc = (dv.at - along0) * sgn;
-          dA = tc - dv.half - dv.flare; dB = tc + dv.half + dv.flare;
+          const dA = tc - dv.half - dv.flare, dB = tc + dv.half + dv.flare;
+          if (dB < 0.2 || dA > len - 0.2) continue;                    // (a gate past the corner: not this face's)
+          aprons.push([dA, dB]);
           [dA, dB, tc - dv.half, tc + dv.half].forEach(function (t) { if (t > 0 && t < len) ts.push(t); });
-          ts.sort(function (a, b) { return a - b; });
+          stats.driveways++;
+        }
+        if (aprons.length) ts.sort(function (a, b) { return a - b; });
+        function edgeOf(t) {             // 1 = an apron starts here, 2 = one ends here
+          for (const a of aprons) { if (Math.abs(t - a[0]) < 1e-3) return 1; if (Math.abs(t - a[1]) < 1e-3) return 2; }
+          return 0;
         }
         const st = [];
         for (let k = 0; k < ts.length; k++) {
-          const t = ts[k];
-          if (k && Math.abs(t - ts[k - 1]) < 1e-3 && !(dA != null && (Math.abs(t - dA) < 1e-3 || Math.abs(t - dB) < 1e-3))) continue;
-          const onApron = dA != null && t > dA + 1e-3 && t < dB - 1e-3;
+          const t = ts[k], eg = edgeOf(t);
+          if (k && Math.abs(t - ts[k - 1]) < 1e-3 && !eg) continue;
+          let onApron = false;
+          for (const a of aprons) if (t > a[0] + 1e-3 && t < a[1] - 1e-3) { onApron = true; break; }
           const base = { x: x0 + dx * t, z: z0 + dz * t, nx: nx, nz: nz, dmax: FW, s: t, a: -1, corner: -1 };
-          if (dA != null && (Math.abs(t - dA) < 1e-3 || Math.abs(t - dB) < 1e-3)) {
+          if (eg) {
             // the boundary: one station outside the apron, one inside
-            const inFirst = Math.abs(t - dB) < 1e-3;
+            const inFirst = eg === 2;
             st.push(Object.assign({}, base, { tone: inFirst ? 1.12 : null }));
             st.push(Object.assign({}, base, { tone: inFirst ? null : 1.12 }));
           } else st.push(Object.assign({}, base, { tone: onApron ? 1.12 : null }));
         }
-        if (dv && dv.face === face) stats.driveways++;
         return st;
       }
       const x0 = X[bi], x1 = X[bi + 1], z0 = Z[bj], z1 = Z[bj + 1];
@@ -1108,11 +1123,13 @@
           const nb = Math.floor((a1 - a0) / BAY);
           if (nb > 0) {
             const start = a0 + ((a1 - a0) - nb * BAY) / 2;
-            const dv = G.drives[blk.bi * NZ + blk.bj];
+            const dvl = G.drives[blk.bi * NZ + blk.bj];
             const faceHere = vertical ? (s > 0 ? "x-" : "x+") : (s > 0 ? "z-" : "z+");
             for (let b = 0; b <= nb; b++) {
               const t = start + b * BAY;
-              if (dv && dv.face === faceHere && Math.abs((I.T0 + t) - dv.at) < dv.half + dv.flare + 0.4) continue;
+              let cut = false;
+              if (dvl) for (const dv of dvl) if (dv.face === faceHere && Math.abs((I.T0 + t) - dv.at) < dv.half + dv.flare + 0.4) { cut = true; break; }
+              if (cut) continue;
               frameRect(white, F, Math.min(s * su0, s * su1), Math.max(s * su0, s * su1), t - 0.05, t + 0.05, 0.85);
               stats.tMarks++;
             }

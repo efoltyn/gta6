@@ -1550,62 +1550,10 @@
       REF.userData.mesh = structMesh;
     }
 
-    /* =====================================================================
-       11) THE WEST QUAY PARKING LOT — two real double-loaded modules (ULI
-       2.74 x 5.49 stalls, 7.32 m aisle) north and south of the military
-       causeway's mouth, so beach traffic has somewhere to leave a car.
-       ===================================================================== */
-    const beachBays = [];
-    (function parking() {
-      const STALL_W = 2.74, STALL_D = 5.49, AISLE = 7.32;
-      const MODULE = STALL_D * 2 + AISLE;
-      const x1 = minX - 4.5, x0 = x1 - MODULE;
-      const rowCx = [x0 + STALL_D / 2, x1 - STALL_D / 2];
-      const _MILW = (CBZ.worldOff && CBZ.worldOff("military")) || { dx: 0, dz: 0 };
-      const wgz = cz + _MILW.dz, GAP = 16;
-      const P = new Acc();
-      const stripe = lin(0xd8dce0), kerb = lin(0xb4b8bc);
-      function block(z0, z1) {
-        const n = Math.floor((z1 - z0) / STALL_W);
-        if (n < 4) return;
-        const zBase = z0 + ((z1 - z0) - n * STALL_W) / 2;
-        for (let r = 0; r < 2; r++) {
-          for (let i = 0; i <= n; i++) P.box(rowCx[r], 0.03, zBase + i * STALL_W, STALL_D, 0.012, 0.2, stripe);
-          const kx = r === 0 ? x0 + 0.07 : x1 - 0.07;
-          P.box(kx, 0.07, (zBase + zBase + n * STALL_W) / 2, 0.14, 0.14, n * STALL_W, kerb);
-          for (let i = 0; i < n; i++) beachBays.push({ x: rowCx[r], z: zBase + (i + 0.5) * STALL_W });
-        }
-        P.box((x0 + x1) / 2, 0.03, (zBase + zBase + n * STALL_W) / 2, 0.18, 0.012, n * STALL_W, stripe);
-      }
-      // the gap is the fort deck's mouth, when that deck lands on this quay
-      // at all (the world plan stands the fort far to the north-west)
-      if (wgz > cz - 88 && wgz < cz + 88) { block(cz - 88, wgz - GAP); block(wgz + GAP, cz + 88); }
-      else block(cz - 88, cz + 88);
-      const pm = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-      pm.name = "beach-parking-paint";
-      const m = P.build("beach-parking", pm);
-      if (m) { m.receiveShadow = true; root.add(m); }
-    })();
-    if (CBZ.onUpdate && beachBays.length) {
-      let beachParked = false;
-      CBZ.onUpdate(55.3, function () {
-        if (beachParked) return;
-        if (!CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.CARS || !CBZ.city || !CBZ.city.arena) return;
-        beachParked = true;
-        const CARS = CBZ.cityEcon.CARS;
-        if (!CARS.length) return;
-        const n = Math.min(16, Math.max(1, Math.round(beachBays.length * 0.22)));
-        const stride = Math.max(1, Math.floor(beachBays.length / n));
-        for (let k = 0, i = (rng() * stride) | 0; k < n && i < beachBays.length; k++, i += stride) {
-          const s = beachBays[i];
-          try {
-            // heading PI/2 = nose along +x, the axis these stalls run on
-            const c = CBZ.cityMakeCar(s.x, s.z, Math.PI / 2, false, CARS[(rng() * CARS.length) | 0], 0);
-            if (c) { c.ai = false; c.v = 0; c.baseV = 0; c.road = null; }
-          } catch (e) { /* no vehicle path in this build — the stalls stay empty */ }
-        }
-      });
-    }
+    /* 11) (The west quay parking lot that stood here, 176 m of bays down the
+       quay round the corner from the beach, is deleted: the beach car park
+       is a lot at the end of the avenue off the Back Lane, city/
+       downtown_plan.js, and the quay is a walk, city/downtown_blocks.js.) */
 
     // =====================================================================
     //  12) THE PEOPLE WHO WORK THE BEACH (city/citystaff.js posts ordinary

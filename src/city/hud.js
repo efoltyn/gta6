@@ -319,17 +319,22 @@
     }
     // ROADS read as STREETS: a dark casing pass then a light fill pass (the
     // classic GTA-map treatment); both passes batch every line in one stroke.
-    function roadPass(col, w) {
-      ctx.strokeStyle = col; ctx.lineWidth = w;
-      ctx.beginPath();
-      const e = (R + 30) * sc;
-      for (const x of A.xLines) { ctx.moveTo(u(x), -e); ctx.lineTo(u(x), e); }
-      for (const z of A.zLines) { ctx.moveTo(-e, v(z)); ctx.lineTo(e, v(z)); }
-      ctx.stroke();
+    // each street at its own width (the avenue reads wider than the back
+    // lane), and only as long as it is: a line used to run off the radar
+    function roadPass(col, extra) {
+      ctx.strokeStyle = col;
+      const xw = A.xWidths, zw = A.zWidths;
+      for (let k = 0; k < A.xLines.length; k++) {
+        ctx.lineWidth = Math.max(1.5, ((xw && xw[k]) || A.ROAD) * sc * 0.85) + extra;
+        ctx.beginPath(); ctx.moveTo(u(A.xLines[k]), v(A.minZ)); ctx.lineTo(u(A.xLines[k]), v(A.maxZ)); ctx.stroke();
+      }
+      for (let k = 0; k < A.zLines.length; k++) {
+        ctx.lineWidth = Math.max(1.5, ((zw && zw[k]) || A.ROAD) * sc * 0.85) + extra;
+        ctx.beginPath(); ctx.moveTo(u(A.minX), v(A.zLines[k])); ctx.lineTo(u(A.maxX), v(A.zLines[k])); ctx.stroke();
+      }
     }
-    const roadW = Math.max(1.5, A.ROAD * sc * 0.85);
-    roadPass("rgba(8,11,15,.65)", roadW + 2.5);
-    roadPass("rgba(168,178,192,.42)", roadW);
+    roadPass("rgba(8,11,15,.65)", 2.5);
+    roadPass("rgba(168,178,192,.42)", 0);
     paintLots(A.lots);
     // island: sand-ringed land disc + its streets + the bridge (the chokepoint)
     if (A.annex) {

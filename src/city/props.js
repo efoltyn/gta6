@@ -2728,16 +2728,20 @@
       const BITE = CBZ.roadCornerBite != null ? CBZ.roadCornerBite : (1 - Math.SQRT1_2);
       // the grid's own corner (city/streetkit.js, radius city.street.cornerR):
       // the pole lands at the back of the corner footway, clear of the kerb
-      const gridOff = city.street && city.street.cornerR > 0
-        ? city.ROAD / 2 + BITE * city.street.cornerR + 0.55 : city.ROAD / 2 + 0.6;
+      // (each street its own half width: the junction record's hx / hz,
+      // world.js. A pole at the avenue's offset on a back-lane corner stood
+      // inside the building on it.) {x, z}: out from the centre on each axis.
+      const gridK = city.street && city.street.cornerR > 0 ? BITE * city.street.cornerR + 0.55 : 0.6;
       return function (it) {
         const J = by.get(Math.round(it.x) + "," + Math.round(it.z));
-        if (!J) return gridOff;
-        return Math.max(J.ha, J.hb) + BITE * J.r + 0.55;
+        if (!J) return { x: (it.hx != null ? it.hx : city.ROAD / 2) + gridK, z: (it.hz != null ? it.hz : city.ROAD / 2) + gridK };
+        const o = Math.max(J.ha, J.hb) + BITE * J.r + 0.55;
+        return { x: o, z: o };
       };
     })();
     const NL = city.N != null ? city.N : ((city.xLines || [1]).length - 1);
     for (const it of city.intersections) {
+      if (it.noSignal) continue;                 // a bend of the quay road (world.js)
       const off = juncOff(it);
       // a leg exists unless this crossing sits on the outermost line on that side
       const legs = { S: it.j > 0, N: it.j < NL, W: it.i > 0, E: it.i < NL };
@@ -2748,7 +2752,7 @@
         const k = s[0] + "," + s[1];
         let c = corners.get(k);
         if (!c) {
-          const cx = it.x + s[0] * off, cz = it.z + s[1] * off;
+          const cx = it.x + s[0] * off.x, cz = it.z + s[1] * off.z;
           c = { sx: s[0], sz: s[1], x: cx, z: cz, y: footY(cx, cz), kind: kind, own: [], heads: [], cands: [], peds: [], lums: [], col: null };
           corners.set(k, c);
         }
@@ -2764,7 +2768,8 @@
         const P = corner(A.mast, "mast");
         const fvx = Math.sin(A.face), fvz = Math.cos(A.face);
         // distance along the arm from the pole axis to each lane centre
-        const along = lanes.map(function (c) { return off - c; }).sort(function (a, b) { return a - b; });
+        const offA = A.vert ? off.x : off.z;      // the pole's distance out over this approach's lanes
+        const along = lanes.map(function (c) { return offA - c; }).sort(function (a, b) { return a - b; });
         const L = along[along.length - 1] + 0.55;
         own(P, "arm", { x: P.x, y: P.y + D.ARM_Y, z: P.z, ry: Math.atan2(A.arm[0], A.arm[1]), sx: 1, sy: 1, sz: L });
         const axisHeads = A.axis === "ns" ? ns : ew;
@@ -2781,7 +2786,7 @@
         lightCandidates.push(cand); P.cands.push(cand);
         // a faint wash of the lit colour on the road in front of the heads
         let cMid = 0; for (const c of lanes) cMid += c; cMid /= lanes.length;
-        const sMid = off - cMid, span = (lanes[lanes.length - 1] - lanes[0]) + 5;
+        const sMid = offA - cMid, span = (lanes[lanes.length - 1] - lanes[0]) + 5;
         sigPoolSrc.push({ head: firstHead, x: P.x + A.arm[0] * sMid + fvx * 5.5, z: P.z + A.arm[1] * sMid + fvz * 5.5, ry: A.face, sx: span, sz: 11 });
         // the CROSS street's name, hung from the arm between pole and heads
         const sb = along[0] - 0.25 - 0.9 - 0.35;
@@ -2858,13 +2863,19 @@
     // corners and the signal poles standing on them (ROAD/2 + 4.5) so lamps
     // only ever stand on real footway. The junction itself is lit by the
     // luminaires on top of the signal masts.
-    const crossClear = city.ROAD / 2 + 4.5;
+    // (the crossing street's own half width: the grid's streets run from a
+    // 7 m lane to a 20 m avenue; a line that is not a grid street is ROAD wide)
     const crossLines = (vertical) => (vertical ? (city.allZLines || city.zLines) : (city.allXLines || city.xLines));
+    function crossHalf(vertical, c) {
+      const L = vertical ? city.zLines : city.xLines, W = vertical ? city.zWidths : city.xWidths;
+      if (L && W) for (let k = 0; k < L.length; k++) if (Math.abs(L[k] - c) < 0.6) return W[k] / 2;
+      return city.ROAD / 2;
+    }
     function inCrossRoad(t, vertical, road) {
       const lines = crossLines(vertical);
       const center = vertical ? road.z : road.x;
       const coord = center + t;            // t is measured from road centre
-      for (const c of lines) if (Math.abs(coord - c) < crossClear) return true;
+      for (const c of lines) if (Math.abs(coord - c) < crossHalf(vertical, c) + 4.5) return true;
       return false;
     }
     // Region builders append roads after the mainland grid lines are frozen.
@@ -3394,9 +3405,9 @@
     // true if every part of the board's footprint clears every road by `marg`.
     function billboardClearsRoads(x, z, yaw, big, marg) {
       const fp = billboardFootprint(yaw, big);
-      const half = city.ROAD / 2;
       const m = marg == null ? 1.0 : marg;
       for (const r of city.roads) {
+        const half = (r.w != null ? r.w : city.ROAD) / 2;   // each road its own width
         if (r.vertical) {
           // carriageway is x ∈ road.x ± half, spanning z over road.len about road.z
           if (Math.abs(z - r.z) - fp.extZ > r.len / 2) continue;   // footprint off the road's length
@@ -3445,7 +3456,9 @@
       let KIT = null;
       try { KIT = kerbKit(); } catch (e) { console.warn("[kerb kit]", e); return; }
       const VC = HW.hardwareMaterial(false);
-      const X = G.X, Z = G.Z, N = G.N, h = G.h, S = G.S;
+      const X = G.X, Z = G.Z, NXk = G.NX != null ? G.NX : G.N, NZk = G.NZ != null ? G.NZ : G.N, R = G.R;
+      // each street has its own half width (the avenue 10 m, the back lane 3.5)
+      const hxk = G.hx || X.map(function () { return G.h; }), hzk = G.hz || Z.map(function () { return G.h; });
       const YW = st.profile ? st.profile.yWalk : 0.18;
       function hsh(x, z, salt) { return CBZ.hash01 ? CBZ.hash01(x, z, salt) : 0.5; }
       function dkind(x, z) { const d = city.districtAt ? city.districtAt(x, z) : null; return (d && d.kind) || "residential"; }
@@ -3566,8 +3579,8 @@
         claim(x, z, 0.3); KERB_STATS.meter++;
       }
       // a bench: instanced, solid along its length, three seats facing `ry`
-      function bench(x, z, fx, fz) {
-        const y = st.heightAt(x, z), ry = yawTo(fx, fz);
+      function bench(x, z, fx, fz, yAt) {
+        const y = yAt != null ? yAt : st.heightAt(x, z), ry = yawTo(fx, fz);
         inst("bench", x, y, z, ry);
         const along = Math.abs(fx) > 0.5 ? "z" : "x";
         if (CBZ.colliders) CBZ.colliders.push(along === "x"
@@ -3596,9 +3609,9 @@
         site: "street", leaf: !!VKIT, cards: 12 })) : null;
       const CROWN_Y = 2.3;
       const trunkItems = [], crownItems = [[], []], treeFeet = [];
-      function tree(x, z) {
+      function tree(x, z, yAt) {
         if (!GRAM) return;
-        const y = st.heightAt(x, z), ry = hsh(x, z, 0x7e1) * 6.283;
+        const y = yAt != null ? yAt : st.heightAt(x, z), ry = hsh(x, z, 0x7e1) * 6.283;
         const ci = hsh(x, z, 0x7e2) < 0.5 ? 0 : 1;
         const sc = 0.9 + hsh(x, z, 0x7e3) * 0.25;
         inst("grate", x, y, z, 0);
@@ -3669,20 +3682,23 @@
         shopDoors.push({ lot: lot, x: d.x, z: d.z, ex: -d.nx, ez: -d.nz, kind: b.shop.kind });
       }
       const faces = [];
-      for (let i = 0; i <= N; i++) for (let j = 0; j < N; j++) for (const s of [-1, 1]) {
-        if (s < 0 ? i === 0 : i === N) continue;
-        faces.push({ vertical: true, line: i, c: X[i], a: Z[j] + S + 0.9, b: Z[j + 1] - S - 0.9, s: s, ave: !!(G.isAve && G.isAve(i)) });
+      // (a face starts past the crossing street's edge and the corner's return)
+      for (let i = 0; i <= NXk; i++) for (let j = 0; j < NZk; j++) for (const s of [-1, 1]) {
+        if (s < 0 ? i === 0 : i === NXk) continue;
+        faces.push({ vertical: true, line: i, c: X[i], h: hxk[i], a: Z[j] + hzk[j] + R + 0.9, b: Z[j + 1] - hzk[j + 1] - R - 0.9, s: s,
+          ave: !!(G.isAve && G.isAve(i)), wide: hxk[i] >= 7.5 });
       }
-      for (let j = 0; j <= N; j++) for (let i = 0; i < N; i++) for (const s of [-1, 1]) {
-        if (s < 0 ? j === 0 : j === N) continue;
-        faces.push({ vertical: false, line: j, c: Z[j], a: X[i] + S + 0.9, b: X[i + 1] - S - 0.9, s: s, ave: false });
+      for (let j = 0; j <= NZk; j++) for (let i = 0; i < NXk; i++) for (const s of [-1, 1]) {
+        if (s < 0 ? j === 0 : j === NZk) continue;
+        faces.push({ vertical: false, line: j, c: Z[j], h: hzk[j], a: X[i] + hxk[i] + R + 0.9, b: X[i + 1] - hxk[i + 1] - R - 0.9, s: s,
+          ave: false, wide: hzk[j] >= 7.5 });
       }
       for (const F of faces) {
         const L = F.b - F.a;
         if (L < 6) continue;
         // world point at distance u along the face, `off` metres from the kerb face
         const P = function (u, off) {
-          const lat = F.c + F.s * (h + off), al = F.a + u;
+          const lat = F.c + F.s * (F.h + off), al = F.a + u;
           return F.vertical ? { x: lat, z: al } : { x: al, z: lat };
         };
         const bx = F.vertical ? F.s : 0, bz = F.vertical ? 0 : F.s;      // toward the buildings
@@ -3770,7 +3786,10 @@
         const dStreet = FLs && FLs.density ? FLs.density("street") : 1;
         const treeP = (dk === "residential" ? 0.62 : busy ? 0.38 : dk === "projects" ? 0.25 : 0.0) * dStreet;
         const lineKey = (F.vertical ? 1 : 2) * 7919 + F.line * 131;
-        if (GRAM && dStreet > 0 && hsh(lineKey, lineKey * 0.37, 0x6a) < treeP) {
+        // THE TWO MAIN STREETS ARE ALWAYS PLANTED (the avenue and Main Street:
+        // the widest two in town, city/downtown_plan.js). The rest keep the coin.
+        const mainSt = !!(city.plan && F.wide);
+        if (GRAM && dStreet > 0 && (mainSt || hsh(lineKey, lineKey * 0.37, 0x6a) < treeP)) {
           const pitch = 11 / Math.min(1.6, Math.max(0.5, dStreet));
           const n = Math.max(1, Math.floor(L / pitch));
           for (let k = 0; k < n; k++) {
@@ -3786,6 +3805,17 @@
           }
         }
       }
+
+      // ---- THE SQUARES' AND GARDENS' TREES (city/downtown_blocks.js says
+      // where: city.planTrees). The same tree in the same iron grate, on the
+      // square's paving instead of the footway.
+      // (`free` ones stand on the quay walk, off the street grid, at its `y`)
+      if (GRAM && city.planTrees) for (const t of city.planTrees) {
+        const reg = t.free ? 1 : st.regionAt(t.x, t.z);
+        if ((reg === 1 || reg === 2) && !insideBuilding(t.x, t.z) && !nearDoor(t.x, t.z, 2.4) && clearAt(t.x, t.z, 0.75)) tree(t.x, t.z, t.y);
+      }
+      // the quay walk's benches, by the parapet, looking at the water
+      if (city.planBenches) for (const b of city.planBenches) if (clearAt(b.x, b.z, 0.9)) bench(b.x, b.z, b.fx, b.fz, b.y);
 
       // ---- SHOP FRONTS: a bin by the kerb, and the dressing the trade puts
       // out (only where the frontage actually has the room) ----------------
@@ -3944,9 +3974,9 @@
       if (z - fp.extZ < SHORE.ES + pad || z + fp.extZ > SHORE.EN - pad) return false;
       // Never stand in the south beach sand / boardwalk / palm row
       if (BEACH_GAP && z - fp.extZ < mnZ - 0.5 && x + fp.extX > BEACH_GAP.x0 - 10 && x - fp.extX < BEACH_GAP.x1 + 10) return false;
-      // Never stand inside the West Quay beach parking lot (beach.js: x < minX - 4.5, z in [cz - 88, cz + 88])
-      const cz0 = (mnZ + mxZ) / 2;
-      if (x - fp.extX < mnX - 2.0 && z + fp.extZ > cz0 - 92 && z - fp.extZ < cz0 + 92) return false;
+      // never on the quay walk (city/downtown_blocks.js): the water's edge is
+      // a promenade now, not a road verge
+      if (x - fp.extX < mnX || x + fp.extX > mxX || z - fp.extZ < mnZ || z + fp.extZ > mxZ) return false;
       return true;
     }
     function canPlaceBillboard(x, z, yaw, big, roadMarg, checkMainland) {
@@ -3958,43 +3988,11 @@
       if (!billboardClearsPoles(x, z, yaw, big)) return false;
       return true;
     }
-    // Place a freestanding perimeter billboard on the WIDE outer waterfront apron
-    // (between the outer ring road kerb and the 26 m seawall), stepping OUTWARD
-    // from the ring road and sliding laterally off cross-streets & causeway gates.
-    // Facing `yaw` points INWARD toward the ring road and downtown skyline.
-    function placePerimBoard(bx, bz, yaw, big, outX, outZ) {
-      const tx = -outZ, tz = outX;            // tangent along the waterfront apron
-      for (let step = 0; step <= 8; step++) {
-        const ix = bx + outX * step * 1.6, iz = bz + outZ * step * 1.6;
-        for (const lat of [0, 10, -10, 18, -18, 28, -28, 38, -38]) {
-          const x = ix + tx * lat, z = iz + tz * lat;
-          if (canPlaceBillboard(x, z, yaw, big, 1.8, true)) {
-            deferFarProp(x, z, function () { billboard(x, z, yaw, big); }, "perim-board");
-            return true;
-          }
-        }
-      }
-      return false;
-    }
+    /* (The perimeter billboards that stood on the waterfront apron, three or
+       four a side facing the town like a highway's, are deleted: the apron is
+       the quay walk now, city/downtown_blocks.js. The rooftop boards, the
+       bus shelters and the annex's boards stay.) */
     if (BILLBOARDS_ON) {
-      // North waterfront apron (outside mxZ ring road, facing south -z into downtown)
-      for (let k = 1; k <= 3; k++) {
-        const cant = k === 1 ? 0.18 : k === 3 ? -0.18 : 0;
-        placePerimBoard(mnX + bbStepX * k, mxZ + 6.8, Math.PI + cant, true, 0, 1);
-      }
-      // South waterfront apron (east & west of the beach gap, facing north +z into downtown)
-      placePerimBoard(mnX + 26, mnZ - 6.8, -0.18, true, 0, -1);
-      placePerimBoard(mxX - 42, mnZ - 6.8, 0.16, true, 0, -1);
-      placePerimBoard(mxX - 96, mnZ - 6.8, 0, true, 0, -1);
-      // West waterfront apron (strictly north & south of the West Quay beach parking lot!)
-      const czMid = (mnZ + mxZ) / 2;
-      placePerimBoard(mnX - 7.5, czMid - 122, Math.PI / 2 - 0.16, true, -1, 0);
-      placePerimBoard(mnX - 7.5, czMid + 122, Math.PI / 2 + 0.16, true, -1, 0);
-      // East waterfront apron (outside mxX ring road, facing west -x into downtown)
-      for (let k = 1; k <= 3; k++) {
-        const cant = k === 1 ? 0.16 : k === 3 ? -0.16 : 0;
-        placePerimBoard(mxX + 7.5, mnZ + bbStepZ * k, -Math.PI / 2 + cant, k === 2 ? false : true, 1, 0);
-      }
       // East Annex outer ring apron billboards (when East Annex landmass is present)
       if (city.annex && Number.isFinite(city.annex.cx) && Number.isFinite(city.annex.cz) && city.annex.radius > 40) {
         const ax = city.annex.cx, az = city.annex.cz, ar = city.annex.radius;
@@ -4020,33 +4018,10 @@
       }
     }
 
-    // ----- CORE-AVENUE FREESTANDING BILLBOARDS -----------------------------
-    // Only where genuine setback / corner apron space clears both roads AND
-    // building shells (never in front of a shop sign or doorway).
-    const cAvX = (mnX + mxX) / 2, cAvZ = (mnZ + mxZ) / 2;
-    let vAve = null, hAve = null, bvd = 1e9, bhd = 1e9;
-    for (const r of city.roads) {
-      if (r.vertical) { const d = Math.abs(r.x - cAvX); if (d < bvd) { bvd = d; vAve = r; } }
-      else { const d = Math.abs(r.z - cAvZ); if (d < bhd) { bhd = d; hAve = r; } }
-    }
-    function coreBoard(road, s) {
-      if (!road) return;
-      const tries = road.vertical
-        ? [[s > 0 ? -Math.PI / 2 : Math.PI / 2, false], [s > 0 ? -0.35 : Math.PI - 0.35, false]]
-        : [[s > 0 ? Math.PI : 0, false], [s > 0 ? -Math.PI / 2 + 0.35 : Math.PI / 2 + 0.35, false]];
-      for (const [yaw, big] of tries) {
-        for (const t of [38, 24, 52, 16, 64, -38, -24, 80, -80, 110, -110]) {
-          for (const band of [city.ROAD / 2 + 2.6, city.ROAD / 2 + 4.2, city.ROAD / 2 + 6.0]) {
-            const bx = road.vertical ? road.x + s * band : road.x + s * t;
-            const bz = road.vertical ? road.z + s * t : road.z + s * band;
-            if (!canPlaceBillboard(bx, bz, yaw, big, 0.75, true)) continue;
-            billboard(bx, bz, yaw, big);
-            return;
-          }
-        }
-      }
-    }
-    if (BILLBOARDS_ON) for (const s of [-1, 1]) { coreBoard(vAve, s); coreBoard(hAve, s); }
+    // (The core-avenue freestanding billboards, 8.5 m steel-leg roadside
+    // boards stood in the car parks along the avenue and Main Street, are
+    // deleted: highway furniture on a downtown's two main streets. Outdoor
+    // ads downtown are the rooftop boards and the bus shelters.)
 
     // ----- ROOFTOP BILLBOARDS (flat-roofed non-civic towers ONLY) ----------
     // Civic landmarks (City Hall, Courthouse, Federal, Post Office, DMV, Library,

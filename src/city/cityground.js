@@ -326,7 +326,7 @@
   }
   function faceOf(lot, b) {
     const ap = b && b.approach;
-    if (ap && (ap.nx || ap.nz)) return { nx: ap.nx, nz: ap.nz, half: ap.half || 2.7, drive: true,
+    if (ap && !ap.kerbside && (ap.nx || ap.nz)) return { nx: ap.nx, nz: ap.nz, half: ap.half || 2.7, drive: true,
       // a drive off the centreline (a house's side drive): its lateral centre
       at: ap.nx ? (ap.atZ || 0) : (ap.atX || 0) };
     const d = b && b.door;
@@ -549,11 +549,52 @@
     }
     return true;
   }
+  /* THE GROUND BETWEEN THE PARCELS (city/downtown_plan.js `ground`). A block
+     holds several parcels now, and what lies behind and between them is a
+     car park, a yard, a square or a garden, each a rectangle with a surface:
+     asphalt (stained where cars stand), pavers, lawn, worn (a trampled yard)
+     or gravel. Painted before the parcels, so a parcel standing in a square
+     (the park) lays its own ground over it. What no rectangle covers stays
+     poured concrete: the passages between neighbours. */
+  function paintGround(state, g) {
+    if (!g || !isFinite(g.minX)) return;
+    if (state.cg) expandSplat(state);
+    const S = state.S.image.data, Mo = state.M.image.data;
+    const x0 = state.x0, z0 = state.z0, cell = state.cell, N = state.N;
+    const ix0 = Math.max(0, Math.floor((g.minX - x0) / cell)), ix1 = Math.min(N - 1, Math.ceil((g.maxX - x0) / cell));
+    const iz0 = Math.max(0, Math.floor((g.minZ - z0) / cell)), iz1 = Math.min(N - 1, Math.ceil((g.maxZ - z0) / cell));
+    const kind = g.surface;
+    for (let iz = iz0; iz <= iz1; iz++) {
+      const z = z0 + (iz + 0.5) * cell;
+      if (z < g.minZ || z > g.maxZ) continue;
+      for (let ix = ix0; ix <= ix1; ix++) {
+        const x = x0 + (ix + 0.5) * cell;
+        if (x < g.minX || x > g.maxX) continue;
+        const dE = Math.min(x - g.minX, g.maxX - x, z - g.minZ, g.maxZ - z);     // to the rectangle's edge
+        let gr = 0, e = 0, a = 0, pv = 0, grime = 0.25 * Math.exp(-dE / 0.4), stain = 0, wear = 0.15, tone = 0.35;
+        if (kind === "asphalt") {
+          a = 1; wear = 0.4 + 0.25 * vn(x / 6.1, z / 6.1, 61);
+          stain = 0.2 + 0.5 * sm(clamp01((vn(x / 2.6, z / 2.6, 62) - 0.55) / 0.3));   // oil where cars stand
+        } else if (kind === "pavers") { pv = 1; wear = 0.06; }
+        else if (kind === "lawn") { gr = 1; wear = 0.1 + 0.4 * Math.exp(-dE / 0.5); }
+        else if (kind === "worn") {
+          gr = 1; tone = 0.45;
+          wear = 0.45 + 0.45 * sm(clamp01((vn(x / 5.3, z / 5.3, 63) - 0.35) / 0.4));
+        } else if (kind === "gravel") {
+          e = 1; tone = 0.9; wear = 0.5;
+          // wheel-packed tracks show the darker sub-base
+          if (vn(x / 3.7, z / 9.1, 64) > 0.72) { tone = 0.6; stain = 0.4; }
+        }
+        writeTexel(S, Mo, iz * N + ix, gr, e, a, pv, grime, stain, wear, tone);
+      }
+    }
+  }
   function paint(state) {
     if (!state) return;
     if (state.cg) expandSplat(state);      // a repaint starts from a clean splat
     const t0 = Date.now();
     let lots = 0;
+    if (state.ground) for (const g of state.ground) paintGround(state, g);
     for (const lot of state.lots) if (paintLot(state, lot)) lots++;
     state.S.needsUpdate = true; state.M.needsUpdate = true; state.upS = state.upM = false;
     state.painted = true; state.cursor = state.lots.length; state.bIx = null;
@@ -855,7 +896,7 @@
     const cell = span / NS;
     const S = dataTex(THREE, new Uint8Array(NS * NS * 4), NS, false, true);
     const M = dataTex(THREE, new Uint8Array(NS * NS * 4), NS, false, true);
-    const state = { S, M, x0, z0, cell, N: NS, main, lots: ctx.lots || [], districts: ctx.districts || [] };
+    const state = { S, M, x0, z0, cell, N: NS, main, lots: ctx.lots || [], districts: ctx.districts || [], ground: ctx.ground || null };
     watchUpload(state);
     if (main) { live = state; states = [state]; passRan = false; }     // a new world: the downtown is laid first
     else states.push(state);
@@ -972,6 +1013,7 @@
   // exist. Order 68: straight after approach.js solves the driveways.
   if (CBZ.addLandmass) CBZ.addLandmass(function cityGroundPaint(city) {
     if (live && city && city.lots) live.lots = city.lots;
+    if (live && city && city.plan && city.plan.ground) live.ground = city.plan.ground;
     queue.length = 0;
     passRan = true;
     for (const st of states) {

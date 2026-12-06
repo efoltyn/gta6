@@ -83,17 +83,32 @@
     }
     for (const lot of A.lots) {
       if (lot.i == null || lot.j == null) continue;
-      const di = clamp((lot.i / span) | 0, 0, 2);
-      const dj = clamp((lot.j / span) | 0, 0, 2);
-      const q = dj * 3 + di;
+      // the district the plan put the lot in (city/downtown_plan.js: the nine
+      // names are nine places now, not a 3 x 3 carve of the lot grid)
+      let q;
+      if (lot.plan && typeof lot.district === "number" && grid[lot.district]) q = lot.district;
+      else {
+        const di = clamp((lot.i / span) | 0, 0, 2);
+        const dj = clamp((lot.j / span) | 0, 0, 2);
+        q = dj * 3 + di;
+      }
       grid[q].lots.push(lot);
     }
     for (let q = 0; q < 9; q++) {
       const z = grid[q];
       if (!z.lots.length) continue;
       let sx = 0, sz = 0;
-      for (const l of z.lots) { sx += l.cx; sz += l.cz; }
+      // the ground the zone's lots cover (the map draws it: a district is a
+      // place with its own outline now, not a third of the grid each way)
+      const box = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+      for (const l of z.lots) {
+        sx += l.cx; sz += l.cz;
+        const hw = (l.w || 30) / 2 + 2, hd = (l.d || l.w || 30) / 2 + 2;
+        box.minX = Math.min(box.minX, l.cx - hw); box.maxX = Math.max(box.maxX, l.cx + hw);
+        box.minZ = Math.min(box.minZ, l.cz - hd); box.maxZ = Math.max(box.maxZ, l.cz + hd);
+      }
       z.cx = sx / z.lots.length; z.cz = sz / z.lots.length;
+      if (A.plan) { z.box = box; z.cx = (box.minX + box.maxX) / 2; z.cz = (box.minZ + box.maxZ) / 2; }
       zones.push(z);
     }
     zonesBuilt = zones.length > 0;
@@ -213,10 +228,12 @@
 
   // ---- public zone API ----
   CBZ.cityZones = function () {
-    return zones.map((z) => ({ id: z.id, name: z.name, owner: z.owner, strength: z.strength, cx: z.cx, cz: z.cz, lots: z.heldStr }));
+    return zones.map((z) => ({ id: z.id, name: z.name, owner: z.owner, strength: z.strength, cx: z.cx, cz: z.cz, lots: z.heldStr, box: z.box || null }));
   };
   CBZ.cityZoneOwner = function (x, z) {
     if (!zonesBuilt) return null;
+    const pz = plannedZoneAt(x, z);
+    if (pz) return pz.owner;
     let best = null, bd = Infinity;
     for (const zn of zones) {
       const dx = zn.cx - x, dz = zn.cz - z, dd = dx * dx + dz * dz;
@@ -224,8 +241,18 @@
     }
     return best ? best.owner : null;
   };
+  // the zone of the district the plan says (x, z) is in, on the planned downtown
+  function plannedZoneAt(x, z) {
+    const A = CBZ.city && CBZ.city.arena;
+    if (!A || !A.plan || x < A.minX || x > A.maxX || z < A.minZ || z > A.maxZ) return null;
+    const id = "z" + A.plan.districtIndexAt(x, z);
+    for (const zn of zones) if (zn.id === id) return zn;
+    return null;
+  }
   CBZ.cityZoneAt = function (x, z) {
     if (!zonesBuilt) return null;
+    const pz = plannedZoneAt(x, z);
+    if (pz) return pz;
     let best = null, bd = Infinity;
     for (const zn of zones) {
       const dx = zn.cx - x, dz = zn.cz - z, dd = dx * dx + dz * dz;

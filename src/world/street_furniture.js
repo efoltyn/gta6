@@ -64,6 +64,28 @@
   // names, so a street carries ONE name at every one of its crossings.
   const AVE_NAMES = ["MERIDIAN AVE", "ASHGROVE AVE", "8TH AVE", "HARBOR AVE", "TENTH AVE", "KESTREL AVE", "VERDE AVE", "MARLOWE AVE"];
   const ST_NAMES = ["HOLLOW ST", "CANAL ST", "PORTSIDE ST", "LOW BANK ST", "3RD ST", "CINDER ST", "OLD MILL ST", "BRINE ST"];
+  /* DOWNTOWN'S STREETS HAVE THEIR OWN NAMES (city/downtown_plan.js): the
+     first cells of each list letter them, in line order, so the blade over
+     Main Street says MAIN ST. A street off the downtown grid takes one of
+     the cells left over, from the tables above. */
+  const SUFFIX = { Avenue: "AVE", Street: "ST", Lane: "LN", Drive: "DR", Road: "RD", Boulevard: "BLVD" };
+  function bladeName(name) {
+    const w = String(name || "").split(" "), last = w[w.length - 1];
+    if (SUFFIX[last]) w[w.length - 1] = SUFFIX[last];
+    return w.join(" ").toUpperCase();
+  }
+  const PLAN_NAMES = (function () {
+    try {
+      const P = CBZ.downtownPlan ? CBZ.downtownPlan(0, 0) : null;
+      if (!P) return null;
+      return { x: P.xStreets.map(function (s) { return bladeName(s.name); }), z: P.zStreets.map(function (s) { return bladeName(s.name); }) };
+    } catch (e) { return null; }
+  })();
+  if (PLAN_NAMES) {
+    for (let k = 0; k < PLAN_NAMES.x.length && k < 8; k++) AVE_NAMES.splice(k, 0, PLAN_NAMES.x[k]);
+    for (let k = 0; k < PLAN_NAMES.z.length && k < 8; k++) ST_NAMES.splice(k, 0, PLAN_NAMES.z[k]);
+    AVE_NAMES.length = 8; ST_NAMES.length = 8;
+  }
 
   // plate rectangles inside their 128 px cell: {x, y, w, h} in cell pixels
   const PLATE = {};
@@ -579,10 +601,21 @@
       vKeys.sort(function (a, b) { return coord(a) - coord(b); });
       hKeys.sort(function (a, b) { return coord(a) - coord(b); });
       const half = NAME_N / 2;
+      // a downtown street line takes its own name's cell; any other line one
+      // of the cells after the downtown's
+      const gX = city.plan ? (city.xLines || []) : [], gZ = city.plan ? (city.zLines || []) : [];
+      const nX = PLAN_NAMES ? Math.min(PLAN_NAMES.x.length, half) : 0, nZ = PLAN_NAMES ? Math.min(PLAN_NAMES.z.length, half) : 0;
+      const lineOf = function (L, v) { for (let k = 0; k < L.length; k++) if (Math.abs(L[k] - v) < 0.6) return k; return -1; };
+      const otherV = vKeys.filter(function (k) { return lineOf(gX, coord(k)) < 0; });
+      const otherH = hKeys.filter(function (k) { return lineOf(gZ, coord(k)) < 0; });
+      const cellOf = function (b) {
+        const L = b.vertical ? gX : gZ, n = b.vertical ? nX : nZ, own = lineOf(L, coord(b.key));
+        if (own >= 0 && own < n) return own;
+        const others = b.vertical ? otherV : otherH, spare = Math.max(1, half - n);
+        return n + (Math.max(0, others.indexOf(b.key)) % spare);
+      };
       for (const b of blades) {
-        const cellI = b.vertical
-          ? NAME_0 + (vKeys.indexOf(b.key) % half)
-          : NAME_0 + half + (hKeys.indexOf(b.key) % half);
+        const cellI = b.vertical ? NAME_0 + cellOf(b) : NAME_0 + half + cellOf(b);
         const uv = faceUV(cellI, BLADE_RECT);
         // double-faced, like the real mast-arm signs: legible from both ways
         faces.quadWall(b.x + b.nx * 0.015, b.y, b.z + b.nz * 0.015, b.w, b.h, b.nx, b.nz, 0xffffff, uv);

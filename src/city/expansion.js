@@ -248,7 +248,10 @@
     island.userData.terrain = true; island.userData.worldSurface = true; island.name = "annex-island-surface";
     root.add(island);
 
-    const bridgeStart = city.xLines[city.xLines.length - 1] - 2;
+    // (11 m inside the east quay road's outer kerb: where the old grid's last
+    // street centreline less 2 m was. The quay road is narrower now and its
+    // centreline is not 9 m from that kerb, so the kerb itself is asked.)
+    const bridgeStart = city.maxX != null ? city.maxX - 11 : city.xLines[city.xLines.length - 1] - 2;
     const bridgeEnd = cx - R + 12;
     const bridgeLen = bridgeEnd - bridgeStart;
     const bridgeX = (bridgeStart + bridgeEnd) / 2;
@@ -296,7 +299,7 @@
     // there, the dark bridge road sat 5 mm over 11 m of the city street and
     // the concrete deck 2.5 cm under it, two different grains fighting for
     // the same pixels. The railings, pylons and road record keep bridgeStart.
-    const deckX0 = Math.max(bridgeStart, city.xLines[city.xLines.length - 1] + ((CBZ.CITY && CBZ.CITY.road) || 18) / 2);
+    const deckX0 = Math.max(bridgeStart, city.maxX != null ? city.maxX : city.xLines[city.xLines.length - 1] + ((CBZ.CITY && CBZ.CITY.road) || 18) / 2);
     function deckPlane(d, hex, fallbackColor, y, step, kind) {
       const x0 = deckX0, x1 = bridgeEnd, z0 = cz - d / 2, z1 = cz + d / 2;
       const g = new THREE.BufferGeometry();
