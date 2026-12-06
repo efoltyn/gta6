@@ -49,7 +49,7 @@ const subjects = [
     view: PV(-5, -10.4, -12, -16, 70) },
   { id: "station-bonds", kind: "layout", label: "Police station: the bail bondsman",
     focus: "BEFORE: a man at a counter on the open pavement with his safe standing beside him. AFTER: a kiosk against the station wall: the counter is its front, the safe is inside behind a wall, a roof with his sign.",
-    view: PV(18.5, 12, 19.3, 5, 60) },
+    view: PV(18.5, 14.8, 19.3, 5, 60, 2.2) },
 
   // ---------------------------------------------------------------- the hospital
   { id: "hospital-plan", kind: "layout", label: "City Hospital: ground floor from above",
