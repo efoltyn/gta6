@@ -10993,6 +10993,14 @@
     const hedgeM = parkMat(0x6f9a5a, "grass");
     const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
     function hedge(len, x, z, alongX) {
+      // a clipped hedge with a rounded, lumpy crown (city/streetprops_kit.js);
+      // the old one was a flat slab with a half-cylinder laid on it
+      const HK = CBZ.streetPropKit && CBZ.streetPropKit.hedge;
+      if (HK) {
+        const hg = HK(len, 0.82, 0.62, 1.5);
+        add(hg, hedgeM, x, Y, z, { cast: true, ry: alongX ? 0 : Math.PI / 2 });
+        return;
+      }
       const body = new THREE.BoxGeometry(alongX ? len : 0.6, 0.55, alongX ? 0.6 : len);
       uvMetres(body, 1.5, 1.5);
       add(body, hedgeM, x, Y + 0.275, z, { cast: true });
@@ -11066,6 +11074,7 @@
       if (GRAM) {
         const tg = CBZ.treeTrunkGeo({ rTop: 0.12, rBase: 0.22, h: trunkH, seg: 7, roots: 5, rise: 0.25, dip: 0.05, spread: 1.8,
           flare: 1.45, uvRepeat: 3, site: "park" });
+        if (CBZ.streetPropKit) CBZ.streetPropKit.barkShade(tg);   // no colour attribute = a black trunk
         const t = add(tg, trunkM, x, Y - 0.04, z, { cast: true, ry: hv * 6.28 });   // seated: the flare meets the turf
         const cg = CBZ.treeCrownGeo({ tiers: conifer ? 3 : 2, r: r0, h: h0, seg: 7, taper: 0.66, site: "park", leaf: !!VK, cards: conifer ? 16 : 18, seed: (hv * 1000) | 0 });
         const c = add(cg, leafMs[vi % 2], x, Y + th - 0.3, z, { cast: true, ry: hv * 6.28 });

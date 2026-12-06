@@ -3333,18 +3333,23 @@
       const gy = billboardGroundY(x, z);
       const g = new THREE.Group(); g.position.set(x, gy, z); g.rotation.y = yaw;
       g.userData.dynamic = true;
-      const legG = geo("billLeg" + (big ? "B" : "S"), () => new THREE.CylinderGeometry(0.22, 0.28, post, 7));
-      const plinthG = geo("billPlinth", () => new THREE.BoxGeometry(0.95, 0.42, 0.95));
-      for (const lx of [-W * 0.3, W * 0.3]) {
-        const p = new THREE.Mesh(plinthG, billPlinthM); p.position.set(lx, 0.21, 0); g.add(p);
-        const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, post / 2, 0); l.castShadow = true; g.add(l);
+      // the steel: footings, I-beam columns, bracing, head frame, face trim,
+      // catwalks, caged ladder and flood lights, one merged mesh
+      // (city/streetprops_kit.js). Old fallback: sticks and a black box.
+      const SPK = CBZ.streetPropKit, HWb = CBZ.streetHW;
+      let kitBB = null;
+      if (SPK && HWb && HWb.hardwareMaterial) { try { kitBB = SPK.billboard({ W: W, H: H, post: post, gap: 0.19 }); } catch (e) { kitBB = null; } }
+      if (kitBB) {
+        const fm = new THREE.Mesh(kitBB.frame, HWb.hardwareMaterial(false));
+        fm.castShadow = true; fm.receiveShadow = true; g.add(fm);
+      } else {
+        const legG = geo("billLeg" + (big ? "B" : "S"), () => new THREE.CylinderGeometry(0.22, 0.28, post, 7));
+        for (const lx of [-W * 0.3, W * 0.3]) {
+          const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, post / 2, 0); l.castShadow = true; g.add(l);
+        }
+        const frame = new THREE.Mesh(geo("billFrame" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W + 0.4, H + 0.4, 0.3)), billFrameM);
+        frame.position.set(0, post + H / 2, 0); g.add(frame);
       }
-      const brace = new THREE.Mesh(geo("billBrace" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W * 0.7, 0.16, 0.16)), billLegM);
-      brace.position.set(0, post * 0.55, 0); g.add(brace);
-      const brace2 = new THREE.Mesh(geo("billBrace2" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W * 0.7, 0.14, 0.14)), billLegM);
-      brace2.position.set(0, post * 0.85, 0); g.add(brace2);
-      const frame = new THREE.Mesh(geo("billFrame" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W + 0.4, H + 0.4, 0.3)), billFrameM);
-      frame.position.set(0, post + H / 2, 0); g.add(frame);
       const pickF = pickAd(x, z, { allowWanted: big });
       const pickB = pickAd(x + 19, z - 11, { allowWanted: false });
       const matF = adMatFor(pickF.ad), matB = adMatFor(pickB.ad);
@@ -3355,13 +3360,11 @@
       regDynAd(front, pickF, x, gy + post + H / 2, z);
       regDynAd(back, pickB, x, gy + post + H / 2, z);
       adBoards.push({ mesh: front, mesh2: back, x, z, y: gy, kind: big ? "bill" : "small", mat0: matF, mat0b: matB });
-      // catwalk + walkway light bars under BOTH faces
-      const barG = geo("billBar" + (big ? "B" : "S"), () => new THREE.BoxGeometry(W, 0.1, 0.4));
+      // the flood-light lenses glow after dark (one mesh for both faces)
       const barM = smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.1 });
-      for (const s of [1, -1]) {
-        const bar = new THREE.Mesh(barG, barM);
-        bar.position.set(0, post - 0.1, s * 0.42); g.add(bar);
-        nightLamps.push(bar);
+      if (kitBB) {
+        const lens = new THREE.Mesh(kitBB.lamps, barM);
+        g.add(lens); nightLamps.push(lens);
       }
       root.add(g);
       solidCollider(x - Math.cos(yaw) * W * 0.3, z + Math.sin(yaw) * W * 0.3, 0.38, g, false);
@@ -3584,8 +3587,11 @@
       const GRAM = !!(CBZ.treeCrownGeo && CBZ.treeTrunkGeo);
       const trunkM = VKIT ? VKIT.material("wood", 0x8c6a48) : smat(0x6e4a2c);
       const crownMs = VKIT ? [VKIT.material("foliage", 0x5f9a4c), VKIT.material("foliage", 0x76a856)] : [smat(0x3f7d3a), smat(0x4f9942)];
-      const trunkGeo = GRAM ? geo("streetTreeTrunk", () => CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7,
-        roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" })) : null;
+      const trunkGeo = GRAM ? geo("streetTreeTrunk", () => {
+        const tg = CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7,
+          roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" });
+        return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(tg) : tg;   // else the bark draws black
+      }) : null;
       const crownGeo = GRAM ? geo("streetTreeCrown", () => CBZ.treeCrownGeo({ tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66,
         site: "street", leaf: !!VKIT, cards: 12 })) : null;
       const CROWN_Y = 2.3;
@@ -4095,10 +4101,22 @@
           bg.position.set(bx, roofY, bz);
           bg.rotation.y = Math.atan2(onx, onz);
           bg.userData.dynamic = true;
-          const legG = geo("roofBillLeg", () => new THREE.CylinderGeometry(0.14, 0.17, 2.6, 6));
-          for (const lx of [-2.6, 2.6]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, 1.3, 0); l.castShadow = true; bg.add(l); }
-          const frame = new THREE.Mesh(geo("roofBillFrame", () => new THREE.BoxGeometry(7.0, 3.2, 0.28)), billFrameM);
-          frame.position.set(0, 3.7, 0); bg.add(frame);
+          // steel A-frames on timber sleepers with kicker braces, head frame,
+          // trim, catwalks and floods (city/streetprops_kit.js)
+          const SPK = CBZ.streetPropKit, HWb = CBZ.streetHW;
+          let kitRB = null;
+          if (SPK && HWb && HWb.hardwareMaterial) { try { kitRB = SPK.billboard({ W: 6.6, H: 2.8, post: 2.3, gap: 0.16, roof: true }); } catch (e) { kitRB = null; } }
+          if (kitRB) {
+            const fm = new THREE.Mesh(kitRB.frame, HWb.hardwareMaterial(false));
+            fm.castShadow = true; fm.receiveShadow = true; bg.add(fm);
+            const lens = new THREE.Mesh(kitRB.lamps, smat(0xfff4d0, { emissive: 0xfff4d0, ei: 0.1 }));
+            bg.add(lens); nightLamps.push(lens);
+          } else {
+            const legG = geo("roofBillLeg", () => new THREE.CylinderGeometry(0.14, 0.17, 2.6, 6));
+            for (const lx of [-2.6, 2.6]) { const l = new THREE.Mesh(legG, billLegM); l.position.set(lx, 1.3, 0); l.castShadow = true; bg.add(l); }
+            const frame = new THREE.Mesh(geo("roofBillFrame", () => new THREE.BoxGeometry(7.0, 3.2, 0.28)), billFrameM);
+            frame.position.set(0, 3.7, 0); bg.add(frame);
+          }
           const pick = pickAd(rcx, rcz, { allowWanted: true });
           const pick2 = pickAd(rcx + 17, rcz - 13, { allowWanted: false });
           const adM = adMatFor(pick.ad), adM2 = adMatFor(pick2.ad);
@@ -4150,7 +4168,8 @@
     const barrelG = geo("campBarrel", () => new THREE.CylinderGeometry(0.34, 0.3, 0.95, 8));
     const emberG = geo("campEmber", () => new THREE.CircleGeometry(0.27, 8));
     const poolGeo = geo("campPool", () => new THREE.CircleGeometry(2.0, 12));
-    const TARPS = [smat(0x2f5fae), smat(0x4a6b3a), smat(0x6e7280)];  // blue tarp, army surplus, grey sheet
+    const TARP_HEX = [0x0f2a5c, 0x26361e, 0x35383e];  // blue tarp, army surplus, grey sheet (dark: this light model lifts them a lot)
+    const TARPS = TARP_HEX.map(function (c) { return smat(c); });
     const flapM = smat(0x191c21), cardM = smat(0xa8895c), rustM = smat(0x5e3422);
     const emberM = smat(0xff7a22, { emissive: 0xff7a22, ei: 0.95 }); // the coals burn day & night
     // ONE warm pool material for every camp → flickering them all is a single write
@@ -4173,6 +4192,20 @@
     const cartM = smat(0x9aa0a8);
     function shoppingCart(x, z, yaw) {
       const g = new THREE.Group(); g.position.set(x, GY, z); g.rotation.y = yaw;
+      // the nesting wire cart from city/streetprops_kit.js (tapered wire
+      // basket, child seat, chassis on casters, gripped handle); the old
+      // one was a white box frame of 0.035 m bars
+      const KC = CBZ.streetPropKit && CBZ.streetHW ? (function () { try { return CBZ.streetPropKit.cart(); } catch (e) { return null; } })() : null;
+      if (KC) {
+        const cm = new THREE.Mesh(KC, CBZ.streetHW.hardwareMaterial(false)); cm.castShadow = true; g.add(cm);
+        const bag = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), TARPS[(rng() * TARPS.length) | 0]);
+        bag.position.set(0.04, 0.98, 0); bag.scale.set(1.25, 0.72, 0.85); g.add(bag);
+        const bag2 = new THREE.Mesh(geo("cartBag", () => new THREE.IcosahedronGeometry(0.28, 1)), smat(0x1c1d20));
+        bag2.position.set(0.05, 0.3, 0); bag2.scale.set(0.9, 0.35, 0.6); g.add(bag2);
+        root.add(g);
+        city.streetProps.push({ x, z, type: "cart" });
+        return;
+      }
       const railX = geo("cartRailX", () => new THREE.BoxGeometry(0.84, 0.035, 0.035));
       const railZ = geo("cartRailZ", () => new THREE.BoxGeometry(0.035, 0.035, 0.56));
       const postG = geo("cartPost", () => new THREE.BoxGeometry(0.035, 0.88, 0.035));
@@ -4230,24 +4263,41 @@
         const tt = tOff + (i - (nT - 1) / 2) * 2.6 + (rng() - 0.5) * 0.4;
         const band = 0.72 + rng() * 0.18;             // clear of wall face (tent half-width ~0.65)
         const p = at(tt, band);
-        const tent = new THREE.Mesh(tentG, TARPS[(rng() * TARPS.length) | 0]);
-        tent.position.set(p.x, GY, p.z); tent.rotation.y = ridgeYaw + (rng() - 0.5) * 0.16;
-        tent.castShadow = true; root.add(tent);
-        // dark door flap closing one open end
-        const fs = rng() < 0.5 ? -1 : 1;
-        const fp = at(tt + fs * 1.04, band);
-        const flap = new THREE.Mesh(flapG, flapM);
-        flap.position.set(fp.x, GY + 0.42, fp.z);
-        flap.rotation.y = F.tx ? (fs > 0 ? Math.PI / 2 : -Math.PI / 2) : (fs > 0 ? 0 : Math.PI);
-        root.add(flap);
+        const tarpM = TARPS[(rng() * TARPS.length) | 0];
+        const tyaw = ridgeYaw + (rng() - 0.5) * 0.16;
+        const fs = rng() < 0.5 ? -1 : 1;                // which end is the door
+        const KT = CBZ.streetPropKit ? (function () { try { return CBZ.streetPropKit.tent(); } catch (e) { return null; } })() : null;
+        let tent;
+        if (KT) {
+          // poles, sagging tarp, guy lines and pegs, ground sheet, the door
+          // end open with its flaps tied back and a bedroll inside
+          tent = new THREE.Group();
+          tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw + (fs > 0 ? 0 : Math.PI);
+          const KTc = CBZ.streetPropKit.tent(TARP_HEX[TARPS.indexOf(tarpM)]);
+          const tm = new THREE.Mesh(KTc.tarp, CBZ.streetHW.hardwareMaterial(false)); tm.castShadow = true; tent.add(tm);
+          const gm = new THREE.Mesh(KT.gear, CBZ.streetHW.hardwareMaterial(false)); gm.castShadow = true; tent.add(gm);
+          root.add(tent);
+        } else {
+          tent = new THREE.Mesh(tentG, tarpM);
+          tent.position.set(p.x, GY, p.z); tent.rotation.y = tyaw;
+          tent.castShadow = true; root.add(tent);
+          const fp = at(tt + fs * 1.04, band);
+          const flap = new THREE.Mesh(flapG, flapM);
+          flap.position.set(fp.x, GY + 0.42, fp.z);
+          flap.rotation.y = F.tx ? (fs > 0 ? Math.PI / 2 : -Math.PI / 2) : (fs > 0 ? 0 : Math.PI);
+          root.add(flap);
+        }
         solidCollider(p.x, p.z, 0.8, tent);
       }
       // the FIRE BARREL out in front of the tents — strictly off the street
       const bp = at(tOff + (rng() - 0.5) * 1.4, 2.0);
-      const barrel = new THREE.Mesh(barrelG, rustM);
-      barrel.position.set(bp.x, GY + 0.48, bp.z); barrel.castShadow = true; root.add(barrel);
+      // a ribbed, rusted 55-gallon drum with vent holes, a grill bar and
+      // charred wood in it (city/streetprops_kit.js); the coals sit on its ash
+      const KB = CBZ.streetPropKit && CBZ.streetHW ? (function () { try { return CBZ.streetPropKit.barrel(); } catch (e) { return null; } })() : null;
+      const barrel = KB ? new THREE.Mesh(KB, CBZ.streetHW.hardwareMaterial(false)) : new THREE.Mesh(barrelG, rustM);
+      barrel.position.set(bp.x, GY + (KB ? 0 : 0.48), bp.z); barrel.castShadow = true; root.add(barrel);
       const ember = new THREE.Mesh(emberG, emberM);
-      ember.rotation.x = -Math.PI / 2; ember.position.set(bp.x, GY + 0.93, bp.z); root.add(ember);
+      ember.rotation.x = -Math.PI / 2; ember.position.set(bp.x, GY + (KB ? 0.785 : 0.93), bp.z); root.add(ember);
       const flame = new THREE.Sprite(flameM);
       flame.position.set(bp.x, GY + 1.28, bp.z); flame.scale.set(0.55, 0.7, 1); root.add(flame);
       // each wisp owns its material so it can FADE as it rises (≤3 mats total)
