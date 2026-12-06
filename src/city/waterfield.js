@@ -79,6 +79,7 @@
   //   circle: kind 1, cx, cz, r, 0
   function overDeck(A, x, z, margin) {
     if (!A) return false;
+    if (_bandN && inDeckBand(x, z)) return true;
     const B = A.bridge;
     if (B && x >= B.minX - margin && x <= B.maxX + margin && z >= B.minZ - margin && z <= B.maxZ + margin) return true;
     const regs = A.regions || _noRegs;
@@ -93,6 +94,90 @@
     }
     return false;
   }
+  /* ---- DECK BANDS: A BUILT QUAY OR EMBANKMENT OVER THE WATER --------------
+     A quay wall stands at the water, and the sea's land cut is read off ~28 m
+     texels (city/world.js), so a field whose water line sits AT the wall
+     leaves a strip of drawn sand in front of it wherever a texel rounds the
+     other way (Kingsport's terminal had 15-45 m of it). So a built edge keeps
+     the field's water line UNDER its deck, ~14 m behind the face, and the
+     deck itself is declared here: a strip of quads between an inner edge (on
+     the land) and an outer edge (the face, plus the 0.6 m every deck test
+     allows). Over a band isSurfaceWater says "not water", exactly as over a
+     bridge's link region: people and road cars stand on it, boats stop at
+     its face. Sea life passes under (isNavigableWater ignores decks).
+     A band is one record however long it is (a river embankment is a few
+     kilometres): a box test rejects it, then a box per quad, then the quad.
+       CBZ.waterDeckBand({ name, inner: [{x,z}...], outer: [{x,z}...] })
+         inner/outer: matched polylines, outer is the water side.
+       CBZ.waterDeckEdge(x, z, reach) -> { ex, ez, lx, lz } or null:
+         the nearest point of any band's face within reach (swim.js's
+         haul-out) and where a hauled-out body lands, 3 m in from it. */
+  const _bands = [];
+  let _bandN = 0;
+  function bandQuadHit(Q, o, x, z) {
+    // crossing number over the quad's four edges (works for a bent quad too)
+    let inside = false;
+    for (let k = 0, j = 3; k < 4; j = k++) {
+      const xi = Q[o + k * 2], zi = Q[o + k * 2 + 1], xj = Q[o + j * 2], zj = Q[o + j * 2 + 1];
+      if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+  function inDeckBand(x, z) {
+    for (let b = 0; b < _bandN; b++) {
+      const B = _bands[b];
+      if (x < B.minX || x > B.maxX || z < B.minZ || z > B.maxZ) continue;
+      const Q = B.q, X = B.box, n = B.n;
+      for (let i = 0; i < n; i++) {
+        const o = i * 4;
+        if (x < X[o] || x > X[o + 1] || z < X[o + 2] || z > X[o + 3]) continue;
+        if (bandQuadHit(Q, i * 8, x, z)) return true;
+      }
+    }
+    return false;
+  }
+  CBZ.waterDeckBand = function (rec) {
+    const I = rec && rec.inner, O = rec && rec.outer;
+    if (!I || !O || I.length !== O.length || I.length < 2) return null;
+    const n = I.length - 1, q = new Float64Array(n * 8), box = new Float64Array(n * 4);
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const c = [I[i], I[i + 1], O[i + 1], O[i]];
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (let k = 0; k < 4; k++) {
+        const px = +c[k].x, pz = +c[k].z;
+        q[i * 8 + k * 2] = px; q[i * 8 + k * 2 + 1] = pz;
+        if (px < a0) a0 = px; if (px > a1) a1 = px; if (pz < b0) b0 = pz; if (pz > b1) b1 = pz;
+      }
+      box[i * 4] = a0; box[i * 4 + 1] = a1; box[i * 4 + 2] = b0; box[i * 4 + 3] = b1;
+      if (a0 < minX) minX = a0; if (a1 > maxX) maxX = a1; if (b0 < minZ) minZ = b0; if (b1 > maxZ) maxZ = b1;
+    }
+    const B = { name: rec.name || "deck", n: n, q: q, box: box, minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ,
+      outer: O.map(function (p) { return { x: +p.x, z: +p.z }; }), inner: I.map(function (p) { return { x: +p.x, z: +p.z }; }) };
+    _bands.push(B); _bandN = _bands.length;
+    return B;
+  };
+  CBZ.waterDeckBands = function () { return _bands; };
+  CBZ.waterDeckEdge = function (x, z, reach) {
+    let best = null, bd = reach;
+    for (let b = 0; b < _bandN; b++) {
+      const B = _bands[b];
+      if (x < B.minX - reach || x > B.maxX + reach || z < B.minZ - reach || z > B.maxZ + reach) continue;
+      const O = B.outer, I = B.inner;
+      for (let i = 0; i + 1 < O.length; i++) {
+        const ax = O[i].x, az = O[i].z, vx = O[i + 1].x - ax, vz = O[i + 1].z - az, L2 = vx * vx + vz * vz;
+        let t = L2 > 0 ? ((x - ax) * vx + (z - az) * vz) / L2 : 0;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const ex = ax + vx * t, ez = az + vz * t, d = Math.hypot(x - ex, z - ez);
+        if (d >= bd) continue;
+        // land 3 m in from the face, toward the band's inner edge
+        const ix = I[i].x + (I[i + 1].x - I[i].x) * t, iz = I[i].z + (I[i + 1].z - I[i].z) * t;
+        const w = Math.hypot(ix - ex, iz - ez) || 1, s = Math.min(1, 3.6 / w);
+        bd = d; best = { ex: ex, ez: ez, lx: ex + (ix - ex) * s, lz: ez + (iz - ez) * s };
+      }
+    }
+    return best;
+  };
   const _noRegs = [];
   let _linkOf = null, _linkN = -1, _linkF = new Float64Array(0), _linkCount = 0;
   function linkPack(regs) {
@@ -1164,7 +1249,8 @@
 
   // Bind the live build descriptor before any biome/wildlife builder runs.
   // A rebuilt world is different terrain, so the drainage cache must go with it.
-  if (CBZ.addLandmass) CBZ.addLandmass(function (city) { gwCache.clear(); bindArena(city); return null; }, -100);
+  // (a new world's quays and embankments register their deck bands again)
+  if (CBZ.addLandmass) CBZ.addLandmass(function (city) { gwCache.clear(); _bands.length = 0; _bandN = 0; bindArena(city); return null; }, -100);
   // ...and re-read the registered inland water bodies AFTER every biome has
   // registered its lakes (order 900 is past every landmass builder), so the
   // lake look/calm damping in water_spec.js knows where the lakes are.

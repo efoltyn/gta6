@@ -248,7 +248,17 @@
     }
     const lots = planned ? [] : (A.lots || []).slice();
     if (planned) for (const l of (A.lots || [])) if (l && !l.plan) lots.push(l);   // (the towns' and biomes' own parcels)
-    if (A.annex && A.annex.lots) for (const l of A.annex.lots) lots.push(l);
+    // the Commerce Annex lays its own walks (city/expansion.js annex.walks:
+    // its block footways, the promenade, the bridge's footways); without
+    // them, a ring round each of its lots as for any parcel
+    if (A.annex && A.annex.walks && A.annex.walks.length) {
+      for (const w of A.annex.walks) {
+        const m = Object.assign({}, USE[w.kind] || USE.commercial);
+        if (w.leisure) { m.l += 0.8; m.base = Math.max(m.base, 0.12); }
+        out.push({ x0: w.x0, x1: w.x1, z0: w.z0, z1: w.z1, hw: w.hw || 0.9, mix: m, base: m.base,
+          I: Z && Z.intensityAt ? clamp(Z.intensityAt((w.x0 + w.x1) / 2, (w.z0 + w.z1) / 2), 0.4, 1) : 0.7, lot: null, office: false, kind: w.kind || "commercial" });
+      }
+    } else if (A.annex && A.annex.lots) for (const l of A.annex.lots) lots.push(l);
     for (const lot of lots) {
       if (!lot || !(lot.w > 4) || !isFinite(lot.cx) || !isFinite(lot.cz)) continue;
       // the footway is the 2 m between the lot pad and the kerb (world.js):

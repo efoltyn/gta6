@@ -749,6 +749,9 @@
     //      region over every crossing
     city.waterBodies = city.waterBodies || [];
     const body = riverBody(P);
+    // the river is embanked through the city (city/riverwalls.js): its water
+    // runs on under the riverside walk, which is a deck people stand on
+    if (body && CBZ.riverWalls) { try { CBZ.riverWalls.embank(P, body, city, M.lakes); } catch (e) { console.error("[river walls] " + id, e); } }
     if (body) for (const b of [].concat(body)) city.waterBodies.push(b);
     for (const l of M.lakes) {
       if (CBZ.registerCityWaterBody) CBZ.registerCityWaterBody(city, { id: id + "-" + l.name.toLowerCase().replace(/\s+/g, "-"), name: l.name, kind: "circle", cx: l.x, cz: l.z, r: l.r, inland: true, metro: id });
@@ -786,6 +789,9 @@
       }
       if (CBZ.metroGround && CBZ.metroGround.prepare) {
         try { M.ground = CBZ.metroGround.prepare(P, { root: g, tile: TILE, name: id }); } catch (e) { console.error("[metro ground prepare] " + id, e); }
+      }
+      if (CBZ.riverWalls && P._riverWalls) {
+        try { CBZ.riverWalls.build(P, g, id); } catch (e) { console.error("[river walls build] " + id, e); }
       }
       M.tiles = mergeTiles(M);
       // trees hang from the ARENA root (core/farcull.js deals root-level

@@ -1226,7 +1226,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
-<script src="src/city/waterfield.js?v=plan1122"></script>
+<script src="src/city/waterfield.js?v=plan1122+sw3"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
@@ -1748,7 +1748,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each federal program builds. interior_programs.js asks for both at build time. -->
 <script src="src/city/fitout_trades.js?v=l3d1205"></script>
 <script src="src/city/fitout_gang.js?v=loose1013"></script>
-<script src="src/city/swim.js?v=sea1122d"></script>
+<script src="src/city/swim.js?v=sea1122d+sw3"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -1780,7 +1780,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
 <script src="src/city/precinct_site.js?v=wm2a"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a"></script>
+<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sw3"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g"></script>
@@ -1789,7 +1789,9 @@ document.body.appendChild(b);}}catch(e){}})();
      query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
 <script src="src/world/grassfield.js?v=r187a"></script>
 <script src="src/city/metro_ground.js?v=r187c"></script>
-<script src="src/city/metro.js?v=iphone1201b+safe1203"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203+sw3"></script>
+<!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
+<script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh"></script>
 <!-- WHO A PERSON IS AND WHAT YOU CAN DO TO HIM: the role -> verbs table the
      registry filters every street verb through, the one-line title over a

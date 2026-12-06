@@ -201,6 +201,29 @@
     }
   }
 
+  /* A QUAY DECK IS STOOD ON, ALL THE WAY TO ITS FACE. The stone deck is drawn
+     past the line the water field calls the water's edge (the sea's land cut
+     is read off ~28 m texels, so the deck has to cover the margin where the
+     drawn water and the field disagree: city/lowport_harbour.js, "THE
+     GROUND"). Over that margin the field said "sea", so a player who jumped
+     the parapet onto the outer metres of the deck was swimming on stone.
+     The deck is now what a bridge deck is to city/waterfield.js: a LINK
+     region (the name carries "Link"), dry to walk on, the water under it
+     (boats and sharks pass, people stand). The wall face gets a collider
+     below the deck (y < 0), so a swimmer meets the stone face instead of
+     sliding in under the deck, and swim.js's climb-out finds the deck's edge
+     (any region's edge is a haul-out point). Walkers never touch it: its top
+     is under their feet. */
+  function deckLink(city, x0, x1, z0, z1, name) {
+    if (!CBZ.registerCityRegion || !(x1 > x0) || !(z1 > z0)) return;
+    CBZ.registerCityRegion(city, { name: name, subtitle: "Quay deck", kind: "rect", biome: "quay",
+      minX: x0, maxX: x1, minZ: z0, maxZ: z1, pad: 0, mapLabel: false });
+  }
+  function faceSolid(x0, x1, z0, z1) {
+    if (!CBZ.colliders || !(x1 > x0) || !(z1 > z0)) return;
+    CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: -30, y1: -0.06, noCam: true });
+  }
+
   function build(city) {
     if (!city || !city.shore || city._quaysBuilt) return;
     city._quaysBuilt = true;
@@ -209,6 +232,7 @@
     const A = new Acc();
     // ---- 1) the downtown quay ------------------------------------------------
     const runs = CBZ._seawallRuns.splice(0);
+    const WOFF = 2, REACH = 5;                 // the water line 2 m past the run; the face REACH past that
     for (const r of runs) {
       const horiz = Math.abs(r.z1 - r.z0) < 1e-6;
       let out;
@@ -218,7 +242,18 @@
       const a0 = horiz ? Math.min(r.x0, r.x1) : Math.min(r.z0, r.z1);
       const a1 = horiz ? Math.max(r.x0, r.x1) : Math.max(r.z0, r.z1);
       const atCorner = horiz ? (Math.abs(a0 - S.EW) < 1 || Math.abs(a1 - S.EE) < 1) : (Math.abs(a0 - S.ES) < 1 || Math.abs(a1 - S.EN) < 1);
-      quayEdge(A, r, out, { parapet: true, waterOff: 2, reach: 5, bollard: 16, ladder: 52, ext: atCorner ? 7.1 : 0 });
+      const ext = atCorner ? 7.1 : 0;
+      quayEdge(A, r, out, { parapet: true, waterOff: WOFF, reach: REACH, bollard: 16, ladder: 52, ext: ext });
+      // the deck from just inside the water line to the face, and the face
+      const line = horiz ? r.z0 : r.x0, wq = line + out * WOFF;
+      const d0 = wq - out * 0.5, d1 = wq + out * (1.0 + REACH);          // deck band, across
+      // the face's collider: from its inner side to 0.3 m past it, so a
+      // swimmer held against it (0.55 m of body) stays outside the 0.6 m
+      // every deck test allows round a deck, in the water
+      const f0 = wq + out * (0.1 + REACH), f1 = wq + out * (1.3 + REACH);
+      const lo = Math.min(d0, d1), hi = Math.max(d0, d1), flo = Math.min(f0, f1), fhi = Math.max(f0, f1);
+      if (horiz) { deckLink(city, a0 - ext, a1 + ext, lo, hi, "Downtown Quay Link"); faceSolid(a0 - ext, a1 + ext, flo, fhi); }
+      else { deckLink(city, lo, hi, a0 - ext, a1 + ext, "Downtown Quay Link"); faceSolid(flo, fhi, a0 - ext, a1 + ext); }
     }
     // ---- 2) the annex quay, promenade and kerb -------------------------------
     const AX = city.annex, QX = isFinite(CBZ.cityAnnexQuayX) ? CBZ.cityAnnexQuayX : (city.maxX + 73);
@@ -228,6 +263,15 @@
       const P = A;
       for (const seg of [[zN, cz - BR], [cz + BR, zS]]) {
         quayEdge(P, { x0: QX, z0: seg[0], x1: QX, z1: seg[1] }, -1, { waterOff: 0, bollard: 12, chain: true, ladder: 40, ext: 0 });
+        // the water runs 14 m in under the promenade (expansion.js "the
+        // quay's water runs under the promenade"): the paving and the lawn
+        // over it are a deck you stand on, the face is solid below it
+        if (CBZ.waterDeckBand) {
+          CBZ.waterDeckBand({ name: "Annex quay deck",
+            inner: [{ x: QX + 16, z: seg[0] }, { x: QX + 16, z: seg[1] }],
+            outer: [{ x: QX - 1.6, z: seg[0] }, { x: QX - 1.6, z: seg[1] }] });
+        }
+        faceSolid(QX - 1.3, QX + 1.0, Math.min(seg[0], seg[1]), Math.max(seg[0], seg[1]));
         // the promenade: 9 m of paving in a stretcher bond of 3 m flags
         const n = Math.round((seg[1] - seg[0]) / 3);
         for (let k = 0; k < n; k++) {
@@ -291,6 +335,32 @@
         ray(c[0], c[1], c[2] * Math.cos(a), c[3] * Math.sin(a));
       }
     }
+    // the channel that runs out of the ring's south-east corner into the
+    // harbour (continent.js CBZ.cityHarbourChannel): stones on both banks,
+    // square to it, until it opens into the harbour's own natural shore
+    const HC = CBZ.cityHarbourChannel;
+    if (HC && HC.pts && HC.pts.length > 1) {
+      const P2 = HC.pts;
+      for (let i = 0; i + 1 < P2.length; i++) {
+        const a = P2[i], b = P2[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z);
+        if (!(L > 1)) continue;
+        const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L;
+        const last = i + 2 === P2.length;
+        for (let s = 0; s < L - (last ? 12 : 0); s += STEP) {
+          const px = a.x + ux * s, pz = a.z + uz * s;
+          for (const sg of [-1, 1]) {
+            const nx = -uz * sg, nz = ux * sg;
+            let prev = bank(px, pz);
+            if (prev >= 0) continue;
+            for (let t = 1; t <= 40; t += 1) {
+              const v = bank(px + nx * t, pz + nz * t);
+              if (v >= 0) { const f = t - 1 + (-prev) / (v - prev); pts.push([px + nx * f, pz + nz * f, nx, nz]); break; }
+              prev = v;
+            }
+          }
+        }
+      }
+    }
     const cz = city.center.z;
     const keep = pts.filter(function (p) {
       if (AX && p[0] > city.maxX && Math.abs(p[1] - cz) < 112) return false;            // the annex quay
@@ -322,7 +392,17 @@
             groyne.push([gx + j * wide * (0.8 + r1 * 0.3), zq - t + (r2 - 0.5) * 0.8, top - Math.abs(j) * 0.7 + r1 * 0.2, 0.9 + r2 * 0.7, r1, r2]);
           }
         }
-        if (CBZ.colliders) CBZ.colliders.push({ minX: gx - 1.6, maxX: gx + 1.6, minZ: zq - 20, maxZ: zq - 1, y0: -1, y1: 0.8, noCam: true });
+        /* SOLID AS DRAWN. The collider was a 3.2 m strip that stopped at 20 m:
+           a swimmer slid 1.5 m into the stones on either side and swam
+           straight through the last 6 m of the mound, where the head widens
+           and its stones still break the surface (played: both groynes,
+           5 lanes out of 5 at 23 and 26 m). Now it is the mound: the trunk
+           2.4 m either side of the crest to 22 m, the wider head to its
+           end, from below a swimmer's feet to the crest. */
+        if (CBZ.colliders) {
+          CBZ.colliders.push({ minX: gx - 2.4, maxX: gx + 2.4, minZ: zq - 22, maxZ: zq + 1.5, y0: -2.2, y1: 0.8, noCam: true });
+          CBZ.colliders.push({ minX: gx - 3.4, maxX: gx + 3.4, minZ: zq - 27.8, maxZ: zq - 22, y0: -2.2, y1: 0.35, noCam: true });
+        }
       }
     }
     if (!keep.length && !groyne.length) return;
