@@ -3595,7 +3595,9 @@
         const nBroadBole = splitBole ? broad : nT;
         const vB = chunkVariant(ch, "landscape-crown"), vS = chunkVariant(ch, "conifer-spire"), vK = chunkVariant(ch, "krummholz");
         const M = ch.mid = { meshes: [], feet: [] };
-        const initBand = (ch.planted && (!ch.job || ch.job.state === "built")) ? "mid" : "solo";
+        // (solo until a near form is drawn: the band tick below hands over)
+        const initBand = "solo";
+        ch.midBand = initBand;
         const solo = function (base) { return TL.fade(base, initBand); };
         const pool = function (geo, base, n) {
           const m = new THREE.InstancedMesh(geo, solo(base), n);
@@ -3809,12 +3811,10 @@
             }
           }
           ti += C.ti + C.cti;
-          // the near form is in: it carries 0..MID, the mid set hands over
+          // the near form is in: it carries 0..MID once it is drawn, and the
+          // mid set hands over then (the band tick below, nearShown)
           ch.planted = true;
-          if (LODK) {
-            for (let i = 0; i < ch.meshes.length; i++) if (ch.meshes[i].isInstancedMesh) TL.track(ch.meshes[i], "near");
-            if (ch.mid) for (let i = 0; i < ch.mid.meshes.length; i++) TL.setBand(ch.mid.meshes[i], "mid");
-          }
+          if (LODK) for (let i = 0; i < ch.meshes.length; i++) if (ch.meshes[i].isInstancedMesh) TL.track(ch.meshes[i], "near");
           };
           if (CBZ.slice && CBZ.sliceAt) {
             const job = CBZ.sliceAt({ minX: ch.cx - h, maxX: ch.cx + h, minZ: ch.cz - h, maxZ: ch.cz + h }, plant,
@@ -3834,6 +3834,28 @@
         const FOOT_END = (CBZ.treeFoot && CBZ.treeFoot.FADE_END) || 1300;
         const chunkList = forestChunks;
         let lastX = 1e9, lastZ = 1e9;
+        /* THE MID SET STEPS BACK ONLY FOR A NEAR FORM THAT IS DRAWN. It used
+           to hand 0..MID over the moment the near form was PLANTED; a near
+           form planted but not drawn (hidden by its own band cull, a cull of
+           its group, anything) then left a disc round the eye with no tree
+           in it, only the trees' dark feet on the grass: the Redhollow's
+           banks, bare for 200 m round the player. Now the mid set keeps
+           0..IMP ("solo") until a near pool of the chunk is actually in the
+           scene and shown. */
+        function nearShown(ch) {
+          for (let k = 0; k < ch.meshes.length; k++) {
+            const m = ch.meshes[k];
+            if (!m.isInstancedMesh) continue;
+            let o = m, on = true;
+            while (o) {
+              if (o.visible === false) { on = false; break; }
+              if (o === CBZ.scene) break;
+              o = o.parent;
+            }
+            if (on && o === CBZ.scene) return true;
+          }
+          return false;
+        }
         CBZ.onAlways(97.4, function () {
           if (CBZ.game && CBZ.game.mode !== "city") return;
           if (!CBZ.camera && !(CBZ.player && CBZ.player.pos)) return;
@@ -3843,10 +3865,14 @@
             const planted = !!(ch.planted && (!ch.job || ch.job.state === "built"));
             if (planted !== !!ch.wasPlanted) {
               ch.wasPlanted = planted; changed = true;
-              if (LODK && ch.mid) {
-                for (let k = 0; k < ch.mid.meshes.length; k++) TL.setBand(ch.mid.meshes[k], planted ? "mid" : "solo");
-                // a near form the streamer handed back (unparked, not re-planted)
-                if (planted) for (let k = 0; k < ch.meshes.length; k++) if (ch.meshes[k].isInstancedMesh) TL.track(ch.meshes[k], "near");
+              // a near form the streamer handed back (unparked, not re-planted)
+              if (LODK && planted) for (let k = 0; k < ch.meshes.length; k++) if (ch.meshes[k].isInstancedMesh) TL.track(ch.meshes[k], "near");
+            }
+            if (LODK && ch.mid) {
+              const band = planted && nearShown(ch) ? "mid" : "solo";
+              if (band !== ch.midBand) {
+                ch.midBand = band;
+                for (let k = 0; k < ch.mid.meshes.length; k++) TL.setBand(ch.mid.meshes[k], band);
               }
             }
           }
