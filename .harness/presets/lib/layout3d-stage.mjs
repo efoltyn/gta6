@@ -48,6 +48,8 @@
                              Above 500 m the haze is lifted for the shot (fog: false). o overrides any view field.
      H.air(x, z, h, tx, tz, o)  from the air at an angle: camera over (x, z) at h metres, looking at (tx, tz).
    View fields added for map shots: fog (false lifts the haze), far (camera far plane, default 3000).
+   metrics: a play check a view ran in the page (any JSON); the report keeps
+            it per side in metadata.json (captures[].before/after.metrics).
      H.local(obj, x, y, z)   object-local metres -> world [x,y,z]   (obj = H.obj("name"))
      H.obj(name)             CBZ.scene.getObjectByName(name)
      H.V(x,y,z)              THREE.Vector3
@@ -203,7 +205,9 @@ async function stage(input) {
     if (view.settleMs) await wait(view.settleMs);
     // a view that depends on what the sim just built can ask to be worked out again
     if (view.again) {
+      const first = view;
       try { view = await (new Function("CBZ", "THREE", "H", "side", subject.view))(CBZ, THREE, H, input.side) || view; } catch (_) {}
+      if (first.metrics && !view.metrics) view.metrics = first.metrics;
     }
     // the body is CBZ.playerChar (CBZ.player is only the numbers).
     // HARNESS TRAP: body.visible = false did not hide him (he stood in the
@@ -248,7 +252,9 @@ async function stage(input) {
     + `</div>`;
   // no metrics: what is drawn depends on what has streamed in, so a triangle
   // count here would report noise as a result
-  return { ok: !err, err };
+  // ...except what a view measured on purpose (a play check run in the
+  // page: view.metrics), kept in the report's metadata.json for each side
+  return view && view.metrics ? { ok: !err, err, metrics: view.metrics } : { ok: !err, err };
 }
 
 export { stage };
