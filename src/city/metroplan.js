@@ -2613,6 +2613,9 @@
         const sa0 = Math.min(s.axis === "x" ? a.z : a.x, s.axis === "x" ? b.z : b.x), sa1 = Math.max(s.axis === "x" ? a.z : a.x, s.axis === "x" ? b.z : b.x);
         if (along < sa0 || along > sa1) continue;
         if (s.at < c.a0 - c.half || s.at > c.a1 + c.half) continue;
+        // the street a freeway ENDS on (its `docks`): the deck tees into it at
+        // grade, a junction, not a bridge over the freeway's end
+        if (c.docks && c.docks.some(function (d) { return Math.abs(s.at - d) <= s.w / 2 + 2; })) continue;
         P.overpasses.push({ street: s.id, axis: s.axis, at: s.at, over: c.name, fwAxis: c.ax, fwAt: c.at, a0: along - c.half - 6, a1: along + c.half + 6, w: s.w, k: s.k });
       }
     }
@@ -3000,7 +3003,7 @@
     for (const l of P.landmarks) pt(l);
     for (const s of P.subcentres || []) pt(s);
     for (const o of P.obstacles) mm(o);
-    for (const c of P.corridors) line(c, c.ax);
+    for (const c of P.corridors) { line(c, c.ax); if (c.docks) c.docks = c.docks.map(function (d) { return d + (c.ax === "x" ? dz : dx); }); }
     if (P.river) {
       for (const p of P.river.pts) pt(p);
       if (P.river.channels) for (const ch of P.river.channels) for (const p of ch.pts) if (P.river.pts.indexOf(p) < 0) pt(p);

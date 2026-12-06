@@ -86,7 +86,14 @@
       const hw = route.width / 2 + (route.rural ? 1 : 4);
       for (let i = 0; i + 1 < route.pts.length; i++) {
         const a = route.pts[i], b = route.pts[i + 1];
-        roads.push({ minX: Math.min(a.x, b.x) - hw, maxX: Math.max(a.x, b.x) + hw, minZ: Math.min(a.z, b.z) - hw, maxZ: Math.max(a.z, b.z) + hw });
+        // a slanted leg (a bend's run, the Saltlands Highway's diagonals) is
+        // kept clear along itself in 40 m pieces: its whole bounding box was
+        // a square kilometre of nobody's land beside a diagonal road
+        const n = Math.abs(a.x - b.x) > 0.5 && Math.abs(a.z - b.z) > 0.5 ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 40)) : 1;
+        for (let k = 0; k < n; k++) {
+          const x0 = a.x + (b.x - a.x) * k / n, z0 = a.z + (b.z - a.z) * k / n, x1 = a.x + (b.x - a.x) * (k + 1) / n, z1 = a.z + (b.z - a.z) * (k + 1) / n;
+          roads.push({ minX: Math.min(x0, x1) - hw, maxX: Math.max(x0, x1) + hw, minZ: Math.min(z0, z1) - hw, maxZ: Math.max(z0, z1) + hw });
+        }
       }
       // a corner's fillet arc cuts inside the corner: keep its square clear
       const F = (route.fillet || 0) + hw;

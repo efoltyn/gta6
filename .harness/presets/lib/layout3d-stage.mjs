@@ -251,10 +251,15 @@ async function stage(input) {
     + `<div style="margin-top:9px;font-size:22px;font-weight:800;line-height:1.2">${esc(subject.label)}</div>`
     + `<div style="margin-top:6px;color:#dbe5ec;font-size:13.5px;line-height:1.45">${esc(subject.focus)}</div>`
     + (err ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "")
+    // a play page's view runs its check in the live game and says what it
+    // measured (view.note): the page shows it, on each build
+    + (!err && view && view.note ? `<div style="margin-top:7px;color:#ffe7a3;font-size:12.5px;line-height:1.4;white-space:pre-line">${esc(view.note)}</div>` : "")
     + `</div>`;
   // no metrics: what is drawn depends on what has streamed in, so a triangle
-  // count here would report noise as a result
-  return { ok: !err, err };
+  // count here would report noise as a result. (view.data: a play check's own
+  // numbers, handed back to the runner, which keeps them in the report's
+  // metadata.json captures.)
+  return { ok: !err, err, note: (!err && view && view.note) || null, data: (!err && view && view.data) || null };
 }
 
 export { stage };

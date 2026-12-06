@@ -235,8 +235,13 @@
       p.bridge = p.y > R.bridgeY;
     }
     // ---- piers: hammerhead columns under the centreline, outside every lane ----
+    // q.avoid: other ramps' decks in this frame ({x, z, r}, r = the deck's
+    // reach from that station): a neighbouring interchange's merge lane runs
+    // under this one, and no pier may stand on it
+    const AV = q.avoid || [];
     function pierOK(p) {
       const hw = 0.7 + 0.5;
+      for (let i = 0; i < AV.length; i++) { const a = AV[i]; if (Math.abs(p.x - a.x) < a.r + 1.6 && Math.abs(p.z - a.z) < a.r + 1.6 && Math.hypot(p.x - a.x, p.z - a.z) < a.r + 1.6) return false; }
       if (Math.abs(p.x) <= q.Ht + hw) {
         if (Math.abs(p.x) <= Math.max(0, q.medT - 1.25) && q.medT >= 1.2) return true;   // in the through median
         return false;
@@ -288,7 +293,7 @@
   //  mainlines their cuts/pier gaps, return relief corridors.
   // ============================================================
   let _plans = [];
-  let _rig = null;
+  let _rigs = [];                        // one moving-platform rig per built interchange
   CBZ.cityInterchanges = function () { return _plans; };
 
   function sgn(v) { return v < 0 ? -1 : 1; }
@@ -349,9 +354,21 @@
     let tDir = 1;
     if (sgn(L(thrRec, 1, 0)) !== -sStem) tDir = -1;                 // the far carriageway's travel
     const TS = tRec.spec, SS = sRec.spec;
+    // the median a pier may stand in where the flyover crosses: the through
+    // deck's own, unless the crossing is over a road that has none (spec.medT)
+    const medT = spec.medT != null ? spec.medT : TS.medHalf;
+    // the ramps of the interchanges already planned on this freeway, in this
+    // one's frame: its piers keep off them
+    const avoid = [];
+    for (const O of _plans) {
+      for (const s of O.S.concat.apply(O.S, (O.slips || []).map(function (sl) { return sl.S; }))) {
+        if (s.wx == null) continue;
+        avoid.push({ x: (s.wx - X0) * sStem, z: s.wz - Z0, r: Math.max(s.eIn || 0, s.eOut || 0) });
+      }
+    }
     const plan = CBZ.highwayFlyoverPlan({
-      Ht: tRec.half, Hs: sRec.half, travT: TS.trav, travS: SS.trav, medT: TS.medHalf,
-      sIn: sIn, tDir: tDir, gy: tRec.deckY,
+      Ht: tRec.half, Hs: sRec.half, travT: TS.trav, travS: SS.trav, medT: medT,
+      sIn: sIn, tDir: tDir, gy: tRec.deckY, avoid: avoid,
     });
     if (!plan) return null;
     const S = plan.samples;
@@ -379,7 +396,7 @@
     tRec.cuts.push({ minX: Math.min(xc, xd), maxX: Math.max(xc, xd), minZ: Math.min(zc, zd), maxZ: Math.max(zc, zd) });
     // ---- piers standing in the through median clear the barrier ------------
     for (const p of plan.piers) {
-      if (Math.abs(p.x) < TS.medHalf) tRec.barrierGaps.push({ x: p.wx, z: p.wz, r: 3.2 });
+      if (Math.abs(p.x) < medT) tRec.barrierGaps.push({ x: p.wx, z: p.wz, r: 3.2 });
     }
     // ---- AT-GRADE SLIP RAMPS in the two stem-side quadrants: every movement
     //      of the T gets a visible ramp. A slip is a connector, the same
@@ -396,6 +413,11 @@
       const T = SLp.S;
       // the flyover owns the stem shoulder from its own nose on
       if (q === sIn && SLp.xMax + 5 >= flyStemCut) continue;
+      // a slip hugs the through route's shoulder: where the through route
+      // ends at this junction (the Coast Freeway at the Crosstown T, with a
+      // two-lane road going on), that side has no freeway to hug
+      const zEnd = Z0 + q * (SLp.zMax + 1);
+      if (zEnd < thrRec.z - thrRec.len / 2 - 0.5 || zEnd > thrRec.z + thrRec.len / 2 + 0.5) continue;
       // never stand a flyover pier on (or within 0.3 m of) a slip deck
       let clash = false;
       for (const pr of plan.piers) for (const t of T) if (Math.hypot(pr.x - t.x, pr.z - t.z) < Math.max(t.eIn, t.eOut) + 1.0) { clash = true; break; }
@@ -426,8 +448,8 @@
   //  THE BUILD (late pass, from highways.js after every deck exists)
   // ============================================================
   CBZ.buildInterchanges = function (city) {
-    if (_rig && _rig.release) { try { _rig.release(); } catch (e) {} }
-    _rig = null;
+    for (const r of _rigs) if (r && r.release) { try { r.release(); } catch (e) {} }
+    _rigs = [];
     const list = _plans; _plans = [];
     const built = [];
     for (const G of list) {
@@ -690,7 +712,11 @@
         CBZ.highwayGantry({ x: x, z: gz, px: x, pz: pz, tx: hx, tz: hz, y0: G.sRec.deckY,
           span: outer, panelSpan: SS.trav - SS.medHalf + 4, panels: panels });
       };
-      const thru = { routes: [thrNum], dir: card(-G.tDir), arrow: 0 };
+      // straight on is the through route only where it goes on past the T
+      // (at the Crosstown junction the Coast Freeway ends and the way on
+      // north is the two-lane Coast Road: no route shield on that panel)
+      const thrEndOn = -G.tDir < 0 ? G.thrRec.z - G.thrRec.len / 2 : G.thrRec.z + G.thrRec.len / 2;
+      const thru = { routes: Math.abs(thrEndOn - G.Z0) > 30 ? [thrNum] : [], dir: card(-G.tDir), arrow: 0 };
       const exitP = { routes: [thrNum], dir: card(G.tDir), arrow: arrowA, exit: exitNo };
       const stemLen = Math.abs(G.stemRec.len) - 40;
       place(Math.min(P.T0 + 300, stemLen), G.sRec.half + 1.2, exitRight ? [thru, exitP] : [exitP, thru]);
@@ -741,10 +767,10 @@
         return best;
       };
       G.topAt = function (x, z) { return topAt(x - cx, z - cz); };
-      _rig = CBZ.movingPlatform(anchor, {
-        id: "interchange-flyover", yaw: false, tilt: false, riders: true, onLeave: "none",
+      _rigs.push(CBZ.movingPlatform(anchor, {
+        id: "interchange-flyover-" + G.stemId, yaw: false, tilt: false, riders: true, onLeave: "none",
         decks: [{ x: 0, z: 0, w: (x1 - x0) + 12, d: (z1 - z0) + 12, top: 0, topAt: topAt }],
-      });
+      }));
     }
     G.group = group;
   }

@@ -353,11 +353,30 @@
           continue;
         }
         const vert = Math.abs(a.x - b.x) < 1e-3;
-        const R = vert ? { minX: a.x - H, maxX: a.x + H, minZ: Math.min(a.z, b.z) - fillet, maxZ: Math.max(a.z, b.z) + fillet }
-                       : { minX: Math.min(a.x, b.x) - fillet, maxX: Math.max(a.x, b.x) + fillet, minZ: a.z - H, maxZ: a.z + H };
+        // how far past each end of the leg the road's curve can reach: that
+        // corner's own tangent (highwaynet.js shapeRoutes `t`), never more
+        // than the route's widest (`fillet`). (The route-wide 592 m of the
+        // Valley Highway's big corner used to pull its leg west of Karvel,
+        // which ends 400 m short of the city, into Karvel's plan, and that
+        // leg's line cost Karvel its north arterial.)
+        const ea = Math.min(fillet, i > 0 && a.t > 0 ? a.t : 0), eb = Math.min(fillet, i + 2 < pts.length && b.t > 0 ? b.t : 0);
+        const lo = vert ? (a.z < b.z ? ea : eb) : (a.x < b.x ? ea : eb), hi = vert ? (a.z < b.z ? eb : ea) : (a.x < b.x ? eb : ea);
+        const R = vert ? { minX: a.x - H, maxX: a.x + H, minZ: Math.min(a.z, b.z) - lo, maxZ: Math.max(a.z, b.z) + hi }
+                       : { minX: Math.min(a.x, b.x) - lo, maxX: Math.max(a.x, b.x) + hi, minZ: a.z - H, maxZ: a.z + H };
         if (!hit(R, box)) continue;
-        corridors.push({ axis: vert ? "z" : "x", at: vert ? a.x : a.z, a0: vert ? Math.min(a.z, b.z) : Math.min(a.x, b.x),
-          a1: vert ? Math.max(a.z, b.z) : Math.max(a.x, b.x), half: H + 2, name: route.name, fillet: fillet });
+        const cor = { axis: vert ? "z" : "x", at: vert ? a.x : a.z, a0: vert ? Math.min(a.z, b.z) : Math.min(a.x, b.x),
+          a1: vert ? Math.max(a.z, b.z) : Math.max(a.x, b.x), half: H + 2, name: route.name, fillet: fillet };
+        // a deck end that tees into one of our streets at grade (the plan's
+        // `dock`: the Coast Freeway on Kingsport's port avenue): `docks` holds
+        // where along the corridor that end is, so the street there is met,
+        // not bridged (metroplan.js overpasses) or cut (metro_ground.js)
+        if (route.dock) {
+          const docks = [];
+          if (i === 0 && /A/.test(route.dock)) docks.push(vert ? a.z : a.x);
+          if (i + 2 === pts.length && /B/.test(route.dock)) docks.push(vert ? b.z : b.x);
+          if (docks.length) cor.docks = docks;
+        }
+        corridors.push(cor);
       }
     }
     // the Gang City downtown + its harbour ring, for every site that does
@@ -423,7 +442,9 @@
       // (a corridor's `axis` is the one it RUNS along; a rail's too)
       corridors = corridors.map(function (c) {
         const alongZ = c.axis === "z";
-        return Object.assign({}, c, { at: c.at - (alongZ ? dx : dz), a0: c.a0 - (alongZ ? dz : dx), a1: c.a1 - (alongZ ? dz : dx) });
+        const o = Object.assign({}, c, { at: c.at - (alongZ ? dx : dz), a0: c.a0 - (alongZ ? dz : dx), a1: c.a1 - (alongZ ? dz : dx) });
+        if (c.docks) o.docks = c.docks.map(function (d) { return d - (alongZ ? dz : dx); });
+        return o;
       });
       if (river) {
         const alongZ = river.axis !== "x", da = alongZ ? dz : dx, dp = alongZ ? dx : dz;

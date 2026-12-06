@@ -150,8 +150,12 @@
     for (const c of P.corridors || []) {
       const ax = c.ax || (c.axis === "z" ? "x" : "z");
       const hw = c.half + CORR_PAD;
-      const r = ax === "x" ? { minX: c.at - hw, maxX: c.at + hw, minZ: c.a0 - c.half, maxZ: c.a1 + c.half }
-                           : { minX: c.a0 - c.half, maxX: c.a1 + c.half, minZ: c.at - hw, maxZ: c.at + hw };
+      // an end that tees into one of our streets (c.docks) stops at that
+      // street's kerb: reaching on past it would cut the street in two
+      const docked = function (v) { return !!(c.docks && c.docks.some(function (d) { return Math.abs(d - v) < 0.5; })); };
+      const lo = c.a0 - (docked(c.a0) ? 0 : c.half), hi = c.a1 + (docked(c.a1) ? 0 : c.half);
+      const r = ax === "x" ? { minX: c.at - hw, maxX: c.at + hw, minZ: lo, maxZ: hi }
+                           : { minX: lo, maxX: hi, minZ: c.at - hw, maxZ: c.at + hw };
       r.kind = "fw"; r.c = c; r.ax = ax; S.excl.push(r);
     }
     for (const o of P.obstacles || []) S.excl.push({ minX: o.minX, maxX: o.maxX, minZ: o.minZ, maxZ: o.maxZ, kind: "obs" });
