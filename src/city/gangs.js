@@ -943,7 +943,7 @@
       }
       // the clocks start when they get there: a squad walking 60 m across
       // the district used to be called home before it arrived
-      const trip = Math.hypot(gx - m.pos.x, gz - m.pos.z) / 1.7;
+      const trip = Math.hypot(gx - m.pos.x, gz - m.pos.z) * 1.5 / 1.7;     // the streets round, at a walk
       if (trip > walk) walk = trip;
       m._wT = 20 + rng() * 6 + trip; m._wHadGun = hasGun;
       m.guard = { x: gx, z: gz };
