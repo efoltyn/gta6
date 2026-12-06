@@ -4979,6 +4979,8 @@
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
     // painted name goes there instead of on the generic fascia (signAwning)
     let kitSign = null;
+    let kitDeck = null;                           // a crown lid a helideck stands on (megabrace spec.helideck)
+    let kitFlankSigns = null;                     // name bands a grammar laid on side walls (the garage): signAwning letters them
     // the facade's glass: the colours it declared (F.glass), or a dark cool panel
     const kitIsGlass = function (c) { return (kitGlass && kitGlass.has(c >>> 0)) || FO.isGlassHex(c); };
     let roofCrowned = false, dressedId = null;
@@ -5201,6 +5203,8 @@
       kitWinStyle = ctxC.__winStyle || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
+      kitDeck = ctxC.__deck || null;
+      kitFlankSigns = ctxC.__flankSigns || null;
       if (dressed) dressedId = dressed.id;
       ctxC.dbox = hostDbox; ctxC.lbox = hostLbox;
       if (dressed) {
@@ -5352,12 +5356,14 @@
     const bays = [];                              // open holes with no glass (drive-in)
     const rollers = [];                           // closed roller shutters: a goods door, a garage's bays
     let sideDoor = null;                          // a showroom's personnel door
+    const shopBays = [];                          // a shop front's glazed bays on the door face: [t0, t1, y0, y1]
     for (const f of FACES) {
       if (!special(f, 0)) continue;
       const span = f.span, sp = faceSpan(f), lo = sp[0] + 0.3, hi = sp[1] - 0.3;
-      const flank = function (t0, t1, y1, role) {
+      const flank = function (t0, t1, y1, role, y0) {
         t0 = Math.max(t0, lo); t1 = Math.min(t1, hi);
-        if (t1 - t0 >= 0.6) openings.push({ s: f.s, k: 0, t0: t0, t1: t1, y0: 0, y1: y1, style: "shop", bare: false, role: role, front: true });
+        if (t1 - t0 >= 0.6) openings.push({ s: f.s, k: 0, t0: t0, t1: t1, y0: y0 || 0, y1: y1, style: role === "storefront" ? "storefront" : "shop", bare: false, role: role, front: true });
+        return t1 - t0 >= 0.6;
       };
       if (opts.garageGround && opts.hangarBay && opts.hangarBay.s === f.s) {
         // THE HANGAR DOOR (the flagship's deck keeps an F-35A: 10.7 m span,
@@ -5403,9 +5409,43 @@
         } else flank(L0, L1, HDR, "showroom");
         flank(GW / 2 + 0.15, span / 2 - 0.7, HDR, "showroom");
       } else {
-        const HDR = FH - 1.0;
-        flank(-span / 2 + 0.7, -DOORW / 2 - 0.3, HDR, "storefront");
-        flank(DOORW / 2 + 0.3, span / 2 - 0.7, HDR, "storefront");
+        /* THE SHOP FRONT STANDS ON THE BUILDING'S OWN PIERS. It was one sheet
+           of glass from corner to corner, floor to header, and the brick
+           piers of the storey above stood on it. A shopfitter glazes BETWEEN
+           the piers the facade brings down to the pavement, on a stall riser
+           (the low base that takes the kicks and the mop): the piers here
+           are the gaps between the windows of the storey above, or a 4.5 m
+           module where nothing stands over the front (one storey, a curtain
+           wall). The door keeps its own reveal in the middle. */
+        const HDR = FH - 1.0, STALL = 0.5, MOD = 4.5;
+        const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
+        const d0 = -DOORW / 2 - 0.3, d1 = DOORW / 2 + 0.3;
+        const ups = openings.filter(function (op) { return op.s === f.s && op.k === 1; }).sort(function (a, b) { return a.t0 - b.t0; });
+        const piers = [];
+        for (let i = 1; i < ups.length; i++) {
+          const g0 = ups[i - 1].t1, g1 = ups[i].t0;
+          if (g1 - g0 < 0.25) continue;
+          const c = (g0 + g1) / 2, pw = Math.max(0.5, Math.min(0.95, g1 - g0));
+          // a pier over the door gives way to the door's own surround
+          if (c + pw / 2 > d0 - 0.35 && c - pw / 2 < d1 + 0.35) continue;
+          if (c - pw / 2 < L0 + 0.8 || c + pw / 2 > R1 - 0.8) continue;
+          piers.push([c - pw / 2, c + pw / 2]);
+        }
+        for (const run of [[L0, d0], [d1, R1]]) {
+          // the runs between piers; any longer than a shop window gets the module
+          const cuts = [run[0]];
+          for (const p of piers) if (p[0] > run[0] && p[1] < run[1]) cuts.push(p[0], p[1]);
+          cuts.push(run[1]);
+          for (let i = 0; i < cuts.length; i += 2) {
+            const a = cuts[i], b2 = cuts[i + 1], len = b2 - a;
+            const n = len > MOD * 1.45 ? Math.round(len / MOD) : 1;
+            const pw = 0.6, step = (len - (n - 1) * pw) / n;
+            for (let k = 0; k < n; k++) {
+              const t0 = a + k * (step + pw), t1 = t0 + step;
+              if (flank(t0, t1, HDR, "storefront", STALL)) shopBays.push([Math.max(t0, lo), Math.min(t1, hi), STALL, HDR]);
+            }
+          }
+        }
       }
     }
 
@@ -5556,6 +5596,13 @@
           for (let p = -1; p <= 1; p++) FO.box(E, f, op.t0 - 0.06, op.t1 + 0.06, cy + p * ph * 0.3 - 0.08, cy + p * ph * 0.3 + 0.08, 0.01, 0.06, BOARD);
         }
         continue;
+      }
+      if (op.role === "storefront" && op.y0 > 0.3) {
+        // the stall riser under a shop window: a framed panel and a sill cap
+        const fc = framePick("storefront");
+        FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.05, 0.005, 0.05, fc);
+        if (op.t1 - op.t0 > 0.6) FO.box(E, f, op.t0 + 0.1, op.t1 - 0.1, 0.13, op.y0 - 0.15, 0.05, 0.075, shadeHex(fc, 1.3));
+        FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, WPAL.stone);
       }
       const tc = (op.t0 + op.t1) / 2, cy = (op.y0 + op.y1) / 2;
       const wx = ox + (f.horiz ? tc : f.out * f.halfN), wz = oz + (f.horiz ? f.out * f.halfN : tc);
@@ -5952,6 +5999,9 @@
       dress: DRESS || (DRESS === false ? false : null),   // the facade-kit spec this shell was built with (false = opted out); structural.js asks facadePick with it
       dressStyle: dressedId,                         // the grammar actually worn (null = bare shell)
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
+      kitDeck: kitDeck,                              // the crown lid a helideck stands on {cx, cz, w, d, y} (building-local), or null
+      kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
+      shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
@@ -8627,7 +8677,7 @@
     // anything with a parking deck: a 52-storey Chicago-loft walk-up in
     // navy brick, the tallest thing on the map reading as a black window grid.
     // It is the Braced Tube (city/facades/megabrace.js, the Hancock Center).
-    const shellOpts = { garageGround: true, district: "core", keepClear: execClear, reach: (lot.w - w) / 2, hangarBay: HB, dress: { style: "megabrace" } };
+    const shellOpts = { garageGround: true, district: "core", keepClear: execClear, reach: (lot.w - w) / 2, hangarBay: HB, dress: { style: "megabrace", helideck: true } };
     if (EXECF) shellOpts.glassKind = "clear";
     const b = makeBuilding(root, lot.cx, lot.cz, w, d, STOREYS, color, side, shellOpts);
     // (the flats' planner and the lift's pick both read this: city/res_plan.js)
@@ -10293,25 +10343,104 @@
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
     const AD = Math.max(0.6, Math.min(1.05, reach - 0.2)), PITCH = 0.18;
     const railY = 2.42, drop = Math.sin(PITCH) * AD;
-    if (!driveIn) {                                             // a drive-in bay has no awning over it
-      const AW = runW - 0.2;
-      const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2;
-      const awn = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW, 0.025, AD)), awningMat(awnCol, along));
-      awn.position.set(di.x + onx * cOff, cY, di.z + onz * cOff);
-      awn.rotation[along ? "z" : "x"] = along ? PITCH * di.nx : -PITCH * di.nz;   // street edge dips
-      b.group.add(awn);
-      const vOff = Math.cos(PITCH) * AD, vY = railY - drop - 0.07;
-      const val = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW, 0.14, 0.018)), mat(shadeHex(awnCol, 0.78)));
-      val.position.set(di.x + onx * vOff, vY, di.z + onz * vOff);
-      b.group.add(val);
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW + 0.1, 0.06, 0.08)), mat(0x2b2e33));
-      rail.position.set(di.x + onx * 0.04, railY, di.z + onz * 0.04);
-      b.group.add(rail);
+    /* ONE AWNING PER WINDOW BAY. It was one 25 m strip from pier to pier,
+       its stripes stretched to 1.6 m, so from across the street it read as a
+       painted band. A shop hangs an awning over each window between its
+       piers (the shell's b.shopBays), each on its own rail with two drop
+       arms, a canvas sheet, a valance and a cheek at each end. All the bays
+       merge into three meshes (canvas, valance + cheeks, steel): the same
+       count as the old single strip. */
+    // a bank, a clinic or a public office does not hang striped canvas over
+    // its windows: its front is the stone and the lettering
+    const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
+    if (!driveIn && !formal[kind]) {
+      const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
+      let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
+      if (!bays) {
+        // a shell that did not record its bays: the module either side of the door
+        bays = [];
+        for (const run of [[-runW / 2, -DOORW / 2 - 0.3], [DOORW / 2 + 0.3, runW / 2]]) {
+          const len = run[1] - run[0]; if (len < 1.2) continue;
+          const n = Math.max(1, Math.round(len / 4.5)), st = len / n;
+          for (let k = 0; k < n; k++) bays.push([run[0] + k * st + 0.3, run[0] + (k + 1) * st - 0.3]);
+        }
+      }
+      const canvasG = [], valG = [], steelG = [];
+      const place = function (list, geo, t, y, out) {
+        geo.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t);
+        list.push(geo);
+      };
+      const tilt = along ? PITCH * di.nx : -PITCH * di.nz;      // the street edge dips
+      const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2, vOff = Math.cos(PITCH) * AD;
+      for (const q of bays) {
+        const t0 = q[0] + 0.06, t1 = q[1] - 0.06, AW = t1 - t0, tc = (t0 + t1) / 2;
+        if (AW < 0.8) continue;
+        const cg = new THREE.BoxGeometry(...fx(AW, 0.025, AD));
+        if (along) cg.rotateZ(tilt); else cg.rotateX(tilt);
+        place(canvasG, cg, tc, cY, cOff);
+        place(valG, new THREE.BoxGeometry(...fx(AW, 0.16, 0.018)), tc, railY - drop - 0.08, vOff);
+        // the cheeks: a triangle of canvas at each end, wall to front edge
+        for (const te of [t0 + 0.012, t1 - 0.012]) {
+          const ch = new THREE.BufferGeometry();
+          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - 0.5]];
+          const v = [];
+          const pt = function (o, y) { return [di.x + onx * o + tx * te, y, di.z + onz * o + tz * te]; };
+          const quad = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];          // both windings: seen from either side
+          for (const i of quad) v.push.apply(v, pt(P[i][0], P[i][1]));
+          ch.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+          ch.computeVertexNormals();
+          const uv = new Float32Array(v.length / 3 * 2); ch.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+          valG.push(ch);
+        }
+        // the steel: a wall rail, two drop arms from the wall up to the front
+        // bar, and the front bar the canvas is laced to
+        place(steelG, new THREE.BoxGeometry(...fx(AW + 0.08, 0.07, 0.07)), tc, railY + 0.02, 0.04);
+        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.01);
+        const armL = Math.hypot(vOff, 0.62), armA = Math.atan2(0.62 - drop, vOff);
+        for (const te of [t0 + 0.15, t1 - 0.15]) {
+          const ag = new THREE.BoxGeometry(...fx(0.03, 0.03, armL));
+          // from the wall 0.62 m under the rail, up to the front edge
+          if (along) ag.rotateZ(di.nx > 0 ? -armA : armA); else ag.rotateX(di.nz > 0 ? armA : -armA);
+          place(steelG, ag, te, railY - 0.62 + (0.62 - drop) / 2, vOff / 2);
+          place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, railY - 0.62, 0.01);   // wall plate
+        }
+      }
+      const BGU = THREE.BufferGeometryUtils;
+      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+      const addMerged = function (list, m) {
+        if (!list.length) return;
+        // the canvas boxes carry normals + uvs; the cheeks were given both
+        const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
+        const parts = geo ? [geo] : list;
+        for (const g2 of parts) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); }
+      };
+      addMerged(canvasG, awningMat(awnCol, along));
+      addMerged(valG, mat(shadeHex(awnCol, 0.78)));
+      addMerged(steelG, mat(0x2b2e33));
     }
     void accent;
     // A GRAMMAR THAT BUILT ITS OWN SIGN (facades/commercial.js: the dealer's
     // brand wall, the garage's parapet band) carries the name there; the
     // generic fascia below would be a second sign under the first.
+    // THE NAME ON A SIDE WALL (a garage on a corner paints it along the top
+    // of its flank: the grammar laid the band, b.kitFlankSigns says where)
+    if (b.kitFlankSigns && b.kitFlankSigns.length) {
+      const fm = new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+      for (const FS of b.kitFlankSigns) {
+        const sh = Math.max(0.5, FS.h), sw2 = Math.min(FS.w, sh * 5.3);
+        const n = FS.w > sw2 * 2.6 ? 2 : 1;
+        for (let i = 0; i < n; i++) {
+          const t = n === 1 ? 0 : (i ? 1 : -1) * FS.w / 4;
+          const pl = new THREE.Mesh(new THREE.PlaneGeometry(sw2, sh), fm);
+          const o = FS.proj + 0.02;
+          if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
+          else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
+          else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
+          else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
+          pl.renderOrder = 2; pl.userData.shopSign = true; b.group.add(pl);
+        }
+      }
+    }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
       const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
@@ -10536,72 +10665,16 @@
   }
 
   // ---- ROOFTOP HELIPAD -----------------------------------------------------
-  // A flat painted landing pad (white H inside a TLOF circle) on the roof of the
-  // tallest tower, ringed with blinking marker lights. cityHelipad() hands the
-  // aircraft agent the world {x,y,z} of the pad surface. One canvas texture.
-  let _helipadTex = null;
-  function helipadTex() {
-    if (_helipadTex) return _helipadTex;
-    const c = document.createElement("canvas"); c.width = 256; c.height = 256;
-    const x = c.getContext("2d");
-    // dark asphalt pad
-    x.fillStyle = "#1c2026"; x.fillRect(0, 0, 256, 256);
-    x.fillStyle = "#23282f"; for (let i = 0; i < 256; i += 32) x.fillRect(i, 0, 2, 256);
-    // outer TLOF boundary circle (real helipads mark this ring)
-    x.strokeStyle = "#e8edf2"; x.lineWidth = 10;
-    x.beginPath(); x.arc(128, 128, 100, 0, 6.2832); x.stroke();
-    // yellow caution ring just inside
-    x.strokeStyle = "#ffd23b"; x.lineWidth = 4;
-    x.beginPath(); x.arc(128, 128, 88, 0, 6.2832); x.stroke();
-    // the big white H
-    x.fillStyle = "#f2f6fa";
-    x.fillRect(86, 70, 22, 116);     // left leg
-    x.fillRect(148, 70, 22, 116);    // right leg
-    x.fillRect(86, 117, 84, 22);     // crossbar
-    const t = new THREE.CanvasTexture(c);
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    _helipadTex = t; return t;
-  }
+  // The flagship tower's landing deck: a steel helideck on its crown's lid,
+  // with its net, lights, windsock and the stair down to the roof
+  // (city/helideck.js). It used to be a painted square on the roof slab under
+  // the crown, ringed by orange cubes: the chopper parked inside the crown.
   function makeHelipad(b, lot) {
-    const cx = b.roofCx != null ? b.roofCx : b.ox, cz = b.roofCz != null ? b.roofCz : b.oz;
-    const py = b.h + 0.12;                          // a hair above the roof slab
-    const pad = Math.min(b.w, b.d) * 0.42;          // pad radius footprint
-    // the painted pad (flat quad facing up)
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(pad * 2, pad * 2),
-      new THREE.MeshLambertMaterial({ map: helipadTex(), emissive: 0x222a30, emissiveIntensity: 0.25 }));
-    plane.rotation.x = -Math.PI / 2; plane.position.set(cx, py, cz);
-    plane.receiveShadow = true; CBZ.scene.add(plane);
-    // a low raised lip so the pad reads as a real deck
-    const lip = new THREE.Mesh(new THREE.BoxGeometry(pad * 2 + 0.4, 0.18, pad * 2 + 0.4), mat(0x2a3138));
-    lip.position.set(cx, b.h - 0.02, cz); lip.castShadow = false; CBZ.scene.add(lip);
-    // blinking corner/edge marker lights (emissive cubes) + their pulse loop
-    const lights = [];
-    const lmat = new THREE.MeshLambertMaterial({ color: 0xff5a3b, emissive: 0xff3b1f, emissiveIntensity: 1.0 });
-    for (let i = 0; i < 8; i++) {
-      const a = i / 8 * Math.PI * 2;
-      const lx = cx + Math.cos(a) * (pad + 0.2), lz = cz + Math.sin(a) * (pad + 0.2);
-      const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), lmat);
-      m.position.set(lx, py + 0.18, lz); CBZ.scene.add(m); lights.push(m);
-    }
-    // a tall "H" beacon mast with a green winsock-style light so it's findable
-    const mast = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.4, 0.18), mat(0xb9bec6));
-    mast.position.set(cx + pad - 0.3, py + 1.2, cz + pad - 0.3); CBZ.scene.add(mast);
-    const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4),
-      new THREE.MeshLambertMaterial({ color: 0x39ff88, emissive: 0x14c258, emissiveIntensity: 1.0 }));
-    beacon.position.set(cx + pad - 0.3, py + 2.5, cz + pad - 0.3); CBZ.scene.add(beacon);
-    _helipad = { x: cx, y: py, z: cz, r: pad };
-    _helipadLmat = lmat; _helipadBeacon = beacon;
+    const hp = CBZ.cityBuildHelideck ? CBZ.cityBuildHelideck(b) : null;
+    if (!hp) return;
+    _helipad = { x: hp.x, y: hp.y, z: hp.z, r: hp.r };
     if (lot && lot.building) lot.building.helipad = _helipad;
   }
-  // a single cheap strobe loop for the (one) helipad's marker lights, registered
-  // ONCE at module load so rebuilding the city never stacks hooks.
-  let _helipadLmat = null, _helipadBeacon = null, _helipadBlinkT = 0;
-  CBZ.onUpdate(34.4, function (dt) {
-    if (CBZ.game.mode !== "city" || !_helipadLmat) return;
-    _helipadBlinkT += dt;
-    _helipadLmat.emissiveIntensity = (_helipadBlinkT % 1.0) < 0.5 ? 1.2 : 0.15;
-    if (_helipadBeacon) _helipadBeacon.material.emissiveIntensity = 0.6 + 0.5 * (Math.sin(_helipadBlinkT * 3) * 0.5 + 0.5);
-  });
   // PUBLIC: where the rooftop helipad is (the aircraft agent lands here). Returns
   // {x,y,z,r} or null if no city is built yet.
   CBZ.cityHelipad = function () { return _helipad; };

@@ -1,0 +1,701 @@
+/* ============================================================
+   city/facades/mainstreet.js — "Main Street": the one- and two-storey
+   small-town shop building, c. 1880-1930, and its western false-front
+   cousin.
+
+   WHAT IT IS. The building on every small-town main street (Longstreth,
+   "The Buildings of Main Street": the one-part and two-part commercial
+   block; NPS Preservation Brief 11, historic storefronts; HABS photographs
+   of Bodie, Virginia City and South Pass City for the false fronts):
+     - a shop front on the ground storey. That is the HOST's: buildings.js
+       glazes it between piers, hangs the fascia and the awnings, and keeps
+       every grammar box out of it (shellKeepClear). This grammar dresses
+       the two corner piers that frame it and everything over it.
+     - a FRONT taller than the building behind it: a brick parapet with a
+       cornice and a name panel, or a board false front 1.5-2.5 m over the
+       roof so a one-room store looks like a block. It RETURNS a short way
+       down each side, so it is a wall and not a cardboard cut-out.
+     - side walls with few windows (they faced the next building), and the
+       side parapet stepping down toward the back on the brick blocks.
+     - a back wall where the deliveries came in: a steel door on a step
+       under a hood and a lamp, downpipes from the roof with hopper heads,
+       small barred windows.
+
+   THE NUMBERS.
+     corner piers  0.4-0.66 m wide (inside the shop front's 0.7 m margin),
+                   0.1-0.18 m proud.
+     front         its flat top 1-2.5 m over the roof, a stepped, gabled or
+                   raised centre to 3 m at most; returns 0.8-1.4 m down the
+                   sides.
+     cornice       pressed metal 0.5-0.6 m tall, 0.45-0.5 m projection on
+                   brackets; corbelled brick 0.65 m, 0.4 m; a frame cornice
+                   on scroll brackets on the board fronts.
+     walls         brick (reds, buffs), painted brick and render (cream,
+                   sage, rose, blue-grey, ochre), boards, adobe render:
+                   picked per building by position hash, weighted by the
+                   town's flavour (city/settlements.js FLAVORS).
+     depth         nothing stands more than 0.55 m proud of a wall, so a
+                   town shell keeps its size on its lot (buildings.js
+                   fitShell) and the 1.5 m alley between two rows stays open.
+
+   THE WALL COLOUR IS THE SHELL'S. The host draws its own wall where a
+   grammar may not (the piers between the shop windows, the header band),
+   in the shell's colour, so this grammar's walls are ctx.color too.
+   CBZ.mainstreetWall tells a town what colour a lot's shell should be, so
+   a street is many colours and the shop front matches the front above it.
+
+   NO COVERED WALK. A western main street's porch roof over the boardwalk
+   is 2.5-3 m deep; a grammar may stand 0.6 m proud before the shell has to
+   shrink on its lot, and the parcel fence cuts anything past the lot line.
+   It belongs to the town's own street-front pass (towngen.js, which builds
+   the clinic's canopy), where it would replace the shop's awnings.
+
+   spec: { style: "mainstreet", flavor: "desert" | "snow" | ... (the
+   town's settlement flavour, towngen.js), material: "brick" | "painted" |
+   "timber" | "adobe" (optional: forces the wall kind) }
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || !CBZ.registerFacade) return;
+
+  // ---- what a town builds its shops of, by flavour -------------------------
+  const KINDS = {
+    generic:  [["brick", 0.55], ["painted", 0.40], ["timber", 0.05]],
+    farmland: [["brick", 0.50], ["painted", 0.35], ["timber", 0.15]],
+    desert:   [["timber", 0.45], ["adobe", 0.35], ["brick", 0.20]],
+    snow:     [["timber", 0.55], ["brick", 0.30], ["painted", 0.15]],
+    forest:   [["timber", 0.65], ["brick", 0.20], ["painted", 0.15]],
+    port:     [["painted", 0.45], ["brick", 0.35], ["timber", 0.20]],
+    factory:  [["brick", 0.80], ["painted", 0.20]],
+    finance:  [["brick", 0.45], ["painted", 0.55]],
+    neon:     [["painted", 0.70], ["brick", 0.30]],
+    village:  [["adobe", 0.80], ["painted", 0.20]],
+  };
+  const WALLS = {
+    brick:   [0x8a3b26, 0x7d3624, 0x9a4a30, 0x6e3a2a, 0x8c5a3c, 0xb08a5c, 0xc2a477],
+    painted: [0xd9cba3, 0x93a184, 0xc0857a, 0x8296a3, 0xc49a4a, 0xd8c27a, 0xe0dccf, 0xb4654a],
+    timber:  [0x8d8678, 0x8e3a2c, 0xb98d45, 0xdcd6c6, 0x7f8c6c, 0x6f8190, 0x6b4a32, 0xc0a050],
+    adobe:   [0xb98a5e, 0xc79a7a, 0xd2b48c, 0xc99b5c, 0xe3d9c2, 0xa8765a],
+  };
+  // a desert's boards are sun-bleached, a mountain town's freshly painted
+  const TIMBER_BY = {
+    desert: [0x8d8678, 0x9a8f7c, 0x8e3a2c, 0xb98d45, 0xdcd6c6, 0x7a6a58],
+    snow:   [0x8e3a2c, 0xc0a050, 0x6f8190, 0x7f8c6c, 0xdcd6c6, 0x6b4a32, 0x3f5a4a],
+  };
+
+  function weighted(r, list) {
+    let tot = 0;
+    for (const e of list) tot += e[1];
+    r *= tot;
+    for (const e of list) { r -= e[1]; if (r < 0) return e[0]; }
+    return list[list.length - 1][0];
+  }
+  function flavourOf(spec) { const f = spec && spec.flavor; return KINDS[f] ? f : "generic"; }
+  function kindOf(h, fl) { return weighted(h(0x3a51), KINDS[fl] || KINDS.generic); }
+  function wallOf(h, kind, fl) {
+    const p = (kind === "timber" && TIMBER_BY[fl]) || WALLS[kind] || WALLS.brick;
+    return p[Math.min(p.length - 1, (h(0x3a52) * p.length) | 0)];
+  }
+
+  /* THE SHELL'S COLOUR for a main-street lot at (x, z): the shell origin the
+     building will be made at, so this hash is the grammar's ctx.hash. A town
+     paints the shell with it (towngen.js); the grammar then clads in it. */
+  CBZ.mainstreetWall = function (x, z, flavor, material) {
+    const h = function (s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.42; };
+    const fl = KINDS[flavor] ? flavor : "generic";
+    const kind = WALLS[material] ? material : kindOf(h, fl);
+    return wallOf(h, kind, fl);
+  };
+
+  /* HOW MUCH WINDOW A STOREY NEEDS. facade_openings.js FO.scan forces a
+     window every 3.1 m on any storey of a face whose openings add up to
+     less than 55% of that rhythm (1.1 m windows), so a side wall with one
+     or two small windows would get a row of forced ones over it. The side
+     and back walls here carry just enough window width that the rule does
+     not fire, in fewer, smaller windows.
+     HARNESS TRAP: these numbers copy FO.scan's fallback (winW 1.1, pitch
+     3.1, 55%, the 0.45 m corner margin); if that rule changes, change this. */
+  function glassFloor(span) {
+    const s = span - 0.9;
+    if (s <= 1.4) return 0;
+    const want = Math.max(1, Math.floor((s + 3.1 - 1.1) / 3.1));
+    return want * 1.1 * 0.55 + 0.2;
+  }
+
+  CBZ.registerFacade("mainstreet", {
+    label: "Main Street",
+    // what most of them are (city/collapse.js MATERIALS); the board fronts
+    // are frame buildings, which the registry cannot say per building
+    structure: "brick",
+    crownsRoof: true,
+    // the shop door is the host's, in its shop front (no masonry doorcase)
+    ownDoor: true,
+    maxStoreys: 3,
+    window: "sash",
+    build: function (ctx, F, spec) {
+      const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), rTop = ctx.rTop;
+      const H = ctx.hash, lite = !!ctx.lite;
+      const fl = flavourOf(spec);
+      const kind = spec && WALLS[spec.material] ? spec.material : kindOf(H, fl);
+      const WALL = ctx.color;
+      const df = F.face(ctx, ctx.doorSide);
+      const bf = F.face(ctx, ctx.doorSide ^ 1);
+      const flanks = F.flanks(ctx).filter(function (f) { return f.s !== bf.s; });
+      const pick = function (s, list) { return list[Math.min(list.length - 1, (H(s) * list.length) | 0)]; };
+      const lerp = function (a, b, t) { return a + (b - a) * t; };
+
+      const PSK = 0.1;      // the skin over the shell wall (hides the host's coping and corner posts)
+      const PIN = 0.46;     // a parapet reaches this far back over the shell's own (WT 0.4)
+      const CAP = 0.1;      // coping
+      const pp = Math.max(0.3, ctx.pp || 0.8);
+
+      // ---- one box: face f, tangent t0..t1, height y0..y1, n0..n1 off the wall
+      function B(f, t0, t1, y0, y1, n0, n1, col) {
+        if (!(t1 - t0 > 0.004) || !(y1 - y0 > 0.004) || !(n1 - n0 > 0.004)) return;
+        F.box(ctx, f, (t0 + t1) / 2, (y0 + y1) / 2, t1 - t0, y1 - y0, n1 - n0, col, n0);
+      }
+      // ...on a side wall, `a` metres back from the front wall's plane
+      const tF = function (f, a) { return df.out * f.span / 2 - df.out * a; };
+      function BF(f, a0, a1, y0, y1, n0, n1, col) {
+        const ta = tF(f, a0), tb = tF(f, a1);
+        B(f, Math.min(ta, tb), Math.max(ta, tb), y0, y1, n0, n1, col);
+      }
+      // a point on face f, n off the wall, in building-local x/z
+      const at = function (f, t, n) {
+        const nn = f.out * (f.halfN + n);
+        return f.horiz ? { x: t, z: nn } : { x: nn, z: t };
+      };
+
+      // ============================================================
+      //  THE PALETTE
+      // ============================================================
+      const K = {
+        brick:   { pier: 0.62, pierP: 0.16, ret: [0.9, 1.4], lift1: [1.7, 2.4], lift2: [1.0, 1.5] },
+        painted: { pier: 0.58, pierP: 0.14, ret: [0.9, 1.3], lift1: [1.6, 2.3], lift2: [1.0, 1.45] },
+        timber:  { pier: 0.44, pierP: 0.12, ret: [0.8, 1.1], lift1: [2.0, 2.5], lift2: [1.4, 1.9] },
+        adobe:   { pier: 0.66, pierP: 0.18, ret: [1.0, 1.5], lift1: [1.4, 2.1], lift2: [1.0, 1.5] },
+      }[kind];
+      /* FEW COLOURS. Every distinct colour is its own material bucket once
+         the city is batched, so a building uses its wall, a dark (WD) and,
+         on brick, a light (WL) shade of it, and everything else comes from
+         small fixed pools that a whole town shares. */
+      const lumOf = function (c) { return (((c >> 16) & 255) * 0.299 + ((c >> 8) & 255) * 0.587 + (c & 255) * 0.114) / 255; };
+      const WD = F.shade(WALL, 0.66), WL = F.shade(WALL, 1.12);
+      const IRON = 0x2f3236, STEEL = 0x8a8d90, WOOD = 0x5a4030;
+      let TRIM, TD, CORN, CD, FRAME, BASEC, COPE, cornKind, shape;
+      if (kind === "brick") {
+        TRIM = pick(0x3b01, [0xcfc6b0, 0xbfb39a, 0xd6cfbf, 0xb9ab8e]);
+        TD = F.shade(TRIM, 0.8); COPE = TRIM; BASEC = TD;
+        cornKind = H(0x3b02) < 0.5 ? "metal" : "corbel";
+        CORN = cornKind === "metal" ? pick(0x3b03, [0x3a463e, 0x4f4b44, 0xd8cfb8, 0x6b6357, 0x5a2a22]) : WL;
+        CD = cornKind === "metal" ? F.shade(CORN, 0.6) : WD;
+        FRAME = pick(0x3b04, [0xe6e1d4, 0x2f3a33, 0x5a2a22, 0x1f2326]);
+        shape = weighted(H(0x3b05), [["flat", 0.3], ["stepped", 0.3], ["pediment", 0.25], ["panel", 0.15]]);
+      } else if (kind === "painted") {
+        TRIM = lumOf(WALL) > 0.7 ? pick(0x3b01, [0x3a463e, 0x5a2a22, 0x4a5a6a]) : pick(0x3b01, [0xece6d6, 0xe2d8bf]);
+        TD = F.shade(TRIM, 0.8); COPE = TRIM; BASEC = WD;
+        cornKind = "metal";
+        CORN = H(0x3b03) < 0.5 ? TRIM : WD;
+        CD = CORN === TRIM ? F.shade(TRIM, 0.6) : IRON;
+        FRAME = pick(0x3b04, [0xe6e1d4, 0x2f3a33, 0x1f2326, TRIM]);
+        shape = weighted(H(0x3b05), [["flat", 0.3], ["stepped", 0.25], ["pediment", 0.3], ["panel", 0.15]]);
+      } else if (kind === "timber") {
+        TRIM = lumOf(WALL) > 0.68 ? WD : pick(0x3b01, [0xece6d6, 0xd9cba3, WD]);
+        TD = TRIM === WD ? IRON : F.shade(TRIM, 0.8); COPE = TRIM; BASEC = WD; CORN = TRIM;
+        CD = TRIM === WD ? IRON : F.shade(TRIM, 0.6);
+        cornKind = "board";
+        FRAME = pick(0x3b04, [0xe6e1d4, TRIM, 0x2f3a33]);
+        shape = weighted(H(0x3b05), [["square", 0.35], ["stepped", 0.25], ["gable", 0.2], ["crest", 0.2]]);
+      } else {
+        TRIM = pick(0x3b01, [0xe8dcc4, 0xdccbb0, 0xeae2d2]); TD = WD; COPE = TRIM; BASEC = WD; CORN = TRIM; CD = WD;
+        cornKind = "none";
+        FRAME = pick(0x3b04, [0x2f6f7f, 0x3a5a7a, 0x6b4a2e, 0xe6e1d4]);
+        shape = weighted(H(0x3b05), [["mission", 0.4], ["pueblo", 0.35], ["flat", 0.25]]);
+      }
+      F.windowFrame(ctx, FRAME);
+      // a frame building's and an adobe's windows are casements in a plain frame
+      if (kind === "adobe") for (let s = 0; s < 4; s++) F.windowStyle(ctx, s, "*", "house");
+
+      // ============================================================
+      //  THE HEIGHTS OF THE FRONT
+      // ============================================================
+      const PW = K.pier, PP = K.pierP;
+      const Yb = FH + 0.02;                    // over the shop front (its keep-clear ends at FH - 0.02)
+      const span = df.span, half = span / 2;
+      const lift = ST === 1 ? lerp(K.lift1[0], K.lift1[1], H(0x3b10)) : lerp(K.lift2[0], K.lift2[1], H(0x3b10));
+      // always clear of the side parapets, whatever the shell's own parapet
+      // is, and the peak of a stepped or gabled top no more than 3 m up
+      const missionRise = lerp(0.5, 0.8, H(0x3b22));
+      const RISE = { stepped: 0.9, pediment: 0.93, panel: 0.4, gable: 1.2, crest: 0.6, mission: missionRise + 0.08, pueblo: 0.86 }[shape] || 0;
+      let Ytop = rTop + Math.min(2.5, Math.max(lift, pp + 0.75));
+      Ytop = Math.min(Ytop, rTop + Math.max(pp + 0.75, 3.0 - RISE));
+      const Ps = rTop + pp + 0.18;             // the side and back parapets: over the host's coping
+      const R = Math.max(PIN + 0.35, lerp(K.ret[0], K.ret[1], H(0x3b11)));
+      // the main cornice
+      const Hc = cornKind === "metal" ? 0.58 : cornKind === "corbel" ? 0.66 : cornKind === "board" ? 0.56 : 0;
+      const Pc = cornKind === "metal" ? 0.48 : cornKind === "corbel" ? 0.4 : cornKind === "board" ? 0.46 : 0;
+      let Yc;
+      if (cornKind === "board") Yc = Ytop - Hc;                          // a frame front ends in its cornice
+      else if (ST >= 2) Yc = rTop - 0.3;                                  // the cornice on the roof line
+      else Yc = Ytop - Hc - lerp(0.22, 0.45, H(0x3b12));                  // a parapet over it
+      if (Hc && ST === 1 && Yc < Yb + 0.5) { Yc = Yb + 0.5; Ytop = Math.max(Ytop, Yc + Hc + (cornKind === "board" ? 0 : 0.22)); }
+      if (Hc && ST >= 2 && Ytop < Yc + Hc + 0.3) Ytop = Yc + Hc + 0.3;
+
+      // ============================================================
+      //  1. THE FRONT
+      // ============================================================
+      // ---- the corner piers: the shop front's frame, grade to cornice ----
+      const pierTop = Hc ? Yc + 0.02 : Ytop;
+      const PIERC = kind === "timber" ? TRIM : WALL;
+      for (const sg of [-1, 1]) {
+        // round the corner, 2 cm proud of the side wall's skin (never in its plane)
+        const o0 = sg < 0 ? -half - PSK - 0.02 : half - PW, o1 = sg < 0 ? -half + PW : half + PSK + 0.02;
+        B(df, o0, o1, 0, pierTop, 0, PP, PIERC);
+        // a base block (over the side's water table) and a cap at the shop front's head
+        const b0 = sg < 0 ? -half - PSK - 0.07 : half - PW - 0.03, b1 = sg < 0 ? -half + PW + 0.03 : half + PSK + 0.07;
+        B(df, b0, b1, 0, 0.52, 0, Math.max(PP + 0.04, PSK + 0.08), BASEC);
+        B(df, b0, b1, FH - 0.26, FH + 0.02, 0, PP + 0.05, kind === "timber" ? TD : TRIM);
+        if (kind === "adobe") B(df, o0 + 0.06, o1 - 0.06, pierTop, pierTop + 0.32, 0, PP - 0.02, PIERC);   // a buttress's rounded head
+      }
+      const inT0 = -half + PW, inT1 = half - PW;          // between the piers
+
+      // ---- the upper storeys of a two-part block -------------------------
+      const upWin = [];                                  // [{t0, t1, k, y0, y1}]
+      if (ST >= 2) {
+        const need = glassFloor(span);
+        let n = Math.max(2, 2 * Math.round(span / 8.5));
+        let ww = Math.max(1.1, Math.min(1.45, need / n + 0.02));
+        while (n > 2 && n * (ww + 0.9) > span - 2 * PW) n -= 2;
+        ww = Math.max(ww, Math.min(1.6, need / n + 0.02));
+        const bays = F.bays(df, n, PW + 0.45);
+        for (let k = 1; k < ST; k++) {
+          const S = F.storey(ctx, k);
+          const y1 = S.head - (kind === "adobe" ? 0.35 : 0.08);
+          for (const b of bays) upWin.push({ t0: b.t - ww / 2, t1: b.t + ww / 2, k: k, y0: S.sill, y1: y1 });
+        }
+        F.cladAround(ctx, df, Yb, rTop, upWin, PSK, WALL, { over: 0 });
+        for (const w of upWin) dressWindow(df, w.t0, w.t1, w.y0, w.y1, true);
+      }
+
+      // ---- the false front: one wall over the roof, with its returns -----
+      const bodyLo = ST >= 2 ? rTop : Yb;
+      B(df, -half - PSK, half + PSK, bodyLo, Ytop, -PIN, PSK, WALL);
+      for (const f of flanks) {
+        BF(f, PIN, R, rTop, Ytop, -PIN, PSK, WALL);
+      }
+      // the coping over the front and down the returns
+      B(df, -half - PSK - 0.06, half + PSK + 0.06, Ytop, Ytop + CAP, -PIN - 0.05, PSK + 0.06, COPE);
+      for (const f of flanks) BF(f, PIN + 0.05, R + 0.06, Ytop, Ytop + CAP, -PIN - 0.05, PSK + 0.06, COPE);
+
+      // ---- over the shop front: the lintel course and a shop cornice -----
+      B(df, inT0, inT1, Yb, Yb + 0.18, 0, PSK + 0.08, kind === "adobe" ? WD : TRIM);
+      if (ST >= 2 || kind === "timber") {
+        B(df, inT0 - 0.04, inT1 + 0.04, Yb + 0.18, Yb + 0.26, 0, PSK + 0.18, CD);
+        B(df, inT0 - 0.08, inT1 + 0.08, Yb + 0.26, Yb + 0.38, 0, PSK + 0.26, CORN);
+      }
+
+      // ---- a two-part block's roof line where no cornice is: a plain band.
+      // It also covers the host's own roofline belts (buildings.js MASSING
+      // lays two, 0.14 and 0.22 m proud, on every face of a 2+ storey shell).
+      const roofBand = ST >= 2 && (cornKind === "board" || cornKind === "none");
+      const BANDC = roofBand ? TRIM : CORN;
+      if (roofBand) layer(rTop - 0.24, rTop + 0.24, 0.27, BANDC);
+
+      // ---- the frieze: lap boards on a frame front, a name panel on masonry
+      const fr0 = Yb + (ST >= 2 || kind === "timber" ? 0.38 : 0.18), fr1 = Hc ? Yc : Ytop;
+      if (kind === "timber" && !lite) {
+        // only over the roof: on a two-part front they would cross the windows
+        const l0 = ST >= 2 ? rTop + 0.3 : fr0 + 0.3;
+        for (let y = l0; y < fr1 - 0.15; y += 0.32) B(df, inT0, inT1, y, y + 0.03, PSK, PSK + 0.02, WD);
+      }
+      if (ST === 1 && (kind === "brick" || kind === "painted") && (shape === "panel" || fr1 - fr0 > 0.6)) {
+        const pw = Math.min(span * 0.5, 6.5) / 2, py0 = fr0 + 0.14, py1 = fr1 - 0.12;
+        if (py1 - py0 > 0.35) {
+          const bc = TRIM, bw = 0.1;
+          B(df, -pw, pw, py0, py0 + bw, PSK, PSK + 0.05, bc);
+          B(df, -pw, pw, py1 - bw, py1, PSK, PSK + 0.05, bc);
+          B(df, -pw, -pw + bw, py0 + bw, py1 - bw, PSK, PSK + 0.05, bc);
+          B(df, pw - bw, pw, py0 + bw, py1 - bw, PSK, PSK + 0.05, bc);
+        }
+      }
+
+      // ---- an adobe front's vigas: the roof beams' ends, in a row ---------
+      if (kind === "adobe" && !lite) {
+        const vy = ST >= 2 ? rTop - 0.5 : Yb + 0.32;
+        const nV = Math.max(2, Math.round((inT1 - inT0 - 0.8) / 1.1));
+        for (let i = 0; i <= nV; i++) {
+          const t = inT0 + 0.4 + i * (inT1 - inT0 - 0.8) / nV;
+          B(df, t - 0.1, t + 0.1, vy, vy + 0.2, 0, 0.42, WOOD);
+        }
+      }
+
+      // ---- the main cornice, front and returns ---------------------------
+      if (cornKind === "metal") cornMetal();
+      else if (cornKind === "corbel") cornCorbel();
+      else if (cornKind === "board") cornBoard();
+
+      // ---- the top of the front: its shape -------------------------------
+      topShape();
+
+      // ============================================================
+      //  2. THE SIDES
+      // ============================================================
+      const ghostSide = (kind === "brick" || kind === "painted") && H(0x3b30) < 0.55 ? ((H(0x3b31) * flanks.length) | 0) : -1;
+      const stepSide = (kind === "brick" || kind === "painted") ? H(0x3b32) < 0.6 : kind === "adobe";
+      const chimSide = (kind === "brick" || kind === "painted") && H(0x3b33) < 0.45 ? ((H(0x3b34) * flanks.length) | 0) : -1;
+      const highSide = kind !== "timber" && H(0x3b35) < 0.6;
+      flanks.forEach(function (f, fi) {
+        const L = f.span;
+        const ghost = fi === ghostSide && L >= 11;
+        const Lg = ghost ? Math.min(L * 0.46, 7.2) : 0;
+        const holes = [];
+        for (let k = 0; k < ST; k++) {
+          const S = F.storey(ctx, k);
+          const y0 = k === 0 ? (highSide ? 1.35 : 0.95) : S.sill;
+          const y1 = k === 0 ? Math.min(FH - 0.75, highSide ? 2.45 : 2.4) : S.head - 0.08;
+          // a ghost sign takes the front of the upper wall (or of the one storey)
+          const aLo = (ghost && (k === ST - 1)) ? Lg + 0.6 : 1.1;
+          for (const w of spread(f, aLo, L - 1.0, glassFloor(L))) holes.push({ t0: w.t0, t1: w.t1, y0: y0, y1: y1 });
+        }
+        F.cladAround(ctx, f, 0, rTop, holes, PSK, WALL, { over: PSK });
+        // the water table, and the band that caps a two-part block's wall
+        B(f, -L / 2 - PSK - 0.06, L / 2 + PSK + 0.06, 0, 0.7, 0, PSK + 0.06, BASEC);
+        if (ST >= 2) {
+          BF(f, R, L + PSK, rTop - 0.24, rTop + 0.24, 0, 0.27, BANDC);
+          if (ST >= 3) BF(f, -PSK, L + PSK, FH - 0.2, FH + 0.18, 0, 0.19, TRIM);
+        }
+        for (const hl of holes) dressWindow(f, hl.t0, hl.t1, hl.y0, hl.y1, false);
+        if (ghost) ghostSign(f, Lg);
+        sideParapet(f);
+        if (fi === chimSide) chimney(f);
+        if (kind === "adobe") canales(f);
+      });
+
+      // ============================================================
+      //  3. THE BACK
+      // ============================================================
+      backWall();
+      return;
+
+      // ============================================================
+      //  the parts
+      // ============================================================
+
+      // n windows over a side wall between aLo and aHi metres from the front,
+      // wide enough together to keep the host's forced rhythm off the wall
+      function spread(f, aLo, aHi, need) {
+        const out = [];
+        const room = aHi - aLo;
+        if (room < 1.4) return out;
+        let n = Math.max(1, Math.ceil(need / 1.3));
+        let ww = Math.max(0.95, Math.min(1.35, need / n));
+        while (n > 1 && room / n < ww + 0.7) n--;
+        ww = Math.max(ww, Math.min(1.9, need / n));
+        if (room / n < ww + 0.4) ww = Math.max(0.8, room / n - 0.4);
+        for (let i = 0; i < n; i++) {
+          const a = aLo + (i + 0.5) * room / n;
+          const t = tF(f, a);
+          out.push({ t0: t - ww / 2, t1: t + ww / 2 });
+        }
+        return out;
+      }
+
+      // a window's sill and head, in each kind's way of building
+      // (the street front gets the full set; a side or back window its sill
+      // and a plain head)
+      function dressWindow(f, t0, t1, y0, y1, front) {
+        const tc = (t0 + t1) / 2, W = t1 - t0;
+        if (kind === "brick") {
+          B(f, t0 - 0.1, t1 + 0.1, y0 - 0.1, y0, 0, PSK + 0.07, TRIM);
+          if (front) {
+            // a segmental arch of two rowlock courses and a keystone
+            B(f, t0 - 0.12, t1 + 0.12, y1, y1 + 0.12, 0, PSK + 0.05, WL);
+            B(f, t0 + W * 0.12, t1 - W * 0.12, y1 + 0.12, y1 + 0.22, 0, PSK + 0.05, WL);
+            B(f, tc - 0.1, tc + 0.1, y1 + 0.02, y1 + 0.26, 0, PSK + 0.08, TRIM);
+          } else B(f, t0 - 0.14, t1 + 0.14, y1, y1 + 0.2, 0, PSK + 0.05, TRIM);
+        } else if (kind === "painted") {
+          B(f, t0 - 0.1, t1 + 0.1, y0 - 0.09, y0, 0, PSK + 0.06, TRIM);
+          B(f, t0 - 0.06, t1 + 0.06, y1, y1 + 0.15, 0, PSK + 0.03, TRIM);
+          B(f, t0 - 0.14, t1 + 0.14, y1 + 0.15, y1 + 0.23, 0, PSK + 0.1, TRIM);
+        } else if (kind === "timber") {
+          B(f, t0 - 0.14, t1 + 0.14, y0 - 0.07, y0, 0, PSK + 0.06, TRIM);
+          B(f, t0 - 0.11, t1 + 0.11, y1, y1 + 0.15, 0, PSK + 0.035, TRIM);
+          B(f, t0 - 0.15, t1 + 0.15, y1 + 0.15, y1 + 0.2, 0, PSK + 0.07, TRIM);
+          if (front && !lite) {
+            B(f, t0 - 0.1, t0, y0, y1, 0, PSK + 0.035, TRIM);
+            B(f, t1, t1 + 0.1, y0, y1, 0, PSK + 0.035, TRIM);
+          }
+        } else {
+          // adobe: a deep plain reveal under a timber lintel
+          B(f, t0 - 0.05, t1 + 0.05, y0 - 0.08, y0, 0, PSK + 0.04, TRIM);
+          B(f, t0 - 0.22, t1 + 0.22, y1, y1 + 0.16, 0, PSK + 0.03, WOOD);
+        }
+      }
+
+      // ---- the cornices: front, then down each return --------------------
+      // a layer: across the front between the corners, and the same depth
+      // down each side for the return's length
+      function layer(y0, y1, p, col, ret) {
+        B(df, -half - p, half + p, y0, y1, 0, p, col);
+        if (ret !== false) for (const f of flanks) BF(f, 0, R, y0, y1, 0, p, col);
+      }
+      function cornMetal() {
+        const y = Yc;
+        const fz = Hc * 0.22, bd = Hc * 0.12, so = Hc * 0.1, co = Hc * 0.38;
+        layer(y, y + fz, 0.16, CORN);
+        layer(y + fz, y + fz + bd, 0.26, CORN);
+        layer(y + fz + bd, y + fz + bd + so, Pc * 0.9, CD);           // the soffit's shadow
+        layer(y + fz + bd + so, y + fz + bd + so + co, Pc, CORN);
+        layer(y + fz + bd + so + co, y + Hc, Pc + 0.05, CORN);
+        // brackets: one over each corner pier, then on a 2.2 m rhythm
+        const by0 = y + 0.02, by1 = y + fz + bd + so;
+        const ends = [-half + PW / 2, half - PW / 2];
+        const n = lite ? 0 : Math.max(0, Math.round((inT1 - inT0) / 2.2) - 1);
+        const ts = ends.slice();
+        for (let i = 1; i <= n; i++) ts.push(inT0 + i * (inT1 - inT0) / (n + 1));
+        for (const t of ts) B(df, t - 0.09, t + 0.09, by0, by1, 0, Pc * 0.86, CORN);
+        for (const f of flanks) BF(f, R - 0.3, R - 0.12, by0, by1, 0, Pc * 0.86, CORN);
+      }
+      function cornCorbel() {
+        const y = Yc, C = CORN;
+        layer(y, y + 0.14, PSK + 0.04, C);
+        layer(y + 0.14, y + 0.28, PSK + 0.1, C);
+        // the corbel table: teeth with the shadow behind them (0.23: never in
+        // the plane of the host's 0.22 m roofline belt on a two-part block)
+        layer(y + 0.28, y + 0.44, PSK + 0.13, WD);
+        if (!lite) {
+          const pitch = Math.max(0.6, (2 * half) / 16);
+          const nT = Math.max(3, Math.round((2 * half) / pitch));
+          for (let i = 0; i < nT; i++) {
+            const t = -half + (i + 0.5) * (2 * half / nT);
+            B(df, t - 0.13, t + 0.13, y + 0.28, y + 0.44, 0, PSK + 0.24, C);
+          }
+        }
+        layer(y + 0.44, y + 0.56, Pc - 0.04, C);
+        layer(y + 0.56, y + Hc, Pc, TRIM);
+      }
+      function cornBoard() {
+        const y = Yc;
+        layer(y, y + 0.3, PSK + 0.04, TRIM);
+        layer(y + 0.3, y + 0.36, 0.22, TRIM);
+        layer(y + 0.36, y + 0.42, Pc - 0.02, CD);
+        layer(y + 0.42, y + Hc, Pc, TRIM);
+        // scroll brackets under it, hanging below the frieze board
+        const n = lite ? 1 : Math.max(1, Math.round((inT1 - inT0) / 1.6));
+        for (let i = 0; i <= n; i++) {
+          const t = lite ? (i ? half - PW / 2 : -half + PW / 2) : inT0 + i * (inT1 - inT0) / n;
+          B(df, t - 0.06, t + 0.06, y - 0.26, y + 0.36, 0, 0.36, TRIM);
+        }
+      }
+
+      // ---- the top of the front -------------------------------------------
+      // a raised block on the front's centre line: body + coping
+      function raise(hw, y0, y1, nIn) {
+        B(df, -hw, hw, y0, y1, -(nIn == null ? PIN : nIn), PSK, WALL);
+        B(df, -hw - 0.06, hw + 0.06, y1, y1 + CAP, -(nIn == null ? PIN : nIn) - 0.05, PSK + 0.06, COPE);
+      }
+      function topShape() {
+        const y = Ytop + CAP;
+        if (shape === "stepped") {
+          const s1 = lerp(0.3, 0.42, H(0x3b20));
+          raise(half * 0.62, y, y + s1);
+          if (span >= 10) raise(half * 0.3, y + s1 + CAP, y + s1 + CAP + lerp(0.28, 0.36, H(0x3b21)));
+        } else if (shape === "pediment") {
+          const pw = Math.min(span * 0.2, 2.6);
+          raise(pw, y, y + 0.38, 0.3);
+          let yy = y + 0.38 + CAP;
+          for (let i = 1; i <= 3; i++) {
+            const hw = (pw + 0.06) * (1 - i / 3.4);
+            B(df, -hw, hw, yy, yy + 0.15, -0.3, PSK + 0.02, kind === "brick" ? WALL : COPE);
+            yy += 0.15;
+          }
+          B(df, -0.2, 0.2, y + 0.06, y + 0.3, PSK, PSK + 0.05, TRIM);      // the date stone
+        } else if (shape === "panel") {
+          raise(Math.min(span * 0.24, 3.2), y, y + 0.3);
+        } else if (shape === "gable") {
+          // the stepped gable of a board front, corner to centre
+          let yy = y;
+          for (let i = 1; i <= 3; i++) {
+            const hw = half * (1 - i * 0.24), h = 0.3;
+            raise(hw, yy, yy + h, 0.25);
+            yy += h + CAP;
+          }
+        } else if (shape === "crest") {
+          raise(Math.min(span * 0.17, 2.2), y, y + 0.5, 0.2);
+        } else if (shape === "mission") {
+          // a curved parapet, in courses
+          const A = Math.min(span * 0.3, 4.2), rise = missionRise;
+          for (let i = 0; i < 4; i++) {
+            const u = (i + 0.5) / 4, hw = A * Math.sqrt(Math.max(0.05, 1 - u * u));
+            B(df, -hw, hw, y + i * rise / 4, y + (i + 1) * rise / 4, -PIN, PSK, WALL);
+          }
+          B(df, -A * 0.32, A * 0.32, y + rise, y + rise + 0.08, -PIN - 0.03, PSK + 0.05, COPE);
+        } else if (shape === "pueblo") {
+          raise(half * 0.55, y, y + 0.36);
+          raise(half * 0.22, y + 0.36 + CAP, y + 0.36 + CAP + 0.3);
+        }
+      }
+
+      // ---- the side parapet: the return, then down to the back -----------
+      function sideParapet(f) {
+        const L = f.span;
+        let a = R, h = Ytop;
+        const drop = Ytop - Ps;
+        const n = stepSide ? Math.min(3, Math.floor(drop / 0.22)) : 0;
+        if (n > 0) {
+          const run = (L - R) * 0.5 / n;
+          for (let i = 0; i < n; i++) {
+            h = Ytop - (i + 1) * drop / (n + 1);
+            BF(f, a, a + run, rTop, h, -PIN, PSK, WALL);
+            BF(f, a, a + run + 0.06, h, h + CAP, -PIN - 0.05, PSK + 0.06, COPE);
+            a += run;
+          }
+        }
+        BF(f, a, L + PSK, rTop, Ps, -PIN, PSK, WALL);
+        BF(f, a, L + PSK + 0.06, Ps, Ps + CAP, -PIN - 0.05, PSK + 0.06, COPE);
+      }
+
+      // ---- a painted wall advertisement, faded ---------------------------
+      function ghostSign(f, Lg) {
+        // on the top storey's wall (the only one whose windows stand back for it)
+        const y0 = ST >= 2 ? (ST - 1) * FH + 0.55 : 1.05, y1 = rTop - (ST >= 2 ? 0.45 : 0.2);
+        if (y1 - y0 < 1.2) return;
+        const n0 = PSK, n1 = PSK + 0.03;
+        // sun-faded paint: a pale ground, a dull red, slate or green lettering
+        const ground = pick(0x3b39, [0xcfc6b0, 0xd6cfbf, 0xc9bfa6]);
+        const ink = pick(0x3b36, [0x8a4a3a, 0x4a5058, 0x5a6a50]);
+        BF(f, 0.6, Lg, y0, y1, n0, n1, ground);
+        if (lite) return;
+        const hh = y1 - y0;
+        BF(f, 0.75, Lg - 0.15, y1 - 0.18, y1 - 0.1, n1, n1 + 0.01, ink);
+        BF(f, 0.75, Lg - 0.15, y0 + 0.1, y0 + 0.18, n1, n1 + 0.01, ink);
+        BF(f, 1.0, Lg - 0.4, y0 + hh * 0.46, y0 + hh * 0.74, n1, n1 + 0.01, ink);
+        BF(f, 1.3, Lg - 0.7, y0 + hh * 0.24, y0 + hh * 0.36, n1, n1 + 0.01, ink);
+      }
+
+      // ---- a chimney stack on a side wall, toward the back ---------------
+      function chimney(f) {
+        const a = f.span * lerp(0.62, 0.8, H(0x3b37)), top = Ps + lerp(0.9, 1.3, H(0x3b38));
+        BF(f, a - 0.32, a + 0.32, rTop, top, -0.72, PSK + 0.04, WALL);
+        BF(f, a - 0.38, a + 0.38, top, top + 0.12, -0.78, PSK + 0.1, COPE);
+        BF(f, a - 0.12, a + 0.12, top + 0.12, top + 0.3, -0.45, -0.21, IRON);
+      }
+
+      // ---- rain spouts through an adobe's parapet --------------------------
+      function canales(f) {
+        if (lite) return;
+        for (const u of [0.45, 0.82]) {
+          const a = f.span * u;
+          BF(f, a - 0.11, a + 0.11, rTop + 0.06, rTop + 0.24, 0, 0.55, WOOD);
+        }
+      }
+
+      // ---- the back: a service door, downpipes, small barred windows -----
+      function backWall() {
+        const f = bf, S0 = f.span, hb = S0 / 2;
+        const pipes = S0 >= 9 ? [-hb + 0.42, hb - 0.42] : [hb - 0.42];
+        const dSide = H(0x3b41) < 0.5 ? -1 : 1;
+        const td = dSide * Math.min(S0 * 0.24, hb - 2.0);
+        const DW = 1.0, DH = 2.18, ST0 = 0.16;
+        // the windows: as few and as small as the host allows, clear of the
+        // door, its hood and lamp, and the downpipes
+        const holes = [], wins = [];
+        const segs = [[-hb + 1.0, td - 1.45], [td + 1.45, hb - 1.0]].filter(function (s) { return s[1] - s[0] > 1.3; });
+        for (let k = 0; k < ST; k++) {
+          const S = F.storey(ctx, k);
+          const y0 = k === 0 ? 1.5 : S.sill, y1 = k === 0 ? Math.min(FH - 0.75, 2.42) : S.head - 0.08;
+          const need = glassFloor(S0);
+          // k > 0: the upper floor's windows may stand over the door
+          const ss = k === 0 ? segs : [[-hb + 1.0, hb - 1.0]];
+          let room = 0;
+          for (const s of ss) room += s[1] - s[0];
+          if (room <= 0) continue;
+          let n = Math.max(1, Math.ceil(need / 1.3));
+          let ww = Math.max(0.95, Math.min(1.35, need / n));
+          while (n > 1 && room / n < ww + 0.7) n--;
+          ww = Math.max(ww, Math.min(1.9, need / n));
+          // hand the windows out one at a time, to the roomiest segment
+          const cnt = ss.map(function () { return 0; });
+          let placed = 0;
+          for (let i = 0; i < n; i++) {
+            let best = -1, bestL = 0;
+            ss.forEach(function (s, si) {
+              const per = (s[1] - s[0]) / (cnt[si] + 1);
+              if (per >= ww + 0.4 && per > bestL) { bestL = per; best = si; }
+            });
+            if (best < 0) break;
+            cnt[best]++; placed++;
+          }
+          // fewer fitted than asked: the ones that did take the width
+          if (placed && placed < n) ww = Math.min(1.9, need / placed);
+          ss.forEach(function (s, si) {
+            const len = s[1] - s[0], m = cnt[si];
+            for (let i = 0; i < m; i++) {
+              const t = s[0] + (i + 0.5) * len / m, w2 = Math.min(ww, len / m - 0.3);
+              const w = { t0: t - w2 / 2, t1: t + w2 / 2, y0: y0, y1: y1, k: k };
+              holes.push(w); wins.push(w);
+            }
+          });
+          if (k === 0) F.windowStyle(ctx, f.s, 0, "security");
+        }
+        // the door's opening in the skin: the leaf sits back behind the skin
+        holes.push({ t0: td - DW / 2, t1: td + DW / 2, y0: ST0, y1: DH });
+        F.cladAround(ctx, f, 0, rTop, holes, PSK, WALL, { over: 0 });
+        B(f, -hb, td - DW / 2 - 0.12, 0, 0.7, 0, PSK + 0.06, BASEC);
+        B(f, td + DW / 2 + 0.12, hb, 0, 0.7, 0, PSK + 0.06, BASEC);
+        if (ST >= 2) {
+          B(f, -hb, hb, rTop - 0.24, rTop + 0.24, 0, 0.27, BANDC);
+          if (ST >= 3) B(f, -hb, hb, FH - 0.2, FH + 0.18, 0, 0.19, TRIM);
+        }
+        for (const w of wins) dressWindow(f, w.t0, w.t1, w.y0, w.y1, false);
+
+        // ---- the service door ----
+        const LEAF = pick(0x3b42, [0x6c7176, 0x2f4a3a, 0x6a2e24, 0x4b5866, 0x7a6a4a]);
+        B(f, td - DW / 2, td + DW / 2, ST0, DH, 0, 0.05, LEAF);                          // the leaf, back in the reveal
+        B(f, td - DW / 2 - 0.1, td - DW / 2, ST0, DH + 0.1, 0, PSK + 0.05, IRON);        // the frame, proud
+        B(f, td + DW / 2, td + DW / 2 + 0.1, ST0, DH + 0.1, 0, PSK + 0.05, IRON);
+        B(f, td - DW / 2 - 0.1, td + DW / 2 + 0.1, DH, DH + 0.12, 0, PSK + 0.05, IRON);
+        if (!lite) {
+          B(f, td - DW / 2 + 0.05, td + DW / 2 - 0.05, ST0 + 0.04, ST0 + 0.3, 0.05, 0.065, STEEL);   // kick plate
+          const lv = td - dSide * (DW / 2 - 0.14);
+          B(f, lv - 0.06, lv + 0.06, 1.0, 1.06, 0.05, 0.12, STEEL);                       // the lever
+          B(f, td - 0.2, td + 0.2, DH - 0.12, DH - 0.04, 0.05, 0.12, IRON);                // the closer
+        }
+        // the step, a real one to stand on; it and the hood stay shallow,
+        // because the back is an alley about 1.5 m wide with a door opposite
+        B(f, td - DW / 2 - 0.3, td + DW / 2 + 0.3, 0, ST0, 0, PSK + 0.28, 0xa8a49a);
+        if (ctx.plat) {
+          const p0 = at(f, td - DW / 2 - 0.3, 0), p1 = at(f, td + DW / 2 + 0.3, PSK + 0.28);
+          ctx.plat(Math.min(p0.x, p1.x), Math.max(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.z, p1.z), ST0);
+        }
+        // the hood: a sheet-metal canopy on two brackets
+        const HY = DH + 0.26, HOOD = pick(0x3b43, [IRON, 0x4a4f55]);
+        B(f, td - DW / 2 - 0.32, td + DW / 2 + 0.32, HY, HY + 0.08, 0, 0.48, HOOD);
+        B(f, td - DW / 2 - 0.34, td + DW / 2 + 0.34, HY - 0.08, HY + 0.1, 0.42, 0.48, HOOD);
+        for (const sg of [-1, 1]) B(f, td + sg * (DW / 2 + 0.22) - 0.02, td + sg * (DW / 2 + 0.22) + 0.02, HY - 0.3, HY, PSK, 0.42, HOOD);
+        // the lamp over it: a wall-pack and its lens
+        const LY = HY + 0.42;
+        B(f, td - 0.14, td + 0.14, LY - 0.1, LY + 0.12, PSK, PSK + 0.15, IRON);
+        if (ctx.lamp) { const p = at(f, td, PSK + 0.13); ctx.lamp(p.x, LY - 0.11, p.z, 0.07, 0xffd79a); }
+
+        // ---- the roof's water: scupper, hopper head, downpipe, shoe ----
+        const PIPE = pick(0x3b44, [STEEL, 0x3a463e, 0x4a3426, IRON]);
+        for (const tp of pipes) {
+          if (kind === "adobe") {
+            if (!lite) B(f, tp - 0.11, tp + 0.11, rTop + 0.06, rTop + 0.24, 0, 0.55, WOOD);     // a canal
+            continue;
+          }
+          B(f, tp - 0.13, tp + 0.13, rTop + 0.04, rTop + 0.2, PSK, PSK + 0.14, PIPE);       // the scupper
+          B(f, tp - 0.17, tp + 0.17, rTop - 0.46, rTop + 0.02, PSK + 0.02, PSK + 0.3, PIPE); // hopper head
+          B(f, tp - 0.055, tp + 0.055, 0.2, rTop - 0.46, PSK + 0.06, PSK + 0.17, PIPE);     // the pipe
+          B(f, tp - 0.07, tp + 0.07, 0.02, 0.2, PSK + 0.06, PSK + 0.3, PIPE);               // the shoe
+        }
+
+        // ---- the back parapet ----
+        B(f, -hb + PIN, hb - PIN, rTop, Ps, -PIN, PSK, WALL);
+        B(f, -hb + PIN - 0.05, hb - PIN + 0.05, Ps, Ps + CAP, -PIN - 0.05, PSK + 0.06, COPE);
+      }
+    },
+  });
+})();

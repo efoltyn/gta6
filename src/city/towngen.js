@@ -845,9 +845,20 @@
         const baseOpts0 = pick.opts || (V2 && !isShop ? { stairs: true } : { retail: true });
         // A TOWN THAT BUILDS IN ITS OWN MATERIAL (cfg.shopDress, a facade kit
         // style: Kesh builds in mud brick): its shops wear it wherever the
-        // prefab named none, instead of the neighbourhood's brick or stone.
-        const baseOpts = cfg.shopDress && isShop && baseOpts0.dress === undefined && storeysBase <= 4
-          ? Object.assign({}, baseOpts0, { dress: { style: cfg.shopDress } }) : baseOpts0;
+        // prefab named none. Every other town's one- and two-storey shops are
+        // main street buildings (facades/mainstreet.js) in the town's own
+        // flavour: a desert town's false fronts, a farm town's brick.
+        const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
+        const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
+          : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
+            ? { style: "mainstreet", flavor: shopFlavor } : null;
+        const baseOpts = townStyle && isShop && baseOpts0.dress === undefined
+          ? Object.assign({}, baseOpts0, { dress: townStyle }) : baseOpts0;
+        // its shell is painted in what that grammar builds this lot of (the
+        // shop front's piers are the shell's own wall); the trade's colour
+        // stays on the sign
+        const shellColor = baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
@@ -900,8 +911,8 @@
           if (isShop && (pick.shopKind || inferShopKind(pick.name) || "food") === "gas" && stationFits(lt)) { planned.push({ x: lt.cx, z: lt.cz, station: true }); continue; }
           // the shell this lot will raise, as cityMakeBuilding will raise it
           // (its colour: buildings.js shellColorway, the shell's own answer)
-          const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(bx, bz, color, shellOpts) : null;
-          planned.push({ x: bx, z: bz, w: w, d: d, storeys: storeys, color: cw ? cw.color : color,
+          const cw = CBZ.cityShellColorway ? CBZ.cityShellColorway(bx, bz, shellColor, shellOpts) : null;
+          planned.push({ x: bx, z: bz, w: w, d: d, storeys: storeys, color: cw ? cw.color : shellColor,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), shop: isShop, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2 });
           continue;
         }
@@ -1012,7 +1023,7 @@
           // commercial.js); the automatic pick cannot tell them from a fuel depot
           const tradeDress = isShop && storeys < 2 && shellOpts && shellOpts.showroom && !shellOpts.dress && (sk === "carlot" || sk === "chop")
             ? Object.assign({}, shellOpts, { dress: { style: sk === "chop" ? "garage" : "showroom", accent: color } }) : shellOpts;
-          try { b = mk(root, bx, bz, w, d, storeys, color, sideArg, tradeDress); } catch (e) { b = null; }
+          try { b = mk(root, bx, bz, w, d, storeys, shellColor, sideArg, tradeDress); } catch (e) { b = null; }
           if (!b) return;
           // the shell's record under the data decided above (which wins, as the
           // object spread used to make it)

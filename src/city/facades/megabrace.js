@@ -136,6 +136,21 @@
       // ================================================================
       //  4. THE CROWN — the taper continued, the twin masts
       // ================================================================
+      if (spec && spec.helideck) {
+        /* A TOWER THAT LANDS HELICOPTERS (the flagship: spec.helideck). The
+           pad used to be painted on the roof slab under this crown, so the
+           chopper parked inside a solid block. Here the crown is one plant
+           storey, inset so a stair fits between it and the parapet, its lid
+           flat and clear of masts: city/helideck.js stands the deck on it.
+           ctx.__deck tells the host where that lid is (building-local). */
+        const R = F.roof(ctx);
+        const w = R.w * 0.78, d = R.d * 0.78, y0 = ctx.rTop, h = 2 * FH + ctx.pp;
+        ctx.dbox(R.cx, y0 + h / 2, R.cz, w, h, d, F.shade(METAL, 0.8));
+        for (let yy = y0 + ctx.pp + 0.5; yy < y0 + h - 0.3; yy += 0.5) ctx.dbox(R.cx, yy, R.cz, w + 0.14, 0.18, d + 0.14, METAL);
+        ctx.dbox(R.cx, y0 + h + 0.12, R.cz, w + 0.3, 0.24, d + 0.3, METAL_L);
+        ctx.__deck = { cx: R.cx, cz: R.cz, w: w + 0.3, d: d + 0.3, y: y0 + h + 0.24, base: y0, tierW: w, tierD: d };
+        return;
+      }
       {
         const R = F.roof(ctx);
         let w = R.w * 0.86, d = R.d * 0.86, y = R.y;
