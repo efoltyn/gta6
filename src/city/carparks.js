@@ -42,8 +42,15 @@
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
   if (CFG.CAR_PARK_FILL == null) CFG.CAR_PARK_FILL = true;
 
-  const FILL_IN = 300, FILL_OUT = 420;   // metres from the eye to the lot's edge
-  const LOT_CAP = 60, LOT_CAP_MAX = 110, TOTAL_CAP = 220;   // real cars at once: per lot (6 % of a big lot's bays, within these) and in all
+  // metres from the eye to the lot's edge, and real cars at once (per lot: 6 %
+  // of a big lot's bays, within LOT_CAP..LOT_CAP_MAX; and in all). A phone
+  // fills only the lots it can see through its fog, with fewer cars.
+  // MEASURED (desktop, 1180x700, an aerial over Kingsport's mall lot with two
+  // lots filled, ~140 cars): +1.6 M triangles, +530 draw calls; a street-level
+  // view of a downtown street: no change.
+  const PHONE = !!CBZ.isMobileDevice;
+  const FILL_IN = PHONE ? 150 : 300, FILL_OUT = PHONE ? 220 : 420;
+  const LOT_CAP = PHONE ? 30 : 60, LOT_CAP_MAX = PHONE ? 50 : 100, TOTAL_CAP = PHONE ? 90 : 200;
   const PER_TICK = 8;                    // cars spawned per tick (0.25 s): a lot fills in a couple of seconds
 
   const hash = function (x, z, s) {
