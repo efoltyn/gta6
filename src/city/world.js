@@ -685,6 +685,10 @@
         crosswalk: { near: street.solve.cw0, far: street.solve.cw1 },
         stopBar: { near: street.solve.stop0, far: street.solve.stop1 },
         heightAt: street.heightAt, regionAt: street.regionAt,
+        // the kerb furniture pass (city/props.js kerbFurniture) walks the
+        // solved grid and reads the profile; without these two it returned
+        // on its first line and every pavement in the city stood empty
+        solve: street.solve, profile: SP,
       } : null,
       // the day/night-tinted water material — expansion.js's island ocean can
       // share it so the whole sea shifts tone together

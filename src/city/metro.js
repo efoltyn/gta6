@@ -620,7 +620,8 @@
     const VK = CBZ.vegetationKit;
     if (!treeKit) {
       treeKit = {
-        trunk: CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.17, h: 3.2, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "metro" }),
+        // barkShade: the bole has no colour attribute and the bark material reads one (black trunks otherwise)
+        trunk: (function (g) { return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(g) : g; })(CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.17, h: 3.2, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "metro" })),
         crownS: CBZ.treeCrownGeo({ tiers: 2, r: 1.5, h: 3.1, seg: 7, taper: 0.66, site: "metro-street", leaf: !!VK, cards: 12 }),
         crownL: CBZ.treeCrownGeo({ tiers: 2, r: 2.6, h: 4.6, seg: 7, taper: 0.7, site: "metro-park", leaf: !!VK, cards: 16 }),
         trunkM: VK ? VK.material("wood", 0x8c6a48) : new THREE.MeshLambertMaterial({ color: 0x6e4a2c }),
