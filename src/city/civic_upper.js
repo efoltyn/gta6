@@ -543,7 +543,7 @@
     let n = 0;
     for (let r = -D / 2 + 1.0; r <= D / 2 - 1.0 + 1e-6; r += 1.7) {
       if (near(r, W - 1.1, 1.9) || Math.abs(r - R.dr) < 1.2 && W < 3.4) continue;
-      L.furn("bed", r, W - 1.1, 0, -1, { len: 2.0, w: 0.95 });
+      L.furn("bed", r, W - 1.1, 0, 1, { len: 2.0, wide: 0.95 });                 // (a bed's head is its front)
       // a bedside cabinet between each pair (low: the far wall is the building's, glazed)
       if (r + 0.85 < D / 2 - 0.4 && !near(r + 0.85, W - 0.3, 1.3)) {
         const Bc = L.at(r + 0.85, W - 0.01, 0, -1);
@@ -555,7 +555,7 @@
     }
     for (const s of [-1, 1]) {
       if (s < 0 ? R.xl : R.xr) continue;
-      for (let f = 2.2; f < W - 3.0; f += 1.7) { if (near(s * (D / 2 - 1.1), f, 1.9)) continue; L.furn("bed", s * (D / 2 - 1.1), f, -s, 0, { len: 2.0, w: 0.95 }); }
+      for (let f = 2.2; f < W - 3.0; f += 1.7) { if (near(s * (D / 2 - 1.1), f, 1.9)) continue; L.furn("bed", s * (D / 2 - 1.1), f, s, 0, { len: 2.0, wide: 0.95 }); }
     }
     // their lockers on the corridor wall, either side of the door
     for (const s of [-1, 1]) { const r0 = R.dr + s * 1.0, r1 = s * (D / 2 - 0.4), nl = max(0, min(6, Math.floor((Math.abs(r1 - r0)) / 0.42))); if (nl >= 2 && !near((r0 + r1) / 2, 0.3, 1.4)) L.furn("locker", (r0 + r1) / 2, 0.27, 0, 1, { n: nl }); }
