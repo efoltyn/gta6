@@ -82,19 +82,23 @@
     S.eyeOff = Math.hypot(ex - S.px, ez - S.pz);
     // AIRBORNE IS AN ALTITUDE, NOT A VEHICLE: a plane, a heli, a chute, a
     // real freefall, or a lens hung far above a body on the ground.
-    // Guard against 1-frame ungrounded flickers when walking over a high-rise
-    // floor sill or stepping into an elevator cab (e.g. Executive Floor 50 at
-    // y=160 m): require genuine falling velocity or sustained ungrounded air.
+    // Guard against ungrounded flickers when walking over a high-rise floor
+    // sill, stepping into an elevator cab, or during an indoor origin intro
+    // (e.g. Executive Floor 50 at y=160 m): require genuine downward velocity
+    // so standing/walking indoors at height never blows fog/stream reach to
+    // 6+ km and triggers a continent-wide synchronous build stall.
     const chuting = !!(CBZ.cityChuteState && CBZ.cityChuteState());
     const inLift = !!(CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen());
+    const inOriginIntro = !!(CBZ.cityOriginIntroActive && CBZ.cityOriginIntroActive());
     const nowMs = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-    if (pos && pos.y > 24 && !P.grounded && !inLift) {
+    const descending = !!(P && P.vy != null && P.vy < -3);
+    if (pos && pos.y > 24 && !P.grounded && !inLift && !inOriginIntro && descending) {
       if (!_airSince) _airSince = nowMs;
     } else {
       _airSince = 0;
     }
-    const falling = !!(pos && pos.y > 24 && !P.grounded && !inLift && ((P.vy != null && P.vy < -5) || (_airSince && (nowMs - _airSince) > 450)));
-    const lifted = !!(pos && cam && cam.position.y - pos.y > 60);
+    const falling = !!(pos && pos.y > 24 && !P.grounded && !inLift && !inOriginIntro && ((P.vy != null && P.vy < -5) || (_airSince && (nowMs - _airSince) > 450)));
+    const lifted = !!(pos && cam && !inOriginIntro && cam.position.y - pos.y > 60);
     S.airborne = !!(pos && ((pos.y > 24 && (P._aircraft || chuting || falling)) || lifted));
     const g = groundFar();
     const eyeY = Math.max(ey, pos ? pos.y : 0);
@@ -121,19 +125,17 @@
     // trace of contrast that grows with the eye's height: 2 m of range per
     // metre of eye height (the phone reach pass's measured margin).
     S.reach = S.far * k + Math.max(0, ey) * 2;
-    /* WHAT A PHONE BUILDS (the phone memory policy). `reach` keeps the raised
-       eye's haze margin (2 m per metre of eye height: 775 m from the downtown
-       rooftop spawn, where the fog ends at 380 m), and every builder that
-       stood things up out to it filled a phone with aircraft, a speedway and
-       a sea of fish nobody could see. On a phone a builder asks `build`: the
-       fog's end through the frame's corner (far * k) plus a 40 m margin, from
-       the eye; whatever is past it is a far form (metro HLOD, terrain, tree
-       impostors) or nothing. In the air on a phone it stays capped so flying
-       never builds every distant stadium on the continent at once. */
+    /* WHAT WE BUILD (memory & frame-budget policy). `reach` keeps the raised
+       eye's haze margin, and while airborne `far` stretches 4-11 km so terrain
+       and far HLOD skylines stay crisp to the horizon. Streamed near-detail
+       jobs (interiors, street props, local towns, colliders) must NEVER build
+       out to 6+ km — terrain, far HLOD skylines, and sea already persist as
+       horizon layers past this cap. Capping `build` keeps scene triangles,
+       colliders, and RAM bounded on both mobile and desktop without popping. */
     if (CBZ.isMobileDevice && CBZ.CONFIG && CBZ.CONFIG.PHONE_BUILD_REACH !== false) {
-      S.build = S.airborne ? (isPhone ? Math.min(S.reach, 1100) : S.reach) : S.far * k + 40;
+      S.build = S.airborne ? (isPhone ? Math.min(S.reach, 1100) : Math.min(S.reach, 1500)) : S.far * k + 40;
     } else {
-      S.build = S.reach;
+      S.build = S.airborne ? Math.min(S.reach, 1650) : Math.min(S.reach, S.far * k + 140);
     }
     // distant landmarks / metro HLOD may ask for projection room past the fog
     const landmarkFar = Math.max(CBZ.cityDistantLandmarkFar || 0, CBZ.metroViewFar || 0);

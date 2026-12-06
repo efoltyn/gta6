@@ -778,7 +778,8 @@
     // Budget: keep the visible field ahead filled seamlessly without stalling frames
     const near = field.stats.chunks < 40 || (field.stats.pending || 0) > 24;
     const mob = !!CBZ.isMobileDevice;
-    const bud = near ? (mob ? 3.5 : 8) : (mob ? 2.0 : 4.5);
+    const driving = !!(P && P.driving);
+    const bud = driving ? (mob ? 1.0 : 1.8) : (near ? (mob ? 3.0 : 5.0) : (mob ? 1.8 : 3.0));
     field.update(cam.x, cam.z, bud, nowFn, coverFn, fwdX, fwdZ, time);
   }
   if (CBZ.onAlways) CBZ.onAlways(90, tick);

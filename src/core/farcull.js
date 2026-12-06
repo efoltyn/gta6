@@ -498,11 +498,43 @@
     o.layers.mask = o.userData.cellLayerMask == null ? 1 : o.userData.cellLayerMask;
     splitPools.delete(o);
   }
+  const _fcProtoSpheres = new WeakMap();
+  function fcProtoSphere(o) {
+    const g = o.geometry;
+    const m = o.material;
+    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    const pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.count) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    let ps = _fcProtoSpheres.get(pos);
+    if (ps) return ps;
+    let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+      if (y < mny) mny = y; if (y > mxy) mxy = y;
+      if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+    }
+    const cx = (mnx + mxx) * 0.5, cy = (mny + mxy) * 0.5, cz = (mnz + mxz) * 0.5;
+    let r2 = 0;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const dx = pos.getX(i) - cx, dy = pos.getY(i) - cy, dz = pos.getZ(i) - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r2) r2 = d2;
+    }
+    ps = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
+    _fcProtoSpheres.set(pos, ps);
+    return ps;
+  }
   function split(o) {
     const n = o.count | 0, g = o.geometry;
     const a = o.instanceMatrix.array, col = o.instanceColor ? o.instanceColor.array : null;
-    if (!g.boundingSphere) g.computeBoundingSphere();
-    const ps = g.boundingSphere;
+    const ps = fcProtoSphere(o);
     // THE DEAL: a k-d split on the instance positions, longer axis at the
     // median, until a cell is no wider than CELL or holds no more than
     // 2 x CELL_MIN trees. A dense wood comes out as CELL-sized blocks; a
@@ -619,6 +651,16 @@
       if (!scenic(o) || (o.userData && o.userData.dynamic) || (o.userData.cellResplits || 0) > 3) continue;
       if ((o.count | 0) < 8 || !o.instanceMatrix || o.geometry.morphAttributes.position) continue;
       queue.push(o);
+    }
+    // Split heaviest pools (e.g. backcountry-rocks 467k tris) FIRST so they
+    // start frustum/reach-culling on frame 1 instead of waiting behind 300 tiny pools.
+    if (queue.length > 1) {
+      queue.sort(function (a, b) {
+        const ga = a.geometry, gb = b.geometry;
+        const ta = (a.count | 0) * (ga && ga.index ? ga.index.count : (ga && ga.attributes.position ? ga.attributes.position.count : 0));
+        const tb = (b.count | 0) * (gb && gb.index ? gb.index.count : (gb && gb.attributes.position ? gb.attributes.position.count : 0));
+        return tb - ta;
+      });
     }
   }
   function drain(budgetMs) {
@@ -783,6 +825,12 @@
      pools with them). */
   function reachSafe(o) {
     if (CBZ.isMobileDevice) return true;
+    // Small ground clutter (rocks, bushes, scrub) is sub-pixel past 620 m even
+    // when its material carries terrainFogScale; allow reach-cull so 2,596
+    // continent-wide backcountry stones don't draw 467k tris from 6 km away.
+    const ud = o.userData || {};
+    const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
+    if (CLUTTER_REACH_RE.test(nm)) return true;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!m) return true;
     return !(m.fog === false || m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled));
@@ -828,8 +876,8 @@
               const s = Math.max(Math.hypot(a[q], a[q + 1], a[q + 2]), Math.hypot(a[q + 4], a[q + 5], a[q + 6]), Math.hypot(a[q + 8], a[q + 9], a[q + 10]));
               if (s > maxS) maxS = s;
             }
-            if (!g.boundingSphere) g.computeBoundingSphere();
-            const proto = (g.boundingSphere ? g.boundingSphere.radius : 2) * (maxS || 1);
+            const ps = fcProtoSphere(o);
+            const proto = (ps ? ps.radius : 2) * (maxS || 1);
             b.x = (mnx + mxx) / 2 + o.position.x; b.y = (mny + mxy) / 2 + o.position.y; b.z = (mnz + mxz) / 2 + o.position.z;
             b.r = Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) * 0.5 + proto;
             b.iv = o.instanceMatrix.version; b.ok = true;

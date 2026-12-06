@@ -432,8 +432,17 @@
     const dyaw = angDelta(p0.yaw, p1.yaw);
     if (Math.abs(dpx) < 1e-5 && Math.abs(dpy) < 1e-5 && Math.abs(dpz) < 1e-5 && Math.abs(dyaw) < 1e-5) return;
     if (Math.abs(dpx) > MAX_STEP || Math.abs(dpz) > MAX_STEP || Math.abs(dpy) > MAX_STEP || Math.abs(dyaw) > MAX_YAW_STEP) return;
-    const lists = [CBZ.cityPeds, CBZ.cityCops, CBZ.cityGangMembers];
+    // Skip scanning 600+ peds for moving boats/yachts > 200 m away that have
+    // nobody aboard, and prefer CBZ.cityPedsNear() when available.
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam && !rig._hadActor) {
+      const cdx = p0.x - cam.x, cdz = p0.z - cam.z;
+      if (cdx * cdx + cdz * cdz > 200 * 200) return;
+    }
+    const nearPeds = CBZ.cityPedsNear && CBZ.cityPedsNear();
+    const lists = [nearPeds || CBZ.cityPeds, CBZ.cityCops, CBZ.cityGangMembers];
     const r2 = rig.r2 + 4;
+    let carried = false;
     for (let li = 0; li < lists.length; li++) {
       const L = lists[li];
       if (!L || !L.length) continue;
@@ -453,8 +462,10 @@
         if (t1 > -Infinity) a.pos.y += (t1 - t0);
         if (a.group && a.group.position !== a.pos) a.group.position.copy(a.pos);
         if (dyaw && rig.bodyYaw && a.group) a.group.rotation.y += dyaw;
+        carried = true;
       }
     }
+    rig._hadActor = carried;
   }
 
   // The rider carry, lifted verbatim out of the tick so BOTH passes can run

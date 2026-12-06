@@ -253,8 +253,10 @@
   let pendingGlass = [];     // recs registered this build, awaiting a pool
   let glassNightOn = false;  // the dusk flip state (lit panes swapped in)
   const _pPos = new THREE.Vector3(), _pScl = new THREE.Vector3(), _pQ = new THREE.Quaternion(), _pM = new THREE.Matrix4();
+  const _pEul = new THREE.Euler(0, 0, 0, "YXZ");
   const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);   // zero-scale = hidden instance
   function paneMatrix(gp) {
+    if (gp._localM) return gp._localM;
     _pPos.set(gp.x, gp.y, gp.z); _pScl.set(gp.hw * 2, gp.hh * 2, gp.hd * 2);
     return _pM.compose(_pPos, _pQ, _pScl);
   }
@@ -1342,6 +1344,117 @@
   //  casinos, shops, houses). Automatically subdivides wide/tall walls into
   //  real individual panes and supports arbitrary yaw rotations!
   // =========================================================================
+  // Local-space instanced glass pools for CBZ.addBreakableGlass().
+  // Previously every 2.4 m breakable pane across airport terminals (500),
+  // hangars (131), jet bridges (92), fire stations, govcomplex, marina,
+  // casinos, escalators & exec offices created an individual THREE.Mesh
+  // (~1,400 extra draw calls every frame). Pooling per (group, material) —
+  // and per 320 m sector when parented to a world root — collapses all of
+  // those into ~25 frustum-culled InstancedMeshes with identical shatter,
+  // crack, teeth, re-glaze and collider behaviour.
+  function breakableGlassPoolFor(group, mat, worldSector, needExtra) {
+    const ud = group.userData || (group.userData = {});
+    const map = ud._cbzBreakGlassPools || (ud._cbzBreakGlassPools = Object.create(null));
+    const key = (worldSector ? worldSector + "|" : "") + (mat.uuid || "m");
+    let P = map[key];
+    if (!P) {
+      let cap = 16;
+      while (cap < needExtra) cap <<= 1;
+      const geo = unitBox().clone();
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+      const im = new THREE.InstancedMesh(geo, mat, cap);
+      im.count = 0;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
+      im.frustumCulled = true;
+      im.name = "breakable-glass";
+      im.userData.breakableGlassPool = true;
+      group.add(im);
+      P = map[key] = { im: im, recs: [], cap: cap, minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, maxS: 0 };
+    } else if (P.recs.length + needExtra > P.cap) {
+      let newCap = P.cap;
+      while (newCap < P.recs.length + needExtra) newCap <<= 1;
+      const oldIm = P.im;
+      const newIm = new THREE.InstancedMesh(oldIm.geometry, mat, newCap);
+      newIm.instanceMatrix.array.set(oldIm.instanceMatrix.array.subarray(0, P.recs.length * 16));
+      newIm.count = P.recs.length;
+      newIm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      newIm.instanceMatrix.needsUpdate = true;
+      newIm.castShadow = false; newIm.receiveShadow = false; newIm.renderOrder = 1;
+      newIm.frustumCulled = true;
+      newIm.name = "breakable-glass";
+      newIm.userData.breakableGlassPool = true;
+      for (let i = 0; i < P.recs.length; i++) P.recs[i].pool = newIm;
+      if (oldIm.parent) oldIm.parent.remove(oldIm);
+      // Do NOT dispose oldIm.geometry — newIm owns it now.
+      oldIm.geometry = null;
+      if (oldIm.dispose) { try { oldIm.dispose(); } catch (e) {} }
+      group.add(newIm);
+      P.im = newIm;
+      P.cap = newCap;
+    }
+    return P;
+  }
+  function addPooledBreakablePane(group, lx, ly, lz, pw, ph, pd, o, worldSector, needExtra) {
+    const wx = o.wx != null ? o.wx : lx;
+    const wy = o.wy != null ? o.wy : ly;
+    const wz = o.wz != null ? o.wz : lz;
+    const yaw = o.yaw || 0;
+    const mat = o.mat || (o.view && CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat() : glassMat());
+    const P = breakableGlassPoolFor(group, mat, worldSector, needExtra || 1);
+    const idx = P.recs.length;
+    const localM = new THREE.Matrix4();
+    _pPos.set(lx, ly, lz);
+    _pScl.set(pw, ph, pd);
+    if (o.localYaw || o.localRx) {
+      _pEul.set(o.localRx || 0, o.localYaw || 0, 0, "YXZ");
+      _pQ.setFromEuler(_pEul);
+      localM.compose(_pPos, _pQ, _pScl);
+      _pQ.identity();
+    } else {
+      localM.compose(_pPos, _pQ, _pScl);
+    }
+    P.im.setMatrixAt(idx, localM);
+    P.im.count = idx + 1;
+    P.im.instanceMatrix.needsUpdate = true;
+    const hs = Math.hypot(pw, ph, pd) * 0.5;
+    if (lx < P.minX) P.minX = lx; if (lx > P.maxX) P.maxX = lx;
+    if (ly < P.minY) P.minY = ly; if (ly > P.maxY) P.maxY = ly;
+    if (lz < P.minZ) P.minZ = lz; if (lz > P.maxZ) P.maxZ = lz;
+    if (hs > P.maxS) P.maxS = hs;
+    const bs = P.im.geometry.boundingSphere;
+    bs.center.set((P.minX + P.maxX) * 0.5, (P.minY + P.maxY) * 0.5, (P.minZ + P.maxZ) * 0.5);
+    bs.radius = Math.hypot(P.maxX - P.minX, P.maxY - P.minY, P.maxZ - P.minZ) * 0.5 + P.maxS + 0.5;
+
+    const rec = {
+      mesh: null, pool: P.im, inst: idx, litPool: null, litId: -1, lit: false,
+      tint: 0, kind: o.view ? "view" : "clear", frontageRole: o.role || "",
+      win: null, _grp: group, _localM: localM,
+      x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
+      yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
+      shattered: false, col: null,
+    };
+    if (o.solid) {
+      const m = new GlassRef(group);
+      rec.proxy = m;
+      let c;
+      if (yaw && CBZ.orientedCollider) {
+        c = CBZ.orientedCollider(wx, wz, Math.max(0.04, pw / 2), Math.max(0.04, pd / 2), yaw, wy - ph / 2, wy + ph / 2);
+        c.ref = m; c.isGlass = true;
+      } else {
+        const ex = yaw ? (Math.abs(rec.yc) * pw + Math.abs(rec.ys) * pd) * 0.5 : pw / 2;
+        const ez = yaw ? (Math.abs(rec.ys) * pw + Math.abs(rec.yc) * pd) * 0.5 : pd / 2;
+        c = { minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez, ref: m, isGlass: true, y0: wy - ph / 2, y1: wy + ph / 2 };
+      }
+      if (CBZ.colliderAdd) CBZ.colliderAdd(c);
+      else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      rec.col = c;
+    }
+    P.recs.push(rec);
+    cityGlass.push(rec);
+    return rec;
+  }
+
   CBZ.addBreakableGlass = function (group, spec) {
     if (!group || !spec) return [];
     const w = Math.max(0.03, +spec.w || 0.04);
@@ -1364,6 +1477,8 @@
     const lcy = localYaw ? Math.cos(localYaw) : 1, lsy = localYaw ? Math.sin(localYaw) : 0;
     const out = [];
     const viewStyle = spec.view !== false;
+    const usePool = !spec.individual && !spec.mat && !!THREE.InstancedMesh;
+    const totalNew = nx * nz * ny;
     for (let ix = 0; ix < nx; ix++) {
       const dx = (ix + 0.5) * pw - w * 0.5;
       for (let iz = 0; iz < nz; iz++) {
@@ -1388,18 +1503,17 @@
           } else {
             wx = ox + px; wy = oy + py; wz = oz + pz;
           }
-          const rec = CBZ.cityRegisterGlass(
-            group, px, py, pz,
-            Math.max(0.03, pw - (nx > 1 ? gap : 0)),
-            Math.max(0.05, ph - (ny > 1 ? gap : 0)),
-            Math.max(0.03, pd - (nz > 1 ? gap : 0)),
-            0, 0,
-            {
-              wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
-              solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
-              role: spec.role || "",
-            }
-          );
+          const bw = Math.max(0.03, pw - (nx > 1 ? gap : 0));
+          const bh = Math.max(0.05, ph - (ny > 1 ? gap : 0));
+          const bd = Math.max(0.03, pd - (nz > 1 ? gap : 0));
+          const opts = {
+            wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
+            solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
+            role: spec.role || "",
+          };
+          const rec = usePool
+            ? addPooledBreakablePane(group, px, py, pz, bw, bh, bd, opts, spec.world ? sectorKey({ x: wx, z: wz }) : "", totalNew)
+            : CBZ.cityRegisterGlass(group, px, py, pz, bw, bh, bd, 0, 0, opts);
           if (rec) out.push(rec);
         }
       }

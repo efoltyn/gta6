@@ -360,6 +360,8 @@
     const P = playerPos();
     if (!P) return;
     const roster = CBZ.cityPeds;
+    let manned = 0;
+    const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     for (let i = 0; i < posts.length; i++) {
       const p = posts[i];
       // the thing this job is attached to went away (a stolen tug, a demolished
@@ -379,11 +381,12 @@
         if (dx * dx + dz * dz > p.far * p.far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
         continue;
       }
-      if (p.lost) continue;
+      if (p.lost || manned >= 2) continue;
       postAt(p);
       const dx = p.x - P.x, dz = p.z - P.z;
       if (dx * dx + dz * dz > p.near * p.near) continue;
-      man(p);
+      if (t0 && manned > 0 && performance.now() - t0 > 3.0) continue;
+      if (man(p)) manned++;
     }
   });
 

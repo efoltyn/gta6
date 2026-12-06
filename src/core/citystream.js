@@ -132,7 +132,7 @@
   /* THE CENTRE FOLLOWS THE PLAYER WITHIN RECENTRE_M metres (the 10 Hz tick
      re-centres cheaply). It was r * 0.3 (45 m at r 150): every metre of it is
      a ring of city built all round that nobody can see. */
-  const RECENTRE_M = 30;
+  const RECENTRE_M = 55;
   CBZ.streamBegin = function (cx, cz) {
     if (!streamWanted() || CBZ.slice) return false;
     /* what must be the real thing: core/sight.js's `detail` ring (the ground
@@ -140,13 +140,13 @@
        with a FAR FORM may be seen (the metro HLOD, which carries the far
        copy of every building, city/metro.js BUILT; the forest's mid copies
        and impostors, scenery pools, which never park: core/slice.js
-       isHorizon). The ring is measured from the EYE: keepR adds how far the
-       camera stands off the body (a heli boom, a lifted lens). */
+       isHorizon). Capped by SG.build so an airborne eye or Floor 50 terrace
+       never forces synchronous ground-detail builds 6 km away. */
     const view = function () {
       const SG = CBZ.sight();
-      // Keep streamed content (highways, towns, arenas, pruned cells, props without
-      // a BUILT far copy) built PAST fog.far so nothing spawns inside visible range.
-      return Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
+      const raw = Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
+      const cap = SG.build > 0 ? SG.build : raw;
+      return Math.min(raw, cap);
     };
     const S = {
       name: "stream", stream: true, x: cx, z: cz, r: 300,
@@ -471,16 +471,75 @@
     let w = 0; for (let i = 0; i < arr.length; i++) if (!drop.has(arr[i])) arr[w++] = arr[i];
     arr.length = w;
   }
+  // Batch collector for park(): when workFrame() parks multiple jobs in one
+  // frame, coalesce collider, platform, and LOS removals into ONE pass instead
+  // of linearly scanning 70k+ colliders & losBlockers per job (and use
+  // CBZ.losRemoveMany so losgrid.js never suffers a full rebuild on every park).
+  let _parkBatch = null;
+  function beginParkBatch() { _parkBatch = { cols: new Set(), plats: new Set(), los: new Set(), tops: new Set(), losJobs: [] }; }
+  function flushParkBatch() {
+    const B = _parkBatch;
+    _parkBatch = null;
+    if (!B) return;
+    if (B.tops.size && CBZ.losBlockers && CBZ.losBlockers.length) {
+      const L = CBZ.losBlockers;
+      const drop = new Set();
+      for (let i = 0; i < L.length; i++) {
+        const m = L[i]; let p = m, owner = null;
+        while (p) { if (B.tops.has(p)) { owner = p; break; } p = p.parent; }
+        if (owner) {
+          drop.add(m);
+          const j = jobOfTop.get(owner);
+          if (j) (j.los || (j.los = [])).push(m);
+        }
+      }
+      if (drop.size) {
+        if (CBZ.losRemoveMany) CBZ.losRemoveMany(drop);
+        else {
+          let w = 0;
+          for (let i = 0; i < L.length; i++) if (!drop.has(L[i])) L[w++] = L[i];
+          L.length = w;
+        }
+      }
+    }
+    if (B.cols.size) {
+      const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
+      if (inSync) CBZ.colliderRemoveMany(B.cols);
+      else {
+        const cols = CBZ.colliders;
+        if (cols) {
+          let w = 0;
+          for (let i = 0; i < cols.length; i++) if (!B.cols.has(cols[i])) cols[w++] = cols[i];
+          cols.length = w;
+        }
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      }
+    }
+    if (B.plats.size && CBZ.platforms) {
+      const plats = CBZ.platforms;
+      let w = 0;
+      for (let i = 0; i < plats.length; i++) if (!B.plats.has(plats[i])) plats[w++] = plats[i];
+      plats.length = w;
+    }
+  }
   // the LOS blockers under a job's objects leave CBZ.losBlockers with it
   function takeLos(job) {
     const L = CBZ.losBlockers; if (!L || !L.length || !job.objs || !job.objs.length) return;
+    if (_parkBatch) {
+      for (const it of job.objs) { _parkBatch.tops.add(it.o); jobOfTop.set(it.o, job); }
+      return;
+    }
     const tops = new Set(); for (const it of job.objs) tops.add(it.o);
-    let w = 0;
+    const drop = new Set();
     for (let i = 0; i < L.length; i++) {
       const m = L[i]; let p = m, hit = false;
       while (p) { if (tops.has(p)) { hit = true; break; } p = p.parent; }
-      if (hit) (job.los || (job.los = [])).push(m); else L[w++] = m;
+      if (hit) { drop.add(m); (job.los || (job.los = [])).push(m); }
     }
+    if (!drop.size) return;
+    if (CBZ.losRemoveMany) { CBZ.losRemoveMany(drop); return; }
+    let w = 0;
+    for (let i = 0; i < L.length; i++) if (!drop.has(L[i])) L[w++] = L[i];
     L.length = w;
   }
   /* PARKED GEOMETRY, HALF SIZE. A parked job's merged buffers (core/batch.js
@@ -604,12 +663,17 @@
     takeLos(job);
     for (const it of job.objs) { if (it.o.parent) it.o.parent.remove(it.o); releaseGPU(it.o); }
     if (!job.pure && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
-    const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
-    if (inSync) CBZ.colliderRemoveMany(job.cols); else removeFrom(CBZ.colliders, job.cols);
-    removeFrom(CBZ.platforms, job.plats);
+    if (_parkBatch) {
+      if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
+      if (job.plats) for (let i = 0; i < job.plats.length; i++) _parkBatch.plats.add(job.plats[i]);
+    } else {
+      const inSync = CBZ.colliderRemoveMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
+      if (inSync) CBZ.colliderRemoveMany(job.cols); else removeFrom(CBZ.colliders, job.cols);
+      removeFrom(CBZ.platforms, job.plats);
+      if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
     if (job.pure) { job.objs = null; job.cols = job.plats = null; job.los = null; job.state = "queued"; }
     else job.state = "parked";
-    if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
   /* FREE a far job: everything it made goes, and it is queued to run again.
      Materials are left alone (they are cached and shared across builds). */
@@ -682,7 +746,11 @@
     const cols = job.cols.filter(function (c) { return !c._out; });
     if (inSync) CBZ.colliderAddMany(cols); else for (const c of cols) CBZ.colliders.push(c);
     for (const p of job.plats) (CBZ.platforms = CBZ.platforms || []).push(p);
-    if (job.los && CBZ.losBlockers) { for (const m of job.los) CBZ.losBlockers.push(m); job.los = null; }
+    if (job.los && CBZ.losBlockers) {
+      if (CBZ.losAdd) { for (const m of job.los) CBZ.losAdd(m); }
+      else { for (const m of job.los) CBZ.losBlockers.push(m); }
+      job.los = null;
+    }
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (job.rect && CBZ.grassField && CBZ.grassField.invalidate) {
@@ -1052,18 +1120,37 @@
     // anything reaches the view distance.
     const EYE = CBZ.sight();
     const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
+    // Guard against multi-second synchronous stalls when many jobs land inside
+    // VIEW at once (e.g. spawn/teleport/fast turn): always build at least the
+    // nearest urgent job now, cap urgent work in one planTick to URGENT_BUDGET_MS,
+    // and put any remaining urgent jobs at the VERY FRONT of plan.want with
+    // plan.soon = true so they stream smoothly over the next few frames.
+    const URGENT_BUDGET_MS = CBZ.isMobileDevice ? 10 : 18;
+    const urgentStart = performance.now();
+    let urgentDone = 0;
     let soon = false;
+    const urgentOverflow = [];
     const rest = [];
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
       if (force) { while (!bringIn(j, false)) {} continue; }
       const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
-      if (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs) { bringIn(j, true); continue; }
+      if (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs) {
+        if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
+          bringIn(j, true);
+          urgentDone++;
+        } else {
+          urgentOverflow.push(j);
+          soon = true;
+        }
+        continue;
+      }
       if (!soon && (jobDist(j, EYE.x, EYE.z) < Ss || jobDist(j, P.pos.x, P.pos.z) < Ss ||
           (lead > 20 && jobDist(j, AH.x, AH.z) < Vs))) soon = true;
       rest.push(j);
     }
-    plan.want = rest; plan.wi = 0; plan.soon = soon;
+    plan.want = urgentOverflow.length ? urgentOverflow.concat(rest) : rest;
+    plan.wi = 0; plan.soon = soon;
     const out = [];
     for (const j of jobs) {
       if (j.state === "built" && j.objs && !rectKeeps(j.rect, HYST + (j.spill || 0))) out.push(j);
@@ -1072,7 +1159,11 @@
       else if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, FREE_DIST)) out.push(j);
     }
     plan.out = out; plan.oi = 0;
-    if (force) { for (const j of out) takeOut(j); plan.out = []; }
+    if (force) {
+      beginParkBatch();
+      try { for (const j of out) takeOut(j); } finally { flushParkBatch(); }
+      plan.out = [];
+    }
     const pms = performance.now() - t0;
     CBZ.streamStats.ms.plan += pms; slowNote({ name: force ? "(forced plan)" : "(plan)" }, "plan", pms);
     let b = 0, p = 0, qd = 0;
@@ -1100,8 +1191,15 @@
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
     }
-    const t1 = performance.now();
-    while (plan.oi < plan.out.length && performance.now() - t1 < OUT_MS) takeOut(plan.out[plan.oi++]);
+    if (plan.oi < plan.out.length) {
+      const t1 = performance.now();
+      beginParkBatch();
+      try {
+        while (plan.oi < plan.out.length && performance.now() - t1 < OUT_MS) takeOut(plan.out[plan.oi++]);
+      } finally {
+        flushParkBatch();
+      }
+    }
     packStep();
     const ms = performance.now() - t0;
     RING[ringN++ % RING.length] = ms;
@@ -1111,6 +1209,21 @@
   // plan (the frames do the work)
   CBZ.streamTick = function (force) {
     planTick(!!force);
+  };
+  // Force-build any queued/parked jobs covering (x, z) within radius r — used
+  // by Pilot origin so picking a Fort Brandt jet/bomber or airport aircraft
+  // always builds its base even when switching from another part of the map.
+  CBZ.streamEnsurePoint = function (x, z, r) {
+    const rad = Math.max(100, Number(r) || 400), r2 = rad * rad;
+    let built = 0;
+    for (const j of jobs) {
+      if (j.state === "built") continue;
+      if (jobDist(j, x, z) <= r2) {
+        while (!bringIn(j, false)) {}
+        built++;
+      }
+    }
+    return built;
   };
   // (a scattered builder: the distance to its nearest cell)
   function jobDist(j, x, z) {

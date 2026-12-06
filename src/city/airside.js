@@ -272,8 +272,8 @@
   const HOLD_R = 22;            // metres of separation owed to a MOVING aircraft
   const HOLD_BAIL = 12;         // s held by a PARKED blocker before routing round it
   const ARRIVE = 3.2;           // waypoint capture radius
-  const FAR_D = 620;            // beyond this from the field, tick at 1/3 rate
-  const FAR_STRIDE = 3;
+  const FAR_D = 320;            // beyond this from the field, tick at 1/6 rate
+  const FAR_STRIDE = 6;
   const SCAN_HZ = 0.25;         // aircraft/ped rescan period (s)
   const PED_R = 2.3;            // lateral tolerance of the "somebody in my lane" brake
   // The PARKED-aircraft ground box, as fractions of that airframe's own
@@ -1362,7 +1362,8 @@
   function crewHold() {
     for (let i = 0; i < V.length; i++) {
       const u = V[i];
-      const a = u && u.driver;
+      if (!u || (u.fld && u.fld.skip)) continue;
+      const a = u.driver;
       if (!a || a.dead || !a.group) continue;
       const rec = a._npcAttached;
       const an = rec && rec.anchor;

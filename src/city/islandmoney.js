@@ -96,7 +96,7 @@
       const recs = CBZ.addBreakableGlass(b.group, {
         x: lx, y: ly, z: lz, w: w, h: h, d: d, oy: b.gy || 0, yaw: F.yaw, localYaw: 0,
         worldPt: function (px, pz) { const p = F.toWorld(px, pz); return [p.x, p.z]; },
-        solid: !!solid, view: true, maxBayW: 2.2,
+        solid: !!solid, view: true, maxBayW: 2.2, individual: true,
       });
       const ud = b.group.userData;
       const rooms = ud.rooms || (ud.rooms = []);

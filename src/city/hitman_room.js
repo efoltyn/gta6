@@ -190,7 +190,7 @@
       const recs = CBZ.addBreakableGlass(B.group, {
         x: cx, y: cy, z: OZ - 0.04, w: w, h: h, d: 0.04,
         ox: wp.x - cx, oy: B.gy, oz: wp.z - (OZ - 0.04),
-        yaw: B.yaw || 0, solid: true, view: true,
+        yaw: B.yaw || 0, solid: true, view: true, individual: true,
       });
       B.glass = (recs[0] && recs[0].mesh) || null;
     } else {

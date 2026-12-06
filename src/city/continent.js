@@ -2071,11 +2071,20 @@
     // the field follows the road list's length, checked once a frame.
     if (CBZ.groundRoadField) {
       const rect = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ };
-      let seen = -1;
-      CBZ.groundRoadField.follow = function () {
+      let seen = -1, pendingN = -1, pendingSince = 0, lastBuildAt = 0;
+      CBZ.groundRoadField.follow = function (force) {
         const n = (city.roads || []).length;
         if (n === seen) return;
-        seen = n;
+        const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+        // Initial boot builds immediately. During live streaming (driving),
+        // debounce 2048x2048 road-field raster rebuilds until road additions
+        // settle (750 ms quiet, or 2.5 s max wait, or >= 60 new roads) so
+        // streaming a new town doesn't stall driving frames for 70+ ms each.
+        if (!force && seen >= 0) {
+          if (n !== pendingN) { pendingN = n; pendingSince = now; }
+          if (n - seen < 60 && (now - pendingSince) < 750 && (now - lastBuildAt) < 2500) return;
+        }
+        seen = n; pendingN = n; lastBuildAt = now;
         const hw = CBZ.highwayNetCorridors ? CBZ.highwayNetCorridors() : [];
         // (a village's dirt track, towngen.js `track`, has no gravel shoulder
         // and no road bed: the land runs to the edge of its own worn band.
@@ -2088,10 +2097,10 @@
           hw.map(function (s) { return { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, half: Math.max(1, s.half - 2) }; }),
           CBZ.deviceClass === "phone" ? 1024 : 2048);
       };
-      CBZ.groundRoadField.follow();
+      CBZ.groundRoadField.follow(true);
       if (!CBZ.groundRoadField.hooked && CBZ.onAlways) {
         CBZ.groundRoadField.hooked = true;
-        CBZ.onAlways(96, function () { if (CBZ.game && CBZ.game.mode !== "city") return; if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(); });
+        CBZ.onAlways(96, function () { if (CBZ.game && CBZ.game.mode !== "city") return; if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(false); });
       }
     }
     /* ---- continentCoverAt: THE GRASS FIELD'S QUESTION (world/grassfield.js)
@@ -3967,6 +3976,7 @@
       rocks.instanceMatrix.needsUpdate = true;
       rocks.frustumCulled = false;
       rocks.userData.terrain = true;
+      rocks.userData.sceneryScale = true;
       city.root.add(rocks);
       if (!CARPET) {
         trunks.count = canopies.count = ti;

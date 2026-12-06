@@ -115,7 +115,7 @@
   // plane never runs past what depth precision can order.
   const HAZE_SCALE = 0.10, VIEW_MAX = 14000;
   // per-frame budget for all metro building work (sliced jobs)
-  const BUDGET_MS = _MOB_METRO ? 3 : 7;
+  const BUDGET_MS = _MOB_METRO ? 2.0 : 2.5;
   // THE FACADE CELLS (metro_fabric.js FACADE CELLS): the real facade kit on
   // the buildings near the camera, one mesh per 100 m cell. Built inside
   // KIT_R (distance from the camera to the cell's rect, height included),
@@ -1110,7 +1110,7 @@
      (textures_surface.js cityMap). No geometry, no draw call.
      ------------------------------------------------------------------ */
   let _maps = null, _mapI = 0, _mapsDone = false, _atlas = null;
-  const MAP_BUDGET_MS = 2;
+  const MAP_BUDGET_MS = 0.75;
   function farMapPump() {
     const FC = CBZ.farCityMap, MG = CBZ.metroGround;
     if (_mapsDone || !FC || !MG || !MG.farMap || !THREE) { _mapsDone = true; return; }
@@ -1208,10 +1208,14 @@
     rampTiles(dt);
     builtFrame(dt);
     if (!STREAMED.length && !BUILT.M) { builtSweep(); return; }
-    if (_cur || _pending.length) pump();
+    if (_cur || _pending.length) {
+      const P0 = CBZ.player;
+      const movingFast = !!(P0 && (P0.driving || Math.abs(P0.speed || 0) > 4.5));
+      pump(movingFast ? 1.5 : BUDGET_MS);
+    }
     else if (!_mapsDone) farMapPump();
     const now = performance.now();
-    if (now - _lastSweep < (_MOB_METRO ? 400 : 200)) return;
+    if (now - _lastSweep < (_MOB_METRO ? 450 : 350)) return;
     _lastSweep = now;
     builtSweep();
     const cam = CBZ.camera, P = CBZ.player;
@@ -1239,7 +1243,7 @@
     const fog = CBZ.scene && CBZ.scene.fog;
     const fogFar = (fog && fog.far) || CBZ.cityFogFar || 1400;
     const SEE = fogFar + 60;
-    const BR = Math.min(air ? BUILD_R_AIR : BUILD_R, _MOB_METRO ? (SEE + 200) : Math.max(SEE + 700, 1900));
+    const BR = Math.min(air ? BUILD_R_AIR : BUILD_R, _MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450));
     const DR = Math.max(BR + 600, air ? DROP_R_AIR : DROP_R);
     _showR = BR + 150;
     SWAP_U.value = _showR;

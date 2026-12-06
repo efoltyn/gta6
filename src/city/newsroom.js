@@ -1662,7 +1662,13 @@
     if (nearAcc >= 0.25) { nearAcc = 0; N.nearest = nearestScreen(); }
     if (N.nearest > NEAR) { if (studio()) studio().idle(); return; }
     rotate();
-    if (studioOn()) { try { studioTick(dt); } catch (e) {} return; }
+    // Defer heavy 3D TV studio scene build/shader compile past initial spawn
+    // settle (avoiding a ~1.1 s first-frame freeze in Executive Mode), and skip
+    // 3D studio rendering while driving or far from the TV (show instant 2D
+    // News One broadcast instead).
+    const P = player();
+    const allowStudio = studioOn() && CLOCK >= 4.5 && N.nearest <= 18 && !(P && P.driving);
+    if (allowStudio) { try { studioTick(dt); } catch (e) {} return; }
     if (studio()) studio().idle();
     useFlat();
     const gap = N.nearest < CLOSE ? 0.5 : 1.0;

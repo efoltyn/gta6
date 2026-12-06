@@ -2418,6 +2418,7 @@
     const node = new window.THREE.Group();
     node.name = "yacht_hold";
     node.userData.dynamic = true;                 // live records live here — never batch
+    node.visible = false;                         // hidden inside closed steel hull until door opens or player nears
     car.group.add(node);
     g.node = node;
     const h = function (salt) { return CBZ.hash01 ? CBZ.hash01(car.pos.x, car.pos.z, salt) : 0.5; };
@@ -2460,10 +2461,16 @@
   // Swing the shell doors & keep stowed car-deck vehicle world anchors in sync
   const _holdW = new window.THREE.Vector3();
   function driveDoors(dt) {
+    const cam = CBZ.camera && CBZ.camera.position;
     for (let i = GARAGES.length - 1; i >= 0; i--) {
       const g = GARAGES[i];
       if (!g.car || g.car.dead || !g.car.group || !g.car.group.parent) { GARAGES.splice(i, 1); continue; }
-      if (g.cars && g.cars.length) {
+      const d2 = cam && g.car.pos
+        ? ((cam.x - g.car.pos.x) * (cam.x - g.car.pos.x) + (cam.z - g.car.pos.z) * (cam.z - g.car.pos.z))
+        : 0;
+      const showHold = g.open > 0.01 || d2 < 50 * 50;
+      if (g.node && g.node.visible !== showHold) g.node.visible = showHold;
+      if (g.cars && g.cars.length && (showHold || Math.abs(g.car.v || 0) > 0.05)) {
         const hd = (g.car.heading || 0) + Math.PI / 2;
         for (let k = 0; k < g.cars.length; k++) {
           const it = g.cars[k];

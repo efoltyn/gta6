@@ -639,7 +639,7 @@
       try { def.build(ctx, venue); } catch (err) { console.error("[gamepkg:" + def.id + "] build failed", err); return; }
       if (venue._dirtyColliders && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     };
-    if (CBZ.isMobileDevice && venue.kind !== "dev" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
+    if (venue.kind !== "dev" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
       live.push(entry);
       const ox = venue.origin ? (venue.origin.x || 0) : 0, oz = venue.origin ? (venue.origin.z || 0) : 0;
       const hw = venue.lot ? Math.max(40, (venue.lot.w || 30) * 0.5 + 40) : 120;
@@ -743,7 +743,7 @@
     if (CBZ.addLandmass) CBZ.addLandmass(function (city) { claimAndMount(city); }, 88);
     if (CBZ.onUpdate && CBZ.PRIO) {
       // GAMEPLAY band: package sims tick with the rest of the activity layer
-      let mountRetryT = 0;
+      let mountRetryT = 0, mountRetries = 0;
       CBZ.games._ticks = 0;
       CBZ.onUpdate(CBZ.PRIO.after(CBZ.PRIO.GAMEPLAY, 50), function (dt) {
         if (CBZ.game && CBZ.game.mode === "escape") return;
@@ -751,15 +751,16 @@
         animT += dt;
         for (let i = animators.length - 1; i >= 0; i--) { try { if (animators[i](dt, animT) === false) animators.splice(i, 1); } catch (err) { animators.splice(i, 1); console.error("[gamepkg anim]", err); } }
         for (const L of live) { if (L._built !== false && L.def.update) { try { L.def.update(L.ctx, dt); } catch (err) { console.error("[gamepkg:" + L.def.id + "] update", err); } } }
-        // SELF-HEALING MOUNT: the order-88 landmass pass is the fast path, but
-        // build pipelines evolve and site anchors appear late — any def still
-        // unmounted retries here, lots and sites alike. FRAME-counted, not
-        // sim-dt (headless sim time crawls ~60x; a dt-accumulated gate could
-        // starve forever). Cheap: per-def early-outs; stops mattering once
-        // everything is live. Idempotent via live[] + lot._gamePkg claims.
-        if (++mountRetryT >= 3) {
+        // SELF-HEALING MOUNT with backoff: once initial retries finish, probe
+        // every ~2 s (120 frames) instead of every 3 frames so unstreamed far
+        // venues don't scan all lots 20x/sec or hitch while driving.
+        const retryGap = mountRetries < 4 ? 15 : 120;
+        if (++mountRetryT >= retryGap) {
+          const P = CBZ.player;
+          if (P && P.driving && Math.abs(P.speed || 0) > 5) { mountRetryT = retryGap - 10; return; }
           mountRetryT = 0;
           if (CBZ.CONFIG.GAME_PACKAGES && defs.some((d) => !live.some((L) => L.def === d))) {
+            mountRetries++;
             try { claimAndMount(null); } catch (err) { console.error("[gamepkg mount-retry]", err); }
           }
         }

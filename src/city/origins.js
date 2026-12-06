@@ -1881,35 +1881,79 @@
      the ground with a feed line rather than hanging forever on a world that
      built no aircraft at all (a minimal/headless city). */
   const PENDING_AIR_SEC = 6;
-  const PENDING_FLEET_SEC = 20;      // a phone fetching and building the base's fleet
+  const PENDING_FLEET_SEC = 18;      // fetching & building the chosen base/fleet airframe
   let pendingAir = null;
+
+  function normAirName(s) {
+    return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+  }
+  function isMilitaryAirPick(name) {
+    return /b-?2|spirit|f-?35|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(String(name || ""));
+  }
+  function findAvailableAirRec(wantLc) {
+    const recs = CBZ.cityMilitaryVehicles || [];
+    const wantNorm = wantLc ? normAirName(wantLc) : "";
+    let exactRec = null, fuzzyRec = null, anyPlane = null, anyAir = null;
+    for (let i = 0; i < recs.length; i++) {
+      const r = recs[i];
+      if (!r || (r.kind !== "plane" && r.kind !== "heli") || !r.pos || r.destroyed || r.taken) continue;
+      const name = (r.model && r.model.name) || (r.kind === "heli" ? "Helicopter" : "Aircraft");
+      const lc = String(name).toLowerCase();
+      if (!anyAir) anyAir = r;
+      if (r.kind === "plane" && !anyPlane) anyPlane = r;
+      if (wantLc) {
+        if (lc === wantLc) { exactRec = r; break; }
+        const n = normAirName(lc);
+        if (!fuzzyRec && wantNorm && (n === wantNorm || n.startsWith(wantNorm) || wantNorm.startsWith(n) || n.indexOf(wantNorm) >= 0)) {
+          fuzzyRec = r;
+        }
+      }
+    }
+    return { exact: exactRec || fuzzyRec, fallback: anyPlane || anyAir };
+  }
+  function ensureAirPickLoaded(want) {
+    if (!want) return;
+    const isMil = isMilitaryAirPick(want);
+    if (!pendingAir.ensuredStream && CBZ.streamEnsurePoint) {
+      pendingAir.ensuredStream = true;
+      const SL = CBZ.SLICES || {};
+      if (isMil && SL["fort-brandt"]) {
+        try { CBZ.streamEnsurePoint(SL["fort-brandt"].x, SL["fort-brandt"].z, 650); } catch (e) {}
+      } else if (!isMil) {
+        try { CBZ.streamEnsurePoint(0, -120, 650); } catch (e) {}
+      }
+    }
+    if (isMil) {
+      if (CBZ.fortBrandtFleet) { try { CBZ.fortBrandtFleet.ensure(); } catch (e) {} }
+      if (/b-?2|spirit/i.test(want)) {
+        if (CBZ.milModels && CBZ.milModels.load && !(CBZ.milModels.has && CBZ.milModels.has("b2_spirit"))) {
+          try { CBZ.milModels.load(["b2_spirit"]); } catch (e) {}
+        }
+        if (CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
+      }
+    }
+  }
 
   function tryAirborne() {
     if (!pendingAir || !CBZ.cityAirborneStart) return false;
     const comp = pendingAir.comp;
     const want = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
-    const planes = CBZ.cityOriginPlanes ? CBZ.cityOriginPlanes() : [];
-    if (!planes.length) { if (want && CBZ.fortBrandtFleet) CBZ.fortBrandtFleet.ensure(); return false; }
-    // Name match first (the title-screen pick), then a same-class fallback, then
-    // anything that flies — the player asked for a bomber, and being handed a
-    // helicopter because the bomber did not build is better than being handed
-    // a street corner.
-    let choice = null;
     const wantLc = want ? String(want).toLowerCase() : null;
-    if (wantLc) for (let i = 0; i < planes.length; i++) {
-      if (String(planes[i].id).toLowerCase() === wantLc) { choice = planes[i]; break; }
+    if (want) ensureAirPickLoaded(want);
+
+    const found = findAvailableAirRec(wantLc);
+    let rec = found.exact;
+    // NEVER immediately substitute a random plane (e.g. Airport Airliner) when
+    // the player explicitly chose a jet in the main menu! Wait up to
+    // PENDING_FLEET_SEC for Fort Brandt's fleet, the B-2 async unit loader, or
+    // the airport's Private Jet to finish registering before falling back.
+    if (!rec && wantLc) {
+      const timedOut = pendingAir.t >= PENDING_FLEET_SEC;
+      if (!timedOut) return false;
+      rec = found.fallback;
+    } else if (!rec) {
+      rec = found.fallback;
     }
-    // FORT BRANDT'S AIRFRAMES LOAD WHEN ASKED FOR (island_military.js FLEET).
-    // A pick that is not on the apron yet waits for the fleet to park rather
-    // than taking the first other aircraft; the wait has its own clock.
-    const F = CBZ.fortBrandtFleet;
-    if (!choice && wantLc && F && F.state() !== "ready") {
-      F.ensure();
-      if (pendingAir.t < PENDING_FLEET_SEC) return false;
-    }
-    if (!choice) for (let i = 0; i < planes.length; i++) if (planes[i].kind === "plane") { choice = planes[i]; break; }
-    if (!choice) choice = planes[0];
-    const rec = choice.rec;
     if (!rec || !rec.pos || rec.destroyed || rec.taken) return false;
     // Heading: aim at the city, so the opening shot is the skyline coming at
     // you rather than empty ocean. The arena's own spawn IS the city centre.
@@ -1920,8 +1964,8 @@
       // b2code.html opens at 1,750 m doing 232 m/s. We keep the altitude — it
       // is what makes the opening read — and pull the speed back to something
       // a player can actually think inside of on frame one.
-      alt: choice.kind === "heli" ? 420 : 1750,
-      speed: choice.kind === "heli" ? 22 : 150,
+      alt: rec.kind === "heli" ? 420 : 1750,
+      speed: rec.kind === "heli" ? 22 : 150,
       heading: hdg,
     });
     if (!craft) return false;
@@ -1934,8 +1978,9 @@
     if (!pendingAir) return;
     pendingAir.t += dt;
     if (tryAirborne()) return;
-    const F = CBZ.fortBrandtFleet, waiting = F && F.state() !== "ready" && F.state() !== "idle";
-    if (pendingAir.t > (waiting ? PENDING_FLEET_SEC : PENDING_AIR_SEC)) {
+    const want = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
+    const limit = want ? (PENDING_FLEET_SEC + 1) : PENDING_AIR_SEC;
+    if (pendingAir.t > limit) {
       pendingAir = null;
     }
   }
@@ -2214,7 +2259,9 @@
       // Did the player physically click a story card this session? One-shot:
       // read it and clear it, so it can never leak into a later reset.
       const picked = !!game.cityOriginPicked;
+      const planePicked = !!game.cityOriginPlanePicked;
       game.cityOriginPicked = false;
+      game.cityOriginPlanePicked = false;
 
       /* ---- DEFECT 1: THE UNADDRESSABLE LEDGER ---------------------------
          A save stamped `originPlayed:true` whose `origin` is not one of the
@@ -2295,6 +2342,18 @@
         if (w.origin && game.cityOrigin !== w.origin) {
           game.cityOrigin = w.origin;                       // adopt the character on record
           if (CBZ.setCityOrigin) CBZ.setCityOrigin(w.origin);
+        }
+        // If the player explicitly picked Pilot + an aircraft in the main menu,
+        // honour that pick and launch them airborne in the chosen jet instead
+        // of stranding them on the ground at their last saved street corner.
+        if (selected === "pilot" && (picked || planePicked) && PRESETS.pilot) {
+          genericSafeSpawn();
+          pendingAir = { comp: PRESETS.pilot, t: 0 };
+          tryAirborne();
+          introActiveFlag = true;
+          introOptsCache = null;
+          applyLog.push({ branch: "pilot-relaunch", selected: selected, plane: CBZ.cityOriginPlane && CBZ.cityOriginPlane() });
+          return { introActive: true };
         }
         restorePos(w);                                      // resume them where they were
         applyLog.push({ branch: "resume", selected: selected, on: w.origin, picked: picked });

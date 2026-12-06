@@ -8362,7 +8362,7 @@
         // skip far cars even more often — same reasoning as the ped move() throttle
         // above, invisible traffic doesn't need per-frame simulation.
         const _q = CBZ.qualityLevel == null ? 4 : CBZ.qualityLevel;
-        const farStride = _q === 0 ? 6 : _q === 1 ? 4 : 3;
+        const farStride = _q === 0 ? 6 : _q === 1 ? 5 : 4;
         if ((_vframe + c._vsl) % farStride !== 0) {
           // NOTHING about this car changes on a skipped frame — the stride
           // above is the guarantee — so its ~20-node subtree's world matrices

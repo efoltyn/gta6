@@ -2577,15 +2577,10 @@
       }
       trunkIM.count = canopyIM.count = capIM.count = n;
       trunkIM.instanceMatrix.needsUpdate = canopyIM.instanceMatrix.needsUpdate = capIM.instanceMatrix.needsUpdate = true;
-      // r128 frustum-culls an InstancedMesh by its GEOMETRY's bounding sphere
-      // (a ~2u cone at the origin — nowhere near the instances), so these
-      // culled in and out at the wrong times. Hand the geometries a sphere
-      // that actually covers the snow region → correct culling, and the whole
-      // stand (plus its shadow-pass cost) drops when you look away.
-      const bs = new THREE.Sphere(
-        new THREE.Vector3((MINX + MAXX) / 2, 6, (MINZ + MAXZ) / 2),
-        Math.hypot(MAXX - MINX, MAXZ - MINZ) / 2 + 14);
-      trunkG.boundingSphere = bs.clone(); canopyG.boundingSphere = bs.clone(); capG.boundingSphere = bs.clone();
+      // Let core/farcull.js + core/instcull.js bound instances from the real
+      // prototype vertex sphere (overriding g.boundingSphere with a region-wide
+      // world sphere caused instcull.js to double-transform bounds to 6 km!).
+      trunkIM.frustumCulled = canopyIM.frustumCulled = capIM.frustumCulled = false;
       // scenery: never parked by the streamer, dealt into culled cells (core/sight.js)
       trunkIM.userData.sceneryScale = canopyIM.userData.sceneryScale = capIM.userData.sceneryScale = true;
       root.add(trunkIM); root.add(canopyIM); root.add(capIM);
@@ -2702,10 +2697,10 @@
           }
           tIM.count = cIM.count = kIM.count = k;
           tIM.instanceMatrix.needsUpdate = cIM.instanceMatrix.needsUpdate = kIM.instanceMatrix.needsUpdate = true;
-          const sph = new THREE.Sphere(
-            new THREE.Vector3((o.minX + o.maxX) / 2, o.treeline * 0.5, (o.minZ + o.maxZ) / 2),
-            Math.hypot(o.maxX - o.minX, o.maxZ - o.minZ) / 2 + o.treeline);
-          tG.boundingSphere = sph.clone(); cG.boundingSphere = sph.clone(); kG.boundingSphere = sph.clone();
+          // Keep true prototype vertex bounding spheres so core/farcull.js +
+          // core/instcull.js produce tight cells and cull Mount Mercy out of
+          // downtown's 140 m sun shadow box (3.8 km away!).
+          tIM.frustumCulled = cIM.frustumCulled = kIM.frustumCulled = false;
           tIM.name = o.name + "-trunks"; cIM.name = o.name + "-crowns"; kIM.name = o.name + "-caps";
           tIM.userData.forestBelt = cIM.userData.forestBelt = kIM.userData.forestBelt = o.name;
           root.add(tIM); root.add(cIM); root.add(kIM);

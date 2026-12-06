@@ -321,10 +321,12 @@
     const SL = CBZ.SLICES || {};
     const picked = game.cityOrigin || "exec";
     // Returning player with a saved lastPos for the SAME origin (not switching
-    // to a different story card): boot directly at their saved coordinates.
+    // to a different story card, and not explicitly picking a Pilot aircraft):
+    // boot directly at their saved coordinates.
     try {
       const w = game.cityWorld || (CBZ.cityWorldEnsure && CBZ.cityWorldEnsure());
-      const sameOrigin = !game.cityOriginPicked || !w || !w.origin || w.origin === picked;
+      const pilotChoseJet = picked === "pilot" && !!(game.cityOriginPicked || game.cityOriginPlanePicked);
+      const sameOrigin = !pilotChoseJet && (!game.cityOriginPicked || !w || !w.origin || w.origin === picked);
       if (w && sameOrigin && w.originPlayed && w.lastPos && Number.isFinite(w.lastPos.x) && Number.isFinite(w.lastPos.z)) {
         return { x: w.lastPos.x, z: w.lastPos.z };
       }
@@ -337,7 +339,7 @@
     }
     if (picked === "pilot") {
       const pl = String((CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || game.cityOriginPlane || "");
-      if (/F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
+      if (/B-?2|Spirit|F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
         return { x: SL["fort-brandt"].x, z: SL["fort-brandt"].z };
       }
       return { x: 0, z: -120 };

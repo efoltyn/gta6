@@ -2377,9 +2377,20 @@
     // finishSpawn. (undefined == not draining, so this only gates the live window
     // — worst on the slow Mac where the drain outlasts a VIP slot's 2s cooldown.)
     CBZ.citySpawnDraining = true;
+    // Slice finishSpawn() seeders one step per frame so gang/security/social/VIP
+    // weaving never drops a single ~200 ms hitch onto the post-spawn frame.
+    const finishSteps = [
+      function () { spawnVagrants(A, nVagrant); },
+      function () { if (CBZ.spawnCityGangs) CBZ.spawnCityGangs(); },
+      function () { if (CBZ.spawnCitySecurity) CBZ.spawnCitySecurity(); },
+      function () { if (CBZ.citySocialInit) CBZ.citySocialInit(); },
+      function () { if (CBZ.spawnCityVips) CBZ.spawnCityVips(); },
+      function () { if (CBZ.cityRampageReset) CBZ.cityRampageReset(); },
+    ];
     _spawnJob = {
       built: essential, total: nCiv,
       makeOne: spawnOneCivilian, finish: finishSpawn,
+      finishSteps: finishSteps, finishIdx: 0,
     };
   };
 
@@ -2437,9 +2448,22 @@
       if (performance.now() - t0 >= _SPAWN_BUDGET_MS) break;
     }
     if (job.built >= job.total) {
-      // seeders (gangs/social/vips) weave the now-COMPLETE list, then we're done.
-      // Guard against a re-spawn swapping the job mid-loop: only finish if still ours.
-      if (_spawnJob === job) { _spawnJob = null; job.finish(); }
+      // seeders (gangs/social/vips) weave the now-COMPLETE list one step per
+      // frame so no single post-spawn frame blocks for ~200 ms.
+      if (_spawnJob === job) {
+        if (job.finishSteps && job.finishIdx < job.finishSteps.length) {
+          if (job.finishIdx === 0) CBZ.citySpawnDraining = false;
+          while (job.finishIdx < job.finishSteps.length) {
+            const fn = job.finishSteps[job.finishIdx++];
+            try { fn(); } catch (e) { console.error("[peds finishSpawn step]", e); }
+            if (performance.now() - t0 >= _SPAWN_BUDGET_MS) break;
+          }
+          if (job.finishIdx >= job.finishSteps.length && _spawnJob === job) _spawnJob = null;
+        } else {
+          _spawnJob = null;
+          job.finish();
+        }
+      }
     }
   });
 
@@ -8162,11 +8186,13 @@
   let _leanTill = new Int32Array(256);
   let _leanClock = 0;
   const leanStats = CBZ.pedLeanStats = { on: false, skipped: 0, entered: 0 };
-  // the near list (built at the end of the person loop, phone pool only)
+  // the near list (built at the end of the person loop on all devices so
+  // pedinstance, humancontact, reactions, bodymove & camera skip scanning
+  // hundreds of off-screen peds 150-800 m away)
   const _nearList = [];
   let _nearFrame = -1;
   CBZ.cityPedsNear = function () {
-    return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 && CBZ.phonePool && CBZ.phonePool() ? _nearList : null;
+    return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 ? _nearList : null;
   };
   CBZ.onUpdate(34, function (dtFrame) {
     let dt = dtFrame;
@@ -8196,8 +8222,10 @@
     // band, and a busy body nobody can see runs at the far rate (below)
     const pool = !!(CBZ.phonePool && CBZ.phonePool());
     const P0 = CBZ.player, farHotD2 = pool ? recWakeM() * recWakeM() : 0;
-    // the lean far record (above the updater): sized to the roster, read live
-    const leanOn = MOBILE_STAGGER && !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
+    // the lean far record (above the updater): sized to the roster, read live.
+    // Enabled on desktop too for quiet, invisible peds past VIS_D2 so hundreds
+    // of off-screen bodies across the map skip 30+ field reads on off-phase ticks.
+    const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
     _leanClock += dtFrame;
     if (leanOn) {
@@ -8446,11 +8474,9 @@
       // think/walk/animate work. Skipped frames bank their dt; the think frame
       // pays it back so distance never changes anybody's effective speed.
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > VIS_D2 && (quiet || farHot)) {
-        // a phone thins the far crowd harder: past 160 m (well beyond its
-        // 45 m ped draw) a body thinks and walks one frame in eight. Measured
-        // on the phone profile at the Gang City spawn: ~220 of ~400 peds
-        // stand past 150 m, and they were a third of the ped tick.
-        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (MOBILE_STAGGER && d2 > FAR_STAGGER_D2) ? 8 : 3;
+        // Past 160 m (well beyond the 95 m ped draw band) an invisible quiet
+        // body thinks and walks 1 frame in 8 (banked dt preserves exact speed).
+        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (d2 > FAR_STAGGER_D2 ? 8 : 3);
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
@@ -8500,7 +8526,7 @@
       // anything (no rage, wanted, report, approach, alarm, heat, flight)
       // thinks and moves at the far rate instead; the banked dt keeps his
       // pace, and the moment anything happens to him he is back at full rate.
-      const farQuiet = MOBILE_STAGGER && important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > VIS_D2 && p.group.visible === false &&
+      const farQuiet = important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > VIS_D2 && p.group.visible === false &&
         !(p.rage || (p.npcWanted | 0) >= 1 || p.reportState || p.approach || p.alarmed > 0 || p.npcHeat > 0 || p.state === "flee" || p.state === "fight");
       // render LOD: peds far from the camera stop drawing entirely (the single
       // biggest GPU saving with ~90 rigs). Simulation proximity is deliberately
@@ -8717,14 +8743,15 @@
     // the camera's actor sweep, street events) walk this instead of the
     // whole roster: CBZ.cityPedsNear() is null off the pool, so they walk
     // CBZ.cityPeds exactly as before.
-    if (pool && P0 && P0.pos) {
+    if (P0 && P0.pos) {
       const NL = _nearList; NL.length = 0;
       const ppx = P0.pos.x, ppz = P0.pos.z;
+      const nearR2 = pool ? farHotD2 : Math.max(VIS_D2, 130 * 130);
       for (let i = 0; i < peds.length; i++) {
         const p = peds[i], q = p.pos;
         if (!q) continue;
         const a = q.x - camx, b = q.z - camz, c = q.x - ppx, e = q.z - ppz;
-        if (a * a + b * b < farHotD2 || c * c + e * e < farHotD2 || (p.group && p.group.visible !== false)) NL.push(p);
+        if (a * a + b * b < nearR2 || c * c + e * e < nearR2 || (p.group && p.group.visible !== false)) NL.push(p);
       }
       _nearFrame = CBZ._matrixOwnStamp || 0;
     } else _nearFrame = -1;

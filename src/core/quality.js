@@ -351,7 +351,9 @@
     pr = Math.min(pr, Math.sqrt(maxPx / cssPx));
     pr = Math.max(0.45, Math.round(pr * 100) / 100);
     CBZ.dynResScale = dynRes;
-    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+    // Only reallocate the WebGL drawing buffer (setPixelRatio calls setSize
+    // internally in Three r187) when the ratio genuinely moves enough to matter.
+    if (Math.abs(renderer.getPixelRatio() - pr) >= 0.04) renderer.setPixelRatio(pr);
   }
   CBZ.refreshRenderScale = setRenderScale;
 
@@ -593,15 +595,15 @@
     if (!capped30 && fps < (MOBILE ? 45 : 52) && dynRes > DYN_MIN + 1e-3) {
       dynRes = Math.max(DYN_MIN, Math.round((dynRes - 0.1) * 100) / 100);
       setRenderScale();
-      qualitySettlingUntil = now + 400;
-      _good = 0; _vCool = Math.max(_vCool, 2);
+      qualitySettlingUntil = now + 1500;
+      _good = 0; _vCool = Math.max(_vCool, 3);
       return;
     }
     if (fps >= (MOBILE ? 54 : V_FPS_UP) && !spiky && _vCool === 0 && dynRes < 1) {
       if (++_good >= 4) {
         dynRes = Math.min(1, Math.round((dynRes + 0.1) * 100) / 100);
         setRenderScale();
-        qualitySettlingUntil = now + 400;
+        qualitySettlingUntil = now + 1500;
         _good = 0;
       }
       return;

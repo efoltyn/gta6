@@ -119,7 +119,7 @@
       // hang floating in the doorway the moment the leaf moved)
       const rib = new THREE.Mesh(bg(along === "x" ? lw * 0.78 : t + 0.08, 0.22, along === "x" ? t + 0.08 : lw * 0.78), cm(M.steelD));
       rib.position.set(0, height * 0.14, 0);
-      rib.castShadow = true; rib.userData.blastDoor = true;
+      rib.castShadow = false; rib.userData.blastDoor = true;
       m.add(rib);
       // the rest of the leaf's steel: a top rib, three vertical stiffeners on
       // the outer face, and a black/yellow band down the meeting edge — all
@@ -130,7 +130,7 @@
         c.position.set(ax ? x : 0, y, ax ? 0 : x);
         if (z) { if (ax) c.position.z = z; else c.position.x = z; }
         if (rz) { if (ax) c.rotation.z = rz; else c.rotation.x = rz; }
-        c.castShadow = true; c.userData.blastDoor = true;
+        c.castShadow = false; c.userData.blastDoor = true;
         m.add(c);
         return c;
       };
@@ -1169,7 +1169,7 @@
     const g = new THREE.Group();
     g.name = "bunker-" + site.id;
     root.add(g);
-    const deferFix = !!CBZ.isMobileDevice;
+    const deferFix = true;
     const k = deferFix ? makeRecordingKit() : makeKit(); // the interior's merged fixtures
 
     // ---- THE BERM. On sloped biome ground a FOUNDATION sinks from the slab
@@ -1817,21 +1817,25 @@
     if (CBZ.CONFIG.STRAT_BUNKERS === false) return;
     const g = CBZ.game;
     if (!g || g.mode !== "city") return;
-    // Mobile: lazily build bunker-fixtures when player comes within 45 m of hatch, evict > 85 m
-    if (CBZ.isMobileDevice && bunkers.length) {
+    // Lazily build underground bunker-fixtures only when player comes near the
+    // hatch and evict when far — avoids drawing 80+ buried meshes & shadow casters
+    // across the city while above ground.
+    if (bunkers.length) {
       _bunkFixT += dt || 0.016;
       if (_bunkFixT >= 0.35) {
         _bunkFixT = 0;
         const P0 = CBZ.player && CBZ.player.pos;
         if (P0) {
+          const nearR = CBZ.isMobileDevice ? 45 : 65;
+          const farR = CBZ.isMobileDevice ? 85 : 110;
           for (let i = 0; i < bunkers.length; i++) {
             const b = bunkers[i];
             if (!b || !b._fixOps || !b.root || !b.root.parent) continue;
             const bx = b._hatchX != null ? b._hatchX : (b.interior ? b.interior.cx : 0);
             const bz = b._hatchZ != null ? b._hatchZ : (b.interior ? b.interior.cz : 0);
             const d2 = (P0.x - bx) * (P0.x - bx) + (P0.z - bz) * (P0.z - bz);
-            if (!b._fixGroup && d2 < 45 * 45) materializeBunkerFixtures(b);
-            else if (b._fixGroup && d2 > 85 * 85) evictBunkerFixtures(b);
+            if (!b._fixGroup && d2 < nearR * nearR) materializeBunkerFixtures(b);
+            else if (b._fixGroup && d2 > farR * farR) evictBunkerFixtures(b);
           }
         }
       }
