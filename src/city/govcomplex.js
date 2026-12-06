@@ -6971,6 +6971,22 @@
     // every enterable shell each complex raised ({site, b, name}): the walk
     // check (tools/estate-check.mjs) and any audit read the real buildings
     CBZ.govShells = function () { return _shells.slice(); };
+    /* NO GRASS INSIDE A BUILDING. The backcountry's ground cover
+       (world/grassfield.js) knows the complexes' pads only as meadow, so real
+       blades grew up through the floors of the Capitol's chambers. Every
+       shell this file stands answers for its own footprint: none. (The
+       lawns, the parterres and the mall keep theirs.) */
+    if (CBZ.groundCover && CBZ.groundCover.register) {
+      CBZ.groundCover.register("govshells", function (x, z, out) {
+        for (let i = 0; i < _shells.length; i++) {
+          const sb = _shells[i].b;
+          if (!sb) continue;
+          const hw = sb.w / 2 + 0.5, hd = sb.d / 2 + 0.5;
+          if (x > sb.ox - hw && x < sb.ox + hw && z > sb.oz - hd && z < sb.oz + hd) { out.g = 0; return true; }
+        }
+        return false;
+      }, 6);
+    }
     if (CBZ.flags) CBZ.flags.flush();     // the complexes' flags, one pool per design and cell
   }, 42);
 
