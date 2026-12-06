@@ -4781,14 +4781,18 @@
       principal: { key: "mayor", tier: 3, org: "state", lawful: true, role: "Mayor", job: "official", wealth: 0.7 },
       // the public lobby (and the strongroom off it), the council floor, the
       // mayor's floor at the top — the floor you are not allowed on
-      interiors: { main: ["lobby", "councilchamber", "mayorsoffice"], aux: ["deskfarm"] },
+      // (the ground floor was the generic "lobby": a desk in an empty 43 x 31 m
+      // hall with the strongroom's bars facing the entrance)
+      interiors: { main: ["cityhallground", "councilchamber", "mayorsoffice"], aux: ["deskfarm"] },
       /* §5d — THE ONE LOCKED ROOM. Five words and no coordinates: the bay, the
          walls, the door and the key press are all derived from the shell's own
-         floorplate and its stair core. `floor: 0` is deliberate and is the
-         whole design — the strongroom opens off the PUBLIC lobby, so the first
-         time you walk into City Hall you can see through the bars at the thing
-         you cannot have. `keyFloor: "top"` is the floor you are not allowed on.
-         A second complex that wants one adds this line and no geometry. */
+         floorplate and its stair core. `floor: 0`: it is on the ground floor,
+         and since 2026-12-05 its door is inside the treasurer's office
+         (interior_programs.js progCityHallGround plans the floor round it):
+         it used to face the entrance across an empty hall, the city's money
+         behind bars in plain sight of the street door. `keyFloor: "top"` is
+         the floor you are not allowed on. A second complex that wants one
+         adds this line and no geometry. */
       strongroom: {
         name: "City Hall Strongroom", floor: 0, keyFloor: "top",
         key: "the strongroom key", org: "state",
@@ -6098,6 +6102,8 @@
     }
     const rect = { x0: room.x0, x1: room.x1, z0: room.z0, z1: room.z1, y: room.y };
     const ctx = { b: bld, opts: { door: arriveOn(bld, k), inset: insetOn(bld, room) } };
+    // where the strongroom's doorway is (building-local), for a program that plans the floor round it
+    if (vault && vault.floor === k) ctx.opts.vault = { x: vault.x0, z: vault.z1 - 3.4, w: 2.0 };
     if (name.slice(0, 5) === "room:") {
       const prog = name.slice(5);
       if (CFG.INTERIOR_ROOMPLAN === false || !CBZ.roomFurnish) {
@@ -6965,6 +6971,22 @@
     // every enterable shell each complex raised ({site, b, name}): the walk
     // check (tools/estate-check.mjs) and any audit read the real buildings
     CBZ.govShells = function () { return _shells.slice(); };
+    /* NO GRASS INSIDE A BUILDING. The backcountry's ground cover
+       (world/grassfield.js) knows the complexes' pads only as meadow, so real
+       blades grew up through the floors of the Capitol's chambers. Every
+       shell this file stands answers for its own footprint: none. (The
+       lawns, the parterres and the mall keep theirs.) */
+    if (CBZ.groundCover && CBZ.groundCover.register) {
+      CBZ.groundCover.register("govshells", function (x, z, out) {
+        for (let i = 0; i < _shells.length; i++) {
+          const sb = _shells[i].b;
+          if (!sb) continue;
+          const hw = sb.w / 2 + 0.5, hd = sb.d / 2 + 0.5;
+          if (x > sb.ox - hw && x < sb.ox + hw && z > sb.oz - hd && z < sb.oz + hd) { out.g = 0; return true; }
+        }
+        return false;
+      }, 6);
+    }
     if (CBZ.flags) CBZ.flags.flush();     // the complexes' flags, one pool per design and cell
   }, 42);
 
