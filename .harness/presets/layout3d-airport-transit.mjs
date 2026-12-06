@@ -78,7 +78,7 @@ export default layout3dPreset({
     {
       id: "reclaim-belt", kind: "fake3d", label: "Halloran: a baggage reclaim belt",
       focus: "BEFORE: a grey slab with a smaller slab on top, fed by a black plank from the window. AFTER: a carousel of overlapping plates with a steel skirt and a rubber bumper rail, a feed belt that comes through a curtained hatch in the wall and slides bags onto it, suitcases going round, the belt's number on a post.",
-      view: HLR + `const r = pl.reclaim; return { pos: W(r.x - 9.5, r.z + 6.4, 1.7), look: W(r.x + 0.5, r.z - 0.6, 0.75), fov: 64, stand: W(r.x - 9.5, r.z + 6.4, 0.2) };`,
+      view: HLR + `const r = pl.reclaim; return { pos: W(r.x - 8.8, r.z + 4.9, 1.7), look: W(r.x + 0.8, r.z - 0.5, 0.75), fov: 64, stand: W(r.x - 8.8, r.z + 4.9, 0.2) };`,
     },
     {
       id: "arrivals-hall", kind: "layout", label: "Halloran: the arrivals side of the main hall",

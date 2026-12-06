@@ -2305,13 +2305,16 @@
       steel.push(member(xa - 0.6, NL * FH + 1.0, zs - 0.02, xa + 0.6, NL * FH + 1.0, zs - 0.02, 0.045));
       cols.push([xa, zs - 0.02, 1.2, 0.12, 0, NL * FH - 0.1, NL * FH + 1.05]);
       // the pay machine in the ground lobby: a cabinet with a screen, a card slot and a coin tray
-      const px = inner + sg * 0.5, pz = zc + 3.2;
-      dark.push(put(new THREE.BoxGeometry(0.16, 0.06, 0.56), px, 0.03, pz));
+      // (it faces the deck, the way people walk up to it)
+      const px = inner + sg * 0.5, pz = zc + 3.2, fd = -sg;
+      dark.push(put(new THREE.BoxGeometry(0.56, 0.06, 0.76), px, 0.03, pz));
       yellow.push(put(new THREE.BoxGeometry(0.5, 1.6, 0.7), px, 0.86, pz));
-      dark.push(put(new THREE.BoxGeometry(0.02, 0.5, 0.5), px + sg * 0.255, 1.25, pz));
-      lit.push(put(new THREE.BoxGeometry(0.012, 0.22, 0.3), px + sg * 0.262, 1.35, pz));
-      steel.push(put(new THREE.BoxGeometry(0.03, 0.03, 0.14), px + sg * 0.265, 1.1, pz));
-      steel.push(put(new THREE.BoxGeometry(0.1, 0.03, 0.26), px + sg * 0.29, 0.75, pz));
+      dark.push(put(new THREE.BoxGeometry(0.02, 0.62, 0.56), px + fd * 0.255, 1.25, pz));
+      lit.push(put(new THREE.BoxGeometry(0.012, 0.22, 0.3), px + fd * 0.262, 1.38, pz));
+      for (let k = 0; k < 3; k++) for (let j = 0; j < 4; j++) steel.push(put(new THREE.BoxGeometry(0.012, 0.03, 0.04), px + fd * 0.266, 1.2 - k * 0.05, pz - 0.09 + j * 0.06));
+      steel.push(put(new THREE.BoxGeometry(0.03, 0.02, 0.12), px + fd * 0.265, 1.02, pz + 0.16));
+      steel.push(put(new THREE.BoxGeometry(0.12, 0.03, 0.3), px + fd * 0.3, 0.7, pz));
+      dark.push(put(new THREE.BoxGeometry(0.6, 0.05, 0.8), px, 1.69, pz));
       cols.push([px, pz, 0.5, 0.7, 0, 0, 1.7]);
     }
     /* HARNESS TRAP: no road record leads to this building (the game's cars use

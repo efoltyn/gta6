@@ -769,8 +769,11 @@
       pen.box("lit", BW - 0.6, 0.03, 0.14, 0, BH + 0.12, 0.3);
       pen.pop();
       const M = {
-        frame: CBZ.cmat(0x2b3037), lam: m.kiosk, stone: CBZ.cmat(0x24272b), steel: K.steelMat(0x8c9298), glass: K.glassMat(0.36),
-        door: CBZ.cmat(0x4f6274), wood: K.woodMat(0xa68461), pale: CBZ.cmat(0x8e9498), rubber: CBZ.cmat(0x17191c), rate: m.screen,
+        // (dark panels with steel trim: the green block it replaced read as a toy)
+        frame: CBZ.cmat(0x2b3037), lam: CBZ.cmat(0x1d2a26), stone: CBZ.cmat(0x24272b), steel: K.steelMat(0x8c9298), glass: K.glassMat(0.36),
+        door: CBZ.cmat(0x4f6274), wood: K.woodMat(0xa68461), pale: CBZ.cmat(0x8e9498), rubber: CBZ.cmat(0x17191c),
+        // the rate boards carry rows of figures (the terminal's own board texture), not a blank glow
+        rate: K.fidsTex ? new THREE.MeshLambertMaterial({ map: K.fidsTex(), emissive: 0xffffff, emissiveMap: K.fidsTex(), emissiveIntensity: 0.9 }) : m.screen,
         screen: m.screen, lit: CBZ.cmat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.5 }),
       };
       for (const k of Object.keys(B)) K.addMerged(group, B[k], M[k] || M.frame, { cast: k !== "glass", receive: k !== "glass" });

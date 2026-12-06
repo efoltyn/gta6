@@ -1257,7 +1257,7 @@
     }
     for (const p of arr.portals) {
       const m = (p[0] + p[1]) / 2;
-      for (const dx of [-5.1, -1.7, 1.7, 5.1]) units.push([m + dx, zb + 13.2, GY]);
+      for (const dx of [-5.1, -1.7, 1.7, 5.1]) units.push([m + dx, pl.treeZ - 3.2, GY]);      // (clear of the roof's columns)
     }
     for (const dx of [-3.4, 0, 3.4]) units.push([hall.kioskX + dx, zb + 9.6, GY]);
     if (units.length) {
@@ -1281,7 +1281,7 @@
       wall: P.plasterMat(0x848078), tile: P.plasterMat(0x8f979a), white: cmat(0xc4c7c8), floor: cmat(0x5b6066),
       conc: P.concreteMat(), clad: P.cladMat(0x7d858c), glass: P.glassMat(0.36),
       yellow: cmat(0xc79a1c), red: cmat(0xa02c22),
-      bagA: cmat(0x25282e), bagB: cmat(0x1f3a57), bagC: cmat(0x5f2626), bagD: cmat(0x3f4d33),
+      bagA: cmat(0x16181c), bagB: cmat(0x13253b), bagC: cmat(0x3d1616), bagD: cmat(0x262e1f),
       lit: P.lamp(0xfff4dc, 0.35, 1.25, root), screen: P.lamp(0x8fc4e8, 0.55, 1.0, root),
     };
     for (const k of Object.keys(B)) {
