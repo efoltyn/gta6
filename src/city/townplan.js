@@ -267,6 +267,13 @@
           for (let k = 1; k + 2 < edges.length; k++) if (h01(edges[k] + v2, edges[k + 1] - v2, salt + 5) < 0.6) sp2.push([edges[k], edges[k + 1]]);
           if (sp2.length && room(v2) && !backs.some(function (b) { return b.s === s && Math.abs(b.v - v2) < 18; })) backs.push({ v: v2, s: s, spans: sp2, kind: "back" });
         }
+      } else if (D >= 34 && mine.length >= 2) {
+        // a shallow side: between the two side streets nearest the middle, a
+        // street along the town's edge closes one loop, and the houses of the
+        // edge of town face it from the fields (one loop, never a ring)
+        let bk = -1, bd = 1e9;
+        for (let k = 1; k + 2 < edges.length; k++) { const mid = Math.abs((edges[k] + edges[k + 1]) / 2 - uMid); if (mid < bd) { bd = mid; bk = k; } }
+        if (bk > 0 && h01(edges[bk], edges[bk + 1] + s, salt + 6) < 0.7) edgeRuns[s].push([edges[bk], edges[bk + 1]]);
       }
     }
     // a road that comes in at an end, far off Main Street's line: its own
@@ -680,11 +687,12 @@
     }
     // ---- the last houses: one each side of a lane, most lanes
     for (const L of laneOf) {
-      for (const sg of [-1, 1]) {
-        if (h01(L.e.x + sg, L.e.z, salt + 9) > 0.78) continue;
-        const front = 19 + 6 * h01(L.e.x, L.e.z + sg, salt + 19), dep = 22 + Math.round(6 * h01(L.e.x - sg, L.e.z, salt + 12));
-        if (L.len < 18) continue;
-        const r = besideLane(L, sg, Math.min(front, L.len - 2), dep, 1.0);
+      for (const sg of [-1, 1]) for (let q = 0; q < 2; q++) {
+        if (h01(L.e.x + sg + q * 3, L.e.z, salt + 9) > (q ? 0.6 : 0.85)) continue;
+        const front = 17 + 5 * h01(L.e.x + q, L.e.z + sg, salt + 19), dep = 22 + Math.round(6 * h01(L.e.x - sg, L.e.z + q, salt + 12));
+        const from = 1.0 + q * (front + 0.8);
+        if (L.len - from < 16) continue;
+        const r = besideLane(L, sg, Math.min(front, L.len - from - 1), dep, from);
         if (!clear(r, 0.5)) continue;
         taken.push(r);
         const lt = lotOn(L, r, sg);

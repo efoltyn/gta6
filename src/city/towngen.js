@@ -1668,6 +1668,16 @@
       const groundLots = [];
       // (a desert town's yards are bare ground, not lawn: city/cityground.js "arid")
       const ARID = flavor === "desert";
+      /* A PLANNED TOWN'S BLOCKS ARE NOT ALL LOTS: past the rows are gardens,
+         and a block open to the fields runs out to the town's edge. The
+         ground nobody's lot covers is rough grass (bare earth in the desert),
+         laid first so every lot is painted over it; unpainted it was the
+         splat's bare concrete. */
+      if (SP) for (const Bk of SP.blocks) {
+        const sd = Bk.sides;
+        const x0 = Bk.minX + (sd.xm ? FOOTWAY : 0), x1 = Bk.maxX - (sd.xp ? FOOTWAY : 0), z0 = Bk.minZ + (sd.zm ? FOOTWAY : 0), z1 = Bk.maxZ - (sd.zp ? FOOTWAY : 0);
+        if (x1 - x0 > 1 && z1 - z0 > 1) groundLots.push({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, groundKind: ARID ? "arid" : "vacant", groundWealth: 0.45, building: null });
+      }
       for (const lt of lots) {
         if (lt.fringe || (squareCell && squareCell.lot === lt)) continue;   // the land past the last kerb is the country's; the green is added below
         const rec = lt._rec || null;
