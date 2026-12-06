@@ -1159,7 +1159,10 @@
       if (!p || p.dead || (p.ko || 0) > 0 || !p.pos) continue;
       const home = worldOf(posts[i][1], posts[i][2]);
       const dHome = Math.hypot(p.pos.x - home.x, p.pos.z - home.z);
-      if (calm(p) && !p._keepFree && dHome < 1.2) { h._quietT = 0; continue; }
+      // (at his post and himself; not a man still walking back to it, who
+      // counts as calm and is within 1.2 m before he arrives: he is finished
+      // off below, posted and facing the room)
+      if (calm(p) && !p._keepFree && !h._walking && dHome < 1.2) { h._quietT = 0; continue; }
       const close = P && P.pos && Math.hypot(P.pos.x - home.x, P.pos.z - home.z) < 18;
       if ((armed && close) || p.rage || p.restraint || p.surrender || (p.surrenderT || 0) > 0) {
         h._quietT = 0;

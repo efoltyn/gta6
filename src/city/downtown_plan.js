@@ -162,7 +162,7 @@
     [1, 2, "cityannex",   "E", MT, { st: 3 }],                        // Court Street, between the federal building and the courthouse, across from the park
     [6, 2, "library",     "W", MT, { st: 2 }],                        // Exchange Street, in front of the shops' car park
     [7, 4, "firestation", "N", HS, { st: 2, drive: true, driveHalf: 6.2 }],   // the bridge head: the engines straight out onto Main Street
-    [1, 7, "barber",      "E", SS, { st: 2, at: [-100, 104], size: 20 }],   // Court Street, the projects' side
+    [1, 7, "barber",      "E", SS, { st: 2, at: [-102, 104], size: 24 }],   // Court Street, the projects' side (24 m: its shelves need the depth)
     [2, 7, "pharmacy",    "W", CH, { st: 2, at: [-62, 104], size: 24 }],    // Court Street, behind the hospital
     [4, 7, "electronics", "W", IW, { st: 2, at: [27, 104] }],               // Central Avenue, south of Market Street
     [6, 7, "hardware",    "W", DY, { st: 2, at: [105, 104] }],              // Exchange Street, by the docks
@@ -191,7 +191,7 @@
     [44, 74, -152, -122, "asphalt", "carpark", { name: "Casino car park", gate: [59, -120, "z+"], rows: "x", cars: 7 }],
     // (the bridge head's little square is the fire station's parcel now)
     // the projects' yard, behind the barber's
-    [-152, -112, 87, 121, "worn", "court", { name: "Southside yard" }],
+    [-152, -116, 87, 121, "worn", "court", { name: "Southside yard" }],
     [-148, -120, 96.5, 111.5, "asphalt", "ballcourt", { name: "Southside ball court" }],
     // the hospital's yard: ambulances in off the avenue (the chemist's stands where the staff gate was)
     [-48, -12, 87, 121, "asphalt", "carpark", { name: "Hospital yard", gate: [-10, 104, "x+"], rows: "x", cars: 6, ambulance: true }],

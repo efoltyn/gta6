@@ -6448,6 +6448,11 @@
     return (b && Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
   }
   CBZ.cityGroundTop = groundTop;
+  // storey k's floor, building-local: the shell's own floor tops (a fire
+  // station's storeys are 4.6 m), else the standard storey
+  function upperY(b, k) {
+    return (b && Array.isArray(b.floorTops) && b.floorTops[k] != null) ? b.floorTops[k] : k * (b && b.FH > 2.4 ? b.FH : FH);
+  }
   function bounded(b, site, fn) {
     return CBZ.interiorBounded ? CBZ.interiorBounded(b, fn, site) : fn();
   }
@@ -9339,9 +9344,10 @@
             }
             if (deferShopInt) eagerUpperK.push(k);
             // (a bank's first floor is rooms off an open office: city/bank.js)
+            // (each storey at the shell's own floor top: the fire station's are 4.6 m)
             else if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
-              && !coherentFloor(b, k * FH, shop.kind, "above"))
-              furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+              && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
+              furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
           }
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, function () {
@@ -9349,8 +9355,8 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
-                  && !coherentFloor(b, k * FH, shop.kind, "above"))
-                  furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+                  && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
+                  furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }
             }, { r: 45 });
           }
