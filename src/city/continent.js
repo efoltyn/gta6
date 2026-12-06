@@ -1288,7 +1288,6 @@
       const a = F[k] + (F[k + 1] - F[k]) * tx, c = F[k + lfNX] + (F[k + lfNX + 1] - F[k + lfNX]) * tx;
       return a + (c - a) * tz;
     }
-    const isMercyTerrain = function (b) { return /mount-mercy/i.test(b.name || ""); };
     const TOWN_SURF = /mini-city|country-settlement|town-street|mainland-city/i;
     (function seedLandform() {
       // ---- roads: every record, every deck, every highway corridor
@@ -1322,11 +1321,17 @@
         if (c && [c.x0, c.z0, c.x1, c.z1].every(Number.isFinite)) lfSeg(fRoad, c.x0, c.z0, c.x1, c.z1, (+c.half || 15) + 8);
       }
       // ---- places: every authored floor, graded pad, declared footprint, region, lot, deck
+      // MOUNT MERCY'S RECT. Its massif is a sparse mesh standing on this
+      // plate, and the plate is its valley: it lies flat across the rect to
+      // meet the massif's zero-height foot, and the land only rises off it
+      // the way it rises off a road (a road-width ramp). Read from the
+      // published bounds, not from the mesh: on a phone the mesh streams in
+      // long after the plate is laid.
+      const MB = CBZ.mtnMercyBounds;
+      if (MB) lfRect(fRoad, MB.minX, MB.maxX, MB.minZ, MB.maxZ);
       for (let i = 0; i < authoredSurfaceBounds.length; i++) {
         const b = authoredSurfaceBounds[i];
-        // Mount Mercy's own heightfield is ground, not a pad: it only needs
-        // the land to meet its (zero-height) rim, i.e. a road-width ramp.
-        lfRect(isMercyTerrain(b) ? fRoad : fPlace, b.minX, b.maxX, b.minZ, b.maxZ);
+        lfRect(fPlace, b.minX, b.maxX, b.minZ, b.maxZ);
         if (TOWN_SURF.test(b.name || "")) lfRect(fTown, b.minX, b.maxX, b.minZ, b.maxZ);
       }
       for (let i = 0; i < gradedRegs.length; i++) {
@@ -1663,6 +1668,7 @@
       base.lerp(c2, blendSmooth(Math.min(1, sum)) * 0.94);
     }
     function blendSmooth(v) { return v * v * (3 - 2 * v); }
+    const DESERT_TINT = typeof CBZ.desertPlateTint === "function" ? CBZ.desertPlateTint : null;
     const cx0 = (minX + maxX) / 2, cz0 = (minZ + maxZ) / 2;
     const GROUND_Y = -0.06;                                   // interior land level
     const SEA_Y = CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48;
@@ -1757,6 +1763,9 @@
         if (wood > 0) c.lerp(cWood, wood * 0.75);
       }
       applyBiomeLandCover(c, wx, wz);
+      // the desert's far dune sea and buttes (city/biome_desert.js): where
+      // its erg is not built the plate is the desert you see
+      if (DESERT_TINT) DESERT_TINT(c, wx, wz);
       const reliefY = countryHeightAt(wx, wz);
       rGrid[i] = reliefY;
       let y = GROUND_Y + reliefY;

@@ -235,6 +235,16 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
     "\t\t\t\t} else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\n\t\t\t\t\tif ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) {",
     "\t\t\t\t} else if ( object.isMesh || object.isLine || object.isPoints ) {\n\n\t\t\t\t\tconst frustum = camera.isArrayCamera ? _frustumArray : _frustum;\n\t\t\t\t\tconst _cbzG = object.geometry;\n\n\t\t\t\t\tif ( ( ! object.frustumCulled || object.intersectsFrustum( frustum ) ) && ! ( _cbzG && ( _cbzG._cbzNoDraw || ( _cbzG._cbzFar && globalThis.__cbzFar && globalThis.__cbzFar( object, camera ) ) ) ) ) {",
     1, "projectObject: _cbzNoDraw / _cbzFar"],
+  // ...and in the SHADOW pass, which walks the scene itself and never goes
+  // through projectObject. A packed geometry (its arrays put away by the
+  // streamer) that casts a shadow reached WebGLAttributes there and three
+  // read `array.byteLength` off null: the "null byteLength" render crash
+  // (the Coyle Valley farm's shared scarecrow, a car part shared with the
+  // instance pool). It is skipped there exactly as the colour pass skips it.
+  ["build/three.module.js",
+    "\t\t\tif ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) ) {",
+    "\t\t\tif ( ( object.castShadow || ( object.receiveShadow && type === VSMShadowMap ) ) && ( ! object.frustumCulled || object.intersectsFrustum( _frustum ) ) && ! ( object.geometry && object.geometry._cbzNoDraw ) ) {",
+    1, "shadow pass: _cbzNoDraw"],
 
   // ---- DRACOLoader's default decoder URLs, made at module load ------------
   // `new URL(.., import.meta.url)` at top level throws in the node vm checks

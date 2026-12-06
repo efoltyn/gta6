@@ -712,6 +712,10 @@
     }
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
     for (const it of job.objs || []) {
+      // a builder's cached geometry may have been packed away with a job
+      // parked earlier (packing only sees what the scene draws at the time):
+      // what this job draws comes back first, as unpark() does for its own
+      try { expandTree(it.o); } catch (e) {}
       try { CBZ.freeStaticArrays(it.o); } catch (e) {}
       try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
