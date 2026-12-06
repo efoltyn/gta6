@@ -146,7 +146,9 @@
     const cabFront = liftBack ? D - lift.front : D;
     if (endOn && E0 < 7) return null;
     // the ground floor's lobby takes the front of the hall
-    const G0 = ground ? Math.min(LOBBY_D, (endOn ? E0 : D) - 2 * BAY_MIN) : 0;
+    // (a shallow block gives its whole front to the lobby and its two rooms:
+    // what is left behind them is a flat if it is wide enough, else hall)
+    const G0 = ground ? Math.min(LOBBY_D, endOn ? E0 : D) : 0;
     halls.push({ d0: G0, d1: endOn ? E0 : D, l0: s0 - SPINE, l1: s0 + SPINE, kind: "hall" });
     let landing = null;
     if (endOn) {
