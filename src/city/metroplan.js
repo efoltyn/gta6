@@ -1189,6 +1189,100 @@
         fillBlock(blk, c);
       }
     }
+    /* THE OLD TOWN'S COLLAR (metro sweep, 2026-12). A ring city grows round
+       a walk-in town (Goldspire, Cape Harbor, Neon Reef), and the superblock
+       the town stands in was left as lawn: the arterials boxed the town in
+       60-70 m out, and the local grid could only cut slivers between them
+       and the town's land (Goldspire sat in a grass moat). Real towns are
+       built right up to: the frontage round an old core faces the avenues
+       that ring it. So the core's own superblock gets a COLLAR: on each side
+       where there is room, a run of buildings fronting the arterial (offices
+       in a midtown cell, walk-ups with shops below elsewhere), a passage
+       through to the old town every third gap, and a tree-lined walk along
+       the town's edge behind them. */
+    function collarCore(c) {
+      const K = coreHit(c.x0, c.z0, c.x1, c.z1, 0);
+      if (!K) return false;
+      const X0 = c.x0 + artHalf, X1 = c.x1 - artHalf, Z0 = c.z0 + artHalf, Z1 = c.z1 - artHalf;
+      // the core must stand in this superblock (most of it), not just graze it
+      const ox = Math.min(X1, K.maxX) - Math.max(X0, K.minX), oz = Math.min(Z1, K.maxZ) - Math.max(Z0, K.minZ);
+      if (ox <= 0 || oz <= 0 || ox * oz < 0.25 * (X1 - X0) * (Z1 - Z0)) return false;
+      const office = c.use === "cbd" || c.use === "midtown";
+      const sw = 3.2, gap = 6, minD = 18;
+      const strips = [];
+      const zA = Math.max(Z0, K.minZ - gap), zB = Math.min(Z1, K.maxZ + gap);
+      if (K.minZ - gap - Z0 >= minD) strips.push({ x0: X0, x1: X1, z0: Z0, z1: K.minZ - gap, face: "n" });
+      if (Z1 - K.maxZ - gap >= minD) strips.push({ x0: X0, x1: X1, z0: K.maxZ + gap, z1: Z1, face: "s" });
+      if (K.minX - gap - X0 >= minD) strips.push({ x0: X0, x1: K.minX - gap, z0: zA, z1: zB, face: "w" });
+      if (X1 - K.maxX - gap >= minD) strips.push({ x0: K.maxX + gap, x1: X1, z0: zA, z1: zB, face: "e" });
+      if (!strips.length) return false;
+      // what may not be built on: everything blocked() knows except the core we hug
+      const hard = function (x0, z0, x1, z1) {
+        return obstacleHit(x0, z0, x1, z1) || corridorHit(x0, z0, x1, z1, 6) || railHit(x0, z0, x1, z1, 2)
+          || (P.river && boxWet(x0, z0, x1, z1, 10)) || (P.stations.length && stationHit(x0, z0, x1, z1, 4));
+      };
+      let built = 0;
+      for (const S of strips) {
+        const runX = S.face === "n" || S.face === "s";
+        const A0 = runX ? S.x0 : S.z0, A1 = runX ? S.x1 : S.z1;
+        const across = runX ? S.z1 - S.z0 : S.x1 - S.x0;
+        const bd = Math.min(office ? 18 : 15, across - sw - 6);
+        // the frontage: from the arterial's footway inward
+        const f0 = S.face === "n" ? S.z0 + sw : S.face === "s" ? S.z1 - sw - bd : S.face === "w" ? S.x0 + sw : S.x1 - sw - bd;
+        const f1 = f0 + bd;
+        // pieces between whatever crosses the strip (a causeway into the town)
+        const cuts = [];
+        for (let a = A0; a < A1; a += 2) {
+          const r = runX ? hard(a, Math.min(f0, f1), a + 2, Math.max(f0, f1)) : hard(Math.min(f0, f1), a, Math.max(f0, f1), a + 2);
+          if (r) cuts.push(a);
+        }
+        const pieces = []; let s0 = A0 + 2;
+        for (const a of cuts) { if (a - 4 - s0 >= 20) pieces.push([s0, a - 4]); s0 = Math.max(s0, a + 6); }
+        if (A1 - 2 - s0 >= 20) pieces.push([s0, A1 - 2]);
+        if (!pieces.length) continue;
+        const blk = { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1, use: office ? c.use : "inner", dist: c.dist, cell: c.i + "," + c.j, sw: sw, r: 5, collar: S.face };
+        blk.L = landValue((S.x0 + S.x1) / 2, (S.z0 + S.z1) / 2);
+        P.blocks.push(blk);
+        for (const pc of pieces) {
+          const len = pc[1] - pc[0], n = Math.max(1, Math.round(len / lerp(26, 36, h01(seed, pc[0], f0, 351))));
+          const step = len / n;
+          for (let k = 0; k < n; k++) {
+            // a passage through to the old town after every third building
+            const g = k < n - 1 ? ((k % 3) === 2 ? 7 : 0.6) : 0;
+            const a0 = pc[0] + k * step, a1 = pc[0] + (k + 1) * step - g;
+            if (a1 - a0 < 10) continue;
+            const p = runX ? { x0: a0, x1: a1, z0: Math.min(f0, f1), z1: Math.max(f0, f1) } : { x0: Math.min(f0, f1), x1: Math.max(f0, f1), z0: a0, z1: a1 };
+            const px = (p.x0 + p.x1) / 2, pz = (p.z0 + p.z1) / 2;
+            // (a rect test: the occupancy circles of a run of slabs overlap their neighbours)
+            let clash = false;
+            for (const q of P.bldgs) {
+              if (Math.abs(q.x - px) > 120 || Math.abs(q.z - pz) > 120) continue;
+              const qw = (q.rot && Math.abs(Math.sin(q.rot)) > 0.5) ? q.d : q.w, qd = (q.rot && Math.abs(Math.sin(q.rot)) > 0.5) ? q.w : q.d;
+              if (Math.abs(q.x - px) < (qw + p.x1 - p.x0) / 2 - 0.3 && Math.abs(q.z - pz) < (qd + p.z1 - p.z0) / 2 - 0.3) { clash = true; break; }
+            }
+            if (clash) continue;
+            const st = office ? Math.min(storeysFor("midtown", landValue(px, pz), px, pz), 12) : storeysFor("inner", landValue(px, pz), px, pz);
+            // the street wall behind its front strip, on the arterial side only
+            const g2 = { x0: p.x0 + (S.face === "w" ? FRONTAGE : 0), x1: p.x1 - (S.face === "e" ? FRONTAGE : 0),
+                         z0: p.z0 + (S.face === "n" ? FRONTAGE : 0), z1: p.z1 - (S.face === "s" ? FRONTAGE : 0) };
+            slab(p, Math.max(3, st), c, office ? "office" : "apt", office ? 3.9 : 3.2, !office || h01(seed, px, pz, 352) < 0.5, g2);
+            // (the plan's face letters: "n" is +z, "s" is -z)
+            P.bldgs[P.bldgs.length - 1].face = { n: "s", s: "n", e: "e", w: "w" }[S.face];
+            built++;
+          }
+        }
+        // the walk along the old town's edge behind them, under a line of trees
+        const b0 = S.face === "n" ? S.z1 - 3 : S.face === "s" ? S.z0 + 3 : S.face === "w" ? S.x1 - 3 : S.x0 + 3;
+        if (runX) treesAlong(A0 + 4, b0, A1 - 4, b0, 10, "avenue"); else treesAlong(b0, A0 + 4, b0, A1 - 4, 10, "avenue");
+        // and the yard trees between the backs and that walk
+        const back = (S.face === "n" || S.face === "w") ? f1 + 4 : f0 - 4;
+        if (Math.abs(b0 - back) > 6) {
+          if (runX) treesInRect(A0 + 6, Math.min(back, b0) + 1, A1 - 6, Math.max(back, b0) - 1, 14, "yard");
+          else treesInRect(Math.min(back, b0) + 1, A0 + 6, Math.max(back, b0) - 1, A1 - 6, 14, "yard");
+        }
+      }
+      return built > 0;
+    }
     // a neighbourhood building's name: its district's, never twice the same
     const civicNames = new Set();
     function civicName(c, forms) {
@@ -1241,7 +1335,9 @@
       P.blocks.push(blk);
       const x0 = blk.x0 + blk.sw, x1 = blk.x1 - blk.sw, z0 = blk.z0 + blk.sw, z1 = blk.z1 - blk.sw;
       P.parks.push({ x0: x0, x1: x1, z0: z0, z1: z1, kind: kind === "verge" ? "verge" : "park", dist: c.dist });
-      if (kind === "verge") { treesInRect(x0 + 4, z0 + 4, x1 - 4, z1 - 4, 9, "park"); return; }
+      // a freeway verge: a woodland screen thick against the deck, thinning
+      // to open lawn and a few specimen trees toward the street
+      if (kind === "verge") { treesInRect(x0 + 4, z0 + 4, x1 - 4, z1 - 4, 8, "park", function (x, z) { return clamp(1.35 - fwEdge(x, z) / 55, 0.12, 1.2); }); return; }
       treesAlong(x0 + 4, z0 + 4, x1 - 4, z0 + 4, 11, "avenue"); treesAlong(x0 + 4, z1 - 4, x1 - 4, z1 - 4, 11, "avenue");
       treesAlong(x0 + 4, z0 + 15, x0 + 4, z1 - 15, 11, "avenue"); treesAlong(x1 - 4, z0 + 15, x1 - 4, z1 - 15, 11, "avenue");
       treesInRect(x0 + 18, z0 + 18, x1 - 18, z1 - 18, 22, "park");
@@ -1357,7 +1453,7 @@
         return;
       }
       if (u === "midtown") {
-        if (hh < 0.12) { parkingLot(x0, z0, x1, z1, blk.dist); return; }
+        if (hh < 0.12) { parkingBlock(blk, x0, z0, x1, z1, c, front); return; }
         const split = hh < 0.5 ? 2 : 4;
         splitRect(x0, z0, x1, z1, split, hh > 0.3).forEach(function (p, k) {
           const px = (p.x0 + p.x1) / 2, pz = (p.z0 + p.z1) / 2;
@@ -1621,9 +1717,42 @@
         else treesAlong(x0 + 8, z1 - 3, x1 - 8, z1 - 3, 10, "street");
       }
     }
-    function parkingLot(x0, z0, x1, z1, dist) {
-      P.parking.push({ x0: x0, x1: x1, z0: z0, z1: z1, kind: "lot", dist: dist });
-      treesAlong(x0 + 3, z0 + 3, x1 - 3, z0 + 3, 16, "street");
+    /* THE PARKING BLOCK (metro sweep, 2026-12). One midtown block in eight
+       was a surface lot kerb to kerb: 75 x 175 m of bays in the middle of
+       the office district, the "parking crater" between towers. Downtown
+       parks in a STRUCTURE: a multi-storey car park on the block's end,
+       shops along its ground floor, and an office building on the rest of
+       the block. In the planned capital (a uniform plan) the block is a
+       public garden instead: a planned city keeps its cars off its blocks. */
+    function parkingBlock(blk, x0, z0, x1, z1, c, front) {
+      const W = x1 - x0, D = z1 - z0;
+      if (P.uniform) {
+        blk.use = "green";
+        P.parks.push({ x0: x0, x1: x1, z0: z0, z1: z1, kind: "park", dist: c.dist });
+        treesAlong(x0 + 3, z0 + 3, x1 - 3, z0 + 3, 11, "avenue"); treesAlong(x0 + 3, z1 - 3, x1 - 3, z1 - 3, 11, "avenue");
+        treesAlong(x0 + 3, z0 + 14, x0 + 3, z1 - 14, 11, "avenue"); treesAlong(x1 - 3, z0 + 14, x1 - 3, z1 - 14, 11, "avenue");
+        treesInRect(x0 + 12, z0 + 12, x1 - 12, z1 - 12, 15, "park");
+        return;
+      }
+      const alongX = W >= D, L = alongX ? W : D;
+      const gl = Math.min(L, L - 30 >= 26 ? Math.max(48, L - 70) : L, 92);
+      const end = h01(seed, x0, z0, 361) < 0.5;            // which end of the block
+      const pg = alongX ? (end ? { x0: x0, x1: x0 + gl, z0: z0, z1: z1 } : { x0: x1 - gl, x1: x1, z0: z0, z1: z1 })
+                        : (end ? { x0: x0, x1: x1, z0: z0, z1: z0 + gl } : { x0: x0, x1: x1, z0: z1 - gl, z1: z1 });
+      const g = front(pg), decks = 4 + ((h01(seed, x0, z0, 362) * 3) | 0);
+      const gx = (g.x0 + g.x1) / 2, gz = (g.z0 + g.z1) / 2;
+      addBldg({ x: gx, z: gz, w: g.x1 - g.x0, d: g.z1 - g.z0, rot: 0, h: r2(4.4 + decks * 3.1), st: decks + 1, fh: 3.1, type: "garage", style: "concrete",
+        wall: [0xaaa69d, 0xb5b0a6, 0x9e9a92][(h01(seed, gx, gz, 363) * 3) | 0], glass: 0x33424c, roof: "flat", shop: true, dist: c.dist, kind: "garage" });
+      occupy(gx, gz, Math.hypot(g.x1 - g.x0, g.z1 - g.z0) / 2);
+      // the rest of the block: an office building on its street faces
+      if (L - gl >= 26) {
+        const po = alongX ? (end ? { x0: x0 + gl + 0.6, x1: x1, z0: z0, z1: z1 } : { x0: x0, x1: x1 - gl - 0.6, z0: z0, z1: z1 })
+                          : (end ? { x0: x0, x1: x1, z0: z0 + gl + 0.6, z1: z1 } : { x0: x0, x1: x1, z0: z0, z1: z1 - gl - 0.6 });
+        const px = (po.x0 + po.x1) / 2, pz = (po.z0 + po.z1) / 2;
+        const st = storeysFor("midtown", landValue(px, pz), px, pz);
+        if (st >= 14) tower(po, st, c, blk, 0, front(po));
+        else slab(po, st, c, "office", 3.9, true, front(po));
+      }
     }
 
     // --- trees ---------------------------------------------------------------
@@ -1654,13 +1783,38 @@
         addTree(x, z, kind);
       }
     }
-    function treesInRect(x0, z0, x1, z1, spacing, kind) {
+    /* A STAND, NOT A NURSERY (metro sweep, 2026-12). Parks, verges, woods
+       and yards were planted on a lattice: a tree every `spacing` metres, a
+       quarter missed, a little jitter. From the air two of Gang City
+       North's freeway verges read as tree nurseries (77 trees a hectare in
+       rows). Real planting is clumps and glades: trees thrown at random,
+       never nearer each other than 0.6 of the spacing, kept where a slow
+       noise field says wood and left out where it says lawn, so a stand
+       has edges and openings and no rows. bias(x, z) scales the density
+       (a verge is a thick screen against the freeway and open lawn toward
+       the street). A plaza keeps its grid: a bosque is planted in rows on
+       purpose. */
+    function treesInRect(x0, z0, x1, z1, spacing, kind, bias) {
       if (x1 - x0 < 4 || z1 - z0 < 4) return;
-      for (let x = x0; x <= x1; x += spacing) for (let z = z0; z <= z1; z += spacing) {
-        const jx = (h01(seed, x, z, 402) - 0.5) * spacing * 0.5, jz = (h01(seed, x, z, 403) - 0.5) * spacing * 0.5;
-        if (h01(seed, x, z, 404) < 0.25) continue;
-        const tx = clamp(x + jx, x0, x1), tz = clamp(z + jz, z0, z1);
-        if (treeOK(tx, tz)) addTree(tx, tz, kind);
+      if (kind === "plaza") {
+        for (let x = x0; x <= x1; x += spacing) for (let z = z0; z <= z1; z += spacing) if (treeOK(x, z)) addTree(x, z, kind);
+        return;
+      }
+      const W = x1 - x0, D = z1 - z0;
+      const want = Math.max(1, Math.round(W * D / (spacing * spacing) * 0.8));
+      const minD2 = spacing * spacing * 0.3, cell = Math.max(24, spacing * 4.5);
+      const px = [], pz = [];
+      let got = 0;
+      for (let k = 0; k < want * 5 && got < want; k++) {
+        const x = x0 + h01(seed, x0 + k * 0.37, z1, 402) * W, z = z0 + h01(seed, x1, z0 + k * 0.53, 403) * D;
+        const u = h01(seed, x, z, 405);
+        const nz = smooth(clamp((vnoise(seed, x, z, cell, 404) - 0.3) / 0.4, 0, 1));
+        if (u > (bias ? clamp(bias(x, z), 0, 1) * (0.45 + 0.55 * nz) : nz)) continue;
+        let near = false;
+        for (let j = 0; j < px.length; j++) { const dx = px[j] - x, dz = pz[j] - z; if (dx * dx + dz * dz < minD2) { near = true; break; } }
+        if (near || !treeOK(x, z)) continue;
+        addTree(x, z, kind); got++;
+        px.push(x); pz.push(z);
       }
     }
 
@@ -1968,19 +2122,75 @@
       treesInRect(x0 + 10, z0 + 10, x1 - 10, z1 - 10, 26, "park");
       P.landmarks.push({ kind: "university", x: c.cx, z: c.cz, name: P.name + " University" });
     }
+    /* THE REGIONAL MALL'S SITE (metro sweep, 2026-12). The hall and its
+       anchors stood in two fields of bays kerb to kerb across the whole
+       superblock: 3,432 bays a mall, nine malls holding most of the metros'
+       32,000 bays, twice what the floor area asks (a regional mall parks
+       about 4.5 cars per 1,000 sq ft of floor: ~1,800 here). A real mall's
+       site has the parking it needs and gives the rest of the frontage to
+       OUTPARCELS: a ring of pad buildings along the arterials (a burger
+       place, a bank branch, a sit-down restaurant, a tyre and auto centre,
+       an office, a hotel, a cinema), each with its own few bays, with drive
+       aisles between them, a planted divider between the pads and the mall's
+       field, an entrance plaza and drop-off at the hall's doors, and a
+       landscaped strip with trees along the avenue. Per side, from the
+       hall's front outward: the plaza, three double rows of bays, the
+       divider, the pads, the strip. */
     function mallCell(c) {
       const x0 = c.x0 + artHalf, x1 = c.x1 - artHalf, z0 = c.z0 + artHalf, z1 = c.z1 - artHalf;
       P.pads.push({ x0: x0, x1: x1, z0: z0, z1: z1, use: "mall", dist: c.dist, cell: c.i + "," + c.j });
       const x = c.cx, z = c.cz;
-      // the regional mall: a long two-storey hall with anchor boxes at both
-      // ends, an ocean of parking, a ring of out-parcel pads
       addBldg({ x: x, z: z, w: 190, d: 60, rot: 0, h: 12, st: 2, fh: 6, type: "mall", style: "strip", wall: 0xd6cfc0, glass: 0x33424c, roof: "flat", shop: true, dist: c.dist });
       addBldg({ x: x - 118, z: z, w: 46, d: 80, rot: 0, h: 14, st: 2, fh: 7, type: "mall", style: "strip", wall: 0xc7b9a2, glass: 0x33424c, roof: "flat", dist: c.dist });
       addBldg({ x: x + 118, z: z, w: 46, d: 80, rot: 0, h: 14, st: 2, fh: 7, type: "mall", style: "strip", wall: 0xbfc4c6, glass: 0x33424c, roof: "flat", dist: c.dist });
       occupy(x, z, 150);
-      P.parking.push({ x0: x0 + 8, x1: x1 - 8, z0: z0 + 8, z1: z - 46, kind: "lot", dist: c.dist });
-      P.parking.push({ x0: x0 + 8, x1: x1 - 8, z0: z + 46, z1: z1 - 8, kind: "lot", dist: c.dist });
-      P.landmarks.push({ kind: "mall", x: x, z: z, name: (P.districts[c.dist] ? P.districts[c.dist].name : P.name) + " Mall" });
+      const name = (P.districts[c.dist] ? P.districts[c.dist].name : P.name);
+      P.landmarks.push({ kind: "mall", x: x, z: z, name: name + " Mall" });
+      const PADS = [
+        { kind: "restaurant", w: 22, d: 15, st: 1, fh: 5.5, type: "strip", wall: 0xc9a57c },
+        { kind: "bank", w: 24, d: 17, st: 1, fh: 6, type: "civic", style: "stone", wall: 0xcfc8b8 },
+        { kind: "restaurant", w: 30, d: 20, st: 1, fh: 6, type: "strip", wall: 0x9c6b4e },
+        { kind: "autocentre", w: 34, d: 18, st: 1, fh: 6.5, type: "strip", wall: 0xb9bcbe },
+        { kind: "office", w: 40, d: 18, st: 3, fh: 3.8, type: "office", style: "brick", wall: 0x8a5a44 },
+        { kind: "restaurant", w: 20, d: 14, st: 1, fh: 5.5, type: "strip", wall: 0xd8c9a4 },
+      ];
+      for (const sd of [-1, 1]) {
+        const at = function (d) { return z + sd * d; };
+        const half = sd < 0 ? z - z0 : z1 - z;                   // the hall's centre line to the pad's edge
+        // the entrance plaza and the drop-off at the hall's doors
+        P.plazas.push({ x0: x - 66, x1: x + 66, z0: Math.min(at(30), at(46)), z1: Math.max(at(30), at(46)), dist: c.dist, mall: true });
+        // the mall's own field: three double rows, then the divider
+        const f0 = 48, f1 = Math.min(48 + 60, half - 60);
+        if (f1 - f0 > 24) {
+          P.parking.push({ x0: x0 + 8, x1: x1 - 8, z0: Math.min(at(f0), at(f1)), z1: Math.max(at(f0), at(f1)), kind: "lot", dist: c.dist, mall: true });
+          treesAlong(x0 + 12, at(f1 + 4), x1 - 12, at(f1 + 4), 12, "street");
+        }
+        // the pads: from the divider out to the landscaped strip on the avenue
+        const o0 = f1 + 8, o1 = half - 12, depth = o1 - o0;
+        treesAlong(x0 + 6, at(half - 5), x1 - 6, at(half - 5), 11, "street");
+        if (depth < 30) continue;
+        let px = x0 + 8, k = 0, hotel = false, cinema = false;
+        while (px < x1 - 30) {
+          const r = h01(seed, px, at(o0), 811 + k);
+          // one cinema and one hotel a mall, on opposite sides
+          let pd = PADS[((r * PADS.length) | 0) % PADS.length];
+          if (!cinema && sd < 0 && k === 2) { pd = { kind: "cinema", w: 64, d: Math.min(44, depth - 14), st: 1, fh: 14, type: "strip", wall: 0x5a5f6a }; cinema = true; }
+          if (!hotel && sd > 0 && k === 3) { pd = { kind: "hotel", w: 56, d: 17, st: 5, fh: 3.3, type: "apt", style: "concrete", wall: 0xd9d2c4 }; hotel = true; }
+          const pw = Math.max(pd.w + 12, 44);                      // the pad: its building and its own bays
+          if (px + pw > x1 - 8) break;
+          const bx = px + pw / 2, bd = Math.min(pd.d, depth - 14);
+          const bz = at(o1 - 3 - bd / 2);                         // the building on the avenue side, its doors to it
+          addBldg({ x: bx, z: bz, w: pd.w, d: bd, rot: 0, h: pd.st * pd.fh, st: pd.st, fh: pd.fh, type: pd.type, style: pd.style || "strip",
+            wall: pd.wall, glass: 0x33424c, roof: "flat", shop: pd.type === "strip", face: sd < 0 ? "s" : "n", dist: c.dist, kind: pd.kind, outparcel: true });
+          occupy(bx, bz, Math.hypot(pd.w, bd) / 2);
+          // its bays between the building and the divider
+          const l0 = o0 + 1, l1 = o1 - 3 - bd - 3;
+          if (l1 - l0 >= 18) P.parking.push({ x0: px + 2, x1: px + pw - 2, z0: Math.min(at(l0), at(l1)), z1: Math.max(at(l0), at(l1)), kind: "lot", dist: c.dist, outparcel: true });
+          // a tree each side of the pad's drive aisle
+          if (treeOK(px + pw + 6, at(o1 - 4))) addTree(px + pw + 6, at(o1 - 4), "street");
+          px += pw + 12; k++;
+        }
+      }
     }
 
     // a subdivision's curving streets need a whole superblock: one a
@@ -2486,25 +2696,27 @@
       const mk = function (x, z, yaw, name) {
         const along = { x: Math.sin(yaw), z: Math.cos(yaw) }, across = { x: along.z, z: -along.x };
         const axis = Math.abs(along.x) < 0.5 ? "x" : "z", at = axis === "x" ? x : z;   // the arterial's fixed coordinate
-        const st = { x: r2(x), z: r2(z), yaw: r2(yaw), len: 32, wid: 7, stair: null, name: name };
-        const u = tier.artW / 2 + 1.6;
-        search: for (const d of [8, -8, 14, -14, 20, -20, 26, -26]) for (const side of [1, -1]) {
+        // (metro sweep, 2026-12) the station is 34 m long and 13 m wide over
+        // the street; its STAIR TOWER is a real one: a scissor stair and a
+        // lift in a 4.8 x 7.6 m glazed frame on the pavement, its inner face
+        // just past the kerb, near enough along the station for a bridge
+        // from its top landing to the platform (metro_structs.js builds it)
+        const st = { x: r2(x), z: r2(z), yaw: r2(yaw), len: 34, wid: 13, stair: null, name: name };
+        const SW = 4.8, SD = 7.6, u = tier.artW / 2 + 0.4 + SW / 2;
+        search: for (const d of [9, -9, 12, -12, 6, -6, 14, -14]) for (const side of [1, -1]) {
           const sx = x + along.x * d + across.x * u * side, sz = z + along.z * d + across.z * u * side;
           const al = axis === "x" ? sz : sx;
           // which kerb (in metro_ground's sense: +1 = the +u side of the street)
           const gside = (axis === "x" ? sx - at : sz - at) > 0 ? 1 : -1;
-          if (lampNear(axis, at, al, gside)) continue;
+          if (lampNear(axis, at, al - 3.2, gside) || lampNear(axis, at, al, gside) || lampNear(axis, at, al + 3.2, gside)) continue;
           let clear = true;
-          for (const k of keep) if (Math.abs(sx - k.x) < k.r + 2 && Math.abs(sz - k.z) < k.r + 2) clear = false;
-          const hw = 2.1;
+          for (const k of keep) if (Math.abs(sx - k.x) < k.r + SD / 2 && Math.abs(sz - k.z) < k.r + SD / 2) clear = false;
           for (const b of P.bldgs) {
             if (Math.abs(b.x - sx) > 90 || Math.abs(b.z - sz) > 90) continue;
-            const r = obbCorners({ x: sx, z: sz, w: 2.6, d: 4.2, rot: yaw });
-            if (obbOverlap({ x: sx, z: sz, w: 2.6 + 1, d: 4.2 + 1, rot: yaw }, b)) { clear = false; break; }
-            void r; void hw;
+            if (obbOverlap({ x: sx, z: sz, w: SW + 1, d: SD + 1, rot: yaw }, b)) { clear = false; break; }
           }
           if (!clear) continue;
-          st.stair = { x: r2(sx), z: r2(sz), w: 2.6, d: 4.2 };
+          st.stair = { x: r2(sx), z: r2(sz), w: SW, d: SD };
           break search;
         }
         stations.push(st);
@@ -2530,7 +2742,7 @@
       place(hx0, Z1, Math.PI / 2, X0, X1, "South");
       // no tree under the deck's edge or in a stair tower
       P.trees = P.trees.filter(function (t) {
-        for (const st of stations) if (st.stair && Math.abs(t.x - st.stair.x) < 4.5 && Math.abs(t.z - st.stair.z) < 4.5) return false;
+        for (const st of stations) if (st.stair && Math.abs(t.x - st.stair.x) < 6.5 && Math.abs(t.z - st.stair.z) < 6.5) return false;
         return true;
       });
       P.structs = P.structs || {};
@@ -2540,6 +2752,8 @@
     }
     // run the cells
     for (const c of cells) {
+      // the superblock a ring city's old town stands in: its collar
+      if (spec.collar && (c.use === "cbd" || c.use === "midtown" || c.use === "inner" || c.use === "rows") && coreHit(c.x0, c.z0, c.x1, c.z1, 0) && collarCore(c)) continue;
       if (c.use === "cbd") gridCell(c, tier.pitch, tier.pitch, "cbd");
       else if (c.use === "midtown") gridCell(c, tier.pitch, tier.pitch, "midtown");
       else if (c.use === "inner") gridCell(c, tier.pitch, tier.pitch * 1.3, "inner");
@@ -2846,16 +3060,20 @@
     //     laid, and the streets then kept off it: a barrel-vaulted hall
     //     standing in a field with no building to buy a ticket in, no
     //     forecourt and no road to it. Each station now gets, on the side
-    //     a street is nearest, its HEAD HOUSE (the stone booking hall
+    //     that faces the city centre (or, failing a street there, the side
+    //     a street is nearest), its HEAD HOUSE (the stone booking hall
     //     against the shed) and a FORECOURT block from the head house out to
-    //     that street: kerbed, paved in front of the doors, the station car
-    //     park and taxi rank beyond.
+    //     that street: kerbed, paved in front of the doors, the taxi rank
+    //     and a small car park beyond, a garden filling a long forecourt.
+    //     (Metro sweep, 2026-12: Karvel too. Its shed stood in the middle of
+    //     Central Park, 200 m from any street, because the step skipped the
+    //     owner's copy-paste city; the copy keeps its plan, not its faults.)
     // ---------------------------------------------------------------
     for (const st of P.stations) {
-      if (P.uniform) break;
       const alongX = st.axis !== "z";
       const L = Math.max(st.w, st.d) / 2, D = Math.min(st.w, st.d) / 2;
-      let best = null;
+      let best = null, toward = null;
+      const centreSide = alongX ? (P.cz < st.z ? -1 : 1) : (P.cx < st.x ? -1 : 1);
       for (const sd of [-1, 1]) {
         // walk out from the shed's side at its middle until a street
         for (let t = 2; t < 240; t += 2) {
@@ -2863,10 +3081,15 @@
           const l = sHash.get(Math.floor(x / SH) * 100003 + Math.floor(z / SH));
           let hit = null;
           if (l) for (const q of l) if (P.streets.indexOf(q[0]) >= 0 && segDist(x, z, q[1].x, q[1].z, q[2].x, q[2].z) < q[0].w / 2) { hit = q[0]; break; }
-          if (hit) { if (!best || t < best.t) best = { sd: sd, t: t, s: hit }; break; }
+          if (hit) {
+            if (t >= 30 && sd === centreSide) toward = { sd: sd, t: t, s: hit };
+            if (t >= 30 && (!best || t < best.t)) best = { sd: sd, t: t, s: hit };
+            break;
+          }
         }
       }
-      if (!best || best.t < 30) continue;
+      if (toward) best = toward;
+      if (!best) continue;
       const sd = best.sd, gap = best.t - 1;                      // shed side -> street edge
       const halfLen = Math.min(L, 60);
       // the forecourt block: across = from the shed wall out to the street
@@ -2877,11 +3100,33 @@
       if (obstacleHit(test[0], test[1], test[2], test[3]) || corridorHit(test[0], test[1], test[2], test[3], 4) || railHit(test[0], test[1], test[2], test[3], 0)
         || (P.river && boxWet(test[0], test[1], test[2], test[3], 4))) continue;
       let clash = false;
-      for (const b of P.bldgs) if (Math.abs(b.x - (blk.x0 + blk.x1) / 2) < (blk.x1 - blk.x0) / 2 + b.w / 2 && Math.abs(b.z - (blk.z0 + blk.z1) / 2) < (blk.z1 - blk.z0) / 2 + b.d / 2) { clash = true; break; }
+      const inBlk = function (b) { return Math.abs(b.x - (blk.x0 + blk.x1) / 2) < (blk.x1 - blk.x0) / 2 + b.w / 2 && Math.abs(b.z - (blk.z0 + blk.z1) / 2) < (blk.z1 - blk.z0) / 2 + b.d / 2; };
+      // (a park's bandshell gives way to the station's forecourt; a real building does not)
+      for (const b of P.bldgs) if (b.type !== "pavilion" && inBlk(b)) { clash = true; break; }
       if (clash) continue;
+      P.bldgs = P.bldgs.filter(function (b) { return !(b.type === "pavilion" && inBlk(b)); });
       const cell = cellOf((blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2);
       Object.assign(blk, { use: "midtown", dist: cell ? cell.dist : -1, cell: cell ? cell.i + "," + cell.j : "", sw: 3.2, r: 5, station: true });
       blk.L = landValue((blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2);
+      // a forecourt cut through a park (Karvel's) takes that ground: the
+      // park's trees, lawn and ballfield keep off it
+      {
+        const inF = function (x, z, pad) { return x > blk.x0 - pad && x < blk.x1 + pad && z > blk.z0 - pad && z < blk.z1 + pad; };
+        P.trees = P.trees.filter(function (t) { return !inF(t.x, t.z, 2); });
+        P.fields = P.fields.filter(function (f) { return !(f.x1 > blk.x0 && f.x0 < blk.x1 && f.z1 > blk.z0 && f.z0 < blk.z1); });
+        const parks = [];
+        for (const pk of P.parks) {
+          if (!(pk.x1 > blk.x0 && pk.x0 < blk.x1 && pk.z1 > blk.z0 && pk.z0 < blk.z1)) { parks.push(pk); continue; }
+          const pieces = [];
+          if (pk.x0 < blk.x0 - 1) pieces.push({ x0: pk.x0, x1: blk.x0 - 1, z0: pk.z0, z1: pk.z1 });
+          if (pk.x1 > blk.x1 + 1) pieces.push({ x0: blk.x1 + 1, x1: pk.x1, z0: pk.z0, z1: pk.z1 });
+          const ix0 = Math.max(pk.x0, blk.x0 - 1), ix1 = Math.min(pk.x1, blk.x1 + 1);
+          if (pk.z0 < blk.z0 - 1) pieces.push({ x0: ix0, x1: ix1, z0: pk.z0, z1: blk.z0 - 1 });
+          if (pk.z1 > blk.z1 + 1) pieces.push({ x0: ix0, x1: ix1, z0: blk.z1 + 1, z1: pk.z1 });
+          for (const q of pieces) if (q.x1 - q.x0 > 6 && q.z1 - q.z0 > 6) parks.push(Object.assign({}, pk, q));
+        }
+        P.parks = parks;
+      }
       P.blocks.push(blk);
       // the head house against the shed, its doors to the forecourt
       const hl = Math.min(2 * halfLen - 30, 70), hd = 18;
@@ -2897,11 +3142,78 @@
       const c0 = (alongX ? st.z : st.x) + sd * (D + 0.5 + 3.2 + hd), cMid = c0 + sd * 26, c1 = (alongX ? st.z : st.x) + sd * (D + gap - 3.2);
       const sq = alongX ? { x0: a0 + 3.2, x1: a1 - 3.2, z0: Math.min(c0, cMid), z1: Math.max(c0, cMid) } : { x0: Math.min(c0, cMid), x1: Math.max(c0, cMid), z0: a0 + 3.2, z1: a1 - 3.2 };
       P.plazas.push(Object.assign(sq, { dist: blk.dist, station: true }));
-      if (Math.abs(c1 - cMid) > 24) {
+      // a long forecourt is a garden between the square and the car park:
+      // a station's car park is the taxi rank and short stay (two double
+      // rows at most), never 200 m of bays
+      if (Math.abs(c1 - cMid) > 24 + 46) {
+        // the car park a strip down the far side from the clock tower, the
+        // garden (lawn, a walk under trees) the rest, from the square to the street
+        const k0 = Math.min(cMid, c1), k1 = Math.max(cMid, c1), lw = Math.min(38, (a1 - a0) * 0.36);
+        const lot = alongX ? { x0: a0 + 3.2, x1: a0 + 3.2 + lw, z0: k0 + 1, z1: k1 - 1 } : { x0: k0 + 1, x1: k1 - 1, z0: a0 + 3.2, z1: a0 + 3.2 + lw };
+        P.parking.push(Object.assign(lot, { kind: "lot", dist: blk.dist, station: true }));
+        const gd = alongX ? { x0: a0 + 3.2 + lw + 2, x1: a1 - 3.2, z0: k0 + 2, z1: k1 - 2 } : { x0: k0 + 2, x1: k1 - 2, z0: a0 + 3.2 + lw + 2, z1: a1 - 3.2 };
+        P.parks.push(Object.assign(gd, { kind: "park", dist: blk.dist, station: true }));
+        treesInRect(gd.x0 + 5, gd.z0 + 5, gd.x1 - 5, gd.z1 - 5, 13, "park");
+        if (alongX) { treesAlong(gd.x0 + 3, gd.z0 + 3, gd.x0 + 3, gd.z1 - 3, 11, "avenue"); treesAlong(gd.x1 - 3, gd.z0 + 3, gd.x1 - 3, gd.z1 - 3, 11, "avenue"); }
+        else { treesAlong(gd.x0 + 3, gd.z0 + 3, gd.x1 - 3, gd.z0 + 3, 11, "avenue"); treesAlong(gd.x0 + 3, gd.z1 - 3, gd.x1 - 3, gd.z1 - 3, 11, "avenue"); }
+      } else if (Math.abs(c1 - cMid) > 24) {
         const lot = alongX ? { x0: a0 + 3.2, x1: a1 - 3.2, z0: Math.min(cMid, c1), z1: Math.max(cMid, c1) } : { x0: Math.min(cMid, c1), x1: Math.max(cMid, c1), z0: a0 + 3.2, z1: a1 - 3.2 };
         P.parking.push(Object.assign(lot, { kind: "lot", dist: blk.dist, station: true }));
       }
       treesAlong(alongX ? a0 + 6 : cMid - sd * 2, alongX ? cMid - sd * 2 : a0 + 6, alongX ? a1 - 6 : cMid - sd * 2, alongX ? cMid - sd * 2 : a1 - 6, 10, "plaza");
+    }
+    // ---------------------------------------------------------------
+    // 16. THE END OF THE LINE (metro sweep, 2026-12). The main line ran the
+    //     plan's whole width and stopped dead in the fields at both of the
+    //     city's edges: no station, no siding, no buffer, the ballast just
+    //     ending in the grass (Kingsport's ran on 1.2 km past its last works
+    //     to the west and 600 m past its freight yard to the east). A line
+    //     ends where its trains do: at its station's throat, its yard's
+    //     headshunt, the last works within reach of the track. Each end is
+    //     cut back to the last of those and ends at buffer stops
+    //     (metro_ground.js draws them: `ends`).
+    // ---------------------------------------------------------------
+    for (const r of P.rail) {
+      if (r.yard) continue;
+      const al = r.axis === "x" ? "x" : "z";
+      let s0 = 1e9, s1 = -1e9;
+      const take = function (a, b) { s0 = Math.min(s0, a); s1 = Math.max(s1, b); };
+      for (const st of P.stations) {
+        if (st.axis !== r.axis || Math.abs((al === "x" ? st.z : st.x) - r.at) > 30) continue;
+        const L = (al === "x" ? st.w : st.d) / 2, c = al === "x" ? st.x : st.z;
+        take(c - L - 140, c + L + 140);
+      }
+      for (const y of P.rail) if (y.yard && y.axis === r.axis) take(y.a0 - 90, y.a1 + 90);
+      for (const b of P.bldgs) {
+        const works = b.type === "ware" || b.type === "silo" || b.type === "tank" || b.kind === "factory" || b.kind === "powerhouse" || b.kind === "plant-shed";
+        if (!works) continue;
+        const across = al === "x" ? Math.abs(b.z - r.at) - b.d / 2 : Math.abs(b.x - r.at) - b.w / 2;
+        if (across > 120) continue;
+        const c = al === "x" ? b.x : b.z, h = (al === "x" ? b.w : b.d) / 2;
+        take(c - h - 45, c + h + 45);
+      }
+      if (s1 <= s0) continue;
+      let n0 = Math.max(r.a0, s0), n1 = Math.min(r.a1, s1);
+      // never across a street at its end: a buffer stop stands on the works'
+      // side of the last street the line crosses, not in the field past it
+      const cross = al === "x" ? "x" : "z";
+      for (const s of P.streets) {
+        if (s.axis !== cross || !(s.a0 < r.at && s.a1 > r.at)) continue;
+        const h = s.w / 2 + 8;
+        if (s.at > n0 - h && s.at < n0 + 60) n0 = Math.max(n0, s.at + h);
+        if (s.at < n1 + h && s.at > n1 - 60) n1 = Math.min(n1, s.at - h);
+      }
+      if (n1 - n0 < 200) continue;
+      // (no railway leaves a metro: both ends are termini, at the works or the yard)
+      r.ends = { a0: "buffer", a1: "buffer" };
+      P.railCut = (P.railCut || 0) + Math.round((n0 - r.a0) + (r.a1 - n1));
+      r.a0 = r2(n0); r.a1 = r2(n1);
+      // its yard's tracks stub-end at the far end from the station (the
+      // throat toward the city is where they leave the main line)
+      for (const y of P.rail) if (y.yard && y.axis === r.axis) {
+        const st = P.stations[0], c = st ? (al === "x" ? st.x : st.z) : (r.a0 + r.a1) / 2;
+        y.ends = Math.abs(y.a1 - c) > Math.abs(y.a0 - c) ? { a0: "open", a1: "buffer" } : { a0: "buffer", a1: "open" };
+      }
     }
     // the big car parks' island trees (lotLayout: the ground builds the islands)
     for (const pk of P.parking) {
@@ -3026,10 +3338,17 @@
   }
 
   // =====================================================================
-  //  THE SQUARE — a copy's centre superblock cleared to one paved square
-  //  with an abstract monument in the middle (Karvel: "a planned capital";
-  //  a monument of no one: a stepped plinth and a tapering pylon, no
-  //  figure, no symbol, no text). The rest of the plan is untouched.
+  //  THE SQUARE — a planned capital's centre (Karvel). It was the whole
+  //  centre superblock cleared to one paved field, 370 m a side, with a
+  //  monument in the middle and the backs of ordinary office blocks round
+  //  it: an empty superblock (metro sweep, 2026-12). A capital's square is
+  //  framed by the buildings that make it one: the House of the Republic
+  //  and its tower across the north side with the reviewing stand in front,
+  //  the ministry and the national museum and assembly hall down the long
+  //  sides behind avenues of trees, the hotel and the palace of culture on
+  //  the south corners, and the square itself open to the south, toward
+  //  the station, behind a row of flag masts. The monument stays where it
+  //  was (a pylon of no one: no figure, no symbol, no text).
   // =====================================================================
   function ceremonialSquare(P, opt) {
     let c = null;
@@ -3046,22 +3365,74 @@
     P.trees = P.trees.filter(function (t) { return !inside(t.x, t.z); });
     P.plazas = P.plazas.filter(function (r) { return !inside((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); });
     P.parking = P.parking.filter(function (r) { return !inside((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); });
+    P.parks = P.parks.filter(function (r) { return !inside((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2); });
     P.landmarks = P.landmarks.filter(function (l) { return !(l.kind === "tower" && inside(l.x, l.z)); });
     const blk = { x0: c.x0 + ah, x1: c.x1 - ah, z0: c.z0 + ah, z1: c.z1 - ah, use: "cbd", dist: c.dist, cell: key, sw: 4.5, r: 5, L: 1, square: true };
     P.blocks.push(blk);
-    P.plazas.push({ x0: blk.x0 + blk.sw, x1: blk.x1 - blk.sw, z0: blk.z0 + blk.sw, z1: blk.z1 - blk.sw, dist: c.dist, square: true });
-    // one line of trees round the square, 10 m in: the middle stays open
-    const i0 = blk.x0 + 14, i1 = blk.x1 - 14, j0 = blk.z0 + 14, j1 = blk.z1 - 14;
-    const line = function (xa, za, xb, zb) {
-      const L = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.floor(L / 14));
-      for (let k = 0; k <= n; k++) P.trees.push({ x: r2(lerp(xa, xb, k / n)), z: r2(lerp(za, zb, k / n)), s: 1.1, k: "avenue" });
-    };
-    line(i0, j0, i1, j0); line(i0, j1, i1, j1); line(i0, j0 + 14, i0, j1 - 14); line(i1, j0 + 14, i1, j1 - 14);
     const mx = (c.x0 + c.x1) / 2, mz = (c.z0 + c.z1) / 2;
-    if (opt && opt.monument) {
-      P.structs = P.structs || {};
-      (P.structs.monuments = P.structs.monuments || []).push({ x: mx, z: mz, kind: "pylon", base: 38, h: 82 });
+    // E: centre to the building line (the footway, then the front strip)
+    const E = Math.min(blk.x1 - blk.x0, blk.z1 - blk.z0) / 2 - blk.sw - FRONTAGE;
+    let nid = 0; for (const b of P.bldgs) nid = Math.max(nid, (b.id | 0) + 1);
+    const stone = 0xd6ccb6, stoneDark = 0xc2b59a, roofCol = 0x4a5a52;
+    const put = function (u0, u1, v0, v1, o) {
+      const b = Object.assign({ x: r2(mx + (u0 + u1) / 2), z: r2(mz + (v0 + v1) / 2), w: r2(u1 - u0), d: r2(v1 - v0), rot: 0, type: "civic", style: "stone",
+        wall: stone, glass: 0x2f3b44, roof: "flat", roofCol: roofCol, dist: c.dist, id: nid++, square: true }, o);
+      b.h = r2(b.h != null ? b.h : b.st * b.fh);
+      P.bldgs.push(b);
+      if (b.name) P.landmarks.push({ kind: "civic", x: b.x, z: b.z, name: b.name });
+      return b;
+    };
+    // the north side: the House of the Republic, two wings and the tower
+    const gv0 = -E, gv1 = -E + 40;
+    put(-124, -17, gv0, gv1, { st: 7, fh: 4.4, kind: "government", name: P.name + " House of the Republic" });
+    put(17, 124, gv0, gv1, { st: 7, fh: 4.4, kind: "government" });
+    {
+      const tw = 32, td = 38, y0 = 7 * 4.4;
+      const cx = mx, cz = mz + gv0 + td / 2;
+      const tiers = [
+        { w: tw, d: td, y0: 0, y1: y0, x: cx, z: cz, part: "podium" },
+        { w: 24, d: 28, y0: y0, y1: 74, x: cx, z: cz, part: "shaft" },
+        { w: 17, d: 20, y0: 74, y1: 102, x: cx, z: cz, part: "shaft" },
+        { w: 11, d: 13, y0: 102, y1: 118, x: cx, z: cz, part: "shaft" },
+      ];
+      P.bldgs.push({ x: r2(cx), z: r2(cz), w: tw, d: td, rot: 0, h: 118, st: 29, fh: 4.0, type: "tower", style: "deco", wall: stone, glass: 0x2f3b44,
+        roof: "spire", tiers: tiers, shop: false, dist: c.dist, id: nid++, kind: "government", square: true });
     }
+    // the long sides behind their avenues: the ministry west, the museum and
+    // the assembly hall east, each broken by a passage at the middle
+    const sv0 = gv1 + 10, sv1 = E - 66;
+    put(-E, -E + 30, sv0, -5, { st: 9, fh: 3.8, kind: "ministry", name: P.name + " Ministry of State" });
+    put(-E, -E + 30, 5, sv1, { st: 9, fh: 3.8, kind: "ministry" });
+    put(E - 30, E, sv0, -5, { st: 5, fh: 5.2, kind: "museum", name: P.name + " National Museum" });
+    put(E - 30, E, 5, sv1, { st: 4, fh: 6.0, kind: "hall", name: P.name + " Hall of the People" });
+    // the south corners: the hotel and the palace of culture, the square
+    // open between them to the street and the station beyond
+    put(-E, -E + 72, E - 56, E, { type: "office", st: 11, fh: 3.4, wall: stoneDark, kind: "hotel", name: "Hotel " + P.name, shop: true });
+    put(E - 72, E, E - 56, E, { st: 4, fh: 6.0, wall: stoneDark, kind: "theatre", name: P.name + " Palace of Culture" });
+    // the paving: the square between the buildings, the forecourt to the south
+    P.plazas.push({ x0: mx - E + 34, x1: mx + E - 34, z0: mz + gv1 + 2, z1: mz + E - 58, dist: c.dist, square: true });
+    P.plazas.push({ x0: mx - E + 74, x1: mx + E - 74, z0: mz + E - 58, z1: mz + E, dist: c.dist, square: true });
+    // gardens in the corners between the wings and the long sides
+    P.parks.push({ x0: mx - E, x1: mx - 126, z0: mz + gv0, z1: mz + sv0 - 2, kind: "park", dist: c.dist, square: true });
+    P.parks.push({ x0: mx + 126, x1: mx + E, z0: mz + gv0, z1: mz + sv0 - 2, kind: "park", dist: c.dist, square: true });
+    const row = function (xa, za, xb, zb, sp, k) {
+      const L = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.floor(L / sp));
+      for (let i = 0; i <= n; i++) P.trees.push({ x: r2(lerp(xa, xb, i / n)), z: r2(lerp(za, zb, i / n)), s: 1.05, k: k || "avenue" });
+    };
+    // the avenues down the long sides (two rows each), the garden trees
+    for (const u of [-E + 40, -E + 50, E - 50, E - 40]) row(mx + u, mz + sv0 + 4, mx + u, mz + sv1 - 4, 12);
+    for (const g of [[-E + 8, -134], [134, E - 8]]) {
+      row(mx + g[0], mz + gv0 + 8, mx + g[1], mz + gv0 + 8, 11);
+      row(mx + g[0], mz + sv0 - 10, mx + g[1], mz + sv0 - 10, 11);
+    }
+    // the reviewing stand under the tower, the flag masts on the south edge,
+    // the lamps round the square (city/metro_structs.js builds them)
+    P.structs = P.structs || {};
+    const mon = (P.structs.monuments = P.structs.monuments || []);
+    if (opt && opt.monument) mon.push({ x: mx, z: mz, kind: "pylon", base: 38, h: 82 });
+    mon.push({ x: mx, z: r2(mz + gv1 + 8), kind: "tribune", w: 64, d: 10, h: 6.2, face: 1 });
+    mon.push({ x: mx, z: r2(mz + E - 62), kind: "masts", half: 96, n: 13, h: 21 });
+    mon.push({ x: mx, z: r2(mz + (gv1 + 2 + E - 58) / 2), kind: "lamps", hw: E - 36, hd: (E - 58 - gv1 - 2) / 2 - 2, step: 30 });
     P.landmarks.push({ kind: "square", x: mx, z: mz, name: P.name + " Square" });
     P.square = { cell: key, x0: blk.x0, x1: blk.x1, z0: blk.z0, z1: blk.z1 };
     P.stats = stats(P);

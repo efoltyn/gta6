@@ -757,6 +757,7 @@
   // every mass, roof and setback at its true size, minus the parts under a
   // pixel past ~1 km (AC boxes, awnings, stoops, soffits, parapet returns)
   let FAR = false;
+  let YARD_RUN = null;           // [index, collider] marks round a terrace's yard (row -> runJob)
   // IDS: the job writes each vertex's building index (aFarId) for a far copy
   // whose buildings fade one by one (city/metro.js BUILT); FID grows with POS
   let IDS = false, FID = null, bId = 0;
@@ -2032,7 +2033,14 @@
       quad(bayX - bayW / 2, yb, hd, bayX + bayW / 2, yb, hd, bayX + bayW / 2, yb, hd + pj, bayX - bayW / 2, yb, hd + pj, 0, -1, 0, 0, 0, bayW, pj);
     }
     rf.bayW = bayW; rf.bayX = bayX; rf.bayTop = Math.min(st, 2) * fh;
-    if (b.yd > 3) rowYard(b, rf, hw, hd, st, fh, seed);
+    // (?cfg_METRO_ROW_YARDS=0 leaves the yards out: how the phone cost of a terrace yard is measured)
+    // (its own run of the tile's index buffer: a house made real and cut out
+    // of the tile, city/metro_walkin.js, keeps its yard, fences and wing)
+    if (b.yd > 3 && !(CBZ.CONFIG && CBZ.CONFIG.METRO_ROW_YARDS === false)) {
+      YARD_RUN = [ni, COLS ? COLS.length : 0];
+      rowYard(b, rf, hw, hd, st, fh, seed);
+      YARD_RUN.push(ni, COLS ? COLS.length : 0);
+    }
     if (FAR) { frame(0, 0, 0); rowCollider(b, rf, top); return top; }
     // cornice along the front
     const cy = mansard ? deckY + 0.1 : parTop;
@@ -2512,6 +2520,68 @@
     return top;
   }
 
+  /* A MULTI-STOREY CAR PARK (metro sweep, 2026-12): what a downtown block
+     that was one surface lot kerb to kerb becomes. Open decks you can read
+     as decks: shops along the ground floor's street faces, then on every
+     deck the slab edge and its concrete guard band standing 0.5 m proud of
+     the dark open slot above it, columns in the slot, the band's ledge and
+     soffit closed, a stair and lift core at one corner rising over the
+     roof deck, lamp posts on the roof. */
+  function ledgeRing(ox, oz, hwO, hdO, hwI, hdI, y, ny) {
+    const O = [[-hwO, -hdO], [hwO, -hdO], [hwO, hdO], [-hwO, hdO]], I = [[-hwI, -hdI], [hwI, -hdI], [hwI, hdI], [-hwI, hdI]];
+    for (let k = 0; k < 4; k++) {
+      const k1 = (k + 1) & 3;
+      quad(ox + O[k][0], y, oz + O[k][1], ox + O[k1][0], y, oz + O[k1][1], ox + I[k1][0], y, oz + I[k1][1], ox + I[k][0], y, oz + I[k][1], 0, ny, 0, 0, 0, 1, 1);
+    }
+  }
+  function garage(P, b, mask) {
+    frame(0, 0, 0);
+    const hw = b.w / 2, hd = b.d / 2, seed = seedOf(b), fh = b.fh || 3.1;
+    const conc = b.wall || 0xaaa69d, dark = 0x232528, y1 = GY + b.h, g1 = GY + 4.4, R = 0.5;
+    // the ground floor: shop fronts on the street faces, blank where it backs on
+    facade(conc, b.glass || 0x33424c, M_CONCRETE, 4.4, 3.4, 4.4); bSeed = seed;
+    walls(b.x, b.z, hw, hd, FOOT, g1, function (k) { bFl = (mask & (1 << k)) ? F_SHOP : F_BLANK; });
+    for (let y = g1; y < y1 - 0.4; y += fh) {
+      const yb = y + 1.15, yt = Math.min(y1, y + fh);
+      plain(conc, M_CONCRETE);
+      box(b.x, b.z, hw, hd, y, yb, true);                 // the slab edge and guard band
+      ledgeRing(b.x, b.z, hw, hd, hw - R, hd - R, yb, 1);
+      if (yt >= y1) break;
+      plain(dark);
+      box(b.x, b.z, hw - R, hd - R, yb, yt, true);         // the open slot: the deck in shadow
+      plain(conc, M_CONCRETE);
+      ledgeRing(b.x, b.z, hw, hd, hw - R, hd - R, yt, -1); // the next band's soffit
+      if (!FAR) {
+        plain(shade(conc, 0.92));
+        for (let k = 0; k < 4; k++) {
+          const f = FK[k], len = faceLen(k, hw - R, hd - R), n = Math.max(1, Math.round(len / 8.2));
+          for (let i = 1; i < n; i++) {
+            const t = i / n - 0.5;
+            const cx = b.x + f.nx * (k & 1 ? hw - R - 0.2 : 0) + (k & 1 ? 0 : t * 2 * (hw - R)), cz = b.z + f.nz * (k & 1 ? 0 : hd - R - 0.2) + (k & 1 ? t * 2 * (hd - R) : 0);
+            box(cx, cz, 0.22, 0.22, yb, yt, true);
+          }
+        }
+      }
+    }
+    // the roof deck, its parapet, the stair and lift core, the lamps
+    parapet(b.x, b.z, hw, hd, y1, y1 + 1.15, 0.3, conc, 0x55544f);
+    const cx = b.x - hw + 4.2, cz = b.z - hd + 3.6;
+    facade(shade(conc, 1.04), 0x2f3a44, M_CONCRETE, 3.4, 2.2, 3.4); bSeed = seed;
+    walls(cx, cz, 3.6, 3.0, y1, y1 + 3.6, function (k) { bFl = k === 0 ? F_DOOR : F_BLANK; if (k === 0) bDoor = DOOR_MID; });
+    plain(shade(conc, 1.1)); topQuad(cx, cz, 3.6, 3.0, y1 + 3.6);
+    if (!FAR) {
+      plain(0x3a3c3f);
+      for (let i = 0; i < 4; i++) {
+        const lx = b.x + (i & 1 ? 1 : -1) * (hw * 0.5), lz = b.z + (i & 2 ? 1 : -1) * (hd * 0.5);
+        box(lx, lz, 0.09, 0.09, y1, y1 + 6.5, false);
+        box(lx, lz, 0.32, 0.16, y1 + 6.5, y1 + 6.75, false);
+      }
+    }
+    aabb(b.x - hw, b.x + hw, b.z - hd, b.z + hd, 0, y1 + 1.15);
+    aabb(cx - 3.6, cx + 3.6, cz - 3.0, cz + 3.0, y1, y1 + 3.6);
+    return y1 + 3.6;
+  }
+
   function civic(P, b) {
     frame(0, 0, 0);
     const hw = b.w / 2, hd = b.d / 2, seed = seedOf(b), deck = deckOf(b);
@@ -2734,6 +2804,7 @@
       case "clocktower": return clocktower(P, b);
       case "barn": return barn(P, b);
       case "stadium": return stadium(P, b);
+      case "garage": return garage(P, b, mask);
       default: return slab(P, b, mask);
     }
   }
@@ -3531,13 +3602,19 @@
         const v0 = nv, i0 = ni, c0 = COLS ? COLS.length : 0;
         const vb = vbOf(P, i);
         BVAR = vb.v ? vb.v.vbits | 0 : 0;
-        tY = +vb.y || 0; bId = i;
+        tY = +vb.y || 0; bId = i; YARD_RUN = null;
         try { emit(P, vb, masks[i]); }
         catch (e) { if (typeof console !== "undefined") console.warn("[metro_fabric] building", B[i] && B[i].id, e); }
         BVAR = 0; tY = 0;
         frame(0, 0, 0);
         if (J.marks) J.marks.push(i, v0, nv);
-        if (J.rng) J.rng.push(i, i0, ni, c0, COLS ? COLS.length : 0);
+        if (J.rng) {
+          const c1 = COLS ? COLS.length : 0, Y = YARD_RUN && YARD_RUN.length === 4 ? YARD_RUN : null;
+          // a terrace's yard is a run of its own under the id -1 - i: never cut
+          if (Y) J.rng.push(i, i0, Y[0], c0, Y[1], -1 - i, Y[0], Y[2], Y[1], Y[3], i, Y[2], ni, Y[3], c1);
+          else J.rng.push(i, i0, ni, c0, c1);
+        }
+        YARD_RUN = null;
         if (J.vcuts) J.vcuts.push(nv, ni, J.rng ? J.rng.length : 0);
         if (now() >= end) break;
       }

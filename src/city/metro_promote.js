@@ -105,6 +105,9 @@
   // building was shattered instead). Returns the entry, or null.
   MP.request = function (rec, cb) {
     if (!CFG.METRO_PROMOTE || !rec || !rec.b || !inCity()) return null;
+    // a building the player walked into is real already (city/metro_walkin.js): the hit is its
+    const W = CBZ.metroWalkin && CBZ.metroWalkin.of ? CBZ.metroWalkin.of(rec.b) : null;
+    if (W && W.lot) { if (cb) { try { cb(W.lot, W); } catch (err) {} } return W; }
     let e = byB.get(rec.b);
     if (e) {
       if (e.state === "live") { if (cb) { try { cb(e.lot, e); } catch (err) {} } }
