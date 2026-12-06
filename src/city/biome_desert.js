@@ -98,9 +98,7 @@
   const CACTUS    = 0x4f7a43;             // saguaro green
   const SCRUB     = 0x8a8a4a;             // dry desert brush
   const TUMBLE    = 0x9c8a55;             // tumbleweed
-  const ASPHALT   = 0x4a4742;             // faded highway
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
-  const POLE      = 0x6e5436;             // creosote telephone pole
   const BONE      = 0xe9e2cf;             // bleached bone
 
   // ---- THE TOWN ("Dry Gulch") sub-rect ------------------------------------
@@ -1433,20 +1431,16 @@
     mergeAdd(mesaBand, cmat(RED_DK), { cast: true, receive: true });
 
     // =====================================================================
-    //  9) THE DESERT HIGHWAY — a faded asphalt deck cutting W→E across the
-    //     basin (z ≈ CZ-40), ONE merged plane, with a center line built as
-    //     instanced dashes (ONE InstancedMesh of thin pale quads). This is
-    //     the SPINE the gas station / diner / motel hang off, and where the
-    //     cars + telephone poles live. WHY a road in the wild: it's the
-    //     only reason any of these outposts exist out here.
+    //  9) THE DESERT HIGHWAY EAST OF TOWN — the SPINE the motel and the
+    //     Overseas Highway hang off, from Dry Gulch's last street out to the
+    //     basin's far rim, laid by the shared highway kit. West of the town
+    //     the road is the plan's Saltlands Highway (city/highwaynet.js), which
+    //     comes in on a diagonal now. (The plane-and-dashes road this file
+    //     drew when the kit was absent, and the telephone poles it strung
+    //     along the old ruled line across the whole basin, are gone: the kit
+    //     is always there, and no road follows that line any more.)
     // =====================================================================
-    // West of the town the spine is the plan's Saltlands Highway
-    // (city/highwaynet.js lays it up to TOWN_SPINE_MIN); this is the run east
-    // of the town, out to the basin's far rim.
-    const roadMin = TOWN_SPINE_MIN, roadMax = MAXX - 4;
-    const recMin = roadMin;
-    const spineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, roadMax]] : [[roadMin, roadMax]];
-    const highwayGeoms = [];
+    const spineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, MAXX - 4]] : [[TOWN_SPINE_MIN, MAXX - 4]];
     if (CBZ.buildHighway) {
       for (const run of spineRuns) {
         if (run[1] - run[0] < 1) continue;
@@ -1457,65 +1451,7 @@
           heightAt: CBZ.terrainHeight,
         });
       }
-    } else {
-      for (const run of spineRuns) if (run[1] - run[0] > 0.2) highwayGeoms.push(plane((run[0] + run[1]) / 2, HWY_Z, run[1] - run[0], 9, 0.05));
-      mergeAdd(highwayGeoms, cmat(ASPHALT), { receive: true });
     }
-    // Dashed centre line follows the regional road only; Dry Gulch supplies
-    // its own main-street paint over the town-owned segment.
-    const dashXs = [];
-    // COUNT rides the footprint: 60 dashes over the authored 880 m basin is a
-    // dash every 14.3 m, which is the ROAD MARKING, not a budget. Left fixed it
-    // would stretch to 23 m on a stage-4 basin and read as ticks. No rng here,
-    // so this is free of the seeded stream.
-    const nDash = CBZ.buildHighway ? 0 : Math.round(60 * FSC);
-    for (let i = 0; i < nDash; i++) {
-      const x = MINX + 12 + i * ((HX * 2 - 24) / nDash);
-      if (HAS_TOWN && x >= TOWN_SPINE_MIN && x <= TOWN_SPINE_MAX) continue;
-      dashXs.push(x);
-    }
-    const dashIM = new THREE.InstancedMesh(new THREE.PlaneGeometry(2.4, 0.3), cmat(LINE_PALE), Math.max(1, dashXs.length));
-    for (let i = 0; i < dashXs.length; i++) {
-      const x = dashXs[i];
-      dummy.position.set(x, 0.07, HWY_Z); dummy.scale.set(1, 1, 1);
-      dummy.rotation.set(-Math.PI / 2, 0, 0); dummy.updateMatrix();
-      dashIM.setMatrixAt(i, dummy.matrix);
-    }
-    dashIM.count = dashXs.length;
-    dashIM.instanceMatrix.needsUpdate = true; dashIM.matrixAutoUpdate = false;
-    if (dashXs.length) root.add(dashIM);
-
-    if (CFG.DESERT_PROP_SCATTER === true) {
-    // =====================================================================
-    // 10) TELEPHONE POLES — instanced posts + instanced crossarms running
-    //     alongside the highway. Poles get thin colliders. WHY: a power line
-    //     to nowhere reads as "civilization once reached out here," and
-    //     gives the empty road scale + rhythm.
-    // =====================================================================
-    // Same reasoning as the centre-line dashes: 26 poles over 880 m is a span
-    // of ~32 m, which is what gives the empty road its rhythm. Rides the scale.
-    const nPole = Math.round(26 * FSC);
-    const poleSpots = [];
-    for (let i = 0; i < nPole; i++) {
-      const x = MINX + 18 + i * ((HX * 2 - 36) / nPole);
-      if (HAS_TOWN && x >= TOWN_SPINE_MIN - 8 && x <= TOWN_SPINE_MAX + 8) continue;
-      poleSpots.push({ x, z: HWY_Z + 7 });
-    }
-    const poleGeo = new THREE.CylinderGeometry(0.22, 0.28, 8, 6);
-    const poleIM = new THREE.InstancedMesh(poleGeo, cmat(POLE), Math.max(1, poleSpots.length));
-    const armIM2 = new THREE.InstancedMesh(new THREE.BoxGeometry(2.2, 0.22, 0.22), cmat(POLE), Math.max(1, poleSpots.length));
-    for (let i = 0; i < poleSpots.length; i++) {
-      const x = poleSpots[i].x, z = poleSpots[i].z;          // along the road's south shoulder
-      dummy.position.set(x, 4, z); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0);
-      dummy.updateMatrix(); poleIM.setMatrixAt(i, dummy.matrix);
-      dummy.position.set(x, 7.0, z); dummy.updateMatrix(); armIM2.setMatrixAt(i, dummy.matrix);
-      solid(x, z, 0.6, 0.6, 8);
-    }
-    poleIM.count = armIM2.count = poleSpots.length;
-    poleIM.instanceMatrix.needsUpdate = true; armIM2.instanceMatrix.needsUpdate = true;
-    poleIM.matrixAutoUpdate = false; armIM2.matrixAutoUpdate = false;
-    poleIM.castShadow = true; root.add(poleIM); root.add(armIM2);
-    } // DESERT_PROP_SCATTER
 
     // =====================================================================
     // 11) LANDMARKS — the WHY anchors. Built with cityMakeBuilding so the
