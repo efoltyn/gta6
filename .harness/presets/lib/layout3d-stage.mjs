@@ -16,7 +16,7 @@
      id     short-kebab-case, unique
      label  what the reader is looking at, in plain words
      focus  "BEFORE: what was wrong. AFTER: what it is now." Plain English, short.
-     kind   "layout" | "fake3d" | "play" (a page that shows a check played in the game)
+     kind   "layout" | "fake3d"
      view   the BODY of a function (CBZ, THREE, H, side) => view. It runs in the
             page on BOTH builds, so it must find its place from things both
             builds have (a lot kind, a building name, a fixed coordinate), never
@@ -83,17 +83,23 @@ async function stage(input) {
       return false;
     }, 300000, 350);
     if (!playing) return { ok: false, err: "never reached city playing" };
-    try { if (CBZ.setQualityLevel) CBZ.setQualityLevel(3); } catch (_) {}
-    // The world finishes building on the live loop. It used to be a flat 45 s
-    // wait on every boot; now it is as long as the streamer still has work
-    // queued or the scene is still growing (6 s at least, 45 s at most).
+    // desktop shots force the top quality; a phone run (look.mjs --phone) keeps
+    // the phone's own quality, which is what the owner sees and half the memory
+    if (!(input.frame && input.frame.mobile)) { try { if (CBZ.setQualityLevel) CBZ.setQualityLevel(3); } catch (_) {} }
+    // The world finishes building on the live loop. Settled = for 2 s the
+    // streamer built nothing new and the colliders moved by under 1% (cars and
+    // people keep nudging them). Not "nothing queued": the streamer always
+    // keeps ~250 far-off jobs queued that never drain, so that test never
+    // passed and every boot sat out the full 45 s (measured 2026-12-06: the
+    // world is steady ~18 s after play starts). 10 s at least, 30 s at most;
+    // each view then streams its own area with its steps/settleMs.
     {
-      const t0 = Date.now(); let last = -1, calm = 0;
-      while (Date.now() - t0 < 45000) {
+      const t0 = Date.now(); let lastB = -1, lastC = -1, calm = 0;
+      while (Date.now() - t0 < 30000) {
         await wait(500);
-        const st = CBZ.streamStats || {}, n = (CBZ.colliders ? CBZ.colliders.length : 0) + (st.built || 0);
-        calm = (!st.queued && n === last) ? calm + 1 : 0; last = n;
-        if (calm >= 4 && Date.now() - t0 > 6000) break;
+        const st = CBZ.streamStats || {}, b = st.built || 0, c = CBZ.colliders ? CBZ.colliders.length : 0;
+        calm = (b === lastB && Math.abs(c - lastC) <= c * 0.01) ? calm + 1 : 0; lastB = b; lastC = c;
+        if (calm >= 4 && Date.now() - t0 > 10000) break;
       }
     }
     if (CBZ.setFPS) CBZ.setFPS(false);
@@ -241,7 +247,7 @@ async function stage(input) {
   S.overlay.innerHTML =
     `<div style="position:absolute;top:18px;left:18px;max-width:640px;padding:12px 16px 13px;border-radius:12px;background:rgba(10,14,20,.74);text-shadow:none">`
     + `<span style="display:inline-block;padding:5px 10px;border-radius:6px;background:${before ? "#c94c4c" : "#218b60"};font-size:12px;font-weight:900;letter-spacing:.12em">${before ? "BEFORE" : "AFTER"}</span>`
-    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : subject.kind === "play" ? "PLAY CHECK" : "FAKE 3D"}</span>`
+    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : "FAKE 3D"}</span>`
     + `<div style="margin-top:9px;font-size:22px;font-weight:800;line-height:1.2">${esc(subject.label)}</div>`
     + `<div style="margin-top:6px;color:#dbe5ec;font-size:13.5px;line-height:1.45">${esc(subject.focus)}</div>`
     + (err ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "")
