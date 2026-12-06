@@ -52,7 +52,10 @@
      node tools/look.mjs --preset .harness/presets/<name>.mjs --out <dir> [--subjects a,b] [--root <other tree>]
    The report (both sides):
      ba --preset <name> --before http://127.0.0.1:<port>/ --keep-going --no-open --cdp-timeout 900000
-   where <port> serves a checkout of the code before the change. */
+   where <port> serves a checkout of the code before the change.
+   HARNESS TRAP: run from a git worktree, ba names the repo after the worktree's
+   FOLDER, so the report lands in ~/harness/out/<folder>/ instead of
+   ~/harness/out/gta6/. Pass --out ~/harness/out/gta6/<name>-<stamp> there. */
 
 async function stage(input) {
   const CBZ = window.CBZ, THREE = window.THREE;
@@ -210,8 +213,9 @@ async function stage(input) {
     + `<div style="position:absolute;top:60px;left:26px;font-size:24px;font-weight:800;max-width:760px">${esc(subject.label)}</div>`
     + `<div style="position:absolute;top:94px;left:28px;color:#d5e0e8;font-size:13px;max-width:700px;line-height:1.45">${esc(subject.focus)}</div>`
     + (err ? `<div style="position:absolute;top:170px;left:28px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "");
-  const info = (CBZ.renderer.info && CBZ.renderer.info.render) || {};
-  return { ok: !err, err, metrics: { triangles: Number(info.triangles || 0) } };
+  // no metrics: what is drawn depends on what has streamed in, so a triangle
+  // count here would report noise as a result
+  return { ok: !err, err };
 }
 
 export { stage };
