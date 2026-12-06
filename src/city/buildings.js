@@ -4149,6 +4149,9 @@
     // your face, standing on the shelves as its own model.
     { kind: "eyewear",  name: "Shades Optical",  sign: 0x2f3a4a, storeys: 1, retail: true },
     { kind: "electronics", name: "Volt Electronics", sign: 0x39d0c0, storeys: 1, retail: true },
+    // the chemist's: medicine over the dispensary counter, first aid, drinks
+    // and the small things a drugstore keeps by its till
+    { kind: "pharmacy", name: "Crownhill Pharmacy", sign: 0x2f8a5a, storeys: 1, retail: true },
     { kind: "carlot",   name: "Premium Autos",   sign: 0xe88a3c, storeys: 1, carlot: true, retail: true },
     { kind: "realtor",  name: "Keystone Realty", sign: 0x4fd0a0, storeys: 1, realtor: true },
     { kind: "chop",     name: "Cut-Rate Chop Shop", sign: 0xd0a23c, storeys: 1, chop: true, retail: true },
@@ -4984,6 +4987,18 @@
     const leafTop = DOORH - 0.02;
     const DOORHALF = DOORW / 2 + 0.75;            // the piers either side carry the lantern and the number
     const houseNo = opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
+    /* A FIRE HOUSE'S FRONT IS ITS ENGINE DOORS (opts.apparatus { w, h }). It
+       was a shop's front: one 4.8 m roll-up hole between two panes of shop
+       glass, on a 3.2 m storey a fire engine does not fit under. Now: an
+       engine door either side of the street door, as wide and as tall as an
+       engine needs (the storey is passed tall, opts.fh), each in line with
+       its bay inside (city/downtown_rooms.js reads these same numbers off
+       the record), and the street door between them on its own piers. */
+    const apparatusBays = opts.apparatus ? (function () {
+      const AW = opts.apparatus.w || 3.7, AH = Math.min(opts.apparatus.h || 4.2, FH - 0.4);
+      const tc = DOORHALF + 0.4 + AW / 2;
+      return [-tc, tc].map(function (t) { return { t: t, t0: t - AW / 2, t1: t + AW / 2, h: AH, w: AW }; });
+    })() : null;
 
     // ---- 1. THE FACADE, RECORDED -------------------------------------------
     const kitRecs = [];                           // [x, y, z, w, h, d, col] building-local
@@ -5034,6 +5049,8 @@
         slabCx, slabCz, slabW, slabD,
         garageGround: !!opts.garageGround,
         showroom: !!opts.showroom,
+        // the engine doors: the order leaves their whole span open
+        apparatus: apparatusBays ? { span: 2 * apparatusBays[1].t1, h: apparatusBays[1].h } : null,
         civic: civicSpec,
         // THE FACADE KIT's spec, written at the CALL SITE exactly the way
         // govcomplex.js writes {crown, order, motto} for the Capitol. Absent on
@@ -5265,7 +5282,7 @@
     function special(f, k) {
       if (k !== 0) return false;
       if (opts.garageGround) return true;
-      return f.s === doorSide && (opts.showroom || cityRetail);
+      return f.s === doorSide && (opts.showroom || cityRetail || !!apparatusBays);
     }
     const openings = [];
     const doorBand = function (f, k) { return k === 0 && f.s === doorSide && !opts.garageGround; };
@@ -5377,7 +5394,16 @@
         if (t1 - t0 >= 0.6) openings.push({ s: f.s, k: 0, t0: t0, t1: t1, y0: y0 || 0, y1: y1, style: role === "storefront" ? "storefront" : "shop", bare: false, role: role, front: true });
         return t1 - t0 >= 0.6;
       };
-      if (opts.garageGround && opts.hangarBay && opts.hangarBay.s === f.s) {
+      if (apparatusBays) {
+        for (const ab of apparatusBays) bays.push({ s: f.s, t0: ab.t0, t1: ab.t1, y1: ab.h, engine: true });
+        // the wall beyond each engine door keeps a tall window of the order's
+        const outer = apparatusBays[1].t1 + 1.0, edge = Math.min(hi, span / 2 - 1.0);
+        if (edge - outer >= 1.3) {
+          const ww = Math.min(2.2, edge - outer), wc = (outer + edge) / 2;
+          for (const sg of [-1, 1]) openings.push({ s: f.s, k: 0, t0: sg * wc - ww / 2, t1: sg * wc + ww / 2, y0: 1.0, y1: Math.min(apparatusBays[1].h, FH - 0.8),
+            style: civicF ? "civic" : "sash", lintel: true });
+        }
+      } else if (opts.garageGround && opts.hangarBay && opts.hangarBay.s === f.s) {
         // THE HANGAR DOOR (the flagship's deck keeps an F-35A: 10.7 m span,
         // 4.4 m tall): one opening as wide as the jet plus a metre a side and
         // through TWO storeys (the deck is double height over the bay, see
@@ -5663,6 +5689,13 @@
       const f = FACES[bb.s];
       FO.box(E, f, bb.t0 + 0.05, bb.t1 - 0.05, bb.y1 - 0.22, bb.y1, -0.34, -0.06, 0x8a93a0);
       for (let i = 0; i < 2; i++) FO.box(E, f, bb.t0 + 0.1, bb.t1 - 0.1, bb.y1 - 0.10 - i * 0.08, bb.y1 - 0.07 - i * 0.08, -0.06, -0.03, 0x6b7480);
+    }
+    // the engine doors: raised, their leaves up under the ceiling on their
+    // tracks, the jambs, the bollards, the lamps, the lines on the apron
+    // (city/firehouse.js)
+    if (apparatusBays && CBZ.firehouseFront) {
+      try { CBZ.firehouseFront(E, FO, FACES[doorSide], apparatusBays, { WT: WT, FH: FH, reach: opts.reach || 0, color: color }); }
+      catch (err) { console.warn("[fire house front]", err); }
     }
     if (sideDoor) {
       const f = FACES[sideDoor.s];
@@ -6028,6 +6061,8 @@
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
       lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null
+      // a fire house's engine doors on the door face ({t, t0, t1, h, w}, t along the face): its bays line up on them
+      apparatus: apparatusBays ? { side: doorSide, bays: apparatusBays } : null,
       clearFloorPoint, wt: WT,                      // wt: exact wall thickness, so elevators.js seats rigs flush to the real facade
       localDoor,                                    // building-local doorway + INWARD normal (interior programs orient rooms off the way you arrive)
       floorSlabs,                                   // intermediate floor slabs, each a carvable list of pieces (CBZ.cityCarveShaft)
@@ -6413,7 +6448,7 @@
      filling station always has one (in the clerk's corner,
      world/fuel_station.js), and it is the one that stocks its shelves with
      real goods (city/storegoods.js). */
-  const SAFE_TRADES = { gas: 1, store: 0.75, food: 0.55, hardware: 0.65, electronics: 0.8, drugs: 0.9, transit: 0.5, barber: 0.35, eyewear: 0.4, gym: 0.3 };
+  const SAFE_TRADES = { gas: 1, store: 0.75, food: 0.55, hardware: 0.65, electronics: 0.8, drugs: 0.9, transit: 0.5, barber: 0.35, eyewear: 0.4, gym: 0.3, pharmacy: 0.7 };
   function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
     const odds = SAFE_TRADES[kind];
     if (!odds || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
@@ -6518,6 +6553,11 @@
     return (b && Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
   }
   CBZ.cityGroundTop = groundTop;
+  // storey k's floor, building-local: the shell's own floor tops (a fire
+  // station's storeys are 4.6 m), else the standard storey
+  function upperY(b, k) {
+    return (b && Array.isArray(b.floorTops) && b.floorTops[k] != null) ? b.floorTops[k] : k * (b && b.FH > 2.4 ? b.FH : FH);
+  }
   function bounded(b, site, fn) {
     return CBZ.interiorBounded ? CBZ.interiorBounded(b, fn, site) : fn();
   }
@@ -7237,28 +7277,142 @@
           //  store (clothingstore.js) stands REAL buyable mannequins across the
           //  entrance, and the deco pair just crowded the same floor.)
         } else {
-          // barber: two chairs facing wall mirrors
-          for (const side of [-1, 1]) {
-            const p = pt(6.0, side * (halfTan - 1.6), 0.9);
+          /* A BARBERSHOP, NOT TWO CHAIRS IN A HALL. It was a barber chair on
+             each side wall of a 20 m floor and nothing else. A barbershop is
+             a row of stations down one wall (each its chair facing its own
+             mirror over a counter with the tools on it), the basin at the
+             end of the row, and the waiting chairs down the other wall where
+             you sit and watch until it is your turn. The products for sale
+             stand past the waiting row (city/storegoods.js), the till at the
+             back. (The mirrors over the stations are fitout_work.js's, hung
+             at these same depths: CBZ.cityBarberStations.) */
+          const wallIn = halfTan - (b.wt != null ? b.wt : 0.4);
+          const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
+          const BLK = 0x1f2124, CHR = 0x8a8f97, LEATHER = 0x6b1f1f, CAB = 0xe9e6df;
+          let last = -1;
+          for (const dIn of ST) {
+            // the station: a cabinet with drawers against the wall, its top,
+            // the tools on it (clippers, a spray bottle, the jar of combs, a
+            // dryer in its holster)
+            const c = pt(dIn, -(wallIn - 0.25), 0.05);
+            if (!c) continue;
+            decor(c, 0.42, 0.44, 0.84, 1.2, CAB);
+            decor(off(c, 0, 0), 0.86, 0.48, 0.04, 1.26, BLK);
+            for (let i = 0; i < 3; i++) decor(off(c, 0.225, -0.4 + i * 0.4), 0.55, 0.01, 0.22, 0.34, 0xd6d2c8);
+            decor(off(c, 0.06, -0.35), 0.92, 0.08, 0.08, 0.14, BLK);                  // clippers
+            decor(off(c, 0.06, -0.1), 0.96, 0.07, 0.16, 0.07, 0x3f8fd0);              // the spray bottle
+            decor(off(c, 0.04, 0.18), 0.97, 0.1, 0.18, 0.1, 0x2f8fb8);                // the jar of combs
+            decor(off(c, 0.04, 0.42), 0.95, 0.12, 0.14, 0.2, 0x2a2d31);               // the dryer
+            // the chair, facing its mirror (the sitter faces -tangent)
+            const p = pt(dIn, -(wallIn - 1.3), 0.6);
             if (!p) continue;
-            // A BARBER CHAIR, built like one: a floor plate, a hydraulic
-            // column, a footrest, a leather cushion at 0.48 and a high back.
-            // The old pair was a 0.9-tall pedestal with a 0.5 block on top —
-            // a seat at 1.25, half a metre above where anyone can sit.
-            // The sitter faces +side along the TANGENT, so "behind" is -side on
-            // the tangent and the arms sit either side of them on the IN axis.
-            const bface = Math.atan2(side * tx, side * tz);
+            const bface = Math.atan2(-tx, -tz);
             decor(p, 0.03, 0.70, 0.06, 0.70, 0x32363d);                            // floor plate
-            decor(p, 0.24, 0.20, 0.36, 0.20, 0x8a8f97);                            // chrome column
+            decor(p, 0.24, 0.20, 0.36, 0.20, CHR);                                 // the hydraulic column
             decor(p, 0.42, 0.62, 0.10, 0.62, 0x32363d);                            // seat frame
-            decor(p, 0.465, 0.58, 0.05, 0.58, 0x6b1f1f);                           // leather cushion → 0.49
-            decor(off(p, -side * 0.34), 0.86, 0.12, 0.74, 0.58, 0x6b1f1f);         // high back → 1.23
-            for (const a2 of [-1, 1]) decor(off(p, 0, a2 * 0.29), 0.60, 0.56, 0.10, 0.06, 0x8a8f97);  // chrome arms
-            seatP(p, bface, "chair", 0.49);                                        // face the mirror
-            // (the mirror itself is fitout_work.js's shopBarberMirrors; the one
-            //  that used to be typed here never passed its own wall gate)
+            decor(p, 0.465, 0.58, 0.05, 0.58, LEATHER);                            // the cushion -> 0.49
+            decor(off(p, 0.34), 0.86, 0.12, 0.74, 0.58, LEATHER);                  // the high back -> 1.23
+            decor(off(p, 0.36), 1.3, 0.1, 0.16, 0.3, LEATHER);                     // the headrest
+            for (const a2 of [-1, 1]) decor(off(p, 0, a2 * 0.29), 0.60, 0.56, 0.10, 0.06, CHR);   // the arms
+            decor(off(p, -0.42), 0.2, 0.08, 0.04, 0.44, CHR);                      // the footrest
+            decor(off(p, -0.34), 0.11, 0.04, 0.2, 0.04, CHR);
+            seatP(p, bface, "chair", 0.49);
+            last = dIn;
+          }
+          // the shampoo basin at the end of the row: a cabinet, the bowl with
+          // its neck rest, the mixer tap; the reclining chair in front of it,
+          // its back to the basin
+          if (last > 0) {
+            const bIn = last + 1.8, c = pt(bIn, -(wallIn - 0.3), 0.05);
+            if (c) {
+              decor(c, 0.42, 0.56, 0.84, 0.9, BLK);
+              decor(off(c, 0.02, 0), 0.88, 0.5, 0.08, 0.66, 0xf2f2ee);
+              decor(off(c, 0.06, 0), 0.9, 0.36, 0.05, 0.46, 0x9aa6ac);             // the bowl, seen from above
+              decor(off(c, -0.22, 0), 1.0, 0.06, 0.16, 0.06, CHR);                 // the tap
+              const ch = pt(bIn, -(wallIn - 1.15), 0.5);
+              if (ch) {
+                decor(ch, 0.24, 0.6, 0.48, 0.6, BLK);
+                decor(ch, 0.5, 0.56, 0.06, 0.6, LEATHER);
+                decor(off(ch, -0.32), 0.82, 0.1, 0.5, 0.56, LEATHER);              // the back, toward the basin
+                seatP(ch, Math.atan2(tx, tz), "chair", 0.53);
+              }
+            }
+          }
+          // the waiting row down the other wall, facing the chairs, and a low
+          // table of magazines at its end; a coat stand by the door
+          for (let i = 0; i < 4; i++) {
+            const p = pt(2.6 + i * 0.62, wallIn - 0.34, 0.25);
+            if (!p) continue;
+            if (!kitP("chair", p, Math.atan2(-tx, -tz), { tone: { frame: 0x2a2d31, seat: 0x3a3e46 } })) {
+              decor(p, 0.42, 0.46, 0.06, 0.46, 0x3a3e46); decor(off(p, 0.2), 0.72, 0.06, 0.5, 0.44, 0x3a3e46);
+              for (const e of [-0.19, 0.19]) for (const f2 of [-0.19, 0.19]) decor(off(p, e, f2), 0.2, 0.03, 0.4, 0.03, 0x2a2d31);
+              seatP(p, Math.atan2(-tx, -tz), "chair", 0.45);
+            }
+          }
+          { const t = pt(2.6 + 4 * 0.62 + 0.3, wallIn - 0.38, 0.2);
+            if (t) {
+              decor(t, 0.44, 0.5, 0.04, 0.5, 0x6b4a2a);
+              for (const e of [-0.2, 0.2]) for (const f2 of [-0.2, 0.2]) decor(off(t, e, f2), 0.21, 0.03, 0.42, 0.03, 0x4a3220);
+              for (let i = 0; i < 3; i++) decor(off(t, -0.08 + i * 0.07, -0.1 + i * 0.09), 0.465 + i * 0.008, 0.21, 0.008, 0.28, [0xc0392b, 0x2f5fa8, 0xe8c23a][i]);
+            } }
+        }
+        break;
+      }
+      case "pharmacy": {
+        /* THE DISPENSARY. A chemist's is a shop floor of aisles (city/
+           storegoods.js) with the pharmacy at the back: the counter you
+           collect at, and behind the pharmacist the dispensary's shelving,
+           cartons of medicine in their rows, the locked cabinet and the
+           medicines fridge, a green cross lit over it all. Prescription
+           medicine is never on the shop floor: it stands behind the counter. */
+        const back = 2 * halfIn - (b.wt != null ? b.wt : 0.4) - 0.2;
+        const CART = [0xf2f2ee, 0xd8e6f2, 0xe6f2e6, 0xf2e6d8, 0xc9dcef];
+        let units = 0;
+        for (let k = -1; k <= 1; k++) {
+          const lat = k * 1.05, p = pt(back, lat, 0.05);
+          if (!p) continue;
+          units++;
+          // the unit: a back panel, two sides, a top; the shelves between
+          decor(off(p, 0, 0.165), 1.1, 1.0, 2.2, 0.03, 0xe4e6e8);
+          for (const e of [-0.49, 0.49]) decor(off(p, e, 0), 1.1, 0.02, 2.2, 0.36, 0xd4d8dc);
+          decor(p, 2.21, 1.0, 0.03, 0.36, 0xd4d8dc);
+          for (let r = 0; r < 5; r++) {
+            const y = 0.18 + r * 0.42;
+            decor(off(p, 0, -0.02), y, 0.96, 0.025, 0.34, 0xc9cdd2);               // the shelf
+            // cartons standing in a row, their widths and colours varied
+            let x = -0.44;
+            for (let n = 0; n < 7 && x < 0.42; n++) {
+              const cw2 = 0.07 + (((k + 9) * 7 + r * 3 + n * 5) % 4) * 0.025, ch2 = 0.12 + (((k + 9) * 3 + n) % 3) * 0.04;
+              decor(off(p, x + cw2 / 2, -0.06), y + 0.0125 + ch2 / 2, cw2 - 0.01, ch2, 0.16, CART[((k + 9) + r + n) % CART.length]);
+              x += cw2 + 0.015;
+            }
           }
         }
+        // the locked cabinet and the medicines fridge, at the ends of the run
+        for (const s of [-1, 1]) {
+          const p = pt(back - (s < 0 ? 0.07 : 0.12), s * 2.15, 0.05);
+          if (!p) continue;
+          if (s < 0) {
+            decor(p, 0.95, 0.9, 1.9, 0.5, 0x7b828a); decor(off(p, 0, -0.26), 0.95, 0.84, 1.8, 0.02, 0x8b9299);
+            decor(off(p, 0.3, -0.28), 1.2, 0.09, 0.13, 0.02, 0x1c1e22); glow(off(p, 0.3, -0.29), 1.25, 0.05, 0.02, 0.01, 0xd04040, 0.8);
+          } else {
+            decor(p, 0.95, 0.7, 1.9, 0.6, 0xe9ecee); decor(off(p, 0, -0.31), 1.0, 0.6, 1.3, 0.02, 0xa9c8d8);
+            for (let i = 0; i < 4; i++) decor(off(p, 0, -0.05), 0.45 + i * 0.3, 0.6, 0.012, 0.5, 0xc9ced4);
+          }
+        }
+        // the green cross, lit, over the dispensary
+        { const p = pt(back + 0.12, 0, 0.0);
+          if (p && FHl > 2.9) {
+            const cy = Math.min(FHl - 0.5, 2.65);
+            glow(p, cy, 0.5, 0.16, 0.06, 0x2fbf6a, 0.9); glow(p, cy, 0.16, 0.5, 0.06, 0x2fbf6a, 0.9);
+          } }
+        // the waiting chairs for a prescription, by the counter's end
+        for (let i = 0; i < 3; i++) {
+          const p = pt(2 * halfIn - 4.5 + i * 0.62, -(halfTan - (b.wt != null ? b.wt : 0.4) - 0.36), 0.25);
+          if (!p) continue;
+          if (!kitP("chair", p, Math.atan2(tx, tz), {})) { decor(p, 0.42, 0.46, 0.06, 0.46, 0x3a5a4a); seatP(p, Math.atan2(tx, tz), "chair", 0.45); }
+        }
+        void units;
         break;
       }
       case "drugs": {
@@ -7523,7 +7677,7 @@
   // a small accent colour per trade (register screen / glow tint)
   function kindAccent(kind) {
     const A = { guns: 0x7ed957, jewelry: 0xffe08a, pawn: 0xffe08a, bar: 0xe85d8a, bank: 0x5b8bff,
-      food: 0xff9e6b, gym: 0x66d9c0, clothing: 0xc792ea, drugs: 0x4caf6e, electronics: 0x39d0c0,
+      food: 0xff9e6b, gym: 0x66d9c0, clothing: 0xc792ea, drugs: 0x4caf6e, electronics: 0x39d0c0, pharmacy: 0x2f8a5a,
       hardware: 0xffd166, hospital: 0xff6b6b, gas: 0xe24b4b, security: 0x49a0c0, casino: 0xc9a227,
       barber: 0x6bb6ff, realtor: 0x4fd0a0, carlot: 0xe88a3c, chop: 0xd0a23c, cityhall: 0xd8dde8 };
     if (A[kind] != null) return A[kind];
@@ -7538,6 +7692,14 @@
     furnishInterior(b, kind, door);
   }
   CBZ.cityFurnishInterior = function (b, kind, door) { furnishInterior(b, kind, door); };
+  // a barbershop's stations down its -tangent wall: the depths (metres in from
+  // the door wall) where each chair faces its mirror. The fit-out hangs the
+  // mirrors at the same depths (city/fitout_work.js shopBarberMirrors).
+  CBZ.cityBarberStations = function (halfIn) {
+    const out = [], end = 2 * halfIn - 6.2;
+    for (let d = 3.2; d <= end + 1e-6 && out.length < 6; d += 1.75) out.push(d);
+    return out;
+  };
 
   /* THE LISTED HOME ON A TOWER'S TOP STOREY IS A FLAT ON THAT FLOOR, not the
      whole 27 m plate. The storey is a corridor of flats like the ones under
@@ -9137,8 +9299,12 @@
           : (shop.kind === "bank" || shop.kind === "security") ? ({ style: "stone" })
           : (driveIn && shopStoreys <= 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
           : (streetDress(lot, shopStoreys, true) || false);
+        // THE FIRE HOUSE stands its engines on a storey an engine fits
+        // under (4.6 m) behind two engine doors (makeBuilding: apparatusBays)
+        const engines = shop.kind === "firestation";
         const shopOpts = {
-          showroom: driveIn,
+          showroom: driveIn && !engines,
+          apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
           retail: !!shop.retail, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
           storefront: !porticoLive, houseNumber: addrNum,
@@ -9297,9 +9463,10 @@
             }
             if (deferShopInt) eagerUpperK.push(k);
             // (a bank's first floor is rooms off an open office: city/bank.js)
+            // (each storey at the shell's own floor top: the fire station's are 4.6 m)
             else if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
-              && !coherentFloor(b, k * FH, shop.kind, "above"))
-              furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+              && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
+              furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
           }
           if (deferShopInt) {
             queueLazyInterior(b, lot.cx, lot.cz, function () {
@@ -9307,8 +9474,8 @@
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
                 if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
-                  && !coherentFloor(b, k * FH, shop.kind, "above"))
-                  furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
+                  && !coherentFloor(b, upperY(b, k), shop.kind, "above"))
+                  furnishApartmentFloor(b, upperY(b, k), (lot.i | 0) * 7 + (lot.j | 0) + k);
               }
             }, { r: 45 });
           }
@@ -10675,9 +10842,12 @@
     const leafMs = VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6fa452)] : [parkMat(0x3f7d3a), parkMat(0x4f9942)];
     let vi = 0;
     const feet = [];
+    // (the two north quadrants hold the playground and the pavilion,
+    // city/park_kit.js: their trees stand out in the quadrants' far corners)
     for (const [qx, qz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const x = cx + qx * w * 0.28 + (rng() - 0.5) * 2.0;
-      const z = cz + qz * d * 0.28 + (rng() - 0.5) * 2.0;
+      const tf = (qz < 0 && CBZ.parkFacilities) ? 0.42 : 0.28;
+      const x = cx + qx * w * tf + (rng() - 0.5) * 2.0;
+      const z = cz + qz * d * tf + (rng() - 0.5) * 2.0;
       lot.groundTrees.push({ x, z });                    // the painted mulch ring (city/cityground.js)
       const th = 2.2 + rng() * 1.0;                     // trunk height to the crown
       const hv = CBZ.hash01 ? CBZ.hash01(x, z, 9103) : 0.5;
@@ -10703,6 +10873,9 @@
       feet.push(x, Y, z, r0 * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
     }
     if (CBZ.treeFoot) CBZ.treeFoot.add(root, feet, { name: "park", fogScale: 0.10 });
+    // THE PARK'S BUILDINGS: a pavilion, public toilets, a playground
+    // (city/park_kit.js; no rng: everything above drew what it always drew)
+    if (CBZ.parkFacilities) { try { CBZ.parkFacilities(root, lot, { cx: cx, cz: cz, Y: Y, w: w, d: d }); } catch (e) { console.error("[park facilities]", e); } }
   }
 
   // (the flavour-word shelf grab that stood here is gone: every shop's

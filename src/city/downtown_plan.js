@@ -97,7 +97,9 @@
              drive: true = cars cross the footway here (a forecourt trade)
              safe: true = it keeps a floor safe behind the counter (the
                    optician, the trap house and the transit hub did on the
-                   old grid, where a coin on the lot's position decided) */
+                   old grid, where a coin on the lot's position decided)
+             driveHalf: the crossing's half width where it is wider than a
+                   car's (the fire station's two engine doors) */
   const PARCELS = [
     // the beachfront row (Beach Drive), west of the avenue
     [0, 0, "motel",      "N", NP, { drive: true }],
@@ -156,6 +158,26 @@
     // park behind the Main Street shops. (Last in the list, so every parcel
     // above it rolls what it always rolled.)
     [6, 2, "bar",        "W", EG, { st: 2 }],
+    /* WHAT THE CITY HAD NO PARCEL FOR. The fire station, the library, the
+       City Hall Annex, the hardware store, the electronics shop, the barber
+       and the chemist were trades with their own rooms and their own desks,
+       and no parcel stood one: the house watch, the archives and the filing
+       window were in no building a player could walk to. They are on the
+       end of the list, so every parcel above keeps what it drew.
+       (j 7: the backlands between Market Street's row and the South Quay's,
+       where the yards were wider than the yards need) */
+    [1, 2, "cityannex",   "E", MT, { st: 3 }],                        // Court Street, between the federal building and the courthouse, across from the park
+    [7, 4, "firestation", "N", HS, { st: 2, drive: true, driveHalf: 6.2 }],   // the bridge head: the engines straight out onto Main Street
+    [1, 7, "barber",      "E", SS, { st: 2, at: [-102, 104], size: 24 }],   // Court Street, the projects' side (24 m: its shelves need the depth)
+    [2, 7, "pharmacy",    "W", CH, { st: 2, at: [-62, 104], size: 24 }],    // Court Street, behind the hospital
+    [4, 7, "electronics", "W", IW, { st: 2, at: [27, 104] }],               // Central Avenue, south of Market Street
+    [6, 7, "hardware",    "W", DY, { st: 2, at: [105, 104] }],              // Exchange Street, by the docks
+    // HARNESS TRAP: the library first stood on [6, 2], the plot the Velvet Club took in the
+    // same wave (merge 2026-12-06). Every other street-facing plot in the backlands was
+    // a yard or a forecourt already trimmed for the trades above, so the library took
+    // the dock yard's plot (a fenced gravel yard with four cars) facing the East Quay.
+    // Not yet seen in the game.
+    [7, 7, "library",     "E", DY, { st: 2, at: [137, 104] }],              // the East Quay, beside the hardware store
   ];
 
   /* THE GROUND BETWEEN THE PARCELS. [u0, u1, v0, v1, surface, role, options]
@@ -171,8 +193,8 @@
     [-74, -12, -81, -10, "pavers", "plaza", { name: "Civic Square", trees: true }],
     [-74, -58, -111, -81, "lawn", "green", { name: "City Hall garden", trees: true }],
     [-28, -12, -111, -81, "lawn", "green", { name: "City Hall garden", trees: true }],
-    // behind the federal building and the courthouse: their car park, off Court Street
-    [-152, -90, -80, -41, "asphalt", "carpark", { name: "Court Street car park", gate: [-88, -60.5, "x+"], rows: "x", cars: 9 }],
+    // behind the federal building, the annex and the courthouse: their car park, off the West Quay
+    [-152, -122, -80, -41, "asphalt", "carpark", { name: "Court Street car park", gate: [-154, -60.5, "x-"], rows: "x", cars: 7 }],
     // behind the Main Street shops: the public car park, off the East Quay
     // (the Velvet Club stands on its Exchange Street half)
     [122, 152, -80, -41, "asphalt", "carpark", { name: "East Quay car park", gate: [154, -60.5, "x+"], rows: "x", cars: 6 }],
@@ -180,19 +202,17 @@
     [-42, -12, -152, -122, "asphalt", "carpark", { name: "Beach car park", gate: [-27, -120, "z+"], rows: "x", cars: 6 }],
     // between the casino and the arena, off the Back Lane
     [44, 74, -152, -122, "asphalt", "carpark", { name: "Casino car park", gate: [59, -120, "z+"], rows: "x", cars: 7 }],
-    // the bridge head: a small paved square where Main Street meets the quay
-    [122, 152, 10, 40, "pavers", "plaza", { name: "Bridge Square", trees: true }],
-    // the projects' yard
-    [-152, -90, 87, 121, "worn", "court", { name: "Southside yard" }],
-    [-137, -109, 96.5, 111.5, "asphalt", "ballcourt", { name: "Southside ball court" }],
-    // the hospital's yard: ambulances in off the avenue, staff cars off Court Street
-    [-74, -12, 87, 121, "asphalt", "carpark", { name: "Hospital yard", gate: [-10, 104, "x+"], gate2: [-76, 104, "x-"], rows: "x", cars: 7, ambulance: true }],
+    // (the bridge head's little square is the fire station's parcel now)
+    // the projects' yard, behind the barber's
+    [-152, -116, 87, 121, "worn", "court", { name: "Southside yard" }],
+    [-148, -120, 96.5, 111.5, "asphalt", "ballcourt", { name: "Southside ball court" }],
+    // the hospital's yard: ambulances in off the avenue (the chemist's stands where the staff gate was)
+    [-48, -12, 87, 121, "asphalt", "carpark", { name: "Hospital yard", gate: [-10, 104, "x+"], rows: "x", cars: 6, ambulance: true }],
     // the transit hub's car park (leave the car, take the bus), off the South Quay
     [-74, -44, 122, 152, "asphalt", "carpark", { name: "Transit car park", gate: [-59, 154, "z+"], rows: "x", cars: 6 }],
     // the dealer's forecourt: the cars he sells, off Exchange Street
-    [12, 74, 87, 121, "asphalt", "carpark", { name: "Premium Autos forecourt", gate: [76, 104, "x+"], rows: "x", cars: 12, sale: true }],
-    // the dock yard behind the pawn shop and the chop shop, off the East Quay
-    [90, 152, 87, 121, "gravel", "yard", { name: "Dock yard", gate: [154, 104, "x+"], fence: true, cars: 4 }],
+    [44, 74, 87, 121, "asphalt", "carpark", { name: "Premium Autos forecourt", gate: [76, 104, "x+"], rows: "x", cars: 9, sale: true }],
+    // the dock yard behind the pawn shop, the hardware store and the chop shop, off the East Quay
   ];
 
   const SIDE = { N: 0, S: 1, W: 2, E: 3 };
@@ -228,7 +248,7 @@
         i: p[0], j: p[1],                      // the parcel's column and row: one parcel each
         district: p[4], kind: null, building: null, grid: true,
         face: { nx: n[0], nz: n[1], side: SIDE[p[3]] },
-        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive, safe: o.safe != null ? !!o.safe : null },
+        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive, safe: o.safe != null ? !!o.safe : null, driveHalf: o.driveHalf || 0 },
       };
       const b = blockAt(lot.cx, lot.cz);
       if (!b) throw new Error("[downtown plan] parcel " + p[0] + "," + p[1] + " is not on a block");

@@ -262,7 +262,7 @@
     "street vendor":       { class: "service", lots: ["food", "gas"], hours: [7, 20], pay: 10 },
     "cab driver":          { class: "service", lots: ["transit", "gas"], hours: [6, 22], pay: 13 },
     "delivery driver":     { class: "service", lots: ["food", "gas", "transit"], hours: [8, 18], pay: 12 },
-    "courier":             { class: "service", lots: ["electronics", "hardware", "food"], hours: [8, 18], pay: 11 },
+    "courier":             { class: "service", lots: ["electronics", "hardware", "food", "pharmacy"], hours: [8, 18], pay: 11 },
     "student":             { class: "service", lots: ["electronics", "barber", "clothing"], hours: [10, 16], pay: 5 },
     // trade — hands-on work at the yards and bays
     "mechanic":            { class: "trade", lots: ["chop", "carlot", "gas"], hours: [8, 18], pay: 15 },
@@ -846,7 +846,7 @@
   // into — and soft patterns the player can read (a queue is a pickpocket's
   // payday; a window-shopper has their back to the street).
   const QUEUE_KINDS = ["food", "barber", "bank"];
-  const ERRAND_KINDS = ["food", "barber", "bank", "clothing", "electronics", "jewelry", "pawn", "guns"];
+  const ERRAND_KINDS = ["food", "barber", "bank", "clothing", "electronics", "jewelry", "pawn", "guns", "pharmacy"];
   function goErrand(ped, A, N) {
     const lot = lotNear(A, ped.pos.x, ped.pos.z, ERRAND_KINDS, 34);
     if (!lot) return false;

@@ -2447,7 +2447,7 @@
     const t = {
       guns: "Gunsmith", jewelry: "Jeweler", pawn: "Pawnbroker", gas: "Clerk", clothing: "Stylist", drugs: "Dealer",
       food: "Cook", bar: "Bartender", bank: "Teller", hardware: "Clerk", gym: "Trainer", security: "Recruiter",
-      hospital: "Medic", barber: "Barber", electronics: "Clerk", carlot: "Salesman", realtor: "Realtor", chop: "Mechanic",
+      hospital: "Medic", barber: "Barber", electronics: "Clerk", pharmacy: "Pharmacist", carlot: "Salesman", realtor: "Realtor", chop: "Mechanic",
       casino: "Pit Boss", raceway: "Race Marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
       cityhall: "Clerk", airfield: "Handler", racepark: "Bookie",
     };

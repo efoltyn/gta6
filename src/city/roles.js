@@ -181,7 +181,7 @@
   const KEEPER = {
     bank: "Teller", pawn: "Pawnbroker", guns: "Gun dealer", jewelry: "Jeweler", bar: "Bartender",
     barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer", hardware: "Clerk",
-    electronics: "Clerk", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
+    electronics: "Clerk", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
     casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk",
   };
   const GUARD = { "vault guard": "Vault guard", "sheriff's deputy": "Deputy", "soldier": "Soldier", "ranger": "Ranger", "park ranger": "Ranger" };

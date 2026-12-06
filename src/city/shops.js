@@ -250,7 +250,7 @@
   // catalog can answer. Flip TILL_IS_BALANCE off and this is the whole model
   // again, byte-for-byte.
   const TILL = {
-    food: 120, gas: 160, electronics: 600, jewelry: 1400, clothing: 220,
+    food: 120, gas: 160, electronics: 600, pharmacy: 380, jewelry: 1400, clothing: 220,
     pawn: 400, hardware: 140, drugs: 500, gym: 90, barber: 70, bar: 350,
     casino: 2200, security: 300, lodging: 180,
   };
@@ -354,6 +354,7 @@
     casino: { cat: "luxury", cls: "night" },  jewelry: { cat: "luxury", cls: "retail" },
     guns: { cat: "guns", cls: "retail" },     security: { cat: "guns", cls: "retail" },
     electronics: { cat: "goods", cls: "retail" }, clothing: { cat: "goods", cls: "retail" },
+    pharmacy: { cat: "goods", cls: "retail" },
     hardware: { cat: "goods", cls: "retail" }, pawn: { cat: "goods", cls: "retail" },
     barber: { cat: "goods", cls: "retail" },  gym: { cat: "goods", cls: "retail" },
     chop: { cat: "goods", cls: "retail" },    carlot: { cat: "luxury", cls: "retail" },

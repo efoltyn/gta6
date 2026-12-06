@@ -398,12 +398,14 @@
     // and a colonnade across its opening — the engine has to get out. Those
     // buildings keep the pilaster order, entablature and tower but skip the
     // podium entirely, and the column rhythm opens a bay-width gap.
-    const driveIn = !!(spec.showroom || ctx.showroom);
+    const driveIn = !!(spec.showroom || ctx.showroom || ctx.apparatus);
     // govcomplex.js already owns a broad, walkable perron derived from the
     // Mansion threshold. Keep that one and add only the architectural order;
     // stacking the generic 2.5 m civic stair over it would make two entrances.
     const externalPerron = spec.externalPerron === true;
-    const doorGap = driveIn ? 6.0 : 2.6;
+    // (a fire house's two engine doors and the street door between them:
+    // the whole span stays open, makeBuilding's apparatusBays)
+    const doorGap = ctx.apparatus ? ctx.apparatus.span + 0.6 : driveIn ? 6.0 : 2.6;
     // clear height above the doorway/apparatus opening — anything hung on the
     // wall over the entrance must start above this or it covers the door head.
     const DOOR_HEAD = driveIn ? (ctx.FH + 0.9) : 3.6;

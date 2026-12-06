@@ -109,7 +109,7 @@
      the day, and the pick is written in the job's ledger row so a reload
      stands the same two men in front of the same door. */
   const NO_ROOF = { cityhall: 1, courthouse: 1, federal: 1, dmv: 1, hospital: 1, bank: 1, security: 1, transit: 1, postoffice: 1, airfield: 1 };
-  const MEET_KINDS = { park: 1, food: 1, bar: 1, club: 1, casino: 1, clothing: 1, pawn: 1, jewelry: 1, eyewear: 1, electronics: 1, barber: 1, gym: 1, transit: 1, realtor: 1, postoffice: 1, hardware: 1, bank: 1, drugs: 1 };
+  const MEET_KINDS = { park: 1, food: 1, bar: 1, club: 1, casino: 1, clothing: 1, pawn: 1, jewelry: 1, eyewear: 1, electronics: 1, pharmacy: 1, barber: 1, gym: 1, transit: 1, realtor: 1, postoffice: 1, hardware: 1, bank: 1, drugs: 1 };
   function roofEyes(l) {
     const b = l.building, hw = b.w / 2 - 1.3, hd = b.d / 2 - 1.3, y = b.h + 1.55;
     const all = [

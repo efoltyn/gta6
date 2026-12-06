@@ -81,7 +81,7 @@
   // base $ value by business trade (× storeys × location × noise, below)
   const COMMERCIAL_BASE = {
     bank: 130000, jewelry: 72000, carlot: 68000, hospital: 88000, guns: 46000,
-    electronics: 40000, bar: 52000, security: 38000, realtor: 50000, gym: 30000,
+    electronics: 40000, pharmacy: 36000, bar: 52000, security: 38000, realtor: 50000, gym: 30000,
     clothing: 28000, pawn: 25000, hardware: 22000, gas: 34000, food: 21000, barber: 17000,
   };
   const ILLEGAL_BASE = { drugs: 60000, chop: 44000 };   // street value of the operation
@@ -89,7 +89,7 @@
 
   const KIND_LABEL = {
     bank: "Bank", jewelry: "Jeweler", carlot: "Auto Dealer", hospital: "Hospital",
-    guns: "Gun Store", electronics: "Electronics", bar: "Nightclub", security: "Security Firm",
+    guns: "Gun Store", electronics: "Electronics", pharmacy: "Pharmacy", bar: "Nightclub", security: "Security Firm",
     realtor: "Realty Office", gym: "Gym", clothing: "Boutique", pawn: "Pawn Shop",
     hardware: "Hardware Store", gas: "Gas Station", food: "Diner", barber: "Barber Shop",
     drugs: "Trap House", chop: "Chop Shop", abandoned: "Gang Turf",
