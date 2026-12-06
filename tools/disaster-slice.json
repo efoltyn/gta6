@@ -4030,6 +4030,7 @@
   "src/city/speedway_structures.js",
   "src/city/betslip.js",
   "src/city/island_speedway.js",
+  "src/city/carparks.js",
   "src/city/island_airport.js",
   "src/city/airport_kit.js",
   "src/city/outskirts_kit.js",

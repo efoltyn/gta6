@@ -2062,12 +2062,17 @@
     for (const s of residentSpots) {
       let model = fallback;
       if (s.berth && s.berth.kind === "dealer" && cat && cat.length) {
-        // walk the ladder from the top down so the showroom leads with the
-        // big money, and skip anything that will not physically fit the berth
-        for (let k = cat.length - 1 - demoIdx; k >= 0; k--) {
+        // the range that fits this berth, the big money first, and each demo
+        // berth the NEXT boat down it. (It walked the ladder from a start one
+        // lower per berth but stopped at the first hull that fit, so when the
+        // big yachts did not fit every demo berth got the same cruiser: five
+        // identical boats side by side in a showroom.)
+        const fit = [];
+        for (let k = cat.length - 1; k >= 0; k--) {
           const e = cat[k];
-          if (e.loa <= s.berth.loa + 0.5 && e.model) { const mm = CBZ.cityEcon.carByName(e.model); if (mm) { model = mm; break; } }
+          if (e.loa <= s.berth.loa + 0.5 && e.model) { const mm = CBZ.cityEcon.carByName(e.model); if (mm && fit.indexOf(mm) < 0) fit.push(mm); }
         }
+        if (fit.length) model = fit[demoIdx % fit.length];
         demoIdx++;
       }
       const c = CBZ.cityMakeCar(s.x, s.z, s.heading, false, model, 0);

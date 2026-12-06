@@ -576,7 +576,7 @@
       if (!CBZ.cityMakeCar || !CBZ.city || !CBZ.city.arena) return;
       const econ = CBZ.cityEcon;
       for (const s of carSpots) {
-        const heading = s.vertical ? (Math.random() < 0.5 ? 0 : Math.PI) : (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+        const heading = s.heading != null ? s.heading : s.vertical ? (Math.random() < 0.5 ? 0 : Math.PI) : (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
         const model = econ && econ.pickCar ? econ.pickCar(s.rare || Math.random() < 0.12) : null;
         const c = CBZ.cityMakeCar(s.x, s.z, heading, s.vertical, model, 0.2);
         c.ai = false; c.v = 0; c.baseV = 0; c.road = null;   // parked until someone takes it
@@ -1087,12 +1087,31 @@
         }
       }
     }
-    const CAR_COLORS = [0xe24b4b, 0x3c6fd6, 0xf2c43d, 0x4caf6e, 0xe8e8ee, 0x2a2d33, 0xe88a3c];
+    /* THE ISLAND'S STREET PARKING. The cars used to stand in the middle of a
+       travel lane (a quarter of the 7 m road off its centreline is the lane's
+       own centre), facing either way at random, anywhere along the whole
+       street line, junction boxes and crosswalks included. A car is parked
+       now the way one is on a narrow two-way street: against the kerb, facing
+       the way its side of the street flows, in the middle stretch of a block,
+       clear of both junctions' boxes and crosswalks. (The `expansion` stream
+       is this file's own and this is its last reader.) */
     function buildAnnexCars() {
       for (let i = 0; i < roadSegs.length; i += 2) {
-        const r = roadSegs[i], off = (rng() < 0.5 ? -1 : 1) * ROADW * 0.25, along = (rng() - 0.5) * r.len * 0.65;
-        const x = r.x + (r.vertical ? off : along), z = r.z + (r.vertical ? along : off);
-        if (!blocked(x, z)) parkedCar(x, z, r.vertical, CAR_COLORS[(rng() * CAR_COLORS.length) | 0], false);
+        const r = roadSegs[i], side = rng() < 0.5 ? -1 : 1, u = rng();
+        const c0 = r.vertical ? cz : cx, a = (r.vertical ? r.z : r.x) - r.len / 2, b = a + r.len;
+        const blocks = [];
+        for (let k = -3; k < 3; k++) {
+          const lo = Math.max(c0 + k * GRID + HWR + 7, a + 3), hi = Math.min(c0 + (k + 1) * GRID - HWR - 7, b - 3);
+          if (hi - lo >= 5) blocks.push([lo, hi]);
+        }
+        if (!blocks.length) continue;
+        const q = u * blocks.length, B = blocks[q | 0], along = B[0] + (B[1] - B[0]) * (q - (q | 0));
+        const off = side * (HWR - 1.1);                      // the kerb-side tyres in the gutter
+        const x = r.vertical ? r.x + off : along, z = r.vertical ? along : r.z + off;
+        if (blocked(x, z)) continue;
+        const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!r.vertical, side) : side;
+        carSpots.push({ x, z, vertical: r.vertical, rare: false,
+          heading: r.vertical ? (flow > 0 ? 0 : Math.PI) : (flow > 0 ? Math.PI / 2 : -Math.PI / 2) });
       }
     }
     let _annex3DBuilt = false;

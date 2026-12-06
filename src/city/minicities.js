@@ -466,12 +466,13 @@
   }
   /* THE SIDING: a stub of track off the road side of the elevator, ballast,
      ties and two rails, with a string of covered hoppers standing at the
-     silos. One merged mesh per material, colliders on the cars. */
+     silos. One merged mesh per material, colliders on the cars. The cars
+     are city/railstock.js's covered hoppers. */
   function grainSiding(root, T) {
     const F = grainFrame(T), V = T.half + 19, U0 = 70, U1 = 240;
     const A = F.w(U0, V - 3), B = F.w(U1, V + 3);
     if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: Math.min(A.x, B.x), maxX: Math.max(A.x, B.x), minZ: Math.min(A.z, B.z), maxZ: Math.max(A.z, B.z), pad: 4, name: T.id + " siding" });
-    const geo = { ballast: [], tie: [], rail: [], car: [], roof: [] };
+    const geo = { ballast: [], tie: [], rail: [] };
     const box = function (list, u, y, v, lu, h, lv) {
       const c = F.w(u, v), g = new THREE.BoxGeometry(F.vert ? lv : lu, h, F.vert ? lu : lv);
       g.translate(c.x, y, c.z); list.push(g);
@@ -480,32 +481,41 @@
     box(geo.ballast, um, 0.12, V, L, 0.24, 3.4);
     for (let u = U0 + 0.4; u < U1; u += 0.65) box(geo.tie, u, 0.28, V, 0.24, 0.1, 2.5);
     for (const s of [-0.72, 0.72]) box(geo.rail, um, 0.4, V + s, L, 0.14, 0.08);
-    // the hoppers: 15 m covered cars, 1.2 m apart, at the silos
-    const cars = [];
+    // the hoppers: five three-bay covered hoppers (city/railstock.js: slab
+    // sides with posts, sloped ends, an arched roof with its hatch, the bays
+    // and gates under the floor, trucks on the rails, ladders, couplers),
+    // coupled at the silos, in the grey and the brown of two owners' fleets.
+    // ONE merged mesh for the string, rail top at y 0.47.
+    const cars = [], hop = [];
     for (let k = 0; k < 5; k++) {
       const u = 100 + k * 16.2;
-      box(geo.car, u, 2.45, V, 15, 3.1, 3.0);                // the body
-      box(geo.car, u, 0.75, V, 13, 0.5, 2.4);                // the frame
-      // the two trucks it rides on (it was a crate standing on its frame on
-      // the ties), in the ties' colour: no extra draw
-      for (const e of [-5.2, 5.2]) box(geo.tie, u + e, 0.62, V, 2.6, 0.55, 2.3);
-      // the three discharge hoppers between them
-      for (const e of [-3, 0, 3]) box(geo.roof, u + e, 0.72, V, 1.8, 0.4, 2.2);
-      box(geo.roof, u, 4.1, V, 14.4, 0.2, 2.6);              // the roof walk
-      const c = F.w(u, V), hu = 7.5, hv = 1.5;
+      if (CBZ.railStock) {
+        const brown = ((k * 7 + Math.floor(Math.abs(T.cx))) % 5) < 2;          // two owners' cars in the string
+        const g = CBZ.railStock.coveredHopper({ body: brown ? [0.27, 0.15, 0.1] : [0.55, 0.56, 0.55] });
+        const c0 = F.w(u, V);
+        // railstock's +z is along the track; the track runs along u
+        g.rotateY(F.vert ? 0 : Math.PI / 2);
+        g.translate(c0.x, 0.47, c0.z);
+        hop.push(g);
+      }
+      const c = F.w(u, V), hu = 8.1, hv = 1.6;
       cars.push(F.vert ? { minX: c.x - hv, maxX: c.x + hv, minZ: c.z - hu, maxZ: c.z + hu } : { minX: c.x - hu, maxX: c.x + hu, minZ: c.z - hv, maxZ: c.z + hv });
+    }
+    if (hop.length) {
+      const hg = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(hop) : hop[0];
+      const hm = new THREE.Mesh(hg, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+      hm.castShadow = true; hm.receiveShadow = true; hm.matrixAutoUpdate = false; hm.updateMatrix();
+      hm.name = T.id + "-hoppers"; root.add(hm);
     }
     const add = function (list, col) {
       if (!list.length) return;
       const g = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(list) : list[0];
       const m = new THREE.Mesh(g, cmat(col));
-      m.castShadow = col === 0x5a3b28; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
+      m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       m.name = T.id + "-siding"; root.add(m);
     };
-    // (the cars' rust brown is taken down for the sun: 0x8a5a3c came out a pale
-    // tan crate)
-    add(geo.ballast, 0x6e6a62); add(geo.tie, 0x2c241d); add(geo.rail, 0x8a8c90); add(geo.car, 0x5a3b28); add(geo.roof, 0x3e2c22);
-    if (CBZ.colliders) for (const c of cars) CBZ.colliders.push({ minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, y0: 0, y1: 4.2 });
+    add(geo.ballast, 0x6e6a62); add(geo.tie, 0x2c241d); add(geo.rail, 0x8a8c90);
+    if (CBZ.colliders) for (const c of cars) CBZ.colliders.push({ minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ, y0: 0, y1: 4.9 });
   }
   function buildGrainTown(city, T) {
     const G = grainCfg(T);
