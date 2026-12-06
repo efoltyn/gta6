@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 420
+     Natural Disaster Survival, standing alone: index.html minus the 429
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1144,6 +1144,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/streetkit.js?v=iphone1201c"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a"></script>
+<!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1211,6 +1212,10 @@ document.body.appendChild(b);}}catch(e){}})();
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
 <script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g"></script>
+<!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
+     by interior_programs.js, elevators.js and fitout_block.js -->
+<script src="src/city/res_plan.js?v=l3d1"></script>
+<!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=plan1122-ph2"></script>
@@ -1295,6 +1300,8 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
+<!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
+<!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
@@ -1563,6 +1570,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
+<!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
+     city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
+     sales floor and the rooms behind it). After gunstore.js (the store
+     fixture kit); before the city is built. -->
 <!-- weapon attachments: scopes / bigger mags / suppressor / grips, sold at the
      gunsmith bench in the gun store (sights.js reads a fitted optic) -->
 <!-- AIMING DOWN THE SIGHTS: the gun's sight solved onto the eye in first
@@ -1664,6 +1675,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/helditems.js?v=iphone1201"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
+<!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
+     and belts, the writing stand, waiting seats, staff desks, cabinets, the
+     cash cart, the counting table, safe deposit boxes, the rate board. Drawn
+     into the store fixture kit (gunstore.js) by bank.js, at call time. -->
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
@@ -1713,8 +1728,6 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout.js?v=r187a+house1122r3+l3dh"></script>
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
-<script src="src/city/penthouse.js?v=l3d1"></script>
-<script src="src/city/poolfloor.js?v=l3d1"></script>
 <script src="src/city/fitout_house.js?v=house1122"></script>
 <script src="src/city/fitout_work.js?v=fixB2+safe1203"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>

@@ -76,11 +76,13 @@ async function stage(input) {
   }
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
   S.overlay.innerHTML =
-    `<div style="position:absolute;top:22px;left:26px;padding:7px 11px;border-radius:7px;background:${before ? "#c94c4c" : "#218b60"};font-size:12px;font-weight:900;letter-spacing:.12em">${before ? "BEFORE" : "AFTER"}</div>`
-    + `<div style="position:absolute;top:22px;left:112px;padding:7px 11px;border-radius:7px;background:rgba(0,0,0,.55);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : "FAKE 3D"}</div>`
-    + `<div style="position:absolute;top:60px;left:26px;font-size:24px;font-weight:800;max-width:760px">${esc(subject.label)}</div>`
-    + `<div style="position:absolute;top:94px;left:28px;color:#d5e0e8;font-size:13px;max-width:700px;line-height:1.45">${esc(subject.focus)}</div>`
-    + (err ? `<div style="position:absolute;top:170px;left:28px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "");
+    `<div style="position:absolute;top:18px;left:18px;max-width:640px;padding:12px 16px 13px;border-radius:12px;background:rgba(10,14,20,.74);text-shadow:none">`
+    + `<span style="display:inline-block;padding:5px 10px;border-radius:6px;background:${before ? "#c94c4c" : "#218b60"};font-size:12px;font-weight:900;letter-spacing:.12em">${before ? "BEFORE" : "AFTER"}</span>`
+    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : "FAKE 3D"}</span>`
+    + `<div style="margin-top:9px;font-size:22px;font-weight:800;line-height:1.2">${esc(subject.label)}</div>`
+    + `<div style="margin-top:6px;color:#dbe5ec;font-size:13.5px;line-height:1.45">${esc(subject.focus)}</div>`
+    + (err ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "")
+    + `</div>`;
   return { ok: !err, err };
 }
 

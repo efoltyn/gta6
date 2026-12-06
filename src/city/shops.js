@@ -1603,9 +1603,13 @@
       ],
     });
     I.describe("counter", function (t) {
-      const v = t.lot.building && t.lot.building.vendor;
+      // (the airline ticket desk, city/ticketing.js, is a "counter" with no shop
+      //  lot behind it: this threw every frame the player stood at it)
+      const bld = t.lot && t.lot.building;
+      if (!bld) return { label: t.label || t.name || "Counter" };
+      const v = bld.vendor;
       return {
-        label: (t.lot.building && t.lot.building.name) || "Counter",
+        label: bld.name || "Counter",
         note: v && v.dead ? "Register's open, nobody left to watch it" : "Register's open, nobody's watching",
       };
     });
