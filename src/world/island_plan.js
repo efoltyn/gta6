@@ -147,12 +147,12 @@
      the works, Harbour and Market Streets climb north to the ring road and
      the estates, and the houses stand along those roads and along the
      lanes and closes that branch off them, most of which go nowhere else.
-     So: a core grid, roads out, lanes that end in a T, closes that end in
-     a turning head; no two islands alike past the core (`seed` moves the
-     lanes and decides some of them).
+     So: a core grid, roads out, lanes that end in a T, closes that stop
+     short; no two islands alike past the core (`seed` moves the lanes and
+     decides some of them).
      Lines are in layout metres (u east, v south). runs are [a, b] along
      the line. `role` says what kind of street it is (core, road, lane,
-     close): the fill reads it.
+     close); plan.streets carries it.
      ====================================================================== */
   function streetLayout(seed, style) {
     // a small stream of its own per island (never the arena's rng)
@@ -221,8 +221,7 @@
       ave.push({ at: orchU, runs: [[ringV, hillV]], name: "Orchard Lane", role: "lane" });
       ave.push({ at: millU, runs: [[hillE, 112]], name: "Mill Lane", role: "lane" });
     } else {
-      // closes off the ring road and off Main Street, and the East Ring
-      // comes down to Main Street
+      // closes off the ring road and off Main Street
       ave.push({ at: orchU, runs: [[ringV, ringV + 52]], name: "Orchard Close", role: "close" });
       ave.push({ at: millU, runs: [[58, 112]], name: "Mill Close", role: "close" });
       ave.push({ at: -40 + jit(4), runs: [[64, 112]], name: "Chapel Close", role: "close" });

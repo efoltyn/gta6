@@ -6454,6 +6454,16 @@
         g.rotation.set(0, bt.heading, 0);
         g.name = "island-moored-" + bt.key;
         g.userData.dynamic = true;
+        /* THE HULL IS ITS TEMPLATE'S. MH.build clones a cached template
+           (world/water_hulls.js), and a clone shares its geometry with every
+           other boat of its kind on every island. Unmarked, the island going
+           away (archipelago.js drop -> CBZ.freeObjectsSteps) disposed those
+           geometries while the next island's moored boats still drew them,
+           and their arrays had gone GPU-only with the first island
+           (oneCopySteps): the next draw re-uploaded from nothing and every
+           render threw "Cannot read properties of null (reading
+           'byteLength')" from the first island-to-island crossing on. */
+        g.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
         root.add(g);
         harbourOut.boats.push({ group: g, x: bt.x, z: bt.z, yaw: bt.heading, len: bt.loa, beam: bt.beam,
           draft: spec && spec.draft != null ? spec.draft : 0.5, key: bt.key, ride: ride, moored: true });
