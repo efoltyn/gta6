@@ -1021,6 +1021,7 @@
       // a field to forage: open country the world plan leaves as meadow
       // (not desert, not woodland), off the water. (This asked the 3D
       // grass's cover registry, which went with the blades.)
+      // HARNESS TRAP: the two thresholds are a guess at "mostly meadow".
       function grassAt(x, z) {
         const WP = CBZ.worldPlan;
         if (!WP || !WP.coverAt || wet(x, z)) return false;

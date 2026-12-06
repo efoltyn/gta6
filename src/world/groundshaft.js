@@ -923,7 +923,10 @@
         else {
           kind = metroSurface(x, z);
           // the open country between everything that was built: meadow
-          // (inside a region its own ground decides: the caller's hint)
+          // (inside a region its own ground decides: the caller's hint).
+          // HARNESS TRAP: a guess. The country's own answer (the plate's
+          // vertex colour: meadow, dirt, sand) went with the 3D grass's
+          // cover registry; most open country is meadow, so turf it is.
           if (!kind && !(CBZ.cityAnyRegion && CBZ.city && CBZ.city.arena && CBZ.cityAnyRegion(CBZ.city.arena, x, z, 0))) kind = "turf";
         }
       }
