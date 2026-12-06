@@ -2494,9 +2494,10 @@
       },
       dressing: {
         hangars: [
-          { lx: 5, lz: 175.0, yaw: Math.PI, w: 90, d: 66, h: 24, type: "portal", open: 0.5 },
-          { lx: -80, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5 },
-          { lx: -130, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5 },
+          // each with an airframe in for maintenance (airport_kit.js HANGAR_AC)
+          { lx: 5, lz: 175.0, yaw: Math.PI, w: 90, d: 66, h: 24, type: "portal", open: 0.5, aircraft: "narrowbody" },
+          { lx: -80, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5, aircraft: "bizjet", livery: { body: 0xf2f2ef, accent: 0x1f3a5c, belly: 0x9aa0a6 } },
+          { lx: -130, lz: 183.0, yaw: Math.PI, w: 44, d: 38, h: 15, type: "arch", open: 0.5, aircraft: "turboprop" },
         ],
         sheds: [{ lx: -215, lz: 179.0, yaw: Math.PI, w: 70, d: 36, h: 10, airside: 4, docks: 6 }],
         fuel: { lx: -330, lz: 177.0, yaw: 0, tanks: [[-26, -2, 8, 11], [0, -2, 8, 11], [26, -2, 8, 11]], bund: { x0: -38, z0: -14, x1: 38, z1: 12 } },

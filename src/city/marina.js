@@ -1853,6 +1853,145 @@
       site.carPark = { x0: best.e, x1: x1, z0: zc - len / 2 - 3, z1: zc + len / 2 + 3, bays: slots.length, slots: slots, roadX: best.r.x };
     })();
 
+    /* THE PUBLIC SLIPWAY. A hundred berths and no way to put a trailered
+       boat in the water. A marina's public slipway is a concrete ramp at
+       about 1 in 8 off a hard standing beside the road: here, off the nearest
+       street north of the basin, on the stretch of shore where the land
+       between the street and the water is deep enough for an apron and the
+       water off it is open (clear of the basin's breakwater arm). The apron
+       holds long bays for a car and its trailer; the ramp runs from the
+       apron down under the water between two low walls, grooved across for
+       grip; a timber jetty on piles beside it holds a boat while its car is
+       parked; a sign at the street. Found from the coast as built (this
+       builder runs after the coastline), so a moved shore moves it. */
+    site.slipway = null;
+    if (CBZ._marinaSlipCarve && CBZ.removeCarving) { CBZ.removeCarving(CBZ._marinaSlipCarve); CBZ._marinaSlipCarve = null; }
+    (function marinaSlipway() {
+      const BGU = THREE.BufferGeometryUtils;
+      if (!BGU || !BGU.mergeBufferGeometries) return;
+      let best = null;
+      const scan = site.slipwayScan = { roads: 0, tried: 0, shore: 0 };
+      for (const r of (city.roads || [])) {
+        if (!r || r.vertical || !(r.len > 40)) continue;
+        const edge = r.z + (r.w || 14) / 2;                      // the street's shore-side edge
+        if (edge > QZ0 || edge < QZ0 - 120) continue;
+        scan.roads++;
+        const xa = Math.max(r.x - r.len / 2 + 6, QX - 60), xb = Math.min(r.x + r.len / 2 - 6, QX + 260);
+        for (let x = xa; x <= xb; x += 3) {
+          let zs = null;
+          scan.tried++;
+          for (let z = edge + 2; z < edge + 60; z += 1) if (waterAt(x, z)) { zs = z; break; }
+          if (zs == null || zs - edge < 12) continue;
+          scan.shore++;
+          // land under the apron (its corners may stand a little over a slanting shore)
+          let ok = true;
+          for (let z = edge + 2; z < zs - 1.5 && ok; z += 2) for (const dx of (z < zs - 6 ? [-11, -5, 0, 5, 11] : [-4, 0, 4])) if (waterAt(x + dx, z)) ok = false;
+          for (let z = zs + 1; z < zs + 20 && ok; z += 2) for (const dx of [-4, 0, 4, 7]) if (!waterAt(x + dx, z)) ok = false;
+          if (ok && site.arms && x + 9 > site.arms.x0 - 4 && x - 9 < site.arms.x1 + 4 && site.arms.n > zs && site.arms.n < zs + 26) ok = false;
+          if (!ok) continue;
+          const score = -Math.abs(zs - edge - 22) - Math.abs(x - QX) * 0.04;
+          if (!best || score > best.score) best = { r: r, edge: edge, x: x, zs: zs, score: score };
+        }
+      }
+      if (!best) return;
+      const xr = best.x, e0 = best.edge, zs = best.zs, Y = 0.07, SLOPE = 1 / 8;
+      const rz0 = zs - 3, rz1 = zs + 18, yAt = function (z) { return z <= rz0 ? Y : Y - (z - rz0) * SLOPE; };
+      const yToe = yAt(rz1), RW = 7;
+      const conc = [], line = [], groove = [], timber = [], pile = [], post = [];
+      const P = function (w, d, x, z, y) { return new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z); };
+      // the apron, from the street's kerb to the head of the ramp
+      conc.push(P(26, zs - 1.5 - e0, xr, (e0 + zs - 1.5) / 2, Y));
+      // the ramp: its sloping deck, the side walls following it down, and the faces under them
+      {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute([xr - RW / 2, Y, zs - 1.5, xr + RW / 2, Y, zs - 1.5, xr + RW / 2, yToe, rz1, xr - RW / 2, yToe, rz1], 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        g.setIndex([0, 2, 1, 0, 3, 2]); g.computeVertexNormals();
+        conc.push(g);
+        for (let z = rz0 + 0.3; z < rz1 - 0.2; z += 0.6) groove.push(new THREE.BoxGeometry(RW - 0.3, 0.03, 0.09).translate(xr, yAt(z) + 0.012, z));
+        for (const sx of [-1, 1]) {
+          const x = xr + sx * (RW / 2 + 0.25);
+          const w = new THREE.BoxGeometry(0.5, 0.45, rz1 - rz0);
+          w.rotateX(Math.atan(SLOPE)); w.translate(x, (Y + yToe) / 2 + 0.2, (rz0 + rz1) / 2);
+          conc.push(w);
+          conc.push(new THREE.BoxGeometry(0.5, 0.45, rz0 - (zs - 1.5)).translate(x, Y + 0.2, (rz0 + zs - 1.5) / 2));
+          const f = new THREE.BufferGeometry();
+          f.setAttribute("position", new THREE.Float32BufferAttribute([x + sx * 0.25, Y, rz0, x + sx * 0.25, yToe, rz1, x + sx * 0.25, -3.2, rz1, x + sx * 0.25, -3.2, rz0], 3));
+          f.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+          f.setIndex(sx > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]); f.computeVertexNormals();
+          conc.push(f);
+        }
+        // the toe's end face
+        conc.push(new THREE.BoxGeometry(RW + 1, yToe + 3.2, 0.3).translate(xr, (yToe - 3.2) / 2, rz1 + 0.15));
+      }
+      // the bays: two car-and-trailer bays (3.6 x 13 m) either side of the ramp's approach
+      const bays = [];
+      for (const sx of [-1, 1]) for (let k = 0; k < 2; k++) {
+        const bx = xr + sx * (5.3 + 1.8 + k * 3.6);
+        bays.push({ x: bx, z: e0 + 1 + 6.5 });
+        for (const lx of [bx - 1.8, bx + 1.8]) line.push(new THREE.BoxGeometry(0.12, 0.02, 13).translate(lx, Y + 0.01, e0 + 1 + 6.5));
+      }
+      line.push(new THREE.BoxGeometry(RW, 0.02, 0.3).translate(xr, Y + 0.01, rz0));                 // the head of the ramp
+      // the jetty on piles beside the ramp, out over the water
+      const jx = xr + RW / 2 + 2.2, jz0 = zs - 1.5, jz1 = zs + 17, JY = 0.45;
+      timber.push(new THREE.BoxGeometry(2.2, 0.16, jz1 - jz0).translate(jx, JY - 0.08, (jz0 + jz1) / 2));
+      for (let z = jz0 + 0.12; z < jz1; z += 0.3) timber.push(new THREE.BoxGeometry(2.2, 0.02, 0.22).translate(jx, JY + 0.01, z));
+      for (let z = jz0 + 1; z <= jz1 + 0.01; z += 3) for (const sx of [-1, 1]) pile.push(new THREE.CylinderGeometry(0.14, 0.14, 3.8, 8).translate(jx + sx * 1.05, JY - 2.0, z));
+      for (const z of [jz0 + 6, jz0 + 12, jz1 - 1]) post.push(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8).translate(jx + 0.85, JY + 0.15, z));   // cleats
+      // the sign at the street
+      const sxp = xr - 9, szp = e0 + 0.8;
+      for (const dx of [-0.9, 0.9]) post.push(new THREE.CylinderGeometry(0.05, 0.05, 2.4, 6).translate(sxp + dx, 1.2, szp));
+      const add = function (geos, mt, name) {
+        if (!geos.length) return null;
+        const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), mt);
+        mesh.receiveShadow = true; mesh.castShadow = name !== "groove"; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+        mesh.name = "marina-slipway"; root.add(mesh);
+        for (const g of geos) g.dispose();
+        return mesh;
+      };
+      const lm = CBZ.mat || cmat;
+      add(conc, lm(0x6e6b64));
+      add(line, lm(0xe4e4e0));
+      add(groove, lm(0x45433f), "groove");
+      add(timber, lm(0x6b4a2e));
+      add(pile, lm(0x3f3428));
+      add(post, lm(0x7d8186));
+      // the board: white on blue, PUBLIC SLIPWAY
+      {
+        const cv = document.createElement("canvas"); cv.width = 256; cv.height = 96;
+        const c2 = cv.getContext("2d");
+        if (c2) {
+          c2.fillStyle = "#1d4f8a"; c2.fillRect(0, 0, 256, 96);
+          c2.strokeStyle = "#f2f2ee"; c2.lineWidth = 5; c2.strokeRect(6, 6, 244, 84);
+          c2.fillStyle = "#f2f2ee"; c2.font = "bold 30px sans-serif"; c2.textAlign = "center";
+          c2.fillText("PUBLIC", 128, 42); c2.fillText("SLIPWAY", 128, 76);
+          const tex = new THREE.CanvasTexture(cv);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const board = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.75, 0.05), [lm(0x1d4f8a), lm(0x1d4f8a), lm(0x1d4f8a), lm(0x1d4f8a), new THREE.MeshLambertMaterial({ map: tex }), lm(0x1d4f8a)]);
+          board.position.set(sxp, 2.05, szp); board.rotation.y = Math.PI;      // faces the street
+          board.matrixAutoUpdate = false; board.updateMatrix(); board.name = "marina-slipway-sign";
+          root.add(board);
+        }
+      }
+      // walkable: the jetty's deck (the apron is on the ground), the ramp's walls solid
+      const plats = (CBZ.platforms = CBZ.platforms || []);
+      for (let z = jz0; z < jz1; z += 3) plats.push({ minX: jx - 1.1, maxX: jx + 1.1, minZ: z, maxZ: Math.min(jz1, z + 3), top: JY });
+      // ...and the ramp's own deck, in 1 m steps down its slope (where the
+      // beach under it falls away faster than the ramp, the ramp still holds you)
+      for (let z = rz0; z < rz1; z += 1) plats.push({ minX: xr - RW / 2, maxX: xr + RW / 2, minZ: z, maxZ: z + 1, top: yAt(z + 0.5) });
+      if (CBZ.colliders) for (const sx of [-1, 1]) CBZ.colliders.push({ minX: xr + sx * (RW / 2 + 0.25) - 0.25, maxX: xr + sx * (RW / 2 + 0.25) + 0.25, minZ: rz0, maxZ: zs + 4, y0: -3, y1: Y + 0.45 });
+      // THE FLOOR FOLLOWS THE RAMP DOWN (systems/solidground.js): a box open to the
+      // sky over the ramp whose floor is the ramp's own slope, so a body or a
+      // car walks or rolls down it into the water instead of standing on the beach
+      if (CBZ.addCarving) {
+        site.slipwayCarve = CBZ._marinaSlipCarve = CBZ.addCarving({ kind: "box", cx: xr, cz: (rz0 + rz1) / 2, hw: RW / 2, hd: (rz1 - rz0) / 2, yaw: 0, y0: yToe - 0.5, y1: 40, open: true, dry: false,
+          mode: "city", floorFn: function (x, z) { return yAt(z); } });
+      }
+      // the bays fill with the shared car park filler
+      if (CBZ.carParks) CBZ.carParks.register({ id: "marina:slipway", stalls: bays.map(function (b) { return { x: b.x, z: b.z - 3.2, h: 0 }; }), door: { x: xr, z: e0 } });
+      site.slipway = { x: xr, z0: e0, zs: zs, ramp: [rz0, rz1], toeY: +yToe.toFixed(2), jetty: { x: jx, z0: jz0, z1: jz1, y: JY }, road: best.r.name || null };
+    })();
+
     // =====================================================================
     //  7) FLOATING: hand the pontoon decks to WP-1's moving-platform
     //     primitive if it exists, else fall back to STATIC platform records

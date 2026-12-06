@@ -1674,6 +1674,17 @@
     return { geos: geos, frame: frame, cols: cols, gap: nOpen * lw };
   }
 
+  /* WHAT IS IN FOR MAINTENANCE: where a hangar's airframe stands (nose to the
+     doors, 6 m in) and where its work stand and jacks go round it, in the
+     airframe's own metres (nose +z, origin mid-fuselage on the floor). The
+     body box is the solid part a player bumps into (half width, y0, y1). */
+  const HANGAR_AC = {
+    narrowbody: { L: 37.6, stand: [4.2, 12.5], jacks: [[-8.5, -1.5], [8.5, -1.5], [0, 15.5]], body: [2.0, 1.1, 5.6] },
+    bizjet: { L: 20.9, stand: [4.3, -7.0], jacks: [[-4.6, -0.8], [4.6, -0.8], [0, 7.4]], body: [1.1, 0.8, 3.0] },
+    turboprop: { L: 27.2, stand: [3.0, 9.5], jacks: [[-5.2, 0.2], [5.2, 0.2], [0, 10.5]], body: [1.45, 0.8, 3.7] },
+  };
+  P.HANGAR_AC = HANGAR_AC;
+
   /* HANGAR. type 'arch': a segmental barrel vault on low side walls, ribs
      every 6 m, glazed arch infill over the doors; type 'portal': a portal
      frame with a 6 degree duo-pitch roof, ribbon windows and a door header
@@ -1779,9 +1790,14 @@
     // the floor: sealed concrete with a painted aircraft centreline
     floor.push(put(boxM(W - 0.6, 0.06, D - 0.6, 1), 0, 0.03, 0));
     yellow.push(put(new THREE.BoxGeometry(0.2, 0.01, D - 4), 0, 0.065, 0));
+    // the airframe in for maintenance (built by the dressing pass), and the
+    // work stand and jacks set round it; an empty hangar keeps them where they were
+    const AC = o.aircraft && HANGAR_AC[o.aircraft] ? HANGAR_AC[o.aircraft] : null;
+    const acZ = AC ? zF - AC.L / 2 - 6 : 0;
+    if (AC) cols.push([0, acZ, AC.body[0] * 2, AC.L * 0.86, 0, AC.body[1], AC.body[2]]);
     // a maintenance work stand (yellow steel, two decks, stair) and tool chests
     {
-      const sx = W * 0.22, sz = -D * 0.1;
+      const sx = AC ? AC.stand[0] : W * 0.22, sz = AC ? acZ + AC.stand[1] : -D * 0.1;
       for (const y of [2.2, 4.4]) yellow.push(put(new THREE.BoxGeometry(3.2, 0.08, 6), sx, y, sz));
       for (const cx of [-1.5, 1.5]) for (const cz of [-2.9, 2.9]) yellow.push(put(new THREE.BoxGeometry(0.12, 5.4, 0.12), sx + cx, 2.7, sz + cz));
       for (const y of [3.2, 5.4]) for (const cx of [-1.55, 1.55]) yellow.push(put(new THREE.BoxGeometry(0.05, 0.05, 6), sx + cx, y, sz));
@@ -1892,8 +1908,8 @@
         cols.push([rx0 - 5.2 - k * 1.3, zB + 0.75, 1.0, 0.5, 0, 0, 1.35]);
       }
       // --- tripod jacks, oil drums on a bund, extinguisher points
-      for (const jx of [-W * 0.12, W * 0.02]) {
-        pen.push(jx, 0, -D * 0.22);
+      for (const jp of AC ? AC.jacks.map(function (j) { return [j[0], acZ + j[1]]; }) : [[-W * 0.12, -D * 0.22], [W * 0.02, -D * 0.22]]) {
+        pen.push(jp[0], 0, jp[1]);
         for (let a = 0; a < 3; a++) { const an = a * Math.PI * 2 / 3; pen.add("yellow", P.member(Math.sin(an) * 0.8, 0.05, Math.cos(an) * 0.8, 0, 1.1, 0, 0.07)); pen.cyl("frame", 0.1, 0.1, 0.04, Math.sin(an) * 0.8, 0.02, Math.cos(an) * 0.8, 8); }
         pen.cyl("steel", 0.06, 0.06, 0.9, 0, 1.2, 0, 8); pen.cyl("frame", 0.1, 0.07, 0.08, 0, 1.69, 0, 8);
         pen.pop();
@@ -1932,7 +1948,7 @@
     addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
     addMerged(g, floor, P.concreteMat(0x5a5c5d), {});
     addMerged(g, yellow, cmat(0xe0b020), { cast: true });
-    return { group: g, cols: cols, plats: hplats, lamps: lampsG, doorGap: doors.gap, doorH: doorH };
+    return { group: g, cols: cols, plats: hplats, lamps: lampsG, doorGap: doors.gap, doorH: doorH, aircraft: AC ? { type: o.aircraft, z: acZ } : null };
   };
 
   /* SHED: a portal-frame warehouse (cargo, ground-support workshop).
@@ -2015,6 +2031,7 @@
       roof.push(put(boxM(x1 - x0 + 2, 0.25, 4.5, 1), (x0 + x1) / 2, ddH + 2.6, -D / 2 - 2.25));
       for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / 3) dark.push(put(new THREE.BoxGeometry(0.2, 0.2, 4.6), x, ddH + 2.3, -D / 2 - 2.3));
     }
+    const plats = P.shedInside ? P.shedInside(g, o, { W: W, D: D, Hh: Hh, ridge: ridge, airDoors: airDoors, dockDoors: dockDoors, adW: adW, ddW: ddW, cols: cols }) : [];
     addMerged(g, clad, P.cladMat(o.tint || 0xd2d5d8), { cast: true });
     addMerged(g, dado, P.concreteMat(0xb5b1a8), {});
     addMerged(g, roof, P.cladMat(0x9aa3aa), { cast: true });
@@ -2022,7 +2039,208 @@
     addMerged(g, shutter, P.cladMat(o.shutterTint || 0x8d949b), { cast: true });
     addMerged(g, yellow, cmat(0xe0b020), {});
     addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
-    return { group: g, cols: cols, airDoors: airDoors, dockDoors: dockDoors };
+    return { group: g, cols: cols, plats: plats, airDoors: airDoors, dockDoors: dockDoors };
+  };
+
+  /* INSIDE THE CARGO SHED. It was a shell standing on the field's grass with
+     nothing in it. A cargo terminal is a slab floor worked in three strips:
+       landside   the truck docks: a dock-height platform along the dock doors
+                  with a leveller plate at each, a ramp down to the floor at
+                  its end and a guard rail along its edge;
+       middle     storage: double-sided pallet racking, three beam levels,
+                  pallets of cartons and drums, a forklift in the aisle;
+       airside    build-up and break-down: roller-deck stations at the airside
+                  doors with ULDs and netted pallets on them, a weighing
+                  platform with its display, a tug;
+     the cargo office in the far landside corner (glazed over the floor, a
+     counter hatch and a door), the portal frames that hold the roof, high-bay
+     lamps and the painted lanes. Everything on the Pen, one merged mesh per
+     material. Returns the platform tops (the dock and its ramp). */
+  P.shedInside = function (g, o, S) {
+    if (!P.fit || !P.fit.Pen) return [];
+    const W = S.W, D = S.D, Hh = S.Hh, cols = S.cols, plats = [];
+    const B = {}, pen = P.fit.Pen(B);
+    const zL = -D / 2 + 0.25, zA = D / 2 - 0.25;                         // the landside and airside wall faces
+    // the slab, and the lanes on it
+    pen.tbox("slab", W - 0.5, 0.06, D - 0.5, 0, 0.03, 0);
+    for (const z of [zL + 6.6, zA - 9.6]) pen.box("yellow", W - 1.2, 0.012, 0.12, 0, 0.066, z);
+    // the portal frames: a column at each long wall and the rafters to the ridge, every ~7 m
+    const nf = Math.max(3, Math.round(W / 7));
+    for (let i = 1; i < nf; i++) {
+      const x = -W / 2 + i * W / nf;
+      for (const s of [-1, 1]) pen.box("frame", 0.3, Hh - 0.1, 0.4, x, (Hh - 0.1) / 2, s * (D / 2 - 0.45));
+      for (const s of [-1, 1]) pen.add("frame", P.member(x, Hh - 0.35, s * (D / 2 - 0.45), x, S.ridge - 0.35, 0, 0.3, 0.5));
+      for (const s of [-1, 1]) pen.add("frame", P.member(x, Hh - 1.6, s * (D / 2 - 0.5), x, Hh - 0.4, s * (D / 2 - 2.3), 0.16, 0.16));   // the haunch
+      // high-bay lamps along each frame
+      for (const lz of [-D / 4, D / 4]) {
+        const ly = Hh - 0.3 - Math.abs(lz) * 0.1 - 1.6;
+        pen.box("frame", 0.02, 1.6, 0.02, x, ly + 0.8, lz);
+        pen.cyl("frame", 0.22, 0.38, 0.4, x, ly, lz, 10);
+        pen.cyl("lit", 0.34, 0.34, 0.02, x, ly - 0.21, lz, 10);
+      }
+    }
+    // ---- LANDSIDE: the dock platform behind the dock doors
+    const dd = S.dockDoors;
+    if (dd.length) {
+      const DH = 1.2, DZ = 5.0, x0 = dd[0] - 2.4, x1 = dd[dd.length - 1] + 2.4, rampL = 9.6;
+      pen.tbox("conc", x1 - x0, DH, DZ, (x0 + x1) / 2, DH / 2, zL + DZ / 2);
+      pen.box("yellow", x1 - x0, 0.02, 0.15, (x0 + x1) / 2, DH + 0.01, zL + DZ - 0.1);
+      for (const x of dd) {
+        pen.box("steel", S.ddW - 0.1, 0.04, 2.2, x, DH + 0.02, zL + 1.1);           // the leveller plate
+        pen.box("rubber", 0.25, 0.3, 0.12, x - S.ddW / 2 - 0.2, DH - 0.4, zL + DZ + 0.06);
+        pen.box("rubber", 0.25, 0.3, 0.12, x + S.ddW / 2 + 0.2, DH - 0.4, zL + DZ + 0.06);
+      }
+      // the guard rail along its edge, open where the pallets come down at the ramp end
+      for (let x = x0 + 0.1; x < x1 - 0.05; x += 2.0) pen.box("yellow", 0.06, 1.1, 0.06, x, DH + 0.55, zL + DZ - 0.05);
+      for (const y of [0.5, 1.05]) pen.box("yellow", x1 - x0 - 0.2, 0.05, 0.05, (x0 + x1) / 2, DH + y, zL + DZ - 0.05);
+      // the ramp down from its east end (1 in 8)
+      {
+        const n = 8;
+        const g2 = new THREE.BufferGeometry();
+        const xa = x1, xb = x1 + rampL, z0 = zL + 0.4, z1 = zL + DZ - 0.4;
+        const pos = [xa, DH, z0, xb, 0.06, z0, xb, 0.06, z1, xa, DH, z1];
+        g2.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        g2.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+        g2.setIndex([0, 2, 1, 0, 3, 2]); g2.computeVertexNormals();
+        pen.add("conc", g2);
+        // its side kerbs: wedges that close the slope down to the floor
+        for (const zz of [z0 - 0.3, z1]) pen.add("conc", prism([[xa, 0], [xb, 0], [xa, DH + 0.1]], 0.3).translate(0, 0, zz));
+        for (const zz of [z0 - 0.15, z1 + 0.15]) pen.add("yellow", P.member(xa, DH + 1.0, zz, xb - 1.2, 1.15, zz, 0.05));
+        for (let k = 0; k < n; k++) {
+          const t = (k + 0.5) / n;
+          plats.push([xa + rampL * t, (z0 + z1) / 2, rampL / n + 0.05, z1 - z0, 0.06 + DH * (1 - t)]);
+        }
+      }
+      cols.push([(x0 + x1) / 2, zL + DZ - 0.05, x1 - x0, 0.15, 0, DH, DH + 1.1]);
+      plats.push([(x0 + x1) / 2, zL + DZ / 2, x1 - x0, DZ, DH + 0.04]);
+      cols.push([(x0 + x1) / 2, zL + DZ / 2, x1 - x0, DZ - 0.2, 0, 0, DH - 0.25]);
+    }
+    // ---- THE CARGO OFFICE in the landside corner past the docks
+    {
+      const ow = Math.min(12, W * 0.2), od = 5.2, oh = 3.0, ox = W / 2 - 0.3 - ow / 2, oz = zL + od / 2;
+      pen.push(ox, 0, oz);
+      pen.tbox("wall", ow, oh, 0.15, 0, oh / 2, -od / 2 + 0.075);
+      pen.tbox("wall", 0.15, oh, od, -ow / 2 + 0.075, oh / 2, 0);
+      pen.tbox("wall", ow, 0.18, od, 0, oh + 0.09, 0);
+      // the front, over the floor: a pier, the door, then a dado and a band
+      // of windows, and the counter hatch at the far end (open above the counter)
+      const fz = od / 2 - 0.075, dA = -ow / 2 + 0.6, dB = dA + 1.02, hA = ow / 2 - 2.3, hB = ow / 2 - 0.6;
+      pen.tbox("wall", dA + ow / 2, oh, 0.15, (-ow / 2 + dA) / 2, oh / 2, fz);
+      pen.tbox("wall", dB - dA, oh - 2.16, 0.15, (dA + dB) / 2, (oh + 2.16) / 2, fz);
+      pen.tbox("wall", hA - dB, 1.0, 0.15, (dB + hA) / 2, 0.5, fz);
+      pen.tbox("wall", hB - hA, 1.0, 0.15, (hA + hB) / 2, 0.5, fz);
+      pen.tbox("wall", ow / 2 - hB, oh, 0.15, (hB + ow / 2) / 2, oh / 2, fz);
+      pen.tbox("wall", hB - dB, 0.6, 0.15, (dB + hB) / 2, oh - 0.3, fz);
+      const nw = Math.max(2, Math.round((hA - dB) / 2.4));
+      for (let i = 0; i <= nw; i++) pen.box("frame", 0.1, oh - 1.6, 0.17, dB + 0.05 + i * (hA - dB - 0.1) / nw, 1.0 + (oh - 1.6) / 2, fz);
+      pen.box("glass", hA - dB - 0.1, oh - 1.6, 0.04, (dB + hA) / 2, 1.0 + (oh - 1.6) / 2, fz);
+      pen.push(0, 0, fz); P.fit.staffDoor(pen, null, (dA + dB) / 2, 0.96, null); pen.pop();
+      for (const hx of [hA, hB]) pen.box("frame", 0.1, oh - 1.6, 0.17, hx, 1.0 + (oh - 1.6) / 2, fz);
+      pen.box("steel", hB - hA, 0.05, 0.55, (hA + hB) / 2, 1.02, fz + 0.1);           // the counter at the hatch
+      for (let i = 0; i < nw; i++) {
+        const dx = -ow / 2 + (i + 0.5) * (ow / nw);
+        pen.box("wood", 1.4, 0.04, 0.7, dx, 0.75, fz - 0.6);
+        P.fit.monitor(pen, dx, 0.77, fz - 0.45, Math.PI, 0.5);
+      }
+      pen.box("lit", ow - 2, 0.03, 0.2, 0, oh - 0.05, 0);
+      pen.pop();
+      cols.push([ox, oz - od / 2 + 0.075, ow, 0.2, 0, 0, oh]);
+      cols.push([ox - ow / 2 + 0.075, oz, 0.2, od, 0, 0, oh]);
+      cols.push([ox + (-ow / 2 + 1.62 + ow / 2) / 2, oz + od / 2 - 0.075, ow - 1.62, 0.2, 0, 0, oh]);
+    }
+    // ---- THE RACKING: double-sided runs down the middle of the floor
+    {
+      const bay = 2.7, lv = [0.15, 1.75, 3.35], top = 4.6, x0 = -W / 2 + 4, x1 = W / 2 - 16;
+      const nb = Math.max(2, Math.floor((x1 - x0) / bay));
+      for (const zc of [-D * 0.075, D * 0.1]) {
+        for (let b = 0; b <= nb; b++) for (const dz of [-1.1, -0.1, 0.1, 1.1]) pen.box("rack", 0.08, top, 0.08, x0 + b * bay, top / 2, zc + dz);
+        // the beams (one run a face a level: the bays' beams meet at the uprights)
+        for (const y of lv) for (const dz of [-1.1, -0.1, 0.1, 1.1]) pen.box("orange", nb * bay, 0.1, 0.05, x0 + nb * bay / 2, y + 0.4, zc + dz);
+        for (let b = 0; b < nb; b++) {
+          const cx = x0 + (b + 0.5) * bay;
+          for (const y of lv) {
+            for (const side of [-0.6, 0.6]) {
+              const h = (b * 5 + Math.round(y * 3) + (side > 0 ? 2 : 0)) % 4;
+              if (h === 3) continue;                                              // an empty slot
+              // two pallets side by side in the slot: cartons, a shrink-wrapped load, or drums
+              pen.box("pallet", bay - 0.3, 0.14, 0.95, cx, y + 0.52, zc + side);
+              if (h === 1) for (const ox of [-0.9, -0.3, 0.3, 0.9]) pen.cyl("drum", 0.28, 0.28, 0.88, cx + ox, y + 1.03, zc + side, 8);
+              else pen.box(h === 2 ? "wrap" : "carton", bay - 0.4, 0.8 + (b % 2) * 0.25, 0.9, cx, y + 0.99 + (b % 2) * 0.125, zc + side);
+            }
+          }
+        }
+        cols.push([(x0 + x0 + nb * bay) / 2, zc, nb * bay + 0.2, 2.4, 0, 0, top]);
+      }
+    }
+    // ---- AIRSIDE: roller-deck build-up stations at the doors, ULDs and pallets on them
+    {
+      const zs = zA - 4.6;
+      for (let i = 0; i < S.airDoors.length; i++) {
+        const x = S.airDoors[i];
+        pen.push(x, 0, zs);
+        pen.box("steel", 3.4, 0.5, 3.4, 0, 0.25, 0);
+        for (let r = 0; r < 9; r++) pen.cyl("roller", 0.045, 0.045, 3.2, -1.5 + r * 0.375, 0.53, 0, 8, 0, Math.PI / 2);
+        for (const s of [-1, 1]) pen.box("yellow", 3.4, 0.08, 0.08, 0, 0.6, s * 1.66);
+        if (i % 2 === 0) {
+          // a pallet built up and netted
+          pen.box("steel", 3.1, 0.06, 2.2, 0, 0.6, 0);
+          pen.box(i % 4 ? "wrap" : "carton", 2.9, 1.4, 2.0, 0, 1.33, 0);
+          pen.box("net", 2.96, 0.03, 2.06, 0, 2.04, 0);
+          for (const s of [-1, 1]) for (let k = 0; k < 4; k++) pen.box("net", 0.03, 1.45, 0.03, s * 1.48, 1.33, -0.9 + k * 0.6);
+        } else {
+          // an LD3 container (the contoured shoulder on one side)
+          pen.add("uld", P.prism([[-0.78, 0], [0.78, 0], [0.78, 1.53], [-0.4, 1.53], [-1.23, 1.0], [-1.23, 0]], 1.53).translate(0, 0, -0.765), 0, 0.63, 0);
+        }
+        pen.pop();
+        cols.push([x, zs, 3.4, 3.4, 0, 0, 0.6]);
+      }
+      // the weighing platform and its readout post, between the first two stations
+      const wx = S.airDoors.length > 1 ? (S.airDoors[0] + S.airDoors[1]) / 2 : -W / 4, wz = zs;
+      pen.box("steel", 3.6, 0.04, 3.6, wx, 0.08, wz);
+      pen.box("yellow", 3.7, 0.012, 0.1, wx, 0.1, wz - 1.85);
+      pen.box("frame", 0.12, 1.6, 0.12, wx + 2.3, 0.8, wz - 1.6);
+      pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
+      pen.box("screen", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
+    }
+    // ---- THE MACHINES: two forklifts and a cargo tug
+    const fork = function (x, z, yaw) {
+      pen.push(x, 0, z, yaw);
+      pen.box("orange", 1.15, 0.9, 2.0, 0, 0.75, -0.2);                             // body and counterweight
+      pen.box("dark", 1.12, 0.5, 0.5, 0, 0.75, -1.1);
+      pen.box("pad", 0.5, 0.12, 0.5, 0, 1.25, -0.35);                                // the seat
+      pen.box("pad", 0.5, 0.45, 0.1, 0, 1.5, -0.6);
+      for (const s of [-1, 1]) {
+        pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, 0.45); pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, -0.85);   // the overhead guard's legs
+        for (const wz of [0.55, -0.85]) pen.cyl("rubber", 0.3, 0.3, 0.22, s * 0.52, 0.3, wz, 12, 0, Math.PI / 2);
+        pen.box("steel", 0.1, 2.8, 0.12, s * 0.36, 1.45, 0.95);                       // the mast
+        pen.box("steel", 0.12, 0.05, 1.1, s * 0.3, 0.12, 1.6);                         // the forks
+      }
+      pen.box("dark", 1.12, 0.06, 1.42, 0, 2.42, -0.2);
+      pen.box("steel", 0.9, 0.5, 0.06, 0, 0.5, 1.05);                                 // the carriage
+      pen.box("steel", 0.06, 0.6, 0.08, 0.15, 1.6, 0.15);                              // the levers
+      pen.pop();
+      cols.push([x, z, 1.4, 2.6, yaw, 0, 2.4]);
+    };
+    fork(-W / 2 + 10, 1.0, Math.PI / 2);
+    fork(dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI);
+    {
+      const tx = S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, tz = zA - 5.0;
+      pen.push(tx, 0, tz, Math.PI / 2);
+      pen.box("yellow", 1.4, 0.75, 2.6, 0, 0.6, 0);
+      pen.box("dark", 1.3, 0.9, 0.9, 0, 1.4, -0.6);
+      pen.box("glass", 1.25, 0.6, 0.02, 0, 1.55, -0.14);
+      for (const s of [-1, 1]) for (const wz of [-0.8, 0.8]) pen.cyl("rubber", 0.3, 0.3, 0.25, s * 0.68, 0.3, wz, 12, 0, Math.PI / 2);
+      pen.box("dark", 0.3, 0.2, 0.3, 0, 0.45, 1.4);
+      pen.pop();
+      cols.push([tx, tz, 2.6, 1.5, 0, 0, 1.9]);
+    }
+    const HM = { slab: P.concreteMat(0x6a6b6a), conc: P.concreteMat(0x8a8780), frame: P.steelMat(0x4c535a), steel: P.steelMat(0x8c9298),
+      rack: P.steelMat(0x2d5b8c), orange: cmat(0xd2661c), pallet: P.woodMat(0x9a7a52), carton: cmat(0xa9865a), wrap: cmat(0xc9cfd3),
+      drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
+      uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
+      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }) };
+    for (const k of Object.keys(B)) addMerged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
+    return plats;
   };
 
   /* ULD containers (LD3-class, 1.56 x 1.63 m base, 1.53 tall, with the
@@ -2065,6 +2283,7 @@
     g.name = "fuel-farm";
     const white = [], steel = [], conc = [], dark = [], pipe = [], red = [];
     const cols = [];
+    let res_stands = [];
     for (const t of o.tanks) {
       const x = t[0], z = t[1], r = t[2], h = t[3];
       white.push(put(new THREE.CylinderGeometry(r, r, h, 36, 1, true), x, h / 2, z));
@@ -2117,19 +2336,77 @@
       // stile over the bund wall (a stair up and down)
       const sx = (b.x0 + b.x1) / 2;
       for (const sg of [-1, 1]) for (let k = 0; k < 5; k++) steel.push(put(new THREE.BoxGeometry(1.0, 0.05, 0.28), sx, 0.3 + k * 0.28, b.z1 + sg * (1.6 - k * 0.3)));
-      // pipe rack from the tanks to the fill stand
+      /* WHAT A FUEL FARM HAS BESIDES ITS TANKS. The tanks stood on the grass
+         in their bund, three pipes ran out of the first tank's middle across
+         the bund and the grass to the stand, the pump house was a dark box
+         and the stand was a lid on four posts. Now: the bund has a sealed
+         floor (a spill must stay in it); each tank's outlet comes off its
+         shell through a valve to a manifold along the bund's front wall, on
+         pipe sleepers; the manifold crosses the wall to the pump house (block
+         walls, a steel door, louvres, the pumps inside), and the line runs on
+         a low rack to the loading island under the canopy, where each bay
+         has its bottom-loading arm, a meter cabinet and an emergency stop;
+         the stand stands on a concrete apron the tankers drive onto. */
+      conc.push(put(boxM(b.x1 - b.x0 - 0.3, 0.1, b.z1 - b.z0 - 0.3, 1), (b.x0 + b.x1) / 2, 0.05, (b.z0 + b.z1) / 2));
       const px = b.x1, pz0 = (b.z0 + b.z1) / 2;
-      const fx = px + 14;
-      for (let k = 0; k < 3; k++) pipe.push(tube(o.tanks[0][0], 0.6 + k * 0.45, o.tanks[0][1], fx, 0.6 + k * 0.45, pz0, 0.14, 8));
-      for (let x = px - 4; x < fx; x += 4) steel.push(put(new THREE.BoxGeometry(0.2, 1.8, 1.2), x, 0.9, pz0));
-      // truck fill stand: a canopy on four columns over two bays, a loading arm
-      conc.push(put(boxM(10, 0.2, 16, 1), fx + 5, 0.1, pz0));
+      const fx = px + 14, mz = b.z1 - 2.2, pyM = 0.55;              // the stand's west edge; the manifold's line and height
+      for (const t of o.tanks) {
+        const x = t[0], z = t[1], r = t[2];
+        pipe.push(tube(x, pyM, z + r * 0.97, x, pyM, mz, 0.16, 8));
+        steel.push(put(new THREE.CylinderGeometry(0.28, 0.28, 0.42, 10), x, pyM, (z + r + mz) / 2, 0, Math.PI / 2));     // the valve body (in line)
+        steel.push(put(new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), x, pyM + 0.4, (z + r + mz) / 2));
+        red.push(put(new THREE.TorusGeometry(0.22, 0.025, 4, 14), x, pyM + 0.66, (z + r + mz) / 2, 0, Math.PI / 2));    // its handwheel
+      }
+      const tx0 = Math.min.apply(null, o.tanks.map(function (t) { return t[0]; }));
+      pipe.push(tube(tx0, pyM, mz, px + 3.5, pyM, mz, 0.18, 8));
+      for (let x = tx0; x < px; x += 4) conc.push(put(boxM(0.5, pyM - 0.15, 0.9, 1), x, (pyM - 0.15) / 2, mz));     // pipe sleepers
+      // the pump house beside the bund
+      const phx = px + 3.5, phz = mz + 4.2, PW = 5.2, PD = 4.0, PH = 3.1;
+      conc.push(put(boxM(PW + 0.6, 0.15, PD + 0.6, 1), phx, 0.075, phz));
+      conc.push(put(boxM(PW, PH, 0.25, 1), phx, PH / 2, phz + PD / 2 - 0.125));                 // back wall
+      for (const s of [-1, 1]) conc.push(put(boxM(0.25, PH, PD, 1), phx + s * (PW / 2 - 0.125), PH / 2, phz));
+      conc.push(put(boxM(PW / 2 - 0.75, PH, 0.25, 1), phx - PW / 4 - 0.375, PH / 2, phz - PD / 2 + 0.125));   // the front, either side of the door
+      conc.push(put(boxM(PW / 2 - 0.75, PH, 0.25, 1), phx + PW / 4 + 0.375, PH / 2, phz - PD / 2 + 0.125));
+      conc.push(put(boxM(1.5, PH - 2.2, 0.25, 1), phx, 2.2 + (PH - 2.2) / 2, phz - PD / 2 + 0.125));
+      dark.push(put(new THREE.BoxGeometry(1.4, 2.15, 0.05), phx, 1.075, phz - PD / 2 + 0.03));                  // the steel door
+      steel.push(put(new THREE.BoxGeometry(0.04, 0.16, 0.06), phx + 0.55, 1.05, phz - PD / 2 - 0.02));
+      for (const s of [-1, 1]) for (let k = 0; k < 6; k++) steel.push(put(new THREE.BoxGeometry(0.9, 0.04, 0.12), phx + s * 1.75, 1.5 + k * 0.14, phz - PD / 2 - 0.02, 0, -0.5));   // louvres
+      dark.push(put(boxM(PW + 0.7, 0.22, PD + 0.7, 1), phx, PH + 0.11, phz));                    // the roof slab
+      for (let k = 0; k < 2; k++) {                                                              // the pumps, seen through the louvres
+        steel.push(put(new THREE.CylinderGeometry(0.32, 0.32, 1.0, 12), phx - 0.9 + k * 1.8, 0.65, phz + 0.6, 0, 0, Math.PI / 2));
+        dark.push(put(new THREE.BoxGeometry(0.6, 0.5, 0.5), phx - 0.9 + k * 1.8, 0.4, phz + 0.6));
+      }
+      cols.push([phx, phz, PW, PD, 0, 0, PH]);
+      // the line to the stand on a low rack
+      const lz = phz - PD / 2 - 1.2;
+      pipe.push(tube(px + 3.5, pyM, mz, px + 3.5, pyM, lz, 0.16, 8));
+      pipe.push(tube(px + 3.5, pyM, lz, fx + 5, pyM, lz, 0.16, 8));
+      pipe.push(tube(fx + 5, pyM, lz, fx + 5, pyM, pz0 + 7, 0.16, 8));
+      for (let x = px + 5; x < fx + 5; x += 4) steel.push(put(new THREE.BoxGeometry(0.15, pyM - 0.1, 0.8), x, (pyM - 0.1) / 2, lz));
+      // the apron the tankers stand on, and the stand: a canopy on four columns over two bays
+      conc.push(put(boxM(18, 0.1, 34, 1), fx + 5, 0.05, pz0 - 4));
+      conc.push(put(boxM(1.2, 0.25, 14, 1), fx + 5, 0.175, pz0));                                // the loading island's kerb
       for (const cx of [fx + 0.5, fx + 9.5]) for (const cz of [pz0 - 7, pz0 + 7]) steel.push(put(new THREE.BoxGeometry(0.35, 6, 0.35), cx, 3, cz));
       dark.push(put(boxM(11, 0.5, 17, 1), fx + 5, 6.2, pz0));
-      pipe.push(tube(fx + 5, 5.6, pz0, fx + 5, 2.5, pz0 - 3, 0.1, 8));
-      pipe.push(tube(fx + 5, 2.5, pz0 - 3, fx + 5, 2.3, pz0 - 5, 0.08, 8));
-      dark.push(put(boxM(4, 3, 3, 1), fx + 5, 1.5, pz0 + 10));          // pump house
-      cols.push([fx + 5, pz0 + 10, 4, 3, 0, 0, 3]);
+      pipe.push(tube(fx + 5, pyM, pz0 + 7, fx + 5, pyM, pz0 - 6, 0.14, 8));                       // the header down the island
+      for (const s of [-1, 1]) {
+        // a bottom-loading arm each side: riser, swivel, the inner and outer arm, the coupler hanging at the tanker's side
+        const zz = pz0 - 1.5 + s * 0.0, xr = fx + 5 + s * 0.45;
+        pipe.push(tube(fx + 5, pyM, zz, xr, 1.45, zz, 0.11, 8));
+        steel.push(put(new THREE.CylinderGeometry(0.16, 0.16, 0.3, 10), xr, 1.45, zz));
+        pipe.push(tube(xr, 1.5, zz, xr + s * 1.6, 1.5, zz - 1.1, 0.1, 8));
+        steel.push(put(new THREE.CylinderGeometry(0.14, 0.14, 0.26, 10), xr + s * 1.6, 1.5, zz - 1.1));
+        pipe.push(tube(xr + s * 1.6, 1.5, zz - 1.1, xr + s * 2.2, 1.05, zz - 2.2, 0.09, 8));
+        dark.push(put(new THREE.BoxGeometry(0.3, 0.3, 0.3), xr + s * 2.2, 0.95, zz - 2.2));
+        steel.push(put(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 8), xr + s * 0.3, 1.9, zz, 0, 0, s * 0.9));    // the balance spring
+        // the meter cabinet and the emergency stop
+        steel.push(put(new THREE.BoxGeometry(0.5, 1.4, 0.45), fx + 5 + s * 0.3, 0.95, pz0 + 3.5));
+        dark.push(put(new THREE.BoxGeometry(0.4, 0.3, 0.02), fx + 5 + s * 0.3, 1.35, pz0 + 3.26));
+        red.push(put(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 10), fx + 5 + s * 0.45, 1.3, pz0 - 5.5, 0, Math.PI / 2));
+        steel.push(put(new THREE.BoxGeometry(0.12, 1.25, 0.12), fx + 5 + s * 0.45, 0.62, pz0 - 5.6));
+      }
+      cols.push([fx + 5, pz0, 1.2, 14, 0, 0, 1.6]);
+      res_stands = [{ x: fx + 2.4, z: pz0 - 1.0, yaw: 0 }, { x: fx + 7.6, z: pz0 - 1.0, yaw: 0 }];
     }
     addMerged(g, white, P.steelMat(0xeef0f1), { cast: true });
     addMerged(g, steel, P.steelMat(0xa9b0b6), { cast: true });
@@ -2137,7 +2414,7 @@
     addMerged(g, dark, cmat(0x5b636b), { cast: true });
     addMerged(g, pipe, P.steelMat(0xc8b04a), { cast: true });
     addMerged(g, red, cmat(0xb8322a), {});
-    return { group: g, cols: cols };
+    return { group: g, cols: cols, stands: res_stands };
   };
 
   /* ARFF FIRE STATION: apparatus bays (roller shutters, some up, the
@@ -4102,6 +4379,23 @@
     return ap;
   };
 
+  /* THE TANKER AT EACH FUEL FARM'S STAND (city/fueltanker.js: a real,
+     drivable tanker). Recorded by the dressing pass, parked on the live loop
+     (a vehicle needs the arena's root, which a landmass build does not have
+     yet), once per world. */
+  const TANKER_SPOTS = {};
+  if (CBZ.onUpdate) CBZ.onUpdate(55.31, function () {
+    if (!CBZ.game || CBZ.game.mode !== "city" || !CBZ.city || !CBZ.city.arena || !CBZ.city.arena.root || !CBZ.spawnFuelTanker) return;
+    const root = CBZ.city.arena.root;
+    for (const id in TANKER_SPOTS) {
+      const t = TANKER_SPOTS[id];
+      if (t.root === root) continue;
+      t.root = root;
+      try { t.car = CBZ.spawnFuelTanker(t.x, t.z, t.heading, {}); } catch (e) { t.car = null; }
+    }
+  });
+  CBZ.airportTankers = function () { return Object.keys(TANKER_SPOTS).map(function (k) { const t = TANKER_SPOTS[k]; return { id: k, x: t.x, z: t.z, car: !!t.car }; }); };
+
   /* THE DRESSING PASS. Runs late (order 96) so every region and road in the
      world exists (the approach lights ask them where they may stand), and
      hands each field's hangars, fuel farm, fire station, cargo, car park,
@@ -4149,13 +4443,35 @@
     }
     // hangars: lamp discs hung under the rafters glow at night
     for (const h of d.hangars || []) steps.push(function () {
-      const res = P.hangar(glassOpts(h));
+      const ho = glassOpts(h);
+      // (a phone gets the business jet in the big hangar: an airliner's near
+      // geometry is the heavier half of an airport's aircraft budget)
+      if (ho.aircraft === "narrowbody" && (CBZ.deviceClass === "phone" || CBZ.isMobileDevice)) ho.aircraft = "bizjet";
+      const res = P.hangar(ho);
       if (res.lamps && res.lamps.length) addMerged(res.group, res.lamps, lamp(0xfff2dc, 0.4, 1.3, D), {});
+      if (res.aircraft && CBZ.airframes && CBZ.airframes.build) {
+        try {
+          const ac = CBZ.airframes.build(res.aircraft.type, { livery: h.livery || null });
+          ac.userData.dynamic = true;                    // the batcher must not bake it into the hangar
+          ac.userData.inHangar = ap.id;
+          ac.position.set(0, 0.06, res.aircraft.z);
+          res.group.add(ac);
+        } catch (e) { console.warn("[airport_kit] hangar airframe", e); }
+      }
       put3(res, h.lx, h.lz, h.yaw);
     });
     steps.push(function () {
     for (const s of d.sheds || []) put3(P.shed(glassOpts(s)), s.lx, s.lz, s.yaw);
-    if (d.fuel) put3(P.fuelFarm(d.fuel), d.fuel.lx, d.fuel.lz, d.fuel.yaw);
+    if (d.fuel) {
+      const res = put3(P.fuelFarm(d.fuel), d.fuel.lx, d.fuel.lz, d.fuel.yaw);
+      // a tanker loading at the stand: a real vehicle, parked once the city runs
+      const st = res.stands && res.stands[0];
+      if (st) {
+        const c = Math.cos(d.fuel.yaw || 0), s = Math.sin(d.fuel.yaw || 0);
+        const w = ap.toWorldL(d.fuel.lx + st.x * c + st.z * s, d.fuel.lz - st.x * s + st.z * c);
+        TANKER_SPOTS[ap.id] = { x: w.x, z: w.z, heading: ap.yaw + (d.fuel.yaw || 0) + st.yaw, root: TANKER_SPOTS[ap.id] ? TANKER_SPOTS[ap.id].root : null, car: TANKER_SPOTS[ap.id] ? TANKER_SPOTS[ap.id].car : null };
+      }
+    }
     if (d.fire) {
       const res = put3(P.fireStation(glassOpts(d.fire), D), d.fire.lx, d.fire.lz, d.fire.yaw);
       const c = Math.cos(d.fire.yaw || 0), s = Math.sin(d.fire.yaw || 0);

@@ -154,36 +154,10 @@
   // ---- the cargo: bays of forty-foot boxes
   const BAYS = [];
   for (let z = -59; z < ZF - 34; z += 13.6) BAYS.push(z);
-  const CW = 2.44, CH = 2.59, CL = 12.19;
-  function boxGeo(ribbed) {
-    const M = new CBZ.railStock.Mesher(), wht = [1, 1, 1], shd = [0.78, 0.78, 0.78], doorC = [0.86, 0.86, 0.86], dk = [0.35, 0.35, 0.35];
-    const x0 = -CW / 2, x1 = CW / 2, y0 = 0, y1 = CH, z0 = -CL / 2, z1 = CL / 2;
-    M.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], wht);
-    if (ribbed) {
-      // the corrugated sides: light and shade bands, the corner posts and rails dark
-      const n = 20;
-      for (const s of [-1, 1]) {
-        const x = s * CW / 2;
-        for (let k = 0; k < n; k++) {
-          const za = z0 + 0.15 + (CL - 0.3) * k / n, zb = z0 + 0.15 + (CL - 0.3) * (k + 1) / n;
-          M.quad([x, y0 + 0.12, za], [x, y0 + 0.12, zb], [x, y1 - 0.1, zb], [x, y1 - 0.1, za], k % 2 ? shd : wht);
-        }
-        M.quad([x, y0, z0], [x, y0, z1], [x, y0 + 0.12, z1], [x, y0 + 0.12, z0], dk);
-        M.quad([x, y1 - 0.1, z0], [x, y1 - 0.1, z1], [x, y1, z1], [x, y1, z0], dk);
-      }
-      // the door end: two leaves, their lock rods; the front end plain
-      M.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], doorC);
-      for (const lx of [-0.75, -0.35, 0.35, 0.75]) M.quad([lx - 0.025, y0 + 0.15, z1 + 0.01], [lx + 0.025, y0 + 0.15, z1 + 0.01], [lx + 0.025, y1 - 0.15, z1 + 0.01], [lx - 0.025, y1 - 0.15, z1 + 0.01], dk);
-      M.quad([-0.01, y0 + 0.1, z1 + 0.012], [0.01, y0 + 0.1, z1 + 0.012], [0.01, y1 - 0.1, z1 + 0.012], [-0.01, y1 - 0.1, z1 + 0.012], dk);
-      M.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], shd);
-    } else {
-      for (const s of [-1, 1]) M.quad([s * CW / 2, y0, z0], [s * CW / 2, y0, z1], [s * CW / 2, y1, z1], [s * CW / 2, y1, z0], shd);
-      M.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], doorC);
-      M.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], shd);
-    }
-    return M.geometry();
-  }
-  const BOXC = [0x1d3f72, 0x9b2a1f, 0x2d5a3a, 0x8a8d8f, 0xc4621d, 0xd6d6d2, 0x6b3e26, 0x2a6e74, 0xc9a227, 0x3a3f46, 0x7c1f2c, 0x2b5d8c];
+  // the boxes are city/railstock.js's ISO container (its banded `mid` and
+  // plain `far` levels: the ship is seen from the quay and beyond), in the
+  // same paint the yard's stacks wear
+  const CW = 2.438, CH = 2.591;
 
   let _ships = [];
   function buildShip(root, cx, cz, yaw, seed) {
@@ -209,7 +183,7 @@
         const centre = 1 - Math.abs(r - (rows - 1) / 2) / ((rows - 1) / 2);
         let tiers = bayFull ? 3 + Math.round(centre * 2 + h01(seed + bi, r, 0x52) * 1.6) : (h01(seed + bi, r, 0x53) < 0.55 ? 1 + ((h01(seed + bi, r, 0x54) * 3) | 0) : 0);
         if (bz > ZF - 46) tiers = Math.min(tiers, 3);                          // the bow bays carry fewer (the line of sight)
-        for (let t = 0; t < tiers; t++) spots.push({ x: x, y: DECK + 1.3 + t * (CH + 0.02), z: bz, c: BOXC[(h01(seed + bi * 13 + r, t, 0x55) * BOXC.length) | 0] });
+        for (let t = 0; t < tiers; t++) spots.push({ x: x, y: DECK + 1.3 + t * (CH + 0.02), z: bz, c: CBZ.railStock.containerPaint(h01(seed + bi * 13 + r, t, 0x55), h01(seed + bi, r * 7 + t, 0x56) * 0.6) });
       }
     });
     const boxMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -217,11 +191,11 @@
     const lod = new THREE.LOD();
     const m4 = new THREE.Matrix4(), col = new THREE.Color();
     for (const lv of [0, 1]) {
-      const im = new THREE.InstancedMesh(boxGeo(lv === 0), boxMat, spots.length);
+      const im = new THREE.InstancedMesh(CBZ.railStock.container(lv ? "far" : "mid"), boxMat, spots.length);
       im.name = lv ? "ship-boxes-far" : "ship-boxes";
       spots.forEach(function (s, i) {
         m4.makeTranslation(s.x, s.y, s.z); im.setMatrixAt(i, m4);
-        const c = lin(s.c); col.setRGB(c[0], c[1], c[2]); im.setColorAt(i, col);
+        col.setRGB(s.c[0], s.c[1], s.c[2]); im.setColorAt(i, col);
       });
       im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere();

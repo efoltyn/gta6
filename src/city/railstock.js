@@ -441,7 +441,9 @@
      wheels under it) in ~50 triangles, so a yard of them costs nothing. */
   function freightFar(kind, body) {
     const M = new Mesher(), dark = [0.08, 0.075, 0.07], roof = mix(body, [1, 1, 1], 0.12);
-    if (kind === "tank") {
+    if (kind === "flat") {
+      M.box(-1.3, 1.3, 1.08, FLAT_DECK_Y, -6.75, 6.75, body);
+    } else if (kind === "tank") {
       const R = 1.42, YC = 2.62, ZT = 7.3, N = 8;
       const ring = function (z) { const r = []; for (let k = 0; k <= N; k++) { const t = k / N * Math.PI * 2; r.push([Math.cos(t) * R, YC + Math.sin(t) * R, z]); } return r; };
       M.band(ring(-ZT), ring(ZT), function () { return body; });
@@ -455,6 +457,173 @@
     for (const tz of [-6.05, 6.05]) M.box(-1.04, 1.04, 0.0, 0.95, tz - 1.35, tz + 1.35, dark, "b");
     M.box(-0.3, 0.3, 0.8, 1.1, -8.1, 8.1, dark);
     return M.geometry();
+  }
+
+  // ================================================================
+  //  THE ISO CONTAINER: one geometry for the yard, the ship and the wagons
+  // ================================================================
+  /* A 40 ft (12.19 x 2.44 x 2.59 m) or 20 ft (6.06 m) dry box, local frame:
+     x across, y up from the floor, z along, the DOOR END at +z. Vertex
+     colours are shades (white for paint); the caller's instanceColor is the
+     paint, so a whole stack block is one InstancedMesh per level.
+       near  the corrugated side and end walls as real trapezoid profiles,
+             the corner posts and castings, top and bottom rails, the door
+             end with its two leaves, four lock rods, handles and hinges
+             (~700 triangles a 40 ft box; `lean` drops the pitches to ~500)
+       mid   the same box with the corrugation as light and shade bands and
+             the frame and door rods drawn on (~110)
+       far   a box with a darker door end (12)
+     (It was two kinds of plain box: the yard's flat cuboids and the ship's
+     banded one. The ship's banded box is `mid` now.) */
+  const CONT = { W: 2.438, H: 2.591, L40: 12.192, L20: 6.058 };
+  const _contGeo = {};
+  function container(lv, o) {
+    o = o || {};
+    const L = o.len === 20 ? CONT.L20 : CONT.L40, key = lv + ":" + (o.len === 20 ? 20 : 40) + (o.lean ? ":lean" : "");
+    if (_contGeo[key]) return _contGeo[key];
+    const M = new Mesher(), W = CONT.W, H = CONT.H, hw = W / 2, hl = L / 2;
+    const P = [1, 1, 1], S = [0.82, 0.82, 0.82], F = [0.9, 0.9, 0.9], D = [0.28, 0.28, 0.28], G = [0.62, 0.62, 0.62], R = [0.12, 0.12, 0.12];
+    // a quad turned to face `n` (the Mesher fans from the first point)
+    const qn = function (a, b, c, d, col, n) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+      if (cx * n[0] + cy * n[1] + cz * n[2] < 0) M.quad(a, d, c, b, col); else M.quad(a, b, c, d, col);
+    };
+    const bx = function (x0, x1, y0, y1, z0, z1, col, skip) { M.box(x0, x1, y0, y1, z0, z1, col, skip); };
+    const yb = 0.16, yt = H - 0.12;                     // the bottom and top side rails
+    if (lv === "far") {
+      bx(-hw, hw, 0, H, -hl, hl, P);
+      qn([-hw, 0, hl + 0.005], [hw, 0, hl + 0.005], [hw, H, hl + 0.005], [-hw, H, hl + 0.005], S, [0, 0, 1]);
+    } else if (lv === "mid") {
+      const n = Math.max(8, Math.round(L / 0.6));
+      for (const s of [-1, 1]) {
+        const x = s * hw;
+        for (let k = 0; k < n; k++) {
+          const za = -hl + 0.15 + (L - 0.3) * k / n, zb = -hl + 0.15 + (L - 0.3) * (k + 1) / n;
+          qn([x, yb, za], [x, yb, zb], [x, yt, zb], [x, yt, za], k % 2 ? S : P, [s, 0, 0]);
+        }
+        qn([x, 0, -hl], [x, 0, hl], [x, yb, hl], [x, yb, -hl], G, [s, 0, 0]);
+        qn([x, yt, -hl], [x, yt, hl], [x, H, hl], [x, H, -hl], G, [s, 0, 0]);
+        for (const e of [-1, 1]) qn([x, 0, e * (hl - 0.15)], [x, 0, e * hl], [x, H, e * hl], [x, H, e * (hl - 0.15)], G, [s, 0, 0]);
+      }
+      qn([-hw, 0, hl], [hw, 0, hl], [hw, H, hl], [-hw, H, hl], F, [0, 0, 1]);
+      for (const lx of [-0.8, -0.38, 0.38, 0.8]) qn([lx - 0.03, 0.15, hl + 0.01], [lx + 0.03, 0.15, hl + 0.01], [lx + 0.03, H - 0.15, hl + 0.01], [lx - 0.03, H - 0.15, hl + 0.01], D, [0, 0, 1]);
+      qn([-0.012, 0.12, hl + 0.012], [0.012, 0.12, hl + 0.012], [0.012, H - 0.12, hl + 0.012], [-0.012, H - 0.12, hl + 0.012], R, [0, 0, 1]);
+      qn([-hw, 0, -hl], [hw, 0, -hl], [hw, H, -hl], [-hw, H, -hl], S, [0, 0, -1]);
+      qn([-hw, H, -hl], [hw, H, -hl], [hw, H, hl], [-hw, H, hl], P, [0, 1, 0]);
+      qn([-hw, 0, -hl], [hw, 0, -hl], [hw, 0, hl], [-hw, 0, hl], R, [0, -1, 0]);
+    } else {
+      const dep = 0.036, post = 0.15;
+      // THE SIDE WALLS: trapezoid corrugation between the corner posts
+      const n = Math.max(6, Math.round((L - 2 * post) / (o.lean ? 0.9 : 0.56)));
+      const za0 = -hl + post, za1 = hl - post, pz = (za1 - za0) / n;
+      for (const s of [-1, 1]) {
+        const xo = s * (hw - 0.002), xi = s * (hw - dep), N = [s, 0, 0];
+        for (let k = 0; k < n; k++) {
+          const z0 = za0 + k * pz, z1 = z0 + pz * 0.15, z2 = z0 + pz * 0.5, z3 = z0 + pz * 0.65, z4 = z0 + pz;
+          qn([xo, yb, z0], [xo, yb, z1], [xo, yt, z1], [xo, yt, z0], P, N);          // outer flat
+          qn([xo, yb, z1], [xi, yb, z2], [xi, yt, z2], [xo, yt, z1], F, N);          // the slope in
+          qn([xi, yb, z2], [xi, yb, z3], [xi, yt, z3], [xi, yt, z2], S, N);          // inner flat
+          qn([xi, yb, z3], [xo, yb, z4], [xo, yt, z4], [xi, yt, z3], F, N);          // the slope out
+        }
+        // the side rails, a hair proud of the wall
+        bx(Math.min(s * hw, s * (hw + 0.012)), Math.max(s * hw, s * (hw + 0.012)), 0, yb, -hl, hl, G);
+        bx(Math.min(s * hw, s * (hw + 0.01)), Math.max(s * hw, s * (hw + 0.01)), yt, H, -hl, hl, G);
+      }
+      // THE FRONT END (-z): corrugated across between the posts
+      {
+        const m = 5, xa = -hw + post, px = (W - 2 * post) / m, zo = -hl + 0.002, zi = -hl + dep;
+        for (let k = 0; k < m; k++) {
+          const x0 = xa + k * px, x1 = x0 + px * 0.15, x2 = x0 + px * 0.5, x3 = x0 + px * 0.65, x4 = x0 + px;
+          qn([x0, yb, zo], [x1, yb, zo], [x1, yt, zo], [x0, yt, zo], P, [0, 0, -1]);
+          qn([x1, yb, zo], [x2, yb, zi], [x2, yt, zi], [x1, yt, zo], F, [0, 0, -1]);
+          qn([x2, yb, zi], [x3, yb, zi], [x3, yt, zi], [x2, yt, zi], S, [0, 0, -1]);
+          qn([x3, yb, zi], [x4, yb, zo], [x4, yt, zo], [x3, yt, zo], F, [0, 0, -1]);
+        }
+        bx(-hw, hw, 0, yb, -hl - 0.01, -hl + 0.12, G, "t");                         // bottom end rail
+        bx(-hw, hw, yt, H, -hl - 0.01, -hl + 0.12, G, "b");                         // top end rail
+      }
+      // THE DOOR END (+z): two leaves in the door frame, each with two lock
+      // rods (cam keepers top and bottom), a handle, and hinges on its edge
+      {
+        const z = hl - 0.06, lw = (W - 2 * post) / 2;
+        bx(-hw, hw, 0, 0.2, hl - 0.14, hl + 0.005, G);                              // the door sill
+        bx(-hw, hw, H - 0.22, H, hl - 0.14, hl + 0.005, G);                         // the header
+        for (const s of [-1, 1]) {
+          const xa = s > 0 ? 0.004 : -hw + post, xb = s > 0 ? hw - post : -0.004;
+          qn([xa, 0.2, z], [xb, 0.2, z], [xb, H - 0.22, z], [xa, H - 0.22, z], F, [0, 0, 1]);
+          for (let r = 1; r <= 3; r++) {                                              // the leaf's pressed ribs
+            const y = 0.2 + r * (H - 0.42) / 4;
+            bx(xa + 0.06, xb - 0.06, y - 0.045, y + 0.045, z, z + 0.022, P, "b");
+          }
+          for (const f of [0.28, 0.72]) {
+            const rx = xa + (xb - xa) * f;
+            bx(rx - 0.022, rx + 0.022, 0.12, H - 0.12, z + 0.03, z + 0.075, G);        // the lock rod
+            bx(rx - 0.03, rx + 0.03, 1.06, 1.14, z + 0.075, z + 0.13, D, "b");        // the handle
+          }
+          const ex = s * (hw - post - 0.015);
+          for (const y of [0.45, 1.3, 2.15]) bx(ex - 0.03, ex + 0.03, y - 0.06, y + 0.06, z, z + 0.05, D, "b");   // hinges
+        }
+        qn([-0.006, 0.2, z + 0.002], [0.006, 0.2, z + 0.002], [0.006, H - 0.22, z + 0.002], [-0.006, H - 0.22, z + 0.002], R, [0, 0, 1]);
+      }
+      // THE CORNER POSTS AND CASTINGS
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x0 = sx > 0 ? hw - post : -hw, x1 = sx > 0 ? hw : -hw + post, z0 = sz > 0 ? hl - post : -hl, z1 = sz > 0 ? hl : -hl + post;
+        bx(x0, x1, 0.118, H - 0.118, z0, z1, P, "tb");
+        for (const y of [0, H - 0.118]) bx(x0 - 0.004, x1 + 0.004, y, y + 0.118, z0 - 0.004, z1 + 0.004, D, y ? "" : "b");
+      }
+      // the roof (slightly dished: a shallow crown would never be seen) and the floor
+      qn([-hw + 0.04, H - 0.02, -hl + 0.04], [hw - 0.04, H - 0.02, -hl + 0.04], [hw - 0.04, H - 0.02, hl - 0.04], [-hw + 0.04, H - 0.02, hl - 0.04], S, [0, 1, 0]);
+      qn([-hw, 0, -hl], [hw, 0, -hl], [hw, 0, hl], [-hw, 0, hl], R, [0, -1, 0]);
+    }
+    return (_contGeo[key] = M.geometry());
+  }
+  /* A 40 ft INTERMODAL FLAT CAR: the deck a box rides on. A fishbelly centre
+     sill, side sills, the deck plate with its four container pedestals (twist
+     locks), end platforms with the hand-brake wheel, and the same trucks and
+     couplers the other freight cars stand on. DECK_Y is the deck top over
+     the rail head: a container's floor sits there. */
+  const FLAT_DECK_Y = 1.32;
+  function containerFlat(o) {
+    o = o || {};
+    const C = freightColors(o.body || lin(0x5b5f63), o);
+    const M = new Mesher();
+    const XW = 1.3, ZT = 6.75, Y0 = 1.08, Y1 = FLAT_DECK_Y;
+    M.box(-XW, XW, Y1 - 0.06, Y1, -ZT, ZT, C.body);                                  // the deck plate
+    for (const s of [-1, 1]) M.box(Math.min(s * XW, s * (XW - 0.18)), Math.max(s * XW, s * (XW - 0.18)), Y0, Y1 - 0.06, -ZT, ZT, C.post);   // side sills
+    // the fishbelly centre sill: deep at mid-car, shallow over the trucks
+    const sill = [[-ZT, Y0 - 0.05], [-4.6, Y0 - 0.05], [-2.6, 0.62], [2.6, 0.62], [4.6, Y0 - 0.05], [ZT, Y0 - 0.05]];
+    for (const s of [-1, 1]) {
+      for (let k = 0; k < sill.length - 1; k++) {
+        const a = sill[k], b = sill[k + 1], x = s * 0.24;
+        M.quad([x, a[1], a[0]], [x, b[1], b[0]], [x, Y1 - 0.06, b[0]], [x, Y1 - 0.06, a[0]], C.dark);
+      }
+    }
+    for (let k = 0; k < sill.length - 1; k++) { const a = sill[k], b = sill[k + 1]; M.quad([-0.24, a[1], a[0]], [0.24, a[1], a[0]], [0.24, b[1], b[0]], [-0.24, b[1], b[0]], C.dark); }
+    // cross bearers under the deck
+    for (let z = -5.4; z <= 5.41; z += 1.8) M.box(-XW + 0.18, XW - 0.18, Y0 + 0.02, Y1 - 0.06, z - 0.07, z + 0.07, C.dark, "t");
+    // the pedestals and twist locks at a 40 ft box's corners
+    const hz = CONT.L40 / 2 - 0.09, hx = CONT.W / 2 - 0.09;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      M.box(sx * hx - 0.1, sx * hx + 0.1, Y1, Y1 + 0.03, sz * hz - 0.12, sz * hz + 0.12, C.steel);
+      M.box(sx * hx - 0.035, sx * hx + 0.035, Y1 + 0.03, Y1 + 0.06, sz * hz - 0.05, sz * hz + 0.05, C.wheel);
+    }
+    freightRunning(M, C, ZT, Y1 + 0.9, o);
+    return M.geometry();
+  }
+
+  /* container paint: the colours of the big lines' boxes and the leasing
+     pools', as typed (sRGB), with a weight each */
+  const CONT_PAINT = [
+    [0x2f6fa8, 6], [0x8a8d8f, 5], [0xb0412a, 5], [0x1c3f6e, 4], [0xd8d8d2, 4], [0x2e5a3a, 3], [0xc9762b, 3],
+    [0x6b3e26, 3], [0xc4a12a, 2], [0x3a7f8a, 2], [0x7c1f2c, 2], [0x55595f, 2], [0xe2b33a, 1], [0x9a2e1e, 2],
+  ];
+  const CONT_W = CONT_PAINT.reduce(function (s, p) { return s + p[1]; }, 0);
+  function containerPaint(u, fade) {
+    let t = u * CONT_W, hex = CONT_PAINT[0][0];
+    for (const p of CONT_PAINT) { if (t < p[1]) { hex = p[0]; break; } t -= p[1]; }
+    const c = lin(hex), k = 1 - (fade || 0) * 0.22;
+    return [c[0] * k + 0.02 * (fade || 0), c[1] * k + 0.012 * (fade || 0), c[2] * k];
   }
 
   // ================================================================
@@ -612,5 +781,9 @@
   if (CBZ.addLandmass) CBZ.addLandmass(function () { buildYards(); }, 46);
   CBZ.railYardAudit = function () { return _yards.slice(); };
 
-  CBZ.railStock = { moverTrain: moverTrain, coveredHopper: coveredHopper, boxcar: boxcar, tankCar: tankCar, freightFar: freightFar, Mesher: Mesher };
+  CBZ.railStock = {
+    moverTrain: moverTrain, coveredHopper: coveredHopper, boxcar: boxcar, tankCar: tankCar, freightFar: freightFar, Mesher: Mesher,
+    container: container, containerPaint: containerPaint, containerFlat: containerFlat, CONT: CONT, FLAT_DECK_Y: FLAT_DECK_Y,
+    RAIL_TOP: RAIL_TOP, TRACK_SP: TRACK_SP, lin: lin,
+  };
 })();

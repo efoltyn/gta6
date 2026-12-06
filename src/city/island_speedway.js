@@ -42,7 +42,16 @@
   //      the map are all planned around these numbers) ----
   const _WOFF = (CBZ.worldOff && CBZ.worldOff("speedway")) || { dx: 0, dz: 0 };
   const CX = 490 + _WOFF.dx, CZ = -350 + _WOFF.dz, R = 210;
-  const SITE_HX = 214, SITE_HZ = 182, SITE_DZ = -23, SITE_POW = 2.45;
+  /* THE SITE: a superellipse round the bowl. Its north edge (CZ - 205) is
+     where the access road and the north car parks are; its south edge used
+     to run 10 m off the bowl's concourse (SITE_HZ 182, SITE_DZ -23), so a
+     speedway that parks on every side had no room to park on its south
+     side. It now runs down to CZ + 232, 12 m short of the county road that
+     passes south of the site (z -100), and the south car park fills it.
+     HARNESS TRAP: that road's line is read off the world as built (x 620
+     north-south, z -100 east-west, 11 m wide), not computed here. */
+  const SITE_HX = 214, SITE_HZ = 218.5, SITE_DZ = 13.5, SITE_POW = 2.45;
+  const SOUTH_ROAD_Z = -100 + (CBZ.worldOff && CBZ.worldOff("speedway") ? CBZ.worldOff("speedway").dz : 0), SOUTH_ROAD_HW = 5.5;
   const ACCESS_Z = CZ - 190;
   const CW_X = 348;                          // the causeway lane (x 336..360)
 
@@ -393,14 +402,49 @@
     // coach bays: a lay-by on the plaza's side of the access road, nearest the gate
     const coach = { x0: plaza.x0 + 14, x1: plaza.x0 + 14 + 4 * 16, z: ACCESS_Z + 12 + 2.2, n: 4, len: 15 };
     let bays = 0; for (const P of parks) for (const r of P.rows) for (const b of r.bays) bays += (b.a ? 1 : 0) + (b.b ? 1 : 0);
-    return { parks, coach, plaza, bays };
+    const PK = { parks, coach, plaza, bays };
+    PK.south = planSouth(PK);
+    return PK;
   }
-  // where a car stands in each bay (for the parked cars and the audit)
-  function parkSlots(PK) {
+  /* THE SOUTH CAR PARK. Modules of the same bay-aisle-bay section, laid
+     east-west from the site's south edge northward until the bowl's
+     concourse stops them, either side of one north-south feeder lane that
+     comes in from the county road through a gate in the south fence and runs
+     up to the concourse (the walk to the gate is the concourse apron round
+     the bowl). A row is laid only while it still meets the feeder. */
+  function planSouth(PK) {
+    const zS = CZ + SITE_DZ + SITE_HZ;                  // the site's south edge
+    const fx0 = CX - AISLE / 2, fx1 = CX + AISLE / 2;
+    const ok = (x, z) => siteInside(x, z, 9) && bowlClear(x, z, 21);
+    const rows = [];
+    for (let zb = zS - 9; zb - 2 * BAY_L - AISLE > CZ; zb -= MODULE) {
+      const zA = zb - BAY_L / 2, zAisle = zb - BAY_L - AISLE / 2, zB = zb - BAY_L - AISLE - BAY_L / 2;
+      const sides = [];
+      for (const side of [-1, 1]) {
+        const run = [];
+        for (let x = side < 0 ? fx0 - BAY_W / 2 : fx1 + BAY_W / 2; Math.abs(x - CX) < SITE_HX; x += side * BAY_W) {
+          const a = ok(x, zA + BAY_L / 2) && ok(x, zA - BAY_L / 2) && ok(x, zAisle);
+          const b = ok(x, zB + BAY_L / 2) && ok(x, zB - BAY_L / 2) && ok(x, zAisle);
+          if (!a && !b) break;
+          run.push({ x: x, a: a, b: b });
+        }
+        if (run.length >= 8) sides.push({ side: side, bays: run, x0: Math.min(run[0].x, run[run.length - 1].x) - BAY_W / 2, x1: Math.max(run[0].x, run[run.length - 1].x) + BAY_W / 2 });
+      }
+      if (sides.length < 2) break;                       // the bowl reached the feeder
+      rows.push({ zb: zb, zm: zb - 2 * BAY_L - AISLE, zA: zA, zAisle: zAisle, zB: zB, sides: sides });
+    }
+    if (!rows.length) return null;
+    const zTop = rows[rows.length - 1].zAisle - AISLE / 2;
+    let bays = 0; for (const r of rows) for (const sd of r.sides) for (const b of sd.bays) bays += (b.a ? 1 : 0) + (b.b ? 1 : 0);
+    return { rows: rows, feeder: { x0: fx0, x1: fx1, z0: zTop, z1: zS }, gate: { x: CX, z: zS }, road: { z0: zS, z1: SOUTH_ROAD_Z - SOUTH_ROAD_HW }, bays: bays };
+  }
+  // where a car stands in each bay of the south car park (the filler's stalls)
+  function southSlots(SP) {
     const out = [];
-    for (const P of PK.parks) for (const r of P.rows) for (const b of r.bays) {
-      if (b.a) out.push({ x: b.x, z: r.zA, heading: Math.PI });
-      if (b.b) out.push({ x: b.x, z: r.zB, heading: 0 });
+    if (!SP) return out;
+    for (const r of SP.rows) for (const sd of r.sides) for (const b of sd.bays) {
+      if (b.a) out.push({ x: b.x, z: r.zA, h: 0 });           // nose in to the south kerb
+      if (b.b) out.push({ x: b.x, z: r.zB, h: Math.PI });
     }
     return out;
   }
@@ -422,6 +466,21 @@
           if (b.b) { c2.beginPath(); c2.moveTo(xl, pz(r.zm + BAY_L + AISLE)); c2.lineTo(xl, pz(r.zm + 2 * BAY_L + AISLE)); c2.stroke(); }
         }
       }
+    }
+    const SP = PK.south;
+    if (SP) {
+      c2.fillStyle = "#3d4044";
+      for (const r of SP.rows) for (const sd of r.sides) c2.fillRect(px(sd.x0), pz(r.zm), px(sd.x1) - px(sd.x0), sc(2 * BAY_L + AISLE));
+      c2.fillRect(px(SP.feeder.x0), pz(SP.feeder.z0), sc(AISLE), pz(SP.feeder.z1 + 4) - pz(SP.feeder.z0));
+      c2.strokeStyle = "rgba(226,228,230,.55)"; c2.lineWidth = 1;
+      for (const r of SP.rows) for (const sd of r.sides) for (const b of sd.bays) {
+        const xl = px(b.x - BAY_W / 2);
+        if (b.a) { c2.beginPath(); c2.moveTo(xl, pz(r.zb - BAY_L)); c2.lineTo(xl, pz(r.zb)); c2.stroke(); }
+        if (b.b) { c2.beginPath(); c2.moveTo(xl, pz(r.zm)); c2.lineTo(xl, pz(r.zm + BAY_L)); c2.stroke(); }
+      }
+      // the feeder's centre line
+      c2.strokeStyle = "rgba(216,181,58,.7)"; c2.setLineDash([6, 6]);
+      c2.beginPath(); c2.moveTo(px(CX), pz(SP.feeder.z0)); c2.lineTo(px(CX), pz(SP.feeder.z1)); c2.stroke(); c2.setLineDash([]);
     }
     const C = PK.coach;
     c2.fillStyle = "#44474c";
@@ -469,6 +528,36 @@
         // the far end of each module is kerbed; the plaza end is open onto the feeder
         const xf = P.side < 0 ? r.x0 : r.x1;
         kerbRun(xf, zt, xf, zb);
+      }
+    }
+    const SP = PK.south;
+    if (SP) {
+      for (let i = 0; i < SP.rows.length; i++) {
+        const r = SP.rows[i], zs = r.zb, zn = r.zm;
+        for (const sd of r.sides) {
+          kerbRun(sd.x0, zs, sd.x1, zs); kerbRun(sd.x0, zn, sd.x1, zn);
+          const xf = sd.side < 0 ? sd.x0 : sd.x1;                       // the outer end kerbed; the feeder end open
+          kerbRun(xf, zs, xf, zn);
+          // the planted strip north of the module, with masts, between it and the next
+          const n = SP.rows[i + 1];
+          const ns = n ? n.sides.find((q) => q.side === sd.side) : null;
+          if (ns) {
+            const sx0 = Math.max(sd.x0, ns.x0), sx1 = Math.min(sd.x1, ns.x1);
+            if (sx1 - sx0 > 4) {
+              grass.push(put(new THREE.BoxGeometry(sx1 - sx0, 0.14, STRIP - 0.3), (sx0 + sx1) / 2, 0.07, zn - STRIP / 2));
+              for (let x = sx0 + 12; x < sx1 - 6; x += 40) mast(x, zn - STRIP / 2);
+            }
+          } else for (let x = sd.x0 + 12; x < sd.x1 - 6; x += 40) mast(x, zn - 1.2);
+        }
+      }
+      // the feeder's kerbs either side, broken where each module's aisle meets it
+      for (const sx of [SP.feeder.x0, SP.feeder.x1]) {
+        let z = SP.feeder.z1;
+        for (let i = 0; i < SP.rows.length; i++) {
+          const r = SP.rows[i], a0 = r.zAisle + AISLE / 2, a1 = r.zAisle - AISLE / 2;
+          if (z - a0 > 0.5) kerbRun(sx, z, sx, a0);
+          z = a1;
+        }
       }
     }
     const add = (geos, m, cast) => {
@@ -618,6 +707,35 @@
       });
     }
 
+    // ---- the south gate: a lane in from the county road, on the traffic graph
+    const SP = PARKS && PARKS.south;
+    if (SP) {
+      if (CBZ.buildHighway) {
+        CBZ.buildHighway(root, {
+          path: [{ x: CX, z: SP.road.z1 + 0.5 }, { x: CX, z: SP.gate.z - 5 }], width: AISLE + 1, lanesPerDir: 1, median: false, laneW: 3.6,
+          theme: "asphalt", guardrail: false, elevated: false, registerRoads: false, owner: "speedway",
+        });
+      }
+      if (city.roads) city.roads.push({ x: CX, z: (SP.road.z1 + SP.feeder.z0) / 2, vertical: true, len: SP.road.z1 - SP.feeder.z0, district: "highway",
+        w: AISLE + 1, lanesPerDir: 1, laneW: 3.6, venueSite: "speedway", name: "Speedway South Gate" });
+      // the south half of the site stands outside the region's graded disc
+      if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: CX - SITE_HX, maxX: CX + SITE_HX, minZ: CZ + 110, maxZ: SP.road.z1, pad: 2, name: "speedway south car park" });
+    }
+    // ---- the cars: the shared car park filler (city/carparks.js) stands real
+    // cars in the bays when the eye comes near, fullest by each lot's way to
+    // the gate (it was 40 cars a third of the bays by the north gate, none south)
+    if (CBZ.carParks && PARKS) {
+      PARKS.parks.forEach(function (P) {
+        const st = [];
+        for (const r of P.rows) for (const b of r.bays) {
+          if (b.a) st.push({ x: b.x, z: r.zA, h: Math.PI });
+          if (b.b) st.push({ x: b.x, z: r.zB, h: 0 });
+        }
+        CBZ.carParks.register({ id: "speedway:" + (P.side < 0 ? "west" : "east"), stalls: st, door: { x: P.feeder.x, z: P.feeder.z0 } });
+      });
+      if (SP) CBZ.carParks.register({ id: "speedway:south", stalls: southSlots(SP), door: { x: CX, z: SP.feeder.z0 } });
+    }
+
     // the bowl is closed to the street's spawners (see noSpawnTests above)
     if (CBZ.registerNoSpawnZone) CBZ.registerNoSpawnZone(city, noSpawnZone());
 
@@ -647,7 +765,9 @@
     if (!BGU || !BGU.mergeBufferGeometries) return;
     const N = 420, pts = [];
     for (let i = 0; i <= N; i++) pts.push(siteEdge(i / N * Math.PI * 2, 3));
+    const SG = PK && PK.south ? PK.south.gate : null;
     const open = (x, z) => {
+      if (SG && Math.abs(x - SG.x) < AISLE / 2 + 1.5 && z > SG.z - 20) return true;  // the south gate
       return Math.abs(z - ACCESS_Z) < 16 && x < endX + 20;                     // the access road
     };
     const post = [], rail = [], skin = [];
@@ -687,29 +807,12 @@
     add(skin, new THREE.MeshLambertMaterial({ color: 0x8a9096, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
   }
 
-  /* the cars in the car parks: deferred to the live loop (a car made inside a
-     landmass builder has no arena root yet), a third of the bays by a
-     position hash nearest the gate first, at most 40 */
-  let parkRoot = null;
-  CBZ.onUpdate(55.45, function () {
-    if (!g || g.mode !== "city" || !PARKS || !CBZ.city || !CBZ.city.arena || !CBZ.cityAddParkedCar) return;
-    if (parkRoot === CBZ.city.arena.root) return;
-    parkRoot = CBZ.city.arena.root;
-    const slots = parkSlots(PARKS);
-    slots.sort((a, b) => Math.hypot(a.x - VX, a.z - ACCESS_Z) - Math.hypot(b.x - VX, b.z - ACCESS_Z));
-    let made = 0;
-    for (let i = 0; i < slots.length && made < 40; i++) {
-      const s = slots[i];
-      if (CBZ.hash01 && CBZ.hash01(s.x, s.z, 0x5bd) > 0.33) continue;
-      let c = null;
-      try { c = CBZ.cityAddParkedCar(s.x, s.z, s.heading, {}); } catch (e) { c = null; }
-      if (!c) continue;
-      made++; c._venueSite = "speedway";
-    }
-  });
   CBZ.speedwayParks = function () {
     if (!PARKS) return null;
-    return { parks: PARKS.parks.length, rows: PARKS.parks.reduce((n, P) => n + P.rows.length, 0), bays: PARKS.bays, coach: PARKS.coach.n };
+    const S = PARKS.south;
+    return { parks: PARKS.parks.length + (S ? 1 : 0), rows: PARKS.parks.reduce((n, P) => n + P.rows.length, 0) + (S ? S.rows.length : 0),
+      bays: PARKS.bays + (S ? S.bays : 0), southBays: S ? S.bays : 0, southRows: S ? S.rows.length : 0, coach: PARKS.coach.n,
+      southGate: S ? { x: S.gate.x, z: S.gate.z } : null };
   };
 
   // ====================================================================== //
