@@ -9,9 +9,11 @@
        residents, and many are FOR SALE / FOR RENT homes (city/realestate.js
        reads lot.building.home). One flagship tower carries a ground-floor
        GARAGE zone + an ELEVATOR to a penthouse.
-   ABANDONED buildings:
-     • Dark, boarded windows, graffiti, trash, and a lootable STASH. Each is
-       assigned to a gang by city/gangs.js (gang members spawn to hold it).
+   GANG HIDEOUTS (lot kind "abandoned"):
+     • A walk-up of its street that a crew holds: every storey planned as
+       rooms by city/fitout_gang.js, the street glass boarded over, and the
+       gang's STASH on the count table. Each is assigned to a gang by
+       city/gangs.js.
 
    Buildings stay ENTERABLE & climbable (the proven switchback-stair rig).
 
@@ -46,9 +48,7 @@
        so arriving "home" meant a bare plate: fixed);
      • parks (makePark) earn the cut-through: fountain + benches + gravel
        paths + hedge ring + two tree silhouettes;
-     • derelicts read from a block away: soot-streak decals under the
-       boarded windows + broken-parapet chunks on the roofline (gang turf
-       at a glance). Island annex shells furnish via CBZ.cityFurnishApartment.
+     • Island annex shells furnish via CBZ.cityFurnishApartment.
 ============================================================ */
 (function () {
   "use strict";
@@ -4117,8 +4117,6 @@
     { kind: "racepark", name: "Downs Racetrack", sign: 0xb98a5a, storeys: 1 },
   ];
   const TOWER_PALETTE = [0x5b6b82, 0x6f7e96, 0x8a98ac, 0x49566b, 0x7a6f8c, 0x5e7d86];
-  const ABANDONED_PALETTE = [0x4a4438, 0x3f4640, 0x534a44, 0x46423c, 0x4c4640];
-  const BOARD = 0x6b4a2a;
 
   // ---- DISTRICT MATERIAL / FACADE KITS (PROCGEN.md roadmap #7) -----------
   // Wall palette + glass-tint bias, keyed by
@@ -4154,27 +4152,6 @@
     hsl.l = Math.max(0, Math.min(1, hsl.l * (kit.lightMul[0] + lj * (kit.lightMul[1] - kit.lightMul[0]))));
     c.setHSL(hsl.h, hsl.s, hsl.l);
     return c.getHex();
-  }
-
-  // cached graffiti texture (a coloured tag splat) so abandoned walls vary cheaply
-  const grafCache = new Map();
-  function graffitiTex(hex) {
-    let t = grafCache.get(hex);
-    if (t) return t;
-    const c = document.createElement("canvas"); c.width = 128; c.height = 64;
-    const x = c.getContext("2d");
-    x.clearRect(0, 0, 128, 64);
-    const col = "#" + ("000000" + hex.toString(16)).slice(-6);
-    x.strokeStyle = col; x.lineWidth = 5; x.lineCap = "round";
-    // a few deterministic spray strokes
-    const pts = [[14, 44, 40, 18], [40, 18, 64, 46], [64, 46, 92, 16], [92, 16, 116, 44], [22, 30, 104, 34]];
-    for (const [a, b, cc, d] of pts) { x.beginPath(); x.moveTo(a, b); x.lineTo(cc, d); x.stroke(); }
-    x.globalAlpha = 0.5; x.fillStyle = col;
-    for (let i = 0; i < 18; i++) x.fillRect((i * 37) % 120, (i * 53) % 56, 3, 3);
-    const tex = new THREE.CanvasTexture(c);
-    tex.transparent = true;
-    grafCache.set(hex, tex);
-    return tex;
   }
 
   /* ---- MERGED BOXES, WITHOUT THE BOXES ---------------------------------
@@ -4448,7 +4425,6 @@
   const HOUSE_STYLES = { manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
-    if (opts.boarded) return "derelict";
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
     if (opts.district === "industrial" || opts.industrial) return "service";
     if (dressDef && TOWNHOUSE_STYLES[dressDef.id] && storeys <= 4) return "townhouse";
@@ -4555,7 +4531,6 @@
   CBZ.cityStreetSetback = streetSetbackFor;
 
   // ---- the enterable building (one group; switchback stairs to the roof) ----
-  // opts: { boarded:bool (board windows instead of glass), grime:bool }
   /* A DOOR SIDE IS A FACE INDEX: 0 -z (north), 1 +z (south), 2 -x (west),
      3 +x (east). Callers write it either way (the biome landmarks pass
      "south" / "north"), and the shell indexes FACES[doorSide]: a word there
@@ -4917,7 +4892,7 @@
     // (world.js draws a grass plane at y≈0.10 on every lot) or you'd see grass
     // through the ground floor. Top at 0.14 (a tiny doorway step the forgiving
     // auto-climb absorbs) covers the lawn so the interior reads as a real floor.
-    lbox(0, -0.21, 0, w - WT, 0.7, d - WT, opts.boarded ? 0x40433f : 0x5c626b, { plat: true, fixed: true });
+    lbox(0, -0.21, 0, w - WT, 0.7, d - WT, 0x5c626b, { plat: true, fixed: true });
 
     // doorSide: 0=-z (front), 1=+z, 2=-x, 3=+x. Door pierces the ground floor.
     const wallOpt = { solid: true, los: true };
@@ -5305,15 +5280,7 @@
         for (const f of FACES) {
           if (special(f, k)) continue;
           const span = f.span;
-          if (opts.boarded) {
-            const margin = 0.7, usable = span - 2 * margin;
-            const nWin = Math.max(1, Math.round(usable / 2.6)), cell = usable / nWin;
-            const winW = Math.min(2.0, cell * 0.62);
-            for (let i = 0; i < nWin; i++) {
-              const t = -usable / 2 + (i + 0.5) * cell;
-              pushClear({ s: f.s, k: k, t0: t - winW / 2, t1: t + winW / 2, y0: fy0 + 1.05, y1: fy1 - 0.7, style: "sash", broken: true }, f);
-            }
-          } else if (punched) {
+          if (punched) {
             const margin = 0.7, usable = span - 2 * margin;
             const nWin = Math.max(1, Math.round(usable / 2.6)), cell = usable / nWin;
             const winW = Math.min(2.0, cell * 0.68);
@@ -5541,22 +5508,6 @@
     for (const op of openings) {
       const f = FACES[op.s];
       const S = FO.STYLES[op.style] || FO.STYLES.curtain;
-      if (op.broken) {
-        // a DERELICT's window: the hole is real (you see the gutted room
-        // through it), a weathered frame survives, ~40% are boarded over
-        FO.box(E, f, op.t0, op.t1, op.y1 - 0.06, op.y1, -0.2, -0.12, 0x2b2824);
-        FO.box(E, f, op.t0, op.t1, op.y0, op.y0 + 0.06, -0.2, -0.12, 0x2b2824);
-        FO.box(E, f, op.t0, op.t0 + 0.06, op.y0 + 0.06, op.y1 - 0.06, -0.2, -0.12, 0x2b2824);
-        FO.box(E, f, op.t1 - 0.06, op.t1, op.y0 + 0.06, op.y1 - 0.06, -0.2, -0.12, 0x2b2824);
-        FO.box(E, f, op.t0 - 0.12, op.t1 + 0.12, op.y0 - 0.07, op.y0 + 0.02, -0.12, 0.05, shadeHex(color, 0.8));
-        const wx = ox + (f.horiz ? (op.t0 + op.t1) / 2 : f.out * f.halfN), wz = oz + (f.horiz ? f.out * f.halfN : (op.t0 + op.t1) / 2);
-        const hh = Math.abs(Math.sin(wx * 7.1 + wz * 3.3 + op.y0 * 1.7)) % 1;
-        if (hh < 0.4) {
-          const cy = (op.y0 + op.y1) / 2, ph = op.y1 - op.y0;
-          for (let p = -1; p <= 1; p++) FO.box(E, f, op.t0 - 0.06, op.t1 + 0.06, cy + p * ph * 0.3 - 0.08, cy + p * ph * 0.3 + 0.08, 0.01, 0.06, BOARD);
-        }
-        continue;
-      }
       const tc = (op.t0 + op.t1) / 2, cy = (op.y0 + op.y1) / 2;
       const wx = ox + (f.horiz ? tc : f.out * f.halfN), wz = oz + (f.horiz ? f.out * f.halfN : tc);
       const lit = litFor(wx, cy, wz, op.k);
@@ -5667,40 +5618,27 @@
     // colour (it was one fixed grey band on every building in the city), with
     // a metal coping that oversails both faces, and on the roof side the
     // membrane turned up the wall as base flashing with its termination bar.
-    // A boarded (opts.boarded) shell's roofline has really given way at one +z
-    // corner: the parapet stops short there instead of standing intact.
     const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
-    const brk = opts.boarded ? ((Math.abs(Math.sin(ox * 17.23 + oz * 91.7) * 43758.5453) % 1) < 0.5 ? 1 : -1) : 0;
-    const GAPX = 1.9, GAPZ = 1.3;               // how much of the corner came down
-    const pzW = brk ? slabW - GAPX : slabW, pzC = brk ? slabCx - brk * GAPX / 2 : slabCx;
-    const pxD = slabD - GAPZ, pxC = slabCz - GAPZ / 2;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
-    const pfW = brk ? w - GAPX : w, pfC = brk ? -brk * GAPX / 2 : 0;
-    lbox(pfC, rTop + pp / 2, d / 2 - WT / 2, pfW, pp, WT, PARC, { los: true });
-    if (brk === 1) lbox(w / 2 - WT / 2, rTop + pp / 2, pxC, WT, pp, pxD, PARC, { los: true });
-    else lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true });
+    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
     lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
-    if (brk === -1) lbox(-w / 2 + WT / 2, rTop + pp / 2, pxC, WT, pp, pxD, PARC, { los: true });
-    else lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    dbox(pfC, rTop + pp + 0.05, d / 2 - WT / 2, pfW + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(w / 2 - WT / 2, rTop + pp + 0.05, brk === 1 ? pxC : slabCz, WT + 0.16, 0.1, (brk === 1 ? pxD : slabD) + 0.1, TRIM);
+    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
+    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
+    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
     dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, brk === -1 ? pxC : slabCz, WT + 0.16, 0.1, (brk === -1 ? pxD : slabD) + 0.1, TRIM);
+    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
     // base flashing + termination bar on the four inner faces that meet the membrane
     {
       const FH_UP = 0.3, T = 0.025;
       const iz = d / 2 - WT - T / 2, ix = w / 2 - WT - T / 2;
-      dbox(pzC, rTop + FH_UP / 2, iz, pzW, FH_UP, T, FLASHC);
-      dbox(slabCx, rTop + FH_UP / 2, -iz, slabW, FH_UP, T, FLASHC);
-      dbox(pzC, rTop + FH_UP + 0.02, iz - 0.012, pzW, 0.04, 0.02, TBAR);
-      dbox(slabCx, rTop + FH_UP + 0.02, -iz + 0.012, slabW, 0.04, 0.02, TBAR);
-      const sxD = brk === 1 ? pxD : slabD, sxC = brk === 1 ? pxC : slabCz;
-      dbox(ix, rTop + FH_UP / 2, sxC, T, FH_UP, sxD, FLASHC);
-      dbox(ix - 0.012, rTop + FH_UP + 0.02, sxC, 0.02, 0.04, sxD, TBAR);
-      const nxD = brk === -1 ? pxD : slabD, nxC = brk === -1 ? pxC : slabCz;
-      dbox(-ix, rTop + FH_UP / 2, nxC, T, FH_UP, nxD, FLASHC);
-      dbox(-ix + 0.012, rTop + FH_UP + 0.02, nxC, 0.02, 0.04, nxD, TBAR);
+      for (const e of [1, -1]) {
+        dbox(slabCx, rTop + FH_UP / 2, e * iz, slabW, FH_UP, T, FLASHC);
+        dbox(slabCx, rTop + FH_UP + 0.02, e * (iz - 0.012), slabW, 0.04, 0.02, TBAR);
+        dbox(e * ix, rTop + FH_UP / 2, slabCz, T, FH_UP, slabD, FLASHC);
+        dbox(e * (ix - 0.012), rTop + FH_UP + 0.02, slabCz, 0.02, 0.04, slabD, TBAR);
+      }
     }
 
     // ---- FACADE MASSING (all flat opaque deco boxes; merged by flushDeco) --
@@ -6826,6 +6764,9 @@
     // a public building whose rooms city/civic_rooms.js plans (the fit-out
     // builds them at the door): nothing is stood here
     if (b._civicRoom) { if (CBZ.civicRoomEager) CBZ.civicRoomEager(b, kind); return null; }
+    // the trap house's rooms are city/fitout_gang.js's (CBZ.trapPlan): no
+    // shop ceiling panels, no till on a back-wall counter that is not there
+    if (b._trapPlan) return null;
     const W = b.w, D = b.d, FHl = b.FH;
     const inx = door.nx, inz = door.nz;            // inward unit (one axis is 0)
     const tx = -inz, tz = inx;                     // tangent (perpendicular) unit
@@ -9318,7 +9259,10 @@
         // metres and its own file builds the counter.
         const ownPlan = (gunPlan || roomPlan) ? null
           : (shop.kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b)
-          : (shop.kind === "realtor" && CBZ.realtorPlan) ? CBZ.realtorPlan(b) : null;
+          : (shop.kind === "realtor" && CBZ.realtorPlan) ? CBZ.realtorPlan(b)
+          // the trap house is a house a crew sells out of (city/fitout_gang.js
+          // CBZ.trapPlan): a front room, a barred hatch, the dealer behind it
+          : (shop.kind === "drugs" && CBZ.trapPlan) ? CBZ.trapPlan(b) : null;
         // A PUBLIC BUILDING IS ROOMS (city/civic_rooms.js CBZ.civicRoomPlan: the
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
@@ -9373,7 +9317,7 @@
         }
         // THE FIT-OUT (city/fitout.js) learns what this ground floor is: the
         // trade, the counter it stands behind, the door you came in by.
-        if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, 0, civPlan ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
+        if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, 0, civPlan ? "civicroom" : ((ownPlan && ownPlan.prog) || "shop"), CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
           { kind: shop.kind, name: shop.name, counter: { x: ccx, z: ccz, w: cw, d: cd }, door: b.localDoor,
             flags: { gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot, chop: !!shop.chop, realtor: !!shop.realtor, retail: !!shop.retail } });
         // the district field stacks HOMES over the storefront — stairs (and
@@ -10108,7 +10052,7 @@
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
     const AD = Math.max(0.6, Math.min(1.05, reach - 0.2)), PITCH = 0.18;
     const railY = 2.42, drop = Math.sin(PITCH) * AD;
-    if (!driveIn) {                                             // a drive-in bay has no awning over it
+    if (!driveIn && kind !== "drugs") {                         // a drive-in bay has no awning over it; nor has a boarded-up trap house
       const AW = runW - 0.2;
       const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2;
       const awn = new THREE.Mesh(new THREE.BoxGeometry(...fx(AW, 0.025, AD)), awningMat(awnCol, along));
