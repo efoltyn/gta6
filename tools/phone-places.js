@@ -64,6 +64,163 @@
     try { if (D && D.start && (D.state() !== "idle" || (D.timeLeft && D.timeLeft() < 40))) D.start(); } catch (_) {}
   }
 
+  /* THE OLD WALL-SPOT FINDER, verbatim from main's city/turftags.js (lines
+     93-241 at 5b08dadb): the checks place compares where it puts a gang's tag
+     with where the new one did, on the same walls, in the same world. */
+  var OLD_TAGS = (function () {
+    var THREE = window.THREE, CBZ = window.CBZ, W = 1.9, H = 1.25;
+    function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+  const _tagNoop = function () {};
+  const _tagRc = new THREE.Raycaster();
+  const _tagO = new THREE.Vector3(), _tagD = new THREE.Vector3();
+  const _tagN = new THREE.Vector3(), _tagM3 = new THREE.Matrix3();
+
+  function isGlassOrDecal(o, face) {
+    if (!o || !o.isMesh || !o.visible || o._bulletHole) return true;
+    const u = o.userData;
+    if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx)) return true;
+    let m = o.material;
+    if (Array.isArray(m)) m = m[(face && face.materialIndex) || 0] || m[0];
+    if (!m || m.visible === false || m.polygonOffset) return true;
+    if (m.transmission > 0 || (m.transparent && (m.opacity == null || m.opacity < 0.95))) return true;
+    return !!(CBZ.debris && CBZ.debris.kindOf && CBZ.debris.kindOf(m) === "glass");
+  }
+
+  const _tagSph = new THREE.Sphere(), _tagPt = new THREE.Vector3(), _tagIM = new THREE.Matrix4(), _tagWM = new THREE.Matrix4();
+
+  // Gather visible rendered solid meshes under arena root (including instanced &
+  // batched dressed pilasters, storefront surrounds, and masonry cladding) whose
+  // bounds can overlap this building's front face.
+  function gatherFacadeMeshes(root, f) {
+    const out = [];
+    if (!root) return out;
+    const rad = f.half + 3.0;
+    _tagPt.set(f.mx, 2.0, f.mz);
+    root.traverse(function (o) {
+      if (!o || !o.isMesh || !o.visible || o._bulletHole) return;
+      const u = o.userData;
+      if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx || u.roadPaint || u.worldSpacePool === "cityGlassTeeth" || u.worldSpacePool === "houseNumbers")) return;
+      const geo = o.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) return;
+      if (o.isInstancedMesh) {
+        // InstancedMesh geometry boundingSphere is only the unit proto at origin;
+        // use instance boundingSphere if computed, otherwise include so raycast checks instances.
+        if (o.boundingSphere && o.boundingSphere.center.distanceTo(_tagPt) > o.boundingSphere.radius + rad) return;
+      } else {
+        if (!geo.boundingSphere) geo.computeBoundingSphere();
+        if (geo.boundingSphere) {
+          _tagSph.copy(geo.boundingSphere).applyMatrix4(o.matrixWorld);
+          if (_tagSph.center.distanceTo(_tagPt) > _tagSph.radius + rad) return;
+        }
+      }
+      out.push(o);
+    });
+    return out;
+  }
+
+  // Probe the real facade geometry (both CBZ.losBlockers AND the actual rendered
+  // facade/batched/instanced cladding meshes) so graffiti sits flush (1.5 cm
+  // proud of the outermost visible solid masonry/pilaster face) and NEVER floats
+  // 34 cm off a wall, gets buried behind dressed pilasters, or floats over glass.
+  function probeWallSpot(facadeMeshes, cx, cy, cz, ox, oz, tx, tz, w, h) {
+    if (!CBZ.losRaycast || !CBZ.losBlockers || !CBZ.losBlockers.length) return null;
+    const halfW = w * 0.44, halfH = h * 0.42;
+    const pts = [
+      [0, 0],
+      [-halfW, -halfH], [halfW, -halfH],
+      [-halfW, halfH], [halfW, halfH],
+    ];
+    let minD = 1e9, maxD = -1e9, bestX = cx, bestZ = cz;
+    const startOff = 1.45;
+    _tagD.set(-ox, 0, -oz);
+    for (let i = 0; i < pts.length; i++) {
+      const px = cx + tx * pts[i][0], py = cy + pts[i][1], pz = cz + tz * pts[i][0];
+      if (CBZ.cityShotHole && CBZ.cityShotHole(px, py, pz, ox, oz)) return null;
+      _tagO.set(px + ox * startOff, py, pz + oz * startOff);
+      _tagRc.set(_tagO, _tagD); _tagRc.near = 0; _tagRc.far = startOff + 1.25;
+      let best = null;
+      try {
+        const hits = CBZ.losRaycast(_tagRc, CBZ.losBlockers);
+        if (hits) {
+          for (let k = 0; k < hits.length; k++) {
+            const hk = hits[k];
+            if (!hk || !hk.face || !hk.object) continue;
+            if (!best || hk.distance < best.distance) best = hk;
+          }
+        }
+      } catch (e) { return null; }
+      if (facadeMeshes && facadeMeshes.length) {
+        for (let mi = 0; mi < facadeMeshes.length; mi++) {
+          let gh;
+          try { gh = _tagRc.intersectObject(facadeMeshes[mi], false); } catch (e) { continue; }
+          for (let k = 0; k < gh.length; k++) {
+            const hk = gh[k];
+            if (!hk || !hk.face || !hk.object) continue;
+            if (!best || hk.distance < best.distance) best = hk;
+          }
+        }
+      }
+      if (!best || isGlassOrDecal(best.object, best.face)) return null;
+      // Face must actually look outward along (ox, 0, oz) (account for InstancedMesh matrix)
+      if (best.object.isInstancedMesh && best.instanceId != null) {
+        best.object.getMatrixAt(best.instanceId, _tagIM);
+        _tagWM.multiplyMatrices(best.object.matrixWorld, _tagIM);
+        _tagM3.getNormalMatrix(_tagWM);
+      } else {
+        _tagM3.getNormalMatrix(best.object.matrixWorld);
+      }
+      _tagN.copy(best.face.normal).applyMatrix3(_tagM3).normalize();
+      if (_tagN.x * ox + _tagN.z * oz < 0.75) return null;
+      const d = best.distance;
+      if (d < minD) { minD = d; bestX = best.point.x; bestZ = best.point.z; }
+      if (d > maxD) maxD = d;
+      if (maxD - minD > 0.08) return null;   // recessed window, doorway, or corner step
+    }
+    // Seat flush 1.5 cm proud of the outermost rendered coplanar wall hit
+    const faceCoord = (bestX * ox + bestZ * oz) + 0.015;
+    const curCoord = cx * ox + cz * oz;
+    const shift = faceCoord - curCoord;
+    return { x: cx + ox * shift, y: cy, z: cz + oz * shift };
+  }
+
+  function findSolidSpot(root, b, f, key) {
+    const facadeMeshes = gatherFacadeMeshes(root, f);
+    const side = (hash(key) & 1) ? 1 : -1;
+    const scales = [1.0, 0.74, 0.56];
+    const door = b && b.door;
+    for (let si = 0; si < scales.length; si++) {
+      const sc = scales[si], w = W * sc, h = H * sc;
+      const lim = f.half - w * 0.55;
+      if (lim < 0.2) continue;
+      // Prefer the deterministic preferred side first, then sweep across the facade
+      const baseA = Math.min(lim, Math.max(1.2, f.half * 0.52));
+      const alongs = [
+        baseA * side, -baseA * side,
+        lim * side, -lim * side,
+        lim * 0.75 * side, -lim * 0.75 * side,
+        lim * 0.35 * side, -lim * 0.35 * side,
+        0,
+      ];
+      for (let ai = 0; ai < alongs.length; ai++) {
+        const a = alongs[ai];
+        if (Math.abs(a) > lim + 0.01) continue;
+        const cx = f.mx + f.tx * a, cz = f.mz + f.tz * a;
+        // Stay clear of recessed entrance doorway openings
+        if (door && Math.hypot(cx - door.x, cz - door.z) < 1.35) continue;
+        let gy = 0.1;
+        if (CBZ.floorAt) {
+          const v = +CBZ.floorAt(cx + f.ox * 0.6, cz + f.oz * 0.6);
+          if (isFinite(v)) gy = Math.max(0, Math.min(1.2, v));
+        }
+        const hit = probeWallSpot(facadeMeshes, cx, gy + 1.35, cz, f.ox, f.oz, f.tx, f.tz, w, h);
+        if (hit) return { x: hit.x, y: hit.y, z: hit.z, scale: sc };
+      }
+    }
+    return null;
+  }
+
+    return { findSolidSpot: findSolidSpot };
+  })();
   var city = [
     { name: "downtown", label: "Downtown at street level",
       // the junction nearest the middle of the downtown grid; standing on the
@@ -232,6 +389,80 @@
         var lift = walk(-36, 90, function () { return !!b.lift; });
         var core = walk(-10, 90, function () { return !!b._stairCore; });
         return { liftBefore: before, lift: lift, core: core, stops: b.lift && b.lift.stops ? b.lift.stops.length : 0 };
+      } },
+
+    { name: "checks", label: "Play checks: gang tags, a hull, flags, a lift ride",
+      // in front of the gang-held block nearest the middle of downtown
+      resolve: function (C) {
+        var A = C.city && C.city.arena; if (!A || !C.cityLotFront) return null;
+        var I = A.intersections || [], sx = 0, sz = 0; I.forEach(function (i) { sx += i.x; sz += i.z; }); if (I.length) { sx /= I.length; sz /= I.length; }
+        var held = A.lots.filter(function (l) { return l && l.building && l.building.gang && l.building.door && !l.demolished; })
+          .sort(function (a, b) { return Math.hypot(a.cx - sx, a.cz - sz) - Math.hypot(b.cx - sx, b.cz - sz); });
+        if (!held.length) return null;
+        var f = C.cityLotFront(held[0]); if (!f) return null;
+        var x = f.x + f.ox * 12, z = f.z + f.oz * 12;
+        return { spot: eye(x, z, f.x, f.z), info: { lot: [Math.round(held[0].cx), Math.round(held[0].cz)], held: held.length } };
+      },
+      probe: function (C, S, sp) {
+        var out = {};
+        var step = function (n) { var w = 0; for (var i = 0; i < n; i++) { var r = S.step(1, { path: S.pin(sp) })[0]; if (r.cpu > w) w = r.cpu; } return Math.round(w); };
+        // 1. the tags the game put up, against the old finder's spots for the same walls
+        try {
+          out.tagsWorstFrame = step(90);
+          var shown = C.cityTurfTags ? C.cityTurfTags() : [];
+          var A = C.city.arena, P = C.player.pos, lots = A.lots.filter(function (l) { var b = l && l.building; return b && b.gang && b.door && !l.demolished && Math.hypot(l.cx - P.x, l.cz - P.z) <= 120; })
+            .sort(function (a, b) { return Math.hypot(a.cx - P.x, a.cz - P.z) - Math.hypot(b.cx - P.x, b.cz - P.z); }).slice(0, 10);
+          var gangOf = function (id) { var L = C.cityGangs || []; for (var i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i]; return null; };
+          var cmp = [], t0 = performance.now();
+          lots.forEach(function (l) {
+            var b = l.building, rec = gangOf(b.gang), color = rec && rec.color != null ? rec.color : (b.gangColor != null ? b.gangColor : 0xb079ea), name = (rec && rec.name) || b.gang;
+            var key = b.gang + "|" + color + "|" + name + "|" + Math.round(l.cx) + "," + Math.round(l.cz);
+            var f = C.cityLotFront(l); if (!f) return;
+            var o = OLD_TAGS.findSolidSpot(A.root, b, f, key);
+            var best = null, bd = 1e9; shown.forEach(function (t) { var d = Math.hypot(t.x - (o ? o.x : 1e9), t.y - (o ? o.y : 1e9), t.z - (o ? o.z : 1e9)); if (d < bd) { bd = d; best = t; } });
+            cmp.push(o ? (bd < 0.01 ? "same" : "differs by " + bd.toFixed(3) + " m") : "no wall (old)");
+          });
+          out.tags = { shown: shown.length, walls: lots.length, oldFinderMs: Math.round(performance.now() - t0), compare: cmp };
+        } catch (e) { out.tags = { err: String(e && e.message || e) }; }
+        // 2. a shark against a moored hull is pushed out of it
+        try {
+          var boats = C.marineAllBoats ? C.marineAllBoats() : [], rec = null;
+          for (var i = 0; i < boats.length && !rec; i++) if (boats[i] && boats[i].group && boats[i].pos) rec = boats[i];
+          if (rec) {
+            var gp = rec.group.position, B = { x: gp.x, y: gp.y + 0.2, z: gp.z, ax: 1, ay: 0, az: 0, vx: 0, vy: 0, vz: 0, skipHeadOf: null, ramOK: false };
+            var fake = { group: new THREE.Group(), species: { aquatic: true, len: 2.5 }, _hullCap: { x0: -1.2, x1: 1.2, R: 0.35, abs: true, liveLen: false } };
+            out.hull = { boats: boats.length, hits: C.marineHullContact(fake, B), pushedOut: +Math.hypot(B.x - gp.x, B.z - gp.z).toFixed(2) };
+          } else out.hull = { boats: 0 };
+        } catch (e) { out.hull = { err: String(e && e.message || e) }; }
+        // 3. the flags: pooled staffs and the ones still on their own
+        try { var pools = 0, inst = 0, own = 0; C.scene.traverse(function (o) { if (o.name === "flagstaff-pool") { pools++; inst += o.count; } else if (o.name === "flagstaff") own++; });
+          out.flags = { pools: pools, staffsInPools: inst / 3, staffsOnTheirOwn: own }; } catch (e) { out.flags = { err: String(e && e.message || e) }; }
+        // 4. a tall downtown lift: called, ridden four landings, doors open there
+        try {
+          var els = C.cityElevators ? C.cityElevators() : [], el = null;
+          els.forEach(function (e) { if (e.stops && e.stops.length >= 6 && e.b && e.b.group && e.b.group.parent && (!el || e.stops.length > el.stops.length)) el = e; });
+          out.lift = { lifts: els.length, audit: C.cityElevatorAudit ? C.cityElevatorAudit().failures : null };
+          if (el) {
+            var s0 = el.stops[0], k = Math.min(4, el.stops.length - 2), sk = el.stops[k], Pl = C.player, pools2 = 0;
+            el.b.group.traverse(function (o) { if (o.isInstancedMesh && /^lift-/.test(o.name)) pools2++; });
+            out.lift.building = el.b.name || "?"; out.lift.landings = el.stops.length; out.lift.instancedPools = pools2;
+            var at = function (x, y, z) { return { x: x, y: y, z: z, cam: { x: x, y: y + 1.6, z: z, lx: s0.pad.x, ly: y + 1.4, lz: s0.pad.z } }; };
+            var pad = at(s0.pad.x, s0.floor + 0.05, s0.pad.z);
+            S.place(pad); S.step(8, { path: S.pin(pad) });
+            out.lift.called = C.cityLiftCall ? !!C.cityLiftCall() : false;
+            var n = 0; while (n < 400 && !(s0.rig.open > 0.95)) { S.step(1, { path: S.pin(pad) }); n++; }
+            out.lift.groundOpen = s0.rig.open > 0.95 ? n : -1;
+            var q = s0.pt(0, s0.door * 0.5); Pl.pos.set(q.x, s0.floor + 0.05, q.z); S.pose = null;
+            S.step(12);
+            out.lift.rideAsked = C.cityLiftGoTo ? !!C.cityLiftGoTo(k) : false;
+            var m = 0; while (m < 1500 && !(Math.abs(Pl.pos.y - sk.floor) < 0.6 && sk.rig.open > 0.95)) { S.step(1); m++; }
+            out.lift.arrived = Math.abs(Pl.pos.y - sk.floor) < 0.6 && sk.rig.open > 0.95; out.lift.landing = k; out.lift.frames = m;
+            var L = sk.rig.leaves[0];
+            if (L.im) { var M = new THREE.Matrix4(); L.im.getMatrixAt(L.ii, M); var v = new THREE.Vector3().setFromMatrixPosition(M); out.lift.openLeafDrawn = [+v.x.toFixed(2), +v.z.toFixed(2)]; }
+            out.lift.openLeaf = [+L.m.position.x.toFixed(2), +L.m.position.z.toFixed(2)]; out.lift.leafShut = [+L.baseX.toFixed(2), +L.baseZ.toFixed(2)];
+          }
+        } catch (e) { out.lift = Object.assign(out.lift || {}, { err: String(e && e.message || e) }); }
+        return out;
       } },
   ];
 
