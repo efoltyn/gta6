@@ -103,10 +103,36 @@
      ends exactly on the building's own land. A terrace already stands
      behind a 1.5 m front step and a house behind its yard. */
   const FRONTAGE = 1.2;
+  // the service alley down the middle of a terrace block (rowBlock)
+  const ROW_ALLEY = 3.6;
   // no home's wall nearer a freeway carriageway edge than this (see fwEdge)
   const FREEWAY_BUF = 70;
   function lerp(a, b, t) { return a + (b - a) * t; }
   function r2(v) { return Math.round(v * 100) / 100; }
+
+  /* A CAR PARK'S LAYOUT, one rule for the planner (its island trees) and
+     city/metro_ground.js (its stalls, islands and walk). Layout sweep,
+     2026-12: a big lot was 20,000 m2 of identical stall rows, no tree, no
+     kerb, no way to walk to the doors. Now: double rows of 5.4 m stalls
+     on 7.4 m aisles; on a big lot every pair of rows is backed by a 2.6 m
+     planted island (kerbed, a tree every ~12 m), and a 3.2 m paved walk
+     runs across the whole lot at its middle, to the building's doors.
+     -> { alongX, L0, L1, bands: [[s0, s1]..], islands: [[s0, s1]..], walk: [l0, l1] | null } */
+  const LOT_ISLAND = 2.6;
+  function lotLayout(x0, x1, z0, z1) {
+    const alongX = (x1 - x0) >= (z1 - z0);
+    const L0 = alongX ? x0 : z0, L1 = alongX ? x1 : z1, S0 = alongX ? z0 : x0, S1 = alongX ? z1 : x1;
+    const big = S1 - S0 >= 55 && L1 - L0 >= 60;
+    const bands = [], islands = [];
+    let s = S0 + 0.8;
+    while (s + 18.2 <= S1 - 0.5) {
+      bands.push([s, s + 5.4]); bands.push([s + 12.8, s + 18.2]);
+      if (big && s + 18.2 + LOT_ISLAND + 18.2 <= S1 - 0.5) { islands.push([s + 18.2 + 0.2, s + 18.2 + LOT_ISLAND - 0.2]); s += 18.2 + LOT_ISLAND; }
+      else s += 18.2 + 0.4;
+    }
+    const lm = (L0 + L1) / 2;
+    return { alongX: alongX, L0: L0, L1: L1, S0: S0, S1: S1, bands: bands, islands: islands, walk: big ? [lm - 1.6, lm + 1.6] : null };
+  }
 
   // ---------------------------------------------------------------------
   //  TIERS — the numbers that make a metro a metro and a town a town
@@ -1098,6 +1124,7 @@
       for (const x of lx) addLocalRun("x", x, c.z0, c.z1, c);
       for (const z of lz) addLocalRun("z", z, c.x0, c.x1, c);
       // blocks
+      const todo = [];
       for (let a = 0; a < X.length - 1; a++) for (let b = 0; b < Z.length - 1; b++) {
         const hx0 = a === 0 ? artHalf : locHalf, hx1 = a === X.length - 2 ? artHalf : locHalf;
         const hz0 = b === 0 ? artHalf : locHalf, hz1 = b === Z.length - 2 ? artHalf : locHalf;
@@ -1127,9 +1154,87 @@
           if (h01(seed, bx, bz, 394) < 0.045) { greenBlock(blk, c, "green"); continue; }
           if (beyondEdge(bx, bz)) continue;                // the edge of town: not built (yet)
         }
+        todo.push(blk);
+      }
+      /* THE NEIGHBOURHOOD'S OWN BUILDINGS (layout sweep, 2026-12). A
+         superblock of terraces or walk-ups was every block the same: 650
+         rowhouses in Gang City West and not one school, church or anything
+         a street of homes is built round. Each home superblock with room
+         for it now has its SCHOOL on the block nearest its middle (the
+         building on one long face, the schoolyard behind it) and its
+         CHURCH on the corner of the terrace block furthest from the
+         school (a nave on the street with its steeple on the corner). */
+      // (not in a uniform plan: Karvel is the owner's copy-paste city, kept as it was)
+      if (!P.uniform && (kind === "rows" || kind === "inner") && todo.length >= 4 && h01(seed, c.i, c.j, 397) < 0.85) {
+        let school = null, sd = 1e9;
+        for (const blk of todo) {
+          const iw = blk.x1 - blk.x0 - 2 * blk.sw, id = blk.z1 - blk.z0 - 2 * blk.sw;
+          if (Math.max(iw, id) < 70 || Math.min(iw, id) < 44) continue;
+          const d = Math.hypot((blk.x0 + blk.x1) / 2 - c.cx, (blk.z0 + blk.z1) / 2 - c.cz);
+          if (d < sd) { sd = d; school = blk; }
+        }
+        if (school) school.school = true;
+        let church = null, cd = -1;
+        if (kind === "rows") for (const blk of todo) {
+          if (blk === school || Math.max(blk.x1 - blk.x0, blk.z1 - blk.z0) < 100) continue;
+          const ref = school || { x0: c.cx, x1: c.cx, z0: c.cz, z1: c.cz };
+          const d = Math.hypot((blk.x0 + blk.x1) / 2 - (ref.x0 + ref.x1) / 2, (blk.z0 + blk.z1) / 2 - (ref.z0 + ref.z1) / 2);
+          if (d > cd) { cd = d; church = blk; }
+        }
+        if (church) church.church = true;
+      }
+      for (const blk of todo) {
+        if (blk.school && schoolBlock(blk, c)) continue;
         P.blocks.push(blk);
         fillBlock(blk, c);
       }
+    }
+    // a neighbourhood building's name: its district's, never twice the same
+    const civicNames = new Set();
+    function civicName(c, forms) {
+      const base = P.districts[c.dist] ? P.districts[c.dist].name : P.name;
+      for (const f of forms) { const n = base + " " + f; if (!civicNames.has(n)) { civicNames.add(n); return n; } }
+      return base + " " + forms[0];
+    }
+    // the neighbourhood school: a three-storey brick bar on the block's long
+    // street face (its doors to the street), the gym at one end, the
+    // schoolyard behind, trees round the yard
+    function schoolBlock(blk, c) {
+      const x0 = blk.x0 + blk.sw, x1 = blk.x1 - blk.sw, z0 = blk.z0 + blk.sw, z1 = blk.z1 - blk.sw;
+      const W = x1 - x0, D = z1 - z0, alongX = W >= D;
+      const len = alongX ? W : D, across = alongX ? D : W;
+      const bl = Math.min(len - 24, 78), bd = 15, gl = 22, gd = Math.min(28, across - bd - 14);
+      if (bl < 40 || gd < 16) return false;
+      const front = h01(seed, x0, z0, 398) < 0.5 ? 0 : 1;          // which long face the school fronts
+      const sg = front ? -1 : 1;                                   // inward from that face
+      const fz = alongX ? (front ? z1 : z0) : (front ? x1 : x0);  // the front line
+      const mid = alongX ? (x0 + x1) / 2 : (z0 + z1) / 2;
+      const wall = h01(seed, x0, z1, 399) < 0.5 ? 0x8a4a34 : 0x9a6a48;
+      blk.use = "school"; P.blocks.push(blk);
+      const nm = civicName(c, ["School", "Elementary", "High School", "Academy"]);
+      const put = function (a, b, w, d, st, fh) {        // a along the face, b inward from the front line
+        const x = alongX ? a : fz + sg * b, z = alongX ? fz + sg * b : a;
+        const rec = addBldg({ x: x, z: z, w: alongX ? w : d, d: alongX ? d : w, rot: 0, h: st * fh, st: st, fh: fh, type: "civic", style: "brick",
+          wall: wall, glass: 0x33414b, roof: "flat", roofCol: 0x3c4a44, dist: c.dist, kind: "school", name: nm });
+        occupy(rec.x, rec.z, Math.hypot(rec.w, rec.d) / 2);
+        return rec;
+      };
+      const bx = mid - len / 2 + 6 + bl / 2;
+      put(bx, FRONTAGE + bd / 2, bl, bd, 3, 3.8);
+      // the gym: one tall storey at the far end, back from the street
+      const gx = bx + bl / 2 + 3 + gl / 2;
+      if (gx + gl / 2 <= mid + len / 2 - 2) put(gx, FRONTAGE + 4 + gd / 2, gl, gd, 1, 8);
+      // the schoolyard: the rest of the block behind the school
+      const yb0 = FRONTAGE + bd + 2, yb1 = across - 3;
+      const ya0 = mid - len / 2 + 3, ya1 = Math.min(mid + len / 2 - 3, gx - gl / 2 - 3);
+      if (yb1 - yb0 > 12 && ya1 - ya0 > 20) {
+        const yr = alongX ? { x0: ya0, x1: ya1, z0: Math.min(fz + sg * yb0, fz + sg * yb1), z1: Math.max(fz + sg * yb0, fz + sg * yb1) }
+                          : { x0: Math.min(fz + sg * yb0, fz + sg * yb1), x1: Math.max(fz + sg * yb0, fz + sg * yb1), z0: ya0, z1: ya1 };
+        P.parking.push(Object.assign(yr, { kind: "yard", dist: c.dist, school: true }));
+      }
+      treesInRect(x0 + 4, z0 + 4, x1 - 4, z1 - 4, 30, "yard");
+      P.landmarks.push({ kind: "school", x: r2(alongX ? bx : fz + sg * (FRONTAGE + bd / 2)), z: r2(alongX ? fz + sg * (FRONTAGE + bd / 2) : bx), name: nm });
+      return true;
     }
     function greenBlock(blk, c, kind) {
       blk.use = "green";
@@ -1372,8 +1477,42 @@
       // too shallow for terraces: one walk-up, behind its front strip
       if (depth < 8) { const p0 = { x0: x0, z0: z0, x1: x1, z1: z1 }; slab(p0, 3, c, "apt", 3.1, true, frontOf(x0, z0, x1, z1)(p0)); return; }
       const lk = look(c);
+      /* THE BACK OF A TERRACE BLOCK (layout sweep, 2026-12). The block's
+         middle was one open lawn, 30-40 m wide and the length of the block:
+         nobody's garden, no plot lines, no way to the back doors. A rowhouse
+         block is built round a SERVICE ALLEY down its middle (the bins, the
+         garages, the back gates), and every house owns the strip from its
+         back wall to the alley, fenced from the neighbours. `yd` is that
+         strip (back wall to the alley's edge); city/metro_fabric.js row()
+         builds the fences, gates, garages, sheds and back extensions on it
+         and metro_ground.js paves the alley. */
+      const across = alongX ? D : W;
+      const yd = across / 2 - 1.5 - depth - ROW_ALLEY / 2;
+      if (yd >= 4 && !P.uniform) blk.alley = ROW_ALLEY;
+      // THE CHURCH on the block's corner (gridCell picked the block): its
+      // steeple on the corner, the nave along the street, the terrace
+      // carries on past it
+      let churchEnd = 0;
+      if (blk.church && len > 100 && depth >= 10) {
+        const tw = 8, nl = 20, nd = Math.min(14, depth + 1);
+        const fz = alongX ? z0 + 1.5 : x0 + 1.5;
+        const stone = h01(seed, x0, z0, 346) < 0.5;
+        const cwall = stone ? 0xb3a892 : 0x7e3e2c;
+        const nm = civicName(c, ["Church", "Chapel", "Baptist Church", "Methodist Church"]);
+        const at = function (a, b) { return alongX ? { x: x0 + a, z: fz + b } : { x: fz + b, z: z0 + a }; };
+        const t = at(tw / 2, tw / 2), n = at(tw + 0.6 + nl / 2, nd / 2);
+        const lead = { x: x0 + (alongX ? tw / 2 : 1.5 + tw / 2), z: z0 + (alongX ? 1.5 + tw / 2 : tw / 2) };
+        if (frontStreet(alongX ? t.x : x0, alongX ? z0 : t.z, 1.5 + blk.sw + 2)) {
+          addBldg({ x: t.x, z: t.z, w: tw, d: tw, rot: 0, h: 26, st: 1, fh: 26, type: "clocktower", style: stone ? "stone" : "brick", wall: cwall, roof: "spire", roofCol: 0x3c4a44, dist: c.dist, kind: "church", name: nm });
+          addBldg({ x: n.x, z: n.z, w: alongX ? nl : nd, d: alongX ? nd : nl, rot: 0, h: 9.5, st: 1, fh: 9.5, type: "civic", style: stone ? "stone" : "brick", wall: cwall, glass: 0x3a3550,
+            roof: "gable", roofCol: 0x4a4f55, dist: c.dist, kind: "church", name: nm });
+          occupy(t.x, t.z, tw * 0.75); occupy(n.x, n.z, Math.hypot(nl, nd) / 2);
+          P.landmarks.push({ kind: "church", x: r2(lead.x), z: r2(lead.z), name: nm });
+          churchEnd = tw + 0.6 + nl + 2;
+        }
+      }
       for (let side = 0; side < 2; side++) {
-        let a = 0;
+        let a = side === 0 ? churchEnd : 0;
         while (a < len - 5) {
           const uw = lerp(5.5, 7, h01(seed, a + x0, side + z0, 341));
           const a1 = Math.min(len, a + uw);
@@ -1404,14 +1543,24 @@
           // the corner unit on an arterial is the corner shop
           const corner = (a === 0 || a1 >= len - 0.5);
           const face = alongX ? (side === 0 ? "s" : "n") : (side === 0 ? "w" : "e");
-          addBldg({ x: px, z: pz, w: p.x1 - p.x0, d: p.z1 - p.z0, rot: 0, h: st * 3.1 + 0.9, st: st, fh: 3.1, type: "row", style: "row",
+          const rb = addBldg({ x: px, z: pz, w: p.x1 - p.x0, d: p.z1 - p.z0, rot: 0, h: st * 3.1 + 0.9, st: st, fh: 3.1, type: "row", style: "row",
             wall: wall, glass: lk.glass, roof: h01(seed, px, pz, 344) < 0.3 ? "mansard" : "flat", shop: corner && h01(seed, px, pz, 345) < 0.6, face: face, dist: c.dist, street: front.id });
+          // its yard (the low end of the run draws the party fence; the
+          // last unit closes the high end too)
+          if (blk.alley && rb) { rb.yd = r2(yd); if (a1 >= len - 0.5) rb.ye = 1; }
           occupy(px, pz, Math.hypot(p.x1 - p.x0, p.z1 - p.z0) / 2 - 1);
           a = a1;
         }
       }
-      // back-garden trees down the middle
-      if (alongX) treesAlong(x0 + 5, (z0 + z1) / 2, x1 - 5, (z0 + z1) / 2, 17, "yard");
+      // back-garden trees: in the yards, clear of the alley, the garages at
+      // its edge and the back extensions (metro_fabric.js row())
+      if (blk.alley) {
+        if (yd >= 13) for (const sg of [-1, 1]) {
+          const off = ROW_ALLEY / 2 + 8.2;
+          if (alongX) treesAlong(x0 + 5, (z0 + z1) / 2 + sg * off, x1 - 5, (z0 + z1) / 2 + sg * off, 19, "yard");
+          else treesAlong((x0 + x1) / 2 + sg * off, z0 + 5, (x0 + x1) / 2 + sg * off, z1 - 5, 19, "yard");
+        }
+      } else if (alongX) treesAlong(x0 + 5, (z0 + z1) / 2, x1 - 5, (z0 + z1) / 2, 17, "yard");
       else treesAlong((x0 + x1) / 2, z0 + 5, (x0 + x1) / 2, z1 - 5, 17, "yard");
       // street trees on the long faces
       if (alongX) { treesAlong(blk.x0 + 4, blk.z0 + 1.2, blk.x1 - 4, blk.z0 + 1.2, 11, "street"); treesAlong(blk.x0 + 4, blk.z1 - 1.2, blk.x1 - 4, blk.z1 - 1.2, 11, "street"); }
@@ -1420,6 +1569,7 @@
     function industrialBlock(blk, x0, z0, x1, z1, c) {
       const W = x1 - x0, D = z1 - z0;
       const lk = look(c);
+      let yardEnd = z0; const tanks = [];
       // one to three sheds with yards between; tanks and silos on some
       const n = W > 150 ? 3 : W > 90 ? 2 : 1;
       const step = W / n;
@@ -1433,12 +1583,42 @@
         occupy(bx, bz, Math.hypot(bw, bd) / 2);
         // the yard in front of the dock doors
         P.parking.push({ x0: bx - bw / 2, x1: bx + bw / 2, z0: bz + bd / 2 + 1, z1: Math.min(z1, bz + bd / 2 + 22), kind: "yard", dist: c.dist });
+        yardEnd = Math.max(yardEnd, Math.min(z1, bz + bd / 2 + 22));
         if (h01(seed, bx, bz, 356) < 0.3) {
           const tx = bx + bw / 2 - 6, tz = z1 - 8;
           if (tz - 7 > bz + bd / 2 + 1) {
             addBldg({ x: tx, z: tz, w: 11, d: 11, rot: 0, h: lerp(9, 16, h01(seed, tx, tz, 357)), st: 1, fh: 10, type: "tank", style: "metal", wall: 0xb8bcbd, roof: "dome", dist: c.dist });
+            tanks.push([tx, tz]);
           }
         }
+      }
+      worksGround(blk, x0, z0, x1, z1, yardEnd, c, tanks);
+    }
+    /* WHAT IS NOT SHED OR YARD (layout sweep, 2026-12). The whole works
+       block was one slab of asphalt kerb to kerb, the sheds standing in it
+       and the yards painted on it: 10,000 m2 of tarmac for two buildings,
+       across a 12 m street from the rowhouses. Now the hard standing is
+       what a works uses: the service yard runs the block's width in front
+       of the docks (both side streets drive into it), the staff car park
+       is on the far street, and the rest is a planted verge with a row of
+       trees on every street face. (The non-Detroit works: industrialBlock.) */
+    function worksGround(blk, x0, z0, x1, z1, yardEnd, c, tanks) {
+      if (P.uniform || yardEnd <= z0) return;
+      blk.yardBase = true;
+      P.parking.push({ x0: x0, x1: x1, z0: z0, z1: Math.min(z1, yardEnd), kind: "yard", dist: c.dist, works: true });
+      // a tank stands on its own hard standing, reached across the verge
+      for (const t of tanks) {
+        P.parking.push({ x0: t[0] - 8, x1: t[0] + 8, z0: Math.max(yardEnd - 1, z0), z1: Math.min(z1, t[1] + 7.5), kind: "yard", dist: c.dist, works: true });
+        occupy(t[0], t[1], 9);
+      }
+      const rest = z1 - yardEnd;
+      if (rest > 44 && !tanks.length) P.parking.push({ x0: x0 + 6, x1: x1 - 6, z0: z1 - 26, z1: z1 - 2, kind: "lot", dist: c.dist, works: true });
+      if (rest > 16) {
+        treesAlong(x0 + 3, yardEnd + 5, x0 + 3, z1 - (rest > 44 ? 30 : 4), 9, "street");
+        treesAlong(x1 - 3, yardEnd + 5, x1 - 3, z1 - (rest > 44 ? 30 : 4), 9, "street");
+        treesAlong(x0 + 8, yardEnd + 5, x1 - 8, yardEnd + 5, 10, "street");
+        if (rest > 44) treesAlong(x0 + 8, z1 - 29, x1 - 8, z1 - 29, 10, "street");
+        else treesAlong(x0 + 8, z1 - 3, x1 - 8, z1 - 3, 10, "street");
       }
     }
     function parkingLot(x0, z0, x1, z1, dist) {
@@ -2592,6 +2772,149 @@
       P.trees = P.trees.filter(function (t) { return t.street == null || !gone.has(t.street); });
       P.stubs = gone.size;
     })();
+    // ---------------------------------------------------------------
+    // 14. NO STREET INTO THE RIVER (layout sweep, 2026-12). A local street
+    //     whose run was clipped at the bank (addLocalRun: wet + 8 m) went on
+    //     past the last cross street, through the riverfront green, and
+    //     stopped in a rounded blob of asphalt on the grass a few metres
+    //     from the water: no bridge, no quay, nobody's door on it. Such an
+    //     end is cut back to the street it last crossed (a plain T there),
+    //     unless a building fronts the part that would go; then it stops
+    //     just past that building.
+    // ---------------------------------------------------------------
+    if (P.river) (function trimRiverEnds() {
+      const touchesAt = function (s, x, z) {
+        const l = sHash.get(Math.floor(x / SH) * 100003 + Math.floor(z / SH));
+        if (l) for (const q of l) { if (q[0] === s || q[0]._stub || gone.has(q[0].id)) continue; if (segDist(x, z, q[1].x, q[1].z, q[2].x, q[2].z) < q[0].w / 2 + 1.5) return q; }
+        return null;
+      };
+      // how far in from the dangling end A the street must still reach: the
+      // near edge of the first building that fronts it (-1: none does)
+      const fronted = function (s, A, ux, uz, t1) {
+        const reach = s.w / 2 + 9;
+        const x0 = Math.min(A.x, A.x + ux * t1) - reach, x1 = Math.max(A.x, A.x + ux * t1) + reach;
+        const z0 = Math.min(A.z, A.z + uz * t1) - reach, z1 = Math.max(A.z, A.z + uz * t1) + reach;
+        let near = -1;
+        for (const b of P.bldgs) {
+          if (b.x + b.w / 2 < x0 || b.x - b.w / 2 > x1 || b.z + b.d / 2 < z0 || b.z - b.d / 2 > z1) continue;
+          const t = Math.max(0, (b.x - A.x) * ux + (b.z - A.z) * uz - (Math.abs(ux) * b.w + Math.abs(uz) * b.d) / 2);
+          if (near < 0 || t < near) near = t;
+        }
+        return near;
+      };
+      const gone = new Set();
+      let trimmed = 0;
+      for (const s of P.streets) {
+        if (s.k !== "loc" || s.pts.length !== 2 || s.closed || !s.axis) continue;
+        for (let e = 0; e < 2; e++) {
+          const A = s.pts[e], B = s.pts[1 - e];
+          if (riverDist(A.x, A.z) > P.river.half + 140) continue;
+          if (touchesAt(s, A.x, A.z)) continue;
+          const L = Math.hypot(B.x - A.x, B.z - A.z), ux = (B.x - A.x) / L, uz = (B.z - A.z) / L;
+          // walk in from the dangling end to the first crossing street's centre line
+          let cut = -1;
+          for (let t = 1; t <= L + 0.01; t += 1) {
+            const x = A.x + ux * Math.min(t, L), z = A.z + uz * Math.min(t, L);
+            const q = touchesAt(s, x, z);
+            if (q && segDist(x, z, q[1].x, q[1].z, q[2].x, q[2].z) < 0.6) { cut = Math.min(t, L); break; }
+          }
+          if (cut < 0) continue;
+          const near = fronted(s, A, ux, uz, cut);
+          const drop = near >= 0 ? Math.max(0, near - 3) : cut;
+          if (drop < 8) continue;
+          if (drop >= L - 0.5) { gone.add(s.id); s._stub = true; trimmed++; break; }
+          A.x = r2(A.x + ux * drop); A.z = r2(A.z + uz * drop);
+          const along = s.axis === "x" ? "z" : "x";      // an "x" street runs at x = at, along z
+          if (s.a0 != null) { s.a0 = Math.min(s.pts[0][along], s.pts[1][along]); s.a1 = Math.max(s.pts[0][along], s.pts[1][along]); }
+          trimmed++;
+        }
+      }
+      if (gone.size) {
+        P.streets = P.streets.filter(function (s) { return !gone.has(s.id); });
+        P.junctions = P.junctions.filter(function (j) { return !gone.has(j.a) && !gone.has(j.b); });
+        P.bridges = P.bridges.filter(function (b) { return !gone.has(b.street); });
+        P.trees = P.trees.filter(function (t) { return t.street == null || !gone.has(t.street); });
+      }
+      P.riverEndsTrimmed = trimmed;
+    })();
+    // ---------------------------------------------------------------
+    // 15. THE STATION'S WAY IN (layout sweep, 2026-12). The union station
+    //     was its train shed alone, set on the rail before any street was
+    //     laid, and the streets then kept off it: a barrel-vaulted hall
+    //     standing in a field with no building to buy a ticket in, no
+    //     forecourt and no road to it. Each station now gets, on the side
+    //     a street is nearest, its HEAD HOUSE (the stone booking hall
+    //     against the shed) and a FORECOURT block from the head house out to
+    //     that street: kerbed, paved in front of the doors, the station car
+    //     park and taxi rank beyond.
+    // ---------------------------------------------------------------
+    for (const st of P.stations) {
+      if (P.uniform) break;
+      const alongX = st.axis !== "z";
+      const L = Math.max(st.w, st.d) / 2, D = Math.min(st.w, st.d) / 2;
+      let best = null;
+      for (const sd of [-1, 1]) {
+        // walk out from the shed's side at its middle until a street
+        for (let t = 2; t < 240; t += 2) {
+          const x = alongX ? st.x : st.x + sd * (D + t), z = alongX ? st.z + sd * (D + t) : st.z;
+          const l = sHash.get(Math.floor(x / SH) * 100003 + Math.floor(z / SH));
+          let hit = null;
+          if (l) for (const q of l) if (P.streets.indexOf(q[0]) >= 0 && segDist(x, z, q[1].x, q[1].z, q[2].x, q[2].z) < q[0].w / 2) { hit = q[0]; break; }
+          if (hit) { if (!best || t < best.t) best = { sd: sd, t: t, s: hit }; break; }
+        }
+      }
+      if (!best || best.t < 30) continue;
+      const sd = best.sd, gap = best.t - 1;                      // shed side -> street edge
+      const halfLen = Math.min(L, 60);
+      // the forecourt block: across = from the shed wall out to the street
+      const a0 = (alongX ? st.x : st.z) - halfLen, a1 = (alongX ? st.x : st.z) + halfLen;
+      const b0 = (alongX ? st.z : st.x) + sd * (D + 0.5), b1 = (alongX ? st.z : st.x) + sd * (D + gap);
+      const blk = alongX ? { x0: a0, x1: a1, z0: Math.min(b0, b1), z1: Math.max(b0, b1) } : { x0: Math.min(b0, b1), x1: Math.max(b0, b1), z0: a0, z1: a1 };
+      const test = alongX ? [blk.x0, blk.z0 + (sd > 0 ? 3 : 0), blk.x1, blk.z1 - (sd > 0 ? 0 : 3)] : [blk.x0 + (sd > 0 ? 3 : 0), blk.z0, blk.x1 - (sd > 0 ? 0 : 3), blk.z1];
+      if (obstacleHit(test[0], test[1], test[2], test[3]) || corridorHit(test[0], test[1], test[2], test[3], 4) || railHit(test[0], test[1], test[2], test[3], 0)
+        || (P.river && boxWet(test[0], test[1], test[2], test[3], 4))) continue;
+      let clash = false;
+      for (const b of P.bldgs) if (Math.abs(b.x - (blk.x0 + blk.x1) / 2) < (blk.x1 - blk.x0) / 2 + b.w / 2 && Math.abs(b.z - (blk.z0 + blk.z1) / 2) < (blk.z1 - blk.z0) / 2 + b.d / 2) { clash = true; break; }
+      if (clash) continue;
+      const cell = cellOf((blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2);
+      Object.assign(blk, { use: "midtown", dist: cell ? cell.dist : -1, cell: cell ? cell.i + "," + cell.j : "", sw: 3.2, r: 5, station: true });
+      blk.L = landValue((blk.x0 + blk.x1) / 2, (blk.z0 + blk.z1) / 2);
+      P.blocks.push(blk);
+      // the head house against the shed, its doors to the forecourt
+      const hl = Math.min(2 * halfLen - 30, 70), hd = 18;
+      const hb = (alongX ? st.z : st.x) + sd * (D + 0.5 + 3.2 + hd / 2);
+      const hx = alongX ? st.x : hb, hz = alongX ? hb : st.z;
+      addBldg({ x: hx, z: hz, w: alongX ? hl : hd, d: alongX ? hd : hl, rot: 0, h: 16.5, st: 3, fh: 5.5, type: "civic", style: "stone",
+        wall: 0xc9bc9e, glass: 0x33414b, roof: "flat", roofCol: 0x3c4a44, dist: blk.dist, kind: "station-house", name: st.name });
+      occupy(hx, hz, Math.hypot(hl, hd) / 2);
+      // the clock tower at the head house's end, on the forecourt's corner
+      const ca = (alongX ? st.x : st.z) + hl / 2 + 4.5, cb = (alongX ? st.z : st.x) + sd * (D + 0.5 + 3.2 + 6);
+      addBldg({ x: alongX ? ca : cb, z: alongX ? cb : ca, w: 8, d: 8, rot: 0, h: 30, st: 1, fh: 30, type: "clocktower", style: "stone", wall: 0xc9bc9e, roof: "spire", roofCol: 0x3c4a44, dist: blk.dist, kind: "station-house", name: st.name });
+      // the paved square in front of the doors, the car park beyond
+      const c0 = (alongX ? st.z : st.x) + sd * (D + 0.5 + 3.2 + hd), cMid = c0 + sd * 26, c1 = (alongX ? st.z : st.x) + sd * (D + gap - 3.2);
+      const sq = alongX ? { x0: a0 + 3.2, x1: a1 - 3.2, z0: Math.min(c0, cMid), z1: Math.max(c0, cMid) } : { x0: Math.min(c0, cMid), x1: Math.max(c0, cMid), z0: a0 + 3.2, z1: a1 - 3.2 };
+      P.plazas.push(Object.assign(sq, { dist: blk.dist, station: true }));
+      if (Math.abs(c1 - cMid) > 24) {
+        const lot = alongX ? { x0: a0 + 3.2, x1: a1 - 3.2, z0: Math.min(cMid, c1), z1: Math.max(cMid, c1) } : { x0: Math.min(cMid, c1), x1: Math.max(cMid, c1), z0: a0 + 3.2, z1: a1 - 3.2 };
+        P.parking.push(Object.assign(lot, { kind: "lot", dist: blk.dist, station: true }));
+      }
+      treesAlong(alongX ? a0 + 6 : cMid - sd * 2, alongX ? cMid - sd * 2 : a0 + 6, alongX ? a1 - 6 : cMid - sd * 2, alongX ? cMid - sd * 2 : a1 - 6, 10, "plaza");
+    }
+    // the big car parks' island trees (lotLayout: the ground builds the islands)
+    for (const pk of P.parking) {
+      if (pk.kind !== "lot" || P.uniform) continue;
+      const LL = lotLayout(pk.x0, pk.x1, pk.z0, pk.z1);
+      if (!LL.islands.length) continue;
+      pk.islands = true;
+      for (const isl of LL.islands) {
+        const m = (isl[0] + isl[1]) / 2;
+        for (let l = LL.L0 + 7; l <= LL.L1 - 7; l += 12) {
+          if (LL.walk && l > LL.walk[0] - 2.5 && l < LL.walk[1] + 2.5) continue;
+          const x = LL.alongX ? l : m, z = LL.alongX ? m : l;
+          if (treeOK(x, z)) addTree(x, z, "street");
+        }
+      }
+    }
     P.ms = Date.now() - T0;
     P.stats = stats(P);
     return P;
@@ -2894,7 +3217,7 @@
     return out;
   }
 
-  const API = { plan: plan, stats: stats, audit: audit, translatePlan: translatePlan, ceremonialSquare: ceremonialSquare, grainElevator: grainElevator, TIERS: TIERS, LOOKS: LOOKS, h01: h01, vnoise: vnoise, segDist: segDist, FRONTAGE: FRONTAGE };
+  const API = { plan: plan, stats: stats, audit: audit, translatePlan: translatePlan, ceremonialSquare: ceremonialSquare, lotLayout: lotLayout, grainElevator: grainElevator, TIERS: TIERS, LOOKS: LOOKS, h01: h01, vnoise: vnoise, segDist: segDist, FRONTAGE: FRONTAGE };
   if (typeof module !== "undefined" && module.exports) module.exports = API;
   if (G && G.CBZ) {
     G.CBZ.metroPlan = plan; G.CBZ.metroPlanStats = stats; G.CBZ.metroPlanAudit = audit; G.CBZ.metroPlanLib = API;
