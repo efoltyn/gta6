@@ -705,9 +705,31 @@
     if (!roads.length) { drawRoads(A, p); return; }
     ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
     const ROAD = A.ROAD || 18;
+    // A NETWORK ROUTE IS DRAWN WHERE ITS DECK RUNS (city/highwaynet.js): its
+    // records are axis-aligned legs that meet at square corners, and a bend's
+    // two graph records are an L beside the road. The deck sweeps the corner
+    // and runs the slant: that centreline is what the map shows.
+    const net = (CBZ.cityHighwayNet && CBZ.cityHighwayNet()) || [];
+    const netPaths = [];
+    if (CBZ.highwaySmoothPath) for (const rt of net) {
+      if (!rt || !rt.pts || rt.pts.length < 2) continue;
+      let sp = null;
+      try { sp = CBZ.highwaySmoothPath(rt.pts, rt.fillet, 18); } catch (e) { sp = null; }
+      if (sp && sp.length > 1) netPaths.push({ id: rt.id, w: rt.width || 11, sp: sp });
+    }
+    const drawn = {};
+    for (const q of netPaths) drawn[q.id] = true;
+    const trace = function (sp) { ctx.beginPath(); ctx.moveTo(p.x(sp[0].x), p.z(sp[0].z)); for (let i = 1; i < sp.length; i++) ctx.lineTo(p.x(sp[i].x), p.z(sp[i].z)); ctx.stroke(); };
     // two global passes (all casings, then all fills) so crossings knit cleanly
     for (const pass of [0, 1]) {
+      for (const q of netPaths) {
+        const wpx = Math.max(3, q.w * p.sc);
+        if (pass === 0) { ctx.strokeStyle = "rgba(11,16,21,.82)"; ctx.lineWidth = wpx + Math.max(2, wpx * 0.28); }
+        else { ctx.strokeStyle = "rgba(201,164,77,.82)"; ctx.lineWidth = wpx; }
+        trace(q.sp);
+      }
       for (const r of roads) {
+        if (r.route && drawn[r.route]) continue;
         const hwy = r.district === "highway" || r.avenue;
         const wWorld = (r.w != null ? r.w : ROAD) * (hwy ? 1 : 0.82);
         const wpx = Math.max(hwy ? 3 : 1.6, wWorld * p.sc);
@@ -719,9 +741,16 @@
     }
     // dashed centreline on the wider arterials only (skip the tight streets)
     ctx.strokeStyle = "rgba(240,214,110,.4)"; ctx.setLineDash([5, 6]);
+    for (const q of netPaths) {
+      const wpx = Math.max(3, q.w * p.sc);
+      if (wpx < 8) continue;
+      ctx.lineWidth = Math.max(1, wpx * 0.05);
+      trace(q.sp);
+    }
     for (const r of roads) {
       const hwy = r.district === "highway" || r.avenue;
       if (!hwy) continue;
+      if (r.route && drawn[r.route]) continue;
       const wpx = Math.max(3, (r.w != null ? r.w : ROAD) * p.sc);
       if (wpx < 8) continue;
       ctx.lineWidth = Math.max(1, wpx * 0.05);

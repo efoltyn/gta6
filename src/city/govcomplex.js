@@ -5620,7 +5620,9 @@
         const a = P[i], b = P[i + 1];
         const vertical = Math.abs(a.x - b.x) < 0.5;
         if (!vertical && Math.abs(a.z - b.z) >= 0.5) continue;       // an S-bend's drift
-        const k0 = i > 0 ? (a.r || route.fillet || 60) + 20 : 0, k1 = i + 2 < P.length ? (b.r || route.fillet || 60) + 20 : 0;
+        // (a corner takes its tangent length off the leg, highwaynet.js `t`:
+        // its whole radius only when it turns 90 degrees)
+        const k0 = i > 0 ? (a.t != null ? a.t : (a.r || route.fillet || 60)) + 20 : 0, k1 = i + 2 < P.length ? (b.t != null ? b.t : (b.r || route.fillet || 60)) + 20 : 0;
         const s0 = vertical ? a.z : a.x, s1 = vertical ? b.z : b.x, dir = s1 > s0 ? 1 : -1;
         const lo = Math.min(s0 + dir * k0, s1 - dir * k1), hi = Math.max(s0 + dir * k0, s1 - dir * k1);
         if (!(hi - lo > 40) || (s1 - s0) * dir < k0 + k1 + 40) continue;

@@ -1296,6 +1296,16 @@
       for (let i = 0; i < rds.length; i++) {
         const r = rds[i];
         if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.z)) continue;
+        // (a network route is in by its own centreline below: its leg records
+        // run on past a curve's tangent to the corner the deck does not take,
+        // and a bend's two graph-only records are not on the ground at all)
+        if (r.route && (r.bendLink || r.deckLo != null)) {
+          if (r.bendLink) continue;
+          const hw2 = Math.max(4, +r.w || 8) / 2 + 3;
+          if (r.vertical) lfRect(fRoad, r.x - hw2, r.x + hw2, r.deckLo, r.deckHi);
+          else lfRect(fRoad, r.deckLo, r.deckHi, r.z - hw2, r.z + hw2);
+          continue;
+        }
         const hl = Math.max(0, +r.len || 0) / 2, hw = Math.max(4, +r.w || 8) / 2 + 3;
         if (r.vertical) lfRect(fRoad, r.x - hw, r.x + hw, r.z - hl, r.z + hl);
         else lfRect(fRoad, r.x - hl, r.x + hl, r.z - hw, r.z + hw);
@@ -2014,7 +2024,10 @@
         // and no road bed: the land runs to the edge of its own worn band.
         // A record replayed from the slice manifest says it the old way: a
         // town street, `kit`, that is `rural`.)
-        CBZ.groundRoadField.build(rect, (city.roads || []).filter(function (r) { return r && !r.metro && !r.track && !(r.rural && r.kit); }),
+        // (a network route's bed is its centreline, `hw`: its leg records
+        // run to the square corner a swept curve cuts off, and the ground
+        // wore a second, ghost road bed round every corner)
+        CBZ.groundRoadField.build(rect, (city.roads || []).filter(function (r) { return r && !r.metro && !r.track && !(r.rural && r.kit) && !r.route; }),
           hw.map(function (s) { return { x0: s.x0, z0: s.z0, x1: s.x1, z1: s.z1, half: Math.max(1, s.half - 2) }; }),
           CBZ.deviceClass === "phone" ? 1024 : 2048);
       };
@@ -2041,14 +2054,32 @@
       function roads() {
         if (roadIx) return roadIx;
         const B = 32, map = new Map();
-        for (const r of city.roads || []) {
-          if (!r || !isFinite(r.x) || !isFinite(r.z) || !isFinite(r.len)) continue;
-          const hw = (r.w || 12) / 2 + 1.2, hl = r.len / 2;
-          const R = r.vertical ? { x0: r.x - hw, x1: r.x + hw, z0: r.z - hl, z1: r.z + hl } : { x0: r.x - hl, x1: r.x + hl, z0: r.z - hw, z1: r.z + hw };
+        const put = function (R) {
           for (let ix = Math.floor((R.x0 - 9) / B); ix <= Math.floor((R.x1 + 9) / B); ix++)
             for (let iz = Math.floor((R.z0 - 9) / B); iz <= Math.floor((R.z1 + 9) / B); iz++) {
               const k = ix * 100003 + iz; let l = map.get(k); if (!l) map.set(k, l = []); l.push(R);
             }
+        };
+        for (const r of city.roads || []) {
+          if (!r || !isFinite(r.x) || !isFinite(r.z) || !isFinite(r.len)) continue;
+          if (r.route) continue;                       // a network route: by its centreline, below
+          const hw = (r.w || 12) / 2 + 1.2, hl = r.len / 2;
+          put(r.vertical ? { x0: r.x - hw, x1: r.x + hw, z0: r.z - hl, z1: r.z + hl } : { x0: r.x - hl, x1: r.x + hl, z0: r.z - hw, z1: r.z + hw });
+        }
+        // the network's decks where they really run (round a swept corner and
+        // along a bend the grass used to grow through the asphalt, and a strip
+        // was mown round the square corner the deck does not take): each
+        // filleted segment as a few boxes no longer than they are wide
+        const cor = CBZ.highwayNetCorridors ? CBZ.highwayNetCorridors() : [];
+        for (let i = 0; i < cor.length; i++) {
+          const c = cor[i], hw = Math.max(1, (+c.half || 15) - 2) + 1.2;
+          const L = Math.hypot(c.x1 - c.x0, c.z1 - c.z0);
+          const axis = Math.abs(c.x1 - c.x0) < 1e-3 || Math.abs(c.z1 - c.z0) < 1e-3;
+          const n = axis ? 1 : Math.max(1, Math.ceil(L / (hw * 1.5)));
+          for (let k = 0; k < n; k++) {
+            const ax = c.x0 + (c.x1 - c.x0) * k / n, az = c.z0 + (c.z1 - c.z0) * k / n, bx = c.x0 + (c.x1 - c.x0) * (k + 1) / n, bz = c.z0 + (c.z1 - c.z0) * (k + 1) / n;
+            put({ x0: Math.min(ax, bx) - hw, x1: Math.max(ax, bx) + hw, z0: Math.min(az, bz) - hw, z1: Math.max(az, bz) + hw });
+          }
         }
         return (roadIx = { B: B, map: map });
       }

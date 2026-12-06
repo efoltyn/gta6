@@ -133,6 +133,7 @@
       const n = L ? L.length : roads.length;
       for (let j = 0; j < n; j++) {
         const r = roads[L ? L[j] : j];
+        if (r.bendLink) continue;                 // a bend's graph-only record: no deck lies on it (city/highwaynet.js)
         const hw = (r.w || 18) / 2 + m;
         const dx = r.vertical ? Math.abs(x - r.x) : Math.max(0, Math.abs(x - r.x) - r.len / 2);
         const dz = r.vertical ? Math.max(0, Math.abs(z - r.z) - r.len / 2) : Math.abs(z - r.z);
@@ -283,6 +284,11 @@
       }
       const piers = [], rails = [];
       for (const b of bridges) {
+        // A NETWORK ROUTE'S CROSSING IS A REAL BRIDGE (city/roadbridges.js:
+        // the deck climbs to it, abutments, bents, girders, railings). The
+        // slab-on-the-water dressing below is what a street without a
+        // builder of its own still gets.
+        if (b.road && b.road.route && CBZ.roadBridgePlan) continue;
         const half = b.span / 2, along = b.vertical ? "z" : "x";
         // piers every ~26 m down the span, in pairs across the deck
         for (let t = -half + 13; t <= half - 13; t += 26) {

@@ -58,6 +58,7 @@
   const SHOULDER_OUT = 3.0;      // paved outer shoulder on multi-lane roads
   const BANK = 0.04;             // superelevation cross-slope on network bends
   const RUNOFF = 70;             // metres of bank runoff either side of an arc
+  const HEAD_R = 13;             // a turning circle at a free end: a truck gets round in 26 m
   // (paint/furniture chunks hide past the eye's fog, core/sight.js: the old
   //  650 m gate dropped gantry signs and rails inside a 1000-1400 m fog)
 
@@ -249,8 +250,8 @@
      slip ramp rides the mainline 1.5 mm up through its taper: far below the
      depth buffer's resolution past a few metres, and the two decks are shaded
      differently (lane/edge attributes), so the dark crossing shimmered in
-     stair-steps. Every deck now carries a polygonOffset step: mainlines 0-3.5
-     in half steps by build order (the deckY cycle), slips 4, the flyover 5,
+     stair-steps. Every deck now carries a polygonOffset step: mainlines 0.5-3.3
+     in 0.4 steps by build order (the deckY cycle), slips 4, the flyover 5,
      and the paint (6) beyond all of them.
      polygonOffset is GL state, not a shader: the variants share one program. */
   const _decks = new Map();
@@ -547,8 +548,19 @@
       spec: {
         path, smooth, isDirt, markings, theme: opts.theme || "asphalt", lanesPerDir, laneW, median, medianW,
         medHalf, trav, half, deckY, heightAt, route: opts.route || null,
-        layer: (_highways.length % 8) * 0.5,    // deck depth order (deckLayer), same cycle as deckY
+        // deck depth order (deckLayer), same cycle as deckY. It starts at 0.5,
+        // not 0: the deck that drew step 0 had no polygon offset and, seen
+        // from the air, lost to the ground's own road bed 8 cm under it (the
+        // whole Coast Freeway, or the West Shore Highway before it, read as
+        // pale bare concrete). 0.5 .. 3.3 stays under the slips' 4.
+        layer: 0.5 + (_highways.length % 8) * 0.4,
         bank: smooth && !heightAt && !isDirt && opts.bank !== false,
+        // a free end that is a turning circle; a deck that is a BRIDGE where
+        // it has water on both sides (city/roadbridges.js)
+        headA: !!opts.headA, headB: !!opts.headB, bridges: !!opts.bridges && !isDirt,
+        // an end that carries on from a WIDER deck: { half, len } = that
+        // deck's half width, and the length this one takes to narrow from it
+        taperA: opts.taperA || null, taperB: opts.taperB || null,
       },
       // interchange hooks (set before the late pass): world rects where the
       // OUTER shoulder is replaced by an attached ramp lane, and points the
@@ -653,6 +665,18 @@
     const gaps = junctionGaps(rec, st, runs, roads);
     const totalS = st[st.length - 1].s;
     const half = S.half;
+    // WHERE THIS DECK NARROWS FROM A WIDER ONE (a freeway that ends and goes
+    // on as a two-lane road): the taper is plain asphalt with its own edge
+    // lines, so this deck's own edge line and rumble stand down along it
+    const TAPERS = [];
+    for (const e of [[S.taperA, true], [S.taperB, false]]) {
+      const t = e[0];
+      if (!t || S.isDirt || !(t.half > half + 0.5)) continue;
+      const len = Math.min(t.len || 70, totalS * 0.4);
+      const T = e[1] ? { s0: 0, s1: len, wideS: 0, thinS: len, wide: t.half } : { s0: totalS - len, s1: totalS, wideS: totalS, thinS: totalS - len, wide: t.half };
+      TAPERS.push(T);
+      gaps.push({ s0: T.s0, s1: T.s1, neg: true, pos: true, m0: -2, m1: -1, cross: false });
+    }
     // what the interchange pass attached to this record, as it stood when the
     // highway was built: a chunk built later (city streaming) must draw the
     // same furniture gaps the full-city build drew
@@ -700,10 +724,16 @@
       }
     }
     // height of the road surface at station i, lateral offset lat
+    // BRIDGES (city/roadbridges.js): where the deck has water on both sides
+    // it climbs an embankment and crosses on a real span. BR.grade(s) is the
+    // lift at station s (0 everywhere else); planned below, once the water
+    // is known.
+    let BR = null;
     function yAt(p, lat) {
       const x = p.x + p.nx * lat, z = p.z + p.nz * lat;
       let y = (S.heightAt ? S.heightAt(x, z) : 0) + S.deckY;
       if (p.e > 0) { const l = Math.max(-half, Math.min(half, lat)); y += p.e * (p.out * l + half); }
+      if (BR) y += BR.grade(p.s);
       return y;
     }
     function groundAt(x, z) { return S.heightAt ? S.heightAt(x, z) : 0; }
@@ -736,8 +766,17 @@
       return false;
     }
     function waterSide(p, side) {
+      // on a bridge the edge is the bridge's own (parapet, railing): no
+      // armour stone and no causeway guardrail there
+      if (BR && BR.onSpan(p.s)) return false;
       const o = half + 3;
       return isWater(p.x + p.nx * side * o, p.z + p.nz * side * o);
+    }
+    if (S.bridges && CBZ.roadBridgePlan) {
+      try {
+        BR = CBZ.roadBridgePlan({ st: st, runs: runs, gaps: gaps, half: half, totalS: totalS, spec: S, at: at,
+          wet: function (p) { const o = half + 3; return isWater(p.x + p.nx * o, p.z + p.nz * o) && isWater(p.x - p.nx * o, p.z - p.nz * o); } });
+      } catch (e) { console.error("[highways] bridge plan", e); BR = null; }
     }
     // THE SHOULDER IS DECK, NOT SEA. A causeway's Link region was sized by its
     // caller to the old 24 m ribbon; the water oracle (waterfield overDeck)
@@ -769,7 +808,8 @@
     for (let i = 0; i < st.length; i++) {
       const p = st[i], q = st[Math.max(0, i - 1)];
       p.keep = !!S.heightAt || p.e > 0 || Math.abs(p.dn) > 1e-6 || (i % 8) === 0 ||
-        p.cutN !== q.cutN || p.cutP !== q.cutP || p.wN !== q.wN || p.wP !== q.wP;
+        p.cutN !== q.cutN || p.cutP !== q.cutP || p.wN !== q.wN || p.wP !== q.wP ||
+        !!(BR && BR.near(p.s));
     }
 
     // ---- chunks ------------------------------------------------------------
@@ -858,8 +898,43 @@
       C.deck.tri(aL, bR, bL, dc, true, [-eN_a, va, eo, ei], [eP_b, vb, eo, ei], [-eN_b, vb, eo, ei], la);
     }
 
-    // ---- PAINT (paved only) -------------------------------------------------
+    // ---- TAPERS: a wedge of asphalt each side from the wider deck's edge in
+    //      to this one's, and the edge line that leads the outer lanes in ------
+    for (const T of TAPERS) {
+      const p0 = at(T.wideS), p1 = at(T.thinS), C = chunkOf((T.s0 + T.s1) / 2);
+      if (C.off) continue;
+      const la = [0, 3.6, 0, T.wide];
+      for (const side of [-1, 1]) {
+        C.deck.tri(P3(p0, side * half), P3(p0, side * T.wide), P3(p1, side * half), null, true,
+          [side * half, 0, 1e4, 0], [side * T.wide, 0, 1e4, 0], [side * half, T.s1 - T.s0, 1e4, 0], la);
+        const l0 = side * (T.wide - 2.9), l1 = side * (S.trav + 0.1);
+        C.paint.quad(P3(p0, l0 - 0.1, 0.012), P3(p0, l0 + 0.1, 0.012), P3(p1, l1 + 0.1, 0.012), P3(p1, l1 - 0.1, 0.012), col(0xe6e9ec), true);
+      }
+    }
+
+    // ---- A TURNING CIRCLE at a free end (the plan's `head`): the road ends
+    //      in a place to turn round, not in a square edge on the grass ---------
     const WHITE = col(0xe6e9ec), YELLOW = col(0xdcb035), RPM = col(0xf5f3e8), RPMY = col(0xe8b820);
+    for (const end of [[S.headA, st[0], -1], [S.headB, st[st.length - 1], 1]]) {
+      if (!end[0] || S.isDirt) continue;
+      const p = end[1], dir = end[2], C = chunkOf(p.s);
+      if (C.off) continue;
+      const R = HEAD_R, cx = p.x + p.tx * dir * (R - 2), cz = p.z + p.tz * dir * (R - 2), y = yAt(p, 0);
+      const la = [0, 3.6, 0, R], N = 28;
+      for (let k = 0; k < N; k++) {
+        const a0 = k / N * Math.PI * 2, a1 = (k + 1) / N * Math.PI * 2;
+        const q0 = [cx + Math.cos(a0) * R, y, cz + Math.sin(a0) * R], q1 = [cx + Math.cos(a1) * R, y, cz + Math.sin(a1) * R];
+        C.deck.tri([cx, y, cz], q0, q1, null, true, [0, 0, 1e4, 0], [R * Math.cos(a0), R * Math.sin(a0), 1e4, 0], [R * Math.cos(a1), R * Math.sin(a1), 1e4, 0], la);
+        // the edge line round it, open where the road comes in
+        const ux = Math.cos((a0 + a1) / 2), uz = Math.sin((a0 + a1) / 2);
+        if (ux * -p.tx * dir + uz * -p.tz * dir > 0.86) continue;
+        const r0 = R - 0.75, r1 = R - 0.55;
+        C.paint.quad([cx + Math.cos(a0) * r0, y + 0.012, cz + Math.sin(a0) * r0], [cx + Math.cos(a0) * r1, y + 0.012, cz + Math.sin(a0) * r1],
+          [cx + Math.cos(a1) * r1, y + 0.012, cz + Math.sin(a1) * r1], [cx + Math.cos(a1) * r0, y + 0.012, cz + Math.sin(a1) * r0], WHITE, true);
+      }
+    }
+
+    // ---- PAINT (paved only) -------------------------------------------------
     function stripe(s0, s1, lat, w, color) {
       // solid line along [s0,s1] at lateral lat, sampled on stations
       const pts = [at(s0)];
@@ -991,7 +1066,11 @@
       if (S.isDirt) return false;
       if (side < 0 ? p.cutN : p.cutP) return false;
       if (side < 0 ? p.wN : p.wP) return true;                      // over water: a causeway edge
-      if (p.e > 0 && p.out === side) return true;                   // outside of a curve
+      // outside of a curve: a freeway's. A two-lane country road's bend is
+      // marked by its delineators (a W-beam round every one of them was a
+      // steel fence down the whole road, and 20 triangles a post)
+      if (p.e > 0 && p.out === side) return S.lanesPerDir >= 2;
+      if (BR && BR.onFill(p.s)) return true;                        // up on a bridge approach: a drop either side
       return false;
     }
     function stoneStrip(side, s0, s1) {
@@ -1066,7 +1145,8 @@
       for (let s = 20; s < totalS - 10; s += 48) {
         const p = at(s);
         if (inGap(s, side, false) || isCut(p, side)) continue;
-        if (waterSide(p, side) || (p.e > 0 && p.out === side)) continue;
+        if (waterSide(p, side) || (p.e > 0 && p.out === side && S.lanesPerDir >= 2)) continue;
+        if (BR && BR.near(s)) continue;                            // the approach has its rail, the span its parapet
         if (chunkOf(s).off) continue;
         const lat = side * (half + 0.7), x = p.x + p.nx * lat, z = p.z + p.nz * lat, g = groundAt(x, z), C = chunkOf(s);
         C.furn.box(x, g + 0.55, z, p.tx, p.tz, 0.06, 0.55, 0.04, DEL_W, true);
@@ -1210,6 +1290,10 @@
     rec.stations = st;
     rec.at = at;
     rec.yAt = yAt;
+    if (BR && BR.spans.length && CBZ.roadBridgeBuild) {
+      try { CBZ.roadBridgeBuild(rec, BR, { at: at, half: half, spec: S, city: city }); } catch (e) { console.error("[highways] bridge build", e); }
+    }
+    rec.bridges = BR ? BR.spans : [];
     // open water on BOTH sides along a straight run: bridge-landmark candidates
     rec.waterRuns = [];
     const memo = runMemo; runMemo = null;
