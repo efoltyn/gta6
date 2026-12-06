@@ -1732,7 +1732,7 @@
       const rz0 = Math.max(QS0, best.r.z - best.r.len / 2), rz1 = Math.min(QZ1, best.r.z + best.r.len / 2);
       let runA = null, cur = null;
       for (let z = rz0; z <= rz1; z += 3) {
-        const dry = !waterAt(x0 + 1, z) && !waterAt(xa, z) && !waterAt(x1 - 1, z) && !waterAt((x0 + x1) / 2, z);
+        const dry = !waterAt(x0 + 1, z) && !waterAt(xa + 2, z) && !waterAt(x1 - 6, z) && !waterAt((x0 + x1) / 2, z);
         if (dry) { if (!cur) cur = { z0: z, z1: z }; else cur.z1 = z; }
         else if (cur) { if (!runA || cur.z1 - cur.z0 > runA.z1 - runA.z0) runA = cur; cur = null; }
       }
@@ -1766,10 +1766,10 @@
         mesh.name = "marina-car-park"; root.add(mesh);
         for (const g of geos) g.dispose();
       };
-      const asph = cmat(0x3e4146);
-      add(slab, asph);
-      add(line, cmat(0xe4e4e0));
-      add(kerb, cmat(0xb6b2a8));
+      const lm = CBZ.mat || cmat;
+      add(slab, lm(0x3e4146));
+      add(line, lm(0xe4e4e0));
+      add(kerb, lm(0xb6b2a8));
       const slots = [];
       for (let k = 0; k < n; k++) {
         const z = zs + (k + 0.5) * BAY_W;

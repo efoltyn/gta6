@@ -409,7 +409,7 @@ CBZ.addLandmass(function(city){
   // ---- island + causeway apron (reachable from the west, x~700)
   // (the ring round the venue's apron is a planted verge, not a second
   // concrete disc: from the air the site read as a white disc on a white disc)
-  var island=new THREE.Mesh(new THREE.CylinderGeometry(R,R+7,6,28),mat(0x5a7446));
+  var island=new THREE.Mesh(new THREE.CylinderGeometry(R,R+7,6,28),(CBZ.mat||mat)(0x56703f));
   island.position.set(CX,-2.8,CZ);
   island.userData.arenaIsland=true;      // non-empty userData -> batch.js spares it
   root.add(island);
@@ -1240,8 +1240,8 @@ CBZ.addLandmass(function(city){
     (function groundLots(){
       var BGU=THREE.BufferGeometryUtils;
       if(!BGU||!BGU.mergeBufferGeometries)return;
-      var MOD=2*STALL_D+AISLE_W, STRIP=2.4, LX0=512, LX1=CX+120, Y=0.06;
-      var cols=Math.floor((LX1-LX0)/STALL_W);
+      var MOD=2*STALL_D+AISLE_W, STRIP=2.4, LX1=CX+120, Y=0.06, FX0=488, FX1=497;
+      var lm=CBZ.mat||mat;
       var regs=(city&&city.regions)||[];
       function claimed(x0,x1,z0,z1){
         for(var i=0;i<regs.length;i++){
@@ -1250,7 +1250,7 @@ CBZ.addLandmass(function(city){
           if(r.underlay===true||r.biome==="wilds"||/^Ironjaw|bridge|causeway|link/i.test(n))continue;
           if(r.kind==="circle"){
             var qx=Math.max(x0,Math.min(r.cx,x1)), qz=Math.max(z0,Math.min(r.cz,z1));
-            if(Math.hypot(qx-r.cx,qz-r.cz)<r.r+(r.pad||0)+6)return true;
+            if(Math.hypot(qx-r.cx,qz-r.cz)<r.r+(r.pad||0)+28)return true;   // (a round island has a beach round it)
             continue;
           }
           if(r.minX==null||(r.maxX-r.minX)>1200||(r.maxZ-r.minZ)>1200)continue;
@@ -1272,12 +1272,17 @@ CBZ.addLandmass(function(city){
       }
       var made=0;
       for(var side=-1;side<=1;side+=2){
+        // the south lot starts further east: Commerce Annex's island and beach
+        // come up to the road on that side
+        var LX0=side<0?512:548, cols=Math.floor((LX1-LX0)/STALL_W);
         var zEdge=CZ+side*(R+10), mods=0, zFar=zEdge;
         for(var m=0;m<6;m++){
           var a=zEdge+side*m*(MOD+STRIP), b=a+side*MOD;
-          if(claimed(LX0-30,LX1,Math.min(a,b),Math.max(a,b)))break;
+          if(claimed(LX0-4,LX1,Math.min(a,b),Math.max(a,b)))break;
           var z0=Math.min(a,b), zc=(a+b)/2;
           slab.push(P(LX1-LX0,MOD,(LX0+LX1)/2,zc));
+          // the module's aisle runs out west to the feeder lane
+          slab.push(P(LX0-FX1+0.5,AISLE_W,(LX0+FX1)/2,z0+STALL_D+AISLE_W/2));
           for(var c=0;c<=cols;c++){
             var x=LX0+c*STALL_W;
             line.push(new THREE.BoxGeometry(0.12,0.02,STALL_D-0.3).translate(x,Y+0.01,z0+STALL_D/2));
@@ -1300,9 +1305,9 @@ CBZ.addLandmass(function(city){
         if(!mods)continue;
         var zlo=Math.min(zEdge,zFar), zhi=Math.max(zEdge,zFar);
         // the feeder down the west side, and the throat off the Mercy road
-        slab.push(P(LX0-488,zhi-zlo,(LX0+488)/2,(zlo+zhi)/2));
-        slab.push(P(488-ROAD_X0-11.5,AISLE_W+2,(488+ROAD_X0+11.5)/2,zEdge+side*(STALL_D+AISLE_W/2)));
-        kerb.push(new THREE.BoxGeometry(LX1-487,0.15,0.3).translate((LX1+487)/2,0.075,zFar+side*(STRIP+0.15)));
+        slab.push(P(FX1-FX0,zhi-zlo,(FX0+FX1)/2,(zlo+zhi)/2));
+        slab.push(P(FX0-ROAD_X0-11.5,AISLE_W+2,(FX0+ROAD_X0+11.5)/2,zEdge+side*(STALL_D+AISLE_W/2)));
+        kerb.push(new THREE.BoxGeometry(LX1-LX0,0.15,0.3).translate((LX1+LX0)/2,0.075,zFar+side*(STRIP+0.15)));
         // the walk from the lot to the venue's apron, on the arena's axis
         var wz0=zEdge-side*1, wz1=CZ+side*(R-2);
         walk.push(P(5,Math.abs(wz1-wz0),CX,(wz0+wz1)/2,Y+0.005));
@@ -1317,14 +1322,14 @@ CBZ.addLandmass(function(city){
         root.add(mesh);
         for(var i=0;i<geos.length;i++)geos[i].dispose();
       }
-      add(slab,mat(0x3c3f44));
-      add(line,mat(0xe2e2de));
-      add(walk,mat(0xa9a7a0));
-      add(kerb,mat(0xb6b2a8));
-      add(grass,mat(0x4e6a38));
-      add(pole,mat(0x7d8186),true);
-      add(head,mat(0x55595e),true);
-      add(lens,mat(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
+      add(slab,lm(0x3c3f44));
+      add(line,lm(0xe2e2de));
+      add(walk,lm(0xa9a7a0));
+      add(kerb,lm(0xb6b2a8));
+      add(grass,lm(0x4e6a38));
+      add(pole,lm(0x7d8186),true);
+      add(head,lm(0x55595e),true);
+      add(lens,lm(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
       siteInfo.groundBays=made;
       siteInfo.bays+=made;
     })();

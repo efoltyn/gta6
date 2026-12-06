@@ -650,13 +650,18 @@
         if (a.x0 === a.x1) rect(x, z, wid, Math.abs(a.z1 - a.z0) + wid, color);
         else rect(x, z, Math.abs(a.x1 - a.x0) + wid, wid, color);
       }
-      // the county is meadow (the continent's own, 0x56683a, so it runs into
-      // the country round it without a seam); there is no frame round it
-      ctx.fillStyle = css(0x56683a); ctx.fillRect(0, 0, canvas.width, canvas.height);
+      // THE SURFACE IS ONLY THE FARM. It used to be one opaque square of
+      // meadow under the whole county, so however the fields were laid the
+      // county read from the air as a green square with a ruled edge. Now the
+      // canvas is clear wherever there is no field, track or yard, the mesh
+      // cuts those texels out (alphaTest), and the country plate shows
+      // between: the county ends where its last field ends.
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // the headland round each field, out to the hedge line or the track verge
+      for (const p of parcels) if (p.crop) rect(p.px, p.pz, p.w + 4.4, p.d + 4.4, 0x5a6c3e);
       // crop bodies + rows, with a 3 m headland of rough grass inside the fence
       for (const p of parcels) {
         if (!p.crop) continue;
-        rect(p.px, p.pz, p.w, p.d, 0x5a6c3e);
         const iw = p.w - 6, id = p.d - 6;
         rect(p.px, p.pz, iw, id, p.crop.base);
         const spacing = 6, band = Math.max(1.2, spacing * p.crop.gap);
@@ -683,10 +688,17 @@
       // painted in sRGB display colours: decoded, a wheat field is wheat and
       // soil is soil (undecoded the valley read pastel yellow and mint)
       if (CBZ.groundLinear) CBZ.groundLinear(tex);
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex }));
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0, CZ);
+      const fm = new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex, alphaTest: 0.5 });
+      fm.polygonOffset = true; fm.polygonOffsetFactor = -1; fm.polygonOffsetUnits = -2;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
+      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.04, CZ);
       mesh.receiveShadow = true;
       mesh.userData.terrain = true; mesh.userData.worldSurface = true;
+      // not a filled rectangle any more: continent.js must not carve the
+      // country out of its bounding box (it would leave clear-colour holes
+      // between the fields); the ground under the county is flattened instead
+      mesh.userData.nonRectSurface = true;
+      if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "Coyle Valley farms", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ });
       mesh.userData.surfaceOwner = "farmland"; mesh.userData.unifiedSurface = true;
       mesh.name = "farmland-unified-surface";
       root.add(mesh);
