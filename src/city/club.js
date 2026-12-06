@@ -320,7 +320,9 @@
   function admitPlayer(drip) {
     setAdmitted(true);
     const vip = drip >= vipDrip();
-    bouncerSay(vip ? "Lounge is upstairs. Enjoy your night." : "Welcome to the Velvet.", 2.2, true);
+    // (the VIP banquettes are along the room's side wall, buildRoom below: the
+    //  floor above the club is flats, so he does not send you upstairs)
+    bouncerSay(vip ? "The booths at the back are yours. Enjoy your night." : "Welcome to the Velvet.", 2.2, true);
     // one-time entry bonus: drip is a STATUS signal → respect. VIP pays more.
     if (!S.everIn) {
       S.everIn = true;
@@ -500,6 +502,11 @@
 
   // the door's live bouncer (for other files that want him to speak)
   CBZ.cityClubBouncer = function () { return (S.bouncer && !S.bouncer.dead) ? S.bouncer : null; };
+  // EXPORT ONLY (probes): where the rope stands with you
+  CBZ.cityClubState = function () {
+    return { lot: !!S.lot, admitted: !!S.admitted, vip: !!S.admitted_vip, everIn: !!S.everIn, line: S.line.length,
+      bouncer: !!(S.bouncer && !S.bouncer.dead), turnedAway: !!(S.bouncer && S.bouncer._ladder) };
+  };
   CBZ.cityClubReset = function () {
     softReset();
     S.lot = null; S.club = null;

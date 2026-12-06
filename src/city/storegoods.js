@@ -71,6 +71,8 @@
     carlot: 1, chop: 1, casino: 1, bar: 1, bank: 1, cityhall: 1, raceway: 1,
     courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1,
     library: 1, firestation: 1, drugs: 1,
+    // a boarding house is rooms to let (city/lodging.js), not a shop floor
+    lodging: 1,
     // the Coliseum Fight Club is a boxing gym (city/arena_fights.js), not a shop
     arena: 1,
   };
@@ -476,6 +478,9 @@
     // (a town shop its trade's own file stands, on the room plan city/towngen.js
     //  gives it as buildings.js gives Gang City's, b.shopPlan, is a walk-in too)
     if (SKIP[kind] && !(TOWN_SHELVED[kind] && lot.town && !b.shopPlan)) return null;
+    // (a shell planned as rooms, b.shopPlan, is its plan's: the security firm's
+    //  front office sells over its desk, it has no gondolas through its walls)
+    if (b.shopPlan && b.shopPlan.kind === kind) return null;
     // (an island trade names its own: the chandlery's torches and first aid)
     const stock = (b.stock || e.stockFor(kind) || []).filter(function (n) { return !!e.ITEMS[n]; });
     if (!stock.length) return null;
@@ -806,7 +811,9 @@
       if (!lot0 || !lot0.building || lot0.demolished) continue;
       const lot = shimOf(lot0);                 // (a filling station's store floor)
       if (!lot.building.group) continue;       // a shell not built yet (streamed): planned when it is
-      if (BY_LOT.get(lot)) continue;
+      // (a plan torn down above, or one a streamed parcel took with it, is planned again)
+      const had = BY_LOT.get(lot);
+      if (had && PLANS.indexOf(had) >= 0) continue;
       let p = null;
       try { p = planLot(lot); } catch (err) { p = null; }
       if (p) { p._arena = A; PLANS.push(p); }

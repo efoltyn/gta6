@@ -786,6 +786,8 @@
     // a bed that knows whose it is tonight (a room the isles' hotels rented
     // you: world/island_lodging.js)
     if (typeof bed.isMine === "function") { try { if (bed.isMine()) return true; } catch (e) {} }
+    // a room you took for the night at a town's boarding house (city/lodging.js)
+    if (CBZ.cityLodgingBedMine) { try { if (CBZ.cityLodgingBedMine(bed)) return true; } catch (e) {} }
     const lot = bed.lot || lotOf(bed);
     if (!lot) return false;
     if (g && g.cityHome && g.cityHome.lot === lot) return true;

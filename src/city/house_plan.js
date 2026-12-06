@@ -299,7 +299,7 @@
   function useOf(b, lot) {
     const nm = String((b && b.name) || (lot && lot.building && lot.building.name) || "");
     if (/flop/i.test(nm)) return "flop";
-    if (/motel|\binn\b|\brooms\b|hostel|lodging/i.test(nm)) return "inn";
+    if (/motel|\binn\b|\brooms\b|hostel|lodging|boarding/i.test(nm)) return "inn";
     if (/bunk|quarters|dorm|barracks/i.test(nm)) return "bunk";
     if (/flats|residences|apartments|lofts|block housing/i.test(nm)) return "flats";
     if (/farmhouse/i.test(nm)) return "farm";

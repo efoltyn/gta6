@@ -94,7 +94,7 @@
      ====================================================================== */
   const VERB_OF = {
     "ped-swing": "fight", "cop-punch": "fight",
-    "ped-mug": "rob", "ped-shakedown": "rob", "vendor-rob": "rob",
+    "ped-mug": "rob", "ped-shakedown": "rob", "vendor-rob": "rob", "vendor-rob-desk": "rob",
     "gp-rob": "gunpoint", "gp-hostage": "gunpoint", "gp-ransom": "gunpoint", "gp-execute": "gunpoint",
     "milli-shakedown": "gunpoint",
     "ped-pickpocket": "pickpocket",
@@ -182,7 +182,7 @@
     bank: "Teller", pawn: "Pawnbroker", guns: "Gun dealer", jewelry: "Jeweler", bar: "Bartender",
     barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer", hardware: "Clerk",
     electronics: "Clerk", clothing: "Clerk", carlot: "Car dealer", chop: "Chop shop", gym: "Trainer",
-    casino: "Cashier", realtor: "Realtor", security: "Security desk",
+    casino: "Cashier", realtor: "Realtor", security: "Security desk", lodging: "Desk clerk",
   };
   const GUARD = { "vault guard": "Vault guard", "sheriff's deputy": "Deputy", "soldier": "Soldier", "ranger": "Ranger", "park ranger": "Ranger" };
   function titleOf(p) {
@@ -196,7 +196,12 @@
     if (J && J.title) return J.title + (p.name ? " " + surname(p.name) : "");
     if (p._congress || p._presOffice) return String(p.name || "");
     if (p.kind === "cop") return copTitle(p);
-    if (p.vendor) return KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+    if (p.vendor) {
+      // (the man at a sheriff's desk is the law's, not a security firm's)
+      const bn = p.vendor.building && p.vendor.building.name;
+      if (p.vendor.kind === "security" && /sheriff|marshal/i.test(String(bn || ""))) return "Deputy";
+      return KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+    }
     const seat = seatOf(p);
     if (seat && CBZ.officialdom.titleOf) {
       let t = ""; try { t = CBZ.officialdom.titleOf(seat.rec, seat.deputy); } catch (e) { t = ""; }

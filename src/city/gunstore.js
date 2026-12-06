@@ -554,6 +554,10 @@
     jewelry: { SW: 11.0, SD: 9.2, BD: 3.6, CD: 0.8, aisle: 1.6 },
     pawn: { SW: 8.8, SD: 9.0, BD: 4.2, CD: 0.8 },
     clothing: { SW: 14.0, SD: 12.4, BD: 3.6, CD: 0.8, aisle: 1.5, counterLen: 3.4, counterOff: 2.6 },
+    // a security firm's front office (city/shopplans.js): the reception desk
+    // off the middle, the monitoring wall behind it, the waiting chairs and
+    // the display case either side of the way in, the equipment cage behind
+    security: { SW: 10.4, SD: 8.4, BD: 4.0, CD: 0.75, aisle: 1.7, counterLen: 4.4, counterOff: -1.1 },
   };
   /* A TOWN SHOP (city/towngen.js) is the same room in a smaller shell: a
      shell with no hall behind the shop (or none round it) keeps no sealed
@@ -822,6 +826,8 @@
     if (S.cams && CBZ.cctvCameras) for (const c of S.cams) { const k = CBZ.cctvCameras.indexOf(c); if (k >= 0) CBZ.cctvCameras.splice(k, 1); }
     if (S.gate && S.gate.breach && CBZ.unregisterBreachTarget) CBZ.unregisterBreachTarget(S.gate.breach);
     if (S.safe) { if (CBZ.citySafeDrop) CBZ.citySafeDrop(S.safe); if (S.lot && S.lot._realSafe === S.safe) S.lot._realSafe = null; }
+    // the case glass is city glass: it goes back with the store
+    if (S.cases && S.kind === "city" && CBZ.cityGlassRelease) CBZ.cityGlassRelease(S.cases.map(function (cs) { return cs.pane; }));
     S.group = null; S.slots = []; S.bank = null; S.sheet = null; S.cases = null; S.gate = null; S.safe = null; S.cams = null;
   }
 
@@ -2396,11 +2402,11 @@
   }
   /* THE TOWNS' GUN SHOPS. city/towngen.js stands a town gun shop on the same
      plan (lot.building.gunstore), so it is the same shop at its own size: a
-     store per lot, made the first time you come within reach of it. It is
-     kept after (its displays hide past their draw gate): the case glass it
-     registers is city glass, which has no way to be let go of again. */
+     store per lot, made when you come within reach of it and let go (its
+     displays, clerk, safe and case glass, CBZ.cityGlassRelease) when you are
+     far off again or its town is freed. A piece still in your hands keeps it. */
   const TOWN = new Map();
-  const TOWN_MAKE_R = 170;
+  const TOWN_MAKE_R = 170, TOWN_FREE_R = 230;
   let townScanT = 0, townArena = null;
   function townStores(dt, live) {
     if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
@@ -2410,7 +2416,13 @@
     const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
     if (!arena || !P || !econ() || !CBZ.buildActorWeapon) return;
     if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
-    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    TOWN.forEach(function (S, lot) {
+      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      if (!S.dead && !gone && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) <= TOWN_FREE_R) return;
+      if (!S.dead && !gone && S.till && S.till.held.length) return;          // a piece in your hands: keep it
+      disposeStore(S);
+      TOWN.delete(lot);
+    });
     const lots = arena.shopLots || [];
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];

@@ -252,7 +252,7 @@
   const TILL = {
     food: 120, gas: 160, electronics: 600, jewelry: 1400, clothing: 220,
     pawn: 400, hardware: 140, drugs: 500, gym: 90, barber: 70, bar: 350,
-    casino: 2200, security: 300,
+    casino: 2200, security: 300, lodging: 180,
   };
   function canRobTill(kind) {
     // banks/realtors/services-only counters and vehicle lots don't have a
@@ -1015,6 +1015,8 @@
     return Math.round(base * mul);
   }
 
+  // (does this trade's counter keep a register you can rob: city/interact.js)
+  CBZ.cityTillTrade = canRobTill;
   CBZ.cityTill = {
     holds: holds, take: take, deplete: deplete, declare: declare,
     points: pointsOf, flow: flowOf, hits: hitsNow, districtCash: districtCash,
@@ -1365,6 +1367,8 @@
     }
     if (kind === "gym" || kind === "arena") add("card", "Fight card", fightCard);
     if (kind === "chop") add("chop", "Sell a car", function (vv) { tell(vv, "Drive it into the bay out front. I pay on the hook."); });
+    // a security firm's desk takes on guards first; its kit is sold after
+    if (kind === "security") add("guard", "Guard work", function () { career("security"); });
     if (kind === "realtor" && CBZ.cityHomeMenu && !(CBZ.cityRealtyLive && CBZ.cityRealtyLive(lot))) add("homes", "Homes", function () { CBZ.cityHomeMenu(); });
     // ---- what another file has this clerk do (CBZ.cityCounterAsk above):
     //      the car dealer's trade-in, your own manager's takings and books,
@@ -1396,7 +1400,6 @@
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)
     if (canRobTill(kind) && kind !== "jewelry" && !haggleOf(v) && (econ.stockFor(kind) || []).length) add("haggle", "Haggle", haggle);
-    if (kind === "security") add("guard", "Guard work", function () { career("security"); });
     if (kind === "drugs") add("corner", "Work a corner", function () { career("dealer"); });
     if (kind === "bar") add("crew", "Run the night crew", function () { career("pimp"); });
     if (CBZ.cityAskWork) add("work", "Ask about work", function (vv) { CBZ.cityAskWork(vv); });

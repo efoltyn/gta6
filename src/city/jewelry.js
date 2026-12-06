@@ -260,6 +260,8 @@
     const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
     for (const p of S.panes) if (CBZ.islandGlass) CBZ.islandGlass.remove(p);
     S.panes.length = 0;
+    // a town jeweller's case glass is city glass: it goes back with the store
+    if (S.kind === "city" && CBZ.cityGlassRelease) CBZ.cityGlassRelease(S.cases.map(function (cs) { return cs.pane; }));
     if (S.group) { if (S.group.parent) S.group.parent.remove(S.group); if (SF()) SF().disposeTree(S.group); }
     if (SF()) SF().dropCols(S.cols);
     if (S.clerk && S.clerk.dispose) S.clerk.dispose();
@@ -577,12 +579,12 @@
 
   /* THE TOWNS' JEWELLERS: the same room (city/towngen.js plans a town
      jeweller with CBZ.shopRoomPlan and stamps lot.building.jewelry as
-     city/buildings.js does Gang City's). A store per lot, made the first time
-     you come within reach and kept after (its displays dress when you come
-     down the street and hide past their gate; its case glass is city glass,
-     which has no way to be let go of again). */
+     city/buildings.js does Gang City's). A store per lot, made when you come
+     within reach (its displays dress when you come down the street) and let
+     go (its cases, clerk and case glass, CBZ.cityGlassRelease) when you are
+     far off again or its town is freed. */
   const TOWN = new Map();
-  const TOWN_MAKE_R = 170;
+  const TOWN_MAKE_R = 170, TOWN_FREE_R = 230;
   let townScanT = 0, townArena = null;
   function townStores(dt, live) {
     if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
@@ -592,7 +594,13 @@
     const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
     if (!arena || !P || !econ() || !CBZ.cityRegisterGlass) return;
     if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
-    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    TOWN.forEach(function (S, lot) {
+      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      if (!S.dead && !gone && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) <= TOWN_FREE_R) return;
+      if (S.pry) cancelPry(S);
+      disposeStore(S);
+      TOWN.delete(lot);
+    });
     const lots = arena.shopLots || [];
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];

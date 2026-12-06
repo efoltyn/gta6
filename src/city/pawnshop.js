@@ -84,7 +84,7 @@
     const S = {
       kind: d.kind, lot: d.lot, FY: d.FY, C: d.C, wall: d.wall, runMax: d.runMax, bounds: d.bounds, root: d.root, gunCaseAt: d.gunCaseAt || null,
       where: d.where, clerk: d.clerk, inStore: d.inStore, cols: [], group: null, goods: [], dressed: false, near: false, dead: false,
-      sellDesk: null, loanDesk: null, offer: null, tillCand: null,
+      sellDesk: null, loanDesk: null, offer: null, tillCand: null, panes: [],
       cx: (d.bounds.minX + d.bounds.maxX) / 2, cz: (d.bounds.minZ + d.bounds.maxZ) / 2,
     };
     S.till = SF() ? SF().till({ clerk: d.clerk, inStore: d.inStore, nearDoor: d.nearDoor, behind: d.behind, where: d.where }) : null;
@@ -110,7 +110,9 @@
     if (S.group) { if (S.group.parent) S.group.parent.remove(S.group); if (SF()) SF().disposeTree(S.group); }
     if (SF()) SF().dropCols(S.cols);
     if (S.clerk && S.clerk.dispose) S.clerk.dispose();
-    S.group = null; S.goods = [];
+    // the loan window's glass is city glass: it goes back with the store
+    if (S.panes.length && CBZ.cityGlassRelease) CBZ.cityGlassRelease(S.panes);
+    S.group = null; S.goods = []; S.panes = [];
   }
   // a frame-aligned rect (frame origin, yaw, local half sizes) as a world AABB
   function solidLocal(S, k, lx, lz, hw, hd, y0, y1) {
@@ -167,10 +169,11 @@
       const ca = Math.cos(S.yawC), sa = Math.sin(S.yawC);
       const wx = C.x + loanX * ca + (zc - 0.022) * sa;
       const wz = C.z - loanX * sa + (zc - 0.022) * ca;
-      CBZ.addBreakableGlass(group, {
+      const recs = CBZ.addBreakableGlass(group, {
         world: true, x: wx, y: cy, z: wz,
         w: TW - 0.05, h: ch, d: 0.03, yaw: S.yawC, solid: false, view: true,
       });
+      if (recs) for (const r of recs) S.panes.push(r);
     } else {
       k.box(loanX, (lr + TOP - 0.06) / 2, zc - 0.022, TW - 0.05, TOP - 0.06 - lr - 0.02, 0.01, 0, "glass");
     }
@@ -851,11 +854,12 @@
 
   /* ---- THE TOWNS' PAWN SHOPS: the same room (city/towngen.js plans a town
      pawn shop with CBZ.shopRoomPlan as city/buildings.js plans Gang City's).
-     A store per lot, made the first time you come within reach of it and kept
-     after (its displays hide past their draw gate; its case glass is city
-     glass, which has no way to be let go of again). */
+     A store per lot, made when you come within reach of it and let go (its
+     displays, clerk and loan-window glass, CBZ.cityGlassRelease) when you are
+     far off again or its town is freed. A piece in your hands, or one on his
+     counter for a price, keeps it. */
   const TOWN = new Map();
-  const TOWN_MAKE_R = 170;
+  const TOWN_MAKE_R = 170, TOWN_FREE_R = 230;
   let townScanT = 0, townArena = null;
   function townStores(dt, live) {
     if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
@@ -865,7 +869,13 @@
     const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
     if (!arena || !P || !econ()) return;
     if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
-    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    TOWN.forEach(function (S, lot) {
+      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      if (!S.dead && !gone && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) <= TOWN_FREE_R) return;
+      if (!S.dead && !gone && ((S.till && S.till.held.length) || S.offer)) return;
+      disposeStore(S);
+      TOWN.delete(lot);
+    });
     const lots = arena.shopLots || [];
     for (let i = 0; i < lots.length; i++) {
       const L = lots[i];

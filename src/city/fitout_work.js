@@ -1157,6 +1157,8 @@
     // (buildings.js keeps its back-of-house partition for the bank and the civic
     // halls only; every other trade gets a stockroom BESIDE the counter, below)
     const backWalled = !!BACK_OF_HOUSE[kind] && (2 * halfTan) >= 8 && (2 * halfIn) >= 13;
+    // a shell planned as rooms (b.shopPlan: city/gunstore.js CBZ.shopRoomPlan) has its back room
+    const planned = !!(b.shopPlan && b.shopPlan.kind === kind);
     const occ = baseOcc(B, S);
     const y = B.fy;
     const latOf = function (x, z) { return x * tx + z * tz; };
@@ -1208,7 +1210,7 @@
 
     // ---- THE STOCKROOM: a back corner beside the counter ----
     const extraRooms = [];
-    if (STOCK_KINDS[kind] && !backWalled && K) {
+    if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
       const SRd = 2.2 + 0.8 * B.h(3, 7, 0x5c);
       const pref = kind === "drugs" || kind === "gym" ? [-1, 1] : kind === "hospital" ? [1, -1]
         : (B.h(2, 2, 0x5d) < 0.5 ? [-1, 1] : [1, -1]);
@@ -1338,7 +1340,8 @@
     // ---- THE TV over the counter: the game's one set on a ceiling drop,
     // facing the customers (and the door), on NEWS ONE. A diner, a bar, a
     // barber, a gym, a waiting room, a gas station: the places a TV is on.
-    if (K && TV_KINDS[kind] && B.tv && B.ceil - y >= 2.7) {
+    // (not in front of a security firm's monitoring wall: city/shopplans.js)
+    if (K && TV_KINDS[kind] && !(planned && kind === "security") && B.tv && B.ceil - y >= 2.7) {
       const side = B.h(6, 2, 0x7b) < 0.5 ? -1 : 1;
       const tw = Math.min(1.0, Math.max(0.7, hLat * 0.6));
       const la = cLat + side * Math.min(hLat * (kind === "bar" || kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));

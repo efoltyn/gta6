@@ -4120,6 +4120,7 @@
   "src/city/gunstore.js",
   "src/city/realtor_office.js",
   "src/city/shopplans.js",
+  "src/city/lodging.js",
   "src/city/gunmods.js",
   "src/systems/sights.js",
   "src/systems/lockon.js",
