@@ -91,6 +91,9 @@ if (!standing()) {
   try { if (CBZ.setQualityLevel) CBZ.setQualityLevel(3); } catch (_) {}
   for (let k = 0; k < 30; k++) { for (let i = 0; i < 4; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 150)); }
   if (CBZ.dayPhase) CBZ.dayPhase(0.42);
+  // the mode's own screens came up with it: off the picture, as the stage does
+  const cv = CBZ.renderer.domElement;
+  for (const el of Array.from(document.body.children)) { if (el === cv || (el.contains && el.contains(cv)) || el.id === "__l3dOverlay" || el.id === "__phonePanel") continue; el.style.visibility = "hidden"; }
 }
 if (want === "survival" && CBZ.disasters && CBZ.disasters.start) { try { if (CBZ.disasters.state() !== "idle" || CBZ.disasters.timeLeft() < 6) CBZ.disasters.start(); } catch (_) {} }
 const I = CBZ.island; if (!I || !I.buildings || !I.buildings.length) return null;
