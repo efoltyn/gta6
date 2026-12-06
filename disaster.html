@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 440
+     Natural Disaster Survival, standing alone: index.html minus the 441
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1215,7 +1215,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
-<script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g"></script>
+<script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g+ts3"></script>
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=l3d1"></script>
@@ -1382,7 +1382,7 @@ document.body.appendChild(b);}}catch(e){}})();
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
 <script src="src/entities/moves_posture.js?v=pres1028"></script>
-<script src="src/city/economy.js?v=verbs1201"></script>
+<script src="src/city/economy.js?v=verbs1201+ts3"></script>
 <script src="src/city/clothes.js?v=glute1201"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
 <!-- THE CITY'S LAW over CBZ.brain: cop perception/hearing, the authority
@@ -1583,6 +1583,8 @@ document.body.appendChild(b);}}catch(e){}})();
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
      fixture kit); before the city is built. -->
+<!-- city/lodging.js: a town boarding house's rooms to let (the landlady's
+     "A room for the night", the bed that is yours tonight). After shops.js. -->
 <!-- weapon attachments: scopes / bigger mags / suppressor / grips, sold at the
      gunsmith bench in the gun store (sights.js reads a fitted optic) -->
 <!-- AIMING DOWN THE SIGHTS: the gun's sight solved onto the eye in first
@@ -1698,7 +1700,7 @@ document.body.appendChild(b);}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=fixB2+safe1203"></script>
+<script src="src/city/storegoods.js?v=fixB2+safe1203+ts3"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -1738,7 +1740,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/fitout_house.js?v=house1122"></script>
-<script src="src/city/fitout_work.js?v=fixB2+safe1203"></script>
+<script src="src/city/fitout_work.js?v=fixB2+safe1203+ts3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
 <script src="src/city/downtown_rooms.js?v=dtrooms1205"></script>

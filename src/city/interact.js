@@ -1428,7 +1428,14 @@
   // (there is no "shop" verb on a clerk: a shop's goods stand in its room,
   //  and what you can ask the person behind the counter is city/shops.js's
   //  counter rows, options on him like these)
-  I.register("ped:vendor", { id: "vendor-rob", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished, label: "Rob", onSelect: (v) => robRegister(v) });
+  // A KEEPER WITH A TILL: his money comes right after his trade, before the
+  // street's orders about him (Threaten). It came last, so a pawnbroker, whose
+  // trade fills three keys (Fence, Haggle, Ask about work), had Threaten on
+  // the fourth and Rob only on the wheel. A desk with no register (a bank
+  // teller, the realtor, a civic counter) keeps it after everything else.
+  const tillTrade = (lot) => !!(lot && CBZ.cityTillTrade && CBZ.cityTillTrade(lot.kind));
+  I.register("ped:vendor", { id: "vendor-rob", slot: "i", bad: true, prio: 89, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && tillTrade(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
+  I.register("ped:vendor", { id: "vendor-rob-desk", slot: "i", bad: true, canShow: (v) => !isKo(v) && !!v.vendor && !v.vendor.demolished && !tillTrade(v.vendor), label: "Rob", onSelect: (v) => robRegister(v) });
 
   // ---- CORPSE: explicit Loot (if still unlooted in reach) + take the fit ----
   I.register("corpse", {

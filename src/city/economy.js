@@ -424,6 +424,9 @@
     // glasses that goes on your face (slot "glasses"), cheapest first.
     eyewear:     ["Retro Frames", "Sunglasses", "Sport Wraps", "Aviators", "Designer Shades"],
     security:    ["Body Armor", "Ammo Box", "Pistol", "Bandage"],
+    // a boarding house's board: what the landlady hands over the office hatch
+    // (the rooms are city/lodging.js's)
+    lodging:     ["Coffee", "Sandwich"],
     bank:        [],
     hospital:    ["Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
     realtor:     [],

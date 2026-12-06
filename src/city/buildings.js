@@ -1334,6 +1334,51 @@
     addCityGlass(group, lx, ly, lz, pw, ph, pd, ox || 0, oz || 0, o, list);
     return list[0] || null;
   };
+  /* LETTING PANES GO. A shop that is built when you come near it and freed
+     when you leave (a town's gun shop, pawnbroker and jeweller: their case
+     glass is registered above) hands its panes back here: out of the city's
+     list and every list that holds a cracked, broken or bursting one, its
+     collider out of the world, its crack decal, bullet holes and hole gone.
+     The owner takes its meshes out with its own group. Returns how many of
+     the city's panes went. */
+  CBZ.cityGlassRelease = function (recs) {
+    if (!recs || !recs.length) return 0;
+    const dead = new Set();
+    for (let i = 0; i < recs.length; i++) if (recs[i] && !recs[i].released) dead.add(recs[i]);
+    if (!dead.size) return 0;
+    const drop = function (list) {
+      let k = 0;
+      for (let i = 0; i < list.length; i++) if (!dead.has(list[i])) list[k++] = list[i];
+      const n = list.length - k; list.length = k; return n;
+    };
+    const n = drop(cityGlass);
+    drop(crackedPanes);
+    shatteredPanes = Math.max(0, shatteredPanes - drop(shatteredList));
+    for (let i = burstQ.length - 1; i >= 0; i--) if (dead.has(burstQ[i].gp)) burstQ.splice(i, 1);
+    for (let i = crackQuads.length - 1; i >= 0; i--) {
+      if (!dead.has(crackQuads[i].gp)) continue;
+      CBZ.scene.remove(crackQuads[i].mesh);
+      if (crackQuads[i].mesh.geometry) crackQuads[i].mesh.geometry.dispose();
+      crackQuads.splice(i, 1);
+    }
+    if (pendingGlass.length) pendingGlass = pendingGlass.filter(function (r) { return !dead.has(r); });
+    let cols = false;
+    dead.forEach(function (gp) {
+      if (gp.teethIds || (gp.win && gp.win.room)) dropHole(gp);
+      if (gp.win && gp.win.entry) { const k = winOpenings.indexOf(gp.win.entry); if (k >= 0) winOpenings.splice(k, 1); gp.win.entry = null; }
+      // (colliderRemove keeps the broadphase grid in step; a bare splice needs a rebuild)
+      if (gp.col) { if (CBZ.colliderRemove) CBZ.colliderRemove(gp.col); else { const k = CBZ.colliders.indexOf(gp.col); if (k >= 0) { CBZ.colliders.splice(k, 1); cols = true; } } gp.col = null; }
+      if (gp.pool) paneShow(gp, false);
+      if (CBZ.bulletHolesClearInBox) {
+        const yc = gp.yc != null ? Math.abs(gp.yc) : 1, ys = gp.ys != null ? Math.abs(gp.ys) : 0;
+        const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
+        CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
+      }
+      gp.released = true; gp.mesh = null; gp.proxy = null;
+    });
+    if (cols && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    return n;
+  };
   // =========================================================================
   //  ONE UNIFIED BREAKABLE GLASS SYSTEM — CBZ.addBreakableGlass(group, spec)
   //  Executive-mode low-iron architectural glass that shatters cleanly on
@@ -7271,6 +7316,9 @@
         break;
       }
       case "security": {
+        // (a firm planned as rooms, b.shopPlan, has its monitoring wall behind
+        //  its desk, city/shopplans.js: the shell's back wall is back of house)
+        if (b.shopPlan && b.shopPlan.kind === "security") break;
         // THE CCTV BANK on the back wall behind the counter: six monitors in two
         // rows on a wall rail, wired to 6 distinct live multi-channel CCTV feeds!
         backWallBox(0, 1.72, 3.1, 0.06, 0.04, 0x2a2d31);                                  // wall rail
@@ -9312,13 +9360,14 @@
           // the rope sits right at the threshold; the bouncer holds the inside
           // edge of it (one step toward the door), facing OUT at the line.
           const ropeX = dx + nx * 1.4, ropeZ = dz + nz * 1.4;
-          // the QUEUE: a single-file lane offset to one side so the door stays
-          // walkable for the player, marching straight out from the rope.
-          const laneOff = 1.9;                                   // sideways shift of the lane
+          // the QUEUE: single file along the club's own front wall, from the
+          // rope's end, on the pavement in front of it. (It marched straight
+          // out from the rope, 13 m: across the footway and into the street.)
+          const qSide = (CBZ.hash01 ? CBZ.hash01(lot.cx, lot.cz, "clubq") : 0.3) < 0.5 ? -1 : 1;
           const queue = [];
           for (let i = 0; i < 8; i++) {
-            const out = 2.6 + i * 1.55;                          // distance from the door wall
-            queue.push({ x: dx + nx * out + tx * laneOff, z: dz + nz * out + tz * laneOff });
+            const lat = qSide * (2.5 + i * 0.85);                // along the wall from the door
+            queue.push({ x: dx + nx * 1.2 + tx * lat, z: dz + nz * 1.2 + tz * lat });
           }
           lot.building.club = {
             name: shop.name,
@@ -10051,48 +10100,81 @@
     // and respects "no dumb floating UI". Interactions read lot.building.shop.name,
     // never this sprite, so nothing gameplay-side depends on it.)
   }
-  // ---- THE VELVET CLUB ENTRANCE: a real rope line out front ----------------
-  // Two brass STANCHIONS straddling the door with a sagging red velvet SASH slung
-  // between them (the rope you have to be let past), a short red CARPET runner
-  // leading in, and a soft pink ENTRANCE GLOW so the marquee club reads as THE
-  // exclusive spot from across the street. All decor (no colliders) hung in the
-  // building group at the door face, same local frame as signAwning. club.js
-  // animates the line/bouncer; this is just the set dressing.
+  // ---- THE VELVET CLUB ENTRANCE: the rope line out front ---------------------
+  // Two brass stanchions either side of the door (a weighted base, a domed
+  // collar, the post, a ball top and the eye the rope hooks into), a red
+  // velvet rope hanging between them in a real sag with a brass snap at each
+  // end, a red carpet from the door out past the rope, and over the door a
+  // canopy on two tie rods with a pink strip light under its front edge. It
+  // was three straight boxes for the rope, a pink slab floating over the door
+  // and a dozen meshes; it is four merged meshes now, one per material. Decor
+  // only (no colliders), in the building's own frame, as signAwning.
   function clubRope(root, b, lot, door) {
     const w = b.w, d = b.d, side = lot.building.side;
     const di = doorInfo(0, 0, w, d, side);
-    const along = Math.abs(di.nx) > 0.5;          // door faces ±X → entrance spans Z
-    const tx = along ? 0 : 1, tz = along ? 1 : 0; // tangent across the doorway
-    // doorInfo's nx/nz points INWARD — negate for the outward (street) normal.
-    // The old +n offsets set the whole rope line up INSIDE the club.
-    const nx = -di.nx, nz = -di.nz;               // outward normal (local)
-    const VELVET = 0x8a1f2b, BRASS = 0xcaa64a, RUNNER = 0x7a141f, GLOW = 0xe85d8a;
-    const fx = (lw, h, ld) => (along ? new THREE.BoxGeometry(ld, h, lw) : new THREE.BoxGeometry(lw, h, ld));
-    const add = (geo, col, x, y, z, opt) => { const m = new THREE.Mesh(geo, mat(col, opt || {})); m.position.set(x, y, z); m.castShadow = false; b.group.add(m); return m; };
-    // RED CARPET runner from the door out to the rope
-    add(fx(2.0, 0.04, 3.0), RUNNER, di.x + nx * 1.6, 0.03, di.z + nz * 1.6);
-    // two brass STANCHION posts straddling the threshold (rope ends)
-    const stanOut = 1.7;        // how far out the rope line sits
+    const along = Math.abs(di.nx) > 0.5;          // door faces +-X: the entrance spans Z
+    const tx = along ? 0 : 1, tz = along ? 1 : 0; // across the doorway
+    const nx = -di.nx, nz = -di.nz;               // out to the street (doorInfo's normal points in)
+    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+    const parts = { brass: [], dark: [], velvet: [], carpet: [], glow: [] };
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1);
+    const yaw = Math.atan2(nx, nz);
+    // a geometry placed at (out, across, y) in the door's frame
+    const put = function (key, geo, out, lat, y) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      if (g !== geo) geo.dispose();
+      Q.setFromAxisAngle(V.set(0, 1, 0), yaw);
+      M4.compose(V.set(di.x + nx * out + tx * lat, y, di.z + nz * out + tz * lat), Q, S1);
+      g.applyMatrix4(M4);
+      for (const k in g.attributes) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
+      parts[key].push(g);
+    };
+    const OUT = 1.7, HALF = 1.45, TOP = 0.98;    // the rope line: out from the wall, half its span, its hook height
     for (const s of [-1, 1]) {
-      const px = di.x + nx * stanOut + tx * s * 1.5, pz = di.z + nz * stanOut + tz * s * 1.5;
-      add(new THREE.CylinderGeometry(0.07, 0.09, 1.0, 8), BRASS, px, 0.5, pz, { emissive: BRASS, ei: 0.25 });   // post
-      add(new THREE.SphereGeometry(0.12, 8, 6), BRASS, px, 1.05, pz, { emissive: BRASS, ei: 0.3 });             // brass cap
-      add(new THREE.CylinderGeometry(0.15, 0.18, 0.1, 10), 0x2a2f37, px, 0.06, pz);                             // weighted base
+      const L = s * HALF;
+      put("dark", new THREE.CylinderGeometry(0.16, 0.17, 0.035, 20), OUT, L, 0.0175);            // the weighted base
+      put("brass", new THREE.CylinderGeometry(0.05, 0.15, 0.06, 20), OUT, L, 0.065);             // the domed collar
+      put("brass", new THREE.CylinderGeometry(0.024, 0.024, 0.86, 12), OUT, L, 0.095 + 0.43);    // the post
+      put("brass", new THREE.SphereGeometry(0.045, 14, 10), OUT, L, TOP + 0.04);                 // the ball top
+      put("brass", new THREE.TorusGeometry(0.03, 0.007, 6, 14), OUT, L - s * 0.03, TOP - 0.02);  // the eye
     }
-    // the VELVET SASH slung (sagging) between the two posts — a low bar dipping
-    // in the middle, read as a soft rope across the door. Three short segments.
-    for (let i = -1; i <= 1; i++) {
-      const sag = i === 0 ? 0.78 : 0.9;     // middle dips lower
-      const rx = di.x + nx * stanOut + tx * i * 0.75, rz = di.z + nz * stanOut + tz * i * 0.75;
-      add(fx(1.6, 0.07, 0.07), VELVET, rx, sag, rz, { emissive: VELVET, ei: 0.25 });
+    // the rope: a sag through the middle, a brass snap at each eye
+    const pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 12, lat = -HALF + 0.06 + (2 * HALF - 0.12) * t;
+      pts.push(new THREE.Vector3(lat, TOP - 0.03 - 0.2 * (1 - Math.pow(2 * t - 1, 2)), 0));
     }
-    // a soft pink ENTRANCE GLOW washing the threshold (the club's signature light)
-    add(fx(3.0, 0.06, 0.5), GLOW, di.x + nx * 0.5, DOORH + 0.2, di.z + nz * 0.5, { emissive: GLOW, ei: 0.9 });   // washes the doorway, so it rides DOORH
-    // (CH2 — FLOATING "VELVET — VIP ONLY" LABEL REMOVED: the brass stanchions,
-    // sagging red sash, carpet runner and pink threshold glow above ALREADY read
-    // the venue as the exclusive spot, and signAwning hangs the lit board+plate
-    // name sign on the facade. The hovering text was redundant floating UI — cut
-    // per the no-dumb-floating-UI rule. The diegetic rope line + glow remain.)
+    const rope = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.026, 8, false);
+    put("velvet", rope, OUT, 0, 0);
+    for (const s of [-1, 1]) put("brass", new THREE.CylinderGeometry(0.03, 0.03, 0.07, 10).rotateZ(Math.PI / 2), OUT, s * (HALF - 0.08), TOP - 0.03);
+    // the carpet: from the door out past the rope, a hair proud of the pavement
+    put("carpet", new THREE.BoxGeometry(1.5, 0.012, 3.0), 1.55, 0, 0.026);
+    // the canopy over the door, its two tie rods back to the wall, the strip light under its front edge
+    const CY = DOORH + 0.45;
+    put("dark", new THREE.BoxGeometry(3.2, 0.12, 1.1), 0.58, 0, CY);
+    for (const s of [-1, 1]) {
+      // from the wall 0.8 m over the canopy down to its front edge
+      const rod = new THREE.CylinderGeometry(0.012, 0.012, 1.27, 6);
+      rod.rotateX(-Math.atan2(1.03, 0.74));
+      put("dark", rod, 0.535, s * 1.35, CY + 0.43);
+    }
+    put("glow", new THREE.BoxGeometry(3.0, 0.03, 0.05), 1.08, 0, CY - 0.075);
+    const MATS = {
+      brass: mat(0xcaa64a, { emissive: 0xcaa64a, ei: 0.18 }), dark: mat(0x1e1d22), velvet: mat(0x8a1f2b),
+      carpet: mat(0x7a141f), glow: mat(0xe85d8a, { emissive: 0xe85d8a, ei: 0.95 }),
+    };
+    for (const key in parts) {
+      const list = parts[key];
+      if (!list.length) continue;
+      const geos = merge ? [merge(list)] : list;
+      if (merge) for (const g of list) g.dispose();
+      for (const g of geos) {
+        if (!g) continue;
+        const m = new THREE.Mesh(g, MATS[key]);
+        m.castShadow = key === "brass" || key === "dark"; m.receiveShadow = key === "carpet";
+        b.group.add(m);
+      }
+    }
   }
 
   // a bright, readable sprite tint derived from the sign colour (push it light)

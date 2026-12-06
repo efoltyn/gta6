@@ -25,6 +25,10 @@
                         range itself (booths, benches, target carriers, the
                         bullet trap, baffles)
      jewelry(P, ...)    where the jeweller's cases stand in that room
+     (the security firm, CBZ.shopRoomPlan "security": the reception desk,
+      the monitoring wall behind it on its live camera feeds, the display
+      case of what the firm sells, and the equipment cage behind a steel
+      door: lockers, a bench, the safe)
      room(P)            the sales room as a world box and frame, for the
                         pawn shop and the outfitter
 
@@ -36,9 +40,10 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
+  const THREE = window.THREE;
 
-  const PAINT = { jewelry: 0xc9b99f, pawn: 0xcfc9bb, clothing: 0xe6e0d4, guns: 0xcfc9bb };
-  const DADO = { jewelry: 0x3a2618, pawn: 0x4a4f55, clothing: 0xb89a6e };   // the band at the foot of the wall
+  const PAINT = { jewelry: 0xc9b99f, pawn: 0xcfc9bb, clothing: 0xe6e0d4, guns: 0xcfc9bb, security: 0xd3d7da };
+  const DADO = { jewelry: 0x3a2618, pawn: 0x4a4f55, clothing: 0xb89a6e, security: 0x363b42 };   // the band at the foot of the wall
   const CASING = 0x2a2d31, STEEL = 0x3b4048, BLOCK = 0x8f8f89;
 
   function levels(b) {
@@ -174,6 +179,20 @@
       for (let x = -W / 2 + 0.13; x < W / 2 - 0.08; x += 0.105) ubox(b, P, uc + x, vc, 0.022, 0.022, y + 0.09, y + 2.03, 0x4a4f55);
       ubox(b, P, uc - W / 2 + 0.1, vc + 0.02, 0.14, 0.07, y + 0.94, y + 1.16, 0x1c1e22);     // the lock case
       ubox(b, P, uc - W / 2 + 0.1, vc + 0.06, 0.03, 0.012, y + 1.03, y + 1.07, 0xb8963e);
+    } else if (kind === "security") {
+      // a steel door, its wired-glass vision panel, a closer arm and a lever;
+      // on the shop side of the latch jamb the card reader that lets the staff in
+      const vc = vf + 0.035, LEAF = 0x5c636b;
+      ubox(b, P, uc, vc, W - 0.04, 0.05, y + 0.01, y + 2.08, LEAF);
+      ubox(b, P, uc + 0.12, vc + 0.028, 0.2, 0.006, y + 1.3, y + 1.84, 0x26323a);           // vision panel
+      ubox(b, P, uc + 0.12, vc + 0.03, 0.22, 0.008, y + 1.28, y + 1.3, 0x8a9096);
+      ubox(b, P, uc + 0.12, vc + 0.03, 0.22, 0.008, y + 1.84, y + 1.86, 0x8a9096);
+      ubox(b, P, uc - W / 2 + 0.12, vc + 0.04, 0.13, 0.03, y + 0.99, y + 1.02, 0xb4b8bd);    // lever
+      ubox(b, P, uc + W / 2 - 0.2, vc + 0.05, 0.36, 0.04, y + 2.0, y + 2.05, 0x2a2d31);     // closer arm
+      const ur = P.gateU + W / 2 + 0.17, vr = P.SD - 0.014;
+      ubox(b, P, ur, vr, 0.085, 0.024, y + 1.16, y + 1.32, 0x1c1e22);                       // card reader
+      ubox(b, P, ur, vr - 0.014, 0.05, 0.004, y + 1.26, y + 1.3, 0x2a2d31);
+      ubox(b, P, ur, vr - 0.015, 0.014, 0.004, y + 1.19, y + 1.205, 0x3ad06a, { emissive: 0x3ad06a, ei: 0.8, cast: false });
     } else {
       const vc = vf + 0.035;
       ubox(b, P, uc, vc, W - 0.04, 0.04, y + 0.01, y + 2.08, 0xd8cfbe);
@@ -296,6 +315,13 @@
       for (let i = 1; i < 6; i++) ubox(b, P, P.ua + (P.ub - P.ua) * i / 6, v1 - 0.028, 0.03, 0.012, L.y0, L.top, 0x3d4249);   // the plates' seams
       // a jeweller holds little stock: one double row of racking behind the strongroom
       if (P.backWall) out.racks += rackRows(b, P, { u0: P.ua, u1: P.ub, v0: rearV0, v1: Math.min(rearV1, rearV0 + 5.6) }, L, C, { cap: 6 });
+    } else if (kind === "security") {
+      out.monitors = monitorWall(b, P, L);
+      cage(b, P, L);
+      displayCase(b, P, L);
+      // the firm's stores: racking down the hall beside the office and across the back
+      if (A) out.racks += rackRows(b, P, A, L, C, { cap: 8 });
+      if (P.backWall) out.racks += rackRows(b, P, { u0: -P.Ti + 0.5, u1: P.ub, v0: rearV0, v1: rearV1 }, L, C, { cap: 12 });
     } else {
       // the pawnbroker's pledges and the outfitter's stock: racking down the
       // hall beside the shop and across the back of the building
@@ -309,6 +335,142 @@
       out.racks += shelfRun(b, P, L, P.ua + 0.3, P.gateU - P.gateW / 2 - 1.3, v0 + 0.27, 1);
     }
     return out;
+  }
+
+  /* ---- THE SECURITY FIRM ------------------------------------------------------
+     A firm that guards banks and sells its guards' kit has a front office,
+     not a shop floor: the reception desk across the room (the clerk who takes
+     on guards and sells over the desk, city/shops.js), and on the partition
+     behind him the monitoring wall: six screens on the firm's live camera
+     feeds (city/cctv.js). Through the steel door at the staff end, the
+     equipment cage: lockers down its rear wall, the safe in the corner away
+     from the door (city/towngen.js stands it), a bench. In the room, by the
+     wall away from the waiting chairs, a glass display case of what the firm
+     sells, each piece its own catalogue model (CBZ.itemAssetBaked) lying on
+     the felt: plate carriers, pistols, boxes of rounds, a field dressing. */
+  const _sv = new THREE.Vector3();
+  // the world point of a plan point (u, v) at building-local height y
+  function worldOf(b, P, u, v, y) {
+    _sv.set(P.lx(u, v), y, P.lz(u, v));
+    if (b.group) {
+      try { if (b.group.updateWorldMatrix) b.group.updateWorldMatrix(true, false); else b.group.updateMatrixWorld(true); } catch (e) {}
+      _sv.applyMatrix4(b.group.matrixWorld);
+    } else { _sv.x += b.ox || 0; _sv.z += b.oz || 0; }
+    return { x: _sv.x, y: _sv.y, z: _sv.z };
+  }
+  function monitorWall(b, P, L) {
+    const um = (P.cu0 + P.cu1) / 2, vw = P.SD;               // the partition's shop face, behind the desk
+    const W = Math.min(3.3, P.cu1 - P.cu0 + 0.3), cw = W / 3;
+    ubox(b, P, um, vw - 0.02, W + 0.12, 0.04, L.y0 + 1.16, L.y0 + 2.5, 0x22252a);             // the backing board
+    ubox(b, P, um, vw - 0.02, W + 0.2, 0.05, L.y0 + 1.12, L.y0 + 1.16, 0x3b4048);             // its rail
+    let n = 0;
+    for (let r = 0; r < 2; r++) for (let i = -1; i <= 1; i++) {
+      const u = um + i * cw, yc = L.y0 + 1.5 + r * 0.62;
+      ubox(b, P, u, vw - 0.06, cw - 0.06, 0.04, yc - 0.28, yc + 0.28, 0x111316);              // the bezel
+      ubox(b, P, u, vw - 0.081, cw - 0.12, 0.004, yc - 0.245, yc + 0.245, 0x5f7682, { emissive: 0x5f7682, ei: 0.34, cast: false });
+      if (CBZ.cctvAddScreen) {
+        const w = worldOf(b, P, u, vw - 0.086, yc);
+        try { CBZ.cctvAddScreen(w.x, w.y, w.z, -P.inx, -P.inz, { w: cw - 0.12, h: 0.49, channel: r * 3 + i + 1 }); n++; } catch (e) {}
+      }
+    }
+    return n;
+  }
+  function cage(b, P, L) {
+    const FU = CBZ.furnish, T = P.T, v1 = P.SD + T + P.BD, ox = b.ox || 0, oz = b.oz || 0;
+    if (!FU || typeof FU.locker !== "function") return;
+    // lockers down the rear wall, clear of the safe's corner (u near ua)
+    const u0 = P.ua + 1.35, u1 = P.ub - 0.3, LW = 4 * 0.42 + 0.04;
+    const n = Math.max(0, Math.floor((u1 - u0) / LW));
+    for (let i = 0; i < n; i++) {
+      const u = u0 + LW / 2 + i * LW;
+      try { FU.locker(P.lx(u, v1 - 0.27), L.y0 + 0.012, P.lz(u, v1 - 0.27), P.yaw(0, -1), { box: b.lbox, ox: ox, oz: oz, n: 4 }); } catch (e) { return; }
+    }
+    // a steel shelf on the side wall by the safe: the radios in their chargers, the torches
+    const sv = P.SD + T + 0.35 + 0.6;
+    if (typeof FU.shelf === "function" && v1 - 1.2 > sv + 0.6) {
+      try { FU.shelf(P.lx(P.ua + 0.27, sv), L.y0 + 0.012, P.lz(P.ua + 0.27, sv), P.yaw(1, 0), { box: b.lbox, ox: ox, oz: oz, len: 1.2, deep: 0.45, h: 1.8 }); } catch (e) {}
+      for (let i = 0; i < 4; i++) {                                                          // radios standing in a charger
+        const v = sv - 0.42 + i * 0.28, yb = L.y0 + 0.012 + 0.3 + (1.8 - 0.35) / 4 * 2 + 0.05;
+        ubox(b, P, P.ua + 0.3, v, 0.18, 0.1, yb, yb + 0.05, 0x1c1e22);
+        ubox(b, P, P.ua + 0.3, v - 0.02, 0.06, 0.04, yb + 0.05, yb + 0.2, 0x2a2d31);
+        ubox(b, P, P.ua + 0.3, v - 0.02, 0.012, 0.012, yb + 0.2, yb + 0.28, 0x2a2d31);
+        ubox(b, P, P.ua + 0.4, v + 0.03, 0.012, 0.012, yb + 0.06, yb + 0.07, 0x3ad06a, { emissive: 0x3ad06a, ei: 0.8, cast: false });
+      }
+    }
+  }
+  let CASE_GLASS = null;
+  function caseGlass() {
+    if (!CASE_GLASS) {
+      CASE_GLASS = new THREE.MeshPhongMaterial({ color: 0xe6f1f4, specular: 0xffffff, shininess: 150, transparent: true, opacity: 0.12, depthWrite: false });
+      CASE_GLASS._shared = true;
+    }
+    return CASE_GLASS;
+  }
+  // a catalogue model lying on a surface at plan (u, v), height y, turned to yaw
+  function lay(b, grp, P, name, u, v, y, yaw) {
+    let m = null;
+    try { m = CBZ.itemAssetBaked(null, name, null, { lod: 0.6 }); } catch (e) { m = null; }
+    if (!m || !m.geometry) return null;
+    const g = m.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox;
+    m.position.set(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+    m.castShadow = false;
+    const hold = new THREE.Group();
+    hold.position.set(P.lx(u, v), y, P.lz(u, v));
+    hold.rotation.y = yaw;
+    hold.add(m);
+    grp.add(hold);
+    return hold;
+  }
+  function displayCase(b, P, L) {
+    const s = -1;                                            // the side wall away from the chairs and the staff end
+    const len = 1.8, dep = 0.62, H = 0.92, top = L.y0 + H;
+    const u = (s < 0 ? P.ua : P.ub) - s * (0.06 + dep / 2), v0 = P.wt + 2.0, v = v0 + len / 2;
+    if (P.SD - v0 < len + 2.6) return;
+    const DK = 0x24272c, AL = 0xb2b6bb, FELT = 0x1d2b36;
+    ubox(b, P, u, v, dep - 0.08, len - 0.08, L.y0, L.y0 + 0.1, 0x111214);                    // the kick
+    ubox(b, P, u, v, dep, len, L.y0 + 0.1, top - 0.32, DK, { cast: false, solid: true });    // the cabinet
+    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.32, top - 0.3, FELT);                   // the felt deck
+    for (const a of [-1, 1]) for (const c of [-1, 1])                                         // the corner posts
+      ubox(b, P, u + a * (dep / 2 - 0.012), v + c * (len / 2 - 0.012), 0.024, 0.024, top - 0.3, top, AL);
+    for (const a of [-1, 1]) ubox(b, P, u + a * (dep / 2 - 0.012), v, 0.024, len, top - 0.012, top, AL);
+    for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep, 0.024, top - 0.012, top, AL);
+    // the glass: lid, front, ends, and the clerk's sliding doors on the wall side
+    const G = { mat: caseGlass(), cast: false };
+    ubox(b, P, u, v, dep - 0.03, len - 0.03, top - 0.006, top, 0, G);
+    for (const a of [-1, 1]) ubox(b, P, u + a * (dep / 2 - 0.012), v, 0.006, len - 0.03, top - 0.3, top - 0.012, 0, G);
+    for (const c of [-1, 1]) ubox(b, P, u, v + c * (len / 2 - 0.012), dep - 0.03, 0.006, top - 0.3, top - 0.012, 0, G);
+    ubox(b, P, u + s * 0.02, v - len / 2 + 0.12, 0.04, 0.03, top - 0.2, top - 0.17, 0xd8dade);   // the lock
+    // what the firm sells, on the felt
+    if (!CBZ.itemAssetBaked || !b.group) return;
+    const grp = new THREE.Group();
+    grp.name = "security-case";
+    const fy = top - 0.3, face = P.yaw(-s, 0);
+    const at = function (dv) { return v - len / 2 + 0.2 + dv; };
+    lay(b, grp, P, "Body Armor", u, at(0.06), fy, face);
+    lay(b, grp, P, "Body Armor", u, at(0.4), fy, face);
+    lay(b, grp, P, "Pistol", u - s * 0.06, at(0.82), fy, face + Math.PI / 2);
+    lay(b, grp, P, "Pistol", u - s * 0.06, at(1.06), fy, face + Math.PI / 2);
+    lay(b, grp, P, "Ammo Box", u + s * 0.12, at(0.9), fy, face);
+    lay(b, grp, P, "Ammo Box", u + s * 0.12, at(1.05), fy, face);
+    lay(b, grp, P, "Bandage", u, at(1.32), fy, face);
+    if (grp.children.length) b.group.add(grp);
+  }
+  // the walk-in half: the floors, the waiting chairs, the bench in the cage, a lamp in it
+  function fitSecurity(B, F, P, plane) {
+    const T = P.T, y = B.fy;
+    plane(P.ua + 0.3, P.wt + 0.3, P.ub - 0.3, P.SD - 0.3, "carpet", 0x46505c);
+    plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "concrete", 0xb6b4ae);
+    // three chairs against the side wall by the staff end, facing across the room, and a side table
+    const cu = P.ub - 0.38;
+    for (let i = 0; i < 3; i++) { const v = P.wt + 2.0 + i * 0.62; B.furn("chair", F.x(cu, v), F.z(cu, v), F.yaw(-1, 0), {}); }
+    const tv = P.wt + 2.0 + 3 * 0.62 + 0.05;
+    if (P.SD - tv > 3.0) B.furn("coffee", F.x(cu - 0.05, tv), F.z(cu - 0.05, tv), F.yaw(-1, 0), { len: 0.55, deep: 0.5 });
+    // a bench down the middle of the cage, for guards kitting up
+    const bv = P.SD + T + P.BD / 2 - 0.15, bu = (P.ua + 1.35 + P.gateU - 1.2) / 2;
+    if (P.BD >= 3.2) B.furn("bench", F.x(bu, bv), F.z(bu, bv), F.yaw(0, 1), { len: 1.8, back: false });
+    if (B.lamp) B.lamp(F.x((P.ua + P.ub) / 2, P.SD + T + P.BD / 2), F.z((P.ua + P.ub) / 2, P.SD + T + P.BD / 2), y + 2.6, { r: 4.0, i: 0.45 });
   }
 
   /* ---- THE JEWELLER'S FLOOR ---------------------------------------------------
@@ -389,6 +551,7 @@
     }
     else if (kind === "clothing") plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "vinyl", 0xd8d2c4);
     else if (kind === "guns") fitRange(B, F, P, K);
+    else if (kind === "security") fitSecurity(B, F, P, plane);
   }
 
   /* THE JEWELLER. A deep carpet in the sales room with a brass-coloured

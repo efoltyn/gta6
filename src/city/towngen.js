@@ -54,8 +54,11 @@
   // everyday shops; the flagship trades and the civic halls are dressed
   // by their own files)
   const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
-  // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan)
-  const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1 };
+  // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan),
+  // and the security firm's front office (a sheriff's office and a port
+  // authority trade as security too, but they are not a firm: name has it)
+  const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
+  function plannedTrade(sk, name) { return !!PLANNED_TRADES[sk] && (sk !== "security" || /security/i.test(String(name || ""))); }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -833,7 +836,7 @@
     // pre-company wallet float by trade, so a clerk can be paid on day one
     // (wallet.js lazily makes _acct; this is the fallback float, same as
     // buildings.js ACCT_SEED keys). Unknown trade → modest default.
-    const ACCT_SEED = { bank: 9000, casino: 8000, jewelry: 6500, security: 5000, carlot: 4000, chop: 3000, gym: 2200, clothing: 2000, guns: 2400, pawn: 2600, bar: 2800, gas: 1600, hospital: 3500, hardware: 1700, food: 900 };
+    const ACCT_SEED = { bank: 9000, casino: 8000, jewelry: 6500, security: 5000, carlot: 4000, chop: 3000, gym: 2200, clothing: 2000, guns: 2400, pawn: 2600, bar: 2800, gas: 1600, hospital: 3500, hardware: 1700, food: 900, lodging: 1400 };
     let _ownerSeed = ((cx | 0) * 31 + (cz | 0) * 17) >>> 0;
     function ownerName(pool) { _ownerSeed = (_ownerSeed * 1103515245 + 12345) >>> 0; return pool[_ownerSeed % pool.length]; }
     // infer a real TRADE from a prefab name when the recipe gives no explicit
@@ -842,6 +845,8 @@
     // trade instead of all collapsing to 'food'). Pure string match; the
     // explicit pick.shopKind always wins.
     const TRADE_WORDS = [
+      // (rooms to let first: a boarding house is not a bar, a diner or a store)
+      ["boarding", "lodging"], ["rooming house", "lodging"], ["lodging house", "lodging"],
       ["bank", "bank"], ["saloon", "bar"], ["bar", "bar"], ["tavern", "bar"], ["pub", "bar"],
       ["casino", "casino"], ["club", "bar"], ["lodge", "bar"], ["jewel", "jewelry"],
       ["pawn", "pawn"], ["gun", "guns"], ["clothing", "clothing"], ["outfitter", "clothing"],
@@ -1095,7 +1100,10 @@
         // them clear), so only a shell filling its parcel is fenced (a row
         // shop: by its front and back)
         const lotReach = HLOT ? -1 : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
-        const shellOpts = isHouse ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: { style: hStyle } } : null)
+        // (a boarding house's stair is its plan's, beside its corridor, as a
+        //  house's is: no service core, whose slab hole the plan would not use)
+        const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
+        const shellOpts = (isHouse || lodgingPick) ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: { style: hStyle } } : null, !isHouse && lotReach > 0.05 ? { reach: lotReach } : null)
           : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
         // the door point: 1.6 m out from the door, wherever the house stands
         const doorPt = HLOT
@@ -1215,7 +1223,8 @@
                 bb.door = st.door; bb.vendorSpot = st.vendor; bb.gas = true; bb.station = st.group;
                 // its shelves are real goods, its safe a real safe (city/buildings.js)
                 if (CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(lotRec, st);
-                if (late && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec);
+                // (its shelves, whenever the station stands: see the shop's below)
+                if (CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec);
                 return;
               }
             }
@@ -1239,7 +1248,23 @@
           for (const k in bb) if (bb._lotKeys.indexOf(k) >= 0 || !(k in b)) keep[k] = bb[k];
           Object.assign(bb, b, keep);
           bb.storeys = b.storeys != null ? b.storeys : storeys;
-          if (isShop) {
+          /* A BOARDING HOUSE IS ROOMS TO LET (city/lodging.js): planned the
+             way city/house_plan.js plans an inn, every floor (a corridor from
+             the street door, the office by the door with its counter in a
+             hatch, rooms off both sides with their own shower rooms, a stair),
+             furnished by the house fit-out, the landlady behind the hatch. A
+             shell too narrow for that keeps the plain counter below. */
+          let lodged = false;
+          if (isShop && sk === "lodging" && CBZ.cityHouse && CBZ.cityLodgingDesk && bb.lbox) {
+            let probe = null;
+            try { probe = CBZ.cityHouse.plan(bb, lotRec); } catch (e) { probe = null; }
+            if (probe && probe.use === "inn") {
+              try { CBZ.cityHouse.furnish(bb, lotRec); } catch (e) { if (window.console) console.warn("[boarding house]", e); }
+              const desk = CBZ.cityLodgingDesk(bb);
+              if (desk) { bb.vendorSpot = desk; lodged = true; }
+            }
+          }
+          if (isShop && !lodged) {
             // V2 — NO HOLLOW SHELLS: a real sales counter just inside the back
             // wall (buildings.js's mainland counter math, slid clear of the stair
             // core the shell reserved) + the full trade-specific interior dresser + dressed
@@ -1261,7 +1286,7 @@
                  store for every lot of the trade). A shell too small for the
                  room keeps the plain counter. */
               let roomPlan = null;
-              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              if (plannedTrade(sk, pick.name) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
               }
@@ -1307,9 +1332,10 @@
               bb.vendorSpot = { x: lt.cx + ccx + inx * 1.2, z: lt.cz + ccz + inz * 1.2, face: Math.atan2(lt.door.nx, lt.door.nz) };
               // some trades keep a real safe behind it (city/buildings.js)
               if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
-              // the jeweller's and the pawnbroker's safe: in the back room, in the
-              // corner away from its door, facing the room (the gun shop stands its own)
-              if (roomPlan && (sk === "jewelry" || sk === "pawn") && CBZ.cityStoreSafeSite && b.group) {
+              // the jeweller's, the pawnbroker's and the security firm's safe: in
+              // the back room, in the corner away from its door, facing the room
+              // (the gun shop stands its own)
+              if (roomPlan && (sk === "jewelry" || sk === "pawn" || sk === "security") && CBZ.cityStoreSafeSite && b.group) {
                 const sU = roomPlan.ua + 0.5, sV = roomPlan.SD + roomPlan.T + roomPlan.BD - 0.55;
                 const gy0 = (Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
                 try { CBZ.cityStoreSafeSite(lotRec, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: gy0 + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" }); } catch (e) {}
@@ -1343,7 +1369,7 @@
             // doors, and the "house" fit-out on every floor
             // (city/house_plan.js + city/fitout_house.js)
             try { HK.furnish(bb, lotRec); } catch (e) { if (window.console) console.warn("[town house]", e); }
-          } else if (V2 && CBZ.cityFurnishApartment) {
+          } else if (!isShop && V2 && CBZ.cityFurnishApartment) {
             // V2 — a LIVED-IN home: every storey dressed as a real flat, which
             // auto-registers sleepable beds/sittable seats (propRegisterBed/Seat
             // → the generic "Sleep til morning"/sit prompts). Minecraft-village
@@ -1362,8 +1388,14 @@
           if (isShop && pick.name && CBZ.cityShopFront && !pick.civic) CBZ.cityShopFront(b, sideArg, w, d, color, pick.name, sk);
           if (isShop && !pick.civic) shopCanopy(lt, w, d, sk);
           // a late parcel's canopy is merged with it (the town's merge ran long
-          // ago), and a late shop's shelves are planned now (city/storegoods.js)
-          if (late) { flushCanopies(); if (isShop && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec); }
+          // ago). A shop's shelves are planned when its shell stands
+          // (city/storegoods.js): a late one, and one that stood after the
+          // store pass at once, in a town made with the player already in it
+          // (a spawn, a fast travel). That one was never planned, and its
+          // trade's stock went over the counter: FEED & SEED, Brandt Crossing.
+          // (Before the pass has run for this city, the pass plans it.)
+          if (late) flushCanopies();
+          if (isShop && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec);
           // a casino shell that landed after the order-90 dress pass (a town
           // built when you came near it lands its shells after the pass too,
           // without being "late": city/casino.js tells which)

@@ -30,7 +30,8 @@
 
    THE DISTRICTS (the nine names, now nine places)
      Northpoint   the beachfront row: motel, gym, diner, the beach car park
-     Eastgate     the entertainment corner: casino, arena, speedway office
+     Eastgate     the entertainment corner: casino, arena, speedway office,
+                  and on Exchange Street the Velvet Club
      Midtown      the civic square (City Hall, courthouse, federal building,
                   post office, records) and across the avenue the bank and
                   the towers
@@ -149,6 +150,12 @@
     [5, 6, "hideout",    "S", IW],
     [6, 6, "hideout",    "S", DY],
     [7, 6, "chop",       "S", DY, { st: 1, drive: true }],
+    // THE VELVET CLUB (city/club.js), the city's one nightclub: on Exchange
+    // Street, the entertainment corner's side street, its rope and its line
+    // on the pavement. It stands on what was the front half of the public car
+    // park behind the Main Street shops. (Last in the list, so every parcel
+    // above it rolls what it always rolled.)
+    [6, 2, "bar",        "W", EG, { st: 2 }],
   ];
 
   /* THE GROUND BETWEEN THE PARCELS. [u0, u1, v0, v1, surface, role, options]
@@ -166,8 +173,9 @@
     [-28, -12, -111, -81, "lawn", "green", { name: "City Hall garden", trees: true }],
     // behind the federal building and the courthouse: their car park, off Court Street
     [-152, -90, -80, -41, "asphalt", "carpark", { name: "Court Street car park", gate: [-88, -60.5, "x+"], rows: "x", cars: 9 }],
-    // behind the Main Street shops: the public car park, off Exchange Street
-    [90, 152, -80, -41, "asphalt", "carpark", { name: "Exchange Street car park", gate: [88, -60.5, "x-"], rows: "x", cars: 11 }],
+    // behind the Main Street shops: the public car park, off the East Quay
+    // (the Velvet Club stands on its Exchange Street half)
+    [122, 152, -80, -41, "asphalt", "carpark", { name: "East Quay car park", gate: [154, -60.5, "x+"], rows: "x", cars: 6 }],
     // the beach car park, at the end of the avenue, off the Back Lane
     [-42, -12, -152, -122, "asphalt", "carpark", { name: "Beach car park", gate: [-27, -120, "z+"], rows: "x", cars: 6 }],
     // between the casino and the arena, off the Back Lane

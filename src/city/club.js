@@ -500,6 +500,11 @@
 
   // the door's live bouncer (for other files that want him to speak)
   CBZ.cityClubBouncer = function () { return (S.bouncer && !S.bouncer.dead) ? S.bouncer : null; };
+  // EXPORT ONLY (probes): where the rope stands with you
+  CBZ.cityClubState = function () {
+    return { lot: !!S.lot, admitted: !!S.admitted, vip: !!S.admitted_vip, everIn: !!S.everIn, line: S.line.length,
+      bouncer: !!(S.bouncer && !S.bouncer.dead), turnedAway: !!(S.bouncer && S.bouncer._ladder) };
+  };
   CBZ.cityClubReset = function () {
     softReset();
     S.lot = null; S.club = null;

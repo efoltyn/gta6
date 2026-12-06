@@ -3613,7 +3613,8 @@
       const b = lot && lot.building; if (!b || !b.vendorSpot || lot.demolished) continue;
       const vs = b.vendorSpot;
       const dx = vs.x - P.pos.x, dz = vs.z - P.pos.z, d2 = dx * dx + dz * dz;
-      const want = (open || lot.kind === "gas") && d2 <= VEND_IN2;
+      // (the pumps and a boarding house's front desk never shut)
+      const want = (open || lot.kind === "gas" || lot.kind === "lodging") && d2 <= VEND_IN2;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
