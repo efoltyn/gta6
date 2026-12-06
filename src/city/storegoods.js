@@ -1277,10 +1277,11 @@
   /* ============================================================
      4. THE VERBS — one zone, every store in the city
      ============================================================ */
-  /* WHAT YOUR HAND REACHES. The nearest column, and (a shelf bay is a
-     stack of boards: a product over or under another's columns is never the
-     nearest) the nearest column of up to three OTHER products in reach, each
-     a row of its own: stood at a bay you can take any of what is on it. */
+  /* WHAT YOUR HAND REACHES. The nearest column is the card's [E]; and (a
+     shelf bay is a stack of boards: a product over or under another's
+     columns is never the nearest) the nearest column of every OTHER product
+     in reach (up to seven) is on the wheel (Q, or a tap on a phone): stood
+     at a bay you can take anything on it. */
   const _altBy = new Map();
   function nearestSlot(px, pz) {
     let best = null, bd = REACH;
@@ -1309,7 +1310,7 @@
       const alts = [];
       _altBy.forEach(function (q, name) { if (name !== best.name) alts.push(q); });
       alts.sort(function (a, c) { return a.d - c.d; });
-      best._alts = alts.slice(0, 3).map(function (q) { return q.sl; });
+      best._alts = alts.slice(0, 7).map(function (q) { return q.sl; });
     }
     return best;
   }
@@ -1471,10 +1472,11 @@
           canShow: function (t) { return !!(t && !t.pay && t.held > 0 && onShelf(t) <= 0); },
           onSelect: function (t) { putBack(t); },
         },
-      ].concat(["j", "k", "l"].map(function (key, i) {
-        // the other products in reach on the same bay (nearestSlot's _alts)
+      ].concat([0, 1, 2, 3, 4, 5, 6].map(function (i) {
+        // the other products in reach on the same bay (nearestSlot's _alts):
+        // wheel rows, never keys
         return {
-          id: "storegoods-take-" + key, slot: key,
+          id: "storegoods-take-alt" + i, wheel: true,
           label: function (t) { const a = altOf(t, i); return a ? "Take " + a.name + " " + fmt$(priceOf(a.name)) : "Take"; },
           canShow: function (t) { return !!altOf(t, i); },
           onSelect: function (t) { const a = altOf(t, i); if (a) takeSlot(a); },
