@@ -5,17 +5,25 @@
    floors and motel room.
 
    Gang City pages first; the island pages after them (the mixed stage
-   leaves the city for The Isles once, at the first island page).
+   leaves the city for The Isles once, at the first island page, so this
+   preset boots on its own in a batch: layout3dMixedPreset isolateBatch).
 
-   THE PLAY CHECKS ride in the views, on the after side only, BEFORE the
-   view frames its camera (the stage moves the player and lifts his body
-   out of the shot after the view returns): the lots and the traffic, the
-   names Pinecrest's and Dry Gulch's homes took, a trailer's front door
-   kicked in and walked through, a camp shelter walked into and slept in,
-   the Dock Row Flats garage door forced, a metro house's door and rooms,
-   the hotel and motel rented, opened with the key, walked into and slept
-   in. Their results (window.__l3dChecks) ride along in the run's
-   metadata.json (the mixed stage attaches them to every page's result). */
+   THE PLAY CHECKS ride in their own pages' views, BEFORE the view frames
+   its camera (the stage moves the player and lifts his body out of the
+   shot after the view returns): the lots and the traffic and the names
+   Pinecrest's homes took (first page), a trailer's front door kicked in
+   and walked through, a camp shelter walked into and slept in, the Dock
+   Row Flats garage door forced, a metro house made real and its door and
+   rooms read, the hotel and motel rented, opened with the key, walked into
+   and slept in. All on the after side, but the garage door's, which runs
+   on both (the garage code is the same on both trees). What a check found
+   goes three ways, so whichever shared stage the merge keeps carries it
+   into the run's metadata.json: window.__l3dChecks (the mixed stage
+   attaches it to every page's result), window.__l3dData and view.data (the
+   page's own numbers) and view.note (a line the page prints). A check that
+   breaks the law (a door kicked in, a garage forced) clears the wanted
+   level after it, and one that sleeps puts the clock back to the stage's
+   noon, so the pages after it are shot in the same world. */
 import { layout3dMixedPreset } from "./lib/layout3d-mixed-stage.mjs";
 
 // ---- finding a town lot: go to the town so it streams in, then the lot -----
@@ -51,7 +59,13 @@ const GO = `
       all: c,
     };
   };
-  const after = side === "after";`;
+  const after = side === "after";
+  // what a play page found: its numbers (view.data, window.__l3dData) and a
+  // line it prints (view.note), on whichever stage the merge keeps
+  const say = (v, data, note) => { window.__l3dData = data || null; return Object.assign(v, data ? { data: data } : {}, note ? { note: note } : {}); };
+  // a check that broke the law leaves no police behind it for the next page
+  const lawful = () => { try { if (CBZ.cityWantedReset) CBZ.cityWantedReset(); } catch (e) {} };
+  const yes = (v) => v ? "yes" : "no";`;
 // a camera over the parcel (its lot line, the same on both builds), roof cut off at cut m
 const LOTTOP = `const F = H.frame(b), fy = F.floorY(0), pw = (l.parcel && l.parcel.w) || 20, pd = (l.parcel && l.parcel.d) || 20, h = Math.max(pw, pd) * 0.78 + 3;
   return { pos: [l.cx - F.nx * h * 0.12, fy + h, l.cz - F.nz * h * 0.12], look: [l.cx, fy, l.cz], up: [F.nx, 0, F.nz], fov: 50, clipY: fy + 2.3, stand: [b.ox, fy + 0.1, b.oz], steps: 90, settleMs: 700 };`;
@@ -112,14 +126,22 @@ const CHK_TRAILER = `if (after && !CK.trailer) { try { ${ROWS}
       const ix = dr.inx || 0, iz = dr.inz || 0, gy = (b.group && b.group.position ? b.group.position.y : 0) || 0;
       const seen = rowsHere(dr.wx - ix * 1.3, gy + 0.3, dr.wz - iz * 1.3);
       r.door = strip(seen);
-      const at = seen.find((s) => s.kind === "homedoor");
+      // (the card in front may be something else in reach: the locked door is
+      // still a candidate, found by its own target, realestate.js _lockTgt)
+      let at = seen.find((s) => s.kind === "homedoor") || null;
+      if (!at && dr._lockTgt && I.candidateFor) { const cd = I.candidateFor(dr._lockTgt); if (cd) at = { cand: cd }; }
       if (at) {
+        r.offered = I.wheelOf(at.cand).map((o) => String(o.label || (o.opt && o.opt.id) || ""));
         r.kicked = fire(at.cand, "home-door-kick"); step(30); r.doorOpen = !!dr.open;
+        lawful();
         PL.pos.set(dr.wx + ix * 1.6, gy + 0.3, dr.wz + iz * 1.6); if (PL.vy != null) PL.vy = 0; step(45);
         r.walkedIn = Math.abs(PL.pos.x - b.ox) < b.w / 2 && Math.abs(PL.pos.z - b.oz) < b.d / 2;
       }
     }
   } catch (e) { CK.trailer = Object.assign(CK.trailer || {}, { err: String(e && e.message || e) }); } }`;
+const NOTE_TRAILER = `(() => { const r = CK.trailer; if (!r) return null; if (r.err && !r.door) return "Check failed: " + r.err;
+    return "At its front door: " + (r.offered && r.offered.length ? r.offered.join(", ") : "nothing offered") + ". Kicked in: " + yes(r.kicked) + "; walked in: " + yes(r.walkedIn) + ".\\n"
+      + "Inside: " + (r.rooms ? r.rooms.join(" / ") : "no plan") + "; beds: " + (r.beds | 0) + "."; })()`;
 const CHK_SHELTER = `if (after && !CK.shelter) { try { ${ROWS}
     const sh = (CBZ.city.streetProps || []).find((p) => p.type === "shelter"); if (!sh) throw new Error("no shelter");
     PL.pos.set(sh.x, 2, sh.z); step(40); await wait(400);
@@ -142,32 +164,76 @@ const CHK_SHELTER = `if (after && !CK.shelter) { try { ${ROWS}
         if (lie) { I.fireOn(at.cand, lie.opt); step(60); await wait(300); r.used = lie.opt.id; r.inBed = !!PL._propBed; }
         if (PL._propBed && CBZ.seatExit) { try { CBZ.seatExit(); } catch (e) {} step(20); } }
     }
-  } catch (e) { CK.shelter = Object.assign(CK.shelter || {}, { err: String(e && e.message || e) }); } }`;
-const CHK_GARAGE = `if (after && !CK.garage) { try { ${ROWS}
-    const r = CK.garage = {};
-    PL.pos.set(490, 2, 3095); step(90); await wait(1500);
-    const lots = lotsOf().filter((l) => l && l.building && /Dock Row Flats/.test(String(l.building.name))).sort((a, b) => Math.hypot(a.cx - 490, a.cz - 3095) - Math.hypot(b.cx - 490, b.cz - 3095));
-    r.lots = lots.map((l) => [Math.round(l.cx), Math.round(l.cz), l.building.storeys]);
-    r.tried = [];
-    for (const l of lots) {
-      await built(l);
-      const n = l.building.door || { nx: 0, nz: 1 };
-      PL.pos.set(l.cx + n.nx * 9, 2, l.cz + n.nz * 9); step(60); await wait(600);
-      const recs = CBZ.houseLot && CBZ.houseLot.movers ? CBZ.houseLot.movers().filter((q) => q.lot === l) : [];
-      const rec = recs.find((q) => q.doors);
-      r.tried.push({ at: [Math.round(l.cx), Math.round(l.cz)], recs: recs.length, garage: !!rec });
-      if (!rec) continue;
-      const seen = rowsHere(rec.gx + n.nx * 1.8, (rec.y0 || 0.2) + 0.25, rec.gz + n.nz * 1.8);
-      r.seen = strip(seen);
-      const at = seen.find((s) => s.kind === "housegarage");
-      if (at) {
-        r.offered = I.wheelOf(at.cand).map((o) => o.opt && o.opt.id);
-        r.forced = fire(at.cand, "house-garage-force"); step(90);
-        r.after = { open: +(rec.open || 0).toFixed(2), forced: !!rec.forced };
-      }
-      break;
+  } catch (e) { CK.shelter = Object.assign(CK.shelter || {}, { err: String(e && e.message || e) }); }
+  // a night slept: the clock back to the stage's noon for the pages after
+  if (CBZ.dayPhase) CBZ.dayPhase(0.42); step(10); }`;
+const NOTE_SHELTER = `(() => { const r = CK.shelter; if (!r) return null; if (r.err && !r.sides) return "Check failed: " + r.err;
+    return "Walked at it from four sides: in through the door " + yes(r.walkedIn) + ", stopped by its walls on " + (r.blockedSides | 0) + " sides.\\n"
+      + "Its mattress offers: " + (r.bedOptions ? r.bedOptions.join(", ") : "nothing") + "; lay down in it: " + yes(r.inBed) + "."; })()`;
+/* THE DOCK ROW FLATS GARAGE DOOR, forced in play (its own page, BOTH sides:
+   the garage is city/house_yard.js's on both trees). The second wave's probe
+   never saw "Force" offered here; it sampled from inside the house. Here the
+   player stands on the drive in front of the door, the way you would walk up
+   to it: the garage is a moving part of the house's lot (CBZ.houseLot.movers:
+   rec.lot is the town lot, rec.gx/gz a point 0.6 m out from the door, rec.nx/nz
+   the lot's normal OUT toward the street, so the drive runs that way). The
+   door is read through the game's own rows, forced through its own row, the
+   sim stepped while it rolls up, and the camera stands on the drive. */
+const GARAGE = `${GO} return (async () => { ${ROWS}
+  const r = CK.garage = {};
+  PL.pos.set(490, 2, 3095); step(90); await wait(1500);
+  const lots = lotsOf().filter((l) => l && l.building && /Dock Row Flats/.test(String(l.building.name)))
+    .sort((a, b) => Math.hypot(a.cx - 490, a.cz - 3095) - Math.hypot(b.cx - 490, b.cz - 3095));
+  r.lots = lots.map((l) => [Math.round(l.cx), Math.round(l.cz), l.building.storeys]);
+  if (!lots.length) throw new Error("no Dock Row Flats near 490,3095");
+  let rec = null, lot = null;
+  r.tried = [];
+  for (const l of lots) {
+    await built(l);
+    for (let t = 0; t < 3 && !rec; t++) {
+      if (t) { PL.pos.set(l.cx, 2, l.cz); step(30); await wait(400); }
+      rec = (CBZ.houseLot && CBZ.houseLot.movers ? CBZ.houseLot.movers() : []).find((q) => q && q.lot === l && q.doors && q.doors.length && q.gx != null) || null;
     }
-  } catch (e) { CK.garage = Object.assign(CK.garage || {}, { err: String(e && e.message || e) }); } }`;
+    r.tried.push({ at: [Math.round(l.cx), Math.round(l.cz)], garage: !!rec });
+    if (rec) { lot = l; break; }
+  }
+  if (!rec) throw new Error("no garage on a Dock Row Flats lot (" + JSON.stringify(r.tried) + ")");
+  const nx = rec.nx, nz = rec.nz, tx = -nz, tz = nx, gy = rec.y0 || 0;
+  // the door's middle (a double garage hangs two doors)
+  let dx = 0, dz = 0; for (const d of rec.doors) { dx += d.x; dz += d.z; } dx /= rec.doors.length; dz /= rec.doors.length;
+  r.at = [Math.round(dx), Math.round(dz)]; r.doors = rec.doors.length; r.open0 = +(rec.open || 0).toFixed(2);
+  // on the drive, a stride out from the door, facing it
+  const seen = rowsHere(rec.gx + nx * 1.2, gy + 0.3, rec.gz + nz * 1.2);
+  r.seen = strip(seen);
+  let cand = (seen.find((s) => s.kind === "housegarage") || {}).cand || null;
+  // (the card may be showing the car on the drive or the gate: the door is
+  // still a candidate in reach, found by its own target)
+  if (!cand && rec._garTgt && I.candidateFor) { try { cand = I.candidateFor(rec._garTgt); } catch (e) { cand = null; } }
+  r.found = !!cand;
+  if (cand) {
+    const W = I.wheelOf(cand);
+    r.title = String(I.titleOf(cand) || "");
+    r.offered = W.map((o) => String(o.label || (o.opt && o.opt.id) || ""));
+    r.forceOffered = W.some((o) => o.opt && o.opt.id === "house-garage-force");
+    r.forced = fire(cand, "house-garage-force");
+    r.stars = CBZ.cityStars ? CBZ.cityStars() : null;
+    step(75);                                    // it rolls up in 1.6 s
+    r.open = +(rec.open || 0).toFixed(2); r.isForced = !!rec.forced;
+    lawful();
+  }
+  // the camera on the drive, a little off its middle, high enough to see the
+  // door over a car parked nose to it (the resident's: house_yard.js stand)
+  const off = ((rec.gx - rec.cx) * tx + (rec.gz - rec.cz) * tz) >= 0 ? 1 : -1;
+  const cx = dx + nx * 9 + tx * off * 1.6, cz = dz + nz * 9 + tz * off * 1.6;
+  const v = { pos: [cx, gy + 3.0, cz], look: [dx + nx * 0.2, gy + 1.1, dz + nz * 0.2], fov: 58,
+    stand: [dx + nx * 6.5 + tx * off * 1.6, gy + 0.3, dz + nz * 6.5 + tz * off * 1.6], steps: 30, settleMs: 500 };
+  // the check is the page: a door that was not offered or did not open
+  // fails it, with what was found (the numbers stay in the run either way)
+  window.__l3dData = r;
+  if (!cand) throw new Error("no garage door card in reach on its drive (seen: " + (r.seen.map((s) => s.kind).join(", ") || "nothing") + ")");
+  if (!r.forced || !(r.open > 0.9)) throw new Error("forcing the garage door did not open it (" + JSON.stringify({ offered: r.offered, forced: r.forced, open: r.open }) + ")");
+  return say(v, r, "At the garage door: " + r.offered.join(", ") + ". Forced: yes; the door rolled up (" + Math.round(r.open * 100) + "% open).");
+})();`;
 const CHK_METRO = `if (after && !CK.metro) { try { ${ROWS}
     const b = e.built, hp = b._house;
     const r = CK.metro = { name: pick.M.name, at: [Math.round(pick.b.x), Math.round(pick.b.z)], storeys: b.storeys, plan: hp ? hp.kind : null,
@@ -212,31 +278,65 @@ const CHK_ISLES = `if (side === "after" && !CK.isles) { const CKI = CK.isles = {
   } catch (e) { CKI.err = String(e && e.message || e); }
   if (CBZ.dayPhase) CBZ.dayPhase(0.42); for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); }`;
 
-// a metro suburb's house made real: the plan's houses that stand square, nearest
-// downtown first, the first one the suburb builds (the stream follows the
-// camera: it is moved there and the metro queue pumped)
+const NOTE_METRO = `(() => { const r = CK.metro; if (!r) return null; if (r.err && !r.rooms) return "Check failed: " + r.err;
+    return "Its front door: " + ((r.door || []).map((s) => s.title || s.kind).filter(Boolean).join(", ") || "no card") + ". Plan: " + (r.plan || "none") + " (" + (r.rooms ? r.rooms.join(" / ") : "") + "); beds: " + (r.beds | 0) + "."; })()`;
+
+/* A METRO SUBURB'S HOUSE MADE REAL (city/house_metro.js: the suburb builds
+   the house you walk up to; HM.buildNow is its own tools hook). The plan's
+   houses that stand square, nearest downtown first, the countryside's last.
+   The suburb turns many down for good (a front yard under 2.6 m, ground off
+   the pad, no lot to read): on the old tree's survey every house near
+   downtown was turned down and the view gave up, so a house is dropped the
+   moment its street is drawn and it is still not a house, and one whose lot
+   the suburb's ground has already refused is skipped without going there.
+   (lotLocal is asked only once that ground exists: before it, its answer
+   would be kept without the lawn test.) The stream follows the camera, so
+   the camera is moved there and the metro queue pumped. The first metro page
+   keeps its pick; the others find the same house again. */
 const METRO = (floor, street, check) => `${GO} return (async () => {
-  ${check === "garage" ? CHK_GARAGE : ""}
-  const HM = CBZ.metroHomes, MS = CBZ.metroStream, Ms = (CBZ.metroCities || []).filter((M) => M && M.plan && M.plan.bldgs);
-  const cands = [];
-  for (const M of Ms) M.plan.bldgs.forEach((b, i) => { if (!b || b.type !== "house") return; const r = +b.rot || 0; if (Math.abs(Math.sin(2 * r)) > 0.02) return; cands.push({ M, i, b, d: Math.hypot(b.x, b.z + 700) }); });
-  cands.sort((p, q) => p.d - q.d);
-  let e = null, pick = null;
-  for (const c of cands.slice(0, 10)) {
-    for (let t = 0; t < 14 && !(e && e.built); t++) {
-      CBZ.player.pos.set(c.b.x + 6, 1.5, c.b.z + 6);
-      if (CBZ.camera) CBZ.camera.position.set(c.b.x + 6, 4, c.b.z + 14);
-      step(8); await wait(260);
-      if (MS && MS.pump) { try { MS.pump(1500); } catch (err) {} }
-      step(8);
-      e = HM.of(c.b) || HM.buildNow(c.M, c.i);
+  const HM = CBZ.metroHomes, MS = CBZ.metroStream, MF = CBZ.metroFabric;
+  if (!HM || !HM.buildNow || !HM.of) throw new Error("this build has no metro houses to make real");
+  let pick = window.__l3dMetroPick || null, e = pick ? HM.of(pick.b) : null;
+  if (!(e && e.built)) {
+    const cands = [];
+    // (a house with an upstairs first: the third page is its upper floor)
+    const add = (M, k) => M.plan.bldgs.forEach((b, i) => { if (!b || b.type !== "house") return; const r = +b.rot || 0; if (Math.abs(Math.sin(2 * r)) > 0.02) return; cands.push({ M, i, b, d: Math.hypot(b.x, b.z + 700) + k + ((+b.st || 1) >= 2 ? 0 : 5000) }); });
+    for (const M of CBZ.metroCities || []) if (M && M.plan && M.plan.bldgs) add(M, 0);
+    const MC = CBZ.metroCountryside; if (MC && MC.plan && MC.plan.bldgs) add(MC, 1e6);
+    cands.sort((p, q) => p.d - q.d);
+    const D = CK.metroSearch = { houses: cands.length, tried: 0, turnedDown: 0, skipped: 0 };
+    const t0 = Date.now();
+    e = null; pick = null;
+    for (const c of cands) {
+      if (D.tried >= 40 || Date.now() - t0 > 150000) break;
+      const S = c.M.ground && c.M.ground.solve;
+      if (S && S.kindAt && HM.lotLocal && !HM.lotLocal(c.M, c.i)) { D.skipped++; continue; }
+      D.tried++;
+      let got = null;
+      for (let t = 0; t < 14 && !(got && got.built); t++) {
+        CBZ.player.pos.set(c.b.x + 6, 1.5, c.b.z + 6);
+        if (CBZ.camera) CBZ.camera.position.set(c.b.x + 6, 4, c.b.z + 14);
+        step(8); await wait(260);
+        if (MS && MS.pump) { try { MS.pump(1500); } catch (err) {} }
+        step(8);
+        got = HM.of(c.b) || HM.buildNow(c.M, c.i);
+        const tile = MF && MF.tileOfBuilding ? MF.tileOfBuilding(c.M.plan, c.i) : null;
+        if (!(got && got.built) && tile && tile.built) { D.turnedDown++; break; }
+      }
+      if (got && got.built) { e = got; pick = c; break; }
     }
-    if (e && e.built) { pick = c; break; }
+    D.secs = Math.round((Date.now() - t0) / 1000);
+    if (!(e && e.built)) throw new Error("no metro house was made real: " + JSON.stringify(D));
+    window.__l3dMetroPick = pick;
+    D.picked = { city: pick.M.name, at: [Math.round(pick.b.x), Math.round(pick.b.z)] };
   }
-  if (!e || !e.built) throw new Error("no metro house was built near downtown");
   step(60);
   ${check === "metro" ? CHK_METRO : ""}
-  ${street ? "return Object.assign(H.street(e.built, 14, 0), { steps: 60, settleMs: 900 });" : "return Object.assign(H.plan(e.built, " + floor + ", { tilt: 0.12 }), { steps: 60, settleMs: 900 });"}
+  if (${floor | 0} >= (e.built.storeys | 0)) throw new Error("the house made real has no floor ${floor | 0} (" + e.built.storeys + " storeys)");
+  const v = ${street ? "Object.assign(H.street(e.built, 14, 0), { steps: 60, settleMs: 900 })" : "Object.assign(H.plan(e.built, " + floor + ", { tilt: 0.12 }), { steps: 60, settleMs: 900 })"};
+  const where = "A house in " + pick.M.name + " at " + Math.round(pick.b.x) + ", " + Math.round(pick.b.z) + ", made real by the suburb (" + e.built.storeys + " storeys).";
+  const extra = ${check === "metro" ? NOTE_METRO : "null"};
+  return say(v, { metro: CK.metro || null, search: CK.metroSearch || null }, where + (extra ? "\\n" + extra : ""));
 })();`;
 
 // ---- The Isles' hotel and motel (the islands' stage H) ----------------------
@@ -261,7 +361,9 @@ export default layout3dMixedPreset({
         const l = await AT(705, -3589); for (const a of [[687, -3589], [723, -3589]]) { try { await AT(a[0], a[1]); } catch (e) {} }
         ${CHK_PINECREST}
         const b = l.building, cy = H.frame(b).floorY(1) + 2.3;
-        return { pos: [705, cy + 35, -3589 + 0.5], look: [705, cy, -3589], up: [0, 0, -1], fov: 55, clipY: cy, stand: [705, 1, -3589], steps: 60, settleMs: 1200 }; })();` },
+        const v = { pos: [705, cy + 35, -3589 + 0.5], look: [705, cy, -3589], up: [0, 0, -1], fov: 55, clipY: cy, stand: [705, 1, -3589], steps: 60, settleMs: 1200 };
+        const pc = Array.isArray(CK.pinecrest) ? CK.pinecrest : null;
+        return pc ? say(v, { pinecrest: pc, world: CK.world || null }, "Pinecrest's four sure homes: " + pc.map((q) => (q.name || "?") + (q.plan ? " (" + q.plan + ")" : "")).join(", ") + ".") : v; })();` },
     { id: "desert-front", kind: "fake3d",
       label: "Dry Gulch: a homestead from the street",
       focus: "BEFORE: every home in the desert town was built as a shop: plate-glass shop windows and a glass shop door under a brown fascia. AFTER: a house front, with windows and a front door.",
@@ -276,29 +378,37 @@ export default layout3dMixedPreset({
       view: DGV("trailer", LOTFRONT(5)) },
     { id: "trailer-inside", kind: "play",
       label: "The same trailer, from above with its roof off",
-      focus: "CHECKED IN PLAY: its front door is locked like any house's (try it, kick it in, or use its key), and inside it is a home: a hall from the door, the living room and the kitchen, two bedrooms and the bathroom, beds you sleep in.",
-      view: DGV("trailer", LOTTOP) },
+      focus: "CHECKED IN PLAY (after side): its front door is locked like any house's (try it, kick it in, or use its key), and inside it is a home: a hall from the door, the living room and the kitchen, two bedrooms and the bathroom, beds you sleep in. BEFORE: this lot held a house with a shop window.",
+      view: `${GO} return (async () => { ${CHK_TRAILER}
+        const P = await DG(); const l = P.trailer; if (!l) throw new Error("no trailer parcel in Dry Gulch"); await built(l); const b = l.building;
+        const v = (() => { ${LOTTOP} })();
+        return CK.trailer ? say(v, CK.trailer, ${NOTE_TRAILER}) : v; })();` },
     { id: "camp", kind: "fake3d",
       label: "A street camp in the projects",
       focus: "BEFORE: the camp's homes were ridge tents a metre high, each a solid block: nobody could get into one. AFTER: its home is a cabin tent a man stands up in, on a steel frame, its door open to the street.",
-      view: `${GO} ${CAMPF} return (async () => { ${CHK_TRAILER}
-        const C = await CAMPF(), c = C.c;
+      view: `${GO} ${CAMPF} return (async () => { const C = await CAMPF(), c = C.c;
         return { pos: [c.x + C.nx * 7.5 - C.tx * 1.2, 1.7, c.z + C.nz * 7.5 - C.tz * 1.2], look: [c.x - C.tx * 1.2, 0.95, c.z - C.tz * 1.2], fov: 62, stand: [c.x + C.nx * 7, 0.3, c.z + C.nz * 7], steps: 30, settleMs: 500 }; })();` },
     { id: "camp-inside", kind: "play",
       label: "Inside the camp's shelter, from its door",
-      focus: "CHECKED IN PLAY: you walk in through the door (its walls stop you everywhere else) and lie down on the mattress to sleep; a crate for a table with a lantern on it, a chair, a holdall, water.",
-      view: `${GO} ${CAMPF} return (async () => { const C = await CAMPF(), c = C.c;
-        return { pos: [c.x - C.tx * 2.5 + C.nx * 1.75, 1.5, c.z - C.tz * 2.5 + C.nz * 1.75], look: [c.x - C.tx * 2.5 - C.nx * 1.2, 0.45, c.z - C.tz * 2.5 - C.nz * 1.2], fov: 80, stand: [c.x + C.nx * 4, 0.3, c.z + C.nz * 4], steps: 30, settleMs: 500 }; })();` },
+      focus: "CHECKED IN PLAY (after side): you walk in through the door (its walls stop you everywhere else) and lie down on the mattress to sleep; a crate for a table with a lantern on it, a chair, a holdall, water. BEFORE: a ridge tent stood here, a solid block.",
+      view: `${GO} ${CAMPF} return (async () => { ${CHK_SHELTER}
+        const C = await CAMPF(), c = C.c;
+        const v = { pos: [c.x - C.tx * 2.5 + C.nx * 1.75, 1.5, c.z - C.tz * 2.5 + C.nz * 1.75], look: [c.x - C.tx * 2.5 - C.nx * 1.2, 0.45, c.z - C.tz * 2.5 - C.nz * 1.2], fov: 80, stand: [c.x + C.nx * 4, 0.3, c.z + C.nz * 4], steps: 30, settleMs: 500 };
+        return CK.shelter ? say(v, CK.shelter, ${NOTE_SHELTER}) : v; })();` },
     { id: "coats", kind: "fake3d",
       label: "The hall of a one-storey house, by the front door",
       focus: "BEFORE: the coats on the hook rail were two blocks of colour against the wall, and the shoes two bricks each. AFTER: coats hung by their loops from pegs (shoulders, sleeves, a collar, buttons, pockets) and real pairs of shoes and boots.",
-      view: `${GO} return (async () => { ${CHK_SHELTER}
+      view: `${GO} return (async () => {
         const P = await DG(); const l = P.homestead; if (!l) throw new Error("no homestead parcel"); await built(l); const b = l.building;
         for (let i = 0; i < 90; i++) CBZ.stepSim(1 / 30); ${COATCAM} })();` },
+    { id: "dockrow-garage", kind: "play",
+      label: "Dock Row Flats: the garage door, forced from the drive",
+      focus: "CHECKED IN PLAY, on both sides: the second wave's check never saw the garage door offered here. Standing on the drive at the door, the game offers \"Force the garage door\"; forcing it rolls the door up and opens the garage. (The garage is the same code on both trees: this page is the check, not a change.)",
+      view: GARAGE },
     { id: "metro-house", kind: "play",
       label: "A metro suburb's house, from its street",
       focus: "CHECKED IN PLAY (it had never been photographed): the suburb's house is made real as you walk up its street: its own front, the garage wing, the yard and the drive.",
-      view: METRO(0, true, "garage") },
+      view: METRO(0, true) },
     { id: "metro-ground", kind: "play",
       label: "The same suburb house, downstairs, roof off",
       focus: "CHECKED IN PLAY: inside it is the town house plan: a hall from the front door with the stair, the living room and the kitchen, the rooms at the back.",
@@ -326,6 +436,11 @@ export default layout3dMixedPreset({
     { id: "motel-room", mode: "archipelago", kind: "play",
       label: "The Isles: the motel room you rent",
       focus: "CHECKED IN PLAY: every island's motel is the motel built as one (rooms off a gallery): you rent at the office, the key opens your room's door, and you sleep in its bed.",
-      view: `const CK = window.__l3dChecks = window.__l3dChecks || {}; return (async () => { ${CHK_ISLES} ${ROOMV("motel")} })();` },
+      view: `const CK = window.__l3dChecks = window.__l3dChecks || {}; return (async () => { ${CHK_ISLES}
+        const v = (() => { ${ROOMV("motel")} })();
+        const I = CK.isles || {}, yes = (q) => q ? "yes" : "no";
+        const line = (k, r) => !r ? "" : r.err ? k + ": failed (" + r.err + ")" : k + " room " + r.number + ": rented " + yes(r.rented) + "; its door opens without the key " + yes(r.noKeyOpens) + ", with it " + yes(r.keyOpens) + "; walked in " + yes(r.standsInside) + "; in bed " + yes(r.inBed) + "; slept " + yes(r.sleep) + ".";
+        if (side === "after") { window.__l3dData = I; v.data = I; v.note = [line("Hotel", I.hotel), line("Motel", I.motel)].filter(Boolean).join("\\n") || null; }
+        return v; })();` },
   ],
 });

@@ -51,6 +51,11 @@ export function layout3dMixedPreset(o) {
     readyExpression: "window.THREE && window.CBZ && CBZ.CONFIG",
     urlParams: Object.assign({ seed: 90210 }, o.urlParams || {}),
     stageTimeoutMs: 900000,
+    // its own boot in a batched capture: ba --batch shares one booted page
+    // among presets of the same config (visual-compare.mjs webBootKey), and
+    // this stage leaves the city for The Isles for good, which would break
+    // every preset shot after it on that page
+    isolateBatch: true,
     subjects: o.subjects,
     stage,
   };
