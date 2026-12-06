@@ -1202,6 +1202,32 @@
       }
       return true;
     };
+    /* THE SAME, ON A WALL: paint that is on a wall and not a thing (a sprayed
+       tag, a stencil). Centre (x, y, z) building-local ON the wall's face, w
+       along the wall, h up it, (nx, nz) the way the wall faces (axis-aligned);
+       it stands 4 mm off the face. UV 0..1 over it. */
+    B.decalWall = function (id, x, y, z, w, h, nx, nz, cell) {
+      if (!DECALS[id]) return false;
+      const bk = bucket("decal:" + id);
+      const c = hexRGB(0xffffff);
+      nx = Math.round(nx); nz = Math.round(nz);
+      const tx = -nz, tz = nx;                          // along the wall, so the picture reads left to right from the room
+      cell = cell || 0.6;
+      const nu = Math.max(1, Math.ceil(w / cell)), nv = Math.max(1, Math.ceil(h / cell));
+      const base = bk.pos.length / 3;
+      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+        const lu = (i / nu - 0.5) * w, lv = (j / nv - 0.5) * h;
+        bk.pos.push(x + nx * 0.004 - tx * lu, y + lv, z + nz * 0.004 - tz * lu);
+        bk.nor.push(nx, 0, nz);
+        bk.col.push(c[0], c[1], c[2]);
+        bk.uv.push(i / nu, j / nv);
+      }
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+        const a = base + j * (nu + 1) + i, b2 = a + 1, c2 = a + nu + 1, d2 = c2 + 1;
+        bk.idx.push(a, b2, c2, b2, d2, c2);
+      }
+      return true;
+    };
 
     /* THE TELEVISION — the game's one set (city/newsroom.js tvParts) drawn
        into this floor's buckets, with the shared NEWS ONE screen on its face.

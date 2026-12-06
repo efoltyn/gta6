@@ -10,31 +10,37 @@
    every floor is declared prog "hideout". This file is that planner, and the
    crew that works in it.
 
-   ONE PLAN, TWO READERS. planGround / planKitchen / planCrash / planBoss are
-   PURE functions of the building record (its size, door, clearFloorPoint and
-   position hash). The lazy fit-out planner calls them to DRAW the floor when
-   you walk up; the crew declaration calls the very same functions at world
-   build to know where the lookout's chair and the count table ARE, so a body
-   is seated in a chair that will be drawn exactly there, and the gang's stash
-   point (lot.building.stash.x/z) is the count table the fit-out will stand.
+   ONE PLAN, THREE READERS. planFloor (section 1) is a PURE function of the
+   building record (its size, its door, the stair core the shell reserved at
+   its birth, a position hash). The lazy fit-out calls it to DRAW the storey
+   when you walk up; the crew declaration (section 5) and city/occupy.js
+   (CBZ.fitoutOwnAnchors) call the very same plan at world build to know where
+   the lookout's chair, the count table, the cook's burners, the guards' and
+   the boss's posts ARE, so a body is seated in a chair that will be drawn
+   exactly there, and the gang's stash point (lot.building.stash.x/z) is the
+   count table the fit-out will stand.
 
-   THE GROUND FLOOR is two rooms:
-     the LOUNGE by the door (a beat-up sofa facing a TV on a crate, a stained
-     rug, a milk-crate table of cans and pizza boxes, a lookout on a folding
-     chair beside the entrance, a tipped-over table and stacked crates to
-     fight from), and
-     the COUNT ROOM at the back, behind a real solid partition whose doorway is
-     pushed to the far end so the street door cannot see the table: you have
-     to walk the length of the lounge and commit to go in. A folding table
-     under a bare bulb, a counting machine, banded stacks, a scale, a pistol,
-     the gang's duffel on the floor beside it and a steel shelf with the
-     lockbox. The table IS the stash (interior_programs.js "countroom").
-   UPPER FLOORS alternate a DRUG KITCHEN (steel table, burners, glassware,
-   jugs, gas bottle, a box fan in the window, respirators on a hook, plastic
-   sheeting, product bagged on a second table) and a CRASH FLOOR (mattresses
-   on the floor, a clothes rail, a TV, a weapons crate, a footlocker). The top
-   floor of a 3-4 storey hideout is the shot-caller's room: his desk, his
-   chair, his floor safe.
+   EVERY STOREY IS ROOMS round one skeleton (the walls of a real building
+   stack): a spine hall from the street door, a cross hall in front of the
+   stair core, two rooms either side of the spine, a back band of rooms.
+     GROUND   the street door opens on a lobby where the lookout sits, a steel
+              mesh gate, the hall; a front room, a store with the generator,
+              the kitchen where product is cut, a room of floor mattresses;
+              across the back the armoury, the stash (concrete walls, a vault
+              door, no way in but through the count room) and the COUNT ROOM
+              beside the stairs behind a plated door. The count table IS the
+              stash (interior_programs.js "countroom").
+     LAB      the cook room (steel bench, burners, glassware, poly sheeting,
+              a box fan in the window), packing, the chemical store, a stock
+              room, a rest room, one room left as the last tenant left it.
+     CRASH    bunk rooms off the corridor, a day room, lockers and WCs.
+     TOP      the shot-caller's floor: a man on the stair door, his men's
+              room, his family's rooms and kitchen, and his own office at the
+              far end of the corridor behind a steel door: desk, safe, sofa.
+   A plate too small for the halls is two rooms (planSmall).
+   THE TRAP HOUSE (section 6) is the same skeleton with a front room, a
+   barred hatch, the dealer's room and a stash. THE STREET FACE (section 7):
+   the ground-floor glass boarded over.
 
    THE CREW. While a gang holds the lot (lot.building.stash.gang), 2-4 of its
    own members are DECLARED through citystaff.js (bodies minted only when you
@@ -77,14 +83,6 @@
   }
   function wtOf(b) { return b.wt != null ? b.wt : 0.4; }
 
-  // what each storey of an n-storey hideout is
-  function floorKind(b, k, n) {
-    if (k <= 0) return "ground";
-    if (n >= 3 && k === n - 1) return "boss";
-    const ph = hsh(b, 0, 0.5, 0.5, 0x61) < 0.5 ? 0 : 1;
-    return ((k + ph) & 1) ? "kitchen" : "crash";
-  }
-
   // THE STAIR CORE (elevators.js CBZ.cityStairCore): stamped on the building
   // record AND its group, because the lot carries a shallow copy of the record
   // buildings.js made and the fit-out planner is handed the original. Both
@@ -94,387 +92,851 @@
     return b._stairCore || (b.group && b.group.userData && b.group.userData.stairCore) || null;
   }
 
-  // ---- the placement ledger: a floor's free space, door lane and taken rects
-  function ctx(b, r, k) {
-    const C = { b: b, r: r, k: k, X0: r.x0 - 0.4, X1: r.x1 + 0.4, Z0: r.z0 - 0.4, Z1: r.z1 + 0.4,
-                door: doorOf(b), taken: [] };
-    // the stairwell and the walk out of its door stay empty on every floor:
-    // the shaft itself is already off limits through clearFloorPoint (the
-    // carve reserves it), this keeps a sofa from being parked across the
-    // landing you step out onto.
-    const core = coreOf(b);
-    if (core && core.rect && core.head) {
-      const R = core.rect, h = core.head;
-      take(C, R.x0 - 0.12, R.z0 - 0.12, R.x1 + 0.12, R.z1 + 0.12);
-      const ax = h.x + h.nx * 2.4, az = h.z + h.nz * 2.4, lx = Math.abs(h.nz) * 1.1, lz = Math.abs(h.nx) * 1.1;
-      take(C, Math.min(h.x, ax) - lx, Math.min(h.z, az) - lz, Math.max(h.x, ax) + lx, Math.max(h.z, az) + lz);
+  /* ========================================================================
+     1. THE PLAN (pure).
+
+     A storey is planned in the building's DOOR FRAME:
+       u = metres in from the street wall's inside face,
+       v = metres across, 0 on the street door's axis, turned so the stair
+           core (a back corner, its door facing the street) is on the +v side.
+     The same skeleton stands on every storey, because the walls of a real
+     building stack:
+
+         u = U  +--------+--------+----------+--------+
+                |   E    |   G    |    H     | STAIR  |    the back band
+         cu0    +--[]----+--------+---[]-----+--mouth-+
+                |            cross hall                |
+         xh0    +-----------+      +------------------+
+                |     C     | hall |        D         |    the middle band
+         uf     +-----------+      +------------------+
+                |     A     |      |        B         |    the street band
+         u = 0  +-----------+-door-+------------------+
+                VL        -HW      HW                VR
+
+     What each room IS depends on the storey (see the four programs below).
+     A plan is rooms (with a ledger of what stands where), partitions with
+     their doors, a display list of pieces, the light fittings, and the POSTS:
+     where the lookout sits, where the count is, where the cook stands, where
+     a guard belongs, where the boss sits. Nothing here touches the scene.
+     ======================================================================== */
+  const HW = 1.5;          // half the spine hall's width
+  const XH = 2.2;          // depth of the cross hall in front of the stair door
+  const PT = 0.1;          // a partition's half thickness plus a finger
+  const LG = 3.8;          // the lobby gate's depth in from the street wall
+
+  function frameOf(b, r) {
+    const X0 = r.x0 - 0.4, X1 = r.x1 + 0.4, Z0 = r.z0 - 0.4, Z1 = r.z1 + 0.4;    // the walls' inside faces
+    const d = doorOf(b), onZ = Math.abs(d.nz) > 0.5;
+    const nx = onZ ? 0 : (d.nx > 0 ? 1 : -1), nz = onZ ? (d.nz > 0 ? 1 : -1) : 0;
+    const ox = onZ ? clamp(d.x, X0, X1) : (nx > 0 ? X0 : X1), oz = onZ ? (nz > 0 ? Z0 : Z1) : clamp(d.z, Z0, Z1);
+    let tx = -nz, tz = nx;
+    // the stair core: the plan the shell reserved at its birth (the stair
+    // itself may not be built yet), else the built one
+    const sp = b.stairPlan || null, core = coreOf(b), cr = (sp && sp.hole) || (core && core.rect) || null;
+    let s;
+    if (cr) s = (((cr.x0 + cr.x1) / 2 - ox) * tx + ((cr.z0 + cr.z1) / 2 - oz) * tz) >= 0 ? 1 : -1;
+    else s = hsh(b, 0, 4, 9, 0x5c) < 0.5 ? -1 : 1;
+    tx *= s; tz *= s;
+    const F = { X0: X0, X1: X1, Z0: Z0, Z1: Z1, onZ: onZ, nx: nx, nz: nz, tx: tx, tz: tz, ox: ox, oz: oz };
+    F.U = onZ ? Z1 - Z0 : X1 - X0;
+    const a = (X0 - ox) * tx + (Z0 - oz) * tz, c = (X1 - ox) * tx + (Z1 - oz) * tz;
+    F.VL = Math.min(a, c); F.VR = Math.max(a, c);
+    F.pt = function (u, v) { return { x: ox + nx * u + tx * v, z: oz + nz * u + tz * v }; };
+    F.uv = function (x, z) { return { u: (x - ox) * nx + (z - oz) * nz, v: (x - ox) * tx + (z - oz) * tz }; };
+    F.rect = function (u0, u1, v0, v1) {
+      const p = F.pt(u0, v0), q = F.pt(u1, v1);
+      return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) };
+    };
+    // the yaw of a thing that faces (du, dv)
+    F.yaw = function (du, dv) { return Math.atan2(nx * du + tx * dv, nz * du + tz * dv); };
+    F.core = null;
+    if (cr) {
+      const p = F.uv(cr.x0, cr.z0), q = F.uv(cr.x1, cr.z1);
+      F.core = { u0: Math.min(p.u, q.u), u1: Math.max(p.u, q.u), v0: Math.min(p.v, q.v), v1: Math.max(p.v, q.v) };
+      const h = (sp && sp.pt && sp.D0 != null) ? sp.pt(sp.D0, sp.latMid) : (core && core.head);
+      F.mouth = h ? F.uv(h.x, h.z) : { u: F.core.u0, v: (F.core.v0 + F.core.v1) / 2 };
     }
-    return C;
+    return F;
   }
-  // the street door's walk-in lane (wider than buildings.js's, which only
-  // keeps furniture out of the doorway itself: nobody parks a sofa 3 m in)
-  function laneHit(C, x, z, m) {
-    const d = C.door, dx = x - d.x, dz = z - d.z;
-    const inw = dx * d.nx + dz * d.nz, cr = Math.abs(dx * d.nz - dz * d.nx);
-    return inw > -0.8 && inw < 5.3 && cr < DOORW / 2 + m;
+
+  function newPlan(b, r, k, n, kind) {
+    return { b: b, k: k, n: n, kind: kind, F: frameOf(b, r), rooms: [], room: Object.create(null), walls: [],
+             items: [], lights: [], post: Object.create(null), guards: [], family: [],
+             res: (b.shaftRects || []).concat(b.keepRects || []), cuts: { u: [], v: [] } };
   }
-  function spotOK(C, x, z) {
-    if (laneHit(C, x, z, 0.3)) return false;
-    return !C.b.clearFloorPoint || C.b.clearFloorPoint(x, z, 0.02);
+  // a room between four lines (partition centre lines or the shell's inside
+  // faces); its usable inside stops a partition's half thickness short
+  function addRoom(P, id, use, u0, u1, v0, v1, fin) {
+    const F = P.F, e = 0.011;
+    const R = { id: id, use: use, cu0: u0, cu1: u1, cv0: v0, cv1: v1,
+      u0: u0 < e ? u0 : u0 + PT, u1: u1 > F.U - e ? u1 : u1 - PT,
+      v0: v0 < F.VL + e ? v0 : v0 + PT, v1: v1 > F.VR - e ? v1 : v1 - PT,
+      taken: [], fin: fin || null };
+    const q = F.rect(u0, u1, v0, v1);
+    R.x0 = q.x0; R.x1 = q.x1; R.z0 = q.z0; R.z1 = q.z1;
+    R.rect = { x0: q.x0, x1: q.x1, z0: q.z0, z1: q.z1 };
+    P.rooms.push(R); P.room[id] = R;
+    return R;
   }
-  function freeRect(C, x0, z0, x1, z1) {
-    if (x0 < C.X0 + 0.01 || x1 > C.X1 - 0.01 || z0 < C.Z0 + 0.01 || z1 > C.Z1 - 0.01) return false;
-    const ix0 = x0 + 0.05, ix1 = x1 - 0.05, iz0 = z0 + 0.05, iz1 = z1 - 0.05;
-    const nx = Math.max(2, Math.ceil((ix1 - ix0) / 0.9) + 1), nz = Math.max(2, Math.ceil((iz1 - iz0) / 0.9) + 1);
-    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++)
-      if (!spotOK(C, ix0 + (ix1 - ix0) * i / (nx - 1), iz0 + (iz1 - iz0) * j / (nz - 1))) return false;
-    for (let i = 0; i < C.taken.length; i++) {
-      const t = C.taken[i];
-      if (x1 > t[0] + 0.02 && x0 < t[2] - 0.02 && z1 > t[1] + 0.02 && z0 < t[3] - 0.02) return false;
+  // a partition: along "u" it runs in from the street at a fixed v, along "v"
+  // it runs across at a fixed u
+  function addWall(P, along, at, from, to, o) {
+    const w = { along: along, at: at, from: Math.min(from, to), to: Math.max(from, to), gaps: [], o: o || {} };
+    P.walls.push(w);
+    (along === "u" ? P.cuts.v : P.cuts.u).push(w);
+    return w;
+  }
+  // a doorway in wall w at running coordinate c. The floor each side of it
+  // stays clear in every room it opens into.
+  function addDoor(P, w, c, wd, type, o) {
+    const g = Object.assign({ c: c, w: wd || 1.0, type: type || "open" }, o || {});
+    w.gaps.push(g);
+    const half = g.w / 2 + 0.25, reach = 1.35;
+    for (let i = 0; i < P.rooms.length; i++) {
+      const R = P.rooms[i];
+      if (w.along === "u") {
+        if (c < R.cu0 - 0.01 || c > R.cu1 + 0.01) continue;
+        if (Math.abs(R.cv0 - w.at) < 0.02) R.taken.push([c - half, c + half, w.at, w.at + reach]);
+        if (Math.abs(R.cv1 - w.at) < 0.02) R.taken.push([c - half, c + half, w.at - reach, w.at]);
+      } else {
+        if (c < R.cv0 - 0.01 || c > R.cv1 + 0.01) continue;
+        if (Math.abs(R.cu0 - w.at) < 0.02) R.taken.push([w.at, w.at + reach, c - half, c + half]);
+        if (Math.abs(R.cu1 - w.at) < 0.02) R.taken.push([w.at - reach, w.at, c - half, c + half]);
+      }
+    }
+    return g;
+  }
+  function rTake(R, u0, u1, v0, v1) { R.taken.push([Math.min(u0, u1), Math.max(u0, u1), Math.min(v0, v1), Math.max(v0, v1)]); }
+  function rFree(P, R, u0, u1, v0, v1) {
+    if (u0 < R.u0 - 0.001 || u1 > R.u1 + 0.001 || v0 < R.v0 - 0.001 || v1 > R.v1 + 0.001) return false;
+    for (let i = 0; i < R.taken.length; i++) {
+      const t = R.taken[i];
+      if (u1 > t[0] + 0.02 && u0 < t[1] - 0.02 && v1 > t[2] + 0.02 && v0 < t[3] - 0.02) return false;
+    }
+    // the street door's walk-in lane (nobody parks a sofa 3 m in from the door)
+    if (P.k === 0 && u0 < 5.3 && v1 > -(DOORW / 2 + 0.25) && v0 < DOORW / 2 + 0.25) return false;
+    // the stair core, its landing, a lift chase
+    const q = P.F.rect(u0, u1, v0, v1);
+    for (let i = 0; i < P.res.length; i++) {
+      const s = P.res[i];
+      if (q.x1 > s.x0 - 0.12 && q.x0 < s.x1 + 0.12 && q.z1 > s.z0 - 0.12 && q.z0 < s.z1 + 0.12) return false;
     }
     return true;
   }
-  function take(C, x0, z0, x1, z1) { C.taken.push([Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1)]); }
-  // first candidate whose rect {x0,z0,x1,z1} is free; it is taken and returned
-  function first(C, cands) {
-    for (let i = 0; i < cands.length; i++) {
-      const c = cands[i];
-      if (freeRect(C, c.x0, c.z0, c.x1, c.z1)) { take(C, c.x0, c.z0, c.x1, c.z1); return c; }
+  // where a piece ended up: its centre in both frames, the way it faces
+  // (fx, fz building-local, axis-aligned), `ax` = its long side runs along
+  // local x
+  function placed(P, u, v, du, dv, len, deep) {
+    const F = P.F, p = F.pt(u, v);
+    const fx = Math.round(F.nx * du + F.tx * dv), fz = Math.round(F.nz * du + F.tz * dv);
+    return { u: u, v: v, x: p.x, z: p.z, du: du, dv: dv, fx: fx, fz: fz, yaw: Math.atan2(fx, fz), ax: fx === 0, len: len, deep: deep };
+  }
+  // A PIECE AGAINST A WALL of room R. side: "u0" the wall nearest the street,
+  // "u1" the far one, "v0" / "v1" the two across. len runs along the wall,
+  // deep comes off it. o.at = where along the wall you would like it, o.front
+  // = floor kept clear in front (o.keep: nothing else may use that floor
+  // either), o.gap = stand-off from the wall. The first free spot outward
+  // from o.at wins; it is ledgered and returned facing into the room.
+  function rWall(P, R, side, len, deep, o) {
+    o = o || {};
+    const onU = side === "u0" || side === "u1";           // wall at a fixed u: the piece runs along v
+    const lo = onU ? R.v0 : R.u0, hi = onU ? R.v1 : R.u1;
+    const at = R[side], dir = (side === "u0" || side === "v0") ? 1 : -1;
+    const gap = o.gap == null ? 0.03 : o.gap, front = o.front || 0;
+    if (hi - lo < len + 0.1) return null;
+    const pref = clamp(o.at == null ? (lo + hi) / 2 : o.at, lo + len / 2 + 0.05, hi - len / 2 - 0.05);
+    const step = 0.35, n = Math.ceil((hi - lo) / step);
+    for (let i = 0; i <= 2 * n; i++) {
+      const c = pref + (i === 0 ? 0 : ((i & 1) ? 1 : -1) * Math.ceil(i / 2) * step);
+      if (c < lo + len / 2 + 0.04 || c > hi - len / 2 - 0.04) continue;
+      const a0 = at + dir * gap, a1 = at + dir * (gap + deep), a2 = at + dir * (gap + deep + front);
+      const q = onU ? [Math.min(a0, a2), Math.max(a0, a2), c - len / 2, c + len / 2] : [c - len / 2, c + len / 2, Math.min(a0, a2), Math.max(a0, a2)];
+      if (!rFree(P, R, q[0], q[1], q[2], q[3])) continue;
+      const e = o.keep ? a2 : a1;
+      if (onU) rTake(R, a0, e, c - len / 2, c + len / 2); else rTake(R, c - len / 2, c + len / 2, a0, e);
+      const mid = at + dir * (gap + deep / 2);
+      return placed(P, onU ? mid : c, onU ? c : mid, onU ? dir : 0, onU ? 0 : dir, len, deep);
     }
     return null;
   }
-  // rotate a candidate list by a hash so two hideouts do not furnish identically
-  function spin(list, v) {
-    if (!list.length) return list;
-    const s = Math.floor(v * list.length) % list.length;
-    return list.slice(s).concat(list.slice(0, s));
+  function rAny(P, R, sides, len, deep, o) {
+    for (let i = 0; i < sides.length; i++) { const g = rWall(P, R, sides[i], len, deep, o); if (g) return g; }
+    return null;
   }
-  function uz(cs, ua, ub) { return cs > 0 ? [ua, ub] : [-ub, -ua]; }   // band-frame u range -> z range
+  // A FREE-STANDING PIECE su (along u) by sv (along v), as near o.at as it
+  // fits with o.pad of floor round it
+  const MID_OFFS = [[0, 0], [0.6, 0], [-0.6, 0], [0, 0.6], [0, -0.6], [0.6, 0.6], [-0.6, 0.6], [0.6, -0.6], [-0.6, -0.6],
+    [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2], [1.2, 1.2], [-1.2, 1.2], [1.2, -1.2], [-1.2, -1.2], [1.8, 0], [-1.8, 0], [0, 1.8], [0, -1.8],
+    [2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]];
+  function rMid(P, R, su, sv, o) {
+    o = o || {};
+    const pad = o.pad || 0;
+    const pu = o.at ? o.at[0] : (R.u0 + R.u1) / 2, pv = o.at ? o.at[1] : (R.v0 + R.v1) / 2;
+    if (R.u1 - R.u0 < su + 2 * pad + 0.1 || R.v1 - R.v0 < sv + 2 * pad + 0.1) return null;
+    for (let i = 0; i < MID_OFFS.length; i++) {
+      const u = clamp(pu + MID_OFFS[i][0], R.u0 + su / 2 + pad + 0.02, R.u1 - su / 2 - pad - 0.02);
+      const v = clamp(pv + MID_OFFS[i][1], R.v0 + sv / 2 + pad + 0.02, R.v1 - sv / 2 - pad - 0.02);
+      if (!rFree(P, R, u - su / 2 - pad, u + su / 2 + pad, v - sv / 2 - pad, v + sv / 2 + pad)) continue;
+      rTake(R, u - su / 2, u + su / 2, v - sv / 2, v + sv / 2);
+      const p = P.F.pt(u, v);
+      // `ax`: the piece's u side runs along local x
+      return { u: u, v: v, x: p.x, z: p.z, ax: !P.F.onZ, su: su, sv: sv };
+    }
+    return null;
+  }
+  function it(P, t, g, extra) {
+    if (!g) return null;
+    const o = Object.assign({ t: t }, g, extra || {});
+    P.items.push(o);
+    return o;
+  }
+  function lit(P, R, u, v, o) {
+    const p = P.F.pt(u, v);
+    P.lights.push(Object.assign({ x: p.x, z: p.z, rect: R ? R.rect : null }, o || {}));
+  }
+  function guard(P, u, v, du, dv) {
+    const p = P.F.pt(u, v);
+    P.guards.push({ x: p.x, z: p.z, face: P.F.yaw(du, dv) });
+  }
+  // the kit sofa's first seat, exactly where furniture.js files it
+  function sofaSeat(s, len) {
+    const lat = -len / 3, fwd = 0.03, c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
+    return { x: s.x + lat * c + fwd * sn, z: s.z - lat * sn + fwd * c, face: s.yaw, seat: "sofa", cushion: 0.40 };
+  }
 
-  /* ========================================================================
-     1. THE PLANS (pure).
-     ======================================================================== */
+  /* ---- THE ROOMS, one function each. hs = the side its hall door is on. ---- */
 
-  // ---- GROUND: lounge at the front, count room at the back ----------------
-  function planGround(b, r) {
-    const C = ctx(b, r, 0), d = C.door;
-    const onZ = Math.abs(d.nz) > 0.5;
-    // the count band sits on a ±z wall: the one opposite a ±z door, else the
-    // +z wall (where buildings.js's makeStash already dropped the duffel).
-    const cs = onZ ? (d.nz > 0 ? 1 : -1) : 1;
-    const zw = cs > 0 ? C.Z1 : C.Z0;                 // back wall inner face
-    const U = cs * zw;
-    const uMin = onZ ? cs * d.z + 5.6 : DOORW / 2 + 0.75;
-    const Dw = clamp((C.Z1 - C.Z0) * 0.3, 3.4, 4.4);
-    let D = Math.min(Dw, U - uMin);
-    let wall = D >= 2.7;
-    if (!wall) D = Math.min(Dw, 2.8);
-    const zp = zw - cs * D;                          // partition line
-    // THE DOORWAY is pushed to the far end: from the street door the
-    // partition is all you see; the table is round the corner.
-    // With a stair core in a back corner, the doorway goes to the OTHER end:
-    // the core's own wall closes that end of the partition.
-    const core = coreOf(b);
-    const side = (onZ && core && core.rect) ? ((core.rect.x0 + core.rect.x1) / 2 > 0 ? -1 : 1)
-      : onZ ? (hsh(b, 0, 1, 2, 0x51) < 0.5 ? -1 : 1) : (d.x < 0 ? 1 : -1);
-    const gapW = 1.0;
-    const gx = side > 0 ? C.X1 - 0.85 : C.X0 + 0.85;
-    // the partition's clear runs (a lift shaft or stair core may bite a corner)
-    const segs = [];
-    if (wall) {
-      const step = 0.25;
-      let a = null, covered = 0;
-      for (let x = C.X0 + 0.06; x <= C.X1 - 0.06 + 1e-6; x += step) {
-        const ok = !laneHit(C, x, zp, 0.2) && (!b.clearFloorPoint || b.clearFloorPoint(x, zp, 0.02));
-        if (ok && a == null) a = x;
-        if (!ok && a != null) { segs.push([a, x - step]); a = null; }
+  // WHERE PEOPLE HANG ABOUT: a sofa facing a TV on a crate, a card table,
+  // the fridge and the water against the wall
+  function dressLounge(P, R, hs, o) {
+    o = o || {};
+    const fs = hs === "v1" ? "v0" : "v1";
+    const s = rWall(P, R, "u1", 2.3, 0.95, { front: 3.1, keep: true }) || rWall(P, R, fs, 2.3, 0.95, { front: 3.1, keep: true });
+    if (s) {
+      const tv = P.F.pt(s.u + s.du * 2.7, s.v + s.dv * 2.7);
+      it(P, "lounge", s, { len: 2.2, tone: o.tone == null ? 0x5b4d3e : o.tone, tv: { x: tv.x, z: tv.z, yaw: P.F.yaw(-s.du, -s.dv) }, rect: R.rect, clean: !!o.clean });
+      if (!P.post.sofa) P.post.sofa = sofaSeat(s, 2.2);
+    }
+    const ct = rMid(P, R, 2.5, 2.5, { at: [R.u0 + 2.1, hs === "v1" ? R.v0 + 2.4 : R.v1 - 2.4], pad: 0.15 });
+    if (ct) { it(P, "cardtable", ct, { yaw: P.F.yaw(1, 0) }); lit(P, R, ct.u, ct.v, { kind: "bulb", r: 3.6, i: 0.5, color: 0xffdca0 }); }
+    // a pool table where the room is big enough to walk round one, weights
+    // in a corner, an armchair or two
+    const big = (R.u1 - R.u0) >= 6.4 && (R.v1 - R.v0) >= 8.0;
+    if (big && !o.clean) {
+      const longU = !!o.poolU;
+      const pt2 = rMid(P, R, longU ? 2.6 : 1.5, longU ? 1.5 : 2.6, { at: [R.u0 + 2.4, hs === "v1" ? R.v1 - 3.0 : R.v0 + 3.0], pad: 0.75 });
+      it(P, "pool", pt2, { ax: pt2 ? (longU ? pt2.ax : !pt2.ax) : false, rect: R.rect });
+      it(P, "weights", rAny(P, R, ["u0", fs], 2.1, 1.6, { front: 0.4 }));
+    }
+    if (s) {
+      const au = s.u + s.du * 1.4 + (s.du ? 0 : 1.9), av = s.v + s.dv * 1.4 + (s.dv ? 0 : 1.9);
+      if (rFree(P, R, au - 0.5, au + 0.5, av - 0.5, av + 0.5)) {
+        rTake(R, au - 0.5, au + 0.5, av - 0.5, av + 0.5);
+        const q = P.F.pt(au, av);
+        it(P, "kit", { x: q.x, z: q.z, yaw: P.F.yaw(s.du ? 0 : -1, s.dv ? 0 : -1) }, { name: "armchair", o: { tone: o.tone == null ? 0x4a4038 : o.tone } });
       }
-      if (a != null) segs.push([a, C.X1 - 0.06]);
-      // a run that stops at the stair core's side wall is carried onto it (the
-      // 0.25 m sampling would otherwise leave a slot beside the shaft)
-      const cr = core && core.rect;
-      const onCore = !!(cr && zp > cr.z0 - 0.3 && zp < cr.z1 + 0.3);
-      for (let i = 0; i < segs.length; i++) {
-        if (Math.abs(segs[i][0] - (C.X0 + 0.06)) < 1e-3) segs[i][0] = C.X0;
-        if (Math.abs(segs[i][1] - (C.X1 - 0.06)) < 0.2) segs[i][1] = C.X1;
-        if (onCore && Math.abs(segs[i][0] - cr.x1) < 0.5) segs[i][0] = cr.x1;
-        if (onCore && Math.abs(segs[i][1] - cr.x0) < 0.5) segs[i][1] = cr.x0;
-        covered += segs[i][1] - segs[i][0];
-      }
-      if (covered < 0.6 * (C.X1 - C.X0)) { wall = false; segs.length = 0; D = Math.min(Dw, 2.8); }
     }
-    const zpF = zw - cs * D;
-    if (wall) {
-      take(C, C.X0, zpF - 0.1, C.X1, zpF + 0.1);
-      take(C, gx - 0.65, zpF - 1.0, gx + 0.65, zpF + 1.0);        // both sides of the doorway stay clear
+    it(P, "fridge", rAny(P, R, [fs, "u0", "u1"], 0.5, 0.52, { front: 0.6 }));
+    it(P, "water", rAny(P, R, [fs, "u1", "u0"], 0.6, 0.86, { front: 0.4 }));
+    it(P, "crates", rAny(P, R, [fs, "u0", "u1"], 1.6, 0.7, {}), { n: 2 });
+    it(P, "trash", rAny(P, R, [hs, "u0"], 1.1, 0.5, {}), { n: 3 });
+    if (o.guard !== false) {
+      const g = rMid(P, R, 0.6, 0.6, { at: [R.u1 - 2.2, hs === "v1" ? R.v1 - 1.9 : R.v0 + 1.9] });
+      if (g) guard(P, g.u, g.v, 0, hs === "v1" ? 1 : -1);
     }
-    // THE BAG'S SPOT on the floor at the back-centre (where buildings.js
-    // makeStash files the stash): with the count band on +z it lies beside
-    // the table; nothing else is drawn over it
-    const dz = b.d / 2 - 2.6;
-    if (cs > 0) take(C, -0.58, dz - 0.3, 0.58, dz + 0.3);
+  }
 
-    // ---- the COUNT TABLE, beside the duffel, the counter's chair behind it
-    // so he sits facing the doorway.
-    const tside = side > 0 ? -1 : 1;
-    const bandLo = cs * zpF + (wall ? 0.06 : 0);
-    const uT = clamp(b.d / 2 - 2.6, bandLo + 1.05, U - 1.2);
-    const tcands = [];
-    const txs = [tside * 1.55, tside * 2.2, tside * 1.0, -tside * 1.55, 0];
-    for (let i = 0; i < txs.length; i++) {
-      const tx = clamp(txs[i], C.X0 + 0.95, C.X1 - 0.95);
-      const zr = uz(cs, uT - 0.47, uT + 1.15);
-      tcands.push({ x: tx, z: cs * uT, x0: tx - 0.93, x1: tx + 0.93, z0: zr[0], z1: zr[1] });
+  // THE STORE: the building's power is a generator, so it and its fuel live
+  // here with whatever came off the back of a truck
+  function dressStore(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    const g = rWall(P, R, fs, 1.5, 0.75, { front: 0.9, at: R.u0 + 2.4 });
+    if (g) {
+      it(P, "generator", g);
+      it(P, "jerry", rWall(P, R, fs, 1.0, 0.4, { at: g.u + 1.7 }), { n: 3 });
     }
-    let table = first(C, tcands);
-    if (!table) {                                    // a cramped plate: the table goes where it fits
-      const tx = clamp(tside * 1.55, C.X0 + 0.95, C.X1 - 0.95);
-      table = { x: tx, z: cs * uT };
+    it(P, "drums", rAny(P, R, ["u1", fs], 2.0, 0.66, { at: fs === "v0" ? R.v0 + 1.2 : R.v1 - 1.2 }), { n: 3 });
+    const p1 = rMid(P, R, 1.3, 1.1, { at: [(R.u0 + R.u1) / 2 + 0.6, (R.v0 + R.v1) / 2], pad: 0.5 });
+    it(P, "pallet", p1, { load: "boxes" });
+    const p2 = rMid(P, R, 1.3, 1.1, { at: [(R.u0 + R.u1) / 2 + 0.6, (R.v0 + R.v1) / 2 + (hs === "v1" ? -2.2 : 2.2)], pad: 0.45 });
+    it(P, "pallet", p2, { load: "tvs" });
+    it(P, "pallet", rMid(P, R, 1.3, 1.1, { at: [(R.u0 + R.u1) / 2 - 1.6, (R.v0 + R.v1) / 2 + (hs === "v1" ? -1.1 : 1.1)], pad: 0.45 }), { load: "sacks" });
+    it(P, "drums", rAny(P, R, ["u0", fs, "u1"], 1.4, 0.66, {}), { n: 2 });
+    const c = rAny(P, R, ["u1", "u0"], 2.2, 0.8, { front: 0.5 });
+    it(P, "crates", c, { n: 3, loot: "crate" });
+    it(P, "shelf", rAny(P, R, ["u0", "u1", fs], 1.05, 0.42, { front: 0.6 }), { load: "tools" });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "strip", len: 1.2, axis: P.F.onZ ? "x" : "z", r: 5.2, i: 0.55, color: 0xf2f4ff });
+  }
+
+  // THE KITCHEN where the product is cut and bagged: a kitchen run with a
+  // sink, two cutting tables, the fridge
+  function dressCut(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    const k = rWall(P, R, fs, 3.0, 0.66, { front: 0.9 }) || rWall(P, R, "u1", 3.0, 0.66, { front: 0.9 });
+    it(P, "kitchenrun", k, { len: 3.0 });
+    const t1 = rWall(P, R, "u1", 1.6, 0.74, { front: 1.0, keep: true, at: (R.v0 + R.v1) / 2 });
+    if (t1) { it(P, "bagtable", t1, { loot: "lab", seat: true }); lit(P, R, t1.u, t1.v, { kind: "bulb", r: 3.4, i: 0.55, color: 0xffe8c0, drop: 0.5 }); }
+    const t2 = rWall(P, R, "u0", 1.6, 0.74, { front: 1.0, keep: true, at: (R.v0 + R.v1) / 2 });
+    if (t2) { it(P, "bagtable", t2, { seat: true }); lit(P, R, t2.u, t2.v, { kind: "bulb", r: 3.4, i: 0.5, color: 0xffe8c0, drop: 0.5 }); }
+    it(P, "fridge", rAny(P, R, [fs, "u0", "u1"], 0.5, 0.52, { front: 0.6 }), { tall: true });
+    it(P, "shelf", rAny(P, R, ["u0", "u1", fs], 1.05, 0.42, { front: 0.6 }), { load: "boxes" });
+    it(P, "shelf", rAny(P, R, ["u1", "u0", fs], 1.05, 0.42, { front: 0.6 }), { load: "product" });
+    it(P, "trash", rAny(P, R, [hs, "u0", "u1"], 1.1, 0.5, {}), { n: 2 });
+    // the table they eat at, in the middle of the floor
+    const et = rMid(P, R, 2.5, 2.6, { pad: 0.3 });
+    if (et) { it(P, "dining", et, { yaw: P.F.yaw(1, 0), rough: true }); lit(P, R, et.u, et.v, { kind: "strip", len: 1.2, axis: P.F.onZ ? "x" : "z", r: 4.8, i: 0.5, color: 0xf2f4ff }); }
+    const m = rMid(P, R, 0.6, 0.6, { at: [(R.u0 + R.u1) / 2, hs === "v1" ? R.v1 - 1.8 : R.v0 + 1.8] });
+    if (m) guard(P, m.u, m.v, 0, hs === "v1" ? 1 : -1);
+  }
+
+  // WHERE THE CREW SLEEPS. beds: "floor" mattresses or steel "bunk"s, heads
+  // to the walls; a rail of clothes, a TV on a crate, somebody's footlocker
+  function dressBunks(P, R, hs, o) {
+    o = o || {};
+    const fs = hs === "v1" ? "v0" : "v1";
+    const bunk = o.beds === "bunk";
+    const want = o.n || 4, sides = [fs, "u1", "u0"];
+    let got = 0, first = null;
+    for (let q = 0; q < sides.length && got < want; q++) {
+      for (let j = 0; j < 4 && got < want; j++) {
+        const lo = sides[q] === fs ? R.u0 : R.v0, hi = sides[q] === fs ? R.u1 : R.v1;
+        const m = rWall(P, R, sides[q], 1.0, bunk ? 2.02 : 1.95, { front: 0.5, at: lo + 0.8 + j * 1.9, gap: 0.04 });
+        if (!m) continue;
+        // a bed's head is at the wall: hd = out of the room
+        it(P, bunk ? "bunk" : "mattress", m, { hdx: -m.fx, hdz: -m.fz, i: got, loot: got < 2 ? "mattress" : null });
+        if (!first) first = m;
+        got++;
+      }
     }
-    const chair = { x: table.x, z: table.z + cs * 0.83, face: cs > 0 ? PI : 0 };
+    if (first) {
+      const f = P.F.pt(first.u + first.du * 1.3, first.v + first.dv * 1.3);
+      const fr = [first.u + first.du * 1.3, first.v + first.dv * 1.3];
+      const hu = first.du ? 0.24 : 0.44, hv = first.du ? 0.44 : 0.24;
+      if (rFree(P, R, fr[0] - hu, fr[0] + hu, fr[1] - hv, fr[1] + hv)) {
+        rTake(R, fr[0] - hu, fr[0] + hu, fr[1] - hv, fr[1] + hv);
+        it(P, "footlocker", { x: f.x, z: f.z, alongX: first.fx !== 0 ? false : true }, { loot: "footlocker" });
+      }
+    }
+    it(P, "locker", rAny(P, R, [hs, "u1", "u0"], 1.3, 0.52, { front: 0.7 }), { n: 3 });
+    if (o.lockers) it(P, "locker", rAny(P, R, [hs, "u0", "u1"], 1.3, 0.52, { front: 0.7 }), { n: 3 });
+    const ct = rMid(P, R, 2.4, 2.4, { at: [(R.u0 + R.u1) / 2, hs === "v1" ? R.v1 - 3.4 : R.v0 + 3.4], pad: 0.2 });
+    if (ct) { it(P, "cardtable", ct, { yaw: P.F.yaw(1, 0) }); lit(P, R, ct.u, ct.v, { kind: "bulb", r: 3.6, i: 0.45, color: 0xffdca0 }); }
+    it(P, "rail", rAny(P, R, [hs, "u0", "u1"], 1.55, 0.5, { front: 0.5 }));
+    const tv = rAny(P, R, [hs, "u0", "u1"], 0.9, 0.5, { front: 0.8 });
+    it(P, "tvcrate", tv);
+    it(P, "clothes", { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1 }, { R: R });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "bulb", r: 4.8, i: 0.5, color: 0xffe0b0, drop: 0.4 });
+  }
+
+  // THE COUNT ROOM: the folding table under a caged bulb, the man counting
+  // with his back to the far wall and his eyes on the door, the duffel, the
+  // shelf with the lockbox. The table IS the gang's stash (gangs.js).
+  function dressCount(P, R, doorV) {
+    const F = P.F;
+    // the table stands across the room, well in from the door
+    const tu = clamp(R.cu0 + 2.9, R.u0 + 1.6, R.u1 - 1.5), tv = clamp((R.v0 + R.v1) / 2, R.v0 + 1.2, R.v1 - 1.2);
+    rTake(R, tu - 0.55, tu + 1.2, tv - 1.0, tv + 1.0);
+    const tp = F.pt(tu, tv), cp = F.pt(tu + 0.83, tv);
+    const table = { x: tp.x, z: tp.z, ax: F.onZ, sgn: F.onZ ? F.nz : F.nx };
+    it(P, "counttable", table);
+    P.post.table = { x: tp.x, z: tp.z };
+    P.post.counter = { x: cp.x, z: cp.z, face: F.yaw(-1, 0), seat: "chair", cushion: 0.45 };
+    it(P, "foldchair", { x: cp.x, z: cp.z, yaw: F.yaw(-1, 0), seat: true, post: true });
     // the gang's duffel on the floor beside the table
-    let duffel = cs > 0 ? { x: 0, z: dz } : null;
-    if (cs < 0) {
-      const dx = table.x + (table.x > 0 ? -1.45 : 1.45);
-      duffel = first(C, [{ x: dx, z: table.z, x0: dx - 0.5, x1: dx + 0.5, z0: table.z - 0.28, z1: table.z + 0.28 }]);
+    const dv = tv + (doorV > tv ? -1.45 : 1.45);
+    if (rFree(P, R, tu - 0.3, tu + 0.3, dv - 0.5, dv + 0.5)) {
+      rTake(R, tu - 0.3, tu + 0.3, dv - 0.5, dv + 0.5);
+      const dp = F.pt(tu, dv);
+      it(P, "duffel", { x: dp.x, z: dp.z, ax: F.onZ });
     }
-    // steel shelf with the lockbox against the back wall, doorway end
-    const shx = clamp(gx, C.X0 + 0.55, C.X1 - 0.55), shx2 = clamp(-gx, C.X0 + 0.55, C.X1 - 0.55);
-    const shz = zw - cs * 0.22;
-    const shelf = first(C, [
-      { x: shx, z: shz, x0: shx - 0.52, x1: shx + 0.52, z0: shz - 0.22, z1: shz + 0.22 },
-      { x: shx2, z: shz, x0: shx2 - 0.52, x1: shx2 + 0.52, z0: shz - 0.22, z1: shz + 0.22 },
-    ]);
-
-    // ---- the LOUNGE
-    const zf = cs > 0 ? C.Z0 : C.Z1;
-    const uF = cs * zf, uB = cs * zpF - (wall ? 0.08 : 0.4);
-    const uC = (uF + uB) / 2;
-    const scands = [];
-    if (wall) {                                      // back to the partition, away from its doorway
-      const lo = side > 0 ? C.X0 : gx + 0.75, hi = side > 0 ? gx - 0.75 : C.X1;
-      const sx = clamp((lo + hi) / 2, C.X0 + 1.2, C.X1 - 1.2);
-      const us = uB - 0.47, ut = us - 2.7;
-      const zr = uz(cs, ut - 0.32, us + 0.45);
-      scands.push({ x0: sx - 1.18, x1: sx + 1.18, z0: zr[0], z1: zr[1],
-        sofa: { x: sx, z: cs * us, yaw: cs > 0 ? PI : 0 }, tv: { x: sx, z: cs * ut, yaw: cs > 0 ? 0 : PI } });
-    }
-    const zoffs = [0, 1.2, -1.2, 2.4, -2.4];
-    for (let q = 0; q < 2; q++) {
-      const wx = q === 0 ? C.X0 : C.X1, dir = q === 0 ? 1 : -1;
-      for (let i = 0; i < zoffs.length; i++) {
-        const zc = cs * uC + zoffs[i];
-        const sx = wx + dir * 0.47, tx = sx + dir * 2.7;
-        scands.push({ x0: Math.min(wx + dir * 0.02, tx + dir * 0.32), x1: Math.max(wx + dir * 0.02, tx + dir * 0.32),
-          z0: zc - 1.18, z1: zc + 1.18,
-          sofa: { x: sx, z: zc, yaw: dir > 0 ? HP : -HP }, tv: { x: tx, z: zc, yaw: dir > 0 ? -HP : HP } });
-      }
-    }
-    const lounge = first(C, scands);
-    let sofa = null, tv = null;
-    if (lounge) {
-      sofa = { x: lounge.sofa.x, z: lounge.sofa.z, yaw: lounge.sofa.yaw, len: 2.2 };
-      tv = lounge.tv;
-    }
-    // ---- the LOOKOUT: a folding chair beside the street door, watching it
-    const tX = -d.nz, tZ = d.nx;
-    let lookout = null;
-    const s0 = hsh(b, 0, 3, 1, 0x52) < 0.5 ? 1 : -1;
-    for (let q = 0; q < 2 && !lookout; q++) {
-      const s = q === 0 ? s0 : -s0;
-      const x = d.x + d.nx * 1.35 + tX * s * 1.6, z = d.z + d.nz * 1.35 + tZ * s * 1.6;
-      const cx = x + d.nx * 0.62, cz = z + d.nz * 0.62;                    // his milk crate, further in
-      if (freeRect(C, x - 0.3, z - 0.3, x + 0.3, z + 0.3)) {
-        take(C, x - 0.3, z - 0.3, x + 0.3, z + 0.3);
-        lookout = { x: x, z: z, face: Math.atan2(-s * tX, -s * tZ), crate: null };
-        if (freeRect(C, cx - 0.2, cz - 0.2, cx + 0.2, cz + 0.2)) { take(C, cx - 0.2, cz - 0.2, cx + 0.2, cz + 0.2); lookout.crate = { x: cx, z: cz }; }
-      }
-    }
-    // ---- COVER between the street door and the count-room doorway: a
-    // tipped table (its top toward the door) and crate stacks by the walls.
-    const p1x = d.x + d.nx * 6.0, p1z = d.z + d.nz * 6.0;
-    const p2x = wall ? gx : table.x, p2z = wall ? zpF - cs * 1.4 : table.z - cs * 1.6;
-    const mx = (p1x + p2x) / 2, mz = (p1z + p2z) / 2;
-    const longX = onZ;
-    const hw = longX ? 0.73 : 0.43, hd = longX ? 0.43 : 0.73;
-    const ccands = [];
-    const cpts = [[mx, mz], [mx + tX * 1.0, mz + tZ * 1.0], [mx - tX * 1.0, mz - tZ * 1.0],
-                  [mx + d.nx * 0.8, mz + d.nz * 0.8], [mx - d.nx * 0.8, mz - d.nz * 0.8],
-                  [p1x + tX * 1.5, p1z + tZ * 1.5], [p1x - tX * 1.5, p1z - tZ * 1.5]];
-    for (let i = 0; i < cpts.length; i++) ccands.push({ x: cpts[i][0], z: cpts[i][1], x0: cpts[i][0] - hw, x1: cpts[i][0] + hw, z0: cpts[i][1] - hd, z1: cpts[i][1] + hd });
-    const cover = first(C, ccands);
-    if (cover) { cover.longX = longX; cover.lx = d.nx; cover.lz = d.nz; }
-    const crates = [];
-    const kc = [];
-    for (let u = uF + 0.8; u <= uB - 0.5; u += 1.0) {
-      kc.push({ x: C.X0 + 0.45, z: cs * u }); kc.push({ x: C.X1 - 0.45, z: cs * u });
-    }
-    const kcs = spin(kc, hsh(b, 0, 2, 5, 0x53));
-    for (let i = 0; i < kcs.length && crates.length < 2; i++) {
-      const c = kcs[i];
-      const got = first(C, [{ x: c.x, z: c.z, x0: c.x - 0.43, x1: c.x + 0.43, z0: c.z - 0.34, z1: c.z + 0.34 }]);
-      if (got) crates.push(got);
-    }
-    const bandZ = uz(cs, cs * zpF + 0.06, U);
-    const loungeZ = uz(cs, uF, cs * zpF - 0.06);
-    return {
-      C: C, cs: cs, zw: zw, zp: zpF, D: D, wall: wall, segs: segs, gx: gx, gapW: gapW, side: side,
-      table: { x: table.x, z: table.z }, chair: chair, duffel: duffel, shelf: shelf,
-      sofa: sofa, tv: tv, lookout: lookout, cover: cover, crates: crates,
-      band: { x0: C.X0, x1: C.X1, z0: bandZ[0], z1: bandZ[1] },
-      lounge: { x0: C.X0, x1: C.X1, z0: loungeZ[0], z1: loungeZ[1] },
-    };
+    it(P, "countshelf", rAny(P, R, ["u1", "v1", "v0"], 1.05, 0.42, { front: 0.5 }));
+    it(P, "sealer", rAny(P, R, ["u1", "v1"], 1.55, 0.74, { front: 0.6 }));
+    lit(P, R, tu, tv, { kind: "cage", drop: 0.7, r: 3.8, i: 0.95 });
   }
 
-  // ---- KITCHEN: the long steel table, the cook standing at it -------------
-  function planKitchen(b, r, k) {
-    const C = ctx(b, r, k);
-    const alongX = (C.X1 - C.X0) >= (C.Z1 - C.Z0);
-    const cx = (C.X0 + C.X1) / 2, cz = (C.Z0 + C.Z1) / 2;
-    const L = 2.4, W = 0.8;
-    const offs = [0, 1.2, -1.2, 2.4, -2.4, 3.4, -3.4];
-    const cands = [];
-    for (let i = 0; i < offs.length; i++) {
-      const tx = alongX ? cx : cx + offs[i], tz = alongX ? cz + offs[i] : cz;
-      // long: table + the gas bottle at the + end; short: the cook's side (-)
-      const l0 = -(L / 2 + 0.2), l1 = L / 2 + 0.55, s0 = -(W / 2 + 0.95), s1 = W / 2 + 0.35;
-      cands.push(alongX
-        ? { x: tx, z: tz, x0: tx + l0, x1: tx + l1, z0: tz + s0, z1: tz + s1 }
-        : { x: tx, z: tz, x0: tx + s0, x1: tx + s1, z0: tz + l0, z1: tz + l1 });
-    }
-    const t = first(C, cands) || { x: cx, z: cz };
-    const table = { x: t.x, z: t.z, alongX: alongX, L: L, W: W };
-    // the cook stands at the burners, which are at the gas bottle's (+) end
-    const cook = alongX ? { x: t.x + 0.55, z: t.z - (W / 2 + 0.42), face: 0 }
-                        : { x: t.x - (W / 2 + 0.42), z: t.z + 0.55, face: HP };
-    const tank = alongX ? { x: t.x + L / 2 + 0.3, z: t.z } : { x: t.x, z: t.z + L / 2 + 0.3 };
-    // the bagging table against a wall, clear space in front of it
-    const bc = [
-      { x: cx, z: C.Z0 + 0.4, ax: true, fx: 0, fz: 1 }, { x: cx, z: C.Z1 - 0.4, ax: true, fx: 0, fz: -1 },
-      { x: C.X0 + 0.4, z: cz, ax: false, fx: 1, fz: 0 }, { x: C.X1 - 0.4, z: cz, ax: false, fx: -1, fz: 0 },
-      { x: cx + 2.2, z: C.Z0 + 0.4, ax: true, fx: 0, fz: 1 }, { x: cx - 2.2, z: C.Z1 - 0.4, ax: true, fx: 0, fz: -1 },
-    ];
-    let bags = null;
-    const bcs = spin(bc, hsh(b, k, 1, 1, 0x71));
-    for (let i = 0; i < bcs.length && !bags; i++) {
-      const c = bcs[i];
-      const hx = c.ax ? 0.77 : 0.37, hz = c.ax ? 0.37 : 0.77;
-      const ex0 = Math.min(0, c.fx) * 0.7, ex1 = Math.max(0, c.fx) * 0.7, ez0 = Math.min(0, c.fz) * 0.7, ez1 = Math.max(0, c.fz) * 0.7;
-      if (freeRect(C, c.x - hx + ex0, c.z - hz + ez0, c.x + hx + ex1, c.z + hz + ez1)) {
-        take(C, c.x - hx + ex0, c.z - hz + ez0, c.x + hx + ex1, c.z + hz + ez1);
-        bags = { x: c.x, z: c.z, alongX: c.ax, fx: c.fx, fz: c.fz };
+  // THE STASH: one way in, through the count room and a plated door.
+  // Product on steel shelving, bales on a pallet, the bags it leaves in.
+  function dressStash(P, R) {
+    const sides = ["u1", "v0", "u0", "v1"];
+    let n = 0;
+    for (let i = 0; i < sides.length && n < 3; i++) {
+      for (let j = 0; j < 2 && n < 3; j++) {
+        const g = rWall(P, R, sides[i], 1.05, 0.42, { front: 0.6 });
+        if (g) { it(P, "shelf", g, { load: n === 1 ? "cash" : "product" }); n++; }
       }
     }
-    return { C: C, table: table, cook: cook, tank: tank, bags: bags };
+    const p = rMid(P, R, 1.3, 1.1, { pad: 0.45 });
+    it(P, "pallet", p, { load: "bales" });
+    const d = rMid(P, R, 0.9, 0.5, { at: [R.u0 + 1.0, (R.v0 + R.v1) / 2], pad: 0.1 });
+    if (d) it(P, "duffel", { x: d.x, z: d.z, ax: !d.ax, open: false });
+    it(P, "crates", rAny(P, R, ["v0", "u1", "u0"], 1.5, 0.7, {}), { n: 2, loot: "crate" });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "cage", drop: 0.5, r: 3.6, i: 0.7 });
   }
 
-  // ---- CRASH FLOOR: mattresses head-to-wall, a rail, a TV, the guns --------
-  function planCrash(b, r, k) {
-    const C = ctx(b, r, k);
-    const slots = [];
-    for (let x = C.X0 + 0.72; x <= C.X1 - 0.72; x += 1.25) {
-      slots.push({ x: x, z: C.Z0 + 1.03, hx: 0.5, hz: 1.0, hdx: 0, hdz: -1 });
-      slots.push({ x: x, z: C.Z1 - 1.03, hx: 0.5, hz: 1.0, hdx: 0, hdz: 1 });
-    }
-    for (let z = C.Z0 + 0.72; z <= C.Z1 - 0.72; z += 1.25) {
-      slots.push({ x: C.X0 + 1.03, z: z, hx: 1.0, hz: 0.5, hdx: -1, hdz: 0 });
-      slots.push({ x: C.X1 - 1.03, z: z, hx: 1.0, hz: 0.5, hdx: 1, hdz: 0 });
-    }
-    const mats = [];
-    const ss = spin(slots, hsh(b, k, 2, 2, 0x81));
-    const want = 3 + (hsh(b, k, 4, 1, 0x82) < 0.5 ? 1 : 0);
-    for (let i = 0; i < ss.length && mats.length < want; i++) {
-      const s = ss[i];
-      const g = first(C, [{ x: s.x, z: s.z, x0: s.x - s.hx, x1: s.x + s.hx, z0: s.z - s.hz, z1: s.z + s.hz }]);
-      if (g) mats.push(s);
-    }
-    // foot of the first mattress: the footlocker
-    let foot = null;
-    if (mats.length) {
-      const m = mats[0], fx = m.x - m.hdx * 1.25, fz = m.z - m.hdz * 1.25;
-      const hx = m.hdx ? 0.22 : 0.42, hz = m.hdx ? 0.42 : 0.22;
-      foot = first(C, [{ x: fx, z: fz, x0: fx - hx, x1: fx + hx, z0: fz - hz, z1: fz + hz, alongX: !m.hdx }]);
-    }
-    // wall pieces: rail, TV crate, weapons crate
-    function wallSpot(len, deep, salt) {
-      const c = [];
-      for (let x = C.X0 + len / 2 + 0.1; x <= C.X1 - len / 2 - 0.1; x += 0.8) {
-        c.push({ x: x, z: C.Z0 + deep / 2 + 0.03, ax: true, fx: 0, fz: 1 }); c.push({ x: x, z: C.Z1 - deep / 2 - 0.03, ax: true, fx: 0, fz: -1 });
-      }
-      for (let z = C.Z0 + len / 2 + 0.1; z <= C.Z1 - len / 2 - 0.1; z += 0.8) {
-        c.push({ x: C.X0 + deep / 2 + 0.03, z: z, ax: false, fx: 1, fz: 0 }); c.push({ x: C.X1 - deep / 2 - 0.03, z: z, ax: false, fx: -1, fz: 0 });
-      }
-      const cs = spin(c, hsh(b, k, salt, 3, 0x83 + salt));
-      for (let i = 0; i < cs.length; i++) {
-        const s = cs[i], hx = s.ax ? len / 2 : deep / 2, hz = s.ax ? deep / 2 : len / 2;
-        const ex0 = Math.min(0, s.fx) * 0.6, ex1 = Math.max(0, s.fx) * 0.6, ez0 = Math.min(0, s.fz) * 0.6, ez1 = Math.max(0, s.fz) * 0.6;
-        if (freeRect(C, s.x - hx + ex0, s.z - hz + ez0, s.x + hx + ex1, s.z + hz + ez1)) {
-          take(C, s.x - hx, s.z - hz, s.x + hx, s.z + hz);
-          return s;
-        }
-      }
-      return null;
-    }
-    const rail = wallSpot(1.5, 0.5, 1);
-    const tv = wallSpot(0.9, 0.5, 2);
-    const guns = wallSpot(1.25, 0.52, 3);
-    return { C: C, mats: mats, foot: foot, rail: rail, tv: tv, guns: guns };
+  // THE ARMOURY, behind a mesh gate: long guns on racks, crates, ammunition
+  function dressArmoury(P, R) {
+    it(P, "gunrack", rAny(P, R, ["u1", "v0"], 1.45, 0.34, { front: 0.7 }));
+    it(P, "gunrack", rAny(P, R, ["u1", "v0", "v1"], 1.45, 0.34, { front: 0.7 }));
+    const c = rAny(P, R, ["v0", "u1", "v1"], 1.3, 0.56, { front: 0.6 });
+    it(P, "wcrate", c, { loot: "weapons" });
+    it(P, "shelf", rAny(P, R, ["v1", "u1", "v0"], 1.05, 0.42, { front: 0.6 }), { load: "ammo" });
+    const b = rAny(P, R, ["v1", "v0", "u1"], 1.6, 0.74, { front: 0.9 });
+    it(P, "bench", b);
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "strip", len: 1.2, axis: P.F.onZ ? "x" : "z", r: 4.6, i: 0.6, color: 0xf2f4ff });
   }
 
-  // ---- THE SHOT-CALLER'S ROOM ----------------------------------------------
-  function planBoss(b, r, k) {
-    const C = ctx(b, r, k), d = C.door;
-    const onZ = Math.abs(d.nz) > 0.5;
-    const cs = onZ ? (d.nz > 0 ? 1 : -1) : 1;
-    const zw = cs > 0 ? C.Z1 : C.Z0;
-    const cx = (C.X0 + C.X1) / 2;
-    // his desk at the back, his chair between it and the back wall, looking
-    // at whoever comes up the stairs. bossDesk footprint: 2.6 x (1.1 + 1.6).
-    const dcands = [];
-    const offs = [0, 1.4, -1.4, 2.6, -2.6];
-    for (let i = 0; i < offs.length; i++) {
-      const x = clamp(cx + offs[i], C.X0 + 1.35, C.X1 - 1.35), z = zw - cs * 1.55;
-      dcands.push({ x: x, z: z, x0: x - 1.33, x1: x + 1.33, z0: z - 1.45, z1: z + 1.45 });
+  // THE LAB: the long steel bench in the middle of the floor, the cook at its
+  // burners, the gas bottle at its end, the room sheeted in poly
+  function dressLab(P, R, hs) {
+    const F = P.F;
+    // the bench runs with the room's long side
+    const longU = (R.u1 - R.u0) >= (R.v1 - R.v0);
+    const su = longU ? 3.4 : 2.2, sv = longU ? 2.2 : 3.4;
+    const m = rMid(P, R, su, sv, { pad: 0.3 });
+    if (m) {
+      // drawn bench: its long side on local x when (longU != onZ)
+      const alongX = longU ? !F.onZ : F.onZ;
+      it(P, "cookbench", { x: m.x, z: m.z, alongX: alongX }, { rect: R.rect });
+      const W = 0.8;
+      P.post.cook = alongX ? { x: m.x + 0.55, z: m.z - (W / 2 + 0.42), face: 0 } : { x: m.x - (W / 2 + 0.42), z: m.z + 0.55, face: HP };
+      lit(P, R, m.u, m.v, { kind: "shop", ax: alongX, r: 4.6, i: 0.72 });
     }
-    const desk = first(C, dcands);
-    if (desk) desk.yaw = cs > 0 ? PI : 0;
-    let safe = null;
-    if (desk) {
-      for (let q = 0; q < 2 && !safe; q++) {
-        const sx = desk.x + (q === 0 ? 1 : -1) * 1.75, sz = zw - cs * 0.36;
-        safe = first(C, [{ x: sx, z: sz, x0: sx - 0.34, x1: sx + 0.34, z0: sz - 0.34, z1: sz + 0.34 }]);
-        if (safe) safe.yaw = cs > 0 ? PI : 0;
+    const fs = hs === "v1" ? "v0" : "v1";
+    it(P, "shelf", rAny(P, R, ["u1", "u0", hs], 1.05, 0.42, { front: 0.6 }), { load: "jugs" });
+    it(P, "shelf", rAny(P, R, ["u0", "u1", hs], 1.05, 0.42, { front: 0.6 }), { load: "jugs" });
+    it(P, "hooks", rAny(P, R, [hs, "u1", "u0"], 0.9, 0.12, { front: 0.5, gap: 0 }));
+    it(P, "drums", rAny(P, R, ["u1", "u0", fs], 1.4, 0.66, {}), { n: 2, blue: true });
+    it(P, "trash", rAny(P, R, [hs, "u0", "u1"], 1.1, 0.5, {}), { n: 2 });
+    P.sheet = R;
+  }
+
+  // PACKING: the product weighed and bagged at folding tables, boxed, shelved
+  function dressPack(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    let n = 0;
+    for (const sd of [fs, "u1", "u0"]) {
+      const t = rWall(P, R, sd, 1.6, 0.74, { front: 1.0, keep: true });
+      if (!t) continue;
+      it(P, "bagtable", t, { loot: n === 0 ? "lab" : null, seat: true });
+      lit(P, R, t.u, t.v, { kind: "bulb", r: 3.2, i: 0.5, color: 0xffe8c0, drop: 0.45 });
+      if (++n >= 3) break;
+    }
+    it(P, "shelf", rAny(P, R, ["u1", "u0", fs], 1.05, 0.42, { front: 0.6 }), { load: "product" });
+    it(P, "shelf", rAny(P, R, ["u0", "u1", fs], 1.05, 0.42, { front: 0.6 }), { load: "boxes" });
+    it(P, "pallet", rMid(P, R, 1.3, 1.1, { pad: 0.5 }), { load: "boxes" });
+    it(P, "pallet", rMid(P, R, 1.3, 1.1, { at: [(R.u0 + R.u1) / 2 + 1.9, (R.v0 + R.v1) / 2], pad: 0.4 }), { load: "bales" });
+    const g = rMid(P, R, 0.6, 0.6, { at: [(R.u0 + R.u1) / 2, hs === "v1" ? R.v1 - 1.8 : R.v0 + 1.8] });
+    if (g) guard(P, g.u, g.v, 0, hs === "v1" ? 1 : -1);
+  }
+
+  // THE CHEMICAL STORE: drums, jugs, gas bottles, sacks on a pallet
+  function dressChem(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    it(P, "drums", rAny(P, R, [fs, "u1"], 2.7, 0.66, {}), { n: 4, blue: true });
+    it(P, "drums", rAny(P, R, ["u1", "u0", fs], 2.0, 0.66, {}), { n: 3 });
+    it(P, "bottles", rAny(P, R, ["u0", "u1", fs], 1.5, 0.4, { front: 0.4 }), { n: 4 });
+    it(P, "shelf", rAny(P, R, ["u1", "u0", hs], 1.05, 0.42, { front: 0.6 }), { load: "jugs" });
+    it(P, "shelf", rAny(P, R, ["u0", "u1", hs], 1.05, 0.42, { front: 0.6 }), { load: "jugs" });
+    it(P, "pallet", rMid(P, R, 1.3, 1.1, { pad: 0.5 }), { load: "sacks" });
+    it(P, "pallet", rMid(P, R, 1.3, 1.1, { at: [(R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2 + 2.4], pad: 0.4 }), { load: "boxes" });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "strip", len: 1.2, axis: P.F.onZ ? "x" : "z", r: 5.0, i: 0.5, color: 0xf2f4ff });
+  }
+
+  // A ROOM NOBODY USES: what the last tenant left, pushed into a heap
+  function dressDead(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    it(P, "junk", rAny(P, R, [fs, "u1", "u0"], 3.2, 1.5, {}), { salt: 1 });
+    it(P, "junk", rAny(P, R, ["u1", "u0", fs], 3.2, 1.5, {}), { salt: 2 });
+    it(P, "cabinets", rAny(P, R, ["u0", "u1", hs], 1.6, 0.62, {}), { n: 3 });
+    it(P, "trash", rAny(P, R, [hs, "u0", "u1"], 1.1, 0.5, {}), { n: 3 });
+    const m = rMid(P, R, 1.9, 0.95, { pad: 0.3 });
+    if (m) it(P, "mattress", m, { hdx: P.F.nx, hdz: P.F.nz, i: 2, bare: true });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "bulb", r: 4.4, i: 0.32, color: 0xffe0b0, drop: 0.4 });
+  }
+
+  // A DAY ROOM: the lounge again, with the house's guns in a crate
+  function dressDay(P, R, hs) {
+    dressLounge(P, R, hs, { guard: true });
+    it(P, "wcrate", rAny(P, R, [hs, "u0", "u1"], 1.3, 0.56, { front: 0.5 }), { loot: "weapons" });
+  }
+
+  // LOCKERS AND WASHING: steel lockers, a bench, a rail, the sinks
+  function dressLockers(P, R) {
+    it(P, "locker", rAny(P, R, ["u1", "v0"], 2.2, 0.52, { front: 0.9 }), { n: 5 });
+    it(P, "locker", rAny(P, R, ["v0", "u1", "v1"], 1.3, 0.52, { front: 0.9 }), { n: 3 });
+    it(P, "wc", rAny(P, R, ["v1", "u1", "v0"], 2.2, 1.5, { front: 0.5 }));
+    const b = rMid(P, R, 0.5, 1.8, { pad: 0.35 });
+    if (b) it(P, "kit", b, { name: "bench", yaw: P.F.yaw(1, 0), o: { len: 1.7, back: false } });
+    it(P, "rail", rAny(P, R, ["u0", "v1", "v0"], 1.55, 0.5, { front: 0.5 }));
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "strip", len: 1.2, axis: P.F.onZ ? "x" : "z", r: 4.8, i: 0.55, color: 0xf2f4ff });
+  }
+
+  // THE SHOT-CALLER'S OWN ROOM, as far from the stairs as the floor goes:
+  // his desk across the far corner of it, the safe behind him, a sofa, the
+  // screen, the rack
+  function dressBoss(P, R, hs) {
+    const F = P.F;
+    const fs = hs === "v1" ? "v0" : "v1";
+    // the desk stands off the far side wall, him behind it watching the door
+    const d = rWall(P, R, fs, 2.7, 2.75, { at: (R.u0 + R.u1) / 2, gap: 0.2 }) || rWall(P, R, "u0", 2.7, 2.75, { gap: 0.2 });
+    if (d) {
+      // the kit's desk stands at the middle of that floor: his throne 1.07 m
+      // behind it against the wall, the two guest chairs in front
+      const ch = F.pt(d.u - d.du * 1.07, d.v - d.dv * 1.07);
+      it(P, "bossdesk", { x: d.x, z: d.z, yaw: d.yaw });
+      P.post.boss = { x: ch.x, z: ch.z, face: d.yaw };
+      // the men who never leave the room: either end of the desk
+      const g1 = F.pt(d.u + d.du * 0.2 + (d.du ? 0 : 2.1), d.v + d.dv * 0.2 + (d.dv ? 0 : 2.1));
+      const g2 = F.pt(d.u + d.du * 0.2 - (d.du ? 0 : 2.1), d.v + d.dv * 0.2 - (d.dv ? 0 : 2.1));
+      P.guards.unshift({ x: g1.x, z: g1.z, face: d.yaw }, { x: g2.x, z: g2.z, face: d.yaw });
+      const sf = rWall(P, R, fs, 0.7, 0.64, { at: d.dv ? d.u + 3.3 : d.v + 3.3 }) || rAny(P, R, [fs, "u0", "u1"], 0.7, 0.64, {});
+      it(P, "safe", sf, { loot: "safe" });
+      lit(P, R, d.u, d.v, { kind: "pendant", r: 4.2, i: 0.6, color: 0xffd9a0, drop: 0.6 });
+    }
+    const s = rAny(P, R, ["u1", "u0"], 2.1, 0.95, { front: 1.5, keep: true });
+    if (s) it(P, "bosssofa", s, { rect: R.rect });
+    // the table his people sit round, between his desk and the door
+    const mt = rMid(P, R, 2.5, 2.6, { at: [(R.u0 + R.u1) / 2 + (s && s.du < 0 ? -1.2 : 1.2), hs === "v1" ? R.v1 - 2.6 : R.v0 + 2.6], pad: 0.3 });
+    if (mt) { it(P, "cardtable", mt, { yaw: F.yaw(1, 0) }); lit(P, R, mt.u, mt.v, { kind: "pendant", r: 3.6, i: 0.5, color: 0xffd9a0, drop: 0.7 }); }
+    it(P, "bosstv", rAny(P, R, [hs, "u0", "u1"], 1.6, 0.44, { front: 0.6 }));
+    it(P, "gunrack", rAny(P, R, [hs, "u1", "u0"], 1.45, 0.34, { front: 0.6 }));
+    it(P, "kit", rAny(P, R, ["u1", "u0", hs], 1.7, 0.5, { front: 0.5 }), { name: "credenza", o: { len: 1.6, h: 0.9, deep: 0.48 }, bottles: true });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "dome", r: 4.8, i: 0.4, color: 0xffe0b0 });
+  }
+
+  // HIS MEN'S ROOM, the one you pass on the way to him
+  function dressGuards(P, R, hs) {
+    const fs = hs === "v1" ? "v0" : "v1";
+    const ct = rMid(P, R, 2.5, 2.5, { pad: 0.2 });
+    if (ct) { it(P, "cardtable", ct, { yaw: P.F.yaw(1, 0) }); lit(P, R, ct.u, ct.v, { kind: "pendant", r: 3.8, i: 0.55, color: 0xffd9a0, drop: 0.7 }); }
+    const s = rAny(P, R, [fs, "u1", "u0"], 2.3, 0.95, { front: 0.9 });
+    if (s) it(P, "kit", s, { name: "sofa", o: { len: 2.2, tone: 0x2b2b30 } });
+    it(P, "gunrack", rAny(P, R, ["u1", "u0", fs], 1.45, 0.34, { front: 0.6 }));
+    it(P, "fridge", rAny(P, R, ["u0", "u1", fs], 0.5, 0.52, { front: 0.6 }));
+    it(P, "locker", rAny(P, R, ["u0", "u1", fs], 1.3, 0.52, { front: 0.7 }), { n: 3 });
+  }
+
+  // HIS FAMILY'S ROOM: a sofa and the big screen, the table they eat at
+  function dressFamily(P, R, hs) {
+    const F = P.F, fs = hs === "v1" ? "v0" : "v1";
+    const s = rWall(P, R, fs, 2.5, 0.95, { front: 3.0, keep: true }) || rWall(P, R, "u1", 2.5, 0.95, { front: 3.0, keep: true });
+    if (s) {
+      const tv = F.pt(s.u + s.du * 2.9, s.v + s.dv * 2.9);
+      it(P, "famsofa", s, { tv: { x: tv.x, z: tv.z, yaw: F.yaw(-s.du, -s.dv) }, rect: R.rect });
+      const st = F.pt(s.u + s.du * 0.9 + (s.du ? 0 : 1.7), s.v + s.dv * 0.9 + (s.dv ? 0 : 1.7));
+      P.family.push({ x: st.x, z: st.z, face: F.yaw(-s.du, -s.dv) });
+    }
+    const t = rMid(P, R, 2.6, 2.9, { at: [R.u1 - 2.2, hs === "v1" ? R.v1 - 2.6 : R.v0 + 2.6], pad: 0.15 });
+    if (t) {
+      it(P, "dining", t, { yaw: F.yaw(1, 0) });
+      const a = F.pt(t.u - 1.55, t.v - 0.4), c = F.pt(t.u + 1.55, t.v + 0.4);
+      P.family.push({ x: a.x, z: a.z, face: F.yaw(1, 0) }, { x: c.x, z: c.z, face: F.yaw(-1, 0) });
+      lit(P, R, t.u, t.v, { kind: "pendant", r: 3.8, i: 0.55, color: 0xffd9a0, drop: 0.7 });
+    }
+    it(P, "kit", rAny(P, R, ["u0", "u1", hs], 1.7, 0.5, { front: 0.5 }), { name: "credenza", o: { len: 1.6, h: 0.78, deep: 0.48 } });
+    it(P, "kit", rAny(P, R, [hs, "u0"], 0.6, 0.6, {}), { name: "planter", o: { kind: "tree", s: 0.82 } });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "dome", r: 4.8, i: 0.45, color: 0xffe0b0 });
+  }
+
+  // A BEDROOM: a real bed, a wardrobe, a rug
+  function dressBed(P, R, hs, o) {
+    o = o || {};
+    const F = P.F, fs = hs === "v1" ? "v0" : "v1";
+    const wide = o.kids ? 0.95 : 1.6;
+    const n = o.kids ? 2 : 1;
+    for (let i = 0; i < n; i++) {
+      const b = rWall(P, R, fs, wide + 0.2, 2.25, { front: 0.6, at: (R.u0 + R.u1) / 2 + (n > 1 ? (i ? 1.5 : -1.5) : 0) }) || rWall(P, R, "u1", wide + 0.2, 2.25, { front: 0.6 });
+      if (!b) continue;
+      it(P, "kit", b, { name: "bed", yaw: Math.atan2(-b.fx, -b.fz), o: { wide: wide, len: 2.05, tone: o.kids ? "cool" : "warm" } });
+      const ns = F.pt(b.u + (b.du ? -b.du * 0.85 : (wide / 2 + 0.45)), b.v + (b.dv ? -b.dv * 0.85 : (wide / 2 + 0.45)));
+      const nu = b.u + (b.du ? -b.du * 0.85 : (wide / 2 + 0.45)), nv = b.v + (b.dv ? -b.dv * 0.85 : (wide / 2 + 0.45));
+      if (rFree(P, R, nu - 0.25, nu + 0.25, nv - 0.25, nv + 0.25)) { rTake(R, nu - 0.25, nu + 0.25, nv - 0.25, nv + 0.25); it(P, "nightstand", { x: ns.x, z: ns.z, fx: b.fx, fz: b.fz }); }
+    }
+    it(P, "kit", rAny(P, R, ["u1", "u0", hs], 1.9, 0.62, { front: 0.7 }), { name: "wardrobe", o: { len: 1.8, h: 2.0 } });
+    it(P, "rugmat", rMid(P, R, 2.4, 3.0, { at: [(R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2] }), { col: o.kids ? 0x6a8aa0 : 0x7a4a3a });
+    it(P, "kit", rAny(P, R, [hs, "u0", "u1"], 1.0, 0.95, { front: 0.6 }), { name: "armchair", o: {} });
+    if (o.kids) it(P, "toys", rMid(P, R, 1.6, 1.6, { pad: 0.2 }));
+    else it(P, "kit", rAny(P, R, [hs, "u0", "u1"], 1.3, 0.5, { front: 0.6 }), { name: "credenza", o: { len: 1.2, h: 0.8, deep: 0.45 }, tv: true });
+    lit(P, R, (R.u0 + R.u1) / 2, (R.v0 + R.v1) / 2, { kind: "dome", r: 4.6, i: 0.42, color: 0xffe0b0 });
+  }
+
+  // THE KITCHEN-DINER of the people who live up here
+  function dressDiner(P, R) {
+    const F = P.F;
+    it(P, "kitchenrun", rAny(P, R, ["u1", "v0"], 3.4, 0.66, { front: 0.9 }), { len: 3.4, clean: true });
+    it(P, "fridge", rAny(P, R, ["u1", "v0", "v1"], 0.5, 0.52, { front: 0.6 }), { tall: true });
+    const t = rMid(P, R, 2.4, 2.8, { pad: 0.15 });
+    if (t) { it(P, "dining", t, { yaw: F.yaw(1, 0) }); lit(P, R, t.u, t.v, { kind: "pendant", r: 3.8, i: 0.55, color: 0xffd9a0, drop: 0.7 }); }
+  }
+
+  /* ---- THE STOREYS ---------------------------------------------------- */
+  // what each storey of an n-storey hideout is. The top of any building of
+  // two storeys or more is the shot-caller's.
+  function floorKind(b, k, n) {
+    if (k <= 0) return "ground";
+    if (n >= 2 && k === n - 1) return "boss";
+    const ph = hsh(b, 0, 0.5, 0.5, 0x61) < 0.5 ? 0 : 1;
+    return ((k + ph) & 1) ? "kitchen" : "crash";
+  }
+
+  function planFloor(b, r, k, n) {
+    const kind = floorKind(b, k, n);
+    const P = newPlan(b, r, k, n, kind), F = P.F;
+    const U = F.U, VL = F.VL, VR = F.VR;
+    P.full = U >= 17.5 && VR - VL >= 16 && VL < -(HW + 5) && VR > HW + 5;
+    if (!P.full) return planSmall(P);
+    const cu0 = F.core ? F.core.u0 : U - 5.6;            // the back band's front line
+    const cv0 = F.core ? F.core.v0 : VR;                 // where the back rooms stop (the core's open side)
+    const xh0 = cu0 - XH;                                 // the cross hall's front line
+    const uf = Math.round(xh0 * 5) / 10;                  // street band | middle band
+    P.g = { cu0: cu0, cv0: cv0, xh0: xh0, uf: uf };
+    const ground = kind === "ground";
+    // ---- rooms
+    const hall = addRoom(P, "hall", "hall", ground ? LG : 0, xh0, -HW, HW);
+    const lobby = ground ? addRoom(P, "lobby", "lobby", 0, LG, -HW, HW) : null;
+    const cross = addRoom(P, "cross", "hall", xh0, cu0, VL, VR);
+    const A = addRoom(P, "A", "", 0, uf, VL, -HW), Bm = addRoom(P, "B", "", 0, uf, HW, VR);
+    const C = addRoom(P, "C", "", uf, xh0, VL, -HW), D = addRoom(P, "D", "", uf, xh0, HW, VR);
+    // the back band: the count room beside the stairs and the stash beyond
+    // it on the ground floor, two rooms upstairs
+    const hW = Math.min(6.0, (cv0 - VL) * 0.36), gW = Math.min(4.4, (cv0 - VL) * 0.26);
+    const split = ground ? cv0 - hW - gW : Math.round((VL + cv0) * 5) / 10;
+    const E = addRoom(P, "E", "", cu0, U, VL, split);
+    const G = ground ? addRoom(P, "G", "", cu0, U, split, cv0 - hW) : null;
+    const H = addRoom(P, "H", "", cu0, U, ground ? cv0 - hW : split, cv0);
+    // ---- partitions and their doors
+    const wl = addWall(P, "u", -HW, 0, xh0), wr = addWall(P, "u", HW, 0, xh0);
+    addWall(P, "v", uf, VL, -HW); addWall(P, "v", uf, HW, VR);
+    addWall(P, "v", xh0, VL, -HW); addWall(P, "v", xh0, HW, VR);
+    const wb = addWall(P, "v", cu0, VL, cv0);
+    const dA = clamp(LG + 1.7, 1.2, uf - 1.0), dC = (uf + xh0) / 2;
+    const dE = clamp(VL + 2.4, VL + 1.0, split - 1.0), dH = clamp(cv0 - 1.9, H.cv0 + 1.0, cv0 - 1.0);
+    P.doors = { A: dA, C: dC, E: dE, H: dH };
+    if (ground) {
+      const wg = addWall(P, "v", LG, -HW, HW, { tint: 0x8d8a82, mat: "concrete" });
+      addDoor(P, wg, 0, 1.5, "mesh", { hinge: 1, into: 1 });
+      addDoor(P, wl, dA, 1.1, "open"); addDoor(P, wr, dA + 0.5, 1.1, "wood", { hinge: -1, into: 1 });
+      addDoor(P, wl, dC, 1.1, "wood", { hinge: 1, into: -1 }); addDoor(P, wr, dC, 1.1, "wood", { hinge: 1, into: 1 });
+      addDoor(P, wb, dE, 1.2, "mesh", { hinge: -1, into: 1 });
+      addDoor(P, wb, dH, 1.0, "steel", { hinge: 1, into: 1 });
+      const ws = addWall(P, "u", cv0 - hW, cu0, U, { tint: 0x9a968c, mat: "concrete", t: 0.2 });
+      addDoor(P, ws, cu0 + 1.5, 1.0, "vault", { hinge: -1, into: 1 });
+      addWall(P, "u", split, cu0, U, { tint: 0x9a968c, mat: "concrete", t: 0.2 });
+      planGround(P, lobby, hall, cross, A, Bm, C, D, E, G, H);
+    } else {
+      addWall(P, "u", split, cu0, U);
+      const boss = kind === "boss";
+      addDoor(P, wl, boss ? clamp(2.4, 1.2, uf - 1.0) : dA, 1.1, boss ? "steel" : "wood", { hinge: 1, into: -1 });
+      addDoor(P, wr, dA + 0.5, 1.1, "wood", { hinge: -1, into: 1 });
+      addDoor(P, wl, dC, 1.1, kind === "kitchen" ? "strips" : "wood", { hinge: 1, into: -1 });
+      addDoor(P, wr, dC, 1.1, "wood", { hinge: 1, into: 1 });
+      addDoor(P, wb, dE, 1.1, "wood", { hinge: -1, into: 1 });
+      addDoor(P, wb, clamp(cv0 - 1.9, split + 1.0, cv0 - 1.0), 1.1, "wood", { hinge: 1, into: 1 });
+      if (kind === "kitchen") planLab(P, hall, cross, A, Bm, C, D, E, H);
+      else if (boss) planBoss(P, hall, cross, A, Bm, C, D, E, H);
+      else planCrash(P, hall, cross, A, Bm, C, D, E, H);
+    }
+    return P;
+  }
+
+  // ---- GROUND: a watched door, a hall, and the money at the back ----------
+  function planGround(P, lobby, hall, cross, A, Bm, C, D, E, G, H) {
+    const F = P.F, g = P.g;
+    A.use = "lounge"; Bm.use = "store"; C.use = "cut"; D.use = "bunks"; E.use = "armoury"; G.use = "stash"; H.use = "count";
+    A.fin = ["wood", 0xa89a88]; C.fin = ["vinyl", 0xb9b2a0]; D.fin = ["wood", 0x9a8a78];
+    // THE LOOKOUT on a folding chair beside the street door, watching it;
+    // his milk crate with the ashtray and his phone further in
+    const s = hsh(P.b, 0, 3, 1, 0x52) < 0.5 ? 1 : -1;
+    const lp = F.pt(1.35, s * 1.12), lc = F.pt(2.0, s * 1.18);
+    P.post.lookout = { x: lp.x, z: lp.z, face: F.yaw(0, -s), seat: "chair", cushion: 0.45 };
+    it(P, "foldchair", { x: lp.x, z: lp.z, yaw: F.yaw(0, -s), seat: true, post: true });
+    it(P, "lookcrate", { x: lc.x, z: lc.z });
+    const tb = F.pt(LG - 0.5, -s * 1.1);
+    it(P, "trash", { x: tb.x, z: tb.z, fx: 0, fz: 0 }, { n: 1 });
+    lit(P, lobby, 2.0, 0, { kind: "strip", len: 1.2, axis: F.onZ ? "x" : "z", r: 4.2, i: 0.6, color: 0xf2f4ff });
+    // THE HALL: the man inside the gate, a tipped table to fight from where
+    // the hall meets the cross hall, the water by the wall
+    guard(P, LG + 1.1, -s * 0.85, -1, 0);
+    const cu = g.xh0 - 1.2;
+    const cp = F.pt(cu, s * 0.72);
+    it(P, "tipped", { x: cp.x, z: cp.z, longX: F.onZ, lx: F.nx, lz: F.nz });
+    rTake(hall, cu - 0.5, cu + 0.5, s * 0.72 - 0.75, s * 0.72 + 0.75);
+    it(P, "water", rWall(P, hall, s > 0 ? "v0" : "v1", 0.6, 0.86, { at: (g.uf + g.xh0) / 2 + 2.2 }));
+    for (let u = LG + 2.6; u < g.xh0 - 1.0; u += 4.6) lit(P, hall, u, 0, { kind: "strip", len: 1.2, axis: F.onZ ? "z" : "x", r: 4.4, i: 0.5, color: 0xf2f4ff });
+    // THE CROSS HALL: the second man stands at the count room's door
+    guard(P, g.cu0 - 1.0, clamp(P.doors.H - 1.5, H.cv0 + 0.2, g.cv0 - 1.4), 0, -1);
+    it(P, "crates", rWall(P, cross, "u0", 1.6, 0.7, { at: F.VL + 2.2 }), { n: 2 });
+    lit(P, cross, g.cu0 - XH / 2, (F.VL - HW) / 2, { kind: "bulb", r: 4.4, i: 0.45, color: 0xffe0b0, drop: 0.4 });
+    lit(P, cross, g.cu0 - XH / 2, (HW + g.cv0) / 2, { kind: "bulb", r: 4.4, i: 0.5, color: 0xffe0b0, drop: 0.4 });
+    P.tags = [{ along: "v", at: g.cu0, c: 0, side: -1 }];        // the wall at the end of the hall
+    dressLounge(P, A, "v1");
+    dressStore(P, Bm, "v0");
+    dressCut(P, C, "v1");
+    dressBunks(P, D, "v0", { beds: "floor", n: 6 });
+    dressArmoury(P, E);
+    dressStash(P, G);
+    dressCount(P, H, P.doors.H);
+    // two more places a body belongs, for a bigger garrison
+    guard(P, g.cu0 - 1.0, clamp(P.doors.E + 1.4, F.VL + 1.0, -HW - 0.5), -1, 0);
+    guard(P, (g.uf + g.xh0) / 2, s * 0.9, -1, 0);
+  }
+
+  // ---- THE LAB FLOOR ---------------------------------------------------------
+  function planLab(P, hall, cross, A, Bm, C, D, E, H) {
+    const F = P.F, g = P.g;
+    A.use = "chem"; Bm.use = "dead"; C.use = "lab"; D.use = "pack"; E.use = "rest"; H.use = "stock";
+    A.fin = ["concrete", 0xb8b2a6]; C.fin = ["vinyl", 0xc2bcaa]; D.fin = ["vinyl", 0xc2bcaa]; E.fin = ["wood", 0x9a8a78];
+    upperHalls(P, hall, cross);
+    dressLab(P, C, "v1");
+    dressPack(P, D, "v0");
+    dressChem(P, A, "v1");
+    dressDead(P, Bm, "v0");
+    dressLounge(P, E, "u0", { guard: false });
+    // the stock room: what is ready to go out
+    it(P, "shelf", rAny(P, H, ["u1", "v0"], 1.05, 0.42, { front: 0.6 }), { load: "product" });
+    it(P, "shelf", rAny(P, H, ["u1", "v0", "v1"], 1.05, 0.42, { front: 0.6 }), { load: "boxes" });
+    it(P, "crates", rAny(P, H, ["v0", "u1", "v1"], 2.2, 0.8, { front: 0.5 }), { n: 3, loot: "crate" });
+    it(P, "pallet", rMid(P, H, 1.3, 1.1, { pad: 0.5 }), { load: "boxes" });
+    lit(P, H, (H.u0 + H.u1) / 2, (H.v0 + H.v1) / 2, { kind: "strip", len: 1.2, axis: F.onZ ? "x" : "z", r: 4.8, i: 0.5, color: 0xf2f4ff });
+    void g;
+  }
+
+  // ---- THE CRASH FLOOR -------------------------------------------------------
+  function planCrash(P, hall, cross, A, Bm, C, D, E, H) {
+    A.use = "bunks"; Bm.use = "bunks"; C.use = "bunks"; D.use = "day"; E.use = "lockers"; H.use = "dead";
+    A.fin = ["wood", 0x9a8a78]; Bm.fin = ["wood", 0x9a8a78]; C.fin = ["wood", 0x9a8a78]; D.fin = ["wood", 0xa89a88]; E.fin = ["tile", 0xd8d4c8];
+    upperHalls(P, hall, cross);
+    dressBunks(P, A, "v1", { beds: "bunk", n: 6, lockers: true });
+    dressBunks(P, C, "v1", { beds: "bunk", n: 6, lockers: true });
+    dressBunks(P, Bm, "v0", { beds: "floor", n: 6 });
+    dressDay(P, D, "v0");
+    dressLockers(P, E);
+    dressDead(P, H, "u0");
+  }
+
+  // ---- THE TOP FLOOR: his men, his family, and him at the far end -------------
+  function planBoss(P, hall, cross, A, Bm, C, D, E, H) {
+    A.use = "boss"; Bm.use = "bed"; C.use = "family"; D.use = "guards"; E.use = "diner"; H.use = "kids";
+    A.fin = ["wood", 0x7e6450]; Bm.fin = ["wood", 0x94785e]; C.fin = ["wood", 0x8a705a]; D.fin = ["wood", 0x8a7a68];
+    E.fin = ["tile", 0xe2ddd0]; H.fin = ["wood", 0x9c8468];
+    P.homely = true;
+    upperHalls(P, hall, cross);
+    dressBoss(P, A, "v1");
+    dressGuards(P, D, "v0");
+    dressFamily(P, C, "v1");
+    dressBed(P, Bm, "v0");
+    dressDiner(P, E);
+    dressBed(P, H, "u0", { kids: true });
+    // a man on his door
+    const F = P.F;
+    const dA = clamp(2.4, 1.2, P.g.uf - 1.0);
+    guard(P, dA + 1.3, -HW + 0.55, 0, 1);
+    // whoever garrisons the floor takes posts in this order (city/occupy.js
+    // posts two men up here on a gang HQ): the stair door first, then his desk
+    const sg = P.guards.indexOf(P.stairGuard);
+    if (sg > 0) P.guards.unshift(P.guards.splice(sg, 1)[0]);
+    while (P.family.length < 3) { const c = F.pt(P.g.uf + 2.0 + P.family.length, -HW - 2.0); P.family.push({ x: c.x, z: c.z, face: F.yaw(0, 1) }); }
+  }
+
+  // the halls of an upper floor: a man facing the stair door, another down
+  // the spine, the lights
+  function upperHalls(P, hall, cross) {
+    const F = P.F, g = P.g;
+    const mv = F.mouth ? F.mouth.v : g.cv0 + 2.2;
+    guard(P, g.cu0 - 1.1, clamp(mv - 2.6, HW + 0.4, F.VR - 1.0), 0, 1);     // beside the stair door, watching it
+    P.stairGuard = P.guards[P.guards.length - 1];
+    guard(P, g.xh0 - 3.6, -0.7, 1, 0);                                       // down the spine, behind its table
+    guard(P, g.cu0 - 1.0, clamp(P.doors.E + 1.5, F.VL + 1.0, -HW - 0.5), 0, 1);
+    guard(P, g.uf * 0.6, -0.8, 1, 0);
+    for (let u = 2.2; u < g.xh0 - 1.0; u += 4.8) lit(P, hall, u, 0, { kind: P.homely ? "dome" : "bulb", r: 4.4, i: 0.5, color: 0xffe0b0, drop: 0.4 });
+    lit(P, cross, g.cu0 - XH / 2, (F.VL - HW) / 2, { kind: P.homely ? "dome" : "bulb", r: 4.4, i: 0.45, color: 0xffe0b0, drop: 0.4 });
+    lit(P, cross, g.cu0 - XH / 2, (HW + g.cv0) / 2, { kind: P.homely ? "dome" : "bulb", r: 4.4, i: 0.5, color: 0xffe0b0, drop: 0.4 });
+    if (!P.homely) {
+      const cp = F.pt(g.xh0 - 2.6, -0.72);
+      it(P, "tipped", { x: cp.x, z: cp.z, longX: F.onZ, lx: -F.nx, lz: -F.nz });
+      rTake(hall, g.xh0 - 3.1, g.xh0 - 2.1, -1.47, 0.03);
+    }
+    if (!P.homely) P.tags = [{ along: "v", at: g.xh0, c: clamp(mv, HW + 2.0, F.VR - 2.0), side: 1 }];
+  }
+
+  // ---- A PLATE TOO SMALL FOR A HALL: two rooms. The street room is the
+  // lounge (or the floor's own use upstairs); the back one, behind a wall
+  // whose door is at the far end, holds the count on the ground floor. ------
+  function planSmall(P) {
+    const F = P.F, U = F.U, VL = F.VL, VR = F.VR, kind = P.kind;
+    const back = clamp(U * 0.32, 3.0, 4.6);
+    const two = U - back >= 5.2 && VR - VL >= 5.5;
+    const us = two ? U - back : U;
+    const front = addRoom(P, "A", kind === "ground" ? "lounge" : kind, 0, us, VL, VR);
+    const rear = two ? addRoom(P, "H", kind === "ground" ? "count" : "", us, U, VL, VR) : null;
+    P.g = { cu0: us, cv0: VR, xh0: us, uf: us };
+    if (two) {
+      const w = addWall(P, "v", us, VL, VR);
+      // the doorway is pushed to the end away from the stair core
+      const dv = F.core ? VL + 1.0 : (hsh(P.b, 0, 1, 2, 0x51) < 0.5 ? VL + 1.0 : VR - 1.0);
+      addDoor(P, w, dv, 1.0, kind === "ground" ? "steel" : "wood", { hinge: dv < 0 ? -1 : 1, into: 1 });
+      P.doors = { H: dv };
+    } else P.doors = {};
+    if (kind === "ground") {
+      front.fin = ["wood", 0xa89a88];
+      const s = hsh(P.b, 0, 3, 1, 0x52) < 0.5 ? 1 : -1;
+      for (const q of [s, -s]) {
+        if (P.post.lookout) break;
+        const u = 1.35, v = q * 1.6;
+        if (v - 0.3 < front.v0 || v + 0.3 > front.v1) continue;
+        const lp = F.pt(u, v);
+        rTake(front, u - 0.3, u + 0.3, v - 0.3, v + 0.3);
+        P.post.lookout = { x: lp.x, z: lp.z, face: F.yaw(0, -q), seat: "chair", cushion: 0.45 };
+        it(P, "foldchair", { x: lp.x, z: lp.z, yaw: F.yaw(0, -q), seat: true, post: true });
       }
-    }
-    // a sofa against a side wall (its coffee table and a floor lamp with it),
-    // the TV on the wall across from it, the gun rack wherever is left
-    const sc = [];
-    const zc = (C.Z0 + C.Z1) / 2;
-    for (let i = 0; i < 3; i++) {
-      const z = zc + (i === 0 ? 0 : i === 1 ? 1.3 : -1.3);
-      sc.push({ x: C.X0 + 0.47, z: z, x0: C.X0 + 0.02, x1: C.X0 + 1.75, z0: z - 1.5, z1: z + 1.5, yaw: HP });
-      sc.push({ x: C.X1 - 0.47, z: z, x0: C.X1 - 1.75, x1: C.X1 - 0.02, z0: z - 1.5, z1: z + 1.5, yaw: -HP });
-    }
-    const sofa = first(C, spin(sc, hsh(b, k, 3, 3, 0x91)));
-    let tv = null;
-    if (sofa) {
-      const dir = sofa.yaw > 0 ? -1 : 1, wx = dir < 0 ? C.X1 : C.X0, tx = wx + dir * 0.22;
-      const tc = [];
-      const zo = [0, 0.8, -0.8, 1.6, -1.6];
-      for (let i = 0; i < zo.length; i++) {
-        const z = sofa.z + zo[i];
-        tc.push({ x: tx, z: z, x0: Math.min(wx, tx + dir * 0.25), x1: Math.max(wx, tx + dir * 0.25), z0: z - 0.78, z1: z + 0.78, yaw: dir > 0 ? HP : -HP });
+      dressLounge(P, front, "u0", { guard: true });
+      if (rear) dressCount(P, rear, P.doors.H);
+      else {
+        // one room: the count table at the back of it
+        const tu = U - 2.0, tv = clamp(0, VL + 1.3, VR - 1.3), tp = F.pt(tu, tv), cp = F.pt(tu + 0.83, tv);
+        it(P, "counttable", { x: tp.x, z: tp.z, ax: F.onZ, sgn: F.onZ ? F.nz : F.nx });
+        P.post.table = { x: tp.x, z: tp.z };
+        P.post.counter = { x: cp.x, z: cp.z, face: F.yaw(-1, 0), seat: "chair", cushion: 0.45 };
+        it(P, "foldchair", { x: cp.x, z: cp.z, yaw: F.yaw(-1, 0), seat: true, post: true });
+        lit(P, front, tu, tv, { kind: "cage", drop: 0.7, r: 3.8, i: 0.95 });
       }
-      tv = first(C, tc);
+      guard(P, Math.min(us - 1.0, 4.4), 1.3, -1, 0); guard(P, us - 1.2, -1.2, -1, 0);
+    } else if (kind === "kitchen") {
+      front.fin = ["vinyl", 0xc2bcaa];
+      dressLab(P, front, "u1");
+      if (rear) dressPack(P, rear, "u0");
+    } else if (kind === "boss") {
+      front.fin = ["wood", 0x7e6450];
+      P.homely = true;
+      dressBoss(P, front, "u1");
+      if (rear) dressBed(P, rear, "u0");
+    } else {
+      front.fin = ["wood", 0x9a8a78];
+      dressBunks(P, front, "u1", { beds: "floor", n: 4 });
+      if (rear) dressDay(P, rear, "u0");
     }
-    const rc = [];
-    for (let i = 0; i < 3; i++) {
-      const z = zc + (i === 0 ? 0 : i === 1 ? -1.5 : 1.5);
-      rc.push({ x: C.X1 - 0.2, z: z, x0: C.X1 - 0.95, x1: C.X1 - 0.02, z0: z - 0.75, z1: z + 0.75, yaw: -HP });
-      rc.push({ x: C.X0 + 0.2, z: z, x0: C.X0 + 0.02, x1: C.X0 + 0.95, z0: z - 0.75, z1: z + 0.75, yaw: HP });
+    for (let i = P.guards.length; i < 4; i++) {
+      const m = rMid(P, front, 0.6, 0.6, { at: [front.u0 + 1.5 + i * 1.1, (i & 1) ? front.v0 + 1.2 : front.v1 - 1.2] });
+      if (m) guard(P, m.u, m.v, 1, 0);
     }
-    const rack = first(C, rc);
-    return { C: C, cs: cs, zw: zw, desk: desk, safe: safe, sofa: sofa, tv: tv, rack: rack };
+    while (kind === "boss" && P.family.length < 3) {
+      const m = rMid(P, front, 0.6, 0.6, { at: [front.u0 + 2.0, front.v0 + 1.5 + P.family.length * 1.2] });
+      if (!m) break;
+      P.family.push({ x: m.x, z: m.z, face: F.yaw(1, 0) });
+    }
+    return P;
+  }
+
+  // one plan per storey, kept on the building record (the stair core is fixed
+  // from the shell's birth, so the plan never changes)
+  function planOf(b, r, k, n) {
+    const key = k + ":" + n + ":" + ((b.stairPlan || coreOf(b)) ? 1 : 0);
+    const cache = b._hidePlans || (b._hidePlans = Object.create(null));
+    if (cache[key]) return cache[key];
+    let P = null;
+    try { P = planFloor(b, r, k, n); } catch (e) { P = null; if (window.console) console.warn("[hideout plan]", e); }
+    if (P) cache[key] = P;
+    return P;
   }
 
   /* ========================================================================
@@ -715,19 +1177,8 @@
     }
     return rects;
   }
-  // POLY SHEETING taped over the walls of a cook room: the same wall rects,
-  // clear film a few centimetres off the finish (never over a window)
-  function sheetWalls(B, rects, onlyAxis) {
-    for (let i = 0; i < rects.length; i++) {
-      const R = rects[i];
-      if (onlyAxis && R.W.axis !== onlyAxis) continue;
-      if (R.y1 - R.y0 < 0.5) continue;
-      wallBox(B, R.W, R.a0 + 0.02, R.a1 - 0.02, Math.max(R.y0, B.fy + 0.02), R.y1 - 0.03, 0.05, 0.004, COL.sheet, { glass: true });
-    }
-  }
-
   // ---- WINDOWS: panes merged into the openings they are, then covered --------
-  function winRuns(B, cut) {
+  function winRuns(B, cuts) {
     const all = B.windows(), W = [];
     for (let i = 0; i < all.length; i++) {
       const w = all[i];
@@ -745,12 +1196,16 @@
       } else runs.push({ axis: w.axis, side: w.side, y: w.y, hh: w.hh, a0: w.c - w.hw, a1: w.c + w.hw, n: 1, first: w });
     }
     // an opening that runs past a partition is dressed as two, one per room
-    if (cut) for (let i = runs.length - 1; i >= 0; i--) {
-      const r = runs[i];
-      if (r.axis !== cut.axis || !(cut.at > r.a0 + 0.1 && cut.at < r.a1 - 0.1)) continue;
-      const r2 = Object.assign({}, r, { a0: cut.at + 0.09, first: null });
-      r.a1 = cut.at - 0.09;
-      runs.splice(i + 1, 0, r2);
+    // (cuts: [{axis, side, at}], one per place a partition meets a facade)
+    if (cuts) for (let q = 0; q < cuts.length; q++) {
+      const cut = cuts[q];
+      for (let i = runs.length - 1; i >= 0; i--) {
+        const r = runs[i];
+        if (r.axis !== cut.axis || (cut.side != null && r.side !== cut.side) || !(cut.at > r.a0 + 0.1 && cut.at < r.a1 - 0.1)) continue;
+        const r2 = Object.assign({}, r, { a0: cut.at + 0.09, first: null });
+        r.a1 = cut.at - 0.09;
+        runs.splice(i + 1, 0, r2);
+      }
     }
     return runs;
   }
@@ -769,9 +1224,9 @@
     }
     return false;
   }
-  // what covers each opening on the inside: pick(run, i) -> "curtain"|"board"|"foil"|"fan"|null
-  function dressWindows(B, pick, cut) {
-    const b = B.b, wt = wtOf(b), runs = winRuns(B, cut);
+  // what covers each opening on the inside: pick(run, i) -> "curtain"|"board"|"brick"|"foil"|"fan"|null
+  function dressWindows(B, pick, cuts) {
+    const b = B.b, wt = wtOf(b), runs = winRuns(B, cuts);
     for (let i = 0; i < runs.length; i++) {
       const w = runs[i];
       const kind = pick(w, i);
@@ -834,7 +1289,9 @@
       } else if (kind === "fan") {
         // a box fan standing on the sill of the first pane, blowing out;
         // the rest of the opening boarded round it
-        const f = w.first, fs = Math.min(0.52, f.hw * 2 - 0.04, w.hh * 2 - 0.04);
+        // (a run cut at a partition has lost its first pane: the fan stands at its near end)
+        const f = w.first || { c: w.a0 + Math.min(0.4, W2 / 2), hw: Math.min(0.3, W2 / 2) };
+        const fs = Math.min(0.52, f.hw * 2 - 0.04, w.hh * 2 - 0.04);
         const fc = f.c, fy0 = yb + 0.01;
         // (it stands IN the reveal, on the sill, its grille flush with the room face)
         bx(fc, fy0 + fs / 2, -0.06, fs, fs, 0.11, 0xd9d9d3);                             // housing
@@ -866,8 +1323,12 @@
     p(0, 0.42, 0, 0.42, 0.03, 0.42, s);                        // seat -> 0.45
     p(0, 0.6, -0.195, 0.4, 0.22, 0.022, s);                    // back panel
   }
-  function foldChair(B, x, z, yaw, seat) {
+  // `post`: a chair somebody is posted in (the lookout's, the counter's). It
+  // is fixed and has no collider: a body posted on a loose chair shoved it
+  // off across the floor and was left sitting on air.
+  function foldChair(B, x, z, yaw, seat, post) {
     const rec = seat ? seatAt(B.ox + x, B.fy, B.oz + z, yaw, "chair", 0.45, B.lot) : null;
+    if (post) { foldChairParts(piece(B, x, z, yaw)); return; }
     if (B.loose && B.loose("foldchair", x, z, yaw, function (box) {
       foldChairParts(function (lat, up, fwd, across, h, deep, col) { box(lat, up + h / 2, fwd, across, h, deep, col); });
     }, { mass: 4, seatRec: rec })) return;
@@ -920,13 +1381,15 @@
   }
   // a full black bin bag, knotted: a sagging lump, not a cube
   function trashBag(B, x, z, s) {
-    const y = B.fy, k = 0x141518;
-    B.box(x, y + 0.14 * s, z, 0.46 * s, 0.28 * s, 0.42 * s, k);
-    B.box(x + 0.01, y + 0.2 * s, z - 0.01, 0.52 * s, 0.2 * s, 0.38 * s, k);
-    B.box(x, y + 0.36 * s, z + 0.01, 0.34 * s, 0.14 * s, 0.3 * s, k);
-    B.box(x, y + 0.46 * s, z, 0.12 * s, 0.07 * s, 0.1 * s, k);
-    B.box(x + 0.05 * s, y + 0.5 * s, z, 0.1 * s, 0.03 * s, 0.03 * s, k);          // knot ears
-    B.box(x - 0.05 * s, y + 0.5 * s, z, 0.1 * s, 0.03 * s, 0.03 * s, k);
+    // (round, smooth-shaded sections: it was four stacked boxes, a crate
+    // with a handle on it)
+    const y = B.fy, k = 0x141518, o = { shape: "cyl", seg: 10 };
+    B.box(x, y + 0.1 * s, z, 0.52 * s, 0.2 * s, 0.46 * s, k, Object.assign({ taper: 0.85 }, o));                // the belly, slumped on the floor
+    B.box(x + 0.02 * s, y + 0.3 * s, z - 0.01 * s, 0.24 * s, 0.2 * s, 0.2 * s, k, Object.assign({ taper: 2.17 }, o));   // the shoulder, gathering in
+    B.box(x + 0.02 * s, y + 0.435 * s, z - 0.01 * s, 0.08 * s, 0.07 * s, 0.07 * s, k, Object.assign({ taper: 2.8 }, o)); // the twisted neck
+    B.box(x + 0.02 * s, y + 0.485 * s, z - 0.01 * s, 0.1 * s, 0.04 * s, 0.08 * s, k, { shape: "oct" });              // the knot
+    B.box(x + 0.07 * s, y + 0.5 * s, z, 0.09 * s, 0.025 * s, 0.035 * s, k, { yaw: 0.5 });                          // its ears
+    B.box(x - 0.03 * s, y + 0.5 * s, z - 0.02 * s, 0.09 * s, 0.025 * s, 0.035 * s, k, { yaw: -0.4 });
   }
   // a TV on a crate: the screen faces `yaw`
   function tvOnCrate(B, x, z, yaw, on) {
@@ -1102,9 +1565,8 @@
     B.solid(x - 0.5, x + 0.5, z - 0.2, z + 0.2, B.fy, B.fy + 1.8);
     return function (lvl, lat, fwd, w, h, d, col, up) { p(lat, lv[lvl] + 0.012 + (up || 0), fwd, w, h, d, col); };
   }
-  function dressCountShelf(B, g, cs) {
-    const yaw = cs > 0 ? PI : 0;
-    const put = steelShelf(B, g.shelf.x, g.shelf.z, yaw);
+  function dressCountShelf(B, t) {
+    const put = steelShelf(B, t.x, t.z, t.yaw);
     const cb = COL.card, cbD = COL.cardD;
     // the cash box: a grey steel box, lid seam, fold-down handle
     put(1, -0.22, 0, 0.33, 0.09, 0.25, 0x55615a);
@@ -1126,7 +1588,7 @@
     put(2, 0.2, 0, 0.3, 0.1, 0.3, cb);
     put(2, 0.2, 0, 0.31, 0.02, 0.31, cbD, 0.08);
     // the roll: lying across the top shelf
-    cylH(B, g.shelf.x, B.fy + 1.56 + 0.012 + 0.07, g.shelf.z, 0.07, 0.34, true, 0xdadfda);
+    B.box(t.x, B.fy + 1.56 + 0.012 + 0.07, t.z, 0.34, 0.14, 0.14, 0xdadfda, { shape: "hcyl", yaw: t.ax ? 0 : HP });
   }
   // A TIPPED TABLE: the top stands on edge toward the door; legs point away.
   function tippedTable(B, c) {
@@ -1170,30 +1632,6 @@
       }
     }
     B.solid(x - (fx ? 0.42 : 0.29), x + (fx ? 0.42 : 0.29), z - (fx ? 0.29 : 0.42), z + (fx ? 0.29 : 0.42), B.fy, B.fy + 0.63);
-  }
-  // A FLOOR MATTRESS: the tick, a fitted sheet wrapped over its top edge, a
-  // pillow at the wall end, a blanket thrown over the foot two thirds and
-  // hanging down its sides. On the floor: nothing floats.
-  function mattress(B, s, i) {
-    const len = 1.9, wid = 0.9, H = 0.2;
-    // forward = toward the head (the wall)
-    const p = frame(B, s.x, s.z, s.hdx, s.hdz, B.fy);
-    const tick = [0xd9d4c4, 0xc8c2b0, 0xb9b3a0][i % 3];
-    p(0, 0, 0, wid, H, len, tick);
-    p(0, 0.002, 0, wid + 0.006, 0.02, len + 0.006, mulHex(tick, 0.78));          // the boxed seam at the floor
-    const sheet = SHEETS[i % SHEETS.length];
-    if (i % 3 !== 2) p(0, H - 0.05, 0, wid + 0.008, 0.052, len + 0.008, sheet);  // fitted sheet
-    // pillow: two nested boxes so it is soft at the edges
-    p(0, H, len / 2 - 0.24, 0.56, 0.09, 0.34, 0xe6e2d8);
-    p(0, H, len / 2 - 0.24, 0.6, 0.06, 0.37, 0xe6e2d8);
-    // the blanket
-    const bl = BLANKETS[(i + (s.x > 0 ? 1 : 0)) % BLANKETS.length];
-    const bLen = len * (0.55 + 0.12 * ((i * 7) % 3) / 2), f0 = -len / 2 - 0.02, f1 = f0 + bLen;
-    p(0, H + 0.004, (f0 + f1) / 2, wid + 0.04, 0.028, bLen, bl);                 // over the top
-    for (let q = -1; q <= 1; q += 2) p(q * (wid / 2 + 0.022), 0.03, (f0 + f1) / 2, 0.014, H - 0.02, bLen - 0.04, mulHex(bl, 0.88));   // hanging down the sides
-    p(0, 0.02, f0 - 0.007, wid + 0.04, H - 0.01, 0.014, mulHex(bl, 0.88));       // over the foot
-    p(0, H + 0.03, f1 - 0.07, wid + 0.03, 0.05, 0.16, mulHex(bl, 1.08));         // turned back at the top edge
-    return { top: B.fy + H };
   }
   function clothesRail(B, s, h) {
     const len = 1.5, p = piece(B, s.x, s.z, Math.atan2(s.fx, s.fz));
@@ -1275,139 +1713,742 @@
   }
 
   /* ========================================================================
-     3. THE FLOORS.
+     2b. THE REST OF THE HOUSE: what stands in the rooms the plan makes.
+     Round things are real cylinders here (B.box o.shape "cyl" / "hcyl").
      ======================================================================== */
-  function drawGround(B, g) {
-    const C = g.C, cs = g.cs, fy = B.fy;
-    const lot = B.lot || null;
-    const st = lot && lot.building && lot.building.stash;
-    const looted = !!(st && st.looted);
-    const ours = !!(lot && lot.building && lot.building.playerTurf);
-    const h = function (a, c) { return B.h(a, c, 0xb1); };
-    // the gang's stash IS the count table
-    if (st) { st.x = B.ox + g.table.x; st.z = B.oz + g.table.z; }
-    // FLOORS: worn timber in the lounge, sealed slab in the count room, cut
-    // at the partition so neither room's light smears across the wall line
-    if (g.wall) {
-      B.plane(g.lounge.x0, g.lounge.z0, g.lounge.x1, g.lounge.z1, fy, "wood", 0xa89a88, { cell: 0.6 });
-      B.plane(g.band.x0, g.band.z0, g.band.x1, g.band.z1, fy, "concrete", 0xb8b2a6, { cell: 0.6 });
-    } else B.plane(C.X0, C.Z0, C.X1, C.Z1, fy, "concrete", 0xb8b2a6, { cell: 0.6 });
-    drywallCeiling(B, C.X0, C.Z0, C.X1, C.Z1, 0xd4cec2, 0xb3);
-    skinWalls(B, "brick", 0xc9bdb2, true, { salt: 0xb4 });
-    dressWindows(B, function (w) {
-      const wz = w.axis === "x" ? w.side * (B.b.d / 2) : (w.a0 + w.a1) / 2;
-      const inBand = w.axis === "x" ? (cs > 0 ? wz >= g.zp - 0.05 : wz <= g.zp + 0.05)
-                                    : (cs > 0 ? w.a1 > g.zp : w.a0 < g.zp);
-      return inBand ? "brick" : "curtain";
-    }, g.wall ? { axis: "z", at: g.zp } : null);
-    // THE PARTITION: solid, plaster over studs, one doorway at the far end
-    // with its steel door standing open against the jamb
-    if (g.wall) {
-      for (let i = 0; i < g.segs.length; i++) {
-        const s = g.segs[i];
-        const inGap = g.gx > s[0] + 0.5 && g.gx < s[1] - 0.5;
-        const gaps = inGap ? [{ c: g.gx, w: g.gapW, h: 2.05 }] : [];
-        B.wall("x", g.zp, s[0], s[1], { gaps: gaps, mat: "plaster", tint: 0xbdb5a5, casing: 0x6b5a48, skirt: 0x4a443e });
-        if (inGap) {
-          const hx = g.gx - g.side * (g.gapW / 2 - 0.03);                    // the hinge jamb, room side
-          const lz = g.zp + cs * (0.06 + 0.45);
-          B.box(hx, fy + 1.0, lz, 0.045, 2.0, 0.88, 0x59606a, { solid: true });   // the leaf, open 90 degrees
-          B.box(hx - g.side * 0.03, fy + 1.0, lz + cs * 0.3, 0.02, 0.05, 0.12, 0xb8b8b0);   // lever
-          B.box(hx - g.side * 0.03, fy + 1.15, lz + cs * 0.33, 0.02, 0.07, 0.07, 0xb8b8b0); // deadbolt
-          B.box(hx, fy + 0.12, lz, 0.05, 0.2, 0.86, 0x4a5058);                          // kick plate
-        }
-      }
-    }
-    // ---- COUNT ROOM
-    countTable(B, g.table.x, g.table.z, true, !looted, h, cs);
-    foldChair(B, g.chair.x, g.chair.z, g.chair.face, true);
-    if (!looted && !ours) B.loot(g.table.x, g.table.z, "countroom", { lot: lot });
-    if (g.duffel) duffelBag(B, g.duffel.x, g.duffel.z, true, !looted);
-    if (g.shelf) dressCountShelf(B, g, cs);
-    // a caged bulb over the table, the light confined to the room it lights
-    cageLight(B, g.table.x, g.table.z, { drop: 0.7, r: 3.8, i: 0.95, rect: g.wall ? g.band : null });
-    // ---- LOUNGE
-    if (g.sofa) {
-      const s = g.sofa, t = g.tv;
-      const mx = (s.x + t.x) / 2, mz = (s.z + t.z) / 2;
-      const ax = Math.abs(t.x - s.x) > Math.abs(t.z - s.z);     // sofa-to-TV runs along x
-      // the rug: a bound border, a field, a stain on it
-      B.box(mx, fy + 0.005, mz, ax ? 2.3 : 2.0, 0.01, ax ? 2.0 : 2.3, 0x4f3a2e);
-      B.box(mx, fy + 0.0105, mz, ax ? 2.1 : 1.8, 0.001, ax ? 1.8 : 2.1, 0x6b4a3a);
-      B.box(mx + 0.3, fy + 0.0118, mz - 0.2, 0.42, 0.001, 0.3, 0x523a2c);
-      B.furn("sofa", s.x, s.z, s.yaw, { len: s.len, tone: 0x5b4d3e });
-      tvOnCrate(B, t.x, t.z, t.yaw, true);
-      // the "coffee table": two milk crates and a board
-      const cx = s.x + (t.x - s.x) * 0.42, cz = s.z + (t.z - s.z) * 0.42;
-      const px = ax ? 0 : 0.35, pz = ax ? 0.35 : 0;
-      milkCrate(B, cx - px, fy, cz - pz, 0x2c4a8a);
-      milkCrate(B, cx + px, fy, cz + pz, 0x8a2c2c);
-      const bt = fy + 0.33;
-      B.box(cx, bt + 0.009, cz, ax ? 0.45 : 1.05, 0.018, ax ? 1.05 : 0.45, 0x8e7048, { mat: "wood", uv: 1.2 });
-      const T = bt + 0.018;
-      pizzaBox(B, cx - px * 0.8, T, cz - pz * 0.8, 2);
-      ashtray(B, cx + px * 0.5, T, cz + pz * 0.5);
-      for (let i = 0; i < 3; i++) can(B, cx + px * (0.12 + i * 0.1) + pz * 0.12, T, cz + pz * (0.12 + i * 0.1) + px * 0.12, CAN[i % CAN.length], false, false);
-      // cans on the floor in the gap between the sofa and the TV, never under
-      // either: u runs sofa -> TV, v across
-      const ux = (t.x - s.x) / 2.7, uz = (t.z - s.z) / 2.7, vx = -uz, vz = ux;
-      for (let i = 0; i < 6; i++) {
-        const u = 0.62 + h(i, 3) * 1.6, v = (h(i, 4) - 0.5) * 2.0;
-        if (Math.abs(u - 1.13) < 0.42 && Math.abs(v) < 0.72) continue;   // the crate table
-        const x = s.x + ux * u + vx * v, z = s.z + uz * u + vz * v;
-        if (!B.clear(x, z, 0.1)) continue;
-        can(B, x, fy, z, CAN[i % CAN.length], h(i, 5) < 0.6, h(i, 6) < 0.5);
-      }
-      cageLight(B, mx, mz, { cage: false, drop: 0.5, r: 4.6, i: 0.55, color: 0xffe0b0, rect: g.wall ? g.lounge : null });
-    }
-    // the lookout by the door
-    if (g.lookout) {
-      foldChair(B, g.lookout.x, g.lookout.z, g.lookout.face, true);
-      if (g.lookout.crate) {
-        const c = g.lookout.crate, T = milkCrate(B, c.x, fy, c.z, 0x2d6b3a);
-        B.box(c.x, T + 0.005, c.z, 0.36, 0.01, 0.36, 0x7a6048, { mat: "wood", uv: 1.2 });
-        ashtray(B, c.x - 0.07, T + 0.01, c.z - 0.07);
-        can(B, c.x + 0.09, T + 0.01, c.z + 0.08, CAN[Math.floor(h(9, 9) * CAN.length) % CAN.length], false, false);
-        B.box(c.x + 0.06, T + 0.015, c.z - 0.1, 0.072, 0.009, 0.15, 0x111111);           // a phone
-        B.box(c.x + 0.06, T + 0.0195, c.z - 0.1, 0.064, 0.001, 0.138, 0x1c2430);
-      }
-      const d = C.door;
-      // a fluorescent batten over the entrance
-      B.light(d.x + d.nx * 2.2, d.z + d.nz * 2.2, { kind: "strip", len: 1.2, axis: Math.abs(d.nz) > 0.5 ? "x" : "z",
-        r: 4.4, i: 0.55, color: 0xf2f4ff, rect: g.wall ? g.lounge : null });
-    }
-    // cover
-    if (g.cover) tippedTable(B, g.cover);
-    for (let i = 0; i < g.crates.length; i++) {
-      // the stack by the wall has a reason to be there: a fridge, the water
-      const c = g.crates[i], fx = Math.abs(c.x - C.X0) < Math.abs(c.x - C.X1) ? 1 : -1;
-      const wx = fx > 0 ? C.X0 : C.X1;
-      if (i === 0) miniFridge(B, wx + fx * 0.27, c.z, fx, 0);
-      else waterCases(B, wx + fx * 0.44, c.z, fx, 0, h);
-    }
-    // pizza boxes and a bin bag by the partition
-    const tz = g.zp - cs * 0.32;
-    const tx = clamp(g.gx + (g.side > 0 ? -1.2 : 1.2), C.X0 + 0.4, C.X1 - 0.4);
-    if (B.clear(tx, tz, 0.2)) { trashBag(B, tx, tz, 1); pizzaBox(B, tx + (g.side > 0 ? -0.55 : 0.55), fy, tz, 3); }
+  // a piece frame for round parts: lat along the piece, fwd the way it faces
+  function rnd(B, x, z, fx, fz, y0) {
+    fx = Math.round(fx); fz = Math.round(fz);
+    const lx = fz, lz = -fx;
+    const at = function (lat, fwd) { return [x + lat * lx + fwd * fx, z + lat * lz + fwd * fz]; };
+    return {
+      at: at,
+      // upright, standing at `up`
+      cyl: function (lat, up, fwd, dia, h, col, o) {
+        const q = at(lat, fwd);
+        return B.box(q[0], y0 + up + h / 2, q[1], dia, h, dia, col, Object.assign({ shape: "cyl" }, o || {}));
+      },
+      // lying, its axis at height `up`, along "lat" or "fwd"
+      hcyl: function (lat, up, fwd, len, dia, along, col, o) {
+        const q = at(lat, fwd);
+        const onX = along === "lat" ? lx !== 0 : fx !== 0;
+        return B.box(q[0], y0 + up, q[1], len, dia, dia, col, Object.assign({ shape: "hcyl", yaw: onX ? 0 : HP }, o || {}));
+      },
+    };
+  }
+  function solidAt(B, t, len, deep, h) {
+    const hx = t.fx ? deep / 2 : len / 2, hz = t.fx ? len / 2 : deep / 2;
+    B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + h);
   }
 
-  function drawKitchen(B, k) {
-    const C = k.C, fy = B.fy, t = k.table;
+  // A 200 L STEEL DRUM: the barrel, its two rolling hoops, the chime round
+  // the head, the lid set down inside it, the two bungs
+  function drum(B, x, z, col, open) {
+    const y = B.fy, r = rnd(B, x, z, 0, 1, y), dk = mulHex(col, 0.72);
+    r.cyl(0, 0, 0, 0.57, 0.88, col);
+    r.cyl(0, 0.27, 0, 0.6, 0.03, dk); r.cyl(0, 0.58, 0, 0.6, 0.03, dk);       // rolling hoops
+    r.cyl(0, 0, 0, 0.59, 0.025, dk); r.cyl(0, 0.862, 0, 0.59, 0.025, dk);     // chimes
+    if (open) {
+      r.cyl(0, 0.8, 0, 0.53, 0.07, 0x16130f);                                  // the black inside
+      B.box(x + 0.06, y + 0.875, z - 0.04, 0.3, 0.012, 0.05, 0x3a3128);        // a charred board end
+      B.box(x - 0.08, y + 0.88, z + 0.07, 0.05, 0.012, 0.26, 0x2a231c);
+      for (let i = 0; i < 4; i++) {                                            // draught holes punched round the foot
+        const a = i * HP + 0.4;
+        B.box(x + Math.cos(a) * 0.286, y + 0.16, z + Math.sin(a) * 0.286, 0.05, 0.05, 0.05, 0x0d0b09);
+      }
+    } else {
+      r.cyl(0, 0.862, 0, 0.53, 0.006, mulHex(col, 0.86));                      // the head, set down in the chime
+      r.cyl(0.17, 0.866, 0.05, 0.07, 0.022, 0xb9b4a6);                         // 2" bung
+      r.cyl(-0.18, 0.866, -0.1, 0.035, 0.018, 0xb9b4a6);                       // vent bung
+    }
+    B.solid(x - 0.27, x + 0.27, z - 0.27, z + 0.27, y, y + 0.88);
+  }
+  function drawDrums(B, t) {
+    const cols = t.blue ? [0x2f5f9a, 0x2f5f9a, 0x24507f, 0x356aa8] : [0x4a4d4f, 0x7a3326, 0x3d5a3a, 0x2c2e31];
+    const n = t.n || 3, step = t.len / n;
+    for (let i = 0; i < n; i++) {
+      const a = -t.len / 2 + step * (i + 0.5);
+      const x = t.x + (t.ax ? a : 0), z = t.z + (t.ax ? 0 : a);
+      drum(B, x, z, cols[(i + Math.floor(B.h(t.x, t.z, 0x31) * 4)) % cols.length], false);
+    }
+    // a hand pump standing in one of them
+    const a0 = -t.len / 2 + step * 0.5, px = t.x + (t.ax ? a0 : 0) + 0.17, pz = t.z + (t.ax ? 0 : a0) + 0.05;
+    B.box(px, B.fy + 1.1, pz, 0.035, 0.44, 0.035, 0x9aa0a4, { shape: "cyl" });
+    B.box(px + 0.09, B.fy + 1.28, pz, 0.2, 0.03, 0.03, 0x9aa0a4);
+    B.box(px, B.fy + 1.34, pz, 0.05, 0.05, 0.05, 0xc23a36);
+  }
+  // A JERRYCAN: the pressed body with its cross ribs, the three-bar handle,
+  // the cam spout
+  function jerry(B, x, z, ax, col) {
+    const p = ax ? frame(B, x, z, 0, 1, B.fy) : frame(B, x, z, 1, 0, B.fy), dk = mulHex(col, 0.8);
+    p(0, 0, 0, 0.165, 0.4, 0.34, col);
+    p(0, 0.4, -0.03, 0.15, 0.05, 0.26, col);                              // shoulder
+    for (let s = -1; s <= 1; s += 2) {                                    // the pressed X on each face
+      p(s * 0.084, 0.08, 0, 0.004, 0.26, 0.05, dk); p(s * 0.084, 0.19, 0, 0.004, 0.05, 0.24, dk);
+    }
+    for (let i = -1; i <= 1; i++) p(i * 0.05, 0.45, -0.04, 0.02, 0.025, 0.2, dk);    // three-bar handle
+    p(0, 0.45, 0.13, 0.05, 0.05, 0.05, 0x2a2a2a);                         // spout neck
+    p(0, 0.5, 0.13, 0.06, 0.015, 0.07, 0x9a9a94);                         // cam lever
+  }
+  function drawJerry(B, t) {
+    const cols = [0xa8322a, 0x3d5a3a, 0xa8322a, 0xc9b23a];
+    for (let i = 0; i < (t.n || 3); i++) {
+      const a = -0.34 + i * 0.3 + (B.h(i, 3, 0x32) - 0.5) * 0.04;
+      jerry(B, t.x + (t.ax ? a : 0), t.z + (t.ax ? 0 : a), t.ax, cols[i % cols.length]);
+    }
+    solidAt(B, t, t.len, 0.38, 0.5);
+  }
+  // A SITE GENERATOR in its tube frame: engine with its fins and recoil
+  // starter, the alternator, the tank across the top, the outlet panel, the
+  // silencer, two wheels and the barrow handles; a lead run to a power strip
+  function drawGenerator(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
+    const tube = 0x1d1f22, yel = 0xd8a520, eng = 0x34383c, al = 0x9aa0a6;
+    const L = 1.05, D = 0.6;
+    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * (L / 2 - 0.02), 0.1, c * (D / 2 - 0.02), 0.035, 0.6, 0.035, tube);   // the frame's posts
+    for (let c = -1; c <= 1; c += 2) { p(0, 0.68, c * (D / 2 - 0.02), L, 0.035, 0.035, tube); p(0, 0.1, c * (D / 2 - 0.02), L, 0.035, 0.035, tube); }
+    for (let a = -1; a <= 1; a += 2) { p(a * (L / 2 - 0.02), 0.68, 0, 0.035, 0.035, D, tube); p(a * (L / 2 - 0.02), 0.1, 0, 0.035, 0.035, D, tube); }
+    p(0, 0.5, 0, L - 0.2, 0.16, D - 0.1, yel);                              // the fuel tank
+    p(0, 0.66, 0, L - 0.3, 0.02, D - 0.2, mulHex(yel, 0.9));
+    r.cyl(-0.25, 0.68, 0.05, 0.09, 0.035, 0x1a1a1a);                         // filler cap
+    p(0.12, 0.135, 0, 0.36, 0.34, 0.34, eng);                                // the engine block
+    for (let i = 0; i < 6; i++) p(0.12, 0.3 + i * 0.03, 0, 0.4, 0.008, 0.38, 0x4a4f54);   // cooling fins
+    r.hcyl(0.12, 0.3, 0.215, 0.07, 0.3, "fwd", 0x23262a);                   // recoil starter housing
+    p(0.22, 0.4, 0.26, 0.05, 0.03, 0.02, 0x111111);                          //   its pull handle
+    r.hcyl(-0.26, 0.29, 0, 0.36, 0.3, "lat", al);                            // the alternator
+    r.hcyl(-0.26, 0.29, 0, 0.02, 0.33, "lat", 0x6a7076);                     //   its end bell joint
+    p(-0.46, 0.2, 0.0, 0.05, 0.28, 0.4, 0x2a2d31);                           // the outlet panel
+    for (let i = 0; i < 3; i++) p(-0.49, 0.3 + (i === 2 ? 0.1 : 0), -0.1 + (i % 2) * 0.16, 0.012, 0.07, 0.07, i === 2 ? 0xc23a36 : 0x0f1012);
+    p(-0.49, 0.42, -0.12, 0.012, 0.02, 0.02, 0x7fe08a, { glow: true });      // running lamp
+    r.hcyl(0.38, 0.5, -0.2, 0.34, 0.12, "fwd", 0x5a5f64);                    // silencer
+    p(0.38, 0.5, -0.4, 0.035, 0.035, 0.07, 0x3a3d40);                        // tail pipe
+    for (let c = -1; c <= 1; c += 2) {
+      r.hcyl(0.4, 0.11, c * (D / 2 + 0.04), 0.06, 0.22, "fwd", 0x151515);    // wheels
+      r.hcyl(0.4, 0.11, c * (D / 2 + 0.075), 0.012, 0.09, "fwd", 0xb8b8b0);  //   hubs
+      p(-0.42, 0, c * (D / 2 - 0.04), 0.06, 0.1, 0.06, 0x151515);            // rubber feet
+      p(-0.66, 0.66, c * (D / 2 - 0.02), 0.3, 0.03, 0.03, tube);             // barrow handles
+      p(-0.8, 0.655, c * (D / 2 - 0.02), 0.1, 0.04, 0.04, 0x111111);         //   grips
+    }
+    // the lead: out of the panel, along the floor to a power strip
+    p(-0.62, 0.006, 0.36, 0.3, 0.012, 0.012, 0xd9722a); p(-0.47, 0.006, 0.2, 0.012, 0.012, 0.33, 0xd9722a);
+    p(-0.47, 0.12, 0.04, 0.012, 0.24, 0.012, 0xd9722a);
+    p(-0.86, 0, 0.36, 0.26, 0.04, 0.06, 0xe8e6e0); for (let i = 0; i < 4; i++) p(-0.94 + i * 0.055, 0.04, 0.36, 0.03, 0.004, 0.03, 0x2a2a2a);
+    solidAt(B, t, 1.1, 0.66, 0.72);
+    B.lamp(t.x, t.z, y + 1.0, { color: 0xfff0d0, r: 2.6, i: 0.18 });
+  }
+  // GAS BOTTLES chained to the wall: the cylinder, its domed shoulder, the
+  // valve guard cap
+  function drawBottles(B, t) {
+    const y = B.fy, r = rnd(B, t.x, t.z, t.fx, t.fz, y), p = frame(B, t.x, t.z, t.fx, t.fz, y);
+    const n = t.n || 4, cols = [0x8a8f93, 0x7a2f2a, 0x8a8f93, 0x2f5f4a];
+    for (let i = 0; i < n; i++) {
+      const lat = -t.len / 2 + (i + 0.5) * (t.len / n);
+      r.cyl(lat, 0, 0, 0.23, 1.15, cols[i % 4]);
+      r.cyl(lat, 1.15, 0, 0.19, 0.07, mulHex(cols[i % 4], 1.1));
+      r.cyl(lat, 1.22, 0, 0.12, 0.05, mulHex(cols[i % 4], 1.15));
+      r.cyl(lat, 1.27, 0, 0.1, 0.13, 0x2a2c2e);                              // valve guard
+      r.cyl(lat, 0, 0, 0.245, 0.03, 0x2a2c2e);                               // foot ring
+    }
+    p(0, 0.86, 0.13, t.len + 0.1, 0.02, 0.012, 0x6a6e72);                    // the chain across them
+    for (let s = -1; s <= 1; s += 2) p(s * (t.len / 2 + 0.05), 0.84, -0.02, 0.03, 0.06, 0.3, 0x4a4d50);   // its wall eyes
+    solidAt(B, t, t.len, 0.3, 1.4);
+  }
+  // A CARTON: the box, its flaps' seam, the tape down it, a label
+  function carton(B, x, y, z, w, h, d, tone, ax) {
+    const c = mulHex(COL.card, tone);
+    B.box(x, y + h / 2, z, w, h, d, c);
+    B.box(x, y + h + 0.001, z, ax ? w - 0.01 : 0.055, 0.002, ax ? 0.055 : d - 0.01, 0xcdb98a);       // tape
+    B.box(x + (ax ? 0 : w / 2 + 0.001), y + h * 0.55, z + (ax ? d / 2 + 0.001 : 0), ax ? w * 0.4 : 0.002, h * 0.3, ax ? 0.002 : d * 0.4, 0xe8e6de);   // label
+    return y + h;
+  }
+  // A PALLET (1200 x 1000): three runners, the deck boards, the foot boards;
+  // and what is stacked on it
+  function drawPallet(B, t) {
+    const y = B.fy, ax = t.ax;                     // ax: its 1.2 m side runs along local x
+    const W = ax ? 1.2 : 1.0, Dp = ax ? 1.0 : 1.2, wood = 0xb39a6c, woodD = 0x9a8258;
+    for (let i = -1; i <= 1; i++) {
+      if (ax) B.box(t.x, y + 0.072, t.z + i * 0.45, 1.2, 0.1, 0.1, woodD, { mat: "wood", uv: 1.2 });
+      else B.box(t.x + i * 0.45, y + 0.072, t.z, 0.1, 0.1, 1.2, woodD, { mat: "wood", uv: 1.2 });
+      if (ax) B.box(t.x + i * 0.55, y + 0.011, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
+      else B.box(t.x, y + 0.011, t.z + i * 0.55, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
+    }
+    for (let i = 0; i < 5; i++) {
+      const a = -0.55 + i * 0.275;
+      if (ax) B.box(t.x + a, y + 0.133, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
+      else B.box(t.x, y + 0.133, t.z + a, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
+    }
+    const T = y + 0.144, h = function (a, c) { return B.h(t.x + a, t.z + c, 0x41); };
+    let top = T;
+    if (t.load === "tvs") {
+      // flat-screen cartons stood on edge, the picture of the set printed on each
+      for (let i = 0; i < 4; i++) {
+        const a = -0.3 + i * 0.2;
+        const bx = t.x + (ax ? 0 : a), bz = t.z + (ax ? a : 0);
+        B.box(bx, T + 0.36, bz, ax ? 1.12 : 0.15, 0.72, ax ? 0.15 : 0.95, 0xe6e2d8);
+        B.box(bx + (ax ? 0 : 0.076), T + 0.38, bz + (ax ? 0.076 : 0), ax ? 0.8 : 0.002, 0.44, ax ? 0.002 : 0.68, 0x1b2a3c);
+        B.box(bx + (ax ? -0.42 : 0.076), T + 0.1, bz + (ax ? 0.076 : -0.34), ax ? 0.2 : 0.002, 0.06, ax ? 0.002 : 0.2, 0xc23a36);
+      }
+      top = T + 0.72;
+    } else if (t.load === "bales") {
+      // bricks of product taped in tan, stacked square and wrapped in film
+      for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+        if (k === 3 && (i + j) % 3 === 0) continue;
+        const a = -0.36 + i * 0.24, c = -0.26 + j * 0.26;
+        B.box(t.x + (ax ? a : c), T + 0.035 + k * 0.072, t.z + (ax ? c : a), ax ? 0.225 : 0.245, 0.068, ax ? 0.245 : 0.225, (i + j + k) & 1 ? 0xc9b48a : 0xbfa97c);
+      }
+      B.box(t.x, T + 0.15, t.z, ax ? 1.0 : 0.82, 0.3, ax ? 0.82 : 1.0, 0xdfe6e8, { glass: true });
+      for (let s = -1; s <= 1; s += 2) B.box(t.x + (ax ? s * 0.3 : 0), T + 0.15, t.z + (ax ? 0 : s * 0.3), ax ? 0.03 : 0.83, 0.302, ax ? 0.83 : 0.03, 0x151515);
+      top = T + 0.3;
+    } else if (t.load === "sacks") {
+      // 25 kg paper sacks, each course laid across the one under it
+      for (let k = 0; k < 5; k++) for (let i = 0; i < 2; i++) {
+        const cross = (k & 1) === 0, a = (i - 0.5) * 0.5;
+        const sx = (cross === ax) ? 0.46 : 0.86, sz = (cross === ax) ? 0.86 : 0.46;
+        B.box(t.x + ((cross === ax) ? a : 0), T + 0.065 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx, 0.12, sz, k & 1 ? 0xc2ad84 : 0xb8a274);
+        B.box(t.x + ((cross === ax) ? a : 0), T + 0.127 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx * 0.5, 0.002, sz * 0.5, 0x7d6a48);
+      }
+      top = T + 0.63;
+    } else {
+      // cartons, two courses and an odd one on top
+      for (let k = 0; k < 2; k++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
+        if (k === 1 && i === 1 && j === 1 && h(1, 1) < 0.6) continue;
+        carton(B, t.x + (i - 0.5) * (W / 2 - 0.02), T + k * 0.42, t.z + (j - 0.5) * (Dp / 2 - 0.02), W / 2 - 0.05, 0.4, Dp / 2 - 0.05, 0.9 + 0.14 * h(i + k, j), ax);
+      }
+      top = T + 0.84;
+    }
+    B.solid(t.x - W / 2, t.x + W / 2, t.z - Dp / 2, t.z + Dp / 2, y, top);
+  }
+  // CRATES by a wall: a row of them, one stacked on two
+  function drawCrates(B, t) {
+    const n = t.n || 2, y = B.fy, step = t.len / n;
+    for (let i = 0; i < n; i++) {
+      const a = -t.len / 2 + step * (i + 0.5), x = t.x + (t.ax ? a : 0), z = t.z + (t.ax ? 0 : a);
+      const w = t.ax ? step - 0.06 : t.deep - 0.1, d = t.ax ? t.deep - 0.1 : step - 0.06;
+      const top = crateBox(B, x, y, z, w, 0.52, d, i & 1 ? COL.crate : mulHex(COL.crate, 0.9));
+      if (i === 0 && n > 1) crateBox(B, x + (t.ax ? step * 0.45 : 0), top, z + (t.ax ? 0 : step * 0.45), w * 0.9, 0.44, d * 0.9, mulHex(COL.crate, 1.06));
+    }
+    solidAt(B, t, t.len, t.deep, 0.54);
+    if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
+  }
+  // THE GUNS' CRATE: olive, rope handles, a stencil strip on the lid
+  function drawWCrate(B, t) {
+    const fy = B.fy, ax = t.ax;
+    const top = crateBox(B, t.x, fy, t.z, ax ? 1.2 : 0.48, 0.44, ax ? 0.48 : 1.2, 0x55603f, { solid: true });
+    B.box(t.x + (ax ? 0 : t.fx * 0.05), top + 0.001, t.z + (ax ? t.fz * 0.05 : 0), ax ? 0.5 : 0.1, 0.002, ax ? 0.1 : 0.5, 0xd8d0b0);
+    for (let q = -1; q <= 1; q += 2)
+      B.box(t.x + (ax ? q * 0.615 : 0), fy + 0.3, t.z + (ax ? 0 : q * 0.615), ax ? 0.02 : 0.16, 0.03, ax ? 0.16 : 0.02, 0x8a7a5a);
+    if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
+  }
+  // what a steel shelf carries
+  function ammoCan(put, lvl, lat, fwd) {
+    put(lvl, lat, fwd, 0.15, 0.18, 0.28, 0x4d5a3a);
+    put(lvl, lat, fwd, 0.16, 0.02, 0.29, 0x3d4a2e, 0.18);                     // lid
+    put(lvl, lat, fwd, 0.03, 0.02, 0.12, 0x2a2a2a, 0.2);                      // carry handle
+    put(lvl, lat, fwd + 0.146, 0.06, 0.05, 0.008, 0x2a2a2a, 0.12);            // latch
+  }
+  function drawShelf(B, t) {
+    const put = steelShelf(B, t.x, t.z, t.yaw);
+    const h = function (a, c) { return B.h(t.x + a, t.z + c, 0x51); };
+    const load = t.load || "boxes";
+    if (load === "product" || load === "cash") {
+      // kilo bricks wrapped in tan tape, a stamp on each; or cash in vacuum bags
+      for (let lvl = 1; lvl <= 2; lvl++) for (let i = 0; i < 4; i++) {
+        const nk = 1 + Math.floor(h(i, lvl) * 3);
+        for (let k = 0; k < nk; k++) {
+          if (load === "cash" && lvl === 2) {
+            put(lvl, -0.36 + i * 0.24, 0, 0.2, 0.07, 0.3, COL.billEdge, k * 0.075);
+            put(lvl, -0.36 + i * 0.24, 0, 0.205, 0.073, 0.305, 0xdfe6e8, k * 0.075);
+          } else {
+            put(lvl, -0.36 + i * 0.24, 0, 0.2, 0.062, 0.13, k & 1 ? 0xc9b48a : 0xbfa97c, k * 0.064);
+            put(lvl, -0.36 + i * 0.24, 0.02, 0.06, 0.002, 0.06, 0x8a2f24, k * 0.064 + 0.062);
+          }
+        }
+      }
+      put(0, -0.2, 0, 0.42, 0.3, 0.3, COL.card); put(0, -0.2, 0, 0.43, 0.02, 0.31, COL.cardD, 0.28);
+      put(0, 0.26, 0, 0.36, 0.22, 0.3, 0x2d3128);                                // a holdall
+      put(3, 0, 0, 0.5, 0.16, 0.26, 0x9aa0a4);                                   // a roll of film, boxed
+    } else if (load === "jugs") {
+      for (let lvl = 1; lvl <= 2; lvl++) for (let i = 0; i < 5; i++) {
+        const col = (i + lvl) % 3 === 0 ? 0x3d6fa8 : COL.jug;
+        put(lvl, -0.38 + i * 0.19, 0, 0.16, 0.27, 0.14, col);
+        put(lvl, -0.38 + i * 0.19, 0, 0.12, 0.03, 0.1, col, 0.27);
+        put(lvl, -0.38 + i * 0.19 + 0.04, 0, 0.04, 0.035, 0.04, 0xd0452f, 0.3);
+      }
+      put(0, -0.2, 0, 0.42, 0.28, 0.3, COL.card); put(0, 0.25, 0, 0.36, 0.3, 0.28, 0xe0e0da);
+      put(3, 0.1, 0, 0.5, 0.14, 0.28, 0xb9bec2);                                 // foil trays
+    } else if (load === "ammo") {
+      for (let i = 0; i < 4; i++) ammoCan(put, 0, -0.33 + i * 0.22, 0);
+      for (let i = 0; i < 3; i++) ammoCan(put, 1, -0.3 + i * 0.3, 0);
+      for (let i = 0; i < 6; i++) put(2, -0.4 + i * 0.16, 0, 0.13, 0.05 + (i % 3) * 0.05, 0.11, [0xb8392e, 0xd9a520, 0x2e6fbf][i % 3]);   // boxed shells
+      put(3, -0.2, 0, 0.44, 0.08, 0.3, 0x23262a); put(3, -0.2, 0, 0.4, 0.08, 0.28, 0x2d3034, 0.08);   // folded vests
+      put(3, 0.3, 0, 0.3, 0.14, 0.24, 0x23262a);
+    } else if (load === "tools") {
+      put(1, -0.2, 0, 0.46, 0.2, 0.22, 0xb8322a); put(1, -0.2, 0, 0.2, 0.03, 0.03, 0x1a1a1a, 0.21);   // a toolbox
+      put(1, 0.28, 0, 0.26, 0.2, 0.18, 0x23262a); put(1, 0.28, -0.05, 0.03, 0.02, 0.03, 0xb8322a, 0.2); put(1, 0.36, -0.05, 0.03, 0.02, 0.03, 0x2a2a2a, 0.2);   // a battery
+      put(0, -0.22, 0, 0.3, 0.3, 0.3, 0xd9722a); put(0, -0.22, 0, 0.32, 0.03, 0.32, 0x23262a, 0.13);    // a cable reel
+      put(0, 0.25, 0, 0.2, 0.26, 0.14, 0x2f4a6d); put(0, 0.25, 0, 0.06, 0.04, 0.06, 0x1a1a1a, 0.26);     // oil
+      for (let i = 0; i < 4; i++) put(2, -0.36 + i * 0.22, 0, 0.1, 0.16, 0.1, [0x8a8f93, 0xc23a36, 0x2f5f9a, 0xd8d8d0][i]);   // tins
+      put(3, 0, 0, 0.6, 0.1, 0.3, COL.card);
+    } else {
+      for (let lvl = 0; lvl <= 2; lvl++) for (let i = 0; i < 2; i++) {
+        const w = 0.34 + h(i, lvl) * 0.1, hh = 0.22 + h(lvl, i + 3) * 0.14;
+        put(lvl, -0.24 + i * 0.47, 0, w, hh, 0.3, mulHex(COL.card, 0.9 + 0.15 * h(i + 5, lvl)));
+        put(lvl, -0.24 + i * 0.47, 0, 0.05, 0.002, 0.3, 0xcdb98a, hh);
+      }
+      put(3, -0.15, 0, 0.46, 0.2, 0.3, COL.card);
+    }
+  }
+  // the vacuum sealer's table in the count room: the machine, a roll of bags,
+  // blocks of cash already sealed
+  function drawSealer(B, t) {
+    const T = foldTable(B, t.x, t.z, t.ax, 1.5, 0.7, 0xcfc8b6);
+    const p = frame(B, t.x, t.z, t.fx, t.fz, T), r = rnd(B, t.x, t.z, t.fx, t.fz, T);
+    p(-0.4, 0, 0, 0.42, 0.1, 0.2, 0x2a2b2d);                                 // the sealer
+    p(-0.4, 0.1, -0.04, 0.42, 0.02, 0.1, 0x3a3d41); p(-0.4, 0.1, 0.07, 0.36, 0.006, 0.02, 0xb8453a);
+    p(-0.54, 0.105, 0.02, 0.03, 0.006, 0.03, 0x7fe08a, { glow: true });
+    r.hcyl(-0.4, 0.07, -0.24, 0.3, 0.13, "lat", 0xdadfda);                    // the roll of bag film
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 2 + (i & 1); k++) {
+      p(0.1 + i * 0.24, k * 0.058, 0.02, 0.2, 0.055, 0.3, COL.billEdge);     // sealed blocks of notes
+      p(0.1 + i * 0.24, k * 0.058, 0.02, 0.205, 0.058, 0.305, 0xdfe6e8, { glass: true });
+    }
+    p(0.6, 0, -0.2, 0.1, 0.1, 0.06, 0x23262a); p(0.6, 0.1, -0.2, 0.012, 0.03, 0.012, 0x9aa0a4);   // a marker pot
+  }
+  // THE ARMOURER'S BENCH: a rifle stripped on a rag, rods, oil, loaded mags
+  function drawBench(B, t) {
+    const T = foldTable(B, t.x, t.z, t.ax, 1.5, 0.7, 0x8f8a7c);
+    const p = frame(B, t.x, t.z, t.fx, t.fz, T), r = rnd(B, t.x, t.z, t.fx, t.fz, T);
+    p(-0.1, 0, 0, 1.0, 0.004, 0.44, 0x6d6a5c);                               // the rag
+    p(-0.3, 0.004, -0.08, 0.5, 0.05, 0.05, 0x1b1c1e);                        // receiver
+    p(-0.72, 0.004, -0.08, 0.34, 0.03, 0.03, 0x2a2b2e);                      // barrel
+    p(0.1, 0.004, -0.09, 0.3, 0.05, 0.1, 0x3a2a1c);                          // stock
+    p(-0.32, 0.004, 0.02, 0.05, 0.03, 0.14, 0x202124);                       // grip
+    p(-0.1, 0.004, 0.12, 0.36, 0.022, 0.03, 0x2a2b2e);                       // the bolt carrier, out
+    r.hcyl(-0.2, 0.012, 0.2, 0.6, 0.008, "lat", 0xb9b4a6);                   // cleaning rod
+    for (let i = 0; i < 3; i++) p(0.42 + i * 0.07, 0.004, 0.12, 0.05, 0.022, 0.16, 0x202124);    // magazines
+    r.cyl(0.62, 0, -0.2, 0.05, 0.13, 0x2f4a6d); r.cyl(0.62, 0.13, -0.2, 0.02, 0.04, 0xd0452f);   // oil
+    p(0.45, 0, -0.2, 0.14, 0.05, 0.1, 0xb8392e);                              // a box of rounds
+    const sx = t.x + t.fx * 0.62, sz = t.z + t.fz * 0.62;
+    foldChair(B, sx, sz, Math.atan2(-t.fx, -t.fz), true);
+  }
+  // A STEEL BUNK: four posts, two sprung frames, the top one railed, a ladder
+  // at the foot; each with a thin mattress, a pillow and a blanket
+  function bedding(p, up, i, wid, len, H, bare) {
+    const tick = [0xd9d4c4, 0xc8c2b0, 0xb9b3a0][i % 3];
+    p(0, up, 0, wid, H, len, tick);
+    p(0, up + 0.002, 0, wid + 0.006, 0.02, len + 0.006, mulHex(tick, 0.78));
+    if (bare) {                                                               // a stained tick and nothing else
+      p(0.12, up + H, -0.2, 0.36, 0.002, 0.5, mulHex(tick, 0.82)); p(-0.18, up + H, 0.4, 0.26, 0.002, 0.3, mulHex(tick, 0.86));
+      return;
+    }
+    const sheet = SHEETS[i % SHEETS.length];
+    if (i % 3 !== 2) p(0, up + H - 0.05, 0, wid + 0.008, 0.052, len + 0.008, sheet);
+    p(0, up + H, len / 2 - 0.24, 0.56, 0.09, 0.34, 0xe6e2d8);
+    p(0, up + H, len / 2 - 0.24, 0.6, 0.06, 0.37, 0xe6e2d8);
+    const bl = BLANKETS[(i * 3 + 1) % BLANKETS.length];
+    const bLen = len * (0.55 + 0.12 * ((i * 7) % 3) / 2), f0 = -len / 2 - 0.02, f1 = f0 + bLen;
+    p(0, up + H + 0.004, (f0 + f1) / 2, wid + 0.04, 0.028, bLen, bl);
+    for (let q = -1; q <= 1; q += 2) p(q * (wid / 2 + 0.022), up + 0.03, (f0 + f1) / 2, 0.014, H - 0.02, bLen - 0.04, mulHex(bl, 0.88));
+    p(0, up + 0.02, f0 - 0.007, wid + 0.04, H - 0.01, 0.014, mulHex(bl, 0.88));
+    p(0, up + H + 0.03, f1 - 0.07, wid + 0.03, 0.05, 0.16, mulHex(bl, 1.08));
+  }
+  function drawBunk(B, t) {
+    const p = frame(B, t.x, t.z, t.hdx, t.hdz, B.fy), st = 0x4a4f55, stD = 0x3a3e43;
+    const W = 0.92, L = 1.96;
+    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * (W / 2), 0, c * (L / 2), 0.04, 1.72, 0.04, st);   // posts
+    for (let lv = 0; lv < 2; lv++) {
+      const yb = lv ? 1.2 : 0.3;
+      for (let a = -1; a <= 1; a += 2) p(a * (W / 2), yb, 0, 0.03, 0.06, L, stD);                     // side rails
+      for (let c = -1; c <= 1; c += 2) { p(0, yb, c * (L / 2), W, 0.06, 0.03, stD); p(0, yb + 0.3, c * (L / 2), W, 0.03, 0.03, st); }   // end rails, head and foot bars
+      for (let i = 0; i < 7; i++) p(0, yb + 0.03, -L / 2 + 0.16 + i * 0.275, W - 0.04, 0.012, 0.05, 0x6a6f75);    // the sprung slats
+      bedding(p, yb + 0.06, t.i + lv, W - 0.08, L - 0.08, 0.13, false);
+    }
+    p(-W / 2, 1.5, 0.1, 0.03, 0.03, L - 0.5, st);                              // the top bunk's guard rail
+    for (let c = -1; c <= 1; c += 2) p(-W / 2, 1.3, 0.1 + c * (L / 2 - 0.26), 0.03, 0.22, 0.03, st);
+    for (let a = -1; a <= 1; a += 2) p(W / 2 + 0.03 + (a > 0 ? 0 : 0), 0.3, -L / 2 + 0.12 + (a > 0 ? 0.36 : 0), 0.03, 1.3, 0.03, st);   // ladder stiles
+    for (let i = 0; i < 4; i++) p(W / 2 + 0.03, 0.5 + i * 0.28, -L / 2 + 0.3, 0.025, 0.025, 0.36, st);                  // rungs
+    const hx = t.hdx ? L / 2 : W / 2 + 0.04, hz = t.hdx ? W / 2 + 0.04 : L / 2;
+    B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + 0.5);
+    if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
+  }
+  // A KITCHEN RUN: base units on a recessed kick, door fronts with pulls, a
+  // worktop, an inset steel sink with its tap, a two-ring hob, cupboards over
+  function drawKitchenRun(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
+    const L = t.len, cab = t.clean ? 0xd8d4cb : 0x8f8672, front = t.clean ? 0xe6e2d8 : 0xa39a84, top = t.clean ? 0x3a3d41 : 0x55524a;
+    p(0, 0, -0.03, L - 0.04, 0.1, 0.5, 0x2a2d31);                             // kick
+    p(0, 0.1, 0, L, 0.76, 0.6, cab);                                          // carcasses
+    const n = Math.max(2, Math.round(L / 0.5)), dw = L / n;
+    for (let i = 0; i < n; i++) {
+      const lat = -L / 2 + dw * (i + 0.5);
+      p(lat, 0.12, 0.302, dw - 0.012, 0.72, 0.016, front);                    // door
+      p(lat + (i & 1 ? -1 : 1) * (dw / 2 - 0.06), 0.62, 0.314, 0.014, 0.14, 0.02, 0x9aa0a6);   // pull
+    }
+    p(0, 0.86, 0.01, L + 0.02, 0.04, 0.64, top);                              // worktop -> 0.90
+    p(0, 0.9, -0.31, L + 0.02, 0.1, 0.02, top);                               // upstand
+    // the sink: a steel rim, the bowl in shadow, the tap over it
+    const sl = -L / 2 + 0.55;
+    p(sl, 0.9, 0.02, 0.56, 0.006, 0.44, 0xb9bec4);
+    p(sl, 0.9, 0.03, 0.46, 0.008, 0.34, 0x5a5f64);
+    r.cyl(sl, 0.9, -0.2, 0.04, 0.2, 0xc9cdd1); p(sl, 1.08, -0.12, 0.03, 0.025, 0.18, 0xc9cdd1);
+    if (!t.clean) { r.cyl(sl - 0.08, 0.908, 0.05, 0.2, 0.05, 0xd8d6cc); r.cyl(sl + 0.1, 0.908, 0.0, 0.11, 0.1, 0x7f8589); }   // what is left in it
+    // the hob: two rings on a black glass plate, a pan on one
+    const hl = L / 2 - 0.5;
+    p(hl, 0.9, 0.02, 0.58, 0.012, 0.36, 0x121314);
+    for (let s = -1; s <= 1; s += 2) r.cyl(hl + s * 0.14, 0.912, 0.02, 0.17, 0.004, 0x3a1f1a);
+    r.cyl(hl - 0.14, 0.916, 0.02, 0.2, 0.1, 0x7f8589); p(hl - 0.14, 0.99, 0.2, 0.03, 0.02, 0.18, 0x1c1c1c);
+    for (let s = -1; s <= 1; s += 2) p(hl + s * 0.14, 0.9, 0.26, 0.04, 0.02, 0.02, 0xb8b8b0);
+    // cupboards over it, unless that wall has a window there
+    const wallX = t.fx !== 0, wallAt = wallX ? t.x - t.fx * 0.34 : t.z - t.fz * 0.34;
+    const run = wallX ? t.z : t.x;
+    if (!windowAt(B, wallX, wallAt, run - L / 2, run + L / 2, y + 1.4, y + 2.1)) {
+      p(0, 1.45, -0.14, L, 0.68, 0.32, cab);
+      for (let i = 0; i < n; i++) {
+        const lat = -L / 2 + dw * (i + 0.5);
+        p(lat, 1.47, 0.022, dw - 0.012, 0.64, 0.014, front);
+        p(lat + (i & 1 ? -1 : 1) * (dw / 2 - 0.06), 1.52, 0.034, 0.014, 0.12, 0.018, 0x9aa0a6);
+      }
+    }
+    // a microwave on the worktop, and what the place eats
+    p(0.1, 0.9, -0.08, 0.46, 0.27, 0.36, 0x2c2e31); p(0.05, 0.93, 0.101, 0.3, 0.2, 0.004, 0x111316); p(0.25, 0.93, 0.101, 0.08, 0.2, 0.004, 0x3a3d41);
+    if (!t.clean) { const q = r.at(-0.35, 0.1); pizzaBox(B, q[0], y + 0.9, q[1], 2); }
+    solidAt(B, t, L, 0.64, 0.92);
+  }
+  // A CARD TABLE: the kit's table and chairs, a hand of cards dealt, the pot
+  function drawCardTable(B, t) {
+    B.furn("table", t.x, t.z, t.yaw, { len: 1.3, deep: 0.9, seats: 4, tone: 0x5a4a3a });
+    const T = B.fy + 0.75, h = function (a, c) { return B.h(t.x + a, t.z + c, 0x61); };
+    for (let i = 0; i < 4; i++) {                                             // four hands, fanned
+      const a = i * HP, cx = t.x + Math.cos(a) * 0.3, cz = t.z + Math.sin(a) * 0.26;
+      for (let k = 0; k < 3; k++) B.box(cx + (h(i, k) - 0.5) * 0.08, T + 0.001 + k * 0.0012, cz + (h(k, i) - 0.5) * 0.08, 0.063, 0.001, 0.088, 0xf0ede4);
+    }
+    B.box(t.x, T + 0.006, t.z, 0.063, 0.012, 0.088, 0x2f4a8a);                 // the deck
+    const q = frame(B, t.x, t.z, 0, 1, T);
+    loosePile(q, 0.14, 0, 0.05, 3, h);                                        // the pot
+    cyl(B, t.x - 0.36, T, t.z + 0.24, 0.035, 0.22, 0x3a5a2a, { glass: true }); cyl(B, t.x - 0.36, T + 0.22, t.z + 0.24, 0.014, 0.07, 0x3a5a2a, { glass: true });
+    ashtray(B, t.x + 0.38, T, t.z - 0.22);
+    can(B, t.x - 0.2, T, t.z - 0.28, CAN[1], false, false); can(B, t.x + 0.3, T, t.z + 0.3, CAN[4], false, false);
+  }
+  // A POOL TABLE: four square legs, the cabinet, the slate under green
+  // cloth, six pockets, cushioned rails with their sights, a rack of balls
+  // and a cue left on it
+  function drawPool(B, t) {
+    const y = B.fy, ax = t.ax;                     // ax: its long side runs along local x
+    const p = ax ? frame(B, t.x, t.z, 0, 1, y) : frame(B, t.x, t.z, 1, 0, y);
+    const r = ax ? rnd(B, t.x, t.z, 0, 1, y) : rnd(B, t.x, t.z, 1, 0, y);
+    const wood = 0x5a3a26, woodD = 0x3f2819, felt = 0x2f7a4a;
+    const L = 2.54, W = 1.4;
+    for (const a of [-1, 1]) for (const c of [-1, 1]) { p(a * (L / 2 - 0.2), 0, c * (W / 2 - 0.18), 0.14, 0.52, 0.14, woodD); p(a * (L / 2 - 0.2), 0, c * (W / 2 - 0.18), 0.17, 0.05, 0.17, 0x1d1f22); }
+    p(0, 0.5, 0, L - 0.08, 0.24, W - 0.08, wood);                              // the cabinet
+    p(0, 0.56, 0, L - 0.06, 0.03, W - 0.06, woodD);                            //   its moulding
+    p(0, 0.74, 0, L - 0.16, 0.03, W - 0.16, felt);                             // the bed -> 0.77
+    for (const c of [-1, 1]) {
+      p(0, 0.74, c * (W / 2 - 0.05), L, 0.07, 0.1, wood);                      // long rails
+      p(0, 0.77, c * (W / 2 - 0.115), L - 0.3, 0.035, 0.04, mulHex(felt, 0.86));   //   their cushions
+      for (let i = -3; i <= 3; i++) if (i) p(i * 0.3, 0.811, c * (W / 2 - 0.05), 0.018, 0.001, 0.018, 0xe8e2d0);   // sights
+    }
+    for (const a of [-1, 1]) {
+      p(a * (L / 2 - 0.05), 0.74, 0, 0.1, 0.07, W, wood);                      // end rails
+      p(a * (L / 2 - 0.115), 0.77, 0, 0.04, 0.035, W - 0.3, mulHex(felt, 0.86));
+    }
+    for (const a of [-1, 0, 1]) for (const c of [-1, 1]) r.cyl(a * (L / 2 - 0.12), 0.771, c * (W / 2 - 0.12), 0.115, 0.004, 0x0c0c0d);   // pockets
+    // the rack, still set, and the cue ball
+    const BALL = [0xd9a520, 0x2e6fbf, 0xc23a36, 0x5a2a7a, 0xd9722a, 0x2f7d3a, 0x7a2f2f, 0x151515];
+    let bi = 0;
+    for (let row = 0; row < 4; row++) for (let k = 0; k <= row; k++) {
+      r.cyl(0.5 + row * 0.052, 0.77, (k - row / 2) * 0.06, 0.057, 0.05, BALL[bi++ % BALL.length], { seg: 10 });
+    }
+    r.cyl(-0.62, 0.77, 0.08, 0.057, 0.05, 0xf0ede4, { seg: 10 });
+    r.hcyl(-0.2, 0.83, -0.42, 1.45, 0.022, "lat", 0xc9a46b);                    // the cue, on the rail
+    r.hcyl(-0.86, 0.83, -0.42, 0.14, 0.026, "lat", 0x1d1f22);
+    B.solid(t.x - (ax ? L / 2 : W / 2), t.x + (ax ? L / 2 : W / 2), t.z - (ax ? W / 2 : L / 2), t.z + (ax ? W / 2 : L / 2), y, y + 0.8);
+    B.light(t.x, t.z, { kind: "pendant", r: 3.6, i: 0.55, color: 0xffe8c0, drop: 0.9, shade: 0x2f5a3a, rect: t.rect || null });
+  }
+  // A WEIGHTS BENCH: the pad on its frame, two uprights with the bar racked
+  // on them, plates on the bar, a pair of dumbbells on the floor
+  function drawWeights(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
+    const st = 0x2b2e32;
+    p(0, 0.4, 0.2, 0.28, 0.07, 1.2, 0x1d1f22);                                 // the pad
+    p(0, 0.36, 0.2, 0.08, 0.04, 1.1, st);                                      // its spine
+    for (const f of [-0.3, 0.7]) { p(0, 0, f, 0.5, 0.04, 0.05, st); p(0, 0.04, f, 0.05, 0.34, 0.05, st); }   // feet and posts
+    for (const a of [-1, 1]) {
+      p(a * 0.55, 0, -0.32, 0.05, 1.05, 0.05, st);                             // uprights
+      p(a * 0.55, 0, -0.32, 0.4, 0.04, 0.05, st);
+      p(a * 0.55, 0.92, -0.27, 0.05, 0.1, 0.06, st);                           // the hooks
+      r.hcyl(a * 0.82, 0.985, -0.26, 0.04, 0.44, "lat", 0x1a1a1b);             // 20 kg plates
+      r.hcyl(a * 0.87, 0.985, -0.26, 0.035, 0.34, "lat", 0x2a2b2e);
+      r.hcyl(a * 0.92, 0.985, -0.26, 0.03, 0.06, "lat", 0xb8b8b0);             // collars
+    }
+    r.hcyl(0, 0.985, -0.26, 2.0, 0.03, "lat", 0xb9bec4);                       // the bar
+    for (const a of [-1, 1]) {                                                  // dumbbells
+      r.hcyl(a * 0.3, 0.08, 1.05, 0.34, 0.03, "lat", 0xb9bec4);
+      for (const e of [-1, 1]) r.hcyl(a * 0.3 + e * 0.14, 0.08, 1.05, 0.07, 0.16, "lat", 0x1a1a1b);
+    }
+    solidAt(B, { x: t.x, z: t.z, fx: t.fx }, 1.2, 1.5, 0.5);
+  }
+  // what the last tenant left: desks stacked, a carpet rolled up, ceiling
+  // tiles, a partition screen leaning on the wall
+  function drawJunk(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
+    const grey = 0x8f9499, lam = 0xb9ad98;
+    const s = t.salt === 2 ? -1 : 1;
+    // a desk the right way up, another upside down on it
+    p(s * 0.7, 0.7, -0.2, 1.5, 0.03, 0.75, lam);
+    for (let a = -1; a <= 1; a += 2) { p(s * 0.7 + a * 0.7, 0, -0.2, 0.04, 0.7, 0.7, grey); }
+    p(s * 0.7, 0.3, -0.52, 1.36, 0.36, 0.02, grey);                            // modesty panel
+    p(s * 0.7, 0.73, -0.2, 1.4, 0.03, 0.7, mulHex(lam, 0.92));
+    for (let a = -1; a <= 1; a += 2) p(s * 0.7 + a * 0.62, 0.76, -0.2, 0.04, 0.66, 0.64, mulHex(grey, 0.92));
+    p(s * 0.7, 1.0, 0.1, 1.2, 0.34, 0.02, mulHex(grey, 0.92));
+    // a rolled carpet along the wall, its end out past the desks
+    r.hcyl(-s * 0.55, 0.16, -0.5, 1.9, 0.32, "lat", 0x5a4f6a);
+    r.hcyl(-s * 0.55, 0.16, -0.5, 1.905, 0.2, "lat", 0x3d3548);
+    // a partition screen leaning: a fabric panel in an aluminium frame
+    p(-s * 0.9, 0, -0.02, 1.2, 1.5, 0.04, 0x6a7a8a); p(-s * 0.9, 1.5, -0.02, 1.24, 0.03, 0.06, 0xb9bec4); p(-s * 0.9, 0, -0.02, 1.24, 0.03, 0.06, 0xb9bec4);
+    // ceiling tiles in a slipped stack, a few broken on the floor
+    for (let k = 0; k < 6; k++) p(-s * 0.2 + (B.h(k, 1, 0x71) - 0.5) * 0.08, k * 0.017, 0.5 + (B.h(k, 2, 0x71) - 0.5) * 0.08, 0.6, 0.016, 0.6, k & 1 ? 0xdcd9d0 : 0xd0ccc2);
+    p(s * 0.4, 0, 0.62, 0.34, 0.016, 0.28, 0xd6d2c8); p(s * 0.75, 0, 0.5, 0.2, 0.016, 0.3, 0xdcd9d0);
+    // an office chair's star base and column, its seat gone
+    for (let k = 0; k < 2; k++) p(s * 1.35, 0.03, 0.45, k ? 0.5 : 0.05, 0.04, k ? 0.05 : 0.5, 0x23262a);
+    r.cyl(s * 1.35, 0.05, 0.45, 0.05, 0.36, 0x9aa0a4);
+    const dq = r.at(s * 0.7, -0.2);
+    B.solid(dq[0] - (t.fx ? 0.38 : 0.75), dq[0] + (t.fx ? 0.38 : 0.75), dq[1] - (t.fx ? 0.75 : 0.38), dq[1] + (t.fx ? 0.75 : 0.38), y, y + 1.4);
+  }
+  // FILING CABINETS: four drawers each, a pull and a label holder on every one,
+  // one drawer left open
+  function drawCabinets(B, t) {
+    const p = frame(B, t.x, t.z, t.fx, t.fz, B.fy), n = t.n || 3;
+    for (let i = 0; i < n; i++) {
+      const lat = -(n - 1) * 0.25 + i * 0.5, col = i & 1 ? 0x7f858a : 0x8f9499;
+      p(lat, 0, 0, 0.47, 1.32, 0.6, col);
+      for (let k = 0; k < 4; k++) {
+        const open = i === 1 && k === 2;
+        p(lat, 0.04 + k * 0.32, 0.302 + (open ? 0.17 : 0), 0.44, 0.3, 0.012 + (open ? 0.34 : 0), mulHex(col, 1.08));
+        p(lat, 0.2 + k * 0.32, 0.316 + (open ? 0.34 : 0), 0.16, 0.02, 0.02, 0x2a2d31);
+        p(lat, 0.27 + k * 0.32, 0.31 + (open ? 0.34 : 0), 0.1, 0.035, 0.004, 0xe8e6de);
+      }
+    }
+    solidAt(B, t, n * 0.5, 0.62, 1.32);
+  }
+  // A BEDSIDE TABLE with a lamp on it
+  function drawNightstand(B, t) {
+    const p = frame(B, t.x, t.z, t.fx, t.fz, B.fy), col = 0x5a4636;
+    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * 0.17, 0, c * 0.15, 0.035, 0.08, 0.035, col);
+    p(0, 0.08, 0, 0.4, 0.42, 0.36, col); p(0, 0.5, 0, 0.44, 0.02, 0.4, mulHex(col, 1.1));
+    p(0, 0.36, 0.186, 0.36, 0.13, 0.012, mulHex(col, 1.08)); p(0, 0.41, 0.198, 0.1, 0.018, 0.012, 0xb9b4aa);
+    const FP = CBZ.fitoutProps;
+    if (FP && FP.tableLamp) FP.tableLamp(B, t.x, t.z, B.fy + 0.52, { r: 2.4, i: 0.4 });
+    B.solid(t.x - 0.22, t.x + 0.22, t.z - 0.2, t.z + 0.2, B.fy, B.fy + 0.52);
+  }
+  // A CHILD'S CORNER: a play mat, wooden blocks, a truck, the toy box
+  function drawToys(B, t) {
+    const y = B.fy;
+    B.box(t.x, y + 0.006, t.z, 1.5, 0.012, 1.5, 0x5f8f6a);
+    B.box(t.x, y + 0.0125, t.z, 1.3, 0.001, 1.3, 0x7fae86);
+    const cols = [0xc23a36, 0x2e6fbf, 0xd9a520, 0x2f7d3a];
+    for (let i = 0; i < 7; i++) {
+      const bx = t.x - 0.5 + B.h(i, 1, 0x81) * 0.7, bz = t.z - 0.5 + B.h(i, 2, 0x81) * 0.9;
+      B.box(bx, y + 0.045, bz, 0.07, 0.07, 0.07, cols[i % 4]);
+      if (i < 2) B.box(bx, y + 0.115, bz, 0.07, 0.07, 0.07, cols[(i + 2) % 4]);
+    }
+    const r = rnd(B, t.x + 0.35, t.z - 0.2, 0, 1, y);
+    B.box(t.x + 0.35, y + 0.09, t.z - 0.2, 0.14, 0.1, 0.3, 0xd9a520); B.box(t.x + 0.35, y + 0.14, t.z - 0.09, 0.13, 0.1, 0.1, 0x2e6fbf);   // a truck
+    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) r.hcyl(a * 0.08, 0.035, c * 0.1, 0.03, 0.07, "lat", 0x151515);
+    crateBox(B, t.x - 0.4, y, t.z + 0.55, 0.6, 0.34, 0.4, 0x7a9ac0);
+  }
+  // TWO WC STALLS and a basin (the WC and the vanity are the flats' own:
+  // city/fitout_plans.js CBZ.fitoutProps)
+  function drawWC(B, t) {
+    const FP = CBZ.fitoutProps;
+    if (!FP || !FP.toilet || !FP.vanity) return;
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y);
+    // their frame: d = off the wall, t = along it
+    const lx = t.fz, lz = -t.fx, bx = t.x - t.fx * (t.deep / 2), bz = t.z - t.fz * (t.deep / 2);
+    const F = { P: function (d, tt) { return { x: bx + t.fx * d + lx * tt, z: bz + t.fz * d + lz * tt }; },
+      wx: function (sd, st) { return t.fx ? sd : st; }, wz: function (sd, st) { return t.fx ? st : sd; } };
+    for (let i = 0; i < 2; i++) {
+      const lat = -0.65 + i * 0.9;
+      FP.toilet(B, F, lat, i === 0);
+      p(lat + 0.45, 0.15, 0, 0.03, 1.85, t.deep - 0.2, 0xb9b4a6);              // the stall's side
+      p(lat, 0.15, t.deep / 2 - 0.12, 0.86, 1.85, 0.03, 0xa39a84);             // its door, shut
+      p(lat + 0.3, 1.0, t.deep / 2 - 0.1, 0.04, 0.04, 0.03, 0x9aa0a6);
+    }
+    p(-1.1, 0.15, 0, 0.03, 1.85, t.deep - 0.2, 0xb9b4a6);
+    solidAt(B, t, t.len, t.deep, 2.0);
+  }
+  // a half-face respirator: rubber body, nose, two pink filter cartridges
+  function respirator(B, q, y, ax, hanging) {
+    const x = q[0], z = q[1];
+    B.box(x, y + 0.045, z, 0.1, 0.09, 0.08, 0x3a3d40);
+    B.box(x, y + 0.075, z, ax ? 0.05 : 0.06, 0.06, ax ? 0.06 : 0.05, 0x2e3033);
+    for (let s = -1; s <= 1; s += 2) {
+      const cx = x + (ax ? s * 0.075 : 0), cz = z + (ax ? 0 : s * 0.075);
+      if (hanging) B.box(cx, y + 0.04, cz + (ax ? 0.01 : 0), ax ? 0.04 : 0.07, 0.07, ax ? 0.07 : 0.04, 0xc86f8a);
+      else B.box(cx, y + 0.02, cz, 0.07, 0.04, 0.07, 0xc86f8a, { shape: "cyl" });
+    }
+  }
+  // the respirators' hook rail on a wall
+  function drawHooks(B, t) {
+    const fy = B.fy, ax = t.ax;
+    const wx = t.x - t.fx * 0.02, wz = t.z - t.fz * 0.02;
+    if (windowAt(B, !ax, ax ? wz : wx, (ax ? wx : wz) - 0.45, (ax ? wx : wz) + 0.45, fy + 1.3, fy + 1.75)) return;
+    B.box(wx, fy + 1.66, wz, ax ? 0.8 : 0.025, 0.07, ax ? 0.025 : 0.8, 0x4a3a2a, { mat: "wood", uv: 1.2 });
+    for (let i = 0; i < 2; i++) {
+      const a = -0.18 + i * 0.36;
+      const hx = wx + (ax ? a : t.fx * 0.02), hz = wz + (ax ? t.fz * 0.02 : a);
+      const x = wx + (ax ? a : t.fx * 0.055), z = wz + (ax ? t.fz * 0.055 : a);
+      B.box(hx, fy + 1.66, hz, 0.015, 0.015, 0.015, 0x9a9a9a);
+      B.box(hx, fy + 1.57, hz, 0.012, 0.17, 0.012, 0x1c1c1c);
+      respirator(B, [x, z], fy + 1.4, ax, true);
+    }
+  }
+
+  /* ---- DOORS: the leaf of each doorway, standing open against its room ---- */
+  function drawDoor(B, P, w, g) {
+    if (g.type === "open") return;
+    if (g.type === "hatch") { drawHatch(B, P, w, g); return; }
+    const F = P.F, y = B.y0 + 0.012, th = w.o.t || 0.12;
+    // the running axis (along the wall) and the way across it, building-local
+    const rx = w.along === "u" ? F.nx : F.tx, rz = w.along === "u" ? F.nz : F.tz;
+    const ax = w.along === "u" ? F.tx : F.nx, az = w.along === "u" ? F.tz : F.nz;
+    const mid = w.along === "u" ? F.pt(g.c, w.at) : F.pt(w.at, g.c);
+    if (g.type === "strips") {
+      // a PVC strip curtain hanging in the opening
+      const n = Math.round(g.w / 0.19);
+      B.box(mid.x, y + 2.03, mid.z, Math.abs(rx) * g.w + 0.04, 0.05, Math.abs(rz) * g.w + 0.04, 0x9aa0a6);
+      for (let i = 0; i < n; i++) {
+        const a = -g.w / 2 + (i + 0.5) * (g.w / n), o = (i & 1) ? 0.012 : -0.012;
+        B.box(mid.x + rx * a + ax * o, y + 1.0, mid.z + rz * a + az * o, Math.abs(rx) * (g.w / n + 0.03) + Math.abs(ax) * 0.004, 2.0,
+          Math.abs(rz) * (g.w / n + 0.03) + Math.abs(az) * 0.004, 0xd9e6e2, { glass: true });
+      }
+      return;
+    }
+    const hinge = g.hinge || 1, into = g.into || 1;
+    const lw = g.w - 0.08;
+    const hc = g.c + hinge * (g.w / 2 - 0.035);
+    const off = into * (th / 2 + lw / 2 + 0.012);
+    const c = w.along === "u" ? F.pt(hc, w.at + off) : F.pt(w.at + off, hc);
+    // the leaf faces back across the doorway; its width runs away from the wall
+    const fx = Math.round(-hinge * rx), fz = Math.round(-hinge * rz);
+    const p = frame(B, c.x, c.z, fx, fz, y);
+    const lx = fz, lz = -fx;
+    const e = (lx * ax * into + lz * az * into) >= 0 ? 1 : -1;           // lat sign of the leaf's free edge
+    const H = 2.02;
+    if (g.type === "mesh") {
+      // a gate: a tube frame, a mid rail, expanded mesh, a lock box
+      const tb = 0x2b2e32, ms = 0x4a4f55;
+      for (let s = -1; s <= 1; s += 2) p(s * (lw / 2 - 0.02), 0, 0, 0.04, H, 0.04, tb);
+      for (const yy of [0, 0.98, H - 0.04]) p(0, yy, 0, lw, 0.04, 0.04, tb);
+      for (let a = -lw / 2 + 0.1; a < lw / 2 - 0.05; a += 0.085) p(a, 0.04, 0, 0.008, H - 0.08, 0.008, ms);
+      for (let yy = 0.12; yy < H - 0.06; yy += 0.085) p(0, yy, 0, lw - 0.06, 0.008, 0.008, ms);
+      p(e * (lw / 2 - 0.1), 0.92, 0, 0.14, 0.2, 0.06, 0x1d1f22);           // lock box
+      p(e * (lw / 2 - 0.1), 1.0, 0.04, 0.03, 0.03, 0.05, 0xb8b8b0);
+      p(-e * (lw / 2 - 0.02), 0.3, 0, 0.05, 0.12, 0.05, tb); p(-e * (lw / 2 - 0.02), 1.6, 0, 0.05, 0.12, 0.05, tb);   // hinge barrels
+      const hx = Math.abs(fx) ? 0.03 : lw / 2, hz = Math.abs(fx) ? lw / 2 : 0.03;
+      B.solid(c.x - hx, c.x + hx, c.z - hz, c.z + hz, y, y + H);
+      return;
+    }
+    if (g.type === "wood") {
+      const col = P.homely ? 0x6b4a34 : 0x8a7a66, dk = mulHex(col, 0.85);
+      p(0, 0, 0, lw, H, 0.04, col);
+      for (const s of [-1, 1]) {
+        p(0, 0.16, s * 0.021, lw - 0.22, 0.7, 0.004, dk); p(0, 1.02, s * 0.021, lw - 0.22, 0.82, 0.004, dk);   // the two panels
+        p(e * (lw / 2 - 0.09), 0.98, s * 0.03, 0.05, 0.12, 0.012, 0xb9b4aa); p(e * (lw / 2 - 0.13), 1.03, s * 0.05, 0.12, 0.02, 0.02, 0xb9b4aa);   // rose and lever
+      }
+      if (!P.homely) p(-e * 0.1, 0.02, 0.021, lw * 0.5, 0.26, 0.003, mulHex(col, 0.7));    // the boot marks
+      return;
+    }
+    // STEEL: a plate leaf in an angle frame; "vault" is the stash door, twice
+    // the plate, strapped, with a drop bar and three bolts
+    const heavy = g.type === "vault";
+    const t = heavy ? 0.07 : 0.045, st = heavy ? 0x4d535a : 0x59606a, dk = 0x3a3f45, br = 0xb8b8b0;
+    p(0, 0, 0, lw, H, t, st);
+    for (const s of [-1, 1]) {
+      const f = s * (t / 2 + 0.004);
+      p(0, 0, f, lw, 0.05, 0.008, dk); p(0, H - 0.05, f, lw, 0.05, 0.008, dk);
+      for (const a of [-1, 1]) p(a * (lw / 2 - 0.025), 0, f, 0.05, H, 0.008, dk);
+      p(0, 1.0, f, lw, 0.05, 0.008, dk);
+      if (heavy) { p(0, 0.5, f, lw, 0.09, 0.012, dk); p(0, 1.5, f, lw, 0.09, 0.012, dk); }
+      // rivets down the frame
+      for (let k = 0; k < 6; k++) for (const a of [-1, 1]) p(a * (lw / 2 - 0.025), 0.12 + k * 0.34, f + s * 0.006, 0.016, 0.016, 0.006, 0x70777e);
+    }
+    p(0, 0.02, t / 2 + 0.01, lw - 0.1, 0.2, 0.004, 0x4a5058);              // kick plate
+    // the spy slot: a dark slit and its sliding cover
+    p(0, 1.52, t / 2 + 0.009, 0.24, 0.07, 0.004, 0x0d0e10); p(0.08, 1.515, t / 2 + 0.014, 0.16, 0.08, 0.006, dk);
+    // bolts on the free edge, shot back
+    const nb = heavy ? 3 : 2;
+    for (let k = 0; k < nb; k++) {
+      const yy = heavy ? 0.4 + k * 0.6 : 0.7 + k * 0.7;
+      p(e * (lw / 2 - 0.16), yy, t / 2 + 0.02, 0.2, 0.06, 0.03, dk);
+      p(e * (lw / 2 - 0.2), yy + 0.02, t / 2 + 0.04, 0.24, 0.022, 0.022, br);
+      p(e * (lw / 2 - 0.26), yy + 0.02, t / 2 + 0.06, 0.02, 0.022, 0.05, br);
+    }
+    p(e * (lw / 2 - 0.1), 1.02, t / 2 + 0.03, 0.03, 0.05, 0.12, br);       // lever
+    if (heavy) {                                                           // the drop bar's brackets, the bar standing in one
+      for (const a of [-1, 1]) p(a * (lw / 2 - 0.12), 0.95, -(t / 2 + 0.03), 0.06, 0.12, 0.05, dk);
+      p(-e * (lw / 2 - 0.12), 0.98, -(t / 2 + 0.035), 0.05, 0.9, 0.035, 0x6a7078);
+    }
+    for (const yy of [0.25, 1.0, 1.75]) p(-e * (lw / 2 + 0.005), yy, 0, 0.04, 0.14, t + 0.03, 0x2a2d31);   // hinge barrels
+    const hx = Math.abs(fx) ? t / 2 : lw / 2, hz = Math.abs(fx) ? lw / 2 : t / 2;
+    B.solid(c.x - hx, c.x + hx, c.z - hz, c.z + hz, y, y + H);
+  }
+
+  /* ========================================================================
+     3. THE FLOORS: a plan, drawn.
+     ======================================================================== */
+  // is the wall behind piece t a facade wall with a window in it between
+  // heights y0..y1 (wall-hung things never hang in front of glass)
+  function facadeWin(B, t, half, y0, y1) {
+    const wallX = t.fx !== 0, b = B.b;
+    const pos = wallX ? t.x - t.fx * ((t.deep || 0) / 2 + 0.05) : t.z - t.fz * ((t.deep || 0) / 2 + 0.05);
+    const lim = (wallX ? b.w : b.d) / 2 - wtOf(b);
+    if (Math.abs(Math.abs(pos) - lim) > 0.35) return false;
+    const run = wallX ? t.z : t.x;
+    return windowAt(B, wallX, pos, run - half, run + half, y0, y1);
+  }
+
+  // the lounge set: the sofa, the TV on its crate, the rug between them, the
+  // milk-crate table with the pizza boxes, the cans on the floor
+  function drawLoungeSet(B, s, h) {
+    const fy = B.fy, t = s.tv;
+    const mx = (s.x + t.x) / 2, mz = (s.z + t.z) / 2;
+    const ax = Math.abs(t.x - s.x) > Math.abs(t.z - s.z);     // sofa-to-TV runs along x
+    B.box(mx, fy + 0.005, mz, ax ? 2.3 : 2.0, 0.01, ax ? 2.0 : 2.3, 0x4f3a2e);       // the rug: border
+    B.box(mx, fy + 0.0105, mz, ax ? 2.1 : 1.8, 0.001, ax ? 1.8 : 2.1, 0x6b4a3a);     //   field
+    if (!s.clean) B.box(mx + 0.3, fy + 0.0118, mz - 0.2, 0.42, 0.001, 0.3, 0x523a2c); //   a stain on it
+    B.furn("sofa", s.x, s.z, s.yaw, { len: s.len, tone: s.tone });
+    tvOnCrate(B, t.x, t.z, t.yaw, true);
+    // the "coffee table": two milk crates and a board
+    const cx = s.x + (t.x - s.x) * 0.42, cz = s.z + (t.z - s.z) * 0.42;
+    const px = ax ? 0 : 0.35, pz = ax ? 0.35 : 0;
+    milkCrate(B, cx - px, fy, cz - pz, 0x2c4a8a);
+    milkCrate(B, cx + px, fy, cz + pz, 0x8a2c2c);
+    const bt = fy + 0.33;
+    B.box(cx, bt + 0.009, cz, ax ? 0.45 : 1.05, 0.018, ax ? 1.05 : 0.45, 0x8e7048, { mat: "wood", uv: 1.2 });
+    const T = bt + 0.018;
+    pizzaBox(B, cx - px * 0.8, T, cz - pz * 0.8, 2);
+    ashtray(B, cx + px * 0.5, T, cz + pz * 0.5);
+    for (let i = 0; i < 3; i++) can(B, cx + px * (0.12 + i * 0.1) + pz * 0.12, T, cz + pz * (0.12 + i * 0.1) + px * 0.12, CAN[i % CAN.length], false, false);
+    // cans on the floor in the gap between the sofa and the TV, never under
+    // either: u runs sofa -> TV, v across
+    const ux = (t.x - s.x) / 2.7, uz = (t.z - s.z) / 2.7, vx = -uz, vz = ux;
+    for (let i = 0; i < 6; i++) {
+      const u = 0.62 + h(i, 3) * 1.6, v = (h(i, 4) - 0.5) * 2.0;
+      if (Math.abs(u - 1.13) < 0.42 && Math.abs(v) < 0.72) continue;   // the crate table
+      can(B, s.x + ux * u + vx * v, fy, s.z + uz * u + vz * v, CAN[i % CAN.length], h(i, 5) < 0.6, h(i, 6) < 0.5);
+    }
+    cageLight(B, mx, mz, { cage: false, drop: 0.5, r: 4.6, i: 0.55, color: 0xffe0b0, rect: s.rect || null });
+  }
+
+  // THE COOK'S BENCH (top 0.9): two hotplates and their pots, the glassware,
+  // solvent jugs, a scale, the gas bottle at its end and the hose from it,
+  // buckets, the work lamp; a tarp under all of it
+  function drawCookBench(B, k) {
+    const fy = B.fy, L = 2.4, W = 0.8;
+    const t = { x: k.x, z: k.z, alongX: k.alongX, L: L, W: W };
     const h = function (a, c) { return B.h(a, c, 0xc1); };
-    B.plane(C.X0, C.Z0, C.X1, C.Z1, fy, "vinyl", 0xc2bcaa, { cell: 0.6 });
-    joistCeiling(B, C.X0, C.Z0, C.X1, C.Z1);
-    const rects = skinWalls(B, "plaster", 0xb0a894, false, { salt: 0xc4 });
-    const foil = h(2, 2) < 0.5;
-    let fanDone = false;
-    dressWindows(B, function () { if (!fanDone) { fanDone = true; return "fan"; } return foil ? "foil" : "board"; });
-    // POLY SHEETING taped over the two long walls
-    const alongX = (C.X1 - C.X0) >= (C.Z1 - C.Z0);
-    sheetWalls(B, rects, alongX ? "x" : "z");
-    // a blue tarp under the cook table, grommets at the corners
     const tw = t.alongX ? 3.2 : 1.9, td = t.alongX ? 1.9 : 3.2;
     B.box(t.x, fy + 0.002, t.z, tw, 0.004, td, COL.tarp);
     for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) B.box(t.x + a * (tw / 2 - 0.05), fy + 0.0045, t.z + c * (td / 2 - 0.05), 0.03, 0.001, 0.03, 0xb8b8b0);
-    // THE STEEL TABLE (top 0.9), an undershelf with the stock on it
     const lx = t.alongX ? t.L : t.W, lz = t.alongX ? t.W : t.L;
     B.box(t.x, fy + 0.885, t.z, lx, 0.03, lz, COL.steel);
     B.box(t.x, fy + 0.855, t.z, lx - 0.04, 0.03, lz - 0.04, COL.steelD);           // the top's turned-down edge
@@ -1425,24 +2466,24 @@
       const q = at(a, c);
       return B.box(q[0], T + up + hh / 2, q[1], t.alongX ? sa : sc, hh, t.alongX ? sc : sa, col, o);
     };
+    const rc = function (q, y, dia, hh, col, o) { return B.box(q[0], y + hh / 2, q[1], dia, hh, dia, col, Object.assign({ shape: "cyl" }, o || {})); };
     // two single hotplates (one a propane ring off the bottle), pots on them
     for (let i = 0; i < 2; i++) {
       const a = 0.85 - i * 0.5;
       p(a, 0, 0.05, 0.3, 0.07, 0.3, 0x2a2b2d);                                  // hotplate body
       p(a, 0.03, 0.2, 0.05, 0.03, 0.012, 0xb8b8b0);                              // knob
       const q = at(a, 0.03);
-      cyl(B, q[0], T + 0.07, q[1], 0.1, 0.008, 0x151515);                        // the cast-iron plate
+      rc(q, T + 0.07, 0.2, 0.008, 0x151515);                                     // the cast-iron plate
       const pr = i ? 0.14 : 0.12, ph = i ? 0.24 : 0.14, pc = i ? 0x9aa0a4 : 0x7f8589;
-      cyl(B, q[0], T + 0.078, q[1], pr, ph, pc);                                 // the pot
-      ring(B, q[0], T + 0.078 + ph, q[1], pr * 0.93, 0.012, mulHex(pc, 1.1));   // its rim
+      rc(q, T + 0.078, pr * 2, ph, pc);                                          // the pot
+      rc(q, T + 0.078 + ph - 0.012, pr * 2 + 0.014, 0.012, mulHex(pc, 1.1));     // its rolled rim
+      rc(q, T + 0.078 + ph - 0.03, pr * 2 - 0.02, 0.031, 0xd8d2bc);              // what is in it
       if (i) {                                                                    // a stockpot's side handles
-        B.box(q[0] + pr + 0.03, T + 0.078 + ph - 0.03, q[1], 0.05, 0.02, 0.07, 0x55595e);
-        B.box(q[0] - pr - 0.03, T + 0.078 + ph - 0.03, q[1], 0.05, 0.02, 0.07, 0x55595e);
-      } else {                                                                    // a saucepan's handle and lid
+        B.box(q[0] + pr + 0.03, T + 0.078 + ph - 0.05, q[1], 0.05, 0.02, 0.07, 0x55595e);
+        B.box(q[0] - pr - 0.03, T + 0.078 + ph - 0.05, q[1], 0.05, 0.02, 0.07, 0x55595e);
+      } else {                                                                    // a saucepan's handle
         const hq = at(a, 0.03 + pr + 0.1);
         B.box(hq[0], T + 0.078 + ph - 0.03, hq[1], t.alongX ? 0.03 : 0.18, 0.02, t.alongX ? 0.18 : 0.03, 0x1c1c1c);
-        cyl(B, q[0], T + 0.078 + ph, q[1], pr * 0.95, 0.008, mulHex(pc, 1.05));
-        cyl(B, q[0], T + 0.086 + ph, q[1], 0.02, 0.02, 0x1c1c1c);
       }
     }
     // glassware: two conical flasks, three beakers, a measuring cylinder;
@@ -1450,17 +2491,16 @@
     const LIQ = [0xc9a45a, 0xe8e2c8, 0xa8c8b0];
     for (let i = 0; i < 2; i++) {
       const q = at(-0.1 - i * 0.16, -0.2);
-      cyl(B, q[0], T, q[1], 0.06, 0.07, COL.glass, { glass: true });
-      cyl(B, q[0], T + 0.07, q[1], 0.042, 0.04, COL.glass, { glass: true });
-      cyl(B, q[0], T + 0.11, q[1], 0.018, 0.06, COL.glass, { glass: true });
-      cyl(B, q[0], T + 0.002, q[1], 0.05, 0.05, LIQ[i]);
+      B.box(q[0], T + 0.045, q[1], 0.06, 0.09, 0.06, COL.glass, { shape: "cyl", taper: 2.0, glass: true });
+      rc(q, T + 0.09, 0.036, 0.07, COL.glass, { glass: true });
+      rc(q, T + 0.002, 0.1, 0.03, LIQ[i]);
     }
     for (let i = 0; i < 3; i++) {
       const q = at(-0.12 - i * 0.13, 0.05), bh = 0.1 + h(i, 1) * 0.04;
-      cyl(B, q[0], T, q[1], 0.045, bh, COL.glass, { glass: true });
-      cyl(B, q[0], T + 0.002, q[1], 0.038, bh * (0.3 + h(i, 2) * 0.4), LIQ[(i + 1) % 3]);
+      rc(q, T, 0.09, bh, COL.glass, { glass: true });
+      rc(q, T + 0.002, 0.076, bh * (0.3 + h(i, 2) * 0.4), LIQ[(i + 1) % 3]);
     }
-    { const q = at(-0.52, -0.22); cyl(B, q[0], T, q[1], 0.035, 0.012, 0x2a2a2a); cyl(B, q[0], T + 0.012, q[1], 0.02, 0.26, COL.glass, { glass: true }); }
+    { const q = at(-0.52, -0.22); rc(q, T, 0.07, 0.012, 0x2a2a2a); rc(q, T + 0.012, 0.04, 0.26, COL.glass, { glass: true }); }
     // solvent jugs with handles and caps
     for (let i = 0; i < 3; i++) {
       const a = -0.66 - i * 0.2, col = i === 1 ? 0x3d6fa8 : COL.jug;
@@ -1478,14 +2518,14 @@
     p(0.3, -0.69, 0, 0.36, 0.12, 0.26, 0xb9bec2);
     // the gas bottle at the end: a 20 lb cylinder, its collar and valve, the
     // hose up to the burner
-    const tk = k.tank;
-    cyl(B, tk.x, fy + 0.03, tk.z, 0.155, 0.4, 0xd8d8d0);
-    cyl(B, tk.x, fy, tk.z, 0.13, 0.03, 0x8a8a84);                               // foot ring
-    cyl(B, tk.x, fy + 0.43, tk.z, 0.11, 0.03, 0xd8d8d0);                         // shoulder
-    ring(B, tk.x, fy + 0.52, tk.z, 0.08, 0.012, 0xc8c8c0);                      // collar
+    const tk = t.alongX ? { x: t.x + L / 2 + 0.3, z: t.z } : { x: t.x, z: t.z + L / 2 + 0.3 };
+    const tq = [tk.x, tk.z];
+    rc(tq, fy + 0.03, 0.31, 0.4, 0xd8d8d0);
+    rc(tq, fy, 0.26, 0.03, 0x8a8a84);                                           // foot ring
+    rc(tq, fy + 0.43, 0.22, 0.03, 0xd8d8d0);                                    // shoulder
+    B.box(tk.x, fy + 0.5, tk.z, 0.2, 0.08, 0.2, 0xc8c8c0, { shape: "cyl", faces: 0 });    // collar
     B.box(tk.x, fy + 0.49, tk.z, 0.04, 0.06, 0.04, 0xb89a3a);                    // valve
     B.box(tk.x, fy + 0.53, tk.z, 0.06, 0.012, 0.012, 0x2a2a2a);                  // handwheel
-    // the hose: across to the table's end leg, up it, along the top to the ring
     const e0 = t.L / 2 + 0.3, e1 = t.L / 2 - 0.03;
     const hose = function (a0, a1, y0, y1, c) {
       const q = at((a0 + a1) / 2, c), la = Math.abs(a1 - a0) + 0.014;
@@ -1498,8 +2538,8 @@
     // buckets on the floor along the table's back side
     for (let i = 0; i < 2; i++) {
       const q = at(-0.3 + i * 0.38, -(t.W / 2 + 0.2)), col = i ? 0xe0e0da : 0x2f6fbf;
-      cyl(B, q[0], fy, q[1], 0.14, 0.36, col);
-      ring(B, q[0], fy + 0.355, q[1], 0.14, 0.02, mulHex(col, 0.85));
+      B.box(q[0], fy + 0.18, q[1], 0.3, 0.36, 0.3, col, { shape: "cyl", taper: 0.8 });
+      rc(q, fy + 0.34, 0.31, 0.02, mulHex(col, 0.85));
     }
     // the work lamp on a stand, beside the cook
     const lp = at(-t.L / 2 + 0.02, 0.75);
@@ -1507,182 +2547,400 @@
     B.box(lp[0], fy + 0.8, lp[1], 0.03, 1.56, 0.03, 0xd8b43a);
     B.box(lp[0], fy + 1.63, lp[1], 0.24, 0.16, 0.14, 0xd8b43a);
     B.box(lp[0], fy + 1.63, lp[1] + (t.alongX ? 0.072 : 0), t.alongX ? 0.2 : 0.004, 0.12, t.alongX ? 0.004 : 0.12, 0xfff4e0, { glow: true });
-    B.lamp(t.x, t.z, fy + 1.6, { color: 0xfff4e0, r: 3.4, i: 0.5 });
-    // the bagging table against a wall, a chair at it; the lab loot
-    if (k.bags) {
-      const g = k.bags, ax = g.alongX;
-      const T2 = foldTable(B, g.x, g.z, ax, 1.5, 0.7, 0xcfc8b6);
-      // into the room from the wall: where the bagger sits, facing the wall
-      const inx = g.fx, inz = g.fz;
-      const q = frame(B, g.x, g.z, inx, inz, T2);
-      // a tray with the product on it, a spoon
-      q(-0.45, 0, 0, 0.36, 0.02, 0.26, 0x9aa0a4);
-      q(-0.45, 0.02, 0, 0.2, 0.02, 0.14, 0xefefe8); q(-0.45, 0.04, 0, 0.12, 0.018, 0.08, 0xefefe8);
-      q(-0.3, 0.02, 0.07, 0.1, 0.006, 0.02, 0xb8b8b0);
-      // rows of filled baggies: clear film, the white inside it
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-        const a = -0.08 + i * 0.1, c = -0.12 + j * 0.1;
-        q(a, 0, c, 0.07, 0.008, 0.085, 0xf4f4ee);
-        q(a, 0, c, 0.08, 0.012, 0.1, 0xe6eef0, { glass: true });
-        q(a, 0.012, c + 0.04, 0.078, 0.002, 0.006, 0x3a78c8);                   // the zip strip
-      }
-      digitalScale(q, 0.45, 0, -0.1);
-      // the box of empty baggies and a spill of them
-      q(0.5, 0, 0.18, 0.14, 0.07, 0.1, 0xe8e2d4);
-      q(0.5, 0.07, 0.18, 0.12, 0.002, 0.08, 0x3a78c8);
-      q(0.34, 0, 0.2, 0.08, 0.004, 0.1, 0xe6eef0, { glass: true });
-      foldChair(B, g.x + inx * 0.62, g.z + inz * 0.62, Math.atan2(-inx, -inz), true);
-      B.loot(g.x, g.z, "lab", { lot: B.lot || null });
-    }
-    // respirators on a hook rail on the wall
-    // (the rail is screwed through the film, 7.5 cm off the wall)
-    const wallHook = alongX ? { x: t.x + 1.6, z: C.Z0 + 0.075 } : { x: C.X0 + 0.075, z: t.z + 1.6 };
-    const hookGlass = alongX ? windowAt(B, false, C.Z0, wallHook.x - 0.45, wallHook.x + 0.45, fy + 1.3, fy + 1.75)
-                             : windowAt(B, true, C.X0, wallHook.z - 0.45, wallHook.z + 0.45, fy + 1.3, fy + 1.75);
-    if (!hookGlass && B.clear(wallHook.x + (alongX ? 0 : 0.3), wallHook.z + (alongX ? 0.3 : 0), 0.05)) {
-      const ax = alongX;
-      B.box(wallHook.x, fy + 1.66, wallHook.z, ax ? 0.8 : 0.025, 0.07, ax ? 0.025 : 0.8, 0x4a3a2a, { mat: "wood", uv: 1.2 });
-      for (let i = 0; i < 2; i++) {
-        const a = -0.18 + i * 0.36;
-        const hx = wallHook.x + (ax ? a : 0.02), hz = wallHook.z + (ax ? 0.02 : a);
-        const x = wallHook.x + (ax ? a : 0.055), z = wallHook.z + (ax ? 0.055 : a);
-        B.box(hx, fy + 1.66, hz, 0.015, 0.015, 0.015, 0x9a9a9a);                  // the hook
-        B.box(hx, fy + 1.57, hz, 0.012, 0.17, 0.012, 0x1c1c1c);                    // strap
-        respirator(B, [x, z], fy + 1.4, ax, true);
-      }
-    }
-    shopLight(B, t.x, t.z, t.alongX, { r: 4.6, i: 0.72 });
-    if (k.bags) cageLight(B, k.bags.x, k.bags.z, { cage: false, drop: 0.45, r: 3.2, i: 0.45, color: 0xffe8c0 });
+    B.lamp(t.x, t.z, fy + 1.6, { color: 0xfff4e0, r: 3.4, i: 0.5, rect: k.rect || null });
   }
-  // a half-face respirator: rubber body, nose, two pink filter cartridges
-  function respirator(B, q, y, ax, hanging) {
-    const x = q[0], z = q[1];
-    B.box(x, y + 0.045, z, 0.1, 0.09, 0.08, 0x3a3d40);
-    B.box(x, y + 0.075, z, ax ? 0.05 : 0.06, 0.06, ax ? 0.06 : 0.05, 0x2e3033);
-    for (let s = -1; s <= 1; s += 2) {
-      const cx = x + (ax ? s * 0.075 : 0), cz = z + (ax ? 0 : s * 0.075);
-      if (hanging) B.box(cx, y + 0.04, cz + (ax ? 0.01 : 0), ax ? 0.04 : 0.07, 0.07, ax ? 0.07 : 0.04, 0xc86f8a);
-      else cyl(B, cx, y, cz, 0.035, 0.04, 0xc86f8a);
+  // A BAGGING TABLE against a wall, a chair at it: a tray of product, rows of
+  // filled baggies, the scale, the box of empties
+  function drawBagTable(B, g) {
+    const ax = g.ax;
+    const T2 = foldTable(B, g.x, g.z, ax, 1.5, 0.7, 0xcfc8b6);
+    const inx = g.fx, inz = g.fz;
+    const q = frame(B, g.x, g.z, inx, inz, T2);
+    q(-0.45, 0, 0, 0.36, 0.02, 0.26, 0x9aa0a4);
+    q(-0.45, 0.02, 0, 0.2, 0.02, 0.14, 0xefefe8); q(-0.45, 0.04, 0, 0.12, 0.018, 0.08, 0xefefe8);
+    q(-0.3, 0.02, 0.07, 0.1, 0.006, 0.02, 0xb8b8b0);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+      const a = -0.08 + i * 0.1, c = -0.12 + j * 0.1;
+      q(a, 0, c, 0.07, 0.008, 0.085, 0xf4f4ee);
+      q(a, 0, c, 0.08, 0.012, 0.1, 0xe6eef0, { glass: true });
+      q(a, 0.012, c + 0.04, 0.078, 0.002, 0.006, 0x3a78c8);                   // the zip strip
     }
+    digitalScale(q, 0.45, 0, -0.1);
+    q(0.5, 0, 0.18, 0.14, 0.07, 0.1, 0xe8e2d4);
+    q(0.5, 0.07, 0.18, 0.12, 0.002, 0.08, 0x3a78c8);
+    q(0.34, 0, 0.2, 0.08, 0.004, 0.1, 0xe6eef0, { glass: true });
+    if (g.seat) foldChair(B, g.x + inx * 0.62, g.z + inz * 0.62, Math.atan2(-inx, -inz), true);
+    if (g.loot) B.loot(g.x, g.z, g.loot, { lot: B.lot || null });
   }
 
-  function drawCrash(B, c) {
-    const C = c.C, fy = B.fy;
-    const h = function (a, q) { return B.h(a, q, 0xd1); };
-    B.plane(C.X0, C.Z0, C.X1, C.Z1, fy, "wood", 0x9a8a78, { cell: 0.6 });
-    drywallCeiling(B, C.X0, C.Z0, C.X1, C.Z1, 0xd8d2c6, 0xd3);
-    skinWalls(B, "plaster", 0xb8ae98, false, { salt: 0xd4 });
-    dressWindows(B, function () { return "curtain"; });
-    for (let i = 0; i < c.mats.length; i++) {
-      const m = c.mats[i];
-      mattress(B, m, i);
-      if (i < 2) B.loot(m.x, m.z, "mattress", { lot: B.lot || null });
-      // what lives beside a mattress on the floor
-      const sx = m.x + (m.hdx ? m.hdx * 0.7 : 0.6), sz = m.z + (m.hdx ? 0.56 : m.hdz * 0.7);
-      if (B.clear(sx, sz, 0.05) && freeRect(c.C, sx - 0.12, sz - 0.12, sx + 0.22, sz + 0.2) && h(i, 1) < 0.7) {
-        can(B, sx, fy, sz, CAN[i % CAN.length], h(i, 2) < 0.4, true);
-        ashtray(B, sx + 0.12, fy, sz + 0.1);
+  const DRAW = {
+    lounge: function (B, t, P, h) { drawLoungeSet(B, t, h); },
+    cardtable: function (B, t) { drawCardTable(B, t); },
+    pool: function (B, t) { drawPool(B, t); },
+    weights: function (B, t) { drawWeights(B, t); },
+    fridge: function (B, t) {
+      if (t.tall) {
+        const p = frame(B, t.x, t.z, t.fx, t.fz, B.fy);
+        p(0, 0.04, 0, 0.6, 1.76, 0.5, 0xd6d5cf); p(0, 0, 0, 0.56, 0.04, 0.44, 0x2a2a2a);
+        p(0, 0.06, 0.252, 0.58, 1.1, 0.012, 0xe2e1db); p(0, 1.18, 0.252, 0.58, 0.6, 0.012, 0xe2e1db);
+        p(0.24, 0.7, 0.266, 0.024, 0.34, 0.024, 0x9a9a96); p(0.24, 1.3, 0.266, 0.024, 0.3, 0.024, 0x9a9a96);
+        solidAt(B, t, 0.6, 0.52, 1.8);
+      } else miniFridge(B, t.x - t.fx * 0.01, t.z - t.fz * 0.01, t.fx, t.fz);
+    },
+    water: function (B, t, P, h) { waterCases(B, t.x, t.z, t.fx, t.fz, h); },
+    trash: function (B, t) {
+      const ax = t.ax !== false;
+      trashBag(B, t.x, t.z, 1);
+      if (t.n > 1) trashBag(B, t.x + (ax ? 0.5 : 0.08), t.z + (ax ? 0.06 : 0.5), 0.85);
+      if (t.n > 2) pizzaBox(B, t.x + (ax ? -0.5 : 0), B.fy, t.z + (ax ? 0 : -0.5), 3);
+    },
+    foldchair: function (B, t) { foldChair(B, t.x, t.z, t.yaw, t.seat !== false, !!t.post); },
+    lookcrate: function (B, t, P, h) {
+      const fy = B.fy, T = milkCrate(B, t.x, fy, t.z, 0x2d6b3a);
+      B.box(t.x, T + 0.005, t.z, 0.36, 0.01, 0.36, 0x7a6048, { mat: "wood", uv: 1.2 });
+      ashtray(B, t.x - 0.07, T + 0.01, t.z - 0.07);
+      can(B, t.x + 0.09, T + 0.01, t.z + 0.08, CAN[Math.floor(h(9, 9) * CAN.length) % CAN.length], false, false);
+      B.box(t.x + 0.06, T + 0.015, t.z - 0.1, 0.072, 0.009, 0.15, 0x111111);           // a phone
+      B.box(t.x + 0.06, T + 0.0195, t.z - 0.1, 0.064, 0.001, 0.138, 0x1c2430);
+    },
+    tipped: function (B, t) { tippedTable(B, t); },
+    crates: function (B, t) { drawCrates(B, t); },
+    counttable: function (B, t, P, h, S) {
+      countTable(B, t.x, t.z, t.ax, !S.looted, h, t.sgn);
+      if (!S.looted && !S.ours) B.loot(t.x, t.z, "countroom", { lot: B.lot || null });
+    },
+    duffel: function (B, t, P, h, S) { duffelBag(B, t.x, t.z, t.ax, t.open === false ? false : !S.looted); },
+    countshelf: function (B, t) { dressCountShelf(B, t); },
+    sealer: function (B, t) { drawSealer(B, t); },
+    shelf: function (B, t) { drawShelf(B, t); },
+    pallet: function (B, t) { drawPallet(B, t); },
+    generator: function (B, t) { drawGenerator(B, t); },
+    jerry: function (B, t) { drawJerry(B, t); },
+    drums: function (B, t) { drawDrums(B, t); },
+    bottles: function (B, t) { drawBottles(B, t); },
+    mattress: function (B, t) {
+      bedding(frame(B, t.x, t.z, t.hdx, t.hdz, B.fy), 0, t.i | 0, 0.9, 1.9, 0.2, !!t.bare);
+      if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
+    },
+    bunk: function (B, t) { drawBunk(B, t); },
+    footlocker: function (B, t) { footlocker(B, t); if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null }); },
+    locker: function (B, t) { B.furn("locker", t.x, t.z, t.yaw, { n: t.n || 3 }); },
+    rail: function (B, t, P, h) { clothesRail(B, t, h); },
+    tvcrate: function (B, t) { tvOnCrate(B, t.x, t.z, t.yaw, true); },
+    clothes: function (B, t, P, h) {
+      const R = t.R;
+      for (let i = 0, n = 0; i < 8 && n < 3; i++) {
+        const u = R.u0 + 0.7 + h(i, 7) * (R.u1 - R.u0 - 1.4), v = R.v0 + 0.7 + h(i, 8) * (R.v1 - R.v0 - 1.4);
+        if (!rFree(P, R, u - 0.5, u + 0.5, v - 0.5, v + 0.5)) continue;
+        const q = P.F.pt(u, v);
+        floorClothes(B, q.x, q.z, i & 1, GARMENTS[(i + 2) % GARMENTS.length], h(i, 9) < 0.5);
+        n++;
       }
-    }
-    if (c.foot) { footlocker(B, c.foot); B.loot(c.foot.x, c.foot.z, "footlocker", { lot: B.lot || null }); }
-    if (c.rail) clothesRail(B, c.rail, h);
-    if (c.tv) tvOnCrate(B, c.tv.x, c.tv.z, Math.atan2(c.tv.fx, c.tv.fz), true);   // always on the news
-    if (c.guns) {
-      const g = c.guns, ax = g.ax;
-      const top = crateBox(B, g.x, fy, g.z, ax ? 1.2 : 0.48, 0.44, ax ? 0.48 : 1.2, 0x55603f, { solid: true });
-      B.box(g.x + (ax ? 0 : g.fx * 0.05), top + 0.001, g.z + (ax ? g.fz * 0.05 : 0), ax ? 0.5 : 0.1, 0.002, ax ? 0.1 : 0.5, 0xd8d0b0);   // stencil strip
-      for (let q = -1; q <= 1; q += 2)                                                          // rope handles at the ends
-        B.box(g.x + (ax ? q * 0.615 : 0), fy + 0.3, g.z + (ax ? 0 : q * 0.615), ax ? 0.02 : 0.16, 0.03, ax ? 0.16 : 0.02, 0x8a7a5a);
-      B.loot(g.x, g.z, "weapons", { lot: B.lot || null });
-    }
-    // clothes dropped on the floor, never on the furniture
-    for (let i = 0, n = 0; i < 6 && n < 3; i++) {
-      const x = C.X0 + 0.9 + h(i, 7) * (C.X1 - C.X0 - 1.8), z = C.Z0 + 0.9 + h(i, 8) * (C.Z1 - C.Z0 - 1.8);
-      if (!B.clear(x, z, 0.3) || !freeRect(c.C, x - 0.5, z - 0.5, x + 0.5, z + 0.5)) continue;
-      floorClothes(B, x, z, i & 1, GARMENTS[(i + 2) % GARMENTS.length], h(i, 9) < 0.5);
-      n++;
-    }
-    const cx = (C.X0 + C.X1) / 2, cz = (C.Z0 + C.Z1) / 2, alongX = (C.X1 - C.X0) >= (C.Z1 - C.Z0);
-    const off = (alongX ? C.X1 - C.X0 : C.Z1 - C.Z0) * 0.22;
-    cageLight(B, cx - (alongX ? off : 0), cz - (alongX ? 0 : off), { cage: false, drop: 0.4, r: 4.6, i: 0.5, color: 0xffe0b0 });
-    cageLight(B, cx + (alongX ? off : 0), cz + (alongX ? 0 : off), { cage: false, drop: 0.4, r: 4.6, i: 0.42, color: 0xffe0b0 });
-  }
-
-  function drawBoss(B, p) {
-    const C = p.C, fy = B.fy;
-    B.plane(C.X0, C.Z0, C.X1, C.Z1, fy, "wood", 0x7e6450, { cell: 0.6 });
-    drywallCeiling(B, C.X0, C.Z0, C.X1, C.Z1, 0xdcd6ca, 0xe3);
-    skinWalls(B, "plaster", 0x8f8672, false, { salt: 0xe4, skirt: 0x3a2c22 });
-    dressWindows(B, function () { return "curtain"; });
-    if (p.desk) {
-      const d = p.desk;
-      B.box(d.x, fy + 0.005, d.z, 3.2, 0.01, 2.6, 0x4a2622);                   // his rug: border
-      B.box(d.x, fy + 0.0105, d.z, 2.9, 0.001, 2.3, 0x6e3a33);                 //   field
-      B.box(d.x, fy + 0.0112, d.z, 1.2, 0.001, 0.9, 0x8a5a3a);                 //   medallion
+    },
+    kitchenrun: function (B, t) { drawKitchenRun(B, t); },
+    bagtable: function (B, t) { drawBagTable(B, t); },
+    cookbench: function (B, t) { drawCookBench(B, t); },
+    hooks: function (B, t) { drawHooks(B, t); },
+    junk: function (B, t) { drawJunk(B, t); },
+    cabinets: function (B, t) { drawCabinets(B, t); },
+    gunrack: function (B, t) { gunRack(B, t.x - t.fx * 0.02, t.z - t.fz * 0.02, t.yaw); },
+    wcrate: function (B, t) { drawWCrate(B, t); },
+    bench: function (B, t) { drawBench(B, t); },
+    safe: function (B, t) {
+      floorSafe(B, t.x, t.z, t.yaw);
+      if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null, wealth: 1 });
+    },
+    kit: function (B, t) {
+      const yaw = t.yaw != null ? t.yaw : 0;
+      if (t.name === "planter") { B.furn("planter", t.x, t.z, 0, t.o || {}); return; }
+      B.furn(t.name, t.x, t.z, yaw, t.o || {});
+      const fy = B.fy;
+      if (t.bottles) {
+        // a decanter, three bottles and two glasses on the cabinet
+        const top = fy + ((t.o && t.o.h) || 0.72), q = rnd(B, t.x, t.z, t.fx, t.fz, top);
+        const bt = [[-0.55, 0.3, 0x5a2a14], [-0.38, 0.3, 0x2f4a2a], [-0.22, 0.26, 0x6a4a1a], [0.0, 0.2, 0xc9b88a]];
+        for (let i = 0; i < bt.length; i++) { q.cyl(bt[i][0], 0, -0.05, 0.08, bt[i][1], bt[i][2], { glass: i === 3 }); q.cyl(bt[i][0], bt[i][1], -0.05, 0.03, 0.08, bt[i][2]); }
+        for (const g of [0.25, 0.38]) q.cyl(g, 0, -0.1, 0.065, 0.09, COL.glass, { glass: true });
+      }
+      if (t.tv && B.tv) flatTV(B, t.x, t.z, t.yaw, (t.o && t.o.h) || 0.72, true, 1.0);
+    },
+    bossdesk: function (B, t) {
+      const fy = B.fy, d = t;
+      const fx = Math.round(Math.sin(d.yaw)), fz = Math.round(Math.cos(d.yaw));
+      const rx = fx ? 2.6 : 3.2, rz = fx ? 3.2 : 2.6;
+      B.box(d.x, fy + 0.005, d.z, rx, 0.01, rz, 0x4a2622);                     // his rug: border
+      B.box(d.x, fy + 0.0105, d.z, rx - 0.3, 0.001, rz - 0.3, 0x6e3a33);       //   field
+      B.box(d.x, fy + 0.0112, d.z, fx ? 0.9 : 1.2, 0.001, fx ? 1.2 : 0.9, 0x8a5a3a);   //   medallion
       B.furn("bossDesk", d.x, d.z, d.yaw, { tone: 0x3a2c22 });
       // on the desk (the kit's monitor stands at lat +0.55): a brick of cash,
       // the phone, a bottle and a glass, an ashtray
-      const q = frame(B, d.x, d.z, Math.sin(d.yaw), Math.cos(d.yaw), fy + 0.74);
+      const q = frame(B, d.x, d.z, fx, fz, fy + 0.74), r = rnd(B, d.x, d.z, fx, fz, fy + 0.74);
       brick(q, -0.72, 0, 0.12, 2, 2, 3, STRAPS[0]);
       q(-0.3, 0, 0.25, 0.075, 0.009, 0.15, 0x111111);                          // phone
       q(-0.3, 0.009, 0.25, 0.067, 0.001, 0.138, 0x1c2430);
-      const fx = Math.round(Math.sin(d.yaw)), fz = Math.round(Math.cos(d.yaw));
-      const wp = function (lat, fwd) { return [d.x + lat * fz + fwd * fx, d.z - lat * fx + fwd * fz]; };
-      const bt = wp(1.05, 0.25), gl = wp(0.9, 0.32), as = wp(0.2, 0.3);
-      cyl(B, bt[0], fy + 0.74, bt[1], 0.04, 0.2, 0x6b3a1a, { glass: true });              // the bottle
-      cyl(B, bt[0], fy + 0.94, bt[1], 0.015, 0.08, 0x6b3a1a, { glass: true });            //   its neck
-      cyl(B, bt[0], fy + 1.02, bt[1], 0.017, 0.02, 0x1a1a1a);                             //   cap
-      cyl(B, bt[0], fy + 0.742, bt[1], 0.034, 0.12, 0xb07030);                            // the whiskey in it
-      cyl(B, gl[0], fy + 0.74, gl[1], 0.035, 0.09, COL.glass, { glass: true });           // a glass
-      cyl(B, gl[0], fy + 0.742, gl[1], 0.03, 0.025, 0xb07030);
+      r.cyl(1.05, 0, 0.25, 0.08, 0.2, 0x6b3a1a, { glass: true });              // the bottle
+      r.cyl(1.05, 0.2, 0.25, 0.03, 0.08, 0x6b3a1a, { glass: true });           //   its neck
+      r.cyl(1.05, 0.28, 0.25, 0.034, 0.02, 0x1a1a1a);                          //   cap
+      r.cyl(1.05, 0.002, 0.25, 0.068, 0.12, 0xb07030);                         // the whiskey in it
+      r.cyl(0.9, 0, 0.32, 0.07, 0.09, COL.glass, { glass: true });             // a glass
+      r.cyl(0.9, 0.002, 0.32, 0.06, 0.025, 0xb07030);
+      const as = r.at(0.2, 0.3);
       ashtray(B, as[0], fy + 0.74, as[1]);
-      B.light(d.x, d.z, { kind: "pendant", r: 4.2, i: 0.6, color: 0xffd9a0, drop: 0.6 });
-    }
-    if (p.safe) {
-      floorSafe(B, p.safe.x, p.safe.z, p.safe.yaw);
-      B.loot(p.safe.x, p.safe.z, "safe", { lot: B.lot || null, wealth: 1 });
-    }
-    if (p.sofa) {
-      const s = p.sofa, fx = Math.sin(s.yaw);
+    },
+    bosssofa: function (B, t) {
+      const fy = B.fy, s = t, fx = t.fx, fz = t.fz;
       B.furn("sofa", s.x, s.z, s.yaw, { len: 2.0, tone: 0x2b2b30 });
-      // a low coffee table in front of it
-      const tx = s.x + fx * 0.95;
-      B.box(tx, fy + 0.4, s.z, 0.55, 0.04, 1.1, 0x3a2c22, { mat: "wood", uv: 1.2 });
-      for (let a = -1; a <= 1; a += 2) for (let c2 = -1; c2 <= 1; c2 += 2)
-        B.box(tx + a * 0.23, fy + 0.19, s.z + c2 * 0.5, 0.04, 0.38, 0.04, 0x2a2018);
-      B.solid(tx - 0.28, tx + 0.28, s.z - 0.55, s.z + 0.55, fy, fy + 0.42);
-      ashtray(B, tx, fy + 0.42, s.z + 0.3);
-      B.box(tx - 0.05, fy + 0.425, s.z - 0.25, 0.05, 0.01, 0.16, 0x111111);     // a remote
-      B.furn("lamp", s.x, s.z + (s.z > (C.Z0 + C.Z1) / 2 ? -1.25 : 1.25));
-      B.lamp(s.x, s.z + (s.z > (C.Z0 + C.Z1) / 2 ? -1.25 : 1.25), fy + 1.4, { r: 3.0, i: 0.4 });
-    }
-    if (p.tv) {
-      // a wall-hung screen over a low media unit, across from the sofa
-      const t = p.tv, q = piece(B, t.x, t.z, t.yaw);
+      const tx = s.x + fx * 0.95, tz = s.z + fz * 0.95;
+      B.furn("coffee", tx, tz, s.yaw, { len: 1.1, deep: 0.55, tone: 0x3a2c22 });
+      ashtray(B, tx + (fx ? 0 : 0.3), fy + 0.42, tz + (fx ? 0.3 : 0));
+      B.box(tx - (fx ? 0 : 0.25), fy + 0.425, tz - (fx ? 0.25 : 0), fx ? 0.05 : 0.16, 0.01, fx ? 0.16 : 0.05, 0x111111);     // a remote
+      const lx = s.x + (fx ? 0 : 1.3), lz = s.z + (fx ? 1.3 : 0);
+      B.furn("lamp", lx, lz);
+      B.lamp(lx, lz, fy + 1.4, { r: 3.0, i: 0.4, rect: t.rect || null });
+    },
+    bosstv: function (B, t) {
+      const fy = B.fy, q = piece(B, t.x, t.z, t.yaw);
       q(0, 0, 0, 1.5, 0.44, 0.4, 0x2a2420, { solid: true });
       for (let a = -1; a <= 1; a += 2) q(a * 0.37, 0.05, 0.201, 0.7, 0.34, 0.004, 0x352d27);   // doors
       q(0, 0.44, 0, 1.52, 0.02, 0.42, 0x3a312a);                                // top
-      const on = true;                                                          // the news is always on
-      const wallX = Math.abs(Math.sin(t.yaw)) > 0.5;                             // hung on a ±x wall
-      const glass = windowAt(B, wallX, wallX ? t.x : t.z, (wallX ? t.z : t.x) - 0.7, (wallX ? t.z : t.x) + 0.7, fy + 0.9, fy + 1.9);
-      if (!glass && B.tv) {
-        // the set hung on the wall behind the unit (the unit's back is 0.2 m
-        // behind its centre line), screen centre 1.38 m up
-        B.tv(t.x - Math.sin(t.yaw) * 0.2, t.z - Math.cos(t.yaw) * 0.2, t.yaw, { w: 1.26, mount: "wall", atWall: true, y: fy + 1.38, on: on });
-      } else flatTV(B, t.x, t.z, t.yaw, 0.46, on, 1.1);                        // a window behind: it stands on the unit
+      if (!facadeWin(B, t, 0.7, fy + 0.9, fy + 1.9) && B.tv) {
+        // hung on the wall behind the unit, screen centre 1.38 m up
+        B.tv(t.x - t.fx * 0.2, t.z - t.fz * 0.2, t.yaw, { w: 1.26, mount: "wall", atWall: true, y: fy + 1.38, on: true });
+      } else flatTV(B, t.x, t.z, t.yaw, 0.46, true, 1.1);                      // a window behind: it stands on the unit
       q(0.52, 0.46, 0.06, 0.34, 0.07, 0.24, 0x151515);                          // a games console
+    },
+    famsofa: function (B, t) {
+      const fy = B.fy, s = t, v = t.tv;
+      const mx = (s.x + v.x) / 2, mz = (s.z + v.z) / 2, ax = Math.abs(v.x - s.x) > Math.abs(v.z - s.z);
+      B.box(mx, fy + 0.005, mz, ax ? 2.6 : 3.2, 0.01, ax ? 3.2 : 2.6, 0x3d4a5a);
+      B.box(mx, fy + 0.0105, mz, ax ? 2.3 : 2.9, 0.001, ax ? 2.9 : 2.3, 0x5a6a7c);
+      B.furn("sofa", s.x, s.z, s.yaw, { len: 2.4, tone: 0x6a5a4a });
+      B.furn("coffee", s.x + t.fx * 1.3, s.z + t.fz * 1.3, s.yaw, { len: 1.2, deep: 0.6 });
+      // the screen on a low unit across from it
+      const q = piece(B, v.x, v.z, v.yaw);
+      q(0, 0, 0, 1.6, 0.44, 0.4, 0x4a3a2c, { solid: true }); q(0, 0.44, 0, 1.62, 0.02, 0.42, 0x5a4636);
+      flatTV(B, v.x, v.z, v.yaw, 0.46, true, 1.3);
+      B.light(mx, mz, { kind: "dome", r: 4.4, i: 0.4, color: 0xffe0b0, rect: t.rect || null });
+    },
+    dining: function (B, t) {
+      B.furn("table", t.x, t.z, t.yaw, { len: 1.8, deep: 0.95, seats: 4, tone: t.rough ? 0x8a7a66 : 0x6b4a34 });
+      const fx = Math.round(Math.sin(t.yaw)), fz = Math.round(Math.cos(t.yaw));
+      const r = rnd(B, t.x, t.z, fx, fz, B.fy + 0.75);
+      if (t.rough) { pizzaBox(B, t.x, B.fy + 0.75, t.z, 2); for (let i = 0; i < 4; i++) { const q = r.at(-0.6 + i * 0.4, (i & 1) ? 0.25 : -0.28); can(B, q[0], B.fy + 0.75, q[1], CAN[i % CAN.length], false, false); } return; }
+      for (let i = -1; i <= 1; i += 2) for (let s = -1; s <= 1; s += 2) r.cyl(i * 0.45, 0, s * 0.26, 0.24, 0.016, 0xf0ede4);   // plates
+      r.cyl(0, 0, 0, 0.26, 0.07, 0x7a5a3a); r.cyl(0, 0.07, 0, 0.22, 0.02, 0xc9a45a);                                            // a bowl of something
+    },
+    nightstand: function (B, t) { drawNightstand(B, t); },
+    rugmat: function (B, t) {
+      const sx = t.ax ? t.su : t.sv, sz = t.ax ? t.sv : t.su;
+      B.box(t.x, B.fy + 0.005, t.z, sx, 0.01, sz, mulHex(t.col, 0.7));
+      B.box(t.x, B.fy + 0.0105, t.z, sx - 0.24, 0.001, sz - 0.24, t.col);
+    },
+    toys: function (B, t) { drawToys(B, t); },
+    wc: function (B, t) { drawWC(B, t); },
+  };
+
+  // which room a point of the plan is in (partition centre lines)
+  function roomAt(P, u, v) {
+    for (let i = 0; i < P.rooms.length; i++) {
+      const R = P.rooms[i];
+      if (u >= R.cu0 - 0.001 && u <= R.cu1 + 0.001 && v >= R.cv0 - 0.001 && v <= R.cv1 + 0.001) return R;
     }
-    if (p.rack) gunRack(B, p.rack.x, p.rack.z, p.rack.yaw);
-    const cx = (C.X0 + C.X1) / 2, cz = (C.Z0 + C.Z1) / 2;
-    B.light(cx, cz + (p.cs > 0 ? -1.5 : 1.5), { kind: "dome", r: 4.8, i: 0.45, color: 0xffe0b0 });
+    return null;
+  }
+  // where the partitions (and the stair core's own walls) meet the facade:
+  // an opening that runs past one is dressed as two, one per room
+  function facadeCuts(P) {
+    const F = P.F, out = [];
+    const add = function (p) {
+      const onX = Math.abs(Math.abs(p.x) - Math.max(Math.abs(F.X0), Math.abs(F.X1))) < 0.05 && (Math.abs(p.x - F.X0) < 0.05 || Math.abs(p.x - F.X1) < 0.05);
+      if (onX) out.push({ axis: "z", side: p.x < 0 ? -1 : 1, at: p.z });
+      else out.push({ axis: "x", side: p.z < 0 ? -1 : 1, at: p.x });
+    };
+    const walls = P.walls.slice();
+    if (F.core) {
+      walls.push({ along: "u", at: F.core.v0, from: F.core.u0, to: F.U });
+      walls.push({ along: "v", at: F.core.u0, from: F.core.v0, to: F.VR });
+    }
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i];
+      if (w.along === "u") {
+        if (w.from < 0.02) add(F.pt(0, w.at));
+        if (w.to > F.U - 0.02) add(F.pt(F.U, w.at));
+      } else {
+        if (w.from < F.VL + 0.02) add(F.pt(w.at, F.VL));
+        if (w.to > F.VR - 0.02) add(F.pt(w.at, F.VR));
+      }
+    }
+    return out;
+  }
+  // what covers a room's windows on the inside
+  const WIN = {
+    count: "brick", stash: "brick", armoury: "brick",
+    lounge: "board", store: "board", cut: "board", lobby: "board", hall: "board", bunks: "curtain",
+    lab: "foil", pack: "foil", chem: "board", stock: "board", rest: "curtain", dead: "bare",
+    day: "curtain", lockers: "foil",
+    boss: "curtain", bed: "curtain", family: "curtain", guards: "curtain", diner: "curtain", kids: "curtain",
+  };
+
+  function drawFloor(B, P) {
+    const F = P.F, fy = B.fy, kind = P.kind;
+    const lot = B.lot || null;
+    const st = lot && lot.building && lot.building.stash;
+    const S = { looted: !!(st && st.looted), ours: !!(lot && lot.building && lot.building.playerTurf) };
+    const h = function (a, c) { return B.h(a, c, 0xb1 + P.k * 16); };
+    // the gang's stash IS the count table
+    if (kind === "ground" && st && P.post.table) { st.x = B.ox + P.post.table.x; st.z = B.oz + P.post.table.z; }
+    // ---- FLOORS, room by room; the halls are the bare slab
+    const trap = kind === "trap";
+    const hallFin = P.homely ? ["wood", 0x8a705a] : (kind === "kitchen" ? ["vinyl", 0xb3ad9c] : trap ? ["tile", 0xb5ae9e] : ["concrete", 0xb8b2a6]);
+    for (let i = 0; i < P.rooms.length; i++) {
+      const R = P.rooms[i], f = R.fin || (R.use === "hall" || R.use === "lobby" ? hallFin : ["concrete", 0xb8b2a6]);
+      B.plane(R.x0, R.z0, R.x1, R.z1, fy, f[0], f[1], { cell: 0.6 });
+    }
+    // ---- CEILING and the facade's inside finish
+    if (kind === "kitchen") joistCeiling(B, F.X0, F.Z0, F.X1, F.Z1);
+    else drywallCeiling(B, F.X0, F.Z0, F.X1, F.Z1, P.homely ? 0xdcd6ca : (trap ? 0xc4bca9 : 0xd4cec2), 0xb3 + P.k);
+    const brickTint = 0xc9bdb2;
+    const rects = kind === "ground" ? skinWalls(B, "brick", brickTint, true, { salt: 0xb4 })
+      : skinWalls(B, "plaster", P.homely ? 0xb9ad94 : (kind === "kitchen" ? 0xb0a894 : trap ? 0xa8a08c : 0xb8ae98), P.k === 0, { salt: 0xc4 + P.k, skirt: P.homely ? 0x3a2c22 : undefined });
+    B.brickTint = brickTint;
+    // ---- WINDOWS, by the room each one lights
+    let fanDone = false;
+    dressWindows(B, function (w) {
+      const half = (w.axis === "x" ? B.b.d : B.b.w) / 2 - wtOf(B.b) - 0.3;
+      const mid = (w.a0 + w.a1) / 2;
+      const q = w.axis === "x" ? F.uv(mid, w.side * half) : F.uv(w.side * half, mid);
+      const R = roomAt(P, clamp(q.u, 0.2, F.U - 0.2), clamp(q.v, F.VL + 0.2, F.VR - 0.2));
+      const use = R ? R.use : "hall";
+      let k = WIN[use] || (P.k === 0 ? "board" : "curtain");
+      if (P.k === 0 && k === "curtain") k = "board";
+      if (use === "hall" && P.k > 0) k = P.homely ? "curtain" : (kind === "kitchen" ? "board" : "bare");
+      if (use === "lab" && !fanDone) { fanDone = true; return "fan"; }
+      return k === "bare" ? null : k;
+    }, facadeCuts(P));
+    // ---- THE PARTITIONS, and a door in each doorway
+    for (let i = 0; i < P.walls.length; i++) {
+      const w = P.walls[i];
+      const alongV = w.along === "v";
+      const axis = (alongV === F.onZ) ? "x" : "z";
+      const fix = alongV ? (F.onZ ? F.oz + F.nz * w.at : F.ox + F.nx * w.at) : (F.onZ ? F.ox + F.tx * w.at : F.oz + F.tz * w.at);
+      const run = function (q) { return alongV ? (F.onZ ? F.ox + F.tx * q : F.oz + F.tz * q) : (F.onZ ? F.oz + F.nz * q : F.ox + F.nx * q); };
+      const gaps = [];
+      for (let j = 0; j < w.gaps.length; j++) gaps.push({ c: run(w.gaps[j].c), w: w.gaps[j].w, h: 2.06 });
+      const steel = w.gaps.some(function (g) { return g.type === "steel" || g.type === "vault" || g.type === "mesh" || g.type === "hatch"; });
+      B.wall(axis, fix, run(w.from), run(w.to), {
+        gaps: gaps, mat: w.o.mat || "plaster", t: w.o.t || 0.12,
+        tint: w.o.tint != null ? w.o.tint : (P.homely ? 0xd2c8b4 : (kind === "kitchen" ? 0xa39b86 : trap ? 0x9e9682 : 0xa8a08e)),
+        casing: steel ? 0x3a3f45 : (P.homely ? 0x4a3628 : 0x6b5a48), skirt: P.homely ? 0x3a2c22 : 0x4a443e,
+      });
+      for (let j = 0; j < w.gaps.length; j++) drawDoor(B, P, w, w.gaps[j]);
+    }
+    // ---- the lab's poly sheeting: over the facade walls of the cook room
+    if (P.sheet) {
+      const R = P.sheet;
+      for (let i = 0; i < rects.length; i++) {
+        const q = rects[i], W = q.W;
+        if (q.y1 - q.y0 < 0.5) continue;
+        const lo = W.axis === "x" ? R.x0 : R.z0, hi = W.axis === "x" ? R.x1 : R.z1;
+        const c0 = W.axis === "x" ? R.z0 : R.x0, c1 = W.axis === "x" ? R.z1 : R.x1;
+        if (W.at < c0 - 0.5 || W.at > c1 + 0.5) continue;
+        const a0 = Math.max(q.a0, lo + 0.08), a1 = Math.min(q.a1, hi - 0.08);
+        if (a1 - a0 < 0.2) continue;
+        wallBox(B, W, a0 + 0.02, a1 - 0.02, Math.max(q.y0, fy + 0.02), q.y1 - 0.03, 0.05, 0.004, COL.sheet, { glass: true });
+      }
+    }
+    // ---- everything that stands in the rooms
+    for (let i = 0; i < P.items.length; i++) {
+      const t = P.items[i], fn = DRAW[t.t];
+      if (fn) fn(B, t, P, h, S);
+    }
+    // ---- the fittings
+    for (let i = 0; i < P.lights.length; i++) {
+      const L = P.lights[i];
+      if (L.kind === "cage") cageLight(B, L.x, L.z, { drop: L.drop, r: L.r, i: L.i, rect: L.rect });
+      else if (L.kind === "shop") shopLight(B, L.x, L.z, L.ax, { r: L.r, i: L.i, rect: L.rect });
+      else B.light(L.x, L.z, L);
+    }
+    // ---- the mark on the wall you face when you come in
+    if (P.tags) for (let i = 0; i < P.tags.length; i++) drawTag(B, P, P.tags[i], lot);
   }
 
-  function planOf(b, r, k, n) {
-    const kind = floorKind(b, k, n);
-    if (kind === "ground") return { kind: kind, g: planGround(b, r) };
-    if (kind === "kitchen") return { kind: kind, g: planKitchen(b, r, k) };
-    if (kind === "boss") return { kind: kind, g: planBoss(b, r, k) };
-    return { kind: kind, g: planCrash(b, r, k) };
+  // THE SET'S NAME sprayed on a wall: paint, so it is a picture on the wall's
+  // face (B.decalWall), in the colours of whoever holds the house today
+  function tagTex(gang) {
+    const id = "hidetag:" + (gang ? gang.id : "none");
+    if (!CBZ.fitoutDecalTex || !window.THREE || typeof document === "undefined") return null;
+    if (CBZ.fitoutDecalTex(id)) return id;
+    const c = document.createElement("canvas");
+    c.width = 1024; c.height = 512;
+    const x = c.getContext("2d");
+    const hex = function (n) { return "#" + ("000000" + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); };
+    const col = hex(gang && gang.color != null ? gang.color : 0xb8322a);
+    const words = String((gang && gang.name) || "NO ENTRY").toUpperCase().split(/\s+/).slice(0, 2);
+    const seed = (gang && gang.id ? String(gang.id).length * 7 + String(gang.id).charCodeAt(0) : 3);
+    const rnd01 = function (i) { const v = Math.sin((seed + i) * 127.1) * 43758.5453; return v - Math.floor(v); };
+    x.lineJoin = "round"; x.lineCap = "round";
+    // the throw-up: fat slanted letters, black outline, a white inner line
+    for (let wi = 0; wi < words.length; wi++) {
+      const word = words[wi];
+      let size = words.length > 1 ? 196 : 250;
+      x.font = "italic 900 " + size + "px Impact, 'Arial Black', sans-serif";
+      const mw = x.measureText(word).width;
+      if (mw > 900) { size = Math.floor(size * 900 / mw); x.font = "italic 900 " + size + "px Impact, 'Arial Black', sans-serif"; }
+      const cy = words.length > 1 ? (wi ? 372 : 178) : 290;
+      x.save();
+      x.translate(512 + (wi ? 34 : -22), cy);
+      x.rotate(-0.045 + wi * 0.02);
+      x.textAlign = "center"; x.textBaseline = "middle";
+      x.strokeStyle = "#0c0c0d"; x.lineWidth = 34; x.strokeText(word, 0, 0);
+      x.fillStyle = col; x.fillText(word, 0, 0);
+      x.strokeStyle = "rgba(255,255,255,0.92)"; x.lineWidth = 5; x.strokeText(word, -5, -6);
+      x.restore();
+      // runs where the paint was laid on thick
+      const w2 = Math.min(900, x.measureText(word).width);
+      for (let d = 0; d < 6; d++) {
+        const dx = 512 - w2 / 2 + 40 + rnd01(d + wi * 9) * (w2 - 80), len = 26 + rnd01(d + 20 + wi) * 78;
+        x.fillStyle = d & 1 ? col : "#0c0c0d";
+        x.fillRect(dx, cy + size * 0.36, 9, len);
+        x.beginPath(); x.arc(dx + 4.5, cy + size * 0.36 + len, 7, 0, Math.PI * 2); x.fill();
+      }
+    }
+    // a crown over it and a line under it, one pass of the can each
+    x.strokeStyle = col; x.lineWidth = 15;
+    x.beginPath(); x.moveTo(110, 82); x.lineTo(132, 26); x.lineTo(162, 68); x.lineTo(192, 20); x.lineTo(222, 68); x.lineTo(252, 26); x.lineTo(274, 82); x.closePath(); x.stroke();
+    x.strokeStyle = "#0c0c0d"; x.lineWidth = 13;
+    x.beginPath(); x.moveTo(130, 470); x.bezierCurveTo(360, 500, 640, 440, 900, 474); x.stroke();
+    x.font = "italic 900 74px Impact, 'Arial Black', sans-serif"; x.fillStyle = "#0c0c0d"; x.textAlign = "left";
+    x.fillText("187", 820, 78);
+    const t = new window.THREE.CanvasTexture(c);
+    t.colorSpace = window.THREE.SRGBColorSpace;
+    t.generateMipmaps = true;
+    CBZ.fitoutDecalTex(id, t);
+    return id;
+  }
+  CBZ.hideoutTagTex = function (gang) { const id = tagTex(gang); return id ? CBZ.fitoutDecalTex(id) : null; };
+  function drawTag(B, P, tag, lot) {
+    if (!B.decalWall) return;
+    // a hideout's holder; the trap house is sprayed by whoever holds the
+    // ground it stands on (turf.js's zones)
+    let gid = lot && lot.building ? lot.building.gang : null;
+    if (gid == null && lot && CBZ.cityZoneOwner) { try { gid = CBZ.cityZoneOwner(lot.cx, lot.cz); } catch (e) { gid = null; } }
+    const id = tagTex(gangOf(gid));
+    if (!id) return;
+    const F = P.F, face = tag.at + tag.side * (tag.off == null ? 0.062 : tag.off), w = tag.w || 3.6;
+    const p = tag.along === "u" ? F.pt(tag.c, face) : F.pt(face, tag.c);
+    if (tag.along === "u") B.decalWall(id, p.x, B.fy + 1.32, p.z, w, w / 2, F.tx * tag.side, F.tz * tag.side);
+    else B.decalWall(id, p.x, B.fy + 1.32, p.z, w, w / 2, F.nx * tag.side, F.nz * tag.side);
+  }
+
+  // an owner who cleared this floor keeps the shell, the light and the finish
+  function drawCleared(B, P) {
+    const F = P.F, r = B.rect;
+    B.plane(F.X0, F.Z0, F.X1, F.Z1, B.fy, P.kind === "crash" || P.kind === "boss" ? "wood" : "vinyl", 0xb3ae9f, { cell: 0.6 });
+    drywallCeiling(B, F.X0, F.Z0, F.X1, F.Z1, 0xd8d2c6, 0xf1);
+    skinWalls(B, P.kind === "ground" ? "brick" : "plaster", P.kind === "ground" ? 0xc9bdb2 : 0xc2b9a6, P.kind === "ground", { salt: 0xf2 });
+    cageLight(B, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, { cage: false, drop: 0.45, r: 5.5, i: 0.6 });
   }
 
   if (CBZ.fitoutPlan) CBZ.fitoutPlan("hideout", function (B) {
@@ -1690,20 +2948,447 @@
     if (!r) return;
     const n = (B.info && B.info.floors) || floorsOf(b);
     const P = planOf(b, r, k, n);
-    // an owner who cleared this floor keeps the shell, the light and the finish
-    if (CBZ.fitoutRoomCleared && CBZ.fitoutRoomCleared(B, "f:" + k)) {
-      const G = P.g.C;
-      B.plane(G.X0, G.Z0, G.X1, G.Z1, B.fy, P.kind === "crash" || P.kind === "boss" ? "wood" : "vinyl", 0xb3ae9f, { cell: 0.6 });
-      drywallCeiling(B, G.X0, G.Z0, G.X1, G.Z1, 0xd8d2c6, 0xf1);
-      skinWalls(B, P.kind === "ground" ? "brick" : "plaster", P.kind === "ground" ? 0xc9bdb2 : 0xc2b9a6, P.kind === "ground", { salt: 0xf2 });
-      cageLight(B, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, { cage: false, drop: 0.45, r: 5.5, i: 0.6 });
-      return;
-    }
-    if (P.kind === "ground") drawGround(B, P.g);
-    else if (P.kind === "kitchen") drawKitchen(B, P.g);
-    else if (P.kind === "boss") drawBoss(B, P.g);
-    else drawCrash(B, P.g);
+    if (!P) return;
+    if (CBZ.fitoutRoomCleared && CBZ.fitoutRoomCleared(B, "f:" + k)) { drawCleared(B, P); return; }
+    drawFloor(B, P);
   });
+
+  /* ========================================================================
+     6. THE TRAP HOUSE (shop kind "drugs").
+
+     It was a glass-fronted shop floor the size of the building with a shop
+     counter at the far wall. It is a house a crew sells out of: the same
+     walls as a hideout (the plan above), and on the side away from the lift
+
+         the FRONT ROOM  you are let into: bare, boarded, a bench, a couch
+         the HATCH       a barred opening in its back wall, a steel-faced
+                         counter under it: money goes in, product comes out
+         the DEALER'S    room behind that wall (the counter, the scales, the
+                         safe in the counter's back), reached by a plated
+                         door off the hall
+         the STASH       behind the dealer's room and a second, heavier door
+
+     The rest of the floor is the building's own: the hall the tenants of the
+     flats upstairs use, their lift lobby, the plant room, a store, and a
+     derelict unit people sleep in. buildings.js asks CBZ.trapPlan(b) where
+     the counter and the dealer stand (the shop code keeps its vendor, its
+     till and the safe it builds into the counter's back); the fit-out
+     program "traphouse" draws the plan.
+     ======================================================================== */
+  function planTrap(b, r) {
+    const n = floorsOf(b);
+    const P = newPlan(b, r, 0, n, "trap"), F = P.F;
+    const U = F.U, VL = F.VL, VR = F.VR;
+    P.full = U >= 17.5 && VR - VL >= 16 && VL < -(HW + 5) && VR > HW + 5;
+    if (!P.full) return trapSmall(P);
+    const cu0 = F.core ? F.core.u0 : U - 5.6, cv0 = F.core ? F.core.v0 : VR;
+    const xh0 = cu0 - XH, uf = Math.round(xh0 * 5) / 10;
+    P.g = { cu0: cu0, cv0: cv0, xh0: xh0, uf: uf };
+    // the lift, if the shell has one: the trap takes the other side of the hall
+    let lift = null;
+    for (let i = 0; i < (b.shaftRects || []).length; i++) {
+      const s = b.shaftRects[i], a = F.uv(s.x0, s.z0), c = F.uv(s.x1, s.z1);
+      const q = { u0: Math.min(a.u, c.u), u1: Math.max(a.u, c.u), v0: Math.min(a.v, c.v), v1: Math.max(a.v, c.v) };
+      if (F.core && q.u0 >= F.core.u0 - 0.5 && q.v0 >= F.core.v0 - 0.5) continue;      // the stair core itself
+      lift = q;
+    }
+    const ts = lift && (lift.v0 + lift.v1) / 2 < 0 ? 1 : -1;        // the trap's side of the hall
+    const side = function (a, c) { return ts < 0 ? [-c, -a] : [a, c]; };   // |v| range -> v range on the trap's side
+    const far = ts < 0 ? -VL : VR, ofar = ts < 0 ? VR : -VL;
+    const t1 = clamp(5.6, 4.4, xh0 - 8.0), t2 = clamp(t1 + 4.8, t1 + 3.6, xh0 - 3.4);
+    P.trap = { ts: ts, t1: t1, t2: t2 };
+    // ---- rooms
+    const hall = addRoom(P, "hall", "hall", 0, xh0, -HW, HW);
+    const cross = addRoom(P, "cross", "hall", xh0, cu0, VL, VR);
+    let q = side(HW, far);
+    const front = addRoom(P, "A", "front", 0, t1, q[0], q[1], ["concrete", 0xa89f90]);
+    const deal = addRoom(P, "C", "deal", t1, t2, q[0], q[1], ["vinyl", 0x9d968a]);
+    const stash = addRoom(P, "G", "stash", t2, xh0, q[0], q[1], ["concrete", 0xb0aa9c]);
+    q = ts < 0 ? [HW, VR] : [VL, -HW];
+    const squat = addRoom(P, "B", "squat", 0, uf, q[0], q[1], ["concrete", 0xa89f90]);
+    const lobby = addRoom(P, "D", lift ? "lifts" : "dead", uf, xh0, q[0], q[1], lift ? ["tile", 0xcfc8b8] : null);
+    const split = Math.round((VL + cv0) * 5) / 10;
+    const plant = addRoom(P, "E", "plant", cu0, U, VL, split), store = addRoom(P, "H", "store2", cu0, U, split, cv0);
+    // ---- partitions
+    const wt = addWall(P, "u", ts * HW, 0, xh0), wo = addWall(P, "u", -ts * HW, 0, xh0);
+    q = side(HW, far);
+    const wh = addWall(P, "v", t1, q[0], q[1], { tint: 0x8d8a82, mat: "concrete", t: 0.2 });       // the hatch wall
+    const wv = addWall(P, "v", t2, q[0], q[1], { tint: 0x9a968c, mat: "concrete", t: 0.2 });       // the stash wall
+    addWall(P, "v", xh0, q[0], q[1]);
+    q = ts < 0 ? [HW, VR] : [VL, -HW];
+    addWall(P, "v", uf, q[0], q[1]); addWall(P, "v", xh0, q[0], q[1]);
+    const wb = addWall(P, "v", cu0, VL, cv0);
+    addWall(P, "u", split, cu0, U);
+    // ---- doors
+    const vm = ts * (HW + far) / 2;                                   // the middle of the trap's side
+    addDoor(P, wt, clamp(2.6, 1.2, t1 - 1.2), 1.5, "mesh", { hinge: -1, into: ts });      // the gate into the front room
+    addDoor(P, wt, (t1 + t2) / 2 + 0.9, 1.0, "steel", { hinge: 1, into: ts });            // the dealer's door
+    const hatchW = Math.min(2.6, far - HW - 3.0);
+    addDoor(P, wh, vm, hatchW, "hatch");
+    addDoor(P, wv, vm + ts * Math.min(2.6, (far - HW) / 2 - 1.2), 1.0, "vault", { hinge: ts, into: -1 });
+    addDoor(P, wo, clamp(3.4, 1.2, uf - 1.0), 1.1, "open");
+    addDoor(P, wo, lift ? clamp((lift.u0 + lift.u1) / 2, uf + 1.4, xh0 - 1.4) : (uf + xh0) / 2, lift ? 2.4 : 1.1, "open");
+    addDoor(P, wb, clamp(VL + 2.4, VL + 1.0, split - 1.0), 1.1, "wood", { hinge: -1, into: 1 });
+    addDoor(P, wb, clamp(cv0 - 1.9, split + 1.0, cv0 - 1.0), 1.1, "wood", { hinge: 1, into: 1 });
+    P.doors = {};
+    // ---- THE COUNTER under the hatch, on the dealer's side of the wall
+    const cL = hatchW + 0.5, cD = 0.62, cu = t1 + 0.1 + cD / 2;
+    const cb = F.rect(cu - cD / 2, cu + cD / 2, vm - cL / 2, vm + cL / 2);
+    P.counter = { u: cu, v: vm, L: cL, D: cD, hatchW: hatchW, x: (cb.x0 + cb.x1) / 2, z: (cb.z0 + cb.z1) / 2, w: cb.x1 - cb.x0, d: cb.z1 - cb.z0 };
+    rTake(deal, t1, cu + cD / 2 + 1.5, vm - cL / 2 - 0.2, vm + cL / 2 + 0.2);        // the counter and the floor the dealer works
+    rTake(front, t1 - 1.5, t1, vm - cL / 2, vm + cL / 2);                             // where you stand to be served
+    // ---- the front room: nothing in it worth taking
+    const fs = ts < 0 ? "v0" : "v1", hs = ts < 0 ? "v1" : "v0";
+    const bn = rWall(P, front, fs, 2.0, 0.5, { front: 0.6, at: t1 / 2 });
+    it(P, "kit", bn, { name: "bench", o: { len: 1.9 } });
+    const sf = rWall(P, front, "u0", 2.3, 0.95, { front: 0.8, at: vm + ts * 1.5 });
+    if (sf) it(P, "kit", sf, { name: "sofa", o: { len: 2.2, tone: { cloth: 0x4a423a, frame: 0x3a352e } } });
+    it(P, "trash", rAny(P, front, [hs, "u0"], 1.1, 0.5, {}), { n: 3 });
+    it(P, "litter", { x0: front.x0, x1: front.x1, z0: front.z0, z1: front.z1 }, { R: front });
+    lit(P, front, t1 - 1.6, vm, { kind: "bulb", r: 4.6, i: 0.6, color: 0xffe0a0, drop: 0.5 });
+    lit(P, front, 1.6, vm, { kind: "bulb", r: 4.2, i: 0.35, color: 0xffe0a0, drop: 0.5 });
+    // the set's name on the hatch wall, beside the hatch
+    P.tags = [{ along: "v", at: t1, c: vm + ts * (hatchW / 2 + 0.25 + 1.5), side: -1, off: 0.104, w: 3.0 }];
+    // ---- the dealer's room
+    it(P, "trapcounter", { x: P.counter.x, z: P.counter.z, fx: Math.round(F.nx), fz: Math.round(F.nz), ax: F.onZ, len: cL, deep: cD });
+    const sp = F.pt(cu + cD / 2 + 0.55, vm + ts * 0.9);
+    it(P, "foldchair", { x: sp.x, z: sp.z, yaw: F.yaw(-1, 0), seat: true });
+    it(P, "shelf", rAny(P, deal, [fs, "u1"], 1.05, 0.42, { front: 0.6 }), { load: "product" });
+    it(P, "shelf", rAny(P, deal, ["u1", fs], 1.05, 0.42, { front: 0.6 }), { load: "boxes" });
+    const bt = rWall(P, deal, "u1", 1.6, 0.74, { front: 1.0, keep: true, at: vm - ts * 2.0 });
+    if (bt) it(P, "bagtable", bt, { seat: true });
+    it(P, "fridge", rAny(P, deal, [fs, "u1", hs], 0.5, 0.52, { front: 0.6 }));
+    it(P, "tvcrate", rAny(P, deal, [fs, hs, "u1"], 0.9, 0.5, { front: 0.8 }));
+    lit(P, deal, (t1 + t2) / 2 + 0.3, vm, { kind: "strip", len: 1.2, axis: F.onZ ? "x" : "z", r: 4.8, i: 0.6, color: 0xf2f4ff });
+    // ---- the stash
+    let ns = 0;
+    for (const sd of ["u1", fs, hs]) for (let j = 0; j < 2 && ns < 4; j++) {
+      const g = rWall(P, stash, sd, 1.05, 0.42, { front: 0.6 });
+      if (g) { it(P, "shelf", g, { load: ns === 2 ? "cash" : "product" }); ns++; }
+    }
+    it(P, "pallet", rMid(P, stash, 1.3, 1.1, { pad: 0.45 }), { load: "bales" });
+    it(P, "crates", rAny(P, stash, [fs, "u1", hs], 1.6, 0.7, {}), { n: 2, loot: "stockroom" });
+    lit(P, stash, (t2 + xh0) / 2, vm, { kind: "cage", drop: 0.5, r: 3.8, i: 0.7 });
+    // ---- the derelict unit across the hall: people sleep in it
+    const os = ts < 0 ? "v1" : "v0", oh = ts < 0 ? "v0" : "v1";
+    for (let i = 0; i < 3; i++) {
+      const m = rWall(P, squat, i < 2 ? os : "u1", 1.0, 1.95, { front: 0.4, at: 1.4 + i * 2.6, gap: 0.2 });
+      if (m) it(P, "mattress", m, { hdx: -m.fx, hdz: -m.fz, i: i + 1, bare: i !== 1 });
+    }
+    it(P, "burnbarrel", rMid(P, squat, 0.7, 0.7, { pad: 0.6 }));
+    it(P, "junk", rAny(P, squat, ["u1", os], 3.2, 1.5, {}), { salt: 1 });
+    it(P, "trash", rAny(P, squat, [oh, "u0"], 1.1, 0.5, {}), { n: 3 });
+    it(P, "litter", { x0: squat.x0, x1: squat.x1, z0: squat.z0, z1: squat.z1 }, { R: squat });
+    lit(P, squat, uf / 2, -ts * (HW + ofar) / 2, { kind: "bulb", r: 4.6, i: 0.3, color: 0xffe0a0, drop: 0.5 });
+    // ---- the flats' lift lobby (or one more dead room)
+    if (lift) {
+      it(P, "mailboxes", rAny(P, lobby, ["u0", "u1"], 1.9, 0.2, { front: 0.9, gap: 0 }));
+      it(P, "kit", rAny(P, lobby, ["u1", "u0"], 1.9, 0.5, { front: 0.5 }), { name: "bench", o: { len: 1.8 } });
+      it(P, "kit", rAny(P, lobby, ["u0", "u1"], 0.6, 0.6, {}), { name: "planter", o: { kind: "snake", s: 0.7 } });
+      lit(P, lobby, (uf + xh0) / 2, -ts * (HW + 3.2), { kind: "dome", r: 5.0, i: 0.5, color: 0xfff1d6 });
+      lit(P, lobby, (uf + xh0) / 2, -ts * (HW + ofar - 2.4), { kind: "dome", r: 4.6, i: 0.45, color: 0xfff1d6 });
+    } else dressDead(P, lobby, oh);
+    // ---- the building's back rooms
+    it(P, "boiler", rAny(P, plant, ["u1", "v0"], 2.4, 1.0, { front: 0.9 }));
+    it(P, "meters", rAny(P, plant, ["v0", "u1", "v1"], 1.6, 0.16, { front: 0.9, gap: 0 }));
+    it(P, "shelf", rAny(P, plant, ["v1", "u1", "v0"], 1.05, 0.42, { front: 0.6 }), { load: "tools" });
+    lit(P, plant, (plant.u0 + plant.u1) / 2, (plant.v0 + plant.v1) / 2, { kind: "strip", len: 1.2, axis: F.onZ ? "x" : "z", r: 4.6, i: 0.5, color: 0xf2f4ff });
+    it(P, "junk", rAny(P, store, ["u1", "v0"], 3.2, 1.5, {}), { salt: 2 });
+    it(P, "cabinets", rAny(P, store, ["v0", "u1", "v1"], 1.6, 0.62, {}), { n: 3 });
+    it(P, "pallet", rMid(P, store, 1.3, 1.1, { pad: 0.4 }), { load: "boxes" });
+    lit(P, store, (store.u0 + store.u1) / 2, (store.v0 + store.v1) / 2, { kind: "bulb", r: 4.4, i: 0.35, color: 0xffe0b0, drop: 0.4 });
+    // ---- the halls
+    for (let u = 2.2; u < xh0 - 1.0; u += 4.6) lit(P, hall, u, 0, { kind: "bulb", r: 4.4, i: 0.5, color: 0xffe0a0, drop: 0.4 });
+    lit(P, cross, cu0 - XH / 2, (VL - HW) / 2, { kind: "bulb", r: 4.4, i: 0.4, color: 0xffe0a0, drop: 0.4 });
+    lit(P, cross, cu0 - XH / 2, (HW + cv0) / 2, { kind: "bulb", r: 4.4, i: 0.45, color: 0xffe0a0, drop: 0.4 });
+    it(P, "trash", rWall(P, hall, ts < 0 ? "v1" : "v0", 1.1, 0.5, { at: xh0 - 2.0 }), { n: 2 });
+    void wo; void hall; void cross;
+    return P;
+  }
+  // a shell too small for the hall: one front room, the hatch wall across it,
+  // the dealer behind
+  function trapSmall(P) {
+    const F = P.F, U = F.U, VL = F.VL, VR = F.VR;
+    const t1 = clamp(U * 0.55, 3.6, U - 3.2);
+    P.g = { cu0: t1, cv0: VR, xh0: t1, uf: t1 };
+    P.trap = { ts: -1, t1: t1, t2: U };
+    const front = addRoom(P, "A", "front", 0, t1, VL, VR, ["concrete", 0xa89f90]);
+    const deal = addRoom(P, "C", "deal", t1, U, VL, VR, ["vinyl", 0x9d968a]);
+    const wh = addWall(P, "v", t1, VL, VR, { tint: 0x8d8a82, mat: "concrete", t: 0.2 });
+    const hatchW = clamp(VR - VL - 4.4, 1.2, 2.6);
+    const vm = clamp(0, VL + hatchW / 2 + 0.8, VR - hatchW / 2 - 2.2);
+    addDoor(P, wh, vm, hatchW, "hatch");
+    addDoor(P, wh, VR - 1.0, 1.0, "steel", { hinge: 1, into: 1 });
+    P.doors = {};
+    const cL = hatchW + 0.4, cD = 0.62, cu = t1 + 0.1 + cD / 2;
+    const cb = F.rect(cu - cD / 2, cu + cD / 2, vm - cL / 2, vm + cL / 2);
+    P.counter = { u: cu, v: vm, L: cL, D: cD, hatchW: hatchW, x: (cb.x0 + cb.x1) / 2, z: (cb.z0 + cb.z1) / 2, w: cb.x1 - cb.x0, d: cb.z1 - cb.z0 };
+    rTake(deal, t1, cu + cD / 2 + 1.5, vm - cL / 2 - 0.2, vm + cL / 2 + 0.2);
+    it(P, "trapcounter", { x: P.counter.x, z: P.counter.z, fx: Math.round(F.nx), fz: Math.round(F.nz), ax: F.onZ, len: cL, deep: cD });
+    const sp = F.pt(cu + cD / 2 + 0.55, vm - 0.7);
+    it(P, "foldchair", { x: sp.x, z: sp.z, yaw: F.yaw(-1, 0), seat: true });
+    it(P, "shelf", rAny(P, deal, ["u1", "v0"], 1.05, 0.42, { front: 0.6 }), { load: "product" });
+    it(P, "crates", rAny(P, deal, ["v0", "u1"], 1.6, 0.7, {}), { n: 2, loot: "stockroom" });
+    it(P, "kit", rAny(P, front, ["v0", "v1"], 2.0, 0.5, { front: 0.6 }), { name: "bench", o: { len: 1.9 } });
+    lit(P, front, t1 - 1.4, vm, { kind: "bulb", r: 4.6, i: 0.6, color: 0xffe0a0, drop: 0.5 });
+    lit(P, deal, (t1 + U) / 2, vm, { kind: "strip", len: 1.2, axis: F.onZ ? "x" : "z", r: 4.8, i: 0.6, color: 0xf2f4ff });
+    void front;
+    return P;
+  }
+  function trapPlanOf(b) {
+    if (b._trapPlan) return b._trapPlan;
+    const r = roomOf(b, 0);
+    if (!r) return null;
+    let P = null;
+    try { P = planTrap(b, r); } catch (e) { P = null; if (window.console) console.warn("[trap plan]", e); }
+    if (P && P.counter) b._trapPlan = P;
+    return b._trapPlan || null;
+  }
+  // buildings.js: where this shop's counter and its dealer stand
+  CBZ.trapPlan = function (b) {
+    const P = trapPlanOf(b);
+    if (!P) return null;
+    const c = P.counter, F = P.F, v = F.pt(c.u + c.D / 2 + 0.6, c.v);
+    return { prog: "traphouse", counterBox: { ccx: c.x, ccz: c.z, cw: c.w, cd: c.d },
+             vendor: { x: v.x, z: v.z, face: F.yaw(-1, 0) } };
+  };
+
+  // THE HATCH: the wall under the opening, a steel-faced counter across it
+  // with a pass tray, and bars from the counter to the head
+  function drawHatch(B, P, w, g) {
+    const F = P.F, y = B.y0 + 0.012, th = w.o.t || 0.12;
+    const mid = F.pt(w.at, g.c);
+    const rx = Math.abs(F.tx), rz = Math.abs(F.tz);             // the wall's running axis
+    const nx = Math.round(F.nx), nz = Math.round(F.nz);         // from the front room toward the dealer
+    const W = g.w, sill = 1.08, head = 2.06;
+    // the wall below the opening
+    B.box(mid.x, y + sill / 2, mid.z, rx * W + Math.abs(nx) * th, sill, rz * W + Math.abs(nz) * th, w.o.tint || 0x8d8a82, { mat: w.o.mat || "plaster", solid: true });
+    // a steel plate on the customers' face of it, kicked and scuffed
+    const fo = th / 2 + 0.006;
+    B.box(mid.x - nx * fo, y + sill / 2, mid.z - nz * fo, rx * (W - 0.04) + Math.abs(nx) * 0.008, sill - 0.04, rz * (W - 0.04) + Math.abs(nz) * 0.008, 0x4a5058);
+    for (let i = 0; i < 3; i++) {
+      const a = -W / 2 + (i + 0.5) * (W / 3);
+      B.box(mid.x + F.tx * a - nx * (fo + 0.006), y + 0.3, mid.z + F.tz * a - nz * (fo + 0.006), rx * 0.5 + Math.abs(nx) * 0.004, 0.34, rz * 0.5 + Math.abs(nz) * 0.004, 0x3a3f45);
+    }
+    // the sill: a steel ledge on the customers' side with the pass tray sunk in it
+    B.box(mid.x - nx * (th / 2 + 0.1), y + sill + 0.02, mid.z - nz * (th / 2 + 0.1), rx * (W + 0.06) + Math.abs(nx) * 0.24, 0.04, rz * (W + 0.06) + Math.abs(nz) * 0.24, 0x6a7078);
+    B.box(mid.x, y + sill + 0.012, mid.z, rx * 0.5 + Math.abs(nx) * (th + 0.3), 0.024, rz * 0.5 + Math.abs(nz) * (th + 0.3), 0x2a2d31);     // the tray
+    B.box(mid.x, y + sill + 0.026, mid.z, rx * 0.44 + Math.abs(nx) * (th + 0.24), 0.004, rz * 0.44 + Math.abs(nz) * (th + 0.24), 0x9aa0a6);
+    // the bars: round steel from the sill to the head, two flats across them;
+    // the gap over the tray is where a hand goes through
+    const n = Math.round(W / 0.13);
+    for (let i = 0; i <= n; i++) {
+      const a = -W / 2 + i * (W / n);
+      const low = Math.abs(a) < 0.26 ? sill + 0.2 : sill + 0.04;
+      B.box(mid.x + F.tx * a, y + (low + head) / 2, mid.z + F.tz * a, 0.022, head - low, 0.022, 0x2b2e32, { shape: "cyl", seg: 6 });
+    }
+    for (const yy of [sill + 0.2, sill + 0.62, head - 0.05])
+      B.box(mid.x, y + yy, mid.z, rx * W + Math.abs(nx) * 0.012, 0.045, rz * W + Math.abs(nz) * 0.012, 0x2b2e32);
+    // the bars stop a body, not a look or a bullet's sound: a thin solid in the opening
+    B.solid(mid.x - (rx * W / 2 + Math.abs(nx) * 0.03), mid.x + (rx * W / 2 + Math.abs(nx) * 0.03),
+      mid.z - (rz * W / 2 + Math.abs(nz) * 0.03), mid.z + (rz * W / 2 + Math.abs(nz) * 0.03), y + sill, y + head);
+  }
+  // THE DEALER'S COUNTER behind the hatch: a carcass with open shelves on his
+  // side, the cash box, the scale, the product bagged and ready, a pistol
+  function drawTrapCounter(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), L = t.len, D = t.deep;
+    // forward = toward the dealer
+    p(0, 0, -D / 2 + 0.02, L, 1.06, 0.04, 0x55504a);                    // the back panel (against the hatch wall)
+    for (const s of [-1, 1]) p(s * (L / 2 - 0.02), 0, 0, 0.04, 1.06, D, 0x55504a);
+    p(0, 0, 0, 0.04, 1.06, D, 0x55504a);                                // a divider
+    // (the -lat bay is left open: the shop's floor safe is built into it,
+    //  buildings.js storeSafeBehindCounter, its door to the dealer)
+    p(L / 4, 0.08, 0, L / 2 - 0.08, 0.03, D - 0.04, 0x4a4540); p(L / 4, 0.56, 0, L / 2 - 0.08, 0.03, D - 0.04, 0x4a4540);   // his shelves
+    p(0, 1.06, 0.02, L + 0.04, 0.04, D + 0.08, 0x3a3d41);              // the top -> 1.10
+    B.solid(t.x - (t.ax ? L / 2 : D / 2), t.x + (t.ax ? L / 2 : D / 2), t.z - (t.ax ? D / 2 : L / 2), t.z + (t.ax ? D / 2 : L / 2), y, y + 1.1);
+    const q = frame(B, t.x, t.z, t.fx, t.fz, y + 1.1);
+    // on the top, his side of the bars: the cash box, the scale, bags ready
+    q(-L / 2 + 0.3, 0, 0.1, 0.3, 0.09, 0.22, 0x55615a); q(-L / 2 + 0.3, 0.09, 0.1, 0.305, 0.012, 0.225, 0x46504a); q(-L / 2 + 0.3, 0.102, 0.12, 0.1, 0.012, 0.02, 0x2a2a2a);
+    digitalScale(q, L / 2 - 0.35, 0, 0.08);
+    for (let i = 0; i < 5; i++) {
+      q(0.5 + (i % 3) * 0.1, 0, -0.02 + Math.floor(i / 3) * 0.12, 0.07, 0.008, 0.085, 0xf4f4ee);
+      q(0.5 + (i % 3) * 0.1, 0, -0.02 + Math.floor(i / 3) * 0.12, 0.08, 0.012, 0.1, 0xe6eef0, { glass: true });
+    }
+    pistol(q, -0.5, 0, 0.14);
+    // on the shelves: bagged product in a tub, a shoebox of notes, a bat
+    const s2 = frame(B, t.x, t.z, t.fx, t.fz, y + 0.59);
+    s2(L / 4 - 0.3, 0, 0.02, 0.5, 0.16, 0.36, 0x2f6fbf); s2(L / 4 - 0.3, 0.14, 0.02, 0.44, 0.03, 0.3, 0xe6eef0);
+    s2(L / 4 + 0.3, 0, 0.02, 0.32, 0.12, 0.2, 0x7a2f2f); s2(L / 4 + 0.32, 0.12, 0.02, 0.156, 0.02, 0.066, COL.billFace);
+    const s1 = frame(B, t.x, t.z, t.fx, t.fz, y + 0.11);
+    s1(L / 4 - 0.2, 0, 0.02, 0.5, 0.3, 0.4, COL.card); s1(L / 4 + 0.1, 0.3, 0.04, 0.7, 0.06, 0.06, 0x8a6a45);
+  }
+  // a fire in a drum, out: the squat's stove
+  function drawBurnBarrel(B, t) { drum(B, t.x, t.z, 0x4a3a30, true); }
+  // what collects on the floor of a room like this: cans, bottles, wrappers,
+  // a needle cap or two
+  function drawLitter(B, t, P, h) {
+    const R = t.R, fy = B.fy;
+    for (let i = 0, n = 0; i < 26 && n < 14; i++) {
+      const u = R.u0 + 0.4 + h(i, 51) * (R.u1 - R.u0 - 0.8), v = R.v0 + 0.4 + h(i, 52) * (R.v1 - R.v0 - 0.8);
+      if (!rFree(P, R, u - 0.12, u + 0.12, v - 0.12, v + 0.12)) continue;
+      const q = P.F.pt(u, v), k = Math.floor(h(i, 53) * 5);
+      if (k < 2) can(B, q.x, fy, q.z, CAN[i % CAN.length], true, h(i, 54) < 0.5);
+      else if (k === 2) { B.box(q.x, fy + 0.03, q.z, 0.2, 0.06, 0.06, 0x3a5a2a, { shape: "hcyl", yaw: h(i, 55) * PI, glass: true }); }
+      else if (k === 3) B.box(q.x, fy + 0.004, q.z, 0.16 + h(i, 56) * 0.14, 0.006, 0.12, [0xe8e2d0, 0xc23a36, 0xd9a520][i % 3], { yaw: h(i, 57) * PI });
+      else B.box(q.x, fy + 0.02, q.z, 0.3, 0.04, 0.22, 0xb89c74, { yaw: h(i, 58) * PI });
+      n++;
+    }
+  }
+  // the tenants' post boxes: a bank of small steel doors, a slot and a
+  // number plate on each
+  function drawMailboxes(B, t) {
+    const p = frame(B, t.x, t.z, t.fx, t.fz, B.fy);
+    p(0, 0.75, 0.0, 1.8, 0.92, 0.16, 0x7f858a);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
+      const lat = -0.75 + c * 0.3, up = 0.78 + r * 0.3;
+      p(lat, up, 0.085, 0.27, 0.27, 0.01, 0x9aa0a6);
+      p(lat, up + 0.17, 0.092, 0.16, 0.02, 0.004, 0x1d1f22);            // the slot
+      p(lat, up + 0.06, 0.092, 0.07, 0.035, 0.004, 0xe8e6de);           // the number
+      p(lat + 0.1, up + 0.11, 0.094, 0.02, 0.03, 0.01, 0x3a3d40);       // the lock
+    }
+    p(-0.4, 1.78, 0.0, 0.9, 0.6, 0.02, 0x8a6a45); p(-0.5, 1.9, 0.012, 0.21, 0.3, 0.002, 0xf0ede4); p(-0.2, 1.84, 0.012, 0.21, 0.3, 0.002, 0xf4e8a0);   // the notice board
+  }
+  // THE BOILER: a lagged cylinder on a plinth, the burner box at its foot,
+  // flow and return pipes up the wall, a flue
+  function drawBoiler(B, t) {
+    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), r = rnd(B, t.x, t.z, t.fx, t.fz, y);
+    p(-0.5, 0, 0, 1.0, 0.1, 0.9, 0x8a8a84);                             // plinth
+    r.cyl(-0.5, 0.1, 0, 0.78, 1.5, 0xb8322a);
+    r.cyl(-0.5, 1.6, 0, 0.7, 0.08, 0x9a2a24);
+    for (const yy of [0.45, 1.25]) r.cyl(-0.5, yy, 0, 0.8, 0.04, 0x8a8f94);          // the lagging's bands
+    p(-0.5, 0.12, 0.44, 0.4, 0.34, 0.2, 0x2a2d31); p(-0.5, 0.3, 0.545, 0.1, 0.06, 0.01, 0xe8a030, { glow: true });   // burner, its sight glass
+    r.cyl(-0.5, 1.68, 0, 0.18, 0.9, 0x9aa0a6);                          // flue
+    for (let i = 0; i < 2; i++) {
+      r.cyl(0.25 + i * 0.22, 0, -0.3, 0.06, 2.3, i ? 0xb85a2a : 0x2f5f9a);
+      r.hcyl(-0.05 + i * 0.11, 1.1 + i * 0.2, -0.3, 0.6 + i * 0.22, 0.06, "lat", i ? 0xb85a2a : 0x2f5f9a);
+      p(0.25 + i * 0.22, 1.5, -0.3, 0.1, 0.06, 0.1, 0xc23a36);          // valve wheels
+    }
+    r.cyl(0.9, 0, 0.1, 0.36, 0.5, 0x8a8f94); r.cyl(0.9, 0.5, 0.1, 0.3, 0.06, 0x70777e);   // an expansion vessel
+    solidAt(B, t, t.len, t.deep, 1.7);
+  }
+  // THE METERS: a board on the wall, six of them and the fuse boxes under
+  function drawMeters(B, t) {
+    const p = frame(B, t.x, t.z, t.fx, t.fz, B.fy);
+    p(0, 0.9, 0, 1.5, 1.1, 0.03, 0x6b5a48);
+    for (let i = 0; i < 6; i++) {
+      const lat = -0.6 + (i % 3) * 0.6, up = 1.5 - Math.floor(i / 3) * 0.02 + (i >= 3 ? -0.0 : 0);
+      const yy = i < 3 ? 1.55 : 1.55;
+      void up;
+      p(lat + (i >= 3 ? 0.28 : 0), yy, 0.05, 0.2, 0.3, 0.1, 0x2a2d31);
+      p(lat + (i >= 3 ? 0.28 : 0), yy + 0.14, 0.102, 0.14, 0.09, 0.004, 0xd8dcd0);
+    }
+    for (let i = 0; i < 3; i++) { p(-0.5 + i * 0.5, 1.0, 0.045, 0.36, 0.3, 0.09, 0xd8d6cc); p(-0.5 + i * 0.5, 1.1, 0.092, 0.26, 0.05, 0.004, 0x1d1f22); }
+    p(0.72, 0.5, 0.02, 0.03, 0.5, 0.03, 0x9aa0a6);
+  }
+  DRAW.trapcounter = function (B, t) { drawTrapCounter(B, t); };
+  DRAW.burnbarrel = function (B, t) { drawBurnBarrel(B, t); };
+  DRAW.litter = function (B, t, P, h) { drawLitter(B, t, P, h); };
+  DRAW.mailboxes = function (B, t) { drawMailboxes(B, t); };
+  DRAW.boiler = function (B, t) { drawBoiler(B, t); };
+  DRAW.meters = function (B, t) { drawMeters(B, t); };
+  Object.assign(WIN, { front: "board", deal: "brick", squat: "board", lifts: "bare", plant: "board", store2: "board" });
+
+  if (CBZ.fitoutPlan) CBZ.fitoutPlan("traphouse", function (B) {
+    const P = trapPlanOf(B.b);
+    if (!P || !B.rect) return;
+    drawFloor(B, P);
+  });
+
+  /* ========================================================================
+     7. THE STREET FACE.
+     A crew's building keeps the walls and windows of its street, but nobody
+     is to see in: the ground-floor glass is boarded over (a sheet of plywood
+     over every light, two battens across it, screwed through), and so are
+     some of the windows of the storeys they work on. One merged mesh a
+     building, in its own group, built with the world. (The walk-in fit-out
+     draws the room side: ply on the inside of the same windows.)
+     ======================================================================== */
+  let BOARD_MAT = null;
+  function boardUp(b, o) {
+    const THREE = window.THREE;
+    if (!THREE || !b || !b.group || !b.group.isObject3D || b.group.userData.hideBoards || !Array.isArray(b.windows)) return 0;
+    o = o || {};
+    const gp = b.group.position, FH = b.FH || 3.2, n = floorsOf(b);
+    const pos = [], nor = [], col = [], idx = [];
+    const C = new THREE.Color();
+    const box = function (cx, cy, cz, sx, sy, sz, hex) {
+      C.setHex(hex);
+      const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+      const F6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+      for (let f = 0; f < 6; f++) {
+        const nn = F6[f], base = pos.length / 3;
+        // the two axes across this face
+        const ua = nn[0] ? [0, 0, 1] : (nn[1] ? [1, 0, 0] : [1, 0, 0]), va = nn[1] ? [0, 0, 1] : [0, 1, 0];
+        for (let q = 0; q < 4; q++) {
+          const su = (q === 0 || q === 3) ? -1 : 1, sv = q < 2 ? -1 : 1;
+          pos.push(cx + nn[0] * hx + ua[0] * su * hx + va[0] * sv * hx,
+                   cy + nn[1] * hy + ua[1] * su * hy + va[1] * sv * hy,
+                   cz + nn[2] * hz + ua[2] * su * hz + va[2] * sv * hz);
+          nor.push(nn[0], nn[1], nn[2]);
+          col.push(C.r, C.g, C.b);
+        }
+        // wound to face along the normal
+        const ax = ua[1] * va[2] - ua[2] * va[1], ay = ua[2] * va[0] - ua[0] * va[2], az = ua[0] * va[1] - ua[1] * va[0];
+        if (ax * nn[0] + ay * nn[1] + az * nn[2] >= 0) idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        else idx.push(base, base + 2, base + 1, base, base + 3, base + 2);
+      }
+    };
+    let made = 0;
+    for (let i = 0; i < b.windows.length; i++) {
+      const w = b.windows[i];
+      if (!w || w.shattered || w.y == null || w.yaw) continue;
+      const k = Math.max(0, Math.floor((w.y - gp.y) / FH));
+      if (k > 0) {
+        // upstairs: some windows of the working storeys, never his own floor
+        if (o.groundOnly || k >= n - 1) continue;
+        const key = w.win ? (w.win.u0 * 3.1 + w.win.fy0 * 7.7 + w.win.fixed) : (w.x * 1.3 + w.z * 2.1 + k * 5.5);
+        if (CBZ.hash01(key, k, 0x6b) > 0.3) continue;
+      }
+      const thinX = (w.hw || 0) < (w.hd || 0);                       // a pane on a ±x wall
+      const lx = w.x - gp.x, lz = w.z - gp.z, ly = w.y - gp.y;
+      const inx = thinX ? (lx > 0 ? -1 : 1) : 0, inz = thinX ? 0 : (lz > 0 ? -1 : 1);
+      const half = thinX ? w.hd : w.hw, hh = w.hh || 0.8;
+      if (!(half > 0.15 && hh > 0.2)) continue;
+      // weathered ply, grey-brown; sheet to sheet the tone wanders (dark on
+      // purpose: in full sun a vertex colour reads half again as light)
+      const tone = mulHex(0x6a5942, 0.86 + 0.24 * CBZ.hash01(w.x, w.z + w.y, 0x91));
+      // ON THE STREET SIDE of the pane, clear of its frame (which stands up to
+      // 2.5 cm proud of the glass). Behind the glass the boards could not be
+      // seen: the shell's glass is a pale, 60 % opaque sheet, and a board
+      // behind it read as frosted glass.
+      const off = (thinX ? w.hw : w.hd) + 0.05;
+      const bx = lx - inx * off, bz = lz - inz * off;
+      // the sheet (two when the light is wider than a sheet), a hair's gap at the joint
+      const ns = half * 2 > 1.5 ? 2 : 1, sw = (half * 2 + 0.06) / ns;
+      for (let q = 0; q < ns; q++) {
+        const a = -half - 0.03 + sw * (q + 0.5), t2 = mulHex(tone, q ? 0.93 : 1);
+        box(bx + (thinX ? 0 : a), ly, bz + (thinX ? a : 0), thinX ? 0.018 : sw - 0.008, hh * 2 + 0.06, thinX ? sw - 0.008 : 0.018, t2);
+      }
+      // two battens across the face the street sees, a screw at each end
+      for (const f of [-0.5, 0.5]) {
+        const yy = ly + f * hh;
+        box(bx - inx * 0.024, yy, bz - inz * 0.024, thinX ? 0.03 : half * 2 + 0.02, 0.1, thinX ? half * 2 + 0.02 : 0.03, mulHex(tone, 0.6));
+        for (const e of [-1, 1])
+          box(bx - inx * 0.041 + (thinX ? 0 : e * (half - 0.08)), yy, bz - inz * 0.041 + (thinX ? e * (half - 0.08) : 0), thinX ? 0.004 : 0.022, 0.022, thinX ? 0.022 : 0.004, 0x3a3632);
+      }
+      made++;
+    }
+    if (!made) return 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nor), 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3));
+    geo.setIndex(pos.length / 3 > 65535 ? new THREE.BufferAttribute(new Uint32Array(idx), 1) : new THREE.BufferAttribute(new Uint16Array(idx), 1));
+    geo.computeBoundingSphere();
+    if (!BOARD_MAT) { BOARD_MAT = new THREE.MeshLambertMaterial({ vertexColors: true }); BOARD_MAT.name = "hideout:boards"; BOARD_MAT._shared = true; }
+    const m = new THREE.Mesh(geo, BOARD_MAT);
+    m.name = "hideout:boards"; m.castShadow = false; m.receiveShadow = false;
+    m.matrixAutoUpdate = false; m.updateMatrix();
+    b.group.add(m);
+    b.group.userData.hideBoards = m;
+    return made;
+  }
+  CBZ.hideoutBoardUp = boardUp;
 
   /* ========================================================================
      4. CATALOGUE VERBS — pieces an OWNER places (fitout.js interiorFurnish).
@@ -1743,6 +3428,12 @@
     const lots = (A && A.abandonedLots) || (CBZ.city && CBZ.city.arena && CBZ.city.arena.abandonedLots) || null;
     HIDE.list = []; HIDE.lots = lots; HIDE.declared = 0;
     if (CBZ.cityStaffVenue) { CBZ.cityStaffVenue("hideouts", { stations: 0, note: "gang hideouts" }); HIDE.open = true; }
+    // the trap house's shopfront is boarded too (its plan: section 6)
+    const shops = (A && A.shopLots) || [];
+    for (let i = 0; i < shops.length; i++) {
+      const sb = shops[i] && shops[i].building;
+      if (sb && sb._trapPlan && !shops[i].demolished) { try { boardUp(sb, { groundOnly: true }); } catch (e) {} }
+    }
     if (!lots) return;
     for (let i = 0; i < lots.length; i++) {
       const lot = lots[i], b = lot && lot.building;
@@ -1752,21 +3443,22 @@
       // every floor it rises through, and every plan below (and the fit-out
       // that draws the same plans later) furnishes round it.
       stairsFor(lot, b, n);
+      try { boardUp(b); } catch (e) { if (window.console) console.warn("[hideout boards]", e); }
       const r0 = roomOf(b, 0);
       if (!r0) continue;
-      let g = null;
-      try { g = planGround(b, r0); } catch (e) { g = null; }
-      if (!g) continue;
+      const g = planOf(b, r0, 0, n);
+      if (!g || !g.post.table || !g.post.counter) continue;
       // the gang's stash point moves onto the count table the fit-out stands,
       // and the table's own take (interior_programs.js "countroom") is the one
       // verb for it: interact.js's bare stash grab stands down for this lot
-      if (b.stash) { b.stash.x = (b.ox || 0) + g.table.x; b.stash.z = (b.oz || 0) + g.table.z; b.stash.countRoom = true; }
+      if (b.stash) { b.stash.x = (b.ox || 0) + g.post.table.x; b.stash.z = (b.oz || 0) + g.post.table.z; b.stash.countRoom = true; }
       let cook = null, cookK = -1;
       for (let k = 1; k < n; k++) {
         if (floorKind(b, k, n) !== "kitchen") continue;
         const rk = roomOf(b, k);
         if (!rk) continue;
-        try { cook = planKitchen(b, rk, k).cook; cookK = k; } catch (e) { cook = null; }
+        const pk = planOf(b, rk, k, n);
+        cook = (pk && pk.post.cook) || null; cookK = k;
         break;
       }
       HIDE.list.push({ lot: lot, i: i, b: b, g: g, cook: cook, cookK: cookK, decl: Object.create(null),
@@ -1796,19 +3488,15 @@
   }
 
   function jobsFor(rec, gid) {
-    const b = rec.b, g = rec.g, ox = b.ox || 0, oz = b.oz || 0, fy0 = fyOf(b, 0);
+    const b = rec.b, q = rec.g.post, ox = b.ox || 0, oz = b.oz || 0, fy0 = fyOf(b, 0);
     const out = [];
-    if (g.lookout) out.push({ role: "lookout", rank: "lookout", weapon: "Pistol",
-      x: ox + g.lookout.x, z: oz + g.lookout.z, face: g.lookout.face, seat: [ox + g.lookout.x, fy0, oz + g.lookout.z, g.lookout.face, "chair", 0.45] });
-    out.push({ role: "counter", rank: "soldier", weapon: "Pistol",
-      x: ox + g.chair.x, z: oz + g.chair.z, face: g.chair.face, seat: [ox + g.chair.x, fy0, oz + g.chair.z, g.chair.face, "chair", 0.45] });
-    if (g.sofa && hsh(b, 0, 7, 7, 0x5a) > 0.3) {
-      // the kit sofa's first seat, exactly where furniture.js files it
-      const s = g.sofa, lat = -s.len / 3, fwd = 0.03, c = Math.cos(s.yaw), sn = Math.sin(s.yaw);
-      const sx = s.x + lat * c + fwd * sn, sz = s.z - lat * sn + fwd * c;
-      out.push({ role: "sofa", rank: "runner", weapon: hsh(b, 0, 8, 8, 0x5b) < 0.35 ? "SMG" : "Pistol",
-        x: ox + sx, z: oz + sz, face: s.yaw, seat: [ox + sx, fy0, oz + sz, s.yaw, "sofa", 0.40] });
-    }
+    const job = function (role, rank, weapon, s) {
+      out.push({ role: role, rank: rank, weapon: weapon, x: ox + s.x, z: oz + s.z, face: s.face,
+        seat: [ox + s.x, fy0, oz + s.z, s.face, s.seat, s.cushion] });
+    };
+    if (q.lookout) job("lookout", "lookout", "Pistol", q.lookout);
+    job("counter", "soldier", "Pistol", q.counter);
+    if (q.sofa && hsh(b, 0, 7, 7, 0x5a) > 0.3) job("sofa", "runner", hsh(b, 0, 8, 8, 0x5b) < 0.35 ? "SMG" : "Pistol", q.sofa);
     if (rec.cook) out.push({ role: "cook", rank: "soldier", weapon: "Pistol",
       x: ox + rec.cook.x, z: oz + rec.cook.z, face: rec.cook.face, floorY: topOf(b, rec.cookK) + 0.05 });
     return out;
@@ -1955,18 +3643,60 @@
         for (let i = 0; i < c.length; i++) pts.push({ x: c[i].x, z: c[i].z, stair: true });
       }
     }
-    const g = rec.g;
-    if (H.k === 0 && g && g.wall) {
-      const cs = g.cs, from = pts.length ? pts[pts.length - 1] : p.pos;
-      const inA = cs * (from.z - oz) > cs * g.zp, inB = cs * (H.z - oz) > cs * g.zp;
-      if (inA !== inB) {
-        const lounge = { x: ox + g.gx, z: oz + g.zp - cs * 0.9 }, band = { x: ox + g.gx, z: oz + g.zp + cs * 0.9 };
-        if (inA) pts.push(band, lounge); else pts.push(lounge, band);
-      }
+    // then through the doorways of his own floor, room to room
+    const rk = roomOf(b, H.k), pk = rk ? planOf(b, rk, H.k, floorsOf(b)) : null;
+    if (pk) {
+      const from = pts.length ? pts[pts.length - 1] : p.pos;
+      const via = doorRoute(pk, from.x - ox, from.z - oz, H.x - ox, H.z - oz);
+      for (let i = 0; i < via.length; i++) pts.push({ x: ox + via[i].x, z: oz + via[i].z });
     }
     pts.push({ x: H.x, z: H.z });
     return pts;
   }
+  // THE WAY THROUGH A FLOOR: from one point of a plan to another by its
+  // doorways (and the open junction of the two halls). Building-local points
+  // either side of every doorway crossed; empty when both are in one room.
+  function portalsOf(P) {
+    if (P.portals) return P.portals;
+    const out = [], F = P.F;
+    const link = function (u0, v0, u1, v1) {
+      const a = roomAt(P, u0, v0), c = roomAt(P, u1, v1);
+      if (a && c && a !== c) out.push({ a: a.id, b: c.id, pa: F.pt(u0, v0), pb: F.pt(u1, v1) });
+    };
+    for (let i = 0; i < P.walls.length; i++) {
+      const w = P.walls[i];
+      for (let j = 0; j < w.gaps.length; j++) {
+        const c = w.gaps[j].c;
+        if (w.along === "u") link(c, w.at - 0.8, c, w.at + 0.8); else link(w.at - 0.8, c, w.at + 0.8, c);
+      }
+    }
+    if (P.room.hall && P.room.cross) link(P.room.hall.cu1 - 0.8, 0, P.room.hall.cu1 + 0.8, 0);
+    P.portals = out;
+    return out;
+  }
+  function doorRoute(P, x0, z0, x1, z1) {
+    const F = P.F, a = F.uv(x0, z0), c = F.uv(x1, z1);
+    const ra = roomAt(P, clamp(a.u, 0.05, F.U - 0.05), clamp(a.v, F.VL + 0.05, F.VR - 0.05));
+    const rb = roomAt(P, clamp(c.u, 0.05, F.U - 0.05), clamp(c.v, F.VL + 0.05, F.VR - 0.05));
+    if (!ra || !rb || ra === rb) return [];
+    const ports = portalsOf(P), prev = Object.create(null), q = [ra.id];
+    prev[ra.id] = { from: null };
+    while (q.length && !prev[rb.id]) {
+      const id = q.shift();
+      for (let i = 0; i < ports.length; i++) {
+        const pt = ports[i];
+        const to = pt.a === id ? pt.b : (pt.b === id ? pt.a : null);
+        if (to == null || prev[to]) continue;
+        prev[to] = { from: id, near: pt.a === id ? pt.pa : pt.pb, far: pt.a === id ? pt.pb : pt.pa };
+        q.push(to);
+      }
+    }
+    if (!prev[rb.id]) return [];
+    const out = [];
+    for (let id = rb.id; prev[id] && prev[id].from != null; id = prev[id].from) out.unshift(prev[id].near, prev[id].far);
+    return out;
+  }
+
   function sendHome(rec, p) {
     if (!p || p.dead || !p.pos || p.controlled || p.companion || p.recruited || p.restraint || p.driving || p.inCar) return;
     notePost(p);
@@ -2168,5 +3898,32 @@
   CBZ.fitoutGangPlan = function (b, k) {
     const r = roomOf(b, k | 0);
     return r ? planOf(b, r, k | 0, floorsOf(b)) : null;
+  };
+  // THE POSTS OF A STOREY, for whoever garrisons the building (city/occupy.js
+  // asks before it stands a generic program in a floor): role-tagged anchors
+  // in occupy's own shape. On the ground floor the first two are the
+  // lookout's chair and the counter's, so the door is watched and the count
+  // is being counted whoever holds the house. null = not a hideout floor.
+  CBZ.fitoutOwnAnchors = function (b, k) {
+    k = k | 0;
+    const site = CBZ.fitoutSiteOf ? CBZ.fitoutSiteOf(b) : null;
+    const f = site && site.floors ? site.floors[k] : null;
+    if (!f || f.prog !== "hideout") return null;
+    const r = roomOf(b, k);
+    const P = r ? planOf(b, r, k, floorsOf(b)) : null;
+    if (!P) return null;
+    const ox = b.ox || 0, oz = b.oz || 0, y = topOf(b, k);
+    const out = [];
+    const add = function (q, kind, pose, cushion) {
+      const a = { x: ox + q.x, y: y, z: oz + q.z, face: q.face, lx: q.x, lz: q.z, kind: kind, pose: pose };
+      if (cushion != null) { a.cushionH = cushion; a.floorBelow = 0; }
+      out.push(a);
+    };
+    if (P.post.boss) add(P.post.boss, "boss", "sit", 0.5);
+    if (P.post.lookout) add(P.post.lookout, "guard", "sit", 0.45);
+    if (P.post.counter) add(P.post.counter, "guard", "sit", 0.45);
+    for (let i = 0; i < P.guards.length; i++) add(P.guards[i], "guard", "foldarms");
+    for (let i = 0; i < P.family.length; i++) add(P.family[i], "family", "stand");
+    return out;
   };
 })();

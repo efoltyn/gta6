@@ -1114,6 +1114,16 @@
           // and a second floor covering on top of the first, forever.
           b._occupyProgrammed = b._occupyProgrammed || Object.create(null);
           b._occupyAnchors = b._occupyAnchors || Object.create(null);
+          // A BUILDING THAT BRINGS ITS OWN PLAN (a gang hideout: every storey
+          // is planned as rooms by city/fitout_gang.js) hands over its posts,
+          // and no generic program is stood in it. A crew's house used to get
+          // an office lobby's reception desk in front of its street door and a
+          // barracks laid over its own rooms.
+          if (room && fs.program && !fr.program && CBZ.fitoutOwnAnchors) {
+            let own = null;
+            try { own = CBZ.fitoutOwnAnchors(b, k); } catch (e) { own = null; }
+            if (own) { fr.program = "own"; fr.anchors = own; }
+          }
           if (room && fs.program && !fr.program && b._occupyProgrammed[k]) {
             // already dressed by an earlier occupation — reuse the SAME
             // anchors (cleared of their claim flags) so the new cast lands in
