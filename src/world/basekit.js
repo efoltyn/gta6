@@ -974,8 +974,7 @@
     for (let i = 0; i < bays; i++) {
       const x = -w / 2 + (i + 0.5) * (w / bays);
       B.box(lite, x, H - 0.1, 0, 3, 0.08, 0.4);
-      B.box(cm(0x5b4a3a), x, 0.45, -d / 2 + 1.0, (w / bays) * 0.6, 0.9, 1.0);     // workbench
-      B.box(cm(0x8a2d26), x + (w / bays) * 0.35, 0.9, -d / 2 + 0.9, 0.7, 1.8, 0.6); // tool chest
+      // the benches, chests, tyre racks and drums are city/base_fitout.js's (fitShed)
     }
     B.flush(g, "base-shed");
     K.root.add(g);

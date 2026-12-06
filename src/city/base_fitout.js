@@ -798,6 +798,49 @@
     return job.flush("tower-cab-fitout");
   }
 
+  // a workbench 2.4 x 0.75 with a pegboard, tools, a vice and a toolbox (back to -z)
+  function bench(p) {
+    p.box("woodD", 2.4, 0.06, 0.75, 0, 0.92, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box("steel", 0.06, 0.9, 0.06, sx * 1.15, 0.45, sz * 0.32);
+    p.box("steel", 2.3, 0.03, 0.7, 0, 0.2, 0);
+    p.box("steel", 2.4, 0.9, 0.03, 0, 1.4, -0.36);                                           // pegboard
+    for (let k = 0; k < 8; k++) p.box("dark", 0.04, 0.22, 0.02, -1.0 + k * 0.28, 1.45, -0.34, 0, 0, (k % 3 - 1) * 0.3);
+    p.box("dark", 0.18, 0.14, 0.24, 0.85, 1.02, 0.2); p.box("dark", 0.04, 0.04, 0.3, 0.85, 1.05, 0.38);   // vice
+    p.box("yellow", 0.4, 0.2, 0.25, -0.6, 1.05, 0.1);                                          // a toolbox
+  }
+  // a rolling tool chest, 0.7 x 1.5, drawers on +z
+  function toolChest(p) {
+    p.box("red", 0.7, 1.0, 0.48, 0, 0.6, 0);
+    for (let k = 0; k < 6; k++) { p.box("dark", 0.66, 0.006, 0.01, 0, 0.25 + k * 0.15, 0.245); p.box("chrome", 0.5, 0.02, 0.02, 0, 0.3 + k * 0.15, 0.25); }
+    p.box("red", 0.7, 0.4, 0.45, 0, 1.3, -0.01); p.box("dark", 0.72, 0.03, 0.47, 0, 1.115, 0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.cyl("rubber", 0.05, 0.05, 0.04, sx * 0.3, 0.05, sz * 0.18, 8, Math.PI / 2);
+  }
+  // a tyre rack: a steel frame with six wheels standing in it (back to -z)
+  function tyreRack(p) {
+    for (const sx of [-1, 1]) { p.box("steel", 0.05, 1.6, 0.05, sx * 1.0, 0.8, -0.25); p.box("steel", 0.05, 1.6, 0.05, sx * 1.0, 0.8, 0.25); }
+    for (const y of [0.1, 0.9]) for (const sz of [-0.2, 0.2]) p.box("steel", 2.0, 0.04, 0.04, 0, y, sz);
+    for (const y of [0.55, 1.35]) for (let k = 0; k < 3; k++) { p.cyl("rubber", 0.45, 0.45, 0.32, -0.62 + k * 0.62, y, 0, 16, 0, Math.PI / 2); p.cyl("steel", 0.24, 0.24, 0.33, -0.62 + k * 0.62, y, 0, 10, 0, Math.PI / 2); }
+  }
+
+  /* ================================================================
+     MOTOR-POOL / GROUND-EQUIPMENT SHED (world/basekit.js shed(): open front
+     on +z, `bays` bays, back wall at -d/2). It had one brown block and one
+     red block in each bay for a bench and a tool chest.
+  ================================================================ */
+  function fitShed(group, toWorld, w, d) {
+    const job = Job(group, toWorld, null);
+    const bays = Math.max(2, Math.round(w / 13)), bw = w / bays, zb = -d / 2 + 0.3;
+    for (let i = 0; i < bays; i++) {
+      const x = -w / 2 + (i + 0.5) * bw;
+      prop(job, x - bw * 0.18, zb + 0.42, 0, bench, 2.4, 0.75, 0.95);
+      prop(job, x + bw * 0.18, zb + 0.3, 0, toolChest, 0.7, 0.5, 1.5);
+      prop(job, x + bw * 0.38, zb + 0.4, 0, function (p) { p.push(0, 0, 0); tyreRack(p); p.pop(); }, 2.1, 0.6, 1.6);
+      prop(job, x - bw * 0.42, zb + 0.4, 0, function (p) { for (let k = 0; k < 2; k++) { p.cyl(k ? "olive" : "blue", 0.29, 0.29, 0.88, k * 0.62, 0.44, 0, 14); p.cyl("dark", 0.3, 0.3, 0.03, k * 0.62, 0.6, 0, 14); } }, 1.3, 0.6, 0.9);
+      prop(job, x - bw * 0.5 + 0.2, d / 4, Math.PI / 2, extinguisher);
+    }
+    return job.flush("shed-fitout");
+  }
+
   /* ================================================================
      MAINTENANCE HANGAR: the back wall and the sides (group frame: the
      hangar's own, front +z, floor y 0; w x d inside)
@@ -809,21 +852,8 @@
     // benches with vices along the back wall, a tool chest between each
     for (let i = 0; i < 4; i++) {
       const x = -w / 2 + 4 + i * 4.2;
-      prop(job, x, zb + 0.4, 0, function (p) {
-        p.box("woodD", 2.4, 0.06, 0.75, 0, 0.92, 0);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.box("steel", 0.06, 0.9, 0.06, sx * 1.15, 0.45, sz * 0.32);
-        p.box("steel", 2.3, 0.03, 0.7, 0, 0.2, 0);
-        p.box("steel", 2.4, 0.9, 0.03, 0, 1.4, -0.36);                                         // pegboard
-        for (let k = 0; k < 8; k++) p.box("dark", 0.04, 0.22, 0.02, -1.0 + k * 0.28, 1.45, -0.34, 0, 0, (k % 3 - 1) * 0.3);
-        p.box("dark", 0.18, 0.14, 0.24, 0.85, 1.02, 0.2); p.box("dark", 0.04, 0.04, 0.3, 0.85, 1.05, 0.38);   // vice
-        p.box("yellow", 0.4, 0.2, 0.25, -0.6, 1.05, 0.1);                                        // a toolbox
-      }, 2.4, 0.75, 0.95);
-      prop(job, x + 2.1, zb + 0.4, 0, function (p) {                                             // a rolling tool chest
-        p.box("red", 0.7, 1.0, 0.48, 0, 0.6, 0);
-        for (let k = 0; k < 6; k++) { p.box("dark", 0.66, 0.006, 0.01, 0, 0.25 + k * 0.15, 0.245); p.box("chrome", 0.5, 0.02, 0.02, 0, 0.3 + k * 0.15, 0.25); }
-        p.box("red", 0.7, 0.4, 0.45, 0, 1.3, -0.01); p.box("dark", 0.72, 0.03, 0.47, 0, 1.115, 0);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.cyl("rubber", 0.05, 0.05, 0.04, sx * 0.3, 0.05, sz * 0.18, 8, Math.PI / 2);
-      }, 0.7, 0.5, 1.5);
+      prop(job, x, zb + 0.4, 0, bench, 2.4, 0.75, 0.95);
+      prop(job, x + 2.1, zb + 0.4, 0, toolChest, 0.7, 0.5, 1.5);
     }
     // parts racking on the right wall
     for (let i = 0; i < 4; i++) prop(job, w / 2 - 0.8, -d / 2 + 4 + i * 2.2, -Math.PI / 2, function (p) {
@@ -888,6 +918,7 @@
       return null;
     },
     towerCab: function (group, toWorld, cx, y, cz, r) { if (!KIT() || !KIT().fit) return null; return run("tower", fitTowerCab, [group, toWorld, cx, y, cz, r]); },
+    shed: function (group, toWorld, w, d) { if (!KIT() || !KIT().fit) return null; return run("shed", fitShed, [group, toWorld, w, d]); },
     hangar: function (group, toWorld, w, d, seed) { if (!KIT() || !KIT().fit) return null; return run("hangar", fitHangar, [group, toWorld, w, d, seed]); },
     // the pen and the small props, for other small buildings (the marina's
     // harbour office, the dock gatehouse): job(group, toWorld(x, z) -> {x, y, z}, cols)

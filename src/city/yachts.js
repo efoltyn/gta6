@@ -576,7 +576,12 @@
     // LOA, so on the 156 m ship it became a monolithic room-sized slab.
     const consoleZ = bZ - clamp(0.032 * L, 1.65, 4.25);
     const consoleW = Math.min(bHB * 1.62, 10.5);
-    K.addFixtureBox(b, "bridge-console", consoleW, 0.78, 0.82, 0, bY + 0.55, consoleZ, dark);
+    // the console: a cabinet to knee height, a raked instrument face over it
+    // and a coaming along its top (it was one 0.8 m block)
+    K.addFixtureBox(b, "bridge-console", consoleW, 0.62, 0.82, 0, bY + 0.41, consoleZ, dark);
+    K.addBox(b, consoleW, 0.5, 0.08, 0, bY + 0.88, consoleZ - 0.18, dark).rotation.x = 0.55;
+    K.addBox(b, consoleW + 0.06, 0.05, 0.22, 0, bY + 1.13, consoleZ + 0.02, chrome);
+    K.addBox(b, consoleW - 0.1, 0.04, 0.3, 0, bY + 0.74, consoleZ - 0.45, liner);
     const nDisplay = clamp(Math.round(consoleW / 1.75), 3, 6);
     for (let i = 0; i < nDisplay; i++) {
       const x = nDisplay === 1 ? 0 : -consoleW * 0.38 + (consoleW * 0.76 * i) / (nDisplay - 1);
@@ -1312,7 +1317,9 @@
     K.addBox(b, W * 0.82, 0.16, 3.75, 0, SHEER + 2.96, 3.02, house);                  // roof overhang
     K.addBox(b, W * 0.60, 0.14, 2.2, 0, SHEER + 0.16, 3.0, teak);                    // wheelhouse sole
     K.addBox(b, W * 0.58, 0.05, 2.0, 0, SHEER + 2.70, 3.0, liner);                   // headliner
-    K.addFixtureBox(b, "helm-console", 3.15, 0.72, 0.58, 0, SHEER + 0.55, 4.05, dark);
+    K.addFixtureBox(b, "helm-console", 3.15, 0.56, 0.58, 0, SHEER + 0.47, 4.05, dark);
+    K.addBox(b, 3.15, 0.42, 0.07, 0, SHEER + 0.88, 3.86, dark).rotation.x = 0.55;   // the raked instrument face
+    K.addBox(b, 3.2, 0.05, 0.2, 0, SHEER + 1.08, 4.06, chrome);
     [-0.78, 0, 0.78].forEach(function (x) {
       K.addScreen(b, x, SHEER + 1.08, 3.75, 0.62, 0.36, 0, screen);
     });

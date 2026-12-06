@@ -78,6 +78,11 @@ return { pos: [w.x + 6.5, Y + 40, w.z + 7.5], look: [w.x, Y + 24.2, w.z], fov: 4
       view: FB + `return { pos: L(-121, 2.6, 27), look: L(-136, 1.1, 15.5), fov: 66, stand: L(-118, 0.3, 70), steps: 90, again: true };`,
     },
     {
+      id: "base-motor-pool", kind: "fake3d", label: "Fort Brandt: inside a motor-pool shed",
+      focus: "BEFORE: each bay of the vehicle sheds held a brown block for a workbench and a red block for a tool chest. AFTER: a workbench with legs, a shelf, a pegboard of tools and a vice; a rolling tool chest with its drawers; a tyre rack; oil drums; an extinguisher on each bay wall.",
+      view: FB + `return { pos: L(92, 2.6, -110), look: L(98, 0.9, -126), fov: 64, stand: L(96, 0.3, -100), steps: 60, again: true };`,
+    },
+    {
       id: "base-guardhouse", kind: "layout", label: "Fort Brandt: the guardhouse at the main gate from above",
       focus: "BEFORE: an empty room. Nobody could watch the gate from it. AFTER: the gate desk under the window with CCTV screens and the barrier controls, the key press, a rifle rack and an extinguisher.",
       view: FB + `return down(226, -24, 16, 2.6);`,
