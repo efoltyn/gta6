@@ -526,6 +526,7 @@
   }
   function deskGrid(B) {
     const r = B.rect, out = [];
+    const keep = (B.info && B.info.keep) || [];
     if (!r) return out;
     const spanX = (r.x1 - r.x0) - 2.0, spanZ = (r.z1 - r.z0) - 2.8;
     if (spanX < 0.5 || spanZ < 0.5) return out;
@@ -536,6 +537,9 @@
     for (let c = 0; c < cols; c++) for (let w = 0; w < rows; w++) {
       const dx = gx0 + c * PITCH_X, dz = gz0 + w * PITCH_Z;
       if (!B.clear(dx, dz + 0.85, 0.6) || !B.clear(dx, dz, 0.7)) continue;
+      // the eager farm kept the manager's corner office clear (interior_programs.js managerOffice)
+      if (keep.some(function (k) { return (dx > k.x0 - 1.3 && dx < k.x1 + 1.3 && dz > k.z0 - 1.3 && dz < k.z1 + 1.3)
+        || (dx > k.x0 - 1.0 && dx < k.x1 + 1.0 && dz + 0.85 > k.z0 - 1.0 && dz + 0.85 < k.z1 + 1.0); })) continue;
       out.push({ x: dx, z: dz, c: c, w: w });
     }
     return out;
@@ -594,6 +598,7 @@
     if (!B.rect) return;
     const S = shellFull(B), occ = baseOcc(B, S);
     const desks = deskGrid(B);
+    for (const k of ((B.info && B.info.keep) || [])) occ.add({ x0: k.x0 - 0.6, x1: k.x1 + 0.6, z0: k.z0 - 0.6, z1: k.z1 + 0.6 });
     for (let i = 0; i < desks.length; i++) {
       const d = desks[i];
       occ.add({ x0: d.x - 0.81 - 0.7, x1: d.x + 0.81 + 0.7, z0: d.z - 0.5 - 0.7, z1: d.z + 1.2 + 0.7 });
@@ -624,7 +629,18 @@
       if (room.x1 - room.x0 < 3.4) room = null;
     }
     let table = null;
-    if (room) {
+    // a big plate's boardroom (interior_programs.js progMeeting) moved the
+    // table to the far wall inside its glass room and says where it is
+    const BT = B.info && B.info.table;
+    const BR = B.info && B.info.board;
+    if (BT) {
+      table = { x: BT.x, z: BT.z, TL: BT.TL };
+      const ha = BT.TL / 2 + 0.75 + 0.35, hd = 1.05 + 0.4;
+      occ.add(alongX ? { x0: BT.x - hd - 0.5, x1: BT.x + hd + 0.5, z0: BT.z - ha - 0.5, z1: BT.z + ha + 0.5 }
+                     : { x0: BT.x - ha - 0.5, x1: BT.x + ha + 0.5, z0: BT.z - hd - 0.5, z1: BT.z + hd + 0.5 });
+      if (BR) occ.add({ x0: BR.x0 - 0.3, x1: BR.x1 + 0.3, z0: BR.z0 - 0.3, z1: BR.z1 + 0.3 });
+      if (B.info.lounge) occ.add(B.info.lounge);
+    } else if (room) {
       const mx = (room.x0 + room.x1) / 2, mz = (room.z0 + room.z1) / 2;
       if (B.clear(mx, mz, 1.0)) {
         const tanSpan = alongX ? (room.z1 - room.z0) : (room.x1 - room.x0);
@@ -672,7 +688,7 @@
       // whiteboard on a side wall of the room, plant in the other far corner
       const sideNames = alongX ? ["z0", "z1"] : ["x0", "x1"];
       let wbSide = null;
-      for (let i = 0; i < 2 && !wbSide; i++) {
+      for (let i = 0; i < 2 && !wbSide && !BR; i++) {
         const sd = sides[sideNames[(i + (B.h(2, 9, 0x77) < 0.5 ? 0 : 1)) % 2]];
         if (!sd || sd.open) continue;
         const cu = alongX ? (sd.F.ax * (table.x - sd.F.ox)) : (sd.F.az * (table.z - sd.F.oz));
