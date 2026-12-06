@@ -12,6 +12,13 @@ const L = (x, y, z) => [C.x + x, y, C.z + z];
 const down = (x, z, h, clip, o) => Object.assign({ pos: [C.x + x, h, C.z + z + h * 0.18], look: [C.x + x, 0, C.z + z], up: [0, 0, -1], fov: 50, clipY: clip, stand: L(x, 0.3, z + 30), steps: 90, settleMs: 3000, again: true }, o || {});
 `;
 
+const AFS = `const AF = CBZ.airframes; if (!AF) throw new Error("no airframes");
+const K = window.__ckp || (window.__ckp = {}); const O = [420, 430, -1650];
+const get = (id, type, opts, dx) => { let g = K[id]; if (!g || !g.parent) { g = AF.build(type, opts || {}); g.position.set(O[0] + dx, O[1], O[2]); CBZ.scene.add(g); g.updateMatrixWorld(true); K[id] = g; } return g; };
+const P = (g, x, y, z) => [g.position.x + x, g.position.y + y, g.position.z + z];
+const V = (g, p, l, o) => { const pos = P(g, p[0], p[1], p[2]); AF.lodTick(1, new THREE.Vector3(pos[0], pos[1], pos[2])); return Object.assign({ pos, look: P(g, l[0], l[1], l[2]), fov: 72, near: 0.04, steps: 2, again: true, stand: [O[0], 2, O[2] + 40] }, o || {}); };
+`;
+
 export default layout3dPreset({
   id: "layout3d2-base-docks-vessels",
   title: "Fort Brandt, the docks and the marina",
@@ -109,5 +116,17 @@ return { pos: [X + 1.3, 2.75, Z - 4.4], look: [X + 0.4, 1.9, Z + 1.0], fov: 58, 
       focus: "BEFORE: the transit sheds were solid blocks with roller doors painted on them. From the yard you walked into a wall. AFTER: the walls stand round real door openings and one door a side is rolled up. Inside: the portal frames that carry the roof, rows of pallet racking with goods, painted aisles.",
       view: `return { pos: [-2822, 3.2, 4607.5], look: [-2822, 2.2, 4628], fov: 64, stand: [-2822, 0.5, 4600], steps: 120, again: true };`,
     },
+    { id: "airliner-flight-deck", kind: "fake3d", label: "Airliner flight deck",
+      focus: "BEFORE: the panel was a blank grey box (its screens faced the nose), there was a hole under it to the sky, no side-sticks, two rods for throttles, glowing blue stripes overhead. AFTER: screens face the pilots, knee panel, pedals and a nose wall under it, side-sticks on armrests, a real throttle pedestal, rows of overhead switches.",
+      view: AFS + `const g = get("nb", "narrowbody", {}, 0); return V(g, [0.62, 4.75, 15.0], [0.35, 4.1, 16.4], { fov: 80 });` },
+    { id: "airliner-galley", kind: "fake3d", label: "Airliner front galley and toilet",
+      focus: "BEFORE: the galley was one black block and the toilet a white box with a door drawn on it. AFTER: trolleys in their bays, a worktop with boilers, ovens and lockers above; the toilet is a room with an open door.",
+      view: AFS + `const g = get("nb", "narrowbody", {}, 0); return V(g, [0.35, 5.0, 10.9], [-0.4, 4.3, 13.4], { fov: 78 });` },
+    { id: "private-jet-cabin", kind: "fake3d", label: "Private jet rear cabin",
+      focus: "BEFORE: the wing stuck up through the cabin floor under the sofa, the galley was one brown box, and the toilet was a flat brown slab across the cabin with no door. AFTER: the wing passes under a flat floor; a galley counter with a sink; the toilet has a doorway, a half-open door and a toilet inside.",
+      view: AFS + `const g = get("bj", "bizjet", {}, 90); return V(g, [0, 2.8, -1.6], [0, 2.1, 5.5], { fov: 75 });` },
+    { id: "helicopter-cockpit", kind: "fake3d", label: "Helicopter cockpit",
+      focus: "BEFORE: a box for a panel with its screens facing away, a box for a console, nothing to fly with. AFTER: screens face the pilots, a centre console with radios, a cyclic, collective and pedals for each pilot, an overhead switch console.",
+      view: AFS + `const g = get("he", "heli", { variant: "civil" }, 150); return V(g, [0, 0.85, 0.2], [0, 0.0, 2.7], { fov: 80 });` },
   ],
 });
