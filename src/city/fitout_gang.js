@@ -123,6 +123,7 @@
   const XH = 2.2;          // depth of the cross hall in front of the stair door
   const PT = 0.1;          // a partition's half thickness plus a finger
   const LG = 3.8;          // the lobby gate's depth in from the street wall
+  const BACKW = 1.6;       // the back passage's width (ground floor, to the back door)
 
   function frameOf(b, r) {
     const X0 = r.x0 - 0.4, X1 = r.x1 + 0.4, Z0 = r.z0 - 0.4, Z1 = r.z1 + 0.4;    // the walls' inside faces
@@ -701,7 +702,26 @@
     // it on the ground floor, two rooms upstairs
     const hW = Math.min(6.0, (cv0 - VL) * 0.36), gW = Math.min(4.4, (cv0 - VL) * 0.26);
     const split = ground ? cv0 - hW - gW : Math.round((VL + cv0) * 5) / 10;
-    const E = addRoom(P, "E", "", cu0, U, VL, split);
+    // THE WAY OUT THE BACK (ground floor): a passage off the cross hall,
+    // between the armoury and the stash's concrete wall, to a door in the
+    // back wall. It runs where the shell hung that door (b.backDoor); a
+    // stand-in record asking before the shell exists (hideoutBackDoorSpan)
+    // gets the span it may run in and the place it would like.
+    let back = null;
+    if (ground) {
+      const lo = VL + 3.4 + BACKW / 2, hi = split - BACKW / 2;
+      if (hi >= lo) {
+        let v = hi;
+        // HARNESS TRAP: a door outside the span (a shell built by other
+        // numbers) still gets its passage, the armoury giving way to it
+        if (b.backDoor) v = clamp(F.uv(b.backDoor.x, b.backDoor.z).v, VL + 1.2 + BACKW / 2, hi);
+        back = { v: v, v0: v - BACKW / 2, v1: v + BACKW / 2, lo: lo, hi: hi };
+      }
+    }
+    P.back = back;
+    const eEnd = back ? back.v0 : split;
+    const E = addRoom(P, "E", "", cu0, U, VL, eEnd);
+    const BK = back ? addRoom(P, "back", "hall", cu0, U, back.v0, back.v1) : null;
     const G = ground ? addRoom(P, "G", "", cu0, U, split, cv0 - hW) : null;
     const H = addRoom(P, "H", "", cu0, U, ground ? cv0 - hW : split, cv0);
     // ---- partitions and their doors
@@ -710,7 +730,7 @@
     addWall(P, "v", xh0, VL, -HW); addWall(P, "v", xh0, HW, VR);
     const wb = addWall(P, "v", cu0, VL, cv0);
     const dA = clamp(LG + 1.7, 1.2, uf - 1.0), dC = (uf + xh0) / 2;
-    const dE = clamp(VL + 2.4, VL + 1.0, split - 1.0), dH = clamp(cv0 - 1.9, H.cv0 + 1.0, cv0 - 1.0);
+    const dE = clamp(VL + 2.4, VL + 1.0, eEnd - 1.0), dH = clamp(cv0 - 1.9, H.cv0 + 1.0, cv0 - 1.0);
     P.doors = { A: dA, C: dC, E: dE, H: dH };
     if (ground) {
       const wg = addWall(P, "v", LG, -HW, HW, { tint: 0x8d8a82, mat: "concrete" });
@@ -719,6 +739,12 @@
       addDoor(P, wl, dC, 1.1, "wood", { hinge: 1, into: -1 }); addDoor(P, wr, dC, 1.1, "wood", { hinge: 1, into: 1 });
       addDoor(P, wb, dE, 1.2, "mesh", { hinge: -1, into: 1 });
       addDoor(P, wb, dH, 1.0, "steel", { hinge: 1, into: 1 });
+      if (BK) {
+        // the passage's own wall on the armoury side, and a steel door off
+        // the cross hall standing open on it
+        addWall(P, "u", back.v0, cu0, U, { tint: 0x9a968c, mat: "concrete", t: 0.2 });
+        addDoor(P, wb, back.v, 1.2, "steel", { hinge: -1, into: 1 });
+      }
       const ws = addWall(P, "u", cv0 - hW, cu0, U, { tint: 0x9a968c, mat: "concrete", t: 0.2 });
       addDoor(P, ws, cu0 + 1.5, 1.0, "vault", { hinge: -1, into: 1 });
       addWall(P, "u", split, cu0, U, { tint: 0x9a968c, mat: "concrete", t: 0.2 });
@@ -779,6 +805,20 @@
     // two more places a body belongs, for a bigger garrison
     guard(P, g.cu0 - 1.0, clamp(P.doors.E + 1.4, F.VL + 1.0, -HW - 0.5), -1, 0);
     guard(P, (g.uf + g.xh0) / 2, s * 0.9, -1, 0);
+    // THE BACK PASSAGE: bare concrete and a bulb, the rubbish bagged by the
+    // door waiting to go out, nothing in the way of the door itself
+    const BK = P.room.back;
+    if (BK) {
+      const bv = P.back.v;
+      rTake(BK, F.U - 1.7, F.U, bv - BACKW / 2, bv + BACKW / 2);
+      const tb = F.pt(F.U - 2.2, bv - 0.38);
+      it(P, "trash", { x: tb.x, z: tb.z, fx: 0, fz: 0 }, { n: 2, ax: !F.onZ });
+      rTake(BK, F.U - 2.9, F.U - 1.7, bv - BACKW / 2, bv);
+      lit(P, BK, (g.cu0 + F.U) / 2, bv, { kind: "bulb", r: 3.8, i: 0.45, color: 0xffe0b0, drop: 0.4 });
+      // and when the house is held, a man on it (the last post: a small
+      // garrison keeps its men at the front door and the count first)
+      guard(P, F.U - 2.9, bv + 0.25, 1, 0);
+    }
   }
 
   // ---- THE LAB FLOOR ---------------------------------------------------------
@@ -938,6 +978,30 @@
     if (P) cache[key] = P;
     return P;
   }
+
+  // WHERE THE BACK DOOR GOES, asked by the shell before it is built
+  // (buildings.js "GANG-RUN HIDEOUT"): the ground floor is planned on a
+  // stand-in record with the same size, street door, origin and stair core
+  // (CBZ.cityStairPlan is pure, so the core lands where the real one will),
+  // and the answer is where its back passage meets the back wall: { lat,
+  // lat0, lat1 } in metres along the street door's tangent (-nz, nx), the
+  // frame the shell cuts its holes in. null: a plate too small for halls.
+  CBZ.hideoutBackDoorSpan = function (w, d, side, ox, oz, storeys) {
+    if (!CBZ.interiorFloorRoom || !(w > 0) || !(d > 0)) return null;
+    const ld = side === 0 ? { x: 0, z: -d / 2, nx: 0, nz: 1 } : side === 1 ? { x: 0, z: d / 2, nx: 0, nz: -1 }
+      : side === 2 ? { x: -w / 2, z: 0, nx: 1, nz: 0 } : { x: w / 2, z: 0, nx: -1, nz: 0 };
+    const n = Math.max(1, storeys | 0);
+    const b = { w: w, d: d, ox: ox || 0, oz: oz || 0, wt: 0.4, FH: 3.2, storeys: n, localDoor: ld, shaftRects: [], keepRects: [] };
+    if (n >= 2 && CBZ.cityStairPlan) b.stairPlan = CBZ.cityStairPlan(b) || null;
+    const r = CBZ.interiorFloorRoom(b, 0);
+    if (!r) return null;
+    let P = null;
+    try { P = planFloor(b, r, 0, n); } catch (e) { P = null; }
+    if (!P || !P.back) return null;
+    // the plan's v runs along +-(the street door's tangent): s says which
+    const s = P.F.tx * -ld.nz + P.F.tz * ld.nx >= 0 ? 1 : -1;
+    return { lat: P.back.v * s, lat0: P.back.lo * s, lat1: P.back.hi * s };
+  };
 
   /* ========================================================================
      2. DRAWING — pieces in building-local metres, standing on B.fy.
@@ -1115,11 +1179,16 @@
         ops.push({ a0: c - w.hw - 0.02, a1: c + w.hw + 0.02, v0: Math.max(bot, w.y - w.hh - 0.02), v1: Math.min(top, w.y + w.hh + 0.02) });
       }
       if (withDoor) {
-        const on = W.axis === "x" ? Math.abs(d.nz - W.side) < 0.01 : Math.abs(d.nx - W.side) < 0.01;
-        if (on) {
-          const c = W.axis === "x" ? d.x : d.z;
+        // the street door, and the back door when the shell has one
+        const ds = [d, B.b.backDoor || null];
+        for (let q = 0; q < ds.length; q++) {
+          const dd = ds[q];
+          if (!dd) continue;
+          const on = W.axis === "x" ? Math.abs(dd.nz - W.side) < 0.01 : Math.abs(dd.nx - W.side) < 0.01;
+          if (!on) continue;
+          const c = W.axis === "x" ? dd.x : dd.z;
           W.door = [c - DOORW / 2 - 0.08, c + DOORW / 2 + 0.08];
-          ops.push({ a0: W.door[0], a1: W.door[1], v0: bot, v1: Math.min(top, B.y0 + 2.6) });
+          ops.push({ a0: W.door[0], a1: W.door[1], v0: bot, v1: Math.min(top, B.y0 + (q ? 2.3 : 2.6)) });
         }
       }
       ops.sort(function (p, q) { return p.a0 - q.a0; });
@@ -2872,9 +2941,13 @@
     const id = "hidetag:" + (gang ? gang.id : "none");
     if (!CBZ.fitoutDecalTex || !window.THREE || typeof document === "undefined") return null;
     if (CBZ.fitoutDecalTex(id)) return id;
+    // drawn in a 1024 x 512 frame onto half that: the name is now on every
+    // house's outside from the world's build, five of them, and a phone
+    // keeps each one's mipmapped texture (0.7 MB here instead of 2.8)
     const c = document.createElement("canvas");
-    c.width = 1024; c.height = 512;
+    c.width = 512; c.height = 256;
     const x = c.getContext("2d");
+    x.scale(0.5, 0.5);
     const hex = function (n) { return "#" + ("000000" + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); };
     const col = hex(gang && gang.color != null ? gang.color : 0xb8322a);
     const words = String((gang && gang.name) || "NO ENTRY").toUpperCase().split(/\s+/).slice(0, 2);
@@ -3334,6 +3407,11 @@
       }
     };
     let made = 0;
+    // what the paint outside may be laid on (THE PAINT OUTSIDE): every sheet
+    // and batten, building-local [x0, x1, y0, y1, z0, z1], and per board its
+    // face, middle and size
+    const rects = [], boards = [];
+    const rect = function (cx, cy, cz, sx, sy, sz) { rects.push([cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2, cz - sz / 2, cz + sz / 2]); };
     for (let i = 0; i < b.windows.length; i++) {
       const w = b.windows[i];
       if (!w || w.shattered || w.y == null || w.yaw) continue;
@@ -3364,9 +3442,13 @@
         const a = -half - 0.03 + sw * (q + 0.5), t2 = mulHex(tone, q ? 0.93 : 1);
         box(bx + (thinX ? 0 : a), ly, bz + (thinX ? a : 0), thinX ? 0.018 : sw - 0.008, hh * 2 + 0.06, thinX ? sw - 0.008 : 0.018, t2);
       }
+      // one sheet's worth of surface across the joint (the paint does not see a 8 mm gap)
+      rect(bx, ly, bz, thinX ? 0.018 : half * 2 + 0.06, hh * 2 + 0.06, thinX ? half * 2 + 0.06 : 0.018);
+      boards.push({ s: thinX ? (lx > 0 ? 3 : 2) : (lz > 0 ? 1 : 0), t: thinX ? lz : lx, y: ly, w: half * 2 + 0.06, h: hh * 2 + 0.06, k: k });
       // two battens across the face the street sees, a screw at each end
       for (const f of [-0.5, 0.5]) {
         const yy = ly + f * hh;
+        rect(bx - inx * 0.024, yy, bz - inz * 0.024, thinX ? 0.03 : half * 2 + 0.02, 0.1, thinX ? half * 2 + 0.02 : 0.03);
         box(bx - inx * 0.024, yy, bz - inz * 0.024, thinX ? 0.03 : half * 2 + 0.02, 0.1, thinX ? half * 2 + 0.02 : 0.03, mulHex(tone, 0.6));
         for (const e of [-1, 1])
           box(bx - inx * 0.041 + (thinX ? 0 : e * (half - 0.08)), yy, bz - inz * 0.041 + (thinX ? e * (half - 0.08) : 0), thinX ? 0.004 : 0.022, 0.022, thinX ? 0.022 : 0.004, 0x3a3632);
@@ -3386,9 +3468,307 @@
     m.matrixAutoUpdate = false; m.updateMatrix();
     b.group.add(m);
     b.group.userData.hideBoards = m;
+    b.group.userData.hideBoardRects = rects;
+    b.group.userData.hideBoardList = boards;
     return made;
   }
   CBZ.hideoutBoardUp = boardUp;
+
+  /* ========================================================================
+     7b. THE PAINT OUTSIDE.
+     A crew marks the house it holds: its name thrown up big on the boards
+     over the shop glass and on a blank stretch of each side wall, again by
+     the back door, and round them the street's own handstyles (other
+     writers, other years). When the house changes hands the new holder
+     sprays its name in those places and the old name is left where it was
+     with a line through it, the cross-out every crew reads.
+     Paint goes only where one flat surface is: the shell's own (b.fixedPlanes,
+     which buildings.js keeps for this) or a board and its battens, 6 mm proud
+     of whatever is outermost there, row by row (a batten is painted on its
+     face, the sheet between). A stretch that is not flat across its width (a
+     pier's edge, a sill, an opening, a lamp) is never painted. One mesh per
+     picture per building, built with the world, and again only when the
+     holder changes.
+     ======================================================================== */
+  const PAINT = { mats: Object.create(null), atlas: null };
+  // the street's handstyles: one canvas, 4 x 2 cells; the last cell is the
+  // cross-out laid over a name that lost its house
+  const HAND = [
+    { w: "KAZE", c: "#121214", o: "#d8d8d0" }, { w: "SNO", c: "#c8ccd2", o: "#111" },
+    { w: "RIP DRE", c: "#a82222", o: "#f0ece0" }, { w: "MOSK", c: "#1b3f8a", o: "#e8e4d8" },
+    { w: "187", c: "#121214", o: "#c9c3b0" }, { w: "TKO", c: "#2a6a32", o: "#ece6d4" },
+    { w: "ONE LUV", c: "#d4d0c4", o: "#1a1a1c" },
+  ];
+  const XCELL = 7;
+  function handAtlas() {
+    if (PAINT.atlas) return PAINT.atlas;
+    if (!window.THREE || typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 256;                       // a 1024 x 512 drawing at half size (see tagTex)
+    const x = c.getContext("2d");
+    x.scale(0.5, 0.5);
+    const font = function (px) { return "italic 700 " + px + "px 'Marker Felt', 'Bradley Hand', 'Chalkduster', 'Brush Script MT', 'Comic Sans MS', cursive"; };
+    const r01 = function (i) { const v = Math.sin(i * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
+    x.lineJoin = "round"; x.lineCap = "round";
+    for (let i = 0; i < 8; i++) {
+      const cx = (i % 4) * 256 + 128, cy = ((i / 4) | 0) * 256 + 128;
+      x.save();
+      x.translate(cx, cy);
+      if (i === XCELL) {
+        // the cross-out: two strokes of black, one pass of red over the first
+        x.strokeStyle = "#0d0d0f"; x.lineWidth = 22;
+        x.beginPath(); x.moveTo(-112, -84); x.quadraticCurveTo(-10, -8, 116, 90); x.stroke();
+        x.beginPath(); x.moveTo(-104, 92); x.quadraticCurveTo(4, 2, 108, -88); x.stroke();
+        x.strokeStyle = "#b01c1c"; x.lineWidth = 9;
+        x.beginPath(); x.moveTo(-108, -80); x.quadraticCurveTo(-6, -6, 112, 86); x.stroke();
+        x.restore();
+        continue;
+      }
+      const H0 = HAND[i];
+      x.rotate(-0.16 + r01(i) * 0.12);
+      x.transform(1, 0, -0.28, 1, 0, 0);                        // the lean of a fast hand
+      let size = H0.w.length > 4 ? 70 : 96;
+      x.font = font(size);
+      const mw = x.measureText(H0.w).width;
+      if (mw > 220) { size = Math.floor(size * 220 / mw); x.font = font(size); }
+      x.textAlign = "center"; x.textBaseline = "middle";
+      x.strokeStyle = H0.o; x.lineWidth = Math.max(6, size * 0.13); x.strokeText(H0.w, 0, 0);
+      x.fillStyle = H0.c; x.fillText(H0.w, 0, 0);
+      // the underline swoosh and a drip or two where the can sat
+      x.strokeStyle = H0.c; x.lineWidth = 6;
+      x.beginPath(); x.moveTo(-96, size * 0.55); x.bezierCurveTo(-30, size * 0.75, 40, size * 0.42, 104, size * 0.62); x.stroke();
+      x.fillStyle = H0.c;
+      for (let d = 0; d < 2; d++) { const dx = -60 + r01(i * 7 + d) * 120, len = 14 + r01(i * 5 + d) * 30; x.fillRect(dx, size * 0.3, 4, len); }
+      x.restore();
+    }
+    const t = new window.THREE.CanvasTexture(c);
+    t.colorSpace = window.THREE.SRGBColorSpace;
+    t.generateMipmaps = true;
+    PAINT.atlas = t;
+    return t;
+  }
+  function paintMat(key, tex) {
+    let m = PAINT.mats[key];
+    if (!m) {
+      const THREE = window.THREE;
+      m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide,
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      m.name = "hideout:paint:" + key; m._shared = true;
+      PAINT.mats[key] = m;
+    }
+    return m;
+  }
+  // the shell's faces: s 0 = -z, 1 = +z, 2 = -x, 3 = +x (buildings.js FACES)
+  function faceOf(b, s) {
+    const horiz = s < 2, out = (s === 0 || s === 2) ? -1 : 1;
+    return { s: s, horiz: horiz, out: out, halfN: (horiz ? b.d : b.w) / 2 };
+  }
+  function doorFaceOf(b) {
+    const d = doorOf(b);
+    return Math.abs(d.nz) > 0.5 ? (d.nz > 0 ? 0 : 1) : (d.nx > 0 ? 2 : 3);
+  }
+  // the boxes standing on face f, as [t0, t1, y0, y1, proud]: their outer
+  // side no deeper in than a window's reveal (a board sits in one, behind
+  // the wall plane), and not a thing standing off the wall
+  function faceBoxes(S, f) {
+    const o = [];
+    for (let i = 0; i < S.length; i++) {
+      const q = S[i];
+      const n0 = f.horiz ? q[4] : q[0], n1 = f.horiz ? q[5] : q[1];
+      const outer = f.out > 0 ? n1 - f.halfN : -f.halfN - n0;
+      const inner = f.out > 0 ? n0 - f.halfN : -f.halfN - n1;
+      if (outer < -0.25 || inner > 1.0) continue;
+      o.push([f.horiz ? q[0] : q[4], f.horiz ? q[1] : q[5], q[2], q[3], outer]);
+    }
+    return o;
+  }
+  // how far the outermost surface at (t, y) stands out of the wall plane
+  // (negative: set back in a reveal); -9 = nothing there (an opening)
+  function proudAt(B, t, y) {
+    let best = -9;
+    for (let i = 0; i < B.length; i++) { const q = B[i]; if (t > q[0] && t < q[1] && y > q[2] && y < q[3] && q[4] > best) best = q[4]; }
+    return best;
+  }
+  // rows [y0, y1, proud] if the rect is one flat surface across its width in
+  // every row, else null
+  function flatRows(B, t0, t1, y0, y1) {
+    const ys = [y0, y1];
+    for (let i = 0; i < B.length; i++) {
+      const q = B[i];
+      if (q[2] > y0 + 0.004 && q[2] < y1 - 0.004) ys.push(q[2]);
+      if (q[3] > y0 + 0.004 && q[3] < y1 - 0.004) ys.push(q[3]);
+    }
+    ys.sort(function (a, c) { return a - c; });
+    const rows = [], dt = Math.min(0.1, (t1 - t0) / 6);
+    for (let i = 0; i < ys.length - 1; i++) {
+      const ya = ys[i], yb = ys[i + 1];
+      if (yb - ya < 0.004) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const yy of [ya + 0.002, (ya + yb) / 2, yb - 0.002]) {
+        for (let t = t0 + 0.01; t < t1; t += dt) {
+          const p = proudAt(B, Math.min(t, t1 - 0.01), yy);
+          if (p < -1) return null;
+          if (p < lo) lo = p;
+          if (p > hi) hi = p;
+        }
+      }
+      if (hi - lo > 0.006) return null;
+      if (rows.length && Math.abs(rows[rows.length - 1][2] - hi) < 0.001) rows[rows.length - 1][1] = yb;
+      else rows.push([ya, yb, hi]);
+    }
+    return rows.length ? rows : null;
+  }
+
+  function paintOutside(lot, b) {
+    const THREE = window.THREE;
+    if (!THREE || !b || !b.group || !b.group.isObject3D) return 0;
+    const ud = b.group.userData;
+    if (ud.hideTags) {
+      for (let i = 0; i < ud.hideTags.length; i++) {
+        const m = ud.hideTags[i];
+        if (m.parent) m.parent.remove(m);
+        if (m.geometry) m.geometry.dispose();
+      }
+      ud.hideTags = null;
+    }
+    const S = (Array.isArray(b.fixedPlanes) ? b.fixedPlanes : []).concat(ud.hideBoardRects || []);
+    if (!S.length) return 0;
+    const holder = gangOf(lot && lot.building ? lot.building.gang : null);
+    const past = (ud.hidePast || []).length ? gangOf(ud.hidePast[ud.hidePast.length - 1]) : null;
+    const ds = doorFaceOf(b), bs = b.backDoor ? b.backDoor.s : (ds ^ 1);
+    const F = [0, 1, 2, 3].map(function (s) { return faceOf(b, s); });
+    const FB = F.map(function (f) { return faceBoxes(S, f); });
+    const used = [[], [], [], []];
+    const h = function (a, c) { return hsh(b, 0, a, c, 0x7a); };
+    const picks = { holder: [], past: [], hand: [] };
+    // one rect on face s centred (tc, yc): flat, free, inside the face
+    const tryAt = function (s, tc, yc, w, hh) {
+      const f = F[s], span = f.horiz ? b.w : b.d;
+      const t0 = tc - w / 2, t1 = tc + w / 2, y0 = yc - hh / 2, y1 = yc + hh / 2;
+      if (t0 < -span / 2 + 0.3 || t1 > span / 2 - 0.3 || y0 < 0.25) return null;
+      const U = used[s];
+      for (let i = 0; i < U.length; i++) if (t1 > U[i][0] - 0.3 && t0 < U[i][1] + 0.3 && y1 > U[i][2] - 0.15 && y0 < U[i][3] + 0.15) return null;
+      const sub = [];
+      const B = FB[s];
+      for (let i = 0; i < B.length; i++) { const q = B[i]; if (q[1] > t0 && q[0] < t1 && q[3] > y0 && q[2] < y1) sub.push(q); }
+      const rows = flatRows(sub, t0, t1, y0, y1);
+      if (!rows) return null;
+      U.push([t0, t1, y0, y1]);
+      return { s: s, t0: t0, t1: t1, y0: y0, y1: y1, rows: rows };
+    };
+    // the first flat place along face s from t = a toward t = c
+    const scan = function (s, w, hh, yc, a, c) {
+      const st = a < c ? 0.35 : -0.35;
+      for (let t = a; st > 0 ? t <= c : t >= c; t += st) {
+        for (const dy of [0, 0.3, -0.3]) { const r = tryAt(s, t, yc + dy, w, hh); if (r) return r; }
+      }
+      return null;
+    };
+    const cell = function (i) { const cx = i % 4, cy = (i / 4) | 0; return { u0: cx / 4, u1: (cx + 1) / 4, v0: 1 - (cy + 1) / 2, v1: 1 - cy / 2 }; };
+    const put = function (list, r, uvr, lift) { if (r) { r.uv = uvr; r.lift = lift || 0; list.push(r); } return r; };
+    const WHOLE = { u0: 0, u1: 1, v0: 0, v1: 1 };
+    const boardsOn = function (s) {
+      return (ud.hideBoardList || []).filter(function (q) { return q.s === s && q.k === 0; })
+        .sort(function (p, q) { return Math.abs(p.t) - Math.abs(q.t); });
+    };
+    // ---- THE STREET FACE: the name across the boards nearest the door, a
+    // handstyle on the boards beyond and one on the wall by the door
+    const sb = boardsOn(ds);
+    let named = 0;
+    for (let i = 0; i < sb.length && named < 2; i++) {
+      const q = sb[i];
+      if (named === 1 && Math.sign(q.t) === Math.sign(picks.holder[0] ? (picks.holder[0].t0 + picks.holder[0].t1) / 2 : 0)) continue;
+      const w = Math.min(q.w - 0.3, 2.6);                 // clear of the reveal's liners
+      if (w < 1.0) continue;
+      if (put(picks.holder, tryAt(ds, q.t, q.y, w, w / 2), WHOLE)) named++;
+    }
+    for (let i = 0; i < sb.length && picks.hand.length < 2; i++) {
+      const q = sb[i], w = Math.min(q.w - 0.35, 1.05);
+      if (w < 0.6) continue;
+      put(picks.hand, tryAt(ds, q.t + (h(i, 1) - 0.5) * 0.3, q.y + (h(i, 2) - 0.5) * 0.2, w, w), cell((h(i, 3) * 7) | 0));
+    }
+    {
+      const sg = h(4, 4) < 0.5 ? -1 : 1, span = F[ds].horiz ? b.w : b.d;
+      put(picks.hand, scan(ds, 0.7, 0.7, 1.45, sg * (DOORW / 2 + 0.75), sg * (span / 2 - 0.8)), cell((h(5, 5) * 7) | 0)) ||
+      put(picks.hand, scan(ds, 0.7, 0.7, 1.45, -sg * (DOORW / 2 + 0.75), -sg * (span / 2 - 0.8)), cell((h(6, 5) * 7) | 0));
+    }
+    // ---- THE SIDE WALLS: the name big on a blank stretch near the street
+    // end, where the street sees it; a handstyle further along
+    for (let k = 0; k < 4; k++) {
+      if (k === ds || k === bs) continue;
+      const f = F[k], span = f.horiz ? b.w : b.d;
+      // which end of this face is the street's: toward the street door's face
+      const frontSign = F[ds].out;                                    // +-1 along this face's t
+      const a = frontSign * (span / 2 - 1.8), c = -frontSign * (span / 2 - 1.8);
+      let r = null;
+      for (const sz of [[2.8, 1.4], [2.2, 1.1], [1.6, 0.8]]) { r = scan(k, sz[0], sz[1], 1.75, a, c); if (r) break; }
+      if (r) {
+        put(picks.holder, r, WHOLE);
+        // a crew that took the house left the old name on this wall, crossed out
+        if (past) {
+          let q = null;
+          for (const sz of [[2.2, 1.1], [1.6, 0.8]]) { q = scan(k, sz[0], sz[1], 1.6, (r.t1 + r.t0) / 2 - frontSign * (sz[0] + 1.0), c); if (q) break; }
+          if (q) { put(picks.past, q, WHOLE); picks.hand.push({ s: q.s, t0: q.t0, t1: q.t1, y0: q.y0, y1: q.y1, rows: q.rows, uv: cell(XCELL), lift: 0.004 }); }
+        }
+      }
+      put(picks.hand, scan(k, 0.95, 0.95, 1.3, c, a), cell((h(k, 7) * 7) | 0));
+    }
+    // ---- THE BACK: the name beside the back door, where the crew comes and goes
+    if (b.backDoor) {
+      const t = b.backDoor.t, span = F[bs].horiz ? b.w : b.d;
+      for (const sg of [1, -1]) {
+        const r = scan(bs, 1.7, 0.85, 1.55, t + sg * (DOORW / 2 + 1.25), sg * (span / 2 - 1.0));
+        if (r) { put(picks.holder, r, WHOLE); break; }
+      }
+      put(picks.hand, scan(bs, 0.8, 0.8, 1.3, t - (DOORW / 2 + 1.0), -(span / 2 - 1.0)) || scan(bs, 0.8, 0.8, 1.3, t + (DOORW / 2 + 1.0), span / 2 - 1.0), cell((h(9, 9) * 7) | 0));
+    }
+    // ---- the meshes: one per picture
+    const out = [];
+    const build = function (list, mat, name) {
+      if (!list.length || !mat) return;
+      const pos = [], nor = [], uv = [], idx = [];
+      for (let i = 0; i < list.length; i++) {
+        const q = list[i], f = F[q.s], R = q.uv;
+        for (let j = 0; j < q.rows.length; j++) {
+          const r = q.rows[j], n = f.out * (f.halfN + r[2] + 0.006 + (q.lift || 0)), base = pos.length / 3;
+          const cs = [[q.t0, r[0]], [q.t1, r[0]], [q.t1, r[1]], [q.t0, r[1]]];
+          for (let c = 0; c < 4; c++) {
+            const t = cs[c][0], y = cs[c][1];
+            if (f.horiz) { pos.push(t, y, n); nor.push(0, 0, f.out); } else { pos.push(n, y, t); nor.push(f.out, 0, 0); }
+            let u = (t - q.t0) / (q.t1 - q.t0);
+            if (f.s === 0 || f.s === 3) u = 1 - u;                  // reads left to right from outside
+            const v = (y - q.y0) / (q.y1 - q.y0);
+            uv.push(R.u0 + u * (R.u1 - R.u0), R.v0 + v * (R.v1 - R.v0));
+          }
+          idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+      geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nor), 3));
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2));
+      geo.setIndex(idx);
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, mat);
+      m.name = name; m.castShadow = false; m.receiveShadow = false;
+      m.matrixAutoUpdate = false; m.updateMatrix();
+      b.group.add(m);
+      out.push(m);
+    };
+    const tex = function (g) { const id = tagTex(g); return id && CBZ.fitoutDecalTex ? CBZ.fitoutDecalTex(id) : null; };
+    const th = tex(holder);
+    if (th) build(picks.holder, paintMat("tag:" + (holder ? holder.id : "none"), th), "hideout:tags");
+    if (past) { const tp = tex(past); if (tp) build(picks.past, paintMat("tag:" + past.id, tp), "hideout:tags-old"); }
+    const ta = handAtlas();
+    if (ta) build(picks.hand, paintMat("hand", ta), "hideout:handstyles");
+    ud.hideTags = out;
+    // where it went, for the tools (face, t0, t1, y0, y1 per piece)
+    const where = function (L) { return L.map(function (q) { return [q.s, +q.t0.toFixed(2), +q.t1.toFixed(2), +q.y0.toFixed(2), +q.y1.toFixed(2)]; }); };
+    ud.hidePaintAt = { holder: where(picks.holder), past: where(picks.past), hand: where(picks.hand) };
+    return picks.holder.length + picks.hand.length + picks.past.length;
+  }
+  CBZ.hideoutPaintOutside = paintOutside;
+  CBZ._hidePaintFns = { faceOf: faceOf, faceBoxes: faceBoxes, flatRows: flatRows, proudAt: proudAt };
 
   /* ========================================================================
      4. CATALOGUE VERBS — pieces an OWNER places (fitout.js interiorFurnish).
@@ -3420,6 +3800,7 @@
     if (!st || gid == null || st.gang !== gid || lot.demolished) return false;
     if (lot._occupancy) return false;                 // the HQ: occupy.js garrisons it already
     if (bd.playerTurf) return false;                  // your crew's block: no rival sits in it
+    if (bd.sealedT != null && RAIDS.clock < bd.sealedT) return false;   // taped by the police (THE POLICE RAID)
     const G = gangOf(gid);
     return !!(G && !G.isPlayer && !G.absorbed && G.id !== "player");
   }
@@ -3444,6 +3825,7 @@
       // that draws the same plans later) furnishes round it.
       stairsFor(lot, b, n);
       try { boardUp(b); } catch (e) { if (window.console) console.warn("[hideout boards]", e); }
+      try { paintOutside(lot, b); } catch (e) { if (window.console) console.warn("[hideout paint]", e); }
       const r0 = roomOf(b, 0);
       if (!r0) continue;
       const g = planOf(b, r0, 0, n);
@@ -3462,7 +3844,7 @@
         break;
       }
       HIDE.list.push({ lot: lot, i: i, b: b, g: g, cook: cook, cookK: cookK, decl: Object.create(null),
-                       looted: !!(b.stash && b.stash.looted), awake: false });
+                       looted: !!(b.stash && b.stash.looted), awake: false, holder: b.gang != null ? b.gang : null });
     }
   }
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) { index(city || (CBZ.city && CBZ.city.arena)); }, 90.6);
@@ -3805,6 +4187,7 @@
     const px = P.pos.x, pz = P.pos.z;
     const threat0 = (CBZ.city && CBZ.city.playerActor) || P;
     if (HOMING.length) driveHoming(dt || 0, P);
+    tickRaids(dt || 0);
 
     // ---- the house wakes together (2 Hz, only hideouts you are close to)
     HIDE.wacc += dt || 0;
@@ -3812,10 +4195,38 @@
       HIDE.wacc = 0;
       for (let i = 0; i < HIDE.list.length; i++) {
         const rec = HIDE.list[i], lot = rec.lot;
+        // A HOUSE THAT CHANGED HANDS (gangs.js captureLot, a takeover, the
+        // ledger restoring a saved board): the new holder's name goes up
+        // outside over the old one's places, the old name is crossed out, and
+        // the rooms are drawn again with the new crew's mark on the wall
+        const hold = lot.building && lot.building.gang != null ? lot.building.gang : null;
+        if (hold !== rec.holder) {
+          const ud = rec.b.group && rec.b.group.userData;
+          if (ud && rec.holder != null) { ud.hidePast = ud.hidePast || []; if (ud.hidePast[ud.hidePast.length - 1] !== rec.holder) ud.hidePast.push(rec.holder); }
+          rec.holder = hold;
+          try { paintOutside(lot, rec.b); } catch (e) { if (window.console) console.warn("[hideout paint]", e); }
+          if (CBZ.fitoutRebuild && !lot.demolished) CBZ.fitoutRebuild(lot.building);
+        }
         const dx = lot.cx - px, dz = lot.cz - pz, d2 = dx * dx + dz * dz;
         const st = lot.building && lot.building.stash;
+        // THE AFTERMATH: a turf war at a house you are near enough to see
+        // draws the police after it (one raid at a time, a long cool-down)
+        if (d2 < 200 * 200) {
+          if (warAtLot(lot)) rec.warSeenT = RAIDS.clock;
+          else if (rec.warSeenT != null && RAIDS.clock - rec.warSeenT < 20 && RAIDS.coolT <= 0 && !RAIDS.list.length) {
+            rec.warSeenT = null;
+            if (startRaid(lot, "war")) RAIDS.coolT = RAID_COOL;
+          }
+        }
         // walked well away: whatever was up is over, they go back to work
-        if (d2 > 60 * 60) { if (st) rec.looted = !!st.looted; if (rec.awake) standDown(rec); continue; }
+        // (not while the police are in the house: that is still going on)
+        if (d2 > 60 * 60) {
+          if (st) rec.looted = !!st.looted;
+          let raided = false;
+          for (let k = 0; k < RAIDS.list.length; k++) if (RAIDS.list[k].lot === lot) raided = true;
+          if (rec.awake && !raided) standDown(rec);
+          continue;
+        }
         const bodies = bodiesOf(rec);
         let trig = null;
         if (st && st.looted && !rec.looted) {
@@ -3885,6 +4296,214 @@
       declare(rec, gid);
     }
   });
+
+  /* ========================================================================
+     8. THE POLICE RAID.
+     The department hits a gang's house. Every man in it goes on the law's
+     books (city/law.js radio + police.js's offender registry: a warrant), so
+     the force's own brain hunts them; an entry team of SWAT stacks either
+     side of the street door and two more officers take the back door; the
+     house wakes to them (the HQ garrison's alarm, city/occupy.js; a declared
+     crew's own wake). It ends when the ground floor is clear: the count is
+     seized, both doors are taped and the house stands sealed a while, nobody
+     posted in it. Or the team is down, or the commander calls it off.
+     It comes after a turf war at a house you are near enough to see (THE
+     AFTERMATH, in the crew's 2 Hz beat), or on CBZ.cityPoliceRaid(lot).
+     ======================================================================== */
+  const RAIDS = { list: [], clock: 0, coolT: 0, sealed: [], last: null, tex: null, mat: null };
+  const RAID_SEAL = 240, RAID_MAX = 150, RAID_COOL = 360;
+  function recOf(lot) { for (let i = 0; i < HIDE.list.length; i++) if (HIDE.list[i].lot === lot) return HIDE.list[i]; return null; }
+  // everyone in the house who would fight for it: the HQ's garrison (not the
+  // boss's family) and a declared crew
+  function houseMen(lot) {
+    const out = [], occ = lot && lot._occupancy;
+    if (occ) for (let i = 0; i < occ.peds.length; i++) {
+      const p = occ.peds[i];
+      if (p && !p.dead && !p.isFamily && !p._occupyNoFight) out.push(p);
+    }
+    const rec = recOf(lot);
+    if (rec) { const B = bodiesOf(rec); for (let i = 0; i < B.length; i++) if (out.indexOf(B[i]) < 0) out.push(B[i]); }
+    return out;
+  }
+  // the ones still standing on the ground floor (the floor the team takes)
+  function groundMen(lot, b) {
+    const y0 = (b.group && b.group.position ? b.group.position.y : 0) || 0;
+    return houseMen(lot).filter(function (p) {
+      return p.pos && !p.restraint && !p.surrender && (p.ko | 0) <= 0 && (p.pos.y || 0) - y0 < 2.4 &&
+        Math.abs(p.pos.x - b.ox) < b.w / 2 + 2 && Math.abs(p.pos.z - b.oz) < b.d / 2 + 2;
+    });
+  }
+  function warrant(p) {
+    if (!p || p.dead) return;
+    if (CBZ.cityNpcOffense && (p.npcWanted | 0) < 2) CBZ.cityNpcOffense(p, 70, "warrant");
+    if (CBZ.cityLaw && CBZ.cityLaw.radio) CBZ.cityLaw.radio(p);
+  }
+  function raidNote(lot, text, secs) {
+    const P = CBZ.player;
+    if (P && P.pos && Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) < 220 && CBZ.city && CBZ.city.note) CBZ.city.note(text, secs || 2.6);
+  }
+  function startRaid(lot, why) {
+    if (!lot || !lot.building || lot.demolished || !CBZ.citySpawnCop) return null;
+    const b = lot.building, d = b.door;
+    if (!d || d.nx == null) return null;
+    for (let i = 0; i < RAIDS.list.length; i++) if (RAIDS.list[i].lot === lot) return null;
+    if (b.sealedT != null && RAIDS.clock < b.sealedT) return null;
+    const men = houseMen(lot);
+    if (!men.length) return null;
+    const gy = (b.group && b.group.position ? b.group.position.y : 0) || 0;
+    const team = [];
+    const spawn = function (x, z, back) {
+      const c = CBZ.citySpawnCop(x, z, true);
+      if (!c) return;
+      if (c.pos && c.pos.set) c.pos.set(x, gy, z);                // where we put him, not +-2.5 m off it
+      c._raid = lot; c._raidBack = !!back; c.state = "fight"; c.pause = 0; c.retarget = 0;
+      if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(c);
+      team.push(c);
+    };
+    // the entry team: two either side of the street door, 6 and 8 m out
+    const nx = d.nx, nz = d.nz, tx = -nz, tz = nx;
+    const ex = d.x - nx * 7.4, ez = d.z - nz * 7.4;                  // b.door is 1.6 m in from the wall
+    for (let i = 0; i < 4; i++) {
+      const s = (i & 1) ? 1 : -1, back = (i >> 1) * 1.8;
+      spawn(ex + tx * s * 2.0 - nx * back, ez + tz * s * 2.0 - nz * back, false);
+    }
+    // two on the back door, in the yard behind it
+    const bd = b.backDoor;
+    if (bd) {
+      const bx = b.ox + bd.x - bd.nx * 2.6, bz = b.oz + bd.z - bd.nz * 2.6, btx = -bd.nz, btz = bd.nx;
+      for (const s of [-1, 1]) spawn(bx + btx * s * 1.7, bz + btz * s * 1.7, true);
+    }
+    if (!team.length) return null;
+    for (let i = 0; i < men.length; i++) warrant(men[i]);
+    // the house hears the door go in
+    if (lot._occupancy && CBZ.cityOccupyAlarm) CBZ.cityOccupyAlarm(lot, team[0], 0, { secs: 45 });
+    const rec = recOf(lot);
+    if (rec) { rec.awake = true; rec.threat = team[0]; const B = bodiesOf(rec); for (let i = 0; i < B.length; i++) wake(B[i], team[0]); }
+    const G = gangOf(b.gang);
+    const R = { lot: lot, b: b, team: team, t: 0, beat: 0, why: why || "", men: men.length, end: null };
+    RAIDS.list.push(R);
+    raidNote(lot, "POLICE RAID: SWAT is hitting the " + (G ? G.name : "gang") + " house.", 3.0);
+    return R;
+  }
+  function finishRaid(R, how) {
+    const lot = R.lot, b = R.b, st = b.stash;
+    R.end = how;
+    if (how === "won") {
+      // the count is evidence now, the house is the department's for a while
+      if (st && !st.looted) { st.looted = true; st.seized = true; }
+      // (the house's own watch must not read the empty table as a robbery by
+      // whoever is standing near: the police took it, and the table is cleared)
+      const rec = recOf(lot);
+      if (rec && st) { rec.looted = true; if (CBZ.fitoutRebuild) CBZ.fitoutRebuild(b, 0); }
+      b.sealedT = RAIDS.clock + RAID_SEAL;
+      if (RAIDS.sealed.indexOf(b) < 0) RAIDS.sealed.push(b);
+      try { tapeDoors(b, true); } catch (e) {}
+      raidNote(lot, "The police took the house: the count is seized, the doors are taped.", 3.0);
+    } else if (how === "lost") raidNote(lot, "The raid was beaten back.", 2.6);
+    else raidNote(lot, "The police pulled back from the house.", 2.4);
+    for (let i = 0; i < R.team.length; i++) { const c = R.team[i]; if (c) c._raid = null; }
+    RAIDS.last = { at: [Math.round(lot.cx), Math.round(lot.cz)], end: how, t: Math.round(R.t), men: R.men, left: groundMen(lot, b).length,
+      team: R.team.length, teamLeft: R.team.filter(function (c) { return c && !c.dead; }).length };
+  }
+  function tickRaids(dt) {
+    RAIDS.clock += dt;
+    if (RAIDS.coolT > 0) RAIDS.coolT -= dt;
+    for (let i = RAIDS.list.length - 1; i >= 0; i--) {
+      const R = RAIDS.list[i];
+      R.t += dt; R.beat -= dt;
+      if (R.beat > 0) continue;
+      R.beat = 1.0;
+      // the books are read again every beat (a warrant does not lapse mid-raid)
+      const all = houseMen(R.lot);
+      for (let k = 0; k < all.length; k++) warrant(all[k]);
+      const left = groundMen(R.lot, R.b).length;
+      const team = R.team.filter(function (c) { return c && !c.dead; }).length;
+      let how = null;
+      if (!left) how = "won";
+      else if (!team) how = "lost";
+      else if (R.t > RAID_MAX) how = "off";
+      if (how) { finishRaid(R, how); RAIDS.list.splice(i, 1); }
+    }
+    // a seal runs out: the tape comes down, the crew may come back
+    for (let i = RAIDS.sealed.length - 1; i >= 0; i--) {
+      const b = RAIDS.sealed[i];
+      if (RAIDS.clock < b.sealedT) continue;
+      RAIDS.sealed.splice(i, 1);
+      b.sealedT = null;
+      try { tapeDoors(b, false); } catch (e) {}
+    }
+  }
+  function warAtLot(lot) {
+    const G = CBZ.cityGangs || [];
+    for (let i = 0; i < G.length; i++) if (G[i]._raidTarget === lot && G[i].warRemain > 0) return true;
+    return false;
+  }
+  // POLICE LINE across both doors: two bands of tape crossed over each one
+  function tapeTex() {
+    if (RAIDS.tex || typeof document === "undefined" || !window.THREE) return RAIDS.tex;
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#f1c40f"; x.fillRect(0, 0, 512, 64);
+    x.fillStyle = "#141414"; x.fillRect(0, 0, 512, 5); x.fillRect(0, 59, 512, 5);
+    x.font = "900 34px 'Arial Black', Impact, sans-serif"; x.textBaseline = "middle";
+    x.fillText("POLICE LINE  DO NOT CROSS", 14, 33);
+    const t = new window.THREE.CanvasTexture(c);
+    t.colorSpace = window.THREE.SRGBColorSpace;
+    t.wrapS = window.THREE.RepeatWrapping;
+    RAIDS.tex = t;
+    return t;
+  }
+  function tapeDoors(b, on) {
+    const THREE = window.THREE;
+    if (!THREE || !b || !b.group) return;
+    const ud = b.group.userData;
+    if (ud.hideTape) { if (ud.hideTape.parent) ud.hideTape.parent.remove(ud.hideTape); ud.hideTape.geometry.dispose(); ud.hideTape = null; }
+    if (!on) return;
+    const tex = tapeTex();
+    if (!tex) return;
+    if (!RAIDS.mat) { RAIDS.mat = new THREE.MeshLambertMaterial({ map: tex, side: THREE.DoubleSide }); RAIDS.mat.name = "hideout:tape"; RAIDS.mat._shared = true; }
+    const pos = [], nor = [], uv = [], idx = [];
+    const doors = [doorOf(b)];
+    if (b.backDoor) doors.push(b.backDoor);
+    for (let i = 0; i < doors.length; i++) {
+      const d = doors[i], ox = -d.nx, oz = -d.nz, tx = -d.nz, tz = d.nx;    // out of the wall, along it
+      const cx = d.x + ox * 0.16, cz = d.z + oz * 0.16;
+      const bands = [[-0.95, 0.55, 0.95, 1.75], [-0.95, 1.8, 0.95, 0.62], [-1.0, 1.15, 1.0, 1.22]];
+      for (let k = 0; k < bands.length; k++) {
+        const q = bands[k], dl = q[2] - q[0], dy = q[3] - q[1], L = Math.hypot(dl, dy), W = 0.075;
+        const px = -dy / L * W / 2, py = dl / L * W / 2;                    // across the band, in the wall's plane
+        const base = pos.length / 3, sag = k * 0.004;
+        const P = [[q[0] - px, q[1] - py], [q[2] - px, q[3] - py], [q[2] + px, q[3] + py], [q[0] + px, q[1] + py]];
+        for (let c = 0; c < 4; c++) {
+          pos.push(cx + tx * P[c][0] + ox * sag, 0.14 + P[c][1], cz + tz * P[c][0] + oz * sag);
+          nor.push(ox, 0, oz);
+          uv.push((c === 1 || c === 2) ? L / 0.75 : 0, (c >= 2) ? 1 : 0);
+        }
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(nor), 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(uv), 2));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, RAIDS.mat);
+    m.name = "hideout:tape"; m.castShadow = false; m.receiveShadow = false;
+    m.matrixAutoUpdate = false; m.updateMatrix();
+    b.group.add(m);
+    ud.hideTape = m;
+  }
+  CBZ.cityPoliceRaid = function (lot, why) { return startRaid(lot, why || "order"); };
+  // for tools: step the raids' clock by hand, tape or untape a house
+  CBZ._hideRaidTools = { tick: tickRaids, tape: tapeDoors };
+  CBZ.cityPoliceRaids = function () {
+    return { active: RAIDS.list.map(function (R) {
+      return { at: [Math.round(R.lot.cx), Math.round(R.lot.cz)], why: R.why, t: Math.round(R.t), men: R.men, left: groundMen(R.lot, R.b).length,
+        team: R.team.filter(function (c) { return c && !c.dead; }).length };
+    }), last: RAIDS.last, cool: Math.round(RAIDS.coolT) };
+  };
 
   CBZ.fitoutGangAudit = function () {
     let live = 0, posts = 0, lost = 0;

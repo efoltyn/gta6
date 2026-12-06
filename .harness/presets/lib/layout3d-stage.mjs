@@ -16,7 +16,7 @@
      id     short-kebab-case, unique
      label  what the reader is looking at, in plain words
      focus  "BEFORE: what was wrong. AFTER: what it is now." Plain English, short.
-     kind   "layout" | "fake3d"
+     kind   "layout" | "fake3d" | "play" (a page that shows a check played in the game)
      view   the BODY of a function (CBZ, THREE, H, side) => view. It runs in the
             page on BOTH builds, so it must find its place from things both
             builds have (a lot kind, a building name, a fixed coordinate), never

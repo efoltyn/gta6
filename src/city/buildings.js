@@ -5461,6 +5461,41 @@
       }
     }
 
+    // ---- A WAY OUT THE BACK (opts.backDoor: a gang's house) -------------------
+    // A leaf in the wall opposite the street door. { lat, lat0, lat1 } are
+    // metres across along the street door's own tangent (the frame the
+    // interior planner works in): where it wants the door and the span its
+    // back passage can take one in. Inside that span the door takes the
+    // place of a ground-floor window, so it stands in a bay of the wall
+    // instead of being cut across a pier; the windows give way round it.
+    let backDoor = null;
+    if (opts.backDoor && opts.backDoor.lat != null && !opts.garageGround && !opts.showroom) {
+      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = opts.backDoor;
+      const kk = f.horiz ? -localDoor.nz : localDoor.nx;        // lateral -> this face's own t (both are +-1)
+      const half = DOORW / 2;
+      let t = BD.lat * kk;
+      const ta = Math.min((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
+      const tb = Math.max((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
+      let best = null;
+      for (const op of openings) {
+        if (op.s !== bs || op.k !== 0 || op.t1 - op.t0 < DOORW - 0.3) continue;
+        const c = (op.t0 + op.t1) / 2;
+        if (c < ta - 0.01 || c > tb + 0.01) continue;
+        if (best == null || Math.abs(c - t) < Math.abs(best - t)) best = c;
+      }
+      if (best != null) t = best;
+      t = Math.max(sp[0] + half + 0.7, Math.min(sp[1] - half - 0.7, t));
+      backDoor = { s: bs, t: t, lat: t * kk };
+      const g0 = t - half - 0.35, g1 = t + half + 0.35;
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i];
+        if (op.s !== bs || op.k !== 0 || op.t1 <= g0 || op.t0 >= g1) continue;
+        openings.splice(i, 1);
+        if (g0 - op.t0 >= 0.6) openings.push(Object.assign({}, op, { t1: g0 }));
+        if (op.t1 - g1 >= 0.6) openings.push(Object.assign({}, op, { t0: g1 }));
+      }
+    }
+
     // ---- an industrial building's goods door: a roller shutter on a flank ---
     if (doorKind === "service" && !opts.garageGround) {
       const fsI = (doorSide === 0 || doorSide === 1) ? (h01b(0x7b1) < 0.5 ? 2 : 3) : (h01b(0x7b1) < 0.5 ? 0 : 1);
@@ -5503,6 +5538,7 @@
         if (k === 0) for (const bb of bays) if (bb.s === f.s) holes.push({ a0: bb.t0, a1: bb.t1, y0: -1, y1: bb.y1 });
         if (k > 0) for (const bb of bays) if (bb.tall && bb.s === f.s && bb.y1 > fy0) holes.push({ a0: bb.t0, a1: bb.t1, y0: fy0 - 1, y1: bb.y1 });
         if (k === 0 && sideDoor && sideDoor.s === f.s) holes.push({ a0: sideDoor.t - DOORW / 2, a1: sideDoor.t + DOORW / 2, y0: -1, y1: DOORH });
+        if (k === 0 && backDoor && backDoor.s === f.s) holes.push({ a0: backDoor.t - DOORW / 2, a1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH });
         const sp = faceSpan(f);
         for (const r of FO.solidRects(sp[0], sp[1], fy0, fy1, holes)) wallPiece(f, r[0], r[1], r[2], r[3]);
         for (const h of holes) allHoles.push({ s: f.s, a0: h.a0, a1: h.a1, y0: h.y0, y1: h.y1 });
@@ -5636,6 +5672,19 @@
       if (dr) doorRecs.push(dr);
       doorFrontKit = FO.door(E, f, { t: sideDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         "shop", { number: houseNo, frameCol: 0x24282d, stoneCol: WPAL.stone, light: false, numberOver: true });
+    }
+    if (backDoor) {
+      // the back door: a plain solid leaf in old paint, its frame, sill and step
+      const f = FACES[backDoor.s];
+      const pt = FO.at(f, backDoor.t, 0, 0, 0, 0, 0);
+      const ld = { x: pt[0], z: pt[2], nx: -localDoor.nx, nz: -localDoor.nz };
+      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, weathered: true });
+      // it swings for a body in its doorway (a house door's rule), not for
+      // the man posted inside it or a passer-by in the yard
+      if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }
+      FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
+      backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
     }
     if (doorHole) {
       const f = FACES[doorSide];
@@ -5777,8 +5826,12 @@
         let top = 0.66;
         for (const op of openings) if (op.s === f.s && op.k === 0) top = Math.min(top, op.y0 - 0.12);
         if (top < 0.2) continue;
-        // from the wall face out (never sunk into it), corner to corner
-        FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
+        // from the wall face out (never sunk into it), corner to corner (and
+        // round a back door: nobody steps over a plinth to get out)
+        if (backDoor && backDoor.s === f.s) {
+          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
+        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
       }
     }
     if (masonryTrim) {
@@ -5932,6 +5985,9 @@
       // Executive's own door. A car passes through, so anything standing
       // proud in front of a bay goes too (reach).
       for (const bb of bays) holes.push({ s: bb.s, t0: bb.t0, t1: bb.t1, y0: -1, y1: bb.y1, reach: 1.2 });
+      // the back door is walked through: a water table or plinth the grammar
+      // ran across it goes as well (reach)
+      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
       if (kitRecs.length) FO.cutRecs(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass });
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
@@ -5939,6 +5995,7 @@
         const leafHex = kitTint[0], railHex = kitTint[1];
         for (let i = 0; i < doorRecs.length; i++) {
           const r = doorRecs[i];
+          if (r.back) continue;                   // a back door keeps its own old paint
           for (const lf of [r.leaf, r.leaf2]) if (lf && leafHex != null && !r.glazed) {
             if (!lf.userData.tinted) { lf.material = lf.material.clone(); lf.userData.tinted = true; }
             lf.material.color.setHex(leafHex);
@@ -5985,6 +6042,9 @@
       kitDeck: kitDeck,                              // the crown lid a helideck stands on {cx, cz, w, d, y} (building-local), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
+      // the back door (opts.backDoor), building-local on the back wall's outer
+      // face + its INWARD normal (like localDoor), its face and t; or null
+      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
@@ -8989,9 +9049,20 @@
         const storeys = Math.max(1, Math.min(4, (P && P.storeys) || districtStoreys(lot)));
         rng(); rng();   // the old palette + facade-variant draws (RNG order preserved)
         const color = streetWall(lot);
-        const hideOpts = { facade: "office", district: districtKind(lot), dress: streetDress(lot, storeys, false) || false, houseNumber: addrNum };
+        // its street's grammar, stripped: the trade that hung an awning over
+        // the shop glass is long gone (facade_kit.js F.storefront)
+        const hideDress = streetDress(lot, storeys, false);
+        if (hideDress) hideDress.stripped = true;
+        // keepPlanes: the crew's paint outside is laid on the shell's own
+        // surfaces (city/fitout_gang.js THE PAINT OUTSIDE)
+        const hideOpts = { facade: "office", district: districtKind(lot), dress: hideDress || false, houseNumber: addrNum, keepPlanes: true };
         standBack(storeys, hideOpts);
         hideOpts.reach = setback;
+        // A WAY OUT THE BACK: the planner says where its back passage meets
+        // the back wall, and the shell hangs a door there
+        if (CBZ.hideoutBackDoorSpan) {
+          try { hideOpts.backDoor = CBZ.hideoutBackDoorSpan(w, d, side, lot.cx, lot.cz, storeys); } catch (e) { hideOpts.backDoor = null; }
+        }
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side, hideOpts);
         lot.kind = "abandoned";
         lot.building = { ...b, name: "Gang Hideout", sign: color, side, door: doorPt, abandoned: true, gang: null };

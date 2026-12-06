@@ -502,8 +502,10 @@
       if (sent >= count) break;
       if (m.dead || m.inCar || m.raidT > 0 || m.companion) continue;
       m.homeGuard = m.homeGuard || m.guard;
-      m.guard = { x: lot.cx, z: lot.cz };
-      if (m.target && m.target.set) m.target.set(lot.cx + (rng() - 0.5) * 5, 0, lot.cz + (rng() - 0.5) * 5);
+      // a lot's centre is the middle of its building: hold it from its street (gangs.js lotFront)
+      const q = CBZ.cityGangLotFront ? CBZ.cityGangLotFront(lot, 0.6, 4) : { x: lot.cx, z: lot.cz };
+      m.guard = { x: q.x, z: q.z };
+      if (m.target && m.target.set) m.target.set(q.x + (rng() - 0.5) * 5, 0, q.z + (rng() - 0.5) * 5);
       m.pause = 0; m.path = null; m.raidT = 20 + rng() * 12; m.raidLot = lot; m.raidGang = null;
       sent++;
     }
