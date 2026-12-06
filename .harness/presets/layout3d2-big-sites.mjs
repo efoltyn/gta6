@@ -80,5 +80,17 @@ export default layout3dPreset({
       focus: "BEFORE: two small stacks by the gate and a huge bare slab between them and the cranes. AFTER: the yard is full: six-row container blocks in bands from the road to the crane lane, with truck lanes between.",
       view: `return H.top(-2965, 4450, 600);`,
     },
+    {
+      id: "docks-gate", kind: "fake3d",
+      label: "Kingsport terminal's truck gate",
+      focus: "BEFORE: the gate was a small white box with a dark rectangle for a window and one bar across a 16 m opening. AFTER: a gate plaza: in and out lanes either side of a kerbed island, a canopy on four columns, a glazed booth facing each lane, and a striped lift barrier per lane.",
+      view: `return H.air(-2733, 4588, 13, -2768, 4616);`,
+    },
+    {
+      id: "cape-field", kind: "layout",
+      label: "Cape Harbor Regional from 900 m",
+      focus: "BEFORE: the turned runway sat in a big north-up rectangle of mown airfield lawn that matched nothing, not the runway, the fence or the town. AFTER: the airfield is its own fenced rectangle, turned with its runway, and the country runs up to the fence.",
+      view: `return H.top(838, 3610, 900);`,
+    },
   ],
 });

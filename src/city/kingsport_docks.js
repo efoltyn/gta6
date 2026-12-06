@@ -335,13 +335,62 @@
     // ---- the fence along the dock road, and the gate at the east end with
     //      its gatehouse and barrier (the lorries come in off the arterial)
     const GX0 = X1 - 34, GX1 = X1 - 18, FZ = APRON_Z + 1.2;
+    /* THE TRUCK GATE. It was a 3 m white box beside the opening with a dark
+       rectangle for a window, a slab for a roof and one bar lying across
+       16 m. A terminal gate is a check-in plaza: an inbound and an outbound
+       lane either side of a kerbed island, a canopy over both on four
+       columns, a glazed booth on the island facing each lane, and a lift
+       barrier per lane on its own post with a counterweight. */
     {
-      box(COL.white, GX1 + 3, QUAY_Y + 1.4, FZ + 3, 3, 2.8, 3);                  // the gatehouse
-      box(COL.grey, GX1 + 3, QUAY_Y + 1.9, FZ + 1.46, 2.4, 0.9, 0.1);           // its window to the lane
-      box(COL.shedRoof, GX1 + 3, QUAY_Y + 2.95, FZ + 3, 3.6, 0.3, 3.6);
-      solid(GX1 + 1.5, FZ + 1.5, GX1 + 4.5, FZ + 4.5, 3);
-      box(COL.white, (GX0 + GX1) / 2 + 2, QUAY_Y + 1.05, FZ + 0.6, GX1 - GX0 - 4, 0.12, 0.12); // the barrier arm
-      box(COL.grey, GX1 - 0.4, QUAY_Y + 0.55, FZ + 0.6, 0.5, 1.1, 0.5);
+      const GL = { conc: 0x55534d, kerb: 0x6d6a63, steel: 0x3a3d40, deck: 0x8a8c8e, glass: 0x1d3442, frame: 0x22262a,
+        red: 0x8a1a12, white: 0xb8b8b2, yellow: 0xa8780c, paint: 0x9a9a94 };
+      const gx = (GX0 + GX1) / 2, zc = FZ + 9, ZL = 16;                     // the plaza runs 16 m in from the fence
+      // the island between the lanes: a kerbed concrete strip with yellow nose ends
+      box(GL.kerb, gx, QUAY_Y + 0.09, zc, 2.2, 0.18, ZL - 2);
+      box(GL.yellow, gx, QUAY_Y + 0.1, zc - ZL / 2 + 0.6, 2.25, 0.2, 0.5);
+      box(GL.yellow, gx, QUAY_Y + 0.1, zc + ZL / 2 - 0.6, 2.25, 0.2, 0.5);
+      solid(gx - 1.1, zc - ZL / 2 + 1, gx + 1.1, zc + ZL / 2 - 1, 0.18);
+      // lane lines and stop bars
+      for (const sx of [GX0 + 0.3, GX1 - 0.3]) box(GL.paint, sx, QUAY_Y + 0.012, zc, 0.15, 0.02, ZL);
+      box(GL.paint, (GX0 + gx - 1.1) / 2, QUAY_Y + 0.012, zc - 3.2, gx - 1.1 - GX0, 0.02, 0.4);
+      box(GL.paint, (gx + 1.1 + GX1) / 2, QUAY_Y + 0.012, zc + 3.2, GX1 - gx - 1.1, 0.02, 0.4);
+      // the canopy: four columns on the lane edges, two deep beams, a deck and a fascia
+      const CH = 6.2;
+      for (const cx of [GX0 - 0.4, GX1 + 0.4]) for (const cz of [zc - 5.5, zc + 5.5]) {
+        box(GL.steel, cx, QUAY_Y + CH / 2, cz, 0.4, CH, 0.4);
+        box(GL.conc, cx, QUAY_Y + 0.25, cz, 0.9, 0.5, 0.9);
+        solid(cx - 0.3, cz - 0.3, cx + 0.3, cz + 0.3, CH);
+      }
+      for (const cz of [zc - 5.5, zc + 5.5]) box(GL.steel, gx, QUAY_Y + CH + 0.3, cz, GX1 - GX0 + 1.4, 0.6, 0.35);
+      box(GL.deck, gx, QUAY_Y + CH + 0.7, zc, GX1 - GX0 + 3, 0.22, 13);
+      box(GL.white, gx, QUAY_Y + CH + 0.55, zc - 6.55, GX1 - GX0 + 3, 0.7, 0.1);
+      box(GL.white, gx, QUAY_Y + CH + 0.55, zc + 6.55, GX1 - GX0 + 3, 0.7, 0.1);
+      // the booth on the island: plinth, solid lower walls, a glass band all
+      // round in corner posts, a sliding window to each lane, a door at the
+      // yard end, an overhanging roof
+      const BW = 1.8, BL = 3.0, by = QUAY_Y + 0.18;
+      box(GL.conc, gx, by + 0.1, zc, BW + 0.2, 0.2, BL + 0.2);
+      box(GL.white, gx, by + 0.2 + 0.5, zc, BW, 1.0, BL);
+      box(GL.glass, gx, by + 1.2 + 0.6, zc, BW - 0.06, 1.2, BL - 0.06);
+      for (const ox of [-BW / 2 + 0.04, BW / 2 - 0.04]) for (const oz of [-BL / 2 + 0.04, BL / 2 - 0.04]) box(GL.frame, gx + ox, by + 1.8, zc + oz, 0.08, 1.2, 0.08);
+      for (const sg of [-1, 1]) {
+        box(GL.frame, gx + sg * (BW / 2 + 0.005), by + 1.2, zc + sg * 0.5, 0.02, 0.05, 1.1);   // the window sill to the lane
+        box(GL.steel, gx + sg * (BW / 2 + 0.12), by + 1.15, zc + sg * 0.5, 0.25, 0.04, 0.9);    // the paper shelf
+      }
+      box(GL.frame, gx, by + 1.05, zc + BL / 2 + 0.01, 0.8, 2.05, 0.04);                       // the door
+      box(GL.white, gx, by + 2.4 + 0.1, zc, BW, 0.2, BL);
+      box(GL.steel, gx, by + 2.65, zc, BW + 0.6, 0.12, BL + 0.6);
+      solid(gx - BW / 2, zc - BL / 2, gx + BW / 2, zc + BL / 2, 2.8);
+      // the barriers: a post with a counterweight on the island, the arm out
+      // across its lane in red and white bands, resting on a fork post
+      for (const [z, sg] of [[zc - 3.6, -1], [zc + 3.6, 1]]) {
+        const px = gx + sg * 1.4, armL = (GX1 - GX0) / 2 - 1.6;
+        box(GL.steel, px, QUAY_Y + 0.55, z, 0.35, 1.1, 0.35);
+        box(GL.steel, px - sg * 0.45, QUAY_Y + 1.0, z, 0.6, 0.3, 0.25);                         // the counterweight
+        for (let k = 0; k < 6; k++) box(k % 2 ? GL.white : GL.red, px + sg * (0.2 + armL * (k + 0.5) / 6), QUAY_Y + 1.0, z, armL / 6, 0.1, 0.08);
+        box(GL.steel, px + sg * (armL + 0.2), QUAY_Y + 0.45, z, 0.08, 0.9, 0.08);
+        box(GL.steel, px + sg * (armL + 0.2), QUAY_Y + 0.92, z, 0.18, 0.06, 0.08);
+      }
     }
     if (!LITE) {
       const runs = [[ax0, GX0], [GX1, Math.min(ax1, X1)]];
