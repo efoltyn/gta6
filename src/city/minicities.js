@@ -482,8 +482,8 @@
     for (let k = 0; k < 5; k++) {
       const u = 100 + k * 16.2;
       if (CBZ.railStock) {
-        const brown = CBZ.hash01 ? CBZ.hash01(T.cx + k, T.cz, 0x40b) < 0.4 : k % 3 === 1;
-        const g = CBZ.railStock.coveredHopper({ body: brown ? [0.36, 0.22, 0.15] : [0.6, 0.61, 0.59] });
+        const brown = ((k * 7 + Math.floor(Math.abs(T.cx))) % 5) < 2;          // two owners' cars in the string
+        const g = CBZ.railStock.coveredHopper({ body: brown ? [0.27, 0.15, 0.1] : [0.55, 0.56, 0.55] });
         const c0 = F.w(u, V);
         // railstock's +z is along the track; the track runs along u
         g.rotateY(F.vert ? 0 : Math.PI / 2);

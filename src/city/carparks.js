@@ -43,7 +43,7 @@
   if (CFG.CAR_PARK_FILL == null) CFG.CAR_PARK_FILL = true;
 
   const FILL_IN = 300, FILL_OUT = 420;   // metres from the eye to the lot's edge
-  const LOT_CAP = 70, TOTAL_CAP = 170;   // real cars at once, per lot and in all
+  const LOT_CAP = 60, LOT_CAP_MAX = 110, TOTAL_CAP = 220;   // real cars at once: per lot (6 % of a big lot's bays, within these) and in all
   const PER_TICK = 8;                    // cars spawned per tick (0.25 s): a lot fills in a couple of seconds
 
   const hash = function (x, z, s) {
@@ -73,11 +73,19 @@
       const dn = Math.hypot(s.x - door.x, s.z - door.z) / far;
       if (hash(s.x + (s.y || 0) * 7.1, s.z, 0x7c1) < occ(dn, s)) pick.push({ s: s, dn: dn + (s.y || 0) * 0.02 });
     }
-    pick.sort(function (a, b) { return a.dn - b.dn; });
-    const cap = rec.cap || LOT_CAP;
+    // a lot with more taken bays than the cap keeps the same spread, thinned
+    // evenly (not the nearest N: that left one dense blob by the door in an
+    // otherwise empty sea), and fills nearest the door first
+    const cap = rec.cap || Math.min(LOT_CAP_MAX, Math.max(LOT_CAP, Math.round(rec.stalls.length * 0.06)));
+    let keep = pick;
+    if (pick.length > cap) {
+      const k = cap / pick.length;
+      keep = pick.filter(function (p) { return hash(p.s.x + (p.s.y || 0) * 7.1, p.s.z, 0x7c6) < k; });
+    }
+    keep.sort(function (a, b) { return a.dn - b.dn; });
     const L = {
       id: rec.id, x0: x0 - 3, x1: x1 + 3, z0: z0 - 3, z1: z1 + 3, door: door, stalls: rec.stalls,
-      pick: pick.slice(0, cap).map(function (p) { return p.s; }),
+      pick: keep.slice(0, cap).map(function (p) { return p.s; }),
       on: false, next: 0, cars: [], root: null, kind: rec.kind || "lot",
     };
     lots.push(L);

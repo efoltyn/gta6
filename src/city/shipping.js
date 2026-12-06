@@ -136,12 +136,14 @@
     M.box(-0.3, 0.3, yB + 3.1, yB + 9.5, HZ0 + 6, HZ0 + 6.6, C.white);
     M.box(-2.4, 2.4, yB + 7.4, yB + 7.6, HZ0 + 5.6, HZ0 + 7, C.white);
     M.box(-1.6, 1.6, yB + 7.6, yB + 7.75, HZ0 + 6.1, HZ0 + 6.5, C.dark);
-    // the funnel abaft the house: a casing, the company band, the soot-dark top
-    const fz0 = HZ0 - 11, fz1 = HZ0 - 3, fy1 = yB + 6;
-    M.box(-4.2, 4.2, DECK, fy1 - 3.2, fz0, fz1, C.funnel, "b");
-    M.box(-4.25, 4.25, fy1 - 3.2, fy1 - 1.4, fz0 - 0.05, fz1 + 0.05, C.band);
-    M.box(-4.2, 4.2, fy1 - 1.4, fy1, fz0, fz1, C.dark);
-    for (const s of [-1, 1]) M.box(s * 1.5 - 0.7, s * 1.5 + 0.7, fy1, fy1 + 1.2, fz0 + 2, fz0 + 3.4, C.dark);
+    // the engine casing abaft the house (house white, four decks), the
+    // funnel on it: the company colour, its band, the soot-dark top, two uptakes
+    const fz0 = HZ0 - 10, fz1 = HZ0 - 1, cy = DECK + 4 * TIER, fy1 = yB + 5;
+    M.box(-6.5, 6.5, DECK, cy, fz0, HZ0, C.white, "b");
+    M.box(-3.6, 3.6, cy, fy1 - 3.0, fz0 + 1.2, fz1 - 1.6, C.funnel, "b");
+    M.box(-3.65, 3.65, fy1 - 3.0, fy1 - 1.5, fz0 + 1.15, fz1 - 1.55, C.band);
+    M.box(-3.6, 3.6, fy1 - 1.5, fy1, fz0 + 1.2, fz1 - 1.6, C.dark);
+    for (const s of [-1, 1]) M.box(s * 1.3 - 0.55, s * 1.3 + 0.55, fy1, fy1 + 1.3, fz0 + 2.6, fz0 + 3.7, C.dark);
     // the free-fall lifeboat on its ramp over the stern
     M.box(-1.6, 1.6, DECK + 1.2, DECK + 3.8, ZA + 4, ZA + 12, C.orange);
     M.box(-1.8, 1.8, DECK, DECK + 1.2, ZA + 3.5, ZA + 12.5, C.rail);
@@ -152,7 +154,6 @@
   // ---- the cargo: bays of forty-foot boxes
   const BAYS = [];
   for (let z = -59; z < ZF - 34; z += 13.6) BAYS.push(z);
-  BAYS.push(-102.5);                                                     // one bay over the stern
   const CW = 2.44, CH = 2.59, CL = 12.19;
   function boxGeo(ribbed) {
     const M = new CBZ.railStock.Mesher(), wht = [1, 1, 1], shd = [0.78, 0.78, 0.78], doorC = [0.86, 0.86, 0.86], dk = [0.35, 0.35, 0.35];
@@ -208,7 +209,6 @@
         const centre = 1 - Math.abs(r - (rows - 1) / 2) / ((rows - 1) / 2);
         let tiers = bayFull ? 3 + Math.round(centre * 2 + h01(seed + bi, r, 0x52) * 1.6) : (h01(seed + bi, r, 0x53) < 0.55 ? 1 + ((h01(seed + bi, r, 0x54) * 3) | 0) : 0);
         if (bz > ZF - 46) tiers = Math.min(tiers, 3);                          // the bow bays carry fewer (the line of sight)
-        if (bz < -95) tiers = Math.min(tiers, 2);
         for (let t = 0; t < tiers; t++) spots.push({ x: x, y: DECK + 1.3 + t * (CH + 0.02), z: bz, c: BOXC[(h01(seed + bi * 13 + r, t, 0x55) * BOXC.length) | 0] });
       }
     });
