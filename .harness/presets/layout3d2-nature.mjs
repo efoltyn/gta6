@@ -44,10 +44,7 @@ export default layout3dPreset({
       focus: "BEFORE: the young trees under the canopy had trunks that were smooth pale poles with no bark. AFTER: they wear the same bark as the big trees round them.",
       view: eye(-3200, -3500, -3185, -3490, 2, 60) },
     { id: "island-trunks", kind: "fake3d", label: "A tree on the round island",
-      focus: "BEFORE: the trunk drew pitch black: the bark material needs a colour on the trunk shape and the shape had none. AFTER: the trunk shape carries its bark colour everywhere it is used: the islands, the estates, the streets and the parks.",
+      focus: "BEFORE: the trunk drew pitch black: the bark material needs a colour on the trunk shape and the shape had none. AFTER: the one trunk shape carries its bark colour wherever it is used, so these trunks and the estates' (the Executive Mansion's lawns drew black too) are bark.",
       view: trunkNear(380, -700, "CBZ vegetation wood", 10, 120, 10, 30) },
-    { id: "estate-trunks", kind: "fake3d", label: "Trees at the Executive Mansion",
-      focus: "BEFORE: the trees on the estate lawns had black trunks, the same missing bark colour. AFTER: brown barked trunks.",
-      view: trunkNear(-2175, -4416, "CBZ vegetation wood#9202248", 4, 400, 12, 200) },
   ],
 });
