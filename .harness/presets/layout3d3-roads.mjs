@@ -59,7 +59,7 @@ export default layout3dPreset({
       view: `return H.top(1700, -3300, 1700, { clipY: 9000 });` },
     { id: "valley-highway-drivers-seat", kind: "layout", label: "On the Valley Highway, eastbound, 100 m from the valley road",
       focus: "BEFORE: six lanes ruled to the horizon. AFTER: the freeway swings left up the valley ahead.",
-      view: eye(560, -3243, 900, -3320, 1.5) },
+      view: eye(560, -3243, 900, -3295, 1.5) },
     // ------------------------------------------------- 2. the Crosstown junction
     { id: "crosstown-interchange", kind: "layout", label: "The Crosstown junction from 800 m (north is up; the West Shore Highway's flyover at the bottom)",
       focus: "BEFORE: the Coast Freeway and the Crosstown Freeway, six lanes each, met flat in a T. AFTER: a flyover lifts the Crosstown Freeway's westbound traffic over the junction and down onto the Coast Freeway southbound, and a slip road takes the northbound traffic round onto the Crosstown Freeway.",
