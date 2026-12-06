@@ -39,6 +39,10 @@ const subjects = [
     focus: "BEFORE: the counter stands alone at the back wall of the hall. AFTER: a station shop of its own: the counter and the clerk at its back, the cold drinks and the shelves on its walls, the same goods as before.",
     view: K("transit") + ` return E(10.2, -2.7, 20, -2.7, { fov: 72 });` },
 
+  { id: "transit-upper", kind: "layout", label: "Central Transit: the floor upstairs",
+    focus: "BEFORE: forty-nine office desks over the bus station, one meeting room in a corner. AFTER: the station's own floor: the control room with the dispatch desk and its radio racks, the depot office, the drivers' mess and the toilets.",
+    view: K("transit") + ` return PL(1);` },
+
   // ---------------------------------------------------------------- Shades Optical
   { id: "optician-plan", kind: "layout", label: "Shades Optical: ground floor from above",
     focus: "BEFORE: a 27 m hall with five pairs of glasses on forty metres of shelving, the shelves across the windows, the till at the far wall. AFTER: a showroom the size of a shop, a fitting room and a waiting room beside it, and behind them two consulting rooms, the lens workshop and the staff room.",
@@ -57,6 +61,10 @@ const subjects = [
   { id: "speedway-windows", kind: "fake3d", label: "City Speedway office: the betting windows",
     focus: "BEFORE: three grey boxes with a sheet of glass on each, far across an empty floor. AFTER: windows in a wall: a counter through it, a glazed screen with a speaking grille, the clerk behind, the board of runners and odds over them.",
     view: K("raceway") + ` return E(6.4, -1.0, 19.2, -9.2, { fov: 62 });` },
+
+  { id: "speedway-upper", kind: "layout", label: "City Speedway office: the floor upstairs",
+    focus: "BEFORE: an empty 26 m storey with one glass-walled meeting room against the back wall and three bits of furniture in the middle. AFTER: the promoter's office, the boardroom and toilets on the street side; the race office and its files across the corridor.",
+    view: K("raceway") + ` return PL(1);` },
 
   // ---------------------------------------------------------------- the courthouse
   { id: "court-street", kind: "layout", label: "Courthouse: from the street",

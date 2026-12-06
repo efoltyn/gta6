@@ -664,19 +664,43 @@
             K.lbox(cx, y + 1.06, zf - 0.02, len, 0.03, 0.03, 0xb8963e);
             K.lbox(cx, y + 0.05, zf - 0.01, len, 0.1, 0.03, 0x15110c);
           }
-          // the queue: posts and ropes in a lane up to the windows
+          // the queue: brass posts on weighted round bases, a velvet rope
+          // hung between each pair with its sag (they were square sticks of
+          // box with a straight box for a rope). Turned in quads: the kit's
+          // boxes are square.
           if (run) {
             const qx0 = Math.max(D.R.x0 + 0.6, (run[0] + run[1]) / 2 - 1.6), qx1 = Math.min(D.R.x1 - 0.6, qx0 + 3.2);
+            const gy = b.gy || 0, W3 = function (lx, ly, lz) { const c = K.F.w(lx, lz); return [c.x, gy + ly, c.z]; };
+            const ring = function (lx, lz, y0, y1, r0, r1, col) {          // a turned band: eight faces
+              for (let i = 0; i < 8; i++) {
+                const a0 = i * Math.PI / 4, a1 = (i + 1) * Math.PI / 4, c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+                K.quad(W3(lx + c0 * r0, y0, lz + s0 * r0), W3(lx + c1 * r0, y0, lz + s1 * r0), W3(lx + c1 * r1, y1, lz + s1 * r1), W3(lx + c0 * r1, y1, lz + s0 * r1), col);
+              }
+            };
+            const disc = function (lx, lz, yy, r, col) {
+              for (let i = 0; i < 8; i += 2) {
+                const p = function (k) { const a = k * Math.PI / 4; return W3(lx + Math.cos(a) * r, yy, lz + Math.sin(a) * r); };
+                K.quad(W3(lx, yy, lz), p(i), p(i + 1), p(i + 2), col);
+              }
+            };
+            const BRASS = 0xb8963e, BRASSD = 0x8f7230, ROPE = 0x7a1f28;
             for (const zq of [h.zc - 1.6, h.zc - 2.6]) {
-              const r = { x0: qx0 - 0.1, x1: qx1 + 0.1, z0: zq - 0.1, z1: zq + 0.1 };
+              const r = { x0: qx0 - 0.18, x1: qx1 + 0.18, z0: zq - 0.18, z1: zq + 0.18 };
               if (!D.place(r)) continue;
               const n = Math.max(2, Math.round((qx1 - qx0) / 1.05) + 1);
               for (let i = 0; i < n; i++) {
                 const x = qx0 + (qx1 - qx0) * i / (n - 1);
-                K.lbox(x, y + 0.015, zq, 0.3, 0.03, 0.3, 0x8a7a5a);
-                K.lbox(x, y + 0.48, zq, 0.05, 0.94, 0.05, 0xb8963e);
-                K.lbox(x, y + 0.96, zq, 0.08, 0.04, 0.08, 0xb8963e);
-                if (i) K.lbox(x - (qx1 - qx0) / (n - 1) / 2, y + 0.86, zq, (qx1 - qx0) / (n - 1) - 0.06, 0.035, 0.035, 0x7a1f28);
+                ring(x, zq, y, y + 0.035, 0.17, 0.16, BRASSD); disc(x, zq, y + 0.035, 0.16, BRASS);     // the weighted base
+                ring(x, zq, y + 0.035, y + 0.09, 0.06, 0.03, BRASS);                                     // its collar
+                ring(x, zq, y + 0.09, y + 0.9, 0.024, 0.024, BRASS);                                     // the post
+                ring(x, zq, y + 0.9, y + 0.95, 0.03, 0.045, BRASSD); disc(x, zq, y + 0.95, 0.045, BRASS); // the cap the hooks hang from
+                if (i) {                                                                                 // the rope: its sag in two lengths
+                  const xa = qx0 + (qx1 - qx0) * (i - 1) / (n - 1) + 0.04, xb = x - 0.04, xm = (xa + xb) / 2, t = 0.018;
+                  for (const seg of [[xa, y + 0.87, xm, y + 0.74], [xm, y + 0.74, xb, y + 0.87]]) {
+                    K.quad(W3(seg[0], seg[1] + t, zq), W3(seg[2], seg[3] + t, zq), W3(seg[2], seg[3] - t, zq), W3(seg[0], seg[1] - t, zq), ROPE);
+                    K.quad(W3(seg[0], seg[1] + t, zq - t), W3(seg[2], seg[3] + t, zq - t), W3(seg[2], seg[3] + t, zq + t), W3(seg[0], seg[1] + t, zq + t), ROPE);
+                  }
+                }
               }
             }
           }
