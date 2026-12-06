@@ -1923,7 +1923,18 @@
     const TERM_W = TERM_X1 - TERM_X0, TERM_D = TERM_FRONT - TERM_Z0, TERM_Z = (TERM_Z0 + TERM_FRONT) / 2;
     const APRON_X = -40 + ADX, APRON_Z = -60 + ADZ;
     const FRONT_Z = A_MAXZ;                        // the island's north edge
-    const KERB_Z = 38.5 + ADZ;                     // the drop-off lane (the road record's own z)
+    // THE FRONTAGE ROAD. Its record (14 m) used to be centred 1.5 m off the
+    // terminal's glass (z 38.5 against a front at 37): it ran 5.5 m into the
+    // building, and the lane cars took toward the doors (36.8) was inside the
+    // wall. Now a 4 m footway runs along the doors under the canopy
+    // (TERM_FRONT .. KERB_Z - 7) and the road lies beyond it, its kerb lane
+    // (KERB_LANE_Z: the lane traffic arriving along the front takes, on the
+    // terminal side) where a car pulls up at the kerb.
+    const KERB_Z = TERM_FRONT + 4 + 7;             // the road record's own z (48)
+    const KERB_LANE_Z = KERB_Z - 1.7;              // the kerb-side (westbound) lane's centre
+    const KERB_X0 = TERM_X0 - 6;                   // the frontage road's west end, past the terminal's west gable
+    const LINK_Z0 = A_MINZ + 13;                   // the approach link inside the gate (the causeway's T)
+    const CW_HALF = 14.4;                          // the causeway's deck half width (24 m record + 3 m shoulders)
     const PERIM_X = A_MAXX - 22;                   // the east perimeter spur
     // landside forecourt, east of the terminal
     const PLZ_X0 = TERM_X1 + 6, PLZ_X1 = TERM_X1 + 96;
@@ -2450,7 +2461,9 @@
         levels: 2, mezzY: 4.5, islands: 4, canopy: 7, name: "Halloran Field",
         entrances: [LX(-95 + ADX), LX(-30 + ADX), LX(35 + ADX)],
       },
-      kerbZ: LZ(KERB_Z),
+      // the kerb the departures shuttle (airside.js) and the registry read:
+      // the kerb-side lane of the frontage road
+      kerbZ: LZ(KERB_LANE_Z),
       stands: CONTACT_XS.map(function (x, i) { return { id: "HLR-" + (i + 1), num: String(i + 1), lx: LX(x), bridge: true }; })
         .concat(REMOTE_XS.map(function (x, i) { return { id: "HLR-R" + (i + 1), num: "R" + (i + 1), lx: LX(x) }; })),
       parked: ["HLR-1", "HLR-2", "HLR-3:widebody"],
@@ -2473,17 +2486,18 @@
       paint: function (P0, Lh) {
         // landside, in the field's local metres
         const W = 0xeef1f4, Y = 0xd8b53a, WALK = 0xa9a7a0, PLAZA = 0x4a4d52;
-        P0.box(LX(TERM_X0 - 12), LZ(TERM_FRONT), LX(PERIM_X + 7), LZ(FRONT_Z), PLAZA);
+        // the footway along the terminal's doors (the frontage road's kerb is
+        // past the field's edge: the paving plane in fence() carries it on)
+        P0.box(LX(TERM_X0 - 12), LZ(TERM_FRONT), LX(PERIM_X + 7), LZ(FRONT_Z), WALK);
         P0.box(LX(PLZ_X0), LZ(PLZ_Z0), LX(PLZ_X1), LZ(PLZ_Z1), PLAZA);
         P0.rect(LX((TURN_X + PLZ_X1 + 6) / 2), LZ(PED_Z), (PLZ_X1 + 6) - TURN_X, 1.8, WALK);
-        P0.rect(LX(TURN_X), LZ((PED_Z + TERM_FRONT + 0.42) / 2), 1.8, (TERM_FRONT + 0.42) - PED_Z, WALK);
+        if (PED_Z < TERM_FRONT - 1) P0.rect(LX(TURN_X), LZ((PED_Z + TERM_FRONT + 0.42) / 2), 1.8, (TERM_FRONT + 0.42) - PED_Z, WALK);
         for (let k = 0; k < 3; k++) P0.rect(LX(APRON_X), LZ(TERM_FRONT + 0.85 + k * 0.9), 4.0, 0.45, W);
         {
           const rx0 = LX(PLZ_X0 + 8 - 3.2), rx1 = LX(PLZ_X0 + 8 + (RANK_N - 1) * RANK_GAP + 3.2), rz = LZ(RANK_Z);
           P0.line([[rx0, rz - 1.6], [rx1, rz - 1.6], [rx1, rz + 1.6], [rx0, rz + 1.6], [rx0, rz - 1.6]], 0.2, Y);
           P0.text("TAXI", rx0 - 2.4, rz, 1.6, Math.PI / 2, Y, 3.0);
         }
-        P0.line([[LX(PLZ_X0), LZ(KERB_Z - 1.8)], [LX(PLZ_X1), LZ(KERB_Z - 1.8)]], 0.15, W);
         // the tower pad and its footpath to the terminal's west end
         P0.rect(LX(-180 + ADX), LZ(30 + ADZ), 14, 14, 0x8f8d87);
         P0.box(LX(-173 + ADX), LZ(33.6 + ADZ), LX(TERM_X0), LZ(35.4 + ADZ), WALK);
@@ -2559,7 +2573,9 @@
     //      reads as chain-link. Y-gated low so it's a fence, not a building.
     // =====================================================================
     function fence() {
-      const T = 0.4, H = 2.4, gapX0 = CW_MINX - 2, gapX1 = CW_MAXX + 2;
+      // the gate is as wide as the causeway's deck, which runs on through it
+      // to the approach link (it used to step down to a 14 m road here)
+      const T = 0.4, H = 2.4, gapX0 = (CW_MINX + CW_MAXX) / 2 - CW_HALF - 1, gapX1 = (CW_MINX + CW_MAXX) / 2 + CW_HALF + 1;
       // PEDESTRIAN water-access gaps on the three SEAWARD edges (N/W/E). ~3m
       // wide — wider than the 0.55 player radius so you can WALK through to the
       // sea (swim.js auto-engages past the shore), narrower than a car so NPC
@@ -2783,8 +2799,11 @@
          gantry cantilevers over it to the sea wall. It was a 6.8 m concrete
          block with a glowing box on top and a sign facing ALONG the lane
          (edge-on to every driver) that carried a middle dot. */
+      // (the frontage road now lies past a footway: the column stands on the
+      //  road's terminal-side shoulder and the arm reaches over the kerb lane,
+      //  the lane arriving traffic takes, with the panel hung over it)
       const G = PARTS ? [] : null, GS = PARTS ? [] : null;
-      const armZ0 = GATE_PZ, armZ1 = FRONT_Z - 0.2, ARM_Y = 6.9;
+      const armZ0 = GATE_PZ, armZ1 = KERB_LANE_Z + 2.3, ARM_Y = 6.9;
       if (PARTS) {
         GS.push(PARTS.put(new THREE.CylinderGeometry(0.32, 0.36, 7.4, 12), PLZ_X1, 3.7, GATE_PZ));
         GS.push(PARTS.put(new THREE.CylinderGeometry(0.6, 0.6, 0.3, 12), PLZ_X1, 0.15, GATE_PZ));
@@ -2794,8 +2813,8 @@
           G.push(PARTS.member(PLZ_X1, ARM_Y + (k % 2 ? 0.7 : 0), z, PLZ_X1, ARM_Y + (k % 2 ? 0 : 0.7), Math.min(armZ1, z + 0.9), 0.06));
         }
         // the sign panel hung under the arm, square to the arriving traffic
-        GS.push(PARTS.put(new THREE.BoxGeometry(0.16, 1.3, 5.2), PLZ_X1, ARM_Y - 0.75, KERB_Z));
-        for (const dz of [-2, 2]) G.push(PARTS.member(PLZ_X1, ARM_Y, KERB_Z + dz, PLZ_X1, ARM_Y - 0.1, KERB_Z + dz, 0.05));
+        GS.push(PARTS.put(new THREE.BoxGeometry(0.16, 1.3, 5.2), PLZ_X1, ARM_Y - 0.75, KERB_LANE_Z));
+        for (const dz of [-2, 2]) G.push(PARTS.member(PLZ_X1, ARM_Y, KERB_LANE_Z + dz, PLZ_X1, ARM_Y - 0.1, KERB_LANE_Z + dz, 0.05));
         PARTS.addMerged(root, GS, PARTS.steelMat(0x7d858d), { cast: true });
         PARTS.addMerged(root, G, cmat(0x5b636b), { cast: true });
       }
@@ -2807,7 +2826,7 @@
         for (const sg of [1, -1]) {
           const s = CBZ.makeLabelSprite("DEPARTURES DROP-OFF", { color: "#f4f6f8", board: "#1f4f8a" });
           if (s) {
-            s.position.set(PLZ_X1 + sg * 0.1, ARM_Y - 0.75, KERB_Z);
+            s.position.set(PLZ_X1 + sg * 0.1, ARM_Y - 0.75, KERB_LANE_Z);
             s.rotation.y = sg * Math.PI / 2;
             s.scale.set(5.0, 1.2, 1);
             root.add(s);
@@ -2954,9 +2973,14 @@
       const cz = (CW_MINZ + CW_MAXZ) / 2;
       // REAL HIGHWAY: a wide multi-lane causeway across the water (merged deck +
       // baked lanes + instanced guardrails/lights + continuous curb colliders).
+      // It runs on through the gate to the approach link inside the fence and
+      // tees into it there, as its traffic record always did: it used to stop
+      // at the fence and hand its six lanes to a 14 m road (with the record's
+      // outer lanes on the grass beside it).
+      const cwEnd = CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false ? LINK_Z0 - 7 : CW_MAXZ;
       if (CBZ.buildHighway) {
         CBZ.buildHighway(root, {
-          path: [{ x: cx, z: CW_MINZ }, { x: cx, z: CW_MAXZ }],
+          path: [{ x: cx, z: CW_MINZ }, { x: cx, z: cwEnd }],
           width: 24, lanesPerDir: 3, median: true, medianW: 1.2, laneW: 3.6, theme: "asphalt",
           guardrail: false, elevated: false, rng: rng,
         });
@@ -2993,14 +3017,17 @@
        at their own 14 m: in through the gate, east along the fence, south
        down the east side and west along the front to the forecourt. */
     if (CBZ.buildHighway && CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) {
-      const cwX = (CW_MINX + CW_MAXX) / 2, LINK_Z = A_MINZ + 13;
+      // (the causeway's deck ends on this link's edge: the link starts at the
+      //  causeway's west edge so the T box is all road; and the frontage road
+      //  runs the whole terminal front, past the forecourt, to the west gable)
+      const cwX = (CW_MINX + CW_MAXX) / 2, LINK_Z = LINK_Z0;
       CBZ.buildHighway(root, {
-        path: [{ x: cwX, z: A_MINZ - 0.5 }, { x: cwX, z: LINK_Z }, { x: PERIM_X, z: LINK_Z }, { x: PERIM_X, z: KERB_Z }, { x: PLZ_X1, z: KERB_Z }],
+        path: [{ x: cwX - CW_HALF, z: LINK_Z }, { x: PERIM_X, z: LINK_Z }, { x: PERIM_X, z: KERB_Z }, { x: KERB_X0, z: KERB_Z }],
         width: 14, lanesPerDir: 1, median: false, laneW: 3.4, theme: "asphalt",
         guardrail: false, elevated: false, registerRoads: false, owner: "airport", rng: rng,
       });
-      // the frontage road and its footway run 9 m past the field's edge: that
-      // strip is built ground too (the country gives way under it)
+      // the frontage road and its footways run 19 m past the field's edge:
+      // that strip is built ground too (the country gives way under it)
       if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "Halloran frontage", minX: TERM_X0 - 12, maxX: A_MAXX, minZ: A_MAXZ - 2, maxZ: KERB_Z + 12 });
     }
 
@@ -3130,7 +3157,7 @@
     // =====================================================================
     CBZ.registerCityRegion(city, {
       name: "Halloran Causeway", subtitle: "International Airport", kind: "rect",
-      minX: CW_MINX, maxX: CW_MAXX, minZ: CW_MINZ, maxZ: CW_MAXZ, pad: 1,
+      minX: CW_MINX, maxX: CW_MAXX, minZ: CW_MINZ, maxZ: CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false ? LINK_Z0 - 7 : CW_MAXZ, pad: 1,
     });
     // Canonical PLAYER spawn: the apron in front of the terminal glass,
     // between two stands (clear of every nose, bridge and drive column),
@@ -3208,14 +3235,15 @@
          fixed where it lived, in airside.js, and the two service records that
          file publishes carry access:"service" so roadOpen/roadPick refuse an
          ambient car on them regardless of what any keep-out says. */
-      const TERM_X = -40 + ADX;                 // terminal centreline (APRON_X, which is scoped to the paint pass)
+      // (THE KERB LEG runs the whole terminal front now, to the west gable,
+      //  on the drawn frontage road past the footway: KERB_Z above)
       city.roads.push({
         x: PERIM_X, z: (A_MINZ + KERB_Z) / 2, vertical: true, len: KERB_Z - A_MINZ,
         district: "airport", w: 14, lanesPerDir: 1, laneW: 3.4,
       });
       city.roads.push({
-        x: (TERM_X + PERIM_X) / 2, z: KERB_Z, vertical: false,
-        len: Math.abs(PERIM_X - TERM_X), district: "airport",
+        x: (KERB_X0 + PERIM_X) / 2, z: KERB_Z, vertical: false,
+        len: Math.abs(PERIM_X - KERB_X0), district: "airport",
         w: 14, lanesPerDir: 1, laneW: 3.4,
       });
       /* THE APPROACH LINK — the leg that was missing. Without it the causeway

@@ -422,6 +422,10 @@
     return smooth01((PLAN.coverAt(x, z, "desert") - 0.30) / 0.45);
   }
   CBZ.desertBasinAt = basinAt;
+  // 1 where the spine bench lies (the desert's own road: from 150 m west of
+  // the gas station on east), easing to 0 over 120 m west of that
+  const SPINE_BENCH_X0 = GAS_X - 150;
+  function spineBench(x) { return smooth01((x - SPINE_BENCH_X0 + 120) / 120); }
   // the mesa term of the last in-basin desertHeightAt call: the tiled bake
   // keeps it per grid point so the vertex colour never evaluates it twice
   let _lastMesa = NaN;
@@ -439,7 +443,11 @@
     // planes.  The terrain eases into every bench over tens of metres.
     // The highway bench widens with the dunes: 35 m of easing off a 30 m crest
     // is a 40-degree bank, off a 55 m crest it is a wall.
-    h *= smooth01((Math.abs(z - HWY_Z) - 9) / (CFG.DESERT_DUNES_V3 === false ? 35 : 62));
+    // (Only where this file's own spine runs: from the gas station east. West
+    //  of it the road is the plan's Saltlands Highway, which comes in on a
+    //  diagonal now, and corridorGate below lays the dunes down under it; a
+    //  bench along the old ruled line was a dead-straight trench to nowhere.)
+    h *= 1 - spineBench(x) * (1 - smooth01((Math.abs(z - HWY_Z) - 9) / (CFG.DESERT_DUNES_V3 === false ? 35 : 62)));
     h *= flatRectFactor(x, z, TOWN_CX, TOWN_CZ, TOWN_HX + 8 + TOWN_EDGE, TOWN_HZ + 8 + TOWN_EDGE, CFG.DESERT_DUNES_V3 === false ? 42 : 90);
     h *= flatRectFactor(x, z, GAS_X + 10, GAS_Z, 42, 30, 34);
     h *= flatRectFactor(x, z, MOTEL_X, MOTEL_Z, 36, 26, 38);
@@ -623,7 +631,22 @@
     // top of whatever had landed there.
     if (layout) {
       if (HAS_TOWN) layout.reserve("desert:dry-gulch", TOWN, { pad: 12 + TOWN_EDGE });
-      layout.reserve("desert:highway", { minX: MINX, maxX: MAXX, minZ: HWY_Z - 7, maxZ: HWY_Z + 7 }, { pad: 4 });
+      // the spine this file lays (east of the gas station), and every plan
+      // road that crosses the basin, along its own curves (the Saltlands
+      // Highway's diagonal, the Overseas Highway): nothing natural stands
+      // on a road, and nothing is kept off a ruled line no road follows
+      layout.reserve("desert:highway", { minX: SPINE_BENCH_X0, maxX: MAXX, minZ: HWY_Z - 7, maxZ: HWY_Z + 7 }, { pad: 4 });
+      planLegs().forEach(function (run, k) {
+        const p = run.pts;
+        for (let i = 0; i + 1 < p.length; i++) {
+          const a = p[i], b = p[i + 1], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 24));
+          for (let j = 0; j < n; j++) {
+            const x0 = a.x + (b.x - a.x) * j / n, z0 = a.z + (b.z - a.z) * j / n, x1 = a.x + (b.x - a.x) * (j + 1) / n, z1 = a.z + (b.z - a.z) * (j + 1) / n;
+            if (Math.max(x0, x1) < MINX || Math.min(x0, x1) > MAXX || Math.max(z0, z1) < MINZ || Math.min(z0, z1) > MAXZ) continue;
+            layout.reserve("desert:road:" + k + ":" + i + ":" + j, { minX: Math.min(x0, x1) - 7, maxX: Math.max(x0, x1) + 7, minZ: Math.min(z0, z1) - 7, maxZ: Math.max(z0, z1) + 7 }, { pad: 4 });
+          }
+        }
+      });
       MESAS.forEach(function (m, i) {
         layout.reserve("desert:mesa:" + i, { minX: m.x - m.rw / 2, maxX: m.x + m.rw / 2, minZ: m.z - m.rd / 2, maxZ: m.z + m.rd / 2 }, { pad: 10 });
       });

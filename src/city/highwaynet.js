@@ -146,6 +146,9 @@
         fillet: rural ? 40 : 60, sweep: !!r.sweep, pts: pts, docks: [] };
       if (rural) { rec.median = false; rec.rural = true; }
       if (r.head) rec.head = r.head;
+      // an end that tees into a city street at grade (city/metro.js reads it:
+      // that street meets the deck there, it does not bridge over it)
+      if (r.dock) rec.dock = r.dock;
       if (r.flare) { rec.flare = r.flare; if (r.flareHalf > 0) rec.flareHalf = r.flareHalf; if (r.flareLen > 0) rec.flareLen = r.flareLen; }
       const n = pts.length;
       const vA = Math.abs(pts[1].x - pts[0].x) < 0.5, vB = Math.abs(pts[n - 1].x - pts[n - 2].x) < 0.5;
@@ -646,22 +649,34 @@
       }
       bendEntries(route, legRec, sp);
     }
-    // ---- THE INTERCHANGE (city/interchange.js): Route 5 T's onto Route 1's
-    //      west leg on flat open country — the flyover carries the crossing
-    //      movement, the at-grade T stays for traffic. Its footprint joins
-    //      the relief gate so the ground under the ramps is flat too. -------
+    // ---- THE INTERCHANGES (city/interchange.js): where a freeway T's onto
+    //      another, the flyover carries the crossing movement and the at-grade
+    //      T stays for traffic. Their footprints join the relief gate so the
+    //      ground under the ramps is flat too. -------------------------------
+    //   R5/R1: the West Shore Highway off the Coast Freeway.
+    //   R9/R1: the Crosstown junction, where the Coast Freeway ends and its
+    //   traffic turns east (it was two six-lane freeways meeting flat). The
+    //   through line north of it is the two-lane Coast Road, so the flyover
+    //   crosses over the junction and lands on the Coast Freeway's southbound
+    //   side; its merge lane ends 140 m past the R5/R1 flyover, which passes
+    //   over the end of it (a braided pair, as closely spaced ramps are).
+    //   `medT: 0`: no pier may stand in the middle of the Coast Road.
+    //   The Crosstown flyover is planned first: the R5/R1 flyover's piers then
+    //   keep off its merge lane (interchange.js `avoid`).
     if (CBZ.planInterchange) {
       const byId = {};
       for (const r of routes) byId[r.id] = r;
-      try {
-        const res = byId.R1 && byId.R5 ? CBZ.planInterchange({ through: byId.R1, stem: byId.R5, recs: recs, city: city }) : null;
-        if (res) for (const c of res.corridors) {
-          _corridors.push(c);
-          bMinX = Math.min(bMinX, c.minX - 60); bMaxX = Math.max(bMaxX, c.maxX + 60);
-          bMinZ = Math.min(bMinZ, c.minZ - 60); bMaxZ = Math.max(bMaxZ, c.maxZ + 60);
-        }
-        else console.warn("[highwaynet] R5/R1 interchange could not be planned; the T stays at grade");
-      } catch (e) { console.error("[highwaynet] interchange", e); }
+      for (const T of [{ through: "R1", stem: "R9", medT: 0 }, { through: "R1", stem: "R5" }]) {
+        try {
+          const res = byId[T.through] && byId[T.stem] ? CBZ.planInterchange({ through: byId[T.through], stem: byId[T.stem], recs: recs, city: city, medT: T.medT }) : null;
+          if (res) for (const c of res.corridors) {
+            _corridors.push(c);
+            bMinX = Math.min(bMinX, c.minX - 60); bMaxX = Math.max(bMaxX, c.maxX + 60);
+            bMinZ = Math.min(bMinZ, c.minZ - 60); bMaxZ = Math.max(bMaxZ, c.maxZ + 60);
+          }
+          else console.warn("[highwaynet] " + T.stem + "/" + T.through + " interchange could not be planned; the T stays at grade");
+        } catch (e) { console.error("[highwaynet] interchange", e); }
+      }
     }
     _netBox = { minX: bMinX, maxX: bMaxX, minZ: bMinZ, maxZ: bMaxZ };
   }, 91);

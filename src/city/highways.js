@@ -1604,11 +1604,15 @@
     if (spec.chevron) {
       g.fillStyle = "#e8b81a"; g.fillRect(sx, sy, SLOT_W, SLOT_H);
       g.fillStyle = "#111";
+      // `left`: the chevrons point to the reader's left (a bend to the left)
+      g.save();
+      if (spec.left) { g.translate(sx * 2 + SLOT_W, 0); g.scale(-1, 1); }
       for (let k = 0; k < 3; k++) {
         const cx = sx + 110 + k * 150;
         g.beginPath(); g.moveTo(cx - 40, sy + 20); g.lineTo(cx + 30, sy + SLOT_H / 2); g.lineTo(cx - 40, sy + SLOT_H - 20);
         g.lineTo(cx - 5, sy + SLOT_H - 20); g.lineTo(cx + 65, sy + SLOT_H / 2); g.lineTo(cx - 5, sy + 20); g.closePath(); g.fill();
       }
+      g.restore();
     } else {
       g.fillStyle = "#1f6b3a"; g.fillRect(sx, sy, SLOT_W, SLOT_H);
       g.strokeStyle = "#ffffff"; g.lineWidth = 6; g.strokeRect(sx + 8, sy + 8, SLOT_W - 16, SLOT_H - 16);
@@ -1690,6 +1694,66 @@
     signQuad(drawPanel({ chevron: true }), x + fx * 0.08, y0 + 2.1, z + fz * 0.08, fx, fz, 1.9, 0.76);
   };
 
+  /* BENDS ARE SIGNED. A two-lane country road that bends at less than 700 m
+     radius through 14 degrees or more gets curve chevrons on the OUTSIDE of
+     the bend, the way a highway authority marks one: a board every 35-45 m
+     from just before the curve to just past it, back to back on one post,
+     each face turned to the traffic that meets the bend from its side, the
+     chevrons pointing the way the road turns for that driver. (A bend on
+     these roads read from the driver's seat only by its marker posts.)
+     Built in the late pass into the world's one gantry mesh and its one
+     sign mesh: no draw call of its own. */
+  const BEND_MAX_R = 700, BEND_MIN_TURN = 14 * Math.PI / 180;
+  function bendChevrons() {
+    const POST = col(0x8d949b), BACK = col(0x4c5258);
+    const uvL = drawPanel({ chevron: true, left: true }), uvR = drawPanel({ chevron: true });
+    if (!uvL || !uvR) return 0;
+    let n = 0;
+    for (const rec of _highways) {
+      const S = rec.spec, st = rec.stations;
+      if (!S || !S.route || S.isDirt || S.lanesPerDir !== 1 || !st || st.length < 3 || !rec.at) continue;
+      // runs of stations on one arc (same sense of turn). The arc's own
+      // vertices carry the turn; the midpoints stationize adds between them
+      // are straight, so a run reaches across gaps of up to 12 m.
+      const arcs = [];
+      let cur = null;
+      for (let q = 0; q < st.length; q++) {
+        const p = st[q];
+        if (Math.abs(p.dn) < 1e-4) continue;
+        const sg = Math.sign(p.dn);
+        if (cur && cur.sg === sg && p.s - st[cur.j].s <= 12) cur.j = q;
+        else { if (cur) arcs.push(cur); cur = { sg: sg, i: q, j: q }; }
+      }
+      if (cur) arcs.push(cur);
+      for (const arc of arcs) {
+        const sg = arc.sg;
+        const a = st[Math.max(0, arc.i - 1)], b = st[Math.min(st.length - 1, arc.j + 1)];
+        const turn = Math.acos(Math.max(-1, Math.min(1, a.tx * b.tx + a.tz * b.tz))), len = b.s - a.s;
+        if (turn < BEND_MIN_TURN || len < 8 || len / turn > BEND_MAX_R) continue;
+        // the outside: away from the curve's centre (dn > 0: centre on +n)
+        const out = -sg, lat = out * (S.half + 2.2);
+        const s0 = a.s - 12, s1 = b.s + 12, k = Math.max(2, Math.round((s1 - s0) / 40) + 1);
+        for (let q = 0; q < k; q++) {
+          const s = s0 + (s1 - s0) * q / (k - 1);
+          if (s < 4 || s > st[st.length - 1].s - 4) continue;
+          const p = rec.at(s), x = p.x + p.nx * lat, z = p.z + p.nz * lat;
+          const y0 = S.heightAt ? S.heightAt(x, z) : 0;
+          const A = gantryAcc();
+          A.box(x, y0 + 1.05, z, p.tx, p.tz, 0.05, 1.05, 0.05, POST);
+          A.box(x, y0 + 2.1, z, -p.tz, p.tx, 0.62, 0.3, 0.035, BACK);
+          // +s traffic: the board faces back along the road; the road turns
+          // toward the centre, on +n (its left) when sg > 0
+          signQuad(sg > 0 ? uvL : uvR, x - p.tx * 0.05, y0 + 2.1, z - p.tz * 0.05, -p.tx, -p.tz, 1.2, 0.5);
+          signQuad(sg > 0 ? uvR : uvL, x + p.tx * 0.05, y0 + 2.1, z + p.tz * 0.05, p.tx, p.tz, 1.2, 0.5);
+          if (CBZ.colliders) CBZ.colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(x, z, 0.08, 0.08, 0, y0 - 0.5, y0 + 2.4)
+            : { minX: x - 0.08, maxX: x + 0.08, minZ: z - 0.08, maxZ: z + 0.08, y0: y0 - 0.5, y1: y0 + 2.4 });
+          n++;
+        }
+      }
+    }
+    return n;
+  }
+
   // ============================================================
   //  GROUND PROVIDER: banked bends are solid for everybody
   // ============================================================
@@ -1765,6 +1829,7 @@
       for (const rec of list) { try { buildNow(rec, city); } catch (e) { console.error("[highways]", e); } }
       if (CBZ.buildInterchanges) { try { CBZ.buildInterchanges(city); } catch (e) { console.error("[interchange]", e); } }
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
+      try { CBZ.highwayBendSigns = bendChevrons(); } catch (e) { console.error("[highways] bend signs", e); }
       try { dressLandmarkBridge(city); } catch (e) { console.error("[highways] bridge", e); }
       // the world's gantry steel + sign faces: two draws
       const root = city && city.root;

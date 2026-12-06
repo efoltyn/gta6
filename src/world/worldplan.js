@@ -348,6 +348,14 @@
   const V = at("veridia"), KS = at("kesh"), SO = at("solara"), MB = at("mbeya");
   const COAST_X = -2380;                                           // the Coast Freeway's line
   const CROSSTOWN_Z = -1180;                                       // the Crosstown Freeway's line: the Coast Freeway ends on it
+  // THE PORT AVENUE: the Kingsport arterial the Coast Freeway ends on (the
+  // metro planner lays it; its record is 22 m wide, so its kerb is 11 m off
+  // the centreline)
+  const PORT_AVE_Z = 4400, PORT_AVE_HALF = 11;
+  // the Valley Highway's line west of Karvel: it holds 120 m north of its
+  // old line from the Mercy crossing to Harlan (VALLEY_Z), and runs along
+  // Karvel's north edge on the old line (KARVEL_EDGE_Z)
+  const VALLEY_Z = -3370, KARVEL_EDGE_Z = -3250;
   const COAST_ROAD_END_X = -2290;                                  // where the Coast Road meets Brandt Road
   const PASS_X = -1950;                                            // Mercy Pass (the range's saddle): where the pass road leaves Brandt Road
   const CLIFF_X = SITES.cliffhouse.x;                              // the Cliff House stands on the pass road's last leg
@@ -358,8 +366,14 @@
     // (It ran on north as six lanes to a T with the two-lane Brandt Road in
     //  the woods. A freeway ends where the next freeway takes its traffic:
     //  at the Crosstown junction. North of it the old road carries on.)
-    { id: "R1", name: "Coast Freeway", kind: "freeway", sweep: true,
-      pts: [[COAST_X, 4250], [COAST_X, CROSSTOWN_Z]], trimB: -15.3 },
+    // (Its south end was a free end in the middle of a Kingsport block,
+    //  150 m short of the next street: six lanes that stopped on a lawn
+    //  between two warehouses. A freeway ends where a street takes its
+    //  traffic: it now runs on to the port avenue and tees into it, its deck
+    //  flush with the avenue's kerb. `dock: "A"` tells the metro planner the
+    //  avenue meets this end at grade: no overpass there, no cut in it.)
+    { id: "R1", name: "Coast Freeway", kind: "freeway", sweep: true, dock: "A",
+      pts: [[COAST_X, PORT_AVE_Z], [COAST_X, CROSSTOWN_Z]], trimA: PORT_AVE_HALF, trimB: -15.3 },
     // THE COAST ROAD: the two-lane road on north from the end of the freeway,
     // past the Bureau's gate and the Mbeya turn, through one double bend to
     // Brandt Road.
@@ -376,8 +390,15 @@
     // THE VALLEY HIGHWAY: from the head of Mercy Valley east through the
     // fields, along Karvel's north edge, south across the Coyle Plain to the
     // east coast at Veridia. The long farmland stretch.
+    // (Its first 6.5 km were one ruled line from the Mercy Valley road to
+    //  the corner above Veridia. It now leaves the valley road on a long
+    //  bend north, crosses the Mercy and runs past the Mercy Valley Road,
+    //  the Capitol drive and Harlan 120 m further up the valley, and comes
+    //  back down on a second bend to Karvel's north edge, where the planned
+    //  capital was laid against it. Every junction is on a straight.)
     { id: "R3", name: "Valley Highway", kind: "freeway", sweep: true,
-      pts: [[MERCY_X, -3250], [7050, -3250], [7050, V[1]], [V[0] - 128, V[1]]], trimA: 14.4, trimB: 7 },
+      pts: [[MERCY_X, KARVEL_EDGE_Z], [700, KARVEL_EDGE_Z, 600], [1000, VALLEY_Z, 600], [2830, VALLEY_Z, 420], [3080, KARVEL_EDGE_Z, 420],
+        [7050, KARVEL_EDGE_Z], [7050, V[1]], [V[0] - 128, V[1]]], trimA: 14.4, trimB: 7 },
     // Gang City's south bank: the finance city to the downtown causeway
     { id: "R2", name: "Goldspire Run", kind: "freeway",
       pts: [[150, 470], [150, -420], [0, -420]], trimB: 14.4 },
@@ -410,20 +431,32 @@
     //  town's link are on it.)
     { id: "C11", name: "Mercy Valley Road", kind: "road", sweep: true,
       pts: [[MERCY_X, BRANDT_Z], [1850, BRANDT_Z], [1850, -2560, 220], [1960, -2740, 220], [1960, -2960, 220], [1850, -3120, 220],
-        [1850, -3250]], trimA: 14.4, trimB: 15.3 },
+        [1850, VALLEY_Z]], trimA: 14.4, trimB: 15.3 },
     // THE SALTLANDS HIGHWAY: the long empty one. Off the speedway's access
     // road, down the harbour's east shore, along the head of the gulf, down
     // the desert's gulf shore and east along the basin's spine into Dry
     // Gulch, the one gas-station town. (The spine runs on east of the town
     // until it gives out under the Salt Hills.)
     // (Down the gulf shore it was 2.6 km on one ruled line. It now swings
-    //  east into the basin round the shore's bulge and back. The run along
-    //  the head of the gulf stays straight: the river-mouth bridge is on it;
-    //  so does the spine, which the desert lays its own road and poles on,
-    //  city/biome_desert.js HWY_Z.)
+    //  east into the basin round the shore's bulge and back.)
+    // (Along the head of the gulf it was 2.8 km ruled straight, then a
+    //  square corner and the gulf shore. It is straight now only where
+    //  something needs it: over the river-mouth bridge, and where the county
+    //  road from the farms tees in (biome_farmland.js ROAD_X, x 2560). In
+    //  between it swings up round the low ground behind the beach, and past
+    //  the county road it cuts the gulf's north-east corner on a diagonal
+    //  that keeps 250 m off the shore, the way a coast road follows a bay.)
+    // (Across the basin it was a ruled 2.1 km line on the desert's spine to
+    //  Dry Gulch. It now leaves the shore bends on a long diagonal through
+    //  the dunes and comes round onto the spine for the last 370 m, where
+    //  the gas station and the town front it. The dunes give way under it
+    //  wherever it goes: biome_desert.js reads this table.)
     { id: "C0", name: "Saltlands Highway", kind: "road", sweep: true,
-      pts: [[620, SPEEDWAY_ROAD_Z], [620, SALT_Z], [SALT_X, SALT_Z], [SALT_X, 450, 320], [SALT_X + 170, 900, 320], [SALT_X + 170, 1350, 320],
-        [SALT_X, 1800, 320], [SALT_X, SPINE_Z], [GULCH_WEST_X, SPINE_Z]], trimA: 14.4 },
+      // (the first curve starts 80 m past the bridge's east ramp: a curve's
+      //  banking runs out 70 m onto the straight, and a ramp may not bank)
+      pts: [[620, SPEEDWAY_ROAD_Z], [620, SALT_Z], [1845, SALT_Z, 350], [2045, SALT_Z - 70, 350], [2245, SALT_Z - 70, 350], [2445, SALT_Z, 350],
+        [2700, SALT_Z, 300], [SALT_X, 450, 320], [SALT_X + 170, 900, 320], [SALT_X + 170, 1350, 320],
+        [4300, 2200, 500], [5000, SPINE_Z, 500], [GULCH_WEST_X, SPINE_Z]], trimA: 14.4 },
     // OVER THE PASS: off the fort road, up through Mercy Pass and down to
     // the north coast. A country road, and the only way north.
     // (It was one 4.75 km ruled line over the range, ending square in a
@@ -485,7 +518,7 @@
       reason: "crossroads", why: "where Brandt Road crosses the Mercy Valley road: the gas station and the diner on the corner, the town behind them" },
     { id: "mercyford", name: "Mercy Ford", cx: 1580, cz: BRANDT_Z + 81.5, road: "C11", side: "N", roadAt: BRANDT_Z, half: 5.5,
       reason: "river", why: "where the Mercy Valley Road crosses the Mercy: the old ford, now the bridge at the end of Main Street" },
-    { id: "harlan", name: "Harlan", cx: 2650, cz: -3250 + 15.3 + 80 + 62, road: "R3", side: "N", roadAt: -3250, half: 15.3,
+    { id: "harlan", name: "Harlan", cx: 2650, cz: VALLEY_Z + 15.3 + 80 + 62, road: "R3", side: "N", roadAt: VALLEY_Z, half: 15.3,
       reason: "elevator", why: "the grain elevator on the Valley Highway, where Mercy Valley's wheat goes out by rail" },
     { id: "keshjunction", name: "Kesh Junction", cx: 7050 + 15.3 + 80 + 74, cz: -2360, road: "R3", side: "W", roadAt: 7050, half: 15.3,
       reason: "crossroads", why: "where the Kesh Road leaves the Valley Highway: the gas station and the diner, Main Street off the highway" },
