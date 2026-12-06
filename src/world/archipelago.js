@@ -277,6 +277,9 @@
       const top = Math.max(b.roofY != null ? b.roofY : b.gy + b.h, b.liftTop != null ? b.gy + b.liftTop : -1e9, b.gy + b.h);
       out.push({ x0: b.x - b.w / 2, x1: b.x + b.w / 2, z0: b.z - b.d / 2, z1: b.z + b.d / 2, y0: b.gy - 0.4, y1: top + 0.5,
         wall: wall, roof: [rf[0] * 0.62, rf[1] * 0.62, rf[2] * 0.62] });
+      // what stands beside it as part of it (a fire station's engine bay)
+      if (b.far) for (const f of b.far) out.push({ x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1, y0: b.gy - 0.4, y1: f.y1 + 0.3,
+        wall: wall, roof: [rf[0] * 0.62, rf[1] * 0.62, rf[2] * 0.62] });
     }
     return out;
   }
