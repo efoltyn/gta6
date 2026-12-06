@@ -286,29 +286,6 @@
   // face while the sign/vendor/door-record used the computed side. Map it.
   const SIDE_IDX = { north: 0, south: 1, west: 2, east: 3 };
 
-  // infer a real TRADE from a prefab name when the recipe gives no explicit
-  // shopKind (so an existing caller — e.g. the desert's Dry Gulch, named
-  // SHERIFF/BANK/SALOON but with no shopKind — still maps to a real shops.js
-  // trade instead of all collapsing to 'food'). Pure string match; the
-  // explicit pick.shopKind always wins.
-  const TRADE_WORDS = [
-    ["bank", "bank"], ["saloon", "bar"], ["bar", "bar"], ["tavern", "bar"], ["pub", "bar"],
-    ["casino", "casino"], ["club", "bar"], ["lodge", "bar"], ["jewel", "jewelry"],
-    ["pawn", "pawn"], ["gun", "guns"], ["clothing", "clothing"], ["outfitter", "clothing"],
-    ["dry goods", "clothing"], ["apothecary", "hospital"], ["clinic", "hospital"], ["hospital", "hospital"],
-    ["gym", "gym"], ["spa", "gym"], ["hardware", "hardware"], ["feed", "hardware"], ["seed", "hardware"],
-    ["chandler", "pawn"], ["assay", "bank"], ["general", "hardware"], ["store", "hardware"],
-    ["market", "food"], ["grocer", "food"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
-    ["car", "carlot"], ["motors", "carlot"], ["chop", "chop"], ["fuel", "gas"], ["gas", "gas"],
-    ["security", "security"], ["sheriff", "security"], ["customs", "bank"], ["realty", "realtor"], ["realtor", "realtor"],
-  ];
-  function inferShopKind(name) {
-    if (!name) return null;
-    const n = String(name).toLowerCase();
-    for (const [w, k] of TRADE_WORDS) if (n.indexOf(w) >= 0) return k;
-    return null;
-  }
-
   // =========================================================================
   //  THE GENERATOR
   // =========================================================================
@@ -805,8 +782,10 @@
     let FR = null;
     // the town's businesses, known before a lot is cut: Main Street's shop
     // rows are as long as they need to be (city/townplan.js deckOf)
+    // (a count: the trade table below is not read yet, so a prefab's own
+    // shopKind only; the deal decides each branch's trade itself)
     const DECK = STREET ? TP.deckOf({ comp: comp, prefabs: cfg.prefabs, cx: cx, cz: cz, n: 40,
-      kindOf: function (p) { return p.shopKind || inferShopKind(p.name) || "food"; } }) : null;
+      kindOf: function (p) { return p.shopKind || null; } }) : null;
     if (STREET) {
       for (const lt of TP.lots({ S: SP, footway: FOOTWAY, cx: cx, cz: cz, shopsWanted: DECK.want })) {
         lots.push(lt);
@@ -922,11 +901,33 @@
     const ACCT_SEED = { bank: 9000, casino: 8000, jewelry: 6500, security: 5000, carlot: 4000, chop: 3000, gym: 2200, clothing: 2000, guns: 2400, pawn: 2600, bar: 2800, gas: 1600, hospital: 3500, hardware: 1700, food: 900 };
     let _ownerSeed = ((cx | 0) * 31 + (cz | 0) * 17) >>> 0;
     function ownerName(pool) { _ownerSeed = (_ownerSeed * 1103515245 + 12345) >>> 0; return pool[_ownerSeed % pool.length]; }
+    // infer a real TRADE from a prefab name when the recipe gives no explicit
+    // shopKind (so an existing caller — e.g. the desert's Dry Gulch, named
+    // SHERIFF/BANK/SALOON but with no shopKind — still maps to a real shops.js
+    // trade instead of all collapsing to 'food'). Pure string match; the
+    // explicit pick.shopKind always wins.
+    const TRADE_WORDS = [
+      ["bank", "bank"], ["saloon", "bar"], ["bar", "bar"], ["tavern", "bar"], ["pub", "bar"],
+      ["casino", "casino"], ["club", "bar"], ["lodge", "bar"], ["jewel", "jewelry"],
+      ["pawn", "pawn"], ["gun", "guns"], ["clothing", "clothing"], ["outfitter", "clothing"],
+      ["dry goods", "clothing"], ["apothecary", "hospital"], ["clinic", "hospital"], ["hospital", "hospital"],
+      ["gym", "gym"], ["spa", "gym"], ["hardware", "hardware"], ["feed", "hardware"], ["seed", "hardware"],
+      ["chandler", "pawn"], ["assay", "bank"], ["general", "hardware"], ["store", "hardware"],
+      ["market", "food"], ["grocer", "food"], ["diner", "food"], ["seafood", "food"], ["food", "food"],
+      ["car", "carlot"], ["motors", "carlot"], ["chop", "chop"], ["fuel", "gas"], ["gas", "gas"],
+      ["security", "security"], ["sheriff", "security"], ["customs", "bank"], ["realty", "realtor"], ["realtor", "realtor"],
+    ];
     // does this lot take a filling station (world/fuel_station.js's smallest)?
     function stationFits(lt) {
       if (!CBZ.buildFuelStation || !CBZ.FUEL_STATION_MIN) return false;
       const fr = lt.door.nz ? lt.w : lt.d, dp = lt.door.nz ? lt.d : lt.w;
       return fr - 0.4 >= CBZ.FUEL_STATION_MIN.frontage && dp - 0.4 >= CBZ.FUEL_STATION_MIN.depth;
+    }
+    function inferShopKind(name) {
+      if (!name) return null;
+      const n = String(name).toLowerCase();
+      for (const [w, k] of TRADE_WORDS) if (n.indexOf(w) >= 0) return k;
+      return null;
     }
     function stampShopOwner(b, sk, storeys) {
       const seed = (ACCT_SEED[sk] != null ? ACCT_SEED[sk] : 1500) + (((storeys || 1) - 1) * 250);

@@ -800,12 +800,18 @@
     (P.civic || []).filter(isShop).forEach(add);
     (P.commercial || []).filter(isShop).forEach(add);
     const homes = anchors.filter(function (p) { return p && !p.asset && p.lotKind === "home"; });
-    // (no second bank, casino, clinic or filling station: one of each is the town's)
-    const trades = (P.commercial || []).filter(function (p) { const k = kindOf(p); return isShop(p) && k !== "gas" && k !== "bank" && k !== "casino" && k !== "hospital"; });
-    const branches = [];
-    let maxW = 0; for (const p of trades) maxW = Math.max(maxW, Math.round(p.w || 1));
-    for (let c = 0; c < maxW; c++) for (const p of trades) if (Math.round(p.w || 1) > c) branches.push(p);
+    const branches = branchesOf(P, kindOf);
     return { deck: deck, homes: homes, branches: branches, want: deck.length + branches.length + 1 };
+  }
+  // the recipe's shopping-street trades, each as often as it weighs, in turn
+  // (no second bank, casino, clinic or filling station: one of each is the town's)
+  function branchesOf(P, kindOf) {
+    const isShop = function (p) { return p && !p.asset && (p.lotKind || "shop") === "shop"; };
+    const trades = (P.commercial || []).filter(function (p) { const k = kindOf(p); return isShop(p) && k !== "gas" && k !== "bank" && k !== "casino" && k !== "hospital"; });
+    const out = [];
+    let maxW = 0; for (const p of trades) maxW = Math.max(maxW, Math.round(p.w || 1));
+    for (let c = 0; c < maxW; c++) for (const p of trades) if (Math.round(p.w || 1) > c) out.push(p);
+    return out;
   }
 
   function deal(o) {
@@ -859,8 +865,10 @@
     const usedNames = {};
     for (const p of deck) usedNames[String(p.name || "").toLowerCase()] = 1;
     const count = {};
-    const queue = D.branches.slice();
-    const base = D.branches.slice();
+    // (the trades as the town reads them now: a count was made before the trade table was)
+    const BR = branchesOf(P, kindOf);
+    const queue = BR.slice();
+    const base = BR.slice();
     for (const lt of free) {
       rng(); rng();
       if (!queue.length) { if (!base.length) break; for (const p of base) queue.push(p); }
