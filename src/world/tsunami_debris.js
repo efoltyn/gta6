@@ -762,6 +762,7 @@
           if (n <= 0) return null;
           const m = new THREE.InstancedMesh(geo, K.mat, n);
           m.name = "tsunami churn";
+          m.userData.auditedBy = "tsunami";          // its pieces are audited here (auditInto), not as roof pieces
           m.frustumCulled = false;                   // instances roam far past the geometry's bounds
           m.castShadow = false; m.receiveShadow = true;
           const col = new THREE.Color();
@@ -863,10 +864,23 @@
         if (out.trees == null) out.trees = 0;
         for (let i = 0; i < items.length; i++) {
           const it = items[i];
-          if (!it.obj || it.body || it.churn) continue;
+          if (!it.obj || it.body) continue;
+          /* RIDING THE TOE (the churn): carried by the bore, posed on its
+             foot every step. Not resting on anything, and not hanging: in
+             the water, like a piece afloat (the island's roof audit used to
+             find these over a fallen house, mid-flood, and call them roof
+             pieces over nothing; this pool is audited here only). */
+          if (it.churn) { if (it.churn.posed) out.afloat++; continue; }
           if (!it.inst && !it.obj.parent) continue;
           out.items++;
           const y = it.obj.position.y, gnd = groundY(it.x, it.z);
+          // a piece with no position is nowhere: counted, by name (every
+          // test below is false for NaN, so it used to pass as resting)
+          if (!(isFinite(it.x) && isFinite(it.z) && isFinite(y))) {
+            out.floating++;
+            if (out.list.length < 6) out.list.push({ kind: it.kind, nan: true, inst: !!it.inst, stranded: !!it.stranded });
+            continue;
+          }
           const sp = Math.hypot(it.vx, it.vz);
           if (sp > out.maxSpeed) out.maxSpeed = +sp.toFixed(1);
           if (sp > fast) out.fast++;

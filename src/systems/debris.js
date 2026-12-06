@@ -3398,6 +3398,9 @@
   CBZ.debris = {
     medium(id, fn) { if (typeof fn === "function") media.set(id, fn); else media.delete(id); return media.size; },
     media: () => Array.from(media.keys()),
+    // the highest water surface standing at (x, z) for a point at height y:
+    // any water medium (the run-up sheet, a flood) or the sea (-Infinity: dry)
+    waterTop: (x, y, z) => waterSurfAt(x, y, z),
     // every live body (strike passes: a falling piece that reaches a person)
     forEachLive(fn) { for (let i = 0; i < live.length; i++) { try { fn(live[i]); } catch (e) {} } },
     audit,
