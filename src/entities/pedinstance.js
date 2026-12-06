@@ -1709,6 +1709,44 @@
       else park(rec);
     }
   }
+  /* A POOL IS DRAWN ONLY WHERE ITS PEOPLE ARE. Every pool was built with
+     frustumCulled = false ("the pool spans the whole street"), so each one
+     cost its draw call every frame wherever its few bodies stood: on the
+     phone profile 185 to 290 pools a frame (tools/speed.mjs --places,
+     2026-12-06), with one person within 150 m on a metro roof. Whenever a
+     pool's matrices change, its sphere is measured over the bodies it is
+     drawing now (a parked slot, zero scale or sunk below -5000, is left out:
+     three's own computeBoundingSphere would count it at the origin), padded
+     by the part's own reach at that instance's scale; three's frustum test
+     then skips a pool whose every body is off screen, the sun's shadow pass
+     too. Exact: nothing that would have put a pixel on screen is dropped. */
+  function poolSphere(p) {
+    const im = p.mesh, a = im.instanceMatrix.array, n = p.next;
+    const g = p.geo;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const r0 = g.boundingSphere ? g.boundingSphere.radius + g.boundingSphere.center.length() : 2;
+    let mnx = 1e9, mny = 1e9, mnz = 1e9, mxx = -1e9, mxy = -1e9, mxz = -1e9, pad = 0, any = false;
+    for (let k = 0, o = 0; k < n; k++, o += 16) {
+      const y = a[o + 13];
+      if (y < -5000) continue;
+      const s2 = Math.max(a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2],
+        a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6],
+        a[o + 8] * a[o + 8] + a[o + 9] * a[o + 9] + a[o + 10] * a[o + 10]);
+      if (!(s2 > 1e-12)) continue;                       // parked: zero scale
+      const x = a[o + 12], z = a[o + 14];
+      if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+      if (y < mny) mny = y; if (y > mxy) mxy = y;
+      if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+      const pd = Math.sqrt(s2) * r0;
+      if (pd > pad) pad = pd;
+      any = true;
+    }
+    if (!any) { im.frustumCulled = false; return; }    // nothing drawn (uploadPool hides it)
+    const bs = im.boundingSphere || (im.boundingSphere = new THREE.Sphere());
+    bs.center.set((mnx + mxx) / 2, (mny + mxy) / 2, (mnz + mxz) / 2);
+    bs.radius = Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) / 2 + pad;
+    im.frustumCulled = true;
+  }
   // An EMPTY pool is kept for POOL_IDLE frames, hidden, before it retires.
   // Retiring on the first empty frame made walking/driving through the crowd a
   // pool factory: a combo leaves with one body and comes back with the next,
@@ -1761,6 +1799,7 @@
     // holding a single body) whole-capacity uploads were mostly empty slots.
     // Every slot ever written is < p.next, so [0, next) is the whole truth.
     if (p.mDirty) {
+      poolSphere(p);
       const a = p.mesh.instanceMatrix;
       a.clearUpdateRanges(); a.addUpdateRange(0, p.next * 16);
       a.needsUpdate = true; p.mDirty = false;

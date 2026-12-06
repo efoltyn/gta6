@@ -1465,6 +1465,7 @@
   const _m4 = THREE ? new THREE.Matrix4() : null, _q = THREE ? new THREE.Quaternion() : null;
   const _v = THREE ? new THREE.Vector3() : null, _s = THREE ? new THREE.Vector3(1, 1, 1) : null, _yAx = THREE ? new THREE.Vector3(0, 1, 0) : null;
   function flush() {
+    flushStaffs();
     if (!pendN) return 0;
     let made = 0;
     PEND.forEach(function (b) {
@@ -1514,9 +1515,55 @@
     PEND.clear(); pendN = 0;
     return made;
   }
+  /* STAFFS, POOLED. A staff was three meshes of its own (the brass and oak
+     hardware, the cloth, the gold fringe): three draws a flag, and a seat of
+     government stands a pair by every door it dresses (the Bureau's planned
+     floors drew 78 calls of flags, measured on the phone profile with
+     tools/speed.mjs --places, 2026-12-06). Staffs of one design and size in
+     one parent group (interior_programs.js stands every staff of a building
+     in that building's one plates group) become one InstancedMesh per part,
+     made at the start of the next tick (flushStaffs, from the cloth tick
+     below, and from flush()). A tagged staff (one a later order looks up and
+     changes: CBZ.flags.tagged) and instance:false keep meshes of their own. */
+  const SPEND = new Map();
+  let spendN = 0;
+  const _sq = THREE ? new THREE.Quaternion() : null, _sm = THREE ? new THREE.Matrix4() : null, _sl = THREE ? new THREE.Matrix4() : null;
+  function flushStaffs() {
+    if (!spendN) return 0;
+    let made = 0;
+    SPEND.forEach(function (b) {
+      const n = b.at.length;
+      const parts = [
+        { geo: b.hw, mat: hwMat(), dy: 0, cast: b.outdoor, recv: true, tag: function (im) { im.userData.cbzFlagHw = true; } },
+        { geo: b.cloth, mat: entry(b.id).mat, dy: b.top, cast: false, recv: true, tag: function (im) { tagCloth(im, b.id, "staff-pool"); } },
+        { geo: b.fringe, mat: fringeMat(), dy: b.top, cast: false, recv: false, tag: function (im) { im.userData.cbzFlag = { id: b.id, kind: "fringe" }; } },
+      ];
+      for (const P of parts) {
+        const im = new THREE.InstancedMesh(P.geo, P.mat, n);
+        im.name = "flagstaff-pool";
+        _sl.makeTranslation(0, P.dy, 0);
+        for (let i = 0; i < n; i++) {
+          const a = b.at[i];
+          _sq.setFromAxisAngle(_yAx, a[3]);
+          _v.set(a[0], a[1], a[2]);
+          _sm.compose(_v, _sq, _s).multiply(_sl);
+          im.setMatrixAt(i, _sm);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        P.tag(im);
+        im.castShadow = !!P.cast; im.receiveShadow = P.recv;
+        im.updateMatrix(); im.matrixAutoUpdate = false;
+        b.root.add(im);
+      }
+      made++; A.instanced += n; A.buckets++;
+    });
+    SPEND.clear(); spendN = 0;
+    return made;
+  }
   // AN INDOOR (or ceremonial) STAFF FLAG standing on a floor at (x, y, z):
   // flyX/flyZ = the world direction the cloth falls toward; outdoor: a
-  // stirring breeze on the drape. Returns { group, cloth }.
+  // stirring breeze on the drape. Returns { group, cloth } (a pooled staff:
+  // group and cloth null).
   const TAGS = Object.create(null);
   function staff(root, opts) {
     if (!THREE || !root) return null;
@@ -1524,6 +1571,20 @@
     const id = opts.id || opts.nation || "republic";
     const e = entry(id);
     const h = opts.height > 1 ? +opts.height : 2.45;
+    if (!opts.tag && opts.instance !== false && THREE.InstancedMesh) {
+      const fx = opts.flyX != null ? +opts.flyX : 1, fz = opts.flyZ != null ? +opts.flyZ : 0;
+      const finial = opts.finial || (/^standard:/.test(id) || NATIONS[id] ? "eagle" : "spear"), cord = opts.cord !== false;
+      const Hf = opts.hoist > 0.3 ? +opts.hoist : 0.86, L = Hf * e.ratio[1] / e.ratio[0], off = 0.02;
+      const outdoor = !!opts.outdoor;
+      const hwG = staffHardware(h, finial, cord), clG = drapeGeo(L, Hf, outdoor ? 0.3 : 0, off), frG = fringeGeo(L, Hf, off);
+      const key = (root.uuid || "r") + "|" + id + "|" + hwG.uuid + "|" + clG.uuid + "|" + frG.uuid + "|" + (outdoor ? 1 : 0);
+      let b = SPEND.get(key);
+      if (!b) SPEND.set(key, b = { root: root, id: id, hw: hwG, cloth: clG, fringe: frG, top: h - 0.1, outdoor: outdoor, at: [] });
+      b.at.push([+opts.x || 0, +opts.y || 0, +opts.z || 0, Math.atan2(-fz, fx)]);
+      spendN++;
+      A.staffs++;
+      return { group: null, cloth: null, id: id };
+    }
     const grp = new THREE.Group();
     grp.name = "flagstaff";
     grp.position.set(+opts.x || 0, +opts.y || 0, +opts.z || 0);
@@ -1835,6 +1896,7 @@
   // ============================================================
   let wx = 1, wz = 0, ws = 0.5, acc = 0;
   function tick(dt) {
+    if (spendN) flushStaffs();          // staffs stood since the last tick, pooled
     dt = Math.min(0.1, dt || 0);
     U.t.value = (U.t.value + dt) % 10000;
     let tx = 1, tz = 0, tsp = 3;

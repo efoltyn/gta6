@@ -1654,6 +1654,7 @@
   // order 14.7: strictly after vehicles.js's driving update (11, computes this
   // frame's car.pos/car.v) but its OWN slot — city/combat.js already owns 15
   // (a melee telegraph scan, unrelated but no need to tie-break against it).
+  const _knockCars = [];
   if (CBZ.onUpdate) CBZ.onUpdate(14.7, function (dt) {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     const cars = (CBZ.cityCars && CBZ.cityCars.length) ? CBZ.cityCars : null;
@@ -1692,20 +1693,31 @@
       }
     }
     if (!cars) return;
+    // THE CARS THAT CAN HIT ANYTHING, once a scan: every prop used to be
+    // tested against every car in the city, parked ones too (the car parks
+    // and parked rows: a thousand and more), ~1 ms a frame on the phone
+    // profile for a handful of moving cars
+    _knockCars.length = 0;
+    for (let j = 0; j < cars.length; j++) {
+      const car = cars[j];
+      if (!car || car.dead || !car.pos) continue;
+      // a car whose physics went bad (NaN pos, e.g. a wrecked/despawning car
+      // mid-teardown) must NOT pass the range test below: a NaN distance
+      // compares false against EVERY bound, so an unguarded check would
+      // silently treat every prop in the array as "in range" and spuriously
+      // tip the whole city's street furniture in one tick.
+      if (!isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
+      const vmag = Math.abs(car.v || 0);
+      if (!isFinite(vmag) || vmag < 0.6) continue;   // parked/crawling/broken cars don't "hit" anything
+      _knockCars.push(car);
+    }
+    if (!_knockCars.length) return;
     for (let i = 0; i < carKnockables.length; i++) {
       const s = carKnockables[i];
       if (s.over) continue;
-      for (let j = 0; j < CBZ.cityCars.length; j++) {
-        const car = CBZ.cityCars[j];
-        if (!car || car.dead || !car.pos) continue;
-        // a car whose physics went bad (NaN pos, e.g. a wrecked/despawning car
-        // mid-teardown) must NOT pass the range test below: a NaN distance
-        // compares false against EVERY bound, so an unguarded check would
-        // silently treat every prop in the array as "in range" and spuriously
-        // tip the whole city's street furniture in one tick.
-        if (!isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
-        const vmag = Math.abs(car.v || 0);
-        if (!isFinite(vmag) || vmag < 0.6) continue;   // parked/crawling/broken cars don't "hit" anything
+      for (let j = 0; j < _knockCars.length; j++) {
+        const car = _knockCars[j];
+        if (Math.abs(car.v || 0) < 0.6) continue;      // slowed under it by a hit this tick
         const dx = s.x - car.pos.x, dz = s.z - car.pos.z;
         const hitR = s.r + 1.1;                     // s.r is the prop's own radius; +car half-width fudge
         if (dx * dx + dz * dz > hitR * hitR) continue;
