@@ -19,7 +19,7 @@
    stand-in. Colliders only where something can be walked or driven into:
    the columns, the stair towers, the monument's plinth. One two-car train
    runs the loop (a single small mesh moved each frame while the camera is
-   within 3 km).
+   within 3 km); its body is city/railstock.js's people mover.
 
    Exposes CBZ.metroStructsAudit().
 ============================================================ */
@@ -36,7 +36,7 @@
   }
   const C = {
     concrete: lin(0xb3aea4), concreteDark: lin(0x8e8a82), soffit: lin(0x77736c), glass: lin(0x2e3a44),
-    trim: lin(0x5b5f63), plinth: lin(0x8f8b84), pylon: lin(0xa9a59c), car: lin(0xd4d4cf), carBand: lin(0x23282d), carStripe: lin(0x6f7478),
+    trim: lin(0x5b5f63), plinth: lin(0x8f8b84), pylon: lin(0xa9a59c), car: lin(0xd4d4cf),
   };
 
   // ---------------------------------------------------------------------
@@ -205,16 +205,15 @@
   // ---------------------------------------------------------------------
   //  THE TRAIN: two cars that run the loop, stopping at every station
   // ---------------------------------------------------------------------
+  // (city/railstock.js builds it: two real people-mover cars, not two bricks)
   function trainMesh() {
-    const W = new Writer();
-    for (const x0 of [-11.6, 0.4]) {
-      const cx = x0 + 5.6;
-      // body, window band, a darker skirt; the "along" axis is local +z
-      W.box(0, cx, 5.5, 1.3, 0, 0.35, 3.25, C.car, C.car);
-      W.box(0, cx, 5.2, 1.32, 0, 1.55, 2.55, C.carBand, null, true);
-      W.box(0, cx, 5.45, 1.25, 0, 0.1, 0.5, C.carStripe, null, true);
-    }
-    const m = new THREE.Mesh(W.geometry(), material());
+    if (!CBZ.railStock) return new THREE.Group();
+    const geo = CBZ.railStock.moverTrain({ halfLen: 5.5, gap: 1.0, colors: {
+      body: C.car, stripe: lin(0x1f4f8a), door: lin(0xc6c7c2), glass: lin(0x2a3440), seal: lin(0x1a1c1f),
+      skirt: lin(0x5b5f63), under: lin(0x2a2c2e), roof: lin(0xbcbdb9), pod: lin(0xc8c9c5),
+      lamp: lin(0xfff4dc), tail: lin(0xb0201a), sign: lin(0x141516), signLit: lin(0xffb030),
+      bogie: lin(0x26282a), wheel: lin(0x3a3c3e), bellows: lin(0x2b2d30) } });
+    const m = new THREE.Mesh(geo, material());
     m.castShadow = true; m.receiveShadow = true; m.name = "metro-mover-train";
     return m;
   }

@@ -2922,7 +2922,68 @@
   CBZ.vehicleRoot = vehicleRoot;
   const _phoneDeferred = [];
   let _phoneDefCursor = 0;
-  function makeCar(x, z, heading, vertical, model, aggr) {
+  /* ONE MODEL, ONE COLOUR, EVERYWHERE. A catalogue car left the factory in
+     its catalogue colour, so every Voltra Nova on every street was the same
+     blue and every Adler 901 the same yellow: a kerb of parked cars or a queue
+     at a light read as six clones in a row (buildCar's clearcoat tint only
+     made the one hue a little lighter or darker). A street car now takes its
+     paint from what is actually on the road (white, black, greys and silver
+     are about three cars in four; blue and red most of the rest; a few
+     beige, green, brown, orange, yellow), by a position hash (no rng draw,
+     the seeded stream is untouched). The halo cars keep their launch colour
+     more often. Liveried cars (taxi, police, emergency), the off-catalogue
+     fleets, a car bought or pulled from a garage (citySpawnOwnedCar) and a car
+     a caller paints (cityAddParkedCar's `color`, a gang's, a showroom's)
+     keep theirs. */
+  const STREET_PAINT = [
+    [0xe9eaec, 22], [0x17181b, 19], [0x5a5e63, 16], [0xa8acb1, 14], [0x1e3350, 7], [0x8a1c1f, 7],
+    [0xb7a98c, 3], [0x47607e, 3], [0x2e4434, 2], [0x4a3326, 2], [0xc4651f, 1], [0xd4b03c, 1],
+  ];
+  let _paintTot = 0;
+  for (let i = 0; i < STREET_PAINT.length; i++) _paintTot += STREET_PAINT[i][1];
+  const _paintC = new THREE.Color();
+  function streetPaint(model, x, z) {
+    const econ = CBZ.cityEcon;
+    if (!model || model.livery || !econ || !econ.CARS || econ.CARS.indexOf(model) < 0) return null;
+    const h = carHash(x, z, 0x5a1);
+    const keep = model.rarity >= 0.9 ? 0.4 : 0.06;
+    if (h < keep) return null;
+    let r = ((h - keep) / (1 - keep)) * _paintTot;
+    for (let i = 0; i < STREET_PAINT.length; i++) {
+      r -= STREET_PAINT[i][1];
+      if (r <= 0) return _paintC.setHex(STREET_PAINT[i][0]).multiplyScalar(0.92 + carHash(x, z, 0x5a2) * 0.14).getHex();
+    }
+    return null;
+  }
+  CBZ.cityStreetPaint = streetPaint;
+  /* WHICH CAR IS PARKED HERE. A parked car nobody asked a model for was a
+     uniform pick over the catalogue, so a third of every kerb was hypercars
+     (four Vitesse Millennes, four Falcone Tempestas on one downtown grid).
+     It is weighted the way cars are owned now: everyday cars mostly, the
+     sports cars now and then, the halo cars rarely, the odd taxi. Position
+     hash, no rng draw. */
+  let _parkPool = null;
+  function parkedModelAt(x, z) {
+    const econ = CBZ.cityEcon;
+    if (!econ || !econ.CARS || !econ.CARS.length) return null;
+    if (!_parkPool || _parkPool.n !== econ.CARS.length) {
+      const list = []; let tot = 0;
+      for (const m of econ.CARS) {
+        const w = m.livery ? 0.5 : m.rarity < 0.5 ? 6 : m.rarity < 0.8 ? 2.2 : m.rarity < 0.92 ? 0.6 : 0.12;
+        tot += w; list.push({ m: m, c: tot });
+      }
+      for (const e of list) e.c /= tot;
+      _parkPool = { n: econ.CARS.length, list: list };
+    }
+    const r = carHash(x, z, 77), L = _parkPool.list;
+    for (let i = 0; i < L.length; i++) if (r <= L[i].c) return L[i].m;
+    return L[L.length - 1].m;
+  }
+  CBZ.cityParkedModelAt = parkedModelAt;
+  // `paint`: a hex to build the body in, null for the model's own colour,
+  // undefined for a street car's paint (streetPaint above)
+  function makeCar(x, z, heading, vertical, model, aggr, paint) {
+    if (paint === undefined) paint = streetPaint(model, x, z);
     const S = CBZ.slice;
     // (Gang City's streamed slice only: a stale city slice must never defer an
     // island car into a cell that will never be built)
@@ -2948,11 +3009,12 @@
       const grp = new THREE.Group();
       grp.position.set(x, 0, z); grp.rotation.y = heading;
       grp.visible = false;
+      if (paint != null) grp.userData.paintHex = paint;      // materializeCar builds it in this paint
       vehicleRoot().add(grp);
       const prof0 = vehicleProfile(model, null);
       const c = {
         group: grp, pos: grp.position, heading, vertical, model: model || null,
-        v: 0, vx: 0, vz: 0, color: model ? model.color : 0x3c6fd6, stolen: false, player: false, ai: true,
+        v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
         lane: 0, road: null, dirSign: 1, dead: false,
         driver: { aggr: aggr != null ? aggr : 0.3 },
         pullover: 0, ranRedCD: 0, turnCD: 1 + rng() * 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
@@ -2970,13 +3032,13 @@
       }
       return c;
     }
-    const grp = buildCar(model);
+    const grp = buildCar(model, paint);
     grp.position.set(x, 0, z); grp.rotation.y = heading;
     vehicleRoot().add(grp);
     const prof = vehicleProfile(model, grp.userData && grp.userData.bodyKind);
     const c = {
       group: grp, pos: grp.position, heading, vertical, model: model || null,
-      v: 0, vx: 0, vz: 0, color: model ? model.color : 0x3c6fd6, stolen: false, player: false, ai: true,
+      v: 0, vx: 0, vz: 0, color: paint != null ? paint : (model ? model.color : 0x3c6fd6), stolen: false, player: false, ai: true,
       lane: 0, road: null, dirSign: 1, dead: false,
       driver: { aggr: aggr != null ? aggr : 0.3 },
       pullover: 0, ranRedCD: 0, turnCD: 1 + rng() * 2, npcWanted: 0, npcDriver: null, dwell: 0, stopT: 0,
@@ -3814,10 +3876,8 @@
     const econ = CBZ.cityEcon;
     let model = null;
     if (opts.modelName && econ && econ.carByName) model = econ.carByName(opts.modelName);
-    if (!model && econ && econ.CARS && econ.CARS.length) {
-      model = econ.CARS[(carHash(x, z, 77) * econ.CARS.length) | 0] || null;
-    }
-    const c = makeCar(x, z, heading || 0, false, model, 0.2);
+    if (!model) model = parkedModelAt(x, z);
+    const c = makeCar(x, z, heading || 0, false, model, 0.2, opts.color != null ? null : undefined);
     c.ai = false; c.v = 0; c.baseV = 0; c.stolen = false;
     c._persist = true; c._propParked = true; c._arenaRoot = root;
     const dress = function (cc) {
@@ -3853,7 +3913,7 @@
     if (!CBZ.city || !CBZ.city.arena) return null;
     const econ = CBZ.cityEcon;
     const model = modelName && econ ? econ.carByName(modelName) : (econ ? econ.pickCar(true) : null);
-    const c = makeCar(x, z, 0, true, model, 0.2);
+    const c = makeCar(x, z, 0, true, model, 0.2, null);      // (yours: the colour you bought)
     c.stolen = false; c.ai = false; c.owned = true; c.baseV = 0; c.v = 0;
     return c;
   };

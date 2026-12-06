@@ -2517,6 +2517,31 @@
     /* THE TERMINAL, as the rest of the game knows it: forex.js hangs its
        exchange desk on the shell record, escalators.js runs its bank to the
        gate floor from the anchor, citystaff/interior audits read the group. */
+    /* THE CARS IN THE LANDSIDE LOTS (city/carparks.js fills them near the eye).
+       The surface lot the paint above lays out: bays 2.6 m wide in two rows
+       facing the aisle down z 18, nose away from it; its door the east end,
+       toward the terminal. The multi-storey (airport_kit.js carPark, w 68 d 28,
+       unrotated): bays 2.5 m along both long sides at +-11 clear of the ramp
+       (|x| >= 12.6), nose to the wall, on the ground deck and the three above
+       (3.1 m apart). The field is unrotated at (RWY_CX, RWY_Z), so these are
+       world metres. */
+    if (AP && CBZ.carParks) {
+      const lotSt = [];
+      for (let x = -458 + ADX; x + 2.6 <= -368 + ADX + 1e-6; x += 2.6) {
+        lotSt.push({ x: x + 1.3, z: 9 + ADZ, h: Math.PI }, { x: x + 1.3, z: 27 + ADZ, h: 0 });
+      }
+      CBZ.carParks.register({ id: "halloran:surface", stalls: lotSt, door: { x: -368 + ADX, z: 18 + ADZ } });
+      const mcx = -266 + ADX, mcz = 18 + ADZ, deckSt = [];
+      for (let L = 0; L <= 3; L++) {
+        for (let x = -27.6; x + 2.5 < 27.8; x += 2.5) {
+          if (Math.abs(x) < 12.6 || Math.abs(x + 2.5) < 12.6) continue;
+          for (const sg of [-1, 1]) deckSt.push({ x: mcx + x + 1.25, z: mcz + sg * 11, h: sg > 0 ? 0 : Math.PI, y: L * 3.1 + 0.04 });
+        }
+      }
+      // fullest on the ground and the first deck, the roof barely used
+      CBZ.carParks.register({ id: "halloran:multistorey", stalls: deckSt, door: { x: mcx + 34, z: mcz }, cap: 80,
+        fill: function (dn, s) { const lv = Math.round((s.y || 0) / 3.1); return (lv >= 3 ? 0.12 : lv === 2 ? 0.4 : 0.8) * (0.35 + 0.65 * (1 - dn)); } });
+    }
     if (AP && AP.terminal) {
       const tp = AP.terminal.plan, st = tp.stair;
       city.airportTerminal = {

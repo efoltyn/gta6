@@ -949,58 +949,11 @@
     placeHerd(M.sheep, 16, MINX + 130, MAXZ - 140, 16, 1.0, 0.8, 0.6);
 
     // =====================================================================
-    // 8) TRACTOR + COMBINE — try traffic-car models so they read as vehicles;
-    //    fall back to simple static boxes so the farm never looks empty.
+    // 8) THE FARM TRUCK: the real official 3MF Farm Truck (official_assets.js
+    //    spawnOfficialFarmTruck), a first-class parked vehicle. (The two-box
+    //    tractor and combine and the static-box fallback that stood here are
+    //    gone; nothing called them.)
     // =====================================================================
-    // FARM EQUIPMENT IS REAL now (owner: "farm has fake equipment"): each rig
-    // registers as a first-class parked vehicle via CBZ.cityRegisterVehicle —
-    // enterable/drivable ("Boost it" like any parked car), solid to traffic
-    // (resolveCars), keeping its own custom body. persist:true so a traffic
-    // reset never strips the farm. Fallback (helper absent / flag off): the
-    // old static AABB collider, so the rigs are at minimum solid.
-    const equipReal = (!CBZ.CONFIG || CBZ.CONFIG.FARM_EQUIPMENT_REAL !== false) && !!CBZ.cityRegisterVehicle;
-    function staticTractor(x, z, bodyMat, name) {
-      // HUMAN-RATIO PASS: real farm-tractor envelope is ~4.6L x 2.4W x ~2.9H to
-      // the cab roof (John Deere 8530-class chassis is ~3.25m but the owner
-      // wanted the toy read pulled down toward a mid-size utility tractor so it
-      // sits believably beside a 1.82m driver). Was 2.4x4.2 body + a 3.4-tall
-      // cab and ~3.1-wide wheel stance — a full head-and-shoulders too tall/wide
-      // next to the shrunk human. Members stay chunky (>=0.3u) and every box
-      // overlaps its neighbour in y so the rig is support-connected to the wheels.
-      const g = new THREE.Group(); g.position.set(x, 0, z);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.25, 4.0), bodyMat);
-      body.position.y = 1.15; body.castShadow = true; g.add(body);   // top 1.775
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.4, 1.8), M.metal);
-      cab.position.set(0, 2.2, -0.4); g.add(cab);                    // top 2.9, base 1.5 overlaps body
-      // non-empty userData spares every panel from the static batch merge —
-      // a driven rig must take its whole body with it, not leave a baked ghost.
-      if (equipReal) { body.userData.vehiclePart = true; cab.userData.vehiclePart = true; }
-      // big rear wheels, small front — stance trimmed so the outer tyre face
-      // lands at |x|=1.2 (0.95 hub + 0.25 half-tread) → 2.4u track.
-      for (const [wx, wz, wr] of [[-0.95, -1.2, 0.9], [0.95, -1.2, 0.9], [-0.85, 1.5, 0.55], [0.85, 1.5, 0.55]]) {
-        const w = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, 0.5, 12), M.tire);
-        w.rotation.z = Math.PI / 2; w.position.set(wx, wr, wz); g.add(w);
-        // tagged so the driven rig spins its wheels — the non-empty userData
-        // also spares these meshes from the static batch merge.
-        if (equipReal) w.userData.playerWheel = true;
-      }
-      root.add(g);
-      if (equipReal) {
-        g.userData.farmRig = name || "Tractor";   // spares the group's meshes' parent from batching by ref
-        CBZ.cityRegisterVehicle(g, {
-          body: "pickup", style: "van", persist: true, heading: 0,
-          model: { name: name || "Tractor", value: 2600, rarity: 0.05, body: "pickup" },
-          dims: { width: 2.4, length: 4.6, height: 2.9, wheelbase: 2.5 },
-          color: 0x2e7d32,
-        });
-      } else {
-        // static fallback: at least a solid obstacle, never a ghost
-        cols.push({ minX: x - 1.2, maxX: x + 1.2, minZ: z - 2.3, maxZ: z + 2.3 });
-      }
-      return g;
-    }
-    // Legacy 2-box staticTractor & Combine Harvester removed — the farmyard
-    // uses the real official 3MF Farm Truck (spawnOfficialFarmTruck below).
     if (CBZ.spawnOfficialFarmTruck) {
       const tx = HX + 11, tz = HZ - 8, spawnTruck = function () { CBZ.spawnOfficialFarmTruck(root, tx, tz, Math.PI * 0.08); };
       if (CBZ.sliceAt) CBZ.sliceAt({ minX: tx - 6, maxX: tx + 6, minZ: tz - 6, maxZ: tz + 6 }, spawnTruck, { name: "farm truck" }); else spawnTruck();
