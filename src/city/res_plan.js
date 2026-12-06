@@ -88,7 +88,11 @@
     return { side: OPP[F.side], lat: F.along ? p.z : p.x };
   };
 
-  // the lift's slot in this frame: { back, sgn, dep, lat, half, front } or null
+  // the lift's slot in this frame: { back, sgn, dep, lat, half, front } or null.
+  // A building that is flats from the ground up (b.resBlock, set by its
+  // furnisher) or the flagship (b.megaDeck) has its lift picked here and now,
+  // so the halls are planned round it. Flats over a shop only look: that
+  // lift is picked when it is built, with the shop's counter known.
   function liftOf(b, F) {
     if (!CBZ.cityLiftPick) return null;
     // the shell handed to a furnisher has no `side` yet; the lot's record does
@@ -96,7 +100,10 @@
     ask.side = F.side;
     if (b.megaDeck && !b.hangar) ask.hangar = {};
     let pk = null;
-    try { pk = CBZ.cityLiftPick(ask, CBZ.resLiftWant(b)); } catch (e) { pk = null; }
+    try {
+      if (b.resBlock || b.megaDeck) pk = CBZ.cityLiftPick(ask, CBZ.resLiftWant(b));
+      else pk = CBZ.cityLiftPeek ? CBZ.cityLiftPeek(b) : null;
+    } catch (e) { pk = null; }
     if (!pk || !pk.f) return null;
     const f = pk.f, V = pk.V || {};
     const lx = f.px - f.nx * F.wt + f.tx * pk.lat, lz = f.pz - f.nz * F.wt + f.tz * pk.lat;

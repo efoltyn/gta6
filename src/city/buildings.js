@@ -7710,6 +7710,7 @@
      bedrooms, a bathroom) and the house fit-out. A plate that cannot be a
      corridor of flats keeps the whole-plate dressing below. */
   function furnishHome(b, rng, tier, baseY, lot) {
+    b.resBlock = true;                 // flats from the ground up (city/res_plan.js plans its halls round its lift)
     const HK = CBZ.cityHouse;
     if (HK && HK.furnishUnit && interiorsV2() && CBZ.CONFIG.INTERIOR_COHERENCE_V1 !== false && baseY > 1) {
       const t = (tier && tier.tier) || 1;
@@ -7977,6 +7978,8 @@
     // tenement. The `residential` program DECLINES a plate too small to hold two
     // flats (which genuinely IS one flat) and the dresser below still owns that
     // case, so nothing regresses on a small shell.
+    // (a ground storey of flats: the whole building is flats, city/res_plan.js)
+    if ((baseY || 0) < 1) b.resBlock = true;
     const res = coherentFloor(b, baseY, "home");
     if (res) {
       if (res.beds && res.beds.length) declareResidents(b, res.beds);

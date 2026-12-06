@@ -645,8 +645,8 @@
     const PAINT = { foyer: 0xe9e3d6, cloak: 0xdfe3df, study: 0x3f4a44, gallery: 0xefeae0, games: 0x2f3a36, guestBath: 0xe6e8e6,
       guest: 0xe4ddd0, dressing: 0xe9e2d4, bath: 0xe8e6e0, master: 0xe6dfd2, kitchen: 0xeeeae2, great: 0xeeeae2 };
     const FLOOR = { foyer: ["marble", 0xffffff], cloak: ["tile", 0xe8e4dc], study: ["parquet", 0xffffff], gallery: ["parquet", 0xffffff],
-      games: ["carpet", 0x5a4a44], guestBath: ["tile", 0xf0eeea], guest: ["carpet", 0xb9ad9c], dressing: ["carpet", 0xb9ad9c],
-      bath: ["marble", 0xf4f2ee], master: ["carpet", 0xbfb3a2], kitchen: ["marble", 0xeceae4], great: ["parquet", 0xffffff] };
+      games: ["wood", 0xc9b8a0], guestBath: ["tile", 0xf0eeea], guest: ["parquet", 0xf2ead8], dressing: ["parquet", 0xf2ead8],
+      bath: ["marble", 0xf4f2ee], master: ["parquet", 0xf2ead8], kitchen: ["marble", 0xeceae4], great: ["parquet", 0xffffff] };
     // the cab's own floor stays the lift's
     const holes = B.holes();
     for (const name in R) {

@@ -130,15 +130,23 @@
      a stove with its stones, a pail and ladle, a dim light. Its front is +z;
      w across, d deep. */
   function sauna(B, x, z, yaw, w, d) {
-    const f = AT(B, x, z, yaw), H = 2.15, WD = 0xb98a5a;
-    const wallAt = function (lx, lz, bw, bd) { f(lx, H / 2, lz, bw, H, bd, WD, { mat: "wood", solid: true }); };
+    const f = AT(B, x, z, yaw), H = 2.15, WD = 0xc9a06a, JOINT = 0xa9824f;
+    // pale pine boards: a wall, and a joint line every 14 cm on its outside
+    const wallAt = function (lx, lz, bw, bd) {
+      f(lx, H / 2, lz, bw, H, bd, WD, { solid: true });
+      const alongX = bw > bd, n = Math.floor((alongX ? bw : bd) / 0.14);
+      for (let i = 1; i < n; i++) {
+        const o = -((alongX ? bw : bd) / 2) + i * 0.14;
+        for (const e of [-1, 1]) f(lx + (alongX ? o : e * (bw / 2 + 0.002)), H / 2, lz + (alongX ? e * (bd / 2 + 0.002) : o), alongX ? 0.008 : 0.004, H, alongX ? 0.004 : 0.008, JOINT);
+      }
+    };
     wallAt(0, -d / 2 + 0.04, w, 0.08); wallAt(-w / 2 + 0.04, 0, 0.08, d); wallAt(w / 2 - 0.04, 0, 0.08, d);
     wallAt(-w / 2 + 0.55, d / 2 - 0.04, 1.1, 0.08); wallAt(w / 2 - 0.3, d / 2 - 0.04, 0.6, 0.08);
-    f(0, H + 0.04, 0, w + 0.1, 0.08, d + 0.1, 0x8a6a45, { mat: "wood" });
+    f(0, H + 0.04, 0, w + 0.1, 0.08, d + 0.1, 0xa9824f);
     const dx = (-w / 2 + 1.1 + w / 2 - 0.6) / 2, dw = (w / 2 - 0.6) - (-w / 2 + 1.1);
     f(dx, 1.0, d / 2 - 0.04, dw - 0.04, 1.96, 0.012, 0xcfe3ea, { glass: true });
     f(dx + dw / 2 - 0.12, 1.05, d / 2, 0.03, 0.34, 0.05, TEAK);
-    f(dx, 2.05, d / 2 - 0.04, dw, 0.18, 0.08, WD, { mat: "wood" });
+    f(dx, 2.05, d / 2 - 0.04, dw, 0.18, 0.08, WD);
     // benches: a low one in front, a high one against the back
     f(0.15, 0.45, -d / 2 + 0.7, w - 0.9, 0.05, 0.5, 0xd4ae7a); f(0.15, 0.22, -d / 2 + 0.92, w - 0.9, 0.04, 0.06, 0xd4ae7a);
     f(0.15, 0.9, -d / 2 + 0.36, w - 0.9, 0.05, 0.56, 0xd4ae7a);

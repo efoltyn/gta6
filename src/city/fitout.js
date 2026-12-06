@@ -630,8 +630,15 @@
     // landing in front of the stair door (b.keepRects) take nothing a planner
     // draws — no partition, no furniture, no collider — on any floor.
     const SHAFTS = [], MOUTHS = [];
-    for (let i = 0, sr = b.shaftRects || []; i < sr.length; i++)
+    // (a hole that opens only some slabs, a grand stair's or the flagship's
+    // hangar bay, is a core on the storeys it opens and plain floor on the
+    // rest: it used to bar the middle of all 52 storeys of the flagship, so
+    // every table, bed and counter drawn there was silently dropped)
+    for (let i = 0, sr = b.shaftRects || []; i < sr.length; i++) {
+      const lv = sr[i].levels;
+      if (lv && lv.indexOf(floor.k) < 0 && lv.indexOf(floor.k + 1) < 0) continue;
       SHAFTS.push({ x0: sr[i].x0 - 0.1, x1: sr[i].x1 + 0.1, z0: sr[i].z0 - 0.1, z1: sr[i].z1 + 0.1 });
+    }
     for (let i = 0, kr = b.keepRects || []; i < kr.length; i++)
       MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
     function hits(L, x0, x1, z0, z1) {

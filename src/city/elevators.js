@@ -245,6 +245,8 @@
     return r;
   }
   CBZ.cityLiftPick = function (b, want) { return b && b.w != null ? pickLobby(b, want) : null; };
+  // the answer already given for this shell, or undefined (never picks)
+  CBZ.cityLiftPeek = function (b) { const ud = b && b.group && b.group.userData; return ud ? ud.liftPick : undefined; };
   function pickLobbyFresh(b, want) {
     const w = b.w, d = b.d, S = slabInfo(b), ds = doorSideOf(b);
     const avoid = interiorAvoids(b);
