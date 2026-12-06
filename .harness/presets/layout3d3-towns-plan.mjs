@@ -21,10 +21,11 @@ const top = (x, z, h) => `return H.top(${x}, ${z}, ${h}, { steps: 240, settleMs:
 // the middle of each town a shop is looked for in (stood in first, so the town is built)
 const TOWNS = { "Mbeya City": [-4660, -1600], "Cape Harbor": [490, 3095], "Brandt Crossing": [300, -2268], "Pinecrest": [640, -3630], "Dry Gulch": [5605, 2537] };
 // the k-th lot of a trade in a town (west to east); not built yet: stand in the town, look again
-const find = (town, kind, k) => `
+const find = (town, kind, k, test) => `
   const C = ${JSON.stringify(TOWNS[town])};
   const L = H.lots((l, b) => l.town === ${JSON.stringify(town)} && l.kind === ${JSON.stringify(kind)}).sort((a, b) => a.cx - b.cx || a.cz - b.cz);
-  const l = L[Math.min(${k || 0}, L.length - 1)];
+  const T = ${test ? "L.filter((l) => { const b = l.building, n = String(b.name || ''); return " + test + "; })" : "L"};
+  const l = T.length ? T[Math.min(${k || 0}, T.length - 1)] : L[Math.min(${k || 0}, L.length - 1)];
   if (!l) return { pos: [C[0], 140, C[1] + 0.5], look: [C[0], 0, C[1]], up: [0, 0, -1], stand: [C[0], 1, C[1]], steps: 240, settleMs: 6500, again: true };
   const b = l.building;
   if (!isFinite(b.ox) || !b.group) return { pos: [l.cx, 40, l.cz + 0.5], look: [l.cx, 0, l.cz], up: [0, 0, -1], stand: [l.cx, 1, l.cz], steps: 150, settleMs: 4000, again: true };`;
@@ -32,7 +33,7 @@ const find = (town, kind, k) => `
 const plan = (town, kind, k) => find(town, kind, k) + `
   const v = H.plan(b, 0); v.steps = 60; v.settleMs = 2000; v.again = true; return v;`;
 // a shop from across its street
-const front = (town, kind, k) => find(town, kind, k) + `
+const front = (town, kind, k, test) => find(town, kind, k, test) + `
   const v = H.street(b, 15, 0, { fov: 64, eye: 1.9, aim: 3.2 }); v.again = true; return v;`;
 
 export default layout3dPreset({
@@ -85,10 +86,10 @@ export default layout3dPreset({
     // ---- 4. the shops a town lost, back under their own names
     { id: "drygulch-stores", kind: "layout", label: "Dry Gulch's general stores",
       focus: "BEFORE: two shops in town were both called GENERAL STORE, and two more general stores the town once had were gone. AFTER: four general stores again, each under its own name, besides the Mercantile.",
-      view: front("Dry Gulch", "hardware", 1) },
+      view: front("Dry Gulch", "hardware", 0, `side === "before" ? n === "GENERAL STORE" : /GENERAL STORE/.test(n) && n !== "GENERAL STORE"`) },
     { id: "pinecrest-spa", kind: "layout", label: "Pinecrest's second spa",
       focus: "BEFORE: Pinecrest had one ALPINE SPA; the second it once had was gone. AFTER: both are back, the second under a name of its own.",
-      view: front("Pinecrest", "gym", 1) },
+      view: front("Pinecrest", "gym", 0, `side === "before" ? true : n !== "ALPINE SPA"`) },
     // ---- 5. inside the reshaped shells
     { id: "mbeya-store-plan", kind: "layout", label: "Inside a Mbeya City shop (from above)",
       focus: "BEFORE: the town's shops stood in the second wave's row shells. AFTER: the shells of the new plan, and the shop inside each fitted to it: the counter and the back room at the back, the floor open from the door.",
