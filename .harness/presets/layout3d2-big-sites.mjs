@@ -59,7 +59,7 @@ export default layout3dPreset({
     {
       id: "arena-plan", kind: "layout",
       label: "Ironjaw Arena site, straight down",
-      focus: "BEFORE: a 20,000-seat arena on a bare white disc on a white disc, with no car park anywhere. AFTER: two lit surface car parks north and south off the Mercy road, a paved walk from each to the doors, and a planted ring round the apron.",
+      focus: "BEFORE: a 20,000-seat arena on a bare white disc on a white disc, with no car park and no fence. AFTER: two lit surface car parks north and south off the Mercy road, a paved walk from each to the doors, a perimeter fence open at the gates and walks, and a planted ring round the apron.",
       view: `return H.top(450, -940, 600);`,
     },
     {
