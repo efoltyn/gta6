@@ -1068,14 +1068,75 @@
       for (const s of [-1, 1]) solid(sx + s * w / 2 - 0.1, sx + s * w / 2 + 0.1, z1, z0, REF, null, null);
       solid(sx - w / 2, sx + w / 2, z0 - 0.1, z0 + 0.35, REF, null, T + 1.06);
       stallSpots.push({ x: sx - 1.2, z: zOf(d0 + 0.9), face: 0, floorY: T });
-      // two vendor stalls either side: goods table, posts, a striped canopy
-      for (const st of [[PLAZA.x0 + 4.5, lin(0xf2b631)], [PLAZA.x1 - 4.5, lin(0x2563b8)]]) {
-        const x = st[0], tdz = 7.4, tz = zOf(tdz);
-        A.box(x, T + 0.42, tz, 2.2, 0.84, 0.9, C.wood);
-        A.box(x, T + 0.86, tz, 2.3, 0.04, 1.0, C.offWhite);
-        for (const su of [-1, 1]) for (const sv of [-1, 1]) A.box(x + su * 1.1, T + 1.15, tz + sv * 0.85, 0.07, 2.3, 0.07, C.steelDk);
-        for (let k = 0; k < 6; k++) A.box(x - 1.15 + (k + 0.5) * (2.3 / 6), T + 2.32, tz, 2.3 / 6, 0.05, 1.9, k % 2 ? C.white : st[1], 0, 0, 0.0);
-        solid(x - 1.15, x + 1.15, tz - 0.5, tz + 0.5, REF, null, T + 0.9);
+      // two vendor CARTS either side: a real push cart each (a cabinet body
+      // on a chassis, two spoked wheels and a stand at the other end, a push
+      // bar, a stainless chest-freezer top with two lids, a menu board, a
+      // ribbed umbrella on a pole). They were a table, four sticks and a
+      // striped lid: lemonade stands. The vendor stands behind, on the sea side.
+      for (const st of [[PLAZA.x0 + 4.5, lin(0xf2b631), lin(0x2563b8)], [PLAZA.x1 - 4.5, lin(0x2563b8), lin(0xf2b631)]]) {
+        const x = st[0], tdz = 7.4, tz = zOf(tdz), y0 = T;
+        const L2 = 1.0, W2 = 0.42;                           // half length (x), half depth (z)
+        const bodyC = st[1], trimC = C.white, panC = mul(st[1], 0.78);
+        // chassis rails and the axle
+        for (const sz of [-1, 1]) A.box(x, y0 + 0.3, tz + sz * (W2 - 0.04), L2 * 2 + 0.25, 0.05, 0.05, C.steelDk);
+        A.rod(x - L2 + 0.25, y0 + 0.32, tz - W2 - 0.12, x - L2 + 0.25, y0 + 0.32, tz + W2 + 0.12, 0.025, 6, C.steelDk);
+        // two spoked wheels at the -x end: tyre, rim, hub, eight spokes
+        for (const sz of [-1, 1]) {
+          const wz = tz + sz * (W2 + 0.1);
+          A.cyl(x - L2 + 0.25, y0 + 0.32, wz - 0.03, 0.32, 0.32, 0.06, 18, C.black, Math.PI / 2);
+          A.cyl(x - L2 + 0.25, y0 + 0.32, wz - 0.035, 0.27, 0.27, 0.07, 18, C.steel, Math.PI / 2);
+          A.cyl(x - L2 + 0.25, y0 + 0.32, wz - 0.04, 0.24, 0.24, 0.08, 18, C.black, Math.PI / 2);
+          A.cyl(x - L2 + 0.25, y0 + 0.32, wz - 0.05, 0.05, 0.05, 0.1, 10, C.steel, Math.PI / 2);
+          for (let k = 0; k < 8; k++) {
+            const a = k / 8 * Math.PI * 2;
+            A.rod(x - L2 + 0.25, y0 + 0.32, wz, x - L2 + 0.25 + Math.cos(a) * 0.25, y0 + 0.32 + Math.sin(a) * 0.25, wz, 0.008, 4, C.steel);
+          }
+        }
+        // the stand legs at the +x end and the push bar on the same end
+        for (const sz of [-1, 1]) {
+          A.rod(x + L2 - 0.1, y0, tz + sz * (W2 - 0.06), x + L2 - 0.12, y0 + 0.32, tz + sz * (W2 - 0.06), 0.025, 6, C.steelDk);
+          A.box(x + L2 - 0.1, y0 + 0.01, tz + sz * (W2 - 0.06), 0.08, 0.02, 0.08, C.black);
+          A.rod(x + L2, y0 + 0.75, tz + sz * (W2 - 0.08), x + L2 + 0.35, y0 + 1.05, tz + sz * (W2 - 0.08), 0.02, 6, C.steel);
+        }
+        A.rod(x + L2 + 0.35, y0 + 1.05, tz - W2 + 0.02, x + L2 + 0.35, y0 + 1.05, tz + W2 - 0.02, 0.025, 8, C.black);
+        // the cabinet: a body with a darker plinth band, panel doors on the
+        // customer (land) side with handles, rounded corner posts
+        A.box(x, y0 + 0.66, tz, L2 * 2, 0.62, W2 * 2, bodyC);
+        A.box(x, y0 + 0.38, tz, L2 * 2 + 0.02, 0.07, W2 * 2 + 0.02, C.steelDk);
+        for (const k of [-1, 1]) {
+          A.box(x + k * L2 * 0.48, y0 + 0.67, tz + W2 + 0.012, L2 * 0.8, 0.44, 0.02, panC);
+          A.box(x + k * 0.12, y0 + 0.67, tz + W2 + 0.03, 0.03, 0.14, 0.02, C.steel);
+        }
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) A.cyl(x + sx * L2, y0 + 0.35, tz + sz * W2, 0.035, 0.035, 0.66, 8, trimC);
+        // the freezer top: a stainless deck, two hinged lids, a rim
+        A.box(x, y0 + 1.0, tz, L2 * 2 + 0.06, 0.06, W2 * 2 + 0.06, C.steel);
+        for (const k of [-1, 1]) {
+          A.box(x + k * L2 * 0.47, y0 + 1.055, tz, L2 * 0.86, 0.05, W2 * 1.6, C.offWhite);
+          A.box(x + k * L2 * 0.47, y0 + 1.09, tz + W2 * 0.7, 0.3, 0.025, 0.04, C.steelDk);
+        }
+        // the menu board on the land side, on two short posts above the lids
+        for (const k of [-1, 1]) A.rod(x + k * 0.55, y0 + 1.03, tz + W2 - 0.02, x + k * 0.55, y0 + 1.6, tz + W2 - 0.02, 0.015, 5, C.steelDk);
+        A.box(x, y0 + 1.45, tz + W2, 1.25, 0.32, 0.03, st[2]);
+        for (let r = 0; r < 2; r++) A.box(x, y0 + 1.5 - r * 0.11, tz + W2 + 0.02, 0.9, 0.04, 0.005, C.white);
+        // a cup dispenser and a napkin box on the deck
+        A.cyl(x + L2 - 0.15, y0 + 1.03, tz - W2 + 0.12, 0.05, 0.05, 0.32, 10, C.steel);
+        A.box(x - L2 + 0.18, y0 + 1.1, tz - W2 + 0.12, 0.16, 0.12, 0.1, C.white);
+        // the umbrella: a pole off the +x corner, eight ribs and a striped canopy
+        const ux = x + 0.3, uz = tz - W2 + 0.05, top = y0 + 2.55, R = 1.35, rimY = top - 0.38;
+        A.rod(ux, y0 + 0.4, uz, ux, top + 0.08, uz, 0.022, 8, C.steel);
+        A.cyl(ux, y0 + 1.02, uz, 0.045, 0.045, 0.06, 8, C.steelDk);
+        for (let k = 0; k < 8; k++) {
+          const a0 = k / 8 * Math.PI * 2, a1 = (k + 1) / 8 * Math.PI * 2;
+          const r0 = [ux + Math.cos(a0) * R, rimY, uz + Math.sin(a0) * R], r1 = [ux + Math.cos(a1) * R, rimY, uz + Math.sin(a1) * R];
+          const cc = k % 2 ? C.white : st[1];
+          A.tri([ux, top, uz], r1, r0, cc, true, mul(cc, 0.6));
+          A.rod(ux, top - 0.03, uz, r0[0], rimY - 0.025, r0[2], 0.008, 4, C.steelDk);                     // rib
+          A.rod(ux, top - 0.85, uz, ux + Math.cos(a0) * R * 0.55, rimY - 0.2, uz + Math.sin(a0) * R * 0.55, 0.006, 4, C.steelDk);   // stretcher
+          const v0 = [r0[0], rimY - 0.14, r0[2]], v1 = [r1[0], rimY - 0.14, r1[2]];
+          A.quad(r0, r1, v1, v0, cc, true, mul(cc, 0.55));                                                  // valance
+        }
+        A.cyl(ux, top - 0.02, uz, 0.05, 0.03, 0.12, 8, C.steel);
+        solid(x - L2 - 0.15, x + L2 + 0.4, tz - W2 - 0.18, tz + W2 + 0.18, REF, null, T + 1.1);
         stallSpots.push({ x, z: zOf(tdz + 1.0), face: 0, floorY: T });
       }
     })();

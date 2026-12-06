@@ -1489,26 +1489,58 @@
       } else {
         mk(root, gx, gz, 14, 11, 1, 0xded6c4, "north", { retail: true });
       }
-      mk(root, gx + 26, gz + 2, 16, 12, 1, 0xc94f3a, "north", { retail: true });   // chrome diner (enterable)
+      // -- THE DINER: booths, a counter with stools, the kitchen behind its
+      //    hatch, a restroom, a back door (city/outskirts_kit.js). It was an
+      //    empty glass shop box. It trades as a food counter like any diner.
+      let dinerRec = null;
+      if (CBZ.outskirts && CBZ.outskirts.diner && CBZ.airfieldParts) {
+        try { dinerRec = CBZ.outskirts.diner({ root: root, x: gx + 26, y: 0, z: gz + 2, ry: 0 }); }
+        catch (e) { console.error("[desert diner]", e); dinerRec = null; }
+      }
+      if (!dinerRec) mk(root, gx + 26, gz + 2, 16, 12, 1, 0xc94f3a, "north", { retail: true });
+      else {
+        if (CBZ.makeLabelSprite) {
+          const ds = CBZ.makeLabelSprite("SALTLANDS DINER", { color: "#ffe2a8" });
+          if (ds) { ds.position.set(gx + 26, 3.5 + 2.4, gz + 2 - 6 + 1.06); ds.rotation.y = Math.PI; ds.scale.set(5.3, 1.1, 1); root.add(ds); }
+        }
+        const dLot = {
+          cx: gx + 26, cz: gz + 2, w: 16, d: 12, kind: "food", district: "desert",
+          building: {
+            name: "Saltlands Diner", sign: 0xb8272b, shop: { kind: "food", name: "Saltlands Diner", sign: 0xb8272b },
+            door: { x: dinerRec.door.x, z: dinerRec.door.z, nx: 0, nz: -1 },
+            vendorSpot: { x: dinerRec.vendor.x, z: dinerRec.vendor.z, face: Math.PI },
+            owner: { type: "business", id: null, name: "Saltlands Diner", buyable: true, _acct: { cash: 900 } },
+          },
+        };
+        if (city && city.shopLots) city.shopLots.push(dLot);
+      }
 
       // -- ROADSIDE MOTEL (SHELTER: a place to hole up / lay low) ----------
+      // A real motel (city/outskirts_kit.js): the office at the road-sign end,
+      // nine rooms behind a covered walk, each with its door, window, wall AC,
+      // bed, TV and bathroom, a stall in front of every door, the pylon sign.
+      // It used to be one 40 x 12 m glass shop box with nothing inside.
       const mxr = MOTEL_X, mzr = MOTEL_Z;
-      mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });          // long unit row (enterable office shell)
-      // Roadside MOTEL + VACANCY signs: always visible, facing -Z toward approaching highway drivers
-      if (CBZ.makeLabelSprite) {
-        const s = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
-        if (s) { s.position.set(mxr, 5.2, mzr - 6.15); s.rotation.y = Math.PI; s.scale.set(9, 2.0, 1); root.add(s); }
+      const OK = CBZ.outskirts && CBZ.outskirts.motel && CBZ.airfieldParts;
+      let motelRec = null;
+      if (OK) {
+        try { motelRec = CBZ.outskirts.motel({ root: root, x: mxr, y: 0, z: mzr, ry: 0, sign: { x: -22, z: -10 } }); }
+        catch (e) { console.error("[desert motel]", e); motelRec = null; }
       }
-      mergeAdd([
-        (function () { const g = new THREE.BoxGeometry(0.6, 9, 0.6); g.translate(mxr - 22, 4.5, mzr - 10); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(5.2, 3, 0.4); g.translate(mxr - 22, 9.5, mzr - 10); return g; })(),
-      ], cmat(0x9a7b52), { cast: true });
-      solid(mxr - 22, mzr - 10, 0.8, 0.8, 9);
+      if (!motelRec) mk(root, mxr, mzr, 40, 12, 1, 0xd8b48a, "north", { retail: true });
+      CBZ.desertMotel = motelRec;
       if (CBZ.makeLabelSprite) {
-        const s = CBZ.makeLabelSprite("VACANCY", { color: "#ff6b6b" });
-        if (s) { s.position.set(mxr - 22, 9.5, mzr - 10.28); s.rotation.y = Math.PI; s.scale.set(4.8, 1.4, 1); root.add(s); }
+        const sH = 7.2;
+        const s1 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
+        if (s1) { s1.position.set(mxr - 22, sH + 1.0, mzr - 10.32); s1.rotation.y = Math.PI; s1.scale.set(4.2, 1.5, 1); root.add(s1); }
         const s2 = CBZ.makeLabelSprite("MOTEL", { color: "#ffd87a" });
-        if (s2) { s2.position.set(mxr - 22, 9.5, mzr - 9.72); s2.scale.set(4.8, 1.4, 1); root.add(s2); }
+        if (s2) { s2.position.set(mxr - 22, sH + 1.0, mzr - 9.68); s2.scale.set(4.2, 1.5, 1); root.add(s2); }
+        const s3 = CBZ.makeLabelSprite("VACANCY", { color: "#ff6b6b" });
+        if (s3) { s3.position.set(mxr - 22, sH - 0.9, mzr - 10.2); s3.rotation.y = Math.PI; s3.scale.set(3.0, 0.8, 1); root.add(s3); }
+        if (motelRec) {
+          const s4 = CBZ.makeLabelSprite("OFFICE", { color: "#f4e7c2" });
+          if (s4) { const p = motelRec.office.door; s4.position.set(p.x, 2.75, mzr + 3.2 - 2.68); s4.rotation.y = Math.PI; s4.scale.set(2.2, 0.55, 1); root.add(s4); }
+        }
       }
 
       // -- ABANDONED MINING OUTPOST (a relic worth poking at) --------------
@@ -1516,8 +1548,22 @@
       // (enterable) + a derelict water tower. WHY: a played-out mine is why
       // ANYONE first cut a road into this basin — the dead source.
       const ox = CX - 230, oz = CZ + 60;
-      mk(root, ox + 14, oz, 10, 9, 1, 0x8a7252, "south", { retail: true });        // ore shed (enterable)
-      if (CFG.DESERT_PROP_SCATTER === true) {
+      // The mine head itself (city/outskirts_kit.js): the timber headframe over
+      // the shaft, sheaves and cable to the hoist house's winding drum, the
+      // ore bin, a track and ore car, the tailings. Before, the "mine" was a
+      // shop shell with a parapet and nothing else (the headframe below is
+      // behind the off-by-default scatter flag, and was three sticks).
+      let mineRec = null;
+      if (CBZ.outskirts && CBZ.outskirts.mineHead && CBZ.airfieldParts) {
+        try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(ox, oz) : 0, z: oz, ry: 0 }); }
+        catch (e) { console.error("[desert mine]", e); mineRec = null; }
+      }
+      if (!mineRec) mk(root, ox + 14, oz, 10, 9, 1, 0x8a7252, "south", { retail: true });        // ore shed (enterable)
+      else if (CBZ.makeLabelSprite) {
+        const s = CBZ.makeLabelSprite("SALTLANDS No. 3 MINE", { color: "#f4e7c2" });
+        if (s) { s.position.set(ox, mineRec.sign.y, oz - 1.0); s.rotation.y = Math.PI; s.scale.set(4.6, 1.1, 1); root.add(s); }
+      }
+      if (CFG.DESERT_PROP_SCATTER === true && !mineRec) {
       const hf = 9;                                                                 // headframe height
       mergeAdd([
         (function () { const g = new THREE.BoxGeometry(0.5, hf, 0.5); g.rotateZ(0.18); g.translate(ox - 2.0, hf / 2, oz); return g; })(),

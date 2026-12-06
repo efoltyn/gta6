@@ -233,6 +233,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/betslip.js',
   'src/city/island_airport.js',
   'src/city/airport_kit.js',
+  'src/city/outskirts_kit.js',
   'src/city/island_military.js',
   'src/city/arena_fights.js',
   'src/city/arena_venue.js',
