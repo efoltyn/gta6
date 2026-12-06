@@ -4498,7 +4498,12 @@
   CBZ.cityPoliceRaid = function (lot, why) { return startRaid(lot, why || "order"); };
   // for tools: step the raids' clock by hand, tape or untape a house
   CBZ._hideRaidTools = { tick: tickRaids, tape: tapeDoors };
-  CBZ.cityPoliceRaids = function () { return { active: RAIDS.list.map(function (R) { return { t: Math.round(R.t), men: R.men, left: groundMen(R.lot, R.b).length, team: R.team.filter(function (c) { return c && !c.dead; }).length }; }), last: RAIDS.last, cool: Math.round(RAIDS.coolT) }; };
+  CBZ.cityPoliceRaids = function () {
+    return { active: RAIDS.list.map(function (R) {
+      return { at: [Math.round(R.lot.cx), Math.round(R.lot.cz)], why: R.why, t: Math.round(R.t), men: R.men, left: groundMen(R.lot, R.b).length,
+        team: R.team.filter(function (c) { return c && !c.dead; }).length };
+    }), last: RAIDS.last, cool: Math.round(RAIDS.coolT) };
+  };
 
   CBZ.fitoutGangAudit = function () {
     let live = 0, posts = 0, lost = 0;

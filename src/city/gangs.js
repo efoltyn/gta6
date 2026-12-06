@@ -1100,25 +1100,32 @@
   // GTA SA flips a hood when the attacker clears the defenders. We approximate:
   // if the attacker has bodies on the lot and the defender has none nearby, the
   // block changes hands (NPC vs NPC only — player turf is handled by playergang).
-  // atDoor: a house is held at its street door as much as in its rooms
-  // (its crew stands on the pavement there: lotFront), so a body within
-  // `atDoor` m of the door's outside counts as on the lot too. groundOnly:
-  // only bodies at street level count (the garrison on the floors above a
-  // house does not hold its street door; city/occupy.js).
-  function liveOnLot(gang, lot, r, groundOnly, atDoor) {
-    const r2 = (r || 11) * (r || 11); let n = 0;
-    const gy = groundOnly && lot.building && lot.building.group ? (lot.building.group.position.y || 0) : 0;
-    const d = atDoor && lot.building && lot.building.door && lot.building.door.nx != null ? lot.building.door : null;
-    const dx0 = d ? d.x - d.nx * 3.4 : 0, dz0 = d ? d.z - d.nz * 3.4 : 0, a2 = atDoor ? atDoor * atDoor : 0;
+  // r: within r m of the lot's centre (0: not asked). o.door: a house is held
+  // at its street door as much as in its rooms (its crew stands on the
+  // pavement there: lotFront), so a body within o.door m of the door's
+  // outside counts too. o.ground: street level only (the garrison on the
+  // floors above does not hold the street door; city/occupy.js). o.street:
+  // out on the street only, not inside the house (the lookout on his chair
+  // by the door holds a room, not the street).
+  function liveOnLot(gang, lot, r, o) {
+    o = o || {};
+    const b = lot.building, r2 = r > 0 ? r * r : (r === 0 ? -1 : 121);
+    const gy = o.ground && b && b.group ? (b.group.position.y || 0) : 0;
+    const d = o.door && b && b.door && b.door.nx != null ? b.door : null;
+    const dx0 = d ? d.x - d.nx * 3.4 : 0, dz0 = d ? d.z - d.nz * 3.4 : 0, a2 = d ? o.door * o.door : 0;
+    const box = o.street && b && b.w > 0 && b.d > 0 && isFinite(b.ox) ? b : null;
+    let n = 0;
     for (const m of gang.members) {
-      if (m.dead || m.ko) continue;
-      if (groundOnly && (m.pos.y || 0) - gy > 2.4) continue;
+      if (!m || m.dead || m.ko) continue;
+      if (o.ground && (m.pos.y || 0) - gy > 2.4) continue;
+      if (box && Math.abs(m.pos.x - box.ox) < box.w / 2 && Math.abs(m.pos.z - box.oz) < box.d / 2) continue;
       const dx = m.pos.x - lot.cx, dz = m.pos.z - lot.cz;
       if (dx * dx + dz * dz < r2) { n++; continue; }
       if (d) { const ex = m.pos.x - dx0, ez = m.pos.z - dz0; if (ex * ex + ez * ez < a2) n++; }
     }
     return n;
   }
+  const SIEGE_T = 25;      // seconds a house holds out once the raiders have its street door
 
   function captureLot(winner, loser, lot) {
     if (!winner || !loser || winner.isPlayer || loser.isPlayer) return false;  // player turf is sacred to this path
@@ -3588,20 +3595,29 @@
       const lot = a._raidTarget, b = gangById(a.warWith);
       if (!b || b.isPlayer) { a._raidTarget = null; continue; }
       if (b.turf.indexOf(lot) < 0) { a._raidTarget = null; continue; }
-      // attackers count from arc range (the firing line stands 8-14u off the lot)
-      const atk = liveOnLot(a, lot, 15, false, 9), def = liveOnLot(b, lot, 13, true, 8);
-      // THE DOOR HELD: a house whose own men are gone from its street door
-      // while the attackers stand on it gives up after a while, its garrison
-      // walking out (captureLot), even with men still in the back rooms. The
+      // attackers count from the firing line (it stands 8-14 m out from the
+      // street door, across the street: launchWar) or on the lot itself
+      const atk = liveOnLot(a, lot, 15, { door: 13 }), def = liveOnLot(b, lot, 13, { ground: true, door: 8 });
+      // THE DOOR HELD: a house whose own men are gone from the street at its
+      // door while the attackers stand on it gives up after a while, its
+      // garrison walking out (captureLot), even with men still inside. The
       // raiders are a firing line at the door, not a clearing party: without
-      // this a house with anyone left inside could never fall.
-      const atDoor = liveOnLot(b, lot, 0.01, true, 8);
+      // this a house with anyone left inside could never fall. The men inside
+      // by the door (the lookout, the hall) hold rooms, not the street.
+      const atDoor = liveOnLot(b, lot, 0, { ground: true, door: 8, street: true });
       if (atk >= 2 && atDoor === 0) a._siegeT = (a._siegeT || 0) + dt; else a._siegeT = 0;
-      if (atk >= 2 && (def === 0 || a._siegeT > 25)) {
+      if (atk >= 2 && (def === 0 || a._siegeT > SIEGE_T)) {
         a._siegeT = 0;
         captureLot(a, b, lot);
         a._raidTarget = null;
         a.treasury = (a.treasury || 0) + 250;   // spoils
+      } else if (a._siegeT > 0) {
+        // the raiders hold the door until the house gives up: neither the
+        // war's clock nor theirs runs out on a siege that is under way
+        const need = SIEGE_T - a._siegeT + 4;
+        if (a.warRemain < need) a.warRemain = need;
+        if (b.warRemain < need) b.warRemain = need;
+        for (const m of a.members) if (m && !m.dead && m.raidLot === lot && m.raidT > 0 && m.raidT < need) m.raidT = need;
       }
     }
 
