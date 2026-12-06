@@ -779,7 +779,9 @@
     const ox = (b.ox != null ? b.ox : lot.cx), oz = (b.oz != null ? b.oz : lot.cz);
     const W = b.w || 10, D = b.d || 10, WT = 0.4;
     const FY = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;   // the fit-out's finished floor
-    const door = b.door || { x: ox, z: oz - D / 2, nx: 0, nz: 1 };
+    // (a planned room carries the shell's own inward normal: a town lot's
+    //  b.door holds the OUTWARD one, Gang City's the inward)
+    const door = (b.shopPlan && b.shopPlan.kind === "pawn") ? { nx: b.shopPlan.inx, nz: b.shopPlan.inz } : (b.door || { x: ox, z: oz - D / 2, nx: 0, nz: 1 });
     const inx = door.nx, inz = door.nz;            // inward unit (one axis is 0)
     const tx = -inz, tz = inx;                     // wall tangent
     const halfIn = (inx !== 0 ? W : D) / 2;        // door wall → centre depth
@@ -847,6 +849,37 @@
     buildDisplays(S);
   }
 
+  /* ---- THE TOWNS' PAWN SHOPS: the same room (city/towngen.js plans a town
+     pawn shop with CBZ.shopRoomPlan as city/buildings.js plans Gang City's).
+     A store per lot, made the first time you come within reach of it and kept
+     after (its displays hide past their draw gate; its case glass is city
+     glass, which has no way to be let go of again). */
+  const TOWN = new Map();
+  const TOWN_MAKE_R = 170;
+  let townScanT = 0, townArena = null;
+  function townStores(dt, live) {
+    if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
+    townScanT -= dt;
+    if (townScanT > 0) return;
+    townScanT = 0.8;
+    const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
+    if (!arena || !P || !econ()) return;
+    if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
+    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    const lots = arena.shopLots || [];
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      if (!L || !L.town || TOWN.has(L) || (cityStore && cityStore.lot === L)) continue;
+      const b = L.building;
+      if (!b || !b.shop || b.shop.kind !== "pawn" || !b.shopPlan || !b.group || !b.group.parent) continue;
+      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
+      try {
+        TOWN.set(L, makeStore(Object.assign(cityDesc(L), { kind: "city", lot: L, root: arena.root || CBZ.scene,
+          clerk: SF() ? SF().cityClerk(L) : null, where: "city" })));
+      } catch (e) { console.error("[town pawn shop]", e); }
+    }
+  }
+
   /* ---- THE ISLANDS: one pawn shop per building (CBZ.islandVenue "pawn") --- */
   // (the island fit-out is a generator on the island build's slice clock, CBZ.sliceLate)
   function lateFit() { return !!(CBZ.sliceLate && CBZ.sliceLate()); }
@@ -907,6 +940,7 @@
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (cityLive) ensureCity();
+    townStores(dt, cityLive);
     if (econMode) {
       wireFixtures();
       // tickets count down in real seconds; lapse → forfeit (broker keeps it).
@@ -924,7 +958,10 @@
   });
 
   // ---- public hooks (contracts E + F; gunstore/jewelry-style) ----------------
-  CBZ.cityPawnLive = function (lot) { return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot)); };
+  CBZ.cityPawnLive = function (lot) {
+    if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
+    return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot));
+  };
   // the canonical collateral-loan engine (contract [E]). NAME or {name} record.
   CBZ.cityPawnLoan = function (item) { ensureCity(); return pawnLoan(item); };
   CBZ.cityPawnLot = function () { return (cityStore && cityStore.lot) || null; };

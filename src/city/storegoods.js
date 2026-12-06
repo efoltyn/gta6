@@ -473,7 +473,9 @@
     // (a TOWN's gun shop, pawn shop, outfitter or jeweller is a small shell with
     //  no flagship file standing its floor: its stock goes on shelves like any
     //  store's. Gang City's own are the walk-ins.)
-    if (SKIP[kind] && !(TOWN_SHELVED[kind] && lot.town)) return null;
+    // (a town shop its trade's own file stands, on the room plan city/towngen.js
+    //  gives it as buildings.js gives Gang City's, b.shopPlan, is a walk-in too)
+    if (SKIP[kind] && !(TOWN_SHELVED[kind] && lot.town && !b.shopPlan)) return null;
     // (an island trade names its own: the chandlery's torches and first aid)
     const stock = (b.stock || e.stockFor(kind) || []).filter(function (n) { return !!e.ITEMS[n]; });
     if (!stock.length) return null;

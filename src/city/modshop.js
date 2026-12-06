@@ -1408,7 +1408,8 @@
     k.torus(x, y, z, 0.26, 0.085, 0x141414, "solid", 0, ry, 0, null, 16);
     k.cyl(x, y, z, 0.2, 0.2, 0.16, 0x1c1c1c, "solid", 0, ry - Math.PI / 2, Math.PI / 2, 12);     // sidewall/bead face
   }
-  function buildGarage(lot) {
+  function buildGarage(lot, out) {
+    out = out || GAR;
     const KIT = CBZ.storeFixtureKit;
     const b = lot.building;
     const dr = b.localDoor || b.door;
@@ -1806,7 +1807,7 @@
     const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     if (!root) return false;
     root.add(group);
-    GAR.group = group;
+    out.group = group;
     // the car on the second lift (a whole car, standing still)
     for (const c of carUp) {
       if (!CBZ.cityBuildPlayerCarVisual) break;
@@ -1820,13 +1821,14 @@
       v.position.set(p.x, FF + c.up - 0.05 - (isFinite(minY) ? minY : 0), p.z);        // its sills on the pads
       v.traverse(function (o) { if (o) o.castShadow = false; });
       group.add(v);
+      (out.cars = out.cars || []).push(v);                 // (a car's geometry is the car cache's: never disposed here)
     }
-    GAR.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
+    out.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("mod-garage", b, group); } catch (e) {} }
     let meshes = 0, verts = 0;
     group.traverse(function (o) { if (o.isMesh) { meshes++; verts += o.geometry.attributes.position.count; } });
-    GAR.stats = { meshes: meshes, verts: verts, lift: lift, colliders: cols.length };
+    out.stats = { meshes: meshes, verts: verts, lift: lift, colliders: cols.length };
     return true;
   }
   CBZ.onUpdate(99.8, function () {
@@ -1846,6 +1848,52 @@
       const B = GAR.bounds, x = P.pos.x, z = P.pos.z;
       const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
       if (GAR.group.visible !== vis) GAR.group.visible = vis;
+    }
+  });
+  /* THE TOWNS' CHOP SHOPS (Foundry Flats builds one): the same working
+     garage on their own lot, built when you come within 50 m and freed past
+     140 m (the town's shell goes and comes with the town). Gang City's keeps
+     its mod bay and its chop bay; a town's has the garage without them. */
+  const TGAR = new Map();
+  let tgarT = 0, tgarArena = null;
+  function freeGarage(R) {
+    if (R.group && R.cars) for (const v of R.cars) if (v.parent) v.parent.remove(v);
+    if (R.group) { if (R.group.parent) R.group.parent.remove(R.group); R.group.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); }
+    R.group = null;
+  }
+  CBZ.onUpdate(99.81, function (dt) {
+    const A = CBZ.city && CBZ.city.arena, P = CBZ.player;
+    if (g.mode !== "city" || !A || !P || !P.pos) { TGAR.forEach(function (R) { if (R.group) R.group.visible = false; }); return; }
+    if (tgarArena !== A) { TGAR.forEach(freeGarage); TGAR.clear(); tgarArena = A; }
+    TGAR.forEach(function (R, lot) {
+      if (!R.group || !R.bounds) return;
+      const B = R.bounds, x = P.pos.x, z = P.pos.z;
+      const vis = x >= B.minX && x <= B.maxX && z >= B.minZ && z <= B.maxZ;
+      if (R.group.visible !== vis) R.group.visible = vis;
+    });
+    tgarT -= dt || 0;
+    if (tgarT > 0) return;
+    tgarT = 0.7;
+    TGAR.forEach(function (R, lot) {
+      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      if (gone || Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > 140) {
+        freeGarage(R);
+        if (CBZ.colliderRemoveMany && R.cols) CBZ.colliderRemoveMany(R.cols);
+        TGAR.delete(lot);
+      }
+    });
+    const lots = A.shopLots || [];
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      if (!L || !L.town || L === A.chopShop || TGAR.has(L) || L.kind !== "chop") continue;
+      const b = L.building;
+      if (!b || !b.group || !b.group.parent || !b.w) continue;
+      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > 50) continue;
+      const R = { group: null, bounds: null, stats: null, cols: null };
+      TGAR.set(L, R);
+      const n0 = CBZ.colliders ? CBZ.colliders.length : 0;
+      try { buildGarage(L, R); } catch (e) { /* the shell still stands */ }
+      R.cols = CBZ.colliders ? CBZ.colliders.slice(n0) : null;
     }
   });
   CBZ.cityModGarageAudit = function () { return GAR.stats ? Object.assign({ built: !!GAR.group }, GAR.stats) : null; };

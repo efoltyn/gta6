@@ -789,6 +789,7 @@
     const A = city || CBZ._settlementArena || (CBZ.city && CBZ.city.arena) || null;
     const root = (city && city.root) || (A && A.root) || null;
     if (!A || !root) return;
+    passArena = A;
     CBZ._casinoTables.length = 0;
     CBZ._casinoSlots.length = 0;
     for (let i = 0; i < LOTS.length; i++) free(LOTS[i]);
@@ -811,6 +812,19 @@
   }, 90);
 
   CBZ.dressCasino = dressCasino;
+  /* A TOWN CASINO WHOSE SHELL LANDS AFTER THE PASS. A town is built when you
+     come near it, long after the order-90 pass, and a parcel already in sight
+     builds its shell at once (city/towngen.js: not "late"), so nothing ever
+     laid its floor out: Sundown Palace was an empty room with a counter. The
+     town asks here when its shell lands; before this city's pass has run the
+     pass itself will dress it. */
+  let passArena = null;
+  CBZ.dressCasinoLanded = function (root, lot) {
+    const A = CBZ.city && CBZ.city.arena;
+    if (!A || passArena !== A || !lot || lot._casinoDressed) return;
+    dressCasino(root, lot);
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+  };
   // the furniture, for the one casino a game package dresses itself
   // (games/casino.js, THE GOLDEN ACE): same tables, slots and lamps as every
   // other casino in the world, drawn into the caller's fixture kit.
