@@ -1180,6 +1180,23 @@
       dwx: cx - inx * halfIn, dwz: cz - inz * halfIn,
       bounds: { minX: cx - w / 2 + WT, maxX: cx + w / 2 - WT, minZ: cz - d / 2 + WT, maxZ: cz + d / 2 - WT },
     };
+    // A PLANNED SHOP (city/gunstore.js CBZ.shopRoomPlan, on the shell record):
+    // the store is a room in the shell, not the shell. It hung its forty
+    // garments down the walls of a 27 m hall, two metres apart, its slatwall
+    // across the street windows. The frame below is that room's: the same
+    // record, measured to the room's own walls (the shell's front wall, the
+    // partitions city/shopplans.js stands), the fitting room in the corner
+    // away from the stockroom door.
+    const RP = b.shopPlan, SPL = CBZ.shopPlans;
+    if (RP && RP.kind === "clothing" && SPL) {
+      const R = SPL.room(RP, cx, cz);
+      const hIn = (RP.SD + RP.wt) / 2, hTan = (RP.ub - RP.ua) / 2 + RP.wt;
+      const c = R.w((RP.ua + RP.ub) / 2, hIn);
+      S.cs.cx = c.x; S.cs.cz = c.z; S.cs.halfIn = hIn; S.cs.halfTan = hTan; S.cs.wt = RP.wt;
+      S.cs.dwx = c.x - inx * hIn; S.cs.dwz = c.z - inz * hIn;
+      S.cs.bounds = R.bounds;
+      S.cs.fitSide = -1;
+    }
     S.arena = arena;
     // THE FLOOR IS DRESSED WHEN YOU COME DOWN THE STREET, not at the city
     // boot: the racks, forms and window (6.4 MB of merged geometry, drawn only

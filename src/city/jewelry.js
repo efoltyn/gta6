@@ -29,6 +29,13 @@
      piece without the alarm; every pull risks him turning round.
    Cases restock on a ~10-minute timer.
 
+   GANG CITY'S SHOP IS A ROOM (2026-12-05). It was its whole 27 m shell, the
+   crown case in the open under a street window. It stands on the same plan
+   as the gun shop now (CBZ.shopRoomPlan; city/shopplans.js places the cases):
+   retail cases down both side walls, the island, the counter right across
+   the room, and the crown case in the strongroom behind the counter wall,
+   beside the shop's safe.
+
    ONE STORE PER SHOP: Gang City's (its case anchors stamped
    lot.building.jewelry by city/buildings.js) and one per island jeweller
    (CBZ.islandVenue "jewelry": the floor cleared, the counter across the
@@ -176,6 +183,21 @@
     k.cyl(mx, top + 0.08, 0.15, 0.008, 0.008, 0.12, 0xc9a44a, "metal");
     k.cyl(mx, top + 0.24, 0.15, 0.115, 0.115, 0.018, 0xc9a44a, "metal", PI / 2, 0, 0, 28);
     k.cyl(mx, top + 0.24, 0.16, 0.105, 0.105, 0.004, 0xd8e2e8, "metal", PI / 2, 0, 0, 28);
+    // a counter that runs the width of the room (a planned shop,
+    // CBZ.shopRoomPlan) is served at two more places: a mat and a mirror at
+    // each, a ring stick, a tray of ring boxes shut
+    if (L > 7) {
+      for (const sx of [-L * 0.3, L * 0.3]) {
+        k.box(sx, top + 0.003, 0.1, 0.42, 0.006, 0.3, 0x14101a);
+        k.cyl(sx + 0.75, top + 0.01, 0.15, 0.07, 0.075, 0.02, 0xc9a44a, "metal");
+        k.cyl(sx + 0.75, top + 0.08, 0.15, 0.008, 0.008, 0.12, 0xc9a44a, "metal");
+        k.cyl(sx + 0.75, top + 0.24, 0.15, 0.115, 0.115, 0.018, 0xc9a44a, "metal", PI / 2, 0, 0, 28);
+        k.cyl(sx + 0.75, top + 0.24, 0.16, 0.105, 0.105, 0.004, 0xd8e2e8, "metal", PI / 2, 0, 0, 28);
+        k.cyl(sx - 0.38, top + 0.012, 0.06, 0.012, 0.007, 0.26, 0x2a2420, "gloss", 0, 0, PI / 2, 10);       // the ring stick
+        k.box(sx - 0.4, top + 0.012, -0.12, 0.26, 0.024, 0.14, 0x1a1016);                                     // the tray
+        for (let i = 0; i < 3; i++) k.box(sx - 0.48 + i * 0.08, top + 0.045, -0.12, 0.055, 0.042, 0.055, [0x5a1a2a, 0x1c2a4a, 0x1a1a1c][i]);   // ring boxes
+      }
+    }
     k.build(group);
     if (S.kind === "island") {
       const a = k.world(-L / 2 - 0.04, -D / 2 - 0.06), b = k.world(L / 2 + 0.04, D / 2 + 0.06);

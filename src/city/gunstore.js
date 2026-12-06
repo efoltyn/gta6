@@ -435,8 +435,10 @@
      on the floor, a glass display counter across the room with the gun wall
      behind the clerk, and a barred door at the staff end of that wall into
      the back room where the safe, the bench and the stock are. The rest of a
-     big shell is the building's own hall (its stair and lift), through a
-     staff door behind the counter.
+     big shell is the shop's back of house (city/shopplans.js: the shooting
+     range across the back of the building, stock racking beside the shop, the
+     office), through a staff door behind the counter; the building's stair
+     and lift are reached the same way.
 
      CBZ.gunShopPlan(b) is that room, a pure function of the shell record
      (its door, its size, its wall thickness, its reserved stair and lift
@@ -448,7 +450,8 @@
      A shell too small to partition (or one whose stair core stands where the
      shop would) returns null and stays one room.
      ========================================================================== */
-  function shopPlan(b) {
+  function shopPlan(b, o) {
+    o = o || {};
     const dr = b && b.localDoor;
     if (!dr || dr.nx == null || !(b.w > 0) || !(b.d > 0)) return null;
     const inx = dr.nx, inz = dr.nz, tx = -inz, tz = inx;
@@ -461,12 +464,12 @@
     const lx = function (u, v) { return inx * (v - halfIn) + tx * u; };
     const lz = function (u, v) { return inz * (v - halfIn) + tz * u; };
     const doorU = dr.x * tx + dr.z * tz;
-    const SW = Math.min(2 * Ti, 10.4);
+    const SW = Math.min(2 * Ti, o.SW || 10.4);
     let ua = Math.max(-Ti, Math.min(Ti - SW, doorU - SW / 2)), ub = ua + SW;
     if (ua + Ti < 2.6) ua = -Ti;                             // a strip too thin to be a hall goes to the shop
     if (Ti - ub < 2.6) ub = Ti;
-    const SD = wt + Math.min(10.0, Bi - wt - 4.6);           // the back partition's shop face
-    let BD = Math.min(4.4, Bi - SD - T);                     // the back room's depth
+    const SD = wt + Math.min(o.SD || 10.0, Bi - wt - 4.6);   // the back partition's shop face
+    let BD = Math.min(o.BD || 4.4, Bi - SD - T);             // the back room's depth
     const backWall = Bi - (SD + T + BD) >= 2.2;              // a hall behind it, or it runs to the shell
     if (!backWall) BD = Bi - SD - T;
     const wallA = ua > -Ti + 0.01, wallB = ub < Ti - 0.01;   // side partitions (a hall beyond)
@@ -481,8 +484,11 @@
     }
     // the counter: across the room, the clerk's aisle and the gun wall's cabinet behind it,
     // a gap at the +u end for the staff (in line with the barred door)
-    const CD = 0.72, GAP = 1.25, cv = SD - 1.75 - CD / 2;
-    const cu0 = ua + 0.02, cu1 = ub - GAP;
+    const CD = o.CD || 0.72, GAP = 1.25, cv = SD - (o.aisle || 1.75) - CD / 2;
+    let cu0 = ua + 0.02, cu1 = ub - GAP;
+    // (o.counterLen: a shorter counter standing free in the middle of the room,
+    //  a jeweller's or a cash wrap, instead of one from the wall to the staff gap)
+    if (o.counterLen && o.counterLen < cu1 - cu0) { const m = (ua + ub) / 2 + (o.counterOff || 0); cu0 = m - o.counterLen / 2; cu1 = m + o.counterLen / 2; }
     const gateU = ub - 0.9;                                  // the back room's barred door (1.0 wide)
     const rackU0 = ua + 0.25, rackU1 = gateU - 0.5 - 0.3;    // the gun wall's run on the partition
     const ox = b.ox || 0, oz = b.oz || 0;
@@ -512,7 +518,26 @@
     };
     return P;
   }
-  CBZ.gunShopPlan = shopPlan;
+  CBZ.gunShopPlan = function (b) { return shopPlan(b); };
+  /* THE SAME ROOM FOR THE OTHER COUNTER TRADES. Gang City's jeweller, pawn
+     shop and outfitter were each their whole 26 m shell with one counter at
+     the far wall. They take the gun shop's plan with their own sizes: a sales
+     room inside the door, a back room behind its rear partition (the
+     jeweller's strongroom, the pawnbroker's cage, the stockroom), the rest of
+     the shell their back of house (city/shopplans.js stands the walls and
+     fits the rooms). Null for a shell too small to partition. */
+  const ROOMS = {
+    guns: null,
+    jewelry: { SW: 11.0, SD: 9.2, BD: 3.6, CD: 0.8, aisle: 1.6 },
+    pawn: { SW: 8.8, SD: 9.0, BD: 4.2, CD: 0.8 },
+    clothing: { SW: 14.0, SD: 12.4, BD: 3.6, CD: 0.8, aisle: 1.5, counterLen: 3.4, counterOff: 2.6 },
+  };
+  CBZ.shopRoomPlan = function (b, kind) {
+    if (!(kind in ROOMS)) return null;
+    const P = shopPlan(b, ROOMS[kind]);
+    if (P) P.kind = kind;
+    return P;
+  };
 
   /* ---- PRINT: every price tag, sign and poster in a shop is one sheet ------
      A canvas atlas and one merged mesh of quads on it, so a wall of sixty
