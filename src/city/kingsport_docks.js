@@ -204,8 +204,8 @@
         const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, T = 2.3;
         // from 2 m behind the face to 0.3 m in front of it, under the deck
         const cx = (a.x + b.x) / 2 + sea.x * (0.3 - T / 2), cz = (a.z + b.z) / 2 + sea.z * (0.3 - T / 2);
-        const c = CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, T / 2, L / 2 + 0.2, Math.atan2(ux, uz), -4.5, -0.06)
-          : { minX: Math.min(a.x, b.x) - 0.3, maxX: Math.max(a.x, b.x) + 0.3, minZ: Math.min(a.z, b.z) - 0.3, maxZ: Math.max(a.z, b.z) + 0.3, y0: -4.5, y1: -0.06 };
+        const c = CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, T / 2, L / 2 + 0.2, Math.atan2(ux, uz), -30, -0.06)
+          : { minX: Math.min(a.x, b.x) - 0.3, maxX: Math.max(a.x, b.x) + 0.3, minZ: Math.min(a.z, b.z) - 0.3, maxZ: Math.max(a.z, b.z) + 0.3, y0: -30, y1: -0.06 };
         c.noCam = true;
         CBZ.colliders.push(c);
       }

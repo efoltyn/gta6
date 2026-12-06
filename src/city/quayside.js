@@ -221,7 +221,7 @@
   }
   function faceSolid(x0, x1, z0, z1) {
     if (!CBZ.colliders || !(x1 > x0) || !(z1 > z0)) return;
-    CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: -4.5, y1: -0.06, noCam: true });
+    CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: -30, y1: -0.06, noCam: true });
   }
 
   function build(city) {
@@ -247,8 +247,11 @@
       // the deck from just inside the water line to the face, and the face
       const line = horiz ? r.z0 : r.x0, wq = line + out * WOFF;
       const d0 = wq - out * 0.5, d1 = wq + out * (1.0 + REACH);          // deck band, across
-      const f0 = wq + out * (0.1 + REACH);                                // the face's inner side
-      const lo = Math.min(d0, d1), hi = Math.max(d0, d1), flo = Math.min(f0, d1), fhi = Math.max(f0, d1);
+      // the face's collider: from its inner side to 0.3 m past it, so a
+      // swimmer held against it (0.55 m of body) stays outside the 0.6 m
+      // every deck test allows round a deck, in the water
+      const f0 = wq + out * (0.1 + REACH), f1 = wq + out * (1.3 + REACH);
+      const lo = Math.min(d0, d1), hi = Math.max(d0, d1), flo = Math.min(f0, f1), fhi = Math.max(f0, f1);
       if (horiz) { deckLink(city, a0 - ext, a1 + ext, lo, hi, "Downtown Quay Link"); faceSolid(a0 - ext, a1 + ext, flo, fhi); }
       else { deckLink(city, lo, hi, a0 - ext, a1 + ext, "Downtown Quay Link"); faceSolid(flo, fhi, a0 - ext, a1 + ext); }
     }

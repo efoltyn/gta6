@@ -193,7 +193,7 @@
           c.noCam = true; CBZ.colliders.push(c);
         };
         // the face below the walk: from 2 m in to 0.3 m out
-        oc((f0.x + f1.x) / 2 + nx * 0.85, (f0.z + f1.z) / 2 + nz * 0.85, 1.15, L / 2 + 0.2, -4.5, -0.06);
+        oc((f0.x + f1.x) / 2 + nx * 0.85, (f0.z + f1.z) / 2 + nz * 0.85, 1.15, L / 2 + 0.2, -30, -0.06);
         // the parapet, in pieces between the crossings
         let a = -1;
         const n = Math.max(1, Math.round(L / PIECE));
