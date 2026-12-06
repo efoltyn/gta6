@@ -89,6 +89,10 @@
     let tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
     // a half-let block (U.unlet: the share of its flats standing empty)
     if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
+    // A GUEST ROOM (U.hotel: a lodge's or a hotel's floor of rooms) is made up
+    // for whoever books it, and has no kitchen: it was a flat with a hob, an
+    // oven and a fridge by the door
+    if (U.hotel) tenant = "tidy";
     const pick = function (arr, s) { return arr[(H(hx + s, hz - s * 0.7, 0x7E50 + s) * arr.length) | 0]; };
     const plan = {
       tenant: tenant, D: D, W: W, tLo: tLo, tHi: tHi, kind: "sro",
@@ -115,11 +119,11 @@
     // ---- KITCHEN: along the other party wall, from the door -----------------
     const kDepth = 0.62;
     const hallClear = wK + HALL + (plan.bath ? HALL : 0) - kDepth;   // not used as a gate on its own
-    if (wK >= kDepth + 0.08 && D >= 3.4) {
+    if (!U.hotel && wK >= kDepth + 0.08 && D >= 3.4) {
       const kEnd = Math.min(D - (D >= 6 ? 2.6 : 1.4), Math.max(2.2, Math.min(3.4, D * 0.42)));
       if (kEnd > 1.6) plan.kitchen = { d0: 0.08, d1: kEnd, tFront: edgeK - sK * kDepth, tEdge: edgeK };
     }
-    if (!plan.kitchen && D >= 3.2 && plan.bath) {
+    if (!U.hotel && !plan.kitchen && D >= 3.2 && plan.bath) {
       // no room beside the door: the run goes on the far side of the bath wall
       const k0 = bd + 0.1, k1 = Math.min(D - 1.6, bd + 2.6);
       if (k1 - k0 > 1.5) plan.kitchen = { d0: k0, d1: k1, tFront: edgeB - sB * kDepth, tEdge: edgeB, behindBath: true };
@@ -566,6 +570,26 @@
 
     if (plan.bath) drawBath(B, U, F, plan, paint, vacant);
     if (plan.kitchen) drawKitchen(B, U, F, plan, salt, vacant);
+    else if (U.hotel && plan.bath) {
+      // A GUEST ROOM'S ENTRY: on the wall a flat's kitchen ran down, a dresser
+      // under a mirror with the minibar in it and a lamp on it, and a
+      // luggage rack: two folding frames and their straps
+      const kT = plan.edgeK, s2 = sK, d1 = Math.min(plan.bath.d1 - 0.15, 2.4);
+      if (d1 > 1.6) {
+        const dc = 0.3 + 0.55, p = F.P(dc, kT - s2 * 0.25);
+        B.furn("credenza", p.x, p.z, F.yaw(0, -s2), { len: 1.1, h: 0.78, deep: 0.46, n: 2, tone: { wood: plan.wood } });
+        fbox(B, F, dc, fy + 1.5, kT - s2 * 0.02, 0.9, 0.85, 0.025, 0x3a3026);                 // the mirror's frame
+        fbox(B, F, dc, fy + 1.5, kT - s2 * 0.035, 0.82, 0.77, 0.004, 0xaebbc2);               // its glass
+        const lp = F.P(dc + 0.35, kT - s2 * 0.25);
+        tableLamp(B, lp.x, lp.z, fy + 0.78, { r: 2.2, i: 0.34 });
+        const rc = Math.min(d1 - 0.35, dc + 1.0);
+        if (rc - 0.32 > dc + 0.6) {
+          for (const e of [-1, 1]) for (const q of [-1, 1]) fbox(B, F, rc + e * 0.26, fy + 0.25, kT - s2 * (0.3 + q * 0.18), 0.025, 0.5, 0.025, 0x6a5038);
+          for (const q of [-1, 1]) fbox(B, F, rc, fy + 0.5, kT - s2 * (0.3 + q * 0.18), 0.56, 0.03, 0.03, 0x6a5038);
+          for (const e of [-0.15, 0, 0.15]) fbox(B, F, rc + e, fy + 0.515, kT - s2 * 0.3, 0.05, 0.006, 0.38, 0x2a2a30);
+        }
+      }
+    }
 
     // ---- BEDROOM ----------------------------------------------------------------
     const bed = plan.bed;

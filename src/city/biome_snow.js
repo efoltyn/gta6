@@ -2778,6 +2778,9 @@
         // (below). It used to be stamped with the same flats as upstairs:
         // bedrooms and kitchenettes off a corridor, no lobby, no hearth.
         if (b && CBZ.cityFurnishApartment) {
+          // its upper floor is the lodge's guest rooms, each with its bathroom
+          // (interior_programs.js reads this: no kitchen in a room to let)
+          b.hotelRooms = true;
           const fh = b.FH || 4;
           const own = !!(CBZ.outskirts && CBZ.outskirts.lodgeGround && CBZ.airfieldParts && b.clearFloorPoint);
           for (let k = own ? 1 : 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, ((lx | 0) + (lz | 0) + k) >> 1);

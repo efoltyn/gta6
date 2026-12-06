@@ -2515,7 +2515,8 @@
         continue;
       }
       const n = letter++;
-      const label = "Unit " + (k + 1) + String.fromCharCode(65 + (n % 26));
+      // (a lodge's guest floor: rooms to let, not flats; city/biome_snow.js)
+      const label = (h.b.hotelRooms ? "Room " : "Unit ") + (k + 1) + String.fromCharCode(65 + (n % 26));
       const id = addr + ":" + n;
       unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label);
       live++;
@@ -2527,7 +2528,8 @@
         fitUnits.push(U);
         continue;
       }
-      if (unlet) U.unlet = unlet;
+      if (h.b.hotelRooms) U.hotel = true;
+      else if (unlet) U.unlet = unlet;
       const fp = CBZ.fitoutUnitPlan(U, seed ^ (n * 131));
       U.plan = fp;
       if (fp && fp.bed && CBZ.furnish && CBZ.furnish.bed) {

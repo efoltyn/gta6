@@ -25,6 +25,14 @@
    It is sized to the shell it is given and it reads the shell's own windows
    (b.openings): no partition ends in the middle of a window.
 
+   A BUILDING OF ROOMS (useOf: the name the town gave the lot). The Strip
+   Motel, the Neon Flophouse, the Bunk Lodge, Dock Row Flats and the
+   Farmhouse are planned as what they are called (lodging(): a corridor from
+   the street door with rooms off both sides): rooms to let with their own
+   shower rooms and an office counter, a flophouse's cubicles and shared
+   bathroom, bunk rooms and a mess, two flats a floor behind their own front
+   doors, a centre-hall farmhouse. Everything else is the house below.
+
    TWO PASSES, ONE PLAN (the split city/fitout.js is built on):
      furnish(b, lot)   EAGER, with the shell: the partitions (solid, merged
         into the building's own batch like any wall), a real door in every
@@ -272,10 +280,341 @@
       plan.floors.push({ k: k, y: tops[k], ceil: tops[k] + ch, ceilH: ch, rooms: [], walls: [] });
     }
     if (U) { plan.flat = true; plan.unit = U; plan.s = (F.tHi + F.tLo) >= 0 ? 1 : -1; }
+    plan.use = U ? "house" : useOf(b, lot);
+    if (plan.use !== "house" && lodging(plan, plan.use)) { plan.kind = plan.use; lodgingSpots(plan); return plan; }
+    for (const fl of plan.floors) { fl.rooms.length = 0; fl.walls.length = 0; }
+    plan.use = "house";
     if (st === 1 && (F.W < 9.4 || F.D < 7.6)) { plan.kind = "cottage"; cottage(plan); }
     else { if (st >= 2 && F.W < 8.6) plan.kind = "narrow"; hall(plan); }
     spots(plan);
     return plan;
+  }
+
+  /* ---- WHAT THE BUILDING IS FOR -------------------------------------------------
+     A town's home lots are named by its recipe (city/citytemplates.js): the
+     Strip Motel, the Neon Flophouse, Dock Row Flats, the Bunk Lodge. Every one
+     of them used to get the family house below (a living room, a kitchen, a
+     study, the bedrooms upstairs): a motel with one bedroom and a sofa, a
+     block of flats that is one house. The name says what the owner built. */
+  function useOf(b, lot) {
+    const nm = String((b && b.name) || (lot && lot.building && lot.building.name) || "");
+    if (/flop/i.test(nm)) return "flop";
+    if (/motel|\binn\b|\brooms\b|hostel|lodging/i.test(nm)) return "inn";
+    if (/bunk|quarters|dorm|barracks/i.test(nm)) return "bunk";
+    if (/flats|residences|apartments|lofts|block housing/i.test(nm)) return "flats";
+    if (/farmhouse/i.test(nm)) return "farm";
+    return "house";
+  }
+
+  /* ---- ROOMS OFF A CORRIDOR: the inn, the flophouse, the bunkhouse, the flats ----
+     One plan for all four, as such buildings are built: a corridor (the
+     spine) runs from the street door to the back wall, the stair in a lane
+     down one side of it facing the door, and the building's rooms open off
+     it on both sides, the same walls on every floor.
+       inn     a room each ~3.6 m of corridor, every one with its own shower
+               room by its door (a vestibule, a wardrobe beside the shower
+               room, the bed at the window end); the office by the street
+               door, its counter in a hatch onto the corridor.
+       flop    cubicles ~2.6 m wide (a single bed, a chair, a hook rail),
+               a shared bathroom at the end of every corridor, the desk by
+               the door and a residents' lounge across from it.
+       bunk    bunk rooms, a washroom on every floor, the common room and
+               the mess kitchen by the door.
+       flats   one flat a side on every floor, each behind its own front
+               door: a lobby inside it, the living room and kitchen at the
+               front, the bathroom and the bedroom behind (a studio and its
+               bathroom where the shell is shallow).
+     A side the stair runs along opens its first door past the top of the
+     flight. Returns false where the shell cannot be planned this way (the
+     house plan then stands in). */
+  function lodging(plan, use) {
+    const F = plan.F, wins = plan.wins, st = plan.st, s = plan.s;
+    const D = F.D, tLo = F.tLo, tHi = F.tHi;
+    if (F.W < 8.2 || D < 6.8) return false;
+    const stair = st >= 2;
+    const allK = []; for (let k = 0; k < st; k++) allK.push(k);
+    // the spine: the street door's width and more, the lane beside it
+    let hLo = stair && s > 0 ? -0.8 - LANE_W : -0.9;
+    let hHi = stair && s < 0 ? 0.8 + LANE_W : 0.9;
+    hLo = snap(wins, ["front", "back"], hLo - PW / 2, hLo - PW / 2 - 0.45, hLo - PW / 2, allK) + PW / 2;
+    hHi = snap(wins, ["front", "back"], hHi + PW / 2, hHi + PW / 2, hHi + PW / 2 + 0.45, allK) - PW / 2;
+    if ((hLo - PW) - tLo < 2.5 || tHi - (hHi + PW) < 2.5) return false;
+    let lane = null, dS = 1.1, dT = 0, n = 0, g = 0;
+    if (stair) {
+      lane = s > 0 ? [hLo, hLo + LANE_W] : [hHi - LANE_W, hHi];
+      n = Math.max(12, Math.round((plan.tops[1] - plan.tops[0]) / 0.185));
+      g = clamp((D - dS - 1.4) / (n - 1), 0.22, 0.26);
+      dT = dS + (n - 1) * g;
+      if (dT > D - 1.1) return false;
+    }
+    const uL = use === "flop" ? 2.6 : use === "bunk" ? 4.0 : use === "farm" ? 4.6 : 3.6;
+    const sides = [
+      { sd: -1, wall: "lo", spine: "hi", tS: hLo - PW, tO: tLo, at: hLo - PW / 2, lane: !!(stair && s > 0) },
+      { sd: 1, wall: "hi", spine: "lo", tS: hHi + PW, tO: tHi, at: hHi + PW / 2, lane: !!(stair && s < 0) },
+    ];
+    for (const S of sides) {
+      S.depth = Math.abs(S.tO - S.tS);
+      S.t0 = Math.min(S.tS, S.tO); S.t1 = Math.max(S.tS, S.tO);
+      // where a door may open on this side's corridor wall
+      S.dMin = S.lane ? dT + 0.25 + DOOR_W / 2 : 0.2 + DOOR_W / 2;
+      S.dMax = D - 0.15 - DOOR_W / 2;
+      const cuts = [];
+      if (use !== "flats") {
+        const first = S.lane ? Math.max(uL, dT + 0.25 + DOOR_W + 0.45) : uL;
+        if (D - first >= 2.4) {
+          if (S.lane) {
+            const m = Math.max(1, Math.round((D - first) / (uL + PW)));
+            const len = (D - first) / m;
+            if (len >= 2.3) { cuts.push(first); for (let i = 1; i < m; i++) cuts.push(first + len * i); }
+          } else {
+            const m = Math.max(1, Math.round((D + PW) / (uL + PW)));
+            for (let i = 1; i < m; i++) cuts.push(D * i / m);
+          }
+        }
+      }
+      S.cuts = cuts.map(function (c) { return snap(wins, [S.wall], c, c - 0.45, c + 0.45, allK); });
+      S.units = [];
+      let a = 0;
+      for (const c of S.cuts) { S.units.push([a, c - PW / 2]); a = c + PW / 2; }
+      S.units.push([a, D]);
+    }
+    plan.g = { hLo: hLo, hHi: hHi, lane: lane, dS: dS, dT: dT, sides: sides };
+    let num = 0;
+    const walk = sides[stair ? (s > 0 ? 1 : 0) : 1], laneS = sides[stair ? (s > 0 ? 0 : 1) : 0];
+    /* rooms too small for a shower room of their own share one: an inn whose
+       rooms cannot each have one keeps a bathroom on every floor (the walk
+       side's last room, or the other side's where the office is all of it) */
+    if (use === "inn") {
+      const fits = function (S, u) {
+        const len = u[1] - u[0], bd = Math.min(2.0, S.depth - 2.35);
+        return (bd >= 1.35 && len >= 1.7 + PW + DOOR_W + 0.3) || (S.depth >= 2.6 && len >= 1.55 + PW + 2.3);
+      };
+      let all = true;
+      for (const S of sides) for (const u of S.units) if (!fits(S, u)) all = false;
+      if (!all) plan.sharedBath = walk.units.length > 1 ? walk : laneS;
+    }
+    for (let k = 0; k < st; k++) {
+      const fl = plan.floors[k];
+      const ground = k === 0;
+      num = 0;                                             // rooms 101, 102 ... 201, 202 ...
+      const cor = room(plan, k, "corridor", 0, D, hLo, hHi);
+      cor.doorsOnto = [];
+      for (const S of sides) {
+        const spineW = { across: false, at: S.at, from: 0, to: D, gaps: [] };
+        fl.walls.push(spineW);
+        for (const c of S.cuts) fl.walls.push({ across: true, at: c, from: S.t0, to: S.t1, gaps: [] });
+        S.units.forEach(function (u, i) {
+          const last = i === S.units.length - 1 && S.units.length > 1;
+          let role = use === "inn" ? "guest" : use === "flop" ? "cubicle" : use === "bunk" ? "bunks" : "flat";
+          if (use === "inn" && ground && S === walk && i === 0) role = "office";
+          else if (use === "inn" && plan.sharedBath === S && last) role = "bath";
+          if (use === "flop") {
+            if (ground && S === walk && i === 0) role = "office";
+            else if (S === laneS && i === 0) role = ground ? "lounge" : "mess";
+            else if (S === walk && last) role = "bath";
+          }
+          if (use === "farm") {
+            // a centre-hall farmhouse: the parlour, the dining room and the
+            // study down one side, the farm kitchen and the washroom down the
+            // other; the bedrooms and the bathroom upstairs
+            if (ground) role = S === walk ? (i === 0 ? "living" : last && S.units.length > 2 ? "bed" : "study") : (i === 0 ? "mess" : last ? "wc" : "dining");
+            else role = S === walk && last ? "bath" : "bed";
+          }
+          if (use === "bunk") {
+            if (ground && S === walk && i === 0) role = "common";
+            else if (ground && S === laneS && i === 0) role = "mess";
+            else if (S === walk && last) role = "bath";
+          }
+          if (role === "guest") num++;
+          unit(plan, k, fl, S, spineW, u[0], u[1], role, role === "guest" ? (k + 1) * 100 + num : null, cor);
+        });
+      }
+    }
+    if (plan._fail) return false;
+    if (stair) {
+      const flights = [];
+      for (let k = 0; k < st - 1; k++) flights.push({ k: k, y0: plan.tops[k], y1: plan.tops[k + 1], rise: (plan.tops[k + 1] - plan.tops[k]) / n });
+      plan.stair = { lane: lane, inner: s > 0 ? lane[1] : lane[0], wall: s > 0 ? lane[0] : lane[1], open: s,
+        dS: dS, dT: dT, g: g, n: n, flights: flights };
+    }
+    return true;
+  }
+  // one unit of a side: its rooms, its walls, its doors
+  function unit(plan, k, fl, S, spineW, a, z, role, num, cor) {
+    const sd = S.sd, tS = S.tS, tO = S.tO, depth = S.depth;
+    const spineWall = S.spine;                              // the unit's own wall that is the corridor's
+    const lo = Math.max(a + 0.12 + DOOR_W / 2, S.dMin), hi = Math.min(z - 0.12 - DOOR_W / 2, S.dMax);
+    const tsort = function (p, q) { return [Math.min(p, q), Math.max(p, q)]; };
+    const doorOn = function (dd, w, leafHinge, label, open) {
+      const gp = open ? { c: dd, w: w, h: 2.2, door: false } : { c: dd, w: w, h: DOOR_H, door: true, hinge: leafHinge, side: sd, label: label };
+      spineW.gaps.push(gp);
+      cor.doors.push({ wall: S.sd > 0 ? "hi" : "lo", a: dd, w: w });
+    };
+    if (hi < lo - 1e-6) {
+      // a sliver no door reaches: a cupboard off the room next to it
+      room(plan, k, "store", a, z, S.t0, S.t1, { sealed: true });
+      return;
+    }
+    const T = tsort(tS, tO);
+    if (role === "guest") {
+      /* the shower room in the corridor corner, the entry beside it (the
+         wardrobe across from the shower room's door), the bedroom across the
+         window end the whole width of the room */
+      const bw = 1.7, bd = Math.min(2.0, depth - 2.35);
+      let E = null, dd = clamp((a + z) / 2, lo, hi);
+      if (bd >= 1.35 && z - a >= bw + PW + DOOR_W + 0.3) {
+        const tryE = function (e) {
+          const want = e === "a" ? a + bw + PW + 0.1 + DOOR_W / 2 : z - bw - PW - 0.1 - DOOR_W / 2;
+          const d = clamp(want, lo, hi);
+          const ok = e === "a" ? d - DOOR_W / 2 - 0.08 >= a + bw + PW : d + DOOR_W / 2 + 0.08 <= z - bw - PW;
+          return ok ? d : null;
+        };
+        const pref = a < 0.01 ? ["z", "a"] : ["a", "z"];
+        for (const e of pref) { const d = tryE(e); if (d != null) { E = e; dd = d; break; } }
+      }
+      if (!E && depth >= 2.6) {
+        // a room too shallow for a shower room in its corridor corner: the
+        // shower room across its whole end instead
+        const bw2 = 1.55;
+        const tryW = function (e) {
+          const want = e === "a" ? a + bw2 + PW + 0.1 + DOOR_W / 2 : z - bw2 - PW - 0.1 - DOOR_W / 2;
+          const d = clamp(want, lo, hi);
+          const ok = e === "a" ? d - DOOR_W / 2 - 0.08 >= a + bw2 + PW : d + DOOR_W / 2 + 0.08 <= z - bw2 - PW;
+          return ok && z - a >= bw2 + PW + 2.3 ? d : null;
+        };
+        let E2 = null;
+        for (const e of (a < 0.01 ? ["z", "a"] : ["a", "z"])) { const d = tryW(e); if (d != null) { E2 = e; dd = d; break; } }
+        if (E2) {
+          const r = room(plan, k, "guest", E2 === "a" ? a + bw2 + PW : a, E2 === "z" ? z - bw2 - PW : z, T[0], T[1], { n: num, side: S.wall, sd: sd, endBath: E2 });
+          doorOn(dd, DOOR_W, E2 === "z" ? 1 : -1, "room " + num);
+          r.doors.push({ wall: spineWall, a: dd, w: DOOR_W, leaf: true });
+          const b0 = E2 === "a" ? a : z - bw2, b1 = E2 === "a" ? a + bw2 : z;
+          const bath = room(plan, k, "ensuite", b0, b1, T[0], T[1], { sd: sd });
+          // (its door by the corridor wall, beside the room's own: the bed keeps the window end)
+          const tc = tS + sd * (0.12 + BATH_W / 2);
+          fl.walls.push({ across: true, at: E2 === "a" ? a + bw2 + PW / 2 : z - bw2 - PW / 2, from: T[0], to: T[1],
+            gaps: [{ c: tc, w: BATH_W, h: DOOR_H, door: true, hinge: -sd, side: E2 === "a" ? -1 : 1, label: "the shower room" }] });
+          bath.doors.push({ wall: E2 === "a" ? "back" : "front", a: tc, w: BATH_W, leaf: true });
+          r.doors.push({ wall: E2 === "a" ? "front" : "back", a: tc, w: BATH_W });
+          r.bath = bath;
+          return;
+        }
+      }
+      const line = tS + sd * ((E ? bd : 0) + PW);           // where the bedroom begins
+      const W = E ? tsort(line, tO) : T;
+      const r = room(plan, k, "guest", a, z, W[0], W[1], { n: num, side: S.wall, sd: sd, ens: E });
+      doorOn(dd, DOOR_W, E === "z" ? 1 : -1, "room " + num);
+      if (!E) { r.doors.push({ wall: spineWall, a: dd, w: DOOR_W, leaf: true }); return; }
+      const b0 = E === "a" ? a : z - bw, b1 = E === "a" ? a + bw : z;
+      const bt = tsort(tS, tS + sd * bd), et = tsort(tS, line);
+      const bath = room(plan, k, "ensuite", b0, b1, bt[0], bt[1], { sd: sd });
+      // the entry: the strip of the room by the corridor beside the shower room
+      r.alc = { d0: E === "a" ? a + bw + PW : a, d1: E === "a" ? z : z - bw - PW, t0: et[0], t1: et[1] };
+      r.alcDoors = [{ wall: spineWall, a: dd, w: DOOR_W, leaf: true }];
+      r.bath = bath;
+      const tc = tS + sd * (bd - 0.08 - BATH_W / 2);
+      const wAt = E === "a" ? a + bw + PW / 2 : z - bw - PW / 2;
+      fl.walls.push({ across: true, at: wAt, from: et[0], to: et[1],
+        gaps: [{ c: tc, w: BATH_W, h: DOOR_H, door: true, hinge: sd, side: E === "a" ? -1 : 1, label: "the shower room" }] });
+      fl.walls.push({ across: false, at: tS + sd * (bd + PW / 2), from: E === "a" ? a : z - bw - PW, to: E === "a" ? a + bw + PW : z, gaps: [] });
+      bath.doors.push({ wall: E === "a" ? "back" : "front", a: tc, w: BATH_W, leaf: true });
+      r.alcDoors.push({ wall: E === "a" ? "front" : "back", a: tc, w: BATH_W });
+      // (the room's own door is on the entry, not on the bedroom's walls: the
+      // fit-out keeps the entry's mouth clear instead)
+      return;
+    }
+    if (role === "office") {
+      // the counter in a hatch onto the corridor, just inside the street door
+      const hw = Math.min(1.9, z - a - 0.6), c = clamp(a + 0.35 + hw / 2 + 0.4, a + 0.3 + hw / 2, z - 0.3 - hw / 2);
+      const r = room(plan, k, "office", a, z, T[0], T[1], { side: S.wall, sd: sd });
+      doorOn(c, hw, 0, "", true);
+      r.doors.push({ wall: spineWall, a: c, w: hw, hatch: true });
+      return;
+    }
+    if (role === "flat") { if (!flat(plan, k, fl, S, spineW, a, z, cor, lo, hi)) plan._fail = true; return; }
+    // cubicles, bunk rooms, the shared bathroom, the lounge, the mess: one room, one door
+    const type = /^(cubicle|bunks|bath|wc|mess|bed|study|dining|living)$/.test(role) ? role : "living";
+    const r = room(plan, k, type, a, z, T[0], T[1], { side: S.wall, sd: sd });
+    const open = role === "lounge" || role === "common" || role === "mess" || role === "living" || role === "dining";
+    const w = open ? Math.min(1.5, z - a - 0.5) : (type === "bath" || type === "wc" ? BATH_W : DOOR_W);
+    const dd = role === "cubicle" ? clamp(a + 0.14 + w / 2, lo, hi) : clamp(open ? a + 0.4 + w / 2 + 0.3 : (a + z) / 2, Math.max(lo, a + 0.1 + w / 2), Math.min(hi, z - 0.1 - w / 2));
+    doorOn(dd, w, -1, type === "bath" || type === "wc" ? "the bathroom" : type === "bunks" ? "the bunk room" : type === "bed" ? "the bedroom" : type === "study" ? "the study" : "a room", open);
+    r.doors.push({ wall: spineWall, a: dd, w: w, leaf: !open });
+  }
+  /* A FLAT: its own front door off the corridor into a lobby that has the
+     living room's door at one end, the bedroom's at the other and the
+     bathroom's across from the front door. A shallow shell gets a studio. */
+  function flat(plan, k, fl, S, spineW, a, z, cor, lo, hi) {
+    const F = plan.F, sd = S.sd, tS = S.tS, tO = S.tO, D = z;
+    const G = plan.g, hallW = 1.15, strip = 2.0;
+    const tsort = function (p, q) { return [Math.min(p, q), Math.max(p, q)]; };
+    const T = tsort(tS, tO), H = tsort(tS, tS + sd * hallW), B = tsort(tS + sd * (hallW + PW), tO);
+    let dA = Math.max(D * 0.44, G.dT ? G.dT + 0.05 : 0);
+    dA = snap(plan.wins, [S.wall], dA + PW / 2, dA + PW / 2 - 0.3, dA + PW / 2 + 0.4, [k]) - PW / 2;
+    let dB = dA + PW + strip;
+    const studio = D - dB - PW < 2.7;
+    if (studio) {
+      dB = D;
+      dA = D - strip - PW;
+      if (dA < 3.2 || dA + PW < lo - DOOR_W / 2 - 0.1) return false;
+    }
+    const nm = "flat " + (k + 1) + (sd > 0 ? "B" : "A");
+    const liv = room(plan, k, studio ? "flatstudio" : "flatliv", a, dA, T[0], T[1], { side: S.wall, sd: sd, flat: nm });
+    const lob = room(plan, k, "lobby", dA + PW, dB, H[0], H[1], { side: S.wall, sd: sd, flat: nm });
+    const bath = room(plan, k, "bath", dA + PW, dB, B[0], B[1], { flat: nm });
+    const dm = clamp((dA + PW + dB) / 2, lo, hi);
+    spineW.gaps.push({ c: dm, w: DOOR_W, h: DOOR_H, door: true, hinge: -1, side: sd, label: nm });
+    cor.doors.push({ wall: sd > 0 ? "hi" : "lo", a: dm, w: DOOR_W });
+    lob.doors.push({ wall: S.spine, a: dm, w: DOOR_W, leaf: true });
+    const tc = tS + sd * (hallW / 2);
+    fl.walls.push({ across: true, at: dA + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: DOOR_W - 0.06, h: DOOR_H, door: true, hinge: -sd, side: -1, label: studio ? "the room" : "the living room" }] });
+    liv.doors.push({ wall: "back", a: tc, w: DOOR_W, leaf: true });
+    lob.doors.push({ wall: "front", a: tc, w: DOOR_W });
+    fl.walls.push({ across: false, at: tS + sd * (hallW + PW / 2), from: dA + PW, to: dB, gaps: [{ c: dm, w: BATH_W, h: DOOR_H, door: true, hinge: 1, side: sd, label: "the bathroom" }] });
+    bath.doors.push({ wall: S.spine, a: dm, w: BATH_W, leaf: true });
+    lob.doors.push({ wall: S.wall, a: dm, w: BATH_W });
+    if (!studio) {
+      const bed = room(plan, k, "bed", dB + PW, D, T[0], T[1], { side: S.wall, sd: sd, flat: nm });
+      fl.walls.push({ across: true, at: dB + PW / 2, from: T[0], to: T[1], gaps: [{ c: tc, w: DOOR_W - 0.06, h: DOOR_H, door: true, hinge: -sd, side: 1, label: "the bedroom" }] });
+      bed.doors.push({ wall: "front", a: tc, w: DOOR_W, leaf: true });
+      lob.doors.push({ wall: "back", a: tc, w: DOOR_W });
+    }
+    void F;
+    return true;
+  }
+  /* the owned home's fixtures in a building of rooms: the safe and the gun
+     rack in the office (or the first flat's living room), the wardrobe in
+     the best room on the ground floor */
+  function lodgingSpots(plan) {
+    const S = plan.spots, rooms = [];
+    for (const fl of plan.floors) for (const r of fl.rooms) rooms.push(r);
+    const first = function (types) { for (const r of rooms) if (types.indexOf(r.type) >= 0) return r; return null; };
+    const keep = first(["office"]) || first(["study"]) || first(["flatliv", "flatstudio"]) || first(["living", "mess"]) || first(["guest", "bunks", "cubicle"]);
+    // the best room to let: one with a shower room in its corner (its entry
+    // takes the wardrobe), else the biggest
+    const guests = rooms.filter(function (r) { return r.type === "guest"; }).sort(function (p, q) {
+      return ((q.ens ? 100 : 0) + (q.d1 - q.d0) * (q.t1 - q.t0)) - ((p.ens ? 100 : 0) + (p.d1 - p.d0) * (p.t1 - p.t0)); });
+    const best = first(["bed"]) || guests[0] || first(["flatstudio"]) || first(["bunks", "cubicle"]) || keep;
+    if (best) best.master = true;
+    if (!keep || !best) return;
+    // on the room's partition at its back end (d1): no window, no door
+    const wallSpot = function (r, len, fromOuter) {
+      const sd = r.sd || 1, out = sd > 0 ? r.t1 : r.t0;
+      return { k: r.k, room: r, d: r.d1 - 0.33, t: out - sd * (fromOuter + len / 2), fd: 1, ft: 0 };
+    };
+    S.safe = wallSpot(keep, 0.75, 0.25);
+    if ((keep.t1 - keep.t0) >= 3.0) S.rack = Object.assign(wallSpot(keep, 1.6, 1.15), { d: keep.d1 - 0.31 });
+    if (best.type === "guest" && best.ens && best.alc) {
+      // in the entry, across from the shower room's door, its back on the next room's wall
+      const a = best.alc, far = best.ens === "a";
+      S.wardrobe = { k: best.k, room: best, d: far ? a.d1 - 0.33 : a.d0 + 0.33, t: (a.t0 + a.t1) / 2, fd: far ? 1 : -1, ft: 0, inAlc: true };
+    } else if (best.type === "guest" && best.endBath) {
+      // on the corridor wall at the far end from the door: the bed keeps the window
+      const sd = best.sd || 1, ea = best.endBath === "a";
+      S.wardrobe = { k: best.k, room: best, d: ea ? best.d1 - 0.72 : best.d0 + 0.72, t: (sd > 0 ? best.t0 : best.t1) + sd * 0.33, fd: 0, ft: -sd };
+    } else if (best !== keep) S.wardrobe = wallSpot(best, 1.2, 0.3);
+    else S.wardrobe = wallSpot(best, 1.2, 1.15 + 1.75);
+    if (!S.rack) S.rack = { k: best.k, room: best, d: best.d0 + 0.33, t: (best.t0 + best.t1) / 2, fd: -1, ft: 0 };
   }
 
   // the bathroom's two side walls on the back wall: off its windows, a bath's
@@ -749,6 +1088,10 @@
     if (!b || typeof b.lbox !== "function" || b.w == null || !b.localDoor) return null;
     // (a streamed shell that came back is a new group: its plan is built again)
     if (b._house && b._house.group === b.group) return b._house;
+    // A HOUSE THE STREAMER BUILT AGAIN: the fit-out still holds the rooms it
+    // furnished in the shell that went (they count as built, so the new
+    // shell's floors were never furnished). Forget them; they are declared afresh below.
+    if (b._house && CBZ.fitoutForget) { try { CBZ.fitoutForget(b); } catch (e) {} }
     let plan = null;
     try { plan = make(b, lot); } catch (e) { if (window.console) console.warn("[house] plan failed", e); plan = null; }
     if (!plan) return null;
@@ -774,7 +1117,7 @@
     // the listing says what the house has (city/realestate.js's agent reads it)
     const home = (lot && lot.building && lot.building.home) || b.home || null;
     if (home) {
-      let nb = 0; for (const fl of plan.floors) for (const r of fl.rooms) if (r.type === "bed" || r.type === "studio") nb++;
+      let nb = 0; for (const fl of plan.floors) for (const r of fl.rooms) if (/^(bed|studio|guest|cubicle|flatstudio)$/.test(r.type)) nb++; else if (r.type === "bunks") nb += 4;
       home.beds = Math.max(1, nb);
       home.floorY = 0;
     }
