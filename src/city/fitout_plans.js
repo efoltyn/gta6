@@ -86,7 +86,9 @@
     const D = F.D, W = F.W, tLo = F.tLo, tHi = F.tHi;
     if (!(D > 2.4 && W > 2.2)) return null;
     const hx = (U.x0 + U.x1) * 0.5, hz = (U.z0 + U.z1) * 0.5;
-    const tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
+    let tenant = tenantOf(H(hx * 3.7, hz * 2.3 + (U.floor | 0) * 1.9, 0x7E4A));
+    // a half-let block (U.unlet: the share of its flats standing empty)
+    if (U.unlet && H(hx * 1.31 + 3, hz * 0.77 - (U.n | 0), 0x7E4B) < U.unlet) tenant = "vacant";
     const pick = function (arr, s) { return arr[(H(hx + s, hz - s * 0.7, 0x7E50 + s) * arr.length) | 0]; };
     const plan = {
       tenant: tenant, D: D, W: W, tLo: tLo, tHi: tHi, kind: "sro",
@@ -921,6 +923,7 @@
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
     frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
+    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit,
     nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };
 })();
