@@ -710,6 +710,15 @@
   // The airport publishes the cityMakeBuilding terminal shell. Derive the
   // fifth check-in position from that live host so world-layout changes move
   // shell and kiosk as one object.
+  /* THE BUREAU DE CHANGE. It was three boxes: a green block, a dark slab on
+     its face and a glowing chip. A real one is a small secure room you talk
+     into through glass: a counter wall with a shelf, a glazed screen above
+     it with a speaking grille and a cash tray, solid sides and back with
+     the clerk's door, a roof with the name on its fascia, the rates on a
+     lit board, and inside it a desk, a screen, a note counter and the safe
+     under the counter where nobody outside can see it. Built from
+     city/airport_fitout.js's pen when the airport kit is loaded. The
+     customers' side faces into the hall (-z), as it did. */
   function buildAirportKiosk(root, terminal) {
     const m = vmats();
     const p = {
@@ -718,20 +727,68 @@
     };
     const group = new THREE.Group();
     root.add(group);
-    const body = vbox(3.2, 1.15, 0.9, m.kiosk);
-    body.position.set(p.x, 0.58, p.z);
-    group.add(body);
-    const face = vbox(2.6, 0.5, 0.06, m.kioskFace);
-    face.position.set(p.x, 1.25, p.z - 0.42);
-    group.add(face);
-    const scr = vbox(0.4, 0.26, 0.04, m.screen);
-    scr.position.set(p.x, 1.28, p.z - 0.46);
-    group.add(scr);
-    if (CBZ.colliders) CBZ.colliders.push({ minX: p.x - 1.7, maxX: p.x + 1.7, minZ: p.z - 0.55, maxZ: p.z + 0.55, y0: 0, y1: 1.3 });
+    const K = CBZ.airfieldParts, F = K && K.fit;
+    const BW = 3.4, BD = 2.4, BH = 2.3;
+    if (F && F.Pen) {
+      const B = {}, pen = F.Pen(B);
+      pen.push(p.x, 0.08, p.z, Math.PI);                 // the booth's +z is the customers' side
+      pen.box("frame", BW + 0.1, 0.1, BD + 0.1, 0, 0.05, 0);
+      // the counter wall and its shelf; the glazed screen over it in a steel frame
+      pen.box("lam", BW, 0.98, 0.1, 0, 0.59, BD / 2 - 0.05);
+      pen.box("stone", BW + 0.1, 0.04, 0.42, 0, 1.1, BD / 2 + 0.06);
+      pen.box("glass", BW - 0.16, BH - 1.2, 0.03, 0, 1.12 + (BH - 1.2) / 2, BD / 2 - 0.05);
+      for (const x of [-BW / 2 + 0.04, -0.57, 0.57, BW / 2 - 0.04]) pen.box("steel", 0.06, BH - 1.1, 0.1, x, 1.1 + (BH - 1.1) / 2, BD / 2 - 0.05);
+      pen.box("steel", BW, 0.08, 0.1, 0, BH + 0.04, BD / 2 - 0.05);
+      pen.cyl("steel", 0.09, 0.09, 0.04, 0, 1.55, BD / 2 - 0.05, 12, Math.PI / 2);         // the speaking grille
+      pen.box("steel", 0.42, 0.03, 0.34, 0, 1.135, BD / 2 - 0.05);                         // the cash tray under the glass
+      for (const sx of [-1, 1]) pen.box("steel", 0.02, 0.05, 0.34, sx * 0.21, 1.15, BD / 2 - 0.05);
+      // sides and back, the clerk's door in the back
+      for (const sx of [-1, 1]) pen.box("lam", 0.1, BH, BD, sx * (BW / 2 - 0.05), 0.1 + BH / 2, 0);
+      pen.box("lam", BW - 1.2, BH, 0.1, -0.6, 0.1 + BH / 2, -BD / 2 + 0.05);
+      pen.box("lam", 1.2, BH - 2.08, 0.1, BW / 2 - 0.6, 2.18 + (BH - 2.08) / 2, -BD / 2 + 0.05);
+      pen.box("door", 0.92, 2.04, 0.05, BW / 2 - 0.6, 1.12, -BD / 2 + 0.05);
+      for (const dx of [-0.5, 0.5]) pen.box("frame", 0.06, 2.1, 0.14, BW / 2 - 0.6 + dx, 1.15, -BD / 2 + 0.05);
+      pen.box("frame", 1.06, 0.06, 0.14, BW / 2 - 0.6, 2.2, -BD / 2 + 0.05);
+      pen.box("steel", 0.05, 0.16, 0.02, BW / 2 - 0.95, 1.1, -BD / 2 - 0.01);
+      // the roof, and the fascia that carries the name
+      pen.box("frame", BW + 0.5, 0.12, BD + 0.5, 0, BH + 0.2, 0);
+      pen.box("frame", BW + 0.5, 0.46, 0.1, 0, BH + 0.49, BD / 2 + 0.2);
+      // the rates, on a lit board inside the glass and another on the side toward the doors
+      pen.box("frame", 0.86, 0.66, 0.05, -1.08, 1.75, BD / 2 - 0.2);
+      pen.box("rate", 0.78, 0.58, 0.012, -1.08, 1.75, BD / 2 - 0.172);
+      pen.box("frame", 0.05, 0.8, 1.0, BW / 2 + 0.03, 1.6, 0.2);
+      pen.box("rate", 0.012, 0.72, 0.92, BW / 2 + 0.06, 1.6, 0.2);
+      // inside: the clerk's desk under the counter, screen, note counter, stool, the safe out of sight
+      pen.box("wood", BW - 0.3, 0.04, 0.6, 0, 0.84, BD / 2 - 0.42);
+      F.monitor(pen, 0.9, 0.86, BD / 2 - 0.5, Math.PI, 0.42);
+      pen.box("pale", 0.3, 0.24, 0.26, 0.2, 0.98, BD / 2 - 0.45);
+      pen.box("frame", 0.22, 0.02, 0.1, 0.2, 1.1, BD / 2 - 0.42);
+      pen.box("frame", 0.5, 0.56, 0.5, -1.1, 0.38, BD / 2 - 0.45);
+      pen.cyl("steel", 0.05, 0.05, 0.03, -1.1, 0.4, BD / 2 - 0.71, 8, Math.PI / 2);
+      F.stool(pen, 0.3, -0.1, 0.62);
+      pen.box("lit", BW - 0.6, 0.03, 0.14, 0, BH + 0.12, 0.3);
+      pen.pop();
+      const M = {
+        // (neutral dark panels with steel trim: the green block it replaced read as a toy)
+        frame: CBZ.cmat(0x2b3037), lam: CBZ.cmat(0x1c1f22), stone: CBZ.cmat(0x24272b), steel: K.steelMat(0x8c9298), glass: K.glassMat(0.36),
+        door: CBZ.cmat(0x4f6274), wood: K.woodMat(0xa68461), pale: CBZ.cmat(0x8e9498), rubber: CBZ.cmat(0x17191c),
+        // the rate boards carry rows of figures (the terminal's own board texture), not a blank glow
+        rate: K.fidsTex ? new THREE.MeshLambertMaterial({ map: K.fidsTex(), emissive: 0xffffff, emissiveMap: K.fidsTex(), emissiveIntensity: 0.9 }) : m.screen,
+        screen: m.screen, lit: CBZ.cmat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.5 }),
+      };
+      for (const k of Object.keys(B)) K.addMerged(group, B[k], M[k] || M.frame, { cast: k !== "glass", receive: k !== "glass" });
+    } else {
+      // (no airport kit in this build: the counter alone, so the verb still has a thing to stand at)
+      const body = vbox(BW, 1.1, 0.9, m.kiosk);
+      body.position.set(p.x, 0.55, p.z);
+      group.add(body);
+    }
+    if (CBZ.colliders) CBZ.colliders.push({ minX: p.x - BW / 2, maxX: p.x + BW / 2, minZ: p.z - BD / 2, maxZ: p.z + BD / 2, y0: 0, y1: BH + 0.3 });
     const lab = vtag("CURRENCY EXCHANGE", "#9fffce", 2.8, 0.44);
-    if (lab) { lab.position.set(p.x, 1.66, p.z - 0.48); lab.rotation.y = Math.PI; group.add(lab); }
+    if (lab) { lab.position.set(p.x, BH + 0.57, p.z - BD / 2 - 0.27); lab.rotation.y = Math.PI; group.add(lab); }
     if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("forex-airport", terminal, group);
-    return { x: p.x, z: p.z, group: group };
+    // (the place you stand to deal is the counter's front, not the middle of the room)
+    return { x: p.x, z: p.z - BD / 2 + 0.2, group: group };
   }
   // Exchange desk: piggybacks on the mainland bank lot's public position
   // getter, but uses the building's inward/tangent frame. Depth is measured

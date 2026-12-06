@@ -113,8 +113,10 @@
         { x0: -290, z0: 106.5, x1: -225, z1: 140, color: 0x8f8d87 },     // hangar apron
         { x0: -370, z0: 106.5, x1: -310, z1: 150, color: 0x8f8d87 },     // cargo apron
         { x0: -480, z0: 200, x1: -90, z1: 207, color: 0x3c3f44 },        // airside service road
+        { x0: -338, z0: 181.8, x1: -316, z1: 200, color: 0x3c3f44 },     // the cargo shed's truck court, docks to the service road
         { x0: -150, z0: 268, x1: 150, z1: 316, color: 0x45484c },        // the surface car park
         { x0: -120, z0: 256, x1: 120, z1: 268, color: 0x45484c },        // the kerb lane
+        { x0: -92, z0: 250, x1: 92, z1: 256, color: 0xa9a7a0 },          // the footway from the kerb to the doors (it was grass)
       ],
       tower: { lx: -122, lz: 232, H: 24 },
       fence: {
