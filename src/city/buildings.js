@@ -10067,6 +10067,7 @@
           };
           const lotRef = lot, stC = storeys, colC = color, sideC = side, dkC = dk, sbC = setback, wC = w, dC = d, tierC = tierDef;
           homeCell(lot, function () {
+            if (lotRef.kind !== "tower") return;   // the parcel was taken after the loop (city/motel.js)
             const hl = HLOT;
             // A HOUSE ON A HOUSE LOT IS A HOUSE INSIDE TOO (city/house_plan.js):
             // its own stair instead of a block's service core, and below, in
@@ -10121,6 +10122,11 @@
           placed.push(lot);
           continue;
         }
+        // (an unstreamed build has no parcel left as a record: the motel takes its block here)
+        // HARNESS TRAP: this branch was run in node only (the claim's own logic), never
+        // booted with ?stream=0: the streamed city, which is every normal boot, takes the
+        // parcel after the loop instead.
+        if (!listed && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side,
           { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
@@ -10160,6 +10166,11 @@
       }
       placed.push(lot);
     }
+
+    // THE MOTEL (city/motel.js) takes one plain apartment parcel whose block
+    // is still a record (see homeCell): the rim of the grid if it can. No
+    // rng draw: every other parcel is what it was.
+    if (CBZ.cityMotelClaim) { try { CBZ.cityMotelClaim(city, homeLots); } catch (e) { console.error("[motel]", e); } }
 
     // the streamed apartment cells (see homeCell): one job each, IN STEPS
     // (core/citystream.js): one block a step, so a 200 ms cell is spread over
