@@ -625,7 +625,7 @@
 {"f":"src/city/metroplan.js","k":"a603ee646774","d":[],"s":[],"m":{},"h":{},"l":[],"o":624,"x":0},
 {"f":"src/city/countryside.js","k":"97c69abc0fc0","d":["countrysidePlan"],"s":[],"m":{},"h":{"WORLD_SEED":[]},"l":[],"o":625,"x":0},
 {"f":"src/city/precinct_site.js","k":"05aba18a8d97","d":[],"s":[],"m":{},"h":{"registerCityRegion":[]},"l":[],"o":626,"x":0},
-{"f":"src/city/kingsport_docks.js","k":"64b8069d6d05","d":["_kingsportRail","_kingsportStacks","harbourKit"],"s":[],"m":{"harbourKit":["COL","QUAY_Y","SETBACK","begin","quay","shore"],"_kingsportStacks":["blocks","boxes"],"_kingsportRail":["boxes","cars","crossing","leaves","tracks","yard"]},"h":{"registerCityRegion":[]},"l":[],"o":627,"x":0},
+{"f":"src/city/kingsport_docks.js","k":"578c392cf17c","d":["_kingsportRail","_kingsportStacks","harbourKit"],"s":[],"m":{"harbourKit":["COL","QUAY_Y","SETBACK","begin","quay","shore"],"_kingsportStacks":["blocks","boxes"],"_kingsportRail":["boxes","cars","crossing","leaves","tracks","yard"]},"h":{"registerCityRegion":[]},"l":[],"o":627,"x":0},
 {"f":"src/city/shipping.js","k":"bdb077f9234b","d":["shippingAudit"],"s":[],"m":{},"h":{},"l":[],"o":628,"x":0},
 {"f":"src/city/metro_fabric.js","k":"279e1250ef45","d":["metroFabric"],"s":[],"m":{},"h":{"dressFacade":[],"colliders":["indexOf","push"]},"l":[],"o":629,"x":0},
 {"f":"src/world/grassfield.js","k":"88d46099ff8e","d":["grassField","groundCover"],"s":["_groundCoverProviders"],"m":{"groundCover":["at","providers","register"],"grassField":["CHUNK","RING","_Field","_Pool","_compensate","_gen","_tier","_typeStats","_want","invalidate","rebuild","setEnabled","stats"]},"h":{"deviceClass":[]},"l":[],"o":630,"x":0},

@@ -53,6 +53,11 @@ export default layout3dPreset({
       view: FB + `return { pos: L(-38, 32, -60), look: L(-36, 0, -114), fov: 60, stand: L(-36, 0.3, -100), steps: 120, settleMs: 3000, again: true };`,
     },
     {
+      id: "fort-motor-pool", kind: "play", label: "Fort Brandt: the motor pool and the apron with their machines",
+      focus: "Checked in play: the second wave's photo of this ground was taken before the base's fleet had loaded, so it showed empty stands. The fleet loads as you come near: tanks, carriers, utility vehicles and trucks stand in their ranks, and the check got into one and drove it.",
+      view: FB + `return { pos: L(150, 60, 50), look: L(120, 0, -60), fov: 60, stand: L(140, 0.3, -40), steps: 240, settleMs: 6000, again: true };`,
+    },
+    {
       id: "arena-car-parks", kind: "layout", label: "Ironjaw Arena's car parks, straight down",
       focus: "BEFORE: two big car parks either side of the arena, painted, with a handful of cars in the north one's first rows and the south one empty. AFTER: cars in both, fullest by the walks to the doors.",
       view: `return Object.assign(H.top(640, -950, 420), { stand: [640, 1, -950], steps: 150, settleMs: 4000 });`,
@@ -101,8 +106,8 @@ return { pos: L(50, 16, 92), look: L(22, 2, 50), fov: 58, showPlayer: true };`,
     },
     {
       id: "docks-rail-eye", kind: "fake3d", label: "Kingsport's rail yard: container wagons at the Dock Road",
-      focus: "BEFORE: grass between the Dock Road and the fields. AFTER: the yard: ballast, sleepers and rails, strings of intermodal flat cars carrying 40 ft and 20 ft boxes, buffer stops and light masts.",
-      view: `return { pos: [-2905, 2.3, 4589], look: [-2985, 2.0, 4572], fov: 60, stand: [-2905, 0.5, 4588], steps: 150, settleMs: 3000 };`,
+      focus: "BEFORE: grass between the Dock Road and the fields. AFTER: the yard: ballast, sleepers and rails, strings of intermodal flat cars carrying 40 ft and 20 ft boxes, a reach stacker working them, buffer stops and light masts.",
+      view: `return { pos: [-2902, 2.4, 4584.5], look: [-2985, 2.2, 4573], fov: 62, stand: [-2902, 0.5, 4588], steps: 150, settleMs: 3000 };`,
     },
     {
       id: "marina-slipway-air", kind: "layout", label: "The marina's north shore: the public slipway",

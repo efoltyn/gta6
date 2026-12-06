@@ -750,6 +750,40 @@
       box(W.lens, x, 17.9, z, 3.1, 0.1, 0.9);
       solid(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 18);
     }
+    /* the reach stacker that works the cars, standing on the strip between the
+       lead and the Dock Road with its boom out over a wagon on track 1: a long
+       chassis on two big drive tyres at the
+       front and two steered ones under the counterweight, the cab set back
+       on one side, the boom on its pivot raised over the cab with its
+       telescoped inner section, and the spreader hanging square to the cars */
+    {
+      const RX = BR.XW + 120, RZ = BR.ZY + 9, Y0 = 0.0;            // between the masts, facing the cars (-z)
+      const YEL = 0xc9921b, DK = 0x1f2124;
+      box(YEL, RX, Y0 + 1.45, RZ + 0.2, 4.2, 1.1, 8.4);            // the chassis
+      box(YEL, RX, Y0 + 2.1, RZ + 3.6, 4.0, 1.9, 1.6);             // the counterweight at the back
+      for (const s of [-1, 1]) {
+        for (const wz of [RZ - 2.6, RZ + 3.2]) {
+          const tyre = new THREE.CylinderGeometry(wz < RZ ? 0.95 : 0.8, wz < RZ ? 0.95 : 0.8, 0.75, 14);
+          tyre.rotateZ(Math.PI / 2); tyre.translate(RX + s * 1.75, Y0 + (wz < RZ ? 0.95 : 0.8), wz); H.put(DK, tyre);
+        }
+      }
+      box(0x2a3a4a, RX + 1.2, Y0 + 3.1, RZ + 1.4, 1.5, 1.8, 1.7);  // the cab (dark glass)
+      box(YEL, RX + 1.2, Y0 + 4.05, RZ + 1.4, 1.6, 0.12, 1.8);       // its roof
+      // the boom: pivot posts at the back, the outer section raised 18 degrees
+      // toward the front, the inner section run out of it
+      box(YEL, RX - 0.6, Y0 + 2.7, RZ + 2.3, 0.4, 1.4, 0.6);
+      const boom = function (len, w, h, z0, y0) {
+        const g = new THREE.BoxGeometry(w, h, len); g.translate(0, 0, -len / 2); g.rotateX(0.31); g.translate(RX - 0.6, y0, z0); return g;   // (+x rotation lifts the -z end)
+      };
+      H.put(YEL, boom(10.0, 0.9, 1.0, RZ + 2.4, Y0 + 3.4));
+      H.put(0xb07e16, boom(16.7, 0.65, 0.72, RZ + 2.4, Y0 + 3.4));
+      const tipZ = RZ + 2.4 - 16.7 * Math.cos(0.31), tipY = Y0 + 3.4 + 16.7 * Math.sin(0.31);
+      // the spreader: a beam the width of a 40 ft box's frame, its corner twist-lock legs, hung under the boom's head
+      box(DK, RX - 0.6, tipY - 0.5, tipZ, 0.5, 0.7, 0.6);
+      box(YEL, RX - 0.6, tipY - 1.1, tipZ, 12.0, 0.45, 0.6);
+      for (const s of [-1, 1]) box(DK, RX - 0.6 + s * 5.9, tipY - 1.55, tipZ, 0.25, 0.5, 2.4);
+      solid(RX - 2.2, RZ - 3.8, RX + 2.2, RZ + 4.5, Y0 + 4.2);
+    }
     H.flush("kingsport-rail-hardware");
     // ---- the wagons: intermodal flat cars with their boxes, on yard tracks 1 and 2
     {
