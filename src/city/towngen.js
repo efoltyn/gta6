@@ -2020,9 +2020,9 @@
       }
       try {
         CBZ.townKit.boma({ root: root, x: cx, z: cz, y: 0.03, runs: runs });
-        {
-          // on the village's own edge, where the road hands over to the track
-          const g = VP.entry, nx = g.nx, nz = g.nz;
+        // on the village's own edge, where each road hands over to a track
+        for (const g of VP.entries || [VP.entry]) {
+          const nx = g.nx, nz = g.nz;
           CBZ.townKit.villageGate({ root: root, x: g.x - nx * 1.2, z: g.z - nz * 1.2, y: 0.03, nx: nx, nz: nz, w: Math.max(7.5, g.half * 2 + 1), name: cfg.name });
         }
       } catch (e) { twarn("village " + cfg.name, e); }

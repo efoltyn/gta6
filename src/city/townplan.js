@@ -944,16 +944,29 @@
     const uC = spanIn * (0.48 + 0.08 * H(cx, cz, 3)), vC = -vE + sv * (6 + 8 * H(cz, cx, 4));
     const C = at(uC, vC);
     const sqR = 9 + 3 * H(cx, cz, 5);
+    // ---- a second road in: on the far side the main track leaves by it, on
+    //      a side between the second track does
+    let g2far = null, g2side = null;
+    const entries = [];
+    for (const q of (o.gates || []).slice(1)) {
+      const P2 = q.horiz ? [q.x < cx ? R.minX : R.maxX, clamp(q.z, R.minZ + 14, R.maxZ - 14)] : [clamp(q.x, R.minX + 14, R.maxX - 14), q.z < cz ? R.minZ : R.maxZ];
+      const n2 = q.horiz ? [q.x < cx ? 1 : -1, 0] : [0, q.z < cz ? 1 : -1];
+      if (Math.hypot(P2[0] - E[0], P2[1] - E[1]) > 12 && entries.length < 1) entries.push({ x: P2[0], z: P2[1], nx: n2[0], nz: n2[1], half: q.half || 5.5 });
+      const u2 = (P2[0] - E[0]) * d0[0] + (P2[1] - E[1]) * d0[1], v2 = (P2[0] - E[0]) * lat[0] + (P2[1] - E[1]) * lat[1];
+      if (u2 > spanIn - 2 && !g2far) g2far = { u: u2, v: v2 };
+      else if (u2 > 2 && u2 < spanIn - 2 && !g2side) g2side = { u: u2, v: v2 };
+    }
     // ---- the main track: in from the road, bending to the meeting ground,
-    //      on through to the far edge at its own place
-    const vX = clamp(vC + sv * (10 + 12 * H(cx, cz, 6)), -spanLat / 2 + 14 - vE, spanLat / 2 - 14 - vE);
+    //      on through to the far edge at its own place (or the far road's)
+    const vX = g2far ? g2far.v : clamp(vC + sv * (10 + 12 * H(cx, cz, 6)), -spanLat / 2 + 14 - vE, spanLat / 2 - 14 - vE);
     const main = [at(0, 0), at(10, 0), at(uC * 0.55, (vC) * 0.45 + sv * 3), at(uC, vC), at(uC + (spanIn - uC) * 0.55, (vC + vX) / 2 - sv * 4), at(spanIn, vX)];
     // ---- the second track: off the meeting ground toward the side with more room, out to the fields
-    const room = spanLat / 2 - Math.abs(vE + vC);
-    const sb = (vE + vC) * sv > 0 ? -sv : sv;                  // away from the side the ground leans to
-    const vB = (sb > 0 ? spanLat / 2 : -spanLat / 2) - vE;
-    const uB = clamp(uC + (H(cz, cx, 7) - 0.5) * spanIn * 0.5, 14, spanIn - 14);
-    const branch = [at(uC, vC), at(uC + (uB - uC) * 0.35, vC + (vB - vC) * 0.4), at(uB, vC + (vB - vC) * 0.78), at(uB + (H(cx, cz, 8) - 0.5) * 8, vB)];
+    let room = spanLat / 2 - Math.abs(vE + vC);
+    const sb = g2side ? (g2side.v > vC ? 1 : -1) : (vE + vC) * sv > 0 ? -sv : sv;   // away from the side the ground leans to (or to the side road)
+    const vB = g2side ? g2side.v : (sb > 0 ? spanLat / 2 : -spanLat / 2) - vE;
+    const uB = g2side ? g2side.u : clamp(uC + (H(cz, cx, 7) - 0.5) * spanIn * 0.5, 14, spanIn - 14);
+    if (g2side) room = 99;
+    const branch = [at(uC, vC), at(uC + (uB - uC) * 0.35, vC + (vB - vC) * 0.4), at(uB, vC + (vB - vC) * 0.78), at(g2side ? uB : uB + (H(cx, cz, 8) - 0.5) * 8, vB)];
     // a smooth track through its points (centripetal enough: Catmull-Rom, every ~2 m)
     const smooth = function (P) {
       const out = [];
@@ -1080,7 +1093,8 @@
         k0 = k1;
       }
     }
-    return { lanes: lanes, square: { x: C[0], z: C[1], r: sqR }, entry: { x: E[0], z: E[1], nx: d0[0], nz: d0[1], half: g ? g.half || 5.5 : 5.5, side: side },
+    const entry = { x: E[0], z: E[1], nx: d0[0], nz: d0[1], half: g ? g.half || 5.5 : 5.5, side: side };
+    return { lanes: lanes, square: { x: C[0], z: C[1], r: sqR }, entry: entry, entries: [entry].concat(g2far || g2side ? entries : []),
       lots: lots, records: records };
   }
 
