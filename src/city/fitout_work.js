@@ -1369,9 +1369,15 @@
       const dx = F.x(cLat, cIn - hIn - 0.6), dz = F.z(cLat, cIn - hIn - 0.6);
       if (!inHole(B, dx, dz, 0.3)) { box(B, dx, B.ceil - 0.025, dz, 0.2, 0.025, 0.2, C.white); box(B, dx, B.ceil - 0.1, dz, 0.13, 0.075, 0.13, 0x1c2026); }
     }
+    // (in a planned shop, b.shopPlan, the door opens into a sales ROOM: the
+    //  door camera, the plant and the bin belong in that room's front
+    //  corners. They used to go to the shell's, which are back of house.)
+    const RMP = (b.shopPlan && b.shopPlan.kind === kind && b.shopPlan.ua != null && b.shopPlan.ub != null) ? b.shopPlan : null;
+    const fLo = RMP ? Math.min(RMP.ua, RMP.ub) : -Ti, fHi = RMP ? Math.max(RMP.ua, RMP.ub) : Ti;
+    const frontCorner = function (s, inset) { return s > 0 ? fHi - inset : fLo + inset; };
     {
       const s = (B.h(9, 1, 0x3c) < 0.5 ? -1 : 1);
-      const la = s * (Ti - 0.35);
+      const la = frontCorner(s, 0.35);
       const dx = F.x(la, 0.9 + wt), dz = F.z(la, 0.9 + wt);
       if (!inHole(B, dx, dz, 0.3)) {
         box(B, dx, B.ceil - 0.12, dz, 0.06, 0.12, 0.06, C.white);
@@ -1381,10 +1387,10 @@
     // a plant and a bin inside the door (the eager pair's gate never passes)
     if (!NO_FLOOR[kind]) {
       const s = B.h(4, 4, 0x3b) < 0.5 ? 1 : -1;
-      const pp = { x: F.x(s * (Ti - 0.38), wt + 1.0), z: F.z(s * (Ti - 0.38), wt + 1.0) };
+      const pp = { x: F.x(frontCorner(s, 0.38), wt + 1.0), z: F.z(frontCorner(s, 0.38), wt + 1.0) };
       const PR = { x0: pp.x - 0.33, x1: pp.x + 0.33, z0: pp.z - 0.33, z1: pp.z + 0.33 };
       if (kind !== "drugs" && rectFree(B, occ, PR, 0.05)) { occ.add(PR); plant(B, pp.x, pp.z, 0.95); }
-      const bp = { x: F.x(-s * (Ti - 0.3), wt + 0.7), z: F.z(-s * (Ti - 0.3), wt + 0.7) };
+      const bp = { x: F.x(frontCorner(-s, 0.3), wt + 0.7), z: F.z(frontCorner(-s, 0.3), wt + 0.7) };
       const BR = { x0: bp.x - 0.25, x1: bp.x + 0.25, z0: bp.z - 0.25, z1: bp.z + 0.25 };
       if (rectFree(B, occ, BR, 0.05)) { occ.add(BR); bin(B, bp.x, bp.z); }
     }

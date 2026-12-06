@@ -604,10 +604,15 @@
     for (let i = 0; i < SIGN_N; i++) { const s = buildSign(); A.root.add(s.group); signs.push(s); }
     return true;
   }
+  // (no estate agent's board stands at the kerb of the courthouse, the
+  //  hospital or City Hall: the city's own buildings are not hawked on the
+  //  street. The market itself is unchanged: the app and the agent still list them.)
+  const NO_BOARD = { courthouse: 1, federal: 1, cityannex: 1, postoffice: 1, dmv: 1, library: 1, firestation: 1, cityhall: 1, hospital: 1, police: 1 };
   function saleEligible(lot) {
     const z = Z(); if (!z || !z.canBuyLot) return false;
     if (mySale(lot)) return true;                      // yours, with its sign stood back up
     if (lot.demolished || !lot.building || lot.building.park) return false;
+    if (NO_BOARD[(lot.building.shop && lot.building.shop.kind) || lot.kind]) return false;
     return z.canBuyLot(lot) || seizable(lot);
   }
   /* ---- SELLING IT: THE SIGN GOES BACK UP ----------------------------------------

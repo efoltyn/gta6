@@ -9238,8 +9238,17 @@
         // value the deterministic world build depends on.
         .sort((a, b) => (a.dd - b.dd) || (a.i - b.i));
       const pool = CBZ.CIVIC_SHOPS.slice();
+      // ?cfg_BLD_CIVIC_FORCE=library,firestation,cityannex : deal these trades
+      // first. A way to LOOK at the public buildings this city's four civic
+      // lots never deal (the affinity table gives them to the courthouse, the
+      // federal building, the post office and the records office). Unset in play.
+      const forceCivic = String((CBZ.CONFIG && CBZ.CONFIG.BLD_CIVIC_FORCE) || "").split(",").filter(Boolean);
       for (let t = 0; t < nCivic && t < ranked.length && pool.length; t++) {
         const lot = ranked[t].l;
+        if (forceCivic.length) {
+          const fk = forceCivic.shift(), qi = pool.findIndex((q) => q.kind === fk);
+          if (qi >= 0) { civicAssign.set(lot, pool.splice(qi, 1)[0]); continue; }
+        }
         const dk = districtKind(lot);
         const row = CBZ.CIVIC_AFFINITY[dk] || null;
         let best = 0, bs = -1;
@@ -9453,8 +9462,10 @@
         // monumental portico is live it already carries carved lettering (the
         // plaque) and the civic seal, so the storefront kit stands down. The
         // trade name still lives on lot.building.name for HUD/map/interactions.
+        // (a public building opts back in with `monumental` while the masonry
+        // pass is off for ordinary lots: city/buildings_civic.js)
         const porticoLive = !!(civicSpec && civicSpec.civic && CBZ.bldCivicOrder
-          && !(CBZ.CONFIG && (CBZ.CONFIG.BLD_CIVIC_PODIUM === false || CBZ.CONFIG.BLD_MASONRY_V1 === false)));
+          && !(CBZ.CONFIG && (CBZ.CONFIG.BLD_CIVIC_PODIUM === false || (CBZ.CONFIG.BLD_MASONRY_V1 === false && civicSpec.monumental !== true))));
         // WHICH GRAMMAR: a live portico IS the grammar (no kit on top of it);
         // the bank and the security firm wear the ashlar bank front; every
         // other trade wears its street's storefront style. A one-storey
@@ -9552,6 +9563,9 @@
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
         };
+        // (a planned ground floor with a shop room in it hands that room to the
+        //  goods planner as its own store floor: city/downtown_rooms.js)
+        if (civPlan && civPlan.onLot) { try { civPlan.onLot(lot, b); } catch (e) { console.error("[shop room]", e); } }
         if (!gunPlan) storeSafeBehindCounter(b, lot, shop.kind, door, ccx, ccz, cw, cd);
         // the jeweller's and the pawnbroker's safe stands in the back room, in the
         // corner away from its door, facing the room (the gun shop stands its own)
@@ -9596,9 +9610,15 @@
               CBZ.fitoutDeclare(b, k * FH, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k, floors: shopStoreys });
               continue;
             }
-            // the storey over a hospital's emergency floor is its ward, not an office
-            if (civPlan && CBZ.civicRoomUpper && CBZ.civicRoomUpper(b, shop.kind, k) && CBZ.fitoutDeclare) {
-              CBZ.fitoutDeclare(b, k * FH, "civicward", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { kind: shop.kind, floor: k, floors: shopStoreys });
+            // the storey over a hospital's emergency floor is its ward, not an
+            // office; the storeys over a courthouse, a federal building, a
+            // records office, a post office and City Hall are that building's
+            // own rooms (city/civic_upper.js), not a desk farm or a store
+            const upProg = (CBZ.civicRoomUpper && CBZ.fitoutDeclare) ? CBZ.civicRoomUpper(b, shop.kind, k, shopStoreys) : null;
+            if (upProg) {
+              // (what must stand at world build: the security control room, who works where)
+              if (upProg === "civicupper" && CBZ.civicUpperEager) { try { CBZ.civicUpperEager(b, lot, shop.kind, k, shopStoreys); } catch (e) { console.error("[civic upper]", e); } }
+              CBZ.fitoutDeclare(b, (b.floorTops && b.floorTops[k] != null) ? b.floorTops[k] : k * FH, upProg === true ? "civicward" : upProg, CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { kind: shop.kind, floor: k, floors: shopStoreys });
               continue;
             }
             if (deferShopInt) eagerUpperK.push(k);

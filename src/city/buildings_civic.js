@@ -100,21 +100,25 @@
   // the calibrated GOLDEN of 178 shops that is +2.2% — well inside the gate's
   // 12% band. They are NOT added to SHOPS[] itself, so the shopQueue shuffle
   // draws the SAME number of rng() values as before.
+  // `monumental: true` on every one: a public building keeps its order, its
+  // steps and its crown while the brick/masonry pass stays off for ordinary
+  // lots (BLD_MASONRY_V1). Without it the courthouse stood on its street as a
+  // glass shop front under a shop sign.
   const CIVIC_SHOPS = [
     { kind: "courthouse",  name: "Freeland County Courthouse", sign: 0xd8d0ba, storeys: 3,
-      civic: true, crown: "pediment", order: "doric",    motto: "EQUAL JUSTICE UNDER LAW", rank: 0, stone: true },
+      civic: true, monumental: true, crown: "pediment", order: "doric",    motto: "EQUAL JUSTICE UNDER LAW", rank: 0, stone: true },
     { kind: "federal",     name: "Federal Building",           sign: 0xc4c9ce, storeys: 4,
-      civic: true, crown: "tower",    order: "pilaster", motto: "FEDERAL BUILDING",        rank: 1, stone: true },
+      civic: true, monumental: true, crown: "tower",    order: "pilaster", motto: "FEDERAL BUILDING",        rank: 1, stone: true },
     { kind: "library",     name: "Freeland Public Library",    sign: 0xcfbf9c, storeys: 2,
-      civic: true, crown: "dome",     order: "ionic",    motto: "PUBLIC LIBRARY",          rank: 2, stone: true },
+      civic: true, monumental: true, crown: "dome",     order: "ionic",    motto: "PUBLIC LIBRARY",          rank: 2, stone: true },
     { kind: "cityannex",   name: "City Hall Annex",            sign: 0xcfd5de, storeys: 3,
-      civic: true, crown: "clock",    order: "pilaster", motto: "CITY HALL ANNEX",         rank: 3, stone: true },
+      civic: true, monumental: true, crown: "clock",    order: "pilaster", motto: "CITY HALL ANNEX",         rank: 3, stone: true },
     { kind: "postoffice",  name: "Freeland Post Office",       sign: 0xbcc6d2, storeys: 2,
-      civic: true, crown: "pediment", order: "pilaster", motto: "POST OFFICE",             rank: 4, stone: true },
+      civic: true, monumental: true, crown: "pediment", order: "pilaster", motto: "POST OFFICE",             rank: 4, stone: true },
     { kind: "dmv",         name: "Dept. of Records & Licensing", sign: 0xa9b1a3, storeys: 2,
-      civic: true, crown: "flat",     order: "pilaster", motto: "RECORDS & LICENSING",     rank: 5, stone: false },
+      civic: true, monumental: true, crown: "flat",     order: "pilaster", motto: "RECORDS & LICENSING",     rank: 5, stone: false },
     { kind: "firestation", name: "Engine Co. 7 Fire Station",  sign: 0xb8412f, storeys: 2,
-      civic: true, crown: "tower",    order: "pilaster", motto: "ENGINE CO. 7", rank: 6, stone: false, showroom: true },
+      civic: true, monumental: true, crown: "tower",    order: "pilaster", motto: "ENGINE CO. 7", rank: 6, stone: false, showroom: true },
   ];
   CBZ.CIVIC_SHOPS = CIVIC_SHOPS;
 
@@ -151,7 +155,7 @@
   // storefront sign kit both live on that door face, and a colonnade across it
   // would fight them for the same 3 metres. Facade upgrade, no monumental entry.
   const EXTRA_SPECS = {
-    cityhall: { kind: "cityhall", civic: true, crown: "dome", order: "ionic", motto: "CITY HALL", stone: true },
+    cityhall: { kind: "cityhall", civic: true, monumental: true, crown: "dome", order: "ionic", motto: "CITY HALL", stone: true },
   };
   CBZ.civicSpecFor = function (kind) { return BY_KIND.get(kind) || EXTRA_SPECS[kind] || null; };
   // trades that render with the CIVIC (ashlar / monumental) facade even though
