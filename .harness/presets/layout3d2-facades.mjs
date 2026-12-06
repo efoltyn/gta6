@@ -39,7 +39,7 @@ export default layout3dPreset({
     { id: "metro-roofs", kind: "fake3d",
       label: "City west of downtown: a walk-up roof",
       focus: "BEFORE: a grey lid with plain cubes on it and a water tank on a solid drum. AFTER: the stair house has a door under a steel hood, the tank stands on four steel legs, and a condenser and a roof fan stand clear of the parapet.",
-      view: `return Object.assign(H.orbit([-331, 14.2, -941], 27, 62, 42, { stand: [-331, 0.3, -942] }), { steps: 160, settleMs: 6000 });` },
+      view: `return Object.assign(H.orbit([-331, 14.2, -941], 27, 62, 42, { stand: [-331, 0.3, -942] }), { steps: 420, settleMs: 9000, again: true });` },
     { id: "metro-roofs-ne", kind: "fake3d",
       label: "North-east city: an office roof",
       focus: "BEFORE: a big flat roof with a few plain cubes and a blank box. AFTER: the lift room has a framed door under a hood and a louvre; a row of rooftop units on curbs with fan rings and louvred ends, exhaust fans and vent pipes.",
@@ -58,7 +58,7 @@ export default layout3dPreset({
       // inside the 2.4 m gap between FEED & SEED's back wall (z -2298.8) and
       // the house behind it (z -2301.2), the widest shop-back gap in Fairview
       // with no yard fence along it, looking west along the back wall
-      view: eye(356.9, -2300.05, 342, 1.35, -2298.9, 64) },
+      view: `return { pos: [356.9, 1.75, -2300.05], look: [342, 1.35, -2298.9], fov: 64, stand: [356.9, 0.3, -2300.05], steps: 320, settleMs: 8000 };` },
     { id: "coyote-main", kind: "fake3d",
       label: "Coyote Wells: main street",
       focus: "BEFORE: a desert town built of the same tan strip-mall boxes as everywhere else. AFTER: adobe and board fronts standing over the roof, in different colours, with roof-beam ends, stepped or curved tops and corner buttresses. There is no covered walk: a porch over the pavement does not fit on the lot.",
