@@ -93,7 +93,10 @@
      options st: storeys (the first sweep fitted its interiors to these)
              at: [u, v] where the parcel is not on its column / row
              size: parcel size where it is not 30 m
-             drive: true = cars cross the footway here (a forecourt trade) */
+             drive: true = cars cross the footway here (a forecourt trade)
+             safe: true = it keeps a floor safe behind the counter (the
+                   optician, the trap house and the transit hub did on the
+                   old grid, where a coin on the lot's position decided) */
   const PARCELS = [
     // the beachfront row (Beach Drive), west of the avenue
     [0, 0, "motel",      "N", NP, { drive: true }],
@@ -120,7 +123,7 @@
     [4, 3, "bank",       "W", MT, { st: 3 }],
     [5, 3, "jewelry",    "S", MT, { st: 5 }],
     [6, 3, "clothing",   "S", HS, { st: 6 }],
-    [7, 3, "eyewear",    "S", HS, { st: 6 }],
+    [7, 3, "eyewear",    "S", HS, { st: 6, safe: true }],
     // the south side of Main Street
     [0, 4, "apts",       "N", WE, { st: 4 }],
     [1, 4, "apts",       "N", WE, { st: 5 }],
@@ -131,7 +134,7 @@
     [6, 4, "apts",       "N", HS, { st: 4 }],
     // Market Street: the projects, the hospital, the south gate, the docks
     [0, 5, "hideout",    "N", SS],
-    [1, 5, "drugs",      "N", SS, { st: 2 }],
+    [1, 5, "drugs",      "N", SS, { st: 2, safe: true }],
     [2, 5, "apts",       "N", IW, { st: 3 }],
     [3, 5, "hospital",   "E", CH, { st: 2 }],
     [4, 5, "home:loft",  "W", IW, { st: 3 }],
@@ -141,7 +144,7 @@
     // the South Quay
     [0, 6, "hideout",    "S", SS],
     [1, 6, "apts",       "E", SS, { st: 5 }],
-    [3, 6, "transit",    "E", IW, { st: 2 }],
+    [3, 6, "transit",    "E", IW, { st: 2, safe: true }],
     [4, 6, "carlot",     "W", IW, { st: 1, drive: true }],
     [5, 6, "hideout",    "S", IW],
     [6, 6, "hideout",    "S", DY],
@@ -217,7 +220,7 @@
         i: p[0], j: p[1],                      // the parcel's column and row: one parcel each
         district: p[4], kind: null, building: null, grid: true,
         face: { nx: n[0], nz: n[1], side: SIDE[p[3]] },
-        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive },
+        plan: { use: p[2], storeys: o.st || 0, drive: !!o.drive, safe: o.safe != null ? !!o.safe : null },
       };
       const b = blockAt(lot.cx, lot.cz);
       if (!b) throw new Error("[downtown plan] parcel " + p[0] + "," + p[1] + " is not on a block");

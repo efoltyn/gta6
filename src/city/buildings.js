@@ -6324,7 +6324,10 @@
   function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
     const odds = SAFE_TRADES[kind];
     if (!odds || !CBZ.cityStoreSafeSite || !b || !b.group) return null;
-    if (CBZ.hash01 && CBZ.hash01(lot.cx, lot.cz, 77) > odds) return null;
+    // (a planned parcel that says whether it keeps one is believed: moving a
+    // shop must not lose its safe to a coin on its new position)
+    if (lot.plan && lot.plan.safe != null) { if (!lot.plan.safe) return null; }
+    else if (CBZ.hash01 && CBZ.hash01(lot.cx, lot.cz, 77) > odds) return null;
     const inx = door.nx, inz = door.nz, tx = -inz, tz = inx;
     const halfIn = (inx ? b.w : b.d) / 2, wt = b.wt != null ? b.wt : WT;
     const hLat = (inx ? cd : cw) / 2;
