@@ -1496,8 +1496,9 @@
       phones: [shop, function (l) { return l.U * 2; }],
       apartments: [function (l) { return l.kind === "shop" && l.storeys >= 4; }, function (l) { return l.storeys; }],
       bankhq: [function (l) { return l.kind === "tower"; }, function (l) { return l.storeys + l.U; }],
-      // the engine bay: a works shed first (its big door), else a low wide shop, never the very centre
-      firestation: [shopOrWorks, function (l) { return (l.kind === "works" ? 3 : 0) + (l.storeys <= 2 ? 1 : 0) + l.w * 0.12 + (1 - Math.abs(l.U - 0.45)); }],
+      // the engine bay: a works shed first (its big door), else a low wide shop, never the very centre;
+      // deep enough for an engine standing in its bay (a shallow shed on a shallow block will not do)
+      firestation: [shopOrWorks, function (l) { return (l.d >= 12 ? 4 : -4) + (l.kind === "works" ? 3 : 0) + (l.storeys <= 2 ? 1 : 0) + l.w * 0.12 + (1 - Math.abs(l.U - 0.45)); }],
       // the hospital: a broad building of a few storeys, near the middle of town
       hospital: [shop, function (l) { return (l.storeys >= 2 && l.storeys <= 4 ? 2 : 0) + l.w * 0.15 + l.d * 0.05 + (1 - Math.abs(l.U - 0.6)) * 1.5; }],
       // a bar: a low shop between the middle and the edge, the waterfront first;
