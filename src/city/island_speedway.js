@@ -334,6 +334,164 @@
     box(TU.uStairTop, TU.uStairBot, { y0: TU.floor - 0.5, y1: 60, open: true, floorFn });
   }
 
+  /* THE CAR PARKS. A 300-car grandstand on a superspeedway site had nowhere
+     to leave a car: the race page's own parking lot is stripped off here
+     ("Gang City is what is around it") and nothing took its place, so the
+     ground between the access road and the bowl was mown grass, and the
+     plaza was the only hard standing. What a speedway has instead is acres
+     of surface parking off its access road, laid in aisles, with the coach
+     bays nearest the gate. This lays them on the site's own ground, in
+     whatever is left between the bowl's concourse and the site edge, in
+     standard 2.6 x 5.4 m bays either side of 7 m aisles, each car park fed
+     by a lane off the access road. Planned once from the bowl's own
+     geometry (bowlAt / outerU), painted into the site's ground canvas, and
+     given kerbs and lighting masts as merged meshes. */
+  const BAY_W = 2.6, BAY_L = 5.4, AISLE = 7, STRIP = 2.4;
+  const MODULE = AISLE + 2 * BAY_L + STRIP;          // 20.2 m: bays, aisle, bays, planted strip
+  let PARKS = null;
+  function siteInside(x, z, m) {
+    const ax = Math.abs(x - CX) / (SITE_HX - m), az = Math.abs(z - (CZ + SITE_DZ)) / (SITE_HZ - m);
+    return Math.pow(ax, SITE_POW) + Math.pow(az, SITE_POW) <= 1;
+  }
+  function bowlClear(x, z, clear) {
+    const n = bowlAt(x, z);
+    if (!n) return true;
+    return n.u > VENUE_SPEC.outerU(n.s) + clear;
+  }
+  function planParks(E) {
+    const parks = [];
+    const plaza = { x0: Math.min(E.doorX - 38, CX - 80) - 10, x1: E.doorX + 38 + 10, z0: ACCESS_Z - 20, z1: E.doorZ + 10 };
+    const inPlaza = (x, z) => x > plaza.x0 && x < plaza.x1 && z > plaza.z0 && z < plaza.z1;
+    const ok = (x, z) => siteInside(x, z, 9) && bowlClear(x, z, 21) && !inPlaza(x, z);
+    const z0 = ACCESS_Z + 12 + 6;                     // the first bay row clears the access road's kerb
+    const zEnd = CZ + SITE_DZ + SITE_HZ - 8;
+    for (const side of [-1, 1]) {
+      const rows = [];
+      for (let zm = z0; zm + MODULE - STRIP < zEnd; zm += MODULE) {
+        const zA = zm + BAY_L / 2, zAisle = zm + BAY_L + AISLE / 2, zB = zm + BAY_L + AISLE + BAY_L / 2;
+        // walk outward from the plaza on this side; the run is the bays that
+        // are clear on both rows of the module (a half module is still kept)
+        let run = [];
+        const xs = [];
+        for (let x = side < 0 ? plaza.x0 - BAY_W / 2 : plaza.x1 + BAY_W / 2; side < 0 ? x > CX - SITE_HX : x < CX + SITE_HX; x += side * BAY_W) xs.push(x);
+        for (const x of xs) {
+          const a = ok(x, zA - BAY_L / 2) && ok(x, zA + BAY_L / 2) && ok(x, zAisle);
+          const b = ok(x, zB - BAY_L / 2) && ok(x, zB + BAY_L / 2) && ok(x, zAisle);
+          if (a || b) run.push({ x, a, b });
+          else if (run.length) break;
+        }
+        if (run.length < 8) { if (rows.length) break; else continue; }
+        const xa = Math.min(run[0].x, run[run.length - 1].x) - BAY_W / 2, xb = Math.max(run[0].x, run[run.length - 1].x) + BAY_W / 2;
+        rows.push({ zm, zA, zAisle, zB, x0: xa, x1: xb, bays: run });
+      }
+      if (!rows.length) continue;
+      // the feeder lane down the car park's plaza-side end, off the access road
+      const fx = side < 0 ? Math.max.apply(null, rows.map((r) => r.x1)) + AISLE / 2 : Math.min.apply(null, rows.map((r) => r.x0)) - AISLE / 2;
+      const zLast = rows[rows.length - 1].zAisle;
+      parks.push({ side, rows, feeder: { x: fx, z0: ACCESS_Z + 10, z1: zLast + AISLE / 2 } });
+    }
+    // coach bays: a lay-by on the plaza's side of the access road, nearest the gate
+    const coach = { x0: plaza.x0 + 14, x1: plaza.x0 + 14 + 4 * 16, z: ACCESS_Z + 12 + 2.2, n: 4, len: 15 };
+    let bays = 0; for (const P of parks) for (const r of P.rows) for (const b of r.bays) bays += (b.a ? 1 : 0) + (b.b ? 1 : 0);
+    return { parks, coach, plaza, bays };
+  }
+  // where a car stands in each bay (for the parked cars and the audit)
+  function parkSlots(PK) {
+    const out = [];
+    for (const P of PK.parks) for (const r of P.rows) for (const b of r.bays) {
+      if (b.a) out.push({ x: b.x, z: r.zA, heading: Math.PI });
+      if (b.b) out.push({ x: b.x, z: r.zB, heading: 0 });
+    }
+    return out;
+  }
+  function paintParks(c2, px, pz, PK) {
+    const sc = (m) => m / (2 * (Math.max(SITE_HX, SITE_HZ + Math.abs(SITE_DZ)) + 4)) * 1024;
+    for (const P of PK.parks) {
+      c2.fillStyle = "#3d4044";
+      for (const r of P.rows) c2.fillRect(px(r.x0), pz(r.zm), px(r.x1) - px(r.x0), sc(2 * BAY_L + AISLE));
+      c2.fillRect(px(P.feeder.x - AISLE / 2), pz(P.feeder.z0), sc(AISLE), pz(P.feeder.z1) - pz(P.feeder.z0));
+      // the feeder's mouth: an apron along the access road's end to the plaza
+      const ax0 = Math.min(P.feeder.x - AISLE / 2, PK.plaza.x1 - 12), ax1 = Math.max(P.feeder.x + AISLE / 2, PK.plaza.x0 + 12);
+      c2.fillRect(px(ax0), pz(ACCESS_Z - 6), px(ax1) - px(ax0), sc(18));
+      // the bay lines
+      c2.strokeStyle = "rgba(226,228,230,.55)"; c2.lineWidth = 1;
+      for (const r of P.rows) {
+        for (const b of r.bays) {
+          const xl = px(b.x - BAY_W / 2);
+          if (b.a) { c2.beginPath(); c2.moveTo(xl, pz(r.zm)); c2.lineTo(xl, pz(r.zm + BAY_L)); c2.stroke(); }
+          if (b.b) { c2.beginPath(); c2.moveTo(xl, pz(r.zm + BAY_L + AISLE)); c2.lineTo(xl, pz(r.zm + 2 * BAY_L + AISLE)); c2.stroke(); }
+        }
+      }
+    }
+    const C = PK.coach;
+    c2.fillStyle = "#44474c";
+    c2.fillRect(px(C.x0 - 6), pz(C.z - 2.2), px(C.x1 + 6) - px(C.x0 - 6), sc(4.4));
+    c2.strokeStyle = "rgba(216,181,58,.8)"; c2.lineWidth = 1;
+    for (let k = 0; k <= C.n; k++) { const x = px(C.x0 + k * 16); c2.beginPath(); c2.moveTo(x, pz(C.z - 2.2)); c2.lineTo(x, pz(C.z + 2.2)); c2.stroke(); }
+  }
+  /* the hard parts: a kerb round every car park row block, a planted strip
+     between modules, and a lighting mast (twin heads) every 40 m along the
+     strips. Merged, one mesh per material; the masts are solid. */
+  function buildParkParts(root, PK) {
+    const BGU = THREE.BufferGeometryUtils;
+    if (!BGU || !BGU.mergeBufferGeometries) return;
+    const kerb = [], grass = [], pole = [], head = [], lens = [];
+    const put = (g, x, y, z, ry) => { if (ry) g.rotateY(ry); g.translate(x, y, z); return g; };
+    const kerbRun = (x0, z0, x1, z1) => {
+      const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.5) return;
+      const g = new THREE.BoxGeometry(L, 0.15, 0.25);
+      kerb.push(put(g, (x0 + x1) / 2, 0.075, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)));
+    };
+    const mast = (x, z) => {
+      pole.push(put(new THREE.CylinderGeometry(0.11, 0.17, 10, 8), x, 5, z));
+      pole.push(put(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 6).rotateZ(Math.PI / 2), x, 9.9, z));
+      for (const s of [-1, 1]) {
+        head.push(put(new THREE.BoxGeometry(0.9, 0.16, 0.42), x + s * 1.3, 9.95, z));
+        lens.push(put(new THREE.BoxGeometry(0.78, 0.02, 0.32), x + s * 1.3, 9.86, z));
+      }
+      const c = { minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2, ref: "speedway" };
+      CBZ.colliders.push(c); myCols.push(c);
+    };
+    for (const P of PK.parks) {
+      for (let i = 0; i < P.rows.length; i++) {
+        const r = P.rows[i], zt = r.zm, zb = r.zm + 2 * BAY_L + AISLE;
+        kerbRun(r.x0, zt, r.x1, zt); kerbRun(r.x0, zb, r.x1, zb);
+        // the planted strip under the next module, with its masts
+        if (i + 1 < P.rows.length) {
+          const n = P.rows[i + 1], sx0 = Math.max(r.x0, n.x0), sx1 = Math.min(r.x1, n.x1);
+          if (sx1 - sx0 > 4) {
+            grass.push(put(new THREE.BoxGeometry(sx1 - sx0, 0.14, STRIP - 0.3), (sx0 + sx1) / 2, 0.07, zb + STRIP / 2));
+            for (let x = sx0 + 12; x < sx1 - 6; x += 40) mast(x, zb + STRIP / 2);
+          }
+        } else {
+          for (let x = r.x0 + 12; x < r.x1 - 6; x += 40) mast(x, zb + 1.2);
+        }
+        // the far end of each module is kerbed; the plaza end is open onto the feeder
+        const xf = P.side < 0 ? r.x0 : r.x1;
+        kerbRun(xf, zt, xf, zb);
+      }
+    }
+    const add = (geos, m, cast) => {
+      if (!geos.length) return;
+      const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), m);
+      mesh.castShadow = !!cast; mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      mesh.name = "speedway-carparks";
+      root.add(mesh);
+      for (const g of geos) g.dispose();
+    };
+    const lm = (c, o) => (CBZ.mat ? CBZ.mat(c, o) : new THREE.MeshLambertMaterial({ color: c }));
+    add(kerb, lm(0xb9b6ae), false);
+    add(grass, lm(0x4e6a38), false);
+    add(pole, lm(0x7d8186), true);
+    add(head, lm(0x55595e), true);
+    add(lens, CBZ.mat ? CBZ.mat(0xf4f1e2, { emissive: 0xf4f1e2, ei: 0.35 }) : lm(0xf4f1e2), false);
+    // the coach lay-by's kerb and its shelter-less island
+    const C = PK.coach, kz = C.z + 2.4;
+    const g = [new THREE.BoxGeometry(C.x1 - C.x0 + 12, 0.15, 0.25).translate((C.x0 + C.x1) / 2, 0.075, kz)];
+    add(g, lm(0xb9b6ae), false);
+  }
+
   // ====================================================================== //
   //  THE ISLAND (built with the world)                                      //
   // ====================================================================== //
@@ -349,6 +507,7 @@
     //      entrance plaza and the approach apron; one canvas, one mesh ----
     const SPAN = Math.max(SITE_HX, SITE_HZ + Math.abs(SITE_DZ)) + 4;
     const E = entrance();
+    PARKS = planParks(E);
     const buildSpeedway3D = function () {
       const phoneHalf = !!(CBZ.deviceClass === "phone" || CBZ.isMobileDevice);
       const TDIM = phoneHalf ? 512 : 1024;
@@ -380,6 +539,7 @@
         c2.fillRect(px(pzx0), pz(ACCESS_Z - 14), px(pzx1) - px(pzx0), pz(E.doorZ + 2) - pz(ACCESS_Z - 14));
         c2.strokeStyle = "rgba(255,255,255,.08)"; c2.lineWidth = 1;
         for (let x = pzx0; x < pzx1; x += 6) { c2.beginPath(); c2.moveTo(px(x), pz(ACCESS_Z - 14)); c2.lineTo(px(x), pz(E.doorZ)); c2.stroke(); }
+        if (PARKS) paintParks(c2, px, pz, PARKS);
         c2.restore();
       };
       let tex;
@@ -415,17 +575,27 @@
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
       const gm = new THREE.MeshLambertMaterial({ map: tex });
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(gm, 0.10);
+      // 4 cm over the country plate (which the region's terrainGrade flattens
+      // to 0 under it), and still pushed back behind the bowl's own infield
       gm.polygonOffset = true; gm.polygonOffsetFactor = 1; gm.polygonOffsetUnits = 2;
       const ground = new THREE.Mesh(geo, gm);
       ground.rotation.x = -Math.PI / 2;
-      ground.position.set(CX, 0.015, CZ);
+      ground.position.set(CX, 0.04, CZ);
       ground.receiveShadow = true;
       ground.userData.terrain = true; ground.userData.worldSurface = true;
+      // THE SITE IS ROUND-CORNERED, NOT ITS BOUNDING BOX. continent.js carves
+      // the country out of every worldSurface mesh's AABB; this one is a
+      // superellipse, so the four corners of that box were carved and left
+      // bare: a white rectangle stood out behind the speedway's lawn from the
+      // air. Declared non-rectangular, the country stays in the corners.
+      ground.userData.nonRectSurface = true;
       ground.matrixAutoUpdate = false; ground.updateMatrix();
       root.add(ground);
 
       buildWalls();
       buildCarvings();
+      if (PARKS) buildParkParts(root, PARKS);
+      buildSiteFence(root, PARKS, Math.min(E.doorX - 30, CX - 60));
     };
     if (CBZ.deviceClass === "phone" && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) {
       const sJob = CBZ.sliceAt(
@@ -465,6 +635,82 @@
     // speedway map) has no player walking up to it: build the bowl now
     if (CBZ.addLandmass._studioCollector) buildStadium();
   }, 20);
+
+  /* THE SITE FENCE. The site's edge was a lawn ending in a line: nothing
+     marked where the speedway's ground stops. A real venue site is fenced
+     (2.1 m chain-link on galvanised posts) and the only ways in are its
+     roads. Posts every 3 m along the superellipse 3 m inside the edge, a top
+     and bottom rail, the mesh as one see-through skin; open where the access
+     road comes in. Colliders every fourth panel. */
+  function buildSiteFence(root, PK, endX) {
+    const BGU = THREE.BufferGeometryUtils;
+    if (!BGU || !BGU.mergeBufferGeometries) return;
+    const N = 420, pts = [];
+    for (let i = 0; i <= N; i++) pts.push(siteEdge(i / N * Math.PI * 2, 3));
+    const open = (x, z) => {
+      return Math.abs(z - ACCESS_Z) < 16 && x < endX + 20;                     // the access road
+    };
+    const post = [], rail = [], skin = [];
+    const H = 2.1;
+    let run = [];
+    const flush = () => {
+      if (run.length < 2) { run = []; return; }
+      for (let k = 0; k < run.length; k++) {
+        const p = run[k];
+        post.push(new THREE.CylinderGeometry(0.045, 0.05, H, 6).translate(p.x, H / 2, p.z));
+        if (k === 0) continue;
+        const q = run[k - 1], L = Math.hypot(p.x - q.x, p.z - q.z), yaw = -Math.atan2(p.z - q.z, p.x - q.x);
+        const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+        for (const y of [0.08, H - 0.03]) rail.push(new THREE.BoxGeometry(L, 0.04, 0.04).rotateY(yaw).translate(mx, y, mz));
+        skin.push(new THREE.PlaneGeometry(L, H - 0.1).rotateY(yaw).translate(mx, H / 2, mz));
+        if (k % 4 === 0 || k === run.length - 1) {
+          const a = run[Math.max(0, k - 4)];
+          if (CBZ.orientedCollider) {
+            const c = CBZ.orientedCollider((a.x + p.x) / 2, (a.z + p.z) / 2, Math.hypot(p.x - a.x, p.z - a.z) / 2, 0.08, Math.atan2(-(p.z - a.z), p.x - a.x), 0, H);
+            c.ref = "speedway"; CBZ.colliders.push(c); myCols.push(c);
+          }
+        }
+      }
+      run = [];
+    };
+    for (const p of pts) { if (open(p.x, p.z)) flush(); else run.push(p); }
+    flush();
+    const lm = (c) => (CBZ.mat ? CBZ.mat(c) : new THREE.MeshLambertMaterial({ color: c }));
+    const add = (geos, m) => {
+      if (!geos.length) return;
+      const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), m);
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix(); mesh.name = "speedway-site-fence";
+      root.add(mesh); for (const g of geos) g.dispose();
+    };
+    add(post, lm(0x9aa0a6));
+    add(rail, lm(0x9aa0a6));
+    add(skin, new THREE.MeshLambertMaterial({ color: 0x8a9096, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+  }
+
+  /* the cars in the car parks: deferred to the live loop (a car made inside a
+     landmass builder has no arena root yet), a third of the bays by a
+     position hash nearest the gate first, at most 40 */
+  let parkRoot = null;
+  CBZ.onUpdate(55.45, function () {
+    if (!g || g.mode !== "city" || !PARKS || !CBZ.city || !CBZ.city.arena || !CBZ.cityAddParkedCar) return;
+    if (parkRoot === CBZ.city.arena.root) return;
+    parkRoot = CBZ.city.arena.root;
+    const slots = parkSlots(PARKS);
+    slots.sort((a, b) => Math.hypot(a.x - VX, a.z - ACCESS_Z) - Math.hypot(b.x - VX, b.z - ACCESS_Z));
+    let made = 0;
+    for (let i = 0; i < slots.length && made < 40; i++) {
+      const s = slots[i];
+      if (CBZ.hash01 && CBZ.hash01(s.x, s.z, 0x5bd) > 0.33) continue;
+      let c = null;
+      try { c = CBZ.cityAddParkedCar(s.x, s.z, s.heading, {}); } catch (e) { c = null; }
+      if (!c) continue;
+      made++; c._venueSite = "speedway";
+    }
+  });
+  CBZ.speedwayParks = function () {
+    if (!PARKS) return null;
+    return { parks: PARKS.parks.length, rows: PARKS.parks.reduce((n, P) => n + P.rows.length, 0), bays: PARKS.bays, coach: PARKS.coach.n };
+  };
 
   // ====================================================================== //
   //  THE STADIUM (built when you come near, hidden when you are far)        //

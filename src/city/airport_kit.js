@@ -3539,29 +3539,19 @@
         m = new THREE.Mesh(g, sm);
         m.position.set(ap.x, 0, ap.z);
         m.rotation.y = yaw;
-        // the grass ring: the registered bounds with the field rectangle cut out
-        const sh = new THREE.Shape();
-        sh.moveTo(B.minX, -B.minZ); sh.lineTo(B.maxX, -B.minZ); sh.lineTo(B.maxX, -B.maxZ); sh.lineTo(B.minX, -B.maxZ); sh.closePath();
-        const hole = new THREE.Path();
-        const cs = [toW(X.x0, X.z0), toW(X.x1, X.z0), toW(X.x1, X.z1), toW(X.x0, X.z1)];
-        hole.moveTo(cs[0].x, -cs[0].z);
-        for (let i = 1; i < 4; i++) hole.lineTo(cs[i].x, -cs[i].z);
-        hole.closePath();
-        sh.holes.push(hole);
-        const rg = new THREE.ShapeGeometry(sh);
-        rg.rotateX(-Math.PI / 2);
-        rg.translate(0, 0.03, 0);
-        const uv = rg.attributes.uv, pos = rg.attributes.position;
-        const GW = B.maxX - B.minX, GD = B.maxZ - B.minZ;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (pos.getX(i) - B.minX) / GW, 1 - (pos.getZ(i) - B.minZ) / GD);
-        const gt = canvasTex(4, 4, function (x) { x.fillStyle = "#" + C.GRASS.toString(16).padStart(6, "0"); x.fillRect(0, 0, 4, 4); });
-        if (CBZ.groundLinear) CBZ.groundLinear(gt);
-        const rm = new THREE.Mesh(rg, P.surfaceMaterial(gt, GW, GD, { panel: 5 }));
-        rm.receiveShadow = true; rm.matrixAutoUpdate = false; rm.updateMatrix();
-        rm.userData.terrain = true; rm.userData.worldSurface = true; rm.userData.unifiedSurface = true;
-        rm.userData.surfaceOwner = "airfield:" + ap.id;
-        rm.name = "airfield-grass:" + ap.id;
-        root.add(rm);
+        /* NO GRASS RING. The ring filled the registered bounds round a
+           crooked field with mown airfield grass, so from the air Cape
+           Harbor's runway sat in a big ruled, north-up lawn that matched
+           nothing: not the runway, not the fence, not the town. The field
+           now owns only its own (turned) rectangle, which is what its fence
+           encloses; the country runs up to it. The field plane is declared
+           non-rectangular to continent.js (its bounding box must not be
+           carved out of the country), the ground under the whole bounds is
+           flattened so no relief comes up through it, and the plane is drawn
+           over the country plate. */
+        m.userData.nonRectSurface = true;
+        sm.polygonOffset = true; sm.polygonOffsetFactor = -1; sm.polygonOffsetUnits = -2;
+        if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "airfield " + ap.id, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ });
       }
       m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
       m.userData.terrain = true; m.userData.worldSurface = true;
@@ -4215,7 +4205,15 @@
         return false;
       };
       const B = ap.bounds;
-      const inB = function (lx, lz) { const w = ap.toWorldL(lx, lz); return w.x > B.minX && w.x < B.maxX && w.z > B.minZ && w.z < B.maxZ; };
+      // a mast stands on the ground inside the field or on land beyond it; only
+      // one out over the sea stands on a pile 3.5 m down (it sank 3.5 m into
+      // the farmland past the ends of a field on the continent)
+      const inB = function (lx, lz) {
+        const w = ap.toWorldL(lx, lz);
+        if (w.x > B.minX && w.x < B.maxX && w.z > B.minZ && w.z < B.maxZ) return true;
+        const W = CBZ.worldPlan;
+        return !!(W && W.landAt && W.landAt(w.x, w.z) > 2);
+      };
       for (let dd = REAL.malsrBarStep; dd <= len + 0.1; dd += REAL.malsrBarStep) {
         const lx = sg * (H0 + dd);
         if (blocked(lx, 0)) continue;
