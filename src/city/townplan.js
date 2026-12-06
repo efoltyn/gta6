@@ -720,6 +720,26 @@
         }
       }
     }
+    // ---- the first houses you pass coming in: beside each road into town,
+    //      just outside it, facing the road (clear of the road's own verge)
+    for (const e of S.ends) {
+      if (!e.gate) continue;
+      const g = S.gates.find(function (q) { return Math.hypot(q.x - e.x, q.z - e.z) < 40; });
+      const half = (g && g.half ? g.half : 5.5) + 1.2;
+      const L = { e: e, half: half, len: FRINGE_MAX - 1 };
+      for (const sg of [-1, 1]) for (let q = 0; q < 2; q++) {
+        if (h01(e.x + sg * 3, e.z + q * 5, salt + 43) > (q ? 0.55 : 0.85)) continue;
+        const front = 17 + 5 * h01(e.x + q, e.z - sg, salt + 44), dep = 22 + Math.round(5 * h01(e.x - q, e.z + sg, salt + 45));
+        const from = 1.0 + q * (front + 1.0);
+        if (L.len - from < 16) continue;
+        const r = besideLane(L, sg, Math.min(front, L.len - from - 1), dep, from);
+        if (!clear(r, 0.5)) continue;
+        taken.push(r);
+        const lt = lotOn(L, r, sg);
+        lt.onRoad = true;
+        res.lots.push(lt);
+      }
+    }
     // ---- the water tower: by a lane, else on free ground at a corner of town
     if (want.tower && !siteBy("tower", 12, 12)) {
       const corners = [[R.minX, R.minZ, -1, -1], [R.maxX, R.minZ, 1, -1], [R.minX, R.maxZ, -1, 1], [R.maxX, R.maxZ, 1, 1]]
