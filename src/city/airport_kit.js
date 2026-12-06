@@ -3983,6 +3983,9 @@
         H: H, apothem: 2.6, cabHalf: 4.4, cabH: 3.4, base: { w: 12, d: 10, h: 7 }, slot: true,
         worldYaw: yaw, worldPt: function (lx2, lz2) { const wp = toW(t.lx + lx2, t.lz + lz2); return [wp.x, wp.z]; },
       }, root);
+      // the cab's consoles, screens and chairs (city/base_fitout.js: the same
+      // console ring as Fort Brandt's tower). The cab was bare glass.
+      if (CBZ.baseFitout && CBZ.baseFitout.towerCab && tw && tw.group) CBZ.baseFitout.towerCab(tw.group, function () { return { x: 0, y: 0, z: 0 }; }, 0, H + 0.03, 0, 4.1);
       solid(t.lx, t.lz, 12, 10, 0, 7.4);
       solid(t.lx, t.lz, 6, 6, 0, H);
       // Keep the solid sill slab & roof slab; the cab glazing owns its own breakable colliders!

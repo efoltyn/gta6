@@ -238,6 +238,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/outskirts_kit.js',
   'src/city/townkit.js',
   'src/city/airport_fitout.js',
+  'src/city/base_fitout.js',
   'src/city/island_military.js',
   'src/city/arena_fights.js',
   'src/city/arena_venue.js',

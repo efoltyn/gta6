@@ -576,52 +576,139 @@
     P.put("metal", KT.tube([[x, y + 0.02, z], [x, y + cushion - 0.12, z]], 0.07, 2, 10));
     P.put("dark", KT.xf(KT.rbox(0.42, 0.06, 0.62, 0.02, 1), x, y + 0.04, z + 0.05));
   }
-  // flight-deck furniture shared by the jets: panel, glareshield, pedestal,
-  // overhead. `dk` = {floorY, zPanel, zSeat, halfW, eyeY, overheadY, pedestal}
+  // flight-deck furniture shared by the jets and the turboprop.
+  // dk = {B, floorY, zPanel, zSeat, halfW, eyeY, seatX, cushion, overheadY,
+  //       overheadW, screens, pedestal, controls: "sidestick" | "yoke"}
+  // The "deck" bucket is what cockpit.js hides while you fly (it draws its own
+  // live panel and controls then); the "int" bucket is the room and stays.
+  // What was here before: a grey box for a panel whose screens faced the nose
+  // (so the crew saw a blank slab), an open gap under it to the sky, no stick
+  // or yoke, two rods for thrust levers and glowing blue stripes overhead.
   function flightDeck(C, dk) {
-    const F = dk.floorY;
+    const F = dk.floorY, B = dk.B;
     const D = parts();
-    // main instrument panel: tilted face with its displays, as wide as the
-    // nose is at the panel's TOP edge (the taper narrows fast up there)
-    const pTop = dk.eyeY - 0.34, pBot = F + 0.62;
-    const pw = dk.B ? Math.min(dk.halfW * 2 - 0.1, (dk.B.halfWidthAt(dk.zPanel, pTop + 0.05) - 0.1) * 2) : dk.halfW * 2 - 0.1;
-    D.put("panel", KT.xf(KT.rbox(pw, pTop - pBot, 0.3, 0.04, 2), 0, (pTop + pBot) / 2, dk.zPanel, -0.18));
-    const nScr = dk.screens || 6;
-    for (let i = 0; i < nScr; i++) {
-      const sx = (-(nScr - 1) / 2 + i) * (pw / nScr) * 0.95;
-      D.put("screen", KT.xf(new THREE.PlaneGeometry(pw / nScr * 0.78, (pTop - pBot) * 0.62), sx, (pTop + pBot) / 2 + 0.02, dk.zPanel - 0.17, -0.18 + Math.PI, Math.PI, 0));
+    // ---- main instrument panel: a face that leans back toward the nose so
+    // it looks up at the pilots' eyes, as wide as the nose is at its top edge
+    const pTop = dk.eyeY - 0.34, pBot = F + 0.62, pH = pTop - pBot, pc = (pTop + pBot) / 2;
+    const pw = B ? Math.min(dk.halfW * 2 - 0.1, (B.halfWidthAt(dk.zPanel, pTop + 0.05) - 0.1) * 2) : dk.halfW * 2 - 0.1;
+    const TILT = 0.2, PD = 0.12;
+    // panel-local -> deck: x across, y up from the panel's middle, `out`
+    // metres proud of the face toward the crew
+    const onPanel = function (g, x, y, out) {
+      g.translate(x, y, -PD / 2 - out); g.rotateX(TILT); g.translate(0, pc, dk.zPanel); return g;
+    };
+    D.put("panel", onPanel(KT.rbox(pw, pH, PD, 0.03, 2), 0, 0, -PD / 2));
+    // the displays: PFD and ND in front of each pilot, the engine display in
+    // the middle when there are five or more. Each is a lit screen in a
+    // raised bezel with its row of knobs under it.
+    const sz = Math.min(0.2, pH * 0.72), lim = pw / 2 - sz / 2 - 0.03;
+    const scr = [];
+    for (const s of [1, -1]) {
+      scr.push(s * Math.min(lim, dk.seatX + 0.1));
+      scr.push(s * Math.min(lim - sz - 0.04, Math.max(sz * 0.6 + 0.02, dk.seatX - 0.16)));
     }
-    // glareshield with its control panel strip
-    D.put("dark", KT.xf(KT.rbox(pw * 0.95, 0.1, 0.36, 0.04, 2), 0, pTop + 0.03, dk.zPanel - 0.14));
-    D.put("panel", KT.xf(KT.rbox(pw * 0.6, 0.07, 0.03, 0.01, 1), 0, pTop - 0.02, dk.zPanel - 0.33));
-    // centre pedestal with thrust levers
+    if ((dk.screens || 6) >= 5) scr.push(0);
+    for (const x of scr) {
+      D.put("dark", onPanel(new THREE.BoxGeometry(sz + 0.05, sz + 0.05, 0.025), x, 0.02, 0.0125));
+      D.put("screen", onPanel(new THREE.PlaneGeometry(sz, sz).rotateY(Math.PI), x, 0.02, 0.026));
+      for (let k = 0; k < 4; k++) D.put("shell", onPanel(new THREE.BoxGeometry(0.022, 0.016, 0.018), x - sz * 0.36 + k * sz * 0.24, 0.02 - sz / 2 - 0.045, 0.009));
+    }
+    // ---- glareshield: the hood over the panel, its autopilot strip and knobs
+    const zLip = dk.zPanel - 0.2;
+    D.put("dark", KT.xf(KT.rbox(pw * 0.98, 0.09, 0.32, 0.03, 2), 0, pTop + 0.05, dk.zPanel - 0.04));
+    D.put("panel", KT.xf(new THREE.BoxGeometry(pw * 0.56, 0.075, 0.03), 0, pTop + 0.02, zLip - 0.005));
+    for (const x of [-0.3, -0.12, 0.06, 0.24]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.017, 0.017, 0.03, 10).rotateX(HP), x * pw / 2.4, pTop + 0.02, zLip - 0.03));
+    for (const s of [1, -1]) D.put("panel", KT.xf(new THREE.BoxGeometry(0.22, 0.07, 0.03), s * Math.min(pw / 2 - 0.14, dk.seatX + 0.04), pTop + 0.02, zLip - 0.005));
+    // ---- under the panel: knee panel, footwells and the wall that closes
+    // the nose off (the hole to the outside was here)
+    const zW = dk.zPanel + 0.42, zK = dk.zPanel - 0.09;
+    const hwB = Math.max(0.3, (B ? B.halfWidthAt(zW, F + 0.03) : dk.halfW) - 0.04);
+    const hwT = Math.max(hwB, (B ? B.halfWidthAt(zW, pBot) : dk.halfW) - 0.04);
+    const wall = [[hwB, F], [hwT, pBot + 0.02], [-hwT, pBot + 0.02], [-hwB, F]];
+    D.put("panel", KT.flat(wall, null, zW, false));
+    D.put("panel", KT.flat(wall, null, zW + 0.02, true));
+    D.put("panel", KT.xf(KT.rbox(pw, 0.07, zW - zK, 0.02, 1), 0, pBot - 0.02, (zW + zK) / 2));
+    D.put("panel", KT.xf(KT.rbox(0.44, pBot - F - 0.04, zW - zK, 0.03, 1), 0, (F + pBot) / 2 - 0.02, (zW + zK) / 2));
+    for (const s of [1, -1]) {
+      const xi = dk.seatX + 0.24, xo = Math.max(xi + 0.04, Math.min(pw / 2, (B ? B.halfWidthAt(dk.zPanel + 0.15, F + 0.35) : dk.halfW) - 0.04));
+      D.put("panel", KT.xf(KT.rbox(xo - xi, pBot - F - 0.04, zW - zK, 0.03, 1), s * (xi + xo) / 2, (F + pBot) / 2 - 0.02, (zW + zK) / 2));
+      // rudder pedals: two per pilot on hanging arms
+      for (const q of [-1, 1]) {
+        const px = s * dk.seatX + q * 0.1, pz = dk.zPanel + 0.12;
+        D.put("dark", KT.xf(KT.rbox(0.08, 0.19, 0.025, 0.01, 1), px, F + 0.17, pz, 0.35));
+        D.put("dark", KT.tube([[px, F + 0.25, pz + 0.03], [px, pBot - 0.06, pz + 0.16]], 0.012, 2, 5));
+      }
+    }
+    // ---- the flying controls
+    if (dk.controls === "sidestick") {
+      // a side-stick on each outboard armrest console
+      for (const s of [1, -1]) {
+        const x = s * (dk.seatX + 0.44), y = F + 0.72, z = dk.zSeat + 0.22;
+        D.put("dark", KT.xf(new THREE.CylinderGeometry(0.04, 0.055, 0.05, 12), x, y + 0.025, z));
+        D.put("dark", KT.tube([[x, y + 0.04, z], [x, y + 0.13, z + 0.02]], 0.014, 2, 6));
+        D.put("dark", KT.xf(KT.rbox(0.045, 0.13, 0.055, 0.018, 2), x, y + 0.19, z + 0.03, 0.18));
+        D.put("shell", KT.xf(new THREE.BoxGeometry(0.02, 0.012, 0.02), x, y + 0.26, z + 0.04));
+      }
+    } else {
+      // a yoke on a column in front of each pilot
+      for (const s of [1, -1]) {
+        const x = s * dk.seatX, zy = dk.zPanel - 0.19, yy = F + 0.72;
+        D.put("dark", KT.tube([[x, F + 0.03, zK + 0.06], [x, F + 0.4, zK - 0.02], [x, yy - 0.05, zy + 0.02]], 0.03, 6, 8));
+        D.put("dark", KT.xf(KT.rbox(0.13, 0.085, 0.07, 0.02, 2), x, yy, zy));
+        for (const q of [1, -1]) {
+          D.put("dark", KT.tube([[x + q * 0.05, yy, zy], [x + q * 0.15, yy - 0.01, zy - 0.01], [x + q * 0.175, yy + 0.09, zy - 0.02]], 0.019, 6, 6));
+        }
+        D.put("shell", KT.xf(new THREE.BoxGeometry(0.06, 0.025, 0.01), x, yy + 0.01, zy - 0.04));
+      }
+    }
+    // ---- centre pedestal: radios and FMS keyboards up front, the thrust
+    // levers in their quadrant, speed brake and flap levers either side
     if (dk.pedestal !== false) {
-      const pz0 = dk.zPanel - 0.3, pz1 = dk.zSeat + 0.1;
-      D.put("panel", KT.xf(KT.rbox(0.42, 0.62, pz0 - pz1, 0.04, 2), 0, F + 0.31, (pz0 + pz1) / 2));
-      D.put("screen", KT.xf(new THREE.PlaneGeometry(0.34, (pz0 - pz1) * 0.45), 0, F + 0.625, (pz0 + pz1) / 2 - 0.05, -HP));
-      for (const s of [-1, 1]) D.put("metal", KT.tube([[s * 0.07, F + 0.62, pz0 - 0.2], [s * 0.07, F + 0.8, pz0 - 0.32]], 0.018, 3, 5));
+      const pz0 = zK, pz1 = dk.zSeat + 0.1, len = pz0 - pz1, top = F + 0.64;
+      D.put("panel", KT.xf(KT.rbox(0.42, top - F, len, 0.03, 2), 0, (F + top) / 2, (pz0 + pz1) / 2));
+      for (const s of [1, -1]) {
+        D.put("screen", KT.xf(new THREE.PlaneGeometry(0.13, 0.09), s * 0.1, top + 0.012, pz0 - 0.1, -HP));
+        D.put("dark", KT.xf(new THREE.BoxGeometry(0.16, 0.02, 0.26), s * 0.1, top + 0.005, pz0 - 0.16));
+        for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
+          D.put("shell", KT.xf(new THREE.BoxGeometry(0.022, 0.012, 0.018), s * 0.1 - 0.045 + c * 0.03, top + 0.017, pz0 - 0.18 - r * 0.03));
+        }
+      }
+      const zq = pz1 + len * 0.42;
+      for (const s of [1, -1]) {
+        D.put("panel", KT.xf(new THREE.BoxGeometry(0.015, 0.09, 0.26), s * 0.115, top + 0.045, zq));
+        D.put("shell", KT.tube([[s * 0.045, top, zq], [s * 0.045, top + 0.14, zq - 0.06]], 0.011, 2, 5));
+        D.put("shell", KT.xf(KT.rbox(0.07, 0.035, 0.045, 0.012, 1), s * 0.045, top + 0.155, zq - 0.065));
+        D.put("dark", KT.tube([[s * 0.175, top, zq - 0.02], [s * 0.175, top + 0.1, zq - 0.05]], 0.008, 2, 5));
+        D.put(s > 0 ? "dark" : "cover", KT.xf(KT.rbox(0.03, 0.03, 0.05, 0.01, 1), s * 0.175, top + 0.105, zq - 0.055));
+      }
     }
-    C.b.deck.put("panel", null);
     for (const k in D.p) for (const g of D.p[k]) C.put("deck", k, g);
-    // the rest belongs to the room, not the instrument feed: seats, overhead,
-    // side consoles, rudder pedals, a jump seat
+    // ---- the room: seats, armrest consoles, overhead panel
     const R = parts();
     for (const s of [1, -1]) pilotSeat(R, s * dk.seatX, F, dk.zSeat, dk.cushion || 0.5);
-    if (dk.overheadY && dk.B) {
+    if (dk.overheadY && B) {
       // the overhead panel follows the flight-deck ceiling from just behind
-      // the windscreen back over the pilots' heads; its switch rows are
-      // lighter strips set into it
-      const B = dk.B, za = dk.zSeat + 0.45, zb = dk.zSeat - 0.55;
+      // the windscreen back over the pilots' heads; its switches stand out of
+      // it in rows, each row behind a dark divider
+      const za = dk.zSeat + 0.45, zb = dk.zSeat - 0.55;
       const hw = Math.min(0.42, (dk.overheadW || 0.9) / 2) / Math.max(0.5, B.st(B.uOfZ(dk.zSeat)).w);
       R.put("panel", KT.patch(B, za, zb, HP - hw, HP + hw, -0.2, 8, 6, true));
       for (let i = 0; i < 4; i++) {
-        const z0 = za - 0.08 - i * 0.24, z1 = z0 - 0.12;
-        R.put("screen", KT.patch(B, z0, z1, HP - hw * 0.8, HP + hw * 0.8, -0.205, 2, 4, true));
+        const z = za - 0.12 - i * 0.24;
+        const d0 = B.at(z - 0.11, HP, -0.205);
+        R.put("dark", KT.xf(new THREE.BoxGeometry(Math.max(0.2, (dk.overheadW || 0.9) * 0.85), 0.012, 0.012), 0, d0[1], d0[2]));
+        for (let j = 0; j < 8; j++) {
+          const p = B.at(z, HP - hw * 0.78 + j * hw * 1.56 / 7, -0.212);
+          R.put("shell", KT.xf(new THREE.BoxGeometry(0.035, 0.022, 0.045), p[0], p[1], p[2]));
+          if (j % 2 === 0) { const p2 = B.at(z - 0.07, HP - hw * 0.78 + j * hw * 1.56 / 7, -0.208); R.put("cover", KT.xf(new THREE.BoxGeometry(0.03, 0.014, 0.025), p2[0], p2[1], p2[2])); }
+        }
       }
     }
+    // armrest consoles along the side walls, out to where the side-stick sits
     for (const s of [1, -1]) {
-      R.put("panel", KT.xf(KT.rbox(0.22, 0.12, 0.7, 0.03, 1), s * (dk.halfW - 0.14), F + 0.66, dk.zSeat + 0.28));
-      for (const q of [-1, 1]) R.put("dark", KT.xf(KT.rbox(0.09, 0.05, 0.2, 0.02, 1), s * dk.seatX + q * 0.09, F + 0.04, dk.zPanel - 0.42, -0.5));
+      const xo = dk.halfW - 0.02, xi = Math.min(xo - 0.18, dk.seatX + 0.3);
+      R.put("panel", KT.xf(KT.rbox(xo - xi, 0.14, 0.78, 0.03, 1), s * (xi + xo) / 2, F + 0.65, dk.zSeat + 0.18));
+      R.put("panel", KT.xf(new THREE.BoxGeometry(0.06, 0.6, 0.6), s * (xo - 0.03), F + 0.3, dk.zSeat + 0.18));
     }
     for (const k in R.p) for (const g of R.p[k]) C.put("int", k, g);
   }
@@ -641,6 +728,112 @@
     }
     C.put("int", key || "liner", KT.flat(outline, holes, z, face > 0));
     C.put("int", key || "liner", KT.flat(outline, holes, z - face * 0.05, face < 0));
+  }
+  // A cabin monument (galley or lavatory) built from its parts, in the "int"
+  // bucket. m = {d0, d1, side, w, h, galley, key}. Its outboard side follows
+  // the hull, so a tall unit never pokes out through the skin. A galley has
+  // its trolleys in their bays, a worktop in a recess with the water boilers,
+  // and ovens and lockers above; a lavatory is a room with walls, its door
+  // open, a toilet and a basin. Before, both were one solid box: the galley a
+  // black block, the toilet a white block with a flat white door shape on it.
+  function monument(C, B, m, FL, wallT, zd) {
+    const z0 = zd(m.d0), z1 = zd(m.d1), zc = (z0 + z1) / 2, dz = z0 - z1, s = m.side > 0 ? 1 : -1;
+    const wallX = function (y) { return B.halfWidthAt(zc, y) - wallT - 0.03; };
+    // inboard edge, |x|; a unit never crosses the centre line (the two aft
+    // galleys used to overlap there)
+    const xin = Math.max(0.01, wallX(FL + 1.0) - m.w), mw = wallX(FL + 1.0) - xin;
+    let top = FL + m.h;
+    while (top > FL + 1.6 && wallX(top) < xin + 0.15) top -= 0.05;
+    // the cross-section from the inboard edge out to the hull between two heights
+    const section = function (xi, yA, yB) {
+      const pts = [[xi, yA]];
+      const n = Math.max(2, Math.ceil((yB - yA) / 0.2));
+      for (let i = 0; i <= n; i++) { const y = yA + (yB - yA) * i / n; pts.push([Math.max(xi + 0.05, wallX(y)), y]); }
+      pts.push([xi, yB]);
+      return pts.map(function (p) { return [p[0] * s, p[1]]; });
+    };
+    const block = function (key, xi, yA, yB, zF, zA) {
+      const sec = section(xi, yA, yB);
+      const g = KT.sweep(sec, zF, zA).toNonIndexed(); g.computeVertexNormals();
+      C.put("int", key, g);
+      C.put("int", key, KT.flat(sec, null, zF, true));
+      C.put("int", key, KT.flat(sec, null, zA, false));
+    };
+    // the front face: across it `u`, up it `y`, `dIn` metres in behind it
+    // (negative = proud of it toward the aisle)
+    const zFace = m.galley && mw > dz * 1.5;                 // a galley across the cabin faces forward
+    const W = zFace ? mw : dz, Dp = zFace ? dz : mw;
+    const xc = s * (xin + mw / 2);
+    const box = function (key, du, dy, dd, u, y, dIn) {
+      const g = zFace ? new THREE.BoxGeometry(du, dy, dd) : new THREE.BoxGeometry(dd, dy, du);
+      if (zFace) g.translate(xc + u, y, z0 - dIn); else g.translate(s * (xin + dIn), y, zc + u);
+      C.put("int", key, g);
+    };
+    if (m.galley) {
+      const rd = Math.min(0.3, Dp * 0.55), yW = FL + 1.0, yU = FL + 1.36;
+      block("cover", xin, FL, yW, z0, z1);
+      if (zFace) block("liner", xin, yW, yU, z0 - rd, z1); else block("liner", xin + rd, yW, yU, z0, z1);
+      block("cover", xin, yU, top, z0, z1);
+      // trolleys in their bays, a stack of drawers in what is left over
+      const nC = Math.max(1, Math.floor((W - 0.08) / 0.34)), u0 = -W / 2 + 0.05;
+      for (let i = 0; i < nC; i++) {
+        const u = u0 + 0.17 + i * 0.34;
+        box("panel", 0.31, 0.95, 0.01, u, FL + 0.49, -0.004);
+        box("shell", 0.29, 0.9, 0.04, u, FL + 0.47, -0.025);
+        box("dark", 0.23, 0.025, 0.03, u, FL + 0.86, -0.06);
+        box("dark", 0.05, 0.07, 0.015, u, FL + 0.72, -0.05);
+        box("cover", 0.29, 0.02, 0.045, u, FL + 0.93, -0.028);
+      }
+      const uL = u0 + nC * 0.34, left = W / 2 - 0.03 - uL;
+      if (left > 0.22) for (let r = 0; r < 4; r++) {
+        box("shell", left - 0.03, 0.2, 0.02, uL + left / 2, FL + 0.14 + r * 0.23, -0.01);
+        box("dark", 0.08, 0.02, 0.02, uL + left / 2, FL + 0.2 + r * 0.23, -0.025);
+      }
+      // the worktop and, at the back of the recess, the water boilers
+      box("liner", W, 0.035, rd + 0.04, 0, yW + 0.018, rd / 2 - 0.04);
+      for (let u = -W / 2 + 0.3; u < W / 2 - 0.15; u += 0.6) {
+        box("dark", 0.2, 0.25, Math.min(0.18, rd - 0.04), u, yW + 0.16, rd - Math.min(0.09, rd / 2 - 0.02));
+        box("shell", 0.04, 0.06, 0.04, u, yW + 0.07, rd - 0.2);
+      }
+      // ovens and lockers above the recess
+      const hU = top - yU - 0.04;
+      for (let i = 0, u = -W / 2 + 0.2; u < W / 2 - 0.15; u += 0.34, i++) {
+        if (i % 2 === 0 && hU > 0.42) {
+          box("panel", 0.3, 0.3, 0.02, u, yU + 0.2, -0.01);
+          box("dark", 0.2, 0.02, 0.03, u, yU + 0.33, -0.03);
+          for (let y = yU + 0.42; y + 0.14 < top - 0.02; y += 0.16) box("shell", 0.3, 0.14, 0.02, u, y + 0.07, -0.01);
+        } else {
+          for (let y = yU + 0.04; y + 0.14 < top - 0.02; y += 0.16) {
+            box("shell", 0.3, 0.14, 0.02, u, y + 0.07, -0.01);
+            box("dark", 0.04, 0.03, 0.02, u, y + 0.1, -0.025);
+          }
+        }
+      }
+    } else {
+      // the lavatory: two side walls that follow the hull, a roof, a front
+      // wall with a doorway, the door folded back inside
+      const t = 0.04, sec = section(xin, FL, top);
+      C.put("int", "cover", KT.flat(sec, null, z0, true));
+      C.put("int", "cover", KT.flat(sec, null, z0 - t, false));
+      C.put("int", "cover", KT.flat(sec, null, z1, false));
+      C.put("int", "cover", KT.flat(sec, null, z1 + t, true));
+      block("cover", xin, top - 0.04, top, z0, z1);
+      const dw = Math.min(0.6, W - 0.16), dh = Math.min(1.86, top - FL - 0.08), side = (W - dw) / 2;
+      for (const q of [1, -1]) box("cover", side, top - FL, t, q * (dw / 2 + side / 2), (FL + top) / 2, t / 2);
+      box("cover", dw, top - FL - dh, t, 0, (FL + dh + top) / 2, t / 2);
+      box("dark", dw + 0.04, 0.03, t + 0.01, 0, FL + dh + 0.015, t / 2);
+      box("dark", 0.12, 0.05, 0.01, 0, Math.min(top - 0.04, FL + dh + 0.09), -0.006);
+      box("cover", 0.03, dh - 0.02, Math.min(dw, Dp - 0.1), W / 2 - t - 0.02, FL + dh / 2, t + Math.min(dw, Dp - 0.1) / 2);
+      box("dark", 0.04, 0.03, 0.08, W / 2 - t - 0.05, FL + 0.95, t + Math.min(dw, Dp - 0.1) - 0.08);
+      box("cover", 0.34, 0.38, 0.4, 0, FL + 0.19, Dp - 0.27);
+      box("shell", 0.38, 0.04, 0.43, 0, FL + 0.4, Dp - 0.27);
+      box("shell", 0.3, 0.32, 0.1, 0, FL + 0.6, Dp - 0.1);
+      const ub = -W / 2 + t + 0.13;
+      box("shell", 0.25, 0.8, 0.3, ub, FL + 0.4, 0.24);
+      box("dark", 0.16, 0.02, 0.18, ub, FL + 0.81, 0.24);
+      box("glass", 0.01, 0.42, 0.28, -W / 2 + t + 0.006, FL + 1.3, 0.24);
+      box("clight", 0.2, 0.01, 0.2, 0, top - 0.045, Dp / 2);
+    }
   }
   // a floor strip following the section width
   function floorStrip(C, B, zF, zA, y, key, inset) {
@@ -916,23 +1109,8 @@
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, binZ0 - binZ1), sd * (x0 + 0.01), ceilY - 0.06, (binZ0 + binZ1) / 2));
     }
     C.put("int", "liner", KT.xf(new THREE.PlaneGeometry(P.binInner * 2 + 0.04, zS0 - zS1).rotateX(HP), 0, ceilY, (zS0 + zS1) / 2));
-    // monuments: galleys and lavatories as real cabinets
-    for (const m of P.monuments) {
-      const z0 = zd(m.d0), z1 = zd(m.d1), zc = (z0 + z1) / 2, dz = z0 - z1;
-      const hw = B.halfWidthAt(zc, FL + 1.0) - P.wall - 0.03;
-      const x0 = m.side > 0 ? hw - m.w : -hw, x1 = m.side > 0 ? hw : -hw + m.w;
-      C.put("int", m.key || "shell", KT.xf(KT.rbox(x1 - x0, m.h, dz, 0.03, 1), (x0 + x1) / 2, FL + m.h / 2, zc));
-      if (m.galley) {
-        // stowage fronts: a grid of cart bays and ovens facing the aisle
-        const fx = m.side > 0 ? x0 - 0.005 : x1 + 0.005;
-        for (let r = 0; r < 3; r++) for (let q = 0; q < Math.max(1, Math.floor(dz / 0.35)); q++) {
-          C.put("int", "metal", KT.xf(new THREE.PlaneGeometry(0.3, 0.28), fx, FL + 1.1 + r * 0.3, z0 - 0.2 - q * 0.35, 0, m.side > 0 ? -HP : HP, 0));
-        }
-      } else {
-        const fx = m.side > 0 ? x0 - 0.005 : x1 + 0.005;
-        C.put("int", "cover", KT.xf(new THREE.PlaneGeometry(0.62, 1.9), fx, FL + 0.97, zc, 0, m.side > 0 ? -HP : HP, 0));
-      }
-    }
+    // monuments: galleys and lavatories built from their parts
+    for (const m of P.monuments) monument(C, B, m, FL, P.wall, zd);
     // the seats
     const seatRecs = [];
     const blocks = P.seats.blocks.map(function (b) { return { x: b.x, n: b.n, geo: seatBlock(b.n, P.seats.width) }; });
@@ -954,7 +1132,8 @@
     for (const b of blocks) disposeBlock(b.geo);
     // the flight deck
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * k), zSeat: zd(3.42 * k), halfW: B.halfWidthAt(zd(3.0 * k), FL + 0.9) - 0.12,
-      eyeY: FL + 0.52 + 0.8, seatX: 0.52, cushion: 0.52, overheadY: FL + 2.02, overheadW: 0.86 };
+      eyeY: FL + 0.52 + 0.8, seatX: 0.52, cushion: 0.52, overheadY: FL + 2.02, overheadW: 0.86,
+      controls: P.id === "narrowbody" ? "sidestick" : "yoke" };
     flightDeck(C, dk);
     // the cockpit door (hinged, opens into the flight deck)
     {
@@ -1006,11 +1185,12 @@
       aisles: [0],
       monuments: [
         { d0: 4.7, d1: 5.35, side: 1, w: 0.95, h: 2.05 },
-        { d0: 4.7, d1: 6.95, side: -1, w: 0.95, h: 2.05, galley: true, key: "metal" },
+        { d0: 4.7, d1: 6.95, side: -1, w: 0.95, h: 2.05, galley: true },
         { d0: 28.3, d1: 29.3, side: 1, w: 0.92, h: 2.05 },
         { d0: 28.3, d1: 29.3, side: -1, w: 0.92, h: 2.05 },
-        { d0: 30.95, d1: 31.25, side: 1, w: 1.5, h: 2.0, galley: true, key: "metal" },
-        { d0: 30.95, d1: 31.25, side: -1, w: 1.5, h: 2.0, galley: true, key: "metal" },
+        // aft galleys: 0.45 m deep, room for half-size trolleys behind the L2/R2 doors
+        { d0: 30.8, d1: 31.25, side: 1, w: 1.5, h: 2.0, galley: true },
+        { d0: 30.8, d1: 31.25, side: -1, w: 1.5, h: 2.0, galley: true },
       ],
       wing: {
         y: 2.62, dih: Math.tan(5.1 * Math.PI / 180),
@@ -1050,13 +1230,13 @@
       aisles: [0.97, -0.97],
       monuments: [
         { d0: 7.3, d1: 8.6, side: 1, w: 1.0, h: 2.1 },
-        { d0: 7.3, d1: 8.9, side: -1, w: 1.3, h: 2.1, galley: true, key: "metal" },
+        { d0: 7.3, d1: 8.9, side: -1, w: 1.3, h: 2.1, galley: true },
         { d0: 21.0, d1: 22.2, side: 1, w: 1.0, h: 2.1 },
         { d0: 21.0, d1: 22.2, side: -1, w: 1.0, h: 2.1 },
         { d0: 37.0, d1: 37.8, side: 1, w: 1.0, h: 2.1 },
         { d0: 37.0, d1: 37.8, side: -1, w: 1.0, h: 2.1 },
-        { d0: 51.2, d1: 52.1, side: 1, w: 1.8, h: 2.1, galley: true, key: "metal" },
-        { d0: 51.2, d1: 52.1, side: -1, w: 1.8, h: 2.1, galley: true, key: "metal" },
+        { d0: 51.2, d1: 52.1, side: 1, w: 1.8, h: 2.1, galley: true },
+        { d0: 51.2, d1: 52.1, side: -1, w: 1.8, h: 2.1, galley: true },
       ],
       wing: {
         y: 3.35, dih: Math.tan(6 * Math.PI / 180),
@@ -1158,8 +1338,10 @@
       C.movers.push(leaf);
       C.meta.doors.L1 = { kind: "airstair", z: zD, sillY: hy, skinX: hx, w: dW, h: dH, side: 1, open: -2.3 };
     }
-    // wings: low, swept, with winglets
-    const wy = CY - R * 0.62, dih = Math.tan(3 * Math.PI / 180), sw = Math.tan(27 * Math.PI / 180);
+    // wings: low, swept, with winglets. The wing box passes UNDER the cabin
+    // floor inside a belly fairing; at CY - 0.62 R its top stood 0.35 m above
+    // the floor and the aft cabin had a wing hump running across it.
+    const wy = FL - 0.5, dih = Math.tan(3 * Math.PI / 180), sw = Math.tan(27 * Math.PI / 180);
     const wd0 = 8.6;
     const ws = [[0, wd0, 4.5, 0.14], [1.1, wd0 + 1.1 * sw, 3.9, 0.135], [3.6, wd0 + 3.6 * sw, 2.95, 0.12], [9.6, wd0 + 9.6 * sw, 1.25, 0.1]];
     const wst = ws.map(function (s) { return { le: [s[0], wy + s[0] * dih, zd(s[1])], c: s[2], t: s[3], cam: 0.3 }; });
@@ -1172,6 +1354,15 @@
     ] });
     C.put("all", "accent", KT.wing(tipExtra.slice(1), { M: 16 }));
     C.put("all", "accent", KT.mirrorX(KT.wing(tipExtra.slice(1), { M: 16 })));
+    // belly fairing round the wing box (its upper edges end inside the
+    // fuselage, below the cabin floor)
+    {
+      const f = KT.body([
+        [zd(7.0), 0.95, 0.02, 0.02, 0.02, 2], [zd(7.9), 0.93, 0.6, 0.45, 0.22, 2.2], [zd(9.2), 0.92, 0.88, 0.5, 0.31, 2.6],
+        [zd(12.0), 0.92, 0.88, 0.5, 0.31, 2.6], [zd(13.6), 0.95, 0.55, 0.42, 0.22, 2.2], [zd(14.6), 1.0, 0.02, 0.02, 0.02, 2],
+      ]);
+      C.put("all", "belly", KT.patch(f, f.z0, f.z1, Math.PI - 0.6, TAU + 0.6, 0, 26, 14));
+    }
     // rear engines on stub pylons
     const ex = R + 0.78, ey = CY + 0.42, eL = 3.3, er = 0.56;
     for (const sd of [1, -1]) {
@@ -1195,13 +1386,13 @@
     gearLeg(C, { id: "N", x: 0, z: zd(2.4), top: CY - R + 0.2, r: 0.27, w: 0.16, n: 2, track: 0.26, axis: "x", up: -1.62, strutR: 0.06 });
     for (const sd of [1, -1]) {
       gearLeg(C, { id: sd > 0 ? "MP" : "MS", x: sd * 1.95, z: zd(11.35), top: wy + 1.95 * dih - 0.05, r: 0.36, w: 0.2, n: 2, track: 0.28,
-        axis: "z", up: sd * 1.62, strutR: 0.08, legDoor: { x: sd * 0.14, w: 0.72, h: 0.3, z: 0 } });
+        axis: "z", up: sd * 1.62, strutR: 0.08, legDoor: { x: sd * 0.14, w: 0.72, h: 0.2, z: 0 } });
     }
     lights(C, {
       navR: [[tip.le[0] + 0.05, tip.le[1], tip.le[2] - 0.1]], navG: [[-tip.le[0] - 0.05, tip.le[1], tip.le[2] - 0.1]],
       navW: [[0, finTopY - 0.2, zd(19.6)]],
       strobe: [[tip.le[0] + 0.06, tip.le[1], tip.le[2] - 0.35], [-tip.le[0] - 0.06, tip.le[1], tip.le[2] - 0.35]],
-      beacon: [[0, 6.2, htZ - 1.0], [0, CY - R - 0.05, zd(9.5)]],
+      beacon: [[0, 6.2, htZ - 1.0], [0, 0.57, zd(10.5)]],
       land: [[0, CY - R + 0.1, zd(2.2)]],
     });
     // interior: flight deck, club four, divan, galley, lav
@@ -1229,8 +1420,35 @@
     C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 1.8, 0.06, 2), -hwc, FL + 0.38, zd(10.6)));
     C.put("int", "leather", KT.xf(KT.rbox(0.14, 0.62, 1.8, 0.06, 2), -hwc - 0.26, FL + 0.7, zd(10.6)));
     for (let i = 0; i < 3; i++) seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: zd(10.0 + i * 0.6), face: -HP });
-    C.put("int", "wood", KT.xf(KT.rbox(0.6, 1.05, 1.1, 0.03, 1), hwc - 0.05, FL + 0.52, zd(4.95)));      // galley
-    C.put("int", "wood", KT.xf(KT.rbox(1.6, 1.8, 0.06, 0.02, 1), 0, FL + 0.9, zd(12.6)));                 // lav partition
+    // galley (port, aft of the door): a cabinet of drawers under a stone
+    // counter with a sink, a coffee machine on it. It was one brown box.
+    {
+      const gx = hwc - 0.05, gz = zd(4.95), fx = gx - 0.28;
+      C.put("int", "wood", KT.xf(KT.rbox(0.56, 0.92, 1.1, 0.02, 1), gx + 0.02, FL + 0.46, gz));
+      C.put("int", "liner", KT.xf(KT.rbox(0.62, 0.04, 1.14, 0.01, 1), gx, FL + 0.94, gz));
+      for (const dzq of [0.27, -0.27]) for (let r = 0; r < 3; r++) {
+        C.put("int", "wood", KT.xf(KT.rbox(0.02, 0.26, 0.5, 0.008, 1), fx - 0.005, FL + 0.17 + r * 0.29, gz + dzq));
+        C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.015, 0.02, 0.14), fx - 0.02, FL + 0.26 + r * 0.29, gz + dzq));
+      }
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.3, 0.012, 0.32), gx, FL + 0.962, gz - 0.25));
+      C.put("int", "shell", KT.tube([[gx + 0.2, FL + 0.96, gz - 0.25], [gx + 0.2, FL + 1.1, gz - 0.25], [gx + 0.08, FL + 1.08, gz - 0.25]], 0.012, 6, 5));
+      C.put("int", "dark", KT.xf(KT.rbox(0.25, 0.32, 0.22, 0.02, 1), gx + 0.08, FL + 1.12, gz + 0.3));
+    }
+    // aft lavatory: a partition with a doorway and its pocket door half out,
+    // a toilet against the aft bulkhead, a vanity with a basin. It was a flat
+    // brown slab across the cabin with no way through it.
+    bulkhead(C, B, zd(12.6), FL, { w: 0.62, h: 1.45 }, 1, "wood");
+    C.put("int", "wood", KT.xf(KT.rbox(0.3, 1.42, 0.03, 0.01, 1), 0.31, FL + 0.72, zd(12.6) - 0.025));
+    C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.02, 0.12, 0.05), 0.175, FL + 0.95, zd(12.6) - 0.025));
+    C.put("int", "cover", KT.xf(KT.rbox(0.36, 0.4, 0.42, 0.05, 2), 0, FL + 0.2, zd(13.72)));
+    C.put("int", "shell", KT.xf(KT.rbox(0.38, 0.04, 0.45, 0.02, 1), 0, FL + 0.42, zd(13.7)));
+    {
+      const vx = -(B.halfWidthAt(zd(13.0), FL + 0.4) - 0.1 - 0.21);
+      C.put("int", "wood", KT.xf(KT.rbox(0.42, 0.8, 0.62, 0.02, 1), vx, FL + 0.4, zd(13.05)));
+      C.put("int", "liner", KT.xf(KT.rbox(0.46, 0.03, 0.66, 0.01, 1), vx, FL + 0.815, zd(13.05)));
+      C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.24, 0.012, 0.28), vx, FL + 0.832, zd(13.05)));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.3, 0.01, 0.3), 0, FL + 1.5, zd(13.3)));
+    }
     C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), 0.52, FL + 1.78, zd(8.5)));
     C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), -0.52, FL + 1.78, zd(8.5)));
     const out = C.finish();
@@ -1685,10 +1903,49 @@
     }
     if (variant === "medical") R.put("cover", KT.xf(KT.rbox(0.6, 0.12, 1.9, 0.04, 2), 0.35, -0.1, -0.3));   // stretcher
     for (const kk in R.p) for (const g of R.p[kk]) C.put("int", kk, g);
+    // overhead console between the pilots, under the roof behind the windscreen
+    C.put("int", "panel", KT.xf(KT.rbox(0.34, 0.07, 0.55, 0.02, 1), 0, 1.03, 1.75));
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) C.put("int", "shell", KT.xf(new THREE.BoxGeometry(0.035, 0.02, 0.04), -0.105 + c * 0.07, 0.99, 1.9 - r * 0.15));
+    // the flight deck. The "deck" bucket is what cockpit.js hides while you
+    // fly (it draws its own live panel, cyclic, collective and pedals). Before:
+    // one tilted box for a panel with its screens facing the nose, one box for
+    // a console, and nothing to fly with.
     const D = parts();
-    D.put("panel", KT.xf(KT.rbox(1.2, 0.34, 0.24, 0.05, 2), 0, 0.2, 2.62, 0.3));
-    for (let i = 0; i < 3; i++) D.put("screen", KT.xf(new THREE.PlaneGeometry(0.28, 0.2), (i - 1) * 0.36, 0.22, 2.5, -0.3 + Math.PI, Math.PI, 0));
-    D.put("panel", KT.xf(KT.rbox(0.26, 0.34, 0.5, 0.04, 2), 0, -0.3, 2.3));
+    const TL = 0.35, PZ = 2.6, PY = 0.16, PDp = 0.1;
+    // panel-local -> deck: x across, y up the face, `out` metres toward the crew
+    const onP = function (g, x, y, out) { g.translate(x, y, -PDp / 2 - out); g.rotateX(TL); g.translate(0, PY, PZ); return g; };
+    D.put("panel", onP(KT.rbox(1.2, 0.34, PDp, 0.03, 2), 0, 0, -PDp / 2));
+    for (const x of [0.42, 0.15, -0.15, -0.42]) {
+      D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
+      D.put("screen", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
+      for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
+    }
+    D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
+    // centre console from the panel down to the floor, radios on its top
+    D.put("panel", KT.xf(KT.rbox(0.22, 0.5, 0.63, 0.03, 2), 0, -0.25, 2.235));
+    for (const z of [2.42, 2.2]) {
+      D.put("screen", KT.xf(new THREE.PlaneGeometry(0.14, 0.07), 0, 0.006, z, -HP));
+      for (const x of [-0.06, 0.06]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), x, 0.01, z - 0.07));
+    }
+    for (const s of [1, -1]) {
+      const x = s * 0.42;
+      // cyclic: a stick between the knees
+      D.put("dark", KT.xf(new THREE.CylinderGeometry(0.05, 0.07, 0.06, 12), x, -0.45, 2.06));
+      D.put("dark", KT.tube([[x, -0.43, 2.06], [x, -0.15, 2.02], [x, 0.02, 1.96]], 0.016, 6, 6));
+      D.put("dark", KT.xf(KT.rbox(0.04, 0.12, 0.045, 0.015, 2), x, 0.08, 1.95, -0.15));
+      D.put("shell", KT.xf(new THREE.BoxGeometry(0.018, 0.012, 0.018), x, 0.145, 1.955));
+      // collective: a lever along the pilot's left side with its twist grip
+      const xc = x + 0.29;
+      D.put("dark", KT.xf(KT.rbox(0.07, 0.1, 0.12, 0.02, 1), xc, -0.42, 1.28));
+      D.put("dark", KT.tube([[xc, -0.4, 1.28], [xc, -0.27, 1.6], [xc, -0.21, 1.76]], 0.018, 6, 6));
+      D.put("panel", KT.xf(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), xc, -0.185, 1.82, 1.2));
+      // pedals
+      for (const q of [-1, 1]) {
+        const px = x + q * 0.1;
+        D.put("dark", KT.xf(KT.rbox(0.07, 0.16, 0.025, 0.01, 1), px, -0.36, 2.48, 0.45));
+        D.put("dark", KT.tube([[px, -0.3, 2.51], [px, -0.04, 2.62]], 0.012, 2, 5));
+      }
+    }
     for (const kk in D.p) for (const g of D.p[kk]) C.put("deck", kk, g);
     // rotor: two bars 90 degrees apart (four blades), tail rotor on the port side
     const Rr = 4.72;

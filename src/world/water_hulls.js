@@ -252,6 +252,36 @@
   function addFixtureCyl(root, kind, r, h, x, y, z, material, seg) {
     return markFixture(root, addCyl(root, r, h, x, y, z, material, seg), kind);
   }
+  // A STEERING WHEEL: rim, spokes, hub and (n > 0) the turned handles past the
+  // rim. Every helm used to be a solid disc (a cylinder 6-7 cm thick). Built
+  // with its axle on Y, like the disc it replaces, so the callers' quarter
+  // turn (rotation.x = PI/2) stands it up the same way.
+  function addWheel(root, kind, r, x, y, z, material, spokes, handles) {
+    // one mesh: the parts are baked into a single geometry (a helm is one draw)
+    const parts = [];
+    const bake = function (g, px, py, pz, rx, ry, rz) {
+      if (rz) g.rotateZ(rz); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry);
+      g.translate(px, py, pz);
+      parts.push(g.index ? g.toNonIndexed() : g);
+    };
+    bake(new THREE.TorusGeometry(r, Math.max(0.014, r * 0.07), 6, 20), 0, 0, 0, Math.PI / 2);
+    bake(new THREE.CylinderGeometry(r * 0.18, r * 0.18, r * 0.34, 10), 0, 0, 0);
+    const n = spokes || 3;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.PI / 2;
+      bake(new THREE.BoxGeometry(r * 0.96, r * 0.07, r * 0.09), Math.cos(a) * r * 0.52, 0, Math.sin(a) * r * 0.52, 0, -a);
+    }
+    for (let i = 0; i < (handles || 0); i++) {
+      const a = (i / handles) * Math.PI * 2 + Math.PI / 2;
+      bake(new THREE.CylinderGeometry(r * 0.045, r * 0.06, r * 0.32, 6), Math.cos(a) * r * 1.14, 0, Math.sin(a) * r * 1.14, 0, -a, Math.PI / 2);
+    }
+    for (const g of parts) for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "uv") g.deleteAttribute(k);
+    const m = new THREE.Mesh(concatGeos(parts), material);
+    m.position.set(x || 0, y || 0, z || 0);
+    m.castShadow = false;
+    root.add(m);
+    return markFixture(root, m, kind || "helm-wheel");
+  }
   // Compact, human-scale furniture shared by every enclosed boat. These are
   // intentionally low-poly, but their anatomy is explicit: bases meet floors,
   // backs meet seats, tables have pedestals, and screens sit on consoles.
@@ -1457,7 +1487,7 @@
     addBox: addBox, addPrism: addPrism, addCyl: addCyl,
     addTubeBetween: addTubeBetween,
     declareRoom: declareRoom, markFixture: markFixture,
-    addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl,
+    addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
     addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
     addCabinShell: addCabinShell,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
