@@ -100,7 +100,7 @@ export default layout3dPreset({
       label: "Where he hangs his clothes and washes",
       focus: "BEFORE: a rail of clothes between two boards, on the wall by the front door. There is no sink anywhere. AFTER: a dressing alcove at the back: the closet rail, a vanity with a basin and a mirror, the bathroom beside it.",
       view: `${ROOM}
-        return motel ? { pos: L(0.15, 1.6, -0.2), look: L(1.55, 1.1, -3.4), fov: 72, stand: st }
+        return motel ? { pos: L(0.6, 1.6, -0.15), look: L(1.3, 1.0, -3.6), fov: 64, stand: st }
           : { pos: L(0.7, 1.6, 2.1), look: L(3.1, 1.15, 0.8), fov: 72, stand: st };`,
     },
     {
@@ -115,7 +115,9 @@ export default layout3dPreset({
       label: "His front door, window and cooler up close",
       focus: "BEFORE: a flat brown slab for a door, a white box under the window, a box for a lamp. AFTER: a door with its number, a handle, a lock and a kick plate, a cooler with louvres set in brick, a glass lamp.",
       view: `${ROOM}
-        return { pos: L(D.x - 1.9, 1.5, D.z + 3.0), look: L(D.x - 1.7, 1.2, D.z - 0.8), fov: 62, stand: st };`,
+        // (the hut stands a couple of metres inside the tower's shop glass: the camera stays on its side of the glass)
+        return motel ? { pos: L(D.x - 1.9, 1.5, D.z + 3.0), look: L(D.x - 1.7, 1.2, D.z - 0.8), fov: 62, stand: st }
+          : { pos: L(D.x - 2.25, 1.5, D.z + 0.55), look: L(D.x - 2.25, 1.2, D.z - 0.8), fov: 100, stand: st };`,
     },
   ],
 });
