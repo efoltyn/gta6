@@ -202,13 +202,61 @@
     const facades = new Set(cfg.facades || []);
     const tall = cfg.tall || {};
 
+    /* ---- THE COAST ---------------------------------------------------------
+       The coast was a compass circle of radius R with a beach the same width
+       all the way round. Now it is R plus a headland term that never goes
+       below zero (so everything the plan lays inside R stays on land): broad
+       headlands and the bays between them, seeded per island, held at R off
+       the harbour (south) and off the east coast (the airstrip, and the +x
+       line the sea's nav envelope is measured along).
+         coastR(a)        the grass edge's radius at bearing a = atan2(dz, dx)
+         coastDist(x, z)  the distance from the centre as the coast sees it:
+                          the true distance less the headland term, faded in
+                          over the last 80 m of land and out again 300-700 m
+                          offshore. Every radial law (the plain, the beach,
+                          the shelf) reads THIS instead of the true distance,
+                          so the beach and the shelf follow the headlands.
+         coastOut(e, a)   its inverse: the true radius whose coastDist is e
+                          (a mesh ring drawn in coastDist is placed with it) */
+    const CS = (cfg.seed | 0) * 0.7311 + 0.37;
+    const CAMP = 0.19 * R;
+    const angGap = function (a, b) { let d = Math.abs(a - b) % (Math.PI * 2); return d > Math.PI ? Math.PI * 2 - d : d; };
+    function coastDelta(a) {
+      const n = 0.55 * Math.sin(2 * a + 1.3 + CS) + 0.35 * Math.sin(3 * a + 0.4 + CS * 1.7) +
+        0.22 * Math.sin(5 * a + 2.1 + CS * 2.3) + 0.12 * Math.sin(7 * a + 0.2 + CS * 1.3) + 0.1 * Math.sin(9 * a + 0.9 + CS * 3.1);
+      // (below a quarter: a bay at R; the rest rises to the headlands)
+      let t = (0.5 + 0.5 * n / 1.3 - 0.25) / 0.6;
+      t = t < 0 ? 0 : t > 1 ? 1 : t;
+      t = t * t * (3 - 2 * t);
+      const hb = Math.min(1, angGap(a, Math.PI / 2) / 0.75), ea = Math.min(1, angGap(a, 0) / 0.55);
+      return CAMP * t * (hb * hb * (3 - 2 * hb)) * (ea * ea * (3 - 2 * ea));
+    }
+    function coastR(a) { return R + coastDelta(a); }
+    function coastW(d) {
+      if (d <= R - 80 || d >= R + 700) return 0;
+      if (d < R) { const u = (d - (R - 80)) / 80; return u * u * (3 - 2 * u); }
+      if (d <= R + 300) return 1;
+      const u = (d - (R + 300)) / 400; return 1 - u * u * (3 - 2 * u);
+    }
+    function coastDist(x, z) {
+      const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz);
+      if (d <= R - 80 || d >= R + 700) return d;
+      return d - coastDelta(Math.atan2(dz, dx)) * coastW(d);
+    }
+    function coastOut(e, a) {
+      const D = coastDelta(a);
+      let d = e;
+      for (let i = 0; i < 12; i++) d = e + D * coastW(d);
+      return d;
+    }
+
     /* ---- TERRAIN ---------------------------------------------------------
        The plain: 0 at the grass edge (where the beach's berm takes over),
        rising to plainRise metres plainRun metres in, with a broad swell of
        +-0.25 m so it is ground and not a table. Zero exactly at d = R. */
     const RISE = L.plainRise, RUN = L.plainRun * K;
     function plainBaseAt(x, z) {
-      const u = x - cx, v = z - cz, d = Math.sqrt(u * u + v * v);
+      const u = x - cx, v = z - cz, d = coastDist(x, z);
       if (d >= R) return 0;
       const inl = R - d;
       const swell = 0.25 * Math.sin(u * 0.019 / K + 1.1) * Math.sin(v * 0.023 / K + 0.3) * ss(0, 40 * K, inl);
@@ -314,8 +362,11 @@
       }
       return h;
     }
-    function onLand(x, z, margin) {
-      const d = Math.hypot(x - cx, z - cz);
+    // (lots, streets, cars and trees keep to the old round plate, so the
+    // town is laid exactly as it was, tree for tree: the disasters' tree
+    // laws see the same island; coast: true asks about the real coast)
+    function onLand(x, z, margin, coast) {
+      const d = coast ? coastDist(x, z) : Math.hypot(x - cx, z - cz);
       if (d <= R - (margin || 0)) return true;
       return x >= Q.x0 + 1 && x <= Q.x1 - 1 && z >= Q.z0 && z <= Q.z1 - 1;
     }
@@ -1093,6 +1144,7 @@
       stations: places.stations, helipad: places.helipad, fields: fields, beaches: beaches, trees: trees, cars: cars,
       districts: districts, lowGround: lowGround, rejects: why,
       airstrip: AIR, style: cfg.style || "harbour", seed: cfg.seed | 0,
+      coastR: coastR, coastDist: coastDist, coastOut: coastOut, coastDelta: coastDelta,
     };
   }
 

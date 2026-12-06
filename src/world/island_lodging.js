@@ -624,11 +624,15 @@
       keep.push({ x0: Math.min(c0[0], c1[0]), x1: Math.max(c0[0], c1[0]), z0: Math.min(c0[1], c1[1]), z1: Math.max(c0[1], c1[1]) });
       const sp = P(0.02, site.a);
       signAt = { lx: sp[0], lz: sp[1], ly: FIT.ceil(b, 0) - 0.5, lyaw: Math.atan2(n[0], n[1]), w: 2.0 };
-      // the hotel's office safe behind the desk, at its far end from the trolley
+      // the hotel's office safe BEHIND the counter, at its far end from the
+      // trolley, its door turned to the clerk. (It stood half a metre past
+      // the counter's end where any guest could walk up to it, and its
+      // inside test, 0.45 m from a wall it stood 0.42 m off, always failed:
+      // the safe then went to the lobby's open back corner instead.)
       if (IV.safe && !b._safeDone) {
-        const q = P(0.42, site.a - L / 2 - 0.5);
-        const inside = q[0] - 0.45 > In.x0 && q[0] + 0.45 < In.x1 && q[1] - 0.45 > In.z0 && q[1] + 0.45 < In.z1;
-        if (inside) try { IV.safe(b, { k: 0, lx: q[0], lz: q[1], yaw: Math.atan2(n[0], n[1]), grade: "office", of: 6000 + 9000 * FIT.hash(b.name || "hotel"), name: "office safe" }); } catch (e) {}
+        const q = P(0.46, site.a - L / 2 + 0.46);
+        const inside = q[0] - 0.4 > In.x0 && q[0] + 0.4 < In.x1 && q[1] - 0.4 > In.z0 && q[1] + 0.4 < In.z1;
+        if (inside) try { IV.safe(b, { k: 0, lx: q[0], lz: q[1], yaw: site.along === "z" ? 0 : Math.PI / 2, grade: "office", of: 6000 + 9000 * FIT.hash(b.name || "hotel"), name: "office safe" }); } catch (e) {}
         keep.push({ x0: q[0] - 0.6, x1: q[0] + 0.6, z0: q[1] - 0.6, z1: q[1] + 0.6 });
       }
     }

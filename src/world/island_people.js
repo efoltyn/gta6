@@ -600,8 +600,12 @@
     const I = b.interior;
     if (I && I.furn) for (const f of I.furn) if (f.L === 0 && !f.cleared && f.cols) for (const c of f.cols) cols.push(c);
     const R = 0.42;
+    // the base shop's sales floor (world/island_rooms.js), while no fit-out
+    // has cleared it: a customer is never put in the stockroom
+    const SR = I && I.sales && !(I.furn || []).some(function (f) { return f.L === 0 && f.cleared; }) ? I.sales : null;
     for (let lz = L.z0 + 0.9; lz <= L.z1 - 0.7; lz += 0.85) {
       for (let lx = L.x0 + 0.7; lx <= L.x1 - 0.7; lx += 0.85) {
+        if (SR && (lx < SR.x0 + 0.5 || lx > SR.x1 - 0.5 || lz < SR.z0 + 0.5 || lz > SR.z1 - 0.5)) continue;
         const r = { x0: lx - R, x1: lx + R, z0: lz - R, z1: lz + R };
         let ok = true;
         for (const q of F.keepOut) if (hitR(r, q)) { ok = false; break; }

@@ -29,6 +29,7 @@ const ISLAND_BASE = [
   'src/world/island_roads.js',
   'src/world/island_plan.js',
   'src/world/island_building.js',
+  'src/world/island_rooms.js',
   'src/world/island_night.js',
   'src/world/disaster_arena.js',
   'src/modes/survival.js',

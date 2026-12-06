@@ -133,7 +133,28 @@
     K.lbox(xa + 1.4, y + 0.05, (bz + zB) / 2, 0.9, 0.1, 0.9, 0xeeeeea);
 
     if (late()) yield 0;
-    // THE BEDROOM at the far end: the bed's head to the end wall
+    // THE BEDROOM at the far end, behind its own wall: a partition across the
+    // flat with a door by the hall side into a little inner lobby (the
+    // bathroom's door and the bedroom's open off it), the bathroom's side
+    // wall carried on to it with the bedroom's door in it. (The bed stood
+    // in the open beside the sofa.)
+    {
+      const zP = zB - s * 3.95, TW = 0.1, DWn = 0.9, DHn = 2.1;
+      const d0 = xa + 0.25, d1 = d0 + DWn;
+      K.lbox((xa + d0) / 2, y + H / 2, zP, d0 - xa, H, TW, WC, { solid: true });
+      K.lbox((d1 + xb) / 2, y + H / 2, zP, xb - d1, H, TW, WC, { solid: true });
+      K.lbox((d0 + d1) / 2, y + DHn + (H - DHn) / 2, zP, DWn, H - DHn, TW, WC);
+      for (const e of [d0, d1]) K.lbox(e, y + DHn / 2, zP, 0.06, DHn, TW + 0.04, 0xece8de);
+      K.lbox(d0 + 0.03, y + 1.03, zP + s * 0.5, 0.04, 2.04, 0.86, 0x8a6a4a);           // its door, open into the lobby
+      // the bathroom's side wall on to the partition, the bedroom's door in it
+      const e0 = bz - s * 0.25, e1 = e0 - s * DWn;                                     // the doorway, by the bathroom
+      const za2 = Math.min(bz, zP), zb2 = Math.max(bz, zP), q0 = Math.min(e0, e1), q1 = Math.max(e0, e1);
+      if (q0 - za2 > 0.05) K.lbox(bx, y + H / 2, (za2 + q0) / 2, TW, H, q0 - za2, WC, { solid: true });
+      if (zb2 - q1 > 0.05) K.lbox(bx, y + H / 2, (q1 + zb2) / 2, TW, H, zb2 - q1, WC, { solid: true });
+      K.lbox(bx, y + DHn + (H - DHn) / 2, (q0 + q1) / 2, TW, H - DHn, q1 - q0, WC);
+      for (const e of [q0, q1]) K.lbox(bx, y + DHn / 2, e, TW + 0.04, DHn, 0.06, 0xece8de);
+      K.lbox(bx + 0.48, y + 1.03, q0 + 0.03, 0.86, 2.04, 0.04, 0x8a6a4a);             // open into the bedroom
+    }
     const bcx = (bx + 0.2 + xb) / 2, bcz = zB - s * 1.12;
     const bedR = K.furnish("bed", bcx, bcz, y, s > 0 ? 0 : Math.PI, { len: 2.1, wide: 1.6, tone: "auto" });
     for (const sd of [-1, 1]) {
