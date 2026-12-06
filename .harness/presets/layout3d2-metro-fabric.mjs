@@ -13,7 +13,7 @@ const eye = (x, z, tx, tz, o) => `return Object.assign({ pos: [${x}, 1.7, ${z}],
 export default layout3dPreset({
   id: "layout3d2-metro-fabric",
   title: "The planned cities",
-  description: "Gang City West, the town rings and Kingsport: the backs of the terraces, the neighbourhood buildings, the car parks, the works, the river ends and the station.",
+  description: "Gang City West, the town rings and Kingsport: the backs of the terraces, the neighbourhood buildings, the car parks, the river street ends and the station.",
   subjects: [
     {
       id: "terrace-backs-air", kind: "layout", label: "Gang City West: a terrace block from 40 m",
@@ -45,11 +45,6 @@ return alongX ? { pos: [b.x1 - b.sw - 2, 1.7, mz], look: [b.x0, 1.9, mz], fov: 7
       id: "mall-carpark-top", kind: "fake3d", label: "Gang City West: the mall from 300 m",
       focus: "BEFORE: from the air the car park was stall lines painted on grass, with torn patches of asphalt (the lawn under it showed through). AFTER: the lawn is laid round the car parks, not under them, so the asphalt is solid at any height.",
       view: `return H.top(-1020, -700, 300);`,
-    },
-    {
-      id: "works-blocks", kind: "layout", label: "Gang City West: the works blocks by the terraces",
-      focus: "BEFORE: each works block was asphalt kerb to kerb, two sheds standing in a 10,000 m2 slab of tarmac across the street from the houses. AFTER: the hard standing is the service yard in front of the loading docks, open to both side streets, plus the tank pads. The rest is a planted verge with trees on the street faces.",
-      view: `return H.air(-1250, -1150, 110, -1000, -1080);`,
     },
     {
       id: "river-street-end", kind: "layout", label: "Kingsport: a downtown street at the river",
