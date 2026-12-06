@@ -407,7 +407,9 @@ CBZ.addLandmass(function(city){
   var ctex=(CBZ.arenaVenue&&CBZ.arenaVenue.canvasTex)||null;
 
   // ---- island + causeway apron (reachable from the west, x~700)
-  var island=new THREE.Mesh(new THREE.CylinderGeometry(R,R+7,6,28),mat(0x6a6e64));
+  // (the ring round the venue's apron is a planted verge, not a second
+  // concrete disc: from the air the site read as a white disc on a white disc)
+  var island=new THREE.Mesh(new THREE.CylinderGeometry(R,R+7,6,28),mat(0x5a7446));
   island.position.set(CX,-2.8,CZ);
   island.userData.arenaIsland=true;      // non-empty userData -> batch.js spares it
   root.add(island);
@@ -1222,6 +1224,110 @@ CBZ.addLandmass(function(city){
       }
     }
     siteInfo.bays=siteInfo.onSiteBays+siteInfo.overflowBays;
+    // ---- 4c. THE GROUND CAR PARKS. Everything above hangs on CBZ.venueSite,
+    //          and nothing in the game defines it: the on-site bays and the
+    //          overflow lot have never built a single bay, so a 20,000-seat
+    //          arena stood on a bare concrete disc in a field with one narrow
+    //          causeway to it and nowhere to leave a car. These are the lots
+    //          an arena actually has: two surface car parks on the open ground
+    //          north and south of the venue, each entered off the Mercy road
+    //          by its own throat, laid in standard 90-degree modules (two rows
+    //          of STALL_W x STALL_D either side of an AISLE_W aisle), lit by
+    //          twin-head masts on planted strips, and joined to the venue's
+    //          apron by a paved walk. A module that meets ground another place
+    //          has claimed is not laid. The cars go into siteInfo.park, which
+    //          the deferred filler below already reads.
+    (function groundLots(){
+      var BGU=THREE.BufferGeometryUtils;
+      if(!BGU||!BGU.mergeBufferGeometries)return;
+      var MOD=2*STALL_D+AISLE_W, STRIP=2.4, LX0=512, LX1=CX+120, Y=0.06;
+      var cols=Math.floor((LX1-LX0)/STALL_W);
+      var regs=(city&&city.regions)||[];
+      function claimed(x0,x1,z0,z1){
+        for(var i=0;i<regs.length;i++){
+          var r=regs[i]; if(!r)continue;
+          var n=r.name||"";
+          if(r.underlay===true||r.biome==="wilds"||/^Ironjaw|bridge|causeway|link/i.test(n))continue;
+          if(r.kind==="circle"){
+            var qx=Math.max(x0,Math.min(r.cx,x1)), qz=Math.max(z0,Math.min(r.cz,z1));
+            if(Math.hypot(qx-r.cx,qz-r.cz)<r.r+(r.pad||0)+6)return true;
+            continue;
+          }
+          if(r.minX==null||(r.maxX-r.minX)>1200||(r.maxZ-r.minZ)>1200)continue;
+          if(r.maxX<x0||r.minX>x1||r.maxZ<z0||r.minZ>z1)continue;
+          return true;
+        }
+        return false;
+      }
+      var slab=[],line=[],kerb=[],grass=[],pole=[],head=[],lens=[],walk=[];
+      function P(w,d,x,z,y){ return new THREE.PlaneGeometry(w,d).rotateX(-Math.PI/2).translate(x,y==null?Y:y,z); }
+      function mast(x,z){
+        pole.push(new THREE.CylinderGeometry(0.11,0.17,10,8).translate(x,5,z));
+        pole.push(new THREE.CylinderGeometry(0.06,0.06,2.6,6).rotateZ(Math.PI/2).translate(x,9.9,z));
+        for(var sg=-1;sg<=1;sg+=2){
+          head.push(new THREE.BoxGeometry(0.9,0.16,0.42).translate(x+sg*1.3,9.95,z));
+          lens.push(new THREE.BoxGeometry(0.78,0.02,0.32).translate(x+sg*1.3,9.86,z));
+        }
+        solid(x-0.2,z-0.2,x+0.2,z+0.2);
+      }
+      var made=0;
+      for(var side=-1;side<=1;side+=2){
+        var zEdge=CZ+side*(R+10), mods=0, zFar=zEdge;
+        for(var m=0;m<6;m++){
+          var a=zEdge+side*m*(MOD+STRIP), b=a+side*MOD;
+          if(claimed(LX0-30,LX1,Math.min(a,b),Math.max(a,b)))break;
+          var z0=Math.min(a,b), zc=(a+b)/2;
+          slab.push(P(LX1-LX0,MOD,(LX0+LX1)/2,zc));
+          for(var c=0;c<=cols;c++){
+            var x=LX0+c*STALL_W;
+            line.push(new THREE.BoxGeometry(0.12,0.02,STALL_D-0.3).translate(x,Y+0.01,z0+STALL_D/2));
+            line.push(new THREE.BoxGeometry(0.12,0.02,STALL_D-0.3).translate(x,Y+0.01,z0+MOD-STALL_D/2));
+          }
+          for(c=0;c<cols;c++){
+            var sx=LX0+(c+0.5)*STALL_W;
+            siteInfo.park.push({x:sx,z:z0+STALL_D/2,heading:0});
+            siteInfo.park.push({x:sx,z:z0+MOD-STALL_D/2,heading:Math.PI});
+            made+=2;
+          }
+          // kerb at the far (east) end of every module; the planted strip and
+          // its masts beyond each module
+          kerb.push(new THREE.BoxGeometry(0.3,0.15,MOD).translate(LX1+0.15,0.075,zc));
+          var sz=b+side*STRIP/2;
+          grass.push(new THREE.BoxGeometry(LX1-LX0,0.14,STRIP-0.3).translate((LX0+LX1)/2,0.07,sz));
+          for(var mx=LX0+20;mx<LX1-8;mx+=42)mast(mx,sz);
+          zFar=b; mods++;
+        }
+        if(!mods)continue;
+        var zlo=Math.min(zEdge,zFar), zhi=Math.max(zEdge,zFar);
+        // the feeder down the west side, and the throat off the Mercy road
+        slab.push(P(LX0-488,zhi-zlo,(LX0+488)/2,(zlo+zhi)/2));
+        slab.push(P(488-ROAD_X0-11.5,AISLE_W+2,(488+ROAD_X0+11.5)/2,zEdge+side*(STALL_D+AISLE_W/2)));
+        kerb.push(new THREE.BoxGeometry(LX1-487,0.15,0.3).translate((LX1+487)/2,0.075,zFar+side*(STRIP+0.15)));
+        // the walk from the lot to the venue's apron, on the arena's axis
+        var wz0=zEdge-side*1, wz1=CZ+side*(R-2);
+        walk.push(P(5,Math.abs(wz1-wz0),CX,(wz0+wz1)/2,Y+0.005));
+        if(CBZ.terrainFlattenUnder)CBZ.terrainFlattenUnder({name:"Ironjaw car park",minX:ROAD_X0+10,maxX:LX1+4,minZ:zlo-STRIP-2,maxZ:zhi+STRIP+2});
+      }
+      if(!slab.length)return;
+      function add(geos,mt,cast){
+        if(!geos.length)return;
+        var mesh=new THREE.Mesh(BGU.mergeBufferGeometries(geos),mt);
+        mesh.castShadow=!!cast; mesh.receiveShadow=true;
+        mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-car-parks";
+        root.add(mesh);
+        for(var i=0;i<geos.length;i++)geos[i].dispose();
+      }
+      add(slab,mat(0x3c3f44));
+      add(line,mat(0xe2e2de));
+      add(walk,mat(0xa9a7a0));
+      add(kerb,mat(0xb6b2a8));
+      add(grass,mat(0x4e6a38));
+      add(pole,mat(0x7d8186),true);
+      add(head,mat(0x55595e),true);
+      add(lens,mat(0xf4f1e2,{emissive:0xf4f1e2,ei:0.35}));
+      siteInfo.groundBays=made;
+      siteInfo.bays+=made;
+    })();
     // ---- 5. lamps: down the causeway, across the forecourt, over the lot ---
     if(VS&&VS.lampRow){
       var lp=[],i2;

@@ -262,19 +262,30 @@
     //      painted round them and a high mast lighting each gap
     let seed = 7;
     const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    /* THE YARD IS FULL. It was two blocks of six rows by the gate road, and
+       the apron between them and the cranes was bare concrete: a container
+       terminal with nowhere to put a container. A terminal's yard is blocks
+       the width of one stacking crane (six rows), one behind the other from
+       the road to the crane lane, with a truck lane between each band of
+       blocks and between blocks along the quay; it stops 10 m short of the
+       cranes' landward rail so the quay crane lane stays clear (the cranes'
+       legs stand 6 and 30 m back from the face). */
     const blocks = [];
-    for (let bx = X0 + 90; bx + 80 < X1 - 120; bx += 95) {
-      const k = Math.max(0, Math.min(line.length - 1, Math.round((bx + 40 - X0) / 10)));
-      const zTop = line[k].z - 40;                                      // landward of the crane rail
-      const z0 = APRON_Z + 8;
-      if (zTop - z0 < 14) continue;
-      const rows = Math.min(6, Math.floor((zTop - z0) / 3.2));
-      for (let r = 0; r < rows; r++) for (let c = 0; c < 6; c++) {
-        const h = 1 + ((rnd() * 4) | 0);
-        for (let l = 0; l < h; l++) box(BOXC[(rnd() * BOXC.length) | 0], bx + c * 13 + 6.1, QUAY_Y + 1.3 + l * 2.6, z0 + r * 3.2 + 1.2, 12.2, 2.5, 2.4);
+    const ROWS = 6, BAND = ROWS * 3.2, LANE_Z = 11, BLK_W = 78, LANE_X = 14;
+    for (let bx = X0 + 20; bx + BLK_W < X1 - 155; bx += BLK_W + LANE_X) {
+      let zTop = 1e9;
+      for (let x = bx; x <= bx + BLK_W + 0.1; x += 10) {
+        const k = Math.max(0, Math.min(line.length - 1, Math.round((x - X0) / 10)));
+        zTop = Math.min(zTop, line[k].z - 40);                          // landward of the crane rail
       }
-      solid(bx, z0, bx + 78, z0 + rows * 3.2, QUAY_Y + 10.5);
-      blocks.push({ x0: bx, x1: bx + 78, z0: z0, z1: z0 + rows * 3.2 });
+      for (let z0 = APRON_Z + 8; z0 + BAND <= zTop; z0 += BAND + LANE_Z) {
+        for (let r = 0; r < ROWS; r++) for (let c = 0; c < 6; c++) {
+          const h = 1 + ((rnd() * 4) | 0);
+          for (let l = 0; l < h; l++) box(BOXC[(rnd() * BOXC.length) | 0], bx + c * 13 + 6.1, QUAY_Y + 1.3 + l * 2.6, z0 + r * 3.2 + 1.2, 12.2, 2.5, 2.4);
+        }
+        solid(bx, z0, bx + BLK_W, z0 + BAND, QUAY_Y + 10.5);
+        blocks.push({ x0: bx, x1: bx + BLK_W, z0: z0, z1: z0 + BAND });
+      }
     }
     if (!LITE) {
       const PY = QUAY_Y + 0.015;
@@ -285,7 +296,10 @@
       }
       // the masts: one at each gap between the blocks and one at each end
       const mx = [];
-      if (blocks.length) { mx.push(blocks[0].x0 - 8); for (let i = 0; i + 1 < blocks.length; i++) mx.push((blocks[i].x1 + blocks[i + 1].x0) / 2); mx.push(blocks[blocks.length - 1].x1 + 8); }
+      // (one per lane between block columns, not per block: the yard is
+      // several bands deep now and a pair of bands in one column has no gap)
+      const colsX = []; for (const b of blocks) if (!colsX.some((c) => c.x0 === b.x0)) colsX.push(b);
+      if (colsX.length) { mx.push(colsX[0].x0 - 8); for (let i = 0; i + 1 < colsX.length; i++) mx.push((colsX[i].x1 + colsX[i + 1].x0) / 2); mx.push(colsX[colsX.length - 1].x1 + 8); }
       for (const x of mx) {
         const z = APRON_Z + 14;
         box(COL.grey, x, 14, z, 0.6, 28, 0.6);

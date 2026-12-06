@@ -4215,7 +4215,15 @@
         return false;
       };
       const B = ap.bounds;
-      const inB = function (lx, lz) { const w = ap.toWorldL(lx, lz); return w.x > B.minX && w.x < B.maxX && w.z > B.minZ && w.z < B.maxZ; };
+      // a mast stands on the ground inside the field or on land beyond it; only
+      // one out over the sea stands on a pile 3.5 m down (it sank 3.5 m into
+      // the farmland past the ends of a field on the continent)
+      const inB = function (lx, lz) {
+        const w = ap.toWorldL(lx, lz);
+        if (w.x > B.minX && w.x < B.maxX && w.z > B.minZ && w.z < B.maxZ) return true;
+        const W = CBZ.worldPlan;
+        return !!(W && W.landAt && W.landAt(w.x, w.z) > 2);
+      };
       for (let dd = REAL.malsrBarStep; dd <= len + 0.1; dd += REAL.malsrBarStep) {
         const lx = sg * (H0 + dd);
         if (blocked(lx, 0)) continue;

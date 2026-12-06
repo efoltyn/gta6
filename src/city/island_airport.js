@@ -2617,9 +2617,22 @@
         PARTS.addMerged(grp, kerb, PARTS.concreteMat(0x8f8b83), { cast: true });
         root.add(grp);
       }
-      slipway(midX, A_MAXZ, 0, 1);                    // north slipway
-      slipway(A_MINX, midZ, -1, 0);                   // west slipway
-      slipway(A_MAXX, midZ, 1, 0);                    // east slipway
+      /* THE FIELD IS ON LAND NOW. The world plan moved Halloran onto the
+         harbour's west shore: every side of it is farmland and road, and the
+         nearest water is the moat a kilometre off. The "seaward" gaps and
+         the three slipways were concrete ramps running down into a ploughed
+         field and holes in a security fence. A slipway and its gap are kept
+         only where there is really water beyond the edge (worldPlan.landAt
+         is the coast's signed distance: below zero is sea). */
+      const seaBeyond = function (x, z) {
+        const W = CBZ.worldPlan;
+        return !(W && W.landAt) || W.landAt(x, z) < 0;
+      };
+      const seaN = seaBeyond(midX, A_MAXZ + 25), seaW = seaBeyond(A_MINX - 25, midZ), seaE = seaBeyond(A_MAXX + 25, midZ);
+      if (seaN) slipway(midX, A_MAXZ, 0, 1);          // north slipway
+      if (seaW) slipway(A_MINX, midZ, -1, 0);         // west slipway
+      if (seaE) slipway(A_MAXX, midZ, 1, 0);          // east slipway
+      const PGN = seaN ? PG : 0, PGW = seaW ? PG : 0, PGE = seaE ? PG : 0;
 
       // THE FENCE (de-slop 2026-09-27): galvanised round posts every 3 m
       // with 45 degree barbed-wire outriggers leaning out to sea, a top rail,
@@ -2627,11 +2640,11 @@
       // (airport_kit.js). It was square posts every 8 m and panels of the
       // towers' window GLASS. Same runs, same gaps, still no collider.
       const runs = [];
-      runs.push([A_MINX, A_MAXZ, midX - PG, A_MAXZ]);
-      if (CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) runs.push([midX + PG, A_MAXZ, OPEN_X0, A_MAXZ]);
-      else runs.push([midX + PG, A_MAXZ, A_MAXX, A_MAXZ]);
-      runs.push([A_MINX, A_MINZ, A_MINX, midZ - PG], [A_MINX, midZ + PG, A_MINX, A_MAXZ]);
-      runs.push([A_MAXX, A_MINZ, A_MAXX, midZ - PG], [A_MAXX, midZ + PG, A_MAXX, A_MAXZ]);
+      runs.push([A_MINX, A_MAXZ, midX - PGN, A_MAXZ]);
+      if (CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) runs.push([midX + PGN, A_MAXZ, OPEN_X0, A_MAXZ]);
+      else runs.push([midX + PGN, A_MAXZ, A_MAXX, A_MAXZ]);
+      runs.push([A_MINX, A_MINZ, A_MINX, midZ - PGW], [A_MINX, midZ + PGW, A_MINX, A_MAXZ]);
+      runs.push([A_MAXX, A_MINZ, A_MAXX, midZ - PGE], [A_MAXX, midZ + PGE, A_MAXX, A_MAXZ]);
       runs.push([A_MINX, A_MINZ, gapX0, A_MINZ], [gapX1, A_MINZ, A_MAXX, A_MINZ]);
       /* THE AIRSIDE FENCE (redraw 2026-09-29). The island's edge fences above
          only keep cars out of the sea; the movement area had no security
@@ -2669,6 +2682,18 @@
       // without ever reading as a barrier in front of a door.
       if (CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) {
         const BH = 0.55, seg = 30;
+        // On land there is no sea to stop a car going into: the frontage is
+        // the kerb road, so the low wall stands at the road's far edge (its
+        // record is 14 m about KERB_Z) behind a 3.5 m footway, not across the
+        // middle of the carriageway at the field's edge.
+        const WALL_Z = seaN ? A_MAXZ : KERB_Z + 7 + 3.5;
+        if (!seaN) {
+          // the paving from the field's edge out to the wall (the road deck,
+          // 0.085 up, lies over its north half east of the forecourt)
+          const fw = new THREE.Mesh(new THREE.PlaneGeometry(OPEN_X1 - OPEN_X0, WALL_Z - A_MAXZ), mat(0xa9a7a0));
+          fw.rotation.x = -Math.PI / 2; fw.position.set((OPEN_X0 + OPEN_X1) / 2, 0.05, (A_MAXZ + WALL_Z) / 2);
+          fw.receiveShadow = true; fw.matrixAutoUpdate = false; fw.updateMatrix(); root.add(fw);
+        }
         const wallG = [], copeG = [];
         for (let x = OPEN_X0; x < OPEN_X1; x += seg) {
           const w = Math.min(seg, OPEN_X1 - x);
@@ -2676,11 +2701,11 @@
             // precast units with a 10 mm joint every 2.5 m, under a coping
             for (let u = 0; u < w - 0.01; u += 2.5) {
               const uw = Math.min(2.5, w - u) - 0.01;
-              wallG.push(PARTS.put(PARTS.boxM(uw, BH - 0.08, 0.28, 1), x + u + uw / 2 + 0.005, (BH - 0.08) / 2, A_MAXZ));
+              wallG.push(PARTS.put(PARTS.boxM(uw, BH - 0.08, 0.28, 1), x + u + uw / 2 + 0.005, (BH - 0.08) / 2, WALL_Z));
             }
-            copeG.push(PARTS.put(PARTS.boxM(w, 0.09, 0.4, 1), x + w / 2, BH - 0.045, A_MAXZ));
+            copeG.push(PARTS.put(PARTS.boxM(w, 0.09, 0.4, 1), x + w / 2, BH - 0.045, WALL_Z));
           } else {
-            box(x + w / 2, BH / 2, A_MAXZ, w, BH, 0.30, C_CONC, { cast: false });
+            box(x + w / 2, BH / 2, WALL_Z, w, BH, 0.30, C_CONC, { cast: false });
           }
           // `roadBarrier` is roadrules.js's own word (colliderExempt) and it is
           // the literally correct one: this run lies ALONGSIDE the kerb lane at
@@ -2688,7 +2713,7 @@
           // roadBlockAudit would read a 415 m parapet as a wall in a
           // carriageway and the gap law would try to cut the one thing out here
           // that must never be cut.
-          solid(x + w / 2, A_MAXZ, w, 0.30, 0, BH).roadBarrier = true;
+          solid(x + w / 2, WALL_Z, w, 0.30, 0, BH).roadBarrier = true;
         }
         if (PARTS) {
           PARTS.addMerged(root, wallG, PARTS.concreteMat(0xb3afa6), {});
@@ -2932,6 +2957,27 @@
       }
       inst.instanceMatrix.needsUpdate = true; root.add(inst);
     })();
+    /* THE LANDSIDE ROAD, BUILT. The airport's road to its terminal existed
+       only as records for the traffic code (the approach link along the
+       north edge, the perimeter spur down the east side, the kerb leg along
+       the front: see THE PERIMETER ACCESS ROAD below). None of it was ever
+       drawn. From the road the six-lane causeway ran up to the airport's
+       fence and stopped on mown grass, and the cars the traffic code sent
+       on to the terminal drove across the lawn beside the runway. This lays
+       the carriageway those records describe, on their own centrelines and
+       at their own 14 m: in through the gate, east along the fence, south
+       down the east side and west along the front to the forecourt. */
+    if (CBZ.buildHighway && CBZ.CONFIG.AIRPORT_ENTRY_V2 !== false) {
+      const cwX = (CW_MINX + CW_MAXX) / 2, LINK_Z = A_MINZ + 13;
+      CBZ.buildHighway(root, {
+        path: [{ x: cwX, z: A_MINZ - 0.5 }, { x: cwX, z: LINK_Z }, { x: PERIM_X, z: LINK_Z }, { x: PERIM_X, z: KERB_Z }, { x: PLZ_X1, z: KERB_Z }],
+        width: 14, lanesPerDir: 1, median: false, laneW: 3.4, theme: "asphalt",
+        guardrail: false, elevated: false, registerRoads: false, owner: "airport", rng: rng,
+      });
+      // the frontage road and its footway run 9 m past the field's edge: that
+      // strip is built ground too (the country gives way under it)
+      if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ name: "Halloran frontage", minX: TERM_X0 - 12, maxX: A_MAXX, minZ: A_MAXZ - 2, maxZ: KERB_Z + 12 });
+    }
 
     // =====================================================================
     //  12) POPULATE — passengers with luggage in the concourse, ground crew

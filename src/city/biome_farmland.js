@@ -300,6 +300,48 @@
       for (let k = 0; k < 7; k++) A.geo(new THREE.ConeGeometry(0.025, 0.16, 4), m4(Math.cos(k * 0.9) * 0.2, 2.10, Math.sin(k * 0.9) * 0.2, Math.sin(k * 0.9) * 1.2, 0, -Math.cos(k * 0.9) * 1.2), straw);
       return (farmGeoCache[key] = A.build("farm-scarecrow"));
     },
+    // HEDGE CLUMP — one 2.4 m length of field hedge, origin at the foot,
+    // run along z: three lumpy leaf masses of uneven height over a woody
+    // base, darker inside and low down. Instanced along every hedge line.
+    hedge: function () {
+      if (farmGeoCache.hedge) return farmGeoCache.hedge;
+      const A = new Acc(), r = frng(0x4ed6e);
+      for (let k = 0; k < 3; k++) {
+        const g = new THREE.IcosahedronGeometry(1, 1);
+        const P = g.attributes.position;
+        for (let i = 0; i < P.count; i++) {
+          const j = 0.82 + r() * 0.3;
+          P.setXYZ(i, P.getX(i) * j, P.getY(i) * j, P.getZ(i) * j);
+        }
+        const h = 1.25 + r() * 0.5;
+        g.scale(0.85 + r() * 0.2, h * 0.62, 0.62);
+        A.geo(g, m4((r() - 0.5) * 0.3, h * 0.55, -0.8 + k * 0.8, 0, r() * 3, 0), function (x, y) {
+          const v = 0.62 + Math.min(0.5, y * 0.28); return [v * 0.92, v, v * 0.84];
+        });
+      }
+      A.geo(new THREE.BoxGeometry(0.9, 0.35, 2.4), m4(0, 0.17, 0), [0.45, 0.42, 0.36]);
+      return (farmGeoCache.hedge = A.build("farm-hedge-clump"));
+    },
+    // HEDGEROW TREE — an oak left standing in the hedge: a trunk that forks
+    // into three limbs under a broad, broken crown. ~11 m, origin at the foot.
+    hedgeTree: function () {
+      if (farmGeoCache.hedgeTree) return farmGeoCache.hedgeTree;
+      const A = new Acc(), r = frng(0x0a4e), bark = [0.26, 0.21, 0.16];
+      A.geo(new THREE.CylinderGeometry(0.32, 0.45, 4.2, 8), m4(0, 2.1, 0), bark);
+      for (let k = 0; k < 3; k++) {
+        const a = k * 2.1 + r() * 0.5;
+        A.geo(new THREE.CylinderGeometry(0.14, 0.24, 3.2, 6), m4(Math.cos(a) * 0.7, 5.3, Math.sin(a) * 0.7, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5), bark);
+      }
+      for (let k = 0; k < 6; k++) {
+        const a = k * 1.05 + r() * 0.4, d = k ? 2.2 + r() * 1.2 : 0;
+        const g = new THREE.IcosahedronGeometry(2.2 + r() * 0.9, 1);
+        g.scale(1, 0.78, 1);
+        A.geo(g, m4(Math.cos(a) * d, 7.6 + r() * 1.6 + (k ? 0 : 1.2), Math.sin(a) * d), function (x, y) {
+          const v = 0.6 + Math.min(0.45, (y - 6) * 0.08); return [v * 0.30, v * 0.42, v * 0.20];
+        });
+      }
+      return (farmGeoCache.hedgeTree = A.build("farm-hedgerow-tree"));
+    },
     material: function (hex, double) {
       const key = "m" + hex + (double ? "d" : "");
       if (farmGeoCache[key]) return farmGeoCache[key];
@@ -420,14 +462,33 @@
       { name: "soy", base: 0x514f33, row: 0x55682f, period: 18, gap: 0.5, h: 0.7, plant: "wheat", green: M.leafGreen },
     ];
 
-    // a coarse grid of parcels with a dirt lane gutter between them.
+    /* THE FIELD PLAN. It was a 4 by 4 chessboard of equal 290 m squares with
+       a 10 m lane between every one, inside a square soil frame: from the air
+       a quilt in a picture frame, and no farm is laid out like that. A farm
+       is a few TRACKS off the county road, each block between them cut into
+       fields of whatever size the land was bought and hedged in, a farmyard
+       at the end of its own drive, and an edge that is whatever the last
+       field happens to be. So:
+         - the county road runs on north as the farm's spine track;
+         - east-west tracks branch off it, staggered either side (T junctions,
+           not one crossroads grid);
+         - every block between tracks is split, again and again at uneven
+           places, into fields 110 to 330 m across; the line between two
+           fields is a HEDGE (with oaks left standing in it), the side of a
+           field on a track is a post-and-rail fence with a field gate;
+         - the outer side of every edge field stops short by an uneven
+           amount, so the county ends in meadow, not a ruled line;
+         - the farmstead keeps its place (the old south-east cell's centre:
+           the barn, house, silos and everyone's work spots hang on it) in a
+           gravel yard on its own drive off the track. */
     const fieldArea = { minX: MINX + 40, maxX: MAXX - 40, minZ: MINZ + 40, maxZ: MAXZ - 40 };
     const COLS = 4, ROWS = 4, LANE = 10;
+    // (the old cell size: only the farmstead's place and the work-anchor
+    // fallback still read it)
     const cellW = (fieldArea.maxX - fieldArea.minX - LANE * (COLS - 1)) / COLS;
     const cellD = (fieldArea.maxZ - fieldArea.minZ - LANE * (ROWS - 1)) / ROWS;
-
-    // reserve the SE-ish cell for the farmstead (no crops there)
-    const homesteadCol = COLS - 1, homesteadRow = ROWS - 1;
+    const HS_X = fieldArea.minX + cellW / 2 + (COLS - 1) * (cellW + LANE);
+    const HS_Z = fieldArea.minZ + cellD / 2 + (ROWS - 1) * (cellD + LANE);
     const parcels = [];
 
     // build all plant instances per crop type into ONE InstancedMesh each
@@ -444,29 +505,129 @@
       plantMatrices[name].push(_m.clone());
     }
 
-    for (let r = 0; r < ROWS; r++) {
-      for (let c = 0; c < COLS; c++) {
-        const px = fieldArea.minX + cellW / 2 + c * (cellW + LANE);
-        const pz = fieldArea.minZ + cellD / 2 + r * (cellD + LANE);
-        if (c === homesteadCol && r === homesteadRow) { parcels.push({ px, pz, crop: null, homestead: true }); continue; }
-        if (parcelTouchesTown(px, pz, cellW, cellD)) continue; // town gets a clean block, never crop fragments under it
-        const crop = pick(CROPS);
-        // Alternate row direction per parcel. The rows are baked into the
-        // unified ground after this deterministic selection pass.
-        const rotY = (rng() < 0.5) ? Math.PI / 2 : 0;
-        parcels.push({ px, pz, crop, w: cellW, d: cellD, rotY });
+    const FA_W = fieldArea.maxX - fieldArea.minX, FA_D = fieldArea.maxZ - fieldArea.minZ;
+    const TRACK = 7;                                  // a farm track: one tractor wide, passing places aside
+    const SPINE_X = ROAD_X;
+    const YARD = { minX: HS_X - 78, maxX: Math.min(fieldArea.maxX + 20, HS_X + 92), minZ: HS_Z - 52, maxZ: Math.min(fieldArea.maxZ + 10, HS_Z + 62) };
+    const westTracks = [fieldArea.minZ + FA_D * 0.37, fieldArea.minZ + FA_D * 0.66];
+    const eastTracks = [fieldArea.minZ + FA_D * 0.26, YARD.minZ - TRACK / 2 - 2];
+    // tracks as segments {x0,z0,x1,z1} (centre lines), for paint and gates
+    const tracks = [];
+    tracks.push({ x0: SPINE_X, z0: fieldArea.minZ - 10, x1: SPINE_X, z1: HAS_TOWN ? TOWN.minZ : fieldArea.maxZ + 40 });
+    for (const z of westTracks) tracks.push({ x0: fieldArea.minX + 18, z0: z, x1: SPINE_X, z1: z });
+    for (const z of eastTracks) tracks.push({ x0: SPINE_X, z0: z, x1: fieldArea.maxX - 14, z1: z });
+    // the farmyard drive: off the lower east track, down into the yard
+    const DRIVE_X = YARD.minX + 30;
+    tracks.push({ x0: DRIVE_X, z0: eastTracks[1], x1: DRIVE_X, z1: YARD.minZ + 6 });
 
-        // close-up density: scatter a few hundred plant instances inside it.
-        if (crop.plant) {
-          const dens = crop.plant === "corn" ? 240 : crop.plant === "grass" ? 160 : 200;
-          for (let i = 0; i < dens; i++) {
-            const x = px + rr(-cellW / 2 + 2, cellW / 2 - 2);
-            const z = pz + rr(-cellD / 2 + 2, cellD / 2 - 2);
-            const sy = rr(0.8, 1.2);
-            pushPlant(crop.plant, x, (crop.h || 0.6) * sy / 2 + 0.04, z,
-              rr(0.8, 1.15), sy, rr(0.8, 1.15), rr(0, Math.PI));
-          }
+    // blocks between tracks; side flags say what bounds each side ("t" track, "e" county edge)
+    const HT = TRACK / 2 + 2.5;                       // track half-width + verge
+    const blocks = [];
+    {
+      const wz = [fieldArea.minZ].concat(westTracks, [fieldArea.maxZ]);
+      for (let i = 0; i < wz.length - 1; i++) blocks.push({
+        minX: fieldArea.minX, maxX: SPINE_X - HT, minZ: wz[i] + (i ? HT : 0), maxZ: wz[i + 1] - (i < wz.length - 2 ? HT : 0),
+        w: "e", e: "t", n: i ? "t" : "e", s: i < wz.length - 2 ? "t" : "e" });
+      const ez = [fieldArea.minZ].concat(eastTracks, [fieldArea.maxZ]);
+      for (let i = 0; i < ez.length - 1; i++) blocks.push({
+        minX: SPINE_X + HT, maxX: fieldArea.maxX, minZ: ez[i] + (i ? HT : 0), maxZ: ez[i + 1] - (i < ez.length - 2 ? HT : 0),
+        w: "t", e: "e", n: i ? "t" : "e", s: i < ez.length - 2 ? "t" : "e" });
+    }
+    // the hedges between fields (centre lines), laid where a block is split
+    const hedges = [];
+    const fields = [];
+    function split(b, depth) {
+      const bw = b.maxX - b.minX, bd = b.maxZ - b.minZ;
+      if (bw < 40 || bd < 40) return;
+      // the farmyard takes its corner of the block it stands in
+      if (b.minX < YARD.minX && b.maxX > YARD.minX && b.minZ < YARD.maxZ && b.maxZ > YARD.minZ && !b.yardDone) {
+        const cut = YARD.minX - 3;
+        hedges.push({ x0: cut + 1.5, z0: b.minZ, x1: cut + 1.5, z1: b.maxZ });
+        split(Object.assign({}, b, { maxX: cut, e: "h", yardDone: true }), depth);
+        return;                                       // east of the cut is the yard
+      }
+      const big = Math.max(bw, bd);
+      if (depth > 4 || (big < 330 && (depth > 1 || big < 200)) || big < 150) { fields.push(b); return; }
+      const t = rr(0.36, 0.64);
+      if (bw >= bd) {
+        const x = b.minX + bw * t;
+        hedges.push({ x0: x, z0: b.minZ, x1: x, z1: b.maxZ });
+        split(Object.assign({}, b, { maxX: x - 2, e: "h" }), depth + 1);
+        split(Object.assign({}, b, { minX: x + 2, w: "h" }), depth + 1);
+      } else {
+        const z = b.minZ + bd * t;
+        hedges.push({ x0: b.minX, z0: z, x1: b.maxX, z1: z });
+        split(Object.assign({}, b, { maxZ: z - 2, s: "h" }), depth + 1);
+        split(Object.assign({}, b, { minZ: z + 2, n: "h" }), depth + 1);
+      }
+    }
+    for (const b of blocks) split(b, 0);
+    // the county's edge: each edge field stops short by its own amount
+    for (const f of fields) {
+      if (f.w === "e") f.minX += rr(0, 60);
+      if (f.e === "e") f.maxX -= rr(0, 60);
+      if (f.n === "e") f.minZ += rr(0, 60);
+      if (f.s === "e") f.maxZ -= rr(0, 60);
+    }
+    // a hedge that now runs past the field ends it divides is trimmed to them
+    for (const h of hedges) {
+      let lo = Infinity, hi = -Infinity;
+      const vert = h.x0 === h.x1;
+      for (const f of fields) {
+        if (vert ? (Math.abs(f.maxX + 2 - h.x0) < 3 || Math.abs(f.minX - 2 - h.x0) < 3) : (Math.abs(f.maxZ + 2 - h.z0) < 3 || Math.abs(f.minZ - 2 - h.z0) < 3)) {
+          const a = vert ? f.minZ : f.minX, c = vert ? f.maxZ : f.maxX;
+          const ha = vert ? Math.min(h.z0, h.z1) : Math.min(h.x0, h.x1), hb = vert ? Math.max(h.z0, h.z1) : Math.max(h.x0, h.x1);
+          if (c > ha && a < hb) { lo = Math.min(lo, Math.max(a, ha)); hi = Math.max(hi, Math.min(c, hb)); }
         }
+      }
+      if (vert) { h.z0 = lo; h.z1 = hi; } else { h.x0 = lo; h.x1 = hi; }
+      h.ok = hi - lo > 8;
+    }
+    // the market town gets clean ground: a field that reaches it is cut back
+    // (whichever way loses less), or dropped if too little is left
+    function clipTown(f) {
+      if (!HAS_TOWN) return f;
+      const P = 10;
+      if (!(f.minX < TOWN.maxX + P && f.maxX > TOWN.minX - P && f.minZ < TOWN.maxZ + P && f.maxZ > TOWN.minZ - P)) return f;
+      const opts = [
+        Object.assign({}, f, { maxZ: TOWN.minZ - P, s: "t" }),
+        Object.assign({}, f, { maxX: TOWN.minX - P, e: "t" }),
+        Object.assign({}, f, { minX: TOWN.maxX + P, w: "t" }),
+      ].filter((o) => o.maxX - o.minX >= 50 && o.maxZ - o.minZ >= 50);
+      if (!opts.length) return null;
+      opts.sort((a, b) => (b.maxX - b.minX) * (b.maxZ - b.minZ) - (a.maxX - a.minX) * (a.maxZ - a.minZ));
+      return opts[0];
+    }
+    parcels.push({ px: HS_X, pz: HS_Z, crop: null, homestead: true });
+    for (let fi = 0; fi < fields.length; fi++) {
+      const f = clipTown(fields[fi]);
+      if (!f || f.maxX - f.minX < 50 || f.maxZ - f.minZ < 50) continue;
+      const w = f.maxX - f.minX, d = f.maxZ - f.minZ, px = (f.minX + f.maxX) / 2, pz = (f.minZ + f.maxZ) / 2;
+      const crop = pick(CROPS);
+      // rows run the long way of the field, as a drill does
+      const rotY = w >= d ? Math.PI / 2 : 0;
+      parcels.push({ px, pz, crop, w, d, rotY, sides: { n: f.n, s: f.s, e: f.e, w: f.w } });
+    }
+    // the stock fields: the two fields nearest the yard and the south-west
+    // corner are grazing (the herds are put there below)
+    {
+      const near = (x, z) => parcels.filter((p) => p.crop).sort((a, b) => Math.hypot(a.px - x, a.pz - z) - Math.hypot(b.px - x, b.pz - z))[0];
+      const pa = near(HS_X - 160, HS_Z - 40), pb = near(MINX + 130, MAXZ - 140);
+      const pasture = CROPS.find((c) => c.name === "pasture");
+      if (pa) pa.crop = pasture;
+      if (pb) { pb.crop = pasture; pb.sheep = true; }
+    }
+    for (const p of parcels) {
+      if (!p.crop || !p.crop.plant) continue;
+      // close-up density: scatter plant instances inside it, by area
+      const per = p.crop.plant === "corn" ? 240 : p.crop.plant === "grass" ? 160 : 200;
+      const dens = Math.round(per * Math.min(1.6, Math.max(0.35, (p.w * p.d) / (292 * 292))));
+      for (let i = 0; i < dens; i++) {
+        const x = p.px + rr(-p.w / 2 + 2, p.w / 2 - 2);
+        const z = p.pz + rr(-p.d / 2 + 2, p.d / 2 - 2);
+        const sy = rr(0.8, 1.2);
+        pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z,
+          rr(0.8, 1.15), sy, rr(0.8, 1.15), rr(0, Math.PI));
       }
     }
 
@@ -484,37 +645,37 @@
         ctx.fillStyle = css(color);
         ctx.fillRect(rx(x - w / 2), rz(z - d / 2), w / W * canvas.width, d / D * canvas.height);
       }
-      // Pastoral verge matches the continent's organic farm influence. Fields
-      // remain intentionally rectangular inside it (real agriculture is), but
-      // the COUNTY no longer ends at one giant square soil border.
-      // (the verge is the continent's own meadow, 0x56683a, so the county
-      // runs into the country round it without a seam)
+      function seg(a, color, wid) {
+        const x = (a.x0 + a.x1) / 2, z = (a.z0 + a.z1) / 2;
+        if (a.x0 === a.x1) rect(x, z, wid, Math.abs(a.z1 - a.z0) + wid, color);
+        else rect(x, z, Math.abs(a.x1 - a.x0) + wid, wid, color);
+      }
+      // the county is meadow (the continent's own, 0x56683a, so it runs into
+      // the country round it without a seam); there is no frame round it
       ctx.fillStyle = css(0x56683a); ctx.fillRect(0, 0, canvas.width, canvas.height);
-      rect(CX, CZ, (MAXX - MINX) - 14, (MAXZ - MINZ) - 14, 0x6b5641);
-      rect(CX, CZ, (MAXX - MINX) - 40, (MAXZ - MINZ) - 40, 0x51663a);
-      // real dirt access lanes
-      for (let c = 1; c < COLS; c++) {
-        const x = fieldArea.minX + c * cellW + (c - 0.5) * LANE;
-        rect(x, CZ, LANE, fieldArea.maxZ - fieldArea.minZ, 0x6b5641);
-      }
-      for (let r = 1; r < ROWS; r++) {
-        const z = fieldArea.minZ + r * cellD + (r - 0.5) * LANE;
-        rect(CX, z, fieldArea.maxX - fieldArea.minX, LANE, 0x6b5641);
-      }
-      // crop bodies + rows
+      // crop bodies + rows, with a 3 m headland of rough grass inside the fence
       for (const p of parcels) {
         if (!p.crop) continue;
-        rect(p.px, p.pz, p.w, p.d, p.crop.base);
+        rect(p.px, p.pz, p.w, p.d, 0x5a6c3e);
+        const iw = p.w - 6, id = p.d - 6;
+        rect(p.px, p.pz, iw, id, p.crop.base);
         const spacing = 6, band = Math.max(1.2, spacing * p.crop.gap);
         if (p.rotY) {
-          for (let z = p.pz - p.d / 2 + spacing / 2; z < p.pz + p.d / 2; z += spacing) rect(p.px, z, p.w, band, p.crop.row);
+          for (let z = p.pz - id / 2 + spacing / 2; z < p.pz + id / 2; z += spacing) rect(p.px, z, iw, band, p.crop.row);
         } else {
-          for (let x = p.px - p.w / 2 + spacing / 2; x < p.px + p.w / 2; x += spacing) rect(x, p.pz, band, p.d, p.crop.row);
+          for (let x = p.px - iw / 2 + spacing / 2; x < p.px + iw / 2; x += spacing) rect(x, p.pz, band, id, p.crop.row);
         }
       }
-      // irrigation is part of the same farm skin, not a second blue plane
-      rect(CX, fieldArea.minZ + cellD + LANE / 2, MAXX - MINX - 80, 1.4, 0x3a5a5e);
-      rect(fieldArea.minX + cellW + LANE / 2, CZ, 1.4, MAXZ - MINZ - 80, 0x3a5a5e);
+      // the farmyard: rolled gravel round the buildings
+      rect((YARD.minX + YARD.maxX) / 2, (YARD.minZ + YARD.maxZ) / 2, YARD.maxX - YARD.minX - 8, YARD.maxZ - YARD.minZ - 8, 0x7d7564);
+      rect((YARD.minX + YARD.maxX) / 2, (YARD.minZ + YARD.maxZ) / 2, YARD.maxX - YARD.minX - 14, YARD.maxZ - YARD.minZ - 14, 0x8a8170);
+      // the tracks: packed earth, a grass crown between the wheel ruts
+      for (const t of tracks) seg(t, 0x6f604a, TRACK + 1.5);
+      for (const t of tracks) seg(t, 0x7c6b52, TRACK);
+      for (const t of tracks) seg(t, 0x5f6a40, 1.1);
+      // the drainage ditch: along the spine's east verge and one east-west track
+      seg({ x0: SPINE_X + TRACK / 2 + 3, z0: fieldArea.minZ, x1: SPINE_X + TRACK / 2 + 3, z1: HAS_TOWN ? TOWN.minZ - 12 : fieldArea.maxZ }, 0x3a5a5e, 1.4);
+      seg({ x0: fieldArea.minX + 30, z0: westTracks[0] + TRACK / 2 + 3, x1: SPINE_X - TRACK / 2 - 3, z1: westTracks[0] + TRACK / 2 + 3 }, 0x3a5a5e, 1.4);
       const tex = new THREE.CanvasTexture(canvas);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.generateMipmaps = true;
@@ -612,17 +773,71 @@
         _m.compose(_p, _q, _scl); railMats.push(_m.clone());
       }
     }
-    // fence each cropped parcel
+    // fence each cropped parcel on the sides that face a track or the open
+    // county; a side shared with the next field is the hedge (below). A side
+    // on a track has a 5 m field gate in it, a third of the way along.
+    const GATE = 5;
+    function fenceSide(x0, z0, x1, z1, gate) {
+      if (!gate) { fenceLine(x0, z0, x1, z1); return; }
+      const L = Math.hypot(x1 - x0, z1 - z0); if (L < GATE * 3) { fenceLine(x0, z0, x1, z1); return; }
+      const t0 = 0.3 - GATE / 2 / L, t1 = 0.3 + GATE / 2 / L;
+      fenceLine(x0, z0, x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0);
+      fenceLine(x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1, x1, z1);
+    }
     for (const p of parcels) {
       if (!p.crop) continue;
-      const hw = p.w / 2 - 1, hd = p.d / 2 - 1;
-      fenceLine(p.px - hw, p.pz - hd, p.px + hw, p.pz - hd);
-      fenceLine(p.px + hw, p.pz - hd, p.px + hw, p.pz + hd);
-      fenceLine(p.px + hw, p.pz + hd, p.px - hw, p.pz + hd);
-      fenceLine(p.px - hw, p.pz + hd, p.px - hw, p.pz - hd);
+      const hw = p.w / 2 - 1, hd = p.d / 2 - 1, sd = p.sides || {};
+      if (sd.n !== "h") fenceSide(p.px - hw, p.pz - hd, p.px + hw, p.pz - hd, sd.n === "t");
+      if (sd.e !== "h") fenceSide(p.px + hw, p.pz - hd, p.px + hw, p.pz + hd, sd.e === "t");
+      if (sd.s !== "h") fenceSide(p.px + hw, p.pz + hd, p.px - hw, p.pz + hd, sd.s === "t");
+      if (sd.w !== "h") fenceSide(p.px - hw, p.pz + hd, p.px - hw, p.pz - hd, sd.w === "t");
     }
     buildInstanced(farmKit.post(), farmKit.material(hexOf(M.wood, 0x6e5132)), postMats, false);
     buildInstanced(farmKit.board(), farmKit.material(hexOf(M.woodLt, 0x9b7b4e)), railMats, false);
+
+    // THE HEDGES between fields: clumps every 2.2 m, an oak left standing
+    // every so often, a gateway gap in the middle of each so stock and a
+    // tractor can pass field to field. One collider per run, waist high.
+    {
+      const clumpMats = [], treeMats = [];
+      const up = new THREE.Vector3(0, 1, 0);
+      function hedgeRun(x0, z0, x1, z1) {
+        const L = Math.hypot(x1 - x0, z1 - z0); if (L < 3) return;
+        const ang = Math.atan2(x1 - x0, z1 - z0);
+        const n = Math.max(1, Math.round(L / 2.2));
+        for (let i = 0; i < n; i++) {
+          const t = (i + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+          _q.setFromAxisAngle(up, ang + rr(-0.12, 0.12));
+          _p.set(x + rr(-0.3, 0.3), 0, z + rr(-0.3, 0.3)); _scl.set(rr(0.85, 1.25), rr(0.8, 1.3), rr(0.9, 1.05));
+          _m.compose(_p, _q, _scl); clumpMats.push(_m.clone());
+        }
+        if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) {
+          const T = 0.6;
+          CBZ.colliders.push({ minX: Math.min(x0, x1) - T, maxX: Math.max(x0, x1) + T, minZ: Math.min(z0, z1) - T, maxZ: Math.max(z0, z1) + T, y0: 0, y1: 1.5, noCam: true });
+          fenceCols++;
+        }
+      }
+      for (const h of hedges) {
+        if (!h.ok) continue;
+        const L = Math.hypot(h.x1 - h.x0, h.z1 - h.z0), mx = (h.x0 + h.x1) / 2, mz = (h.z0 + h.z1) / 2;
+        const ux = (h.x1 - h.x0) / L, uz = (h.z1 - h.z0) / L, g = 3.5;
+        for (const [a, b] of [[[h.x0, h.z0], [mx - ux * g, mz - uz * g]], [[mx + ux * g, mz + uz * g], [h.x1, h.z1]]]) {
+          const pieces = CBZ.roadGapRun ? CBZ.roadGapRun(a[0], a[1], b[0], b[1], { id: "farm:hedge", thick: 1.2, min: 1.2 }) : [{ x0: a[0], z0: a[1], x1: b[0], z1: b[1] }];
+          for (const pc of pieces) hedgeRun(pc.x0, pc.z0, pc.x1, pc.z1);
+        }
+        for (let d = rr(20, 50); d < L - 10; d += rr(45, 110)) {
+          if (Math.abs(d - L / 2) < 12) continue;
+          const s = rr(0.8, 1.15);
+          _q.setFromAxisAngle(up, rr(0, 6.28));
+          _p.set(h.x0 + ux * d, 0, h.z0 + uz * d); _scl.set(s, s * rr(0.9, 1.1), s);
+          _m.compose(_p, _q, _scl); treeMats.push(_m.clone());
+          const R = 0.45 * s;
+          if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) CBZ.colliders.push({ minX: h.x0 + ux * d - R, maxX: h.x0 + ux * d + R, minZ: h.z0 + uz * d - R, maxZ: h.z0 + uz * d + R, noCam: true });
+        }
+      }
+      buildInstanced(farmKit.hedge(), farmKit.material(0x4f6a34), clumpMats, true);
+      buildInstanced(farmKit.hedgeTree(), farmKit.material(0xffffff), treeMats, true);
+    }
     CBZ.farmFenceSolids = fenceCols;
 
     // Irrigation channels are painted into the unified surface above.
@@ -946,7 +1161,8 @@
       { px: MINX + 120, pz: MINZ + 120 };
     placeHerd(M.cow, 12, pastureParcel.px, pastureParcel.pz, 26, 1.8, 1.1, 0.9);
     // sheep flock tighter, lighter
-    placeHerd(M.sheep, 16, MINX + 130, MAXZ - 140, 16, 1.0, 0.8, 0.6);
+    const sheepField = parcels.find((p) => p.sheep) || { px: MINX + 130, pz: MAXZ - 140 };
+    placeHerd(M.sheep, 16, sheepField.px, sheepField.pz, 16, 1.0, 0.8, 0.6);
 
     // =====================================================================
     // 8) TRACTOR + COMBINE — try traffic-car models so they read as vehicles;

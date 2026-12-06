@@ -1702,6 +1702,83 @@
       layout: L, arms: { x0: ARM_X0, x1: ARM_X1, s: BZ + L.armS, n: BZ + L.armN },
     };
 
+    /* THE CAR PARK AND THE WAY IN. A marina of a hundred berths stood on a
+       quay that no road reached: the shore road ran past 40 m away and
+       between them was rough grass and sand, so an owner had nowhere to
+       leave a car and no lane to drive in by. A marina's landside is a car
+       park behind the quay with a lane off the road. It is laid in the strip
+       between the nearest road west of the quay and the quay's own edge,
+       over the stretch of that strip that is dry the whole way across, as a
+       single double-loaded aisle running along the shore, entered from the
+       road at its middle. Merged: the slab, the bay lines, the kerbs. */
+    site.carPark = null;
+    (function marinaCarPark() {
+      const BGU = THREE.BufferGeometryUtils;
+      if (!BGU || !BGU.mergeBufferGeometries) return;
+      const BAY_W = 2.6, BAY_L = 5.4, AISLE = 7, MOD = 2 * BAY_L + AISLE;
+      let best = null;
+      for (const r of (city.roads || [])) {
+        if (!r || !r.vertical || !(r.len > 40)) continue;
+        const e = r.x + (r.w || 14) / 2;
+        if (e > QW0 - MOD - 4 || e < QW0 - 90) continue;
+        if (r.z - r.len / 2 > QZ1 - 30 || r.z + r.len / 2 < QS0 + 30) continue;
+        if (!best || e > best.e) best = { r: r, e: e };
+      }
+      if (!best) return;
+      const x0 = best.e + 3, x1 = QW0 - 1.5;
+      if (x1 - x0 < MOD + 2) return;
+      // the bays sit against the quay side of the strip; the aisle runs N-S
+      const xa = x1 - MOD;
+      const rz0 = Math.max(QS0, best.r.z - best.r.len / 2), rz1 = Math.min(QZ1, best.r.z + best.r.len / 2);
+      let runA = null, cur = null;
+      for (let z = rz0; z <= rz1; z += 3) {
+        const dry = !waterAt(x0 + 1, z) && !waterAt(xa, z) && !waterAt(x1 - 1, z) && !waterAt((x0 + x1) / 2, z);
+        if (dry) { if (!cur) cur = { z0: z, z1: z }; else cur.z1 = z; }
+        else if (cur) { if (!runA || cur.z1 - cur.z0 > runA.z1 - runA.z0) runA = cur; cur = null; }
+      }
+      if (cur && (!runA || cur.z1 - cur.z0 > runA.z1 - runA.z0)) runA = cur;
+      if (!runA || runA.z1 - runA.z0 < 30) return;
+      const z0 = runA.z0 + 4, z1 = Math.min(runA.z1 - 4, z0 + 120);
+      const n = Math.floor((z1 - z0) / BAY_W);
+      if (n < 8) return;
+      const zc = (z0 + z1) / 2, len = n * BAY_W;
+      const zs = zc - len / 2;
+      const slab = [], line = [], kerb = [];
+      const Y = 0.06;
+      // the slab: the two bay rows and the aisle, and the throat to the road
+      slab.push(new THREE.PlaneGeometry(MOD, len + 6).rotateX(-Math.PI / 2).translate(xa + MOD / 2, Y, zc));
+      slab.push(new THREE.PlaneGeometry(xa - best.e + 1, AISLE + 2).rotateX(-Math.PI / 2).translate((best.e - 1 + xa) / 2, Y, zc));
+      for (let k = 0; k <= n; k++) {
+        const z = zs + k * BAY_W;
+        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.02, 0.12).translate(xa + BAY_L / 2, Y + 0.01, z));
+        line.push(new THREE.BoxGeometry(BAY_L - 0.3, 0.02, 0.12).translate(xa + MOD - BAY_L / 2, Y + 0.01, z));
+      }
+      // kerbs: the quay side, the two ends, and the road side either side of the throat
+      const kb = (cx, cz, sx, sz) => kerb.push(new THREE.BoxGeometry(sx, 0.15, sz).translate(cx, 0.075, cz));
+      kb(x1 + 0.15, zc, 0.3, len + 6);
+      kb(xa + MOD / 2, zc - len / 2 - 3, MOD, 0.3);
+      kb(xa + MOD / 2, zc + len / 2 + 3, MOD, 0.3);
+      kb(xa - 0.15, (zc - len / 2 - 3 + zc - AISLE / 2 - 1) / 2, 0.3, len / 2 + 3 - AISLE / 2 - 1);
+      kb(xa - 0.15, (zc + len / 2 + 3 + zc + AISLE / 2 + 1) / 2, 0.3, len / 2 + 3 - AISLE / 2 - 1);
+      const add = (geos, mt) => {
+        const mesh = new THREE.Mesh(BGU.mergeBufferGeometries(geos), mt);
+        mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+        mesh.name = "marina-car-park"; root.add(mesh);
+        for (const g of geos) g.dispose();
+      };
+      const asph = cmat(0x3e4146);
+      add(slab, asph);
+      add(line, cmat(0xe4e4e0));
+      add(kerb, cmat(0xb6b2a8));
+      const slots = [];
+      for (let k = 0; k < n; k++) {
+        const z = zs + (k + 0.5) * BAY_W;
+        slots.push({ x: xa + BAY_L / 2, z: z, heading: Math.PI / 2 });
+        slots.push({ x: xa + MOD - BAY_L / 2, z: z, heading: -Math.PI / 2 });
+      }
+      site.carPark = { x0: best.e, x1: x1, z0: zc - len / 2 - 3, z1: zc + len / 2 + 3, bays: slots.length, slots: slots, roadX: best.r.x };
+    })();
+
     // =====================================================================
     //  7) FLOATING: hand the pontoon decks to WP-1's moving-platform
     //     primitive if it exists, else fall back to STATIC platform records
@@ -1960,6 +2037,23 @@
     // a pontoon is restrained by its piles: it heaves with the water but does
     // not surf the chop, so damp the target rather than tracking it raw.
     pontoonGrp.position.y += (y - pontoonGrp.position.y) * 0.25;
+  });
+
+  // the cars in the marina car park (deferred: a car needs the arena root)
+  let carParkRoot = null;
+  CBZ.onUpdate && CBZ.onUpdate(55.46, function () {
+    if (!site || !site.carPark || !CBZ.city || !CBZ.city.arena || !CBZ.cityAddParkedCar) return;
+    if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (carParkRoot === CBZ.city.arena.root) return;
+    carParkRoot = CBZ.city.arena.root;
+    let made = 0;
+    for (const s of site.carPark.slots) {
+      if (made >= 14) break;
+      if (CBZ.hash01 && CBZ.hash01(s.x, s.z, 0x3a1) > 0.4) continue;
+      let c = null;
+      try { c = CBZ.cityAddParkedCar(s.x, s.z, s.heading, {}); } catch (e) { c = null; }
+      if (c) made++;
+    }
   });
 
   /* ============================================================
