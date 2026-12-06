@@ -6811,6 +6811,9 @@
     return bounded(b, "shop:" + kind, function () { return furnishInteriorBody(b, kind, door); });
   }
   function furnishInteriorBody(b, kind, door) {
+    // a public building whose rooms city/civic_rooms.js plans (the fit-out
+    // builds them at the door): nothing is stood here
+    if (b._civicRoom) { if (CBZ.civicRoomEager) CBZ.civicRoomEager(b, kind); return null; }
     const W = b.w, D = b.d, FHl = b.FH;
     const inx = door.nx, inz = door.nz;            // inward unit (one axis is 0)
     const tx = -inz, tz = inx;                     // tangent (perpendicular) unit
@@ -7095,9 +7098,16 @@
             glow({ x: p.x, z: p.z }, 1.0, 0.3, 0.1, 0.06, 0x5b8bff, 0.7);  // counter screen
           }
         }
-        // a velvet queue rope (two short posts + a sagging rope) by the entrance
+        // a velvet queue rope (two short posts + a sagging rope) by the entrance.
+        // THE BANK ONLY now (its lobby is city/bank.js's to redo). In the civic
+        // halls these were two yellow sticks with a grey cube on top standing in
+        // an empty room, their rope typed across the doorway's own aisle where
+        // its gate always refused it: deleted. A civic hall's queue is the
+        // belted line city/civic_rooms.js stands in front of its counter.
+        if (kind === "bank") {
         for (const side of [-1, 1]) { const p = pt(4.6, side * 1.4, 0.6); if (p) { decor(p, 0.5, 0.16, 1.0, 0.16, 0xcaa64a); decor(p, 1.02, 0.22, 0.18, 0.22, 0x2a2f37); } }
         { const rp = pt(4.6, 0, 0.6); if (rp) decor(rp, 0.85, along ? 0.04 : 2.6, 0.06, along ? 2.6 : 0.04, 0x8a1f2b); }   // the rope span
+        }
         // (The deco steel vault — solid wall + round door + spokes — is CUT on
         //  bank lots: bank.js stands the REAL heist vault (CBZ.cityBankVault is
         //  the drill point) in that same corner, and the partition accents below
@@ -9711,7 +9721,14 @@
         // puts it, and gunstore.js builds it (a glass display counter is not
         // a brown box). Every other trade keeps the back-wall counter.
         const gunPlan = (shop.kind === "guns" && CBZ.gunShopPlan) ? CBZ.gunShopPlan(b) : null;
+        // A PUBLIC BUILDING IS ROOMS (city/civic_rooms.js CBZ.civicRoomPlan: the
+        // hospital, the courthouse, the counter halls). The plan says where the
+        // desk the clerk stands behind is; the fit-out builds it and everything
+        // else, so no brown counter box and no eager dresser here.
+        const civPlan = (!gunPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         if (gunPlan) ({ ccx, ccz, cw, cd } = gunPlan.counterBox);
+        else if (civPlan) ({ ccx, ccz, cw, cd } = civPlan.counterBox);
         else {
           ({ ccx, ccz, cw, cd } = fitCounter(b, door.nx, ccx, ccz, cw, cd));
           b.lbox(ccx, 0.6, ccz, cw, 1.2, cd, 0x6b4a2a, { solid: true });
@@ -9732,7 +9749,7 @@
         }
         // THE FIT-OUT (city/fitout.js) learns what this ground floor is: the
         // trade, the counter it stands behind, the door you came in by.
-        if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
+        if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, 0, civPlan ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
           { kind: shop.kind, name: shop.name, counter: { x: ccx, z: ccz, w: cw, d: cd }, door: b.localDoor,
             flags: { gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot, chop: !!shop.chop, realtor: !!shop.realtor, retail: !!shop.retail } });
         // the district field stacks HOMES over the storefront — stairs (and
@@ -9761,6 +9778,11 @@
             // fit-out builds when you walk in (no eager interior per storey)
             if (k >= baseShopSt && CBZ.fitoutDeclare) {
               CBZ.fitoutDeclare(b, k * FH, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k, floors: shopStoreys });
+              continue;
+            }
+            // the storey over a hospital's emergency floor is its ward, not an office
+            if (civPlan && CBZ.civicRoomUpper && CBZ.civicRoomUpper(b, shop.kind, k) && CBZ.fitoutDeclare) {
+              CBZ.fitoutDeclare(b, k * FH, "civicward", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { kind: shop.kind, floor: k, floors: shopStoreys });
               continue;
             }
             if (deferShopInt) eagerUpperK.push(k);

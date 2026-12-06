@@ -8485,6 +8485,75 @@
     hallBack(h, P, anchors, "reception");
     return cvOut(anchors);
   }
+  /* CITY HALL, THE GROUND FLOOR. It was the generic office lobby on a 43 x 31 m
+     plate: one reception desk and a bench in an empty hall, with the
+     strongroom's barred door on the public floor beside the entrance. Now it
+     is planned like the two floors over it: a public hall inside the door
+     (the information desk, two service counters across its far side with
+     their clerks, benches for whoever is waiting), the city clerk's office
+     and the treasurer's either side of it, a hearing room and the licences
+     office behind those, the corridor across the building and offices off it.
+     The strongroom's door (city/govcomplex.js 5d hands its place in
+     opts.vault) is inside the treasurer's office: behind a wall and a door,
+     out of sight of the entrance. */
+  function progCityHallGround(r, h, opts) {
+    cvFitStart(r, h);
+    shell(h, r);
+    const anchors = [];
+    const P = hallPlan(r, h), F = P.F;
+    const V = opts && opts.vault ? opts.vault : null;
+    const vd = V ? F.inv(V.x, V.z) : null;
+    if (V && CV_FIT.doors) CV_FIT.doors.push({ x: V.x, z: V.z, w: (V.w || 2.0) + 0.6 });   // nothing stands in its doorway
+    const sv = vd ? (vd.l >= 0 ? 1 : -1) : 1;                 // the strongroom's side of the building
+    const lH = P.lMax * 0.46, dM = Math.max(P.dCor0 * 0.5, vd ? Math.min(P.dCor0 - 4, vd.d + 3.2) : 0);
+    F.wallL(P.dCor0, -P.lMax, P.lMax, [{ c: 0, w: 3.4 }, { c: (lH + P.lMax) / 2, w: 1.6, leaf: -1, hinge: 1 }, { c: -(lH + P.lMax) / 2, w: 1.6, leaf: -1, hinge: -1 }]);
+    for (const s of [-1, 1]) {
+      F.wallD(s * lH, P.dF, P.dCor0, [{ c: dM * 0.62, w: 1.6, leaf: s, hinge: 1 }]);
+      F.wallL(dM, s > 0 ? lH : -P.lMax, s > 0 ? P.lMax : -lH, []);
+    }
+    hallCorridor(h, P);
+    const side = function (s) { return s > 0 ? [lH + 0.12, P.lMax - 0.05] : [-P.lMax + 0.05, -lH - 0.12]; };
+    const a = side(sv), c = side(-sv);
+    // the strongroom's side: the treasurer in front (its door is in his far wall, behind his desk), licences behind
+    roomReception(h, F.rect(P.dF + 0.05, dM - 0.12, a[0], a[1]), F.door(dM * 0.62, sv * lH, sv, true), anchors, { rug: CV.green });
+    roomOffice(h, F.rect(dM + 0.12, P.dCor0 - 0.12, a[0], a[1]), F.door(P.dCor0, sv * (lH + P.lMax) / 2, -1), anchors, { carpet: CV.green });
+    // the other side: the city clerk in front, the hearing room behind
+    roomReception(h, F.rect(P.dF + 0.05, dM - 0.12, c[0], c[1]), F.door(dM * 0.62, -sv * lH, -sv, true), anchors, { rug: CV.red });
+    roomHearing(h, F.rect(dM + 0.12, P.dCor0 - 0.12, c[0], c[1]), F.door(P.dCor0, -sv * (lH + P.lMax) / 2, -1), anchors, { carpet: CV.green });
+    // THE PUBLIC HALL, in its own frame from the street door
+    const R = cvRoom(h, F.rect(P.dF + 0.05, P.dCor0 - 0.12, -lH + 0.12, lH - 0.12), F.door(P.dF, 0, 1));
+    if (R) {
+      R.floor(0, R.dep, -R.half, R.half, CV.marble);
+      R.rug(1.4, R.dep - 0.6, -1.3, 1.3, CV.red, CV.gold, 0.12);
+      // the information desk, beside the way in
+      const info = R.piece("desk", 4.4, -Math.min(4.2, R.half - 2.2), R.faceIn, { len: 2.2, deep: 0.8, tone: CV_LEATHER, solid: true });
+      if (info) R.seatAnchor(anchors, info, 0, "clerk");
+      // the service counters across the far side, either side of the way through, a clerk behind each
+      const cl = Math.max(2.4, Math.min(5.2, R.half - 3.0)), cc = 2.2 + cl / 2, cd = R.dep - 1.7;
+      for (const s of [-1, 1]) {
+        R.piece("counter", cd, s * cc, R.faceIn, { len: cl, deep: 0.7, tone: CV_LEATHER, solid: true });
+        // a brass rail on posts along its public edge, a ledger and a stamp rack on top
+        for (let i = 0; i <= 3; i++) R.box(cd - 0.42, s * (cc - cl / 2 + 0.1 + i * (cl - 0.2) / 3), 0.92, 0.2, 0.03, 0.03, CV.gold);
+        R.box(cd - 0.42, s * cc, 1.12, 0.03, cl - 0.2, 0.03, CV.gold);
+        R.box(cd, s * (cc - cl * 0.25), 0.92, 0.03, 0.34, 0.26, CV.ink);
+        R.box(cd, s * (cc + cl * 0.2), 0.92, 0.1, 0.3, 0.12, CV.panelL);
+        R.anchor(anchors, cd + 0.75, s * cc, R.faceIn, "clerk", null);
+        R.flag(R.dep - 0.5, s * (cc + cl / 2 + 0.7), s < 0 ? CV.blue : CV.red);
+      }
+      // the public: benches in rows facing the counters, an aisle down the runner
+      const bl = Math.max(1.6, Math.min(3.2, R.half - 3.0));
+      for (let d = 7.4; d < cd - 3.2; d += 1.5) for (const s of [-1, 1]) R.piece("bench", d, s * (1.9 + bl / 2), R.faceOut, { len: bl, tone: CV_LEATHER, solid: true });
+      for (const s of [-1, 1]) {
+        R.piece("planter", 0.8, s * (R.half - 0.8), 0, { kind: "tree", s: 0.9 });
+        R.art(R.dep * 0.72, s * R.wl, -s, 2.0, 1.3, 2.1, s < 0 ? 0x3a4450 : 0x4a3a30, true);
+      }
+      R.chandelier(R.dep * 0.3, 0, 1.6);
+      R.chandelier(R.dep * 0.72, 0, 1.6);
+      R.anchor(anchors, 1.2, Math.min(2.4, R.half - 0.8), R.faceOut, "guard", "foldarms");
+    }
+    hallBack(h, P, anchors, "office");
+    return cvOut(anchors);
+  }
   // THE MAYOR'S FLOOR: the mayor's office, the anteroom, the deputy's office
   function progMayorsOffice(r, h, opts) {
     cvFitStart(r, h);
@@ -8685,7 +8754,7 @@
   const CIVIC_PROGRAMS = {
     rotunda: progRotunda, capitolfloor: progCapitolFloor,
     chamber: progChamber, chambergallery: progChamberGallery,
-    councilchamber: progCouncilChamber, mayorsoffice: progMayorsOffice,
+    cityhallground: progCityHallGround, councilchamber: progCouncilChamber, mayorsoffice: progMayorsOffice,
     govresidence: progGovResidence, govprivate: progGovPrivate,
   };
   const CIVIC_NAMES = Object.keys(CIVIC_PROGRAMS);

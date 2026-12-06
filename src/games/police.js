@@ -878,7 +878,13 @@
     // ---- THE PUBLIC FLOOR: benches for whoever is waiting, the flags behind the desk
     if (k) {
       slatBench(k, 12.4, -3.6, 0, 2.4); slatBench(k, 10.4, -1.2, Math.PI / 2, 2.4); slatBench(k, -12.2, 3.8, 0, 2.4);
-      flagStand(k, -8.25, 1.75, 0x1b2a44, 0xd8b84a); flagStand(k, -2.0, 1.75, 0x7a1f24, 0xe8e4d4);
+    }
+    // the flags behind the desk are the game's own (city/flags.js: the stand, the pole, the cloth in its folds)
+    if (CBZ.flags && CBZ.flags.staff) {
+      const o = venue.origin, nat = CBZ.flags.nationAt ? CBZ.flags.nationAt(o.x, o.z) : "republic";
+      let cityId = nat;
+      try { const c = CBZ.polity && CBZ.polity.of ? CBZ.polity.of(o.x, o.z) : null; if (c && c.id) cityId = "city:" + c.id; } catch (e) {}
+      try { CBZ.flags.staff(g, { x: -8.2, y: 0.12, z: 1.75, flyX: 0, flyZ: 1, id: nat }); CBZ.flags.staff(g, { x: -2.05, y: 0.12, z: 1.75, flyX: 0, flyZ: 1, id: cityId }); } catch (e) {}
     }
     ctx.solid(11.2, -3.9, 13.6, -3.35, 0, 0.5); ctx.solid(10.1, -2.4, 10.66, 0, 0, 0.5); ctx.solid(-13.4, 3.5, -11, 4.06, 0, 0.5);
 
@@ -1203,23 +1209,6 @@
     }
     for (let i = 0; i < 4; i++) k.box(0, 0.445, -0.165 + i * 0.115, len, 0.03, 0.1, OAK, "gloss");
     for (let i = 0; i < 3; i++) k.box(0, 0.6 + i * 0.13, -0.232 - i * 0.021, len, 0.1, 0.025, OAK, "gloss", -0.16);
-  }
-  // an indoor flag on its stand: a weighted base, the pole, a gilt ball, the
-  // cloth hanging in folds with a fringe
-  function flagStand(k, x, z, cloth, trim) {
-    k.frame(x, 0, z, 0);
-    k.cyl(0, 0.025, 0, 0.17, 0.19, 0.05, 0x8a7a3a, "metal", 0, 0, 0, 16);
-    k.cyl(0, 0.08, 0, 0.06, 0.1, 0.06, 0x8a7a3a, "metal", 0, 0, 0, 12);
-    k.cyl(0, 1.2, 0, 0.016, 0.016, 2.3, 0x4a3626, "gloss", 0, 0, 0, 8);
-    k.sphere(0, 2.39, 0, 0.04, 0xd8b84a, "metal");
-    k.cyl(0, 2.3, 0, 0.022, 0.022, 0.04, 0xd8b84a, "metal", 0, 0, 0, 8);
-    // the cloth: five folds falling from the head of the pole, each a little
-    // longer and turned a little more than the last
-    for (let i = 0; i < 5; i++) {
-      const u = 0.035 + i * 0.062, h = 1.2 - i * 0.07, ry = (i % 2 ? 0.5 : -0.45) + i * 0.05;
-      k.box(u, 2.26 - h / 2 - i * 0.03, (i % 2 ? 0.02 : -0.02), 0.075, h, 0.012, i === 2 ? trim : cloth, "solid", 0, ry, 0.03 + i * 0.012);
-    }
-    k.box(0.16, 1.02, 0, 0.3, 0.025, 0.02, trim, "solid", 0, 0.2, 0.05);            // the fringe
   }
   function penFence(ctx, k, linkPanel, x, z, w, d) {
     const along = w > d, len = Math.max(w, d);
