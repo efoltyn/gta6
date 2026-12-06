@@ -1737,17 +1737,26 @@
       const VERGE_G = mixHex(LANE, fl === "desert" ? 0x7a6a48 : 0x3d4622, 0.55);
       const CROWN = mixHex(fl === "desert" ? 0x8c7a55 : 0x44522a, 0, 0.3);
       const laneG = [], laneV = [], laneC = [], ends = [];
+      // lay a flat sheet on the land under it (out here the ground is the
+      // country's, graded within 12 cm of level: fringeFree)
+      const drape = function (g) {
+        const P0 = g.attributes.position;
+        if (CBZ.cityGroundHeightAt) for (let i = 0; i < P0.count; i++) P0.setY(i, P0.getY(i) + Math.max(0, +CBZ.cityGroundHeightAt(P0.getX(i), P0.getZ(i)) || 0));
+        return g;
+      };
       for (const st of FR.stubs) {
         const vertical = st.x0 === st.x1;
         const len = vertical ? Math.abs(st.z1 - st.z0) : Math.abs(st.x1 - st.x0);
         if (!(len > 6)) continue;
         const seg = { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, vertical: vertical, len: len };
-        laneV.push(trackGeo(seg, st.w / 2 + 0.9, 0.04, 0x72b, 2.5));
-        laneG.push(trackGeo(seg, st.w / 2 - 0.6, 0.05, 0x72a, 2.5));
-        laneC.push(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, 0.06, 0x72c, 2.0));
+        laneV.push(drape(trackGeo(seg, st.w / 2 + 0.9, 0.04, 0x72b, 2.5)));
+        laneG.push(drape(trackGeo(seg, st.w / 2 - 0.6, 0.05, 0x72a, 2.5)));
+        laneC.push(drape(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, 0.06, 0x72c, 2.0)));
+        // (track: the country's ground lays no gravel bed along it; that bed
+        // was the pale slab the lane read as from the air)
         if (cfg.pushCityRoads !== false && A && A.roads) {
           A.roads.push(Object.assign({}, seg, { district: cfg.district || "town", w: st.w, lanesPerDir: 1, laneW: st.w / 2,
-            rural: true, lane: true, noTraffic: true, litByTown: true, owner: cfg.district || cfg.name, name: (cfg.name || "Town") + " Lane" }));
+            rural: true, track: true, lane: true, noTraffic: true, litByTown: true, owner: cfg.district || cfg.name, name: (cfg.name || "Town") + " Lane" }));
         }
         ends.push({ x: st.x1, z: st.z1, nx: Math.sign(st.x1 - st.x0), nz: Math.sign(st.z1 - st.z0), w: st.w });
       }
@@ -1761,7 +1770,7 @@
         const n = dr.lt.door, tx = -n.nz, tz = n.nx;
         const reach = TP.VERGE + 1.0, len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
         const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
-        driveG.push(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045));
+        driveG.push(drape(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045)));
       }
       // (a drive is gravel laid on the earth: a shade lighter than the lane)
       if (driveG.length) mergeAdd(root, driveG, layerMat(mixHex(LANE, 0x7d776c, 0.35), 1), { receive: true });

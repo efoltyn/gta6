@@ -44,7 +44,7 @@ export default layout3dPreset({
       view: cam(240, 7, -2287, 203, 11, -2321, 62, [240, -2290]) },
     { id: "capital-plan", kind: "layout", label: "Mbeya City from above",
       focus: "BEFORE: nine blocks on a black rectangle, a ring road, a lawn in the middle block, half the lots empty. AFTER: Main Street runs between the two roads that come into town with the shops along it, narrow house streets behind, and the edge goes on in houses, lanes, a church, a school and a water tower.",
-      view: `return H.top(-4660, -1640, 300, { steps: 260, settleMs: 7000 });` },
+      view: `return H.top(-4660, -1615, 255, { steps: 260, settleMs: 7000, fog: false });` },
     { id: "capital-and-villages", kind: "layout", label: "The west capital and its villages",
       focus: "BEFORE: a grid on an asphalt slab with two tan rectangles hung off it by roads. AFTER: a town with a main street, a church and outlying houses; each village is fenced compounds along its lanes, entered through a gateway.",
       view: cam(-4600, 160, -1400, -4700, 0, -1570, 55, [-4660, -1600], 200) },

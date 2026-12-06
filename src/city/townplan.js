@@ -437,7 +437,8 @@
       if (pick) assign.set(lt, pick);
     }
     // ---- the houses. The anchors' homes first (a settlement always has
-    //      beds), then most lots are built on, fewer at the edge.
+    //      beds), then most lots are built on, and nearly every lot at
+    //      the edge (its gaps are the fields the plan left between them).
     const dens = Math.max(0.55, Math.min(0.92, 0.5 + 0.55 * (o.density == null ? 0.6 : o.density)));
     const resid = (P.residential && P.residential.length ? P.residential : P.default) || [];
     const pool = houses.filter(function (l) { return !assign.has(l) && l !== green; });
@@ -449,7 +450,7 @@
     }
     for (const lt of outer) {
       const r = rng(), pk = rng();
-      if (r < dens * 0.82) { const pick = wpick(resid, function () { return pk; }) || homes[0] || null; if (pick) assign.set(lt, pick); }
+      if (r < 0.92) { const pick = wpick(resid, function () { return pk; }) || homes[0] || null; if (pick) assign.set(lt, pick); }
     }
     return { assign: assign, green: green, deck: deck };
   }
