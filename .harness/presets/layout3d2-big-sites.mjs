@@ -12,7 +12,7 @@ export default layout3dPreset({
       id: "farm-plan", kind: "layout",
       label: "The farm county from 1.6 km up",
       focus: "BEFORE: a 4 by 4 chessboard of equal square fields in a square frame, with a lane between every one. AFTER: fields of many sizes off a few farm tracks, hedges between them, a farmyard on its own drive, and an uneven edge into meadow.",
-      view: `return H.top(2560, -1930, 1600);`,
+      view: `return H.top(2420, -2040, 1600);`,
     },
     {
       id: "farm-fields", kind: "fake3d",
@@ -30,7 +30,7 @@ export default layout3dPreset({
       id: "speedway-plan", kind: "layout",
       label: "Diamond Speedway site, straight down",
       focus: "BEFORE: no car park at all for a speedway, a lawn with no fence round it, and a bare white rectangle showing behind it. AFTER: car parks in aisles either side of the gate plaza with coach bays, a fence round the site, and the country in the corners.",
-      view: `return H.top(890, -350, 600);`,
+      view: `return H.top(800, -320, 600);`,
     },
     {
       id: "speedway-arrival", kind: "layout",
@@ -53,14 +53,14 @@ export default layout3dPreset({
     {
       id: "airport-frontage", kind: "layout",
       label: "The terminal front, from the fields south of it",
-      focus: "BEFORE: a 'sea wall' built for an island stood across the middle of the kerb road, with a ploughed field right behind it. AFTER: the low wall stands at the road's far edge behind a footway; the concrete ramps that ran from the fence down into the fields are gone.",
+      focus: "BEFORE: the low 'sea wall' the airport had when it was an island stood on the field's edge, in the middle of the kerb road, with a ploughed field right behind it. AFTER: a wide footway runs along the front and the low wall stands at the road's far edge.",
       view: `return H.air(-200, 140, 70, -200, 0);`,
     },
     {
       id: "arena-plan", kind: "layout",
       label: "Ironjaw Arena site, straight down",
-      focus: "BEFORE: a 20,000-seat arena on a bare white disc on a white disc, with no car park anywhere. AFTER: two lit surface car parks north and south off the Mercy road, walks to the doors, and a planted ring round the apron.",
-      view: `return H.top(640, -950, 520);`,
+      focus: "BEFORE: a 20,000-seat arena on a bare white disc on a white disc, with no car park anywhere. AFTER: two lit surface car parks north and south off the Mercy road, a paved walk from each to the doors, and a planted ring round the apron.",
+      view: `return H.top(450, -940, 600);`,
     },
     {
       id: "arena-arrival", kind: "layout",

@@ -575,9 +575,9 @@
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
       const gm = new THREE.MeshLambertMaterial({ map: tex });
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(gm, 0.10);
-      // drawn over the country plate (which the region's terrainGrade flattens
-      // under it), never under it
-      gm.polygonOffset = true; gm.polygonOffsetFactor = -1; gm.polygonOffsetUnits = -2;
+      // 4 cm over the country plate (which the region's terrainGrade flattens
+      // to 0 under it), and still pushed back behind the bowl's own infield
+      gm.polygonOffset = true; gm.polygonOffsetFactor = 1; gm.polygonOffsetUnits = 2;
       const ground = new THREE.Mesh(geo, gm);
       ground.rotation.x = -Math.PI / 2;
       ground.position.set(CX, 0.04, CZ);

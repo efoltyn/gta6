@@ -561,9 +561,7 @@ CBZ.arenaVenue = {
     // One concrete apron disc for the island top plus a coarse AABB stack that
     // makes it a real walkable surface. (The old plaza registered nothing at
     // all, so the player walked 1.1 units SUNK into the deck.)
-    // (concrete paving at its real reflectance: through the display-colour
-    // path it came out paper white, a white disc on the island's white disc)
-    var disc = new THREE.Mesh(new THREE.CylinderGeometry(DECK_R, DECK_R + 3, 1.1, 40), (CBZ.mat || mat)(0x8d9199));
+    var disc = new THREE.Mesh(new THREE.CylinderGeometry(DECK_R, DECK_R + 3, 1.1, 40), mat(0x8d9199));
     disc.position.set(CX, PY - 0.55, CZ);
     disc.receiveShadow = true;
     disc.userData.arenaDeck = true;      // non-empty userData: core/batch.js spares it
