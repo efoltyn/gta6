@@ -419,6 +419,10 @@
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
     gym:         ["Water", "Energy Drink", "Banana", "Beef Jerky", "Bandage", "Painkillers", "Medkit"],
+    // the chemist's: the medicine first (the dispensary), first aid, then the
+    // drugstore's front of shop
+    pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Water", "Soda", "Energy Drink", "Candy Bar", "Gum",
+                  "Sunglasses", "Batteries", "Phone Charger", "Lighter", "Newspaper"],
     barber:      ["Sunglasses", "Earrings", "Snapback", "Beanie", "Fedora", "Designer Shades"],
     // SHADES — the sunglass store. Everything it sells is a real pair of
     // glasses that goes on your face (slot "glasses"), cheapest first.

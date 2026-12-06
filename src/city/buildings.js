@@ -4104,6 +4104,9 @@
     // your face, standing on the shelves as its own model.
     { kind: "eyewear",  name: "Shades Optical",  sign: 0x2f3a4a, storeys: 1, retail: true },
     { kind: "electronics", name: "Volt Electronics", sign: 0x39d0c0, storeys: 1, retail: true },
+    // the chemist's: medicine over the dispensary counter, first aid, drinks
+    // and the small things a drugstore keeps by its till
+    { kind: "pharmacy", name: "Crownhill Pharmacy", sign: 0x2f8a5a, storeys: 1, retail: true },
     { kind: "carlot",   name: "Premium Autos",   sign: 0xe88a3c, storeys: 1, carlot: true, retail: true },
     { kind: "realtor",  name: "Keystone Realty", sign: 0x4fd0a0, storeys: 1, realtor: true },
     { kind: "chop",     name: "Cut-Rate Chop Shop", sign: 0xd0a23c, storeys: 1, chop: true, retail: true },
