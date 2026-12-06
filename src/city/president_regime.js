@@ -197,16 +197,19 @@
   }
 
   // ============================================================
-  //  §3  DRESSING PRIMITIVES — cached factories only, so core/batch.js can
-  //  bucket the group by colour if it ever sweeps it, and NO userData on any
-  //  mesh (that field is what tells the batcher a mesh is interactive).
+  //  §3  DRESSING PRIMITIVES. Every fitting is built from its parts into a
+  //  KIT and merged when it is done: one mesh for everything opaque (the
+  //  colours ride a per-vertex attribute through cmat's shared `vc`
+  //  material), one for its glass, one for its lamps. Repeats (the sandbags)
+  //  are one InstancedMesh. NO userData on any mesh (that field is what
+  //  tells core/batch.js a mesh is interactive).
   // ============================================================
   const D = {
     key: null,          // the REGIME row currently hung ("none" = bare republic)
     group: null,
     cols: [],           // colliders WE pushed, spliced back out on teardown
     plats: [],          // platforms WE pushed
-    own: [],            // fresh materials/textures WE made (the caches own the rest)
+    own: [],            // geometries, materials, instanced meshes WE made (the caches own the rest)
     root: null,         // the arena root we parented to
     builtFor: null,     // the CBZ.govComplexes identity we solved offsets against
     pieces: 0,
@@ -215,24 +218,130 @@
     detailFor: null,    // ...and which detail record that reading belongs to
     nation: null,       // the country whose flag the banners fly (city/flags.js)
   };
-  function cm(hex, o) { return CBZ.cmat ? CBZ.cmat(hex, o) : new THREE.MeshLambertMaterial({ color: hex }); }
-  function bgeo(w, h, d) { return CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d); }
-  function box(x, y, z, w, h, d, hex, cast) {
-    const m = new THREE.Mesh(bgeo(w, h, d), cm(hex));
-    m.position.set(x, y, z);
-    m.castShadow = cast !== false; m.receiveShadow = true;
-    D.group.add(m);
+  function cm(hex, o) {
+    if (CBZ.cmat) return CBZ.cmat(hex, o);
+    o = o || {};
+    return new THREE.MeshLambertMaterial({ color: hex, emissive: o.emissive || 0, emissiveIntensity: o.ei != null ? o.ei : 1, vertexColors: !!o.vc });
+  }
+  // The ground a fitting stands on. The estate's court is paved 0.10 up and
+  // its lawn 0.06 (govcomplex.js files both with the ground oracle), so a
+  // fitting stood at y 0 has its feet in the setts.
+  function gy(x, z) {
+    const f = CBZ.cityGroundHeightAt || CBZ.estateGroundAt;
+    if (typeof f === "function") { try { const y = +f(x, z); if (isFinite(y)) return y; } catch (e) {} }
+    return 0;
+  }
+  // a placement: move to (x, y, z), turn by ry about y, then tip by rx about x
+  const _rm = new THREE.Matrix4();
+  function place(x, y, z, ry, rx) {
+    const m = new THREE.Matrix4().makeTranslation(x, y, z);
+    if (ry) m.multiply(_rm.makeRotationY(ry));
+    if (rx) m.multiply(_rm.makeRotationX(rx));
     return m;
   }
-  function cyl(x, y, z, r, h, hex, seg, rotX) {
-    const geo = new THREE.CylinderGeometry(r, r, h, seg || 14);
-    const m = new THREE.Mesh(geo, cm(hex));
-    if (rotX) m.rotation.x = rotX;
-    m.position.set(x, y, z);
-    m.castShadow = true; m.receiveShadow = true;
-    D.group.add(m);
-    D.own.push(geo);
-    return m;
+  // a small fixed random, so a rebuilt sandbag line is the same line
+  function rng(seed) {
+    let s = (seed >>> 0) || 1;
+    return function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  }
+  // a colour made lighter (k > 1) or darker (k < 1)
+  function tone(hex, k) {
+    const ch = function (sh) { return Math.max(0, Math.min(255, Math.round(((hex >> sh) & 255) * k))); };
+    return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+  }
+  // one see-through pane for every sentry box's glazing (shared, never disposed)
+  let _glass = null;
+  function glassMat() {
+    if (!_glass) {
+      _glass = new THREE.MeshLambertMaterial({ color: 0x9db4c2, emissive: 0x1a2630, transparent: true, opacity: 0.32, depthWrite: false });
+      _glass._shared = true;
+    }
+    return _glass;
+  }
+
+  // THE KIT. Parts go in with a colour and, optionally, a placement matrix;
+  // flush() merges them. Every part is made non-indexed with position,
+  // normal and colour only, so any three.js shape merges with any other.
+  const _c = new THREE.Color();
+  function Kit(name) { this.name = name; this.solid = []; this.glass = []; this.lit = []; this.litHex = 0xffffff; }
+  Kit.prototype.put = function (list, hex, geo, m) {
+    if (m) geo.applyMatrix4(m);
+    let q = geo;
+    if (q.index) { q = geo.toNonIndexed(); geo.dispose(); }
+    const names = Object.keys(q.attributes);
+    for (let i = 0; i < names.length; i++) if (names[i] !== "position" && names[i] !== "normal") q.deleteAttribute(names[i]);
+    q.clearGroups();
+    const n = q.attributes.position.count, a = new Float32Array(n * 3);
+    _c.set(hex);
+    for (let i = 0; i < n; i++) { a[i * 3] = _c.r; a[i * 3 + 1] = _c.g; a[i * 3 + 2] = _c.b; }
+    q.setAttribute("color", new THREE.BufferAttribute(a, 3));
+    list.push(q);
+    return q;
+  };
+  Kit.prototype.add = function (hex, geo, m) { return this.put(this.solid, hex, geo, m); };
+  Kit.prototype.box = function (hex, x, y, z, w, h, d, m) {
+    if (!(w > 0.001 && h > 0.001 && d > 0.001)) return null;
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    return this.add(hex, geo, m);
+  };
+  // a cylinder (r0 at its top / front end), along "y" unless told "x" or "z"
+  Kit.prototype.cyl = function (hex, x, y, z, r0, r1, h, seg, axis, m, list) {
+    const geo = new THREE.CylinderGeometry(r0, r1, h, seg || 12);
+    if (axis === "z") geo.rotateX(Math.PI / 2);
+    else if (axis === "x") geo.rotateZ(-Math.PI / 2);
+    geo.translate(x, y, z);
+    return this.put(list || this.solid, hex, geo, m);
+  };
+  // a square bar of side t from point a to point b ([x, y, z] each)
+  const _up = new THREE.Vector3(0, 1, 0), _dir = new THREE.Vector3(), _q = new THREE.Quaternion();
+  Kit.prototype.rod = function (hex, a, b, t, m) {
+    _dir.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = _dir.length();
+    if (len < 0.005) return null;
+    const geo = new THREE.BoxGeometry(t, len, t);
+    geo.applyQuaternion(_q.setFromUnitVectors(_up, _dir.multiplyScalar(1 / len)));
+    geo.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    return this.add(hex, geo, m);
+  };
+  Kit.prototype.ball = function (hex, x, y, z, r, m) {
+    const geo = new THREE.SphereGeometry(r, 10, 6);
+    geo.translate(x, y, z);
+    return this.add(hex, geo, m);
+  };
+  Kit.prototype.pane = function (x, y, z, w, h, d, m) {
+    const geo = new THREE.BoxGeometry(w, h, d);
+    geo.translate(x, y, z);
+    return this.put(this.glass, 0xffffff, geo, m);
+  };
+  Kit.prototype.flush = function (parent) {
+    const B = THREE.BufferGeometryUtils, name = this.name;
+    const make = function (list, mat, tag, cast) {
+      if (!list.length) return;
+      const geo = list.length === 1 ? list[0] : B.mergeGeometries(list, false);
+      if (!geo) throw new Error("president_regime: could not merge " + name + tag);
+      if (geo !== list[0]) for (let i = 0; i < list.length; i++) list[i].dispose();
+      geo.computeBoundingSphere();
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.name = name + tag;
+      mesh.castShadow = cast; mesh.receiveShadow = tag !== "-glass";
+      if (tag === "-glass") mesh.renderOrder = 1;
+      mesh.matrixAutoUpdate = false; mesh.updateMatrix();
+      parent.add(mesh);
+      D.own.push(geo);
+    };
+    make(this.solid, cm(0xffffff, { vc: true }), "", true);
+    make(this.glass, glassMat(), "-glass", false);
+    make(this.lit, cm(this.litHex, { emissive: this.litHex, ei: 1.5 }), "-lamp", false);
+    this.solid = []; this.glass = []; this.lit = [];
+  };
+  // an empty, named point a harness camera (or another file) can find a
+  // fitting by: the stage's lectern and the guard posts move with the plan
+  function marker(name, x, y, z) {
+    const o = new THREE.Object3D();
+    o.name = name; o.position.set(x, y, z);
+    D.group.add(o);
+    return o;
   }
   function disc(x, y, z, r, hex, seg) {
     const geo = new THREE.CircleGeometry(r, seg || 24);
@@ -390,6 +499,13 @@
     const DECK = O ? O.deck : 0.30;
     const BAN_TOP = O ? O.archUnder - 0.05 : 4.24;
     const G = L && L.gatehouse;
+    // the perron: its width is the house's (govcomplex.js perron(H.w)), its
+    // cheek walls stand 0.45 outside that, its last tread lands perronD out
+    const HOUSE_W = L && L.house && L.house.w > 0 ? L.house.w : 56;
+    const PERRON_FOOT = FACADE + (L && L.house && L.house.perronD > 0 ? L.house.perronD : 9);
+    // the near edge of the court's planted island (the fountain's ring)
+    const C = L && L.court;
+    const ISLAND_NEAR = C && C.center && C.r > 0 ? C.center.z - C.r : cz + 5;
     return {
       cx: cx, cz: cz, rect: rect,
       FACADE: FACADE,           // the mansion's front wall plane
@@ -417,8 +533,22 @@
       GROOF: G ? G.roofY : 3.26,   // booth roof slab top
       BARRIER_Z: L && isFinite(L.barrierZ) ? L.barrierZ : cz + 40,
       FOUNT_Z: L && L.fountain ? L.fountain.z : cz + 18,
+      ARCH: O && O.archUnder > 0 ? O.archUnder : null,     // the order's architrave soffit
+      // THE GUARD POSTS stand on the court at the foot of the flight, 2.5 m
+      // in from each end of it: outside them are the cheek walls and then
+      // the 2.8 m flank walks (house w/2 + 1.2 .. + 4.0) the old posts stood
+      // in the mouth of.
+      POST_DX: HOUSE_W / 2 - 2.5,
+      POST_Z: PERRON_FOOT + 1.42,
+      // THE STAGE stands on the axis between the car stand and the island.
+      // The motorcade's state car stops 3.5 m off the last tread
+      // (motorcade.js DOOR_L, v -4.5) and the parked column runs along the
+      // ring there, so the old podium at 4 m out stood on the car. Its front
+      // stays 3 m off the island's kerb, its back 2.5 m off the car's line.
+      STAGE_Z: Math.max(ISLAND_NEAR - 3.0 - STAGE_D / 2, PERRON_FOOT + 6.0 + STAGE_D / 2),
     };
   }
+  const STAGE_W = 6.4, STAGE_D = 3.6;
   // the eight mid-intercolumniation tangents of the 56 m front (fallback)
   const BAN_T_FALLBACK = [-24.48, -19.04, -13.60, -8.16, 8.16, 13.60, 19.04, 24.48];
 
@@ -438,79 +568,255 @@
     }
   }
   function hangGatehouse(F, R) {
-    // The booth is 3.4 x 3.0 x 3.2 at (GX, GZ) with its roof slab topping out
-    // at 3.26 — so these are 2.6 m banners, not the facade's 4.0 m ones.
-    const H = 2.6, W = 1.0, T = 0.09, top = 2.94;
-    for (const s of [-1, 1]) {
-      for (const face of [1, -1]) {
-        const z = F.GZ + face * 1.66;
-        // on the corner piers either side of the booth's windows, not over the glass
-        const bx = F.GX + s * 1.42;
-        if (CBZ.flags) CBZ.flags.banner(D.group, { x: bx, y: top - 0.03, z: z + face * (T / 2 + 0.03), yaw: face > 0 ? 0 : Math.PI, width: 0.5, length: H - 0.06, id: flagId() });
-      }
+    // On the gate lodge (govcomplex.js lodge(): 3.4 x 3.2 on plan, walls to
+    // 2.9, a cornice from 2.68, the roof slab to 3.26): a banner either side
+    // of the small window on each end wall, hung from just under the cornice
+    // and stopping clear of the plinth course, so neither end is in stone.
+    if (!CBZ.flags) return;
+    for (const s of [-1, 1]) for (const face of [1, -1]) {
+      CBZ.flags.banner(D.group, { x: F.GX + s * 1.42, y: 2.64, z: F.GZ + face * 1.735, yaw: face > 0 ? 0 : Math.PI, width: 0.5, length: 2.18, id: flagId() });
     }
+  }
+
+  /* A SEARCHLIGHT, from its parts: a base plate bolted to the lodge roof, a
+     turntable, a fork whose arms carry the drum on two trunnions, the drum
+     with cooling rings round its back half, a chrome bezel round the lit
+     lens, the lamp house and vent cap behind, and an aiming handle. The drum
+     tips 7 degrees down the approach. `yaw` turns the whole lamp. */
+  function searchlight(K, x, y, z, yaw, R) {
+    const m = place(x, y, z, yaw);
+    const STEEL = 0x2c3034, DRUM = R.band, CHROME = 0x9ca3a9;
+    K.box(STEEL, 0, 0.02, 0, 0.58, 0.04, 0.58, m);                                  // base plate
+    for (const a of [-1, 1]) for (const b of [-1, 1]) K.cyl(CHROME, a * 0.24, 0.05, b * 0.24, 0.02, 0.02, 0.02, 6, "y", m);
+    K.cyl(STEEL, 0, 0.13, 0, 0.19, 0.24, 0.18, 16, "y", m);                         // turntable
+    K.box(STEEL, 0, 0.245, 0, 0.84, 0.05, 0.16, m);                                 // fork foot
+    for (const s of [-1, 1]) K.box(STEEL, s * 0.395, 0.50, 0, 0.05, 0.50, 0.13, m);  // fork arms
+    // the drum and all it carries turn about the trunnion axis, 0.68 up
+    const t = place(x, y, z, yaw).multiply(place(0, 0.68, 0, 0, 0.12));
+    for (const s of [-1, 1]) K.cyl(CHROME, s * 0.35, 0, 0, 0.045, 0.045, 0.09, 10, "x", t);
+    K.cyl(DRUM, 0, 0, 0.04, 0.31, 0.29, 0.56, 18, "z", t);                          // drum
+    for (let i = 0; i < 4; i++) K.cyl(DRUM, 0, 0, -0.08 - i * 0.055, 0.33, 0.33, 0.016, 18, "z", t);
+    const bezel = new THREE.TorusGeometry(0.30, 0.03, 6, 20);
+    bezel.translate(0, 0, 0.32);
+    K.add(CHROME, bezel, t);
+    K.cyl(R.lamp, 0, 0, 0.315, 0.28, 0.28, 0.02, 20, "z", t, K.lit);                // lens
+    K.cyl(DRUM, 0, 0, -0.32, 0.29, 0.24, 0.16, 16, "z", t);                         // lamp house
+    K.cyl(STEEL, 0, 0, -0.43, 0.16, 0.11, 0.07, 12, "z", t);                        // vent cap
+    for (const s of [-1, 1]) K.box(STEEL, s * 0.09, 0.30, -0.30, 0.02, 0.09, 0.02, t);
+    K.box(STEEL, 0, 0.345, -0.30, 0.22, 0.022, 0.022, t);                           // handle
   }
   function hangSearchlights(F, R) {
-    // Two drums on the gatehouse roof, axis along Z so they read as barrels
-    // aimed down the access road. Emissive through CBZ.cmat's own emissive
-    // key, so the lens still shares the global pool.
-    for (const s of [-1, 1]) {
-      const x = F.GX + s * 1.15;
-      box(x, F.GROOF + 0.17, F.GZ, 0.52, 0.34, 0.52, R.band);
-      cyl(x, F.GROOF + 0.82, F.GZ, 0.46, 0.62, R.band, 12, Math.PI / 2);
-      const lens = cyl(x, F.GROOF + 0.82, F.GZ + 0.33, 0.40, 0.06, R.lamp, 14, Math.PI / 2);
-      lens.material = cm(R.lamp, { emissive: R.lamp, ei: 1.5 });
-      lens.castShadow = false;
-    }
+    // a pair on the gate lodge's flat roof, aimed out of the gate down the
+    // approach and splayed a little apart
+    const K = new Kit("regime-searchlights");
+    K.litHex = R.lamp;
+    for (const s of [-1, 1]) searchlight(K, F.GX + s * 1.15, F.GROOF, F.GZ, s * 0.2, R);
+    K.flush(D.group);
   }
+
+  /* ONE SANDBAG, made once for the page and shared by every bag (never
+     disposed): a filled sack 0.60 x 0.15 x 0.32 m with its edges rounded
+     off, fat in the middle and thinner to the ends, pinched at the tied end
+     (+x) and flatter underneath where it sits. It is darker under its belly
+     and at its ends, where it presses on the next bag, so the joints read
+     without a texture. */
+  const BAG_L = 0.60, BAG_H = 0.15, BAG_W = 0.32;
+  let _bag = null;
+  function bagGeo() {
+    if (_bag) return _bag;
+    let geo = new THREE.BoxGeometry(BAG_L, BAG_H, BAG_W, 3, 2, 2);
+    geo.deleteAttribute("normal"); geo.deleteAttribute("uv");
+    geo = THREE.BufferGeometryUtils.mergeVertices(geo);
+    const P = geo.attributes.position, n = P.count, shade = new Float32Array(n * 3);
+    const A = BAG_L / 2, B = BAG_H / 2, C = BAG_W / 2, r = 0.068;
+    const ia = A - r, ib = B - r, ic = C - r;
+    for (let i = 0; i < n; i++) {
+      let x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      // round every edge: pull the corner points onto a rounded box
+      const qx = Math.max(-ia, Math.min(ia, x)), qy = Math.max(-ib, Math.min(ib, y)), qz = Math.max(-ic, Math.min(ic, z));
+      const dx = x - qx, dy = y - qy, dz = z - qz, dl = Math.hypot(dx, dy, dz);
+      if (dl > 1e-6) { x = qx + dx / dl * r; y = qy + dy / dl * r; z = qz + dz / dl * r; }
+      const t = x / A, tie = Math.max(0, (t - 0.55) / 0.45);
+      y *= (1 - 0.22 * t * t) * (1 - 0.35 * tie * tie);
+      z *= (1 - 0.10 * t * t) * (1 - 0.40 * tie * tie);
+      if (y < 0) y *= 0.82;
+      P.setXYZ(i, x, y, z);
+      const up = Math.min(1, Math.max(0, (y / B + 1) / 2));
+      const k = (0.70 + 0.30 * up) * (1 - 0.16 * Math.pow(Math.abs(t), 4));
+      shade[i * 3] = shade[i * 3 + 1] = shade[i * 3 + 2] = k;
+    }
+    geo.setAttribute("color", new THREE.BufferAttribute(shade, 3));
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    geo._shared = true;
+    _bag = geo;
+    return geo;
+  }
+
+  /* THE SANDBAG LINE across the motor court, with a 6 m gap on the axis so
+     the drive from the gate stays open. Each run is a breastwork of bags:
+     six courses in a running bond (every other course starts and ends on a
+     half bag); the lower three courses are three bags deep, the upper three
+     two deep and stepped back off the gate-side face, and each course's
+     front leans back a little. The middle bags of the lower courses are
+     buried in the wall and not drawn, except at the two ends. Both runs are
+     ONE InstancedMesh; each run is ONE collider (the physics grid does not
+     need to know where each bag ends). */
   function hangBarriers(F, R) {
-    // A SANDBAG line across the motor court leaving a 6 m gap on the axis, so
-    // the access road govcomplex.js pushed from the gate is still drivable.
-    // Two courses of khaki, the upper one half-lapped and short of the lower
-    // by 0.3 m: a single 0.85 m slab in the regime's own dark reads as a
-    // jersey barrier trucked in, which is a different (and wrong) object.
-    const LO = 0.46, HI = 0.36, BW = 1.9, BD = 1.15;
-    let outer = 0;
+    const GAP = 3.0, END = 23.9, PITCH = 0.60, CP = 0.13;
+    const rnd = rng(0x5a9d1), M = [], K = [];
+    const e = new THREE.Euler(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    const bag = function (x, y, z, len) {
+      // hand-laid: a little twist and tilt, tied ends either way round
+      e.set((rnd() - 0.5) * 0.06, (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.07, (rnd() - 0.5) * 0.04);
+      q.setFromEuler(e);
+      sc.set(len / BAG_L * (0.97 + rnd() * 0.03), 0.92 + rnd() * 0.14, 0.95 + rnd() * 0.08);
+      M.push(new THREE.Matrix4().compose(p.set(x, y, z), q, sc));
+      K.push(0.84 + rnd() * 0.16);
+    };
     for (const s of [-1, 1]) {
-      for (let i = 0; i < 11; i++) {
-        const x = F.cx + s * (3.95 + i * 1.9);
-        const jz = F.BARRIER_Z + (i % 2 ? 0.14 : -0.14);
-        box(x, LO / 2 - 0.05, jz, BW, LO, BD, R.sand, false);
-        box(x + s * 0.48, LO + HI / 2 - 0.05, jz, BW - 0.55, HI, BD - 0.18, R.sand, false);
-        // one squad standard every fourth emplacement, so the line is manned
-        // by SOMEBODY's colours rather than being anonymous earthworks
-        if (i % 4 === 1 && CBZ.flags) CBZ.flags.staff(D.group, { x: x, y: 0.13, z: jz - 0.42, flyX: s, flyZ: 0, height: 2.3, outdoor: true, cord: false, finial: "spear", hoist: 0.6, id: flagId() });
-        outer = 3.95 + i * 1.9;
+      const g0 = gy(F.cx + s * (GAP + END) / 2, F.BARRIER_Z);
+      for (let k = 0; k < 6; k++) {
+        const up = k >= 3, y = g0 + 0.064 + k * CP;
+        // rows across the wall; +z is the gate side, the face the line holds
+        const rows = up ? [0.03 - (k - 3) * 0.03, -0.33] : [0.33 - k * 0.03, 0, -0.33];
+        const a = GAP + (up ? 0.3 : 0), b = END - (up ? 0.3 : 0);
+        const nb = Math.max(2, Math.round((b - a) / PITCH)), pt = (b - a) / nb;
+        const at = [];                 // [centre, length] pairs along the run
+        if (k % 2 === 0) for (let i = 0; i < nb; i++) at.push(a + pt * (i + 0.5), pt);
+        else {
+          at.push(a + pt * 0.25, pt / 2);
+          for (let i = 1; i < nb; i++) at.push(a + pt * i, pt);
+          at.push(b - pt * 0.25, pt / 2);
+        }
+        for (let r = 0; r < rows.length; r++) {
+          const buried = !up && r === 1;
+          for (let i = 0; i < at.length; i += 2) {
+            if (buried && i > 0 && i < at.length - 2) continue;
+            bag(F.cx + s * at[i], y, F.BARRIER_Z + rows[r], at[i + 1] * 0.985);
+          }
+        }
       }
-      // ONE collider per run, not 22: the boxes are a continuous parapet and
-      // the physics grid does not need to know where each sandbag ends.
-      col(F.cx + s * ((3.0 + outer + BW / 2) / 2), F.BARRIER_Z, (outer + BW / 2) - 3.0, BD + 0.5, 0, LO + HI);
+      col(F.cx + s * (GAP + END) / 2, F.BARRIER_Z, END - GAP, 1.02, 0, g0 + 0.80);
+      // a squad standard behind the line every 7.6 m, so it is manned by
+      // somebody's colours rather than being anonymous earthworks
+      if (CBZ.flags) for (const t of [5.85, 13.45, 21.05]) {
+        const fx = F.cx + s * t, fz = F.BARRIER_Z - 0.85;
+        CBZ.flags.staff(D.group, { x: fx, y: gy(fx, fz), z: fz, flyX: s, flyZ: 0, height: 2.3, outdoor: true, cord: false, finial: "spear", hoist: 0.6, id: flagId() });
+      }
+    }
+    const im = new THREE.InstancedMesh(bagGeo(), cm(0xffffff, { vc: true }), M.length);
+    for (let i = 0; i < M.length; i++) {
+      im.setMatrixAt(i, M[i]);
+      im.setColorAt(i, _c.set(R.sand).multiplyScalar(K[i]));
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    im.computeBoundingSphere();
+    im.name = "regime-sandbags";
+    im.castShadow = false; im.receiveShadow = true;
+    D.group.add(im);
+    D.own.push(im);
+  }
+
+  /* A LECTERN, from its parts, facing +z (the court) with the speaker
+     behind it: a plinth; a carcass of two side panels and a front panel
+     carrying a raised field with gilt beading and the regime's emblem; a
+     shelf and a bottom board inside; a reading desk sloping down to the
+     speaker with a lip on its low edge; two microphones on goosenecks
+     clamped to the desk's high edge and reaching back over it. */
+  function lectern(K, x, y, z, R) {
+    const m = place(x, y, z);
+    const WOOD = 0x553826, DARK = 0x37251a, BLACK = 0x1a1b1d;
+    K.box(DARK, 0, 0.03, 0, 0.74, 0.06, 0.58, m);                                   // plinth
+    for (const s of [-1, 1]) K.box(WOOD, s * 0.335, 0.58, -0.01, 0.04, 1.04, 0.48, m);
+    K.box(WOOD, 0, 0.62, 0.215, 0.71, 1.12, 0.035, m);                               // front panel
+    K.box(R.cloth, 0, 0.66, 0.238, 0.50, 0.66, 0.012, m);                            // the field
+    K.box(R.trim, 0, 0.997, 0.241, 0.52, 0.016, 0.012, m);
+    K.box(R.trim, 0, 0.323, 0.241, 0.52, 0.016, 0.012, m);
+    for (const s of [-1, 1]) K.box(R.trim, s * 0.253, 0.66, 0.241, 0.016, 0.69, 0.012, m);
+    K.cyl(R.trim, 0, 0.70, 0.247, 0.085, 0.085, 0.012, 20, "z", m);                 // the emblem
+    K.box(WOOD, 0, 0.60, -0.02, 0.63, 0.025, 0.40, m);                               // shelf
+    K.box(WOOD, 0, 0.09, -0.02, 0.63, 0.06, 0.40, m);                                // bottom board
+    // the desk: 15 degrees, high edge to the court, low edge to the speaker
+    const dk = place(x, y, z).multiply(place(0, 1.16, -0.02, 0, -0.26));
+    K.box(WOOD, 0, 0, 0, 0.76, 0.03, 0.54, dk);
+    K.box(DARK, 0, 0.03, -0.265, 0.76, 0.035, 0.02, dk);                             // lip
+    for (const s of [-1, 1]) K.box(WOOD, s * 0.335, -0.05, 0, 0.04, 0.08, 0.50, dk); // cheeks
+    for (const s of [-1, 1]) {
+      K.box(BLACK, s * 0.06, 1.245, 0.215, 0.05, 0.03, 0.06, m);                     // clamp
+      const neck = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(s * 0.06, 1.25, 0.20), new THREE.Vector3(s * 0.06, 1.56, 0.19), new THREE.Vector3(s * 0.035, 1.57, -0.02));
+      K.add(BLACK, new THREE.TubeGeometry(neck, 10, 0.0065, 5, false), m);
+      K.cyl(BLACK, s * 0.035, 1.57, -0.055, 0.016, 0.014, 0.07, 10, "z", m);          // capsule
+      K.ball(0x2b2d31, s * 0.035, 1.57, -0.10, 0.025, m);                            // windscreen
     }
   }
+
+  /* THE SPEAKING STAGE, at the head of the court on the arrival axis (see
+     STAGE_Z in frame() for why it is no longer on the car stand). A rally
+     stage, not two slabs: a timber deck 0.80 up on a frame hidden by a
+     pleated skirt, a fascia board round the deck edge with a gilt line, a
+     carpet, and at each end a short flight of carpeted treads with a brass
+     nosing and a handrail. The lectern stands at the front facing the court
+     (the crowd and the arrival axis); the standards stand behind the
+     speaker. Every walkable top is a platform at the height it is drawn
+     (treads 0.20 apart, under physics' STEP_UP); the stage body is one
+     solid box, so you climb the treads instead of walking into the skirt. */
   function hangPodium(F, R) {
-    // A speaking platform ON the arrival axis but at the FOOT OF THE HOUSE,
-    // 4 m clear of the perron's last tread (cz-8) — not out at cz+6, which
-    // from the ceremonial approach parks it exactly on the fountain and hides
-    // both it and the water this regime just turned red. Two 0.42 risers,
-    // both under physics' STEP_UP = 0.45, so it is PLATFORMS only and can
-    // never seal anyone anywhere; the same contract the monumental stair uses.
-    const z = F.cz - 4;
-    box(F.cx, 0.21, z, 6.4, 0.42, 4.0, R.band);
-    box(F.cx, 0.63, z, 4.8, 0.42, 2.8, R.cloth);
-    // BOTH risers are platforms. Only the top one was: from the ground the
-    // speaking deck was a 0.84 m step (over STEP_UP) and the lower riser a
-    // drawn box you could not stand on, so the podium could not be mounted.
-    plat(F.cx, z, 6.4, 4.0, 0.42);
-    plat(F.cx, z, 4.8, 2.8, 0.84);
-    // The lectern faces the MOTOR COURT (+z), because that is where the crowd
-    // and the arrival axis are; the standards stand behind the speaker, on the
-    // house side. Getting this round the wrong way puts a head of state with
-    // his back to his own square.
-    box(F.cx, 1.34, z + 1.1, 0.95, 1.00, 0.42, R.band);
-    box(F.cx, 1.10, z + 1.33, 0.80, 0.72, 0.05, R.cloth, false);
-    box(F.cx, 1.10, z + 1.36, 0.34, 0.34, 0.04, R.trim, false);
+    const x0 = F.cx, z0 = F.STAGE_Z, g0 = gy(x0, z0);
+    const W = STAGE_W, DP = STAGE_D, TOP = g0 + 0.80;
+    const TIMBER = 0x6b5a47, SKIRT = R.band, FOLD = tone(R.band, 1.18), GILT = R.trim, CARPET = R.cloth, BRASS = 0xb08d4a, RAIL = 0x9a9ea3;
+    const K = new Kit("regime-stage");
+    K.box(TIMBER, x0, TOP - 0.03, z0, W, 0.06, DP);                                 // deck
+    K.box(CARPET, x0, TOP + 0.005, z0, W - 0.5, 0.01, DP - 0.5);                    // carpet
     for (const s of [-1, 1]) {
-      if (CBZ.flags) CBZ.flags.staff(D.group, { x: F.cx + s * 2.0, y: 0.84, z: z - 1.5, flyX: s, flyZ: 0, height: 2.9, outdoor: true, id: flagId() });
+      K.box(SKIRT, x0, TOP - 0.07, z0 + s * (DP / 2 + 0.015), W + 0.06, 0.14, 0.03);
+      K.box(GILT, x0, TOP - 0.10, z0 + s * (DP / 2 + 0.032), W + 0.06, 0.025, 0.006);
+      K.box(SKIRT, x0 + s * (W / 2 + 0.015), TOP - 0.07, z0, 0.03, 0.14, DP);
+      K.box(GILT, x0 + s * (W / 2 + 0.032), TOP - 0.10, z0, 0.006, 0.025, DP + 0.06);
+    }
+    // the skirt: the cloth hung under the fascia, and a fold every 0.15 m
+    const sh = TOP - 0.14 - (g0 + 0.01), sy = g0 + 0.01 + sh / 2;
+    const skirt = function (cx, cz, alongX, len, out) {
+      if (alongX) K.box(SKIRT, cx, sy, cz, len, sh, 0.02);
+      else K.box(SKIRT, cx, sy, cz, 0.02, sh, len);
+      const n = Math.floor(len / 0.15);
+      for (let i = 0; i < n; i++) {
+        const t = -len / 2 + (i + 0.5) * (len / n);
+        if (alongX) K.box(FOLD, cx + t, sy, cz + out * 0.018, 0.07, sh, 0.022);
+        else K.box(FOLD, cx + out * 0.018, sy, cz + t, 0.022, sh, 0.07);
+      }
+    };
+    skirt(x0, z0 + DP / 2 - 0.01, true, W - 0.02, 1);
+    skirt(x0, z0 - DP / 2 + 0.01, true, W - 0.02, -1);
+    skirt(x0 + W / 2 - 0.01, z0, false, DP - 0.04, 1);
+    skirt(x0 - W / 2 + 0.01, z0, false, DP - 0.04, -1);
+    // a flight at each end, toward the back, and its handrail on the court side
+    const zc = z0 - DP / 2 + 0.80, FW = 1.2;
+    for (const s of [-1, 1]) {
+      for (let j = 1; j <= 3; j++) {
+        const top = g0 + 0.20 * j, xin = W / 2 + 0.03 + (3 - j) * 0.30;
+        const xc = x0 + s * (xin + 0.15);
+        K.box(SKIRT, xc, (g0 + top - 0.012) / 2, zc, 0.30, top - 0.012 - g0, FW);
+        K.box(CARPET, xc, top - 0.006, zc, 0.30, 0.012, FW - 0.06);
+        K.box(BRASS, x0 + s * (xin + 0.29), top - 0.004, zc, 0.02, 0.01, FW - 0.06);
+        plat(xc, zc, 0.30, FW, top);
+      }
+      const rz = zc + FW / 2 - 0.05;
+      const lo = [x0 + s * (W / 2 + 0.78), g0 + 0.20, rz], hi = [x0 + s * (W / 2 - 0.12), TOP, rz];
+      K.box(RAIL, lo[0], lo[1] + 0.45, rz, 0.04, 0.9, 0.04);
+      K.box(RAIL, hi[0], hi[1] + 0.45, rz, 0.04, 0.9, 0.04);
+      K.rod(RAIL, [lo[0], lo[1] + 0.92, rz], [hi[0], hi[1] + 0.92, rz], 0.045);
+    }
+    plat(x0, z0, W, DP, TOP);
+    col(x0, z0, W, DP, 0, TOP);
+    const lz = z0 + DP / 2 - 0.75;
+    lectern(K, x0, TOP + 0.01, lz, R);
+    marker("regime-lectern", x0, TOP + 0.01, lz);
+    K.flush(D.group);
+    if (CBZ.flags) for (const s of [-1, 1]) {
+      CBZ.flags.staff(D.group, { x: x0 + s * 2.3, y: TOP + 0.01, z: z0 - DP / 2 + 0.45, flyX: s, flyZ: 0, height: 2.9, outdoor: true, id: flagId() });
     }
   }
   function tintFountain(F, R) {
@@ -525,38 +831,134 @@
     disc(F.cx, 0.63, F.FOUNT_Z, 3.40, R.cloth, 24);   // basin pool sits at 0.59
     disc(F.cx, 1.67, F.FOUNT_Z, 1.12, R.cloth, 20);   // upper dish sits at 1.63
   }
-  function hangGuardPosts(F, R) {
-    // Either side of the perron flight. The perron cheek walls stand at
-    // x = cx +/- 28.45 (0.9 wide), so 30.0 is clear of them by 0.75.
-    for (const s of [-1, 1]) {
-      const x = F.cx + s * 30.0, z = F.cz - 9.0;
-      box(x, 1.25, z, 1.5, 2.5, 1.5, 0xb9bcc0);
-      box(x, 2.58, z, 1.76, 0.20, 1.76, R.band);
-      box(x, 2.76, z, 0.9, 0.18, 0.9, R.trim);
-      box(x, 1.65, z + 0.78, 0.9, 1.5, 0.06, R.cloth, false);
-      col(x, z, 1.5, 1.5, 0, 2.5);
+  /* A SENTRY BOX, from its parts, open to the court (+z) so a man can stand
+     in the doorway: a stone plinth one step up with a landing before the
+     doorway; four corner posts; on the back and both sides a bottom rail, a
+     lower panel with a raised field, a sill rail, glazing with a bar down
+     and a bar across, a head rail and a frieze; over the doorway a head
+     rail and a frieze with a gilt boss; a soffit with an overhang, a fascia
+     with a gilt line, a low lead pyramid roof and a ball finial. 1.5 m
+     square, 2.4 m to the eaves. The three walls collide; the doorway does
+     not; the plinth is the floor. */
+  function sentryBox(K, bx, bz, R) {
+    const g0 = gy(bx, bz), W = 1.5, DD = 1.5, P = 0.12, FT = g0 + 0.18, EAVE = FT + 2.42;
+    // painted timber in the house's ivory; the regime's colours on the
+    // panels, the skirting rail and the fascia; gilt lines; a lead roof
+    const STONE = 0xb5ad9e, STONE_D = 0x9d9586, BODY = 0xe2d9c6, DARK = R.band, FIELD = R.cloth, GILT = R.trim, LEAD = 0x50565b;
+    const pz = bz + 0.14, pw = W + 0.30, pd = DD + 0.58;
+    K.box(STONE, bx, (g0 - 0.02 + FT - 0.04) / 2, pz, pw, FT - 0.04 - (g0 - 0.02), pd);
+    K.box(STONE_D, bx, FT - 0.02, pz, pw + 0.04, 0.04, pd + 0.04);                 // the nosing course
+    for (const a of [-1, 1]) for (const b of [-1, 1]) {
+      K.box(BODY, bx + a * (W / 2 - P / 2), (FT + EAVE) / 2, bz + b * (DD / 2 - P / 2), P, EAVE - FT, P);
     }
+    // a closed side: (nx, nz) is its outward normal; it stands on the post line
+    const side = function (nx, nz) {
+      const alongX = nz !== 0, off = (alongX ? DD : W) / 2 - P / 2, span = (alongX ? W : DD) - 2 * P;
+      const cx = bx + nx * off, cz = bz + nz * off;
+      const piece = function (hex, y0, y1, th, len, out) {
+        const L = len == null ? span : len, o = out || 0;
+        if (alongX) K.box(hex, cx, (y0 + y1) / 2, cz + nz * o, L, y1 - y0, th);
+        else K.box(hex, cx + nx * o, (y0 + y1) / 2, cz, th, y1 - y0, L);
+      };
+      piece(DARK, FT, FT + 0.12, 0.08);                                          // bottom rail
+      piece(BODY, FT + 0.12, FT + 1.0, 0.04);                                    // lower panel
+      piece(FIELD, FT + 0.24, FT + 0.88, 0.012, span - 0.26, 0.026);             // its raised field
+      piece(BODY, FT + 1.0, FT + 1.1, 0.10);                                     // sill rail
+      const g1 = FT + 1.1, g2 = FT + 2.1;
+      if (alongX) K.pane(cx, (g1 + g2) / 2, cz, span, g2 - g1, 0.012);
+      else K.pane(cx, (g1 + g2) / 2, cz, 0.012, g2 - g1, span);
+      piece(BODY, g1, g2, 0.045, 0.035);                                         // bar down
+      piece(BODY, FT + 1.72, FT + 1.755, 0.045);                                 // bar across
+      piece(BODY, g2, g2 + 0.1, 0.08);                                           // head rail
+      piece(BODY, g2 + 0.1, EAVE, 0.05);                                         // frieze
+    };
+    side(0, -1); side(-1, 0); side(1, 0);
+    // the doorway: head rail, frieze, and the gilt boss on it
+    const fz = bz + DD / 2 - P / 2;
+    K.box(BODY, bx, FT + 2.15, fz, W - 2 * P, 0.10, 0.08);
+    K.box(BODY, bx, (FT + 2.2 + EAVE) / 2, fz, W - 2 * P, EAVE - FT - 2.2, 0.05);
+    K.cyl(GILT, bx, FT + 2.31, fz + 0.0375, 0.10, 0.10, 0.025, 18, "z");
+    // a shelf inside for the log book
+    K.box(BODY, bx, FT + 1.0, bz - DD / 2 + P / 2 + 0.12, W - 2 * P, 0.03, 0.2);
+    // the roof
+    const RW = W + 0.36, RD = DD + 0.36;
+    K.box(DARK, bx, EAVE + 0.025, bz, RW, 0.05, RD);                                // soffit
+    for (const s of [-1, 1]) {
+      K.box(DARK, bx, EAVE + 0.02, bz + s * (RD / 2 + 0.015), RW + 0.06, 0.16, 0.03);
+      K.box(GILT, bx, EAVE + 0.085, bz + s * (RD / 2 + 0.032), RW + 0.06, 0.022, 0.006);
+      K.box(DARK, bx + s * (RW / 2 + 0.015), EAVE + 0.02, bz, 0.03, 0.16, RD);
+      K.box(GILT, bx + s * (RW / 2 + 0.032), EAVE + 0.085, bz, 0.006, 0.022, RD + 0.06);
+    }
+    const roof = new THREE.ConeGeometry(Math.SQRT2 * RW / 2, 0.40, 4, 1);
+    roof.rotateY(Math.PI / 4);
+    roof.translate(bx, EAVE + 0.052 + 0.20, bz);
+    K.add(LEAD, roof);
+    K.cyl(GILT, bx, EAVE + 0.49, bz, 0.022, 0.034, 0.08, 8);
+    K.ball(GILT, bx, EAVE + 0.565, bz, 0.055);
+    col(bx, bz - DD / 2 + P / 2, W, P, 0, EAVE);
+    for (const a of [-1, 1]) col(bx + a * (W / 2 - P / 2), bz, P, DD, 0, EAVE);
+    plat(bx, pz, pw + 0.04, pd + 0.04, FT);
+  }
+  function hangGuardPosts(F, R) {
+    const K = new Kit("regime-guardposts");
+    for (const s of [-1, 1]) {
+      const bx = F.cx + s * F.POST_DX, bz = F.POST_Z;
+      sentryBox(K, bx, bz, R);
+      marker(s > 0 ? "regime-guardpost-e" : "regime-guardpost-w", bx, gy(bx, bz), bz);
+    }
+    K.flush(D.group);
+  }
+  // A HUNG BOARD: a backing board centred at (x, y, z) facing +z, a gilt
+  // frame of rails `fw` wide standing 0.055 proud of it, and a darker bead
+  // stepping down into the picture. Returns where the picture goes: 12 mm
+  // in front of the backing (it must not flicker against it from the gate)
+  // with its edges tucked behind the bead.
+  function frameBoard(K, x, y, z, w, h, fw, R) {
+    K.box(R.band, x, y, z, w, h, 0.05);
+    const fz = z + 0.0525, fd = 0.055;
+    K.box(R.trim, x, y + h / 2 - fw / 2, fz, w, fw, fd);
+    K.box(R.trim, x, y - h / 2 + fw / 2, fz, w, fw, fd);
+    K.box(R.trim, x - w / 2 + fw / 2, y, fz, fw, h - 2 * fw, fd);
+    K.box(R.trim, x + w / 2 - fw / 2, y, fz, fw, h - 2 * fw, fd);
+    const iw = w - 2 * fw, ih = h - 2 * fw, bw = Math.min(0.03, fw * 0.4), bead = tone(R.trim, 0.72), bz = z + 0.041;
+    K.box(bead, x, y + ih / 2 - bw / 2, bz, iw, bw, 0.032);
+    K.box(bead, x, y - ih / 2 + bw / 2, bz, iw, bw, 0.032);
+    K.box(bead, x - iw / 2 + bw / 2, y, bz, bw, ih - 2 * bw, 0.032);
+    K.box(bead, x + iw / 2 - bw / 2, y, bz, bw, ih - 2 * bw, 0.032);
+    return { w: iw - 2 * bw + 0.02, h: ih - 2 * bw + 0.02, z: z + 0.037 };
   }
   function hangPlate(F, R, name) {
-    // Over the door, proud of the entablature and behind the column plane.
-    // 3.60 -> 6.30 in y: clear of the 3.6 door head, under the 6.4 roofline,
-    // so it is honest whether or not bldCivicOrder's pediment is present.
+    // THE PORTRAIT BOARD over the balcony door, behind the column plane: a
+    // framed board, not a picture pasted on a slab. It hangs from the
+    // order's architrave on two steel rods and two struts hold its foot off
+    // the wall, so it is fixed to the house at both ends.
     const kind = R.plate;
     const title = kind === "martial" ? "MARTIAL LAW"
       : kind === "crest" ? "THE CROWN"
         : kind === "emblem" ? "THE PEOPLE" : name;
     const board = kind === "martial" ? "BY ORDER OF THE JUNTA"
       : kind === "emblem" ? "THE PEOPLE'S STATE" : name;
-    box(F.cx, F.PLATE_Y, F.PLATE_Z - 0.06, 3.56, 3.02, 0.10, R.band);
-    facePlate(F.cx, F.PLATE_Y, F.PLATE_Z + 0.02, 3.2, 2.7, plateTex(kind, title, board, R));
-    // and the name board directly over the doorway, between the inner pair of
-    // columns (t = +/-5.44, R = 0.42) — 2.4 m spans +/-1.2 and clears both.
-    // 2.4 x 0.45 is civicPlaqueTex's own 512x96, so the capitals are not
-    // stretched on their way onto the wall.
-    if (CBZ.civicPlaqueTex) {
-      box(F.cx, 3.98, F.BAN_Z - 0.02, 2.56, 0.58, 0.10, R.band);
-      facePlate(F.cx, 3.98, F.BAN_Z + 0.06, 2.4, 0.45, CBZ.civicPlaqueTex(name, R.trim));
+    const K = new Kit("regime-plate"), STEEL = 0x34383c;
+    const PW = 3.56, PH = 3.02, pz = F.PLATE_Z - 0.06;
+    const pic = frameBoard(K, F.cx, F.PLATE_Y, pz, PW, PH, 0.14, R);
+    const top = F.PLATE_Y + PH / 2, back = pz - 0.025;
+    for (const s of [-1, 1]) {
+      const x = F.cx + s * (PW / 2 - 0.35);
+      if (F.ARCH && F.ARCH - top > 0.03) K.box(STEEL, x, (top + F.ARCH) / 2, pz, 0.03, F.ARCH - top, 0.03);
+      if (back - F.FACADE > 0.04) K.box(STEEL, x, F.PLATE_Y - PH / 2 + 0.3, (back + F.FACADE) / 2, 0.05, 0.05, back - F.FACADE);
     }
+    facePlate(F.cx, F.PLATE_Y, pic.z, pic.w, pic.h, plateTex(kind, title, board, R));
+    // THE NAME BOARD directly over the doorway, between the inner pair of
+    // columns, on two brackets off the wall. Its lettering is civicPlaqueTex
+    // at that texture's own 512 x 96, so the capitals are not stretched.
+    if (CBZ.civicPlaqueTex) {
+      const ny = 3.98, nz = F.BAN_Z - 0.045;
+      const lab = frameBoard(K, F.cx, ny, nz, 2.62, 0.62, 0.06, R);
+      const nb = nz - 0.025;
+      if (nb - F.FACADE > 0.04) for (const s of [-1, 1]) K.box(STEEL, F.cx + s * 0.95, ny, (nb + F.FACADE) / 2, 0.04, 0.16, nb - F.FACADE);
+      facePlate(F.cx, ny, lab.z, lab.w, lab.h, CBZ.civicPlaqueTex(name, R.trim));
+    }
+    K.flush(D.group);
   }
 
   // ============================================================

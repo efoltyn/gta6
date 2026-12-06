@@ -11,9 +11,12 @@
 import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
 // stand at a site and wait for it to be built (once per site per run)
-const ENS = `const ens = async (id) => { const s = (CBZ.govComplexes || []).find((q) => q.id === id); if (!s || !s.rect) return null;
+// (the player is made invulnerable first: guards shoot a trespasser, and a
+// player shot dead mid-run respawns elsewhere and spoils every later page)
+const ENS = `if (CBZ.game) CBZ.game.invuln = 1e9;
+const ens = async (id) => { const s = (CBZ.govComplexes || []).find((q) => q.id === id); if (!s || !s.rect) return null;
   if (!(s.lot && s.built) || !s.__seen) { CBZ.player.pos.set(s.cx, 1, s.cz + s.def.hz * 0.5);
-    for (let k = 0; k < 14 && !(s.lot && s.built); k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 900)); }
+    for (let k = 0; k < 40 && !(s.lot && s.built); k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 900)); }
     for (let k = 0; k < 5; k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 700)); }
     s.__seen = true; } return s; };`;
 // a site: s, its centre (cx, cz) and its plot (R)
@@ -94,7 +97,11 @@ const subjects = [
     view: B("cityhall", null, PLAN(1)) },
   { id: "gov-mayor-plan", kind: "layout", label: "City Hall: the Mayor's floor from above",
     focus: "BEFORE: the Mayor's office, an 'anteroom' 18 m deep and the deputy's office are three halls of 270 m2 each with a desk in the middle. AFTER: two rows of real rooms: outer offices and a waiting room on the corridor, and through them the Mayor's office, the conference room, the deputy mayor, the chief of staff and the press office on the windows.",
-    view: B("cityhall", null, PLAN(2)) },
+    // (the floor is dressed when someone is on it: stand there first and let it build)
+    view: B("cityhall", null, ` const F0 = H.frame(b), fy = F0.floorY(2), c0 = F0.at(F0.halfIn, 0, fy);
+      CBZ.player.pos.set(c0.x, fy + 0.2, c0.z);
+      for (let k = 0; k < 6; k++) { for (let i = 0; i < 30; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 600)); }
+      return Object.assign(H.plan(b, 2), { steps: 80, settleMs: 4000, again: true });`) },
 
   // ---------------------------------------------------------------- the Governor's Residence
   { id: "gov-residence-plan", kind: "layout", label: "Governor's Residence: the ground floor from above",
@@ -122,6 +129,13 @@ const subjects = [
   { id: "gov-sitroom-watch", kind: "fake3d", label: "The Situation Room: the watch desks",
     focus: "BEFORE: each watch desk is a grey box with two box monitors on it and a dining chair. AFTER: one console run with a steel equipment bay, vented doors, wood end panels and a worktop with a rubber edge; each seat has two thin monitors on an arm, a keyboard, a mouse, a desk phone and an office chair.",
     view: S("execmansion", PRES + ` return { pos: sp(-2.9, -2.4, 1.75), look: sp(0.3, -6.6, 0.95), fov: 58, stand: sp(-T.len / 2 - 1.6, 0, 0.1), steps: 30, settleMs: 2000 };`) },
+  // ---------------------------------------------------------------- the Mansion under another regime (changes the government: last)
+  { id: "gov-regime-guardpost", kind: "fake3d", label: "Executive Mansion under a crown: the guard post by the steps",
+    focus: "BEFORE: the guard post is a grey cube with a slab on top and a coloured card stuck on its face, standing in the mouth of the path along the house. AFTER: a sentry box you can stand in: a stone step, corner posts, panelled walls with windows above, an open front, a roof with eaves and a finial. It now stands at the foot of the steps, clear of the path (the camera follows it).",
+    view: "if (CBZ.game) CBZ.game.invuln = 1e9; const ens = async (id) => { const s = (CBZ.govComplexes || []).find((q) => q.id === id); if (!s || !s.rect) return null; if (!(s.lot && s.built) || !s.__seen) { CBZ.player.pos.set(s.cx, 1, s.cz + s.def.hz * 0.5); for (let k = 0; k < 14 && !(s.lot && s.built); k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 900)); } for (let k = 0; k < 5; k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 700)); } s.__seen = true; } return s; }; const regime = async (want, keys) => { if (!window.__gp) { window.__gp = {}; try { window.__gp.begin = CBZ.presidencyBegin && CBZ.presidencyBegin(); } catch (e) { window.__gp.begin = \"throw \" + e.message; } for (let i = 0; i < 60; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 1200)); } const P = CBZ.presidency, h = P && P.seat ? P.seat() : null, rec = h && h.rec; if (!rec) throw new Error(\"no presidency seat\"); if (rec.govType !== want) CBZ.regimes.transition(rec, want, CBZ.worldDay ? CBZ.worldDay() : 0, 0); const RG = CBZ.presidentRegime; for (let k = 0; k < 8 && keys.indexOf(RG.mode()) < 0; k++) { for (let i = 0; i < 40; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 150)); } if (keys.indexOf(RG.mode()) < 0) throw new Error(\"regime dressing is \" + RG.mode() + \", wanted \" + want); }; return (async () => { const s = await ens(\"execmansion\"); if (!s || !s.lot) throw new Error(\"mansion never built\"); await regime(\"monarchy\", [\"monarchy\"]); const cx = s.cx, cz = s.cz, L = s.layout || {};  const G = CBZ.presidentRegime._dress && CBZ.presidentRegime._dress.group; const O = G && G.getObjectByName(\"regime-guardpost-e\"); let p = [cx + 30, 0, cz - 9]; if (O) { O.updateMatrixWorld(true); const v = new THREE.Vector3(); O.getWorldPosition(v); p = [v.x, 0, v.z]; } return { pos: [p[0] + 4.2, 1.75, p[2] + 6.8], look: [p[0] - 0.1, 1.35, p[2]], fov: 50, stand: [cx + 24, 0.3, cz + 2], steps: 20, settleMs: 1500 }; })();" },
+  { id: "gov-regime-podium", kind: "fake3d", label: "Executive Mansion under communism: the speaking stage",
+    focus: "BEFORE: the stage is two coloured slabs and the lectern three boxes, and it stood where the President's car stops. AFTER: a stage with a pleated skirt, a trimmed edge, a carpet and steps with handrails at both ends, and a lectern with a sloped desk and two microphones. It stands clear of the car.",
+    view: "if (CBZ.game) CBZ.game.invuln = 1e9; const ens = async (id) => { const s = (CBZ.govComplexes || []).find((q) => q.id === id); if (!s || !s.rect) return null; if (!(s.lot && s.built) || !s.__seen) { CBZ.player.pos.set(s.cx, 1, s.cz + s.def.hz * 0.5); for (let k = 0; k < 14 && !(s.lot && s.built); k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 900)); } for (let k = 0; k < 5; k++) { for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 700)); } s.__seen = true; } return s; }; const regime = async (want, keys) => { if (!window.__gp) { window.__gp = {}; try { window.__gp.begin = CBZ.presidencyBegin && CBZ.presidencyBegin(); } catch (e) { window.__gp.begin = \"throw \" + e.message; } for (let i = 0; i < 60; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 1200)); } const P = CBZ.presidency, h = P && P.seat ? P.seat() : null, rec = h && h.rec; if (!rec) throw new Error(\"no presidency seat\"); if (rec.govType !== want) CBZ.regimes.transition(rec, want, CBZ.worldDay ? CBZ.worldDay() : 0, 0); const RG = CBZ.presidentRegime; for (let k = 0; k < 8 && keys.indexOf(RG.mode()) < 0; k++) { for (let i = 0; i < 40; i++) CBZ.stepSim(1 / 30); await new Promise((r) => setTimeout(r, 150)); } if (keys.indexOf(RG.mode()) < 0) throw new Error(\"regime dressing is \" + RG.mode() + \", wanted \" + want); }; return (async () => { const s = await ens(\"execmansion\"); if (!s || !s.lot) throw new Error(\"mansion never built\"); await regime(\"communism\", [\"communism\"]); const cx = s.cx, cz = s.cz, L = s.layout || {};  return { pos: [cx + 8.5, 2.4, cz + 4.4], look: [cx - 0.3, 0.95, cz - 1.5], fov: 50, stand: [cx + 6, 0.3, cz + 6], steps: 20, settleMs: 1500 }; })();" },
 ];
 
 export default layout3dPreset({
