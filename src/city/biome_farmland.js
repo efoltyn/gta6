@@ -852,6 +852,10 @@
       try { standRec = CBZ.outskirts.farmStand({ root: root, x: standX, y: 0, z: standZ, ry: Math.PI / 2, w: 4.4, d: 4.0 }); }
       catch (e) { console.error("[farm stand]", e); standRec = null; }
     }
+    if (standRec && CBZ.makeLabelSprite) {
+      const sl = CBZ.makeLabelSprite("FARM STAND", { color: "#f4e7c2", board: "#7a2a22" });
+      if (sl) { sl.position.set(standRec.sign.x - 0.03, standRec.sign.y, standRec.sign.z); sl.rotation.y = -Math.PI / 2; sl.scale.set(2.9, 0.48, 1); root.add(sl); }
+    }
     if (!standRec) {
     box(standX, 0.55, standZ, standW, 1.1, standD, M.woodLt, true);                 // lower counter body + collider
     box(standX + standW / 2 - 0.12, 1.95, standZ, 0.24, 2.5, standD, M.woodLt, false);      // back wall

@@ -746,7 +746,7 @@
     const WH = N * C, yF = 0.25;                                                 // wall height, floor
     // a stone footing and the plank floor
     F.box("stone", 0, 0.1, 0, HX * 2 + 0.3, 0.2, HZ * 2 + 0.3);
-    F.box("plank", 0, yF, 0, HX * 2 - 0.2, 0.04, HZ * 2 - 0.2);
+    F.box("floor", 0, yF, 0, HX * 2 - 0.2, 0.04, HZ * 2 - 0.2);
     F.plat(-HX, HX, -HZ, HZ, yF + 0.02);
     // openings in local wall coordinates (u along the wall, v height)
     const door = { u0: -1.9, u1: -0.9, v0: 0, v1: 2.05 };
@@ -921,7 +921,7 @@
     }
     const mats = {
       log: L.wood(0x7a5634), logB: L.wood(0x5e4128), chink: L.paint(0xb9ab8f), trim: L.wood(0x4a3320),
-      plank: L.wood(0x8d6a45), door: L.wood(0x6a4a2c), dark: L.paint(0x1f1a15), glass: L.glass(),
+      plank: L.wood(0x6e4f30), door: L.wood(0x6a4a2c), floor: L.deck(0xa88458), dark: L.paint(0x1f1a15), glass: L.glass(),
       roof: L.wood(0x4b3a2e), snow: L.paint(0xf3f6f8), stone: L.conc(0x8a8680), soot: L.paint(0x1a1714),
       ember: L.glow(0xff7a2a, 0.9), brass: L.paint(0x8c6a32), sheet: L.paint(0xe9e3d3), blanket: L.paint(0x8c2f2a),
       rug: L.paint(0x7a4a2a), tin: L.steel(0x9da3a8), jar: L.paint(0xc9b27a), metal: L.steel(0xa0a4a8),
@@ -1262,7 +1262,7 @@
       chalk: L.paint(0x22302a), chalkTxt: L.paint(0xe8e6dc), pumpkin: L.paint(0xc85a14), stem: L.paint(0x4f5a2a), hay: L.paint(0xc9ab55), twine: L.paint(0x6b5a3a),
     };
     const grp = F.finish(mats, {});
-    return { group: grp, frame: F, vendor: F.wp(0, yF, 0.3), front: F.wp(0, 0, -HD - 1.2), out: F.dir(0, -1) };
+    return { group: grp, frame: F, vendor: F.wp(0, yF, 0.3), front: F.wp(0, 0, -HD - 1.2), out: F.dir(0, -1), sign: F.wp(0, yF + EH + 0.35, -HD - 0.2) };
   }
 
   // ===================================================================
