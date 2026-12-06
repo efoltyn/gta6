@@ -61,6 +61,10 @@
      node tools/speed.mjs --look-dir <dir>        # where the A/B look diff PNGs go (default: tmp)
      node tools/speed.mjs --device tablet         # iPad viewport + touch preload (absorbs ipad-perf)
      node tools/speed.mjs --device phone          # iPhone: 390x844 @3x, touch, iOS Safari UA (the game picks its tier)
+     node tools/speed.mjs --device phone --play --places tools/phone-places.js --modes city,survival,archipelago --tier 0
+         # NAMED PLACES (see --places below): what each place costs a phone, who drew it, a probe per place
+     node tools/speed.mjs --load --preload tools/preload/abtrack.js,tools/preload/textrack.js,tools/preload/cvtrack.js
+         # ... and the memory preloads' reports (typed arrays, textures, buffers, canvases by site) in the JSON
      node tools/speed.mjs --mem-budget 600        # the phone-total budget in MB (default 600)
      node tools/speed.mjs --gpu swiftshader       # software GL (default is the real GPU)
      node tools/speed.mjs --json out.json         # write the full result anywhere
