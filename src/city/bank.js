@@ -3684,7 +3684,7 @@
       for (const o of openings) {
         across(P.cD, T, u, o.u0, 0, WH, HALLW, HSOLID);
         if (o.door) across(P.cD, T, o.u0, o.u1, fy + DOORH, WH, HALLW, HSOLID);       // over the staff door
-        else across(P.cD, T + 0.1, o.u0, o.u1, 2.56, WH, HALLW, HPLAIN);             // the bulkhead over the windows
+        else across(P.cD, T + 0.1, o.u0, o.u1, 2.51, WH, HALLW, HPLAIN);             // the bulkhead over the windows
         u = o.u1;
       }
       across(P.cD, T, u, P.hT, 0, WH, HALLW, HSOLID);
