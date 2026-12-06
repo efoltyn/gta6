@@ -1844,7 +1844,8 @@
       pen.pop();
       cols.push([bx, bz, bw, bd, 0, 0, bh]);
       // --- parts racking along the back wall: uprights, beams, decks, crates
-      const rx0 = -W / 2 + 12, rn = Math.max(2, Math.min(5, Math.floor((bx - bw / 2 - 4 - rx0) / 2.8)));
+      // (beside the stores, with the bench and the tool cabinets: one working corner, not strung along the wall)
+      const rn = W > 60 ? 5 : 3, rx0 = bx - bw / 2 - 3.6 - rn * 2.8;
       for (let b = 0; b <= rn; b++) for (const dz of [0.25, 1.15]) pen.box("steel", 0.08, 4.2, 0.08, rx0 + b * 2.8, 2.1, zB + 0.5 + dz);
       for (let b = 0; b < rn; b++) for (let lv = 0; lv < 4; lv++) {
         const y = 0.25 + lv * 1.25, cxr = rx0 + b * 2.8 + 1.4;
@@ -1854,7 +1855,7 @@
       }
       cols.push([rx0 + rn * 1.4, zB + 1.2, rn * 2.8 + 0.2, 1.1, 0, 0, 4.2]);
       // --- the workbench: steel frame, timber top, a vice, the tool board over it
-      const wxb = -W / 2 + 7.2, wzb = zB + 0.9;
+      const wxb = rx0 - 2.4, wzb = zB + 0.9;
       pen.push(wxb, 0, wzb);
       pen.box("wood", 3.0, 0.07, 0.8, 0, 0.9, 0);
       for (const sx of [-1.4, 1.4]) for (const sz of [-0.33, 0.33]) pen.box("steel", 0.06, 0.87, 0.06, sx, 0.435, sz);
@@ -1867,14 +1868,14 @@
       cols.push([wxb, wzb, 3.0, 0.8, 0, 0, 0.95]);
       // --- roller tool cabinets: red body, drawer fronts with pulls, a top tray, casters
       for (let k = 0; k < 3; k++) {
-        pen.push(-W / 2 + 2.0 + k * 1.3, 0, zB + 0.75);
+        pen.push(rx0 - 5.2 - k * 1.3, 0, zB + 0.75);
         for (const sx of [-0.4, 0.4]) for (const sz of [-0.2, 0.2]) pen.cyl("rubber", 0.05, 0.05, 0.04, sx, 0.05, sz, 8, 0, Math.PI / 2);
         pen.box("red", 1.0, 0.95, 0.5, 0, 0.58, 0);
         for (let d = 0; d < 6; d++) { pen.box("frame", 0.94, 0.012, 0.012, 0, 0.2 + d * 0.15, 0.252); pen.box("steel", 0.6, 0.02, 0.02, 0, 0.27 + d * 0.15, 0.262); }
         pen.box("red", 1.0, 0.3, 0.46, 0, 1.2, -0.02);
         pen.box("steel", 0.02, 0.25, 0.02, 0.53, 0.9, 0);
         pen.pop();
-        cols.push([-W / 2 + 2.0 + k * 1.3, zB + 0.75, 1.0, 0.5, 0, 0, 1.35]);
+        cols.push([rx0 - 5.2 - k * 1.3, zB + 0.75, 1.0, 0.5, 0, 0, 1.35]);
       }
       // --- tripod jacks, oil drums on a bund, extinguisher points
       for (const jx of [-W * 0.12, W * 0.02]) {
