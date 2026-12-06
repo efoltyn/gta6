@@ -155,9 +155,10 @@
   // every served lot; the door normal is the fallback so a future producer
   // that only stamps door {x,z,nx,nz} still resolves correctly.
   function doorSideOf(b) {
-    if (b.side != null) return b.side;
+    if (b.side === 0 || b.side === 1 || b.side === 2 || b.side === 3) return b.side;
     // the shell's own doorway (inward normal) is the truth when the lot
-    // stamped no side (the town lots, lifted lazily below)
+    // stamped no side index (a town lot stamps a word, "north": INWARD[that]
+    // threw, and no town tower could seat a lift)
     const ld = b.localDoor;
     if (ld && (ld.nx || ld.nz)) {
       if (Math.abs(ld.nx) > 0.5) return ld.nx > 0 ? 2 : 3;
@@ -2149,8 +2150,8 @@
       for (const l of list) {
         const b = l && l.building;
         if (!b || !b.group || !b.group.parent || b.lift || liftTried.has(b.group)) continue;
-        if (b.park || b.abandoned || b.hangar || b.fuelStation || !((b.storeys | 0) >= LIFT_MIN)) continue;
-        if (!Array.isArray(b.floorTops) || b.w == null || b.d == null) continue;
+        if (b.park || b.abandoned || b.hangar || b.fuelStation || b.w == null || b.d == null) continue;
+        if (!Array.isArray(b.floorTops) || b.floorTops.length - 1 < LIFT_MIN) continue;
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
         if (Math.hypot(dx, dz) > LIFT_R || ev.indexOf(l) >= 0) continue;
         liftTried.add(b.group);
@@ -2161,6 +2162,16 @@
       }
     }
   }
+
+  // raise this lot's lift now (tools; the lazy pass above does it on approach)
+  CBZ.cityLiftBuild = function (lot) {
+    const b = lot && lot.building;
+    if (!b || b.lift || !b.group) return !!(b && b.lift);
+    if (b.group) liftTried.add(b.group);
+    buildElevator(lot);
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    return !!b.lift;
+  };
 
   // PUBLIC: the built lifts (minimap markers / missions can target a roof)
   CBZ.cityElevators = function () { return elevators; };

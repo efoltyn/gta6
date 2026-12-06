@@ -1053,6 +1053,10 @@
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
                 } catch (e) {}
               }
+              // a tower over a shop has a lift (city/elevators.js raises it when
+              // somebody comes near): its place is fixed now, counter known, so
+              // the flats below are planned round its landing, not over it
+              if (CBZ.cityLiftPick && (b.storeys || storeys) >= 5) { try { CBZ.cityLiftPick(bb); } catch (e) {} }
               if (CBZ.cityFurnishApartment) {
                 const fh = b.FH || 3.2;
                 for (let k = 1; k < (b.storeys || storeys); k++) {
