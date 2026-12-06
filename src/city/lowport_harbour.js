@@ -135,6 +135,9 @@
       }
       if (bv) { eastC = bv.x; eastX = bv.x + (bv.w || 12) / 2; }
       if (bh) RZ = bh.z;
+      // a planned town has no east street at its edge: its main street runs
+      // out there, and the harbour road carries on from its end
+      if (bh && bh.main) { const endE = bh.x + bh.len / 2; if (!bv || bv.x < endE - 8) { eastX = endE; eastC = endE; } }
     }
     // the quay line: the coast walked east from the town, every 10 m
     const Z0 = RZ - 80, Z1 = RZ + 70;

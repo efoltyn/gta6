@@ -163,6 +163,30 @@
     if (seg.vertical) for (let i = 0; i < idx.length; i += 3) { const k = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = k; }
     return flatGeo(pos, idx);
   }
+  /* A TRACK THAT WINDS: the same worn ribbon along a polyline [[x, z]...]
+     (a village's tracks, city/townplan.js villagePlan), its half width
+     nudged every point and eased in at its ends. */
+  function polyTrackGeo(pts, half, y, salt) {
+    const n = pts.length, pos = [], idx = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)];
+      let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const ease = Math.min(1, 0.6 + 0.4 * Math.min(i, n - 1 - i) / 2);
+      for (const sg of [-1, 1]) {
+        const hw = half * ease * (0.86 + 0.14 * h01(pts[i][0] + sg * 11, pts[i][1] - sg * 5, salt));
+        pos.push(pts[i][0] - tz * sg * hw, y, pts[i][1] + tx * sg * hw);
+      }
+    }
+    for (let i = 0; i + 1 < n; i++) {
+      const k = i * 2;
+      for (const t of [[k, k + 1, k + 2], [k + 1, k + 3, k + 2]]) {
+        const ax = pos[t[0] * 3], az = pos[t[0] * 3 + 2];
+        const ux = pos[t[1] * 3] - ax, uz = pos[t[1] * 3 + 2] - az, vx = pos[t[2] * 3] - ax, vz = pos[t[2] * 3 + 2] - az;
+        if (uz * vx - ux * vz >= 0) idx.push(t[0], t[1], t[2]); else idx.push(t[0], t[2], t[1]);   // facing up
+      }
+    }
+    return flatGeo(pos, idx);
+  }
   /* THE TOWN WELL — the square's landmark when the recipe names no flagpole.
      A draw well as a mason and a carpenter build one: a coursed stone drum
      2.3 m across and 0.85 m high (sitting height, so nobody falls in), a
@@ -416,11 +440,14 @@
         for (let k = 0; k <= rows; k++) zLines[k] += (rng() - 0.5) * ROAD * 0.4;
       }
     }
-    // where the roads arrive at a village (its lanes run from them)
-    const VG = VILLAGE ? TP.streets({ cols: cols, rows: rows, BW: BW, BD: BD, ROAD: ROAD, cx: cx, cz: cz, pattern: pattern, gates: TP.gates(cfg, authoredRect()) }).gates : null;
-    const isMainLine = function (vertical, k) { return SP ? (SP.main.vertical === vertical && SP.main.k === k) : (!vertical && k === spineJ); };
-    const minX = xLines[0] - xW[0] / 2, maxX = xLines[cols] + xW[cols] / 2;
-    const minZ = zLines[0] - zW[0] / 2, maxZ = zLines[rows] + zW[rows] / 2;
+    // a village's plan: tracks from where the road arrives, its meeting
+    // ground, its compounds (city/townplan.js villagePlan)
+    const VP = VILLAGE ? TP.villagePlan({ R: authoredRect(), gates: TP.gates(cfg, authoredRect()), salt: 0x7a1 }) : null;
+    const isMainLine = function (vertical, k) { return SP ? SP.isMain(vertical, k) : (!vertical && k === spineJ); };
+    // (a planned town lays its own lines: not cols + 1 of them)
+    const NXL = xLines.length - 1, NZL = zLines.length - 1;
+    const minX = xLines[0] - xW[0] / 2, maxX = xLines[NXL] + xW[NXL] / 2;
+    const minZ = zLines[0] - zW[0] / 2, maxZ = zLines[NZL] + zW[NZL] / 2;
     const rect = { minX, maxX, minZ, maxZ };
     const townRoads = [];   // {x,z,vertical,len,w,...}
     // the block (i,j): the rectangle between its four road edges
@@ -470,27 +497,33 @@
       if (cfg.pushCityRoads !== false && A && A.roads) A.roads.push(seg);
       return seg;
     }
-    /* 1b) A VILLAGE'S LANES. A hut village was the town's table drawn in
-       dirt: a track round all four sides and a cross through the middle, so
-       from the air it was a tan rectangle with a plus in it. People wear a
-       track where they walk: in from the road, through the middle of the
-       village, out to the fields. So the lanes are the inner lines only, and
-       where a road arrives off them, the stretch of the edge that joins it
-       to the nearest one. A hut's door faces a lane (section 3). */
+    /* 1b) A VILLAGE'S TRACKS. A hut village was the town's table drawn in
+       dirt, then a plus of two straight lanes with a yard in each quarter.
+       Its tracks now wind in from the road to the meeting ground and on out
+       to the fields (city/townplan.js villagePlan). The world keeps them as
+       straight stretches where each mostly runs; nobody drives a car down
+       them. HARNESS TRAP: the records are the tracks' straight stand-ins,
+       up to a couple of metres off a bend. */
     if (VILLAGE) {
-      for (let k = 1; k < cols; k++) roadRec(true, k);
-      for (let k = 1; k < rows; k++) roadRec(false, k);
-      for (const g of VG) {
-        if (g.aligned && g.interior) continue;                     // it runs straight onto a lane
-        if (g.horiz) {                                             // arrives on the west or east edge
-          const e = g.side === "west" ? 0 : cols;
-          let j = 1; for (let q = 1; q < rows; q++) if (Math.abs(zLines[q] - g.z) < Math.abs(zLines[j] - g.z)) j = q;
-          roadRec(true, e, Math.min(g.z, zLines[j]) - 3.5, Math.max(g.z, zLines[j]) + 3.5);
-        } else {
-          const e = g.side === "north" ? 0 : rows;
-          let i = 1; for (let q = 1; q < cols; q++) if (Math.abs(xLines[q] - g.x) < Math.abs(xLines[i] - g.x)) i = q;
-          roadRec(false, e, Math.min(g.x, xLines[i]) - 3.5, Math.max(g.x, xLines[i]) + 3.5);
-        }
+      for (const r0 of VP.records) {
+        const seg = Object.assign({}, r0, { district: cfg.district || "town", lanesPerDir: 1, laneW: Math.min(3.4, r0.w / 2), litByTown: true,
+          kit: true, footway: 0, rural: true, track: true, village: true, noTraffic: true, main: r0.main || undefined });
+        townRoads.push(seg);
+        if (cfg.pushCityRoads !== false && A && A.roads) A.roads.push(seg);
+      }
+    } else if (SP) {
+      /* A PLANNED TOWN'S STREETS STOP: one record per stretch a street is
+         laid, junction centre to junction centre, or out to the town's edge
+         where the street runs on out of town (the road in docks there). */
+      for (let i = 0; i <= NXL; i++) for (let j = 0; j < NZL; j++) {
+        if (!SP.segX(i, j) || SP.segX(i, j - 1)) continue;
+        let j1 = j; while (SP.segX(i, j1 + 1)) j1++;
+        roadRec(true, i, j === 0 ? minZ : zLines[j], j1 + 1 === NZL ? maxZ : zLines[j1 + 1]);
+      }
+      for (let j = 0; j <= NZL; j++) for (let i = 0; i < NXL; i++) {
+        if (!SP.segZ(j, i) || SP.segZ(j, i - 1)) continue;
+        let i1 = i; while (SP.segZ(j, i1 + 1)) i1++;
+        roadRec(false, j, i === 0 ? minX : xLines[i], i1 + 1 === NXL ? maxX : xLines[i1 + 1]);
       }
     } else {
       for (let k = 0; k <= cols; k++) roadRec(true, k);
@@ -502,12 +535,15 @@
     // =====================================================================
     let kit = null;
     if (!RURAL && !PLAN) {
-      const baseV = townRoads[0], baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads[cols + 1];
+      const baseV = townRoads.find(function (r) { return r.vertical && !r.main; }) || townRoads.find(function (r) { return r.vertical; }) || townRoads[0];
+      const baseH = townRoads.find(function (r) { return !r.vertical && !r.main; }) || townRoads.find(function (r) { return !r.vertical; }) || townRoads[0];
       try {
         kit = CBZ.streetKit.build({
           root, name: "town", surfaceName: "town-street-surface",
           // (the base street: a planned town's is its residential street)
           xLines, zLines, ROAD: SP ? SP.SIDE_W : ROAD, xWidths: xW, zWidths: zW,
+          // (a planned town's streets stop part way: the kit draws only these)
+          xSeg: SP ? SP.xSeg : undefined, zSeg: SP ? SP.zSeg : undefined,
           xLanes: xW.map(lanesFor), zLanes: zW.map(lanesFor),
           laneW: 3.6, lanesPerDir: lanesFor(SP ? SP.SIDE_W : ROAD), footway: FOOTWAY,
           cornerR: CBZ.roadCornerRadius ? CBZ.roadCornerRadius(baseV, baseH, FOOTWAY) : 4.5,
@@ -526,7 +562,11 @@
       // walls reads as pale sand on it, so the ground's are taken down)
       const DIRT = mixHex(pal.road != null ? pal.road : 0x5a4f3e, 0, 0.45);
       const trackG = [], fringeG = [];
-      for (const s of townRoads) {
+      if (VP) for (const L of VP.lanes) {
+        trackG.push(polyTrackGeo(L.pts, L.half, 0.05, 0x71a));
+        fringeG.push(polyTrackGeo(L.pts, L.half + 1.3, 0.04, 0x71b));
+      }
+      else for (const s of townRoads) {
         const half = Math.min(s.w / 2, 3.75);
         trackG.push(trackGeo(s, half, 0.05, 0x71a, STEP));
         fringeG.push(trackGeo(s, half + 1.3, 0.04, 0x71b, STEP));
@@ -561,6 +601,8 @@
       if (d < bestSq) { bestSq = d; squareCell = { i, j }; }
     }
     if (STREET) squareCell = null;      // a planned town's green is a lot on Main Street (section 4)
+    // (a village's meeting ground is its plan's: the well stands in it)
+    if (VP) squareCell = { bx: VP.square.x, bz: VP.square.z, w: VP.square.r * 2 + 3, d: VP.square.r * 2 + 3 };
 
     function ringOf(i, j) {
       return Math.max(Math.abs(i - centerCol), Math.abs(j - centerRow));
@@ -608,7 +650,12 @@
     const CIVIC = Array.isArray(cfg.civicCentre) && cfg.civicCentre.length && squareCell ? cfg.civicCentre : null;
     const civicBlock = function (i, j) { return CIVIC && Math.abs(i - squareCell.i) + Math.abs(j - squareCell.j) === 1; };
 
-    for (let i = 0; i < cols && !STREET; i++) for (let j = 0; j < rows; j++) {
+    // (a village's compounds are its plan's, along its tracks)
+    if (VP) for (const lt of VP.lots) {
+      lots.push(lt);
+      reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
+    }
+    for (let i = 0; i < cols && !STREET && !VP; i++) for (let j = 0; j < rows; j++) {
       const B = blockOf(i, j);
       const ring = ringOf(i, j);
       if (squareCell && i === squareCell.i && j === squareCell.j) {
@@ -733,18 +780,36 @@
       return true;
     }
     let FR = null;
+    // the town's businesses, known before a lot is cut: Main Street's shop
+    // rows are as long as they need to be (city/townplan.js deckOf)
+    // (a count: the trade table below is not read yet, so a prefab's own
+    // shopKind only; the deal decides each branch's trade itself)
+    const DECK = STREET ? TP.deckOf({ comp: comp, prefabs: cfg.prefabs, cx: cx, cz: cz, n: 40,
+      kindOf: function (p) { return p.shopKind || null; } }) : null;
     if (STREET) {
-      for (const lt of TP.lots({ S: SP, cols: cols, rows: rows, footway: FOOTWAY, cx: cx, cz: cz })) {
+      for (const lt of TP.lots({ S: SP, footway: FOOTWAY, cx: cx, cz: cz, shopsWanted: DECK.want })) {
         lots.push(lt);
         reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
       }
       if (!PLAN && cfg.fringe !== false) {
         const fl = String((comp && comp.flavor) || "");
-        try {
-          FR = TP.fringe({ S: SP, cx: cx, cz: cz, free: fringeFree, salt: 7,
-            gap: fl === "desert" ? 0.45 : 0.28,
-            sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
-        } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
+        /* A TOWN BUILT AGAIN KEEPS ITS EDGE. A streamed town is freed when
+           the player leaves and built again when he comes back; on the
+           second build its own edge (the houses, lanes and church the first
+           build placed and reserved) answered "taken" to every lot, and
+           Brandt Crossing came back with no edge at all. The edge is planned
+           once per world and kept with the world's arena. */
+        const fkey = (cfg.name || "town") + "@" + Math.round(cx) + "," + Math.round(cz);
+        const fcache = A ? (A._townFringe = A._townFringe || {}) : null;
+        if (fcache && fcache[fkey]) FR = fcache[fkey];
+        else {
+          try {
+            FR = TP.fringe({ S: SP, cx: cx, cz: cz, free: fringeFree, salt: 7,
+              gap: fl === "desert" ? 0.45 : 0.28,
+              sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
+          } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
+          if (fcache && FR) fcache[fkey] = FR;
+        }
         (CBZ._townEdge = CBZ._townEdge || {})[cfg.name || "town"] = Object.assign({ lots: FR ? FR.lots.length : -1, sites: FR ? FR.sites.map(function (q) { return q.kind + "@" + Math.round(q.x) + "," + Math.round(q.z); }) : [], stubs: FR ? FR.stubs.length : 0 }, fringeNo);
         (CBZ._townWarn = CBZ._townWarn || []).push("edge " + (cfg.name || "town") + " " + JSON.stringify(CBZ._townEdge[cfg.name || "town"]));
         if (FR) for (const lt of FR.lots) {
@@ -985,11 +1050,14 @@
     let deal = null;
     if (STREET) {
       try {
-        deal = TP.deal({ lots: lots, comp: comp, prefabs: cfg.prefabs, rng: rng, cx: cx, cz: cz, S: SP, density: density, wpick: wpick,
+        deal = TP.deal({ lots: lots, comp: comp, deck: DECK, prefabs: cfg.prefabs, rng: rng, cx: cx, cz: cz, S: SP, density: density, wpick: wpick,
+          town: cfg.name, flavor: comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic"),
           kindOf: function (p) { return p.shopKind || inferShopKind(p.name) || "food"; } });
       } catch (e) { deal = { assign: new Map(), green: null }; twarn("deal " + cfg.name, e); }
     }
     const fringeDrives = [];                                // the drives of the houses at the edge (section 7)
+    const shopNames = {};                                   // every shop's name in this town, lower case -> how many asked for it
+    const shopFlavor0 = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
     for (const lt of lots) {
       let pick = null;
       if (deal) pick = deal.assign.get(lt) || null;
@@ -1136,6 +1204,19 @@
            "Basin Filling Station" on the fascia and no pump anywhere. It
            trades as the general store. No rng draw. */
         if (isShop && sk === "gas" && CBZ.buildFuelStation && CBZ.FUEL_STATION_MIN && !stationFits(lt)) { pick = Object.assign({}, pick, { name: "General Store", shopKind: "hardware" }); sk = "hardware"; }
+        /* EVERY SHOP IN A TOWN HAS ITS OWN NAME. A recipe dealt the same name
+           onto several lots (six "TICKER ELECTRONICS" in Goldspire, two
+           "General Store" where a bank or a pump would not fit): a repeat
+           takes a name of its own (city/townplan.js variantName). No rng. */
+        if (isShop && pick.name && TP && TP.variantName) {
+          const key = String(pick.name).toLowerCase();
+          if (shopNames[key]) {
+            const nm = TP.variantName(String(pick.name), sk, cfg.name, shopFlavor0, shopNames, shopNames[key]);
+            shopNames[key]++;
+            pick = Object.assign({}, pick, { name: nm });
+          }
+          shopNames[String(pick.name).toLowerCase()] = shopNames[String(pick.name).toLowerCase()] || 1;
+        }
         const kind = isShop ? sk : "home";
         /* THE LOT IS DATA NOW, THE BUILDING WHEN IT CAN BE SEEN. Everything a
            system asks of a town lot (its kind, door, shop, owner, home, where the
@@ -1569,7 +1650,8 @@
         const dr = lt.door;
         if (!dr) continue;
         // the lane's worn band starts (ROAD/2 - 3.75) past the plot line
-        const run = Math.max(1, ROAD / 2 - 3.75) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
+        // (to the track: a village compound knows how far its track is)
+        const run = (lt.laneGap != null ? lt.laneGap : Math.max(1, ROAD / 2 - 3.75)) + 1.6, mx = dr.x + dr.nx * (run / 2 - 0.8), mz = dr.z + dr.nz * (run / 2 - 0.8);
         yardG.push(planeGeo(mx, mz, dr.nx ? run : 1.4, dr.nx ? 1.4 : run, 0.035));
       }
       if (yardG.length) mergeAdd(root, yardG, layerMat(mixHex(GROUND, 0, 0.4), 1), { receive: true });
@@ -1587,6 +1669,16 @@
       const groundLots = [];
       // (a desert town's yards are bare ground, not lawn: city/cityground.js "arid")
       const ARID = flavor === "desert";
+      /* A PLANNED TOWN'S BLOCKS ARE NOT ALL LOTS: past the rows are gardens,
+         and a block open to the fields runs out to the town's edge. The
+         ground nobody's lot covers is rough grass (bare earth in the desert),
+         laid first so every lot is painted over it; unpainted it was the
+         splat's bare concrete. */
+      if (SP) for (const Bk of SP.blocks) {
+        const sd = Bk.sides;
+        const x0 = Bk.minX + (sd.xm ? FOOTWAY : 0), x1 = Bk.maxX - (sd.xp ? FOOTWAY : 0), z0 = Bk.minZ + (sd.zm ? FOOTWAY : 0), z1 = Bk.maxZ - (sd.zp ? FOOTWAY : 0);
+        if (x1 - x0 > 1 && z1 - z0 > 1) groundLots.push({ cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0, groundKind: ARID ? "arid" : "vacant", groundWealth: 0.45, building: null });
+      }
       for (const lt of lots) {
         if (lt.fringe || (squareCell && squareCell.lot === lt)) continue;   // the land past the last kerb is the country's; the green is added below
         const rec = lt._rec || null;
@@ -1607,7 +1699,8 @@
           groundKind: "core", groundWealth: 0.7, building: { park: true } });
       }
       const gmat = CBZ.cityGround
-        ? CBZ.cityGround.material({ lots: groundLots, xLines, zLines, splat: 512, main: false,
+        // (a planned town's lots run out to its edge, past its outer lines)
+        ? CBZ.cityGround.material({ lots: groundLots, xLines: SP ? [minX, maxX] : xLines, zLines: SP ? [minZ, maxZ] : zLines, splat: 512, main: false,
             // inside a world build the order-68 pass paints it once, driveways included
             paintNow: !(CBZ._settlementArena && A === CBZ._settlementArena) })
         : new THREE.MeshLambertMaterial({ color: GROUND });
@@ -1680,18 +1773,18 @@
         let sgn = (k % 2 === 0 ? 1 : -1);
         // a perimeter street has footway on its town side only: light it from there
         const edgeLo = seg.vertical ? seg.x <= xLines[0] + 0.01 : seg.z <= zLines[0] + 0.01;
-        const edgeHi = seg.vertical ? seg.x >= xLines[cols] - 0.01 : seg.z >= zLines[rows] - 0.01;
+        const edgeHi = seg.vertical ? seg.x >= xLines[NXL] - 0.01 : seg.z >= zLines[NZL] - 0.01;
         if (!RURAL && edgeLo) sgn = 1; else if (!RURAL && edgeHi) sgn = -1;
         const off = half + 1.0;                  // on the kerb, arm out over the lane
         const lx = seg.vertical ? seg.x + sgn * off : seg.x + t;
         const lz = seg.vertical ? seg.z + t : seg.z + sgn * off;
-        // never in the mouth of a cross street
+        // never in the mouth of a cross street (one that reaches this side)
         let clash = false;
         for (let q = 0; q < townRoads.length; q++) {
           const o = townRoads[q];
           if (o === seg || o.vertical === seg.vertical) continue;
           const oh = o.w / 2 + 2.0 + (kit ? kit.solve.R : 0);   // clear of the kerb return too
-          if (o.vertical ? Math.abs(lx - o.x) < oh : Math.abs(lz - o.z) < oh) { clash = true; break; }
+          if (o.vertical ? Math.abs(lx - o.x) < oh && Math.abs(lz - o.z) < o.len / 2 + oh : Math.abs(lz - o.z) < oh && Math.abs(lx - o.x) < o.len / 2 + oh) { clash = true; break; }
         }
         if (clash) continue;
         // the arm reaches toward the carriageway; +Z is the road in lampMast's
@@ -1927,11 +2020,10 @@
       }
       try {
         CBZ.townKit.boma({ root: root, x: cx, z: cz, y: 0.03, runs: runs });
-        for (const g of VG) {
-          const nx = g.horiz ? (g.side === "west" ? 1 : -1) : 0, nz = g.horiz ? 0 : (g.side === "north" ? 1 : -1);
-          // on the village's own edge, where the road hands over to the lane
-          const gx = g.horiz ? (g.side === "west" ? minX : maxX) : g.x, gz = g.horiz ? g.z : (g.side === "north" ? minZ : maxZ);
-          CBZ.townKit.villageGate({ root: root, x: gx - nx * 1.2, z: gz - nz * 1.2, y: 0.03, nx: nx, nz: nz, w: Math.max(7.5, g.half * 2 + 1), name: cfg.name });
+        // on the village's own edge, where each road hands over to a track
+        for (const g of VP.entries || [VP.entry]) {
+          const nx = g.nx, nz = g.nz;
+          CBZ.townKit.villageGate({ root: root, x: g.x - nx * 1.2, z: g.z - nz * 1.2, y: 0.03, nx: nx, nz: nz, w: Math.max(7.5, g.half * 2 + 1), name: cfg.name });
         }
       } catch (e) { twarn("village " + cfg.name, e); }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

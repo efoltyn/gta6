@@ -1217,7 +1217,11 @@
         // the causeway (below) comes up to the town's south street
         gates: [{ x: ROAD_X, z: TOWN.maxZ, horiz: false, half: 12 }],
       }));
-      if (town && town.roads) {
+      // (a planned town: Main Street runs out of its south edge on the
+      // causeway's line, and the causeway meets it end on)
+      const endOn = town && CBZ.townStreetEndOn ? CBZ.townStreetEndOn(town, false, ROAD_X, 1) : null;
+      if (endOn && ROAD_MINZ - endOn.c < 80 && ROAD_MINZ - endOn.c > -1) { causewayRecZ = endOn.c; causewayDeckZ = endOn.c; }
+      else if (town && town.roads) {
         let best = null;
         for (const r of town.roads) {
           if (r.vertical || !isFinite(r.z) || r.z > ROAD_MINZ) continue;
