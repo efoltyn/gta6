@@ -414,6 +414,9 @@
         g = 1; wear = Math.max(wear, 0.5); tone = 0.4;
         if (dB < 1.1) g = 0;            // the perimeter walk every block of flats has
         break;
+      case "arid":                      // a desert town's yard: bare ground, swept to pale grit, darker where it is walked
+        e = 1; tone = 0.78 - 0.2 * sm(clamp01((vn(x / 5.1, z / 5.1, 96) - 0.35) / 0.4));
+        wear = Math.max(wear, 0.3); break;
       case "vacant":                    // a plot nobody built on: rough grass, bald in patches, a track across it
         g = 1; tone = 0.5;
         wear = Math.max(wear, 0.2 + 0.42 * sm(clamp01((vn(x / 4.3, z / 4.3, 97) - 0.4) / 0.4)));

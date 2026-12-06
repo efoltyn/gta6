@@ -1372,7 +1372,10 @@
     const TOWN_CX = 640 + DX, TOWN_CZ = -1230 + DZ, TOWN_HX = 110, TOWN_HZ = 80;
     const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
     function inTown(x, z) {
-      return HAS_TOWN && x > TOWN.minX - 8 && x < TOWN.maxX + 8 && z > TOWN.minZ - 8 && z < TOWN.maxZ + 8;
+      // (the village runs on past its last street: houses, lanes, the chapel,
+      // up to 37 m out, city/townplan.js. Its own grid is 8 m inside TOWN in x
+      // and 18 m inside in z.)
+      return HAS_TOWN && x > TOWN.minX - 32 && x < TOWN.maxX + 32 && z > TOWN.minZ - 22 && z < TOWN.maxZ + 22;
     }
     // OWNER: "a mountain still overlaps with the town." Per-lot pads flattened
     // each BUILDING, but the town's streets/space BETWEEN lots still rode the
@@ -1386,7 +1389,8 @@
     if (CBZ.CONFIG.SNOW_TOWN_CLEARING == null) CBZ.CONFIG.SNOW_TOWN_CLEARING = true;
     if (HAS_TOWN && CBZ.CONFIG.SNOW_TOWN_CLEARING !== false) {
       // authored frame (see the clearing-list contract above)
-      const townPad = { cx: TOWN_CX - DX, cz: TOWN_CZ - DZ, hx: TOWN_HX + 14, hz: TOWN_HZ + 14, feather: 90 };
+      // (cleared as far as the village's edge reaches, not only its streets)
+      const townPad = { cx: TOWN_CX - DX, cz: TOWN_CZ - DZ, hx: TOWN_HX + 36, hz: TOWN_HZ + 26, feather: 90 };
       SNOW_BUILDING_CLEARINGS.push(townPad);
       GREAT_BUILDING_CLEARINGS.push(townPad);
     }
@@ -1395,7 +1399,7 @@
     // This prevents pines, rocks, and drifts from being generated through the
     // lodge, lake, lift, ski run, village, and causeway.
     if (layout) {
-      if (HAS_TOWN) layout.reserve("snow:pinecrest", TOWN, { pad: 12 });
+      if (HAS_TOWN) layout.reserve("snow:pinecrest", TOWN, { pad: 34 });
       layout.reserveCircle("snow:lake", 180 + DX, -1380 + DZ, 104, { pad: 2 });
       layout.reserve("snow:lodge", { minX: 344 + DX, maxX: 376 + DX, minZ: -1264 + DZ, maxZ: -1236 + DZ }, { pad: 8 });
       layout.reserve("snow:cabin", { minX: CABIN_A.x - 10 + DX, maxX: CABIN_A.x + 10 + DX, minZ: CABIN_A.z - 10 + DZ, maxZ: CABIN_A.z + 10 + DZ }, { pad: 8 });
@@ -2982,6 +2986,8 @@
       const town = CBZ.buildTown(root, Object.assign({}, CBZ.CITY_TEMPLATES.pinecrest, {
         cx: TOWN_CX, cz: TOWN_CZ, region: TOWN, rng: rng,
         name: "Pinecrest", district: "snow", integratedSkyline: true,
+        // Pinecrest Road (below) comes in at the west end of the main street
+        gates: [{ x: TOWN.minX, z: TOWN_CZ, horiz: true, half: 5.5 }],
       }));
       // PINECREST ROAD: off the causeway's north end, up to the main street.
       // The main street is read off the grid buildTown returned (never typed):

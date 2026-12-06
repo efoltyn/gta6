@@ -113,6 +113,12 @@
   const TOWN_CX = CX + 30, TOWN_CZ = CZ - 40;       // on the highway spine
   const TOWN_HX = 130, TOWN_HZ = 70;                // half-extents
   const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
+  // THE EDGE OF TOWN: past its last street the town runs on for up to 37 m
+  // (houses facing in, lanes, the mission, the school: city/townplan.js), so
+  // the graded bench, the scatter's keep-out and the layout reservation all
+  // reach that far. They stopped at the street grid, which is why the town
+  // was a slab with dunes against its kerb.
+  const TOWN_EDGE = 40;
   const HWY_Z = CZ - 40;
   // PUBLISHED, because somebody else has to hit it. biome_farmland.js's Coyle
   // causeway drops south out of the farm county and is supposed to T onto this
@@ -155,7 +161,7 @@
   ];
   const HAS_TOWN = typeof CBZ.buildTown === "function";
   function inTown(x, z) {
-    return HAS_TOWN && x > TOWN.minX - 6 && x < TOWN.maxX + 6 && z > TOWN.minZ - 6 && z < TOWN.maxZ + 6;
+    return HAS_TOWN && x > TOWN.minX - 6 - TOWN_EDGE && x < TOWN.maxX + 6 + TOWN_EDGE && z > TOWN.minZ - 6 - TOWN_EDGE && z < TOWN.maxZ + 6 + TOWN_EDGE;
   }
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
@@ -411,7 +417,7 @@
     // The highway bench widens with the dunes: 35 m of easing off a 30 m crest
     // is a 40-degree bank, off a 55 m crest it is a wall.
     h *= smooth01((Math.abs(z - HWY_Z) - 9) / (CFG.DESERT_DUNES_V3 === false ? 35 : 62));
-    h *= flatRectFactor(x, z, TOWN_CX, TOWN_CZ, TOWN_HX + 8, TOWN_HZ + 8, CFG.DESERT_DUNES_V3 === false ? 42 : 90);
+    h *= flatRectFactor(x, z, TOWN_CX, TOWN_CZ, TOWN_HX + 8 + TOWN_EDGE, TOWN_HZ + 8 + TOWN_EDGE, CFG.DESERT_DUNES_V3 === false ? 42 : 90);
     h *= flatRectFactor(x, z, GAS_X + 10, GAS_Z, 42, 30, 34);
     h *= flatRectFactor(x, z, MOTEL_X, MOTEL_Z, 36, 26, 38);
     // the played-out mine's bench. NOT scaled by FSC: the mine head, its
@@ -594,7 +600,7 @@
     // the road, gas station, motel, mine, and mesas were simply dropped on
     // top of whatever had landed there.
     if (layout) {
-      if (HAS_TOWN) layout.reserve("desert:dry-gulch", TOWN, { pad: 12 });
+      if (HAS_TOWN) layout.reserve("desert:dry-gulch", TOWN, { pad: 12 + TOWN_EDGE });
       layout.reserve("desert:highway", { minX: MINX, maxX: MAXX, minZ: HWY_Z - 7, maxZ: HWY_Z + 7 }, { pad: 4 });
       MESAS.forEach(function (m, i) {
         layout.reserve("desert:mesa:" + i, { minX: m.x - m.w / 2, maxX: m.x + m.w / 2, minZ: m.z - m.d / 2, maxZ: m.z + m.d / 2 }, { pad: 10 });
@@ -1626,6 +1632,10 @@
         region: TOWN,
         minFrontage: 16, minLotArea: 240,
         squarePrefab: "well",
+        // the highway runs in at one end of Main Street and out at the other
+        gates: [{ x: TOWN_SPINE_MIN, z: HWY_Z, horiz: true, half: SPINE_HALF }, { x: TOWN_SPINE_MAX, z: HWY_Z, horiz: true, half: SPINE_HALF }],
+        // the motel's and the gas stop's own ground, just up the road each way
+        keepClear: [{ minX: MOTEL_X - 42, maxX: MOTEL_X + 42, minZ: MOTEL_Z - 32, maxZ: MOTEL_Z + 30 }, { minX: GAS_X - 36, maxX: GAS_X + 56, minZ: GAS_Z - 34, maxZ: GAS_Z + 34 }],
         // sun-bleached wood / dust palette
         palette: { ground: 0xcdb98a, sidewalk: 0xc2ad7e, wood: 0xa07c4c, accent: 0x6e5436, stone: 0x9a8d72, road: 0x4a4742, line: LINE_PALE, sign: "#f4e7c2", plaza: 0xd2bd8c, lamp: 0xf3d68a },
         // per-zone weighted prefabs — Old-West retail shells. civic ring gets
