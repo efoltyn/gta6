@@ -41,6 +41,10 @@
   // these as LOD handoffs, not as something built in view)
   const shownAt = new WeakMap();
   CBZ.farcullShownAt = function (o) { return shownAt.get(o) || 0; };
+  /* Did THIS cull hide it? Then it is only not drawn: it still stands where
+     it stood, with its collider (systems/debris.js's tree audit asks, so a
+     far trunk is not read as a tree that is gone). */
+  CBZ.farcullHides = function (o) { return hidByUs.has(o); };
   /* GPU EVICTION (owner, 2026-09-29: "when I drive the car ... the screen just
      goes to dark navy": iOS dropping the context under GPU memory). Everything
      a drive passes used to stay on the GPU for the rest of the session. A

@@ -6984,15 +6984,39 @@
       if (b.fallen) return b.gy;
       return (b.roofY != null ? b.roofY : b.gy + b.h) + (b.group ? b.group.position.y - b.gy : 0);
     }
+    /* WHAT HOLDS A LOOSE PIECE UP over a roof line (2026-12-06): the floor
+       (a platform, a stair), the top of a solid under it (kept rubble's
+       fitted colliders, a wall top: what systems/debris.js's own audit
+       counts), or water standing up to it (the tree audit's WATER HOLDS UP
+       WHAT FLOATS IN IT). This read the floor alone, so whatever lay on the
+       rubble pile of the house it came out of "hung over nothing". */
+    const _hc = [];
+    function heldAt(x, y, z) {
+      let fl = -Infinity;
+      try { fl = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.1) : surfaceHeightAt(x, z); } catch (e) {}
+      if (fl >= y - 1.0) return true;
+      if (CBZ.queryCollidersNear) {
+        try {
+          const L = CBZ.queryCollidersNear(x, z, 0.5, _hc);
+          for (let k = 0; k < L.length; k++) {
+            const c = L[k];
+            if (c.y1 == null || !isFinite(c.y1) || c.y1 > y + 0.3 || c.y1 < y - 1.0) continue;
+            if (x < c.minX - 0.3 || x > c.maxX + 0.3 || z < c.minZ - 0.3 || z > c.maxZ + 0.3) continue;
+            return true;
+          }
+        } catch (e) {}
+      }
+      let s = -Infinity;
+      try { s = CBZ.debris && CBZ.debris.waterTop ? CBZ.debris.waterTop(x, y, z) : -Infinity; } catch (e) {}
+      return s >= y - 1.0;
+    }
     function roofHoverAt(x, y, z, list, why) {
       for (let i = 0; i < fragile.length; i++) {
         const b = fragile[i];
         if (Math.abs(x - b.x) > b.w / 2 + 1.5 || Math.abs(z - b.z) > b.d / 2 + 1.5) continue;
         const top = roofNow(b);
         if (y < top + 1.0) return 0;
-        let fl = -Infinity;
-        try { fl = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.1) : surfaceHeightAt(x, z); } catch (e) {}
-        if (fl >= y - 1.0) return 0;              // it lies on something (a platform, a body, a stair)
+        if (heldAt(x, y, z)) return 0;
         if (list.length < 8) list.push({ x: +x.toFixed(1), y: +y.toFixed(1), z: +z.toFixed(1), roof: +top.toFixed(1), what: why });
         return 1;
       }
@@ -7002,6 +7026,15 @@
       if (!arena || !CBZ.game || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return null;
       const list = [];
       let hover = 0, scanned = 0;
+      const nanAt = function (x, y, z, why) {
+        if (isFinite(x) && isFinite(y) && isFinite(z)) return false;
+        // a piece with no position is nowhere, which is not resting on
+        // anything: counted, by name (it used to land on the first building
+        // in the list, every NaN comparison being false)
+        hover++;
+        if (list.length < 8) list.push({ what: why, nan: true });
+        return true;
+      };
       for (const b of fragile) {
         const hid = b.group && b.group.userData.bakedHidden;
         if (!hid) continue;
@@ -7009,13 +7042,22 @@
           const home = o.userData.bakedHome;
           if (!o.visible || !home || o.parent === home.parent) continue;
           o.getWorldPosition(_rv); scanned++;
+          if (nanAt(_rv.x, _rv.y, _rv.z, "torn original")) continue;
           hover += roofHoverAt(_rv.x, _rv.y, _rv.z, list, "torn original");
         }
       }
       root.updateMatrixWorld(true);
       root.traverse(function (m) {
         if (!m.isInstancedMesh || !m.visible || !(m.count > 0)) return;
-        if (!(m.userData.dynamic || /debris|deck|churn|flap|sheet/i.test(m.name || ""))) return;
+        /* POOLS OF LOOSE PIECES, and only those: named so (the old hurricane
+           decking, sheets and flaps) or tagged so (systems/pushables.js's
+           loose furniture). It took every `dynamic` pool, and the crowd is
+           one: the survivor bots' stand-in bodies and heads (a man standing
+           on the rubble of a fallen house) were roof pieces over nothing. A
+           pool a live owner audits itself is that owner's (the tsunami's
+           churn: world/tsunami_debris.js, where its water is known). */
+        if (!(m.userData.loosePool || /debris|deck|churn|flap|sheet/i.test(m.name || ""))) return;
+        if (m.userData.auditedBy && CBZ.debrisAuditSources && CBZ.debrisAuditSources[m.userData.auditedBy]) return;
         for (let i = 0; i < m.count; i++) {
           m.getMatrixAt(i, _ra);
           const e = _ra.elements;
@@ -7023,6 +7065,7 @@
           _rv.set(e[12], e[13], e[14]).applyMatrix4(m.matrixWorld);
           if (_rv.y < -1000) continue;
           scanned++;
+          if (nanAt(_rv.x, _rv.y, _rv.z, m.name || "instance")) continue;
           hover += roofHoverAt(_rv.x, _rv.y, _rv.z, list, m.name || "instance");
         }
       });
