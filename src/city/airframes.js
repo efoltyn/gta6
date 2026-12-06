@@ -1420,42 +1420,36 @@
     C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 1.8, 0.06, 2), -hwc, FL + 0.38, zd(10.6)));
     C.put("int", "leather", KT.xf(KT.rbox(0.14, 0.62, 1.8, 0.06, 2), -hwc - 0.26, FL + 0.7, zd(10.6)));
     for (let i = 0; i < 3; i++) seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: zd(10.0 + i * 0.6), face: -HP });
-    // galley (port, aft of the door): a cabinet of drawers under a stone
-    // counter with a sink and a coffee machine, and over it the galley's
-    // upper unit following the hull: two locker doors and a microwave with
-    // its glass door, a fiddle rail on the counter, a waste flap and the
-    // ice drawer in the cabinet. (It was one brown box; then a cabinet with
-    // nothing over it.)
+    // galley (port, aft of the door): the cabinet under a stone counter with
+    // its sink and coffee machine, a microwave behind a glass door in the
+    // cabinet where the top drawers were, a waste flap, a fiddle rail on the
+    // counter, and over the counter's aft half a shallow locker hung under
+    // the curve of the hull with a light under it. (It was one brown box;
+    // then a cabinet of drawers with nothing else.)
     {
       const gx = hwc - 0.05, gz = zd(4.95), fx = gx - 0.28;
       C.put("int", "wood", KT.xf(KT.rbox(0.56, 0.92, 1.1, 0.02, 1), gx + 0.02, FL + 0.46, gz));
       C.put("int", "liner", KT.xf(KT.rbox(0.62, 0.04, 1.14, 0.01, 1), gx, FL + 0.94, gz));
       C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.012, 0.035, 1.08), fx - 0.035, FL + 0.975, gz));          // the fiddle rail
       for (const dzq of [0.27, -0.27]) for (let r = 0; r < 3; r++) {
-        if (dzq > 0 && r === 2) continue;                                                                  // (the waste flap's place)
+        if (r === 2 || (dzq < 0 && r === 1)) continue;                                                   // (the waste flap's and the microwave's places)
         C.put("int", "wood", KT.xf(KT.rbox(0.02, 0.26, 0.5, 0.008, 1), fx - 0.005, FL + 0.17 + r * 0.29, gz + dzq));
         C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.015, 0.02, 0.14), fx - 0.02, FL + 0.26 + r * 0.29, gz + dzq));
       }
       C.put("int", "bare", KT.xf(KT.rbox(0.02, 0.24, 0.5, 0.008, 1), fx - 0.006, FL + 0.75, gz + 0.27));          // the waste flap
       C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.014, 0.03, 0.3), fx - 0.02, FL + 0.84, gz + 0.27));
+      C.put("int", "dark", KT.xf(KT.rbox(0.02, 0.5, 0.5, 0.01, 1), fx - 0.008, FL + 0.66, gz - 0.27));          // the microwave's door
+      C.put("int", "glass", KT.xf(new THREE.BoxGeometry(0.006, 0.3, 0.32), fx - 0.02, FL + 0.68, gz - 0.3));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.02, 0.36, 0.02), fx - 0.024, FL + 0.66, gz - 0.06));
       C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.3, 0.012, 0.32), gx, FL + 0.962, gz - 0.25));
       C.put("int", "shell", KT.tube([[gx + 0.2, FL + 0.96, gz - 0.25], [gx + 0.2, FL + 1.1, gz - 0.25], [gx + 0.08, FL + 1.08, gz - 0.25]], 0.012, 6, 5));
       C.put("int", "dark", KT.xf(KT.rbox(0.25, 0.32, 0.22, 0.02, 1), gx + 0.08, FL + 1.12, gz + 0.3));
-      // the upper unit: its outboard face follows the hull, its doors face the aisle
-      const uy0 = FL + 1.38, uy1 = FL + 1.82, ux1 = B.halfWidthAt(gz, uy1) - 0.06, ux0 = Math.min(ux1 - 0.3, fx + 0.06);
-      C.put("int", "wood", KT.xf(KT.rbox(ux1 - ux0, uy1 - uy0, 1.1, 0.015, 1), (ux0 + ux1) / 2, (uy0 + uy1) / 2, gz));
-      for (const dzq of [-0.275, 0.275]) {
-        const dx = ux0 - 0.012;
-        if (dzq < 0) {
-          C.put("int", "dark", KT.xf(KT.rbox(0.02, 0.3, 0.46, 0.01, 1), dx, (uy0 + uy1) / 2, gz + dzq));          // the microwave
-          C.put("int", "glass", KT.xf(new THREE.BoxGeometry(0.006, 0.2, 0.3), dx - 0.012, (uy0 + uy1) / 2, gz + dzq - 0.05));
-          C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.02, 0.22, 0.02), dx - 0.02, (uy0 + uy1) / 2, gz + dzq + 0.16));
-        } else {
-          C.put("int", "wood", KT.xf(KT.rbox(0.02, 0.38, 0.5, 0.008, 1), dx, (uy0 + uy1) / 2, gz + dzq));
-          C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.02, 0.016, 0.12), dx - 0.016, uy0 + 0.06, gz + dzq));
-        }
-      }
-      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.02, 0.01, 0.9), ux0 + 0.05, uy0 - 0.006, gz));         // the task light under it
+      // the locker over the counter's aft half, its outboard face under the hull's curve
+      const uy0 = FL + 1.2, uy1 = FL + 1.42, ux1 = B.halfWidthAt(gz, uy1) - 0.1, ux0 = ux1 - 0.28, uz = gz - 0.27;
+      C.put("int", "wood", KT.xf(KT.rbox(ux1 - ux0, uy1 - uy0, 0.56, 0.012, 1), (ux0 + ux1) / 2, (uy0 + uy1) / 2, uz));
+      C.put("int", "wood", KT.xf(KT.rbox(0.018, uy1 - uy0 - 0.04, 0.52, 0.006, 1), ux0 - 0.008, (uy0 + uy1) / 2, uz));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.018, 0.014, 0.12), ux0 - 0.02, uy0 + 0.04, uz));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.2, 0.008, 0.5), (ux0 + ux1) / 2, uy0 - 0.005, uz));    // the light under it
     }
     // aft lavatory: a partition with a doorway in a trimmed frame and its
     // pocket door half out (a recessed pull, the vacant/occupied sign over
@@ -1487,8 +1481,8 @@
       C.put("int", "liner", KT.xf(KT.rbox(0.46, 0.03, 0.66, 0.01, 1), vx, FL + 0.815, vz));
       C.put("int", "cover", KT.xf(new THREE.CylinderGeometry(0.15, 0.11, 0.08, 16), vx + 0.02, FL + 0.8, vz));     // the basin
       C.put("int", "bare", KT.tube([[vx - 0.15, FL + 0.84, vz], [vx - 0.15, FL + 0.98, vz], [vx - 0.05, FL + 0.97, vz]], 0.012, 6, 5));
-      const mx = -(B.halfWidthAt(vz, FL + 1.2) - 0.1);
-      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.012, 0.5, 0.5), mx + 0.02, FL + 1.18, vz, 0, 0, -0.18));    // the mirror
+      const mx = -(B.halfWidthAt(vz, FL + 1.08) - 0.13);                                                         // the mirror, leaning in with the hull
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.012, 0.36, 0.46), mx, FL + 1.08, vz, 0, 0, -0.3));
       C.put("int", "bare", KT.xf(new THREE.TorusGeometry(0.09, 0.012, 5, 14), vx + 0.05, FL + 1.0, vz + 0.38, 0, 0, 0));   // a towel ring
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.3, 0.01, 0.3), 0, FL + 1.5, zd(13.3)));
     }

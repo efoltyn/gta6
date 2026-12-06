@@ -39,7 +39,7 @@ export default layout3dPreset({
     },
     {
       id: "jet-galley", kind: "fake3d", label: "Private jet: the galley by the door",
-      focus: "BEFORE: a cabinet of drawers and a counter with nothing over them (the second wave's page never showed it). AFTER: the galley's upper unit follows the hull: a microwave behind its glass door and a locker, a light under it, a fiddle rail on the counter and a waste flap in the cabinet.",
+      focus: "BEFORE: a cabinet of drawers and a counter, nothing else (the second wave's page never showed it). AFTER: a microwave behind a glass door in the cabinet, a waste flap, a fiddle rail on the counter, and a locker hung under the curve of the hull with a light under it.",
       view: AFS + `const g = get("bj", "bizjet", {}, 90); return V(g, [-0.25, 2.5, 3.2], [0.62, 1.75, 5.5], { fov: 70 });`,
     },
     {
