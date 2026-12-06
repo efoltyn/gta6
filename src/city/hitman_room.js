@@ -16,7 +16,7 @@
 
    PUBLIC API (the Hitman contract, section B):
      ensure() -> room | null   {name, lot, spawn:{x,z,heading}, door:{x,z},
-                               board:{x,z}, center:{x,z}, inside(x,z)}
+                               board:{x,z}, center:{x,z}, floorY, number, inside(x,z)}
      board.set(items) / items() / reset() / defaults() / refresh()
      phone.ring({from, onAnswer}) / stop() / ringing()
      door.deliver(kind, {canvas | paint(ctx, canvas), verb, onPick}) / clear(kind) / waiting(kind)
@@ -30,49 +30,41 @@
    CBZ.hitmanRoom() is the compat alias origins.js / campaign.js read.
 
    ------------------------------------------------------------------
-   THE ROOM IN LOCAL METRES (origin = centre of the floor, y up).
-   The whole group is yawed by a multiple of 90 degrees so +Z (the front,
-   the door and the window) faces the nearest street. Because the yaw is
-   axis-aligned, every local rectangle below maps to an EXACT world AABB,
-   which is what CBZ.colliders needs (the old annex used a free yaw and
-   bounded diagonal walls by their AABB, which filled the room).
+   WHERE IT IS. One room of the city's motel (city/motel.js): third door
+   along the back wing, its number on the door. The motel builds the room's
+   outside (the walls, the roof, the walk, the door's casing, the cooler
+   under the window, the lamp by the door) and every other room; this file
+   builds what is inside his, hangs the door that opens and glazes the
+   window that breaks. It was a hut of its own (foundation, four walls, a
+   roof) dropped on the first clear patch by the door of the first house or
+   tower in the city, which put it inside a tower's empty ground floor. A
+   world with no motel has no room: ensure() returns null and the origin
+   falls back to its own street spawn. It is never put inside a building.
 
-     interior      x -3.25..3.25   z -2.50..2.50   floor y 0, ceiling 2.70
-     wall shell    0.15 thick outside that (to x +-3.40, z +-2.65)
+   THE ROOM IN LOCAL METRES is the motel's unit (city/motel.js, U and LAY:
+   the plan is drawn there). Origin = the middle of the unit's floor, y up,
+   +Z the front (the door and the window, on the covered walk). The group is
+   yawed by a multiple of 90 degrees, so every local rectangle maps to an
+   EXACT world AABB, which is what CBZ.colliders needs.
 
-                         BACK WALL (z = -2.50)
-      x: -3.25   -2.8  -1.7 [desk -1.45..-0.15] 0.1     2.0 [bath] 2.8  3.25
-          +-------+------[====corkboard====]------------+=====+-----+
-          |nstand |       desk + chair (-0.8,-1.55)      bath door   |
-          |lamp   |                                                  | dresser
-    LEFT  |=======|   (headboard on the left wall)                   | x 2.75..3.25
-    WALL  |  BED  x -3.25..-1.20, z -1.175..0.275                    | z -1.40..0.00
-          |  phone on the spread at (-1.60, -0.30)                   | TV faces -x
-          |=======|                                                  |
-          |nstand2 z 0.40..0.85 (ashtray)                            | rail alcove
-          |                     SPAWN (0.35, 1.15)                   | x 2.68..3.25
-          | table x -2.70..-1.50, z 1.45..2.25 (gun case)  chair     | z 0.33..1.47
-          +---[ window x -2.60..-1.00, y 0.95..2.05 ]------[door]----+
-                         FRONT WALL (z = +2.50)       gap x 1.90..2.80
-                                                      hinge x 2.80, swings in
-     ceiling fixture + the ONE PointLight   (0.30, 2.35, -0.20)
-     corkboard centre (-0.80, 1.62) on the back wall, 1.8 x 1.1, cork face
-       at z -2.47; paper i lies flush at +0.0015 + 0.0012 i off the cork.
-     envelope lands at (2.30, 0.006, 2.18) after sliding from z 2.62.
+     clear inside  x -2.15..2.15   z -3.80..3.80   ceiling 2.60
+     the bathroom (tub, toilet) is the rear-left 2.4 x 2.1 m, its door in
+     the dressing alcove (the vanity, the rail of clothes) at the rear right
+     the bedroom is z -1.60..3.80: the desk and the corkboard on the
+     bathroom wall, the bed's head on the left wall, the dresser and the TV
+     on the right, the table and the hard case under the window
 
-   COLLIDERS (y0 = floor, world AABB, all tagged _hmRoom):
-     back wall   x -3.40..3.40  z -2.65..-2.50
-     left wall   x -3.40..-3.25 z -2.65..2.65
-     right wall  x  3.25..3.40  z -2.65..2.65
-     front       x -3.40..1.90 and 2.80..3.40, z 2.50..2.65
-     door leaf   x  1.90..2.80  z 2.45..2.65   (only while closed)
-     bed 0.62 high, nightstands, desk, dresser, table, rail alcove.
-     STEP_UP is 0.45, so the bed (0.62) blocks instead of being stepped on.
+   COLLIDERS (y0 = floor, world AABB, all tagged _hmRoom): the four walls
+   (the front split round the window and the door), the door leaf while it
+   is shut, the two partitions round the bathroom (its doorway open), the
+   bed, nightstands, desk, dresser, table, luggage rack, rail, tub, toilet
+   and vanity. STEP_UP is 0.45, so the bed (0.62) blocks instead of being
+   stepped on; the low ones are marked noStep.
 
    LIGHT. One PointLight, added at build (r128 recompiles every material in
    the scene when the light COUNT changes, so it is never added or removed at
    runtime). Everything else that glows (lamp shade, ceiling dome, TV, phone
-   screen, the porch light) is emissive or Basic. The shell casts shadows and
+   screen) is emissive or Basic. The motel's roof and walls cast shadows and
    the interior receives them, so the noon sun does not light the bedspread
    through the roof; daylight comes in as the blind stripes on the carpet,
    faded with CBZ.nightAmount.
@@ -83,26 +75,25 @@
   const THREE = window.THREE;
   if (!CBZ || !THREE || !CBZ.game) return;
   const g = CBZ.game;
+  // the motel's kit: the unit plan, the materials, the batcher (city/motel.js loads first)
+  const MK = CBZ.motelKit;
+  if (!MK) return;
 
-  /* ---------------- constants ------------------------------------------ */
-  const HX = 3.25, HZ = 2.5, IH = 2.7, WT = 0.15;
-  const OX = HX + WT, OZ = HZ + WT;                 // outer shell half extents
-  const DOOR = { x0: 1.9, x1: 2.8, h: 2.08 };
-  const WIN = { x0: -2.6, x1: -1.0, y0: 0.95, y1: 2.05 };
-  const BED = { x0: -3.25, x1: -1.2, z0: -1.175, z1: 0.275, top: 0.6 };
-  const BOARD = { x: -0.8, y: 1.62, z: -HZ + 0.03, w: 1.8, h: 1.1 };
-  const TABLE = { x: -2.1, z: 1.85, w: 1.2, d: 0.8, top: 0.755 };
-  const DRESSER = { x0: 2.75, x1: 3.25, z0: -1.4, z1: 0.0, top: 0.78 };
-  const RAIL = { x0: 2.68, x1: 3.25, z0: 0.33, z1: 1.47, x: 2.97, y: 1.82 };
-  const SPAWN = { x: 0.35, z: 1.15 };
-  const LIGHT_AT = { x: 0.3, y: 2.35, z: -0.2 };
-  const PHONE_AT = { x: -1.6, z: -0.3 };
+  /* ---------------- constants (the unit's, city/motel.js) ---------------- */
+  const U = MK.U, LAY = MK.LAY;
+  const HX = U.HX, HZ = U.HZ, IH = U.IH, WT = U.WT, PZ = U.PZ, PT = U.PT;
+  const OX = U.OX, OZ = U.OZ;                       // outer shell half extents
+  const DOOR = U.DOOR, WIN = U.WIN;
+  const BED = LAY.BED, BOARD = LAY.BOARD, TABLE = LAY.TABLE, DRESSER = LAY.DRESSER, RAIL = LAY.RAIL, TV_Z = LAY.TV_Z;
+  const SPAWN = LAY.SPAWN, LIGHT_AT = LAY.LIGHT, PHONE_AT = LAY.PHONE;
+  const rng = MK.rng, cv = MK.cv, std = MK.std, mats = MK.mats, paperTex = MK.paperTex, aniso = MK.aniso;
+  const boxGeo = MK.boxGeo, planeGeo = MK.planeGeo, roundBox = MK.roundBox, profile = MK.profile, rod = MK.rod, scaleUV = MK.scaleUV, Batch = MK.Batch;
+
 
   /* ---------------- small reads ------------------------------------------ */
   function arena() { return CBZ.city && CBZ.city.arena; }
   function P() { return CBZ.player || null; }
   function playing() { return g.mode === "city" && g.state === "playing"; }
-  function floorY(x, z) { try { return CBZ.floorAt ? (CBZ.floorAt(x, z) || 0) : 0; } catch (e) { return 0; } }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function now() { return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000; }
   function night() { return CBZ.nightAmount == null ? 0 : clamp(CBZ.nightAmount, 0, 1); }
@@ -115,484 +106,8 @@
       return w.records.hitman;
     } catch (e) { return null; }
   }
-  function rng(seed) {
-    let s = (seed >>> 0) || 1;
-    return function () { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-  }
   function paperKit() { return CBZ.hmPaper || null; }
 
-  /* ================================================================
-     TEXTURES — canvas-painted, metric-tiled (see metricUV), sRGB-decoded
-     (core/renderer.js outputs sRGB; an sRGB canvas uploaded LINEAR reads
-     washed out, the lesson of the pale road).
-     ================================================================ */
-  function aniso() {
-    try { return Math.min(8, CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1); } catch (e) { return 1; }
-  }
-  function cv(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
-  function speckle(cc, w, h, seed, n, dark, light, size) {
-    const r = rng(seed);
-    for (let i = 0; i < n; i++) {
-      const x = r() * w, y = r() * h, s = (size || 1.6) * (0.5 + r());
-      cc.fillStyle = r() < 0.5 ? dark : light;
-      cc.fillRect(x, y, s, s);
-    }
-  }
-  function tileTex(c, tile, opts) {
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(1 / (tile || 1), 1 / ((opts && opts.tileV) || tile || 1));
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = aniso();
-    t._shared = true;
-    if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
-    return t;
-  }
-  function lazyTileTex(name, w, h, paint, tile, opts) {
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    const maxSide = phone ? 512 : 2048;
-    const sc = Math.max(w, h) > maxSide ? (maxSide / Math.max(w, h)) : 1;
-    const dw = sc < 1 ? Math.max(1, Math.round(w * sc)) : w;
-    const dh = sc < 1 ? Math.max(1, Math.round(h * sc)) : h;
-    const run = sc < 1
-      ? function (cc) { cc.save(); cc.scale(dw / w, dh / h); paint(cc); cc.restore(); }
-      : paint;
-    let t;
-    if (CBZ.lazyCanvasTexture) {
-      t = CBZ.lazyCanvasTexture(dw, dh, run, { name: "hm-" + name });
-    } else {
-      const c = cv(dw, dh);
-      run(c.getContext("2d"));
-      t = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
-    }
-    if (tile !== false) {
-      t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      if (typeof tile === "number") t.repeat.set(1 / (tile || 1), 1 / ((opts && opts.tileV) || tile || 1));
-    }
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    if (!(opts && opts.noAniso)) t.anisotropy = aniso();
-    t._shared = true;
-    return t;
-  }
-  function paperTex(c, freeAfter) {
-    let src = c;
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    if (phone && src && (src.width > 512 || src.height > 512)) {
-      const sc = 512 / Math.max(src.width, src.height);
-      const dw = Math.max(1, Math.round(src.width * sc)), dh = Math.max(1, Math.round(src.height * sc));
-      const tmp = cv(dw, dh);
-      const tctx = tmp.getContext("2d");
-      if (tctx) tctx.drawImage(src, 0, 0, src.width, src.height, 0, 0, dw, dh);
-      src = tmp;
-    }
-    const t = new THREE.CanvasTexture(src);
-    if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = aniso();
-    t.minFilter = THREE.LinearMipmapLinearFilter || t.minFilter;
-    if (freeAfter && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
-    return t;
-  }
-  function drawWalnut(cc) {
-    cc.fillStyle = "#4b3120"; cc.fillRect(0, 0, 256, 256);
-    const r = rng(55);
-    for (let i = 0; i < 80; i++) {
-      const y = r() * 256; cc.strokeStyle = "rgba(20,10,4," + (0.06 + r() * 0.14).toFixed(3) + ")"; cc.lineWidth = 0.6 + r() * 2;
-      cc.beginPath(); cc.moveTo(0, y); for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * 2.5); cc.stroke();
-    }
-  }
-
-  const PAINT = {
-    carpet: function () {
-      // the motel carpet: a dark plum ground, a small repeating lozenge in
-      // teal and dull gold, worn pile noise. 0.5 m repeat.
-      return lazyTileTex("carpet", 256, 256, function (cc) {
-        cc.fillStyle = "#3a2a31"; cc.fillRect(0, 0, 256, 256);
-        speckle(cc, 256, 256, 11, 9000, "rgba(0,0,0,.22)", "rgba(255,230,210,.06)", 1.2);
-        for (let gy = 0; gy < 4; gy++) for (let gx = 0; gx < 4; gx++) {
-          const x = gx * 64 + (gy % 2 ? 32 : 0), y = gy * 64 + 32;
-          cc.strokeStyle = "rgba(64,112,108,.75)"; cc.lineWidth = 3;
-          cc.beginPath(); cc.moveTo(x, y - 18); cc.lineTo(x + 14, y); cc.lineTo(x, y + 18); cc.lineTo(x - 14, y); cc.closePath(); cc.stroke();
-          cc.fillStyle = "rgba(170,132,64,.7)"; cc.beginPath(); cc.arc(x, y, 3.2, 0, 6.29); cc.fill();
-          cc.fillStyle = "rgba(170,132,64,.35)";
-          cc.fillRect(x - 32, y - 1, 10, 2); cc.fillRect(x + 22, y - 1, 10, 2);
-        }
-        speckle(cc, 256, 256, 12, 2600, "rgba(20,10,14,.35)", "rgba(120,90,100,.12)", 1);
-      }, 0.55);
-    },
-    wallpaper: function () {
-      // tired beige paper, a faint tone-on-tone stripe and a small damask dot
-      return lazyTileTex("wallpaper", 256, 256, function (cc) {
-        cc.fillStyle = "#c9b996"; cc.fillRect(0, 0, 256, 256);
-        for (let x = 0; x < 256; x += 32) { cc.fillStyle = "rgba(120,96,60,.08)"; cc.fillRect(x, 0, 12, 256); }
-        for (let y = 16; y < 256; y += 32) for (let x = 22; x < 256; x += 32) {
-          cc.fillStyle = "rgba(140,110,70,.16)";
-          cc.beginPath(); cc.ellipse(x, y + ((x / 32) % 2 ? 16 : 0), 3, 5, 0, 0, 6.29); cc.fill();
-        }
-        speckle(cc, 256, 256, 21, 5000, "rgba(90,70,40,.06)", "rgba(255,250,235,.05)", 1.4);
-        const gr = cc.createLinearGradient(0, 0, 0, 256);
-        gr.addColorStop(0, "rgba(90,70,40,.05)"); gr.addColorStop(1, "rgba(90,70,40,0)");
-        cc.fillStyle = gr; cc.fillRect(0, 0, 256, 256);
-      }, 0.53);
-    },
-    stucco: function () {
-      return lazyTileTex("stucco", 256, 256, function (cc) {
-        cc.fillStyle = "#d4c4a4"; cc.fillRect(0, 0, 256, 256);
-        speckle(cc, 256, 256, 31, 14000, "rgba(80,64,40,.16)", "rgba(255,248,230,.22)", 1.5);
-        speckle(cc, 256, 256, 32, 400, "rgba(80,64,40,.12)", "rgba(255,248,230,.12)", 5);
-      }, 1.3);
-    },
-    ceiling: function () {
-      return lazyTileTex("ceiling", 128, 128, function (cc) {
-        cc.fillStyle = "#e3ddd0"; cc.fillRect(0, 0, 128, 128);
-        speckle(cc, 128, 128, 41, 3000, "rgba(90,80,60,.12)", "rgba(255,255,255,.3)", 1.3);
-      }, 0.7);
-    },
-    wood: function (base, streak, seed) {
-      return lazyTileTex("wood-" + (seed || 51), 256, 256, function (cc) {
-        cc.fillStyle = base; cc.fillRect(0, 0, 256, 256);
-        const r = rng(seed || 51);
-        for (let i = 0; i < 90; i++) {
-          const y = r() * 256, a = 0.05 + r() * 0.12;
-          cc.strokeStyle = streak.replace("A", a.toFixed(3)); cc.lineWidth = 0.6 + r() * 2.2;
-          cc.beginPath(); cc.moveTo(0, y);
-          for (let x = 0; x <= 256; x += 32) cc.lineTo(x, y + Math.sin(x * 0.03 + i) * (1.5 + r() * 3));
-          cc.stroke();
-        }
-        speckle(cc, 256, 256, (seed || 51) + 1, 1500, "rgba(0,0,0,.08)", "rgba(255,240,220,.05)", 1);
-      }, 0.9);
-    },
-    walnut: function () {
-      return lazyTileTex("walnut", 256, 256, drawWalnut, 0.9);
-    },
-    bedspread: function () {
-      // a quilted burgundy spread: stitched diamond grid, a paler medallion
-      return lazyTileTex("bedspread", 256, 256, function (cc) {
-        cc.fillStyle = "#6a2330"; cc.fillRect(0, 0, 256, 256);
-        speckle(cc, 256, 256, 61, 6000, "rgba(0,0,0,.14)", "rgba(255,210,200,.06)", 1.3);
-        cc.strokeStyle = "rgba(214,176,120,.55)"; cc.lineWidth = 1.5; cc.setLineDash([4, 3]);
-        for (let k = -256; k < 512; k += 42) {
-          cc.beginPath(); cc.moveTo(k, 0); cc.lineTo(k + 256, 256); cc.stroke();
-          cc.beginPath(); cc.moveTo(k, 256); cc.lineTo(k + 256, 0); cc.stroke();
-        }
-        cc.setLineDash([]);
-        for (let y = 0; y < 256; y += 84) for (let x = 0; x < 256; x += 84) {
-          const cx = x + 42, cy = y + 42;
-          cc.fillStyle = "rgba(205,160,110,.35)";
-          for (let p = 0; p < 6; p++) { const a = p * 1.047; cc.beginPath(); cc.ellipse(cx + Math.cos(a) * 9, cy + Math.sin(a) * 9, 7, 3.5, a, 0, 6.29); cc.fill(); }
-          cc.fillStyle = "rgba(60,90,70,.6)"; cc.beginPath(); cc.arc(cx, cy, 4, 0, 6.29); cc.fill();
-        }
-      }, 0.84);
-    },
-    linen: function () {
-      return lazyTileTex("linen", 128, 128, function (cc) {
-        cc.fillStyle = "#ece8df"; cc.fillRect(0, 0, 128, 128);
-        for (let i = 0; i < 128; i += 2) { cc.fillStyle = "rgba(120,110,90,.05)"; cc.fillRect(i, 0, 1, 128); cc.fillRect(0, i, 128, 1); }
-      }, 0.25);
-    },
-    cork: function () {
-      return lazyTileTex("cork", 256, 256, function (cc) {
-        cc.fillStyle = "#a47748"; cc.fillRect(0, 0, 256, 256);
-        speckle(cc, 256, 256, 71, 16000, "rgba(70,40,15,.35)", "rgba(230,190,140,.3)", 2);
-        speckle(cc, 256, 256, 72, 900, "rgba(50,28,10,.45)", "rgba(210,170,120,.25)", 3.5);
-        // pin holes from years of other people's paper
-        const r = rng(73);
-        for (let i = 0; i < 60; i++) { cc.fillStyle = "rgba(30,15,5,.55)"; cc.beginPath(); cc.arc(r() * 256, r() * 256, 0.9, 0, 6.29); cc.fill(); }
-      }, 0.45);
-    },
-    foam: function () {
-      // egg-crate case foam
-      return lazyTileTex("foam", 128, 128, function (cc) {
-        cc.fillStyle = "#26272a"; cc.fillRect(0, 0, 128, 128);
-        for (let y = 0; y < 128; y += 16) for (let x = 0; x < 128; x += 16) {
-          const gr = cc.createRadialGradient(x + 8, y + 8, 1, x + 8, y + 8, 9);
-          gr.addColorStop(0, "rgba(90,92,98,.55)"); gr.addColorStop(1, "rgba(0,0,0,.35)");
-          cc.fillStyle = gr; cc.fillRect(x, y, 16, 16);
-        }
-        speckle(cc, 128, 128, 81, 1500, "rgba(0,0,0,.25)", "rgba(120,120,130,.12)", 1);
-      }, 0.12);
-    },
-    concrete: function () {
-      return lazyTileTex("concrete", 128, 128, function (cc) {
-        cc.fillStyle = "#8d8980"; cc.fillRect(0, 0, 128, 128);
-        speckle(cc, 128, 128, 91, 4000, "rgba(40,40,40,.2)", "rgba(255,255,255,.12)", 1.4);
-      }, 1.0);
-    },
-    roof: function () {
-      return lazyTileTex("roof", 128, 128, function (cc) {
-        cc.fillStyle = "#3d3b38"; cc.fillRect(0, 0, 128, 128);
-        speckle(cc, 128, 128, 101, 5000, "rgba(0,0,0,.3)", "rgba(190,180,160,.25)", 1.6);
-      }, 0.8);
-    },
-    blinds: function () {
-      // horizontal slats with thin gaps (alphaTest cuts the gaps)
-      return lazyTileTex("blinds", 64, 256, function (cc) {
-        cc.clearRect(0, 0, 64, 256);
-        for (let y = 0; y < 256; y += 16) {
-          const gr = cc.createLinearGradient(0, y, 0, y + 13);
-          gr.addColorStop(0, "#f2eee4"); gr.addColorStop(0.55, "#ddd6c6"); gr.addColorStop(1, "#b9b09c");
-          cc.fillStyle = gr; cc.fillRect(0, y, 64, 13);
-        }
-      }, 1, { noAniso: true });
-    },
-    stripes: function () {
-      // sunlight through the blinds: soft warm bars on a black ground (additive)
-      return lazyTileTex("stripes", 128, 256, function (cc) {
-        cc.fillStyle = "#000"; cc.fillRect(0, 0, 128, 256);
-        for (let y = 0; y < 256; y += 21) {
-          const gr = cc.createLinearGradient(0, y, 0, y + 9);
-          gr.addColorStop(0, "rgba(255,226,170,0)"); gr.addColorStop(0.5, "rgba(255,226,170,1)"); gr.addColorStop(1, "rgba(255,226,170,0)");
-          cc.fillStyle = gr; cc.fillRect(0, y, 128, 9);
-        }
-        const edge = cc.createLinearGradient(0, 0, 128, 0);
-        edge.addColorStop(0, "rgba(0,0,0,1)"); edge.addColorStop(0.12, "rgba(0,0,0,0)"); edge.addColorStop(0.88, "rgba(0,0,0,0)"); edge.addColorStop(1, "rgba(0,0,0,1)");
-        cc.fillStyle = edge; cc.fillRect(0, 0, 128, 256);
-      }, false, { noAniso: true });
-    },
-    kraft: function () {
-      return lazyTileTex("kraft", 128, 128, function (cc) {
-        cc.fillStyle = "#a9814f"; cc.fillRect(0, 0, 128, 128);
-        speckle(cc, 128, 128, 111, 2500, "rgba(60,40,20,.2)", "rgba(240,210,160,.15)", 1.3);
-      }, 0.3);
-    },
-    dresserFace: function () {
-      // walnut veneer with three drawer seams per 0.26 m and brass pulls
-      return lazyTileTex("dresser", 256, 256, function (cc) {
-        drawWalnut(cc);
-        for (let y = 0; y < 256; y += 85) { cc.fillStyle = "rgba(10,5,2,.8)"; cc.fillRect(0, y, 256, 3); }
-        for (let y = 42; y < 256; y += 85) for (let x = 64; x < 256; x += 128) {
-          cc.fillStyle = "#b08a45"; cc.fillRect(x - 14, y - 2, 28, 5);
-          cc.fillStyle = "rgba(255,240,200,.5)"; cc.fillRect(x - 14, y - 2, 28, 1.5);
-        }
-      }, false);
-    },
-  };
-
-  /* ---------------- shared materials (built once, kept across worlds) ---- */
-  let M = null;
-  function std(o) {
-    const m = new THREE.MeshStandardMaterial({
-      color: o.color != null ? o.color : 0xffffff, roughness: o.roughness != null ? o.roughness : 0.85,
-      metalness: o.metalness || 0, map: o.map || null,
-    });
-    if (o.emissive != null) { m.emissive = new THREE.Color(o.emissive); m.emissiveIntensity = o.ei != null ? o.ei : 1; }
-    if (o.side) m.side = o.side;
-    if (o.transparent) { m.transparent = true; m.opacity = o.opacity != null ? o.opacity : 1; m.depthWrite = o.depthWrite !== false; }
-    if (o.alphaTest) m.alphaTest = o.alphaTest;
-    m._shared = true;
-    return m;
-  }
-  function mats() {
-    if (M) return M;
-    const walnutTex = PAINT.walnut();
-    M = {
-      stucco: std({ map: PAINT.stucco(), roughness: 0.95 }),
-      trim: std({ color: 0x8f6b4a, roughness: 0.8 }),
-      roof: std({ map: PAINT.roof(), roughness: 1 }),
-      concrete: std({ map: PAINT.concrete(), roughness: 1 }),
-      ceiling: std({ map: PAINT.ceiling(), roughness: 1 }),
-      wallpaper: std({ map: PAINT.wallpaper(), roughness: 0.92 }),
-      carpet: std({ map: PAINT.carpet(), roughness: 1 }),
-      baseboard: std({ color: 0xd8d0bf, roughness: 0.6 }),
-      walnut: std({ map: walnutTex, roughness: 0.6 }),
-      oak: std({ map: PAINT.wood("#8a6641", "rgba(40,22,8,A)", 57), roughness: 0.65 }),
-      dresserFace: std({ map: PAINT.dresserFace(), roughness: 0.6 }),
-      spread: std({ map: PAINT.bedspread(), roughness: 0.95 }),
-      linen: std({ map: PAINT.linen(), roughness: 0.95 }),
-      cork: std({ map: PAINT.cork(), roughness: 1 }),
-      frameWood: std({ color: 0x5a3a22, roughness: 0.55 }),
-      foam: std({ map: PAINT.foam(), roughness: 1 }),
-      foamCut: std({ color: 0x0d0e10, roughness: 1 }),
-      caseShell: std({ color: 0x1b1d20, roughness: 0.55 }),
-      caseTrim: std({ color: 0x5c6066, roughness: 0.4, metalness: 0.5 }),
-      gunMetal: std({ color: 0x24272b, roughness: 0.42, metalness: 0.45 }),
-      gunPoly: std({ color: 0x2b2d30, roughness: 0.8 }),
-      gunWood: std({ color: 0x5b3a22, roughness: 0.55 }),
-      gunOlive: std({ color: 0x3c3f33, roughness: 0.85 }),
-      glassLens: std({ color: 0x223040, roughness: 0.1, metalness: 0.3 }),
-      steel: std({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.6 }),
-      brass: std({ color: 0xb08a45, roughness: 0.35, metalness: 0.6 }),
-      black: std({ color: 0x131416, roughness: 0.45 }),
-      plastic: std({ color: 0x2c2e31, roughness: 0.6 }),
-      doorPaint: std({ color: 0x6b4630, roughness: 0.5 }),
-      bathDoor: std({ color: 0xe2dccd, roughness: 0.55 }),
-      shadeOn: std({ color: 0xf1dfb8, emissive: 0xffc58a, ei: 0.85, roughness: 1, side: THREE.DoubleSide }),
-      bulbDome: std({ color: 0xfff4de, emissive: 0xffe2b0, ei: 0.9, roughness: 1 }),
-      porch: std({ color: 0xfff1d0, emissive: 0xffd790, ei: 1.0, roughness: 1 }),
-      ceramic: std({ color: 0xece6da, roughness: 0.35 }),
-      glassAsh: std({ color: 0x9fb2b0, roughness: 0.1, transparent: true, opacity: 0.55 }),
-      kraft: std({ map: PAINT.kraft(), roughness: 1 }),
-      cupWhite: std({ color: 0xf2efe8, roughness: 0.7 }),
-      coffeeLid: std({ color: 0x2a2624, roughness: 0.5 }),
-      acUnit: std({ color: 0xcfc9bb, roughness: 0.7 }),
-      grille: std({ color: 0x5d5a55, roughness: 0.8 }),
-      tape: std({ color: 0x8e9196, roughness: 0.6 }),
-      wireRed: std({ color: 0x9c1c16, roughness: 0.5 }),
-      vialGlass: std({ color: 0xb8d0d8, roughness: 0.05, transparent: true, opacity: 0.45 }),
-      vialLiquid: std({ color: 0x7f9a4a, roughness: 0.2, transparent: true, opacity: 0.85 }),
-      pinRed: std({ color: 0xb3261e, roughness: 0.35 }),
-      pinWhite: std({ color: 0xe8e4da, roughness: 0.35 }),
-      string: new THREE.MeshBasicMaterial({ color: 0x8c1a17 }),
-      glass: new THREE.MeshBasicMaterial({ color: 0x9fb4c0, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }),
-      blinds: std({ map: PAINT.blinds(), roughness: 0.8, alphaTest: 0.5, side: THREE.DoubleSide }),
-      sunStripes: new THREE.MeshBasicMaterial({ map: PAINT.stripes(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.3 }),
-      tvOff: std({ color: 0x0d0f12, roughness: 0.25 }),
-      newsprint: std({ color: 0xe0dccf, roughness: 1 }),
-    };
-    M.blinds.map.repeat.set(1, 1);
-    M.string._shared = M.glass._shared = M.sunStripes._shared = true;
-    return M;
-  }
-
-  /* ================================================================
-     GEOMETRY HELPERS
-     ================================================================ */
-  // scale a geometry's UVs so 1 UV unit = 1 metre (textures carry the tile)
-  function scaleUV(geo, su, sv) {
-    const uv = geo.attributes.uv; if (!uv) return geo;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * su, uv.getY(i) * sv);
-    uv.needsUpdate = true;
-    return geo;
-  }
-  // BoxGeometry with metric UVs per face (r128 face order: px nx py ny pz nz,
-  // 4 verts each at one segment; px/nx u=depth v=height, py/ny u=width
-  // v=depth, pz/nz u=width v=height)
-  function boxGeo(w, h, d) {
-    const geo = new THREE.BoxGeometry(w, h, d);
-    const uv = geo.attributes.uv;
-    const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-    for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) {
-      const i = f * 4 + k;
-      uv.setXY(i, uv.getX(i) * dims[f][0], uv.getY(i) * dims[f][1]);
-    }
-    uv.needsUpdate = true;
-    return geo;
-  }
-  function planeGeo(w, h) { return scaleUV(new THREE.PlaneGeometry(w, h), w, h); }
-  // a box with rounded edges and corners (cushions, pillows, cases, knobs)
-  function roundBox(w, h, d, r, seg) {
-    r = Math.max(0.0005, Math.min(r, w / 2 - 0.0005, h / 2 - 0.0005, d / 2 - 0.0005));
-    const sw = Math.max(0.0005, w - 2 * r), sd = Math.max(0.0005, d - 2 * r);
-    const cr = Math.min(sw, sd) * 0.18;
-    const s = new THREE.Shape();
-    const x0 = -sw / 2, x1 = sw / 2, y0 = -sd / 2, y1 = sd / 2;
-    s.moveTo(x0 + cr, y0); s.lineTo(x1 - cr, y0); s.quadraticCurveTo(x1, y0, x1, y0 + cr);
-    s.lineTo(x1, y1 - cr); s.quadraticCurveTo(x1, y1, x1 - cr, y1);
-    s.lineTo(x0 + cr, y1); s.quadraticCurveTo(x0, y1, x0, y1 - cr);
-    s.lineTo(x0, y0 + cr); s.quadraticCurveTo(x0, y0, x0 + cr, y0);
-    const depth = Math.max(0.0005, h - 2 * r);
-    const geo = new THREE.ExtrudeGeometry(s, { depth: depth, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelOffset: 0, bevelSegments: seg || 2, curveSegments: 3 });
-    geo.translate(0, 0, -depth / 2);
-    geo.rotateX(-Math.PI / 2);                     // extrusion axis -> +Y; shape Y -> -Z
-    return geo;
-  }
-  // a flat profile (points in XY) extruded `depth` thick, centred on z
-  function profile(pts, depth, bevel) {
-    const s = new THREE.Shape();
-    s.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) s.lineTo(pts[i][0], pts[i][1]);
-    s.closePath();
-    const b = bevel || 0;
-    const geo = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, depth - 2 * b), bevelEnabled: b > 0, bevelThickness: b, bevelSize: b * 0.8, bevelSegments: 1, curveSegments: 4 });
-    geo.translate(0, 0, -(depth - 2 * b) / 2);
-    return geo;
-  }
-  // a cylinder whose axis runs along +X from x0 to x1 (r0 at x0, r1 at x1)
-  function rod(x0, x1, r0, r1, seg) {
-    const len = Math.abs(x1 - x0);
-    const geo = new THREE.CylinderGeometry(r1, r0, len, seg || 12, 1);
-    geo.rotateZ(-Math.PI / 2);                     // +Y -> +X (radiusTop lands at +X)
-    geo.translate((x0 + x1) / 2, 0, 0);
-    return geo;
-  }
-
-  /* ---------------- the static batcher -------------------------------------
-     Collect every non-moving piece with its material key and bake it into
-     one merged mesh per material: the whole room shell + furniture is a
-     couple of dozen draw calls instead of a few hundred. */
-  const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(1, 1, 1);
-  function Batch() { this.by = {}; }
-  Batch.prototype.add = function (geo, key, x, y, z, rx, ry, rz) {
-    _e.set(rx || 0, ry || 0, rz || 0);
-    _q.setFromEuler(_e);
-    _m4.compose(_v.set(x || 0, y || 0, z || 0), _q, _s);
-    const gg = geo;
-    gg.applyMatrix4(_m4);
-    if (!gg.attributes.normal) gg.computeVertexNormals();
-    gg.clearGroups();
-    (this.by[key] || (this.by[key] = [])).push(gg);
-  };
-  Batch.prototype.finish = function (parent, B, flags) {
-    const MM = mats();
-    const MAX_V = 65535;
-    for (const key in this.by) {
-      const list = this.by[key];
-      const mat = (B && B.mat && B.mat[key]) || MM[key];
-      const needUV = !!(mat && (mat.map || mat.alphaMap || mat.normalMap || mat.roughnessMap || mat.emissiveMap));
-      let start = 0;
-      while (start < list.length) {
-        let end = start, nv = 0, ni = 0;
-        while (end < list.length) {
-          const g0 = list[end], pc = g0.attributes.position.count;
-          if (end > start && nv + pc > MAX_V) break;
-          nv += pc;
-          ni += g0.index ? g0.index.count : pc;
-          end++;
-        }
-        const pos = new Float32Array(nv * 3);
-        const nrm = new Int8Array(nv * 3);
-        const uv = needUV ? new Float32Array(nv * 2) : null;
-        const idx = nv > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-        let vo = 0, io = 0;
-        for (let i = start; i < end; i++) {
-          const g0 = list[i];
-          const pa = g0.attributes.position, na = g0.attributes.normal, ua = g0.attributes.uv;
-          const pc = pa.count, o3 = vo * 3;
-          pos.set(pa.array, o3);
-          if (na) {
-            const ns = na.array;
-            for (let k = 0; k < pc * 3; k++) {
-              const q = Math.round(ns[k] * 127);
-              nrm[o3 + k] = q < -127 ? -127 : q > 127 ? 127 : q;
-            }
-          } else {
-            for (let k = 0; k < pc * 3; k += 3) { nrm[o3 + k] = 0; nrm[o3 + k + 1] = 127; nrm[o3 + k + 2] = 0; }
-          }
-          if (uv && ua) uv.set(ua.array, vo * 2);
-          if (g0.index) {
-            const ia = g0.index.array;
-            for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
-            io += ia.length;
-          } else {
-            for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
-            io += pc;
-          }
-          vo += pc;
-          g0.dispose();
-        }
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-        geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
-        if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-        geo.setIndex(new THREE.BufferAttribute(idx, 1));
-        geo.computeBoundingSphere();
-        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal"]);
-        const mesh = new THREE.Mesh(geo, mat);
-        tagMesh(mesh, key, flags);
-        parent.add(mesh);
-        if (B) B.geos.push(geo);
-        start = end;
-      }
-    }
-    this.by = {};
-  };
-  const CASTERS = { stucco: 1, roof: 1, concrete: 1, trim: 1, acUnit: 1 };
-  function tagMesh(m, key, flags) {
-    m.matrixAutoUpdate = !(flags && flags.frozen);
-    if (!m.matrixAutoUpdate) m.updateMatrix();
-    m.castShadow = !!CASTERS[key];
-    m.receiveShadow = true;
-  }
 
   /* ================================================================
      STATE
@@ -617,116 +132,23 @@
   function insideLocal(lx, lz, pad) { pad = pad || 0; return lx > -HX - pad && lx < HX + pad && lz > -HZ - pad && lz < HZ + pad; }
 
   /* ================================================================
-     PLACEMENT — beside the motel (or the fallback rented lot), refused
-     rather than forced when nothing is clear.
+     PLACEMENT — his room is one of the motel's. The motel is on its own
+     block (city/motel.js; the city's generator gives it one), or on open
+     ground beside a street where the city rolled no block for it. No
+     motel, no room.
      ================================================================ */
-  function motelLot() {
-    if (CBZ.cityFindMotelLot) { try { const l = CBZ.cityFindMotelLot(); if (l) return l; } catch (e) {} }
-    const A = arena(); if (!A || !A.lots) return null;
-    let home = null;
-    for (let i = 0; i < A.lots.length; i++) {
-      const l = A.lots[i];
-      if (!l || !l.building) continue;
-      if (l.kind === "motel") return l;
-      if (!home && (l.kind === "home" || l.kind === "house" || l.kind === "tower")) home = l;
-    }
-    return home;
+  function motel() {
+    let M = null;
+    try { M = CBZ.cityMotel ? CBZ.cityMotel() : null; } catch (e) { M = null; }
+    return M;
   }
-  function roadRects(A) {
-    const out = [], rs = (A && A.roads) || [];
-    const RW = (A && A.ROAD) || 12;
-    for (let i = 0; i < rs.length; i++) {
-      const r = rs[i]; if (!r || r.x == null || r.z == null) continue;
-      const w = (r.w || RW) / 2, h = (r.len || 0) / 2;
-      out.push(r.vertical ? { minX: r.x - w, maxX: r.x + w, minZ: r.z - h, maxZ: r.z + h, r: r } : { minX: r.x - h, maxX: r.x + h, minZ: r.z - w, maxZ: r.z + w, r: r });
-    }
-    return out;
-  }
+  function motelLot() { const M = motel(); return M ? M.lot : null; }
   function place() {
-    const A = arena();
-    const lot = motelLot();
-    if (!lot || !lot.building || !lot.building.door) return null;
-    const door = lot.building.door;
-    const cols = CBZ.colliders || [];
-    const near = [];
-    for (let i = 0; i < cols.length; i++) {
-      const c = cols[i];
-      if (!c || c._hmRoom || c._hitmanRoom) continue;
-      if (c.maxX < door.x - 80 || c.minX > door.x + 80 || c.maxZ < door.z - 80 || c.minZ > door.z + 80) continue;
-      near.push(c);
-    }
-    const roads = roadRects(A);
-    function nearestRoad(x, z) {
-      let best = null, bd = Infinity;
-      for (let i = 0; i < roads.length; i++) {
-        const R = roads[i];
-        const dx = Math.max(R.minX - x, 0, x - R.maxX), dz = Math.max(R.minZ - z, 0, z - R.maxZ);
-        const d = dx * dx + dz * dz;
-        if (d < bd) { bd = d; best = R; }
-      }
-      return best ? { R: best, d: Math.sqrt(bd) } : null;
-    }
-    // the front faces the nearest street, snapped to an axis
-    function facing(x, z) {
-      const nr = nearestRoad(x, z);
-      if (nr) {
-        const r = nr.R.r;
-        if (r.vertical) return { nx: Math.sign(r.x - x) || 1, nz: 0, road: nr.d };
-        return { nx: 0, nz: Math.sign(r.z - z) || 1, road: nr.d };
-      }
-      let nx = door.nx || 0, nz = door.nz == null ? 1 : door.nz;
-      if (Math.abs(nx) >= Math.abs(nz)) { nx = Math.sign(nx) || 1; nz = 0; } else { nz = Math.sign(nz) || 1; nx = 0; }
-      return { nx: nx, nz: nz, road: 99 };
-    }
-    function test(x, z, strictRoads) {
-      const f = facing(x, z);
-      // footprint incl. the stoop / door swing out front (+1.2 m along n)
-      const alongX = f.nx !== 0;
-      const hx = (alongX ? OZ : OX) + 0.35, hz = (alongX ? OX : OZ) + 0.35;
-      let minX = x - hx, maxX = x + hx, minZ = z - hz, maxZ = z + hz;
-      if (f.nx > 0) maxX += 1.2; else if (f.nx < 0) minX -= 1.2; else if (f.nz > 0) maxZ += 1.2; else minZ -= 1.2;
-      const gy = floorY(x, z);
-      for (let i = 0; i < near.length; i++) {
-        const c = near[i];
-        if (c.y0 != null && (c.y1 < gy + 0.2 || c.y0 > gy + 3.2)) continue;
-        if (maxX < c.minX || minX > c.maxX || maxZ < c.minZ || minZ > c.maxZ) continue;
-        return null;
-      }
-      if (strictRoads) {
-        for (let i = 0; i < roads.length; i++) {
-          const R = roads[i];
-          if (maxX < R.minX || minX > R.maxX || maxZ < R.minZ || minZ > R.maxZ) continue;
-          return null;
-        }
-        if (f.road > 18) return null;                  // a motel unit fronts a street
-      }
-      // flat enough to sit a slab on
-      let lo = Infinity, hi = -Infinity;
-      const cs = [[minX, minZ], [maxX, minZ], [minX, maxZ], [maxX, maxZ], [x, z]];
-      for (let i = 0; i < cs.length; i++) { const y = floorY(cs[i][0], cs[i][1]); lo = Math.min(lo, y); hi = Math.max(hi, y); }
-      if (hi - lo > 0.45) return null;
-      return { x: x, z: z, gy: gy, nx: f.nx, nz: f.nz };
-    }
-    // candidates: beside the door along the frontage first (the old annex's
-    // addresses), then a deterministic spiral outward
-    const cands = [];
-    const n = { x: door.nx || 0, z: door.nz == null ? 1 : door.nz };
-    const s = { x: -n.z, z: n.x };
-    const flip = (CBZ.hash01 ? CBZ.hash01(lot.cx | 0, lot.cz | 0, 0x517) : 0.5) < 0.5 ? 1 : -1;
-    [9.5, -9.5, 13, -13].forEach(function (a) {
-      [2.2, 4.2, -1.5].forEach(function (o) { cands.push({ x: door.x + n.x * o + s.x * flip * a, z: door.z + n.z * o + s.z * flip * a }); });
-    });
-    for (let rad = 6; rad <= 60; rad += 3) {
-      const k = Math.max(8, Math.round(rad * 1.6));
-      for (let i = 0; i < k; i++) { const a = (i / k) * Math.PI * 2 + rad * 0.37; cands.push({ x: door.x + Math.cos(a) * rad, z: door.z + Math.sin(a) * rad }); }
-    }
-    for (let pass = 0; pass < 2; pass++) {
-      for (let i = 0; i < cands.length; i++) {
-        const got = test(cands[i].x, cands[i].z, pass === 0);
-        if (got) { got.lot = lot; return got; }
-      }
-    }
-    return null;
+    let M = motel();
+    if (!M && CBZ.cityMotelEnsure) { try { M = CBZ.cityMotelEnsure(); } catch (e) { M = null; } }
+    const bay = M && M.hit;
+    if (!bay || !M.lot) return null;
+    return { x: bay.x, z: bay.z, gy: bay.gy, nx: bay.nx, nz: bay.nz, lot: M.lot, label: bay.label };
   }
 
   /* ================================================================
@@ -743,205 +165,19 @@
     return m;
   }
 
-  function buildShell(S) {
-    // foundation + stoop
-    S.add(boxGeo(2 * OX + 0.1, 0.42, 2 * OZ + 0.1), "concrete", 0, -0.21, 0);
-    S.add(boxGeo(1.6, 0.1, 0.8), "concrete", 2.35, -0.03, OZ + 0.4);
-    // floor
-    S.add(scaleUV(new THREE.PlaneGeometry(2 * HX, 2 * HZ).rotateX(-Math.PI / 2), 2 * HX, 2 * HZ), "carpet", 0, 0.004, 0);
-    // ceiling (faces down) + roof slab + parapet
-    S.add(scaleUV(new THREE.PlaneGeometry(2 * HX, 2 * HZ).rotateX(Math.PI / 2), 2 * HX, 2 * HZ), "ceiling", 0, IH, 0);
-    S.add(boxGeo(2 * OX, 0.16, 2 * OZ), "roof", 0, IH + 0.09, 0);
-    S.add(boxGeo(2 * OX + 0.12, 0.1, 0.12), "trim", 0, IH + 0.2, OZ + 0.0);     // fascia over the front
-    // wall shells (stucco), their inner faces 1 cm behind the wallpaper
-    const T = WT - 0.01, H = IH + 0.1, Y = H / 2 - 0.02;
-    S.add(boxGeo(2 * OX, H, T), "stucco", 0, Y, -OZ + T / 2);                     // back
-    S.add(boxGeo(T, H, 2 * OZ), "stucco", -OX + T / 2, Y, 0);                     // left
-    S.add(boxGeo(T, H, 2 * OZ), "stucco", OX - T / 2, Y, 0);                      // right
-    const fz = OZ - T / 2;
-    function front(x0, x1, y0, y1) { S.add(boxGeo(x1 - x0, y1 - y0, T), "stucco", (x0 + x1) / 2, (y0 + y1) / 2, fz); }
-    front(-OX, WIN.x0, -0.02, H - 0.02);
-    front(WIN.x0, WIN.x1, -0.02, WIN.y0);
-    front(WIN.x0, WIN.x1, WIN.y1, H - 0.02);
-    front(WIN.x1, DOOR.x0, -0.02, H - 0.02);
-    front(DOOR.x0, DOOR.x1, DOOR.h, H - 0.02);
-    front(DOOR.x1, OX, -0.02, H - 0.02);
-    // wallpaper (inner faces)
-    function paperWall(w, h, x, y, z, ry) { S.add(planeGeo(w, h), "wallpaper", x, y, z, 0, ry, 0); }
-    paperWall(2 * HX, IH, 0, IH / 2, -HZ, 0);
-    paperWall(2 * HZ, IH, -HX, IH / 2, 0, Math.PI / 2);
-    paperWall(2 * HZ, IH, HX, IH / 2, 0, -Math.PI / 2);
-    function paperFront(x0, x1, y0, y1) { S.add(planeGeo(x1 - x0, y1 - y0), "wallpaper", (x0 + x1) / 2, (y0 + y1) / 2, HZ, 0, Math.PI, 0); }
-    paperFront(-HX, WIN.x0, 0, IH); paperFront(WIN.x0, WIN.x1, 0, WIN.y0); paperFront(WIN.x0, WIN.x1, WIN.y1, IH);
-    paperFront(WIN.x1, DOOR.x0, 0, IH); paperFront(DOOR.x0, DOOR.x1, DOOR.h, IH); paperFront(DOOR.x1, HX, 0, IH);
-    // reveals (the wall thickness inside the window and door openings)
-    S.add(boxGeo(WIN.x1 - WIN.x0, 0.03, WT + 0.02), "baseboard", (WIN.x0 + WIN.x1) / 2, WIN.y0 - 0.015, HZ + WT / 2);   // sill
-    S.add(boxGeo(WIN.x1 - WIN.x0 + 0.16, 0.035, 0.06), "baseboard", (WIN.x0 + WIN.x1) / 2, WIN.y0 - 0.03, HZ - 0.02); // inner stool
-    S.add(boxGeo(0.02, WIN.y1 - WIN.y0, WT), "wallpaper", WIN.x0 + 0.01, (WIN.y0 + WIN.y1) / 2, HZ + WT / 2);
-    S.add(boxGeo(0.02, WIN.y1 - WIN.y0, WT), "wallpaper", WIN.x1 - 0.01, (WIN.y0 + WIN.y1) / 2, HZ + WT / 2);
-    S.add(boxGeo(WIN.x1 - WIN.x0, 0.02, WT), "wallpaper", (WIN.x0 + WIN.x1) / 2, WIN.y1 - 0.01, HZ + WT / 2);
-    // door casing (inside and out)
-    // casing boards, 2.4 cm proud of the wall on both faces
-    [HZ - 0.012, OZ + 0.012].forEach(function (z) {
-      S.add(boxGeo(0.07, DOOR.h + 0.05, 0.025), "trim", DOOR.x0 - 0.035, (DOOR.h + 0.05) / 2, z);
-      S.add(boxGeo(0.07, DOOR.h + 0.05, 0.025), "trim", DOOR.x1 + 0.035, (DOOR.h + 0.05) / 2, z);
-      S.add(boxGeo(DOOR.x1 - DOOR.x0 + 0.21, 0.07, 0.025), "trim", (DOOR.x0 + DOOR.x1) / 2, DOOR.h + 0.035, z);
-    });
-    S.add(boxGeo(0.02, DOOR.h, WT), "trim", DOOR.x0 + 0.01, DOOR.h / 2, HZ + WT / 2);
-    S.add(boxGeo(0.02, DOOR.h, WT), "trim", DOOR.x1 - 0.01, DOOR.h / 2, HZ + WT / 2);
-    // window frame outside (aluminium) + mullion
-    S.add(boxGeo(WIN.x1 - WIN.x0 + 0.08, 0.05, 0.05), "steel", (WIN.x0 + WIN.x1) / 2, WIN.y1 + 0.02, OZ + 0.0);
-    S.add(boxGeo(WIN.x1 - WIN.x0 + 0.08, 0.05, 0.08), "steel", (WIN.x0 + WIN.x1) / 2, WIN.y0 - 0.02, OZ + 0.01);
-    S.add(boxGeo(0.04, WIN.y1 - WIN.y0, 0.05), "steel", (WIN.x0 + WIN.x1) / 2, (WIN.y0 + WIN.y1) / 2, OZ - 0.02);
-    // baseboards (skip the door gap)
-    const bb = 0.09, bt = 0.014;
-    S.add(boxGeo(2 * HX, bb, bt), "baseboard", 0, bb / 2, -HZ + bt / 2);
-    S.add(boxGeo(bt, bb, 2 * HZ), "baseboard", -HX + bt / 2, bb / 2, 0);
-    S.add(boxGeo(bt, bb, 2 * HZ), "baseboard", HX - bt / 2, bb / 2, 0);
-    S.add(boxGeo(DOOR.x0 + HX, bb, bt), "baseboard", (-HX + DOOR.x0) / 2, bb / 2, HZ - bt / 2);
-    S.add(boxGeo(HX - DOOR.x1, bb, bt), "baseboard", (DOOR.x1 + HX) / 2, bb / 2, HZ - bt / 2);
-    // crown line where paper meets ceiling
-    S.add(boxGeo(2 * HX, 0.035, 0.02), "baseboard", 0, IH - 0.018, -HZ + 0.01);
-    S.add(boxGeo(0.02, 0.035, 2 * HZ), "baseboard", -HX + 0.01, IH - 0.018, 0);
-    S.add(boxGeo(0.02, 0.035, 2 * HZ), "baseboard", HX - 0.01, IH - 0.018, 0);
-    S.add(boxGeo(2 * HX, 0.035, 0.02), "baseboard", 0, IH - 0.018, HZ - 0.01);
-    // exterior: the wall-box AC under the window, the porch light by the door
-    S.add(roundBox(0.72, 0.42, 0.34, 0.02), "acUnit", (WIN.x0 + WIN.x1) / 2, 0.42, OZ + 0.17);
-    S.add(boxGeo(0.6, 0.22, 0.01), "grille", (WIN.x0 + WIN.x1) / 2, 0.44, OZ + 0.345);
-    S.add(roundBox(0.12, 0.2, 0.09, 0.02), "porch", DOOR.x0 - 0.35, 2.0, OZ + 0.05);
-    S.add(boxGeo(0.16, 0.05, 0.1), "black", DOOR.x0 - 0.35, 2.12, OZ + 0.05);
-    // ceiling fixture: a flush frosted dome on a brass ring
-    const dome = new THREE.SphereGeometry(0.2, 18, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
-    dome.scale(1, 0.45, 1);
-    S.add(dome, "bulbDome", LIGHT_AT.x, IH - 0.005, LIGHT_AT.z);
-    S.add(new THREE.CylinderGeometry(0.215, 0.215, 0.02, 20), "brass", LIGHT_AT.x, IH - 0.012, LIGHT_AT.z);
-    // bathroom door on the back wall (closed; the bathroom is not modelled)
-    const bx = 2.4;
-    S.add(boxGeo(0.8, 2.03, 0.04), "bathDoor", bx, 1.015, -HZ + 0.02);
-    S.add(boxGeo(0.07, 2.08, 0.025), "baseboard", bx - 0.435, 1.04, -HZ + 0.014);
-    S.add(boxGeo(0.07, 2.08, 0.025), "baseboard", bx + 0.435, 1.04, -HZ + 0.014);
-    S.add(boxGeo(0.94, 0.07, 0.025), "baseboard", bx, 2.065, -HZ + 0.014);
-    S.add(new THREE.SphereGeometry(0.028, 10, 8), "brass", bx - 0.3, 1.0, -HZ + 0.07);
-    S.add(rod(0, 0.05, 0.008, 0.008, 8).rotateY(Math.PI / 2), "brass", bx - 0.3, 1.0, -HZ + 0.05);
-  }
 
-  function buildFurniture(S) {
-    // ---- the bed: frame, mattress, spread, two pillows, headboard ----
-    const bl = BED.x1 - BED.x0, bw = BED.z1 - BED.z0, bcx = (BED.x0 + BED.x1) / 2, bcz = (BED.z0 + BED.z1) / 2;
-    S.add(roundBox(bl - 0.04, 0.24, bw - 0.02, 0.02), "walnut", bcx + 0.01, 0.18, bcz);
-    for (const sx of [BED.x0 + 0.1, BED.x1 - 0.08]) for (const sz of [BED.z0 + 0.08, BED.z1 - 0.08]) S.add(boxGeo(0.06, 0.08, 0.06), "walnut", sx, 0.04, sz);
-    S.add(roundBox(bl - 0.1, 0.24, bw - 0.08, 0.05, 3), "linen", bcx + 0.03, 0.425, bcz);   // top at 0.545
-    // the spread: a soft slab over the mattress and a skirt down both sides
-    S.add(roundBox(bl - 0.42, 0.07, bw + 0.02, 0.03, 3), "spread", bcx + 0.2, BED.top - 0.02, bcz);
-    S.add(roundBox(0.06, 0.36, bw + 0.02, 0.025), "spread", BED.x1 - 0.02, BED.top - 0.2, bcz);           // foot drape
-    S.add(roundBox(bl - 0.42, 0.34, 0.04, 0.018), "spread", bcx + 0.2, BED.top - 0.19, BED.z0 - 0.0);   // side drapes
-    S.add(roundBox(bl - 0.42, 0.34, 0.04, 0.018), "spread", bcx + 0.2, BED.top - 0.19, BED.z1 + 0.0);
-    // turned-down sheet band at the pillow end
-    S.add(roundBox(0.3, 0.05, bw - 0.1, 0.02, 2), "linen", BED.x0 + 0.62, BED.top - 0.035, bcz);
-    // pillows, slightly squashed and not perfectly square
-    S.add(roundBox(0.42, 0.13, 0.62, 0.06, 3), "linen", BED.x0 + 0.3, BED.top + 0.02, bcz - 0.33, 0, 0.04, -0.12);
-    S.add(roundBox(0.42, 0.13, 0.62, 0.06, 3), "linen", BED.x0 + 0.31, BED.top + 0.025, bcz + 0.33, 0, -0.05, -0.12);
-    // headboard panel on the left wall
-    S.add(roundBox(0.05, 0.62, bw + 0.14, 0.012), "walnut", -HX + 0.03, 0.9, bcz);
-    S.add(boxGeo(0.03, 0.04, bw + 0.14), "walnut", -HX + 0.04, 1.22, bcz);
-
-    // ---- nightstands ----
-    function stand(cx, cz) {
-      S.add(roundBox(0.46, 0.56, 0.44, 0.012), "walnut", cx, 0.3, cz);
-      S.add(boxGeo(0.005, 0.16, 0.36), "black", cx + 0.232, 0.44, cz);                  // drawer seam shadow
-      S.add(new THREE.SphereGeometry(0.014, 8, 6), "brass", cx + 0.24, 0.44, cz);
-    }
-    stand(-3.02, -1.53);
-    stand(-3.02, 0.63);
-    // lamp on the back stand: base, stem, glowing shade
-    S.add(new THREE.CylinderGeometry(0.07, 0.085, 0.05, 16), "ceramic", -3.05, 0.605, -1.58);
-    S.add(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16), "ceramic", -3.05, 0.73, -1.58);
-    S.add(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), "brass", -3.05, 0.9, -1.58);
-    S.add(new THREE.CylinderGeometry(0.12, 0.17, 0.22, 20, 1, true), "shadeOn", -3.05, 1.05, -1.58);
-    // ashtray + a lighter on the front stand
-    S.add(new THREE.CylinderGeometry(0.06, 0.055, 0.025, 14), "glassAsh", -3.0, 0.595, 0.62);
-    S.add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 12), "black", -3.0, 0.605, 0.62);
-    S.add(roundBox(0.08, 0.008, 0.012, 0.003), "cupWhite", -2.97, 0.61, 0.615, 0, 0.5, 0);           // a cigarette resting on the rim
-    S.add(roundBox(0.025, 0.07, 0.012, 0.004), "wireRed", -2.9, 0.615, 0.72, Math.PI / 2, 0, 0.3);
-
-    // ---- the desk + chair under the corkboard ----
-    const dx = -0.8, dz = -HZ + 0.28;
-    S.add(roundBox(1.3, 0.035, 0.56, 0.008), "walnut", dx, 0.74, dz);
-    S.add(boxGeo(0.04, 0.72, 0.52), "walnut", dx - 0.62, 0.36, dz);
-    S.add(roundBox(0.42, 0.72, 0.52, 0.01), "walnut", dx + 0.44, 0.36, dz);          // drawer pedestal
-    S.add(boxGeo(0.36, 0.006, 0.004), "black", dx + 0.44, 0.5, dz + 0.262);               // drawer seam
-    S.add(new THREE.SphereGeometry(0.013, 8, 6), "brass", dx + 0.44, 0.62, dz + 0.265);
-    S.add(new THREE.SphereGeometry(0.013, 8, 6), "brass", dx + 0.44, 0.36, dz + 0.265);
-    S.add(boxGeo(1.2, 0.3, 0.02), "walnut", dx - 0.02, 0.55, -HZ + 0.02);              // modesty panel
-    chair(S, dx - 0.05, -1.55, 0.12);                   // back to the room, seat to the desk
-    // on the desk: a paper cup of coffee, a folded paper bag, a motel pen
-    S.add(new THREE.CylinderGeometry(0.043, 0.032, 0.12, 16), "cupWhite", dx - 0.4, 0.817, dz + 0.06);
-    S.add(new THREE.CylinderGeometry(0.046, 0.046, 0.012, 16), "coffeeLid", dx - 0.4, 0.882, dz + 0.06);
-    S.add(new THREE.CylinderGeometry(0.044, 0.044, 0.035, 16, 1, true), "kraft", dx - 0.4, 0.83, dz + 0.06);  // the sleeve
-    S.add(roundBox(0.18, 0.22, 0.11, 0.01), "kraft", dx + 0.42, 0.87, dz - 0.06, 0, 0.25, 0);
-    S.add(boxGeo(0.18, 0.03, 0.08), "kraft", dx + 0.42, 0.99, dz - 0.06, 0.35, 0.25, 0);          // folded-over top
-    S.add(rod(0, 0.14, 0.004, 0.004, 6), "black", dx + 0.05, 0.762, dz + 0.1, 0, 0.4, 0);
-
-    // ---- the dresser + TV on the right wall ----
-    const dcx = (DRESSER.x0 + DRESSER.x1) / 2, dcz = (DRESSER.z0 + DRESSER.z1) / 2, dl = DRESSER.z1 - DRESSER.z0;
-    S.add(roundBox(DRESSER.x1 - DRESSER.x0, DRESSER.top - 0.06, dl, 0.012), "walnut", dcx, (DRESSER.top - 0.06) / 2 + 0.06, dcz);
-    S.add(boxGeo(0.44, 0.06, dl - 0.06), "black", dcx + 0.02, 0.03, dcz);                // plinth in shadow
-    S.add(planeGeo(dl - 0.04, DRESSER.top - 0.1), "dresserFace", DRESSER.x0 - 0.001, (DRESSER.top - 0.1) / 2 + 0.07, dcz, 0, -Math.PI / 2, 0);
-    // TV stand + back (the screen itself is a dynamic mesh)
-    S.add(boxGeo(0.2, 0.012, 0.28), "black", dcx, DRESSER.top + 0.006, -0.7);
-    S.add(boxGeo(0.04, 0.12, 0.05), "black", dcx + 0.02, DRESSER.top + 0.06, -0.7);
-    S.add(roundBox(0.05, 0.44, 0.76, 0.012), "black", dcx + 0.03, DRESSER.top + 0.34, -0.7);
-
-    // ---- the table under the window + a chair ----
-    S.add(roundBox(TABLE.w, 0.035, TABLE.d, 0.01), "oak", TABLE.x, TABLE.top - 0.018, TABLE.z);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      S.add(new THREE.CylinderGeometry(0.02, 0.018, TABLE.top - 0.035, 8), "steel", TABLE.x + sx * (TABLE.w / 2 - 0.07), (TABLE.top - 0.035) / 2, TABLE.z + sz * (TABLE.d / 2 - 0.07));
-    }
-    chair(S, -1.2, 1.9, Math.PI / 2 - 0.2);            // pulled up to the table
-
-    // ---- the rail alcove (the closet) ----
-    S.add(boxGeo(RAIL.x1 - RAIL.x0, 2.1, 0.02), "walnut", (RAIL.x0 + RAIL.x1) / 2, 1.05, RAIL.z0);
-    S.add(boxGeo(RAIL.x1 - RAIL.x0, 2.1, 0.02), "walnut", (RAIL.x0 + RAIL.x1) / 2, 1.05, RAIL.z1);
-    S.add(boxGeo(RAIL.x1 - RAIL.x0, 0.025, RAIL.z1 - RAIL.z0), "walnut", (RAIL.x0 + RAIL.x1) / 2, 1.96, (RAIL.z0 + RAIL.z1) / 2);
-    S.add(rod(-0.56, 0.56, 0.012, 0.012, 10).rotateY(Math.PI / 2), "steel", RAIL.x, RAIL.y, (RAIL.z0 + RAIL.z1) / 2);
-    S.add(roundBox(0.4, 0.1, 0.6, 0.03, 2), "linen", RAIL.x, 2.03, (RAIL.z0 + RAIL.z1) / 2);        // spare blanket on the shelf
-    S.add(roundBox(0.32, 0.12, 0.12, 0.03), "black", RAIL.x - 0.05, 0.06, RAIL.z0 + 0.25);          // a pair of shoes
-    S.add(roundBox(0.32, 0.12, 0.12, 0.03), "black", RAIL.x - 0.03, 0.06, RAIL.z0 + 0.4);
-    // a hold-all on the carpet by the bathroom door
-    S.add(roundBox(0.55, 0.28, 0.32, 0.08, 3), "black", 0.8, 0.14, -2.2, 0, 0.18, 0);
-    S.add(rod(-0.18, 0.18, 0.01, 0.01, 6), "black", 0.8, 0.31, -2.2, 0, 0.18, 0);
-
-    // ---- the corkboard frame + cork ----
-    S.add(boxGeo(BOARD.w, BOARD.h, 0.03), "cork", BOARD.x, BOARD.y, -HZ + 0.015);
-    const fw = 0.045, fd = 0.045;
-    S.add(boxGeo(BOARD.w + 2 * fw, fw, fd), "frameWood", BOARD.x, BOARD.y + BOARD.h / 2 + fw / 2, -HZ + fd / 2);
-    S.add(boxGeo(BOARD.w + 2 * fw, fw, fd), "frameWood", BOARD.x, BOARD.y - BOARD.h / 2 - fw / 2, -HZ + fd / 2);
-    S.add(boxGeo(fw, BOARD.h, fd), "frameWood", BOARD.x - BOARD.w / 2 - fw / 2, BOARD.y, -HZ + fd / 2);
-    S.add(boxGeo(fw, BOARD.h, fd), "frameWood", BOARD.x + BOARD.w / 2 + fw / 2, BOARD.y, -HZ + fd / 2);
-  }
-  function chair(S, x, z, ry) {
-    const c = Math.cos(ry), s = Math.sin(ry);
-    function at(lx, lz) { return [x + lx * c + lz * s, z - lx * s + lz * c]; }
-    let p = at(0, 0);
-    S.add(roundBox(0.44, 0.05, 0.42, 0.015), "oak", p[0], 0.46, p[1], 0, ry, 0);
-    for (const lx of [-0.19, 0.19]) for (const lz of [-0.18, 0.18]) { p = at(lx, lz); S.add(boxGeo(0.035, 0.44, 0.035), "oak", p[0], 0.22, p[1], 0, ry, 0); }
-    p = at(0, 0.19);
-    S.add(roundBox(0.42, 0.34, 0.035, 0.012), "oak", p[0], 0.82, p[1], -0.08, ry, 0);
-    for (const lx of [-0.19, 0.19]) { p = at(lx, 0.19); S.add(boxGeo(0.035, 0.42, 0.035), "oak", p[0], 0.66, p[1], 0, ry, 0); }
-  }
+  // the unit's own finishes, bathroom and furniture, with his things in it (city/motel.js)
+  function buildShell(S) { MK.unitShell(S); MK.unitBath(S); }
+  function buildFurniture(S) { MK.unitFurniture(S, { story: true }); }
 
   /* ---------------- dynamic pieces -------------------------------------- */
   function buildDoor() {
     const piv = new THREE.Group();
     piv.position.set(DOOR.x1, 0, HZ + WT / 2);
-    const leafW = DOOR.x1 - DOOR.x0 - 0.01;
-    const leaf = mesh(roundBox(leafW, DOOR.h - 0.018, 0.045, 0.006), mats().doorPaint, piv, -leafW / 2 - 0.005, 0.015 + (DOOR.h - 0.018) / 2, 0);
-    leaf.castShadow = true;
-    // handle both sides, a peephole, the security chain plate
-    mesh(new THREE.SphereGeometry(0.03, 12, 8), mats().brass, piv, -leafW + 0.08, 1.0, -0.045);
-    mesh(new THREE.SphereGeometry(0.03, 12, 8), mats().brass, piv, -leafW + 0.08, 1.0, 0.045);
-    mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.05, 8).rotateX(Math.PI / 2), mats().brass, piv, -leafW / 2, 1.55, 0);
-    mesh(boxGeo(0.02, 0.1, 0.01), mats().brass, piv, -leafW + 0.06, 1.35, -0.026);
+    const S = new Batch();
+    MK.doorLeaf(S, { label: B.label });
+    const made = S.finish(piv, B, null);
+    for (let i = 0; i < made.length; i++) made[i].castShadow = true;
     B.group.add(piv);
     B.doorPivot = piv;
     B.doorOpen = 0; B.doorWant = 0;
@@ -1256,7 +492,7 @@
     const scr = new THREE.MeshBasicMaterial({ color: 0xdadada });
     scr.toneMapped = false;
     B.ownMats.push(scr);
-    const m = mesh(new THREE.PlaneGeometry(0.7, 0.394), scr, B.group, dcx + 0.002, DRESSER.top + 0.34, -0.7, 0, -Math.PI / 2, 0);   // 3 mm proud of the bezel (dcx + 0.005)
+    const m = mesh(new THREE.PlaneGeometry(0.7, 0.394), scr, B.group, dcx + 0.002, DRESSER.top + 0.34, TV_Z, 0, -Math.PI / 2, 0);   // 3 mm proud of the bezel (dcx + 0.005)
     m.receiveShadow = false;
     B.tv = { mesh: m, scr: scr, tex: null, canvas: null, own: true };
     tvIdle();
@@ -1383,7 +619,7 @@
   /* ---------------- the board ------------------------------------------------ */
   function buildBoard() {
     const bg = new THREE.Group();
-    bg.position.set(BOARD.x, BOARD.y, -HZ + 0.03);
+    bg.position.set(BOARD.x, BOARD.y, PZ + 0.03);
     B.group.add(bg);
     B.board = { g: bg, items: [], nodes: [], custom: null, refreshT: 0 };
     boardDraw(null);
@@ -1430,7 +666,7 @@
     // his own index cards, in his own hand
     const paid = R0.paid | 0;
     const tally = ["Settled " + done, paid > 0 ? "$" + paid.toLocaleString() + " in" : "Nothing owed", "Rent paid to Friday"];
-    const bits = ["Burner stays on", "No calls from the room", "Ice machine, 2nd floor"];
+    const bits = ["Burner stays on", "No calls from the room", "Ice is by the laundry"];
     let n1 = null, n2 = null;
     try { n1 = K && K.note ? K.note({ lines: tally, hand: true, tone: "index" }) : null; } catch (e) {}
     try { n2 = K && K.note ? K.note({ lines: bits, hand: true, tone: "yellow" }) : null; } catch (e) {}
@@ -1586,6 +822,7 @@
     if (B.phone && B.phone.tex) B.phone.tex.dispose();
     if (B.tv && B.tv.tex) B.tv.tex.dispose();
     B = null;
+    if (CBZ.cityMotelRoom) { try { CBZ.cityMotelRoom(false); } catch (e) {} }
   }
   function solid(lx0, lz0, lx1, lz1, y0, y1, tag) {
     const a = W(lx0, 0, lz0), b = W(lx1, 0, lz1);
@@ -1597,24 +834,34 @@
     return c;
   }
   function buildColliders() {
-    solid(-OX, -OZ, OX, -HZ, -0.4, IH + 0.25, "wall");
-    solid(-OX, -OZ, -HX, OZ, -0.4, IH + 0.25, "wall");
-    solid(HX, -OZ, OX, OZ, -0.4, IH + 0.25, "wall");
+    const BX = U.BX, AX = U.AX, BD = U.BDOOR, top = IH + 0.25;
+    solid(-OX, -OZ, OX, -HZ, -0.4, top, "wall");
+    solid(-OX, -OZ, -HX, OZ, -0.4, top, "wall");
+    solid(HX, -OZ, OX, OZ, -0.4, top, "wall");
     // Front wall split cleanly around the breakable window opening WIN
-    solid(-OX, HZ, WIN.x0, OZ, -0.4, IH + 0.25, "wall");
+    solid(-OX, HZ, WIN.x0, OZ, -0.4, top, "wall");
     solid(WIN.x0, HZ, WIN.x1, OZ, -0.4, WIN.y0, "wall");
-    solid(WIN.x0, HZ, WIN.x1, OZ, WIN.y1, IH + 0.25, "wall");
-    solid(WIN.x1, HZ, DOOR.x0, OZ, -0.4, IH + 0.25, "wall");
-    solid(DOOR.x1, HZ, OX, OZ, -0.4, IH + 0.25, "wall");
-    solid(DOOR.x0, DOOR.h, DOOR.x1, OZ, DOOR.h, IH + 0.25, "lintel");
+    solid(WIN.x0, HZ, WIN.x1, OZ, WIN.y1, top, "wall");
+    solid(WIN.x1, HZ, DOOR.x0, OZ, -0.4, top, "wall");
+    solid(DOOR.x1, HZ, OX, OZ, -0.4, top, "wall");
+    solid(DOOR.x0, HZ, DOOR.x1, OZ, DOOR.h, top, "lintel");
     B.doorCol = solid(DOOR.x0, HZ - 0.05, DOOR.x1, OZ, -0.4, DOOR.h, "door");
+    // the bathroom's two partitions, its doorway open
+    solid(-HX, PZ - PT, AX, PZ, 0, IH, "wall");
+    solid(BX, -HZ, AX, BD.z0, 0, IH, "wall");
+    solid(BX, BD.z1, AX, PZ - PT, 0, IH, "wall");
+    solid(BX, BD.z0, AX, BD.z1, BD.h, IH, "lintel");
+    // furniture
     solid(BED.x0, BED.z0, BED.x1, BED.z1, 0, 0.62, "bed");
-    solid(-3.25, -1.75, -2.79, -1.31, 0, 0.6, "stand");
-    solid(-3.25, 0.41, -2.79, 0.85, 0, 0.6, "stand");
-    solid(-1.45, -HZ, -0.15, -HZ + 0.56, 0, 0.76, "desk");
+    for (const s of [LAY.STAND_A, LAY.STAND_B]) solid(s.x - 0.23, s.z - 0.22, s.x + 0.23, s.z + 0.22, 0, 0.6, "stand");
+    solid(LAY.DESK.x - LAY.DESK.w / 2, PZ, LAY.DESK.x + LAY.DESK.w / 2, PZ + LAY.DESK.d, 0, 0.76, "desk");
     solid(DRESSER.x0, DRESSER.z0, DRESSER.x1, DRESSER.z1, 0, DRESSER.top, "dresser");
     solid(TABLE.x - TABLE.w / 2, TABLE.z - TABLE.d / 2, TABLE.x + TABLE.w / 2, TABLE.z + TABLE.d / 2, 0, TABLE.top + 0.18, "table");
     solid(RAIL.x0, RAIL.z0, RAIL.x1, RAIL.z1, 0, 2.1, "rail");
+    solid(LAY.RACK.x0, LAY.RACK.z0, LAY.RACK.x1, LAY.RACK.z1, 0, LAY.RACK.top + 0.26, "rack").noStep = true;
+    solid(LAY.TUB.x0, LAY.TUB.z0, LAY.TUB.x1, LAY.TUB.z1, 0, LAY.TUB.h, "tub").noStep = true;
+    solid(LAY.TOILET.x - 0.23, -HZ, LAY.TOILET.x + 0.23, LAY.TOILET.z + 0.34, 0, 0.8, "toilet").noStep = true;
+    solid(LAY.VANITY.x0, LAY.VANITY.z0, LAY.VANITY.x1, LAY.VANITY.z1, 0, LAY.VANITY.top, "vanity");
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
   }
   function setDoorCollider(closed) {
@@ -1646,19 +893,19 @@
     if (!at) { refusedRoot = A.root; return null; }
     const yaw = Math.atan2(at.nx, at.nz);                // local +Z -> the street
     B = {
-      root: A.root, lot: at.lot, ox: at.x, oz: at.z, gy: at.gy, yaw: yaw,
+      root: A.root, lot: at.lot, ox: at.x, oz: at.z, gy: at.gy, yaw: yaw, label: at.label || "",
       cos: Math.round(Math.cos(yaw)), sin: Math.round(Math.sin(yaw)),
       geos: [], ownMats: [], ownTex: [], mat: {},
       inside: false, deliveries: {}, sleeping: false,
       built3D: false,
       pending: { boardCustom: undefined, deliveries: {}, phoneRing: null, tvShow: undefined },
     };
-    const sp = W(SPAWN.x, 0, SPAWN.z), bc = W(BOARD.x, BOARD.y, -HZ), bs = W(BOARD.x, 0, -HZ + 0.75);
+    const sp = W(SPAWN.x, 0, SPAWN.z), bc = W(BOARD.x, BOARD.y, PZ), bs = W(BOARD.x, 0, PZ + 0.75);
     const heading = Math.atan2(-(bc.x - sp.x), -(bc.z - sp.z));   // forward = (-sin, -cos) * yaw
     const dr = W((DOOR.x0 + DOOR.x1) / 2, 0, OZ + 0.8), ce = W(0, 0, 0);
     B.room = {
-      name: at.lot.kind === "motel" ? "The motel room" : "The rented room",
-      lot: at.lot,
+      name: "The motel room",
+      lot: at.lot, number: at.label || "", floorY: at.gy,
       // `heading` is a CAMERA yaw (systems/camera.js: forward = (-sin yaw,
       // -cos yaw)), so cam.yaw = spawn.heading wakes you facing the corkboard.
       spawn: { x: sp.x, z: sp.z, heading: heading },
@@ -1693,6 +940,8 @@
     }
     B.built3D = true;
     A.root.add(group);
+    // the motel takes its stand-in (the shut door, the drawn curtains) out of the bay
+    if (CBZ.cityMotelRoom) { try { CBZ.cityMotelRoom(true); } catch (e) {} }
     buildColliders();
     regVerbs();
     // Replay any queued board / delivery / phone / TV calls received while deferred
@@ -1747,10 +996,10 @@
     if (!list.length) return;
     // first the whole board, the way you see it when you walk up; then each paper
     const dAll = fitDist(BOARD.w + 0.2, BOARD.h + 0.15);
-    const stops = [{ pos: W(BOARD.x, BOARD.y, -HZ + 0.06 + dAll), look: W(BOARD.x, BOARD.y, -HZ + 0.06), id: "board" }];
+    const stops = [{ pos: W(BOARD.x, BOARD.y, PZ + 0.06 + dAll), look: W(BOARD.x, BOARD.y, PZ + 0.06), id: "board" }];
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
-      const lx = BOARD.x + (it.x || 0), ly = BOARD.y + (it.y || 0), lz = -HZ + 0.03 + 0.03;
+      const lx = BOARD.x + (it.x || 0), ly = BOARD.y + (it.y || 0), lz = PZ + 0.03 + 0.03;
       const d = fitDist(it.w, it.h);
       stops.push({ pos: W(lx, ly, lz + d), look: W(lx, ly, lz), id: it.id });
     }
@@ -1924,7 +1173,7 @@
     if (!B || !B.tv) return;
     const dcx = (DRESSER.x0 + DRESSER.x1) / 2;
     const d = fitDist(0.7, 0.394);
-    inspect({ pos: W(dcx - d, DRESSER.top + 0.34, -0.7), look: W(dcx, DRESSER.top + 0.34, -0.7) });
+    inspect({ pos: W(dcx - d, DRESSER.top + 0.34, TV_Z), look: W(dcx, DRESSER.top + 0.34, TV_Z) });
   }
 
   /* ---------------- sleep --------------------------------------------------- */
@@ -1949,7 +1198,7 @@
       // wake standing at the side of the bed, facing the room
       const pl = P();
       if (pl && pl.pos && B) {
-        const at = W(-0.9, 0, -0.5), to = W(1.0, 0, -0.8);
+        const at = W(0.45, 0, 1.05), to = W(BOARD.x, 0, PZ);
         pl.pos.set(at.x, B.gy, at.z);
         if (CBZ.cam) CBZ.cam.yaw = Math.atan2(-(to.x - at.x), -(to.z - at.z));
       }
@@ -2020,8 +1269,9 @@
       id: "hmroom-board", prio: 20,
       find: function (px, pz, P0) {
         if (!B || !B.board || !pinside(P0)) return null;
-        if (!near(P0, BOARD.x, -HZ + 0.6, 1.9)) return null;
-        return T("board", BOARD.x, BOARD.y, -HZ);
+        if (L(P0.pos.x, P0.pos.z).z < PZ) return null;          // (not through the wall, from the bathroom behind it)
+        if (!near(P0, BOARD.x, PZ + 0.6, 1.9)) return null;
+        return T("board", BOARD.x, BOARD.y, PZ);
       },
       verb: "Look",
       onUse: function () { lookBoard(); },
@@ -2050,8 +1300,8 @@
       id: "hmroom-tv", prio: 15,
       find: function (px, pz, P0) {
         if (!B || !B.tv || !pinside(P0)) return null;
-        if (!near(P0, DRESSER.x0 - 1.2, -0.7, 1.7)) return null;
-        return T("tv", DRESSER.x0, DRESSER.top + 0.34, -0.7);
+        if (!near(P0, DRESSER.x0 - 1.2, TV_Z, 1.7)) return null;
+        return T("tv", DRESSER.x0, DRESSER.top + 0.34, TV_Z);
       },
       verb: "Watch",
       onUse: function () { watchTV(); },
@@ -2139,7 +1389,7 @@
     const r = rng(((now() * 1000) | 0) + (kind === "paper" ? 7 : 3));
     const d = {
       kind: kind, g: m.g, canvas: null, verb: opts.verb || "Pick up", onPick: opts.onPick || null,
-      from: { x: 2.3, z: HZ + 0.12 }, to: { x: (DOOR.x0 + DOOR.x1) / 2 - 0.05 + (r() - 0.5) * 0.25, z: HZ - (kind === "paper" ? 0.42 : 0.32) - r() * 0.12 },
+      from: { x: (DOOR.x0 + DOOR.x1) / 2, z: HZ + 0.12 }, to: { x: (DOOR.x0 + DOOR.x1) / 2 - 0.05 + (r() - 0.5) * 0.25, z: HZ - (kind === "paper" ? 0.42 : 0.32) - r() * 0.12 },
       ry0: (r() - 0.5) * 0.3, ry1: (r() - 0.5) * 0.9, t: 0, dur: 0.85,
     };
     // (read when it is picked up: a lazily printed paper prints then)
