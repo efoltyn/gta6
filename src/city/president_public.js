@@ -366,6 +366,211 @@
     return _glassMat;
   }
 
+  // ---- THE LECTERN ---------------------------------------------------------
+  /* A SPEAKER'S LECTERN IS A PIECE OF JOINERY, not a box with a lid on it.
+     The balcony and the rally stage both stand this one. Its parts, at real
+     sizes: a plinth, proud of the body at the front and sides and set back
+     7.5 cm on the speaker's side (the toe kick, so his feet go under); a
+     carcass of four corner posts and rails with the panels sunk 2-3 cm
+     between them; on the front a raised field in a light moulding, the seal
+     on it in a brass ring; a cornice band under the top; a reading desk that
+     slopes down to the speaker with a lip on its low edge so papers stay put;
+     a flat shelf across the front of the desk where two gooseneck
+     microphones are clamped. The back is open above a shelf (notes, a glass
+     of water), with real side boards round the opening.
+     0.72 m wide, 0.6 m deep at the desk, 1.17 m to the reading edge (the top
+     of the lip), 1.26 m at the front.
+     Local frame: origin on the floor under the middle, +z towards the
+     audience (the seal side), -z the speaker's side, +y up. Built ONCE into
+     two merged geometries (all the wood and the black mics on vertex colours,
+     the brass on its own) and shared: three draw calls with the seal. */
+  const LEC = {
+    KNEE: 0.20,      // the desk slopes from the back to here, flat from here to the front
+    HF: 1.225,       // carcass top under the flat front shelf
+    SLOPE: 0.24,     // fall of the desk towards the speaker, metres per metre
+    T: 0.035,        // desk board thickness
+    SEAL_Y: 0.65,    // centre of the seal on the front field
+    // what a body bumps into: plinth front to carcass back, up to the shelf
+    foot: { x0: -0.36, x1: 0.36, z0: -0.25, z1: 0.30, h: 1.26 },
+    geo: null, brassGeo: null, mat: null, brass: null, sealGeo: null, sealMat: null,
+  };
+  function lecTop(z) { return z >= LEC.KNEE ? LEC.HF : LEC.HF - (LEC.KNEE - z) * LEC.SLOPE; }
+  function lecternParts() {
+    if (LEC.geo) return LEC;
+    const KN = LEC.KNEE, HF = LEC.HF, T = LEC.T;
+    const PLINTH = 0x1c120b, PANEL = 0x22150c, BODY = 0x3a2414, FIELD = 0x4a2e19,
+      TRIM = 0x8a5a32, DESK = 0x3a2414, LEATHER = 0x18261c, BLACK = 0x0c0c0d, BRASS = 0xb08a36;
+    function acc() { return { P: [], N: [], C: [] }; }
+    const wood = acc(), brass = acc();
+    function rgb(hex) { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; }
+    // one flat-shaded triangle, wound so its normal points along (hx, hy, hz)
+    function tri(A, a, b, c, col, hx, hy, hz) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+      const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz);
+      if (!l) return;
+      nx /= l; ny /= l; nz /= l;
+      if (nx * hx + ny * hy + nz * hz < 0) { const t = b; b = c; c = t; nx = -nx; ny = -ny; nz = -nz; }
+      A.P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let k = 0; k < 3; k++) { A.N.push(nx, ny, nz); A.C.push(col[0], col[1], col[2]); }
+    }
+    // a solid run across x from x0 to x1 whose side profile is the convex
+    // polygon pts ([z, y] pairs, in order round it)
+    function prism(x0, x1, pts, hex) {
+      const col = rgb(hex), n = pts.length;
+      let cz = 0, cy = 0;
+      for (let i = 0; i < n; i++) { cz += pts[i][0] / n; cy += pts[i][1] / n; }
+      for (let i = 1; i < n - 1; i++) {
+        const a = pts[0], b = pts[i], c = pts[i + 1];
+        tri(wood, [x1, a[1], a[0]], [x1, b[1], b[0]], [x1, c[1], c[0]], col, 1, 0, 0);
+        tri(wood, [x0, a[1], a[0]], [x0, b[1], b[0]], [x0, c[1], c[0]], col, -1, 0, 0);
+      }
+      for (let i = 0; i < n; i++) {
+        const p = pts[i], q = pts[(i + 1) % n];
+        const hy = (p[1] + q[1]) / 2 - cy, hz = (p[0] + q[0]) / 2 - cz;
+        const a = [x0, p[1], p[0]], b = [x0, q[1], q[0]], c = [x1, q[1], q[0]], d = [x1, p[1], p[0]];
+        tri(wood, a, b, c, col, 0, hy, hz); tri(wood, a, c, d, col, 0, hy, hz);
+      }
+    }
+    function bx(x0, x1, y0, y1, z0, z1, hex) { prism(x0, x1, [[z0, y0], [z1, y0], [z1, y1], [z0, y1]], hex); }
+    // profile from a flat bottom yb up to the desk line (+dy)
+    function upTo(za, zb, yb, dy) {
+      const p = [[za, yb], [zb, yb], [zb, lecTop(zb) + dy]];
+      if (za < KN && zb > KN) p.push([KN, HF + dy]);
+      p.push([za, lecTop(za) + dy]);
+      return p;
+    }
+    // a strip that follows the desk line between dy d0 and d1 (one side of the knee)
+    function band(za, zb, d0, d1) { return [[za, lecTop(za) + d0], [zb, lecTop(zb) + d0], [zb, lecTop(zb) + d1], [za, lecTop(za) + d1]]; }
+    // a THREE geometry (round parts), copied in with smooth normals
+    function addGeo(A, gm, hex) {
+      const ng = gm.index ? gm.toNonIndexed() : gm;
+      const pa = ng.attributes.position.array, na = ng.attributes.normal.array, col = rgb(hex);
+      for (let i = 0; i < pa.length; i++) { A.P.push(pa[i]); A.N.push(na[i]); }
+      for (let i = 0; i < pa.length / 3; i++) A.C.push(col[0], col[1], col[2]);
+      gm.dispose(); if (ng !== gm) ng.dispose();
+    }
+
+    // plinth and its cap moulding; the back stops short (the toe kick)
+    bx(-0.36, 0.36, 0, 0.08, -0.175, 0.29, PLINTH);
+    bx(-0.35, 0.35, 0.08, 0.105, -0.175, 0.28, TRIM);
+    // the inside of the carcass, which shows as the sunk panels. Solid below
+    // the shelf; above it the back is an open bay with side boards round it.
+    bx(-0.315, 0.315, 0.105, 0.70, -0.235, 0.235, PANEL);
+    prism(-0.315, 0.315, upTo(-0.02, 0.235, 0.70, 0), PANEL);
+    prism(-0.315, -0.295, upTo(-0.235, -0.02, 0.70, 0), PANEL);
+    prism(0.295, 0.315, upTo(-0.235, -0.02, 0.70, 0), PANEL);
+    bx(-0.295, 0.295, 0.70, 0.72, -0.245, -0.02, TRIM);              // the shelf
+    for (const s of [-1, 1]) {
+      const pa = s < 0 ? -0.335 : 0.275, pb = s < 0 ? -0.275 : 0.335;
+      bx(pa, pb, 0.105, HF - 0.05, KN, 0.265, BODY);                    // front post
+      prism(pa, pb, upTo(-0.25, -0.19, 0.105, -0.05), BODY);           // back post
+      // side frame: a bottom and a top rail, the panel sunk 2 cm between
+      const fa = s < 0 ? -0.335 : 0.315, fb = s < 0 ? -0.315 : 0.335;
+      bx(fa, fb, 0.105, 0.20, -0.19, KN, BODY);
+      prism(fa, fb, band(-0.19, KN, -0.15, -0.05), BODY);
+      // the cornice down the side, under the desk
+      const ca = s < 0 ? -0.355 : 0.335, cb = s < 0 ? -0.335 : 0.355;
+      prism(ca, cb, band(-0.25, KN, -0.05, 0), TRIM);
+      prism(ca, cb, band(KN, 0.29, -0.05, 0), TRIM);
+    }
+    // the front: rails, the raised field and the moulding round it
+    bx(-0.275, 0.275, 0.105, 0.24, 0.235, 0.265, BODY);
+    bx(-0.275, 0.275, HF - 0.17, HF - 0.05, 0.235, 0.265, BODY);
+    bx(-0.21, 0.21, 0.33, 0.97, 0.235, 0.25, FIELD);
+    bx(-0.232, -0.21, 0.308, 0.992, 0.235, 0.257, TRIM);
+    bx(0.21, 0.232, 0.308, 0.992, 0.235, 0.257, TRIM);
+    bx(-0.21, 0.21, 0.308, 0.33, 0.235, 0.257, TRIM);
+    bx(-0.21, 0.21, 0.97, 0.992, 0.235, 0.257, TRIM);
+    // the cornice across the front: a bead under a band
+    bx(-0.345, 0.345, HF - 0.065, HF - 0.05, 0.265, 0.277, TRIM);
+    bx(-0.355, 0.355, HF - 0.05, HF, 0.265, 0.29, TRIM);
+    // the desk: the slope, the flat mic shelf, a leather panel let into the
+    // slope, and the lip along its low edge
+    const yb = lecTop(-0.31);
+    prism(-0.36, 0.36, [[-0.31, yb], [KN, HF], [KN, HF + T], [-0.31, yb + T]], DESK);
+    bx(-0.36, 0.36, HF, HF + T, KN, 0.30, DESK);
+    prism(-0.30, 0.30, band(-0.275, 0.17, T, T + 0.003), LEATHER);
+    bx(-0.345, 0.345, yb + T - 0.012, yb + T + 0.035, -0.318, -0.292, TRIM);
+    // two gooseneck microphones on one clamp: a stem that rises and bends
+    // over to the speaker, a head on the end, a brass collar at the foot
+    const my = HF + T + 0.018;
+    bx(-0.085, 0.085, HF + T, my, 0.225, 0.275, BLACK);
+    for (const s of [-1, 1]) {
+      const p0 = new THREE.Vector3(s * 0.05, my, 0.25);
+      const p1 = new THREE.Vector3(s * 0.05, my + 0.19, 0.25);
+      const p2 = new THREE.Vector3(s * 0.035, my + 0.2, 0.04);
+      const curve = new THREE.QuadraticBezierCurve3(p0, p1, p2);
+      addGeo(wood, new THREE.TubeGeometry(curve, 12, 0.0055, 6, false), BLACK);
+      const tan = curve.getTangent(1);
+      const head = new THREE.CylinderGeometry(0.0125, 0.009, 0.075, 10);
+      head.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan));
+      head.translate(p2.x + tan.x * 0.0375, p2.y + tan.y * 0.0375, p2.z + tan.z * 0.0375);
+      addGeo(wood, head, BLACK);
+      const collar = new THREE.CylinderGeometry(0.0095, 0.011, 0.026, 10);
+      collar.translate(p0.x, my + 0.013, p0.z);
+      addGeo(brass, collar, BRASS);
+    }
+    // the brass ring the seal sits in
+    const ring = new THREE.TorusGeometry(0.196, 0.0075, 6, 36);
+    ring.translate(0, LEC.SEAL_Y, 0.2505);
+    addGeo(brass, ring, BRASS);
+
+    function toGeo(A) {
+      const gm = new THREE.BufferGeometry();
+      gm.setAttribute("position", new THREE.Float32BufferAttribute(A.P, 3));
+      gm.setAttribute("normal", new THREE.Float32BufferAttribute(A.N, 3));
+      gm.setAttribute("color", new THREE.Float32BufferAttribute(A.C, 3));
+      gm.computeBoundingSphere();
+      gm._shared = true;                     // stood by every lectern: never disposed
+      return gm;
+    }
+    LEC.geo = toGeo(wood);
+    LEC.brassGeo = toGeo(brass);
+    // its own materials: microboot's early cmat() has no vertex-colour option
+    LEC.mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    LEC.mat._shared = true;
+    LEC.brass = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x6b5a33, shininess: 70, vertexColors: true });
+    LEC.brass._shared = true;
+    // the seal: 3.5 mm off the field, inside the brass ring, pulled forward
+    // in depth so it never fights the field it lies on
+    LEC.sealGeo = new THREE.PlaneGeometry(0.376, 0.376);
+    LEC.sealGeo._shared = true;
+    LEC.sealMat = new THREE.MeshLambertMaterial({ map: sealTex(), transparent: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+    LEC.sealMat._shared = true;
+    return LEC;
+  }
+  // stand a lectern on the floor at (x, y, z), its front (the seal) turned to
+  // `face` (0 = +z, the yaw convention of the rest of this file)
+  function placeLectern(parent, x, y, z, face) {
+    const P = lecternParts();
+    const grp = new THREE.Group();
+    grp.name = "lectern";
+    grp.position.set(x, y, z);
+    grp.rotation.y = face || 0;
+    grp.add(new THREE.Mesh(P.geo, P.mat));
+    grp.add(new THREE.Mesh(P.brassGeo, P.brass));
+    const seal = new THREE.Mesh(P.sealGeo, P.sealMat);
+    seal.position.set(0, LEC.SEAL_Y, 0.2535);
+    grp.add(seal);
+    parent.add(grp);
+    return grp;
+  }
+  // its collider: the box round the footprint as it is turned
+  function lecternCol(list, x, y, z, face) {
+    const F = LEC.foot, c = Math.cos(face || 0), s = Math.sin(face || 0);
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    const corners = [[F.x0, F.z0], [F.x1, F.z0], [F.x0, F.z1], [F.x1, F.z1]];
+    for (let i = 0; i < 4; i++) {
+      const lx = corners[i][0], lz = corners[i][1];
+      const wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+      if (wx < x0) x0 = wx; if (wx > x1) x1 = wx;
+      if (wz < z0) z0 = wz; if (wz > z1) z1 = wz;
+    }
+    return col(list, x0, x1, z0, z1, y, y + F.h);
+  }
+
   function residenceFloorY() {
     if (!CBZ.presidentInteriorRooms) return null;
     try {
@@ -469,18 +674,13 @@
     inst.instanceMatrix.needsUpdate = true;
     grp.add(inst);
 
-    // the lectern: walnut body, a slanted top, the seal on its face
+    // the lectern (lecternParts): seal to the lawn, the speaker on the house
+    // side, standing on the carpet runner. It spans F+2.04..F+2.65 (desk lip
+    // to front), so the glass (F+3.03..F+3.09 with its frame) and the rail's
+    // inner face (F+3.19) stay clear in front of it; its mic heads (~D+1.5)
+    // stay under the glass top (D+2.29).
     const L = B.lect;
-    box(grp, L.x, D + 0.56, L.z, 0.64, 1.12, 0.46, 0x3a2a1e);
-    box(grp, L.x, D + 0.03, L.z, 0.74, 0.06, 0.54, 0x2a1e16);
-    const top = box(grp, L.x, D + 1.14, L.z - 0.02, 0.72, 0.05, 0.54, 0x4a3626);
-    top.rotation.x = -0.22;
-    const sm = new THREE.MeshLambertMaterial({ map: sealTex(), transparent: true });
-    const seal = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), sm);
-    seal.position.set(L.x, D + 0.66, L.z + 0.232);
-    grp.add(seal);
-    box(grp, L.x, D + 1.2, L.z - 0.14, 0.03, 0.2, 0.03, 0x1a1a1a);             // the microphone stalk
-    box(grp, L.x, D + 1.31, L.z - 0.1, 0.05, 0.05, 0.09, 0x111111);
+    placeLectern(grp, L.x, D + 0.024, L.z, 0);
 
     // two flags on standards behind and either side of the lectern
     for (const sx of [-1, 1]) {
@@ -521,7 +721,7 @@
     col(B.cols, x0, x1, z1 - 0.3, z1, D, D + RAIL_H + 0.05);
     col(B.cols, x0, x0 + 0.3, z0, z1, D, D + RAIL_H + 0.05);
     col(B.cols, x1 - 0.3, x1, z0, z1, D, D + RAIL_H + 0.05);
-    col(B.cols, L.x - 0.34, L.x + 0.34, L.z - 0.24, L.z + 0.24, D, D + 1.2);
+    lecternCol(B.cols, L.x, D, L.z, 0);
     if (CBZ.platforms) {
       const plat = { minX: x0, maxX: x1, minZ: z0, maxZ: z1, top: D };
       CBZ.platforms.push(plat); B.plats.push(plat);
@@ -1440,10 +1640,7 @@
     const skirt = box(grp, stage.x + dx * 2.5, gy + 0.2, stage.z + dz * 2.5, 4.3, 0.36, 0.04, 0x1d3160);
     skirt.rotation.y = f;
     const lx = stage.x + dx * 0.75, lz = stage.z + dz * 0.75;
-    const lec = box(grp, lx, top + 0.56, lz, 0.64, 1.12, 0.46, 0x3a2a1e); lec.rotation.y = f;
-    const sm = new THREE.MeshLambertMaterial({ map: sealTex(), transparent: true });
-    const seal = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.44), sm);
-    seal.position.set(lx + dx * 0.235, top + 0.66, lz + dz * 0.235); seal.rotation.y = f; grp.add(seal);
+    placeLectern(grp, lx, top, lz, f);
     for (const s of [-1, 1]) {
       const px = stage.x - dx * 0.8 + Math.cos(f) * s * 1.6, pz = stage.z - dz * 0.8 - Math.sin(f) * s * 1.6;
       if (CBZ.flags) CBZ.flags.staff(grp, { x: px, y: top, z: pz, flyX: -Math.cos(f) * s, flyZ: Math.sin(f) * s, height: 2.5, outdoor: true, id: nation() });
@@ -1453,7 +1650,7 @@
       RALLY.plat = { minX: stage.x + dx * 0.4 - h, maxX: stage.x + dx * 0.4 + h, minZ: stage.z + dz * 0.4 - h, maxZ: stage.z + dz * 0.4 + h, top: top };
       CBZ.platforms.push(RALLY.plat); dirtyPlats();
     }
-    col(RALLY.cols, lx - 0.34, lx + 0.34, lz - 0.34, lz + 0.34, top, top + 1.2); dirtyCols();
+    lecternCol(RALLY.cols, lx, top, lz, f); dirtyCols();
     stage.lect = { x: lx, z: lz };
   }
   function dropRally() {
