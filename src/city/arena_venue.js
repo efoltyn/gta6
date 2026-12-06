@@ -415,6 +415,7 @@ CBZ.arenaVenue = {
         if (!items.length) continue;
         var tinted = !!p.opts.tint, material;
         if (p.opts.basic) material = new THREE.MeshBasicMaterial({ color: p.color });
+        else if (p.opts.glass) material = new THREE.MeshLambertMaterial({ color: p.color, transparent: true, opacity: 0.32, depthWrite: false });
         else if (tinted) material = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
         else material = mat(p.color);
         var im = new THREE.InstancedMesh(tinted ? TINT : UNIT, material, items.length);
@@ -459,6 +460,10 @@ CBZ.arenaVenue = {
     pool("lamp", 0xfff4cf, { basic: true, receive: false });
     pool("banner", 0xffffff, { tint: true });
     pool("chair", 0x1d2129);
+    pool("panel", 0xe2dccb, { cast: true });   // painted cladding (booths, concourse fronts)
+    pool("glass", 0x9fc4d8, { glass: true, receive: false });
+    pool("tile", 0xffffff, { tint: true });    // washroom tile, counters, mattresses (tinted per box)
+    pool("wood", 0x7a5432);
 
     // ------------------------------------------------ ring-walk primitives
     // Every ring in this venue (decks, risers, walls, roof bands, seats,
@@ -1040,9 +1045,34 @@ CBZ.arenaVenue = {
     // =========================================================== UNDER-STAND
     // Rear skirt wall closing the under-stand volume, with vomitory + main-gate
     // openings. Everything behind the bowl front is sealed except those tunnels.
+    // THE ROOMS UNDER THE STANDS. The concourse used to be a 7 m corridor
+    // between this 20 m dark wall and the facade with nothing in it: no food,
+    // no toilets, no locker rooms, no first aid, in a 20-tier arena. Real
+    // arenas put all of that exactly here, in the void under the back rows.
+    // Each room takes a run of the skirt wall between two chord joints (the
+    // wall's 4 m pitch, so it never cuts a chord in half) and stands back from
+    // the vomitory and gate tunnel walls beside it. `lo` / `hi` are how far
+    // the room's own side walls stand in from those joints.
+    var ROOMS = [
+      { side: "xn", a0: CZ - 16, a1: CZ - 4, lo: 1.1, hi: 1.3, kind: "food", sign: 0 },
+      { side: "xn", a0: CZ + 4, a1: CZ + 16, lo: 1.3, hi: 1.1, kind: "wc" },
+      { side: "zp", a0: CX - 7.5, a1: CX + 7.5, lo: 1.5, hi: 1.5, kind: "food", sign: 1 },
+      { side: "zn", a0: CX - 7.5, a1: CX + 7.5, lo: 1.5, hi: 1.5, kind: "wc" },
+      { side: "xp", a0: CZ + 8, a1: CZ + 24, lo: 1.1, hi: 0.4, kind: "locker", corner: "red" },
+      { side: "xp", a0: CZ - 24, a1: CZ - 8, lo: 0.4, hi: 1.1, kind: "locker", corner: "blue" },
+      { side: "xp", a0: CZ - 4, a1: CZ + 4, lo: 1.2, hi: 1.2, kind: "aid" }
+    ];
+    function roomGap(s) {
+      if (!isStraight(s.side)) return false;
+      for (var i = 0; i < ROOMS.length; i++) {
+        var r = ROOMS[i];
+        if (r.side === s.side && s.key > r.a0 && s.key < r.a1) return true;
+      }
+      return false;
+    }
     ringSolid(D_BACK, 1.0, PY, TOP_Y + 0.6, {
       pitch: 4.0, pool: "steel",
-      skip: function (s) { return (isStraight(s.side) && vomGap(s, VOM_HW + 0.2)) || gateGap(s, GATE_HW + 0.2); }
+      skip: function (s) { return (isStraight(s.side) && vomGap(s, VOM_HW + 0.2)) || gateGap(s, GATE_HW + 0.2) || roomGap(s); }
     });
 
     // ------------------------------------------------ vomitory ramps + walls
@@ -1250,6 +1280,308 @@ CBZ.arenaVenue = {
       put("steel", { x: s.x, y: (PY + CONC_CEIL) / 2, z: s.z, sx: 0.7, sy: CONC_CEIL - PY, sz: 0.7, ry: s.yaw });
       solid(s.x - 0.45, s.z - 0.45, s.x + 0.45, s.z + 0.45, PY, CONC_CEIL);
     });
+
+    // ------------------------------------- rooms under the stands (ROOMS above)
+    // Each room is drawn in its own frame: u = metres in from the skirt
+    // wall's inner face (toward the floor), v = the coordinate along the
+    // straight, y = metres above the concourse floor. The skirt chords the
+    // room replaced are rebuilt here as a front wall with real openings: a
+    // door you walk through, a serving hatch over a counter.
+    (function () {
+      var RD = 6.5, RH = 3.4, OPEN_TOP = 2.5, WALL_TOP = TOP_Y + 0.6 - PY;
+      var signs = [];
+      function RB(pool, side, d0, d1, k0, k1, y0, y1, o) {
+        var p0 = straightPoint(side, d0, k0), p1 = straightPoint(side, d1, k1);
+        var x0 = Math.min(p0.x, p1.x), x1 = Math.max(p0.x, p1.x);
+        var z0 = Math.min(p0.z, p1.z), z1 = Math.max(p0.z, p1.z);
+        var it = { x: (x0 + x1) / 2, y: PY + (y0 + y1) / 2, z: (z0 + z1) / 2, sx: x1 - x0, sy: y1 - y0, sz: z1 - z0 };
+        if (o && o.c != null) it.c = o.c;
+        else if (pool === "tile") it.c = 0xd9dde0;
+        put(pool, it);
+        if (o && o.solid) solid(x0, z0, x1, z1, PY + y0, PY + y1);
+      }
+      function room(R) {
+        var side = R.side, dB = D_BACK - 0.5;
+        var vi0 = R.a0 + R.lo, vi1 = R.a1 - R.hi;
+        var out = straightPoint(side, 0, 0);
+        var yaw = yawOf(out.nx, out.nz);
+        // the room's own box: u0..u1 in, v0..v1 along, y0..y1 up
+        function B(pool, u0, u1, v0, v1, y0, y1, o) { RB(pool, side, dB - Math.max(u0, u1), dB - Math.min(u0, u1), Math.min(v0, v1), Math.max(v0, v1), y0, y1, o); }
+        function S(u0, u1, v0, v1, y0, y1) {          // collider only
+          var p0 = straightPoint(side, dB - Math.max(u0, u1), Math.min(v0, v1)), p1 = straightPoint(side, dB - Math.min(u0, u1), Math.max(v0, v1));
+          solid(Math.min(p0.x, p1.x), Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), Math.max(p0.z, p1.z), PY + y0, PY + y1);
+        }
+        function sign(cell, v, y, w, h) {
+          var p = straightPoint(side, D_BACK + 0.5 + 0.13, v);     // proud of the sign band (which stands to +0.08)
+          signs.push({ x: p.x, y: PY + y, z: p.z, w: w, h: h, yaw: yaw, cell: cell });
+        }
+        var open = [];                     // {v0, v1, y0, y1}
+        function door(v0, v1) { open.push({ v0: v0, v1: v1, y0: 0, y1: 2.3 }); }
+        function hatch(v0, v1) { open.push({ v0: v0, v1: v1, y0: 1.05, y1: 2.3 }); }
+
+        // ---- what is in it (also decides the openings) ----
+        var kids = [];                     // deferred so `open` is complete before the wall is cut
+        if (R.kind === "food") {
+          var h0 = vi0 + 1.6, h1 = vi1 - 0.3;
+          door(vi0 + 0.3, vi0 + 1.25);
+          hatch(h0, h1);
+          sign(R.sign ? 1 : 0, (h0 + h1) / 2, 2.9, Math.min(7.5, h1 - h0), 0.62);
+          sign(7, vi0 + 0.78, 2.62, 1.0, 0.24);
+          kids.push(function () {
+            B("wood", -1.25, 0.45, h0, h1, 1.0, 1.06, { solid: true });                 // the counter, through the wall
+            B("steel", -1.22, -1.0, h0, h1, 2.3, 2.5);                                   // roller-shutter box
+            for (var tl = h0 + 1.0; tl < h1 - 0.4; tl += 2.4) {                           // tills
+              B("dark", 0.05, 0.4, tl - 0.17, tl + 0.17, 1.06, 1.13);
+              B("dark", 0.2, 0.24, tl - 0.17, tl + 0.17, 1.13, 1.42);
+              B("lamp", 0.19, 0.2, tl - 0.15, tl + 0.15, 1.16, 1.4);
+            }
+            B("steel", RD - 0.75, RD, vi0 + 0.2, vi1 - 1.8, 0, 0.92, { solid: true });     // back counter
+            B("steel", RD - 0.78, RD, vi0 + 0.2, vi1 - 1.8, 0.92, 0.96);
+            B("steel", RD - 0.95, RD, vi0 + 0.2, vi1 - 1.8, 2.55, 3.0);                  // extract hood
+            var v = vi0 + 0.5, kit = 0;
+            while (v < vi1 - 2.6) {
+              var t = kit % 5;
+              if (t === 0) {                                                             // griddle
+                B("dark", RD - 0.7, RD - 0.05, v, v + 0.9, 0.96, 1.02);
+                B("steel", RD - 0.12, RD, v, v + 0.9, 1.02, 1.3);
+                v += 1.05;
+              } else if (t === 1) {                                                      // twin fryer
+                B("steel", RD - 0.7, RD - 0.05, v, v + 0.6, 0.96, 1.3);
+                B("dark", RD - 0.6, RD - 0.15, v + 0.05, v + 0.27, 1.3, 1.31);
+                B("dark", RD - 0.6, RD - 0.15, v + 0.33, v + 0.55, 1.3, 1.31);
+                v += 0.75;
+              } else if (t === 2) {                                                      // drinks fountain
+                B("steel", RD - 0.55, RD - 0.05, v, v + 0.7, 0.96, 1.62);
+                for (var nz = 0; nz < 4; nz++) B("tile", RD - 0.62, RD - 0.55, v + 0.1 + nz * 0.15, v + 0.15 + nz * 0.15, 1.25, 1.33);
+                B("dark", RD - 0.6, RD - 0.3, v + 0.05, v + 0.65, 0.97, 0.99);
+                v += 0.85;
+              } else if (t === 3) {                                                      // beer taps
+                B("steel", RD - 0.4, RD - 0.3, v, v + 0.9, 0.96, 1.36);
+                B("steel", RD - 0.45, RD - 0.25, v, v + 0.9, 1.36, 1.42);
+                for (var tp = 0; tp < 4; tp++) B("rail", RD - 0.5, RD - 0.44, v + 0.12 + tp * 0.22, v + 0.17 + tp * 0.22, 1.3, 1.52);
+                B("dark", RD - 0.65, RD - 0.25, v, v + 0.9, 0.96, 0.98);
+                v += 1.05;
+              } else {                                                                   // popcorn machine
+                B("banner", RD - 0.6, RD - 0.1, v, v + 0.6, 0.96, 1.04, { c: 0xb8202c });
+                B("glass", RD - 0.58, RD - 0.12, v + 0.02, v + 0.58, 1.04, 1.6);
+                B("tile", RD - 0.5, RD - 0.2, v + 0.1, v + 0.5, 1.04, 1.24, { c: 0xf3e3a8 });
+                B("banner", RD - 0.6, RD - 0.1, v, v + 0.6, 1.6, 1.72, { c: 0xb8202c });
+                v += 0.75;
+              }
+              kit++;
+            }
+            for (var fr = 0; fr < 2; fr++) {                                             // glass-door fridges
+              var f0 = vi1 - 1.55 + fr * 0.75;
+              B("dark", RD - 0.7, RD, f0, f0 + 0.72, 0, 1.95, { solid: true });
+              B("glass", RD - 0.72, RD - 0.7, f0 + 0.05, f0 + 0.67, 0.1, 1.85);
+              B("lamp", RD - 0.66, RD - 0.62, f0 + 0.08, f0 + 0.64, 1.8, 1.83);
+              for (var sh = 0; sh < 4; sh++) B("banner", RD - 0.62, RD - 0.1, f0 + 0.06, f0 + 0.66, 0.35 + sh * 0.42, 0.55 + sh * 0.42, { c: [0xc22333, 0x2246c2, 0xd8a020, 0x2a8a4a][sh] });
+            }
+            var pm = (vi0 + vi1) / 2;                                                    // prep table
+            B("steel", 2.7, 3.6, pm - 1.2, pm + 1.2, 0.88, 0.92, { solid: true });
+            B("steel", 2.75, 3.55, pm - 1.15, pm + 1.15, 0.2, 0.23);
+            for (var lu = 0; lu < 2; lu++) for (var lv = 0; lv < 2; lv++)
+              B("steel", 2.72 + lu * 0.8, 2.78 + lu * 0.8, pm - 1.18 + lv * 2.3, pm - 1.12 + lv * 2.3, 0, 0.88);
+            B("tile", 2.9, 3.3, pm - 0.9, pm - 0.3, 0.92, 0.96, { c: 0xe8e8e0 });       // a board and trays on it
+            B("dark", 2.85, 3.4, pm + 0.2, pm + 0.9, 0.92, 0.98);
+          });
+        } else if (R.kind === "wc") {
+          var vm = (vi0 + vi1) / 2;
+          kids.push(function () { B("tile", 0, RD, vm - 0.1, vm + 0.1, 0, RH, { solid: true }); });   // the dividing wall
+          [[vi0, vm - 0.1, 0, 2], [vm + 0.1, vi1, 1, 3]].forEach(function (rr) {
+            var r0 = rr[0], r1 = rr[1], women = rr[2] === 1;
+            // the door is at the room's OUTER end; a screen wall stands inside it
+            var dIn = women ? r1 : r0, dir = women ? -1 : 1;
+            var dv0 = dIn + dir * 0.3, dv1 = dIn + dir * 1.5;
+            door(Math.min(dv0, dv1), Math.max(dv0, dv1));
+            sign(rr[3], (dv0 + dv1) / 2, 2.68, 1.3, 0.38);
+            kids.push(function () {
+              B("tile", 1.4, 1.55, dIn, dIn + dir * 2.2, 0, 2.4, { solid: true });          // privacy screen
+              // the cubicles, along the back wall from the far end
+              var far = women ? r0 : r1, n = women ? Math.floor((r1 - r0 - 1.8) / 0.95) : 3;
+              var C = 0x58626e;
+              for (var i = 0; i <= n; i++) {
+                var pv = far - dir * i * 0.95;
+                B("banner", RD - 1.55, RD, pv - 0.02, pv + 0.02, 0.15, 2.0, { c: C });     // partition
+                if (i < n) {
+                  var cv = pv - dir * 0.475;
+                  B("banner", RD - 1.57, RD - 1.53, cv - 0.38, cv + 0.38, 0.15, 2.0, { c: C });   // door
+                  B("steel", RD - 1.6, RD - 1.57, cv - 0.06, cv + 0.06, 1.0, 1.06);              // its lock
+                  B("tile", RD - 0.75, RD - 0.2, cv - 0.19, cv + 0.19, 0, 0.4, { c: 0xf2f2ee });  // bowl
+                  B("dark", RD - 0.78, RD - 0.2, cv - 0.2, cv + 0.2, 0.4, 0.43);                 // seat
+                  B("tile", RD - 0.2, RD, cv - 0.2, cv + 0.2, 0.55, 0.95, { c: 0xf2f2ee });     // cistern
+                }
+              }
+              B("steel", RD - 1.57, RD - 1.53, far, far - dir * n * 0.95, 1.98, 2.03);           // head rail
+              S(RD - 1.6, RD, far, far - dir * n * 0.95, 0, 2.0);                               // the cubicle row is solid
+              if (!women) {                                                                       // urinals
+                var u0 = far - dir * (n * 0.95 + 0.5);
+                for (var k = 0; k < 4; k++) {
+                  var uv = u0 - dir * k * 0.75;
+                  if ((uv - (dIn + dir * 2.4)) * dir < 0) break;
+                  B("tile", RD - 0.35, RD, uv - 0.2, uv + 0.2, 0.45, 1.1, { c: 0xf2f2ee });
+                  B("dark", RD - 0.3, RD - 0.25, uv - 0.12, uv + 0.12, 0.55, 0.95);
+                  B("banner", RD - 0.55, RD, uv - dir * 0.37 - 0.02, uv - dir * 0.37 + 0.02, 0.6, 1.5, { c: C });
+                }
+              }
+              // the wash counter along the front wall, on the far side of the screen
+              var s0 = dIn + dir * 2.5, s1 = far - dir * 0.2;
+              B("tile", 0, 0.6, s0, s1, 0.82, 0.88, { c: 0x2c3036 });
+              B("dark", 0.55, 0.6, s0, s1, 0.45, 0.82);
+              for (var bs = s0 + dir * 0.5; (s1 - bs) * dir > 0.3; bs += dir * 0.8) {
+                B("tile", 0.15, 0.5, bs - 0.18, bs + 0.18, 0.84, 0.885, { c: 0xf2f2ee });          // basin
+                B("steel", 0.04, 0.1, bs - 0.02, bs + 0.02, 0.88, 1.08);                             // tap
+              }
+              B("glass", 0, 0.02, s0, s1, 1.1, 1.95);                                                // mirror
+              B("tile", 0, 0.04, s0 - dir * 0.05, s1 + dir * 0.05, 1.07, 1.1, { c: 0x9aa0aa });
+              B("steel", 0, 0.2, s1 + dir * 0.05, s1 + dir * 0.35, 1.2, 1.5);                       // hand dryer
+            });
+          });
+        } else if (R.kind === "locker") {
+          var col = R.corner === "red" ? 0x8c1f2c : 0x1d3f6e;
+          var near = R.corner === "red" ? vi0 : vi1, dr = R.corner === "red" ? 1 : -1;
+          var farL = R.corner === "red" ? vi1 : vi0;
+          door(Math.min(near + dr * 0.4, near + dr * 1.6), Math.max(near + dr * 0.4, near + dr * 1.6));
+          sign(R.corner === "red" ? 4 : 5, near + dr * 1.0, 2.68, 2.2, 0.38);
+          kids.push(function () {
+            var wet = farL - dr * 3.2;                                                   // the showers beyond this line
+            B("tile", 0, RD - 1.6, wet - 0.08, wet + 0.08, 0, 2.3, { solid: true });   // shower partition (open at the back)
+            for (var sw = 0; sw < 3; sw++) {                                            // shower heads on the side wall
+              var sv = farL - dr * 0.05, su = 1.0 + sw * 1.8;
+              B("steel", su - 0.03, su + 0.03, sv, sv - dr * 0.35, 2.05, 2.1);
+              B("steel", su - 0.1, su + 0.1, sv - dr * 0.3, sv - dr * 0.42, 1.98, 2.05);
+              B("steel", su - 0.05, su + 0.05, sv, sv - dr * 0.08, 1.0, 1.2);
+            }
+            B("dark", 0.8, RD - 0.6, farL - dr * 0.4, farL - dr * 0.25, 0.01, 0.03);   // drain channel
+            // lockers on the back wall, door end to the shower partition
+            var lv0 = near + dr * 2.0, lv1 = wet - dr * 0.3;
+            var nL = Math.floor(Math.abs(lv1 - lv0) / 0.46);
+            B("dark", RD - 0.52, RD, lv0, lv0 + dr * nL * 0.46, 0, 0.12, { solid: true });
+            for (var li = 0; li < nL; li++) {
+              var a = lv0 + dr * li * 0.46;
+              B("banner", RD - 0.5, RD, a, a + dr * 0.44, 0.12, 1.95, { c: col });
+              B("dark", RD - 0.52, RD - 0.5, a + dr * 0.1, a + dr * 0.34, 1.6, 1.62);   // vents
+              B("dark", RD - 0.52, RD - 0.5, a + dr * 0.1, a + dr * 0.34, 1.66, 1.68);
+              B("rail", RD - 0.55, RD - 0.5, a + dr * 0.36, a + dr * 0.39, 0.95, 1.1);  // handle
+            }
+            S(RD - 0.52, RD, lv0, lv0 + dr * nL * 0.46, 0, 1.95);
+            // benches in front of them
+            for (var bn = 0; bn < 2; bn++) {
+              var b0 = lv0 + dr * (0.3 + bn * 3.6), b1 = b0 + dr * 3.0;
+              B("wood", RD - 1.95, RD - 1.6, b0, b1, 0.42, 0.47, { solid: true });
+              for (var bl = 0; bl < 3; bl++) {
+                var bv = b0 + dr * (0.15 + bl * 1.35);
+                B("steel", RD - 1.9, RD - 1.65, bv - 0.03, bv + 0.03, 0, 0.42);
+              }
+            }
+            // the treatment table near the door, with a corner stool and bucket
+            var tv = near + dr * 3.2;
+            B("tile", 1.2, 1.9, tv, tv + dr * 1.9, 0.72, 0.84, { c: 0x2a2c30, solid: true });
+            for (var tl2 = 0; tl2 < 2; tl2++) for (var tl3 = 0; tl3 < 2; tl3++)
+              B("steel", 1.25 + tl2 * 0.55, 1.3 + tl2 * 0.55, tv + dr * (0.1 + tl3 * 1.65), tv + dr * (0.15 + tl3 * 1.65), 0, 0.72);
+            B("tile", 1.3, 1.8, tv + dr * 0.08, tv + dr * 0.38, 0.84, 0.92, { c: 0xe8e8e0 });   // folded towel
+            B("banner", 1.0, 1.36, tv + dr * 2.4, tv + dr * 2.76, 0.6, 0.64, { c: col });     // corner stool: seat
+            for (var cs = 0; cs < 3; cs++) {
+              var ca = cs * 2.1;
+              B("steel", 1.18 + Math.cos(ca) * 0.12 - 0.02, 1.18 + Math.cos(ca) * 0.12 + 0.02, tv + dr * (2.58 + Math.sin(ca) * 0.12) - 0.02, tv + dr * (2.58 + Math.sin(ca) * 0.12) + 0.02, 0, 0.6);
+            }
+            B("tile", 1.6, 1.9, tv + dr * 2.45, tv + dr * 2.75, 0, 0.34, { c: 0x2a3a6a });  // the bucket
+            // mirror and counter on the front wall, a whiteboard on the door-end wall, a TV
+            var m0 = near + dr * 2.2, m1 = m0 + dr * 2.6;
+            B("tile", 0, 0.5, m0, m1, 0.8, 0.86, { c: 0x2c3036 });
+            B("dark", 0.45, 0.5, m0, m1, 0, 0.8);
+            B("glass", 0, 0.02, m0, m1, 1.05, 1.9);
+            B("tile", 1.0, 3.0, near, near + dr * 0.04, 1.0, 2.1, { c: 0xf4f4f0 });       // whiteboard
+            B("steel", 0.97, 3.03, near, near + dr * 0.05, 0.96, 1.0);
+            B("dark", 0, 0.12, m1 + dr * 0.8, m1 + dr * 2.0, 1.9, 2.6);                 // TV
+            B("lamp", 0.12, 0.13, m1 + dr * 0.86, m1 + dr * 1.94, 1.95, 2.55);
+            B("banner", RD - 0.05, RD, near + dr * 0.4, near + dr * 1.5, 2.2, 3.2, { c: col });   // corner colours
+          });
+        } else if (R.kind === "aid") {
+          var dm = (vi0 + vi1) / 2;
+          door(dm - 1.6, dm - 0.5);
+          sign(6, dm - 1.05, 2.68, 1.6, 0.38);
+          kids.push(function () {
+            // a bed on a steel frame, a cabinet, a sink, a desk and chair
+            var bv0 = dm + 0.4, bv1 = vi1 - 0.3;
+            B("steel", RD - 2.3, RD - 0.3, bv0, bv0 + 0.06, 0.25, 0.3);
+            B("steel", RD - 2.3, RD - 0.3, bv1 - 0.06, bv1, 0.25, 0.3);
+            for (var bl = 0; bl < 2; bl++) for (var bm = 0; bm < 2; bm++)
+              B("steel", RD - 2.3 + bl * 1.94, RD - 2.24 + bl * 1.94, bv0 + bm * (bv1 - bv0 - 0.06), bv0 + 0.06 + bm * (bv1 - bv0 - 0.06), 0, 0.62);
+            B("tile", RD - 2.3, RD - 0.3, bv0, bv1, 0.55, 0.68, { c: 0x6a8fa8, solid: true });   // mattress
+            B("tile", RD - 0.75, RD - 0.35, bv0 + 0.1, bv1 - 0.1, 0.68, 0.78, { c: 0xf4f4f0 });   // pillow
+            B("panel", RD - 0.45, RD, vi0 + 0.2, vi0 + 1.6, 0, 1.9, { solid: true });            // cabinet
+            B("glass", RD - 0.47, RD - 0.45, vi0 + 0.25, vi0 + 1.55, 1.0, 1.85);
+            B("banner", RD - 0.47, RD - 0.45, vi0 + 0.7, vi0 + 1.1, 0.4, 0.8, { c: 0xc22333 });  // the red cross box
+            B("tile", 0, 0.55, vi0 + 0.2, vi0 + 1.3, 0.82, 0.88, { c: 0x2c3036 });              // sink counter
+            B("dark", 0.5, 0.55, vi0 + 0.2, vi0 + 1.3, 0, 0.82);
+            B("tile", 0.12, 0.45, vi0 + 0.5, vi0 + 1.0, 0.84, 0.885, { c: 0xf2f2ee });
+            B("wood", 1.6, 2.4, vi0 + 0.2, vi0 + 1.5, 0.72, 0.76, { solid: true });            // desk
+            B("steel", 1.62, 2.38, vi0 + 0.22, vi0 + 0.28, 0, 0.72);
+            B("steel", 1.62, 2.38, vi0 + 1.42, vi0 + 1.48, 0, 0.72);
+            B("chair", 2.55, 3.0, vi0 + 0.6, vi0 + 1.05, 0.44, 0.5);
+            B("chair", 2.95, 3.0, vi0 + 0.6, vi0 + 1.05, 0.5, 0.95);
+            B("steel", 2.75, 2.8, vi0 + 0.8, vi0 + 0.85, 0, 0.44);
+          });
+        }
+
+        // ---- the front wall, rebuilt with its openings ----
+        open.sort(function (a, b) { return a.v0 - b.v0; });
+        B("steel", -1, 0, R.a0, R.a1, OPEN_TOP, WALL_TOP, { solid: true });
+        var at = R.a0;
+        for (var i = 0; i <= open.length; i++) {
+          var nxt = i < open.length ? open[i].v0 : R.a1;
+          if (nxt > at + 0.01) {
+            B("steel", -1, 0, at, nxt, 0, OPEN_TOP, { solid: true });
+            B("panel", -1.04, -1, at, nxt, 0, OPEN_TOP);
+          }
+          if (i < open.length) {
+            var op = open[i];
+            if (op.y0 > 0) { B("steel", -1, 0, op.v0, op.v1, 0, op.y0, { solid: true }); B("panel", -1.04, -1, op.v0, op.v1, 0, op.y0); }
+            if (op.y1 < OPEN_TOP) B("steel", -1, 0, op.v0, op.v1, op.y1, OPEN_TOP);
+            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v0, op.y0, op.y1);                // reveals
+            B("dark", -1.06, -1.0, op.v1, op.v1 + 0.08, op.y0, op.y1);
+            B("dark", -1.06, -1.0, op.v0 - 0.08, op.v1 + 0.08, op.y1, op.y1 + 0.08);
+            at = op.v1;
+          }
+        }
+        B("panel", -1.04, -1, R.a0, R.a1, OPEN_TOP, RH);
+        B("dark", -1.08, -1.04, R.a0 + 0.2, R.a1 - 0.2, 2.42, 3.32);                  // sign band
+        // ---- the room's shell: side walls, back wall, ceiling, floor, lights ----
+        B("panel", 0, RD, vi0 - 0.2, vi0, 0, RH, { solid: true });
+        B("panel", 0, RD, vi1, vi1 + 0.2, 0, RH, { solid: true });
+        B("panel", RD, RD + 0.2, vi0 - 0.2, vi1 + 0.2, 0, RH, { solid: true });
+        B("concrete", -1, RD + 0.2, vi0 - 0.2, vi1 + 0.2, RH, RH + 0.15);
+        B("tile", 0, RD, vi0, vi1, 0, 0.02, { c: R.kind === "food" ? 0x8a3a2a : (R.kind === "wc" ? 0xb8c0c6 : 0x5a6068) });
+        for (var lu = 1.2; lu < RD - 0.5; lu += 2.6)
+          for (var lv = vi0 + 1.2; lv < vi1 - 0.5; lv += 2.8) B("lamp", lu - 0.3, lu + 0.3, lv - 0.6, lv + 0.6, RH - 0.04, RH);
+        for (var kk = 0; kk < kids.length; kk++) kids[kk]();
+      }
+      for (var ri = 0; ri < ROOMS.length; ri++) room(ROOMS[ri]);
+      var sTex = ctex(1024, 256, function (c, w, h) {
+        var cells = [["GRILL  ·  FRIES  ·  BEER", "#ffd24a", "#1a1208"], ["BAR  ·  HOT DOGS  ·  POPCORN", "#ffd24a", "#1a1208"],
+                     ["MEN", "#ffffff", "#1d3f6e"], ["WOMEN", "#ffffff", "#8c1f2c"],
+                     ["RED CORNER", "#ffffff", "#8c1f2c"], ["BLUE CORNER", "#ffffff", "#1d3f6e"],
+                     ["+ FIRST AID", "#ffffff", "#1e7a3c"], ["STAFF ONLY", "#14161b", "#e8e4da"]];
+        for (var i = 0; i < 8; i++) {
+          var x0 = (i % 4) * 256, y0 = Math.floor(i / 4) * 128;
+          c.fillStyle = cells[i][2]; c.fillRect(x0, y0, 256, 128);
+          c.fillStyle = cells[i][1]; c.font = "bold " + (i < 2 ? 26 : 40) + "px Arial";
+          c.textAlign = "center"; c.textBaseline = "middle";
+          c.fillText(cells[i][0], x0 + 128, y0 + 64, 236);
+        }
+      });
+      if (sTex && signs.length) {
+        var sq = new QuadBatch();
+        for (var si = 0; si < signs.length; si++) {
+          var sg = signs[si], cx0 = (sg.cell % 4) / 4, cy0 = Math.floor(sg.cell / 4) / 2;
+          // canvas row 0 is the TOP of the texture (v = 1)
+          sq.add(sg.x, sg.y, sg.z, sg.w, sg.h, sg.yaw, cx0 + 0.003, 1 - cy0 - 0.5 + 0.01, cx0 + 0.247, 1 - cy0 - 0.01);
+        }
+        var sgeo = sq.geo();
+        if (sgeo) { var sm = new THREE.Mesh(sgeo, new THREE.MeshBasicMaterial({ map: sTex })); sm.userData.arenaRoomSigns = true; V.add(sm); }
+      }
+    })();
 
     // ==================================================== ROOF + TRUSS + RIG
     // Cantilevered canopy over the STANDS ONLY: the floor stays open to the
@@ -1570,12 +1902,66 @@ CBZ.arenaVenue = {
           V.add(mm);
         }
       }
+      // THE BOX OFFICE. Each booth was a concrete cube under a dark lid with
+      // a lit slab on one face for a "window". A ticket booth is a glazed
+      // kiosk: two selling windows in a mullioned frame over a counter ledge
+      // with a deal tray and a speaking grille each, a TICKETS band over the
+      // glass, a canopy, the sellers' desk, screens and stools inside, and a
+      // staff door at the back. Front = -x, toward the queue and the causeway.
+      var tixQ = [];
       for (var b2 = -1; b2 <= 1; b2 += 2) {
-        var bz = CZ + b2 * 13.5;
-        put("concrete", { x: mx + 2.5, y: PY + 1.6, z: bz, sx: 3.4, sy: 3.2, sz: 3.4 });
-        put("dark", { x: mx + 2.5, y: PY + 3.35, z: bz, sx: 4.2, sy: 0.35, sz: 4.2 });
-        put("lamp", { x: mx + 0.72, y: PY + 2.1, z: bz, sx: 0.1, sy: 1.0, sz: 2.2 });
+        var bz = CZ + b2 * 13.5, bx = mx + 2.5;
+        var TB = function (pool, f, y, l, d, h, w) {      // f: out the front (-x), l: along z
+          put(pool, { x: bx - f, y: PY + y, z: bz + l, sx: d, sy: h, sz: w });
+        };
+        TB("concrete", 0, 0.1, 0, 3.6, 0.2, 3.6);                      // plinth
+        TB("panel", -1.65, 1.6, 0, 0.1, 2.8, 3.4);                     // back wall
+        for (var e = -1; e <= 1; e += 2) {
+          TB("panel", 0, 1.6, e * 1.65, 3.4, 2.8, 0.1);                // side walls
+          TB("glass", 0.3, 1.75, e * 1.71, 1.6, 0.9, 0.02);            // side window
+          TB("steel", 0.3, 1.75, e * 1.72, 1.7, 1.0, 0.02);
+          TB("steel", 1.68, 1.6, e * 1.68, 0.1, 2.8, 0.1);             // front corner posts
+        }
+        TB("panel", 1.65, 0.62, 0, 0.1, 0.84, 3.3);                    // front, below the glass
+        TB("steel", 1.86, 1.07, 0, 0.42, 0.06, 3.4);                   // counter ledge
+        TB("rail", 2.07, 1.07, 0, 0.03, 0.07, 3.4);                    // its brass nosing
+        TB("glass", 1.64, 1.77, 0, 0.03, 1.34, 3.3);                   // the glass
+        for (var mu = -1; mu <= 1; mu++) TB("steel", 1.66, 1.77, mu * 1.62, 0.07, 1.36, 0.07);   // mullions
+        TB("steel", 1.66, 1.12, 0, 0.08, 0.06, 3.3);                   // sill
+        TB("steel", 1.66, 2.45, 0, 0.08, 0.08, 3.3);                   // head
+        for (e = -1; e <= 1; e += 2) {
+          TB("dark", 1.86, 1.105, e * 0.8, 0.36, 0.02, 0.4);           // deal tray, sunk in the ledge
+          TB("dark", 1.665, 1.55, e * 0.8, 0.02, 0.16, 0.16);          // speaking grille
+          TB("seatframe", 1.0, 0.86, e * 0.8, 0.5, 0.05, 1.3);         // sellers' desk
+          TB("dark", 1.2, 1.08, e * 0.8, 0.06, 0.34, 0.5);             // screen
+          TB("lamp", 1.17, 1.08, e * 0.8, 0.01, 0.28, 0.44);
+          TB("dark", 0.95, 0.94, e * 0.45, 0.3, 0.12, 0.26);           // ticket printer
+          TB("steel", 0.35, 0.33, e * 0.8, 0.06, 0.66, 0.06);          // stool post
+          TB("chair", 0.35, 0.68, e * 0.8, 0.42, 0.06, 0.42);          // stool seat
+        }
+        TB("seatframe", 1.0, 0.43, 0, 0.5, 0.86, 3.1);                 // desk pedestal
+        tixQ.push({ x: bx - 1.68, y: PY + 2.72, z: bz, yaw: yawOf(-1, 0) });
+        TB("dark", 1.64, 2.72, 0, 0.06, 0.44, 3.4);                    // the sign band behind it
+        TB("dark", 0.3, 3.08, 0, 4.0, 0.14, 3.9);                      // canopy
+        TB("steel", 2.28, 3.0, 0, 0.06, 0.26, 3.9);                    // fascia
+        TB("glass", 0.0, 3.02, 0, 3.2, 0.02, 3.2);                     // rooflight under the canopy
+        TB("panel", -1.73, 1.12, 0.6, 0.06, 2.14, 1.02);               // staff door: frame
+        TB("steel", -1.76, 1.1, 0.6, 0.04, 2.0, 0.88);                 //   leaf
+        TB("rail", -1.8, 1.05, 0.25, 0.08, 0.04, 0.04);                //   handle
+        TB("lampbox", -0.8, 3.45, -0.6, 0.9, 0.6, 1.1);                // roof plant
+        TB("steel", -0.8, 3.76, -0.6, 0.7, 0.03, 0.9);
         solid(mx + 0.8, bz - 1.7, mx + 4.2, bz + 1.7, PY, PY + 3.4);
+      }
+      var tixTex = ctex(512, 96, function (c, w, h) {
+        c.fillStyle = "#111318"; c.fillRect(0, 0, w, h);
+        c.fillStyle = "#ffd24a"; c.font = "bold 58px Arial"; c.textAlign = "center"; c.textBaseline = "middle";
+        c.fillText("TICKETS", w / 2, h / 2 + 2);
+      });
+      if (tixTex) {
+        var tq = new QuadBatch();
+        for (var tq2 = 0; tq2 < tixQ.length; tq2++) tq.add(tixQ[tq2].x, tixQ[tq2].y, tixQ[tq2].z, 3.2, 0.4, tixQ[tq2].yaw, 0, 0, 1, 1);
+        var tg = tq.geo();
+        if (tg) { var tm = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ map: tixTex })); tm.userData.arenaTickets = true; V.add(tm); }
       }
       // A QUEUE FORMS OUTSIDE. These rails used to march from the booths
       // EASTWARD — mx + 3.0 + 7·1.6 ends at CX − 71.5, which is 5 units INSIDE

@@ -1018,68 +1018,137 @@
     for (let i = STATIONS.length - 1; i >= 0; i--) { stDrop(STATIONS[i]); STATIONS.splice(i, 1); }
     liveSt = null; BJ.phase = "bet"; BJ.st = null; RL.st = null; RL.bets = {}; RL.spinning = false; SL.st = null; SL.spinning = false;
     const lot = venue.lot, bld = lot && lot.building;
-    const hx = lot ? Math.max(5, Math.min(8, lot.w / 2 - 1.6)) : 8;
-    const hz = lot ? Math.max(4, Math.min(6, lot.d / 2 - 1.6)) : 6;
+    /* THE WHOLE ROOM IS THE CASINO (2026-12-05). The floor used to be clamped
+       to a 16 x 12 m rug in the middle of a 26 m hall: three tables, four
+       slot machines and a counter huddled in the centre with a ring of empty
+       carpet round them, and the cashier cage a bare counter standing in the
+       open five steps from the front door, with the house's money behind
+       nobody. Now the floor is laid out to the walls in the door's own frame
+       (dep = metres from the centre toward the back wall, lat = across):
+       the pit in the middle (the live tables plus one more of each, dealt by
+       posted croupiers like every town casino), slot banks on the side wall
+       and an island, the bar on the other wall, the Shark in his corner by
+       the windows, and at the BACK the cage: the shop counter dressed as a
+       barred window, walled in to the ceiling, with the count room behind it
+       that only the cage opens into. */
+    const ROOMX = bld && bld.w ? bld.w / 2 - (bld.wt != null ? bld.wt : 0.3) : 9.6;
+    const ROOMZ = bld && bld.d ? bld.d / 2 - (bld.wt != null ? bld.wt : 0.3) : 7.6;
+    // which way is in: door point toward the centre (builders disagree on door.nx)
+    let ix = 1, iz = 0;
+    if (bld && bld.door) {
+      const dr = bld.door, ax = Math.abs(dr.nx || 0) > Math.abs(dr.nz || 0);
+      const d = dr.x != null ? (ax ? (O.x - dr.x) : (O.z - dr.z)) : 0;
+      const sg = Math.abs(d) > 0.05 ? Math.sign(d) : -Math.sign(ax ? dr.nx : (dr.nz || 1));
+      ix = ax ? sg : 0; iz = ax ? 0 : sg;
+    }
+    const tx = -iz, tz = ix;
+    const HD = Math.abs(ix) ? ROOMX : ROOMZ, HL = Math.abs(ix) ? ROOMZ : ROOMX;   // half depth, half across
+    const L = function (dep, lat) { return { x: ix * dep + tx * lat, z: iz * dep + tz * lat }; };
+    const yawTo = function (dDep, dLat) { return Math.atan2(ix * dDep + tx * dLat, iz * dDep + tz * dLat); };
+    const YAW_T = yawTo(-1, 0);                 // a table: players on the door side, dealer toward the back
+    // HARNESS TRAP: the shell's obstacles (stair core, lift shaft) are only
+    // known through bld.clearFloorPoint; a shell without it gets this layout
+    // unchecked, and the pit and the island assume a hall at least ~21 m across.
+    const clear = function (dep, lat, r) {      // the shell's own obstacles (stair core, lift)
+      if (!bld || typeof bld.clearFloorPoint !== "function") return true;
+      const p = L(dep, lat);
+      try { return !!bld.clearFloorPoint(p.x + O.x - (bld.ox != null ? bld.ox : O.x), p.z + O.z - (bld.oz != null ? bld.oz : O.z), r || 0.05); } catch (e) { return true; }
+    };
+    const rectClear = function (d0, d1, l0, l1) {
+      for (let a = 0; a <= 2; a++) for (let c = 0; c <= 2; c++) if (!clear(d0 + (d1 - d0) * a / 2, l0 + (l1 - l0) * c / 2, 0.05)) return false;
+      return true;
+    };
+    const solidDL = function (d0, d1, l0, l1, y0, y1) {
+      const a = L(d0, l0), b2 = L(d1, l1);
+      return ctx.solid(a.x, a.z, b2.x, b2.z, y0, y1);
+    };
+    // the side the shell leaves free at the back (the stair core takes one corner)
+    const backSide = rectClear(HD - 4.6, HD - 0.3, 2.6, 8.0) ? 1 : -1;
+    // the side wall that is clear for the bar (front half) and the reel bank
+    const barSide = rectClear(-HD + 1.5, -2.5, -HL + 0.3, -HL + 2.6) ? -1 : 1;
     // the floor and ceiling this room really has (the shell's slab, the
     // fit-out ceiling plane) so feet, felts and lamp drops all land
     const tops = bld && bld.floorTops;
     const ff = tops && tops[0] != null ? tops[0] + 0.03 : 0.02;
     const ceil = tops && tops[1] != null ? tops[1] - 0.212 : ff + 3.4;
     V.ff = ff;
-    // the carpet: the house pattern, over the whole floor we dress
     {
-      hxCarpet = hx; hzCarpet = hz;
-      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(hx * 2 + 2, hz * 2 + 2), new THREE.MeshLambertMaterial({ map: carpetTex(ctx) }));
+      hxCarpet = ROOMX; hzCarpet = ROOMZ;
+      const carpet = new THREE.Mesh(new THREE.PlaneGeometry(ROOMX * 2, ROOMZ * 2), new THREE.MeshLambertMaterial({ map: carpetTex(ctx) }));
       carpet.rotation.x = -Math.PI / 2; carpet.position.y = ff - 0.005; carpet.receiveShadow = true; g.add(carpet);
     }
     if (venue.kind === "dev") ctx.light(0, 4.5, 0, 0xffca72, 1.1, 18);
     const k = KIT ? KIT.create() : null;
     const printMat = new THREE.MeshLambertMaterial({ map: feltPrint(ctx), transparent: true, depthWrite: false });
     const printGeo = new THREE.PlaneGeometry(1.25, 0.49);
-
-    // --- two blackjack tables; the dealer stands behind the flat edge (+z) ---
-    [-hx * 0.5, hx * 0.5].forEach((cx, which) => {
-      const cz = -hz * 0.4;
-      // fixture frame: local +Z = the players' side = world -Z (yaw PI)
-      if (k && FX) {
-        FX.blackjack(k, { x: cx, z: cz, yaw: Math.PI }, ff);
-        for (let j = 0; j < 5; j++) {
-          const a = Math.PI * (0.15 + 0.7 * j / 4);
-          const lx = -Math.cos(a) * 1.3, lz = -0.45 + Math.sin(a) * 1.22;
-          FX.stool(k, cx - lx, cz - lz, 0.68, Math.atan2(lx, lz), ff);
-        }
-        FX.lamp(k, { x: cx, z: cz, yaw: 0, len: 1.8 }, ff, ceil);
+    const key = lot ? Math.round(lot.cx) + "_" + Math.round(lot.cz) : "dev";
+    const post = function (id, job, p, face, pose, wealth, outfit) {
+      if (!CBZ.cityStaffPost || venue.kind === "dev") return;
+      CBZ.cityStaffPost({ venue: "casino", id: "ace:" + key + ":" + id, job: job, archetype: job === "pit boss" ? "professional" : "merchant",
+        x: O.x + p.x, z: O.z + p.z, face: face, pose: pose, opts: { wealth: wealth, outfit: outfit, aggr: 0.1 } });
+    };
+    // a table's footprint as a collider, in its own frame
+    const tableSolid = function (T, hw, hd0, hd1) {
+      const c = Math.cos(T.yaw), s = Math.sin(T.yaw);
+      const xs = [], zs = [];
+      [[-hw, -hd0], [hw, -hd0], [-hw, hd1], [hw, hd1]].forEach(function (q) { xs.push(T.x + q[0] * c + q[1] * s); zs.push(T.z - q[0] * s + q[1] * c); });
+      ctx.solid(Math.min.apply(null, xs), Math.min.apply(null, zs), Math.max.apply(null, xs), Math.max.apply(null, zs));
+    };
+    const bjStools = function (T) {
+      for (let j = 0; j < 5; j++) {
+        const a = Math.PI * (0.15 + 0.7 * j / 4);
+        const p = w2(T, -Math.cos(a) * 1.3, -0.45 + Math.sin(a) * 1.22);
+        FX.stool(k, p.x, p.z, 0.68, Math.atan2(T.x - p.x, T.z - p.z), ff);
       }
+    };
+
+    // --- THE PIT: blackjack and roulette in two rows across the middle ---
+    const castBJ = [];
+    [[-3.2, -4.2, true], [-3.2, 4.2, true], [-3.2, 0, false]].forEach((q, which) => {
+      const p = L(q[0], q[1]);
+      const T = { x: p.x, z: p.z, yaw: YAW_T };
+      if (k && FX) { FX.blackjack(k, T, ff); bjStools(T); FX.lamp(k, { x: p.x, z: p.z, yaw: YAW_T, len: 1.8 }, ff, ceil); }
+      const pr = w2(T, 0, -0.12);
       const print = new THREE.Mesh(printGeo, printMat);
-      print.rotation.x = -Math.PI / 2; print.position.set(cx, ff + 0.7735, cz + 0.12); print.renderOrder = 2; g.add(print);
-      ctx.solid(cx - 1.02, cz - 0.52, cx + 1.02, cz + 0.5);
-      STATIONS.push({ kind: "bj", x: O.x + cx, y: ff, z: O.z + cz, yaw: Math.PI, cast: "dealer" + which });
-      queueCast({
-        // role "dealer" → the facade dresses house waiter-blacks (the vest-and-collar
-        // dealer read) and pins them behind the felt, hands over the table.
-        role: "dealer", name: which ? "Dealer Vega" : "Dealer Marchetti",
-        at: [cx, cz + 0.85], face: Math.PI, post: "pinned", pose: "deal",
-        dialogue: DEALER_LINES[which],
-      }, function () {
-        const dealer = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: which ? 0x8a5c34 : 0xc2905c, vest: 0x1c6e46 }).at(cx, cz + 0.85, Math.PI).deal();
-        g.add(dealer.g); ctx.idle(dealer, which * 1.7); return dealer;
-      }, "dealer" + which);
-      ctx.light(cx, ff + 2.6, cz, 0xffd9a0, 0.8, 7);
+      print.rotation.order = "YXZ"; print.rotation.y = YAW_T + Math.PI; print.rotation.x = -Math.PI / 2;
+      print.position.set(pr.x, ff + 0.7735, pr.z); print.renderOrder = 2; g.add(print);
+      tableSolid(T, 1.02, 0.5, 0.52);
+      const dl = w2(T, 0, -0.85);
+      if (q[2]) {
+        const n = castBJ.length; castBJ.push(T);
+        STATIONS.push({ kind: "bj", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T, cast: "dealer" + n });
+        queueCast({
+          // role "dealer" → the facade dresses house waiter-blacks (the vest-and-collar
+          // dealer read) and pins them behind the felt, hands over the table.
+          role: "dealer", name: n ? "Dealer Vega" : "Dealer Marchetti",
+          at: [dl.x, dl.z], face: YAW_T, post: "pinned", pose: "deal",
+          dialogue: DEALER_LINES[n],
+        }, function () {
+          const dealer = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: n ? 0x8a5c34 : 0xc2905c, vest: 0x1c6e46 }).at(dl.x, dl.z, YAW_T).deal();
+          g.add(dealer.g); ctx.idle(dealer, n * 1.7); return dealer;
+        }, "dealer" + n);
+        ctx.light(p.x, ff + 2.6, p.z, 0xffd9a0, 0.8, 7);
+      } else {
+        // dealt like a town casino's table: a posted croupier behind the felt
+        STATIONS.push({ kind: "bj", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T });
+        post("deal:bj" + which, "croupier", dl, YAW_T, "deal", 0.42, 0x2a2620);
+      }
     });
 
-    // --- roulette: the fixture table, with a live rotor in its bowl ---
+    // roulette: the live wheel, and a second table dealt by a posted croupier
     {
-      const cx = 0, cz = hz * 0.45;
+      const p = L(3.0, -3.6);
+      const T = { x: p.x, z: p.z, yaw: YAW_T };
       if (k && FX) {
-        FX.roulette(k, { x: cx, z: cz, yaw: Math.PI }, ff, { noWheel: true });
-        for (let j = 0; j < 4; j++) FX.stool(k, cx + 0.95 - j * 0.6, cz - 1.0, 0.68, 0, ff);
-        FX.lamp(k, { x: cx, z: cz, yaw: 0, len: 2.2 }, ff, ceil);
+        FX.roulette(k, T, ff, { noWheel: true });
+        for (let j = 0; j < 4; j++) { const s = w2(T, 0.95 - j * 0.6, 1.0); FX.stool(k, s.x, s.z, 0.68, YAW_T + Math.PI, ff); }
+        FX.lamp(k, { x: p.x, z: p.z, yaw: YAW_T, len: 2.2 }, ff, ceil);
       }
-      // yaw PI turns the fixture's local x round: its wheel end lands at +x
-      const wx = cx - (FX ? FX.wheelX() : -0.77), wz = cz, wy = ff + 0.856;
+      // the fixture's wheel end is local x = wheelX()
+      const wl = w2(T, FX ? FX.wheelX() : -0.77, 0), wy = ff + 0.856;
       const disc = new THREE.Mesh(new THREE.CircleGeometry(0.345, 48), new THREE.MeshPhongMaterial({ map: wheelTexture(ctx), specular: 0x332211, shininess: 30 }));
-      disc.rotation.x = -Math.PI / 2; disc.position.set(wx, wy, wz); g.add(disc);
-      const turret = new THREE.Group(); turret.position.set(wx, wy, wz); g.add(turret);
+      disc.rotation.x = -Math.PI / 2; disc.position.set(wl.x, wy, wl.z); g.add(disc);
+      const turret = new THREE.Group(); turret.position.set(wl.x, wy, wl.z); g.add(turret);
       const brass = ctx.pmat(PAL_BRASS, 70);
       ctx.cyl(turret, 0, 0.02, 0, 0.05, 0.075, 0.04, brass, 16);           // the turret boss
       ctx.cyl(turret, 0, 0.065, 0, 0.012, 0.02, 0.07, brass, 8);           // spindle
@@ -1090,35 +1159,47 @@
         ctx.cyl(turret, Math.cos(ha) * 0.11, 0.085, Math.sin(ha) * 0.11, 0.012, 0.012, 0.016, brass, 8);
       }
       const ball = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 8), ctx.pmat(0xf4f4f0, 90));
-      ball.position.set(wx + 0.37, wy + 0.012, wz); g.add(ball);
-      ctx.solid(cx - 1.3, cz - 0.64, cx + 1.3, cz + 0.64);
-      V.rl = { disc, turret, ball, theta: 0, cx: wx, cz: wz, by: wy + 0.012, rTrack: 0.372, rPocket: 0.27 };
+      ball.position.set(wl.x + 0.37, wy + 0.012, wl.z); g.add(ball);
+      tableSolid(T, 1.3, 0.64, 0.64);
+      V.rl = { disc, turret, ball, theta: 0, cx: wl.x, cz: wl.z, by: wy + 0.012, rTrack: 0.372, rPocket: 0.27 };
+      const cr = w2(T, -0.4, -1.0);
       queueCast({
         // role "croupier" → house waiter-blacks at the wheel (seeded appearance
         // keeps him a distinct person from the blackjack dealers across the room).
         role: "croupier", name: "Croupier Dubois",
-        at: [cx + 0.4, cz + 1.0], face: Math.PI, post: "pinned", pose: "deal",
+        at: [cr.x, cr.z], face: YAW_T, post: "pinned", pose: "deal",
         dialogue: CROUPIER_LINES,
       }, function () {
-        const croup = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: 0xd9a066, vest: 0x6e1524 }).at(cx + 0.4, cz + 1.0, Math.PI).deal();
+        const croup = ctx.rig({ shirt: 0xe8dcc0, pants: 0x14100c, skin: 0xd9a066, vest: 0x6e1524 }).at(cr.x, cr.z, YAW_T).deal();
         g.add(croup.g); ctx.idle(croup, 2.4); return croup;
       }, "croupier");
+      const pb = L(0.2, 0);
       queueCast({
         // role "pitboss" → charcoal exec suit (the facade's archetype path); folds
         // his arms over the pit and barks state-keyed lines (pitBossBark, below).
         role: "pitboss", name: "Mr. Calloway", post: "pinned", pose: "foldarms",
-        at: [cx + 2.6, cz - 0.6], face: 2.6,
+        at: [pb.x, pb.z], face: yawTo(-1, 0),
         dialogue: PITBOSS_LINES,
       }, function () {
-        const boss = ctx.rig({ shirt: 0x14100c, pants: 0x14100c, skin: 0xd9a066, vest: 0x211a12, hair: 0x777c82 }).at(cx + 2.6, cz - 0.6, 2.6).fold();
+        const boss = ctx.rig({ shirt: 0x14100c, pants: 0x14100c, skin: 0xd9a066, vest: 0x211a12, hair: 0x777c82 }).at(pb.x, pb.z, yawTo(-1, 0)).fold();
         g.add(boss.g); ctx.idle(boss, 4.1); return boss;
       }, "pitboss");
-      STATIONS.push({ kind: "rl", x: O.x + cx, y: ff, z: O.z + cz, yaw: Math.PI, cast: "croupier", wheel: V.rl });
-      ctx.light(cx, ff + 2.6, cz, 0xffd9a0, 0.85, 8);
+      STATIONS.push({ kind: "rl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: YAW_T, cast: "croupier", wheel: V.rl });
+      ctx.light(p.x, ff + 2.6, p.z, 0xffd9a0, 0.85, 8);
+      // the second wheel
+      const p2 = L(3.0, 3.6), T2 = { x: p2.x, z: p2.z, yaw: YAW_T };
+      if (k && FX) {
+        FX.roulette(k, T2, ff);
+        for (let j = 0; j < 4; j++) { const s = w2(T2, 0.95 - j * 0.6, 1.0); FX.stool(k, s.x, s.z, 0.68, YAW_T + Math.PI, ff); }
+        FX.lamp(k, { x: p2.x, z: p2.z, yaw: YAW_T, len: 2.2 }, ff, ceil);
+      }
+      tableSolid(T2, 1.3, 0.64, 0.64);
+      STATIONS.push({ kind: "rl", x: O.x + p2.x, y: ff, z: O.z + p2.z, yaw: YAW_T });
+      post("deal:rl1", "croupier", w2(T2, 0, -0.95), YAW_T, "deal", 0.42, 0x2a2620);
     }
 
-    // --- slot bank: four reel machines shoulder to shoulder facing -x;
-    //     the first machine's reels are the ones the panel spins ---
+    // --- THE REEL BANK: the four live reel machines against the bar-side
+    //     wall, behind the bar; their reels are the ones that spin ---
     const stripTex = ctx.canvasTex(48 * 22, 96, (gg) => {
       gg.fillStyle = "#f4ead2"; gg.fillRect(0, 0, 48 * 22, 96);
       for (let i = 0; i < 22; i++) {
@@ -1132,68 +1213,202 @@
     });
     const reelGeo = new THREE.CylinderGeometry(0.12, 0.12, 0.13, 32, 1, true);
     const reelMat = new THREE.MeshLambertMaterial({ map: stripTex });
-    const sx = hx - 0.45;
+    const slotYawIn = function (side) { return yawTo(0, -side); };    // a wall machine faces away from its wall
+    const wallLat = function (side) { return side * (HL - 0.45); };
+    let reelDep = 2.2;
+    if (!rectClear(1.9, 4.6, barSide * (HL - 1.4), barSide * (HL - 0.1))) reelDep = -3.9;
     for (let i = 0; i < 4; i++) {
-      const sz = -hz * 0.45 + i * 0.66;
+      const p = L(reelDep + i * 0.66, wallLat(barSide)), yaw = slotYawIn(barSide);
       if (k && FX) {
-        FX.slot(k, { x: sx, z: sz, yaw: -Math.PI / 2, hue: i }, ff, { reels: true });
-        FX.stool(k, sx - 0.68, sz, 0.66, 0, ff);
+        FX.slot(k, { x: p.x, z: p.z, yaw: yaw, hue: i }, ff, { reels: true });
+        const st = w2({ x: p.x, z: p.z, yaw: yaw }, 0, 0.68);
+        FX.stool(k, st.x, st.z, 0.66, yaw + Math.PI, ff);
       }
-      const grp = new THREE.Group(); grp.position.set(sx, ff, sz); grp.rotation.y = -Math.PI / 2; g.add(grp);
+      const grp = new THREE.Group(); grp.position.set(p.x, ff, p.z); grp.rotation.y = yaw; g.add(grp);
       const reels = [];
       for (let r = 0; r < 3; r++) {
         const reel = new THREE.Mesh(reelGeo, reelMat);
         reel.rotation.z = Math.PI / 2; reel.rotation.x = slotStopAngle((i * 7 + r * 5) % 22);
         reel.position.set(-0.144 + r * 0.144, 1.34, -0.03); grp.add(reel); reels.push(reel);
       }
-      ctx.solid(sx - 0.3, sz - 0.31, sx + 0.3, sz + 0.31);
-      STATIONS.push({ kind: "sl", x: O.x + sx, y: ff, z: O.z + sz, yaw: -Math.PI / 2, reels: reels });
+      ctx.solid(p.x - 0.31, p.z - 0.31, p.x + 0.31, p.z + 0.31);
+      STATIONS.push({ kind: "sl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: yaw, reels: reels });
     }
-    ctx.light(sx - 0.8, ff + 2.4, -hz * 0.45 + 1.0, 0xff9adf, 0.5, 5);
+    { const lp = L(reelDep + 1.0, wallLat(barSide) - barSide * 0.8); ctx.light(lp.x, ff + 2.4, lp.z, 0xff9adf, 0.5, 5); }
 
-    // --- the cage: a panelled counter under brass bars and glass ---
+    // --- THE VIDEO SLOTS: a row along the other wall and a back-to-back
+    //     island in front of it (stations like every town casino's) ---
+    const os = -barSide;
+    let nSlot = 0;
+    const videoSlot = function (dep, lat, side, wall) {
+      // a wall machine stands against the wall's piers: test its own footprint only
+      if (wall ? !clear(dep, lat, 0.05) || !clear(dep, lat - side * 0.4, 0.05) : !rectClear(dep - 0.4, dep + 0.4, lat - 0.4, lat + 0.4)) return;
+      const p = L(dep, lat), yaw = slotYawIn(side);
+      if (k && FX) {
+        FX.slot(k, { x: p.x, z: p.z, yaw: yaw, hue: nSlot }, ff);
+        const st = w2({ x: p.x, z: p.z, yaw: yaw }, 0, 0.72);
+        FX.stool(k, st.x, st.z, 0.68, yaw + Math.PI, ff);
+      }
+      ctx.solid(p.x - 0.31, p.z - 0.31, p.x + 0.31, p.z + 0.31);
+      STATIONS.push({ kind: "sl", x: O.x + p.x, y: ff, z: O.z + p.z, yaw: yaw });
+      nSlot++;
+    };
+    for (let d = -HD + 3.4; d <= 5.6; d += 0.7) videoSlot(d, wallLat(os), os, true);
+    // (the island needs the room's width: on a narrow floor it would stand in the pit)
+    if (HL >= 10.5) for (let d = -5.6; d <= 3.4; d += 0.7) { videoSlot(d, os * (HL - 3.9), -os); videoSlot(d, os * (HL - 4.66), os); }
+
+    // --- THE BAR: the front half of the bar-side wall, a back bar of
+    //     bottles against it, a panelled counter and a row of stools ---
     {
-      const cx = -hx + 0.7, cz = -hz * 0.55;
-      if (k && FX && FX.cage) FX.cage(k, { C: { x: cx + 0.6, z: cz, w: 0.62, d: 3.4, top: ff + 1.02, tx: 0, tz: -1 } }, ff);
-      ctx.solid(cx + 0.27, cz - 1.75, cx + 0.93, cz + 1.75);
-      queueCast({
-        // "banker" job-hint → formal business fit (bizRecord) AND a sensible cage
-        // occupation: the cage IS the house bank. Formal, distinct from floor staff.
-        role: "cashier", name: "Cage. Okafor", outfit: "banker",
-        at: [cx - 0.2, cz], face: Math.PI / 2, post: "pinned", pose: "stand",
-        dialogue: CASHIER_LINES,
-      }, function () {
-        const cashier = ctx.rig({ shirt: 0xe8dcc0, pants: 0x22262c, skin: 0xd9a066, vest: 0x6e1524 }).at(cx - 0.2, cz, Math.PI / 2);
-        g.add(cashier.g); ctx.idle(cashier, 1.1); return cashier;
-      }, "cashier");
+      const VF = CBZ.cityVenueFixtures, BL = Math.min(7.0, HD - 3.5);
+      const bd = -HD + 2.0 + BL / 2, wl = barSide * HL, cl = barSide * (HL - 1.35);
+      const yawB = yawTo(0, -barSide);
+      if (k) {
+        const bb = L(bd, wl);
+        k.frame(bb.x, ff, bb.z, yawB);
+        if (VF && VF.backBar) VF.backBar(k, BL, { seed: Math.round((lot ? lot.cx : 0) * 7 + (lot ? lot.cz : 0)), h: Math.min(2.5, ceil - ff - 0.3) });
+        const ct = L(bd, cl);
+        k.frame(ct.x, ff, ct.z, yawB);
+        k.box(0, 0.52, 0, BL, 1.04, 0.56, 0x2a1c14, "gloss");
+        k.box(0, 1.07, 0.05, BL + 0.1, 0.05, 0.7, 0x16181b, "gloss");
+        k.cyl(0, 0.2, 0.36, 0.025, 0.025, BL, 0xc9a227, "metal", 0, 0, Math.PI / 2, 10);
+        for (let i = 0; i < 6; i++) k.box(-BL / 2 + (i + 0.5) * BL / 6, 0.14, 0.33, 0.02, 0.12, 0.08, 0xc9a227, "metal");
+        const n = Math.floor((BL - 0.4) / 0.7);
+        for (let i = 0; i < n; i++) {
+          const s = L(bd - BL / 2 + 0.4 + (i + 0.5) * ((BL - 0.8) / n), cl - barSide * 0.72);
+          FX.stool(k, s.x, s.z, 0.78, yawB + Math.PI, ff);
+        }
+      }
+      solidDL(bd - BL / 2, bd + BL / 2, barSide * (HL - 0.5), wl);
+      solidDL(bd - BL / 2, bd + BL / 2, cl - 0.3, cl + 0.3, null, null);
+      post("bar", "bartender", L(bd, barSide * (HL - 0.78)), yawB, "table", 0.36, 0x5a3a22);
+    }
+
+    // --- THE CAGE AND THE COUNT ROOM, at the back ---
+    const C0 = KIT && KIT.counterOf && lot ? KIT.counterOf(lot) : null;
+    let cageP = L(HD - 2.4, 0), cashierP = L(HD - 1.2, 0.9);
+    if (C0) {
+      const cc = { x: C0.x - O.x, z: C0.z - O.z };
+      const cd = cc.x * ix + cc.z * iz, cl = cc.x * tx + cc.z * tz;
+      const along = Math.abs(C0.tx * tx + C0.tz * tz) > 0.5;
+      const Lc = along ? Math.max(C0.w, C0.d) : Math.min(C0.w, C0.d), Dc = along ? Math.min(C0.w, C0.d) : Math.max(C0.w, C0.d);
+      const front = cd - Dc / 2, top = ff + 1.02;
+      if (k && FX && FX.cage) FX.cage(k, { C: { x: cc.x, z: cc.z, w: C0.w, d: C0.d, top: C0.top, tx: C0.tx, tz: C0.tz } }, ff);
+      const H = ceil - ff;
+      const WALL = 0x5a1a1e, TRIM = 0xc9a227, DK = 0x1c1814;
+      const box = function (d0, d1, l0, l1, y0, y1, col, fin) {
+        if (!k) return;
+        const a = L(d0, l0), b2 = L(d1, l1);
+        const cx = (a.x + b2.x) / 2, cz = (a.z + b2.z) / 2;
+        k.frame(0, 0, 0, 0);
+        k.box(cx, ff + y0 + (y1 - y0) / 2, cz, Math.abs(b2.x - a.x), y1 - y0, Math.abs(b2.z - a.z), col, fin || "solid");
+      };
+      const e0 = cl - Lc / 2 - 0.06, e1 = cl + Lc / 2 + 0.06;
+      // the cage walls: both ends of the counter run back to the wall, full height
+      // (the count-room side is drawn below, with its opening into that room)
+      const roomSideLo = backSide > 0 ? [e1, e1 + 0.12] : [e0 - 0.12, e0], farSide = backSide > 0 ? [e0 - 0.12, e0] : [e1, e1 + 0.12];
+      box(front, HD, farSide[0], farSide[1], 0, H, WALL); solidDL(front, HD, farSide[0], farSide[1]);
+      let roomBuilt = false;
+      box(front - 0.02, front + 0.12, e0 - 0.12, e1 + 0.12, (top - ff) + 1.12, H, WALL);              // the soffit over the bars
+      box(front - 0.04, front, e0 - 0.12, e1 + 0.12, (top - ff) + 1.12, (top - ff) + 1.18, TRIM, "metal");
+      // the cage's staff door, on the side away from the count room
+      const sd = -backSide, dW = sd > 0 ? e1 + 0.12 : e0 - 0.12;
+      const dd0 = HD - 2.0, dd1 = HD - 1.1;
+      box(dd0, dd1, dW - 0.02 * sd, dW + 0.03 * sd, 0, 2.1, DK, "gloss");                                // the leaf (shut)
+      box(dd0 + 0.7, dd0 + 0.76, dW + 0.03 * sd, dW + 0.07 * sd, 1.0, 1.06, TRIM, "metal");
+      // THE COUNT ROOM: off the cage's other end, walled to the ceiling, no
+      // door to the floor; the cage opens into it at the back.
+      const r0 = backSide > 0 ? e1 + 0.12 : e0 - 0.12, r1 = r0 + backSide * Math.min(5.2, HL - Math.abs(r0) - 0.4);
+      const rd0 = Math.max(front - 0.6, HD - 4.4);
+      if (Math.abs(r1 - r0) > 2.6 && rectClear(rd0, HD - 0.3, Math.min(r0, r1), Math.max(r0, r1))) {
+        box(rd0, rd0 + 0.15, Math.min(r0, r1), Math.max(r0, r1) + 0.0, 0, H, WALL); solidDL(rd0, rd0 + 0.15, r0, r1);
+        box(rd0, HD, r1 - backSide * 0.12, r1, 0, H, WALL); solidDL(rd0, HD, r1 - backSide * 0.12, r1);
+        box(rd0, front, r0 - backSide * 0.12, r0, 0, H, WALL); solidDL(rd0, front, r0 - backSide * 0.12, r0);
+        // the shared wall (cage | count room) has an opening at the back
+        box(front, HD - 1.3, roomSideLo[0], roomSideLo[1], 0, H, WALL); solidDL(front, HD - 1.3, roomSideLo[0], roomSideLo[1]);
+        box(HD - 1.3, HD, roomSideLo[0], roomSideLo[1], 2.15, H, WALL);
+        roomBuilt = true;
+        if (k) {
+          const m = (r0 + r1) / 2;
+          // two count tables with money on them and a counting machine
+          [rd0 + 1.1, rd0 + 2.5].forEach(function (td) {
+            const tc = L(td, m - backSide * 0.3);
+            k.frame(tc.x, ff, tc.z, yawTo(-1, 0));
+            k.box(0, 0.88, 0, 2.0, 0.04, 0.8, 0xb8bcc2, "metal");
+            for (const ex of [-0.92, 0.92]) for (const ez of [-0.34, 0.34]) k.box(ex, 0.44, ez, 0.04, 0.88, 0.04, 0x6a6e74, "metal");
+            k.box(0, 0.22, 0, 1.9, 0.02, 0.7, 0x6a6e74, "metal");
+            for (let s = 0; s < 6; s++) k.box(-0.7 + (s % 3) * 0.24, 0.92 + Math.floor(s / 3) * 0.04, -0.15 + Math.floor(s / 3) * 0.02, 0.16, 0.04, 0.07, 0x5f7f4a);
+            k.box(0.55, 0.98, 0.05, 0.34, 0.18, 0.3, 0x2a2c30, "gloss");                          // counting machine
+            k.box(0.55, 1.08, -0.04, 0.24, 0.02, 0.1, 0x9fe0ff, "glow");
+          });
+          // the safe in the corner, dial and handle
+          const sf = L(HD - 0.55, r1 - backSide * 0.65);
+          k.frame(sf.x, ff, sf.z, yawTo(-1, 0));
+          k.box(0, 0.75, 0, 0.95, 1.5, 0.8, 0x2a2c30, "metal");
+          k.box(0, 0.75, 0.405, 0.8, 1.32, 0.02, 0x34373c, "metal");
+          k.cyl(-0.15, 0.95, 0.43, 0.07, 0.07, 0.04, 0xb8bcc2, "metal", Math.PI / 2, 0, 0, 16);
+          k.box(0.2, 0.75, 0.44, 0.04, 0.3, 0.04, 0xb8bcc2, "metal");
+          for (const hy of [0.25, 1.25]) k.box(-0.42, hy, 0.42, 0.06, 0.16, 0.05, 0x6a6e74, "metal");
+          // a cash cart
+          const ca = L(rd0 + 1.8, r1 - backSide * 0.7);
+          k.frame(ca.x, ff, ca.z, yawTo(1, 0));
+          k.box(0, 0.62, 0, 0.6, 0.9, 0.8, 0x6a6e74, "metal");
+          for (const ex of [-0.25, 0.25]) for (const ez of [-0.33, 0.33]) k.cyl(ex, 0.07, ez, 0.06, 0.06, 0.04, 0x111214, "solid", 0, 0, Math.PI / 2, 10);
+        }
+        solidDL(HD - 1.0, HD - 0.1, r1 - backSide * 1.15, r1 - backSide * 0.15);
+        if (lot) lot._countRoom = { a: L(rd0, r0), b: L(HD, r1) };
+      }
+      if (!roomBuilt) { box(front, HD, roomSideLo[0], roomSideLo[1], 0, H, WALL); solidDL(front, HD, roomSideLo[0], roomSideLo[1]); }
+      cageP = L(front - 1.1, cl);
+      cashierP = L(cd + Dc / 2 + 0.7, cl + 0.9);
+      if (lot) lot._cageSpot = { x: O.x + L(cd, cl).x, z: O.z + L(cd, cl).z, y: ff };
+    }
+    // the cashier behind the bars, a guard at the cage's end facing the floor
+    queueCast({
+      // "banker" job-hint → formal business fit (bizRecord) AND a sensible cage
+      // occupation: the cage IS the house bank. Formal, distinct from floor staff.
+      role: "cashier", name: "Cage. Okafor", outfit: "banker",
+      at: [cashierP.x, cashierP.z], face: yawTo(-1, 0), post: "pinned", pose: "stand",
+      dialogue: CASHIER_LINES,
+    }, function () {
+      const cashier = ctx.rig({ shirt: 0xe8dcc0, pants: 0x22262c, skin: 0xd9a066, vest: 0x6e1524 }).at(cashierP.x, cashierP.z, yawTo(-1, 0));
+      g.add(cashier.g); ctx.idle(cashier, 1.1); return cashier;
+    }, "cashier");
+    {
+      const gp = L(HD - 4.2, -backSide * 3.3);
       queueCast({
         // role "guard" → job "security guard" → Guard Blacks, which carry NO cop
         // flag (cityOutfitIsCop stays false), so he never reads as police. Watchful.
         role: "guard", name: "Security",
-        at: [cx + 1.6, cz + 2.2], face: 2.4, post: "pinned", pose: "foldarms",
+        at: [gp.x, gp.z], face: yawTo(-1, 0), post: "pinned", pose: "foldarms",
         dialogue: GUARD_LINES,
       }, function () {
-        const guard = ctx.rig({ shirt: 0x2c3038, pants: 0x14100c, skin: 0x704c28, cap: 0x2c3038 }).at(cx + 1.6, cz + 2.2, 2.4).fold();
+        const guard = ctx.rig({ shirt: 0x2c3038, pants: 0x14100c, skin: 0x704c28, cap: 0x2c3038 }).at(gp.x, gp.z, yawTo(-1, 0)).fold();
         g.add(guard.g); ctx.idle(guard, 3.3); return guard;
       });
+    }
+    {
+      const zp = cageP, za = L(HD - 2.4, 0);
       ctx.zone({
-        id: "cage", name: "The Cage", note: chipsNote, pos: [cx + 1.5, cz], at: [cx + 0.6, cz], y: ff + 1.35, r: 1.6,
+        id: "cage", name: "The Cage", note: chipsNote, pos: [zp.x, zp.z], at: [za.x, za.z], y: ff + 1.35, r: 1.6,
         verbs: CAGE_ASKS.map(function (a) {
           return { id: a.id, label: function () { return asIs(a.label()); },
             canShow: function () { const h = V && V.cast && V.cast.cashier; return !!h && !scared(h.ped) && a.show(); },
             onSelect: function () { a.run(V && V.cast && V.cast.cashier); } };
         }),
       });
-      ctx.light(cx + 1, ff + 2.6, cz, 0xffd48a, 0.8, 8);
+      ctx.light(za.x, ff + 2.6, za.z, 0xffd48a, 0.8, 8);
     }
 
-    // --- the shark's booth: a tufted oxblood banquette, a marble pedestal
-    //     table with his lamp, his drink and his ashtray ---
+    // --- the shark's booth: a tufted oxblood banquette in the front corner
+    //     by the windows, a marble pedestal table with his lamp, his drink and
+    //     his ashtray ---
     {
-      const cx = hx - 1.4, cz = hz - 0.8;
+      const sp = L(-HD + 1.6, os * (HL - 2.2)), syaw = yawTo(1, -os * 0.35);
+      const cx = sp.x, cz = sp.z;
       if (k) {
-        // local frame: the shark sits at the origin facing local +Z (= world -z)
-        k.frame(cx, ff, cz + 0.35, Math.PI);
+        // local frame: the shark sits at the origin facing local +Z (into the room)
+        k.frame(cx, ff, cz, syaw);
         const LEA = 0x5a1418, LEAd = 0x3a0c10, WOOD = 0x2a1a10, BR = 0xc9a24a;
         k.box(0, 0.19, -0.04, 2.3, 0.38, 0.56, WOOD, "gloss");                 // plinth
         k.box(0, 0.43, -0.02, 2.24, 0.12, 0.6, LEA, "gloss");                  // seat cushion
@@ -1219,25 +1434,25 @@
         k.cyl(0.05, 0.756, 0.92, 0.07, 0.06, 0.03, 0x1c1c22, "gloss", 0, 0, 0, 14);
         k.cyl(0.08, 0.774, 0.92, 0.008, 0.008, 0.12, 0x4a2a14, "solid", 0, 0, Math.PI / 2, 6);
       }
-      ctx.solid(cx - 1.3, cz - 0.9, cx + 1.3, cz + 0.9);
+      tableSolid({ x: cx, z: cz, yaw: syaw }, 1.3, 0.5, 1.25);
       // No `dialogue` on purpose: what he does for you is the zone below (ask
       // him for a marker, take it); his terms go over his head via sharkSay().
       // role "shark" → the facade's high-roller look, seated in the booth.
       queueCast({
         role: "shark", name: "The Shark", post: "pinned", pose: "sit",
-        at: [cx, cz + 0.35], face: Math.PI,
+        at: [cx, cz], face: syaw,
       }, function () {
-        const shark = ctx.rig({ shirt: 0x39424e, pants: 0x14100c, skin: 0xb87c4c, hair: 0x555a60, shades: true }).at(cx, cz + 0.35, Math.PI).sit();
+        const shark = ctx.rig({ shirt: 0x39424e, pants: 0x14100c, skin: 0xb87c4c, hair: 0x555a60, shades: true }).at(cx, cz, syaw).sit();
         shark.g.position.y -= 0.28; g.add(shark.g); ctx.idle(shark, 5.2); return shark;
       }, "shark");
       ctx.zone({
-        id: "shark", name: "The Shark", note: chipsNote, pos: [cx, cz - 1.3], at: [cx, cz + 0.35], y: ff + 1.25, r: 1.6,
+        id: "shark", name: "The Shark", note: chipsNote, pos: [w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).x, w2({ x: cx, z: cz, yaw: syaw }, 0, 1.65).z], at: [cx, cz], y: ff + 1.25, r: 1.6,
         verbs: [
           { id: "take", slot: "e", label: function () { return asIs("Take his marker, " + fmt(LIMITS.LOAN_GIVE) + " in chips"); }, canShow: function () { return !!(V && V.shark) && sharkOffered(); }, onSelect: sharkTake },
           { id: "ask", slot: "e", label: function () { return asIs("Ask him for a marker"); }, canShow: function () { return !!(V && V.shark) && !sharkOffered(); }, onSelect: sharkAsk },
         ],
       });
-      ctx.light(cx - 0.25, ff + 1.3, cz - 0.25, 0xff9a4e, 0.6, 5.5);
+      { const lp = w2({ x: cx, z: cz, yaw: syaw }, -0.25, 0.6); ctx.light(lp.x, ff + 1.3, lp.z, 0xff9a4e, 0.6, 5.5); }
     }
     if (k) {
       const fix = new THREE.Group(); fix.name = "casino-fixtures";
@@ -1253,10 +1468,10 @@
       // suit mix — the dressed-up casino crowd). Spawn spots sit in open aisle,
       // clear of the table/slot/cage colliders, and scale with the lot.
       [
-        { at: [hx * 0.7, -hz * 0.05], face: Math.PI * 0.5 },      // by the slot bank
-        { at: [hx * 0.28, hz * 0.16], face: Math.PI },            // fronting the wheel
-        { at: [-hx * 0.28, -hz * 0.04], face: -Math.PI * 0.5 },   // open floor between tables
-      ].forEach((p) => queueCast({ role: "patron", at: p.at, face: p.face, post: "ambient" }, null));
+        { at: L(-1.0, os * (HL - 2.3)), face: yawTo(0, os) },     // in the slot aisle
+        { at: L(1.2, -3.6), face: yawTo(1, 0) },                  // fronting the wheel
+        { at: L(-6.4, 2.0), face: yawTo(1, 0) },                  // coming in past the pit
+      ].forEach((p) => queueCast({ role: "patron", at: [p.at.x, p.at.z], face: p.face, post: "ambient" }, null));
     }
     // Spawn the queued cast now if the sim is already live (rebuild) or there's no
     // facade (bare harness → rig dummies); otherwise the first update() tick drains
