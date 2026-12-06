@@ -196,9 +196,9 @@
       const th = Math.atan2(dz, dx);
       const lobe = 1 + 0.13 * Math.sin(3 * th + i * 1.7) + 0.08 * Math.sin(5 * th + i * 2.9) + 0.05 * Math.sin(8 * th + i);
       const d = r / lobe + (n2(x + i * 211, z - i * 97, 38, 0x3e5a) - 0.5) * 0.12;
-      // the sheer band is never narrower than ~20 m across (three cells of
-      // the erg's 7 m grid): on one cell a cliff is a row of saw teeth
-      const band = Math.max(0.1, 20 / ((m.w + m.d) / 4)), c0 = 0.86 - band;
+      // the scarp is never narrower than ~28 m across (four cells of the
+      // erg's 7 m grid): on one or two cells a cliff is a row of saw teeth
+      const band = Math.max(0.12, 28 / ((m.w + m.d) / 4)), c0 = 0.86 - band;
       let t;
       if (d < c0) t = 1 - 0.03 * smooth01(d / c0);
       else if (d < 0.86) t = 0.97 - 0.42 * smooth01((d - c0) / band);
