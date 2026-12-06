@@ -397,15 +397,26 @@
     // THE MERCY VALLEY ROAD: the farm road on across the valley floor from
     // Brandt Crossing, over the Mercy at Mercy Ford, and north up the far
     // side of the valley to the Valley Highway
+    // (its climb up the far side was a 900 m ruled line: it now eases east
+    //  round the valley's shoulder and comes back to meet the Valley Highway
+    //  square. The leg past the ford stays straight: the bridge and the
+    //  town's link are on it.)
     { id: "C11", name: "Mercy Valley Road", kind: "road", sweep: true,
-      pts: [[MERCY_X, BRANDT_Z], [1850, BRANDT_Z], [1850, -3250]], trimA: 14.4, trimB: 15.3 },
+      pts: [[MERCY_X, BRANDT_Z], [1850, BRANDT_Z], [1850, -2560, 220], [1960, -2740, 220], [1960, -2960, 220], [1850, -3120, 220],
+        [1850, -3250]], trimA: 14.4, trimB: 15.3 },
     // THE SALTLANDS HIGHWAY: the long empty one. Off the speedway's access
     // road, down the harbour's east shore, along the head of the gulf, down
     // the desert's gulf shore and east along the basin's spine into Dry
     // Gulch, the one gas-station town. (The spine runs on east of the town
     // until it gives out under the Salt Hills.)
+    // (Down the gulf shore it was 2.6 km on one ruled line. It now swings
+    //  east into the basin round the shore's bulge and back. The run along
+    //  the head of the gulf stays straight: the river-mouth bridge is on it;
+    //  so does the spine, which the desert lays its own road and poles on,
+    //  city/biome_desert.js HWY_Z.)
     { id: "C0", name: "Saltlands Highway", kind: "road", sweep: true,
-      pts: [[620, SPEEDWAY_ROAD_Z], [620, SALT_Z], [SALT_X, SALT_Z], [SALT_X, SPINE_Z], [GULCH_WEST_X, SPINE_Z]], trimA: 14.4 },
+      pts: [[620, SPEEDWAY_ROAD_Z], [620, SALT_Z], [SALT_X, SALT_Z], [SALT_X, 450, 320], [SALT_X + 170, 900, 320], [SALT_X + 170, 1350, 320],
+        [SALT_X, 1800, 320], [SALT_X, SPINE_Z], [GULCH_WEST_X, SPINE_Z]], trimA: 14.4 },
     // OVER THE PASS: off the fort road, up through Mercy Pass and down to
     // the north coast. A country road, and the only way north.
     // (It was one 4.75 km ruled line over the range, ending square in a

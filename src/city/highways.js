@@ -250,8 +250,8 @@
      slip ramp rides the mainline 1.5 mm up through its taper: far below the
      depth buffer's resolution past a few metres, and the two decks are shaded
      differently (lane/edge attributes), so the dark crossing shimmered in
-     stair-steps. Every deck now carries a polygonOffset step: mainlines 0-3.5
-     in half steps by build order (the deckY cycle), slips 4, the flyover 5,
+     stair-steps. Every deck now carries a polygonOffset step: mainlines 0.5-3.3
+     in 0.4 steps by build order (the deckY cycle), slips 4, the flyover 5,
      and the paint (6) beyond all of them.
      polygonOffset is GL state, not a shader: the variants share one program. */
   const _decks = new Map();
@@ -548,7 +548,12 @@
       spec: {
         path, smooth, isDirt, markings, theme: opts.theme || "asphalt", lanesPerDir, laneW, median, medianW,
         medHalf, trav, half, deckY, heightAt, route: opts.route || null,
-        layer: (_highways.length % 8) * 0.5,    // deck depth order (deckLayer), same cycle as deckY
+        // deck depth order (deckLayer), same cycle as deckY. It starts at 0.5,
+        // not 0: the deck that drew step 0 had no polygon offset and, seen
+        // from the air, lost to the ground's own road bed 8 cm under it (the
+        // whole Coast Freeway, or the West Shore Highway before it, read as
+        // pale bare concrete). 0.5 .. 3.3 stays under the slips' 4.
+        layer: 0.5 + (_highways.length % 8) * 0.4,
         bank: smooth && !heightAt && !isDirt && opts.bank !== false,
         // a free end that is a turning circle; a deck that is a BRIDGE where
         // it has water on both sides (city/roadbridges.js)

@@ -179,7 +179,14 @@
     const rural = S.lanesPerDir < 2;
     const A = new K.Acc(false);
     const CONC = K.col(0xa9a79f), CONC_D = K.col(0x8f8d86), CONC_L = K.col(0xb9b7ae), STEEL = K.col(0x7d858c), STEEL_D = K.col(0x5a6066);
-    const RUST = K.col(0x6e4a38), FILL = K.col(0x4f7445), FILL_D = K.col(0x66684c), JOINT = K.col(0x18191b);
+    // (the fill and the girders are lit like the road furniture, which
+    //  renders about 2.7 times its colour in daylight, not by the terrain's
+    //  own shader: so these are about a third of the grass's and of weathering
+    //  steel's on-screen colour. At 0x4f7445 the bank was a pale mint wedge
+    //  and the girders salmon.)
+    // HARNESS TRAP: the 2.7 is read off daylight photos (a1, p-after), not
+    // worked out from the lights.
+    const RUST = K.col(0x4a3226), FILL = K.col(0x222b1a), FILL_D = K.col(0x2c2a22), JOINT = K.col(0x18191b);
     const cols = [];
     // an upright round column as a 10-sided prism
     function column(x, z, r, y0, y1, color) {
@@ -291,12 +298,17 @@
             if (!(gA > 0.02 || gB > 0.02)) continue;
             // (tucked 5 cm under the deck's edge: no slot of daylight between road and fill)
             const eA = W(sA, side * (half - 0.05)), eB = W(sB, side * (half - 0.05));
-            const tA = W(sA, side * (half + EDGE + SLOPE * gA + 0.2)), tB = W(sB, side * (half + EDGE + SLOPE * gB + 0.2));
+            // (the toe runs on down below the water line, -0.5: where the
+            //  approach stands at the shore the bank goes into the water and
+            //  does not end in a sheet floating over it; on land the ground
+            //  covers the part below 0)
+            const TOE = -0.9;
+            const tA = W(sA, side * (half + EDGE + SLOPE * (gA - TOE) + 0.2)), tB = W(sB, side * (half + EDGE + SLOPE * (gB - TOE) + 0.2));
             // a gravel verge at the top, grass below it
             const mA = W(sA, side * (half + 0.55)), mB = W(sB, side * (half + 0.55));
             const yA = S.deckY + gA - 0.03, yB = S.deckY + gB - 0.03, dA = 0.2, dB = 0.2;
             A.quad([eA[0], yA, eA[1]], [mA[0], Math.max(-0.04, yA - dA), mA[1]], [mB[0], Math.max(-0.04, yB - dB), mB[1]], [eB[0], yB, eB[1]], FILL_D, true);
-            A.quad([mA[0], Math.max(-0.04, yA - dA), mA[1]], [tA[0], -0.04, tA[1]], [tB[0], -0.04, tB[1]], [mB[0], Math.max(-0.04, yB - dB), mB[1]], FILL, true);
+            A.quad([mA[0], Math.max(-0.04, yA - dA), mA[1]], [tA[0], TOE, tA[1]], [tB[0], TOE, tB[1]], [mB[0], Math.max(-0.04, yB - dB), mB[1]], FILL, true);
           }
         }
         // under the deck itself the fill's top is the road bed: nothing to draw
