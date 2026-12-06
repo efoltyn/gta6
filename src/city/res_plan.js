@@ -34,9 +34,10 @@
   const BAY_MIN = 3.0;    // a flat is never narrower than this
   const LOBBY_D = 5.4;    // the ground-floor lobby, in from the door
   const LOBBY_HW = 3.3;   // ...and half its width
-  // the lift's cab room (elevators.js CAB_STD / CAB_CMP): half its width
-  // across the frame cheeks, and how far its front stands off the wall
-  const CAB_HALF = 1.45, CAB_FRONT = 2.35;
+  // HARNESS TRAP: the lift's cab room is elevators.js's (CAB_STD / CAB_CMP).
+  // Its half width comes with the pick; this is the fallback, and the 0.35
+  // added to the door plane below is the depth of its frame cheeks.
+  const CAB_HALF = 1.45;
 
   function sideOfDoor(dn) {
     if (Math.abs(dn.nx) > 0.5) return dn.nx > 0 ? 2 : 3;

@@ -5,8 +5,13 @@
 
    The towers are found by the names on the property ladder (config.js
    CITY.homes), which both builds have. Three pages show a thing that moved
-   to a different room (the penthouse's kitchen, bar and piano, the hot tub):
-   their cameras look where the thing is on each side. */
+   to a different room (the penthouse's bed, kitchen, bar, piano and pool
+   table, the hot tub): their cameras look where the thing is on each side.
+
+   HARNESS TRAP: those cameras are typed in the tower's own metres (Q below),
+   read off this seed's towers (90210, the stage's): the flagship's lift on
+   its -x wall at z +8.4, the Aerie's street door on -x. Another seed or a
+   moved lift wants them worked out again. */
 import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
 const T = (re) => `const l = H.byName(${re}); if (!l) throw new Error("no such tower"); const b = l.building;`;
