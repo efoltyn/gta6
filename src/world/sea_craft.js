@@ -1609,8 +1609,24 @@
     return null;
   }
 
+  /* ONE LIST OF HULLS A TICK. Every sea animal asks for the hulls every frame
+     (the wild-body pass below, a ridden animal's step), every swimmer too
+     (marineSwimmerCollide), and each ask rebuilt the list by walking every
+     craft AND every car in the city (CBZ.cityCars: the traffic, the parked
+     rows, the car parks, the motor pools) to find the few that float.
+     Measured with tools/speed.mjs --device phone at eight places of Gang City
+     (2026-12-06): 10-12 ms a frame before the layout waves and 18-22 ms after
+     them, once their car parks and yards were full: the most expensive thing
+     in the whole frame, inland as much as on the water. Which hulls exist
+     changes between ticks, not inside one, so the list is made once a tick
+     (the counter below runs first in every tick) and every ask reads it;
+     where each hull is is still read live from its group. */
   const _allBoats = [];
+  let _boatsTick = -1, _tickNo = 0;
+  CBZ.onUpdate(0.001, function () { _tickNo++; });
   function allLiveMarineHulls() {
+    if (_boatsTick === _tickNo) return _allBoats;
+    _boatsTick = _tickNo;
     _allBoats.length = 0;
     for (let i = 0; i < craft.length; i++) {
       const r = craft[i];

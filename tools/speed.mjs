@@ -216,6 +216,7 @@ const PAGE_MODES = {
   survival: { kind: "cbz", page: "index.html", mode: "survival" },
   sharksim: { kind: "cbz", page: "index.html", mode: "sharksim" },
   gungame: { kind: "cbz", page: "index.html", mode: "gungame" },
+  archipelago: { kind: "cbz", page: "index.html", mode: "archipelago" },   // The Isles
   // standalone pages: ready → entry (click or URL door) → first draw
   battle: { kind: "page", page: "games/battle.html", ready: "!!(window.__battle && document.getElementById('start'))", entry: "document.getElementById('start').click()" },
   warlord: { kind: "page", page: "games/warlord.html", query: "go=1", ready: "!!window.__warlordReady", entry: "" },
@@ -245,6 +246,25 @@ const PRELOAD_EXTRA = opt("--preload", "");
    the fair frame comparison, same place, full world vs slice. */
 const SLICE = opt("--slice", "");
 const SLICE_SPOTS = opt("--slice-spots", "") || SLICE;
+/* --places <file.js>: NAMED PLACES instead of the fixed spots. The file runs
+   in the page and fills window.__speedPlaces = { <mode>: [ { name, label,
+   resolve(C, S, step) -> { goto: {x, z} } | { spot } | null, probe?(C, S, spot) } ] }.
+   A resolve that answers goto is walked there first (the streamer builds the
+   place, everything that builds on approach runs) and asked again; the spot
+   is { x, y, z (where the player stands), cam: { x, y, z, lx, ly, lz } }.
+   Each place: SETTLE (step until nothing is queued and the scene stops
+   growing; the worst frame of the arrival is kept), its probe (a moment to
+   time, e.g. a lift built as somebody walks up), then the usual warm +
+   measured frames, the memory, and WHO DREW the frame (every draw call of
+   one frame charged to the named group it belongs to: tools/phone-places.js). */
+const PLACES = opt("--places", "");
+const PLACE_SETTLE = Math.max(30, +opt("--place-settle", 900) || 900);   // most frames a place may take to settle
+/* --tier N: pin the quality tier for the play half (the auto governor stops),
+   so two builds are measured at the same settings; a phone boots at 0 */
+const PIN_TIER = opt("--tier", "");
+/* --no-lock: run without the machine-wide measurement lock (a shared box
+   whose browsers are already rationed by another queue). */
+const NO_LOCK = has("--no-lock");
 const PROFILE = has("--profile");
 /* --heap-sites: V8's sampling heap profiler runs from navigation to settle;
    after the forced GC, the LIVE V8 bytes are listed by allocating game site
@@ -918,6 +938,88 @@ S.summ = function(rows){
 return true;
 })()`;
 
+/* ---------------- named places (--places): in-page half ---------------- */
+const PLACES_LIB = String.raw`(function(){
+var S = window.__speed, C = window.CBZ, now = function(){ return performance.now(); };
+function topU(r){ var w = "", v = 0; if (r.u) for (var k in r.u) if (r.u[k] > v) { v = r.u[k]; w = k; }
+  if (r.render > v) { w = "render"; v = r.render; } return w ? w.replace(/^([ua])@[0-9.]+ /, "$1 ").slice(0, 90) + " " + Math.round(v) : ""; }
+/* the scene's growth signature: colliders, uploaded geometries and textures, root children */
+function sig(){ var n = C.colliders ? C.colliders.length : 0; try { var mi = C.renderer.info.memory; n += mi.geometries * 7 + mi.textures * 131; } catch (_) {}
+  try { n += C.scene.children.length * 1009; } catch (_) {} return n; }
+function list(mode){ var P = window.__speedPlaces || {}; return P[mode] || []; }
+function placeOf(name, mode){ var L = list(mode); for (var i = 0; i < L.length; i++) if (L[i].name === name) return L[i]; return null; }
+S.placeList = function(mode){ return list(mode).map(function(p){ return p.name; }); };
+S.placeResolve = function(name, mode, step){ var p = placeOf(name, mode); if (!p) return { skip: "no such place" };
+  try { var r = p.resolve(C, S, step || 0); return r || { skip: "not found on this build" }; } catch (e) { return { skip: "resolve threw: " + (e && e.message) }; } };
+S.placeProbe = function(name, mode, sp){ var p = placeOf(name, mode); if (!p || !p.probe) return null;
+  try { return p.probe(C, S, sp); } catch (e) { return { err: String(e && e.message || e) }; } };
+/* SETTLE at a spot: a teleport's forced plan (the streamer brings in what is
+   in range now), then frames stepped with the player pinned until nothing is
+   queued and the scene stopped growing for 3 batches of 10 frames. The worst
+   frame of the arrival and who spent it are kept.
+   HARNESS TRAP: streamStats.queued counts every job in the world that is not
+   built, so on a streamed (phone) city it never reaches 0 and every settle
+   runs its whole budget (--place-settle, 900 frames = 15 s of play); off the
+   stream (the islands, a desktop) it ends when the scene stops growing. Kept
+   that way so every measured tree settles alike. */
+S.settle = function(sp, max, force){
+  var pin = S.pin(sp), t0 = now(), worst = 0, who = "", frames = 0, last = -1, calm = 0, fms = 0;
+  S.place(sp);
+  if (force !== false && C.streamTick) { var a = now(); try { C.streamTick(true); } catch (e) {} fms = now() - a; }
+  while (frames < (max || 600)) {
+    var rows = S.step(10, { path: pin, perUpdater: true });
+    frames += rows.length;
+    for (var i = 0; i < rows.length; i++) if (rows[i].cpu > worst) { worst = rows[i].cpu; who = topU(rows[i]); }
+    var st = C.streamStats || {}, n = sig();
+    calm = (!st.queued && n === last) ? calm + 1 : 0; last = n;
+    if (frames >= 30 && calm >= 3) break;
+  }
+  var s2 = C.streamStats || {};
+  return { frames: frames, ms: Math.round(now() - t0), worstFrame: Math.round(worst), worstBy: who, forcedPlanMs: Math.round(fms), queued: s2.queued || 0 };
+};
+S.topU = topU;
+/* WHO DREW ONE FRAME: every main-pass draw call (three's renderBufferDirect
+   with a scene; the shadow pass passes none) charged to the object's nearest
+   named ancestor, under its topmost named ancestor below the scene; digits
+   are folded so a row of numbered pieces is one line */
+function nm(o){ var s = o.name || ""; return s ? s.replace(/-?[0-9]+(\.[0-9]+)?/g, "#").slice(0, 48) : ""; }
+var TAG = null;
+function labelOf(o){ var near = TAG && TAG.get(o) || "", top = "", q = o; while (q && q !== C.scene) { var n = nm(q); if (n) { if (!near) near = n; top = n; } q = q.parent; }
+  if (!near) { var m = Array.isArray(o.material) ? o.material[0] : o.material; near = "(" + ((o.geometry && o.geometry.type) || "?") + (m && m.name ? " " + m.name : "") + ")"; }
+  return [top || "(scene)", near]; }
+/* what an unnamed mesh is: its geometry's kind and size class */
+function geoKey(o, g){ var p = g && g.parameters, t = (g && g.type) || "?";
+  if (p && t === "BoxGeometry") t += (p.width === 1 && p.height === 1 && p.depth === 1) ? "(unit, scaled)" : "";
+  return (o.isInstancedMesh ? "inst " : "") + t + (g && g.index ? "" : " (non-indexed)"); }
+S.drawnBy = function(sp){
+  var r = C.renderer, orig = r.renderBufferDirect, byTop = {}, byNear = {}, byGeo = {}, calls = 0, tris = 0;
+  /* known live pieces, tagged by what they are (a lift's landing doors, call
+     buttons and hall lanterns stay separate meshes on every storey) */
+  TAG = new Map();
+  try { (C.cityElevators ? C.cityElevators() : []).forEach(function(el){ (el.stops || []).forEach(function(s){
+    if (s.btn) TAG.set(s.btn, "lift landing: call button"); if (s.lamp) TAG.set(s.lamp, "lift landing: hall lantern");
+    if (s.rig && s.rig.leaves) s.rig.leaves.forEach(function(L){ if (L && L.m) TAG.set(L.m, "lift landing: door leaf"); }); }); }); } catch (_) {}
+  r.renderBufferDirect = function(camera, scene, geom, mat, obj, group){
+    if (scene && obj) { var L = labelOf(obj), n = 0;
+      var gk = geoKey(obj, geom), gq = byGeo[gk] || (byGeo[gk] = [0, 0, 0]);
+      if (geom) { n = geom.index ? geom.index.count : (geom.attributes && geom.attributes.position ? geom.attributes.position.count : 0);
+        var dr = geom.drawRange; if (dr && dr.count !== Infinity) n = Math.min(n, dr.count);
+        if (group && group.count != null && group.count !== Infinity) n = Math.min(n, group.count); }
+      var inst = obj.isInstancedMesh ? obj.count : (geom && geom.isInstancedBufferGeometry ? geom.instanceCount : 1);
+      var t = (obj.isLine || obj.isPoints) ? 0 : n / 3 * inst;
+      calls++; tris += t;
+      gq[0]++; gq[1] += t; gq[2] += inst;
+      var a = byTop[L[0]] || (byTop[L[0]] = [0, 0, 0]); a[0]++; a[1] += t; a[2] += inst;
+      var k = L[0] + " > " + L[1], b = byNear[k] || (byNear[k] = [0, 0, 0]); b[0]++; b[1] += t; b[2] += inst; }
+    return orig.apply(this, arguments); };
+  try { S.step(1, { path: S.pin(sp) }); } finally { r.renderBufferDirect = orig; TAG = null; }
+  function top(o, k){ return Object.keys(o).map(function(x){ return [x].concat(o[x].map(function(v){ return Math.round(v); })); })
+    .sort(function(p, q){ return q[1] - p[1]; }).slice(0, k); }
+  return { calls: calls, tris: Math.round(tris), byTop: top(byTop, 40), byNear: top(byNear, 80), byGeo: top(byGeo, 30) };
+};
+return true;
+})()`;
+
 /* ---------------- one page run ---------------- */
 function modeUrl(base, m) {
   const d = PAGE_MODES[m];
@@ -1124,6 +1226,17 @@ async function runCbz(B, base, m, withPlay, ctx = {}) {
     const tNav = await measureLoad(B, P, url, out, prof);
     out.look = await P.ev("window.__speed.look()");
     out.census = await P.ev("window.__speed.census()", 120000);
+    /* the diagnostic preloads' reports (tools/preload/abtrack.js, textrack.js,
+       cvtrack.js), when they were loaded: who holds the typed arrays, the GPU
+       textures and buffers and the 2D canvases right after the load, read
+       after a forced GC (and a beat for the finalizers that count frees) */
+    if (/abtrack|textrack|cvtrack/.test(PRELOAD_EXTRA)) {
+      try {
+        await P.s("HeapProfiler.collectGarbage", {}, 60000); await sleep(1500); await P.s("HeapProfiler.collectGarbage", {}, 60000); await sleep(800);
+        out.diag = await P.ev(`(function(){ var o = {}; ["CBZ_AB", "CBZ_TEX", "CBZ_BUF", "CBZ_GEO", "CBZ_CV"].forEach(function(k){
+          if (typeof window[k] === "function") { try { var v = window[k](80); o[k] = typeof v === "string" ? JSON.parse(v) : v; } catch (e) { o[k] = { err: String(e && e.message || e) }; } } }); return o; })()`, 300000);
+      } catch (e) { out.diag = { err: String(e.message || e) }; }
+    }
     out.ok = true;
     out.tool.census = Date.now() - tNav;
     if (withPlay) out.play = await playSpots(B, P, m, ctx);
@@ -1174,8 +1287,56 @@ async function measureFrames(B, P, n, pathExpr, grab) {
 }
 
 /* per play spot: the value after its frames, and the peak over the spot's window (place + warm + measured frames) */
-const spotMem = (x) => x && { heap: x.heap, gpu: x.gpu, buf: x.buf, tex: x.tex, rb: x.rb, db: x.db, phone: x.phone, cv2d: x.cv2d, cdpHeap: x.cdpHeap, peak: x.win, runPeakPhone: x.peak.phone };
+const spotMem = (x) => x && { heap: x.heap, gpu: x.gpu, buf: x.buf, tex: x.tex, rb: x.rb, db: x.db, phone: x.phone, cv2d: x.cv2d, cdpHeap: x.cdpHeap, peak: x.win, runPeakPhone: x.peak.phone,
+  liveHeap: x.liveHeap, liveCv2d: x.liveCv2d, livePhone: x.livePhone };
+/* the named places (--places): walk to each, settle, probe, measure, and say
+   who drew the frame */
+async function playPlaces(B, P, m) {
+  await P.ev(PLACES_LIB);
+  await P.ev(fs.readFileSync(path.resolve(PLACES), "utf8"));
+  const tier = await P.ev(`(function(){ var C = window.CBZ, q0 = C.getQualityLevel ? C.getQualityLevel() : null, want = ${PIN_TIER === "" ? "null" : +PIN_TIER};
+    if (want != null && C.setQualityLevel && q0 !== want) C.setQualityLevel(want);
+    if (want != null) { C.qualityAuto = false; C.qualityLocked = true; }
+    return { picked: q0, now: C.getQualityLevel ? C.getQualityLevel() : null }; })()`);
+  const names = await P.ev(`window.__speed.placeList(${JSON.stringify(m)})`);
+  const res = { spots: {}, spotsAt: {}, skipped: {}, tier };
+  log(`[speed ${since()}]   ${m}: ${names.length} places, tier ${tier.picked}${tier.now !== tier.picked ? " pinned to " + tier.now : ""}`);
+  const q = (s) => JSON.stringify(s);
+  for (const name of names) {
+    const t0 = Date.now();
+    let r = await P.ev(`window.__speed.placeResolve(${q(name)}, ${q(m)}, 0)`, 120000);
+    const trail = [];
+    for (let k = 1; r && r.goto && k <= 4; k++) {
+      const g = r.goto, sp = { x: g.x, y: g.y != null ? g.y : null, z: g.z };
+      trail.push({ goto: g, settle: await P.ev(`window.__speed.settle(${q(sp)}, ${PLACE_SETTLE})`, 900000) });
+      r = await P.ev(`window.__speed.placeResolve(${q(name)}, ${q(m)}, ${k})`, 120000);
+    }
+    if (!r || r.skip || !r.spot) { res.skipped[name] = { why: (r && r.skip) || "unresolved", trail }; log(`[speed ${since()}]   ${m}/${name}: SKIPPED (${res.skipped[name].why})`); continue; }
+    const sp = r.spot, spj = q(sp);
+    const settle = await P.ev(`(function(){ var S = window.__speed; if (window.CBZ.dayPhase) window.CBZ.dayPhase(0.42); S.memWin(); return S.settle(${spj}, ${PLACE_SETTLE}); })()`, 900000);
+    const probe = await P.ev(`window.__speed.placeProbe(${q(name)}, ${q(m)}, ${spj})`, 900000);
+    if (probe) await P.ev(`window.__speed.settle(${spj}, 120, false)`, 600000);
+    const cal = await P.ev(`(function(){ var S = window.__speed; S.place(${spj}); var cal = S.calib(); S.step(${WARM}, { finish: ${SERIAL}, path: S.pin(${spj}) }); return cal; })()`, 300000);
+    const o = await measureFrames(B, P, FRAMES, `S.pin(${spj})`, false);
+    o.spot = sp; o.label = r.label || name; o.info = r.info || null;
+    o.look = await P.ev("window.__speed.look()");
+    o.mem = spotMem(await memSnap(P));
+    o.calib = (cal + await P.ev("window.__speed.calib()")) / 2;
+    o.drawn = await P.ev(`window.__speed.drawnBy(${spj})`, 120000);
+    // who is about: full-rig people within 60 m and 150 m, the instanced crowd's live pools
+    o.people = await P.ev(`(function(){ var C = window.CBZ, p = C.player && C.player.pos, n60 = 0, n150 = 0, all = 0;
+      [C.cityPeds || [], C.cityCops || []].forEach(function(L){ for (var i = 0; i < L.length; i++) { var q = L[i]; if (!q || q.dead || !q.pos) continue; all++;
+        var d = p ? Math.hypot(q.pos.x - p.x, q.pos.z - p.z) : 1e9; if (d < 60) n60++; if (d < 150) n150++; } });
+      var a = null; try { a = C.pedInstanceAudit ? C.pedInstanceAudit() : null; } catch (e) {}
+      return { within60: n60, within150: n150, all: all, pools: a ? a.pools : null, pooled: a ? a.instancesLive : null, cars: (C.cityCars || []).length }; })()`, 60000);
+    o.settle = settle; o.probe = probe; o.trail = trail; o.wallS = (Date.now() - t0) / 1000;
+    res.spots[name] = o; res.spotsAt[name] = sp;
+    log(`[speed ${since()}]   ${m}/${name}: calls ${o.calls && o.calls.med} tris ${o.tris && (o.tris.med / 1e6).toFixed(2)}M frame ${fmt(o.frame.med)} ms (cpu ${fmt(o.cpu.med)}, main thread ${fmt(o.cpuThread)}, gpu ${o.gpu ? fmt(o.gpu.med) : "-"}) phone ${o.mem ? fmt(o.mem.phone, 0) : "-"} MB; arrival worst ${settle.worstFrame} ms (${settle.worstBy}) over ${settle.frames} frames${probe ? "; probe " + JSON.stringify(probe).slice(0, 300) : ""}  [${o.wallS.toFixed(0)}s]`);
+  }
+  return res;
+}
 async function playSpots(B, P, m, ctx = {}) {
+  if (PLACES) return playPlaces(B, P, m);
   const tS = Date.now();
   const spots = ctx.spots || (m === "city" ? await P.ev(SLICE_SPOTS ? `window.__speed.sliceSpots(${JSON.stringify(SLICE_SPOTS)})` : "window.__speed.spots()", 120000) : await P.ev("(function(){ var p = CBZ.player; return p && p.pos ? { spawn: { x: p.pos.x, y: p.pos.y, z: p.pos.z, player: true } } : { spawn: { x: 0, y: 0, z: 0 } }; })()"));
   const res = { spots: {}, spotsMs: Date.now() - tS, spotsAt: spots };
@@ -1711,6 +1872,9 @@ function table(res) {
       if (o.cpuThread != null || o.gpuPasses) p(`     CPU/frame (Chrome): main thread ${fmt(o.cpuThread)} ms, GPU process ${fmt(o.gpuProcCpu)} ms${o.gpuPasses ? "   GPU passes (mean ms/frame): " + o.gpuPasses.slice(0, 6).map(([k, v]) => `${k.replace(/src\//, "")} ${fmt(v, 2)}`).join(" · ") : ""}${o.gpuDisjoint ? "  (GPU DISJOINT: timings suspect)" : ""}`);
       if (o.updaters && o.updaters.length) p("     top updaters (mean/median ms): " + o.updaters.slice(0, 8).map((u) => `${u[0].replace(/^([ua])@/, "$1").replace(/^([ua][0-9.]+) src\//, "$1 ")} ${fmt(u[3], 1)}/${fmt(u[1], 1)}`).join(" · "));
       if (o.hitches && o.hitches.length) p("     hitches [frame, ms, worst, its ms, new programs]: " + o.hitches.slice(0, 5).map((h) => JSON.stringify(h)).join(" "));
+      if (o.settle) p(`     arrival: ${o.settle.frames} frames to settle, worst ${o.settle.worstFrame} ms (${o.settle.worstBy}), forced plan ${o.settle.forcedPlanMs} ms${o.settle.queued ? ", still queued " + o.settle.queued : ""}`);
+      if (o.probe) p(`     probe: ${JSON.stringify(o.probe).slice(0, 400)}`);
+      if (o.drawn) p(`     who drew one frame (${o.drawn.calls} calls, ${(o.drawn.tris / 1e6).toFixed(2)}M tris): ` + o.drawn.byTop.slice(0, 8).map(([k, c, t]) => `${k} ${c}/${(t / 1e3).toFixed(0)}k`).join(" · "));
       if (o.attribute) {
         const A = o.attribute, b = (A.base.frame + A.base2.frame) / 2;
         const gb = (A.base.fin + A.base2.fin) / 2;
@@ -2204,7 +2368,7 @@ async function askMain() {
 if (SERVE) await serveMain();
 if (ASK) await askMain();
 
-const LOCK_WAIT_S = await takeLock();
+const LOCK_WAIT_S = NO_LOCK ? 0 : await takeLock();
 const uptimeStart = uptime();
 let exitCode = 0;
 try {

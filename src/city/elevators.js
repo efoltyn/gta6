@@ -102,6 +102,53 @@
       mm.updateMatrix(); mm.matrixAutoUpdate = false;
     });
   }
+  /* THE LIVE PIECES, ONE DRAW A KIND PER LIFT. Every storey has a landing
+     now, and each landing kept its two door leafs, its call button and its
+     hall lantern as meshes of their own: four draws a storey, ~150 for one
+     36-storey tower in view and ~210 for the Apex, every frame, on a phone
+     that boots at a few hundred calls for the whole street. They change only
+     all together (setLit lights every button and lantern of a lift at once)
+     or two at a time (one landing's leafs sliding), so each kind is ONE
+     InstancedMesh per lift. The originals stay in the group, hidden, as the
+     rig's position record (animRig and closeNow move them, then the
+     instance) and as the refs anything else reads. A floor's own landing
+     (the Executive suite's walnut core, `own`) keeps its meshes. */
+  const _lm4 = new THREE.Matrix4(), _lq = new THREE.Quaternion();
+  function liveInstances(grp, el) {
+    const leafs = [], btns = [], lamps = [];
+    for (const s of el.stops) {
+      if (s.own) continue;
+      if (s.rig && s.rig.leaves) for (const L of s.rig.leaves) if (L.m && L.m.parent === grp) leafs.push(L);
+      if (s.btn && s.btn.parent === grp) btns.push(s);
+      if (s.lamp && s.lamp.parent === grp) lamps.push(s);
+    }
+    function pool(meshes, name) {
+      if (meshes.length < 2) return null;
+      const im = new THREE.InstancedMesh(UNIT, meshes[0].material, meshes.length);
+      im.name = name; im.receiveShadow = true; im.castShadow = false;
+      for (let i = 0; i < meshes.length; i++) {
+        const m = meshes[i];
+        im.setMatrixAt(i, _lm4.compose(m.position, _lq.setFromEuler(m.rotation), m.scale));
+        m.visible = false;
+      }
+      im.instanceMatrix.needsUpdate = true;
+      im.matrixAutoUpdate = false; im.updateMatrix();
+      grp.add(im);
+      return im;
+    }
+    const lf = pool(leafs.map((L) => L.m), "lift-leafs");
+    if (lf) leafs.forEach((L, i) => { L.im = lf; L.ii = i; });
+    el.btnIM = pool(btns.map((s) => s.btn), "lift-buttons");
+    if (el.btnIM) btns.forEach((s) => { s.btnIn = true; });
+    el.lampIM = pool(lamps.map((s) => s.lamp), "lift-lanterns");
+    if (el.lampIM) lamps.forEach((s) => { s.lampIn = true; });
+  }
+  // a leaf moved: its instance follows
+  function leafSync(L) {
+    if (!L.im) return;
+    L.im.setMatrixAt(L.ii, _lm4.compose(L.m.position, _lq.setFromEuler(L.m.rotation), L.m.scale));
+    L.im.instanceMatrix.needsUpdate = true;
+  }
   function solid(y0, y1, minX, maxX, minZ, maxZ, ref) {
     const c = { minX, maxX, minZ, maxZ, y0, y1, ref: ref || null };
     CBZ.colliders.push(c); return c;
@@ -363,6 +410,7 @@
           if (s.rig && s.rig.leaves) for (const L of s.rig.leaves) live.add(L.m);
         }
         mergeStill(b.group, list, live);
+        liveInstances(b.group, el);
       }
     }
   }
@@ -1051,9 +1099,11 @@
 
   // the call buttons + hall lanterns: lit from the press until the doors shut
   function setLit(el, on) {
+    if (el.btnIM) el.btnIM.material = on ? BTN_LIT() : BTN_IDLE();
+    if (el.lampIM) el.lampIM.material = on ? LAMP_LIT() : LAMP_IDLE();
     for (const s of el.stops) {
-      if (s.btn) s.btn.material = on ? (s.btnLit || BTN_LIT()) : (s.btnIdle || BTN_IDLE());
-      if (s.lamp) s.lamp.material = on ? LAMP_LIT() : LAMP_IDLE();
+      if (s.btn && !s.btnIn) s.btn.material = on ? (s.btnLit || BTN_LIT()) : (s.btnIdle || BTN_IDLE());
+      if (s.lamp && !s.lampIn) s.lamp.material = on ? LAMP_LIT() : LAMP_IDLE();
     }
   }
 
@@ -1094,7 +1144,7 @@
   // hard snap a rig shut (mode exit / mid-ride abort): leaves home, collider solid
   function closeNow(r) {
     r.open = 0; r.target = 0; r.autoClose = null; r.autoCloseAudible = false;
-    for (const L of r.leaves) { L.m.position.x = L.baseX; L.m.position.z = L.baseZ; }
+    for (const L of r.leaves) { L.m.position.x = L.baseX; L.m.position.z = L.baseZ; leafSync(L); }
     gateDoor(r);
   }
 
@@ -1144,6 +1194,7 @@
     for (const L of r.leaves) {
       L.m.position.x = L.baseX + L.sx * tv * r.open;
       L.m.position.z = L.baseZ + L.sz * tv * r.open;
+      leafSync(L);
     }
   }
 
