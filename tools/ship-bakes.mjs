@@ -101,7 +101,10 @@ function staticBase() {
   const html = readFileSync(path.join(ROOT, "index.html"), "utf8").replace(/<!--[\s\S]*?-->/g, "");
   let s = "seed:90210";
   for (const t of html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)) if (re.test(t[1])) s += "|" + t[1].replace(/^.*\/src\//, "");
-  return s;
+  // the page drops config.js's ?v= from the key (bakecache.js normConfigSig: a
+  // config bump that cannot shape terrain must not miss every shipped record),
+  // so this half drops it too, or every bake stops at "key base differs"
+  return s.replace(/(\|(?:src\/)?)config\.js\?[^|]*/g, "$1config.js");
 }
 
 function check() {
