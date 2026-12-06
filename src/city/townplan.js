@@ -760,7 +760,9 @@
     for (const pool of pools) for (let q = 0; q < pool.length; q++) { const s = cased(pool[(q + k) % pool.length]); if (ok(s)) return s; }
     const bare = String(base).replace(/^the\s+/i, "");
     const tn = String(town || "").replace(/\s+(city|village|town)$/i, "");
-    if (tn && bare.toLowerCase().indexOf(tn.toLowerCase()) < 0 && ok(cased(tn + " " + bare))) return cased(tn + " " + bare);
+    // (the town's name in front, unless a word of it is in the name already: no "FOUNDRY FLATS FLATS MOTORS")
+    const shares = String(tn).toLowerCase().split(/\s+/).some(function (w) { return w.length >= 4 && bare.toLowerCase().indexOf(w) >= 0; });
+    if (tn && !shares && ok(cased(tn + " " + bare))) return cased(tn + " " + bare);
     for (let q = 0; q < FAMILY.length; q++) { const s = cased(FAMILY[(q + k * 5) % FAMILY.length] + "'s " + bare); if (ok(s)) return s; }
     for (const pre of ["North End ", "Old Town ", "East Side ", "West Side ", "Corner "]) if (ok(cased(pre + bare))) return cased(pre + bare);
     return cased(bare + " No. " + (k + 2));
