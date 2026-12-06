@@ -1,13 +1,13 @@
 import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
 // Third wave, nature: the open items the second wave's book left on the
-// land (Mount Mercy's ground, the desert's outline, the Redhollow's banks,
-// the Greater Mercy range, the mesa's cliff). Every view is a fixed place,
-// the same camera on both builds.
+// land (Mount Mercy's ground, the desert's outline, the Greater Mercy range,
+// the mesa's cliff). Every view is a fixed place, the same camera on both
+// builds.
 export default layout3dPreset({
   id: "layout3d3-nature",
   title: "Nature, third wave",
-  description: "Mount Mercy's ground, the Saltlands from the air, the Redhollow's banks, the Greater Mercy range and the mesa cliffs.",
+  description: "Mount Mercy's ground, the Saltlands from the air, the Greater Mercy range and the mesa cliffs.",
   subjects: [
     { id: "mercy-ground", kind: "layout", label: "Mount Mercy from the south",
       focus: "BEFORE: the mountain stood on a bright green rectangle with four ruled edges, its own valley floor drawn as a separate slab. AFTER: the valley is the country's own ground; the mountain's edge is its foot, the lake's shore and the ski run.",
@@ -21,9 +21,6 @@ export default layout3dPreset({
     { id: "desert-air", kind: "layout", label: "The Saltlands at an angle",
       focus: "BEFORE: the dune field ended in a straight sand edge against grey-olive ground. AFTER: the sand runs on past the dunes and fades to scrub at the basin's own rim.",
       view: `return H.air(3300,2300,700,5000,2600);` },
-    { id: "redhollow-banks", kind: "layout", label: "The Redhollow River",
-      focus: "BEFORE: the banks were bare, with the trees standing back from the water. AFTER: belts of willow and alder stand along both banks, as on the other rivers.",
-      view: `return H.air(-3700,-3400,160,-3900,-3550);` },
     { id: "range-front", kind: "fake3d", label: "The Greater Mercy range from the valley",
       focus: "BEFORE: smooth green domes poking out of a plain in front of the range: the ground was laid over the mountains and buried their lower 100 m. AFTER: the range stands on the land; its front summits are the ends of spurs running down from the main crest, wooded on their flanks.",
       view: `return H.air(-1200,-4100,350,-600,-5300);` },
