@@ -11,15 +11,20 @@
    Nothing here is a second bank. Every piece is Gang City's, standing in an
    island building through world/island_venue.js:
      • THE BANK (b.use "bank"; the downtown tower is the Island Bank HQ): the
-       ground floor cleared and fitted as a banking hall: a teller line with
-       glass and a staff gap, a teller behind every window with a real drawer
-       (city/bank.js cityBankDrawerDeclare), the manager's glass office with
-       the loan desk (city/bank.js's lending panel and loan engine), an ATM on
-       the street wall with its own cassette, armed guards, and at the back
-       the strongroom (city/bank.js cityVaultRoom: "reserve" at the HQ,
-       "count" at a branch) full of money that comes out as duffels.
-       Robbing it is the strongroom's own two ways in: a charge on the door,
-       or one of the staff with his hands up beside it.
+       ground floor cleared and built as a bank is (THE PLAN, below): the
+       public hall in front, the teller line across it (glass over the
+       counter, a teller behind every window with a real drawer, city/bank.js
+       cityBankDrawerDeclare, the staff door at its end), the staff side
+       behind it, a solid secure wall, and behind that the back office, the
+       cash room and the strongroom (city/bank.js cityVaultRoom: "reserve" at
+       the HQ, "count" at a branch), its door across the building into the
+       cash room, never at the street. The manager's glass office with the
+       loan desk (city/bank.js's lending panel and loan engine), an ATM in the
+       street wall with its own cassette, armed guards (one in the cash room,
+       one on the hall). Robbing it is the strongroom's own two ways in: a
+       charge on the door, or the man with its key (the manager, the vault
+       guard) walked to it at gunpoint (city/keepers.js, along the vault's
+       route through the staff doors).
      • A VAULT IN EVERY PLACE (islandVenue.on("*")): after a building's own
        fit-out, it gets the safe that kind of place has (city/bank.js
        citySafe): a cash box in a house's bedroom, a wall safe in a villa,
@@ -82,20 +87,22 @@
   }
   const BOX = { g: null };
   function unitBox() { if (!BOX.g) { BOX.g = new THREE.BoxGeometry(1, 1, 1); BOX.g._shared = true; } return BOX.g; }
-  // a pane of glass in the building's frame, solid to the floor-to-head band
+  // a pane of real glass in the building's own frame (w, d along its local x,
+  // z): the pane sits in the building's group, its collider is turned with
+  // the building (a quarter-turned bank had its panes' colliders across the
+  // glass instead of along it)
   function pane(b, F, lx, ly, lz, w, h, d, solid) {
     if (CBZ.addBreakableGlass) {
-      const wp = F.toWorld(lx, lz);
       const recs = CBZ.addBreakableGlass(b.group, {
-        x: lx, y: ly, z: lz, w: w, h: h, d: d,
-        ox: wp.x - lx, oy: b.gy || 0, oz: wp.z - lz,
+        x: lx, y: ly, z: lz, w: w, h: h, d: d, oy: b.gy || 0, yaw: F.yaw, localYaw: 0,
+        worldPt: function (px, pz) { const p = F.toWorld(px, pz); return [p.x, p.z]; },
         solid: !!solid, view: true, maxBayW: 2.2,
       });
       const ud = b.group.userData;
       const rooms = ud.rooms || (ud.rooms = []);
       for (const r of recs) if (r && r.mesh) {
         rooms.push(r.mesh);
-        if (ud.roomsOn === false) r.mesh.visible = false;
+        if (ud.roomsOn !== true) r.mesh.visible = false;
       }
       return (recs[0] && recs[0].mesh) || null;
     }
@@ -105,7 +112,7 @@
     b.group.add(m);
     const ud = b.group.userData;
     (ud.rooms || (ud.rooms = [])).push(m);
-    if (ud.roomsOn === false) m.visible = false;
+    if (ud.roomsOn !== true) m.visible = false;
     if (solid) {
       const a = F.toWorld(lx - w / 2, lz - d / 2), c = F.toWorld(lx + w / 2, lz + d / 2);
       addCol({ minX: Math.min(a.x, c.x), maxX: Math.max(a.x, c.x), minZ: Math.min(a.z, c.z), maxZ: Math.max(a.z, c.z),
@@ -180,15 +187,19 @@
   }
   function PA() { return (CBZ.city && CBZ.city.playerActor) || CBZ.player; }
   // post(b, lx, lz, face, spec): face is building-local (0 = into the room,
-  // PI = toward the street door); spec { venue, job, armed, name }
+  // PI = toward the street door); spec { venue, job, armed, name, exit
+  // {lx, lz}: where he leaves from at closing (staff behind a counter go out
+  // the back, not through it), vault: the strongroom he works at (city/
+  // keepers.js "Open the vault" asks him), key: he carries its key }
   function post(b, lx, lz, face, spec) {
     const IV = CBZ.islandVenue;
     if (!IV || !IV.staff) return null;
     const rec = {
       venue: spec.venue || null, job: spec.job || "staff", name: spec.name || null,
       armed: !!spec.armed, ps: null, setFor: null, lostSeen: false, upSeen: false, cdT: 0,
+      vault: spec.vault || null, key: !!spec.key,
     };
-    rec.ps = IV.staff(b, lx, lz, face, { job: rec.job, armed: rec.armed });
+    rec.ps = IV.staff(b, lx, lz, face, { job: rec.job, armed: rec.armed, exit: spec.exit || null });
     if (!rec.ps) return null;
     claim(b, 0, { x0: lx - 0.3, x1: lx + 0.3, z0: lz - 0.3, z1: lz + 0.3 });
     POSTS.push(rec);
@@ -223,6 +234,14 @@
         rec.setFor = p;
         if (rec.name) p.name = rec.name;
         if (rec.venue) p._venueStaff = rec.venue.kind;
+        // the strongroom's people: every one of them knows which door it is
+        // (a teller says who has the key); the manager and the vault guard
+        // carry it (city/keys.js), so a gun on one of them walks him to the
+        // door (city/keepers.js, along the vault's route)
+        if (rec.vault && !rec.vault.open) {
+          p._vaultStaff = rec.vault.id;
+          if (rec.key && CBZ.cityKeys && CBZ.cityKeys.givePed) CBZ.cityKeys.givePed(p, rec.vault.id, "Vault Key, " + (rec.vault.name || "the bank"));
+        }
         rec.upSeen = false;
       }
       // a hold-up at a window is a robbery: the building's alarm
@@ -456,262 +475,645 @@
   // (the fit-outs are generators on the island build's slice clock,
   // world/disaster_arena.js CBZ.sliceLate: a stage of the room a step)
   function late() { return !!(CBZ.sliceLate && CBZ.sliceLate()); }
+  /* ---- THE PLAN -----------------------------------------------------------
+     A bank is built the way Gang City's branches are (city/bank.js
+     CBZ.bankPlan: hall, teller line, staff side, secure wall, cash room,
+     strongroom). bankPlan itself wants an 18 x 19 m shell with the stair core
+     in a corner; an island bank is 16 x 12 with its stair strip down the
+     whole -x side, and a tower's lift stands in the middle of its lobby, so
+     the same rooms are laid out here, front to back (building-local: the
+     street door on -z at x = 0, the stair on -x):
+
+       the banking hall    the public's: the queue, the advisers' desks, the
+                           manager's glass office in the front corner away
+                           from the stair; the ATM outside on the street wall
+       the teller line     a wall across the building, glazed over the
+                           counter where the windows are, solid elsewhere,
+                           the staff door at its far end (a tower's line is
+                           cut round the lift shaft: a counter either side)
+       the staff side      the tellers' strip behind the windows
+       the secure wall     solid, floor to ceiling; its one door, the back
+                           office's, at the stair end, behind the solid part
+                           of the line
+       the back office     the staff room behind it, its own windows
+       the cash room       off the back office through a door on its side
+                           wall, its window lined; the strongroom opens into it
+       the strongroom      in the back corner away from the stair, its door
+                           ACROSS the building (city/bank.js cityVaultRoom,
+                           handed a door on the stair-side wall), never at
+                           the street
+
+     So from the street door, the windows and the hall you see the line and a
+     wall; a robbery goes through the staff door, the strip, the back office
+     and the cash room's door before it is looking at the vault. */
+  const PT = 0.2;            // a partition: the line's wall, the secure wall
+  const SDW = 1.0;           // a staff door's clear width
+  const CASH_W = 3.0;        // the cash room, in front of the strongroom door
+  const WIN = 1.9;           // a teller window
+  // a tower lobby's lift shaft (its keep-out is the shaft and the apron round it)
+  function coreOf(F) {
+    for (const q of F.keepOut) if (q.why === "lift") {
+      // HARNESS TRAP: the apron is 1.25 m round the shaft's outer face
+      // (world/disaster_arena.js: the keep-out is the car's half-size + 1.4,
+      // the shaft's wall 0.15 outside the car)
+      const a = 1.25;
+      return { x0: q.x0 + a, x1: q.x1 - a, z0: q.z0 + a, z1: q.z1 - a };
+    }
+    return null;
+  }
+  function planBank(b, F, R, hq) {
+    const L = F.local, core = coreOf(F);
+    const lw = b.lw || b.w, ld = b.ld || b.d;
+    const wt = Math.max(0.1, lw / 2 - L.x1);
+    const x0 = R.x0, x1 = R.x1, z0 = R.z0, z1 = R.z1;
+    // the strongroom, by cityVaultRoom's own numbers for a room whose door is
+    // on the stair-side wall: its depth rd runs along x from the far wall,
+    // its width rw front to back, its place lat in z
+    const hDeep = lw / 2 - wt, hTan = ld / 2 - wt;
+    const rdMax = Math.min(Math.min(hq ? 6.2 : 4.6, Math.max(2.9, hDeep * 0.55)), 2 * hDeep - 6.4);
+    const rwMax = Math.min(Math.min(hq ? 8.4 : 6.4, Math.max(3.4, hTan * 0.86)), hTan - 0.4);
+    const back = hTan - 0.3;                       // (its clamp keeps it 0.3 off the back wall)
+    const hallMin = core ? 3.3 : 4.4;              // the door band and a queue
+    let zS, rw;
+    if (core) { zS = core.z1; rw = Math.min(rwMax, back - zS); }
+    else {
+      rw = Math.min(rwMax, 3.4);
+      zS = back - rw;
+      // a shallow plate keeps its hall: the strongroom gives up width first
+      const need = z0 + hallMin + 0.7 + 1.3 + 0.18;
+      if (zS < need) { zS = need; rw = back - zS; }
+    }
+    if (rw < 3.0) return null;
+    const sw0 = zS - 0.18;                          // the secure wall's face on the staff side
+    const zc = core ? Math.max(z0 + hallMin + 0.35, core.z0 + 0.35)
+      : sw0 - Math.min(1.6, sw0 - 0.7 - (z0 + hallMin)) - 0.35;
+    const sm = Math.max(zc + 0.95, sw0 - 0.6);      // the walk along the strip, behind the tellers
+    // along the back: the strongroom, its partition, the cash room, a wall,
+    // the back office (the rest: 2.4 at least)
+    const W = x1 - x0;
+    let rd = Math.min(rdMax, W - 0.15 - CASH_W - PT - 3.0);
+    if (rd < 2.9) rd = Math.min(rdMax, W - 0.15 - CASH_W - PT - 2.4);
+    if (rd < 2.6) return null;
+    const xP = hDeep - rd, xPf = xP - 0.15, xW = xPf - CASH_W - PT / 2;
+    if (xW - PT / 2 - x0 < 2.2) return null;
+    const lat = Math.min(Math.max(0, hTan - rw / 2 - 0.3), zS + rw / 2);
+    // the teller line: across the room, cut round a lift shaft; each run's
+    // staff door at its outside-wall end, 0.6 of wall beside it, and its
+    // windows in the middle of what is left
+    const segs = [];
+    if (core) {
+      if (core.x0 - x0 > 3.2) segs.push({ a: x0, b: core.x0, out: -1 });
+      if (x1 - core.x1 > 3.2) segs.push({ a: core.x1, b: x1, out: 1 });
+    } else segs.push({ a: x0, b: x1, out: 1 });
+    let left = hq ? 4 : 3;
+    for (const s of segs) {
+      const dc = s.out > 0 ? s.b - 0.6 - SDW / 2 : s.a + 0.6 + SDW / 2;
+      s.door = { c: dc, w: SDW };
+      const u0 = s.out > 0 ? s.a + (core ? 0.02 : 0.3) : dc + SDW / 2 + 0.06;
+      const u1 = s.out > 0 ? dc - SDW / 2 - (core ? 0.06 : 0.3) : s.b - 0.02;
+      const len = u1 - u0;
+      const n = len >= WIN ? Math.max(0, Math.min(left, Math.floor(len / WIN))) : (len >= 1.4 && left > 0 ? 1 : 0);
+      s.wins = [];
+      if (!n) { s.ca = s.cb = null; continue; }
+      left -= n;
+      const ww = len >= WIN ? WIN : len, mid = (u0 + u1) / 2;
+      s.ca = mid - n * ww / 2; s.cb = mid + n * ww / 2;
+      for (let i = 0; i < n; i++) s.wins.push(s.ca + ww * (i + 0.5));
+    }
+    // the back office's door: in the secure wall at the stair end, off the
+    // strip of the run in front of it
+    const d2 = { c: x0 + 0.5 + SDW / 2, w: SDW };
+    let d2seg = null;
+    for (const s of segs) if (d2.c > s.a && d2.c < s.b) d2seg = s;
+    if (!d2seg || !segs.some(function (s) { return s.wins.length; })) return null;
+    // the cash room's door: in its side wall, near the front
+    const d3 = { c: zS + 0.35 + SDW / 2, w: SDW };
+    // the manager's glass office in the front corner away from the stair
+    let office = null, loanDesk = null;
+    if (!core) {
+      const ox0 = x1 - 3.4, oz1 = z0 + 3.2;
+      if (ox0 > 2.2 && oz1 < zc - 0.35 - 1.5) office = { x0: ox0, x1: x1, z0: z0, z1: oz1, door: { c: oz1 - 0.75, w: 0.9 } };
+    }
+    // (a tower's hall has no corner for it: the loan desk stands by the stair-side wall)
+    if (!office) loanDesk = { x: x0 + 1.15, z: z0 + 1.5 };
+    return { x0: x0, x1: x1, z0: z0, z1: z1, core: core, hq: hq, zc: zc, zS: zS, sw0: sw0, sm: sm, segs: segs,
+      d2: d2, d2seg: d2seg, rd: rd, rw: rw, lat: lat, xP: xP, xPf: xPf, xW: xW, d3: d3,
+      office: office, loanDesk: loanDesk, hDeep: hDeep, hTan: hTan, wt: wt, lw: lw, ld: ld };
+  }
+
+  /* ---- THE BUILDING OF IT ------------------------------------------------- */
+  const BKC = { trim: 0xf1eee6, skirt: 0xc9c1b2, leaf: 0x6b5a48, steel: 0x59616b, sill: 0x8a8478,
+    marble: 0xd9d3c7, vein: 0xbab2a3, top: 0x23392f, brass: 0xc9a24a, dark: 0x1c1d1f, screen: 0x2e5a86,
+    concrete: 0x8a8c88, vinyl: 0x9a978f, dado: 0xd9d4c7, mullion: 0x3a3d42, handle: 0xc8ccd2 };
+  const NOTE_HEX = 0x5f9c52;     // city/bank.js cityVaultRoom's placeholder for a brick of notes
+  const DOOR_H = 2.15;
+  // a box in the building's frame by (a along the run, n across it from `at`)
+  function runBox(K, run, at, a0, a1, y0, y1, n0, n1, col, o) {
+    if (a1 - a0 < 0.005 || y1 - y0 < 0.005 || n1 - n0 < 0.002) return null;
+    const ca = (a0 + a1) / 2, cn = at + (n0 + n1) / 2;
+    if (run === "x") return K.lbox(ca, (y0 + y1) / 2, cn, a1 - a0, y1 - y0, n1 - n0, col, o);
+    return K.lbox(cn, (y0 + y1) / 2, ca, n1 - n0, y1 - y0, a1 - a0, col, o);
+  }
+  // a door leaf standing open in doorway d of a wall `t` thick: folded flat
+  // against the wall face it swung to (d.side +1/-1 across the wall), or
+  // square to the wall (d.square); hung on the jamb d.hinge (-1 the low end,
+  // +1 the high end)
+  function openLeaf(KF, run, at, d, fy, t) {
+    const d0 = d.c - d.w / 2, d1 = d.c + d.w / 2, dh = d.h || DOOR_H;
+    const lw = d.w - 0.04, side = d.side || 1, hinge = d.hinge || 1, col = d.leafCol || BKC.leaf;
+    if (d.square) {
+      const a = hinge > 0 ? d1 - 0.04 : d0 + 0.04;
+      const n0 = side > 0 ? t / 2 + 0.01 : -t / 2 - 0.01 - lw, n1 = n0 + lw;
+      runBox(KF, run, at, a - 0.02, a + 0.02, fy + 0.01, fy + dh - 0.03, n0, n1, col);
+      const nh = side > 0 ? n1 - 0.08 : n0 + 0.08;
+      runBox(KF, run, at, a - 0.075, a + 0.075, fy + 0.98, fy + 1.01, nh - 0.05, nh + 0.05, BKC.handle);
+      return;
+    }
+    const la = hinge > 0 ? d1 + 0.075 : d0 - 0.075 - lw, lb = la + lw;
+    const n0 = side > 0 ? t / 2 + 0.022 : -t / 2 - 0.062, n1 = n0 + 0.04;
+    runBox(KF, run, at, la, lb, fy + 0.01, fy + dh - 0.03, n0, n1, col);
+    const ah = hinge > 0 ? lb - 0.09 : la + 0.09;
+    runBox(KF, run, at, ah - 0.06, ah + 0.06, fy + 0.98, fy + 1.01, side > 0 ? n1 : n0 - 0.05, side > 0 ? n1 + 0.05 : n0, BKC.handle);
+  }
+  // a partition floor to ceiling along x (at z = at) or z (at x = at), from
+  // a0 to a1, with doorways in it: each an opening with the wall over it, a
+  // casing on both faces, a threshold and its leaf standing open (a bare one,
+  // the counter's glazed opening, is only the hole and the wall over it)
+  function partition(KW, KF, run, at, a0, a1, fy, top, col, doors, t) {
+    t = t || PT;
+    const SOLID = { solid: true };
+    const ds = (doors || []).filter(Boolean).slice().sort(function (p, q) { return p.c - q.c; });
+    let a = a0;
+    const solidRun = function (p0, p1) {
+      runBox(KW, run, at, p0, p1, fy, top, -t / 2, t / 2, col, SOLID);
+      for (const s of [-1, 1]) runBox(KF, run, at, p0, p1, fy, fy + 0.1, s > 0 ? t / 2 : -t / 2 - 0.012, s > 0 ? t / 2 + 0.012 : -t / 2, BKC.skirt);
+    };
+    for (const d of ds) {
+      const d0 = d.c - d.w / 2, d1 = d.c + d.w / 2, dh = d.h || DOOR_H;
+      solidRun(a, d0);
+      runBox(KW, run, at, d0, d1, fy + dh, top, -t / 2, t / 2, col, SOLID);      // the wall over it
+      if (!d.bare) {
+        for (const s of [-1, 1]) {
+          const n0 = s > 0 ? t / 2 : -t / 2 - 0.018, n1 = n0 + 0.018;
+          runBox(KF, run, at, d0 - 0.07, d0, fy, fy + dh + 0.07, n0, n1, BKC.trim);
+          runBox(KF, run, at, d1, d1 + 0.07, fy, fy + dh + 0.07, n0, n1, BKC.trim);
+          runBox(KF, run, at, d0, d1, fy + dh, fy + dh + 0.07, n0, n1, BKC.trim);
+        }
+        runBox(KF, run, at, d0, d1, fy - 0.004, fy + 0.008, -t / 2, t / 2, BKC.sill);
+        if (d.leaf !== false) openLeaf(KF, run, at, d, fy, t);
+      }
+      a = d1;
+    }
+    solidRun(a, a1);
+  }
+  // a glazed office wall: a solid dado, real glass to 2.4, a header to the
+  // ceiling (over the doorway too), mullions; its doorway's leaf stands open
+  function glassWall(b, F, KW, KF, run, at, a0, a1, fy, top, door) {
+    const t = 0.1, SOLID = { solid: true };
+    const pieces = door ? [[a0, door.c - door.w / 2], [door.c + door.w / 2, a1]] : [[a0, a1]];
+    for (const p of pieces) {
+      const l = p[1] - p[0];
+      if (l < 0.05) continue;
+      runBox(KW, run, at, p[0], p[1], fy, fy + 0.9, -t / 2, t / 2, BKC.dado, SOLID);
+      const c = (p[0] + p[1]) / 2;
+      if (run === "x") pane(b, F, c, fy + 1.65, at, l - 0.05, 1.5, 0.03, true);
+      else pane(b, F, at, fy + 1.65, c, 0.03, 1.5, l - 0.05, true);
+      for (const e of [p[0] + 0.02, p[1] - 0.02]) runBox(KF, run, at, e - 0.02, e + 0.02, fy + 0.9, fy + 2.4, -0.035, 0.035, BKC.mullion);
+      runBox(KF, run, at, p[0], p[1], fy + 0.88, fy + 0.93, -0.065, 0.065, BKC.mullion);
+    }
+    runBox(KW, run, at, a0, a1, fy + 2.4, top, -t / 2, t / 2, BKC.dado, SOLID);
+    runBox(KF, run, at, a0, a1, fy + 2.38, fy + 2.42, -0.065, 0.065, BKC.mullion);
+    if (door) {
+      for (const e of [door.c - door.w / 2, door.c + door.w / 2]) runBox(KF, run, at, e - 0.025, e + 0.025, fy, fy + 2.4, -0.06, 0.06, BKC.mullion);
+      openLeaf(KF, run, at, door, fy, t);
+    }
+  }
+  // the teller counter in the line's glazed opening: the public face to -z
+  // (marble panels between dark pilasters on a plinth, a brass bead, the
+  // green marble top, a brass foot rail), the glass on the counter's middle
+  // line; per window a deal tray, a speak grille, the window's number, the
+  // teller's screen and keyboard on his half of the top, his cash drawer
+  function tellerCounter(b, F, KF, s, zc, fy) {
+    const ca = s.ca, cb = s.cb, len = cb - ca, cx = (ca + cb) / 2, D = 0.7;
+    const zf = zc - D / 2, zb = zc + D / 2, ww = len / s.wins.length;
+    KF.lbox(cx, fy + 0.06, zc + 0.02, len, 0.12, D - 0.04, BKC.dark);
+    KF.lbox(cx, fy + 0.6, zc + 0.03, len, 0.96, D - 0.1, BKC.marble);
+    const np = Math.max(1, Math.round(len / 0.75));
+    for (let i = 0; i < np; i++) {
+      const x = ca + (i + 0.5) * len / np, pw = len / np - 0.12;
+      KF.lbox(x, fy + 0.6, zf + 0.035, pw, 0.72, 0.03, BKC.marble);
+      KF.lbox(x, fy + 0.6, zf + 0.017, pw - 0.1, 0.62, 0.006, BKC.vein);
+    }
+    for (let i = 0; i <= np; i++) KF.lbox(ca + i * len / np, fy + 0.6, zf + 0.04, 0.05, 0.96, 0.05, BKC.dark);
+    KF.lbox(cx, fy + 1.105, zf + 0.04, len, 0.03, 0.04, BKC.brass);
+    KF.lbox(cx, fy + 1.145, zc, len + 0.04, 0.05, D + 0.1, BKC.top);
+    KF.lbox(cx, fy + 0.16, zf - 0.15, len - 0.1, 0.04, 0.04, BKC.brass);
+    const ns = Math.max(2, Math.round((len - 0.4) / 0.9) + 1);
+    for (let i = 0; i < ns; i++) KF.lbox(ca + 0.2 + i * (len - 0.4) / (ns - 1), fy + 0.16, zf - 0.08, 0.025, 0.025, 0.15, BKC.brass);
+    // the collider: the counter, to the top
+    KF.lbox(cx, fy + 0.585, zc, len, 1.17, D, 0, { solid: true, noVis: true });
+    // the glass and its brass frame, a pane a window
+    for (let i = 0; i <= s.wins.length; i++) KF.lbox(ca + i * ww, fy + 1.75, zc, 0.05, 1.16, 0.06, BKC.brass);
+    KF.lbox(cx, fy + 2.3, zc, len, 0.04, 0.08, BKC.brass);
+    for (const wx of s.wins) {
+      pane(b, F, wx, fy + 1.745, zc, ww - 0.07, 1.13, 0.03, true);
+      KF.lbox(wx, fy + 1.178, zc - 0.17, 0.34, 0.016, 0.26, 0x8c8f93);                    // the deal tray
+      KF.lbox(wx, fy + 1.55, zc - 0.024, 0.13, 0.13, 0.012, 0x6b6f75);                    // the speak grille
+      KF.lbox(wx, fy + 2.41, zc - PT / 2 - 0.004, 0.16, 0.1, 0.006, 0xf2ecd8, { glow: true });   // its number
+      KF.lbox(wx - 0.2, fy + 1.178, zc + 0.24, 0.2, 0.016, 0.14, 0x1a1b1e);              // the teller's screen, on its foot
+      KF.lbox(wx - 0.2, fy + 1.28, zc + 0.24, 0.03, 0.2, 0.03, 0x1a1b1e);
+      KF.lbox(wx - 0.2, fy + 1.46, zc + 0.215, 0.46, 0.29, 0.035, 0x1a1b1e);
+      KF.lbox(wx - 0.2, fy + 1.46, zc + 0.235, 0.42, 0.25, 0.004, BKC.screen, { glow: true });
+      KF.lbox(wx + 0.14, fy + 1.178, zc + 0.26, 0.4, 0.016, 0.14, 0x23262b);             // the keyboard
+      KF.lbox(wx, fy + 0.86, zb + 0.008, 0.46, 0.13, 0.016, 0x2a2c30);                   // the cash drawer
+      KF.lbox(wx, fy + 0.86, zb + 0.024, 0.14, 0.014, 0.016, 0xb4b8bd);
+    }
+  }
+  // a ceiling of lay-in panels over a room (lenses only: no light objects)
+  function ceilPanels(K, x0, x1, z0, z1, top) {
+    const W = x1 - x0, D = z1 - z0;
+    if (W < 0.8 || D < 0.8) return;
+    const nx = Math.max(1, Math.round(W / 2.4)), nz = Math.max(1, Math.round(D / 2.4));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const x = x0 + W * (i + 0.5) / nx, z = z0 + D * (j + 0.5) / nz;
+      K.lbox(x, top - 0.012, z, 0.64, 0.024, 0.64, 0xdcdad4);
+      K.lbox(x, top - 0.028, z, 0.58, 0.006, 0.58, 0xf7f4ea, { glow: true });
+    }
+  }
+  // a brick of notes for the strongroom's shelves: the stack, its printed top
+  // note, two paper straps round it (city/bank.js draws it as one green box)
+  function noteBrick(K, lx, ly, lz, w, h, d) {
+    K.lbox(lx, ly, lz, w, h, d, 0x6c8a5e);
+    K.lbox(lx, ly + h / 2 + 0.002, lz, w * 0.96, 0.004, d * 0.96, 0x9db48a);
+    const alongX = w >= d, Lg = alongX ? w : d;
+    for (const s of [-0.27, 0.27]) {
+      if (alongX) K.lbox(lx + s * Lg, ly, lz, 0.035, h + 0.006, d + 0.006, 0xe9e1c9);
+      else K.lbox(lx, ly, lz + s * Lg, w + 0.006, h + 0.006, 0.035, 0xe9e1c9);
+    }
+  }
+  // the keeper's way to the strongroom door (city/keepers.js asks v.route):
+  // through the staff door, along the strip, the back office's door, round
+  // to the cash room's door, to the face of the strongroom door
+  function bankRoute(F, BP) {
+    const W = function (x, z) { return F.toWorld(x, z); };
+    return function (px, pz) {
+      const l = F.toLocal(px, pz), way = [];
+      const front = { x: BP.xPf - 0.85, z: BP.lat };
+      if (l.x > BP.xW && l.z > BP.zS) return [W(front.x, front.z)];
+      if (l.z <= BP.zS) {
+        const s2 = BP.d2seg, O = BP.office;
+        if (l.z > BP.zc + 0.35) {
+          // on a strip: along it, and out through its staff door if it is not the one by the back office
+          let seg = s2;
+          for (const s of BP.segs) if (l.x >= s.a && l.x <= s.b) seg = s;
+          way.push({ x: l.x, z: BP.sm });
+          if (seg !== s2) way.push({ x: seg.door.c, z: BP.sm }, { x: seg.door.c, z: BP.zc - 0.95 });
+        } else if (O && l.x > O.x0 && l.z < O.z1) {
+          // the manager's office: round his desk, out through his door
+          way.push({ x: Math.min(l.x, O.x1 - 0.35), z: O.z1 - 0.45 }, { x: O.x0 + 0.55, z: O.door.c }, { x: O.x0 - 0.7, z: O.door.c }, { x: O.x0 - 0.7, z: O.z1 + 0.6 });
+        } else if (l.z < BP.zc - 1.25) {
+          // the hall: up to the row in front of the counter first (round the office)
+          way.push({ x: O && l.z < O.z1 + 0.3 ? Math.min(l.x, O.x0 - 0.35) : l.x, z: BP.zc - 0.95 });
+        }
+        if (l.z <= BP.zc + 0.35 || way.length > 1) way.push({ x: s2.door.c, z: BP.zc - 0.95 }, { x: s2.door.c, z: BP.sm });
+        way.push({ x: BP.d2.c, z: BP.sm }, { x: BP.d2.c, z: BP.zS + 0.8 });
+      }
+      way.push({ x: BP.xW - 0.7, z: BP.d3.c }, { x: BP.xW + 0.8, z: BP.d3.c }, front);
+      return way.map(function (p) { return W(p.x, p.z); });
+    };
+  }
+
   function* fitBank(b, lot) {
-    const IV = CBZ.islandVenue;
+    const IV = CBZ.islandVenue, FIT = CBZ.islandFit;
+    if (!FIT || !FIT.kit || !FIT.room) return null;
     IV.clear(b, 0);
     const F = IV.floor(b, 0), L = F.local, fy = F.yLocal;
-    const lb = lot.building.lbox;
     const hq = (b.storeys | 0) >= 8;
     const name = b.name || BANK_NAMES[(h01(b, "bankname") * BANK_NAMES.length) | 0];
     const V = venue("bank", b, F);
-    const made = { vault: null, safes: [], drawers: [] };
-
-    // ---- THE STRONGROOM at the back, pushed to the +x side (the stairs are -x)
+    const made = { vault: null, safes: [], drawers: [], stations: [] };
+    // (a window, the loan desk, the ATM: they leave with the island, or a
+    // bank built again stood two of each on the same spot)
+    const station = function (st) { CBZ.bankStations.push(st); made.stations.push(st); return st; };
+    const top = FIT.ceil(b, 0);
+    const paint = b.interior && b.interior.paint != null ? b.interior.paint : 0xe4ded2;
+    const BP = planBank(b, F, FIT.room(b, 0), hq);
+    const KW = FIT.kit(b, { name: "bank-walls", los: true });
+    const KF = FIT.kit(b, { name: "bank" });
+    const KO = FIT.kit(b, { name: "bank-street", rooms: false });
     const money = hq ? 12e6 + h01(b, "vault$") * 18e6 : 4e5 + h01(b, "vault$") * 8e5;
     const till = vaultTill(money, hq ? 30 : 7);
-    const shim = { cx: b.ox, cz: b.oz, x: b.x, z: b.z, kind: "bank",
-      building: { lbox: lb, w: lot.building.w, d: lot.building.d, wt: lot.building.wt, floorTops: lot.building.floorTops,
-        ox: 0, oz: 0, door: { x: 0, z: -lot.building.d / 2, nx: 0, nz: 1 }, frame: { toWorld: F.toWorld },
-        gy: b.gy, group: b.group, name: name } };
+
+    // ---- THE STRONGROOM: its "street door" is the stair-side wall, so it
+    // opens across the building into the cash room
     let v = null;
-    if (CBZ.cityVaultRoom) {
-      try { v = CBZ.cityVaultRoom(shim, { tier: hq ? "reserve" : "count", kind: "bank", name: name, lat: -99, till: { src: till, point: "vault" } }); }
+    if (BP && CBZ.cityVaultRoom) {
+      const vbox = function (lx, ly, lz, w, h, d, col, o) {
+        o = o || {};
+        if (col === NOTE_HEX && h > 0.1 && h < 0.13) { noteBrick(KF, lx, ly, lz, w, h, d); return true; }
+        if (o.solid) return KW.lbox(lx, ly, lz, w, h, d, col, { solid: true });
+        if (o.emissive != null) return KF.lbox(lx, ly, lz, w, h, d, col, { emissive: o.emissive });
+        return KF.lbox(lx, ly, lz, w, h, d, col);
+      };
+      const shim = { cx: b.ox, cz: b.oz, x: b.x, z: b.z, kind: "bank",
+        building: { lbox: vbox, w: BP.lw, d: BP.ld, wt: BP.wt, floorTops: lot.building.floorTops, FH: top + 0.06,
+          ox: 0, oz: 0, door: { x: -BP.lw / 2, z: 0, nx: 1, nz: 0 }, frame: { toWorld: F.toWorld },
+          gy: b.gy, group: b.group, name: name } };
+      try { v = CBZ.cityVaultRoom(shim, { tier: hq ? "reserve" : "count", kind: "bank", name: name, lat: BP.lat, rd: BP.rd, rw: BP.rw, till: { src: till, point: "vault" } }); }
       catch (e) { v = null; console.error("[island bank vault]", e); }
+      // the walls round it follow the room it actually got
+      if (v) {
+        BP.xP = v.plx; BP.xPf = v.plx - 0.15; BP.lat = v.plz;
+        // (it was built in the building's own frame; from here on its facing
+        // is read in the world: city/keepers.js steps the man who opened it
+        // out of the doorway along it)
+        const o = F.toWorld(0, 0), e = F.toWorld(1, 0);
+        v.inx = Math.round(e.x - o.x); v.inz = Math.round(e.z - o.z);
+      }
     }
-    if (late()) yield 0;
     made.vault = v;
-    let zPart, doorX, doorW;
-    if (v) { zPart = v.plz; doorX = v.plx; doorW = v.dw; claim(b, 0, { x0: v.plx - v.rw / 2 - 0.3, x1: v.plx + v.rw / 2 + 0.3, z0: v.plz - 0.3, z1: L.z1 }); }
-    else {
-      // a floorplate too small for a room still has the bank's strongbox
+    if (late()) yield 0;
+
+    if (BP) {
+      // ---- THE WALLS: the teller line, the secure wall, the cash room's side
+      // wall and its lined window, the manager's glass office
+      for (const s of BP.segs) {
+        const doors = [{ c: s.door.c, w: s.door.w, side: 1, hinge: s.out > 0 ? -1 : 1, square: !!BP.core }];
+        if (s.wins.length) doors.push({ c: (s.ca + s.cb) / 2, w: s.cb - s.ca, h: 2.32, bare: true });
+        partition(KW, KF, "x", BP.zc, s.a, s.b, fy, top, paint, doors);
+        if (s.wins.length) tellerCounter(b, F, KF, s, BP.zc, fy);
+        claim(b, 0, { x0: s.a, x1: s.b, z0: BP.zc - 0.45, z1: BP.zc + 0.45 });
+      }
+      const zw = BP.zS - 0.08;
+      if (BP.core) {
+        partition(KW, KF, "x", zw, BP.x0, BP.core.x0, fy, top, paint, [{ c: BP.d2.c, w: BP.d2.w, side: 1, hinge: 1 }]);
+        partition(KW, KF, "x", zw, BP.core.x1, BP.x1, fy, top, paint, []);
+      } else partition(KW, KF, "x", zw, BP.x0, BP.x1, fy, top, paint, [{ c: BP.d2.c, w: BP.d2.w, side: 1, hinge: 1 }]);
+      partition(KW, KF, "z", BP.xW, BP.zS + 0.02, BP.z1, fy, top, paint, [{ c: BP.d3.c, w: BP.d3.w, side: 1, hinge: 1, leafCol: BKC.steel }]);
+      // (the cash room's window, and the slot behind the strongroom: lined)
+      KW.lbox((BP.xW + BP.x1) / 2, (fy + top) / 2, BP.z1 - 0.075, BP.x1 - BP.xW, top - fy, 0.15, paint, { solid: true });
+      // the floors behind the line: vinyl on the staff side, concrete where the money is
+      const stripZ0 = BP.zc + 0.35, stripZ1 = BP.sw0;
+      for (const s of BP.segs) {
+        KF.lbox((s.a + s.b) / 2, fy + 0.004, (stripZ0 + stripZ1) / 2, s.b - s.a, 0.008, stripZ1 - stripZ0, BKC.vinyl);
+        ceilPanels(KF, s.a, s.b, stripZ0, stripZ1, top);
+      }
+      KF.lbox((BP.x0 + BP.xW) / 2, fy + 0.004, (BP.zS + BP.z1) / 2, BP.xW - BP.x0, 0.008, BP.z1 - BP.zS, BKC.vinyl);
+      KF.lbox((BP.xW + BP.x1) / 2, fy + 0.004, (BP.zS + BP.z1) / 2, BP.x1 - BP.xW, 0.008, BP.z1 - BP.zS, BKC.concrete);
+      ceilPanels(KF, BP.x0, BP.xW - 0.1, BP.zS, BP.z1 - 0.1, top);
+      ceilPanels(KF, BP.xW + 0.1, BP.xPf, BP.zS, BP.z1 - 0.15, top);
+      // the cash room: the key cabinet by its door, the camera in its corner, the sign on its door
+      // (the cabinet past the door's open leaf; the sign over the door, on the office side)
+      const kz = Math.min(BP.d3.c + 2.1, BP.z1 - 0.45);
+      KF.lbox(BP.xW + PT / 2 + 0.03, fy + 1.55, kz, 0.06, 0.5, 0.36, BKC.steel);
+      KF.lbox(BP.xW + PT / 2 + 0.065, fy + 1.55, kz, 0.01, 0.42, 0.3, 0x3a3f46);
+      KF.lbox(BP.xW + PT / 2 + 0.1, top - 0.1, BP.z1 - 0.4, 0.12, 0.1, 0.22, 0xe8e4da);
+      KF.lbox(BP.xW - PT / 2 - 0.006, fy + DOOR_H + 0.27, BP.d3.c, 0.008, 0.16, 0.56, 0xb8322a);
+      KF.lbox(BP.xW - PT / 2 - 0.011, fy + DOOR_H + 0.27, BP.d3.c, 0.004, 0.04, 0.44, 0xf2efe6);
+      if (BP.office) {
+        const O = BP.office;
+        glassWall(b, F, KW, KF, "z", O.x0, O.z0, O.z1 + 0.05, fy, top, { c: O.door.c, w: O.door.w, side: 1, hinge: -1, leafCol: 0x4a3426 });
+        glassWall(b, F, KW, KF, "x", O.z1, O.x0 - 0.05, O.x1, fy, top, null);
+        claim(b, 0, { x0: O.x0 - 0.1, x1: O.x1, z0: O.z0, z1: O.z1 + 0.1 });
+        KF.lbox((O.x0 + O.x1) / 2, fy + 0.004, (O.z0 + O.z1) / 2, O.x1 - O.x0, 0.008, O.z1 - O.z0, 0x6a5a4a);   // the office's carpet
+      }
+    } else {
+      // a plate too small for the rooms still has the bank's strongbox
       const sf = placeSafe(b, { grade: "strong", of: Math.round(money * 0.25), name: name + " strongbox", venue: V.kind });
       if (sf) made.safes.push(sf);
-      zPart = L.z1 - 1.6; doorX = L.x1 - 1.2; doorW = 1.4;
     }
+    if (late()) yield 0;
 
-    // ---- THE TELLER LINE: across the hall 1.9 m in front of the strongroom with
-    // a staff gap at its door, or (a tower, whose lift stands mid-lobby) along
-    // the back beside the strongroom, past the lift's apron
-    const runsAt = function (zc) {
-      let runs = [[L.x0 + 0.25, L.x1 - 0.25]];
-      const cut = function (a, z) { const out = []; for (const r of runs) { if (z <= r[0] || a >= r[1]) { out.push(r); continue; } if (a > r[0]) out.push([r[0], a]); if (z < r[1]) out.push([z, r[1]]); } runs = out; };
-      for (const q of F.keepOut) if (q.z0 < zc + 0.5 && q.z1 > zc - 0.5) cut(q.x0 - 0.1, q.x1 + 0.1);
-      for (const q of (b._moneyRects || [])) if (q.k === 0 && q.z0 < zc + 0.5 && q.z1 > zc - 0.5) cut(q.x0, q.x1);
-      if (zc < zPart) cut(doorX - doorW / 2 - 0.45, doorX + doorW / 2 + 0.45);
-      return runs.filter(function (r) { return r[1] - r[0] >= 1.3; });
-    };
-    const cands = [Math.max(L.z0 + 3.4, zPart - 1.9)];
-    for (const q of F.keepOut) if (q.why === "lift" && q.z1 + 0.7 < L.z1 - 1.3) cands.push(q.z1 + 0.7);
-    let zc = cands[0], runs = [], best = -1;
-    for (const c of cands) {
-      if (c + 0.75 > L.z1 - 0.3 || (c < zPart && c > zPart - 0.9)) continue;
-      const rs = runsAt(c);
-      let tot = 0; for (const r of rs) tot += r[1] - r[0];
-      if (tot > best) { best = tot; zc = c; runs = rs; }
-    }
-    {
-      let n = 0;
-      for (const r of runs) {
-        const len = r[1] - r[0];
-        if (len < 1.3) continue;
-        const cx = (r[0] + r[1]) / 2;
-        lb(cx, fy + 0.55, zc, len, 1.1, 0.7, 0x5a4634, { solid: true });
-        lb(cx, fy + 1.13, zc, len + 0.06, 0.06, 0.78, 0xb8963e);
-        // glass to head height: the public side and the money side
-        pane(b, F, cx, fy + 1.75, zc + 0.12, len - 0.06, 1.1, 0.04, true);
-        claim(b, 0, { x0: r[0], x1: r[1], z0: zc - 0.4, z1: zc + 0.4 });
-        const windows = Math.max(1, Math.min(hq ? 3 : 2, Math.floor(len / 1.6)));
-        for (let i = 0; i < windows && n < (hq ? 4 : 3); i++, n++) {
-          const wx = r[0] + len * (i + 0.5) / windows;
-          lb(wx, fy + 1.3, zc + 0.18, 0.36, 0.26, 0.05, 0x1b2a3c);       // the teller's screen
-          lb(wx, fy + 1.17, zc + 0.05, 0.3, 0.02, 0.22, 0x23262b);        // the keyboard
-          const tp = F.toWorld(wx, zc + 0.75), sp = F.toWorld(wx, zc - 0.75);
-          const rec = post(b, wx, zc + 0.75, Math.PI, { venue: V, job: "bank teller" });
-          let dr = null;
-          if (CBZ.cityBankDrawerDeclare) {
-            dr = CBZ.cityBankDrawerDeclare(null, n, tp.x, tp.z, hq ? 8000 + h01(b, "drw" + n) * 12000 : 2500 + h01(b, "drw" + n) * 6500);
-            if (dr) { dr.y = F.y; dr.teller = rec; dr.venue = V; dr.x = sp.x; dr.z = sp.z; DRAWERS.push(dr); made.drawers.push(dr); }
-          }
-          CBZ.bankStations.push({ kind: "teller", x: sp.x, y: F.y, z: sp.z, reach: 2.4, name: name, teller: rec, ok: open(rec) });
+    // ---- THE TELLERS, a drawer and a window each
+    let n = 0;
+    if (BP) for (const s of BP.segs) {
+      for (const wx of s.wins) {
+        const tp = F.toWorld(wx, BP.zc + 0.75), sp = F.toWorld(wx, BP.zc - 0.75);
+        const rec = post(b, wx, BP.zc + 0.75, Math.PI, { venue: V, job: "bank teller", vault: v, exit: { lx: s.door.c, lz: BP.zc + 0.75 } });
+        let dr = null;
+        if (CBZ.cityBankDrawerDeclare) {
+          dr = CBZ.cityBankDrawerDeclare(null, n, tp.x, tp.z, hq ? 8000 + h01(b, "drw" + n) * 12000 : 2500 + h01(b, "drw" + n) * 6500);
+          if (dr) { dr.y = F.y; dr.teller = rec; dr.venue = V; dr.x = sp.x; dr.z = sp.z; DRAWERS.push(dr); made.drawers.push(dr); }
         }
+        station({ kind: "teller", x: sp.x, y: F.y, z: sp.z, reach: 2.4, name: name, teller: rec, ok: open(rec) });
+        n++;
       }
     }
 
-    if (late()) yield 0;
-    // ---- THE MANAGER'S OFFICE: glass walls in the front +x corner, the loan desk
-    const ox0 = Math.max(1.7, L.x1 - 3.4), ox1 = L.x1, oz0 = L.z0 + 2.6, oz1 = Math.min(oz0 + 3.2, zc - 1.0);
+    // ---- THE MANAGER: in his glass office with the loan desk (in a tower's
+    // hall, at a desk by the wall). He carries the strongroom's key.
     let manager = null;
-    if (ox1 - ox0 >= 2.2 && oz1 - oz0 >= 2.2 && free(b, F, 0, { x0: ox0, x1: ox1, z0: oz0, z1: oz1 })) {
-      const wallH = 2.5, midZ = (oz0 + oz1) / 2;
-      // the front glass (toward the street) and the back glass, low solid band under both
-      for (const z of [oz0, oz1]) {
-        lb((ox0 + ox1) / 2, fy + 0.45, z, ox1 - ox0, 0.9, 0.1, 0xd9d4c7, { solid: true, los: false });
-        pane(b, F, (ox0 + ox1) / 2, fy + 0.9 + (wallH - 0.9) / 2, z, ox1 - ox0, wallH - 0.9, 0.04, true);
-      }
-      // the side glass with the office door in it (the gap at its front end)
-      const dz0 = oz0 + 1.1, sideLen = oz1 - dz0;
-      lb(ox0, fy + 0.45, dz0 + sideLen / 2, 0.1, 0.9, sideLen, 0xd9d4c7, { solid: true });
-      pane(b, F, ox0, fy + 0.9 + (wallH - 0.9) / 2, dz0 + sideLen / 2, 0.04, wallH - 0.9, sideLen, true);
-      lb(ox0, fy + wallH + 0.05, (oz0 + oz1) / 2, 0.12, 0.1, oz1 - oz0, 0xd9d4c7);
-      // the desk across the office, the manager behind it facing the door
-      const dx = ox1 - 1.1;
-      lb(dx, fy + 0.38, midZ, 0.8, 0.76, 1.6, 0x4a3426, { solid: true });
-      lb(dx + 0.12, fy + 0.95, midZ, 0.05, 0.32, 0.5, 0x1b2a3c);
-      lb(dx - 0.9, fy + 0.25, midZ + 0.4, 0.5, 0.5, 0.5, 0x2f3640);        // the chair you sit in
-      lb(dx - 0.9, fy + 0.25, midZ - 0.4, 0.5, 0.5, 0.5, 0x2f3640);
-      claim(b, 0, { x0: ox0, x1: ox1, z0: oz0, z1: oz1 });
-      manager = post(b, ox1 - 0.4, midZ, -Math.PI / 2, { venue: V, job: "bank manager" });
+    if (BP && BP.office) {
+      const O = BP.office, midZ = (O.z0 + O.z1) / 2 - 0.2, dx = O.x1 - 1.15;
+      KF.furnish("desk", dx, midZ, fy, -Math.PI / 2, { len: 1.6, deep: 0.8, tone: "exec" });
+      KF.furnish("chair", dx - 0.95, midZ - 0.36, fy, Math.PI / 2, { tone: "exec" });
+      KF.furnish("chair", dx - 0.95, midZ + 0.36, fy, Math.PI / 2, { tone: "exec" });
+      KF.furnish("credenza", O.x1 - 0.25, O.z0 + 0.55, fy, -Math.PI / 2, { len: 0.9 });
+      claim(b, 0, { x0: O.x0, x1: O.x1, z0: O.z0, z1: O.z1 });
+      // (he stands at the end of his desk, not in its chair: an island
+      // post stands; at closing he goes from behind it, not through it)
+      manager = post(b, O.x1 - 0.55, midZ + 1.05, -Math.PI / 2, { venue: V, job: "bank manager", vault: v, key: true, exit: { lx: O.x1 - 0.4, lz: O.z1 - 0.35 } });
       const lp = F.toWorld(dx - 1.25, midZ);
-      CBZ.bankStations.push({ kind: "loan", x: lp.x, y: F.y, z: lp.z, reach: 2.6, name: name, manager: manager, ok: open(manager) });
-    } else {
-      // no room for an office: the loan desk stands in the hall
-      const dx = L.x1 - 1.2, dz = L.z0 + 3.2;
-      if (free(b, F, 0, { x0: dx - 0.5, x1: dx + 0.5, z0: dz - 0.9, z1: dz + 0.9 })) {
-        lb(dx, fy + 0.38, dz, 0.8, 0.76, 1.5, 0x4a3426, { solid: true });
-        claim(b, 0, { x0: dx - 0.5, x1: dx + 0.5, z0: dz - 0.9, z1: dz + 0.9 });
-        manager = post(b, dx + 0.55, dz, -Math.PI / 2, { venue: V, job: "bank manager" });
-        const lp = F.toWorld(dx - 0.95, dz);
-        CBZ.bankStations.push({ kind: "loan", x: lp.x, y: F.y, z: lp.z, reach: 2.6, name: name, manager: manager, ok: open(manager) });
-      }
+      station({ kind: "loan", x: lp.x, y: F.y, z: lp.z, reach: 2.6, name: name, manager: manager, ok: open(manager) });
+    } else if (BP && BP.loanDesk) {
+      // (planned clear of the lift: its keep-out's apron is only the lift door's)
+      const D = BP.loanDesk;
+      KF.furnish("desk", D.x, D.z, fy, Math.PI / 2, { len: 1.5, deep: 0.8, tone: "exec" });
+      KF.furnish("chair", D.x + 0.95, D.z, fy, -Math.PI / 2, { tone: "exec" });
+      claim(b, 0, { x0: D.x - 1.0, x1: D.x + 1.1, z0: D.z - 0.85, z1: D.z + 0.85 });
+      manager = post(b, D.x - 0.6, D.z + 1.0, Math.PI / 2, { venue: V, job: "bank manager", vault: v, key: true, exit: { lx: D.x - 0.6, lz: D.z + 1.1 } });
+      const lp = F.toWorld(D.x + 1.25, D.z);
+      station({ kind: "loan", x: lp.x, y: F.y, z: lp.z, reach: 2.6, name: name, manager: manager, ok: open(manager) });
     }
-
     if (late()) yield 0;
-    // ---- THE ATM on the street wall, right of the door, with its own cassette
-    const ldh = lot.building.d / 2;
-    const ax = Math.min(L.x1 - 0.5, 2.0);
-    lb(ax, fy + 0.8, -ldh - 0.24, 0.72, 1.6, 0.44, 0x2b3644, { solid: true, outside: true });
-    lb(ax, fy + 1.18, -ldh - 0.47, 0.5, 0.48, 0.04, 0x3a4658, { outside: true });
-    lb(ax, fy + 1.24, -ldh - 0.5, 0.32, 0.24, 0.02, 0x1d3a5c, { outside: true });
-    lb(ax, fy + 0.95, -ldh - 0.5, 0.26, 0.03, 0.02, 0x0c0d0f, { outside: true });     // the slot
+
+    // ---- THE ATM in the street wall, right of the door, with its own cassette
+    // HARNESS TRAP: 2 m right of the door is where it always stood; the
+    // facade's windows are placed by city/facade_openings.js's scan, which
+    // this file cannot read, so one may sit behind its surround
+    const ldh = (b.ld || b.d) / 2, ax = Math.min(L.x1 - 0.7, 2.0), zw = -ldh;
+    KO.lbox(ax, fy + 1.15, zw - 0.03, 1.0, 2.3, 0.06, 0x23262b);                        // the surround
+    KO.lbox(ax, fy + 2.12, zw - 0.065, 0.86, 0.16, 0.012, 0x2f6fd6, { glow: true });     // the lit header
+    KO.lbox(ax, fy + 2.12, zw - 0.072, 0.4, 0.05, 0.004, 0xeaf2ff, { glow: true });
+    KO.lbox(ax, fy + 0.5, zw - 0.2, 0.74, 1.0, 0.34, 0x2e3238, { solid: true });          // the body
+    KO.lbox(ax, fy + 1.27, zw - 0.14, 0.7, 0.56, 0.22, 0xa9afb6);                       // the brushed fascia
+    for (const sx of [-1, 1]) KO.lbox(ax + sx * 0.37, fy + 1.32, zw - 0.25, 0.04, 0.5, 0.18, 0x2e3238);   // the hood's cheeks
+    KO.lbox(ax, fy + 1.59, zw - 0.27, 0.78, 0.04, 0.22, 0x2e3238);                      // the hood
+    KO.lbox(ax, fy + 1.36, zw - 0.255, 0.4, 0.28, 0.012, 0x15181c);                     // the screen
+    KO.lbox(ax, fy + 1.36, zw - 0.262, 0.34, 0.22, 0.004, 0x3a7fd0, { glow: true });
+    KO.lbox(ax, fy + 1.03, zw - 0.33, 0.34, 0.03, 0.16, 0x3a3e44);                      // the keypad shelf
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++)
+      KO.lbox(ax - 0.06 + c * 0.05, fy + 1.05, zw - 0.28 - r * 0.03, 0.036, 0.012, 0.022, r === 3 && c !== 1 ? (c ? 0x2e9a4a : 0xc23a2e) : 0xc9cdd2);
+    KO.lbox(ax + 0.22, fy + 1.16, zw - 0.255, 0.1, 0.03, 0.02, 0x111214);               // the card slot
+    KO.lbox(ax + 0.22, fy + 1.16, zw - 0.266, 0.07, 0.006, 0.004, 0x3adf6a, { glow: true });
+    KO.lbox(ax, fy + 0.96, zw - 0.255, 0.3, 0.05, 0.02, 0x111214);                      // the cash slot
     const cas = { _of: hq ? 120000 : 40000, _bal: 0, _day: -1 };
     cas._bal = cas._of;
     if (CBZ.cityTill && CBZ.cityTill.declare) {
       CBZ.cityTill.declare(cas, { name: name + " ATM", kind: "atm", point: "vault",
         amount: function () { const d = (CBZ.paceDay ? CBZ.paceDay() : 0) | 0; if (cas._day !== d) { cas._day = d; cas._bal = cas._of; } return cas._bal; },
-        drain: function (n) { cas._bal = Math.max(0, cas._bal - n); } });
+        drain: function (nn) { cas._bal = Math.max(0, cas._bal - nn); } });
     }
-    const ap = F.toWorld(ax, -ldh - 1.0);
-    CBZ.bankStations.push({ kind: "atm", x: ap.x, y: b.gy + fy, z: ap.z, reach: 2.2, name: name, box: cas });
-
+    const ap = F.toWorld(ax, zw - 1.0);
+    station({ kind: "atm", x: ap.x, y: b.gy + fy, z: ap.z, reach: 2.2, name: name, box: cas });
     if (late()) yield 0;
-    // ---- THE GUARDS: one at the strongroom door (two at the HQ), one on the hall at the HQ
-    let guards = 0;
-    for (const gz of [zPart - 0.95, zPart - 1.5]) for (const s of [-1, 1]) {
-      if (guards >= (hq ? 2 : 1)) break;
-      const gx = Math.max(L.x0 + 0.5, Math.min(L.x1 - 0.5, doorX + s * (doorW / 2 + 0.7)));
-      const r = { x0: gx - 0.3, x1: gx + 0.3, z0: gz - 0.3, z1: gz + 0.3 };
-      if (!free(b, F, 0, r)) continue;
-      claim(b, 0, r);
-      post(b, gx, gz, Math.PI, { venue: V, job: "vault guard", armed: true, hp: 150 });
-      guards++;
-    }
-    if (hq) {
-      const hx = Math.max(L.x0 + 0.6, Math.min(L.x1 - 0.6, -2.4));
-      if (free(b, F, 0, { x0: hx - 0.3, x1: hx + 0.3, z0: L.z0 + 2.6, z1: L.z0 + 3.2 })) {
-        post(b, hx, L.z0 + 2.9, 0, { venue: V, job: "security guard", armed: true, hp: 150 });
+
+    // ---- THE GUARDS: the vault guard in the cash room, out of the door's
+    // swing (the HQ's second by the back office door), and one on the hall by
+    // the staff door, watching the room
+    if (BP) {
+      // (facing the cash room's door: the way anybody comes in)
+      const gx = BP.xW + 0.65;
+      post(b, gx, BP.lat, Math.atan2(BP.xW - gx, BP.d3.c - BP.lat), { venue: V, job: "vault guard", armed: true, vault: v, key: true, exit: { lx: gx, lz: BP.lat } });
+      if (hq) post(b, BP.d2.c + 0.9, BP.sw0 - 0.45, Math.PI, { venue: V, job: "vault guard", armed: true, vault: v, key: true, exit: { lx: BP.d2.c, lz: BP.sm } });
+      // (by the staff door, or inside the street door watching the room)
+      const s = BP.segs[0];
+      for (const c of [[s.door.c - s.out * 1.1, BP.zc - 0.95, Math.PI], [s.door.c, BP.zc - 1.7, Math.PI], [2.3, BP.z0 + 1.0, 0]]) {
+        if (!free(b, F, 0, { x0: c[0] - 0.3, x1: c[0] + 0.3, z0: c[1] - 0.3, z1: c[1] + 0.3 })) continue;
+        post(b, c[0], c[1], c[2], { venue: V, job: "security guard", armed: true, vault: v });
+        break;
       }
     }
-    // the hall itself: stone, the queue, the desks, the lights, the name
     if (late()) yield 0;
-    yield* dressHall(b, { zc: zc, runs: runs, zPart: zPart, name: name, hq: hq });
-    // a strongroom blown or opened: the building's alarm
-    if (v) v._venue = V;
+
+    // ---- the rooms' furnishing, then the merge
+    if (BP) {
+      yield* dressHall(b, BP, KF, name);
+      yield* dressBack(b, BP, KF);
+    }
+    yield* KW.flushSteps();
+    yield* KF.flushSteps();
+    yield* KO.flushSteps();
+    if (v) {
+      v._venue = V;
+      if (BP) {
+        v.route = bankRoute(F, BP);
+        // its door is worked from the cash room, not through the secure wall
+        const a = F.toWorld(BP.xW, BP.zS), c = F.toWorld(BP.x1, BP.z1);
+        v._room = { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) };
+      }
+    }
     b._safeDone = true;
     return function () {
       dropVenue(V);
       if (made.vault && CBZ.cityVaultDrop) CBZ.cityVaultDrop(made.vault);
       for (const sf of made.safes) if (CBZ.citySafeDrop) CBZ.citySafeDrop(sf);
       for (const dr of made.drawers) { const i = DRAWERS.indexOf(dr); if (i >= 0) DRAWERS.splice(i, 1); }
+      for (const st of made.stations) { const i = CBZ.bankStations.indexOf(st); if (i >= 0) CBZ.bankStations.splice(i, 1); }
     };
   }
   /* ---- THE BANKING HALL'S FURNISHING (world/island_fitkit.js dress) -----
      A banking hall, not a living room with a counter in it: a stone floor
-     with its border, the teller counter faced in walnut with a brass rail,
-     the bank's name hung over the windows, the rope-and-post queue that
-     leads to them, the check-writing stand in the middle, the customer
-     desks (an adviser's desk and the chair you sit in) down the stair-side
-     wall, brochure racks, benches, the plants, panel lights. Everything the
-     fit-out above stood (the line, the glass, the office, the guards) and
-     claimed stays clear. */
-  function* dressHall(b, h) {
-    const FIT = CBZ.islandFit, IV = CBZ.islandVenue;
-    if (!FIT || !FIT.dress) return null;
-    const R = FIT.room(b, 0), P = FIT.PAL;
-    const hall = { x0: R.x0, x1: R.x1, z0: R.z0, z1: Math.min(R.z1, h.zc - 0.45) };
+     with its border, the bank's name over the windows, the rope-and-post
+     queue that leads to them, the writing stand in the middle, the advisers'
+     desks (and the chair you sit in) down the stair-side wall, brochure
+     racks, benches, plants, panel lights. Into the fit-out's own merge. */
+  function* dressHall(b, BP, K, name) {
+    const FIT = CBZ.islandFit;
+    if (!FIT || !FIT.dressSteps) return null;
+    const PAL = FIT.PAL;
+    const hall = { x0: BP.x0, x1: BP.x1, z0: BP.z0, z1: BP.zc - 0.4 };
     if (hall.z1 - hall.z0 < 3) return null;
-    // the teller run nearest the door's line carries the name
     let run = null;
-    for (const r of h.runs || []) if (!run || r[1] - r[0] > run[1] - run[0]) run = r;
+    for (const s of BP.segs) if (s.wins.length && (!run || s.cb - s.ca > run.cb - run.ca)) run = s;
+    // the way to each staff door stays clear, and so does the lift's apron
+    const keep = BP.segs.map(function (s) { return { x0: s.door.c - 0.8, x1: s.door.c + 0.8, z0: BP.zc - 1.6, z1: BP.zc }; });
+    if (BP.core) keep.push({ x0: BP.core.x0 - 0.3, x1: BP.core.x1 + 0.3, z0: BP.z0, z1: BP.core.z0 + 0.1 });
+    const zc = BP.zc;
     try {
       return yield* FIT.dressSteps(b, {
-        kind: "bank", room: hall,
+        kind: "bank", K: K, room: hall, keep: keep,
         floor: { col: 0xd6cfc2, border: 0x5a4a3a, rect: hall },
         lights: "panel",
-        sign: h.name, signBg: "#1d2a44", signFg: "#e2c98a", signBack: 0x15203a,
-        signAt: run ? { lx: (run[0] + run[1]) / 2, lz: h.zc + 0.16, ly: FIT.ceil(b, 0) - 0.4, w: Math.min(2.8, (run[1] - run[0]) * 0.7) } : null,
+        sign: name, signBg: "#1d2a44", signFg: "#e2c98a", signBack: 0x15203a,
+        signAt: run ? { lx: (run.ca + run.cb) / 2, lz: zc - PT / 2 - 0.03, ly: FIT.ceil(b, 0) - 0.42, w: Math.min(2.8, (run.cb - run.ca) * 0.7) } : null,
         walls: [
-          { edge: "x0", mods: ["brochures"], w: 0.8, d: 0.3, front: 0.9, max: 1, from: hall.z0 + 1.4, pal: P.paper },
-          { edge: "x1", mods: ["brochures"], w: 0.8, d: 0.3, front: 0.9, max: 1, from: hall.z0 + 1.4, pal: P.paper },
+          { edge: "x0", mods: ["brochures"], w: 0.8, d: 0.3, front: 0.9, max: 1, from: hall.z0 + 1.6, pal: PAL.paper },
+          { edge: "x1", mods: ["brochures"], w: 0.8, d: 0.3, front: 0.9, max: 1, from: hall.z0 + 1.6, pal: PAL.paper },
         ],
         extra: function (D) {
-          const K = D.K, y = D.y;
-          // the counter's public face: walnut panels, a brass rail at the top
-          for (const r of h.runs || []) {
-            const len = r[1] - r[0], cx = (r[0] + r[1]) / 2, zf = h.zc - 0.35 - 0.012;
-            K.lbox(cx, y + 0.55, zf, len, 1.0, 0.024, 0x4a2e1c);
-            const n = Math.max(1, Math.round(len / 0.9));
-            for (let i = 0; i < n; i++) K.lbox(r[0] + len * (i + 0.5) / n, y + 0.55, zf - 0.014, len / n - 0.12, 0.72, 0.008, 0x5a3a22);
-            K.lbox(cx, y + 1.06, zf - 0.02, len, 0.03, 0.03, 0xb8963e);
-            K.lbox(cx, y + 0.05, zf - 0.01, len, 0.1, 0.03, 0x15110c);
-          }
+          const Kd = D.K, y = D.y;
           // the queue: posts and ropes in a lane up to the windows
           if (run) {
-            const qx0 = Math.max(D.R.x0 + 0.6, (run[0] + run[1]) / 2 - 1.6), qx1 = Math.min(D.R.x1 - 0.6, qx0 + 3.2);
-            for (const zq of [h.zc - 1.6, h.zc - 2.6]) {
+            const qx0 = Math.max(D.R.x0 + 0.6, (run.ca + run.cb) / 2 - 1.6), qx1 = Math.min(D.R.x1 - 0.6, qx0 + 3.2);
+            for (const zq of [zc - 1.6, zc - 2.6]) {
               const r = { x0: qx0 - 0.1, x1: qx1 + 0.1, z0: zq - 0.1, z1: zq + 0.1 };
-              if (!D.place(r)) continue;
-              const n = Math.max(2, Math.round((qx1 - qx0) / 1.05) + 1);
-              for (let i = 0; i < n; i++) {
-                const x = qx0 + (qx1 - qx0) * i / (n - 1);
-                K.lbox(x, y + 0.015, zq, 0.3, 0.03, 0.3, 0x8a7a5a);
-                K.lbox(x, y + 0.48, zq, 0.05, 0.94, 0.05, 0xb8963e);
-                K.lbox(x, y + 0.96, zq, 0.08, 0.04, 0.08, 0xb8963e);
-                if (i) K.lbox(x - (qx1 - qx0) / (n - 1) / 2, y + 0.86, zq, (qx1 - qx0) / (n - 1) - 0.06, 0.035, 0.035, 0x7a1f28);
+              if (qx1 - qx0 < 1.5 || !D.place(r)) continue;
+              const nq = Math.max(2, Math.round((qx1 - qx0) / 1.05) + 1);
+              for (let i = 0; i < nq; i++) {
+                const x = qx0 + (qx1 - qx0) * i / (nq - 1);
+                Kd.lbox(x, y + 0.015, zq, 0.3, 0.03, 0.3, 0x8a7a5a);
+                Kd.lbox(x, y + 0.48, zq, 0.05, 0.94, 0.05, BKC.brass);
+                Kd.lbox(x, y + 0.96, zq, 0.08, 0.04, 0.08, BKC.brass);
+                if (i) Kd.lbox(x - (qx1 - qx0) / (nq - 1) / 2, y + 0.86, zq, (qx1 - qx0) / (nq - 1) - 0.06, 0.035, 0.035, 0x7a1f28);
               }
             }
           }
-          // the check-writing stand in the middle of the hall
-          const sx = (D.R.x0 + D.R.x1) / 2 + 0.3, sz = h.zc - 4.0;
-          if (D.place({ x0: sx - 1.0, x1: sx + 1.0, z0: sz - 0.7, z1: sz + 0.7 })) {
-            K.lbox(sx, y + 0.5, sz, 0.3, 1.0, 0.3, 0x4a2e1c, { solid: true });
-            K.lbox(sx, y + 1.04, sz, 1.3, 0.05, 0.62, 0x2a1a10);
-            K.lbox(sx, y + 1.075, sz, 1.24, 0.01, 0.56, 0xdcecf2, { glass: true });
-            for (const s of [-0.4, 0, 0.4]) K.lbox(sx + s, y + 1.09, sz, 0.18, 0.012, 0.24, 0xf2efe6);
-            K.lbox(sx, y + 0.02, sz, 0.7, 0.04, 0.5, 0x2a1a10);
+          // the writing stand in the middle of the hall: a pedestal, the top
+          // at standing height under a sheet of glass, the slips, a foot
+          // (off the street door's walk: between it and the manager's office)
+          const sx = BP.office ? (1.6 + BP.office.x0) / 2 : (D.R.x0 + D.R.x1) / 2 - 0.4, sz = zc - 3.77;
+          if (sz - 0.75 > D.R.z0 + 0.5 && D.place({ x0: sx - 1.0, x1: sx + 1.0, z0: sz - 0.7, z1: sz + 0.7 })) {
+            Kd.lbox(sx, y + 0.5, sz, 0.3, 1.0, 0.3, 0x4a2e1c, { solid: true });
+            Kd.lbox(sx, y + 1.04, sz, 1.3, 0.05, 0.62, 0x2a1a10);
+            Kd.lbox(sx, y + 1.072, sz, 1.24, 0.012, 0.56, 0xcfe0e6);
+            for (const so of [-0.4, 0, 0.4]) Kd.lbox(sx + so, y + 1.085, sz, 0.18, 0.012, 0.24, 0xf2efe6);
+            Kd.lbox(sx, y + 0.02, sz, 0.7, 0.04, 0.5, 0x2a1a10);
           }
-          // the advisers' desks down the stair-side wall, the chair you sit in
-          let n = 0;
-          for (let z = D.R.z0 + 2.4; z < h.zc - 2.2 && n < 2; z += 0.3) {
+          // the advisers' desks down the stair-side wall, the chairs you sit in
+          let nd = 0;
+          for (let z = D.R.z0 + 2.4; z < zc - 2.2 && nd < 2; z += 0.3) {
             const r = { x0: D.R.x0, x1: D.R.x0 + 2.5, z0: z - 0.85, z1: z + 0.85 };
             if (!D.place(r)) continue;
-            // (the adviser sits between the wall and his desk, facing you)
             D.furnish("desk", D.R.x0 + 1.15, z, Math.PI / 2, { len: 1.4, deep: 0.7, tone: "exec" });
             D.furnish("chair", D.R.x0 + 2.05, z - 0.32, -Math.PI / 2, { tone: "exec" });
             D.furnish("chair", D.R.x0 + 2.05, z + 0.32, -Math.PI / 2, { tone: "exec" });
-            n++; z += 1.7;
+            nd++; z += 1.7;
           }
-          // benches facing the windows, plants in the front corners
-          for (const bx of [D.R.x0 + 1.4, D.R.x1 - 1.4]) {
+          // benches along the front, plants by the line
+          // (the stair-side one clear of the street door's walk)
+          for (const bx of [D.R.x0 + 1.0, D.R.x1 - 1.4]) {
             const r = { x0: bx - 1.0, x1: bx + 1.0, z0: D.R.z0 + 1.35, z1: D.R.z0 + 2.2 };
             if (D.place(r)) D.furnish("bench", bx, D.R.z0 + 1.75, 0, { len: 1.6, tone: "exec" });
           }
           for (const px of [D.R.x0 + 0.4, D.R.x1 - 0.4]) {
-            const r = { x0: px - 0.35, x1: px + 0.35, z0: h.zc - 1.2, z1: h.zc - 0.5 };
-            if (D.place(r)) D.furnish("planter", px, h.zc - 0.85, 0, { kind: "tree", s: 1.2 });
+            const r = { x0: px - 0.35, x1: px + 0.35, z0: zc - 1.2, z1: zc - 0.5 };
+            if (D.place(r)) D.furnish("planter", px, zc - 0.85, 0, { kind: "tree", s: 1.2 });
           }
         },
       });
     } catch (e) { console.error("[island bank hall]", e); return null; }
+  }
+  /* ---- BEHIND THE LINE: the back office (a table for the staff, their
+     lockers, files under the window) and the clock on the strip's wall ---- */
+  function* dressBack(b, BP, K) {
+    const FIT = CBZ.islandFit;
+    if (!FIT || !FIT.dressSteps) return null;
+    const room = { x0: BP.x0, x1: BP.xW - PT / 2, z0: BP.zS + 0.02, z1: BP.z1 };
+    // the way through it, from its door to the cash room's, stays clear
+    const keep = [
+      { x0: BP.d2.c - 0.75, x1: BP.xW, z0: room.z0, z1: BP.d3.c + 0.6 },
+    ];
+    try {
+      yield* FIT.dressSteps(b, {
+        kind: "bank-office", K: K, room: room, keep: keep, lights: false,
+        walls: [{ edge: "z1", mods: ["cabinets"], w: 0.96, d: 0.5, front: 0.7, max: 2 }],
+        extra: function (D) {
+          const R = D.R;
+          // the staff's table and chairs in the middle of what is left
+          const tz = (Math.max(BP.d3.c + 0.6, R.z0) + R.z1) / 2 - 0.2, tx = (R.x0 + R.x1) / 2;
+          if (D.place({ x0: tx - 1.1, x1: tx + 1.1, z0: tz - 0.9, z1: tz + 0.9 })) D.furnish("table", tx, tz, 0, { seats: 4, len: 1.4, deep: 0.8 });
+          // their lockers against the stair-side wall
+          const lz = R.z1 - 1.2;
+          if (D.place({ x0: R.x0, x1: R.x0 + 0.6, z0: lz - 0.7, z1: lz + 0.7 })) D.furnish("locker", R.x0 + 0.27, lz, Math.PI / 2, { n: 3 });
+        },
+      });
+    } catch (e) { console.error("[island bank back office]", e); }
+    // the strip: a clock on the secure wall over the walk
+    const cx = (BP.d2.c + (BP.d2seg.ca != null ? BP.d2seg.ca : BP.d2.c + 2)) / 2;
+    K.lbox(cx, FIT.ceil(b, 0) - 0.55, BP.sw0 - 0.02, 0.36, 0.36, 0.04, 0x2a2c30);
+    K.lbox(cx, FIT.ceil(b, 0) - 0.55, BP.sw0 - 0.045, 0.3, 0.3, 0.01, 0xf2efe6);
+    return null;
   }
   /* ---- THE CHEQUE CASHER'S FRONT (the loan shark's shop) ------------------
      Grim on purpose: grey vinyl, bare tube lights, the counter clad in steel
@@ -1460,6 +1862,10 @@
         if (g.mode === "city" || !CBZ.cityVaultAt) return null;
         const py = ctx && ctx.pos ? ctx.pos.y : (P() ? P().pos.y : 0);
         const v = CBZ.cityVaultAt(px, pz, 3.6, py);
+        // an island bank's strongroom is worked from its cash room, never
+        // through the secure wall from the strip in front of it
+        const R = v && v._room;
+        if (R && (px < R.x0 - 0.2 || px > R.x1 + 0.2 || pz < R.z0 - 0.2 || pz > R.z1 + 0.2)) return null;
         return v ? [v] : null;
       },
       reach: function () { return 3.6; }, dot: function () { return 0.35; },
