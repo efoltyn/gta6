@@ -637,24 +637,26 @@
     const lots = (city.lots = city.lots || []);
 
     // -- BIG RED BARN (enterable: registered as a building lot) --
+    // A real gambrel barn (city/outskirts_kit.js): sliding doors on a track,
+    // a hayloft door under its hay hood, box stalls down a centre aisle, a
+    // tack room, stacked hay, a machinery lean-to. It used to be the town's
+    // glass/Tudor shop shell with a four-sided grey pyramid stuck through
+    // it for a "roof" and a white bar on the wall for a door.
     let barnLot = null;
-    if (build) {
-      // A working county barn, not a house-sized prop. The reserved parcel is
-      // nearly 190m across, so this remains comfortably separated from the
-      // silo line while reading correctly from the road and from aircraft.
+    {
       const bx = HX - 31, bz = HZ - 16, bw = 38, bd = 24;
-      const b = build(root, bx, bz, bw, bd, 1, 0xa33327, 0);
-      // gable roof on top of the barn shell
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.001, bw * 0.62, 6, 4, 1), M.barnRoof);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.set(bx, (b && b.FH ? b.FH : 5) + 2.6, bz);
-      roof.scale.set(1, 1, bd / bw);
-      roof.castShadow = true; root.add(roof);
-      // white trim X on the big door
-      box(bx, 2, bz - bd / 2 + 0.2, 0.4, 4, 0.3, M.barnTrim);
-      const door = { x: bx, z: bz - bd / 2 + 1.6, nx: 0, nz: 1 };
-      barnLot = { cx: bx, cz: bz, w: bw, d: bd, kind: "barn", district: "farmland", building: { ...(b || {}), name: "Red Barn", door } };
-      lots.push(barnLot);
+      let b = null, rec = null;
+      if (CBZ.outskirts && CBZ.outskirts.barn && CBZ.airfieldParts) {
+        try { rec = CBZ.outskirts.barn({ root: root, x: bx - 4, y: 0, z: bz, ry: 0 }); }
+        catch (e) { console.error("[farm barn]", e); rec = null; }
+      }
+      if (!rec && build) b = build(root, bx, bz, bw, bd, 1, 0xa33327, 0);
+      if (rec || b) {
+        const door = rec ? { x: rec.door.x, z: rec.door.z, nx: 0, nz: 1 } : { x: bx, z: bz - bd / 2 + 1.6, nx: 0, nz: 1 };
+        barnLot = { cx: bx, cz: bz, w: bw, d: bd, kind: "barn", district: "farmland",
+          building: Object.assign({}, b || { w: rec.w, d: rec.d, group: rec.group }, { name: "Red Barn", door }) };
+        lots.push(barnLot);
+      }
     }
 
     // -- SILOS (cylinders, solid colliders) --
@@ -699,12 +701,11 @@
     // -- FARMHOUSE (enterable, where the farm family lives) --
     if (build) {
       const fx = HX + 29, fz = HZ + 11, fw = 22, fd = 17;
-      const fb = build(root, fx, fz, fw, fd, 2, 0xe7ddc9, 0);
-      const roof = new THREE.Mesh(new THREE.CylinderGeometry(0.001, fw * 0.62, 4.5, 4, 1), M.houseRoof);
-      roof.rotation.y = Math.PI / 4;
-      roof.position.set(fx, (fb && fb.FH ? fb.FH * 2 : 8) + 1.9, fz);
-      roof.scale.set(1, 1, fd / fw);
-      roof.castShadow = true; root.add(roof);
+      // A farmhouse wears a house grammar with its own pitched roof (the
+      // facade kit's Queen Anne: clapboard, a wrap porch, a crowned roof). It
+      // used to take the town's default shell and a grey four-sided pyramid
+      // that stood through the house's own roof.
+      const fb = build(root, fx, fz, fw, fd, 2, 0xe7ddc9, 0, { stairs: true, dress: { style: "queenanne" } });
       const door = { x: fx, z: fz - fd / 2 + 1.6, nx: 0, nz: 1 };
       lots.push({ cx: fx, cz: fz, w: fw, d: fd, kind: "house", district: "farmland", building: { ...(fb || {}), name: "Farmhouse", door } });
       // dress interiors if the shared dresser exists
@@ -842,41 +843,31 @@
     // generic ped:vendor registry (interact.js) opens the buy menu off it. No
     // new vendor system invented — this is the existing one, reused.
     const standX = ROAD_X + 14, standZ = MAXZ - 16, standW = 6, standD = 4;
-    // Open-front timber roadside produce stand facing -x (toward the road):
-    // lower wainscot counter, 4 timber corner posts, back wall + shelf, pitched
-    // barn-red roof with eaves, and colorful wooden produce crates on display.
+    // A real roadside stand (city/outskirts_kit.js) the farmer stands INSIDE,
+    // behind the counter, with the produce tipped toward the road. It used
+    // to be a solid cream box with three pastel slabs on it and the vendor
+    // posted OUTSIDE on the customer's side of his own counter.
+    let standRec = null;
+    if (CBZ.outskirts && CBZ.outskirts.farmStand && CBZ.airfieldParts) {
+      try { standRec = CBZ.outskirts.farmStand({ root: root, x: standX, y: 0, z: standZ, ry: Math.PI / 2, w: 4.4, d: 4.0 }); }
+      catch (e) { console.error("[farm stand]", e); standRec = null; }
+    }
+    if (standRec && CBZ.makeLabelSprite) {
+      const sl = CBZ.makeLabelSprite("FARM STAND", { color: "#f4e7c2", board: "#7a2a22" });
+      if (sl) { sl.position.set(standRec.sign.x - 0.03, standRec.sign.y, standRec.sign.z); sl.rotation.y = -Math.PI / 2; sl.scale.set(2.9, 0.48, 1); root.add(sl); }
+    }
+    if (!standRec) {
     box(standX, 0.55, standZ, standW, 1.1, standD, M.woodLt, true);                 // lower counter body + collider
-    box(standX - standW / 2 - 0.15, 1.14, standZ, 0.65, 0.12, standD + 0.3, M.wood, false); // customer counter ledge
     box(standX + standW / 2 - 0.12, 1.95, standZ, 0.24, 2.5, standD, M.woodLt, false);      // back wall
-    box(standX + standW / 2 - 0.55, 1.95, standZ, 0.55, 0.10, standD - 0.4, M.wood, false); // rear produce shelf
-    for (const sx of [-standW / 2 + 0.12, standW / 2 - 0.12]) {
-      for (const sz of [-standD / 2 + 0.12, standD / 2 - 0.12]) {
-        box(standX + sx, 1.65, standZ + sz, 0.22, 3.3, 0.22, M.wood, false);       // timber corner posts
-      }
-    }
-    // pitched barn-red roof + fascia overhang toward the road
-    {
-      const rA = new THREE.Mesh(new THREE.BoxGeometry(standW + 1.8, 0.14, standD * 0.66), M.barnRed);
-      rA.position.set(standX - 0.25, 3.58, standZ - standD * 0.26); rA.rotation.x = -0.28; rA.castShadow = true; root.add(rA);
-      const rB = new THREE.Mesh(new THREE.BoxGeometry(standW + 1.8, 0.14, standD * 0.66), M.barnRed);
-      rB.position.set(standX - 0.25, 3.58, standZ + standD * 0.26); rB.rotation.x = 0.28; rB.castShadow = true; root.add(rB);
-      box(standX - 0.25, 3.94, standZ, standW + 1.9, 0.16, 0.18, M.wood, false);    // ridge cap
-      box(standX - standW / 2 - 0.95, 3.24, standZ, 0.14, 0.34, standD + 0.6, M.barnRed, false); // front fascia sign board
-    }
-    // display crates of produce along the counter
-    const crateCols = [M.barnRed, M.tractorGreen, M.tractorYellow];
-    for (let ci = 0; ci < 3; ci++) {
-      const cz = standZ - 1.15 + ci * 1.15;
-      box(standX - standW / 2 + 0.48, 1.28, cz, 0.62, 0.28, 0.84, M.wood, false);
-      box(standX - standW / 2 + 0.48, 1.44, cz, 0.50, 0.14, 0.72, crateCols[ci], false);
     }
     (function farmStandVendor() {
       // the road (ROAD_X=1180) sits WEST of the stand (standX=ROAD_X+14), so
       // the customer-facing counter/door is the -x face; door/vendorSpot both
       // sit just OUTSIDE the solid stand box (half-width standW/2=3) so the
       // vendor ped never spawns overlapping its own collider.
-      const standDoor = { x: standX - standW / 2 - 1.2, z: standZ, nx: -1, nz: 0 };
-      const vendorSpot = { x: standX - standW / 2 - 0.9, z: standZ, face: Math.PI / 2 };   // at the counter, facing the road
+      const standDoor = standRec ? { x: standRec.front.x, z: standRec.front.z, nx: -1, nz: 0 } : { x: standX - standW / 2 - 1.2, z: standZ, nx: -1, nz: 0 };
+      // behind the counter, facing the road (atan2 of the door normal)
+      const vendorSpot = standRec ? { x: standRec.vendor.x, z: standRec.vendor.z, face: Math.atan2(-1, 0) } : { x: standX - standW / 2 - 0.9, z: standZ, face: Math.PI / 2 };
       const standLot = {
         cx: standX, cz: standZ, w: standW, d: standD, kind: "food", district: "farmland",
         building: {

@@ -2774,25 +2774,31 @@
       let b = null;
       if (CBZ.cityMakeBuilding) {
         b = CBZ.cityMakeBuilding(root, lx, lz, w, d, storeys, COL.timber, 0, { stairs: true });
+        // Upstairs are the guest rooms; the ground floor is the lodge itself
+        // (below). It used to be stamped with the same flats as upstairs:
+        // bedrooms and kitchenettes off a corridor, no lobby, no hearth.
         if (b && CBZ.cityFurnishApartment) {
           const fh = b.FH || 4;
-          for (let k = 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, ((lx | 0) + (lz | 0) + k) >> 1);
+          const own = !!(CBZ.outskirts && CBZ.outskirts.lodgeGround && CBZ.airfieldParts && b.clearFloorPoint);
+          for (let k = own ? 1 : 0; k < storeys; k++) CBZ.cityFurnishApartment(b, k * fh, ((lx | 0) + (lz | 0) + k) >> 1);
         }
       } else {
         b = box(lx, 4, lz, w, 8, d, mTimber, true);
       }
-      // snowy A-frame roof slab on top (visual)
-      box(lx, storeys * 4 + 1.4, lz, w + 2, 2.6, d + 2, new THREE.MeshLambertMaterial({ color: COL.roofSnow }), false);
-      // a warm fireplace glow box flush to the front wall (WHY: "cozy" = light + warmth)
-      const fire = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 0.6),
-        new THREE.MeshLambertMaterial({ color: COL.timberDk, emissive: COL.ember, emissiveIntensity: 0.85 }));
-      fire.position.set(lx - w / 2 + 1.5, 1.4, lz - d / 2 + 0.4);
-      root.add(fire);
-      const fl = new THREE.PointLight(COL.ember, 0.9, 22, 2);
-      fl.position.set(lx - w / 2 + 2.2, 2, lz - d / 2 + 1.4);
-      root.add(fl);
-      // smoking chimney
-      box(lx + w / 2 - 2, storeys * 4 + 2.6, lz, 1.6, 4, 1.6, mTimberDk, false);
+      // THE GREAT ROOM: the front desk, a stone fireplace with sofas round
+      // it, dining tables, a ski rack (city/outskirts_kit.js). Before, a white
+      // slab floated over the building's own roof, a box chimney hung in the
+      // air over it, and the "fireplace" was a glowing box on the front wall.
+      let lg = null;
+      if (b && b.clearFloorPoint && CBZ.outskirts && CBZ.outskirts.lodgeGround && CBZ.airfieldParts) {
+        try { lg = CBZ.outskirts.lodgeGround({ root: root, b: b, fireplace: CBZ.outskirts.fireplace }); }
+        catch (e) { console.error("[snow lodge]", e); lg = null; }
+      }
+      if (lg && lg.hearth) {
+        const fl = new THREE.PointLight(COL.ember, 0.9, 16, 2);
+        fl.position.set(lg.hearth.x, (lg.hearth.y || 0) + 1.0, lg.hearth.z);
+        root.add(fl);
+      }
       // register a lot so it reads as a real building on the map, if supported
       if (b && city.lots) {
         city.lots.push({ cx: lx, cz: lz, w, d, kind: "lodge", district: "snow",
@@ -2810,21 +2816,31 @@
     (function mountainCabin() {
       // ---- a small log cabin tucked near the trees — enterable, one room ----
       const cx = CABIN_A.x + DX, cz = CABIN_A.z + DZ, cw = 9, cd = 7;
-      let cb = null;
-      if (CBZ.cityMakeBuilding) {
+      // A real log cabin (city/outskirts_kit.js): stacked notched logs, a
+      // plank door, a steep snowy roof, a stone chimney with the fireplace
+      // inside, a bunk, a table, a porch and woodpile. It was a glass shop
+      // front with a FOR SALE board under a floating white slab.
+      let cb = null, cabRec = null;
+      if (CBZ.outskirts && CBZ.outskirts.logCabin && CBZ.airfieldParts) {
+        try { cabRec = CBZ.outskirts.logCabin({ root: root, x: cx, y: 0, z: cz, ry: 0, w: cw, d: cd }); }
+        catch (e) { console.error("[snow cabin]", e); cabRec = null; }
+      }
+      if (!cabRec && CBZ.cityMakeBuilding) {
         try {
           cb = CBZ.cityMakeBuilding(root, cx, cz, cw, cd, 1, COL.timber, 0, { retail: true, glassKind: "clear", facade: "retail" });
           if (cb && CBZ.cityFurnishApartment) CBZ.cityFurnishApartment(cb, 0, (cx | 0) + (cz | 0));
         } catch (e) { cb = null; }   // never let a rejected opt sink the biome
       }
-      if (!cb) box(cx, 2, cz, cw, 4, cd, mTimber, true);   // headless/no-buildings.js fallback: old sealed shell
-      box(cx, 4.6, cz, cw + 1.4, 1.6, cd + 1.4, new THREE.MeshLambertMaterial({ color: COL.roofSnow }), false);
-      box(cx + 3, 5.4, cz - 2, 1, 2, 1, mTimberDk, false);  // chimney
+      if (!cb && !cabRec) box(cx, 2, cz, cw, 4, cd, mTimber, true);   // headless fallback: old sealed shell
+      if (!cabRec) {
+        box(cx, 4.6, cz, cw + 1.4, 1.6, cd + 1.4, new THREE.MeshLambertMaterial({ color: COL.roofSnow }), false);
+        box(cx + 3, 5.4, cz - 2, 1, 2, 1, mTimberDk, false);  // chimney
+      }
       const cabL = new THREE.PointLight(0xffd9a0, 0.4, 14, 2);
-      cabL.position.set(cx, 2.4, cz - 3.2); root.add(cabL);
-      if (cb && city.lots) {
+      cabL.position.set(cabRec ? cabRec.hearth.x : cx, 1.4, cabRec ? cabRec.hearth.z : cz - 3.2); root.add(cabL);
+      if (city.lots && (cb || cabRec)) {
         city.lots.push({ cx, cz, w: cw, d: cd, kind: "cabin", district: "snow",
-          building: Object.assign({}, cb, { name: "Hunter's Cabin",
+          building: Object.assign({}, cb || { w: cw, d: cd, group: cabRec.group }, { name: "Hunter's Cabin",
             door: { x: cx, z: cz - cd / 2 + 1.6, nx: 0, nz: 1 } }) });
       }
       // ---- REST/WARM-UP interaction: a small zone at the fireplace corner ----
@@ -2832,7 +2848,7 @@
       // hospital's healFull idiom in shops.js, just free + tiny + on a cooldown
       // so it reads as "resting by a fire", not a full-heal battery).
       if (CBZ.interactions && CBZ.interactions.registerZone) {
-        const warmSpot = { x: cx - cw / 2 + 1.5, z: cz - cd / 2 + 1.2, kind: "cabin-hearth" };
+        const warmSpot = cabRec ? { x: cabRec.hearth.x, z: cabRec.hearth.z, kind: "cabin-hearth" } : { x: cx - cw / 2 + 1.5, z: cz - cd / 2 + 1.2, kind: "cabin-hearth" };
         let nextWarmT = 0;
         CBZ.interactions.registerZone({
           id: "snow-cabin-hearth", kind: "cabin-hearth", radius: 3.2,
