@@ -1770,7 +1770,10 @@
         const front = st.vertical ? Math.abs(l.bz1 - l.bz0) : Math.abs(l.bx1 - l.bx0);
         const h = 0.5, w = Math.max(1.4, Math.min(4.2, 0.6 + it.chars * 0.27, (front || 6) - 1.0));
         const tall = l.kind === "tower" || l.kind === "hotel";
-        const n = bFront - st.side * 0.4;                 // proud of the wall and its mouldings, on the street side
+        // (a motel's lot is its car park and then its block: the name goes on
+        // the block's gallery front, not out over the car park on nothing)
+        const back = l.motel && l.motel.parkD > 0 ? l.motel.parkD : 0;
+        const n = bFront + st.side * back - st.side * 0.4;   // proud of the wall and its mouldings, on the street side
         const along = st.vertical ? l.z : l.x;            // the door is in the middle of the front
         const x = st.vertical ? n : along, z = st.vertical ? along : n;
         const gy = l.gy != null ? l.gy : gh(x, z);
