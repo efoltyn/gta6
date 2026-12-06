@@ -584,7 +584,42 @@
       return o;
     }
     const ANNEX_QUAY = 73;          // expansion.js ANNEX_QUAY: keep the two equal
-    CBZ.cityMoatBank = function (x, z) { return hasCity ? bayOuterSigned(x, z) : 1; };
+    /* THE CHANNEL RUNS OUT INTO THE HARBOUR (layout sweep 3, shore-water).
+       The water round downtown was a closed ring: its south-east corner
+       stopped 38 m short of the Inner Harbour's north-west corner, with a
+       strip of sand between them, so a boat in the channel could not reach
+       the harbour it was a few lengths from. The channel now runs on from
+       that corner, bending east, and opens into the harbour on the north
+       side of the marina's breakwater: one waterway from the downtown quays
+       to the gulf. Its banks wander a few metres (the moat's far bank is
+       ground, and so is this). Routed so the marina's site search and its
+       measured basin read exactly what they read before (checked offline
+       against city/marina.js's own search: QX 243, BZ -440 either way): the
+       spine's head keeps 12 m of land, the bay's north shore east of x 290
+       is untouched. Sea water, like the ring it continues. */
+    const HCH = hasCity ? [
+      [city.maxX + 31, city.maxZ + 39], [city.maxX + 61, city.maxZ + 44],
+      [city.maxX + 89, city.maxZ + 55], [city.maxX + 115, city.maxZ + 67]] : null;
+    const HCH_HALF = [22, 17, 17, 22];
+    function harbourChannel(x, z) {
+      if (!HCH) return Infinity;
+      // box reject: 60 m round the channel's span
+      if (x < HCH[0][0] - 60 || x > HCH[3][0] + 60 || z < HCH[0][1] - 60 || z > HCH[3][1] + 60) return Infinity;
+      let best = Infinity;
+      for (let i = 0; i + 1 < HCH.length; i++) {
+        const ax = HCH[i][0], az = HCH[i][1], vx = HCH[i + 1][0] - ax, vz = HCH[i + 1][1] - az, L2 = vx * vx + vz * vz;
+        let t = ((x - ax) * vx + (z - az) * vz) / L2;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const d = Math.hypot(x - (ax + vx * t), z - (az + vz * t));
+        const h = HCH_HALF[i] + (HCH_HALF[i + 1] - HCH_HALF[i]) * t + (noise2(x * 0.7 + 50, z * 0.7 - 90, 38, 8841) - 0.5) * 6;
+        if (d - h < best) best = d - h;
+      }
+      return best;
+    }
+    CBZ.cityHarbourChannel = HCH ? { pts: HCH.map(function (p) { return { x: p[0], z: p[1] }; }), half: HCH_HALF.slice(), at: harbourChannel } : null;
+    // the far bank as quayside.js lays its rip-rap: the ring's bank, opened
+    // where the channel leaves it
+    CBZ.cityMoatBank = function (x, z) { return hasCity ? Math.min(bayOuterSigned(x, z), harbourChannel(x, z)) : 1; };
     CBZ.cityAnnexQuayX = hasCity ? city.maxX + ANNEX_QUAY : NaN;
     function baySigned(x, z, bd) {
       const b0 = beachBulge ? BAY0 + beachBulge(x, z) : BAY0;
@@ -796,6 +831,8 @@
       if (HARBOR) {
         const sBay = baySigned(x, z, bayDist(x, z));
         if (sBay < s) s = sBay;
+        const sCh = harbourChannel(x, z);
+        if (sCh < s) s = sCh;
       }
       if (s < 12 && inSolidRegion(x, z, 8)) s = 12;   // POIs are never carved
       // Explicit inland water wins over its enclosing biome region. This same

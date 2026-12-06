@@ -605,7 +605,9 @@
       // Treat the mainland, bridge and island as one connected walkable union.
       const A = city && city.annex, B = city && city.bridge;
       if (B && p.x >= B.minX + r && p.x <= B.maxX - r && p.z >= B.minZ + r && p.z <= B.maxZ - r) return;
-      if (A && Math.hypot(p.x - A.cx, p.z - A.cz) <= A.radius - r) return;
+      // (the annex's ground is its outline: the promenade and its corners
+      // stand outside the disc its radius describes)
+      if (A && (A.inside ? A.inside(p.x, p.z, r) : Math.hypot(p.x - A.cx, p.z - A.cz) <= A.radius - r)) return;
 
       // worldmap.js islands & biomes (+ their bridges) register here as a
       // connected walkable union — same treatment as the mainland/annex.
@@ -627,7 +629,8 @@
       let bd = (bx - px) * (bx - px) + (bz - pz) * (bz - pz);
       const tryPt = function (qx, qz) { const d = (qx - px) * (qx - px) + (qz - pz) * (qz - pz); if (d < bd) { bd = d; bx = qx; bz = qz; } };
       if (B) tryPt(Math.max(B.minX + r, Math.min(B.maxX - r, px)), Math.max(B.minZ + r, Math.min(B.maxZ - r, pz)));
-      if (A) {
+      if (A && A.nearest) { const q = A.nearest(px, pz, r); tryPt(q.x, q.z); }
+      else if (A) {
         const dx = px - A.cx, dz = pz - A.cz, d = Math.hypot(dx, dz) || 1, s = (A.radius - r) / d;
         tryPt(A.cx + dx * s, A.cz + dz * s);
       }

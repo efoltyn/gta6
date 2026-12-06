@@ -99,20 +99,11 @@
     armRng();
 
     const root = city.root;
-    const R = 120, ROADW = 7, GRID = 40;
+    const R = 120, ROADW = 7;
     const ANNEX_QUAY = 73;     // the quay, metres out from the slab: continent.js ANNEX_QUAY
     const cx = city.maxX + 215, cz = city.center.z;
     const lots = [], placed = [], roadSegs = [];
 
-    function plane(x, z, w, d, color, y, basic) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d),
-        basic ? new THREE.MeshBasicMaterial({ color }) : new THREE.MeshLambertMaterial({ color }));
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, y == null ? 0.03 : y, z);
-      m.receiveShadow = !basic;
-      root.add(m);
-      return m;
-    }
 
     function box(x, y, z, w, h, d, color, opts) {
       opts = opts || {};
@@ -136,17 +127,19 @@
       return p;
     }
 
-    function clashes(x, z, w, d, pad) {
-      pad = pad == null ? 4 : pad;
-      for (const p of placed) {
-        if (Math.abs(p.x - x) < (p.w + w) / 2 + pad && Math.abs(p.z - z) < (p.d + d) / 2 + pad) return true;
-      }
-      return false;
-    }
 
-    function registerBuilding(x, z, w, d, storeys, color, name, kind) {
-      const b = build(root, x, z, w, d, storeys, color, 0);
-      const door = { x, z: z - d / 2 + 1.6, nx: 0, nz: 1 };
+    // a building faces its street: side 0 north, 1 south, 2 west, 3 east
+    // (city/buildings.js doorSide); the lot's door is 1.6 m in from that face
+    function doorOf(x, z, w, d, side) {
+      if (side === 1) return { x, z: z + d / 2 - 1.6, nx: 0, nz: -1 };
+      if (side === 2) return { x: x - w / 2 + 1.6, z, nx: 1, nz: 0 };
+      if (side === 3) return { x: x + w / 2 - 1.6, z, nx: -1, nz: 0 };
+      return { x, z: z - d / 2 + 1.6, nx: 0, nz: 1 };
+    }
+    function registerBuilding(x, z, w, d, storeys, color, name, kind, side) {
+      side = side || 0;
+      const b = build(root, x, z, w, d, storeys, color, side);
+      const door = doorOf(x, z, w, d, side);
       const lot = { cx: x, cz: z, w, d, kind: kind || "tower", district: "island", building: { ...b, name: name || "Island Building", door } };
       lots.push(lot);
       addPlaced(x, z, w, d);
@@ -275,8 +268,6 @@
     // centreline is not 9 m from that kerb, so the kerb itself is asked.)
     const bridgeStart = city.maxX != null ? city.maxX - 11 : city.xLines[city.xLines.length - 1] - 2;
     const bridgeEnd = cx - R + 12;
-    const bridgeLen = bridgeEnd - bridgeStart;
-    const bridgeX = (bridgeStart + bridgeEnd) / 2;
     /* ---- THE ANNEX BRIDGE (layout sweep, downtown-shore). It was a road
        painted on a plane lying 0.5 m over the water, with two 19 m
        cable-stay pylons and fan cables holding up a deck that needed no
@@ -496,35 +487,126 @@
 
     // the deck barriers run the full span; AABB matches the curb edges (cz±SIDE)
     city.bridge = { minX: railX0 - 1, maxX: bridgeEnd + 5, minZ: cz - (SIDE + 0.5), maxZ: cz + (SIDE + 0.5) };
-    city.roads.push({ x: bridgeX, z: cz, vertical: false, len: bridgeLen, district: "bridge", w: ROADW, lanesPerDir: 1, laneW: 3.0 });
+    /* THE BRIDGE'S ROAD STARTS WHERE MAIN STREET ENDS. Its record began 11 m
+       inside downtown, over Main Street's last 11 m, and a car drives on
+       from one record to the next only when they meet end to end (within
+       6 m: city/roadrules.js findContinuation). So a car reaching the end
+       of Main Street turned round instead of crossing, and in 40 s of play
+       no car and no person crossed the bridge. The record now runs from
+       Main Street's end to the annex, where Bridge Street takes over. */
+    {
+      const rx0 = isFinite(city.maxX) ? city.maxX : bridgeStart;
+      city.roads.push({ x: (rx0 + bridgeEnd) / 2, z: cz, vertical: false, len: bridgeEnd - rx0, district: "bridge", w: ROADW, lanesPerDir: 1, laneW: 3.0, name: "Annex Bridge" });
+    }
 
     // ---- landmark towers: every former mountain position becomes skyline ----
     const towers = [];
-    function tower(x, z, w, d, storeys, color, name) {
+    function tower(x, z, w, d, storeys, color, name, side) {
       // (A name board used to hover 2 m over each roof — "TWIN TOWER WEST" in
       // the sky — with a glowing red brick standing on the parapet beside it.
       // A tower is read by its facade grammar's crown, not by a caption.)
-      const rec = registerBuilding(x, z, w, d, storeys, color, name, "tower");
+      const rec = registerBuilding(x, z, w, d, storeys, color, name, "tower", side);
       towers.push(rec.lot);
       return rec;
     }
 
-    // EVERY LANDMARK STANDS IN A BLOCK, NEVER ON A STREET. They used to be
-    // placed at the old disaster-hill positions — the twin towers straddled
-    // the centre crossroads, the SE and NE towers each sat ON a junction and
-    // the showroom on the NE corner — and the street scan then cut every line
-    // they touched, so the island's streets ran into tower walls and stopped.
-    // cell(i) is the centre of the i-th block between two grid lines; cell(-3)
-    // and cell(2) are the rim band outside the ring avenues. The twin towers
-    // flank the centre avenue; the other landmarks face the ring avenue from
-    // the rim band, which leaves every inner block to the apartments.
-    const cell = function (i) { return (i + 0.5) * GRID; };
+    /* ==================================================================
+       THE DISTRICT PLAN (layout sweep 3, shore-water). The annex was a 4 by
+       4 table: five streets each way 40 m apart, every block the same 33 m
+       square of lawn with one small house standing alone in the middle of
+       it, the towers dropped into cells. Nobody builds a business district
+       on a channel like that. It is now planned the way a waterfront
+       district grows from its bridge:
+         · BRIDGE STREET, the high street, runs in from the bridge through
+           the middle to East Street; the twin towers stand on it.
+         · QUAY ROAD runs behind the waterfront, 36 m back from the quay
+           wall: the promenade, a lawn and the waterfront houses between it
+           and the water.
+         · NORTH STREET and SOUTH STREET carry the two causeways (the Mercy
+           causeway lands on North Street, the speedway causeway on South
+           Street); EAST STREET closes the district on the land side.
+         · ANNEX STREET crosses the district north to south; TOWER LANE and
+           MILL LANE are short side streets that end in T junctions.
+       Blocks are different sizes and are BUILT UP ALONG THEIR STREETS: every
+       building stands at the back of the footway, its door on the street it
+       faces, gardens and a square behind. Local metres from the centre (x
+       east, z south). Every street ends at a junction or a port. */
+    const WALK = 2.4;                                   // footway width
+    const SB = ROADW / 2 + WALK;                        // street centre to a building's front: 5.9 m
+    const STREETS = [
+      { name: "Quay Road",     v: true,  at: -96, a: -80, b: 80 },
+      { name: "Annex Street",  v: true,  at: -42, a: -80, b: 80 },
+      { name: "Mill Lane",     v: true,  at: 30,  a: 0,   b: 80 },
+      { name: "East Street",   v: true,  at: 92,  a: -80, b: 80 },
+      { name: "North Street",  v: false, at: -80, a: -96, b: 92, edge: "north" },
+      { name: "Tower Lane",    v: false, at: -40, a: -42, b: 92 },
+      { name: "Bridge Street", v: false, at: 0,   a: -96, b: 92, bridge: true },
+      { name: "South Street",  v: false, at: 80,  a: -96, b: 92, edge: "south" },
+    ];
+    // what stands on the blocks. x, z: the footprint's centre; w along x, d
+    // along z; side: the face its door is on (0 n, 1 s, 2 w, 3 e). Each one
+    // is placed against the footway of the street it faces (SB from that
+    // street's centre line).
+    const PLAN_TOWERS = [
+      // the twin towers front Bridge Street, west of the middle
+      { x: -20, z: -SB - 10, w: 19, d: 20, s: 38, c: 0x667991, name: "TWIN TOWER WEST", side: 1 },
+      { x: 8, z: -SB - 10, w: 19, d: 20, s: 32, c: 0x71849d, name: "TWIN TOWER EAST", side: 1 },
+      // the corner of North Street and Quay Road
+      { x: -96 + SB + 7, z: -80 + SB + 7.5, w: 14, d: 15, s: 8, c: 0x596b82, name: "NORTHWEST TOWER", side: 0 },
+      // the corner of Bridge Street and East Street
+      { x: 92 - SB - 7.5, z: SB + 7.5, w: 15, d: 15, s: 9, c: 0x8f8578, name: "SOUTHEAST TOWER", side: 0 },
+      // on North Street, beside the Mercy causeway's landing
+      { x: 72, z: -80 + SB + 7, w: 14, d: 14, s: 7, c: 0x5e7d86, name: "NORTHEAST TOWER", side: 0 },
+    ];
+    const PLAN_HOUSES = [
+      // north-west block: Bridge Street frontage, Annex Street side
+      { x: -80.6, z: -SB - 7, w: 18, d: 14, s: 4, side: 1 },
+      { x: -58.4, z: -SB - 7, w: 20, d: 14, s: 3, side: 1 },
+      { x: -42 - SB - 7, z: -45, w: 14, d: 16, s: 3, side: 3 },
+      // south-west block: Bridge Street frontage, Quay Road side (the
+      // service station holds its South Street frontage)
+      { x: -80.6, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: -57.9, z: SB + 7, w: 16, d: 14, s: 2, side: 0 },
+      { x: -96 + SB + 7, z: 40, w: 14, d: 18, s: 3, side: 2 },
+      // North Street row, between the towers' block and the street
+      { x: -25.1, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
+      { x: -2, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
+      { x: 21, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
+      { x: 43, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
+      // the towers' block, east of the showroom
+      { x: 64, z: -SB - 7, w: 18, d: 14, s: 4, side: 1 },
+      // south-middle block: Bridge Street frontage, the square behind,
+      // one on South Street
+      { x: -25.1, z: SB + 7, w: 18, d: 14, s: 4, side: 0 },
+      { x: -3, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: 16.1, z: SB + 7, w: 14, d: 14, s: 3, side: 0 },
+      { x: -10, z: 80 - SB - 7, w: 16, d: 14, s: 3, side: 1 },
+      // south-east block
+      { x: 47, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: 62, z: 80 - SB - 7, w: 18, d: 14, s: 3, side: 1 },
+      // the waterfront: two houses between Quay Road and the promenade lawn
+      { x: -96 - SB - 7, z: -58, w: 14, d: 18, s: 2, side: 3 },
+      { x: -96 - SB - 7, z: 58, w: 14, d: 18, s: 2, side: 3 },
+      // the rest of the street fronts: North Street beside the north-west
+      // tower, Quay Road below the service station's corner, the backs of
+      // the North Street row on Tower Lane, both sides of Mill Lane, South
+      // Street, East Street
+      { x: -62, z: -80 + SB + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: -96 + SB + 7, z: 64, w: 14, d: 18, s: 2, side: 2 },
+      { x: -20, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
+      { x: 50, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
+      { x: 30 - SB - 7, z: 40, w: 14, d: 16, s: 3, side: 3 },
+      { x: 12, z: 80 - SB - 7, w: 16, d: 14, s: 2, side: 1 },
+      { x: -29, z: 80 - SB - 7, w: 12, d: 14, s: 3, side: 1 },
+      { x: 30 + SB + 7, z: 42, w: 14, d: 16, s: 3, side: 2 },
+      { x: 92 - SB - 7, z: 45, w: 14, d: 16, s: 4, side: 3 },
+    ];
+    const SHOWROOM_AT = { x: 40, z: -SB - 6.5, side: 1 };          // on Bridge Street, beside the twin towers
+    const GAS_AT = { x: -60, z: 80 - SB - 13, rot: Math.PI };      // its forecourt on South Street
+    // the square behind the south-middle block's Bridge Street row
+    const SQUARE = { x0: -30, x1: 4, z0: 28, z1: 56 };
     function buildAnnexTowers() {
-      tower(cx + cell(-1), cz + cell(-1), 19, 20, 38, 0x667991, "TWIN TOWER WEST");
-      tower(cx + cell(0), cz + cell(-1), 19, 20, 32, 0x71849d, "TWIN TOWER EAST");
-      tower(cx + cell(-3), cz + cell(-1), 14, 15, 8, 0x596b82, "NORTHWEST TOWER");
-      tower(cx + cell(2), cz + cell(0), 15, 15, 9, 0x8f8578, "SOUTHEAST TOWER");
-      tower(cx + cell(0), cz + cell(-3), 14, 14, 7, 0x5e7d86, "NORTHEAST TOWER");
+      for (const t of PLAN_TOWERS) tower(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, t.name, t.side);
     }
 
     // ---- service station: world/fuel_station.js, the SAME builder the
@@ -591,65 +673,53 @@
        the cars on plinths on its floor. It was three slabs of blue wall, a
        roof slab, two posts and a green bar, with a name-and-price board
        floating over every car. */
-    function showroom(x, z) {
+    function showroom(x, z, side) {
       const W = 18, D = 13;
+      // f: +1 when the glass faces south (side 1), -1 when it faces north
+      const f = side === 1 ? 1 : -1;
       addPlaced(x, z, W, D);
-      const b = build(root, x, z, W, D, 1, 0x8c9096, 0,
+      const b = build(root, x, z, W, D, 1, 0x8c9096, side === 1 ? 1 : 0,
         { showroom: true, retail: true, fh: 5.0, glassKind: "clear", dress: { style: "showroom", accent: 0x12a24c } });
       lots.push({ cx: x, cz: z, w: W, d: D, kind: "carlot", district: "island",
-        building: { name: "Island Auto Showroom", group: b && b.group, door: { x: x, z: z - D / 2 - 1.6, nx: 0, nz: -1 } } });
-      // the name on the brand wall (the city's one shop-front maker), and a
-      // paved forecourt from the glass out to the street
-      if (b && CBZ.cityShopFront) CBZ.cityShopFront(b, 0, W, D, 0x12a24c, "Island Auto", "carlot");
-      plane(x, z - D / 2 - 5, W + 4, 10, 0xb9bdc0, 0.05);
+        building: { name: "Island Auto Showroom", group: b && b.group, door: { x: x, z: z + f * (D / 2 + 1.6), nx: 0, nz: f } } });
+      // the name on the brand wall (the city's one shop-front maker); the
+      // forecourt is the footway it opens onto
+      if (b && CBZ.cityShopFront) CBZ.cityShopFront(b, side === 1 ? 1 : 0, W, D, 0x12a24c, "Island Auto", "carlot");
       // the sales desk by the glass, the feature-car plinths
-      box(x - 6.4, 0.5, z - 3.2, 2.0, 1.0, 0.9, 0x44505c, { solid: true });
-      box(x - 6.4, 1.06, z - 3.2, 2.1, 0.08, 1.0, 0xe6e8ee, { cast: false });
+      box(x - 6.4, 0.5, z + f * 3.2, 2.0, 1.0, 0.9, 0x44505c, { solid: true });
+      box(x - 6.4, 1.06, z + f * 3.2, 2.1, 0.08, 1.0, 0xe6e8ee, { cast: false });
       const showSpots = [
-        { dx: -4.2, dz: 1.8, vert: true,  c: 0xe24b4b },
-        { dx:  4.2, dz: 1.8, vert: true,  c: 0x3c6fd6 },
-        { dx:  0.0, dz: 3.6, vert: false, c: 0xf2c43d },
-        { dx:  4.2, dz: -3.0, vert: true, c: 0xa8afb2 },
+        { dx: -4.2, dz: -1.8, vert: true,  c: 0xe24b4b },
+        { dx:  4.2, dz: -1.8, vert: true,  c: 0x3c6fd6 },
+        { dx:  0.0, dz: -3.6, vert: false, c: 0xf2c43d },
+        { dx:  4.2, dz: 3.0, vert: true, c: 0xa8afb2 },
       ];
       for (const s of showSpots) {
-        box(x + s.dx, 0.08, z + s.dz, s.vert ? 2.6 : 5.0, 0.16, s.vert ? 5.0 : 2.6, 0xc8ccd4, { cast: false });
-        parkedCar(x + s.dx, z + s.dz, s.vert, s.c, true);
+        box(x + s.dx, 0.08, z + f * s.dz, s.vert ? 2.6 : 5.0, 0.16, s.vert ? 5.0 : 2.6, 0xc8ccd4, { cast: false });
+        parkedCar(x + s.dx, z + f * s.dz, s.vert, s.c, true);
       }
     }
 
     function buildAnnexLowRise() {
-      gasStation(cx - 60, cz + 80 - ROADW / 2 - 1.2 - 13, Math.PI);   // front edge on the shoulder
-      showroom(cx + cell(2), cz + cell(-1));
-
-      // ---- enterable low-rise town around the former terrain peaks ----
+      gasStation(cx + GAS_AT.x, cz + GAS_AT.z, GAS_AT.rot);
+      showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side);
+      // the houses along the streets: shops and flats, two to four storeys,
+      // each at the back of its footway with its door on the street
       const PALETTE = [0xb9a58a, 0x9c5a44, 0xd8cfbf, 0x8e8a83, 0xa8704f, 0xc9b79a, 0x6f6a63, 0xbfa48a];
-      const slots = [];
-      for (let gi = -3; gi <= 2; gi++) for (let gj = -3; gj <= 2; gj++) {
-        const sx = cx + (gi + 0.5) * GRID, sz = cz + (gj + 0.5) * GRID;
-        const dc = Math.hypot(sx - cx, sz - cz);
-        if (dc < 40 || dc > R - 28) continue;              // keep the ring read
-        slots.push({ x: sx, z: sz });
-      }
-      for (let i = slots.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = slots[i]; slots[i] = slots[j]; slots[j] = t; }
-      let made = 0;
-      for (const sl of slots) {
-        if (made >= 15) break;
-        const w = 8 + rng() * 4.5, d = 8 + rng() * 4.5;
-        // jitter inside the cell, clear of the road margins by construction
-        const play = Math.max(0, (GRID - ROADW) / 2 - Math.max(w, d) / 2 - 1.4);
-        const x = sl.x + (rng() - 0.5) * 2 * play;
-        const z = sl.z + (rng() - 0.5) * 2 * play;
-        if (clashes(x, z, w, d, 4)) continue;              // hand-placed anchors only
-        const storeys = 1 + ((rng() * 3) | 0);
-        const rec = registerBuilding(x, z, w, d, storeys, PALETTE[(rng() * PALETTE.length) | 0], "Island Apartments", "tower");
-        rng();   // the old floating "ISLAND BLOCK" board's roll (RNG order preserved)
-        made++;
+      for (let i = 0; i < PLAN_HOUSES.length; i++) {
+        const h = PLAN_HOUSES[i];
+        registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, PALETTE[(i * 5 + 3) % PALETTE.length], "Island Apartments", "tower", h.side);
       }
     }
+    // is a point on a street or its footway (trees, cars and the kerbside
+    // must keep off the carriageway)
     function nearRoad(x, z, w, d) {
-      for (let k = -2; k <= 2; k++) {
-        if (Math.abs(x - (cx + k * GRID)) < w / 2 + ROADW / 2 + 1.2) return true;
-        if (Math.abs(z - (cz + k * GRID)) < d / 2 + ROADW / 2 + 1.2) return true;
+      const lx = x - cx, lz = z - cz;
+      for (const S of STREETS) {
+        const L = S.span;
+        if (!L) continue;
+        if (S.v) { if (Math.abs(lx - S.at) < w / 2 + SB && lz > L.a - SB && lz < L.b + SB) return true; }
+        else if (Math.abs(lz - S.at) < d / 2 + SB && lx > L.a - SB && lx < L.b + SB) return true;
       }
       return false;
     }
@@ -746,12 +816,6 @@
       lineMat = new THREE.MeshLambertMaterial({ color: 0x9e660c, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(lineMat, 0.10);
     }
-    function blocked(x, z) {
-      for (const p of placed) {
-        if (Math.abs(p.x - x) < p.w / 2 + ROADW / 2 + 0.8 && Math.abs(p.z - z) < p.d / 2 + ROADW / 2 + 0.8) return true;
-      }
-      return false;
-    }
     function nearDoor(x, z, radius) {
       const r2 = radius * radius;
       for (const lot of lots) {
@@ -793,36 +857,23 @@
        the north street, which runs east to meet its lane (biome_snow.js
        publishes the lane as CBZ.annexPorts and reads `annex.streets` back).
        Pure data + closed-form math; no rng draws. */
-    const HWR = ROADW / 2, KERB = 1.2;       // shoulder clears the closest possible building by 0.2 m
-    const REACH = R - 5;                     // a street's centreline stays inside the turf
-    const reach = function (off) { return Math.sqrt(Math.max(0, REACH * REACH - off * off)); };
-    const KS = [-2, -1, 0, 1, 2];
-    // line spans in metres along the line from the island centre: [a, b] plus
-    // whether each end is a trimmed junction end (true) or a port (false)
-    function planLine(k) {
-      const off = k * GRID, R0 = reach(off);
-      let lo = Infinity, hi = -Infinity;
-      for (const m of KS) {
-        const t = m * GRID;
-        if (Math.abs(t) > R0 || Math.abs(off) > reach(t)) continue;    // that line never reaches us
-        if (t < lo) lo = t; if (t > hi) hi = t;
-      }
-      if (!isFinite(lo)) return null;
-      return { a: lo - HWR, b: hi + HWR, aJ: true, bJ: true };
-    }
-    const lines = { ave: {}, cross: {} };
-    for (const k of KS) { lines.ave[k] = planLine(k); lines.cross[k] = planLine(k); }
-    // PORT: the bridge from downtown lands on the centre street's west end
+    const HWR = ROADW / 2, KERB = WALK;       // the footway: 2.4 m to the back of it, where the buildings stand
+    // each street's drawn span along its line (local metres): its end
+    // crossings plus half a road, so the corner box is whole; aJ/bJ false
+    // where the end is a port (the bridge, a causeway) instead of a junction
+    for (const S of STREETS) S.span = { a: S.a - HWR, b: S.b + HWR, aJ: true, bJ: true };
+    const streetNamed = function (n) { for (const S of STREETS) if (S.name === n) return S; return null; };
+    // PORT: the bridge from downtown lands on Bridge Street's west end
     const bridgeT = bridgeEnd - cx - 4;      // 4 m onto the bridge deck
-    if (lines.cross[0] && bridgeT < lines.cross[0].a) { lines.cross[0].a = bridgeT; lines.cross[0].aJ = false; }
+    { const L = streetNamed("Bridge Street").span; if (bridgeT < L.a) { L.a = bridgeT; L.aJ = false; } }
     // PORTS from other builders' causeways (parse-time lanes, see header).
     // A lane landing on the north/south shore stretches that edge street
     // sideways until the lane's whole deck width sits on it.
     for (const pt of (CBZ.annexPorts || [])) {
       if (!pt || !isFinite(pt.x) || !(pt.half > 0)) continue;
-      const k = pt.side === "north" ? -2 : (pt.side === "south" ? 2 : null);
-      const L = k == null ? null : lines.cross[k];
-      if (!L) continue;
+      const S = pt.side === "north" ? streetNamed("North Street") : (pt.side === "south" ? streetNamed("South Street") : null);
+      if (!S) continue;
+      const L = S.span;
       const t0 = pt.x - pt.half - cx, t1 = pt.x + pt.half - cx;
       // lane misses the island + beach (+ biome_snow's 8 m landing margin)
       if (Math.max(0, Math.abs(pt.x - cx) - pt.half) >= R + 14 + 8) continue;
@@ -830,10 +881,10 @@
       if (t0 < L.a) { L.a = t0; L.aJ = false; }
     }
 
-    function layStreet(k, vertical) {
-      const L = (vertical ? lines.ave : lines.cross)[k];
+    function layStreet(S) {
+      const vertical = S.v, L = S.span;
       if (!L) return;
-      const fixed = (vertical ? cx : cz) + k * GRID;
+      const fixed = (vertical ? cx : cz) + S.at;
       const base = vertical ? cz : cx;
       const len = L.b - L.a, mid = (L.a + L.b) / 2;
       const x = vertical ? fixed : base + mid, z = vertical ? base + mid : fixed;
@@ -843,10 +894,12 @@
       const s0 = base + L.a - (L.aJ ? KERB : 0), s1 = base + L.b + (L.bJ ? KERB : 0);
       const r0 = base + L.a, r1 = base + L.b;
       // centre dashes, every 6 m, never through a junction box
+      // the crossings on this street: every street of the other axis whose
+      // span reaches this line and whose line lies inside this span
       const crossT = [];
-      for (const m of KS) {
-        const O = (vertical ? lines.cross : lines.ave)[m];
-        if (O && k * GRID >= O.a && k * GRID <= O.b) crossT.push(m * GRID);
+      for (const O of STREETS) {
+        if (O.v === vertical || !O.span) continue;
+        if (S.at >= O.span.a && S.at <= O.span.b && O.at >= L.a && O.at <= L.b) crossT.push(O.at);
       }
       if (vertical) {
         surfQuad(kbP, kbN, kbU, fixed - HWR - KERB, fixed - HWR, s0, s1, kY, kbC);
@@ -894,14 +947,13 @@
           lx - hx, dashY, lz - hz, lx + hx, dashY, lz + hz, lx + hx, dashY, lz - hz);
         for (let q = 0; q < 6; q++) { dashNrm.push(0, 1, 0); dashCol.push(1, 1, 1); }
       }
-      const seg = { x, z, len, vertical, district: "island", w: ROADW, lanesPerDir: 1, laneW: 3.0 };
+      const seg = { x, z, len, vertical, district: "island", w: ROADW, lanesPerDir: 1, laneW: 3.0, name: S.name };
       roadSegs.push(seg); city.roads.push(seg);
     }
     const islandXLines = [], islandZLines = [];
-    for (const k of KS) {
-      islandXLines.push(cx + k * GRID); islandZLines.push(cz + k * GRID);
-      layStreet(k, true);
-      layStreet(k, false);
+    for (const S of STREETS) {
+      (S.v ? islandXLines : islandZLines).push((S.v ? cx : cz) + S.at);
+      layStreet(S);
     }
 
     // THE FOUR ISLAND SURFACE MESHES. Asphalt + concrete footway + granite kerb + paint.
@@ -925,23 +977,23 @@
     // Traffic lights and the radar use the same intersection records as
     // downtown: one per crossing with three or four legs (a corner is a bend,
     // not a signalled junction).
-    for (const kx of KS) for (const kz of KS) {
-      const V = lines.ave[kx], H = lines.cross[kz];
-      if (!V || !H) continue;
-      const tz = kz * GRID, tx = kx * GRID;
+    for (const Vs of STREETS) for (const Hs of STREETS) {
+      if (!Vs.v || Hs.v) continue;
+      const V = Vs.span, H = Hs.span, tz = Hs.at, tx = Vs.at;
       if (tz < V.a || tz > V.b || tx < H.a || tx > H.b) continue;
       const legs = (V.a < tz - HWR - 1 ? 1 : 0) + (V.b > tz + HWR + 1 ? 1 : 0) +
                    (H.a < tx - HWR - 1 ? 1 : 0) + (H.b > tx + HWR + 1 ? 1 : 0);
       if (legs < 3) continue;
       city.intersections.push({ x: cx + tx, z: cz + tz, i: -1, j: -1, phase: 0, t: rng() * 6, ns: true, light: null, district: "island" });
     }
-    // a causeway deck crosses the beach between its shore street and the
-    // water: nothing (trees) may stand in that corridor
+    // a causeway deck crosses the verge between its street and the
+    // district's edge: nothing (trees) may stand in that corridor
+    const NORTH_Z = streetNamed("North Street").at, SOUTH_Z = streetNamed("South Street").at;
     function inPort(x, z) {
       for (const pt of (CBZ.annexPorts || [])) {
         if (!pt || !isFinite(pt.x) || Math.abs(x - pt.x) > pt.half + 2) continue;
-        if (pt.side === "north" && z < cz - 2 * GRID + HWR) return true;
-        if (pt.side === "south" && z > cz + 2 * GRID - HWR) return true;
+        if (pt.side === "north" && z < cz + NORTH_Z + HWR) return true;
+        if (pt.side === "south" && z > cz + SOUTH_Z - HWR) return true;
       }
       return false;
     }
@@ -957,12 +1009,49 @@
     //      set of colliders is kept (only the biggest few trunks) so the island
     //      still feels solid where you'd brush a trunk, without thousands of
     //      AABBs — matching the biome_forest discipline. ----------------------
+    /* WHERE THE TREES STAND. They were 64 throws of a dart at the disc. They
+       are planted now: street trees in pits along Bridge Street, a ring round
+       the square, a few in each block's gardens, a row along the promenade
+       lawn and the verges round the district's edge. */
+    function treeSites() {
+      const out = [];
+      const clearOf = function (x, z, m) {
+        for (const p of placed) if (Math.abs(p.x - x) < p.w / 2 + m && Math.abs(p.z - z) < p.d / 2 + m) return false;
+        return true;
+      };
+      const ok = function (lx, lz, street) {
+        const x = cx + lx, z = cz + lz;
+        if (!CBZ.annexInside(x, z, 3) || nearDoor(x, z, 2.7) || inPort(x, z)) return null;
+        if (!street && (nearRoad(x, z, 2, 2) || !clearOf(x, z, 2.2))) return null;
+        return [x, z];
+      };
+      const push = function (p) { if (p) out.push(p); };
+      // Bridge Street: pits 1 m in from the kerb, clear of every junction box
+      const cross = STREETS.filter(function (S) { return S.v; }).map(function (S) { return S.at; });
+      for (let lx = -86; lx <= 84; lx += 12) {
+        if (cross.some(function (c) { return Math.abs(lx - c) < HWR + 6; })) continue;
+        for (const sg of [-1, 1]) push(ok(lx + (sg > 0 ? 6 : 0), sg * (HWR + 1.0), true));
+      }
+      // the square
+      for (let t = 0; t < 1; t += 1 / 14) {
+        const per = 2 * ((SQUARE.x1 - SQUARE.x0) + (SQUARE.z1 - SQUARE.z0)), s = t * per, w = SQUARE.x1 - SQUARE.x0, d = SQUARE.z1 - SQUARE.z0;
+        const lx = s < w ? SQUARE.x0 + s : s < w + d ? SQUARE.x1 : s < 2 * w + d ? SQUARE.x1 - (s - w - d) : SQUARE.x0;
+        const lz = s < w ? SQUARE.z0 : s < w + d ? SQUARE.z0 + (s - w) : s < 2 * w + d ? SQUARE.z1 : SQUARE.z1 - (s - 2 * w - d);
+        push(ok(lx, lz, false));
+      }
+      // the gardens behind the street fronts
+      for (const g of [[-72, -36], [-64, -26], [-70, 30], [-60, 40], [50, 34], [62, 46], [44, 50], [-20, -52], [12, -52], [40, -52], [-55, 58]]) push(ok(g[0], g[1], false));
+      // the promenade lawn, one row behind the paving
+      for (let lz = -96; lz <= 96; lz += 9) push(ok(-124, lz, false));
+      // the verges round the land side
+      for (let lx = -90; lx <= 100; lx += 11) { push(ok(lx, -95, false)); push(ok(lx + 5, 95, false)); }
+      for (let lz = -70; lz <= 70; lz += 12) push(ok(106, lz, false));
+      return out;
+    }
     function islandTrees() {
       const trees = [];
-      for (let i = 0; i < 64; i++) {
-        const a = rng() * Math.PI * 2, dist = 20 + rng() * (R - 24);
-        const x = cx + Math.cos(a) * dist, z = cz + Math.sin(a) * dist;
-        if (blocked(x, z) || nearRoad(x, z, 1, 1) || nearDoor(x, z, 2.7) || inPort(x, z)) continue;
+      for (const site of treeSites()) {
+        const x = site[0], z = site[1];
         const broad = rng() < 0.5;                 // mix conifers + round broadleaf
         const h = (broad ? 4.0 : 5.0) + rng() * 3.5;
         trees.push({
@@ -1096,22 +1185,30 @@
        clear of both junctions' boxes and crosswalks. (The `expansion` stream
        is this file's own and this is its last reader.) */
     function buildAnnexCars() {
-      for (let i = 0; i < roadSegs.length; i += 2) {
-        const r = roadSegs[i], side = rng() < 0.5 ? -1 : 1, u = rng();
-        const c0 = r.vertical ? cz : cx, a = (r.vertical ? r.z : r.x) - r.len / 2, b = a + r.len;
-        const blocks = [];
-        for (let k = -3; k < 3; k++) {
-          const lo = Math.max(c0 + k * GRID + HWR + 7, a + 3), hi = Math.min(c0 + (k + 1) * GRID - HWR - 7, b - 3);
-          if (hi - lo >= 5) blocks.push([lo, hi]);
+      // one or two cars at the kerb on each stretch of street between two
+      // crossings, clear of the junction boxes, the doors and the forecourts
+      for (const S of STREETS) {
+        const L = S.span;
+        if (!L) continue;
+        const cuts = [L.a];
+        for (const O of STREETS) if (O.v !== S.v && O.span && S.at >= O.span.a && S.at <= O.span.b && O.at > L.a && O.at < L.b) cuts.push(O.at);
+        cuts.push(L.b); cuts.sort(function (p, q) { return p - q; });
+        for (let k = 0; k + 1 < cuts.length; k++) {
+          const lo = cuts[k] + HWR + 7, hi = cuts[k + 1] - HWR - 7;
+          if (hi - lo < 6) continue;
+          const n = hi - lo > 40 ? 2 : 1;
+          for (let j = 0; j < n; j++) {
+            const side = rng() < 0.5 ? -1 : 1, along = lo + (hi - lo) * ((j + 0.25 + rng() * 0.5) / n);
+            const off = side * (HWR - 1.1);                  // the kerb-side tyres in the gutter
+            const x = S.v ? cx + S.at + off : cx + along, z = S.v ? cz + along : cz + S.at + off;
+            if (nearDoor(x, z, 3.2)) continue;
+            if (Math.abs(x - (cx + GAS_AT.x)) < 15 && Math.abs(z - (cz + GAS_AT.z)) < 18) continue;
+            if (Math.abs(x - (cx + SHOWROOM_AT.x)) < 11 && Math.abs(z - (cz + SHOWROOM_AT.z)) < 12) continue;
+            const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!S.v, side) : side;
+            carSpots.push({ x, z, vertical: S.v, rare: false,
+              heading: S.v ? (flow > 0 ? 0 : Math.PI) : (flow > 0 ? Math.PI / 2 : -Math.PI / 2) });
+          }
         }
-        if (!blocks.length) continue;
-        const q = u * blocks.length, B = blocks[q | 0], along = B[0] + (B[1] - B[0]) * (q - (q | 0));
-        const off = side * (HWR - 1.1);                      // the kerb-side tyres in the gutter
-        const x = r.vertical ? r.x + off : along, z = r.vertical ? along : r.z + off;
-        if (blocked(x, z)) continue;
-        const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!r.vertical, side) : side;
-        carSpots.push({ x, z, vertical: r.vertical, rare: false,
-          heading: r.vertical ? (flow > 0 ? 0 : Math.PI) : (flow > 0 ? Math.PI / 2 : -Math.PI / 2) });
       }
     }
     let _annex3DBuilt = false;
@@ -1162,17 +1259,73 @@
     // and the world x-span the asphalt actually covers (after any port
     // stretch). island_speedway.js and biome_snow.js land their decks on
     // these edges instead of guessing where the island's streets are.
-    const edgeStreet = function (k) {
-      const L = lines.cross[k];
-      return L ? { z: cz + k * GRID, hw: HWR, x0: cx + L.a, x1: cx + L.b } : null;
+    const edgeStreet = function (name) {
+      const S = streetNamed(name), L = S && S.span;
+      return L ? { z: cz + S.at, hw: HWR, x0: cx + L.a, x1: cx + L.b } : null;
     };
+    /* WHERE PEOPLE MAY BE. The district's ground is its outline, not the
+       120 m disc it once was: the promenade and the quay corners stood
+       outside that disc, so city/world.js clampToCity pushed every person
+       and car that walked there 19 m back inland (checked on the old build).
+       `inside` and `nearest` answer for the outline; the disc's radius stays
+       for the things that only want a bounding size (the map, the terrain). */
+    const OUT_W = CBZ.annexOutline();
+    function nearestInside(px, pz, r) {
+      // the outline's nearest point, moved r in toward the centre
+      let bx = px, bz = pz, bd = Infinity;
+      for (let i = 0; i < OUT_W.length; i++) {
+        const a = OUT_W[i], b = OUT_W[(i + 1) % OUT_W.length];
+        const vx = b[0] - a[0], vz = b[1] - a[1], L2 = vx * vx + vz * vz;
+        let t = L2 > 0 ? ((px - a[0]) * vx + (pz - a[1]) * vz) / L2 : 0;
+        t = t < 0 ? 0 : (t > 1 ? 1 : t);
+        const qx = a[0] + vx * t, qz = a[1] + vz * t, d = (qx - px) * (qx - px) + (qz - pz) * (qz - pz);
+        if (d < bd) { bd = d; bx = qx; bz = qz; }
+      }
+      const dx = cx - bx, dz = cz - bz, L = Math.hypot(dx, dz) || 1;
+      return { x: bx + dx / L * (r || 0), z: bz + dz / L * (r || 0) };
+    }
+    /* WHERE PEOPLE WALK (city/streetlife.js reads annex.walks). The street
+       crowd walked a ring round each house's own pad, so on the old lawn
+       grid people circled single houses and nobody was on a street, the
+       promenade or the bridge. Now: a loop round every block at the middle
+       of its footway, a loop down the promenade and back along Quay Road's
+       footway each side of the bridge, and a loop along the bridge's two
+       footways. Corners line up across each street (streetlife links a
+       corner to the one straight across), so a walker crosses from block to
+       block, and from the bridge to the district. */
+    const WALK_C = HWR + WALK / 2;                // footway centre from a street's centre
+    const walks = [];
+    const ringOf = function (x0, x1, z0, z1, kind, leisure) {
+      if (x1 - x0 > 6 && z1 - z0 > 6) walks.push({ x0: cx + x0, x1: cx + x1, z0: cz + z0, z1: cz + z1, hw: 0.9, kind: kind, leisure: !!leisure });
+    };
+    // the blocks, each between its four streets
+    const BLOCKS = [[-96, -42, -80, 0], [-96, -42, 0, 80], [-42, 92, -80, -40], [-42, 92, -40, 0], [-42, 30, 0, 80], [30, 92, 0, 80]];
+    for (const b of BLOCKS) ringOf(b[0] + WALK_C, b[1] - WALK_C, b[2] + WALK_C, b[3] - WALK_C, "commercial", false);
+    // the waterfront: the promenade out, Quay Road's footway back
+    const PROM = QUAY_U + 5;
+    ringOf(PROM, -96 - WALK_C, -80 + WALK_C, -12, "residential", true);
+    ringOf(PROM, -96 - WALK_C, 12, 80 - WALK_C, "residential", true);
+    // the bridge's footways, from the downtown kerb to the district
+    walks.push({ x0: city.maxX + 3, x1: cx - 96 - 8, z0: cz - (WALK_C + 0.8), z1: cz + (WALK_C + 0.8), hw: 1.2, kind: "residential", leisure: true });
     const annex = {
-      cx, cz, radius: R, lots, towers, roads: roadSegs,
+      cx, cz, radius: R, lots, towers, roads: roadSegs, walks,
       xLines: islandXLines, zLines: islandZLines,
       center: { x: cx, z: cz },
-      streets: { GRID: GRID, ROADW: ROADW, north: edgeStreet(-2), south: edgeStreet(2) },
+      streets: { ROADW: ROADW, north: edgeStreet("North Street"), south: edgeStreet("South Street"),
+        plan: STREETS.map(function (S) { return { name: S.name, vertical: S.v, at: (S.v ? cx : cz) + S.at, a: (S.v ? cz : cx) + S.span.a, b: (S.v ? cz : cx) + S.span.b }; }) },
+      inside: function (x, z, m) { return CBZ.annexInside(x, z, m || 0); },
+      nearest: nearestInside,
     };
     city.annex = annex;
+    /* THE QUAY'S WATER RUNS UNDER THE PROMENADE. The quay wall stood on the
+       water field's own line, and the sea's land cut (~28 m texels) left a
+       band of drawn sand between the wall and the water along most of it.
+       The water is held 14 m back under the promenade instead (an inland
+       water body, which wins over the district's own land), and
+       city/quayside.js lays the promenade over it as a deck that is stood
+       on (a deck band) with the wall face solid below it. */
+    (city.waterBodies = city.waterBodies || []).push({ kind: "rect", name: "Commerce Annex quay basin",
+      minX: cx + QUAY_U - 8, maxX: cx + QUAY_U + 14, minZ: cz - 104, maxZ: cz + 104 });
 
     // ---- THE ANNEX IS A PLACE, AND NOTHING IN THE WORLD KNEW IT -----------
     // The commerce island has existed since the game had two landmasses and it
@@ -1200,54 +1353,6 @@
       CBZ.terrainFlattenUnder({ name: "Commerce Annex", cx: cx, cz: cz, r: R + 14, pad: 2 });
       // the corners of the district's own outline reach past that circle
       CBZ.terrainFlattenUnder({ name: "Commerce Annex quay", minX: cx + QUAY_U, maxX: cx + 120, minZ: cz - 110, maxZ: cz + 110 });
-    }
-    // Register East Annex lawn with CBZ.groundCover so real 3D grass blades grow
-    // across the island's turf (matching downtown/backcountry), excluded cleanly
-    // from streets, concrete footways, buildings, fuel aprons and beach sand.
-    if (CBZ.groundCover) {
-      const _gLin = CBZ.groundLinear ? CBZ.groundLinear(C_TURF) : new THREE.Color(0x142009);
-      const _gLush = CBZ.groundLinear ? CBZ.groundLinear(C_LUSH) : new THREE.Color(0x0b1c09);
-      const _gDry = CBZ.groundLinear ? CBZ.groundLinear(C_DRY) : new THREE.Color(0x282110);
-      CBZ.groundCover.register("annex", function (x, z, out) {
-        const dx = x - cx, dz = z - cz;
-        const r2 = dx * dx + dz * dz;
-        if (r2 > 200 * 200) return false;
-        const r = Math.sqrt(r2), er = edgeAt(dx, dz);
-        if (r > er) return false;
-        out.g = 0;
-        if (r > er - 2.5) return true; // the kerbed edge
-        if (x < cx + QUAY_U + 12) return true; // the quay promenade
-        // Exclude streets + shoulders (+ small kerb buffer)
-        const swHalf = HWR + KERB + 0.35;
-        for (let ki = 0; ki < KS.length; ki++) {
-          const k = KS[ki];
-          const lv = lines.ave[k];
-          if (lv && Math.abs(dx - k * GRID) < swHalf && dz >= lv.a - KERB - 0.35 && dz <= lv.b + KERB + 0.35) return true;
-          const lh = lines.cross[k];
-          if (lh && Math.abs(dz - k * GRID) < swHalf && dx >= lh.a - KERB - 0.35 && dx <= lh.b + KERB + 0.35) return true;
-        }
-        // Exclude buildings, showrooms, fuel stations
-        for (let i = 0; i < placed.length; i++) {
-          const p = placed[i];
-          if (Math.abs(x - p.x) < p.w / 2 + 1.4 && Math.abs(z - p.z) < p.d / 2 + 1.4) return true;
-        }
-        const dry = Math.max(0, Math.min(1, gnoise(x, z, 37, 0x51a4) * 0.65));
-        const lush = Math.max(0, Math.min(1, 1 - gnoise(x, z, 23, 0x51a5)));
-        const edgeFade = r > er - 10 ? Math.max(0, (er - 2.5 - r) / 7.5) : 1;
-        out.g = 0.95 * edgeFade;
-        out.y = 0.02;
-        out.dry = dry;
-        out.wild = 0.25;
-        out.h = 1.25;
-        out.flw = 0.025;
-        const rr = _gLin.r + (_gLush.r - _gLin.r) * lush * 0.35;
-        const gg = _gLin.g + (_gLush.g - _gLin.g) * lush * 0.35;
-        const bb = _gLin.b + (_gLush.b - _gLin.b) * lush * 0.35;
-        out.r = rr + (_gDry.r - rr) * dry * 0.35;
-        out.gr = gg + (_gDry.g - gg) * dry * 0.35;
-        out.b = bb + (_gDry.b - bb) * dry * 0.35;
-        return true;
-      }, 15);
     }
     return annex;
   };

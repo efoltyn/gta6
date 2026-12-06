@@ -625,6 +625,12 @@
         consider(edge.x, edge.z, land.x, land.z);
       }
     }
+    // a quay or river embankment's deck (city/waterfield.js deck bands):
+    // its face is the edge you grab, the deck behind it is where you land
+    if (CBZ.waterDeckEdge) {
+      const e = CBZ.waterDeckEdge(x, z, bd);
+      if (e) consider(e.ex, e.ez, e.lx, e.lz);
+    }
     // MOVING DECKS (WATER_BOARD_BOATS): a floating pontoon, a gangway, a yacht's
     // side deck — anything registered with systems/platforms_moving.js. Every
     // candidate above is a piece of STATIC land found by closed-form geometry;

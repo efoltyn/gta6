@@ -154,7 +154,65 @@
     }
     return segs;
   }
-  CBZ.harbourKit = { begin: begin, shore: shore, quay: quay, QUAY_Y: QUAY_Y, SETBACK: SETBACK, COL: QCOL };
+  /* THE BERTH IS DREDGED TO THE FACE (kit.berth). The face stands on the
+     plan's coast, but the continent's own coast wanders up to 65 m off that
+     line (its ragged-coast noise) and the regions behind a quay hold land 8 m
+     past their edge, so in front of Kingsport's face lay 15 to 45 m of sand
+     and the ship was moored on it. A berth is dredged: deep water right up to
+     the wall, the full length of the quay. So the quay registers its water:
+       · one `path` water body along the face (city/continent.js carves it,
+         and inland water wins over a region's hold), from BEHIND m under the
+         deck out to OUT m in front of the face. The water line sits under the
+         deck on purpose: the sea's land cut is read off ~28 m texels, and a
+         water line AT the face would still leave sand in front of it where a
+         texel rounds inland;
+       · a deck band over the deck's outer metres (city/waterfield.js), so
+         the field's water under the deck is stood on, not swum in;
+       · the wall face as a collider below the deck, so a swimmer meets the
+         stone and is offered the climb-out instead of drifting in under it.
+     `segs` are quay()'s built segments; `sea` the unit normal out to sea.
+     Change what this registers and re-run tools/city-slice-trace.mjs (a
+     streamed boot replays a far builder's water bodies from the manifest). */
+  function berth(city, segs, sea, o) {
+    o = o || {};
+    if (!city || !segs || !segs.length) return null;
+    const BEHIND = o.behind == null ? 14 : o.behind, OUT = o.out == null ? 70 : o.out;
+    const pts = [segs[0][0]];
+    for (const sg of segs) {
+      const last = pts[pts.length - 1];
+      if (Math.hypot(sg[0].x - last.x, sg[0].z - last.z) > 0.5) pts.push(sg[0]);   // a gap: bridge it
+      pts.push(sg[1]);
+    }
+    const C = (OUT - BEHIND) / 2, half = (OUT + BEHIND) / 2;
+    const cl = pts.map(function (p) { return { x: p.x + sea.x * C, z: p.z + sea.z * C }; });
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of cl) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+    const body = { kind: "path", name: o.name || "berth", berth: true, pts: cl, half: half,
+      bbox: { minX: minX - half, maxX: maxX + half, minZ: minZ - half, maxZ: maxZ + half },
+      minX: minX - half, maxX: maxX + half, minZ: minZ - half, maxZ: maxZ + half };
+    (city.waterBodies = city.waterBodies || []).push(body);
+    const DECK = BEHIND + 2;
+    if (CBZ.waterDeckBand) {
+      CBZ.waterDeckBand({ name: (o.name || "berth") + " deck",
+        inner: pts.map(function (p) { return { x: p.x - sea.x * DECK, z: p.z - sea.z * DECK }; }),
+        outer: pts.map(function (p) { return { x: p.x + sea.x * 0.6, z: p.z + sea.z * 0.6 }; }) });
+    }
+    if (CBZ.colliders) {
+      for (const sg of segs) {
+        const a = sg[0], b = sg[1], L = Math.hypot(b.x - a.x, b.z - a.z);
+        if (!(L > 0.5)) continue;
+        const ux = (b.x - a.x) / L, uz = (b.z - a.z) / L, T = 2.3;
+        // from 2 m behind the face to 0.3 m in front of it, under the deck
+        const cx = (a.x + b.x) / 2 + sea.x * (0.3 - T / 2), cz = (a.z + b.z) / 2 + sea.z * (0.3 - T / 2);
+        const c = CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, T / 2, L / 2 + 0.2, Math.atan2(ux, uz), -4.5, -0.06)
+          : { minX: Math.min(a.x, b.x) - 0.3, maxX: Math.max(a.x, b.x) + 0.3, minZ: Math.min(a.z, b.z) - 0.3, maxZ: Math.max(a.z, b.z) + 0.3, y0: -4.5, y1: -0.06 };
+        c.noCam = true;
+        CBZ.colliders.push(c);
+      }
+    }
+    return body;
+  }
+  CBZ.harbourKit = { begin: begin, shore: shore, quay: quay, berth: berth, QUAY_Y: QUAY_Y, SETBACK: SETBACK, COL: QCOL };
 
   // =====================================================================
   //  KINGSPORT'S CONTAINER TERMINAL
@@ -188,6 +246,8 @@
     const APRON_Z = ROAD_Z + 6;
     const segs = quay(H, line, function (p) { return { x: p.x, z: APRON_Z }; }, { x: 0, z: 1 }, { bollard: 15, liteBare: true });
     if (!segs.length) return;
+    // deep water dredged right up to the face (no beach in front of a berth)
+    berth(city, segs, { x: 0, z: 1 }, { name: "Kingsport Berth" });
     const ax0 = segs[0][0].x, ax1 = segs[segs.length - 1][1].x;
     if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: X0, maxX: X1, minZ: ROAD_Z - 10, maxZ: maxZ, pad: 8, name: "kingsport docks" });
 
