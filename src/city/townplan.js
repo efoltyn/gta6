@@ -180,8 +180,10 @@
     const farGates = [];
     for (const e of endG) {
       const dv = e.v - m;
-      if (Math.abs(dv) <= 3) continue;
-      if (Math.abs(dv) < 44 && e.v > V0 + 22 && e.v < V1 - 22) {
+      // (a road a few metres off the line just meets Main Street's end:
+      // a jog needs room for two streets side by side)
+      if (Math.abs(dv) < 23 || pieces.some(function (p) { return Math.abs(p.v - e.v) < 23; })) continue;
+      if (Math.abs(dv) < 44 && e.v > V0 + 26 && e.v < V1 - 26) {
         const uj = e.lo ? U0 + 38 + 6 * h01(e.v, U0, salt + 2) : U1 - 38 - 6 * h01(e.v, U1, salt + 2);
         jogs.push(uj);
         if (e.lo) { pieces[0].a0 = Math.max(pieces[0].a0, uj); pieces.push({ v: e.v, a0: U0, a1: uj }); }
@@ -194,9 +196,13 @@
     const cross = [];
     for (const uj of jogs) cross.push({ u: uj, s: 0, kind: "side", fixed: true });
     for (const sg of sideG) {
-      const near = cross.find(function (c) { return Math.abs(c.u - sg.u) < 4; });
-      if (near) { if (near.s && near.s !== sg.s) near.s = 0; near.gate = true; continue; }
-      cross.push({ u: sg.u, s: sg.s, kind: "side", fixed: true, gate: true });
+      // (two roads in close together come in on one street; HARNESS TRAP:
+      // a road that arrives near a corner of town comes in a little further
+      // along, where a street has room for its junction)
+      const u = clamp(sg.u, U0 + 21, U1 - 21);
+      const near = cross.find(function (c) { return Math.abs(c.u - u) < SIDE_GAP; });
+      if (near) { if (near.s !== sg.s) near.s = 0; near.gate = true; continue; }
+      cross.push({ u: u, s: sg.s, kind: "side", fixed: true, gate: true });
     }
     const depth = function (s) { return s > 0 ? V1 - m : m - V0; };
     for (const s of [-1, 1]) {
@@ -309,7 +315,16 @@
         const drop = Ls[k].kind === "edge" || Ls[k].kind === "main" ? k - 1 : k;
         if (Ls[drop].kind === "edge" || Ls[drop].kind === "main" || (Ls[drop].ref && Ls[drop].ref.fixed)) {
           const other = drop === k ? k - 1 : k;
-          if (Ls[other].kind === "edge" || Ls[other].kind === "main" || (Ls[other].ref && Ls[other].ref.fixed)) continue;
+          if (Ls[other].kind === "edge" || Ls[other].kind === "main" || (Ls[other].ref && Ls[other].ref.fixed)) {
+            // two side streets that must both be (two roads in, a jog): one street between them
+            if (Ls[k].kind === "side" && Ls[k - 1].kind === "side" && Ls[k].ref && Ls[k - 1].ref) {
+              const a = Ls[k - 1], b = Ls[k];
+              a.c = (a.c + b.c) / 2; a.ref.u = a.c;
+              if (a.ref.s !== b.ref.s) a.ref.s = 0;
+              Ls.splice(k, 1); k = 0;
+            }
+            continue;
+          }
           Ls.splice(other, 1);
         } else Ls.splice(drop, 1);
         k = 0;
