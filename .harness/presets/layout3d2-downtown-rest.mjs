@@ -61,7 +61,7 @@ const subjects = [
   // ---------------------------------------------------------------- the courthouse
   { id: "court-street", kind: "layout", label: "Courthouse: from the street",
     focus: "BEFORE: a glass shop front under a shop sign, with an estate agent's FOR SALE board at the kerb. AFTER: steps, a terrace and a row of columns under the building's name cut in stone; no board.",
-    view: K("courthouse") + ` return H.street(b, 18, 4, { aim: 4 });` },
+    view: K("courthouse") + ` return H.street(b, 24, 7, { aim: 6.5, fov: 60, aimLat: 2.5 });` },
   { id: "court-f1-plan", kind: "layout", label: "Courthouse: first floor from above",
     focus: "BEFORE: eight office desks, a meeting table and a security console on an open floor. AFTER: a corridor; a second courtroom and the security office on one side; the jury room, two consulting rooms and the toilets on the other.",
     view: K("courthouse") + ` return PL(1);` },
