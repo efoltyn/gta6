@@ -1277,8 +1277,14 @@
   /* ============================================================
      4. THE VERBS — one zone, every store in the city
      ============================================================ */
+  /* WHAT YOUR HAND REACHES. The nearest column, and (a shelf bay is a
+     stack of boards: a product over or under another's columns is never the
+     nearest) the nearest column of up to three OTHER products in reach, each
+     a row of its own: stood at a bay you can take any of what is on it. */
+  const _altBy = new Map();
   function nearestSlot(px, pz) {
     let best = null, bd = REACH;
+    _altBy.clear();
     for (let i = 0; i < S.live.length; i++) {
       const p = S.live[i];
       if (!p.built) continue;
@@ -1287,7 +1293,9 @@
         const sl = p.slots[k];
         if (!(sl.held > 0) && onShelf(sl) <= 0) continue;
         const d = Math.hypot(sl.x - px, sl.z - pz);
+        if (d >= REACH) continue;
         if (d < bd) { bd = d; best = sl; }
+        if (onShelf(sl) > 0) { const q = _altBy.get(sl.name); if (!q || d < q.d) _altBy.set(sl.name, { sl: sl, d: d }); }
       }
       // the counter, while something of this store is in your hands
       const pa = p.payAt;
@@ -1297,8 +1305,15 @@
         if (d < bd) { bd = d; best = pa; }
       }
     }
+    if (best && !best.pay) {
+      const alts = [];
+      _altBy.forEach(function (q, name) { if (name !== best.name) alts.push(q); });
+      alts.sort(function (a, c) { return a.d - c.d; });
+      best._alts = alts.slice(0, 3).map(function (q) { return q.sl; });
+    }
     return best;
   }
+  function altOf(t, i) { const a = t && !t.pay && t._alts ? t._alts[i] : null; return a && onShelf(a) > 0 ? a : null; }
 
   function priceOf(name) { const e = econ(); return (e && e.buyPrice) ? e.buyPrice(name) : 0; }
   function note(t, s) { if (CBZ.city && CBZ.city.note) CBZ.city.note(t, s); }
@@ -1456,7 +1471,15 @@
           canShow: function (t) { return !!(t && !t.pay && t.held > 0 && onShelf(t) <= 0); },
           onSelect: function (t) { putBack(t); },
         },
-      ],
+      ].concat(["j", "k", "l"].map(function (key, i) {
+        // the other products in reach on the same bay (nearestSlot's _alts)
+        return {
+          id: "storegoods-take-" + key, slot: key,
+          label: function (t) { const a = altOf(t, i); return a ? "Take " + a.name + " " + fmt$(priceOf(a.name)) : "Take"; },
+          canShow: function (t) { return !!altOf(t, i); },
+          onSelect: function (t) { const a = altOf(t, i); if (a) takeSlot(a); },
+        };
+      })),
     });
     if (I.describe) I.describe("storegoods", function (t) {
       if (t && t.pay) return { label: "Counter" };

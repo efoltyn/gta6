@@ -4,9 +4,9 @@ import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 // new parcels stand where the base build had yards and car parks, so every
 // view of them finds its place by that fixed coordinate, and on the after
 // side by the building itself.
-const NEW = (kind, x, z, h) => `
+const NEW = (kind, x, z, h, cut) => `
   const l = H.lot((l, b) => l.kind === ${JSON.stringify(kind)} || (b.shop && b.shop.kind === ${JSON.stringify(kind)}));
-  if (l && Math.hypot(l.cx - (${x}), l.cz - (${z})) < 20) return Object.assign(H.plan(l.building, 0), { steps: 40, settleMs: 2500 });
+  if (l && Math.hypot(l.cx - (${x}), l.cz - (${z})) < 20) return Object.assign(H.plan(l.building, 0, { cut: ${cut || 2.3} }), { steps: 40, settleMs: 2500 });
   return H.top(${x}, ${z}, ${h}, { steps: 40, settleMs: 2500 });`;
 
 export default layout3dPreset({
@@ -14,13 +14,46 @@ export default layout3dPreset({
   title: "Downtown civic: the fire station, the library, the annex, the park, the missing shops, and the play checks",
   description: "Third wave: the buildings downtown's plan had no parcel for, the park's pavilion, toilets and playground, and the second wave's unchecked civic items played through.",
   subjects: [
+    // ---- the station shop's shelves (the transit hub): what a hand can take
+    { id: "transit-shelf", kind: "play", label: "Central Transit's station shop: the shelf by the till",
+      focus: "BEFORE: twelve products on one bay; the burner phones stood only where no hand could take them (a product over or under another's columns), so the shop sold no phones, hardly any candy and the counter would not sell them either. AFTER: every product stands once at eye level first, and each one can be taken off the shelf.",
+      view: `
+        const l = H.lot((l, b) => l.kind === "transit");
+        if (!l || !CBZ.civicRoomPlan) return null;
+        const b = l.building, Q = CBZ.civicRoomPlan(b, "transit");
+        if (!Q || Q.k0 == null) return null;
+        const W = (a, v, y) => [b.ox + Q.F.X(a, v), y, b.oz + Q.F.Z(a, v)];
+        const am = (Q.k0 + Q.k1) / 2;
+        return { pos: W(am - 0.4, Q.VB + 1.0, 1.65), look: W(Q.k1 - 0.3, Q.VB + 3.2, 1.05), fov: 70, stand: W(am, Q.VB + 1.0, 0.3), steps: 60, settleMs: 2500 };` },
+    // ---- City Hall: the council convened from the lectern after a quiet spell
+    { id: "council-session", kind: "play", label: "City Hall's council chamber: convening the session",
+      focus: "BEFORE: a scare outside (a shooting in the street) left the Speaker frozen behind his lectern, 'fleeing', and Convene the session was never offered again. AFTER: once the room is quiet the Speaker is back at work; the session is convened from the lectern and the board counts the votes.",
+      view: `
+        const G = CBZ.games && CBZ.games.api && CBZ.games.api.government;
+        const l = H.lot((l, b) => l.kind === "cityhall");
+        if (!G || !l || !G.site()) return null;
+        const site = G.site(), ppl = G.people(), sp = ppl && ppl.speaker && ppl.speaker.ped, P = CBZ.player;
+        // a quiet spell with you outside, then up to the lectern: convene it if he offers it
+        P.pos.set(l.cx, 0.4, l.cz + 60); for (let i = 0; i < 420; i++) CBZ.stepSim(1 / 30);
+        P.pos.set(site.lectern.x, site.y + 0.4, site.lectern.z);
+        let done = false;
+        for (let k = 0; k < 16 && !done; k++) {
+          if (sp && CBZ.cam) CBZ.cam.yaw = Math.atan2(-(sp.pos.x - P.pos.x), -(sp.pos.z - P.pos.z)) + (k % 4 - 1.5) * 0.2;
+          CBZ.stepSim(1 / 30); CBZ.stepSim(1 / 30);
+          const row = (CBZ.interactions.rowsFor() || []).find((r) => /Convene/.test(r.label || ""));
+          if (row) { for (const t of ["keydown", "keyup"]) window.dispatchEvent(new KeyboardEvent(t, { key: row.key, code: "Key" + row.key.toUpperCase(), bubbles: true })); done = true; }
+        }
+        for (let i = 0; i < 90; i++) CBZ.stepSim(1 / 30);
+        const bx = site.board.x, bz = site.board.z, lx = site.lectern.x, lz = site.lectern.z;
+        const dx = lx - bx, dz = lz - bz, dl = Math.hypot(dx, dz) || 1;
+        return { pos: [lx + dx / dl * 6.5, site.y + 1.9, lz + dz / dl * 6.5], look: [bx, site.y + 1.5, bz], fov: 66, stand: [lx + dx / dl * 6.5, site.y + 0.2, lz + dz / dl * 6.5], steps: 4 };` },
     // ---- the fire station
     { id: "firestation-front", kind: "fake3d", label: "Engine Co. 7 from across Main Street, at the bridge",
       focus: "BEFORE: the city had no fire station at all; the one built for it only ever stood in a test, with a shop front and one roll-up hole. AFTER: Engine Co. 7 stands at the bridge head with two tall engine doors raised and a fire engine behind each.",
       view: `return { pos: [137, 1.9, -711.2], look: [137, 3.6, -687], fov: 62, stand: [137, 0.3, -705], steps: 60, settleMs: 3000 };` },
     { id: "firestation-plan", kind: "layout", label: "Engine Co. 7: the ground floor from above",
       focus: "BEFORE: a paved corner with four trees. AFTER: the apparatus floor: two engines nose to their doors, the turnout gear, hose and breathing sets, the pole; across the back the day room, the toilets, the watch office and the stair.",
-      view: NEW("firestation", 137, -675, 34) },
+      view: NEW("firestation", 137, -675, 34, 3.6) },
     // ---- the annex and the library
     { id: "annex-street", kind: "layout", label: "Court Street, between the federal building and the courthouse",
       focus: "BEFORE: a car park where the civic row had a gap; the City Hall Annex (where you file to run for office) was in no building you could walk to. AFTER: the Annex stands on Court Street facing the park, between the federal building and the courthouse.",

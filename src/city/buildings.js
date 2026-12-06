@@ -7262,7 +7262,10 @@
           const lat = k * 1.05, p = pt(back, lat, 0.05);
           if (!p) continue;
           units++;
-          decor(p, 1.1, 1.0, 2.2, 0.36, 0xe4e6e8);                                  // the unit
+          // the unit: a back panel, two sides, a top; the shelves between
+          decor(off(p, 0, 0.165), 1.1, 1.0, 2.2, 0.03, 0xe4e6e8);
+          for (const e of [-0.49, 0.49]) decor(off(p, e, 0), 1.1, 0.02, 2.2, 0.36, 0xd4d8dc);
+          decor(p, 2.21, 1.0, 0.03, 0.36, 0xd4d8dc);
           for (let r = 0; r < 5; r++) {
             const y = 0.18 + r * 0.42;
             decor(off(p, 0, -0.02), y, 0.96, 0.025, 0.34, 0xc9cdd2);               // the shelf

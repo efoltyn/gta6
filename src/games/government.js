@@ -1160,7 +1160,11 @@
       const dHome = Math.hypot(p.pos.x - home.x, p.pos.z - home.z);
       if (calm(p) && !p._keepFree && dHome < 1.2) { h._quietT = 0; continue; }
       const close = P && P.pos && Math.hypot(P.pos.x - home.x, P.pos.z - home.z) < 18;
-      if ((armed && close) || p.rage || p.restraint || p.surrender || (p.surrenderT || 0) > 0) { h._quietT = 0; h._walking = false; continue; }
+      if ((armed && close) || p.rage || p.restraint || p.surrender || (p.surrenderT || 0) > 0) {
+        h._quietT = 0;
+        if (h._walking) { h._walking = false; p.controlled = false; p.moveOrder = null; }      // his own legs again
+        continue;
+      }
       h._quietT = (h._quietT || 0) + dt;
       if (h._quietT < 10) continue;
       // near: he walks back (out of his post while he does); far, and nobody in

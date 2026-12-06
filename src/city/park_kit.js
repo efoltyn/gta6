@@ -82,6 +82,15 @@
         ref: null, noCam: true, noBreach: true, y0: Y + y0, y1: Y + y1 });
       out.colliders++;
     }
+    // a solid run from a to b that is not on an axis: short boxes along it,
+    // never one box over the whole diagonal (that would wall off the corner)
+    function segCol(ax, az, bx2, bz, y0, y1) {
+      const len = Math.hypot(bx2 - ax, bz - az), n = Math.max(1, Math.ceil(len / 0.45));
+      for (let i = 0; i < n; i++) {
+        const x = ax + (bx2 - ax) * (i + 0.5) / n, z = az + (bz - az) * (i + 0.5) / n;
+        col(x - 0.16, x + 0.16, z - 0.16, z + 0.16, y0, y1);
+      }
+    }
     function plat(x0, x1, z0, z1, top) {
       plats.push({ minX: cx + Math.min(x0, x1), maxX: cx + Math.max(x0, x1), minZ: cz + Math.min(z0, z1), maxZ: cz + Math.max(z0, z1), top: Y + top });
       out.platforms++;
@@ -121,7 +130,7 @@
       // walk surface: a cross of two rectangles inside the octagon
       plat(pcx - ap, pcx + ap, pcz - ap * 0.41, pcz + ap * 0.41, TOP);
       plat(pcx - ap * 0.41, pcx + ap * 0.41, pcz - ap, pcz + ap, TOP);
-      plat(pcx - ap * 0.75, pcx + ap * 0.75, pcz - ap * 0.75, pcz + ap * 0.75, TOP);
+      plat(pcx - ap * 0.68, pcx + ap * 0.68, pcz - ap * 0.68, pcz + ap * 0.68, TOP);
       // two steps up on the path side
       const ux = Math.sin(sd), uz = Math.cos(sd);   // the steps' outward direction (-x)
       for (let i = 0; i < 2; i++) {
@@ -161,7 +170,7 @@
           const t = i / n, x = a[0] + (b[0] - a[0]) * t, z = a[1] + (b[1] - a[1]) * t;
           cyl(0.014, 0.014, 0.78, 6, C.iron, x, TOP + 0.53, z);
         }
-        col(Math.min(a[0], b[0]) - 0.06, Math.max(a[0], b[0]) + 0.06, Math.min(a[1], b[1]) - 0.06, Math.max(a[1], b[1]) + 0.06, TOP, TOP + 0.95);
+        segCol(a[0], a[1], b[0], b[1], TOP, TOP + 0.95);
       }
       // the roof: slate on rafters, its eaves out past the beam, a ceiling of
       // boards under it, a ridge roll on every hip, the finial at the top
@@ -185,7 +194,7 @@
         rbox(0.72, 0.05, 1.8, C.timber, tcx, TOP + 0.75, tcz, 0, ry, 0);
         for (const e of [-0.7, 0.7]) {
           // an A-frame of legs at each end and a foot rail
-          rbox(1.5, 0.06, 0.08, C.timberD, tcx + ax * e, TOP + 0.38, tcz + az * e, 0, ry + PI / 2, 0);
+          rbox(1.5, 0.06, 0.08, C.timberD, tcx + ax * e, TOP + 0.38, tcz + az * e, 0, ry, 0);
           for (const g2 of [-1, 1]) rbox(0.07, 0.8, 0.07, C.timberD, tcx + ax * e + px2 * g2 * 0.22, TOP + 0.38, tcz + az * e + pz2 * g2 * 0.22, 0, ry, 0);
         }
         for (const g2 of [-1, 1]) {
@@ -194,7 +203,8 @@
           const face = Math.atan2(-px2 * g2, -pz2 * g2);
           for (const e of [-0.45, 0.45]) seat(bxw + ax * e, TOP, bzw + az * e, face, "bench");
         }
-        col(tcx - 0.9, tcx + 0.9, tcz - 0.9, tcz + 0.9, TOP, TOP + 0.78);
+        col(tcx - Math.abs(ax) * 0.9 - Math.abs(px2) * 0.36, tcx + Math.abs(ax) * 0.9 + Math.abs(px2) * 0.36,
+            tcz - Math.abs(az) * 0.9 - Math.abs(pz2) * 0.36, tcz + Math.abs(az) * 0.9 + Math.abs(pz2) * 0.36, TOP, TOP + 0.78);
       }
       // the way in: pavers from the path to the steps
       const stepOut = ap + 0.6;
