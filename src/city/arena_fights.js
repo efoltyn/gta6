@@ -2586,7 +2586,16 @@ function layout(lot){
   L.ring={dep:rd,lat:rl};
   col(rd-AP,rd+AP,rl-AP,rl+AP,RH-0.05);
   if(CBZ.platforms){var a1=W(F,rd-AP,rl-AP),a2=W(F,rd+AP,rl+AP);
-    CBZ.platforms.push({minX:Math.min(a1.x,a2.x),maxX:Math.max(a1.x,a2.x),minZ:Math.min(a1.z,a2.z),maxZ:Math.max(a1.z,a2.z),top:F.ff+RH});}
+    CBZ.platforms.push({minX:Math.min(a1.x,a2.x),maxX:Math.max(a1.x,a2.x),minZ:Math.min(a1.z,a2.z),maxZ:Math.max(a1.z,a2.z),top:F.ff+RH});
+    // THE STEPS UP TO THE APRON ARE STEPS. They were drawn and nothing else:
+    // the apron is 0.9 m up (twice a step), so the ring could be stood on
+    // and never reached. Three 0.3 m treads at the near corner, each a walk
+    // top (build() draws them as a steel ring stair with its rails).
+    for(var st=0;st<3;st++){
+      var t0=W(F,rd-RS+0.3-0.5,rl+AP+0.9-st*0.3), t1=W(F,rd-RS+0.3+0.5,rl+AP+0.6-st*0.3);
+      CBZ.platforms.push({minX:Math.min(t0.x,t1.x),maxX:Math.max(t0.x,t1.x),minZ:Math.min(t0.z,t1.z),maxZ:Math.max(t0.z,t1.z),top:F.ff+0.3*(st+1)});
+    }
+    if(CBZ.markPlatformsDirty)CBZ.markPlatformsDirty();}
   // bleachers: three rows on the door side of the ring, facing it
   L.bleach={dep:rd-AP-3.0,lat:rl,len:Math.min(9,2*F.hL-6)};
   col(L.bleach.dep-1.2,L.bleach.dep+1.2,rl-L.bleach.len/2,rl+L.bleach.len/2,1.3);
@@ -2645,9 +2654,26 @@ function build(lot){
   }
   for(e=-1;e<=1;e+=2)for(var sp=-1;sp<=1;sp++)k.box(e*RS,RH+0.63,sp*1.4,0.03,0.42,0.02,0xe8e4da,"solid");   // rope spacers
   // steps at the near corner, corner stools and buckets
-  k.box(-AP-0.45,0.15,-RS+0.3,0.9,0.3,0.9,0x2a2c30,"metal");                         // steps up to the apron
-  k.box(-AP-0.3,0.45,-RS+0.3,0.6,0.3,0.9,0x2a2c30,"metal");
-  k.box(-AP-0.15,0.75,-RS+0.3,0.3,0.3,0.9,0x2a2c30,"metal");
+  // the ring stair at the near corner: two raked steel stringers, three
+  // chequer-plate treads on open risers, a kick plate under each nose, a
+  // rail either side on its posts (it was three stacked black blocks)
+  (function(){
+    var z0=-RS+0.3, SW=0.9, sl=Math.atan2(0.9,0.9);
+    for(var e2=-1;e2<=1;e2+=2){
+      k.box(-AP-0.45,0.45,z0+e2*(SW/2+0.02),1.27,0.2,0.035,0x2a2c30,"metal",0,0,sl);       // stringer
+      k.box(-AP-0.88,0.04,z0+e2*(SW/2+0.02),0.12,0.08,0.06,0x2a2c30,"metal");               // its foot
+      // the rail: a post at the foot and one at the apron, the rail raked between
+      k.cyl(-AP-0.82,0.74,z0+e2*(SW/2+0.06),0.02,0.02,0.88,0x9aa0a6,"metal",0,0,0,8);
+      k.cyl(-AP-0.08,1.41,z0+e2*(SW/2+0.06),0.02,0.02,1.02,0x9aa0a6,"metal",0,0,0,8);
+      k.cyl(-AP-0.45,1.55,z0+e2*(SW/2+0.06),0.022,0.022,1.05,0xb8bcc2,"metal",0,0,-sl,8);
+    }
+    for(var t2=0;t2<3;t2++){
+      var tx=-AP-0.75+t2*0.3, ty=0.3*(t2+1);
+      k.box(tx,ty-0.02,z0,0.3,0.04,SW,0x5a5e64,"metal");                                     // tread
+      for(var g2=0;g2<4;g2++)k.box(tx-0.1+g2*0.065,ty+0.002,z0,0.02,0.006,SW-0.08,0x6c7076,"metal");   // its chequer ribs
+      k.box(tx-0.14,ty-0.1,z0,0.02,0.16,SW,0x2a2c30,"metal");                                  // kick plate
+    }
+  })();
   [[-1,-1,0x8c1f2c],[1,1,0x1d3f6e]].forEach(function(q){
     var x=q[0]*(RS-0.45), z=q[1]*(RS-0.45);
     k.cyl(x,RH+0.36,z,0.2,0.2,0.05,q[2],"gloss",0,0,0,14);                          // stool seat

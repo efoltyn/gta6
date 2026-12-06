@@ -338,7 +338,11 @@ CBZ.arenaVenue = {
     // headroom under the decks — the notch is what makes a real vomitory work.
     var NOTCH_LO = XROW, NOTCH_HI = XROW + 2;
     var VOM_D_IN = deckFront(XROW);              // 20.8 — ramp tops out here
-    var VOM_D_OUT = D_OUT - 1.0;                 // 43.2 — starts on the concourse
+    // The walk-up starts AT THE BACK OF THE STAND (the skirt wall's outer
+    // face), not out on the concourse: it used to start 1 m short of the
+    // facade, so every vomitory's covered run and its two walls ran right
+    // across the 7 m concourse and left a 1 m squeeze by the facade.
+    var VOM_D_OUT = D_BACK + 0.5;
     var VOM_D_COVER = rowD(NOTCH_HI + 1);        // 26.7 — tunnel roof starts here
 
     // ------------------------------------------------------------------ ROOT
