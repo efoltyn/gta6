@@ -1003,7 +1003,11 @@
       group: group, x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, fy: fy, wall: WALL, gy: oy,
       counter: { x: CTX, z: CTZ, w: 0.8, d: 3.0 },
       register: { x: CTX + 0.02, y: CTOP + 0.1, z: RZ },
-      safe: { lx: SX1 - 1.55, lz: IZ1 - 0.36, yaw: Math.PI },
+      // under the counter at its far end from the till, its door on the
+      // clerk's side (it stood against the back wall in the clerk's corner,
+      // facing the glass front and the forecourt, and in the way into the
+      // clerk's aisle)
+      safe: { lx: CTX + 0.13, lz: CTZ + 0.95, yaw: Math.PI / 2 },
       toWorld: function (lx, lz) { const w = toW(lx, lz); return { x: w[0], z: w[1] }; },
     };
     stationRec.shopFloor = shopFloor;

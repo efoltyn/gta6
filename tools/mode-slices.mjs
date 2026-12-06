@@ -406,6 +406,8 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/fitout_house.js',
   'src/city/fitout_work.js',
   'src/city/civic_rooms.js',
+  'src/city/civic_upper.js',
+  'src/city/downtown_rooms.js',
   'src/city/fitout_trades.js',
   'src/city/fitout_gang.js',
   'src/city/turftags.js',

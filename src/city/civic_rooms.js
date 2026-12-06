@@ -97,8 +97,15 @@
      THE PLAN — a pure function of the shell. The numbers every pass reads.
      ========================================================================== */
   const PLANS = new Map();
+  /* KINDS ANOTHER FILE PLANS (city/downtown_rooms.js: the transit hall, the
+     optician, the speedway office, the library, the fire station). An entry is
+     { make(b, kind, F) -> plan | null, build(P, Q, B) }: make lays the numbers
+     (it sets Q.counter = { a, v, len, deep } where the clerk's desk is) and
+     build is the fit-out. UPPER is the same for the storeys over a ground plan
+     (city/civic_upper.js): { ok(b, kind, k, n, Q) -> bool, build(P, Q, B) }. */
+  const EXTRA = Object.create(null), UPPER = Object.create(null);
   function planOf(b, kind) {
-    const type = TYPE[kind];
+    const type = TYPE[kind] || (EXTRA[kind] ? "extra" : null);
     if (!type || !b) return null;
     const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
     if (PLANS.has(key)) return PLANS.get(key);
@@ -107,12 +114,11 @@
     PLANS.set(key, P);
     return P;
   }
-  function makePlan(b, kind, type) {
-    const F = frame(b);
-    if (!F) return null;
+  /* THE SHELL A PLAN IS DRAWN ON: a plate about 23 m square with its stair
+     core in a back corner and its lift (if any) on a side wall. The numbers
+     every plan starts from; null for a shell that is not that. */
+  function shellOf(F, kind, type) {
     const Ti = F.Ti, Bi = F.Bi, S = F.stair, M = F.mouth, L = F.lift;
-    // the plans are drawn for a plate about 23 m square with its stair core in
-    // a back corner and its lift (if any) on a side wall
     if (2 * Ti < 19.5 || Bi - F.wt < 19.5 || 2 * Ti > 30 || Bi > 31) return null;
     if (Math.abs(F.doorA) > 1.5) return null;
     if (!S || !M || S.a1 < Ti - 0.6 || S.v1 < Bi - 0.6 || S.a0 < 4.6 || S.v0 < 13 || M.v0 < 12) return null;
@@ -121,6 +127,37 @@
     // the stair side's column of rooms stops where the stair's landing begins
     P.colR = S.a0 - 0.14;                                       // the +a column's hall face
     P.landV = M.v0 - 0.25;                                      // rooms on the +a side end here (clear of the landing)
+    return P;
+  }
+  // the same for a building whose ground floor is somebody else's (City Hall's
+  // council hall): only its upper storeys are planned here
+  const SHELLS = new Map();
+  function upperShell(b, kind) {
+    if (!b) return null;
+    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    if (SHELLS.has(key)) return SHELLS.get(key);
+    let P = null;
+    try { const F = frame(b); P = F ? shellOf(F, kind, "upper") : null; } catch (e) { P = null; }
+    SHELLS.set(key, P);
+    return P;
+  }
+  function counterBoxOf(P) {
+    const F = P.F, c = P.counter;
+    return { ccx: F.X(c.a, c.v), ccz: F.Z(c.a, c.v), cw: F.along ? (c.deep || 0.8) : c.len, cd: F.along ? c.len : (c.deep || 0.8) };
+  }
+  function makePlan(b, kind, type) {
+    const F = frame(b);
+    if (!F) return null;
+    if (type === "extra") {
+      const X = EXTRA[kind].make(b, kind, F);
+      if (!X || !X.counter) return null;
+      X.kind = kind; X.type = "extra"; X.F = F;
+      X.counterBox = counterBoxOf(X);
+      return X;
+    }
+    const P = shellOf(F, kind, type);
+    if (!P) return null;
+    const Ti = P.Ti, Bi = P.Bi, S = P.S, M = P.M, L = P.L;
     let ca = 0, cv = 0, cl = 3.6;
     if (type === "hospital") {
       P.V1 = 8.0;                                               // the wall between the public front and the emergency floor
@@ -180,8 +217,17 @@
     }
     return true;
   };
-  // the storey over a hospital is its ward (a plate the ground plan fits)
-  CBZ.civicRoomUpper = function (b, kind, k) { return kind === "hospital" && k === 1 && !!planOf(b, kind); };
+  // the storey over a hospital is its ward (a plate the ground plan fits);
+  // the storeys over the other public buildings are city/civic_upper.js's.
+  // Returns the fit-out program to declare for storey k of n, or null.
+  CBZ.civicRoomUpper = function (b, kind, k, n) {
+    if (kind === "hospital") return (k === 1 && planOf(b, kind)) ? "civicward" : null;
+    const U = UPPER[kind];
+    const Q = U ? (planOf(b, kind) || upperShell(b, kind)) : null;
+    if (!Q) return null;
+    if (U) { try { if (U.ok(b, kind, k, n, Q)) return "civicupper"; } catch (e) { if (window.console) console.warn("[civic upper]", kind, e); } }
+    return null;
+  };
 
   /* ==========================================================================
      DRAWING IN PLAN SPACE on a fit-out builder
@@ -916,6 +962,12 @@
       Sx.solid(-1.0, 0, 1.0, 0.52, 0, 1.05); }
     const ta = (-Ti + ora) / 2, tv = (sc1 + Bi) / 2 + 0.2;
     finish(P, -Ti, sc1 + T / 2, ora - T / 2, Bi, "vinyl", 0x9fc4b4, { mod: 3.2, i: 0.7 });
+    // THE THEATRE IS A SEALED ROOM: its two outside walls are lined on the
+    // inside, floor to ceiling, so nobody on the street looks in through
+    // clear glass at an operation (the windows read as blanked from outside)
+    const LN = 0.22;
+    P.wallV(-Ti + LN, sc1 + T / 2, Bi, null, { tint: 0xd6e6de, t: 0.08, noSkirt: true });
+    P.wallA(Bi - LN, -Ti + LN, ora - T / 2, null, { tint: 0xd6e6de, t: 0.08, noSkirt: true });
     opTable(P.at(ta, tv, 0, 1)); theatreLight(P.at(ta, tv + 0.1, 0, -1));
     anaesthesia(P.at(ta - 0.2, tv + 2.0, 0, -1));
     instrumentTable(P.at(ta + 1.5, tv - 0.3, -1, 0), 1.3); instrumentTable(P.at(ta - 1.9, tv - 1.4, 1, 0), 0.9);
@@ -923,7 +975,7 @@
     { const Kb = P.at(ta + 1.4, tv + 2.2, 0, -1);                                  // the kick buckets and the swab stand
       Kb.cyl(0, 0, 0.06, 0.34, 0.3, C.steel, { seg: 12 }); Kb.cyl(0, 0, 0, 0.4, 0.06, C.grey, { seg: 5 });
       Kb.cyl(0.6, 0.1, 0, 0.44, 0.04, C.grey, { seg: 5 }); Kb.cyl(0.6, 0.1, 0.04, 0.03, 0.9, C.chrome, { seg: 8 }); Kb.cyl(0.6, 0.1, 0.94, 0.36, 0.12, C.steel, { seg: 12 }); }
-    wallClock(P.at(ta, Bi - 0.01, 0, -1), 0, 2.4);
+    wallClock(P.at(ta, Bi - LN - 0.05, 0, -1), 0, 2.4);
     // the nurses' base, open to the corridor, the medicines room behind it
     const nm = c1 + 3.1, na = (nb1 + nb2) / 2;
     finish(P, ora + T / 2, c1 + T / 2, nb2 - T / 2, nm - T / 2, "vinyl", 0xe9eeee, { mod: 4 });
@@ -1293,22 +1345,24 @@
     const open = kind === "boxes" || kind === "parcels";
     finish(P, L.a(-D / 2, 0), L.v(-D / 2, 0), L.a(D / 2, W), L.v(D / 2, W), open ? hall.mat : kind === "interview" ? "wood" : "vinyl", open ? hall.tint : kind === "interview" ? 0xffffff : 0xded9cc, { mod: 3.8, i: 0.55 });
     if (kind === "boxes") {
-      // on the far wall and the partition; never across the street window (the room's end at the front)
+      // on the partitions; never across a window (the far wall is the building's
+      // side wall, glazed, and so is the room's end at the front): the far
+      // wall takes the desk you open your post at, under the glass
       const fr = R && R.front ? R.side : 0;
-      boxBank(L.at(0, W - 0.01, 0, -1), D - 0.3);
-      if (fr <= 0) boxBank(L.at(D / 2 - 0.01, W / 2 + 0.2, -1, 0), W - 1.6);
-      if (fr >= 0) boxBank(L.at(-D / 2 + 0.01, W / 2 + 0.2, 1, 0), W - 1.6);
-      writingDesk(L.at(0, W * 0.45, 0, 1), min(1.6, D - 2.4));
+      if (fr <= 0) boxBank(L.at(D / 2 - 0.01, W / 2, -1, 0), W - 0.9);
+      if (fr >= 0) boxBank(L.at(-D / 2 + 0.01, W / 2, 1, 0), W - 0.9);
+      writingDesk(L.at(0, W - 0.34, 0, -1), min(1.8, D - 1.6));
     } else if (kind === "parcels") {
-      // parcel lockers on the far wall, a weighing table, a rack of packaging
-      const Lk = L.at(0, W - 0.01, 0, -1), len = D - 0.4, cols = max(2, Math.round(len / 0.5));
+      // parcel lockers on a partition (never across the far wall's windows), a weighing table under the glass
+      const frp = R && R.front ? R.side : 0, ps = frp > 0 ? -1 : 1;
+      const Lk = L.at(ps * (D / 2 - 0.01), W / 2, -ps, 0), len = W - 0.9, cols = max(2, Math.round(len / 0.5));
       Lk.box(0, 0.28, 0, len, 2.0, 0.56, 0xcfd4d8);
       for (let c = 0; c < cols; c++) for (let r2 = 0; r2 < 4; r2++) {
         const r = -len / 2 + (c + 0.5) * len / cols, y = 0.1 + r2 * 0.47;
         Lk.box(r, 0.562, y, len / cols - 0.03, 0.44, 0.008, (c + r2) % 3 ? 0xe9c23a : 0xd9b23a); Lk.box(r + len / cols * 0.3, 0.57, y + 0.2, 0.02, 0.06, 0.012, 0x2a2d31);
       }
       Lk.box(0, 0.566, 1.1, 0.34, 0.26, 0.012, 0x16181b); Lk.box(0, 0.573, 1.14, 0.28, 0.16, 0.004, 0x6fc3e8, { glow: true }); Lk.solid(-len / 2, 0, len / 2, 0.58, 0, 2.0);
-      const Tb = L.at(-D / 2 + 0.01, W * 0.4, 1, 0);
+      const Tb = L.at(-ps * 0.3, W - 0.01, 0, -1);
       Tb.box(0, 0.36, 0.86, 1.6, 0.04, 0.7, C.oak); for (const e of [-0.72, 0.72]) Tb.box(e, 0.36, 0, 0.05, 0.86, 0.64, 0x6a6e76);
       Tb.box(-0.3, 0.36, 0.9, 0.42, 0.06, 0.42, 0x2a2d31); Tb.box(-0.3, 0.36, 0.96, 0.38, 0.012, 0.38, C.steel); Tb.box(-0.3, 0.12, 0.96, 0.2, 0.16, 0.05, 0x2a2d31); Tb.box(-0.3, 0.147, 1.0, 0.16, 0.08, 0.004, C.green, { glow: true });
       for (let i = 0; i < 3; i++) Tb.box(0.45, 0.36, 0.9 + i * 0.03, 0.4, 0.03, 0.3, i % 2 ? 0xb58a5a : 0xa57a4c);
@@ -1400,9 +1454,15 @@
     // ---- THE BACK OFFICE behind the counter
     finish(P, -Ti, VC + T / 2, cA - T / 2, Bi, "vinyl", 0xd9d6cc, { mod: 3.4, i: 0.55 });
     const bo = (-Ti + cA) / 2;
+    // (TALL THINGS STAND CLEAR OF THE WINDOWS. The back wall and the side wall
+    //  of this room are outside walls, glazed in 2 m bays 0.8 m apart: the
+    //  sorting frames and the shelving stood across them. The frames are now
+    //  an island, back to back, an aisle off the back wall; the shelving
+    //  stands end-on to the side wall; the filing cabinets are on the
+    //  corridor's wall.)
     if (kind === "postoffice") {
-      sortingFrame(P.at(bo - 1.6, Bi - 0.01, 0, -1), 3.2); sortingFrame(P.at(bo + 2.2, Bi - 0.01, 0, -1), 3.2);
-      shelving(P.at(-Ti + 0.01, (VC + Bi) / 2 + 1.0, 1, 0), 4.2, "mail", 3);
+      sortingFrame(P.at(bo + 0.3, Bi - 2.6, 0, -1), 3.2); sortingFrame(P.at(bo + 0.3, Bi - 2.6, 0, 1), 3.2);
+      shelving(P.at(-Ti + 2.3, (VC + Bi) / 2 + 0.2, 0, -1), 4.2, "mail", 3);
       for (let i = 0; i < 2; i++) {                                                                               // mail trolleys: a canvas hamper on a wheeled frame
         const M = P.at(bo - 2.5 + i * 3.2, VC + 4.6, 0, 1);
         for (const sr of [-1, 1]) for (const sf of [-1, 1]) castor(M, sr * 0.36, sf * 0.26, 0.09);
@@ -1415,8 +1475,8 @@
         S2.hcylF(0.08, 0.35, 0.72, 0.03, 0.14, 0xb0b6c0, { seg: 14 }); S2.box(-0.16, 0.35, 0.56, 0.03, 0.16, 0.03, 0xb0b6c0); S2.solid(-0.37, -0.35, 0.37, 0.35, 0, 1.16); }
     } else {
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { P.furn("desk", bo - 2.4 + i * 4.4, VC + 3.4 + j * 3.4, 0, -1, { len: 1.5, deep: 0.75 }); }
-      shelving(P.at(-Ti + 0.01, (VC + Bi) / 2 + 0.6, 1, 0), 4.2, "file", 13);
-      for (let i = 0; i < 5; i++) fileCab(P.at(bo + 0.2, Bi - 0.01, 0, -1), -1.2 + i * 0.5);
+      shelving(P.at(-Ti + 2.3, (VC + Bi) / 2 + 0.6, 0, -1), 4.2, "file", 13);
+      for (let i = 0; i < 5; i++) fileCab(P.at(cA - T / 2 - 0.01, VC + 4.4, -1, 0), i * 0.5);
     }
     for (const e of [-1, 0]) P.furn("taskChair", CT.a + e * sp + 0.2, VC + 1.9, 0, -1, {});
   }
@@ -1428,7 +1488,8 @@
     const info = B.info || {}, Q = planOf(B.b, info.kind);
     if (!Q) return;
     const P = Pl(B, Q.F);
-    if (Q.type === "hospital") hospitalGround(P, Q);
+    if (Q.type === "extra") EXTRA[info.kind].build(P, Q, B);
+    else if (Q.type === "hospital") hospitalGround(P, Q);
     else if (Q.type === "court") courthouse(P, Q);
     else counterHall(P, Q, info.kind);
   }
@@ -1437,6 +1498,24 @@
     if (!Q) return;
     hospitalWard(Pl(B, Q.F), Q);
   }
-  if (CBZ.fitoutPlan) { CBZ.fitoutPlan("civicroom", build); CBZ.fitoutPlan("civicward", buildWard); }
-  CBZ.civicRooms = { plan: planOf, kinds: Object.keys(TYPE) };
+  function buildUpper(B) {
+    const info = B.info || {}, U = UPPER[info.kind], Q = U ? (planOf(B.b, info.kind) || upperShell(B.b, info.kind)) : null;
+    if (!Q || !U) return;
+    U.build(Pl(B, Q.F), Q, B);
+  }
+  if (CBZ.fitoutPlan) { CBZ.fitoutPlan("civicroom", build); CBZ.fitoutPlan("civicward", buildWard); CBZ.fitoutPlan("civicupper", buildUpper); }
+  CBZ.civicRooms = {
+    plan: planOf, kinds: Object.keys(TYPE), extra: EXTRA, upper: UPPER,
+    shell: function (b, kind) { return planOf(b, kind) || upperShell(b, kind); },
+    shellOf: shellOf,
+    // the drawing kit and the props, for the files that add plans
+    kit: {
+      T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
+      castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
+      queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
+      doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
+      juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, counterWall: counterWall,
+      numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain,
+    },
+  };
 })();

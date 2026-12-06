@@ -2524,6 +2524,11 @@
     run("breakroom", room(dW + T / 2, back, uB0, uB1), doorOf(dW, doorsU[0]));
     run("meeting", room(dW + T / 2, back, uM0, uM1), doorOf(dW, doorsU[1]));
     run("securityroom", room(dW + T / 2, back, uS0, uS1), doorOf(dW, doorsU[2]));
+    // the storey's finish (city/downtown_rooms.js "bankupper": the ceiling,
+    // the carpet, the lights). Declared last, so it is what the fit-out
+    // builds: the floor used to end up named after its last room, which no
+    // fit-out is written for, and stood under the bare slab.
+    if (CBZ.fitoutDeclare) { try { CBZ.fitoutDeclare(b, y, "bankupper", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k }); } catch (e) {} }
     return true;
   };
 

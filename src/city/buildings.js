@@ -7009,193 +7009,15 @@
         }
         break;
       }
-      case "bank":
-      case "cityhall":
-      // ---- THE CIVIC COUNTER FAMILY (city/buildings_civic.js trades) --------
-      // Every government office in the game is, inside, the same thing: a
-      // public hall with a screened counter you queue at. They share the
-      // cityhall dressing and then add their ONE distinguishing fixture below,
-      // rather than each re-inventing a room.
-      case "courthouse":
-      case "federal":
-      case "cityannex":
-      case "postoffice":
-      case "dmv": {
-        // a row of TELLER/CLERK windows — every civic kind EXCEPT the bank
-        // (space doctrine): the real bank branch (bank.js) builds its own teller
-        // counter + glass + screens just behind where this deco row stood, so on
-        // bank lots the deco row doubled the counter and walled off its approach.
-        if (kind !== "bank") {
-          const lat0 = -(halfTan - 1.8);
-          for (let i = 0; i < 3; i++) {
-            const p = pt(2 * halfIn - 3.0, lat0 + i * 1.8, 0.5);
-            if (!p) continue;
-            decor(p, 0.8, 1.5, 1.6, 0.6, 0x44505c);          // teller desk
-            decor(p, 1.9, 1.5, 1.0, 0.06, GLASS);            // teller glass
-            glow({ x: p.x, z: p.z }, 1.0, 0.3, 0.1, 0.06, 0x5b8bff, 0.7);  // counter screen
-          }
-        }
-        // (The velvet queue rope that stood here, two pale posts with a grey cap
-        //  and a rope the aisle gate never let stand, is deleted for every
-        //  building: the bank's queue is city/bank_fitout.js's belted posts in
-        //  front of its windows, a civic hall's is the belted line
-        //  city/civic_rooms.js stands in front of its counter.)
-        // (The deco steel vault — solid wall + round door + spokes — is CUT on
-        //  bank lots: bank.js stands the REAL heist vault (CBZ.cityBankVault is
-        //  the drill point) in that same corner, and the partition accents below
-        //  wall it into a proper vault room. Three vault reads in one corner
-        //  was cram, not security.)
-        // ---- the ONE fixture that tells the civic kinds apart --------------
-        if (kind === "courthouse") {
-          // a raised JUDGE'S BENCH across the back, flanked by counsel tables,
-          // with two rows of gallery pews facing it (real seat anchors, so peds
-          // can actually sit in the public gallery).
-          const jb = pt(2 * halfIn - 2.4, 0, 0.5);
-          if (jb) {
-            solidBox(jb, 0.55, Math.min(halfTan * 1.4, 5.0), 1.10, 1.0, 0x4a3626);   // bench body
-            decor(jb, 1.18, Math.min(halfTan * 1.4, 5.0) + 0.2, 0.14, 1.2, 0x6b4a2a); // bench cap
-            decor({ x: jb.x, z: jb.z }, 2.55, 1.0, 1.1, 0.08, 0x2a2f37);              // wall crest panel
-            glow({ x: jb.x, z: jb.z }, 2.55, 0.45, 0.5, 0.05, 0xd8c98a, 0.55);        // gilded seal
-          }
-          for (const sg of [-1, 1]) {
-            const ct = pt(2 * halfIn - 5.6, sg * 2.1, 0.7);
-            if (ct) { decor(ct, 0.72, 2.0, 0.10, 0.9, 0x5a4433); for (const e of [-1, 1]) { const lx = ct.x + tx * e * 0.85, lz = ct.z + tz * e * 0.85; b.lbox(lx, 0.35 + GF, lz, 0.1, 0.7, 0.1, 0x3a2f24, { cast: false }); } }
-          }
-          for (let r = 0; r < 2; r++) {
-            const pw = pt(6.2 + r * 1.6, 0, 0.8);
-            if (!pw) continue;
-            // PEWS. The plank now tops out at the 0.45 SEAT_H holds for kind
-            // "pew" (it was 0.48 and filed as an undeclared "chair"), stands on
-            // real end legs, and the back is set BEHIND the seat rather than
-            // sharing its centreline — so a gallery row reads as benches.
-            const pewW = Math.min(halfTan * 1.5, 5.4);
-            for (const sg of [-1, 1]) decor(off(pw, sg * (pewW / 2 - 0.22)), 0.165, 0.10, 0.33, 0.42, 0x5a3f26);   // end legs
-            decor(pw, 0.39, pewW, 0.12, 0.5, 0x6b4a2a);                              // pew plank → 0.45
-            decor(off(pw, 0, -0.22), 0.85, pewW, 0.75, 0.10, 0x5a3f26);              // pew back, set aft
-            for (const sg of [-1, 1]) seatP(off(pw, sg * 1.3), Math.atan2(inx, inz), "pew", 0.45);
-          }
-        } else if (kind === "postoffice") {
-          // a WALL OF PO BOXES (a real brass grid) + a sorting table
-          for (const sg of [-1, 1]) {
-            const wall = pt(2 * halfIn - 6.0, sg * (halfTan - 0.45), 0.8);
-            if (!wall) continue;
-            decor(wall, 1.15, 3.4, 2.30, 0.35, 0x3a3630);
-            for (let c2 = 0; c2 < 7; c2++) for (let r2 = 0; r2 < 6; r2++) {
-              const lat = -1.5 + c2 * 0.5;
-              b.lbox(wall.x + tx * lat, 0.35 + r2 * 0.36 + GF, wall.z + tz * lat,
-                along ? 0.06 : 0.42, 0.30, along ? 0.42 : 0.06, (c2 + r2) % 2 ? 0xc0a057 : 0xa88a44, { cast: false });
-            }
-          }
-          const srt = pt(2 * halfIn - 6.4, 0, 0.9);
-          if (srt) { decor(srt, 0.86, 2.4, 0.10, 1.1, 0x8a7a5e); for (let i = 0; i < 4; i++) decor({ x: srt.x + tx * (-0.9 + i * 0.6), z: srt.z + tz * (-0.9 + i * 0.6) }, 1.02, 0.45, 0.22, 0.45, 0xc47a3a); }
-        } else if (kind === "dmv") {
-          // the QUEUE SNAKE (four rope bays) + a numbered NOW-SERVING board and
-          // a bench row — the universally recognised civil-service waiting hall.
-          for (let i = 0; i < 4; i++) {
-            const p = pt(5.0 + i * 1.5, 0, 0.6);
-            if (!p) continue;
-            for (const sg of [-1, 1]) { const q = { x: p.x + tx * sg * 2.0, z: p.z + tz * sg * 2.0 }; decor(q, 0.5, 0.14, 1.0, 0.14, 0x8a8f97); }
-            decor(p, 0.85, along ? 0.04 : 4.0, 0.05, along ? 4.0 : 0.04, 0x39424c);
-          }
-          const bd2 = pt(2 * halfIn - 3.6, halfTan - 1.2, 0.6);
-          if (bd2) glow(bd2, 2.4, 1.6, 0.7, 0.08, 0x66d9c0, 0.75);
-          for (const sg of [-1, 1]) {
-            const bn = pt(4.2, sg * (halfTan - 1.0), 0.9);
-            if (!bn) continue;
-            // the waiting bench: a plank at the real 0.45 on two end legs,
-            // declared, instead of a 0.50-topped slab floating in mid-air.
-            for (const e2 of [-1, 1]) decor(off(bn, e2 * 1.08), 0.165, 0.10, 0.33, 0.42, 0x39424c);
-            decor(bn, 0.39, 2.6, 0.12, 0.5, 0x59606a);                    // plank → 0.45
-            seatP(bn, Math.atan2(-tx * sg, -tz * sg), "bench", 0.45);
-          }
-        } else if (kind === "federal" || kind === "cityannex") {
-          // a SECURITY SCREENING lane just inside the door (metal detector arch
-          // + a bag table) — the thing that says "you are in a government
-          // building" the moment you walk in.
-          const arch = pt(3.8, 0, 0.5);
-          if (arch) {
-            for (const sg of [-1, 1]) { const q = { x: arch.x + tx * sg * 0.95, z: arch.z + tz * sg * 0.95 }; decor(q, 1.05, 0.22, 2.10, 0.32, 0xcfd4da); }
-            decor(arch, 2.18, 2.3, 0.20, 0.32, 0xcfd4da);
-            glow({ x: arch.x, z: arch.z }, 2.05, 0.5, 0.06, 0.06, 0x66d9c0, 0.7);
-          }
-          const tbl = pt(5.4, halfTan - 1.4, 0.8);
-          if (tbl) decor(tbl, 1.6, 0.86, 0.10, 0.7, 0x8f959c);
-          // a directory board of departments on the back wall
-          const dir = pt(2 * halfIn - 1.2, -(halfTan - 1.6), 0.4);
-          if (dir) { decor(dir, 1.9, 2.2, 1.5, 0.08, 0x2a2f37); for (let i = 0; i < 5; i++) glow({ x: dir.x, z: dir.z }, 1.35 + i * 0.26, 1.7, 0.05, 0.04, 0xdfe8ff, 0.4); }
-        }
-        break;
-      }
-      case "library": {
-        // THE STACKS: parallel runs of tall shelving down the room, reading
-        // tables with lamps between them, and a circulation desk at the back.
-        const runs = 3;
-        for (let r = 0; r < runs; r++) for (const sg of [-1, 1]) {
-          const p = pt(5.4 + r * 2.4, sg * (halfTan - 1.5), 0.9);
-          if (!p) continue;
-          decor(p, 1.10, 1.9, 2.20, 0.70, 0x5a4433);                     // shelf carcass
-          for (let s2 = 0; s2 < 5; s2++) {
-            const y = 0.40 + s2 * 0.42;
-            decor({ x: p.x, z: p.z }, y, 1.8, 0.06, 0.62, 0x7a6047);     // shelf boards
-            // a run of book spines per shelf, hashed colours (deterministic)
-            for (let i = 0; i < 6; i++) {
-              const lat = -0.75 + i * 0.3;
-              const hcol = [0x8a3b3b, 0x3b5a8a, 0x3b7a4f, 0xc0a057, 0x6a4a7a][(i + s2 + r) % 5];
-              b.lbox(p.x + tx * lat, y + 0.18 + GF, p.z + tz * lat, along ? 0.5 : 0.24, 0.30, along ? 0.24 : 0.5, hcol, { cast: false });
-            }
-          }
-        }
-        for (let i = 0; i < 2; i++) {
-          const tb = pt(6.0 + i * 3.4, 0, 1.0);
-          if (!tb) continue;
-          decor(tb, 0.74, 2.6, 0.10, 1.2, 0x6b4a2a);                     // reading table
-          glow({ x: tb.x, z: tb.z }, 1.05, 0.24, 0.28, 0.24, 0xffe0a0, 0.8);   // green-shade lamp
-          for (const sg of [-1, 1]) {
-            const ch = off(tb, sg * 1.0), cface = Math.atan2(-tx * sg, -tz * sg);
-            // reading chairs: the kit's, so they have legs and a raked back and
-            // declare their own 0.45 (they were a lone 0.10 pad in the air).
-            if (kitP("chair", ch, cface)) continue;
-            decor(ch, 0.42, 0.5, 0.10, 0.5, 0x4a4033);
-            seatP(ch, cface, "chair");
-          }
-        }
-        const circ = pt(2 * halfIn - 3.2, 0, 0.6);
-        if (circ) { solidBox(circ, 0.55, Math.min(halfTan * 1.2, 4.2), 1.10, 0.8, 0x5a4433); decor(circ, 1.16, Math.min(halfTan * 1.2, 4.2) + 0.2, 0.10, 1.0, 0x7a6047); }
-        break;
-      }
-      case "firestation": {
-        // The APPARATUS BAY: a painted bay floor, a turnout-gear locker row, a
-        // hose rack, and the brass SLIDING POLE dropping from the upper floor —
-        // the four things every fire house in the world actually has.
-        const bay = pt(halfIn * 0.8, 0, 1.6);
-        if (bay) {
-          // laid on the slab (they used to sit at 0.03 / 0.05, inside it): the
-          // bay paint tops out 5 mm under the fit-out's finished floor (GF),
-          // which covers it with its own paint once you walk in
-          b.lbox(bay.x, GF - 0.03, bay.z, along ? Math.min(2 * halfIn - 2, 12) : 4.2, 0.05,
-            along ? 4.2 : Math.min(2 * halfIn - 2, 12), 0x39424c, { cast: false });
-          for (let i = -1; i <= 1; i += 2)
-            b.lbox(bay.x + tx * i * 2.1, GF - 0.022, bay.z + tz * i * 2.1,
-              along ? Math.min(2 * halfIn - 2, 12) : 0.16, 0.05, along ? 0.16 : Math.min(2 * halfIn - 2, 12),
-              0xd8c05a, { cast: false });                                  // bay edge stripes
-        }
-        for (const sg of [-1, 1]) {
-          const lk = pt(2 * halfIn - 5.0, sg * (halfTan - 0.6), 0.8);
-          if (!lk) continue;
-          decor(lk, 1.05, 3.2, 2.10, 0.55, 0x3f4650);                      // locker bank
-          for (let i = 0; i < 5; i++) {
-            const lat = -1.3 + i * 0.65;
-            decor({ x: lk.x + tx * lat, z: lk.z + tz * lat }, 1.05, 0.55, 2.0, 0.06, 0x59606a);
-            decor({ x: lk.x + tx * lat, z: lk.z + tz * lat }, 1.45, 0.42, 0.75, 0.22, 0xd8c05a);   // hung turnout coat
-            decor({ x: lk.x + tx * lat, z: lk.z + tz * lat }, 0.16, 0.34, 0.32, 0.34, 0x2a2f37);   // boots
-          }
-        }
-        const pole = pt(2 * halfIn - 2.6, -(halfTan - 1.5), 0.6);
-        if (pole) b.lbox(pole.x, FHl / 2, pole.z, 0.16, FHl, 0.16, 0xc0a057, { cast: false });
-        const hose = pt(2 * halfIn - 2.6, halfTan - 1.2, 0.6);
-        if (hose) { decor(hose, 1.3, 1.8, 2.4, 0.30, 0x4a5058); for (let i = 0; i < 3; i++) decor({ x: hose.x, z: hose.z }, 0.6 + i * 0.7, 1.5, 0.42, 0.42, 0xb8412f); }
-        break;
-      }
+      // (bank, cityhall, courthouse, federal, cityannex, postoffice, dmv,
+      //  library, firestation: DELETED. The public buildings are planned
+      //  room by room (city/civic_rooms.js, city/downtown_rooms.js,
+      //  city/civic_upper.js) and the bank is city/bank.js. What stood here
+      //  was the crude set for a hall with no plan: three teller boxes with a
+      //  sheet of glass each, a judge's bench and pews of slabs, a grid of
+      //  boxes for PO boxes, rope posts as sticks, a detector arch of three
+      //  boxes, shelves of coloured cubes, coats and boots as boxes on a
+      //  locker slab and a square brass pole.)
       case "gym": {
         // WEIGHT BENCHES, built like them: two A-frame legs, a padded top at
         // 0.43, an upright rack at the head with a loaded barbell on its hooks.
@@ -7416,71 +7238,11 @@
         }
         break;
       }
-      case "raceway": {
-        // ===== THE SPEEDWAY TICKET OFFICE / BETTING PARLOR =====
-        // "City Speedway" downtown is the island's city-side front door: an
-        // odds board over real betting windows, a lit tri-oval TRACK MAP of
-        // Diamond Speedway, a champions' trophy case and team-colour poster
-        // wall. The live verbs (bet on the next round, read the standings)
-        // are the island's zone interactions (island_speedway.js
-        // "raceway-book"); this room is the SET they play on.
-        const RWB = 0x2f6fed;                            // the lot's sign blue
-        const TEAM = [0xc0392b, 0x1b6ec8, 0x2ba24a, 0xd66a2e, 0x6a2bd6, 0xe0a92e];
-        // stay in FRONT of the universal back-of-house partition when the room
-        // is deep enough to have one (backDepth = 2*halfIn - 5.5)
-        const deepRoom = (2 * halfTan) >= 8 && (2 * halfIn) >= 13;
-        const winD = deepRoom ? 2 * halfIn - 6.8 : 2 * halfIn - 3.0;
-        // --- BETTING WINDOWS: three teller-style counters, screens glowing ---
-        const lat0 = -(halfTan - 1.8);
-        for (let i = 0; i < 3; i++) {
-          const p = pt(winD, lat0 + i * 1.8, 0.5);
-          if (!p) continue;
-          decor(p, 0.8, 1.5, 1.6, 0.6, 0x2a2f3a);        // counter body
-          decor(p, 1.9, 1.5, 1.0, 0.06, GLASS);          // teller glass
-          glow({ x: p.x, z: p.z }, 1.0, 0.3, 0.1, 0.06, RWB, 0.7);   // odds screen
-        }
-        // --- THE ODDS BOARD: a big lit board above the windows, striped with
-        //     dark "runner rows" so it reads as tote odds from the door ---
-        const ob = pt(winD + 0.6, 0, 0.5) || pt(winD, 0, 0.5);
-        if (ob) {
-          glow(ob, 2.6, along ? 0.08 : halfTan * 1.3, 1.1, along ? halfTan * 1.3 : 0.08, RWB, 0.5);
-          for (let i = -1; i <= 1; i++) { const lat = i * (halfTan * 0.4); const lx = ob.x + tx * lat, lz = ob.z + tz * lat; b.lbox(lx, 2.6 + GF, lz, along ? 0.05 : 0.62, 0.16, along ? 0.62 : 0.05, 0x141a24, { cast: false }); }
-        }
-        // --- THE TRACK MAP: a wall panel with a glowing tri-oval ring, the
-        //     start/finish tick in red — Diamond Speedway, drawn to covet ---
-        const tm = pt(halfIn + 0.6, halfTan - 0.6, 0.6) || pt(halfIn, halfTan - 0.6, 0.6);
-        if (tm) {
-          decor(tm, 1.7, 0.06, 2.2, 3.6, 0x141a22);      // the dark map board
-          const SEG = 18;
-          for (let s2 = 0; s2 < SEG; s2++) {
-            const a = (s2 / SEG) * Math.PI * 2;
-            const dIn = Math.cos(a) * 1.35, dy = Math.sin(a) * 0.72;
-            const sf = s2 === Math.floor(SEG * 0.25);    // top of the oval = S/F
-            b.lbox(tm.x + inx * dIn, 1.7 + dy + GF, tm.z + inz * dIn,
-              along ? 0.14 : 0.1, 0.1, along ? 0.1 : 0.14,
-              sf ? 0xc23a36 : 0xeef2f6, { emissive: sf ? 0xc23a36 : 0x7da8d8, ei: sf ? 0.7 : 0.45, cast: false });
-          }
-          // infield tag: a little gold pylon block inside the ring
-          b.lbox(tm.x, 1.7 + GF, tm.z, along ? 0.1 : 0.08, 0.34, along ? 0.08 : 0.1, 0xffd451, { emissive: 0xffd451, ei: 0.5, cast: false });
-        }
-        // --- CHAMPIONS' TROPHY CASE: lit glass island, a gold cup inside ---
-        const tc = pt(halfIn - 1.6, -(halfTan - 2.0), 0.8);
-        if (tc) {
-          decor(tc, 0.55, 1.1, 1.1, 0.8, 0x2a2f37);      // plinth
-          decor(tc, 1.45, 1.0, 0.7, 0.7, GLASS);         // glass bonnet
-          b.lbox(tc.x, 1.32 + GF, tc.z, 0.3, 0.42, 0.3, 0xe0b53a, { emissive: 0xe0b53a, ei: 0.4, cast: false });   // the cup
-          glow({ x: tc.x, z: tc.z }, 1.12, 0.9, 0.04, 0.6, 0xffe08a, 0.5);   // case light
-        }
-        // --- TEAM POSTER WALL: driver posters in championship team colours ---
-        for (let i = 0; i < 3; i++) {
-          const pp = pt(4.6 + i * 2.6, -(halfTan - 0.55), 0.6);
-          if (!pp) continue;
-          decor(pp, 1.6, 0.05, 1.5, 1.0, 0x10141c);      // poster frame
-          glow(pp, 1.6, 0.04, 1.3, 0.8, TEAM[i % TEAM.length], 0.35);   // the team wash
-          b.lbox(pp.x, 2.05 + GF, pp.z, along ? 0.03 : 0.5, 0.14, along ? 0.5 : 0.03, 0xeef2f6, { emissive: 0xeef2f6, ei: 0.3, cast: false });  // name strip
-        }
-        break;
-      }
+      // (raceway: the City Speedway's betting hall is city/downtown_rooms.js's
+      //  plan. What stood here was three grey boxes with a sheet of glass on
+      //  each for betting windows, a glowing slab for the odds board and a
+      //  board for the track map; a shell the plan does not fit gets the
+      //  counter alone, not that.)
       default: {
         // generic store: the whole sales floor (wall bays, gondola aisles, the
         // cooler bank) is city/storegoods.js. What stood here was one solid
@@ -9192,8 +8954,10 @@
         // monumental portico is live it already carries carved lettering (the
         // plaque) and the civic seal, so the storefront kit stands down. The
         // trade name still lives on lot.building.name for HUD/map/interactions.
+        // (a public building opts back in with `monumental` while the masonry
+        // pass is off for ordinary lots: city/buildings_civic.js)
         const porticoLive = !!(civicSpec && civicSpec.civic && CBZ.bldCivicOrder
-          && !(CBZ.CONFIG && (CBZ.CONFIG.BLD_CIVIC_PODIUM === false || CBZ.CONFIG.BLD_MASONRY_V1 === false)));
+          && !(CBZ.CONFIG && (CBZ.CONFIG.BLD_CIVIC_PODIUM === false || (CBZ.CONFIG.BLD_MASONRY_V1 === false && civicSpec.monumental !== true))));
         // WHICH GRAMMAR: a live portico IS the grammar (no kit on top of it);
         // the bank and the security firm wear the ashlar bank front; every
         // other trade wears its street's storefront style. A one-storey
@@ -9304,6 +9068,9 @@
         if (shopStoreys >= 2 && CBZ.cityLiftPick && !shop.carlot && !shop.chop && !gunPlan) {
           try { CBZ.cityLiftPick(lot.building); } catch (e) { console.warn("[lift pick]", e); }
         }
+        // (a planned ground floor with a shop room in it hands that room to the
+        //  goods planner as its own store floor: city/downtown_rooms.js)
+        if (civPlan && civPlan.onLot) { try { civPlan.onLot(lot, b); } catch (e) { console.error("[shop room]", e); } }
         if (!gunPlan) storeSafeBehindCounter(b, lot, shop.kind, door, ccx, ccz, cw, cd);
         // the jeweller's and the pawnbroker's safe stands in the back room, in the
         // corner away from its door, facing the room (the gun shop stands its own)
@@ -9348,9 +9115,15 @@
               CBZ.fitoutDeclare(b, k * FH, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { floor: k, floors: shopStoreys });
               continue;
             }
-            // the storey over a hospital's emergency floor is its ward, not an office
-            if (civPlan && CBZ.civicRoomUpper && CBZ.civicRoomUpper(b, shop.kind, k) && CBZ.fitoutDeclare) {
-              CBZ.fitoutDeclare(b, k * FH, "civicward", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { kind: shop.kind, floor: k, floors: shopStoreys });
+            // the storey over a hospital's emergency floor is its ward, not an
+            // office; the storeys over a courthouse, a federal building, a
+            // records office, a post office and City Hall are that building's
+            // own rooms (city/civic_upper.js), not a desk farm or a store
+            const upProg = (CBZ.civicRoomUpper && CBZ.fitoutDeclare) ? CBZ.civicRoomUpper(b, shop.kind, k, shopStoreys) : null;
+            if (upProg) {
+              // (what must stand at world build: the security control room, who works where)
+              if (upProg === "civicupper" && CBZ.civicUpperEager) { try { CBZ.civicUpperEager(b, lot, shop.kind, k, shopStoreys); } catch (e) { console.error("[civic upper]", e); } }
+              CBZ.fitoutDeclare(b, (b.floorTops && b.floorTops[k] != null) ? b.floorTops[k] : k * FH, upProg === true ? "civicward" : upProg, CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, k) : null, { kind: shop.kind, floor: k, floors: shopStoreys });
               continue;
             }
             if (deferShopInt) eagerUpperK.push(k);
