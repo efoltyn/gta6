@@ -122,6 +122,11 @@ return { pos: [px - 3.4, 1.65, pz - 5.0], look: [px + 0.2, 1.25, pz - 0.4], fov:
       view: HLR + `return { pos: W(-215 - 26, 179 + 42, 7), look: W(-215 + 14, 179 + 20, 1.5), fov: 62, stand: W(-215 - 20, 179 + 36, 0.3) };`,
     },
     {
+      id: "hangar-floor", kind: "layout", label: "Halloran: inside the maintenance hangar",
+      focus: "BEFORE: a shed with one work stand in it and four dark boxes for tool chests. No office, no stores, nowhere to work. AFTER: along the back wall, a two-storey block with the stores below and the hangar office above up a steel stair, parts racking, a workbench under a tool board, roller tool cabinets with drawers, jacks and oil drums, a marked walkway.",
+      view: HLR + `return { pos: W(5 + 10, 175 + 6, 2.2), look: W(5 - 26, 175 + 31, 2.6), fov: 78, stand: W(5 + 10, 175 + 6, 0.3) };`,
+    },
+    {
       id: "regional-hall", kind: "layout", label: "Cape Harbor Regional: the hall from the doors",
       focus: "BEFORE: meadow grass grows through the terminal floor. The check-in islands stand in front of the security lanes, and security is a row of boxes on a line of glass. AFTER: no grass. Check-in piers on the left with the baggage hall behind their wall, a walled checkpoint in the middle, toilets, car hire and a cafe on the right, reclaim in its own room at the end.",
       view: CHR + `return { pos: W(cx - 4, pl.z1 - 2.5, 3.0), look: W(cx - 34, pl.z0 + 15, 1.0), fov: 80, stand: W(cx, pl.z1 - 3, 0.2), steps: 90, settleMs: 2500 };`,

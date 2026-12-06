@@ -1772,8 +1772,135 @@
       for (const cx of [-1.5, 1.5]) for (const cz of [-2.9, 2.9]) yellow.push(put(new THREE.BoxGeometry(0.12, 5.4, 0.12), sx + cx, 2.7, sz + cz));
       for (const y of [3.2, 5.4]) for (const cx of [-1.55, 1.55]) yellow.push(put(new THREE.BoxGeometry(0.05, 0.05, 6), sx + cx, y, sz));
       yellow.push(member(sx - 1.6, 0.0, sz + 5.5, sx - 1.6, 2.2, sz + 2.9, 0.9, 0.08));
-      for (let k = 0; k < 4; k++) dark.push(put(boxM(1.2, 1.0, 0.6, 1), -W / 2 + 2 + k * 1.4, 0.5, zB + 1.2));
       cols.push([sx, sz, 3.2, 6, 0, 0, 5.4]);
+    }
+    /* WHAT A HANGAR NEEDS BESIDES A FLOOR. It was a shed with one work stand
+       and four dark boxes for "tool chests": no office, no stores, nowhere to
+       work. Along the back wall now: a two-storey block (stores below behind a
+       door and a hatch, the hangar office above with windows over the floor,
+       reached by a steel stair), parts racking with crates, a workbench with
+       a vice under a tool board, roller tool cabinets with drawers, a pair of
+       tripod jacks, oil drums on a bund, extinguisher points, and a marked
+       walkway. (city/airport_fitout.js's pen; the small things need it.) */
+    const hplats = [];
+    if (P.fit && P.fit.Pen) {
+      const B = {}, pen = P.fit.Pen(B);
+      pen.push(0, 0.06, 0);
+      // --- the office and stores block in the back corner
+      const bw = Math.min(16, W * 0.32), bd = 5, bh = 6.2, bx = W / 2 - 1.2 - bw / 2, bz = zB + 0.2 + bd / 2;
+      pen.push(bx, 0, bz);
+      pen.tbox("wall", bw, bh, 0.2, 0, bh / 2, -bd / 2 + 0.1);
+      for (const sx of [-1, 1]) pen.tbox("wall", 0.2, bh, bd, sx * (bw / 2 - 0.1), bh / 2, 0);
+      pen.tbox("wall", bw, 0.25, bd, 0, 3.0, 0);                                     // the office floor
+      pen.tbox("wall", bw + 0.3, 0.2, bd + 0.3, 0, bh + 0.1, 0);                     // the lid
+      // front, ground: wall in pieces round the stores door and the issue hatch
+      pen.tbox("wall", bw * 0.5 - 1.6, 2.88, 0.2, -bw / 4 - 0.8, 1.44, bd / 2 - 0.1);
+      pen.tbox("wall", bw * 0.5 - 2.6, 2.88, 0.2, bw / 4 + 1.3, 1.44, bd / 2 - 0.1);
+      pen.tbox("wall", 1.0, 0.78, 0.2, -1.1, 2.49, bd / 2 - 0.1);                    // over the door
+      pen.tbox("wall", 2.2, 1.0, 0.2, 1.5, 0.5, bd / 2 - 0.1);                       // under the hatch
+      pen.tbox("wall", 2.2, 0.68, 0.2, 1.5, 2.54, bd / 2 - 0.1);                     // over it
+      pen.tbox("wall", 0.5, 2.88, 0.2, 0.15, 1.44, bd / 2 - 0.1);                    // between them
+      P.fit.staffDoor(pen, { put: function () {} }, -1.1, 0.96, null);
+      pen.box("steel", 2.3, 0.05, 0.5, 1.5, 1.02, bd / 2 + 0.1);                     // the hatch's counter
+      for (let i = 0; i < 6; i++) pen.box("steel", 2.1, 0.1, 0.03, 1.5, 2.15 - i * 0.11, bd / 2 - 0.05);   // its shutter, half down
+      for (const sx of [-1, 1]) pen.box("steel", 0.06, 1.2, 0.1, 1.5 + sx * 1.1, 1.6, bd / 2 - 0.05);
+      // front, upper: a dado, a band of windows in frames, a head
+      pen.tbox("wall", bw, 1.0, 0.2, 0, 3.62, bd / 2 - 0.1);
+      pen.tbox("wall", bw, 0.7, 0.2, 0, bh - 0.35, bd / 2 - 0.1);
+      const nw = Math.max(2, Math.round(bw / 3.2));
+      for (let i = 0; i <= nw; i++) pen.box("frame", 0.12, bh - 4.82, 0.22, -bw / 2 + 0.06 + i * ((bw - 0.12) / nw), 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
+      pen.box("glass", bw - 0.2, bh - 4.82, 0.04, 0, 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
+      // inside the office, seen through the glass: desks and screens along the window
+      for (let i = 0; i < nw; i++) {
+        const dxo = -bw / 2 + (i + 0.5) * (bw / nw);
+        pen.box("wood", 1.6, 0.04, 0.7, dxo, 3.87, bd / 2 - 0.7);
+        pen.box("frame", 0.05, 0.72, 0.6, dxo - 0.7, 3.5, bd / 2 - 0.7);
+        pen.box("frame", 0.05, 0.72, 0.6, dxo + 0.7, 3.5, bd / 2 - 0.7);
+        P.fit.monitor(pen, dxo, 3.89, bd / 2 - 0.55, Math.PI, 0.5);
+      }
+      pen.box("lit", bw - 2, 0.04, 0.2, 0, bh - 0.72, 0);
+      // the stair up to the office door at the end of the block, with its landing and rails
+      {
+        const sx0 = -bw / 2 - 1.3, n = 10, rise = 3.12 / n, going = 0.3;
+        for (let k = 0; k < n; k++) {
+          const y = (k + 1) * rise, z = bd / 2 + 1.6 - k * going;
+          pen.box("steel", 1.0, 0.05, going + 0.02, sx0, y - 0.03, z);
+          hplats.push([bx + sx0, bz + z, 1.0, going + 0.04, 0.06 + y]);
+        }
+        const zT = bd / 2 + 1.6 - (n - 1) * going - going / 2 - 0.6;
+        pen.box("steel", 1.3, 0.06, 1.2, sx0 + 0.15, 3.1, zT);                        // the landing
+        hplats.push([bx + sx0 + 0.15, bz + zT, 1.3, 1.2, 0.06 + 3.13]);
+        for (const e of [-1, 1]) {
+          pen.add("steel", P.member(sx0 + e * 0.5, 0, bd / 2 + 1.75, sx0 + e * 0.5, 3.0, bd / 2 + 1.6 - (n - 1) * going, 0.05, 0.22));
+          pen.add("steel", P.member(sx0 + e * 0.5, 1.0, bd / 2 + 1.75, sx0 + e * 0.5, 4.0, bd / 2 + 1.6 - (n - 1) * going, 0.04, 0.04));
+          for (const t of [0, 0.5, 1]) pen.box("steel", 0.04, 1.0, 0.04, sx0 + e * 0.5, 0.5 + 3.0 * t, bd / 2 + 1.75 - (0.15 + (n - 1) * going) * t);
+        }
+        for (const lz of [zT - 0.55, zT + 0.55]) pen.box("steel", 0.08, 3.1, 0.08, sx0 - 0.45, 1.55, lz);
+        pen.box("steel", 0.04, 1.0, 1.2, sx0 - 0.48, 3.6, zT);
+        pen.box("door", 0.05, 2.0, 0.9, -bw / 2 - 0.03, 4.12, zT);                     // the office door in the end wall
+        pen.box("frame", 0.08, 2.1, 0.06, -bw / 2 - 0.03, 4.17, zT - 0.48);
+        pen.box("frame", 0.08, 2.1, 0.06, -bw / 2 - 0.03, 4.17, zT + 0.48);
+      }
+      pen.pop();
+      cols.push([bx, bz, bw, bd, 0, 0, bh]);
+      // --- parts racking along the back wall: uprights, beams, decks, crates
+      const rx0 = -W / 2 + 12, rn = Math.max(2, Math.min(5, Math.floor((bx - bw / 2 - 4 - rx0) / 2.8)));
+      for (let b = 0; b <= rn; b++) for (const dz of [0.25, 1.15]) pen.box("steel", 0.08, 4.2, 0.08, rx0 + b * 2.8, 2.1, zB + 0.5 + dz);
+      for (let b = 0; b < rn; b++) for (let lv = 0; lv < 4; lv++) {
+        const y = 0.25 + lv * 1.25, cxr = rx0 + b * 2.8 + 1.4;
+        for (const dz of [0.25, 1.15]) pen.box("yellow", 2.72, 0.1, 0.05, cxr, y, zB + 0.5 + dz);
+        pen.box("wood", 2.7, 0.03, 0.95, cxr, y + 0.06, zB + 1.2);
+        for (let k = 0; k < 3; k++) if ((b * 7 + lv * 3 + k) % 4) pen.box(k % 2 ? "wood" : "shell", 0.7, 0.5 + ((b + k) % 2) * 0.2, 0.7, cxr - 0.9 + k * 0.9, y + 0.33 + ((b + k) % 2) * 0.1, zB + 1.2);
+      }
+      cols.push([rx0 + rn * 1.4, zB + 1.2, rn * 2.8 + 0.2, 1.1, 0, 0, 4.2]);
+      // --- the workbench: steel frame, timber top, a vice, the tool board over it
+      const wxb = -W / 2 + 7.2, wzb = zB + 0.9;
+      pen.push(wxb, 0, wzb);
+      pen.box("wood", 3.0, 0.07, 0.8, 0, 0.9, 0);
+      for (const sx of [-1.4, 1.4]) for (const sz of [-0.33, 0.33]) pen.box("steel", 0.06, 0.87, 0.06, sx, 0.435, sz);
+      pen.box("steel", 2.8, 0.04, 0.7, 0, 0.25, 0);
+      pen.box("frame", 0.16, 0.14, 0.3, 1.0, 1.0, 0.2); pen.box("frame", 0.2, 0.08, 0.1, 1.0, 1.08, 0.36);
+      pen.cyl("steel", 0.012, 0.012, 0.3, 1.0, 1.02, 0.5, 5, Math.PI / 2);
+      pen.box("shell", 3.0, 1.2, 0.04, 0, 1.75, -0.38);
+      for (let k = 0; k < 9; k++) pen.box("steel", 0.04, 0.2 + (k % 3) * 0.1, 0.02, -1.25 + k * 0.31, 1.75, -0.35);
+      pen.pop();
+      cols.push([wxb, wzb, 3.0, 0.8, 0, 0, 0.95]);
+      // --- roller tool cabinets: red body, drawer fronts with pulls, a top tray, casters
+      for (let k = 0; k < 3; k++) {
+        pen.push(-W / 2 + 2.0 + k * 1.3, 0, zB + 0.75);
+        for (const sx of [-0.4, 0.4]) for (const sz of [-0.2, 0.2]) pen.cyl("rubber", 0.05, 0.05, 0.04, sx, 0.05, sz, 8, 0, Math.PI / 2);
+        pen.box("red", 1.0, 0.95, 0.5, 0, 0.58, 0);
+        for (let d = 0; d < 6; d++) { pen.box("frame", 0.94, 0.012, 0.012, 0, 0.2 + d * 0.15, 0.252); pen.box("steel", 0.6, 0.02, 0.02, 0, 0.27 + d * 0.15, 0.262); }
+        pen.box("red", 1.0, 0.3, 0.46, 0, 1.2, -0.02);
+        pen.box("steel", 0.02, 0.25, 0.02, 0.53, 0.9, 0);
+        pen.pop();
+        cols.push([-W / 2 + 2.0 + k * 1.3, zB + 0.75, 1.0, 0.5, 0, 0, 1.35]);
+      }
+      // --- tripod jacks, oil drums on a bund, extinguisher points
+      for (const jx of [-W * 0.12, W * 0.02]) {
+        pen.push(jx, 0, -D * 0.22);
+        for (let a = 0; a < 3; a++) { const an = a * Math.PI * 2 / 3; pen.add("yellow", P.member(Math.sin(an) * 0.8, 0.05, Math.cos(an) * 0.8, 0, 1.1, 0, 0.07)); pen.cyl("frame", 0.1, 0.1, 0.04, Math.sin(an) * 0.8, 0.02, Math.cos(an) * 0.8, 8); }
+        pen.cyl("steel", 0.06, 0.06, 0.9, 0, 1.2, 0, 8); pen.cyl("frame", 0.1, 0.07, 0.08, 0, 1.69, 0, 8);
+        pen.pop();
+      }
+      pen.push(-W / 2 + 1.6, 0, zB + 6);
+      pen.box("yellow", 1.5, 0.12, 2.6, 0, 0.06, 0);
+      for (let k = 0; k < 3; k++) { pen.cyl("door", 0.29, 0.29, 0.88, 0, 0.56, -0.85 + k * 0.85, 12); pen.cyl("frame", 0.3, 0.3, 0.03, 0, 0.42, -0.85 + k * 0.85, 12); pen.cyl("frame", 0.3, 0.3, 0.03, 0, 0.72, -0.85 + k * 0.85, 12); }
+      pen.pop();
+      cols.push([-W / 2 + 1.6, zB + 6, 1.5, 2.6, 0, 0, 1.0]);
+      for (const sg of [-1, 1]) {
+        pen.push(sg * (W / 2 - 0.5), 0, D * 0.1);
+        pen.box("red", 0.5, 0.7, 0.03, 0, 1.3, 0, Math.PI / 2);
+        pen.cyl("red", 0.09, 0.09, 0.5, -sg * 0.12, 0.95, 0, 10); pen.cyl("frame", 0.03, 0.03, 0.1, -sg * 0.12, 1.25, 0, 6);
+        pen.pop();
+      }
+      // --- the walkway round the floor, and the keep-clear at the doors
+      for (const sg of [-1, 1]) pen.box("yellow", 0.12, 0.01, D - 9, sg * (W / 2 - 2.4), 0.012, 1.5);
+      pen.box("yellow", W - 4.8, 0.01, 0.12, 0, 0.012, zB + 6.2 + bd * 0);
+      pen.pop();
+      const HM = { wall: P.plasterMat(0x848078), steel: P.steelMat(0x8c9298), frame: cmat(0x2b3037), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461),
+        door: cmat(0x34506b), shell: cmat(0x4b535b), red: cmat(0x8f1f18), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), screen: mat(0x8fc4e8, { emissive: 0x8fc4e8, ei: 0.5 }), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }) };
+      for (const k of Object.keys(B)) addMerged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" });
     }
     // colliders: back wall, side walls, the door pockets
     cols.push([0, zB - 0.15, W, 0.4, 0, 0, Hh]);
@@ -1790,7 +1917,7 @@
     addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
     addMerged(g, floor, P.concreteMat(0x5a5c5d), {});
     addMerged(g, yellow, cmat(0xe0b020), { cast: true });
-    return { group: g, cols: cols, lamps: lampsG, doorGap: doors.gap, doorH: doorH };
+    return { group: g, cols: cols, plats: hplats, lamps: lampsG, doorGap: doors.gap, doorH: doorH };
   };
 
   /* SHED: a portal-frame warehouse (cargo, ground-support workshop).

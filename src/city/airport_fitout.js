@@ -35,7 +35,8 @@
   const cmat = CBZ.cmat || CBZ.mat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
   const CK = P.CHECKIN;
   // a phone gets every fixture, without the small loose things on them
-  const LITE = CBZ.deviceClass === "phone";
+  // (read when a terminal is fitted: the device class is not known at parse time)
+  let LITE = false;
 
   /* ---- THE PEN: boxes and cylinders in a prop's own frame, into buckets ---- */
   function Pen(B) {
@@ -902,6 +903,7 @@
     const x0 = pl.x0, x1 = pl.x1, z0 = pl.z0, zb = pl.zb, two = pl.two, MY = pl.mezzY;
     const core = pl.core, arr = pl.arr, sec = pl.sec, mu = pl.mu, hall = pl.hall;
     const B = {}, pen = Pen(B), signs = Signs(), posts = [];
+    LITE = CBZ.deviceClass === "phone";
     const GY = 0.08;                                   // the ground floor's finished top
     const UY = two ? MY + 0.06 : GY;                   // the airside floor
     const GH = two ? MY - 0.44 - GY : 3.2;             // a ground-floor partition, floor to slab
