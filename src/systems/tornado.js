@@ -2897,6 +2897,15 @@
     for (const f of parked) if (f.obj && f.obj.parent) look(f, true);
     return r;
   };
+  /* Is this object (a tree's crown) one of the pieces above: flying, or laid
+     down and watched? Then this file audits it, and systems/debris.js's tree
+     audit leaves it alone (one owner per piece). */
+  T.carries = function (obj) {
+    if (!obj) return false;
+    if (obj.userData && obj.userData._twFly) return true;
+    for (let i = 0; i < parked.length; i++) if (parked[i].obj === obj) return true;
+    return false;
+  };
 
   /* CBZ.tornadoAudit() — THE RATCHET: vortex implementations that are not
      this one. Baseline 1 (the old survival funnel), now 0; may only fall. */

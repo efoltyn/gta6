@@ -3290,7 +3290,21 @@
      (the floor under it, or rubble), and a crown torn off its trunk over
      the same. A crown still on its trunk is held by it. */
   const _tbT = new THREE.Box3(), _tbF = new THREE.Box3();
-  function hiddenUp(o) { for (let a = o; a; a = a.parent) if (a.visible === false) return true; return false; }
+  /* NOT DRAWN IS NOT GONE (2026-12-06). core/farcull.js stops drawing what
+     stands past the fog by setting visible = false on it, one root child at
+     a time, and nothing else: the trunk still stands there and still holds
+     its crown. Read as "gone", it made a crown in the air of every far tree
+     whose trunk the cull had hidden and whose crown it had not: the far
+     islets' palms after every hurricane (the storm moves a crown's position
+     but only turns its trunk, and the cull takes a mesh whose position moved
+     for a moving actor and draws it again for good), and any tree whose
+     crown's 4-5 m sphere reaches back inside the cull line while its trunk's
+     half-metre one does not. Only what the cull hid counts as still there;
+     what a disaster hid (a topped palm's crown, a stripped one) is gone. */
+  function goneUp(o) {
+    for (let a = o; a; a = a.parent) if (a.visible === false && !(CBZ.farcullHides && CBZ.farcullHides(a))) return true;
+    return false;
+  }
   /* WATER HOLDS UP WHAT FLOATS IN IT. A log riding the backwash is the
      tsunami field's (it counts it `afloat`), not a tree hanging over the
      street: the surface of any water medium (the run-up sheet) or the sea
@@ -3320,7 +3334,7 @@
       const t = A.flammable[i];
       const tr = t.trunk, fo = t.foliage;
       let trunkOn = false;
-      if (tr && tr.parent && !hiddenUp(tr)) {
+      if (tr && tr.parent && !goneUp(tr)) {
         tr.updateWorldMatrix(true, false);
         _tbT.setFromObject(tr);
         if (!_tbT.isEmpty()) {
@@ -3338,7 +3352,13 @@
           if (gap > 0.5) { r.floating++; if (r.list.length < 6) r.list.push({ tree: i, part: "trunk", x: +t.x.toFixed(1), z: +t.z.toFixed(1), y: +_tbT.min.y.toFixed(2), gap: +gap.toFixed(2) }); }
         }
       }
-      if (fo && fo.parent && !hiddenUp(fo)) {
+      if (fo && fo.parent && !goneUp(fo)) {
+        /* ONE OWNER PER PIECE, the vortex's too: a crown the tornado tore off
+           is its flyer while it flies and its parked piece once it lies (on
+           a roof, a deck, the ground), and systems/tornado.js audits it there
+           with the roofs and decks it can land on. This floor test cannot
+           see a roof, and a crown in flight is not resting on anything. */
+        if (CBZ.tornado && CBZ.tornado.carries && CBZ.tornado.carries(fo)) { r.carried = (r.carried || 0) + 1; continue; }
         fo.updateWorldMatrix(true, false);
         _tbF.setFromObject(fo);
         if (_tbF.isEmpty()) continue;
