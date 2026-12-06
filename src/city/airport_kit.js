@@ -1297,7 +1297,21 @@
         }
       }
       dark.push(put(new THREE.BoxGeometry(b.w + 0.3, 0.35, b.d + 0.3), 0, b.h + 0.17, 0));
-      dark.push(put(new THREE.BoxGeometry(1.8, 2.4, 0.1), 0, 1.2, b.d / 2 + 0.02));
+      // the way in: a door set in a frame under a small canopy (it was one dark slab on the wall)
+      {
+        const zf = b.d / 2;
+        for (const sx of [-1, 1]) {
+          dark.push(put(new THREE.BoxGeometry(0.1, 2.3, 0.16), sx * 0.95, 1.15, zf + 0.03));          // jambs
+          steel.push(put(new THREE.BoxGeometry(0.86, 2.14, 0.05), sx * 0.45, 1.09, zf + 0.04));       // the two leaves
+          dark.push(put(new THREE.BoxGeometry(0.3, 0.7, 0.012), sx * 0.45, 1.5, zf + 0.07));          // their vision panels
+          steel.push(put(new THREE.BoxGeometry(0.03, 0.5, 0.05), sx * 0.1, 1.1, zf + 0.09));          // pull handles
+        }
+        dark.push(put(new THREE.BoxGeometry(2.0, 0.1, 0.16), 0, 2.3, zf + 0.03));
+        dark.push(put(new THREE.BoxGeometry(0.012, 2.14, 0.055), 0, 1.09, zf + 0.04));
+        dark.push(put(new THREE.BoxGeometry(2.6, 0.1, 1.1), 0, 2.55, zf + 0.55));                     // canopy
+        for (const sx of [-1, 1]) steel.push(member(sx * 1.2, 2.5, zf + 1.05, sx * 1.2, 3.1, zf + 0.02, 0.03));
+        conc.push(put(boxM(2.4, 0.12, 0.9, 1), 0, 0.06, zf + 0.45));                                  // the step
+      }
     }
     // equipment level: a wider drum with a louvre band
     const dr = CHF * 0.86;
