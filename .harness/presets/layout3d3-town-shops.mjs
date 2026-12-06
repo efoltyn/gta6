@@ -47,7 +47,8 @@ export default layout3dPreset({
     { id: "sentinel-desk", kind: "layout", label: "Walking into SENTINEL SECURITY",
       focus: "BEFORE: rows of shop shelving between the door and the counter. AFTER: the reception desk with the firm's six camera screens on the wall behind it, the display case of plate carriers, pistols and rounds on one side, waiting chairs on the other.",
       view: named(/SENTINEL SECURITY/, "Goldspire", GOLDSPIRE[0], GOLDSPIRE[1],
-        `const P = b.shopPlan; const um = P ? (P.ua + P.ub) / 2 : 0; return H.eye(b, 1.1, 0, 8.0, um - 1.0, { fov: 78, aim: 1.35 });`) },
+        `const P = b.shopPlan, ld = b.localDoor || { x: 0, z: 0 }, dl = ld.x * F.tx + ld.z * F.tz;
+         const um = P ? (P.ua + P.ub) / 2 : dl; return H.eye(b, 1.1, dl, 8.0, um - 1.0, { fov: 78, aim: 1.35 });`) },
     { id: "sheriff-plan", kind: "layout", label: "The SHERIFF's office, Dry Gulch, from above",
       focus: "BEFORE: the same trade's other building, fitted like a corner shop: gondolas and wall bays of pistols, vests and bandages. AFTER: a sheriff's office: the deputy's desk with the gun cabinet behind it, the wanted board and a bench by the door; through a steel door, the holding cells, each with a barred front and door, a bunk and a toilet.",
       view: named(/^SHERIFF$/, "Dry Gulch", DRYGULCH[0], DRYGULCH[1], plan("{ pad: 1.2, cut: 2.6 }")) },
