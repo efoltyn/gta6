@@ -575,6 +575,42 @@
     buildDisplays(S);
   }
 
+  /* THE TOWNS' JEWELLERS: the same room (city/towngen.js plans a town
+     jeweller with CBZ.shopRoomPlan and stamps lot.building.jewelry as
+     city/buildings.js does Gang City's). A store per lot, made the first time
+     you come within reach and kept after (its displays dress when you come
+     down the street and hide past their gate; its case glass is city glass,
+     which has no way to be let go of again). */
+  const TOWN = new Map();
+  const TOWN_MAKE_R = 170;
+  let townScanT = 0, townArena = null;
+  function townStores(dt, live) {
+    if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
+    townScanT -= dt;
+    if (townScanT > 0) return;
+    townScanT = 0.8;
+    const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
+    if (!arena || !P || !econ() || !CBZ.cityRegisterGlass) return;
+    if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
+    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    const lots = arena.shopLots || [];
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      if (!L || !L.town || TOWN.has(L) || (cityStore && cityStore.lot === L)) continue;
+      const b = L.building;
+      if (!b || !b.jewelry || !b.group || !b.group.parent) continue;
+      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
+      try {
+        const K = CBZ.storeFixtureKit;
+        const FY = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.06;
+        const S = makeStore({ kind: "city", lot: L, jw: b.jewelry, C: K ? K.counterOf(L) : null, FY: FY,
+          root: arena.root || CBZ.scene, clerk: SF() ? SF().cityClerk(L) : null, where: "city",
+          inStore: function (x, z) { return inBounds(S, x, z); } });
+        TOWN.set(L, S);
+      } catch (e) { console.error("[town jeweller]", e); }
+    }
+  }
+
   /* ---- THE ISLANDS: a jeweller per building (CBZ.islandVenue "jewelry") ---
      A real jeweller's floor: a row of lit cases down each side wall, long
      side to the aisle, the feature island with the headline watches in the
@@ -719,6 +755,7 @@
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (cityLive) ensureCity();
+    townStores(dt, cityLive);
     if (econMode) wireFixtures();
     for (let i = STORES.length - 1; i >= 0; i--) {
       const S = STORES[i];
@@ -743,6 +780,7 @@
   // ---- public hooks (headless/harness handles, gunstore-style) ----------------
   CBZ.cityJewelryLive = function (lot) {
     if (!g || g.mode !== "city") return false;
+    if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
     const S = ensureCity();
     return !!(S && (!lot || lot === S.lot));
   };

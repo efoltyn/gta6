@@ -464,24 +464,44 @@
     const lx = function (u, v) { return inx * (v - halfIn) + tx * u; };
     const lz = function (u, v) { return inz * (v - halfIn) + tz * u; };
     const doorU = dr.x * tx + dr.z * tz;
-    const SW = Math.min(2 * Ti, o.SW || 10.4);
-    let ua = Math.max(-Ti, Math.min(Ti - SW, doorU - SW / 2)), ub = ua + SW;
-    if (ua + Ti < 2.6) ua = -Ti;                             // a strip too thin to be a hall goes to the shop
-    if (Ti - ub < 2.6) ub = Ti;
-    const SD = wt + Math.min(o.SD || 10.0, Bi - wt - 4.6);   // the back partition's shop face
-    let BD = Math.min(o.BD || 4.4, Bi - SD - T);             // the back room's depth
-    const backWall = Bi - (SD + T + BD) >= 2.2;              // a hall behind it, or it runs to the shell
-    if (!backWall) BD = Bi - SD - T;
-    const wallA = ua > -Ti + 0.01, wallB = ub < Ti - 0.01;   // side partitions (a hall beyond)
-    const vEnd = SD + T + BD + (backWall ? T : 0);
-    // the stair core, the lift chase and their landings may not stand in the shop
-    const R = { u0: ua - (wallA ? T : 0), u1: ub + (wallB ? T : 0), v0: wt, v1: vEnd };
+    // where the room stands along the door wall: centred on the door. A town
+    // shell (o.town) whose stair core stands there tries the room flush to
+    // either side wall instead (the door still inside it), and a full-width
+    // room (the town outfitter) tries its own width (o.SWalt) the same way.
     const res = (b.shaftRects || []).concat(b.keepRects || []);
-    for (let i = 0; i < res.length; i++) {
-      const r = res[i];
-      const us = [r.x0 * tx + r.z0 * tz, r.x1 * tx + r.z1 * tz], vs = [r.x0 * inx + r.z0 * inz + halfIn, r.x1 * inx + r.z1 * inz + halfIn];
-      if (Math.max(us[0], us[1]) > R.u0 - 0.3 && Math.min(us[0], us[1]) < R.u1 + 0.3 && Math.max(vs[0], vs[1]) > R.v0 && Math.min(vs[0], vs[1]) < R.v1 + 0.3) return null;
+    const tries = [[Math.min(2 * Ti, o.SW || 10.4), null]];
+    if (o.town) {
+      const widths = [Math.min(2 * Ti, o.SW || 10.4)];
+      if (o.SWalt && Math.min(2 * Ti, o.SWalt) < widths[0]) widths.push(Math.min(2 * Ti, o.SWalt));
+      // (and wider, flush to a side wall, to clear a core standing beside the door)
+      for (let sw = widths[widths.length - 1] + 1.2; sw < 2 * Ti - 2.6; sw += 1.2) widths.push(sw);
+      for (const sw of widths) { if (sw !== widths[0]) tries.push([sw, null]); tries.push([sw, -Ti], [sw, Ti - sw]); }
     }
+    let SW = 0, ua = 0, ub = 0, SD = 0, BD = 0, wallA = false, wallB = false, backWall = false, vEnd = 0, R = null, fits = false;
+    for (let ti = 0; ti < tries.length && !fits; ti++) {
+      SW = tries[ti][0];
+      ua = tries[ti][1] != null ? tries[ti][1] : Math.max(-Ti, Math.min(Ti - SW, doorU - SW / 2)); ub = ua + SW;
+      if (tries[ti][1] != null && (doorU - 1.3 < ua || doorU + 1.3 > ub)) continue;   // the street door must open into the shop
+      if (ua + Ti < 2.6) ua = -Ti;                             // a strip too thin to be a hall goes to the shop
+      if (Ti - ub < 2.6) ub = Ti;
+      SD = wt + Math.min(o.SD || 10.0, Bi - wt - 4.6);         // the back partition's shop face
+      BD = Math.min(o.BD || 4.4, Bi - SD - T);                 // the back room's depth
+      wallA = ua > -Ti + 0.01; wallB = ub < Ti - 0.01;         // side partitions (a hall beyond)
+      // a hall behind it, or it runs to the shell (a band behind the back room
+      // is reached down a side hall: with none, it would be a sealed room)
+      backWall = Bi - (SD + T + BD) >= 2.2 && (wallA || wallB || !o.town);
+      if (!backWall) BD = Bi - SD - T;
+      vEnd = SD + T + BD + (backWall ? T : 0);
+      // the stair core, the lift chase and their landings may not stand in the shop
+      R = { u0: ua - (wallA ? T : 0), u1: ub + (wallB ? T : 0), v0: wt, v1: vEnd };
+      fits = true;
+      for (let i = 0; i < res.length && fits; i++) {
+        const r = res[i];
+        const us = [r.x0 * tx + r.z0 * tz, r.x1 * tx + r.z1 * tz], vs = [r.x0 * inx + r.z0 * inz + halfIn, r.x1 * inx + r.z1 * inz + halfIn];
+        if (Math.max(us[0], us[1]) > R.u0 - 0.3 && Math.min(us[0], us[1]) < R.u1 + 0.3 && Math.max(vs[0], vs[1]) > R.v0 && Math.min(vs[0], vs[1]) < R.v1 + 0.3) fits = false;
+      }
+    }
+    if (!fits) return null;
     // the counter: across the room, the clerk's aisle and the gun wall's cabinet behind it,
     // a gap at the +u end for the staff (in line with the barred door)
     const CD = o.CD || 0.72, GAP = 1.25, cv = SD - (o.aisle || 1.75) - CD / 2;
@@ -498,6 +518,9 @@
       CD: CD, cv: cv, cu0: cu0, cu1: cu1, gateU: gateU, gateW: 1.0, rackU0: rackU0, rackU1: rackU1,
       // the staff door into the hall, behind the counter line (only where there is a hall)
       staffDoor: wallB ? { v: SD - 0.9, w: 0.9 } : null,
+      // a town shell has no hall round the back of the shop: the hall on the
+      // other side is reached the same way, or it would be a sealed room
+      staffDoorA: (wallA && o.town && (!backWall || !wallB)) ? { v: SD - 0.9, w: 0.9 } : null,
       lx: lx, lz: lz,
       w: function (u, v) { return { x: ox + lx(u, v), z: oz + lz(u, v) }; },     // plan -> world
       plan: function (x, z) { const dx = x - ox, dz = z - oz; return { u: dx * tx + dz * tz, v: dx * inx + dz * inz + halfIn }; },
@@ -532,9 +555,17 @@
     pawn: { SW: 8.8, SD: 9.0, BD: 4.2, CD: 0.8 },
     clothing: { SW: 14.0, SD: 12.4, BD: 3.6, CD: 0.8, aisle: 1.5, counterLen: 3.4, counterOff: 2.6 },
   };
+  /* A TOWN SHOP (city/towngen.js) is the same room in a smaller shell: a
+     shell with no hall behind the shop (or none round it) keeps no sealed
+     band, and the outfitter takes the shell's whole width (its cash wrap
+     stands free in the room; its stockroom door is a staff door off the
+     shop floor, as in any clothes shop). b.townShop marks it, so the fit-out
+     (city/fitout_work.js) asks for the same plan. */
   CBZ.shopRoomPlan = function (b, kind) {
     if (!(kind in ROOMS)) return null;
-    const P = shopPlan(b, ROOMS[kind]);
+    let o = ROOMS[kind];
+    if (b && b.townShop) o = Object.assign({}, o, { town: true }, kind === "clothing" ? { SW: 99, SWalt: o.SW } : null);
+    const P = shopPlan(b, o);
     if (P) P.kind = kind;
     return P;
   };
@@ -1505,7 +1536,7 @@
     const u0 = P.ua - (P.wallA ? T : 0), u1 = P.ub + (P.wallB ? T : 0);
     run(true, P.SD + T / 2, u0, u1, [{ c: P.gateU, w: P.gateW, h: 2.12 }]);       // the gun wall's partition (cityGate frames the opening)
     if (P.backWall) run(true, P.SD + T + P.BD + T / 2, u0, u1, null);
-    if (P.wallA) run(false, P.ua - T / 2, P.wt, P.vEnd, null);
+    if (P.wallA) run(false, P.ua - T / 2, P.wt, P.vEnd, P.staffDoorA ? [{ c: P.staffDoorA.v, w: P.staffDoorA.w, h: 2.1, casing: true }] : null);
     if (P.wallB) run(false, P.ub + T / 2, P.wt, P.vEnd, P.staffDoor ? [{ c: P.staffDoor.v, w: P.staffDoor.w, h: 2.1, casing: true }] : null);
     // the staff door's leaf, swung open flat against the hall side of the wall
     // (a doorway with no door in it reads as a building site)
@@ -1514,6 +1545,12 @@
       at(P.ub + T + 0.025, sd.v + sd.w, 1, 0);
       k.box(0, FY + 1.05, 0, sd.w - 0.04, 2.08, 0.04, 0x55595e);
       k.box(0.3, FY + 1.0, 0.04, 0.12, 0.03, 0.03, 0xb4b8bd, "metal");
+    }
+    if (P.staffDoorA) {
+      const sd = P.staffDoorA;
+      at(P.ua - T - 0.025, sd.v + sd.w, -1, 0);
+      k.box(0, FY + 1.05, 0, sd.w - 0.04, 2.08, 0.04, 0x55595e);
+      k.box(-0.3, FY + 1.0, 0.04, 0.12, 0.03, 0.03, 0xb4b8bd, "metal");
     }
   }
 
@@ -2329,6 +2366,11 @@
     }
     if (!lot) return null;
     CITY.arena = arena;
+    cityStore = storeOfLot(lot, arena);
+    return cityStore;
+  }
+  // a gun shop's store on its lot: Gang City's, and every town's (the same room)
+  function storeOfLot(lot, arena) {
     const gs = lot.building.gunstore, B = gs.bounds;
     // THE CLERK STANDS AT HIS REGISTER, not in front of the wall: posted at
     // the counter's middle (buildings.js vendorSpot) he stood between you and
@@ -2344,14 +2386,40 @@
     }
     const clerk = SF() ? SF().cityClerk(lot) : null;
     const P = gs.plan || null;
-    cityStore = makeStore({
+    return makeStore({
       kind: "city", lot: lot, gs: gs, plan: P, fy: floorY(lot.building), root: arena.root || CBZ.scene, clerk: clerk, where: "city",
       // in the shop: the sales floor and the back room (the hall past the staff door is out of it)
       inStore: function (x, z) { return x >= B.minX - 0.6 && x <= B.maxX + 0.6 && z >= B.minZ - 0.6 && z <= B.maxZ + 0.6; },
       nearDoor: P ? function (x, z) { const q = P.plan(x, z); return q.v < P.wt + 2.4 && Math.abs(q.u - P.doorU) < 2.4; } : null,
       behind: P ? function (x, z) { const q = P.plan(x, z); return q.v > P.cv + P.CD / 2 + 0.05 && q.v < P.vEnd && q.u > P.ua && q.u < P.ub; } : null,
     });
-    return cityStore;
+  }
+  /* THE TOWNS' GUN SHOPS. city/towngen.js stands a town gun shop on the same
+     plan (lot.building.gunstore), so it is the same shop at its own size: a
+     store per lot, made the first time you come within reach of it. It is
+     kept after (its displays hide past their draw gate): the case glass it
+     registers is city glass, which has no way to be let go of again. */
+  const TOWN = new Map();
+  const TOWN_MAKE_R = 170;
+  let townScanT = 0, townArena = null;
+  function townStores(dt, live) {
+    if (!live) { if (TOWN.size) { TOWN.forEach(disposeStore); TOWN.clear(); } return; }
+    townScanT -= dt;
+    if (townScanT > 0) return;
+    townScanT = 0.8;
+    const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
+    if (!arena || !P || !econ() || !CBZ.buildActorWeapon) return;
+    if (townArena !== arena) { TOWN.forEach(disposeStore); TOWN.clear(); townArena = arena; }   // a new run: a new city
+    TOWN.forEach(function (S, lot) { if (S.dead) TOWN.delete(lot); });
+    const lots = arena.shopLots || [];
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      if (!L || !L.town || TOWN.has(L) || (cityStore && cityStore.lot === L)) continue;
+      const b = L.building;
+      if (!b || !b.gunstore || !b.group || !b.group.parent) continue;
+      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
+      try { TOWN.set(L, storeOfLot(L, arena)); } catch (e) { console.error("[town gun shop]", e); }
+    }
   }
   function dress(S) {
     if (!S || S.dressed || S.dead) return;
@@ -2482,6 +2550,7 @@
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (cityLive) ensureCity();
+    townStores(dt, cityLive);
     if (econMode) wireFixtures();
     for (let i = STORES.length - 1; i >= 0; i--) {
       const S = STORES[i];
@@ -2492,7 +2561,10 @@
   // ---- public hooks -------------------------------------------------------------
   // is the wall live (for this lot)? shops.js trims firearms off the counter
   // menu when it is, so the wall is the ONE way to buy a gun here.
-  CBZ.cityGunWallLive = function (lot) { return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot)); };
+  CBZ.cityGunWallLive = function (lot) {
+    if (lot && TOWN.has(lot)) return !TOWN.get(lot).dead;
+    return !!(cityStore && !cityStore.dead && (!lot || lot === cityStore.lot));
+  };
   // headless/harness handle: buy a named display off the wall ("AK-47", "Ammo Box")
   CBZ.cityGunstoreBuy = function (name) {
     const S = ensureCity();

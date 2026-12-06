@@ -1155,11 +1155,26 @@
       if (!lot && lots.length) { S.noLotArena = arena; return false; }
     }
     if (!lot) return false;
+    frameStore(S, lot);
+    S.arena = arena;
+    // THE FLOOR IS DRESSED WHEN YOU COME DOWN THE STREET, not at the city
+    // boot: the racks, forms and window (6.4 MB of merged geometry, drawn only
+    // from the door) were built at the boot for a shop that is usually a
+    // district away, and held, hidden, never uploaded (dress() below)
+    S.cx = S.cs.cx; S.cz = S.cs.cz; S.dressed = false;
+    S.built = true;
+    STORES.push(S);
+    return true;
+  }
+  // the store's frame on its lot (Gang City's outfitter and every town's)
+  function frameStore(S, lot) {
     // derive the walkable bounds + door frame (no buildings.js anchor for
     // clothing — compute the gunstore-style inward/tangent units ourselves).
     const b = lot.building;
     const w = num(b.w, lot.w - 2 || 10), d = num(b.d, lot.d - 2 || 10);
-    const door = b.door || { nx: 1, nz: 0 };
+    // (a planned room carries the shell's own inward normal: a town lot's
+    //  b.door holds the OUTWARD one, Gang City's the inward)
+    const door = (b.shopPlan && b.shopPlan.kind === "clothing") ? { nx: b.shopPlan.inx, nz: b.shopPlan.inz } : (b.door || { nx: 1, nz: 0 });
     const inx = door.nx || 0, inz = door.nz || 0;        // inward normal
     const tgx = -inz, tgz = inx;                         // wall tangent
     const halfIn = (inx !== 0 ? w : d) / 2;              // door wall → far wall
@@ -1197,15 +1212,51 @@
       S.cs.bounds = R.bounds;
       S.cs.fitSide = -1;
     }
-    S.arena = arena;
-    // THE FLOOR IS DRESSED WHEN YOU COME DOWN THE STREET, not at the city
-    // boot: the racks, forms and window (6.4 MB of merged geometry, drawn only
-    // from the door) were built at the boot for a shop that is usually a
-    // district away, and held, hidden, never uploaded (dress() below)
-    S.cx = S.cs.cx; S.cz = S.cs.cz; S.dressed = false;
-    S.built = true;
-    STORES.push(S);
-    return true;
+  }
+  /* THE TOWNS' OUTFITTERS: the same room (city/towngen.js plans a town
+     clothing shop with CBZ.shopRoomPlan as city/buildings.js plans Gang
+     City's). A store per lot, made when you come within reach of it and let
+     go (its racks freed) when you are far off again or its town is freed. */
+  const TOWN = new Map();
+  const TOWN_MAKE_R = 150, TOWN_FREE_R = 230;
+  let townScanT = 0, townArena = null;
+  function dropTown(S, lot) {
+    if (HELD.store === S) dropAll(false);
+    undress(S);
+    S.built = false;
+    const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
+    TOWN.delete(lot);
+  }
+  function townStores(dt, live) {
+    if (!live) { if (TOWN.size) TOWN.forEach(dropTown); return; }
+    townScanT -= dt;
+    if (townScanT > 0) return;
+    townScanT = 0.8;
+    const arena = CBZ.city && CBZ.city.arena, P = CBZ.player;
+    if (!arena || !P || !econ() || !CBZ.cityComposableSpec) return;
+    if (townArena !== arena) { TOWN.forEach(dropTown); townArena = arena; }   // a new run: a new city
+    TOWN.forEach(function (S, lot) {
+      const b = lot.building, gone = !b || !b.group || !b.group.parent;
+      if (gone || Math.hypot(P.pos.x - lot.cx, P.pos.z - lot.cz) > TOWN_FREE_R) {
+        if (!gone && HELD.store === S) return;           // goods in your hands: keep it
+        dropTown(S, lot);
+      }
+    });
+    const lots = arena.shopLots || [];
+    for (let i = 0; i < lots.length; i++) {
+      const L = lots[i];
+      if (!L || !L.town || TOWN.has(L) || CITY.lot === L) continue;
+      const b = L.building;
+      if (!b || !b.shop || b.shop.kind !== "clothing" || !b.shopPlan || !b.group || !b.group.parent) continue;
+      if (Math.hypot(P.pos.x - L.cx, P.pos.z - L.cz) > TOWN_MAKE_R) continue;
+      try {
+        const S = newStore({ arena: arena });
+        frameStore(S, L);
+        S.cx = S.cs.cx; S.cz = S.cs.cz; S.built = true;
+        STORES.push(S);
+        TOWN.set(L, S);
+      } catch (e) { console.error("[town outfitter]", e); }
+    }
   }
   const PHONE = CBZ.deviceClass === "phone";
   const DRESS_R = PHONE ? 30 : 80;     // past the window's 26 m read, with room to build it unseen
@@ -1252,6 +1303,7 @@
     const econOn = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityOn = econOn && (CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
     if (cityOn) ensureCity();
+    townStores(dt, cityOn);
     if (!econOn) {
       for (const S of STORES) { if (S.group) S.group.visible = false; if (S.winGroup) S.winGroup.visible = false; S.near = false; }
       if (HELD.items.length) dropAll(false);

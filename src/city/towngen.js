@@ -53,7 +53,9 @@
   // the town trades whose ground floor gets the walk-in fit-out (the
   // everyday shops; the flagship trades and the civic halls are dressed
   // by their own files)
-  const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1 };
+  const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
+  // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan)
+  const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1 };
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -1031,23 +1033,77 @@
               let cw = inx ? 0.8 : Math.min(w - 2, 4.5);
               const cdp = inz ? 0.8 : Math.min(d - 2, 4.5);
               let cdp2 = cdp;
-              if (CBZ.cityFitCounter) ({ ccx, ccz, cw, cd: cdp2 } = CBZ.cityFitCounter(b, inx, ccx, ccz, cw, cdp));
+              /* THE VALUABLES TRADES ARE THE SAME SHOP AS GANG CITY'S. A town's
+                 gun shop, pawnbroker, outfitter and jeweller were a brown
+                 counter box in an empty shell: the real fittings were built for
+                 the one downtown shop of each trade. They take the same room
+                 plan now (city/gunstore.js CBZ.shopRoomPlan, b.townShop: sized
+                 to this shell), the partitions and back of house city/
+                 shopplans.js stands, and their trade's own file fits the room
+                 (gunstore.js, pawnshop.js, clothingstore.js, jewelry.js make a
+                 store for every lot of the trade). A shell too small for the
+                 room keeps the plain counter. */
+              let roomPlan = null;
+              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+                b.townShop = true;
+                try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
+              }
+              if (roomPlan) ({ ccx, ccz, cw, cd: cdp2 } = roomPlan.counterBox);
+              else if (CBZ.cityFitCounter) ({ ccx, ccz, cw, cd: cdp2 } = CBZ.cityFitCounter(b, inx, ccx, ccz, cw, cdp));
+              /* A CASINO'S CAGE STANDS BESIDE ITS COUNT ROOM, NOT IN IT.
+                 city/casino.js builds the count room against the back wall
+                 2 m off the middle (on the side its hash picks) and dresses
+                 this counter as the cashier's cage: the back-wall counter in
+                 the middle stood half inside that strongroom. It goes on the
+                 other side of the room's door, a metre clear of its wall. */
+              if (sk === "casino") {
+                const along = Math.abs(inx) > 0.5, tx = -inz, tz = inx;
+                const hTan = (along ? d : w) / 2 - (b.wt != null ? b.wt : 0.3);
+                const s = h01(lt.cx, lt.cz, "cntlat") < 0.5 ? -1 : 1;
+                const L = Math.min(4.5, hTan - 2.2 - 0.6);
+                if (L >= 2.2) {
+                  const lat = -s * (2.2 + L / 2), dep = (along ? w : d) / 2 - 2.8;
+                  ccx = inx * dep + tx * lat; ccz = inz * dep + tz * lat;
+                  cw = along ? 0.8 : L; cdp2 = along ? L : 0.8;
+                }
+              }
               const drawCounter = function () {
                 return b.lbox(ccx, 0.6, ccz, cw, 1.2, cdp2, 0x6b4a2a, { solid: true });
               };
-              if (CBZ.interiorBounded) CBZ.interiorBounded(b, drawCounter, "town-counter");
-              else drawCounter();
+              // (the gun shop's glass display counter is gunstore.js's)
+              if (!(roomPlan && sk === "guns")) {
+                if (CBZ.interiorBounded) CBZ.interiorBounded(b, drawCounter, "town-counter");
+                else drawCounter();
+              }
+              const sox = b.ox != null ? b.ox : lt.cx, soz = b.oz != null ? b.oz : lt.cz;
+              if (roomPlan) {
+                b.shopPlan = roomPlan; bb.shopPlan = roomPlan; bb.townShop = true;
+                try {
+                  if (sk !== "guns") CBZ.shopPlans.walls(b, roomPlan);
+                  CBZ.shopPlans.backOfHouse(b, roomPlan);
+                } catch (e) { if (window.console) console.warn("[town shop plan]", e); }
+                // what the trade's file stands the shop on, as buildings.js stamps Gang City's
+                if (sk === "guns") bb.gunstore = roomPlan.descriptor(sox, soz, pick.name || "Gun Store");
+                if (sk === "jewelry") bb.jewelry = CBZ.shopPlans.jewelry(roomPlan, sox, soz, pick.name || "Jeweler");
+              }
               // vendor stands BEHIND the real counter (replaces the estimate above)
               bb.vendorSpot = { x: lt.cx + ccx + inx * 1.2, z: lt.cz + ccz + inz * 1.2, face: Math.atan2(lt.door.nx, lt.door.nz) };
               // some trades keep a real safe behind it (city/buildings.js)
               if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
+              // the jeweller's and the pawnbroker's safe: in the back room, in the
+              // corner away from its door, facing the room (the gun shop stands its own)
+              if (roomPlan && (sk === "jewelry" || sk === "pawn") && CBZ.cityStoreSafeSite && b.group) {
+                const sU = roomPlan.ua + 0.5, sV = roomPlan.SD + roomPlan.T + roomPlan.BD - 0.55;
+                const gy0 = (Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
+                try { CBZ.cityStoreSafeSite(lotRec, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: gy0 + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" }); } catch (e) {}
+              }
               if (CBZ.cityFurnishInterior) { try { CBZ.cityFurnishInterior(b, sk, { nx: inx, nz: inz }); } catch (e) {} }
               // THE FIT-OUT learns what this ground floor is, as the mainland's
               // shops tell it (buildings.js): the counter clad, the floor and
               // ceiling finished, the stockroom, and for the everyday trades
               // their working rooms (city/fitout_trades.js). Town shops were a
               // brown box on a bare slab under a raw ceiling without it.
-              if (TOWN_FIT[sk] && CBZ.fitoutDeclare && b.localDoor) {
+              if ((TOWN_FIT[sk] || roomPlan) && CBZ.fitoutDeclare && b.localDoor) {
                 try {
                   CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
@@ -1091,8 +1147,11 @@
           // a late parcel's canopy is merged with it (the town's merge ran long
           // ago), and a late shop's shelves are planned now (city/storegoods.js)
           if (late) { flushCanopies(); if (isShop && CBZ.storeGoodsPlan) CBZ.storeGoodsPlan(lotRec); }
-          // a casino shell that landed after the order-90 dress pass
+          // a casino shell that landed after the order-90 dress pass (a town
+          // built when you came near it lands its shells after the pass too,
+          // without being "late": city/casino.js tells which)
           if (late && kind === "casino" && CBZ.dressCasino) CBZ.dressCasino(root, lotRec);
+          else if (kind === "casino" && CBZ.dressCasinoLanded) CBZ.dressCasinoLanded(root, lotRec);
           // a bank shell that landed after the order-90 pass: its strongroom, teller line and staff (city/bank.js)
           if (late && kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lotRec);
         };

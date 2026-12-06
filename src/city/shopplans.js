@@ -119,7 +119,7 @@
     // the rear partition of the sales room, the back room's door in it
     wallRun(b, P, L, true, P.SD + T / 2, u0, u1, [{ c: P.gateU, w: P.gateW, h: 2.12, casing: kind === "clothing" ? 0xb89a6e : STEEL }], paint, dado);
     if (P.backWall) wallRun(b, P, L, true, P.SD + T + P.BD + T / 2, u0, u1, null, paint, dado);
-    if (P.wallA) wallRun(b, P, L, false, P.ua - T / 2, P.wt, P.vEnd, null, paint, dado);
+    if (P.wallA) wallRun(b, P, L, false, P.ua - T / 2, P.wt, P.vEnd, P.staffDoorA ? [{ c: P.staffDoorA.v, w: P.staffDoorA.w, h: 2.1 }] : null, paint, dado);
     if (P.wallB) wallRun(b, P, L, false, P.ub + T / 2, P.wt, P.vEnd, P.staffDoor ? [{ c: P.staffDoor.v, w: P.staffDoor.w, h: 2.1 }] : null, paint, dado);
     // the staff door's leaf, swung open flat against the hall side of its wall
     if (P.wallB && P.staffDoor) {
@@ -127,6 +127,13 @@
       ubox(b, P, uu, vv, 0.04, sd.w - 0.04, L.y0 + 0.01, L.y0 + 2.08, 0x6a6e73);
       ubox(b, P, uu + 0.035, vv - sd.w / 2 + 0.34, 0.03, 0.12, L.y0 + 0.98, L.y0 + 1.01, 0xb4b8bd);   // lever
       ubox(b, P, uu + 0.022, vv, 0.004, sd.w - 0.2, L.y0 + 1.45, L.y0 + 1.6, 0xb3342e);               // the STAFF plate
+    }
+    // (a town shop's second staff door, into the hall on the other side)
+    if (P.wallA && P.staffDoorA) {
+      const sd = P.staffDoorA, uu = P.ua - T - 0.03, vv = sd.v + sd.w;
+      ubox(b, P, uu, vv, 0.04, sd.w - 0.04, L.y0 + 0.01, L.y0 + 2.08, 0x6a6e73);
+      ubox(b, P, uu - 0.035, vv - sd.w / 2 + 0.34, 0.03, 0.12, L.y0 + 0.98, L.y0 + 1.01, 0xb4b8bd);
+      ubox(b, P, uu - 0.022, vv, 0.004, sd.w - 0.2, L.y0 + 1.45, L.y0 + 1.6, 0xb3342e);
     }
     return true;
   }
@@ -616,7 +623,11 @@
     const along = Math.abs(inx) > 0.5;
     const halfIn = (along ? b.w : b.d) / 2, halfTan = (along ? b.d : b.w) / 2;
     const wt = b.wt != null ? b.wt : 0.4, Ti = halfTan - wt, Bi = 2 * halfIn - wt;
-    if (Ti < 9.5 || Bi - wt < 18 || (b.shaftRects && b.shaftRects.length)) return null;
+    // (a town dealer's shell is shallower than Gang City's: its floor plan is
+    //  the same one drawn closer together, down to 15 m deep; shallower
+    //  than that it keeps the grid)
+    if (Ti < 9.5 || Bi - wt < 15 || (b.shaftRects && b.shaftRects.length)) return null;
+    const k = Math.min(1, (Bi - wt) / 18.8), sv = function (v) { return wt + (v - wt) * k; };
     const D = {
       inx: inx, inz: inz, tx: tx, tz: tz, halfIn: halfIn, wt: wt, Ti: Ti, Bi: Bi,
       lx: function (u, v) { return inx * (v - halfIn) + tx * u; },
@@ -627,17 +638,22 @@
     const wu = Math.min(Ti - 4.6, 7.8), su = -(Ti - 4.7);
     // (a turned toward +u: the noses in the window converge on the door)
     D.spots = [
-      { u: 0.3, v: 9.6, a: 0.42 },
+      { u: 0.3, v: sv(9.6), a: 0.42 },
       { u: -wu, v: wt + 4.5, a: 0.6 },
       { u: wu, v: wt + 4.5, a: -0.6 },
-      { u: su, v: 11.0, a: 1.12 },
-      { u: -1.6, v: 15.8, a: -0.35 },
-      { u: su, v: 16.6, a: 1.12 },
+      { u: su, v: sv(11.0), a: 1.12 },
+      { u: -1.6, v: sv(15.8), a: -0.35 },
+      { u: su, v: sv(16.6), a: 1.12 },
     ];
+    D.sv = sv;
+    // (drawn closer together, a car in the line-up may not stand on the sales
+    //  desk: one whose length reaches the desk's band in front of it is left out)
+    if (k < 1) D.spots = D.spots.filter(function (sp) { return sp.v + 2.7 < D.cv - D.cD / 2 - 1.0 || Math.abs(sp.u) > D.cL / 2 + 2.6; });
     // the sales desks, the office and the lounge (fitDealer; the desks' side is +u)
-    D.desks = [{ u: Ti - 2.0, v: 9.6 }, { u: Ti - 2.0, v: 13.8 }];
-    D.office = { u0: Ti - 5.4, u1: Ti, v0: Bi - 6.2, v1: Bi };
-    D.lounge = { u0: -Ti, u1: -Ti + 6.6, v0: Bi - 5.4, v1: Bi };
+    D.desks = [{ u: Ti - 2.0, v: sv(9.6) }, { u: Ti - 2.0, v: sv(13.8) }];
+    D.office = { u0: Ti - 5.4, u1: Ti, v0: Math.max(Bi - 6.2, sv(13.8) + 1.4), v1: Bi };
+    // (no lounge where the last car in the line-up would stand in it)
+    D.lounge = Bi - Math.max(Bi - 5.4, sv(16.6) + 2.4) >= 3.4 ? { u0: -Ti, u1: -Ti + 6.6, v0: Math.max(Bi - 5.4, sv(16.6) + 2.4), v1: Bi } : null;
     return D;
   }
   function dbox(b, D, u, v, du, dv, y0, y1, col, o) {
@@ -695,13 +711,13 @@
     const y = B.fy, Ti = D.Ti, Bi = D.Bi;
     const plane = function (u0, v0, u1, v1, mat, tint) { const Q = F.rect(u0, v0, u1, v1); B.plane(Q.x0, Q.z0, Q.x1, Q.z1, y + 0.003, mat, tint, { cell: 1.0 }); };
     // ---- the sales desks, on carpet: the salesman's back to the wall, two chairs for the buyers
-    plane(Ti - 5.6, 7.4, Ti - 0.3, 16.0, "carpet", 0x4f545c);
+    plane(Ti - 5.6, D.sv(7.4), Ti - 0.3, D.sv(16.0), "carpet", 0x4f545c);
     for (const d of D.desks) {
       B.furn("desk", F.x(d.u, d.v), F.z(d.u, d.v), F.yaw(-1, 0), { len: 1.6, deep: 0.8 });
       for (const e of [-0.45, 0.45]) B.furn("chair", F.x(d.u - 1.25, d.v + e), F.z(d.u - 1.25, d.v + e), F.yaw(1, 0), {});
       F.box(B, d.u - 0.1, d.v - 0.5, y + 0.76, 0.3, 0.012, 0.22, 0xf2f0ea);              // the offer sheet
     }
-    B.furn("planter", F.x(Ti - 0.7, 11.7), F.z(Ti - 0.7, 11.7), 0, { kind: "tree", s: 0.95 });
+    B.furn("planter", F.x(Ti - 0.7, D.sv(11.7)), F.z(Ti - 0.7, D.sv(11.7)), 0, { kind: "tree", s: 0.95 });
     // ---- the manager's office: a glazed box in the back corner on the desks' side
     const O = D.office, GL = 0xbfd6dc, FR = 0x2a2d31;
     const doorV = O.v0 + 1.3;
@@ -746,7 +762,9 @@
     B.furn("credenza", F.x(O.u1 - 0.3, O.v0 + 2.2), F.z(O.u1 - 0.3, O.v0 + 2.2), F.yaw(-1, 0), { len: 1.6 });
     B.furn("planter", F.x(O.u1 - 0.55, O.v1 - 0.55), F.z(O.u1 - 0.55, O.v1 - 0.55), 0, { kind: "tree", s: 0.9 });
     // ---- the lounge: a rug, a sofa on the back wall, two armchairs, a low table, coffee on a credenza
-    const Lg = D.lounge, lu = (Lg.u0 + Lg.u1) / 2;
+    const Lg = D.lounge;
+    if (!Lg) return;
+    const lu = (Lg.u0 + Lg.u1) / 2;
     plane(Lg.u0 + 0.5, Lg.v0 + 0.4, Lg.u1 - 0.4, Lg.v1 - 0.3, "carpet", 0x6b5a4a);
     B.furn("sofa", F.x(lu, Lg.v1 - 0.6), F.z(lu, Lg.v1 - 0.6), F.yaw(0, -1), { len: 2.4 });
     for (const e of [-1, 1]) B.furn("armchair", F.x(lu + e * 1.75, Lg.v1 - 2.4), F.z(lu + e * 1.75, Lg.v1 - 2.4), F.yaw(-e, 0), {});
