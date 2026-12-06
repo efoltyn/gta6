@@ -393,7 +393,10 @@
     function settleStep(it, dt, snap) {
       const o = it.obj;
       const R = it.rest || (it.rest = restTarget(it));
-      const ty = restY(it, R), y = o.position.y;
+      const ty = restY(it, R);
+      // (a height already lost to a NaN sea sample is laid back on the ground:
+      // see A SEA SAMPLE THAT IS NOT A NUMBER in flowStep)
+      const y = Number.isFinite(o.position.y) ? o.position.y : ty;
       let ny;
       if (snap || y <= ty) { ny = ty; it.fallV = 0; }
       else { it.fallV = Math.min(14, (it.fallV || 0) + 9.8 * dt); ny = Math.max(ty, y - it.fallV * dt); }
@@ -542,8 +545,16 @@
          depth (the run-up field) but the piece was drawn at seaY - its draft:
          the shared sea surface, which at the tsunami's peak stands metres
          over a street the run-up field has only ankle-deep. The surface it
-         rides is the ground under it plus the depth that floated it. */
-      const surf = Math.min(seaY(it.x, it.z), gnd + depth);
+         rides is the ground under it plus the depth that floated it.
+         A SEA SAMPLE THAT IS NOT A NUMBER IS NO WATER (2026-12-06): one full
+         island tsunami left four churn pieces (and a swimming survivor, who
+         reads the same sea) at NaN; Math.min(NaN, ...) made that the piece's
+         height, and every later step eased from it, so it never came back.
+         Where the sea answers NaN the field's own water stands in. (Where the
+         NaN comes from is not found yet; the debris audit names such a piece
+         "nan" rather than letting it pass as resting.) */
+      const sy = seaY(it.x, it.z);
+      const surf = Number.isFinite(sy) ? Math.min(sy, gnd + depth) : gnd + depth;
       const bob = Math.sin((CBZ.now || 0) * 0.005 + it.ph) * (c.upright ? 0.12 : 0.22);
       it.obj.position.set(it.x, Math.max(gnd + 0.1, surf - c.sink + bob), it.z);
       if (c.upright) {
@@ -695,7 +706,8 @@
             if (F) { const fv = Math.min(7, Math.abs(F.v || 0) * 0.5); it.vx = F.dx * fv; it.vz = F.dz * fv; }
           }
           if (flowAt) { flowStep(it, i, dt); continue; }
-          const surf = seaY(it.x, it.z), gnd = groundY(it.x, it.z);
+          const gnd = groundY(it.x, it.z), sy = seaY(it.x, it.z);
+          const surf = Number.isFinite(sy) ? sy : gnd;     // a NaN sea is no water (flowStep)
           const depth = surf - gnd;
           if (it.hitCd > 0) it.hitCd -= dt;
           if (depth < 0.4) {
