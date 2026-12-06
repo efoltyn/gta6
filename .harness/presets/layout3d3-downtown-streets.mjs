@@ -163,7 +163,7 @@ export default layout3dPreset({
           thru: thru ? { slowest: r1(thruMin), stopped: thruStopped, past: thruPast } : null };
         // the picture: the lane's car brought up to the line again, caught standing at it
         put(car, lane, 1, J.x - 30);
-        if (thru) put(thru, cross, 1, J.z - 140);
+        if (thru) put(thru, cross, 1, J.z + 60);                        // down the street, driving away
         for (let i = 0; i < 150; i++) { camAt(car.pos.x, 0, car.pos.z); CBZ.stepSim(1 / 30); if (i > 20 && dist() > 0 && car.v < 0.2) break; }
         res.pictured = { bumper: r1(dist() - halfLen), speed: r1(car.v) };
         const note = "The back lane at Court Street is controlled by " + control + ". " +
@@ -210,6 +210,9 @@ export default layout3dPreset({
           (n.depleted ? swings + " swings felled it for " + wood + " Wood; then walking at the spot got within " + after + " m." : "It did not fall in " + swings + " swings (" + wood + " Wood).");
         // the picture: the player beside the stump, the park beyond
         keysUp(); P.pos.set(n.x + ux * 0.8, y0 + 0.3, n.z + uz * 0.8); face(n.x + ux * 5, n.z + uz * 5); step(8);
+        // the picture is drawn with no step after this; the tree grows back on the
+        // next page's first step (its respawn clock), so no later page loses it
+        if (n.depleted) n.respawnAt = (CBZ.now || 0) + 1;
         return report({ pos: [n.x - ux * 5.5, y0 + 2.4, n.z - uz * 5.5], look: [n.x + ux * 4, y0 + 1.2, n.z + uz * 4], fov: 62, near: 0.3,
           stand: [P.pos.x, P.pos.y, P.pos.z], steps: 0, showPlayer: true }, res, note);` },
 
@@ -236,7 +239,8 @@ export default layout3dPreset({
         step(6);
         let dr = null;
         for (const d of (b.doors || shell.doors || [])) if (d && d.doorY != null && d.doorY > roofY && (!dr || d.doorY > dr.doorY)) dr = d;
-        const res = { stair: !!shell._stairCore, door: !!dr };
+        const core = shell._stairCore || null;
+        const res = { stair: !!core, toTheRoof: !!(core && core.roof), door: !!dr };
         if (dr) {
           res.shutAtFirst = !dr.open && dr.t < 0.05;
           // a storey below, in the stair's doorway on the top floor: not his door
@@ -254,7 +258,7 @@ export default layout3dPreset({
           keysUp(); step(3);
           res.walked = r1(across() - a0); res.inside = across() > 0.6; res.height = r1(P.pos.y - roofY);
         }
-        const note = !dr ? "No door on the optician's roof: the stair " + (res.stair ? "comes out through an open slot" : "was not built") + "." :
+        const note = !dr ? "No door on the optician's roof: " + (!res.stair ? "no stair was built." : res.toTheRoof ? "the stair comes out on the roof through an open slot." : "its stair stops at the top floor.") :
           "The roof door " + (res.openedFromBelow ? "OPENED" : "stayed shut") + " for the player a storey below; on the roof it " + (res.opened ? "swung open (" + Math.round(res.swing * 100) + "%)" : "did NOT open") +
           (res.wallOutOfTheWay ? " and its wall was out of the way" : "") + "; walking on, the player " + (res.inside ? "went in through it (" + res.walked + " m)." : "did not get through (" + res.walked + " m).");
         // the picture: in the doorway, the door open
