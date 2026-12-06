@@ -3834,25 +3834,28 @@
         const FOOT_END = (CBZ.treeFoot && CBZ.treeFoot.FADE_END) || 1300;
         const chunkList = forestChunks;
         let lastX = 1e9, lastZ = 1e9;
-        /* THE MID SET STEPS BACK ONLY FOR A NEAR FORM THAT IS DRAWN. It used
-           to hand 0..MID over the moment the near form was PLANTED; a near
-           form planted but not drawn (hidden by its own band cull, a cull of
-           its group, anything) then left a disc round the eye with no tree
-           in it, only the trees' dark feet on the grass: the Redhollow's
-           banks, bare for 200 m round the player. Now the mid set keeps
-           0..IMP ("solo") until a near pool of the chunk is actually in the
-           scene and shown. */
+        /* THE MID SET STEPS BACK ONLY FOR A NEAR FORM THAT IS DRAWN. It
+           handed 0..MID to the near form the moment that was PLANTED. The
+           streamer settles a chunk's near form into a group of its own
+           (core/citystream.js settle), and core/farcull.js measured that
+           group by its pools' prototypes at the world origin and hid it a
+           fog's length from downtown (fixed there: a pool in a group is
+           measured by its instances). So every streamed chunk drew a 200 m
+           disc round the eye with no tree in it, only the trees' dark feet:
+           the Redhollow's bare banks. The hand-over now also asks that a
+           near pool of the chunk hangs in the scene, shown, on the camera's
+           layer (or its cells do, once core/farcull.js has dealt it into
+           cells): whatever hides a near form, the mid copies stay. */
         function nearShown(ch) {
           for (let k = 0; k < ch.meshes.length; k++) {
             const m = ch.meshes[k];
             if (!m.isInstancedMesh) continue;
-            let o = m, on = true;
-            while (o) {
-              if (o.visible === false) { on = false; break; }
-              if (o === CBZ.scene) break;
-              o = o.parent;
-            }
-            if (on && o === CBZ.scene) return true;
+            let o = m;
+            while (o && o.visible !== false && o !== CBZ.scene) o = o.parent;
+            if (o !== CBZ.scene) continue;
+            if (m.layers.mask & 1) return true;
+            const cells = m.userData.cells;
+            if (cells) for (let c = 0; c < cells.length; c++) if (cells[c].visible !== false && (cells[c].layers.mask & 1)) return true;
           }
           return false;
         }

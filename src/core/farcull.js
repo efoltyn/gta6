@@ -124,6 +124,69 @@
   // copy of its own shell in the metro HLOD: city/metro.js BUILT. This file
   // only drops what the fog or that copy has made invisible.)
 
+  /* A GROUP'S FOOTPRINT, ITS POOLS MEASURED BY THEIR INSTANCES. three's
+     Box3.setFromObject (r187 Box3.expandByObject) measures an InstancedMesh
+     by its prototype geometry at the pool's own transform and never reads
+     the instance matrices. A pool's instances carry world positions and the
+     pool sits at the origin, so a group holding pools was measured with a
+     ten-metre box at the world origin in it, and a group holding nothing
+     but pools was nothing but that box: city/localinst.js's container, and
+     the group a streamed job settles into (core/citystream.js settle) when
+     the job built only pools. The backcountry forest's near form is such a
+     job, so it was hidden whenever the eye was a fog's length from
+     downtown, and the forest's mid copies had already handed it the first
+     200 m round the eye: every streamed chunk showed a bare disc with only
+     the trees' dark feet on it (the Redhollow's banks). This is
+     Box3.setFromObject's walk with a pool measured like a root-level one
+     below (a glass pool rewrites its matrices, but its panes stay on their
+     own walls). An empty pool adds nothing (a night-pane pool
+     by day: its panes lie on the walls measured beside it). Returns false
+     when a pool's matrices cannot be read: that group is never culled. */
+  const _gb = new THREE.Box3();
+  function groupBox(root, box) {
+    box.makeEmpty();
+    let fixed = true;
+    root.traverse(function (c) {
+      c.updateWorldMatrix(false, false);
+      const g = c.geometry;
+      if (!g || !g.isBufferGeometry) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const bb = g.boundingBox;
+      if (!c.isInstancedMesh) {
+        if (bb && !bb.isEmpty()) box.union(_gb.copy(bb).applyMatrix4(c.matrixWorld));
+        return;
+      }
+      const im = c.instanceMatrix, a = im && im.array, n = c.count | 0;
+      if (!a) { fixed = false; return; }
+      if (!n) return;
+      const e = c.matrixWorld.elements;
+      const plain = e[0] === 1 && e[5] === 1 && e[10] === 1 && !e[1] && !e[2] && !e[4] && !e[6] && !e[8] && !e[9];
+      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, s2 = 0;
+      for (let i = 0; i < n; i++) {
+        const q = i * 16;
+        let x = a[q + 12], y = a[q + 13], z = a[q + 14];
+        if (plain) { x += e[12]; y += e[13]; z += e[14]; }
+        else { _v.set(x, y, z).applyMatrix4(c.matrixWorld); x = _v.x; y = _v.y; z = _v.z; }
+        if (x < x0) x0 = x; if (x > x1) x1 = x;
+        if (y < y0) y0 = y; if (y > y1) y1 = y;
+        if (z < z0) z0 = z; if (z > z1) z1 = z;
+        // the instance's largest axis scale, squared (its basis columns)
+        const sa = a[q] * a[q] + a[q + 1] * a[q + 1] + a[q + 2] * a[q + 2];
+        const sb = a[q + 4] * a[q + 4] + a[q + 5] * a[q + 5] + a[q + 6] * a[q + 6];
+        const sc = a[q + 8] * a[q + 8] + a[q + 9] * a[q + 9] + a[q + 10] * a[q + 10];
+        if (sa > s2) s2 = sa; if (sb > s2) s2 = sb; if (sc > s2) s2 = sc;
+      }
+      if (!(x1 >= x0 && z1 >= z0)) return;
+      // the prototype's reach from its own origin, at the largest instance scale
+      const reach = bb && !bb.isEmpty()
+        ? Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y), Math.max(-bb.min.z, bb.max.z)) : 2;
+      const pad = Math.max(0.5, reach * (s2 > 0 ? Math.sqrt(s2) : 1) * (plain ? 1 : c.matrixWorld.getMaxScaleOnAxis()));
+      _gb.min.set(x0 - pad, y0 - pad, z0 - pad); _gb.max.set(x1 + pad, y1 + pad, z1 + pad);
+      box.union(_gb);
+    });
+    return fixed;
+  }
+
   function boundsFor(o) {
     let b = bounds.get(o);
     // A pool's bounds are its INSTANCES, so the "it MOVED → don't trust the
@@ -216,8 +279,9 @@
         _v.copy(s.center).applyMatrix4(o.matrixWorld);
         b.x = _v.x; b.z = _v.z; b.r = s.radius * Math.max(o.scale.x, o.scale.z, 1);
       } else {
-        _box.setFromObject(o);
-        if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
+        // a group: its subtree, each pool in it by its instances (groupBox)
+        if (!groupBox(o, _box)) b.dynamic = true;
+        else if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
           b.x = (_box.min.x + _box.max.x) / 2; b.z = (_box.min.z + _box.max.z) / 2;
           b.r = Math.hypot(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2;
         } else b.dynamic = true;
@@ -575,7 +639,12 @@
     o.userData.cells = cells;
     o.userData.cellSplit = cells.length;
     o.userData.cellStamp = { iv: o.instanceMatrix.version, cv: o.instanceColor ? o.instanceColor.version : -1, n: n, g: g };
-    if (o.userData.cellLayerMask == null) o.userData.cellLayerMask = o.layers.mask;
+    // the mask the pool draws with when whole. 0 is the fog-reach pass's
+    // (below: past the fog, held back by layers), never the pool's own:
+    // recorded, unsplit() put it back, and a pool parked and brought back
+    // (a forest chunk built at boot, when the player returns) drew nothing
+    // until it was dealt into cells again
+    if (o.userData.cellLayerMask == null) o.userData.cellLayerMask = o.layers.mask || 1;
     o.layers.mask = HIDDEN_LAYER_MASK;
     syncFlags(o);
     splitPools.add(o);
