@@ -747,7 +747,9 @@
       const p = pt(0, HEAD - 0.3, 0.6);
       return p[0] > k.x0 && p[0] < k.x1 && p[1] > (k.y0 == null ? -1e9 : k.y0) && p[1] < (k.y1 == null ? 1e9 : k.y1) && p[2] > k.z0 && p[2] < k.z1;
     });
-    if (o.awning != null && !hostFront) {
+    // A STRIPPED FRONT (spec.stripped: a gang's house, city/buildings.js) is
+    // a shop nobody keeps: the canvas is gone with the trade, the boards are up
+    if (o.awning != null && !hostFront && !(ctx.dress && ctx.dress.stripped)) {
       const ad = Math.min(1.2, Math.max(0.8, FH * 0.3)), drop = 0.5;
       const ay = HEAD - 0.02, ARM = 0x2b2e33;
       const nx = f.horiz ? 0 : f.out, nz = f.horiz ? f.out : 0;

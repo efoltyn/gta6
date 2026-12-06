@@ -345,13 +345,31 @@
     return best;
   }
 
+  // A CREW STANDS ON ITS STREET, NOT IN ITS ROOMS. A lot's centre is the
+  // middle of its building now (downtown_plan.js: a 24-26 m shell on a 30 m
+  // parcel), so a guard point there stood the corner boys in the count room
+  // and the stash, walled in, and a raid they were sent on never got out of
+  // the house. A building with a street door has its crew on the pavement
+  // either side of that door; a lot without one keeps its centre. (a, r) are
+  // the caller's own two draws, so no extra rng is spent.
+  function lotFront(lot, a, r) {
+    const b = lot && lot.building, d = b && b.door;
+    if (!d || d.nx == null || !b.group) return { x: lot.cx + Math.cos(a) * r, z: lot.cz + Math.sin(a) * r };
+    const tx = -d.nz, tz = d.nx;                          // along the front (d.nx/nz is the INWARD normal)
+    const lat = (Math.cos(a) >= 0 ? 1 : -1) * (1.8 + (r - 2.5) * 1.1);   // 1.8..7.3 m either side of the door
+    const out = 1.6 + 1.8 + Math.abs(Math.sin(a)) * 0.8;   // 1.8..2.6 m out from the wall (b.door is 1.6 m in)
+    return { x: d.x - d.nx * out + tx * lat, z: d.z - d.nz * out + tz * lat };
+  }
+  CBZ.cityGangLotFront = lotFront;
+
   function spawnGangMember(gang, lot, rk) {
     if (!gang || !lot) return null;
     const A = CBZ.city && CBZ.city.arena; if (!A) return null;
     const tt = gangType(gang);
     const ag = CBZ.CITY.aggro || {};
     const ang = rng() * 6.28, rad = 2.5 + rng() * 5;
-    const x = lot.cx + Math.cos(ang) * rad, z = lot.cz + Math.sin(ang) * rad;
+    const post = lotFront(lot, ang, rad);
+    const x = post.x, z = post.z;
     const rd = rankDef(rk);
     const leader = rd.tier >= 4;   // Lt / Enforcer — the made men of the block
     // ---- ARCHETYPE LOADOUT: who's strapped, and with what (see GANG_TYPES) ----
@@ -374,7 +392,7 @@
     const ped = gangPost(x, z, {
       src: "gangs:crew", rng: rng, parent: A.root,
       kind: "gang", gang: gang.id, faction: gang.id,
-      guard: { x: lot.cx, z: lot.cz }, homeGuard: { x: lot.cx, z: lot.cz },
+      guard: { x: x, z: z }, homeGuard: { x: x, z: z },
       outfit: gang.color, wealth: Math.min(0.97, (0.3 + rd.tier * 0.08) * tt.wealthMul),
       aggr: clamp(rollGang(ag) + tt.aggrAdd, 0.6, 1),
       archetype: "gangster", job: "gang " + rd.pip.toLowerCase().replace(".", ""),
@@ -873,8 +891,21 @@
     // instead of a single converging dot that scrums on the stash.
     let axx = targetLot.cx - a.center.x, axz = targetLot.cz - a.center.z;
     const axl = Math.hypot(axx, axz) || 1; axx /= axl; axz /= axl;
-    const tnx = -axz, tnz = axx;
-    let lane = 0, callLead = null;
+    let tnx = -axz, tnz = axx;
+    // A HOUSE IS HIT FROM ITS STREET. A lot's centre is the middle of its
+    // building now: a firing line 8-14 m off it stood inside the walls, and
+    // the press piled into the count room through the brickwork. A target
+    // with a street door is hit there: the line across the street from the
+    // door, the press at the door (and in through it: routeAttackersThruDoors),
+    // the caller further back down the street.
+    let hx = targetLot.cx, hz = targetLot.cz, pressAt = null;
+    { const td = targetLot.building && targetLot.building.door;
+      if (td && td.nx != null && targetLot.building.group) {
+        hx = td.x - td.nx * 1.6; hz = td.z - td.nz * 1.6;          // the street door in the wall
+        axx = td.nx; axz = td.nz; tnx = -axz; tnz = axx;            // "back" is out across the street
+        pressAt = { x: hx - td.nx * 1.0, z: hz - td.nz * 1.0 };
+      } }
+    let lane = 0, callLead = null, walk = 0;
     for (const m of a.members) {
       if (sent >= count) break;
       if (m.dead || m.rage || m.inCar || m.raidT > 0 || m.restraint) continue;   // a zip-tied member can't roll out (or be handed the AK)
@@ -901,17 +932,23 @@
         // shooters fan to a LOOSE FIRING ARC 8-14u off the lot, spread sideways
         // along the front so the raid reads as a line, not a pile
         const back = 8 + rng() * 6, side = ((lane % 5) - 2) * 3.1 + (rng() - 0.5) * 1.4; lane++;
-        gx = targetLot.cx - axx * back + tnx * side; gz = targetLot.cz - axz * back + tnz * side;
+        gx = hx - axx * back + tnx * side; gz = hz - axz * back + tnz * side;
         m._wRole = "arc";
       } else {
         // melee presses straight in (the war-shape pass pairs them on a mark)
-        gx = targetLot.cx + (rng() - 0.5) * 4; gz = targetLot.cz + (rng() - 0.5) * 4;
+        const jx = (rng() - 0.5) * 4, jz = (rng() - 0.5) * 4;
+        if (pressAt) { gx = pressAt.x + tnx * jx * 0.5; gz = pressAt.z + tnz * jx * 0.5; void jz; }
+        else { gx = targetLot.cx + jx; gz = targetLot.cz + jz; }
         m._wRole = "press";
       }
-      m._wT = 20 + rng() * 6; m._wHadGun = hasGun;
+      // the clocks start when they get there: a squad walking 60 m across
+      // the district used to be called home before it arrived
+      const trip = Math.hypot(gx - m.pos.x, gz - m.pos.z) / 1.7;
+      if (trip > walk) walk = trip;
+      m._wT = 20 + rng() * 6 + trip; m._wHadGun = hasGun;
       m.guard = { x: gx, z: gz };
       m.target.set(gx, 0, gz);
-      m.pause = 0; m.path = null; m.raidT = 22 + rng() * 14; m.raidGang = b.id;
+      m.pause = 0; m.path = null; m.raidT = 22 + rng() * 14 + trip; m.raidGang = b.id;
       m.raidLot = targetLot;
       if (!callLead || rankTier(m) > rankTier(callLead)) callLead = m;
       sent++;
@@ -921,12 +958,12 @@
       // centre-back of his own arc instead of leading the charge.
       if (callLead) {
         callLead._wRole = "call";
-        const cbx = targetLot.cx - axx * 17, cbz = targetLot.cz - axz * 17;
+        const cbx = hx - axx * 17, cbz = hz - axz * 17;
         callLead.guard = { x: cbx, z: cbz }; callLead.target.set(cbx, 0, cbz);
         wbark(a, callLead, BARK_CALL);
       }
       a.warWith = b.id; b.warWith = a.id;
-      a.warRemain = b.warRemain = 26 + rng() * 14;
+      a.warRemain = b.warRemain = 26 + rng() * 14 + walk;
       a.warIntensity = Math.min(3, (a.warIntensity || 0) + 1);
       b.warIntensity = Math.min(3, (b.warIntensity || 0) + 0.6);
       a._raidTarget = targetLot;   // contested lot, used for capture resolution
@@ -991,7 +1028,7 @@
     }
     tagWithRank(best, gang.color);
     best.homeGuard = best.homeGuard || best.guard;
-    best.guard = { x: lot.cx + (rng() - 0.5) * 3, z: lot.cz + (rng() - 0.5) * 3 };
+    { const q = lotFront(lot, rng() * 6.28, 2.5 + rng() * 1.5); best.guard = { x: q.x, z: q.z }; }
     if (best.target) best.target.set(best.guard.x, 0, best.guard.z);
     best.pause = 0; best.path = null;
     if (!(best.raidT > 0)) best.raidT = 24 + rng() * 8;
@@ -1014,7 +1051,7 @@
       const dx = m.pos.x - lot.cx, dz = m.pos.z - lot.cz;
       if (dx * dx + dz * dz < 14 * 14) continue;          // already on the block
       m.homeGuard = m.homeGuard || m.guard;
-      m.guard = { x: lot.cx + (rng() - 0.5) * 6, z: lot.cz + (rng() - 0.5) * 6 };
+      { const q = lotFront(lot, rng() * 6.28, 2.5 + rng() * 5); m.guard = { x: q.x, z: q.z }; }
       m.target.set(m.guard.x, 0, m.guard.z);
       m.pause = 0; m.path = null; m.raidT = 18 + rng() * 8;
       sent++;
@@ -1063,12 +1100,22 @@
   // GTA SA flips a hood when the attacker clears the defenders. We approximate:
   // if the attacker has bodies on the lot and the defender has none nearby, the
   // block changes hands (NPC vs NPC only — player turf is handled by playergang).
-  function liveOnLot(gang, lot, r) {
+  // atDoor: a house is held at its street door as much as in its rooms
+  // (its crew stands on the pavement there: lotFront), so a body within
+  // `atDoor` m of the door's outside counts as on the lot too. groundOnly:
+  // only bodies at street level count (the garrison on the floors above a
+  // house does not hold its street door; city/occupy.js).
+  function liveOnLot(gang, lot, r, groundOnly, atDoor) {
     const r2 = (r || 11) * (r || 11); let n = 0;
+    const gy = groundOnly && lot.building && lot.building.group ? (lot.building.group.position.y || 0) : 0;
+    const d = atDoor && lot.building && lot.building.door && lot.building.door.nx != null ? lot.building.door : null;
+    const dx0 = d ? d.x - d.nx * 3.4 : 0, dz0 = d ? d.z - d.nz * 3.4 : 0, a2 = atDoor ? atDoor * atDoor : 0;
     for (const m of gang.members) {
       if (m.dead || m.ko) continue;
+      if (groundOnly && (m.pos.y || 0) - gy > 2.4) continue;
       const dx = m.pos.x - lot.cx, dz = m.pos.z - lot.cz;
-      if (dx * dx + dz * dz < r2) n++;
+      if (dx * dx + dz * dz < r2) { n++; continue; }
+      if (d) { const ex = m.pos.x - dx0, ez = m.pos.z - dz0; if (ex * ex + ez * ez < a2) n++; }
     }
     return n;
   }
@@ -1084,7 +1131,28 @@
     if (!lot.demolished && lot.building.stash) dressStash(lot.building.stash);
     // re-home any winner members who raided here so they hold the new ground
     for (const m of winner.members) {
-      if (m.raidLot === lot && !m.dead) { m.homeGuard = { x: lot.cx, z: lot.cz }; m.guard = { x: lot.cx, z: lot.cz }; m.raidT = 0; m.raidGang = null; m.raidLot = null; clearWarRole(m); }
+      if (m.raidLot === lot && !m.dead) { const q = lotFront(lot, rng() * 6.28, 2.5 + rng() * 5); m.homeGuard = { x: q.x, z: q.z }; m.guard = { x: q.x, z: q.z }; m.raidT = 0; m.raidGang = null; m.raidLot = null; clearWarRole(m); }
+    }
+    // A HOUSE THAT FALLS IS EMPTIED. Its garrison (city/occupy.js) was the
+    // loser's: left posted on every floor, the house changed nothing but a
+    // label. They walk out of it (occupy's THE OLD CREW WALKS OUT) and off
+    // the loser's roll; the house is the winner's to staff, and the hideout
+    // planner seats the new holder's crew in its chairs (city/fitout_gang.js).
+    // A boss who walks out is no longer anybody's boss here: the bench
+    // succeeds him. A crew whose HQ fell keeps house in what turf it has left.
+    if (lot._occupancy && CBZ.cityUnoccupyBuilding) {
+      const gone = lot._occupancy.peds.slice();
+      CBZ.cityUnoccupyBuilding(lot);
+      for (const p of gone) {
+        if (!p || p.dead) continue;
+        const k = loser.members.indexOf(p);
+        if (k >= 0) loser.members.splice(k, 1);
+        if (loser.boss === p) { loser.boss = null; loser.bossDead = true; }
+      }
+    }
+    if (loser.hq && loser.hq.lot === lot) {
+      const nl = loser.turf[0] || null;
+      loser.hq = nl ? { x: nl.cx, z: nl.cz, lot: nl, name: loser.name + " HQ", floorY: 0, floor: 0, fortified: false, stairs: false } : null;
     }
     recenter(winner); recenter(loser);
     loser.lostTurfT = 8;
@@ -3521,7 +3589,7 @@
       if (!b || b.isPlayer) { a._raidTarget = null; continue; }
       if (b.turf.indexOf(lot) < 0) { a._raidTarget = null; continue; }
       // attackers count from arc range (the firing line stands 8-14u off the lot)
-      const atk = liveOnLot(a, lot, 15), def = liveOnLot(b, lot, 13);
+      const atk = liveOnLot(a, lot, 15, false, 9), def = liveOnLot(b, lot, 13, true, 8);
       if (atk >= 2 && def === 0) {
         captureLot(a, b, lot);
         a._raidTarget = null;
