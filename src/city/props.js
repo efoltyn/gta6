@@ -2731,9 +2731,11 @@
       // (each street its own half width: the junction record's hx / hz,
       // world.js. A pole at the avenue's offset on a back-lane corner stood
       // inside the building on it.) {x, z}: out from the centre on each axis.
-      const gridK = city.street && city.street.cornerR > 0 ? BITE * city.street.cornerR + 0.55 : 0.6;
+      // (each junction its own return: world.js stamps it.cornerR)
+      const gridR = city.street && city.street.cornerR > 0 ? city.street.cornerR : 0;
       return function (it) {
         const J = by.get(Math.round(it.x) + "," + Math.round(it.z));
+        const rr = it.cornerR > 0 ? it.cornerR : gridR, gridK = rr > 0 ? BITE * rr + 0.55 : 0.6;
         if (!J) return { x: (it.hx != null ? it.hx : city.ROAD / 2) + gridK, z: (it.hz != null ? it.hz : city.ROAD / 2) + gridK };
         const o = Math.max(J.ha, J.hb) + BITE * J.r + 0.55;
         return { x: o, z: o };
@@ -2741,7 +2743,9 @@
     })();
     const NL = city.N != null ? city.N : ((city.xLines || [1]).length - 1);
     for (const it of city.intersections) {
-      if (it.noSignal) continue;                 // a bend of the quay road (world.js)
+      // a bend of the quay road, or the back lane's STOP junction (world.js):
+      // no lights (the STOP signs are world/street_furniture.js's)
+      if (it.noSignal) continue;
       const off = juncOff(it);
       // a leg exists unless this crossing sits on the outermost line on that side
       const legs = { S: it.j > 0, N: it.j < NL, W: it.i > 0, E: it.i < NL };
@@ -3457,6 +3461,7 @@
       try { KIT = kerbKit(); } catch (e) { console.warn("[kerb kit]", e); return; }
       const VC = HW.hardwareMaterial(false);
       const X = G.X, Z = G.Z, NXk = G.NX != null ? G.NX : G.N, NZk = G.NZ != null ? G.NZ : G.N, R = G.R;
+      const Rat = G.Rat || function () { return R; };     // each junction's own kerb return
       // each street has its own half width (the avenue 10 m, the back lane 3.5)
       const hxk = G.hx || X.map(function () { return G.h; }), hzk = G.hz || Z.map(function () { return G.h; });
       const YW = st.profile ? st.profile.yWalk : 0.18;
@@ -3683,15 +3688,30 @@
       }
       const faces = [];
       // (a face starts past the crossing street's edge and the corner's return)
+      // (bi, bj: the block whose kerb the face is: its bus zone is painted on it)
       for (let i = 0; i <= NXk; i++) for (let j = 0; j < NZk; j++) for (const s of [-1, 1]) {
         if (s < 0 ? i === 0 : i === NXk) continue;
-        faces.push({ vertical: true, line: i, c: X[i], h: hxk[i], a: Z[j] + hzk[j] + R + 0.9, b: Z[j + 1] - hzk[j + 1] - R - 0.9, s: s,
-          ave: !!(G.isAve && G.isAve(i)), wide: hxk[i] >= 7.5 });
+        faces.push({ vertical: true, line: i, c: X[i], h: hxk[i], a: Z[j] + hzk[j] + Rat(i, j) + 0.9, b: Z[j + 1] - hzk[j + 1] - Rat(i, j + 1) - 0.9, s: s,
+          ave: !!(G.isAve && G.isAve(i)), wide: hxk[i] >= 7.5, bi: s > 0 ? i : i - 1, bj: j });
       }
       for (let j = 0; j <= NZk; j++) for (let i = 0; i < NXk; i++) for (const s of [-1, 1]) {
         if (s < 0 ? j === 0 : j === NZk) continue;
-        faces.push({ vertical: false, line: j, c: Z[j], h: hzk[j], a: X[i] + hxk[i] + R + 0.9, b: X[i + 1] - hxk[i + 1] - R - 0.9, s: s,
-          ave: false, wide: hzk[j] >= 7.5 });
+        faces.push({ vertical: false, line: j, c: Z[j], h: hzk[j], a: X[i] + hxk[i] + Rat(i, j) + 0.9, b: X[i + 1] - hxk[i + 1] - Rat(i + 1, j) - 0.9, s: s,
+          ave: false, wide: hzk[j] >= 7.5, bi: i, bj: s > 0 ? j : j - 1 });
+      }
+      /* THE BUS ZONE. A stop is a length of kerb the bus pulls in to: 24 m
+         (a 12 m bus, the run in behind it and the pull out ahead), clear of
+         parked cars. Each stop publishes its zone here; the street kit paints
+         its kerb red and leaves its bays unpainted (world.js finishRed), and
+         the kerb parking (vehicles.js) keeps out of it. Where the parking lane is: the strip
+         between the travel lanes and the kerb, so the zone's box is that
+         strip's width across and its length along. */
+      const busZones = city.busZones = [];
+      function busZone(F, at) {
+        const half = 12, lat = F.h - 1.4;          // the middle of the parking lane
+        const x = F.vertical ? F.c + F.s * lat : at, z = F.vertical ? at : F.c + F.s * lat;
+        busZones.push({ bi: F.bi, bj: F.bj, vertical: F.vertical, line: F.line, s: F.s, at: at, half: half, len: 2 * half,
+          x: x, z: z, hx: F.vertical ? 1.6 : half, hz: F.vertical ? half : 1.6 });
       }
       for (const F of faces) {
         const L = F.b - F.a;
@@ -3717,8 +3737,9 @@
           return null;
         };
         let hasStop = false;
-        // 1) BUS STOPS on the avenues (and the odd busy street)
-        if ((F.ave && H1(0x61) < 0.45) || (!F.ave && busy && H1(0x62) < 0.1)) {
+        // 1) BUS STOPS on the avenues (and the odd busy street; never the
+        // back lane: no bus runs down a 7 m lane)
+        if ((F.ave && H1(0x61) < 0.45) || (!F.ave && busy && F.h >= 5 && H1(0x62) < 0.1)) {
           // a shelter needs the lot pad behind the footway to carry the walk
           const p = tryAt(L * 0.5, 0.95, 1.6, 4, 3.4);
           if (p) {
@@ -3733,6 +3754,7 @@
               if (sh && spotOK(sh.poleX, sh.poleZ, 0.2, 2.2)) busPole(sh.poleX, sh.poleZ, -bx, -bz);
               claim(p.x, p.z, 2.1); KERB_STATS.shelter++;
               hasStop = true;
+              busZone(F, F.vertical ? p.z : p.x);
             } else {
               const pp = tryAt(L * 0.5, 0.62, 0.95, 3, 2.8);
               if (pp) {
@@ -3743,6 +3765,7 @@
                 if (spotOK(sx, sz, 0.2, 2.2)) busPole(sx, sz, -bx, -bz);
                 else if (spotOK(sx2, sz2, 0.2, 2.2)) busPole(sx2, sz2, -bx, -bz);
                 hasStop = true;
+                busZone(F, F.vertical ? pp.z : pp.x);
               }
             }
           }
@@ -4020,8 +4043,74 @@
 
     // (The core-avenue freestanding billboards, 8.5 m steel-leg roadside
     // boards stood in the car parks along the avenue and Main Street, are
-    // deleted: highway furniture on a downtown's two main streets. Outdoor
-    // ads downtown are the rooftop boards and the bus shelters.)
+    // deleted: highway furniture on a downtown's two main streets.)
+    /* WHERE A CITY'S BIG BOARDS ARE. Taking those off the streets took them
+       off the ad market (city/adboard.js) too. They are back where a city
+       hangs them:
+         on its walls: a bulletin on each party wall that stands clear over a
+           lower neighbour's roof (city/wallads.js), facing up the street;
+         on its motorways: steel boards on the verges of the highways that
+           pass downtown, set back off the shoulder and turned to the traffic
+           coming at them, on land, clear of every building and keep-out. */
+    if (BILLBOARDS_ON) {
+      try {
+        if (CBZ.cityWallAds) KERB_STATS.wallAds = CBZ.cityWallAds(city, { adBoards: adBoards, nightAds: nightAds, pickAd: pickAd, adMatFor: adMatFor, regDynAd: regDynAd });
+      } catch (e) { console.error("[wall ads]", e); }
+      try {
+        const ccx = city.center ? city.center.x : 0, ccz = city.center ? city.center.z : 0;
+        const shore = city.mapTerrain && typeof city.mapTerrain.shoreAt === "function" ? city.mapTerrain.shoreAt : null;
+        const blocked = function (x, z, yaw) {
+          // nothing standing where its legs and its 8.5 m face go
+          const tx = Math.cos(yaw), tz = -Math.sin(yaw), hw = 4.6;
+          for (const c of CBZ.colliders) {
+            if (c.y1 != null && c.y1 < 0.4) continue;
+            for (const f of [-1, 0, 1]) {
+              const px = x + tx * hw * f, pz = z + tz * hw * f;
+              if (px > c.minX - 0.8 && px < c.maxX + 0.8 && pz > c.minZ - 0.8 && pz < c.maxZ + 0.8) return true;
+            }
+          }
+          return CBZ.alleyGapAt ? CBZ.alleyGapAt(x, z).inside : false;
+        };
+        let hwN = 0;
+        const HW_MAX = 6;
+        const roadsHw = (city.roads || []).filter(function (r) {
+          if (!r || r.grid || r.elevated || !(r.w >= 24) || !(r.len >= 260)) return false;
+          const dx = r.vertical ? Math.abs(r.x - ccx) : Math.max(0, Math.abs(r.x - ccx) - r.len / 2);
+          const dz = r.vertical ? Math.max(0, Math.abs(r.z - ccz) - r.len / 2) : Math.abs(r.z - ccz);
+          const dd = Math.hypot(dx, dz);
+          return dd > 200 && dd < 1100;
+        });
+        for (const r of roadsHw) {
+          if (hwN >= HW_MAX) break;
+          const c0 = r.vertical ? r.z : r.x;
+          // stations along it, the ones nearest downtown first, alternating verges
+          const st = [];
+          for (let t = -r.len / 2 + 60; t <= r.len / 2 - 60; t += 150) st.push(t);
+          st.sort(function (a, b) {
+            const pa = r.vertical ? Math.hypot(r.x - ccx, c0 + a - ccz) : Math.hypot(c0 + a - ccx, r.z - ccz);
+            const pb = r.vertical ? Math.hypot(r.x - ccx, c0 + b - ccz) : Math.hypot(c0 + b - ccx, r.z - ccz);
+            return pa - pb;
+          });
+          let n = 0;
+          for (const t of st) {
+            if (hwN >= HW_MAX || n >= 3) break;
+            const s = (n % 2) ? -1 : 1, lat = r.w / 2 + 9;
+            const x = r.vertical ? r.x + s * lat : c0 + t, z = r.vertical ? c0 + t : r.z + s * lat;
+            // keep right: the board on side s faces the traffic on that side,
+            // which travels -flow; turned 20 degrees in toward the road
+            const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!r.vertical, s) : (r.vertical ? -s : s);
+            const fx = r.vertical ? -s * 0.34 : -flow, fz = r.vertical ? -flow : -s * 0.34;
+            const yaw = Math.atan2(fx, fz);
+            if (shore && !(+shore(x, z) > 10)) continue;                     // on land, off the water's edge
+            if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) continue;     // not in an airfield or a site
+            if (!canPlaceBillboard(x, z, yaw, true, 2.0, false) || blocked(x, z, yaw)) continue;
+            deferFarProp(x, z, function () { billboard(x, z, yaw, true); }, "highway-board");
+            hwN++; n++;
+          }
+        }
+        KERB_STATS.highwayBoards = hwN;
+      } catch (e) { console.error("[highway boards]", e); }
+    }
 
     // ----- ROOFTOP BILLBOARDS (flat-roofed non-civic towers ONLY) ----------
     // Civic landmarks (City Hall, Courthouse, Federal, Post Office, DMV, Library,

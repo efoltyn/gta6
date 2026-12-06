@@ -3831,11 +3831,14 @@
       made.push(L);
     }
     // collider that exactly fills the CLOSED doorway gap (height-gated), at the leaf
+    // (a door up in a building, a stair hut's on a roof, is gated from its own
+    // sill: from the ground it stood in every storey's doorway below it)
     const wx = ox + cxD, wz = oz + czD;
     const half = dw / 2 + 0.06;
+    const cy0 = ly0 > 1 ? ly0 - 0.05 : 0.0;
     const col = along
-      ? { minX: wx - 0.2, maxX: wx + 0.2, minZ: wz - half, maxZ: wz + half, ref: made[0].leaf, y0: 0.0, y1: ly1 + 0.1 }
-      : { minX: wx - half, maxX: wx + half, minZ: wz - 0.2, maxZ: wz + 0.2, ref: made[0].leaf, y0: 0.0, y1: ly1 + 0.1 };
+      ? { minX: wx - 0.2, maxX: wx + 0.2, minZ: wz - half, maxZ: wz + half, ref: made[0].leaf, y0: cy0, y1: ly1 + 0.1 }
+      : { minX: wx - half, maxX: wx + half, minZ: wz - 0.2, maxZ: wz + 0.2, ref: made[0].leaf, y0: cy0, y1: ly1 + 0.1 };
     CBZ.colliders.push(col);
     for (const L of made) CBZ.losBlockers.push(L.leaf);
     // OPEN SWING is INWARD (toward the room) so each leaf tucks flat against
@@ -3850,6 +3853,9 @@
       glazed: !!opts.glazed, recess: rec0,
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
+    // a door above the ground knows its own height: only bodies at that
+    // height open it (doorWorldY, doorOccupied)
+    if (ly0 > 1) rec.doorY = ((bgroup.position && bgroup.position.y) || 0) + ly0 + 1.5;
     if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; }
     cityDoors.push(rec);
     return rec;
@@ -3934,7 +3940,7 @@
       }
       return false;
     }
-    if (includeCars && CBZ.cityCars) {
+    if (includeCars && CBZ.cityCars && dr.doorY == null) {
       for (let k = 0; k < CBZ.cityCars.length; k++) {
         const c = CBZ.cityCars[k]; if (!c || c.dead || !c.pos) continue;
         const dx = c.pos.x - dr.wx, dz = c.pos.z - dr.wz;
@@ -3947,6 +3953,7 @@
         const pd = CBZ.cityPeds[k]; if (!pd || pd.dead || !pd.pos || pd.enterT > 0) continue;
         const dx = pd.pos.x - dr.wx, dz = pd.pos.z - dr.wz;
         if (dx * dx + dz * dz > 22) continue;
+        if (dr.doorY != null && Math.abs((pd.pos.y || 0) + 1.5 - dr.doorY) > 2.5) continue;   // a storey away
         // YOUR DOOR IS LOCKED TO OTHERS (city/plots.js stamps _ownerLock on
         // every door of a building the player owns): it only swings for you
         // and your people.
@@ -4554,6 +4561,9 @@
     // core, the fitout, structural.js and the interior programs already read.
     const FH = (opts && opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
     opts = opts || {};
+    // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
+    // cityBuildings' party walls): no openings on them, no dressing past them
+    const PARTY = Array.isArray(opts.party) && opts.party.length ? [0, 1, 2, 3].map(function (s) { return opts.party.indexOf(s) >= 0; }) : null;
     const bgroup = new THREE.Group();
     bgroup.position.set(ox, 0, oz);
     root.add(bgroup);
@@ -5101,19 +5111,23 @@
          every piece of it off the pavement: a box that crosses the line is
          cut back to it, one wholly outside is dropped, a round piece (column,
          ball, dome) outside it is dropped, a walk platform is clamped. */
-      if (opts.reach != null && opts.reach >= 0) {
-        const LX = w / 2 + opts.reach, LZ = d / 2 + opts.reach;
+      // (a PARTY face's fence is its own wall plane: nothing a grammar lays
+      // stands past it into the neighbour, the cornice stops at the party line)
+      if ((opts.reach != null && opts.reach >= 0) || PARTY) {
+        const RR = opts.reach != null && opts.reach >= 0 ? opts.reach : 1e4;
+        const LXn = w / 2 + (PARTY && PARTY[2] ? 0 : RR), LXp = w / 2 + (PARTY && PARTY[3] ? 0 : RR);
+        const LZn = d / 2 + (PARTY && PARTY[0] ? 0 : RR), LZp = d / 2 + (PARTY && PARTY[1] ? 0 : RR);
         const clipBox = function (fn) {
           return function (x, y, z, bw, bh, bd) {
-            const x0 = Math.max(-LX, x - bw / 2), x1 = Math.min(LX, x + bw / 2);
-            const z0 = Math.max(-LZ, z - bd / 2), z1 = Math.min(LZ, z + bd / 2);
+            const x0 = Math.max(-LXn, x - bw / 2), x1 = Math.min(LXp, x + bw / 2);
+            const z0 = Math.max(-LZn, z - bd / 2), z1 = Math.min(LZp, z + bd / 2);
             if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
             const a = Array.prototype.slice.call(arguments);
             a[0] = (x0 + x1) / 2; a[2] = (z0 + z1) / 2; a[3] = x1 - x0; a[5] = z1 - z0;
             return fn.apply(this, a);
           };
         };
-        const inside = function (x, z, r) { return Math.abs(x) + r <= LX + 1e-3 && Math.abs(z) + r <= LZ + 1e-3; };
+        const inside = function (x, z, r) { return x - r >= -LXn - 1e-3 && x + r <= LXp + 1e-3 && z - r >= -LZn - 1e-3 && z + r <= LZp + 1e-3; };
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);
@@ -5123,7 +5137,7 @@
         }
         const plat0 = ctxC.plat;
         ctxC.plat = function (x0, x1, z0, z1, top, ramp) {
-          const a0 = Math.max(-LX, x0), a1 = Math.min(LX, x1), b0 = Math.max(-LZ, z0), b1 = Math.min(LZ, z1);
+          const a0 = Math.max(-LXn, x0), a1 = Math.min(LXp, x1), b0 = Math.max(-LZn, z0), b1 = Math.min(LZp, z1);
           if (a1 - a0 < 0.05 || b1 - b0 < 0.05) return;
           return plat0.call(this, a0, a1, b0, b1, top, ramp);
         };
@@ -5316,6 +5330,11 @@
         }
       }
     }
+
+    // A PARTY WALL HAS NO WINDOWS: whatever the grammar painted on a face this
+    // shell shares with its neighbour, or the scan forced onto it, is not an
+    // opening (the wall above a lower neighbour stands blank, as party walls do)
+    if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
 
     // THE SPECIAL FRONTS — a shop's storefront, a showroom's drive-in bay, the
     // flagship's parking deck: glazed floor to header, built by the same wall
@@ -5918,6 +5937,7 @@
     for (let L = 1; L <= storeys; L++) floorTops.push(L * FH);
 
     const built = { group: bgroup, ox, oz, w, d, h: storeys * FH, storeys, facade: FACADE,
+      party: PARTY ? opts.party.slice() : null,      // the faces shared with a neighbour (cityBuildings)
       // the paint ON SCREEN (gradeHex of the swatch): every breaker, the far
       // copy (city/metro.js) and the debris read this, so they match the wall
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
@@ -8870,6 +8890,63 @@
     const LISTED_TIERS = HOME_TIERS.filter((h) => h !== FLAGSHIP && !h.flagship);
     const GENERIC = LISTED_TIERS[0] || FLAGSHIP;                   // furniture template for filler apts
     const tierOfId = function (id) { for (const h of HOME_TIERS) if (h.id === id) return h; return null; };
+
+    /* PARTY WALLS. A block's buildings stood apart: a 30 m parcel, 2 m to the
+       next, and every shell set back from all four of its parcel lines, so
+       neighbours on a street stood 5 to 9 m apart, each a free-standing box
+       with windows on all four sides. A city street is built wall to wall: a
+       build line on the street, and between neighbours one wall on one line,
+       the party wall. Two parcels side by side on a block (the plan's pairs,
+       2 m apart) now share that line, halfway across the gap; each shell
+       runs to it on that side and keeps its street setback on the others.
+       The shell stays centred on its lot (a hundred places read lot.cx as
+       the building's centre), so the lot record takes the extent its shell
+       needs: on the shared side it runs past the party line by exactly the
+       setback the shell keeps (lot.parcel keeps the plan's own parcel), and
+       makeBuilding gets the shared face as opts.party: no windows on it,
+       nothing a grammar lays stands past it. Not paired: the park, the motel
+       (its court is its own), the car dealer and the chop shop (forecourts
+       and yards beside them), and the Apex tower (its podium deck is drive-in
+       on every side). Only the plan's 2 m pairs share a wall: a gap of 3 m or
+       more is a passage between the buildings and stays open (the rows 5.5 m
+       apart, the towers along the avenue, the backland shops 3 m behind a
+       row, whose backs keep their back doors). */
+    const NO_PARTY = { park: 1, motel: 1, carlot: 1, chop: 1, lux: 1 };
+    const PARTY_GAP = 2.5;
+    const partyOf = new Map();
+    {
+      const L = city.lots.filter(function (l) { return l && l.plan && l.grid && !NO_PARTY[l.plan.use] && !l.plan.drive; });
+      const add = function (l, side, half) { let a = partyOf.get(l); if (!a) partyOf.set(l, a = []); a.push({ side: side, half: half }); };
+      for (let a = 0; a < L.length; a++) for (let c = a + 1; c < L.length; c++) {
+        const A = L[a], B = L[c];
+        if (A.bi !== B.bi || A.bj !== B.bj) continue;                       // neighbours on one block
+        if (Math.abs(A.cz - B.cz) < 0.5) {
+          const gap = Math.abs(A.cx - B.cx) - (A.w + B.w) / 2;
+          if (!(gap >= 0 && gap <= PARTY_GAP)) continue;
+          const lo = A.cx < B.cx ? A : B, hi = lo === A ? B : A;
+          add(lo, 3, gap / 2); add(hi, 2, gap / 2);
+        } else if (Math.abs(A.cx - B.cx) < 0.5) {
+          const gap = Math.abs(A.cz - B.cz) - (A.d + B.d) / 2;
+          if (!(gap >= 0 && gap <= PARTY_GAP)) continue;
+          const lo = A.cz < B.cz ? A : B, hi = lo === A ? B : A;
+          add(lo, 1, gap / 2); add(hi, 0, gap / 2);
+        }
+      }
+    }
+    // the lot's extent for a shell kept `s` back from its street lines and
+    // run to the party line on its shared side (from the plan's own parcel)
+    function partyFit(lot, s) {
+      const P = partyOf.get(lot);
+      if (!P) return null;
+      const q = lot.parcel || (lot.parcel = { cx: lot.cx, cz: lot.cz, w: lot.w, d: lot.d });
+      let x0 = q.cx - q.w / 2, x1 = q.cx + q.w / 2, z0 = q.cz - q.d / 2, z1 = q.cz + q.d / 2;
+      for (const p of P) {
+        const ext = p.half + s;
+        if (p.side === 0) z0 -= ext; else if (p.side === 1) z1 += ext; else if (p.side === 2) x0 -= ext; else x1 += ext;
+      }
+      lot.cx = (x0 + x1) / 2; lot.cz = (z0 + z1) / 2; lot.w = x1 - x0; lot.d = z1 - z0;
+      return P.map(function (p) { return p.side; });
+    }
     for (const lot of city.lots) {
       const P = lot.plan || {}, use = String(P.use || "");
       if (!lot.plan) console.error("[city buildings] a parcel with no plan at", lot.cx, lot.cz);
@@ -8908,6 +8985,8 @@
       // its own parcel instead of having them sawn off at the footway.
       const SS = streetStyle(lot);
       let setback = isLux ? 1 : (isCivic || civicShop) ? Math.max(streetSetback(lot), 3.2) : streetSetback(lot);
+      // (a paired lot: its shell runs to the party line, see PARTY WALLS)
+      const party = partyFit(lot, setback);
       let w = lot.w - 2 * setback, d = lot.d - 2 * setback;
       // THE DOOR IS ON THE STREET THE PARCEL FRONTS (the plan's `face`). It
       // used to be on whichever face was turned toward the middle of the map,
@@ -8921,9 +9000,12 @@
       // bank's ashlar front and its flight of steps) stands back further than
       // the street line, on its own parcel, instead of being sawn off at it
       const standBack = function (storeys, opts) {
+        if (party && opts) opts.party = party;
         const f = fitShell(lot.cx, lot.cz, lot.w, lot.d, setback, storeys, side, opts);
         if (!(f.setback > setback + 0.01)) return;
         setback = f.setback; w = f.w; d = f.d;
+        // the party side still meets the line: the lot is re-fitted to the new setback
+        if (party) { partyFit(lot, setback); w = lot.w - 2 * setback; d = lot.d - 2 * setback; }
         door = doorInfo(lot.cx, lot.cz, w, d, side);
         doorPt = { x: door.x + door.nx * 1.6, z: door.z + door.nz * 1.6, nx: door.nx, nz: door.nz };
       };
@@ -9482,7 +9564,7 @@
             sqft: tierDef.sqft, beds: tierDef.beds || 1, garage: tierDef.garage, elevator: !!tierDef.elevator,
             listed: false, owned: false, floorY: (storeys - 1) * FH, blurb: tierDef.blurb, door: doorPt,
           };
-          const lotRef = lot, stC = storeys, colC = color, sideC = side, dkC = dk, sbC = setback, wC = w, dC = d, tierC = tierDef;
+          const lotRef = lot, stC = storeys, colC = color, sideC = side, dkC = dk, sbC = setback, wC = w, dC = d, tierC = tierDef, partyC = HLOT ? null : party;
           homeCell(lot, function () {
             if (lotRef.kind !== "tower") return;   // the parcel was taken after the loop (city/motel.js)
             const hl = HLOT;
@@ -9492,7 +9574,7 @@
             const houseK = hl && CBZ.cityHouse && stC <= 4 ? CBZ.cityHouse : null;
             const bb = makeBuilding(root, hl ? hl.x : lotRef.cx, hl ? hl.z : lotRef.cz, wC, dC, stC, colC, sideC,
               hl ? { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, stairs: houseK ? false : undefined, houseNumber: lotRef.address ? lotRef.address.num : undefined }
-                 : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined });
+                 : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
             const topY2 = (stC - 1) * FH;
             const pool2 = (!houseK && tierC.tier >= 4 && stC >= 3) ? Math.max(1, Math.min(stC - 2, stC - 2)) : -1;
             const hbx = hl ? hl.x : lotRef.cx, hbz = hl ? hl.z : lotRef.cz;
@@ -9545,7 +9627,7 @@
         // parcel after the loop instead.
         if (!listed && (!P || use === "motel") && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side,
-          { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback, houseNumber: addrNum });
+          { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback, houseNumber: addrNum, party: party });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
         // the Zillow tour / safehouse elevator actually lands.
         const topY = (storeys - 1) * FH;

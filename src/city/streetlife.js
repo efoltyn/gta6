@@ -540,6 +540,19 @@
     const rings = arenaRings(A);
     if (!rings.length) return null;
     const s = buildSite("arena", A, rings, null);
+    // A CROSSING WITH NO LIGHTS (the back lane's STOP junctions, world.js
+    // it.noSignal): walkers look and cross there; there is no walk phase to
+    // wait for. (They used to stand at the lane mouth for a green that the
+    // lane's traffic never got.)
+    if (A.nearestIntersection) {
+      s.eFree = new Uint8Array(s.nE);
+      for (let e = 0; e < s.nE; e++) {
+        if (s.ek[e] !== 1) continue;
+        const a = s.ea[e], b = s.eb[e], mx = (s.nx[a] + s.nx[b]) / 2, mz = (s.nz[a] + s.nz[b]) / 2;
+        const it = A.nearestIntersection(mx, mz);
+        if (it && it.noSignal && Math.abs(it.x - mx) < 24 && Math.abs(it.z - mz) < 24) s.eFree[e] = 1;
+      }
+    }
     binObstacles(s, A.streetProps || []);
     arenaSpots(s, A);
     frontSpots(s);
@@ -1330,8 +1343,8 @@
     if (oz && !zOpen) zSince = CLOCK;
     xOpen = ox; zOpen = oz;
   }
-  function mayCross(axis, waited) {
-    if (!sigOk) return waited > 1.2;
+  function mayCross(axis, waited, free) {
+    if (!sigOk || free) return waited > 1.2;
     return axis === 1 ? (xOpen && CLOCK - xSince < 2.6) : (zOpen && CLOCK - zSince < 2.6);
   }
 
@@ -1638,7 +1651,7 @@
       // stragglers first, then the signal
       let lag = 0;
       lag = lagOf(ms);
-      if (lag < 1.2 && mayCross(site.eaxis[e2], gT[g])) {
+      if (lag < 1.2 && mayCross(site.eaxis[e2], gT[g], site.eFree ? site.eFree[e2] : 0)) {
         const from = gWaitN[g] >= 0 ? gWaitN[g] : nodeAt(g);
         unwait(g);
         gDir[g] = site.ea[e2] === from ? 1 : -1;
