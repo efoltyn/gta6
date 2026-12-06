@@ -273,8 +273,12 @@
     const seedX = place.ax != null ? place.ax : cx;
     const seedZ = place.az != null ? place.az : cz;
     const rng = lcg((Math.abs(seedX) * 73856093) ^ (Math.abs(seedZ) * 19349663) ^ (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170));
+    // where its link arrives: along the town's own centreline, from the plug
+    const plug = resolvePlug(place);
+    const gates = !plug ? [] : Math.abs(plug.x - cx) >= Math.abs(plug.z - cz)
+      ? [{ x: plug.x, z: cz, horiz: true, half: LINK_HALF }] : [{ x: cx, z: plug.z, horiz: false, half: LINK_HALF }];
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, {
-      cx: cx, cz: cz, rng: rng, region: rect,
+      cx: cx, cz: cz, rng: rng, region: rect, gates: gates,
       name: tpl.name, district: place.id,
       // SIZE GRADIENT: a fresh skyline block (never a mutation of the shared
       // template — CITY_TEMPLATES is pure data every other consumer reads).
@@ -407,9 +411,13 @@
     const hx = 74, hz = 62;
     const rect = { minX: T.cx - hx, maxX: T.cx + hx, minZ: T.cz - hz, maxZ: T.cz + hz };
     const rng = lcg((Math.abs(T.cx) * 73856093) ^ (Math.abs(T.cz) * 19349663) ^ (CBZ.WORLD_SEED != null ? CBZ.WORLD_SEED : 0x53170));
+    // where the link from the big road arrives (towngen.js: that street is
+    // Main Street): a road along x reaches the town from the north or south
+    const vert = T.side === "E" || T.side === "W";
+    const gate = vert ? { x: T.roadAt, z: T.cz, horiz: true, half: GRAIN_HALF } : { x: T.cx, z: T.roadAt, horiz: false, half: GRAIN_HALF };
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, {
       cx: T.cx, cz: T.cz, rng: rng, region: rect, name: tpl.name, district: T.id,
-      skyline: tpl.skyline, integratedSkyline: true,
+      skyline: tpl.skyline, integratedSkyline: true, gates: [gate],
     }) };
   }
   (CBZ.farPlans = CBZ.farPlans || []).push(function () {

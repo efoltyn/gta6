@@ -208,6 +208,9 @@
           cols: 3, rows: 2, blockW: 42, blockD: 38, roadW: 12,
           baseTemplate: "pinecrest", densityBase: 0.6,
           skylineBase: { minStoreys: 2, maxStoreys: 4, towerFrac: 0.15, megaChance: false, townMax: 4 },
+          // Harbour Road (city/lowport_harbour.js) leaves the east end of the
+          // main street for the quay: the town plans nothing across it
+          gates: [{ x: 2000 + _OV.dx + 95, z: -680 + _OV.dz, horiz: true, half: 6 }],
         },
       ],
       states: [
@@ -423,7 +426,7 @@
     const rect = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
     // shopDress: a nation that builds in its own material (towngen.js)
     return { tpl: tpl, rect: rect, cfg: Object.assign({}, tpl, { cx: cx, cz: cz, rng: rngFor(cx, cz), region: rect, shopDress: cd.shopDress || undefined,
-      civicCentre: s.civic || undefined }) };
+      civicCentre: s.civic || undefined, gates: s.gates || undefined }) };
   }
   (CBZ.farPlans = CBZ.farPlans || []).push(function () {
     if (!CBZ.planTown) return [];

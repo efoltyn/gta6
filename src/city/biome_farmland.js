@@ -332,7 +332,8 @@
     const TOWN_CX = CX, TOWN_CZ = MAXZ - 80, TOWN_HX = 130, TOWN_HZ = 70;
     const TOWN = { minX: TOWN_CX - TOWN_HX, maxX: TOWN_CX + TOWN_HX, minZ: TOWN_CZ - TOWN_HZ, maxZ: TOWN_CZ + TOWN_HZ };
     function inTown(x, z) {
-      return HAS_TOWN && x > TOWN.minX - 8 && x < TOWN.maxX + 8 && z > TOWN.minZ - 8 && z < TOWN.maxZ + 8;
+      // (the market town runs on up to 37 m past its last street, city/townplan.js)
+      return HAS_TOWN && x > TOWN.minX - 30 && x < TOWN.maxX + 30 && z > TOWN.minZ - 38 && z < TOWN.maxZ + 38;
     }
     // A parcel is an area, not a point. The old centre-point check let a field
     // straddle the market boundary, so crops/fences could visibly continue
@@ -340,8 +341,8 @@
     // protected town rectangle.
     function parcelTouchesTown(x, z, w, d) {
       if (!HAS_TOWN) return false;
-      return x - w / 2 < TOWN.maxX + 8 && x + w / 2 > TOWN.minX - 8 &&
-             z - d / 2 < TOWN.maxZ + 8 && z + d / 2 > TOWN.minZ - 8;
+      return x - w / 2 < TOWN.maxX + 30 && x + w / 2 > TOWN.minX - 30 &&
+             z - d / 2 < TOWN.maxZ + 38 && z + d / 2 > TOWN.minZ - 38;
     }
     if (CBZ.worldLayout && HAS_TOWN) CBZ.worldLayout.reserve("farm:harvest-market", TOWN, { pad: 12 });
 
@@ -1027,6 +1028,8 @@
       const town = CBZ.buildTown(root, Object.assign({}, CBZ.CITY_TEMPLATES.harvestmarket, {
         cx: TOWN_CX, cz: TOWN_CZ, region: TOWN, rng: rng,
         name: "Harvest Market", district: "farmland", integratedSkyline: true,
+        // the causeway (below) comes up to the town's south street
+        gates: [{ x: ROAD_X, z: TOWN.maxZ, horiz: false, half: 12 }],
       }));
       if (town && town.roads) {
         let best = null;

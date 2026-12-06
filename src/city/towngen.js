@@ -235,6 +235,11 @@
     by.forEach(function (geos, col) { mergeAdd(root, geos, cmat(col), { cast: col !== 0x14171a }); });
   }
   CBZ.townWell = townWell;          // (the lab's asset kit shoots it alone)
+  // a guarded step of the plan failed: say so, and keep it where a check can read it
+  function twarn(tag, e) {
+    (CBZ._townWarn = CBZ._townWarn || []).push(tag + ": " + ((e && e.stack) || e));
+    if (window.console) console.warn("[town]", tag, e);
+  }
   // weighted pick from [{key, w}] using rng
   function wpick(list, rng) {
     if (!list || !list.length) return null;
@@ -364,30 +369,54 @@
        ===================================================================== */
     const FOOTWAY = 2.4;                               // kerb face to lot line
     const RURAL = cfg.streetStyle === "rural" || !(CBZ.streetKit && CBZ.streetKit.build);
-    const xW = [], zW = [];
-    for (let k = 0; k <= cols; k++) xW.push(ROAD);
-    for (let k = 0; k <= rows; k++) zW.push(ROAD);
-    // the main street is a GRID LINE (the middle one), never a strip laid
-    // through the middle of a row of blocks
-    const spineJ = pattern === "mainstreet" ? ((rows / 2) | 0) : -1;
-    if (spineJ >= 0) zW[spineJ] = Math.round(ROAD * 1.6 * 10) / 10;
+    /* A SMALL TOWN IS PLANNED AS ONE (city/townplan.js, the layout sweep):
+       a Main Street the road into town becomes, narrow streets behind it,
+       shops in a row, houses in rows, and an edge of houses, lanes, a church
+       and fields. It was a table of blocks on a rectangle of asphalt: every
+       street the same 12 m road, one more round the outside, the middle
+       block a green, each other block halved by a coin toss and half its
+       lots left empty. A capital laid out round its buildings of state and
+       a city of towers keep the grid. */
+    const TP = CBZ.townPlan || null;
+    const STREET = !!(TP && V2 && TP.qualifies(cfg, { civic: Array.isArray(cfg.civicCentre) && cfg.civicCentre.length > 0, rural: RURAL }));
+    // a hut village is planned too: lanes only where people go (section 1b)
+    const VILLAGE = !!(TP && V2 && RURAL && cfg.streetStyle === "rural" && cfg.plan !== "grid" && cols >= 2 && rows >= 2);
+    let xW = [], zW = [], xLines, zLines, spineJ = -1, SP = null;
     // centrelines on the authored pitch (block + street), so the town keeps
     // the footprint every placer reserved for it (biome TOWN rects, minicity
-    // links docking on the perimeter street); the wide spine takes its extra
-    // width out of the two rows of blocks it runs between
+    // links docking on the perimeter street)
     function lay(n, B, c) {
       const p = [];
       for (let k = 0; k <= n; k++) p.push(c - (n * (B + ROAD)) / 2 + k * (B + ROAD));
       return p;
     }
-    const xLines = lay(cols, BW, cx), zLines = lay(rows, BD, cz);
-    if (pattern === "organic") {
-      // unplanned streets: each line wanders a little (same draws, same order
-      // as ever: every vertical, then every horizontal), and EVERYTHING below
-      // — kerbs, blocks, lots, doors — is framed from the wandered lines
-      for (let k = 0; k <= cols; k++) xLines[k] += (rng() - 0.5) * ROAD * 0.4;
-      for (let k = 0; k <= rows; k++) zLines[k] += (rng() - 0.5) * ROAD * 0.4;
+    const authoredRect = function () {
+      const xa = lay(cols, BW, cx), za = lay(rows, BD, cz);
+      return { minX: xa[0] - ROAD / 2, maxX: xa[cols] + ROAD / 2, minZ: za[0] - ROAD / 2, maxZ: za[rows] + ROAD / 2 };
+    };
+    if (STREET) {
+      SP = TP.streets({ cols: cols, rows: rows, BW: BW, BD: BD, ROAD: ROAD, cx: cx, cz: cz, pattern: pattern, gates: TP.gates(cfg, authoredRect()) });
+      xLines = SP.xLines; zLines = SP.zLines; xW = SP.xW; zW = SP.zW;
+    } else {
+      for (let k = 0; k <= cols; k++) xW.push(ROAD);
+      for (let k = 0; k <= rows; k++) zW.push(ROAD);
+      // the main street is a GRID LINE (the middle one), never a strip laid
+      // through the middle of a row of blocks; the wide spine takes its extra
+      // width out of the two rows of blocks it runs between
+      spineJ = pattern === "mainstreet" ? ((rows / 2) | 0) : -1;
+      if (spineJ >= 0) zW[spineJ] = Math.round(ROAD * 1.6 * 10) / 10;
+      xLines = lay(cols, BW, cx); zLines = lay(rows, BD, cz);
+      if (pattern === "organic") {
+        // unplanned streets: each line wanders a little (same draws, same order
+        // as ever: every vertical, then every horizontal), and EVERYTHING below
+        // — kerbs, blocks, lots, doors — is framed from the wandered lines
+        for (let k = 0; k <= cols; k++) xLines[k] += (rng() - 0.5) * ROAD * 0.4;
+        for (let k = 0; k <= rows; k++) zLines[k] += (rng() - 0.5) * ROAD * 0.4;
+      }
     }
+    // where the roads arrive at a village (its lanes run from them)
+    const VG = VILLAGE ? TP.streets({ cols: cols, rows: rows, BW: BW, BD: BD, ROAD: ROAD, cx: cx, cz: cz, pattern: pattern, gates: TP.gates(cfg, authoredRect()) }).gates : null;
+    const isMainLine = function (vertical, k) { return SP ? (SP.main.vertical === vertical && SP.main.k === k) : (!vertical && k === spineJ); };
     const minX = xLines[0] - xW[0] / 2, maxX = xLines[cols] + xW[cols] / 2;
     const minZ = zLines[0] - zW[0] / 2, maxZ = zLines[rows] + zW[rows] / 2;
     const rect = { minX, maxX, minZ, maxZ };
@@ -416,7 +445,8 @@
     // ----- the street RECORDS: exactly the cross-section that is drawn, so
     // traffic, lamps, approaches and the junction solver read the real street
     function lanesFor(w) { return w >= 13 ? 2 : 1; }
-    function roadRec(vertical, k) {
+    // (lo, hi: a stretch of the line; the whole line when left out)
+    function roadRec(vertical, k, lo, hi) {
       const w = vertical ? xW[k] : zW[k];
       const lanesPerDir = lanesFor(w);
       const laneW = Math.min(3.6, w / (lanesPerDir * 2));
@@ -424,11 +454,12 @@
       // city/props.js's lamp walk skips it instead of lighting it twice.
       // kit: the corners, kerbs and crossings are drawn with the surface, so
       // props.js's junction pass leaves them alone (as for the downtown grid).
+      const a0 = lo != null ? lo : (vertical ? minZ : minX), a1 = hi != null ? hi : (vertical ? maxZ : maxX);
       const seg = vertical
-        ? { x: xLines[k], z: (minZ + maxZ) / 2, vertical: true, len: maxZ - minZ }
-        : { x: (minX + maxX) / 2, z: zLines[k], vertical: false, len: maxX - minX };
+        ? { x: xLines[k], z: (a0 + a1) / 2, vertical: true, len: a1 - a0 }
+        : { x: (a0 + a1) / 2, z: zLines[k], vertical: false, len: a1 - a0 };
       Object.assign(seg, { district: cfg.district || "town", w, lanesPerDir, laneW, litByTown: true,
-        kit: true, footway: RURAL ? 0 : FOOTWAY, rural: RURAL || undefined, main: (!vertical && k === spineJ) || undefined,
+        kit: true, footway: RURAL ? 0 : FOOTWAY, rural: RURAL || undefined, main: isMainLine(vertical, k) || undefined,
         // a village lane is a dirt track worn into the land (section 2): the
         // country's ground skin lays no gravel shoulder or road bed along it
         track: RURAL || undefined });
@@ -437,8 +468,32 @@
       if (cfg.pushCityRoads !== false && A && A.roads) A.roads.push(seg);
       return seg;
     }
-    for (let k = 0; k <= cols; k++) roadRec(true, k);
-    for (let k = 0; k <= rows; k++) roadRec(false, k);
+    /* 1b) A VILLAGE'S LANES. A hut village was the town's table drawn in
+       dirt: a track round all four sides and a cross through the middle, so
+       from the air it was a tan rectangle with a plus in it. People wear a
+       track where they walk: in from the road, through the middle of the
+       village, out to the fields. So the lanes are the inner lines only, and
+       where a road arrives off them, the stretch of the edge that joins it
+       to the nearest one. A hut's door faces a lane (section 3). */
+    if (VILLAGE) {
+      for (let k = 1; k < cols; k++) roadRec(true, k);
+      for (let k = 1; k < rows; k++) roadRec(false, k);
+      for (const g of VG) {
+        if (g.aligned && g.interior) continue;                     // it runs straight onto a lane
+        if (g.horiz) {                                             // arrives on the west or east edge
+          const e = g.side === "west" ? 0 : cols;
+          let j = 1; for (let q = 1; q < rows; q++) if (Math.abs(zLines[q] - g.z) < Math.abs(zLines[j] - g.z)) j = q;
+          roadRec(true, e, Math.min(g.z, zLines[j]) - 3.5, Math.max(g.z, zLines[j]) + 3.5);
+        } else {
+          const e = g.side === "north" ? 0 : rows;
+          let i = 1; for (let q = 1; q < cols; q++) if (Math.abs(xLines[q] - g.x) < Math.abs(xLines[i] - g.x)) i = q;
+          roadRec(false, e, Math.min(g.x, xLines[i]) - 3.5, Math.max(g.x, xLines[i]) + 3.5);
+        }
+      }
+    } else {
+      for (let k = 0; k <= cols; k++) roadRec(true, k);
+      for (let k = 0; k <= rows; k++) roadRec(false, k);
+    }
 
     // =====================================================================
     //  2) THE STREET SURFACE
@@ -449,9 +504,10 @@
       try {
         kit = CBZ.streetKit.build({
           root, name: "town", surfaceName: "town-street-surface",
-          xLines, zLines, ROAD, xWidths: xW, zWidths: zW,
+          // (the base street: a planned town's is its residential street)
+          xLines, zLines, ROAD: SP ? SP.SIDE_W : ROAD, xWidths: xW, zWidths: zW,
           xLanes: xW.map(lanesFor), zLanes: zW.map(lanesFor),
-          laneW: 3.6, lanesPerDir: lanesFor(ROAD), footway: FOOTWAY,
+          laneW: 3.6, lanesPerDir: lanesFor(SP ? SP.SIDE_W : ROAD), footway: FOOTWAY,
           cornerR: CBZ.roadCornerRadius ? CBZ.roadCornerRadius(baseV, baseH, FOOTWAY) : 4.5,
           apron: 0,                        // the road edge eases into the town's ground
           sharedMaterial: true, driveways: [],
@@ -502,6 +558,7 @@
       const d = Math.abs(i - centerCol) + Math.abs(j - centerRow);
       if (d < bestSq) { bestSq = d; squareCell = { i, j }; }
     }
+    if (STREET) squareCell = null;      // a planned town's green is a lot on Main Street (section 4)
 
     function ringOf(i, j) {
       return Math.max(Math.abs(i - centerCol), Math.abs(j - centerRow));
@@ -549,7 +606,7 @@
     const CIVIC = Array.isArray(cfg.civicCentre) && cfg.civicCentre.length && squareCell ? cfg.civicCentre : null;
     const civicBlock = function (i, j) { return CIVIC && Math.abs(i - squareCell.i) + Math.abs(j - squareCell.j) === 1; };
 
-    for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols && !STREET; i++) for (let j = 0; j < rows; j++) {
       const B = blockOf(i, j);
       const ring = ringOf(i, j);
       if (squareCell && i === squareCell.i && j === squareCell.j) {
@@ -566,9 +623,14 @@
         // door faces the nearest road edge of the parent BLOCK
         const dxE = B.maxX - lt.cx, dxW = lt.cx - B.minX;
         const dzS = B.maxZ - lt.cz, dzN = lt.cz - B.minZ;
-        const m = Math.min(dxE, dxW, dzS, dzN);
+        let m = Math.min(dxE, dxW, dzS, dzN);
         let nx = 0, nz = 0;
         if (m === dxE) nx = 1; else if (m === dxW) nx = -1; else if (m === dzS) nz = 1; else nz = -1;
+        // a village hut's door faces a lane, and only the inner lines are lanes
+        if (VILLAGE) {
+          const c = [[i + 1 < cols, dxE, 1, 0], [i > 0, dxW, -1, 0], [j + 1 < rows, dzS, 0, 1], [j > 0, dzN, 0, -1]].filter(function (q) { return q[0]; });
+          if (c.length) { c.sort(function (a, b) { return a[1] - b[1]; }); m = c[0][1]; nx = c[0][2]; nz = c[0][3]; }
+        }
         // ...unless it is a civic parcel on the square's side: that is its front
         if (civ) {
           const edge = sqx > 0 ? B.maxX - (lt.cx + lt.w / 2) : sqx < 0 ? (lt.cx - lt.w / 2) - B.minX : sqz > 0 ? B.maxZ - (lt.cz + lt.d / 2) : (lt.cz - lt.d / 2) - B.minZ;
@@ -580,6 +642,113 @@
         lt.door = { x: lt.cx + nx * (lt.w / 2), z: lt.cz + nz * (lt.d / 2), nx, nz };
         lots.push(lt);
         reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
+      }
+    }
+
+    /* 3b) A PLANNED TOWN'S LOTS (city/townplan.js): the shop rows on Main
+       Street, the house rows behind, then the edge of town: house lots
+       facing in along the outer streets, lanes that run out and stop, the
+       church, the school, the water tower. Nothing at the edge is planned
+       where something already is (fringeFree), and none of it is planned for
+       a town's far copy: the edge is not there until the town is built. */
+    const WPL = CBZ.worldPlan || null;
+    let netLegs = null;
+    const fringeNo = { road: 0, net: 0, place: 0, taken: 0, water: 0, slope: 0, ok: 0 };   // why the edge was refused ground (CBZ._townEdge)
+    /* WHAT ALREADY STANDS ROUND THE TOWN, read once: every reservation in the
+       placement hash near it (colliders, other builders' footprints, the
+       world's features), less the ground reserved FOR this town (a biome
+       reserves the town's rect, padded, so no tree or rock lands there: that
+       rect holds the town's own centre). Asking the hash rect by rect
+       answered "taken" for every edge lot of Dry Gulch and Pinecrest: the
+       ground kept for the town was refusing the town. */
+    let nearTaken = null;
+    function takenNear() {
+      if (nearTaken) return nearTaken;
+      nearTaken = [];
+      const bx0 = minX - 60, bx1 = maxX + 60, bz0 = minZ - 60, bz1 = maxZ + 60;
+      let snap = null;
+      try { snap = P && P.snapshot ? P.snapshot() : null; } catch (e) { snap = null; }
+      if (!snap) return (nearTaken = null);
+      for (const r of snap) {
+        if (!r || r.stackable || !(r.maxX > bx0 && r.minX < bx1 && r.maxZ > bz0 && r.minZ < bz1)) continue;
+        if (r.minX <= cx && r.maxX >= cx && r.minZ <= cz && r.maxZ >= cz) continue;      // the town's own ground
+        nearTaken.push(r);
+      }
+      return nearTaken;
+    }
+    // a road record this town laid itself, on an earlier build (a streamed
+    // town is built again when the player comes back; its old records stay)
+    const ownDistrict = cfg.district || "town", ownLane = cfg.district || cfg.name;
+    function ownRoad(r) { return (r.litByTown && r.kit && r.district === ownDistrict) || (r.lane && r.owner === ownLane); }
+    function fringeFree(x0, x1, z0, z1) {
+      // ground the caller says is spoken for (cfg.keepClear: a motel's car park, a quay)
+      for (const c of cfg.keepClear || []) if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.place++; return false; }
+      // other roads (the town's own streets are inside its rect)
+      const rds = (A && A.roads) || [];
+      for (let q = 0; q < rds.length; q++) {
+        const r = rds[q];
+        if (!r || townRoads.indexOf(r) >= 0 || ownRoad(r) || !isFinite(r.x) || !isFinite(r.len)) continue;
+        const hw = (r.w || 10) / 2 + 3.5, hl = r.len / 2 + 2;
+        const rx0 = r.vertical ? r.x - hw : r.x - hl, rx1 = r.vertical ? r.x + hw : r.x + hl;
+        const rz0 = r.vertical ? r.z - hl : r.z - hw, rz1 = r.vertical ? r.z + hl : r.z + hw;
+        if (x1 > rx0 && x0 < rx1 && z1 > rz0 && z0 < rz1) { fringeNo.road++; return false; }
+      }
+      // the planned network, built or not yet (city/highwaynet.js lays it
+      // after every town: its table is the plan, read before the roads exist)
+      if (netLegs === null) {
+        netLegs = [];
+        try {
+          for (const route of (CBZ.highwayNetTable ? CBZ.highwayNetTable() : [])) {
+            const h = (route.width || 11) / 2 + (route.rural ? 4 : 8), pts = route.pts || [], F = (route.fillet || 0) + h;
+            for (let q = 0; q + 1 < pts.length; q++) netLegs.push({ minX: Math.min(pts[q].x, pts[q + 1].x) - h, maxX: Math.max(pts[q].x, pts[q + 1].x) + h, minZ: Math.min(pts[q].z, pts[q + 1].z) - h, maxZ: Math.max(pts[q].z, pts[q + 1].z) + h });
+            for (let q = 1; q + 1 < pts.length; q++) netLegs.push({ minX: pts[q].x - F, maxX: pts[q].x + F, minZ: pts[q].z - F, maxZ: pts[q].z + F });   // a corner's sweep
+          }
+        } catch (e) { netLegs = []; }
+      }
+      for (let q = 0; q < netLegs.length; q++) { const c = netLegs[q]; if (x1 > c.minX && x0 < c.maxX && z1 > c.minZ && z0 < c.maxZ) { fringeNo.net++; return false; } }
+      // other places (not the country this town stands in)
+      const regs = (A && A.regions) || [];
+      for (let q = 0; q < regs.length; q++) {
+        const g = regs[q];
+        if (!g || g.underlay) continue;
+        if (g.kind === "circle") { if (isFinite(g.cx) && Math.hypot(Math.max(x0 - g.cx, 0, g.cx - x1), Math.max(z0 - g.cz, 0, g.cz - z1)) < g.r + 4 && Math.hypot(cx - g.cx, cz - g.cz) > g.r) { fringeNo.place++; return false; } continue; }
+        if (!isFinite(g.minX)) continue;
+        if (cx > g.minX && cx < g.maxX && cz > g.minZ && cz < g.maxZ) continue;
+        if (x1 > g.minX - 4 && x0 < g.maxX + 4 && z1 > g.minZ - 4 && z0 < g.maxZ + 4) { fringeNo.place++; return false; }
+      }
+      // what already stands there
+      const tk = takenNear();
+      if (tk) { for (let q = 0; q < tk.length; q++) { const t = tk[q]; if (x1 > t.minX && x0 < t.maxX && z1 > t.minZ && z0 < t.maxZ) { fringeNo.taken++; return false; } } }
+      else if (P && P.isFree) { try { if (!P.isFree({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 })) { fringeNo.taken++; return false; } } catch (e) {} }
+      // water, and ground that is not level
+      const pts = [[x0, z0], [x1, z0], [x0, z1], [x1, z1], [(x0 + x1) / 2, (z0 + z1) / 2]];
+      for (const pt of pts) {
+        if (WPL && WPL.landAt && WPL.landAt(pt[0], pt[1]) < 14) { fringeNo.water++; return false; }
+        if (WPL && WPL.riverDist && WPL.riverDist(pt[0], pt[1]) < 12) { fringeNo.water++; return false; }
+        if (CBZ.cityGroundHeightAt && Math.abs(+CBZ.cityGroundHeightAt(pt[0], pt[1]) || 0) > 0.12) { fringeNo.slope++; return false; }
+      }
+      fringeNo.ok++;
+      return true;
+    }
+    let FR = null;
+    if (STREET) {
+      for (const lt of TP.lots({ S: SP, cols: cols, rows: rows, footway: FOOTWAY, cx: cx, cz: cz })) {
+        lots.push(lt);
+        reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
+      }
+      if (!PLAN && cfg.fringe !== false) {
+        const fl = String((comp && comp.flavor) || "");
+        try {
+          FR = TP.fringe({ S: SP, cx: cx, cz: cz, free: fringeFree, salt: 7,
+            gap: fl === "desert" ? 0.45 : 0.28,
+            sites: Object.assign({ church: true, school: cols * rows >= 4, tower: fl !== "snow" && fl !== "port" && cfg.shopDress !== "adobe" }, cfg.sites || null) });
+        } catch (e) { FR = null; twarn("fringe " + cfg.name, e); }
+        (CBZ._townEdge = CBZ._townEdge || {})[cfg.name || "town"] = Object.assign({ lots: FR ? FR.lots.length : -1, sites: FR ? FR.sites.map(function (q) { return q.kind + "@" + Math.round(q.x) + "," + Math.round(q.z); }) : [], stubs: FR ? FR.stubs.length : 0 }, fringeNo);
+        (CBZ._townWarn = CBZ._townWarn || []).push("edge " + (cfg.name || "town") + " " + JSON.stringify(CBZ._townEdge[cfg.name || "town"]));
+        if (FR) for (const lt of FR.lots) {
+          lots.push(lt);
+          reserveRect({ minX: lt.cx - lt.w / 2, maxX: lt.cx + lt.w / 2, minZ: lt.cz - lt.d / 2, maxZ: lt.cz + lt.d / 2 });
+        }
       }
     }
 
@@ -604,7 +773,8 @@
         });
       }
     }
-    if (comp && comp.planAnchors) { try { anchorPlan = comp.planAnchors(civicPlan.size ? lots.filter(function (lt) { return !civicPlan.has(lt); }) : lots, cx, cz); } catch (e) { anchorPlan = null; } }
+    // (a planned town deals its anchors itself: section 4, TP.deal)
+    if (!STREET && comp && comp.planAnchors) { try { anchorPlan = comp.planAnchors(civicPlan.size ? lots.filter(function (lt) { return !civicPlan.has(lt); }) : lots, cx, cz); } catch (e) { anchorPlan = null; } }
 
     // =====================================================================
     //  4) FILL LOTS — density falls off from the centre; each lot rolls a
@@ -806,21 +976,40 @@
       }
     }
     let pendingBank = null;                                 // a bank whose shell could not hold a vault, waiting for one that can
+    /* A PLANNED TOWN DEALS ITS BUILDINGS ONCE (city/townplan.js deal): every
+       business the town has goes on Main Street, one lot each, the rest of
+       the lots are houses, and one lot is the green. The grid plan below
+       rolls each lot on its own. */
+    let deal = null;
+    if (STREET) {
+      try {
+        deal = TP.deal({ lots: lots, comp: comp, prefabs: cfg.prefabs, rng: rng, cx: cx, cz: cz, S: SP, density: density, wpick: wpick,
+          kindOf: function (p) { return p.shopKind || inferShopKind(p.name) || "food"; } });
+      } catch (e) { deal = { assign: new Map(), green: null }; twarn("deal " + cfg.name, e); }
+    }
+    const fringeDrives = [];                                // the drives of the houses at the edge (section 7)
     for (const lt of lots) {
-      // DETERMINISM-SACRED: exactly the same two cfg.rng() draws per lot as the
-      // baseline — draw #1 (density roll) then, if not skipped, draw #2 (wpick).
-      // An anchor lot is FORCED to build (skips the density-skip) and then has
-      // its pick OVERRIDDEN by the plan AFTER wpick has drawn, so a forced lot
-      // consumes the identical draw count. With no anchorPlan (V2 off) this is
-      // byte-identical to the original loop.
-      const roll = rng();                                   // draw #1
-      const forced = (anchorPlan && anchorPlan.has(lt)) || skylinePlan.has(lt) || civicPlan.has(lt);
-      if (roll > buildProbFor(lt.ring) && !forced) continue;
-      const recipe = (cfg.prefabs && cfg.prefabs[lt.zone]) || (cfg.prefabs && cfg.prefabs.default) || null;
-      let pick = wpick(recipe, rng);                        // draw #2
-      if (anchorPlan && anchorPlan.has(lt)) pick = anchorPlan.get(lt) || pick;
-      if (civicPlan.has(lt)) pick = civicPlan.get(lt);
+      let pick = null;
+      if (deal) pick = deal.assign.get(lt) || null;
+      else {
+        // DETERMINISM-SACRED: exactly the same two cfg.rng() draws per lot as the
+        // baseline — draw #1 (density roll) then, if not skipped, draw #2 (wpick).
+        // An anchor lot is FORCED to build (skips the density-skip) and then has
+        // its pick OVERRIDDEN by the plan AFTER wpick has drawn, so a forced lot
+        // consumes the identical draw count. With no anchorPlan (V2 off) this is
+        // byte-identical to the original loop.
+        const roll = rng();                                   // draw #1
+        const forced = (anchorPlan && anchorPlan.has(lt)) || skylinePlan.has(lt) || civicPlan.has(lt);
+        if (roll > buildProbFor(lt.ring) && !forced) continue;
+        const recipe = (cfg.prefabs && cfg.prefabs[lt.zone]) || (cfg.prefabs && cfg.prefabs.default) || null;
+        pick = wpick(recipe, rng);                            // draw #2
+        if (anchorPlan && anchorPlan.has(lt)) pick = anchorPlan.get(lt) || pick;
+        if (civicPlan.has(lt)) pick = civicPlan.get(lt);
+      }
       if (!pick) continue;
+      // the ground this lot stands on: the kit's lot pad, or the land itself
+      // (a village, a lot at the edge of town past the last kerb)
+      const ltY = lt.fringe ? 0.03 : LOT_Y;
       // building shell?  (kind:'building' or no explicit asset key)
       const isBuilding = !pick.asset || pick.building || pick.kind === "building";
       if (isBuilding && mk) {
@@ -878,13 +1067,21 @@
         const isHouse = !!(HLOT && HK && storeys <= 4);
         const hStyle = isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
+        /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
+           runs from lot line to lot line less 15 cm a side, so the next
+           shop's wall is 30 cm away: a street front, not boxes with alleys
+           between them. Its depth is still fitted to its facade (the front
+           and back setbacks its own grammar needs). */
+        const ROW = isShop && lt.role === "shop";
         const fit = !HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
           typeof sideArg === "number" ? sideArg : null, baseOpts) : null;
-        const w = HLOT ? HLOT.w : Math.max(8, fit ? fit.w : lt.w - 1.5), d = HLOT ? HLOT.d : Math.max(8, fit ? fit.d : lt.d - 1.5);
+        let w = HLOT ? HLOT.w : Math.max(8, fit ? fit.w : lt.w - 1.5), d = HLOT ? HLOT.d : Math.max(8, fit ? fit.d : lt.d - 1.5);
+        if (ROW) { if (lt.door.nz) w = lt.w - 0.3; else d = lt.d - 0.3; }
         const bx = HLOT ? HLOT.x : lt.cx, bz = HLOT ? HLOT.z : lt.cz;
         // the lot fence: a house's yards are its own margins (the plan keeps
-        // them clear), so only a shell filling its parcel is fenced
-        const lotReach = HLOT ? -1 : Math.min(lt.w - w, lt.d - d) / 2;
+        // them clear), so only a shell filling its parcel is fenced (a row
+        // shop: by its front and back)
+        const lotReach = HLOT ? -1 : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
         const shellOpts = isHouse ? Object.assign({}, baseOpts, { stairs: false }, hStyle ? { dress: { style: hStyle } } : null)
           : (lotReach > 0.05 ? Object.assign({}, baseOpts, { reach: lotReach }) : baseOpts);
         // the door point: 1.6 m out from the door, wherever the house stands
@@ -919,7 +1116,7 @@
         if (isShop && CBZ.cityVaultFits) {
           const vaultOk = CBZ.cityVaultFits(w, d, 0.4, !!lt.door.nz);
           if (sk === "bank" && !vaultOk) { pendingBank = pendingBank || pick; pick = Object.assign({}, pick, { name: "General Store", shopKind: "hardware" }); sk = "hardware"; }
-          else if (sk !== "bank" && pendingBank && vaultOk && !(anchorPlan && anchorPlan.has(lt)) && sk !== "casino") { pick = pendingBank; pendingBank = null; sk = "bank"; }
+          else if (!deal && sk !== "bank" && pendingBank && vaultOk && !(anchorPlan && anchorPlan.has(lt)) && sk !== "casino") { pick = pendingBank; pendingBank = null; sk = "bank"; }
         }
         /* A FILLING STATION NEEDS ITS FORECOURT. A fuel pick on a lot too
            small for world/fuel_station.js's smallest was a shop shell with
@@ -944,11 +1141,13 @@
           // the street this parcel fronts, as drawn: approach.js reads it to
           // stop its crossing at the footway (the kit owns the kerb) and to
           // leave the driveway to the painted lot ground
-          street: kit ? { footway: FOOTWAY, yLot: LOT_Y, ground: true } : { footway: 0, yLot: 0.03, rural: true },
+          street: kit && !lt.fringe ? { footway: FOOTWAY, yLot: LOT_Y, ground: true } : { footway: 0, yLot: 0.03, rural: true },
         };
+        if (lt.fringe) lotRec.fringe = true;
         // the parcel the house stands on (the record's w, d are the shell's),
         // and who lives there
         if (HLOT) { lotRec.parcel = { w: lt.w, d: lt.d }; lotRec.wealth = hWealth; }
+        if (HLOT && lt.fringe) fringeDrives.push({ lt: lt, at: isFinite(HLOT.driveAt) ? HLOT.driveAt : 0, half: HLOT.driveHalf || 1.6, front: HLOT.front || 6.5, garage: !!HLOT.garage });
         const bb = lotRec.building;
         // a fuel lot raises a filling station, not a shell: no far copy of a
         // shell may stand for it (city/metro.js BUILT reads this)
@@ -1078,7 +1277,7 @@
           }
           // the house's land: garage wing, walk, front hedge or fence, back
           // fence, shrubs, mailbox (city/house_yard.js)
-          if (HLOT) { try { CBZ.houseLot.dress(root, Object.assign({}, HLOT, { y: LOT_Y, storeys: bb.storeys, tier: hTier, wealth: hWealth, lot: lotRec })); } catch (e) { if (window.console) console.warn("[house lot]", e); } }
+          if (HLOT) { try { CBZ.houseLot.dress(root, Object.assign({}, HLOT, { y: ltY, storeys: bb.storeys, tier: hTier, wealth: hWealth, lot: lotRec })); } catch (e) { if (window.console) console.warn("[house lot]", e); } }
           // the shop's front: fascia, painted name, awning (one maker, the mainland's)
           // (a building of state wears its own grammar's entrance: no shop
           // fascia, no canvas awning on a parliament)
@@ -1151,6 +1350,7 @@
             grp.updateMatrix(); grp.matrixAutoUpdate = false;
             root.add(grp);
             lt._yard = true;                                 // a swept yard round it (ruralGround)
+            lt._asset = pick.asset;
             if (!def.noCollide && CBZ.colliders) {
               const fp = CBZ.assets.rotatedFootprint(def, rot);
               CBZ.colliders.push({ minX: lt.cx - fp.hx, maxX: lt.cx + fp.hx, minZ: lt.cz - fp.hz, maxZ: lt.cz + fp.hz, y0: def.y0 || 0, y1: def.y1 == null ? 30 : def.y1, ref: grp });
@@ -1167,14 +1367,18 @@
     //     landmark (fountain/well/flagpole) + benches + the town-name sign.
     // =====================================================================
     let square = null;
+    // (a planned town's green is the lot the deal kept for it on Main Street:
+    // a lot is already inside the footway)
+    if (deal && deal.green) { const g = deal.green; squareCell = { bx: g.cx, bz: g.cz, w: g.w, d: g.d, lot: g }; }
     if (squareCell && squareCell.bx != null) {
       const sx = squareCell.bx, sz = squareCell.bz, sw = squareCell.w, sd = squareCell.d;
+      const SQI = squareCell.lot ? 0 : FOOTWAY * 2;
       // On a kerbed town the square is the block's own lot pad inside its
       // footway, painted as a small park (lawn quarters, gravel paths, a paved
       // round at the landmark) by city/cityground.js; a dirt village keeps a
       // swept plaza sheet.
       const Y0 = kit ? LOT_Y : 0.06;
-      const inW = kit ? sw - FOOTWAY * 2 : sw - 3, inD = kit ? sd - FOOTWAY * 2 : sd - 3;
+      const inW = kit ? sw - SQI : sw - 3, inD = kit ? sd - SQI : sd - 3;
       // (a village's: beaten earth, its edge worn round, not a ruled sheet)
       if (!kit) mergeAdd(root, [blobGeo(sx, sz, inW / 2 + 1, inD / 2 + 1, 0.06, 0x71c, 22)], layerMat(mixHex(pal.plaza != null ? pal.plaza : SIDEWALK, 0, 0.4), 3), { receive: true });
       reserveRect({ minX: sx - sw / 2, maxX: sx + sw / 2, minZ: sz - sd / 2, maxZ: sz + sd / 2 });
@@ -1238,21 +1442,29 @@
       // line on a kerbed town so it stands on the square, not the footway.
       if (CBZ.makeLabelSprite && cfg.name) {
         if (V2) {
-          const bw2 = Math.min(11, cfg.name.length * 0.72 + 3.2);
-          const bx = sx, bz = sz + (kit ? inD / 2 - 1.2 : sd / 2 - 2.0);
-          mergeAdd(root, [
-            (function () { const g = new THREE.BoxGeometry(0.22, 3.2, 0.22); g.translate(bx - bw2 / 2 + 0.3, Y0 + 1.6, bz); return g; })(),
-            (function () { const g = new THREE.BoxGeometry(0.22, 3.2, 0.22); g.translate(bx + bw2 / 2 - 0.3, Y0 + 1.6, bz); return g; })(),
-            (function () { const g = new THREE.BoxGeometry(bw2, 1.5, 0.18); g.translate(bx, Y0 + 2.7, bz); return g; })(),
-          ], cmat(ACCENT), { cast: true });
+          // the board stands along the green's front (a lot's: the street
+          // side), the name readable from the street and from the green
+          const gn = squareCell.lot ? squareCell.lot.door : null, alongZ = !!(gn && gn.nx);
+          const bw2 = Math.min(Math.max(4, (alongZ ? inD : inW) - 1.5), Math.min(11, cfg.name.length * 0.72 + 3.2));
+          const bx = alongZ ? sx + gn.nx * (inW / 2 - 1.2) : sx;
+          const bz = alongZ ? sz : sz + (gn ? gn.nz : 1) * (kit ? inD / 2 - 1.2 : sd / 2 - 2.0);
+          const part = function (len, h, t, at, y) {
+            const g = new THREE.BoxGeometry(alongZ ? t : len, h, alongZ ? len : t);
+            g.translate(bx + (alongZ ? 0 : at), y, bz + (alongZ ? at : 0));
+            return g;
+          };
+          mergeAdd(root, [part(0.22, 3.2, 0.22, -bw2 / 2 + 0.3, Y0 + 1.6), part(0.22, 3.2, 0.22, bw2 / 2 - 0.3, Y0 + 1.6), part(bw2, 1.5, 0.18, 0, Y0 + 2.7)], cmat(ACCENT), { cast: true });
           // only the two POSTS are solid: the board spans y 1.95-3.45, over a
           // standing head, and the gap between the posts is walkable
-          for (const ps of [-1, 1]) solid(bx + ps * (bw2 / 2 - 0.3), bz, 0.4, 0.4, Y0 + 3.2);
+          for (const ps of [-1, 1]) solid(bx + (alongZ ? 0 : ps * (bw2 / 2 - 0.3)), bz + (alongZ ? ps * (bw2 / 2 - 0.3) : 0), 0.4, 0.4, Y0 + 3.2);
           const sw2 = Math.min(bw2 - 0.6, cfg.name.length * 0.6 + 1.6);
-          const s = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
-          if (s) { s.position.set(bx, Y0 + 2.7, bz + 0.16); s.scale.set(sw2, 1.1, 1); root.add(s); }
-          const sb = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
-          if (sb) { sb.position.set(bx, Y0 + 2.7, bz - 0.16); sb.rotation.y = Math.PI; sb.scale.set(sw2, 1.1, 1); root.add(sb); }
+          for (const fs of [1, -1]) {
+            const sp = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
+            if (!sp) continue;
+            sp.position.set(bx + (alongZ ? fs * 0.16 : 0), Y0 + 2.7, bz + (alongZ ? 0 : fs * 0.16));
+            sp.rotation.y = alongZ ? fs * Math.PI / 2 : (fs > 0 ? 0 : Math.PI);
+            sp.scale.set(sw2, 1.1, 1); root.add(sp);
+          }
         } else {
           const s = CBZ.makeLabelSprite(cfg.name, { color: pal.sign || "#f4e7c2" });
           if (s) { s.position.set(sx, 5.5, sz); s.scale.set(Math.min(14, cfg.name.length * 1.3 + 4), 3, 1); root.add(s); }
@@ -1292,20 +1504,25 @@
       const flavor = comp ? comp.flavor : null;
       const yard = flavor === "factory" || flavor === "port";
       const groundLots = [];
+      // (a desert town's yards are bare ground, not lawn: city/cityground.js "arid")
+      const ARID = flavor === "desert";
       for (const lt of lots) {
+        if (lt.fringe || (squareCell && squareCell.lot === lt)) continue;   // the land past the last kerb is the country's; the green is added below
         const rec = lt._rec || null;
         // what stands on the parcel decides it, not the ring it is in: a
         // house in the commercial ring has a lawn, not a paved forecourt to
         // its walls, and a plot nobody built on is rough grass, not a poured
         // slab or an empty asphalt yard (Mbeya's and Lowport's pebble pads,
         // the Foundry's acres of tarmac with nothing on them)
-        const kind = !rec ? "vacant" : rec.kind === "home" || lt.zone === "residential" ? "residential" : (yard ? "industrial" : (lt.zone === "civic" ? "core" : "commercial"));
+        const kind0 = !rec ? "vacant" : rec.kind === "home" || lt.zone === "residential" ? "residential" : (yard ? "industrial" : (lt.zone === "civic" ? "core" : "commercial"));
+        const kind = ARID && (kind0 === "vacant" || kind0 === "residential") ? "arid" : kind0;
         groundLots.push({ cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, groundKind: kind,
           groundWealth: lt.zone === "civic" ? 0.7 : (lt.zone === "commercial" ? 0.55 : 0.45),
           building: rec ? rec.building : null });
       }
       if (square) {
-        groundLots.push({ cx: square.x, cz: square.z, w: square.w - FOOTWAY * 2, d: square.d - FOOTWAY * 2,
+        const sqi = squareCell && squareCell.lot ? 0 : FOOTWAY * 2;
+        groundLots.push({ cx: square.x, cz: square.z, w: square.w - sqi, d: square.d - sqi,
           groundKind: "core", groundWealth: 0.7, building: { park: true } });
       }
       const gmat = CBZ.cityGround
@@ -1368,7 +1585,10 @@
     // on a 4x3 grid (~27 stations). The spacing already bounds the count; 64
     // is a sanity ceiling, and any street the cap still cuts off is handed
     // back to the city lamp walk below.
-    const LAMP_MAX = 64;
+    // (a hut village has no street lighting: nobody ran a cable to a mast
+    // arm over a dirt lane. Its lanes stay the village's, so the city's lamp
+    // walk does not light them either.)
+    const LAMP_MAX = VILLAGE ? 0 : 64;
     let si = 0;
     for (; si < townRoads.length && lampSpots.length < LAMP_MAX; si++) {
       const seg = townRoads[si];
@@ -1401,7 +1621,7 @@
         lampSpots.push({ x: lx, z: lz, ang: Math.atan2(fx, fz), fx: fx, fz: fz, half: half, off: off });
       }
     }
-    for (; si < townRoads.length; si++) townRoads[si].litByTown = false;   // cap cut these off: the city walk lights them
+    for (; si < townRoads.length && !VILLAGE; si++) townRoads[si].litByTown = false;   // cap cut these off: the city walk lights them
     const lampN = lampSpots.length;
     const lampIM = lampN ? new THREE.InstancedMesh(lampProto, cmat(ACCENT), lampN) : null;
     const headIM = lampN ? new THREE.InstancedMesh(new THREE.BoxGeometry(0.26, 0.16, 0.56), headMat, lampN) : null;
@@ -1467,6 +1687,7 @@
       for (let i = 0; i < railN; i++) {
         const lt = lots[(i * 7) % lots.length];
         if (!lt || !lt.door || homeAt.has(Math.round(lt.cx * 2) + "," + Math.round(lt.cz * 2))) continue;
+        if (deal && !(lt._rec && lt._rec.building && lt._rec.building.shop)) continue;   // a planned town: at a shop that was built
         const side = (i & 1) ? 1 : -1;
         const rx = lt.door.x + lt.door.nx * 1.0 - lt.door.nz * 2.6 * side, rz = lt.door.z + lt.door.nz * 1.0 + lt.door.nx * 2.6 * side;
         const yaw90 = lt.door.nx !== 0;                 // rail runs along Z
@@ -1493,6 +1714,134 @@
       railIM.instanceMatrix.needsUpdate = true; railIM.matrixAutoUpdate = false; railIM.castShadow = true; root.add(railIM);
       postIM.count = pi;
       postIM.instanceMatrix.needsUpdate = true; postIM.matrixAutoUpdate = false; postIM.castShadow = true; root.add(postIM);
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+
+    // =====================================================================
+    //  7) THE EDGE OF TOWN (a planned town): the lanes that run out and stop
+    //     at a field gate, the gravel drives of the outer houses, the church,
+    //     the school, the water tower, the garden sheds (city/townkit.js).
+    //     The lanes are real road records (closed to through traffic), so the
+    //     country's ground lays their shoulders and the map draws them.
+    // =====================================================================
+    if (FR && CBZ.townKit) {
+      const TK = CBZ.townKit, fl = String((comp && comp.flavor) || "");
+      /* A LANE IS A TRACK IN THE EARTH, not a slab: two wheel ruts of bare
+         ground with grass down the crown between them, a ragged band of
+         trodden grass either side. It was one flat grey ribbon, lit pale by
+         the whole sky, a white stick laid on the field. The earth is the
+         country's: sand in the desert, dark gravel in the snow, brown loam
+         elsewhere, taken well down (flat ground takes the whole sun). */
+      const EARTH = fl === "desert" ? 0x8a7552 : fl === "snow" ? 0x4e4a45 : 0x6a5a44;
+      const LANE = mixHex(EARTH, 0, 0.42);
+      const VERGE_G = mixHex(LANE, fl === "desert" ? 0x7a6a48 : 0x3d4622, 0.55);
+      const CROWN = mixHex(fl === "desert" ? 0x8c7a55 : 0x44522a, 0, 0.3);
+      const laneG = [], laneV = [], laneC = [], ends = [];
+      for (const st of FR.stubs) {
+        const vertical = st.x0 === st.x1;
+        const len = vertical ? Math.abs(st.z1 - st.z0) : Math.abs(st.x1 - st.x0);
+        if (!(len > 6)) continue;
+        const seg = { x: (st.x0 + st.x1) / 2, z: (st.z0 + st.z1) / 2, vertical: vertical, len: len };
+        laneV.push(trackGeo(seg, st.w / 2 + 0.9, 0.04, 0x72b, 2.5));
+        laneG.push(trackGeo(seg, st.w / 2 - 0.6, 0.05, 0x72a, 2.5));
+        laneC.push(trackGeo(Object.assign({}, seg, { len: len - 3 }), 0.45, 0.06, 0x72c, 2.0));
+        if (cfg.pushCityRoads !== false && A && A.roads) {
+          A.roads.push(Object.assign({}, seg, { district: cfg.district || "town", w: st.w, lanesPerDir: 1, laneW: st.w / 2,
+            rural: true, lane: true, noTraffic: true, litByTown: true, owner: cfg.district || cfg.name, name: (cfg.name || "Town") + " Lane" }));
+        }
+        ends.push({ x: st.x1, z: st.z1, nx: Math.sign(st.x1 - st.x0), nz: Math.sign(st.z1 - st.z0), w: st.w });
+      }
+      if (laneV.length) mergeAdd(root, laneV, layerMat(VERGE_G, 1), { receive: true });
+      if (laneG.length) mergeAdd(root, laneG, layerMat(LANE, 2), { receive: true });
+      if (laneC.length) mergeAdd(root, laneC, layerMat(CROWN, 3), { receive: true });
+      // a gravel drive from the street to each outer house (the lot pads
+      // inside the kerbs are painted; out here the ground is the country's)
+      const driveG = [];
+      for (const dr of fringeDrives) {
+        const n = dr.lt.door, tx = -n.nz, tz = n.nx;
+        const reach = TP.VERGE + 1.0, len = reach + dr.front + (dr.garage ? 0.5 : 2.5);
+        const mx = n.x + tx * dr.at + n.nx * (reach - len / 2), mz = n.z + tz * dr.at + n.nz * (reach - len / 2);
+        driveG.push(planeGeo(mx, mz, n.nx ? len : dr.half * 2, n.nx ? dr.half * 2 : len, 0.045));
+      }
+      // (a drive is gravel laid on the earth: a shade lighter than the lane)
+      if (driveG.length) mergeAdd(root, driveG, layerMat(mixHex(LANE, 0x7d776c, 0.35), 1), { receive: true });
+      for (const si of FR.sites) {
+        const alongX = !!si.nz;                             // its front faces north or south: its width runs along x
+        const o = { root: root, x: si.x, z: si.z, y: 0.03, nx: si.nx, nz: si.nz, w: alongX ? si.w : si.d, d: alongX ? si.d : si.w, name: cfg.name };
+        const sr = { minX: si.x - si.w / 2, maxX: si.x + si.w / 2, minZ: si.z - si.d / 2, maxZ: si.z + si.d / 2 };
+        if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder(Object.assign({ pad: 3, name: (cfg.name || "town") + " " + si.kind }, sr));
+        reserveRect(sr);
+        try {
+          if (si.kind === "church") TK.church(Object.assign(o, { style: cfg.churchStyle || (cfg.shopDress === "adobe" ? "mosque" : fl === "desert" ? "mission" : fl === "snow" ? "chapel" : "spire") }));
+          else if (si.kind === "school") TK.school(Object.assign(o, fl === "desert" ? { wall: 0xb8946a, roof: 0x7a4a34 } : fl === "snow" ? { wall: 0x7a5a40 } : null));
+          else if (si.kind === "tower") TK.waterTower(o);
+        } catch (e) { twarn("edge " + cfg.name + " " + si.kind, e); }
+      }
+      /* THE TREES AT THE EDGE: behind the last gardens, down one side of
+         each lane, in the churchyard and the school yard. Few in the
+         desert, conifers in the mountains. Only on ground nobody has. */
+      const treeAt = [], sparse = fl === "desert" ? 0.25 : 1;
+      const tree = function (x, z, sc, sure) {
+        if (!sure && h01(x, z, 0x7ea) > 0.62 * sparse) return;
+        if (!sure && !fringeFree(x - 1.2, x + 1.2, z - 1.2, z + 1.2)) return;
+        for (const sh of FR.sheds) if (Math.hypot(sh.x - x, sh.z - z) < 3.5) return;
+        treeAt.push({ x: x, z: z, s: sc });
+      };
+      for (const lt of FR.lots) {
+        const n = lt.door, tx = -n.nz, tz = n.nx, back = (n.nx ? lt.w : lt.d) / 2 + 2.6, half = (n.nx ? lt.d : lt.w) / 2;
+        for (const q of [-0.55, 0.5]) tree(lt.cx - n.nx * back + tx * half * q, lt.cz - n.nz * back + tz * half * q, 1.7 + 0.7 * h01(lt.cx + q, lt.cz, 0x7eb));
+      }
+      for (const st of FR.stubs) {
+        const ux = Math.sign(st.x1 - st.x0), uz = Math.sign(st.z1 - st.z0), len = Math.abs(st.x1 - st.x0) + Math.abs(st.z1 - st.z0);
+        const sd = h01(st.x0, st.z0, 0x7ec) < 0.5 ? -1 : 1;
+        for (let a = 7; a < len - 2; a += 10) tree(st.x0 + ux * a - uz * sd * (st.w / 2 + 2.4), st.z0 + uz * a + ux * sd * (st.w / 2 + 2.4), 1.8);
+      }
+      for (const si of FR.sites) {
+        if (si.kind === "tower") continue;
+        // its back corners (the church's and the school's yards are clear there)
+        const ox = -si.nx, oz = -si.nz, bk = (si.nx ? si.w : si.d) / 2 - 2.6, sdw = (si.nx ? si.d : si.w) / 2 - 2.6;
+        for (const q of [-1, 1]) tree(si.x + ox * bk + (-oz) * sdw * q, si.z + oz * bk + ox * sdw * q, 2.2, true);
+      }
+      try {
+        TK.sheds({ root: root, x: cx, z: cz, y: 0.03, wood: fl === "desert" ? 0x8f7146 : undefined, list: FR.sheds.filter(function (sh) { return sh.lot && sh.lot._rec; }) });
+        TK.laneEnds({ root: root, x: cx, z: cz, y: 0.03, list: ends });
+        TK.trees({ root: root, y: 0.03, list: treeAt, conifer: fl === "snow" });
+      } catch (e) { twarn("edge " + cfg.name, e); }
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    }
+
+    // =====================================================================
+    //  7b) A VILLAGE'S COMPOUNDS AND ITS GATE. Every hut that was built
+    //      stands in its own yard behind a fence of cut poles, open on the
+    //      side its door faces; where a road comes in there is the village's
+    //      gateway with its name on it. From the air it was huts on a pad;
+    //      it is compounds along two lanes.
+    // =====================================================================
+    if (VILLAGE && CBZ.townKit) {
+      const runs = [];
+      for (const lt of lots) {
+        if (!lt._yard || !/hut|shack/.test(String(lt._asset || ""))) continue;   // a home's yard: not a shop's, a stall's or the well's
+        const x0 = lt.cx - lt.w / 2 + 0.5, x1 = lt.cx + lt.w / 2 - 0.5, z0 = lt.cz - lt.d / 2 + 0.5, z1 = lt.cz + lt.d / 2 - 0.5;
+        const dn = lt.door || { nx: 0, nz: 1 };
+        // the four sides; the one the door faces keeps a 3 m way in at its middle
+        const side = function (ax0, az0, ax1, az1, open) {
+          if (!open) { runs.push({ x0: ax0, z0: az0, x1: ax1, z1: az1 }); return; }
+          const mx = (ax0 + ax1) / 2, mz = (az0 + az1) / 2, ux = Math.sign(ax1 - ax0), uz = Math.sign(az1 - az0);
+          runs.push({ x0: ax0, z0: az0, x1: mx - ux * 1.5, z1: mz - uz * 1.5 });
+          runs.push({ x0: mx + ux * 1.5, z0: mz + uz * 1.5, x1: ax1, z1: az1 });
+        };
+        side(x0, z0, x1, z0, dn.nz < 0); side(x0, z1, x1, z1, dn.nz > 0);
+        side(x0, z0, x0, z1, dn.nx < 0); side(x1, z0, x1, z1, dn.nx > 0);
+      }
+      try {
+        CBZ.townKit.boma({ root: root, x: cx, z: cz, y: 0.03, runs: runs });
+        for (const g of VG) {
+          const nx = g.horiz ? (g.side === "west" ? 1 : -1) : 0, nz = g.horiz ? 0 : (g.side === "north" ? 1 : -1);
+          // on the village's own edge, where the road hands over to the lane
+          const gx = g.horiz ? (g.side === "west" ? minX : maxX) : g.x, gz = g.horiz ? g.z : (g.side === "north" ? minZ : maxZ);
+          CBZ.townKit.villageGate({ root: root, x: gx - nx * 1.2, z: gz - nz * 1.2, y: 0.03, nx: nx, nz: nz, w: Math.max(7.5, g.half * 2 + 1), name: cfg.name });
+        }
+      } catch (e) { twarn("village " + cfg.name, e); }
       if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     }
 
