@@ -196,7 +196,12 @@
     if (J && J.title) return J.title + (p.name ? " " + surname(p.name) : "");
     if (p._congress || p._presOffice) return String(p.name || "");
     if (p.kind === "cop") return copTitle(p);
-    if (p.vendor) return KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+    if (p.vendor) {
+      // (the man at a sheriff's desk is the law's, not a security firm's)
+      const bn = p.vendor.building && p.vendor.building.name;
+      if (p.vendor.kind === "security" && /sheriff|marshal/i.test(String(bn || ""))) return "Deputy";
+      return KEEPER[(p.vendor && p.vendor.kind) || ""] || "Store owner";
+    }
     const seat = seatOf(p);
     if (seat && CBZ.officialdom.titleOf) {
       let t = ""; try { t = CBZ.officialdom.titleOf(seat.rec, seat.deputy); } catch (e) { t = ""; }

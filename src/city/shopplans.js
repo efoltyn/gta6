@@ -316,9 +316,11 @@
       // a jeweller holds little stock: one double row of racking behind the strongroom
       if (P.backWall) out.racks += rackRows(b, P, { u0: P.ua, u1: P.ub, v0: rearV0, v1: Math.min(rearV1, rearV0 + 5.6) }, L, C, { cap: 6 });
     } else if (kind === "security") {
-      out.monitors = monitorWall(b, P, L);
-      cage(b, P, L);
-      displayCase(b, P, L);
+      // what the building is (city/towngen.js b.secVariant): a firm that sells
+      // its kit, a sheriff's office with its cells, or an authority's front office
+      const vt = b.secVariant || "firm";
+      if (vt === "sheriff") { cells(b, P, L); noticeBoard(b, P, L); gunCabinet(b, P, L); }
+      else { out.monitors = monitorWall(b, P, L); cage(b, P, L); if (vt === "firm") displayCase(b, P, L); }
       // the firm's stores: racking down the hall beside the office and across the back
       if (A) out.racks += rackRows(b, P, A, L, C, { cap: 8 });
       if (P.backWall) out.racks += rackRows(b, P, { u0: -P.Ti + 0.5, u1: P.ub, v0: rearV0, v1: rearV1 }, L, C, { cap: 12 });
@@ -457,11 +459,79 @@
     lay(b, grp, P, "Bandage", u, at(1.32), fy, face);
     if (grp.children.length) b.group.add(grp);
   }
-  // the walk-in half: the floors, the waiting chairs, the bench in the cage, a lamp in it
-  function fitSecurity(B, F, P, plane) {
+  /* A SHERIFF'S OFFICE is the same front office with the law's furniture: a
+     deputy at the desk, the wanted board on the wall, the long guns locked in
+     a steel cabinet behind him, and through the steel door the holding cells
+     along the back wall: barred fronts with a barred door, a steel bunk and a
+     steel toilet in each. (It was a hall of gondolas of pistols.) */
+  function cells(b, P, L) {
+    const T = P.T, v1 = P.SD + T + P.BD, y = L.y0, STL = 0x4a4f55, BAR = 0x3b4048;
+    const CW = 2.4, CDP = Math.min(2.7, P.BD - 1.4);
+    if (CDP < 1.9) return 0;
+    // the cells from the side away from the steel door, leaving its way clear
+    const uEnd = P.gateU - P.gateW / 2 - 1.1;
+    const n = Math.max(0, Math.min(3, Math.floor((uEnd - P.ua) / CW)));
+    const vf = v1 - CDP;                                     // the barred front
+    for (let i = 0; i < n; i++) {
+      const u0 = P.ua + i * CW, u1 = u0 + CW, um = (u0 + u1) / 2;
+      // the wall between this cell and the next (the last one's is a barred end)
+      if (i < n - 1) ubox(b, P, u1, (vf + v1) / 2, 0.12, CDP, y, L.top, 0xb9b6ae, { cast: false, solid: true, los: true });
+      else {
+        for (let k = 1; k < 18; k++) ubox(b, P, u1, vf + (CDP * k) / 18, 0.022, 0.022, y + 0.05, y + 2.25, BAR, { cast: false });
+        ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
+        ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y + 2.25, y + 2.32, BAR, { cast: false });
+      }
+      // the barred front: rails top and bottom, a bar every 12 cm, the door in it shut
+      ubox(b, P, um, vf, CW, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
+      ubox(b, P, um, vf, CW, 0.06, y + 2.25, y + 2.32, BAR, { cast: false });
+      for (let k = 1; k < 20; k++) ubox(b, P, u0 + (CW * k) / 20, vf, 0.022, 0.022, y + 0.06, y + 2.25, BAR, { cast: false });
+      const du = um + 0.35;                                  // the door: its frame, its cross bar and the lock box
+      ubox(b, P, du - 0.45, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
+      ubox(b, P, du + 0.45, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
+      ubox(b, P, du, vf, 0.9, 0.04, y + 1.05, y + 1.1, STL, { cast: false });
+      ubox(b, P, du + 0.36, vf - 0.03, 0.12, 0.05, y + 1.0, y + 1.18, 0x1c1e22, { cast: false });
+      // a steel bunk on brackets along the side wall, a steel toilet in the back corner
+      const bu = u0 + 0.06 + 0.4;
+      ubox(b, P, bu, (vf + v1) / 2 + 0.2, 0.8, Math.min(2.0, CDP - 0.4), y + 0.42, y + 0.47, STL, { cast: false, solid: true, y0: y, y1: y + 0.47 });
+      ubox(b, P, bu, (vf + v1) / 2 + 0.2, 0.74, Math.min(1.9, CDP - 0.5), y + 0.47, y + 0.53, 0x5a6470, { cast: false });   // the mattress
+      for (const dv of [-0.7, 0.7]) ubox(b, P, u0 + 0.1, (vf + v1) / 2 + 0.2 + dv, 0.06, 0.06, y + 0.2, y + 0.42, STL, { cast: false });
+      const tu = u1 - 0.45;
+      ubox(b, P, tu, v1 - 0.3, 0.42, 0.5, y, y + 0.38, 0xc4c8cc, { cast: false, solid: true });
+      ubox(b, P, tu, v1 - 0.32, 0.36, 0.42, y + 0.38, y + 0.42, 0x9aa0a6, { cast: false });
+    }
+    return n;
+  }
+  // the wanted board on the side wall by the door: cork in a frame, the posters pinned to it
+  function noticeBoard(b, P, L) {
+    const u = P.ub - 0.03, v = P.wt + 2.6, y = L.y0;
+    ubox(b, P, u, v, 0.03, 1.5, y + 1.15, y + 2.05, 0x3a2a1c);
+    ubox(b, P, u - 0.02, v, 0.012, 1.4, y + 1.2, y + 2.0, 0xa8865a);
+    for (let i = 0; i < 6; i++) {
+      const pv = v - 0.5 + (i % 3) * 0.5, py = y + 1.62 + (i < 3 ? 0.18 : -0.2);
+      ubox(b, P, u - 0.03, pv, 0.004, 0.3, py - 0.18, py + 0.18, i === 1 ? 0xe9dcc0 : 0xf1ece0, { cast: false });
+      ubox(b, P, u - 0.034, pv, 0.004, 0.18, py + 0.02, py + 0.13, 0x6a6258, { cast: false });   // the face on it
+    }
+  }
+  // the long guns locked in a steel cabinet on the partition behind the desk
+  function gunCabinet(b, P, L) {
+    const um = (P.cu0 + P.cu1) / 2, v = P.SD - 0.24, y = L.y0;
+    ubox(b, P, um, v, 1.2, 0.45, y, y + 1.9, 0x3b4048, { cast: false, solid: true });
+    ubox(b, P, um, v - 0.232, 1.1, 0.012, y + 0.12, y + 1.8, 0x2a3036, { cast: false });
+    for (let i = 0; i < 4; i++) ubox(b, P, um - 0.39 + i * 0.26, v - 0.215, 0.06, 0.02, y + 0.3, y + 1.6, 0x24201c, { cast: false });   // the stocks behind the mesh
+    ubox(b, P, um + 0.5, v - 0.245, 0.03, 0.02, y + 0.95, y + 1.15, 0xb4b8bd, { cast: false });                              // the handle
+  }
+  // the walk-in half: the floors, the waiting chairs (a bench in a sheriff's
+  // office), the bench in the cage, a lamp behind the steel door
+  function fitSecurity(B, F, P, plane, vt) {
     const T = P.T, y = B.fy;
-    plane(P.ua + 0.3, P.wt + 0.3, P.ub - 0.3, P.SD - 0.3, "carpet", 0x46505c);
+    plane(P.ua + 0.3, P.wt + 0.3, P.ub - 0.3, P.SD - 0.3, vt === "sheriff" ? "wood" : "carpet", vt === "sheriff" ? 0xb08a5a : 0x46505c);
     plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "concrete", 0xb6b4ae);
+    if (vt === "sheriff") {
+      const bv = P.wt + 1.6 + 1.0, bu = P.ua + 0.4;
+      B.furn("bench", F.x(bu, bv), F.z(bu, bv), F.yaw(1, 0), { len: 1.8 });
+      if (B.lamp) B.lamp(F.x((P.ua + P.ub) / 2, P.SD + T + 0.7), F.z((P.ua + P.ub) / 2, P.SD + T + 0.7), y + 2.6, { r: 4.0, i: 0.4 });
+      return;
+    }
     // three chairs against the side wall by the staff end, facing across the room, and a side table
     const cu = P.ub - 0.38;
     for (let i = 0; i < 3; i++) { const v = P.wt + 2.0 + i * 0.62; B.furn("chair", F.x(cu, v), F.z(cu, v), F.yaw(-1, 0), {}); }
@@ -551,7 +621,7 @@
     }
     else if (kind === "clothing") plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "vinyl", 0xd8d2c4);
     else if (kind === "guns") fitRange(B, F, P, K);
-    else if (kind === "security") fitSecurity(B, F, P, plane);
+    else if (kind === "security") fitSecurity(B, F, P, plane, (B.b && B.b.secVariant) || "firm");
   }
 
   /* THE JEWELLER. A deep carpet in the sales room with a brass-coloured

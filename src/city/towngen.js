@@ -55,10 +55,10 @@
   // by their own files)
   const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1, casino: 1, security: 1, carlot: 1 };
   // the trades whose town shop is the downtown flagship's room (CBZ.shopRoomPlan),
-  // and the security firm's front office (a sheriff's office and a port
-  // authority trade as security too, but they are not a firm: name has it)
+  // and the security trade's front office: a firm that sells its kit, a
+  // sheriff's office with its cells, an authority's office (city/shopplans.js)
   const PLANNED_TRADES = { guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 };
-  function plannedTrade(sk, name) { return !!PLANNED_TRADES[sk] && (sk !== "security" || /security/i.test(String(name || ""))); }
+  function secVariant(name) { const n = String(name || ""); return /sheriff|marshal/i.test(n) ? "sheriff" : /security/i.test(n) ? "firm" : "office"; }
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -1286,8 +1286,9 @@
                  store for every lot of the trade). A shell too small for the
                  room keeps the plain counter. */
               let roomPlan = null;
-              if (plannedTrade(sk, pick.name) && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
+                if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
               }
               if (roomPlan) ({ ccx, ccz, cw, cd: cdp2 } = roomPlan.counterBox);
@@ -1334,8 +1335,8 @@
               if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
               // the jeweller's, the pawnbroker's and the security firm's safe: in
               // the back room, in the corner away from its door, facing the room
-              // (the gun shop stands its own)
-              if (roomPlan && (sk === "jewelry" || sk === "pawn" || sk === "security") && CBZ.cityStoreSafeSite && b.group) {
+              // (the gun shop stands its own; a sheriff's back room is his cells)
+              if (roomPlan && (sk === "jewelry" || sk === "pawn" || (sk === "security" && b.secVariant !== "sheriff")) && CBZ.cityStoreSafeSite && b.group) {
                 const sU = roomPlan.ua + 0.5, sV = roomPlan.SD + roomPlan.T + roomPlan.BD - 0.55;
                 const gy0 = (Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14;
                 try { CBZ.cityStoreSafeSite(lotRec, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: gy0 + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" }); } catch (e) {}
