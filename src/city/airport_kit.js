@@ -2873,18 +2873,21 @@
        kerb canopy  the roof runs on over the drop-off lane
        doors        automatic sliding glass door-sets in a full-height
                     curtain wall (1.5 m mullions, transoms every 3.3 m)
-       check-in     islands square to the facade: a bag belt down the
-                    middle, a bulkhead with the lit position board, a
-                    run of desks each side, queue lanes in stanchions
-       security     screening lanes (X-ray tunnel + walk-through arch)
-                    in a glazed line you pass through
+       the hall     check-in piers off the back wall on the departures
+                    side, arrivals (car hire, a cafe, toilets) on the other
+       back wall    staff and bags behind it: the baggage make-up hall,
+                    and reclaim with its doorways into the hall
+       security     a walled checkpoint in the core; the only way
+                    airside is through one of its arches
        gates        TWO LEVELS: a stair (and the escalator bank) to the
                     gate floor, lounges at every bridge, the bridge
-                    doors in the airside glazing; arrivals and baggage
-                    reclaim underneath. ONE LEVEL: the lounge on the
-                    ground floor with doors out to the apron.
+                    doors in the airside glazing, a stair down to
+                    reclaim. ONE LEVEL: the lounge behind the back wall
+                    with doors out to the apron.
      The roof is a long-span curved deck on steel tree columns, the
-     soffit a lit ceiling. All in the field's local metres.
+     soffit a lit ceiling. All in the field's local metres. This file
+     draws the building; what stands inside it (P.fitTerminal) is
+     city/airport_fitout.js.
      ============================================================== */
   // the pure plan (numbers only): the node check and ticketing both read it
   // the check-in pier's module, shared with city/airport_fitout.js: the first
@@ -3015,7 +3018,7 @@
     const G = new THREE.Group();
     G.name = "terminal";
     F.add(G);
-    const floorG = [], frame = [], glassG = [], clad = [], roofTop = [], soffit = [], dark = [], steel = [], lit = [], wood = [], white = [], belt = [], fidsG = [], signG = [];
+    const floorG = [], frame = [], glassG = [], clad = [], roofTop = [], soffit = [], dark = [], steel = [], lit = [], white = [];
     // ---- floor(s)
     floorG.push(put(boxM(W, 0.08, D, 2), cx, 0.04, (z0 + z1) / 2));
     if (two) {
@@ -3314,13 +3317,7 @@
     addMerged(G, dark, cmat(0x2b3037), { cast: true });
     addMerged(G, steel, P.steelMat(0x646a70), { cast: true });
     addMerged(G, white, P.steelMat(0x787c80), { cast: true });
-    addMerged(G, wood, P.woodMat(0xa68461), { cast: true });
-    addMerged(G, belt, cmat(0x1e2124), {});
     addMerged(G, lit, lamp(0xfff4dc, 0.35, 1.25, root), {});
-    if (fidsG.length) {
-      const fm = new THREE.MeshLambertMaterial({ map: fidsTex(), emissive: 0xffffff, emissiveMap: fidsTex(), emissiveIntensity: 0.9 });
-      addMerged(G, fidsG, fm, {});
-    }
     return { group: G, plan: pl, posts: posts, eave: Ye, yTop: yTop, ySof: ySof };
   };
 
