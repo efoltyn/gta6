@@ -58,15 +58,15 @@ const BATH = `${GO} return (async () => { const l = await FIND(/^House$/, ${HA[0
 
 const subjects = [
   { id: "motel-plan", kind: "layout", label: "Neon Reef's Strip Motel, from above",
-    focus: "BEFORE: the motel is a one-bedroom cottage: a sofa and a kitchen inside the front door, one bedroom, one bathroom. AFTER: a hall from the door with the office counter just inside it, and rooms to let off both sides, each with its own shower room, wardrobe and bed.",
+    focus: "BEFORE: the motel is a one-bedroom cottage: a sofa and a kitchen inside the front door, one bedroom, one bathroom. AFTER: a hall from the street door with the office counter just inside it, rooms to let off it with a bed, a bedside table, a TV and a wardrobe each, and a bathroom at the end.",
     view: PLAN("/^Strip Motel$/", NR, 0) },
 
   { id: "flophouse-ground", kind: "layout", label: "Neon Reef's flophouse: the ground floor",
-    focus: "BEFORE: the flophouse is a family house: a living room, a kitchen, a dining room and a study round a hall. AFTER: the desk by the door, a residents' lounge across from it, small rented rooms down the hall and a shared bathroom at the end.",
+    focus: "BEFORE: the flophouse is a family house: a living room, a kitchen, a dining room and a study round a hall. AFTER: the desk by the door, a residents' lounge across the hall, a small rented room and a shared bathroom at the end.",
     view: PLAN("/Neon Flophouse/", NR, 0) },
 
   { id: "flophouse-upstairs", kind: "layout", label: "Neon Reef's flophouse: upstairs",
-    focus: "BEFORE: four family bedrooms and one bathroom off a landing. AFTER: a hall of small rooms with a bed, a chair and a hook rail each, a shared kitchen by the stair and a shared bathroom at the end.",
+    focus: "BEFORE: four family bedrooms and one bathroom off a landing. AFTER: small rented rooms with a single bed, a chair and a hook rail each, a shared kitchen across the hall and a shared bathroom at the end.",
     view: PLAN("/Neon Flophouse/", NR, 1) },
 
   { id: "dock-row-flats", kind: "layout", label: "Cape Harbor's Dock Row Flats, from above",
@@ -74,7 +74,7 @@ const subjects = [
     view: PLAN("/Dock Row Flats/", CH, 0) },
 
   { id: "farmhouse-ground", kind: "layout", label: "The farmhouse in Coyle Valley: the ground floor",
-    focus: "BEFORE: the farm family's house is a hall of five bare rooms with one bed in each: no kitchen, no bathroom, no living room. AFTER: a centre hall with the stair, the farm kitchen and the dining room on one side, the parlour and the study on the other, a washroom.",
+    focus: "BEFORE: the farm family's house is a hall of five bare rooms with one bed in each: no kitchen, no bathroom, no living room. AFTER: a centre hall with the stair, the farm kitchen and the dining room on one side, the parlour, the study and a bedroom on the other, a washroom.",
     view: PLAN("/^Farmhouse$/", FA, 0) },
 
   { id: "farmhouse-upstairs", kind: "layout", label: "The farmhouse: upstairs",
@@ -86,7 +86,7 @@ const subjects = [
     view: PLAN("/Spire Residences/", VE, 1) },
 
   { id: "lodge-room", kind: "layout", label: "The Alpine Ski Lodge: a guest room, from its door",
-    focus: "BEFORE: the rooms on the lodge's guest floor are flats: a kitchen run with a hob, an oven and a fridge inside every door. AFTER: guest rooms: the bathroom door, then the room, with no kitchen in it.",
+    focus: "BEFORE: the rooms on the lodge's guest floor are flats: a kitchen run with a hob, an oven and a fridge inside every door. AFTER: a guest room: a dresser with a lamp and a luggage rack inside the door, and no kitchen.",
     view: LODGE },
 
   { id: "house-come-back", kind: "layout", label: "A Pinecrest house, after you have been away and come back",
