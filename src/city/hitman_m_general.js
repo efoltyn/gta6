@@ -563,7 +563,7 @@
     best.side = f.nx > 0 ? "east" : f.nx < 0 ? "west" : f.nz > 0 ? "south" : "north";
     return best;
   }
-  const ROOF_NAMES = { firestation: "the fire station", airops: "the air operations block", guardhouse: "the guardhouse", barracks0: "the first barracks block", barracks1: "the second barracks block", barracks2: "the third barracks block", barracks3: "the fourth barracks block" };
+  const ROOF_NAMES = { firestation: "the fire station", airops: "the air operations block", guardhouse: "the guardhouse", barracks0: "the first barracks block", mess: "the mess hall", barracks2: "the third barracks block", barracks3: "the fourth barracks block" };
   function roofName(R) { return R ? (ROOF_NAMES[R.b.id] || "the low building") : "a roof"; }
   function buildLadder(J) {
     const R = J.roof, AR = A();

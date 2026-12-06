@@ -582,7 +582,7 @@
       const x = nDisplay === 1 ? 0 : -consoleW * 0.38 + (consoleW * 0.76 * i) / (nDisplay - 1);
       K.addScreen(b, x, bY + 1.08, consoleZ - 0.43, Math.min(1.25, consoleW / nDisplay * 0.78), 0.48, 0, screen);
     }
-    K.addFixtureCyl(b, "helm-wheel", 0.28, 0.07, 0, bY + 1.18, consoleZ + 0.43, dark, 12).rotation.x = Math.PI / 2;
+    (K.addWheel ? K.addWheel(b, "helm-wheel", 0.28, 0, bY + 1.18, consoleZ + 0.43, chrome, 3) : K.addFixtureCyl(b, "helm-wheel", 0.28, 0.07, 0, bY + 1.18, consoleZ + 0.43, dark, 12)).rotation.x = Math.PI / 2;
     [-1.0, 1.0].forEach(function (x) {
       K.addSeat(b, x, bY + 0.10, consoleZ - 1.25, 0, pad, chrome);
     });
@@ -1316,7 +1316,7 @@
     [-0.78, 0, 0.78].forEach(function (x) {
       K.addScreen(b, x, SHEER + 1.08, 3.75, 0.62, 0.36, 0, screen);
     });
-    K.addFixtureCyl(b, "helm-wheel", 0.30, 0.07, -0.48, SHEER + 1.20, 3.72, dark, 12).rotation.x = Math.PI / 2;
+    (K.addWheel ? K.addWheel(b, "helm-wheel", 0.30, -0.48, SHEER + 1.20, 3.72, dark, 6, 6) : K.addFixtureCyl(b, "helm-wheel", 0.30, 0.07, -0.48, SHEER + 1.20, 3.72, dark, 12)).rotation.x = Math.PI / 2;
     [-0.06, 0.10].forEach(function (x) {
       const lever = K.addFixtureBox(b, "engine-lever", 0.055, 0.30, 0.055, x, SHEER + 1.04, 3.62, chrome);
       lever.rotation.x = -0.28;
@@ -1731,9 +1731,8 @@
     });
     // the binnacle: a pedestal, a real wheel, an engine control and a compass
     K.addCyl(b, 0.10, 0.90, 0, SHEER + 0.10, -2.60, chrome, 10);
-    const wheel = K.addCyl(b, 0.44, 0.06, 0, SHEER + 0.56, -2.60, chrome, 14);
+    const wheel = K.addWheel ? K.addWheel(b, "helm-wheel", 0.44, 0, SHEER + 0.56, -2.60, chrome, 5) : K.markFixture(b, K.addCyl(b, 0.44, 0.06, 0, SHEER + 0.56, -2.60, chrome, 14), "helm-wheel");
     wheel.rotation.x = Math.PI / 2;
-    K.markFixture(b, wheel, "helm-wheel");
     K.addCyl(b, 0.11, 0.12, 0, SHEER + 0.62, -2.42, dark, 10);                // compass dome
     K.addFixtureBox(b, "engine-control", 0.05, 0.24, 0.05, 0.16, SHEER + 0.34, -2.42, chrome);
     K.addScreen(b, -0.18, SHEER + 0.40, -2.44, 0.20, 0.14, 0, screen);

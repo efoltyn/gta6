@@ -4023,6 +4023,7 @@
   "src/city/airport_kit.js",
   "src/city/outskirts_kit.js",
   "src/city/airport_fitout.js",
+  "src/city/base_fitout.js",
   "src/city/airport_capeharbor.js",
   "src/world/basekit.js",
   "src/city/island_military.js",

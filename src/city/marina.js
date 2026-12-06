@@ -1134,9 +1134,81 @@
         body.position.set(hx, Y + 3.1, hz); body.castShadow = true; body.receiveShadow = true; root.add(body);
         solid(hx, hz, 8, 6, body, 0, Y + 6.2);
       } else {
-        const wall = [], trim = [], pane = [], dark = [], metal = [];
-        wall.push(K.put(K.boxM(8, 6.2, 6, 1), hx, Y + 3.1, hz));
-        trim.push(K.put(K.boxM(8.1, 0.35, 6.1, 1), hx, Y + 0.175, hz));                // plinth
+        const wall = [], trim = [], pane = [], dark = [], metal = [], lowGlass = [];
+        /* THE GROUND FLOOR IS A ROOM (it was a sealed 8 x 6 x 6.2 m block with
+           a glass door painted on its face, and the harbourmaster stood inside
+           the solid). The ground-floor walls are built round real openings: the
+           door to the quay stands open, the windows are glass, and inside is
+           the office: the counter boaters pay their berth at, the harbourmaster's
+           desk with the VHF set, the chart table, the berth key board and the
+           tide board. The upper floor stays a closed storey over it.
+           HARNESS TRAP: there is no stair to the upper floor; it is drawn as a
+           solid storey, the way it always was. */
+        const HMK = CBZ.baseFitout && CBZ.baseFitout.job ? CBZ.baseFitout.job(root, function (x, z) { return { x: x, y: 0, z: z }; }, null) : null;
+        if (HMK) {
+          wall.push(K.put(K.boxM(8, 3.1, 6, 1), hx, Y + 3.1 + 1.55, hz));               // the upper storey, solid
+          const pen = HMK.pen, F = HMK.F, ctx = HMK.ctx, P2 = CBZ.baseFitout.props;
+          HMK.mat("wall", K.plasterMat(0xece9e2));
+          const GH = 3.1, T = 0.22;
+          // four ground-floor walls with their openings (window sills 1.0, heads 2.4)
+          const winX = [-2.4, 0, 2.4].map(function (a) { return { a: a - 0.65, b: a + 0.65, y0: 1.0, y1: 2.4, solid: true }; });
+          const winZ = [-1.4, 1.4].map(function (a) { return { a: a - 0.6, b: a + 0.6, y0: 1.0, y1: 2.4, solid: true }; });
+          pen.push(hx, Y, hz - 3 + T / 2, 0); F.wall(pen, ctx, -4, 4, GH, T, winX, "wall"); pen.pop();
+          pen.push(hx, Y, hz + 3 - T / 2, 0); F.wall(pen, ctx, -4, 4, GH, T, winX, "wall"); pen.pop();
+          pen.push(hx - 4 + T / 2, Y, hz, -Math.PI / 2); F.wall(pen, ctx, -3 + T, 3 - T, GH, T, winZ, "wall"); pen.pop();
+          pen.push(hx + 4 - T / 2, Y, hz, -Math.PI / 2);
+          F.wall(pen, ctx, -3 + T, 3 - T, GH, T, winZ.concat([{ a: -0.55, b: 0.55, y0: 0, y1: 2.3 }]), "wall");
+          pen.pop();
+          pen.box("lam", 7.5, 0.02, 5.5, hx, Y + 0.012, hz);                               // the floor
+          pen.box("tile", 7.6, 0.04, 5.6, hx, Y + GH - 0.1, hz);                           // the ceiling
+          for (const z of [-1.2, 1.2]) pen.box("lit", 1.2, 0.03, 0.3, hx, Y + GH - 0.135, hz + z);
+          // the door, standing open into the room on its hinge
+          pen.push(hx + 4 - T - 0.02, Y, hz + 0.55, -Math.PI / 2 + 0.25);
+          pen.box("frame", 1.06, 2.2, 0.05, -0.53, 1.12, 0); pen.box("glass", 0.86, 1.9, 0.052, -0.53, 1.2, 0);
+          pen.box("chrome", 0.04, 0.3, 0.06, -0.95, 1.05, 0.03);
+          pen.pop();
+          // the counter, across the room inside the door: a flap at its end
+          pen.push(hx + 1.6, Y, hz - 1.75, Math.PI / 2);
+          pen.box("wood", 2.0, 1.05, 0.1, 0, 0.525, 0.22); pen.box("woodD", 2.1, 0.04, 0.42, 0, 1.07, 0.12);
+          pen.box("lam", 2.0, 0.03, 0.55, 0, 0.78, -0.1);
+          for (const x of [-0.98, 0.98]) pen.box("lam", 0.04, 0.76, 0.5, x, 0.38, -0.1);
+          pen.box("paper", 0.3, 0.02, 0.22, 0.4, 1.1, 0.12); pen.box("dark", 0.14, 0.05, 0.2, -0.5, 1.115, 0.12);   // the berth book, the card reader
+          pen.solid(ctx, 0, 0.05, 2.1, 0.5, 0, 1.1);
+          pen.pop();
+          // the harbourmaster's desk on the back wall with the VHF set, and his chair
+          pen.push(hx - 3.35, Y, hz - 1.4, -Math.PI / 2);
+          P2.radioDesk(pen);
+          pen.solid(ctx, 0, 0, 2.2, 0.8, 0, 0.8);
+          pen.pop();
+          // the chart table: a chart under perspex, the parallel rule, a lamp
+          pen.push(hx - 2.2, Y, hz + 1.9, Math.PI);
+          pen.box("woodD", 1.6, 0.05, 1.0, 0, 0.92, 0, 0, 0.12);
+          pen.add("map", new THREE.PlaneGeometry(1.5, 0.9), 0, 0.95, 0.0, 0, -Math.PI / 2 + 0.12);
+          pen.box("woodD", 1.6, 0.85, 0.9, 0, 0.43, -0.02);
+          pen.box("chrome", 0.5, 0.01, 0.06, 0.2, 0.97, 0.1, 0.3);
+          pen.cyl("dark", 0.02, 0.02, 0.4, -0.65, 1.15, -0.35, 6); pen.box("dark", 0.18, 0.08, 0.1, -0.6, 1.36, -0.3);
+          pen.solid(ctx, 0, 0, 1.6, 1.0, 0, 0.95);
+          pen.pop();
+          // the berth key board and the tide board on the walls, a filing cabinet, the extinguisher and a ring by the door
+          pen.push(hx - 0.6, Y, hz - 3 + T, 0);
+          pen.box("woodD", 1.0, 0.7, 0.03, 0, 1.6, 0.015);
+          for (let i = 0; i < 18; i++) pen.box("brass", 0.02, 0.06, 0.012, -0.4 + (i % 6) * 0.16, 1.82 - ((i / 6) | 0) * 0.2, 0.04);
+          pen.pop();
+          pen.push(hx + 1.6, Y, hz + 3 - T, Math.PI); P2.noticeBoard(pen, 1.3); pen.pop();
+          pen.push(hx - 3.55, Y, hz + 0.3, Math.PI / 2); P2.filing(pen); pen.solid(ctx, 0, 0, 0.5, 0.65, 0, 1.32); pen.pop();
+          pen.push(hx + 4 - T, Y, hz + 1.3, -Math.PI / 2); P2.extinguisher(pen); pen.pop();
+          pen.push(hx + 4 - T, Y, hz - 1.3, -Math.PI / 2);
+          pen.add("red", new THREE.TorusGeometry(0.3, 0.07, 8, 18), 0, 1.6, 0.08);
+          pen.pop();
+          HMK.flush("harbour-office-fitout");
+        } else wall.push(K.put(K.boxM(8, 6.2, 6, 1), hx, Y + 3.1, hz));
+        if (!HMK) trim.push(K.put(K.boxM(8.1, 0.35, 6.1, 1), hx, Y + 0.175, hz));      // plinth
+        else {
+          // a plinth round the walls, not a block under the office floor (and not across the door)
+          for (const sg of [-1, 1]) trim.push(K.put(K.boxM(8.1, 0.35, 0.3, 1), hx, Y + 0.175, hz + sg * 2.9));
+          trim.push(K.put(K.boxM(0.3, 0.35, 5.5, 1), hx - 3.9, Y + 0.175, hz));
+          for (const sg of [-1, 1]) trim.push(K.put(K.boxM(0.3, 0.35, 2.15, 1), hx + 3.9, Y + 0.175, hz + sg * 1.68));
+        }
         trim.push(K.put(K.boxM(8.1, 0.12, 6.1, 1), hx, Y + 3.1, hz));                  // floor band
         // parapet + coping
         for (const sg of [-1, 1]) {
@@ -1151,7 +1223,8 @@
           const along = nx !== 0 ? "z" : "x";
           const ox = nx * 0.06, oz = nz * 0.06;
           const W = along === "x" ? w : 0.05, D = along === "x" ? 0.05 : w;
-          pane.push(K.put(new THREE.BoxGeometry(W, h, D), cx + ox, cy, cz + oz));
+          // a ground-floor window is glass in a real opening now
+          (HMK && cy < Y + 3 ? lowGlass : pane).push(K.put(new THREE.BoxGeometry(W, h, D), cx + ox - nx * 0.18, cy, cz + oz - nz * 0.18));
           const fw = along === "x" ? w + 0.16 : 0.08, fd = along === "x" ? 0.08 : w + 0.16;
           trim.push(K.put(new THREE.BoxGeometry(fw, 0.08, fd), cx + ox, cy + h / 2 + 0.04, cz + oz));   // head
           trim.push(K.put(new THREE.BoxGeometry(along === "x" ? w + 0.24 : 0.16, 0.06, along === "x" ? 0.16 : w + 0.24), cx + nx * 0.1, cy - h / 2 - 0.03, cz + nz * 0.1));  // sill
@@ -1171,7 +1244,7 @@
         // the glazed door to the quay (+x face), with a canopy
         // the door's frame is a FRAME round the glass (head + jambs), not a
         // slab laid 5 mm behind the pane fighting it for the same pixels
-        pane.push(K.put(new THREE.BoxGeometry(0.05, 2.2, 1.1), hx + 4.06, Y + 1.1 + 0.35, hz));
+        if (!HMK) pane.push(K.put(new THREE.BoxGeometry(0.05, 2.2, 1.1), hx + 4.06, Y + 1.1 + 0.35, hz));
         trim.push(K.put(new THREE.BoxGeometry(0.1, 0.1, 1.3), hx + 4.03, Y + 1.1 + 0.35 + 1.15, hz));
         for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 2.3, 0.1), hx + 4.03, Y + 1.1 + 0.35 + 0.05, hz + sg * 0.6));
         metal.push(K.put(new THREE.BoxGeometry(1.1, 0.08, 1.8), hx + 4.55, Y + 3.0, hz));
@@ -1185,11 +1258,12 @@
         K.addMerged(root, wall, K.plasterMat(0xece9e2), { cast: true });
         K.addMerged(root, trim, cmat(0xd9dadb), { cast: true });
         K.addMerged(root, pane, cmat(0x27323b), {});
+        K.addMerged(root, lowGlass, K.glassMat(0.3), {});
         K.addMerged(root, dark, cmat(0x2a2d31), {});
         K.addMerged(root, metal, K.steelMat(0xdfe2e5), { cast: true });
         // the ensign at the masthead: the nation's own flag (city/flags.js)
         if (CBZ.flags) CBZ.flags.hand(root, { x: mx + 0.06, top: m0 + 4.95, z: mz, fly: 1.1, id: CBZ.flags.nationAt(mx, mz) });
-        solid(hx, hz, 8, 6, null, 0, Y + 6.9);
+        solid(hx, hz, 8, 6, null, HMK ? Y + 3.0 : 0, Y + 6.9);
       }
     }
     // -- chandlery: a low shed with a roller door + a rack of fenders --

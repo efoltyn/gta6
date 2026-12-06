@@ -302,6 +302,79 @@
       const z0 = APRON_Z + 10, z1 = Math.min(zAt(s.x) - 44, z0 + 40);
       if (z1 - z0 < 16) continue;
       const zc = (z0 + z1) / 2, D = z1 - z0;
+      /* A SHED YOU CAN DRIVE INTO. It was a solid block with its roller doors
+         painted on: from the yard you saw doors, and walked into a wall. Now
+         the walls are built round real door openings (one door a side stands
+         rolled up), and inside are the portal frames that hold the roof, rows
+         of pallet racking with goods on the pallets, and the painted aisles. */
+      const SJ = CBZ.baseFitout && CBZ.baseFitout.job ? CBZ.baseFitout.job(root, function (x, z) { return { x: x, y: 0, z: z }; }, null) : null;
+      if (SJ) {
+        const pen = SJ.pen, F = SJ.F, ctx = SJ.ctx, Y = QUAY_Y, T = 0.25, WH = 10;
+        SJ.mat("wall", cmat(COL.shed)); SJ.mat("roofU", cmat(COL.shedRoof));
+        const n = Math.max(2, Math.floor(s.w / 12));
+        for (const sg of [-1, 1]) {
+          const ops = [];
+          for (let k = 0; k < n; k++) {
+            const x = -s.w / 2 + (k + 0.5) * s.w / n;
+            const open = k === (sg < 0 ? 1 : n - 2);
+            ops.push({ a: x - 2.5, b: x + 2.5, y0: 0, y1: 5.5, solid: !open });
+          }
+          pen.push(s.x, Y, sg < 0 ? z0 + T / 2 : z1 - T / 2, 0); F.wall(pen, ctx, -s.w / 2, s.w / 2, WH, T, ops, "wall"); pen.pop();
+          pen.push(s.x + sg * (s.w / 2 - T / 2), Y, zc, -Math.PI / 2); F.wall(pen, ctx, -D / 2 + T, D / 2 - T, WH, T, [], "wall"); pen.pop();
+          // the curtains: shut doors drawn down, the open one rolled up in its box
+          for (let k = 0; k < n; k++) {
+            const x = s.x - s.w / 2 + (k + 0.5) * s.w / n, zf = sg < 0 ? z0 - 0.07 : z1 + 0.07;
+            const open = k === (sg < 0 ? 1 : n - 2);
+            if (!open) box(COL.grey, x, QUAY_Y + 2.75, zf, 5, 5.5, 0.14);
+            box(COL.shedRoof, x, QUAY_Y + 5.75, zf + sg * 0.12, 5.6, 0.5, 0.36);
+            for (const gx of [-2.6, 2.6]) box(COL.grey, x + gx, QUAY_Y + 2.75, zf, 0.16, 5.5, 0.2);   // the guides
+          }
+          box(COL.grey, s.x - s.w / 2 + 2.2, QUAY_Y + 1.05, sg < 0 ? z0 - 0.07 : z1 + 0.07, 1.0, 2.1, 0.14);  // the man door
+        }
+        pen.box("roofU", s.w - 0.4, 0.05, D - 0.4, s.x, Y + WH - 0.05, zc);                   // the roof's underside
+        pen.box("conc", s.w - 0.5, 0.02, D - 0.5, s.x, Y + 0.012, zc);                        // the slab
+        // the portal frames: a column each side every 6 m and the rafter across
+        for (let x = -s.w / 2 + 6; x < s.w / 2 - 1; x += 6) {
+          for (const zz of [z0 + 0.5, z1 - 0.5]) { pen.box("frame", 0.4, WH - 0.2, 0.3, s.x + x, Y + (WH - 0.2) / 2, zz); ctx.solid(s.x + x, zz, 0.45, 0.35, Y, Y + WH); }
+          pen.box("frame", 0.25, 0.6, D - 0.8, s.x + x, Y + WH - 0.45, zc);
+        }
+        for (let k = 0; k < 3; k++) pen.box("lit", 0.4, 0.05, D - 6, s.x - s.w / 4 + k * s.w / 4, Y + WH - 0.8, zc);
+        // pallet racking: rows along x, an aisle down the middle and at both doors' lines
+        if (!LITE) {
+          const rowZ = [z0 + 7.5, zc - 2.0, zc + 2.0, z1 - 7.5].filter(function (z, i, a) { return z > z0 + 6 && z < z1 - 6 && (i === 0 || Math.abs(z - a[i - 1]) > 2); });
+          let seed = (s.x * 7) | 0;
+          for (const rz of rowZ) {
+            const x0 = s.x - s.w / 2 + 3, x1 = s.x + s.w / 2 - 3;
+            const bays = Math.floor((x1 - x0) / 2.8);
+            for (let i = 0; i <= bays; i++) {
+              const ux = x0 + i * 2.8;
+              for (const dz of [-0.55, 0.55]) pen.box("orange", 0.09, 6.2, 0.09, ux, Y + 3.1, rz + dz);
+              if (i % 2 === 0) for (let h = 1; h < 6; h += 1.2) pen.box("steel", 0.04, 0.04, 1.1, ux, Y + h, rz, 0, 0.6);
+              if (i === bays) break;
+              for (const ly of [0.15, 2.15, 4.15]) {
+                for (const dz of [-0.55, 0.55]) pen.box("orange", 2.7, 0.12, 0.08, ux + 1.4, Y + ly + 0.06, rz + dz);
+                for (let p = 0; p < 2; p++) {
+                  seed = (seed * 16807 + 11) % 2147483647;
+                  if (seed % 7 === 0) continue;
+                  const px = ux + 0.72 + p * 1.36, py = Y + ly + 0.12;
+                  pen.box("wood", 1.2, 0.14, 1.0, px, py + 0.07, rz);
+                  const kind = seed % 3, gh = 0.9 + (seed % 5) * 0.12;
+                  pen.box(kind === 0 ? "paper" : kind === 1 ? "cardboard" : "wrap", 1.12, gh, 0.94, px, py + 0.14 + gh / 2, rz);
+                }
+              }
+            }
+            ctx.solid((x0 + x1) / 2, rz, x1 - x0, 1.3, Y, Y + 6.3);
+          }
+          // the aisle lines on the slab
+          for (const rz of rowZ) for (const dz of [-1.4, 1.4]) pen.box("yellow", s.w - 6, 0.01, 0.1, s.x, Y + 0.03, rz + dz);
+        }
+        SJ.mat("orange", cmat(0xc0561c)); SJ.mat("cardboard", cmat(0x9b7a4e)); SJ.mat("wrap", cmat(0xb9c1c4));
+        SJ.flush("kingsport-shed");
+        box(COL.shedRoof, s.x, QUAY_Y + 10.4, zc, s.w + 1, 0.8, D + 1);
+        box(COL.white, s.x, QUAY_Y + 10.85, zc, s.w - 6, 0.12, 3);
+        solid(s.x - s.w / 2, z0, s.x + s.w / 2, z1, QUAY_Y + 10.8, QUAY_Y + 9.95);
+        continue;
+      }
       box(COL.shed, s.x, QUAY_Y + 5, zc, s.w, 10, D);
       box(COL.shedRoof, s.x, QUAY_Y + 10.4, zc, s.w + 1, 0.8, D + 1);
       box(COL.white, s.x, QUAY_Y + 10.85, zc, s.w - 6, 0.12, 3);           // rooflights
@@ -321,7 +394,73 @@
     // ---- the fence along the dock road, and the gate at the east end with
     //      its gatehouse and barrier (the lorries come in off the arterial)
     const GX0 = X1 - 34, GX1 = X1 - 18, FZ = APRON_Z + 1.2;
-    {
+    /* THE GATEHOUSE AND THE BARRIER. It was a 3 m white block with a grey
+       rectangle on it for a window, a slab for a roof, and a stick for the
+       barrier on a grey cube. Now: a cabin you can walk into from the yard
+       side, glazed all round above a sill, its roof on a fascia with an
+       overhang, the gate clerk's desk under the lane window (screens, the
+       barrier controls, the phone, the paperwork), a heater and a chair;
+       the barrier a motor cabinet on a plinth with a striped boom on its
+       hinge, resting on a forked post across the lane. */
+    const GJ = CBZ.baseFitout && CBZ.baseFitout.job ? CBZ.baseFitout.job(root, function (x, z) { return { x: x, y: 0, z: z }; }, null) : null;
+    if (GJ) {
+      const pen = GJ.pen, F = GJ.F, ctx = GJ.ctx, P2 = CBZ.baseFitout.props;
+      const cx = GX1 + 3.2, cz = FZ + 3.0, Y = QUAY_Y, HW = 1.7, HD = 1.6, H = 2.7, T = 0.12;
+      GJ.mat("wall", cmat(0x8c8c88));
+      const band = function (a, b) { return [{ a: a, b: b, y0: 1.0, y1: 2.3, solid: true }]; };
+      // lane side (-x), road side (-z), far side (+x): glazed bands; yard side (+z): the door and a window
+      pen.push(cx - HW, Y, cz, -Math.PI / 2); F.wall(pen, ctx, -HD, HD, H, T, band(-HD + 0.25, HD - 0.25), "wall"); pen.pop();
+      pen.push(cx, Y, cz - HD, 0); F.wall(pen, ctx, -HW, HW, H, T, band(-HW + 0.25, HW - 0.25), "wall"); pen.pop();
+      pen.push(cx + HW, Y, cz, -Math.PI / 2); F.wall(pen, ctx, -HD, HD, H, T, band(-HD + 0.4, HD - 0.4), "wall"); pen.pop();
+      pen.push(cx, Y, cz + HD, 0); F.wall(pen, ctx, -HW, HW, H, T, [{ a: -1.2, b: -0.3, y0: 0, y1: 2.1 }, { a: 0.2, b: 1.4, y0: 1.0, y1: 2.3, solid: true }], "wall"); pen.pop();
+      // the glass in the bands, with mullions
+      pen.box("glass", 0.03, 1.3, 2 * HD - 0.5, cx - HW, Y + 1.65, cz);
+      pen.box("glass", 2 * HW - 0.5, 1.3, 0.03, cx, Y + 1.65, cz - HD);
+      pen.box("glass", 0.03, 1.3, 2 * HD - 0.8, cx + HW, Y + 1.65, cz);
+      pen.box("glass", 1.2, 1.3, 0.03, cx + 0.8, Y + 1.65, cz + HD);
+      for (const k of [-0.5, 0.5]) { pen.box("frame", 0.06, 1.3, 0.08, cx - HW, Y + 1.65, cz + k * 1.2); pen.box("frame", 0.08, 1.3, 0.06, cx + k * 1.4, Y + 1.65, cz - HD); }
+      // the door, open against the wall inside
+      pen.push(cx - 0.3, Y, cz + HD - 0.06, Math.PI / 2 + 0.15);
+      pen.box("door", 0.88, 2.05, 0.04, 0.44, 1.05, 0); pen.box("chrome", 0.04, 0.12, 0.05, 0.8, 1.0, 0.03);
+      pen.pop();
+      // the roof: a slab on a fascia, overhanging, and the floor
+      pen.box("dark", 2 * HW + 0.9, 0.18, 2 * HD + 0.9, cx, Y + H + 0.09, cz);
+      pen.box("frame", 2 * HW + 0.94, 0.26, 2 * HD + 0.94, cx, Y + H + 0.3, cz);
+      pen.box("lam", 2 * HW - 0.2, 0.02, 2 * HD - 0.2, cx, Y + 0.012, cz);
+      pen.box("lit", 0.9, 0.03, 0.3, cx, Y + H - 0.03, cz);
+      // the clerk's desk under the lane window, his chair, the heater
+      pen.push(cx - HW + 0.42, Y, cz - 0.1, Math.PI / 2);
+      pen.box("lam", 2.4, 0.04, 0.62, 0, 0.92, 0.0);
+      pen.box("grey", 2.36, 0.86, 0.04, 0, 0.45, 0.27);
+      for (const sx of [-1, 1]) pen.box("grey", 0.04, 0.88, 0.6, sx * 1.16, 0.44, 0);
+      for (const x of [-0.55, 0.15]) { pen.push(x, 0.94, 0.12, Math.PI); P2.monitorFace(pen, 0.42); pen.pop(); }
+      pen.box("dark", 0.36, 0.06, 0.2, 0.75, 0.97, -0.05);
+      pen.box("green", 0.06, 0.03, 0.06, 0.66, 1.01, -0.05); pen.box("red", 0.06, 0.03, 0.06, 0.84, 1.01, -0.05);
+      pen.box("paper", 0.3, 0.02, 0.22, -1.0, 0.95, -0.05); pen.box("dark", 0.18, 0.07, 0.16, 0.4, 0.97, -0.12);
+      pen.solid(ctx, 0, 0, 2.4, 0.62, 0, 0.95);
+      pen.push(-0.2, 0, -0.75, 0); P2.chair(pen); pen.pop();
+      pen.pop();
+      pen.push(cx + HW - 0.12, Y, cz - 0.9, -Math.PI / 2); pen.box("greyL", 0.6, 0.45, 0.12, 0, 0.35, 0.06); for (let i = 0; i < 6; i++) pen.box("dark", 0.5, 0.012, 0.01, 0, 0.2 + i * 0.05, 0.125); pen.pop();
+      pen.push(cx + HW - 0.06, Y, cz + 0.6, -Math.PI / 2); P2.extinguisher(pen); pen.pop();
+      // the barrier: motor cabinet on its plinth, the boom on its hinge, the rest post
+      const bx = GX1 - 0.4, bz = FZ + 0.6, L = GX1 - GX0 - 2.2;
+      pen.push(bx, Y, bz, 0);
+      pen.box("conc", 0.7, 0.12, 0.6, 0, 0.06, 0);
+      pen.box("yellow", 0.42, 1.0, 0.36, 0, 0.62, 0); pen.box("dark", 0.44, 0.06, 0.38, 0, 1.14, 0);
+      pen.box("dark", 0.36, 0.5, 0.01, 0, 0.62, 0.185);
+      pen.cyl("steel", 0.09, 0.09, 0.2, 0, 1.0, -0.26, 10, Math.PI / 2);
+      const nS = Math.max(6, Math.round(L / 1.0));
+      for (let i = 0; i < nS; i++) pen.box(i % 2 ? "red" : "white", L / nS, 0.09, 0.07, -0.15 - (i + 0.5) * L / nS, 1.0, -0.26);
+      pen.box("red", 0.06, 0.25, 0.04, -L + 0.3, 0.86, -0.26);                         // the skirt tip
+      pen.pop();
+      pen.push(bx - L - 0.1, Y, bz - 0.26, 0);
+      pen.box("conc", 0.4, 0.1, 0.4, 0, 0.05, 0); pen.box("steel", 0.07, 0.9, 0.07, 0, 0.5, 0);
+      for (const sx of [-1, 1]) pen.box("steel", 0.03, 0.18, 0.03, sx * 0.07, 1.0, 0);
+      pen.pop();
+      ctx.solid(bx, bz, 0.5, 0.5, 0, 1.2);
+      GJ.mat("conc", cmat(0x8c8c88));
+      GJ.flush("kingsport-gatehouse");
+    } else {
       box(COL.white, GX1 + 3, QUAY_Y + 1.4, FZ + 3, 3, 2.8, 3);                  // the gatehouse
       box(COL.grey, GX1 + 3, QUAY_Y + 1.9, FZ + 1.46, 2.4, 0.9, 0.1);           // its window to the lane
       box(COL.shedRoof, GX1 + 3, QUAY_Y + 2.95, FZ + 3, 3.6, 0.3, 3.6);

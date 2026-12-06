@@ -153,7 +153,9 @@
     // TOWER, CRASH-RESCUE, BASE OPS — the line facing the field
     const TX = E - 254;
     build("tower", TX, 30, 16, 12, { id: "tower", h: 24 });
-    build("building", E - 218, 36, 28, 20, { id: "firestation", storeys: 1, color: 0x8e3b33, door: 1, facade: "brick", name: "Crash Rescue" });
+    // the crash-rescue station: apparatus bays open to the field (a brick box
+    // with one man door could not let a fire engine out)
+    build("firestation", E - 218, 36, 28, 20, { id: "firestation", bays: 2, name: "Crash Rescue" });
     build("building", E - 176, 36, 26, 20, { id: "airops", storeys: 2, color: 0x6c7158, door: 1, facade: "brick", name: "Airfield Ops" });
     build("shed", E - 139, 34, 34, 18, { id: "ageshed", h: 6.5 });
     // CARGO LANE: the tanks drive from the gate road onto the A400M's ramp
@@ -232,9 +234,12 @@
     P.marks.stalls.push({ x0: -60, x1: -16, z: -96, d: 6, n: 15, dir: -1 });
     [-52, -43, -34, -25].forEach(function (x) { stand("luv", x, -124, Math.PI, "Light Utility Vehicle"); });
 
-    /* ---------------- BARRACKS ---------------- */
+    /* ---------------- BARRACKS + THE MESS ---------------- */
+    // three barracks blocks and, in the row with them, the mess hall the
+    // soldiers eat in (the base had four barracks and nowhere to eat)
     [[-70, -172], [0, -172], [-70, -214], [0, -214]].forEach(function (b, i) {
-      build("building", b[0], b[1], 44, 16, { id: "barracks" + i, storeys: 2, color: 0x7a7560, door: b[1] < -190 ? 1 : 0, facade: "brick", name: "Barracks" });
+      if (i === 1) build("building", b[0], b[1], 44, 16, { id: "mess", storeys: 1, color: 0x7a7560, door: 0, facade: "brick", name: "Mess Hall" });
+      else build("building", b[0], b[1], 44, 16, { id: "barracks" + i, storeys: 2, color: 0x7a7560, door: b[1] < -190 ? 1 : 0, facade: "brick", name: "Barracks" });
     });
     P.anchors.barracks = { x: -35, z: -193 };
     build("radar", 36, -160, 6, 6, { id: "radar" });
@@ -804,7 +809,8 @@
     });
     // light strips under the roof, a workbench line along the back
     for (let x = -w / 4; x <= w / 4; x += w / 4) B.box(liteM, x, WALL + RISE * 0.7, 0, 0.4, 0.1, d - 6);
-    B.box(cm(0x5b4a3a), 0, 0.5, -d / 2 + 1.2, w * 0.6, 1.0, 1.4);
+    // (the workbench line that stood here, one brown block, is city/base_fitout.js's bench row now)
+    if (!CBZ.baseFitout) B.box(cm(0x5b4a3a), 0, 0.5, -d / 2 + 1.2, w * 0.6, 1.0, 1.4);
     B.flush(g, "base-hangar");
     K.root.add(g);
     solidL(host, b, -(w / 2 - 0.2), 0, 0.5, d, 0, WALL + RISE * 0.5, "hangar");
@@ -1180,6 +1186,21 @@
     K.root.add(g);
     host.solid(b.x, b.z, b.w, b.d, 0, H + 0.9, "building");
   }
+  // THE CRASH-RESCUE STATION: city/airport_kit.js's ARFF station (apparatus
+  // bays with roller doors to the field, the crew block, a hose tower), front
+  // on +z. Returns its bays in base-local metres for the engines to stand in.
+  // Without the airfield kit, the plain block stands in.
+  function fireStation(K, host, b) {
+    const AP = CBZ.airfieldParts;
+    if (!AP || !AP.fireStation) { block(K, host, Object.assign({}, b, { storeys: 1, color: 0x8e3b33, door: 1 })); return null; }
+    const res = AP.fireStation({ bays: b.bays || 2, d: b.d });
+    const g = res.group;
+    g.position.set(b.x - (res.w - b.w) / 2 + 1.4, host.y || 0, b.z);
+    K.root.add(g);
+    const ox = g.position.x, oz = g.position.z;
+    (res.cols || []).forEach(function (c) { host.solid(ox + c[0], oz + c[1], c[2], c[3], c[5], c[6], "firestation"); });
+    return { bays: (res.bays || []).map(function (q) { return { x: ox + q.x, z: oz + q.z, open: q.open }; }), group: g };
+  }
   // the reviewing stand on the parade field's edge
   function reviewStand(K, host, b) {
     const THREE = T(), y = host.y || 0;
@@ -1256,6 +1277,7 @@
           case "stand": reviewStand(K, host, b); break;
           case "revetment": revetmentRuns(b).forEach(function (r) { runs.push(r); }); break;
           case "booth": booth(K, host, b); break;
+          case "firestation": K.out.fire = fireStation(K, host, b); break;
           case "watchtower": {
             const t = watchtower(K, host, b, b.corner ? 0 : b.x - 20, b.corner ? 0 : b.z);
             if (t) K.out.towers.push(Object.assign({ id: b.id, corner: !!b.corner }, t));

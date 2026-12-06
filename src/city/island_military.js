@@ -543,6 +543,28 @@
      its stand before the player can see the apron. Built one per frame. */
   const FLEET_NEAR = 900;
   const FLEET = { gen: 0, state: "idle", stands: null, root: null, queue: [], promise: null, checkT: 0 };
+  // the crash-rescue station's fire engines (parked once, after the build)
+  const FIRE = { bays: [], done: true };
+  // The engines are the city's fire engine model (city/emergencykit.js), the
+  // one the airports' crash tenders are; they stand in the bays as fixtures.
+  // HARNESS TRAP: they are not drivable: the catalogue has no "Fire Engine"
+  // row for cityAddParkedCar (carByName falls back to the first car).
+  if (CBZ.onUpdate) CBZ.onUpdate(55.12, function () {
+    if (FIRE.done || !FIRE.bays.length || !CBZ.game || CBZ.game.mode !== "city") return;
+    const A = CBZ.city && CBZ.city.arena, mk = CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck;
+    FIRE.done = true;
+    if (!A || !A.root || !mk) return;
+    FIRE.bays.forEach(function (q) {
+      let g = null;
+      try { g = mk(); } catch (e) { g = null; }
+      if (!g) return;
+      g.position.set(q.x, 0, q.z); g.rotation.y = 0;
+      g.userData.fixture = "fort-brandt-fire-engine";
+      A.root.add(g);
+      col(q.x, q.z, 2.6, 9.0, 0, 3.2);
+    });
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+  });
   function fleetIds() {
     const out = [];
     (FLEET.stands || []).forEach(function (q) { if (out.indexOf(q.id) < 0) out.push(q.id); });
@@ -735,6 +757,43 @@
       gnd.userData.surfaceOwner = "military"; gnd.userData.unifiedSurface = true;
     }
     const W = function (p) { return { x: CEN_X + p.x, z: CEN_Z + p.z }; };
+
+    // ---- WHAT IS INSIDE (city/base_fitout.js): the headquarters' rooms and
+    // armoury, the barracks' bunks and washrooms, the mess and its kitchen,
+    // the ops block, the guardhouse desk, the tower cab and the hangars' kit.
+    // Every shell was an empty hall before.
+    if (CBZ.baseFitout && PLAN) {
+      Object.keys(KIT.buildings || {}).forEach(function (id) { if (KIT.buildings[id]) CBZ.baseFitout.shell(KIT.buildings[id], id); });
+      const toW = function (x, z) { return { x: CEN_X + x, y: 0, z: CEN_Z + z }; };
+      PLAN.build.forEach(function (b) {
+        if (b.kind === "tower") {
+          // world/basekit.js tower(): the shaft at the block's west end, the cab floor on top of it
+          CBZ.baseFitout.towerCab(BASE, toW, b.x - b.w / 2 + 4, (b.h || 24) + 0.6, b.z - 1, 3.9);
+        } else if (b.kind === "hangar") {
+          const hg = new THREE.Group(); hg.position.set(b.x, 0, b.z); hg.rotation.y = b.yaw || 0; BASE.add(hg);
+          CBZ.baseFitout.hangar(hg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 1, b.d - 1, b.x);
+        }
+      });
+    }
+    // NO MEADOW INDOORS. The base stands on the continent's plate, whose grass
+    // (world/grassfield.js) came up knee-high through every floor on it: the
+    // headquarters, the barracks, the hangars. Floors, hard standing and roads
+    // own their ground and answer "no grass".
+    if (CBZ.groundCover && PLAN) {
+      const keep = [];
+      PLAN.build.forEach(function (b) { if (b.rect && b.kind !== "range" && b.kind !== "igloo" && b.kind !== "radar") keep.push(b.rect); });
+      PLAN.pave.forEach(function (p) { if (p.kind !== "grass" && p.kind !== "gravel") keep.push(p); });
+      const R = keep.map(function (r) { return { x0: CEN_X + r.x0 - 1, x1: CEN_X + r.x1 + 1, z0: CEN_Z + r.z0 - 1, z1: CEN_Z + r.z1 + 1 }; });
+      CBZ.groundCover.register("fort-brandt", function (x, z, out) {
+        if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return false;
+        for (let i = 0; i < R.length; i++) { const r = R[i]; if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) { out.g = 0; return true; } }
+        return false;
+      }, 4);
+    }
+    // the crash-rescue station's engines, in their bays (the parked-car system
+    // is ready only once the city runs, so they are parked on the first tick)
+    FIRE.bays = (KIT.fire && KIT.fire.bays) ? KIT.fire.bays.map(function (q) { return { x: CEN_X + q.x, z: CEN_Z + q.z, open: q.open }; }) : [];
+    FIRE.done = false;
 
     // ---- THE MACHINES: which unit stands on which stand. Nothing is built
     // here: the fleet loads and parks when the player comes near (FLEET).
