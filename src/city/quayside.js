@@ -394,11 +394,11 @@
            straight through the last 6 m of the mound, where the head widens
            and its stones still break the surface (played: both groynes,
            5 lanes out of 5 at 23 and 26 m). Now it is the mound: the trunk
-           about 3 m either side of the crest to 22 m, the wider head to its
+           2.4 m either side of the crest to 22 m, the wider head to its
            end, from below a swimmer's feet to the crest. */
         if (CBZ.colliders) {
-          CBZ.colliders.push({ minX: gx - 2.9, maxX: gx + 2.9, minZ: zq - 22, maxZ: zq + 1.5, y0: -2.2, y1: 0.8, noCam: true });
-          CBZ.colliders.push({ minX: gx - 4.1, maxX: gx + 4.1, minZ: zq - 27.8, maxZ: zq - 22, y0: -2.2, y1: 0.35, noCam: true });
+          CBZ.colliders.push({ minX: gx - 2.4, maxX: gx + 2.4, minZ: zq - 22, maxZ: zq + 1.5, y0: -2.2, y1: 0.8, noCam: true });
+          CBZ.colliders.push({ minX: gx - 3.4, maxX: gx + 3.4, minZ: zq - 27.8, maxZ: zq - 22, y0: -2.2, y1: 0.35, noCam: true });
         }
       }
     }

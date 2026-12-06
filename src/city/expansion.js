@@ -533,6 +533,9 @@
        east, z south). Every street ends at a junction or a port. */
     const WALK = 2.4;                                   // footway width
     const SB = ROADW / 2 + WALK;                        // street centre to a building's front: 5.9 m
+    // Bridge Street is the high street: 5 m pavements (its walk then lines up
+    // with the bridge's footways and downtown's, for the street crowd)
+    const WALK_HIGH = 5.0, SBH = ROADW / 2 + WALK_HIGH;  // 8.5 m
     const STREETS = [
       { name: "Quay Road",     v: true,  at: -96, a: -80, b: 80 },
       { name: "Annex Street",  v: true,  at: -42, a: -80, b: 80 },
@@ -540,7 +543,7 @@
       { name: "East Street",   v: true,  at: 92,  a: -80, b: 80 },
       { name: "North Street",  v: false, at: -80, a: -96, b: 92, edge: "north" },
       { name: "Tower Lane",    v: false, at: -40, a: -42, b: 92 },
-      { name: "Bridge Street", v: false, at: 0,   a: -96, b: 92, bridge: true },
+      { name: "Bridge Street", v: false, at: 0,   a: -96, b: 92, bridge: true, walk: WALK_HIGH },
       { name: "South Street",  v: false, at: 80,  a: -96, b: 92, edge: "south" },
     ];
     // what stands on the blocks. x, z: the footprint's centre; w along x, d
@@ -549,24 +552,24 @@
     // street's centre line).
     const PLAN_TOWERS = [
       // the twin towers front Bridge Street, west of the middle
-      { x: -20, z: -SB - 10, w: 19, d: 20, s: 38, c: 0x667991, name: "TWIN TOWER WEST", side: 1 },
-      { x: 8, z: -SB - 10, w: 19, d: 20, s: 32, c: 0x71849d, name: "TWIN TOWER EAST", side: 1 },
+      { x: -20, z: -SBH - 10, w: 19, d: 20, s: 38, c: 0x667991, name: "TWIN TOWER WEST", side: 1 },
+      { x: 8, z: -SBH - 10, w: 19, d: 20, s: 32, c: 0x71849d, name: "TWIN TOWER EAST", side: 1 },
       // the corner of North Street and Quay Road
       { x: -96 + SB + 7, z: -80 + SB + 7.5, w: 14, d: 15, s: 8, c: 0x596b82, name: "NORTHWEST TOWER", side: 0 },
       // the corner of Bridge Street and East Street
-      { x: 92 - SB - 7.5, z: SB + 7.5, w: 15, d: 15, s: 9, c: 0x8f8578, name: "SOUTHEAST TOWER", side: 0 },
+      { x: 92 - SB - 7.5, z: SBH + 7.5, w: 15, d: 15, s: 9, c: 0x8f8578, name: "SOUTHEAST TOWER", side: 0 },
       // on North Street, beside the Mercy causeway's landing
       { x: 72, z: -80 + SB + 7, w: 14, d: 14, s: 7, c: 0x5e7d86, name: "NORTHEAST TOWER", side: 0 },
     ];
     const PLAN_HOUSES = [
       // north-west block: Bridge Street frontage, Annex Street side
-      { x: -80.6, z: -SB - 7, w: 18, d: 14, s: 4, side: 1 },
-      { x: -58.4, z: -SB - 7, w: 20, d: 14, s: 3, side: 1 },
+      { x: -80.6, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
+      { x: -58.4, z: -SBH - 7, w: 20, d: 14, s: 3, side: 1 },
       { x: -42 - SB - 7, z: -45, w: 14, d: 16, s: 3, side: 3 },
       // south-west block: Bridge Street frontage, Quay Road side (the
       // service station holds its South Street frontage)
-      { x: -80.6, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -57.9, z: SB + 7, w: 16, d: 14, s: 2, side: 0 },
+      { x: -80.6, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: -57.9, z: SBH + 7, w: 16, d: 14, s: 2, side: 0 },
       { x: -96 + SB + 7, z: 40, w: 14, d: 18, s: 3, side: 2 },
       // North Street row, between the towers' block and the street
       { x: -25.1, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
@@ -574,15 +577,15 @@
       { x: 21, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
       { x: 43, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
       // the towers' block, east of the showroom
-      { x: 64, z: -SB - 7, w: 18, d: 14, s: 4, side: 1 },
+      { x: 64, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
       // south-middle block: Bridge Street frontage, the square behind,
       // one on South Street
-      { x: -25.1, z: SB + 7, w: 18, d: 14, s: 4, side: 0 },
-      { x: -3, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: 16.1, z: SB + 7, w: 14, d: 14, s: 3, side: 0 },
+      { x: -25.1, z: SBH + 7, w: 18, d: 14, s: 4, side: 0 },
+      { x: -3, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: 16.1, z: SBH + 7, w: 14, d: 14, s: 3, side: 0 },
       { x: -10, z: 80 - SB - 7, w: 16, d: 14, s: 3, side: 1 },
       // south-east block
-      { x: 47, z: SB + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: 47, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
       { x: 62, z: 80 - SB - 7, w: 18, d: 14, s: 3, side: 1 },
       // the waterfront: two houses between Quay Road and the promenade lawn
       { x: -96 - SB - 7, z: -58, w: 14, d: 18, s: 2, side: 3 },
@@ -601,7 +604,7 @@
       { x: 30 + SB + 7, z: 42, w: 14, d: 16, s: 3, side: 2 },
       { x: 92 - SB - 7, z: 45, w: 14, d: 16, s: 4, side: 3 },
     ];
-    const SHOWROOM_AT = { x: 40, z: -SB - 6.5, side: 1 };          // on Bridge Street, beside the twin towers
+    const SHOWROOM_AT = { x: 40, z: -SBH - 6.5, side: 1 };         // on Bridge Street, beside the twin towers
     const GAS_AT = { x: -60, z: 80 - SB - 13, rot: Math.PI };      // its forecourt on South Street
     // the square behind the south-middle block's Bridge Street row
     const SQUARE = { x0: -30, x1: 4, z0: 28, z1: 56 };
@@ -718,8 +721,9 @@
       for (const S of STREETS) {
         const L = S.span;
         if (!L) continue;
-        if (S.v) { if (Math.abs(lx - S.at) < w / 2 + SB && lz > L.a - SB && lz < L.b + SB) return true; }
-        else if (Math.abs(lz - S.at) < d / 2 + SB && lx > L.a - SB && lx < L.b + SB) return true;
+        const sb = ROADW / 2 + (S.walk || WALK);
+        if (S.v) { if (Math.abs(lx - S.at) < w / 2 + sb && lz > L.a - sb && lz < L.b + sb) return true; }
+        else if (Math.abs(lz - S.at) < d / 2 + sb && lx > L.a - sb && lx < L.b + sb) return true;
       }
       return false;
     }
@@ -884,6 +888,7 @@
     function layStreet(S) {
       const vertical = S.v, L = S.span;
       if (!L) return;
+      const KERB = S.walk || WALK;            // this street's footway
       const fixed = (vertical ? cx : cz) + S.at;
       const base = vertical ? cz : cx;
       const len = L.b - L.a, mid = (L.a + L.b) / 2;
@@ -1300,13 +1305,18 @@
     };
     // the blocks, each between its four streets
     const BLOCKS = [[-96, -42, -80, 0], [-96, -42, 0, 80], [-42, 92, -80, -40], [-42, 92, -40, 0], [-42, 30, 0, 80], [30, 92, 0, 80]];
-    for (const b of BLOCKS) ringOf(b[0] + WALK_C, b[1] - WALK_C, b[2] + WALK_C, b[3] - WALK_C, "commercial", false);
+    // (a side on Bridge Street walks the middle of its wide pavement)
+    const zc = function (z) { return Math.abs(z) < 1e-6 ? HWR + WALK_HIGH / 2 : WALK_C; };
+    for (const b of BLOCKS) ringOf(b[0] + WALK_C, b[1] - WALK_C, b[2] + zc(b[2]), b[3] - zc(b[3]), "commercial", false);
     // the waterfront: the promenade out, Quay Road's footway back
     const PROM = QUAY_U + 5;
     ringOf(PROM, -96 - WALK_C, -80 + WALK_C, -12, "residential", true);
     ringOf(PROM, -96 - WALK_C, 12, 80 - WALK_C, "residential", true);
     // the bridge's footways, from the downtown kerb to the district
-    walks.push({ x0: city.maxX + 3, x1: cx - 96 - 8, z0: cz - (WALK_C + 0.8), z1: cz + (WALK_C + 0.8), hw: 1.2, kind: "residential", leisure: true });
+    // (7.5 m out: on the deck's footways, inside the railing at 8.7; it meets
+    // downtown's block walks at 9 m and Bridge Street's at 6 m within the
+    // 2 m streetlife.js allows a crossing)
+    walks.push({ x0: city.maxX + 3, x1: cx - 100, z0: cz - 7.5, z1: cz + 7.5, hw: 1.0, kind: "residential", leisure: true });
     const annex = {
       cx, cz, radius: R, lots, towers, roads: roadSegs, walks,
       xLines: islandXLines, zLines: islandZLines,
