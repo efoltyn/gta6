@@ -31,7 +31,7 @@ export default layout3dPreset({
     {
       id: "shore-quay-edge", kind: "fake3d",
       label: "The downtown quay wall, from the water",
-      focus: "BEFORE: the slab's edge was a grey box sitting on asphalt that ends in the water. AFTER: a quay wall you can read: stone face, weed line at the tide mark, coping, parapet, bollards and a ladder.",
+      focus: "BEFORE: the slab's edge was a grey box on asphalt, with a strip of sand sloping into the water. AFTER: the quay's stone deck runs out over that slope to a wall face that drops into the water, with bollards along its edge and ladders down it.",
       view: eye(-212, 1.2, -700, -192, 0.2, -660, 55),
     },
     {
@@ -54,8 +54,8 @@ export default layout3dPreset({
     },
     {
       id: "shore-annex-edge", kind: "layout",
-      label: "The annex's north edge",
-      focus: "BEFORE: the lawn ended in a circle of beach sand in the middle of a field. AFTER: the district's ground ends at a kerb, with no sand.",
+      label: "The annex's south edge, from the field",
+      focus: "BEFORE: the lawn ended in a ring of beach sand in the middle of a field, 300 m from the sea. AFTER: no sand: the district's turf runs out into the field round it.",
       view: eye(380, 1.7, -575, 380, 0, -625, 65),
     },
     {

@@ -122,6 +122,11 @@
       A.box(p[0], y, p[1], horiz ? l : t, h, horiz ? t : l, col);
     };
     const ext = opt.ext || 0;
+    // REACH: the ground the continent draws at the water's edge is a sand
+    // slope that runs a few metres past the field's waterline before it goes
+    // under. A quay does not stand behind a beach: its deck runs out over
+    // that slope and the wall face drops into the water beyond it.
+    const reach = opt.reach || 0;
     // the parapet: dark plinth, granite coping in 2 m stones
     if (opt.parapet) {
       const pc = line;                                        // world.js's box centreline
@@ -136,7 +141,7 @@
     }
     // the coping course on the water's edge (covers the apron's last metre)
     {
-      const c0 = wq - out * 0.6, c1 = wq + out * 1.1;
+      const c0 = wq - out * 0.6, c1 = wq + out * (1.1 + reach);
       const n = Math.max(1, Math.round((len + 2 * ext) / 1.6));
       const b0 = a0 - ext, L = len + 2 * ext;
       for (let k = 0; k < n; k++) {
@@ -144,7 +149,7 @@
         B((s0 + s1) / 2, 0.0, (c0 + c1) / 2, s1 - s0 - 0.02, 0.2, Math.abs(c1 - c0), (k % 3) ? PAL.cope2 : PAL.cope);
       }
       // the wall face, down into the water, with the weed line at the tide mark
-      const f0 = wq + out * 0.1, f1 = wq + out * 1.0;
+      const f0 = wq + out * (0.1 + reach), f1 = wq + out * (1.0 + reach);
       B((b0 + b0 + L) / 2, -1.7, (f0 + f1) / 2, L, 3.2, Math.abs(f1 - f0), PAL.face);
       // courses: a slightly proud band every 0.6 m reads as laid stone
       for (const y of [-0.42, -1.05, -1.65]) B((b0 + b0 + L) / 2, y, (f0 + f1) / 2 + out * 0.02, L, 0.05, Math.abs(f1 - f0), PAL.face2);
@@ -154,7 +159,7 @@
     // bollards on the ledge
     if (opt.bollard) {
       const n = Math.floor(len / opt.bollard);
-      const ac = wq - out * 0.35;
+      const ac = wq + out * (reach - 0.35);
       for (let k = 0; k < n; k++) {
         const s = a0 + (k + 0.5) * len / n;
         const p = at(s, ac);
@@ -175,7 +180,7 @@
     // ladders down the face, with the hoop over the coping
     if (opt.ladder) {
       const n = Math.floor(len / opt.ladder);
-      const ac = wq + out * 1.06;
+      const ac = wq + out * (1.06 + reach);
       for (let k = 0; k < n; k++) {
         const s = a0 + (k + 0.5) * len / n + 3;
         if (s > a1 - 1) continue;
@@ -184,7 +189,7 @@
           A.box(p[0], -0.95, p[1], 0.05, 2.3, 0.05, PAL.galv);
           const q = at(s + d, ac - out * 0.35);
           A.box(q[0], 0.55, q[1], horiz ? 0.05 : 0.75, 0.05, horiz ? 0.75 : 0.05, PAL.galv);
-          const r = at(s + d, wq - out * 0.65);
+          const r = at(s + d, ac - out * 0.7);
           A.box(r[0], 0.3, r[1], 0.05, 0.55, 0.05, PAL.galv);
           A.box(p[0], 0.25, p[1], 0.05, 0.6, 0.05, PAL.galv);
         }
@@ -213,7 +218,7 @@
       const a0 = horiz ? Math.min(r.x0, r.x1) : Math.min(r.z0, r.z1);
       const a1 = horiz ? Math.max(r.x0, r.x1) : Math.max(r.z0, r.z1);
       const atCorner = horiz ? (Math.abs(a0 - S.EW) < 1 || Math.abs(a1 - S.EE) < 1) : (Math.abs(a0 - S.ES) < 1 || Math.abs(a1 - S.EN) < 1);
-      quayEdge(A, r, out, { parapet: true, waterOff: 2, bollard: 16, ladder: 52, ext: atCorner ? 2.1 : 0 });
+      quayEdge(A, r, out, { parapet: true, waterOff: 2, reach: 5, bollard: 16, ladder: 52, ext: atCorner ? 7.1 : 0 });
     }
     // ---- 2) the annex quay, promenade and kerb -------------------------------
     const AX = city.annex, QX = isFinite(CBZ.cityAnnexQuayX) ? CBZ.cityAnnexQuayX : (city.maxX + 73);
