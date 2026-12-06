@@ -44,6 +44,10 @@
      H.street(b, dist, lat, o)    from outside, `dist` m in front of the front wall.
                              o: { eye (2.0), aim (2.6), fov (55), aimLat }
      H.orbit(p, dist, yawDeg, pitchDeg, o)  look at world point p=[x,y,z] from a distance. o: { fov, clipY, stand }
+     H.top(x, z, h, o)       the map from the air, straight down over (x, z) from h metres; north (-z) is up.
+                             Above 500 m the haze is lifted for the shot (fog: false). o overrides any view field.
+     H.air(x, z, h, tx, tz, o)  from the air at an angle: camera over (x, z) at h metres, looking at (tx, tz).
+   View fields added for map shots: fog (false lifts the haze), far (camera far plane, default 3000).
      H.local(obj, x, y, z)   object-local metres -> world [x,y,z]   (obj = H.obj("name"))
      H.obj(name)             CBZ.scene.getObjectByName(name)
      H.V(x,y,z)              THREE.Vector3
@@ -157,6 +161,12 @@ async function stage(input) {
       const F = H.frame(b), p = F.at(-(dist || 14), lat || 0, F.gy + (o.eye || 2.0)), q = F.at(0, o.aimLat || 0, F.gy + (o.aim == null ? 2.6 : o.aim));
       return { pos: arr(p), look: arr(q), fov: o.fov || 55, stand: [p.x, F.gy + 0.2, p.z] };
     },
+    // from the air, straight down: north (-z) at the top of the picture
+    top: (x, z, h, o) => Object.assign({ pos: [x, h, z + 0.5], look: [x, 0, z], up: [0, 0, -1], fov: 55,
+      stand: [x, 1, z], steps: 90, settleMs: 3500, fog: h > 500 ? false : undefined, far: Math.max(3000, h * 4) }, o || {}),
+    // from the air at an angle: stand over (x, z) at height h, look at (tx, tz)
+    air: (x, z, h, tx, tz, o) => Object.assign({ pos: [x, h, z], look: [tx, 0, tz], fov: 55,
+      stand: [tx, 1, tz], steps: 90, settleMs: 3500, far: Math.max(3000, h * 6) }, o || {}),
     orbit: (p, dist, yawDeg, pitchDeg, o) => {
       o = o || {};
       const ya = (yawDeg || 0) * Math.PI / 180, pi = (pitchDeg == null ? 20 : pitchDeg) * Math.PI / 180;
@@ -193,7 +203,7 @@ async function stage(input) {
     const bodyParent = body && !view.showPlayer ? body.parent : null;
     if (bodyParent) bodyParent.remove(body);
     const p2 = arr(view.pos), l2 = arr(view.look);
-    const cam = new THREE.PerspectiveCamera(view.fov || 60, ASPECT, view.near || 0.12, 3000);
+    const cam = new THREE.PerspectiveCamera(view.fov || 60, ASPECT, view.near || 0.12, view.far || 3000);
     if (view.up) cam.up.set(view.up[0], view.up[1], view.up[2]);
     cam.position.set(p2[0], p2[1], p2[2]); cam.lookAt(l2[0], l2[1], l2[2]); cam.updateMatrixWorld(true);
     if (typeof CBZ.skySync === "function") { try { CBZ.skySync(); } catch (_) {} }
@@ -205,8 +215,12 @@ async function stage(input) {
     const clip = view.clipY != null ? [new THREE.Plane(new THREE.Vector3(0, -1, 0), view.clipY)] : [];
     R.clippingPlanes = clip;
     R.setRenderTarget(null);
+    // fog: false lifts the haze for a high map shot (from 900 m the world is white)
+    const fog0 = CBZ.scene.fog;
+    if (view.fog === false) CBZ.scene.fog = null;
     S.realRender.call(R, CBZ.scene, cam);
-    if (clip.length) { S.realRender.call(R, CBZ.scene, cam); }   // first clipped frame compiles; second is whole
+    if (clip.length || view.fog === false) { S.realRender.call(R, CBZ.scene, cam); }   // first frame after a clip or fog change compiles; second is whole
+    CBZ.scene.fog = fog0;
     R.clippingPlanes = [];
     R.render = function () {};
     if (bodyParent) bodyParent.add(body);
