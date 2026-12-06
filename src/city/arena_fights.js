@@ -888,39 +888,59 @@ CBZ.addLandmass(function(city){
       siteInfo.faceClear=+worst.toFixed(2);
       siteInfo.fenceVerts=sitePath.length;
     })();
-    if(VS&&VS.fence){
-      var fr=VS.fence({
-        root:root, name:"ironjaw-perimeter", path:sitePath, closed:true,
-        y:PY, h:2.6, pitch:4.0, colliderPitch:12, solid:solid, solidYaw:solidYaw,
-        post:0x39404a, fabric:0xa8b0ba,
-        gaps:[{x:GATE_X,z:CZ,half:11},{x:SVC_X,z:CZ,half:7}]
-      });
-      if(fr)siteInfo.fencePanels=fr.panels;
-    }
-    // ---- 2. the gate. It stands 1.5 m past the top of the causeway ramp, so
-    //         you come up the ramp and the venue BEGINS. -------------------
-    var gate=null;
-    if(VS&&VS.gatehouse){
-      gate=VS.gatehouse({
-        root:root, x:GATE_X, z:CZ, y:PY, yaw:-Math.PI/2, half:8, h:5.4,
-        booth:true, arms:true, arch:true, title:"Ironjaw Arena",
-        bg:0x0c0f14, fg:0xffd24a, conc:0x8b9199, solid:solid, name:"ironjaw-gate"
-      });
-      if(gate)siteInfo.gates=1;
-      // the service gate at the BACK: piers only, no booth, no beam. A back of
-      // house that looks like a front of house is what makes a venue read fake.
-      VS.gatehouse({root:root,x:SVC_X,z:CZ,y:PY,yaw:Math.PI/2,half:5,h:4.2,
-        arch:false,booth:false,arms:false,conc:0x7c8189,solid:solid,name:"ironjaw-service-gate"});
-    }
-    // ---- 3. the sign you read at the JUNCTION, not at the door -------------
-    if(VS&&VS.monument){
-      // 22 m south of the road centreline: the board is 20 m long and it runs
-      // ALONG z at this yaw, so anything closer would stand in the causeway.
-      VS.monument({root:root,x:490,z:CZ-22,y:0,yaw:-Math.PI/2,
-        w:18,h:4.8,lift:1.6,title:"Ironjaw Arena",
-        sub:"Boxing · MMA · The Beast Pit",bg:0x0c0f14,fg:0xffd24a,accent:0xd8a020,
-        solid:solid,name:"ironjaw-monument"});
-    }
+    var gate=null;   // (the venueSite gatehouse is gone; staff posts that read it skip)
+    // ---- 1b. THE PERIMETER FENCE, on the solved path. It used to be handed
+    //          to CBZ.venueSite.fence, which no longer exists, so the venue
+    //          had no fence at all: a compass circle with nothing on it.
+    //          Galvanised posts every 3 m, top and bottom rails, the chain-link
+    //          as one see-through skin, an oriented collider every 4 panels;
+    //          open at the front gate, the service gate and the two walks from
+    //          the car parks.
+    (function(){
+      var BGU=THREE.BufferGeometryUtils;
+      if(!BGU||!BGU.mergeBufferGeometries||!sitePath||sitePath.length<3)return;
+      var nN=null,nS=null,i,p;
+      for(i=0;i<sitePath.length;i++){ p=sitePath[i];
+        if(!nN||Math.hypot(p.x-CX,p.z-(CZ-400))<Math.hypot(nN.x-CX,nN.z-(CZ-400)))nN=p;
+        if(!nS||Math.hypot(p.x-CX,p.z-(CZ+400))<Math.hypot(nS.x-CX,nS.z-(CZ+400)))nS=p; }
+      var gaps=[{x:GATE_X,z:CZ,half:11},{x:SVC_X,z:CZ,half:7},{x:CX,z:nN.z,half:4},{x:CX,z:nS.z,half:4}];
+      var pts=[],a,b,L,n,t,k;
+      for(i=0;i<sitePath.length;i++){
+        a=sitePath[i]; b=sitePath[(i+1)%sitePath.length]; L=Math.hypot(b.x-a.x,b.z-a.z); n=Math.max(1,Math.round(L/3));
+        for(k=0;k<n;k++){ t=k/n; pts.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t}); }
+      }
+      function open(q){ for(var g=0;g<gaps.length;g++)if(Math.hypot(q.x-gaps[g].x,q.z-gaps[g].z)<gaps[g].half)return true; return false; }
+      var H=2.6,Y=PY,post=[],rail=[],skin=[],run=[],panels=0;
+      function flush(){
+        if(run.length<2){run=[];return;}
+        for(var k2=0;k2<run.length;k2++){
+          var q=run[k2];
+          post.push(new THREE.CylinderGeometry(0.045,0.05,H,6).translate(q.x,Y+H/2,q.z));
+          if(!k2)continue;
+          var r=run[k2-1],len=Math.hypot(q.x-r.x,q.z-r.z),yaw=-Math.atan2(q.z-r.z,q.x-r.x),mx=(q.x+r.x)/2,mz=(q.z+r.z)/2;
+          rail.push(new THREE.BoxGeometry(len,0.04,0.04).rotateY(yaw).translate(mx,Y+0.08,mz));
+          rail.push(new THREE.BoxGeometry(len,0.04,0.04).rotateY(yaw).translate(mx,Y+H-0.03,mz));
+          skin.push(new THREE.PlaneGeometry(len,H-0.1).rotateY(yaw).translate(mx,Y+H/2,mz));
+          panels++;
+          if(k2%4===0||k2===run.length-1){
+            var a0=run[Math.max(0,k2-4)];
+            solidYaw((a0.x+q.x)/2,(a0.z+q.z)/2,Math.hypot(q.x-a0.x,q.z-a0.z)/2,0.08,Math.atan2(-(q.z-a0.z),q.x-a0.x),Y,Y+H);
+          }
+        }
+        run=[];
+      }
+      // start the walk at a gap so no run wraps round the seam
+      var s0=0; for(i=0;i<pts.length;i++)if(open(pts[i])){s0=i;break;}
+      for(i=0;i<pts.length;i++){ p=pts[(s0+i)%pts.length]; if(open(p))flush(); else run.push(p); }
+      flush();
+      var lm=CBZ.mat||mat;
+      function add(geos,m){ if(!geos.length)return; var mesh=new THREE.Mesh(BGU.mergeBufferGeometries(geos),m);
+        mesh.matrixAutoUpdate=false; mesh.updateMatrix(); mesh.name="ironjaw-perimeter"; root.add(mesh);
+        for(var g=0;g<geos.length;g++)geos[g].dispose(); }
+      add(post,lm(0x9aa0a6)); add(rail,lm(0x9aa0a6));
+      add(skin,new THREE.MeshLambertMaterial({color:0x8a9096,transparent:true,opacity:0.28,side:THREE.DoubleSide,depthWrite:false}));
+      siteInfo.fencePanels=panels; siteInfo.gates=4;
+    })();
     // ---- 3b. THE FIRE LANE, which is the reason the rest of this ring is
     //          empty. A building over 9.14 m tall owes IFC D105 an AERIAL
     //          apparatus road: 7.92 m of unobstructed width, standing off the
@@ -987,242 +1007,10 @@ CBZ.addLandmass(function(city){
                   sx:AER_OUT-AER_IN-1.2,sy:0.03,sz:0.14});
     }
 
-    // ---- 4. THE CAR PARK, and its size is the GROUND's answer, not a wish —
-    //         but the answer is now MEASURED, and it is brutal. Real planning
-    //         ratios put a standalone arena at one space per 3.5-4 seats (Wells
-    //         Fargo Center: ~21,000 seats, 6,000+ spaces); this bowl seats
-    //         twenty-odd thousand, so code parking is ~5,500 spaces, and an
-    //         efficient 90-degree lot needs ~30 m2 each — SIXTEEN HECTARES. The
-    //         island is under four and the building eats 2.3 of them. There is
-    //         no arrangement of this land that parks an arena crowd, and the
-    //         old lot's 16 bays were not a design decision, they were what was
-    //         left after nobody measured anything.
-    //
-    //         So the site does what a tight-site arena really does (Chase
-    //         Center parks 950 cars for 18,000 seats and the city absorbs the
-    //         rest): the ISLAND keeps the two blocks that genuinely fit — the
-    //         north and south poles, the only ground where the building's arc
-    //         has pulled away and the ring road is behind you — and the volume
-    //         goes to an overflow lot out on the approach, below.
-    //
-    //         Both blocks are solved, not placed: the row sits one module
-    //         (STALL_D + AISLE_W = 12.81) inside the perimeter, starting where
-    //         the ring road's outer kerb ends, and its width is the narrowest
-    //         the fence gets across that module. Real ULI dimensions throughout
-    //         — the shipped 2.7 x 5.2 on a 6.3 aisle was a compact-car lot
-    //         wearing a standard lot's name.
-    //         The stall ROW is deliberately the inboard half and the aisle the
-    //         outboard one: the deck tapers hard at the poles, so putting the
-    //         stalls where the fence is still 52 m out buys 31 bays a side
-    //         where the other way round buys 11.
-    var lots=[];
-    if(VS&&VS.bays){
-      for(var pv=-1;pv<=1;pv+=2){
-        var zIn=CZ+pv*(CORE_B+RING_IN+RING_W+0.3);   // just past the ring's kerb
-        var zOut=zIn+pv*STALL_D;
-        var half=Math.min(fenceHalf(zIn),fenceHalf(zOut))-1.0;
-        var cols=Math.max(0,Math.floor(half*2/STALL_W));
-        if(cols<4)continue;
-        var bx0=CX-cols*STALL_W/2;
-        var blk=VS.bays({x0:bx0,z0:Math.min(zIn,zOut),cols:cols,rows:1,
-                         stallW:STALL_W,stallD:STALL_D,aisle:AISLE_W});
-        if(!blk)continue;
-        blk.x0=bx0; blk.zIn=zIn;
-        // nose INBOARD, toward the venue — you walk out of the car at the arena
-        for(var fz=0;fz<blk.slots.length;fz++)blk.slots[fz].heading=(pv<0)?0:Math.PI;
-        lots.push(blk);
-      }
-    }
-    for(var li=0;li<lots.length;li++){
-      var lot=lots[li],st,si2;
-      siteInfo.onSiteBays+=lot.slots.length;
-      for(si2=0;si2<lot.slots.length;si2++)siteInfo.park.push(lot.slots[si2]);
-      for(si2=0;si2<lot.stripes.length;si2++){
-        st=lot.stripes[si2];
-        white.push({x:st.x,y:PY+0.015,z:(st.z0+st.z1)/2,sx:0.12,sy:0.03,sz:st.z1-st.z0});
-      }
-      dark.push({x:lot.x0+lot.w/2,y:PY+0.02,z:lot.zIn,sx:lot.w+1.4,sy:0.16,sz:0.3});
-      // ACCESSIBLE BAYS ARE A DIMENSION, NOT A BLUE RECTANGLE. The ADA pull-up
-      // is 2.44 x 6.1 with a 1.52 m access aisle running its FULL length (US
-      // Access Board ch.5) — the aisle is the bay's whole point, so it gets
-      // painted, on the pair nearest the venue's own axis.
-      var mid=(lot.slots.length/2)|0;
-      for(var ab=mid-1;ab<=mid;ab++){
-        if(ab<0||ab>=lot.slots.length)continue;
-        blueP.push({x:lot.slots[ab].x,y:PY+0.018,z:lot.slots[ab].z,
-                    sx:STALL_W-0.24,sy:0.03,sz:STALL_D-0.3});
-      }
-      if(mid<lot.slots.length){
-        white.push({x:lot.slots[mid].x+STALL_W/2,y:PY+0.02,z:lot.slots[mid].z,
-                    sx:0.1,sy:0.03,sz:STALL_D-0.2});
-      }
-    }
-    // ---- 4b. THE OVERFLOW LOT — the parking that could not be on the island.
-    //          OWNER: huge parking lots. The arithmetic above says the island
-    //          cannot hold one, and the real world agrees: an arena's lot is
-    //          never under the arena, it is out on the approach. This is that
-    //          lot, and the approach is the only land it can use — the 32 m
-    //          strip between the Mercy Causeway's east kerb (x 484.3, where
-    //          biome_snow.js's berm ends) and the island's own edge at CX - R.
-    //
-    //          Real 90-degree geometry throughout: 2.74 x 5.49 stalls on a 7.32
-    //          two-way aisle, so a double-loaded module is 18.30 m and the lot
-    //          measures 31.2 m2 a space — inside ULI's 28-32 band for an
-    //          efficient surface lot. Two blocks, one either side of the
-    //          causeway, each four modules deep: 176 bays. With the island's own
-    //          52 that is 228 against the 16 that shipped, and it is STILL only
-    //          about one space per 90 seats. That is not a failure of this lot,
-    //          it is what a 120 m island costs you — the same trade Chase Center
-    //          made at 950 spaces for 18,000 seats.
-    //
-    //          IT REFUSES RATHER THAN OVERWRITES. The strip is backcountry this
-    //          file has never surveyed, so each block is tested against every
-    //          region and lot the world has already claimed and simply is not
-    //          built if the ground is taken — the govcomplex.js rule. What it
-    //          does build, it makes honest: terrainFlattenUnder declares it as
-    //          built ground (that call can only ever LOWER relief, so no biome
-    //          gate can move the wrong way) and a platform record makes the
-    //          drawn slab the surface you actually stand on.
-    if(CFG.ARENA_OVERFLOW_LOT&&VS&&VS.bays){
-      var OV_X0=487.0, OV_COLS=11;
-      var OV_W=OV_COLS*STALL_W;                        // 30.14
-      var OV_GAP=13.0;                                 // clear of the causeway deck
-      var MODULE=STALL_D*2+AISLE_W;                    // 18.30 — one double-loaded aisle
-      // OWNER: "needs huge parking lot". The depth was a flat 8 rows (4
-      // modules, 73.2 m, 88 bays a block) — a number, not a measurement, and
-      // the smallest thing on this approach. It is now MARCHED: modules are
-      // laid outward from the causeway one at a time and the lot stops at the
-      // first one the ground refuses, so it is exactly as big as the land
-      // allows and never one bay bigger. Refusing per MODULE instead of per
-      // BLOCK is the point — the old all-or-nothing test meant a single
-      // claimed metre anywhere in the footprint deleted the entire lot.
-      var OV_MODULES_MAX=14;                           // 256 m of lot per block
-      // NO WATER TEST HERE, AND THAT IS DELIBERATE. CBZ.cityWaterAt exists at
-      // this point but the water field behind it is not built until later in
-      // the landmass pass, so at BUILD TIME it answers "water" for ground that
-      // is dry — a probe of the whole approach (x 260..540) reads solid land
-      // once the world is up. Asking it here refused every module and put the
-      // lot back to zero bays, which is the bug this block is fixing. The
-      // approach is authored land beside an authored causeway; landFree plus
-      // terrainFlattenUnder are what decide whether the lot may stand on it.
-      function modulesAt(x0,ov){
-        var m,a,b;
-        for(m=0;m<OV_MODULES_MAX;m++){
-          a=(ov<0)?(CZ-OV_GAP-(m+1)*MODULE):(CZ+OV_GAP+m*MODULE);
-          b=a+MODULE;
-          if(!landFree(x0-3,x0+OV_W+3,a-3,b+3))break;
-        }
-        return m;
-      }
-      // THE LOT LOOKS FOR ITS OWN GROUND, and it had to start doing so because
-      // the strip it was told to use DOES NOT EXIST. `overflowBays` read 0 on
-      // the shipped world: the authored x0 (487, between the causeway kerb and
-      // the island edge) overlaps a claimed region, landFree refused the whole
-      // block, and the file's own comment claiming 176 bays was describing a
-      // lot nobody had ever counted. This is the govcomplex.js rule applied
-      // properly — walk candidate positions back down the approach and take
-      // the one that fits the most parking, rather than naming one coordinate
-      // and silently building nothing when it is taken.
-      function bestX0(ov){
-        var x,best=OV_X0,bestN=0,n;
-        for(x=OV_X0;x>=OV_X0-190;x-=(OV_W+6)){
-          n=modulesAt(x,ov);
-          if(n>bestN){bestN=n;best=x;}
-          if(bestN>=OV_MODULES_MAX)break;
-        }
-        return {x0:best,mods:bestN};
-      }
-      // A REGION THAT COVERS THE WHOLE CONTINENT IS NOT A CLAIM ON THIS LOT.
-      // This test used to refuse on ANY region overlap, and "The Backcountry"
-      // is registered as x 260..10364 — so every candidate position on earth
-      // failed and the overflow lot has built ZERO bays on every seed since it
-      // was written. (Its own comment claims 176. Nobody had run the number;
-      // `overflowBays` reads 0 in venueSiteAudit.) The exemptions are exactly
-      // govcomplex.js's `skipRegion`, which solved this same problem for the
-      // same reason: continent.js lays its biome/wilds bands OVER everything
-      // on purpose, and a causeway is a connector that is SUPPOSED to touch
-      // what it connects. The arena's own island and causeway are ours.
-      var LINKY=/bridge|causeway|link/i;
-      var blanketRegion=function(r){
-        if(r.underlay===true||r.biome==="wilds")return true;
-        var n=r.name||"";
-        if(LINKY.test(n))return true;
-        if(/^Ironjaw/.test(n))return true;                  // our own island + approach
-        return (r.maxX-r.minX)>1200||(r.maxZ-r.minZ)>1200;  // continent-scale band
-      };
-      // WHY IT REFUSED, not just that it did. A placement test that returns a
-      // bare false is how this lot stayed at zero bays without anybody noticing.
-      var refuseWhy=null;
-      var landFree=function(a0,a1,b0,b1){
-        var i,r,hx,hz,rr=(city&&city.regions)||[],lt=(city&&city.lots)||[];
-        for(i=0;i<rr.length;i++){
-          r=rr[i]; if(!r||r.minX==null)continue;
-          if(blanketRegion(r))continue;
-          if(r.maxX<a0||r.minX>a1||r.maxZ<b0||r.minZ>b1)continue;
-          refuseWhy="region:"+(r.name||r.id||"?");
-          return false;
-        }
-        for(i=0;i<lt.length;i++){
-          r=lt[i]; if(!r||r.x==null)continue;
-          hx=(r.w!=null?r.w:(r.width||0))/2+2; hz=(r.d!=null?r.d:(r.depth||0))/2+2;
-          if(r.x+hx<a0||r.x-hx>a1||r.z+hz<b0||r.z-hz>b1)continue;
-          refuseWhy="lot";
-          return false;
-        }
-        return true;
-      };
-      for(var ov=-1;ov<=1;ov+=2){
-        var pick=bestX0(ov), mods=pick.mods;
-        siteInfo.overflowWhy=(siteInfo.overflowWhy?siteInfo.overflowWhy+"|":"")+
-          (ov<0?"S":"N")+":"+mods+"mod@"+pick.x0.toFixed(0)+(mods?"":"/"+(refuseWhy||"?"));
-        if(mods<1)continue;                            // no ground anywhere: build nothing
-        var OV_X0B=pick.x0;
-        var OV_ROWS=mods*2, OV_D=mods*MODULE;
-        var oz0=(ov<0)?(CZ-OV_GAP-OV_D):(CZ+OV_GAP);
-        var ob=VS.bays({x0:OV_X0B,z0:oz0,cols:OV_COLS,rows:OV_ROWS,
-                        stallW:STALL_W,stallD:STALL_D,aisle:AISLE_W});
-        if(!ob)continue;
-        // The ground first, then the paint. The slab is flush with the
-        // causeway deck AND runs right up to its kerb (CZ +/- 7.0, inside the
-        // deck platform's own 7.4) — a lot you cannot drive into off the road
-        // it sits beside is a texture, and a 3 m strip of unplatformed grass
-        // between them is the same fall-through this whole change is about.
-        var zNear=CZ+ov*7.0, zFar=oz0+((ov<0)?-2.5:(OV_D+2.5));
-        var zLo=Math.min(zNear,zFar), zHi=Math.max(zNear,zFar);
-        concrete.push({x:OV_X0B+OV_W/2,y:CW_Y-0.5,z:(zLo+zHi)/2,
-                       sx:OV_W+5.0,sy:1.0,sz:zHi-zLo});
-        plat(OV_X0B-2.5,zLo,OV_X0B+OV_W+2.5,zHi,CW_Y);
-        if(CBZ.terrainFlattenUnder){
-          CBZ.terrainFlattenUnder({name:"Ironjaw overflow lot",
-            minX:OV_X0B-4,maxX:OV_X0B+OV_W+4,minZ:zLo-2,maxZ:zHi+2});
-        }
-        var os;
-        for(os=0;os<ob.stripes.length;os++){
-          var ost=ob.stripes[os];
-          white.push({x:ost.x,y:CW_Y+0.015,z:(ost.z0+ost.z1)/2,
-                      sx:0.12,sy:0.03,sz:ost.z1-ost.z0});
-        }
-        for(os=0;os<ob.slots.length;os++){ ob.slots[os].y=CW_Y; siteInfo.park.push(ob.slots[os]); }
-        siteInfo.overflowBays+=ob.slots.length;
-        // kerbs on the two long edges, and a low fence line facing the road so
-        // the lot has an EDGE instead of fading into the grass
-        dark.push({x:OV_X0B-2.2,y:CW_Y+0.02,z:(zLo+zHi)/2,sx:0.35,sy:0.18,sz:zHi-zLo});
-        dark.push({x:OV_X0B+OV_W+2.2,y:CW_Y+0.02,z:(zLo+zHi)/2,sx:0.35,sy:0.18,sz:zHi-zLo});
-        dark.push({x:OV_X0B+OV_W/2,y:CW_Y+0.02,z:(ov<0)?zLo:zHi,
-                   sx:OV_W+5.0,sy:0.18,sz:0.35});
-        if(VS.lampRow){
-          // one pair per ~24 m of lot, not a frozen five: a lot that grew to
-          // fourteen modules lit by five lamps is dark for 200 m of it
-          var olp=[],ol,nLamp=Math.max(4,Math.round(OV_D/24));
-          for(ol=0;ol<nLamp;ol++){
-            olp.push({x:OV_X0B-1.4,z:oz0+OV_D*(ol+0.5)/nLamp,fx:1,fz:0});
-            olp.push({x:OV_X0B+OV_W+1.4,z:oz0+OV_D*(ol+0.5)/nLamp,fx:-1,fz:0});
-          }
-          VS.lampRow({root:root,pts:olp,y:CW_Y,poleH:8.2,reach:2.4,rise:0.34,
-                      poleR:0.14,solid:solid});
-        }
-      }
-    }
+    // (sections 4 and 4b, the on-island bays and the overflow lot, were
+    // written against CBZ.venueSite, which went with speedway_structures.js
+    // and never came back: neither ever built a bay. Deleted; the ground car
+    // parks in 4c below are the arena's parking.)
     siteInfo.bays=siteInfo.onSiteBays+siteInfo.overflowBays;
     // ---- 4c. THE GROUND CAR PARKS. Everything above hangs on CBZ.venueSite,
     //          and nothing in the game defines it: the on-site bays and the
