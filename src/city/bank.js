@@ -786,7 +786,7 @@
     const KIT = CBZ.storeFixtureKit, BK = CBZ.bankKit || {};
     const k = KIT.create();
     const inx = WP.inx, inz = WP.inz, tx = WP.tx, tz = WP.tz, s = WP.s;
-    const FY = (Array.isArray(lot.building.floorTops) && lot.building.floorTops[0] != null ? lot.building.floorTops[0] : 0.14) + 0.06;
+    const FY = (Array.isArray(lot.building.floorTops) && lot.building.floorTops[0] != null ? lot.building.floorTops[0] : 0.14) + floorFinish();
     const yawFront = KIT.yawOf(tx, tz);                       // local +Z to the street door
     const yawTo = function (fx, fz) { return Math.atan2(fx, fz); };
     const yawIn = yawTo(-s * tx, -s * tz);                    // facing away from the stair-side wall (toward -u)
@@ -2306,6 +2306,10 @@
      of the strongroom) and returns null here.
      ========================================================================= */
   if (CBZ.CONFIG.BANK_PLAN_V2 == null) CBZ.CONFIG.BANK_PLAN_V2 = true;
+  // the walk-in floor's top over the slab (city/fitout.js lays it 4 mm over the
+  // eager covering): what a piece of furniture stands on. 6 cm, the shop
+  // dresser's old figure, stood everything a finger's length in the air.
+  function floorFinish() { return (CBZ.INTERIOR_FINISH != null ? CBZ.INTERIOR_FINISH : 0.008) + 0.004; }
   const PLAN_WT = 0.2;                       // a partition's thickness
   const PLAN_DOOR = 1.0;                     // a staff doorway's clear width
   function inwardOfShell(b) {
@@ -3691,7 +3695,7 @@
     if (lot !== PRIMARY_LOT) {
       const runs = [[P.lineU0, P.lineU1]];
       if (fx) runs.push([fx.u0, fx.u1]);
-      const kitted = branchFixtures(lot, P, fy + 0.06);
+      const kitted = branchFixtures(lot, P, fy + floorFinish());
       for (const r of runs) {
         if (kitted) { across(P.cD, 0.5, r[0] + 0.06, r[1] - 0.06, 0, 0.95, 0x5a4636, { solid: true }); continue; }   // the collider, inside the kit's counter
         across(P.cD, 0.7, r[0], r[1], 0, 1.1, 0x5a4636, { solid: true });
@@ -3936,7 +3940,7 @@
       if (full) {
         // (his swivel chair behind the desk buildPlannedHall draws: he sits in it)
         const mp = lot._bankPlan.W(plan.D - plan.wt - 1.45, (plan.u4 - plan.hT) / 2); mx = mp.x; mz = mp.z;
-        if (lot === PRIMARY_LOT && CBZ.propRegisterSeat) mSeat = CBZ.propRegisterSeat(mx, v.y + 0.06, mz, faceHall, "office", lot, { cushion: 0.51 });
+        if (lot === PRIMARY_LOT && CBZ.propRegisterSeat) mSeat = CBZ.propRegisterSeat(mx, v.y + floorFinish(), mz, faceHall, "office", lot, { cushion: 0.51 });
       } else if (mid) {
         // behind the line, between the last window and the staff door
         const mp = lot._bankPlan.W(plan.cB + 0.9, Math.min(plan.lineU1 + 1.3, plan.staffDoorU - 1.2)); mx = mp.x; mz = mp.z;
