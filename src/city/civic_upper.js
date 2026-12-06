@@ -76,6 +76,20 @@
       { front: [["clerks", 1.3], ["office", 0.8], ["staff", 0.8]], back: [["agency", 1]] },
       { front: [["secretary", 1.1, { open: 1 }], ["office", 0.9, { tone: "exec" }], ["meeting", 1]], back: [["mayor", 1]] },
     ] },
+    // the storey over the bus station: its control room (dispatch at the
+    // screens, the radio racks), the depot office, the drivers' mess
+    transit: { look: "plain", floors: [
+      { front: [["office", 0.9], ["staff", 1.1], ["wc", 0.55]], back: [["comms", 0.8], ["clerks", 1.2]] },
+    ] },
+    // the storey over the Speedway's betting hall: the promoter's office, the
+    // race office, the boardroom (it was an empty plate with one glass box)
+    raceway: { look: "fed", floors: [
+      { front: [["office", 1.1, { tone: "exec" }], ["meeting", 1], ["wc", 0.55]], back: [["clerks", 1.2], ["records", 0.8]] },
+    ] },
+    // the fire house's floor over the bay: the bunk room the pole drops from, the officers' office, the locker room
+    firestation: { look: "plain", floors: [
+      { front: [["office", 1], ["staff", 1], ["wc", 0.55]], back: [["bunks", 1]] },
+    ] },
     cityannex: { look: "hall", floors: [
       { front: [["meeting", 1.1], ["office", 0.9], ["wc", 0.5]], back: [["agency", 1], ["security"]] },
       { front: [["clerks", 1.3], ["office", 0.8], ["staff", 0.8]], back: [["planning", 1]] },
@@ -88,6 +102,13 @@
     // (a two-storey shell keeps the first floor's rooms: the security office is on it)
     const L = def.floors, i = (n > 2 && k === n - 1) ? L.length - 1 : min(k - 1, L.length - 1);
     return { def: def, fl: L[max(0, i)], look: LOOK[def.look] || LOOK.plain };
+  }
+  // a fire house's pole: the back corner of the bay on the far side from the
+  // stair, the same spot on every storey (city/downtown_rooms.js stands the
+  // bay under it)
+  function firePole(Q) {
+    const RD = min(7.6, max(6.2, Q.Bi * 0.32)), VB = Q.Bi - RD;
+    return { a: -Q.Ti + 1.5, v: VB - 1.4, VB: VB };
   }
   // the corridor: on the lift's line, as the hospital ward's is
   function lines(Q) {
@@ -512,6 +533,36 @@
     void P;
   };
 
+  /* THE BUNK ROOM: beds head to the walls with a locker between each pair,
+     a reading light over each, and (in the plan, by build) the pole's rail. */
+  ROOMS.bunks = function (R) {
+    const L = R.L, W = R.W, D = R.D, P = L.P, pole = R.o.pole;
+    floorIn(R, "vinyl", 0xcfd2c8, { mod: 3.4, i: 0.5 });
+    const near = function (r, f, pad) { if (!pole) return false; return Math.hypot(L.a(r, f) - pole.a, L.v(r, f) - pole.v) < pad; };
+    // a row along the far wall, heads to it, and one down each side wall that is not a window wall
+    let n = 0;
+    for (let r = -D / 2 + 1.0; r <= D / 2 - 1.0 + 1e-6; r += 1.7) {
+      if (near(r, W - 1.1, 1.9) || Math.abs(r - R.dr) < 1.2 && W < 3.4) continue;
+      L.furn("bed", r, W - 1.1, 0, -1, { len: 2.0, w: 0.95 });
+      // a bedside cabinet between each pair (low: the far wall is the building's, glazed)
+      if (r + 0.85 < D / 2 - 0.4 && !near(r + 0.85, W - 0.3, 1.3)) {
+        const Bc = L.at(r + 0.85, W - 0.01, 0, -1);
+        Bc.box(0, 0.24, 0, 0.44, 0.56, 0.46, 0xcfcac0); Bc.box(0, 0.472, 0.36, 0.38, 0.14, 0.008, 0xbab4a8); Bc.box(0, 0.476, 0.42, 0.1, 0.02, 0.012, 0x8a8f96);
+        Bc.box(0, 0.24, 0.56, 0.46, 0.02, 0.48, 0xb8b0a2); Bc.solid(-0.22, 0, 0.22, 0.47, 0, 0.58);
+      }
+      L.box(r, W - 0.04, 1.3, 0.2, 0.08, 0.08, 0x2a2d31); L.box(r, W - 0.09, 1.27, 0.14, 0.02, 0.06, 0xfff0c0, { glow: true });
+      n++;
+    }
+    for (const s of [-1, 1]) {
+      if (s < 0 ? R.xl : R.xr) continue;
+      for (let f = 2.2; f < W - 3.0; f += 1.7) { if (near(s * (D / 2 - 1.1), f, 1.9)) continue; L.furn("bed", s * (D / 2 - 1.1), f, -s, 0, { len: 2.0, w: 0.95 }); }
+    }
+    // their lockers on the corridor wall, either side of the door
+    for (const s of [-1, 1]) { const r0 = R.dr + s * 1.0, r1 = s * (D / 2 - 0.4), nl = max(0, min(6, Math.floor((Math.abs(r1 - r0)) / 0.42))); if (nl >= 2 && !near((r0 + r1) / 2, 0.3, 1.4)) L.furn("locker", (r0 + r1) / 2, 0.27, 0, 1, { n: nl }); }
+    K.wallClock(L.at(R.dr > 0 ? -D / 4 : D / 4, 0.01, 0, 1), 0, 2.3);
+    void P; void n;
+  };
+
   /* A PUBLIC OFFICE UPSTAIRS (passports, benefits): seats to wait on, a
      counter wall with windows across the room and the clerks behind it, a
      staff door at its end, the number called. */
@@ -840,7 +891,15 @@
     finish(P, -Ti, c0 + T / 2, Ti, c1 - T / 2, lk.mat, lk.tint, { mod: 3.4 });
     finish(P, cR + T / 2, c1 - T / 2, Ti, Q.S.v0, lk.mat, lk.tint, { mod: 4 });
     band(P, Q, X.fl.front, -1, c0, ln.w0, -Ti, Ti, lk, B, k, 1);
-    band(P, Q, X.fl.back, 1, c1, Bi, -Ti, cR, lk, B, k, 2);
+    const pole = info.kind === "firestation" ? firePole(Q) : null;
+    band(P, Q, pole ? X.fl.back.map(function (r) { return [r[0], r[1], Object.assign({ pole: pole }, r[2] || {})]; }) : X.fl.back, 1, c1, Bi, -Ti, cR, lk, B, k, 2);
+    if (pole) {                                                    // the pole, and the rail round its hole on three sides
+      P.cyl(pole.a, pole.v, 0, 0.1, P.H, 0xc9a24a, { seg: 12 });
+      const G = P.at(pole.a, pole.v, 1, 0);
+      for (const c of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) G.cyl(c[0], c[1], 0, 0.05, 1.05, 0xc9a24a, { seg: 8 });
+      for (const y of [0.5, 1.02]) { G.box(0, -0.6, y, 1.2, 0.04, 0.04, 0xc9a24a); G.box(0, 0.6, y, 1.2, 0.04, 0.04, 0xc9a24a); G.box(-0.6, 0, y, 0.04, 0.04, 1.2, 0xc9a24a); }
+      G.solid(-0.62, -0.62, 0.62, 0.62, 0, 1.05);
+    }
     P.wallV(cR, c1, Bi, null, WT);
     // in the corridor: a bench at the far end, a plant, the floor's directory by the stair, a bin, an extinguisher
     const fe = Q.liftSide < 0 ? Ti - 0.9 : -Ti + 0.9;             // the end with no lift in it
@@ -857,7 +916,7 @@
   // the rooms and the pieces, for the ground plans in city/downtown_rooms.js
   CR.upperKit = { ROOMS: ROOMS, roomCtx: roomCtx, LOOK: LOOK, lines: lines, whiteboard: whiteboard, pinboard: pinboard, coatStand: coatStand,
     kitchenette: kitchenette, stackRow: stackRow, bookStack: bookStack, wcPan: wcPan, basin: basin, rack: rack, hamper: hamper,
-    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner };
+    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole };
 
   /* ==========================================================================
      WHAT STANDS AT WORLD BUILD (city/buildings.js, as it declares the storey)

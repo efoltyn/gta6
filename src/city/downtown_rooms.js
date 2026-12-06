@@ -220,11 +220,15 @@
     P.wallV(Q.k1, VB, Bi, null, WT);
     finish(P, Q.k0 + T / 2, VB + T / 2, Q.k1 - T / 2, Bi, "vinyl", 0xf4f4f0, { mod: 3.0, i: 0.6 });
     shopCounter(P.at(CT.a, CT.v, 0, -1), CT.len, { band: TEAL, till: F.s });
-    // behind the clerk: the cigarette gantry on the back wall (a shuttered cabinet over a low cupboard)
+    // behind the clerk, under the back windows: a low back counter (its doors,
+    // the worktop, a cup stack and the card machine's charger on it). Nothing
+    // tall stands against the glass.
     { const G = P.at(CT.a, Bi - 0.01, 0, -1), gl = min(CT.len, 2.8);
-      G.box(0, 0.16, 0, gl, 0.86, 0.32, 0xd9d4c8); G.box(0, 0.16, 0.86, gl + 0.04, 0.03, 0.36, 0x3a3e46);
-      G.box(0, 0.11, 1.25, gl, 0.95, 0.22, 0x2a2d31); for (let i = 0; i < 4; i++) G.box(-gl / 2 + (i + 0.5) * gl / 4, 0.225, 1.29, gl / 4 - 0.03, 0.87, 0.008, 0x8a8f96);
-      G.solid(-gl / 2, 0, gl / 2, 0.32, 0, 0.9); }
+      G.box(0, 0.2, 0, gl, 0.82, 0.4, 0xd9d4c8); G.box(0, 0.2, 0.82, gl + 0.04, 0.03, 0.44, 0x3a3e46);
+      for (let i = 0; i < 3; i++) { G.box(-gl / 2 + (i + 0.5) * gl / 3, 0.405, 0.08, gl / 3 - 0.03, 0.66, 0.008, 0xcfcac0); G.box(-gl / 2 + (i + 0.5) * gl / 3 + gl / 6 - 0.12, 0.41, 0.62, 0.02, 0.12, 0.014, 0x8a8f96); }
+      for (let i = 0; i < 2; i++) G.cyl(-gl / 2 + 0.3 + i * 0.12, 0.25, 0.85, 0.09, 0.3, 0xf4f2ea, { seg: 10 });
+      G.box(gl / 2 - 0.35, 0.2, 0.85, 0.14, 0.05, 0.1, 0x2a2d31);
+      G.solid(-gl / 2, 0, gl / 2, 0.42, 0, 0.86); }
     newsRack(P.at(Q.k0 + 0.55, VB - 0.45, 0, -1)); newsRack(P.at(Q.k1 - 0.55, VB - 0.45, 0, -1));
     // ---- THE TICKET OFFICE behind its windows: a stool at each, the dispatcher's desk, lost property, the key cabinet
     finish(P, tk0, VB + T / 2, cR - T / 2, Bi, "vinyl", 0xd9d6cc, { mod: 3.6, i: 0.55 });
@@ -589,7 +593,142 @@
     K.wallClock(P.at(CT.a, w0 + 0.01, 0, 1), 2.6, 2.5);
     if (B.person) B.person({ x: F.X(ta, 8.2 + 0.97), z: F.Z(ta, 8.2 + 0.97), face: P.yaw(0, -1), job: "reader" });
   }
+  /* ==========================================================================
+     ENGINE CO. 7 (no city lot deals one today; ?cfg_BLD_CIVIC_FORCE=firestation
+     stands it). What stood in it was a paint strip, coats and boots as boxes
+     on a slab and a square brass stick (deleted from city/buildings.js). A
+     fire house's ground floor is its apparatus bay: two engine bays painted
+     on the sealed slab, the exhaust rail and its drop over each, the turnout
+     gear on open racks down one side, hose and breathing sets on the other,
+     the pole in the bay's back corner. Across the back: the day room and
+     its kitchen, the toilets, the watch office with its window on the bay
+     (the house watch is the clerk), the stair behind its door.
+     ========================================================================== */
+  // one set of turnout gear on a rack bay (front +f): the helmet on the shelf,
+  // the coat on its hook, the trousers pushed down over the boots
+  function turnout(L, r, seed) {
+    const TAN = 0xb89a5c, TAND = 0x9c8248, REF = 0xd8dcd0, YEL = 0xd8c040;
+    L.cyl(r, 0.24, 1.86, 0.3, 0.12, seed % 3 ? 0x1c1d20 : YEL, { seg: 12 }); L.cyl(r, 0.24, 1.98, 0.24, 0.1, seed % 3 ? 0x1c1d20 : YEL, { seg: 12 });
+    L.box(r, 0.24, 1.86, 0.42, 0.02, 0.34, seed % 3 ? 0x1c1d20 : YEL);                                                  // the brim
+    L.box(r, 0.26, 1.02, 0.46, 0.68, 0.2, TAN); L.box(r, 0.37, 1.04, 0.05, 0.62, 0.006, 0x2a2d31);                      // the coat, its zip
+    for (const e of [-1, 1]) { L.box(r + e * 0.26, 0.26, 1.08, 0.1, 0.6, 0.14, TAND); L.box(r + e * 0.26, 0.335, 1.16, 0.104, 0.05, 0.004, REF); }   // sleeves
+    for (const y of [1.12, 1.26]) L.box(r, 0.362, y, 0.46, 0.05, 0.004, REF);                                          // the reflective bands
+    L.box(r, 0.2, 1.62, 0.2, 0.08, 0.14, TAND);                                                                          // the collar on the hook
+    for (const e of [-0.09, 0.09]) { L.box(r + e, 0.3, 0.06, 0.14, 0.3, 0.26, 0x16171a); L.box(r + e, 0.34, 0.0, 0.15, 0.06, 0.32, 0x2a2b2e); }   // the boots
+    L.box(r, 0.3, 0.32, 0.36, 0.14, 0.3, TAN); L.box(r, 0.36, 0.38, 0.36, 0.04, 0.004, REF);                            // trousers pushed down over them
+  }
+  function gearRack(L, len, seed) {
+    const n = max(2, Math.floor(len / 0.62)), w = n * 0.62;
+    for (let i = 0; i <= n; i++) { const r = -w / 2 + i * 0.62; L.box(r, 0.26, 0, 0.04, 2.1, 0.5, 0x5a6068); }
+    L.box(0, 0.26, 1.78, w + 0.04, 0.03, 0.5, 0x6a7078); L.box(0, 0.26, 0.48, w + 0.04, 0.03, 0.5, 0x6a7078);          // the helmet shelf, the boot shelf
+    L.box(0, 0.04, 1.6, w, 0.04, 0.04, 0x8a9098);                                                                       // the hook rail
+    for (let i = 0; i < n; i++) turnout(L, -w / 2 + (i + 0.5) * 0.62, seed + i);
+    L.solid(-w / 2, 0, w / 2, 0.52, 0, 2.1);
+  }
+  // a wall rack of hose: brackets, the rolled lengths lying in them, couplings showing
+  function hoseRack(L, len) {
+    const n = max(2, Math.floor(len / 0.62));
+    for (const e of [-1, 1]) L.box(e * (len / 2 - 0.05), 0.02, 0.0, 0.05, 1.2, 0.04, 0x8a9098);
+    for (const y of [0.32, 0.86]) {
+      L.box(0, 0.22, y - 0.05, len, 0.03, 0.44, 0x8a9098);
+      for (let i = 0; i < n; i++) { const r = -len / 2 + (i + 0.5) * len / n; L.hcylF(r, 0.24, y + 0.2, 0.36, 0.5, i % 2 ? 0xb8412f : 0xc9ced4, { seg: 14 }); L.hcylF(r, 0.43, y + 0.2, 0.02, 0.16, 0xc9a24a, { seg: 10 }); }
+    }
+    L.solid(-len / 2, 0, len / 2, 0.46, 0, 1.3);
+  }
+  // breathing sets on a low stand against the wall: the frame, each set's back
+  // plate with its bottle, the mask bag hung on the rail below
+  function scbaRack(L, n) {
+    const w = n * 0.5;
+    for (const e of [-1, 1]) L.box(e * (w / 2 + 0.02), 0.2, 0, 0.04, 1.0, 0.4, 0x5a6068);
+    L.box(0, 0.2, 0.36, w + 0.08, 0.03, 0.4, 0x6a7078); L.box(0, 0.04, 0.9, w + 0.08, 0.04, 0.04, 0x8a9098);
+    for (let i = 0; i < n; i++) {
+      const r = -w / 2 + (i + 0.5) * 0.5;
+      L.box(r, 0.1, 0.4, 0.3, 0.58, 0.06, 0x1c1d20); L.cyl(r, 0.2, 0.39, 0.18, 0.56, 0xc9ced4, { seg: 12 }); L.cyl(r, 0.2, 0.95, 0.06, 0.07, 0x2a2d31, { seg: 8 });
+      L.box(r, 0.3, 0.12, 0.22, 0.22, 0.16, 0x2a2d31);
+    }
+    L.solid(-w / 2, 0, w / 2, 0.42, 0, 1.02);
+  }
+  function makeFirestation(b, kind, F) {
+    const Q = base(F, 19, 19);
+    if (!Q || !Q.S) return null;
+    const Ti = Q.Ti, Bi = Q.Bi;
+    Q.pole = U.firePole(Q);
+    Q.VB = Q.pole.VB;
+    Q.WO = min(5.0, max(4.0, (Q.colR + Ti) * 0.22));                         // the watch office
+    Q.tk0 = Q.colR - Q.WO;
+    Q.wcW = 3.4; Q.wc0 = Q.tk0 - Q.wcW - T / 2;
+    if (Q.VB < 12 || Q.wc0 + Ti < 6.4) return null;
+    Q.counter = { a: (Q.tk0 + Q.colR) / 2 + 0.3, v: Q.VB + 0.05, len: 1.8, deep: 0.8 };
+    return Q;
+  }
+  function buildFirestation(P, Q, B) {
+    const F = Q.F, Ti = Q.Ti, Bi = Q.Bi, VB = Q.VB, w0 = Q.w0, cR = Q.colR, S = Q.S, CT = Q.counter, H = P.H;
+    const WALL = 0xe9e4da, WT = { tint: WALL }, RED = 0xb8412f, YEL = 0xe0c03a;
+    // ---- THE BAY
+    finish(P, -Ti, w0, Ti, VB - T / 2, "concrete", 0xbfc2c4, { mod: 4.0, i: 0.6 });
+    const bw = 3.8, ab = min(3.1, Ti * 0.4), bv0 = w0 + 0.7, bv1 = VB - 1.0;
+    for (const e of [-1, 1]) {
+      const a = e * ab;
+      for (const s of [-1, 1]) P.box(a + s * bw / 2, (bv0 + bv1) / 2, 0.003, 0.12, 0.006, bv1 - bv0, YEL);            // the bay lines
+      P.box(a, bv0 + 0.9, 0.003, bw - 0.3, 0.006, 1.6, RED);                                                         // KEEP CLEAR at the door
+      for (let i = 0; i < 4; i++) P.box(a - bw / 2 + 0.55 + i * 0.9, bv0 + 0.9, 0.004, 0.18, 0.006, 1.5, 0xf2f2ee);
+      // the stop: a chock bar for the rear wheels; the exhaust rail overhead with its drop
+      P.box(a, VB - 2.2, 0, 1.8, 0.12, 0.22, YEL); P.solid(a - 0.9, VB - 2.31, a + 0.9, VB - 2.09, 0, 0.12);
+      P.box(a, (bv0 + bv1) / 2, H - 0.2, 0.16, 0.12, bv1 - bv0 - 1.0, 0x8a9098);
+      for (const vv of [bv0 + 0.6, bv1 - 0.6]) P.box(a, vv, H - 0.08, 0.06, 0.08, 0.06, 0x6a7078);
+      const dv = VB - 4.6;
+      P.box(a, dv, H - 0.34, 0.22, 0.14, 0.3, 0x2a2d31); P.cyl(a, dv, 1.55, 0.16, H - 1.9, 0x2a2d31, { seg: 10 });   // the trolley, the hose drop
+      P.cyl(a, dv, 1.25, 0.22, 0.3, RED, { seg: 10 });                                                                // its boot (the tail pipe goes in here)
+    }
+    P.light(-ab, (bv0 + bv1) / 2, { kind: "strip", r: 7, i: 0.6, along: "v" }); P.light(ab, (bv0 + bv1) / 2, { kind: "strip", r: 7, i: 0.6, along: "v" });
+    // the gear down the side with no lift on it; hose and breathing sets on the other
+    const gs = Q.liftSide > 0 ? -1 : (Q.liftSide < 0 ? 1 : -1), os = -gs, L = Q.L;
+    // (the racks stand in rows end-on to that wall, back to back, an aisle
+    //  between: never along the windows)
+    { const rl = min(3.2, Ti - ab - bw / 2 - 1.4), ra = gs * (Ti - 0.6 - rl / 2);
+      if (rl > 1.8) for (let i = 0, v = w0 + 2.2; i < 3 && v < VB - 3.4; i++, v += 2.6) {
+        gearRack(P.at(ra, v - 0.27, 0, -1), rl, 3 + i * 9); gearRack(P.at(ra, v + 0.27, 0, 1), rl, 7 + i * 9);
+      } }
+    { const v0 = w0 + 1.4, v1 = (L && Q.liftSide === os) ? L.v0 - 0.5 : VB - 3.0;
+      if (v1 - v0 > 2.6) hoseRack(P.at(os * (Ti - 0.01), v0 + min(3.0, v1 - v0 - 0.4) / 2 + 0.1, -os, 0), min(3.0, v1 - v0 - 0.4));
+      const sv0 = (L && Q.liftSide === os) ? L.v1 + 0.5 : v0 + 3.6;
+      if (VB - 2.4 - sv0 > 2.2) scbaRack(P.at(os * (Ti - 0.01), sv0 + 1.1, -os, 0), 4); }
+    // the pole into the back corner of the bay: the brass pole, the cushion ring round its foot
+    P.cyl(Q.pole.a, Q.pole.v, 0, 0.1, H, 0xc9a24a, { seg: 12 }); P.cyl(Q.pole.a, Q.pole.v, 0, 1.4, 0.08, RED, { seg: 20 });
+    P.solid(Q.pole.a - 0.06, Q.pole.v - 0.06, Q.pole.a + 0.06, Q.pole.v + 0.06, 0, H);
+    K.bin(P, -Ti + 0.5, w0 + 0.6); K.wallClock(P.at(0, VB - T / 2, 0, -1), 0, 2.6);
+    // ---- THE BACK: day room | toilets | the watch office's window | the stair
+    P.wallA(VB, -Ti, Q.tk0, [{ c: (-Ti + Q.wc0) / 2, w: 1.6, h: 2.2 }, { c: Q.wc0 + 0.75, w: 0.95, leaf: { hinge: 1, side: 1, color: 0xd8d2c4 } }], WT);
+    K.counterWall(P, VB, Q.tk0, cR, [{ c: CT.a, w: CT.len }], { tint: WALL, pub: -1, band: RED, top: 0x3a3e46, body: 0xcfd2d6, doors: [{ c: Q.tk0 + 0.6, w: 0.85, leaf: { hinge: -1, side: 1, color: 0x8a8f96 } }] });
+    P.wallA(VB, cR, Ti, [{ c: (cR + Ti) / 2, w: 0.95, leaf: { hinge: 1, side: 1, color: 0x8a8f96 } }], WT);
+    finish(P, cR + T / 2, VB + T / 2, Ti, S.v0, "vinyl", 0xd9d6cc, { mod: 4 });
+    P.wallV(cR, VB, Bi, null, WT); P.wallV(Q.wc0, VB, Bi, null, WT); P.wallV(Q.tk0, VB, Bi, null, WT);
+    // the day room: the kitchen on the back wall, the table, the sofas round the TV
+    finish(P, -Ti, VB + T / 2, Q.wc0 - T / 2, Bi, "vinyl", 0xd8d0c0, { mod: 3.4, i: 0.6 });
+    const dw = Q.wc0 + Ti;
+    U.kitchenette(P.at(-Ti + min(3.6, dw * 0.45) / 2 + 0.2, Bi - 0.01, 0, -1), min(3.6, dw * 0.45));
+    P.furn("table", -Ti + min(3.6, dw * 0.45) / 2 + 0.3, Bi - 3.1, 1, 0, { len: 2.4, deep: 1.0, seats: 8 });
+    const sa = Q.wc0 - min(2.4, dw * 0.3);
+    P.furn("sofa", sa, VB + 1.2, 0, 1, { len: 2.2 }); P.furn("armchair", Q.wc0 - 0.7, VB + 2.9, -1, 0, {});
+    P.furn("coffee", sa, VB + 2.6, 0, 1, { len: 1.1, deep: 0.6 });
+    if (P.tv) P.tv(sa, Bi - 0.12, 0, -1, { w: 1.2 });
+    // the toilets
+    const wcx = U.roomCtx(P, F, B, { ac: (Q.wc0 + Q.tk0) / 2, vWall: VB, dir: 1, W: Bi - VB - T / 2, D: Q.tk0 - Q.wc0 - T, doorA: Q.wc0 + 0.75,
+      lk: { wall: WALL, room: "tile", rtint: 0xe9eef0, leaf: 0xd8d2c4 }, kind: "wc", seed: 5, xl: false, xr: false });
+    try { U.ROOMS.wc(wcx); } catch (e) { if (window.console) console.warn("[fire station] wc", e); }
+    // the watch office: the house watch at the window, the radio desk, the run board, the alarm printer
+    finish(P, Q.tk0 + T / 2, VB + T / 2, cR - T / 2, Bi, "vinyl", 0xd9d6cc, { mod: 3.4, i: 0.55 });
+    P.furn("taskChair", CT.a, VB + 1.2, 0, -1, {});
+    { const Dk = P.at((Q.tk0 + cR) / 2, Bi - 1.0, 0, -1);
+      Dk.box(0, 0, 0.72, min(2.4, Q.WO - 1.2), 0.04, 0.8, 0x3a3e46); for (const e of [-1, 1]) Dk.box(e * (min(2.4, Q.WO - 1.2) / 2 - 0.05), 0, 0, 0.05, 0.72, 0.74, 0x2a2d31);
+      Dk.box(-0.5, 0.2, 0.76, 0.5, 0.14, 0.3, 0x1c1e22); Dk.box(-0.5, 0.05, 0.8, 0.4, 0.06, 0.004, 0x58e0a0, { glow: true });   // the base station radio
+      Dk.cyl(-0.3, 0.1, 0.76, 0.012, 0.3, 0x1c1e22, { seg: 6 }); Dk.box(0.4, 0.2, 0.76, 0.5, 0.32, 0.04, C.dark); Dk.box(0.4, 0.178, 0.775, 0.46, 0.28, 0.004, C.screen, { glow: true });
+      Dk.box(0, 0.36, 1.2, min(2.2, Q.WO - 1.4), 0.9, 0.03, 0xf2f2ee);                                                  // the run board over it
+      for (let i = 0; i < 5; i++) Dk.box(-0.6 + i * 0.3, 0.37, 1.35 + (i % 3) * 0.22, 0.22, 0.12, 0.004, i % 2 ? RED : 0x2f5fa8);
+      Dk.solid(-1.2, -0.4, 1.2, 0.4, 0, 0.76); Dk.furn("taskChair", 0, -0.85, 0, 1, {}); }
+  }
   CR.extra.library = { make: makeLibrary, build: buildLibrary };
+  CR.extra.firestation = { make: makeFirestation, build: buildFirestation };
   CR.extra.transit = { make: makeTransit, build: buildTransit };
   CR.extra.eyewear = { make: makeEyewear, build: buildEyewear };
   CR.extra.raceway = { make: makeRaceway, build: buildRaceway };
