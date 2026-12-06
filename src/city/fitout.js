@@ -92,6 +92,18 @@
     // the eager `b` carries the whole record (group, lbox, clearFloorPoint);
     // a spread copy handed in later must not replace it.
     if (!s.b.group && b.group) s.b = b;
+    /* A REBUILT SHELL ON THE SAME SPOT (a streamed town is built, freed and
+       built again; a mini-city builds its shells twice) is a new building:
+       the site took the first record and kept fitting every floor out into
+       that shell's group, long since out of the scene, so no shop in those
+       towns ever showed its floor, its counter or its rooms. The new shell's
+       declarations replace the old site's. */
+    else if (b.group && s.b.group && b.group !== s.b.group) {
+      freeSite(s);
+      s.b = b; s.wx = null; s.wy = null; s.wz = null;
+      s.floors = Object.create(null); s.live = Object.create(null);
+      SITE_LIST = null;
+    }
     return s;
   }
   // DECLARE a floor. `prog` names the planner; `rect` is the host-local usable
