@@ -1151,6 +1151,7 @@
      him, somebody he is fighting) still has him. */
   function tickPosts(dt) {
     if (!V || !L) return;
+    if (CBZ.CONFIG && CBZ.CONFIG.GOV_POSTS_RECOVER === false) return;      // (a probe's A/B switch)
     const P = CBZ.player, armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     const posts = [[V.speaker, 0, L.zLect - 0.74, 0], [V.clerk, L.clerk.x, L.clerk.z - 0.78, 0]];
     for (let i = 0; i < posts.length; i++) {
