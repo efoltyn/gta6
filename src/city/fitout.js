@@ -712,7 +712,8 @@
        knob, a crystal drop: a box cannot be any of them. (x,y,z) the centre,
        building-local, as box():
          o.shape "cyl"   an upright cylinder, an ellipse w (x) by d (z), h tall;
-                         o.faces bit 4 / 8 = the top / bottom cap
+                         o.faces bit 4 / 8 = the top / bottom cap; o.taper = the
+                         foot's size over the head's (1 = straight)
          o.shape "hcyl"  a cylinder lying along the piece's own x (o.yaw turns
                          it): w long, h by d across; bits 1 / 2 = its end caps
          o.shape "oct"   a cut drop: an eight-faced bipyramid w x h x d
@@ -775,19 +776,21 @@
         }
         return true;
       }
-      // "cyl": upright
+      // "cyl": upright. o.taper: the foot's size over the head's (a turned
+      // leg 0.7, a shade wider at its mouth 2.5); w and d are the head's
       rx = w / 2; rz = d / 2;
+      const tp = o.taper > 0 ? o.taper : 1;
       const hh = h / 2, R = (rx + rz) / 2, B0 = [], B1 = [];
       for (let i = 0; i <= n; i++) {
         const a = i / n * 2 * Math.PI, c = Math.cos(a), sn = Math.sin(a);
-        B0.push(V(rx * c, -hh, rz * sn, c / rx, 0, sn / rz, R * a, -hh));
+        B0.push(V(rx * tp * c, -hh, rz * tp * sn, c / rx, 0, sn / rz, R * a, -hh));
         B1.push(V(rx * c, hh, rz * sn, c / rx, 0, sn / rz, R * a, hh));
       }
       for (let i = 0; i < n; i++) { tri(B0[i], B1[i], B1[i + 1]); tri(B0[i], B1[i + 1], B0[i + 1]); }
       for (const e of [1, -1]) {
         if (!(faces & (e > 0 ? 4 : 8))) continue;
-        const m = V(0, e * hh, 0, 0, e, 0, 0, 0), ring = [];
-        for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI; ring.push(V(rx * Math.cos(a), e * hh, rz * Math.sin(a), 0, e, 0, rx * Math.cos(a), rz * Math.sin(a))); }
+        const m = V(0, e * hh, 0, 0, e, 0, 0, 0), ring = [], k = e > 0 ? 1 : tp;
+        for (let i = 0; i <= n; i++) { const a = i / n * 2 * Math.PI; ring.push(V(rx * k * Math.cos(a), e * hh, rz * k * Math.sin(a), 0, e, 0, rx * Math.cos(a), rz * Math.sin(a))); }
         for (let i = 0; i < n; i++) { if (e > 0) tri(m, ring[i + 1], ring[i]); else tri(m, ring[i], ring[i + 1]); }
       }
       return true;

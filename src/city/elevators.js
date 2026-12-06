@@ -230,14 +230,29 @@
   const CAB_STD = { half: 1.45, iw: 2.06, dep: 2.2, gdoor: 2.0, dhw: 0.78, leafHW: 0.76, side: 1.04, frameLat: 1.02, hw: 1.3, hd: 1.25 };
   const CAB_CMP = { half: 0.92, iw: 1.42, dep: 1.85, gdoor: 1.7, dhw: 0.56, leafHW: 0.54, side: 0.74, frameLat: 0.72, hw: 0.92, hd: 0.9 };
 
-  function pickLobby(b) {
+  /* ONE ANSWER PER SHELL. A block of flats plans its halls round the lift
+     (city/res_plan.js) and may ask before the lift is built, on the shell
+     record the furnisher holds; the lot's record asks again when it builds.
+     Both records share the shell's group, so the first answer is kept there.
+     `want` { side, lat }: the slot the asker would like (the end of the
+     hall); a block of flats' own wish is asked for when none is given. */
+  function pickLobby(b, want) {
+    const ud = b.group && b.group.userData;
+    if (ud && ud.liftPick !== undefined) return ud.liftPick;
+    if (!want && b.home && !b.hangar && CBZ.resLiftWant) { try { want = CBZ.resLiftWant(b); } catch (e) { want = null; } }
+    const r = pickLobbyFresh(b, want || null);
+    if (ud) ud.liftPick = r;
+    return r;
+  }
+  CBZ.cityLiftPick = function (b, want) { return b && b.w != null ? pickLobby(b, want) : null; };
+  function pickLobbyFresh(b, want) {
     const w = b.w, d = b.d, S = slabInfo(b), ds = doorSideOf(b);
     const avoid = interiorAvoids(b);
     const faces = [];
     for (const c of [3, 0, 1]) if (c !== ds && c !== OPP[ds]) faces.push(c);
     if (ds !== 2 && OPP[ds] !== 2) faces.push(2);
     faces.push(OPP[ds]);                                      // back wall: last resort
-    function tryFace(side, strict, V) {
+    function tryFace(side, strict, V, only) {
       const f = faceInfo(side, w, d);
       const CABHALF = V.half;                                 // cab room half-width + a touch of margin (variant-driven)
       // The walkable LATERAL band on this face, in face-tangent coords centred
@@ -262,7 +277,8 @@
       // toward both edges. The mega-tower deck holds the alcove beside the
       // central drive-in bay so the hangar roll-out lane stays open.
       let slots;
-      if (b.hangar) {
+      if (only != null) slots = [only];
+      else if (b.hangar) {
         slots = [f.span * 0.30, -f.span * 0.30, f.span * 0.38, -f.span * 0.38];
       } else {
         slots = [latMid, latMid + 1.2, latMid - 1.2, latMid + 2.4, latMid - 2.4, latMid + 3.4, latMid - 3.4];
@@ -289,6 +305,9 @@
     }
     // try the STANDARD walk-in cab first (strict avoids, then relaxed), then
     // fall back to the COMPACT cab — a tight tower still gets a working lift.
+    // the asked-for slot first (only the shell's own reservations can refuse it)
+    if (want && want.side != null && want.side !== ds)
+      for (const V of [CAB_STD, CAB_CMP]) { const r = tryFace(want.side, false, V, want.lat); if (r) return r; }
     for (const V of [CAB_STD, CAB_CMP]) {
       for (const side of faces) { const r = tryFace(side, true, V); if (r) return r; }
       for (const side of faces) { const r = tryFace(side, false, V); if (r) return r; }
@@ -449,8 +468,19 @@
     // the served levels, bottom to top: the lobby, the Spire's penthouse loft
     // (its owner rides home to the top interior floor), the roof
     const levels = [{ base: 0, roof: false, name: "Ground" }];
+    const mids = [];
     const loftY = b.home && b.home.loftY != null ? b.home.loftY : null;
-    if (loftY != null && loftY > 3.5 && loftY < h - 2.8) levels.push({ base: loftY, roof: false, name: "Penthouse" });
+    if (loftY != null) mids.push({ base: loftY, roof: false, name: "Penthouse" });
+    // a listed home's own storey: whoever buys the flat rides to its floor
+    if (b.home && b.home.listed && !b.hangar && loftY == null && b.home.floorY != null)
+      mids.push({ base: b.home.floorY, roof: false, name: "Floor " + (Math.round(b.home.floorY / FH) + 1) });
+    // the pool floor of a tower that has one
+    if (b.poolY != null) mids.push({ base: b.poolY, roof: false, name: "Pool" });
+    mids.sort(function (p, q) { return p.base - q.base; });
+    for (const m of mids) {
+      const last = levels[levels.length - 1];
+      if (m.base > 3.5 && m.base < h - 2.8 && m.base - last.base > 3.0) levels.push(m);
+    }
     levels.push({ base: h, roof: true, name: "Roof" });
     const cabs = levels.map(function (L) {
       const c = cabAt(L.base, L.roof);

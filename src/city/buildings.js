@@ -8140,12 +8140,11 @@
   // ask the mix, then dress. `where:"above"` = the storeys over a storefront.
   function coherentFloor(b, baseY, kind, where, archetype) {
     if (!interiorsV2() || !CBZ.interiorMix || CBZ.CONFIG.INTERIOR_COHERENCE_V1 === false) return null;
-    // a VACANT residential tower keeps its vacancy — the empty vocabulary is the
-    // design (an unlet floor mid-renovation), not an absence of one.
-    let prog;
-    if (kind === "home" && CBZ.CONFIG.INTERIORS_INTENTIONAL_V1 !== false && CBZ.hash01
-        && CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34) prog = "empty";
-    else prog = CBZ.interiorMix({ kind: kind, where: where || null, archetype: archetype || null,
+    // (a block of flats is never a stack of bare slabs: a third of them used
+    // to be dealt "empty" on every storey under the listed home, ground floor
+    // included. A half-let block now keeps its walls and has empty FLATS:
+    // interior_programs.js progResidential `unlet`.)
+    const prog = CBZ.interiorMix({ kind: kind, where: where || null, archetype: archetype || null,
       floor: floorIdx(b, baseY), floors: floorsOf(b), b: b });
     return prog ? dressFloorWith(b, baseY, prog) : null;
   }
@@ -8355,256 +8354,33 @@
     return anchors;
   }
 
-  // THE PENTHOUSE — the apex home filling the top floor of the mega-tower. This
-  // is the loft turned all the way up: a marble plinth bedroom with a four-poster
-  // king, a sunken lounge ringed by a wraparound sectional + a wall-spanning TV, a
-  // marble kitchen island with a waterfall counter + bar stools, a long dining
-  // table, a glowing CHANDELIER, a private home BAR with a backlit bottle wall, a
-  // grand piano, gold accent columns by the glass, a luxe rug, and warm cove
-  // lighting. Everything dressed at `baseY` (the top interior floor); the glass
-  // curtain wall (from the modern shell) rings it on all sides. The elevator +
-  // the penthouse door both land the owner right here. Draw-call-cheap (shared
-  // cached mats via b.lbox; no per-floor furniture — only the top floor is dressed).
+  /* THE PENTHOUSE is a home with rooms (city/penthouse.js): a foyer off the
+     lift, a front door, a gallery, a study, a games room, a master suite, a
+     guest room, and a great room with the kitchen in it. It was one square
+     white floor with a bed on a plinth in a corner and blocks for a kitchen,
+     a bar and a piano. A shell it cannot plan gets a storey of flats. */
   function furnishPenthouse(b, baseY) {
-    return bounded(b, "penthouse", function () { return furnishPenthouseBody(b, baseY); });
-  }
-  function furnishPenthouseBody(b, baseY) {
-    const W = b.w, D = b.d, FHl = b.FH || FH;
-    const Y = baseY || 0;
-    const lb = (x, y, z, w, h, d, c, o) => b.lbox(x, Y + y, z, w, h, d, c, o || { cast: false });
-    const glow = (x, y, z, w, h, d, c, ei) => b.lbox(x, Y + y, z, w, h, d, c, { emissive: c, ei: ei || 0.5, cast: false });
-    // PROPS_PURPOSE anchors (world = local + b.ox/b.oz; y = the penthouse floor)
-    const abx = b.ox != null ? b.ox : 0, abz = b.oz != null ? b.oz : 0;
-    const seatPH = (x, z, face, kind) => { if (CBZ.propRegisterSeat) CBZ.propRegisterSeat(abx + x, Y, abz + z, face, kind, null); };
-    // THE KIT BRIDGE, and this room is the one that most deserves it: the
-    // penthouse is the apex interior in the game and every seat in it was a
-    // 0.90-topped velvet block declaring nothing. `lift` puts a piece on the
-    // master-bedroom plinth. Returns null → the caller's own boxes stand.
-    const kitPH = (name, x, z, yaw, o, lift) => {
-      const F = CBZ.furnish;
-      if (!F || typeof F[name] !== "function") return null;
-      const oo = { box: b.lbox, ox: abx, oz: abz };
-      if (o) for (const kk in o) if (oo[kk] === undefined) oo[kk] = o[kk];
-      try { return F[name](x, Y + (lift || 0), z, yaw, oo); } catch (e) { return null; }
-    };
-    const MARBLE = 0xe6e8ee, GOLD = 0xcaa64a, DARKWOOD = 0x3a2b1e, VELVET = 0x5a1622, STONE = 0x9aa0a8;
-    // ---- a polished MARBLE floor slab covering the whole penthouse ----
-    lb(0, 0.02, 0, W - 1.4, 0.04, D - 1.4, 0xc8ccd4);
-    // ---- warm COVE light running the perimeter + a central CHANDELIER ----
-    for (let i = -1; i <= 1; i++) glow(i * (W / 3.0), FHl - 0.22, 0, W / 4.2, 0.08, 0.35, 0xffe6c0, 0.5);
-    glow(0, FHl - 0.55, 0, 1.0, 0.5, 1.0, 0xfff0d0, 0.85);                          // chandelier body
-    for (let a = 0; a < 8; a++) { const an = a / 8 * 6.283; glow(Math.cos(an) * 0.7, FHl - 0.5, Math.sin(an) * 0.7, 0.16, 0.3, 0.16, 0xffe6a0, 0.7); }  // chandelier drops
-    // ---- MASTER BEDROOM on a raised marble plinth in the back corner ----
-    lb(-W / 2 + 3.0, 0.08, -D / 2 + 3.2, 6.2, 0.16, 5.4, MARBLE);                   // plinth
-    // THE KING, on the plinth (lift 0.16). yaw PI puts the pillows at the -z
-    // end, between the four-poster posts and under the velvet headboard wall,
-    // exactly where they were. It also drops the mattress from an absurd 1.03
-    // (chest height on a 1.8 u character — you would climb it) to 0.71 above
-    // the floor: 0.55 above the plinth it stands on, the real number.
-    if (!kitPH("bed", -W / 2 + 3.0, -D / 2 + 3.2, Math.PI,
-      { len: 2.4, wide: 2.8, tone: { linen: 0x6b7da0, frame: DARKWOOD } }, 0.16)) {
-      lb(-W / 2 + 3.0, 0.55, -D / 2 + 3.2, 3.0, 0.5, 2.4, DARKWOOD);                  // king frame
-      lb(-W / 2 + 3.0, 0.9, -D / 2 + 3.2, 2.8, 0.26, 2.3, 0x6b7da0);                  // mattress
-      // PROPS_PURPOSE: the king is already character-sized — register it
-      // sleepable (head at the -z pillow end, mattress top 1.03).
-      if (CBZ.propRegisterBed) CBZ.propRegisterBed(abx + (-W / 2 + 3.0), Y, abz + (-D / 2 + 3.2), 0, -1, 2.3, Y + 1.03, "bed", null);
-      lb(-W / 2 + 3.0, 1.12, -D / 2 + 2.2, 2.8, 0.3, 0.6, 0xe8e8ee);                  // pillows
-    }
-    lb(-W / 2 + 3.0, 2.0, -D / 2 + 4.5, 3.2, 1.6, 0.2, VELVET);                     // velvet headboard wall
-    for (const s of [-1, 1]) { lb(-W / 2 + 3.0 + s * 1.7, 1.4, -D / 2 + 2.0, 0.12, 2.6, 0.12, GOLD); }  // four-poster posts (front)
-    for (const s of [-1, 1]) { lb(-W / 2 + 3.0 + s * 1.7, 0.45, -D / 2 + 4.4, 0.5, 0.7, 0.5, DARKWOOD); glow(-W / 2 + 3.0 + s * 1.7, 0.95, -D / 2 + 4.4, 0.4, 0.16, 0.4, 0xffe6b0, 0.5); }  // nightstands + lamps
-    // ---- SUNKEN LOUNGE: wraparound sectional facing a wall-spanning media wall ----
-    lb(0, 0.02, D / 2 - 5.0, 8.5, 0.04, 5.0, 0x4a3550);                             // luxe rug
-    // THE WRAPAROUND SECTIONAL, composed from three kit sofas in one velvet:
-    // a 7 m main run facing the media wall plus a return down each side. Same
-    // centres, same yaws, same colour — but arms, seat seams and a real 0.40
-    // cushion, and every anchor declares it.
-    const phSofa = { tone: { cloth: 0x6b2230, frame: DARKWOOD } };
-    if (!kitPH("sofa", 0, D / 2 - 3.2, 0, { len: 7.0, tone: phSofa.tone })) {
-      lb(0, 0.5, D / 2 - 3.2, 7.0, 0.65, 1.2, 0x6b2230);                            // sofa back run (velvet)
-      for (const sx of [-2.2, 0, 2.2]) seatPH(sx, D / 2 - 3.2, 0, "sofa");          // main run faces the TV (+z)
-    }
-    for (const s of [-1, 1]) {
-      if (kitPH("sofa", s * 3.4, D / 2 - 4.6, -s * Math.PI / 2, { len: 3.0, tone: phSofa.tone })) continue;
-      lb(s * 3.4, 0.5, D / 2 - 4.6, 1.2, 0.65, 3.0, 0x6b2230); seatPH(s * 3.4, D / 2 - 4.6, -s * Math.PI / 2, "sofa");   // sectional returns face centre
-    }
-    if (!kitPH("coffee", 0, D / 2 - 5.6, 0, { len: 2.6, deep: 1.1, tone: { wood: GOLD } }))
-      lb(0, 0.42, D / 2 - 5.6, 2.6, 0.42, 1.1, GOLD);                               // gold coffee table
-    lb(0, 1.5, D / 2 - 0.3, 5.0, 2.2, 0.12, 0x101319);                             // wall-spanning TV
-    glow(0, 1.5, D / 2 - 0.36 - SCREEN_GAP - 0.025,
-      4.6, 1.8, 0.05, 0x39516a, 0.45);                                  // glass faces lounge
-    // ---- MARBLE KITCHEN: island w/ waterfall counter + stools + back run ----
-    lb(W / 2 - 3.4, 0.55, 0.4, 2.2, 1.0, 4.6, STONE);                              // island body
-    lb(W / 2 - 3.4, 1.08, 0.4, 2.4, 0.1, 4.9, MARBLE);                             // waterfall worktop
-    // bar stools face the island (+x). Kit stools: cushion at the real 0.68 for
-    // a 1.08 worktop, not a 0.90 post you would have to vault.
-    for (let i = -1; i <= 1; i++) {
-      const sz = 0.4 + i * 1.4;
-      if (kitPH("stool", W / 2 - 5.0, sz, Math.PI / 2, { tone: { cloth: GOLD } })) continue;
-      lb(W / 2 - 5.0, 0.45, sz, 0.5, 0.9, 0.5, DARKWOOD); glow(W / 2 - 5.0, 0.92, sz, 0.42, 0.1, 0.42, GOLD, 0.3); seatPH(W / 2 - 5.0, sz, Math.PI / 2, "stool");
-    }
-    lb(W / 2 - 1.3, 0.6, -D / 2 + 3.4, 1.0, 1.1, 4.4, 0x49505b);                   // back counter run
-    glow(W / 2 - 1.0, 1.7, -D / 2 + 3.4, 0.05, 0.9, 3.2, 0x9fe0ff, 0.3);           // backsplash glow
-    // ---- a HOME BAR with a backlit bottle wall in the far corner ----
-    lb(W / 2 - 2.4, 0.55, D / 2 - 2.6, 1.0, 1.0, 3.0, DARKWOOD);                   // bar counter
-    glow(W / 2 - 1.0, 1.8, D / 2 - 2.6, 0.06, 1.6, 2.6, 0x39d0ff, 0.5);            // backlit bottle shelf
-    for (let i = -2; i <= 2; i++) lb(W / 2 - 1.2, 1.4 + (i % 2) * 0.5, D / 2 - 2.6 + i * 0.5, 0.12, 0.4, 0.12, [0x6fbf73, 0xbf6f6f, 0xc7b06f][(i + 2) % 3]);  // bottles
-    // ---- a long DINING table with chairs ----
-    lb(W / 2 - 7.5, 0.5, D / 2 - 4.5, 1.4, 0.5, 3.8, DARKWOOD);
-    glow(W / 2 - 7.5, 0.78, D / 2 - 4.5, 0.9, 0.04, 3.2, 0xffe6c0, 0.18);          // candlelit runner
-    // chairs face the table. Kit chairs in the room's velvet: 0.45 cushion,
-    // raked back, declared — the old six were 0.9 blocks with a "chair" label.
-    for (let i = -1; i <= 1; i++) for (const s of [-1, 1]) {
-      const dcx = W / 2 - 7.5 + s * 1.1, dcz = D / 2 - 4.5 + i * 1.2, dface = Math.atan2(-s * 1.1, -i * 1.2);
-      if (kitPH("chair", dcx, dcz, dface, { tone: { cloth: VELVET } })) continue;
-      lb(dcx, 0.45, dcz, 0.5, 0.9, 0.5, VELVET); seatPH(dcx, dcz, dface, "chair");
-    }
-    // ---- a GRAND PIANO near the lounge ----
-    lb(-W / 2 + 3.0, 0.45, D / 2 - 4.0, 2.4, 0.5, 1.6, 0x14171c);                  // body
-    lb(-W / 2 + 3.0, 0.78, D / 2 - 3.2, 2.4, 0.08, 0.4, 0x14171c);                 // open lid hint
-    for (let i = -1; i <= 1; i++) lb(-W / 2 + 2.0, 0.2, D / 2 - 4.0 + i * 0.5, 0.1, 0.4, 0.1, 0x14171c);  // legs
-    // ---- GOLD accent columns flanking the glass + big planters ----
-    for (const s of [-1, 1]) lb(s * (W / 2 - 1.0), FHl / 2, 0, 0.3, FHl, 0.3, GOLD);
-    lb(-W / 2 + 2.2, 0.5, D / 2 - 2.4, 1.0, 1.0, 1.0, 0x3f9a4f);                    // planter
-    lb(W / 2 - 2.0, 0.5, -D / 2 + 2.2, 1.0, 1.0, 1.0, 0x3f9a4f);
-    // ---- statement ART on the solid back stretches ----
-    glow(-W / 2 + 0.22, 2.0, 0, 0.05, 1.6, 2.6, 0xc792ea, 0.22);
-    glow(0, 2.6, -D / 2 + 0.22, 2.6, 1.2, 0.05, GOLD, 0.2);
-
-    // ====================================================================
-    // FILL THE WASTED FLOOR: the bedroom/lounge/kitchen ring the perimeter and
-    // leave the deep mid-band empty. A real luxury floor zones it into private
-    // amenities. Everything point-gated so the door/stair aisle stays walkable.
-    // ====================================================================
-    const zone = (x, y, z, w, h, d, c, o) => {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, 1.2)) lb(x, y, z, w, h, d, c, o);
-    };
-    const zoneGlow = (x, y, z, w, h, d, c, ei) => {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, 1.2)) glow(x, y, z, w, h, d, c, ei);
-    };
-
-    // ---- HOME GYM in the back-CENTRE (rubber floor + rack, bench, treadmill) ----
-    const gx = 0, gz = -D / 2 + 3.4;
-    zone(gx, 0.02, gz, 5.0, 0.05, 4.0, 0x1c1f24);                                  // rubber gym floor
-    zone(gx - 1.6, 1.1, gz - 1.2, 0.16, 2.2, 1.6, 0x2a2f37);                       // squat-rack uprights
-    zone(gx - 1.6, 2.0, gz - 1.2, 0.16, 0.16, 1.6, 0x44505c);                      // barbell on rack
-    zone(gx + 0.4, 0.45, gz + 0.4, 0.5, 0.45, 1.7, 0x14171c);                      // flat bench pad
-    zone(gx + 1.9, 0.18, gz + 0.6, 1.0, 0.3, 1.8, 0x2a2f37);                       // treadmill deck
-    zone(gx + 1.9, 0.9, gz - 0.4, 1.0, 0.7, 0.1, 0x14171c);                        // treadmill console
-    for (let i = 0; i < 4; i++) zone(gx - 2.2, 0.18 + i * 0.06, gz + 1.5 - i * 0.18, 0.7, 0.16, 0.16, [0x6a7078, 0x55606e][i & 1]);  // dumbbell rack
-    zoneGlow(gx, FHl - 0.24, gz, 3.0, 0.06, 0.3, 0xeaf2ff, 0.3);                   // gym strip light
-
-    // ---- HOME OFFICE / STUDY mid-floor (-x of centre): desk, chair, shelves ----
-    const ox = -W / 6, oz = -1.0;
-    zone(ox, 0.4, oz, 1.8, 0.7, 0.9, DARKWOOD);                                    // executive desk pedestal
-    zone(ox, 0.78, oz, 1.95, 0.08, 1.0, MARBLE);                                   // stone desktop
-    zoneGlow(ox, 1.0, oz - 0.3, 0.7, 0.4, 0.05, 0x39516a, 0.4);                    // monitor glow
-    zone(ox, 0.45, oz + 0.9, 0.6, 0.5, 0.6, 0x14171c);                             // leather chair seat
-    zone(ox, 0.95, oz + 1.15, 0.6, 0.7, 0.12, 0x14171c);                           // chair back
-    if (!b.clearFloorPoint || b.clearFloorPoint(ox, oz - 1.6, 1.0)) {             // bookshelves behind the desk
-      lb(ox, 1.1, oz - 1.6, 2.6, 2.0, 0.5, DARKWOOD);
-      for (let s = 0; s < 4; s++) glow(ox - 0.9 + s * 0.6, 0.6 + (s & 1) * 0.8, oz - 1.4, 0.4, 0.4, 0.16, [0x8a5a2b, 0x5b8bff, 0x4caf6e, VELVET][s], 0.0);
-    }
-
-    // ---- LIBRARY / READING LOUNGE in the mid-+z band: armchairs + low table ----
-    const lx2 = -W / 6, lz2 = D / 2 - 6.0;
-    zone(lx2, 0.02, lz2, 4.0, 0.04, 3.4, 0x3a2f3a);                                // reading rug
-    for (const s of [-1, 1]) { zone(lx2 + s * 1.1, 0.45, lz2, 1.0, 0.5, 1.0, 0x5a4f6a); zone(lx2 + s * 1.1, 0.9, lz2 - 0.4, 1.0, 0.6, 0.16, 0x5a4f6a); }  // facing armchairs
-    zone(lx2, 0.35, lz2, 0.9, 0.35, 0.9, GOLD);                                    // brass side table
-    zone(lx2, 0.7, lz2, 0.16, 1.4, 0.16, 0x2a2f37);                               // floor lamp pole
-    zoneGlow(lx2, 1.55, lz2, 0.42, 0.3, 0.42, 0xffe6b0, 0.6);                      // lamp shade
-
-    // ---- WINE WALL / CELLAR DISPLAY against the -x wall (backlit bottle racks) ----
-    const wz = 1.0;
-    zone(-W / 2 + 1.0, 1.3, wz, 0.6, 2.4, 4.0, 0x241a14);                          // wine cabinet body
-    zoneGlow(-W / 2 + 1.3, 1.4, wz, 0.05, 1.8, 3.6, 0x8a1622, 0.35);              // backlit cellar glow
-    for (let i = -3; i <= 3; i++) zone(-W / 2 + 1.25, 1.4 + (i & 1) * 0.45, wz + i * 0.55, 0.12, 0.34, 0.12, [0x3a1d22, 0x2a1f14, 0x401820][(i + 3) % 3]);  // bottles
-
-    // ---- WALK-IN CLOSET nook beside the bedroom (open wardrobe runs + island) ----
-    const cx2 = -W / 2 + 2.4, cz2 = -1.4;
-    if (!b.clearFloorPoint || b.clearFloorPoint(cx2, cz2, 1.0)) {
-      lb(cx2, 1.1, cz2, 1.0, 2.0, 3.0, 0x2e2620);                                  // wardrobe carcass
-      for (let i = -2; i <= 2; i++) lb(cx2 + 0.2, 1.5, cz2 + i * 0.5, 0.12, 0.9, 0.18, [0x55606e, 0x6b4a2a, 0x49505b, VELVET, 0x3a4250][(i + 2) % 5]);  // hung garments
-      glow(cx2, 2.0, cz2, 0.06, 0.08, 2.6, 0xfff0d0, 0.4);                         // closet rail light
-    }
-    zone(cx2 + 1.4, 0.45, cz2, 0.9, 0.5, 1.6, MARBLE);                            // dressing-island top
-
-    // ---- MEDIA / BILLIARDS corner in the +x mid-band (pool table) ----
-    const bx2 = W / 2 - 4.6, bz2 = -1.2;
-    zone(bx2, 0.4, bz2, 2.0, 0.5, 3.4, 0x14463a);                                  // billiards felt bed
-    zone(bx2, 0.66, bz2, 2.2, 0.08, 3.6, DARKWOOD);                               // table rail frame
-    for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) zone(bx2 + sx * 0.9, 0.18, bz2 + sz * 1.5, 0.16, 0.36, 0.16, 0x14171c);  // table legs/pockets
-    zoneGlow(bx2, FHl - 0.4, bz2, 1.4, 0.1, 0.5, 0xffe6c0, 0.5);                  // low pendant over the table
-
-    // NO SUITE PARTITIONS. Two walls used to close the master bedroom off from
-    // the great-room, and both were walk-through — a sealed master you could
-    // stroll into sideways. A penthouse's whole read IS the open plate with the
-    // city on four sides, so the walls are deleted rather than made solid; the
-    // bedroom plinth and walk-in nook in the back -x corner say "suite" on
-    // their own, which is what they were doing all along.
+    return bounded(b, "penthouse", function () {
+      let P = null;
+      try { P = CBZ.cityPenthouse ? CBZ.cityPenthouse.furnish(b, baseY) : null; }
+      catch (e) { P = null; if (window.console) console.warn("[penthouse]", e); }
+      if (!P) furnishApartmentFloor(b, baseY, 0);
+      return P;
+    });
   }
 
-  // ---- THE INDOOR POOL FLOOR (mansion natatorium) ---------------------------
-  // WHY (owner's explicit ask): a mansion deserves a dedicated POOL FLOOR — you
-  // ride/climb to a storey that is one big travertine-decked natatorium with a
-  // recessed pool, a corner spa, loungers and a skylit cove. Modeled on
-  // furnishPenthouse: all boxes cast:false / no userData → batch-folded (≈0 draw
-  // calls), every pad clearFloorPoint-gated (1.2u) so the door aisle / -x stair
-  // strip / elevator chase stay walkable. The water is DECORATIVE only — swim.js
-  // treats just the OUTDOOR ocean as water, so an upper-floor emissive slab is
-  // safe; the deck is a solid walkable floor like every other interior slab.
+  /* THE POOL FLOOR of a tower (city/poolfloor.js): a tiled tank with a coping,
+     steps and a ladder, loungers down both sides, changing rooms with
+     showers, a hot tub and a sauna. It was a blue rectangle on a white plate
+     and three white boxes. A shell it cannot plan gets a storey of flats. */
   function furnishPoolFloor(b, baseY) {
-    return bounded(b, "pool", function () { return furnishPoolFloorBody(b, baseY); });
-  }
-  function furnishPoolFloorBody(b, baseY) {
-    const W = b.w, D = b.d, FHl = b.FH || FH, Y = baseY || 0;
-    const lb = (x, y, z, w, h, d, c, o) => b.lbox(x, Y + y, z, w, h, d, c, o || { cast: false });
-    const glow = (x, y, z, w, h, d, c, ei) => b.lbox(x, Y + y, z, w, h, d, c, { emissive: c, ei: ei || 0.5, cast: false });
-    const gate = (x, z) => !b.clearFloorPoint || b.clearFloorPoint(x, z, 1.2);
-    const STONE = 0xcfd4dc, GOLD = 0xcaa64a;
-    // tinted travertine DECK slab, clamped off the -x stair strip (furnishHome idiom)
-    const dx0 = -W / 2 + 0.7;
-    const dx1 = W / 2 - 0.7;
-    lb((dx0 + dx1) / 2, 0.02, 0, Math.max(1, dx1 - dx0), 0.04, D - 1.4, STONE);
-    const deckCx = (dx0 + dx1) / 2;
-    // ---- recessed POOL BASIN: a water slab sized off the plate, centred on the deck
-    const pw = Math.max(4, Math.min(5, W * 0.42));
-    const pd = Math.max(8, Math.min(13, D - 6));
-    const px = deckCx, pz = 0;
-    if (gate(px, pz)) {
-      lb(px, 0.04, pz, pw + 0.5, 0.08, pd + 0.5, 0x16242c);                          // darker basin lip under the water
-      b.lbox(px, Y + 0.10, pz, pw, 0.18, pd, 0x3fb6e0, { emissive: 0x1a5d7a, ei: 0.32, cast: false });  // water
-      // a coping FRAME (four ~1.2u deck rails ringing the basin) so the edge reads
-      lb(px, 0.06, pz - pd / 2 - 0.6, pw + 2.4, 0.12, 1.2, 0xdfe3ea);                // -z coping
-      lb(px, 0.06, pz + pd / 2 + 0.6, pw + 2.4, 0.12, 1.2, 0xdfe3ea);                // +z coping
-      lb(px - pw / 2 - 0.6, 0.06, pz, 1.2, 0.12, pd + 2.4, 0xdfe3ea);               // -x coping
-      lb(px + pw / 2 + 0.6, 0.06, pz, 1.2, 0.12, pd + 2.4, 0xdfe3ea);               // +x coping
-      // a SKYLIGHT / cove emissive ceiling strip the length of the basin (sparing)
-      glow(px, FHl - 0.22, pz, pw * 0.7, 0.06, pd * 0.8, 0xeaf6ff, 0.4);
-    }
-    // ---- LOUNGERS on the long deck edge facing the water (slab + raised backrest)
-    const loungeX = px + pw / 2 + 1.6;
-    for (let i = -1; i <= 1; i++) {
-      const lz = i * (pd * 0.32);
-      if (!gate(loungeX, lz)) continue;
-      lb(loungeX, 0.28, lz, 0.8, 0.18, 1.9, 0xe6e8ee);                                // lounger pad
-      lb(loungeX - 0.5, 0.7, lz - 0.7, 0.8, 0.7, 0.5, 0xe6e8ee);                      // raised backrest (head toward -z)
-    }
-    // ---- a corner SPA hot tub (raised stone box + brighter water inset) --------
-    const spaX = dx1 - 1.6, spaZ = D / 2 - 2.4;
-    if (gate(spaX, spaZ)) {
-      lb(spaX, 0.35, spaZ, 2.4, 0.7, 2.4, 0x9aa0a8);                                 // raised stone tub
-      glow(spaX, 0.72, spaZ, 1.7, 0.12, 1.7, 0x5fd0ea, 0.45);                        // brighter spa water
-    }
-    // ---- two slim glass-wall accent columns (the penthouse GOLD/STONE idiom) ----
-    for (const s of [-1, 1]) { if (gate(deckCx + s * (W / 2 - 1.4), 0)) lb(deckCx + s * (W / 2 - 1.4), FHl / 2, 0, 0.3, FHl, 0.3, s < 0 ? GOLD : 0x9aa0a8); }
-    // ---- a small wet-bar / towel counter on the back (+z, -x) wall -------------
-    const barX = dx0 + 1.4, barZ = D / 2 - 1.4;
-    if (gate(barX, barZ)) {
-      lb(barX, 0.55, barZ, 2.0, 1.0, 0.8, 0x3a2b1e);                                 // bar / towel counter
-      lb(barX, 1.08, barZ, 2.1, 0.08, 0.9, 0xe6e8ee);                               // counter top
-      glow(barX, 1.6, barZ, 0.06, 0.8, 1.6, 0x9fe0ff, 0.3);                          // backlit shelf
-    }
+    return bounded(b, "pool", function () {
+      let P = null;
+      try { P = CBZ.cityPoolFloor ? CBZ.cityPoolFloor.furnish(b, baseY) : null; }
+      catch (e) { P = null; if (window.console) console.warn("[pool floor]", e); }
+      if (!P) furnishApartmentFloor(b, baseY, 0);
+      return P;
+    });
   }
 
   // ---- REAL detailed car as static scenery --------------------------------
@@ -8843,6 +8619,8 @@
     const shellOpts = { garageGround: true, district: "core", keepClear: execClear, reach: (lot.w - w) / 2, hangarBay: HB, dress: { style: "megabrace" } };
     if (EXECF) shellOpts.glassKind = "clear";
     const b = makeBuilding(root, lot.cx, lot.cz, w, d, STOREYS, color, side, shellOpts);
+    // (the flats' planner and the lift's pick both read this: city/res_plan.js)
+    b.megaDeck = true;
     // storey 1 opens over the bay: from behind the jet's tail out to the door
     const hbOut = HB_FACE === 1 ? 1 : -1;
     const hz0 = hbOut > 0 ? -HB.tail : -(d / 2), hz1 = hbOut > 0 ? d / 2 : HB.tail;
@@ -8877,11 +8655,6 @@
         else furnishApartmentFloor(b, k * FH, k);
       }
     };
-    if (CBZ.deviceClass === "phone") {
-      queueLazyInterior(b, lot.cx, lot.cz, furnishMegaUpper, { r: 55, minY: 4 });
-    } else {
-      furnishMegaUpper();
-    }
     if (EXECF) {
       // exec_office.js (loads after this file; the city builds long after both)
       // owns the suite: one corner office, one meeting room, one reception,
@@ -8894,23 +8667,35 @@
       else { furnishOfficeFloor(b, execY, 0); b.execOffice = { floorY: execY }; }
     }
 
+    // (after the executive suite: the lift's slot is picked with its keep-clear
+    // anchors known, whoever asks first; city/res_plan.js asks from the flats)
+    if (CBZ.deviceClass === "phone") {
+      queueLazyInterior(b, lot.cx, lot.cz, furnishMegaUpper, { r: 55, minY: 4 });
+    } else {
+      furnishMegaUpper();
+    }
     // A clean PENTHOUSE DOOR off the elevator landing on the top floor. The shell's
     // ground door slot was consumed by the garage deck, so the penthouse gets its
     // own swing door at floor level `topY`, set into the stairwell-side wall the
     // elevator lands beside — a real shut/open threshold into the living space.
     // It is an interior door (no exterior wall to pierce), so we hand it a short
     // partition wall + the standard hinged leaf, framed and flush like every door.
-    const phDoorLocal = { x: -(w / 2) + WT + 5.2, z: 0, nx: 1, nz: 0 };  // faces into the room (+x), 5.2 m off the -x wall
-    // a short solid partition flanking the door so the leaf has a wall to seat into
-    const partW = 0.4, gap = DOORW;
-    for (const s of [-1, 1]) {
-      const pz = phDoorLocal.z + s * (gap / 2 + 1.4 + partW / 2);
-      b.lbox(phDoorLocal.x, topY + (DOORH - 0.15) / 2 + 0.02, pz, partW, DOORH - 0.15, 2.8, 0x2a323c, { solid: true });   // partition matches the person-scaled leaf height
+    // (the door stands in the foyer's inner wall, where the penthouse's plan
+    // puts it: city/penthouse.js. No plan: the old spot, with a stub of wall
+    // either side for the leaf to seat into.)
+    let phPlan = null;
+    try { phPlan = CBZ.cityPenthouse ? CBZ.cityPenthouse.plan(b) : null; } catch (e) { phPlan = null; }
+    const phDoorLocal = phPlan ? phPlan.door : { x: -(w / 2) + WT + 5.2, z: 0, nx: 1, nz: 0 };
+    if (!phPlan) {
+      const partW = 0.4, gap = DOORW;
+      for (const s of [-1, 1]) {
+        const pz = phDoorLocal.z + s * (gap / 2 + 1.4 + partW / 2);
+        b.lbox(phDoorLocal.x, topY + (DOORH - 0.15) / 2 + 0.02, pz, partW, DOORH - 0.15, 2.8, 0x2a323c, { solid: true });
+      }
     }
-    // build the standard clean leaf+frame, then lift the whole rig (jambs, header,
-    // pivot, collider) up to the penthouse floor via makeDoorPanelAtY.
     makeDoorPanelAtY(b.group, lot.cx, lot.cz, phDoorLocal, DOORW, topY, b);
-    const penthouseDoor = { x: lot.cx + phDoorLocal.x + 1.6, z: lot.cz + phDoorLocal.z, nx: 1, nz: 0, y: topY };
+    const penthouseDoor = { x: lot.cx + phDoorLocal.x + phDoorLocal.nx * 1.6, z: lot.cz + phDoorLocal.z + phDoorLocal.nz * 1.6,
+      nx: phDoorLocal.nx, nz: phDoorLocal.nz, y: topY };
 
     // tag the lot's building + the penthouse HOME record (the apex tier)
     lot.kind = "tower";
@@ -8929,6 +8714,7 @@
     // the parking deck IS the ground floor; retrieved cars appear just outside a bay
     lot.building.garage = { x: door.x + door.nx * 3.0, z: door.z + door.nz * 3.0, spots: [] };
     lot.building.elevatorPad = { x: lot.cx - (w / 2 - 2.0), z: lot.cz, floorY: topY };
+    lot.building.poolY = (STOREYS - (EXECF ? 3 : 2)) * FH;   // the lift stops at the pool (city/elevators.js)
     // the HANGAR: the ground/podium drive-in bay (a flagged WORLD-space zone). A
     // ground-level bay the size of the deck footprint, centred on the lot — Phase 3
     // reads this to place + roll out the F-22 once the hangar is bought.

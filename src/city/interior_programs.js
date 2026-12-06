@@ -2201,7 +2201,116 @@
   // "EACH WITH A BED THATS IT".
   const UNIT_MIN = 3.0, CORR_W = 1.7, UNIT_CAP = 8;
   const FLAT_CAP = 12;
+  /* A BLOCK OF FLATS IS PLANNED AS ONE BUILDING (city/res_plan.js): a hall
+     from the street door to the lift, a cross hall to the stair door, flats
+     both sides with their windows on an outside wall, and on the ground
+     floor a lobby with the laundry and the manager's office either side.
+     This raises that plan's walls and front doors and stands each flat's
+     bed; the fit-out (city/fitout_plans.js) finishes it when you walk in.
+     A plate too small for a hall and a core keeps the single rank below. */
   function progResidential(r, h, opts) {
+    const st = Math.max(1, (h.b.storeys | 0) || 1);
+    const k = floorIndexOf(r, h);
+    let plan = null;
+    if (CFG.INTERIOR_COHERENCE_V1 !== false && CBZ.resPlan && typeof CBZ.fitoutUnitPlan === "function") {
+      try {
+        // (the storey's budget rides the tower: 12 flats a floor on a walk-up, 8 on the 52-storey flagship)
+        plan = CBZ.resPlan(h.b, k, { cap: Math.max(8, Math.min(FLAT_CAP, Math.round(140 / st))), home: (opts && opts.home) || null });
+      } catch (e) { plan = null; if (window.console) console.warn("[flats] plan failed", e); }
+    }
+    if (!plan) return progResidentialRank(r, h, opts);
+    shell(h, r, true);
+    const y = r.y, wallH = h.fh - 0.1;
+    const anchors = [], beds = [], fitUnits = [], rooms = [];
+    const addr = "apt:" + Math.round(h.ox) + "_" + Math.round(h.oz) + ":" + k;
+    const seed = (Math.round(h.ox) * 401) ^ (Math.round(h.oz) * 733);
+    // some blocks are half let: a share of their flats stand empty between tenants
+    const unlet = CBZ.hash01 && CBZ.hash01(h.ox * 0.37 + 11.3, h.oz * 0.53 - 7.1, 0x0A97) < 0.3 ? 0.4 : 0;
+    // ---- the hall's strip light, the read from the street ------------------
+    {
+      const a = plan.spine.a, e = plan.spine.b, ax = Math.abs(e.x - a.x) > Math.abs(e.z - a.z);
+      const len = Math.min(14, Math.hypot(e.x - a.x, e.z - a.z) - 1.0);
+      if (len > 1) ceilingStrip(h.b.lbox((a.x + e.x) / 2, y + ceilOff(h, y), (a.z + e.z) / 2, ax ? len : 0.3, 0.01, ax ? 0.3 : len, P.light,
+        { emissive: P.light, ei: 0.26, cast: false }));
+    }
+    // ---- the partitions, with a doorway where a unit's door is -------------
+    const GAPW = 1.0;
+    for (let i = 0; i < plan.walls.length; i++) {
+      const W = plan.walls[i], ax = W.axis === "x";
+      const gaps = [];
+      for (let u = 0; u < plan.units.length; u++) {
+        const w = plan.units[u].wall;
+        if (w.axis === W.axis && Math.abs(w.at - W.at) < 0.03 && w.c > W.a && w.c < W.b) gaps.push(w.c);
+      }
+      gaps.sort(function (p, q) { return p - q; });
+      const seg = function (s0, s1) {
+        if (s1 - s0 < 0.05) return;
+        if (ax) h.b.lbox((s0 + s1) / 2, y + wallH / 2, W.at, s1 - s0, wallH, PWT, P.wall, WALLOPT);
+        else h.b.lbox(W.at, y + wallH / 2, (s0 + s1) / 2, PWT, wallH, s1 - s0, P.wall, WALLOPT);
+        WALL_TALLY.solid++;
+      };
+      // (each run reaches half a wall past its end, so two walls meeting at a corner close it)
+      let cur = W.a - PWT / 2;
+      for (let g = 0; g < gaps.length; g++) {
+        seg(cur, gaps[g] - GAPW / 2);
+        if (ax) h.b.lbox(gaps[g], y + wallH - 0.18, W.at, GAPW, 0.36, PWT, P.wall, WALLOPT);     // the lintel
+        else h.b.lbox(W.at, y + wallH - 0.18, gaps[g], PWT, 0.36, GAPW, P.wall, WALLOPT);
+        cur = gaps[g] + GAPW / 2;
+      }
+      seg(cur, W.b + PWT / 2);
+    }
+    // ---- every unit: its front door, and for a flat its bed -----------------
+    let live = 0, homeUnit = null, letter = 0;
+    for (let u = 0; u < plan.units.length; u++) {
+      const pu = plan.units[u], w = pu.wall;
+      const base = { floor: k, y: y, x0: pu.x0, x1: pu.x1, z0: pu.z0, z1: pu.z1, door: pu.door,
+        inX: pu.inX, inZ: pu.inZ, alongX: pu.alongX, partyLo: pu.partyLo, partyHi: pu.partyHi };
+      if (pu.kind === "laundry" || pu.kind === "office") {
+        // a room of the building's own: anybody may open its door
+        const ax = w.axis === "x";
+        const lx = ax ? w.c : w.at, lz = ax ? w.at : w.c;
+        const overH = wallH - 0.36 - DOOR_H;
+        if (overH > 0.06) h.b.lbox(lx, y + DOOR_H + overH / 2, lz, ax ? GAPW : PWT, overH, ax ? PWT : GAPW, P.wall, WALLOPT);
+        try { freeDoor(h, y, lx, lz, ax, GAPW, DOOR_H, P.door, -1, 1, pu.kind === "laundry" ? "Laundry" : "Manager", "r" + k); } catch (e) {}
+        rooms.push(Object.assign(base, { kind: pu.kind }));
+        continue;
+      }
+      const n = letter++;
+      const label = "Unit " + (k + 1) + String.fromCharCode(65 + (n % 26));
+      const id = addr + ":" + n;
+      unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label);
+      live++;
+      const U = Object.assign(base, { id: id, label: label, n: n });
+      if (pu.kind === "home") {
+        // the listed home's own flat: city/house_plan.js gives it a floor plan
+        U.home = true; U.bays = pu.bays || 1;
+        homeUnit = U;
+        fitUnits.push(U);
+        continue;
+      }
+      if (unlet) U.unlet = unlet;
+      const fp = CBZ.fitoutUnitPlan(U, seed ^ (n * 131));
+      U.plan = fp;
+      if (fp && fp.bed && CBZ.furnish && CBZ.furnish.bed) {
+        let rb = null;
+        try {
+          rb = CBZ.furnish.bed(fp.bed.x, y, fp.bed.z, fp.bed.yaw,
+            { box: h.b.lbox, ox: h.ox, oz: h.oz, len: fp.bed.len, wide: fp.bed.wide, tone: fp.bed.tone || null });
+        } catch (e) { rb = null; }
+        if (rb && rb.beds) for (let q = 0; q < rb.beds.length; q++) beds.push(rb.beds[q]);
+        if (rb && rb.beds && rb.beds[0]) U.bedRec = rb.beds[0];
+      }
+      if (fp && fp.kitchen) lootReg(h.ox + fp.kitchen.x, y, h.oz + fp.kitchen.z, "kitchen");
+      fitUnits.push(U);
+    }
+    RES_TALLY.floors++; RES_TALLY.units += live; RES_TALLY.beds += beds.length;
+    const fit = { units: fitUnits, rooms: rooms,
+      plan: { halls: plan.halls, lobby: plan.lobby, landing: plan.landing, liftEnd: plan.liftEnd, stair: plan.stair, walls: plan.walls } };
+    if (homeUnit) fit.ceilH = 2.62;
+    return { anchors: anchors, beds: beds, units: live, home: homeUnit, fit: fit };
+  }
+  // ONE RANK DOWN THE LONG AXIS: the plan for a plate too small for the above
+  function progResidentialRank(r, h, opts) {
     const w = r.x1 - r.x0, d = r.z1 - r.z0;
     const alongX = w >= d;                        // corridor runs down the LONG axis
     const runLo = alongX ? r.x0 : r.z0, runHi = alongX ? r.x1 : r.z1;
