@@ -172,7 +172,9 @@
       const r = rings[i], n = i === 0 ? 1 : SECT;
       for (let j = 0; j < n; j++) {
         const a = j / SECT * Math.PI * 2;
-        const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+        // (rings in the coast's own units, so the headlands are drawn as land)
+        const ra = T.plan && T.plan.coastOut ? T.plan.coastOut(r, a) : r;
+        const x = cx + Math.cos(a) * ra, z = cz + Math.sin(a) * ra;
         let y = T.groundAt(x, z);
         if (i === rings.length - 1) y = Math.min(y, sea - 3);    // the rim tucks under the sea
         pos.push(x, y, z);

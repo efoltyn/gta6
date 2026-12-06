@@ -1420,7 +1420,7 @@
         v += (GR_DRY[k] - v) * dry * 0.85;
         out[k] = v * mott;
       }
-      const dist = Math.hypot(x - cx, z - cz);
+      const dist = CD(x, z);
       const e = Math.max(0, Math.min(1, (dist - (R - 7)) / 7));
       if (e > 0) { const s = e * e * (3 - 2 * e); for (let k = 0; k < 3; k++) out[k] += (GR_SANDY[k] * mott - out[k]) * s * 0.85; }
       return out;
@@ -1489,6 +1489,37 @@
        own fixed centre, so the island stays byte-identical per seed. */
     const VOL = hills[0];
     VOL.volcano = true;
+    /* THE COAST IS NOT A CIRCLE (world/island_plan.js coastR / coastDist):
+       every radial law below (the beach, the shelf, the grass edge) reads
+       CD, the distance as the coast sees it, and a ring drawn in those units
+       is placed with COUT. With no plan they are the plain distance. */
+    const CD = PLAN && PLAN.coastDist ? PLAN.coastDist : function (x, z) { return Math.hypot(x - cx, z - cz); };
+    const CR = PLAN && PLAN.coastR ? PLAN.coastR : function () { return R; };
+    const COUT = PLAN && PLAN.coastOut ? PLAN.coastOut : function (e) { return e; };
+    /* THE OUTLYING HILLS were linear cones on a round footprint (a crease
+       ring where each one came out of the plain, a disc of different light
+       round it). Now a hill stands ON the plain: a rounded crown, flanks
+       that ease out into the plain with no crease, a footprint that is not
+       a circle (inside the plan's circle, which keeps lots off it) and a
+       few spurs down its sides. hillRise(hl, x, z) is metres over the
+       plain; the walked ground and the drawn mesh both read it. */
+    for (const hl of hills) {
+      if (hl.volcano) continue;
+      const s1 = h01g(hl.x, hl.z, 0x4a11) * 6.28, s2 = h01g(hl.z, hl.x, 0x4a12) * 6.28, s3 = h01g(hl.x + 3, hl.z, 0x4a13) * 6.28;
+      hl.reach = function (a) {
+        const m = 0.5 + 0.5 * (0.62 * Math.sin(2 * a + s1) + 0.38 * Math.sin(3 * a + s2));
+        return hl.r * (0.7 + 0.3 * m);
+      };
+      hl.spur = function (a) { return 1 + 0.08 * Math.sin(5 * a + s3) + 0.05 * Math.sin(8 * a + s1); };
+    }
+    function hillRise(hl, x, z) {
+      const dx = x - hl.x, dz = z - hl.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d >= hl.r) return 0;
+      const a = Math.atan2(dz, dx), rr = hl.reach(a);
+      if (d >= rr) return 0;
+      const u = 1 - d / rr, s = u * u * (3 - 2 * u);
+      return hl.peak * Math.pow(s, 1.1) * (1 + (hl.spur(a) - 1) * u);
+    }
     /* Every crater and gully number below was authored on the r 36 / 30 m
        cone; the cone is r 82 / 62 m on the twice-size island, so they scale
        with it (VK) and the mountain keeps its proportions. */
@@ -1706,7 +1737,7 @@
       return 0.30 * Math.exp(-k * k) - FORE_DROP * s;
     }
     function baseSeabedAt(x, z) {
-      const dist = Math.hypot(x - cx, z - cz);
+      const dist = CD(x, z);
       let h = coastHeightAt(dist);
       /* Dune relief on the far coast's DRY sand only — a perfect circle of
          beach reads as a compass rose. Analytic, deterministic, and ZERO at
@@ -1800,28 +1831,26 @@
       return i > b ? i : b;
     }
     function groundHeightAt(x, z) {
-      let h = 0;
+      let h = 0, rise = 0;
       for (let i = 0; i < hills.length; i++) {
         const hl = hills[i];
         const dx = x - hl.x, dz = z - hl.z;
         const d = Math.hypot(dx, dz);
         if (d >= hl.r) continue;
-        // the volcano is a profile with a crater and gullies; the three
-        // outlying hills are still plain linear cones
-        const hh = hl.volcano ? volcanoHeightAt(d, Math.atan2(dz, dx))
-          : hl.peak * (1 - d / hl.r);
-        if (hh > h) h = hh;
+        // the volcano is a profile with a crater and gullies (its own
+        // height); the outlying hills rise over the plain
+        if (hl.volcano) { const hh = volcanoHeightAt(d, Math.atan2(dz, dx)); if (hh > h) h = hh; }
+        else { const hr = hillRise(hl, x, z); if (hr > rise) rise = hr; }
       }
       /* THE LAND: inside the grass edge, the plan's plain (climbing ~4 m
          inland, the ghaut cut into it, every lot graded to its pad); past
          it the beach, the shelf and the sea floor. Then whatever was MADE
          over it: the quay, the cargo pier, the breakwater. */
-      const ddx = x - cx, ddz = z - cz;
-      const inside = ddx * ddx + ddz * ddz < R * R;
+      const inside = CD(x, z) < R;
       if (CBZ.CONFIG.SURV_SEABED === false) {
-        if (inside && PLAN) { const l = PLAN.landAt(x, z); if (l > h) h = l; }
+        if (inside && PLAN) { const l = PLAN.landAt(x, z) + rise; if (l > h) h = l; }
       } else {
-        const b = inside ? (PLAN ? PLAN.landAt(x, z) : 0) : seabedAt(x, z);
+        const b = (inside ? (PLAN ? PLAN.landAt(x, z) : 0) : seabedAt(x, z)) + rise;
         h = h > 0 ? Math.max(h, b) : b;
       }
       if (PLAN) { const m = PLAN.madeAt(x, z); if (m > h) h = m; }
@@ -2030,7 +2059,8 @@
         const rr = bedRadii[i];
         for (let j = 0; j <= BED_SECT; j++) {
           const a = (j / BED_SECT) * Math.PI * 2;
-          const lx = Math.cos(a) * rr, ly = Math.sin(a) * rr;
+          const ra = COUT(rr, -a);           // (the ring's angle a is -bearing: world z = cz - ly)
+          const lx = Math.cos(a) * ra, ly = Math.sin(a) * ra;
           const wx = cx + lx, wz = cz - ly;
           // baseSeabedAt: the far dunes' angular relief must be IN the drawn
           // surface (or drawn and walked split on the far beach) but the
@@ -2217,7 +2247,7 @@
         const a = rng2() * Math.PI * 2;
         // biased inward: most rocks where the player can actually see them
         const t = rng2();
-        const rr = SHORE_R + 6 + t * t * 150;
+        const rr = COUT(SHORE_R + 6 + t * t * 150, a);
         const x = cx + Math.cos(a) * rr, z = cz + Math.sin(a) * rr;
         const y = bedY(x, z);
         const s = 0.34 + rng2() * rng2() * 1.7;
@@ -2262,7 +2292,7 @@
       for (let s = 0; s < CLUMPS * 8 && placed < CLUMPS; s++) {
         if ((++__dn & 3) === 0) yield 0;
         const a = rng2() * Math.PI * 2;
-        const rr = SHORE_R + 2 + rng2() * 34;
+        const rr = COUT(SHORE_R + 2 + rng2() * 34, a);
         const hx = cx + Math.cos(a) * rr, hz = cz + Math.sin(a) * rr;
         const hy = bedY(hx, hz);
         const column = OCEAN_Y - hy;
@@ -2364,9 +2394,11 @@
       const c = new THREE.Color();
       for (let i = 0; i < vn; i++) {
         if ((i & 15) === 15 && late()) yield 0;
-        const lx = sa[i * 3], ly = sa[i * 3 + 1];
+        let lx = sa[i * 3], ly = sa[i * 3 + 1];
         const dist = Math.hypot(lx, ly);
         const h = dist <= R ? -0.03 : coastHeightAt(dist);
+        // (the ring is authored in coast units: out to the coast's own radius)
+        { const out = COUT(dist, Math.atan2(-ly, lx)) / Math.max(1e-6, dist); lx *= out; ly *= out; sa[i * 3] = lx; sa[i * 3 + 1] = ly; }
         sa[i * 3 + 2] = h;
         vh[i] = h; vth[i] = Math.atan2(ly, lx);
         vwx[i] = cx + lx; vwz[i] = cz - ly;     // world XZ (ring authored in XY, rotated -PI/2 about X)
@@ -2438,7 +2470,11 @@
        standing on it. */
     // (a generator: the 2.5 m grid is ~37k vertices, laid 24 rows a step)
     const islandGeo = yield* (function* () {
-      const STEP = 2.5, N = Math.ceil(2 * R / STEP);
+      // (out to the furthest headland: the coast is R plus its headland term)
+      let RM = R;
+      for (let k = 0; k < 360; k++) RM = Math.max(RM, CR(k / 360 * Math.PI * 2));
+      RM = Math.ceil(RM + 3);
+      const STEP = 2.5, N = Math.ceil(2 * RM / STEP);
       const nv = (N + 1) * (N + 1);
       const pos = new Float32Array(nv * 3), col = new Float32Array(nv * 3), inR = new Uint8Array(nv);
       const c3 = [0, 0, 0];
@@ -2446,14 +2482,15 @@
       for (let j = 0; j <= N; j++) { for (let i = 0; i <= N; i++) {
         if ((i & 15) === 15 && late()) yield 0;
         const k = j * (N + 1) + i;
-        let x = cx - R + i * STEP, z = cz - R + j * STEP;
+        let x = cx - RM + i * STEP, z = cz - RM + j * STEP;
         const dx = x - cx, dz = z - cz, d = Math.sqrt(dx * dx + dz * dz);
         let y = 0;
-        if (d >= R) { x = cx + dx * R / d; z = cz + dz * R / d; }
+        const inLand = CD(x, z) < R;
+        if (!inLand) { const cr = d > 1e-6 ? CR(Math.atan2(dz, dx)) / d : 0; x = cx + dx * cr; z = cz + dz * cr; }
         else { inR[k] = 1; y = PLAN ? PLAN.landAt(x, z) : 0; }
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z;
         grassColorAt(x, z, c3);
-        if (PLAN && d < R) {
+        if (PLAN && inLand) {
           const cut = PLAN.plainBaseAt(x, z) - PLAN.plainAt(x, z);
           if (cut > 0.05) {
             const g = Math.max(0, Math.min(1, cut / 1.4));
@@ -2512,22 +2549,25 @@
       const VC = 1 + (RINGS + 1) * SEC;
       const pos = new Float32Array(VC * 3), col = new Float32Array(VC * 3), c3 = [0, 0, 0];
       function put(o, lx, ly, lz) {
-        pos[o] = lx; pos[o + 1] = ly; pos[o + 2] = lz;
         const wx = hl.x + lx, wz = hl.z + lz;
+        const base = PLAN ? PLAN.landAt(wx, wz) : 0;
+        pos[o] = lx; pos[o + 1] = base + ly; pos[o + 2] = lz;
         grassColorAt(wx, wz, c3);
         const u = ly / hl.peak;                           // 0 foot .. 1 crown
         const bare = Math.max(0, Math.min(1, (u - 0.55 + (vnoise(wx, wz, 3.1, 0x6b01) - 0.5) * 0.35) * 2.4));
         for (let k = 0; k < 3; k++) col[o + k] = c3[k] + (HILL_ROCK[k] * (0.8 + 0.4 * vnoise(wx, wz, 1.3, 0x6b02)) - c3[k]) * bare * 0.8;
       }
-      put(0, 0, hl.peak, 0);
+      put(0, 0, hillRise(hl, hl.x, hl.z), 0);
       for (let k = 1; k <= RINGS + 1; k++) {
         yield 0;
         const skirt = k === RINGS + 1;
-        const d = skirt ? hl.r + 0.6 : hl.r * (k / RINGS);
         for (let s = 0; s < SEC; s++) {
           const ang = (s / SEC) * Math.PI * 2;
-          const y = skirt ? -0.3 : Math.max(0, hl.peak * (1 - d / hl.r));
-          put((1 + (k - 1) * SEC + s) * 3, Math.cos(ang) * d, y, Math.sin(ang) * d);
+          // (rings follow the footprint: k/RINGS of the way to its own edge)
+          const rr = hl.reach(ang), d = skirt ? rr + 0.6 : rr * (k / RINGS) * (k === RINGS ? 0.999 : 1);
+          const lx = Math.cos(ang) * d, lz = Math.sin(ang) * d;
+          const y = skirt ? -0.3 : hillRise(hl, hl.x + lx, hl.z + lz);
+          put((1 + (k - 1) * SEC + s) * 3, lx, y, lz);
         }
       }
       const idx = [];
@@ -3462,218 +3502,67 @@
       const ceilOf = function (L) { return (L + 1) * FH - 0.2; };
       const landingAt = function (L) { for (const l of H.landings) if (l.L === L) return l; return null; };
 
-      /* ---- FURNITURE FIRST (the fixtures hang over it, the floors pool the
-         fixtures' light), room by room ---------------------------------- */
+      /* ---- THE ROOMS (world/island_rooms.js): each storey planned as what
+         the building is (a home, a shop with flats over it, offices, the
+         church, the school, a warehouse), its partitions with their doors
+         and every room furnished as the room it is. Furniture first: the
+         fixtures hang over it, the floors pool the fixtures' light. ------ */
       const fixtures = [];      // {kind, x, z, L}
-      // GROUND FLOOR: a living-dining room. The strip down the -x side is the
-      // stair, the band along the front wall is the walk from the door to the
-      // foot of the stair: both stay clear.
-      {
-        const fy = fyOf(0);
-        const skip0 = !dry && !!(skipFloors && skipFloors.has(0));
-        const R = { x0: hasStair ? sEdge + 0.35 : ixMin + 0.35, x1: ixMax, z0: izMin + 1.3, z1: izMax };
-        if (skip0) {
-          fixtures.push({ kind: "dome", x: 0, z: izMin + 1.0, L: 0 });
-          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: 0 });
-        } else {
-          const f0 = dry ? null : furnBegin(K, fCols, covers);
-          const blocks = [{ x0: -DOORW / 2 - 0.7, x1: DOORW / 2 + 0.7, z0: izMin, z1: izMin + 2.4 }];
-          const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
-          // the windows of this storey, in plan (for "a table goes by a window")
-          const wins = holes.filter(function (h) { return h.y0 > 0.3 && h.y0 < FH && h.s !== 0; }).map(function (h) {
-            const a = (h.a0 + h.a1) / 2;
-            return h.s === 1 ? [a, izMax] : h.s === 3 ? [ixMax, a] : [ixMin, a];
-          });
-          // 1. THE TABLE: the biggest one that fits with its chairs pulled out
-          //    and a walkway round it, by a window. It is also the island's
-          //    lesson in drop-cover-hold-on, so every house gets one it can.
-          const TIERS = [{ len: 1.6, deep: 0.9, seats: 4 }, { len: 1.2, deep: 0.8, seats: 2 }, { len: 0.9, deep: 0.7, seats: 0 }];
-          let table = null;
-          for (const T of TIERS) {
-            yield 0;
-            let best = null;
-            for (let yi = 0; yi < 2 && !best; yi++) {
-              yield 0;
-              const hx0 = T.len / 2 + 0.05, hz0 = T.deep / 2 + (T.seats ? 0.42 + 0.28 : 0.05);
-              const hx = (yi ? hz0 : hx0) + 0.3, hz = (yi ? hx0 : hz0) + 0.3;
-              for (let x = R.x0 + hx; x <= R.x1 - hx + 1e-6; x += 0.1) {
-                yield 0;
-                for (let z = R.z0 + hz; z <= R.z1 - hz + 1e-6; z += 0.1) {
-                  const r = { x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz };
-                  if (rectHit(r, blocks)) continue;
-                  let dw = 6;
-                  for (const wv of wins) dw = Math.min(dw, Math.hypot(wv[0] - x, wv[1] - z));
-                  const score = dw + 0.25 * Math.hypot(x - (R.x0 + R.x1) / 2, z - (R.z0 + R.z1) / 2) + (yi ? 0.05 : 0);
-                  if (!best || score < best.score) best = { x: x, z: z, yaw: yi ? Math.PI / 2 : 0, rect: r, score: score };
-                }
-              }
-            }
-            if (best) { table = { T: T, p: best }; break; }
-          }
-          if (table) {
-            const P = table.p, T = table.T;
-            if (!dry) {
-              yield 0;
-              furnish("table", host, P.x, fy, P.z, P.yaw, { seats: T.seats, len: T.len, deep: T.deep, tone: tone });
-              blocks.push(P.rect);
-              fixtures.push({ kind: "pendant", x: P.x, z: P.z, L: 0 });
-            }
-            covers.push({ x: ox + P.x, y: gy + fy, z: oz + P.z, r: T.seats ? 1.0 : 0.75 });
-          }
-          if (!dry) {
-            // 2. THE SOFA, back to a wall, facing into the room, with a coffee
-            //    table and a rug in front of it and a lamp at its end
-            const roomW = R.x1 - R.x0;
-            const sofaLen = roomW > 3.4 ? 2.1 : roomW > 2.4 ? 1.7 : 0;
-            let sofa = null;
-            if (sofaLen) sofa = placeOnWalls(R, blocks, ["z1", "x1"], sofaLen, 0.87, 1.3, holes, null, 0.5);
-            if (sofa) {
-              yield 0;
-              furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: sofaLen, tone: tone });
-              blocks.push(sofa.use);
-              const fx = Math.sin(sofa.yaw), fz = Math.cos(sofa.yaw);
-              const cx = sofa.x + fx * 1.05, cz = sofa.z + fz * 1.05;
-              const cl = Math.min(1.1, sofaLen * 0.55);
-              const rugC = IN_RUGS[(hh(0x1a11) * IN_RUGS.length) | 0];
-              const rugA = sofaLen + 0.3, rugB = 1.7;
-              const along = Math.abs(fx) < 0.5;       // sofa along x (back on a z wall)
-              K.box("flat", sofa.x + fx * 0.95, fy + 0.006, sofa.z + fz * 0.95, along ? rugA : rugB, 0.012, along ? rugB : rugA, rugC, 63 & ~8);
-              yield 0;
-              furnish("coffee", host, cx, fy + 0.012, cz, sofa.yaw, { len: cl, deep: 0.55, tone: tone });
-              // floor lamp at the sofa's left end, if there is floor there
-              const lx = sofa.x + (along ? -(sofaLen / 2 + 0.3) : 0), lz = sofa.z + (along ? 0 : -(sofaLen / 2 + 0.3));
-              const lr = { x0: lx - 0.2, x1: lx + 0.2, z0: lz - 0.2, z1: lz + 0.2 };
-              if (lr.x0 >= R.x0 && lr.x1 <= R.x1 && lr.z0 >= R.z0 && lr.z1 <= R.z1 && !rectHit(lr, blocks)) {
-                yield 0;
-                furnish("lamp", host, lx, fy, lz, 0, { h: 1.5, ei: 0.6 });
-                K.light(lx, fy + 1.5, lz, 2.0, 0.18);
-                blocks.push(lr);
-              }
-              fixtures.push({ kind: "dome", x: sofa.x + fx * 1.2, z: sofa.z + fz * 1.2, L: 0 });
-            }
-            // 3. A BOOKCASE on a wall with no window behind it
-            const bc = placeOnWalls(R, blocks, ["x1", "z1"], 0.9, 0.36, 0.6, holes, [0.1, 1.95], 0.85);
-            if (bc) {
-              const yawB = bc.yaw;
-              yield 0;
-              furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }, outCols), bc.x, fy, bc.z, yawB, { len: 0.9, deep: 0.34, h: 1.9 });
-              const gap = (1.9 - 0.35) / 4;
-              yield 0;
-              books(K, bc.x, fy, bc.z, yawB, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5b00 + (hh(0x1a12) * 999 | 0));
-              blocks.push(bc.use);
-            }
-            // the entry: a light inside the door
-            fixtures.push({ kind: "dome", x: 0, z: izMin + 1.0, L: 0 });
-            if (!sofa && !table) fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: 0 });
-            furnEnd(H.furn, 0, f0, K, fCols, covers);
-          }
-        }
+      const IR = CBZ.islandRooms;
+      const storeysPlan = IR ? IR.plan({
+        ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax, sEdge: sEdge, hasStair: hasStair, storeys: storeys, FH: FH,
+        landings: H.landings.filter(function (l) { return l.L % 1 === 0; }).map(function (l) { return { L: l.L, z0: l.z0, z1: l.z1 }; }),
+        holes: holes, doorHalf: DOORW / 2, use: H.use || null, kind: H.kind || null, name: H.name || null,
+      }) : [];
+      const FP = CBZ.fitoutProps || null;
+      // a shop's sales floor, published (world/island_people.js puts its
+      // customers there, never in the stockroom)
+      if (H.meta && storeysPlan[0] && storeysPlan[0].prog === "shop") {
+        const sr = storeysPlan[0].rooms.find(function (r) { return r.kind === "sales"; });
+        if (sr) H.meta.sales = { x0: sr.x0, x1: sr.x1, z0: sr.z0, z1: sr.z1 };
       }
-      yield 0;
-      // UPPER FLOORS: a bedroom, then a study. The landing and the way off
-      // it stay clear.
-      for (let L = 1; L < storeys; L++) {
+      const walnutRemap = { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 };
+      for (const S of storeysPlan) {
         yield 0;
-        const fy = fyOf(L);
-        const R = { x0: sEdge + 0.12, x1: ixMax, z0: izMin, z1: izMax };
-        const skipL = !dry && !!(skipFloors && skipFloors.has(L));
-        if (skipL) {
-          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: L });
+        const L = S.L, fy = S.fy;
+        if (!dry && skipFloors && skipFloors.has(L)) {
+          fixtures.push({ kind: "dome", x: (sEdge + ixMax) / 2, z: (izMin + izMax) / 2, L: L });
           continue;
         }
-        const fL = dry ? null : furnBegin(K, fCols, covers);
-        const lg = landingAt(L);
-        const blocks = lg ? [{ x0: sEdge, x1: sEdge + 1.25, z0: lg.z0 - 0.25, z1: lg.z1 + 0.25 }] : [];
+        const f0 = dry ? null : furnBegin(K, fCols, covers);
         const host = dry ? null : furnHost(K, ox, oz, gy, cols, fy, null, outCols);
-        const roomW = R.x1 - R.x0, roomD = R.z1 - R.z0;
-        let desk = null, bed = null;
-        if (L === 1) {
-          const wide = roomW >= 3.1 && roomD >= 3.1 ? 1.4 : 0.9;
-          const BL = 2.0;
-          bed = placeOnWalls(R, blocks, ["z1", "x1", "z0"], wide + 0.14 + (roomW > wide + 1.3 ? 1.0 : 0), BL + 0.13, 0.7, holes, null, 0.5);
-          if (bed) {
-            blocks.push(bed.use);
-            if (!dry) {
-              const yawBed = bed.yaw + Math.PI;           // yaw points at the pillow = at the wall
-              const fx = Math.sin(bed.yaw), fz = Math.cos(bed.yaw);
-              const bx = bed.x + fx * 0.06, bz = bed.z + fz * 0.06;
-              yield 0;
-              furnish("bed", host, bx, fy, bz, yawBed, { len: BL, wide: wide, tone: tone });
-              // nightstands either side of the head, each with a small lamp
-              const along = Math.abs(fx) < 0.5;
-              // nightstand centres 25 cm off the wall the headboard is on
-              const toHead = (BL + 0.13) / 2 + 0.03 - 0.25;
-              const headX = bed.x - fx * toHead, headZ = bed.z - fz * toHead;
-              for (let sd = -1; sd <= 1; sd += 2) {
-                yield 0;
-                const off = wide / 2 + 0.34;
-                const nx = headX + (along ? sd * off : 0), nz = headZ + (along ? 0 : sd * off);
-                const nr = { x0: nx - 0.23, x1: nx + 0.23, z0: nz - 0.23, z1: nz + 0.23 };
-                if (nr.x0 < R.x0 || nr.x1 > R.x1 || nr.z0 < R.z0 || nr.z1 > R.z1) continue;
-                K.box("flat", nx, fy + 0.27, nz, 0.44, 0.54, 0.4, WALNUT, 63 & ~8);
-                K.box("flat", nx, fy + 0.56, nz, 0.46, 0.03, 0.42, 0x6f5139);
-                K.box("flat", nx, fy + 0.6, nz, 0.1, 0.05, 0.1, 0x3a3a3a);
-                K.box("flat", nx, fy + 0.72, nz, 0.02, 0.2, 0.02, 0x3a3a3a);
-                K.box("glow", nx, fy + 0.86, nz, 0.2, 0.17, 0.2, 0xf3dcae);
-                K.light(nx, fy + 0.9, nz, 1.4, 0.14);
-              }
-              // a runner at the foot of the bed
-              const footX = bed.x + fx * (BL / 2 + 0.55), footZ = bed.z + fz * (BL / 2 + 0.55);
-              const rugC = IN_RUGS[(hh(0x1a21 + L) * IN_RUGS.length) | 0];
-              K.box("flat", footX, fy + 0.006, footZ, along ? wide + 0.5 : 0.8, 0.012, along ? 0.8 : wide + 0.5, rugC, 63 & ~8);
-              fixtures.push({ kind: "dome", x: bed.x + fx * 0.6, z: bed.z + fz * 0.6, L: L });
+        const wHost = dry ? null : furnHost(K, ox, oz, gy, cols, fy, walnutRemap, outCols);
+        const noop = function () {};
+        const ctx = {
+          dry: dry, fy: fy, FP: FP, tone: tone, salt: (hh(0x1a40 + L) * 997) | 0,
+          paint: L === 0 ? paint0 : paintUp, trim: IN_TRIM, leaf: tone.frame,
+          box: dry ? noop : function (key, x, y, z, w2, h2, d2, col, mask) { K.box(key, x, y, z, w2, h2, d2, col, mask == null ? 63 : mask); },
+          light: dry ? noop : function (x, y, z, r, i) { K.light(x, y, z, r, i); },
+          furn: dry ? noop : function (name, x, z, yaw, o) {
+            const y = o && o.atY != null ? o.atY : fy;
+            return furnish(name, o && o.walnut ? wHost : host, x, y, z, yaw, o);
+          },
+          col: dry ? noop : function (x0, x1, z0, z1, y0, y1) {
+            addCol({ minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + y0, y1: gy + y1 });
+          },
+          // a tall piece keeps off the windows of an outside wall; a
+          // partition has none
+          place: function (R, blocks, edges, W2, D2, front, tallY, t) {
+            for (const e of edges) {
+              const ext = (e === "x1" && R.x1 > ixMax - 0.35) || (e === "x0" && R.x0 < ixMin + 0.35) ||
+                (e === "z1" && R.z1 > izMax - 0.35) || (e === "z0" && R.z0 < izMin + 0.35);
+              const pp = placeOnWalls(R, blocks, [e], W2, D2, front, holes, ext ? tallY : null, t);
+              if (pp) return pp;
             }
-          }
-          // a wardrobe on a wall with no window behind it
-          const wd = placeOnWalls(R, blocks, ["x1", "z0", "z1"], 1.2, 0.6, 0.8, holes, [fy + 0.1, fy + 2.1], 0.5);
-          if (wd) {
-            blocks.push(wd.use);
-            if (!dry) {
-              const fx = Math.sin(wd.yaw), fz = Math.cos(wd.yaw), along = Math.abs(fx) < 0.5;
-              const carc = [0xe6e0d4, WALNUT, 0xcfc5b4][(hh(0x1a31 + L) * 3) | 0];
-              K.box("flat", wd.x, fy + 1.0, wd.z, along ? 1.2 : 0.6, 2.0, along ? 0.6 : 1.2, carc, 63 & ~8);
-              // the doors' meeting line and two handles, on the front face
-              const fxp = wd.x + fx * 0.302, fzp = wd.z + fz * 0.302;
-              K.box("flat", fxp, fy + 1.02, fzp, along ? 0.01 : 0.006, 1.9, along ? 0.006 : 0.01, 0x2b2622);
-              for (let sd = -1; sd <= 1; sd += 2) {
-                yield 0;
-                const hx = fxp + fx * 0.012 + (along ? sd * 0.07 : 0), hz = fzp + fz * 0.012 + (along ? 0 : sd * 0.07);
-                K.box("flat", hx, fy + 1.05, hz, 0.02, 0.22, 0.02, 0x8d8f91);
-              }
-              const c = { minX: ox + wd.rect.x0, maxX: ox + wd.rect.x1, minZ: oz + wd.rect.z0, maxZ: oz + wd.rect.z1, ref: null, y0: gy + fy, y1: gy + fy + 2.0 };
-              addCol(c);
-            }
-          }
-        }
-        // a desk to work at (and to get under), under or beside a window
-        desk = placeOnWalls(R, blocks, ["x1", "z1", "z0"], 1.3, 0.62, 0.95, holes, null, 0.5);
-        if (desk) {
-          if (!dry) {
-            yield 0;
-            furnish("desk", host, desk.x, fy, desk.z, desk.yaw + Math.PI, { len: 1.3, deep: 0.62 });
-            blocks.push(desk.use);
-          }
-          covers.push({ x: ox + desk.x, y: gy + fy, z: oz + desk.z, r: 0.75 });
-        }
-        if (!dry) {
-          if (!bed) {
-            // a study: a bookcase and an armchair to read in
-            const bc = placeOnWalls(R, blocks, ["z1", "x1", "z0"], 0.9, 0.36, 0.6, holes, [fy + 0.1, fy + 1.95], 0.2);
-            if (bc) {
-              yield 0;
-              furnish("shelf", furnHost(K, ox, oz, gy, cols, fy, { 0x49505b: WALNUT, 0x8a939c: 0x6f5139 }, outCols), bc.x, fy, bc.z, bc.yaw, { len: 0.9, deep: 0.34, h: 1.9 });
-              const gap = (1.9 - 0.35) / 4;
-              yield 0;
-              books(K, bc.x, fy, bc.z, bc.yaw, 0.9, 0.34, [0.30, 0.30 + gap + 0.05, 0.30 + 2 * gap + 0.05, 0.30 + 3 * gap + 0.05], 0x5c00 + L);
-              blocks.push(bc.use);
-            }
-            const ac = placeOnWalls(R, blocks, ["z1", "x1"], 0.95, 0.92, 0.6, holes, null, 0.8);
-            if (ac) { furnish("armchair", host, ac.x, fy, ac.z, ac.yaw, { tone: tone }); blocks.push(ac.use); }
-          }
-          fixtures.push({ kind: "dome", x: (R.x0 + R.x1) / 2, z: (R.z0 + R.z1) / 2, L: L });
-          furnEnd(H.furn, L, fL, K, fCols, covers);
-          yield 0;
-        }
+            return null;
+          },
+          cover: function (x, z, r) { covers.push({ x: ox + x, y: gy + fy, z: oz + z, r: r }); },
+          fixture: dry ? noop : function (kind, x, z) { fixtures.push({ kind: kind, x: x, z: z, L: L }); },
+          books: dry ? noop : function (x, z, yaw, len, dp, levels, salt) { books(K, x, fy, z, yaw, len, dp, levels, 0x5b00 + (salt | 0)); },
+        };
+        IR.dress(ctx, S);
+        if (!dry) furnEnd(H.furn, L, f0, K, fCols, covers);
+        yield 0;
       }
       if (dry) return covers;
       // lay the ceiling fixtures (and their light) before the floors are laid
@@ -3684,7 +3573,7 @@
         if (fx.kind === "dome" && domes.some(function (o) { return o.L === fx.L && Math.hypot(o.x - fx.x, o.z - fx.z) < 1.4; })) continue;
         if (fx.kind === "dome") domes.push(fx);
         const yc = ceilOf(fx.L);
-        const x = Math.max(sEdge + 0.3, Math.min(ixMax - 0.3, fx.x)), z = Math.max(izMin + 0.3, Math.min(izMax - 0.3, fx.z));
+        const x = Math.max((hasStair ? sEdge : ixMin) + 0.3, Math.min(ixMax - 0.3, fx.x)), z = Math.max(izMin + 0.3, Math.min(izMax - 0.3, fx.z));
         // a pendant hangs over the table it lights: it is that floor's
         // furniture (island_venue clear() takes it out with the table)
         if (fx.kind === "pendant") { const fp = furnBegin(K, fCols, covers); pendant(K, x, yc, z, 1.15); furnEnd(H.furn, fx.L, fp, K, fCols, covers); }
@@ -4781,6 +4670,7 @@
           ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, color: color,
           ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax,
           plan: PL, flights: PL.flights, landings: PL.landings,
+          use: bo.use || null, kind: bo.kind || null, name: bo.name || null,
           holes: dressed.holes ? dressed.holes.slice() : [],
           crown: dressed.crownsRoof ? [] : (dressed.crown ? dressed.crown.slice() : []),
           crownsRoof: !!dressed.crownsRoof,
@@ -4793,6 +4683,7 @@
           group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, color: color, furn: furn, meta: inMeta,
           ixMin: ixMin, ixMax: ixMax, izMin: izMin, izMax: izMax,
           plan: PL, flights: PL.flights, landings: PL.landings, cols: cols, late: shellMerge,
+          use: bo.use || null, kind: bo.kind || null, name: bo.name || null,
           holes: dressed.holes, crown: dressed.crown, crownsRoof: dressed.crownsRoof, bulkheadDone: true,
         });
       }
@@ -4857,6 +4748,7 @@
           // the stair strip's facts (island_venue's stairwell walls it off
           // from a shop floor): its room-side edge, the mode, the ceiling
           paint: inMeta.paint != null ? inMeta.paint : null,
+          sales: inMeta.sales || null,
           stair: PL.flights.length ? { sEdge: sEdge, mode: PL.mode, ixMin: ixMin, izMin: izMin, izMax: izMax, lane: IB.LANE,
             approach: PL.approach ? { z0: PL.approach.z0, z1: PL.approach.z1 } : null, ceil: FH - 0.2 } : null,
         },
@@ -4954,8 +4846,40 @@
         }
         if (!done) covers.push({ x: ox, y: gy + fy, z: oz - so - 0.3, r: 0.6, kind: "doorframe" });
         if (!dry) {
-          const sofa = placeOnWalls(R, blocks, ["x0", "x1", "z1"], 1.8, 0.87, 0.8, holes, null, 0.5);
-          if (sofa) { furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: 1.8, tone: tone }); blocks.push(sofa.use); }
+          /* THE LOBBY'S DESK. A tower lobby was a lift in an empty box with
+             one table: nobody to ask, nowhere to wait. Now the reception
+             counter stands to one side of the walk in from the door, the
+             guard's chair behind it, a waiting sofa and armchairs across
+             the walk, the building's directory on the lift core, palms. */
+          const rc = placeOnWalls(R, blocks, ["x1", "x0"], 2.4, 1.9, 1.1, holes, null, 0.22);
+          if (rc) {
+            const fx = Math.sin(rc.yaw), fz = Math.cos(rc.yaw);
+            furnish("counter", host, rc.x + fx * 0.55, fy, rc.z + fz * 0.55, rc.yaw, { len: 2.4, deep: 0.7 });
+            furnish("taskChair", host, rc.x - fx * 0.45, fy, rc.z - fz * 0.45, rc.yaw, {});
+            blocks.push(rc.use);
+          }
+          const sofa = placeOnWalls(R, blocks, ["x0", "x1", "z1"], 1.8, 0.87, 0.8, holes, null, 0.3);
+          if (sofa) {
+            furnish("sofa", host, sofa.x, fy, sofa.z, sofa.yaw, { len: 1.8, tone: tone }); blocks.push(sofa.use);
+            const fx = Math.sin(sofa.yaw), fz = Math.cos(sofa.yaw), along = Math.abs(fx) < 0.5;
+            K.box("flat", sofa.x + fx * 1.1, fy + 0.006, sofa.z + fz * 1.1, along ? 2.4 : 1.9, 0.012, along ? 1.9 : 2.4, 0x3f4a55, 63 & ~8);
+            furnish("coffee", host, sofa.x + fx * 1.15, fy + 0.012, sofa.z + fz * 1.15, sofa.yaw, { len: 1.0, deep: 0.55, tone: tone });
+            for (const sd of [-1, 1]) {
+              const ax = sofa.x + fx * 1.15 + (along ? sd * 1.35 : 0), az = sofa.z + fz * 1.15 + (along ? 0 : sd * 1.35);
+              const ar = { x0: ax - 0.5, x1: ax + 0.5, z0: az - 0.5, z1: az + 0.5 };
+              if (ar.x0 < R.x0 || ar.x1 > R.x1 || ar.z0 < R.z0 || ar.z1 > R.z1 || rectHit(ar, blocks)) continue;
+              // (turned in to the table between them)
+              furnish("armchair", host, ax, fy, az, along ? -sd * Math.PI / 2 : (sd > 0 ? Math.PI : 0), { tone: tone });
+              blocks.push(ar);
+            }
+          }
+          // the directory board on the lift core's face, beside its door
+          K.box("flat", s * 0.5 + 0.55, fy + 1.6, -so - 0.02, 0.7, 0.95, 0.03, 0x2a2e33);
+          for (let r2 = 0; r2 < 6; r2++) K.box("flat", s * 0.5 + 0.55, fy + 1.92 - r2 * 0.13, -so - 0.04, 0.56, 0.05, 0.006, 0xd8d4c6);
+          for (const c of [[R.x0 + 0.45, R.z0 + 0.45], [R.x1 - 0.45, R.z0 + 0.45]]) {
+            const pr = { x0: c[0] - 0.35, x1: c[0] + 0.35, z0: c[1] - 0.35, z1: c[1] + 0.35 };
+            if (!rectHit(pr, blocks)) { furnish("planter", host, c[0], fy, c[1], 0, { kind: "tree", s: 1.1 }); blocks.push(pr); }
+          }
           furnEnd(T.furn, 0, f0, K, fCols, covers);
         }
       }
@@ -5798,7 +5722,7 @@
       } else if (l.kind === "tower" || l.kind === "hotel") {
         b = yield* makeTower(l.x, l.z, l.w, l.d, l.storeys * FH, color, l.style, l.lot, { helipad: !!l.helipad, kind: l.kind });
       } else {
-        b = yield* makeBuilding(l.x, l.z, l.w, l.d, l.storeys, color, l.gy, l.style, l.yaw, { helipad: !!l.helipad, lot: l.lot, kind: l.kind });
+        b = yield* makeBuilding(l.x, l.z, l.w, l.d, l.storeys, color, l.gy, l.style, l.yaw, { helipad: !!l.helipad, lot: l.lot, kind: l.kind, use: l.use || null, name: l.name || null });
       }
       if (b) {
         b.lot = l.lot; b.district = l.district; b.kind = l.kind; b.name = l.name || null; b.planId = l.id;
@@ -6414,25 +6338,77 @@
           }
           for (let t = 0; t <= L; t += 10) harbourOut.points.push({ x: sg.ax + ux * t, z: sg.az + uz * t });
         }
-        // the lighthouse on the head
+        /* THE LIGHTHOUSE on the head. It was a white tube with a red cone on
+           it: no door, no window, a ring of twelve posts round nothing and a
+           grey drum for a lantern. Now it is built the way a harbour light
+           is: a tapered masonry tower in its day-mark bands on a plinth, the
+           door at its foot facing the walk out along the breakwater, small
+           stair windows up the shaft, a gallery on corbels with a real rail,
+           a glazed lantern on its astragals with the lens inside, and the
+           domed cap with its ventilator ball and lightning rod. */
         const lh = H.light, g0 = crest;
-        cyl(conc, lh.x, g0 - 0.1, lh.z, 2.2, 2.2, 0.9, 16, C_COPE);
-        cyl(paint, lh.x, g0 + 0.8, lh.z, 1.55, 1.25, 8.4, 16, [0.72, 0.71, 0.67]);
-        cyl(paint, lh.x, g0 + 4.0, lh.z, 1.42, 1.38, 1.4, 16, [0.42, 0.05, 0.04]);
-        cyl(paint, lh.x, g0 + 9.2, lh.z, 1.75, 1.75, 0.18, 16, C_IRON);         // gallery
-        for (let k = 0; k < 12; k++) {
-          yield 0;
-          const a = k / 12 * Math.PI * 2;
-          box(paint, lh.x + Math.cos(a) * 1.68, g0 + 9.85, lh.z + Math.sin(a) * 1.68, 0.05, 1.1, 0.05, C_IRON);
+        const WHITE = [0.72, 0.71, 0.67], RED = [0.42, 0.05, 0.04], DARK = [0.035, 0.04, 0.045];
+        const TB = 1.6, TT = 1.12, TH = 8.6, t0 = g0 + 0.8;          // the tower: base and top radius, height
+        const rAt = function (y) { return TB + (TT - TB) * Math.max(0, Math.min(1, (y - t0) / TH)); };
+        cyl(conc, lh.x, g0 - 0.1, lh.z, 2.25, 2.1, 0.9, 8, C_COPE);                  // the plinth
+        cyl(paint, lh.x, t0, lh.z, TB, TT, TH, 24, WHITE);                          // the shaft
+        for (const yb of [t0 + 2.4, t0 + 5.6]) {                                    // the day-mark bands
+          cyl(paint, lh.x, yb, lh.z, rAt(yb) + 0.012, rAt(yb + 1.2) + 0.012, 1.2, 24, RED);
         }
-        cyl(paint, lh.x, g0 + 10.4, lh.z, 1.72, 1.72, 0.06, 16, C_IRON);
-        cyl(paint, lh.x, g0 + 11.3, lh.z, 0.9, 0.05, 0.9, 12, [0.42, 0.05, 0.04]);  // the lantern's cap
-        CBZ.colliders.push({ minX: lh.x - 1.6, maxX: lh.x + 1.6, minZ: lh.z - 1.6, maxZ: lh.z + 1.6, y0: g0 - 0.1, y1: g0 + 11.5, ref: null });
+        // the door faces the walk back to the quay (toward the island)
+        const fa = Math.atan2(cz - lh.z, cx - lh.x), fux = Math.cos(fa), fuz = Math.sin(fa), fyaw = Math.atan2(fux, fuz);
+        const on = function (r, y, lat) { return [lh.x + fux * r - fuz * lat, y, lh.z + fuz * r + fux * lat]; };
+        { const q = on(TB - 0.02, t0 + 1.05, 0); box(paint, q[0], q[1], q[2], 0.92, 2.1, 0.12, DARK, fyaw); }       // the leaf, set in
+        for (const lat of [-0.52, 0.52]) { const q = on(TB + 0.04, t0 + 1.12, lat); box(paint, q[0], q[1], q[2], 0.12, 2.24, 0.14, WHITE, fyaw); }
+        { const q = on(TB + 0.05, t0 + 2.3, 0); box(paint, q[0], q[1], q[2], 1.22, 0.16, 0.2, WHITE, fyaw); }      // the hood over it
+        { const q = on(TB + 0.3, t0 - 0.06, 0); box(conc, q[0], q[1], q[2], 1.2, 0.12, 0.6, C_COPE, fyaw); }       // the step
+        // the stair windows, turning up the shaft
+        for (let k = 0; k < 3; k++) {
+          const y = t0 + 3.0 + k * 2.1, a2 = fa + 2.2 + k * 2.1, ux = Math.cos(a2), uz = Math.sin(a2), wy = Math.atan2(ux, uz), r = rAt(y);
+          box(paint, lh.x + ux * (r - 0.02), y, lh.z + uz * (r - 0.02), 0.34, 0.62, 0.1, DARK, wy);
+          box(paint, lh.x + ux * (r + 0.03), y - 0.36, lh.z + uz * (r + 0.03), 0.46, 0.07, 0.14, WHITE, wy);
+          box(paint, lh.x + ux * (r + 0.03), y + 0.36, lh.z + uz * (r + 0.03), 0.46, 0.06, 0.1, WHITE, wy);
+        }
+        // the gallery: corbels under a deck, a rail of posts, top and middle rails
+        const gy = t0 + TH;
+        cyl(paint, lh.x, gy - 0.5, lh.z, TT + 0.02, 1.9, 0.5, 24, WHITE);           // the corbel table
+        cyl(paint, lh.x, gy, lh.z, 2.0, 2.0, 0.14, 24, C_IRON);                     // the deck
+        const NP = 16;
+        for (let k = 0; k < NP; k++) {
+          yield 0;
+          const a2 = k / NP * Math.PI * 2, ux = Math.cos(a2), uz = Math.sin(a2), a3 = (k + 0.5) / NP * Math.PI * 2;
+          box(paint, lh.x + ux * 1.92, gy + 0.6, lh.z + uz * 1.92, 0.05, 1.05, 0.05, C_IRON);
+          const seg = 2 * 1.92 * Math.sin(Math.PI / NP) + 0.02, ry = Math.atan2(-Math.sin(a3), Math.cos(a3)) + Math.PI / 2;
+          box(paint, lh.x + Math.cos(a3) * 1.88, gy + 1.12, lh.z + Math.sin(a3) * 1.88, seg, 0.05, 0.05, C_IRON, ry);
+          box(paint, lh.x + Math.cos(a3) * 1.88, gy + 0.6, lh.z + Math.sin(a3) * 1.88, seg, 0.03, 0.03, C_IRON, ry);
+        }
+        // the lantern: a low wall, ten astragals, the ring over them, the
+        // glazing between (its own see-through mesh), the dome and the ball
+        const ly0 = gy + 0.14, LR = 1.0, LH = 1.45;
+        cyl(paint, lh.x, ly0, lh.z, LR + 0.05, LR + 0.05, 0.45, 20, WHITE);
+        for (let k = 0; k < 10; k++) {
+          const a2 = k / 10 * Math.PI * 2;
+          box(paint, lh.x + Math.cos(a2) * LR, ly0 + 0.45 + LH / 2, lh.z + Math.sin(a2) * LR, 0.06, LH, 0.06, C_IRON);
+        }
+        cyl(paint, lh.x, ly0 + 0.45 + LH, lh.z, LR + 0.08, LR + 0.08, 0.12, 20, C_IRON);
+        put(paint, new THREE.SphereGeometry(LR + 0.08, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), lh.x, ly0 + 0.57 + LH, lh.z, 0, RED, 1, 0.62, 1);
+        put(paint, new THREE.SphereGeometry(0.18, 10, 6), lh.x, ly0 + 0.57 + LH + 0.72, lh.z, 0, C_IRON);
+        cyl(paint, lh.x, ly0 + 0.57 + LH + 0.85, lh.z, 0.02, 0.012, 0.9, 5, C_IRON);
+        {
+          const gm = new THREE.MeshLambertMaterial({ color: 0x9fb7bf, transparent: true, opacity: 0.32, depthWrite: false });
+          gm.name = "island-lighthouse-glazing";
+          const glz = new THREE.Mesh(new THREE.CylinderGeometry(LR - 0.02, LR - 0.02, LH, 10, 1, true), gm);
+          glz.position.set(lh.x, ly0 + 0.45 + LH / 2, lh.z); glz.name = "island-lighthouse-glazing"; glz.renderOrder = 2;
+          root.add(glz);
+        }
+        CBZ.colliders.push({ minX: lh.x - 1.7, maxX: lh.x + 1.7, minZ: lh.z - 1.7, maxZ: lh.z + 1.7, y0: g0 - 0.1, y1: ly0 + 2.4, ref: null });
         const lensMat = new THREE.MeshBasicMaterial({ color: 0x333330 });
         lensMat.name = "island-lighthouse-lens";
-        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 1.1, 12), lensMat);
-        lens.position.set(lh.x, g0 + 9.85, lh.z); lens.name = "island-lighthouse-lens";
+        // the lens: a drum of prisms on its pedestal, inside the glazing
+        const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.8, 12), lensMat);
+        lens.position.set(lh.x, ly0 + 0.45 + 0.75, lh.z); lens.name = "island-lighthouse-lens";
         root.add(lens);
+        cyl(paint, lh.x, ly0 + 0.45, lh.z, 0.22, 0.16, 0.35, 8, C_IRON);
         harbourOut.lens = lens;
         let lastK = -1;
         if (CBZ.onUpdate) CBZ.onUpdate(48.4, function () {
@@ -7246,7 +7222,7 @@
     (function publish() {
       const P = PLAN;
       const coast = [];
-      for (let k = 0; k < 128; k++) { const a = k / 128 * Math.PI * 2; coast.push({ x: cx + Math.cos(a) * R, z: cz + Math.sin(a) * R }); }
+      for (let k = 0; k < 128; k++) { const a = k / 128 * Math.PI * 2, rc = CR(a); coast.push({ x: cx + Math.cos(a) * rc, z: cz + Math.sin(a) * rc }); }
       const WALK = CBZ.islandRoadKit && CBZ.islandRoadKit.C ? CBZ.islandRoadKit.C.WALK : 5.5;
       const pieces = roadPlan ? roadPlan.pieces.map(function (p) {
         return { vertical: p.vertical, fixed: p.fixed, a: p.a, b: p.b,
@@ -7284,7 +7260,8 @@
         bounds: { cx: cx, cz: cz, R: R, x0: cx - R, x1: cx + R, z0: cz - R, z1: bz1,
           minX: cx - R - 12, maxX: cx + R + 12, minZ: cz - R - 12, maxZ: bz1 + 12, seaR: FAR_WL },
         coast: coast, beachR: R + BEACH_W * 0.45, shelfR: SHORE_R,
-        coastAt: function () { return R; },
+        // the grass edge's radius toward (x, z) (no point: the nominal R)
+        coastAt: function (x, z) { return x == null ? R : CR(Math.atan2(z - cz, x - cx)); },
         /* what the wind lifts at (x, z), as linear albedo (systems/tornado.js's
            debris cloud takes its colour from it): the sea gives spray, the
            beach sand, a street concrete and asphalt grit, the grass torn turf
@@ -7294,7 +7271,7 @@
           out = out || [0, 0, 0];
           const set = function (r, g, b) { out[0] = r; out[1] = g; out[2] = b; return out; };
           if (groundHeightAt(x, z) < OCEAN_Y + 0.05) return set(0.30, 0.32, 0.34);
-          if (Math.hypot(x - cx, z - cz) > R + 1) return set(0.25, 0.205, 0.125);
+          if (CD(x, z) > R + 1) return set(0.25, 0.205, 0.125);
           if (onRoad(x, z, 1, 1)) return set(0.075, 0.073, 0.072);
           grassColorAt(x, z, out);
           return set(out[0] * 0.4 + 0.051, out[1] * 0.4 + 0.041, out[2] * 0.4 + 0.030);
