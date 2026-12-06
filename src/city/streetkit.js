@@ -135,10 +135,76 @@
     for (let bi = 0; bi < NX; bi++) { bx0.push(X[bi] + hx[bi]); bx1.push(X[bi + 1] - hx[bi + 1]); }
     for (let bj = 0; bj < NZ; bj++) { bz0.push(Z[bj] + hz[bj]); bz1.push(Z[bj + 1] - hz[bj + 1]); }
     function blockRect(bi, bj) {
+      if (MASK) { const B = blocks[cellBlock[bi * NZ + bj]]; return { cx: (B.minX + B.maxX) / 2, cz: (B.minZ + B.maxZ) / 2, HX: (B.maxX - B.minX) / 2, HZ: (B.maxZ - B.minZ) / 2, minX: B.minX, maxX: B.maxX, minZ: B.minZ, maxZ: B.maxZ }; }
       const x0 = bx0[bi], x1 = bx1[bi], z0 = bz0[bj], z1 = bz1[bj];
       return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, HX: (x1 - x0) / 2, HZ: (z1 - z0) / 2,
         minX: x0, maxX: x1, minZ: z0, maxZ: z1 };
     }
+    /* STREETS THAT STOP PART WAY (a town's plan, city/townplan.js).
+       ctx.xSeg[i][j]: vertical street i has road between Z[j] and Z[j+1];
+       ctx.zSeg[j][i]: horizontal street j has road between X[i] and X[i+1].
+       Left out, every street runs the whole grid (the downtown, and every
+       caller before): nothing below changes for them. Cells merge across an
+       inner segment that is not there; the merged cells are one BLOCK, a
+       rectangle. A block side on the grid's edge with no street is OPEN: no
+       kerb and no footway, its ground runs out to the grid edge. A street
+       may end only at the grid edge (it runs on out of town). */
+    // (masks that leave every street whole are the full grid, exactly)
+    const MASK = !!(ctx.xSeg || ctx.zSeg) && (function () {
+      for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) if (!segX(i, j)) return true;
+      for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) if (!segZ(j, i)) return true;
+      return false;
+    })();
+    function segX(i, j) { if (i < 0 || i > NX || j < 0 || j >= NZ) return false; const a = ctx.xSeg && ctx.xSeg[i]; return !a || a[j] !== false; }
+    function segZ(j, i) { if (j < 0 || j > NZ || i < 0 || i >= NX) return false; const a = ctx.zSeg && ctx.zSeg[j]; return !a || a[i] !== false; }
+    const cellBlock = new Int32Array(NX * NZ);       // cell bi * NZ + bj -> its block
+    const blocks = [];
+    {
+      const par = new Int32Array(NX * NZ);
+      for (let k = 0; k < par.length; k++) par[k] = k;
+      const find = function (k) { while (par[k] !== k) { par[k] = par[par[k]]; k = par[k]; } return k; };
+      const join = function (a, b) { a = find(a); b = find(b); if (a !== b) { if (a < b) par[b] = a; else par[a] = b; } };
+      if (MASK) for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) {
+        if (bi + 1 < NX && !segX(bi + 1, bj)) join(bi * NZ + bj, (bi + 1) * NZ + bj);
+        if (bj + 1 < NZ && !segZ(bj + 1, bi)) join(bi * NZ + bj, bi * NZ + bj + 1);
+      }
+      const at = new Map();
+      for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) {
+        const r = find(bi * NZ + bj);
+        let k = at.get(r);
+        if (k == null) { k = blocks.length; at.set(r, k); blocks.push({ bi0: bi, bi1: bi, bj0: bj, bj1: bj, n: 0 }); }
+        const B = blocks[k];
+        if (bi < B.bi0) B.bi0 = bi; if (bi > B.bi1) B.bi1 = bi; if (bj < B.bj0) B.bj0 = bj; if (bj > B.bj1) B.bj1 = bj;
+        B.n++;
+        cellBlock[bi * NZ + bj] = k;
+      }
+      const gx0 = X[0] - hx[0], gx1 = X[NX] + hx[NX], gz0 = Z[0] - hz[0], gz1 = Z[NZ] + hz[NZ];
+      for (let k = 0; k < blocks.length; k++) {
+        const B = blocks[k];
+        if (B.n !== (B.bi1 - B.bi0 + 1) * (B.bj1 - B.bj0 + 1)) throw new Error("streetKit: block at cell " + B.bi0 + "," + B.bj0 + " is not a rectangle (" + (ctx.name || "street") + ")");
+        // a side on the grid's edge is a street or open along its whole length
+        const side = function (onEdge, f, a0, a1) {
+          if (!onEdge) return true;
+          const v = f(a0);
+          for (let a = a0 + 1; a <= a1; a++) if (f(a) !== v) throw new Error("streetKit: block at cell " + B.bi0 + "," + B.bj0 + " has an edge side that is half street (" + (ctx.name || "street") + ")");
+          return v;
+        };
+        const xm = side(B.bi0 === 0, function (j) { return segX(0, j); }, B.bj0, B.bj1);
+        const xp = side(B.bi1 === NX - 1, function (j) { return segX(NX, j); }, B.bj0, B.bj1);
+        const zm = side(B.bj0 === 0, function (i) { return segZ(0, i); }, B.bi0, B.bi1);
+        const zp = side(B.bj1 === NZ - 1, function (i) { return segZ(NZ, i); }, B.bi0, B.bi1);
+        B.open = { xm: !xm, xp: !xp, zm: !zm, zp: !zp };
+        B.minX = xm ? bx0[B.bi0] : gx0; B.maxX = xp ? bx1[B.bi1] : gx1;
+        B.minZ = zm ? bz0[B.bj0] : gz0; B.maxZ = zp ? bz1[B.bj1] : gz1;
+        // for the surface: an open side is far away (no kerb, no corner there)
+        B.vx0 = xm ? B.minX : B.minX - 1e4; B.vx1 = xp ? B.maxX : B.maxX + 1e4;
+        B.vz0 = zm ? B.minZ : B.minZ - 1e4; B.vz1 = zp ? B.maxZ : B.maxZ + 1e4;
+      }
+    }
+    function blockOf(bi, bj) { return cellBlock[bi * NZ + bj]; }
+    // does junction (i, j) have any street, and one on each axis (a real junction)?
+    function anyLeg(i, j) { return segX(i, j - 1) || segX(i, j) || segZ(j, i - 1) || segZ(j, i); }
+    function realJ(i, j) { return (segX(i, j - 1) || segX(i, j)) && (segZ(j, i - 1) || segZ(j, i)); }
     // the block index whose two bounding lines bracket v (clamped)
     function bracket(L, v, n) {
       if (n <= 1 || v <= L[1]) return 0;
@@ -203,12 +269,17 @@
       return [X[i] + sx * SX(i) * (1 - 1 / TA[k]), Z[j]];
     }
 
-    function cwA(i, j, sz) { return crosswalks && (sz > 0 ? j < NZ : j > 0) && i > 0 && i < NX; }
-    function cwB(i, j, sx) { return crosswalks && (sx > 0 ? i < NX : i > 0) && j > 0 && j < NZ; }
-    function legA(j, sz) { return sz > 0 ? j < NZ : j > 0; }
-    function legB(i, sx) { return sx > 0 ? i < NX : i > 0; }
+    // (a crosswalk lands on two block corners: both cross legs are there.
+    // On a full grid that is every inner line, as it always was.)
+    function cwA(i, j, sz) { if (MASK) return crosswalks && legA(j, sz, i) && legB(i, -1, j) && legB(i, 1, j); return crosswalks && (sz > 0 ? j < NZ : j > 0) && i > 0 && i < NX; }
+    function cwB(i, j, sx) { if (MASK) return crosswalks && legB(i, sx, j) && legA(j, -1, i) && legA(j, 1, i); return crosswalks && (sx > 0 ? i < NX : i > 0) && j > 0 && j < NZ; }
+    // (i on legA and j on legB: which junction; a masked grid needs them)
+    function legA(j, sz, i) { if (MASK) return segX(i, sz > 0 ? j : j - 1); return sz > 0 ? j < NZ : j > 0; }
+    function legB(i, sx, j) { if (MASK) return segZ(j, sx > 0 ? i : i - 1); return sx > 0 ? i < NX : i > 0; }
     function blockAt(i, j, sx, sz) {           // the block in quadrant (sx,sz) of junction (i,j)
       const bi = sx > 0 ? i : i - 1, bj = sz > 0 ? j : j - 1;
+      // (a masked block has a corner here only where both streets are)
+      if (MASK && !(legA(j, sz, i) && legB(i, sx, j))) return null;
       return (bi >= 0 && bi < NX && bj >= 0 && bj < NZ) ? { bi: bi, bj: bj } : null;
     }
     // drop ranges on each corner (junction i,j quadrant sx,sz), merged
@@ -249,6 +320,9 @@
     // gets a list of one.
     const drives = [];
     { const src = ctx.driveways || []; for (let k = 0; k < src.length; k++) { const d = src[k]; if (d) drives[k] = Array.isArray(d) ? d : [d]; } }
+    // a merged block's crossings are all its cells' (by cell key, as handed)
+    if (MASK) for (let k = 0; k < drives.length && k < cellBlock.length; k++) if (drives[k]) { const B = blocks[cellBlock[k]]; B.drives = (B.drives || []).concat(drives[k]); }
+    function drivesOf(bi, bj) { return MASK ? (blocks[cellBlock[bi * NZ + bj]].drives || null) : drives[bi * NZ + bj]; }
     function profile(d, delta, lip, run) {
       const drop = delta * (P.yWalk - P.yRoad - lip);
       const k = d <= KT ? 1 : Math.max(0, 1 - (d - KT) / run);
@@ -262,10 +336,17 @@
       if (x < minX || x > maxX || z < minZ || z > maxZ) {
         const dOut = Math.max(minX - x, x - maxX, minZ - z, z - maxZ);
         out.region = -1;
+        if (MASK && dOut < skirt) {
+          // the skirt falls from whatever meets the edge: a road, or an open block's ground
+          const ye = probe(clamp(x, minX + 1e-3, maxX - 1e-3), clamp(z, minZ + 1e-3, maxZ - 1e-3));
+          out.region = -1;
+          return (ye == null ? P.yRoad : ye) * (1 - dOut / skirt);
+        }
         return dOut < skirt ? P.yRoad * (1 - dOut / skirt) : null;
       }
       const bi = bracket(X, x, NX), bj = bracket(Z, z, NZ);
-      const x0 = bx0[bi], x1 = bx1[bi], z0 = bz0[bj], z1 = bz1[bj];
+      const KB = MASK ? blocks[cellBlock[bi * NZ + bj]] : null;
+      const x0 = KB ? KB.vx0 : bx0[bi], x1 = KB ? KB.vx1 : bx1[bi], z0 = KB ? KB.vz0 : bz0[bj], z1 = KB ? KB.vz1 : bz1[bj];
       const HX = (x1 - x0) * 0.5, HZ = (z1 - z0) * 0.5;
       const px = x - (x0 + x1) * 0.5, pz = z - (z0 + z1) * 0.5;
       const ax = px < 0 ? -px : px, az = pz < 0 ? -pz : pz;
@@ -282,14 +363,14 @@
       out.region = 1;
       let y = P.yLot + (P.yWalk - P.yLot) * sstep(dl / P.backRun);
       if (corner) {
-        const ji = bi + (px > 0 ? 1 : 0), jj = bj + (pz > 0 ? 1 : 0);
+        const ji = KB ? (px > 0 ? KB.bi1 + 1 : KB.bi0) : bi + (px > 0 ? 1 : 0), jj = KB ? (pz > 0 ? KB.bj1 + 1 : KB.bj0) : bj + (pz > 0 ? 1 : 0);
         const rs = cornerDrops.get(ckey(ji, jj, px > 0 ? -1 : 1, pz > 0 ? -1 : 1));
         if (rs) {
           const dl2 = dropCorner(rs, Math.atan2(qz, qx));
           if (dl2 > 0) { const f = profile(d, dl2, P.rampLip, P.rampRun); if (f < y) y = f; }
         }
       } else {
-        const dvs = drives[bi * NZ + bj];
+        const dvs = KB ? KB.drives : drives[bi * NZ + bj];
         if (dvs) {
           let face, along;
           if (ax - HX >= az - HZ) { face = px > 0 ? "x+" : "x-"; along = z; } else { face = pz > 0 ? "z+" : "z-"; along = x; }
@@ -312,7 +393,9 @@
       let best = 99;
       for (let bi = ci - 1; bi <= ci + 1; bi++) for (let bj = cj - 1; bj <= cj + 1; bj++) {
         if (bi < 0 || bj < 0 || bi >= NX || bj >= NZ) continue;
-        const B = blockRect(bi, bj);
+        let B;
+        if (MASK) { const K = blocks[cellBlock[bi * NZ + bj]]; B = { cx: (K.vx0 + K.vx1) / 2, cz: (K.vz0 + K.vz1) / 2, HX: (K.vx1 - K.vx0) / 2, HZ: (K.vz1 - K.vz0) / 2 }; }
+        else B = blockRect(bi, bj);
         const px = Math.abs(x - B.cx), pz = Math.abs(z - B.cz);
         const qx = px - (B.HX - R), qz = pz - (B.HZ - R);
         const sd = (qx > 0 && qz > 0) ? Math.sqrt(qx * qx + qz * qz) - R : Math.max(px - B.HX, pz - B.HZ);
@@ -333,6 +416,7 @@
       aA0: aA0, aA1: aA1, aB0: aB0, aB1: aB1, crosswalks: crosswalks,
       cwA: cwA, cwB: cwB, legA: legA, legB: legB, blockAt: blockAt, blockRect: blockRect,
       cornerDrops: cornerDrops, ckey: ckey, dropCorner: dropCorner, drives: drives,
+      MASK: MASK, segX: segX, segZ: segZ, blocks: blocks, blockOf: blockOf, anyLeg: anyLeg, realJ: realJ, drivesOf: drivesOf,
       heightAt: heightAt, regionAt: regionAt, kerbDist: kerbDist,
     };
   }
@@ -675,7 +759,7 @@
     const L = look(THREE);
     const tag = ctx.name || "street";
     const stats = { roadVerts: 0, footwayVerts: 0, kerbVerts: 0, paintQuads: 0, arrows: 0, crosswalks: 0, stopBars: 0,
-      tMarks: 0, manholes: 0, valves: 0, grime: 0, ramps: 0, tactilePads: 0, driveways: 0, drawCalls: 0, blocks: NX * NZ };
+      tMarks: 0, manholes: 0, valves: 0, grime: 0, ramps: 0, tactilePads: 0, driveways: 0, drawCalls: 0, blocks: G.blocks.length };
     const meshes = {};
 
     function finish(name, geo, material, opt) {
@@ -723,8 +807,9 @@
     const rowsA = new Map(), rowsB = new Map();     // quadrant key -> [vertex idx from kerb (e=0) to centre]
     const qkey = G.ckey;
     for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      if (G.MASK && !G.anyLeg(i, j)) continue;          // inside a merged block: no road here
       for (let sx = -1; sx <= 1; sx += 2) for (let sz = -1; sz <= 1; sz += 2) {
-        const hasA = G.legA(j, sz), hasB = G.legB(i, sx);
+        const hasA = G.legA(j, sz, i), hasB = G.legB(i, sx, j);
         if (G.blockAt(i, j, sx, sz)) {
           // CORNER quadrant: a ray per arc station from the kerb to the
           // junction's centre lines, rings of constant distance from the kerb
@@ -771,6 +856,7 @@
     }
     const INNER = 4;                             // interior rows (shadow/tessellation)
     for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) {          // strips of road A (vertical line i)
+      if (G.MASK && !G.segX(i, j)) continue;
       const lo = stripRows(rowsA.get(qkey(i, j, -1, 1)), rowsA.get(qkey(i, j, 1, 1)));
       const hi = stripRows(rowsA.get(qkey(i, j + 1, -1, -1)), rowsA.get(qkey(i, j + 1, 1, -1)));
       const strip = { vertical: true, line: X[i], ave: G.isAve(i) };
@@ -787,6 +873,7 @@
       for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < lo.length - 1; c++) road.q(rows[r][c], rows[r][c + 1], rows[r + 1][c + 1], rows[r + 1][c]);
     }
     for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) {          // strips of road B (horizontal line j)
+      if (G.MASK && !G.segZ(j, i)) continue;
       const lo = stripRows(rowsB.get(qkey(i, j, 1, -1)), rowsB.get(qkey(i, j, 1, 1)));
       const hi = stripRows(rowsB.get(qkey(i + 1, j, -1, -1)), rowsB.get(qkey(i + 1, j, -1, 1)));
       const strip = { vertical: false, line: Z[j], ave: false };
@@ -840,6 +927,40 @@
         }
         return col;
       }
+      // A MASKED GRID's edge is road only where a street meets it (a street
+      // that runs on out of town, or a stretch of edge street); the rest is
+      // the open side of a block, skirted by its own lot pad (lotPad). The
+      // skirt runs along each road stretch, round a corner only where the
+      // road holds that corner.
+      if (G.MASK) {
+        const quads = function (cols) { for (let c = 0; c < cols.length - 1; c++) for (let r = 0; r < OFF.length - 1; r++) road.q(cols[c][r], cols[c + 1][r], cols[c + 1][r + 1], cols[c][r + 1]); };
+        const E0 = 1e-3;
+        [["s", G.minZ, -1, true], ["n", G.maxZ, 1, true], ["w", G.minX, -1, false], ["e", G.maxX, 1, false]].forEach(function (sd) {
+          const hz0 = sd[3], key = hz0 ? 0 : 2, e0 = sd[1], dir = sd[2];
+          const inner = uniq(edge[sd[0]], key);
+          const lo = hz0 ? G.minX : G.minZ, hi = hz0 ? G.maxX : G.maxZ;
+          let run = [];
+          const flush = function () {
+            if (run.length < 2) { run = []; return; }
+            const a0 = road.pos[run[0] * 3 + key], a1 = road.pos[run[run.length - 1] * 3 + key];
+            const cols = [];
+            if (hz0 && Math.abs(a0 - lo) < E0) { if (OUT > SK + 0.05) cols.push(ring(null, lo - OUT, e0, dir, true)); cols.push(ring(null, lo - SK, e0, dir, true)); }
+            for (const v of run) cols.push(ring(v, road.pos[v * 3 + key], e0, dir, hz0));
+            if (hz0 && Math.abs(a1 - hi) < E0) { cols.push(ring(null, hi + SK, e0, dir, true)); if (OUT > SK + 0.05) cols.push(ring(null, hi + OUT, e0, dir, true)); }
+            quads(cols); run = [];
+          };
+          for (let q = 0; q < inner.length; q++) {
+            const v = inner[q];
+            if (run.length) {
+              const a = road.pos[run[run.length - 1] * 3 + key], b = road.pos[v * 3 + key], m = (a + b) / 2;
+              const isRoad = hz0 ? G.regionAt(m, e0 - dir * 0.02) === 0 : G.regionAt(e0 - dir * 0.02, m) === 0;
+              if (!isRoad) flush();
+            }
+            run.push(v);
+          }
+          flush();
+        });
+      } else
       // south / north: full width incl. the corner squares
       [["s", G.minZ, -1], ["n", G.maxZ, 1]].forEach(function (sd) {
         const inner = uniq(edge[sd[0]], 0), z0 = sd[1], dir = sd[2];
@@ -851,7 +972,7 @@
         if (OUT > SK + 0.05) cols.push(ring(null, G.maxX + OUT, z0, dir, true));
         for (let c = 0; c < cols.length - 1; c++) for (let r = 0; r < OFF.length - 1; r++) road.q(cols[c][r], cols[c + 1][r], cols[c + 1][r + 1], cols[c][r + 1]);
       });
-      [["w", G.minX, -1], ["e", G.maxX, 1]].forEach(function (sd) {
+      if (!G.MASK) [["w", G.minX, -1], ["e", G.maxX, 1]].forEach(function (sd) {
         const inner = uniq(edge[sd[0]], 2), x0 = sd[1], dir = sd[2];
         const cols = [];
         for (const v of inner) cols.push(ring(v, road.pos[v * 3 + 2], x0, dir, false));
@@ -884,8 +1005,10 @@
       return out;
     }
     function footTone(x, z) { return 0.94 + hsh(Math.floor(x / 1.5), Math.floor(z / 1.5), 41) * 0.1; }
-    for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) {
-      const dvs = G.drives[bi * NZ + bj] || null;
+    // (one pass per BLOCK: on a full grid a block is a cell, in the same order)
+    for (let bk = 0; bk < G.blocks.length; bk++) {
+      const BK = G.blocks[bk], bi = BK.bi0, bj = BK.bj0, ei = BK.bi1 + 1, ej = BK.bj1 + 1, op = BK.open;
+      const dvs = (G.MASK ? BK.drives : G.drives[bi * NZ + bj]) || null;
       const segs = [];
       // corner helper: station list over alpha, in the requested direction
       function cornerSeg(ji, jj, sx, sz, forward) {
@@ -942,17 +1065,20 @@
         }
         return st;
       }
-      const x0 = X[bi], x1 = X[bi + 1], z0 = Z[bj], z1 = Z[bj + 1];
-      const sx0 = G.SX(bi), sx1 = G.SX(bi + 1), sz0 = G.SZ(bj), sz1 = G.SZ(bj + 1);
+      const x0 = X[bi], x1 = X[ei], z0 = Z[bj], z1 = Z[ej];
+      const sx0 = G.SX(bi), sx1 = G.SX(ei), sz0 = G.SZ(bj), sz1 = G.SZ(ej);
+      // a street face that meets an open side runs straight out to the grid edge
+      const fXm = !op.xm, fXp = !op.xp, fZm = !op.zm, fZp = !op.zp;
+      const ax0 = fXm ? x0 + sx0 : G.minX, ax1 = fXp ? x1 - sx1 : G.maxX, az0 = fZm ? z0 + sz0 : G.minZ, az1 = fZp ? z1 - sz1 : G.maxZ;
       // CCW loop: SW corner, south face, SE corner, east face, NE, north, NW, west
-      segs.push(cornerSeg(bi, bj, 1, 1, true));
-      segs.push(faceSeg(x0 + sx0, z0 + hz[bj], x1 - sx1, z0 + hz[bj], 0, 1, "z-"));
-      segs.push(cornerSeg(bi + 1, bj, -1, 1, false));
-      segs.push(faceSeg(x1 - hx[bi + 1], z0 + sz0, x1 - hx[bi + 1], z1 - sz1, -1, 0, "x+"));
-      segs.push(cornerSeg(bi + 1, bj + 1, -1, -1, true));
-      segs.push(faceSeg(x1 - sx1, z1 - hz[bj + 1], x0 + sx0, z1 - hz[bj + 1], 0, -1, "z+"));
-      segs.push(cornerSeg(bi, bj + 1, 1, -1, false));
-      segs.push(faceSeg(x0 + hx[bi], z1 - sz1, x0 + hx[bi], z0 + sz0, 1, 0, "x-"));
+      if (fZm && fXm) segs.push(cornerSeg(bi, bj, 1, 1, true));
+      if (fZm) segs.push(faceSeg(ax0, z0 + hz[bj], ax1, z0 + hz[bj], 0, 1, "z-"));
+      if (fZm && fXp) segs.push(cornerSeg(ei, bj, -1, 1, false));
+      if (fXp) segs.push(faceSeg(x1 - hx[ei], az0, x1 - hx[ei], az1, -1, 0, "x+"));
+      if (fXp && fZp) segs.push(cornerSeg(ei, ej, -1, -1, true));
+      if (fZp) segs.push(faceSeg(ax1, z1 - hz[ej], ax0, z1 - hz[ej], 0, -1, "z+"));
+      if (fZp && fXm) segs.push(cornerSeg(bi, ej, 1, -1, false));
+      if (fXm) segs.push(faceSeg(x0 + hx[bi], az1, x0 + hx[bi], az0, 1, 0, "x-"));
       const loop = [];
       for (const st of segs) {
         const fcols = [], kcols = [], fcolsFace = [];
@@ -1028,7 +1154,14 @@
         clean.push(p);
       }
       if (clean.length > 2 && Math.abs(clean[0].x - clean[clean.length - 1].x) < 1e-6 && Math.abs(clean[0].z - clean[clean.length - 1].z) < 1e-6) clean.pop();
-      lotLoops[bi * NZ + bj] = clean;
+      // a masked block's lot is its rectangle inside the footway's back edge
+      // (the corner stations' back edge is that square corner too), out to
+      // the grid edge on an open side
+      if (G.MASK) {
+        const lx0 = fXm ? x0 + hx[bi] + FW : G.minX, lx1 = fXp ? x1 - hx[ei] - FW : G.maxX;
+        const lz0 = fZm ? z0 + hz[bj] + FW : G.minZ, lz1 = fZp ? z1 - hz[ej] - FW : G.maxZ;
+        lotLoops[bk] = [{ x: lx0, y: P.yLot, z: lz0 }, { x: lx1, y: P.yLot, z: lz0 }, { x: lx1, y: P.yLot, z: lz1 }, { x: lx0, y: P.yLot, z: lz1 }];
+      } else lotLoops[bi * NZ + bj] = clean;
     }
     stats.footwayVerts = foot.pos.length / 3;
     stats.kerbVerts = kerb.pos.length / 3;
@@ -1078,7 +1211,12 @@
       const len = I.len;
       // frame: lateral u along x (vertical) / z (horizontal), forward along the road
       const F = vertical ? { ox: I.L0, oz: I.T0, rx: 1, rz: 0, fx: 0, fz: 1 } : { ox: I.T0, oz: I.L0, rx: 0, rz: 1, fx: 1, fz: 0 };
-      const y0 = G.stopNear(I.hc0), y1 = len - G.stopNear(I.hc1);
+      // (a masked grid: an end with no cross street is no junction, so no
+      // stop bar there: the lines carry on through it, or out to the grid
+      // edge where the street runs on out of town)
+      const rl0 = !G.MASK || (vertical ? G.realJ(li, j0) : G.realJ(j0, li)), rl1 = !G.MASK || (vertical ? G.realJ(li, j0 + 1) : G.realJ(j0 + 1, li));
+      const on0 = vertical ? G.segX(li, j0 - 1) : G.segZ(li, j0 - 1), on1 = vertical ? G.segX(li, j0 + 1) : G.segZ(li, j0 + 1);
+      const y0 = rl0 ? G.stopNear(I.hc0) : (on0 ? 0 : -I.hc0), y1 = rl1 ? len - G.stopNear(I.hc1) : len + (on1 ? 0 : I.hc1);
       // centreline: double yellow (a solid yellow each side of the median on the avenues)
       const yo = I.ave ? base + 0.04 : 0.06;
       frameRect(yellow, F, yo, yo + LW, y0, y1, wornTone(F.ox, F.oz, 3));
@@ -1090,13 +1228,14 @@
         // roadLaneSide): on a horizontal strip lateral +z carries +x traffic;
         // on a vertical strip lateral +x carries -z traffic.
         const fw = vertical ? -s : s;
+        const rlEnd = fw > 0 ? rl1 : rl0;           // does this side's traffic meet a junction?
         const barNear = fw > 0 ? len - G.stopNear(I.hc1) : G.stopNear(I.hc0);
         const barFar = fw > 0 ? len - G.stopFar(I.hc1) : G.stopFar(I.hc0);
-        const d0 = dep0(I.hc0), d1 = len - dep0(I.hc1);
+        const d0 = rl0 ? dep0(I.hc0) : y0, d1 = rl1 ? len - dep0(I.hc1) : y1;
         // lane lines
         for (let k = 1; k < I.lanes; k++) {
           const u = s * (base + k * I.lw);
-          const solidA = fw > 0 ? barFar - SOLID : barFar, solidB = fw > 0 ? barFar : barFar + SOLID;
+          const solidA = !rlEnd ? (fw > 0 ? d1 : d0) : fw > 0 ? barFar - SOLID : barFar, solidB = !rlEnd ? (fw > 0 ? d1 : d0) : fw > 0 ? barFar : barFar + SOLID;
           frameRect(white, F, u - LW / 2, u + LW / 2, Math.max(d0, Math.min(solidA, solidB)), Math.min(d1, Math.max(solidA, solidB)), wornTone(F.ox + u, F.oz, 5));
           // dashes from the departure end: 3 m on, 9 m off
           const dep = fw > 0 ? d0 : d1;
@@ -1113,8 +1252,10 @@
         if (edgeU + LW < room) frameRect(white, F, eu - LW / 2, eu + LW / 2, d0, d1, wornTone(F.ox + eu, F.oz, 7));
         // stop bar across the approach lanes, 0.6 m
         const u0 = s * (yo + LW + 0.05), u1 = s * Math.min(edgeU, room);
-        frameRect(white, F, Math.min(u0, u1), Math.max(u0, u1), Math.min(barNear, barFar), Math.max(barNear, barFar), 0.92);
-        stats.stopBars++;
+        if (rlEnd) {
+          frameRect(white, F, Math.min(u0, u1), Math.max(u0, u1), Math.min(barNear, barFar), Math.max(barNear, barFar), 0.92);
+          stats.stopBars++;
+        }
         // parking T-marks where a block (and so a kerb) lines this side
         const blk = vertical ? { bi: s > 0 ? li : li - 1, bj: j0 } : { bi: j0, bj: s > 0 ? li : li - 1 };
         const su0 = edgeU + LW, su1 = Math.min(edgeU + LW + 1.0, room);
@@ -1123,7 +1264,7 @@
           const nb = Math.floor((a1 - a0) / BAY);
           if (nb > 0) {
             const start = a0 + ((a1 - a0) - nb * BAY) / 2;
-            const dvl = G.drives[blk.bi * NZ + blk.bj];
+            const dvl = G.drivesOf(blk.bi, blk.bj);
             const faceHere = vertical ? (s > 0 ? "x-" : "x+") : (s > 0 ? "z-" : "z+");
             for (let b = 0; b <= nb; b++) {
               const t = start + b * BAY;
@@ -1138,8 +1279,8 @@
       }
     }
     if (ctx.markings !== false) {
-      for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) paintStrip(true, i, j);
-      for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) paintStrip(false, j, i);
+      for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) if (G.segX(i, j)) paintStrip(true, i, j);
+      for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) if (G.segZ(j, i)) paintStrip(false, j, i);
     }
     // crosswalks (continental) + arrows, per junction leg
     const ARROWS = {
@@ -1176,7 +1317,7 @@
         }
         // Midtown approach arrows: lanes that drive INTO this junction on leg sg
         if (midtown(i, j)) {
-          if (G.legA(j, sg)) {
+          if (G.legA(j, sg, i)) {
             // approaching from leg sg travelling -sg along z: keep right puts
             // those lanes on side s = +sg in x (heading -z, the driver's right is +x)
             const s = sg, ave = G.isAve(i), base = ave ? G.medHalf : 0, nLn = G.lanesX[i], lw = G.laneWX[i];
@@ -1187,7 +1328,7 @@
               drawArrow(F, idx === 0 ? "left" : (idx === nLn - 1 ? "throughRight" : "through"));
             }
           }
-          if (G.legB(i, sg)) {
+          if (G.legB(i, sg, j)) {
             const s = -sg, nLn = G.lanesZ[j], lw = G.laneWZ[j];
             const aBase = G.stopFar(hx[i]) + 3.0;
             for (let idx = 0; idx < nLn; idx++) {
@@ -1236,10 +1377,11 @@
         disc(iron, x, z, Y + 0.002, 0.14, 0.5, 1.0, 10); stats.valves++;
       }
     }
-    for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) ironStrip(true, i, j);
-    for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) ironStrip(false, j, i);
+    for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) if (G.segX(i, j)) ironStrip(true, i, j);
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) if (G.segZ(j, i)) ironStrip(false, j, i);
     // a manhole in some junction boxes
     for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      if (G.MASK && !G.anyLeg(i, j)) continue;
       const bx = Math.min(hx[i], hz[j]) - 1.2;
       if (bx > 0.5 && hsh(X[i], Z[j], 58) < 0.4) {
         disc(iron, X[i] + (hsh(X[i], Z[j], 59) - 0.5) * 2 * Math.min(3, bx), Z[j] + (hsh(X[i], Z[j], 60) - 0.5) * 2 * Math.min(3, bx), Y + 0.002, 0.38, 0, 0.5, 18);
@@ -1258,8 +1400,9 @@
       grime.q(a, b, c, d); stats.grime++;
     }
     for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      if (G.MASK && !G.realJ(i, j)) continue;              // nobody stops where nothing crosses
       for (const sg of [-1, 1]) for (const axisA of [true, false]) {
-        if (axisA ? !G.legA(j, sg) : !G.legB(i, sg)) continue;
+        if (axisA ? !G.legA(j, sg, i) : !G.legB(i, sg, j)) continue;
         const s = axisA ? sg : -sg;              // the approach lanes' side (keep right)
         const nLn = axisA ? G.lanesX[i] : G.lanesZ[j], lw = axisA ? G.laneWX[i] : G.laneWZ[j];
         const stop1 = G.stopFar(axisA ? hz[j] : hx[i]);
@@ -1292,6 +1435,7 @@
       const dx = px - bx, dz = pz - bz;
       const alongX = Math.abs(dz) * B.HX >= Math.abs(dx) * B.HZ;   // kerb runs along x (a z-face)
       const sgn = alongX ? (dz >= 0 ? 1 : -1) : (dx >= 0 ? 1 : -1);
+      if (G.MASK) { const o = G.blocks[G.blockOf(bi, bj)].open; if (alongX ? (sgn > 0 ? o.zp : o.zm) : (sgn > 0 ? o.xp : o.xm)) return false; }   // no kerb on an open side
       const lim = (alongX ? B.HX : B.HZ) - R - 0.2;
       if (lim < 2.3) return false;
       const c = clamp(alongX ? dx : dz, -lim + 2.1, lim - 2.1);
@@ -1328,16 +1472,39 @@
     // 6) LOT PADS — a fan to the footway's exact back-edge loop
     // ---------------------------------------------------------------
     function lotPad(acc, bi, bj, uvScale) {
-      const loop = lotLoops[bi * NZ + bj];
+      const loop = lotLoops[G.MASK ? G.blockOf(bi, bj) : bi * NZ + bj];
       if (!loop || loop.length < 3) return;
-      const B = G.blockRect(bi, bj), cx = B.cx, cz = B.cz;
+      const B = G.blockRect(bi, bj);
+      // (a masked block's fan stands in its lot's own middle: an open side
+      // makes the block rect bigger than the lot inside its footway)
+      const cx = G.MASK ? (loop[0].x + loop[2].x) / 2 : B.cx, cz = G.MASK ? (loop[0].z + loop[2].z) / 2 : B.cz;
       const c = acc.v(cx, P.yLot, cz, cx * uvScale, cz * uvScale, 1);
       const ids = loop.map(function (p) { return acc.v(p.x, p.y, p.z, p.x * uvScale, p.z * uvScale, 1); });
       for (let k = 0; k < ids.length; k++) acc.t(c, ids[k], ids[(k + 1) % ids.length]);
+      // AN OPEN SIDE eases down to the land past the grid edge (the road's
+      // own skirt does the same at a street's end), so the lot is not a
+      // 12 cm plate with an edge
+      if (G.MASK) {
+        const o = G.blocks[G.blockOf(bi, bj)].open, SK = G.skirt, y0 = 0.0;
+        const lx0 = loop[0].x, lx1 = loop[2].x, lz0 = loop[0].z, lz1 = loop[2].z;
+        const v = function (x, y, z) { return acc.v(x, y, z, x * uvScale, z * uvScale, 1); };
+        if (o.zm) acc.q(v(lx0, P.yLot, lz0), v(lx1, P.yLot, lz0), v(lx1 + (o.xp ? SK : 0), y0, lz0 - SK), v(lx0 - (o.xm ? SK : 0), y0, lz0 - SK));
+        if (o.zp) acc.q(v(lx1, P.yLot, lz1), v(lx0, P.yLot, lz1), v(lx0 - (o.xm ? SK : 0), y0, lz1 + SK), v(lx1 + (o.xp ? SK : 0), y0, lz1 + SK));
+        if (o.xm) acc.q(v(lx0, P.yLot, lz1), v(lx0, P.yLot, lz0), v(lx0 - SK, y0, lz0 - (o.zm ? SK : 0)), v(lx0 - SK, y0, lz1 + (o.zp ? SK : 0)));
+        if (o.xp) acc.q(v(lx1, P.yLot, lz0), v(lx1, P.yLot, lz1), v(lx1 + SK, y0, lz1 + (o.zp ? SK : 0)), v(lx1 + SK, y0, lz0 - (o.zm ? SK : 0)));
+      }
     }
     function lotMesh(name, list, material, uvScale) {
       const acc = new Acc({});
-      if (!list) { list = []; for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) list.push({ bi: bi, bj: bj }); }
+      if (!list) {
+        list = [];
+        if (G.MASK) for (const B of G.blocks) list.push({ bi: B.bi0, bj: B.bj0 });
+        else for (let bi = 0; bi < NX; bi++) for (let bj = 0; bj < NZ; bj++) list.push({ bi: bi, bj: bj });
+      } else if (G.MASK) {
+        // a block is padded once, whichever of its cells were named
+        const seen = new Set();
+        list = list.filter(function (l) { const k = G.blockOf(l.bi, l.bj); if (seen.has(k)) return false; seen.add(k); return true; });
+      }
       for (const l of list) lotPad(acc, l.bi, l.bj, uvScale);
       if (CBZ.terrainFogScale && !(material.userData && material.userData._streetFog)) {
         CBZ.terrainFogScale(material, 0.10);

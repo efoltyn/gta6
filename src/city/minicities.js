@@ -206,13 +206,30 @@
     }
     return best || (place.fallbackRoad ? { x: place.fallbackRoad.x, z: place.fallbackRoad.z, rx: place.fallbackRoad.x, rz: place.fallbackRoad.z } : null);
   }
+  /* A PLANNED TOWN HAS NO STREET ROUND ITS OUTSIDE (city/townplan.js): the
+     road in runs on as its Main Street, so a link meets that street END ON
+     at the town's edge. -> { c (the street's end coordinate along the
+     link), r } for the outermost street on the link's line toward sgn. */
+  function streetEndOn(town, horiz, lat, sgn) {
+    let best = null;
+    for (const r of (town.roads || [])) {
+      if (!r || !!r.vertical === horiz || !isFinite(r.len)) continue;          // must run along the link
+      if (Math.abs((horiz ? r.z : r.x) - lat) > 2.5) continue;
+      const c = (horiz ? r.x : r.z) + sgn * r.len / 2;
+      if (!best || (c - best.c) * sgn > 0) best = { c: c, r: r };
+    }
+    return best;
+  }
+  CBZ.townStreetEndOn = streetEndOn;
   function buildLink(city, root, place, tpl, town, plug) {
     const cx = place.cx, cz = place.cz;
     const horiz = Math.abs(plug.x - cx) >= Math.abs(plug.z - cz);
     const sgn = horiz ? Math.sign(plug.x - cx) : Math.sign(plug.z - cz);   // plug side
     // the town's perimeter street facing the plug, spanning the link's width
+    // (a planned town: its street on the link's line, met end on)
+    const endOn = streetEndOn(town, horiz, horiz ? cz : cx, sgn);
     let dock = null, dockC = null;
-    for (const r of (town.roads || [])) {
+    if (!endOn) for (const r of (town.roads || [])) {
       if (!!r.vertical !== horiz) continue;                   // must cross our axis
       const lat = horiz ? cz : cx;
       const span0 = (horiz ? r.z : r.x) - r.len / 2, span1 = (horiz ? r.z : r.x) + r.len / 2;
@@ -221,9 +238,9 @@
       if (dockC == null || (c - dockC) * sgn > 0) { dockC = c; dock = r; }
     }
     const R = town.rect || { minX: cx - place.hx, maxX: cx + place.hx, minZ: cz - place.hz, maxZ: cz + place.hz };
-    const townEdge = dock ? dockC + sgn * (dock.w || 12) / 2
+    const townEdge = endOn ? endOn.c : dock ? dockC + sgn * (dock.w || 12) / 2
       : (horiz ? (sgn > 0 ? R.maxX : R.minX) : (sgn > 0 ? R.maxZ : R.minZ));
-    const recTown = dock ? dockC : townEdge;
+    const recTown = endOn ? endOn.c : dock ? dockC : townEdge;
     const a = horiz ? plug.x : plug.z;                         // deck: plug edge -> street edge
     if ((a - townEdge) * sgn <= 1) return;                     // already touching
     const path = horiz ? [{ x: a, z: cz }, { x: townEdge, z: cz }] : [{ x: cx, z: a }, { x: cx, z: townEdge }];
@@ -435,16 +452,19 @@
   }
   function grainLink(city, root, T, tpl, town) {
     const F = grainFrame(T);
-    // the town street the link meets: the one parallel to the road, nearest it
+    // the town street the link meets: Main Street, on the link's line, end
+    // on at the town's edge (city/townplan.js); else the street parallel to
+    // the road, nearest it
+    const endOn = streetEndOn(town, F.vert, F.vert ? T.cz : T.cx, -F.vs);
     let best = null;
-    for (const r of town.roads || []) {
+    if (!endOn) for (const r of town.roads || []) {
       if (!!r.vertical !== F.vert) continue;
       const c = F.vert ? r.x : r.z;
       if (!best || Math.abs(c - T.roadAt) < Math.abs((F.vert ? best.x : best.z) - T.roadAt)) best = r;
     }
-    if (!best) return;
-    const sc = F.vert ? best.x : best.z;                      // that street's centreline
-    const vStreet = (sc - T.roadAt) * F.vs, vEdge = vStreet - (best.w || 12) / 2;
+    if (!best && !endOn) return;
+    const sc = endOn ? endOn.c : F.vert ? best.x : best.z;     // that street's centreline (or its end)
+    const vStreet = (sc - T.roadAt) * F.vs, vEdge = endOn ? vStreet : vStreet - (best.w || 12) / 2;
     if (vEdge - T.half < 1) return;
     const a = F.w(0, T.half), b = F.w(0, vEdge);
     if (CBZ.buildHighway) {
