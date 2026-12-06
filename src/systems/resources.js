@@ -377,6 +377,23 @@
     for (const p of (AR.streetProps || [])) if (p && isFinite(p.x)) taken.push({ x: p.x, z: p.z, r: 1.2 });
     const hitsTaken = function (x, z, r) { for (const q of taken) if (Math.hypot(q.x - x, q.z - z) < q.r + r) return true; return false; };
     const R_OF = { tree: 1.0, rock: 0.8, scrap: 0.7 };
+    // NOTHING SOLID STANDS THERE ALREADY: a hedge, a bench, a fence, whatever
+    // the park's own kit built (its pavilion, its toilets, its playground
+    // register colliders and nothing else this pass reads). Above the kerb
+    // and below a canopy: a low step or an overhead beam is not in the way.
+    const nearBuf = [];
+    const solidAt = function (x, z, r, gy) {
+      if (!CBZ.queryCollidersNear) return false;
+      const list = CBZ.queryCollidersNear(x, z, r + 0.5, nearBuf);
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (c.y1 != null && c.y1 < gy + 0.3) continue;
+        if (c.y0 != null && c.y0 > gy + 2.5) continue;
+        if (c.maxX > x - r && c.minX < x + r && c.maxZ > z - r && c.minZ < z + r) return true;
+      }
+      return false;
+    };
+    const SK = CBZ.streetKit;
     const placed = [];
     for (const sp of siteSpots(AR)) {
       const kind = sp.kind;
@@ -389,44 +406,42 @@
       const rect = { minX: x - hx, maxX: x + hx, minZ: z - hx, maxZ: z + hx };
       if (!CBZ.placement.isFree(rect)) continue;
       if (CBZ.alleyGapAt && CBZ.alleyGapAt(x, z).inside) continue;          // never in a building
-      {
-          // THE GROUND IT STANDS ON. Nodes used to be planted at y 0 while the
-          // footway / lot they stand on is 0.125-0.18 up: every harvest tree's
-          // root flare was buried and its trunk came straight out of the
-          // paving, every rock and scrap pile sunk to its knees.
-          const SK = CBZ.streetKit;
-          let gy = SK && SK.heightAt ? SK.heightAt(x, z) : null;
-          if (gy == null && typeof CBZ.floorAt === "function") gy = CBZ.floorAt(x, z);
-          const node = {
-            id: nextId++, kind: kind, x: x, y: isFinite(gy) ? gy : 0, z: z, rot: rot, scale: scale,
-            hp: HP0[kind], maxHp: HP0[kind], poolKey: POOLKEY[kind], slot: -1,
-            depleted: false, respawnAt: 0, col: null,
-          };
-          if (!acquireAndSet(node)) continue;    // pool at capacity — skip this candidate
-          // A THING YOU CAN SEE YOU CANNOT WALK THROUGH: the trunk, the
-          // boulder, the pile (taken away while the node is used up)
-          const cr = kind === "tree" ? 0.24 * scale : kind === "rock" ? 0.55 * scale : 0.5 * scale;
-          node.col = { minX: x - cr, maxX: x + cr, minZ: z - cr, maxZ: z + cr, ref: null, noCam: true, noBreach: true,
-            y0: node.y, y1: node.y + (kind === "tree" ? 3.5 : kind === "rock" ? 0.85 * scale : 0.55 * scale) };
-          setCollider(node, true);
-          if (TREES2 && kind === "tree") {
-            // register with the connection-law audit. The V2 merged geo is one
-            // rigid part (tiers overlap by authored construction — see geom()
-            // above: trunk [-0.05..1.6], canopy [1.35..3.55], tip [2.7..4.0]),
-            // so the audit applies the seat law; alive() skips chopped trees.
-            const parts = [];
-            // HARVEST_Y0 tracks the geo's REAL floor: the root spurs sink to
-            // -0.12, and a registered box that stopped at -0.05 would be
-            // claiming less tree than is drawn. An audit bound is only worth
-            // anything while it matches the vertices.
-            CBZ.treeAabbPush(parts, _m4, -1.0, HARVEST_Y0, -1.0, 1.0, 4.0, 1.0);   // _m4 still holds this node's matrix
-            CBZ.treeRegisterTree("harvest", node.y, parts, (function (nd) {
-              return function () { return !nd.depleted && nd.slot >= 0; };
-            })(node));
-          }
-          CBZ.placement.reserve(rect);
-          placed.push(node);
+      // THE GROUND IT STANDS ON. Nodes used to be planted at y 0 while the
+      // footway / lot they stand on is 0.125-0.18 up: every harvest tree's
+      // root flare was buried and its trunk came straight out of the
+      // paving, every rock and scrap pile sunk to its knees.
+      let gy = SK && SK.heightAt ? SK.heightAt(x, z) : null;
+      if (gy == null && typeof CBZ.floorAt === "function") gy = CBZ.floorAt(x, z);
+      if (!Number.isFinite(gy)) gy = 0;
+      if (solidAt(x, z, hx, gy)) continue;
+      const node = {
+        id: nextId++, kind: kind, x: x, y: gy, z: z, rot: rot, scale: scale,
+        hp: HP0[kind], maxHp: HP0[kind], poolKey: POOLKEY[kind], slot: -1,
+        depleted: false, respawnAt: 0, col: null,
+      };
+      if (!acquireAndSet(node)) continue;    // pool at capacity: skip this candidate
+      // A THING YOU CAN SEE YOU CANNOT WALK THROUGH: the trunk, the
+      // boulder, the pile (taken away while the node is used up)
+      const cr = kind === "tree" ? 0.24 * scale : kind === "rock" ? 0.55 * scale : 0.5 * scale;
+      node.col = { minX: x - cr, maxX: x + cr, minZ: z - cr, maxZ: z + cr, ref: null, noCam: true, noBreach: true,
+        y0: node.y, y1: node.y + (kind === "tree" ? 3.5 : kind === "rock" ? 0.85 * scale : 0.55 * scale) };
+      setCollider(node, true);
+      if (TREES2 && kind === "tree") {
+        // register with the connection-law audit. The V2 merged geo is one
+        // rigid part (tiers overlap by authored construction: see geom()
+        // above: trunk [-0.05..1.6], canopy [1.35..3.55], tip [2.7..4.0]),
+        // so the audit applies the seat law; alive() skips chopped trees.
+        // HARVEST_Y0 tracks the geo's REAL floor: the root spurs sink to
+        // -0.12, and a registered box that stopped at -0.05 would be
+        // claiming less tree than is drawn.
+        const parts = [];
+        CBZ.treeAabbPush(parts, _m4, -1.0, HARVEST_Y0, -1.0, 1.0, 4.0, 1.0);   // _m4 still holds this node's matrix
+        CBZ.treeRegisterTree("harvest", node.y, parts, (function (nd) {
+          return function () { return !nd.depleted && nd.slot >= 0; };
+        })(node));
       }
+      CBZ.placement.reserve(rect);
+      placed.push(node);
     }
     CBZ.resourceNodes.push.apply(CBZ.resourceNodes, placed);
     AR._harvest = placed.reduce(function (a, n) { a[n.kind] = (a[n.kind] || 0) + 1; return a; }, {});
