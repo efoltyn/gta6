@@ -396,7 +396,14 @@
     m.userData.surfaceOwner = "govcomplex";
     m.name = "gov-" + name + "-surface";
     root.add(m);
+    // what this site's ground IS, for the grass (section 6b): a lawn grows it, a slab does not
+    if (_curSite) _padLawn[_curSite] = surf === "lawn" || surf === "lawnB" || isGreen(hex);
     return m;
+  }
+  const _padLawn = Object.create(null);
+  function isGreen(hex) {
+    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+    return g > r * 1.1 && g > b * 1.2;
   }
 
   // A STRAIGHT RUN of solid wall, split around an optional gate gap, as one
@@ -441,20 +448,27 @@
       [rect.maxX, rect.minZ, rect.maxX, rect.maxZ, 3],   // east  (+X)
     ];
     if (o.style === "fence") {
-      const posts = [], SPAN = 4.2;
+      // line posts every 3 m, a terminal post each side of the gate, and on
+      // a `barbed` fence an outrigger arm on every post, leaning OUT
+      const posts = [], SPAN = 3.0;
       for (const e of edges) {
         const horiz = e[4] < 2;
         const gapC = horiz ? cx : cz;
         const a = horiz ? e[0] : e[1], b = horiz ? e[2] : e[3];
         const n = Math.max(1, Math.round((b - a) / SPAN));
+        // the post's own +z is the outrigger's lean: turned to this edge's outside
+        const ry = e[4] === 0 ? Math.PI : e[4] === 1 ? 0 : e[4] === 2 ? -Math.PI / 2 : Math.PI / 2;
+        const at = function (t) { return horiz ? { x: t, z: e[1], r: ry } : { x: e[0], z: t, r: ry }; };
+        const gated = e[4] === gs && gw > 0;
         for (let i = 0; i <= n; i++) {
           const t = a + (b - a) * i / n;
-          if (e[4] === gs && t > gapC - gw / 2 && t < gapC + gw / 2) continue;
-          posts.push(horiz ? { x: t, z: e[1] } : { x: e[0], z: t });
+          if (gated && t > gapC - gw / 2 - 0.6 && t < gapC + gw / 2 + 0.6) continue;
+          posts.push(at(t));
         }
-        wallRunFence(root, e, horiz, gapC, e[4] === gs ? gw : 0, h, hex);
+        if (gated) { posts.push(at(gapC - gw / 2)); posts.push(at(gapC + gw / 2)); }
+        wallRunFence(root, e, horiz, gapC, gated ? gw : 0, h, hex, o);
       }
-      repeat(root, bg(0.16, h, 0.16), M.fenceP, posts, function () { return h / 2; });
+      repeat(root, fencePostGeo(h, !!o.barbed && !o.glass), M.fenceP, posts, function () { return 0; });
       if (gw > 0 && o.leaves !== false) gateLeaves(root, rect, gs, gw, 0.08, h, cx, cz);
       return;
     }
@@ -511,10 +525,63 @@
   // collision thickness of a chain-link run — the same 0.32 the venue site kit
   // uses, declared once so the two cannot drift apart
   const FENCE_COL_T = 0.32;
-  // the chain-link BAND + its colliders for one fence edge (split at the gate)
-  function wallRunFence(root, e, horiz, gapC, gw, h, hex) {
+  /* CHAIN-LINK, as it is built. It was one sheet of grey glass per edge
+     between square sticks. Now: round line posts with caps (fencePostGeo,
+     one instanced draw), a top rail, a bottom tension wire, and the fabric
+     itself: diamond wire, drawn once into an alpha map (the one way a
+     hundred thousand wires are ever drawn) on one panel per run. Far off
+     the map's own mips thin it to a haze, which is what real mesh does.
+     `barbed`: 45 degree outrigger arms on the posts, leaning out, carrying
+     three strands. `glass`: a glazed screen instead of mesh (the Cliff
+     House's low glass-and-steel screen). */
+  const CHAIN_TILE = 0.34;             // four diamonds across: an 8.5 cm diagonal
+  const _chainM = {};
+  let _chainTex = null;
+  function chainMat(hex) {
+    if (_chainM[hex]) return _chainM[hex];
+    if (!_chainTex && typeof document !== "undefined") {
+      const N = 128, S = N / 4, cv = document.createElement("canvas");
+      cv.width = cv.height = N;
+      const c = cv.getContext("2d");
+      c.clearRect(0, 0, N, N);
+      c.strokeStyle = "#ffffff"; c.lineWidth = 3.6;
+      c.beginPath();
+      for (let k = -4; k <= 8; k++) { c.moveTo(k * S, 0); c.lineTo(k * S + N, N); c.moveTo(k * S, N); c.lineTo(k * S + N, 0); }
+      c.stroke();
+      _chainTex = new THREE.CanvasTexture(cv);
+      _chainTex.wrapS = _chainTex.wrapT = THREE.RepeatWrapping;
+      _chainTex.anisotropy = 4;
+    }
+    // blended, not depth-written: the far haze must not hide the glass behind it
+    const m = _chainTex
+      ? new THREE.MeshLambertMaterial({ color: hex, map: _chainTex, transparent: true, alphaTest: 0.1, depthWrite: false, side: THREE.DoubleSide })
+      : new THREE.MeshLambertMaterial({ color: hex, transparent: true, opacity: 0.26 });
+    m._shared = true; m.name = "gov-chainlink";
+    return (_chainM[hex] = m);
+  }
+  const _fpostG = {};
+  function fencePostGeo(h, barbed) {
+    const k = h.toFixed(2) + (barbed ? "b" : "");
+    if (_fpostG[k]) return _fpostG[k];
+    // a few hundred of these ring a compound: an open six-sided tube and a
+    // cone cap, 24 triangles a post
+    const parts = [
+      (function () { const g = new THREE.CylinderGeometry(0.045, 0.045, h, 6, 1, true); g.translate(0, h / 2, 0); return g; })(),
+      (function () { const g = new THREE.CylinderGeometry(0, 0.062, 0.07, 6, 1, true); g.translate(0, h + 0.035, 0); return g; })(),
+    ];
+    if (barbed) {
+      const g = new THREE.BoxGeometry(0.035, 0.56, 0.035);
+      g.translate(0, 0.28, 0); g.rotateX(Math.PI / 4); g.translate(0, h - 0.03, 0);
+      parts.push(g);
+    }
+    return (_fpostG[k] = mergeGeos(parts));
+  }
+  // the fabric, the rails and the colliders of one fence edge (split at the gate)
+  function wallRunFence(root, e, horiz, gapC, gw, h, hex, o) {
+    o = o || {};
     const a = horiz ? e[0] : e[1], b = horiz ? e[2] : e[3];
     const fixed = horiz ? e[1] : e[0];
+    const outS = (e[4] === 0 || e[4] === 2) ? -1 : 1;       // which way is outside, across the run
     const spans = (gw > 0 && gapC > a && gapC < b)
       ? [[a, gapC - gw / 2], [gapC + gw / 2, b]] : [[a, b]];
     for (const s of spans) {
@@ -522,40 +589,99 @@
       const c = (s[0] + s[1]) / 2;
       const x = horiz ? c : fixed, z = horiz ? fixed : c;
       const w = horiz ? len : 0.08, d = horiz ? 0.08 : len;
-      // transparent → a FRESH material (never the shared cache; batch.js also
-      // skips transparent from the merge, which is what we want here).
-      const m = new THREE.Mesh(bg(w, h - 0.3, d), new THREE.MeshLambertMaterial({ color: hex, transparent: true, opacity: 0.26 }));
-      m.position.set(x, h / 2 - 0.1, z); m.castShadow = false; m.receiveShadow = false;
-      root.add(m);
-      // COLLIDE THE FENCE, NOT A SLAB OF AIR AROUND IT. The band drawn two
-      // lines up is 0.08 m thick; this registered 0.5, so every compound
-      // perimeter in the game — the Freeport's bonded yard most visibly —
-      // held you 0.21 m off a chain-link you could see straight through, on
-      // both faces. 0.32 is the venue kit's own chain-link figure (a 0.16
-      // half-thickness, speedway_structures.js's fence()), which is thick
-      // enough that nothing steps across it in one 0.35 m collision slice and
-      // honest about where the metal is.
+      const run = function (y, t, off, hexR) {              // a rail of section t along the run, `off` metres outside it
+        box(root, horiz ? x : x + outS * off, y, horiz ? z + outS * off : z, horiz ? len : t, t, horiz ? t : len, hexR, { cast: false });
+      };
+      if (o.glass) {
+        // transparent: a FRESH material (never the shared cache; batch.js
+        // skips transparent from the merge, which is what we want here)
+        const m = new THREE.Mesh(bg(w, h - 0.3, d), new THREE.MeshLambertMaterial({ color: hex, transparent: true, opacity: 0.26 }));
+        m.position.set(x, h / 2 - 0.1, z); m.castShadow = false; m.receiveShadow = false;
+        root.add(m);
+      } else {
+        const hm = h - 0.16;
+        const g = new THREE.PlaneGeometry(len, hm);
+        const uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * len / CHAIN_TILE, uv.getY(i) * hm / CHAIN_TILE);
+        if (!horiz) g.rotateY(Math.PI / 2);
+        const m = new THREE.Mesh(g, chainMat(hex));
+        m.position.set(x, 0.08 + hm / 2, z);
+        m.castShadow = false; m.receiveShadow = false;
+        m.matrixAutoUpdate = false; m.updateMatrix();
+        m.name = "gov-chainlink";
+        root.add(m);
+        run(0.08, 0.024, 0, M.fenceP);                      // the bottom tension wire
+        if (o.barbed) for (let k = 0; k < 3; k++) {         // three strands up the outrigger
+          const t = (0.16 + k * 0.17) * 0.7071;
+          run(h - 0.03 + t, 0.016, t, M.steelD);
+        }
+      }
+      run(h - 0.03, 0.05, 0, M.fenceP);                     // the top rail
+      // COLLIDE THE FENCE, NOT A SLAB OF AIR AROUND IT. 0.32 is the venue
+      // kit's own chain-link figure (a 0.16 half-thickness,
+      // speedway_structures.js's fence()): thick enough that nothing steps
+      // across it in one 0.35 m collision slice, honest about where the
+      // metal is.
       col(x, z, horiz ? w : FENCE_COL_T, horiz ? FENCE_COL_T : d, 0, h);
     }
   }
 
-  // GATEHOUSE. A walk-in booth (lodge(), below) and two boom arms parked
-  // RAISED — the compound is MANNED, not sealed.
+  /* A VEHICLE BARRIER, from its parts: a concrete plinth, the drive cabinet
+     (a service door with its lock on the back, a capped top, a beacon), the
+     pivot hub on its side, and a counterweighted boom banded red and white
+     with a stop disc on it, parked RAISED. It was a red post with a nine
+     metre yellow stick pointing at the sky.
+     Built in the unit's own frame: the boom lies along local +x when it is
+     down, the lane runs along local z; `yaw` turns that frame into the
+     world. Every piece goes into the caller's Kit: a gate is a few draws. */
+  const BAR_UP = 1.42;                 // the parked angle: 81 degrees off the road
+  function barrierUnit(kit, px, pz, yaw, L, up) {
+    const M4 = new THREE.Matrix4().makeRotationY(yaw); M4.setPosition(px, 0, pz);
+    const put = function (key, g) { g.applyMatrix4(M4); kit.add(key, g); };
+    const bx = function (key, x, y, z, w, h, d, rz) {
+      const g = new THREE.BoxGeometry(w, h, d);
+      if (rz) g.rotateZ(rz);
+      g.translate(x, y, z); put(key, g);
+    };
+    const BODY = 0xe3e1da, CAP = 0x2c3036, RED = 0xc23a2e, WHITE = 0xf1f0ea;
+    bx(M.concreteD, 0, 0.06, 0, 0.66, 0.12, 0.6);                  // plinth
+    bx(BODY, 0, 0.64, 0, 0.38, 1.04, 0.44);                         // the cabinet
+    bx(CAP, 0, 1.19, 0, 0.44, 0.06, 0.5);                           // its capped top
+    bx(0xbdbbb3, -0.193, 0.62, 0, 0.008, 0.86, 0.34);               // the service door, proud of the back
+    bx(CAP, -0.2, 0.74, 0.12, 0.012, 0.07, 0.03);                   // its lock
+    { const g = new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10); g.translate(0, 1.27, 0); put(0xe0a020, g); }   // beacon
+    { const g = new THREE.CylinderGeometry(0.12, 0.12, 0.08, 14); g.rotateX(Math.PI / 2); g.translate(0, 1.0, 0.25); put(CAP, g); }   // hub
+    // the boom turns about the hub's axis; t metres along it from the hub
+    const c = Math.cos(up), sn = Math.sin(up), bz = 0.32;
+    const at = function (t) { return [c * t, 1.0 + sn * t]; };
+    { const m = at((L - 0.5) / 2); bx(WHITE, m[0], m[1], bz, L + 0.5, 0.1, 0.05, up); }        // the boom and its tail
+    for (let t = 0.7; t < L - 0.5; t += 1.1) { const m = at(t + 0.25); bx(RED, m[0], m[1], bz, 0.5, 0.106, 0.056, up); }
+    { const m = at(-0.36); bx(CAP, m[0], m[1], bz, 0.3, 0.2, 0.1, up); }                        // counterweight
+    { const m = at(L - 0.03); bx(RED, m[0], m[1], bz, 0.06, 0.12, 0.07, up); }                  // the tip
+    { const m = at(L * 0.42);                                                                   // the stop disc
+      const g = new THREE.CylinderGeometry(0.2, 0.2, 0.014, 18); g.rotateX(Math.PI / 2); g.translate(m[0], m[1], bz + 0.04); put(RED, g);
+      bx(WHITE, m[0], m[1], bz + 0.05, 0.26, 0.05, 0.006, up); }
+  }
+  let _bolG = null;
+  function bollardGeo() {
+    return _bolG || (_bolG = mergeGeos([
+      (function () { const g = new THREE.CylinderGeometry(0.11, 0.12, 0.9, 10); g.translate(0, 0.45, 0); return g; })(),
+      (function () { const g = new THREE.SphereGeometry(0.11, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2); g.translate(0, 0.9, 0); return g; })(),
+      (function () { const g = new THREE.CylinderGeometry(0.17, 0.17, 0.03, 10); g.translate(0, 0.015, 0); return g; })(),
+    ]));
+  }
+
+  // GATEHOUSE. A walk-in booth (lodge(), below) and a barrier each side of
+  // the lane, the booms parked RAISED: the compound is MANNED, not sealed.
   //
-  // THE BAR IS NEVER LAID ACROSS THE LANE, and that is not a style choice: a
-  // bar sized off the wrong axis is exactly what once left a ten-metre
-  // floating yellow line hanging over the military causeway. `laneAlongZ`
-  // says which way traffic runs through the gap, so the pivots sit on the
-  // kerbs ACROSS that axis and each arm rises back over its own kerb.
-  //
-  // The raised-arm transform is island_military.js's, verbatim, because that
-  // one is known-correct: for an arm reaching along Z the centre lifts by
-  // sin(a)*L/2, shifts by toward*cos(a)*L/2 and rotates rotation.x =
-  // -toward*a. The X case is its mirror: rotation.z = +toward*a (rotation.z
-  // maps local +X to (cos, sin), so the `toward` end is the one that climbs).
+  // `laneAlongZ` says which way traffic runs through the gap. The barrier
+  // cabinets stand at the lane's two edges (the booth-side one just clear of
+  // the booth's lane wall), each boom long enough to close its own half, and
+  // a short row of fixed bollards runs from each cabinet out to the gate's
+  // edge (`o.gateHalf`), so a car cannot go round a lowered boom and a
+  // walker can.
   // `o.noArms`: a site that builds its OWN working barrier (the Executive
-  // Mansion's checkpoint, §2b) keeps the booth and drops the two parked arms
-  // and their pivots, so there is one barrier at the gate and it moves.
+  // Mansion's checkpoint, section 2b) keeps the booth and drops the barriers.
   function gatehouse(root, x, z, laneAlongZ, hex, o) {
     // `o.booth`: how far off the lane centre the booth stands (8 m on the
     // wide state gates; a narrower gate keeps it inside its own opening)
@@ -566,18 +692,23 @@
     // a walk-in booth: its walls, desk and chair carry their own colliders
     lodge(root, bx, bz, 3.4, 3.2, 3.0, hex, laneAlongZ ? { x: 1, z: 0 } : { x: 0, z: 1 });
     if (o && o.noArms) return;
-    const L = 9.0, A = 1.15;                       // arm length / parked angle
-    const lift = Math.sin(A) * L / 2, reach = Math.cos(A) * L / 2;
+    const PV = Math.max(3.2, Math.min(6.65, off - 2.15));   // cabinet, off the lane centre
+    const L = PV - 0.3;                                      // the two tips nearly meet
+    const half = (o && o.gateHalf) || 0;
+    const kit = new Kit(), bol = [];
     for (const s of [-1, 1]) {
-      const px = laneAlongZ ? x + s * 11 : x;
-      const pz = laneAlongZ ? z : z + s * 11;
-      cyl(root, px, 0.7, pz, 0.16, 0.2, 1.4, M.red, 8);
-      col(px, pz, 0.5, 0.5, 0, 1.4);
-      const toward = -s;                           // the arm reaches back to the lane centre
-      const arm = laneAlongZ
-        ? box(root, px + toward * reach, 0.9 + lift, pz, L, 0.16, 0.16, M.warn)
-        : box(root, px, 0.9 + lift, pz + toward * reach, 0.16, 0.16, L, M.warn);
-      if (laneAlongZ) arm.rotation.z = toward * A; else arm.rotation.x = -toward * A;
+      const px = laneAlongZ ? x + s * PV : x, pz = laneAlongZ ? z : z + s * PV;
+      const dx = laneAlongZ ? -s : 0, dz = laneAlongZ ? 0 : -s;        // the boom reaches back to the lane centre
+      barrierUnit(kit, px, pz, Math.atan2(-dz, dx), L, BAR_UP);
+      col(px, pz, 0.5, 0.52, 0, 1.25);
+      // the booth fills its own side as far as its outer wall
+      const from = s < 0 ? off + 1.7 + 0.9 : PV + 1.3;
+      for (let t = from; t <= half - 0.6; t += BOL_GAP + 0.24) bol.push(laneAlongZ ? { x: x + s * t, z: z } : { x: x, z: z + s * t });
+    }
+    kit.flush(root, "gov-barrier");
+    if (bol.length) {
+      repeat(root, bollardGeo(), M.steelD, bol, function () { return 0; });
+      for (let i = 0; i < bol.length; i++) col(bol[i].x, bol[i].z, 0.24, 0.24, 0, 0.95);
     }
   }
 
@@ -3374,7 +3505,7 @@
       // the parked boom arms pivot 11 m off the lane: only a gate wide enough
       // to clear its own piers carries them; a narrow one is the booth alone
       const boothOff = Math.min(8, gw / 2 - 1.9);
-      gatehouse(root, gq.x, gq.z, !F.swap, M.stone, { noArms: !!spec.checkpoint || gw < 23.5, booth: boothOff });
+      gatehouse(root, gq.x, gq.z, !F.swap, M.stone, { noArms: !!spec.checkpoint || gw < 23.5, booth: boothOff, gateHalf: gw / 2 });
       // where gatehouse() actually stood the booth, so a consumer never re-derives it
       layout.gatehouse = { x: F.swap ? gq.x : gq.x - boothOff, z: F.swap ? gq.z - boothOff : gq.z, roofY: 3.26 };
     }
@@ -3832,15 +3963,23 @@
     for (const dz of [-0.8, -3.4, -6.0]) cyl(root, divX, 0.5, gz + dz, 0.05, 0.05, 1.0, M.steelD, 6);
     col(divX, gz - 3.4, 0.16, 5.2, 0, 1.0);
 
-    // ---- the walk-through magnetometer
+    // ---- the walk-through metal detector: two detection panels on foot
+    // plates, zone lights up their inner edges, the control head across the
+    // top with its two displays (the status lamp below sits between them)
+    const ck = new Kit();
+    const CK = { panel: 0xdfe2e4, face: 0xb9bcc0, dark: 0x23262b, steel: 0x9aa1a8, body: 0xd9dcde, base: 0x6c7278 };
     const ax = cx + 8.4, az = gz - 2.6;
     for (const s of [-1, 1]) {
-      box(root, ax + s * 0.66, 1.1, az, 0.22, 2.2, 0.56, M.blank);
-      box(root, ax + s * 0.66, 1.1, az, 0.06, 1.9, 0.6, M.blankD, { cast: false });   // the detector panels
-      col(ax + s * 0.66, az, 0.22, 0.56, 0, 2.2);
+      const px = ax + s * 0.66;
+      ck.box(CK.dark, px, 0.02, az, 0.34, 0.04, 0.78);                              // foot plate
+      ck.box(CK.panel, px, 1.12, az, 0.2, 2.16, 0.6);                               // the panel
+      for (const f of [-1, 1]) ck.box(CK.face, px + f * 0.103, 1.1, az, 0.006, 1.86, 0.46);   // its two field faces
+      for (let k = 0; k < 6; k++) ck.box(0x2f7d46, px - s * 0.105, 0.45 + k * 0.3, az + 0.26, 0.008, 0.12, 0.03);   // zone lights, inner edge
+      col(px, az, 0.22, 0.6, 0, 2.2);
     }
-    box(root, ax, 2.35, az, 1.56, 0.3, 0.6, M.blank);
-    box(root, ax, 0.02, az, 1.2, 0.04, 0.9, M.dark, { cast: false });               // the mat you stand on
+    ck.box(CK.panel, ax, 2.35, az, 1.52, 0.3, 0.6);                                 // the control head
+    for (const f of [-1, 1]) for (const e of [-1, 1]) ck.box(CK.dark, ax + e * 0.48, 2.35, az + f * 0.302, 0.4, 0.14, 0.006);   // displays
+    ck.box(CK.dark, ax, 0.012, az, 1.1, 0.024, 0.9);                                // the mat you stand on
     // THE LAMP. One fresh emissive material shared by the lamp on each face,
     // so recolouring it is one write.
     const lampMat = new THREE.MeshLambertMaterial({ color: 0x1f8f3a, emissive: 0x1f8f3a, emissiveIntensity: 0.55 });
@@ -3862,27 +4001,99 @@
     box(root, cx + 12.4, 0.5, gz - 1.45, 0.2, 1.0, 2.3, M.steelD);
     col(cx + 12.4, gz - 1.45, 0.2, 2.3, 0, 1.0);
 
-    // ---- the X-ray belt, outside the arch, where you put your bag down
+    // ---- the X-ray unit, outside the arch, where you put your bag down: a
+    // roller bed in and out, the tunnel cabinet over the belt with a lead
+    // curtain in each mouth, the operator's screen on the hood, a keyboard
+    // shelf on its side
     const tx = cx + 10.6, tz = gz - 0.7;
-    box(root, tx, 0.4, tz, 0.7, 0.8, 2.8, M.steelD);
-    box(root, tx, 0.82, tz, 0.62, 0.04, 2.8, M.dark, { cast: false });              // the belt
-    box(root, tx, 1.15, tz, 0.84, 0.66, 1.1, M.blank);                              // the tunnel
-    box(root, tx, 1.15, tz, 0.86, 0.5, 0.9, M.dark, { cast: false });               // its mouth
-    box(root, tx + 0.55, 1.2, tz - 1.1, 0.08, 0.4, 0.5, M.dark);                    // the operator's screen
-    box(root, tx + 0.55, 0.5, tz - 1.1, 0.1, 1.0, 0.1, M.steelD, { cast: false });   // ...on its stand
-    col(tx, tz, 0.84, 2.8, 0, 1.5);
+    ck.box(CK.dark, tx, 0.03, tz, 0.7, 0.06, 1.0);                                  // plinth
+    ck.box(CK.base, tx, 0.37, tz, 0.8, 0.62, 1.16);                                 // the base cabinet
+    ck.box(CK.dark, tx, 0.775, tz, 0.62, 0.03, 1.3);                                // the belt, through the tunnel
+    ck.box(CK.body, tx, 1.11, tz, 0.86, 0.62, 1.16);                                // the hood (0.80 to 1.42)
+    for (const e of [-1, 1]) {
+      ck.box(0x101214, tx, 0.985, tz + e * 0.582, 0.64, 0.37, 0.006);               // the tunnel mouth
+      for (let k = 0; k < 6; k++) ck.box(0x3a3d42, tx - 0.26 + k * 0.104, 1.02, tz + e * 0.588, 0.09, 0.3, 0.006);   // lead curtain strips
+      const zc = tz + e * 0.99;                                                     // the roller bed's middle
+      for (const sx of [-1, 1]) {
+        ck.box(CK.steel, tx + sx * 0.33, 0.74, zc, 0.04, 0.09, 0.82);               // side rail
+        ck.box(CK.steel, tx + sx * 0.33, 0.35, zc + e * 0.36, 0.04, 0.7, 0.04);     // leg
+      }
+      ck.box(CK.steel, tx, 0.2, zc + e * 0.36, 0.66, 0.03, 0.03);                   // the legs' brace
+      for (let k = 0; k < 6; k++) {
+        const g = new THREE.CylinderGeometry(0.024, 0.024, 0.6, 8);
+        g.rotateZ(Math.PI / 2); g.translate(tx, 0.762, zc - 0.34 + k * 0.136);
+        ck.add(CK.steel, g);
+      }
+    }
+    ck.box(CK.dark, tx + 0.3, 1.47, tz - 0.2, 0.05, 0.1, 0.05);                     // the screen's post
+    ck.box(CK.dark, tx + 0.3, 1.69, tz - 0.2, 0.05, 0.34, 0.46);                    // the screen
+    ck.box(0x2b5d7a, tx + 0.328, 1.69, tz - 0.2, 0.004, 0.28, 0.4);                 // its picture, toward the operator
+    ck.box(CK.base, tx + 0.54, 1.02, tz - 0.2, 0.22, 0.025, 0.42);                  // keyboard shelf
+    ck.box(CK.dark, tx + 0.54, 1.04, tz - 0.2, 0.14, 0.012, 0.3);
+    col(tx, tz, 0.86, 2.8, 0, 1.45);
 
-    // ---- the sentry kiosk just inside the pedestrian lane
+    // ---- the sentry kiosk just inside the pedestrian lane. It was a solid
+    // white cube under a slab. A box a man stands in: a floor one step up,
+    // steel corner posts, panelled to waist height and glazed above it on the
+    // three sides he watches, a door (standing open) on the fourth, a shelf
+    // under the lane window, a roof with an overhang. The walls collide; the
+    // doorway does not.
     const kx = cx + 11.0, kz = gz - 5.6;
-    box(root, kx, 1.2, kz, 1.5, 2.4, 1.5, M.stone);
-    box(root, kx, 2.47, kz, 1.8, 0.14, 1.8, M.concreteD);
-    box(root, kx - 0.76, 1.55, kz, 0.04, 0.8, 1.1, M.glassSteel, { cast: false });
-    col(kx, kz, 1.5, 1.5, 0, 2.4);
+    {
+      const HK = 0.75, T = 0.07, WHITE = 0xe9e7e0, POST = 0x2f3338, DW = 0.9;
+      ck.box(0x8d8a82, kx, 0.05, kz, 1.5, 0.1, 1.5);                                // the floor
+      plat(kx, kz, 1.36, 1.36, 0.1);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) ck.box(POST, kx + sx * (HK - 0.04), 1.2, kz + sz * (HK - 0.04), 0.08, 2.2, 0.08);
+      // west, east (toward the lane and the wall) and south (toward the gate): dado, glass, head
+      for (const sx of [-1, 1]) {
+        ck.box(WHITE, kx + sx * (HK - T / 2), 0.55, kz, T, 0.9, 1.34);
+        ck.box("glass", kx + sx * (HK - T / 2), 1.55, kz, 0.03, 1.1, 1.34);
+        ck.box(WHITE, kx + sx * (HK - T / 2), 2.2, kz, T, 0.2, 1.34);
+        col(kx + sx * (HK - T / 2), kz, T, 1.5, 0, 2.3);
+      }
+      ck.box(WHITE, kx, 0.55, kz + HK - T / 2, 1.34, 0.9, T);
+      ck.box("glass", kx, 1.55, kz + HK - T / 2, 1.34, 1.1, 0.03);
+      ck.box(WHITE, kx, 2.2, kz + HK - T / 2, 1.34, 0.2, T);
+      col(kx, kz + HK - T / 2, 1.5, T, 0, 2.3);
+      // north: the doorway between two narrow panels, the leaf open square to the wall
+      const sw = (1.34 - DW) / 2;
+      for (const sx of [-1, 1]) {
+        ck.box(WHITE, kx + sx * (DW / 2 + sw / 2), 1.1, kz - HK + T / 2, sw, 2.0, T);
+        col(kx + sx * (DW / 2 + sw / 2 + 0.04), kz - HK + T / 2, sw + 0.08, T, 0, 2.3);
+      }
+      ck.box(WHITE, kx, 2.2, kz - HK + T / 2, 1.34, 0.2, T);
+      ck.box(0x3a3f45, kx + DW / 2 - 0.02, 1.08, kz - HK - DW / 2, 0.04, 1.96, DW - 0.04);   // the leaf
+      ck.box(0xb9bec6, kx + DW / 2 - 0.05, 1.05, kz - HK - DW + 0.14, 0.03, 0.14, 0.03);     // its handle
+      col(kx + DW / 2 - 0.02, kz - HK - DW / 2, 0.06, DW, 0, 2.06);
+      ck.box(0x5b4633, kx - HK + T + 0.16, 1.0, kz, 0.3, 0.03, 1.1);                // the shelf under the lane window
+      ck.box(POST, kx - HK + T + 0.12, 1.05, kz + 0.25, 0.14, 0.07, 0.2);           // a radio on it
+      // the roof: a fascia and a slab with an overhang, a lamp under the eave over the door
+      ck.box(WHITE, kx, 2.36, kz, 1.6, 0.12, 1.6);
+      ck.box(0x55585d, kx, 2.46, kz, 1.96, 0.08, 1.96);
+      ck.box("lit:" + 0xffe9b0 + ":0.8", kx, 2.4, kz - HK - 0.1, 0.24, 0.04, 0.1);
+    }
 
     // ---- THE DROP ARM (moves). A group at the pivot; up = rotation.z < 0.
     const armZ = gz - 1.6, armY = 1.0, armL = 11.9;
-    box(root, divX, 0.55, armZ, 0.5, 1.1, 0.5, M.warn);                             // the pivot housing
-    col(divX, armZ, 0.5, 0.5, 0, 1.1);
+    // the barrier machine the arm turns in: plinth, cabinet, capped top and
+    // beacon, the service door on the pedestrian side, the hub the boom
+    // leaves by; and, at the far kerb, the fork post its tip rests in
+    ck.box(M.concreteD, divX, 0.06, armZ, 0.7, 0.12, 0.66);
+    ck.box(0xe3e1da, divX, 0.66, armZ, 0.46, 1.08, 0.5);
+    ck.box(0x2c3036, divX, 1.23, armZ, 0.52, 0.06, 0.56);
+    ck.box(0xbdbbb3, divX + 0.233, 0.64, armZ, 0.008, 0.88, 0.38);
+    ck.box(0x2c3036, divX + 0.24, 0.76, armZ + 0.13, 0.012, 0.07, 0.03);
+    { const g = new THREE.CylinderGeometry(0.14, 0.14, 0.06, 14); g.rotateZ(Math.PI / 2); g.translate(divX - 0.25, 1.0, armZ); ck.add(0x2c3036, g); }
+    { const g = new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10); g.translate(divX, 1.31, armZ); ck.add(0xe0a020, g); }
+    col(divX, armZ, 0.5, 0.5, 0, 1.26);
+    {
+      const rx = cx - 5.62;
+      ck.box(CK.steel, rx, 0.45, armZ, 0.08, 0.9, 0.08);
+      ck.box(CK.steel, rx, 0.9, armZ, 0.1, 0.03, 0.3);
+      for (const f of [-1, 1]) ck.box(CK.steel, rx, 1.0, armZ + f * 0.13, 0.06, 0.2, 0.03);
+      col(rx, armZ, 0.1, 0.3, 0, 1.1);
+    }
+    ck.flush(root, "gov-checkpoint");
     const arm = new THREE.Group();
     arm.position.set(divX, armY, armZ);
     arm.userData.dynamic = true;
@@ -3978,6 +4189,70 @@
   // outer wall): the same wall, booth and checkpoint as the Executive Mansion
   CBZ.govGateKit = { perimeter: perimeter, gatehouse: gatehouse, checkpoint: gateCheckpoint, M: M };
 
+  /* A COUNTER-SNIPER STAND on the Mansion's roof, at its outer corner
+     (ox, oz). It was a steel slab on edge and a stick with a box on top.
+     Now: a rubber deck mat; a two-leaf ballistic shield round the corner,
+     each leaf a steel plate with a vision slot, a rolled top edge and two
+     raking braces to its feet; a spotting scope on a tripod (three splayed
+     legs, the head, the tube with its objective bell and an angled
+     eyepiece) aimed out over the corner; a hard equipment case. The leaves
+     collide; the two posts behind them stay clear. */
+  function roofStand(kit, s, roofY) {
+    const STEEL = 0x3c4248, STEELL = 0x59616a, MAT = 0x24272b, BLACK = 0x15171a, CASE = 0x4d5a45;
+    const y0 = roofY, ox = s.ox, oz = s.oz;
+    kit.box(MAT, s.x, y0 + 0.01, s.z, 3.6, 0.02, 3.6);
+    // the two leaves: A runs along z on the x-side, B along x on the z-side
+    const H = 1.15, T = 0.03, R0 = 0.25, R1 = 1.55, L = R1 - R0, slotY = 0.86, slotH = 0.1, slotW = 0.46;
+    for (const leaf of [0, 1]) {
+      const alongZ = leaf === 0;
+      const n = 1.55;                                                   // out from the stand's centre
+      const px = alongZ ? s.x + ox * n : s.x + ox * (R0 + L / 2);
+      const pz = alongZ ? s.z + oz * (R0 + L / 2) : s.z + oz * n;
+      const W = alongZ ? T : L, D = alongZ ? L : T;
+      // the plate below the slot, the band above it, the two cheeks either side of the slot
+      kit.box(STEEL, px, y0 + slotY / 2, pz, W, slotY, D);
+      kit.box(STEEL, px, y0 + (slotY + slotH + H) / 2, pz, W, H - slotY - slotH, D);
+      const cheek = (L - slotW) / 2;
+      for (const e of [-1, 1]) {
+        const off = e * (slotW / 2 + cheek / 2);
+        kit.box(STEEL, alongZ ? px : px + off, y0 + slotY + slotH / 2, alongZ ? pz + off : pz, alongZ ? T : cheek, slotH, alongZ ? cheek : T);
+      }
+      // the rolled top edge
+      kit.box(STEELL, px, y0 + H + 0.02, pz, alongZ ? 0.06 : L + 0.02, 0.04, alongZ ? L + 0.02 : 0.06);
+      // braces from the plate's back, 0.9 m up, to feet 0.55 m behind it, and the feet
+      for (const e of [-0.4, 0.4]) {
+        const bx = alongZ ? px : px + e * L, bz = alongZ ? pz + e * L : pz;
+        const ix = alongZ ? -ox : 0, iz = alongZ ? 0 : -oz;              // inward, behind the plate
+        rod(kit, STEELL, [bx + ix * 0.03, y0 + 0.9, bz + iz * 0.03], [bx + ix * 0.55, y0 + 0.04, bz + iz * 0.55], 0.04);
+        kit.box(STEELL, bx + ix * 0.3, y0 + 0.015, bz + iz * 0.3, alongZ ? 0.62 : 0.08, 0.03, alongZ ? 0.08 : 0.62);
+      }
+      col(px, pz, alongZ ? 0.12 : L, alongZ ? L : 0.12, y0, y0 + H + 0.04);
+    }
+    // the spotting scope on its tripod, beside the spotter, aimed out over the corner
+    const sx = s.x + ox * 0.4 + oz * 0.9, sz = s.z + oz * 0.4 - ox * 0.9, hy = y0 + 1.12;
+    for (let k = 0; k < 3; k++) {
+      const a = k * Math.PI * 2 / 3 + 0.4;
+      rod(kit, BLACK, [sx, hy, sz], [sx + Math.cos(a) * 0.42, y0 + 0.02, sz + Math.sin(a) * 0.42], 0.022);
+    }
+    kit.box(BLACK, sx, hy + 0.04, sz, 0.08, 0.06, 0.08);                 // the head
+    const dx = ox / Math.SQRT2, dz = oz / Math.SQRT2;                    // the line of sight
+    const tube = function (r0, r1, len, at, dy) {
+      const g = new THREE.CylinderGeometry(r1, r0, len, 12);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dx, dy || -0.05, dz).normalize()));
+      g.translate(sx + dx * at, hy + 0.12 + (dy || -0.05) * at, sz + dz * at);
+      kit.add(STEELL, g);
+    };
+    tube(0.04, 0.04, 0.42, 0.02);                                        // the body
+    tube(0.04, 0.058, 0.12, 0.27);                                       // the objective bell
+    { const g = new THREE.CylinderGeometry(0.022, 0.022, 0.14, 10);      // the eyepiece, angled up at the back
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dx, 1, -dz).normalize()));
+      g.translate(sx - dx * 0.22, hy + 0.2, sz - dz * 0.22); kit.add(BLACK, g); }
+    // the hard case, on the mat behind the shield
+    const cx2 = s.x + ox * 0.6 - oz * 0.9, cz2 = s.z + oz * 0.6 + ox * 0.9;
+    kit.box(CASE, cx2, y0 + 0.15, cz2, 0.62, 0.26, 0.42);
+    kit.box(BLACK, cx2, y0 + 0.285, cz2, 0.3, 0.03, 0.05);               // its handle
+    col(cx2, cz2, 0.62, 0.42, y0, y0 + 0.3);
+  }
   function mansionSecurity(root, R, cx, cz, main, wing) {
     const gz = R.maxZ;                       // the gate line; inside is -Z
     const out = { gate: null, roof: null, walk: [], doors: {}, safe: null, footprints: [], gatePosts: [] };
@@ -3995,21 +4270,16 @@
       { team: "B", x: mx + hw - 2.4, z: mz - hd + 2.4, ox: 1, oz: -1 },    // rear-east
     ];
     const roofPosts = [];
+    const rk = new Kit();
     for (let i = 0; i < stands.length; i++) {
       const s = stands[i];
       plat(s.x, s.z, 4.2, 4.2, roofY);
       const face = Math.atan2(s.ox, s.oz);
-      // the shield plate stands at the outer corner of the stand
-      const px = s.x + s.ox * 1.3, pz = s.z + s.oz * 1.3;
-      box(root, px, roofY + 0.55, pz, 1.7, 1.1, 0.1, M.steelD, { rotY: face });
-      col(px, pz, 1.3, 1.3, roofY, roofY + 1.1);
-      // a spotting scope on a tripod
-      const sx = s.x + s.ox * 0.4 + s.oz * 0.9, sz = s.z + s.oz * 0.4 - s.ox * 0.9;
-      cyl(root, sx, roofY + 0.62, sz, 0.02, 0.09, 1.24, M.dark, 6);
-      box(root, sx, roofY + 1.3, sz, 0.1, 0.1, 0.5, M.dark, { rotY: face });
+      roofStand(rk, s, roofY);
       roofPosts.push({ team: s.team, role: "sniper", x: s.x - s.oz * 0.6, y: roofY, z: s.z + s.ox * 0.6, face: face });
       roofPosts.push({ team: s.team, role: "spotter", x: s.x + s.oz * 0.8, y: roofY, z: s.z - s.ox * 0.8, face: face });
     }
+    rk.flush(root, "mansion-roof-stands");
     out.roof = { y: roofY, posts: roofPosts };
 
     // ---- THE WALL WALK (a loop 5 m inside the wall, 10 m behind the gate)
@@ -4122,6 +4392,132 @@
     rear: { rondelV: -74 },
     trees: [[-60, 60], [60, 60], [-70, -20], [70, -20], [-40, 76], [40, 76]],
   };
+
+  /* ====================================================================
+     §2b'  PLANT, from its parts. The Bureau's antenna farm was three poles
+     with half a ball on each, its "lattice tower" one 34 m cylinder and its
+     generators four boxes. Each piece below goes into the caller's Kit, so
+     a whole yard of plant is a few draws.
+     ==================================================================== */
+  // a straight member of square section t from a to b ([x,y,z])
+  const _rodY = new THREE.Vector3(0, 1, 0);
+  function rod(kit, key, a, b, t) {
+    const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const len = d.length();
+    if (len < 0.02) return;
+    const g = new THREE.BoxGeometry(t, len, t);
+    g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_rodY, d.multiplyScalar(1 / len)));
+    g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+    kit.add(key, g);
+  }
+  /* A SATELLITE DISH: a concrete pad, a pedestal with a flanged foot, the
+     yoke, a real reflector (a shallow spherical cap with a front and a back
+     face and a rolled rim), four back ribs, and the feed on three struts at
+     the focus. `az` turns it, `tilt` leans it back off the vertical. */
+  function satDish(kit, x, z, az, tilt) {
+    const PAD = M.concrete, STEEL = 0xcfd3d6, STEELD = 0x6a7077, WHITE = 0xe9ebe8;
+    kit.box(PAD, x, 0.125, z, 3.4, 0.25, 3.4);
+    { const g = new THREE.CylinderGeometry(0.62, 0.62, 0.08, 14); g.translate(x, 0.29, z); kit.add(STEELD, g); }       // flange
+    { const g = new THREE.CylinderGeometry(0.3, 0.4, 2.7, 12); g.translate(x, 0.33 + 1.35, z); kit.add(STEEL, g); }    // pedestal
+    kit.box(STEELD, x, 3.2, z, 0.9, 0.36, 0.9, az);                                                                    // the turning head
+    kit.box(STEELD, x + 1.5, 0.95, z + 1.2, 0.8, 1.4, 0.6);                                                            // its equipment cabinet, on the pad
+    kit.box(0x3a3f45, x + 1.5, 1.0, z + 0.897, 0.6, 1.1, 0.008);
+    // the dish in its own frame: vertex at the origin, axis +y
+    const RS = 5.0, TH = 0.62, RR = RS * Math.sin(TH), DEP = RS * (1 - Math.cos(TH));
+    const M4 = new THREE.Matrix4().makeRotationX(tilt);
+    M4.premultiply(new THREE.Matrix4().makeRotationY(az));
+    M4.setPosition(x, 3.75, z);
+    const put = function (key, g) { g.applyMatrix4(M4); kit.add(key, g); };
+    const cap = new THREE.SphereGeometry(RS, 28, 7, 0, Math.PI * 2, 0, TH);
+    cap.rotateX(Math.PI); cap.translate(0, RS, 0);                         // the cap turned over: its pole at the origin, open to +y
+    const front = cap.clone();
+    front.scale(0.99, 0.99, 0.99); front.translate(0, 0.03, 0);
+    { // the front face is the same skin seen from inside: reverse its winding and its normals
+      const ix = front.index.array;
+      for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
+      const n = front.attributes.normal.array;
+      for (let i = 0; i < n.length; i++) n[i] = -n[i];
+    }
+    put(STEEL, cap); put(WHITE, front);
+    { const g = new THREE.TorusGeometry(RR, 0.05, 6, 28); g.rotateX(Math.PI / 2); g.translate(0, DEP, 0); put(STEEL, g); }   // the rolled rim
+    for (let k = 0; k < 4; k++) {                                           // back ribs, hub to rim
+      const a = k * Math.PI / 2 + Math.PI / 4, g = new THREE.BoxGeometry(0.07, 0.07, 1);
+      const p0 = new THREE.Vector3(0, -0.16, 0), p1 = new THREE.Vector3(Math.cos(a) * RR * 0.92, DEP * 0.85 - 0.12, Math.sin(a) * RR * 0.92);
+      const d = p1.clone().sub(p0), len = d.length();
+      g.scale(1, 1, len); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), d.multiplyScalar(1 / len)));
+      g.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2); put(STEELD, g);
+    }
+    { const g = new THREE.CylinderGeometry(0.34, 0.5, 0.5, 12); g.translate(0, -0.25, 0); put(STEELD, g); }                 // the hub behind the vertex
+    const FOC = RR * RR / (4 * DEP);
+    { const g = new THREE.CylinderGeometry(0.16, 0.1, 0.36, 10); g.translate(0, FOC - 0.1, 0); put(STEELD, g); }            // the feed horn
+    for (let k = 0; k < 3; k++) {
+      const a = k * Math.PI * 2 / 3 + 0.5, g = new THREE.BoxGeometry(0.045, 1, 0.045);
+      const p0 = new THREE.Vector3(Math.cos(a) * RR * 0.96, DEP, Math.sin(a) * RR * 0.96), p1 = new THREE.Vector3(0, FOC, 0);
+      const d = p1.clone().sub(p0), len = d.length();
+      g.scale(1, len, 1); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_rodY, d.multiplyScalar(1 / len)));
+      g.translate((p0.x + p1.x) / 2, (p0.y + p1.y) / 2, (p0.z + p1.z) / 2); put(STEEL, g);
+    }
+    col(x, z, 1.1, 1.1, 0, 3.4);
+    col(x + 1.5, z + 1.2, 0.8, 0.6, 0, 1.65);
+  }
+  /* A LATTICE TOWER: four legs tapering to the top, a ring of horizontals
+     and a pair of crossed diagonals on every face of every bay, a climbing
+     ladder up one face, panel antennas and a drum near the top, a whip and a
+     red obstruction light. */
+  function latticeTower(kit, x, z, H) {
+    const RED = 0xb9442f, WHITE = 0xe6e6e0, STEELD = 0x4a5057;
+    const B0 = 1.7, B1 = 0.38, BAYS = 10;
+    const hw = function (y) { return B0 + (B1 - B0) * (y / H); };
+    const cor = function (y, sx, sz) { const w = hw(y); return [x + sx * w, y, z + sz * w]; };
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      kit.box(M.concrete, x + sx * B0, 0.2, z + sz * B0, 0.9, 0.4, 0.9);                    // a footing under each leg
+      for (let k = 0; k < BAYS; k++) rod(kit, (k % 2) ? WHITE : RED, cor(H * k / BAYS, sx, sz), cor(H * (k + 1) / BAYS, sx, sz), 0.13);
+    }
+    const faces = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
+    for (let k = 0; k < BAYS; k++) {
+      const y0 = H * k / BAYS, y1 = H * (k + 1) / BAYS, key = (k % 2) ? WHITE : RED;
+      for (const f of faces) {
+        rod(kit, key, cor(y1, f[0], f[1]), cor(y1, f[2], f[3]), 0.07);
+        rod(kit, key, cor(y0, f[0], f[1]), cor(y1, f[2], f[3]), 0.055);
+        rod(kit, key, cor(y0, f[2], f[3]), cor(y1, f[0], f[1]), 0.055);
+      }
+    }
+    // the ladder, up the -z face's middle
+    for (const s of [-1, 1]) rod(kit, STEELD, [x + s * 0.22, 0.3, z - hw(0.3) - 0.02], [x + s * 0.22, H - 1, z - hw(H - 1) - 0.02], 0.04);
+    for (let y = 0.6; y < H - 1; y += 0.9) kit.box(STEELD, x, y, z - hw(y) - 0.02, 0.44, 0.03, 0.03);
+    // the head: a platform, panel antennas on three faces, a microwave drum, a whip, the light
+    kit.box(STEELD, x, H + 0.04, z, 1.3, 0.08, 1.3);
+    for (const a of [0, 2.094, 4.189]) kit.box(WHITE, x + Math.sin(a) * 0.75, H - 2.2, z + Math.cos(a) * 0.75, 0.3, 2.0, 0.12, a);
+    { const g = new THREE.CylinderGeometry(0.7, 0.7, 0.32, 16); g.rotateZ(Math.PI / 2); g.translate(x + hw(H * 0.72) + 0.3, H * 0.72, z); kit.add(WHITE, g); }
+    { const g = new THREE.CylinderGeometry(0.5, 0.5, 0.28, 14); g.rotateX(Math.PI / 2); g.translate(x, H * 0.6, z + hw(H * 0.6) + 0.26); kit.add(WHITE, g); }
+    { const g = new THREE.CylinderGeometry(0.025, 0.04, 4.0, 6); g.translate(x, H + 2.08, z); kit.add(STEELD, g); }
+    kit.box("lit:" + 0xff3020 + ":1.0", x, H + 0.2, z + 0.4, 0.16, 0.22, 0.16);
+    col(x, z, B0 * 2 + 0.3, B0 * 2 + 0.3, 0, H);
+  }
+  /* A STANDBY GENERATOR SET: a steel skid, the acoustic enclosure with its
+     access doors, a louvred air intake at one end and the radiator grille at
+     the other, the exhaust silencer and its stack on the roof. Long axis x. */
+  function genset(kit, x, z) {
+    const BODY = 0x5f6d68, DARK = 0x2b3035, TRIM = 0x4a5651, STEEL = 0x8c939b;
+    const L = 4.0, W = 2.0, HB = 2.2, Y0 = 0.3;
+    kit.box(DARK, x, 0.15, z, L + 0.3, 0.3, W - 0.3);                                       // the skid
+    kit.box(BODY, x, Y0 + HB / 2, z, L, HB, W);                                             // the enclosure
+    kit.box(TRIM, x, Y0 + HB + 0.04, z, L + 0.1, 0.08, W + 0.1);                            // its roof lip
+    for (const f of [-1, 1]) {
+      for (const u of [-1.1, 0, 1.1]) {                                                     // three access doors a side
+        kit.box(TRIM, x + u, Y0 + 1.05, z + f * (W / 2 + 0.006), 0.96, 1.7, 0.012);
+        kit.box(STEEL, x + u + 0.36, Y0 + 1.05, z + f * (W / 2 + 0.02), 0.05, 0.16, 0.02);
+      }
+    }
+    for (let k = 0; k < 9; k++) kit.box(DARK, x - L / 2 - 0.012, Y0 + 0.45 + k * 0.18, z, 0.024, 0.1, W - 0.4);   // intake louvres
+    kit.box(DARK, x + L / 2 + 0.006, Y0 + 1.15, z, 0.012, 1.7, W - 0.36);                    // the radiator grille
+    for (let k = 0; k < 7; k++) kit.box(STEEL, x + L / 2 + 0.016, Y0 + 1.15, z - 0.69 + k * 0.23, 0.012, 1.7, 0.03);
+    { const g = new THREE.CylinderGeometry(0.22, 0.22, 1.5, 12); g.rotateZ(Math.PI / 2); g.translate(x + 0.5, Y0 + HB + 0.34, z - 0.4); kit.add(STEEL, g); }   // silencer
+    { const g = new THREE.CylinderGeometry(0.09, 0.09, 1.1, 10); g.translate(x + 1.35, Y0 + HB + 0.75, z - 0.4); kit.add(STEEL, g); }                          // stack
+    { const g = new THREE.CylinderGeometry(0.16, 0.16, 0.03, 10); g.translate(x + 1.35, Y0 + HB + 1.36, z - 0.4); kit.add(STEEL, g); }                         // rain cap
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.box(STEEL, x + sx * (L / 2 - 0.3), Y0 + HB + 0.11, z + sz * (W / 2 - 0.2), 0.12, 0.06, 0.06);     // lifting lugs
+    col(x, z, L, W, 0, Y0 + HB);
+  }
 
   /* ====================================================================
      §2c  THE FEDERAL KIT — what turns an office block into a headquarters.
@@ -4388,7 +4784,10 @@
       eg: EG,
       slab: function (root, x, z, w, d, hex, y) {
         slab(root, x, z, w, d, hex, y);
-        EG.rects.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y });
+        const r = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y };
+        if (isGreen(hex)) r.lawn = true;          // grass grows on it (section 6b)
+        EG.rects.push(r);
+        return r;
       },
       // building-local rects {x0,x1,z0,z1,y} a shell's own kit drew
       file: function (b, list) {
@@ -4420,7 +4819,10 @@
       interiors: { main: ["rotunda", "capitolfloor", "capitolfloor"], aux: ["chamber", "chambergallery"] },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.paving, "capitol");
+        // THE GROUND IS A LAWN, not a slab: the whole 264 x 224 m plot was one
+        // ruler-drawn rectangle of grey paving. Paving is laid only where there
+        // is a terrace, a walk, a drive or a car park (below).
+        pad(root, R, M.lawn, "capitol", "lawn");
         const G = civicGround(c);
         /* THE CAPITOL, AT A LEGISLATURE'S SCALE. The old row was a 92 m office
            box three 3.2 m storeys tall (9.6 m: lower than a town hall) with a
@@ -4462,21 +4864,79 @@
           main.b._civicPlan = plan;
           if (main.lot && main.lot.building) main.lot.building._civicPlan = plan;
         }
-        // THE FORECOURT between the flights and the MALL beyond it: paving
-        // under the arcade's mouth, the stone axis with the reflecting pool in
-        // its kerb, lawn either side. Nothing is drawn where the flights and
-        // their aprons already are (a second slab there is a z-fight).
+        /* THE GROUNDS, read from the road inwards. The approach road used to
+           stop dead at the slab's edge in front of the reflecting pool, and the
+           two car parks sat on the slab with no way into them. Now the road
+           arrives at a kerbed CROSS DRIVE along the south side: a set-down bay
+           in front of the mall (bollards keep cars off it), and the drive runs
+           on east and west into the two car parks' own perimeter aisles. Flag
+           walks lead from each car park up to the terrace the buildings stand
+           on and across the lawns to the mall; a service lane leaves the west
+           car park and runs round behind the building to a yard. Everything
+           else is lawn and trees, out to the plot's edge. */
+        const F = estateFrame(c, 1);                 // u = x, v = z from the centre (v toward the road)
+        F.eg = G.eg;
+        const SH = {};
+        const sheet = function (k) { return SH[k] || (SH[k] = new Sheet(k)); };
+        const hard = function (k, u0, v0, u1, v1, y) {
+          F.fill(sheet(k), u0, v0, u1, v1, y);
+          const r = F.wr(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
+          r.y = y; G.eg.rects.push(r);
+        };
         const zFoot = por ? por.zBot + (main.b.oz - cz) + 2.0 : 16;       // relative z of the aprons' outer edge
+        const MALL1 = 94.5, DRV0 = 98, DRV1 = 110;                         // the mall's end, the cross drive
+        // asphalt in the car parks' own tarmac (one material, no seam at their mouths)
+        const tar = function (u0, v0, u1, v1) { G.slab(root, cx + (u0 + u1) / 2, cz + (v0 + v1) / 2, Math.abs(u1 - u0), Math.abs(v1 - v0), M.asphalt, YG); };
+        // the terrace the three buildings and their steps stand on
+        G.slab(root, cx, cz - 36.5, 216, 79, M.paving, YG);                                    // x -108..+108, z -76..+3
+        // the forecourt under the arcade's mouth and the mall on the axis
         G.slab(root, cx, cz + (-1 + zFoot) / 2, 38, zFoot + 1, M.stone, YS);                  // x -19..+19, z -1..foot
-        G.slab(root, cx, cz + (zFoot + 104) / 2, 44, 104 - zFoot, M.stone, YS);              // x -22..+22, z foot..+104
-        G.slab(root, cx - 58, cz + 54, 58, 100, M.lawn, YG);                                  // x -87..-29, z +4..+104
-        G.slab(root, cx + 58, cz + 54, 58, 100, M.lawn, YG);                                  // x +29..+87
-        const pz0 = cz + 40, pz1 = cz + 98;
+        G.slab(root, cx, cz + (zFoot + MALL1) / 2, 44, MALL1 - zFoot, M.stone, YS);          // x -22..+22, z foot..+94.5
+        // the two flights' own footprints: nothing is drawn (the portico kit
+        // lays them), but they are stone, so no lawn grows up through the treads
+        for (const s of [-1, 1]) G.eg.rects.push({ minX: cx + (s > 0 ? 19 : -28), maxX: cx + (s > 0 ? 28 : -19), minZ: cz - 1, maxZ: cz + zFoot, y: YP });
+        const pz0 = cz + 38, pz1 = cz + 88;
         slab(root, cx, (pz0 + pz1) / 2, 17, pz1 - pz0, M.water, YM);
         for (const e of [[cx, pz0 - 0.2, 17.8, 0.4], [cx, pz1 + 0.2, 17.8, 0.4], [cx - 8.7, (pz0 + pz1) / 2, 0.4, pz1 - pz0], [cx + 8.7, (pz0 + pz1) / 2, 0.4, pz1 - pz0]]) {
           box(root, e[0], 0.2, e[1], e[2], 0.4, e[3], M.stoneD, { cast: false });
           G.eg.rects.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2, y: 0.4 });
         }
+        // THE CROSS DRIVE, the road's throat and the set-down bay
+        tar(-87, DRV0, 87, DRV1);
+        tar(-9.5, DRV1, 9.5, 112);
+        tar(-20, MALL1, 20, DRV0);
+        kerb(F, -20.15, MALL1 - 0.15, 20.15, MALL1 - 0.15);                                     // the bay's back kerb, at the mall
+        for (const s of [-1, 1]) {
+          kerb(F, s * 20.15, MALL1, s * 20.15, DRV0 - 0.15);
+          kerb(F, s * 20.3, DRV0 - 0.15, s * 82.7, DRV0 - 0.15);                               // north kerb, bay to walk
+          kerb(F, s * 9.8, DRV1 + 0.15, s * 87, DRV1 + 0.15);                                  // south kerb, throat to car park
+          kerb(F, s * 9.65, DRV1 + 0.3, s * 9.65, 112);
+        }
+        // a broken centre line on the drive, clear of the junction
+        { const dash = [];
+          for (let u = -82; u <= 82; u += 6) if (Math.abs(u) > 13) dash.push({ x: cx + u, z: cz + (DRV0 + DRV1) / 2 });
+          repeat(root, bg(2.6, 0.02, 0.14), M.paint, dash, function () { return YM; }); }
+        // the walks: car park to terrace along each lawn's outer edge, and across the lawns to the mall
+        for (const s of [-1, 1]) {
+          hard("flag", s > 0 ? 83 : -86.7, 3, s > 0 ? 86.7 : -83, DRV0 - 0.3, YS);
+          hard("flag", s > 0 ? 22 : -83, 61.5, s > 0 ? 83 : -22, 64.5, YS);
+        }
+        // THE SERVICE LANE: off the west car park's north end, up the west side
+        // and along the back to a yard behind the centre block
+        tar(-121, -84, -115, 19);
+        tar(-121, -90, 52, -84);
+        tar(-30, -84, 52, -76);
+        // bollards at the mall's foot too: no car leaves the set-down bay northward
+        bollardLine(root, cx, cz + MALL1 - 1.2, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
+        // TREES: an allee down each side of the mall, a row along each lawn's
+        // outer walk, a belt along the back and the two sides, clumps in the corners
+        { const tp = [];
+          for (let v = 31; v <= 86; v += 11) if (Math.abs(v - 63) > 4) for (const s of [-1, 1]) { tp.push([s * 33, v]); tp.push([s * 78, v]); }
+          for (const s of [-1, 1]) tp.push([s * 78, 20]);
+          for (let u = -110; u <= 110; u += 22) tp.push([u, -101]);
+          for (let v = -64; v <= 8; v += 18) { tp.push([127, v]); tp.push([-127, v]); tp.push([118, v + 9]); }
+          for (const q of [[-124, -104], [124, -104], [100, -92], [-100, -100], [56, 12], [-56, 12], [70, -100]]) tp.push(q);
+          trees(F, tp, true); }
         // THE HYPHENS: an open colonnade from the centre block to each wing
         if (K) for (const s of [-1, 1]) {
           try {
@@ -4497,10 +4957,16 @@
         bollardLine(root, cx, cz + 30, 21.6, new THREE.CylinderGeometry(0.24, 0.28, 1.0, 8), 0.28, 1.0);
         // VISITOR PARKING, one lot per flank, off the ceremonial axis and 2 m
         // clear of the lawns' outer edges at x +/-87.
-        parkingSea(root, cx - 108, cz + 64, 42, 88);               // x -129..-87, z +20..+108
-        parkingSea(root, cx + 108, cz + 64, 42, 88);               // x  +87..+129, z +20..+108
-        G.eg.rects.push({ minX: cx - 129, maxX: cx - 87, minZ: cz + 20, maxZ: cz + 108, y: YG });
-        G.eg.rects.push({ minX: cx + 87, maxX: cx + 129, minZ: cz + 20, maxZ: cz + 108, y: YG });
+        parkingSea(root, cx - 108, cz + 64, 42, 90);               // x -129..-87, z +19..+109
+        parkingSea(root, cx + 108, cz + 64, 42, 90);               // x  +87..+129, z +19..+109
+        G.eg.rects.push({ minX: cx - 129, maxX: cx - 87, minZ: cz + 19, maxZ: cz + 109, y: YG });
+        G.eg.rects.push({ minX: cx + 129 - 42, maxX: cx + 129, minZ: cz + 19, maxZ: cz + 109, y: YG });
+        // kerbs round each lot; the mouth is on the cross drive (and, on the west lot, the service lane's)
+        for (const s of [-1, 1]) {
+          const u0 = s > 0 ? 87 : -129, u1 = s > 0 ? 129 : -87;
+          kerbRect(F, u0, 19, u1, 109, [{ edge: s > 0 ? "w" : "e", c: 104, w: 12 }].concat(s < 0 ? [{ edge: "s", c: -118, w: 6.6 }] : []));
+        }
+        for (const k in SH) SH[k].finish(root, "capitol-" + k);
         if (c.site) c.site.capitol = { portico: por, dome: dom, wings: wings.length };
         return { gate: { x: cx, z: R.maxZ }, seat: main };
       },
@@ -4600,15 +5066,16 @@
       principal: { key: null, tier: 4, org: "agency", lawful: true, role: "Director of the Bureau", job: "official", wealth: 0.8 },
       // the wing and the annex share `aux`: an arrival floor, then desks
       interiors: {
-        main: ["securitylobby", "opscenter", "deskfarm", "briefingroom", "deskfarm", "directorsuite"],
-        aux: ["lobby", "deskfarm"],
+        main: ["securitylobby", "opscenter", "fedoffices", "briefingroom", "fedoffices", "directorsuite"],
+        aux: ["fedlobby", "fedoffices"],
       },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         pad(root, R, M.concrete, "agency");
         // chain link, not masonry: this place is WATCHED, not walled
-        perimeter(root, R, { style: "fence", h: 3.4, hex: M.fence, gate: 3, gateW: 20 });
-        gatehouse(root, R.maxX - 6, cz, false, M.concreteD);
+        perimeter(root, R, { style: "fence", h: 3.4, hex: M.fence, gate: 3, gateW: 20, barbed: true });
+        // (the booth 0.8 m further off the 12 m drive than a state gate's, so the barrier cabinets stand on its kerbs)
+        gatehouse(root, R.maxX - 6, cz, false, M.concreteD, { booth: 8.8, gateHalf: 10 });
         // ---- THE BUILDINGS ------------------------------------------------
         // main slab x -82..+42, z -61..-27 (door on its south face, z -27)
         const main = civic(root, cx - 20, cz - 44, 124, 34, 6, M.blank, 1, null, "Bureau Headquarters", { fh: 4.0 });
@@ -4641,19 +5108,31 @@
         parkingSea(root, cx + 88, cz + 68, 78, 108);                      // x  +49..+127, z +14..+122
         slab(root, cx - 24, cz + 10, 12, 8, M.asphalt, YG);                // the lots' two mouths
         slab(root, cx + 80, cz + 10, 12, 8, M.asphalt, YG);
-        // the antenna farm along the north fence, west of the annex
+        // the antenna farm along the north fence, west of the annex: three
+        // dishes on pedestals, each turned to its own satellite
+        const plant = new Kit();
         for (let i = 0; i < 3; i++) {
           const dx = cx - 140 + i * 18, dz = cz - 112;
-          cyl(root, dx, 2.0, dz, 0.34, 0.44, 4.0, M.steel, 8);
-          const dish = new THREE.Mesh(new THREE.SphereGeometry(3.4, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), cm(M.stoneD));
-          dish.position.set(dx, 4.4, dz); dish.rotation.x = -0.7; dish.castShadow = true; root.add(dish);
-          col(dx, dz, 1.4, 1.4, 0, 4.0);
+          satDish(plant, dx, dz, 2.5 + (h01(dx, dz, 0xd15) - 0.5) * 1.3, 0.62 + h01(dx, dz, 0xd16) * 0.3);
         }
-        // the lattice tower and the standby generators on the east side
-        cyl(root, cx + 118, 17, cz - 108, 0.4, 0.7, 34, M.steelD, 8);
-        col(cx + 118, cz - 108, 1.6, 1.6, 0, 34);
-        for (let i = 0; i < 4; i++) box(root, cx + 104 + i * 6, 1.4, cz - 84, 4.2, 2.8, 3.2, M.steelD);
-        col(cx + 113, cz - 84, 26, 3.2, 0, 2.8);
+        // the radio tower and the standby generators on the east side: four
+        // sets in a row and the fuel tank that feeds them, in a kerbed bund
+        latticeTower(plant, cx + 118, cz - 108, 34);
+        for (let i = 0; i < 4; i++) genset(plant, cx + 104 + i * 6, cz - 84);
+        {
+          const tx = cx + 113, tz = cz - 90;
+          plant.box(M.concreteD, tx, 0.15, tz, 7.4, 0.3, 3.0);                            // the bund's floor
+          for (const f of [-1, 1]) {
+            plant.box(M.concrete, tx, 0.45, tz + f * 1.5, 7.4, 0.9, 0.16);
+            plant.box(M.concrete, tx + f * 3.62, 0.45, tz, 0.16, 0.9, 3.0);
+            plant.box(0x4a5057, tx + f * 1.7, 0.75, tz, 0.3, 0.9, 1.6);                   // saddles
+          }
+          const g = new THREE.CylinderGeometry(0.95, 0.95, 5.6, 18); g.rotateZ(Math.PI / 2); g.translate(tx, 1.95, tz);
+          plant.add(0xd7d9d6, g);
+          { const c = new THREE.CylinderGeometry(0.12, 0.12, 0.5, 8); c.translate(tx - 1.2, 3.1, tz); plant.add(0x4a5057, c); }   // the fill point
+          col(tx, tz, 7.4, 3.0, 0, 2.9);
+        }
+        plant.flush(root, "bureau-plant");
         // ---- LIGHT: lantern standards both sides of the drive, masts on the lots
         const lamps = [];
         for (let x = cx - 76; x <= cx + 140; x += 26) { lamps.push({ x: x, z: cz - 8.4 }); lamps.push({ x: x + 13, z: cz + 8.4 }); }
@@ -4693,8 +5172,8 @@
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         pad(root, R, M.concrete, "defence");
-        perimeter(root, R, { style: "fence", h: 3.6, hex: M.fence, gate: 0, gateW: 22 });
-        gatehouse(root, cx, R.minZ + 6, true, M.concreteD);
+        perimeter(root, R, { style: "fence", h: 3.6, hex: M.fence, gate: 0, gateW: 22, barbed: true });
+        gatehouse(root, cx, R.minZ + 6, true, M.concreteD, { gateHalf: 11 });
         // THE RINGS, in limestone, and their windows
         const ring = ringHQ(root, cx, cz, { apothem: 146, rings: 5, depth: 18, well: 9, storeys: 5, wall: M.stone, roof: M.concreteD });
         ringWindows(root, cx, cz, ring);
@@ -4704,25 +5183,45 @@
         disc(root, cx, cz, ci, M.lawn, YG, 26);
         slab(root, cx, cz, 5.0, ci * 2, M.paving, YS);
         slab(root, cx, cz, ci * 2, 5.0, M.paving, YS);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-          cyl(root, cx + sx * 3.4, 1.5, cz + sz * 3.4, 0.2, 0.22, 3.0, M.stone, 12);
-          col(cx + sx * 3.4, cz + sz * 3.4, 0.44, 0.44, 0, 3.0);
-        }
-        box(root, cx, 3.16, cz, 8.4, 0.32, 8.4, M.stoneD);
-        box(root, cx, 3.38, cz, 7.6, 0.12, 7.6, M.concreteD, { cast: false });
-        for (const s of [-1, 1]) {                                        // two benches under it
-          box(root, cx + s * 1.6, 0.22, cz, 0.5, 0.44, 2.6, M.timber, { cast: false });
-          col(cx + s * 1.6, cz, 0.5, 2.6, 0, 0.44);
-        }
-        if (ci > 14) {
-          const tp = [];
-          for (const sx of [-1, 1]) for (const sz of [-1, 1]) tp.push({ x: cx + sx * ci * 0.55, z: cz + sz * ci * 0.55 });
-          for (const t of tp) {
-            cyl(root, t.x, 1.6, t.z, 0.18, 0.26, 3.2, EST.bark, 8);
-            const cr = new THREE.Mesh(new THREE.SphereGeometry(2.6, 12, 9), cm(M.lawnD));
-            cr.position.set(t.x, 4.6, t.z); cr.castShadow = true; root.add(cr);
-            col(t.x, t.z, 0.5, 0.5, 0, 3.0);
+        /* THE COURTYARD PAVILION. It was a slab on four sticks with two
+           planks under it. A garden pavilion: a stone floor one step up, four
+           columns with bases and capitals, an architrave and a cornice, a
+           pyramid roof in standing-seam grey with a finial, and two benches
+           with legs, arms and backs. The columns and benches collide. */
+        {
+          const kit = new Kit(), HW = 3.4, CH = 3.0, STONE = M.stone;
+          kit.box(M.stoneD, cx, 0.08, cz, 9.2, 0.16, 9.2);
+          plat(cx, cz, 9.2, 9.2, 0.16);
+          const cg = columnGeo(0.2, CH, false);
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+            kit.geo(STONE, cg, cx + sx * HW, 0.16, cz + sz * HW, 0);
+            col(cx + sx * HW, cz + sz * HW, 0.5, 0.5, 0, CH + 0.2);
           }
+          for (const s of [-1, 1]) {
+            kit.box(STONE, cx, CH + 0.36, cz + s * HW, 2 * HW + 0.56, 0.4, 0.5);          // architrave
+            kit.box(STONE, cx + s * HW, CH + 0.36, cz, 0.5, 0.4, 2 * HW - 0.5);
+          }
+          kit.box(M.stoneD, cx, CH + 0.64, cz, 2 * HW + 1.3, 0.16, 2 * HW + 1.3);         // cornice
+          { const g = new THREE.CylinderGeometry(0, (HW + 0.75) * Math.SQRT2, 1.9, 4, 1); g.rotateY(Math.PI / 4); g.translate(cx, CH + 0.72 + 0.95, cz); kit.add(M.concreteD, g); }
+          { const g = new THREE.SphereGeometry(0.16, 10, 8); g.translate(cx, CH + 2.74, cz); kit.add(M.stoneD, g); }
+          for (const s of [-1, 1]) {                                                       // the benches
+            const bx = cx + s * 1.7;
+            kit.box(M.timber, bx, 0.16 + 0.43, cz, 0.46, 0.05, 2.4);                       // seat
+            kit.box(M.timber, bx + s * 0.22, 0.16 + 0.76, cz, 0.05, 0.36, 2.4);            // back
+            for (const e of [-1, 1]) {
+              kit.box(M.steelD, bx, 0.16 + 0.2, cz + e * 1.05, 0.44, 0.4, 0.06);           // leg frame
+              kit.box(M.steelD, bx + s * 0.22, 0.16 + 0.5, cz + e * 1.05, 0.05, 0.9, 0.06); // back post
+              kit.box(M.steelD, bx - s * 0.04, 0.16 + 0.62, cz + e * 1.05, 0.4, 0.04, 0.06); // arm
+            }
+            col(bx, cz, 0.5, 2.4, 0.16, 0.16 + 0.46);
+          }
+          kit.flush(root, "defence-pavilion");
+        }
+        // four courtyard trees: real trunks and crowns (the estates' own)
+        if (ci > 14) {
+          const FT = estateFrame(c, 0), tp = [];
+          for (const sx of [-1, 1]) for (const sz of [-1, 1]) tp.push([sx * ci * 0.55, sz * ci * 0.55]);
+          trees(FT, tp, false);
         }
         // ---- THE ENTRANCE PAVILION on the flat north face (z -170..-146),
         // its back bonded 0.1 m into the ring so no slit shows between them;
@@ -4799,10 +5298,20 @@
       },
       build: function (c) {
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
-        pad(root, R, M.paving, "cityhall");
+        // the plot is lawn; paving only under the building, its forecourt and
+        // the walks (it was one grey slab to the plot's edge)
+        pad(root, R, M.lawn, "cityhall", "lawn");
         const G = civicGround(c);
-        G.slab(root, cx - 48, cz + 6, 40, 60, M.lawn, YG);         // x -68..-28
-        G.slab(root, cx + 48, cz + 6, 40, 60, M.lawn, YG);         // x +28..+68
+        const F = estateFrame(c, 1);
+        F.eg = G.eg;
+        const SH = {};
+        const hard = function (k, u0, v0, u1, v1, y) {
+          const sh = SH[k] || (SH[k] = new Sheet(k));
+          F.fill(sh, u0, v0, u1, v1, y);
+          const r = F.wr(Math.min(u0, u1), Math.min(v0, v1), Math.max(u0, u1), Math.max(v0, v1));
+          r.y = y; G.eg.rects.push(r);
+        };
+        G.slab(root, cx, cz - 14.5, 60, 63, M.paving, YG);         // the plaza: x -30..+30, z -46..+17
         // a municipal building at a municipal building's height: three 4.2 m
         // storeys under the clock tower, the monumental facade on (it was a
         // 9.6 m glass box asking for an order and a clock the flag dropped)
@@ -4826,6 +5335,25 @@
         parkingSea(root, cx + 50, cz + 52, 40, 28);                // x +30..+70, z +38..+66
         for (const q of [[cx, cz + 42, 52, 50], [cx - 50, cz + 52, 40, 28], [cx + 50, cz + 52, 40, 28]])
           G.eg.rects.push({ minX: q[0] - q[2] / 2, maxX: q[0] + q[2] / 2, minZ: q[1] - q[3] / 2, maxZ: q[1] + q[3] / 2, y: YG });
+        // the road's throat into the centre lot, a link from it to each side
+        // lot, kerbs round all three with the mouths left open, and a flag
+        // walk from each side lot up to the plaza
+        const tar = function (u0, v0, u1, v1) { G.slab(root, cx + (u0 + u1) / 2, cz + (v0 + v1) / 2, Math.abs(u1 - u0), Math.abs(v1 - v0), M.asphalt, YG); };
+        tar(-9.5, 67, 9.5, 68);
+        // (the links join the lots' own south aisles, clear of the lamp columns at x +/-28)
+        kerbRect(F, -26, 17, 26, 67, [{ edge: "n", c: 0, w: 19.6 }, { edge: "e", c: 63.5, w: 5.4 }, { edge: "w", c: 63.5, w: 5.4 }]);
+        for (const s of [-1, 1]) {
+          tar(s > 0 ? 26 : -30, 61, s > 0 ? 30 : -26, 66);
+          kerbRect(F, s > 0 ? 30 : -70, 38, s > 0 ? 70 : -30, 66, [{ edge: s > 0 ? "w" : "e", c: 63.5, w: 5.4 }]);
+          hard("flag", s > 0 ? 30 : -33.6, 14, s > 0 ? 33.6 : -30, 38, YS);
+        }
+        for (const k in SH) SH[k].finish(root, "cityhall-" + k);
+        // trees round the plot's edge and on the two lawns
+        { const tp = [];
+          for (let v = -52; v <= 28; v += 16) for (const s of [-1, 1]) tp.push([s * 65, v]);
+          for (let u = -44; u <= 44; u += 22) tp.push([u, -59]);
+          for (const q of [[-47, 4], [47, 4], [-48, -24], [48, -24]]) tp.push(q);
+          trees(F, tp, true); }
         const lamps = [];
         for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 28, z: cz + 20 + i * 11 }); lamps.push({ x: cx + 28, z: cz + 20 + i * 11 }); }
         lampRow(root, lamps);
@@ -4861,7 +5389,7 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         pad(root, R, M.gravel, "compound");
         perimeter(root, R, { style: "wall", h: 3.6, thick: 0.6, hex: M.concreteD, gate: 2, gateW: 16 });
-        gatehouse(root, R.minX + 6, cz, false, M.concreteD);
+        gatehouse(root, R.minX + 6, cz, false, M.concreteD, { gateHalf: 8 });
         const main = civic(root, cx + 14, cz - 28, 34, 24, 2, M.brick, 1, null, "The House");
         c.main = main;
         // the yard: a shed big enough to hide a truck in, open hardstanding and
@@ -4898,7 +5426,7 @@
         const R = c.rect, root = c.root, cx = c.cx, cz = c.cz;
         pad(root, R, M.dirt, "finca");
         perimeter(root, R, { style: "wall", h: 3.0, thick: 0.55, hex: M.adobe, gate: 2, gateW: 16 });
-        gatehouse(root, R.minX + 6, cz, false, M.adobe);
+        gatehouse(root, R.minX + 6, cz, false, M.adobe, { gateHalf: 8 });
         // the hacienda: a main house with two wings round a walled courtyard
         const main = civic(root, cx + 8, cz - 34, 44, 26, 2, M.adobe, 1, null, "La Casa Grande");
         c.main = main;
@@ -4968,8 +5496,8 @@
         helipad(root, cx + 58, cz + 44, 11);
         // a low glass/steel screen rather than a wall: the security here is
         // PEOPLE, not masonry, which is the whole point of the tier
-        perimeter(root, R, { style: "fence", h: 2.4, hex: 0x7f8c94, gate: 1, gateW: 16 });
-        gatehouse(root, cx, R.maxZ - 6, true, M.stoneD);
+        perimeter(root, R, { style: "fence", h: 2.4, hex: 0x7f8c94, gate: 1, gateW: 16, glass: true });
+        gatehouse(root, cx, R.maxZ - 6, true, M.stoneD, { gateHalf: 8 });
         const lamps = [];
         for (let i = 0; i < 4; i++) { lamps.push({ x: cx - 14, z: cz + 30 + i * 10 }); lamps.push({ x: cx + 14, z: cz + 30 + i * 10 }); }
         lampRow(root, lamps);
@@ -5239,7 +5767,7 @@
         // The fence's gap, the gatehouse and the road §6 pushes all land on
         // the same edge because all three read GZ.
         perimeter(root, R, { style: "fence", h: 3.4, hex: M.fence, gate: GZ > 0 ? 1 : 0, gateW: 18 });
-        gatehouse(root, cx, Z(74), true, M.concreteD);
+        gatehouse(root, cx, Z(74), true, M.concreteD, { gateHalf: 9 });
         watchtower(root, R.minX + 16, Z(36), M.steelD, cx);
         for (const p of [[R.minX + 14, R.minZ + 14], [R.maxX - 14, R.minZ + 14], [R.minX + 14, R.maxZ - 14], [R.maxX - 14, R.maxZ - 14]]) {
           floodMast(root, p[0], p[1], 11.0);
@@ -5637,7 +6165,27 @@
     if (CFG.GOV_COMPLEX_ROADS === false) return [];
     const root = city.root; if (!root) return [];
     const g = site.gate;
-    const cands = roadJunctions(city, g.x, g.z, 10);
+    /* THE ROAD LEAVES THE GATE SQUARE ON. The two elbows tried here were
+       "along z then x" and "along x then z" from the gate itself, so a
+       junction lying beside the gate's own row (the Executive Mansion's, the
+       Governor's) won with the leg that runs ALONG the fence: an 18 m road
+       centred on the fence line, the railings standing in the carriageway
+       and half the deck on the lawn inside. A gate is approached head on:
+       every route's first leg now runs straight out of the gate (at least
+       9 m, the deck's own half width, and normally the 64 m of a proper
+       approach), and only then turns. `out` is the gate edge's normal. */
+    const GR = site.rect;
+    let out = null;
+    if (GR) {
+      if (Math.abs(g.z - GR.maxZ) < 1.5) out = { x: 0, z: 1 };
+      else if (Math.abs(g.z - GR.minZ) < 1.5) out = { x: 0, z: -1 };
+      else if (Math.abs(g.x - GR.maxX) < 1.5) out = { x: 1, z: 0 };
+      else if (Math.abs(g.x - GR.minX) < 1.5) out = { x: -1, z: 0 };
+    }
+    const STUB = 64;
+    const stubEnd = out ? { x: g.x + out.x * STUB, z: g.z + out.z * STUB } : null;
+    let cands = roadJunctions(city, g.x, g.z, 10);
+    if (stubEnd) cands = cands.concat(roadJunctions(city, stubEnd.x, stubEnd.z, 10));
     if (!cands.length) return [];
     // SCORE EVERY (junction x elbow) PAIR: shortest route that does not run
     // through RESTRICTED ground.
@@ -5722,19 +6270,43 @@
     let path = null, bestScore = Infinity;
     for (let c = 0; c < cands.length; c++) {
       const j = cands[c];
-      const A = [{ x: g.x, z: g.z }, { x: g.x, z: j.z }, { x: j.x, z: j.z }];
-      const B = [{ x: g.x, z: g.z }, { x: j.x, z: g.z }, { x: j.x, z: j.z }];
-      for (const p of [A, B]) {
+      const routes = [];
+      if (out) {
+        // t: how far ahead of the gate the junction lies; lat: how far to the side
+        const t = (j.x - g.x) * out.x + (j.z - g.z) * out.z;
+        const lat = (j.x - g.x) * -out.z + (j.z - g.z) * out.x;
+        if (t >= 9) {
+          // straight out as far as the junction's row, then across to it
+          routes.push([{ x: g.x, z: g.z }, { x: g.x + out.x * t, z: g.z + out.z * t }, { x: j.x, z: j.z }]);
+        } else {
+          // the junction is beside or behind the gate's row: out the full
+          // approach, across, and back down to it (never along the fence)
+          routes.push([{ x: g.x, z: g.z }, { x: stubEnd.x, z: stubEnd.z },
+            { x: stubEnd.x - out.z * lat, z: stubEnd.z + out.x * lat }, { x: j.x, z: j.z }]);
+        }
+      } else {
+        // HARNESS TRAP: a gate that is not on its rect's edge (no row does
+        // this today) keeps the two plain elbows
+        routes.push([{ x: g.x, z: g.z }, { x: g.x, z: j.z }, { x: j.x, z: j.z }]);
+        routes.push([{ x: g.x, z: g.z }, { x: j.x, z: g.z }, { x: j.x, z: j.z }]);
+      }
+      for (const p of routes) {
         const s = score(p);
         if (s < bestScore) { bestScore = s; path = p; }
       }
     }
     if (!path) return [];
-    // drop degenerate joints so buildHighway never sees a zero-length leg
+    // drop degenerate joints so buildHighway never sees a zero-length leg,
+    // and a joint in the middle of a straight (two legs one after the other)
     const clean = [path[0]];
     for (let i = 1; i < path.length; i++) {
       const p = path[i], q = clean[clean.length - 1];
       if (Math.abs(p.x - q.x) > 0.5 || Math.abs(p.z - q.z) > 0.5) clean.push(p);
+    }
+    for (let i = clean.length - 2; i >= 1; i--) {
+      const a = clean[i - 1], b = clean[i], c2 = clean[i + 1];
+      const sameX = Math.abs(a.x - b.x) < 0.5 && Math.abs(b.x - c2.x) < 0.5, sameZ = Math.abs(a.z - b.z) < 0.5 && Math.abs(b.z - c2.z) < 0.5;
+      if ((sameX && (b.z - a.z) * (c2.z - b.z) > 0) || (sameZ && (b.x - a.x) * (c2.x - b.x) > 0)) clean.splice(i, 1);
     }
     if (clean.length < 2) return [];
 
@@ -6987,8 +7559,83 @@
         return false;
       }, 6);
     }
+    /* NO GRASS THROUGH THE PAVING EITHER (section 6b). Meadow grew through
+       every plaza, drive, car park and forecourt, and through the approach
+       roads this file lays. Each built complex now answers for its whole
+       plot: paving, asphalt, setts, gravel and kerbs grow nothing; its
+       lawns grow a mown lawn. */
+    if (CBZ.groundCover && CBZ.groundCover.register) CBZ.groundCover.register("govgrounds", govCoverAt, 7);
     if (CBZ.flags) CBZ.flags.flush();     // the complexes' flags, one pool per design and cell
   }, 42);
+
+  /* ====================================================================
+     §6b  WHAT GROWS ON A COMPLEX'S GROUND (world/grassfield.js asks).
+
+     The continent's cover knows these plots only as meadow. A site that has
+     been BUILT owns every point inside its rect: the surfaces it filed in
+     its ground record (ESTATE_GROUND: the same rects estateGroundAt answers
+     heights from) are hard unless they were laid as lawn, and the rest is
+     whatever the site's pad is (a lawn on the estates and the Capitol, a
+     slab on the compounds). The approach roads are hard for their width.
+     Asked per blade sample: rect tests only, the site rect first.
+     ==================================================================== */
+  let _lawnCol = null;
+  const _roadRects = { n: -1, list: [] };
+  function coverRoads() {
+    let n = 0;
+    for (let i = 0; i < SITES.length; i++) n += (SITES[i].roads || []).length;
+    if (n === _roadRects.n) return _roadRects.list;
+    const L = [];
+    for (let i = 0; i < SITES.length; i++) {
+      const R = SITES[i].roads || [];
+      for (let k = 0; k < R.length; k++) {
+        const r = R[k];
+        if (!r || !isFinite(r.x) || !isFinite(r.z) || !r.len) continue;
+        const hw = (r.w || 18) / 2 + 0.6, hl = r.len / 2 + 0.6;
+        L.push(r.vertical ? r.x - hw : r.x - hl, r.vertical ? r.x + hw : r.x + hl, r.vertical ? r.z - hl : r.z - hw, r.vertical ? r.z + hl : r.z + hw);
+      }
+    }
+    _roadRects.n = n; _roadRects.list = L;
+    return L;
+  }
+  function govCoverAt(x, z, out) {
+    for (let i = 0; i < SITES.length; i++) {
+      const s = SITES[i], R = s.rect;
+      if (!R || !s.built || x < R.minX || x > R.maxX || z < R.minZ || z > R.maxZ) continue;
+      if (s._eg === undefined) {
+        s._eg = null;
+        for (let k = 0; k < ESTATE_GROUND.length; k++) if (ESTATE_GROUND[k].rect === R) { s._eg = ESTATE_GROUND[k]; break; }
+      }
+      let lawn = !!_padLawn[s.id], y = YP;
+      const E = s._eg;
+      if (E) {
+        // the topmost thing drawn here decides: a walk over a lawn is a walk
+        let top = -1;
+        const rs = E.rects;
+        for (let k = 0; k < rs.length; k++) {
+          const r = rs[k];
+          if (r.y >= top && x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) { top = r.y; lawn = !!r.lawn; y = r.y; }
+        }
+        const ds = E.discs;
+        for (let k = 0; k < ds.length; k++) {
+          const d = ds[k];
+          if ((x - d.x) * (x - d.x) + (z - d.z) * (z - d.z) <= d.r * d.r) { lawn = false; break; }
+        }
+      }
+      out.g = 0;
+      if (!lawn) return true;
+      // a mown lawn: short, even, the lawn's own green under it
+      if (!_lawnCol) _lawnCol = CBZ.groundLinear ? CBZ.groundLinear(SURF.lawn.tint) : new THREE.Color(0x1c2a12);
+      out.g = 1; out.y = y; out.wild = 0; out.h = 0.55; out.dry = 0.05; out.flw = 0;
+      out.r = _lawnCol.r; out.gr = _lawnCol.g; out.b = _lawnCol.b;
+      return true;
+    }
+    const L = coverRoads();
+    for (let k = 0; k < L.length; k += 4) {
+      if (x >= L[k] && x <= L[k + 1] && z >= L[k + 2] && z <= L[k + 3]) { out.g = 0; return true; }
+    }
+    return false;
+  }
 
   /* ====================================================================
      §7  THE TICK — successions, the deferred floor ladder, and respawn.

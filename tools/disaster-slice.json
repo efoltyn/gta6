@@ -3982,6 +3982,8 @@
   "src/systems/gungamehud.js",
   "src/city/world.js",
   "src/city/interior_programs.js",
+  "src/city/gov_rooms.js",
+  "src/city/gov_federal.js",
   "src/city/office_kit.js",
   "src/city/buildings_civic.js",
   "src/city/buildings.js",

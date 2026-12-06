@@ -3849,6 +3849,12 @@
     });
     const y = (opts && opts.atY != null) ? opts.atY : r.y;
     if (doorBlocked(h, r.y, x, z, 0.5)) return null;
+    // indoors a bench is a hall bench (city/gov_rooms.js): the street kit's is
+    // a park bench on cast-iron feet, and it stood in the Mansion's entrance hall
+    if (name === "bench") {
+      const G = gov();
+      if (G) { try { return G.bench(civKit(), { p: function () { return { x: x, z: z }; }, y: y, h: h }, 0, 0, yaw || 0, opts || {}); } catch (e) { return null; } }
+    }
     let rec = null;
     try {
       rec = name === "lamp" ? fn(x, y, z, o) : fn(x, y, z, yaw || 0, o);
@@ -5610,6 +5616,7 @@
   }
   // the finish rides the fit-out declaration as two packed arrays
   function stateOut(F) {
+    { const G = gov(); if (G && F.h) G.flush(civKit(), F.h); }   // gov_rooms.js's pieces on this floor (the hall benches)
     if (F.h && F.h.F === F) F.h.F = null;
     for (let i = 0; i < F.trimRooms.length; i++) stateTrim(F, F.trimRooms[i]);
     for (let i = 0; i < F.late.length; i++) F.late[i]();
@@ -7096,7 +7103,8 @@
 
   // ---- (1) THE SECURITY LOBBY -------------------------------------------------
   function progSecurityLobby(r, h, opts) {
-    shell(h, r);
+    { const pf = fedPlanned("securitylobby", r, h, opts); if (pf) return pf; }
+    if (!(opts && opts.noShell)) shell(h, r);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
@@ -7224,7 +7232,8 @@
 
   // ---- (2) THE OPERATIONS CENTRE (the watch floor) --------------------------
   function progOpsCenter(r, h, opts) {
-    shell(h, r);
+    { const pf = fedPlanned("opscenter", r, h, opts); if (pf) return pf; }
+    if (!(opts && opts.noShell)) shell(h, r);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
@@ -7309,7 +7318,8 @@
 
   // ---- (3) THE BRIEFING ROOM ----------------------------------------------------
   function progBriefingRoom(r, h, opts) {
-    shell(h, r);
+    { const pf = fedPlanned("briefingroom", r, h, opts); if (pf) return pf; }
+    if (!(opts && opts.noShell)) shell(h, r);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
@@ -7377,7 +7387,8 @@
 
   // ---- (4) THE DIRECTOR'S SUITE -----------------------------------------------
   function progDirectorSuite(r, h, opts) {
-    shell(h, r);
+    { const pf = fedPlanned("directorsuite", r, h, opts); if (pf) return pf; }
+    if (!(opts && opts.noShell)) shell(h, r);
     const F = fedFrame(r, h, opts), A = F.A, B = F.B;
     const anchors = [];
     const dep = A.depth, span = A.span, half = span / 2;
@@ -7462,9 +7473,41 @@
     anchorAt(A, anchors, D1 - 1.0, A.lat(ol - 1.3, 1.0), A.faceIn, "guard", "foldarms");
     return { anchors: anchors };
   }
+  /* A SLAB TOO BIG TO BE ONE ROOM IS A FLOOR OF ROOMS (city/gov_federal.js).
+     Each program above builds ONE room and was handed whole plates: the
+     Bureau's slab is 124 x 34 m, so its Director's suite was a 16 m box in a
+     bare 4,000 m2 hall. On a big plate the floor is planned first (corridors,
+     offices, the core) and the program's room is one bay of it. The planner
+     calls back into these rooms with opts.sub (and opts.noShell: it laid the
+     floor itself), so they never plan twice. No planner loaded: the room
+     alone, as before. */
+  let _fedKit = null;
+  function fedKit() {
+    return _fedKit || (_fedKit = {
+      shell: shell, approach: approach, fedFrame: fedFrame, anchorAt: anchorAt, taskChair: taskChair,
+      inRect: inRect, floorIndexOf: floorIndexOf, ceilingStrip: ceilingStrip, freeDoor: freeDoor,
+      P: P, FED: FED, PWT: PWT, cx: cx, cz: cz,
+      rooms: {
+        securitylobby: progSecurityLobby, opscenter: progOpsCenter, briefingroom: progBriefingRoom,
+        directorsuite: progDirectorSuite, deskfarm: progDeskFarm, meeting: progMeeting,
+        breakroom: progBreakroom, storage: progStorage, lobby: progLobby,
+      },
+    });
+  }
+  function fedPlanned(name, r, h, opts) {
+    const G = CBZ.govFederal;
+    if ((opts && opts.sub) || !G || typeof G.plan !== "function") return null;
+    try { return G.plan(name, r, h, opts, fedKit()) || null; }
+    catch (e) { if (window.console) console.error("[gov federal] " + name, e); return null; }
+  }
+  // a floor of offices, and the arrival floor of a wing: planned
+  // (gov_federal.js), else the generic desk farm / lobby they were
+  function progFedOffices(r, h, opts) { return fedPlanned("fedoffices", r, h, opts) || progDeskFarm(r, h, opts); }
+  function progFedLobby(r, h, opts) { return fedPlanned("fedlobby", r, h, opts) || progLobby(r, h, opts); }
   const FEDERAL_PROGRAMS = {
     securitylobby: progSecurityLobby, opscenter: progOpsCenter,
     briefingroom: progBriefingRoom, directorsuite: progDirectorSuite,
+    fedoffices: progFedOffices, fedlobby: progFedLobby,
   };
 
   /* ========================================================================
@@ -7524,6 +7567,28 @@
   const CV_FIELD = 0.012, CV_INLAY = 0.016, CV_TOP = 0.020;
   const CV_DOOR = 2.4, CV_WT = 0.2;
   const CIVIC = { rooms: 0, doors: 0, walls: 0, tiers: 0, seats: 0, galleries: 0, carved: 0 };
+  /* THE FURNITURE AND TWO OF THE PLANS ARE city/gov_rooms.js. What these
+     programs hang, seat people on and stand in a hall (chandeliers, hall
+     benches, paintings, busts, the screening line, the seal, a member's desk
+     and chair, the rostrum) is built there from its parts into one mesh per
+     floor, and so are the chamber floor and the Governor's two floors. This
+     is the kit it draws through; gov() is null in a page without that file,
+     and a room then comes out without those pieces. */
+  let _civKit = null;
+  function civKit() {
+    return _civKit || (_civKit = {
+      CV: CV, CV_LEATHER: CV_LEATHER, CV_HOUSE: CV_HOUSE, CIVIC: CIVIC, CV_FIELD: CV_FIELD, CV_INLAY: CV_INLAY, CV_TOP: CV_TOP,
+      cvFrame: cvFrame, cvRoom: cvRoom, cvGlow: cvGlow, cvFree: cvFree, cvDoorClear: cvDoorClear, cvCore: cvCore,
+      cvWalk: cvWalk, cvSolid: cvSolid, cvPiece: cvPiece, cvGlazed: cvGlazed, rectHits: rectHits, cvMat: cvMat,
+      shell: shell, liveStaff: liveStaff, mergeCivic: mergeCivic, orient: orient,
+      fitLight: function (x, z, r, i) { CV_FIT.lights.push({ x: x, z: z, r: r, i: i }); },
+      rooms: {
+        reception: roomReception, office: roomOffice, hearing: roomHearing, library: roomLibrary, leader: roomLeader,
+        drawing: roomDrawing, dining: roomDining, study: roomStudy, bedroom: roomBedroom, sitting: roomSitting,
+      },
+    });
+  }
+  function gov() { const G = CBZ.govRooms; return (G && G.ready) ? G : null; }
   /* THE CEILING AND THE LIGHT ON IT. What these programs hang (a chandelier,
      a flush panel) is emissive; the fit-out pass (city/fitout.js) builds the
      finished plaster ceiling of the storey when you walk in and bakes a pool
@@ -7562,6 +7627,7 @@
   }
   function cvOut(anchors) {
     const T = window.THREE, h = CV_FIT.h;
+    { const G = gov(); if (G && h) G.flush(civKit(), h); }     // gov_rooms.js's pieces on this floor: one mesh
     if (T && h && h.b && h.b.group && CV_FIT.glow) {
       CV_FIT.glow.forEach(function (L) {
         const m = new T.Mesh(mergeCivic(L.list), new T.MeshLambertMaterial({ color: L.hex, emissive: L.hex, emissiveIntensity: L.ei }));
@@ -7730,14 +7796,11 @@
     };
     // a chandelier hung from the ceiling on a rod (the drop is solved from the
     // storey, never typed): corona, a lit bowl, a finial
+    // (a brass chandelier: rose, chain, turned body, rings of arms with
+    // candles: city/gov_rooms.js. It was a gold plate with a white box under it.)
     F.chandelier = function (d, l, size, ceil) {
-      const top = (ceil != null ? ceil : WH);
-      const s = size || 1.4, drop = Math.min(1.1, Math.max(0.5, top - 3.2));
-      F.box(d, l, top - drop, drop, 0.05, 0.05, CV.gold);
-      F.box(d, l, top - drop - 0.12, 0.12, s, s, CV.gold);
-      F.light(d, l, top - drop - 0.42, 0.3, s * 0.8, s * 0.8, CV.lamp, 0.95);
-      F.box(d, l, top - drop - 0.62, 0.2, 0.28, 0.28, CV.gold);
-      if (top <= WH + 0.01) { const p = A.at(d, l); CV_FIT.lights.push({ x: p.x, z: p.z, r: 6.0, i: 0.6 }); }
+      const G = gov();
+      if (G) G.chandelier(civKit(), F, d, l, size || 1.4, ceil != null ? ceil : WH);
     };
     // a painting on a wall at depth `d` (face -1: on its front face) or, with
     // `lat`, on a wall at lateral `l` (face: which side it faces)
@@ -7746,13 +7809,10 @@
       const c0 = A.at(d, l);
       if (cvGlazed(h, c0.x, c0.z, w / 2, y + ly - hgt / 2, y + ly + hgt / 2)) return false;
       if (!cvDoorClear(c0.x, c0.z, w / 2 + 0.3)) return false;
-      if (lat) {
-        F.box(d, l + face * 0.04, ly - hgt / 2, hgt, 0.06, w, CV.gold);
-        F.box(d, l + face * 0.08, ly - hgt / 2 + 0.1, hgt - 0.2, 0.02, w - 0.2, k);
-      } else {
-        F.box(d + face * 0.04, l, ly - hgt / 2, hgt, w, 0.06, CV.gold);
-        F.box(d + face * 0.08, l, ly - hgt / 2 + 0.1, hgt - 0.2, w - 0.2, 0.02, k);
-      }
+      // a moulded frame, a canvas with a portrait or a landscape on it, a
+      // picture light (city/gov_rooms.js; it was a flat coloured rectangle)
+      const G = gov();
+      if (G) G.painting(civKit(), F, d, l, face, w, hgt, ly, k, !!lat);
     };
     // a floor standard: city/flags.js's staff flag
     F.flag = function (d, l, hex) {
@@ -7862,6 +7922,9 @@
       const p = A.at(d, l);
       if (!cvFree(h, r, p.x, p.z, pad == null ? 0.2 : pad, opts && opts._ignore)) return null;
       if (!cvDoorClear(p.x, p.z, 1.2)) return null;
+      // indoors a bench is a hall bench (gov_rooms.js), not the park bench
+      // with cast-iron feet the street kit makes
+      if (name === "bench") { const G = gov(); if (G) return G.bench(civKit(), F, d, l, yaw || 0, opts); }
       return cvPiece(name, h, y, p.x, p.z, yaw, opts);
     };
     F.walkRect = function (d0, d1, l0, l1, top) {
@@ -7938,24 +8001,8 @@
     R.box(d, 0, y0, hgt, w, 0.12, CV.panel, { solid: true });
     R.box(d, 0, y0 + hgt, 0.14, w + 0.2, 0.2, CV.gold);
     for (const s of [-1, 1]) R.box(d - 0.06, s * (w / 2 - 0.2), y0, hgt, 0.3, 0.06, CV.panelL);
-    const T = window.THREE;
-    if (T && h.b.group) {
-      const p = R.p(d - 0.1, 0);
-      const g = new T.CylinderGeometry(Math.min(0.95, w * 0.2), Math.min(0.95, w * 0.2), 0.06, 32);
-      g.rotateX(Math.PI / 2);
-      const m = new T.Mesh(g, cvMat(CV.gold));
-      m.position.set(p.x, R.y + y0 + hgt * 0.6, p.z);
-      m.rotation.y = Math.atan2(-R.A.nx, -R.A.nz);
-      m.matrixAutoUpdate = false; m.updateMatrix();
-      h.b.group.add(m);
-      const g2 = new T.CylinderGeometry(Math.min(0.72, w * 0.15), Math.min(0.72, w * 0.15), 0.07, 32);
-      g2.rotateX(Math.PI / 2);
-      const m2 = new T.Mesh(g2, cvMat(hex || CV.blue));
-      m2.position.set(p.x - R.A.nx * 0.02, R.y + y0 + hgt * 0.6, p.z - R.A.nz * 0.02);
-      m2.rotation.y = m.rotation.y;
-      m2.matrixAutoUpdate = false; m2.updateMatrix();
-      h.b.group.add(m2);
-    }
+    // the cast medallion on it (gov_rooms.js: rim, stars, shield, wreath)
+    { const G = gov(); if (G) G.seal(civKit(), R, d - 0.06, 0, y0 + hgt * 0.6, Math.min(0.95, w * 0.2), hex || CV.blue, R.faceIn); }
   }
   /* A HEARING ROOM: the members' bench on a two-riser dais across the far
      side (both steps registered walk surfaces, 0.15 each), the seal screen and
@@ -8085,12 +8132,8 @@
     }
     for (const s of [-1, 1]) for (let d = 2.2; d < R.dep - 1.4; d += 3.0) {
       const l = s * (R.half - 0.45);
-      R.box(d, l, 0, 1.15, 0.6, 0.6, CV.marbleD, { solid: true });
-      R.box(d, l, 1.15, 0.08, 0.72, 0.72, CV.marble);
-      // a bronze bust: shoulders, neck, head
-      R.box(d, l, 1.23, 0.26, 0.46, 0.28, CV.bronze);
-      R.box(d, l, 1.49, 0.1, 0.12, 0.12, CV.bronze);
-      R.box(d, l, 1.59, 0.28, 0.2, 0.24, CV.bronze);
+      // a bronze bust on a moulded marble pedestal, looking into the hall
+      { const G = gov(); if (G) G.bust(civKit(), R, d, l, R.faceL(-s), Math.round(d / 3)); }
       if (d + 1.5 < R.dep - 1.4) R.art(d + 1.5, s * R.wl, -s, 1.6, 1.2, 2.4, 0x3a3a44, true);
     }
     for (let d = 3.0; d < R.dep - 2.0; d += 4.0) R.piece("bench", d, 0, R.faceL(1), { len: 2.4, tone: CV_LEATHER, solid: true });
@@ -8134,8 +8177,11 @@
         // the rooms: A (on the corridor), B (behind it, through A)
         const i0 = 0.12;
         const dAin = dA + blk * i0, dMa = dM - blk * i0, dMb = dM + blk * i0, dEin = dE - blk * 0.05;
-        if (one) {
-          out.rooms.push({ type: "hearing", rect: F.rect(Math.min(dAin, dEin), Math.max(dAin, dEin), l0 + i0, l1 - i0), door: F.door(dA, lm, blk) });
+        // the hearing floor's front: a hearing room next to the rotunda on each
+        // side, a committee's own suite beside it, a reading room at the end
+        // (it was the same hearing room six times in a row)
+        if (one && ci !== 1) {
+          out.rooms.push({ type: ci === 0 ? "hearing" : "library", rect: F.rect(Math.min(dAin, dEin), Math.max(dAin, dEin), l0 + i0, l1 - i0), door: F.door(dA, lm, blk) });
         } else {
           wallsL.push([dM, l0, l1, [{ c: lm + side * (cw / 2 - 1.4), w: 1.2, leaf: blk, hinge: side }]]);
           out.rooms.push({ type: "reception", rect: F.rect(Math.min(dAin, dMa), Math.max(dAin, dMa), l0 + i0, l1 - i0), door: F.door(dA, lm, blk) });
@@ -8165,6 +8211,7 @@
     for (const q of P.rooms) {
       if (q.open) continue;
       if (q.type === "hearing") roomHearing(h, q.rect, q.door, anchors, {});
+      else if (q.type === "library") roomLibrary(h, q.rect, q.door, anchors);
       else if (q.type === "reception") roomReception(h, q.rect, q.door, anchors, {});
       else if (q.type === "office") roomOffice(h, q.rect, q.door, anchors, { carpet: k === 2 ? CV.green : CV.blue });
     }
@@ -8434,24 +8481,11 @@
       const a = Math.PI / 4 + i * Math.PI / 2;
       const px = cc.x + Math.cos(a) * (RR - 1.8), pz = cc.z + Math.sin(a) * (RR - 1.8);
       if (!cvFree(h, r, px, pz, 0.3, well)) continue;
-      h.b.lbox(px, r.y + 0.05, pz, 0.5, 0.1, 0.5, CV.bronze, { cast: false });
-      h.b.lbox(px, r.y + 1.1, pz, 0.08, 2.0, 0.08, CV.bronze, { cast: false });
-      cvGlow(CV.lamp, 0.9, 0.42, 0.3, 0.42, px, r.y + 2.25, pz);
-      cvSolid(h, px - 0.25, px + 0.25, pz - 0.25, pz + 0.25, r.y, r.y + 2.4);
+      const G = gov(), fp = F.inv(px, pz);
+      if (G) G.torchere(civKit(), F, fp.d, fp.l);
     }
-    {
-      const q = 3.4;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-        h.b.lbox(cc.x + sx * q, r.y + 0.47, cc.z + sz * q, 0.09, 0.94, 0.09, CV.gold, { cast: false });
-        h.b.lbox(cc.x + sx * q, r.y + 0.03, cc.z + sz * q, 0.34, 0.06, 0.34, CV.gold, { cast: false });
-      }
-      for (const s2 of [-1, 1]) {
-        h.b.lbox(cc.x, r.y + 0.82, cc.z + s2 * q, 2 * q, 0.05, 0.05, CV.red, { cast: false });
-        h.b.lbox(cc.x + s2 * q, r.y + 0.82, cc.z, 0.05, 0.05, 2 * q, CV.red, { cast: false });
-        cvSolid(h, cc.x - q, cc.x + q, cc.z + s2 * q - 0.06, cc.z + s2 * q + 0.06, r.y + 0.3, r.y + 0.95);
-        cvSolid(h, cc.x + s2 * q - 0.06, cc.x + s2 * q + 0.06, cc.z - q, cc.z + q, r.y + 0.3, r.y + 0.95);
-      }
-    }
+    // brass posts and a velvet rope round the star
+    { const G = gov(); if (G) G.ropeSquare(civKit(), F, dC, lC, 3.4); }
     F.anchor(anchors, dC - P.CX + 0.9, lC + 3.0, F.faceIn, "guard", "foldarms");
     F.anchor(anchors, dC + P.CX - 0.9, lC - 3.0, F.faceIn, "guard", "foldarms");
     // 3. THE ENTRANCE HALL on the axis: marble, the runner from the door to
@@ -8460,15 +8494,10 @@
     F.floor(0, hd1, lC - P.CX + 0.1, lC + P.CX - 0.1, CV.marble);
     F.rug(0.5, hd1 + 0.4, lC - 1.3, lC + 1.3, CV.red, CV.gold, 0.18);
     const sd = Math.min(7.0, hd1 * 0.5);
-    for (const s of [-1, 1]) {
-      const l = lC + s * 1.25;
-      F.box(sd, l - 0.52, 0, 2.2, 0.14, 0.5, 0x8c939b, { solid: true });
-      F.box(sd, l + 0.52, 0, 2.2, 0.14, 0.5, 0x8c939b, { solid: true });
-      F.box(sd, l, 2.2, 0.16, 1.2, 0.5, 0x5f666e);
-    }
-    F.piece("table", sd, lC + 3.4, F.faceL(-1), { len: 1.6, deep: 0.7, seats: 0, tone: CV_LEATHER, solid: true });
-    F.anchor(anchors, sd + 0.6, lC + 3.4, F.faceIn, "guard", "foldarms");
-    F.anchor(anchors, sd - 0.3, lC - 3.0, F.faceIn, "guard", "foldarms");
+    // two walk-through detectors, an X-ray belt and its tables, a glazed rail
+    // from wall to wall (gov_rooms.js; it was four posts and a table in a hall
+    // 25 m wide that anybody walked round), and the officers who work it
+    { const G = gov(); if (G) G.screening(civKit(), F, sd, lC, P.CX, anchors); }
     for (const s of [-1, 1]) {
       for (let d = 3.0; d < hd1 - 1.0; d += 4.5) F.art(d, lC + s * (P.CX - 0.1), -s, 1.8, 2.2, 2.6, s < 0 ? 0x3a4450 : 0x4a3a30, true);
       F.piece("bench", hd1 - 2.2, lC + s * (P.CX - 1.0), F.faceL(-s), { len: 2.4, tone: CV_LEATHER, solid: true });
@@ -8527,11 +8556,15 @@
     const lW = lMax - SC;                              // the chamber's side walls
     const dL = Math.min(8.0, F.dep * 0.21);            // the lobby's depth
     const dCh0 = dL;                                   // chamber front wall
-    const CR = Math.min(lW - 3.8, (dK - dCh0) * 0.5);  // radius of the top tier
     const zc = dK - 3.2;                               // the rostrum's centre, in d
     const vd0 = dCh0 + Math.max(4.5, (dK - dCh0) * 0.3);   // the void's front edge
     const vl = lW - 4.0;                               // the void's side edges (side galleries outside)
-    return { F: F, dF: dF, dK: dK, lMax: lMax, SC: SC, lW: lW, dL: dL, dCh0: dCh0, CR: CR, dRc: zc, vd0: vd0, vl: vl };
+    // the house floor's own front wall on the ground floor: the members' lobby
+    // and cloakrooms stand between it and the public lobby, under the front
+    // gallery, and the hemicycle fills the floor beyond it to the bar
+    const dCh1 = Math.max(dCh0 + 6.0, vd0 - 0.35);
+    const CR = Math.min(lW - 2.6, zc - dCh1 - 3.6);    // radius of the top tier
+    return { F: F, dF: dF, dK: dK, lMax: lMax, SC: SC, lW: lW, dL: dL, dCh0: dCh0, dCh1: dCh1, CR: CR, dRc: zc, vd0: vd0, vl: vl };
   }
   function progChamber(r, h, opts) {
     cvFitStart(r, h);
@@ -8550,22 +8583,31 @@
     const anchors = [];
     const HT = CV_HOUSE[house] || CV_HOUSE.senate;
     const carpet = house === "senate" ? CV.red : CV.green;
-    // 2. walls: lobby wall across, chamber side walls with members' doors
+    // 2. walls: the public lobby's wall (the great door on the axis, a door
+    //    to each side corridor); the members' lobby behind it with a
+    //    cloakroom either side; the house floor's own wall under the front
+    //    gallery (the great door again, a members' door from each cloakroom);
+    //    the chamber's side walls with a door to each corridor
+    const G = gov(), VH = Math.min(4.6, P.lW * 0.3), dMid = (P.dCh0 + P.dCh1) / 2;
     F.wallL(P.dCh0, -P.lMax, P.lMax, [
       { c: -(P.lW + P.SC / 2), w: 2.2, leaf: 1, hinge: 1 }, { c: P.lW + P.SC / 2, w: 2.2, leaf: 1, hinge: -1 },
-      { c: -6.0, w: 2.0, leaf: 1, hinge: 1 }, { c: 6.0, w: 2.0, leaf: 1, hinge: -1 }]);
+      { c: 0, w: 2.4, leaf: 1, hinge: 1 }]);
+    F.wallL(P.dCh1, -P.lW, P.lW, [{ c: 0, w: 2.4, leaf: 1, hinge: 1 },
+      { c: -(VH + P.lW) / 2, w: 1.8, leaf: 1, hinge: 1 }, { c: (VH + P.lW) / 2, w: 1.8, leaf: 1, hinge: -1 }]);
     for (const s of [-1, 1]) {
+      F.wallD(s * VH, P.dCh0, P.dCh1, [{ c: dMid, w: 1.6, leaf: s, hinge: 1 }]);
       F.wallD(s * P.lW, P.dCh0, P.dK, [{ c: P.dRc - 8.0, w: 1.8, leaf: -s, hinge: 1 }, { c: P.dCh0 + 3.2, w: 1.8, leaf: -s, hinge: -1 }],
         { hex: CV.plaster });
     }
-    // 3. the lobby: marble, a runner to the chamber doors, benches, portraits
+    // 3. the public lobby: marble, a runner to the great door, benches, portraits
     F.floor(0, P.dCh0 - 0.1, -P.lMax + 0.05, P.lMax - 0.05, CV.marble);
     F.rug(0.4, P.dCh0 - 0.5, -1.2, 1.2, carpet, CV.gold, 0.15);
     for (const s of [-1, 1]) {
       F.piece("bench", P.dCh0 - 0.8, s * 11.5, F.faceIn, { len: 2.6, tone: HT, solid: true });
-      F.art(P.dCh0 - 0.1, s * 11.5, -1, 1.6, 1.8, 2.5, s < 0 ? 0x3a4450 : 0x4a3a30);
+      F.piece("bench", P.dCh0 - 0.8, s * 5.5, F.faceIn, { len: 2.6, tone: HT, solid: true });
+      F.art(P.dCh0 - 0.1, s * 8.5, -1, 1.6, 1.8, 2.5, s < 0 ? 0x3a4450 : 0x4a3a30);
       F.art(P.dCh0 * 0.5, s * P.lMax, -s, 1.8, 1.4, 2.3, 0x44403a, true);
-      F.anchor(anchors, P.dCh0 - 0.7, s * 6.0 + s * 1.6, F.faceIn, "guard", "foldarms");
+      F.anchor(anchors, P.dCh0 - 0.7, s * 2.1, F.faceIn, "guard", "foldarms");
     }
     F.chandelier(P.dCh0 * 0.5, -8, 1.3);
     F.chandelier(P.dCh0 * 0.5, 8, 1.3);
@@ -8575,16 +8617,24 @@
       F.floor(P.dCh0 + 0.1, P.dK, Math.min(l0, l1) + 0.1, Math.max(l0, l1) - 0.05, CV.marble);
       for (let d = P.dCh0 + 3; d < P.dK - 2; d += 6) F.light(d, s * (P.lW + P.SC / 2), F.ceil - 0.05, 0.05, 0.8, 0.8, CV.day, 0.6);
     }
-    // 4. THE HOUSE FLOOR: carpet, the tiers, the desks, the rostrum
-    F.floor(P.dCh0 + 0.1, P.dK, -P.lW + 0.1, P.lW - 0.1, carpet);
-    chamberTiers(h, F, P, HT, anchors);
-    chamberRostrum(h, F, P, house, anchors);
+    // 3b. the members' lobby and the two cloakrooms (gov_rooms.js)
+    if (G) {
+      const K = civKit();
+      G.roomHall(K, h, F.rect(P.dCh0 + 0.12, P.dCh1 - 0.12, -VH + 0.12, VH - 0.12), F.door(P.dCh0, 0, 1), anchors, {});
+      for (const s of [-1, 1])
+        G.roomCloak(K, h, F.rect(P.dCh0 + 0.12, P.dCh1 - 0.12, s > 0 ? VH + 0.12 : -P.lW + 0.12, s > 0 ? P.lW - 0.12 : -VH - 0.12),
+          F.door(dMid, s * VH, s, true), anchors, { carpet: carpet, tone: HT });
+    }
+    for (const s of [-1, 1]) F.anchor(anchors, P.dCh1 - 0.8, s * 2.0, F.faceIn, "guard", "foldarms");
+    // 4. THE HOUSE FLOOR: carpet, the tiers and their desks, the rostrum (gov_rooms.js)
+    F.floor(P.dCh1 + 0.1, P.dK, -P.lW + 0.1, P.lW - 0.1, carpet);
+    if (G) G.chamberFloor(civKit(), h, F, P, house, HT, anchors);
     // 5. the room's height: the side walls panelled to the dado, pilasters up
     //    to the ceiling of the void, a coffered ceiling, the laylight
     const H2 = (b.floorTops && b.floorTops[2] != null ? b.floorTops[2] : 2 * h.fh) - r.y - 0.2;
     for (const s of [-1, 1]) {
-      F.box((P.dCh0 + P.dK) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, P.dK - P.dCh0, CV.panel);
-      F.box((P.dCh0 + P.dK) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, P.dK - P.dCh0, CV.gold);
+      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.12), 0, 1.1, 0.04, P.dK - P.dCh1 - 0.3, CV.panel);
+      F.box((P.dCh1 + P.dK) / 2, s * (P.lW - 0.14), 1.1, 0.06, 0.06, P.dK - P.dCh1 - 0.3, CV.gold);
     }
     F.box(P.dK - 0.03, 0, 0, H2, 2 * P.vl, 0.06, CV.cream);
     for (let l = -P.vl + 1.5; l <= P.vl - 1.4; l += (2 * P.vl - 3) / 6) if (Math.abs(l) > 4.4) F.box(P.dK - 0.13, l, 0, H2, 0.7, 0.14, CV.marble);
@@ -8599,101 +8649,6 @@
     for (const s of [-1, 1]) F.box((P.vd0 + P.dK) / 2, s * (P.vl + 0.15), ft - 0.55, 0.55, 0.3, P.dK - P.vd0, CV.panel);
     F.box(P.vd0 - 0.15, 0, ft - 0.55, 0.55, 2 * P.vl + 0.6, 0.3, CV.panel);
     return cvOut(anchors);
-  }
-  /* THE TIERS: five concentric half-rings round the rostrum, 1.3 m deep, each
-     0.17 m over the last, polygonal (14 facets): every facet is BOTH the box
-     you see and an oriented walk surface of the same size at the same top, so
-     what you stand on is what is drawn. Tiers higher than one step off the
-     floor carry an oriented collider (you climb them from the tier below, not
-     from the floor). Radial aisles at 45/90/135 degrees. */
-  function chamberTiers(h, F, P, HT, anchors) {
-    const T = window.THREE;
-    if (!T) return;
-    const y = F.y, NT = 5, RISE = 0.17, DEP = 1.3;
-    const R0 = Math.max(4.2, P.CR - NT * DEP);
-    const c = F.p(P.dRc, 0);
-    // the tiers open toward the door: angle a runs from the +l side (0) through
-    // the door direction (pi/2) to -l (pi)
-    const dirX = function (a) { return Math.cos(a) * F.A.tx - Math.sin(a) * F.A.nx; };
-    const dirZ = function (a) { return Math.cos(a) * F.A.tz - Math.sin(a) * F.A.nz; };
-    const NS = 14, dA = Math.PI / NS;
-    const tierG = [], topG = [], deskG = [], topW = [], chairG = [], chairB = [];
-    const aisles = [Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4];
-    for (let k = 1; k <= NT; k++) {
-      const ri = R0 + (k - 1) * DEP, ro = ri + DEP, top = k * RISE;
-      for (let s = 0; s < NS; s++) {
-        const a = (s + 0.5) * dA;
-        const ux = dirX(a), uz = dirZ(a);                 // radial
-        const tx = -uz, tz = ux;                          // tangent
-        const rm = (ri + ro) / 2, half = ro * Math.sin(dA / 2) + 0.02;
-        const cx = c.x + ux * rm, cz = c.z + uz * rm;
-        tierG.push(orient(new T.BoxGeometry(2 * half, top, DEP), cx, y + top / 2, cz, tx, tz));
-        // the walnut nosing on the tier's front edge, flush with its top
-        topG.push(orient(new T.BoxGeometry(2 * half, 0.05, 0.07), c.x + ux * (ri + 0.035), y + top - 0.025, c.z + uz * (ri + 0.035), tx, tz));
-        // the walk surface: an oriented rectangle, the facet exactly
-        const ex = Math.abs(tx) * half + Math.abs(ux) * DEP / 2, ez = Math.abs(tz) * half + Math.abs(uz) * DEP / 2;
-        const pl = { minX: h.ox + cx - ex, maxX: h.ox + cx + ex, minZ: h.oz + cz - ez, maxZ: h.oz + cz + ez, top: y + top,
-          obb: { cx: h.ox + cx, cz: h.oz + cz, ux: tx, uz: tz, hl: half, hw: DEP / 2 } };
-        CBZ.platforms.push(pl);
-        if (h.b.platforms) h.b.platforms.push(pl);
-        if (top > 0.4 && CBZ.orientedCollider) {
-          const col = CBZ.orientedCollider(h.ox + cx, h.oz + cz, half, DEP / 2, Math.atan2(-tz, tx), y - 0.02, y + top);
-          col.ref = null;
-          CBZ.colliders.push(col);
-          if (h.b.colliders) h.b.colliders.push(col);
-        }
-        CIVIC.tiers++;
-        // the members' desks on this facet, facing the rostrum (unless an aisle)
-        const nd = Math.max(1, Math.floor(2 * half / 1.25));
-        for (let q = 0; q < nd; q++) {
-          const t = -half + (q + 0.5) * 2 * half / nd;
-          const aa = a + t / rm;
-          if (aisles.some(function (x) { return Math.abs(x - aa) * rm < 0.75; })) continue;
-          const dxr = dirX(aa), dzr = dirZ(aa), txr = -dzr, tzr = dxr;
-          const dr = ri + 0.34, cr2 = ri + 0.95;
-          const dx = c.x + dxr * dr, dz = c.z + dzr * dr;
-          deskG.push(orient(new T.BoxGeometry(1.0, 0.7, 0.42), dx, y + top + 0.35, dz, txr, tzr));
-          topW.push(orient(new T.BoxGeometry(1.08, 0.04, 0.56), dx - dxr * 0.03, y + top + 0.72, dz - dzr * 0.03, txr, tzr));
-          const chx = c.x + dxr * cr2, chz = c.z + dzr * cr2;
-          chairG.push(orient(new T.BoxGeometry(0.52, 0.08, 0.5), chx, y + top + 0.41, chz, txr, tzr));
-          chairB.push(orient(new T.BoxGeometry(0.52, 0.62, 0.08), chx + dxr * 0.25, y + top + 0.76, chz + dzr * 0.25, txr, tzr));
-          chairB.push(orient(new T.BoxGeometry(0.08, 0.37, 0.08), chx, y + top + 0.185, chz, txr, tzr));
-          const colD = CBZ.orientedCollider ? CBZ.orientedCollider(h.ox + dx, h.oz + dz, 0.5, 0.21, Math.atan2(-tzr, txr), y + top, y + top + 0.72) : null;
-          if (colD) { colD.ref = null; CBZ.colliders.push(colD); if (h.b.colliders) h.b.colliders.push(colD); }
-          // a real seat: the members sit, the player can
-          const face = Math.atan2(-dxr, -dzr);
-          if (CBZ.propRegisterSeat) CBZ.propRegisterSeat(h.ox + chx, y + top, h.oz + chz, face, "chair", null, { cushion: 0.45, floorBelow: 0 });
-          CIVIC.seats++;
-          if (k === 1 && (q + s) % 5 === 0)
-            anchors.push({ x: h.ox + chx, y: y + top, z: h.oz + chz, face: face, lx: chx, lz: chz, kind: "clerk", pose: "sit", cushionH: 0.45, floorBelow: 0 });
-        }
-      }
-    }
-    // the bar: a panelled parapet round the back of the top tier
-    const rb = R0 + NT * DEP + 0.14, wallG = [], capG = [];
-    for (let s = 0; s < NS; s++) {
-      const a = (s + 0.5) * dA, ux = dirX(a), uz = dirZ(a), tx = -uz, tz = ux;
-      const half = rb * Math.sin(dA / 2) + 0.03, hh = NT * RISE + 1.0;
-      const cx = c.x + ux * rb, cz = c.z + uz * rb;
-      wallG.push(orient(new T.BoxGeometry(2 * half, hh, 0.24), cx, y + hh / 2, cz, tx, tz));
-      capG.push(orient(new T.BoxGeometry(2 * half + 0.02, 0.07, 0.32), cx, y + hh + 0.035, cz, tx, tz));
-      if (CBZ.orientedCollider) {
-        const col = CBZ.orientedCollider(h.ox + cx, h.oz + cz, half, 0.14, Math.atan2(-tz, tx), y, y + hh);
-        col.ref = null; CBZ.colliders.push(col); if (h.b.colliders) h.b.colliders.push(col);
-      }
-    }
-    const add = function (list, hex) {
-      if (!list.length) return;
-      const m = new T.Mesh(mergeCivic(list), cvMat(hex));
-      m.castShadow = false; m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
-      m.name = "civic-chamber";
-      h.b.group.add(m);
-    };
-    add(tierG, HT.cloth === 0x7a2c2e ? CV.red : CV.green); add(topG, CV.walnut);
-    add(deskG, CV.walnut); add(topW, CV.panelL); add(chairG, HT.cloth); add(chairB, HT.cloth);
-    add(wallG, CV.panel); add(capG, CV.gold);
-    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
   }
   // a box geometry turned so its local +x runs along (tx,tz), placed at (x,y,z)
   function orient(g, x, y, z, tx, tz) {
@@ -8721,64 +8676,6 @@
     out.computeBoundingSphere();
     return out;
   }
-  /* THE ROSTRUM: a clerks' level (0.30) across the back wall reached by a
-     0.15 step at each end, the presiding officer's platform (0.60) on it with
-     its own 0.45 steps, the clerks' desk wall in front, the chair of state,
-     the seal and the standards behind; two lecterns in the well. */
-  function chamberRostrum(h, F, P, house, anchors) {
-    const hw1 = Math.min(5.2, P.vl - 1.0), hw2 = Math.min(2.6, hw1 - 1.2);
-    const d1 = P.dRc - 0.6;              // the clerks' level's front edge
-    const dB = P.dK - 0.02;              // the back wall's face
-    const d2 = dB - 1.9;                 // the presiding platform's front edge
-    // clerks' level + its end steps
-    F.box((d1 + dB) / 2, 0, 0, 0.30, 2 * hw1, dB - d1, CV.marble);
-    F.walkRect(d1, dB, -hw1, hw1, 0.30);
-    for (const s of [-1, 1]) {
-      F.box((d1 + dB) / 2, s * (hw1 + 0.4), 0, 0.15, 0.8, dB - d1, CV.marble);
-      F.walkRect(d1, dB, s * hw1, s * (hw1 + 0.8), 0.15);
-    }
-    // the presiding platform + its steps (on the clerks' level)
-    F.box((d2 + dB) / 2, 0, 0.30, 0.30, 2 * hw2, dB - d2, CV.marbleD);
-    F.walkRect(d2, dB, -hw2, hw2, 0.60);
-    for (const s of [-1, 1]) {
-      F.box((d2 + dB) / 2, s * (hw2 + 0.35), 0.30, 0.15, 0.7, dB - d2, CV.marble);
-      F.walkRect(d2, dB, s * hw2, s * (hw2 + 0.7), 0.45);
-    }
-    // the clerks' desk wall along the front of the clerks' level
-    F.box(d1 + 0.3, 0, 0.30, 0.95, 2 * hw1 - 1.6, 0.2, CV.panel, { solid: true });
-    F.box(d1 + 0.45, 0, 1.25, 0.05, 2 * hw1 - 1.4, 0.55, CV.marble);
-    F.box(d1 + 0.12, 0, 0, 1.3, 2 * hw1 - 1.4, 0.12, CV.marbleD, { solid: true });
-    for (let i = -2; i <= 2; i++) {
-      const ch = cvPiece("chair", h, F.y + 0.30, F.p(d1 + 1.1, i * 1.5).x, F.p(d1 + 1.1, i * 1.5).z, F.faceIn, { tone: CV_LEATHER, solid: true });
-      if (ch && (i === -1 || i === 1)) F.seatAnchor(anchors, ch, 0, "clerk");
-    }
-    // the presiding officer's desk and chair of state
-    F.box(d2 + 0.35, 0, 0.60, 1.0, 2 * hw2 - 0.8, 0.5, CV.walnut, { solid: true });
-    F.box(d2 + 0.35, 0, 1.6, 0.06, 2 * hw2 - 0.6, 0.62, CV.panelL);
-    F.box(dB - 0.9, 0, 0.60, 0.5, 0.7, 0.62, CV.leather);
-    F.box(dB - 0.62, 0, 1.1, 1.3, 0.72, 0.12, CV.leather);
-    F.box(dB - 0.6, 0, 2.4, 0.16, 0.86, 0.16, CV.gold);
-    if (CBZ.propRegisterSeat) {
-      const sp = F.p(dB - 0.9, 0);
-      CBZ.propRegisterSeat(h.ox + sp.x, F.y + 0.60, h.oz + sp.z, F.faceIn, "chair", null, { cushion: 0.5, floorBelow: 0 });
-      anchors.push({ x: h.ox + sp.x, y: F.y + 0.60, z: h.oz + sp.z, face: F.faceIn, lx: sp.x, lz: sp.z, kind: "boss", pose: "sit", cushionH: 0.5, floorBelow: 0 });
-    }
-    // the back wall: a marble reredos, the seal, the standards
-    F.box(dB - 0.05, 0, 0.6, 3.6, 2 * hw2 + 1.6, 0.1, CV.marbleD);
-    F.box(dB - 0.12, 0, 4.4, 1.9, 2.0, 0.06, CV.gold);
-    F.box(dB - 0.16, 0, 4.55, 1.6, 1.7, 0.04, house === "senate" ? CV.red : CV.green);
-    for (const s of [-1, 1]) F.flag(dB - 0.6, s * (hw2 + 1.0), s < 0 ? CV.blue : (house === "senate" ? CV.red : CV.green));
-    // two lecterns in the well, facing the members
-    for (const s of [-1, 1]) {
-      const l = s * 2.6, d = d1 - 1.6;
-      F.box(d, l, 0, 1.05, 0.62, 0.5, CV.walnut, { solid: true });
-      F.box(d - 0.06, l, 1.05, 0.06, 0.7, 0.58, CV.panelL);
-      F.box(d - 0.2, l, 1.11, 0.3, 0.02, 0.02, CV.ink);
-    }
-    F.anchor(anchors, d1 - 0.6, hw1 + 1.2, F.faceOut, "guard", "foldarms");
-    F.anchor(anchors, d1 - 0.6, -hw1 - 1.2, F.faceOut, "guard", "foldarms");
-  }
-
   // THE GALLERY FLOOR over a chamber
   function progChamberGallery(r, h, opts) {
     cvFitStart(r, h);
@@ -8920,12 +8817,14 @@
       // the clerk's table and the public lectern, facing the council
       R.piece("table", dD - 1.4, 0, R.faceIn, { len: 2.4, deep: 0.8, seats: 0, tone: CV_LEATHER, solid: true });
       R.piece("chair", dD - 0.75, -0.6, R.faceOut, { tone: CV_LEATHER, solid: true });
-      R.box(dD - 3.6, 0, 0, 1.08, 0.6, 0.45, CV.walnut, { solid: true });
-      R.box(dD - 3.66, 0, 1.08, 0.05, 0.66, 0.5, CV.panelL);
-      R.box(dD - 3.5, 0.2, 1.13, 0.3, 0.02, 0.02, CV.ink);
-      // the public: benches in rows, an aisle to the lectern
+      { const G = gov(); if (G) G.lectern(civKit(), R, dD - 3.6, 0, R.faceOut); }
+      // the public: benches in rows across the whole chamber (it was two
+      // short columns in the middle of a floor 30 m wide), the centre aisle to
+      // the lectern, a cross aisle between the blocks
       const bl = Math.max(1.4, Math.min(3.4, R.half - 1.6));
-      for (let d = 1.4; d < dD - 4.6; d += 1.2) for (const s of [-1, 1]) R.piece("bench", d, s * (0.9 + bl / 2), R.faceOut, { len: bl, tone: CV_LEATHER, solid: true });
+      const nc = Math.max(1, Math.floor((R.half - 1.6) / (bl + 1.0)));
+      for (let d = 1.4; d < dD - 4.6; d += 1.2) for (const s of [-1, 1]) for (let ci = 0; ci < nc; ci++)
+        R.piece("bench", d, s * (0.9 + bl / 2 + ci * (bl + 1.0)), R.faceOut, { len: bl, tone: CV_LEATHER, solid: true });
       for (const s of [-1, 1]) R.art(R.dep * 0.5, s * R.wl, -s, 2.0, 1.4, 2.2, 0x3a4450, true);
       R.chandelier(R.dep * 0.3, 0, 1.4);
       R.chandelier(R.dep * 0.72, 0, 1.4);
@@ -9025,38 +8924,14 @@
   }
 
   /* ---- THE GOVERNOR'S RESIDENCE -----------------------------------------
-     A house, not an office: a central hall front to back, two rooms either
-     side of it. Downstairs the drawing room, the dining room, the study and a
-     morning room; upstairs (framed from the landing) the principal bedroom,
-     a guest room and the family sitting room. The quarter the stair core
-     stands in stays open to the hall. */
-  function housePlan(r, h, door) {
-    const F = cvFrame(r, h, door);
-    const E = 0.4, dF = -E, dK = F.dep + E, lMax = F.half + E;
-    const HW = Math.min(3.2, lMax * 0.18), dM = (dF + dK) / 2;
-    const core = cvCore(h), q = [];
-    for (const s of [-1, 1]) for (const fr of [0, 1]) {
-      const l0 = s < 0 ? -lMax : HW, l1 = s < 0 ? -HW : lMax;
-      const d0 = fr ? dM : dF, d1 = fr ? dK : dM;
-      const box = F.rect(d0, d1, l0, l1);
-      q.push({ s: s, fr: fr, l0: l0, l1: l1, d0: d0, d1: d1, open: core.some(function (c) { return rectHits(box, c, 0.6); }) });
-    }
-    return { F: F, dF: dF, dK: dK, lMax: lMax, HW: HW, dM: dM, q: q };
-  }
-  function houseWalls(h, P) {
-    const F = P.F;
-    for (const s of [-1, 1]) {
-      const fr = P.q.filter(function (x) { return x.s === s; });
-      const A = fr.find(function (x) { return !x.fr; }), B = fr.find(function (x) { return x.fr; });
-      // the hall's side wall, a door into each closed room
-      const gaps = [];
-      if (!A.open) gaps.push({ c: (A.d0 + A.d1) / 2, w: 1.8, leaf: s, hinge: 1 });
-      if (!B.open) gaps.push({ c: (B.d0 + B.d1) / 2, w: 1.8, leaf: s, hinge: -1 });
-      const d0 = A.open ? B.d0 : P.dF, d1 = B.open ? A.d1 : P.dK;
-      if (!(A.open && B.open)) F.wallD(s * P.HW, d0, d1, gaps);
-      if (!A.open || !B.open) F.wallL(P.dM, Math.min(A.l0, A.l1), Math.max(A.l0, A.l1), []);
-    }
-  }
+     The house is planned by city/gov_rooms.js residence(): an entrance
+     hall, the drawing room, parlour, state dining room and servery, the
+     Governor's office, the morning room, the garden hall, the kitchen and
+     pantry and the staff hall downstairs; bedrooms with their bathrooms, a
+     dressing room, the family's sitting room and a private study upstairs.
+     The rooms below are the ones it furnishes through the civic kit. (The
+     old plan, four 250 m2 rooms off a corridor with no kitchen and no
+     bathroom, is deleted.) */
   function roomDrawing(h, rect, door, anchors) {
     const R = cvRoom(h, rect, door);
     if (!R) return;
@@ -9144,62 +9019,19 @@
     R.chandelier(R.dep / 2, 0, 1.0);
     R.anchor(anchors, cd + 1.2, 0.8, R.faceIn, "family", "stand");
   }
-  function houseHall(h, P, anchors, stairs) {
-    const F = P.F;
-    F.floor(P.dF + 0.05, P.dK - 0.05, -P.HW + 0.1, P.HW - 0.1, CV.marble);
-    for (let d = 1.2; d < P.dK - 1.0; d += 1.2) F.box(d, 0, CV_INLAY - 0.004, 0.004, 0.6, 0.6, CV.marbleV);
-    F.rug(0.6, P.dK - 0.8, -1.0, 1.0, CV.red, CV.gold, 0.14);
-    for (const q of P.q) if (q.open) F.floor(q.d0 + 0.05, q.d1 - 0.05, Math.min(q.l0, q.l1) + 0.05, Math.max(q.l0, q.l1) - 0.05, CV.marble);
-    F.chandelier(P.dK * 0.3, 0, 1.2);
-    F.chandelier(P.dK * 0.7, 0, 1.2);
-    for (const s of [-1, 1]) F.art(P.dK * 0.5, s * (P.HW - 0.1), -s, 1.2, 1.5, 2.2, 0x3a3a44, true);
-    if (!stairs) F.anchor(anchors, 1.6, 1.2, F.faceIn, "guard", "foldarms");
-  }
   function progGovResidence(r, h, opts) {
     cvFitStart(r, h);
     shell(h, r);
-    const anchors = [];
-    const P = housePlan(r, h, h.b.localDoor), F = P.F;
-    houseWalls(h, P);
-    houseHall(h, P, anchors, false);
-    const kinds = { "-1,0": "drawing", "-1,1": "dining", "1,0": "study", "1,1": "morning" };
-    for (const q of P.q) {
-      if (q.open) continue;
-      const lo = Math.min(q.l0, q.l1), hi = Math.max(q.l0, q.l1);
-      const rect = F.rect(q.d0 + (q.fr ? 0.12 : 0.05), q.d1 - (q.fr ? 0.05 : 0.12), lo + (q.s > 0 ? 0.12 : 0.05), hi - (q.s < 0 ? 0.12 : 0.05));
-      const door = F.door((q.d0 + q.d1) / 2, q.s * P.HW, q.s, true);
-      const kind = kinds[q.s + "," + q.fr];
-      if (kind === "drawing") roomDrawing(h, rect, door, anchors);
-      else if (kind === "dining") roomDining(h, rect, door, anchors);
-      else if (kind === "study") roomStudy(h, rect, door, anchors, false);
-      else roomSitting(h, rect, door, anchors);
-    }
-    return cvOut(anchors);
+    const G = gov(), a = G ? G.residence(civKit(), r, h, opts, false) : null;
+    // HARNESS TRAP: a shell too small for the house plan (none today: the one
+    // user is the Governor's 42 x 28 m house) gets its floor and nothing else
+    return cvOut(a || []);
   }
   function progGovPrivate(r, h, opts) {
     cvFitStart(r, h);
     shell(h, r);
-    const anchors = [];
-    // upstairs is framed from the LANDING: the hall runs from the stairhead
-    const door = (opts && opts.door && opts.door.nx != null) ? opts.door : h.b.localDoor;
-    const P = housePlan(r, h, door), F = P.F;
-    houseWalls(h, P);
-    houseHall(h, P, anchors, true);
-    // the Governor's own study first: it is where he is found upstairs
-    const order = ["study", "bedroom-big", "sitting", "bedroom"];
-    let i = 0;
-    for (const q of P.q) {
-      if (q.open) continue;
-      const lo = Math.min(q.l0, q.l1), hi = Math.max(q.l0, q.l1);
-      const rect = F.rect(q.d0 + (q.fr ? 0.12 : 0.05), q.d1 - (q.fr ? 0.05 : 0.12), lo + (q.s > 0 ? 0.12 : 0.05), hi - (q.s < 0 ? 0.12 : 0.05));
-      const doorR = F.door((q.d0 + q.d1) / 2, q.s * P.HW, q.s, true);
-      const kind = order[i++ % order.length];
-      if (kind === "bedroom-big") roomBedroom(h, rect, doorR, anchors, true);
-      else if (kind === "bedroom") roomBedroom(h, rect, doorR, anchors, false);
-      else if (kind === "sitting") roomSitting(h, rect, doorR, anchors);
-      else roomStudy(h, rect, doorR, anchors, true);
-    }
-    return cvOut(anchors);
+    const G = gov(), a = G ? G.residence(civKit(), r, h, opts, true) : null;
+    return cvOut(a || []);
   }
   CBZ.civicInteriorAudit = function () { return Object.assign({}, CIVIC); };
 

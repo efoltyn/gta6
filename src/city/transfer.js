@@ -285,10 +285,17 @@
     const S = CBZ.govShells ? (function () { try { return CBZ.govShells(); } catch (e) { return []; } })() : [];
     for (let i = 0; i < S.length; i++) {
       const s = S[i];
-      if (!s || !s.b || !s.site || s.site.id !== "capitol" || !/senate/i.test(s.name || "")) continue;
+      // (a shell's `site` is the complex's id string, govcomplex.js _shells;
+      // reading `.id` off it matched nothing, and Congress stood in a block
+      // at the fallback point beside the wing)
+      const sid = s && s.site && (typeof s.site === "string" ? s.site : s.site.id);
+      if (!s || !s.b || sid !== "capitol" || !/senate/i.test(s.name || "")) continue;
       const b = s.b, q = b._civicVoid;
       const y = Array.isArray(b.floorTops) ? b.floorTops[0] : 0;
-      if (q && isFinite(q.x0)) return { x: (b.ox || 0) + (q.x0 + q.x1) / 2, z: (b.oz || 0) + (q.z0 + q.z1) / 2, y: y, hw: Math.abs(q.x1 - q.x0) / 2, hd: Math.abs(q.z1 - q.z0) / 2 };
+      // the members' seats and the chair of state, as the chamber built them (city/gov_rooms.js chamberFloor)
+      const seats = Array.isArray(b._civicSeats) && b._civicSeats.length && b.group ? b._civicSeats : null;
+      if (q && isFinite(q.x0)) return { x: (b.ox || 0) + (q.x0 + q.x1) / 2, z: (b.oz || 0) + (q.z0 + q.z1) / 2, y: y, hw: Math.abs(q.x1 - q.x0) / 2, hd: Math.abs(q.z1 - q.z0) / 2,
+        b: b, seats: seats, chair: seats ? (b._civicChair || null) : null };
       if (isFinite(b.ox)) return { x: b.ox, z: b.oz, y: y, hw: (b.w || 30) / 4, hd: (b.d || 30) / 4 };
     }
     const cap = complex("capitol");
@@ -308,10 +315,25 @@
     try { mem = P2 && P2.congress ? (P2.congress().members || []).filter(function (m) { return m.status === "sitting" && !m.body; }) : []; } catch (e) { mem = []; }
     for (let i = 0; i < CONGRESS_RIGS; i++) {
       const r = (i % 7) - 3, row = (i / 7) | 0;
-      const x = ch.x + r * Math.min(1.6, ch.hw / 3.5), z = ch.z + (row - 0.5) * Math.min(2.2, ch.hd / 1.6);
+      let x = ch.x + r * Math.min(1.6, ch.hw / 3.5), z = ch.z + (row - 0.5) * Math.min(2.2, ch.hd / 1.6);
       const m = mem[i] || null;
+      // A MEMBER SITS AT A MEMBER'S DESK. The chamber publishes its seats, so
+      // the fourteen are spread over the hemicycle in their chairs and the
+      // presiding officer is in the chair of state (they stood in a block in
+      // the middle of the floor, through the desks). No seats published (an
+      // older shell): the block, as before.
+      const st = ch.seats ? ((!m && i === 0 && ch.chair) ? ch.chair : ch.seats[Math.floor((i + 0.5) * ch.seats.length / CONGRESS_RIGS) % ch.seats.length]) : null;
+      const o = { job: m ? "senator" : (i === 0 ? "presiding officer" : "congressional staffer"), archetype: "professional", kind: "civilian", pin: true, face: 0, floorY: ch.y, wealth: 0.8, aggr: 0.05, armed: false, gender: m ? m.gender : undefined, src: "transfer:congress" };
+      if (st) {
+        x = (ch.b.ox || 0) + st.lx; z = (ch.b.oz || 0) + st.lz;
+        o.face = st.face; o.floorY = st.y;
+        if (CBZ.npcLife && CBZ.npcLife.attach) {
+          o.parent = ch.b.group;
+          o.attach = { parent: ch.b.group, x: st.lx, y: st.y + 0.05, z: st.lz, yaw: st.face, pose: "sit", state: "sit", cushionH: st.cushion || 0.45, floorBelow: 0.05 };
+        }
+      }
       let p = null;
-      try { p = CBZ.cityPostNpc(x, z, { job: m ? "senator" : (i === 0 ? "presiding officer" : "congressional staffer"), archetype: "professional", kind: "civilian", pin: true, face: 0, floorY: ch.y, wealth: 0.8, aggr: 0.05, armed: false, gender: m ? m.gender : undefined, src: "transfer:congress" }); } catch (e) { p = null; }
+      try { p = CBZ.cityPostNpc(x, z, o); } catch (e) { p = null; }
       if (!p) continue;
       if (m) { p.name = (m.leader ? (m.party === "R" ? "Republican" : "Democratic") + " Leader " : "Senator ") + m.name; p.nameKnown = true; p._congress = m.sid; p._sid = m.sid; p._ideology = m.ideology; p.organization = "state"; }
       CONG.peds.push(p);
@@ -320,10 +342,13 @@
   // the session is over: the members WALK OUT of the chamber (systems/leave.js
   // takes each off the world where nobody can see him). `now`: a reset.
   function unpostMember(p) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } }
+  // a seated member gets up out of his chair before he walks or runs anywhere
+  function standMember(p) { if (p && p._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { state: "walk" }); } catch (e) {} } }
   function dropCongress(now) {
     for (let i = 0; i < CONG.peds.length; i++) {
       const p = CONG.peds[i];
       if (!p || p.dead) continue;
+      if (!now) standMember(p);
       if (!now && CBZ.leave && p.pos) CBZ.leave.go(p, { tag: "transfer:congress", remove: unpostMember });
       else unpostMember(p);
     }
@@ -335,6 +360,7 @@
     let fled = 0, hid = 0;
     for (let i = 0; i < CONG.peds.length; i++) {
       const p = CONG.peds[i]; if (!p || p.dead) continue;
+      standMember(p);
       p.staffPost = null;
       const run = (i % 3) !== 2;
       if (B && B.perform) { try { B.perform(p, run ? "flee" : "cower", { x: from.x, z: from.z }); } catch (e) {} }
