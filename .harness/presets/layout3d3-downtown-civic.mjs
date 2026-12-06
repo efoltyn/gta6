@@ -50,7 +50,7 @@ export default layout3dPreset({
     // ---- the fire station
     { id: "firestation-front", kind: "fake3d", label: "Engine Co. 7 from across Main Street, at the bridge",
       focus: "BEFORE: the city had no fire station at all; the one built for it only ever stood in a test, with a shop front and one roll-up hole. AFTER: Engine Co. 7 stands at the bridge head with two tall engine doors raised and a fire engine behind each.",
-      view: `return { pos: [137, 1.9, -711.2], look: [137, 3.6, -687], fov: 62, stand: [137, 0.3, -705], steps: 60, settleMs: 3000 };` },
+      view: `return { pos: [137, 1.9, -709.0], look: [137, 3.8, -686], fov: 64, stand: [137, 0.3, -704], steps: 60, settleMs: 3000 };` },
     { id: "firestation-plan", kind: "layout", label: "Engine Co. 7: the ground floor from above",
       focus: "BEFORE: a paved corner with four trees. AFTER: the apparatus floor: two engines nose to their doors, the turnout gear, hose and breathing sets, the pole; across the back the day room, the toilets, the watch office and the stair.",
       view: NEW("firestation", 137, -675, 34, 3.6) },
