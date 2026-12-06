@@ -229,6 +229,103 @@
   const PORC = 0xf4f4f2, CHROME = 0xc9cdd1, STEEL = 0xb9bec4;
   const COATS = [0x2c3440, 0x4a3b2c, 0x3b4636, 0x5a2e2e, 0x7a6a50, 0x23262b];
 
+  /* WHAT HANGS BY THE DOOR AND WHAT STANDS UNDER IT. A coat was two blocks
+     of colour against the wall, a garment in a wardrobe a coloured board, a
+     shoe two bricks. These are the things, made of round prims in the
+     floor's own buckets (the builder's B.box o.shape), building-local:
+       coat     hung by its loop from a peg: the roll of the shoulders, a
+                body that widens to the hem, a sleeve down each side, the
+                collar, the button line, two pocket flaps
+       garment  on a wooden hanger on a rail: the hook, the hanger's bar,
+                the shoulders, the body
+       shoes    a pair side by side: the sole, the vamp over the toes, the
+                heel counter round the dark opening (boots: a shaft)
+     The frame is a wall's: (ux, uz) along it, (nx, nz) out of it (for a
+     pair of shoes: the way the toes point). Axis-aligned walls only. */
+  function axes(nx, nz) {
+    nx = Math.round(nx); nz = Math.round(nz);
+    return { nx: nx, nz: nz, ux: -nz, uz: nx, alongX: Math.abs(nz) > 0.5 };
+  }
+  // one prim placed `a` along the wall, `o2` out from it, sized (along, up, out)
+  function wprim(B, W, x, y, z, a, o2, la, h, lo, col, o) {
+    const px = x + W.ux * a + W.nx * o2, pz = z + W.uz * a + W.nz * o2;
+    o = o || {};
+    if (o.shape === "hcyl") {
+      // a barrel along the wall: the prim's own x turned onto the wall
+      return B.box(px, y, pz, la, h, lo, col, Object.assign({}, o, { yaw: W.alongX ? 0 : Math.PI / 2 }));
+    }
+    return B.box(px, y, pz, W.alongX ? la : lo, h, W.alongX ? lo : la, col, o);
+  }
+  function shadeC(hex, f) {
+    const r = Math.max(0, Math.min(255, (((hex >> 16) & 255) * f) | 0)), g = Math.max(0, Math.min(255, (((hex >> 8) & 255) * f) | 0)), b = Math.max(0, Math.min(255, ((hex & 255) * f) | 0));
+    return (r << 16) | (g << 8) | b;
+  }
+  // a peg on the wall at (x, y, z), sticking out `len`
+  function peg(B, W, x, y, z, len, col) {
+    const px = x + W.nx * len / 2, pz = z + W.nz * len / 2;
+    B.box(px, y, pz, len, 0.022, 0.022, col == null ? 0x3a3530 : col, { shape: "hcyl", seg: 8, yaw: W.alongX ? Math.PI / 2 : 0 });
+    B.box(x + W.nx * (len - 0.006), y + 0.008, z + W.nz * (len - 0.006), 0.03, 0.03, 0.03, col == null ? 0x3a3530 : col, { shape: "oct" });
+  }
+  // a coat hanging from the peg at (x, y, z) on a wall facing (nx, nz); o.long: a topcoat
+  function coat(B, x, y, z, nx, nz, col, o) {
+    o = o || {};
+    const W = axes(nx, nz), L = o.long ? 1.0 : 0.78, dk = shadeC(col, 0.72), lt = shadeC(col, 1.12);
+    const out = 0.085;                                    // the coat's middle off the wall
+    peg(B, W, x, y, z, 0.07, o.peg);
+    // the loop over the peg, the collar, the shoulders' roll
+    wprim(B, W, x, y - 0.035, z, 0, out - 0.02, 0.03, 0.06, 0.012, dk);
+    wprim(B, W, x, y - 0.075, z, 0, out, 0.15, 0.065, 0.115, dk, { shape: "cyl", seg: 10, taper: 1.15 });
+    wprim(B, W, x, y - 0.115, z, 0, out, 0.4, 0.085, 0.125, col, { shape: "hcyl", seg: 10 });
+    // the body, wider at the hem than at the chest
+    const top = y - 0.13, TP = 1.2;
+    wprim(B, W, x, top - L / 2, z, 0, out, 0.38, L, 0.12, col, { shape: "cyl", seg: 12, taper: TP, faces: 8 });
+    // the sleeves down its sides, narrower at the cuff
+    for (const s of [-1, 1]) wprim(B, W, x, y - 0.14 - 0.29, z, s * 0.205, out + 0.008, 0.085, 0.58, 0.095, lt, { shape: "cyl", seg: 8, taper: 0.88, faces: 8 });
+    // its front face at a height (the body flares toward the hem)
+    const front = function (yy) { return out + 0.06 * (1 + (TP - 1) * Math.max(0, Math.min(1, (top - yy) / L))); };
+    // the button line, the buttons and the pocket flaps on it
+    const b0 = top - 0.05, b1 = top - L + 0.1;
+    wprim(B, W, x, (b0 + b1) / 2, z, 0, (front(b0) + front(b1)) / 2, 0.016, b0 - b1, front(b1) - front(b0) + 0.006, dk);
+    for (let q = 0; q < 4; q++) { const yy = top - 0.09 - q * (L - 0.3) / 3; wprim(B, W, x, yy, z, 0.026, front(yy) + 0.004, 0.02, 0.02, 0.01, 0xd8d2c4, { shape: "hcyl", seg: 6 }); }
+    const py = top - L * 0.62;
+    for (const s of [-1, 1]) wprim(B, W, x, py, z, s * 0.1, front(py) + 0.003, 0.115, 0.028, 0.012, dk);
+  }
+  // a garment on a hanger on a rail at height y; (wx, wz) is the way its shoulders run
+  function garment(B, x, y, z, wx, wz, col, o) {
+    o = o || {};
+    const W = axes(-wz, wx), L = o.len || 0.72, dk = shadeC(col, 0.78);
+    // (axes(n) runs along (-n.z, n.x): handing it (-wz, wx) runs it along (wx, wz))
+    B.box(x, y + 0.025, z, 0.012, 0.05, 0.012, 0x9a9690, { shape: "cyl", seg: 6 });            // the hook over the rail
+    wprim(B, W, x, y - 0.02, z, 0, 0, 0.4, 0.024, 0.016, o.hanger == null ? 0x8a6a48 : o.hanger, { shape: "hcyl", seg: 6 });
+    wprim(B, W, x, y - 0.055, z, 0, 0, 0.4, 0.06, 0.055, col, { shape: "hcyl", seg: 8 });
+    wprim(B, W, x, y - 0.08 - L / 2, z, 0, 0, 0.38, L, 0.05, col, { shape: "cyl", seg: 10, taper: 1.1, faces: 8 });
+    wprim(B, W, x, y - 0.07, z, 0, 0, 0.12, 0.05, 0.058, dk, { shape: "cyl", seg: 8 });       // its collar
+  }
+  // a pair of shoes on the floor at (x, fy, z), the toes toward (nx, nz); o.boots
+  function shoes(B, x, fy, z, nx, nz, col, o) {
+    o = o || {};
+    const W = axes(nx, nz), dk = shadeC(col, 0.55), sole = o.sole == null ? 0x1c1b1a : o.sole;
+    for (const s of [-1, 1]) {
+      const a = s * 0.062;
+      wprim(B, W, x, fy + 0.011, z, a, 0, 0.098, 0.022, 0.275, sole, { shape: "cyl", seg: 10 });
+      wprim(B, W, x, fy + 0.046, z, a, 0.045, 0.088, 0.05, 0.17, col, { shape: "cyl", seg: 10, taper: 1.06 });
+      const hh = o.boots ? 0.22 : 0.075;
+      wprim(B, W, x, fy + 0.022 + hh / 2, z, a, -0.07, 0.084, hh, 0.11, col, { shape: "cyl", seg: 10 });
+      wprim(B, W, x, fy + 0.022 + hh + 0.002, z, a, -0.072, 0.062, 0.004, 0.082, dk, { shape: "cyl", seg: 8 });   // the opening
+    }
+  }
+  // a hook rail on the wall: a board with `n` pegs, centred at (x, y, z); returns the peg points
+  function hookRail(B, x, y, z, nx, nz, len, n, wood) {
+    const W = axes(nx, nz), out = [];
+    wprim(B, W, x, y, z, 0, 0.01, len, 0.09, 0.02, wood);
+    for (let i = 0; i < n; i++) {
+      const a = (i - (n - 1) / 2) * (len - 0.12) / Math.max(1, n - 1);
+      const p = { x: x + W.ux * a + W.nx * 0.02, y: y - 0.01, z: z + W.uz * a + W.nz * 0.02 };
+      out.push(p);
+    }
+    return out;
+  }
+
   // A POTTED PLANT is the kit's F.planter (one plant for every interior in
   // the game): a snake plant on a sill, a ficus in a living-room corner.
   function plant(B, x, z, y, big, salt) {
@@ -727,24 +824,25 @@
     // ---- THE ENTRY: shoes, hooks with coats on them, a mat -----------------------
     if (!vacant) {
       fbox(B, F, 0.25, fy + 0.006, 0, 0.5, 0.012, 0.8, 0x4a3a2a, { faces: 4 });
-      for (let q = 0; q < 2; q++) {
-        const sd = 0.2 + q * 0.14, st = -sB * 0.3;
-        fbox(B, F, sd, fy + 0.03, st, 0.11, 0.06, 0.27, [0x222222, 0x6a3a22][q]);          // sole + upper
-        fbox(B, F, sd, fy + 0.08, st - 0.07, 0.1, 0.06, 0.1, [0x222222, 0x6a3a22][q]);     // heel counter
-      }
+      // (a frame direction as a building-local one)
+      const P0 = F.P(0, 0), dirB = function (dd, dt) { const p = F.P(dd, dt); return { x: p.x - P0.x, z: p.z - P0.z }; };
+      // a pair of shoes by the door, the toes toward the bath wall, and a pair
+      // of boots beside them in an ordinary home
+      const toe = dirB(0, 1), sp = F.P(0.27, -sB * 0.3);
+      shoes(B, sp.x, fy, sp.z, toe.x, toe.z, 0x2a2420);
+      if (plan.tenant !== "student") { const bp = F.P(0.55, -sB * 0.3); shoes(B, bp.x, fy, bp.z, toe.x, toe.z, 0x6a3a22, { boots: true }); }
       if (plan.bath) {
         // a hook rail on the bath's hall wall between the front door and the
-        // bath door, with a coat and a bag hanging OFF it (they stand proud of
-        // the wall: a coat is a thing with a body, not a board)
-        const face = plan.bath.tWall - sB * 0.06;
-        fbox(B, F, 0.9, fy + 1.72, face - sB * 0.01, 0.62, 0.08, 0.02, plan.wood);
-        for (let q = -1; q <= 1; q++) fbox(B, F, 0.9 + q * 0.22, fy + 1.7, face - sB * 0.04, 0.02, 0.02, 0.05, 0x3a3a3a);
+        // bath door, a coat on one peg and a bag on another
+        const face = plan.bath.tWall - sB * 0.06, n = dirB(0, -sB), rp = F.P(0.9, face);
+        const pegs = hookRail(B, rp.x, fy + 1.72, rp.z, n.x, n.z, 0.62, 3, plan.wood);
         const cc = COATS[(H(salt, 13, 0xC0A) * COATS.length) | 0];
-        fbox(B, F, 0.68, fy + 1.62, face - sB * 0.08, 0.36, 0.1, 0.12, cc);                // shoulders
-        fbox(B, F, 0.68, fy + 1.24, face - sB * 0.09, 0.44, 0.68, 0.15, cc);               // body
-        fbox(B, F, 0.68, fy + 1.58, face - sB * 0.155, 0.12, 0.1, 0.02, 0x1d1d1f);         // the collar opening
-        fbox(B, F, 1.12, fy + 1.45, face - sB * 0.06, 0.28, 0.32, 0.09, plan.accent);      // a tote bag
-        fbox(B, F, 1.12, fy + 1.64, face - sB * 0.06, 0.18, 0.08, 0.012, plan.accent);    // its strap
+        coat(B, pegs[0].x, pegs[0].y, pegs[0].z, n.x, n.z, cc);
+        // the tote bag on the far peg: its strap over the peg, the bag below it
+        const g = pegs[2];
+        peg(B, axes(n.x, n.z), g.x, g.y, g.z, 0.07);
+        B.box(g.x + n.x * 0.075, g.y - 0.07, g.z + n.z * 0.075, Math.abs(n.x) > 0.5 ? 0.012 : 0.16, 0.12, Math.abs(n.x) > 0.5 ? 0.16 : 0.012, plan.accent);
+        B.box(g.x + n.x * 0.08, g.y - 0.29, g.z + n.z * 0.08, Math.abs(n.x) > 0.5 ? 0.08 : 0.3, 0.32, Math.abs(n.x) > 0.5 ? 0.3 : 0.08, plan.accent);
       }
     } else {
       // BETWEEN TENANTS: a drop cloth, a paint tray, a tin, a roller on a pole
@@ -949,5 +1047,6 @@
     frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
     drawUnit: drawUnit, drawHomeUnit: drawHomeUnit,
     nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
+    coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };
 })();

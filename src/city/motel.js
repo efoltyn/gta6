@@ -1159,8 +1159,16 @@
     S.add(rod(-0.56, 0.56, 0.012, 0.012, 10).rotateY(Math.PI / 2), "steel", RAIL.x, RAIL.y, rcz);
     S.rbox("linen", 0.4, 0.1, 0.6, 0.03, RAIL.x, 2.03, rcz, 0, 0, 0, 2);                          // the spare blanket
     if (o.story) {
-      S.rbox("black", 0.32, 0.12, 0.12, 0.03, RAIL.x - 0.05, 0.06, RAIL.z0 + 0.25);              // his shoes
-      S.rbox("black", 0.32, 0.12, 0.12, 0.03, RAIL.x - 0.03, 0.06, RAIL.z0 + 0.4);
+      // his shoes: a pair (they were two black bricks), each a sole, the vamp
+      // over the toes, the heel counter round the dark opening
+      for (const [sx, sz] of [[RAIL.x - 0.05, RAIL.z0 + 0.25], [RAIL.x - 0.03, RAIL.z0 + 0.4]]) {
+        S.rbox("black", 0.3, 0.024, 0.105, 0.01, sx, 0.012, sz);
+        const vamp = new THREE.SphereGeometry(0.06, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+        vamp.scale(1.55, 0.95, 0.78);
+        S.add(vamp, "black", sx - 0.055, 0.022, sz);
+        S.rbox("black", 0.13, 0.085, 0.088, 0.025, sx + 0.075, 0.066, sz);
+        S.add(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 10).scale(1.25, 1, 1), "grille", sx + 0.07, 0.11, sz);
+      }
     } else {
       // three bare hangers
       for (let i = 0; i < 3; i++) {

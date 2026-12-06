@@ -425,14 +425,27 @@
         hb(P.a + 0.2, fy + 0.795, P.t, 0.16, 0.03, 0.12, 0x6a5a48);                    // a bowl for the keys
       }
       const livW = OPP[w];
-      // shoes by the door on the living side, under a hook rail
-      const sd = at(r, livW, 0.45, 0.16);
-      for (let q = 0; q < 2; q++) { hb(0.3 + q * 0.16, fy + 0.03, sd.t, 0.11, 0.06, 0.27, [0x222222, 0x6a3a22][q]); hb(0.3 + q * 0.16, fy + 0.08, sd.t + (livW === "lo" ? -0.07 : 0.07), 0.1, 0.06, 0.1, [0x222222, 0x6a3a22][q]); }
-      rw(r, livW, 0.45, fy + 1.72, 0.02, 0.6, 0.08, 0.02, look.wood);
-      const cc = FP.COATS[(H(salt, 13, 0xC0A) * FP.COATS.length) | 0];
-      rw(r, livW, 0.32, fy + 1.24, 0.09, 0.42, 0.68, 0.15, cc);
-      rw(r, livW, 0.32, fy + 1.62, 0.08, 0.36, 0.1, 0.12, cc);
+      // shoes by the door on the living side, under a hook rail with the
+      // household's coats on it (a second coat where two or more live)
+      const cc = FP.COATS[(H(salt, 13, 0xC0A) * FP.COATS.length) | 0], c2 = FP.COATS[(H(salt, 14, 0xC0A) * FP.COATS.length) | 0];
+      coatRail(r, livW, 0.62, fy + 1.72, 0.62, 3, plan.tier === "poor" ? [{ col: cc }] : [{ col: cc }, { col: c2, peg: 2, long: plan.tier === "rich" }]);
+      shoePair(r, livW, 0.38, 0.2, 0x2a2420);
+      shoePair(r, livW, 0.72, 0.2, plan.tier === "poor" ? 0x5a4a3a : 0x6a3a22, { boots: plan.tier !== "rich" });
       void g; void mid;
+    };
+    // A HOOK RAIL on wall w of room r, `a` along it, the board's middle at
+    // height y, `n` pegs; coats ({ col, peg, long }) on the pegs they name
+    // (city/fitout_plans.js: the coat on its loop, not two blocks of colour)
+    const coatRail = function (r, w, a, y, len, n, coats) {
+      const W = wallOf(r, w), p = at(r, w, a, 0), q = F.P(p.d, p.t), nv = dirL(W.dd, W.dt);
+      const pegs = FP.hookRail(B, q.x, y, q.z, nv.x, nv.z, len, n, look.wood);
+      coats.forEach(function (c, i) { const pg = pegs[c.peg != null ? c.peg : i]; if (pg) FP.coat(B, pg.x, pg.y, pg.z, nv.x, nv.z, c.col, c); });
+      return pegs;
+    };
+    // a pair of shoes `off` out from wall w, `a` along it, the toes into the room
+    const shoePair = function (r, w, a, off, col, o) {
+      const W = wallOf(r, w), p = at(r, w, a, off), q = F.P(p.d, p.t), nv = dirL(W.dd, W.dt);
+      FP.shoes(B, q.x, fy, q.z, nv.x, nv.z, col, o);
     };
 
     const fireplace = function (r, w, a) {
@@ -664,9 +677,18 @@
       }
       // the closet nook: a rail of clothes on its outer end
       if (r.alc && r.alc.t1 - r.alc.t0 >= 2.4) {
+        // a round rail across the nook on its brackets, clothes on hangers on
+        // it (their shoulders across the rail), a shelf over it
         const a = r.alc, e = outer === "hi" ? a.t1 : a.t0, sg = outer === "hi" ? -1 : 1, dm = (a.d0 + a.d1) / 2;
-        hb(dm, fy + 1.72, e + sg * 0.3, a.d1 - a.d0 - 0.1, 0.03, 0.03, CHROME);
-        for (let q = 0; q < 6; q++) hb(a.d0 + 0.14 + q * ((a.d1 - a.d0 - 0.28) / 5), fy + 1.34, e + sg * 0.3, 0.05, 0.7, 0.44, FP.COATS[(q + salt) % FP.COATS.length]);
+        const rl = a.d1 - a.d0 - 0.1, rp = F.P(dm, e + sg * 0.3), along = dirL(1, 0), across = dirL(0, 1);
+        B.box(rp.x, fy + 1.74, rp.z, rl, 0.026, 0.026, CHROME, { shape: "hcyl", seg: 8, yaw: Math.abs(along.x) > 0.5 ? 0 : Math.PI / 2 });
+        for (const e2 of [-1, 1]) hb(dm + e2 * (rl / 2 + 0.02), fy + 1.74, e + sg * 0.3, 0.03, 0.08, 0.06, CHROME);
+        const nG = Math.max(3, Math.min(7, Math.floor(rl / 0.17)));
+        for (let q = 0; q < nG; q++) {
+          if (H(salt, q, 0xC10) < 0.18) continue;                                     // a gap on the rail
+          const gp = F.P(a.d0 + 0.16 + q * ((a.d1 - a.d0 - 0.32) / Math.max(1, nG - 1)), e + sg * 0.3);
+          FP.garment(B, gp.x, fy + 1.74, gp.z, across.x, across.z, FP.COATS[(q + salt) % FP.COATS.length], { len: 0.62 + H(salt, q, 0xC11) * 0.3 });
+        }
         hb(dm, fy + 1.98, e + sg * 0.22, a.d1 - a.d0 - 0.04, 0.03, 0.42, look.wood);
       }
       // a chest of drawers on the inside wall
@@ -1040,10 +1062,9 @@
       if (ch) B.furn("chair", ch.x, ch.z, ch.yaw, {});
       const cs = put(r, "back", null, 0.6, 0.42, 0.5);
       if (cs) { kit("credenza", cs, { len: 0.6, h: 0.75, deep: 0.42, n: 2, tone: { wood: 0x7a6a58 } }); hb(cs.d, fy + 0.8, cs.t, 0.18, 0.1, 0.12, 0x3a3a3a); }
-      const hw = O.spine, ha = Math.max(r.d0 + 0.3, Math.min(r.d1 - 0.3, (r.d0 + r.d1) / 2 + 0.6));
-      rw(r, hw, ha, fy + 1.7, 0.03, 0.6, 0.04, 0.04, 0x5a4a3a);
+      const hw = O.spine, ha = Math.max(r.d0 + 0.45, Math.min(r.d1 - 0.45, (r.d0 + r.d1) / 2 + 0.6));
       const cc = FP.COATS[(H(salt, idx, 0xC0B) * FP.COATS.length) | 0];
-      rw(r, hw, ha - 0.15, fy + 1.32, 0.1, 0.36, 0.7, 0.14, cc);
+      coatRail(r, hw, ha, fy + 1.7, 0.6, 3, [{ col: cc }]);
       lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "bulb", r: 3.2, i: 0.5 });
     };
     // A BUNK BED: two frames on four corner posts, a ladder at the foot, a
@@ -1106,10 +1127,10 @@
       const md = (r.d0 + r.d1) / 2;
       const m = at(r, O.spine, md, 0.32);
       hb(m.d, fy + 0.007, m.t, 0.85, 0.014, 0.5, 0x4a3a2a, { faces: 4 });
-      const wa = r.d1 - 0.35;
-      rw(r, O.spine, wa, fy + 1.72, 0.02, 0.5, 0.06, 0.02, look.wood);
+      const wa = Math.max(r.d0 + 0.4, r.d1 - 0.45);
       const cc = FP.COATS[(H(salt, 17, 0xC0C) * FP.COATS.length) | 0];
-      rw(r, O.spine, wa, fy + 1.3, 0.09, 0.36, 0.66, 0.14, cc);
+      coatRail(r, O.spine, wa, fy + 1.72, 0.5, 2, [{ col: cc }]);
+      shoePair(r, O.spine, Math.max(r.d0 + 0.3, wa - 0.05), 0.18, 0x2a2420);
       lightAt(r, md, (r.t0 + r.t1) / 2, { kind: "dome", r: 2.6, i: 0.5 });
     };
     // a flat's living room: the kitchen on the corridor wall, the table by it,

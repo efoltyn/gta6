@@ -233,6 +233,90 @@
     });
   }
 
+  /* CAMP SHELTER: the home of a street camp, a cabin tent a man stands up
+     in (a camp's ridge tents are 1 m high: you can only crawl past them). A
+     steel frame (four corner legs, eave rails, an A-frame at each end, the
+     ridge pole), walls and roof of tarp sagging between them, the door in
+     the long front wall with its flaps rolled and tied back, a mesh window
+     in the back, guy lines and pegs; inside, a mattress with a sleeping bag
+     and a pillow along the back wall, a crate on end for a table with a
+     lantern on it, a folding chair, a holdall, water jugs, a ground sheet.
+     Footprint L along x, D along z, the door in the +z wall.
+     returns { tarp, gear } (props.js places it, owns its colliders and the
+     bed); SHELTER the numbers. */
+  const SHELTER = { L: 2.6, D: 2.2, EH: 1.8, RH: 2.3, DW: 0.95, DH: 1.78,
+    bed: { x: -0.3, z: -0.64, len: 1.95, headX: -1 } };
+  function shelter(tarpHex) {
+    const TC = tarpHex == null ? 0x1b3d7a : tarpHex;
+    return once("shelter|" + TC, function () {
+      const T = CBZ.kerbBake(), G = CBZ.kerbBake();
+      const S = SHELTER, L = S.L, D = S.D, EH = S.EH, RH = S.RH, hl = L / 2, hd = D / 2, TH = 0.02;
+      const dark = shade(TC, 0.84), seam = shade(TC, 0.72);
+      // the walls, each in three panels that bow in a little between the legs
+      const panel = function (w, h, x, y, z, alongX, i) {
+        const bow = (i === 1 ? 0.03 : 0.012);
+        T.box(alongX ? w : TH, h, alongX ? TH : w, i % 2 ? dark : TC, x - (alongX ? 0 : Math.sign(x) * bow), y, z - (alongX ? Math.sign(z) * bow : 0), 0, 0, 0, { clean: true });
+      };
+      for (let i = 0; i < 3; i++) panel(L / 3, EH, -hl + L / 6 + i * L / 3, EH / 2, -hd, true, i);     // the back
+      for (const sx of [-1, 1]) for (let i = 0; i < 3; i++) panel(D / 3, EH, sx * hl, EH / 2, -hd + D / 6 + i * D / 3, false, i);
+      // the front round the door, and the strip over it
+      const fw = hl - S.DW / 2;
+      for (const sx of [-1, 1]) T.box(fw, EH, TH, TC, sx * (S.DW / 2 + fw / 2), EH / 2, hd, 0, 0, 0, { clean: true });
+      T.box(S.DW, EH - S.DH, TH, dark, 0, (EH + S.DH) / 2, hd, 0, 0, 0, { clean: true });
+      // the gables, stepped
+      for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) {
+        const y = EH + (RH - EH) * (k + 0.5) / 4, wv = D * (1 - (k + 0.5) / 4);
+        T.box(TH, (RH - EH) / 4 + 0.01, wv, dark, sx * hl, y, 0, 0, 0, 0, { clean: true });
+      }
+      // the roof: two sheets from the eaves to the ridge, sagging in strips
+      const slopeL = Math.hypot(hd, RH - EH) + 0.1, ang = Math.atan2(RH - EH, hd), n = 5;
+      for (const s of [-1, 1]) for (let i = 0; i < n; i++) {
+        const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2, sag = 0.05 * Math.sin(PI * tm);
+        T.box(L / n + 0.01, TH, slopeL, i % 2 ? dark : TC, -hl + L * tm, (EH + RH) / 2 - sag, s * hd / 2 + s * 0.03, s * ang, 0, 0, { clean: true });
+      }
+      // seams down the walls at the legs, the hem on the ground
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) T.box(0.05, EH, 0.05, seam, sx * hl, EH / 2, sz * hd, 0, 0, 0, { clean: true });
+      T.box(L + 0.06, 0.06, D + 0.06, seam, 0, 0.03, 0, 0, 0, 0, { clean: true });
+      // the door flaps rolled and tied, the mesh window in the back
+      for (const sx of [-1, 1]) strut(T, [sx * (S.DW / 2 + 0.05), 0.08, hd + 0.05], [sx * (S.DW / 2 + 0.09), S.DH * 0.95, hd + 0.05], 0.13, seam);
+      T.box(0.72, 0.46, TH + 0.012, 0x22262a, 0.55, 1.28, -hd, 0, 0, 0, { clean: true });
+      T.box(0.78, 0.04, TH + 0.016, seam, 0.55, 1.53, -hd, 0, 0, 0, { clean: true });
+      // the frame
+      const STEEL = 0x7c8288, ROPE = 0xcfc7b2, PEG = 0x9aa0a6;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) G.cyl(0.018, 0.018, EH, 6, STEEL, sx * (hl - 0.02), EH / 2, sz * (hd - 0.02), 0, 0, 0);
+      for (const sz of [-1, 1]) strut(G, [-hl, EH, sz * (hd - 0.02)], [hl, EH, sz * (hd - 0.02)], 0.03, STEEL);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) strut(G, [sx * (hl - 0.02), EH, sz * (hd - 0.02)], [sx * (hl - 0.02), RH - 0.02, 0], 0.03, STEEL);
+      strut(G, [-hl, RH - 0.02, 0], [hl, RH - 0.02, 0], 0.035, STEEL);
+      // guy lines out from the ridge ends, pegs at the corners
+      for (const sx of [-1, 1]) {
+        strut(G, [sx * hl, RH, 0], [sx * (hl + 0.9), 0.03, 0], 0.01, ROPE);
+        G.box(0.03, 0.12, 0.03, PEG, sx * (hl + 0.9), 0.03, 0);
+        for (const sz of [-1, 1]) G.box(0.03, 0.1, 0.03, PEG, sx * (hl + 0.1), 0.03, sz * (hd + 0.1));
+      }
+      // inside: the ground sheet, the bed along the back wall, the table, the chair
+      G.box(L - 0.06, 0.012, D - 0.06, 0x3f4a3a, 0, 0.006, 0, 0, 0, 0, { clean: true });
+      const bx = S.bed.x, bz = S.bed.z;
+      G.box(S.bed.len, 0.16, 0.86, 0x8f9499, bx, 0.092, bz, 0, 0, 0, { clean: true });                 // the mattress
+      G.box(S.bed.len - 0.04, 0.03, 0.82, 0xb9bdc0, bx, 0.17, bz, 0, 0, 0, { clean: true });            // its ticking
+      G.cyl(0.19, 0.2, 1.4, 10, 0x6b2f2a, bx + 0.22, 0.25, bz + 0.04, 0, 0, HP, { clean: true });      // the sleeping bag, rolled down
+      G.box(0.46, 0.12, 0.36, 0xd8d0c0, bx - S.bed.len / 2 + 0.3, 0.24, bz, 0, 0, 0, { clean: true });  // the pillow
+      G.box(0.42, 0.6, 0.34, 0x8a6a48, 0.98, 0.3, -0.62, 0, 0, 0, { clean: true });                    // a crate on end
+      for (let y = 0.1; y < 0.6; y += 0.12) G.box(0.43, 0.02, 0.35, 0x6e5236, 0.98, y, -0.62, 0, 0, 0, { clean: true });
+      G.cyl(0.07, 0.08, 0.05, 8, 0x2a2a2a, 0.98, 0.625, -0.62, 0, 0, 0, { clean: true });               // the lantern: its base,
+      G.cyl(0.055, 0.055, 0.14, 8, 0xffd27a, 0.98, 0.72, -0.62, 0, 0, 0, { clean: true });             // the glass,
+      G.cyl(0.07, 0.04, 0.04, 8, 0x2a2a2a, 0.98, 0.81, -0.62, 0, 0, 0, { clean: true });               // the cap
+      G.box(0.44, 0.04, 0.4, 0x2f4a6b, 0.72, 0.44, 0.38, 0, 0, 0, { clean: true });                    // the chair's seat,
+      G.box(0.44, 0.42, 0.03, 0x2f4a6b, 0.72, 0.66, 0.56, -0.18, 0, 0, { clean: true });               // its back,
+      for (const sx of [-1, 1]) {                                                                       // its crossed legs
+        strut(G, [0.72 + sx * 0.2, 0.02, 0.2], [0.72 + sx * 0.2, 0.44, 0.56], 0.02, STEEL);
+        strut(G, [0.72 + sx * 0.2, 0.02, 0.56], [0.72 + sx * 0.2, 0.44, 0.2], 0.02, STEEL);
+      }
+      G.cyl(0.17, 0.17, 0.62, 10, 0x2b2b2e, -0.95, 0.17, 0.72, 0, 0, HP, { clean: true });             // a holdall
+      for (const dx of [0, 0.22]) G.box(0.18, 0.3, 0.18, 0x3a7fb0, -0.35 + dx, 0.15, 0.85, 0, 0, 0, { clean: true });   // water jugs
+      return { tarp: T.geo(), gear: G.geo() };
+    });
+  }
+
   /* BURN BARREL: a 55-gallon steel drum, ribbed, rusted, with axe-cut vents
      round the bottom, a rolled rim, a grill bar across the top and
      charred wood in it. Upright, origin on the ground. */
@@ -385,5 +469,5 @@
     return g;
   }
 
-  CBZ.streetPropKit = { hedge: hedge, billboard: billboard, tent: tent, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
+  CBZ.streetPropKit = { hedge: hedge, billboard: billboard, tent: tent, shelter: shelter, SHELTER: SHELTER, barrel: barrel, cart: cart, strut: strut, barkShade: barkShade };
 })();

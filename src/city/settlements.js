@@ -355,8 +355,22 @@
        guarantees), a village shop is the same furnished shell in mud brick
        (city/facades/adobe.js). siteRng only, as every pick here. */
     const VILLAGE = flavor === "village";
+    /* A TOWN THAT NAMES ITS OWN HOMES (its recipe: the ski village's chalets
+       and bunk lodge, the farm town's cottages and farmhand quarters, the
+       desert town's homesteads and shacks) keeps those names for the homes
+       it is guaranteed below. They were all "House", so the first homes you
+       met in Pinecrest were not chalets and the bunk lodge plan
+       (city/house_plan.js useOf) went unused. In turn through the recipe's
+       homes, no draw. */
+    const ownHomes = (function () {
+      const P = cfg.prefabs || null;
+      const R = P ? (P.residential && P.residential.length ? P.residential : P.default) : null;
+      return (R || []).filter(function (p) { return p && !p.asset && p.name && (p.lotKind || "home") === "home"; });
+    })();
+    let ownHomeN = 0;
     function archPrefab(archKey) {
       if (archKey === "home" && VILLAGE) return { asset: siteRng() < 0.6 ? "hut_round" : "hut_square", _arch: "home" };
+      if (archKey === "home" && ownHomes.length) return Object.assign({}, ownHomes[ownHomeN++ % ownHomes.length], { _arch: "home" });
       if (archKey === "home") {
         return {
           name: "House", storeys: 1,

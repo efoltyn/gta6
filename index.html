@@ -1315,6 +1315,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/desertmod.js?v=house1020b"></script>
 <script src="src/city/facades/techhouse.js?v=door1122"></script>
 <script src="src/city/facades/ranch.js?v=house1020b"></script>
+<script src="src/city/facades/trailer.js?v=l3d3h"></script>
 <script src="src/city/facades/brickhouse.js?v=house1020b"></script>
 <script src="src/city/facades/commercial.js?v=bld1122a+bld1122e"></script>
 <!-- the small towns' one- and two-storey shops (towngen.js names it; the
@@ -1420,10 +1421,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- SETTLEMENT COMPOSITION — flavored anchor plan + registry + cityWorldGeo
      wrapper; loads before towngen.js (which consumes CBZ.settlementsCompose)
      and after worldmap.js (whose cityWorldGeo it wraps). -->
-<script src="src/city/settlements.js?v=pres0929b+bld1122g"></script>
+<script src="src/city/settlements.js?v=pres0929b+bld1122g+l3d3h"></script>
 <!-- THE PLAN OF A SMALL TOWN (city/townplan.js): Main Street, the streets behind it, the lot rows, who goes where, the edge of town. Pure data; towngen.js builds from it. -->
 <script src="src/city/townplan.js?v=l3d2towns"></script>
-<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206"></script>
+<script src="src/city/towngen.js?v=house1020b+house1122r2+fixB1+bld1122a+bld1122d+bld1122e+bld1122f+bld1122g+fin1122+bld1123a+safe1203+ms1206+l3d3h"></script>
 <!-- THE ONE BET SLIP (city/betslip.js): every wager in the city is written on
      it at the venue that takes it (Ironjaw ringside/pit, Southpaw bookmaker,
      APEX bookmaker, the Speedway race book, the racepark windows) and settled
@@ -1557,8 +1558,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=r187a"></script>
-<script src="src/city/props.js?v=world1122b+bld1122e+bld1122f"></script>
-<script src="src/city/streetprops_kit.js?v=l3d1205"></script>
+<script src="src/city/props.js?v=world1122b+bld1122e+bld1122f+l3d3h"></script>
+<script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <script src="src/city/propuse.js?v=world1122b"></script>
@@ -1717,7 +1718,7 @@ document.body.appendChild(b);}}catch(e){}})();
      disaster_arena.js, survivorbot.js, modes/survival.js and island_vehicles.js. -->
 <script src="src/world/archipelago_map.js?v=isles1022"></script>
 <script src="src/world/archipelago.js?v=water1122a+l3d2"></script>
-<script src="src/world/island_lodging.js?v=arrive1022+l3d2"></script>
+<script src="src/world/island_lodging.js?v=arrive1022+l3d2+l3d3h"></script>
 <script src="src/world/island_town.js?v=opensea1029"></script>
 <script src="src/world/island_police.js?v=misleopstutte+l3d2"></script>
 <!-- THE ISLANDS' PEOPLE (world/island_people.js): Gang City's street crowd
@@ -2013,11 +2014,11 @@ document.body.appendChild(b);}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/fitout.js?v=r187a+house1122r3+l3dh"></script>
-<script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d"></script>
+<script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d+l3d3h"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/penthouse.js?v=l3d1"></script>
 <script src="src/city/poolfloor.js?v=l3d1"></script>
-<script src="src/city/fitout_house.js?v=house1122"></script>
+<script src="src/city/fitout_house.js?v=house1122+l3d3h"></script>
 <script src="src/city/fitout_work.js?v=fixB2+safe1203"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -2229,7 +2230,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_paper.js?v=inworld1"></script>
 <script src="src/city/hitman_hands.js?v=nopanel1122"></script>
 <!-- the city's motel and the kit its rooms are built from; the hitman's room is one of them (load before it) -->
-<script src="src/city/motel.js?v=motel1205"></script>
+<script src="src/city/motel.js?v=motel1205+l3d3h"></script>
 <script src="src/city/hitman_room.js?v=motel1205"></script>
 <script src="src/city/hitman.js?v=jobs1122c-ph7"></script>
 <script src="src/city/dossier.js?v=inworld1"></script>
