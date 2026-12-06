@@ -78,9 +78,27 @@ const LOTS = `
 const PARK = `const P = H.lot((l, b) => b.park); if (!P) throw new Error("no park lot");`;
 const ROAD = `const RG = (CBZ.city.arena.regions || []).find((r) => r.name === "Coyle Road Link"); if (!RG) throw new Error("no Coyle Road Link");
   const RX = (RG.minX + RG.maxX) / 2, RZ = RG.minZ + 0.42 * (RG.maxZ - RG.minZ);`;
-const FARM = `const FS = CBZ.farmlandSurface; let FX = 2050, FZ = -1430;
+/* the farm's sheep pasture: the farm publishes its pastures on the new build
+   (CBZ.farmPastures); on the old one the same parcel is the box round its own
+   loose tufts (each tuft stood 2 m or more inside the parcel's edge), so the
+   camera stands within a few metres of the same spot on both. The farm is
+   parked at boot: the first pass stands the player near it, the second
+   (again) finds the parcel. */
+const FARM = `const FS = CBZ.farmlandSurface; let FX = 2050, FZ = -1430, FW = 160, FD = 160;
   if (FS && FS.geometry && FS.geometry.parameters) { const W = FS.geometry.parameters.width - 16, D = FS.geometry.parameters.height - 16;
-    FX = FS.position.x - W / 2 + 130; FZ = FS.position.z + D / 2 - 140; }`;
+    FX = FS.position.x - W / 2 + 130; FZ = FS.position.z + D / 2 - 140; }
+  const FP = CBZ.farmPastures && CBZ.farmPastures.find((p) => p.sheep);
+  if (FP) { FX = FP.x; FZ = FP.z; FW = FP.w; FD = FP.d; }
+  else {
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0; const m4 = new THREE.Matrix4(), v3 = new THREE.Vector3();
+    CBZ.scene.traverse((o) => { if (!o.isInstancedMesh || !o.geometry || o.geometry.name !== "farm-pasture-tuft") return;
+      o.updateMatrixWorld(true);
+      for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m4); v3.setFromMatrixPosition(m4).applyMatrix4(o.matrixWorld);
+        if (Math.hypot(v3.x - FX, v3.z - FZ) > 300) continue; n++;
+        x0 = Math.min(x0, v3.x); x1 = Math.max(x1, v3.x); z0 = Math.min(z0, v3.z); z1 = Math.max(z1, v3.z); } });
+    if (n > 8) { FX = (x0 + x1) / 2; FZ = (z0 + z1) / 2; FW = x1 - x0 + 4; FD = z1 - z0 + 4; }
+  }
+  window.__grassFarm = { x: Math.round(FX), z: Math.round(FZ), w: Math.round(FW), d: Math.round(FD), src: FP ? "farmPastures" : "tufts" };`;
 // a town house's front lawn: the house the survey found at (347, -2251)
 const HOUSE = `const HL = H.lots((l, b) => /^House$/i.test(String(b.name || "")) && Math.hypot(l.cx - 347, l.cz + 2251) < 4)[0];
   if (!HL) throw new Error("no house at (347, -2251)"); const F = H.frame(HL.building);
@@ -102,10 +120,10 @@ const subjects = [
     view: PRE + PARK + `return air(P.cx - 26, P.cz + 24, 12, P.cx - 6, P.cz + 6);` },
   { id: "grass-verge-eye", kind: "fake3d", label: "A country road's verge, where you stand",
     focus: "BEFORE: a band of loose blades along the road, then a meadow of them. AFTER: no loose blades. The mown verge and the field behind it are painted grass.",
-    view: PRE + ROAD + `return eye(RX + 11, RZ, RX + 7, RZ - 34, { aim: 0.1 });` },
+    view: PRE + ROAD + `return eye(RX + 18, RZ, RX + 14, RZ - 34, { aim: 0.1 });` },
   { id: "grass-verge-air", kind: "fake3d", label: "The same road from the air",
     focus: "BEFORE: loose blades up to the road's edge. AFTER: a gravel shoulder, a mown verge and the field, all painted.",
-    view: PRE + ROAD + `return air(RX + 26, RZ + 16, 13, RX + 6, RZ - 4);` },
+    view: PRE + ROAD + `return air(RX + 34, RZ + 16, 13, RX + 16, RZ - 4);` },
   { id: "grass-meadow-eye", kind: "fake3d", label: "Open meadow, where you stand",
     focus: "BEFORE: knee-high loose blades, seed heads and flowers out to sixty metres, then bare paint. AFTER: no loose blades. The meadow is painted grass all the way out, with no edge where the blades stopped.",
     view: PRE + ROAD + `return eye(RX + 130, RZ, RX + 168, RZ - 26, { aim: 0.1 });` },
@@ -123,10 +141,10 @@ const subjects = [
     view: PRE + DUNE + `return air(p0.x - 16, p0.z - 22, 12, p0.x + 4, p0.z - 3);` },
   { id: "grass-farm-eye", kind: "fake3d", label: "A farm pasture, where you stand",
     focus: "BEFORE: a flat green sheet with a loose tuft of blades dropped on it every twenty metres. AFTER: no loose tufts. The pasture is painted grass up close, like the meadow round the farm.",
-    view: PRE + FARM + PLANTS + `return eye(FX, FZ, FX + 30, FZ - 22, { aim: 0.1, steps: 200, settleMs: 4000 });` },
+    view: PRE + FARM + PLANTS + `return eye(FX - FW * 0.22, FZ + FD * 0.22, FX + FW * 0.1, FZ - FD * 0.06, { aim: 0.1, steps: 200, settleMs: 4000 });` },
   { id: "grass-farm-air", kind: "fake3d", label: "The farm from the air",
     focus: "BEFORE: loose tufts scattered over the pasture. AFTER: the pasture is painted grass; the crops, hedges and fences are all still there.",
-    view: PRE + FARM + LOTS + `return air(FX - 40, FZ + 34, 24, FX + 6, FZ - 4, { steps: 160, settleMs: 4000 });` },
+    view: PRE + FARM + LOTS + `return air(FX - FW * 0.3, FZ + FD * 0.38, 22, FX - FW * 0.05, FZ + FD * 0.08, { steps: 160, settleMs: 4000 });` },
 ];
 
 const preset = layout3dPreset({
@@ -138,7 +156,7 @@ const preset = layout3dPreset({
 // the shared stage, unchanged, with what the views measured attached to its result
 preset.stage = new Function("return (async function grassStage(input) { const inner = (" + String(preset.stage) + ");"
   + " const r = await inner(input);"
-  + " try { r.grass = { report: window.__grassReport || null, broken: window.__grassBroken || [] }; } catch (_) {}"
+  + " try { r.grass = { report: window.__grassReport || null, broken: window.__grassBroken || [], farm: window.__grassFarm || null }; } catch (_) {}"
   + " return r; })")();
 // main's own farm bug (the nature lane's open item, on both builds): an updater
 // reading a freed buffer once the farm has been visited. Expected, noted, not

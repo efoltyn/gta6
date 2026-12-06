@@ -609,6 +609,9 @@
       if (pa) pa.crop = pasture;
       if (pb) { pb.crop = pasture; pb.sheep = true; }
     }
+    // the grazing, for a probe or a camera to find (the herds are live wildlife)
+    CBZ.farmPastures = parcels.filter(function (p) { return p.crop && p.crop.name === "pasture"; })
+      .map(function (p) { return { x: p.px, z: p.pz, w: p.w, d: p.d, sheep: !!p.sheep }; });
     for (const p of parcels) {
       // a pasture grows nothing loose (its sward is painted), but it still
       // takes the draws its tufts took, so every hedge, tree, herd and the
