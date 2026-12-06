@@ -1905,9 +1905,15 @@
        what makes leaving your feet look like leaving your feet: the body lifts
        off the bottom over about half a second. */
     const bedY = surf - depth;
-    const floatY = Math.max(bedY + 0.22, surf - FLOAT_DEPTH);
+    let floatY = Math.max(bedY + 0.22, surf - FLOAT_DEPTH);
+    /* A SEA SAMPLE THAT IS NOT A NUMBER IS NO WATER (2026-12-06, the same
+       guard as world/tsunami_debris.js flowStep): one full island tsunami
+       left a swimmer at NaN, because the float line eases from wherever it
+       was and NaN never comes back. Hold the last float line (or the bed's,
+       if that one is already lost). The NaN's source is not found yet. */
+    if (!Number.isFinite(floatY)) floatY = Number.isFinite(b._floatY) ? b._floatY : bedAt(b.pos.x, b.pos.z) + 0.22;
     if (entered) { b._floatY = b.pos.y; entrySplash(b, surf); MV.reset(m, b.pos); }
-    b._floatY = b._floatY == null ? floatY : b._floatY + (floatY - b._floatY) * (1 - Math.exp(-6 * dt));
+    b._floatY = b._floatY == null || !Number.isFinite(b._floatY) ? floatY : b._floatY + (floatY - b._floatY) * (1 - Math.exp(-6 * dt));
 
     // ANIMATION. Panic runs the cycle hot AND layers the thrash on top; both
     // ease, so a body that has just seen a fin comes apart over a beat rather
