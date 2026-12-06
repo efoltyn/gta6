@@ -332,17 +332,20 @@
       }
     }
 
-    // ---- perimeter: a visible, jumpable waterfront cap. Its collider is the
-    //      exact box that is drawn — no hidden four-metre collision slab around
-    //      a 1.4m cap, and no mathematical boundary inside the quay. ----
+    // ---- perimeter: the quay parapet. city/quayside.js draws it; this lays
+    //      its collider (the drawn parapet's box, jumpable into the water). ----
     function wall(x, z, w, d) {
       // visible cap: full length along the seawall, 1.4m thick, knee-high.
       // The collider uses those same visible dimensions and height. Walking
       // into it stops you like any wall, but a jump clears it into the harbor.
       const vw = w >= d ? w : 1.4, vd = d > w ? d : 1.4;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(vw, 0.55, vd), mat(0x9aa0a6));
-      m.position.set(x, 0.275, z); m.castShadow = false; m.receiveShadow = true; root.add(m);
-      CBZ.colliders.push({ minX: x - vw / 2, maxX: x + vw / 2, minZ: z - vd / 2, maxZ: z + vd / 2, ref: m, y0: 0, y1: 0.55 });
+      // city/quayside.js draws this run as a stone quay (parapet, coping,
+      // wall face, bollards, ladders); the collider below is the parapet
+      (CBZ._seawallRuns = CBZ._seawallRuns || []).push(w >= d
+        ? { x0: x - vw / 2, z0: z, x1: x + vw / 2, z1: z }
+        : { x0: x, z0: z - vd / 2, x1: x, z1: z + vd / 2 });
+      const col = { minX: x - vw / 2, maxX: x + vw / 2, minZ: z - vd / 2, maxZ: z + vd / 2, y0: 0, y1: 0.55 };
+      CBZ.colliders.push(col);
     }
     /* EVERY SEAWALL RUN GOES THROUGH THE SHARED ROAD-GAP LAW.
        (city/roadrules.js, CBZ.roadGapDefer.) The three authored gates below are

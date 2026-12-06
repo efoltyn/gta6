@@ -301,6 +301,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/racedrivers.js',
   'src/city/racecareer.js',
   'src/city/beach.js',
+  'src/city/quayside.js',
   'src/city/expansion.js',
   'src/city/bunkers.js',
   'src/city/snowboard.js',

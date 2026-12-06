@@ -84,7 +84,18 @@ async function stage(input) {
     }, 300000, 350);
     if (!playing) return { ok: false, err: "never reached city playing" };
     try { if (CBZ.setQualityLevel) CBZ.setQualityLevel(3); } catch (_) {}
-    await wait(45000);                                   // the world finishes building on the live loop
+    // The world finishes building on the live loop. It used to be a flat 45 s
+    // wait on every boot; now it is as long as the streamer still has work
+    // queued or the scene is still growing (6 s at least, 45 s at most).
+    {
+      const t0 = Date.now(); let last = -1, calm = 0;
+      while (Date.now() - t0 < 45000) {
+        await wait(500);
+        const st = CBZ.streamStats || {}, n = (CBZ.colliders ? CBZ.colliders.length : 0) + (st.built || 0);
+        calm = (!st.queued && n === last) ? calm + 1 : 0; last = n;
+        if (calm >= 4 && Date.now() - t0 > 6000) break;
+      }
+    }
     if (CBZ.setFPS) CBZ.setFPS(false);
     window.requestAnimationFrame = function () { return 0; };
     if (CBZ.dayPhase) CBZ.dayPhase(0.42);
