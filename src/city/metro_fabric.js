@@ -12,8 +12,9 @@
    2026-09-28: "don't kill the HDness"):
 
      * THE SILHOUETTE IS REAL GEOMETRY. Tower setback tiers, parapet walls
-       with a coping ring, rooftop plant (lift headhouses, AC units, water
-       tanks on the walk-ups), stepped crowns and the landmark spire,
+       with a coping ring, rooftop plant (headhouses with their doors, AC
+       units on curbs with their fans, exhaust fans, water tanks on legs on
+       the walk-ups, skylights on the sheds), stepped crowns and the spire,
        gable / hip / mansard / gambrel / sawtooth roofs WITH eaves (soffit +
        fascia, so the roof doesn't float when you look up at it), dormers,
        rowhouse cornices and stoops, house garages, chimneys and door hoods,
@@ -149,7 +150,6 @@
   function bayOf(b, sm) { return (b.v && b.v.bay) || sm[1]; }
   const DECKS = [0x6f6f6b, 0x86857f, 0x4d4b48, 0x958c80];
   const AWNINGS = [0x2f4f3a, 0x6b1f22, 0x1f2f4f, 0x2e2e30, 0x8a5a2a, 0x3d5a5a];
-  const PLANT = [0x8e908d, 0x9b9d99, 0x7c7f7d, 0xa7a49b];
 
   // ---------------------------------------------------------------------
   //  THE SHARED SHADER CODE
@@ -1124,46 +1124,440 @@
 
   // ---------------------------------------------------------------------
   //  ROOFTOP PLANT
+  //
+  //  What a services engineer puts on a flat roof, built from the parts the
+  //  real things have, at their real sizes, so a roof painted all grey
+  //  still says what stands on it:
+  //    HEADHOUSE (towers, offices, walk-ups): the stair / lift room in the
+  //      building's own masonry, its door on the side with the most open
+  //      roof. The facade shader paints that door the way it paints a street
+  //      door (the leaf set back in its opening, panels, a lamp lit at
+  //      night) and a coping band; geometry adds a steel hood over the door,
+  //      and on a lift room a frame proud of the wall and a vent louvre.
+  //    PACKAGED UNITS (towers, offices, malls, strips): a dark curb under
+  //      the cabinet; access panels at one end (M_CONCRETE's bay joints are
+  //      the panel seams), the louvred condenser coil at the other (F_SPEC's
+  //      stripes run up the face as slats); one or two fans on the lid, each
+  //      a shroud ring with the dark guard on it; a louvred outdoor-air hood.
+  //    EXHAUST FANS: upblast (curb, housing, flared windband) or mushroom
+  //      (curb, round hood). PLUMBING VENTS: thin pipes in a cluster.
+  //    WALK-UPS: the timber water tank where it always stood, now on four
+  //      steel legs with a floor; on about half of them one more thing: a
+  //      split condenser, a mushroom fan or a pair of vents.
+  //    SHEDS (ware): skylight strips on curbs, roof ventilators (turbines or
+  //      hooded cowls) between them down the middle.
+  //  Laid out the way an engineer would: square to the building, 1.2-1.5 m
+  //  in from the parapet, units of one model in a row on the side away from
+  //  the headhouse, nothing on the headhouse, its door landing or the tank.
+  //  Every size, count and spot is a hash of the building's position (no
+  //  rng stream: the near tile, the far tile and the census must agree).
+  //  The FAR tile keeps the headhouse box only, exactly as it always was.
+  //  No colliders: the plant never had any.
   // ---------------------------------------------------------------------
+  const PLANT = [0x8e908d, 0x9b9d99, 0x7c7f7d, 0xa7a49b];            // unit cabinets: greys, one beige
+  const P_CURB = 0x3f4143, P_COIL = 0x2b2d2f, P_GRILLE = 0x1d1e20, P_HUB = 0x6f7275, P_STEEL = 0x2e2f31;
+  const P_ALU = [0xb3b6b8, 0xa2a5a7, 0x979a9c];                       // spun aluminium fan hoods
+  const P_DOOR = [0x3e4751, 0x4c5047, 0x5c2b25, 0x30343a, 0x596068];  // painted steel doors
+  const P_PIPE = [0x56595c, 0x8f918f, 0xc9c8c2];                      // cast iron, galvanized, PVC
+
   function plantBox(x, z, hw, hd, y0, h, hex) { plain(hex); box(x, z, hw, hd, y0, y0 + h); }
-  function waterTank(x, z, y0) {
-    plain(0x2d2d2f); cylinder(x, z, 1.3, y0, y0 + 2.4, 8);
-    facade(0x7a5a3e, 0, M_METAL, 3, 1, 0); bFl = F_BLANK; bBay = q10(1.7); cylinder(x, z, 2.1, y0 + 2.4, y0 + 6.0, 8);
-    // conical cap
-    plain(0x4a3a2c);
-    need(9, 24);
-    const s = nv;
-    for (let j = 0; j < 8; j++) {
-      const a = (j / 8) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
-      vert(x + c * 2.2, y0 + 6.0, z + sn * 2.2, c * 0.7, 0.7, sn * 0.7, j, 0);
-    }
-    const ap = vert(x, y0 + 7.1, z, 0, 1, 0, 0, 1);
-    for (let j = 0; j < 8; j++) triIdx(s + j, s + ((j + 1) & 7), ap, 0, 1, 0);
+  // a cabinet's access panels: M_CONCRETE's bay joints are the seams, one
+  // panel to a u of width bw; F_BLANK and no storeys, so never a window.
+  // (Its v must be metres above the lot, as rwall writes it: the style's
+  // foot darkening and ground grime live below v 2.2.)
+  function panelBrush(hex, bw) { hexC(hex); bMode = M_CONCRETE; bFl = F_BLANK; bFh = 255; bBay = q10(bw); bTop = 0; bBays = 1; bDoor = 255; bVar = 0; }
+
+  // what already stands on the roof being written: rectangles, local frame
+  const TAKEN = [];
+  let nTaken = 0;
+  function take(x0, x1, z0, z1) { TAKEN[nTaken++] = x0; TAKEN[nTaken++] = x1; TAKEN[nTaken++] = z0; TAKEN[nTaken++] = z1; }
+  function isClear(x0, x1, z0, z1) {
+    for (let k = 0; k < nTaken; k += 4) if (x1 > TAKEN[k] && x0 < TAKEN[k + 1] && z1 > TAKEN[k + 2] && z0 < TAKEN[k + 3]) return false;
+    return true;
   }
-  // hash-placed plant on a deck rectangle (local frame)
-  function roofPlant(b, ox, oz, hw, hd, y, kind) {
-    const sx = b.x, sz = b.z;
-    const n = kind === "tower" ? 3 : kind === "office" ? 3 : kind === "apt" ? 2 : kind === "strip" ? 5 : kind === "mall" ? 9 : kind === "ware" ? 3 : 1;
-    if (hw < 2.5 || hd < 2.5) return;
-    if (kind === "tower" || kind === "office" || kind === "apt") {
-      // the lift/stair headhouse
-      const hh = kind === "apt" ? 1.6 : Math.min(hw * 0.32, 6), hdd = kind === "apt" ? 1.6 : Math.min(hd * 0.26, 4.5);
-      const px = ox + (hq(sx, sz, 901) - 0.5) * (hw - hh - 1) * 1.2, pz = oz + (hq(sx, sz, 902) - 0.5) * (hd - hdd - 1) * 1.2;
-      plantBox(px, pz, hh, hdd, y, kind === "apt" ? 2.7 : 4.2, shade(b.wall, 0.9));
-      if (FAR) return;
-      if (kind === "apt" && hq(sx, sz, 903) < 0.45 && hw > 5 && hd > 5) {
-        const tx = ox - Math.sign(px - ox || 1) * (hw * 0.45), tz = oz - Math.sign(pz - oz || 1) * (hd * 0.4);
-        waterTank(tx, tz, y);
+  // a free spot for a thing (ex, ez) half size inside the usable roof (ox,
+  // oz, uw, ud) with `gap` clear round it: six hashed tries, snapped to
+  // 25 cm. The spot is left in SX, SZ.
+  let SX = 0, SZ = 0;
+  function spot(sx, sz, salt, ox, oz, uw, ud, ex, ez, gap) {
+    const fx = uw - ex, fz = ud - ez;
+    if (fx < 0 || fz < 0) return false;
+    for (let t = 0; t < 6; t++) {
+      const x = ox + Math.round((hq(sx + t, sz, salt) - 0.5) * 8 * fx) / 4;
+      const z = oz + Math.round((hq(sx, sz + t, salt + 1) - 0.5) * 8 * fz) / 4;
+      if (isClear(x - ex - gap, x + ex + gap, z - ez - gap, z + ez + gap)) { SX = x; SZ = z; return true; }
+    }
+    return false;
+  }
+
+  // a small frame on the roof: s runs along (ax, az), t along (bx, bz)
+  let RO = 0, RP = 0, RAx = 1, RAz = 0, RBx = 0, RBz = 1;
+  function rframe(x, z, ax, az, bx, bz) { RO = x; RP = z; RAx = ax; RAz = az; RBx = bx; RBz = bz; }
+  function rq(s0, t0, y0, s1, t1, y1, s2, t2, y2, s3, t3, y3, hs, hy, ht, u0, v0, u1, v1) {
+    quad(RO + s0 * RAx + t0 * RBx, y0, RP + s0 * RAz + t0 * RBz, RO + s1 * RAx + t1 * RBx, y1, RP + s1 * RAz + t1 * RBz,
+      RO + s2 * RAx + t2 * RBx, y2, RP + s2 * RAz + t2 * RBz, RO + s3 * RAx + t3 * RBx, y3, RP + s3 * RAz + t3 * RBz,
+      hs * RAx + ht * RBx, hy, hs * RAz + ht * RBz, u0, v0, u1, v1);
+  }
+  // an upright face (s0, t0) -> (s1, t1), y0..y1, facing (hs, ht): u across
+  // it 0..u1, v metres above the lot. `slats`: u runs UP the face instead,
+  // so F_SPEC's stripes lie across it as louvre slats (u1 / 0.7 of them)
+  function rwall(s0, t0, s1, t1, y0, y1, hs, ht, u1, slats) {
+    if (slats) rq(s0, t0, y0, s0, t0, y1, s1, t1, y1, s1, t1, y0, hs, 0, ht, 0, 0, u1, Math.hypot(s1 - s0, t1 - t0));
+    else rq(s0, t0, y0, s1, t1, y0, s1, t1, y1, s0, t0, y1, hs, 0, ht, 0, y0 - GY, u1, y1 - GY);
+  }
+  function rtri(s0, t0, y0, s1, t1, y1, s2, t2, y2, hs, hy, ht) {
+    tri(RO + s0 * RAx + t0 * RBx, y0, RP + s0 * RAz + t0 * RBz, RO + s1 * RAx + t1 * RBx, y1, RP + s1 * RAz + t1 * RBz,
+      RO + s2 * RAx + t2 * RBx, y2, RP + s2 * RAz + t2 * RBz, hs * RAx + ht * RBx, hy, hs * RAz + ht * RBz, 0, 0, 1, 0, 0, 1);
+  }
+  // a flat face s0..s1 x t0..t1 at y, facing up (dy 1) or down (dy -1)
+  function rflat(s0, t0, s1, t1, y, dy) { rq(s0, t0, y, s1, t0, y, s1, t1, y, s0, t1, y, 0, dy, 0, 0, 0, s1 - s0, t1 - t0); }
+  // a box s0..s1 x t0..t1 x y0..y1; faces: 1 +s, 2 -s, 4 +t, 8 -t, 16 top, 32 underside
+  function rbox(s0, t0, s1, t1, y0, y1, faces) {
+    if (faces & 1) rwall(s1, t0, s1, t1, y0, y1, 1, 0, t1 - t0);
+    if (faces & 2) rwall(s0, t1, s0, t0, y0, y1, -1, 0, t1 - t0);
+    if (faces & 4) rwall(s1, t1, s0, t1, y0, y1, 0, 1, s1 - s0);
+    if (faces & 8) rwall(s0, t0, s1, t0, y0, y1, 0, -1, s1 - s0);
+    if (faces & 16) rflat(s0, t0, s1, t1, y1, 1);
+    if (faces & 32) rflat(s0, t0, s1, t1, y0, -1);
+  }
+
+  // a band from radius r0 at y0 to r1 at y1 (a frustum), normals off its slope
+  function frustum(cx, cz, r0, r1, y0, y1, seg) {
+    need((seg + 1) * 2, seg * 6);
+    const s = nv, L = Math.hypot(y1 - y0, r0 - r1) || 1, nh = (y1 - y0) / L, ny = (r0 - r1) / L;
+    for (let j = 0; j <= seg; j++) {
+      const a = (j / seg) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      vert(cx + c * r0, y0, cz + sn * r0, c * nh, ny, sn * nh, j, y0 - GY);
+      vert(cx + c * r1, y1, cz + sn * r1, c * nh, ny, sn * nh, j, y1 - GY);
+    }
+    for (let j = 0; j < seg; j++) {
+      const a = s + j * 2, b = a + 2, am = (j + 0.5) / seg * Math.PI * 2;
+      const hx = Math.cos(am) * nh, hz = Math.sin(am) * nh, wx = hx * tC + hz * tS, wz = -hx * tS + hz * tC;
+      triIdx(a, b, b + 1, wx, ny, wz); triIdx(a, b + 1, a + 1, wx, ny, wz);
+    }
+  }
+  // a cone from radius r at y0 to its point at y1
+  function cone(cx, cz, r, y0, y1, seg) {
+    need(seg + 1, seg * 3);
+    const s = nv, L = Math.hypot(y1 - y0, r) || 1, nh = (y1 - y0) / L, ny = r / L;
+    for (let j = 0; j < seg; j++) {
+      const a = (j / seg) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      vert(cx + c * r, y0, cz + sn * r, c * nh, ny, sn * nh, j, y0 - GY);
+    }
+    const ap = vert(cx, y1, cz, 0, 1, 0, 0, y1 - GY);
+    for (let j = 0; j < seg; j++) triIdx(s + j, s + ((j + 1) % seg), ap, 0, 1, 0);
+  }
+  // a flat disc facing up (or down); its centre vertex may take another
+  // colour (a fan's motor hub showing through the guard)
+  function disc(cx, cz, r, y, seg, hex, hubHex, down) {
+    need(seg + 1, seg * 3);
+    const ny = down ? -1 : 1;
+    hexC(hubHex == null ? hex : hubHex);
+    const c0 = vert(cx, y, cz, 0, ny, 0, 0, 0);
+    hexC(hex);
+    const s = nv;
+    for (let j = 0; j < seg; j++) {
+      const a = (j / seg) * Math.PI * 2;
+      vert(cx + Math.cos(a) * r, y, cz + Math.sin(a) * r, 0, ny, 0, r, 0);
+    }
+    for (let j = 0; j < seg; j++) triIdx(c0, s + j, s + ((j + 1) % seg), 0, ny, 0);
+  }
+  // a fan in its shroud ring, the dark guard flush on top
+  function fan(x, z, r, y0, y1, seg, hex) {
+    plain(hex); cylinder(x, z, r, y0, y1, seg);
+    disc(x, z, r, y1, seg, P_GRILLE, P_HUB);
+  }
+
+  /* A PACKAGED ROOFTOP UNIT centred (x, z) on the deck at y: the cabinet 2a
+     long (along frame X when ax, else Z), 2c wide, H tall, on a 0.36 m curb.
+     The condenser end (+s when sg is 1) has louvred coil guards on its
+     three faces and its fans on the lid; the panel end has the access
+     panels and the outdoor-air hood, 0.36 m out past -a. 50 triangles and
+     81 vertices with one fan, 74 and 108 with two. */
+  function rtu(x, z, y, a, c, H, ax, sg, hex) {
+    rframe(x, z, ax ? sg : 0, ax ? 0 : sg, ax ? 0 : 1, ax ? 1 : 0);
+    const yb = y + 0.36, yt = yb + H, e = 0.07;
+    plain(P_CURB);
+    rbox(-a + e, -c + e, a - e, c - e, y, yb, 15);
+    const cl = Math.min(Math.max(0.84 * a, 0.9), 1.8), sp = a - cl;   // the condenser's length, where it starts
+    // the panel end: an access panel to every ~0.9 m
+    const np = Math.max(1, Math.round((sp + a) / 0.9)), ne = Math.max(1, Math.round(2 * c / 0.9));
+    panelBrush(hex, (sp + a) / np);
+    rwall(-a, c, sp, c, yb, yt, 0, 1, np);
+    rwall(sp, -c, -a, -c, yb, yt, 0, -1, np);
+    bBay = q10(2 * c / ne);
+    rwall(-a, -c, -a, c, yb, yt, -1, 0, ne);
+    // the coil guards: slats every 9 cm
+    plain(P_COIL, M_PLAIN, F_SPEC);
+    const us = 0.7 * H / 0.09;
+    rwall(sp, c, a, c, yb, yt, 0, 1, us, true);
+    rwall(a, -c, sp, -c, yb, yt, 0, -1, us, true);
+    rwall(a, c, a, -c, yb, yt, 1, 0, us, true);
+    plain(hex);
+    rflat(-a, -c, a, c, yt, 1);
+    // the outdoor-air hood: a louvred wedge on the panel end, open below
+    const w = 0.72 * c, d = 0.34, yh = yt - 0.1, yl = yh - 0.55 * H;
+    plain(shade(hex, 0.94));
+    rtri(-a, -w, yh, -a, -w, yl, -a - d, -w, yl, 0, 0, -1);
+    rtri(-a, w, yh, -a - d, w, yl, -a, w, yl, 0, 0, 1);
+    plain(P_COIL, M_PLAIN, F_SPEC);
+    rq(-a, -w, yh, -a - d, -w, yl, -a - d, w, yl, -a, w, yh, -1, 1, 0, 0, 0, 0.7 * Math.hypot(d, yh - yl) / 0.07, 2 * w);
+    // the condenser fans (last: fan() leaves the brush on the guard)
+    const two = cl >= 1.6, rf = Math.min(0.38, 0.8 * c, (two ? cl / 4 : cl / 2) - 0.07);
+    for (let i = 0; i < (two ? 2 : 1); i++) {
+      const s = two ? sp + cl * (i ? 0.75 : 0.25) : sp + cl / 2;
+      fan(RO + s * RAx, RP + s * RAz, rf, yt, yt + 0.16, 8, hex);
+    }
+  }
+  // an upblast exhaust fan: the curb, the motor housing, the flared
+  // windband round its dark throat
+  function upblast(x, z, y, r, hex) {
+    plain(P_CURB); box(x, z, r + 0.1, r + 0.1, y, y + 0.3);
+    plain(hex); cylinder(x, z, r, y + 0.3, y + 0.78, 6);
+    frustum(x, z, r, r * 1.32, y + 0.78, y + 0.92, 6);
+    disc(x, z, r * 1.32, y + 0.92, 6, P_GRILLE, P_HUB);
+  }
+  // a mushroom (downblast) exhaust fan: the curb, the round hood over it
+  // (its skirt comes down past the curb's top: no gap shows)
+  function mushroom(x, z, y, r, hex) {
+    const k = r * 0.66;
+    plain(P_CURB); box(x, z, k, k, y, y + 0.36, true);
+    plain(hex); cylinder(x, z, r, y + 0.3, y + 0.42, 6);
+    cone(x, z, r, y + 0.42, y + 0.6, 6);
+  }
+  // plumbing vents: n thin pipes in a row 0.35 m apart (along X when ax)
+  function vents(x, z, y, n, ax, sx, sz) {
+    plain(P_PIPE[(hq(sx, sz, 975) * P_PIPE.length) | 0]);
+    for (let i = 0; i < n; i++) {
+      const o = (i - (n - 1) / 2) * 0.35, h = 0.42 + hq(sx + i, sz, 976) * 0.36;
+      cylinder(ax ? x + o : x, ax ? z : z + o, 0.055, y, y + h, 4);
+    }
+  }
+  // a split-system condenser (a walk-up's): coil guards all round, its fan
+  // on the lid
+  function condenser(x, z, y, k, h, hex) {
+    rframe(x, z, 1, 0, 0, 1);
+    const y0 = y, y1 = y0 + h, us = 0.7 * h / 0.08;
+    plain(P_COIL, M_PLAIN, F_SPEC);
+    rwall(k, -k, k, k, y0, y1, 1, 0, us, true); rwall(-k, k, -k, -k, y0, y1, -1, 0, us, true);
+    rwall(k, k, -k, k, y0, y1, 0, 1, us, true); rwall(-k, -k, k, -k, y0, y1, 0, -1, us, true);
+    plain(hex); rflat(-k, -k, k, k, y1, 1);
+    fan(x, z, k * 0.72, y1, y1 + 0.05, 6, hex);
+  }
+  // a turbine ventilator: a square base, the vaned head (F_SPEC's stripes
+  // round the cylinder are its vanes), a low cap
+  function turbine(x, z, y, r) {
+    plain(P_CURB); box(x, z, r + 0.08, r + 0.08, y, y + 0.28);
+    plain(0xa9acae, M_PLAIN, F_SPEC); cylinder(x, z, r, y + 0.28, y + 0.72, 8);
+    plain(0xb6b9bb); cone(x, z, r * 1.04, y + 0.72, y + 0.88, 8);
+  }
+  // a gravity ventilator: a square upstand under a hipped hood
+  function cowl(x, z, y, k) {
+    plain(P_CURB); box(x, z, k, k, y, y + 0.45);
+    plain(0x9a9d9f); pyramid(x, z, k + 0.12, 0.08, y + 0.45, y + 0.78);
+  }
+  // the timber water tank on its steel stand: four legs, the tank's floor,
+  // the staved and hooped tub (M_METAL's seams and girts), the conical roof
+  function waterTank(x, z, y0) {
+    plain(P_STEEL);
+    for (let i = 0; i < 4; i++) cylinder(x + (i & 1 ? 1.35 : -1.35), z + (i & 2 ? 1.35 : -1.35), 0.12, y0, y0 + 2.4, 3);
+    disc(x, z, 2.1, y0 + 2.4, 8, 0x3b3430, null, true);
+    facade(0x7a5a3e, 0, M_METAL, 3, 1, 0); bFl = F_BLANK; bBay = q10(1.7); cylinder(x, z, 2.1, y0 + 2.4, y0 + 6.0, 8);
+    plain(0x4a3a2c); cone(x, z, 2.2, y0 + 6.0, y0 + 7.1, 8);
+  }
+
+  /* THE STAIR / LIFT HEADHOUSE centred (x, z), (hw, hd) half size, h tall,
+     its door on face k (FK). Its walls are the building's own masonry
+     (glass and metal buildings: concrete), blank, with v counted from the
+     roof, so the facade shader draws what it draws at street level: the
+     panelled door set back 15 cm in its opening (F_DOOR, its lamp lit at
+     night), a dark flashing band at the foot, and a light coping band at
+     the head (the style's band over the storey top, put 0.45 m under the
+     top). Real geometry adds what the shader cannot: the door frame 11 cm
+     proud of the wall and a steel hood over it, and on a lift room a vent
+     louvre high on another face. */
+  function stairHead(b, x, z, hw, hd, y, h, k, big, sx, sz) {
+    const sm = STYLE[b.style] || STYLE.stone;
+    let mode = sm[0];
+    if (mode === M_ROW) mode = M_BRICK;              // (a row's door stands on a stoop, 0.55 m up)
+    if (mode !== M_DECO && mode !== M_STONE && mode !== M_BRICK && mode !== M_CONCRETE && mode !== M_STUCCO) mode = M_CONCRETE;
+    const bw0 = Math.min(3.2, Math.max(1.5, bayOf(b, sm)));
+    facade(b.wall, b.glass, mode, 3.0, bw0, h - 0.45);
+    let doff = 0;
+    for (let f = 0; f < 4; f++) {
+      const F = FK[f], len = faceLen(f, hw, hd), bays = Math.max(1, Math.round(len / bw0));
+      bBay = q10(len / bays); bBays = bays; bFl = F_BLANK; bDoor = 255;
+      if (f === k) {
+        bFl |= F_DOOR; bDoor = Math.min(bays - 1, (hq(sx, sz, 904) * bays) | 0);
+        doff = (bDoor + 0.5) * len / bays - len / 2;
+      }
+      const ax = x + F.lx * hw, az = z + F.lz * hd, bx = ax + F.rx * len, bz = az + F.rz * len;
+      quad(ax, y, az, bx, y, bz, bx, y + h, bz, ax, y + h, az, F.nx, 0, F.nz, 0, 0, bays, h);
+    }
+    plain(deckOf(b), M_DECK);
+    topQuad(x, z, hw, hd, y + h);
+    // the steel hood over the door. HARNESS TRAP: it is placed for MF_MAIN's
+    // door (1.1 m wide, 0.02-2.27 m up, in the middle of bay bDoor); if that
+    // door changes size or place, move the hood (and the frame below) too.
+    const f = FK[k], yd = y + 2.3;
+    rframe(x + f.nx * hw + f.rx * doff, z + f.nz * hd + f.rz * doff, f.rx, f.rz, f.nx, f.nz);
+    plain(0x6c7074);
+    rq(-0.8, 0, yd + 0.13, 0.8, 0, yd + 0.13, 0.8, 0.46, yd + 0.08, -0.8, 0.46, yd + 0.08, 0, 1, 0.3, 0, 0, 1.6, 0.46);
+    rwall(-0.8, 0.46, 0.8, 0.46, yd, yd + 0.08, 0, 1, 1);
+    rflat(-0.8, 0, 0.8, 0.46, yd, -1);
+    if (!big) return;
+    // a lift room's door also has a pressed-steel frame proud of the wall
+    plain(P_DOOR[(hq(sx, sz, 905) * P_DOOR.length) | 0]);
+    rwall(-0.67, 0.11, -0.55, 0.11, y, yd, 0, 1, 1); rwall(0.55, 0.11, 0.67, 0.11, y, yd, 0, 1, 1);
+    // and a vent louvre high on another face (the motor room's air)
+    const k2 = (k + (hq(sx, sz, 906) < 0.5 ? 1 : 3)) & 3, f2 = FK[k2];
+    const lw = Math.min(0.6, faceLen(k2, hw, hd) / 2 - 0.3), yl1 = y + h - 0.7, yl0 = yl1 - 0.9;
+    rframe(x + f2.nx * hw, z + f2.nz * hd, f2.rx, f2.rz, f2.nx, f2.nz);
+    plain(P_COIL, M_PLAIN, F_SPEC); rwall(-lw, 0.06, lw, 0.06, yl0, yl1, 0, 1, 0.7 * 0.9 / 0.075, true);
+    plain(shade(b.wall, 0.8)); rflat(-lw, 0, lw, 0.06, yl1, 1);
+  }
+
+  /* ROWS OF PACKAGED UNITS: n of one model, in a row along the deck's long
+     axis on the side away from the headhouse (away* = -1 / 1, 0 none), a
+     second row when the first is full; a unit that would stand on
+     something already there is left out. */
+  function unitRows(sx, sz, ox, oz, uw, ud, y, n, L, W, H, hex, awayX, awayZ) {
+    const ax = uw >= ud, La = ax ? uw : ud, Lc = ax ? ud : uw;
+    const turn = hq(sx, sz, 935) < 0.3;                       // the units stand across the row
+    const ux = turn ? !ax : ax;                                // a unit's length runs along frame X
+    const sg = hq(sx, sz, 936) < 0.5 ? 1 : -1;                 // which end is the condenser
+    const ra = (turn ? W : L + 0.36) / 2, rc = (turn ? L + 0.36 : W) / 2;   // half extents along / across the row
+    if (La < ra || Lc < rc) return;
+    const gap = 1.3 + hq(sx, sz, 937) * 1.1, pitch = 2 * ra + gap;
+    const per = Math.max(1, Math.floor((2 * La + gap) / pitch));
+    let side = ax ? awayZ : awayX;
+    if (!side) side = hq(sx, sz, 939) < 0.5 ? 1 : -1;
+    const cm = Lc - rc, lines = [side * cm * 0.55, -side * cm * 0.55, side * cm, -side * cm];
+    let left = n;
+    for (let li = 0; li < lines.length && left > 0; li++) {
+      // spread over the row, each unit over the part of the floor it serves,
+      // or bunched up (a hash between the two)
+      const c = lines[li], k = Math.min(left, per);
+      const p = Math.max(pitch, (2 * La / k) * (0.55 + 0.45 * hq(sx, sz, 940))), span = (k - 1) * p + 2 * ra;
+      const a0 = -La + ra + hq(sx + li, sz, 938) * Math.max(0, 2 * La - span);
+      for (let i = 0; i < k && left > 0; i++) {
+        const a = a0 + i * p;
+        const cx = ax ? ox + a : ox + c, cz = ax ? oz + c : oz + a, ex = ax ? ra : rc, ez = ax ? rc : ra;
+        if (!isClear(cx - ex - 0.6, cx + ex + 0.6, cz - ez - 0.6, cz + ez + 0.6)) continue;
+        take(cx - ex, cx + ex, cz - ez, cz + ez);
+        // the cabinet sits 0.18 m off its footprint's centre, away from its hood
+        rtu(ux ? cx + sg * 0.18 : cx, ux ? cz : cz + sg * 0.18, y, L / 2, W / 2, H, ux, sg, hex);
+        left--;
       }
     }
-    if (FAR) return;
-    for (let i = 0; i < n; i++) {
-      if (hq(sx + i, sz, 910) < 0.3) continue;
-      const w = kind === "ware" ? 0.7 : 1.2 + hq(sx, sz + i, 911) * 1.0, d = kind === "ware" ? 0.7 : 0.9 + hq(sx + i, sz + i, 912) * 0.7;
-      const h = kind === "ware" ? 1.0 : 1.2 + hq(sx, sz, 913 + i) * 0.8;
-      const px = ox + (hq(sx, sz, 920 + i) - 0.5) * Math.max(0, hw - w - 1.2) * 2, pz = oz + (hq(sx, sz, 940 + i) - 0.5) * Math.max(0, hd - d - 1.2) * 2;
-      plantBox(px, pz, w, d, y, h, PLANT[(hq(sx, sz, 960 + i) * 4) | 0]);
+  }
+  // a walk-up: on about half of them one more thing, a split condenser, a
+  // mushroom fan or a pair of plumbing vents (walk-ups are most of the
+  // metro's roofs: what each one carries is what a tile carries)
+  function aptRoof(sx, sz, ox, oz, uw, ud, y) {
+    if (hq(sx, sz, 950) >= 0.5) return;
+    const pick = hq(sx, sz, 951);
+    if (pick < 0.35) {
+      const k = 0.42 + hq(sx, sz, 952) * 0.1;
+      if (spot(sx, sz, 953, ox, oz, uw, ud, k, k, 0.6)) {
+        condenser(SX, SZ, y, k, 0.72 + hq(sx, sz, 954) * 0.2, PLANT[(hq(sx, sz, 934) * PLANT.length) | 0]);
+        take(SX - k, SX + k, SZ - k, SZ + k);
+      }
+    } else if (pick < 0.7) {
+      const r = 0.3 + hq(sx, sz, 952) * 0.1;
+      if (spot(sx, sz, 953, ox, oz, uw, ud, r, r, 0.6)) { mushroom(SX, SZ, y, r, P_ALU[(hq(sx, sz, 964) * P_ALU.length) | 0]); take(SX - r, SX + r, SZ - r, SZ + r); }
+    } else if (spot(sx, sz, 957, ox, oz, uw, ud, 0.4, 0.15, 0.4)) vents(SX, SZ, y, 2, true, sx, sz);
+  }
+  // a shed (ware): skylight strips across the roof on curbs, and roof
+  // ventilators (turbines, or hooded cowls) down the middle between them
+  function shedRoof(sx, sz, ox, oz, uw, ud, y) {
+    const ax = uw >= ud, La = ax ? uw : ud, Lc = ax ? ud : uw;
+    rframe(ox, oz, ax ? 1 : 0, ax ? 0 : 1, ax ? 0 : 1, ax ? 1 : 0);
+    const ns = Math.max(1, Math.min(6, Math.floor(2 * La / (9 + hq(sx, sz, 980) * 4)))), step = 2 * La / ns;
+    const half = Math.max(1, Lc - 0.5);
+    for (let i = 0; i < ns; i++) {
+      const s = -La + (i + 0.5) * step;
+      plain(P_CURB); rbox(s - 0.7, -half, s + 0.7, half, y, y + 0.32, 15);
+      plain(0x3a4a55, M_GLASSROOF); rflat(s - 0.7, -half, s + 0.7, half, y + 0.32, 1);
     }
+    const tur = hq(sx, sz, 981) < 0.55;
+    const nv2 = ns > 1 ? ns - 1 : 2, every = nv2 > 4 ? 2 : 1;
+    for (let i = 0; i < nv2; i += every) {
+      const s = ns > 1 ? -La + (i + 1) * step : (i ? 0.5 : -0.5) * La;
+      const x = RO + s * RAx, z = RP + s * RAz;
+      if (tur) turbine(x, z, y, 0.3); else cowl(x, z, y, 0.42);
+    }
+  }
+
+  // the plant on a deck rectangle (ox, oz, hw, hd: local frame, just inside
+  // the parapet) at y; kind tower / office / apt / strip / mall / ware
+  function roofPlant(b, ox, oz, hw, hd, y, kind) {
+    const sx = b.x, sz = b.z;
+    if (hw < 2.5 || hd < 2.5) return;
+    nTaken = 0;
+    const apt = kind === "apt";
+    let awayX = 0, awayZ = 0;
+    if (apt || kind === "tower" || kind === "office") {
+      // the lift / stair headhouse: size and spot as they always were (the
+      // far tile draws this same box)
+      const hh = apt ? 1.6 : Math.min(hw * 0.32, 6), hdd = apt ? 1.6 : Math.min(hd * 0.26, 4.5), hH = apt ? 2.7 : 4.2;
+      const px = ox + (hq(sx, sz, 901) - 0.5) * (hw - hh - 1) * 1.2, pz = oz + (hq(sx, sz, 902) - 0.5) * (hd - hdd - 1) * 1.2;
+      if (FAR) { plantBox(px, pz, hh, hdd, y, hH, shade(b.wall, 0.9)); return; }
+      awayX = px > ox ? -1 : 1; awayZ = pz > oz ? -1 : 1;
+      // a walk-up's water tank, in the corner away from it
+      if (apt && hq(sx, sz, 903) < 0.45 && hw > 5 && hd > 5) {
+        const tx = ox - Math.sign(px - ox || 1) * (hw * 0.45), tz = oz - Math.sign(pz - oz || 1) * (hd * 0.4);
+        waterTank(tx, tz, y);
+        take(tx - 2.3, tx + 2.3, tz - 2.3, tz + 2.3);
+      }
+      // the door opens on the most open roof, never onto the tank
+      let k = 0, best = -1e9;
+      for (let i = 0; i < 4; i++) {
+        const f = FK[i];
+        const open = f.nx > 0 ? ox + hw - px - hh : f.nx < 0 ? px - hh - ox + hw : f.nz > 0 ? oz + hd - pz - hdd : pz - hdd - oz + hd;
+        const lx = px + f.nx * (hh + 1), lz = pz + f.nz * (hdd + 1), ex = f.nx ? 1 : hh, ez = f.nz ? 1 : hdd;
+        const score = open - (isClear(lx - ex, lx + ex, lz - ez, lz + ez) ? 0 : 100);
+        if (score > best) { best = score; k = i; }
+      }
+      stairHead(b, px, pz, hh, hdd, y, hH, k, !apt, sx, sz);
+      take(px - hh - 0.7, px + hh + 0.7, pz - hdd - 0.7, pz + hdd + 0.7);
+      // and keep its landing clear
+      const f = FK[k], lx = px + f.nx * (hh + 1.2), lz = pz + f.nz * (hdd + 1.2), ex = f.nx ? 1.2 : hh, ez = f.nz ? 1.2 : hdd;
+      take(lx - ex, lx + ex, lz - ez, lz + ez);
+    }
+    if (FAR) return;
+    // the plant stays 1.2-1.5 m in from the parapet
+    const m = Math.min(1.5, 0.6 + 0.12 * Math.min(hw, hd)), uw = hw - m, ud = hd - m;
+    if (uw < 0.8 || ud < 0.8) return;
+    if (kind === "ware") { shedRoof(sx, sz, ox, oz, uw, ud, y); return; }
+    if (apt) { aptRoof(sx, sz, ox, oz, uw, ud, y); return; }
+    if (kind === "mall" && b.shop) take(ox - 0.8 * (hw + 3) - 0.5, ox + 0.8 * (hw + 3) + 0.5, oz - 5.6, oz + 5.6);   // the hall's skylight (mall())
+    if (kind === "tower" && b.h >= 70) take(b.x - 1, b.x + 1, b.z - 1, b.z + 1);   // the aircraft beacon (city/metro.js lodLights)
+    // the packaged units: one model per roof, more of them on a bigger roof.
+    // HARNESS TRAP: how many units, fans and walk-up extras there are is set
+    // by the tiles' vertex budget, not by taste. A near tile over 65,535
+    // vertices is cut into one more mesh (finish(): one more draw call, and
+    // one more in the shadow pass). In Dec 2026 several tiles sat a few
+    // thousand vertices under a cut (karvel 7,-3, kingsport -5,1,
+    // neonreef-ring -3,-1). More plant per roof means more draw calls:
+    // build every near tile in node and count before raising these.
+    const big = kind === "tower" || kind === "office";
+    const per = kind === "tower" ? 600 : big ? 800 : 850, most = kind === "tower" ? 2 : big ? 3 : kind === "strip" ? 5 : 8;
+    const n = Math.min(most, Math.max(1, Math.floor(4 * uw * ud / per + hq(sx, sz, 930))));
+    const L = (big ? 2.4 : 1.9) + hq(sx, sz, 931) * (big ? 1.6 : 1.4);
+    const W = Math.min(2.2, Math.max(1.2, 0.46 * L + hq(sx, sz, 932) * 0.4)), H = (big ? 1.2 : 1.1) + hq(sx, sz, 933) * 0.4;
+    unitRows(sx, sz, ox, oz, uw, ud, y, n, L, W, H, PLANT[(hq(sx, sz, 934) * PLANT.length) | 0], awayX, awayZ);
+    // exhaust fans: kitchens, toilets, the car park
+    const nf = kind === "mall" ? 2 + (hq(sx, sz, 960) < 0.5 ? 1 : 0) : kind === "strip" ? 1 + (hq(sx, sz, 960) < 0.5 ? 1 : 0) : hq(sx, sz, 960) < 0.6 ? 1 : 0;
+    for (let i = 0; i < nf; i++) {
+      const r = 0.26 + hq(sx + i, sz, 961) * 0.14, up = hq(sx + i, sz, 962) < 0.5, e = up ? r + 0.1 : r;
+      if (!spot(sx + 9 * i, sz, 963, ox, oz, uw, ud, e, e, 0.9)) continue;
+      const hex = P_ALU[(hq(sx + i, sz, 964) * P_ALU.length) | 0];
+      if (up) upblast(SX, SZ, y, r, hex); else mushroom(SX, SZ, y, r, hex);
+      take(SX - e, SX + e, SZ - e, SZ + e);
+    }
+    // a cluster of plumbing vents
+    if (hq(sx, sz, 970) < 0.8 && spot(sx, sz, 971, ox, oz, uw, ud, 0.5, 0.15, 0.5)) vents(SX, SZ, y, hq(sx, sz, 972) < 0.4 ? 3 : 2, true, sx, sz);
   }
 
   // ---------------------------------------------------------------------

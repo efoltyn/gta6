@@ -5,6 +5,7 @@
        node tools/build-disaster-page.mjs
 
      Natural Disaster Survival, standing alone: index.html minus the 438
+     Natural Disaster Survival, standing alone: index.html minus the 430
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1165,7 +1166,7 @@ document.body.appendChild(b);}}catch(e){}})();
      register ONE style and must load after it. The generalisation of what
      govcomplex.js does to this same office shell: a spec at the call site.
      Inert until a caller passes {dress:{style}} (or ?cfg_FACADE_KIT_CITY=1). -->
-<script src="src/city/facade_kit.js?v=winfall1203+bld1122a+bld1122e"></script>
+<script src="src/city/facade_kit.js?v=winfall1203+bld1122a+bld1122e+ms1206"></script>
 <script src="src/city/facades/brick.js?v=mrg10200048+bld1122b"></script>
 <script src="src/city/facades/stone.js?v=mrg10200048"></script>
 <script src="src/city/facades/mosque.js?v=mrg10200048"></script>
@@ -1189,7 +1190,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/pencil.js?v=faccom1020"></script>
 <script src="src/city/facades/postmodern.js?v=faccom1020"></script>
 <script src="src/city/facades/neogothic.js?v=faccom1020"></script>
-<script src="src/city/facades/megabrace.js?v=winfall1203+bld1122e"></script>
+<script src="src/city/facades/megabrace.js?v=winfall1203+bld1122e+fac2"></script>
 <!-- HOUSE GRAMMARS. The same contract written for the DOMESTIC end of the range:
      every one of these owns a real roof (gable, hip, tile, turret, floating
      plane) where the shell had a parapet, and every one dresses AROUND the base
@@ -1209,6 +1210,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/ranch.js?v=house1020b"></script>
 <script src="src/city/facades/brickhouse.js?v=house1020b"></script>
 <script src="src/city/facades/commercial.js?v=bld1122a+bld1122e"></script>
+<!-- the small towns' one- and two-storey shops (towngen.js names it; the
+     automatic pick gives it to every 1-2 storey shop with no spec) -->
+<script src="src/city/facades/mainstreet.js?v=ms1206"></script>
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->

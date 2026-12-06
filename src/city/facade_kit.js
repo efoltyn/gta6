@@ -729,19 +729,50 @@
     F.box(ctx, f, 0, sign1 + 0.06, f.span + 0.06, 0.12, P + 0.12, F.shade(cornC, 0.8));
     F.box(ctx, f, 0, sign1 + 0.18, f.span + 0.14, 0.14, P + 0.28, cornC);
     F.box(ctx, f, 0, sign1 + 0.29, f.span + 0.18, 0.07, P + 0.33, F.shade(cornC, 1.07));
-    // the awning: a canvas shed over each run, its valance hanging
-    if (o.awning != null) {
-      const ad = Math.min(1.2, Math.max(0.8, FH * 0.3));
-      const ay = HEAD - 0.02;
+    /* THE AWNINGS: one canvas shed per window bay, not one per half-front.
+       It was four stacked boxes per run (a staircase of red slabs 12 m long
+       when you looked along the street). Now each bay's canvas is one
+       sloped sheet (ctx.beam: a box laid along the slope), hung from a
+       wall rail, held by two drop arms, a valance on its front edge. A host
+       without ctx.beam (the dry measuring pass) gets a box of the same
+       reach, which is all that pass reads. */
+    const pt = function (t, y, off) {
+      const n = f.out * (f.halfN + off);
+      return f.horiz ? [t, y, n] : [n, y, t];
+    };
+    // a shop's own front (the host keeps this bay clear and hangs its own
+    // per-bay awnings there: buildings.js signAwning) takes no second set.
+    // The beams below are not cut by the keep-clear pass, so ask first.
+    const hostFront = Array.isArray(ctx.keepClear) && ctx.keepClear.some(function (k) {
+      const p = pt(0, HEAD - 0.3, 0.6);
+      return p[0] > k.x0 && p[0] < k.x1 && p[1] > (k.y0 == null ? -1e9 : k.y0) && p[1] < (k.y1 == null ? 1e9 : k.y1) && p[2] > k.z0 && p[2] < k.z1;
+    });
+    if (o.awning != null && !hostFront) {
+      const ad = Math.min(1.2, Math.max(0.8, FH * 0.3)), drop = 0.5;
+      const ay = HEAD - 0.02, ARM = 0x2b2e33;
+      const nx = f.horiz ? 0 : f.out, nz = f.horiz ? f.out : 0;
       for (const r of runs) {
         const len = r[1] - r[0];
         if (len < 1.0) continue;
-        const tc = (r[0] + r[1]) / 2;
-        for (let s2 = 0; s2 < 4; s2++) {
-          const u = (s2 + 0.5) / 4;
-          F.box(ctx, f, tc, ay - u * 0.5, len - 0.12, 0.5 / 4 + 0.03, ad * (s2 + 1) / 4, s2 % 2 ? o.awning : F.shade(o.awning, 0.9), P);
+        const m = Math.max(1, Math.round(len / 4.6)), step = len / m;
+        for (let i = 0; i < m; i++) {
+          const tc = r[0] + (i + 0.5) * step, alen = step - 0.3;
+          const shade = (i % 2) ? o.awning : F.shade(o.awning, 0.94);
+          if (ctx.beam) {
+            const a = pt(tc, ay, P), b = pt(tc, ay - drop, P + ad);
+            ctx.beam(a[0], a[1], a[2], b[0], b[1], b[2], alen, 0.03, nx, nz, shade);
+            for (const sg of [-1, 1]) {
+              const te = tc + sg * (alen / 2 - 0.2);
+              const a2 = pt(te, ay - drop - 0.55, P + 0.02), b2 = pt(te, ay - drop + 0.02, P + ad - 0.03);
+              ctx.beam(a2[0], a2[1], a2[2], b2[0], b2[1], b2[2], 0.035, 0.035, f.horiz ? 1 : 0, f.horiz ? 0 : 1, ARM);
+              F.box(ctx, f, te, ay - drop - 0.55, 0.1, 0.1, 0.02, ARM, P);           // the arm's wall plate
+            }
+          } else {
+            F.box(ctx, f, tc, ay - drop / 2, alen, drop, ad, shade, P);
+          }
+          F.box(ctx, f, tc, ay + 0.03, alen + 0.06, 0.06, 0.06, ARM, P);              // the wall rail
+          F.box(ctx, f, tc, ay - drop - 0.09, alen, 0.18, 0.03, F.shade(o.awning, 0.8), P + ad - 0.03);
         }
-        F.box(ctx, f, tc, ay - 0.5 - 0.11, len - 0.12, 0.22, 0.04, F.shade(o.awning, 0.85), P + ad - 0.04);
       }
     }
     return { top: sign1 + 0.36, head: HEAD, bulk: BULK, pierW: pierW };
@@ -837,7 +868,10 @@
     // car dealer all arrive as "showroom", and only the call site knows which
     // (buildings.js / towngen.js name commercial.js's showroom / garage)
     if (use === "showroom" || use === "deck") id = st >= 2 ? fam.shop : null;
-    else if (use === "shop") id = st >= 10 ? fam.tall : fam.shop;
+    // a one- or two-storey shop is a main street building in every family
+    // (facades/mainstreet.js): the loft and the bank front run their own
+    // storefront from two storeys up and were a tan box on a one-storey shop
+    else if (use === "shop") id = st >= 10 ? fam.tall : (st <= 2 && REG.has("mainstreet")) ? "mainstreet" : fam.shop;
     else id = st >= 10 ? fam.tall : st >= 4 ? fam.mid : fam.low;
     const def = id ? REG.get(id) : null;
     if (!def || st < def.minStoreys || st > def.maxStoreys) return null;
