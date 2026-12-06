@@ -684,6 +684,14 @@
         const at = r.vertical ? opts.near.z - r.z : opts.near.x - r.x;
         along = Math.max(-spread, Math.min(spread, at + (rnd() - 0.5) * 1.6 * opts.maxDist));
       }
+      // A NETWORK LEG'S RECORD RUNS PAST ITS DECK (city/highwaynet.js: the
+      // record goes corner to corner, the deck leaves it at the curve's
+      // tangent). A car is put where the deck is, never on the grass corner.
+      if (r.deckLo != null) {
+        const c = r.vertical ? r.z : r.x, lo = r.deckLo - c + 6, hi = r.deckHi - c - 6;
+        if (!(hi > lo)) continue;
+        if (along < lo || along > hi) along = lo + rnd() * (hi - lo);
+      }
       const dirSign = rnd() < 0.5 ? 1 : -1;
       const laneIdx = (rnd() * lanesPerDir(r)) | 0;
       const lane = laneCenter(r, dirSign, laneIdx);

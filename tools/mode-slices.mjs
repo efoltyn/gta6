@@ -210,6 +210,7 @@ function isFacadeScript(f) {
 const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/continent.js',
   'src/city/highways.js',
+  'src/city/roadbridges.js',
   'src/city/metroplan.js',
   'src/city/metro_fabric.js',
   'src/city/metro_ground.js',

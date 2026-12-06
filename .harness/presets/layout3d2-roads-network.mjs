@@ -1,0 +1,77 @@
+/* layout3d2-roads-network — the road network outside downtown and the metro
+   grids: the country roads and the links between places, how a freeway ends,
+   the ghost road beds at corners, and the bridges. One page per finding.
+
+   Every view finds its place from a fixed world coordinate (the plan's own
+   numbers: world/worldplan.js), so the same camera stands over the same
+   ground on the build before and the build after. */
+import { layout3dPreset } from "./lib/layout3d-stage.mjs";
+
+// standing on the road, at a driver's eye height, looking along it
+const eye = (x, z, tx, tz, h) => `
+  const f = (a, b) => (CBZ.floorAt ? CBZ.floorAt(a, b) : 0) || 0;
+  const y = f(${x}, ${z}), y2 = f(${tx}, ${tz});
+  return { pos: [${x}, y + ${h || 1.35}, ${z}], look: [${tx}, y2 + 1.1, ${tz}], fov: 58, far: 4000,
+    stand: [${x}, y + 0.3, ${z}], steps: 90, settleMs: 3500, again: true };`;
+
+export default layout3dPreset({
+  id: "layout3d2-roads-network",
+  title: "Road network",
+  description: "Country roads, links, freeway ends and bridges outside downtown and the metro grids",
+  subjects: [
+    { id: "pass-road-from-above", kind: "layout", label: "The Mercy Pass Road from 2,600 m (north is up)",
+      focus: "BEFORE: one ruled line 4.7 km long, straight over the range. AFTER: it winds: round the Governor's wood, past the Mansion's gate, two bends up to the saddle and two down the far side.",
+      view: `return H.top(-1950, -4700, 2600);` },
+    { id: "pass-road-drivers-seat", kind: "layout", label: "Driving north up the Mercy Pass Road",
+      focus: "BEFORE: the road runs dead straight to the horizon. AFTER: it bends away up to the pass between the hills.",
+      view: eye(-1948, -4180, -1948, -4560) },
+    { id: "pass-road-end", kind: "layout", label: "The north end of the Mercy Pass Road, at the Cliff House",
+      focus: "BEFORE: the road stops square in a field and a driveway dog-legs off its side to the estate. AFTER: it comes down to the estate's own gate and ends in a turning circle.",
+      view: `return H.air(-2080, -6830, 190, -1760, -7230);` },
+    { id: "coast-freeway-north-end", kind: "layout", label: "Where the Coast Freeway met Brandt Road, in the woods",
+      focus: "BEFORE: six lanes of freeway end in a T on a two-lane country road. AFTER: the freeway ends 1.2 km south at the Crosstown junction; an ordinary two-lane road comes up to meet Brandt Road here.",
+      view: `return H.air(-2150, -2080, 120, -2350, -2350);` },
+    { id: "coast-road-from-above", kind: "layout", label: "North of the Crosstown junction from 900 m (north is up)",
+      focus: "BEFORE: the six-lane freeway carries on north as a ruled line to nowhere but a country lane. AFTER: the freeway stops at the junction at the bottom; a two-lane road goes on, through one double bend.",
+      view: `return H.top(-2330, -1760, 900);` },
+    { id: "brandt-road-from-above", kind: "layout", label: "Brandt Road from 1,200 m (north is up)",
+      focus: "BEFORE: 3.3 km ruled dead straight through the woods. AFTER: it swings south and comes back to its line before the crossing.",
+      view: `return H.top(-1100, -2290, 1200);` },
+    { id: "brandt-road-drivers-seat", kind: "layout", label: "Driving east along Brandt Road",
+      focus: "BEFORE: straight to the horizon. AFTER: a long right-hand bend ahead, then back left.",
+      view: eye(-1900, -2348, -1640, -2340) },
+    { id: "mbeya-road-from-above", kind: "layout", label: "The Mbeya Road from 1,100 m (north is up)",
+      focus: "BEFORE: a 2 km ruled line from the freeway to the villages. AFTER: one long double bend on the way.",
+      view: `return H.top(-3400, -1620, 1100);` },
+    { id: "overseas-highway-from-above", kind: "layout", label: "The Overseas Highway down the desert, from 2,400 m (north is up)",
+      focus: "BEFORE: dead straight for 5.5 km. AFTER: two long bends through the desert; straight past the gas stop and out along the cape.",
+      view: `return H.top(5950, 4300, 2400);` },
+    { id: "valley-road-from-above", kind: "layout", label: "The road up Mercy Valley from 1,700 m (north is up)",
+      focus: "BEFORE: a white concrete causeway with snow banks, left from when the mountain was an island, ruled through green fields. AFTER: the valley's trunk road in the same black asphalt as the freeways that meet it. The snow is on the mountain.",
+      view: `return H.top(470, -2000, 1700);` },
+    { id: "valley-road-drivers-seat", kind: "layout", label: "On the Mercy Valley road, 2 km from the snow",
+      focus: "BEFORE: six lanes of white plowed concrete between snow banks, in farmland. AFTER: an asphalt highway.",
+      view: eye(476, -1500, 476, -1900, 1.6) },
+    { id: "valley-road-mountain-end", kind: "layout", label: "Where the Valley Highway meets the mountain road",
+      focus: "BEFORE: the six-lane white causeway runs on to the foot of the ski mountain. AFTER: north of the junction it is the two-lane resort road.",
+      view: `return H.air(700, -3080, 120, 470, -3300);` },
+    { id: "ghost-corner", kind: "layout", label: "A freeway corner from 1,300 m (the Valley Highway, north-east of Karvel)",
+      focus: "BEFORE: beside the curve the ground wears a second road bed, round the square corner the road does not take. AFTER: one road.",
+      view: `return H.top(6850, -3050, 1000);` },
+    { id: "ford-bridge", kind: "fake3d", label: "The Mercy Ford bridge",
+      focus: "BEFORE: the road carried on flat over the river: a slab on the water with a white box down each side and square blocks under it. AFTER: a bridge: the road climbs an embankment to abutments, steel girders on pile bents, a kerb and a railing.",
+      view: `return H.air(1190, -2238, 34, 1325, -2352, { fov: 50 });` },
+    { id: "ford-bridge-drivers-seat", kind: "fake3d", label: "Driving onto the Mercy Ford bridge",
+      focus: "BEFORE: nothing says bridge but two white boxes. AFTER: the road rises onto the span between its railings.",
+      view: eye(1196, -2348, 1300, -2349, 1.5) },
+    { id: "gulf-head-bridge", kind: "fake3d", label: "The Saltlands Highway over the mouth of the Mercy, from the water",
+      focus: "BEFORE: a strip of road lying on the river with boxes for piers. AFTER: two to three metres of air under steel girders, on round piles with a cap beam, between concrete abutments.",
+      view: `return H.air(1545, 75, 7, 1548, -100, { fov: 62 });` },
+    { id: "freeway-bridge", kind: "fake3d", label: "The Valley Highway over the Mercy",
+      focus: "BEFORE: six lanes flat across the river on a slab. AFTER: a freeway bridge: embankments, a parapet with a top rail, four-column bents.",
+      view: `return H.air(1345, -3140, 46, 1478, -3252, { fov: 52 });` },
+    { id: "overseas-trestle", kind: "fake3d", label: "The Overseas Highway leaving Cape Solara",
+      focus: "BEFORE: a road laid on the open sea for a kilometre. AFTER: a trestle: it climbs off the cape and crosses on piles, clear of the water, to the first key.",
+      view: `return H.air(5780, 6360, 26, 5898, 6560, { fov: 55 });` },
+  ],
+});

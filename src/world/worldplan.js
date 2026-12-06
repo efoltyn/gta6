@@ -307,7 +307,21 @@
   //  of the deck it tees into (15.3 a network freeway, 14.4 a 24 m causeway
   //  deck, 5.5 a country road) or the distance from a town street's
   //  centreline to its kerb. The drivable record runs on to the point
-  //  itself, so traffic hops the junction. No trim = a free end.
+  //  itself, so traffic hops the junction. No trim = a free end. A NEGATIVE
+  //  trim runs the deck on PAST the point (a through road that ends at a
+  //  junction covers the junction box; its record still ends on the centre).
+  //
+  //  A ROAD MAY BEND. A point may carry a third number, the radius of the
+  //  curve at that point, and a leg between two such points may run at any
+  //  angle: [x, z, r]. What must stay axis-aligned is every leg traffic
+  //  HOLDS A LANE on, and every leg another road tees into (a junction, a
+  //  town's link, a compound's drive, a bridge): so a bend is two curves and
+  //  a slanted run between two straight legs. Cars cross it on the deck's own
+  //  centreline (city/highwaynet.js bendEntries, CBZ.highwayBendFor).
+  //  `head: "B"` (or "A") ends a free end in a turning circle.
+  //  `flare: "A"` (or "B") widens that end to a freeway's deck and tapers in
+  //  (`flareHalf`: the half width of the deck it carries on from, when that
+  //  is not a network freeway's 15.3; `flareLen`: the taper's length, 80 m).
   const at = function (id) { return PLACES[id].at; };
   // FORT BRANDT'S ROAD. The fort's east gate stands on its own centreline
   // (city/island_military.js: the base is 480 m wide); its gate apron runs
@@ -325,17 +339,33 @@
   const SALT_Z = -100;                                             // along the head of the gulf, between the speedway's bowl and the water
   const SPEEDWAY_ROAD_Z = at("speedway")[1] - 190;                 // the speedway's own access road off the annex (city/island_speedway.js ACCESS_Z)
   const V = at("veridia"), KS = at("kesh"), SO = at("solara"), MB = at("mbeya");
+  const COAST_X = -2380;                                           // the Coast Freeway's line
+  const CROSSTOWN_Z = -1180;                                       // the Crosstown Freeway's line: the Coast Freeway ends on it
+  const COAST_ROAD_END_X = -2290;                                  // where the Coast Road meets Brandt Road
+  const PASS_X = -1950;                                            // Mercy Pass (the range's saddle): where the pass road leaves Brandt Road
+  const CLIFF_X = SITES.cliffhouse.x;                              // the Cliff House stands on the pass road's last leg
+  const CLIFF_GATE_Z = SITES.cliffhouse.z + 180;                   // the road's end: a turning circle 100 m short of the estate's wall
   const ROUTES = [
     // THE COAST FREEWAY: from Kingsport's port north through the city, past
     // Neon Reef, up to Fort Brandt's road. The settled west hangs off it.
+    // (It ran on north as six lanes to a T with the two-lane Brandt Road in
+    //  the woods. A freeway ends where the next freeway takes its traffic:
+    //  at the Crosstown junction. North of it the old road carries on.)
     { id: "R1", name: "Coast Freeway", kind: "freeway", sweep: true,
-      pts: [[-2380, 4250], [-2380, BRANDT_Z]], trimB: 5.5 },
+      pts: [[COAST_X, 4250], [COAST_X, CROSSTOWN_Z]], trimB: -15.3 },
+    // THE COAST ROAD: the two-lane road on north from the end of the freeway,
+    // past the Bureau's gate and the Mbeya turn, through one double bend to
+    // Brandt Road.
+    // (`flare: "A"`: it starts as wide as the freeway it carries on from and
+    //  narrows to its own two lanes)
+    { id: "C12", name: "Coast Road", kind: "road", flare: "A",
+      pts: [[COAST_X, CROSSTOWN_Z], [COAST_X, -1680, 260], [COAST_ROAD_END_X, -1900, 260], [COAST_ROAD_END_X, BRANDT_Z]], trimA: 15.3, trimB: 5.5 },
     // off the Coast Freeway to the airport and the downtown causeway
     { id: "R5", name: "West Shore Highway", kind: "freeway",
-      pts: [[-2380, -700], [-1500, -700], [-1500, -420], [0, -420]], trimA: 15.3, trimB: 14.4 },
+      pts: [[COAST_X, -700], [-1500, -700], [-1500, -420], [0, -420]], trimA: 15.3, trimB: 14.4 },
     // across Gang City's north side to the Mercy Valley road
     { id: "R9", name: "Crosstown Freeway", kind: "freeway",
-      pts: [[-2380, -1180], [MERCY_X, -1180]], trimA: 15.3, trimB: 14.4 },
+      pts: [[COAST_X, CROSSTOWN_Z], [MERCY_X, CROSSTOWN_Z]], trimA: 15.3, trimB: 14.4 },
     // THE VALLEY HIGHWAY: from the head of Mercy Valley east through the
     // fields, along Karvel's north edge, south across the Coyle Plain to the
     // east coast at Veridia. The long farmland stretch.
@@ -349,13 +379,21 @@
     { id: "R6", name: "Southgate Road", kind: "freeway",
       pts: [[-280, 765], [-280, 2650]], trimA: 15.3, trimB: 15.3 },
     // Kingsport's cross-town freeway, out to the gulf shore above Cape Harbor
+    // (its deck ran 16 m on past the Cape Harbor road it turns into: it now
+    //  ends on that road's far kerb, city/airport_capeharbor.js CH_X)
     { id: "R8", name: "Gulf Freeway", kind: "freeway",
-      pts: [[-2380, 2650], [520, 2650]], trimA: 15.3 },
+      pts: [[COAST_X, 2650], [at("capeharbor")[0], 2650]], trimA: 15.3, trimB: -14.4 },
     // BRANDT ROAD: from the fort's gate apron east through the woods, past
     // the foot of the Coast Freeway and the Mercy Pass Road, to the Mercy
     // Valley road at Brandt Crossing
-    { id: "R7", name: "Brandt Road", kind: "road",
-      pts: [[BRANDT_EAST_X, BRANDT_Z], [MERCY_X, BRANDT_Z]], trimB: 14.4 },
+    // (3.3 km ruled dead straight: it now swings south round the low ground
+    //  between the pass road and the crossing and comes back to its line)
+    // (and it narrows out of the fort's four-lane gate apron through a taper,
+    //  where it used to start as a square step in the road's width)
+    // (36 m: it is two lanes again before the sentries' post 40 m out, city/hitman_m_general.js)
+    { id: "R7", name: "Brandt Road", kind: "road", flare: "A", flareHalf: 14.4, flareLen: 36,
+      pts: [[BRANDT_EAST_X, BRANDT_Z], [-1700, BRANDT_Z, 320], [-1350, BRANDT_Z + 120, 320], [-900, BRANDT_Z + 120, 320], [-500, BRANDT_Z, 320],
+        [MERCY_X, BRANDT_Z]], trimB: 14.4 },
     // THE MERCY VALLEY ROAD: the farm road on across the valley floor from
     // Brandt Crossing, over the Mercy at Mercy Ford, and north up the far
     // side of the valley to the Valley Highway
@@ -370,17 +408,33 @@
       pts: [[620, SPEEDWAY_ROAD_Z], [620, SALT_Z], [SALT_X, SALT_Z], [SALT_X, SPINE_Z], [GULCH_WEST_X, SPINE_Z]], trimA: 14.4 },
     // OVER THE PASS: off the fort road, up through Mercy Pass and down to
     // the north coast. A country road, and the only way north.
-    { id: "C1", name: "Mercy Pass Road", kind: "road", sweep: true,
-      pts: [[-1950, BRANDT_Z], [-1950, -7100]], trimA: 5.5 },
+    // (It was one 4.75 km ruled line over the range, ending square in a
+    //  field 230 m short of the Cliff House. It now winds: east round the
+    //  Governor's wood, back past the Executive Mansion's gate, two bends up
+    //  to the saddle, two down the north slope, and it ends in a turning
+    //  circle at the Cliff House's own gate. Every straight leg is where
+    //  something meets it: the two estate drives, the saddle, the gate.)
+    { id: "C1", name: "Mercy Pass Road", kind: "road", head: "B",
+      pts: [[PASS_X, BRANDT_Z], [PASS_X, -2760, 240], [-1800, -3020, 240], [-1800, -3480, 260], [PASS_X, -3780, 260],
+        [PASS_X, -4560, 220], [-2130, -4860, 220], [-2130, -5020, 200], [-1900, -5330, 200], [-1900, -5520, 200],
+        [-2060, -5800, 220], [-2060, -6250, 260], [CLIFF_X, -6700, 280], [CLIFF_X, CLIFF_GATE_Z]], trimA: 5.5 },
     // THE OVERSEAS HIGHWAY: out of Dry Gulch dead straight down the desert,
     // off Cape Solara and across the Keys to the island city.
+    // (5.5 km on one ruled line. Over the Keys it is a trestle and straight
+    //  is what a trestle is; down the desert it now takes two long bends
+    //  east of its old line, and is straight again past the Saltwell stop
+    //  and from the last dunes out along the cape.)
     { id: "C2", name: "Overseas Highway", kind: "road",
-      pts: [[5900, SPINE_Z], [5900, SO[1] - 106]], trimA: 5.5, trimB: 6.5 },
+      pts: [[5900, SPINE_Z], [5900, 3000, 300], [6060, 3420, 300], [6060, 3760, 300], [5900, 4120, 300], [5900, 4560, 320],
+        [6040, 5000, 320], [6040, 5420, 320], [5900, 5860, 320], [5900, SO[1] - 106]], trimA: 5.5, trimB: 6.5 },
     // the towns hung on the big roads, each on its own main street
     { id: "C3", name: "Kesh Road", kind: "road",
       pts: [[7050, KS[1] - 25.5], [KS[0] - 82.5, KS[1] - 25.5]], trimA: 15.3, trimB: 6.5 },
+    // (2 km ruled straight: it now dips south through one long double bend
+    //  between the Bureau's fence and the first village)
     { id: "C4", name: "Mbeya Road", kind: "road",
-      pts: [[-2380, MB[1] + 41.5], [MB[0] + 304.3, MB[1] + 41.5]], trimA: 15.3, trimB: 5.5 },
+      pts: [[COAST_X, MB[1] + 41.5], [-3000, MB[1] + 41.5, 300], [-3350, MB[1] - 80, 300], [-3800, MB[1] - 80, 300], [-4100, MB[1] + 41.5, 300],
+        [MB[0] + 304.3, MB[1] + 41.5]], trimA: 5.5, trimB: 5.5 },
     { id: "C5", name: "Lowport Lane", kind: "road", pts: [[V[0], V[1] - 230], [V[0], V[1] - 116]], trimA: 6, trimB: 7 },
     { id: "C6", name: "Nur Hollow Lane", kind: "road", pts: [[KS[0] + 1.5, KS[1] + 76.5], [KS[0] + 1.5, KS[1] + 176.5]], trimA: 6.5, trimB: 5.5 },
     { id: "C7", name: "Adar's Well Lane", kind: "road", pts: [[KS[0] + 82.5, KS[1] + 1.5], [KS[0] + 211.1, KS[1] + 1.5]], trimA: 6.5, trimB: 5.5 },

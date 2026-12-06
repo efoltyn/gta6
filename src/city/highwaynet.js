@@ -131,17 +131,22 @@
   //  record's (recA / recB), which is the shape the builder below takes.
   // ============================================================
   const RURAL_W = 11;                          // 3.6 + 3.6 lanes + 1.9 m shoulders
+  const FLARE_LEN = 80;                        // a freeway's end narrows to a country road over this
   function routeTable() {
     const plan = CBZ.worldPlan;
     const src = (plan && plan.routes) || [];
     const out = [];
     for (const r of src) {
-      const pts = r.pts.map(function (q) { return { x: q[0], z: q[1] }; });
+      // a plan point is [x, z] or [x, z, r]: r is the radius of the curve at
+      // that point (a bend the plan drew, not one this file adds)
+      const pts = r.pts.map(function (q) { const p = { x: q[0], z: q[1] }; if (q[2] > 0) p.r = q[2]; return p; });
       if (pts.length < 2) continue;
       const rural = r.kind === "road";
       const rec = { id: r.id, name: r.name, width: rural ? RURAL_W : WIDTH, lanesPerDir: rural ? 1 : 3,
         fillet: rural ? 40 : 60, sweep: !!r.sweep, pts: pts, docks: [] };
       if (rural) { rec.median = false; rec.rural = true; }
+      if (r.head) rec.head = r.head;
+      if (r.flare) { rec.flare = r.flare; if (r.flareHalf > 0) rec.flareHalf = r.flareHalf; if (r.flareLen > 0) rec.flareLen = r.flareLen; }
       const n = pts.length;
       const vA = Math.abs(pts[1].x - pts[0].x) < 0.5, vB = Math.abs(pts[n - 1].x - pts[n - 2].x) < 0.5;
       if (r.trimA) {
@@ -302,6 +307,13 @@
       if (!r.sweep) continue;
       meander(r, J, K);
       sweep(r, J);
+    }
+    // every corner says how much of its two legs the curve takes (`t`, the
+    // tangent length): a 90 degree corner takes its radius, a 25 degree bend
+    // a fifth of it. Whoever tees a road into a leg (a compound's drive, a
+    // town's link) reads it to stay on the straight part.
+    for (const r of routes) {
+      for (let i = 1; i + 1 < r.pts.length; i++) r.pts[i].t = cornerT(r.pts, i, r.fillet || 60);
     }
     return routes;
   }
@@ -496,6 +508,11 @@
         median: route.median !== false, medianW: MEDIAN_W, laneW: LANE_W, theme: route.theme || "asphalt",
         registerRoads: false,            // records come from the LEG table below,
         route: route.id,                 // never from the arc-subdivided path
+        headA: route.head === "A", headB: route.head === "B",
+        // a country road that carries on from the end of a freeway narrows from it
+        taperA: route.flare === "A" ? { half: route.flareHalf || HALF, len: route.flareLen || FLARE_LEN } : null,
+        taperB: route.flare === "B" ? { half: route.flareHalf || HALF, len: route.flareLen || FLARE_LEN } : null,
+        bridges: true,                   // a network deck over water is a bridge (city/roadbridges.js)
       });
       recs[route.id] = hw;
 
@@ -512,6 +529,27 @@
         _corridors.push(c);
         bMinX = Math.min(bMinX, c.minX - 60); bMaxX = Math.max(bMaxX, c.maxX + 60);
         bMinZ = Math.min(bMinZ, c.minZ - 60); bMaxZ = Math.max(bMaxZ, c.maxZ + 60);
+      }
+      // a taper from a freeway's end (highways.js draws it): road as wide as
+      // the freeway for its length, to the ground skin and the grass
+      if (route.flare && sp.length > 1) {
+        const atA = route.flare === "A", e = atA ? sp[0] : sp[sp.length - 1], q = atA ? sp[1] : sp[sp.length - 2];
+        const d = unitTo(e, q);
+        const fl = (route.flareLen || FLARE_LEN) * 0.6;
+        const c = { x0: e.x, z0: e.z, x1: e.x + d.x * fl, z1: e.z + d.z * fl, half: (route.flareHalf || HALF) + 2 };
+        c.minX = Math.min(c.x0, c.x1); c.maxX = Math.max(c.x0, c.x1); c.minZ = Math.min(c.z0, c.z1); c.maxZ = Math.max(c.z0, c.z1);
+        _corridors.push(c);
+      }
+      // a turning circle at a free end (highways.js draws it, 13 m radius, its
+      // centre 11 m past the end) is road too: flat ground, road bed, no grass
+      if (route.head && sp.length > 1) {
+        const atB = route.head === "B", e = atB ? sp[sp.length - 1] : sp[0], q = atB ? sp[sp.length - 2] : sp[1];
+        const d = unitTo(q, e);
+        const c = { x0: e.x, z0: e.z, x1: e.x + d.x * 22, z1: e.z + d.z * 22, half: 15 };
+        c.minX = Math.min(c.x0, c.x1); c.maxX = Math.max(c.x0, c.x1); c.minZ = Math.min(c.z0, c.z1); c.maxZ = Math.max(c.z0, c.z1);
+        _corridors.push(c);
+        CBZ.registerCityRegion(city, { name: route.name + " Link", subtitle: "Turning Circle", kind: "rect", road: true, route: route.id,
+          minX: e.x + d.x * 11 - 13, maxX: e.x + d.x * 11 + 13, minZ: e.z + d.z * 11 - 13, maxZ: e.z + d.z * 11 + 13, pad: 1 });
       }
 
       // ---- drivable records (one per axis-aligned leg) + link regions -----
@@ -533,12 +571,6 @@
             if (route.median !== false) { seg.median = true; seg.medianW = MEDIAN_W; }
             roads.push(seg); route.roads.push(seg);
           }
-          const L = legLen(a, b), n = Math.max(1, Math.ceil(L / 60)), h = route.width / 2;
-          for (let k = 0; k < n; k++) {
-            const p0 = { x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, p1 = { x: a.x + (b.x - a.x) * (k + 1) / n, z: a.z + (b.z - a.z) * (k + 1) / n };
-            CBZ.registerCityRegion(city, { name: route.name + " Link", subtitle: "Highway", kind: "rect", road: true, route: route.id,
-              minX: Math.min(p0.x, p1.x) - h, maxX: Math.max(p0.x, p1.x) + h, minZ: Math.min(p0.z, p1.z) - h, maxZ: Math.max(p0.z, p1.z) + h, pad: 1 });
-          }
           legRec.push(null);
           continue;
         }
@@ -558,22 +590,59 @@
         if (route.median !== false) { seg.median = true; seg.medianW = MEDIAN_W; }
         seg.route = route.id;
         if (route.rural) seg.rural = true;
+        // WHERE THE DECK IS, ALONG THIS LEG. The record runs corner to corner
+        // (the graph joins there), but the deck leaves the leg at the curve's
+        // tangent point: past it the record lies on grass. roadrules.js puts
+        // no car there and the map draws the road, not this rect.
+        {
+          const tA = i > 0 ? cornerT(pts, i, route.fillet) : 0, tB = i + 2 < pts.length ? cornerT(pts, i + 1, route.fillet) : 0;
+          const sA = vertical ? a.z : a.x, sB = vertical ? b.z : b.x, dir = sB >= sA ? 1 : -1;
+          const d0 = i === 0 ? a0 : sA + dir * tA, d1 = i === pts.length - 2 ? b0 : sB - dir * tB;
+          seg.deckLo = Math.min(d0, d1); seg.deckHi = Math.max(d0, d1);
+        }
         // ENFORCE (roadrules.js): dock at a place's edge, never cross it. The
         // route's FINAL point is the destination, so the leg that arrives is
         // allowed in and a leg that merely passes a town is cut at the kerb.
         if (CBZ.roadClamp) CBZ.roadClamp(seg, { dest: pts[pts.length - 1], owner: route.id, city: city });
         if (roads) { roads.push(seg); route.roads.push(seg); }
         legRec.push(seg);
-        // map/waterfield region — "Link" name: fullmap draws it as road,
-        // polwar's front search (/causeway|bridge/) and the shore field's
-        // land-holding both ignore it (established link semantics).
-        CBZ.registerCityRegion(city, {
-          name: route.name + " Link", subtitle: route.rural ? "Country Road" : "Highway", kind: "rect",
-          road: true, route: route.id,
-          minX: Math.min(a.x, b.x) - route.width / 2, maxX: Math.max(a.x, b.x) + route.width / 2,
-          minZ: Math.min(a.z, b.z) - route.width / 2, maxZ: Math.max(a.z, b.z) + route.width / 2,
-          pad: 1,
-        });
+      }
+      /* THE MAP / WATERFIELD REGIONS, ALONG THE DECK. "Link" name: the map
+         draws it as road, polwar's front search (/causeway|bridge/) and the
+         shore field's land-holding both ignore it (established link
+         semantics). They used to be one rect per plan LEG, corner to corner:
+         at a swept corner that is a square corner of road the deck does not
+         take (the radar drew it, the ground wore a road bed along it) and no
+         region at all under the curve the deck does take. They follow the
+         deck's own centreline now: one rect per straight axis run, and a
+         chain of short ones round a curve or along a slanted run. */
+      {
+        const h = route.width / 2, sub = route.rural ? "Country Road" : "Highway";
+        const reg = function (x0, z0, x1, z1) {
+          CBZ.registerCityRegion(city, { name: route.name + " Link", subtitle: sub, kind: "rect", road: true, route: route.id,
+            minX: Math.min(x0, x1) - h, maxX: Math.max(x0, x1) + h, minZ: Math.min(z0, z1) - h, maxZ: Math.max(z0, z1) + h, pad: 1 });
+        };
+        let run = null, runLen = 0;
+        const flush = function () { if (run) reg(run.minX, run.minZ, run.maxX, run.maxZ); run = null; runLen = 0; };
+        for (let i = 0; i + 1 < sp.length; i++) {
+          const a = sp[i], b = sp[i + 1], L = legLen(a, b);
+          if (L < 1e-3) continue;
+          if (isAxis(a, b) && L >= 30) { flush(); reg(a.x, a.z, b.x, b.z); continue; }
+          // a slanted run cut into 30 m pieces (a box round a longer piece of
+          // a slant is mostly grass), a curve's chords gathered 60 m at a time
+          const slant = L >= 30, n = Math.max(1, Math.ceil(L / 30));
+          if (slant) flush();
+          for (let k = 0; k < n; k++) {
+            const p0 = { x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }, p1 = { x: a.x + (b.x - a.x) * (k + 1) / n, z: a.z + (b.z - a.z) * (k + 1) / n };
+            if (!run) run = { minX: Math.min(p0.x, p1.x), maxX: Math.max(p0.x, p1.x), minZ: Math.min(p0.z, p1.z), maxZ: Math.max(p0.z, p1.z) };
+            else { run.minX = Math.min(run.minX, p1.x); run.maxX = Math.max(run.maxX, p1.x); run.minZ = Math.min(run.minZ, p1.z); run.maxZ = Math.max(run.maxZ, p1.z); }
+            runLen += L / n;
+            if (runLen >= (slant ? 29 : 60)) flush();
+          }
+        }
+        flush();
+        // the record runs on to the docked centreline at a trimmed end: that
+        // last half deck of road is the other road's, already a region there
       }
       bendEntries(route, legRec, sp);
     }

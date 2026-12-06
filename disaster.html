@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 429
+     Natural Disaster Survival, standing alone: index.html minus the 430
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -1223,6 +1223,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=plan1122"></script>
+<!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
+     girders on pile bents, railings) and the lift highways.js gives the deck. -->
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
      builder. Loads right after the ribbon builder it drives; registers its
      own landmass pass (order 91 — after every causeway, before the

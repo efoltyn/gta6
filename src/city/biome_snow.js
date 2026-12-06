@@ -192,6 +192,20 @@
     }
     return Math.min(CAUSEWAY_HANDOFF_Z, shore);
   }
+  // WHERE THE VALLEY HIGHWAY MEETS THIS ROAD (the world plan's route R3 tees
+  // into it from the east): north of that junction the road is the two-lane
+  // resort road, south of it the valley's six-lane trunk. null = no plan.
+  const NET_HALF = 15.3;      // a network freeway's deck half width (city/highwaynet.js)
+  function valleyHighwayZ() {
+    const R = CBZ.worldPlan && CBZ.worldPlan.routes;
+    if (!R) return null;
+    for (const r of R) {
+      if (r.id !== "R3" || !r.pts || !r.pts.length) continue;
+      const p = r.pts[0];
+      if (Math.abs(p[0] - CW_CX) < 1 && p[1] > MAXZ + 40 && p[1] < CAUSEWAY_HANDOFF_Z - 200) return p[1];
+    }
+    return null;
+  }
   // Re-derived at the top of the landmass builder; the parse-time value is the
   // degrade-safe fallback for a build with no annex at all.
   let CAUSEWAY_MAXZ = CAUSEWAY_HANDOFF_Z;
@@ -3053,45 +3067,38 @@
       // road is. The 463..477 rect is the FALLBACK deck's own narrower body.
       const rMinX = 463 + DX, rMaxX = 477 + DX, rMinZ = MAXZ, rMaxZ = CAUSEWAY_MAXZ;
       const cxMid = CW_CX;
+      const splitZ = valleyHighwayZ();
       if (CBZ.buildHighway) {
-        // REAL wide plowed concrete highway over the water toward the speedway.
-        // heightAt: grade-follow world/terrain.js relief (it's exactly 0 over
-        // this rect's flat playable footprint, so this is a free, safe hook —
-        // it only matters if the deck ever extends nearer the backdrop rim).
+        /* THE ROAD DOWN THE VALLEY IS A ROAD, NOT A SNOW CAUSEWAY. This deck
+           was laid when the mountain was an island off the city: six lanes of
+           white plowed concrete between two snow berms. The mountain now
+           stands 2.6 km inland, and that causeway was still drawn the whole
+           way: a white road with snow banks dead straight through green
+           fields to the Commerce Annex. The snow is the mountain's. So:
+             south of the Valley Highway   the valley's trunk road, the same
+                                           black asphalt as the freeways that
+                                           meet it (the Crosstown, Brandt
+                                           Road, the Valley Highway itself);
+             north of it                   the two-lane resort road up to the
+                                           snow line, where Pinecrest Road
+                                           (plowed concrete, above) takes over.
+           No berms: there is no snow to bank outside the mountain's ground.
+           The centreline, the 24 m record, the region and the annex port are
+           unchanged, so everything that docks on this road still does. */
+        const top = splitZ == null ? rMinZ : splitZ - NET_HALF;       // the wide deck covers the Valley Highway's junction box
         CBZ.buildHighway(root, {
-          path: [{ x: cxMid, z: rMinZ }, { x: cxMid, z: rMaxZ }],
-          width: 24, lanesPerDir: 3, median: true, medianW: 1.2, laneW: 3.6, theme: "concrete",
-          guardrail: false, elevated: false, rng: rng,
+          path: [{ x: cxMid, z: top }, { x: cxMid, z: rMaxZ }],
+          width: 24, lanesPerDir: 3, median: true, medianW: 1.2, laneW: 3.6, theme: "asphalt",
+          guardrail: false, elevated: false, rng: rng, registerRoads: false,     // the records are pushed below, once
           heightAt: CBZ.terrainHeight,
         });
-        // Snow berms flanking the wider deck (visual edge + read).
-        //
-        // THIS SPLIT USED TO BE TWO TYPED NUMBERS. The east berm was cut at
-        // [-966, -934] because arena_fights.js T-junctions the Ironjaw causeway
-        // into this deck at z = -950 — i.e. a road position owned by ANOTHER
-        // FILE, copied into this one, with arena_fights' own header carrying a
-        // KNOWN-NOT-FIXED note asking for it. Move that junction and the berm
-        // stands 0.2 m proud across the mouth again with nothing to catch it.
-        // A gap in a berm is not a thing to author: it is what you get where a
-        // road crosses, and `city.roads` has always known where the roads are.
-        // DEFERRED, because this biome builds at order 30 and the Ironjaw
-        // approach is not pushed until 40.
-        for (const ex of [cxMid - 13.2, cxMid + 13.2]) {
-          const drawBerm = function (s) {
-            const z0 = Math.min(s.z0, s.z1), z1 = Math.max(s.z0, s.z1);
-            if (z1 - z0 <= 0.5) return;
-            const berm = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.6, z1 - z0), mSnowShade);
-            berm.position.set(ex, 0.3, (z0 + z1) / 2);
-            berm.receiveShadow = true; root.add(berm);
-          };
-          if (CBZ.roadGapDefer) {
-            CBZ.roadGapDefer(ex, rMinZ, ex, BERM_MAXZ,
-              { id: "snow:mercy-berm", thick: 2.2 }, drawBerm);
-          } else {
-            // degrade path: the authored split this replaces, byte for byte
-            const runs = (ex > cxMid) ? [[rMinZ, -966], [-934, BERM_MAXZ]] : [[rMinZ, BERM_MAXZ]];
-            for (const seg of runs) drawBerm({ z0: seg[0], z1: seg[1] });
-          }
+        if (splitZ != null && top - rMinZ > 8) {
+          CBZ.buildHighway(root, {
+            path: [{ x: cxMid, z: rMinZ }, { x: cxMid, z: top }],
+            width: 11, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt",
+            guardrail: false, elevated: false, rng: rng, registerRoads: false,
+            heightAt: CBZ.terrainHeight,
+          });
         }
         return;
       }
@@ -3325,9 +3332,18 @@
       name: "Mercy Causeway", subtitle: "Alpine Range", kind: "rect",
       minX: CW_CX - CW_HW, maxX: CW_CX + CW_HW, minZ: MAXZ, maxZ: CAUSEWAY_MAXZ, pad: 1,
     });
-    // give traffic a road down the causeway (runs along Z → vertical)
+    // give traffic a road down the causeway (runs along Z → vertical): the
+    // two-lane resort road from the snow line to the Valley Highway's
+    // centreline, the six-lane valley road from there to the annex. They
+    // meet end to end, so a car drives across the seam.
     if (city.roads) {
-      city.roads.push({ x: CW_CX, z: (MAXZ + CAUSEWAY_MAXZ) / 2, vertical: true, len: CAUSEWAY_MAXZ - MAXZ, district: "highway", w: CW_HW * 2, lanesPerDir: 3, laneW: 3.6, median: true, medianW: 1.2 });
+      const vz = valleyHighwayZ();
+      if (vz != null) {
+        city.roads.push({ x: CW_CX, z: (MAXZ + vz) / 2, vertical: true, len: vz - MAXZ, district: "highway", w: 11, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "snow" });
+        city.roads.push({ x: CW_CX, z: (vz + CAUSEWAY_MAXZ) / 2, vertical: true, len: CAUSEWAY_MAXZ - vz, district: "highway", w: CW_HW * 2, lanesPerDir: 3, laneW: 3.6, median: true, medianW: 1.2 });
+      } else {
+        city.roads.push({ x: CW_CX, z: (MAXZ + CAUSEWAY_MAXZ) / 2, vertical: true, len: CAUSEWAY_MAXZ - MAXZ, district: "highway", w: CW_HW * 2, lanesPerDir: 3, laneW: 3.6, median: true, medianW: 1.2 });
+      }
     }
   }, 30);
 })();
