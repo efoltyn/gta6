@@ -99,6 +99,7 @@
     ballast: sq([0.15, 0.14, 0.125]), gravel: sq([0.17, 0.15, 0.115]), dirt: sq([0.26, 0.135, 0.065]),
     metal: sq([0.045, 0.05, 0.055]), steel: sq([0.12, 0.10, 0.085]), railTop: sq([0.34, 0.34, 0.35]),
     truss: sq([0.075, 0.10, 0.095]), sleeper: sq([0.19, 0.18, 0.17]), rubber: sq([0.045, 0.045, 0.045]),
+    bufRed: sq([0.42, 0.045, 0.035]), bufWhite: sq([0.62, 0.62, 0.6]), bufLamp: sq([0.75, 0.06, 0.03]),
     lens: sq([0.45, 0.43, 0.38]), soundwall: sq([0.28, 0.25, 0.20]), mound: sq([0.28, 0.15, 0.075]),
     crops: [sq([0.30, 0.235, 0.09]), sq([0.075, 0.12, 0.04]), sq([0.055, 0.095, 0.035]), sq([0.15, 0.095, 0.055])],
   };
@@ -751,6 +752,16 @@
       return "grade";
     }
     S.railBed = railBed; S.railZone = railZone;
+    // a line's terminus ends: [{ a: the end, dir: -1 at a0 / +1 at a1 (pointing past the end) }]
+    function railEnds(R) {
+      const e = R.r && R.r.ends, out = [];
+      if (!e) return out;
+      if (e.a0 === "buffer") out.push({ a: R.a0, dir: -1 });
+      if (e.a1 === "buffer") out.push({ a: R.a1, dir: 1 });
+      return out;
+    }
+    function trackOffsetsR(R) { const n = R.tracks, off = (n - 1) * RAIL.sp / 2, o = []; for (let t = 0; t < n; t++) o.push(-off + t * RAIL.sp); return o; }
+    S.railEnds = railEnds;
     for (const st of P.stations || []) {
       const R = S.rails.find(function (q) { return q.axis === st.axis; }) || S.rails[0];
       if (!R) continue;
@@ -1172,6 +1183,12 @@
       if (w.alongX) col(w.a0, w.a1, w.line - 0.13, w.line + 0.13, -0.2, Y.lawn + w.h);
       else col(w.line - 0.13, w.line + 0.13, w.a0, w.a1, -0.2, Y.lawn + w.h);
     }
+    // the buffer stops at a line's ends (metroplan.js `ends`): a stop per track
+    for (const R of S.rails) for (const be of railEnds(R)) for (const o of trackOffsetsR(R)) {
+      const p = R.axis === "x" ? [be.a + be.dir * 0.9, R.at + o] : [R.at + o, be.a + be.dir * 0.9];
+      if (R.axis === "x") col(p[0] - 0.9, p[0] + 0.9, p[1] - 1.1, p[1] + 1.1, -0.2, 1.6);
+      else col(p[0] - 1.1, p[0] + 1.1, p[1] - 0.9, p[1] + 0.9, -0.2, 1.6);
+    }
     for (const R of S.rails) {
       for (const e of R.elev) {
         // viaduct: flat platform pieces (<= 200 m), parapets, piers
@@ -1503,6 +1520,7 @@
       for (const e of R.elev) for (const pa of S.viaPiers(R, e)) put(R.axis === "x" ? pa : R.at, R.axis === "x" ? R.at : pa, { t: "vpier", R: R, a: pa });
       for (const w of R.wetR) { const m = (w[0] + w[1]) / 2; put(R.axis === "x" ? m : R.at, R.axis === "x" ? R.at : m, { t: "truss", R: R, a0: w[0], a1: w[1] }); }
       for (const x of R.xings) if (!x.over) put(R.axis === "x" ? x.pos : R.at, R.axis === "x" ? R.at : x.pos, { t: "xing", R: R, x: x });
+      for (const be of S.railEnds(R)) put(R.axis === "x" ? be.a : R.at, R.axis === "x" ? R.at : be.a, { t: "bufstop", R: R, a: be.a, dir: be.dir });
     }
     for (const st of S.stations) for (const sg of st.segs) { const m = (sg[0] + sg[1]) / 2; put(st.R.axis === "x" ? m : st.R.at, st.R.axis === "x" ? st.R.at : m, { t: "platform", st: st, sg: sg }); }
     for (const f of S.fields) put((f.x0 + f.x1) / 2, (f.z0 + f.z1) / 2, { t: "field", f: f });
@@ -2538,6 +2556,48 @@
         ST.q(ST.v(p0[0], -1.3, p0[1]), ST.v(p1[0], -1.3, p1[1]), ST.v(p2[0], -1.3, p2[1]), ST.v(p3[0], -1.3, p3[1]));
       }
     }
+    /* A BUFFER STOP at a line's end (metro sweep, 2026-12): the line used
+       to stop dead in the grass. Per track: the rails run on 2 m past the
+       last sleeper and turn up into the stop's two raking struts; the
+       headstock beam across them carries two buffers facing the train and
+       a red-and-white end board with its lamp above; behind it, a ballast
+       drag mound. */
+    function bufstop(d) {
+      const R = d.R, a = d.a, dir = d.dir, yb = S.railBed(R, a);
+      const P3 = function (al, l, y) { return R.axis === "x" ? [al, y, R.at + l] : [R.at + l, y, al]; };
+      const bx = function (al0, al1, l0, l1, y0, y1) {
+        const lo = Math.min(al0, al1), hi = Math.max(al0, al1);
+        if (R.axis === "x") ST.box(lo, hi, y0, y1, R.at + l0, R.at + l1, false);
+        else ST.box(R.at + l0, R.at + l1, y0, y1, lo, hi, false);
+      };
+      for (const o of trackOffsets(R)) {
+        // the drag mound behind the stop
+        ST.K(GK.ballast).C(COL.gravel);
+        bx(a + dir * 1.4, a + dir * 6.5, o - 1.9, o + 1.9, yb - 0.3, yb + 0.55);
+        ST.K(GK.metal).C(COL.steel);
+        for (const rs of [-RAIL.gauge / 2, RAIL.gauge / 2]) {
+          // the struts: from the rail head back and up to the headstock
+          const p0 = P3(a - dir * 2.2, o + rs, yb + RAIL.top), p1 = P3(a + dir * 0.6, o + rs, yb + 1.05);
+          ST.beam(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], 0.16, 0.2);
+          const q0 = P3(a + dir * 1.3, o + rs, yb + 0.2), q1 = P3(a + dir * 0.6, o + rs, yb + 1.05);
+          ST.beam(q0[0], q0[1], q0[2], q1[0], q1[1], q1[2], 0.14, 0.18);
+        }
+        // the headstock across the track, its buffers toward the train
+        ST.C(COL.metal);
+        bx(a + dir * 0.45, a + dir * 0.85, o - 1.05, o + 1.05, yb + 0.82, yb + 1.28);
+        ST.C(COL.steel);
+        for (const l of [-0.88, 0.88]) bx(a + dir * 0.0, a + dir * 0.45, o + l - 0.17, o + l + 0.17, yb + 0.88, yb + 1.22);
+        // the end board (red and white) and its lamp on a post
+        ST.C(COL.bufRed);
+        bx(a + dir * 0.86, a + dir * 0.94, o - 0.45, o + 0.45, yb + 1.3, yb + 1.95);
+        ST.C(COL.bufWhite);
+        bx(a + dir * 0.84, a + dir * 0.96, o - 0.12, o + 0.12, yb + 1.32, yb + 1.93);
+        ST.C(COL.metal);
+        bx(a + dir * 0.86, a + dir * 0.94, o - 0.05, o + 0.05, yb + 1.95, yb + 2.35);
+        ST.C(COL.bufLamp);
+        bx(a + dir * 0.82, a + dir * 0.98, o - 0.1, o + 0.1, yb + 2.35, yb + 2.55);
+      }
+    }
     function vpier(d) {
       const R = d.R, a = d.a, ys = Y.deck - Y.deckDepth;
       ST.K(GK.concrete).C(COL.concrete);
@@ -2799,7 +2859,7 @@
     }
 
     return { piece: piece, node: node, block: block, pad: pad, rib: rib, bulb: bulb, ovp: ovp, slip: slip, bridge: bridge,
-      rail: rail, vpier: vpier, truss: truss, xing: xing, platform: platform, field: field, wall: wall, park: park, lot: lot,
+      rail: rail, vpier: vpier, bufstop: bufstop, truss: truss, xing: xing, platform: platform, field: field, wall: wall, park: park, lot: lot,
       drive: drive, lamp: lamp };
   }
 

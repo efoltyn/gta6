@@ -271,7 +271,7 @@
         id: r.id + "-ring", name: r.name, tier: r.tier, biome: r.id,
         cx: (core.minX + core.maxX) / 2, cz: (core.minZ + core.maxZ) / 2, rx: r.rx, rz: r.rz,
         bounds: { minX: core.minX - r.grow, maxX: core.maxX + r.grow, minZ: core.minZ - r.grow, maxZ: core.maxZ + r.grow },
-        cores: [padR(core, 24)], coreKey: r.id,
+        cores: [padR(core, 2)], coreKey: r.id,
       });
     }
     return out;
@@ -455,6 +455,8 @@
       obstacles: C.obstacles.concat(lakeObs).map(mv),
       corridors: corridors, cores: (site.cores || []).map(mv), river: river, rail: rail, port: port,
       spokes: site.spokes, mover: site.mover,
+      // a ring round a walk-in town builds up to it (metroplan.js collarCore)
+      collar: !!(site.cores && site.cores.length && !site.coreIsDowntown),
     });
     if (site.square && CBZ.metroPlanLib.ceremonialSquare) CBZ.metroPlanLib.ceremonialSquare(P, site.square);
     if (F) CBZ.metroPlanLib.translatePlan(P, dx, dz);

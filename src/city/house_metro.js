@@ -1004,6 +1004,8 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(41.7, function (dt) { try { tick(dt || 0.016); } catch (e) { if (window.console) console.warn("[metro homes]", e); } });
 
+  // (city/metro_walkin.js turns a shell on a diagonal avenue the same way)
+  HM.turnKit = { Xform: Xform, marks: marks, turnAll: turnAll };
   HM.live = function () { return live.slice(); };
   HM.stats = stats;
   HM.lotLocal = lotLocal;
