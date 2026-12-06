@@ -554,7 +554,10 @@
   }
   function adopt(room) {
     const K = S.keep;
-    if (!K || K.key !== roomKey(room)) return;
+    if (!K) return;
+    const rk = roomKey(room);
+    if (K.moved && rk && K.key.slice(0, K.key.lastIndexOf(":") + 1) === rk.slice(0, rk.lastIndexOf(":") + 1)) K.key = rk;
+    if (K.key !== rk) return;
     S.keep = null;
     if (!(dayNow() < K.until)) return;
     ensureHotelRoom(room);
@@ -1070,10 +1073,13 @@
     wakeSpot: wakeSpot,
     // the save (world/isles_save.js): the rental as plain data, and back
     snapshot: function () { const K = keepOf(); return K ? { key: K.key, until: K.until, wake: K.wake || null } : null; },
-    restore: function (K) {
+    // moved: the slice is from before the towns were re-planned (its lot id
+    // is something else now): the first room fitted on the same island is it
+    restore: function (K, moved) {
       S.rent = null; S.wake = null; S.keep = null;
       if (!K || typeof K.key !== "string" || !isFinite(+K.until)) return;
-      S.keep = { key: K.key, until: +K.until, wake: K.wake && isFinite(+K.wake.x) ? { x: +K.wake.x, y: +K.wake.y || 0, z: +K.wake.z, face: +K.wake.face || 0 } : null };
+      S.keep = { key: K.key, until: +K.until, moved: !!moved,
+        wake: !moved && K.wake && isFinite(+K.wake.x) ? { x: +K.wake.x, y: +K.wake.y || 0, z: +K.wake.z, face: +K.wake.face || 0 } : null };
       for (const room of S.rooms) adopt(room);
     },
     rent: rent,

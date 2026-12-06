@@ -1269,12 +1269,14 @@
         return { key: l.key, shark: l.shark, principal: l.principal, owed: l.owed, t0: l.t0, due: l.due, next: l.next, stage: l.stage | 0, visits: l.visits | 0 };
       }) };
     },
-    restore: function (s) {
+    // moved: the slice is from before the island towns were re-planned
+    // (world/isles_save.js TOWN): fitLoans hands each debt to its island's shark
+    restore: function (s, moved) {
       const out = [];
       for (const l of (s && Array.isArray(s.loans) ? s.loans : [])) {
         if (!l || typeof l.key !== "string" || !(+l.owed > 1) || !isFinite(+l.owed) || !isFinite(+l.due)) continue;
         out.push({ key: l.key, shark: String(l.shark || ""), principal: +l.principal || +l.owed, owed: +l.owed, t0: +l.t0 || 0,
-          due: +l.due, next: isFinite(+l.next) ? +l.next : +l.due, stage: l.stage | 0, visits: l.visits | 0 });
+          due: +l.due, next: isFinite(+l.next) ? +l.next : +l.due, stage: l.stage | 0, visits: l.visits | 0, moved: !!moved });
       }
       g.sharkLoans = out;
       g.sharkRepaid = s && isFinite(+s.repaid) ? +s.repaid : 0;
@@ -1289,7 +1291,17 @@
     const lb = lot.building.lbox;
     const V = venue("loans", b, F);
     const key = sharkKey(b);
-    const name = SHARK_NAMES[(h01(b, "shark") * SHARK_NAMES.length) | 0];
+    let name = SHARK_NAMES[(h01(b, "shark") * SHARK_NAMES.length) | 0];
+    // a debt saved before the island towns were re-planned is keyed to where
+    // his office stood then: the shark on the same island is the man you owe
+    // (world/isles_save.js TOWN), and he keeps his name
+    for (const l of loans()) {
+      if (!l.moved) continue;
+      const c = String(l.key).split(","), ox = +c[0], oz = +c[1];
+      if (!(Math.hypot(ox - b.ox, oz - b.oz) < 900)) continue;
+      l.key = key; l.moved = false;
+      if (l.shark) name = l.shark;
+    }
     const S = SHARKS[key] = SHARKS[key] && !SHARKS[key].dead ? SHARKS[key] : { name: name, dead: false };
     S.name = name;
     // where the stair strip ends (the room starts there)

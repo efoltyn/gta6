@@ -340,6 +340,29 @@
     place(c, x, y, z, Math.atan2(-D.nz, D.nx), false);
     r.showroom = null;
   }
+  /* A CAR SAVED BEFORE THE TOWN WAS RE-PLANNED (world/isles_save.js TOWN):
+     where it stood may be a building now. It takes the nearest empty bay of
+     its island's car parks (or, failing those, the nearest kerb slot). */
+  function rehome(r) {
+    r.moved = false;
+    const I = CBZ.island;
+    if (!I) return;
+    const taken = I.carSlots || [];
+    let best = null, bd = Infinity;
+    for (const P of I.parking || []) for (const b of P.bays || []) {
+      if (taken.some(function (s) { return Math.abs(s.x - b.x) < 1 && Math.abs(s.z - b.z) < 1; })) continue;
+      const d = (b.x - r.x) * (b.x - r.x) + (b.z - r.z) * (b.z - r.z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    if (!best) for (const s of taken) {
+      const d = (s.x - r.x) * (s.x - r.x) + (s.z - r.z) * (s.z - r.z);
+      if (d < bd) { bd = d; best = s; }
+    }
+    if (!best) return;
+    r.x = best.x; r.z = best.z; r.heading = (best.yaw || 0) + Math.PI;
+    const A = CBZ.surv && CBZ.surv.arena;
+    r.y = A && A.groundHeightAt ? A.groundHeightAt(r.x, r.z) : r.y;
+  }
   let ownT = 0;
   function ownedTick(dt) {
     ownT += dt;
@@ -361,6 +384,7 @@
       // not in the world: stand it again where you left it, when its island
       // is the one in force, you are near and nobody is looking at the spot
       if (!id || r.island !== id || !P || !P.pos || !CBZ.cityAddParkedCar) continue;
+      if (r.moved) rehome(r);
       if (Math.hypot(P.pos.x - r.x, P.pos.z - r.z) > 300 || !unseen(r.x, r.y, r.z)) continue;
       let c = null;
       try { c = CBZ.cityAddParkedCar(r.x, r.z, r.heading, { force: true, modelName: r.model, color: r.color }); } catch (e) { c = null; }
