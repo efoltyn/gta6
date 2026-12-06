@@ -16,7 +16,7 @@
      id     short-kebab-case, unique
      label  what the reader is looking at, in plain words
      focus  "BEFORE: what was wrong. AFTER: what it is now." Plain English, short.
-     kind   "layout" | "fake3d" | "play" (a page that shows a check made in play)
+     kind   "layout" | "fake3d"
      view   the BODY of a function (CBZ, THREE, H, side) => view. It runs in the
             page on BOTH builds, so it must find its place from things both
             builds have (a lot kind, a building name, a fixed coordinate), never
@@ -24,9 +24,7 @@
               { pos:[x,y,z], look:[x,y,z], fov?, up?:[x,y,z], clipY?, stand?:[x,y,z],
                 steps?, settleMs?, again?, showPlayer?, near? }
             or one of the ready-made views below. Return null / throw to mark
-            the page failed (the reason is printed on it). A play page may set
-            window.__l3dData = {...}: it is returned with the stage's result
-            (ba writes it into metadata.json under captures[].before/after.data).
+            the page failed (the reason is printed on it).
               clipY  slice the world off above this height (a cut-away)
               stand  where the player is put first, so the streamer builds the place
               again  work the view out a second time after the sim has stepped there
@@ -191,9 +189,6 @@ async function stage(input) {
   // ---------------------------------------------------------------- the view
   const subject = input.subject, before = input.side === "before";
   let view = null, err = null;
-  // a play page's numbers: a view may leave them on window.__l3dData and they
-  // come back with the stage's result (ba keeps it in metadata.json)
-  window.__l3dData = null;
   try {
     view = await (new Function("CBZ", "THREE", "H", "side", subject.view))(CBZ, THREE, H, input.side);
     if (!view || !view.pos || !view.look) err = "view returned nothing to look at";
@@ -246,16 +241,14 @@ async function stage(input) {
   S.overlay.innerHTML =
     `<div style="position:absolute;top:18px;left:18px;max-width:640px;padding:12px 16px 13px;border-radius:12px;background:rgba(10,14,20,.74);text-shadow:none">`
     + `<span style="display:inline-block;padding:5px 10px;border-radius:6px;background:${before ? "#c94c4c" : "#218b60"};font-size:12px;font-weight:900;letter-spacing:.12em">${before ? "BEFORE" : "AFTER"}</span>`
-    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : subject.kind === "play" ? "PLAY CHECK" : "FAKE 3D"}</span>`
+    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : "FAKE 3D"}</span>`
     + `<div style="margin-top:9px;font-size:22px;font-weight:800;line-height:1.2">${esc(subject.label)}</div>`
     + `<div style="margin-top:6px;color:#dbe5ec;font-size:13.5px;line-height:1.45">${esc(subject.focus)}</div>`
     + (err ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "")
     + `</div>`;
   // no metrics: what is drawn depends on what has streamed in, so a triangle
   // count here would report noise as a result
-  const data = window.__l3dData || null;
-  window.__l3dData = null;
-  return data ? { ok: !err, err, data } : { ok: !err, err };
+  return { ok: !err, err };
 }
 
 export { stage };
