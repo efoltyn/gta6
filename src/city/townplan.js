@@ -523,7 +523,6 @@
       const sides = ["xm", "xp", "zm", "zp"];
       const kindOf = function (s) { return sd[s] ? sd[s].kind : null; };
       const opp = { xm: "xp", xp: "xm", zm: "zp", zp: "zm" };
-      const ext = function (s) { return s === "zm" || s === "zp" ? X1 - X0 : Z1 - Z0; };        // length along side s
       const dpt = function (s) { return s === "zm" || s === "zp" ? Z1 - Z0 : X1 - X0; };        // depth across it
       // 1) Main Street's side: the shop row (the deepest it may be)
       const mainSide = sides.find(function (s) { return kindOf(s) === "main"; }) || null;
@@ -573,8 +572,6 @@
         const lo = a0, hi = a1 - (sd[pa[1]] ? 0 : 3);
         row(s, dep, lo, hi, "house", HOUSE_F + 4 * h01(a0, Bk.minX - Bk.minZ, 19));
       }
-      // 4) a block with no Main Street and no back street but open on its
-      // other sides keeps its houses along whatever street it has (done in 3)
     }
     // the middle of Main Street builds higher than its ends
     const shops = out.filter(function (l) { return l.role === "shop"; }).sort(function (a, b) { return Math.abs(a.t) - Math.abs(b.t); });
