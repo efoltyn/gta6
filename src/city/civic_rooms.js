@@ -1232,9 +1232,7 @@
       if (on.indexOf("f") >= 0) seg(-w / 2, y0 + hh + t / 2, t, hh); if (on.indexOf("b") >= 0) seg(w / 2, y0 + hh + t / 2, t, hh);
       if (on.indexOf("e") >= 0) seg(-w / 2, y0 + t / 2, t, hh); if (on.indexOf("c") >= 0) seg(w / 2, y0 + t / 2, t, hh);
     }
-    // the arrow to the window: a bar and a head
-    L.box(m * -0.42, 0.066, H - 0.66, 0.14, 0.03, 0.004, 0xe8c23a, { glow: true });
-    L.rot(m * -0.47, 0.066, H - 0.68, 0.09, 0.03, 0.004, 0, 0xe8c23a, { glow: true });
+    L.box(m * -0.44, 0.066, H - 0.72, 0.1, 0.16, 0.004, 0xe8c23a, { glow: true });      // the lamp that says a window is free
   }
   // the ticket machine by the door: a pedestal, a sloped head with its screen, the slot, the ticket
   function ticketKiosk(L) {
