@@ -67,6 +67,9 @@ const K = CBZ.keys || (CBZ.keys = {});
 const keysUp = () => { for (const k of ["w", "a", "s", "d", " ", "shift", "q", "e", "control"]) K[k] = false; };
 const leaveCraft = () => { const P = CBZ.player; keysUp(); try { if (P._aircraft && CBZ.cityPlayerAircraftExit) CBZ.cityPlayerAircraftExit(); } catch (e) {} try { if (P.driving && CBZ.cityExitVehicle) CBZ.cityExitVehicle(); } catch (e) {} };
 const errOf = (e) => String((e && e.message) || e).slice(0, 160);
+// taking a machine (a fire engine, a tank, a parked jet) is a crime: the next
+// page must not open on a manhunt
+const calm = () => { try { if (CBZ.cityWantedReset) CBZ.cityWantedReset(); } catch (e) {} };
 const plain = (o) => { try { return JSON.parse(JSON.stringify(o)); } catch (e) { return { unserializable: errOf(e) }; } };
 const done = (v) => Object.assign(v, { note: M.note || null, data: M.r ? plain(M.r) : null });
 `;
@@ -121,21 +124,30 @@ const at = { pos: L(150, 60, 50), look: L(120, 0, -60), fov: 60 };
 if (M.pass === 1) return Object.assign({}, at, { stand: L(140, 0.3, -40), steps: 300, settleMs: 6000, again: true });
 if (M.pass === 2) {
   const r = {}, P = CBZ.player;
+  // the machines are the military registry's (city/militaryvehicles.js), not
+  // the city's cars; the fleet's models arrive while the page waits and are
+  // stood one a frame
+  const pool = () => (CBZ.cityMilitaryVehicles || []).filter((v) => v && v.pos && !v.destroyed && v.pos.x > C.x + 70 && v.pos.x < C.x + 210 && v.pos.z > C.z - 110 && v.pos.z < C.z - 5);
   try {
-    const pool = carsIn(C.x + 70, C.x + 210, C.z - 110, C.z - 5);
-    r.onStands = pool.length; r.kinds = {};
-    for (const c of pool) { const k = (c.model && c.model.name) || c.kind || "?"; r.kinds[k] = (r.kinds[k] || 0) + 1; }
-    const v = pool.find((c) => c.model && /Utility|Truck|LUV|JLTV|Humvee/i.test(c.model.name)) || pool[0];
-    if (v) {
+    let n = -1; for (let i = 0; i < 12 && pool().length !== n; i++) { n = pool().length; step(20); }
+    const recs = pool();
+    r.onStands = recs.length; r.kinds = {};
+    for (const v of recs) { const k = (v.model && v.model.name) || v.kind || "?"; r.kinds[k] = (r.kinds[k] || 0) + 1; }
+    const ground = recs.filter((v) => v.kind !== "heli" && v.kind !== "plane" && !v.taken);
+    const v = ground.find((x) => /Utility|Truck|LUV|JLTV|Humvee|MaxxPro/i.test((x.model && x.model.name) || "")) || ground[0];
+    if (v && CBZ.cityBoardMilitaryVehicle) {
       const x0 = v.pos.x, z0 = v.pos.z;
-      P.pos.set(v.pos.x + 2.6, 0.3, v.pos.z); step(5);
-      let ok = false; try { ok = CBZ.cityEnterVehicle(v, { instant: true }) !== false; } catch (e) {}
-      r.took = (v.model && v.model.name) || null; r.entered = !!(ok && P.driving);
+      P.pos.set(v.pos.x + 3.2, 0.3, v.pos.z); step(5);
+      let ok = false; try { ok = !!CBZ.cityBoardMilitaryVehicle(v); } catch (e) {}
+      calm();
+      r.took = (v.model && v.model.name) || v.kind || null;
+      r.entered = !!(ok && (!CBZ.cityArmorActive || CBZ.cityArmorActive()));
       if (r.entered) { K.w = true; step(90); K.w = false; step(30); }
       r.moved = +Math.hypot(v.pos.x - x0, v.pos.z - z0).toFixed(1);
+      try { if (CBZ.cityArmorActive && CBZ.cityArmorActive() && CBZ.cityExitArmor) CBZ.cityExitArmor(); } catch (e) {}
     }
   } catch (e) { r.err = errOf(e); }
-  leaveCraft(); step(5);
+  leaveCraft(); calm(); step(5);
   M.r = r;
   M.note = r.err ? "The check failed: " + r.err
     : "On the stands: " + (r.onStands || 0) + " machines." + (r.took ? (r.entered ? " Got into a " + r.took + " and drove it " + r.moved + " m." : " Could not get into the " + r.took + ".") : "");
@@ -195,12 +207,13 @@ if (M.pass === 2) {
       const car = eng[0], x0 = car.pos.x, z0 = car.pos.z;
       P.pos.set(car.pos.x + 2.6, 0.3, car.pos.z); step(5);
       let ok = false; try { ok = CBZ.cityEnterVehicle(car, { instant: true }) !== false; } catch (e) {}
+      calm();
       r.entered = !!(ok && P.driving);
       if (r.entered) { K.w = true; step(100); K.w = false; step(40); }
       r.moved = +Math.hypot(car.pos.x - x0, car.pos.z - z0).toFixed(1);
     }
   } catch (e) { r.err = errOf(e); }
-  leaveCraft(); step(10);
+  leaveCraft(); calm(); step(10);
   M.r = r;
   M.note = r.err ? "The check failed: " + r.err
     : !r.engines ? "No fire engine in the bays that a player can get into."
@@ -315,7 +328,7 @@ if (M.pass === 2) {
       }
     }
   } catch (e) { r.err = errOf(e); }
-  leaveCraft(); step(3);
+  leaveCraft(); calm(); step(3);
   M.r = r;
   const ord = (n) => n + (n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th");
   const mins = (t) => Math.floor(t / 60) + " min " + Math.round(t % 60) + " s";
@@ -349,7 +362,7 @@ if (M.pass === 2) {
     const jet = recs.find((x) => x.flightKind === "privatejet" && x.pos && Math.hypot(x.pos.x - AX, x.pos.z - AZ) < 900);
     r.found = !!jet;
     if (jet && CBZ.citySpawnFlyableFromProp) {
-      CBZ.citySpawnFlyableFromProp(jet); step(10);
+      CBZ.citySpawnFlyableFromProp(jet); calm(); step(10);
       const cr = P._aircraft; r.flying = !!cr;
       if (cr) {
         r.airClass = cr.airClass || null;
@@ -374,7 +387,7 @@ if (M.pass === 2) {
       }
     }
   } catch (e) { r.err = errOf(e); }
-  keysUp();
+  keysUp(); calm();
   M.r = r;
   const gear = r.gear === 0 ? "the gear up in its wells" : r.gear === 1 ? "the gear still down" : "the gear part way up";
   M.note = r.err ? "The check failed: " + r.err
@@ -424,7 +437,7 @@ if (M.pass === 2) {
       }
     }
   } catch (e) { r.err = errOf(e); }
-  keysUp();
+  keysUp(); calm();
   M.r = r;
   M.note = r.err ? "The check failed: " + r.err
     : !r.pad ? "No helicopter pad on the penthouse tower."
@@ -467,6 +480,7 @@ if (M.pass === 2) {
       r.rowsAboard = CBZ.interactions && CBZ.interactions.rowsFor ? CBZ.interactions.rowsFor() : null;
     }
   } catch (e) { r.err = errOf(e); }
+  calm();
   // every lot in the city, by kind and name: the report compares the two builds' lists
   try { const A = CBZ.city.arena, kinds = {}, names = []; for (const l of A.lots) { if (!l) continue; kinds[l.kind] = (kinds[l.kind] || 0) + 1; if (l.building) names.push((l.kind || "?") + ":" + (l.building.name || "?") + "@" + Math.round(l.cx) + "," + Math.round(l.cz)); } r.lots = { lots: A.lots.length, kinds: kinds, names: names.sort() }; } catch (e) { r.lotsErr = errOf(e); }
   M.r = r;
