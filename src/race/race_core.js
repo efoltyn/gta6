@@ -243,8 +243,10 @@
   const PIT = {
     u: PIT_U, w: PIT_W,
     wallU: APRON_IN - PIT_GAP - PIT_WALL_T / 2,                 // the pit wall between apron and pit road
-    fastU: PIT_U + PIT_W / 2 - 2.5,                              // fast-lane centre (track side)
-    boxU: PIT_U - PIT_W / 2 + 4.0,                               // pit-box centre (garage side)
+    /* the stalls run along the pit wall (the crews come over the wall from
+       their war wagons behind it); the fast lane is on the garage side */
+    fastU: PIT_U - PIT_W / 2 + 2.5,                              // fast-lane centre (garage side)
+    boxU: PIT_U + PIT_W / 2 - 4.0,                               // pit-box centre (against the pit wall)
     s0: -86, s1: 86,                                             // straight part of pit road
     inS: -150, outS: 150,                                        // blend from the apron (turn 4 exit / turn 1 entry)
     boxes: 12, boxLen: 11.5,

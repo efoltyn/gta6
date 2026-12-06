@@ -224,8 +224,9 @@
     // the crews: one a box, the boxes nearest the middle of pit road first
     for (let k = 0; k < crew; k++) {
       const b = Math.min(PIT.boxes - 1, ((PIT.boxes / 2) | 0) + (k % 2 ? -1 : 1) * ((k + 1) >> 1));
-      const s = PIT.boxS(b) + 3.2, f = RC.frame(s), u = PIT.boxU + 2.4;
-      post(f.x + f.nx * u, f.z + f.nz * u, Math.max(0, RC.surfaceY(s, u)) + 0.035, f.yaw + Math.PI / 2, "pit crew", [0xd4202b, 0xf2b705, 0x1b4fd8][k % 3]);
+      // behind the pit wall beside the team's war wagon, facing the stall over the wall
+      const s = PIT.boxS(b) + 2.6, f = RC.frame(s), u = PIT.wallU + 0.95;
+      post(f.x + f.nx * u, f.z + f.nz * u, Math.max(0, RC.surfaceY(s, u)) + 0.06, Math.atan2(-f.nx, -f.nz), "pit crew", [0xd4202b, 0xf2b705, 0x1b4fd8][k % 3]);
     }
     // the marshals: on the walkway behind the wall, facing the track
     if (K) for (const s0 of posts) {

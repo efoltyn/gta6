@@ -117,6 +117,302 @@
     const inw = (s) => { core.frame(s, F2); return [-F2.nx, 0, -F2.nz]; };
     const tan = (s) => { core.frame(s, F2); return [F2.tx, 0, F2.tz]; };
     B.get("glow", { lit: null }); B.get("halo", { lit: null }); BO.get("glow", { lit: null });
+    /* a local frame for building props from their real parts: origin o (world),
+       X and Z unit vectors on the ground, y up. x/z/y are metres in that frame. */
+    function LF(o, X, Z) {
+      const P = (x, z, y) => [o[0] + X[0] * x + Z[0] * z, o[1] + y, o[2] + X[2] * x + Z[2] * z];
+      const V = (x, y, z) => [X[0] * x + Z[0] * z, y, X[2] * x + Z[2] * z];
+      const f = {
+        P, V, X, Z,
+        // box: centre (x, z), bottom y, sizes w (along X), d (along Z), h
+        box(me, x, z, y, w, d, h, col, opt) { me.boxv(P(x, z, y + h / 2), V(w / 2, 0, 0), [0, h / 2, 0], V(0, 0, d / 2), col, opt); },
+        // a box from a centre and three local half-axes (for tilted parts)
+        boxa(me, x, z, y, ax, ay, az, col) { me.boxv(P(x, z, y), V(ax[0], ax[1], ax[2]), V(ay[0], ay[1], ay[2]), V(az[0], az[1], az[2]), col); },
+        beam(me, x0, z0, y0, x1, z1, y1, r, col, sides) { me.beam(P(x0, z0, y0), P(x1, z1, y1), r, col, sides); },
+        quad(me, a, b, c, d, col, face, uvs) { me.quad(P(a[0], a[1], a[2]), P(b[0], b[1], b[2]), P(c[0], c[1], c[2]), P(d[0], d[1], d[2]), col, V(face[0], face[1], face[2]), uvs); },
+        // a wheel / drum: a capped n-gon prism on an axis 'x' or 'z' (or 'y')
+        wheel(me, x, z, y, r, wid, axis, col, hub, sides) {
+          const A = axis === "x" ? V(1, 0, 0) : axis === "z" ? V(0, 0, 1) : [0, 1, 0], c = P(x, z, y), n = sides || 8;
+          const p0 = [c[0] - A[0] * wid / 2, c[1] - A[1] * wid / 2, c[2] - A[2] * wid / 2], p1 = [c[0] + A[0] * wid / 2, c[1] + A[1] * wid / 2, c[2] + A[2] * wid / 2];
+          me.beam(p0, p1, r, col, n);
+          cap(me, p0, A, -1, r, col, n); cap(me, p1, A, 1, r, col, n);
+          if (hub) { cap(me, [p0[0] - A[0] * 0.01, p0[1] - A[1] * 0.01, p0[2] - A[2] * 0.01], A, -1, r * 0.55, hub, n); cap(me, [p1[0] + A[0] * 0.01, p1[1] + A[1] * 0.01, p1[2] + A[2] * 0.01], A, 1, r * 0.55, hub, n); }
+        },
+      };
+      return f;
+    }
+    // the end disc of a Mesher beam of n sides (same basis as Mesher.beam)
+    function cap(me, c, A, sg, r, col, n) {
+      let ux = 0, uy = 1, uz = 0; if (Math.abs(A[1]) > 0.9) { ux = 1; uy = 0; }
+      let bx = A[1] * uz - A[2] * uy, by = A[2] * ux - A[0] * uz, bz = A[0] * uy - A[1] * ux;
+      const bl = Math.hypot(bx, by, bz); bx /= bl; by /= bl; bz /= bl;
+      const cx = by * A[2] - bz * A[1], cy = bz * A[0] - bx * A[2], cz = bx * A[1] - by * A[0];
+      const off = n === 4 ? Math.PI / 4 : 0, face = [A[0] * sg, A[1] * sg, A[2] * sg], ring = [];
+      for (let k = 0; k < n; k++) { const a = off + k / n * Math.PI * 2, co = Math.cos(a) * r, si = Math.sin(a) * r; ring.push([c[0] + bx * co + cx * si, c[1] + by * co + cy * si, c[2] + bz * co + cz * si]); }
+      for (let k = 1; k < n - 1; k++) me.tri(ring[0], ring[k], ring[k + 1], col, face);
+    }
+    // a frame on the circuit at (s, u): X along the track, Z toward the track (out of the infield)
+    const LFs = (s, u) => { core.frame(s, F2); const X = [F2.tx, 0, F2.tz], Z = [F2.nx, 0, F2.nz]; core.toWorld(s, u, 0, F); return LF([F.x, 0, F.z], X, Z); };
+    const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+    const STEEL = [0.17, 0.18, 0.2], ALU = [0.66, 0.68, 0.7], TYRE = [0.05, 0.05, 0.055], BLACK = [0.07, 0.07, 0.08], CHROME = [0.8, 0.82, 0.85];
+
+    /* THE WAR WAGON: the team's pit box behind the pit wall. A rolling tool
+       cabinet on four casters with a tow bar, a bank of drawers facing the
+       wall, a diamond-plate deck reached by a ladder, two seats for the crew
+       chief and the engineer facing the stall, a desk with three monitors,
+       a hand rail, four posts and a canopy with the team's colours and a
+       sponsor, and a dish on top. Local frame: x along the wall, z away from
+       it (the wall is at -z), origin on the ground in the middle. */
+    function warWagon(me, gl, sgn, f, tc, sponsor) {
+      const L2 = 1.65, W2 = 0.62, DECK = 1.6, body = shade(tc, 0.8), dark = shade(tc, 0.45);
+      // casters and their forks, the chassis rails, the tow bar
+      for (const x of [-1.35, 1.35]) for (const z of [-0.45, 0.45]) {
+        f.wheel(me, x, z, 0.16, 0.16, 0.1, "z", TYRE, hi ? ALU : null, 8);
+        f.box(me, x, z, 0.16, 0.08, 0.16, 0.24, STEEL);
+      }
+      for (const z of [-0.45, 0.45]) f.box(me, 0, z, 0.36, 3.2, 0.1, 0.1, STEEL);
+      f.beam(me, 1.6, 0, 0.41, 2.35, 0, 0.36, 0.035, STEEL);
+      f.wheel(me, 2.42, 0, 0.36, 0.07, 0.03, "y", STEEL, null, 6);
+      // the cabinet: kick plate, the body, a top lip
+      f.box(me, 0, 0, 0.46, 3.2, 1.16, 0.08, BLACK);
+      f.box(me, 0, 0, 0.54, 3.2, 1.2, 1.0, body);
+      f.box(me, 0, 0, 1.54, 3.3, 1.28, 0.06, ALU);                       // the deck (diamond plate)
+      // drawers on the wall side: 3 banks of 4, aluminium fronts with pulls
+      for (let c = 0; c < 3; c++) for (let r = 0; r < 4; r++) {
+        const x = -1.04 + c * 1.04, y = 0.6 + r * 0.235;
+        f.box(me, x, -W2 - 0.015, y, 0.96, 0.03, 0.2, ALU);
+        if (hi) f.box(me, x, -W2 - 0.04, y + 0.12, 0.42, 0.025, 0.03, BLACK);
+      }
+      // the far side: team panel with the sponsor on it
+      f.box(me, 0, W2 + 0.01, 0.62, 3.0, 0.02, 0.84, dark);
+      if (sponsor) f.quad(sgn, [-1.2, W2 + 0.025, 0.7], [1.2, W2 + 0.025, 0.7], [1.2, W2 + 0.025, 1.38], [-1.2, W2 + 0.025, 1.38], white, [0, 0, 1], signs.uvBL(sponsor));
+      // the desk along the wall side: modesty panel, top, three monitors facing the seats
+      f.box(me, 0, -W2 + 0.04, DECK, 3.1, 0.05, 0.72, dark);
+      f.box(me, 0, -W2 + 0.2, DECK + 0.72, 3.1, 0.38, 0.04, BLACK);
+      for (let i = 0; i < 3; i++) {
+        const x = (i - 1) * 0.95;
+        f.beam(me, x, -W2 + 0.16, DECK + 0.76, x, -W2 + 0.16, DECK + 0.94, 0.025, BLACK);
+        f.box(me, x, -W2 + 0.14, DECK + 0.94, 0.66, 0.05, 0.42, BLACK);
+        gl.quad(f.P(x - 0.3, -W2 + 0.168, DECK + 0.97), f.P(x + 0.3, -W2 + 0.168, DECK + 0.97), f.P(x + 0.3, -W2 + 0.168, DECK + 1.33), f.P(x - 0.3, -W2 + 0.168, DECK + 1.33), c3[i], f.V(0, 0, 1));
+      }
+      // two crew seats on pedestals, facing the wall
+      for (const x of [-0.6, 0.6]) {
+        f.beam(me, x, 0.15, DECK + 0.06, x, 0.15, DECK + 0.5, 0.04, STEEL);
+        f.box(me, x, 0.15, DECK + 0.5, 0.5, 0.48, 0.09, BLACK);
+        f.boxa(me, x, 0.42, DECK + 0.9, [0.25, 0, 0], [0, 0.32, 0.05], [0, 0, 0.04], BLACK);
+        if (hi) for (const e of [-0.27, 0.27]) f.box(me, x + e, 0.2, DECK + 0.68, 0.05, 0.36, 0.04, STEEL);
+        if (hi) f.box(me, x, 0.02, DECK + 0.25, 0.4, 0.04, 0.03, STEEL);          // foot rest
+      }
+      // hand rail round the back and the ends (posts + two rails), and the ladder at the +x end
+      const rail = [0.78, 0.79, 0.8], ry = [DECK + 0.55, DECK + 1.05];
+      for (const [x, z] of [[-L2 + 0.05, W2], [0, W2], [L2 - 0.05, W2], [-L2 + 0.05, -W2 + 0.3], [L2 - 0.05, -W2 + 0.3]]) f.beam(me, x, z, DECK + 0.06, x, z, ry[1], 0.022, rail);
+      for (const y of ry) {
+        f.beam(me, -L2 + 0.05, W2, y, L2 - 0.05, W2, y, 0.02, rail);
+        f.beam(me, -L2 + 0.05, W2, y, -L2 + 0.05, -W2 + 0.3, y, 0.02, rail);
+        f.beam(me, L2 - 0.05, W2, y, L2 - 0.05, 0.1, y, 0.02, rail);           // the gap at the ladder
+      }
+      for (const z of [-0.05, 0.35]) f.beam(me, L2 + 0.18, z, 0, L2 + 0.02, z, DECK + 0.9, 0.022, ALU);
+      for (let k = 1; k <= (hi ? 5 : 3); k++) { const y = k * (DECK / (hi ? 5.6 : 3.6)), x = L2 + 0.18 - 0.16 * y / (DECK + 0.9); f.beam(me, x, -0.05, y, x, 0.35, y, 0.018, ALU); }
+      // canopy: four posts, the frame with the team-colour fascia, the roof, the sponsor on both long faces
+      const CY = DECK + 2.15, CL = 1.95, CW = 1.0;
+      for (const x of [-L2 + 0.1, L2 - 0.1]) for (const z of [-W2 + 0.08, W2 - 0.04]) f.beam(me, x, z, DECK + 0.06, x, z, CY, 0.035, ALU);
+      f.box(me, 0, -CW + 0.03, CY, 2 * CL, 0.06, 0.32, tc);
+      f.box(me, 0, CW - 0.03, CY, 2 * CL, 0.06, 0.32, tc);
+      for (const x of [-CL + 0.03, CL - 0.03]) f.box(me, x, 0, CY, 0.06, 2 * CW - 0.12, 0.32, tc);
+      f.box(me, 0, 0, CY + 0.06, 2 * CL - 0.1, 2 * CW - 0.1, 0.04, [0.9, 0.9, 0.9]);
+      for (let k = -2; k <= 2; k++) f.box(me, k * 0.75, 0, CY + 0.02, 0.04, 2 * CW - 0.12, 0.05, ALU);   // roof bows
+      if (sponsor) for (const z of [-1, 1]) f.quad(sgn, [-1.3, z * (CW + 0.002), CY + 0.04], [1.3, z * (CW + 0.002), CY + 0.04], [1.3, z * (CW + 0.002), CY + 0.28], [-1.3, z * (CW + 0.002), CY + 0.28], white, [0, 0, z], z > 0 ? signs.uvBL(sponsor) : signs.uvBL(sponsor, 1, 0));
+      // the dish on a short mast at one end
+      if (hi) {
+        f.beam(me, -1.4, 0.3, CY + 0.1, -1.4, 0.3, CY + 0.7, 0.025, ALU);
+        f.boxa(me, -1.4, 0.24, CY + 0.85, [0.26, 0, 0], [0, 0.24, 0.07], [0, -0.07, 0.03], [0.88, 0.88, 0.86]);
+      }
+    }
+    /* A GARAGE STALL behind its door. Local frame at the garage front (z = 0,
+       the outside face), x along the block, +z toward pit road. */
+    function garageStall(me, gl, f, tc, b) {
+      const RW = 3.8, DW = 3.4, DH = 3.8, CE = 4.0, ZF = -0.12, ZB = -8.85;
+      const WALLI = [0.8, 0.8, 0.78], FLOOR = [0.46, 0.47, 0.5], CEIL = [0.55, 0.55, 0.57];
+      // floor, ceiling, side walls, back wall, the inside of the front wall round the door
+      f.quad(me, [-RW, ZF, 0.02], [RW, ZF, 0.02], [RW, ZB, 0.02], [-RW, ZB, 0.02], FLOOR, [0, 1, 0]);
+      for (const e of [-1, 1]) f.quad(me, [e * (RW - 0.35), ZF, 0.025], [e * (RW - 0.25), ZF, 0.025], [e * (RW - 0.25), ZB, 0.025], [e * (RW - 0.35), ZB, 0.025], tc, [0, 1, 0]);
+      f.quad(me, [-RW, ZF, CE], [RW, ZF, CE], [RW, ZB, CE], [-RW, ZB, CE], CEIL, [0, -1, 0]);
+      for (const e of [-1, 1]) f.quad(me, [e * RW, ZF, 0], [e * RW, ZB, 0], [e * RW, ZB, CE], [e * RW, ZF, CE], WALLI, [-e, 0, 0]);
+      f.quad(me, [-RW, ZB, 0], [RW, ZB, 0], [RW, ZB, CE], [-RW, ZB, CE], WALLI, [0, 0, 1]);
+      for (const e of [-1, 1]) {
+        f.quad(me, [e * DW, ZF, 0], [e * RW, ZF, 0], [e * RW, ZF, CE], [e * DW, ZF, CE], WALLI, [0, 0, -1]);
+        f.quad(me, [e * DW, ZF, 0], [e * DW, 0, 0], [e * DW, 0, DH], [e * DW, ZF, DH], [0.7, 0.7, 0.68], [-e, 0, 0]);   // jamb
+        f.box(me, e * (DW - 0.05), ZF - 0.08, 0, 0.1, 0.14, DH, STEEL);                                             // door guide
+      }
+      f.quad(me, [-DW, ZF, DH], [DW, ZF, DH], [DW, 0, DH], [-DW, 0, DH], [0.7, 0.7, 0.68], [0, -1, 0]);               // lintel
+      // the roller door rolled up on its drum
+      f.wheel(me, 0, ZF - 0.42, CE - 0.34, 0.3, 2 * DW + 0.1, "x", [0.55, 0.56, 0.58], null, 8);
+      for (const e of [-1, 1]) f.box(me, e * (DW + 0.1), ZF - 0.42, CE - 0.7, 0.08, 0.5, 0.6, STEEL);
+      // lamps on the ceiling
+      for (const x of [-1.7, 1.7]) {
+        f.box(me, x, -4.5, CE - 0.1, 0.3, 6.2, 0.08, [0.85, 0.85, 0.85]);
+        gl.quad(f.P(x - 0.12, -1.5, CE - 0.105), f.P(x + 0.12, -1.5, CE - 0.105), f.P(x + 0.12, -7.5, CE - 0.105), f.P(x - 0.12, -7.5, CE - 0.105), [1, 0.97, 0.9], f.V(0, -1, 0));
+      }
+      // the team's rolling tool chests along the back wall (drawer lines, pulls, a top box)
+      for (const x of [-2.7, -1.25]) {
+        f.box(me, x, ZB + 0.38, 0.12, 1.3, 0.62, 1.0, tc);
+        for (let r = 0; r < 4; r++) f.box(me, x, ZB + 0.7, 0.24 + r * 0.22, 1.18, 0.02, 0.17, shade(tc, 0.7));
+        if (hi) for (let r = 0; r < 4; r++) f.box(me, x, ZB + 0.72, 0.36 + r * 0.22, 0.6, 0.03, 0.025, ALU);
+        f.box(me, x, ZB + 0.38, 1.12, 1.3, 0.6, 0.45, shade(tc, 0.85));
+        for (const e of [-0.55, 0.55]) for (const z of [ZB + 0.15, ZB + 0.62]) f.wheel(me, x + e, z, 0.06, 0.06, 0.04, "z", TYRE, null, 6);
+      }
+      // a work bench with a shelf under it
+      f.box(me, 1.9, ZB + 0.45, 0.9, 2.6, 0.8, 0.06, [0.42, 0.33, 0.22]);
+      f.box(me, 1.9, ZB + 0.45, 0.25, 2.5, 0.7, 0.04, STEEL);
+      for (const x of [0.7, 3.1]) for (const z of [ZB + 0.12, ZB + 0.78]) f.box(me, x, z, 0, 0.06, 0.06, 0.9, STEEL);
+      // a stack of race tyres by the door
+      for (let k = 0; k < (hi ? 4 : 2); k++) f.wheel(me, RW - 0.55, -2.2, 0.15 + k * 0.3, 0.33, 0.29, "y", TYRE, null, 8);
+      for (let k = 0; k < (hi ? 3 : 1); k++) f.wheel(me, RW - 0.55, -3.0, 0.15 + k * 0.3, 0.33, 0.29, "y", TYRE, null, 8);
+      // the roll-up door in the back wall, both faces, in its frame
+      const BD = 1.7, BH = 3.2, door = [0.62, 0.63, 0.65];
+      for (const [z, sg] of [[ZB + 0.03, 1], [-9.03, -1]]) {
+        f.box(me, 0, z, 0, 2 * BD, 0.04, BH, door);
+        for (let k = 1; k < 8; k++) f.box(me, 0, z + sg * 0.025, k * BH / 8, 2 * BD - 0.08, 0.02, 0.03, shade(door, 0.75));
+        for (const e of [-1, 1]) f.box(me, e * (BD + 0.06), z, 0, 0.12, 0.08, BH + 0.1, STEEL);
+        f.box(me, 0, z, BH, 2 * BD + 0.24, 0.08, 0.12, STEEL);
+      }
+      gl.quad(f.P(-0.3, -9.06, BH + 0.25), f.P(0.3, -9.06, BH + 0.25), f.P(0.3, -9.06, BH + 0.4), f.P(-0.3, -9.06, BH + 0.4), [1, 0.92, 0.75], f.V(0, 0, -1));
+      void b;
+    }
+    /* an ambulance: a box body on a van cab, wheels, light bar. Local frame:
+       x forward (nose at +x), z across, origin at the rear on the ground. */
+    function ambulance(me, gl, f) {
+      const WH = [0.95, 0.95, 0.93], RED = [0.8, 0.12, 0.1], GLS = [0.1, 0.13, 0.17];
+      f.box(me, 2.1, 0, 0.75, 4.2, 2.3, 2.1, WH);                                   // the box body
+      f.box(me, 2.1, 0, 1.45, 4.22, 2.32, 0.25, RED);                                // stripe
+      f.box(me, 5.0, 0, 0.6, 1.7, 2.05, 1.5, WH);                                    // cab
+      f.box(me, 5.95, 0, 0.6, 0.6, 1.95, 0.75, WH);                                  // nose
+      f.boxa(me, 5.75, 0, 1.75, [0.02, 0, 0], [-0.25, 0.32, 0], [0, 0, 0.92], GLS);   // windscreen
+      for (const z of [-1.03, 1.03]) f.box(me, 5.0, z, 1.35, 0.9, 0.02, 0.55, GLS);
+      f.box(me, 6.27, 0, 0.45, 0.12, 2.0, 0.3, STEEL);                              // bumper
+      f.box(me, -0.06, 0, 0.45, 0.12, 2.1, 0.25, STEEL);
+      f.box(me, -0.012, 0, 0.8, 0.02, 0.03, 1.9, [0.6, 0.6, 0.6]);                   // rear door seam
+      for (const [x, z] of [[0.95, -0.95], [0.95, 0.95], [5.2, -0.9], [5.2, 0.9]]) f.wheel(me, x, z, 0.4, 0.4, 0.28, "z", TYRE, hi ? ALU : null, 8);
+      f.box(me, 4.8, 0, 2.1, 0.3, 1.6, 0.14, BLACK);                                 // light bar
+      for (const z of [-0.55, 0.55]) f.box(gl, 4.8, z, 2.24, 0.25, 0.4, 0.1, z < 0 ? [1, 0.12, 0.08] : [0.2, 0.4, 1]);
+      for (const z of [-0.7, 0.7]) gl.quad(f.P(6.26, z - 0.18, 0.85), f.P(6.26, z + 0.18, 0.85), f.P(6.26, z + 0.18, 1.0), f.P(6.26, z - 0.18, 1.0), [1, 0.95, 0.8], f.V(1, 0, 0));
+    }
+    /* one parked road car, as a geometry for the lot's instances: a body
+       extruded from its side profile (bumpers, hood, deck), a narrower
+       glasshouse with a body-colour roof and pillars, four wheels with hubs,
+       head and tail lamps. Body vertices are white so the instance colour is
+       the paint; glass, tyres and lamps stay what they are. Length along z. */
+    function parkedCarGeometry() {
+      const me = new Mesher({}), f = LF([0, 0, 0], [1, 0, 0], [0, 0, 1]), BODY = [1, 1, 1], GL = [0.09, 0.1, 0.12], TY = [0.05, 0.05, 0.05];
+      const prism = (prof, hw, col, sideCol) => {
+        const n = prof.length; let mz = 0, my = 0; for (const p of prof) { mz += p[0] / n; my += p[1] / n; }
+        for (const e of [-1, 1]) for (let k = 1; k < n - 1; k++) me.tri([e * hw, prof[0][1], prof[0][0]], [e * hw, prof[k][1], prof[k][0]], [e * hw, prof[k + 1][1], prof[k + 1][0]], sideCol || col, [e, 0, 0]);
+        for (let k = 0; k < n; k++) {
+          const a = prof[k], b = prof[(k + 1) % n], cz = (a[0] + b[0]) / 2, cy = (a[1] + b[1]) / 2;
+          const c = typeof col === "function" ? col(k) : col;
+          me.quad([-hw, a[1], a[0]], [hw, a[1], a[0]], [hw, b[1], b[0]], [-hw, b[1], b[0]], c, [0, cy - my, cz - mz]);
+        }
+      };
+      // body: the side profile (z, y), convex, nose at +z
+      prism([[-2.28, 0.28], [2.28, 0.28], [2.33, 0.6], [2.18, 0.82], [1.05, 0.93], [-1.55, 0.97], [-2.24, 0.92], [-2.33, 0.6]], 0.88, BODY);
+      // glasshouse: windscreen, roof (paint), back glass; glass sides
+      prism([[1.02, 0.93], [0.3, 1.4], [-0.95, 1.42], [-1.52, 0.97]], 0.76, (k) => (k === 1 ? BODY : GL), GL);
+      if (hi) for (const e of [-1, 1]) f.box(me, e * 0.765, -0.3, 0.95, 0.02, 0.12, 0.45, BODY);          // the B pillar
+      // wheels: a prism with only its outer face capped (the inner one is never seen)
+      const ns = hi ? 8 : 6;
+      for (const z of [-1.42, 1.38]) for (const e of [-1, 1]) {
+        const A = [e, 0, 0], c0 = [e * 0.69, 0.32, z], c1 = [e * 0.91, 0.32, z];
+        me.beam(c0, c1, 0.32, TY, ns); cap(me, c1, A, 1, 0.32, TY, ns);
+        if (hi) cap(me, [c1[0] + e * 0.005, 0.32, z], A, 1, 0.18, [0.6, 0.62, 0.64], ns);
+      }
+      // head and tail lamps
+      for (const e of [-1, 1]) {
+        me.quad([e * 0.44, 0.6, 2.335], [e * 0.8, 0.6, 2.335], [e * 0.8, 0.72, 2.27], [e * 0.44, 0.72, 2.27], [1.6, 1.55, 1.4], [0, 0.4, 1]);
+        me.quad([e * 0.5, 0.6, -2.335], [e * 0.82, 0.6, -2.335], [e * 0.82, 0.72, -2.31], [e * 0.5, 0.72, -2.31], [0.7, 0.05, 0.04], [0, 0.2, -1]);
+      }
+      return me.geometry(THREE);
+    }
+    const c3 = [[0.3, 0.55, 0.85], [0.35, 0.75, 0.45], [0.85, 0.75, 0.4]];   // what is on the three monitors (timing, track map, car data)
+
+    /* THE HAULER: a team transporter, backed up to its garage. A 16 m box
+       trailer in the team's paint on two rear axles of dual wheels, with side
+       skirts, landing legs, a lift gate folded up over the rear doors and tail
+       lights; coupled to a sleeper-cab tractor (frame rails, fifth wheel, two
+       drive axles, steer axle, fuel tanks, stacks, cab with glass, hood,
+       grille, bumper, lamps, mirrors). Local frame: x from the trailer's rear
+       (x = 0, at the garage) toward the cab, z across. */
+    function hauler(me, gl, sgn, f, tc, sponsor) {
+      const roof = [0.86, 0.86, 0.85], body = tc, trim = shade(tc, 0.55), TL = 16.2, TW = 1.3, Y0 = 1.25, Y1 = 4.1;
+      // trailer box, roof cap, the front nose cap a shade darker
+      f.box(me, TL / 2, 0, Y0, TL, 2 * TW, Y1 - Y0 - 0.06, body);
+      f.box(me, TL / 2, 0, Y1 - 0.06, TL + 0.04, 2 * TW + 0.04, 0.06, roof);
+      f.box(me, TL / 2, 0, Y0 - 0.12, TL - 0.2, 2 * TW - 0.06, 0.12, trim);                // bottom rail
+      // rear: the door frame, the two doors' seam, the lift gate folded up, tail lights, bumper
+      f.box(me, -0.03, 0, Y0, 0.06, 2 * TW + 0.04, 0.12, BLACK);
+      for (const z of [-TW + 0.04, TW - 0.04]) f.box(me, -0.03, z, Y0, 0.07, 0.08, Y1 - Y0 - 0.06, ALU);
+      f.box(me, -0.03, 0, Y1 - 0.24, 0.07, 2 * TW, 0.14, ALU);
+      f.box(me, -0.025, 0, Y0 + 0.12, 0.05, 0.03, 2.5, BLACK);
+      f.box(me, -0.12, 0, Y0 + 0.05, 0.14, 1.9, 1.3, [0.52, 0.53, 0.55]);          // the lift gate, up
+      for (const z of [-1.08, 1.08]) gl.quad(f.P(-0.07, z - 0.1, Y0 + 0.2), f.P(-0.07, z + 0.1, Y0 + 0.2), f.P(-0.07, z + 0.1, Y0 + 0.4), f.P(-0.07, z - 0.1, Y0 + 0.4), [0.9, 0.08, 0.05], f.V(-1, 0, 0));
+      f.box(me, 0.1, 0, 0.5, 0.12, 2 * TW - 0.3, 0.12, STEEL);                                // under-ride bar
+      for (const z of [-0.9, 0.9]) f.beam(me, 0.12, z, 0.56, 0.12, z, Y0 - 0.12, 0.04, STEEL);
+      // frame rails, two axles of duals, mud flaps, side skirts, landing legs
+      for (const z of [-0.5, 0.5]) f.box(me, TL / 2, z, Y0 - 0.32, TL - 0.4, 0.14, 0.2, STEEL);
+      for (const x of [1.7, 3.0]) {
+        f.beam(me, x, -1.0, 0.5, x, 1.0, 0.5, 0.06, STEEL);
+        for (const z of [-0.95, 0.95]) f.wheel(me, x, z, 0.5, 0.5, 0.56, "z", TYRE, hi ? ALU : null, 10);
+      }
+      for (const z of [-0.95, 0.95]) f.box(me, 0.95, z, 0.18, 0.03, 0.56, 0.75, BLACK);
+      if (hi) for (const z of [-TW + 0.05, TW - 0.05]) f.box(me, 7.6, z, 0.45, 8.2, 0.03, Y0 - 0.57, BLACK);
+      for (const z of [-0.8, 0.8]) {
+        f.box(me, 12.6, z, 0.12, 0.13, 0.13, Y0 - 0.44, STEEL);
+        f.box(me, 12.6, z, 0, 0.3, 0.3, 0.12, STEEL);
+      }
+      f.beam(me, 12.6, -0.8, 0.5, 12.6, 0.8, 0.5, 0.04, STEEL);
+      // the livery: the sponsor on both sides
+      if (sponsor) for (const z of [-1, 1]) {
+        const zz = z * (TW + 0.004);
+        f.quad(sgn, [2.4, zz, 1.65], [14.2, zz, 1.65], [14.2, zz, 3.85], [2.4, zz, 3.85], white, [0, 0, z], z > 0 ? signs.uvBL(sponsor) : signs.uvBL(sponsor, 1, 0));
+      }
+      // ---- the tractor, facing away from the garage
+      const cab = body, X0 = 13.6;
+      for (const z of [-0.45, 0.45]) f.box(me, X0 + 4.2, z, 0.72, 8.4, 0.16, 0.3, STEEL);
+      f.box(me, 15.4, 0, 1.02, 1.3, 1.5, 0.12, BLACK);                                        // fifth wheel
+      for (const x of [14.5, 15.85]) {
+        f.beam(me, x, -1.0, 0.5, x, 1.0, 0.5, 0.06, STEEL);
+        for (const z of [-0.95, 0.95]) f.wheel(me, x, z, 0.5, 0.5, 0.56, "z", TYRE, hi ? CHROME : null, 10);
+      }
+      for (const z of [-1.08, 1.08]) f.box(me, 15.2, z, 1.05, 2.9, 0.5, 0.06, BLACK);          // quarter fenders
+      // fuel tanks and the steps by the cab doors
+      for (const z of [-1.0, 1.0]) {
+        f.wheel(me, 17.6, z, 0.82, 0.32, 1.5, "x", ALU, null, 10);
+        f.box(me, 19.1, z * 1.08, 0.55, 0.6, 0.32, 0.05, ALU); f.box(me, 19.1, z * 1.1, 0.95, 0.6, 0.28, 0.05, ALU);
+      }
+      // sleeper and cab, the roof fairing up to the trailer's height
+      f.box(me, 17.6, 0, 1.15, 2.4, 2.44, 2.55, cab);
+      f.box(me, 18.6, 0, 3.1, 1.4, 2.36, 1.0, cab);                                          // roof fairing
+      f.box(me, 19.75, 0, 1.15, 1.9, 2.44, 1.95, cab);
+      f.box(me, 19.75, 0, 3.1, 1.75, 2.3, 0.1, shade(cab, 0.8));
+      // glass: the windscreen (two panes, raked) and the door windows
+      for (const z of [-0.6, 0.6]) f.boxa(me, 20.72, z, 2.65, [0.02, 0, 0], [-0.08, 0.38, 0], [0, 0, 0.55], [0.1, 0.13, 0.17]);
+      for (const z of [-1.225, 1.225]) f.box(me, 19.95, z, 2.25, 1.1, 0.02, 0.75, [0.1, 0.13, 0.17]);
+      // hood, grille, bumper, headlights, steer axle
+      f.box(me, 21.55, 0, 1.0, 1.7, 1.7, 1.15, cab);
+      f.box(me, 22.42, 0, 1.0, 0.06, 1.2, 1.05, CHROME);
+      if (hi) for (let k = -3; k <= 3; k++) f.box(me, 22.46, k * 0.16, 1.05, 0.03, 0.04, 0.95, BLACK);
+      f.box(me, 22.55, 0, 0.55, 0.22, 2.42, 0.32, CHROME);
+      for (const z of [-0.95, 0.95]) {
+        f.box(me, 21.6, z * 1.02, 1.0, 1.1, 0.42, 0.12, cab);                                  // fender over the steer wheel
+        gl.quad(f.P(22.46, z - 0.2, 1.1), f.P(22.46, z + 0.2, 1.1), f.P(22.46, z + 0.2, 1.24), f.P(22.46, z - 0.2, 1.24), [1, 0.95, 0.8], f.V(1, 0, 0));
+        f.wheel(me, 21.6, z * 1.02, 0.5, 0.5, 0.3, "z", TYRE, hi ? CHROME : null, 10);
+      }
+      // stacks behind the cab and the mirrors on arms
+      for (const z of [-1.12, 1.12]) {
+        f.beam(me, 18.7, z * 1.18, 1.2, 18.7, z * 1.18, 4.3, 0.075, CHROME, 8);
+        f.beam(me, 20.6, z * 1.0, 2.4, 20.6, z * 1.3, 2.6, 0.02, BLACK);
+        f.box(me, 20.6, z * 1.36, 2.2, 0.08, 0.14, 0.55, BLACK);
+      }
+    }
     const S = (x, z) => B.get("struct#" + chunk(x, z));
     const Sat = (s, u) => { core.toWorld(s, u, 0, F); return S(F.x, F.z); };
 
@@ -534,25 +830,30 @@
       }
       for (const se of [g0, g1]) { const sg = se < 0 ? -1 : 1, t = tan(se); Sat(se, uF).quad(W3(se, uB, 0), W3(se, uF, 0), W3(se, uF, H), W3(se, uB, H), [0.7, 0.7, 0.68], [t[0] * sg, 0, t[2] * sg]); }
       for (const [a, b] of [[g0, PIT.boxS(0) - PIT.boxLen / 2], [PIT.boxS(PIT.boxes - 1) + PIT.boxLen / 2, g1]]) Sat(a, uF).quad(W3(a, uF, 0), W3(b, uF, 0), W3(b, uF, 4.0), W3(a, uF, 4.0), [0.84, 0.84, 0.82], nrm(a));
-      // bays: an open roller door per pit box (team stripe over it), pillars between
+      /* bays: every pit box has its garage stall behind it, a real room seen
+         through the open roller door: floor, walls, ceiling and lamps, the
+         rolled-up door on its drum and guide rails, the team's tool chests,
+         a bench, tyres, and a roll-up door in the back wall onto the hauler
+         lane where the team's transporter is backed up. The pass-through
+         bay (the drivers' tunnel) is drawn below. */
+      const bayMe = B.get("struct#bay", { lit: null });
       for (let b = 0; b < PIT.boxes; b++) {
         const s = PIT.boxS(b), hw = 3.4, me = Sat(s, uF), tc = TEAM[b % TEAM.length], ow = nrm(s), pass = b === SP.tunnel.bay;
-        // an open roller door is a dark bay; the pass-through bay is a real room (drawn below)
-        if (!pass) me.quad(W3(s - hw, uF + 0.01, 0), W3(s + hw, uF + 0.01, 0), W3(s + hw, uF + 0.01, 3.8), W3(s - hw, uF + 0.01, 3.8), [0.06, 0.06, 0.07], ow);
         me.quad(W3(s - hw, uF + 0.02, 3.8), W3(s + hw, uF + 0.02, 3.8), W3(s + hw, uF + 0.02, 4.0), W3(s - hw, uF + 0.02, 4.0), tc, ow);
-        gl.quad(W3(s - hw + 0.3, uF + 0.03, 3.45), W3(s + hw - 0.3, uF + 0.03, 3.45), W3(s + hw - 0.3, uF + 0.03, 3.62), W3(s - hw + 0.3, uF + 0.03, 3.62), [1, 0.96, 0.88], ow);
         // wall between doors
         for (const e of [-1, 1]) { const a = s + e * hw, c = s + e * PIT.boxLen / 2; me.quad(W3(Math.min(a, c), uF, 0), W3(Math.max(a, c), uF, 0), W3(Math.max(a, c), uF, 4.0), W3(Math.min(a, c), uF, 4.0), [0.84, 0.84, 0.82], ow); }
-        // war wagon on the grass strip, level with the box (none at the pass-through: that is the crew gap)
         if (pass) { bays++; continue; }
-        const wu = PIT.wallU + 1.75, wy = 0, yaw = core.frame(s, F2).yaw;
-        const wp = W3(s, wu, wy), wm = S(wp[0], wp[2]);
-        wm.box(wp[0], 0.35, wp[2], 1.6, 1.25, 2.9, yaw, tc);
-        wm.box(wp[0], 0.05, wp[2], 1.5, 0.3, 2.6, yaw, [0.08, 0.08, 0.08]);
-        for (const e of [-1.2, 1.2]) { const q = W3(s + e, wu, 0); wm.beam([q[0], 1.6, q[2]], [q[0], 3.3, q[2]], 0.05, [0.3, 0.3, 0.32]); }
-        wm.box(wp[0], 3.3, wp[2], 2.0, 0.12, 3.2, yaw, tc);
-        const tv = W3(s, wu + 0.55, 2.6); gl.quad(W3(s - 0.5, wu + 0.56, 2.35), W3(s + 0.5, wu + 0.56, 2.35), W3(s + 0.5, wu + 0.56, 2.95), W3(s - 0.5, wu + 0.56, 2.95), [0.25, 0.45, 0.8], nrm(s));
-        void tv; bays++;
+        garageStall(bayMe, gl, LFs(s, uF), tc, b);
+        // the war wagon behind the pit wall, level with its stall (none at the pass-through: that is the crew gap)
+        const wu = PIT.wallU + 2.25;
+        warWagon(Sat(s, wu), gl, B.get("signs"), LFs(s, wu), tc, signs.sponsors[b % 8]);
+        infield.push([s, wu, 1.75, 0.7]);
+        bays++;
+      }
+      // the paved strip behind the pit wall the wagons stand on
+      for (let s0 = PIT.s0 - 6; s0 < PIT.s1 + 6 - 0.01; s0 += 3) {
+        const s1 = Math.min(PIT.s1 + 6, s0 + 3), u0 = PIT.wallU + 0.3, u1 = D.APRON_IN - 0.05;
+        Sat(s0, u0).quad(W3(s0, u0, 0.025), W3(s1, u0, 0.025), W3(s1, u1, 0.025), W3(s0, u1, 0.025), [0.58, 0.58, 0.56], up);
       }
       /* THE PASS-THROUGH BAY: where the drivers' tunnel comes up. A lit room the
          depth of the block: concrete floor with the stairwell cut out of it,
@@ -585,40 +886,60 @@
           gl.quad(W3(sm - 0.15, um + 3, ce - 0.02), W3(sm + 0.15, um + 3, ce - 0.02), W3(sm + 0.15, um - 3, ce - 0.02), W3(sm - 0.15, um - 3, ce - 0.02), [1, 0.97, 0.9], [0, -1, 0]);
         }
       }
-      // haulers: 12 transporters nose-in behind the garages, two groups either side of the pylon
-      const hs = []; for (let i = 0; i < 6; i++) { hs.push(-72 + i * 8.5); hs.push(18 + i * 8.5); }
-      hs.forEach((s, i) => {
-        const tc = TEAM[i % TEAM.length], yaw = core.frame(s, F2).yaw, n = [F2.nx, 0, F2.nz];
-        const cab = W3(s, uB - 4.8, 0), tr = W3(s, uB - 14.5, 0), me = S(tr[0], tr[2]);
-        me.box(cab[0], 0.55, cab[2], 3.1, 3.0, 2.5, yaw, tc);
-        me.box(cab[0], 0.0, cab[2], 3.0, 0.6, 2.2, yaw, [0.08, 0.08, 0.08]);
-        me.box(tr[0], 1.1, tr[2], 16, 3.0, 2.6, yaw, [0.94, 0.94, 0.92], { cols: [null, null, null, null, tc, tc] });
-        me.box(tr[0], 0.0, tr[2], 15, 1.1, 2.3, yaw, [0.08, 0.08, 0.08]);
-        // livery panels on both trailer sides (anchored directly to trailer center `tr` so curvature never clips)
-        const sg = B.get("signs"), r = signs.sponsors[i % 8];
-        for (const e of [-1, 1]) {
-          const t = tan(s), side = [t[0] * e, 0, t[2] * e];
-          const ctr = [tr[0] + t[0] * e * 1.33, 2.55, tr[2] + t[2] * e * 1.33];
-          const P = (du, dy) => [ctr[0] - n[0] * du, ctr[1] + dy, ctr[2] - n[2] * du];
-          const uvs = e > 0 ? signs.uvBL(r) : signs.uvBL(r, 1, 0);
-          sg.quad(P(-5.8, -1.2), P(5.8, -1.2), P(5.8, 1.2), P(-5.8, 1.2), white, side, uvs);
-        }
-        infield.push([s, uB - 12, 1.5, 9]);
-      });
-      // scoring pylon
+      /* haulers: each team's transporter backed up to the back of its own
+         garage stall (lift gate to the roll-up door, a 3.5 m lane between),
+         the tractor still coupled and pointing out into the infield. None
+         behind the pass-through bay: the scoring pylon stands there. */
+      for (let b = 0; b < PIT.boxes; b++) {
+        if (b === SP.tunnel.bay) continue;
+        const s = PIT.boxS(b), u0 = uB - 3.5, tc = TEAM[b % TEAM.length];
+        core.frame(s, F2); const X = [-F2.nx, 0, -F2.nz], Z = [F2.tx, 0, F2.tz];
+        core.toWorld(s, u0, 0, F);
+        hauler(Sat(s, u0 - 10), gl, B.get("signs"), LF([F.x, 0, F.z], X, Z), tc, signs.sponsors[b % 8]);
+        infield.push([s, u0 - 11.3, 1.45, 11.45]);
+      }
+      // the hauler lane behind the garages: asphalt
+      for (let s0 = PIT.boxS(0) - 9; s0 < PIT.boxS(PIT.boxes - 1) + 9 - 0.01; s0 += 4) {
+        const s1 = Math.min(PIT.boxS(PIT.boxes - 1) + 9, s0 + 4);
+        Sat(s0, uB - 10).quad(W3(s0, uB - 0.05, 0.015), W3(s1, uB - 0.05, 0.015), W3(s1, uB - 27.5, 0.015), W3(s0, uB - 27.5, 0.015), [0.22, 0.22, 0.23], up);
+      }
+      /* the scoring pylon, behind the pass-through bay where it reads from every
+         seat: a concrete plinth with a service door, an open steel base frame
+         with a caged ladder, the screen cabinet with framed faces, a crown with
+         the sponsor and a red cap, an aircraft light on top */
       {
-        const s = -3, u = uB - 3.2, p = W3(s, u, 0), me = S(p[0], p[2]), yaw = core.frame(s, F2).yaw, n = nrm(s), t = tan(s);
-        me.box(p[0], 0, p[2], 2.0, 7.5, 3.2, yaw, [0.28, 0.29, 0.31]);
-        me.box(p[0], 7.5, p[2], 1.4, 25, 4.2, yaw, [0.08, 0.08, 0.09]);
-        me.box(p[0], 32.5, p[2], 1.8, 0.6, 4.6, yaw, [0.85, 0.12, 0.12]);
+        const s = PIT.boxS(SP.tunnel.bay), u = uB - 14, p = W3(s, u, 0), n = nrm(s), t = tan(s);
+        const f = LFs(s, u), me = S(p[0], p[2]), CON = [0.62, 0.62, 0.6];
+        f.box(me, 0, 0, 0, 5.0, 2.6, 1.2, CON);
+        f.box(me, 0, -1.31, 0.05, 0.9, 0.03, 1.0, STEEL);
+        for (const x of [-1.9, 1.9]) for (const z of [-0.55, 0.55]) f.box(me, x, z, 1.2, 0.22, 0.22, 6.4, STEEL);
+        for (const z of [-0.55, 0.55]) for (const y of [1.4, 4.5]) { f.beam(me, -1.9, z, y, 1.9, z, y + 2.9, 0.05, STEEL); f.beam(me, 1.9, z, y, -1.9, z, y + 2.9, 0.05, STEEL); }
+        for (const y of [1.4, 4.5, 7.4]) for (const z of [-0.55, 0.55]) f.box(me, 0, z, y, 3.9, 0.12, 0.12, STEEL);
+        // the ladder and its cage up the back, from the plinth to the cabinet's hatch
+        for (const x of [-0.25, 0.25]) f.beam(me, x, -0.85, 1.2, x, -0.85, 7.6, 0.025, ALU);
+        for (let y = 1.5; y < 7.6; y += 0.6) f.beam(me, -0.25, -0.85, y, 0.25, -0.85, y, 0.018, ALU);
+        if (hi) for (let y = 3.0; y < 7.6; y += 1.2) { f.beam(me, -0.4, -0.85, y, -0.4, -1.35, y, 0.02, ALU); f.beam(me, 0.4, -0.85, y, 0.4, -1.35, y, 0.02, ALU); f.beam(me, -0.4, -1.35, y, 0.4, -1.35, y, 0.02, ALU); }
+        // the cabinet and the frames round its two screens
+        f.box(me, 0, 0, 7.5, 4.2, 1.4, 25, [0.08, 0.08, 0.09]);
+        for (const z of [-0.74, 0.74]) {
+          f.box(me, -1.92, z, 7.85, 0.12, 0.08, 24.3, ALU); f.box(me, 1.92, z, 7.85, 0.12, 0.08, 24.3, ALU);
+          f.box(me, 0, z, 7.85, 3.96, 0.08, 0.12, ALU); f.box(me, 0, z, 32.03, 3.96, 0.08, 0.12, ALU);
+        }
+        // crown: a deeper box with the sponsor both ways, the red cap, the light
+        f.box(me, 0, 0, 32.5, 4.6, 1.8, 2.2, [0.86, 0.86, 0.84]);
+        f.box(me, 0, 0, 34.7, 4.8, 2.0, 0.3, [0.85, 0.12, 0.12]);
+        const sgm = B.get("signs"), r = signs.sponsorsWide[2] || signs.sponsorsWide[0];
+        for (const z of [-1, 1]) f.quad(sgm, [-2.2, z * 0.905, 32.7], [2.2, z * 0.905, 32.7], [2.2, z * 0.905, 34.5], [-2.2, z * 0.905, 34.5], white, [0, 0, z], z > 0 ? signs.uvBL(r, 1, 0) : signs.uvBL(r));
+        f.beam(me, 0, 0, 35, 0, 0, 36.2, 0.05, STEEL);
+        gl.box(...f.P(0, 0, 36.2).map((v, i) => v), 0.25, 0.25, 0.25, 0, [1, 0.15, 0.1]);
         const pm = new Mesher({});
         for (const e of [1, -1]) {
-          const c = [p[0] + n[0] * 0.72 * e, 20, p[2] + n[2] * 0.72 * e], r = [t[0] * e, 0, t[2] * e];
-          const Q = (dx, dy) => [c[0] + r[0] * dx, c[1] + dy, c[2] + r[2] * dx];
+          const c = [p[0] + n[0] * 0.72 * e, 20, p[2] + n[2] * 0.72 * e], rr = [t[0] * e, 0, t[2] * e];
+          const Q = (dx, dy) => [c[0] + rr[0] * dx, c[1] + dy, c[2] + rr[2] * dx];
           pm.quad(Q(-1.8, -12), Q(1.8, -12), Q(1.8, 12), Q(-1.8, 12), white, [n[0] * e, 0, n[2] * e], [0, 0, 1, 0, 1, 1, 0, 1]);
         }
         const pym = new THREE.Mesh(pm.geometry(THREE), M.pylon); pym.name = "pylon"; pym.matrixAutoUpdate = false; pym.updateMatrix(); group.add(pym);
-        infield.push([s, u, 2.2, 1.2]);
+        infield.push([s, u, 2.5, 1.3]);
       }
       // the video board: four-sided, hung high on a mast at the infield centre
       {
@@ -634,27 +955,92 @@
         }
         const jmm = new THREE.Mesh(jm.geometry(THREE), M.jumbo); jmm.name = "jumbo"; jmm.matrixAutoUpdate = false; jmm.updateMatrix(); group.add(jmm);
       }
-      // care center (white, red band) + ambulance; media center (two storeys, glass band) + dishes
+      /* the infield care centre: a one-storey clinic with a window band, a
+         glass entrance under a canopy, an ambulance bay with its roll-up door,
+         the red cross, roof plant behind a parapet; the ambulance parked
+         nose-out at the bay, ready for the track */
       {
-        const s = -118, u = -40, p = W3(s, u, 0), me = S(p[0], p[2]), yaw = core.frame(s, F2).yaw;
-        me.box(p[0], 0, p[2], 10, 4.2, 20, yaw, [0.9, 0.9, 0.88]);
-        me.box(p[0], 3.2, p[2], 10.1, 0.5, 20.1, yaw, [0.75, 0.1, 0.1]);
-        const a = W3(s + 4, u + 8, 0); me.box(a[0], 0.3, a[2], 2.2, 2.4, 6, yaw, [0.95, 0.95, 0.93]); me.box(a[0], 1.4, a[2], 2.25, 0.3, 6.05, yaw, [0.8, 0.12, 0.1]);
-        infield.push([s, u, 10, 6]);
+        const s = -118, u = -40, f = LFs(s, u), me = Sat(s, u), WH = [0.9, 0.9, 0.88], RED = [0.75, 0.1, 0.1], GLS = [0.12, 0.16, 0.2];
+        f.box(me, 0, 0, 0, 20.4, 10.4, 0.25, [0.6, 0.6, 0.58]);                                    // slab
+        f.box(me, 0, 0, 0.25, 20, 10, 3.75, WH);
+        f.box(me, 0, 0, 4.0, 20.1, 10.1, 0.5, RED);                                                  // red band / parapet
+        f.box(me, 0, 0, 4.5, 20.1, 10.1, 0.12, [0.8, 0.8, 0.78]);                                    // coping
+        // a window band on the front and the back: glass set in, sill, head, mullions
+        for (const zs of [-1, 1]) for (let k = 0; k < 4; k++) {
+          const x = -8 + k * 2.6 + (zs > 0 ? 6.6 : 0); if (zs > 0 && x > 8.5) continue;
+          f.box(me, x, zs * 5.0, 1.3, 2.2, 0.06, 1.5, GLS);
+          f.box(me, x, zs * 5.06, 1.2, 2.4, 0.14, 0.1, [0.75, 0.75, 0.74]);
+          f.box(me, x, zs * 5.03, 2.8, 2.3, 0.08, 0.08, [0.6, 0.6, 0.6]);
+          f.box(me, x, zs * 5.04, 1.3, 0.06, 0.06, 1.5, [0.6, 0.6, 0.6]);
+        }
+        // entrance: glass doors in a frame, a canopy on two posts
+        f.box(me, 3.0, 5.02, 0.25, 2.4, 0.06, 2.4, GLS);
+        f.box(me, 3.0, 5.05, 0.25, 0.06, 0.06, 2.4, [0.6, 0.6, 0.6]);
+        f.box(me, 3.0, 5.05, 2.65, 2.6, 0.08, 0.1, [0.6, 0.6, 0.6]);
+        f.box(me, 3.0, 6.3, 3.0, 4.2, 2.6, 0.22, WH);
+        for (const x of [1.1, 4.9]) f.beam(me, x, 7.45, 0.25, x, 7.45, 3.0, 0.07, [0.6, 0.6, 0.6], 8);
+        gl.quad(f.P(1.5, 5.6, 2.99), f.P(4.5, 5.6, 2.99), f.P(4.5, 7.0, 2.99), f.P(1.5, 7.0, 2.99), [1, 0.95, 0.85], f.V(0, -1, 0));
+        // ambulance bay: frame and slatted roll-up door
+        f.box(me, -6.5, 5.02, 0.25, 3.4, 0.05, 3.1, [0.7, 0.71, 0.72]);
+        for (let k = 1; k < 8; k++) f.box(me, -6.5, 5.05, 0.25 + k * 0.39, 3.3, 0.02, 0.03, [0.55, 0.56, 0.57]);
+        for (const x of [-8.3, -4.7]) f.box(me, x, 5.05, 0.25, 0.14, 0.1, 3.2, STEEL);
+        // the red cross on the wall over the entrance
+        f.box(me, 6.6, 5.03, 1.6, 1.3, 0.05, 0.36, RED); f.box(me, 6.6, 5.03, 1.13, 0.36, 0.05, 1.3, RED);
+        // roof plant: two condensing units with fans, a vent
+        for (const x of [-4, 2]) {
+          f.box(me, x, -1, 4.12, 2.2, 1.2, 1.0, [0.74, 0.75, 0.74]);
+          f.wheel(me, x - 0.5, -1, 5.14, 0.42, 0.04, "y", BLACK, null, 8); f.wheel(me, x + 0.5, -1, 5.14, 0.42, 0.04, "y", BLACK, null, 8);
+        }
+        f.wheel(me, 6, 2, 4.4, 0.25, 0.8, "y", ALU, null, 8);
+        // the ambulance, nose out from the bay
+        ambulance(me, gl, LF(f.P(-6.5, 10.4, 0), f.V(0, 0, 1), f.V(1, 0, 0)));
+        infield.push([s, u, 10.2, 5.2]);
       }
+      /* the media centre: two storeys, a glass curtain wall onto the track
+         (lit rooms behind mullions, a spandrel between floors), a solid back,
+         an outside stair to the roof, an entrance canopy, satellite dishes on
+         the roof behind a rail; the flag poles out front */
       {
-        const s = 120, u = -42, p = W3(s, u, 0), me = S(p[0], p[2]), yaw = core.frame(s, F2).yaw, n = nrm(s), t = tan(s);
-        me.box(p[0], 0, p[2], 11, 7.6, 26, yaw, [0.62, 0.64, 0.68]);
-        const c = [p[0] + n[0] * 5.53, 0, p[2] + n[2] * 5.53];
-        const Q = (dx, y) => [c[0] + t[0] * dx, y, c[2] + t[2] * dx];
-        gl.quad(Q(-12.5, 4.4), Q(12.5, 4.4), Q(12.5, 6.8), Q(-12.5, 6.8), [0.55, 0.62, 0.72], n);
-        gl.quad(Q(-12.5, 1.0), Q(12.5, 1.0), Q(12.5, 2.8), Q(-12.5, 2.8), [0.7, 0.62, 0.48], n);
-        for (const e of [-8, -3]) { const d = W3(s + e, u - 2, 7.6); me.beam(d, [d[0], 8.6, d[2]], 0.08, [0.6, 0.6, 0.6]); me.box(d[0], 8.6, d[2], 1.8, 0.2, 1.8, yaw, [0.92, 0.92, 0.92]); }
-        infield.push([s, u, 13, 6]);
-        // flag poles in front of it: the national flag between two checkered ones
+        const s = 120, u = -42, f = LFs(s, u), me = Sat(s, u), CL = [0.62, 0.64, 0.68], MUL = [0.28, 0.3, 0.33];
+        f.box(me, 0, 0, 0, 26.4, 11.4, 0.25, [0.6, 0.6, 0.58]);
+        f.box(me, 0, -0.4, 0.25, 26, 10.2, 7.35, CL);
+        f.box(me, 0, 0, 7.6, 26.3, 11.3, 0.5, [0.45, 0.47, 0.5]);                                  // roof slab + fascia
+        // curtain wall: lit glass per floor, mullions every 1.6 m, a spandrel band between
+        for (const [y0, y1] of [[0.55, 3.45], [4.35, 7.35]]) {
+          gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), y0 < 1 ? [0.7, 0.62, 0.48] : [0.55, 0.62, 0.72], f.V(0, 0, 1));
+          for (let x = -12.8; x <= 12.81; x += 1.6) f.box(me, x, 4.78, y0, 0.08, 0.14, y1 - y0, MUL);
+          f.box(me, 0, 4.78, y0 - 0.06, 25.8, 0.16, 0.08, MUL); f.box(me, 0, 4.78, y1, 25.8, 0.16, 0.08, MUL);
+        }
+        f.box(me, 0, 4.8, 3.45, 26, 0.3, 0.9, [0.3, 0.32, 0.35]);                                // spandrel
+        f.box(me, 0, 4.75, 0.25, 26, 0.12, 0.3, [0.3, 0.32, 0.35]);                              // base rail
+        // entrance canopy and doors
+        f.box(me, -6, 6.2, 3.3, 5, 3.0, 0.2, [0.85, 0.85, 0.84]);
+        for (const x of [-8.2, -3.8]) f.beam(me, x, 7.5, 0.25, x, 7.5, 3.3, 0.07, ALU, 8);
+        // the outside stair at the east end: stringers, landing, rail
+        const SX = 13.0 + 0.7;
+        for (const x of [SX - 0.6, SX + 0.6]) { f.beam(me, x, 4.0, 0.25, x, 0.0, 3.9, 0.06, STEEL); f.beam(me, x, -0.3, 3.9, x, -4.3, 7.6, 0.06, STEEL); }
+        f.box(me, SX, -0.15, 3.8, 1.3, 0.5, 0.1, STEEL);                                          // landing
+        f.beam(me, SX + 0.6, -0.15, 0.25, SX + 0.6, -0.15, 3.8, 0.06, STEEL);                     // its post
+        for (let k = 0; k < 12; k++) { const tt = (k + 0.5) / 12; f.box(me, SX, 4.0 - 4.0 * tt, 0.25 + 3.6 * tt - 0.05, 1.2, 0.28, 0.05, [0.4, 0.41, 0.43]); f.box(me, SX, -0.3 - 4.0 * tt, 3.9 + 3.7 * tt - 0.05, 1.2, 0.28, 0.05, [0.4, 0.41, 0.43]); }
+        f.beam(me, SX + 0.62, 4.0, 1.25, SX + 0.62, 0.0, 4.85, 0.025, ALU);
+        f.beam(me, SX + 0.62, -0.3, 4.85, SX + 0.62, -4.3, 8.6, 0.025, ALU);
+        // roof rail and the dishes on tripods
+        for (const z of [-5.5, 5.5]) f.beam(me, -12.9, z, 9.1, 12.9, z, 9.1, 0.03, ALU);
+        for (const x of [-12.9, 12.9]) f.beam(me, x, -5.5, 9.1, x, 5.5, 9.1, 0.03, ALU);
+        if (hi) for (let x = -12; x <= 12; x += 3) for (const z of [-5.5, 5.5]) f.beam(me, x, z, 8.1, x, z, 9.1, 0.025, ALU);
+        for (const [x, z, r] of [[-8, -2, 1.3], [-3, -2.4, 0.9], [4, -2, 1.1]]) {
+          for (const [dx, dz] of [[-0.5, -0.4], [0.5, -0.4], [0, 0.5]]) f.beam(me, x + dx, z + dz, 8.1, x, z, 8.1 + r * 0.9, 0.03, STEEL);
+          const A0 = f.V(0, 0.6, 0.8), al = Math.hypot(A0[0], A0[1], A0[2]), A = [A0[0] / al, A0[1] / al, A0[2] / al], c = f.P(x, z + 0.15, 8.1 + r * 1.05);
+          cap(me, c, A, 1, r, [0.9, 0.9, 0.88], 12); cap(me, c, A, -1, r, [0.7, 0.7, 0.7], 12);
+          f.beam(me, x, z + 0.15, 8.1 + r * 1.05, x, z + 0.15 + 0.8 * r * 0.8, 8.1 + r * 1.05 + 0.6 * r * 0.8, 0.02, STEEL);
+        }
+        infield.push([s, u, 13.2, 6.2]);
+        // flag poles in front of it: the national flag between two checkered ones (base, pole, ball)
         const sg = B.get("signs");
         [[-6, 14, signs.checker], [0, 17, signs.flag], [6, 14, signs.checker]].forEach(([e, h, r]) => {
           const b = W3(s + e, u + 11, 0); me.beam(b, [b[0], h, b[2]], 0.09, [0.85, 0.85, 0.85], 6);
+          me.box(b[0], 0, b[2], 0.6, 0.35, 0.6, core.frame(s + e, F2).yaw, [0.6, 0.6, 0.58]);
+          me.box(b[0], h, b[2], 0.22, 0.22, 0.22, 0, [0.85, 0.72, 0.3]);
           const tt = tan(s + e), fw = 2.8, fh = 1.6;
           const Q2 = (dx, dy) => [b[0] + tt[0] * dx, h - 0.2 - fh + dy, b[2] + tt[2] * dx];
           sg.quad(Q2(0.1, 0), Q2(0.1 + fw, 0), Q2(0.1 + fw, fh), Q2(0.1, fh), white, nrm(s), signs.uvBL(r));
@@ -677,25 +1063,52 @@
       for (let i = 0; i < n; i++) { const a = ring[i], b = ring[(i + 1) % n]; lot.quad(a[0], b[0], b[1], a[1], asph, up); }
       // corners of the rectangle the radial ring leaves out
       const R = rng(5150), yawOf = () => (R() < 0.5 ? 0 : Math.PI);
-      // parked cars: rows on the long sides
+      /* parked cars: double rows nose to nose with a drive aisle between each
+         pair, painted stalls, every car one instance of a real car shape
+         (body, glasshouse, four wheels, lamps) in a road-car colour */
+      const PAINT = [0xd8d8d6, 0xb9bcc0, 0x8a8e94, 0x55595f, 0x1c1d20, 0x1d2c4a, 0x5b1418, 0x2b3a2e, 0xa89a80, 0x9b1c1c, 0x2a4f8a, 0xe9e6dc].map(rgb);
+      const parkSpots = [];
+      const LINE = [0.85, 0.85, 0.8];
       for (const sgn of [1, -1]) {
         const z0 = sgn > 0 ? 69.7 + SP.outerU(0) + 10 : -(69.7 + STAND.uBack + 8);
-        for (let row = 0; row < 8; row++) {
-          const z = z0 + sgn * row * 6.2; if (Math.abs(z) > ZR - 4) break;
-          for (let x = -165; x <= 165; x += 2.9) {
-            if (R() > (hi ? 0.62 : 0.4)) continue;
-            if (sgn > 0 && Math.abs(x) < 26 && row < 5) continue;            // the gate plaza
-            const col = TEAM[(R() * TEAM.length) | 0], dim = [col[0] * 0.7 + 0.1, col[1] * 0.7 + 0.1, col[2] * 0.7 + 0.1], y = yawOf();
-            lot.box(x, 0.18, z, 1.85, 0.75, 4.5, y, dim);
-            lot.box(x, 0.93, z + (y ? 0.3 : -0.3), 1.6, 0.5, 2.3, y, [0.1, 0.11, 0.13]);
+        for (let pair = 0; pair < (hi ? 4 : 3); pair++) for (let side = 0; side < 2; side++) {
+          const z = z0 + sgn * (pair * 17 + side * 5.2); if (Math.abs(z) > ZR - 4) continue;
+          const yaw = (side === 0) === (sgn > 0) ? 0 : Math.PI;           // the two rows of a pair face each other
+          for (let x = -164; x <= 164; x += 2.75) {
+            if (sgn > 0 && Math.abs(x) < 26 && pair < 2) continue;          // the gate plaza
+            if (hi) lot.quad([x - 1.375 - 0.05, 0.0, z - 2.5], [x - 1.375 + 0.05, 0.0, z - 2.5], [x - 1.375 + 0.05, 0.0, z + 2.5], [x - 1.375 - 0.05, 0.0, z + 2.5], LINE, up);
+            if (R() > (hi ? 0.66 : 0.4)) continue;
+            parkSpots.push(x + (R() - 0.5) * 0.25, z + (R() - 0.5) * 0.3, yaw + (R() - 0.5) * 0.05, (R() * PAINT.length) | 0);
           }
         }
       }
-      // lamp posts
+      if (parkSpots.length) {
+        const cg = parkedCarGeometry(), n = parkSpots.length / 4;
+        const im = new THREE.InstancedMesh(cg, M.struct, n); im.name = "lot_cars";
+        const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), yAx = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1), pos = new THREE.Vector3(), col = new THREE.Color();
+        let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+        for (let i = 0; i < n; i++) {
+          const x = parkSpots[i * 4], z = parkSpots[i * 4 + 1], c = PAINT[parkSpots[i * 4 + 3]];
+          q.setFromAxisAngle(yAx, parkSpots[i * 4 + 2]); pos.set(x, 0, z); m4.compose(pos, q, one); im.setMatrixAt(i, m4);
+          col.setRGB(c[0], c[1], c[2]); im.setColorAt(i, col);
+          x0 = Math.min(x0, x - 3); x1 = Math.max(x1, x + 3); z0 = Math.min(z0, z - 3); z1 = Math.max(z1, z + 3);
+        }
+        im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        im.userData.box = [x0, 0, z0, x1, 1.6, z1];
+        im.computeBoundingSphere && im.computeBoundingSphere();
+        surroundings.add(im);
+      }
+      // lamp posts: a footing, a tall pole, a cross arm and two luminaires
       const lg = BO.get("glow");
       for (const sgn of [1, -1]) for (let x = -150; x <= 150; x += 50) {
-        const z = sgn * (ZR - 26); lot.beam([x, 0, z], [x, 11, z], 0.12, [0.4, 0.4, 0.42]);
-        lg.box(x, 11, z, 1.6, 0.3, 0.6, 0, [1, 0.88, 0.62]);
+        const z = sgn * (ZR - 26 + 2.6), pf = LF([x, 0, z], [1, 0, 0], [0, 0, 1]);
+        pf.box(lot, 0, 0, 0, 0.7, 0.7, 0.75, [0.6, 0.6, 0.58]);
+        pf.beam(lot, 0, 0, 0.75, 0, 0, 11.2, 0.14, [0.42, 0.43, 0.45], 8);
+        pf.box(lot, 0, 0, 11.1, 3.0, 0.14, 0.14, [0.42, 0.43, 0.45]);
+        for (const e of [-1.45, 1.45]) {
+          pf.box(lot, e, 0, 10.85, 0.9, 0.5, 0.25, [0.25, 0.26, 0.28]);
+          pf.quad(lg, [e - 0.4, -0.2, 10.84], [e + 0.4, -0.2, 10.84], [e + 0.4, 0.2, 10.84], [e - 0.4, 0.2, 10.84], [1, 0.88, 0.62], [0, -1, 0]);
+        }
       }
       // the far skyline and hills: one open band, unfogged, round the whole horizon
       const sky = new THREE.Mesh(new THREE.CylinderGeometry(820, 820, 110, 48, 1, true), M.sky);

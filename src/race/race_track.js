@@ -567,7 +567,7 @@
         const s1 = Math.min(PIT.outS, s + (hi ? 2 : 4));
         const [c0, w0] = pitU(s), [c1, w1] = pitU(s1);
         const boxes0 = Math.abs(core.ds(0, s)) < PIT.s1 && Math.abs(core.ds(0, s1)) <= PIT.s1 + 0.01;
-        const lanes = boxes0 ? [[-0.5, -0.5 + 8 / PIT.w, conc], [-0.5 + 8 / PIT.w, 0.5, asp]] : [[-0.5, 0.5, asp]];
+        const lanes = boxes0 ? [[-0.5, 0.5 - 8 / PIT.w, asp], [0.5 - 8 / PIT.w, 0.5, conc]] : [[-0.5, 0.5, asp]];   // the stalls (concrete) along the pit wall
         for (const [fa, fb, col] of lanes) {
           const ua0 = c0 + w0 * fa, ub0 = c0 + w0 * fb, ua1 = c1 + w1 * fa, ub1 = c1 + w1 * fb;
           me.quad(W3(s, ua0, pitY(s, ua0)), W3(s1, ua1, pitY(s1, ua1)), W3(s1, ub1, pitY(s1, ub1)), W3(s, ub0, pitY(s, ub0)), col, up);
@@ -648,14 +648,14 @@
         const eo0 = c0 - w0 / 2, eo1 = c1 - w1 / 2;
         mk.quad(W3(s, eo0, py(s, eo0)), W3(s1, eo1, py(s1, eo1)), W3(s1, eo1 + 0.15, py(s1, eo1 + 0.15)), W3(s, eo0 + 0.15, py(s, eo0 + 0.15)), white, up, mkUV(MK.white, 0, 0, 1, 1));
       }
-      const fastEdge = PIT.u - PIT.w / 2 + 8;
+      const fastEdge = PIT.u + PIT.w / 2 - 8;                                  // the stalls are the 8 m along the pit wall
       patch(PIT.s0, PIT.s1, fastEdge - 0.08, fastEdge + 0.08, MK.white, py);
       for (const s of [PIT.s0, PIT.s1]) patch(s - 0.2, s + 0.2, PIT.u - PIT.w / 2, PIT.u + PIT.w / 2, MK.white, py);
       for (let b = 0; b < PIT.boxes; b++) {
-        const s = PIT.boxS(b), u0 = PIT.u - PIT.w / 2 + 0.3, u1 = fastEdge - 0.3;
+        const s = PIT.boxS(b), u0 = fastEdge + 0.3, u1 = PIT.u + PIT.w / 2 - 0.3;
         patch(s - PIT.boxLen / 2 + 0.2, s - PIT.boxLen / 2 + 0.35, u0, u1, MK.yellow, py);
         patch(s + PIT.boxLen / 2 - 0.35, s + PIT.boxLen / 2 - 0.2, u0, u1, MK.yellow, py);
-        patch(s - 0.9, s + 0.9, u1 - 0.12, u1, MK.white, py);                  // the stall mark where the car stops
+        patch(s - 0.9, s + 0.9, u0, u0 + 0.12, MK.white, py);                  // the stall mark where the car stops
       }
       // commitment lines: a solid line along the bottom of the surface into pit entry, and across the apron
       patch(PIT.inS - 40, PIT.inS, D.INNER + 0.1, D.INNER + 0.4, MK.white);
