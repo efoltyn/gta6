@@ -117,7 +117,20 @@
     if (!root) return out;
     const rad = f.half + 3.0;
     _tagPt.set(f.mx, 2.0, f.mz);
-    root.traverse(function (o) {
+    // Only the city near this wall is walked: a top-level group whose cached
+    // world sphere (core/viewscope.js CBZ.subtreeSphere) lies wholly past the
+    // facade's reach is skipped whole (the rays start 1.45 m out and end 1.25 m
+    // in, so nothing there can be hit). A group with instanced pools or
+    // never-culled meshes in it (loose: its sphere does not bound them), or
+    // one too big or too unsettled to measure (dyn), is walked as before.
+    const kids = root.children, sph = CBZ.subtreeSphere;
+    for (let i = 0; i < kids.length; i++) {
+      const k = kids[i], s = sph ? sph(k) : null;
+      if (s && !s.dyn && !s.loose && Math.hypot(s.x - f.mx, s.z - f.mz) > s.r + rad + 1) continue;
+      k.traverse(visit);
+    }
+    return out;
+    function visit(o) {
       if (!o || !o.isMesh || !o.visible || o._bulletHole) return;
       const u = o.userData;
       if (u && (u.decal || u.goreDecal || u.noHit || u.transient || u.fx || u.roadPaint || u.worldSpacePool === "cityGlassTeeth" || u.worldSpacePool === "houseNumbers")) return;
@@ -135,8 +148,7 @@
         }
       }
       out.push(o);
-    });
-    return out;
+    }
   }
 
   /* THE FACADE, CUT OUT ONCE A WALL. The rays below used to hit-test every
