@@ -2941,9 +2941,13 @@
     const id = "hidetag:" + (gang ? gang.id : "none");
     if (!CBZ.fitoutDecalTex || !window.THREE || typeof document === "undefined") return null;
     if (CBZ.fitoutDecalTex(id)) return id;
+    // drawn in a 1024 x 512 frame onto half that: the name is now on every
+    // house's outside from the world's build, five of them, and a phone
+    // keeps each one's mipmapped texture (0.7 MB here instead of 2.8)
     const c = document.createElement("canvas");
-    c.width = 1024; c.height = 512;
+    c.width = 512; c.height = 256;
     const x = c.getContext("2d");
+    x.scale(0.5, 0.5);
     const hex = function (n) { return "#" + ("000000" + ((n >>> 0) & 0xffffff).toString(16)).slice(-6); };
     const col = hex(gang && gang.color != null ? gang.color : 0xb8322a);
     const words = String((gang && gang.name) || "NO ENTRY").toUpperCase().split(/\s+/).slice(0, 2);
@@ -3500,8 +3504,9 @@
     if (PAINT.atlas) return PAINT.atlas;
     if (!window.THREE || typeof document === "undefined") return null;
     const c = document.createElement("canvas");
-    c.width = 1024; c.height = 512;
+    c.width = 512; c.height = 256;                       // a 1024 x 512 drawing at half size (see tagTex)
     const x = c.getContext("2d");
+    x.scale(0.5, 0.5);
     const font = function (px) { return "italic 700 " + px + "px 'Marker Felt', 'Bradley Hand', 'Chalkduster', 'Brush Script MT', 'Comic Sans MS', cursive"; };
     const r01 = function (i) { const v = Math.sin(i * 91.7 + 3.1) * 43758.5453; return v - Math.floor(v); };
     x.lineJoin = "round"; x.lineCap = "round";
