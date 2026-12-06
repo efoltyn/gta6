@@ -1440,7 +1440,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/race/race_ai.js?v=speedway1009"></script>
 <script src="src/race/race_session.js?v=speedway1009"></script>
 <script src="src/race/race_car.js?v=r187a"></script>
-<script src="src/city/island_speedway.js?v=iphone1201c"></script>
+<script src="src/city/island_speedway.js?v=iphone1201c+sites3"></script>
 <script src="src/city/speedway_race.js?v=l3drace1205"></script>
 <!-- CIVIL AIRFRAMES. The loft/aerofoil/lathe kit and every civil aircraft
      type drawn from it at real dimensions (narrowbody, widebody, turboprop,
@@ -1448,8 +1448,8 @@ document.body.appendChild(b);}}catch(e){}})();
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
 <script src="src/city/airframe_kit.js?v=iphone1201c"></script>
-<script src="src/city/airframes.js?v=iphone1201c"></script>
-<script src="src/city/island_airport.js?v=ijkl1022+l3d2veh"></script>
+<script src="src/city/airframes.js?v=iphone1201c+sites3"></script>
+<script src="src/city/island_airport.js?v=ijkl1022+l3d2veh+sites3"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1457,7 +1457,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1"></script>
+<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+sites3"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=l3d1205"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1465,17 +1465,17 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
 <script src="src/city/airport_fitout.js?v=fit1"></script>
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
-<script src="src/city/base_fitout.js?v=l3d2"></script>
-<script src="src/city/airport_capeharbor.js?v=c1122"></script>
+<script src="src/city/base_fitout.js?v=l3d2+sites3"></script>
+<script src="src/city/airport_capeharbor.js?v=c1122+sites3"></script>
 <!-- THE AIRFRAME KIT (loft / wing / merge) the NPC War airframes build on, and milAirDrive / milAirAim / milAirPoint, the calls the city makes on a flying unit. The machines themselves are the unit files Fort Brandt parks (island_military.js). -->
 <script src="src/city/mil_air.js?v=army1013m"></script>
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
-<script src="src/world/basekit.js?v=r187a"></script>
+<script src="src/world/basekit.js?v=r187a+sites3"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
 <script src="src/city/army.js?v=inf1028f"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
-<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4"></script>
+<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3"></script>
 <script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh"></script>
@@ -1553,7 +1553,7 @@ document.body.appendChild(b);}}catch(e){}})();
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
      so either order works — keep them adjacent, still landmass order 40. -->
 <script src="src/city/arena_venue.js?v=mem1014-ph8"></script>
-<script src="src/city/arena_fights.js?v=iphone1201c"></script>
+<script src="src/city/arena_fights.js?v=iphone1201c+sites3"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=r187a"></script>
@@ -1668,7 +1668,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+sites3"></script>
 <script src="src/city/carinstances.js?v=stick187"></script>
 <script src="src/city/carparks.js?v=l3d2veh"></script>
 <script src="src/city/playerair.js?v=fx1029"></script>
@@ -2070,7 +2070,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wallet.js?v=sim2"></script>
 <script src="src/city/housing.js?v=winhole1014"></script>
 <script src="src/city/citytemplates.js?v=pres0929b"></script>
-<script src="src/city/railstock.js?v=l3d2veh"></script>
+<script src="src/city/railstock.js?v=l3d2veh+sites3"></script>
 <script src="src/city/minicities.js?v=wm2a+bld1122f+bld1122g+l3d2veh"></script>
 <!-- REAL CITIES AT REAL SCALE (owner: "realistically large ... not just one mass of tall buildings"):
      metroplan.js is the pure urban planner (land value -> zoning -> arterials -> blocks -> parcels),
@@ -2086,9 +2086,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
 <script src="src/city/precinct_site.js?v=wm2a"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a"></script>
+<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
-<script src="src/city/shipping.js?v=l3d2veh"></script>
+<script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g"></script>
 <!-- REAL GRASS (owner: "when you walk on grass it's just fucking green"): instanced lit blades round
      the camera on every grass surface, fed by CBZ.groundCover (the ONE land-use + ground-colour
@@ -2129,7 +2129,7 @@ document.body.appendChild(b);}}catch(e){}})();
      persistence and net worth work with zero new save code. After storage.js
      — CBZ.cityBerth wraps citySpawnOwnedCar so every existing retrieval path
      became water-aware without a caller changing. -->
-<script src="src/city/marina.js?v=fac1009+bld1122f+l3d2veh"></script>
+<script src="src/city/marina.js?v=fac1009+bld1122f+l3d2veh+sites3"></script>
 <script src="src/city/boatyard.js?v=nopanel1122"></script>
 <!-- THE APPROACH: how you get IN and OUT of a property. Every block in the
      city was ringed by an UNBROKEN kerb and every home's retrieved car was

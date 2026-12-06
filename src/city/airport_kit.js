@@ -4454,6 +4454,11 @@
           const ac = CBZ.airframes.build(res.aircraft.type, { livery: h.livery || null });
           ac.userData.dynamic = true;                    // the batcher must not bake it into the hangar
           ac.userData.inHangar = ap.id;
+          // a far version of nothing: an airframe is 36 to 44 draws, and from
+          // past 240 m the one in a hangar is a dark shape behind the doors
+          // (from the city's streets it was drawn a kilometre off)
+          const rig = CBZ.airframes.rig ? CBZ.airframes.rig(ac) : null;
+          if (rig) rig.hideBeyond = 240;
           ac.position.set(0, 0.06, res.aircraft.z);
           res.group.add(ac);
         } catch (e) { console.warn("[airport_kit] hangar airframe", e); }

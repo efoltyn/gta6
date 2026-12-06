@@ -2317,6 +2317,14 @@
       rig._orphan = 0;
       g.getWorldPosition(_gv);
       const d = _gv.distanceTo(_cv) - (rig.meta.dims.length || 10) * 0.35;
+      // an airframe that stands where it cannot be seen from far off (one in
+      // for maintenance inside a hangar: city/airport_kit.js sets hideBeyond)
+      // is not drawn at all past that distance
+      if (rig.hideBeyond) {
+        const shown = g.visible ? d < rig.hideBeyond * LOD_HYST : d < rig.hideBeyond;
+        if (shown !== g.visible) g.visible = shown;
+        if (!shown) return;
+      }
       const near = rig.lod === 0 ? d < NEAR_R * LOD_HYST : d < NEAR_R;
       const inside = rig.lodInt ? d < INTERIOR_R * LOD_HYST : d < INTERIOR_R;
       if ((near ? 0 : 1) !== rig.lod) {
