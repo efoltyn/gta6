@@ -546,6 +546,14 @@
     "      wm = max( wm, tr );",
     "      float sc = mfBox( vec2( cu, v ), vec2( 0.5 + dw + 0.03, d0 + 1.8 ), vec2( 0.5 + dw + 0.03 + 0.16 / bw, d0 + 2.0 ), vec2( fwu, fwv ) );",
     "      mfEmit += vec3( 1.0, 0.78, 0.45 ) * sc * 2.0 * uMfNight * ( 1.0 - vVac );",
+    // WHAT THE LAMP LIGHTS: at night it lit nothing but itself (a glowing
+    // square beside a black door on a black wall). Its light falls on the
+    // wall and the door round it, a warm pool fading over about a metre, on
+    // the facade's own pixels (no light source: nothing per frame, nothing
+    // for a phone to pay), faded out before the bay's edges
+    "      vec2 lpq = vec2( ( cu - ( 0.5 + dw + 0.03 + 0.08 / bw ) ) * bw, v - ( d0 + 1.9 ) );",
+    "      float lpool = exp( -dot( lpq, lpq ) * 1.1 ) * smoothstep( 0.0, 0.12, cu ) * smoothstep( 0.0, 0.12, 1.0 - cu );",
+    "      mfEmit += col * vec3( 1.0, 0.82, 0.55 ) * lpool * 0.9 * uMfNight * ( 1.0 - vVac );",
     "    }",
     "  }",
     // ---- a garage door: the whole face ----

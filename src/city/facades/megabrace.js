@@ -143,8 +143,12 @@
            storey, inset so a stair fits between it and the parapet, its lid
            flat and clear of masts: city/helideck.js stands the deck on it.
            ctx.__deck tells the host where that lid is (building-local). */
+        // (0.72 of the roof: the terrace round it is 3.8 m on a 27 m roof,
+        //  so the lift's roof cab, 2.2 m deep off its wall, opens onto 1.5 m
+        //  of roof in front of the crown, which is solid now; at 0.78 the
+        //  doors opened 0.8 m from its wall)
         const R = F.roof(ctx);
-        const w = R.w * 0.78, d = R.d * 0.78, y0 = ctx.rTop, h = 2 * FH + ctx.pp;
+        const w = R.w * 0.72, d = R.d * 0.72, y0 = ctx.rTop, h = 2 * FH + ctx.pp;
         ctx.dbox(R.cx, y0 + h / 2, R.cz, w, h, d, F.shade(METAL, 0.8));
         for (let yy = y0 + ctx.pp + 0.5; yy < y0 + h - 0.3; yy += 0.5) ctx.dbox(R.cx, yy, R.cz, w + 0.14, 0.18, d + 0.14, METAL);
         ctx.dbox(R.cx, y0 + h + 0.12, R.cz, w + 0.3, 0.24, d + 0.3, METAL_L);

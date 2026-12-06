@@ -1210,6 +1210,31 @@
     return [[h, -h + c], [h, h - c], [h - c, h], [-h + c, h], [-h, h - c], [-h, -h + c], [-h + c, -h], [h - c, -h]];
   }
 
+  // a rect [x0, x1, z0, z1] minus holes [{x0, x1, z0, z1}] -> rects that cover
+  // the rest (a grid over the hole edges, solid cells merged into row runs)
+  function rectMinus(R, holes) {
+    const hs = (holes || []).filter(function (h) { return h.x1 > R[0] && h.x0 < R[1] && h.z1 > R[2] && h.z0 < R[3]; });
+    if (!hs.length) return [R.slice()];
+    const xs = [R[0], R[1]], zs = [R[2], R[3]];
+    for (const h of hs) { xs.push(Math.max(R[0], Math.min(R[1], h.x0)), Math.max(R[0], Math.min(R[1], h.x1))); zs.push(Math.max(R[2], Math.min(R[3], h.z0)), Math.max(R[2], Math.min(R[3], h.z1))); }
+    const U = function (a) { a.sort(function (p, q) { return p - q; }); const o2 = []; for (const v of a) if (!o2.length || v - o2[o2.length - 1] > 0.004) o2.push(v); return o2; };
+    const X = U(xs), Z = U(zs), out = [];
+    for (let j = 0; j < Z.length - 1; j++) {
+      const cz = (Z[j] + Z[j + 1]) / 2;
+      let run = null;
+      for (let i = 0; i < X.length - 1; i++) {
+        const cx = (X[i] + X[i + 1]) / 2;
+        let hole = false;
+        for (const h of hs) if (cx > h.x0 && cx < h.x1 && cz > h.z0 && cz < h.z1) { hole = true; break; }
+        if (!hole) { if (!run) run = [X[i], X[i + 1], Z[j], Z[j + 1]]; else run[1] = X[i + 1]; }
+        else if (run) { out.push(run); run = null; }
+      }
+      if (run) out.push(run);
+    }
+    return out;
+  }
+  P.rectMinus = rectMinus;
+
   /* ==============================================================
      CONTROL TOWER. An octagonal concrete shaft with pour-lift reveals
      and four pilaster fins; an equipment drum with louvres under the
@@ -1284,11 +1309,37 @@
     }
     if (o.base) {
       const b = o.base;
-      conc.push(put(boxM(b.w, b.h, b.d, 1), 0, b.h / 2, 0));
+      /* THE WAY IN (o.base.door { w, h }): the pavilion's door opens into a
+         vestibule that runs through it to the doorway in the shaft (o.door),
+         where the stair starts (P.climbTower). The block is built round it:
+         either side of it, behind the shaft, and over it; inside, a floor,
+         two walls, a ceiling and a light. It was one solid block with a
+         door drawn on it. */
+      const VD = b.door || null, vw = VD ? VD.w || 1.9 : 0, vh = VD ? VD.h || 2.5 : 0;
+      if (!VD) conc.push(put(boxM(b.w, b.h, b.d, 1), 0, b.h / 2, 0));
+      else {
+        const zs = A * 0.99, zf = b.d / 2;
+        for (const sg of [-1, 1]) conc.push(put(boxM((b.w - vw) / 2, b.h, b.d, 1), sg * (vw / 2 + (b.w - vw) / 4), b.h / 2, 0));
+        conc.push(put(boxM(vw, b.h, zs + b.d / 2, 1), 0, b.h / 2, (zs - b.d / 2) / 2));        // behind: round the shaft
+        conc.push(put(boxM(vw, b.h - vh, zf - zs, 1), 0, (vh + b.h) / 2, (zs + zf) / 2));      // over the vestibule
+        const vz = (zs + zf) / 2, vl = zf - zs;
+        white.push(put(new THREE.BoxGeometry(vw - 0.02, 0.12, vl), 0, 0.06, vz));               // floor (level with the step)
+        white.push(put(new THREE.BoxGeometry(vw - 0.02, 0.06, vl), 0, vh - 0.03, vz));          // ceiling
+        for (const sg of [-1, 1]) white.push(put(new THREE.BoxGeometry(0.03, vh, vl), sg * (vw / 2 - 0.015), vh / 2, vz));
+        dark.push(put(new THREE.BoxGeometry(0.5, 0.03, 0.5), 0, vh - 0.075, vz));               // the light's housing
+        const lt = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.44), lamp(0xfff2d0, 0.6, 1.1, root || parent));
+        lt.position.set(0, vh - 0.095, vz); g.add(lt);
+        steel.push(put(new THREE.BoxGeometry(0.05, 1.2, 0.04), vw / 2 - 0.06, 1.3, vz));          // a handrail
+      }
       for (let k = 0; k < 2; k++) {
         const wy = 1.6 + k * 3.4;
+        if (wy + 0.65 > b.h - 0.35) continue;          // a band of windows per storey the pavilion has
         if (o.worldPt && CBZ.addBreakableGlass) {
-          addKitGlass(g, o, 0, wy, b.d / 2 + 0.03, b.w, 1.3, 0.06, 0, false);
+          if (VD && wy < vh) {
+            // the front band stops either side of the door
+            const pw = (b.w - vw) / 2 - 0.6;
+            for (const sg of [-1, 1]) addKitGlass(g, o, sg * (vw / 2 + 0.6 + pw / 2), wy, b.d / 2 + 0.03, pw, 1.3, 0.06, 0, false);
+          } else addKitGlass(g, o, 0, wy, b.d / 2 + 0.03, b.w, 1.3, 0.06, 0, false);
           addKitGlass(g, o, 0, wy, -b.d / 2 - 0.03, b.w, 1.3, 0.06, 0, false);
           addKitGlass(g, o, b.w / 2 + 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
           addKitGlass(g, o, -b.w / 2 - 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
@@ -1302,12 +1353,18 @@
         const zf = b.d / 2;
         for (const sx of [-1, 1]) {
           dark.push(put(new THREE.BoxGeometry(0.1, 2.3, 0.16), sx * 0.95, 1.15, zf + 0.03));          // jambs
+          if (VD) {
+            // standing open against the vestibule's walls, swung in on their hinges
+            steel.push(put(new THREE.BoxGeometry(0.05, 2.14, 0.86), sx * (vw / 2 - 0.08), 1.09, zf - 0.47));
+            dark.push(put(new THREE.BoxGeometry(0.012, 0.7, 0.3), sx * (vw / 2 - 0.115), 1.5, zf - 0.47));
+            continue;
+          }
           steel.push(put(new THREE.BoxGeometry(0.86, 2.14, 0.05), sx * 0.45, 1.09, zf + 0.04));       // the two leaves
           dark.push(put(new THREE.BoxGeometry(0.3, 0.7, 0.012), sx * 0.45, 1.5, zf + 0.07));          // their vision panels
           steel.push(put(new THREE.BoxGeometry(0.03, 0.5, 0.05), sx * 0.1, 1.1, zf + 0.09));          // pull handles
         }
         dark.push(put(new THREE.BoxGeometry(2.0, 0.1, 0.16), 0, 2.3, zf + 0.03));
-        dark.push(put(new THREE.BoxGeometry(0.012, 2.14, 0.055), 0, 1.09, zf + 0.04));
+        if (!VD) dark.push(put(new THREE.BoxGeometry(0.012, 2.14, 0.055), 0, 1.09, zf + 0.04));
         dark.push(put(new THREE.BoxGeometry(2.6, 0.1, 1.1), 0, 2.55, zf + 0.55));                     // canopy
         for (const sx of [-1, 1]) steel.push(member(sx * 1.2, 2.5, zf + 1.05, sx * 1.2, 3.1, zf + 0.02, 0.03));
         conc.push(put(boxM(2.4, 0.12, 0.9, 1), 0, 0.06, zf + 0.45));                                  // the step
@@ -1324,15 +1381,11 @@
       lv.rotateY(Math.PI / 8); lv.translate(0, drumTop - 1.0 - k * 0.45, 0);
       dark.push(lv);
     }
-    // cab floor slab (cut round a stair well when one comes up through it)
+    // cab floor slab (cut round a stair well when one comes up through it:
+    // o.floorHole one rect, o.floorHoles several)
     {
-      const FH = CHF + 0.2, hl = o.floorHole;
-      const rects = [];
-      if (!hl) rects.push([-FH, FH, -FH, FH]);
-      else {
-        const hx0 = Math.max(-FH, hl.x0), hx1 = Math.min(FH, hl.x1), hz0 = Math.max(-FH, hl.z0), hz1 = Math.min(FH, hl.z1);
-        rects.push([-FH, FH, -FH, hz0], [-FH, FH, hz1, FH], [-FH, hx0, hz0, hz1], [hx1, FH, hz0, hz1]);
-      }
+      const FH = CHF + 0.2, holes = o.floorHoles || (o.floorHole ? [o.floorHole] : []);
+      const rects = rectMinus([-FH, FH, -FH, FH], holes);
       for (const r of rects) {
         if (r[1] - r[0] < 0.02 || r[3] - r[2] < 0.02) continue;
         conc.push(put(boxM(r[1] - r[0], 0.45, r[3] - r[2], 1), (r[0] + r[1]) / 2, H - 0.2, (r[2] + r[3]) / 2));
@@ -1461,6 +1514,270 @@
     g.add(obm);
     parent.add(g);
     return { group: g, roofY: H + CH + 0.6, glassY0: sillTop, glassY1: H + CH };
+  };
+
+  /* ==============================================================
+     A TOWER YOU CAN CLIMB (P.climbTower). P.tower draws the shaft and the
+     cab; this is the way up inside the shaft, the stair a tower's
+     controllers use: a square spiral round a concrete core, one straight
+     flight up each side and a landing in each corner, from the floor inside
+     the shaft's doorway (P.tower o.door, its +z face) to the cab floor,
+     where the last flight comes up through a railed well. It is the walk
+     (CBZ.stairs flights and landing platforms, so the AI can route it), the
+     colliders (the shaft's eight walls round the doorway, the core, the
+     cab's knee wall, the well's rail) and the steel, merged. The towers it
+     serves were sealed: a door drawn on a solid block, a shaft that was one
+     collider from the ground to the cab, a cab floor you stood ON TOP of.
+
+     P.climbTowerPlan(H, apothem, wall) -> the stair's numbers (pure):
+       { S, LW, N, R, nF, flights: [{ side, a: [u, v, y], b: [u, v, y] }],
+         corners, holes: [{x0, x1, z0, z1}] (give these to P.tower as
+         floorHoles), arrive: corner rect, rails: [[u0, v0, u1, v1]] }
+     P.climbTower(parent, o) builds it. o: { H, apothem, wall, cabHalf,
+       door: { w, h }, toW(u, v) -> {x, z} tower-local metres to world,
+       yaw (the tower frame's world yaw), y0 (ground), owner, plan?,
+       base?: { w, d, h, door: { w, h } } the pavilion P.tower drew round
+       its vestibule (its colliders are laid here, oriented with the tower),
+       vestibule?: { w, z1 } its floor }
+     ============================================================== */
+  const TW_SIDE = [[1, 0], [0, -1], [-1, 0], [0, 1]];     // E, S, W, N: the outward normal of each side
+  const TW_CORN = [[1, 1], [1, -1], [-1, -1], [-1, 1]];   // NE, SE, SW, NW: flight k runs corner k%4 -> (k+1)%4
+  P.climbTowerPlan = function (H, apothem, wall) {
+    const Ai = apothem - (wall || 0.3);
+    const S = Math.min(Ai - 0.1, (Ai * Math.SQRT2 - 0.3) / 2);
+    const LW = Math.min(1.0, S - 0.55), N = S - LW, c = N + LW / 2;
+    const nF = Math.max(4, Math.round(H / (2 * N * Math.tan(37 * Math.PI / 180))));
+    const R = H / nF;
+    // the spiral starts at the corner that brings its last flight up the
+    // south side (the cab's middle keeps the supervisor's desk; the well is
+    // off to the south-east of it)
+    const s0 = ((2 - nF) % 4 + 4) % 4;
+    const corner = function (i) { const q = TW_CORN[(((i + s0) % 4) + 4) % 4]; return { u: q[0] * c, v: q[1] * c, rect: { x0: q[0] > 0 ? N : -S, x1: q[0] > 0 ? S : -N, z0: q[1] > 0 ? N : -S, z1: q[1] > 0 ? S : -N } }; };
+    const strip = function (side) {
+      const n = TW_SIDE[side];
+      return n[0] ? { x0: n[0] > 0 ? N : -S, x1: n[0] > 0 ? S : -N, z0: -N, z1: N } : { x0: -N, x1: N, z0: n[1] > 0 ? N : -S, z1: n[1] > 0 ? S : -N };
+    };
+    const flights = [];
+    for (let k = 0; k < nF; k++) {
+      const A0 = corner(k), B0 = corner(k + 1), side = (k + s0) % 4, n = TW_SIDE[side];
+      // the flight runs on its side's lane, from the start corner's edge to the end corner's edge
+      const along = n[0] ? [0, B0.v > A0.v ? 1 : -1] : [B0.u > A0.u ? 1 : -1, 0];
+      const a = [n[0] ? A0.u : A0.u + along[0] * LW / 2, n[0] ? A0.v + along[1] * LW / 2 : A0.v, k * R];
+      const b2 = [n[0] ? B0.u : B0.u - along[0] * LW / 2, n[0] ? B0.v - along[1] * LW / 2 : B0.v, (k + 1) * R];
+      flights.push({ side: side, a: a, b: b2, strip: strip(side) });
+    }
+    // the well: the last two flights and the corner between them (a head on
+    // them is in the slab), not the corner they arrive at (that is floor)
+    const fL = flights[nF - 1], fP = flights[nF - 2], mid = corner(nF - 1), arrive = corner(nF);
+    const holes = [fL.strip, mid.rect, fP.strip];
+    // the rail round it: each strip's two long edges, the corner's two outer
+    // edges, and across the lower flight's start; open where the last one arrives
+    const rails = [];
+    const edges = function (r, side) {
+      const n = TW_SIDE[side];
+      if (n[0]) { rails.push([r.x0, r.z0, r.x0, r.z1], [r.x1, r.z0, r.x1, r.z1]); }
+      else { rails.push([r.x0, r.z0, r.x1, r.z0], [r.x0, r.z1, r.x1, r.z1]); }
+    };
+    edges(fL.strip, fL.side); edges(fP.strip, fP.side);
+    { const q = TW_CORN[(nF - 1 + s0) % 4], r = mid.rect;
+      rails.push(q[0] > 0 ? [r.x1, r.z0, r.x1, r.z1] : [r.x0, r.z0, r.x0, r.z1]);
+      rails.push(q[1] > 0 ? [r.x0, r.z1, r.x1, r.z1] : [r.x0, r.z0, r.x1, r.z0]); }
+    { const r = fP.strip, st = corner(nF - 2).rect, n = TW_SIDE[fP.side];
+      // the edge of the lower strip that touches the corner it started from
+      if (n[0]) { const z = Math.abs(st.z0 - r.z1) < 1e-6 || Math.abs(st.z1 - r.z1) < 1e-6 ? r.z1 : r.z0; rails.push([r.x0, z, r.x1, z]); }
+      else { const x = Math.abs(st.x0 - r.x1) < 1e-6 || Math.abs(st.x1 - r.x1) < 1e-6 ? r.x1 : r.x0; rails.push([x, r.z0, x, r.z1]); } }
+    return { S: S, LW: LW, N: N, R: R, nF: nF, s0: s0, flights: flights, holes: holes, arrive: arrive.rect, arriveAt: { u: arrive.u, v: arrive.v }, rails: rails, corner: corner };
+  };
+  P.climbTower = function (parent, o) {
+    const H = o.H, A = o.apothem, WL = o.wall || 0.3, y0 = o.y0 || 0;
+    const PL = o.plan || P.climbTowerPlan(H, A, WL);
+    const toW = o.toW, yaw = o.yaw || 0;
+    const cols = [], plats = [];
+    const col = function (u, v, hw, hd, lyaw, ya, yb) {
+      const p = toW(u, v);
+      const c = CBZ.orientedCollider ? CBZ.orientedCollider(p.x, p.z, hw, hd, yaw + (lyaw || 0), y0 + ya, y0 + yb)
+        : { minX: p.x - Math.max(hw, hd), maxX: p.x + Math.max(hw, hd), minZ: p.z - Math.max(hw, hd), maxZ: p.z + Math.max(hw, hd), y0: y0 + ya, y1: y0 + yb };
+      c.noBreach = true;
+      CBZ.colliders.push(c); cols.push(c);
+      return c;
+    };
+    const plat = function (r, top) {
+      const cu = (r.x0 + r.x1) / 2, cv = (r.z0 + r.z1) / 2, p = toW(cu, cv);
+      const hw = (r.x1 - r.x0) / 2, hd = (r.z1 - r.z0) / 2, co = Math.cos(yaw), si = Math.sin(yaw);
+      const ex = hw * Math.abs(co) + hd * Math.abs(si), ez = hw * Math.abs(si) + hd * Math.abs(co);
+      const q = { minX: p.x - ex, maxX: p.x + ex, minZ: p.z - ez, maxZ: p.z + ez, top: y0 + top };
+      if (Math.abs(si) > 1e-4 && Math.abs(co) > 1e-4) q.obb = { cx: p.x, cz: p.z, ux: co, uz: -si, hl: hw, hw: hd };
+      CBZ.platforms.push(q); plats.push(q);
+      return q;
+    };
+    // ---- the pavilion round its vestibule: its rooms are the tower's plant
+    //      and stores, shut. Solid either side of the vestibule, behind the
+    //      shaft and over the vestibule (oriented boxes: the field's own
+    //      axis-box cells of a turned footprint stood into a 1.9 m corridor) ----
+    if (o.base) {
+      const B2 = o.base.w / 2, D2 = o.base.d / 2, BH = (o.base.h || 7) + 0.4;
+      const VW = o.base.door ? o.base.door.w : 1.9, VH = o.base.door ? o.base.door.h : 2.5;
+      for (const sg of [-1, 1]) col(sg * (B2 + A) / 2, 0, (B2 - A) / 2, D2, 0, 0, BH);
+      col(0, -(D2 + A) / 2, A, (D2 - A) / 2, 0, 0, BH);
+      for (const sg of [-1, 1]) col(sg * (A + VW / 2) / 2, (D2 + A) / 2, (A - VW / 2) / 2, (D2 - A) / 2, 0, 0, BH);
+      col(0, (D2 + A) / 2, VW / 2, (D2 - A) / 2, 0, VH, BH);
+    }
+    // ---- the shaft's eight walls, the doorway in the +z one ----
+    const Am = A - WL / 2, side = 2 * Am * Math.tan(Math.PI / 8) + 0.06, top = H - 0.45;
+    for (let k = 0; k < 8; k++) {
+      const ang = k * Math.PI / 4, cu = Math.sin(ang) * Am, cv = Math.cos(ang) * Am;
+      if (k === 0 && o.door) {
+        const dw = o.door.w / 2, dh = o.door.h, pw = (side / 2 - dw);
+        for (const sg of [-1, 1]) col(cu + sg * (dw + pw / 2), cv, pw / 2, WL / 2, 0, 0, top);
+        col(cu, cv, dw, WL / 2, 0, dh, top);
+      } else col(cu, cv, side / 2, WL / 2, ang, 0, top);
+    }
+    // ---- the core, and the stair ----
+    col(0, 0, PL.N, PL.N, 0, 0, H);
+    const flightRecs = [];
+    for (const F of PL.flights) {
+      const a = toW(F.a[0], F.a[1]), b2 = toW(F.b[0], F.b[1]);
+      if (CBZ.stairs && CBZ.stairs.flight) {
+        flightRecs.push(CBZ.stairs.flight({ bottom: { x: a.x, y: y0 + F.a[2], z: a.z }, top: { x: b2.x, y: y0 + F.b[2], z: b2.z },
+          width: PL.LW - 0.08, overlap: 0.25, owner: o.owner || "tower", plats: plats, kind: "stair", underside: true, cols: cols }));
+      }
+    }
+    // (the flights' soffits close the space under the low first turn)
+    for (let k = 1; k < PL.nF; k++) plat(PL.corner(k).rect, k * PL.R);
+    // ---- THE OPEN SIDE IS RAILED. A square spiral in an octagonal shaft
+    //      leaves a gap between the stair's outer edge and the walls (0.9 m on
+    //      a flat side, 0.2 m at a corner) that drops to the floor: every
+    //      flight and every landing has a guard rail along its outer edge,
+    //      banded to the walk, so it holds a body on the stair and lets one a
+    //      turn below or above go by. RAIL: the top rail's runs, for the steel.
+    const RAIL = [];
+    for (let k = 0; k < PL.nF; k++) {
+      const F = PL.flights[k], n = TW_SIDE[F.side], off = PL.LW / 2 + 0.03;
+      const a = [F.a[0] + n[0] * off, F.a[1] + n[1] * off], b = [F.b[0] + n[0] * off, F.b[1] + n[1] * off];
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]), nS = Math.max(2, Math.ceil(run / 0.5)), hl = run / nS / 2 + 0.01;
+      for (let i = 0; i < nS; i++) {
+        const s0 = i / nS, s1 = (i + 1) / nS, sm = (s0 + s1) / 2;
+        const ya = F.a[2] + (F.b[2] - F.a[2]) * s0, yb = F.a[2] + (F.b[2] - F.a[2]) * s1;
+        col(a[0] + (b[0] - a[0]) * sm, a[1] + (b[1] - a[1]) * sm, n[0] ? 0.03 : hl, n[0] ? hl : 0.03, 0, ya + 0.1, yb + 1.05);
+      }
+      RAIL.push([a[0], a[1], F.a[2], b[0], b[1], F.b[2]]);
+    }
+    for (let k = 1; k < PL.nF; k++) {
+      const r = PL.corner(k).rect, q = TW_CORN[(k + PL.s0) % 4], y = k * PL.R;
+      const eu = q[0] > 0 ? r.x1 + 0.03 : r.x0 - 0.03, ev = q[1] > 0 ? r.z1 + 0.03 : r.z0 - 0.03;
+      col(eu, (r.z0 + r.z1) / 2, 0.03, (r.z1 - r.z0) / 2 + 0.03, 0, y + 0.1, y + 1.05);
+      col((r.x0 + r.x1) / 2, ev, (r.x1 - r.x0) / 2 + 0.03, 0.03, 0, y + 0.1, y + 1.05);
+      RAIL.push([eu, r.z0, y, eu, r.z1, y], [r.x0, ev, y, r.x1, ev, y]);
+    }
+    // the floor inside the shaft (and through the pavilion's vestibule, o.vestibule
+    // { w, z1 }), level with the step at the door; the first flight rises off it
+    const Ai = A - WL, FT = 0.12;
+    plat({ x0: -Ai, x1: Ai, z0: -Ai, z1: Ai }, FT);
+    if (o.vestibule) plat({ x0: -o.vestibule.w / 2, x1: o.vestibule.w / 2, z0: Ai - 0.1, z1: o.vestibule.z1 }, FT);
+    // ---- the cab: its floor round the well, its knee wall, the well's rail ----
+    const CHF = o.cabHalf || 4.2, FY = H + 0.03;
+    for (const r of rectMinus([-CHF, CHF, -CHF, CHF], PL.holes)) plat({ x0: r[0], x1: r[1], z0: r[2], z1: r[3] }, FY);
+    const cabPlan = chamferSquare(CHF, 1.3);
+    for (let i = 0; i < cabPlan.length; i++) {
+      const p0 = cabPlan[i], p1 = cabPlan[(i + 1) % cabPlan.length];
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+      if (L < 0.05) continue;
+      const nx = (p1[1] - p0[1]) / L, nz = -(p1[0] - p0[0]) / L;
+      col((p0[0] + p1[0]) / 2 - nx * 0.07, (p0[1] + p1[1]) / 2 - nz * 0.07, L / 2 + 0.05, 0.07, Math.atan2(p1[0] - p0[0], p1[1] - p0[1]) + Math.PI / 2, H, H + 0.92);
+    }
+    for (const r of PL.rails) {
+      const L = Math.hypot(r[2] - r[0], r[3] - r[1]);
+      col((r[0] + r[2]) / 2, (r[1] + r[3]) / 2, L / 2, 0.04, Math.abs(r[2] - r[0]) > Math.abs(r[3] - r[1]) ? 0 : Math.PI / 2, FY, FY + 1.05);
+    }
+    // ---- the steel and the concrete ----
+    const tread = [], stl = [], core = [], lit = [];
+    core.push(put(boxM(2 * PL.N, H, 2 * PL.N, 1), 0, H / 2, 0));
+    { const oct = []; for (let k = 0; k < 8; k++) { const a = (k + 0.5) * Math.PI / 4, r = Ai / Math.cos(Math.PI / 8); oct.push([Math.sin(a) * r, Math.cos(a) * r]); }
+      core.push(cap(oct.reverse(), FT)); }                                  // (the plans' own winding, so it faces up)
+    for (const F of PL.flights) {
+      const du = F.b[0] - F.a[0], dv = F.b[1] - F.a[1], run = Math.hypot(du, dv), rise = F.b[2] - F.a[2];
+      const n = Math.max(3, Math.round(rise / 0.19)), ux = du / run, uz = dv / run;
+      const ly = Math.atan2(ux, uz);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n, cu = F.a[0] + du * t, cv = F.a[1] + dv * t, ty = F.a[2] + rise * (i + 1) / n;
+        tread.push(put(new THREE.BoxGeometry(PL.LW - 0.06, 0.05, run / n + 0.02), cu, ty - 0.025, cv, ly));
+      }
+      // two stringers and the handrail on the core side
+      const nrm = TW_SIDE[F.side];
+      for (const off of [PL.LW / 2 - 0.04, -(PL.LW / 2 - 0.04)]) {
+        const ou = nrm[0] * off, ov = nrm[1] * off;
+        stl.push(member(F.a[0] + ou, F.a[2] - 0.16, F.a[1] + ov, F.b[0] + ou, F.b[2] - 0.16, F.b[1] + ov, 0.05, 0.22));
+      }
+      stl.push(member(F.a[0] - nrm[0] * (PL.LW / 2 - 0.06), F.a[2] + 0.9, F.a[1] - nrm[1] * (PL.LW / 2 - 0.06), F.b[0] - nrm[0] * (PL.LW / 2 - 0.06), F.b[2] + 0.9, F.b[1] - nrm[1] * (PL.LW / 2 - 0.06), 0.04));
+    }
+    for (let k = 1; k < PL.nF; k++) {
+      const r = PL.corner(k).rect;
+      tread.push(put(new THREE.BoxGeometry(r.x1 - r.x0 - 0.04, 0.06, r.z1 - r.z0 - 0.04), (r.x0 + r.x1) / 2, k * PL.R - 0.03, (r.z0 + r.z1) / 2));
+      // a light on the core at every other landing
+      if (k % 2 === 0) { const q = TW_CORN[(k + PL.s0) % 4]; lit.push(put(new THREE.BoxGeometry(0.3, 0.06, 0.3), q[0] * (PL.N + 0.02), k * PL.R + 2.3, q[1] * (PL.N + 0.02))); }
+    }
+    for (const r of PL.rails) {
+      stl.push(member(r[0], H + 1.05, r[1], r[2], H + 1.05, r[3], 0.045));
+      stl.push(member(r[0], H + 0.55, r[1], r[2], H + 0.55, r[3], 0.03));
+      const L = Math.hypot(r[2] - r[0], r[3] - r[1]), n = Math.max(1, Math.round(L / 1.0));
+      for (let i = 0; i <= n; i++) stl.push(put(new THREE.BoxGeometry(0.05, 1.05, 0.05), r[0] + (r[2] - r[0]) * i / n, H + 0.53, r[1] + (r[3] - r[1]) * i / n));
+    }
+    // the guard rails on the open side: a top rail and a knee rail following
+    // the walk, a post at each end and every 0.8 m
+    for (const r of RAIL) {
+      stl.push(member(r[0], r[2] + 0.95, r[1], r[3], r[5] + 0.95, r[4], 0.04));
+      stl.push(member(r[0], r[2] + 0.5, r[1], r[3], r[5] + 0.5, r[4], 0.025));
+      const L = Math.hypot(r[3] - r[0], r[4] - r[1]), n = Math.max(1, Math.round(L / 0.8));
+      for (let i = 0; i <= n; i++) { const f = i / n; stl.push(put(new THREE.BoxGeometry(0.035, 0.95, 0.035), r[0] + (r[3] - r[0]) * f, r[2] + (r[5] - r[2]) * f + 0.475, r[1] + (r[4] - r[1]) * f)); }
+    }
+    // ---- THE SHAFT HAS AN INSIDE. P.tower's shaft is an outer skin, drawn to
+    //      be seen from outside: from the stair its walls were not there and
+    //      the airfield showed through them. The eight walls' inner faces, from
+    //      the floor to the cab slab, and the doorway's reveal through the wall
+    //      (two jambs and a head). Each face is wound to look at the room. ----
+    const inner = [];
+    {
+      const pos = [], uv = [], A8 = Math.PI / 8, RI = Ai / Math.cos(A8);
+      const face = function (p, want) {          // p: a quad's corners, want: the normal it must face
+        const e1 = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], e2 = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]];
+        const nn = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        const q = nn[0] * want[0] + nn[1] * want[1] + nn[2] * want[2] >= 0 ? [p[0], p[1], p[2], p[0], p[2], p[3]] : [p[0], p[2], p[1], p[0], p[3], p[2]];
+        for (const v of q) {
+          pos.push(v[0], v[1], v[2]);
+          // metres on the face (u round the shaft or across the reveal, v up)
+          uv.push((Math.abs(want[0]) > 0.9 ? v[2] : Math.atan2(v[0], v[2]) * RI) / 2, (Math.abs(want[1]) > 0.9 ? v[2] : v[1]) / 2);
+        }
+      };
+      const at = function (ang, y) { return [Math.sin(ang) * RI, y, Math.cos(ang) * RI]; };
+      for (let k = 0; k < 8; k++) {
+        const a0 = k * 2 * A8 - A8, a1 = a0 + 2 * A8, inw = [-Math.sin(k * 2 * A8), 0, -Math.cos(k * 2 * A8)];
+        if (k === 0 && o.door) {
+          const dw = o.door.w / 2, dh = o.door.h;
+          face([at(a0, dh), at(a1, dh), at(a1, top), at(a0, top)], inw);
+          face([at(a0, 0), [-dw, 0, Ai], [-dw, dh, Ai], at(a0, dh)], inw);
+          face([[dw, 0, Ai], at(a1, 0), at(a1, dh), [dw, dh, Ai]], inw);
+          // the reveal: the jambs and the head through the wall's 0.3 m
+          face([[-dw, 0, Ai], [-dw, 0, A], [-dw, dh, A], [-dw, dh, Ai]], [1, 0, 0]);
+          face([[dw, 0, Ai], [dw, 0, A], [dw, dh, A], [dw, dh, Ai]], [-1, 0, 0]);
+          face([[-dw, dh, Ai], [dw, dh, Ai], [dw, dh, A], [-dw, dh, A]], [0, -1, 0]);
+        } else face([at(a0, 0), at(a1, 0), at(a1, top), at(a0, top)], inw);
+      }
+      const sk = new THREE.BufferGeometry();
+      sk.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      sk.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      sk.computeVertexNormals();
+      inner.push(sk);
+    }
+    const g = new THREE.Group(); g.name = "tower-stair";
+    addMerged(g, tread, P.steelMat(0x5a6066), { cast: false });
+    addMerged(g, stl, P.steelMat(0xd2b21e), { cast: false });
+    addMerged(g, core, P.concreteMat(0x8a8780), { cast: true });
+    addMerged(g, inner, P.concreteMat(0x8a8780), { cast: false });
+    if (lit.length) addMerged(g, lit, lamp(0xfff2d0, 0.5, 1.1, o.root || parent), {});
+    parent.add(g);
+    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    return { group: g, cols: cols, plats: plats, plan: PL, flights: flightRecs, holes: PL.holes, arriveAt: PL.arriveAt };
   };
 
   /* ==============================================================
@@ -4232,20 +4549,30 @@
     }
 
     // ================= (7) THE TOWER =================
+    /* The tower is a place you go into and up (P.climbTower): the pavilion's
+       door opens into a vestibule to the shaft's doorway, a stair climbs the
+       inside of the shaft round its core, and comes up through a railed well
+       in the cab floor among the consoles. It was a solid block with a door
+       drawn on it, a shaft that was one collider to the cab, and a cab floor
+       that was the top of a 1.4 m solid slab. */
     if (spec.tower && !spec.tower.external) {
       const t = spec.tower;
-      const H = t.H || 24;
+      const H = t.H || 24, AP = 3.0, CHF = 4.4, BW = 12, BD = 10, BH = 7, VW = 1.9, VH = 2.5;
+      const TP = P.climbTowerPlan(H, AP, 0.3);
       const tw = P.tower(F, t.lx, t.lz, {
-        H: H, apothem: 2.6, cabHalf: 4.4, cabH: 3.4, base: { w: 12, d: 10, h: 7 }, slot: true,
+        H: H, apothem: AP, cabHalf: CHF, cabH: 3.4, base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, slot: true, plinth: false,
+        door: { w: 1.2, h: 2.4 }, floorHoles: TP.holes,
         worldYaw: yaw, worldPt: function (lx2, lz2) { const wp = toW(t.lx + lx2, t.lz + lz2); return [wp.x, wp.z]; },
       }, root);
       // the cab's consoles, screens and chairs (city/base_fitout.js: the same
-      // console ring as Fort Brandt's tower). The cab was bare glass.
-      if (CBZ.baseFitout && CBZ.baseFitout.towerCab && tw && tw.group) CBZ.baseFitout.towerCab(tw.group, function () { return { x: 0, y: 0, z: 0 }; }, 0, H + 0.03, 0, 4.1);
-      solid(t.lx, t.lz, 12, 10, 0, 7.4);
-      solid(t.lx, t.lz, 6, 6, 0, H);
-      // Keep the solid sill slab & roof slab; the cab glazing owns its own breakable colliders!
-      solid(t.lx, t.lz, 10.4, 10.4, H - 0.5, H + 0.92);
+      // console ring as Fort Brandt's tower), clear of the stair's well
+      if (CBZ.baseFitout && CBZ.baseFitout.towerCab && tw && tw.group) CBZ.baseFitout.towerCab(tw.group, function () { return { x: 0, y: 0, z: 0 }; }, 0, H + 0.03, 0, 4.1, TP.holes);
+      // the pavilion's walls round its vestibule, the stair, the shaft's walls,
+      // the core, the cab floor, its knee wall and the well's rail
+      if (tw && tw.group) P.climbTower(tw.group, { H: H, apothem: AP, wall: 0.3, cabHalf: CHF, door: { w: 1.2, h: 2.4 }, plan: TP,
+        base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, vestibule: { w: VW, z1: BD / 2 + 0.9 },
+        toW: function (u, v) { return toW(t.lx + u, t.lz + v); }, yaw: yaw || 0, y0: 0, owner: "tower:" + ap.id, root: root });
+      // the cab roof
       solid(t.lx, t.lz, 10.8, 10.8, H + 3.4, tw.roofY + 0.6);
     }
 

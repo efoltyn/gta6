@@ -777,7 +777,7 @@
       const cands = [];
       for (let f = 0; f < facesOf.length; f++) {
         const fc = facesOf[f];
-        if (DK.isDoorFace(bi, fc)) continue;
+        if (DK.isDoorFace(bi, fc) || (DK.isEscapeFace && DK.isEscapeFace(bi, fc))) continue;
         const ox = fc.cx + fc.nx * 1.5, oz = fc.cz + fc.nz * 1.5;
         if (DK.onRoad(ox, oz, 1.0)) continue;
         cands.push(fc);

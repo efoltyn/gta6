@@ -468,34 +468,74 @@
   });
 
   // ---- ROOFTOP SPAWN: you wake on a building roof, never the street. Broke
-  //      (a fresh start) drops you on a low climbable roof; the more money
-  //      you've got, the taller the tower you wake up on. Roofs are standable
-  //      platforms (city/buildings.js), so we just place you on the slab. ----
+  //      (a fresh start) drops you on a low roof; the more money you've got,
+  //      the taller the tower you wake up on.
+  //      A ROOF WITH A WAY DOWN, AND A PLACE ON IT TO STAND. The list was
+  //      filtered on b.hasStairs, a flag nothing sets, so it was always empty
+  //      and nobody woke on a roof; and the spot was the middle of the roof
+  //      slab, which on a tower is inside its crown (on the flagship, inside
+  //      the plant storey under the helideck). Now the roofs are the ones a
+  //      lift serves (city.elevatorLots) or a fire escape reaches, and the
+  //      spot is where the lift's rider steps out on the roof (or, with no
+  //      lift, the middle), moved to the nearest clear spot of roof: on the
+  //      slab, no collider in a body's height (crowns are solid now). ----
+  function roofSpot(b, lifted) {
+    const wt = b.wt != null ? b.wt : 0.4, y = b.h, R = 0.45;
+    let ax = b.roofCx != null ? b.roofCx : b.ox, az = b.roofCz != null ? b.roofCz : b.oz;
+    // the lift's slot is the shell's one answer (city/elevators.js keeps it
+    // on the group; only a lot that gets a lift is asked, or the flats'
+    // planner would plan round a lift that never comes)
+    let pk = null;
+    if (lifted) { try { pk = CBZ.cityLiftPick ? CBZ.cityLiftPick(b) : null; } catch (e) { pk = null; } }
+    if (pk && pk.f) {
+      const dep = ((pk.V && pk.V.gdoor) || 2.0) + 0.8;
+      ax = b.ox + pk.f.px - pk.f.nx * (wt + dep) + pk.f.tx * pk.lat;
+      az = b.oz + pk.f.pz - pk.f.nz * (wt + dep) + pk.f.tz * pk.lat;
+    }
+    const hx = b.w / 2 - wt - 0.6, hz = b.d / 2 - wt - 0.6;
+    const clear = function (x, z) {
+      if (Math.abs(x - b.ox) > hx || Math.abs(z - b.oz) > hz) return false;
+      if (CBZ.groundAt && Math.abs(CBZ.groundAt(x, z, y + 0.3) - y) > 0.3) return false;      // a hole, a well
+      const near = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x, z, R + 0.6) : CBZ.colliders;
+      for (let i = 0; i < near.length; i++) {
+        const c = near[i];
+        if (c.maxX < x - R || c.minX > x + R || c.maxZ < z - R || c.minZ > z + R) continue;
+        if (c.y0 != null && (c.y0 > y + 1.85 || c.y1 < y + 0.3)) continue;
+        return false;
+      }
+      return true;
+    };
+    for (let r = 0; r <= 24; r++) {
+      const n = r ? r * 8 : 1;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2, x = ax + Math.cos(a) * r * 0.5, z = az + Math.sin(a) * r * 0.5;
+        if (clear(x, z)) return { x: x, y: y + 0.05, z: z };
+      }
+    }
+    return null;
+  }
   function pickSpawnRoof(cash) {
-    // lots live on the ARENA (city.arena), not on this mode object — the old
-    // `city.lots` was always undefined, so this returned null every run and the
-    // rooftop spawn never happened (you always fell back to the street corner).
-    const lots = city.arena && city.arena.lots;
+    const A = city.arena, lots = A && A.lots;
     if (!lots) return null;
+    const lifted = new Set(A.elevatorLots || []), served = new Set((A.elevatorLots || []).concat(A.fireEscapeLots || []));
     const roofs = [];
     for (const lot of lots) {
       const b = lot.building;
-      if (!b || !b.storeys || !b.hasStairs || lot.kind === "park") continue;
-      // spawn on the CENTRE of the solid roof slab (b.roofCx/Cz), not the lot
-      // centre — the lot centre sits over the open -x stairwell strip.
-      roofs.push({ x: b.roofCx != null ? b.roofCx : lot.cx, z: b.roofCz != null ? b.roofCz : lot.cz, storeys: b.storeys, y: (b.h || b.storeys * 4) + 0.05, w: lot.w || 8 });
+      if (!b || !b.storeys || !b.group || !b.group.parent || lot.kind === "park" || !served.has(lot)) continue;
+      roofs.push({ b: b, storeys: b.storeys, h: b.h || 0, lifted: lifted.has(lot) });
     }
     if (!roofs.length) return null;
-    roofs.sort((a, b) => a.storeys - b.storeys);
+    roofs.sort((a, b) => a.h - b.h);
     const motels = roofs.filter((r) => r.storeys <= 2);
     const wealth = Math.max(0, Math.min(1, (cash || 0) / 40000));   // ~$40k = top of the skyline
-    const pick = (wealth < 0.06 && motels.length)
-      ? motels[(Math.random() * motels.length) | 0]
-      : roofs[Math.min(roofs.length - 1, Math.round(wealth * (roofs.length - 1)))];
-    // pick.x/z is already the centre of the solid roof slab (clear of the -x
-    // stairwell), so spawn dead-centre on the roof — no edge/corner offset
-    return { x: pick.x, y: pick.y, z: pick.z };
+    let i = Math.min(roofs.length - 1, Math.round(wealth * (roofs.length - 1)));
+    if (wealth < 0.06 && motels.length) i = roofs.indexOf(motels[(Math.random() * motels.length) | 0]);
+    // a roof with nowhere to stand gives way to the next one down
+    for (; i >= 0; i--) { const s = roofSpot(roofs[i].b, roofs[i].lifted); if (s) return s; }
+    return null;
   }
+  // (a check can ask where a given cash pile wakes: tools, the book's pages)
+  CBZ.citySpawnRoof = pickSpawnRoof;
 
   /* ---- FACE THE STREET: CBZ.cityFaceOpen(player?, opts?) -> yaw | null ----
      The ONE place a spawn picks where the player looks. Samples 16 headings,

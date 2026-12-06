@@ -1141,12 +1141,15 @@
            door to the quay stands open, the windows are glass, and inside is
            the office: the counter boaters pay their berth at, the harbourmaster's
            desk with the VHF set, the chart table, the berth key board and the
-           tide board. The upper floor stays a closed storey over it.
-           HARNESS TRAP: there is no stair to the upper floor; it is drawn as a
-           solid storey, the way it always was. */
+           tide board.
+           THE UPPER FLOOR IS A ROOM TOO (it was a closed storey: a solid block
+           with dark glass painted on it and no stair). A straight flight runs
+           up the north wall from beside the door to the harbourmaster's
+           lookout: a watch desk at the windows over the quay with the radar
+           repeater and the binoculars, the log, a chart rack, a rail round
+           the stair well. */
         const HMK = CBZ.baseFitout && CBZ.baseFitout.job ? CBZ.baseFitout.job(root, function (x, z) { return { x: x, y: 0, z: z }; }, null) : null;
         if (HMK) {
-          wall.push(K.put(K.boxM(8, 3.1, 6, 1), hx, Y + 3.1 + 1.55, hz));               // the upper storey, solid
           const pen = HMK.pen, F = HMK.F, ctx = HMK.ctx, P2 = CBZ.baseFitout.props;
           HMK.mat("wall", K.plasterMat(0xece9e2));
           const GH = 3.1, T = 0.22;
@@ -1160,10 +1163,25 @@
           F.wall(pen, ctx, -3 + T, 3 - T, GH, T, winZ.concat([{ a: -0.55, b: 0.55, y0: 0, y1: 2.3 }]), "wall");
           pen.pop();
           pen.box("lam", 7.5, 0.02, 5.5, hx, Y + 0.012, hz);                               // the floor
-          pen.box("tile", 7.6, 0.04, 5.6, hx, Y + GH - 0.1, hz);                           // the ceiling
+          // THE STAIR'S NUMBERS (office-local x, z): a 1 m lane on the north
+          // wall, its foot by the door, 37 degrees up to the west; the well in
+          // the upper floor over the part of it a head would hit
+          const UY = Y + GH + 0.04, IN = 4 - T, INZ = 3 - T;                                   // the upper floor's top; inner faces
+          const SZ = INZ - 0.55, SW = 1.0, X0 = 2.5, RUN = (UY - Y) / Math.tan(37 * Math.PI / 180), X1 = X0 - RUN;
+          const WX0 = X1, WX1 = X0 - 1.15 / Math.tan(37 * Math.PI / 180) + 0.15, WZ0 = SZ - SW / 2 - 0.08;
+          // the ground floor's ceiling and the upper floor, round the well
+          const round = function (y, h, key, extra) {
+            const parts = [[-IN, WX0, -INZ, INZ], [WX1, IN, -INZ, INZ], [WX0, WX1, -INZ, WZ0]];
+            for (const r of parts) pen.box(key, r[1] - r[0] + (extra || 0), h, r[3] - r[2] + (extra || 0), hx + (r[0] + r[1]) / 2, y, hz + (r[2] + r[3]) / 2);
+            return parts;
+          };
+          round(Y + GH - 0.1, 0.04, "tile");                                               // the ceiling
+          const upper = round(Y + GH - 0.02, 0.12, "lam");                                 // the upper floor's slab and boards
+          if (CBZ.platforms) for (const r of upper) CBZ.platforms.push({ minX: hx + r[0], maxX: hx + r[1], minZ: hz + r[2], maxZ: hz + r[3], top: UY });
           for (const z of [-1.2, 1.2]) pen.box("lit", 1.2, 0.03, 0.3, hx, Y + GH - 0.135, hz + z);
-          // the door, standing open into the room on its hinge
-          pen.push(hx + 4 - T - 0.02, Y, hz + 0.55, -Math.PI / 2 + 0.25);
+          // the door, standing open into the room on its hinge (square to the
+          // wall: at -PI/2 + 0.25 it hung 14 degrees off shut, across the doorway)
+          pen.push(hx + 4 - T - 0.02, Y, hz + 0.55, 0.1);
           pen.box("frame", 1.06, 2.2, 0.05, -0.53, 1.12, 0); pen.box("glass", 0.86, 1.9, 0.052, -0.53, 1.2, 0);
           pen.box("chrome", 0.04, 0.3, 0.06, -0.95, 1.05, 0.03);
           pen.pop();
@@ -1181,7 +1199,7 @@
           pen.solid(ctx, 0, 0, 2.2, 0.8, 0, 0.8);
           pen.pop();
           // the chart table: a chart under perspex, the parallel rule, a lamp
-          pen.push(hx - 2.2, Y, hz + 1.9, Math.PI);
+          pen.push(hx - 2.5, Y, hz + 1.9, Math.PI);
           pen.box("woodD", 1.6, 0.05, 1.0, 0, 0.92, 0, 0, 0.12);
           pen.add("map", new THREE.PlaneGeometry(1.5, 0.9), 0, 0.95, 0.0, 0, -Math.PI / 2 + 0.12);
           pen.box("woodD", 1.6, 0.85, 0.9, 0, 0.43, -0.02);
@@ -1194,12 +1212,68 @@
           pen.box("woodD", 1.0, 0.7, 0.03, 0, 1.6, 0.015);
           for (let i = 0; i < 18; i++) pen.box("brass", 0.02, 0.06, 0.012, -0.4 + (i % 6) * 0.16, 1.82 - ((i / 6) | 0) * 0.2, 0.04);
           pen.pop();
-          pen.push(hx + 1.6, Y, hz + 3 - T, Math.PI); P2.noticeBoard(pen, 1.3); pen.pop();
+          pen.push(hx - 2.3, Y, hz - 3 + T, 0); P2.noticeBoard(pen, 1.1); pen.pop();
           pen.push(hx - 3.55, Y, hz + 0.3, Math.PI / 2); P2.filing(pen); pen.solid(ctx, 0, 0, 0.5, 0.65, 0, 1.32); pen.pop();
           pen.push(hx + 4 - T, Y, hz + 1.3, -Math.PI / 2); P2.extinguisher(pen); pen.pop();
           pen.push(hx + 4 - T, Y, hz - 1.3, -Math.PI / 2);
           pen.add("red", new THREE.TorusGeometry(0.3, 0.07, 8, 18), 0, 1.6, 0.08);
           pen.pop();
+          // ---- THE STAIR: the walk surface (with a soffit nobody walks into),
+          // steel stringers, timber treads, a wall rail and a newel post
+          if (CBZ.stairs && CBZ.stairs.flight) {
+            CBZ.stairs.flight({ bottom: { x: hx + X0, y: Y, z: hz + SZ }, top: { x: hx + X1, y: UY, z: hz + SZ },
+              width: SW, overlap: 0.3, underside: true, kind: "stair", owner: "harbour-office" });
+          }
+          {
+            const n = Math.round((UY - Y) / 0.185), rise = (UY - Y) / n, go = RUN / n;
+            for (let i = 0; i < n; i++) {
+              const xt = X0 - (i + 0.5) * go, yt = Y + (i + 1) * rise;
+              pen.box("wood", go + 0.03, 0.04, SW - 0.06, hx + xt, yt - 0.02, hz + SZ);                      // tread
+              pen.box("woodD", 0.02, rise, SW - 0.08, hx + X0 - i * go - 0.01, yt - rise / 2, hz + SZ);      // riser
+            }
+            const L = Math.hypot(RUN, UY - Y), ang = Math.atan2(UY - Y, RUN);
+            for (const z of [SZ - SW / 2 + 0.03, SZ + SW / 2 - 0.03]) pen.box("steel", L, 0.24, 0.05, hx + (X0 + X1) / 2, (Y + UY) / 2 - 0.1, hz + z, 0, 0, -ang);   // stringers
+            pen.box("steel", L, 0.04, 0.04, hx + (X0 + X1) / 2, (Y + UY) / 2 + 0.88, hz + SZ - SW / 2 + 0.02, 0, 0, -ang);      // the open side's handrail
+            for (let i = 0; i <= 4; i++) { const f = i / 4; pen.box("steel", 0.04, 0.9, 0.04, hx + X0 - RUN * f, Y + (UY - Y) * f + 0.45, hz + SZ - SW / 2 + 0.02); }
+            pen.box("steel", L, 0.04, 0.04, hx + (X0 + X1) / 2, (Y + UY) / 2 + 0.88, hz + INZ - 0.05, 0, 0, -ang);             // wall rail
+          }
+          // ---- THE UPPER STOREY: four walls with their windows (glass in real
+          // openings, as below), a ceiling with its lights, the room
+          const UP = Y + GH;
+          pen.push(hx, UP, hz - 3 + T / 2, 0); F.wall(pen, ctx, -4, 4, GH, T, winX, "wall"); pen.pop();
+          pen.push(hx, UP, hz + 3 - T / 2, 0); F.wall(pen, ctx, -4, 4, GH, T, winX, "wall"); pen.pop();
+          pen.push(hx - 4 + T / 2, UP, hz, -Math.PI / 2); F.wall(pen, ctx, -3 + T, 3 - T, GH, T, winZ, "wall"); pen.pop();
+          pen.push(hx + 4 - T / 2, UP, hz, -Math.PI / 2); F.wall(pen, ctx, -3 + T, 3 - T, GH, T, winZ, "wall"); pen.pop();
+          pen.box("tile", 7.6, 0.04, 5.6, hx, UP + GH - 0.12, hz);
+          for (const z of [-1.2, 0.6]) pen.box("lit", 1.2, 0.03, 0.3, hx - 0.6, UP + GH - 0.155, hz + z);
+          // the rail round the well (open at its west end, where the flight arrives)
+          pen.box("steel", WX1 - WX0, 0.05, 0.05, hx + (WX0 + WX1) / 2, UY + 1.0, hz + WZ0);
+          pen.box("steel", WX1 - WX0, 0.04, 0.04, hx + (WX0 + WX1) / 2, UY + 0.5, hz + WZ0);
+          pen.box("steel", 0.05, 0.05, INZ - WZ0, hx + WX1, UY + 1.0, hz + (WZ0 + INZ) / 2);
+          for (let i = 0; i <= 3; i++) pen.box("steel", 0.05, 1.0, 0.05, hx + WX0 + 0.15 + (WX1 - WX0 - 0.3) * i / 3, UY + 0.5, hz + WZ0);
+          pen.box("steel", 0.05, 1.0, 0.05, hx + WX1, UY + 0.5, hz + INZ - 0.1);
+          pen.solid(ctx, hx + (WX0 + WX1) / 2, hz + WZ0, WX1 - WX0, 0.1, UY, UY + 1.05);
+          pen.solid(ctx, hx + WX1, hz + (WZ0 + INZ) / 2, 0.1, INZ - WZ0, UY, UY + 1.05);
+          // the watch desk at the windows over the quay: the radar repeater,
+          // the binoculars on their stand, the log; a chair at it
+          pen.push(hx + IN - 0.42, UY, hz - 1.0, Math.PI / 2);
+          P2.desk(pen, { w: 2.4, mx: 0.3 });
+          pen.box("dark", 0.36, 0.05, 0.26, -0.7, 0.785, -0.05);                                            // the log
+          pen.box("paper", 0.32, 0.01, 0.22, -0.7, 0.812, -0.05);
+          pen.cyl("dark", 0.045, 0.05, 0.16, -0.25, 0.85, 0.05, 10, 0, Math.PI / 2);                          // binoculars
+          pen.cyl("dark", 0.045, 0.05, 0.16, -0.25, 0.85, 0.16, 10, 0, Math.PI / 2);
+          pen.solid(ctx, 0, 0, 2.4, 0.8, 0, 0.78);
+          pen.pop();
+          // a chart rack on the west wall, a wall map over it, a filing cabinet, a coat stand by the stair head
+          pen.push(hx - IN + 0.3, UY, hz - 1.2, Math.PI / 2);
+          pen.box("woodD", 1.6, 0.9, 0.55, 0, 0.45, 0);
+          for (let i = 0; i < 4; i++) pen.box("paper", 1.5, 0.012, 0.5, 0, 0.18 + i * 0.2, 0.02);
+          pen.solid(ctx, 0, 0, 1.6, 0.55, 0, 0.9);
+          pen.pop();
+          pen.push(hx - IN, UY, hz - 1.2, Math.PI / 2); P2.wallMap(pen, 1.4, 0.9); pen.pop();
+          pen.push(hx - IN + 0.35, UY, hz + 0.6, Math.PI / 2); P2.filing(pen); pen.solid(ctx, 0, 0, 0.5, 0.65, 0, 1.32); pen.pop();
+          pen.cyl("woodD", 0.03, 0.03, 1.75, hx - IN + 0.45, UY + 0.875, hz + 1.4, 6);
+          pen.cyl("dark", 0.2, 0.2, 0.03, hx - IN + 0.45, UY + 0.015, hz + 1.4, 10);
           HMK.flush("harbour-office-fitout");
         } else wall.push(K.put(K.boxM(8, 6.2, 6, 1), hx, Y + 3.1, hz));
         if (!HMK) trim.push(K.put(K.boxM(8.1, 0.35, 6.1, 1), hx, Y + 0.175, hz));      // plinth
@@ -1209,7 +1283,11 @@
           trim.push(K.put(K.boxM(0.3, 0.35, 5.5, 1), hx - 3.9, Y + 0.175, hz));
           for (const sg of [-1, 1]) trim.push(K.put(K.boxM(0.3, 0.35, 2.15, 1), hx + 3.9, Y + 0.175, hz + sg * 1.68));
         }
-        trim.push(K.put(K.boxM(8.1, 0.12, 6.1, 1), hx, Y + 3.1, hz));                  // floor band
+        if (!HMK) trim.push(K.put(K.boxM(8.1, 0.12, 6.1, 1), hx, Y + 3.1, hz));        // floor band
+        else for (const sg of [-1, 1]) {
+          trim.push(K.put(K.boxM(8.1, 0.12, 0.3, 1), hx, Y + 3.1, hz + sg * 2.9));
+          trim.push(K.put(K.boxM(0.3, 0.12, 5.5, 1), hx + sg * 3.9, Y + 3.1, hz));
+        }
         // parapet + coping
         for (const sg of [-1, 1]) {
           wall.push(K.put(K.boxM(8, 0.6, 0.2, 1), hx, Y + 6.5, hz + sg * 2.9));
@@ -1224,7 +1302,7 @@
           const ox = nx * 0.06, oz = nz * 0.06;
           const W = along === "x" ? w : 0.05, D = along === "x" ? 0.05 : w;
           // a ground-floor window is glass in a real opening now
-          (HMK && cy < Y + 3 ? lowGlass : pane).push(K.put(new THREE.BoxGeometry(W, h, D), cx + ox - nx * 0.18, cy, cz + oz - nz * 0.18));
+          (HMK ? lowGlass : pane).push(K.put(new THREE.BoxGeometry(W, h, D), cx + ox - nx * 0.18, cy, cz + oz - nz * 0.18));
           const fw = along === "x" ? w + 0.16 : 0.08, fd = along === "x" ? 0.08 : w + 0.16;
           trim.push(K.put(new THREE.BoxGeometry(fw, 0.08, fd), cx + ox, cy + h / 2 + 0.04, cz + oz));   // head
           trim.push(K.put(new THREE.BoxGeometry(along === "x" ? w + 0.24 : 0.16, 0.06, along === "x" ? 0.16 : w + 0.24), cx + nx * 0.1, cy - h / 2 - 0.03, cz + nz * 0.1));  // sill
@@ -1263,7 +1341,7 @@
         K.addMerged(root, metal, K.steelMat(0xdfe2e5), { cast: true });
         // the ensign at the masthead: the nation's own flag (city/flags.js)
         if (CBZ.flags) CBZ.flags.hand(root, { x: mx + 0.06, top: m0 + 4.95, z: mz, fly: 1.1, id: CBZ.flags.nationAt(mx, mz) });
-        solid(hx, hz, 8, 6, null, HMK ? Y + 3.0 : 0, Y + 6.9);
+        solid(hx, hz, 8, 6, null, HMK ? Y + 2 * 3.1 - 0.06 : 0, Y + 6.9);
       }
     }
     // -- chandlery: a low shed with a roller door + a rack of fenders --
