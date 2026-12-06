@@ -1304,7 +1304,9 @@
         merged._evictable = true;                   // owned by this one mesh: core/farcull.js may drop its GPU copy when far
         if (b.interior) {
           // a room's merged furniture lives in the root's interiors group
-          // (farcull hides root children; the interior updater owns these)
+          // (farcull hides root children; the interior updater owns these).
+          // Indoor furniture inside buildings never needs sun shadow passes.
+          mesh.castShadow = false;
           const ib = b.interior.b;
           mesh._cbzInterior = glazing(ib, ib.ox != null ? ib.ox : b.interior.g.matrixWorld.elements[12], ib.oz != null ? ib.oz : b.interior.g.matrixWorld.elements[14]);
           mesh.visible = false;                     // shown by the updater when somebody is near
@@ -1625,7 +1627,8 @@
   }
   CBZ.roomStats = { built: 0, unbuilt: 0 };
   function INTERIOR_SPLIT() { return !(CBZ.CONFIG && CBZ.CONFIG.BATCH_INTERIOR_SPLIT === false); }
-  const INTERIOR_R = CBZ.isMobileDevice ? 130 : 280;
+  const INTERIOR_R = CBZ.isMobileDevice ? 24 : 32;
+  const INTERIOR_GLASS_MAX = CBZ.isMobileDevice ? 38 : 48;
   const interiorMeshes = [];
   function interiorsGroup(target) {
     let g = target.userData._cbzInteriors;
@@ -1642,14 +1645,24 @@
     _intT = 0.2;
     const P = CBZ.player && CBZ.player.pos;
     if (!P) return;
+    const pl = CBZ.player;
     const sc = CBZ.scene, fogEnd = ((sc && sc.fog && sc.fog.far) || CBZ.cityFogFar || 760) + 30;
+    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
+    const glassR = Math.min(fogEnd, fastDrive ? 35 : INTERIOR_GLASS_MAX);
+    const py = P.y || 0;
+    const inPlaneHigh = !!(pl && pl._aircraft && (CBZ.camera ? CBZ.camera.position.y : py) > 45);
     let w = 0;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
       if (!m || m._cbzDead) continue;                              // its geometry was disposed / its job freed and collected
       interiorMeshes[w++] = it;
-      const I = m._cbzInterior, d = Math.hypot(P.x - I.x, P.z - I.z) - I.r;
-      const R = seesGlass(I, P.x, P.z) ? fogEnd : INTERIOR_R;
+      const I = m._cbzInterior;
+      const d2d = Math.max(0, Math.hypot(P.x - I.x, P.z - I.z) - I.r);
+      let dy = 0;
+      const bb = m.geometry && m.geometry.boundingBox;
+      if (bb) { if (py < bb.min.y) dy = bb.min.y - py; else if (py > bb.max.y) dy = py - bb.max.y; }
+      const d = dy > 0 ? Math.hypot(d2d, dy) : (Math.hypot(P.x - I.x, P.z - I.z) - I.r);
+      const R = inPlaneHigh ? -100 : (seesGlass(I, P.x, P.z) ? glassR : INTERIOR_R);
       if (m._want) { if (d > R + 25) { m._want = false; evictRoom(m); } }
       else if (d < R) m._want = true;
       // a room nobody has drawn yet keeps half-size positions (core/citystream.js)
@@ -1669,6 +1682,9 @@
   function roomFrame() {
     if (!interiorMeshes.length) return;
     const cam = CBZ.camera; if (!cam) return;
+    // Flying an aircraft above rooftops: building interior rooms are invisible
+    // from outside — never stall flight expanding indoor furniture meshes.
+    if (CBZ.player && CBZ.player._aircraft && cam.position.y > 45) return;
     let prepared = false, nCand = 0;
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     for (let i = 0; i < interiorMeshes.length; i++) {

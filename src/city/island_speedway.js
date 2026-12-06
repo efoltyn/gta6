@@ -762,9 +762,13 @@
   CBZ.onUpdate(55.5, function (dt) {
     if (!g || g.mode !== "city" || !STAD.root || !RC) return;
     const P = CBZ.player; if (!P || !P.pos) return;
-    const d = Math.min(Math.hypot(P.pos.x - VX, P.pos.z - VZ), eyeD());
+    const dh = Math.min(Math.hypot(P.pos.x - VX, P.pos.z - VZ), eyeD());
+    const alt = Math.max(0, (CBZ.camera ? CBZ.camera.position.y : (P.pos.y || 0)) - 60);
+    const d = alt > 40 ? Math.hypot(dh, alt) : dh;
     if (STAD.built !== STAD.root) {
       if (d > buildR()) return;
+      // Don't drop a 355 ms synchronous stadium build while flying overhead in an aircraft
+      if (P._aircraft && (alt > 50 || (CBZ.sight && (CBZ.sight().speed || 0) > 35))) return;
       if (CBZ.deviceClass === "phone" && ((CBZ.liftPanel && CBZ.liftPanel.isOpen && CBZ.liftPanel.isOpen()) || (P.pos.y > 40 && !P._aircraft))) return;
       buildStadium();
     }
@@ -776,6 +780,7 @@
     STAD.shown = show;
     if (STAD.group.visible !== show) STAD.group.visible = show;
     if (!show) return;
+    if (P._aircraft && d > 350) return;
     const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null;
     STAD.venue.update(dt, { excite: rs ? rs.excite : 0.05, flag: rs ? rs.flag : "green", leaderNumber: rs ? rs.leader : 0, camera: CBZ.camera });
     if (STAD.track.update) STAD.track.update(dt, CBZ.camera);

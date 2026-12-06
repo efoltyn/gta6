@@ -635,15 +635,25 @@
     }
   }
 
-  // Incremental: at most two character claims/rig builds in one frame. Cabins
-  // still end up fully populated, without a one-frame airport construction hitch.
+  // Incremental: at most one character claim/rig build per tick (and skip far
+  // aircraft > 240 m away while driving) to prevent 95 ms airport crew spikes.
   function populateAircraftCabins() {
     const live = cabinList();
     pruneCabins(live);
     if (!live.length || CBZ.citySpawnDraining) return 0;
+    const cam = CBZ.camera && CBZ.camera.position;
+    const P = CBZ.player;
+    if (P && P._aircraft && P.pos && P.pos.y > 40) return 0;
     let made = 0;
-    for (let i = 0; i < live.length && made < 2; i++) {
+    for (let i = 0; i < live.length && made < 1; i++) {
       if (!cabinUsable(live[i])) continue;
+      if (cam) {
+        const grp = cabinGroup(live[i]);
+        if (grp && grp.position) {
+          const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z;
+          if (dx * dx + dz * dz > 240 * 240) continue;
+        }
+      }
       const e = cabinEntry(live[i]);
       if (fillCabinOne(e)) made++;
     }
@@ -760,7 +770,7 @@
     for (let i = attached.length - 1; i >= 0; i--) syncAttached(attached[i], dt);
     cabinScanT -= dt;
     if (cabinScanT <= 0) {
-      cabinScanT = 0.08;                 // incremental fill; no full-registry scan every frame
+      cabinScanT = 0.25;                 // incremental fill; no full-registry scan every frame
       populateAircraftCabins();
     }
     tickPopulations();

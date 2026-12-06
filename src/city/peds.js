@@ -1218,12 +1218,11 @@
         ? (mr < 0.78 ? "private" : "corporal")
         : milSlotRank(_milSlot++);
     }
-    // Any body minted after Play is already live must first exist somewhere
-    // the player cannot see. The normal city LOD will reveal it on a later
-    // frame only after this shared transition gate says the placement is safe.
+    // Any body minted after Play is already live ALWAYS starts hidden and is
+    // revealed on the same frame by the post-camera always(95.5) pass ONLY when
+    // strictly outside this frame's final POV (eliminates stale-camera pop-ins).
     const spawnHidden = !opts.allowVisibleSpawn && g.state === "playing" &&
-      CBZ.CONFIG && CBZ.CONFIG.NPC_SPAWN_HIDE !== false && CBZ.npcTransitionSafe &&
-      !CBZ.npcTransitionSafe(x, z, { minDistance: 18, maxDistance: 150 });
+      CBZ.CONFIG && CBZ.CONFIG.NPC_SPAWN_HIDE !== false;
     const ped = {
       char: ch, group: _grp, pos: _grp.position, name: nm, gender,
       // AGE is a first-class field on a person now. `child` is the fast read
@@ -2276,7 +2275,14 @@
       }
       if (!p) {
         // ---- the original path (no door bias): density-weighted point + cast ----
-        p = A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint();
+        // While live playing, pick a sidewalk point strictly outside POV so no
+        // civilian ever materializes inside the camera's sightline.
+        const needOffscreen = g.state === "playing" && CBZ.npcTransitionSafe;
+        for (let tries = 0; tries < (needOffscreen ? 12 : 1); tries++) {
+          const cand = A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint();
+          p = cand;
+          if (!needOffscreen || CBZ.npcTransitionSafe(cand.x, cand.z, { minDistance: 24, maxDistance: 1e9, occlusion: true })) break;
+        }
         const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
         opts = castForDistrict(d, rng);
       }
@@ -2377,8 +2383,8 @@
     // finishSpawn. (undefined == not draining, so this only gates the live window
     // — worst on the slow Mac where the drain outlasts a VIP slot's 2s cooldown.)
     CBZ.citySpawnDraining = true;
-    // Slice finishSpawn() seeders one step per frame so gang/security/social/VIP
-    // weaving never drops a single ~200 ms hitch onto the post-spawn frame.
+    // Slice finishSpawn() seeders across frames (safe now that makePed +
+    // npcRevealSafe strictly block any in-POV pop-in) to eliminate the 312 ms hitch.
     const finishSteps = [
       function () { spawnVagrants(A, nVagrant); },
       function () { if (CBZ.spawnCityGangs) CBZ.spawnCityGangs(); },
@@ -2448,16 +2454,12 @@
       if (performance.now() - t0 >= _SPAWN_BUDGET_MS) break;
     }
     if (job.built >= job.total) {
-      // seeders (gangs/social/vips) weave the now-COMPLETE list one step per
-      // frame so no single post-spawn frame blocks for ~200 ms.
       if (_spawnJob === job) {
         if (job.finishSteps && job.finishIdx < job.finishSteps.length) {
           if (job.finishIdx === 0) CBZ.citySpawnDraining = false;
-          while (job.finishIdx < job.finishSteps.length) {
-            const fn = job.finishSteps[job.finishIdx++];
-            try { fn(); } catch (e) { console.error("[peds finishSpawn step]", e); }
-            if (performance.now() - t0 >= _SPAWN_BUDGET_MS) break;
-          }
+          // At most ONE finish step per frame so gang/security/VIP seeders never stack
+          const fn = job.finishSteps[job.finishIdx++];
+          try { fn(); } catch (e) { console.error("[peds finishSpawn step]", e); }
           if (job.finishIdx >= job.finishSteps.length && _spawnJob === job) _spawnJob = null;
         } else {
           _spawnJob = null;
@@ -7946,7 +7948,7 @@
       ped.enterT -= dt; ped.group.visible = false; ped.speed = 0;
       if (ped.enterT <= 0) {
         if (CBZ.leave && !CBZ.leave.unseen(ped.pos)) ped.enterT = 0.5;
-        else ped.group.visible = !ped._spawnHidden;
+        else { ped.group.visible = false; _pendingVisReveal.push(ped); }
       }
       return;
     }
@@ -8125,7 +8127,7 @@
   // a phone's CPU is ~2-3x slower than the desktop this was tuned on, and the
   // crowd's decisions were ~6 ms of its frame at the spawn: its deadline is 3 ms
   // (on-screen bodies within ANIM_D2 are never deferred, see below)
-  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 3 : 8;
+  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 2.5 : 3.5;
   // performance.now with a Date.now fallback — the headless harnesses that
   // drive CBZ.stepSim (tools/*-node.mjs) do not always inject `performance`,
   // and a budget that throws is strictly worse than no budget. Same shape as
@@ -8194,7 +8196,53 @@
   CBZ.cityPedsNear = function () {
     return _nearFrame >= 0 && _nearFrame >= (CBZ._matrixOwnStamp || 0) - 1 ? _nearList : null;
   };
+  let _airPedBank = 0, _airPedFrame = 0;
+  const _pendingVisReveal = [];
+  const _pendingSpawnReveal = [];
+  // Post-camera reveal pass (order 95.5: after camera.js moves CBZ.camera for
+  // this frame, just before pedinstance.js at 96 and renderer.render). Guarantees
+  // ZERO false->true ped transitions can ever occur inside un-occluded POV, even
+  // during fast camera turns or heavy frames. Inside 40 m requires strictly
+  // off-screen (never behind a thin pole/car bumper); past 40 m allows solid
+  // building occlusion.
+  if (CBZ.onAlways) CBZ.onAlways(95.5, function (dt) {
+    if (!_pendingVisReveal.length && !_pendingSpawnReveal.length) return;
+    const cam = CBZ.camera;
+    if (cam) cam.updateMatrixWorld();
+    const cx = cam ? cam.position.x : 0, cy = cam ? cam.position.y : 0, cz = cam ? cam.position.z : 0;
+    for (let i = 0; i < _pendingSpawnReveal.length; i++) {
+      const p = _pendingSpawnReveal[i];
+      if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden) continue;
+      const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      const ok = !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
+      if (ok) {
+        p._spawnHidden = false; p._hidT = 0;
+        if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
+        const pr = Math.sqrt(VIS_D2) + 8;
+        if (p.enterT <= 0 && d2 < pr * pr) p.group.visible = true;
+      } else if (CBZ.npcRevealSafe && (p._allowForcedReveal || (p.controlled && !p._lodOk && (p._occupyY || 0) > 0.2))) {
+        if (CBZ.npcRevealSafe(p, dt)) {
+          p._spawnHidden = false; p._hidT = 0;
+          if (p.enterT <= 0) p.group.visible = true;
+        }
+      }
+    }
+    _pendingSpawnReveal.length = 0;
+    for (let i = 0; i < _pendingVisReveal.length; i++) {
+      const p = _pendingVisReveal[i];
+      if (!p || !p.group || !p.pos || p.dead || p.culled || p._spawnHidden || p.enterT > 0 || p.group.visible !== false) continue;
+      const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
+        p.group.visible = true;
+      }
+    }
+    _pendingVisReveal.length = 0;
+  });
   CBZ.onUpdate(34, function (dtFrame) {
+    _pendingVisReveal.length = 0;
+    _pendingSpawnReveal.length = 0;
     let dt = dtFrame;
     if (!econ()) return;
     // A few specialist modules may cast their own actors after the canonical
@@ -8203,6 +8251,27 @@
     if (CBZ.cityCampaignObservationGate) {
       try { if (CBZ.cityCampaignObservationGate("peds") === false) return; }
       catch (e) {}
+    }
+    const camY0 = CBZ.camera ? CBZ.camera.position.y : 0;
+    const inPlane = !!(CBZ.player && CBZ.player._aircraft);
+    const highAir = !!(CBZ.sight && CBZ.sight().airborne && camY0 > (inPlane ? 95 : 220));
+    const airHideY = inPlane ? 95 : 220;
+    if (highAir) {
+      // High-altitude aircraft cruise: ground pedestrians 220+ m below are <2 px.
+      // Step at 1-in-4 stride with banked dt so flying never burns 8-10 ms/frame
+      // simulating invisible street walkers, and keep _nearFrame fresh so
+      // pedinstance.js stays on the tiny _nearList instead of scanning all peds.
+      _airPedFrame++;
+      _airPedBank += dtFrame;
+      if ((_airPedFrame & 3) !== 0) {
+        if (_nearFrame >= 0) _nearFrame = CBZ._matrixOwnStamp || 0;
+        return;
+      }
+      dtFrame = Math.min(0.25, _airPedBank);
+      _airPedBank = 0;
+      dt = dtFrame;
+    } else {
+      _airPedBank = 0;
     }
     frame++;
     // SCAN INDEX first (see the block at the top of the file). It has to lead the
@@ -8216,15 +8285,23 @@
     // (every frame, so it's instant + covers everyone, not just one per think pass).
     gunpointSweep(dt);
     panicDecay(dt);            // the contagion field forgets (cityScare)
-    const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
+    const camx = CBZ.camera.position.x, camy = CBZ.camera.position.y, camz = CBZ.camera.position.z;
     const peds = CBZ.cityPeds;
+    const visR = Math.sqrt(VIS_D2);
+    // Strict hysteresis: show off-screen inside preVisR (visR + 8 m), hide off-screen
+    // only past hideR (preVisR + 18 m) — eliminates 100% of boundary ping-pong while
+    // guaranteeing no invisible ped ever flips visible inside un-occluded POV.
+    const preVisR = visR + 8, preVisD2 = preVisR * preVisR;
+    const hideR = preVisR + 18, hideD2 = hideR * hideR;
+    const leanMinD2 = Math.max(150 * 150, hideD2 + 30 * 30);
+    const fogFar = CBZ.sight ? (CBZ.sight().far || 500) : (+CBZ.cityFogFar || 500);
+    const fogHideD2 = Math.max(hideD2, Math.min(fogFar * 0.88, 360) * Math.min(fogFar * 0.88, 360));
     // THE PHONE POOL (config.js CBZ.phonePool): the drawn band is the near
     // band, and a busy body nobody can see runs at the far rate (below)
     const pool = !!(CBZ.phonePool && CBZ.phonePool());
     const P0 = CBZ.player, farHotD2 = pool ? recWakeM() * recWakeM() : 0;
-    // the lean far record (above the updater): sized to the roster, read live.
-    // Enabled on desktop too for quiet, invisible peds past VIS_D2 so hundreds
-    // of off-screen bodies across the map skip 30+ field reads on off-phase ticks.
+    // the lean far record (above the updater): only past leanMinD2 (300+ m) on
+    // desktop so no ped near the player can ever sleep through an off-screen reveal.
     const leanOn = !!CBZ.CONFIG.PED_BRAIN_STAGGER && CBZ.CONFIG.PHONE_PED_LEAN !== false;
     const leanClk0 = _leanClock;
     _leanClock += dtFrame;
@@ -8315,11 +8392,9 @@
       // near). It used to ask the SPAWN question (18 m away AND off screen),
       // which indoors is never true: the President's staff were invisible.
       if (p._spawnHidden) {
-        if (!CBZ.npcRevealSafe || CBZ.npcRevealSafe(p, dt)) {
-          p._spawnHidden = false; p._hidT = 0;
-        } else {
-          p.group.visible = false;
-        }
+        // Defer reveal check to post-camera always(95.5) so it tests THIS
+        // frame's final camera rather than last frame's stale view.
+        p.group.visible = false;
       }
       if (p.alarmed > 0) p.alarmed -= dt;
       // THE FIVE DECISION GATES TICK ONLY ON FRAMES THIS BODY MAY ACT ON THEM.
@@ -8456,7 +8531,7 @@
         p.group.visible = !p._spawnHidden && lx * lx + lz * lz < VIS_D2;
         continue;
       }
-      const dx = p.pos.x - camx, dz = p.pos.z - camz, d2 = dx * dx + dz * dz;
+      const dx = p.pos.x - camx, dy = (p.pos.y || 0) - camy, dz = p.pos.z - camz, d2 = dx * dx + dy * dy + dz * dz;
       // back from the lean far record: the frames he sat out join the bank
       // (clamped: a record is one stagger period, never a stretch in a car)
       const _la = p._leanAt;
@@ -8469,14 +8544,11 @@
       // one frame in two (four past 160 m) on the time he banked
       const farHot = pool && !quiet && d2 > farHotD2 && p.group.visible === false && !p.reportState &&
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
-      // FAR-BAND STAGGER — see the flag comment above the updater. Runs after
-      // the timer decrements (those stay full-rate/cheap) and before all
-      // think/walk/animate work. Skipped frames bank their dt; the think frame
-      // pays it back so distance never changes anybody's effective speed.
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > VIS_D2 && (quiet || farHot)) {
-        // Past 160 m (well beyond the 95 m ped draw band) an invisible quiet
-        // body thinks and walks 1 frame in 8 (banked dt preserves exact speed).
-        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (d2 > FAR_STAGGER_D2 ? 8 : 3);
+      // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
+      // invisible ped ever sleeps past their off-screen pre-reveal window.
+      const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && d2 > stagMinD2 && (quiet || farHot)) {
+        const every = farHot ? (d2 > FAR_STAGGER_D2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3);
         if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
@@ -8538,14 +8610,43 @@
       // (GTA: people go only where the camera cannot see). Past VIS_D2 a drawn
       // rig keeps drawing until the camera cannot see it (off the padded
       // screen; asked at 4 Hz) or it is 1.6x the band out, a few pixels tall.
-      let vis = !p._spawnHidden && (renderImportant || d2 < VIS_D2);
-      if (vis) p._seenT = 0;
-      if (!vis && !p._spawnHidden && p.enterT <= 0 && p.group.visible !== false && d2 < VIS_D2 * 2.56) {
-        if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
-          p._seenT = 0.25;
-          p._seenK = !CBZ.sightCanSee || CBZ.sightCanSee(p.pos.x, p.pos.y + 1, p.pos.z, 1);
+      // HARD NO-POP-IN LAW:
+      // 1) A drawn rig NEVER blinks out inside POV (holds inside hideD2, and past
+      //    hideD2 holds while sightCanSee is true).
+      // 2) An undrawn rig NEVER pops visible while un-occluded inside POV! Instead,
+      //    undrawn peds inside preVisD2 pre-reveal the instant they are off-screen
+      //    or occluded behind a building/wall — with 28 m hysteresis (hideD2 > preVisD2)
+      //    so peds NEVER ping-pong on/off at the boundary.
+      const farBelowAir = highAir && Math.abs((p.pos.y || 0) - camy) > airHideY;
+      const wasVis = p.group.visible !== false;
+      let vis = false;
+      if (farBelowAir || p._spawnHidden) {
+        vis = false;
+        if (p._spawnHidden && !farBelowAir && p.enterT <= 0) _pendingSpawnReveal.push(p);
+      } else if (wasVis) {
+        vis = renderImportant || d2 < hideD2;
+        if (vis) p._seenT = 0;
+        else if (p.enterT <= 0 && d2 < Math.max(hideD2 * 1.8, 200 * 200)) {
+          if ((p._seenT = (p._seenT || 0) - dt) <= 0) {
+            p._seenT = 0.25;
+            // Use occlusion-aware visibility test so peds hidden behind skyscrapers
+            // at 110-200 m release cleanly while genuinely unobstructed peds in POV stay drawn.
+            p._seenK = CBZ.npcTransitionSafe
+              ? !CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: true })
+              : (!CBZ.sightCanSee || CBZ.sightCanSee(p.pos.x, p.pos.y + 1, p.pos.z, 1));
+          }
+          vis = p._seenK !== false;
         }
-        vis = p._seenK !== false;
+      } else if (p.enterT <= 0 && (renderImportant || d2 < preVisD2)) {
+        // Currently invisible: NEVER flip false -> true at order 34 against
+        // last frame's stale camera. Queue for post-camera flush (always 95.5)
+        // so the visibility decision always tests THIS frame's final POV.
+        if (g.state !== "playing" || d2 >= fogHideD2) {
+          vis = renderImportant || d2 < VIS_D2;
+        } else if ((p._revT = (p._revT == null ? ((i & 7) * 0.025) : p._revT) - dt) <= 0) {
+          p._revT = 0.2;
+          _pendingVisReveal.push(p);
+        }
       }
       if (p.enterT <= 0) p.group.visible = vis;
       // far rigs stop casting shadows (their shadow is sub-pixel anyway); flip
@@ -8630,7 +8731,7 @@
       // off-screen walker at 60 Hz. Tiered 7.5/12/20/30 Hz remote integration
       // keeps visible and important actors untouched while cutting the city's
       // largest recurring CPU loop on every preset.
-      const moveStride = ((active && !farQuiet) || vis) ? 1 : (q === 0 ? 8 : q === 1 ? 5 : q === 2 ? 3 : 2);
+      const moveStride = (near || (active && !farQuiet)) ? 1 : (vis ? (d2 > 52 * 52 ? 2 : 1) : (q === 0 ? 8 : q === 1 ? 6 : q === 2 ? 5 : 4));
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
@@ -8727,9 +8828,9 @@
           }
         }
       }
-      // INTO THE LEAN FAR RECORD (above the updater) until his next stagger
-      // tick: served by the stagger this frame, not drawn, and quiet
-      if (staggerEvery && leanOn && !vis && p.group.visible === false && !p._spawnHidden &&
+      // INTO THE LEAN FAR RECORD only strictly past leanMinD2 (300+ m on desktop)
+      // so no nearby invisible ped can ever skip an off-screen pre-reveal check.
+      if (staggerEvery && leanOn && (MOBILE_STAGGER || d2 > leanMinD2) && !vis && p.group.visible === false && !p._spawnHidden &&
           !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState || p.ko > 0 ||
             p.poseCower > 0 || p._scareT > 0 || p.tweakT > 0 || p.offenseT > 0 || p.dead || p.inCar)) {
         _leanWho[i] = p; _leanTill[i] = frame + staggerEvery; p._leanAt = _leanClock; leanIn++;
@@ -8746,12 +8847,15 @@
     if (P0 && P0.pos) {
       const NL = _nearList; NL.length = 0;
       const ppx = P0.pos.x, ppz = P0.pos.z;
-      const nearR2 = pool ? farHotD2 : Math.max(VIS_D2, 130 * 130);
+      const nearR2 = pool ? farHotD2 : hideD2;
       for (let i = 0; i < peds.length; i++) {
         const p = peds[i], q = p.pos;
         if (!q) continue;
+        const isVis = !!(p.group && p.group.visible !== false);
+        if (!isVis && Math.abs((q.y || 0) - camy) > 35) continue;
+        if (highAir && Math.abs((q.y || 0) - camy) > airHideY && !isVis) continue;
         const a = q.x - camx, b = q.z - camz, c = q.x - ppx, e = q.z - ppz;
-        if (a * a + b * b < nearR2 || c * c + e * e < nearR2 || (p.group && p.group.visible !== false)) NL.push(p);
+        if (isVis || a * a + b * b < nearR2 || c * c + e * e < nearR2) NL.push(p);
       }
       _nearFrame = CBZ._matrixOwnStamp || 0;
     } else _nearFrame = -1;

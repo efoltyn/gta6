@@ -84,15 +84,15 @@
     // submission/shadow work, so crushing DPR to 0.28 blurred the image without
     // reliably moving the bottleneck. Emergency instead disables the sun pass
     // and trims render distance/actors while keeping a sane resolution floor.
-    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 45,  shadow: 0  }, sunShadow: false, fog: 380,  cull: 230 },  // 0 — Fast preset: crisp, short horizon
-    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 70,  shadow: 28 }, fog: 560,  cull: 300 },  // 1
-    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 85,  shadow: 38 }, fog: 760,  cull: 390 },  // 2
+    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 44,  shadow: 0  }, sunShadow: false, fog: 380,  cull: 230 },  // 0 — Fast preset: crisp, short horizon
+    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 56,  shadow: 28 }, fog: 560,  cull: 300 },  // 1
+    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 68,  shadow: 38 }, fog: 760,  cull: 390 },  // 2
     // The actor visibility leak used to spend ~2.3k calls before the scenery
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.
     // Aircraft use a wider full-detail bubble and the same measured proxies.
-    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 160, shadow: 42 }, fog: 1000, cull: 380 },  // 3
-    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 190, shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
+    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 78,  shadow: 42 }, fog: 1000, cull: 380 },  // 3
+    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 96,  shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
   ];
   const MOBILE_PR = DEVICE === "phone"
     ? [1.25, 1.4, 1.55, 1.75, 2.0]

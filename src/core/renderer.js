@@ -738,6 +738,7 @@
   let shadowDirty = true;
   let shadowForce = true;
   let lastShadowMs = -Infinity;
+  let shadowFrame = 0, lastShadowFrame = -99;
   let lastShadowSunX = NaN, lastShadowSunY = NaN, lastShadowSunZ = NaN, lastShadowSunAng = NaN;
   const shadowStats = CBZ.shadowUpdateStats = { requests: 0, forced: 0, commits: 0, movingCommits: 0 };
   CBZ.requestShadowUpdate = function (force) {
@@ -751,22 +752,23 @@
     // map; the elapsed interval guarantees an immediate refresh on return.
     if (typeof document !== "undefined" && document.visibilityState && document.visibilityState !== "visible") return;
     if (!renderer.shadowMap.enabled || !CBZ.sun || !CBZ.sun.castShadow) return;
+    shadowFrame++;
     const p = CBZ.player;
     const moving = !!(p && ((p.speed || 0) > 0.08 || Math.abs(p.vy || 0) > 0.08 || p.driving));
     const mob = !!CBZ.isMobileDevice;
     const lowGpu = !!CBZ.lowPowerGPU;
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
+    // Cap shadow refreshes at 10-12 Hz moving (4 Hz still) AND enforce a
+    // minimum 2-frame gap (unless forced) so a heavy frame never triggers a
+    // 100%-shadow-pass death spiral where dt > interval refreshes every frame.
     let hz;
-    if (mob) hz = moving ? 12 : 3;
-    else if (!lowGpu && q >= 4) hz = moving ? 24 : 6;
-    else if (q >= 3) hz = moving ? 20 : 6;
-    else hz = moving ? 16 : 5;
+    if (mob) hz = moving ? 8 : 3;
+    else if (!lowGpu && q >= 4) hz = moving ? 12 : 4;
+    else if (q >= 3) hz = moving ? 10 : 4;
+    else hz = moving ? 8 : 3;
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    // Periodic refresh carries the slowly moving sun even when no producer is
-    // dirty. Dirty producers still respect the same cap; force is reserved for
-    // teleports, mode/tier changes and rebuilt geometry.
-    if (!shadowForce && now - lastShadowMs < interval) return;
+    if (!shadowForce && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < 2)) return;
     const sunPos = CBZ.sun.position;
     const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
     const sunMoved = !Number.isFinite(lastShadowSunX) ||
@@ -780,6 +782,7 @@
       shadowDirty = false;
       shadowForce = false;
       lastShadowMs = now;
+      lastShadowFrame = shadowFrame;
       lastShadowSunX = sunPos.x; lastShadowSunY = sunPos.y; lastShadowSunZ = sunPos.z;
       lastShadowSunAng = sunAng;
       shadowStats.commits++;

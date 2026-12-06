@@ -660,6 +660,9 @@
         FLEET.checkT = 0.5;
         const P = CBZ.player, B = CBZ._militaryBase;
         if (!P || !P.pos || !B) return;
+        // Cruising high above Fort Brandt in an aircraft: don't synchronously
+        // park 15 ground hulls 1.75 km below the wings unless explicitly requested.
+        if (P._aircraft && P.pos.y > 400) return;
         const dx = Math.max(B.minX - P.pos.x, 0, P.pos.x - B.maxX);
         const dz = Math.max(B.minZ - P.pos.z, 0, P.pos.z - B.maxZ);
         if (dx * dx + dz * dz < FLEET_NEAR * FLEET_NEAR) fleetEnsure();

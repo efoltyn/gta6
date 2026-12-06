@@ -49,9 +49,9 @@
   // lots filled, ~140 cars): +1.6 M triangles, +530 draw calls; a street-level
   // view of a downtown street: no change.
   const PHONE = !!CBZ.isMobileDevice;
-  const FILL_IN = PHONE ? 150 : 300, FILL_OUT = PHONE ? 220 : 420;
-  const LOT_CAP = PHONE ? 30 : 60, LOT_CAP_MAX = PHONE ? 50 : 100, TOTAL_CAP = PHONE ? 90 : 200;
-  const PER_TICK = 8;                    // cars spawned per tick (0.25 s): a lot fills in a couple of seconds
+  const FILL_IN = PHONE ? 140 : 200, FILL_OUT = PHONE ? 200 : 300;
+  const LOT_CAP = PHONE ? 25 : 45, LOT_CAP_MAX = PHONE ? 40 : 65, TOTAL_CAP = PHONE ? 80 : 130;
+  const PER_TICK = 3;                    // cars spawned per tick (0.25 s): smooth fill with no driving stutter
 
   const hash = function (x, z, s) {
     if (CBZ.hash01) return CBZ.hash01(x, z, s);
@@ -162,14 +162,18 @@
     live = 0;
     for (const L of lots) live += L.cars.length;
     let best = null, bd = 1e9;
+    const alt = Math.max(0, E.y || 0);
     for (const L of lots) {
-      const d = rectDist(L, E.x, E.z);
+      const dh = rectDist(L, E.x, E.z);
+      const d = alt > 40 ? Math.hypot(dh, alt) : dh;
       if (L.on && d > FILL_OUT) { release(L); continue; }
       if (!L.on && d < FILL_IN) { L.on = true; L.root = root; L.next = 0; }
       if (L.on && L.next < L.pick.length && d < bd) { bd = d; best = L; }
     }
     if (!best) return;
-    for (let k = 0; k < PER_TICK && best.next < best.pick.length && live < TOTAL_CAP; k++) park(best, best.pick[best.next++]);
+    const P = CBZ.player;
+    const budget = (P && P.driving && Math.abs(P.speed || 0) > 10) ? 1 : PER_TICK;
+    for (let k = 0; k < budget && best.next < best.pick.length && live < TOTAL_CAP; k++) park(best, best.pick[best.next++]);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(55.47, tick);
 

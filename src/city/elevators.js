@@ -68,6 +68,7 @@
   // lantern stay live. The originals stay in the group, hidden and frozen, as
   // the colliders' refs (c.ref.material / c.ref.parent readers).
   function mergeStill(grp, list, live) {
+    const out = [];
     const byMat = new Map();
     for (const m of list) {
       if (live.has(m) || m.parent !== grp) continue;
@@ -77,7 +78,7 @@
     }
     const UP = UNIT.attributes.position.array, UN = UNIT.attributes.normal.array, UI = UNIT.index.array, nv = UP.length / 3;
     byMat.forEach(function (e) {
-      if (e.list.length < 2) return;
+      if (e.list.length < 2) { out.push(e.list[0]); return; }
       const n = e.list.length;
       const P = new Float32Array(n * nv * 3), N = new Float32Array(n * nv * 3), I = new Uint16Array(n * UI.length);
       for (let i = 0; i < n; i++) {
@@ -97,10 +98,12 @@
       g.computeBoundingSphere();
       const mm = new THREE.Mesh(g, e.mat);
       mm.name = "lift-still";
-      mm.castShadow = e.cast; mm.receiveShadow = true;
+      mm.castShadow = false; mm.receiveShadow = true;
       grp.add(mm);
       mm.updateMatrix(); mm.matrixAutoUpdate = false;
+      out.push(mm);
     });
+    return out;
   }
   function solid(y0, y1, minX, maxX, minZ, maxZ, ref) {
     const c = { minX, maxX, minZ, maxZ, y0, y1, ref: ref || null };
@@ -362,7 +365,10 @@
           if (s.lamp) live.add(s.lamp);
           if (s.rig && s.rig.leaves) for (const L of s.rig.leaves) live.add(L.m);
         }
-        mergeStill(b.group, list, live);
+        const merged = mergeStill(b.group, list, live);
+        live.forEach(function (m) { merged.push(m); });
+        el._liftMeshes = merged;
+        el._liftVis = true;
       }
     }
   }
@@ -1585,6 +1591,7 @@
     { id: "lift-call", act: "@cityLiftCall", was: "CALL THE LIFT card (zone-lift), hidden in campaigns and beaten to [E] by the ride router", now: "Call, over the call button" }
   );
 
+  let _liftVisT = 0;
   CBZ.onUpdate(36.6, function (dt) {
     if (g.mode !== "city") {
       // mode exit mid-cycle: if the player was sealed in a ride, put them
@@ -1605,6 +1612,31 @@
     if (!built) { const A = CBZ.city && CBZ.city.arena; if (A && A.lots) buildAll(A); if (!built) return; }
 
     const P = CBZ.player;
+    // Proximity visibility gate for indoor elevator shafts/alcoves/doors:
+    // the rooftop masonry penthouse (lift-penthouse) stays visible on the skyline,
+    // while indoor cab rooms & buttons hide past 42 m outside the building edge.
+    if (P && P.pos && (_liftVisT -= dt) <= 0) {
+      _liftVisT = 0.25;
+      const px = P.pos.x, pz = P.pos.z;
+      const flying = !!(P._aircraft && P.pos.y > 45);
+      for (let ei = 0; ei < elevators.length; ei++) {
+        const el = elevators[ei], lm = el._liftMeshes, b = el.b;
+        if (!lm || !b) continue;
+        let want = false;
+        if (!flying) {
+          if ((el.m && el.m.st !== "idle") || el.rider) want = true;
+          else {
+            const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
+            const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
+            want = (dx * dx + dz * dz) < 42 * 42;
+          }
+        }
+        if (want !== el._liftVis) {
+          el._liftVis = want;
+          for (let k = 0; k < lm.length; k++) if (lm[k]) lm[k].visible = want;
+        }
+      }
+    }
     // door animation + collider gate (cheap: only moves while a target differs)
     for (const el of elevators) {
       for (const s of el.stops) { animRig(s.rig, dt); gateDoor(s.rig); }

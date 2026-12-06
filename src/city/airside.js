@@ -1287,10 +1287,16 @@
   //  12. TICKS — 37.32 the slow scan (4 Hz), 37.35 the drive.
   // ============================================================
   let scanT = 0;
+  function fieldEdgeDist(f, cam) {
+    if (!cam) return 0;
+    const dx = Math.max(0, f.minX - cam.x, cam.x - f.maxX);
+    const dz = Math.max(0, f.minZ - cam.z, cam.z - f.maxZ);
+    return Math.hypot(dx, dz);
+  }
   function fieldFar(f) {
     const cam = CBZ.camera && CBZ.camera.position;
     if (!cam) return false;
-    return Math.hypot(cam.x - f.cx, cam.z - f.cz) > FAR_D + (f.maxX - f.minX) * 0.5;
+    return fieldEdgeDist(f, cam) > 220;
   }
   CBZ.onUpdate(37.32, function (dt) {
     if (!on() || !FIELDS.length || !V.length) return;
@@ -1319,10 +1325,18 @@
     const g = CBZ.game;
     if (!g || g.mode !== "city" || g.state !== "playing") return;
     frame++;
-    for (const f of FIELDS) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    for (let fi = 0; fi < FIELDS.length; fi++) {
+      const f = FIELDS[fi];
       let step = dt;
-      if (fieldFar(f)) {
-        if (frame % FAR_STRIDE !== 0) { f.farAcc += dt; f.skip = true; continue; }
+      const ed = fieldEdgeDist(f, cam);
+      if (ed > 220) {
+        // Airfield >420 m from fence or player cruising high: skip ground tugs cleanly
+        if (cam && (cam.y > 180 || ed > 420)) {
+          f.skip = true; continue;
+        }
+        // Stagger distant airfields across different frames so they never spike together
+        if ((frame + fi * 5) % 8 !== 0) { f.farAcc += dt; f.skip = true; continue; }
         step = Math.min(0.6, dt + f.farAcc); f.farAcc = 0;
       } else f.farAcc = 0;
       f.skip = false;

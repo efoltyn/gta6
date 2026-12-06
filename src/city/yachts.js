@@ -2622,6 +2622,7 @@
       a.car._garageTried = true;
       const gg = fitGarage(a.car);
       if (gg) fitHelideck(gg);
+      break;                                 // 1 yacht garage/helideck per 0.5 s tick — no 45 ms burst
     }
   });
 

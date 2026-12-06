@@ -49,7 +49,7 @@
   const g = CBZ.game;
 
   const RESTOCK = 600;       // seconds an EMPTIED case stays bare (insurance re-stock)
-  const VIS_R = 55;          // display group draws only when you're near the shop
+  const VIS_R = 28;          // display group draws only when you're approaching/inside the shop
   const DRESS_R = 110;
   const REACH = 2.8;         // you smash/grab/pry at arm's length
   const LOOK_DOT = 0.55;     // you act on the case you're LOOKING at

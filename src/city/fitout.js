@@ -1598,6 +1598,8 @@
     scanT = TICK;
     const P = CBZ.player;
     if (!P || !P.pos || !SITES.size) return;
+    if (P._aircraft && P.pos.y > 20) return;
+    if (P.driving && Math.abs(P.speed || 0) > 5) return;
     if (!SITE_LIST || !GRID) gridBuild();
     const px = P.pos.x, pz = P.pos.z, py = P.pos.y;
     // candidates: the 3×3 grid cells round you
@@ -1621,12 +1623,13 @@
     for (let i = 0; i < cand.length; i++) {
       const s = cand[i];
       if (LIVE.indexOf(s) < 0) LIVE.push(s);
-      const inside = s.dist <= 0.01;
+      const inside = s.dist <= 1.2;
       const kp = inside ? floorIndexOf(s.b, py - (s.wy || 0)) : 0;
-      // floors to hold: yours ± FLOOR_SPAN (from the street: the ground and first)
-      for (const kk in s.live) if (Math.abs(+kk - kp) > FLOOR_SPAN + 1) freeFloor(s, +kk);
+      // floors to hold: yours ± FLOOR_SPAN indoors; from the street only ground floor (k=0)
+      const span = inside ? FLOOR_SPAN : 0;
+      for (const kk in s.live) if (Math.abs(+kk - kp) > span + 1) freeFloor(s, +kk);
       const order = [kp];
-      for (let d = 1; d <= FLOOR_SPAN; d++) { order.push(kp + d); order.push(kp - d); }
+      for (let d = 1; d <= span; d++) { order.push(kp + d); order.push(kp - d); }
       for (let q = 0; q < order.length && budget > 0; q++) {
         const k = order[q];
         if (k < 0 || !s.floors[k] || s.live[k]) continue;

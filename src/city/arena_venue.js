@@ -442,6 +442,7 @@ CBZ.arenaVenue = {
         }
         im.instanceMatrix.needsUpdate = true;
         if (tinted && im.instanceColor) im.instanceColor.needsUpdate = true;
+        p.mesh = im;
         im.name = "arena-" + k;
         V.add(im);
         p.mesh = im;
@@ -2135,7 +2136,7 @@ CBZ.arenaVenue = {
     V.updateMatrixWorld(true);
 
     // ================================================================ HANDLE
-    var lightsOn = false, proxyOn = true, boardDirty = false, boardCd = 0;
+    var lightsOn = false, proxyOn = true, seatsOn = true, boardDirty = false, boardCd = 0;
     // occupancy state: `fill` is where the bowl IS, `fillWant` where it is
     // GOING. The ramp is what makes an event read as people ARRIVING rather
     // than a crowd blinking into the seats.
@@ -2327,6 +2328,12 @@ CBZ.arenaVenue = {
         if (wantLights !== lightsOn) {
           lightsOn = wantLights;
           for (var i = 0; i < lights.length; i++) lights[i].visible = wantLights;
+        }
+        var wantSeats = dist < 155;
+        if (wantSeats !== seatsOn) {
+          seatsOn = wantSeats;
+          if (pools.seat && pools.seat.mesh) pools.seat.mesh.visible = wantSeats;
+          if (pools.seatframe && pools.seatframe.mesh) pools.seatframe.mesh.visible = wantSeats;
         }
         var wantProxy = dist < 420;
         if (wantProxy !== proxyOn) {

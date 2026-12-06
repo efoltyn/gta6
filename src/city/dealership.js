@@ -260,7 +260,7 @@
     if (scanT > 0) return;
     scanT = 0.5;
     const P = CBZ.player;
-    if (!P || !P.pos) return;
+    if (!P || !P.pos || P._aircraft || P.pos.y > 25) { if (LIVE) drop(); return; }
     const lot = lotNear(P);
     if (LIVE && LIVE.lot !== lot) drop();
     if (lot && !LIVE) LIVE = stand(lot);

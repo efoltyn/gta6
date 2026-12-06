@@ -7732,9 +7732,12 @@
      invisible. CBZ.carSleepD2 is the one number both files read. */
   // (the fog THIS EYE has, core/sight.js: from the air it is kilometres,
   // and the ground fog left every parked car below a helicopter vanishing)
+  // Cap car sleep radius to 520 m on desktop: a 4.5 m car past 520 m is <5 px,
+  // and airborne fog stretches to 11 km which previously woke 266 continent-wide
+  // cars (3,500+ raw draw calls & 2.5M tris) from 1,750 m altitude.
   CBZ.carSleepD2 = function () {
     const f0 = Math.max(150, (CBZ.sight ? CBZ.sight().far : (+CBZ.cityFogFar || 150)) + 30);
-    const f = CBZ.deviceClass === "phone" ? Math.min(115, f0) : f0;
+    const f = CBZ.deviceClass === "phone" ? Math.min(115, f0) : Math.min(300, f0);
     return f * f;
   };
   let SLEEP_D2 = 150 * 150, WAKE_D2 = 140 * 140;
@@ -7999,7 +8002,7 @@
     release: disasterRelease,
     held: function (c) { return (c && c._disaster) || null; },
   };
-  const PROXY_IN2 = 35 * 35;            // == carinstances.js PROXY_IN (it re-checks the band itself)
+  const PROXY_IN2 = 26 * 26;            // == carinstances.js PROXY_IN (it re-checks the band itself)
   const PHONE_DEF_WAKE2 = 60 * 60;
   const PHONE_DEF_NEAR2 = 24 * 24;
   const PHONE_MAX_ACTIVE = 20;
@@ -8055,8 +8058,10 @@
       const c = sleepers[_wakeCursor];
       if ((c._world || "city") !== g.mode) { _wakeCursor++; continue; }
       const dx = c.pos.x - camx, dz = c.pos.z - camz;
+      const cy = CBZ.camera && CBZ.camera.position ? CBZ.camera.position.y : (P && P.pos ? P.pos.y : 0);
+      const dy = (c.group && c.group.position ? c.group.position.y : (c.pos.y || 0)) - cy;
       // (a shed body is built again on waking: two a frame, the rest next frame)
-      if (c.dead || !sleepable(c) || (dx * dx + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
+      if (c.dead || !sleepable(c) || (dx * dx + dy * dy + dz * dz < WAKE_D2 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if (c._shed && !c.dead && sleepable(c) && ++builds > 2) { _wakeCursor++; continue; }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
       }
@@ -8339,11 +8344,12 @@
           parkSeat(c);
           if (settled && c.group) {
             const pdx = c.pos.x - camx, pdz = c.pos.z - camz, pd2 = pdx * pdx + pdz * pdz;
-            if (pd2 > SLEEP_D2 && sleepable(c)) { sleepCar(c); continue; }
-            // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const pdy = c.group.position.y - CBZ.camera.position.y;
+            const pd3 = pd2 + pdy * pdy;
+            if (pd3 > SLEEP_D2 && sleepable(c)) { sleepCar(c); continue; }
+            // the proxy band is measured from the EYE (carinstances.js re-checks it in 3D)
             const highIndoorPhone = CBZ.deviceClass === "phone" && Math.abs(pdy) > 35 && !(CBZ.player && CBZ.player._aircraft);
-            if (!c._deferred && !highIndoorPhone && pd2 + pdy * pdy > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
+            if (!c._deferred && !highIndoorPhone && pd3 > PROXY_IN2 && sleepable(c) && CBZ.carInstances && CBZ.carInstances.acquire(c)) continue;
             if (pd2 > 3600 && CBZ.CONFIG.CAR_MATRIX_HOLD !== false) c.group._cbzMatrixOwnedFrame = CBZ._matrixOwnStamp;
           }
         }

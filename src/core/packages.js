@@ -664,6 +664,7 @@
     if (!A || !root) return;
     // worlds REBUILD: drop live instances whose group lost its parent
     for (let i = live.length - 1; i >= 0; i--) if (!live[i].venue.group.parent) live.splice(i, 1);
+    let lateMounts = 0;
     for (const def of defs) {
       if (CBZ.CONFIG["PKG_" + def.id.toUpperCase()] === false) continue;
       if (live.some((L) => L.def === def)) continue;      // already mounted this build
@@ -682,6 +683,7 @@
         group.position.set(best.cx, 0, best.cz);
         root.add(group);
         mount(def, { group, origin: { x: best.cx, z: best.cz }, lot: best, kind: "lot" });
+        if (!city && ++lateMounts >= 1) break;
       } else if (def.venue && def.venue.site) {
         // late retries BACK OFF per site: a resolve() that keeps answering
         // null (ocean.js marches 32 bearings x 7 km) was re-run every 3rd
@@ -690,6 +692,7 @@
           if (def._siteWait > 0) { def._siteWait--; continue; }
           trySiteMount(def, root);
           if (!live.some((L) => L.def === def)) def._siteWait = def._siteBack = Math.min(32, (def._siteBack || 0) * 2 || 1);
+          else if (++lateMounts >= 1) break;
         } else trySiteMount(def, root);
       }
     }
@@ -747,17 +750,31 @@
       CBZ.games._ticks = 0;
       CBZ.onUpdate(CBZ.PRIO.after(CBZ.PRIO.GAMEPLAY, 50), function (dt) {
         if (CBZ.game && CBZ.game.mode === "escape") return;
+        const P = CBZ.player;
+        const flying = !!(P && P._aircraft && P.pos && P.pos.y > 40);
         CBZ.games._ticks++;
         animT += dt;
-        for (let i = animators.length - 1; i >= 0; i--) { try { if (animators[i](dt, animT) === false) animators.splice(i, 1); } catch (err) { animators.splice(i, 1); console.error("[gamepkg anim]", err); } }
-        for (const L of live) { if (L._built !== false && L.def.update) { try { L.def.update(L.ctx, dt); } catch (err) { console.error("[gamepkg:" + L.def.id + "] update", err); } } }
+        if (!flying || (CBZ.games._ticks & 3) === 0) {
+          for (let i = animators.length - 1; i >= 0; i--) { try { if (animators[i](dt, animT) === false) animators.splice(i, 1); } catch (err) { animators.splice(i, 1); console.error("[gamepkg anim]", err); } }
+        }
+        const px = P && P.pos ? P.pos.x : 0, pz = P && P.pos ? P.pos.z : 0;
+        for (let li = 0; li < live.length; li++) {
+          const L = live[li];
+          if (L._built === false || !L.def.update) continue;
+          const orig = L.venue && L.venue.origin;
+          if (orig && !L.def.alwaysTick) {
+            const ddx = orig.x - px, ddz = orig.z - pz, d2 = ddx * ddx + ddz * ddz;
+            if ((flying || d2 > 320 * 320) && ((CBZ.games._ticks + li) & 31) !== 0) continue;
+            if (d2 > 160 * 160 && ((CBZ.games._ticks + li) & 7) !== 0) continue;
+          }
+          try { L.def.update(L.ctx, dt); } catch (err) { console.error("[gamepkg:" + L.def.id + "] update", err); }
+        }
         // SELF-HEALING MOUNT with backoff: once initial retries finish, probe
-        // every ~2 s (120 frames) instead of every 3 frames so unstreamed far
-        // venues don't scan all lots 20x/sec or hitch while driving.
-        const retryGap = mountRetries < 4 ? 15 : 120;
+        // every ~4 s (240 frames) and mount at most 1 venue per retry tick so
+        // late venues never cause synchronous 140 ms walking/driving freezes.
+        const retryGap = mountRetries < 2 ? 90 : 240;
         if (++mountRetryT >= retryGap) {
-          const P = CBZ.player;
-          if (P && P.driving && Math.abs(P.speed || 0) > 5) { mountRetryT = retryGap - 10; return; }
+          if (flying || (P && P.driving)) { mountRetryT = retryGap - 20; return; }
           mountRetryT = 0;
           if (CBZ.CONFIG.GAME_PACKAGES && defs.some((d) => !live.some((L) => L.def === d))) {
             mountRetries++;

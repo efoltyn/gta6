@@ -306,7 +306,7 @@
     // An indoor post (a front desk, a teller window) is behind the building's
     // walls until you are at its door: it may be staffed while the walls hide
     // it (opts.occlusion), or it never was if you walked up looking at it.
-    if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(p.x, p.z, { occlusion: true, minDistance: 6 })) return false;
+    if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(p.x, p.z, { occlusion: true, minDistance: 6, maxDistance: 1e9 })) return false;
 
     // PIN ONLY WHAT STANDS. peds.js's posted-staff brain roots a body at its
     // slot and returns from move() BEFORE the seated branch, so pinning a body

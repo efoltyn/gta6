@@ -406,8 +406,8 @@
     // around the camera). The sphere is kept current (poolBounds), so ask it.
     m.frustumCulled = true;
     m.userData.dynamic = true; m.userData.mover = true; m.userData.loosePool = true;
-    // Keep loose furniture drawn past mid-street sightlines so chairs never pop inside windows
-    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 90 : 320;
+    // Loose indoor chairs/stools are sub-pixel behind glazing past 62 m
+    m.userData.drawDist = (window.CBZ && window.CBZ.isMobileDevice) ? 45 : 65;
     m.name = "loose:" + P.gkey;
     P.parent.add(m);
     P.mesh = m; P.cap = cap;
@@ -823,13 +823,31 @@
     }
 
     flushDirty();
+    const camP = CBZ.camera && CBZ.camera.position;
+    const doVis = camP && ((poolVisT = (poolVisT || 0) - dt) <= 0);
+    if (doVis) poolVisT = 0.25;
+    const plV = CBZ.player;
+    const poolCut = (plV && plV._aircraft && camP && camP.y > 40) ? 0
+      : (plV && plV.driving && Math.abs(plV.speed || 0) > 10 ? 38 : (CBZ.isMobileDevice ? 45 : 58));
     POOLS.forEach(function (Pl) {
-      if (!Pl.dirty) return;
-      Pl.dirty = false; Pl.mesh.instanceMatrix.needsUpdate = true;
-      if (Pl.bounds) poolBounds(Pl);
+      if (Pl.dirty) {
+        Pl.dirty = false; Pl.mesh.instanceMatrix.needsUpdate = true;
+        if (Pl.bounds) poolBounds(Pl);
+      }
+      if (doVis && Pl.mesh && Pl.geo && Pl.geo.boundingSphere) {
+        if (poolCut <= 0) { Pl.mesh.visible = false; return; }
+        const S = Pl.geo.boundingSphere, pr = Pl.parent;
+        const wx = S.center.x + (pr ? pr.position.x : 0);
+        const wy = S.center.y + (pr ? pr.position.y : 0);
+        const wz = S.center.z + (pr ? pr.position.z : 0);
+        const lim = poolCut + (S.radius || 0);
+        const dx = wx - camP.x, dy = wy - camP.y, dz = wz - camP.z;
+        Pl.mesh.visible = (dx * dx + dy * dy + dz * dz) <= lim * lim;
+      }
     });
     if (pushing) pushHands(P, pushing, pushNx, pushNz);
   });
+  let poolVisT = 0;
   const CAND = [], CARS = [], CARS0 = [];
   let attachAcc = 0;
 

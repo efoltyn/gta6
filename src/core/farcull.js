@@ -104,7 +104,7 @@
      only ever keeps things visible LONGER, which is the safe direction.
   ------------------------------------------------------------------------ */
   let _spd = 0, _lastPX = null, _lastPZ = 0, _lastSpdT = 0, _retest = 1;
-  function hysBand() { return Math.max(20, _spd * _retest * 1.5); }
+  function hysBand() { return Math.min(320, Math.max(20, _spd * _retest * 1.5)); }
   function trackViewer(P, now, kids, slice) {
     // objects per sweep vs. objects total = how many 250 ms ticks until this
     // one comes round again. Measured from the live sweep, never assumed.
@@ -113,7 +113,12 @@
     if (_lastPX == null) { _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
     const dt = (now - _lastSpdT) / 1000;
     if (dt <= 0) return;
-    const v = Math.hypot(P.x - _lastPX, P.z - _lastPZ) / dt;
+    const dist = Math.hypot(P.x - _lastPX, P.z - _lastPZ);
+    // A teleport / origin spawn jump (>400 m in one tick) is NOT flight speed:
+    // without this guard a Pilot Mode Fort Brandt spawn spiked _spd to 3600 m/s
+    // and blew hysBand() to 5.4 km, keeping 50 downtown skyscrapers drawn from 3.7 km away.
+    if (dist > 400) { _spd = 0; _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
+    const v = Math.min(260, dist / dt);
     // rise fast (a launch must widen the band immediately), fall slow (landing
     // must not snap the band shut while things are still mid-band).
     _spd = v > _spd ? v : _spd + (v - _spd) * 0.25;
@@ -296,7 +301,7 @@
        BUILT) goes earlier: once past the swap and its 30 m crossfade (the
        `detail` ring, core/sight.js), where the copy is whole over it. */
     const SG = CBZ.sight();
-    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, z: SG.z } : null;
+    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne } : null;
     const fogFar = (CBZ.scene && CBZ.scene.fog && isFinite(CBZ.scene.fog.far) && CBZ.scene.fog.far > 0)
       ? CBZ.scene.fog.far : (CBZ.cityFogFar || 380);
     const cullOn = CBZ.CONFIG && CBZ.CONFIG.CITY_FAR_CULL !== false && supported;
@@ -366,10 +371,15 @@
   });
   function judge(o, b, P, covers, RV, RB) {
     const dx = b.x - P.x, dz = b.z - P.z;
-    const d = Math.sqrt(dx * dx + dz * dz) - b.r;   // nearest possible point
+    const isCovered = !!(covers && o.userData && o.userData.bld && covers(o));
+    // While airborne, include camera height above rooftops for covered shells so
+    // cruising at 1,750 m directly above a city draws its crisp metro HLOD instead
+    // of 10k detailed wall/interior meshes 1.75 km underneath the wings.
+    const dy = (isCovered && P.air && P.y > 90) ? (P.y - 80) : 0;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - b.r;   // nearest possible point
     // (RV: see above. Everything is held to the fog's end; a shell with a
     // far copy only to the swap band, RB.)
-    const R = covers && o.userData && o.userData.bld && covers(o) ? Math.min(RV, RB) : RV;
+    const R = isCovered ? Math.min(RV, RB) : RV;
     const H = hysBand();
     if (d > R + H) {
       // no `!hidByUs.has(o)` guard: if another system handed visibility back
@@ -416,7 +426,7 @@
     o.updateWorldMatrix(true, true);
     const b = boundsFor(o);
     if (b.dynamic) return;
-    judge(o, b, { x: SG.x, z: SG.z }, CBZ.metroBuiltCovers || null, RV, RB);
+    judge(o, b, { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne }, CBZ.metroBuiltCovers || null, RV, RB);
   };
 
   /* ==================================================================
@@ -836,11 +846,22 @@
     return !(m.fog === false || m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled));
   }
   const CLUTTER_REACH_RE = /thicket|bush|rock|canopy-lower|subcanopy|scrub|krummholz|undergrowth/i;
+  const FURNISH_REACH_RE = /loose:furnish:|taskChair|officeChair/i;
   function poolReachFor(o, baseReach) {
     const ud = o.userData || {};
     const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
+    if (FURNISH_REACH_RE.test(nm)) {
+      return Math.min(baseReach, CBZ.isMobileDevice ? 70 : 120);
+    }
     if (CLUTTER_REACH_RE.test(nm)) {
       return Math.min(baseReach, CBZ.isMobileDevice ? 320 : 620);
+    }
+    // Metro street trees (4 m tall) are sub-pixel past ~1.85 km and the ground
+    // farCityMap already paints parks/lawns green; capping their 3D reach keeps
+    // 4.5M tris of distant Karvel/Kingsport/Goldspire street trees from drawing
+    // from 4-11 km away during high-altitude flight.
+    if (ud.vegetationLayer === "metro") {
+      return Math.min(baseReach, CBZ.isMobileDevice ? 900 : 1850);
     }
     return baseReach;
   }

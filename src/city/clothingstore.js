@@ -1317,7 +1317,8 @@
       if (!live) { if (S.group) S.group.visible = false; if (S.winGroup) S.winGroup.visible = false; S.near = false; continue; }
       const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz;
       const d2 = dx * dx + dz * dz;
-      if (!S.dressed && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
+      const skipDress = !!(P._aircraft || P.pos.y > 25 || (P.driving && Math.abs(P.speed || 0) > 14));
+      if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R && (CBZ.storeFixtureKit && CBZ.cityComposableSpec && econ())) dress(S);
       else if (UNDRESS_R && S.dressed && d2 > UNDRESS_R * UNDRESS_R && HELD.store !== S) undress(S);
       // The racks may ONLY render when the player is actually INSIDE the store
       // shell (plus a small doorway lip). r128's raycaster can't cull a hung

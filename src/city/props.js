@@ -3888,7 +3888,11 @@
         const Kd = KIT[kind];
         if (!Kd || !ITEMS[kind].length) continue;
         if (CBZ.gpuOnlyAttrs && Kd.whole) CBZ.gpuOnlyAttrs(Kd.whole, ["normal", "color"]);
-        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], { cast: kind !== "grate" && kind !== "meter" && kind !== "hydrant" && kind !== "bin", maxDist: CBZ.isMobileDevice ? { px: 0.9 } : "sight" }).addTo(root);   // never pop inside view on desktop
+        const tinyClutter = kind === "grate" || kind === "meter" || kind === "hydrant" || kind === "bin";
+        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], {
+          cast: !tinyClutter,
+          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? 95 : "sight")
+        }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }
       // street trees stand to the eye's fog ("sight", core/sight.js): a 420 m gate

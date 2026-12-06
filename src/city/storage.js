@@ -942,11 +942,17 @@
   }
   function nearTick() {
     const P = playerPos(); if (!P) return;
-    const R = sightR();
+    const pl = CBZ.player;
+    const fast = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
+    const R = Math.min(sightR(), 360);
+    let built = 0;
     for (const U of UNITS) {
       if (!U.resolved && !U.signOnly) continue;
       const d = Math.hypot(P.x - U.cx, P.z - U.cz);
-      if (!U.grp && d < R) { try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } } }
+      if (!U.grp && d < R && !fast && built < 1) {
+        built++;
+        try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } }
+      }
       else if (U.grp && d > R + 60) free(U);
       if (U.grp) { refreshSign(U); refreshContents(U); }
     }
@@ -1809,7 +1815,9 @@
     doorsTick(dt);
     slowT -= dt;
     if (slowT > 0) return;
-    const step = 0.5 - slowT; slowT = 0.5;
+    const step = 0.6 - slowT; slowT = 0.6;
+    const P = CBZ.player;
+    if (P && P._aircraft && P.pos && P.pos.y > 35) return;
     registerItems();
     resolveTick(step);
     nearTick();

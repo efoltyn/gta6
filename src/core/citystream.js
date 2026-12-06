@@ -144,6 +144,23 @@
        never forces synchronous ground-detail builds 6 km away. */
     const view = function () {
       const SG = CBZ.sight();
+      // While airborne, ground-detail jobs (interiors, street props, local towns)
+      // sit at ground level while metro HLOD (BUILT) already renders every building
+      // silhouette out to 11+ km. Convert airborne spherical detail radius into its
+      // horizontal ground footprint so high-altitude flight (>900 m) stops churning
+      // invisible street-level builds, while low flyover (<=450 m) streams smoothly.
+      if (SG.airborne) {
+        const P = CBZ.player;
+        const alt = Math.max(0, (SG.y || 0) - 30);
+        // While flying fast (>38 m/s) or high (>260 m) in an aircraft, BUILT
+        // metro HLOD already draws every building silhouette cleanly — don't
+        // stall flight building 75+ street-level interior/shop jobs per second.
+        // As soon as the pilot slows/descends to land, street detail streams in.
+        if (P && P._aircraft && (alt > 260 || (SG.speed || 0) > 38)) return 0;
+        const airR = CBZ.isMobileDevice ? 480 : 620;
+        if (alt >= airR) return 0;
+        return Math.round(Math.sqrt(airR * airR - alt * alt));
+      }
       const raw = Math.max(SG.detail, SG.far + (CBZ.isMobileDevice ? 40 : 120));
       const cap = SG.build > 0 ? SG.build : raw;
       return Math.min(raw, cap);
@@ -162,7 +179,7 @@
          camera gets there. `lead` is a quarter of that on every side (a
          turn). It was r + view: the whole playable radius again on top. */
       lead: 0, ax: 0, az: 0,
-      keepR: function () { return RECENTRE_M + S.view() + S.lead + Math.min(400, CBZ.sight().eyeOff); },
+      keepR: function () { const v = S.view(); return v <= 0 ? 0 : RECENTRE_M + v + S.lead + Math.min(400, CBZ.sight().eyeOff); },
     };
     CBZ.slice = S;
     S.r = CBZ.SLICE_MANIFEST ? CBZ.streamRadius(cx, cz, view()) : 300;
@@ -738,6 +755,29 @@
   }
   function unpark(job) {
     noteAdd(job, "unpark");
+    // A boot-pruned cell unparked before afterBoot's streamCompactParked ran
+    // would otherwise re-attach thousands of unbatched raw BoxGeometries (e.g.
+    // 62k downtown skyscraper draw calls in Pilot Mode). Batch it right now!
+    const root = cityRoot();
+    if (job._needsBatch && root && root.userData && root.userData._batched && CBZ.batchStaticUnder && window.THREE && job.objs && job.objs.length) {
+      const mine = job.objs.filter(function (it) { return it.parent === root && it.o && !it.o.parent; });
+      if (mine.length >= 1) {
+        const G = new window.THREE.Group();
+        G.name = "stream-job"; G.userData.streamJob = true;
+        for (const it of mine) { expandTree(it.o); G.add(it.o); }
+        const L = CBZ.losBlockers;
+        const los = L && job.los && job.los.length ? job.los : null;
+        const base = L ? L.length : 0;
+        if (los) for (let i = 0; i < los.length; i++) L.push(los[i]);
+        try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[unpark batch " + (job.name || "?") + "]", e); }
+        try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
+        try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(G); } catch (e) {}
+        if (los) L.length = base;
+        job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
+        job.objs.push({ o: G, parent: root });
+      }
+      job._needsBatch = false;
+    }
     for (const it of job.objs) { expandTree(it.o); if (it.parent) it.parent.add(it.o); if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); }
     const inSync = CBZ.colliderAddMany && CBZ.colliderGridInSync && CBZ.colliderGridInSync();
     // a collider its owner had TAKEN OUT while the job was built (`_out`: an
@@ -924,6 +964,7 @@
       root.remove(G);
       job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
       job.objs.push({ o: G, parent: root });
+      job._needsBatch = false;
       for (const it of job.objs) if (it.o) compactTree(it.o);
       n++;
     });
@@ -968,7 +1009,7 @@
     const k = Math.floor(cx / 400) + "," + Math.floor(cz / 400);
     let job = prunedCells.get(k);
     if (!job || job.state !== "parked") {
-      job = { rect: { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z }, name: "pruned " + k, pure: false, state: "parked", objs: [], cols: [], plats: [] };
+      job = { rect: { minX: box.min.x, maxX: box.max.x, minZ: box.min.z, maxZ: box.max.z }, name: "pruned " + k, pure: false, state: "parked", _needsBatch: true, objs: [], cols: [], plats: [] };
       prunedCells.set(k, job); jobs.push(job);
     }
     const r = job.rect;
@@ -1089,18 +1130,25 @@
     // and heading on GAME time, a car, a horse, a plane alike): the keep
     // capsule reaches 6 s of travel ahead (core/slice.js tests it), a
     // quarter of that on every side for a turn
+    const EYE = CBZ.sight();
     const AH = CBZ.sightAhead ? CBZ.sightAhead(6) : null;
     const V = AH ? AH.speed : 0;
-    const lead = AH ? AH.lead : 0;
+    // Cap airborne streaming lead so flying a jet at 150 m/s never inflates the
+    // keep capsule to 4+ km across the continent (metro HLOD already covers far).
+    const rawLead = AH ? AH.lead : 0;
+    const lead = EYE.airborne ? (s.view() > 0 ? Math.min(rawLead, 500) : 0) : rawLead;
     if (lead > s.lead * 4 + 20 || lead < s.lead * 4 - 60) s.lead = lead / 4;     // grows at once, shrinks lazily
-    s.ax = AH ? AH.hx * lead : 0; s.az = AH ? AH.hz * lead : 0;
+    s.ax = AH && lead > 0 ? AH.hx * lead : 0; s.az = AH && lead > 0 ? AH.hz * lead : 0;
     if (force || dx * dx + dz * dz > RECENTRE_M * RECENTRE_M) {
       s.x = P.pos.x; s.z = P.pos.z;
       s.r = CBZ.SLICE_MANIFEST ? CBZ.streamRadius(s.x, s.z, s.view()) : s.r;
       CBZ.streamStats.recentres++;
     }
+    const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
     const want = [];
-    for (let i = 0; i < jobs.length; i++) { const j = jobs[i]; if (j.state !== "built" && jobKeeps(j, spillOf(j))) want.push(j); }
+    if (VIEW > 0 || force) {
+      for (let i = 0; i < jobs.length; i++) { const j = jobs[i]; if (j.state !== "built" && jobKeeps(j, spillOf(j))) want.push(j); }
+    }
     // nearest first, but what lies AHEAD of a moving player counts as nearer
     // (at 30 m/s the road ahead reaches view distance in seconds; the ground
     // beside and behind can wait): distance minus half its forward reach
@@ -1118,24 +1166,25 @@
     // RATE_SOON_MS while one of them will be in sight within the next few
     // seconds (inside view + the speed lead), so the queue drains BEFORE
     // anything reaches the view distance.
-    const EYE = CBZ.sight();
-    const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
     // Guard against multi-second synchronous stalls when many jobs land inside
     // VIEW at once (e.g. spawn/teleport/fast turn): always build at least the
-    // nearest urgent job now, cap urgent work in one planTick to URGENT_BUDGET_MS,
-    // and put any remaining urgent jobs at the VERY FRONT of plan.want with
-    // plan.soon = true so they stream smoothly over the next few frames.
+    // nearest urgent job now on the ground, cap urgent work in one planTick to
+    // URGENT_BUDGET_MS, and put any remaining jobs at the FRONT of plan.want.
+    // While airborne, BUILT metro HLOD already stands in for every building so
+    // never force blocking urgent=true builds inside planTick (let workFrame
+    // build stepped jobs smoothly without 400-576 ms flight freezes).
     const URGENT_BUDGET_MS = CBZ.isMobileDevice ? 10 : 18;
     const urgentStart = performance.now();
     let urgentDone = 0;
     let soon = false;
     const urgentOverflow = [];
     const rest = [];
+    const inAircraft = !!(P && P._aircraft);
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
       if (force) { while (!bringIn(j, false)) {} continue; }
       const sp = spillOf(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp) * (SOON + sp);
-      if (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs) {
+      if (VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
         if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
           bringIn(j, true);
           urgentDone++;
@@ -1248,7 +1297,13 @@
     CBZ.onUpdate(0.05, function (dt) {
       if (!CBZ.slice || !CBZ.slice.stream || !CBZ.game || CBZ.game.mode !== "city") return;
       acc += dt || 0;
-      if (acc >= 0.1) { acc = 0; planTick(false); }     // 10 Hz: a fast car covers 4 m a plan
+      if (acc >= 0.1) {
+        acc = 0;
+        const tp0 = performance.now();
+        planTick(false);
+        // If planTick already spent budget on urgent builds, defer workFrame to next frame
+        if (performance.now() - tp0 >= 4) return;
+      }
       workFrame(dt);
     });
   }

@@ -408,8 +408,9 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
+    const TRIM_SECT = 80;
     for (const r of batch) {
-      const k = sectorKey(r);
+      const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
       r._grp = null;
     }
@@ -435,8 +436,9 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
-      // On mobile drop tiny trim past 180 m; on desktop farcull swaps whole buildings cleanly into BUILT
-      if (CBZ.isMobileDevice) im.userData.drawDist = 180;
+      // Tiny 2 cm window mullions & glazing bars are sub-pixel (<0.4 px) past
+      // 85 m on desktop (65 m on mobile); 80 m sectors let instcull drop distant blocks.
+      im.userData.drawDist = CBZ.isMobileDevice ? 65 : 85;
       root.add(im); glassPools.push(im);
     });
   }
@@ -3884,6 +3886,7 @@
         leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.paint != null ? opts.paint : 0x24503a));
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
+        L.brass = brass;
       } else if (opts.glazed) {
         // a glazed leaf is a FRAME with glass in it, not a slab behind glass
         const parts = [];
@@ -3961,10 +3964,11 @@
       maxAng: -made[0].side * 1.66, colIn: true,
       inx: nx, inz: nz,                            // inward normal (for proximity test)
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
+      brass: made[0].brass || null,
       glazed: !!opts.glazed, recess: rec0,
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
-    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; }
+    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; rec.brass2 = made[1].brass || null; }
     cityDoors.push(rec);
     return rec;
   }
@@ -4107,15 +4111,30 @@
   // proximity-driven auto-opener: open when the player, peds or cars approach
   // the doorway; ease the swing; pull/restore the collider only when the passage
   // is clear. Cheap: still culled to doors near the player unless a door is open.
+  let _doorLodT = 0;
   CBZ.onUpdate(34.3, function (dt) {
     if (CBZ.game.mode !== "city" || !cityDoors.length) return;
     const P = CBZ.player && CBZ.player.pos;
     const px = P ? P.x : 0, pz = P ? P.z : 0;
+    const doLod = (_doorLodT -= dt || 0.016) <= 0;
+    if (doLod) _doorLodT = 0.25;
+    const flying = !!(CBZ.player && CBZ.player._aircraft && P && P.y > 45);
     for (let i = 0; i < cityDoors.length; i++) {
       const dr = cityDoors[i];
       if (dr.demolished) continue;                 // building is rubble — no door to swing
       const dxp = dr.wx - px, dzp = dr.wz - pz;
-      const farFromPlayer = dxp * dxp + dzp * dzp > 1600;   // 40m: skip cold distant doors
+      const d2 = dxp * dxp + dzp * dzp;
+      if (doLod) {
+        const wantPivot = !flying && d2 < 180 * 180;
+        if (dr.pivot && dr.pivot.visible !== wantPivot) dr.pivot.visible = wantPivot;
+        if (dr.pivot2 && dr.pivot2.visible !== wantPivot) dr.pivot2.visible = wantPivot;
+        if (dr.brass) {
+          const wantBrass = wantPivot && d2 < 38 * 38;
+          if (dr.brass.visible !== wantBrass) dr.brass.visible = wantBrass;
+          if (dr.brass2 && dr.brass2.visible !== wantBrass) dr.brass2.visible = wantBrass;
+        }
+      }
+      const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
       if (farFromPlayer && !dr.open && dr.t <= 0.001) continue;
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);

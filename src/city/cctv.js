@@ -489,19 +489,44 @@
     const mat = buildCamMeshes.mat || (buildCamMeshes.mat = new THREE.MeshLambertMaterial({ vertexColors: true }));
     const o = new THREE.Object3D();
     o.rotation.order = "YXZ";
+    const CCTV_CELL = 128;
     const pool = function (name, geo, list, place) {
       if (!list.length) { geo.dispose(); return; }
-      const m = new THREE.InstancedMesh(geo, mat, list.length);
-      m.name = name;
-      m.frustumCulled = false; m.castShadow = false; m.receiveShadow = false;
+      const byCell = new Map();
       for (let i = 0; i < list.length; i++) {
-        o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
-        place(list[i]);
-        o.updateMatrix();
-        m.setMatrixAt(i, o.matrix);
+        const c = list[i];
+        const k = Math.floor((c.x || 0) / CCTV_CELL) + "," + Math.floor((c.z || 0) / CCTV_CELL);
+        let a = byCell.get(k); if (!a) { a = []; byCell.set(k, a); }
+        a.push(c);
       }
-      m.instanceMatrix.needsUpdate = true;
-      camRoot.add(m);
+      let first = true;
+      byCell.forEach(function (sub) {
+        const g = first ? geo : geo.clone();
+        first = false;
+        let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9;
+        for (let i = 0; i < sub.length; i++) {
+          const c = sub[i];
+          if (c.x < nx) nx = c.x; if (c.x > xx) xx = c.x;
+          if (c.y < ny) ny = c.y; if (c.y > xy) xy = c.y;
+          if (c.z < nz) nz = c.z; if (c.z > xz) xz = c.z;
+        }
+        g.boundingSphere = new THREE.Sphere(
+          new THREE.Vector3((nx + xx) * 0.5, (ny + xy) * 0.5, (nz + xz) * 0.5),
+          Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + 2.5
+        );
+        const m = new THREE.InstancedMesh(g, mat, sub.length);
+        m.name = name;
+        m.frustumCulled = true; m.castShadow = false; m.receiveShadow = false;
+        m.userData.drawDist = CBZ.isMobileDevice ? 55 : 85;
+        for (let i = 0; i < sub.length; i++) {
+          o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+          place(sub[i]);
+          o.updateMatrix();
+          m.setMatrixAt(i, o.matrix);
+        }
+        m.instanceMatrix.needsUpdate = true;
+        camRoot.add(m);
+      });
     };
     const yawOnly = function (c) { o.position.set(c.x, c.y, c.z); o.rotation.set(0, c.yaw || 0, 0); };
     pool("cctv-mount-wall", mergeParts(wallMountParts()), P_WALL, yawOnly);
