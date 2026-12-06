@@ -624,7 +624,8 @@
          noise;
        - grass wears THE TURF (groundTurf, below: hue, bare soil and value
          at every scale from 150 m to 6 cm, each term faded to its own mean
-         as it recedes), soil and sand a 23 m / 61 m value mottle;
+         as it recedes) and THE GRASS GRAIN (its blades, on every tier),
+         soil and sand a 23 m / 61 m value mottle;
        - where it meets a road (the road field, below): a gravel shoulder,
          a dry mown verge with wheel-worn soil, then the field;
        - the map detail fades out by `far` (mip averages are ~1 anyway; the
@@ -637,7 +638,8 @@
        opts.extra.vertexColors = false + extra.color: a pad with no vertex
                       colours (an estate lawn) wears the same skin.
 
-       opts.tile      { grass, dirt, sand, rock } metres per repeat
+       opts.tile      { dirt, sand, rock } metres per repeat (the grass is
+                      THE GRASS GRAIN at its own 1.6 m; a `grass` entry is ignored)
        opts.rockSlope [s0, s1] of 1-n.y where rock starts / is full
        opts.sandY     [y0, y1] world heights over which sand gives way
        opts.far       metres by which the per-pixel detail has faded
@@ -804,6 +806,173 @@
   CBZ.GROUND_TURF_GLSL = TURF_GLSL;
   CBZ.groundTurfConst = { soilMean: TURF_SOIL_MEAN, dryMean: TURF_DRY_MEAN, norm: TURF_NORM.slice() };
 
+  /* ==================================================================
+     THE GRASS GRAIN — the blades, painted.
+
+     WHY. Every lawn, park, verge, meadow and pasture once grew loose 3D
+     blades out of it (world/grassfield.js, the dune tufts, the pasture
+     tufts, the kerb weeds). The owner hated them ("I don't think we need
+     any of those blades of grass. They're terrible. They're very low
+     quality") and they are gone, so the ground's own paint has to read as
+     grass from where you stand. The turf above carries hue and value from
+     150 m down to 6 cm, but as value noise: up close a metro lawn was green
+     velvet, and a downtown lawn went flat a few metres out.
+
+     WHAT. One tileable 512 px map of a sward seen from a person's height
+     (a 1.6 m tile, 3 mm a texel): blades in tufts over dark thatch, each
+     tuft fanning one way, the tufts thinning and thickening over a 40 cm
+     and an 18 cm clump field, so the lawn keeps a grain at 5-30 m where a
+     single blade is smaller than a pixel, and mip-maps to its own mean
+     beyond. Channels (linear multipliers, never colours):
+       R  brightness, mean exactly 0.5 (0.5 = x1.0 in grassGrain below)
+       G  height (blade tips high, thatch low): a bump or a cavity term
+       B  hue, mean 0.5 (low: blue-green, high: yellow-green)
+     Baked once (core/bakecache.js; ~0.1-0.3 s), one texture for every
+     ground that grows grass: the ground skin (the country, the farm, the
+     annex, the estates), the metro lawns and the lot ground of the
+     downtown and the towns (city/cityground.js packs the same blades into
+     its own detail map).
+     ================================================================== */
+  // a periodic fbm, rasterised on the coarsest grid that carries it and
+  // bilinearly upsampled (a 4-period field has nothing at 1 px), on its own
+  // small hash: the bake must cost a phone well under a second
+  function ggHash(x, y, s) {
+    let h = Math.imul(x | 0, 374761393) ^ Math.imul(y | 0, 668265263) ^ Math.imul(s | 0, 2246822519);
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  function ggField(N, base, oct, salt) {
+    const top = base << (oct - 1);
+    let M = 8;
+    while (M < top * 4 && M < N) M <<= 1;
+    const c = new Float32Array(M * M);
+    let norm = 0;
+    for (let o = 0, amp = 0.5; o < oct; o++, amp *= 0.5) norm += amp;
+    for (let o = 0, per = base, amp = 0.5; o < oct; o++, per *= 2, amp *= 0.5) {
+      const lat = new Float32Array(per * per);
+      for (let y = 0; y < per; y++) for (let x = 0; x < per; x++) lat[y * per + x] = ggHash(x, y, salt + o * 7919);
+      for (let y = 0; y < M; y++) {
+        const fy = y / M * per, yi = fy | 0, ty = smooth(fy - yi), r0 = (yi % per) * per, r1 = ((yi + 1) % per) * per;
+        for (let x = 0; x < M; x++) {
+          const fx = x / M * per, xi = fx | 0, tx = smooth(fx - xi), x0 = xi % per, x1 = (xi + 1) % per;
+          const a = lat[r0 + x0], b = lat[r0 + x1], p = a + (b - a) * tx;
+          c[y * M + x] += (p + (lat[r1 + x0] + (lat[r1 + x1] - lat[r1 + x0]) * tx - p) * ty) * amp / norm;
+        }
+      }
+    }
+    if (M === N) return c;
+    const out = new Float32Array(N * N), k = M / N;
+    for (let y = 0; y < N; y++) {
+      const fy = y * k, y0 = fy | 0, ty = fy - y0, r0 = y0 * M, r1 = ((y0 + 1) % M) * M;
+      for (let x = 0; x < N; x++) {
+        const fx = x * k, x0 = fx | 0, tx = fx - x0, x1 = (x0 + 1) % M;
+        const p = c[r0 + x0] + (c[r0 + x1] - c[r0 + x0]) * tx, q = c[r1 + x0] + (c[r1 + x1] - c[r1 + x0]) * tx;
+        out[y * N + x] = p + (q - p) * ty;
+      }
+    }
+    return out;
+  }
+  function grassGrainFields(N) {
+    const TILE = 1.6, pxm = N / TILE;
+    let rs = 0x6a55;
+    const rnd = function () { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+    // where the sward is thick and where it thins (~40 and ~18 cm), each
+    // clump's own green, and the thatch between the blades
+    const C4 = ggField(N, 4, 2, 0x1c1), C9 = ggField(N, 9, 2, 0x1c2), T = ggField(N, 3, 2, 0x1c3), TH = ggField(N, 40, 2, 0x1c4);
+    const L = new Float32Array(N * N), H = new Float32Array(N * N), P = new Float32Array(N * N), C = new Float32Array(N * N);
+    for (let i = 0; i < N * N; i++) {
+      C[i] = 0.62 * C4[i] + 0.38 * C9[i];
+      const th = TH[i];
+      L[i] = 0.07 + 0.08 * th; H[i] = 0.04 + 0.10 * th; P[i] = 0.42 + 0.2 * th;
+    }
+    const W = N - 1;          // (N is a power of two: & W wraps)
+    // a blade: a stroke tapering from root to tip, brighter and higher toward
+    // the tip, laid over whatever under it is lower
+    function blade(x0, y0, ang, len, wid, tone, hue, vig) {
+      const ca = Math.cos(ang), sa = Math.sin(ang), nx = -sa, ny = ca;
+      for (let s = 0; s <= len; s += 0.6) {
+        const t = s / len, w = Math.max(0.5, wid * (1 - 0.75 * t));
+        const cx = x0 + ca * s, cy = y0 + sa * s, h = (0.35 + 0.65 * t) * vig, l = tone * (0.62 + 0.55 * t);
+        for (let k = -w; k <= w; k += 0.6) {
+          const i = ((Math.floor(cy + ny * k) & W) * N) + (Math.floor(cx + nx * k) & W);
+          if (h > H[i]) { H[i] = h; L[i] = l * (1 - 0.18 * Math.abs(k) / (w + 0.5)); P[i] = hue; }
+        }
+      }
+    }
+    const step = 0.026 * pxm, n = Math.round((N / step) * (N / step));        // a tuft every ~2.6 cm
+    for (let q = 0; q < n; q++) {
+      const x = rnd() * N, y = rnd() * N, i = (Math.floor(y) & W) * N + (Math.floor(x) & W), c = C[i];
+      if (rnd() > 0.45 + 0.9 * c) continue;                                    // thin ground grows fewer tufts
+      const nb = 5 + Math.floor(rnd() * 7 + c * 6);
+      const tone = 0.50 + 0.30 * c + (rnd() - 0.5) * 0.16;
+      const hue = Math.max(0, Math.min(1, 0.5 + (T[i] - 0.5) * 0.9 + (rnd() - 0.5) * 0.3));
+      const lean = rnd() * 6.2832;
+      for (let b = 0; b < nb; b++) {
+        const a = lean + (rnd() - 0.5) * 2.6;                                 // a tuft fans out, most of it one way
+        const len = (0.018 + 0.045 * rnd() * (0.6 + 0.6 * c)) * pxm, wid = (0.0014 + 0.0014 * rnd()) * pxm;
+        blade(x + (rnd() - 0.5) * 3, y + (rnd() - 0.5) * 3, a, len, wid, tone * (0.85 + 0.3 * rnd()),
+          Math.max(0, Math.min(1, hue + (rnd() - 0.5) * 0.2)), 0.6 + 0.4 * rnd());
+      }
+    }
+    // brightness to mean 0.5, hue to mean 0.5
+    let sL = 0, sP = 0;
+    for (let i = 0; i < N * N; i++) { sL += L[i]; sP += P[i]; }
+    const kL = 0.5 / (sL / (N * N)), dP = 0.5 - sP / (N * N);
+    for (let i = 0; i < N * N; i++) { L[i] = Math.min(1, L[i] * kL); P[i] = Math.max(0, Math.min(1, P[i] + dP)); }
+    return { L: L, H: H, P: P };
+  }
+  // the packed bytes (R brightness, G height, B hue), baked once per version
+  const _grainBytes = {};
+  CBZ.grassGrainBytes = function (N) {
+    N = N || 512;
+    if (_grainBytes[N]) return _grainBytes[N];
+    const sig = CBZ.bakeSig ? CBZ.bakeSig("grain:" + N) : null;
+    const hit = sig && CBZ.bakeGet ? CBZ.bakeGet("grass-grain", sig) : null;
+    if (hit && hit.T && hit.T.length === N * N * 4) return (_grainBytes[N] = hit.T);
+    const F = grassGrainFields(N), T = new Uint8Array(N * N * 4);
+    for (let i = 0; i < N * N; i++) {
+      T[i * 4] = Math.round(F.L[i] * 255); T[i * 4 + 1] = Math.round(clamp01(F.H[i]) * 255);
+      T[i * 4 + 2] = Math.round(F.P[i] * 255); T[i * 4 + 3] = 255;
+    }
+    if (sig && CBZ.bakePut) CBZ.bakePut("grass-grain", sig, { T: T });
+    return (_grainBytes[N] = T);
+  };
+  let _grainTex = null;
+  CBZ.grassGrain = function () {
+    if (_grainTex) return _grainTex;
+    const N = 512, t = new THREE.DataTexture(CBZ.grassGrainBytes(N), N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    // grazing angles are where a lawn is seen: at least 4x anisotropic
+    let gpuMax = 1;
+    try { gpuMax = CBZ.renderer && CBZ.renderer.capabilities ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1; } catch (e) {}
+    t.anisotropy = Math.max(anisoCap(), Math.min(4, gpuMax));
+    t.name = "grass-grain";
+    t.needsUpdate = true;
+    return (_grainTex = t);
+  };
+  /* grassGrain(xz, dist) -> vec3( brightness x (mean 1), blade height, hue
+     -0.5..0.5 ), read twice (the second read rotated 37 deg at 2.43x the
+     size, switched by a 7 m noise, so no tile can be counted) and eased to
+     its mean past 90-280 m (the mips are there already; the ease keeps a
+     grazing far field calm). grassGrainTint(g) is the multiplier for a
+     lawn's colour. Consumers bind uGrassGrain to CBZ.grassGrain(). */
+  CBZ.GRASS_GRAIN_GLSL = [
+    "uniform sampler2D uGrassGrain;",
+    "float ggH( vec2 p ) { p = mod( p, 289.0 ); vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }",
+    "float ggN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f );",
+    "  return mix( mix( ggH( i ), ggH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( ggH( i + vec2( 0.0, 1.0 ) ), ggH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",
+    "vec3 grassGrain( vec2 xz, float d ) {",
+    "  vec2 u = xz * 0.625;",
+    "  vec3 a = texture2D( uGrassGrain, u ).rgb;",
+    "  vec3 b = texture2D( uGrassGrain, mat2( 0.8, -0.6, 0.6, 0.8 ) * u * 0.4115 + vec2( 0.37, 0.11 ) ).rgb;",
+    "  vec3 g = mix( a, b, smoothstep( 0.25, 0.75, ggN( xz / 7.0 ) ) );",
+    "  float f = 1.0 - smoothstep( 90.0, 280.0, d );",
+    "  return vec3( 1.0 + ( 1.4 * g.r - 0.7 ) * f, mix( 0.5, g.g, f ), ( g.b - 0.5 ) * f );",
+    "}",
+    "vec3 grassGrainTint( vec3 g ) { return g.x * vec3( 1.0 + g.z * 0.22, 1.0 + g.z * 0.02, 1.0 - g.z * 0.36 ); }",
+  ].join("\n");
+
   /* THE ROAD FIELD — where the country meets a road. A signed distance (m)
      from the nearest road EDGE over the whole continent plate (negative on
      the carriageway), one byte a texel: d = (byte - 128) / 4, so -32..+31.75
@@ -910,9 +1079,10 @@
     // Tier 0 / textures off: no maps, and the turf, the verges, the stone
     // and the decode all still run (they are math, not textures): the land
     // looks like the land on every tier.
-    const mg = surfaceMaps("grass", { repeat: 1 }), md = surfaceMaps("dirt", { repeat: 1 });
+    // (the grass is THE GRASS GRAIN on every tier, not a map: see above)
+    const md = surfaceMaps("dirt", { repeat: 1 });
     const ms = surfaceMaps("sand", { repeat: 1 }), mr = surfaceMaps("rock", { repeat: 1 });
-    const MAPS = !!(mg && md && ms && mr);
+    const MAPS = !!(md && ms && mr);
     const SINGLE_TAP = !!(CBZ.isMobileDevice || (CBZ.qualityLevel != null ? CBZ.qualityLevel : defaultQ()) <= 1);
     function inv(t) { const m = surfaceMapMean(t); return new THREE.Vector3(1 / Math.max(0.02, m[0]), 1 / Math.max(0.02, m[1]), 1 / Math.max(0.02, m[2])); }
     const U = {
@@ -921,10 +1091,11 @@
       uGndFar: { value: far },
       uGndWear: { value: opts.wear == null ? 1 : +opts.wear },
       uGndMix: { value: new THREE.Vector2(opts.chroma == null ? 0.35 : +opts.chroma, opts.mottle == null ? 1 : +opts.mottle) },
+      uGrassGrain: { value: CBZ.grassGrain() },
     };
     if (MAPS) Object.assign(U, {
-      uGndG: { value: mg.map }, uGndD: { value: md.map }, uGndS: { value: ms.map }, uGndR: { value: mr.map },
-      uGndKG: { value: inv(mg.map) }, uGndKD: { value: inv(md.map) }, uGndKS: { value: inv(ms.map) }, uGndKR: { value: inv(mr.map) },
+      uGndD: { value: md.map }, uGndS: { value: ms.map }, uGndR: { value: mr.map },
+      uGndKD: { value: inv(md.map) }, uGndKS: { value: inv(ms.map) }, uGndKR: { value: inv(mr.map) },
     });
     if (CITY) { Object.assign(U, _cityU); CBZ.farCityMap.sampled = true; }   // (metro.js builds the atlas only if some ground samples it)
     U.uGndOpt = { value: new THREE.Vector2(SRGB ? 1 : 0, CITY ? 1 : 0) };
@@ -943,12 +1114,12 @@
       sh.fragmentShader = fs0
         .replace("#include <common>", "#include <common>\n" + (MAPS ? "#define GND_MAPS\n" : "") + (SINGLE_TAP ? "#define GND_SINGLE_TAP\n" : "") +
           "varying vec3 vGndW;\nvarying vec3 vGndN;\nvarying float vGndD;\n" +
-          "#ifdef GND_MAPS\nuniform sampler2D uGndG;\nuniform sampler2D uGndD;\nuniform sampler2D uGndS;\nuniform sampler2D uGndR;\n" +
-          "uniform vec3 uGndKG;\nuniform vec3 uGndKD;\nuniform vec3 uGndKS;\nuniform vec3 uGndKR;\n#endif\n" +
+          "#ifdef GND_MAPS\nuniform sampler2D uGndD;\nuniform sampler2D uGndS;\nuniform sampler2D uGndR;\n" +
+          "uniform vec3 uGndKD;\nuniform vec3 uGndKS;\nuniform vec3 uGndKR;\n#endif\n" +
           "uniform vec4 uGndTile;\nuniform vec4 uGndPar;\nuniform float uGndFar;\nuniform vec2 uGndMix;\nuniform vec2 uGndOpt;\nuniform float uGndWear;\n" +
           "uniform sampler2D uGndRoad;\nuniform vec4 uGndRoadR;\n" +
           "uniform sampler2D uGndCity;\nuniform float uGndCityN;\nuniform vec4 uGndCityR[ " + CITY_MAX + " ];\nuniform vec4 uGndCityA[ " + CITY_MAX + " ];\nuniform float uGndNight;\n" +
-          GND_GLSL + "\n" + SRGB_GLSL + TURF_GLSL + "\n" + CITY_GLSL)
+          GND_GLSL + "\n" + SRGB_GLSL + TURF_GLSL + "\n" + CBZ.GRASS_GRAIN_GLSL + "\n" + CITY_GLSL)
         .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 gndLamp = vec3( 0.0 );\n{\n" +
           // grass/dirt/sand are told apart on the AUTHORED hue (g/r of the
           // display colour), so the decode comes after the classification
@@ -967,11 +1138,10 @@
           "  float fade = 1.0 - smoothstep( uGndFar * 0.35, uGndFar, vGndD );\n" +
           "  float w9 = gndVn( xz / 9.0 );\n" +
           "  if ( fade > 0.001 ) {\n" +
-          "    vec3 tG = ( grassW > 0.001 && rockW < 0.999 ) ? gndTap( uGndG, xz * uGndTile.x, w9 ) * uGndKG : vec3( 1.0 );\n" +
           "    vec3 tD = ( grassW < 0.999 && sandW < 0.999 && rockW < 0.999 ) ? gndTap( uGndD, xz * uGndTile.y, w9 ) * uGndKD : vec3( 1.0 );\n" +
           "    vec3 tS = ( sandW > 0.001 && rockW < 0.999 ) ? gndTap( uGndS, xz * uGndTile.z, w9 ) * uGndKS : vec3( 1.0 );\n" +
           "    vec3 tR = rockW > 0.001 ? gndTap( uGndR, xz * uGndTile.w, w9 ) * uGndKR : vec3( 1.0 );\n" +
-          "    det = mix( mix( mix( tD, tG, grassW ), tS, sandW ), tR, rockW );\n" +
+          "    det = mix( mix( mix( tD, vec3( 1.0 ), grassW ), tS, sandW ), tR, rockW );\n" +
           // the vertex owns the hue; the map brings brightness and a little
           // of its own chroma
           "    float dl = dot( det, vec3( 0.2126, 0.7152, 0.0722 ) );\n" +
@@ -979,6 +1149,9 @@
           "    det = mix( vec3( 1.0 ), det, fade );\n" +
           "  }\n" +
           "#endif\n" +
+          // THE GRASS GRAIN on the grass, on every tier (its own ease to the
+          // mean; read outside any branch, so its mips stay right at an edge)
+          "  det *= mix( vec3( 1.0 ), grassGrainTint( grassGrain( xz, vGndD ) ), grassW * ( 1.0 - sandW ) * ( 1.0 - rockW ) );\n" +
           // exposed rock: the vertex's own brightness, desaturated to stone
           "  float vl = dot( vc, vec3( 0.2126, 0.7152, 0.0722 ) );\n" +
           "  vec3 stone = vec3( vl ) * vec3( 1.08, 1.0, 0.90 ) * 1.25;\n" +
@@ -1032,7 +1205,7 @@
           "}")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin3" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d"); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin4" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d"); };
     return mat;
   };
 })();

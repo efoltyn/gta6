@@ -778,21 +778,6 @@
         }
       });
     }
-    // NO MEADOW INDOORS. The base stands on the continent's plate, whose grass
-    // (world/grassfield.js) came up knee-high through every floor on it: the
-    // headquarters, the barracks, the hangars. Floors, hard standing and roads
-    // own their ground and answer "no grass".
-    if (CBZ.groundCover && PLAN) {
-      const keep = [];
-      PLAN.build.forEach(function (b) { if (b.rect && b.kind !== "range" && b.kind !== "igloo" && b.kind !== "radar") keep.push(b.rect); });
-      PLAN.pave.forEach(function (p) { if (p.kind !== "grass" && p.kind !== "gravel") keep.push(p); });
-      const R = keep.map(function (r) { return { x0: CEN_X + r.x0 - 1, x1: CEN_X + r.x1 + 1, z0: CEN_Z + r.z0 - 1, z1: CEN_Z + r.z1 + 1 }; });
-      CBZ.groundCover.register("fort-brandt", function (x, z, out) {
-        if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return false;
-        for (let i = 0; i < R.length; i++) { const r = R[i]; if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) { out.g = 0; return true; } }
-        return false;
-      }, 4);
-    }
     // the crash-rescue station's engines, in their bays (the parked-car system
     // is ready only once the city runs, so they are parked on the first tick)
     FIRE.bays = (KIT.fire && KIT.fire.bays) ? KIT.fire.bays.map(function (q) { return { x: CEN_X + q.x, z: CEN_Z + q.z, open: q.open }; }) : [];

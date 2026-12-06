@@ -53,17 +53,6 @@
       minX: L.minX, maxX: L.maxX, minZ: L.minZ, maxZ: L.maxZ, pad: 2 });
     if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: L.minX, maxX: L.maxX, minZ: L.minZ, maxZ: L.maxZ, pad: 6, name: "precinct" });
     if (CBZ.registerNoSpawnZone) { try { CBZ.registerNoSpawnZone(city, { minX: Y.minX, maxX: Y.maxX, minZ: Y.minZ, maxZ: Y.maxZ, label: "precinct-yard" }); } catch (e) {} }
-    // NO GRASS ON THE LOT. The borough's ground cover (world/grassfield.js) owned
-    // this block as lawn, so real blades grew up through the forecourt's concrete,
-    // the yard's asphalt and the station's own floor: a meadow in the lobby. The
-    // lot answers first and answers "none".
-    if (CBZ.groundCover && CBZ.groundCover.register) {
-      CBZ.groundCover.register("precinct", function (x, z, out) {
-        if (x < L.minX - 1 || x > L.maxX + 1 || z < L.minZ - 1 || z > L.maxZ + 1) return false;
-        out.g = 0;
-        return true;
-      }, 5);
-    }
     const conc = [], asph = [], paint = [], fence = [];
     // the lot's ground, the forecourt (door to kerb), the yard
     slab(conc, L.minX, L.minZ, L.maxX, L.maxZ, 0.04);

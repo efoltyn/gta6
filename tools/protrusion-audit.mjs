@@ -325,7 +325,7 @@ try {
       }
       function skipMesh(o) {
         const u = o.userData || {};
-        if (u.dynamic || u.grassField || u.underlay || u.roadPaint || u.worldSurface) return true;
+        if (u.dynamic || u.underlay || u.roadPaint || u.worldSurface) return true;
         if (u.worldSpacePool === "houseNumbers") return true;
         const n = o.name || "";
         // Audit tree trunks, street-hw-*, utility poles, signs, props, escalators, ramps, buildings!

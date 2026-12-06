@@ -1966,9 +1966,8 @@
     // sRGB display colours (the palettes, the biome blends, the strata);
     // they used to reach the lights undecoded and the country rendered pale
     // mint from the air. Decoded here once (the sRGB curve, eased 20% toward
-    // grey because the grade re-saturates), so the plate, the ground skin on
-    // every tier and CBZ.groundCover (which reads these colours) all see
-    // the same real reflectance.
+    // grey because the grade re-saturates), so the plate and the ground skin
+    // on every tier see the same real reflectance.
     // ONE decoder for all ground: world/textures_surface.js's CBZ.groundLinear.
     if (!FIN && CFG.CONTINENT_LINEAR_ALBEDO !== false && CBZ.groundLinear) {
       const lc = new THREE.Color();
@@ -2047,11 +2046,6 @@
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
       if (geo.attributes.uv) geo.deleteAttribute("uv");
-      // Keep `color` (Uint8Array, ~0.3 MB) in CPU memory so CBZ.continentCoverAt
-      // can always read backcountry land cover for 3D grass (dropping it via
-      // gpuOnlyAttrs OR freeStaticArrays nulled color.array after frame 1 and
-      // killed ALL backcountry 3D grass blades!).
-      if (geo.attributes.color) geo.attributes.color._cbzKeep = true;
       if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal", "index"] : ["normal", "index"]);
     }
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
@@ -2131,175 +2125,6 @@
         CBZ.onAlways(96, function () { if (CBZ.game && CBZ.game.mode !== "city") return; if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(); });
       }
     }
-    /* ---- continentCoverAt: THE GRASS FIELD'S QUESTION (world/grassfield.js)
-       The plate's own vertex colour decides where the backcountry is grass
-       (the same green test groundSkin uses: g/r through 0.88..1.22), and the
-       blades take that colour as-is (it is what the plate's shader
-       multiplies), so a meadow averages to the ground it grows out of, and
-       any land use painted into the vertex colours is what the grass follows.
-       Surface height and colour are read off the plate's OWN triangles (the
-       split reliefSample uses). Cut out: every authored surface (towns, POIs,
-       metros, biomes), the road records (a mown 5 m verge either side), the
-       sand rim and the water. Wild meadow everywhere else, lusher and taller
-       on the moist band behind a shore. */
-    (function continentCover() {
-      const cAttr = geo.attributes.color, pAttr = geo.attributes.position;
-      let roadIx = null;
-      function roads() {
-        if (roadIx) return roadIx;
-        const B = 32, map = new Map();
-        const put = function (R) {
-          for (let ix = Math.floor((R.x0 - 9) / B); ix <= Math.floor((R.x1 + 9) / B); ix++)
-            for (let iz = Math.floor((R.z0 - 9) / B); iz <= Math.floor((R.z1 + 9) / B); iz++) {
-              const k = ix * 100003 + iz; let l = map.get(k); if (!l) map.set(k, l = []); l.push(R);
-            }
-        };
-        for (const r of city.roads || []) {
-          if (!r || !isFinite(r.x) || !isFinite(r.z) || !isFinite(r.len)) continue;
-          if (r.route) continue;                       // a network route: by its centreline, below
-          const hw = (r.w || 12) / 2 + 1.2, hl = r.len / 2;
-          put(r.vertical ? { x0: r.x - hw, x1: r.x + hw, z0: r.z - hl, z1: r.z + hl } : { x0: r.x - hl, x1: r.x + hl, z0: r.z - hw, z1: r.z + hw });
-        }
-        // the network's decks where they really run (round a swept corner and
-        // along a bend the grass used to grow through the asphalt, and a strip
-        // was mown round the square corner the deck does not take): each
-        // filleted segment as a few boxes no longer than they are wide
-        const cor = CBZ.highwayNetCorridors ? CBZ.highwayNetCorridors() : [];
-        for (let i = 0; i < cor.length; i++) {
-          const c = cor[i], hw = Math.max(1, (+c.half || 15) - 2) + 1.2;
-          const L = Math.hypot(c.x1 - c.x0, c.z1 - c.z0);
-          const axis = Math.abs(c.x1 - c.x0) < 1e-3 || Math.abs(c.z1 - c.z0) < 1e-3;
-          const n = axis ? 1 : Math.max(1, Math.ceil(L / (hw * 1.5)));
-          for (let k = 0; k < n; k++) {
-            const ax = c.x0 + (c.x1 - c.x0) * k / n, az = c.z0 + (c.z1 - c.z0) * k / n, bx = c.x0 + (c.x1 - c.x0) * (k + 1) / n, bz = c.z0 + (c.z1 - c.z0) * (k + 1) / n;
-            put({ x0: Math.min(ax, bx) - hw, x1: Math.max(ax, bx) + hw, z0: Math.min(az, bz) - hw, z1: Math.max(az, bz) + hw });
-          }
-        }
-        return (roadIx = { B: B, map: map });
-      }
-      function roadDist(x, z) {
-        const I = roads(), l = I.map.get(Math.floor(x / I.B) * 100003 + Math.floor(z / I.B));
-        if (!l) return 99;
-        let d = 99;
-        for (let i = 0; i < l.length; i++) {
-          const R = l[i];
-          const dx = Math.max(R.x0 - x, 0, x - R.x1), dz = Math.max(R.z0 - z, 0, z - R.z1);
-          const e = (dx > 0 || dz > 0) ? Math.hypot(dx, dz) : -1;
-          if (e < d) d = e;
-        }
-        return d;
-      }
-      // authoredSurfaceBounds, bucketed (the plain list is walked per query)
-      let authIx = null;
-      function authoredAt(x, z) {
-        if (!authIx) {
-          authIx = new Map();
-          for (const b of authoredSurfaceBounds) {
-            for (let ix = Math.floor((b.minX - 1) / 64); ix <= Math.floor((b.maxX + 1) / 64); ix++)
-              for (let iz = Math.floor((b.minZ - 1) / 64); iz <= Math.floor((b.maxZ + 1) / 64); iz++) {
-                const k = ix * 100003 + iz; let l = authIx.get(k); if (!l) authIx.set(k, l = []); l.push(b);
-              }
-          }
-        }
-        const an = city.annex;
-        if (an && Number.isFinite(an.cx) && Number.isFinite(an.radius) && Math.hypot(x - an.cx, z - an.cz) <= an.radius + 2.5) return true;
-        const l = authIx.get(Math.floor(x / 64) * 100003 + Math.floor(z / 64));
-        if (l) for (let i = 0; i < l.length; i++) { const b = l[i]; if (x >= b.minX - 0.5 && x <= b.maxX + 0.5 && z >= b.minZ - 0.5 && z <= b.maxZ + 0.5) return true; }
-        return false;
-      }
-      // the palette the LANDCOVER loop paints with, decoded exactly as the
-      // plate is (CONTINENT_LINEAR_ALBEDO), and what each grows:
-      //   g density, h height, dry straw share
-      const LIN = CFG.CONTINENT_LINEAR_ALBEDO !== false && !!CBZ.groundLinear;
-      function dec(col) {
-        if (!LIN) return [col.r, col.g, col.b];
-        const o = CBZ.groundLinear(col, new THREE.Color());
-        return [o.r, o.g, o.b];
-      }
-      const PAL = [
-        [cGrass, 1.0, 1.0, 0.2], [cLush, 1.0, 1.3, 0.0], [cScrub, 0.75, 0.85, 0.35], [cDry, 0.9, 0.9, 0.9],
-        [cWood, 0.2, 0.7, 0.3], [cDirt, 0.06, 0.6, 0.6], [cSand, 0, 1, 0], [cWet, 0, 1, 0], [cBed, 0, 1, 0],
-      ].filter(function (e) { return e[0] && e[0].isColor; }).map(function (e) {
-        const c = dec(e[0]), l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] + 1e-5;
-        return { cr: c[0] / l, cg: c[1] / l, cb: c[2] / l, ll: Math.log(l), g: e[1], h: e[2], dry: e[3] };
-      });
-      const LU = { g: 0, h: 1, dry: 0 };
-      function landUse(r, g, b) {
-        const l = 0.2126 * r + 0.7152 * g + 0.0722 * b + 1e-5, cr = r / l, cg = g / l, cb = b / l, ll = Math.log(l);
-        let W = 0, G = 0, H = 0, Dr = 0;
-        for (let i = 0; i < PAL.length; i++) {
-          const p = PAL[i];
-          const d2 = (cr - p.cr) * (cr - p.cr) + (cg - p.cg) * (cg - p.cg) + (cb - p.cb) * (cb - p.cb) + 0.5 * (ll - p.ll) * (ll - p.ll);
-          const w = Math.exp(-d2 / 0.004);
-          W += w; G += w * p.g; H += w * p.h; Dr += w * p.dry;
-        }
-        // a colour the palette doesn't know (a biome's blend, a strata tint):
-        // green enough to be grass by its hue alone, blended in as W fades
-        const gh = Math.max(0, Math.min(1, (g / Math.max(r, 1e-4) - 1.0) / 0.3));
-        const k = W / (W + 1e-3);
-        LU.g = W > 0 ? k * (G / W) + (1 - k) * gh : gh;
-        LU.h = W > 0 ? k * (H / W) + (1 - k) : 1;
-        LU.dry = W > 0 ? k * (Dr / W) + (1 - k) * 0.3 : 0.3;
-        return LU;
-      }
-      CBZ.continentLandUse = function (r, g, b) { const o = landUse(r, g, b); return { g: o.g, h: o.h, dry: o.dry }; };
-      const PMINX = cx0 - W / 2, PMINZ = cz0 - D / 2, IDX = SEG / W, IDZ = SEG / D, ST = SEG + 1;
-      CBZ.continentCoverAt = function (x, z, out) {
-        const fx = (x - PMINX) * IDX, fz = (z - PMINZ) * IDZ;
-        if (!(fx >= 0 && fz >= 0 && fx < SEG && fz < SEG)) return false;
-        if (authoredAt(x, z)) return false;                          // someone else's floor
-        out.g = 0;
-        /* The plate is a world surface, so core/citystream.js freeStaticArrays
-           drops its colour array once it is on the GPU. With no colour there
-           is no land use to read: no grass here. This used to throw on the
-           null array instead, and groundCover.at swallowed it: a thrown
-           TypeError (stack and all) per 25 cm sample, ~27 us each, 625 per
-           6 m chunk = the grass field's ~20 ms a frame downtown, for a chunk
-           that came out empty anyway. */
-        const C = cAttr._cbzGone ? null : cAttr.array;
-        if (!C) return true;
-        // THE COAST MEMO, not the raw field: the grass asks this per blade
-        // sample as the player drives into new ground, and the raw field walks
-        // every river and lake (the drive's largest garbage source after three
-        // itself). waterfield's memo holds this same field on a 4 m grid,
-        // exact at the corners (under a metre off between them; the grass
-        // bands here are 16/24/52 m wide).
-        const WF = CBZ.waterField, T = CBZ.city && CBZ.city.arena && CBZ.city.arena.mapTerrain;
-        const s = (WF && WF.coastAt && T && T.shoreAt === shoreField) ? WF.coastAt(x, z) : shoreField(x, z);
-        if (!(s > 16)) return true;                                   // sand rim and water
-        const rd = roadDist(x, z);
-        if (rd < 0) return true;                                      // on a road
-        const i0 = fx | 0, j0 = fz | 0, tx = fx - i0, tz = fz - j0, base = j0 * ST + i0;
-        let a, b, c, wa, wb, wc;                                      // the plate's own triangle split
-        if (tx + tz <= 1) { a = base; b = base + 1; c = base + ST; wa = 1 - tx - tz; wb = tx; wc = tz; }
-        else { a = base + ST + 1; b = base + ST; c = base + 1; wa = tx + tz - 1; wb = 1 - tx; wc = 1 - tz; }
-        const cs = (cAttr.normalized && !(C instanceof Float32Array)) ? (1 / 255) : 1;
-        const r = (C[a * 3] * wa + C[b * 3] * wb + C[c * 3] * wc) * cs;
-        const g = (C[a * 3 + 1] * wa + C[b * 3 + 1] * wb + C[c * 3 + 1] * wc) * cs;
-        const bl = (C[a * 3 + 2] * wa + C[b * 3 + 2] * wb + C[c * 3 + 2] * wc) * cs;
-        // WHICH land cover is this? The nearest entries of the plate's OWN
-        // palette (decoded like the plate), soft-weighted in chroma+log-lum
-        landUse(r, g, bl);
-        const gw = LU.g;
-        if (gw < 0.05) return true;                                   // dirt, sand, rock, bed
-        const Y = pAttr._cbzGone ? null : pAttr.array;
-        out.y = Y ? ((Y[a * 3 + 1] * wa + Y[b * 3 + 1] * wb + Y[c * 3 + 1] * wc) + (COAST ? 0 : -0.06))
-                  : (reliefAt(x, z) + (COAST ? 0 : -0.06));
-        // meadow, patchy at 7 m; a mown verge along every road
-        const patch = 0.55 + 0.45 * noise2(x, z, 7.3, 0x6a11);
-        const verge = rd < 5 ? 1 : rd < 9 ? 1 - (rd - 5) / 4 : 0;
-        const moist = s < 52 ? 1 - (s - 16) / 36 : 0;
-        out.g = gw * (verge > 0.5 ? 1 : patch) * (1 - 0.35 * Math.max(0, (24 - s) / 8));
-        out.r = r; out.gr = g; out.b = bl;
-        out.wild = verge > 0.5 ? 0 : 1;
-        out.h = (verge > 0.5 ? 1.3 : 1) * (1 + 0.35 * moist);
-        out.dry = Math.max(0, Math.min(1, LU.dry - moist * 0.3));
-        out.h *= LU.h;
-        out.flw = verge > 0.5 ? 0.02 : 0.015 + 0.03 * noise2(x, z, 23, 0x6a13);
-        return true;
-      };
-      if (CBZ.groundCover) CBZ.groundCover.register("continent", CBZ.continentCoverAt, 90);
-    })();
     plate.receiveShadow = true;
     plate.name = "continent-underlay";
     plate.renderOrder = -10;

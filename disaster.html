@@ -458,7 +458,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+grass1206"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -549,7 +549,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (asphalt, concrete, plaster, metal, dirt, grass, sand, wood, glass grime).
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
-<script src="src/world/textures_surface.js?v=r187d"></script>
+<script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
@@ -1032,7 +1032,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=alpha1122"></script>
+<script src="src/world/groundshaft.js?v=alpha1122+grass1206"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=norim1020"></script>
@@ -1328,7 +1328,7 @@ document.body.appendChild(b);}}catch(e){}})();
      bestiary's chicken; it reads units/kit/loft.js (below) only when a body
      is built. -->
 <script src="src/world/birdkit.js?v=bird1122e"></script>
-<!-- 4d-3. WILD NATURE — lush instanced trees/rocks/grass forested onto the
+<!-- 4d-3. WILD NATURE — lush instanced trees forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
@@ -1781,17 +1781,13 @@ document.body.appendChild(b);}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/precinct_site.js?v=wm2a"></script>
+<script src="src/city/precinct_site.js?v=wm2a+grass1206"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
 <script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sw3"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m"></script>
-<!-- REAL GRASS (owner: "when you walk on grass it's just fucking green"): instanced lit blades round
-     the camera on every grass surface, fed by CBZ.groundCover (the ONE land-use + ground-colour
-     query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
-<script src="src/world/grassfield.js?v=r187a"></script>
-<script src="src/city/metro_ground.js?v=r187c+l3d3m"></script>
+<script src="src/city/metro_ground.js?v=r187c+grass1206"></script>
 <script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
@@ -1832,7 +1828,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pad + the footway breakup (city/cityground.js). Runtime-only: world.js
      and streetkit.js call it inside buildCity; it registers its paint pass
      at landmass order 68, so it loads after worldmap.js and approach.js. -->
-<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205"></script>
+<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206"></script>
 <!-- what stands behind downtown's buildings: car parks, the fenced yards, the ball court, the squares' trees (city/downtown_plan.js says where) -->
 <!-- FISHING (owner: the world had a "Fisherman" title and nobody wearing it;
      a mackerel was harvested by SHOOTING it through the hunting pipeline).

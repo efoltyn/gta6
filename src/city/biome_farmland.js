@@ -74,7 +74,6 @@
   // shared materials (one instance each → no per-mesh material churn)
   const M = {
     soil: mat(0x6b4f33),
-    grass: mat(0x4f7a36),
     road: mat(0x8d8472),
     roadLine: mat(0xcdb98a),
     barnRed: mat(0xa33327),
@@ -110,8 +109,11 @@
      THE FARM KIT — the crops, the fence, the bale and the scarecrow as
      real plants and real carpentry, in metres. Until 2026-10-31 a corn
      plant was a 0.18 m green box, a wheat clump a five-sided golden cone,
-     a pasture tuft a four-sided cone, a fence post a square stick and a
-     scarecrow four boxes. Every piece below keeps the OLD piece's pivot
+     a fence post a square stick and a scarecrow four boxes. (The pasture
+     tuft, a fountain of loose blades scattered over the grazing, was
+     deleted with every other loose blade in the game: the owner, 2026-12,
+     "I don't think we need any of those blades of grass". A pasture is its
+     painted sward.) Every piece below keeps the OLD piece's pivot
      and size (the instance matrices that place them are unchanged — a
      plant is still centred on its own mid-height, a post on its 1.1 m
      middle, a bale on its axis), so only the vertices changed.
@@ -155,7 +157,7 @@
   function frng(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
   // A grass-family BLADE: a strap that rises, arches and droops, tapering to
-  // a point; `segs` quads along a parabola. Shared by corn, wheat and tufts.
+  // a point; `segs` quads along a parabola. Shared by corn and wheat.
   function blade(A, base, az, len, wid, rise, droop, segs, kBase, kTip) {
     const dx = Math.cos(az), dz = Math.sin(az), sx = -dz, sz = dx;
     let prevL = null, prevR = null;
@@ -224,17 +226,6 @@
       }
       for (let i = 0; i < 5; i++) blade(A, [0, y0 + 0.05, 0], r() * Math.PI * 2, 0.36, 0.022, 1.1, 1.0, 3, [0.80, 0.92, 0.70], [1.0, 1.0, 0.82]);
       return (farmGeoCache.wheat = A.build("farm-wheat-tiller"));
-    },
-    // PASTURE TUFT — 0.55 m, centred: a fountain of blades.
-    grass: function () {
-      if (farmGeoCache.grass) return farmGeoCache.grass;
-      const A = new Acc(), r = frng(0x9a55), H = 0.55, y0 = -H / 2;
-      for (let i = 0; i < 11; i++) {
-        const len = 0.30 + r() * 0.30;
-        blade(A, [(r() - 0.5) * 0.08, y0, (r() - 0.5) * 0.08], r() * Math.PI * 2, len, 0.03, 1.9 + r() * 1.2, 1.4 + r() * 0.8, 3,
-          [0.78, 0.88, 0.80], [1.10, 1.10, 0.85]);
-      }
-      return (farmGeoCache.grass = A.build("farm-pasture-tuft"));
     },
     // FENCE POST — 1.1 m, centred (the old box's pivot): a round treated
     // post with a weathered cut top, bark-dark at the foot.
@@ -459,7 +450,7 @@
       { name: "corn", base: 0x57483a, row: 0x42592e, period: 16, gap: 0.45, h: 2.1, plant: "corn", green: M.cornGreen },
       { name: "wheat", base: 0x7a6746, row: 0x9a8a55, period: 22, gap: 0.55, h: 0.95, plant: "wheat", green: M.wheat },
       { name: "plowed", base: 0x5b4331, row: 0x4a3526, period: 14, gap: 0.4, h: 0, plant: null, green: null },
-      { name: "pasture", base: 0x4e6239, row: 0x566a3f, period: 10, gap: 0.5, h: 0, plant: "grass", green: M.leafGreen },
+      { name: "pasture", base: 0x4e6239, row: 0x566a3f, period: 10, gap: 0.5, h: 0, plant: null, draws: 160, green: M.leafGreen },
       { name: "soy", base: 0x514f33, row: 0x55682f, period: 18, gap: 0.5, h: 0.7, plant: "wheat", green: M.leafGreen },
     ];
 
@@ -618,17 +609,23 @@
       if (pa) pa.crop = pasture;
       if (pb) { pb.crop = pasture; pb.sheep = true; }
     }
+    // the grazing, for a probe or a camera to find (the herds are live wildlife)
+    CBZ.farmPastures = parcels.filter(function (p) { return p.crop && p.crop.name === "pasture"; })
+      .map(function (p) { return { x: p.px, z: p.pz, w: p.w, d: p.d, sheep: !!p.sheep }; });
     for (const p of parcels) {
-      if (!p.crop || !p.crop.plant) continue;
+      // a pasture grows nothing loose (its sward is painted), but it still
+      // takes the draws its tufts took, so every hedge, tree, herd and the
+      // coop below keep their places in this shared stream
+      if (!p.crop || !(p.crop.plant || p.crop.draws)) continue;
       // close-up density: scatter plant instances inside it, by area
-      const per = p.crop.plant === "corn" ? 240 : p.crop.plant === "grass" ? 160 : 200;
+      const per = p.crop.plant === "corn" ? 240 : p.crop.draws || 200;
       const dens = Math.round(per * Math.min(1.6, Math.max(0.35, (p.w * p.d) / (292 * 292))));
       for (let i = 0; i < dens; i++) {
         const x = p.px + rr(-p.w / 2 + 2, p.w / 2 - 2);
         const z = p.pz + rr(-p.d / 2 + 2, p.d / 2 - 2);
         const sy = rr(0.8, 1.2);
-        pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z,
-          rr(0.8, 1.15), sy, rr(0.8, 1.15), rr(0, Math.PI));
+        const sx = rr(0.8, 1.15), sz = rr(0.8, 1.15), ry = rr(0, Math.PI);
+        if (p.crop.plant) pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z, sx, sy, sz, ry);
       }
     }
 
@@ -689,8 +686,18 @@
       // painted in sRGB display colours: decoded, a wheat field is wheat and
       // soil is soil (undecoded the valley read pastel yellow and mint)
       if (CBZ.groundLinear) CBZ.groundLinear(tex);
-      const fm = new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex, alphaTest: 0.5 });
-      fm.polygonOffset = true; fm.polygonOffsetFactor = -1; fm.polygonOffsetUnits = -2;
+      // THE FIELDS WEAR THE COUNTRY'S OWN SKIN (world/textures_surface.js
+      // groundSkin). The painted plan stays the albedo, but a texel of it is
+      // ~0.6 m, so from where you stand a pasture was one flat green sheet
+      // with a tuft dropped on it every twenty metres (the tufts went with
+      // every other loose blade). Now the pasture, the headlands and the
+      // grass crown of each track carry the same turf and grass as the
+      // meadow round the county, and the crop bodies their soil between the
+      // rows. (No sand on a farm; it is flat, so no rock either.)
+      const fmP = { vertexColors: false, color: 0xffffff, map: tex, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 };
+      const fm = CBZ.groundSkin
+        ? CBZ.groundSkin({ name: "farmland-ground", far: 420, sandY: [-9, -8], extra: fmP })
+        : new THREE.MeshLambertMaterial(fmP);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
       mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.04, CZ);
       mesh.receiveShadow = true;
@@ -720,7 +727,6 @@
     // the plants: real stalks, blades and ears (farmKit above), same pivots
     buildInstanced(farmKit.corn(), farmKit.material(hexOf(M.cornGreen, 0x4e7d2c), true), plantMatrices.corn, true);
     buildInstanced(farmKit.wheat(), farmKit.material(hexOf(M.wheat, 0xc9a93f), true), plantMatrices.wheat, false);
-    buildInstanced(farmKit.grass(), farmKit.material(hexOf(M.leafGreen, 0x3f6e2a), true), plantMatrices.grass, false);
 
     // =====================================================================
     // 3) FENCES — one InstancedMesh of posts + one thin box rail per field

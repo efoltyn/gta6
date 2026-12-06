@@ -106,7 +106,7 @@ async function stagePopAndWhite(input) {
   if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = false;
   if (CBZ.streamTick) try { CBZ.streamTick(true); } catch (_) {}
 
-  // Settle using the REAL CBZ.camera so grassfield, sight, farcull, metro, and cityground all converge
+  // Settle using the REAL CBZ.camera so sight, farcull, metro, and cityground all converge
   cam.rotation.order = "YXZ";
   for (let i = 0; i < 50; i++) {
     if (CBZ.player && CBZ.player.pos) CBZ.player.pos.set(sub.x, py, sub.z);
@@ -125,15 +125,11 @@ async function stagePopAndWhite(input) {
   CBZ.renderer.render(CBZ.scene, cam);
   const render = (CBZ.renderer.info && CBZ.renderer.info.render) || {};
 
-  const gStats = CBZ.grassField && CBZ.grassField.stats ? CBZ.grassField.stats() : null;
   const fogNear = CBZ.scene && CBZ.scene.fog ? Math.round(CBZ.scene.fog.near) : 0;
   const keepR = CBZ.slice && CBZ.slice.keepR ? Math.round(CBZ.slice.keepR()) : 0;
-  const grassBlades = gStats ? (gStats.blades || 0) : 0;
-  const grassR = gStats && gStats.tier ? (gStats.tier.R || 0) : 0;
 
+  // (the 3D grass these pages measured was deleted 2026-12: no blade metrics)
   const facts = {
-    grassBlades,
-    grassR: grassR + "m",
     fogNear: fogNear + "m",
     keepR: keepR + "m",
   };
@@ -150,8 +146,6 @@ async function stagePopAndWhite(input) {
   q("facts").style.cssText = "position:absolute;right:24px;top:24px;font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#9fe8c3;text-align:right";
 
   const metrics = {
-    grassBlades,
-    grassRadiusM: grassR,
     fogNearM: fogNear,
     streamKeepRM: keepR,
     drawCalls: Number(render.calls || 0),
@@ -171,8 +165,6 @@ export default {
   urlParams: { seed: 90210 },
   stageTimeoutMs: 600000,
   metrics: {
-    grassBlades: { label: "3D Grass Blades", better: "higher" },
-    grassRadiusM: { label: "Grass Radius (m)", better: "higher" },
     fogNearM: { label: "Fog Start (m)", better: "higher" },
     streamKeepRM: { label: "Stream Keep Radius (m)", better: "higher" },
     drawCalls: { label: "Draw Calls", better: "lower" },
