@@ -1201,54 +1201,6 @@
       // the corners of the district's own outline reach past that circle
       CBZ.terrainFlattenUnder({ name: "Commerce Annex quay", minX: cx + QUAY_U, maxX: cx + 120, minZ: cz - 110, maxZ: cz + 110 });
     }
-    // Register East Annex lawn with CBZ.groundCover so real 3D grass blades grow
-    // across the island's turf (matching downtown/backcountry), excluded cleanly
-    // from streets, concrete footways, buildings, fuel aprons and beach sand.
-    if (CBZ.groundCover) {
-      const _gLin = CBZ.groundLinear ? CBZ.groundLinear(C_TURF) : new THREE.Color(0x142009);
-      const _gLush = CBZ.groundLinear ? CBZ.groundLinear(C_LUSH) : new THREE.Color(0x0b1c09);
-      const _gDry = CBZ.groundLinear ? CBZ.groundLinear(C_DRY) : new THREE.Color(0x282110);
-      CBZ.groundCover.register("annex", function (x, z, out) {
-        const dx = x - cx, dz = z - cz;
-        const r2 = dx * dx + dz * dz;
-        if (r2 > 200 * 200) return false;
-        const r = Math.sqrt(r2), er = edgeAt(dx, dz);
-        if (r > er) return false;
-        out.g = 0;
-        if (r > er - 2.5) return true; // the kerbed edge
-        if (x < cx + QUAY_U + 12) return true; // the quay promenade
-        // Exclude streets + shoulders (+ small kerb buffer)
-        const swHalf = HWR + KERB + 0.35;
-        for (let ki = 0; ki < KS.length; ki++) {
-          const k = KS[ki];
-          const lv = lines.ave[k];
-          if (lv && Math.abs(dx - k * GRID) < swHalf && dz >= lv.a - KERB - 0.35 && dz <= lv.b + KERB + 0.35) return true;
-          const lh = lines.cross[k];
-          if (lh && Math.abs(dz - k * GRID) < swHalf && dx >= lh.a - KERB - 0.35 && dx <= lh.b + KERB + 0.35) return true;
-        }
-        // Exclude buildings, showrooms, fuel stations
-        for (let i = 0; i < placed.length; i++) {
-          const p = placed[i];
-          if (Math.abs(x - p.x) < p.w / 2 + 1.4 && Math.abs(z - p.z) < p.d / 2 + 1.4) return true;
-        }
-        const dry = Math.max(0, Math.min(1, gnoise(x, z, 37, 0x51a4) * 0.65));
-        const lush = Math.max(0, Math.min(1, 1 - gnoise(x, z, 23, 0x51a5)));
-        const edgeFade = r > er - 10 ? Math.max(0, (er - 2.5 - r) / 7.5) : 1;
-        out.g = 0.95 * edgeFade;
-        out.y = 0.02;
-        out.dry = dry;
-        out.wild = 0.25;
-        out.h = 1.25;
-        out.flw = 0.025;
-        const rr = _gLin.r + (_gLush.r - _gLin.r) * lush * 0.35;
-        const gg = _gLin.g + (_gLush.g - _gLin.g) * lush * 0.35;
-        const bb = _gLin.b + (_gLush.b - _gLin.b) * lush * 0.35;
-        out.r = rr + (_gDry.r - rr) * dry * 0.35;
-        out.gr = gg + (_gDry.g - gg) * dry * 0.35;
-        out.b = bb + (_gDry.b - bb) * dry * 0.35;
-        return true;
-      }, 15);
-    }
     return annex;
   };
 })();

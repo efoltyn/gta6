@@ -99,7 +99,7 @@ try {
     await new Promise(function(resolve){setTimeout(resolve,100);});
     return JSON.stringify({path:location.pathname,expectedBootstrapPath:expected.pathname,probes:probes,
       bridgeReady:typeof bridge.adoptScene==='function'&&bridge.adoptScene().CBZ===window.CBZ,
-      integrationReady:true, // the grass adapter was deleted for world/grassfield.js (classic script)
+      integrationReady:true, // no adapters are registered (the grass one was deleted, and so are all loose grass blades)
       titleVisible:!document.getElementById('title').classList.contains('hidden')});
   })()`));
 

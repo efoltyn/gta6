@@ -3385,21 +3385,6 @@
   const pending = [];              // fields waiting for their dressing pass this world
   let dressedFor = null;           // the world whose dressing pass has run
 
-  /* NO MEADOW ON AN AIRFIELD. A field laid on the continent (not an island of
-     its own) sits on ground whose owner grows real grass blades
-     (world/grassfield.js CBZ.groundCover), and they came up through the
-     runway, the car park and the terminal floor. The field owns its own
-     rectangle and answers "none": its grass is mown, and painted. */
-  const mown = [];
-  function mownAt(x, z, out) {
-    for (let i = 0; i < mown.length; i++) {
-      const f = mown[i], dx = x - f.x, dz = z - f.z;
-      const lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
-      if (lx > f.x0 && lx < f.x1 && lz > f.z0 && lz < f.z1) { out.g = 0; return true; }
-    }
-    return false;
-  }
-
   CBZ.buildAirfield = function (city, spec) {
     if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
     const root = city.root;
@@ -3461,12 +3446,6 @@
     const yaw = ap.yaw;
     const cY = Math.cos(yaw), sY = Math.sin(yaw);
     const axis = Math.min(Math.abs(cY), Math.abs(sY)) < 0.03;
-
-    if (!spec.bounds && CBZ.groundCover) {
-      for (let i = mown.length - 1; i >= 0; i--) if (mown[i].id === ap.id) mown.splice(i, 1);
-      mown.push({ id: ap.id, x: ap.x, z: ap.z, c: cY, s: sY, x0: X.x0, x1: X.x1, z0: X.z0, z1: X.z1 });
-      CBZ.groundCover.register("airfield", mownAt, 5);
-    }
 
     // ---- the resolved layout, published
     const holdZ = Math.min(spec.taxiZ - TW / 2 - 4, Math.max(RW / 2 + 20, REAL.holdFromCL));

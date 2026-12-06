@@ -34,7 +34,8 @@
          A earth tone     (0 dark mulch/loam .. 1 tan gravel)
 
      DETAIL: three 512² packed data textures (lum + height per surface),
-     authored below — grass blades with soil between, pebbled earth, asphalt
+     authored below — grass blades over thatch (world/textures_surface.js's
+     GRASS GRAIN, the same sward as every other lawn), pebbled earth, asphalt
      aggregate, saw-cut concrete slabs, running-bond pavers. The organic ones
      are read twice (the second read rotated 37° at 0.61x) and switched by a
      9 m noise, so no tile can be counted; the structured ones (slabs, bricks)
@@ -167,26 +168,13 @@
   /* ==================================================================
      DETAIL AUTHORS — each returns two Float32 fields (lum, height), 0..1.
      ================================================================== */
-  function grassField(N) {
+  // THE LAWN is world/textures_surface.js's GRASS GRAIN (the metro lawns and
+  // the country wear the same blades): its brightness and height bytes
+  function lawnField(N) {
     const L = new Float32Array(N * N), H = new Float32Array(N * N);
-    const soil = field(N, 16, 2, 101), clump = field(N, 6, 3, 103);
-    // the soil and thatch you see between blades
-    for (let i = 0; i < L.length; i++) { L[i] = 0.16 + 0.12 * soil[i]; H[i] = 0.05 + 0.08 * soil[i]; }
-    // blades seen from above: short dashes of every heading, tips brighter,
-    // clumps lighter or darker as a whole (a lawn is never one green)
-    const rnd = lcg(0x6a55), n = Math.round(N * N * 0.16);
-    for (let b = 0; b < n; b++) {
-      const x = rnd() * N, y = rnd() * N, len = 3 + rnd() * 8, ang = rnd() * 6.2832;
-      const cl = clump[((y | 0) % N) * N + ((x | 0) % N)];
-      const tone = 0.42 + rnd() * 0.36 + (cl - 0.5) * 0.34, vig = 0.65 + rnd() * 0.35;
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      for (let s = 0; s <= len; s += 0.7) {
-        const px = ((Math.floor(x + ca * s)) % N + N) % N, py = ((Math.floor(y + sa * s)) % N + N) % N, i = py * N + px;
-        const t = s / len, h = (0.3 + 0.7 * t) * vig;
-        if (h > H[i]) { H[i] = h; L[i] = tone * (0.72 + 0.4 * t); }
-      }
-    }
-    return [centre(L), H];
+    const G = CBZ.grassGrainBytes ? CBZ.grassGrainBytes(N) : null;
+    for (let i = 0; i < N * N; i++) { L[i] = G ? G[i * 4] / 255 : 0.5; H[i] = G ? G[i * 4 + 1] / 255 : 0.3; }
+    return [L, H];
   }
   function earthField(N) {
     const L = new Float32Array(N * N), H = new Float32Array(N * N);
@@ -302,7 +290,7 @@
     // map's are made (every field is a pure function of N and its salt, so
     // the order changes nothing but how many float fields live at once: 4,
     // not 12)
-    let A = grassField(N), B = earthField(N);
+    let A = lawnField(N), B = earthField(N);
     const T1 = pack(N, A[0], A[1], B[0], B[1]);
     A = asphaltField(N); B = [field(N, 5, 3, 601), field(N, 24, 2, 603)];
     const T2 = pack(N, A[0], A[1], B[0], B[1]);
@@ -471,28 +459,25 @@
 
   // Paint every grid parcel into the live splat. Safe to call again (a
   // rebuilt block, a demolition): each parcel's rectangle is repainted whole.
-  /* THE SPLAT KEEPS TWO CHANNELS, NOT EIGHT (memfit, 2026-10). Once a
-     splat is painted and both its textures are on the GPU, the only reader
-     left in JS is coverAt (the grass field): the lawn weight (S.r) and the
-     wear (M.b). Those two bytes a texel stay; the two RGBA arrays (8 MB for
-     the downtown's 1024 splat, 2 MB a town) go. A repaint (a demolition, a
-     rebuilt parcel) brings the full arrays back: every texel the splat ever
-     holds is written by a parcel, so a fresh array repainted whole is the
-     same splat. A lost GL context reloads (CBZ.freedStaticArrays). */
+  /* THE SPLAT'S ARRAYS GO ONCE IT IS ON THE GPU. When a splat is painted
+     and both its textures are uploaded, nothing in JS reads it any more
+     (the shader samples the GPU copy), so the two RGBA arrays (8 MB for the
+     downtown's 1024 splat, 2 MB a town) are dropped. A repaint (a
+     demolition, a rebuilt parcel) brings fresh arrays back: every texel the
+     splat ever holds is written by a parcel, so a fresh array repainted
+     whole is the same splat. A lost GL context reloads
+     (CBZ.freedStaticArrays). */
   function compactSplat(st) {
-    if (st.cg || !st.painted || !st.upS || !st.upM || queue.indexOf(st) >= 0) return;
+    if (st.freed || !st.painted || !st.upS || !st.upM || queue.indexOf(st) >= 0) return;
     if (CBZ.CONFIG && CBZ.CONFIG.TEX_FREE === false) return;
-    const S = st.S.image.data, M = st.M.image.data, n = st.N * st.N;
-    if (!S || !M) return;
-    const g = new Uint8Array(n), w = new Uint8Array(n);
-    for (let i = 0, j = 0; i < n; i++, j += 4) { g[i] = S[j]; w[i] = M[j + 2]; }
-    st.cg = g; st.cw = w;
+    if (!st.S.image.data || !st.M.image.data) return;
+    st.freed = true;
     st.S.image.data = null; st.M.image.data = null;
     CBZ.freedStaticArrays = true;
   }
   function expandSplat(st) {
-    if (!st.cg) return;
-    st.cg = st.cw = null;
+    if (!st.freed) return;
+    st.freed = false;
     st.S.image.data = new Uint8Array(st.N * st.N * 4);
     st.M.image.data = new Uint8Array(st.N * st.N * 4);
     st.upS = st.upM = false;
@@ -502,13 +487,11 @@
     st.S.onUpdate = function () { st.upS = true; compactSplat(st); };
     st.M.onUpdate = function () { st.upM = true; compactSplat(st); };
   }
-  function paintLot(state, lot) {
-    // the downtown's splat paints the grid parcels out of city.lots; a
-    // town's was handed exactly its own parcels
-    if (!lot || (state.main && !lot.grid) || !isFinite(lot.cx)) return false;
-    if (state.cg) expandSplat(state);
-    const S = state.S.image.data, Mo = state.M.image.data;
-    const x0 = state.x0, z0 = state.z0, cell = state.cell, N = state.N;
+  // the downtown's splat paints the grid parcels out of city.lots; a town's
+  // was handed exactly its own parcels
+  function paints(state, lot) { return !!lot && !(state.main && !lot.grid) && isFinite(lot.cx); }
+  // what paintTexel needs to know about one parcel
+  function lotSetup(state, lot) {
     const b = lot.building || null;
     const D = distOf(lot, state.districts);
     const o = {
@@ -541,6 +524,14 @@
       if (!o.face.drive && dr && isFinite(dr.x) && isFinite(dr.z) && (D.kind === "residential" || D.kind === "projects"))
         o.walk = o.face.nx ? dr.z - lot.cz : dr.x - lot.cx;
     }
+    return o;
+  }
+  function paintLot(state, lot) {
+    if (!paints(state, lot)) return false;
+    if (state.freed) expandSplat(state);
+    const S = state.S.image.data, Mo = state.M.image.data;
+    const x0 = state.x0, z0 = state.z0, cell = state.cell, N = state.N;
+    const o = lotSetup(state, lot);
     const ix0 = Math.max(0, Math.floor((lot.cx - o.hw - 1 - x0) / cell)), ix1 = Math.min(N - 1, Math.ceil((lot.cx + o.hw + 1 - x0) / cell));
     const iz0 = Math.max(0, Math.floor((lot.cz - o.hd - 1 - z0) / cell)), iz1 = Math.min(N - 1, Math.ceil((lot.cz + o.hd + 1 - z0) / cell));
     for (let iz = iz0; iz <= iz1; iz++) {
@@ -559,143 +550,76 @@
      or gravel. Painted before the parcels, so a parcel standing in a square
      (the park) lays its own ground over it. What no rectangle covers stays
      poured concrete: the passages between neighbours. */
+  function groundTexel(g, x, z, S, Mo, i) {
+    if (x < g.minX || x > g.maxX || z < g.minZ || z > g.maxZ) return false;
+    const kind = g.surface;
+    const dE = Math.min(x - g.minX, g.maxX - x, z - g.minZ, g.maxZ - z);     // to the rectangle's edge
+    let gr = 0, e = 0, a = 0, pv = 0, grime = 0.25 * Math.exp(-dE / 0.4), stain = 0, wear = 0.15, tone = 0.35;
+    if (kind === "asphalt") {
+      a = 1; wear = 0.4 + 0.25 * vn(x / 6.1, z / 6.1, 61);
+      stain = 0.2 + 0.5 * sm(clamp01((vn(x / 2.6, z / 2.6, 62) - 0.55) / 0.3));   // oil where cars stand
+    } else if (kind === "pavers") { pv = 1; wear = 0.06; }
+    else if (kind === "lawn") { gr = 1; wear = 0.1 + 0.4 * Math.exp(-dE / 0.5); }
+    else if (kind === "worn") {
+      gr = 1; tone = 0.45;
+      wear = 0.45 + 0.45 * sm(clamp01((vn(x / 5.3, z / 5.3, 63) - 0.35) / 0.4));
+    } else if (kind === "gravel") {
+      e = 1; tone = 0.9; wear = 0.5;
+      // wheel-packed tracks show the darker sub-base
+      if (vn(x / 3.7, z / 9.1, 64) > 0.72) { tone = 0.6; stain = 0.4; }
+    }
+    writeTexel(S, Mo, i, gr, e, a, pv, grime, stain, wear, tone);
+    return true;
+  }
   function paintGround(state, g) {
     if (!g || !isFinite(g.minX)) return;
-    if (state.cg) expandSplat(state);
+    if (state.freed) expandSplat(state);
     const S = state.S.image.data, Mo = state.M.image.data;
     const x0 = state.x0, z0 = state.z0, cell = state.cell, N = state.N;
     const ix0 = Math.max(0, Math.floor((g.minX - x0) / cell)), ix1 = Math.min(N - 1, Math.ceil((g.maxX - x0) / cell));
     const iz0 = Math.max(0, Math.floor((g.minZ - z0) / cell)), iz1 = Math.min(N - 1, Math.ceil((g.maxZ - z0) / cell));
-    const kind = g.surface;
     for (let iz = iz0; iz <= iz1; iz++) {
       const z = z0 + (iz + 0.5) * cell;
-      if (z < g.minZ || z > g.maxZ) continue;
-      for (let ix = ix0; ix <= ix1; ix++) {
-        const x = x0 + (ix + 0.5) * cell;
-        if (x < g.minX || x > g.maxX) continue;
-        const dE = Math.min(x - g.minX, g.maxX - x, z - g.minZ, g.maxZ - z);     // to the rectangle's edge
-        let gr = 0, e = 0, a = 0, pv = 0, grime = 0.25 * Math.exp(-dE / 0.4), stain = 0, wear = 0.15, tone = 0.35;
-        if (kind === "asphalt") {
-          a = 1; wear = 0.4 + 0.25 * vn(x / 6.1, z / 6.1, 61);
-          stain = 0.2 + 0.5 * sm(clamp01((vn(x / 2.6, z / 2.6, 62) - 0.55) / 0.3));   // oil where cars stand
-        } else if (kind === "pavers") { pv = 1; wear = 0.06; }
-        else if (kind === "lawn") { gr = 1; wear = 0.1 + 0.4 * Math.exp(-dE / 0.5); }
-        else if (kind === "worn") {
-          gr = 1; tone = 0.45;
-          wear = 0.45 + 0.45 * sm(clamp01((vn(x / 5.3, z / 5.3, 63) - 0.35) / 0.4));
-        } else if (kind === "gravel") {
-          e = 1; tone = 0.9; wear = 0.5;
-          // wheel-packed tracks show the darker sub-base
-          if (vn(x / 3.7, z / 9.1, 64) > 0.72) { tone = 0.6; stain = 0.4; }
-        }
-        writeTexel(S, Mo, iz * N + ix, gr, e, a, pv, grime, stain, wear, tone);
-      }
+      for (let ix = ix0; ix <= ix1; ix++) groundTexel(g, x0 + (ix + 0.5) * cell, z, S, Mo, iz * N + ix);
     }
   }
   function paint(state) {
     if (!state) return;
-    if (state.cg) expandSplat(state);      // a repaint starts from a clean splat
+    if (state.freed) expandSplat(state);   // a repaint starts from a clean splat
     const t0 = Date.now();
     let lots = 0;
     if (state.ground) for (const g of state.ground) paintGround(state, g);
     for (const lot of state.lots) if (paintLot(state, lot)) lots++;
     state.S.needsUpdate = true; state.M.needsUpdate = true; state.upS = state.upM = false;
-    state.painted = true; state.cursor = state.lots.length; state.bIx = null;
+    state.painted = true; state.cursor = state.lots.length;
     stats.paintMs = Date.now() - t0; stats.paints++; stats.lots = lots;
   }
-  /* ==================================================================
-     coverAt — THE GRASS FIELD'S QUESTION (world/grassfield.js). Where the
-     splat says lawn, blades grow: the same R channel the shader paints, the
-     same bald-patch rule (wear x the same 2.3 m noise, cgNoise ported to
-     JS), the same lush-to-straw rule. The colour handed back is the lawn's
-     own linear albedo, so the blades average to the ground under them.
-     Owns every point inside a splat (a paved texel answers "no grass").
-     ================================================================== */
-  function fract(v) { return v - Math.floor(v); }
-  function cgHashJ(px, py) {
-    let x = fract(px * 0.1031), y = fract(py * 0.1031), z = fract(px * 0.1031);
-    const d = x * (y + 33.33) + y * (z + 33.33) + z * (x + 33.33);
-    x += d; y += d; z += d;
-    return fract((x + y) * z);
-  }
-  function cgNoiseJ(px, py) {
-    const ix = Math.floor(px), iy = Math.floor(py);
-    let fx = px - ix, fy = py - iy;
-    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
-    const a = cgHashJ(ix, iy), b = cgHashJ(ix + 1, iy), c = cgHashJ(ix, iy + 1), d = cgHashJ(ix + 1, iy + 1);
-    return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fy;
-  }
-  function lin(hex) {
-    const f = function (c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
-    return [f((hex >> 16) & 255), f((hex >> 8) & 255), f(hex & 255)];
-  }
-  const LAWN = lin(GRASS_HEX), STRAW = lin(DRY_HEX), LUSHC = lin(LUSH_HEX);   // == uCgGrass / uCgDry / uCgLush
-  const GTMP = [0, 0, 0];
-  function underBuilding(st, x, z) {
-    if (!st.bIx) {
-      st.bIx = new Map();
-      for (const lot of st.lots) {
-        const b = lot && lot.building;
-        if (!b || b.park || !(b.w > 1) || !(b.d > 1)) continue;
-        const bx = isFinite(b.ox) ? b.ox : lot.cx, bz = isFinite(b.oz) ? b.oz : lot.cz;
-        const R = { x0: bx - b.w / 2 - 0.2, x1: bx + b.w / 2 + 0.2, z0: bz - b.d / 2 - 0.2, z1: bz + b.d / 2 + 0.2 };
-        for (let ix = Math.floor(R.x0 / 16); ix <= Math.floor(R.x1 / 16); ix++)
-          for (let iz = Math.floor(R.z0 / 16); iz <= Math.floor(R.z1 / 16); iz++) {
-            const k = ix * 100003 + iz; let l = st.bIx.get(k); if (!l) st.bIx.set(k, l = []); l.push(R);
-          }
-      }
-    }
-    const l = st.bIx.get(Math.floor(x / 16) * 100003 + Math.floor(z / 16));
-    if (l) for (let i = 0; i < l.length; i++) { const R = l[i]; if (x >= R.x0 && x <= R.x1 && z >= R.z0 && z <= R.z1) return true; }
-    return false;
-  }
-  function coverAt(x, z, out) {
+  /* surfaceAt(x, z) — WHAT THE LOT GROUND IS AT ONE POINT, worked out with
+     the painter's own texel rules (the splat's arrays leave the page once
+     they are on the GPU, so nothing is read back). In the painter's order:
+     the ground between the parcels, then each parcel over it. null off
+     every splat, else the weights { grass, earth, asphalt, pavers } (the
+     rest is poured concrete) and the lawn's linear colour. Read by
+     world/groundshaft.js: a sinkhole's torn rim, a dig's top band. */
+  const _qS = new Uint8Array(4), _qM = new Uint8Array(4);
+  const LAWN_LIN = [GRASS_HEX >> 16 & 255, GRASS_HEX >> 8 & 255, GRASS_HEX & 255].map(function (c) {
+    c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  function surfaceAt(x, z) {
     for (let k = 0; k < states.length; k++) {
       const st = states[k];
       const u = (x - st.x0) / st.cell, v = (z - st.z0) / st.cell;
       if (!(u >= 0 && v >= 0 && u < st.N && v < st.N)) continue;
-      const t = (v | 0) * st.N + (u | 0), i = t * 4;
-      const S = st.S.image.data, M = st.M.image.data;
-      const g0 = (st.cg ? st.cg[t] : S[i]) / 255;
-      if (g0 < 0.04) { out.g = 0; return true; }
-      // the splat is painted 0.8 m past the lot under the footway's back edge
-      // (the kerb mesh hides it); a blade must stand on the lot pad itself
-      // (checked a blade's jitter round the sample: 15 cm each way)
-      const SK = CBZ.streetKit;
-      if (SK && SK.regionAt && SK.surfaces && SK.surfaces.length &&
-          (SK.regionAt(x, z) !== 2 || SK.regionAt(x - 0.15, z - 0.15) !== 2 || SK.regionAt(x + 0.15, z - 0.15) !== 2 ||
-           SK.regionAt(x - 0.15, z + 0.15) !== 2 || SK.regionAt(x + 0.15, z + 0.15) !== 2)) { out.g = 0; return true; }
-      // and never under a building: the splat's texel (0.3-0.6 m) straddles
-      // a wall, the building's own footprint does not
-      if (underBuilding(st, x, z)) { out.g = 0; return true; }
-      const wear = (st.cw ? st.cw[t] : M[i + 2]) / 255;
-      // the shader's bald rule: wear x a 2.3 m noise through a steep gain
-      const wn = wear * (0.55 + 0.9 * cgNoiseJ(x / 2.3 + 9.1, z / 2.3 + 9.1));
-      const bald = sm(clamp01((wn - 0.55) / 0.3));
-      const g = g0 * (1 - bald) * (1 - 0.45 * wear);
-      if (g < 0.03) { out.g = 0; return true; }
-      // lush..straw: the 41 m field + wear (the map's own dryness averages 0.5)
-      const m41 = cgNoiseJ(x / 41 + 1.7, z / 41 + 1.7);
-      const dry = clamp01(0.275 + sm(clamp01((m41 - 0.45) / 0.4)) * 0.45 + wear * 0.35 - 0.3);
-      out.g = g;
-      out.dry = dry;
-      // the shader's lush patches (a 23 m field), so the blades match the turf
-      const lush = (1 - sm(clamp01((cgNoiseJ(x / 23 + 12.4, z / 23 + 12.4) - 0.2) / 0.35))) * (1 - dry) * 0.8;
-      for (let c = 0; c < 3; c++) GTMP[c] = LAWN[c] + (LUSHC[c] - LAWN[c]) * lush;
-      out.r = (GTMP[0] + (STRAW[0] - GTMP[0]) * dry) * 0.95;
-      out.gr = (GTMP[1] + (STRAW[1] - GTMP[1]) * dry) * 0.95;
-      out.b = (GTMP[2] + (STRAW[2] - GTMP[2]) * dry) * 0.95;
-      // a neglected yard (projects, abandoned lots) runs to seed and weeds
-      out.wild = wear > 0.5 ? 0.35 + wear * 0.5 : 0;
-      out.h = 1 + wear * 0.5;
-      out.flw = 0.015 + 0.05 * wear;
-      const ys = SK && SK.heightAt ? SK.heightAt(x, z) : null;
-      out.y = ys != null ? ys : (typeof CBZ.floorAt === "function" ? CBZ.floorAt(x, z) : 0.16);
-      return true;
+      _qS.fill(0); _qM.fill(0);
+      if (st.ground) for (const g of st.ground) if (g && isFinite(g.minX)) groundTexel(g, x, z, _qS, _qM, 0);
+      for (const lot of st.lots) {
+        if (!paints(st, lot) || Math.abs(x - lot.cx) > (lot.w || 30) / 2 + 1 || Math.abs(z - lot.cz) > (lot.d || 30) / 2 + 1) continue;
+        paintTexel(lotSetup(st, lot), x, z, _qS, _qM);
+      }
+      return { grass: _qS[0] / 255, earth: _qS[1] / 255, asphalt: _qS[2] / 255, pavers: _qS[3] / 255, wear: _qM[2] / 255, tone: LAWN_LIN };
     }
-    return false;
+    return null;
   }
-  if (CBZ.groundCover) CBZ.groundCover.register("cityground", coverAt, 10);
 
   /* THE TOWNS PAINT AFTER THE LOAD. A town's lot ground is ~0.1 s of splat
      work each, and a dozen of them were a second and more of boot for ground
@@ -719,9 +643,6 @@
       }
       st.S.needsUpdate = true; st.M.needsUpdate = true; st.upS = st.upM = false; st.painted = true;
       stats.paints++;
-      if (CBZ.grassField && CBZ.grassField.invalidate) {
-        CBZ.grassField.invalidate(st.x0 - 6, st.x0 + st.N * st.cell + 6, st.z0 - 6, st.z0 + st.N * st.cell + 6);
-      }
       queue.shift();
       if (Date.now() - t0 >= budget) return;
     }
@@ -802,6 +723,13 @@
     "  float lush = ( 1.0 - smoothstep( 0.2, 0.55, cgNoise( xz / 23.0 + 12.4 ) ) ) * ( 1.0 - dry );",
     "  vec3 cG = mix( mix( uCgGrass, uCgLush, lush * 0.8 ), uCgDry, dry ) * ( 0.3 + 1.4 * t1.x );",
     "  cG *= mix( vec3( 1.0 ), vec3( 0.9, 1.05, 0.86 ), m13 );",
+    // MOWN STRIPES on a kept lawn (a park, a good street's front yard; a
+    // worn or neglected one has none): the mower's passes, 1.4 m wide, the
+    // blades leaning one way then back, lighter and darker by turns; zero
+    // mean, gone into the far field
+    "  float kept = ( 1.0 - smoothstep( 0.07, 0.16, cgMo.b ) ) * ( 1.0 - smoothstep( 60.0, 240.0, cgDist ) );",
+    "  float lane = smoothstep( -0.3, 0.3, sin( xz.x * 2.244 ) ) - 0.5;",
+    "  cG *= 1.0 + lane * kept * vec3( 0.15, 0.12, 0.07 );",
     // EARTH: mulch/loam .. decomposed granite by the painted tone
     "  vec3 cE = mix( uCgLoam, uCgGravel, cgMo.a ) * ( 0.4 + 1.2 * t1.z );",
     // ASPHALT
@@ -957,7 +885,7 @@
     };
     // terrainFogScale wraps onBeforeCompile with a generic closure whose
     // source every fog-scaled material shares: the program key must be ours.
-    mat.customProgramCacheKey = function () { return "cbzCityGround2"; };
+    mat.customProgramCacheKey = function () { return "cbzCityGround3"; };
     return mat;
   }
 
@@ -1006,8 +934,7 @@
     // finish every queued town now (plain-node checks, a page that needs it)
     flush: function () { drain(1e9); },
     stats: function () { return Object.assign({ splat: SPLAT, detail: TEX, live: !!live, surfaces: states.length }, stats); },
-    coverAt: coverAt,
-    palette: { grass: GRASS_HEX, dry: DRY_HEX, lush: LUSH_HEX },   // sRGB display hexes (tools/grass-check.mjs)
+    surfaceAt: surfaceAt,
     _bakeDetail: bakeDetail,     // plain-node checks
     _paint: paint,
   };

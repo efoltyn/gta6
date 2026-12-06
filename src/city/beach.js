@@ -49,8 +49,8 @@
 
    DRAW CALLS: sand 1 · surf 1 · ALL static structure (boardwalk, plaza,
    dune fence, crossovers, towers, pier, umbrellas, towels, court, showers,
-   bins, rocks, wrack) merged into 1 vertex-colour mesh · dune grass 1
-   (instanced) · palms 4 (2 variants x trunk/crown, instanced) · loot 5-8 ·
+   bins, rocks, wrack) merged into 1 vertex-colour mesh · palms 4 (2
+   variants x trunk/crown, instanced) · loot 5-8 ·
    furniture (furnish pieces, batched by core/batch.js) · the floating dock.
 
    Walkable: the sand is a CBZ.registerCityGroundHeight provider (the berm,
@@ -319,8 +319,7 @@
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
     if (BAKE && !(BAKE.w && BAKE.w.length === WN && BAKE.pos && BAKE.col && BAKE.sh && BAKE.nrm && BAKE.idx &&
-        BAKE.sp && BAKE.sn && BAKE.sc && BAKE.si && BAKE.ss && BAKE.ss.length === 4 && BAKE.sp.length === BAKE.sn.length && BAKE.sp.length === BAKE.sc.length &&
-        BAKE.gm && BAKE.gc && BAKE.gm.length / 16 === BAKE.gc.length / 3)) BAKE = null;
+        BAKE.sp && BAKE.sn && BAKE.sc && BAKE.si && BAKE.ss && BAKE.ss.length === 4 && BAKE.sp.length === BAKE.sn.length && BAKE.sp.length === BAKE.sc.length)) BAKE = null;
     const bakeOut = {};
     if (BAKE) Wtab.set(BAKE.w);
     else for (let i = 0; i < WN; i++) {
@@ -706,7 +705,7 @@
     }
 
     // =====================================================================
-    //  3) THE DUNE: grass, sea oats, the sand fence, the crossovers
+    //  3) THE DUNE: the sand fence, the crossovers
     // =====================================================================
     (function dune() {
       // ---- crossovers: a 1.8 m timber walk down each cut, boardwalk → backshore
@@ -760,84 +759,6 @@
           A.box((run[0] + run[1]) / 2, y, fz, L, 0.012, 0.012, C.steelDk);
         }
         solid(run[0], run[1], fz - 0.08, fz + 0.08, REF, null, sandYd(run[0], FD) + 0.95);
-      }
-
-      // ---- dune grass + sea oats: ONE instanced tuft, scattered by hash
-      const tuftGeo = (function () {
-        const P = [], Cc = [];
-        const tri = function (a, b, c, ca, cb) { P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]); Cc.push(ca[0], ca[1], ca[2], ca[0], ca[1], ca[2], cb[0], cb[1], cb[2]); };
-        const base = lin(0x5b6a35), tip = lin(0xb9b277), oat = lin(0xc8b07a);
-        for (let k = 0; k < 9; k++) {           // the blades: thin, arching out of a clump
-          const a = k / 9 * Math.PI * 2 + h01(k, 1, 0x7f1) * 0.6;
-          const r = 0.02 + h01(k, 2, 0x7f2) * 0.06, hgt = 0.35 + h01(k, 3, 0x7f3) * 0.4, lean = 0.12 + h01(k, 4, 0x7f4) * 0.22;
-          const ca = Math.cos(a), sa = Math.sin(a), px = -sa * 0.025, pz = ca * 0.025;
-          tri([ca * r - px, 0, sa * r - pz], [ca * r + px, 0, sa * r + pz], [ca * (r + lean), hgt, sa * (r + lean)], base, tip);
-        }
-        for (let k = 0; k < 2; k++) {            // two sea-oat stems with their seed panicles
-          const a = k * 2.6 + 0.8, ca = Math.cos(a), sa = Math.sin(a), hgt = 1.05 + k * 0.2;
-          tri([-0.008, 0, 0], [0.008, 0, 0], [ca * 0.08, hgt, sa * 0.08], base, tip);
-          for (let s = 0; s < 4; s++) {
-            const y = hgt - 0.05 - s * 0.07, ox = ca * 0.08 + Math.cos(a + s) * 0.035, oz = sa * 0.08 + Math.sin(a + s) * 0.035;
-            tri([ca * 0.08, y + 0.03, sa * 0.08], [ox + 0.025, y - 0.04, oz], [ox - 0.025, y - 0.06, oz], oat, oat);
-          }
-        }
-        const gm = new THREE.BufferGeometry();
-        gm.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-        const qc = new Uint8Array(Cc.length);
-        for (let k = 0; k < Cc.length; k++) qc[k] = Math.min(255, Math.max(0, Math.round(Cc[k] * 255)));
-        gm.setAttribute("color", new THREE.BufferAttribute(qc, 3, true));
-        // up-biased normals: blades light as a canopy, not as flipped cards
-        const qn = new Int8Array(P.length);
-        for (let k = 0; k < P.length; k += 3) {
-          const l = Math.hypot(P[k], 0.6, P[k + 2]) || 1;
-          qn[k] = Math.max(-127, Math.min(127, Math.round((P[k] / l * 0.5) * 127)));
-          qn[k + 1] = 108;
-          qn[k + 2] = Math.max(-127, Math.min(127, Math.round((P[k + 2] / l * 0.5) * 127)));
-        }
-        gm.setAttribute("normal", new THREE.BufferAttribute(qn, 3, true));
-        gm.computeBoundingSphere();
-        if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(gm, ["normal", "color"]);
-        return gm;
-      })();
-      const spots = [];
-      const gHit = !!(BAKE && BAKE.gm.length);
-      if (!gHit) for (let x = X0 + 2; x < X1 - 2; x += 0.55) {
-        for (let d = 5.6; d < 13.6; d += 0.55) {
-          const jx = x + (h01(x, d, 0xa11) - 0.5) * 0.5, jd = d + (h01(x, d, 0xa12) - 0.5) * 0.5;
-          const cover = duneH(jx) * ss(5.6, 7.4, jd) * (1 - ss(10.5, 13.0, jd));
-          const p = cover * 1.35 - 0.12 + (vn(jx, jd, 4, 0xa13) - 0.5) * 0.6;
-          if (h01(jx, jd, 0xa14) > p) continue;
-          if (jd < BWK.d1 + 0.3) continue;
-          spots.push([jx, jd]);
-        }
-      }
-      const nG = gHit ? BAKE.gm.length / 16 : spots.length;
-      if (!gHit) { bakeOut.gm = new Float32Array(0); bakeOut.gc = new Float32Array(0); }
-      if (nG) {
-        const gMat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide });
-        gMat.name = "beach-dune-grass";
-        const im = new THREE.InstancedMesh(tuftGeo, gMat, nG);
-        const dm = new THREE.Object3D(), tint = new THREE.Color();
-        if (gHit) {
-          im.instanceMatrix.array.set(BAKE.gm);
-          if (im.setColorAt) { im.setColorAt(0, tint.setRGB(1, 1, 1)); im.instanceColor.array.set(BAKE.gc); }
-        }
-        if (!gHit) spots.forEach(function (s, i) {
-          const y = sandYd(s[0], s[1]) - 0.03, k = 0.7 + h01(s[0], s[1], 0xa15) * 0.7;
-          dm.position.set(s[0], y, zOf(s[1]));
-          dm.rotation.set(0, h01(s[0], s[1], 0xa16) * Math.PI * 2, 0);
-          dm.scale.set(k, k * (0.8 + h01(s[0], s[1], 0xa17) * 0.5), k);
-          dm.updateMatrix(); im.setMatrixAt(i, dm.matrix);
-          const t = h01(s[0], s[1], 0xa18);
-          tint.setRGB(0.85 + t * 0.25, 0.85 + t * 0.2, 0.75 + t * 0.15);
-          if (im.setColorAt) im.setColorAt(i, tint);
-        });
-        im.instanceMatrix.needsUpdate = true;
-        if (im.instanceColor) im.instanceColor.needsUpdate = true;
-        if (!gHit) { bakeOut.gm = im.instanceMatrix.array; bakeOut.gc = im.instanceColor ? im.instanceColor.array : new Float32Array(nG * 3); }
-        im.castShadow = false; im.receiveShadow = true;
-        im.name = "beach-dune-grass"; im.userData.beach = "grass";
-        root.add(im);
       }
     })();
 
@@ -1534,14 +1455,14 @@
 
     // ---- the structure mesh: everything above, one draw call -------------
     structMesh = A.build("beach-structures", structMat, { deferGpuOnly: true });
-    if (BSIG && !BAKE && CBZ.bakePut && bakeOut.pos && bakeOut.gm) {
+    if (BSIG && !BAKE && CBZ.bakePut && bakeOut.pos) {
       try {
         const SA = structMesh ? A.arrays(structMesh.geometry) : { p: new Float32Array(0), n: new Int8Array(0), c: new Uint8Array(0), i: new Uint16Array(0), s: new Float32Array(4) };
         CBZ.bakePut("city-beach", BSIG, { w: Wtab, pos: bakeOut.pos, col: bakeOut.col, sh: bakeOut.sh, nrm: bakeOut.nrm, idx: bakeOut.idx,
-          sp: SA.p, sn: SA.n, sc: SA.c, si: SA.i, ss: SA.s, gm: bakeOut.gm || new Float32Array(0), gc: bakeOut.gc || new Float32Array(0) });
+          sp: SA.p, sn: SA.n, sc: SA.c, si: SA.i, ss: SA.s });
       } catch (e) { /* a full disk is a miss next time, never a broken beach */ }
     }
-    bakeOut.pos = bakeOut.col = bakeOut.sh = bakeOut.nrm = bakeOut.idx = bakeOut.gm = bakeOut.gc = null;
+    bakeOut.pos = bakeOut.col = bakeOut.sh = bakeOut.nrm = bakeOut.idx = null;
     if (structMesh && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(structMesh.geometry, ["normal", "color"]);
     if (sandGeo && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(sandGeo, ["normal", "color", "aShore"]);
     if (structMesh) {

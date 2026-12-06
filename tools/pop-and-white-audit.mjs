@@ -12,7 +12,6 @@
         - core/instcull.js userData.drawDist cutoffs (invisible to .visible checks)
         - core/citystream.js sliceAt builds/unparks & parked pruned cells
         - city/metro.js 800 m ground/fabric tiles & 100 m facade kit cells
-        - world/grassfield.js 6x6 m chunk spawns & blade-count jumps inside view
         - city/house_metro.js 34-60 m house swaps
         - city/highways.js detailCull paint/furniture pops & 400 m highway chunks
         - city/street_hardware.js cullSets pops
@@ -186,7 +185,6 @@ try {
       const n = (o.name || "").toLowerCase();
       const p = anc.path.toLowerCase();
       const u = o.userData || {};
-      if (u.grassField || n.startsWith("grass-field")) return "grassfield-chunk";
       if (u.drawDist > 0 && reason === "drawDist") return "instcull-drawDist";
       if (p.includes("metro-") && n.includes("-ground-")) return "metro-ground-tile";
       if (p.includes("metro-") && (n.includes("-lamps-") || n.includes("-sleepers-"))) return "metro-ground-tile";
@@ -311,20 +309,6 @@ try {
         for (let i = 0; i < ch.length; i++) stack.push([ch[i], vis, sc]);
       }
       return map;
-    }
-
-    // ---- Grassfield chunk tracker ----
-    function grassSnapshot() {
-      const gf = C.grassField;
-      if (!gf) return null;
-      const st = gf.stats();
-      // Access live chunk keys if possible via scene grass-field-L* meshes
-      const counts = [];
-      for (let l = 0; l < 3; l++) {
-        const m = C.scene.getObjectByName("grass-field-L" + l);
-        counts.push(m && m.geometry ? (m.geometry.instanceCount | 0) : 0);
-      }
-      return { chunks: st.chunks || 0, blades: st.blades || 0, gens: st.gens || 0, pending: st.pending || 0, starved: st.starved || 0, R: st.tier ? st.tier.R : 0, counts };
     }
 
     // ---- Static & live material + road + white-in-distance audit ----
@@ -454,14 +438,12 @@ try {
       const totalSteps = Math.max(15, Math.min(260, Math.ceil(totalLen / stepMeters)));
       const dt = Math.min(0.1, (totalLen / totalSteps) / mps);
       let prevDrawn = collectDrawnLeaves(cam, _fr);
-      let prevGrass = grassSnapshot();
       _prevPm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _prevFr.setFromProjectionMatrix(_prevPm);
       const prevCam = cam.position.clone();
 
       const popsByMech = {};
       const allPops = [];
-      let grassPopFrames = 0, grassMaxJumpBlades = 0, grassMaxPending = 0, grassMinR = 999;
       let renderErrors = 0;
       const renderErrorDetails = [];
 
@@ -474,7 +456,7 @@ try {
         cam.position.set(q.x, py + 2.2, q.z);
         cam.rotation.set(-0.06, q.yaw, 0);
         cam.updateMatrixWorld(true);
-        // Step sim in <=50ms chunks so timers, grass, peds, vehicles advance naturally
+        // Step sim in <=50ms chunks so timers, peds, vehicles advance naturally
         const sub = Math.max(1, Math.ceil(dt / 0.05));
         for (let s = 0; s < sub; s++) {
           C.player.pos.set(q.x, py, q.z);
@@ -580,19 +562,6 @@ try {
           }
         });
 
-        // Grass chunk / blade spawning inside view
-        const gNow = grassSnapshot();
-        if (gNow && prevGrass) {
-          if (gNow.pending > grassMaxPending) grassMaxPending = gNow.pending;
-          if (gNow.R > 0 && gNow.R < grassMinR) grassMinR = gNow.R;
-          const dBlades = gNow.blades - prevGrass.blades;
-          const dGens = gNow.gens - prevGrass.gens;
-          if (dGens > 0 && dBlades > 50) {
-            grassPopFrames++;
-            if (dBlades > grassMaxJumpBlades) grassMaxJumpBlades = dBlades;
-          }
-        }
-        prevGrass = gNow;
         prevDrawn = curDrawn;
         _prevFr.copy(_fr);
         prevCam.copy(cam.position);
@@ -609,7 +578,6 @@ try {
         route: routeSpec.name, lengthM: Math.round(totalLen), mps, steps: totalSteps,
         totalPops: Object.values(popsByMech).reduce((a, b) => a + b, 0),
         popsByMech,
-        grass: { popFrames: grassPopFrames, maxJumpBlades: grassMaxJumpBlades, maxPendingChunks: grassMaxPending, maxRadiusM: grassMinR === 999 ? 0 : grassMinR },
         renderErrors,
         renderErrorDetails,
         samplesByMech,
@@ -668,7 +636,7 @@ try {
     { name: "2_spawn_to_west_borough_drive", mps: 24, pts: [[-100, -700], [-450, -700], [-950, -700], [-1425, -700], [-1425, -1100]] },
     { name: "3_spawn_to_north_borough_drive", mps: 24, pts: [[0, -700], [0, -1050], [0, -1550], [170, -1550]] },
     { name: "4_south_highway_to_goldspire", mps: 30, pts: [[0, -500], [0, 200], [150, 900], [150, 1450]] },
-    { name: "5_meadow_walk_grass_trees", mps: 10, pts: [[-600, 50], [-450, 200], [-300, 350]] },
+    { name: "5_meadow_walk_trees", mps: 10, pts: [[-600, 50], [-450, 200], [-300, 350]] },
     { name: "6_kingsport_drive", mps: 26, pts: [[-3505, 2200], [-3505, 3000], [-3505, 3700]] },
   ];
 
@@ -677,7 +645,7 @@ try {
     console.log("Running pop route:", r.name, "...");
     const rep = await ev(`window.__runPopRoute(${JSON.stringify(r)})`);
     routeReports.push(rep);
-    console.log(`  -> ${rep.route}: totalPops=${rep.totalPops}, byMech=${JSON.stringify(rep.popsByMech)}, grass=${JSON.stringify(rep.grass)}, errs=${rep.renderErrors}`);
+    console.log(`  -> ${rep.route}: totalPops=${rep.totalPops}, byMech=${JSON.stringify(rep.popsByMech)}, errs=${rep.renderErrors}`);
   }
 
   const fullReport = { bootInfo, matReports, routeReports, pageErrors: pageErrors.slice(0, 20) };

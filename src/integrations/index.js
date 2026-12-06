@@ -13,6 +13,7 @@
 ============================================================ */
 // (empty) The first adapter, grass.js (the vendored three-grass-demo: two
 // 3 m unlit patches at the two parks nearest the spawn, Vite build only) was
-// deleted 2026-09-29 for world/grassfield.js, which grows real lit blades on
-// every grass surface in every build. Nothing is registered here now.
+// deleted 2026-09-29, and its successor world/grassfield.js went 2026-12 with
+// every loose grass blade in the game (the owner: "I don't think we need any
+// of those blades of grass"). Nothing is registered here now.
 export {};

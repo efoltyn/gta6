@@ -21,14 +21,16 @@
        (the pallet / crate-stack / site-barrier scatter was deleted in the
        2026-09-27 de-slop: props with no reason to be there).
      • Chained bikes leaning on poles and railings.
-     • The fine grain: kerbside litter and weeds in the joints. This is
-       the first thing to go on a weak GPU and the first thing you miss
-       on a strong one.
+     • The fine grain: kerbside litter. This is the first thing to go on a
+       weak GPU and the first thing you miss on a strong one. (The weeds
+       that grew from the kerb joints and wall bases, three green fins a
+       tuft, were deleted with every other loose blade in the game: the
+       owner, 2026-12, "I don't think we need any of those blades of grass.")
 
    DRAW-CALL BUDGET
      sign posts 1 · sign faces 1 (atlas) · bollards 1 · storm drains 1 ·
-     dumpsters 1 · trash bags 1 · bikes 1 · litter 1 · weeds 1
-     =  9 draws (+2 shadow casters).
+     dumpsters 1 · trash bags 1 · bikes 1 · litter 1
+     =  8 draws (+2 shadow casters).
 
    Determinism: positions and every variant choice come from
    CBZ.hash01 — no rng draws, so no sibling module's stream is shifted.
@@ -449,23 +451,11 @@
     p.plate(0.1, 0.08, 0xcfc9b8, 0.1, 0.011, -0.22, -Math.PI / 2, 0, -1.1);
     return p.done();
   }
-  function weedProto() {
-    // a tuft of blades leaning out of a joint — three thin tapered fins is
-    // the legibility floor, and weeds are the highest-count prop in the world
-    const p = DK.proto();
-    for (let i = 0; i < 3; i++) {
-      const a = i * 2.094;
-      p.box(0.024, 0.3, 0.013, i % 2 ? 0x4e6b32 : 0x5c7a37,
-        Math.cos(a) * 0.035, 0.14, Math.sin(a) * 0.035,
-        Math.sin(a) * 0.5, a, Math.cos(a) * 0.5);
-    }
-    return p.done();
-  }
 
   // The prototypes, for the asset turntable (tools/lab asset kit) only.
   CBZ.streetFurnitureProtos = {
     signPost: signPostProto, bollard: bollardProto, drain: drainProto, dumpster: dumpsterProto,
-    bags: bagProto, bike: bikeProto, litter: litterProto, weed: weedProto,
+    bags: bagProto, bike: bikeProto, litter: litterProto,
   };
 
   // =====================================================================
@@ -494,7 +484,6 @@
     const bags = fullFurniture ? DK.batch("trash-bags", bagProto(), { cls: "fine", cast: false }) : null;
     const bikes = fullFurniture ? DK.batch("bike", bikeProto(), { cls: "decor", cast: false }) : null;
     const litter = fullFurniture ? DK.batch("litter", litterProto(), { cls: "fine", cast: false }) : null;
-    const weeds = fullFurniture ? DK.batch("weeds", weedProto(), { cls: "fine", cast: false }) : null;
 
     // ---- sign helpers ----------------------------------------------------
     function post(x, z, nx, nz, postH) {
@@ -789,12 +778,12 @@
     });
 
     // =====================================================================
-    //  5) THE FINE GRAIN — litter in the gutter, weeds in the joints
+    //  5) THE FINE GRAIN — litter in the gutter
     // =====================================================================
     // Tiny, non-solid, and the first thing a weak tier drops. There is no
     // cheaper way to make a kerb stop reading as an extruded rectangle.
-    let litN = 0, weedN = 0;
-    const LIT_MAX = DK.count(320), WEED_MAX = DK.count(560);
+    let litN = 0;
+    const LIT_MAX = DK.count(320);
     if (fullFurniture) DK.eachKerb(city, 3.1, 0x4451, function (p) {
       const h = p.h;
       let did = false;
@@ -807,44 +796,10 @@
         });
         litN++; did = true;
       }
-      // weeds grow where the kerb meets the slab, and against wall bases
-      if (h > 0.42 && h < 0.78 && weedN < WEED_MAX) {
-        const wx = p.x - p.nx * 0.16 + p.nz * DK.h11(p.x, p.z, 0x4455) * 0.5;
-        const wz = p.z - p.nz * 0.16 - p.nx * DK.h11(p.x, p.z, 0x4455) * 0.5;
-        weeds.add(wx, gY(wx, wz), wz, {
-          ry: DK.h01(wx, wz, 0x4456) * 6.28,
-          sy: 0.55 + DK.h01(wx, wz, 0x4457) * 0.9,
-          sx: 0.7 + DK.h01(wz, wx, 0x4458) * 0.6,
-        });
-        weedN++; did = true;
-      }
       return did;
-      // litter and weeds are FLAT GRAIN with no collider — they are what makes
-      // an alley read as an alley, and they must never spend its budget.
+      // litter is FLAT GRAIN with no collider — it is what makes an alley
+      // read as an alley, and it must never spend its budget.
     }, { band: 1.0, free: { doorR: 1.6, ring: 0, props: false, alley: false } });
-
-    // weeds also creep up the base of every building wall
-    if (fullFurniture) DK.eachBuilding(city, function (bi) {
-      if (weedN >= WEED_MAX) return;
-      const fs = DK.buildingFaces(bi);
-      for (let f = 0; f < fs.length; f++) {
-        const fc = fs[f];
-        if (DK.isDoorFace(bi, fc)) continue;
-        const n = Math.max(1, Math.floor(fc.span / 3.4));
-        for (let k = 0; k < n && weedN < WEED_MAX; k++) {
-          const t = (-fc.span / 2) + (k + 0.5) * (fc.span / n);
-          const wx = fc.cx + (-fc.nz) * t + fc.nx * 0.22;
-          const wz = fc.cz + (fc.nx) * t + fc.nz * 0.22;
-          if (DK.h01(wx, wz, 0x4459) > 0.42) continue;
-          if (DK.onRoad(wx, wz, 0.2)) continue;
-          weeds.add(wx, gY(wx, wz), wz, {
-            ry: DK.h01(wx, wz, 0x445a) * 6.28,
-            sy: 0.5 + DK.h01(wx, wz, 0x445b) * 0.8,
-          });
-          weedN++;
-        }
-      }
-    });
 
     // ---- build (order is cosmetic; each is one draw) --------------------
     posts.build(root);
@@ -855,7 +810,6 @@
     if (bags) bags.build(root);
     if (bikes) bikes.build(root);
     if (litter) litter.build(root);
-    if (weeds) weeds.build(root);
     // hand the census to city/props.js's ratchet (CBZ.propPurgeAudit)
     if (CBZ.propPurgeCensus) CBZ.propPurgeCensus({ alleyRemoved: cutN, alleySolids: dumpN + bollN });
   }, { always: true });

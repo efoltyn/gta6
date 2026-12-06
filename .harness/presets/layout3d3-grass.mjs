@@ -1,0 +1,107 @@
+import { layout3dPreset } from "./lib/layout3d-stage.mjs";
+
+/* The grass lane: every loose grass blade and tuft is gone (the 3D grass
+   field round the camera, the dune grass, the pasture tufts, the kerb weeds,
+   the tufts on the backdrop hills), and the painted ground carries the grass.
+
+   HARNESS TRAP: on main, flying the camera to Coyle Valley farm left a mesh
+   whose buffer had been freed before it ever reached the GPU, and every
+   render after it threw "Cannot read properties of null (reading
+   'byteLength')" (the nature lane's open item). Each view below therefore
+   runs a second time after the sim has stepped (`again`) and first hides any
+   mesh in that state (it cannot be drawn on either build), noting what it
+   was in window.__grassBroken for the report. */
+const GUARD = `
+  (function () {
+    const R = CBZ.renderer, gl = R && R.getContext && R.getContext();
+    const K = gl && self.__cbzGLAttr && self.__cbzGLAttr.get(gl);
+    if (!K) return;
+    const out = window.__grassBroken || (window.__grassBroken = []);
+    CBZ.scene.traverse((o) => {
+      if (!o.visible || !o.geometry || !(o.isMesh || o.isLine || o.isPoints)) return;
+      const g = o.geometry, list = [];
+      for (const k in g.attributes) list.push([k, g.attributes[k]]);
+      if (g.index) list.push(["index", g.index]);
+      if (o.isInstancedMesh) { list.push(["instanceMatrix", o.instanceMatrix]); if (o.instanceColor) list.push(["instanceColor", o.instanceColor]); }
+      for (const [k, a] of list) {
+        const base = a.isInterleavedBufferAttribute ? a.data : a;
+        if (K.get(base)) continue;
+        if ((a.isInterleavedBufferAttribute ? a.data.array : a.array) != null) continue;
+        let n = o.name || "?", p = o.parent; for (let i = 0; i < 4 && p; i++, p = p.parent) n += " < " + (p.name || "?");
+        const w = new THREE.Vector3(); o.getWorldPosition(w);
+        out.push({ mesh: n, attr: k, geo: g.name || "", at: [Math.round(w.x), Math.round(w.z)], side });
+        o.visible = false;
+        return;
+      }
+    });
+  })();
+`;
+// eye level: stand at (x, z), look at (tx, tz); y from the drawn floor
+const EYE = `function eye(x, z, tx, tz, o) { o = o || {};
+  const fy = (q, r) => { const f = CBZ.floorAt ? CBZ.floorAt(q, r) : 0; return Number.isFinite(f) ? f : 0; };
+  const y = fy(x, z), ty = fy(tx, tz);
+  return Object.assign({ pos: [x, y + 1.65, z], look: [tx, ty + (o.aim == null ? 0.15 : o.aim), tz], fov: 66, stand: [x, y + 0.2, z], steps: 140, settleMs: 2500, again: true }, o); }`;
+const AIR = `function air(x, z, h, tx, tz, o) { const v = H.air(x, z, h, tx, tz, Object.assign({ steps: 120, settleMs: 3000, again: true }, o || {})); return v; }`;
+const PRE = GUARD + EYE + AIR;
+
+// the places, found the same way on both builds
+const PARK = `const P = H.lot((l, b) => b.park); if (!P) throw new Error("no park lot");`;
+const ROAD = `const RG = (CBZ.city.arena.regions || []).find((r) => r.name === "Coyle Road Link"); if (!RG) throw new Error("no Coyle Road Link");
+  const RX = (RG.minX + RG.maxX) / 2, RZ = RG.minZ + 0.42 * (RG.maxZ - RG.minZ);`;
+const FARM = `const FS = CBZ.farmlandSurface; let FX = 2050, FZ = -1430;
+  if (FS && FS.geometry && FS.geometry.parameters) { const W = FS.geometry.parameters.width - 16, D = FS.geometry.parameters.height - 16;
+    FX = FS.position.x - W / 2 + 130; FZ = FS.position.z + D / 2 - 140; }`;
+// a town house's front lawn: the house the survey found at (347, -2251)
+const HOUSE = `const HL = H.lots((l, b) => /^House$/i.test(String(b.name || "")) && Math.hypot(l.cx - 347, l.cz + 2251) < 4)[0];
+  if (!HL) throw new Error("no house at (347, -2251)"); const F = H.frame(HL.building);
+  const at = (d, l) => { const v = F.at(d, l, 0); return [v.x, v.z]; };`;
+const DUNE = `const PL = CBZ.cityBeachPalms && CBZ.cityBeachPalms(); const p0 = PL && PL.list && PL.list[0]; if (!p0) throw new Error("no beach palms");`;
+
+const subjects = [
+  { id: "grass-lawn-eye", kind: "fake3d", label: "A house's front lawn, where you stand",
+    focus: "BEFORE: loose blades of grass stuck up all over the lawn, dark spikes with bare gaps between. AFTER: no loose blades. The lawn is painted turf: blades in tufts, thin patches and darker thatch.",
+    view: PRE + HOUSE + `const a = at(-3.2, -5.5), b = at(-3.4, 9); return eye(a[0], a[1], b[0], b[1], { aim: 0.05 });` },
+  { id: "grass-lawn-air", kind: "fake3d", label: "The same lawns from the air",
+    focus: "BEFORE: the lawns round the houses wore a field of loose blades. AFTER: the same lawns, painted, with no loose blades.",
+    view: PRE + HOUSE + `const a = at(-16, -11), b = at(-3, 1); return air(a[0], a[1], 12, b[0], b[1]);` },
+  { id: "grass-park-eye", kind: "fake3d", label: "Downtown park, where you stand",
+    focus: "BEFORE: the park lawn bristled with loose dark blades. AFTER: no loose blades. A kept lawn with mowing stripes, blades and tufts painted into the turf.",
+    view: PRE + PARK + `return eye(P.cx - 5, P.cz + 21, P.cx - 5, P.cz + 2, { aim: 0.2 });` },
+  { id: "grass-park-air", kind: "fake3d", label: "Downtown park from the air",
+    focus: "BEFORE: loose blades over every lawn of the park. AFTER: the lawns are painted turf with mowing stripes; the hedges, trees and benches are all still there.",
+    view: PRE + PARK + `return air(P.cx - 26, P.cz + 24, 12, P.cx - 6, P.cz + 6);` },
+  { id: "grass-verge-eye", kind: "fake3d", label: "A country road's verge, where you stand",
+    focus: "BEFORE: a band of loose blades along the road, then a meadow of them. AFTER: no loose blades. The mown verge and the field behind it are painted grass.",
+    view: PRE + ROAD + `return eye(RX + 11, RZ, RX + 7, RZ - 34, { aim: 0.1 });` },
+  { id: "grass-verge-air", kind: "fake3d", label: "The same road from the air",
+    focus: "BEFORE: loose blades up to the road's edge. AFTER: a gravel shoulder, a mown verge and the field, all painted.",
+    view: PRE + ROAD + `return air(RX + 26, RZ + 16, 13, RX + 6, RZ - 4);` },
+  { id: "grass-meadow-eye", kind: "fake3d", label: "Open meadow, where you stand",
+    focus: "BEFORE: knee-high loose blades, seed heads and flowers out to sixty metres, then bare paint. AFTER: no loose blades. The meadow is painted grass all the way out, with no edge where the blades stopped.",
+    view: PRE + ROAD + `return eye(RX + 130, RZ, RX + 168, RZ - 26, { aim: 0.1 });` },
+  { id: "grass-meadow-air", kind: "fake3d", label: "The same meadow from the air",
+    focus: "BEFORE: a disc of loose blades round where you stood. AFTER: the meadow is painted grass, the same near and far.",
+    view: PRE + ROAD + `return air(RX + 112, RZ + 18, 14, RX + 134, RZ - 2);` },
+  { id: "grass-metro-eye", kind: "fake3d", label: "A park in Kingsport, where you stand",
+    focus: "BEFORE: loose dark blades over a lawn that was green velvet under them. AFTER: no loose blades. The lawn is painted turf with blades and tufts, mowing stripes kept.",
+    view: PRE + `return eye(-3080, 2425, -3050, 2452, { aim: 0.1 });` },
+  { id: "grass-beach-eye", kind: "fake3d", label: "The beach dune, where you stand",
+    focus: "BEFORE: clumps of loose dune grass and sea oats stuck up out of the dune. AFTER: no loose tufts. The dune is wind-rippled sand behind its sand fence.",
+    view: PRE + DUNE + `return eye(p0.x - 10, p0.z - 9, p0.x + 14, p0.z - 3, { aim: 0.4 });` },
+  { id: "grass-beach-air", kind: "fake3d", label: "The beach dune from the air",
+    focus: "BEFORE: rows of loose grass tufts along the dune. AFTER: the dune is sand, with its fence, crossovers and palms.",
+    view: PRE + DUNE + `return air(p0.x - 16, p0.z - 22, 12, p0.x + 4, p0.z - 3);` },
+  { id: "grass-farm-eye", kind: "fake3d", label: "A farm pasture, where you stand",
+    focus: "BEFORE: a flat green sheet with a loose tuft of blades dropped on it every twenty metres. AFTER: no loose tufts. The pasture is painted grass up close, like the meadow round the farm.",
+    view: PRE + FARM + `return eye(FX, FZ, FX + 30, FZ - 22, { aim: 0.1, steps: 200, settleMs: 4000 });` },
+  { id: "grass-farm-air", kind: "fake3d", label: "The farm from the air",
+    focus: "BEFORE: loose tufts scattered over the pasture. AFTER: the pasture is painted grass; the crops, hedges and fences are all still there.",
+    view: PRE + FARM + `return air(FX - 40, FZ + 34, 24, FX + 6, FZ - 4, { steps: 160, settleMs: 4000 });` },
+];
+
+export default layout3dPreset({
+  id: "layout3d3-grass",
+  title: "Grass: no loose blades",
+  description: "Every loose grass blade and tuft taken out; the painted ground carries the grass",
+  subjects,
+});

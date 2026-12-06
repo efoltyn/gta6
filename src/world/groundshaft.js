@@ -840,10 +840,13 @@
                 the beach ring, its tone from CBZ.island.grassColorAt /
                 dustColorAt
        city     CBZ.streetKit.regionAt   0 carriageway, 1 footway, 2 lot
-                (city/streetkit.js), and on a lot CBZ.groundCover (the lot
-                splat's own grass answer: city/cityground.js coverAt) says
-                lawn or paving; off the street grid, CBZ.detailKit.onRoad
-                (the city road records) and the cover registry again
+                (city/streetkit.js), and on a lot the lot ground itself says
+                lawn, earth or paving (city/cityground.js surfaceAt, the
+                painter's own rule at that point); off the street grid,
+                CBZ.detailKit.onRoad (the city road records), then a metro's
+                floor (city/metro_ground.js kindAt: its lawns, yards, plazas
+                and fields); outside every street, lot, metro and region the
+                country is turf
        nothing  the caller's `surface` hint, which only a world with no
                 surface records of its own (a lab page) ever reaches
      ============================================================ */
@@ -853,7 +856,30 @@
   // asphalt reads ~0.05, a concrete footway ~0.28, bare earth ~0.12)
   const TONE = { road: [0.052, 0.051, 0.05], walk: [0.29, 0.28, 0.26], bare: [0.15, 0.115, 0.08] };
   const SOIL_LIN = [0.051, 0.041, 0.030];
-  const _cov = {};
+  /* a metro's floor at a point: road, walk, turf (its lawns and the yards
+     of a lawned block), bare (a field), or null where no metro stands */
+  function metroSurface(x, z) {
+    const L = CBZ.metroCities || [], MG = CBZ.metroGround, FK = MG && MG.FK;
+    if (!FK) return null;
+    for (let i = 0; i < L.length; i++) {
+      const S = L[i] && L[i].solve;
+      if (!S || !S.kindAt) continue;
+      const k = S.kindAt(x, z);
+      if (!k) continue;                                        // FK.none: not this metro
+      if (k === FK.road || k === FK.padRoad || k === FK.elev || k === FK.rail) return "road";
+      if (k === FK.lawn) return "turf";
+      if (k === FK.field) return "bare";
+      if (k === FK.lot) {
+        // a block's yard is lawn unless the block is paved through
+        for (const b of S.blocks || []) {
+          if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+          return (b.plaza || b.lotAll || b.use === "cbd" || b.use === "midtown" || (b.use === "industrial" && !(b.src && b.src.yardBase))) ? "walk" : "turf";
+        }
+      }
+      return "walk";
+    }
+    return null;
+  }
   /* surfaceAt(x, z, out) -> out { kind: "road"|"walk"|"turf"|"bare",
      tone: linear rgb of the surface, torn: linear rgb of a torn clod of it }
      `hint` is the caller's last-resort guess (see above). */
@@ -885,15 +911,20 @@
       if (reg === 0) kind = "road";
       else if (reg === 1) kind = "walk";
       else {
-        const DK = CBZ.detailKit;
+        const DK = CBZ.detailKit, CG = CBZ.cityGround;
+        const q = CG && CG.surfaceAt ? CG.surfaceAt(x, z) : null;
         if (reg === -1 && DK && DK.onRoad && DK.onRoad(x, z, 0)) kind = "road";
+        else if (q) {
+          // inside a lot splat: lawn, bare earth (beds, gravel, a cleared
+          // slab) or paving (the parking, the squares, the passages)
+          if (q.grass > 0.3) { kind = "turf"; out.tone[0] = q.tone[0]; out.tone[1] = q.tone[1]; out.tone[2] = q.tone[2]; grass = out.tone; }
+          else kind = q.earth > 0.5 ? "bare" : (q.asphalt > 0.5 ? "road" : "walk");
+        } else if (reg === 2) kind = "walk";
         else {
-          const owned = CBZ.groundCover ? CBZ.groundCover.at(x, z, _cov) : false;
-          if (owned && _cov.g > 0.3) {
-            kind = "turf";
-            out.tone[0] = _cov.r; out.tone[1] = _cov.gr; out.tone[2] = _cov.b;
-            grass = out.tone;
-          } else if (owned || reg === 2) kind = "walk";      // a paved lot, a plaza, a yard
+          kind = metroSurface(x, z);
+          // the open country between everything that was built: meadow
+          // (inside a region its own ground decides: the caller's hint)
+          if (!kind && !(CBZ.cityAnyRegion && CBZ.city && CBZ.city.arena && CBZ.cityAnyRegion(CBZ.city.arena, x, z, 0))) kind = "turf";
         }
       }
     }

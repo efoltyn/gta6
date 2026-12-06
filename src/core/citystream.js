@@ -685,9 +685,6 @@
     if (job.los && CBZ.losBlockers) { for (const m of job.los) CBZ.losBlockers.push(m); job.los = null; }
     job.state = "built";
     if (!inSync && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    if (job.rect && CBZ.grassField && CBZ.grassField.invalidate) {
-      CBZ.grassField.invalidate(job.rect.minX - 24, job.rect.maxX + 24, job.rect.minZ - 24, job.rect.maxZ + 24);
-    }
   }
   function settle(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
@@ -716,9 +713,6 @@
       try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(it.o); } catch (e) {}
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
-    }
-    if (job.rect && CBZ.grassField && CBZ.grassField.invalidate) {
-      CBZ.grassField.invalidate(job.rect.minX - 24, job.rect.maxX + 24, job.rect.minZ - 24, job.rect.maxZ + 24);
     }
   }
 

@@ -396,14 +396,7 @@
     m.userData.surfaceOwner = "govcomplex";
     m.name = "gov-" + name + "-surface";
     root.add(m);
-    // what this site's ground IS, for the grass (section 6b): a lawn grows it, a slab does not
-    if (_curSite) _padLawn[_curSite] = surf === "lawn" || surf === "lawnB" || isGreen(hex);
     return m;
-  }
-  const _padLawn = Object.create(null);
-  function isGreen(hex) {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
-    return g > r * 1.1 && g > b * 1.2;
   }
 
   // A STRAIGHT RUN of solid wall, split around an optional gate gap, as one
@@ -4785,7 +4778,6 @@
       slab: function (root, x, z, w, d, hex, y) {
         slab(root, x, z, w, d, hex, y);
         const r = { minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y: y };
-        if (isGreen(hex)) r.lawn = true;          // grass grows on it (section 6b)
         EG.rects.push(r);
         return r;
       },
@@ -7545,99 +7537,8 @@
     // every enterable shell each complex raised ({site, b, name}): the walk
     // check (tools/estate-check.mjs) and any audit read the real buildings
     CBZ.govShells = function () { return _shells.slice(); };
-    /* NO GRASS INSIDE A BUILDING. The backcountry's ground cover
-       (world/grassfield.js) knows the complexes' pads only as meadow, so real
-       blades grew up through the floors of the Capitol's chambers. Every
-       shell this file stands answers for its own footprint: none. (The
-       lawns, the parterres and the mall keep theirs.) */
-    if (CBZ.groundCover && CBZ.groundCover.register) {
-      CBZ.groundCover.register("govshells", function (x, z, out) {
-        for (let i = 0; i < _shells.length; i++) {
-          const sb = _shells[i].b;
-          if (!sb) continue;
-          const hw = sb.w / 2 + 0.5, hd = sb.d / 2 + 0.5;
-          if (x > sb.ox - hw && x < sb.ox + hw && z > sb.oz - hd && z < sb.oz + hd) { out.g = 0; return true; }
-        }
-        return false;
-      }, 6);
-    }
-    /* NO GRASS THROUGH THE PAVING EITHER (section 6b). Meadow grew through
-       every plaza, drive, car park and forecourt, and through the approach
-       roads this file lays. Each built complex now answers for its whole
-       plot: paving, asphalt, setts, gravel and kerbs grow nothing; its
-       lawns grow a mown lawn. */
-    if (CBZ.groundCover && CBZ.groundCover.register) CBZ.groundCover.register("govgrounds", govCoverAt, 7);
     if (CBZ.flags) CBZ.flags.flush();     // the complexes' flags, one pool per design and cell
   }, 42);
-
-  /* ====================================================================
-     §6b  WHAT GROWS ON A COMPLEX'S GROUND (world/grassfield.js asks).
-
-     The continent's cover knows these plots only as meadow. A site that has
-     been BUILT owns every point inside its rect: the surfaces it filed in
-     its ground record (ESTATE_GROUND: the same rects estateGroundAt answers
-     heights from) are hard unless they were laid as lawn, and the rest is
-     whatever the site's pad is (a lawn on the estates and the Capitol, a
-     slab on the compounds). The approach roads are hard for their width.
-     Asked per blade sample: rect tests only, the site rect first.
-     ==================================================================== */
-  let _lawnCol = null;
-  const _roadRects = { n: -1, list: [] };
-  function coverRoads() {
-    let n = 0;
-    for (let i = 0; i < SITES.length; i++) n += (SITES[i].roads || []).length;
-    if (n === _roadRects.n) return _roadRects.list;
-    const L = [];
-    for (let i = 0; i < SITES.length; i++) {
-      const R = SITES[i].roads || [];
-      for (let k = 0; k < R.length; k++) {
-        const r = R[k];
-        if (!r || !isFinite(r.x) || !isFinite(r.z) || !r.len) continue;
-        const hw = (r.w || 18) / 2 + 0.6, hl = r.len / 2 + 0.6;
-        L.push(r.vertical ? r.x - hw : r.x - hl, r.vertical ? r.x + hw : r.x + hl, r.vertical ? r.z - hl : r.z - hw, r.vertical ? r.z + hl : r.z + hw);
-      }
-    }
-    _roadRects.n = n; _roadRects.list = L;
-    return L;
-  }
-  function govCoverAt(x, z, out) {
-    for (let i = 0; i < SITES.length; i++) {
-      const s = SITES[i], R = s.rect;
-      if (!R || !s.built || x < R.minX || x > R.maxX || z < R.minZ || z > R.maxZ) continue;
-      if (s._eg === undefined) {
-        s._eg = null;
-        for (let k = 0; k < ESTATE_GROUND.length; k++) if (ESTATE_GROUND[k].rect === R) { s._eg = ESTATE_GROUND[k]; break; }
-      }
-      let lawn = !!_padLawn[s.id], y = YP;
-      const E = s._eg;
-      if (E) {
-        // the topmost thing drawn here decides: a walk over a lawn is a walk
-        let top = -1;
-        const rs = E.rects;
-        for (let k = 0; k < rs.length; k++) {
-          const r = rs[k];
-          if (r.y >= top && x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) { top = r.y; lawn = !!r.lawn; y = r.y; }
-        }
-        const ds = E.discs;
-        for (let k = 0; k < ds.length; k++) {
-          const d = ds[k];
-          if ((x - d.x) * (x - d.x) + (z - d.z) * (z - d.z) <= d.r * d.r) { lawn = false; break; }
-        }
-      }
-      out.g = 0;
-      if (!lawn) return true;
-      // a mown lawn: short, even, the lawn's own green under it
-      if (!_lawnCol) _lawnCol = CBZ.groundLinear ? CBZ.groundLinear(SURF.lawn.tint) : new THREE.Color(0x1c2a12);
-      out.g = 1; out.y = y; out.wild = 0; out.h = 0.55; out.dry = 0.05; out.flw = 0;
-      out.r = _lawnCol.r; out.gr = _lawnCol.g; out.b = _lawnCol.b;
-      return true;
-    }
-    const L = coverRoads();
-    for (let k = 0; k < L.length; k += 4) {
-      if (x >= L[k] && x <= L[k + 1] && z >= L[k + 2] && z <= L[k + 3]) { out.g = 0; return true; }
-    }
-    return false;
-  }
 
   /* ====================================================================
      §7  THE TICK — successions, the deferred floor ladder, and respawn.

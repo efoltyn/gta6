@@ -455,7 +455,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=r187a"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2"></script>
+<script src="src/core/citystream.js?v=ph1122b+house1122r2-ph2+grass1206"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -553,7 +553,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (asphalt, concrete, plaster, metal, dirt, grass, sand, wood, glass grime).
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
-<script src="src/world/textures_surface.js?v=r187d"></script>
+<script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
 <script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
@@ -1132,7 +1132,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE SHAFT IS SHARED: world/groundshaft.js owns every hole in the ground
      (survival sinkholes today, CITY_SINKHOLES tomorrow). Must precede
      systems/disasters.js so the roster finds CBZ.groundShaft at load. -->
-<script src="src/world/groundshaft.js?v=alpha1122"></script>
+<script src="src/world/groundshaft.js?v=alpha1122+grass1206"></script>
 <!-- THE SINKHOLE EVENT (warning, cover collapse, calving, what goes in) reads
      the shaft through CBZ.groundShaftKit, so it loads right after it. -->
 <script src="src/world/sinkhole.js?v=norim1020"></script>
@@ -1339,9 +1339,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/exec_office.js?v=winfall1203"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929"></script>
-<script src="src/city/beach.js?v=plan1122+l3d1205"></script>
+<script src="src/city/beach.js?v=plan1122+l3d1205+grass1206"></script>
 <script src="src/city/quayside.js?v=shore1205"></script>
-<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh"></script>
+<script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
 <script src="src/city/worldmap.js?v=plan1122-ph2"></script>
@@ -1457,7 +1457,7 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1"></script>
+<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+grass1206"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
 <script src="src/city/outskirts_kit.js?v=l3d1205"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
@@ -1475,10 +1475,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/army.js?v=inf1028f"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
-<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4"></script>
+<script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+grass1206"></script>
 <script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206"></script>
-<script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh"></script>
+<script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+grass1206"></script>
 <script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205"></script>
 <script src="src/city/snowboard.js?v=c1122"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
@@ -1492,10 +1492,10 @@ document.body.appendChild(b);}}catch(e){}})();
      bestiary's chicken; it reads units/kit/loft.js (below) only when a body
      is built. -->
 <script src="src/world/birdkit.js?v=bird1122e"></script>
-<!-- 4d-3. WILD NATURE — lush instanced trees/rocks/grass forested onto the
+<!-- 4d-3. WILD NATURE — lush instanced trees forested onto the
      far backdrop relief (world/terrain.js). Self-registers as a high-order
      landmass; runs via cityWorldGeo after terrain + biomes exist. -->
-<script src="src/world/wildnature.js?v=crow1122a+nat1206"></script>
+<script src="src/world/wildnature.js?v=crow1122a+nat1206+grass1206"></script>
 <!-- 4d-4. WILDLIFE + HUNTING + DOGS. The bestiary (defineSpecies) loads FIRST,
      then every biome batch of species, then the hunting engine and the dog
      companion system (both self-register as high-order landmasses). -->
@@ -2084,17 +2084,13 @@ document.body.appendChild(b);}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/precinct_site.js?v=wm2a"></script>
+<script src="src/city/precinct_site.js?v=wm2a+grass1206"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
 <script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh"></script>
 <script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g"></script>
-<!-- REAL GRASS (owner: "when you walk on grass it's just fucking green"): instanced lit blades round
-     the camera on every grass surface, fed by CBZ.groundCover (the ONE land-use + ground-colour
-     query: cityground 10, metro_ground 20, continent 90 register into it, so it loads before them). -->
-<script src="src/world/grassfield.js?v=r187a"></script>
-<script src="src/city/metro_ground.js?v=r187c"></script>
+<script src="src/city/metro_ground.js?v=r187c+grass1206"></script>
 <script src="src/city/metro.js?v=iphone1201b+safe1203"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh"></script>
 <script src="src/city/spawnplaces.js?v=sim2"></script>
@@ -2146,7 +2142,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pad + the footway breakup (city/cityground.js). Runtime-only: world.js
      and streetkit.js call it inside buildCity; it registers its paint pass
      at landmass order 68, so it loads after worldmap.js and approach.js. -->
-<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205"></script>
+<script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206"></script>
 <!-- what stands behind downtown's buildings: car parks, the fenced yards, the ball court, the squares' trees (city/downtown_plan.js says where) -->
 <script src="src/city/downtown_blocks.js?v=plan1205"></script>
 <!-- FISHING (owner: the world had a "Fisherman" title and nobody wearing it;
@@ -2539,7 +2535,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/river.js?v=plan1122"></script>
 <!-- THE CONTINENT: runs after every landmass builder (order 97) and fills the
      ocean between POIs with walkable backcountry — one world, not circles. -->
-<script src="src/city/continent.js?v=iphone1201+nat1206"></script>
+<script src="src/city/continent.js?v=iphone1201+nat1206+grass1206"></script>
 <script src="src/city/demographics.js?v=world1"></script>
 <!-- X6: the affinity matrix (country/state/city relations) — after
      countries.js (CBZ.COUNTRIES) and officials.js/polity.js (both already
@@ -2707,7 +2703,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f"></script>
+<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f+grass1206"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -2926,9 +2922,9 @@ document.body.appendChild(b);}}catch(e){}})();
        - detail_kit.js FIRST; the other four only register passes into it.
        - street_furniture.js before building_dress.js — it owns the shared sign
          atlas texture the house-number plates reuse. -->
-<script src="src/world/detail_kit.js?v=detail1x"></script>
+<script src="src/world/detail_kit.js?v=detail1x+grass1206"></script>
 <script src="src/world/utility_lines.js?v=detail1t"></script>
-<script src="src/world/street_furniture.js?v=r187a"></script>
+<script src="src/world/street_furniture.js?v=r187a+grass1206"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
 <script src="src/world/building_dress.js?v=roof1-st1+bld1122b"></script>
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f"></script>

@@ -4,9 +4,9 @@
    WHY this exists: the playable world is flat (terrainHeight ≈ 0 across
    the city / biomes / islands) but the FAR BACKDROP ring rises into hills
    and mountain foothills (see world/terrain.js). Those hills were bare.
-   This module FORESTS them — thousands of stylized low-poly trees, rocks
-   and grass tufts blanketing the relief so the horizon reads as a lush,
-   forested land instead of an empty grey shell. Pure backdrop: it only
+   This module FORESTS them — thousands of stylized low-poly trees
+   blanketing the relief so the horizon reads as a lush, forested land
+   instead of an empty grey shell. Pure backdrop: it only
    ever scatters where the ground has RISEN (groundY > 0.5), so it never
    touches anything playable and adds zero gameplay risk.
 
@@ -20,7 +20,12 @@
                    silhouette, the 4th species; cheaper than the others)
      • rocks     = REMOVED (WILD_ROCK_SCATTER, default false — see the block
                    above the geometry; the rng draws are kept)
-     • grass     = 1 cross-billboard IM   (capped count)
+     • grass     = NONE. The loose grass tufts (3-quad cross-billboards)
+                   were deleted with every other loose blade in the game
+                   (owner, 2026-12: "I don't think we need any of those
+                   blades of grass"); the ground's own paint is the grass.
+                   Their rng draws stay (DEAD DRAWS below), so no tree and no
+                   crow's home moves.
    Every crown and every trunk comes out of world/treeaudit.js §2's ONE tree
    grammar, so a species here differs from a species anywhere else in the
    game by taper / tier count / colour — never by belonging to a different
@@ -316,8 +321,8 @@
     // already deleted from the basin. THE RNG DRAWS STAY (the dead-draw
     // pattern): every candidate is still drawn and every accepted rock still
     // consumes its four transform draws, because this is a SHARED seeded
-    // stream — dropping the loop would re-deal every tree, grass tuft and
-    // bird home in the whole backdrop for a reason unrelated to the ask.
+    // stream — dropping the loop would re-deal every tree and bird home in
+    // the whole backdrop for a reason unrelated to the ask.
     // What goes is the geometry. Flip the flag true and the field returns.
     // NO SMALL-ROCK REPLACEMENT HERE ON PURPOSE: this scatter only ever lands
     // on the un-walkable backdrop relief (groundY > 0.5), so a boot-sized
@@ -327,36 +332,14 @@
     const ROCKS = !!(CBZ.CONFIG && CBZ.CONFIG.WILD_ROCK_SCATTER === true);
     const rockGeo = ROCKS ? new THREE.IcosahedronGeometry(1, 0) : null;
 
-    // grass/shrub tuft: a 3-quad cross-billboard (cheap, reads as a tuft from
-    // any angle). Built by hand so it is one small merged geometry; each quad
-    // has its base at y=0 (so per-instance Y-scale grows the blade upward).
-    const grassGeo = (function () {
-      const BGU = THREE.BufferGeometryUtils;
-      const merge = BGU && BGU.mergeBufferGeometries && BGU.mergeBufferGeometries.bind(BGU);
-      if (merge) {
-        const quads = [];
-        for (let i = 0; i < 3; i++) {
-          const q = new THREE.PlaneGeometry(1, 1);
-          q.translate(0, 0.5, 0);                      // base on the ground
-          q.rotateY((i / 3) * Math.PI);                // fan three blades into a cross/star
-          quads.push(q);
-        }
-        const g = merge(quads, false);
-        if (g) return g;
-      }
-      // fallback (BufferGeometryUtils absent): a single upright quad
-      const f = new THREE.PlaneGeometry(1, 1);
-      f.translate(0, 0.5, 0);
-      return f;
-    })();
-
     // ============================================================
     //  SCATTER — grid-jitter over the wilderness window. For each candidate:
     //  reject if inside the playfield AABB, reject water (groundY<0.3), reject
     //  flat playable ground (groundY<0.5 — only the backdrop relief qualifies),
     //  reject steep cliffs (normal.y<0.6). Survivors are sorted into species.
     // ============================================================
-    const conifers = [], broadleaves = [], birches = [], snags = [], rockList = [], grasses = [];
+    const conifers = [], broadleaves = [], birches = [], snags = [], rockList = [];
+    let tufts = 0;       // the deleted grass tufts, counted for their dead draws
     const STEP = V3 ? 48 : 26;                        // grid pitch (jittered)
     const J = STEP * 0.62;                            // jitter amplitude
     // Scatter caps are FIXED at the full-fat values now. They used to read
@@ -405,14 +388,12 @@
         // the treeline fades to nothing, the snowline is absolute).
         const r = rng();
 
-        // GRASS / SHRUB tuft (its own scatter density — many, but capped).
-        // Legacy: below y=14 only. V3: the lower half of the vegetation band,
-        // denser where the tree density is (meadows share the moisture).
-        const grassOK = V3 ? (hit.alt < 0.5 && rng() < 0.30 + hit.dens * 0.40)
+        // THE GRASS TUFT THAT WAS HERE: deleted, its draws kept (DEAD DRAWS:
+        // the test, then its size and its turn), so the trees and rocks
+        // below and the crows after them keep their places.
+        const tuftOK = V3 ? (hit.alt < 0.5 && rng() < 0.30 + hit.dens * 0.40)
           : (y < 14 && rng() < 0.55);
-        if (grassOK && grasses.length < CAP_GRASS) {
-          grasses.push({ x, z, y, s: 0.6 + rng() * 1.3, rot: rng() * 6.28 });
-        }
+        if (tuftOK && tufts < CAP_GRASS) { rng(); rng(); tufts++; }
         // ROCKS — sparse, more on steeper ground; V3 adds altitude scree
         // (rockfields climb PAST the treeline where trees no longer root).
         const rockP = V3 ? (0.045 + hit.alt * 0.10 + (hit.ny < 0.78 ? 0.05 : 0))
@@ -506,7 +487,7 @@
           birches.push({ x, z, y: 0, h, tr: 0.6 + rng() * 0.4, rot, lean,
             cR: h * (0.26 + rng() * 0.1), cH: h * (0.34 + rng() * 0.14), cY: h * (0.74) });
         }
-        if (rng() < 0.5) grasses.push({ x, z, y: 0, s: 0.6 + rng() * 1.2, rot: rng() * 6.28 });
+        if (rng() < 0.5) { rng(); rng(); tufts++; }      // a deleted tuft's dead draws
       }
     }
 
@@ -523,7 +504,7 @@
       list.sort(function (a, b) { return h(a) - h(b); });
     }
     lodShuffle(conifers, 101); lodShuffle(broadleaves, 102); lodShuffle(birches, 103);
-    lodShuffle(snags, 104); lodShuffle(rockList, 105); lodShuffle(grasses, 106);
+    lodShuffle(snags, 104); lodShuffle(rockList, 105);
 
     // ============================================================
     //  BUILD the InstancedMeshes. Helper builds one species (trunk + crown)
@@ -699,8 +680,8 @@
     //  ROCKS — one instanced icosahedron, grey/brown per-instance, flatShaded.
     //  DEAD-DRAWN when WILD_ROCK_SCATTER is false (the default): the loop
     //  still runs and still burns its two colour draws per rock, because the
-    //  GRASS block below reads the very same seeded stream and would
-    //  otherwise be re-tinted by a flag that has nothing to do with grass.
+    //  crows below read the very same seeded stream and would otherwise be
+    //  moved by a flag that has nothing to do with them.
     //  Only the InstancedMesh is withheld. This is the DESERT_ROCK_SCATTER
     //  pattern, verbatim.
     // ============================================================
@@ -733,36 +714,9 @@
       }
     }
 
-    // ============================================================
-    //  GRASS / SHRUB TUFTS — one instanced cross-billboard, capped count.
-    //  DoubleSide so the cross reads from any camera angle; the tuft sits on
-    //  the ground (base at y=0 in geo space) and is scaled small.
-    // ============================================================
-    if (grasses.length) {
-      const grassMat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
-      grassMat._shared = true;
-      const NG = grasses.length;
-      const grassIM = new THREE.InstancedMesh(grassGeo, grassMat, NG);
-      grassIM.castShadow = false;                      // tufts don't need to cast (perf)
-      grassIM.receiveShadow = true;
-      grassIM.frustumCulled = false;
-      const gCol = new Float32Array(NG * 3);
-      for (let i = 0; i < NG; i++) {
-        const t = grasses[i];
-        dummy.position.set(t.x, t.y, t.z);
-        dummy.rotation.set(0, t.rot, 0);
-        dummy.scale.set(t.s * 1.3, t.s * 1.6, t.s * 1.3);
-        dummy.updateMatrix();
-        grassIM.setMatrixAt(i, dummy.matrix);
-        col.setRGB(0.22 + rng() * 0.16, 0.40 + rng() * 0.18, 0.14 + rng() * 0.08);
-        gCol[i * 3] = col.r; gCol[i * 3 + 1] = col.g; gCol[i * 3 + 2] = col.b;
-      }
-      grassIM.instanceColor = new THREE.InstancedBufferAttribute(gCol, 3);
-      grassIM.instanceMatrix.needsUpdate = true;
-      grassIM.userData.sceneryScale = true;
-      root.add(grassIM);
-      lodIMs.push({ im: grassIM, full: NG });
-    }
+    // the deleted grass tufts' colour draws (three a tuft): the crows'
+    // homes below come out of this same stream
+    for (let i = 0; i < tufts * 3; i++) rng();
 
     // ---- LIVE density LOD: the perf/quality slider thins the scatter -------
     // instantly by shrinking each InstancedMesh's draw count (tier 0 renders
@@ -993,7 +947,7 @@
       //  body reads, the colliders (walls, fences, cars, trunks, posts), the
       //  roofs and decks over a point, the water, the roads
       // ============================================================
-      const _colQ = [], _roads = [], _ray = { hit: false }, _cover = { g: 0 };
+      const _colQ = [], _roads = [], _ray = { hit: false };
       // what a crow stands on: the ground a walking body reads, near the terrain
       function landY(x, z) {
         const g = groundY(x, z);
@@ -1064,10 +1018,13 @@
         _colQ.length = 0;
         return e;
       }
+      // a field to forage: open country the world plan leaves as meadow
+      // (not desert, not woodland), off the water. (This asked the 3D
+      // grass's cover registry, which went with the blades.)
       function grassAt(x, z) {
-        if (!CBZ.continentCoverAt) return false;
-        _cover.g = 0;
-        try { return !!CBZ.continentCoverAt(x, z, _cover) && _cover.g > 0.4; } catch (e) { return false; }
+        const WP = CBZ.worldPlan;
+        if (!WP || !WP.coverAt || wet(x, z)) return false;
+        return WP.coverAt(x, z, "desert") < 0.3 && WP.coverAt(x, z, "forest") < 0.4;
       }
       // a straight flight line clear of every collider (bands honoured)
       function airClear(ax, ay, az, bx, by, bz) {
@@ -1723,7 +1680,7 @@
     return {
       conifers: conifers.length, broadleaves: broadleaves.length,
       birches: birches.length, snags: snags.length,
-      rocks: rockList.length, grass: grasses.length,
+      rocks: rockList.length,
       usedTerrain: haveTerrain,
     };
   };
