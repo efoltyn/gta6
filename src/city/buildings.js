@@ -10149,16 +10149,18 @@
     for (const s of [-1, 1]) put("brass", new THREE.CylinderGeometry(0.03, 0.03, 0.07, 10).rotateZ(Math.PI / 2), OUT, s * (HALF - 0.08), TOP - 0.03);
     // the carpet: from the door out past the rope, a hair proud of the pavement
     put("carpet", new THREE.BoxGeometry(1.5, 0.012, 3.0), 1.55, 0, 0.026);
-    // the canopy over the door, its two tie rods back to the wall, the strip light under its front edge
-    const CY = DOORH + 0.45;
-    put("dark", new THREE.BoxGeometry(3.2, 0.12, 1.1), 0.58, 0, CY);
+    // the canopy over the door, under the fascia and between the window
+    // bays' awnings (signAwning), its two tie rods back to the wall, the
+    // strip light under its front edge
+    const CY = DOORH + 0.11;
+    put("dark", new THREE.BoxGeometry(2.0, 0.12, 1.1), 0.58, 0, CY);
     for (const s of [-1, 1]) {
       // from the wall 0.8 m over the canopy down to its front edge
       const rod = new THREE.CylinderGeometry(0.012, 0.012, 1.27, 6);
       rod.rotateX(-Math.atan2(1.03, 0.74));
-      put("dark", rod, 0.535, s * 1.35, CY + 0.43);
+      put("dark", rod, 0.535, s * 0.85, CY + 0.43);
     }
-    put("glow", new THREE.BoxGeometry(3.0, 0.03, 0.05), 1.08, 0, CY - 0.075);
+    put("glow", new THREE.BoxGeometry(1.85, 0.03, 0.05), 1.08, 0, CY - 0.075);
     const MATS = {
       brass: mat(0xcaa64a, { emissive: 0xcaa64a, ei: 0.18 }), dark: mat(0x1e1d22), velvet: mat(0x8a1f2b),
       carpet: mat(0x7a141f), glow: mat(0xe85d8a, { emissive: 0xe85d8a, ei: 0.95 }),
