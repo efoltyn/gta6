@@ -1011,6 +1011,7 @@ CBZ.addLandmass(function(city){
     // written against CBZ.venueSite, which went with speedway_structures.js
     // and never came back: neither ever built a bay. Deleted; the ground car
     // parks in 4c below are the arena's parking.)
+    var lots=[];     // (the pole lots: none now; the lamps and the car-park staff below walk this list)
     siteInfo.bays=siteInfo.onSiteBays+siteInfo.overflowBays;
     // ---- 4c. THE GROUND CAR PARKS. Everything above hangs on CBZ.venueSite,
     //          and nothing in the game defines it: the on-site bays and the
