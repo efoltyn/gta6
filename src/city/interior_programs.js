@@ -4268,14 +4268,6 @@
     const p = F.P(d, l);
     finPrim(F, kind, FIN_CYL, p.x, y0, y1, p.z, dia, dia, 0, col, caps, seg);
   }
-  // in the frame: a lying round from (d0, l0) to (d1, l1) at height yc, dia across
-  function finRod(F, kind, d0, l0, d1, l1, yc, dia, col, caps, seg, diaV) {
-    const a = F.P(d0, l0), c = F.P(d1, l1);
-    const vx = c.x - a.x, vz = c.z - a.z, L = Math.hypot(vx, vz);
-    if (L < 0.002) return;
-    const dv = diaV != null ? diaV : dia;
-    finPrim(F, kind, FIN_HCYL, (a.x + c.x) / 2, yc - dv / 2, yc + dv / 2, (a.z + c.z) / 2, L, dia, Math.atan2(-vz, vx), col, caps, seg);
-  }
   // an oriented finish box, building-local (a facet of the Oval)
   function finOBox(F, kind, x, y0, y1, z, w, dep, yaw, col, mask) {
     if (!(y1 > y0) || !(w > 0.002) || !(dep > 0.002)) return;
@@ -8905,20 +8897,53 @@
     hallBack(h, P, anchors, "office");
     return cvOut(anchors);
   }
-  // THE MAYOR'S FLOOR: the mayor's office, the anteroom, the deputy's office
+  /* THE MAYOR'S FLOOR. It was three rooms of 270 m2 each across the front:
+     the Mayor's office, an "anteroom" 7 m wide and 18 m deep, the deputy's
+     office, every one a hall with a desk in it. Now the front band is two
+     rows of rooms of a real size. On the corridor: a staff office, the
+     Mayor's outer office (his secretary, the visitors' chairs), the waiting
+     room, the deputy's outer office, a staff office. On the windows, each
+     reached through the room in front of it: the chief of staff, THE
+     MAYOR (the one boss anchor; his office opens into the conference room
+     too), the conference room, the deputy mayor, the press office. */
   function progMayorsOffice(r, h, opts) {
     cvFitStart(r, h);
     shell(h, r);
     const anchors = [];
-    const P = hallPlan(r, h), F = P.F;
-    const la = -P.lMax * 0.18, lb = P.lMax * 0.18;
-    F.wallL(P.dCor0, -P.lMax, P.lMax, [{ c: 0, w: 2.0, leaf: -1, hinge: 1 }, { c: (lb + P.lMax) / 2, w: 1.6, leaf: -1, hinge: -1 }]);
-    F.wallD(la, P.dF, P.dCor0, [{ c: P.dCor0 * 0.5, w: 1.6, leaf: -1, hinge: 1 }]);
-    F.wallD(lb, P.dF, P.dCor0, []);
+    const P = hallPlan(r, h), F = P.F, W = P.lMax, D0 = P.dF, D1 = P.dCor0;
+    const dM = Math.round((D0 + (D1 - D0) * 0.56) * 10) / 10;         // window rooms | corridor rooms
+    const la = -4.6, lb = 4.6, lm = -Math.round((W + 4.6) / 2 * 10) / 10, ln = -lm;
+    const mid = function (a, b) { return (a + b) / 2; };
+    const cM = mid(lm, la) + 2.0, cD = mid(lb, ln) - 2.0;            // the two inner doors, clear of the desks' axis
+    F.wallL(D1, -W, W, [
+      { c: mid(-W, lm), w: 1.2, leaf: -1, hinge: 1 }, { c: mid(lm, la), w: 1.6, leaf: -1, hinge: -1 },
+      { c: 0, w: 1.8, leaf: -1, hinge: 1 }, { c: mid(lb, ln), w: 1.6, leaf: -1, hinge: 1 },
+      { c: mid(ln, W), w: 1.2, leaf: -1, hinge: -1 }]);
+    F.wallL(dM, -W, W, [
+      { c: mid(-W, lm), w: 1.1, leaf: -1, hinge: 1 }, { c: cM, w: 1.6, leaf: -1, hinge: -1 },
+      { c: 0, w: 1.6, leaf: -1, hinge: 1 }, { c: cD, w: 1.4, leaf: -1, hinge: 1 },
+      { c: mid(ln, W), w: 1.1, leaf: -1, hinge: -1 }]);
+    F.wallD(lm, D0, D1, []);
+    F.wallD(la, D0, dM, [{ c: mid(D0, dM) - 1.0, w: 1.4, leaf: -1, hinge: 1 }]);
+    F.wallD(la, dM, D1, []);
+    F.wallD(lb, D0, D1, []);
+    F.wallD(ln, D0, D1, []);
     hallCorridor(h, P);
-    roomReception(h, F.rect(P.dF + 0.05, P.dCor0 - 0.12, la + 0.12, lb - 0.12), F.door(P.dCor0, 0, -1), anchors, { rug: CV.red });
-    roomLeader(h, F.rect(P.dF + 0.05, P.dCor0 - 0.12, -P.lMax + 0.05, la - 0.12), F.door(P.dCor0 * 0.5, la, -1, true), anchors, { rug: CV.red });
-    roomOffice(h, F.rect(P.dF + 0.05, P.dCor0 - 0.12, lb + 0.12, P.lMax - 0.05), F.door(P.dCor0, (lb + P.lMax) / 2, -1), anchors, { carpet: CV.green, guard: true });
+    const rc = function (d0, d1, l0, l1) {
+      return F.rect(d0 + (d0 <= D0 + 0.01 ? 0.05 : 0.12), d1 - 0.12, l0 + (l0 <= -W + 0.01 ? 0.05 : 0.12), l1 - (l1 >= W - 0.01 ? 0.05 : 0.12));
+    };
+    // on the corridor
+    roomOffice(h, rc(dM, D1, -W, lm), F.door(D1, mid(-W, lm), -1), anchors, { carpet: CV.blue });
+    roomReception(h, rc(dM, D1, lm, la), F.door(D1, mid(lm, la), -1), anchors, { rug: CV.red });
+    roomSitting(h, rc(dM, D1, la, lb), F.door(D1, 0, -1), anchors);
+    roomReception(h, rc(dM, D1, lb, ln), F.door(D1, mid(lb, ln), -1), anchors, { rug: CV.green });
+    roomOffice(h, rc(dM, D1, ln, W), F.door(D1, mid(ln, W), -1), anchors, { carpet: CV.blue });
+    // on the windows
+    roomOffice(h, rc(D0, dM, -W, lm), F.door(dM, mid(-W, lm), -1), anchors, { carpet: CV.green });
+    roomLeader(h, rc(D0, dM, lm, la), F.door(dM, cM, -1), anchors, { rug: CV.red });
+    roomDining(h, rc(D0, dM, la, lb), F.door(dM, 0, -1), anchors);
+    roomOffice(h, rc(D0, dM, lb, ln), F.door(dM, cD, -1), anchors, { carpet: CV.green, guard: true });
+    roomOffice(h, rc(D0, dM, ln, W), F.door(dM, mid(ln, W), -1), anchors, { carpet: CV.blue });
     hallBack(h, P, anchors, "office");
     return cvOut(anchors);
   }

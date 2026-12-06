@@ -4200,7 +4200,7 @@
   function roofStand(kit, s, roofY) {
     const STEEL = 0x3c4248, STEELL = 0x59616a, MAT = 0x24272b, BLACK = 0x15171a, CASE = 0x4d5a45;
     const y0 = roofY, ox = s.ox, oz = s.oz;
-    kit.box(MAT, s.x, y0 + 0.01, s.z, 3.6, 0.02, 3.6);
+    kit.box(MAT, s.x + ox * 0.35, y0 + 0.01, s.z + oz * 0.35, 2.9, 0.02, 2.9);
     // the two leaves: A runs along z on the x-side, B along x on the z-side
     const H = 1.15, T = 0.03, R0 = 0.25, R1 = 1.55, L = R1 - R0, slotY = 0.86, slotH = 0.1, slotW = 0.46;
     for (const leaf of [0, 1]) {

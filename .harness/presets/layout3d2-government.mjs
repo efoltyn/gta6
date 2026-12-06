@@ -56,6 +56,10 @@ const subjects = [
     focus: "BEFORE: the post is a steel slab standing on edge and a stick with a box on it for a spotting scope. AFTER: a two-leaf steel shield with a vision slot and braces, a spotting scope on a tripod, a deck mat and an equipment case.",
     view: S("execmansion", `const RF = s.security && s.security.roof; if (!RF || !RF.posts.length) throw new Error("no roof posts"); const p = RF.posts[0];
       return { pos: [p.x + 3.6, p.y + 2.4, p.z - 4.2], look: [p.x - 0.6, p.y + 0.7, p.z + 0.9], fov: 58, stand: [s.cx, 0.3, s.cz + 4], steps: 40, settleMs: 2500 };`) },
+  { id: "gov-lectern", kind: "fake3d", label: "Executive Mansion: the President's lectern on the balcony",
+    focus: "BEFORE: a plain brown box with a flat lid and a short black stick for a microphone (the rally stage's lectern was one box). AFTER: a real lectern, on the balcony and the rally stage: a base, panelled sides, the seal in a raised frame, a sloped reading desk with a lip, and two bent microphones.",
+    view: S("execmansion", `const B2 = CBZ.presidentPublic && CBZ.presidentPublic.balcony(); if (!B2) throw new Error("no balcony");
+      return { pos: [B2.x + 1.1, B2.y + 1.95, B2.z + 1.7], look: [B2.x - 0.25, B2.y + 0.9, B2.z + 0.8], fov: 70, stand: [s.cx, 0.3, s.cz + 4], steps: 20, settleMs: 1500 };`) },
   { id: "gov-antenna", kind: "fake3d", label: "Bureau Headquarters: the antenna farm",
     focus: "BEFORE: each satellite dish is a pole with half a ball on it. AFTER: dishes with a reflector, a feed on three struts, back ribs, a pedestal on a concrete pad and an equipment cabinet.",
     view: S("agency", V("[cx - 152, 2.4, cz - 90]", "[cx - 124, 4.4, cz - 112]", 60, "[cx - 140, 0.3, cz - 96]")) },
@@ -79,6 +83,9 @@ const subjects = [
   { id: "gov-council-plan", kind: "layout", label: "City Hall: the council floor from above",
     focus: "BEFORE: the public sit on two short columns of benches in the middle of a chamber 30 m wide. AFTER: rows of benches across the chamber with a centre aisle and a cross aisle, and a lectern for the public that is a lectern.",
     view: B("cityhall", null, PLAN(1)) },
+  { id: "gov-mayor-plan", kind: "layout", label: "City Hall: the Mayor's floor from above",
+    focus: "BEFORE: the Mayor's office, an 'anteroom' 18 m deep and the deputy's office are three halls of 270 m2 each with a desk in the middle. AFTER: two rows of real rooms: outer offices and a waiting room on the corridor, and through them the Mayor's office, the conference room, the deputy mayor, the chief of staff and the press office on the windows.",
+    view: B("cityhall", null, PLAN(2)) },
 
   // ---------------------------------------------------------------- the Governor's Residence
   { id: "gov-residence-plan", kind: "layout", label: "Governor's Residence: the ground floor from above",
