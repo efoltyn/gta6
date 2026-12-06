@@ -1790,6 +1790,11 @@ document.body.appendChild(b);}}catch(e){}})();
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=shops1122d"></script>
 <script src="src/city/gunstore.js?v=iphone1201c"></script>
+<!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
+     city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
+     sales floor and the rooms behind it). After gunstore.js (the store
+     fixture kit); before the city is built. -->
+<script src="src/city/realtor_office.js?v=l3d1205"></script>
 <!-- weapon attachments: scopes / bigger mags / suppressor / grips, sold at the
      gunsmith bench in the gun store (sights.js reads a fitted optic) -->
 <script src="src/city/gunmods.js?v=fixB1"></script>
@@ -1915,7 +1920,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <script src="src/city/zillow.js?v=nopanel1122"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
-<script src="src/city/bank.js?v=c1122+safe1203"></script>
+<script src="src/city/bank.js?v=plan1205"></script>
+<!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
+     and belts, the writing stand, waiting seats, staff desks, cabinets, the
+     cash cart, the counting table, safe deposit boxes, the rate board. Drawn
+     into the store fixture kit (gunstore.js) by bank.js, at call time. -->
+<script src="src/city/bank_fitout.js?v=plan1205"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After

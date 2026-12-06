@@ -1,0 +1,51 @@
+[
+ {
+  "id": "realtor-plan",
+  "kind": "layout",
+  "label": "Keystone Realty: the ground floor from above",
+  "focus": "BEFORE: one hall the size of the whole building, a counter at the far wall, a few boxes pushed to the sides, the middle empty. AFTER: a shop floor inside the door (reception, waiting sofa, agents' desks, the model), then a wall, and behind it a glazed meeting room, a kitchen, a file store and the boss's office.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return H.plan(b, 0);"
+ },
+ {
+  "id": "realtor-door",
+  "kind": "layout",
+  "label": "Keystone Realty: what you see from the front door",
+  "focus": "BEFORE: an empty hall; the agent is a speck at a counter 20 metres away. AFTER: a reception desk a few steps in with the agent behind it, a glass-fronted meeting room behind him, desks to one side, the model and the wall of homes for sale to the other.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return H.eye(b, 1.0, 0.45, 12, -0.45, { fov: 80, eye: 2.05, aim: 0.95 });"
+ },
+ {
+  "id": "realtor-window",
+  "kind": "layout",
+  "label": "Keystone Realty: the shop window from the street",
+  "focus": "BEFORE: bare glass onto an empty hall. AFTER: property cards hung on cables behind the glass, the way an estate agent's window looks, with the office behind them.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return H.street(b, 11, 0);"
+ },
+ {
+  "id": "realtor-reception",
+  "kind": "fake3d",
+  "label": "Keystone Realty: where the agent stands",
+  "focus": "BEFORE: the same plain brown box every shop had, at the far end of the hall. AFTER: a reception counter facing the door: timber front with the firm's name, a stone top, screens, phone and leaflets, the agent and the receptionist behind it.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return side === \"before\" ? H.eye(b, F.D - 7.0, -2.6, F.D - 2.8, 0, { fov: 60, aim: 0.9 }) : H.eye(b, 2.7, -2.6, 6.6, 0, { fov: 60, aim: 0.9 });"
+ },
+ {
+  "id": "realtor-desks",
+  "kind": "fake3d",
+  "label": "Keystone Realty: the agents' desks",
+  "focus": "BEFORE: a brown slab with a white cube on it against the far wall, in an empty hall. AFTER: four real desks (drawers, screen, keyboard, office chair) with a chair for the client across each, files and the listings map behind.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return H.eye(b, 1.25, 2.9, 5.6, 8.4, { fov: 72, eye: 1.75, aim: 0.75 });"
+ },
+ {
+  "id": "realtor-model",
+  "kind": "fake3d",
+  "label": "Keystone Realty: the scale model of the development",
+  "focus": "BEFORE: three grey cubes on a brown board. AFTER: a model on a plinth: streets, towers with floors, blocks of flats, houses with pitched roofs, trees, cars, a pond, under a clear cover with a brass name plate.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };const c = side === \"before\" ? P(F.halfIn, 0, 0.75) : P(4.7, -4.5, 1.12); return H.orbit(c, side === \"before\" ? 3.3 : 2.5, yawIn + 28, 30, { fov: 50 });"
+ },
+ {
+  "id": "realtor-listings",
+  "kind": "fake3d",
+  "label": "Keystone Realty: the listings board",
+  "focus": "BEFORE: a glowing green slab standing behind the counter. AFTER: a wall of framed property cards with photos and prices under a picture light, a brochure cabinet below it.",
+  "view": "const l = H.lots((l, b) => l.kind === \"realtor\" || (b.shop && b.shop.kind === \"realtor\"))[0]; const b = l.building; const F = H.frame(b); const fy = F.floorY(0); const yawIn = Math.atan2(-F.nx, -F.nz) * 180 / Math.PI; const P = (d, la, y) => { const p = F.at(d, la, fy + y); return [p.x, p.y, p.z]; };return side === \"before\" ? H.eye(b, F.D - 7.6, 1.6, F.D - 2.6, 0, { fov: 60, aim: 1.6 }) : H.eye(b, 5.4, -7.4, 9.3, -9.0, { fov: 62, aim: 1.55 });"
+ }
+]

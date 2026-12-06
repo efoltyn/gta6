@@ -158,6 +158,12 @@
   // counter's staff gap (bank.js cuts it in line with the vault door), then
   // through it to the door's face
   function vaultWay(p, v) {
+    // a bank with rooms (city/bank.js CBZ.bankPlan) knows its own way: through
+    // the staff door, along the aisle behind the tellers, round to the cash
+    // room's door
+    if (typeof v.route === "function") {
+      try { const r = v.route(p.pos.x, p.pos.z); if (r && r.length) return r; } catch (e) {}
+    }
     const ix = v.inx, iz = v.inz, tx = -iz, tz = ix;
     const door = { x: v.x - ix * 0.8, z: v.z - iz * 0.8 };
     const way = [];

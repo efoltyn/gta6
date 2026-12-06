@@ -679,9 +679,18 @@
       }
       const v = lot && lot._vaultRoom;
       const vaultLat = (v && v.plx != null && b.ox != null) ? (b.ox + v.plx - F.bx) * t.x + (b.oz + v.plz - F.bz) * t.z : null;
+      // a bank laid out in rooms (city/bank.js CBZ.bankPlan): its hall ends at
+      // the teller line and its back corner is the manager's office or the
+      // stair, so its hall and teller cameras go where the plan says
+      const BP = (lot && lot._bankPlan && (lot._bankPlan.full || lot._bankPlan.mid)) ? lot._bankPlan : null;
       // 3) THE FLOOR — high in a back corner, across the whole room to the front
       //    (a bank: the corner away from the strongroom, which would fill the view)
-      {
+      if (BP) {
+        // on the teller line's wall, toward the stair side, down the hall to the street door
+        const lat = BP.s * (BP.hT - 2.4);
+        const tgt = F.at(D * 0.1, -lat * 0.4);
+        add(wallBullet(F, kind, BP.cD - 0.1, lat, inH, -n.x, -n.z, { x: tgt.x, y: fl + 0.4, z: tgt.z }, tag("Banking Hall", true), -BP.s));
+      } else {
         const side = vaultLat != null ? (vaultLat > 0 ? -1 : 1) : -s1;
         const lat = side * (inSpan - 0.4);
         const tgt = F.at(D * 0.28, -side * inSpan * 0.35);
@@ -696,8 +705,17 @@
         const partDepth = (px - F.bx) * n.x + (pz - F.bz) * n.z + F.halfIn;
         const vLat = vaultLat;
         const tellerLat = vLat + (vLat > 0 ? -2.6 : 2.6);
-        const cust = F.at(partDepth - 3.6, tellerLat * 0.4);
-        add(wallBullet(F, kind, partDepth, tellerLat, inH, -n.x, -n.z, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true), vLat > 0 ? -1 : 1));
+        if (BP) {
+          // on the secure wall behind the tellers, over their shoulders at the windows
+          const cust = F.at(BP.hall1 - 1.4, 0);
+          // (a bank with no secure wall of its own: on the back wall instead)
+          const lineMid = BP.s * (BP.lineU0 + BP.lineU1) / 2;
+          if (BP.w2 != null) add(wallBullet(F, kind, BP.w2 - 0.1, BP.s * BP.lineU1 * 0.5, inH, -n.x, -n.z, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true), BP.s));
+          else { const c2 = F.at(BP.hall1 - 1.4, lineMid); add(wallBullet(F, kind, D - F.wt, lineMid, inH, -n.x, -n.z, { x: c2.x, y: fl + 1.2, z: c2.z }, tag("Teller Line", true), -BP.s)); }
+        } else {
+          const cust = F.at(partDepth - 3.6, tellerLat * 0.4);
+          add(wallBullet(F, kind, partDepth, tellerLat, inH, -n.x, -n.z, { x: cust.x, y: fl + 1.2, z: cust.z }, tag("Teller Line", true), vLat > 0 ? -1 : 1));
+        }
         // the vault door from the staff side of the counter, well off to one side
         const vp = freeDome(F, partDepth - 1.5, vLat + (vLat > 0 ? -3.4 : 3.4), inSpan, ceil, vLat > 0 ? -0.8 : 0.8);
         const vd = F.at(partDepth, vLat);
