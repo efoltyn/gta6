@@ -24,7 +24,9 @@
               { pos:[x,y,z], look:[x,y,z], fov?, up?:[x,y,z], clipY?, stand?:[x,y,z],
                 steps?, settleMs?, again?, showPlayer?, near? }
             or one of the ready-made views below. Return null / throw to mark
-            the page failed (the reason is printed on it).
+            the page failed (the reason is printed on it). A play page may set
+            window.__l3dData = {...}: it is returned with the stage's result
+            (ba writes it into metadata.json under captures[].before/after.data).
               clipY  slice the world off above this height (a cut-away)
               stand  where the player is put first, so the streamer builds the place
               again  work the view out a second time after the sim has stepped there
@@ -189,6 +191,9 @@ async function stage(input) {
   // ---------------------------------------------------------------- the view
   const subject = input.subject, before = input.side === "before";
   let view = null, err = null;
+  // a play page's numbers: a view may leave them on window.__l3dData and they
+  // come back with the stage's result (ba keeps it in metadata.json)
+  window.__l3dData = null;
   try {
     view = await (new Function("CBZ", "THREE", "H", "side", subject.view))(CBZ, THREE, H, input.side);
     if (!view || !view.pos || !view.look) err = "view returned nothing to look at";
@@ -248,7 +253,9 @@ async function stage(input) {
     + `</div>`;
   // no metrics: what is drawn depends on what has streamed in, so a triangle
   // count here would report noise as a result
-  return { ok: !err, err };
+  const data = window.__l3dData || null;
+  window.__l3dData = null;
+  return data ? { ok: !err, err, data } : { ok: !err, err };
 }
 
 export { stage };

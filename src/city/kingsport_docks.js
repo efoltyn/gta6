@@ -288,7 +288,10 @@
         zTop = Math.min(zTop, line[k].z - 40);                          // landward of the crane rail
       }
       for (let z0 = APRON_Z + 8; z0 + BAND <= zTop; z0 += BAND + LANE_Z) {
-        const doorYaw = (blocks.length % 2) ? Math.PI / 2 : -Math.PI / 2;   // a box's door end (+z) toward +x or -x
+        // the door ends (+z) of a column of blocks all face one way, and two
+        // neighbouring columns face each other across the lane between them
+        const col = Math.round((bx - (X0 + 20)) / (BLK_W + LANE_X));
+        const doorYaw = (col % 2) ? Math.PI / 2 : -Math.PI / 2;
         const set = [];
         for (let r = 0; r < ROWS; r++) for (let c = 0; c < 6; c++) {
           const xc = bx + c * 13 + 6.1, zc = z0 + r * 3.2 + 1.2;
