@@ -55,7 +55,11 @@
       // table that was not there). The desk is the shell's own (b.lbox, solid).
       let at = null, desk = null;
       const dr = b.localDoor;
-      for (const inD of [3.6, 4.4, 3.0, 5.2]) {
+      // a lot that built its own reception counter says where she stands at it
+      // (b.frontDeskPost { x, z, face }, world: city/realtor_office.js): no
+      // search and no box desk by the door
+      if (b.frontDeskPost) at = { x: b.frontDeskPost.x, z: b.frontDeskPost.z, face: b.frontDeskPost.face - Math.PI };
+      else for (const inD of [3.6, 4.4, 3.0, 5.2]) {
         for (const lat of [1.8, -1.8, 2.6, -2.6, 0]) {
           at = CBZ.interiorDoorPost(b, inD, lat);
           if (!at) continue;

@@ -795,6 +795,16 @@
   // from the door wall, exactly as the bank's own teller/ATM layout measures
   // it, so no facade orientation can put this fixture on the pavement.
   function buildExchangeDesk(root, lot) {
+    // A BANK WITH A TELLER LINE HAS AN EXCHANGE WINDOW IN IT (city/bank.js
+    // CBZ.bankPlan: its own position on the counter, glass, a rate board and a
+    // lit sign). The counter is where you stand in front of that window. What
+    // stood here was a beige box in the middle of the hall with a card
+    // floating over it; it is kept only for a bank too small for the line.
+    const WP = lot._bankPlan;
+    if (WP && WP.full && WP.fx && typeof WP.W === "function") {
+      const p = WP.W(WP.hall1 - 0.55, WP.fx.u);
+      return { x: p.x, z: p.z, group: null };
+    }
     const m = vmats();
     const b = lot.building;
     const door = b.door || b.localDoor || { nx: 0, nz: 1 };

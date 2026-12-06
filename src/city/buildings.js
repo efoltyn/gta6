@@ -6913,7 +6913,12 @@
     // worktop (1.24) or, where a flagship file owns the counter, on the bare
     // counter top (1.20).
     const FLAG_COUNTER = { guns: 1, jewelry: 1, pawn: 1, bank: 1, casino: 1, realtor: 1, carlot: 1, chop: 1, clothing: 1, raceway: 1 };
-    const regP = pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4);
+    // (A bank with a strongroom has no back-wall counter: that spot is INSIDE
+    //  the strongroom, and this till stood in there on a counter of its own.
+    //  city/bank.js CBZ.bankPlan lays the branch out and its teller line has
+    //  a screen and a drawer per window.)
+    const bankPlan = (kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b) : null;
+    const regP = bankPlan ? null : (pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4));
     if (regP) {
       const TOP = (FLAG_COUNTER[kind] ? 1.2 : 1.24) - GF;                          // decor() adds GF back
       decor(regP, TOP + 0.05, 0.42, 0.1, 0.4, 0x2a2d31);                          // cash drawer
@@ -7098,16 +7103,11 @@
             glow({ x: p.x, z: p.z }, 1.0, 0.3, 0.1, 0.06, 0x5b8bff, 0.7);  // counter screen
           }
         }
-        // a velvet queue rope (two short posts + a sagging rope) by the entrance.
-        // THE BANK ONLY now (its lobby is city/bank.js's to redo). In the civic
-        // halls these were two yellow sticks with a grey cube on top standing in
-        // an empty room, their rope typed across the doorway's own aisle where
-        // its gate always refused it: deleted. A civic hall's queue is the
-        // belted line city/civic_rooms.js stands in front of its counter.
-        if (kind === "bank") {
-        for (const side of [-1, 1]) { const p = pt(4.6, side * 1.4, 0.6); if (p) { decor(p, 0.5, 0.16, 1.0, 0.16, 0xcaa64a); decor(p, 1.02, 0.22, 0.18, 0.22, 0x2a2f37); } }
-        { const rp = pt(4.6, 0, 0.6); if (rp) decor(rp, 0.85, along ? 0.04 : 2.6, 0.06, along ? 2.6 : 0.04, 0x8a1f2b); }   // the rope span
-        }
+        // (The velvet queue rope that stood here, two pale posts with a grey cap
+        //  and a rope the aisle gate never let stand, is deleted for every
+        //  building: the bank's queue is city/bank_fitout.js's belted posts in
+        //  front of its windows, a civic hall's is the belted line
+        //  city/civic_rooms.js stands in front of its counter.)
         // (The deco steel vault — solid wall + round door + spokes — is CUT on
         //  bank lots: bank.js stands the REAL heist vault (CBZ.cityBankVault is
         //  the drill point) in that same corner, and the partition accents below
@@ -7444,22 +7444,15 @@
       case "chop":
       case "realtor": {
         if (kind === "realtor") {
-          // a couple of agent desks with little house models + a listings wall
-          for (const side of [-1, 1]) {
-            const p = pt(6.0, side * (halfTan - 1.9), 0.9);
-            if (!p) continue;
-            decor(p, 0.4, 1.4, 0.1, 0.8, 0x6b4a2a); decor(p, 0.6, 0.5, 0.3, 0.5, 0xeeeeee);  // desk + monitor
-          }
-          const lp = pt(2 * halfIn - 2.6, 0, 0.6);
-          if (lp) glow(lp, 1.6, along ? 0.05 : 3.2, 1.6, along ? 3.2 : 0.05, 0x4fd0a0, 0.4);   // listings board
-          // a SCALE-MODEL development on a centre table + a SOLD sign by the door
-          const mt = pt(halfIn, 0, 1.0);
-          if (mt) {
-            decor(mt, 0.42, along ? 1.2 : 2.2, 0.1, along ? 2.2 : 1.2, 0x6b4a2a);    // table
-            for (let g = -1; g <= 1; g++) { const lx = mt.x + tx * g * 0.6, lz = mt.z + tz * g * 0.6; b.lbox(lx, 0.72 + GF, lz, 0.4, 0.5, 0.4, [0xc8cdd4, 0xa9b0b8][(g + 1) % 2], { cast: false }); }
-          }
-          const ss = pt(4.6, halfTan - 1.0, 0.7);
-          if (ss) { decor(ss, 0.85, 0.08, 1.7, 0.08, 0x8a939c); glow(ss, 1.5, along ? 0.05 : 1.0, 0.5, along ? 1.0 : 0.05, 0x4fd0a0, 0.5); }
+          // THE ESTATE AGENT'S OFFICE is city/realtor_office.js: a sales floor
+          // inside the door (cards behind the shop glass, reception, a waiting
+          // corner, agents' desks, the development model, a wall of listings),
+          // then a wall, and behind it a glazed closing room, a kitchen, a
+          // store and the principal's office. (What stood here: two brown
+          // slabs with a white cube each for desks, a glowing green slab for
+          // the listings board, three grey cubes on a board for the model,
+          // and a SOLD sign whose own gate never let it stand.)
+          if (CBZ.realtorOffice) CBZ.realtorOffice.furnish(b);
         } else {
           // car lot / chop shop SHOWROOM: a full display floor — a GRID of
           // turntable pads, each holding a DIFFERENT car from the catalog with a
@@ -7618,29 +7611,15 @@
           kb(-0.02, 0.35, FL + 0.966, 0.29, 0.004, 0.49, 0x8e3b24);                              // what is in it
         }
       } else if (kind === "bank") {
-        // the walled STRONGROOM in the back corner — the one shop sub-room that
-        // survives the open-plan pass, and the one the owner named out loud.
-        // SPACE DOCTRINE: the vault room's read is bank.js's REAL steel vault
-        // (the heist drill point) standing inside these walls — the old floating
-        // deco door slab that doubled it mid-room is cut.
-        // MERIDIAN TRUST, THE ACTUAL SPILL. This frame measures `lat` from
-        // ±halfTan — the OUTER face of the shell — so `vlat + 2.2` resolves to
-        // `halfTan + 0.2`: a FULL-HEIGHT (FH − 0.05 ≈ 4.55 m) pale partition
-        // whose end stood 0.6 m past the inner wall face and 0.2 m out in the
-        // open air, on the pavement, on every bank lot in the world. Both ends
-        // now stop at the wall's inner face. (interior_programs.js's shell clamp
-        // catches this whole CLASS structurally; the coordinates are corrected
-        // here too, because a clamped box is a TRIMMED box and a design should
-        // not need trimming to fit inside its own building.)
-        const wIn = b.wt != null ? b.wt : WT;
-        const vd0 = 2 * halfIn - 6.0, vlat = halfTan - 2.0;
-        partAlong(vd0, vlat - 2.2, halfTan - wIn);                   // vault front wall (no gap — the steel vault is the read)
-        partIn(vd0, 2 * halfIn - wIn, vlat - 2.2);                   // vault -side wall
-        // the manager's desk on the opposite side. It used to sit in a
-        // "glass-front cell" made of two walk-through partitions; a desk
-        // against the side wall of an open banking hall reads the same and is
-        // honest about what you can and cannot walk into (the strongroom).
-        const od = pt(6.6, -(halfTan - 1.05), 0.8);
+        // (DELETED: two full-height partitions that walled off a back corner as
+        //  "the strongroom". The strongroom is city/bank.js's room, somewhere
+        //  else on the back wall; these walled nothing, with no door, across
+        //  the corner the shell keeps for its stair core.)
+        // A bank laid out in rooms (city/bank.js CBZ.bankPlan, the full plan)
+        // has its officers' desks in the hall and a manager's office of its
+        // own. A small branch on the short plan keeps the one desk against the
+        // side wall of its hall.
+        const od = (bankPlan && (bankPlan.full || bankPlan.mid)) ? null : pt(6.6, -(halfTan - 1.05), 0.8);
         if (od) {
           decor(od, 0.4, 0.8, 0.8, 1.6, 0x6b4a2a);                   // the ONE desk (long side on the wall)
           glow({ x: od.x, z: od.z }, 0.95, 0.08, 0.3, 0.5, 0x5b8bff, 0.5);   // desk screen (seated on the 0.8 desktop)
@@ -7681,13 +7660,9 @@
           kitP("locker", lp2, Math.atan2(-inx, -inz), { n: 3 });
         }
       } else if (kind === "realtor") {
-        // realtor keeps its open display floor, and now that is ALL it is — the
-        // two-wall "back office cell" was a pair of paintings of walls.
-        const op = pt(2 * halfIn - 2.8, -(halfTan - 1.8), 0.8);
-        // the kit's desk (pedestal, drawers, modesty panel, monitor, chair),
-        // the worker facing the room; it was a 1 m brown block
-        if (op && !kitP("desk", op, Math.atan2(-inx, -inz), { len: 1.6, deep: 0.8 }))
-          decor(op, 0.5, along ? 0.9 : 1.6, 1.0, along ? 1.6 : 0.9, 0x6b4a2a);
+        // (the estate agent's back rooms are real rooms now, with solid walls
+        //  and doors: city/realtor_office.js, called from the switch above.
+        //  The lone desk that stood here in a back corner went with the hall.)
       }
     }
     return null;        // (no flavour-word shoplift shelves any more: storegoods.js sells the real stock)
@@ -9721,23 +9696,34 @@
         // puts it, and gunstore.js builds it (a glass display counter is not
         // a brown box). Every other trade keeps the back-wall counter.
         const gunPlan = (shop.kind === "guns" && CBZ.gunShopPlan) ? CBZ.gunShopPlan(b) : null;
+        // THE BANK AND THE ESTATE AGENT HAVE A PLAN OF THEIR OWN (city/bank.js
+        // CBZ.bankPlan, city/realtor_office.js CBZ.realtorPlan): the back-wall
+        // counter and its clerk stood INSIDE the bank's strongroom. A plan
+        // hands back { counterBox, vendor: { x, z, face } } in building-local
+        // metres and its own file builds the counter.
+        const ownPlan = gunPlan ? null
+          : (shop.kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b)
+          : (shop.kind === "realtor" && CBZ.realtorPlan) ? CBZ.realtorPlan(b) : null;
         // A PUBLIC BUILDING IS ROOMS (city/civic_rooms.js CBZ.civicRoomPlan: the
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         if (gunPlan) ({ ccx, ccz, cw, cd } = gunPlan.counterBox);
         else if (civPlan) ({ ccx, ccz, cw, cd } = civPlan.counterBox);
+        else if (ownPlan && ownPlan.counterBox) ({ ccx, ccz, cw, cd } = ownPlan.counterBox);
         else {
           ({ ccx, ccz, cw, cd } = fitCounter(b, door.nx, ccx, ccz, cw, cd));
           b.lbox(ccx, 0.6, ccz, cw, 1.2, cd, 0x6b4a2a, { solid: true });
         }
-        const vsx = lot.cx + ccx + door.nx * 1.2, vsz = lot.cz + ccz + door.nz * 1.2;
+        let vsx = lot.cx + ccx + door.nx * 1.2, vsz = lot.cz + ccz + door.nz * 1.2;
+        let vsFace = Math.atan2(-door.nx, -door.nz);
+        if (ownPlan && ownPlan.vendor) { vsx = lot.cx + ownPlan.vendor.x; vsz = lot.cz + ownPlan.vendor.z; if (ownPlan.vendor.face != null) vsFace = ownPlan.vendor.face; }
         lot.kind = shop.kind;
         lot.building = {
           ...b, shop, name: shop.name, sign: shop.sign, side, door: doorPt,
-          vendorSpot: { x: vsx, z: vsz, face: Math.atan2(-door.nx, -door.nz) },
+          vendorSpot: { x: vsx, z: vsz, face: vsFace },
           civic: !!(civicKind || civicSpec || isCivic),
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
@@ -9786,7 +9772,9 @@
               continue;
             }
             if (deferShopInt) eagerUpperK.push(k);
-            else if (!coherentFloor(b, k * FH, shop.kind, "above"))
+            // (a bank's first floor is rooms off an open office: city/bank.js)
+            else if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+              && !coherentFloor(b, k * FH, shop.kind, "above"))
               furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
           }
           if (deferShopInt) {
@@ -9794,7 +9782,8 @@
               furnishShop(b, lot, door);
               for (let ui = 0; ui < eagerUpperK.length; ui++) {
                 const k = eagerUpperK[ui];
-                if (!coherentFloor(b, k * FH, shop.kind, "above"))
+                if (!(shop.kind === "bank" && CBZ.bankUpperFloor && CBZ.bankUpperFloor(b, k, shopStoreys))
+                  && !coherentFloor(b, k * FH, shop.kind, "above"))
                   furnishApartmentFloor(b, k * FH, (lot.i | 0) * 7 + (lot.j | 0) + k);
               }
             }, { r: 45 });
