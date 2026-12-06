@@ -174,7 +174,10 @@ export default layout3dPreset({
       view: top(300, -2268, 280) },
     { id: "brandt-bank-plan", kind: "layout", label: "Inside the Brandt Crossing bank (from above)",
       focus: "BEFORE: the corner bank of the row, never looked at inside. AFTER: the bank on its corner lot in the new plan, the strongroom behind the teller line and the side passage kept. Every shop in town was walked through and offers its trade.",
-      view: checked(`return await census("Brandt Crossing", [300, -2268]);`, find("Brandt Crossing", "bank") + PLAN) },
+      view: checked(`const c = await census("Brandt Crossing", [300, -2268]);
+        const L = (CBZ.city.arena.lots || []).filter((l) => l && l.town === "Brandt Crossing");
+        window.__brandtFirst = { first: L[0] || null, lots: L.length, edgeHouses: L.filter((l) => l.fringe).length };
+        return c;`, find("Brandt Crossing", "bank") + PLAN) },
     // ---- the villages' tracks wind
     { id: "kolo-plan", kind: "layout", label: "A hut village from above (Kolo)",
       focus: "BEFORE: two straight lanes crossing in a plus, a fenced yard in each quarter. AFTER: a worn track winds in from the road to the meeting ground and its well and on out to the fields, a second one leaves the other way, and the compounds stand along them where they fall, each with its gate on its track.",
@@ -184,7 +187,17 @@ export default layout3dPreset({
       view: cam(-4848, 2.4, -1577, -4905, 1.6, -1592, 62, [-4880, -1590]) },
     { id: "nur-plan", kind: "layout", label: "Nur Hollow from above",
       focus: "BEFORE: the same straight plus. AFTER: tracks that bend, a meeting ground off the middle, compounds along the tracks and on paths behind them.",
-      view: top(7900, -2255, 140) },
+      // (and a play check on the way: back to Brandt Crossing after Kolo, a
+      // town built a second time: does it come back with its edge?)
+      view: checked(`
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms)), P = CBZ.player, A = CBZ.city.arena;
+        const away = (A.lots || []).filter((l) => l && l.town === "Brandt Crossing").length;
+        P.pos.set(300, 1, -2268);
+        for (let k = 0; k < 6; k++) { for (let i = 0; i < 60; i++) CBZ.stepSim(1 / 30); await wait(1200); }
+        const L = (A.lots || []).filter((l) => l && l.town === "Brandt Crossing"), F = window.__brandtFirst || {};
+        return { brandtAgain: { lotsWhileAway: away, builtAgain: !!(F.first && L.length && L[0] !== F.first), first: { lots: F.lots, edgeHouses: F.edgeHouses },
+          now: { lots: L.length, edgeHouses: L.filter((l) => l.fringe).length }, edge: (CBZ._townEdge || {})["Brandt Crossing"] || null } };`,
+        `return Object.assign(H.top(7900, -2255, 140, { steps: 240, settleMs: 6500, fog: false }), M);`) },
     // ---- Cape Harbor, looked at and played
     { id: "cape-plan", kind: "layout", label: "Cape Harbor from above",
       focus: "BEFORE: the port town had the second wave's street plan but nobody had looked: still twelve blocks in a box with a road round them. AFTER: the causeway runs on as Main Street; side streets off it on alternate sides, short back streets at the ends, no ring road; the edge is gardens and lanes.",
