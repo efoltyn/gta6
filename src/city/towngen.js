@@ -50,6 +50,10 @@
 ============================================================ */
 (function () {
   "use strict";
+  // the town trades whose ground floor gets the walk-in fit-out (the
+  // everyday shops; the flagship trades and the civic halls are dressed
+  // by their own files)
+  const TOWN_FIT = { food: 1, bar: 1, gym: 1, hardware: 1, store: 1, electronics: 1, barber: 1, eyewear: 1, transit: 1, liquor: 1 };
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
@@ -1038,6 +1042,17 @@
               // some trades keep a real safe behind it (city/buildings.js)
               if (CBZ.cityStoreSafeBehindCounter) { try { CBZ.cityStoreSafeBehindCounter(b, lotRec, sk, { nx: inx, nz: inz }, ccx, ccz, cw, cdp2); } catch (e) {} }
               if (CBZ.cityFurnishInterior) { try { CBZ.cityFurnishInterior(b, sk, { nx: inx, nz: inz }); } catch (e) {} }
+              // THE FIT-OUT learns what this ground floor is, as the mainland's
+              // shops tell it (buildings.js): the counter clad, the floor and
+              // ceiling finished, the stockroom, and for the everyday trades
+              // their working rooms (city/fitout_trades.js). Town shops were a
+              // brown box on a bare slab under a raw ceiling without it.
+              if (TOWN_FIT[sk] && CBZ.fitoutDeclare && b.localDoor) {
+                try {
+                  CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
+                    { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
+                } catch (e) {}
+              }
               if (CBZ.cityFurnishApartment) {
                 const fh = b.FH || 3.2;
                 for (let k = 1; k < (b.storeys || storeys); k++) {

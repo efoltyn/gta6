@@ -374,11 +374,17 @@
       const ends = order[s].ends || [0, 1];
       for (let e = 0; e < ends.length; e++) {
         const end = ends[e];
-        const wallA = end === 0 ? sd.openA : true;
-        const wallB = end === 0 ? true : sd.openB;
+        // an end of the wall (0 | 1), or {back, step}: `step` metres in from
+        // the wall's `back` end (a shop's back corner may hold the stair or
+        // the stockroom; the pair then stands just in front of it)
+        const mid = typeof end === "object";
+        const wallA = mid ? true : end === 0 ? sd.openA : true;
+        const wallB = mid ? true : end === 0 ? true : sd.openB;
         const blockU = 2 * RW + T + (wallA ? T : 0) + (wallB ? T : 0);
         if (sd.len < blockU + 1.2) continue;
-        const ua = end === 0 ? 0 : sd.len - blockU, ub = ua + blockU;
+        let ua = end === 0 ? 0 : sd.len - blockU;
+        if (mid) { ua = end.back ? sd.len - blockU - end.step : end.step; if (ua < 0.3 || ua + blockU > sd.len - 0.3) continue; }
+        const ub = ua + blockU;
         const vF = v0 + RD + T;
         const R = sd.F.rect(ua, 0, ub, vF);
         const Rc = sd.F.rect(ua - 0.3, 0, ub + 0.3, vF + 1.1);   // walk-up clearance in front + round the end
@@ -466,6 +472,32 @@
     }
     return out;
   }
+
+  // a shop's restroom pair: a side wall at its BACK end first, then the back
+  // wall's two ends (never the front by the glass)
+  function sideRestrooms(B, occ, S, inx, inz) {
+    const sides = sidesOf(S), order = [];
+    const names = ["x0", "x1", "z0", "z1"];
+    for (let i = 0; i < names.length; i++) {
+      const P = sides[names[i]].F;
+      if (Math.abs(P.nx * inx + P.nz * inz) > 0.5) continue;
+      order.push({ side: names[i], ends: [(P.ax * inx + P.az * inz) > 0 ? 1 : 0] });
+    }
+    for (let i = 0; i < names.length; i++) {
+      const P = sides[names[i]].F;
+      if (P.nx * inx + P.nz * inz < -0.5) order.push({ side: names[i] });
+    }
+    // then down the side walls from the back, as far as the middle of the room
+    for (let i = 0; i < names.length; i++) {
+      const sd = sides[names[i]], P = sd.F;
+      if (Math.abs(P.nx * inx + P.nz * inz) > 0.5) continue;
+      const back = (P.ax * inx + P.az * inz) > 0, steps = [];
+      for (let st = 0.4; st < sd.len * 0.5; st += 0.4) steps.push({ back: back, step: st });
+      order.push({ side: names[i], ends: steps });
+    }
+    return restroomPair(B, occ, S, order);
+  }
+  function inAnyRect(list, R) { for (let i = 0; i < list.length; i++) if (overlap(grow(list[i], 0.3), R)) return true; return false; }
 
   // ---- shared office finishing -------------------------------------------
   // floor + ceiling + troffers for a whole plate. `rooms` are enclosed rooms
@@ -1151,7 +1183,8 @@
     if (kind === "barber") { for (let s = -1; s <= 1; s += 2) eagerAt(6.0, s * (halfTan - 1.6), 0.9, 0.6); }
     // (hardware/gas/electronics/security/generic eager floor pieces are gone:
     //  their sales floors are storegoods.js's, already in the ledger above)
-    if (kind === "food") { for (let i = 0; i < 2; i++) for (let s = -1; s <= 1; s += 2) eagerAt(5.0 + i * 3.2, s * (halfTan - 1.7), 0.8, 0.8); }
+    // (the diner's four eager booth tables are gone: fitout_trades.js lays
+    //  out its whole dining room below)
 
     // ---- THE STOCKROOM: a back corner beside the counter ----
     const extraRooms = [];
@@ -1184,6 +1217,15 @@
         occ.add(RC);
         break;
       }
+    }
+
+    // ---- THE RESTROOMS a place you sit in for an hour has (a diner, a gym,
+    // a bar): a pair against a side wall at its back end, else the back wall.
+    // (Before 2026-12-05 none of them had a toilet anywhere.) ----
+    const townBar = kind === "bar" && !!I.town;
+    if ((kind === "food" || kind === "gym" || townBar) && !backWalled) {
+      const wc = sideRestrooms(B, occ, S, inx, inz);
+      if (wc) for (let i = 0; i < wc.length; i++) extraRooms.push(wc[i]);
     }
 
     // ---- floor, ceiling, light ----
@@ -1260,6 +1302,7 @@
           }
         }
       }
+      if (kind === "food" && CBZ.fitoutTrades) CBZ.fitoutTrades.dinerPass(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, top);
       if (kind === "food") {                                                           // tip jar by the till
         const tj = Math.max(cLat - hLat + 0.12, Math.min(cLat + hLat - 0.12, regLat - 0.38));
         if (Math.abs(tj - crLat) > 0.15) F.box(B, tj, cIn - hIn + 0.14, top, 0.12, 0.16, 0.12, 0xcfe4ec);
@@ -1327,7 +1370,25 @@
     }
 
     // ---- the trade's own set pieces, where the eager dresser has none ----
-    if (kind === "food") shopFoodBooths(B, F, ept, halfTan, Ti);
+    // (city/fitout_trades.js: the diner's kitchen line and dining room, the
+    //  gym's machines, a town bar's back bar and room)
+    const TR = CBZ.fitoutTrades;
+    if (TR && (kind === "food" || kind === "gym" || townBar)) {
+      const KK = K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null;
+      const ctx = {
+        K: KK, Bi: Bi, Ti: Ti, wt: wt, top: cTop + 0.04, drop: pendantDrop(B, 2.0),
+        free: function (R) { return rectFree(B, occ, R, 0.04); },
+        take: function (R) { occ.add(R); },
+        win: function (u0, u1, yb, yt) { return winHit(B, Frame(F.x(0, Bi), F.z(0, Bi), F.ax, F.az, -F.nx, -F.nz), Math.min(u0, u1), Math.max(u0, u1), yb, yt); },
+      };
+      // the kitchen stands in the staff band behind the counter, which the
+      // ledger holds for the clerk: it checks the floor and the rooms only
+      ctx.freeStaff = function (R) { return rectFree(B, null, R, 0.04) && !inAnyRect(extraRooms, R); };
+      if (kind === "food" && KK) TR.dinerKitchen(B, F, ctx);
+      if (kind === "food") TR.dinerRoom(B, F, ctx);
+      if (kind === "gym") TR.gymFloor(B, F, ctx);
+      if (townBar) TR.barRoom(B, F, ctx);
+    }
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
     if (kind === "hardware") shopPegboard(B, F, S, Ti, wt, inSg);
     if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg);
@@ -1565,21 +1626,6 @@
     if (!desk) F.box(B, Li + s * 0.9, vFront + 0.04, y, 0.7, 0.9, 0.04, C.carton2);
   }
 
-  function shopFoodBooths(B, F, ept, halfTan, Ti) {
-    const drop = pendantDrop(B, 2.0);
-    for (let i = 0; i < 2; i++) for (let s = -1; s <= 1; s += 2) {
-      const inD = 5.0 + i * 3.2;
-      const table = ept(inD, s * (halfTan - 1.7), 0.8);
-      if (!table) continue;
-      // the eager banquette's own gate always refuses it: stand the real one
-      if (!ept(inD, s * (halfTan - 0.7), 0.8)) {
-        const la = s * (Ti - 0.29);
-        const x = F.x(la, inD), z = F.z(la, inD);
-        if (B.clear(x, z, 0.05)) B.furn("bench", x, z, F.yaw(-s, 0), { len: 1.4 });
-      }
-      B.light(table.x, table.z, { kind: "pendant", drop: drop, r: 3.0, i: 0.5, color: 0xffe2b0, shade: 0xc23a36 });
-    }
-  }
   function shopPegboard(B, F, S, Ti, wt, inSg) {
     const d0 = wt + 1.1, d1 = d0 + 2.4;
     if (inSg(d0, d1)) return;

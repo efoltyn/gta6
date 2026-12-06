@@ -6312,10 +6312,14 @@
   // core and lift chase. doorNx: the door's inward x normal (0 = door on a
   // ±z wall, so the counter runs along x). Shared by city + town shops.
   /* THE STORE'S SAFE (city/bank.js CBZ.cityStoreSafeSite): some trades keep
-     a floor safe behind the counter, against the back wall at the end of the
-     counter away from the register, its door to the clerk. A filling station
-     always does (in the clerk's corner, world/fuel_station.js), and it is the
-     one that stocks its shelves with real goods (city/storegoods.js). */
+     a floor safe, and it is built INTO THE BACK OF THE COUNTER at the end
+     away from the register: its back to the counter's front panel, its door
+     to the clerk, hidden from the shop floor by the counter itself. (It used
+     to stand free against the back wall, door turned to the room, in plain
+     view of the door and the street windows over the clerk's shoulder.) A
+     filling station always has one (in the clerk's corner,
+     world/fuel_station.js), and it is the one that stocks its shelves with
+     real goods (city/storegoods.js). */
   const SAFE_TRADES = { gas: 1, store: 0.75, food: 0.55, hardware: 0.65, electronics: 0.8, drugs: 0.9, transit: 0.5, barber: 0.35, eyewear: 0.4, gym: 0.3 };
   function storeSafeBehindCounter(b, lot, kind, door, ccx, ccz, cw, cd) {
     const odds = SAFE_TRADES[kind];
@@ -6326,12 +6330,17 @@
     const hLat = (inx ? cd : cw) / 2;
     if (hLat < 0.9) return null;
     const cLat = ccx * tx + ccz * tz;
-    const dIn = halfIn - wt - 0.36;                       // its back to the back wall
+    // the counter's back face (the clerk's side), in from the building centre
+    const back = (ccx * inx + ccz * inz) + (inx ? cw : cd) / 2;
+    // the safe is 0.62 deep and 0.80 tall under a 1.2 m counter: its body sits
+    // in the counter's carcass, its door 4 cm proud of the clerk's face
+    const dIn = Math.min(back + 0.04 - 0.31, halfIn - wt - 0.36);
+    void wt;
     for (const sd of [1, -1]) {
       const lat = cLat + sd * (hLat - 0.42);
       const lx = inx * dIn + tx * lat, lz = inz * dIn + tz * lat;
       if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 0.32)) continue;
-      return CBZ.cityStoreSafeSite(lot, { parent: b.group, lx: lx, ly: groundTop(b) + 0.06, lz: lz, yaw: Math.atan2(-inx, -inz) });
+      return CBZ.cityStoreSafeSite(lot, { parent: b.group, lx: lx, ly: groundTop(b) + 0.06, lz: lz, yaw: Math.atan2(inx, inz) });
     }
     return null;
   }
@@ -7019,52 +7028,28 @@
         break;
       }
       case "food": {
-        // diner: produce/serving tables down the room + a back kitchen line
-        // (the dining floor; the grocery bays, the drinks cooler and the hot food
-        //  warmer behind it are city/storegoods.js)
-        for (let i = 0; i < 2; i++) {                                          // two booth tables w/ bench seats
-          for (const side of [-1, 1]) {
-            const p = pt(5.0 + i * 3.2, side * (halfTan - 1.7), 0.8);
-            if (p) {
-              // A DINER TABLE: chrome pedestal foot, column, a laminate top at
-              // 0.74 with its chrome edge band, its long side along the bench.
-              // (It was a slab at 0.45, a plank "leg" and a second slab at 0.55,
-              // long side sticking out across the aisle.)
-              decor(p, 0.015, 0.5, 0.03, 0.5, 0xb9bec4);                    // foot
-              decor(p, 0.37, 0.08, 0.68, 0.08, 0x9aa0a6);                   // column
-              decor(p, 0.705, 0.72, 0.03, 1.22, 0xb9bec4);                  // edge band
-              decor(p, 0.72, 0.7, 0.04, 1.2, 0xe8e4da);                     // top -> 0.74
-              // a red vinyl bench on the wall side of each booth
-              const bp = pt(5.0 + i * 3.2, side * (halfTan - 0.7), 0.8);
-              // the red vinyl bench, rebuilt to REAL heights: the old seat
-              // block topped out at 0.70 (you sat level with the tabletop) and
-              // declared nothing. Base → cushion at 0.44 → a padded back above.
-              // Same rebuild as the club booths: base → 0.44 cushion → padded
-              // back behind the sitter, and the bench runs ALONG the wall
-              // instead of 1.2 m straight out into the walking line.
-              if (bp) {
-                decor(bp, 0.19, 0.42, 0.38, 1.20, 0xb23b3b);                    // bench base
-                decor(bp, 0.41, 0.46, 0.06, 1.20, 0xc14b4b);                    // cushion → 0.44
-                decor(off(bp, side * 0.22), 0.76, 0.14, 0.64, 1.20, 0xb23b3b);  // back → 1.08
-                seatP(bp, Math.atan2(-side * tx, -side * tz), "booth", 0.44);   // face the booth table
-              }
-            }
-          }
-        }
+        // (DELETED 2026-12-05: two booth tables a side by the front windows,
+        //  the whole "dining room" of a 23 m hall. city/fitout_trades.js lays
+        //  out the diner for real: booths down both walls, tables in the
+        //  middle, the kitchen line behind the counter, the restrooms.)
         // a glowing back-lit MENU BOARD above the counter (diner classic)
         // THREE LIGHTBOX PANELS HUNG ON THE BACK WALL behind the counter, each
         // a dark frame, a warm backlit face, a photo of the food and the price
         // lines as dark bars (no invented words). It was one 0.9 m slab of
         // orange glow standing free 1.4 m in front of the back wall, over the
         // clerk's head, its width flipping with the door side.
+        // (2026-12-05: hung ABOVE the kitchen hood, whose canopy runs 2.02 to
+        //  2.55 off the back wall; at 2.35 the hood hid them. A low storey
+        //  keeps the old height.)
         {
           const FOOD = [0xb5572a, 0xd9a441, 0x8e3b24];
+          const my = (FHl - 0.25 - 0.45 >= 2.6 + 0.4) ? Math.min(3.15, FHl - 0.7) : 2.35, dy = my - 2.35;
           for (let i = -1; i <= 1; i++) {
             const la = i * 1.3;
-            backWallBox(la, 2.35, 1.2, 0.78, 0.05, 0x1c1e22);                                               // frame
-            backWallBox(la, 2.35, 1.12, 0.7, 0.056, 0xfff0d6, { emissive: 0xfff0d6, ei: 0.55, cast: false });  // lit face
-            backWallBox(la - 0.28, 2.43, 0.44, 0.34, 0.06, FOOD[i + 1], { emissive: FOOD[i + 1], ei: 0.35, cast: false });   // the photo
-            for (let r = 0; r < 4; r++) backWallBox(la + 0.26, 2.58 - r * 0.13, 0.44, 0.035, 0.06, 0x2a2018);             // price lines
+            backWallBox(la, 2.35 + dy, 1.2, 0.78, 0.05, 0x1c1e22);                                               // frame
+            backWallBox(la, 2.35 + dy, 1.12, 0.7, 0.056, 0xfff0d6, { emissive: 0xfff0d6, ei: 0.55, cast: false });  // lit face
+            backWallBox(la - 0.28, 2.43 + dy, 0.44, 0.34, 0.06, FOOD[i + 1], { emissive: FOOD[i + 1], ei: 0.35, cast: false });   // the photo
+            for (let r = 0; r < 4; r++) backWallBox(la + 0.26, 2.58 + dy - r * 0.13, 0.44, 0.035, 0.06, 0x2a2018);             // price lines
           }
         }
         break;
