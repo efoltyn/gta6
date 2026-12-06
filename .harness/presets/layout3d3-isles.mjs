@@ -11,6 +11,8 @@ import { layout3dIslesPreset } from "./lib/layout3d-isles-stage.mjs";
 // the bank robbery, played in the live page (lib/layout3d3-isles-robbery.js:
 // the body of an async view; its verdict is left in window.__robbery)
 const ROBBERY = fs.readFileSync(new URL("./lib/layout3d3-isles-robbery.js", import.meta.url), "utf8");
+// the disaster check's failing rows, run in the live page (lib/layout3d3-isles-dcheck.js)
+const DCHECK = fs.readFileSync(new URL("./lib/layout3d3-isles-dcheck.js", import.meta.url), "utf8");
 
 // fly to another island of The Isles and wait until it stands (the player is
 // moved there; the archipelago builds it on the loop's always-chain)
@@ -66,6 +68,10 @@ export default layout3dIslesPreset({
       label: "The west side, past the ghaut",
       focus: "BEFORE: the street grid ran on past the ghaut, a lone house in each square block. AFTER: Ghaut Road with a close of houses off it, side by side with fenced gardens behind, the mosque on the corner, the close stopping at the fields.",
       view: `return H.air(H.I.cx - 250, H.I.cz + 20, 70, H.I.cx - 150, H.I.cz + 85, { stand: [H.I.cx - 126, 1, H.I.cz + 112] });` },
+    { id: "isle-disaster-check", mode: "survival", kind: "play",
+      label: "Disaster Island: the disaster check",
+      focus: "PLAYED: the three disasters the check failed on (the quake, the flood, the hurricane), each from a fresh match, run to the end and left to settle, then the match reset; the box gives what the check found resting on nothing. BEFORE: the old build left pieces resting on nothing (the far islets' palm crowns after a hurricane, quake rubble, the flood's churn). AFTER: the same run on this build.",
+      view: "return (async () => {" + DCHECK + "})();" },
     { id: "isles-fire-station", mode: "archipelago", kind: "layout",
       label: "The Isles: the fire station, from across its street",
       focus: "BEFORE: an ordinary building: a glass shop door in the middle and windows either side, no way in or out for a fire engine. AFTER: the engine bay is the front: two big doors in steel frames under steel headers, the engine inside its open bay nose to the street, the spare bay's red door down with its row of windows, the name over the doors, a concrete apron with bollards and a dropped kerb; the crew wing beside it keeps its own door.",
