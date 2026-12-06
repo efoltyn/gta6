@@ -121,7 +121,7 @@
     if (GEO[k]) return GEO[k];
     const g = new T.LatheGeometry(pts.map(function (p) { return new T.Vector2(Math.max(0.0005, p[0]), p[1]); }), seg || 12);
     g.computeVertexNormals();
-    return (GEO[k] = g.toNonIndexed());
+    return (GEO[k] = g.index ? g.toNonIndexed() : g);
   }
   // a flat outline [[x, y], ...] extruded `depth` along +z, cached by name
   function gExtrude(key, pts, depth) {
@@ -130,7 +130,7 @@
     const s = new T.Shape();
     pts.forEach(function (p, i) { if (i) s.lineTo(p[0], p[1]); else s.moveTo(p[0], p[1]); });
     const g = new T.ExtrudeGeometry(s, { depth: depth, bevelEnabled: false });
-    return (GEO[k] = g.toNonIndexed());
+    return (GEO[k] = g.index ? g.toNonIndexed() : g);              // an extrusion comes non-indexed
   }
   const _m = new T.Matrix4(), _l = new T.Matrix4(), _nm = new T.Matrix3(), _v = new T.Vector3();
   const _q = new T.Quaternion(), _s = new T.Vector3(), _p = new T.Vector3(), _up = new T.Vector3(0, 1, 0), _d = new T.Vector3();
