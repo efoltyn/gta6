@@ -27,6 +27,11 @@
      (~50% of its value, a ticket with a 4-minute term), [Redeem] it back for
      the principal and a 20% fee; let it lapse and it is forfeit.
 
+   GANG CITY'S SHOP IS A ROOM (2026-12-05): on the gun shop's plan
+   (CBZ.shopRoomPlan), the shelving on the room's rear partition instead of
+   across the shell's street windows, the cage and the safe behind it
+   (city/shopplans.js), the gun case against the side wall.
+
    ONE STORE PER SHOP: Gang City's (its lot's shell from city/buildings.js)
    and one per island pawn shop (CBZ.islandVenue "pawn": the ground floor
    cleared, a back room with the safe behind a partition, the shelving on the
@@ -77,7 +82,7 @@
           where, inStore(x, z), nearDoor?, behind? } */
   function makeStore(d) {
     const S = {
-      kind: d.kind, lot: d.lot, FY: d.FY, C: d.C, wall: d.wall, runMax: d.runMax, bounds: d.bounds, root: d.root,
+      kind: d.kind, lot: d.lot, FY: d.FY, C: d.C, wall: d.wall, runMax: d.runMax, bounds: d.bounds, root: d.root, gunCaseAt: d.gunCaseAt || null,
       where: d.where, clerk: d.clerk, inStore: d.inStore, cols: [], group: null, goods: [], dressed: false, near: false, dead: false,
       sellDesk: null, loanDesk: null, offer: null, tillCand: null,
       cx: (d.bounds.minX + d.bounds.maxX) / 2, cz: (d.bounds.minZ + d.bounds.maxZ) / 2,
@@ -248,9 +253,10 @@
     const rp = latRoomOf(B, C.x, C.z, tx, tz, 1), rm = latRoomOf(B, C.x, C.z, tx, tz, -1);
     const sgn = rp >= rm - 0.05 ? 1 : -1, room = Math.max(rp, rm);
     const lat = L / 2 + 0.7;
-    if (room < lat + 0.55) return;
-    const x = C.x + tx * sgn * lat + cx * 0.1, z = C.z + tz * sgn * lat + cz * 0.1;
-    const k = K.create().frame(x, 0, z, S.yawC);
+    const AT = S.gunCaseAt;                              // (a planned shop says where it stands)
+    if (!AT && room < lat + 0.55) return;
+    const x = AT ? AT.x : C.x + tx * sgn * lat + cx * 0.1, z = AT ? AT.z : C.z + tz * sgn * lat + cz * 0.1;
+    const k = K.create().frame(x, 0, z, AT ? AT.yaw : S.yawC);
     const FY = S.FY, LEN = 0.9, WID = 0.56, TOPY = FY + 0.86;
     k.box(0, FY + 0.05, 0, LEN - 0.06, 0.1, WID - 0.06, 0x111214);
     k.box(0, FY + 0.1 + (TOPY - FY - 0.1) / 2, 0, LEN, TOPY - FY - 0.1, WID, 0x4a3a2a);
@@ -784,6 +790,22 @@
       const along = inx !== 0;
       C = { x: ox + inx * (halfIn - 2.8), z: oz + inz * (halfIn - 2.8),
             w: along ? 0.8 : Math.min(W - 2, 4.5), d: along ? Math.min(D - 2, 4.5) : 0.8, top: 1.2, tx, tz };
+    }
+    // A PLANNED SHOP (city/gunstore.js CBZ.shopRoomPlan, on the shell record):
+    // the sales room is a room in the shell, the shelving stands on its rear
+    // partition (the cage is behind that), and the gun case stands against the
+    // side wall in front of the counter, not in the staff's way round it.
+    const P = b.shopPlan, SPL = CBZ.shopPlans;
+    if (P && P.kind === "pawn" && SPL && K) {
+      const R = SPL.room(P, ox, oz), A = R.all;
+      const gc = R.w(P.ua + 0.1 + 0.28, P.cv - P.CD / 2 - 1.5);
+      return {
+        FY: FY, C: C, bounds: A, plan: P,
+        wall: { x: R.wall.x, z: R.wall.z, yaw: K.yawOf(tx, tz) },
+        runMax: Math.min(R.wallRun, 6.4),
+        gunCaseAt: { x: gc.x, z: gc.z, yaw: K.yawOf(tz, -tx) },     // its front to the room (+u)
+        inStore: function (x, z) { return x > A.minX - 0.3 && x < A.maxX + 0.3 && z > A.minZ - 0.3 && z < A.maxZ + 0.3; },
+      };
     }
     const wIn = halfIn - WT;
     const bounds = { minX: ox - W / 2 + WT, maxX: ox + W / 2 - WT, minZ: oz - D / 2 + WT, maxZ: oz + D / 2 - WT };

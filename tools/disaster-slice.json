@@ -4100,6 +4100,7 @@
   "src/city/shopfloor.js",
   "src/city/gunstore.js",
   "src/city/realtor_office.js",
+  "src/city/shopplans.js",
   "src/city/gunmods.js",
   "src/systems/sights.js",
   "src/systems/lockon.js",

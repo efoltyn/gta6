@@ -1396,6 +1396,12 @@
        • the service desk dressed on the room's counter (till, parts binder);
        • LED battens hung from the ceiling (the fit-out puts none in a chop
          shop): the tubes are the only thing that glows.
+     (2026-12-05) None of the wall kit had ever stood: its placement test
+     sampled the wall face itself, which the shell calls outside the room, so
+     the garage was a lift and a desk in a bare hall. Fixed, and added what a
+     chop shop is for: the STRIP BAY (an engine on a shop crane, the gas-axe
+     trolley), a second lift with a car up on it, a scrap skip, heavy racking
+     of doors, bumpers, bonnets and seats, stacked tyres and leaning doors.
      ========================================================================== */
   const GAR = { built: null, group: null, bounds: null, stats: null };
   function tyre(k, x, y, z, ry) {
@@ -1433,7 +1439,11 @@
       if (a0 < -Tf - 0.01 || a1 > Tf + 0.01 || c0 < wt - 0.01 || c1 > back + 0.01) return false;
       for (let i = 0; i < occ.length; i++) { const o = occ[i]; if (a1 > o[0] && a0 < o[1] && c1 > o[2] && c0 < o[3]) return false; }
       if (typeof b.clearFloorPoint === "function") {
-        const pts = [[(a0 + a1) / 2, (c0 + c1) / 2], [a0, c0], [a1, c0], [a0, c1], [a1, c1]];
+        // (sampled 10 cm inside the rect: a piece that stands ON a wall has its
+        //  back corners exactly on the wall face, which the shell's own test
+        //  calls outside the room. Every chest, bench, drum and rack in this
+        //  garage was refused by that for as long as the file has existed.)
+        const pts = [[(a0 + a1) / 2, (c0 + c1) / 2], [a0 + 0.1, c0 + 0.1], [a1 - 0.1, c0 + 0.1], [a0 + 0.1, c1 - 0.1], [a1 - 0.1, c1 - 0.1]];
         for (let i = 0; i < pts.length; i++) { const p = W(pts[i][0], pts[i][1]); if (!b.clearFloorPoint(p.x - ox, p.z - oz, 0.05)) return false; }
       }
       return true;
@@ -1465,21 +1475,22 @@
     const bayLat = Math.max(-(Tf - 2.4), Math.min(Tf - 2.4, mz.lat));
     const bayDep = Math.max(3.4, Math.min(back - 3.2, mz.dep));
     let lift = false;
-    if (Tf >= 3.0 && back > 7 && free(bayLat - 2.1, bayLat + 2.1, bayDep - 2.8, bayDep + 2.8)) {
-      lift = true;
-      take(bayLat - 2.1, bayLat + 2.1, bayDep - 2.8, bayDep + 2.8);
-      at(bayLat, bayDep, 0, -1);                                                    // local X across the bay, Z toward the door
-      const H = Math.min(3.9, CEIL - FF - 0.1), steel = 0x2a4a8a, dark = 0x1c1e22;
+    // a two-post lift at (lat, dep). `up`: its carriages and arms raised that far
+    // (a car on them), else parked on the floor with the arms swung open.
+    const twoPost = function (lat, dep, up) {
+      take(lat - 2.1, lat + 2.1, dep - 2.8, dep + 2.8);
+      at(lat, dep, 0, -1);                                                          // local X across the bay, Z toward the door
+      const H = Math.min(3.9, CEIL - FF - 0.1), steel = 0x2a4a8a, dark = 0x1c1e22, cy = up || 0;
       for (const e of [-1, 1]) {
         const x = e * 1.62;
         k.box(x, 0.012, 0, 0.62, 0.024, 0.62, 0x5a5c60, "metal");                   // base plate
         k.box(x, H / 2, 0, 0.3, H, 0.34, steel, "gloss");                           // column
         k.box(x - e * 0.155, H / 2, 0, 0.012, H - 0.1, 0.2, dark);                  // carriage slot
-        k.box(x - e * 0.2, 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal");             // carriage
-        for (const zz of [-1, 1]) {                                                 // swing arms + pads, parked open
-          const a = zz * 0.5 * e;
-          k.box(x - e * 0.6, 0.14, zz * 0.32, 1.0, 0.07, 0.1, 0x6a6c70, "metal", 0, a, 0);
-          k.cyl(x - e * 1.05, 0.2, zz * 0.62, 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12);
+        k.box(x - e * 0.2, cy + 0.18, 0, 0.14, 0.2, 0.3, 0x6a6c70, "metal");        // carriage
+        for (const zz of [-1, 1]) {                                                 // swing arms + pads (open when parked, under the sills when up)
+          const a = zz * (up ? 0.95 : 0.5) * e;
+          k.box(x - e * (up ? 0.45 : 0.6), cy + 0.14, zz * (up ? 0.55 : 0.32), 1.0, 0.07, 0.1, 0x6a6c70, "metal", 0, a, 0);
+          k.cyl(x - e * (up ? 0.72 : 1.05), cy + 0.2, zz * (up ? 1.0 : 0.62), 0.07, 0.07, 0.06, 0x121212, "solid", 0, 0, 0, 12);
         }
         k.box(x, 0.004, 0, 0.2, 0.008, 5.0, 0xe0b41a);                              // bay line along the post
       }
@@ -1489,8 +1500,12 @@
       k.cyl(1.62 + 0.3, 1.45, 0.1, 0.08, 0.08, 0.2, 0x3a3c40, "metal", 0, 0, 0, 12);
       k.box(1.62 + 0.28, 1.2, 0.26, 0.05, 0.08, 0.02, 0xd8d6cc);                    // up/down button
       k.box(0, 0.004, 2.5, 3.6, 0.008, 0.12, 0xe0b41a);                              // stop line at the bay mouth
-      collide(bayLat - 1.8, bayLat - 1.45, bayDep - 0.2, bayDep + 0.2, H);
-      collide(bayLat + 1.45, bayLat + 1.8, bayDep - 0.2, bayDep + 0.2, H);
+      collide(lat - 1.8, lat - 1.45, dep - 0.2, dep + 0.2, H);
+      collide(lat + 1.45, lat + 1.8, dep - 0.2, dep + 0.2, H);
+    };
+    if (Tf >= 3.0 && back > 7 && free(bayLat - 2.1, bayLat + 2.1, bayDep - 2.8, bayDep + 2.8)) {
+      lift = true;
+      twoPost(bayLat, bayDep, 0);
     }
 
     // ---- THE CHOP BAY: bare floor, a trolley jack, axle stands ----
@@ -1604,6 +1619,173 @@
       break;
     }
 
+    // ---- THE STRIP BAY: what a chop shop is for ---------------------------------
+    // On the side of the door away from the lift: an engine out of a car,
+    // hanging off a shop crane; the gas-axe trolley beside the chop bay; and
+    // along the back wall heavy racking of what has already come off cars
+    // (doors on edge, bumpers, bonnets, wheels, seats), tyres stacked by it and
+    // doors leaning on the wall waiting for a buyer. Car paint, not shop paint:
+    // the colours are the cars these came off.
+    const PAINTS = [0x8a1f24, 0x1c3a6a, 0xd8d6cc, 0x2a2c30, 0xc9a227, 0x2e6b4a, 0x6a7078];
+    const carDoor = function (x, y, z, col, rx, ry) {
+      // a door skin with its window frame, a handle and the hinge edge
+      const c = Math.cos(rx || 0), sn = Math.sin(rx || 0);
+      const up = function (h, dz) { return [y + h * c - (dz || 0) * sn, z + h * sn + (dz || 0) * c]; };
+      let q = up(0.33); k.box(x, q[0], q[1], 1.05, 0.66, 0.05, col, "gloss", rx || 0, ry || 0, 0);
+      q = up(0.9); k.box(x - 0.5, q[0], q[1], 0.05, 0.5, 0.04, col, "gloss", rx || 0, ry || 0, 0);
+      q = up(0.88); k.box(x + 0.42, q[0], q[1], 0.05, 0.46, 0.04, col, "gloss", rx || 0, ry || 0, -0.25);
+      q = up(1.13); k.box(x - 0.08, q[0], q[1], 0.9, 0.05, 0.04, col, "gloss", rx || 0, ry || 0, 0);
+      q = up(0.5, 0.03); k.box(x + 0.34, q[0], q[1], 0.14, 0.03, 0.02, 0x1c1c1c, "solid", rx || 0, ry || 0, 0);
+      q = up(0.3, -0.03); k.box(x, q[0], q[1], 0.9, 0.4, 0.01, 0x2a2c30, "solid", rx || 0, ry || 0, 0);   // the trim card inside
+    };
+    const wheelAlloy = function (x, y, z, ry) {
+      tyre(k, x, y, z, ry);
+      k.cyl(x, y, z, 0.17, 0.17, 0.17, 0xb9bec4, "metal", 0, ry - Math.PI / 2, Math.PI / 2, 10);
+      k.cyl(x, y, z, 0.05, 0.05, 0.19, 0x3a3c40, "metal", 0, ry - Math.PI / 2, Math.PI / 2, 8);
+    };
+    const side0 = b.modZone ? (LD(b.modZone.x, b.modZone.z).lat >= 0 ? -1 : 1) : -1;      // the side without the lift
+    // the engine crane, an engine on its chain
+    const hLat = side0 * Math.min(Tf - 4.2, 6.6), hDep = Math.max(4.4, Math.min(back - 6, 6.2));
+    if (free(hLat - 0.8, hLat + 0.8, hDep - 1.3, hDep + 1.2)) {
+      take(hLat - 1.0, hLat + 1.0, hDep - 1.5, hDep + 1.4);
+      at(hLat, hDep, 0, -1);
+      const RED = 0xb01c1c, DK = 0x1c1c1c, IRON = 0x4a4d52;
+      for (const e of [-1, 1]) {                                                    // the legs, splayed, a caster at each end
+        k.box(e * 0.42, 0.11, 0.25, 0.08, 0.08, 1.6, RED, "gloss", 0, e * 0.12, 0);
+        for (const zz of [-0.5, 1.02]) k.cyl(e * (0.42 + (zz > 0 ? 0.09 : -0.07)), 0.04, zz, 0.04, 0.04, 0.035, DK, "solid", 0, 0, Math.PI / 2, 10);
+      }
+      k.box(0, 0.11, -0.5, 0.86, 0.08, 0.1, RED, "gloss");                           // the back cross member
+      k.box(0, 0.95, -0.5, 0.1, 1.7, 0.1, RED, "gloss");                             // the mast
+      k.box(0, 0.5, -0.24, 0.06, 0.06, 0.9, RED, "gloss", 0.95, 0, 0);               // its brace
+      k.box(0, 1.98, 0.08, 0.09, 0.09, 1.45, RED, "gloss", -0.32, 0, 0);             // the boom
+      k.cyl(0, 1.25, -0.2, 0.035, 0.045, 1.0, 0x9aa0a6, "metal", 0.42, 0, 0, 10);     // the ram
+      k.box(0, 0.86, -0.42, 0.03, 0.03, 0.5, DK, "solid", 0.9, 0, 0);                // the pump handle
+      const tz2 = 0.76, ty = 2.2;                                                    // the boom's tip
+      for (let i = 0; i < 6; i++) k.torus(0, ty - 0.06 - i * 0.075, tz2, 0.03, 0.008, 0x8a9096, "metal", 0, (i % 2) * Math.PI / 2, 0, null, 8);
+      k.torus(0, ty - 0.56, tz2, 0.045, 0.012, 0x3a3c40, "metal", 0, 0, 0, Math.PI * 1.5, 10);   // the hook
+      // the engine: block, sump, head, rocker cover, the front pulleys, manifolds, the flywheel housing
+      const ey = ty - 1.55, ez = tz2;
+      k.box(0, ey + 0.27, ez, 0.46, 0.34, 0.62, IRON, "metal");
+      k.box(0, ey + 0.05, ez, 0.4, 0.12, 0.56, 0x2a2c30, "metal");
+      k.box(0, ey + 0.5, ez, 0.4, 0.12, 0.6, 0x6a6e73, "metal");
+      k.box(0, ey + 0.6, ez, 0.3, 0.09, 0.56, RED, "gloss");
+      for (let i = 0; i < 4; i++) k.cyl(0, ey + 0.66, ez - 0.2 + i * 0.133, 0.022, 0.022, 0.05, DK, "solid", 0, 0, 0, 8);   // plug leads
+      k.cyl(0, ey + 0.2, ez + 0.33, 0.1, 0.1, 0.04, 0x1c1c1c, "solid", Math.PI / 2, 0, 0, 14);
+      k.cyl(0.14, ey + 0.4, ez + 0.33, 0.06, 0.06, 0.04, 0x9aa0a6, "metal", Math.PI / 2, 0, 0, 12);
+      k.cyl(-0.15, ey + 0.38, ez + 0.33, 0.05, 0.05, 0.04, 0x9aa0a6, "metal", Math.PI / 2, 0, 0, 12);
+      for (let i = 0; i < 4; i++) k.cyl(0.27, ey + 0.38, ez - 0.2 + i * 0.133, 0.03, 0.03, 0.14, 0x7a5a3a, "metal", 0, 0, Math.PI / 2 - 0.5, 8);   // exhaust manifold
+      k.box(-0.3, ey + 0.46, ez, 0.14, 0.1, 0.5, 0x9aa0a6, "metal");                  // intake
+      k.cyl(0, ey + 0.27, ez - 0.36, 0.24, 0.24, 0.1, 0x55595e, "metal", Math.PI / 2, 0, 0, 16);
+      for (const e of [-1, 1]) k.box(e * 0.07, ey + 0.8, ez, 0.012, 0.42, 0.012, 0x8a9096, "metal", 0, 0, e * 0.33);    // the lifting sling
+      // a drip tray under it
+      k.box(0, 0.02, ez, 0.7, 0.04, 0.8, 0x2a2c30, "metal");
+      collide(hLat - 0.5, hLat + 0.5, hDep - 1.1, hDep + 0.6, 2.2);
+    }
+    // the gas-axe trolley: oxygen and acetylene, a regulator on each, the hose coiled on the handle
+    const gLat = side0 * 2.5, gDep = Math.max(4.0, Math.min(back - 6, 7.4));
+    if (free(gLat - 0.4, gLat + 0.4, gDep - 0.4, gDep + 0.4)) {
+      take(gLat - 0.5, gLat + 0.5, gDep - 0.5, gDep + 0.5);
+      at(gLat, gDep, 0, -1);
+      k.box(0, 0.06, 0, 0.5, 0.04, 0.34, 0x2a2c30, "metal");
+      for (const e of [-1, 1]) k.cyl(e * 0.27, 0.11, -0.12, 0.11, 0.11, 0.04, 0x141414, "solid", 0, 0, Math.PI / 2, 12);
+      k.box(0, 0.75, -0.19, 0.5, 1.4, 0.03, 0x2a2c30, "metal");
+      k.box(0, 1.46, -0.22, 0.44, 0.03, 0.05, 0x2a2c30, "metal");
+      const cyl2 = [[-0.12, 0x1c4a8a, 1.25], [0.12, 0x8a1f24, 1.05]];
+      for (const c of cyl2) {
+        k.cyl(c[0], 0.08 + c[2] / 2, 0, 0.1, 0.1, c[2], c[1], "gloss", 0, 0, 0, 14);
+        k.sphere(c[0], 0.08 + c[2], 0, 0.1, c[1], "gloss", 1, 0.6, 1);
+        k.cyl(c[0], 0.2 + c[2], 0, 0.03, 0.03, 0.12, 0xb8963e, "metal", 0, 0, 0, 8);
+        k.cyl(c[0], 0.22 + c[2], 0.07, 0.035, 0.035, 0.03, 0xd8d6cc, "metal", Math.PI / 2, 0, 0, 10);   // the gauge
+      }
+      k.box(0, 0.6, 0.11, 0.5, 0.012, 0.012, 0x9aa0a6, "metal");                      // the chain round them
+      k.torus(0, 1.3, -0.25, 0.14, 0.018, 0x8a1f24, "solid", 0, 0, 0, null, 14);       // the hose
+      k.torus(0, 1.3, -0.275, 0.13, 0.018, 0x1c4a8a, "solid", 0, 0, 0, null, 14);
+      collide(gLat - 0.28, gLat + 0.28, gDep - 0.25, gDep + 0.2, 1.5);
+    }
+    // heavy racking on the back wall, either side of the desk: what came off the cars
+    let nRack = 0;
+    for (const rl of [side0 * 5.4, side0 * 8.3, -side0 * 5.4]) {
+      const RL = 2.5, RD = 0.9;
+      if (!free(rl - RL / 2, rl + RL / 2, back - RD, back)) continue;
+      take(rl - RL / 2 - 0.1, rl + RL / 2 + 0.1, back - RD - 0.9, back);
+      at(rl, back, 0, -1);
+      const BLUE = 0x1c4a8a, ORG = 0xd06a1a, zc = RD / 2;
+      for (const e of [-1, 1]) for (const zz of [0.05, RD - 0.05]) k.box(e * (RL / 2 - 0.04), 1.2, zz, 0.08, 2.4, 0.06, BLUE, "gloss");
+      for (const e of [-1, 1]) { k.box(e * (RL / 2 - 0.04), 0.5, zc, 0.03, 0.03, RD - 0.1, BLUE, "gloss", 0.55, 0, 0); k.box(e * (RL / 2 - 0.04), 1.5, zc, 0.03, 0.03, RD - 0.1, BLUE, "gloss", -0.55, 0, 0); }
+      const decks = [0.14, 0.95, 2.2];
+      for (const dy of decks) {
+        for (const zz of [0.05, RD - 0.05]) k.box(0, dy, zz, RL - 0.16, 0.1, 0.05, ORG, "gloss");
+        k.box(0, dy + 0.06, zc, RL - 0.2, 0.02, RD - 0.12, 0x9aa0a6, "metal");
+      }
+      // bottom deck: seats; middle: doors on edge; top: bumpers and a bonnet
+      const pc = function (i) { return PAINTS[(i + nRack * 3 + Math.abs(Math.round(ox + oz))) % PAINTS.length]; };
+      for (let i = 0; i < 2; i++) {
+        const sx = -0.6 + i * 1.2;
+        k.box(sx, 0.34, zc + 0.05, 0.5, 0.14, 0.5, 0x2a2c30);
+        k.box(sx, 0.62, zc - 0.2, 0.5, 0.56, 0.13, 0x2a2c30, "solid", -0.18, 0, 0);
+        k.box(sx, 0.94, zc - 0.27, 0.26, 0.16, 0.1, 0x2a2c30, "solid", -0.18, 0, 0);
+        for (const e of [-1, 1]) k.box(sx + e * 0.2, 0.24, zc + 0.05, 0.03, 0.05, 0.46, 0x6a7078, "metal");
+      }
+      for (let i = 0; i < 4; i++) carDoor(-0.1, 1.03, 0.16 + i * 0.17, pc(i), 0.06, 0);
+      k.box(0.2, 2.37, zc + 0.12, 1.75, 0.2, 0.24, pc(4), "gloss");                  // a bumper
+      k.box(0.2, 2.35, zc + 0.25, 0.5, 0.1, 0.02, 0x1c1c1c);                         // its grille opening
+      k.box(-0.1, 2.35, zc - 0.2, 1.7, 0.18, 0.2, pc(5), "gloss");
+      k.box(0.3, 2.56, zc, 1.4, 0.04, 0.8, pc(6), "gloss", 0.03, 0.05, 0);            // a bonnet lying on them
+      collide(rl - RL / 2, rl + RL / 2, back - RD, back, 2.6);
+      nRack++;
+    }
+    // tyres stacked flat by the wall and wheels standing against it; doors leaning beside them
+    {
+      const wl = side0 * (Tf - 0.45);
+      let d0 = 9.0;
+      while (d0 < back - 6 && !free(Math.min(wl - 0.4, wl + 0.4), Math.max(wl - 0.4, wl + 0.4), d0, d0 + 3.4)) d0 += 0.5;
+      if (d0 < back - 6) {
+        take(Math.min(wl - 0.6, wl + 0.6), Math.max(wl - 0.6, wl + 0.6), d0, d0 + 3.4);
+        at(side0 * Tf, d0 + 1.7, -side0, 0);                                         // +Z into the room, X along the wall
+        for (let st = 0; st < 2; st++) for (let i = 0; i < 4 + st; i++) k.torus(-1.25 + st * 0.72, 0.09 + i * 0.175, 0.42, 0.26, 0.085, 0x141414, "solid", Math.PI / 2, 0, 0, null, 16);
+        wheelAlloy(0.2, 0.345, 0.14, 0);
+        wheelAlloy(0.78, 0.345, 0.2, 0.12);
+        for (let i = 0; i < 3; i++) carDoor(1.2 - i * 0.03, 0.02, 0.4 - i * 0.1, PAINTS[(i * 2 + 1) % PAINTS.length], -0.2, 0);
+        collide(Math.min(wl - 0.45, wl + 0.45), Math.max(wl - 0.45, wl + 0.45), d0, d0 + 3.4, 1.1);
+      }
+    }
+
+    // a second lift further down the strip side, a car up on it at working height
+    // (the same car every street has: CBZ.cityBuildPlayerCarVisual, standing still)
+    const carUp = [];
+    {
+      const l2 = side0 * Math.min(Tf - 4.4, 7.0), d2 = Math.min(back - 8.5, 13.4);
+      if (Tf >= 6 && d2 > 10 && free(l2 - 2.1, l2 + 2.1, d2 - 2.8, d2 + 2.8)) {
+        const UP = 0.92;
+        twoPost(l2, d2, UP);
+        collide(l2 - 1.0, l2 + 1.0, d2 - 2.3, d2 + 2.3, UP + 1.45);
+        carUp.push({ lat: l2, dep: d2, up: UP });
+      }
+    }
+    // the scrap skip on the lift's side wall: an open steel bin of what is left of a car once the parts are off
+    {
+      const sl = -side0 * (Tf - 0.85);
+      let d0 = 9.5;
+      while (d0 < back - 6 && !free(sl - 0.75, sl + 0.75, d0, d0 + 2.4)) d0 += 0.5;
+      if (d0 < back - 6) {
+        take(sl - 0.9, sl + 0.9, d0 - 0.2, d0 + 2.6);
+        at(-side0 * Tf, d0 + 1.2, side0, 0);                                         // +Z into the room, X along the wall
+        const SK = 0x8a6a1c, zc = 0.85;
+        k.box(0, 0.06, zc, 2.1, 0.06, 1.3, 0x3a3a3a, "metal");
+        for (const e of [-1, 1]) k.box(e * 1.12, 0.6, zc, 0.06, 1.05, 1.36, SK, "gloss", 0, 0, e * 0.16);
+        for (const zz of [zc - 0.66, zc + 0.66]) k.box(0, 0.6, zz, 2.2, 1.05, 0.06, SK, "gloss");
+        for (const e of [-0.7, 0, 0.7]) k.box(e, 0.6, zc + 0.7, 0.08, 1.0, 0.05, 0x6a5216, "gloss");          // its ribs
+        k.box(0, 1.14, zc, 2.36, 0.07, 1.44, 0x6a5216, "gloss");                                                // the rim (a frame, drawn as four rails)
+        k.box(0, 1.14, zc, 2.16, 0.08, 1.24, 0x1c1c1c);                                                         // the dark of the inside
+        // what is in it: a cut roof skin, a wing, a crumpled bonnet, exhaust pipe
+        k.box(-0.3, 1.2, zc, 1.3, 0.03, 0.9, PAINTS[0], "gloss", 0.18, 0.3, 0.1);
+        k.box(0.5, 1.26, zc + 0.1, 0.9, 0.03, 0.5, PAINTS[2], "gloss", -0.3, -0.5, 0.25);
+        k.box(-0.6, 1.3, zc - 0.2, 0.7, 0.03, 0.6, PAINTS[1], "gloss", 0.5, 0.9, -0.2);
+        k.cyl(0.3, 1.32, zc - 0.3, 0.03, 0.03, 1.5, 0x7a5a3a, "metal", 0.2, 0.4, Math.PI / 2 - 0.2, 8);
+        collide(sl - 0.72, sl + 0.72, d0, d0 + 2.4, 1.2);
+      }
+    }
+
     // ---- LED battens off the ceiling, over the bays and the benches ----
     const lampH = Math.min(CEIL - FF - 0.35, 3.6);
     const hang = function (lat, dep, len) {
@@ -1625,6 +1807,20 @@
     if (!root) return false;
     root.add(group);
     GAR.group = group;
+    // the car on the second lift (a whole car, standing still)
+    for (const c of carUp) {
+      if (!CBZ.cityBuildPlayerCarVisual) break;
+      let v = null;
+      try { v = CBZ.cityBuildPlayerCarVisual("muscle", PAINTS[4]); } catch (e) { v = null; }
+      if (!v) break;
+      const p = W(c.lat, c.dep);
+      v.rotation.y = yawF(0, -1);
+      let minY = 0;
+      try { minY = new THREE.Box3().setFromObject(v).min.y; } catch (e) { minY = 0; }
+      v.position.set(p.x, FF + c.up - 0.05 - (isFinite(minY) ? minY : 0), p.z);        // its sills on the pads
+      v.traverse(function (o) { if (o) o.castShadow = false; });
+      group.add(v);
+    }
     GAR.bounds = { minX: ox - b.w / 2 - 3, maxX: ox + b.w / 2 + 3, minZ: oz - b.d / 2 - 3, maxZ: oz + b.d / 2 + 3 };
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.interiorTrackFixture) { try { CBZ.interiorTrackFixture("mod-garage", b, group); } catch (e) {} }

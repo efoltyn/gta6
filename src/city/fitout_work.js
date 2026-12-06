@@ -1105,14 +1105,18 @@
     library: ["carpet", 0x9ab09a], realtor: ["wood", 0xffffff], firestation: ["concrete", 0xc8c2b8],
     electronics: ["vinyl", 0xf4f4f4], hardware: ["concrete", 0xe0dace], security: ["vinyl", 0xccd0d6],
     pawn: ["vinyl", 0xd8ccb8], gas: ["vinyl", 0xffffff], raceway: ["vinyl", 0xd8dce6],
+    carlot: ["tile", 0xe6e8ea],
   };
   // trades whose counter a flagship file dresses (never touched here)
   const FLAG_COUNTER = { guns: 1, jewelry: 1, pawn: 1, bank: 1, casino: 1, realtor: 1, carlot: 1, chop: 1, clothing: 1, raceway: 1 };
-  // no floor from us: the showroom's turntable pads sit at the old floor
-  const NO_FLOOR = { carlot: 1, chop: 1 };
+  // no floor from us: the garage lays its own sealed slab (city/modshop.js).
+  // (The car dealer's showroom was here too and stood its cars on the bare
+  // foundation slab under a raw concrete soffit: it takes large tile and a
+  // ceiling now, its pads standing 3 cm proud of the tile.)
+  const NO_FLOOR = { chop: 1 };
   // (the trap house gets a real ceiling: an old storefront's drop ceiling, stained, its
   //  bare bulbs hanging from it; it used to show the raw slab over a concrete floor)
-  const NO_CEILING = { carlot: 1, firestation: 1, gym: 1 };
+  const NO_CEILING = { chop: 1, firestation: 1, gym: 1 };   // (a garage shows its deck; it wore an office's ceiling tile)
   // trades that get a stockroom when the room is not already back-walled
   // the trades with a TV on over the counter (planShop)
   const TV_KINDS = { food: 1, bar: 1, barber: 1, gym: 1, hospital: 1, gas: 1, pawn: 1, security: 1, drugs: 1, store: 1, liquor: 1 };
@@ -1411,103 +1415,49 @@
     if (kind === "gym") { shopGymMirror(B, F, Ti, wt, Bi, inSg); shopGymMats(B, F, ept, along, halfIn); }
     if (kind === "hospital") shopWaiting(B, F, S, Ti, wt, occ);
     if (kind === "firestation") shopBayStripes(B, F, ept, along, halfIn, wt);
-    if (kind === "guns") shopGunRooms(B, F, y);
+    // (a shop city/buildings.js actually built on a room plan: b.shopPlan)
+    if (CBZ.shopRoomPlan && b.shopPlan && b.shopPlan.kind === kind) shopGunRooms(B, F, y, kind);
+    if (kind === "carlot" && CBZ.shopPlans && CBZ.shopPlans.fitDealer) {
+      try { CBZ.shopPlans.fitDealer(B, F); } catch (e) { if (window.console) console.warn("[dealer fit]", e); }
+    }
   }
 
-  /* THE GUN SHOP'S BACK OF HOUSE (city/gunstore.js CBZ.gunShopPlan, the same
+  /* A PLANNED SHOP'S BACK OF HOUSE (CBZ.shopRoomPlan, city/gunstore.js: the
+     gun shop, the jeweller, the pawn shop and the outfitter downtown; the same
      frame as F: u along the door wall, v in from its outer face). The shell is
-     a hall; the shop is a room in it. The room's partitions are gunstore.js's
-     (built and drawn with the displays, so the room reads as a room from
-     across the street); this pass lays the sales floor's carpet tile and fits
-     the hall round it as a gun shop's back of house: a loading door on the
-     back wall with its apron, racking and pallets of stock either side of it,
-     the owner's office in the front corner by the staff door, and a staff
-     toilet. Each piece only where the hall has the room for it and the stair
-     and the lift are clear of it. */
-  function shopGunRooms(B, F, y) {
-    const P = CBZ.gunShopPlan ? CBZ.gunShopPlan(B.b) : null;
+     a hall; the shop is a room in it, its partitions eager (gunstore.js draws
+     the gun shop's with its displays, city/shopplans.js the others' with the
+     shell). This pass lays the gun shop's carpet tile, stands the owner's
+     office in the front corner by the staff door and a staff toilet beside
+     it, and hands the rest to city/shopplans.js: each trade's floors, the
+     jeweller's workshop, the gun shop's range.
+     (DELETED: a roller shutter "loading door" drawn on the inside of the back
+     wall, with its apron, bollards, a strapped pallet and a pallet jack. That
+     wall has street windows outside and no door in it. The racking that
+     stood along it is shopplans.js's, eager, in rows.) */
+  function shopGunRooms(B, F, y, kind) {
+    const P = CBZ.shopRoomPlan ? CBZ.shopRoomPlan(B.b, kind || "guns") : null;
     if (!P) return;
     const T = P.T;
-    // the sales floor: charcoal carpet tile; the back room keeps the slab
-    const SR = F.rect(P.ua, P.wt, P.ub, P.SD);
-    B.plane(SR.x0, SR.z0, SR.x1, SR.z1, y + 0.003, "carpet", 0x5a5f58, { cell: 1.0 });
-    if (!P.wallA && !P.wallB && !P.backWall) return;
+    // the gun shop's sales floor: charcoal carpet tile; its back room keeps the slab
+    if (P.kind === "guns") {
+      const SR = F.rect(P.ua, P.wt, P.ub, P.SD);
+      B.plane(SR.x0, SR.z0, SR.x1, SR.z1, y + 0.003, "carpet", 0x5a5f58, { cell: 1.0 });
+    }
+    if (CBZ.shopPlans && CBZ.shopPlans.fit) {
+      try { CBZ.shopPlans.fit(B, F, P, null); } catch (e) { if (window.console) console.warn("[shop plan fit]", e); }
+    }
+    if (!P.wallB) return;
     const occ = Occ();
     // the shop and its back room, and a walkway round their walls and in front of the staff door
     occ.add(F.rect(P.ua - T - 0.5, P.wt, P.ub + T + 0.5, P.vEnd + 0.5));
+    // the band behind the back room is racking, the range, the way to the stair: no room of ours
+    if (P.backWall) occ.add(F.rect(-P.Ti, P.vEnd, P.Ti, P.Bi));
     const free = function (R) { return !occ.hit(R) && rectFree(B, null, R, 0.04); };
-    const top = Math.max(y + 2.6, B.ceil - 0.05);
-
-    // ---- 1. THE LOADING DOOR on the shell's back wall, where the hall meets it ----
-    const runs = [];
-    if (P.backWall) runs.push([-P.Ti, P.Ti]);
-    else { if (P.wallA) runs.push([-P.Ti, P.ua - T]); if (P.wallB) runs.push([P.ub + T, P.Ti]); }
-    runs.sort(function (a, b2) { return (b2[1] - b2[0]) - (a[1] - a[0]); });
-    const DW = 3.0;
-    let dock = null;
-    for (let r = 0; r < runs.length && dock == null; r++) {
-      const m = (runs[r][0] + runs[r][1]) / 2, half = (runs[r][1] - runs[r][0]) / 2 - DW / 2 - 0.4;
-      for (let k = 0; k <= 12 && dock == null; k++) {
-        const off = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.6;
-        if (Math.abs(off) > half) continue;
-        const R = F.rect(m + off - DW / 2 - 0.3, P.Bi - 2.6, m + off + DW / 2 + 0.3, P.Bi);
-        if (free(R)) { dock = m + off; occ.add(R); }
-      }
-    }
-    if (dock != null) {
-      const v = P.Bi, dh = Math.min(3.0, top - y - 0.35);
-      F.box(B, dock, v - 0.05, y, DW + 0.3, dh + 0.15, 0.1, 0x3b3f45);                         // the steel frame
-      F.box(B, dock, v - 0.09, y, DW, dh, 0.04, 0xa9adb1);                                       // the roller shutter
-      for (let i = 1; i < Math.floor(dh / 0.1); i++) F.box(B, dock, v - 0.112, y + i * 0.1, DW - 0.02, 0.012, 0.006, 0x8c9095);   // its slats
-      F.box(B, dock, v - 0.13, y + dh - 0.42, DW + 0.2, 0.42, 0.16, 0x50555b);                   // the drum housing
-      F.box(B, dock + DW / 2 - 0.1, v - 0.12, y + 0.02, 0.06, 0.08, 0.03, 0x2b2e33);             // the floor lock
-      F.box(B, dock + DW / 2 + 0.35, v - 0.06, y + 1.1, 0.16, 0.26, 0.08, 0xd8c23a);              // the push-button box
-      F.box(B, dock + DW / 2 + 0.35, v - 0.105, y + 1.2, 0.05, 0.05, 0.01, 0x2f8a3a, { glow: true });
-      F.box(B, dock + DW / 2 + 0.35, v - 0.105, y + 1.1, 0.05, 0.05, 0.01, 0xb3342e, { glow: true });
-      // the apron: hazard striping and a bollard each side
-      for (let i = 0; i < 10; i++) F.box(B, dock - DW / 2 + 0.15 + i * 0.3, v - 1.6, y + 0.004, 0.15, 0.003, 0.12, i % 2 ? 0x1c1d1f : 0xe8c23a);
-      for (const s of [-1, 1]) {
-        const bu = dock + s * (DW / 2 + 0.25);
-        F.box(B, bu, v - 0.5, y, 0.16, 1.0, 0.16, 0xe8c23a, { solid: true });
-        F.box(B, bu, v - 0.5, y + 0.6, 0.165, 0.08, 0.165, 0x1c1d1f);
-      }
-      // a pallet waiting on the apron, cartons strapped on it
-      F.box(B, dock - 0.4, v - 1.2, y, 1.2, 0.14, 1.0, 0x9c7a4c, { solid: true });
-      for (let i = 0; i < 4; i++) F.box(B, dock - 0.4 + (i % 2 ? 0.28 : -0.28), v - 1.2 + (i < 2 ? 0.22 : -0.22), y + 0.14, 0.52, 0.42, 0.42, i === 1 ? C.carton2 : C.carton, { solid: true });
-      F.box(B, dock - 0.4, v - 1.2, y + 0.56, 1.06, 0.32, 0.86, C.carton);
-      F.box(B, dock - 0.4, v - 1.2, y + 0.3, 1.07, 0.025, 0.87, 0x2b2e33);                      // a strap
-      B.light(F.x(dock, v - 1.6), F.z(dock, v - 1.6), { kind: "bulb", r: 4.0, i: 0.5, color: 0xfff0d0, drop: 0.3 });
-    }
-
-    // ---- 2. THE STOCK: racking along the back wall either side of the door, a pallet jack ----
-    let nShelf = 0;
-    for (let r = 0; r < runs.length; r++) {
-      const a = runs[r][0] + 0.3, b2 = runs[r][1] - 0.3;
-      let u = a;
-      while (u < b2 - 1.4 && nShelf < 6) {
-        const len = Math.min(2.4, b2 - u);
-        const v = P.Bi - 0.26, uc = u + len / 2;
-        const R = F.rect(u, v - 0.4, u + len, P.Bi);
-        if (len >= 1.2 && free(R)) { occ.add(F.rect(u, v - 1.3, u + len, P.Bi)); shelfUnit(B, F.x(uc, v), F.z(uc, v), F.yaw(0, -1), len - 0.1, 0x61 + nShelf); nShelf++; u += len + 0.1; }
-        else u += 0.6;
-      }
-    }
-    if (dock != null) {
-      const ju = dock + DW / 2 + 1.0, jv = P.Bi - 2.1;
-      const R = F.rect(ju - 0.4, jv - 0.8, ju + 0.4, jv + 0.8);
-      if (free(R)) {
-        occ.add(R);
-        F.box(B, ju, jv, y + 0.03, 0.52, 0.08, 1.15, 0xc9302c);                                 // the forks
-        F.box(B, ju, jv - 0.62, y, 0.32, 0.32, 0.2, 0xc9302c);                                   // the pump
-        F.box(B, ju, jv - 0.78, y + 0.3, 0.04, 1.0, 0.04, 0x2b2e33);                             // the handle
-        F.box(B, ju, jv - 0.78, y + 1.28, 0.26, 0.04, 0.04, 0x2b2e33);
-      }
-    }
 
     // ---- 3. THE OFFICE: the front corner of the hall the staff door opens into ----
     const strips = [];
     if (P.wallB) strips.push({ s: 1, u0: P.ub + T, u1: P.Ti, staff: true });
-    if (P.wallA) strips.push({ s: -1, u0: -P.Ti, u1: P.ua - T, staff: false });
     let office = null;
     for (let i = 0; i < strips.length && !office; i++) {
       const st = strips[i], W = st.u1 - st.u0;
@@ -1543,9 +1493,11 @@
         F.box(B, u, P.wt + 0.3, y, 0.46, 1.32, 0.6, 0x7d838a, { solid: true });
         for (let d = 0; d < 4; d++) F.box(B, u, P.wt + 0.61, y + 0.12 + d * 0.32, 0.14, 0.03, 0.02, 0xc4c8cc);
       }
-      const gsU = st.s > 0 ? st.u1 - 0.5 : st.u0 + 0.5;
-      F.box(B, gsU, P.wt + OD - 0.35, y, 0.7, 1.55, 0.6, 0x2a2d31, { solid: true });              // a tall gun safe
-      F.box(B, gsU, P.wt + OD - 0.66, y + 0.9, 0.12, 0.12, 0.03, 0xb8963e);                      // its dial
+      if (P.kind === "guns") {
+        const gsU = st.s > 0 ? st.u1 - 0.5 : st.u0 + 0.5;
+        F.box(B, gsU, P.wt + OD - 0.35, y, 0.7, 1.55, 0.6, 0x2a2d31, { solid: true });            // a tall gun safe
+        F.box(B, gsU, P.wt + OD - 0.66, y + 0.9, 0.12, 0.12, 0.03, 0xb8963e);                    // its dial
+      }
       B.light(F.x((st.u0 + st.u1) / 2, P.wt + OD / 2), F.z((st.u0 + st.u1) / 2, P.wt + OD / 2), { kind: "panel", r: 3.6, i: 0.55, rect: OR });
     }
 
@@ -1555,7 +1507,7 @@
       if (W < 2.9) continue;
       const RW = 1.6, RD = 1.9;
       const vStart = office && office.st === st ? P.wt + office.OD + T + 1.0 : P.wt + 0.3;
-      for (let v0 = vStart; v0 + RW + 2 * T < P.Bi - 0.4; v0 += 0.5) {
+      for (let v0 = vStart; v0 + RW + 2 * T < (P.backWall ? P.vEnd : P.Bi) - 0.4; v0 += 0.5) {
         const wu = st.s > 0 ? st.u1 : st.u0;                       // the shell side wall
         const R = F.rect(wu - st.s * (RD + T + 0.9), v0, wu, v0 + RW + 2 * T);
         if (!free(R)) continue;
@@ -1563,6 +1515,23 @@
         // a frame on the side wall: u' along v, v' off the wall into the hall
         const Fs = Frame(F.x(wu, v0), F.z(wu, v0), F.nx, F.nz, -st.s * F.ax, -st.s * F.az);
         staffToilet(B, Fs, RW, RD, y, st.s);
+        i = strips.length;
+        break;
+      }
+    }
+
+    // ---- 5. THE STAFF'S LOCKERS: a bank of them on the side wall, a bench in front ----
+    for (let i = 0; i < strips.length; i++) {
+      const st = strips[i];
+      if (st.u1 - st.u0 < 2.9) continue;
+      const wu = st.s > 0 ? st.u1 : st.u0, LW = 4 * 0.42;
+      for (let v0 = P.wt + 0.4; v0 + LW + 0.4 < (P.backWall ? P.vEnd : P.Bi) - 0.3; v0 += 0.5) {
+        const R = F.rect(wu - st.s * 1.9, v0, wu, v0 + LW + 0.4);
+        if (!free(R)) continue;
+        occ.add(R);
+        const lv = v0 + 0.2 + LW / 2;
+        if (!B.furn("locker", F.x(wu - st.s * 0.27, lv), F.z(wu - st.s * 0.27, lv), F.yaw(-st.s, 0), { n: 4 })) break;
+        B.furn("bench", F.x(wu - st.s * 1.3, lv), F.z(wu - st.s * 1.3, lv), F.yaw(st.s, 0), { len: 1.4, back: false });
         i = strips.length;
         break;
       }

@@ -6925,9 +6925,12 @@
     // (A bank with a strongroom has no back-wall counter: that spot is INSIDE
     //  the strongroom, and this till stood in there on a counter of its own.
     //  city/bank.js CBZ.bankPlan lays the branch out and its teller line has
-    //  a screen and a drawer per window.)
+    //  a screen and a drawer per window. Nor in a planned shop,
+    //  CBZ.shopRoomPlan: its counter is not on this line any more and its own
+    //  file stands the till. This one hung in mid-air at the far end of the gun
+    //  shop's hall.)
     const bankPlan = (kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b) : null;
-    const regP = bankPlan ? null : (pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4));
+    const regP = (bankPlan || b.shopPlan) ? null : (pt(2 * halfIn - 2.8, -0.7, 0.4) || pt(2 * halfIn - 2.8, 0, 0.4));
     if (regP) {
       const TOP = (FLAG_COUNTER[kind] ? 1.2 : 1.24) - GF;                          // decor() adds GF back
       decor(regP, TOP + 0.05, 0.42, 0.1, 0.4, 0x2a2d31);                          // cash drawer
@@ -8680,6 +8683,30 @@
       ? Math.round(CBZ.qScale ? CBZ.qScale(3, 6) : 5)
       : Math.round(CBZ.qScale ? CBZ.qScale(2, 4) : 3);
     const PADC = kind === "chop" ? 0x201f22 : 0x26282e;
+    // THE DEALER'S GROUND FLOOR IS A SHOWROOM, NOT A GRID (city/shopplans.js
+    // CBZ.shopPlans.dealer): two cars in the window turned to the street, the
+    // hero on the door's line, the rest down one wall, and the other side of
+    // the floor left for the desks. The grid below stood its pads from one
+    // side until the cap ran out, so a third of the hall was bare and the last
+    // pad (a van's) stood on the sales desk. A dealer does not stock a liveried
+    // cab either: the taxi is left out of the line-up.
+    const DP = (kind === "carlot" && groundFloor && CBZ.shopPlans && CBZ.shopPlans.dealer) ? CBZ.shopPlans.dealer(b, door) : null;
+    if (DP) {
+      const stock = cars ? cars.filter(function (m) { return !/\b(cab|taxi)\b/i.test(String((m && m.name) || "")); }) : null;
+      for (let i = 0; i < DP.spots.length && placed < MAXPF; i++) {
+        const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
+        if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
+        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false });
+        const use = (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
+        const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
+        if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
+        idx++; placed++;
+      }
+      try { CBZ.shopPlans.dealerDesk(b, DP, b.sign != null ? b.sign : null); } catch (e) { console.error("[dealer desk]", e); }
+      if (placed > 0 && CBZ.citySpawnIndoorCars && CBZ.city && CBZ.city.arena) { try { CBZ.citySpawnIndoorCars(); } catch (e) {} }
+      return placed;
+    }
     for (let c = 0; c < cols && placed < MAXPF; c++) {
       for (let r = 0; r < rows && placed < MAXPF; r++) {
         const lx = cols > 1 ? (xHi - c * dxc) : (xLo + xHi) * 0.5;
@@ -9680,27 +9707,39 @@
         // it, a barred back room behind): the counter stands where that plan
         // puts it, and gunstore.js builds it (a glass display counter is not
         // a brown box). Every other trade keeps the back-wall counter.
-        const gunPlan = (shop.kind === "guns" && CBZ.gunShopPlan) ? CBZ.gunShopPlan(b) : null;
+        // THE JEWELLER, THE PAWN SHOP AND THE OUTFITTER TAKE THE SAME PLAN
+        // (CBZ.shopRoomPlan) with their own sizes: each was one counter at the
+        // far wall of the whole 26 m shell. city/shopplans.js stands the room's
+        // walls and what is behind them; the trade's own file fits the room.
+        const roomPlan = (CBZ.shopRoomPlan && CBZ.shopPlans) ? CBZ.shopRoomPlan(b, shop.kind) : null;
+        const gunPlan = shop.kind === "guns" ? (roomPlan || (CBZ.gunShopPlan ? CBZ.gunShopPlan(b) : null)) : null;
         // THE BANK AND THE ESTATE AGENT HAVE A PLAN OF THEIR OWN (city/bank.js
         // CBZ.bankPlan, city/realtor_office.js CBZ.realtorPlan): the back-wall
         // counter and its clerk stood INSIDE the bank's strongroom. A plan
         // hands back { counterBox, vendor: { x, z, face } } in building-local
         // metres and its own file builds the counter.
-        const ownPlan = gunPlan ? null
+        const ownPlan = (gunPlan || roomPlan) ? null
           : (shop.kind === "bank" && CBZ.bankPlan) ? CBZ.bankPlan(b)
           : (shop.kind === "realtor" && CBZ.realtorPlan) ? CBZ.realtorPlan(b) : null;
         // A PUBLIC BUILDING IS ROOMS (city/civic_rooms.js CBZ.civicRoomPlan: the
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
-        if (gunPlan) ({ ccx, ccz, cw, cd } = gunPlan.counterBox);
-        else if (civPlan) ({ ccx, ccz, cw, cd } = civPlan.counterBox);
-        else if (ownPlan && ownPlan.counterBox) ({ ccx, ccz, cw, cd } = ownPlan.counterBox);
-        else {
-          ({ ccx, ccz, cw, cd } = fitCounter(b, door.nx, ccx, ccz, cw, cd));
-          b.lbox(ccx, 0.6, ccz, cw, 1.2, cd, 0x6b4a2a, { solid: true });
+        const planBox = (roomPlan || gunPlan || civPlan || ownPlan || {}).counterBox || null;
+        if (planBox) ({ ccx, ccz, cw, cd } = planBox);
+        else ({ ccx, ccz, cw, cd } = fitCounter(b, door.nx, ccx, ccz, cw, cd));
+        // the plain brown counter: the default shop and the room-plan shops
+        // (their trade file dresses it); a gun, civic, bank or realtor plan
+        // builds its own
+        if (!gunPlan && !civPlan && !(ownPlan && ownPlan.counterBox)) b.lbox(ccx, 0.6, ccz, cw, 1.2, cd, 0x6b4a2a, { solid: true });
+        if (roomPlan) {
+          b.shopPlan = roomPlan;                       // (rides onto lot.building below)
+          try {
+            if (shop.kind !== "guns") CBZ.shopPlans.walls(b, roomPlan);
+            CBZ.shopPlans.backOfHouse(b, roomPlan);
+          } catch (e) { console.error("[shop plan]", e); }
         }
         let vsx = lot.cx + ccx + door.nx * 1.2, vsz = lot.cz + ccz + door.nz * 1.2;
         let vsFace = Math.atan2(-door.nx, -door.nz);
@@ -9714,6 +9753,12 @@
           realtor: !!shop.realtor, chop: !!shop.chop,
         };
         if (!gunPlan) storeSafeBehindCounter(b, lot, shop.kind, door, ccx, ccz, cw, cd);
+        // the jeweller's and the pawnbroker's safe stands in the back room, in the
+        // corner away from its door, facing the room (the gun shop stands its own)
+        if (roomPlan && (shop.kind === "jewelry" || shop.kind === "pawn") && CBZ.cityStoreSafeSite && b.group) {
+          const sU = roomPlan.ua + 0.5, sV = roomPlan.SD + roomPlan.T + roomPlan.BD - 0.55;
+          CBZ.cityStoreSafeSite(lot, { parent: b.group, lx: roomPlan.lx(sU, sV), ly: groundTop(b) + 0.06, lz: roomPlan.lz(sU, sV), yaw: roomPlan.yaw(1, 0), grade: "office" });
+        }
         const deferShopInt = isFarForPhone(lot.cx, lot.cz, city, 85);
         if (!deferShopInt) {
           furnishShop(b, lot, door);
@@ -9859,7 +9904,8 @@
           const vendLat = ccx * tgx + ccz * tgz;
           const vaultLat = vendLat <= 0 ? Math.min(halfTan - 1.7, vendLat + 2.8)
                                         : Math.max(-(halfTan - 1.7), vendLat - 2.8);
-          lot.building.jewelry = {
+          // (a planned room: its cases down the side walls, the crown case in the strongroom)
+          lot.building.jewelry = roomPlan ? CBZ.shopPlans.jewelry(roomPlan, lot.cx, lot.cz, shop.name) : {
             name: shop.name,
             // the walkable interior footprint ("you're in the store")
             bounds: { minX: lot.cx - w / 2 + WT, maxX: lot.cx + w / 2 - WT, minZ: lot.cz - d / 2 + WT, maxZ: lot.cz + d / 2 - WT },
