@@ -54,6 +54,7 @@ function placeNums(o) {
     crowd: d ? sum(d.byTop, /city-ped-instances/, 1) : null,                 // draw calls of the instanced crowd
     lifts: d ? sum(d.byNear, /lift landing|lift-(leafs|buttons|lanterns)/, 1) : null,
     flags: d ? sum(d.byNear, /flagstaff/, 1) : null,
+    safes: d ? sum(d.byNear, /> safe-/, 1) : null,                         // the shops' safes (city/bank.js citySafe)
     cars: o.people ? o.people.cars : null,
     probe: o.probe || null, info: o.info || null, spot: o.spot || null,
   };
