@@ -8260,7 +8260,16 @@
     const gridX0 = (gA.minX != null ? gA.minX : -1e9) - gA.ROAD, gridX1 = (gA.maxX != null ? gA.maxX : 1e9) + gA.ROAD;
     const gridZ0 = (gA.minZ != null ? gA.minZ : -1e9) - gA.ROAD, gridZ1 = (gA.maxZ != null ? gA.maxZ : 1e9) + gA.ROAD;
     for (const c of carsList) {
-      if (c._sleep || c._proxy) continue;
+      /* A PARKED proxy (or a sleeper) is inert and skipped. A MOVING proxy is
+         not: past carInstances.MOVE_R the far traffic is drawn by the pools
+         (moverVis -> acquire(c, true)) and the pools FOLLOW the car
+         (carinstances.js moveRec), so it must go on driving. This line used
+         to skip every proxy, written when only parked cars were proxied: a
+         car handed to the pools stopped dead on that frame with its speed
+         still set and the queue behind it froze, so traffic on every road
+         past 45 m from the eye stood still, and it never came back (moverVis,
+         which releases it as you come near, is only reached from below). */
+      if (c._sleep || (c._proxy && !(c._proxyRec && c._proxyRec.mover))) continue;
       // a record of another world stacked on these coordinates is not here
       if ((c._world || "city") !== g.mode) continue;
       // A DISASTER IS CARRYING IT (CBZ.vehicleDisaster.take): its group is
