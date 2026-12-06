@@ -929,8 +929,14 @@
     // along (-u * hs); its swing face (+n * side) is +z or -z of it
     const dx = -ux * hs, dz = -uz * hs, th = Math.atan2(-dz, dx);
     const nx = d.runX ? 0 : 1, nz = d.runX ? 1 : 0, sd = d.side || 1;
-    if (d.kit) {
-      const hf = (Math.sin(th) * nx * sd + Math.cos(th) * nz * sd) >= 0 ? 1 : -1;
+    const hf = (Math.sin(th) * nx * sd + Math.cos(th) * nz * sd) >= 0 ? 1 : -1;
+    if (d.leaf) {
+      // A DOOR THAT BRINGS ITS OWN LEAF (cityUnitDoors.add with rec.leaf):
+      // its builder makes the leaf in this same frame (x from the hinge, y up
+      // from the floor, the swing face +z*hf) and that is what hangs here
+      const m = d.leaf(L, H, hf);
+      if (m) { m.rotation.y = th; pivot.add(m); }
+    } else if (d.kit) {
       const G = leafGeometry(L, H, hf);
       const wood = new THREE.Mesh(G.wood, leafMaterial(d));
       const brass = new THREE.Mesh(G.brass, CBZ.cmat ? CBZ.cmat(0xc9a45a) : wood.material);
@@ -980,7 +986,8 @@
       slabShow(d, false);
     } else {
       d.dressed = false;
-      if (d.open || d.pendingShut || SWINGING.indexOf(d) >= 0) { d.dressed = true; return; }   // a moving or open door keeps its leaf
+      // a moving or open door keeps its leaf; a door with its own leaf has no slab to fall back to
+      if (d.open || d.pendingShut || SWINGING.indexOf(d) >= 0 || d.leaf) { d.dressed = true; return; }
       if (d.pivot) d.pivot.visible = false;
       slabShow(d, true);
     }
@@ -1018,7 +1025,7 @@
   // by: "body" (somebody walking a route), "push" (the player walking into
   // it, systems/bodydoors.js), else the player's own [E]
   function unitSetOpen(d, open, by) {
-    if (!d || !d.mesh || !!d.open === !!open) return false;
+    if (!d || !(d.mesh || d.leaf) || !!d.open === !!open) return false;
     d.open = !!open;
     // a door opened by walking through it shuts behind you (bodydoors' rule);
     // one you opened with E is yours and stays as you left it
@@ -1198,14 +1205,21 @@
     keptClear: function () { return DOOR_KEEP.refused.slice(); },
     /* A DOOR BUILT BY SOMEBODY ELSE joins the same verb: `rec` is
        { id, label, x, z, floorY, mesh, col (already in CBZ.colliders),
-         runX, w, h, hex, hinge, side, free (true | fn(d)), noForce, root }.
-       presidency.js's Situation Room door is one. Returns the record. */
+         runX, w, h, hex, hinge, side, free (true | fn(d)), noForce, root,
+         pair }.
+       A door that brings its OWN LEAF passes `leaf: function (L, H, hf)`
+       (an Object3D in leafGeometry's frame) instead of `mesh`: x, z is then
+       its hinge line's centre, the pivot sits on the jamb at x/z -+ w/2, and
+       that leaf is the door shut, swinging and open (hung now, never taken
+       down for a slab). presidency.js's Situation Room pair is one.
+       Returns the record. */
     add: function (rec) {
-      if (!rec || !rec.mesh || !rec.col) return null;
+      if (!rec || !(rec.mesh || rec.leaf) || !rec.col) return null;
       if (rec.open == null) rec.open = false;
       if (rec.y == null) rec.y = rec.floorY + 0.2;
       if (rec.top == null) rec.top = rec.floorY + 3;
       unitFile(rec);
+      if (rec.leaf) dress(rec, true);
       return rec;
     },
     remove: unitDrop,

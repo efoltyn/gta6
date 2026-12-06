@@ -212,6 +212,7 @@
     own: [],            // geometries, materials, instanced meshes WE made (the caches own the rest)
     root: null,         // the arena root we parented to
     builtFor: null,     // the CBZ.govComplexes identity we solved offsets against
+    layoutFor: null,    // the house's published layout (site.layout) it was hung on
     pieces: 0,
     lastChangeDay: -1,
     detailTier: null,   // the detail's gearTier before we touched it
@@ -653,8 +654,12 @@
     return geo;
   }
 
-  /* THE SANDBAG LINE across the motor court, with a 6 m gap on the axis so
-     the drive from the gate stays open. Each run is a breastwork of bags:
+  /* THE SANDBAG LINE across the motor court, with a 9.2 m gap on the axis so
+     the drive from the gate stays open: both lanes of the motorcade
+     (motorcade.js §3: x = -2.5 up, x = +2.5 down) run straight up the drive
+     into it and bend round the fountain only once clear of the bags. (The
+     gap was 6 m and the column cut across the court through the bags 13 m
+     off the axis.) Each run is a breastwork of bags:
      six courses in a running bond (every other course starts and ends on a
      half bag); the lower three courses are three bags deep, the upper three
      two deep and stepped back off the gate-side face, and each course's
@@ -663,7 +668,7 @@
      ONE InstancedMesh; each run is ONE collider (the physics grid does not
      need to know where each bag ends). */
   function hangBarriers(F, R) {
-    const GAP = 3.0, END = 23.9, PITCH = 0.60, CP = 0.13;
+    const GAP = 4.6, END = 23.9, PITCH = 0.60, CP = 0.13;
     const rnd = rng(0x5a9d1), M = [], K = [];
     const e = new THREE.Euler(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     const bag = function (x, y, z, len) {
@@ -980,7 +985,7 @@
     // blank the compound.
     for (let i = 0; i < D.own.length; i++) { try { D.own[i].dispose(); } catch (e) {} }
     D.group = null; D.cols = []; D.plats = []; D.own = [];
-    D.root = null; D.builtFor = null; D.pieces = 0;
+    D.root = null; D.builtFor = null; D.layoutFor = null; D.pieces = 0;
   }
   function build(key, rec) {
     teardown();
@@ -1001,6 +1006,8 @@
     root.add(D.group);
     D.root = root;
     D.builtFor = CBZ.govComplexes;
+    D.layoutFor = s.layout || null;          // the house this was hung on (see the tick)
+    D.group.visible = !(s.job && !s.built);
 
     const F = frame(s);
     const name = leaderName(rec !== undefined ? rec : countryRec());
@@ -1098,12 +1105,22 @@
     // own geometries) past the exit is a leak, and re-entry rebuilds against
     // the new root anyway.
     if (g.mode !== "city") { if (D.group) { teardown(); D.key = null; } return; }
-    if (!site()) return;
+    const s = site();
+    if (!s) return;
+    // THE HOUSE STREAMS (govcomplex.js site.job): the Mansion is built when
+    // you come near and, on a phone, let go again when you leave. Found in the
+    // play check: a regime that changed while the house was not standing (a
+    // save that boots a dictatorship, a coup while you are across the map) was
+    // hung from the fallback numbers in frame(), because site.layout did not
+    // exist yet, and it was never hung again, so the banners stood off the
+    // real front. Now the dressing is hung again whenever the house's
+    // published layout changes, and it is shown only while the house stands.
+    if (D.group) D.group.visible = !(s.job && !s.built);
 
     const now = read();
     // A world rebuild replaces CBZ.govComplexes (and with it every offset we
     // solved against) and the arena root; re-hang against the new one.
-    const stale = D.group && (D.builtFor !== CBZ.govComplexes ||
+    const stale = D.group && (D.builtFor !== CBZ.govComplexes || D.layoutFor !== (s.layout || null) ||
       (D.root && D.root !== ((CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene)));
     if (now.key === D.key && !stale) return;
 
