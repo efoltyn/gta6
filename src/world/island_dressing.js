@@ -1336,6 +1336,12 @@
       const off = side * (RC.HW + 0.55);
       const x = seg.x + (seg.vertical ? off : along), z = seg.z + (seg.vertical ? along : off);
       if (!isWalk(x, z)) return;
+      // never on a dropped kerb: the car lot's or the motel's gate, the fire
+      // station's apron (world/disaster_arena.js fireSplit: l.fireCut)
+      if (PL && PL.lots.some(function (l) {
+        const r = l.fireCut || l.entry;
+        return !!r && x > r.x0 - 1.0 && x < r.x1 + 1.0 && z > r.z0 - 1.0 && z < r.z1 + 1.0;
+      })) return;
       const gy = sh(x, z);
       if (blocked(x - 0.7, x + 0.7, z - 0.7, z + 0.7, gy)) return;
       yield 0;
@@ -1755,12 +1761,19 @@
            up on a lawn across the road from the place it named. A name goes
            over the door: a fascia board flat on the front wall, between the
            door head and the first-floor windows, no wider than the frontage.
-           (The showroom is a glass box with its own lettering: it gets none.) */
-        if (l.kind === "showroom" || bFront == null || !isFinite(bFront)) return;
+           (The showroom is a glass box with its own lettering: it gets none.
+           Nor does the used car lot, which has no wall to hang it on: its
+           name is on its own pole sign at the gate, world/island_lots.js;
+           nor the fire station, whose name is over its engine bay doors,
+           world/disaster_arena.js fireHall.) */
+        if (l.kind === "showroom" || l.kind === "carlot" || l.fireHall || bFront == null || !isFinite(bFront)) return;
         const front = st.vertical ? Math.abs(l.bz1 - l.bz0) : Math.abs(l.bx1 - l.bx0);
         const h = 0.5, w = Math.max(1.4, Math.min(4.2, 0.6 + it.chars * 0.27, (front || 6) - 1.0));
         const tall = l.kind === "tower" || l.kind === "hotel";
-        const n = bFront - st.side * 0.4;                 // proud of the wall and its mouldings, on the street side
+        // (a motel's lot is its car park and then its block: the name goes on
+        // the block's gallery front, not out over the car park on nothing)
+        const back = l.motel && l.motel.parkD > 0 ? l.motel.parkD : 0;
+        const n = bFront + st.side * back - st.side * 0.4;   // proud of the wall and its mouldings, on the street side
         const along = st.vertical ? l.z : l.x;            // the door is in the middle of the front
         const x = st.vertical ? n : along, z = st.vertical ? along : n;
         const gy = l.gy != null ? l.gy : gh(x, z);

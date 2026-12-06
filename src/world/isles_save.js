@@ -54,6 +54,14 @@
   const g = CBZ.game;
   const MODE = "archipelago";
   const V = 1;
+  /* THE TOWN THE SLICE WAS SAVED IN. The island towns were re-planned
+     (world/island_plan.js, 2026-12): every lot has a new id and every street
+     moved. A slice saved before that keeps what it holds, re-homed: your
+     cars stand at the nearest free bay of their island, your flat (and its
+     wardrobe) is the first let flat of its island, your room the first room
+     of its island's hotel or motel, and you wake at the island's spawn
+     rather than inside whatever stands where you last stood. */
+  const TOWN = 2;
   const AUTOSAVE_S = 120;
   const MIN_GAP_S = 4;              // the soonest a second triggered save follows one
   const REHIRE_DAYS = 7;            // world/island_people.js: the dead stay dead this long
@@ -155,7 +163,7 @@
   }
   function collect() {
     const prev = lastSlice || {};
-    const s = { v: V, island: islandId() || prev.island || null, pos: where() };
+    const s = { v: V, town: TOWN, island: islandId() || prev.island || null, pos: where() };
     if (!s.pos && prev.pos && prev.island === s.island) s.pos = prev.pos;   // in a plane: the last place you stood
     s.clock = { phase: CBZ.dayPhase ? CBZ.dayPhase() : 0, day: CBZ.dayCount ? CBZ.dayCount() : 0, pace: CBZ.paceTime ? CBZ.paceTime() : 0 };
     s.staked = !!g._islesStake;
@@ -184,6 +192,7 @@
   /* ---- IN ----------------------------------------------------------------- */
   function step(name, fn) { try { fn(); } catch (e) { console.error("[isles load " + name + "]", e); } }
   function apply(s) {
+    const moved = (s.town | 0) !== TOWN;
     step("clock", function () {
       const c = s.clock || {};
       if (CBZ.dayCount && isFinite(+c.day)) CBZ.dayCount(+c.day);
@@ -196,7 +205,7 @@
       for (const r of Array.isArray(s.cars) ? s.cars : []) {
         if (!r || !isFinite(+r.x) || !isFinite(+r.z)) continue;
         out.push({ model: str(r.model), color: isFinite(+r.color) ? +r.color : undefined, island: str(r.island),
-          x: +r.x, y: num(r.y, 0), z: +r.z, heading: num(r.heading, 0), car: null, showroom: null });
+          x: +r.x, y: num(r.y, 0), z: +r.z, heading: num(r.heading, 0), car: null, showroom: null, moved: moved });
       }
       g.isleCars = out;
     });
@@ -208,6 +217,7 @@
         if (!r || typeof k !== "string") continue;
         const mode = r.mode === "own" || r.mode === "rent" ? r.mode : null;
         H[k] = { mode: mode, rent: num(r.rent, 0), paidTo: mode === "own" ? Infinity : num(r.paidTo, 0), stash: stashOut(r.stash) };
+        if (moved) H[k].moved = true;
         if (r.seized) { H[k].seized = true; H[k].seizedDay = num(r.seizedDay, 0); }
       }
       g.isleHomes = H;
@@ -219,8 +229,8 @@
             since: num(A.since, 0), reported: !!A.reported }
         : null;
     });
-    step("shark", function () { if (CBZ.loanShark && CBZ.loanShark.restore) CBZ.loanShark.restore(s.shark || null); });
-    step("lodging", function () { if (CBZ.islandLodging && CBZ.islandLodging.restore) CBZ.islandLodging.restore(s.lodging || null); });
+    step("shark", function () { if (CBZ.loanShark && CBZ.loanShark.restore) CBZ.loanShark.restore(s.shark || null, moved); });
+    step("lodging", function () { if (CBZ.islandLodging && CBZ.islandLodging.restore) CBZ.islandLodging.restore(s.lodging || null, moved); });
     step("hot", function () {
       const H = {}, t = nowS(), src = s.hot && typeof s.hot === "object" ? s.hot : {};
       for (const n in src) {
@@ -250,6 +260,8 @@
     if (!valid(s)) return null;
     apply(s);
     lastSlice = s;
+    // (a slice from before the towns were re-planned: the island's spawn)
+    if ((s.town | 0) !== TOWN) return null;
     const p = s.pos;
     return p && str(s.island) && isFinite(+p.x) && isFinite(+p.z) ? { island: s.island, x: +p.x, y: num(p.y, null), z: +p.z, face: num(p.face, 0) } : null;
   }

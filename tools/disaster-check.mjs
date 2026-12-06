@@ -149,6 +149,8 @@ try {
 
   const playing = await rig.wait(`(() => {
     if (CBZ.game.state === 'playing' && CBZ.game.mode === 'survival') return true;
+    // no pointer lock for a tool (see THE MATCH MUST NOT PAUSE below)
+    if (CBZ.requestLock && !CBZ.requestLock._dc) { CBZ.requestLock = function () {}; CBZ.requestLock._dc = true; }
     const mb = document.querySelector('.mode-btn[data-mode="survival"]'); if (mb) mb.click();
     const pb = document.getElementById('playBtn'); if (pb) pb.click();
     return CBZ.game.state === 'playing' && CBZ.game.mode === 'survival';
@@ -156,6 +158,20 @@ try {
   if (!playing) { fail("never entered a survival match"); throw new Error("no match"); }
   report.measures.msToPlayable = Date.now() - t0;
   say(`playable in ${report.measures.msToPlayable} ms`);
+  /* THE MATCH MUST NOT PAUSE UNDER THE CHECK (2026-12-06). Everything below
+     steps the sim itself, and stepSim does nothing while the game is not
+     'playing'. Headless, the PLAY click takes the pointer lock and the lock
+     can go again a moment later, and systems/camera.js pauses a playing
+     match whose lock goes (measured: state 'paused' right after the match
+     stood up, GL context fine, tab visible); systems/glcontext.js does the
+     same for a hidden tab ("tools set it false") and a lost GL context. One
+     such run reported a player who could not move and eleven disasters that
+     NEVER went active, none of it the island's doing. Each new match below
+     is put back in play after its reset and the reason it was not is
+     printed (sweep.resumed). A page that RELOADED under the check
+     (glcontext.js gives a lost context 9 s) is a different page: that
+     fails, by name. */
+  await rig.evl("CBZ.CONFIG.PAUSE_ON_HIDDEN = false; window.__dcPage = 1");
 
   // ---- 1. the match stands up --------------------------------------------
   const world = await rig.evl(`(() => {
@@ -252,6 +268,9 @@ try {
      use, so this covers all three. */
   const moved = await rig.evl(`(async () => {
     const p = CBZ.player, A = CBZ.surv.arena;
+    // (paused under the check: see THE MATCH MUST NOT PAUSE above)
+    const resumed = CBZ.game.state !== 'playing' ? { state: CBZ.game.state, gl: CBZ.glContextAudit ? CBZ.glContextAudit() : null } : null;
+    if (resumed && CBZ.setState) CBZ.setState('playing');
     const x0 = p.pos.x, z0 = p.pos.z;
     CBZ.keys = CBZ.keys || {};
     CBZ.keys.w = CBZ.keys.W = CBZ.keys.ArrowUp = true;
@@ -260,9 +279,10 @@ try {
     const d = Math.hypot(p.pos.x - x0, p.pos.z - z0);
     const ground = A.groundHeightAt(p.pos.x, p.pos.z);
     return { travelled: Math.round(d * 100) / 100, offGround: Math.round((p.pos.y - ground) * 100) / 100,
-             inside: Math.hypot(p.pos.x - A.center.x, p.pos.z - A.center.z) < A.radius * 1.6 };
+             inside: Math.hypot(p.pos.x - A.center.x, p.pos.z - A.center.z) < A.radius * 1.6, resumed };
   })()`, true);
   report.measures.movement = moved;
+  if (moved.resumed) say("  (the match was " + moved.resumed.state + " before the walk, put back in play: " + JSON.stringify(moved.resumed.gl) + ")");
   if (!(moved.travelled > 0.5)) fail("the player does not move when the key is held (" + moved.travelled + " m in 1.5 s)");
   if (Math.abs(moved.offGround) > 2.5) fail("the player is not standing on the ground (" + moved.offGround + " m off it)");
   if (!moved.inside) fail("the player walked off the island");
@@ -279,7 +299,11 @@ try {
        same live bot field and a living player to threaten. */
     for (const id of (ONLY || ROSTER)) {
       const r = await rig.evl(`(async () => {
+        if (!window.__dcPage) return { reloaded: true };
         CBZ.modes.survival.reset(CBZ.game);
+        // a new match is in play (see THE MATCH MUST NOT PAUSE): say why it was not
+        const resumed = CBZ.game.state !== 'playing' ? { state: CBZ.game.state, gl: CBZ.glContextAudit ? CBZ.glContextAudit() : null } : null;
+        if (resumed && CBZ.setState) CBZ.setState('playing');
         if (!CBZ.disasters.force(${JSON.stringify(id)}${MAG ? ", { mag: " + (+MAG) + " }" : ""})) return { forced: false };
         let active = 0, ticks = 0, warned = 0, ended = false;
         for (let i = 0; i < 5400 && !ended; i++) {
@@ -348,14 +372,16 @@ try {
             housesSwept: a.housesSwept, treesDown: a.treesDown, carsMoved: a.carsMoved, carsRolled: a.carsRolled, carsThrown: a.carsThrown,
             debrisLofted: a.debrisLofted, scarSections: a.scarSections, hailStones: a.hailStones, perf: pf };
         })(CBZ.tornado.audit(), CBZ.tornado.perf()) : undefined;
-        return { forced: true, active, warned, ticks, ended, tornado: tw, pieces, flood: ff ? { grid: ff.grid, maxDepth: +(+ff.maxDepth).toFixed(2), frontSpeed: +(+ff.frontSpeed).toFixed(2),
+        return { forced: true, active, warned, ticks, ended, resumed, tornado: tw, pieces, flood: ff ? { grid: ff.grid, maxDepth: +(+ff.maxDepth).toFixed(2), frontSpeed: +(+ff.frontSpeed).toFixed(2),
                    carsSwept: ff.carsSwept, carsFloated: ff.carsFloated, lids: ff.lidsPopped, bridges: ff.bridges, rooms: ff.roomsFlooded, frameMs: ff.frameMs, solveMs: ff.solveMsPerFrame, bodyMs: ff.bodyMsPerFrame, surfaceMs: ff.renderMsPerFrame, worstMs: ff.worstFrameMs, uploadKB: Math.round((ff.uploadBytes || 0) / 1024), silt: ff.siltArea, events: (CBZ.flashflood.events() || []).slice(0, 12) } : null, fire,
                  x: p.pos.x, y: p.pos.y, z: p.pos.z,
                  live: CBZ.bots ? CBZ.bots.filter(b => !b.dead).length : 0,
                  killed: CBZ.bots ? CBZ.bots.filter(b => b.dead).length : 0 };
       })()`, true);
+      if (r.reloaded) { fail(id + ": the page reloaded under the check (a lost GL context it gave up on): this run is void"); break; }
       sweep.ticks += r.ticks || 0;
       sweep.ran.push({ id, ...r });
+      if (r.resumed) { sweep.resumed = (sweep.resumed || 0) + 1; say("  (" + id + ": the match was " + r.resumed.state + " after its reset, put back in play: " + JSON.stringify(r.resumed.gl) + ")"); }
       if (!r.forced) fail(id + ": the director does not know this disaster");
       else if (!r.active) sweep.neverActive.push(id);
       if (r.x != null && !(isFinite(r.x) && isFinite(r.y) && isFinite(r.z))) fail(id + ": player position went NaN");

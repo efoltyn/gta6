@@ -38,6 +38,20 @@
   // yields there, a room or a floor a step
   function late() { return !!(CBZ.sliceLate && CBZ.sliceLate()); }
   function homes() { return g.isleHomes || (g.isleHomes = {}); }
+  /* A FLAT SAVED BEFORE THE TOWN WAS RE-PLANNED (world/isles_save.js TOWN)
+     is keyed by a lot that is something else now: the first let flat of the
+     same island takes its record (and the wardrobe in it) over. */
+  function adoptMoved(key) {
+    const H = homes();
+    if (H[key]) return;
+    const isl = key.slice(0, key.lastIndexOf(":") + 1);
+    for (const k in H) {
+      const r = H[k];
+      if (!r || !r.moved || k.slice(0, k.lastIndexOf(":") + 1) !== isl) continue;
+      delete H[k]; r.moved = false; H[key] = r;
+      return;
+    }
+  }
   function islandId(b) { const I = CBZ.islandVenue && CBZ.islandVenue.island(b); return (I && I.arena && I.arena.id) || "isle"; }
   function fmt(n) { return "$" + Math.round(n).toLocaleString("en-US"); }
   function pace() { return CBZ.paceTime ? CBZ.paceTime() : 0; }
@@ -336,6 +350,7 @@
     const storeys = b.storeys | 0;
     const F = { b: b, key: key, flat: L, rent: 50 * Math.round((150 + storeys * 20 + top * 15) / 50),
       price: 1000 * Math.round((16000 + storeys * 3500 + top * 2500) / 1000), board: null, _lazy: lazy };
+    adoptMoved(key);
     for (const r of L.beds) { r.isMine = function () { return mine(F); }; r.home = b; }
     // THE LETTING BOARD on the front wall, beside the street door
     const ld = b.ld || b.d, lw = b.lw || b.w;

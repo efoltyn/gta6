@@ -23,12 +23,15 @@
        office { local {x0..z1}, door {x, y, z} } }
      b.interior is the office (the front desk goes in it).
 
-   THE USED CAR LOT. A concrete forecourt with a kerb round it and a way in
-   off the street, two rows of cars facing the road (their windscreen cards
-   are world/island_dealers.js's), flag poles along the front with bunting
-   strung between them and back to the posts at the rear, and the little
-   sales cabin in the back corner: a door, a window, a desk inside.
-     b.carlot = { spots [the car spots], cabin { local, door {x, y, z} } }
+   THE USED CAR LOT. An asphalt forecourt with painted bays and a kerb round
+   it, dropped at the gate off the street: the display row along the front
+   nose to the street, the aisle behind it to the gate, the back row nose to
+   the aisle (the cars' windscreen cards are world/island_dealers.js's), the
+   sales cabin in the back corner on its paved step with two customer bays
+   beside it, the name on a pole sign at the gate, flags along the kerb with
+   bunting strung between them and back to the posts at the rear.
+     b.carlot = { spots [the car spots], cabin { local, door {x, y, z} },
+       rows { display, back, customer }, aisle { z0, z1 }, gate { x0, x1 } }
      b.interior is the cabin.
 
    API: CBZ.islandLots.build(l, ctx) -> site record (or null)
@@ -317,31 +320,215 @@
 
   /* ======================================================================
      THE USED CAR LOT
+     Laid out the way a used car lot is (building-local: the street on -z,
+     the way in off the street at one end, the plan's l.entry, where the
+     footway drops to a crossing; u below runs along the street from that end):
+       the display row  along the front, every car nose to the street on the
+                        painted display line, a wheel stop at the head of
+                        its bay
+       the aisle        6.5 m of asphalt behind it, from the way in to the far
+                        side: a car backs out of its bay into it and drives
+                        out along it to the gate
+       the back row     the same bays, nose to the aisle
+       the cabin        the sales office in the back corner on its own paved
+                        step (the salesman's post is in front of its door),
+                        two customer bays marked beside it
+     The surface is the island's car-park asphalt (its texture and tone:
+     world/island_dressing.js), white bay lines, a concrete kerb round it
+     dropped at the gate, a concrete apron over the verge to the footway.
+     The name on a pole sign at the gate; flags along the kerb with bunting
+     between them and back over the stock to the rear posts.
      ====================================================================== */
   const USED = ["Kotori Sprout", "Kotori Pip", "Bison Vista", "Bison Hauler", "Bison Rampart", "Bison Frontier", "Kotori Kaze", "Metro Cab"];
   const FADED = [0xb9b2a6, 0x8c8f8a, 0x6f7f8c, 0x9b6b5a, 0x7d8a6c, 0xc8c2ad, 0x5f6670, 0xa89a7e, 0x7b6d8a, 0xd2cbbb];
+  // linear colours (colour management is off: these go to the shader as typed)
+  const ASPH = [0.055, 0.055, 0.058], LINE = [0.55, 0.55, 0.52], LINE_Y = [0.62, 0.48, 0.09];
+  // the island's asphalt: the car parks' texture, its mean taken out so the
+  // vertex colour is the tone (world/island_dressing.js lam)
+  function asphaltMat() {
+    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+    const maps = CBZ.surfaceMaps ? CBZ.surfaceMaps("asphalt", { repeat: 1 }) : null;
+    if (maps && maps.map) {
+      m.map = maps.map;
+      const mn = CBZ.surfaceMapMean ? CBZ.surfaceMapMean(maps.map) : [1, 1, 1];
+      m.color.setRGB(1 / Math.max(0.02, mn[0]), 1 / Math.max(0.02, mn[1]), 1 / Math.max(0.02, mn[2]));
+    }
+    m.name = "island-carlot-asphalt";
+    return m;
+  }
+  // the asphalt and its paint as one mesh: flat quads over the slab, world
+  // uv at 4 m a tile (as the car parks), paint 8 mm proud of the asphalt
+  function lotSurface(K, b) {
+    const p = [], n = [], c = [], uv = [], ix = [];
+    return {
+      quad: function (x0, x1, z0, z1, y, rgb) {
+        if (x1 - x0 < 0.01 || z1 - z0 < 0.01) return;
+        const q = [K.lw(x0, z0), K.lw(x1, z0), K.lw(x1, z1), K.lw(x0, z1)];
+        // wound to face the sky whichever way the lot is turned
+        const ax = q[1].x - q[0].x, az = q[1].z - q[0].z, bx = q[2].x - q[0].x, bz = q[2].z - q[0].z;
+        if (az * bx - ax * bz < 0) { const t = q[1]; q[1] = q[3]; q[3] = t; }
+        const base = p.length / 3;
+        for (const v of q) { p.push(v.x - b.ox, y, v.z - b.oz); n.push(0, 1, 0); c.push(rgb[0], rgb[1], rgb[2]); uv.push(v.x / 4, v.z / 4); }
+        ix.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      },
+      flush: function (parent) {
+        if (!ix.length) return null;
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+        g.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3));
+        g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
+        g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+        g.setIndex(ix);
+        g.computeBoundingSphere();
+        const m = new THREE.Mesh(g, asphaltMat());
+        m.position.set(b.ox, b.gy, b.oz);
+        m.receiveShadow = true;
+        m.name = "island-carlot-asphalt";
+        m.matrixAutoUpdate = false; m.updateMatrix();
+        parent.add(m);
+        return m;
+      },
+    };
+  }
+  // a rect minus some rects: the solid pieces (columns between the hole
+  // edges, each cut by the holes over it)
+  function rectMinus(x0, x1, z0, z1, holes) {
+    const xs = [x0, x1];
+    for (const h of holes) { if (h.x0 > x0 && h.x0 < x1) xs.push(h.x0); if (h.x1 > x0 && h.x1 < x1) xs.push(h.x1); }
+    xs.sort(function (a, b) { return a - b; });
+    const out = [];
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const a = xs[i], e = xs[i + 1], mid = (a + e) / 2;
+      if (e - a < 0.01) continue;
+      let zs = [[z0, z1]];
+      for (const h of holes) {
+        if (mid <= h.x0 || mid >= h.x1) continue;
+        const next = [];
+        for (const s of zs) {
+          if (h.z1 <= s[0] || h.z0 >= s[1]) { next.push(s); continue; }
+          if (h.z0 > s[0]) next.push([s[0], h.z0]);
+          if (h.z1 < s[1]) next.push([h.z1, s[1]]);
+        }
+        zs = next;
+      }
+      for (const s of zs) if (s[1] - s[0] > 0.01) out.push([a, e, s[0], s[1]]);
+    }
+    return out;
+  }
   function* carlot(l, ctx) {
     if (!CBZ.islandFit) return null;
-    const W = l.w, D = l.d, zf = -D / 2, TOP = 0.08;
-    const CONC = 0xb7b2a6, KERB = 0xd0ccc2;
+    const FIT = CBZ.islandFit;
+    const W = l.w, D = l.d, zf = -D / 2, zb = D / 2, TOP = 0.08;
+    const EDGE = 0x8f8b83, KERB = 0xb3afa5, PAVE = 0xa29f97;
     const b = siteOf(l, ctx, "carlot", 3.1, 1, 0xf1efe8, 0x55585c);
-    const K = CBZ.islandFit.kit(b, { parent: ctx.root, rooms: false, raw: true, los: true, cast: true, name: "carlot" });
-    // the forecourt, its kerb, the way in
-    K.lbox(0, (TOP - 0.35) / 2, 0, W, TOP + 0.35, D, CONC, { plat: true });
-    const ex1 = -W / 2 + 8;
-    K.lbox((ex1 + W / 2) / 2, TOP + 0.06, zf + 0.08, W / 2 - ex1, 0.12, 0.16, KERB);
-    K.lbox(-W / 2 + 0.08, TOP + 0.06, 0, 0.16, 0.12, D, KERB);
-    K.lbox(W / 2 - 0.08, TOP + 0.06, 0, 0.16, 0.12, D, KERB);
-    K.lbox(0, TOP + 0.06, D / 2 - 0.08, W, 0.12, 0.16, KERB);
-    // the joints in the concrete
-    for (let x = -W / 2 + 4; x < W / 2; x += 4) K.lbox(x, TOP + 0.002, 0, 0.03, 0.004, D - 0.4, 0x8c887f);
-    for (let z = zf + 4; z < D / 2; z += 4) K.lbox(0, TOP + 0.002, z, W - 0.4, 0.004, 0.03, 0x8c887f);
+    const K = FIT.kit(b, { parent: ctx.root, rooms: false, raw: true, los: true, cast: true, name: "carlot" });
+    const SF = lotSurface(K, b);
+    // THE GATE: the plan's way in (l.entry, world) in the lot's own frame; the
+    // layout runs from that end (mir turns u, along the street, into local x)
+    let g0 = -W / 2 + 1, g1 = -W / 2 + 8;
+    if (l.entry) {
+      const a = K.F.l(l.entry.x0, l.entry.z0), e = K.F.l(l.entry.x1, l.entry.z1);
+      g0 = Math.max(-W / 2, Math.min(a.x, e.x)); g1 = Math.min(W / 2, Math.max(a.x, e.x));
+    }
+    const mir = (g0 + g1) / 2 > 0 ? -1 : 1;
+    const ex0 = Math.min(mir * g0, mir * g1), ex1 = Math.max(mir * g0, mir * g1);
+    const X = function (u) { return mir * u; };
+    // a box given in (u, z): centred, so only its centre turns
+    const ubox = function (u, y, z, w, h, d, col, o) { return K.lbox(X(u), y, z, w, h, d, col, o); };
+    // the lot line (the back of the footway) in front of the slab
+    let zLine = zf - 0.5;
+    if (l.lot) { const a = K.F.l(l.lot.x0, l.lot.z0), e = K.F.l(l.lot.x1, l.lot.z1); zLine = Math.min(zf, Math.min(a.z, e.z)); }
 
+    // ---- THE SLAB, THE KERB, THE GATE -----------------------------------
+    // (the walk surface is the slab's top; the asphalt mesh lies on it)
+    K.lbox(0, (TOP - 0.35) / 2, 0, W, TOP + 0.35, D, 0, { plat: true, noVis: true });
+    K.lbox(0, (TOP - 0.012 - 0.35) / 2, 0, W, TOP - 0.012 + 0.35, D, EDGE, { nb: true });
+    const KB = 0.2, KH = 0.12;
+    const kerbU = function (u0, u1, z) { if (u1 - u0 > 0.02) ubox((u0 + u1) / 2, TOP + KH / 2, z, u1 - u0, KH, KB, KERB, { nb: true }); };
+    kerbU(-W / 2, ex0 - 0.45, zf + KB / 2);
+    kerbU(ex1 + 0.45, W / 2, zf + KB / 2);
+    kerbU(-W / 2, W / 2, zb - KB / 2);
+    for (const s of [-1, 1]) ubox(s * (W / 2 - KB / 2), TOP + KH / 2, 0, KB, KH, D - 2 * KB, KERB, { nb: true });
+    // the kerb dropped at the gate: its ends ramp down to the apron
+    for (const e of [ex0 - 0.225, ex1 + 0.225]) ubox(e, TOP + 0.03, zf + KB / 2, 0.45, 0.06, KB, KERB, { nb: true });
+    // the apron: concrete from the footway over the verge into the lot
+    const apZ1 = zf + 0.9;
+    ubox((ex0 + ex1) / 2, (TOP - 0.25) / 2 + 0.002, (zLine + apZ1) / 2, ex1 - ex0 + 0.9, TOP + 0.25, apZ1 - zLine, PAVE, { plat: true, nb: true });
+
+    // ---- THE PLAN OF IT ----------------------------------------------------
+    const BW = 2.75, BD = 5.8, AISLE = 6.5, GAP = 0.6;
+    const zF0 = zf + KB + GAP, zF1 = zF0 + BD;               // the display row
+    const zA0 = zF1, zA1 = zA0 + AISLE;                       // the aisle
+    const zB0 = zA1, zB1 = Math.min(zB0 + BD, zb - KB - 0.6); // the back row
+    const backRow = zB1 - zB0 >= 5.0;
+    // the cabin, in the back corner away from the gate
+    const CW = 4.6, CD = 3.4;
+    const cu1 = W / 2 - KB - 0.4, cu0 = cu1 - CW, cz1 = zb - KB - 0.4, cz0 = cz1 - CD;
+    // its paved step, from the aisle to the back kerb
+    const padU0 = cu0 - 0.35, padU1 = W / 2 - KB, padZ0 = backRow ? zB0 : Math.min(cz0 - 2.0, zb - KB - CD - 2.0);
+    // the customer bays beside it, then the back row's stock to the far side
+    const cust1 = padU0 - 0.15, cust0 = cust1 - 2 * BW;
+    const fu0 = ex1 + 0.2, fu1 = W / 2 - KB - 0.1;
+    const nF = Math.max(0, Math.floor((fu1 - fu0) / BW));
+    const fStart = (fu0 + fu1) / 2 - nF * BW / 2;
+    const bu0 = -W / 2 + KB + 0.1;
+    const nB = backRow ? Math.max(0, Math.min(14 - nF, Math.floor((cust0 - bu0) / BW))) : 0;
+    const bStart = cust0 - nB * BW;
+
+    // ---- THE ASPHALT AND ITS PAINT ----------------------------------------
+    const holes = [
+      { x0: ex0 - 0.45, x1: ex1 + 0.45, z0: zf - 1, z1: apZ1 },                // the apron
+      { x0: padU0, x1: padU1 + 0.01, z0: padZ0, z1: zb },                       // the cabin's step
+    ];
+    for (const r of rectMinus(-W / 2 + KB, W / 2 - KB, zf + KB, zb - KB, holes)) {
+      // in cells of about 2 m, a shade apart (as the car parks)
+      const nx = Math.max(1, Math.round((r[1] - r[0]) / 2)), nz = Math.max(1, Math.round((r[3] - r[2]) / 2));
+      for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+        const u0 = r[0] + (r[1] - r[0]) * i / nx, u1 = r[0] + (r[1] - r[0]) * (i + 1) / nx;
+        const z0 = r[2] + (r[3] - r[2]) * j / nz, z1 = r[2] + (r[3] - r[2]) * (j + 1) / nz;
+        const v = 1 + (h01(b.ox + u0, b.oz + z0, 0x5b1) - 0.5) * 0.12;
+        SF.quad(Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), z0, z1, TOP, [ASPH[0] * v, ASPH[1] * v, ASPH[2] * v]);
+      }
+    }
     if (late()) yield 0;
+    const PY = TOP + 0.008, LW = 0.1;
+    const lineU = function (u, z0, z1, rgb) { SF.quad(Math.min(X(u - LW / 2), X(u + LW / 2)), Math.max(X(u - LW / 2), X(u + LW / 2)), z0, z1, PY, rgb || LINE); };
+    const lineZ = function (u0, u1, z, rgb) { SF.quad(Math.min(X(u0), X(u1)), Math.max(X(u0), X(u1)), z - LW / 2, z + LW / 2, PY, rgb || LINE); };
+    const stops = [];
+    // the display row: the display line along its head, a line between bays
+    if (nF) {
+      lineZ(fStart, fStart + nF * BW, zF0);
+      for (let i = 0; i <= nF; i++) lineU(fStart + i * BW, zF0, zF1 - 0.5);
+      for (let i = 0; i < nF; i++) stops.push([fStart + (i + 0.5) * BW, zF0 + 0.35]);
+    }
+    if (backRow) {
+      if (nB) {
+        lineZ(bStart, bStart + nB * BW, zB1);
+        for (let i = 0; i <= nB; i++) lineU(bStart + i * BW, zB0 + 0.5, zB1);
+        for (let i = 0; i < nB; i++) stops.push([bStart + (i + 0.5) * BW, zB1 - 0.35]);
+      }
+      // the customer bays, in yellow
+      lineZ(cust0, cust1, zB1, LINE_Y);
+      for (let i = 0; i <= 2; i++) lineU(cust0 + i * BW, zB0 + 0.5, zB1, LINE_Y);
+      for (let i = 0; i < 2; i++) stops.push([cust0 + (i + 0.5) * BW, zB1 - 0.35]);
+    }
+    // the way in: two arrows down the gate lane, in and out
+    const gu = (ex0 + ex1) / 2;
+    for (const s of [-1, 1]) {
+      const uc = gu + s * (ex1 - ex0) / 4, z0 = zf + 1.6, z1 = zf + 3.6;
+      lineU(uc, z0, z1);
+      const tip = s > 0 ? z1 : z0;
+      SF.quad(Math.min(X(uc - 0.35), X(uc + 0.35)), Math.max(X(uc - 0.35), X(uc + 0.35)), tip - (s > 0 ? 0.12 : 0), tip + (s > 0 ? 0 : 0.12), PY, LINE);
+    }
+    for (const st of stops) ubox(st[0], TOP + 0.06, st[1], 1.7, 0.12, 0.15, KERB, { nb: true });
+    if (late()) yield 0;
+
     // ---- THE CABIN, back corner ------------------------------------------
-    const cx0 = W / 2 - 5.2, cx1 = W / 2 - 0.6, cz0 = D / 2 - 4.0, cz1 = D / 2 - 0.6;
+    const cx0 = Math.min(X(cu0), X(cu1)), cx1 = Math.max(X(cu0), X(cu1));
     const T = 0.15, PL = 0.22, CH = 2.8;
     const WHITE = 0xf1efe8, BLUE = 0x2c4a6e;
+    // the paved step it stands on, the salesman's post in front of the door
+    ubox((padU0 + padU1) / 2, (TOP + 0.06 - 0.1) / 2, (padZ0 + zb - KB) / 2, padU1 - padU0, TOP + 0.06 + 0.1, zb - KB - padZ0, PAVE, { plat: true, nb: true });
     K.lbox((cx0 + cx1) / 2, PL / 2, (cz0 + cz1) / 2, cx1 - cx0 + 0.3, PL, cz1 - cz0 + 0.3, 0x9c978d, { plat: true });
     K.lbox(cx0 + T / 2, PL + CH / 2, (cz0 + cz1) / 2, T, CH, cz1 - cz0, WHITE, { solid: true });
     K.lbox(cx1 - T / 2, PL + CH / 2, (cz0 + cz1) / 2, T, CH, cz1 - cz0, WHITE, { solid: true });
@@ -359,24 +546,45 @@
       ctx.furnish("desk", host, (cx0 + cx1) / 2 + 0.6, PL, cz1 - 1.0, Math.PI, { len: 1.4, deep: 0.7 });
       ctx.furnish("chair", host, cx0 + 0.6, PL, cz1 - 0.6, Math.PI / 2, {});
     }
+    const tSales = FIT.text(["SALES OFFICE"], { bg: "#2c4a6e", fg: "#ffffff", w: 256, h: 40, border: false });
+    if (tSales) FIT.panel(b, ctx.root, (cx0 + cx1) / 2, PL + CH + 0.08, cz0 - 0.59, Math.min(2.6, cx1 - cx0 - 0.4), 0.26, Math.PI, tSales, false);
+    if (backRow) {
+      // the customer bays' sign on its post at their head
+      const su = (cust0 + cust1) / 2, sz = zb - KB - 0.3;
+      ubox(su, TOP + 0.95, sz, 0.06, 1.9, 0.06, 0x6f757b, { solid: true });
+      const tCust = FIT.text(["CUSTOMER", "PARKING"], { bg: "#1d4f91", fg: "#ffffff", w: 128, h: 96, border: false });
+      if (tCust) FIT.panel(b, ctx.root, X(su), TOP + 1.75, sz - 0.04, 0.6, 0.45, Math.PI, tCust, false);
+    }
 
     if (late()) yield 0;
+    // ---- THE NAME, on a pole sign at the gate -------------------------------
+    const pu = ex1 + 0.35, pz = zf + KB / 2, PH = 4.6;
+    ubox(pu, TOP + PH / 2, pz, 0.22, PH, 0.22, 0x5d646b, { solid: true });
+    ubox(pu, TOP + PH + 0.55, pz, 3.7, 1.2, 0.16, 0x1b2d45);
+    const nm = String(l.name || "Used Cars").toUpperCase();
+    const tName = FIT.text([nm, /USED/.test(nm) ? "BUY - SELL - TRADE" : "QUALITY USED CARS"], { bg: "#123d6b", fg: "#ffffff", w: 512, h: 160, border: true });
+    if (tName) {
+      FIT.panel(b, ctx.root, X(pu), TOP + PH + 0.55, pz - 0.085, 3.55, 1.08, Math.PI, tName, false);
+      FIT.panel(b, ctx.root, X(pu), TOP + PH + 0.55, pz + 0.085, 3.55, 1.08, 0, tName, false);
+    }
+
     // ---- THE FLAGS AND THE BUNTING -----------------------------------------
     const poles = [];
-    for (let i = 0; i < 5; i++) poles.push({ x: ex1 + 0.6 + i * (W / 2 - 0.6 - ex1 - 0.6) / 4, z: zf + 0.45, h: 5.0 });
-    poles.push({ x: -W / 2 + 0.45, z: D / 2 - 0.45, h: 3.6 }, { x: cx0 - 0.5, z: D / 2 - 0.45, h: 3.6 });
+    const pa = ex1 + 2.4, pb = W / 2 - 0.3;
+    for (let i = 0; i < 5; i++) poles.push({ u: pa + i * (pb - pa) / 4, z: zf + KB / 2, h: 5.0 });
+    poles.push({ u: -W / 2 + 0.3, z: zb - KB / 2, h: 3.6 }, { u: padU0 - 0.05, z: zb - KB / 2, h: 3.6 });
     for (const p of poles) {
-      K.lbox(p.x, TOP + p.h / 2, p.z, 0.08, p.h, 0.08, 0xc9ccd0, { solid: true });
-      K.lbox(p.x, TOP + p.h + 0.04, p.z, 0.14, 0.08, 0.14, 0xd8b34a);
+      ubox(p.u, TOP + p.h / 2, p.z, 0.08, p.h, 0.08, 0xc9ccd0, { solid: true });
+      ubox(p.u, TOP + p.h + 0.04, p.z, 0.14, 0.08, 0.14, 0xd8b34a);
     }
     const PEN = [0xd62828, 0xf7c548, 0x1d70b8, 0xf2f2f2, 0x2a9d4b];
     let pc = 0;
-    function string(a, c) {
-      const ya = b.gy + TOP + a.h - 0.15, yc = b.gy + TOP + c.h - 0.15;
-      const A = K.lw(a.x, a.z), C = K.lw(c.x, c.z);
+    function string(a, e) {
+      const ya = b.gy + TOP + a.h - 0.15, ye = b.gy + TOP + e.h - 0.15;
+      const A = K.lw(X(a.u), a.z), C = K.lw(X(e.u), e.z);
       const L = Math.hypot(C.x - A.x, C.z - A.z), n = Math.max(2, Math.floor(L / 0.42));
       const sag = Math.min(0.9, L * 0.06);
-      const P = function (t) { return [A.x + (C.x - A.x) * t, ya + (yc - ya) * t - sag * 4 * t * (1 - t), A.z + (C.z - A.z) * t]; };
+      const P = function (t) { return [A.x + (C.x - A.x) * t, ya + (ye - ya) * t - sag * 4 * t * (1 - t), A.z + (C.z - A.z) * t]; };
       for (let i = 0; i < n; i++) {
         const p0 = P(i / n), p1 = P((i + 0.7) / n), mid = P((i + 0.35) / n);
         const tip = [mid[0], mid[1] - 0.3, mid[2]];
@@ -392,24 +600,23 @@
     string(poles[0], poles[5]); string(poles[4], poles[6]); string(poles[2], poles[5]); string(poles[2], poles[6]);
 
     if (late()) yield 0;
-    // ---- THE CARS, two rows facing the road --------------------------------
+    // ---- THE STOCK: real cars, nose to the street ---------------------------
     const spots = [];
     if (ctx.makeCar) {
-      const xs = [-W / 2 + 9.2, -W / 2 + 12.4, -W / 2 + 15.6, -W / 2 + 18.8, -W / 2 + 22.0];
-      const rows = [zf + 3.6, zf + 10.0];
-      for (let r = 0; r < rows.length; r++) for (let i = 0; i < xs.length; i++) {
-        if (r === 1 && xs[i] > cx0 - 2.0) continue;
-        const c = K.lw(xs[i], rows[r]);
-        const model = pick(USED, c.x, c.z, 0x5a1 + r);
+      const stand = function (u, z, r) {
+        const c = K.lw(X(u), z);
         const spot = ctx.makeCar(c.x, c.z, l.yaw || 0, pick(FADED, c.x, c.z, 0x5a2));
-        if (!spot) continue;
+        if (!spot) return;
         spot.y = b.gy + TOP + 0.045; spot.floor = true;
-        spot.model = model;
+        spot.model = pick(USED, c.x, c.z, 0x5a1 + r);
         spot.sale = { use: "usedcars", used: true, wear: 0.55 + h01(c.x, c.z, 0x5a3) * 0.25 };
         spots.push(spot);
-      }
+      };
+      for (let i = 0; i < nF; i++) stand(fStart + (i + 0.5) * BW, (zF0 + zF1) / 2, 0);
+      for (let i = 0; i < nB; i++) stand(bStart + (i + 0.5) * BW, (zB0 + zB1) / 2, 1);
     }
 
+    SF.flush(ctx.root);
     yield* K.flushSteps();
     b.colliders.push.apply(b.colliders, K.cols);
     b.floorTop = b.gy + PL;
@@ -418,7 +625,8 @@
       covers: [], furn: [], fyOf: [PL] };
     b.far = [farBox(K, b, cx0, cx1, cz0, cz1, PL + CH + 0.16)];
     const cd = K.lw((dd0 + dd1) / 2, cz0 - 0.6);
-    b.carlot = { spots: spots, cabin: { local: { x0: cx0, x1: cx1, z0: cz0, z1: cz1 }, door: { x: cd.x, y: b.gy + TOP, z: cd.z } } };
+    b.carlot = { spots: spots, cabin: { local: { x0: cx0, x1: cx1, z0: cz0, z1: cz1 }, door: { x: cd.x, y: b.gy + TOP, z: cd.z } },
+      rows: { display: nF, back: nB, customer: backRow ? 2 : 0 }, aisle: { z0: zA0, z1: zA1 }, gate: { x0: Math.min(X(ex0), X(ex1)), x1: Math.max(X(ex0), X(ex1)) } };
     return b;
   }
 

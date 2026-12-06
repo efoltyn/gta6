@@ -1297,6 +1297,16 @@
         else { aimX = xr; aimZ = cz; }                                     // run it to the street
       } else { aimX = cx; aimZ = cz; }                                     // run the street to the curb
     }
+    // OUT OF ITS BAY FIRST (world/island_emergency.js: a unit that stood in a
+    // fire station's engine bay): straight out of the door, at a crawl, to
+    // the street's near lane before it takes its own; never across the jambs.
+    // (A unit nowhere near its bay, driven off and left, forgets it.)
+    let outOfBay = false;
+    if (e._bayExit) {
+      const bd = Math.hypot(e._bayExit.x - e.pos.x, e._bayExit.z - e.pos.z);
+      if (bd < 2 || bd > 40) e._bayExit = null;
+      else { aimX = e._bayExit.x; aimZ = e._bayExit.z; outOfBay = true; }
+    }
     const adx = aimX - e.pos.x, adz = aimZ - e.pos.z;
     const want = Math.atan2(adx, adz);
     e.heading = CBZ.lerpAngle ? CBZ.lerpAngle(e.heading, want, 1 - Math.pow(0.0009, dt)) : want;
@@ -1304,6 +1314,7 @@
     let topV = Math.max(11, (TR().cruise ? TR().cruise[1] : 12) * 1.3);
     // a road-bound unit rolls up to its kerb point instead of overshooting it
     if (e.road && e.state === "drive") topV = Math.min(topV, (e.cx == null ? 6 : 2) + Math.hypot(e._legX - e.pos.x, e._legZ - e.pos.z) * 0.6);
+    if (outOfBay) topV = Math.min(topV, 5);
     // ...but a real unit BRAKES for whoever's in its path instead of plowing
     // through the scene it came to help ("just drive through shit"): scan the
     // lane ahead for peds and cars and ease off. Cheap: ≤2 trucks alive, ever.

@@ -19,16 +19,24 @@
      HARBOUR     reclaimed land out over the south beach with a sheet-piled
                  quay face, a rubble breakwater enclosing the basin, a
                  lighthouse on its head, marina jetties and a cargo pier.
-     STREETS     a downtown grid behind the waterfront, residential grids
-                 west and north, an industrial grid on the east, a ring road
-                 round the lot, a farm road out to the north and the coast
-                 road on the quay. Axis-aligned (the street kit lays
-                 pieces and junctions; world/island_roads.js plan()).
+     STREETS     a tight core grid behind the waterfront (the quay, Front,
+                 Bay and Main Streets crossed by Church, Harbour and Market
+                 Streets and Foundry Road), and past it the roads leading
+                 out: Main Street west over the ghaut and east to the works,
+                 Harbour and Market Streets up to the ring road and the
+                 estates, with lanes and closes branching off them. Each
+                 island grows its own way past the core (streetLayout: the
+                 seed moves the lanes and picks how the west side, the hill,
+                 the ring road and the works are laid). Axis-aligned (the
+                 street kit lays pieces and junctions; world/island_roads.js
+                 plan()).
      LOTS        every building on a lot that faces its street: frontage,
-                 setback, side yards and depth by district, the door on the
-                 street side (yaw), density and height falling off from the
-                 harbour core, the building types that belong in each
-                 district (towers downtown, houses on the residential
+                 setback, side yards and a depth taken from its block (half
+                 the ground to the next street), the door on the street side
+                 (yaw), shops shoulder to shoulder in the core, houses side
+                 by side with gardens behind, density and height falling off
+                 from the harbour core, the building types that belong in
+                 each district (towers downtown, houses on the residential
                  streets, villas on the estates, sheds in the industrial
                  blocks, harbour buildings on the quay). Lots never overlap
                  each other, a road corridor, the ghaut, the water or a hill.
@@ -127,26 +135,103 @@
       { kind: "jetty", u0: -3.2, u1: -0.8, v0: 278, v1: 300, deck: 0.55 },
       { kind: "cargo", u0: 52, u1: 66, v0: 278, v1: 314, deck: 0.65 },
     ],
-    // the streets: avenues run along v at u = at, cross streets along u at v = at
-    ave: [
-      { at: -150, runs: [[24, 200]], name: "West Ring" },
-      { at: -104, runs: [[24, 220]], name: "Ghaut Road" },
-      { at: -40, runs: [[24, 244]], name: "Church Street" },
-      { at: 16, runs: [[24, 244]], name: "Harbour Street" },
-      { at: 72, runs: [[-100, 244]], name: "Market Street" },
-      { at: 128, runs: [[24, 220]], name: "Foundry Road" },
-      { at: 184, runs: [[-60, 140]], name: "East Ring" },
-    ],
-    cross: [
-      { at: -60, runs: [[72, 184]], name: "Estate Lane" },
-      { at: 24, runs: [[-150, 184]], name: "Ring Road" },
-      { at: 68, runs: [[-150, 184]], name: "Hill Street" },
-      { at: 112, runs: [[-150, 184]], name: "Main Street" },
-      { at: 156, runs: [[-150, 172]], name: "Bay Street" },
-      { at: 200, runs: [[-150, 128]], name: "Front Street" },
-      { at: 244, runs: [[-58, 93]], name: "The Quay" },
-    ],
   };
+
+  /* ======================================================================
+     THE STREETS. The town used to be one lattice: seven avenues and seven
+     cross streets 44-56 m apart, every one running edge to edge, the same
+     on every island. A harbour town is not laid like that. Its CORE is a
+     tight grid by the water (the quay, Front, Bay and Main Streets crossed
+     by Church, Harbour, Market Streets and Foundry Road), and past the core
+     the roads LEAD OUT: Main Street runs on west over the ghaut and east to
+     the works, Harbour and Market Streets climb north to the ring road and
+     the estates, and the houses stand along those roads and along the
+     lanes and closes that branch off them, most of which go nowhere else.
+     So: a core grid, roads out, lanes that end in a T, closes that stop
+     short; no two islands alike past the core (`seed` moves the lanes and
+     decides some of them).
+     Lines are in layout metres (u east, v south). runs are [a, b] along
+     the line. `role` says what kind of street it is (core, road, lane,
+     close); plan.streets carries it.
+     ====================================================================== */
+  function streetLayout(seed, style) {
+    // a small stream of its own per island (never the arena's rng)
+    let st = (Math.imul((seed | 0) ^ 0x5bd1e995, 0x9e3779b1) ^ 0x27d4eb2f) >>> 0;
+    function rnd() {
+      st ^= st << 13; st >>>= 0; st ^= st >>> 17; st ^= st << 5; st >>>= 0;
+      return st / 4294967296;
+    }
+    const jit = function (a) { return Math.round((rnd() * 2 - 1) * a); };
+    const pick = function (list) { return list[(rnd() * list.length) | 0]; };
+    const hillV = 66 + jit(4);                 // Hill Street, north of the core
+    const ringV = 22 + jit(3);                 // the ring road along the town's north edge
+    const gU = -124 + jit(5);                  // Ghaut Road, the west side's spine
+    const closeN = 61 + jit(5);                // the west side's close north of Main Street
+    const closeS = 160 + jit(4);               // the lane down to the west beach
+    const orchU = -12 + jit(7);                // the lane from Hill Street up to the ring
+    const millU = 100 + jit(5);                // the lane from Main Street up to Hill Street
+    const estU = 128 + jit(8);                 // the estates' close, off the ring road
+    /* HOW THIS TOWN GREW past its core (the disaster island and Port Royal,
+       seed 0, keep the first of each):
+         west   "closes": Ghaut Road with closes off it to the west
+                "lanes":  Ghaut Road and a second lane along the west coast
+         north  "hill":   Hill Street across the top of the core, a lane up
+                          to the ring road and one down to Main Street
+                "split":  Hill Street in two halves that miss each other
+                          across Harbour and Market Streets
+                "closes": no Hill Street: closes off the ring road and
+                          off Main Street
+         ring   "full":   the ring road from Ghaut Road to the East Ring
+                "west":   the ring road stops at Market Street
+         east   "foundry": Foundry Road and Bay Street into the works
+                "yards":  the works on a yard road off Main Street */
+    const s0 = (seed | 0) === 0;
+    const west = s0 ? "closes" : style === "estates" ? "lanes" : pick(["closes", "lanes"]);
+    const north = s0 ? "hill" : pick(["hill", "split", "closes"]);
+    const ring = s0 ? "full" : pick(["full", "west"]);
+    const east = s0 ? "foundry" : style === "works" ? "yards" : pick(["foundry", "yards"]);
+    const foundryN = north === "closes" ? 112 : (rnd() < 0.5 ? 112 : hillV);   // Foundry Road stops at Main Street, or climbs to Hill Street
+    const churchN = north === "closes" || rnd() < 0.4 ? 112 : hillV;         // Church Street starts at Hill Street, or only at Main Street
+    const hillE = north === "split" ? hillV + 13 : hillV;                     // Hill Street's east half
+    const ave = [
+      { at: gU, runs: [[ringV, 200]], name: "Ghaut Road", role: "road" },
+      { at: -40, runs: [[churchN, 244]], name: "Church Street", role: "core" },
+      { at: 16, runs: [[ringV, 244]], name: "Harbour Street", role: "road" },
+      { at: 72, runs: [[-100, 244]], name: "Market Street", role: "road" },
+      { at: 128, runs: [[east === "yards" ? hillE : foundryN, 220]], name: "Foundry Road", role: "core" },
+      { at: 184, runs: [[-60, ring === "west" ? hillE : east === "yards" ? 112 : 140]], name: "East Ring", role: "road" },
+      { at: estU, runs: [[-34, ring === "west" ? hillE : ringV]], name: "Palm Close", role: "close" },
+    ];
+    const cross = [
+      { at: -60, runs: [[72, 184]], name: "Estate Lane", role: "road" },
+      { at: ringV, runs: [[gU, ring === "west" ? 72 : 184]], name: "Ring Road", role: "road" },
+      { at: 112, runs: [[-215, 215]], name: "Main Street", role: "core" },
+      { at: 156, runs: [[-40, east === "yards" ? 128 : 172]], name: "Bay Street", role: "core" },
+      { at: 200, runs: [[gU, 128]], name: "Front Street", role: "core" },
+      { at: 244, runs: [[-58, 93]], name: "The Quay", role: "core" },
+      { at: closeS, runs: [[-206, gU]], name: "Sea Lane", role: "close" },
+    ];
+    if (north === "hill") {
+      cross.push({ at: hillV, runs: [[-40, 184]], name: "Hill Street", role: "road" });
+      ave.push({ at: orchU, runs: [[ringV, hillV]], name: "Orchard Lane", role: "lane" });
+      ave.push({ at: millU, runs: [[hillV, 112]], name: "Mill Lane", role: "lane" });
+    } else if (north === "split") {
+      cross.push({ at: hillV, runs: [[-40, 16]], name: "Hill Street", role: "road" });
+      cross.push({ at: hillE, runs: [[72, 184]], name: "Upper Hill Street", role: "road" });
+      ave.push({ at: orchU, runs: [[ringV, hillV]], name: "Orchard Lane", role: "lane" });
+      ave.push({ at: millU, runs: [[hillE, 112]], name: "Mill Lane", role: "lane" });
+    } else {
+      // closes off the ring road and off Main Street
+      ave.push({ at: orchU, runs: [[ringV, ringV + 52]], name: "Orchard Close", role: "close" });
+      ave.push({ at: millU, runs: [[58, 112]], name: "Mill Close", role: "close" });
+      ave.push({ at: -40 + jit(4), runs: [[64, 112]], name: "Chapel Close", role: "close" });
+    }
+    if (west === "closes") cross.push({ at: closeN, runs: [[-214, gU]], name: "Cane Close", role: "close" });
+    else ave.push({ at: gU - 47 + jit(3), runs: [[ringV + 6, closeS]], name: "Cane Lane", role: "lane" });
+    if (east === "yards") ave.push({ at: 170 + jit(3), runs: [[112, 178]], name: "Yard Road", role: "close" });
+    return { ave: ave, cross: cross, hillV: hillV, hillE: hillE, ringV: ringV, gU: gU, closeS: closeS,
+      plan: { west: west, north: north, ring: ring, east: east } };
+  }
 
   // the facade grammars each district wears (only the ones the registry has)
   const STYLE = {
@@ -390,18 +475,25 @@
       }
       return out;
     }
+    const LAY = streetLayout(cfg.seed | 0, cfg.style || "harbour");
     const streets = { ave: [], cross: [] };
-    for (const l of L.ave) {
+    for (const l of LAY.ave) {
       if ((++__dn & 3) === 0) { const __sx = SEEDX; yield 0; SEEDX = __sx; }
       const at = W(l.at), runs = [];
       for (const r of l.runs) for (const c of clipRun(true, at, Z(r[0]), Z(r[1]))) runs.push(c);
-      if (runs.length) streets.ave.push({ at: at, runs: runs, name: l.name });
+      if (runs.length) streets.ave.push({ at: at, runs: runs, name: l.name, role: l.role });
     }
-    for (const l of L.cross) {
+    for (const l of LAY.cross) {
       if ((++__dn & 3) === 0) { const __sx = SEEDX; yield 0; SEEDX = __sx; }
       const at = Z(l.at), runs = [];
       for (const r of l.runs) for (const c of clipRun(false, at, W(r[0]), W(r[1]))) runs.push(c);
-      if (runs.length) streets.cross.push({ at: at, runs: runs, name: l.name });
+      if (runs.length) streets.cross.push({ at: at, runs: runs, name: l.name, role: l.role });
+    }
+    // a street by name: { vertical, at (world), runs } or null
+    function lineOf(name) {
+      for (const l of streets.ave) if (l.name === name) return { vertical: true, at: l.at, runs: l.runs };
+      for (const l of streets.cross) if (l.name === name) return { vertical: false, at: l.at, runs: l.runs };
+      return null;
     }
     const kit = CBZ.islandRoadKit;
     // (an archipelago town's main crossings are signalled; the disaster
@@ -455,10 +547,10 @@
     const districts = [
       { id: "waterfront", name: "The Quay", x0: Q.x0, x1: Q.x1, z0: Z(238), z1: Q.z1 },
       { id: "core", name: "Downtown", x0: W(-46), x1: W(132), z0: Z(106), z1: Z(238) },
-      { id: "midtown", name: "Midtown", x0: W(-46), x1: W(132), z0: Z(62), z1: Z(106) },
+      { id: "midtown", name: "Midtown", x0: W(-46), x1: W(132), z0: Z(LAY.hillV - 4), z1: Z(106) },
       { id: "industrial", name: "The Works", x0: W(132), x1: W(240), z0: Z(62), z1: Z(240) },
       { id: "westside", name: "Ghaut Side", x0: W(-240), x1: W(-46), z0: Z(18), z1: Z(240) },
-      { id: "northside", name: "Hill Street", x0: W(-46), x1: W(240), z0: Z(18), z1: Z(62) },
+      { id: "northside", name: "Hill Street", x0: W(-46), x1: W(240), z0: Z(18), z1: Z(LAY.hillV - 4) },
       { id: "estates", name: "The Estates", x0: W(34), x1: W(240), z0: Z(-90), z1: Z(18) },
     ];
     function districtAt(x, z) {
@@ -622,23 +714,57 @@
     }
     carPark(W(72) + WALK + 0.5, W(72) + WALK + 0.5 + 30 * K, Z(156) - WALK - 0.5 - 18 * K, Z(156) - WALK - 0.5, "Bay Street car park");
     carPark(W(77), Q.x1 - 1, Z(244) + WALK + 0.5, Z(244) + WALK + 0.5 + 17 * K, "Quay car park", 0.4);
-    carPark(W(-150) + WALK + 0.5, W(-150) + WALK + 0.5 + 28 * K, Z(156) + WALK + 0.5, Z(156) + WALK + 0.5 + 17 * K, "Beach car park");
+    // the beach car park: at the sea end of Sea Lane, on its beach side (or
+    // across the lane), as near the sand as the ground lets it stand
+    (function beachPark() {
+      const sl = lineOf("Sea Lane");
+      if (sl && sl.runs.length) {
+        const r0 = sl.runs[0];
+        for (const side of [1, -1]) {
+          const z0 = side > 0 ? sl.at + WALK + 0.5 : sl.at - WALK - 0.5 - 17 * K;
+          for (let x0 = r0[0] + 1.5; x0 + 28 * K <= r0[1] - 2; x0 += 3) {
+            if (carPark(x0, x0 + 28 * K, z0, z0 + 17 * K, "Beach car park")) return;
+          }
+        }
+      }
+      // (a short lane: beside Ghaut Road, on its seaward side, near its foot)
+      const gr = lineOf("Ghaut Road");
+      if (!gr || !gr.runs.length) return;
+      const g1 = gr.runs[gr.runs.length - 1][1];
+      for (let z1 = g1 - 2; z1 - 28 * K >= g1 - 70 * K; z1 -= 3) {
+        const x1 = gr.at - WALK - 0.5;
+        if (carPark(x1 - 17 * K, x1, z1 - 28 * K, z1, "Beach car park")) return;
+      }
+    })();
     // the CAR SHOWROOM on Main Street in the Works (bay door faces the street:
-    // its builder's front is -z, so it takes a lot on the + side of a cross street)
+    // its builder's front is -z, so it takes a lot on the + side of a cross
+    // street): where the street has room for it, else further along
     (function showroom() {
-      const f = frontNear(false, Z(112), 1, W(156));
-      if (!f) return;
-      const spec = { front: 26 * K, depth: 30 * K, setback: 11, side: 4, rear: 6, w: 18, d: 13 };
-      const t0 = Math.max(f.t0, W(156) - spec.front / 2);
-      if (t0 + spec.front > f.t1) return;
-      const l = accept(frontLot(f, t0, spec), { district: "industrial", kind: "showroom", storeys: 1, name: "Island Motors" });
-      if (l) places.showroom = l;
+      const tries = [[Z(112), W(156)], [Z(112), W(140)], [Z(112), W(176)], [Z(112), W(196)], [Z(LAY.hillE), W(150)], [Z(112), W(110)], [Z(156), W(100)]];
+      for (const c of tries) {
+        const f = frontNear(false, c[0], 1, c[1]);
+        if (!f) continue;
+        // 26 m of frontage and a forecourt 11 m deep where the block has
+        // them; never less than the building and a 6 m forecourt
+        const front = Math.min(26 * K, f.t1 - f.t0);
+        if (front < 20) continue;
+        const t0 = Math.max(f.t0, Math.min(f.t1 - front, c[1] - front / 2));
+        const room = backRoom(f, t0, t0 + front);
+        const depth = Math.min(30 * K, room - 0.3);
+        if (depth < 23) continue;
+        const spare = depth - 13;
+        const spec = { front: front, depth: depth, setback: Math.min(11, spare * 0.65), side: (front - 18) / 2, rear: Math.min(6, spare * 0.35), w: 18, d: 13 };
+        const l = accept(frontLot(f, t0, spec), { district: "industrial", kind: "showroom", storeys: 1, name: "Island Motors" });
+        if (l) { places.showroom = l; return; }
+      }
     })();
     // FILLING STATIONS: on the Ring Road and on Foundry Road (world/fuel_station.js
     // builds them; its lot is 24 m of frontage by 26 deep, rotY = front to the street)
     (function stations() {
       const SZ = CBZ.FUEL_STATION_SIZE || { frontage: 24, depth: 26 };
-      const want = [[false, Z(24), 1, W(-12)], [true, W(128), 1, Z(178)]];
+      // (on the ring road west of Orchard Lane, and on Foundry Road by the works)
+      const orch = lineOf("Orchard Lane") || lineOf("Orchard Close");
+      const want = [[false, Z(LAY.ringV), 1, orch ? orch.at - WALK - 13 : W(-12)], [true, W(128), 1, Z(178)]];
       for (const w of want) {
         const f = frontNear(w[0], w[1], w[2], w[3]);
         if (!f) continue;
@@ -681,21 +807,35 @@
        mosque, the town hall on the square, the bank on Main Street, the
        school. Each on its own street, its door to the street. */
     (function landmarks() {
+      const ch = lineOf("Church Street");
       const want = [
-        // [vertical, line, side, along, front, depth, w, d, storeys, style, kind, name]
-        [false, Z(200), 1, W(44), 28, 22, 18, 13, 3, "greekrev", "civic", "Town Hall"],
-        [false, Z(112), -1, W(44), 22, 16, 16, 12, 3, "stone", "civic", "Bank"],
-        [true, W(-40), 1, Z(90), 22, 26, 13, 16, 2, "gothic", "civic", "St. Mary's"],
-        [false, Z(68), 1, W(-127), 30, 28, 20, 18, 2, "mosque", "civic", "Mosque"],
-        [true, W(72), -1, Z(46), 30, 24, 22, 15, 2, "brutalist", "civic", "School"],
+        // [[vertical, line, side, along], ... in order of choice], front, depth, w, d, storeys, style, kind, name
+        [[[false, Z(200), 1, W(44)]], 28, 22, 18, 13, 3, "greekrev", "civic", "Town Hall"],
+        [[[false, Z(112), -1, W(44)], [false, Z(112), -1, W(36)]], 22, 16, 16, 12, 3, "stone", "civic", "Bank"],
+        // (St. Mary's on Church Street, above Main Street where the street
+        // climbs that far, else in the block below it)
+        [[[true, W(-40), 1, Z(90)], [true, W(-40), 1, Z(134)], [true, W(-40), -1, Z(134)]].filter(function (c) {
+          return !(ch && c[3] < ch.runs[0][0]); }), 22, 26, 13, 16, 2, "gothic", "civic", "St. Mary's"],
+        // (the mosque on the west road, past Ghaut Road, either side of it)
+        [[[false, Z(112), -1, W(LAY.gU - 46)], [false, Z(112), 1, W(LAY.gU - 46)], [false, Z(112), -1, W(LAY.gU - 30)],
+          [false, Z(112), 1, W(LAY.gU - 30)], [true, W(LAY.gU), -1, Z(90)], [true, W(LAY.gU), 1, Z(90)]], 30, 28, 20, 18, 2, "mosque", "civic", "Mosque"],
+        [[[true, W(72), -1, Z(46)], [true, W(72), 1, Z(46)]], 30, 24, 22, 15, 2, "brutalist", "civic", "School"],
       ];
       for (const w of want) {
-        const f = frontNear(w[0], w[1], w[2], w[3]);
-        if (!f || !facades.has(w[9])) continue;
-        const front = Math.min(w[4] * K, f.t1 - f.t0);
-        const spec = { front: front, depth: w[5] * K, setback: (w[5] * K - w[7]) * 0.55, side: (front - w[6]) / 2, rear: 1, w: Math.min(w[6], front - 2), d: w[7] };
-        const t0 = Math.max(f.t0, Math.min(f.t1 - front, w[3] - front / 2));
-        accept(frontLot(f, t0, spec), { district: districtAt(f.mx, f.mz), kind: w[10], storeys: w[8], style: w[9], name: w[11] });
+        if (!facades.has(w[6])) continue;
+        let done = false;
+        for (const c of w[0]) {
+          const f = frontNear(c[0], c[1], c[2], c[3]);
+          if (!f) continue;
+          const front = Math.min(w[1] * K, f.t1 - f.t0);
+          if (front < w[3] + 2) continue;
+          const spec = { front: front, depth: w[2] * K, setback: (w[2] * K - w[4]) * 0.55, side: (front - w[3]) / 2, rear: 1, w: Math.min(w[3], front - 2), d: w[4] };
+          for (const dt of [0, -8, 8, -16, 16]) {
+            const t0 = Math.max(f.t0, Math.min(f.t1 - front, c[3] + dt - front / 2));
+            if (accept(frontLot(f, t0, spec), { district: districtAt(f.mx, f.mz), kind: w[7], storeys: w[5], style: w[6], name: w[8] })) { done = true; break; }
+          }
+          if (done) break;
+        }
       }
     })();
 
@@ -771,19 +911,70 @@
     /* THE STREET FRONTS. Per district: frontage, depth, setback, side and
        rear yards, storeys, and what is built. Walked along every frontage
        from the end nearer the core, a lot at a time; a lot that would hit a
-       claim, a street or bad ground is skipped one metre on. */
+       claim, a street or bad ground is skipped one metre on.
+       BUILT UP, NOT DOTTED. The lots used to be a fixed depth, so where two
+       streets stood closer than two lot depths the second row never fitted
+       and half of every block stayed lawn round one or two buildings. A lot
+       now takes the depth its block has: half the ground between its street
+       and the next one behind it (a shop row back to back with the next
+       street's row, a house with its back garden to the neighbour's), and
+       in the core and on the quay the shops stand shoulder to shoulder. */
     const RULE = {
-      core: { front: [13.5, 16], depth: 15, setback: 1.0, side: 1.2, rear: 1.0, kinds: "shop" },
-      waterfront: { front: [16, 20], depth: 15, setback: 1.0, side: 1.5, rear: 1.0, kinds: "shop" },
-      midtown: { front: [14, 16.5], depth: 16, setback: 2.0, side: 1.5, rear: 2.0, kinds: "shop" },
-      westside: { front: [15.5, 17.5], depth: 16.5, setback: 4.5, side: 1.2, rear: 2.0, kinds: "house" },
-      northside: { front: [15.5, 17.5], depth: 16.5, setback: 4.5, side: 1.2, rear: 2.0, kinds: "house" },
-      industrial: { front: [20, 23], depth: 16.5, setback: 2.5, side: 1.5, rear: 1.0, kinds: "works" },
-      estates: { front: [32, 38], depth: 28, setback: 9.0, side: 4.0, rear: 4.0, kinds: "villa" },
+      core: { front: [12.5, 15], depth: 15, setback: 0.4, side: 0.3, rear: 1.0, kinds: "shop" },
+      waterfront: { front: [14, 18], depth: 15, setback: 0.6, side: 0.4, rear: 1.0, kinds: "shop" },
+      midtown: { front: [13, 15.5], depth: 16, setback: 1.0, side: 0.6, rear: 2.0, kinds: "shop" },
+      westside: { front: [14.5, 17], depth: 19, setback: 4.0, side: 1.0, rear: 3.0, kinds: "house" },
+      northside: { front: [14.5, 17], depth: 19, setback: 4.0, side: 1.0, rear: 3.0, kinds: "house" },
+      industrial: { front: [21, 26], depth: 21, setback: 3.0, side: 1.0, rear: 1.5, kinds: "works" },
+      estates: { front: [30, 36], depth: 30, setback: 8.0, side: 4.0, rear: 4.0, kinds: "villa" },
     };
+    // the ground behind a frontage's lot line, over [t0, t1] of it, before
+    // the next street corridor (Infinity: open ground, the ghaut, the coast)
+    function backRoom(f, t0, t1) {
+      const n0 = f.at + f.side * WALK;
+      let best = Infinity;
+      for (let i = 0; i < streetRects.length; i++) {
+        const r = streetRects[i];
+        const a0 = f.vertical ? r.z0 : r.x0, a1 = f.vertical ? r.z1 : r.x1;
+        if (a1 <= t0 + 0.5 || a0 >= t1 - 0.5) continue;
+        const c0 = f.vertical ? r.x0 : r.z0, c1 = f.vertical ? r.x1 : r.z1;
+        const d = f.side > 0 ? c0 - n0 : n0 - c1;
+        if (d > 0.5 && d < best) best = d;
+      }
+      return best;
+    }
     let towers = 0, nLots = 0;
     const MAX_TOWERS = cfg.maxTowers != null ? cfg.maxTowers : (ST.maxTowers != null ? ST.maxTowers : 5);
     const TOWER_U = ST.towerU != null ? ST.towerU : 0.5;
+    /* THE TOWERS FIRST. A tower needs a deep lot and the shop rows round it
+       take whatever depth they find, so the tall buildings choose their lots
+       before the rows fill in: only where the door can face its street
+       (their builder's door is on -z: a lot on the + side of a cross street),
+       in the core, nearest the harbour first, the same hash as ever deciding
+       which frontages carry one. */
+    for (const f of fronts.slice().sort(function (a, b) { return b.u - a.u; })) {
+      if (towers >= MAX_TOWERS) break;
+      if ((++__dn & 3) === 0) { const __sx = SEEDX; yield 0; SEEDX = __sx; }
+      if (f.vertical || f.side < 0 || (REMAP[f.district] || f.district) !== "core") continue;
+      const TW = 18 * K;
+      for (let t = f.t0; t + TW <= f.t1 + 1e-6 && towers < MAX_TOWERS; t += 3) {
+        const midX = t + TW / 2, midZ = f.at + WALK + 9 * K;
+        const U = urban(midX, midZ), hs = wh(midX, midZ, 0x502);
+        if (U <= TOWER_U || hs >= 0.8) continue;
+        const room = backRoom(f, t, t + TW);
+        const tDepth = Math.min(TW, room < Infinity ? room - 13.5 : TW);
+        if (tDepth < 16.5) continue;
+        const style = pickStyle(STYLE.tower, midX, midZ, 0x503, 99);
+        const minS = style && tall[style] ? tall[style] : 10;
+        const storeys = Math.min(15, minS + 1 + ((hs * 3) | 0));
+        const spec = { front: TW, depth: tDepth, setback: 2.0, side: 2.5, rear: 1.5 };
+        const w = Math.min(13, spec.front - 2 * spec.side), d = Math.min(13, spec.depth - spec.setback - spec.rear);
+        const lot = accept(frontLot(f, t, Object.assign({}, spec, { w: w, d: d })), { district: f.district, kind: "tower", storeys: storeys, style: style, tol: 2.6 });
+        if (!lot) continue;
+        towers++; nLots++;
+        t += TW + 10;          // the next one along stands off it
+      }
+    }
     for (const f of fronts) {
       if ((++__dn & 3) === 0) { const __sx = SEEDX; yield 0; SEEDX = __sx; }
       const dRule = REMAP[f.district] || f.district;
@@ -795,42 +986,47 @@
       let guard = 0;
       while (guard++ < 400) {
         const hx = f.vertical ? f.at : t, hz = f.vertical ? t : f.at;
-        const front = rule.front[0] + (rule.front[1] - rule.front[0]) * wh(hx, hz, 0x501);
+        let front = rule.front[0] + (rule.front[1] - rule.front[0]) * wh(hx, hz, 0x501);
+        // the last lot of a frontage takes up the odd metres rather than
+        // leaving a gap at the corner
+        const left = fromLow ? f.t1 - t : t - f.t0;
+        if (left - front < rule.front[0] * 0.6 && left <= rule.front[1] * 1.35) front = left;
         const t0 = fromLow ? t : t - front;
         if (t0 < f.t0 - 1e-6 || t0 + front > f.t1 + 1e-6) break;
-        const midX = f.vertical ? f.at + f.side * (WALK + rule.depth / 2) : t0 + front / 2;
-        const midZ = f.vertical ? t0 + front / 2 : f.at + f.side * (WALK + rule.depth / 2);
+        // the depth this block has here: half the ground to the next street
+        const room = backRoom(f, t0, t0 + front);
+        const half = room < Infinity ? room / 2 - 0.15 : Infinity;
+        const midX = f.vertical ? f.at + f.side * (WALK + Math.min(rule.depth, half) / 2) : t0 + front / 2;
+        const midZ = f.vertical ? t0 + front / 2 : f.at + f.side * (WALK + Math.min(rule.depth, half) / 2);
         const U = urban(midX, midZ);
         let kind = rule.kinds, storeys = 1, style = null, spec;
         const hs = wh(midX, midZ, 0x502);
         if (kind === "shop") {
-          // TOWERS: only where the door can face its street (their builder's
-          // door is on -z: a lot on the + side of a cross street), in the core
-          const towerOk = !f.vertical && f.side > 0 && dRule === "core" && U > TOWER_U && towers < MAX_TOWERS && hs < 0.8;
-          if (towerOk) {
-            kind = "tower";
-            style = pickStyle(STYLE.tower, midX, midZ, 0x503, 99);
-            const minS = style && tall[style] ? tall[style] : 10;
-            storeys = Math.min(15, minS + 1 + ((hs * 3) | 0));
-            spec = { front: 18 * K, depth: 18 * K, setback: 2.5, side: 2.5, rear: 2.5 };
-          } else {
-            storeys = Math.max(2, Math.min(6, Math.round(2 + U * 4 + (hs - 0.5) * 1.6)));
-            if (dRule === "midtown") storeys = Math.min(storeys, 4);
-            style = pickStyle(STYLE.shop, midX, midZ, 0x504, storeys);
-            spec = { front: front, depth: Math.min(rule.depth, 13 + storeys * 0.4), setback: rule.setback, side: rule.side, rear: rule.rear };
-          }
+          // (the towers took their lots first, above)
+          storeys = Math.max(2, Math.min(6, Math.round(2 + U * 4 + (hs - 0.5) * 1.6)));
+          if (dRule === "midtown") storeys = Math.min(storeys, 4);
+          style = pickStyle(STYLE.shop, midX, midZ, 0x504, storeys);
+          spec = { front: front, depth: Math.min(rule.depth, 13 + storeys * 0.4, half), setback: rule.setback, side: rule.side, rear: rule.rear };
         } else if (kind === "house") {
           storeys = hs < 0.55 ? 1 : 2;
           style = pickStyle(STYLE.house, midX, midZ, 0x505, storeys);
-          spec = { front: front, depth: rule.depth, setback: rule.setback, side: rule.side, rear: rule.rear };
+          spec = { front: front, depth: Math.min(rule.depth, half), setback: rule.setback, side: rule.side, rear: rule.rear };
         } else if (kind === "villa") {
           storeys = hs < 0.5 ? 2 : 3;
           style = pickStyle(STYLE.villa, midX, midZ, 0x506, storeys);
-          spec = { front: front, depth: rule.depth, setback: rule.setback, side: rule.side, rear: rule.rear };
+          spec = { front: front, depth: Math.min(rule.depth, half), setback: rule.setback, side: rule.side, rear: rule.rear };
         } else if (kind === "works") {
           storeys = hs < 0.6 ? 1 : 2;
           style = pickStyle(STYLE.works, midX, midZ, 0x507, storeys);
-          spec = { front: front, depth: rule.depth, setback: rule.setback, side: rule.side, rear: rule.rear };
+          spec = { front: front, depth: Math.min(rule.depth, half), setback: rule.setback, side: rule.side, rear: rule.rear };
+        }
+        // a shallow block gives up its front and back yards before the house
+        // gives up its depth
+        const need = { house: 8.5, shop: 9, works: 10, villa: 10, tower: 13 }[kind];
+        if (spec.depth - spec.setback - spec.rear < need) {
+          const spare = Math.max(0, spec.depth - need);
+          const k0 = spec.setback + spec.rear > 0 ? spare / (spec.setback + spec.rear) : 0;
+          spec.setback = Math.min(spec.setback, spec.setback * k0); spec.rear = Math.min(spec.rear, spec.rear * k0);
         }
         // the island builder's footprint limits: a house is a house (<= 11 x 11),
         // a shop <= 16 x 13, a shed <= 22 x 18, a villa <= 16 x 13
@@ -840,11 +1036,11 @@
         // a house keeps one side yard wide enough for a driveway
         let offset = null, drive = null;
         if (kind === "house" || kind === "villa") {
-          const room = spec.front - w;
+          const room2 = spec.front - w;
           const dsideRight = wh(midX, midZ, 0x508) < 0.5;
-          if (room >= 2 * spec.side + 3.4) {
+          if (room2 >= 2 * spec.side + 3.4) {
             const dw = 3.0;
-            offset = dsideRight ? spec.side : room - spec.side;
+            offset = dsideRight ? spec.side : room2 - spec.side;
             drive = { right: dsideRight, w: dw };
           } else offset = (spec.front - w) / 2;
         }
@@ -1129,7 +1325,7 @@
       { kind: "beach", r0: R, r1: R + 26 },
     ];
 
-    if (cfg.venues) assignUses(lots, cfg.style || "harbour", urban);
+    if (cfg.venues) assignUses(lots, cfg.style || "harbour", urban, cfg);
 
     return {
       cx: cx, cz: cz, R: R, K: K,
@@ -1225,10 +1421,42 @@
     if (l.name === "Chandlery") return "chandlery";
     return null;
   }
-  function assignUses(lots, style, urban) {
+  /* THE NAMES OVER THE DOORS stay what they were when the towns were
+     re-planned (2026-12): a business is the island's, not its lot's, so a
+     returning player finds the same hospital and the same bar where the
+     street plan moved them. An island without a kept name picks one by its
+     own seed and the trade, never by where the lot fell. */
+  const KEPT_NAMES = {
+    "port-royal": { motel: ["Ring Road Motel"], usedcars: ["Island Auto Sales"], phones: ["Cell Shop"], eyewear: ["Island Eyewear"],
+      clothing: ["Trade Winds Clothing"], suits: ["Fine Suits"], jewelry: ["Coral Jewellers"], hospital: ["General Hospital"],
+      bar: ["The Anchor", "The Tide Inn"], guns: ["Harbour Guns"], loans: ["Quick Cash Loans"], pawn: ["Harbour Pawn & Loan"],
+      trades: ["Laundry"] },
+    "highgate": { suits: ["Fine Suits"], clothing: ["Island Clothing"], jewelry: ["Harbour Jewellers"], phones: ["Bay Phones"],
+      eyewear: ["Coastal Optics"], bar: ["Blue Marlin"], hospital: ["Island Hospital"],
+      trades: ["Bakery", "Florist", "Chemist", "Barber", "Newsagent", "Butcher", "Ice Cream", "Hardware", "Cafe", "Grocer", "Laundry", "Books", "Diner", "Deli"] },
+    "palm-cay": { motel: ["Palm Motel"], clothing: ["Island Clothing"], eyewear: ["Coastal Optics"], jewelry: ["Gold & Pearl"],
+      hospital: ["General Hospital"], bar: ["Salt & Barrel"],
+      trades: ["Florist", "Deli", "Hardware", "Books", "Bakery", "Laundry", "Barber", "Chemist", "Cafe", "Grocer"] },
+    "ironworks": { motel: ["Ring Road Motel"], usedcars: ["Island Auto Sales"], loans: ["Cash Advance"], hospital: ["General Hospital"],
+      bar: ["The Anchor", "The Crow's Nest"], guns: ["Harbour Guns"], pawn: ["Island Pawn"] },
+    "saint-anne": { motel: ["Palm Motel"], usedcars: ["Quay Motors"], clothing: ["Trade Winds Clothing"], phones: ["Island Mobile"],
+      jewelry: ["Gold & Pearl"], suits: ["Fine Suits"], hospital: ["Island Hospital"], bar: ["Harbour Tavern", "The Anchor"],
+      loans: ["Cheques Cashed"], guns: ["Island Arms"], pawn: ["Island Pawn"], eyewear: ["Bay Opticians"],
+      trades: ["Deli", "Books", "Cafe"] },
+  };
+  function assignUses(lots, style, urban, cfg) {
     const want = WANT[style] || WANT.harbour;
     const h = function (l, s) { return wh(l.x, l.z, s); };
-    const nameOf = function (use, l) { const a = USE_NAMES[use]; return a ? a[(h(l, 0x7c1) * a.length) | 0] : null; };
+    const kept = (cfg && cfg.id && KEPT_NAMES[cfg.id]) || {};
+    const nameOf = function (use, l) {
+      const a = USE_NAMES[use];
+      if (!a) return null;
+      const k = kept[use === "bankhq" ? "bank" : use];
+      if (k) {
+        for (let i = 0; i < k.length; i++) if (!lots.some(function (o) { return o !== l && o.name === k[i]; })) return k[i];
+      }
+      return a[(ihash((cfg && cfg.seed) | 0, a.length * 131 + use.length, 0x7c1) * a.length) | 0];
+    };
     for (const l of lots) {
       l.use = fixedUse(l); l.U = urban(l.x, l.z);
       // the motel and the car lot the plan laid as places take their trade's name
@@ -1268,8 +1496,9 @@
       phones: [shop, function (l) { return l.U * 2; }],
       apartments: [function (l) { return l.kind === "shop" && l.storeys >= 4; }, function (l) { return l.storeys; }],
       bankhq: [function (l) { return l.kind === "tower"; }, function (l) { return l.storeys + l.U; }],
-      // the engine bay: a works shed first (its big door), else a low wide shop, never the very centre
-      firestation: [shopOrWorks, function (l) { return (l.kind === "works" ? 3 : 0) + (l.storeys <= 2 ? 1 : 0) + l.w * 0.12 + (1 - Math.abs(l.U - 0.45)); }],
+      // the engine bay: a works shed first (its big door), else a low wide shop, never the very centre;
+      // deep enough for an engine standing in its bay (a shallow shed on a shallow block will not do)
+      firestation: [shopOrWorks, function (l) { return (l.d >= 12 ? 4 : -4) + (l.kind === "works" ? 3 : 0) + (l.storeys <= 2 ? 1 : 0) + l.w * 0.12 + (1 - Math.abs(l.U - 0.45)); }],
       // the hospital: a broad building of a few storeys, near the middle of town
       hospital: [shop, function (l) { return (l.storeys >= 2 && l.storeys <= 4 ? 2 : 0) + l.w * 0.15 + l.d * 0.05 + (1 - Math.abs(l.U - 0.6)) * 1.5; }],
       // a bar: a low shop between the middle and the edge, the waterfront first;
@@ -1315,6 +1544,7 @@
     // everything else: towers are offices, tall shops are flats over a shop,
     // the rest are the town's trades; houses, villas and yards are what they are
     const usedTrade = new Set();
+    const keptTrades = kept.trades || [];
     for (const l of lots) {
       if (!free(l)) continue;
       if (l.kind === "tower") { l.use = "office"; continue; }
@@ -1325,7 +1555,9 @@
       const pool = sea ? SEA_TRADES.concat(TRADES) : TRADES;
       let k = (h(l, 0x7c3) * pool.length) | 0;
       for (let n = 0; n < pool.length && usedTrade.has(pool[k]); n++) k = (k + 1) % pool.length;
-      const t = pool[k];
+      // the trades the island always had come first
+      let t = pool[k];
+      for (const kt of keptTrades) if (!usedTrade.has(kt)) { t = kt; break; }
       // a trade a town has twice is unnamed the second time
       if (!usedTrade.has(t)) { l.name = t; usedTrade.add(t); }
       l.use = t.toLowerCase().replace(/\s+/g, "");

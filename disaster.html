@@ -990,7 +990,7 @@ document.body.appendChild(b);}}catch(e){}})();
      its world lazily, so the prison game above is untouched. Must load
      BEFORE loop.js so its frame-work is included in the sort. -->
 <script src="src/systems/fx.js?v=fire1102e"></script>
-<script src="src/systems/debris.js?v=r187a"></script>
+<script src="src/systems/debris.js?v=r187a+dc1206b"></script>
 <!-- REAL LIGHTNING. Registers a `lightning` row + FX composer on the impact
      bus, so a cloud-to-ground strike draws a forked channel with return
      strokes, ground flashover, steam and a burn scar instead of falling
@@ -1007,17 +1007,17 @@ document.body.appendChild(b);}}catch(e){}})();
      roof as data (node-checkable by tools/island-stairs-check.mjs); the
      builder lays exactly what it says, so it loads first. -->
 <script src="src/world/island_roads.js?v=r187a"></script>
-<script src="src/world/island_plan.js?v=isleopen1022+l3d2"></script>
+<script src="src/world/island_plan.js?v=isleopen1022+l3d3"></script>
 <script src="src/world/island_building.js?v=mrg10200048"></script>
 <script src="src/world/island_rooms.js?v=l3d2"></script>
 <script src="src/world/instance_proxy.js?v=mrg10200048"></script>
-<script src="src/world/disaster_arena.js?v=door1122+house1122+l3d2"></script>
-<script src="src/world/island_dressing.js?v=door1122+house1122r2"></script>
+<script src="src/world/disaster_arena.js?v=door1122+house1122+l3d3ven+dc1206"></script>
+<script src="src/world/island_dressing.js?v=door1122+house1122r2+l3d3ven2"></script>
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=lampglow1022"></script>
 <script src="src/systems/grapple.js?v=contact1122-pop1"></script>
-<script src="src/entities/survivorbot.js?v=sea1122c"></script>
+<script src="src/entities/survivorbot.js?v=sea1122c+dc1206"></script>
 <script src="src/modes/survival.js?v=anatomy1122"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
@@ -1138,7 +1138,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/tsunami_silt.js?v=silt1020"></script>
 <!-- the bore on the land and its white water: wall pieces on the run-up's own fronts, steps and cascades, and lit foam / mist volume off them (two particle pools, depth-sorted) -->
 <script src="src/world/tsunami_whitewater.js?v=tsu1130"></script>
-<script src="src/world/tsunami_debris.js?v=tsu1130"></script>
+<script src="src/world/tsunami_debris.js?v=tsu1130+dc1206b"></script>
 <script src="src/world/tsunami_flow.js?v=tsu1130"></script>
 <script src="src/world/tsunami_scene.js?v=tsu1130"></script>
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
@@ -1488,7 +1488,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each one and dropped behind you. archipelago_map.js is the map as data;
      archipelago.js the sea, the far forms, the streamer and the mode. After
      disaster_arena.js, survivorbot.js, modes/survival.js and island_vehicles.js. -->
-<script src="src/world/island_lodging.js?v=arrive1022+l3d2"></script>
+<script src="src/world/island_lodging.js?v=arrive1022+l3d3"></script>
 <!-- THE ISLANDS' PEOPLE (world/island_people.js): Gang City's street crowd
      (city/peds.js) on the island in force, with homes and work in its
      buildings, the trades' hours and shutters, and the posted staff
@@ -1572,7 +1572,7 @@ document.body.appendChild(b);}}catch(e){}})();
      severe weather, deterministic per in-game day. The survival-mode duplicate
      was deleted and migrated onto this file — WITHOUT THIS TAG the survival
      tornado is a silent no-op. Only needs config.js; no other ordering. -->
-<script src="src/systems/tornado.js?v=fx1121"></script>
+<script src="src/systems/tornado.js?v=fx1121+dc1206"></script>
 <script src="src/city/aircraftimpact.js?v=jetbound1022"></script>
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g"></script>
 <script src="src/city/house_metro.js?v=iphone1201"></script>
@@ -1727,7 +1727,7 @@ document.body.appendChild(b);}}catch(e){}})();
      book, hot goods, the dead. After archipelago.js, island_lodging.js,
      island_people.js, islandmoney.js, island_dealers/civic/homes. -->
 <script src="src/world/island_bar.js?v=isleclose1022"></script>
-<script src="src/world/island_emergency.js?v=isleclose1022"></script>
+<script src="src/world/island_emergency.js?v=isleclose1022+l3d3ven"></script>
 <!-- THE WALK-IN FIT-OUT (city/fitout.js + its planners): the building you are
      in or at the door of is fitted out for real (finished floors, bathrooms,
      kitchens, bedrooms, stockrooms, a gang's count room, baked light from
@@ -2505,7 +2505,7 @@ document.body.appendChild(b);}}catch(e){}})();
        - detail_kit.js FIRST; the other four only register passes into it.
        - street_furniture.js before building_dress.js — it owns the shared sign
          atlas texture the house-number plates reuse. -->
-<script src="src/core/farcull.js?v=cardraws1020+bld1122f"></script>
+<script src="src/core/farcull.js?v=cardraws1020+bld1122f+dc1206"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=merge1014c"></script>
 <script src="src/core/staticfreeze.js?v=sf1"></script>

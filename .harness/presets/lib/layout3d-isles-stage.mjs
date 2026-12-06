@@ -175,7 +175,7 @@ async function stage(input) {
   };
 
   // ---------------------------------------------------------------- the view
-  let view = null, err = null;
+  let view = null, err = null, drawErr = null;
   if (!I) err = "no island in force";
   else {
     try {
@@ -207,8 +207,16 @@ async function stage(input) {
     R.setRenderTarget(null);
     const fog0 = CBZ.scene.fog;
     if (view.fog === false) CBZ.scene.fog = null;
-    S.realRender.call(R, CBZ.scene, cam);
-    if (clip.length || view.fog === false) { S.realRender.call(R, CBZ.scene, cam); }
+    // (a build whose draw throws is shown as what it is: a blank frame and
+    // the game's own error under the caption, never the previous page's
+    // picture left on the canvas)
+    try {
+      S.realRender.call(R, CBZ.scene, cam);
+      if (clip.length || view.fog === false) { S.realRender.call(R, CBZ.scene, cam); }
+    } catch (e) {
+      drawErr = "the game could not draw this: " + String(e && e.message || e).split("\n")[0];
+      try { const gl = R.getContext(); gl.clearColor(0.06, 0.07, 0.09, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); } catch (_) {}
+    }
     CBZ.scene.fog = fog0;
     R.clippingPlanes = [];
     R.render = function () {};
@@ -219,12 +227,14 @@ async function stage(input) {
   S.overlay.innerHTML =
     `<div style="position:absolute;top:18px;left:18px;max-width:640px;padding:12px 16px 13px;border-radius:12px;background:rgba(10,14,20,.74);text-shadow:none">`
     + `<span style="display:inline-block;padding:5px 10px;border-radius:6px;background:${before ? "#c94c4c" : "#218b60"};font-size:12px;font-weight:900;letter-spacing:.12em">${before ? "BEFORE" : "AFTER"}</span>`
-    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : "FAKE 3D"}</span>`
+    + `<span style="display:inline-block;margin-left:8px;padding:5px 10px;border-radius:6px;background:rgba(255,255,255,.14);font-size:12px;font-weight:800;letter-spacing:.1em">${subject.kind === "layout" ? "LAYOUT" : subject.kind === "play" ? "PLAYED" : "FAKE 3D"}</span>`
     + `<div style="margin-top:9px;font-size:22px;font-weight:800;line-height:1.2">${esc(subject.label)}</div>`
     + `<div style="margin-top:6px;color:#dbe5ec;font-size:13.5px;line-height:1.45">${esc(subject.focus)}</div>`
-    + (err ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err)}</div>` : "")
+    + ((err || drawErr) ? `<div style="margin-top:8px;color:#ffb4a8;font-size:14px">${esc(err || drawErr)}</div>` : "")
     + `</div>`;
-  return { ok: !err, err };
+  // (a draw that throws is the build's own failure, shown on the page: the
+  // shot itself is a good one)
+  return { ok: !err, err, drawErr };
 }
 
 export { stage };

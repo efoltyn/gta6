@@ -393,7 +393,10 @@
     function settleStep(it, dt, snap) {
       const o = it.obj;
       const R = it.rest || (it.rest = restTarget(it));
-      const ty = restY(it, R), y = o.position.y;
+      const ty = restY(it, R);
+      // (a height already lost to a NaN sea sample is laid back on the ground:
+      // see A SEA SAMPLE THAT IS NOT A NUMBER in flowStep)
+      const y = Number.isFinite(o.position.y) ? o.position.y : ty;
       let ny;
       if (snap || y <= ty) { ny = ty; it.fallV = 0; }
       else { it.fallV = Math.min(14, (it.fallV || 0) + 9.8 * dt); ny = Math.max(ty, y - it.fallV * dt); }
@@ -542,8 +545,16 @@
          depth (the run-up field) but the piece was drawn at seaY - its draft:
          the shared sea surface, which at the tsunami's peak stands metres
          over a street the run-up field has only ankle-deep. The surface it
-         rides is the ground under it plus the depth that floated it. */
-      const surf = Math.min(seaY(it.x, it.z), gnd + depth);
+         rides is the ground under it plus the depth that floated it.
+         A SEA SAMPLE THAT IS NOT A NUMBER IS NO WATER (2026-12-06): one full
+         island tsunami left four churn pieces (and a swimming survivor, who
+         reads the same sea) at NaN; Math.min(NaN, ...) made that the piece's
+         height, and every later step eased from it, so it never came back.
+         Where the sea answers NaN the field's own water stands in. (Where the
+         NaN comes from is not found yet; the debris audit names such a piece
+         "nan" rather than letting it pass as resting.) */
+      const sy = seaY(it.x, it.z);
+      const surf = Number.isFinite(sy) ? Math.min(sy, gnd + depth) : gnd + depth;
       const bob = Math.sin((CBZ.now || 0) * 0.005 + it.ph) * (c.upright ? 0.12 : 0.22);
       it.obj.position.set(it.x, Math.max(gnd + 0.1, surf - c.sink + bob), it.z);
       if (c.upright) {
@@ -695,7 +706,8 @@
             if (F) { const fv = Math.min(7, Math.abs(F.v || 0) * 0.5); it.vx = F.dx * fv; it.vz = F.dz * fv; }
           }
           if (flowAt) { flowStep(it, i, dt); continue; }
-          const surf = seaY(it.x, it.z), gnd = groundY(it.x, it.z);
+          const gnd = groundY(it.x, it.z), sy = seaY(it.x, it.z);
+          const surf = Number.isFinite(sy) ? sy : gnd;     // a NaN sea is no water (flowStep)
           const depth = surf - gnd;
           if (it.hitCd > 0) it.hitCd -= dt;
           if (depth < 0.4) {
@@ -762,6 +774,7 @@
           if (n <= 0) return null;
           const m = new THREE.InstancedMesh(geo, K.mat, n);
           m.name = "tsunami churn";
+          m.userData.auditedBy = "tsunami";          // its pieces are audited here (auditInto), not as roof pieces
           m.frustumCulled = false;                   // instances roam far past the geometry's bounds
           m.castShadow = false; m.receiveShadow = true;
           const col = new THREE.Color();
@@ -863,10 +876,23 @@
         if (out.trees == null) out.trees = 0;
         for (let i = 0; i < items.length; i++) {
           const it = items[i];
-          if (!it.obj || it.body || it.churn) continue;
+          if (!it.obj || it.body) continue;
+          /* RIDING THE TOE (the churn): carried by the bore, posed on its
+             foot every step. Not resting on anything, and not hanging: in
+             the water, like a piece afloat (the island's roof audit used to
+             find these over a fallen house, mid-flood, and call them roof
+             pieces over nothing; this pool is audited here only). */
+          if (it.churn) { if (it.churn.posed) out.afloat++; continue; }
           if (!it.inst && !it.obj.parent) continue;
           out.items++;
           const y = it.obj.position.y, gnd = groundY(it.x, it.z);
+          // a piece with no position is nowhere: counted, by name (every
+          // test below is false for NaN, so it used to pass as resting)
+          if (!(isFinite(it.x) && isFinite(it.z) && isFinite(y))) {
+            out.floating++;
+            if (out.list.length < 6) out.list.push({ kind: it.kind, nan: true, inst: !!it.inst, stranded: !!it.stranded });
+            continue;
+          }
           const sp = Math.hypot(it.vx, it.vz);
           if (sp > out.maxSpeed) out.maxSpeed = +sp.toFixed(1);
           if (sp > fast) out.fast++;

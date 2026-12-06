@@ -852,7 +852,7 @@
        2/3); this file's faces run u = t * tx (or tz). */
     const FOP = CBZ.facadeOpenings;
     const scanO = { w: o.w, d: o.d, storeys: o.storeys, fh: o.fh, doorSide: 0,
-      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex };
+      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null };
     const found = !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
     for (const op of found) {
       if (late()) yield 0;
@@ -1125,7 +1125,7 @@
     const panes = yield* glazeBuilding({
       group: group, ox: ox, oz: oz, gy: gy, w: o.w, d: o.d, storeys: o.storeys,
       fh: o.fh, wt: o.wt, doorHalf: o.doorHalf || 1.3, list: o.glassList, recs: recs, walls: o.walls,
-      tower: !!o.tower, dbox: dbox, frameCol: frameCol,
+      tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null,
       // the grammar's declared glass (F.glass), or a dark cool panel
       isGlass: function (c) { return (ctx.__glass && ctx.__glass.has(c >>> 0)) || isGlassHex(c); },
       sillCol: shadeHex(0xd6cfbf, 0.94 + fh * 0.1),
@@ -4456,6 +4456,244 @@
     }
     if (CBZ.onUpdate && !CBZ._islandDoorStep) { CBZ._islandDoorStep = true; CBZ.onUpdate(41.7, function (dt) { CBZ._islandDoorTick(dt); }); }
 
+    /* ---- THE FIRE STATION -------------------------------------------------
+       OWNER'S BOOK: "The fire station has no engine-bay doors." It was the
+       plan's lot (world/island_plan.js: use "firestation", a works shed or a
+       low wide shop) built as any other building: a glazed door in the
+       middle, windows either side, the engine parked out at the kerb. A fire
+       station's street front IS its engine bay, so the lot is split along
+       the street (fireSplit):
+         the crew wing   an island building like every other (makeBuilding:
+                         its grammar, its stair, its rooms), two storeys at
+                         least: the watch room, the pole and the turnout gear
+                         below, the station office above, its own personnel door
+                         on the street, a crew door and the watch window
+                         through its side wall into the bay
+         the engine bay  a hall the height of two storeys beside it
+                         (fireHall): an opening 4 m wide and 4.3 m high for
+                         each appliance (two where the frontage takes them)
+                         in a steel frame under a steel header, sectional
+                         doors with panels and a row of windows (the
+                         engine's rolled up under the roof on its tracks, the
+                         spare bay's down), a sealed concrete floor,
+                         clerestory windows, the station's name over the
+                         doors, a concrete apron to the street with bollards
+                         at the jambs and the kerb dropped in front of it
+       The engine stands in its bay nose to the door (world/island_emergency.js)
+       and drives straight out of it on a call (city/traffic.js). */
+    const FIRE = { DW: 4.0, DH: 4.3, PIER: 1.0, J: 0.8, CREW: 7.2 };
+    function fireSplit(l) {
+      if (!l || !(l.w > 0) || !(l.d >= 10)) return null;
+      const hallW = function (n) { return 2 * FIRE.J + n * FIRE.DW + (n - 1) * FIRE.PIER; };
+      const nb = l.w - hallW(2) >= FIRE.CREW ? 2 : l.w - hallW(1) >= FIRE.CREW ? 1 : 0;
+      if (!nb) return null;
+      const hw = hallW(nb), cw = l.w - hw, d = l.d;
+      const yaw = l.yaw || 0, co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
+      // the lot's own frame (door on -z) to world: rotation.y = yaw
+      const W = function (lx, lz) { return { x: l.x + lx * co + lz * si, z: l.z - lx * si + lz * co }; };
+      const c = W(-hw / 2, 0);                             // the crew wing's centre: the -x side of the lot
+      // the street's centre line in that frame (the door faces it)
+      const st = l.street, RK = (CBZ.islandRoadKit && CBZ.islandRoadKit.C) || { HW: 3.5, WALK: 5.5 };
+      const Dc = st ? Math.abs(st.vertical ? l.x - st.at : l.z - st.at) : d / 2 + 2 + RK.WALK;
+      const bays = [];
+      for (let i = 0; i < nb; i++) {
+        // the crew wing's frame: the hall starts at its +x face
+        const x0 = cw / 2 + FIRE.J + i * (FIRE.DW + FIRE.PIER);
+        bays.push({ x0: x0, x1: x0 + FIRE.DW, open: i === 0 });
+      }
+      // the footway in front of the bays drops to a crossing (a world AABB)
+      const a = W(l.w / 2 - hw + FIRE.J - 0.6, -Dc + RK.HW), e = W(l.w / 2 - FIRE.J + 0.6, -Dc + RK.WALK);
+      // the bay's floor and its apron are the ground a vehicle stands on there
+      const p0 = W(l.w / 2 - hw, Math.min(-d / 2, -Dc + RK.WALK)), p1 = W(l.w / 2, d / 2);
+      const gy0 = l.gy != null ? l.gy : (l.gyHint || 0);
+      return {
+        pad: { x0: Math.min(p0.x, p1.x), x1: Math.max(p0.x, p1.x), z0: Math.min(p0.z, p1.z), z1: Math.max(p0.z, p1.z), top: gy0 + 0.08 },
+        ox: c.x, oz: c.z, w: cw, storeys: Math.max(2, l.storeys | 0), nb: nb,
+        hall: { x0: cw / 2, x1: cw / 2 + hw }, bays: bays, HH: 2 * FH, DH: FIRE.DH,
+        // (the crew wing shares the lot's z): the lot line, the street's centre line
+        apronZ: Math.min(-d / 2, -Dc + RK.WALK), roadZ: -Dc,
+        crewDoor: { z0: -d / 2 + 4.85, z1: -d / 2 + 5.85, h: 2.2 },
+        watch: { z0: -d / 2 + 1.75, z1: -d / 2 + 3.75, y0: 1.0, y1: 2.2 },
+        midLat: hw / 2,
+        cut: { x0: Math.min(a.x, e.x), x1: Math.max(a.x, e.x), z0: Math.min(a.z, e.z), z1: Math.max(a.z, e.z) },
+      };
+    }
+    /* THE ENGINE BAY, built in the crew wing's own frame (its bgroup, before
+       it is turned to its street, so its records turn with the wing's).
+       F: fireSplit's; o: { lbox (the wing's), bgroup, ox, oz, gy, d, color,
+       cols, plats, shellMerge, glassList }. */
+    function* fireHall(F, o) {
+      const lbox = o.lbox, d = o.d, gy = o.gy, ox = o.ox, oz = o.oz, color = o.color, G = o.bgroup;
+      const x0 = F.hall.x0, x1 = F.hall.x1, hw = x1 - x0, HH = F.HH, DH = F.DH;
+      const zf = -d / 2, zb = d / 2, cx = (x0 + x1) / 2;
+      const WS = { solid: true, los: true };
+      const STEEL = 0x3b4046, DOOR = 0xa3241c, DOORD = 0x5e140f, PANEL = 0xb02b22, CONC = 0x99958c, YEL = 0xd8b02a, ROOF = 0x8e8a82;
+      const col = function (bx0, bx1, bz0, bz1, y0, y1) {
+        const c = { minX: ox + bx0, maxX: ox + bx1, minZ: oz + bz0, maxZ: oz + bz1, ref: null, y0: gy + y0, y1: gy + y1 };
+        CBZ.colliders.push(c); o.cols.push(c);
+        return c;
+      };
+      const plat = function (bx0, bx1, bz0, bz1, top) {
+        const p = { minX: ox + bx0, maxX: ox + bx1, minZ: oz + bz0, maxZ: oz + bz1, top: gy + top };
+        CBZ.platforms.push(p); o.plats.push(p);
+      };
+      // a box laid by its extent (x0..x1, y0..y1, z0..z1), into the merged shell
+      const deco = function (bx0, bx1, y0, y1, bz0, bz1, c, los) {
+        if (bx1 - bx0 < 0.004 || y1 - y0 < 0.004 || bz1 - bz0 < 0.004) return;
+        o.shellMerge.push([(bx0 + bx1) / 2, (y0 + y1) / 2, (bz0 + bz1) / 2, bx1 - bx0, y1 - y0, bz1 - bz0, c, !!los]);
+      };
+      const wallBox = function (bx0, bx1, y0, y1, bz0, bz1) {
+        if (bx1 - bx0 < 0.01 || y1 - y0 < 0.01 || bz1 - bz0 < 0.01) return;
+        lbox((bx0 + bx1) / 2, (y0 + y1) / 2, (bz0 + bz1) / 2, bx1 - bx0, y1 - y0, bz1 - bz0, color, WS);
+      };
+
+      // ---- THE FLOOR: the foundation the wing stands on, sealed concrete over it
+      plat(x0, x1, zf, zb, 0.08);
+      deco(x0, x1, -0.62, 0.065, zf + 0.02, zb, 0x77736b);
+      deco(x0 + 0.01, x1 - WT, 0.065, 0.08, zf + 0.01, zb - WT, 0x8b8882);
+      // the apron to the street: concrete, flush with the bay floor, in slabs
+      const ax0 = F.bays[0].x0 - 0.7, ax1 = F.bays[F.bays.length - 1].x1 + 0.7;
+      if (F.apronZ < zf - 0.2) {
+        deco(ax0, ax1, -0.3, 0.075, F.apronZ, zf + 0.03, CONC);
+        plat(ax0, ax1, F.apronZ, zf + 0.03, 0.075);
+        for (let z = zf - 2.5; z > F.apronZ + 0.5; z -= 2.5) deco(ax0, ax1, 0.075, 0.079, z - 0.012, z + 0.012, 0x6f6c66);
+        for (const b of F.bays) deco(b.x1 + 0.49, b.x1 + 0.51, 0.075, 0.079, F.apronZ, zf, 0x6f6c66);
+      }
+
+      // ---- THE WALLS: the far side (a clerestory band up high), the back, the front
+      const clr = { a0: zf + 1.4, a1: zb - 1.4, y0: 4.7, y1: 5.7 };
+      for (const r of solidRects(zf, zb, 0, HH, [clr])) wallBox(x1 - WT, x1, r[2], r[3], r[0], r[1]);
+      addGlass(G, x1 - WT / 2, (clr.y0 + clr.y1) / 2, (clr.a0 + clr.a1) / 2, 0.03, clr.y1 - clr.y0, clr.a1 - clr.a0, ox, oz, gy, o.glassList);
+      deco(x1 - 0.02, x1 + 0.04, clr.y0 - 0.06, clr.y0, clr.a0 - 0.06, clr.a1 + 0.06, STEEL);
+      deco(x1 - 0.02, x1 + 0.04, clr.y1, clr.y1 + 0.06, clr.a0 - 0.06, clr.a1 + 0.06, STEEL);
+      const nm = Math.max(2, Math.round((clr.a1 - clr.a0) / 1.6));
+      for (let i = 0; i <= nm; i++) { const z = clr.a0 + (clr.a1 - clr.a0) * i / nm; deco(x1 - 0.02, x1 + 0.04, clr.y0, clr.y1, z - 0.03, z + 0.03, STEEL); }
+      wallBox(x0, x1 - WT, 0, HH, zb - WT, zb);
+      // the front: a pier at each jamb and between the bays, solid over the doors
+      let px = x0;
+      for (const b of F.bays) { wallBox(px, b.x0, 0, DH, zf, zf + WT); px = b.x1; }
+      wallBox(px, x1, 0, DH, zf, zf + WT);
+      wallBox(x0, x1, DH, HH, zf, zf + WT);
+      // a plinth in a darker shade along the front and the far side
+      const PLN = IB.shadeHex(color, 0.78);
+      px = x0;
+      for (const b of F.bays) { deco(px + 0.02, b.x0, 0, 0.45, zf - 0.03, zf, PLN); px = b.x1; }
+      deco(px, x1 + 0.03, 0, 0.45, zf - 0.03, zf, PLN);
+      deco(x1, x1 + 0.03, 0, 0.45, zf, zb, PLN);
+      // ---- THE ROOF: the slab inside the walls, a parapet on the three open sides
+      deco(x0, x1 - WT, HH - 0.3, HH, zf + WT, zb - WT, ROOF, true);
+      col(x0, x1, zf, zb, HH - 0.3, HH);
+      plat(x0, x1 - WT, zf + WT, zb - WT, HH);
+      const PP = IB.PPH, cap = 0xc9c2b4;
+      deco(x0, x1, HH, HH + PP, zf, zf + WT, color, true);
+      deco(x0, x1, HH, HH + PP, zb - WT, zb, color, true);
+      deco(x1 - WT, x1, HH, HH + PP, zf + WT, zb - WT, color, true);
+      deco(x0, x1 + 0.04, HH + PP, HH + PP + 0.06, zf - 0.04, zf + WT + 0.04, cap);
+      deco(x0, x1 + 0.04, HH + PP, HH + PP + 0.06, zb - WT - 0.04, zb + 0.04, cap);
+      deco(x1 - WT - 0.04, x1 + 0.04, HH + PP, HH + PP + 0.06, zf + WT + 0.04, zb - WT - 0.04, cap);
+      col(x0, x1, zf, zf + WT, HH, HH + PP + 0.06);
+      col(x0, x1, zb - WT, zb, HH, HH + PP + 0.06);
+      col(x1 - WT, x1, zf + WT, zb - WT, HH, HH + PP + 0.06);
+      if (late()) yield 0;
+
+      // ---- THE BAYS: a steel frame and header round each opening, the doors
+      const zi = zf + WT;                                  // the wall's inner face
+      for (const b of F.bays) {
+        const bc = (b.x0 + b.x1) / 2, bw = b.x1 - b.x0;
+        // the frame: the jambs' steel guides, the header proud over the opening
+        deco(b.x0, b.x0 + 0.06, 0, DH, zf - 0.02, zi + 0.12, STEEL);
+        deco(b.x1 - 0.06, b.x1, 0, DH, zf - 0.02, zi + 0.12, STEEL);
+        deco(b.x0 - 0.25, b.x1 + 0.25, DH, DH + 0.36, zf - 0.08, zf, STEEL, true);
+        // the tracks the door runs in: up the jambs, then back under the roof
+        const tz1 = zi + DH + 0.3;
+        for (const sx of [b.x0 + 0.09, b.x1 - 0.09]) {
+          deco(sx - 0.03, sx + 0.03, 0.1, DH + 0.3, zi + 0.02, zi + 0.1, STEEL);
+          deco(sx - 0.03, sx + 0.03, DH + 0.3, DH + 0.36, zi + 0.02, tz1, STEEL);
+          deco(sx - 0.015, sx + 0.015, DH + 0.36, HH - 0.3, tz1 - 0.2, tz1 - 0.17, STEEL);
+        }
+        // the opener: its motor hung from the roof, its rail back from the header
+        deco(bc - 0.03, bc + 0.03, DH + 0.42, DH + 0.48, zi, tz1 + 0.3, STEEL);
+        deco(bc - 0.2, bc + 0.2, DH + 0.3, DH + 0.55, tz1 + 0.3, tz1 + 0.8, 0x2f3338);
+        deco(bc - 0.015, bc + 0.015, DH + 0.55, HH - 0.3, tz1 + 0.54, tz1 + 0.57, STEEL);
+        const NS = 5, sh = DH / NS;
+        if (b.open) {
+          // rolled up: the five sections lie on their tracks under the roof;
+          // from the street its bottom rail shows behind the header
+          for (let i = 0; i < NS; i++) {
+            const z0 = zi + 0.12 + i * sh;
+            deco(b.x0 + 0.1, b.x1 - 0.1, DH + 0.36, DH + 0.41, z0, z0 + sh - 0.02, DOOR);
+          }
+          deco(b.x0 + 0.1, b.x1 - 0.1, DH + 0.2, DH + 0.41, zi + 0.08, zi + 0.12, DOORD);
+        } else {
+          // down: five sections, raised panels, a row of windows in the fourth
+          const zl = zi + 0.03, lz0 = zl, lz1 = zl + 0.05;
+          const WIN = 3, nw = 4, ww = (bw - 0.12) / nw;
+          const hs = [];
+          for (let k = 0; k < nw; k++) hs.push({ a0: b.x0 + 0.06 + k * ww + 0.14, a1: b.x0 + 0.06 + (k + 1) * ww - 0.14, y0: WIN * sh + 0.172, y1: (WIN + 1) * sh - 0.172 });
+          // (the dark joints between the sections: the leaf's back, cut at the windows)
+          for (const r of solidRects(b.x0 + 0.06, b.x1 - 0.06, 0.02, DH, hs)) deco(r[0], r[1], r[2], r[3], lz0 + 0.01, lz1 - 0.01, DOORD);
+          for (let i = 0; i < NS; i++) {
+            const y0 = i * sh + 0.012, y1 = (i + 1) * sh - 0.012;
+            if (i === WIN) {
+              for (const r of solidRects(b.x0 + 0.06, b.x1 - 0.06, y0, y1, hs)) deco(r[0], r[1], r[2], r[3], lz0 - 0.012, lz1, DOOR);
+              // one pane in the section behind its row of windows
+              addGlass(G, (b.x0 + b.x1) / 2, (hs[0].y0 + hs[0].y1) / 2, (lz0 + lz1) / 2, bw - 0.4, hs[0].y1 - hs[0].y0 + 0.04, 0.02, ox, oz, gy, o.glassList);
+              for (const h of hs) {
+                deco(h.a0 - 0.03, h.a1 + 0.03, h.y0 - 0.03, h.y0, lz0 - 0.02, lz1, 0x2a2d31);
+                deco(h.a0 - 0.03, h.a1 + 0.03, h.y1, h.y1 + 0.03, lz0 - 0.02, lz1, 0x2a2d31);
+              }
+            } else {
+              deco(b.x0 + 0.06, b.x1 - 0.06, y0, y1, lz0 - 0.012, lz1, DOOR);
+              // four raised panels on the street face of the section
+              for (let k = 0; k < nw; k++) deco(b.x0 + 0.06 + k * ww + 0.12, b.x0 + 0.06 + (k + 1) * ww - 0.12, y0 + 0.14, y1 - 0.14, lz0 - 0.03, lz0 - 0.012, PANEL);
+            }
+          }
+          // the bottom rail's rubber seal, the lift handle
+          deco(b.x0 + 0.06, b.x1 - 0.06, 0, 0.03, lz0 - 0.02, lz1, 0x1d1f22);
+          deco(bc - 0.25, bc + 0.25, 0.5, 0.56, lz0 - 0.07, lz0 - 0.03, 0xb8bcc0);
+          // (solid from the facade to the leaf: nothing walks or drives into the recess)
+          col(b.x0, b.x1, zf, lz1 + 0.02, 0, DH);
+        }
+        // the bollards that guard each jamb, out on the apron
+        if (F.apronZ < zf - 0.7) for (const bx of [b.x0 - 0.32, b.x1 + 0.32]) {
+          for (const pc of [[0.1, 1.1, 0.55, YEL], [0.104, 0.1, 0.87, 0x1d1f22]]) {
+            const bm = new THREE.Mesh(new THREE.CylinderGeometry(pc[0], pc[0], pc[1], 10), finishMat(pc[3], gy));
+            bm.position.set(bx, pc[2] + 0.075, zf - 0.38);
+            bm.castShadow = true; bm.receiveShadow = true;
+            G.add(bm);
+          }
+          col(bx - 0.1, bx + 0.1, zf - 0.48, zf - 0.28, 0, 1.2);
+        }
+      }
+      if (late()) yield 0;
+
+      // ---- THE NAME over the doors, on a board
+      const FITK = CBZ.islandFit;
+      const nmW = Math.min(hw - 1.4, 8.6), nmY = DH + 0.36 + Math.min(1.3, (HH - DH - 0.36) / 2);
+      deco(cx - nmW / 2 - 0.08, cx + nmW / 2 + 0.08, nmY - 0.5, nmY + 0.5, zf - 0.05, zf, DOORD);
+      const tex = FITK && FITK.text ? FITK.text([String(F.name || "Fire Station").toUpperCase()], { bg: "#7a1a16", fg: "#f3efe4", w: 1024, h: 112, border: false }) : null;
+      if (tex) {
+        const sm = new THREE.Mesh(new THREE.PlaneGeometry(nmW, 0.86), new THREE.MeshLambertMaterial({ map: tex }));
+        sm.position.set(cx, nmY, zf - 0.056);
+        sm.rotation.y = Math.PI;
+        sm.name = "island-firestation-name";
+        G.add(sm);
+      }
+
+      // ---- THE CREW DOOR from the wing, standing open against the bay wall;
+      // the watch window over the bay
+      const cd = F.crewDoor, wn = F.watch, wx = x0 - WT / 2;
+      deco(x0 + 0.01, x0 + 0.05, 0.08, 2.18, cd.z1 + 0.02, cd.z1 + 0.96, 0x5d6670);
+      deco(x0, x0 + 0.03, 0.08, cd.h + 0.07, cd.z0 - 0.07, cd.z0, 0xd9d5cc);
+      deco(x0, x0 + 0.03, 0.08, cd.h + 0.07, cd.z1, cd.z1 + 0.07, 0xd9d5cc);
+      deco(x0, x0 + 0.03, cd.h, cd.h + 0.07, cd.z0, cd.z1, 0xd9d5cc);
+      addGlass(G, wx, (wn.y0 + wn.y1) / 2, (wn.z0 + wn.z1) / 2, 0.03, wn.y1 - wn.y0, wn.z1 - wn.z0, ox, oz, gy, o.glassList);
+      deco(x0, x0 + 0.05, wn.y0 - 0.06, wn.y0, wn.z0 - 0.06, wn.z1 + 0.06, STEEL);
+      deco(x0, x0 + 0.05, wn.y1, wn.y1 + 0.06, wn.z0 - 0.06, wn.z1 + 0.06, STEEL);
+      deco(x0, x0 + 0.05, wn.y0, wn.y1, wn.z0 - 0.06, wn.z0, STEEL);
+      deco(x0, x0 + 0.05, wn.y0, wn.y1, wn.z1, wn.z1 + 0.06, STEEL);
+    }
+
     function* makeBuilding(ox, oz, w, d, storeys, color, gy, style, yaw, bo) {
       yaw = yaw || 0; bo = bo || {};
       const snap = recSnap();
@@ -4530,7 +4768,13 @@
         const ly = k * FH + FH / 2;            // wall centre height (local)
         wall(1, 0, ly, d / 2 - WT / 2, w, FH, WT);             // +z back
         wall(2, -w / 2 + WT / 2, ly, 0, WT, FH, d);            // -x left
-        wall(3, w / 2 - WT / 2, ly, 0, WT, FH, d);             // +x right
+        if (k === 0 && bo.fire) {
+          // a fire station's crew wing: its +x wall is the engine bay's side,
+          // the crew door and the watch window through it (fireHall)
+          const cd = bo.fire.crewDoor, wn = bo.fire.watch;
+          for (const r of solidRects(-d / 2, d / 2, 0, FH, [{ a0: cd.z0, a1: cd.z1, y0: 0, y1: cd.h }, { a0: wn.z0, a1: wn.z1, y0: wn.y0, y1: wn.y1 }]))
+            wall(3, w / 2 - WT / 2, (r[2] + r[3]) / 2, (r[0] + r[1]) / 2, WT, r[3] - r[2], r[1] - r[0]);
+        } else wall(3, w / 2 - WT / 2, ly, 0, WT, FH, d);      // +x right
         // front (-z) wall: ground floor has the doorway
         if (k === 0) {
           const side = (w - DOORW) / 2;
@@ -4629,13 +4873,23 @@
       // THE FACADE. Emitted last so it dresses the finished shell, and into
       // this building's own group so the quake still topples it as one piece.
       yield 0;   // (a seam inside the building: see islandSteps)
+      // (a fire station's crew wing: the grammar leaves its +x face bare and
+      // windowless where the engine bay stands against it)
+      const fireBay = bo.fire ? { x0: w / 2 - 0.05, x1: w / 2 + 4, z0: -d / 2 - 4, z1: d / 2 + 4, y0: -1, y1: bo.fire.HH + IB.PPH + 0.1 } : null;
       const dressed = yield* dressIslandFacade({
         group: bgroup, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys,
         fh: FH, wt: WT, rTop: rTop, pp: 0.7, doorSide: 0,   // the door is on -z
         color: color, style: style, plats: plats,
         shellMerge: shellMerge, glassList: glassList, doorHalf: DOORW / 2 + 0.35, walls: walls,
         fence: localFence(bo.lot, ox, oz, yaw),
+        keepClear: fireBay ? [fireBay] : null,
+        winSkip: fireBay ? function (f, k) { return f.s === 3 && k * FH < fireBay.y1 - 1.0; } : null,
       });
+      if (bo.fire) {
+        // the crew door and the watch window: the room's plaster is cut round them too
+        const cd = bo.fire.crewDoor, wn = bo.fire.watch;
+        dressed.holes.push({ s: 3, a0: cd.z0, a1: cd.z1, y0: 0, y1: cd.h }, { s: 3, a0: wn.z0, a1: wn.z1, y0: wn.y0, y1: wn.y1 });
+      }
       for (const gp of glassList) allGlass.push(gp);
 
       // Hoist roof bulkhead exterior walls & roof slab out of houseInterior so
@@ -4687,6 +4941,9 @@
           holes: dressed.holes, crown: dressed.crown, crownsRoof: dressed.crownsRoof, bulkheadDone: true,
         });
       }
+      // a fire station's engine bay, against this crew wing (see THE FIRE STATION)
+      if (bo.fire) yield* fireHall(bo.fire, { lbox: lbox, bgroup: bgroup, ox: ox, oz: oz, gy: gy, d: d, color: color,
+        cols: cols, plats: plats, shellMerge: shellMerge, glassList: glassList });
       yield* flushLateShell(bgroup, shellMerge, gy);
 
       /* THE ROOF, as data: the slab you can stand on (everything but the
@@ -4754,6 +5011,27 @@
         },
       };
       b._wallMat = finishMat(color, gy);   // what its rubble is made of (disasters.js wallMatOf)
+      if (bo.fire) {
+        /* THE STATION, as data (world/island_emergency.js reads it): the hall
+           and its bays in this wing's own frame; in world terms where the
+           engine stands in its bay nose to the door, the door it rolls out
+           of (nx/nz INWARD, Gang City's way) and the point on the street's
+           near lane straight out of it */
+        const Fh = bo.fire, co = Math.round(Math.cos(yaw)), si = Math.round(Math.sin(yaw));
+        const Wd = function (lx, lz) { return { x: ox + lx * co + lz * si, z: oz - lx * si + lz * co }; };
+        const b0 = Fh.bays[0], bx = (b0.x0 + b0.x1) / 2;
+        const eng = Wd(bx, -d / 2 + WT + 0.5 + 4.5), door = Wd(bx, -d / 2), exit = Wd(bx, Fh.roadZ + 1.75);
+        const h0 = Wd(Fh.hall.x0, -d / 2), h1 = Wd(Fh.hall.x1, d / 2);
+        b.station = {
+          midLat: Fh.midLat, hall: { x0: Fh.hall.x0, x1: Fh.hall.x1, z0: -d / 2, z1: d / 2, h: Fh.HH, wt: WT },
+          bays: Fh.bays.map(function (q) { return { x0: q.x0, x1: q.x1, open: q.open }; }), doorH: Fh.DH,
+          crewDoor: Fh.crewDoor, watch: Fh.watch, apronZ: Fh.apronZ, name: Fh.name || null,
+          engine: { x: eng.x, z: eng.z, heading: yaw + Math.PI }, door: { x: door.x, z: door.z, nx: Math.sin(yaw), nz: Math.cos(yaw) },
+          exit: { x: exit.x, z: exit.z },
+        };
+        // its far form (world/archipelago.js realBlocks): the hall beside the wing
+        b.far = [{ x0: Math.min(h0.x, h1.x), x1: Math.max(h0.x, h1.x), z0: Math.min(h0.z, h1.z), z1: Math.max(h0.z, h1.z), y1: gy + Fh.HH + IB.PPH }];
+      }
       if (lazyHouseDesc) { b._lazyHouseInt = lazyHouseDesc; b._houseIntBuilt = false; }
       yield* bakeShell(bgroup, gy);
       fragile.push(b);
@@ -5698,7 +5976,7 @@
       placed.push({ x: l.x, z: l.z, w: l.wx, d: l.wz, lot: l });
     }
     for (const site of stationSites) { yield* makeGasStation(site); yield 0; }
-    let dl1 = null, built = 0;
+    let dl1 = null, built = 0, fireAt = null;
     if (PLAN) for (const l of PLAN.lots) {
       if (l.kind === "station") continue;                 // placeStations built it
       if (l.driveway) roadCuts.push(l.driveway.cut);     // the sidewalk drops to a crossing there
@@ -5721,6 +5999,15 @@
         if (b) sites.push(b);
       } else if (l.kind === "tower" || l.kind === "hotel") {
         b = yield* makeTower(l.x, l.z, l.w, l.d, l.storeys * FH, color, l.style, l.lot, { helipad: !!l.helipad, kind: l.kind });
+      } else if (l.use === "firestation" && (fireAt = fireSplit(l))) {
+        // the fire station: its crew wing, and its engine bay beside it (see
+        // THE FIRE STATION); the footway drops to a crossing at the apron, the
+        // sign dressing leaves its name to the board over the doors
+        fireAt.name = l.name || null;
+        l.fireHall = true; l.fireCut = fireAt.cut;
+        roadCuts.push(fireAt.cut);
+        raisePads.push(fireAt.pad);
+        b = yield* makeBuilding(fireAt.ox, fireAt.oz, fireAt.w, l.d, fireAt.storeys, color, l.gy, l.style, l.yaw, { helipad: false, lot: l.lot, kind: l.kind, use: l.use, name: l.name || null, fire: fireAt });
       } else {
         b = yield* makeBuilding(l.x, l.z, l.w, l.d, l.storeys, color, l.gy, l.style, l.yaw, { helipad: !!l.helipad, lot: l.lot, kind: l.kind, use: l.use || null, name: l.name || null });
       }
@@ -5744,7 +6031,10 @@
        traffic keeps right), nose-in in the car-park bays, and on house
        driveways nose to the street. None in a junction mouth, on a
        crossing, a driveway apron or another car. */
+    // (none parked across a fire station's apron: its engine comes out there)
+    const fireCuts = PLAN ? PLAN.lots.filter(function (l) { return l.fireCut; }).map(function (l) { return l.fireCut; }) : [];
     if (PLAN) for (const c of PLAN.cars) {
+      if (fireCuts.some(function (r) { return c.x > r.x0 - 3.5 && c.x < r.x1 + 3.5 && c.z > r.z0 - 3.5 && c.z < r.z1 + 3.5; })) continue;
       makeCar(c.x, c.z, c.yaw, CAR_COLORS[(h01g(c.x, c.z, 0xca9) * CAR_COLORS.length) | 0]);
     }
 
@@ -6454,6 +6744,16 @@
         g.rotation.set(0, bt.heading, 0);
         g.name = "island-moored-" + bt.key;
         g.userData.dynamic = true;
+        /* THE HULL IS ITS TEMPLATE'S. MH.build clones a cached template
+           (world/water_hulls.js), and a clone shares its geometry with every
+           other boat of its kind on every island. Unmarked, the island going
+           away (archipelago.js drop -> CBZ.freeObjectsSteps) disposed those
+           geometries while the next island's moored boats still drew them,
+           and their arrays had gone GPU-only with the first island
+           (oneCopySteps): the next draw re-uploaded from nothing and every
+           render threw "Cannot read properties of null (reading
+           'byteLength')" from the first island-to-island crossing on. */
+        g.traverse(function (o) { if (o.geometry) o.geometry._shared = true; });
         root.add(g);
         harbourOut.boats.push({ group: g, x: bt.x, z: bt.z, yaw: bt.heading, len: bt.loa, beam: bt.beam,
           draft: spec && spec.draft != null ? spec.draft : 0.5, key: bt.key, ride: ride, moored: true });
@@ -6684,15 +6984,39 @@
       if (b.fallen) return b.gy;
       return (b.roofY != null ? b.roofY : b.gy + b.h) + (b.group ? b.group.position.y - b.gy : 0);
     }
+    /* WHAT HOLDS A LOOSE PIECE UP over a roof line (2026-12-06): the floor
+       (a platform, a stair), the top of a solid under it (kept rubble's
+       fitted colliders, a wall top: what systems/debris.js's own audit
+       counts), or water standing up to it (the tree audit's WATER HOLDS UP
+       WHAT FLOATS IN IT). This read the floor alone, so whatever lay on the
+       rubble pile of the house it came out of "hung over nothing". */
+    const _hc = [];
+    function heldAt(x, y, z) {
+      let fl = -Infinity;
+      try { fl = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.1) : surfaceHeightAt(x, z); } catch (e) {}
+      if (fl >= y - 1.0) return true;
+      if (CBZ.queryCollidersNear) {
+        try {
+          const L = CBZ.queryCollidersNear(x, z, 0.5, _hc);
+          for (let k = 0; k < L.length; k++) {
+            const c = L[k];
+            if (c.y1 == null || !isFinite(c.y1) || c.y1 > y + 0.3 || c.y1 < y - 1.0) continue;
+            if (x < c.minX - 0.3 || x > c.maxX + 0.3 || z < c.minZ - 0.3 || z > c.maxZ + 0.3) continue;
+            return true;
+          }
+        } catch (e) {}
+      }
+      let s = -Infinity;
+      try { s = CBZ.debris && CBZ.debris.waterTop ? CBZ.debris.waterTop(x, y, z) : -Infinity; } catch (e) {}
+      return s >= y - 1.0;
+    }
     function roofHoverAt(x, y, z, list, why) {
       for (let i = 0; i < fragile.length; i++) {
         const b = fragile[i];
         if (Math.abs(x - b.x) > b.w / 2 + 1.5 || Math.abs(z - b.z) > b.d / 2 + 1.5) continue;
         const top = roofNow(b);
         if (y < top + 1.0) return 0;
-        let fl = -Infinity;
-        try { fl = CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.1) : surfaceHeightAt(x, z); } catch (e) {}
-        if (fl >= y - 1.0) return 0;              // it lies on something (a platform, a body, a stair)
+        if (heldAt(x, y, z)) return 0;
         if (list.length < 8) list.push({ x: +x.toFixed(1), y: +y.toFixed(1), z: +z.toFixed(1), roof: +top.toFixed(1), what: why });
         return 1;
       }
@@ -6702,6 +7026,15 @@
       if (!arena || !CBZ.game || !CBZ.islandModeOn || !CBZ.islandModeOn(CBZ.game.mode)) return null;
       const list = [];
       let hover = 0, scanned = 0;
+      const nanAt = function (x, y, z, why) {
+        if (isFinite(x) && isFinite(y) && isFinite(z)) return false;
+        // a piece with no position is nowhere, which is not resting on
+        // anything: counted, by name (it used to land on the first building
+        // in the list, every NaN comparison being false)
+        hover++;
+        if (list.length < 8) list.push({ what: why, nan: true });
+        return true;
+      };
       for (const b of fragile) {
         const hid = b.group && b.group.userData.bakedHidden;
         if (!hid) continue;
@@ -6709,13 +7042,22 @@
           const home = o.userData.bakedHome;
           if (!o.visible || !home || o.parent === home.parent) continue;
           o.getWorldPosition(_rv); scanned++;
+          if (nanAt(_rv.x, _rv.y, _rv.z, "torn original")) continue;
           hover += roofHoverAt(_rv.x, _rv.y, _rv.z, list, "torn original");
         }
       }
       root.updateMatrixWorld(true);
       root.traverse(function (m) {
         if (!m.isInstancedMesh || !m.visible || !(m.count > 0)) return;
-        if (!(m.userData.dynamic || /debris|deck|churn|flap|sheet/i.test(m.name || ""))) return;
+        /* POOLS OF LOOSE PIECES, and only those: named so (the old hurricane
+           decking, sheets and flaps) or tagged so (systems/pushables.js's
+           loose furniture). It took every `dynamic` pool, and the crowd is
+           one: the survivor bots' stand-in bodies and heads (a man standing
+           on the rubble of a fallen house) were roof pieces over nothing. A
+           pool a live owner audits itself is that owner's (the tsunami's
+           churn: world/tsunami_debris.js, where its water is known). */
+        if (!(m.userData.loosePool || /debris|deck|churn|flap|sheet/i.test(m.name || ""))) return;
+        if (m.userData.auditedBy && CBZ.debrisAuditSources && CBZ.debrisAuditSources[m.userData.auditedBy]) return;
         for (let i = 0; i < m.count; i++) {
           m.getMatrixAt(i, _ra);
           const e = _ra.elements;
@@ -6723,6 +7065,7 @@
           _rv.set(e[12], e[13], e[14]).applyMatrix4(m.matrixWorld);
           if (_rv.y < -1000) continue;
           scanned++;
+          if (nanAt(_rv.x, _rv.y, _rv.z, m.name || "instance")) continue;
           hover += roofHoverAt(_rv.x, _rv.y, _rv.z, list, m.name || "instance");
         }
       });
