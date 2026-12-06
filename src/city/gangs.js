@@ -3590,7 +3590,15 @@
       if (b.turf.indexOf(lot) < 0) { a._raidTarget = null; continue; }
       // attackers count from arc range (the firing line stands 8-14u off the lot)
       const atk = liveOnLot(a, lot, 15, false, 9), def = liveOnLot(b, lot, 13, true, 8);
-      if (atk >= 2 && def === 0) {
+      // THE DOOR HELD: a house whose own men are gone from its street door
+      // while the attackers stand on it gives up after a while, its garrison
+      // walking out (captureLot), even with men still in the back rooms. The
+      // raiders are a firing line at the door, not a clearing party: without
+      // this a house with anyone left inside could never fall.
+      const atDoor = liveOnLot(b, lot, 0.01, true, 8);
+      if (atk >= 2 && atDoor === 0) a._siegeT = (a._siegeT || 0) + dt; else a._siegeT = 0;
+      if (atk >= 2 && (def === 0 || a._siegeT > 25)) {
+        a._siegeT = 0;
         captureLot(a, b, lot);
         a._raidTarget = null;
         a.treasury = (a.treasury || 0) + 250;   // spoils
