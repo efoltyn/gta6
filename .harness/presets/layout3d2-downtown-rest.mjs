@@ -36,7 +36,7 @@ const subjects = [
     focus: "BEFORE: supermarket aisles and a till 20 m away. AFTER: the departure board overhead, rows of seats, the shop and the ticket windows at the back of the hall.",
     view: K("transit") + ` return E(1.0, 0, 12, 0, { fov: 85 });` },
   { id: "transit-shop", kind: "layout", label: "Central Transit: where you buy a coffee",
-    focus: "BEFORE: the counter stands alone at the back wall of the hall. AFTER: a station shop of its own: the counter and the clerk at its back, the cold drinks and the shelves on its walls, the same goods as before.",
+    focus: "BEFORE: the counter stands alone at the back wall of the hall. AFTER: a station shop of its own: the counter and the clerk at its back, the cold drinks and the shelves on its walls, a low counter under the back windows.",
     view: K("transit") + ` return E(10.2, -2.7, 20, -2.7, { fov: 72 });` },
 
   { id: "transit-upper", kind: "layout", label: "Central Transit: the floor upstairs",

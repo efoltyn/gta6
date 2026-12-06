@@ -14,8 +14,7 @@
      TRANSIT    a concourse inside the door (the departure board, seats in
                 islands, ticket machines, the route map, left-luggage
                 lockers); across the back the public toilets, the station
-                shop (the kiosk's goods, its counter and clerk: everything
-                the old floor sold) and the ticket office behind its
+                shop (a station kiosk's goods, its counter and clerk) and the ticket office behind its
                 windows, the stair behind a staff door.
      OPTICIAN   a showroom the size of a shop inside the door, its frames on
                 the side walls and two tables, the counter at its back; a
