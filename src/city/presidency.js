@@ -341,6 +341,8 @@
       // attacks counted at the last day tick — the difference is "attacks
       // since yesterday", which is what the scandal drift prices.
       attacksSeen: 0,
+      // the war map's strike log (logStrike): [{x, z, side, nuke, hit, day}]
+      strikes: [],
     };
   }
   function st() { if (!g.presWorld) g.presWorld = fresh(); return g.presWorld; }
@@ -517,14 +519,28 @@
       const k = CBZ.colliders ? CBZ.colliders.indexOf(ROOM.cols[i]) : -1;
       if (k >= 0) CBZ.colliders.splice(k, 1);
     }
-    if (ROOM.doorRec && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) { try { CBZ.cityUnitDoors.remove(ROOM.doorRec); } catch (e) {} }
-    ROOM.doorRec = null;
-    if (ROOM.doorCol && CBZ.colliders) {
-      const k = CBZ.colliders.indexOf(ROOM.doorCol);
+    // the pair of leaves: both records off the door kit, both colliders out
+    const recs = ROOM.doorRecs || (ROOM.doorRec ? [ROOM.doorRec] : []);
+    for (let i = 0; i < recs.length; i++) {
+      if (CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) { try { CBZ.cityUnitDoors.remove(recs[i]); } catch (e) {} }
+    }
+    ROOM.doorRec = null; ROOM.doorRecs = null;
+    const dcols = ROOM.doorCols || (ROOM.doorCol ? [ROOM.doorCol] : []);
+    for (let i = 0; i < dcols.length && CBZ.colliders; i++) {
+      const k = CBZ.colliders.indexOf(dcols[i]);
       if (k >= 0) CBZ.colliders.splice(k, 1);
     }
     if (CBZ.markCollidersDirty) { try { CBZ.markCollidersDirty(); } catch (e) {} }
-    ROOM.group = null; ROOM.cols = []; ROOM.door = null; ROOM.doorCol = null;
+    // the war map's picture and pins go with the room (its canvas is the room's)
+    if (ROOM.warMap) {
+      const M = ROOM.warMap;
+      if (M.pins) for (let i = 0; i < M.pins.children.length; i++) { const c = M.pins.children[i]; if (c.geometry) c.geometry.dispose(); }
+      if (M.face && M.face.geometry) M.face.geometry.dispose();
+      if (M.mat) { M.mat.dispose(); }
+      if (M.tex && M.tex.tex) M.tex.tex.dispose();
+    }
+    ROOM.warMap = null;
+    ROOM.group = null; ROOM.cols = []; ROOM.door = null; ROOM.doorCol = null; ROOM.doorCols = null;
     ROOM.board = null; ROOM.pads = []; ROOM.rect = null; ROOM.doorPt = null; ROOM.builtFor = null;
     ROOM.seats = 0; ROOM.stateSymbols = 0;
     // the screen and the war table go with the room (their verbs read these)
@@ -548,8 +564,8 @@
      it, and every piece stood on that), the carpet tops out 1.8 cm over it.
      ==================================================================== */
   function glow(m, hex, ei) { if (m && CBZ.cmat) m.material = CBZ.cmat(hex, { emissive: hex, ei: ei }); return m; }
-  const PANEL = 0x4a3524, STILE = 0x3a2b1e, STEEL = 0x2b3038, TRIM = 0x8b96a6;
-  const NAVY = 0x17283f, BRASS = 0xb99347, CARPET = 0x263c58, PAPER = 0xd8d2c4;
+  const PANEL = 0x4a3524, STILE = 0x3a2b1e, STEEL = 0x2b3038;
+  const NAVY = 0x17283f, BRASS = 0xb99347, CARPET = 0x263c58;
 
   /* ---- THE ROOM'S FITTINGS, built from their parts ----------------------
      The video wall's frame and the screens beside it, the clocks, the
@@ -883,6 +899,288 @@
     P.box(0x111316, 0, HC, 0.33, 0.44, 0.045, 0.22);
     L.add(P, 0.17, HC + 0.0225, 0.4405, 0, 0, 0.008, 0.005, "ledG");
   }
+
+  /* ---- THE DOORS: a pair of steel security doors in a pressed-steel frame.
+     The opening is 2.2 m, so it takes two leaves (the door kit hangs a pair
+     on anything over 1.6 m: one wide leaf is a barn door). They swing OUT,
+     into the corridor: the room side carries the push bars anyone inside
+     leaves by, so the room side is the push side. Sizes in metres, along the
+     wall from the door's centre (e) and out of the wall's corridor face (f). */
+  const SRD = {
+    E0: 1.1, DH: 2.6,                 // the opening in the wall: half its width, its head
+    PIN: 0.009,                       // the hinge pin, in from the opening's edge, on the corridor face
+    REB: -0.058, STOP: -0.108,        // the rebate the leaf shuts into, then the stop
+    OUT: -0.006, IN: -0.056,          // the leaf's two faces (50 mm of steel and core)
+    X0: 0.0025, Y0: 0.012,            // its hinge edge off the pin; its bottom over the floor
+    SHOE: 0.57,                       // the closer arm's shoe on the head stop, along the leaf from the pin
+    FRAME: 0x4a525d, CASE: 0x56606c, STEEL: 0x2b3038, EDGE: 0x22262c, BEAD: 0x343a43,
+    CHROME: 0xc3c9cf, SATIN: 0xa4abb2, HINGE: 0x8e959d, KICK: 0xa7aeb5, CLOSER: 0x9aa1a8,
+  };
+  // four butt hinges a leaf this heavy hangs on (height of each centre)
+  function srHinges() { const k = (SRD.DH - 0.53) / 3; return [0.28, 0.28 + k, 0.28 + 2 * k, SRD.DH - 0.25]; }
+  // a box by its extents in a pen's frame
+  function srBx(P, hex, a0, a1, y0, y1, f0, f1) { P.box(hex, (a0 + a1) / 2, Math.min(y0, y1), (f0 + f1) / 2, Math.abs(a1 - a0), Math.abs(y1 - y0), Math.abs(f1 - f0)); }
+  // THE FRAME: pressed steel round the wall's end on both jambs and the head:
+  // its corridor face, the rebate the leaves shut into with the hinge leaves
+  // let into it, the stop, the soffit through the wall to the room, an
+  // architrave over the panelling's end on the room side; a casing with a
+  // back band and plinth blocks round it on the corridor face; the closers'
+  // arm shoes under the head stop; a threshold across the floor.
+  // P: a pen on the wall's corridor face at the door's centre, f out into the
+  // corridor; TW the wall's thickness
+  function srDoorFrame(P, TW) {
+    const E0 = SRD.E0, DH = SRD.DH, FR = SRD.FRAME, CS = SRD.CASE, K = CBZ.govRooms._kit;
+    for (const s of [-1, 1]) {
+      const A = function (e0, e1) { return s < 0 ? [-e1, -e0] : [e0, e1]; };
+      let a = A(E0 - 0.003, E0 + 0.05); srBx(P, FR, a[0], a[1], 0, DH + 0.047, 0, 0.014);        // corridor face
+      a = A(E0 - 0.003, E0 + 0.001); srBx(P, FR, a[0], a[1], 0, DH - 0.003, SRD.REB, 0);          // rebate soffit
+      a = A(E0 - 0.019, E0 - 0.003); srBx(P, FR, a[0], a[1], 0, DH - 0.019, SRD.STOP, SRD.REB);  // stop
+      a = A(E0 - 0.003, E0 + 0.001); srBx(P, FR, a[0], a[1], 0, DH - 0.003, -TW, SRD.STOP);       // soffit to the room
+      a = A(E0 - 0.003, E0 + 0.07); srBx(P, FR, a[0], a[1], 0, DH + 0.067, -TW - 0.078, -TW);      // room-side architrave
+      a = A(E0 + 0.05, E0 + 0.17); srBx(P, CS, a[0], a[1], 0, DH + 0.167, 0, 0.018);              // casing
+      a = A(E0 + 0.148, E0 + 0.17); srBx(P, CS, a[0], a[1], 0, DH + 0.167, 0.018, 0.026);         // its back band
+      a = A(E0 + 0.045, E0 + 0.175); srBx(P, CS, a[0], a[1], 0, 0.17, 0, 0.032);                  // plinth block
+      // the frame halves of the hinges, let into the rebate soffit
+      for (const hy of srHinges()) { a = A(E0 - 0.0045, E0 - 0.003); srBx(P, SRD.HINGE, a[0], a[1], hy - 0.057, hy + 0.057, -0.034, -0.002); }
+      // the closer's arm shoe under the head stop
+      const sx = s * (E0 - SRD.PIN - SRD.SHOE);
+      srBx(P, SRD.CLOSER, sx - 0.035, sx + 0.035, DH - 0.037, DH - 0.019, -0.1, -0.068);
+    }
+    // the head: the same pressing across the top, the casing over the jambs'
+    srBx(P, FR, -(E0 + 0.05), E0 + 0.05, DH - 0.003, DH + 0.047, 0, 0.014);
+    srBx(P, FR, -(E0 - 0.003), E0 - 0.003, DH - 0.003, DH + 0.001, SRD.REB, 0);
+    srBx(P, FR, -(E0 - 0.003), E0 - 0.003, DH - 0.019, DH - 0.003, SRD.STOP, SRD.REB);
+    srBx(P, FR, -(E0 - 0.003), E0 - 0.003, DH - 0.003, DH + 0.001, -TW, SRD.STOP);
+    srBx(P, FR, -(E0 + 0.07), E0 + 0.07, DH - 0.003, DH + 0.067, -TW - 0.078, -TW);
+    srBx(P, CS, -(E0 + 0.17), E0 + 0.17, DH + 0.047, DH + 0.167, 0, 0.018);
+    srBx(P, CS, -(E0 + 0.17), E0 + 0.17, DH + 0.145, DH + 0.167, 0.018, 0.026);
+    // the threshold: a bevelled aluminium saddle across the opening
+    P.geo(0xb3ada0, K.gExtrude("srthresh", [[-0.5, 0], [0.5, 0], [0.4, 1], [-0.4, 1]], 1), -E0, 0, -TW / 2 + 0.02, TW + 0.1, 0.01, 2 * E0, Math.PI / 2);
+  }
+  // THE LEAF of a steel security door, in the door kit's frame (x from the
+  // hinge pin toward the meeting edge, y up from the floor, s = z * hf toward
+  // the corridor it swings into): hollow-metal faces and darker edges round a
+  // wired-glass vision panel in beaded frames, the knuckles and leaves of four
+  // butt hinges, on the corridor face a lever on its rose (the active leaf:
+  // the key cylinder, and the astragal over the meeting edge), on the room
+  // face the push bar anyone inside opens it with and the overhead closer's
+  // body and arm, kick plates on both faces. o: { w (leaf width), active,
+  // onMesh(mesh) }. Returns the door kit's leaf builder.
+  let SR_GLASS = null;
+  function srLeaf(o) {
+    return function (L, H, hf) {
+      const GR = CBZ.govRooms;
+      if (!GR || !GR.pen || !GR.flush) return null;
+      const grp = new THREE.Group();
+      grp.name = "situation-room-leaf";
+      const B = { group: grp }, P = GR.pen(B, 0, 0, 0, 0), K = GR._kit;
+      const bx = function (hex, x0, x1, y0, y1, s0, s1) { srBx(P, hex, x0, x1, y0, y1, s0 * hf, s1 * hf); };
+      const discZ = function (hex, x, y, s, r, t, seg) { P.geo(hex, K.gCyl(seg || 16, 1), x, y, s * hf, r, t, r, 0, Math.PI / 2); };
+      const X0 = SRD.X0, X1 = SRD.X0 + o.w, Y0 = SRD.Y0, Y1 = SRD.DH - 0.0045, SO = SRD.OUT, SI = SRD.IN;
+      const ST = SRD.STEEL, ED = SRD.EDGE;
+      // the vision panel's opening, and the leaf round it (edges 2 mm darker)
+      const VW = 0.24, VH = 0.66, vx0 = X0 + o.w / 2 - VW / 2, vx1 = vx0 + VW, vy0 = 1.3, vy1 = vy0 + VH;
+      bx(ED, X0, X0 + 0.002, Y0, Y1, SI, SO);
+      bx(ED, X1 - 0.002, X1, Y0, Y1, SI, SO);
+      bx(ED, X0 + 0.002, X1 - 0.002, Y0, Y0 + 0.002, SI, SO);
+      bx(ED, X0 + 0.002, X1 - 0.002, Y1 - 0.002, Y1, SI, SO);
+      bx(ST, X0 + 0.002, vx0, Y0 + 0.002, Y1 - 0.002, SI, SO);
+      bx(ST, vx1, X1 - 0.002, Y0 + 0.002, Y1 - 0.002, SI, SO);
+      bx(ST, vx0, vx1, Y0 + 0.002, vy0, SI, SO);
+      bx(ST, vx0, vx1, vy1, Y1 - 0.002, SI, SO);
+      // the glazing beads, a stepped moulding round the glass on both faces
+      for (const fs of [1, -1]) {
+        const f0 = fs > 0 ? SO : SI, ff = function (d) { return f0 + fs * d; };
+        for (const q of [[0.026, 0.006], [0.014, 0.012]]) {
+          const w = q[0], t = q[1];
+          bx(SRD.BEAD, vx0 - w, vx1 + w, vy0 - w, vy0, ff(0), ff(t));
+          bx(SRD.BEAD, vx0 - w, vx1 + w, vy1, vy1 + w, ff(0), ff(t));
+          bx(SRD.BEAD, vx0 - w, vx0, vy0, vy1, ff(0), ff(t));
+          bx(SRD.BEAD, vx1, vx1 + w, vy0, vy1, ff(0), ff(t));
+        }
+      }
+      // the wire in the glass: a 25 mm square mesh in its middle
+      const sm = (SO + SI) / 2;
+      for (let x = vx0 + 0.0125; x < vx1; x += 0.025) bx(0x3b3f43, x - 0.0004, x + 0.0004, vy0, vy1, sm - 0.0004, sm + 0.0004);
+      for (let y = vy0 + 0.0125; y < vy1; y += 0.025) bx(0x3b3f43, vx0, vx1, y - 0.0004, y + 0.0004, sm - 0.0004, sm + 0.0004);
+      // the hinges: the knuckle on the pin with its tips, the leaf's half let into its edge
+      for (const hy of srHinges()) {
+        P.cyl(SRD.HINGE, 0, hy - 0.057, 0, 0.0068, 0.0068, 0.114, 10);
+        for (const e of [-1, 1]) P.cyl(SRD.HINGE, 0, e > 0 ? hy + 0.057 : hy - 0.063, 0, e > 0 ? 0.0035 : 0.0058, e > 0 ? 0.0058 : 0.0035, 0.006, 8);
+        bx(SRD.HINGE, X0 - 0.0012, X0 + 0.0003, hy - 0.057, hy + 0.057, -0.034, -0.006);
+      }
+      // the corridor face: a lever on its rose (it returns to the door at its
+      // end), the active leaf's key cylinder under it and its astragal
+      const kx = X1 - 0.075, ky = 1.05;
+      discZ(SRD.CHROME, kx, ky, SO + 0.005, 0.031, 0.01, 20);
+      discZ(SRD.CHROME, kx, ky, SO + 0.024, 0.009, 0.028, 12);
+      P.rod(SRD.CHROME, kx, ky, (SO + 0.04) * hf, kx - 0.125, ky, (SO + 0.04) * hf, 0.0085, 10);
+      P.rod(SRD.CHROME, kx - 0.125, ky, (SO + 0.04) * hf, kx - 0.138, ky, (SO + 0.016) * hf, 0.0075, 8);
+      if (o.active) {
+        discZ(SRD.CHROME, kx, ky - 0.105, SO + 0.004, 0.017, 0.008, 16);
+        bx(0x15171a, kx - 0.0015, kx + 0.0015, ky - 0.112, ky - 0.098, SO + 0.008, SO + 0.0085);
+        bx(SRD.BEAD, X1 - 0.026, X1 + 0.021, Y0 + 0.01, Y1 - 0.004, SO, SO + 0.003);
+      }
+      // kick plates, brushed stainless, both faces
+      bx(SRD.KICK, X0 + 0.03, X1 - 0.03, Y0 + 0.006, Y0 + 0.256, SI - 0.0012, SI);
+      bx(SRD.KICK, X0 + 0.03, X1 - 0.03, Y0 + 0.006, Y0 + 0.206, SO, SO + 0.0012);
+      // the room face: the push bar (end cap at the hinge, the channel, the
+      // touch pad, the latch case at the meeting edge)
+      const py = 1.0;
+      bx(SRD.SATIN, 0.07, 0.135, py - 0.042, py + 0.042, SI - 0.068, SI);
+      bx(0x6f767e, 0.135, X1 - 0.2, py - 0.034, py + 0.034, SI - 0.05, SI);
+      bx(SRD.SATIN, 0.24, X1 - 0.24, py - 0.03, py + 0.03, SI - 0.074, SI - 0.05);
+      bx(SRD.SATIN, X1 - 0.2, X1 - 0.025, py - 0.06, py + 0.06, SI - 0.072, SI);
+      // the closer on the room face at the top, its main arm and forearm
+      // folded along the leaf to the shoe under the head stop
+      const cy0 = Y1 - 0.125, cy1 = Y1 - 0.06;
+      bx(SRD.CLOSER, 0.12, 0.42, cy0, cy1, SI - 0.052, SI);
+      for (const ex of [0.12, 0.42]) P.geo(SRD.CLOSER, K.gCyl(12, 1), ex, (cy0 + cy1) / 2, (SI - 0.026) * hf, 0.026, 0.006, 0.026, 0, 0, Math.PI / 2);
+      P.cyl(0x5d646c, 0.39, cy1, (SI - 0.03) * hf, 0.009, 0.009, 0.014, 10);
+      const ay = cy1 + 0.018, as = SI - 0.03;
+      P.bar(0x5d646c, 0.39, ay, as * hf, 0.66, ay, as * hf, 0.016, 0.008);
+      P.bar(0x5d646c, 0.66, ay, (as - 0.006) * hf, SRD.SHOE, SRD.DH - 0.04, (SRD.STOP + SRD.REB) / 2 * hf, 0.012, 0.007);
+      GR.flush(null, { b: B });
+      const mesh = grp.children[0] || null;
+      if (mesh) { mesh.castShadow = true; mesh.name = "situation-room-leaf-steel"; }
+      // the glass itself: one pane, faintly green, in the bead's rebate
+      if (!SR_GLASS) SR_GLASS = new THREE.MeshLambertMaterial({ color: 0x9fb6bd, transparent: true, opacity: 0.3, depthWrite: false });
+      const gl = new THREE.Mesh(new THREE.BoxGeometry(VW + 0.02, VH + 0.02, 0.0064), SR_GLASS);
+      gl.position.set((vx0 + vx1) / 2, (vy0 + vy1) / 2, sm * hf);
+      gl.name = "situation-room-leaf-glass";
+      grp.add(gl);
+      if (o.onMesh) o.onMesh(mesh, gl);
+      return grp;
+    };
+  }
+
+  /* ---- THE PAPERS. What a Situation Room table has at every place: a
+     legal pad (a card back, the sheets as layers with their edges, the
+     binding strip over the top), a pen (barrel, cap and clip), a microphone
+     on a gooseneck; at some places a briefing folder (two covers, the sheets
+     between, the fold, the tab, a red-banded cover sheet), at some a ring
+     binder (boards, rounded spine, the page block, the label). Each piece is
+     drawn in its own little frame turned psi in the pen's frame; (a, y, f)
+     its centre on the top it lies on. */
+  function srPiece(P, a, y, f, psi) {
+    const c = Math.cos(psi), s = Math.sin(psi);
+    // a box of the piece, by its extents along its own u (across) and v (along)
+    return {
+      box: function (hex, u0, u1, y0, y1, v0, v1) {
+        const cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+        P.box(hex, a + cu * c + cv * s, y + y0, f - cu * s + cv * c, Math.abs(u1 - u0), y1 - y0, Math.abs(v1 - v0), psi);
+      },
+      at: function (u, v) { return [a + u * c + v * s, f - u * s + v * c]; },
+    };
+  }
+  // the sheets of a stack: n layers of `th` each, alternately paper and the
+  // shadow line between sheets, each a hair in from the one under it
+  function srSheets(Q, u0, u1, v0, v1, y0, n, th, tone) {
+    const t2 = tone === 1 ? 0xf2e6a6 : 0xf1eee4, sh = tone === 1 ? 0xd8c98a : 0xd7d2c3;
+    for (let i = 0; i < n; i++) {
+      const d = (i % 3) * 0.0006;
+      Q.box(i % 2 ? sh : t2, u0 + d, u1 - d * 0.5, y0 + i * th, y0 + (i + 1) * th, v0 + d * 0.7, v1 - d);
+    }
+    return y0 + n * th;
+  }
+  function srPad(P, a, y, f, psi, tone) {
+    const Q = srPiece(P, a, y, f, psi), W = 0.216, Lg = 0.3;
+    Q.box(0x8b8577, -W / 2 - 0.002, W / 2 + 0.002, 0, 0.0016, -Lg / 2 - 0.002, Lg / 2 + 0.002);      // the card back
+    const top = srSheets(Q, -W / 2, W / 2, -Lg / 2, Lg / 2, 0.0016, 5, 0.00126, tone);
+    // (the piece's +v is toward the writer: the binding is at the far end)
+    Q.box(tone === 1 ? 0x7a1f24 : 0x1c2433, -W / 2 - 0.001, W / 2 + 0.001, 0.0006, top + 0.0012, -Lg / 2 - 0.003, -Lg / 2 + 0.026);   // the binding strip
+    // the top sheet's ruled margin, a hair proud of it
+    Q.box(tone === 1 ? 0xc9564f : 0x9db4cc, -W / 2 + 0.031, -W / 2 + 0.0322, top, top + 0.0002, -Lg / 2 + 0.03, Lg / 2 - 0.004);
+    return top;
+  }
+  function srPen(P, a, y, f, psi, hex) {
+    const Q = srPiece(P, a, y, f, psi), r = 0.0046;
+    let p0 = Q.at(0, -0.07), p1 = Q.at(0, 0.05);
+    P.rod(hex, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r, 8);                         // the barrel
+    p0 = Q.at(0, 0.05); p1 = Q.at(0, 0.074);
+    P.rod(0xb9a36a, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r * 0.86, 8);              // the metal end
+    p0 = Q.at(0, -0.07); p1 = Q.at(0, -0.082);
+    P.rod(0x8f949a, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r * 0.55, 6);              // the tip
+    p0 = Q.at(0, -0.035); p1 = Q.at(0, 0.03);
+    P.bar(0xc9ced4, p0[0], y + 2 * r + 0.0006, p0[1], p1[0], y + 2 * r + 0.0006, p1[1], 0.0026, 0.0012);   // the clip
+  }
+  function srFolder(P, a, y, f, psi, cover, banded) {
+    const Q = srPiece(P, a, y, f, psi), W = 0.235, Lg = 0.305, t = 0.0006;
+    Q.box(cover, -W / 2, W / 2, 0, t, -Lg / 2, Lg / 2);                                    // the back cover
+    Q.box(cover, -0.06, 0.03, 0, t, -Lg / 2 - 0.012, -Lg / 2);                             // its tab, on the far edge
+    const top = srSheets(Q, -W / 2 + 0.004, W / 2 - 0.005, -Lg / 2 + 0.004, Lg / 2 - 0.006, t, 6, 0.0008, 0);
+    Q.box(cover, -W / 2 + 0.0015, W / 2, top, top + t, -Lg / 2, Lg / 2 - 0.003);          // the front cover
+    // the fold down the left: the covers meet round the sheets
+    const p0 = Q.at(-W / 2, -Lg / 2), p1 = Q.at(-W / 2, Lg / 2 - 0.003), r = (top + t) / 2;
+    P.rod(cover, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r, 8);
+    if (banded) {
+      // a classified cover sheet: white, a red band top and bottom
+      const ty = top + t;
+      Q.box(0xf4f1e8, -W / 2 + 0.012, W / 2 - 0.012, ty, ty + 0.0003, -Lg / 2 + 0.014, Lg / 2 - 0.02);
+      for (const e of [-1, 1]) Q.box(0xb3262b, -W / 2 + 0.012, W / 2 - 0.012, ty + 0.0003, ty + 0.0005, e < 0 ? -Lg / 2 + 0.014 : Lg / 2 - 0.042, e < 0 ? -Lg / 2 + 0.036 : Lg / 2 - 0.02);
+    }
+    return top + t;
+  }
+  function srBinder(P, a, y, f, psi, cover, th) {
+    const Q = srPiece(P, a, y, f, psi), W = 0.29, Lg = 0.31, t = 0.003, r = th / 2;
+    Q.box(cover, -W / 2 + r, W / 2, 0, t, -Lg / 2, Lg / 2);                                 // back board
+    Q.box(cover, -W / 2 + r, W / 2, th - t, th, -Lg / 2, Lg / 2);                           // front board
+    // the rounded spine along -u, the rings' backing plate inside it
+    const p0 = Q.at(-W / 2 + r, -Lg / 2), p1 = Q.at(-W / 2 + r, Lg / 2);
+    P.rod(cover, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r, 12);
+    // the page block between the boards, set in from the open edges
+    srSheets(Q, -W / 2 + r + 0.022, W / 2 - 0.006, -Lg / 2 + 0.006, Lg / 2 - 0.006, t, Math.max(2, Math.round((th - 2 * t) / 0.003)), (th - 2 * t) / Math.max(2, Math.round((th - 2 * t) / 0.003)), 0);
+    // the label in its window on the spine
+    Q.box(0xeeeae0, -W / 2 - 0.0008, -W / 2 + 0.001, r - th * 0.27, r + th * 0.27, -0.06, 0.06);
+    return th;
+  }
+  // a conference microphone: a weighted base with its talk key and lamp, a
+  // gooseneck rising and curving to the speaker, the head with its grille
+  function srMic(P, L, a, y, f, psi) {
+    const Q = srPiece(P, a, y, f, psi);
+    Q.box(0x1b1e22, -0.045, 0.045, 0, 0.026, -0.065, 0.065);
+    Q.box(0x2a2e34, -0.03, 0.03, 0.026, 0.03, 0.015, 0.05);
+    let q = Q.at(0.037, 0.05); L.add(P, q[0], y + 0.0262, q[1], psi, Math.PI / 2, 0.007, 0.005, "ledR");   // its lamp
+    let px = Q.at(0, -0.035), prev = [px[0], y + 0.026, px[1]];
+    const pts = [[0, -0.038, 0.17], [0, -0.01, 0.3], [0, 0.07, 0.365]];
+    for (const p of pts) { const w = Q.at(p[0], p[1]); const nxt = [w[0], y + p[2], w[1]]; P.rod(0x2a2e34, prev[0], prev[1], prev[2], nxt[0], nxt[1], nxt[2], 0.0055, 6); prev = nxt; }
+    const w = Q.at(0, 0.15); P.rod(0x15171a, prev[0], prev[1], prev[2], w[0], y + 0.372, w[1], 0.012, 10);
+    const w2 = Q.at(0, 0.158); P.rod(0x3a3f46, w[0], y + 0.372, w[1], w2[0], y + 0.373, w2[1], 0.0125, 10);
+  }
+  // THE PRESIDENT'S FOLDER: a navy leather padfolio with a tooled gilt line
+  // round the cover and the seal on it (a gilt ring and field, thirteen
+  // stars, the shield and its chief), the sheets showing at its open edges
+  function srPresFolder(P, a, y, f, psi) {
+    const Q = srPiece(P, a, y, f, psi), W = 0.25, Lg = 0.33, t = 0.0022, NV = 0x1d2a44, GI = 0xc9a45a, K = CBZ.govRooms._kit;
+    Q.box(NV, -W / 2 + 0.006, W / 2, 0, t, -Lg / 2, Lg / 2);
+    const top = srSheets(Q, -W / 2 + 0.008, W / 2 - 0.004, -Lg / 2 + 0.004, Lg / 2 - 0.004, t, 5, 0.0011, 0);
+    Q.box(NV, -W / 2 + 0.006, W / 2, top, top + t, -Lg / 2, Lg / 2);
+    const p0 = Q.at(-W / 2 + 0.006, -Lg / 2), p1 = Q.at(-W / 2 + 0.006, Lg / 2), r = (top + t) / 2;
+    P.rod(NV, p0[0], y + r, p0[1], p1[0], y + r, p1[1], r, 10);
+    const ty = top + t, gl = 0.0003;
+    for (const e of [-1, 1]) {
+      Q.box(GI, -W / 2 + 0.02, W / 2 - 0.014, ty, ty + gl, e * (Lg / 2 - 0.016) - 0.001, e * (Lg / 2 - 0.016) + 0.001);
+      Q.box(GI, e < 0 ? -W / 2 + 0.02 : W / 2 - 0.016, e < 0 ? -W / 2 + 0.022 : W / 2 - 0.014, ty, ty + gl, -Lg / 2 + 0.015, Lg / 2 - 0.015);
+    }
+    // the seal, struck in gilt on the cover's centre (sy: over the table, ty is over the folder's own base)
+    const c = Q.at(0.003, 0.0), sy = y + ty;
+    P.cyl(GI, c[0], sy, c[1], 0.046, 0.046, 0.0006, 28);
+    P.cyl(0x22325a, c[0], sy + 0.0006, c[1], 0.0415, 0.0415, 0.0004, 28);
+    P.cyl(GI, c[0], sy + 0.001, c[1], 0.028, 0.028, 0.0003, 24);
+    P.cyl(0x22325a, c[0], sy + 0.0013, c[1], 0.026, 0.026, 0.0003, 24);
+    const star = K.gExtrude("star5", (function () { const o = []; for (let i = 0; i < 10; i++) { const an = Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? 0.4 : 1; o.push([Math.cos(an) * rr, Math.sin(an) * rr]); } return o; })(), 0.012);
+    for (let i = 0; i < 13; i++) {
+      const an = i * 2 * Math.PI / 13, sp = Q.at(0.003 + Math.cos(an) * 0.0345, Math.sin(an) * 0.0345);
+      P.geo(GI, star, sp[0], sy + 0.0006, sp[1], 0.0034, 0.0034, 0.04, psi + an, -Math.PI / 2);
+    }
+    const sh = K.gExtrude("shield", [[-0.5, 0.5], [0.5, 0.5], [0.5, 0.0], [0.3, -0.42], [0, -0.62], [-0.3, -0.42], [-0.5, 0.0]], 0.02);
+    // (its top away from the President, who reads it from the head)
+    P.geo(0xe8e2d4, sh, c[0], sy + 0.0016, c[1], 0.03, 0.03, 0.03, psi, -Math.PI / 2);
+    const ch = Q.at(0.003, -0.0125);
+    P.box(0x2c3c63, ch[0], sy + 0.0022, ch[1], 0.03, 0.0003, 0.005, psi);
+    for (let i = -2; i <= 2; i += 2) { const pl = Q.at(0.003 + i * 0.0045, 0.0045); P.box(0x8a2c2e, pl[0], sy + 0.0022, pl[1], 0.0034, 0.0003, 0.011, psi); }
+    return ty;
+  }
   function buildRoom() {
     if (!CFG.PRESIDENCY_SITROOM || !window.THREE) return false;
     const site = mansionSite();
@@ -917,7 +1215,7 @@
     const dSide = doorOnX ? (dn.nx > 0 ? x1 : x0) : (dn.nz > 0 ? z1 : z0);
     const dC = doorOnX ? Math.max(z0 + 2, Math.min(z1 - 2, dn.z)) : Math.max(x0 + 2, Math.min(x1 - 2, dn.x));
     const outS = doorOnX ? Math.sign(dn.nx) : Math.sign(dn.nz);
-    const GAP = 2.2, DH = 2.6;
+    const GAP = 2 * SRD.E0, DH = SRD.DH;              // the opening the pair of doors hangs in (SRD)
     // ---- walls (real colliders), each one a leaf of plaster to the ceiling
     const wallBox = function (onX, at, a, b, y0, y1) {
       if (b - a < 0.02) return;
@@ -984,55 +1282,61 @@
       if (f.onX) fin(k[0], n, (y0 + y1) / 2, (a + b) / 2, proud, y1 - y0, b - a, k[1], msk);
       else fin(k[0], (a + b) / 2, (y0 + y1) / 2, n, b - a, y1 - y0, proud, k[1], msk);
     };
+    // ROUND THE DOOR the panelling, its stiles, the skirting and the rail stop
+    // under the frame's architrave either side; over the head the panel, the
+    // navy band and the brass datum carry straight across the wall
+    const AR = GAP / 2 + 0.07;                       // the architrave's outer edge
     for (const f of faces) {
       const isDoor = f.onX === doorOnX && Math.abs((f.onX ? (f.s > 0 ? x0 : x1) : (f.s > 0 ? z0 : z1)) - dSide) < 0.01;
-      const spans = isDoor ? [[f.lo, dC - GAP / 2 - 0.1], [dC + GAP / 2 + 0.1, f.hi]] : [[f.lo, f.hi]];
+      const spans = isDoor ? [[f.lo, dC - AR + 0.01], [dC + AR - 0.01, f.hi]] : [[f.lo, f.hi]];
       for (const sp of spans) {
         run(f, sp[0], sp[1], Y, Y + 2.8, 0.04, PANEL);
         run(f, sp[0], sp[1], Y, Y + 0.16, 0.06, STILE, 0.008);                       // skirting
         run(f, sp[0], sp[1], Y + 0.9, Y + 0.95, 0.06, STILE, 0.008);                 // rail
-        run(f, sp[0], sp[1], Y + 2.8, H - 0.04, 0.03, NAVY);                         // acoustic band
-        run(f, sp[0], sp[1], Y + 2.76, Y + 2.86, 0.07, BRASS, 0.008);                // brass datum
         for (let a = sp[0] + 0.6; a < sp[1] - 0.3; a += 1.2) run(f, a - 0.04, a + 0.04, Y + 0.95, Y + 2.76, 0.06, STILE);
       }
+      if (isDoor) run(f, dC - AR + 0.01, dC + AR - 0.01, Y + DH + 0.06, Y + 2.8, 0.04, PANEL);   // over the head
+      run(f, f.lo, f.hi, Y + 2.8, H - 0.04, 0.03, NAVY);                             // acoustic band
+      run(f, f.lo, f.hi, Y + 2.76, Y + 2.86, 0.07, BRASS, 0.008);                    // brass datum
     }
-    // ---- the door: a steel leaf on the city's ONE interior door system
-    // (interior_programs.js CBZ.cityUnitDoors): E opens it for the sitting
-    // head of state, and from the INSIDE for anyone (a push bar: losing the
-    // seat at the table never traps you); it swings on its hinge, its
-    // collider leaves while it stands open, and nobody kicks it in.
-    const leafAt = dSide - outS * T / 2;
-    const door = doorOnX ? addBox(grp, leafAt, Y + DH / 2, dC, 0.16, DH, GAP, STEEL) : addBox(grp, dC, Y + DH / 2, leafAt, GAP, DH, 0.16, STEEL);
-    ROOM.door = door;
-    ROOM.doorCol = doorOnX
-      ? { minX: leafAt - 0.2, maxX: leafAt + 0.2, minZ: dC - GAP / 2, maxZ: dC + GAP / 2, y0: Y, y1: Y + DH, ref: door, door: true }
-      : { minX: dC - GAP / 2, maxX: dC + GAP / 2, minZ: leafAt - 0.2, maxZ: leafAt + 0.2, y0: Y, y1: Y + DH, ref: door, door: true };
-    CBZ.colliders.push(ROOM.doorCol);
-    if (CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
-      ROOM.doorRec = CBZ.cityUnitDoors.add({
-        id: "state:sitroom", label: "the Situation Room",
-        x: doorOnX ? leafAt : dC, z: doorOnX ? dC : leafAt, floorY: Y, top: H,
-        mesh: door, col: ROOM.doorCol, root: grp,
-        runX: !doorOnX, w: GAP, h: DH, hex: STEEL, hinge: -1, side: -outS,   // swings into the room
-        noForce: true,
-        free: function () {
-          const P = CBZ.player;
-          return doorOpensFor() || !!(P && P.pos && inRoom(P.pos.x, P.pos.z));
-        },
-      });
+    // ---- THE DOORS (SRD, srDoorFrame and srLeaf above; the frame is drawn
+    // with the fittings below): a pair of steel leaves on the city's ONE
+    // interior door system (interior_programs.js CBZ.cityUnitDoors), each
+    // bringing its own leaf, so what you see shut is what swings. E opens them
+    // for the sitting head of state, and from the INSIDE for anyone (the push
+    // bars: losing the seat at the table never traps you); one E opens both,
+    // they swing out into the corridor, their colliders leave while they
+    // stand open, and nobody kicks them in.
+    // dW(a, f): a along the wall from the door's centre, f out of its corridor face
+    const dW = function (a, f) { return doorOnX ? { x: dSide + outS * f, z: dC + a } : { x: dC + a, z: dSide + outS * f }; };
+    const doorFree = function () {
+      const P = CBZ.player;
+      return doorOpensFor() || !!(P && P.pos && inRoom(P.pos.x, P.pos.z));
+    };
+    ROOM.doorRecs = []; ROOM.doorCols = [];
+    for (const hs of [-1, 1]) {
+      // its half of the doorway, the wall's whole thickness, is its collider
+      const p0 = dW(hs < 0 ? -SRD.E0 : 0, -T), p1 = dW(hs < 0 ? 0 : SRD.E0, 0.02);
+      const col = { minX: Math.min(p0.x, p1.x), maxX: Math.max(p0.x, p1.x), minZ: Math.min(p0.z, p1.z), maxZ: Math.max(p0.z, p1.z),
+        y0: Y, y1: Y + DH, ref: null, door: true };
+      CBZ.colliders.push(col); ROOM.doorCols.push(col);
+      // the record sits on its hinge line (the pin's half-width in from its jamb)
+      const wPin = SRD.E0 - SRD.PIN, c = dW(hs * wPin / 2, 0);
+      const rec = (CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) ? CBZ.cityUnitDoors.add({
+        id: hs < 0 ? "state:sitroom" : "state:sitroom:b", label: "the Situation Room",
+        x: c.x, z: c.z, floorY: Y, top: H, col: col, root: grp,
+        runX: !doorOnX, w: wPin, h: DH, hex: SRD.STEEL, hinge: hs, side: outS,   // swings out, into the corridor
+        noForce: true, free: doorFree,
+        leaf: srLeaf({ w: SRD.E0 - 0.013, active: hs > 0, onMesh: function (m) { col.ref = m || null; } }),
+      }) : null;
+      if (rec) ROOM.doorRecs.push(rec);
     }
+    if (ROOM.doorRecs.length === 2) { ROOM.doorRecs[0].pair = ROOM.doorRecs[1]; ROOM.doorRecs[1].pair = ROOM.doorRecs[0]; }
+    ROOM.doorRec = ROOM.doorRecs[0] || null;
+    ROOM.doorCol = ROOM.doorCols[0];
+    ROOM.door = (ROOM.doorRec && ROOM.doorRec.pivot) || grp;
     ROOM.doorPt = doorOnX ? { x: dSide + outS * 1.2, z: dC } : { x: dC, z: dSide + outS * 1.2 };
-    const fOut = dSide + outS * 0.02;
-    for (const e of [-1, 1]) {
-      if (doorOnX) addBox(grp, fOut, Y + 1.35, dC + e * (GAP / 2 + 0.12), 0.34, 2.7, 0.22, TRIM);
-      else addBox(grp, dC + e * (GAP / 2 + 0.12), Y + 1.35, fOut, 0.22, 2.7, 0.34, TRIM);
-    }
-    if (doorOnX) addBox(grp, fOut, Y + 2.73, dC, 0.34, 0.22, GAP + 0.46, TRIM);
-    else addBox(grp, dC, Y + 2.73, fOut, GAP + 0.46, 0.22, 0.34, TRIM);
-    // (its clearance reader is with the fittings below)
-    // vision glass travels with the leaf
-    const vision = addBox(door, 0, 0.16, 0, doorOnX ? 0.18 : 0.82, 0.52, doorOnX ? 0.82 : 0.18, 0x8fb0c4);
-    vision.material = new THREE.MeshBasicMaterial({ color: 0x8fb0c4, transparent: true, opacity: 0.42 });
+    // (the frame and the clearance reader are with the fittings below)
     ROOM.stateSymbols = 0;
 
     // ---- the table: its long axis away from the door, the video wall at the far end
@@ -1077,19 +1381,16 @@
         ROOM.seats += hr && hr.seats ? hr.seats.length : 0;
       } catch (e) {}
     }
-    // briefing books, a map, two red phones (drawn with the fittings below):
-    // a table people work at
+    // the table's papers, its phones and its war map are drawn with the
+    // fittings below: a table people work at
     const along = function (a, b) { return alongX ? { x: tcx + a, z: tcz + b } : { x: tcx + b, z: tcz + a }; };
-    const tw = function (a, b, y, la, lb, h, col) { const p = along(a, b); return addBox(grp, p.x, Y + y, p.z, alongX ? la : lb, h, alongX ? lb : la, col); };
-    tw(0, 0, 0.7535, len * 0.62, 0.56, 0.027, 0x3b2b27);
-    for (const s of [-1, 1]) tw(s * len * 0.3, 0.5, 0.768, 0.34, 0.48, 0.055, PAPER);
-    tw(far * 0.4, 0, 0.768, 1.4, 0.9, 0.012, 0xcfc6a8);
     // THE WAR IS ORDERED FROM THESE (city/warroom.js; wireZones below): the
     // red phone on the left is the line to the army (War / Peace), the one on
     // the right is the nuclear line (dead unless the country has warheads),
-    // and the map at the head of the table is where a strike is aimed.
+    // and the war map at the head of the table is where a strike is aimed: its
+    // centre is 2 m in from the head's end, clear of the phones and the places
     ROOM.redPhones = [along(-len * 0.42, -0.5), along(len * 0.42, -0.5)];
-    ROOM.mapPt = along(far * 0.4, 0);
+    ROOM.mapPt = along(far * (len / 2 - 2.0), 0);
     // the table's frame, for anyone staging people round it (city/coup.js):
     // spot(a, b) = a metres along the table toward its head, b across it
     ROOM.table = { x: tcx, z: tcz, len: len, alongX: alongX, far: far,
@@ -1179,16 +1480,65 @@
       P.rod(0x07080a, 0, 2.5325, 0.18, 0, 2.5325, 0.195, 0.024, 16);
     }
     solidRect(credF, -3.315, 3.315, 0.055, 0.59, 0.74);
-    // ---- THE DOOR'S CLEARANCE READER, in the corridor on the latch side; the
-    // two red phones, each facing the seats on its side of the table
+    // ---- THE DOORS' FRAME AND THE CLEARANCE READER, in the corridor on the
+    // latch side; the two red phones, each facing the seats on its side of the table
+    const doorFrameF = doorOnX ? frameAt(dSide, dC, outS, 0) : frameAt(dC, dSide, 0, outS);
     const doorF = doorOnX ? frameAt(dSide, dC + GAP / 2 + 0.55, outS, 0) : frameAt(dC + GAP / 2 + 0.55, dSide, 0, outS);
     if (draw) {
+      srDoorFrame(doorFrameF.pen(), T);
       srReader(doorF.pen(), LIT);
       for (const p of ROOM.redPhones) srPhone(GR.pen(KIT, p.x, Y, p.z, alongX ? Math.PI : -Math.PI / 2), LIT, 0, 0.74, 0, 0, 0x8f3434, 0x5c1d1d);
+    }
+    // ---- THE TABLE: at each of its places (furniture.js F.table: seven down
+    // each side) a legal pad, a pen, a microphone and at most places a folder
+    // or a binder, laid out for the man in that chair (a pen on the table's
+    // edge in front of him, f toward him, a to his right); a stack of
+    // binders down the table; the President's own place at its head; the
+    // war map. A red phone in front of a chair moves that man's things aside.
+    const TOP = 0.74;                                // the table's top (F.table)
+    const tsp = function (a, b) { return along(far * a, b); };   // a toward the head, b across
+    const o0 = tsp(0, 0), oA = tsp(1, 0), oB = tsp(0, 1);
+    const yawHead = Math.atan2(oA.x - o0.x, oA.z - o0.z);
+    const yawSide = function (s) { return Math.atan2(s * (oB.x - o0.x), s * (oB.z - o0.z)); };
+    if (draw) {
+      const nSide = 7, BIND = [0x1f3a66, 0x6e1a2c, 0x1b1e23], FOLD = [0xd3bb80, 0x2b4168, 0xd3bb80];
+      for (let i = 0; i < nSide; i++) for (const sd of [-1, 1]) {
+        const a = -len / 2 + len * (i + 0.5) / nSide, e = tsp(a, sd * 0.85), k = i * 2 + (sd > 0 ? 1 : 0);
+        const P = GR.pen(KIT, e.x, Y, e.z, yawSide(sd));
+        const jit = function (m) { return (((k * 37 + m * 11) % 11) - 5) * 0.012; };
+        // a phone where his pad would be: his things go to the side clear of it
+        let off = 0, phone = false;
+        for (const ph of ROOM.redPhones) {
+          const px = P.wx(-0.02, -0.22), pz = P.wz(-0.02, -0.22);
+          if (Math.hypot(ph.x - px, ph.z - pz) > 0.34) continue;
+          const ax = Math.cos(P.yaw), az = -Math.sin(P.yaw);
+          off = ((ph.x - e.x) * ax + (ph.z - e.z) * az) > 0 ? -0.38 : 0.38;
+          phone = true;
+        }
+        srPad(P, off - 0.02, TOP, -0.22, jit(1), k % 5 === 3 ? 1 : 0);
+        srPen(P, off + 0.135, TOP, -0.21, jit(2) * 3, k % 4 === 1 ? 0x1b2a4a : 0x141518);
+        if (phone) continue;
+        srMic(P, LIT, 0.22, TOP, -0.34, 0);
+        if (k % 3 === 0) srFolder(P, -0.31, TOP, -0.25, jit(3), FOLD[i % 3], i % 3 !== 1);
+        else if (k % 3 === 1) srBinder(P, -0.31, TOP, -0.26, jit(4), BIND[i % 3], 0.036 + (k % 2) * 0.014);
+      }
+      // binders stacked down the table, toward its foot
+      { const b = tsp(-len * 0.26, 0.04), P = GR.pen(KIT, b.x, Y, b.z, yawSide(1));
+        let h = TOP;
+        for (let j = 0; j < 3; j++) h += srBinder(P, 0, h, 0, (j - 1) * 0.07, BIND[j], 0.042 - j * 0.006); }
+      // the President's place: his folder with the seal, his pad and pen, his microphone
+      { const e = tsp(len / 2, 0), P = GR.pen(KIT, e.x, Y, e.z, yawHead);
+        srPresFolder(P, -0.04, TOP, -0.215, 0.03);
+        srPad(P, 0.25, TOP, -0.2, -0.06, 0);
+        srPen(P, 0.405, TOP, -0.19, 0.12, 0x101114);
+        srMic(P, LIT, -0.34, TOP, -0.36, 0.2); }
+      // the war map's board and what lies on it (its printed face and pins are warMapBuild's)
+      srWarMapBoard(GR.pen(KIT, ROOM.mapPt.x, Y, ROOM.mapPt.z, yawHead), TOP);
       GR.flush(null, { b: KIT });                    // the one mesh, into this room's group
       const lm = LIT.mesh();
       if (lm) grp.add(lm);
     }
+    warMapBuild(grp, ROOM.mapPt, yawHead, Y + TOP + 0.005);
     // ---- light: three recessed panels over the table, under the acoustic ceiling
     for (const k of [-1, 0, 1]) {
       const p = along(k * len / 3, 0);
@@ -2286,124 +2636,334 @@
     }
     return null;
   }
-  function paintMap(cc, X, Y, W, H, T) {
+  // ---- THE MAP: one painter, two inks. The video wall's map is a screen and
+  // the war map on the table is a printed sheet; both ink what mapScene()
+  // reads (the ground, the seats of power, the threat, and the war), fitted
+  // to their panel by mapFrame(). paintMap returns that frame, so whatever
+  // stands ON the printed map (its pins and unit blocks) stands on its symbol.
+  const MAPINK = {
+    screen: {
+      sea: "#070d14", edge: "#2c3a4e", title: "#8fc1ff", land: "rgba(38,60,88,0.55)", landLine: "#31506f", label: "#6f8bab",
+      tagBg: "#070d14", wall: "#8b96a6", wallDash: "rgba(139,150,166,0.32)", legend: "#5f708a", north: "#3f5064",
+      us: "#58a6ff", them: "#ff5a4e", cell: "#c2652a", seat: "#b99347", bureau: "#7ba2b8", threat: "#d9584e", raid: "#e0a63c",
+      font: "monospace",
+    },
+    print: {
+      sea: "#9cb8c5", edge: "#2d2a24", title: "#1d1b18", land: "rgba(80,66,44,0.16)", landLine: "rgba(70,58,40,0.58)", label: "#2e2a21",
+      tagBg: "rgba(236,229,206,0.9)", wall: "#4a4f57", wallDash: "rgba(74,79,87,0.45)", legend: "#3a352a", north: "#23211d",
+      us: "#1d4f91", them: "#a3302a", cell: "#94461b", seat: "#7c5c16", bureau: "#245770", threat: "#b8322a", raid: "#a86a10",
+      font: "Georgia, 'Times New Roman', serif",
+      home: "#b5ca8f", foe: "#e0a088", other: "#d4c7a2", border: "#5a5244", warBorder: "#a3302a", grid: "rgba(45,42,36,0.2)",
+    },
+  };
+  function polName(id) {
+    const r = id && CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null;
+    return (r && r.name) || String(id || "");
+  }
+  // a nation's capital, as polwar.js keeps it (its anchor when it has no city)
+  function capitalOf(id) {
+    const PW = CBZ.polwar;
+    const c = PW && PW.capitalOf ? PW.capitalOf(id) : null;
+    if (c && isFinite(c.cx)) return { x: c.cx, z: c.cz, name: polName(c.id) || polName(id) };
+    const a = PW && PW.anchorOf ? PW.anchorOf(id) : null;
+    return a && isFinite(a.x) ? { x: a.x, z: a.z, name: polName(id) } : null;
+  }
+  // the front's line runs across the axis between the capitals, this long each side of its point
+  function frontHalf(f) { return clamp(f.len * 0.12, 500, 1500); }
+  /* THE WAR AS THE WAR ROOM KNOWS IT, every point read off the system that
+     owns it (never a typed coordinate): CBZ.warroom (who we are, who we are
+     fighting), polwar.js (the capitals, the war's front, the air stations
+     and bunker sites it keeps for the war room), city/frontline.js (where
+     the line is today, today's battle), the bunkers standing in the world
+     (CBZ.strategicBunkers), and this file's strike log (WARLOG, off the bus).
+     The enemy's things only while there is a war; the cell's dug-out only
+     once the Bureau has the thread. */
+  function warScene() {
+    const WR = CBZ.warroom, PW = CBZ.polwar;
+    const us = WR && WR.nation ? WR.nation() : null;
+    if (!us) return null;
+    const foe = WR.enemy ? WR.enemy() : null;
+    const S = { us: us, foe: foe, usName: polName(us), foeName: foe ? polName(foe) : null, items: [], front: null, battle: null };
+    const add = function (kind, side, x, z, tag, pin, done) {
+      if (isFinite(x) && isFinite(z)) S.items.push({ kind: kind, side: side, x: x, z: z, tag: tag || "", pin: pin || null, done: !!done });
+    };
+    const sideOf = function (owner) { return owner === us ? "us" : owner === foe && foe ? "them" : owner === "cell" ? "cell" : null; };
+    const capU = capitalOf(us), capF = foe ? capitalOf(foe) : null;
+    if (capU) add("capital", "us", capU.x, capU.z, String(capU.name).toUpperCase(), "flag");
+    if (capF) add("capital", "them", capF.x, capF.z, String(capF.name).toUpperCase(), "flag");
+    let AS = null;
+    try { AS = PW && PW.arsenalState ? PW.arsenalState() : null; } catch (e) { AS = null; }
+    const stn = (AS && AS.stations) || {};
+    if (stn[us]) add("station", "us", stn[us].x, stn[us].z, "AIR STATION", "pin");
+    if (foe && stn[foe]) add("station", "them", stn[foe].x, stn[foe].z, "AIR STATION", "pin");
+    const intel = !!st().intelKnown;
+    const bunker = function (owner, x, z, breached) {
+      const sd = sideOf(owner);
+      if (!sd || (sd === "cell" && !intel)) return;
+      for (let i = 0; i < S.items.length; i++) { const q = S.items[i]; if (q.kind === "bunker" && Math.abs(q.x - x) < 8 && Math.abs(q.z - z) < 8) return; }
+      add("bunker", sd, x, z, breached ? "BUNKER, BREACHED" : "BUNKER", "pin", breached);
+    };
+    const SB = CBZ.strategicBunkers || [];
+    for (let i = 0; i < SB.length; i++) { const b = SB[i]; if (b && b.owner && b.interior) bunker(b.owner, b.interior.cx, b.interior.cz, !!b.breached); }
+    // a far bunker stands as its site until somebody comes near it
+    const BS = (AS && AS.bunkers) || {};
+    for (const k in BS) { const b = BS[k]; if (b && b.owner) bunker(b.owner, b.cx, b.cz, !!b.breached); }
+    if (foe && PW && PW.activeWarFor) {
+      const w = PW.activeWarFor(us);
+      let fp = null;
+      try { const sp = w && CBZ.frontline && CBZ.frontline.specFor ? CBZ.frontline.specFor(w, day()) : null; if (sp) fp = { x: sp.x, z: sp.z, where: sp.where || null }; } catch (e) { fp = null; }
+      if (!fp && w && w.fronts && w.fronts[0]) fp = { x: w.fronts[0].x, z: w.fronts[0].z, where: null };
+      if (fp && capU && capF) {
+        let dx = capF.x - capU.x, dz = capF.z - capU.z;
+        const L = Math.hypot(dx, dz) || 1;
+        dx /= L; dz /= L;
+        S.front = { x: fp.x, z: fp.z, dx: dx, dz: dz, len: L, where: fp.where };
+      }
+      let fs = null;
+      try { fs = CBZ.frontline && CBZ.frontline.status ? CBZ.frontline.status() : null; } catch (e) { fs = null; }
+      if (fs && fs.battle && isFinite(fs.battle.x)) S.battle = { x: fs.battle.x, z: fs.battle.z, called: !!fs.battle.called };
+    }
+    const LG = st().strikes || [];
+    for (let i = 0; i < LG.length; i++) {
+      const q = LG[i];
+      add(q.nuke ? "nuke" : "strike", q.side === "us" ? "us" : "them", q.x, q.z, (q.nuke ? "NUCLEAR " : "STRIKE ") + (q.hit ? "HIT" : "ORDERED"), "pin", q.hit);
+    }
+    return S;
+  }
+  // WHAT IS ON THE MAP, in world metres
+  function mapScene(T) {
     const rects = mapRects();
     const mans = mansionSite(), bur = agencySite();
     const marks = [];
-    if (mans) marks.push({ x: mans.cx, z: mans.cz, hex: "#b99347", tag: "MANSION", shape: "seat" });
-    if (bur) marks.push({ x: bur.cx, z: bur.cz, hex: "#7ba2b8", tag: "BUREAU", shape: "seat" });
+    if (mans) marks.push({ x: mans.cx, z: mans.cz, ink: "seat", tag: "MANSION", shape: "seat", pin: "flag", side: "us" });
+    if (bur) marks.push({ x: bur.cx, z: bur.cz, ink: "bureau", tag: "BUREAU", shape: "seat", pin: "pin", side: "us" });
     if (T.threat.intel) {
       let sh = [];
       try { sh = safehouses() || []; } catch (e) { sh = []; }
-      for (let i = 0; i < sh.length; i++) marks.push({ x: sh[i].cx, z: sh[i].cz, hex: "#c2652a", tag: i ? "" : "SAFEHOUSE", shape: "x" });
+      for (let i = 0; i < sh.length; i++) marks.push({ x: sh[i].cx, z: sh[i].cz, ink: "cell", tag: i ? "" : "SAFEHOUSE", shape: "x" });
     }
-    if (T.threat.armed && ATT.armed && ATT.armed.at) marks.push({ x: ATT.armed.at.x, z: ATT.armed.at.z, hex: "#d9584e", tag: "ATTACK", shape: "ring" });
-    if (T.raid && RAID.target) marks.push({ x: RAID.target.x, z: RAID.target.z, hex: "#e0a63c", tag: "RAID", shape: "ring" });
-    const line = (T.wall && T.wall.ordered) ? wallLine() : null;
-
+    if (T.threat.armed && ATT.armed && ATT.armed.at) marks.push({ x: ATT.armed.at.x, z: ATT.armed.at.z, ink: "threat", tag: "ATTACK", shape: "ring", pin: "pin", side: "cell" });
+    if (T.raid && RAID.target) marks.push({ x: RAID.target.x, z: RAID.target.z, ink: "raid", tag: "RAID", shape: "ring" });
+    let war = null;
+    try { war = warScene(); } catch (e) { war = null; }
+    if (war) {
+      for (let i = 0; i < war.items.length; i++) {
+        const it = war.items[i];
+        marks.push({ x: it.x, z: it.z, ink: it.side, tag: it.tag, shape: it.kind, pin: it.pin, side: it.side, done: it.done });
+      }
+      if (war.battle) marks.push({ x: war.battle.x, z: war.battle.z, ink: "them", tag: "BATTLE TODAY", shape: "battle", pin: null, side: "them" });
+    }
+    return { rects: rects, marks: marks, line: (T.wall && T.wall.ordered) ? wallLine() : null, war: war };
+  }
+  // the panel's projection: everything on the map fits, north up
+  function mapFrame(S, X, Y, W, H, print) {
     let b = null;
-    function grow(x0, z0, x1, z1) {
+    const grow = function (x0, z0, x1, z1) {
       if (!isFinite(x0) || !isFinite(z0) || !isFinite(x1) || !isFinite(z1)) return;
       if (!b) b = { x0: x0, z0: z0, x1: x1, z1: z1 };
       else { b.x0 = Math.min(b.x0, x0); b.z0 = Math.min(b.z0, z0); b.x1 = Math.max(b.x1, x1); b.z1 = Math.max(b.z1, z1); }
-    }
-    for (let i = 0; i < rects.length; i++) grow(rects[i].minX, rects[i].minZ, rects[i].maxX, rects[i].maxZ);
-    for (let i = 0; i < marks.length; i++) grow(marks[i].x, marks[i].z, marks[i].x, marks[i].z);
-    if (line) grow(line.x, line.z0, line.x, line.z1);
-
-    cc.save();
-    cc.beginPath(); cc.rect(X, Y, W, H); cc.clip();
-    cc.fillStyle = "#070d14"; cc.fillRect(X, Y, W, H);
-    cc.strokeStyle = "#2c3a4e"; cc.lineWidth = 2; cc.strokeRect(X + 1, Y + 1, W - 2, H - 2);
-    cc.textAlign = "left"; cc.font = "bold 20px monospace"; cc.fillStyle = "#8fc1ff";
-    cc.fillText("THE COUNTRY", X + 16, Y + 28);
-    if (!b || (b.x1 - b.x0) <= 0 || (b.z1 - b.z0) <= 0) {
-      cc.font = "20px monospace"; cc.fillStyle = "#5f708a";
-      cc.fillText("no survey - the world has registered no ground yet", X + 16, Y + 64);
-      cc.restore(); return;
-    }
-    const TOP = 40, BOT = 26, PAD = 18;
+    };
+    for (let i = 0; i < S.rects.length; i++) grow(S.rects[i].minX, S.rects[i].minZ, S.rects[i].maxX, S.rects[i].maxZ);
+    for (let i = 0; i < S.marks.length; i++) grow(S.marks[i].x, S.marks[i].z, S.marks[i].x, S.marks[i].z);
+    if (S.line) grow(S.line.x, S.line.z0, S.line.x, S.line.z1);
+    const f = S.war && S.war.front;
+    if (f) { const h = frontHalf(f); grow(f.x - h, f.z - h, f.x + h, f.z + h); }
+    if (!b || (b.x1 - b.x0) <= 0 || (b.z1 - b.z0) <= 0) return null;
+    const TOP = print ? 12 : 40, BOT = print ? 12 : 26, PAD = print ? 14 : 18;
     const bw = Math.max(1, b.x1 - b.x0), bh = Math.max(1, b.z1 - b.z0);
     const sc = Math.min((W - PAD * 2) / bw, (H - TOP - BOT - PAD) / bh);
     const ox = X + (W - bw * sc) / 2 - b.x0 * sc;
     const oz = Y + TOP + (H - TOP - BOT - bh * sc) / 2 - b.z0 * sc;
-    const MX = function (x) { return ox + x * sc; };
-    const MZ = function (z) { return oz + z * sc; };
-
-    // the ground, as the world filed it
-    for (let i = 0; i < rects.length; i++) {
-      const r = rects[i];
-      const px = MX(r.minX), pz = MZ(r.minZ), pw = (r.maxX - r.minX) * sc, ph = (r.maxZ - r.minZ) * sc;
-      cc.fillStyle = "rgba(38,60,88,0.55)"; cc.fillRect(px, pz, pw, ph);
-      cc.strokeStyle = "#31506f"; cc.lineWidth = 1; cc.strokeRect(px + 0.5, pz + 0.5, Math.max(1, pw - 1), Math.max(1, ph - 1));
+    return { sc: sc, ox: ox, oz: oz, box: b, MX: function (x) { return ox + x * sc; }, MZ: function (z) { return oz + z * sc; } };
+  }
+  // the printed sheet's countries: borders.js's partition (the shapes it has
+  // already built: nothing is computed for the map), each country in its
+  // tint, the enemy's red; the borders, the war's in red; the names
+  function paintCountries(cc, K, MX, MZ, S) {
+    let CL = [], BL = [];
+    try { CL = CBZ.countryList ? CBZ.countryList(true) || [] : []; BL = CBZ.countryBorders ? CBZ.countryBorders(true) || [] : []; } catch (e) { CL = []; BL = []; }
+    const us = S.war ? S.war.us : null, foe = S.war ? S.war.foe : null;
+    const path = function (pts, close) {
+      cc.beginPath();
+      for (let i = 0; i + 1 < pts.length; i += 2) { const px = MX(pts[i]), pz = MZ(pts[i + 1]); if (i) cc.lineTo(px, pz); else cc.moveTo(px, pz); }
+      if (close) cc.closePath();
+    };
+    for (let c = 0; c < CL.length; c++) {
+      const C = CL[c];
+      cc.fillStyle = C.id === us ? K.home : (foe && C.id === foe) ? K.foe : K.other;
+      for (let p = 0; p < (C.polygons || []).length; p++) { path(C.polygons[p], true); cc.fill(); }
     }
-    cc.textAlign = "center"; cc.font = "12px monospace"; cc.fillStyle = "#6f8bab";
-    for (let i = 0; i < rects.length; i++) {
-      const r = rects[i];
+    for (let i = 0; i < BL.length; i++) {
+      const B = BL[i], war = !!foe && ((B.a === us && B.b === foe) || (B.a === foe && B.b === us));
+      cc.strokeStyle = war ? K.warBorder : K.border; cc.lineWidth = war ? 2.4 : 1.1;
+      cc.setLineDash(war ? [] : [6, 3, 1.5, 3]);
+      for (let l = 0; l < (B.lines || []).length; l++) { path(B.lines[l], false); cc.stroke(); }
+    }
+    cc.setLineDash([]);
+    cc.textAlign = "center"; cc.font = "italic bold 13px " + K.font;
+    for (let c = 0; c < CL.length; c++) {
+      const C = CL[c]; if (!C.label) continue;
+      cc.fillStyle = (foe && C.id === foe) ? "rgba(140,40,34,0.75)" : "rgba(40,38,32,0.62)";
+      cc.fillText(String(C.name || C.id).toUpperCase(), MX(C.label.x), MZ(C.label.z) + 26);
+    }
+    return CL.length;
+  }
+  // a map symbol at (px, pz), in ink `col`
+  function mapSymbol(cc, m, px, pz, col, K) {
+    cc.strokeStyle = col; cc.fillStyle = col; cc.lineWidth = 2;
+    const ring = function (r) { cc.beginPath(); cc.arc(px, pz, r, 0, Math.PI * 2); cc.stroke(); };
+    const dot = function (r) { cc.beginPath(); cc.arc(px, pz, r, 0, Math.PI * 2); cc.fill(); };
+    if (m.shape === "seat") { cc.fillRect(px - 5, pz - 5, 10, 10); cc.strokeStyle = K.sea; cc.lineWidth = 1; cc.strokeRect(px - 5, pz - 5, 10, 10); }
+    else if (m.shape === "x") { cc.beginPath(); cc.moveTo(px - 5, pz - 5); cc.lineTo(px + 5, pz + 5); cc.moveTo(px + 5, pz - 5); cc.lineTo(px - 5, pz + 5); cc.stroke(); }
+    else if (m.shape === "capital") {
+      ring(8);
+      cc.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 2.4 : 6; if (i) cc.lineTo(px + Math.cos(a) * r, pz + Math.sin(a) * r); else cc.moveTo(px + Math.cos(a) * r, pz + Math.sin(a) * r); }
+      cc.closePath(); cc.fill();
+    } else if (m.shape === "station") {
+      cc.save(); cc.translate(px, pz); cc.rotate(-0.5);
+      cc.fillRect(-10, -2.2, 20, 4.4); cc.fillRect(-2, -2.2, 4, 9);
+      cc.restore();
+    } else if (m.shape === "bunker") {
+      cc.strokeRect(px - 6, pz - 6, 12, 12);
+      cc.beginPath(); cc.moveTo(px - 6, pz - 6); cc.lineTo(px + 6, pz + 6); cc.moveTo(px + 6, pz - 6); cc.lineTo(px - 6, pz + 6); cc.stroke();
+      if (m.done) { cc.globalAlpha = 0.45; cc.fillRect(px - 6, pz - 6, 12, 12); cc.globalAlpha = 1; }
+    } else if (m.shape === "strike" || m.shape === "nuke") {
+      const R = m.shape === "nuke" ? 13 : 8;
+      if (m.done) {
+        cc.beginPath();
+        for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, r = i % 2 ? R * 0.45 : R; if (i) cc.lineTo(px + Math.cos(a) * r, pz + Math.sin(a) * r); else cc.moveTo(px + Math.cos(a) * r, pz + Math.sin(a) * r); }
+        cc.closePath(); cc.fill();
+      } else { cc.setLineDash([3, 3]); ring(R); cc.setLineDash([]); ring(2.5); }
+      if (m.shape === "nuke") ring(R + 5);
+    } else if (m.shape === "battle") {
+      cc.lineWidth = 2.6;
+      cc.beginPath(); cc.moveTo(px - 7, pz - 7); cc.lineTo(px + 7, pz + 7); cc.moveTo(px + 7, pz - 7); cc.lineTo(px - 7, pz + 7); cc.stroke();
+      cc.lineWidth = 2; cc.beginPath(); cc.moveTo(px - 9, pz - 3); cc.lineTo(px - 3, pz - 9); cc.moveTo(px + 9, pz - 3); cc.lineTo(px + 3, pz - 9); cc.stroke();
+    } else { ring(7); dot(2.5); }
+  }
+  function paintMap(cc, X, Y, W, H, T, o) {
+    o = o || {};
+    const PR = !!o.print, K = PR ? MAPINK.print : MAPINK.screen, FONT = K.font;
+    const S = o.scene || mapScene(T);
+    const F = o.frame || mapFrame(S, X, Y, W, H, PR);
+    cc.save();
+    cc.beginPath(); cc.rect(X, Y, W, H); cc.clip();
+    cc.fillStyle = K.sea; cc.fillRect(X, Y, W, H);
+    if (!PR) {
+      cc.strokeStyle = K.edge; cc.lineWidth = 2; cc.strokeRect(X + 1, Y + 1, W - 2, H - 2);
+      cc.textAlign = "left"; cc.font = "bold 20px " + FONT; cc.fillStyle = K.title;
+      cc.fillText("THE COUNTRY", X + 16, Y + 28);
+    }
+    if (!F) {
+      cc.font = "20px " + FONT; cc.fillStyle = K.legend; cc.textAlign = "left";
+      cc.fillText("no survey - the world has registered no ground yet", X + 16, Y + 64);
+      cc.restore(); return null;
+    }
+    const MX = F.MX, MZ = F.MZ, sc = F.sc;
+    if (PR) {
+      S.countries = paintCountries(cc, K, MX, MZ, S);
+      // the grid, every 2 km
+      cc.strokeStyle = K.grid; cc.lineWidth = 1;
+      const g0x = Math.ceil(F.box.x0 / 2000) * 2000, g0z = Math.ceil(F.box.z0 / 2000) * 2000;
+      for (let gx = g0x - 4000; MX(gx) < X + W; gx += 2000) { cc.beginPath(); cc.moveTo(MX(gx), Y); cc.lineTo(MX(gx), Y + H); cc.stroke(); }
+      for (let gz = g0z - 4000; MZ(gz) < Y + H; gz += 2000) { cc.beginPath(); cc.moveTo(X, MZ(gz)); cc.lineTo(X + W, MZ(gz)); cc.stroke(); }
+    }
+    // the ground, as the world filed it
+    for (let i = 0; i < S.rects.length; i++) {
+      const r = S.rects[i];
+      const px = MX(r.minX), pz = MZ(r.minZ), pw = (r.maxX - r.minX) * sc, ph = (r.maxZ - r.minZ) * sc;
+      cc.fillStyle = K.land; cc.fillRect(px, pz, pw, ph);
+      cc.strokeStyle = K.landLine; cc.lineWidth = 1; cc.strokeRect(px + 0.5, pz + 0.5, Math.max(1, pw - 1), Math.max(1, ph - 1));
+    }
+    cc.textAlign = "center"; cc.font = (PR ? "12px " : "12px ") + FONT; cc.fillStyle = K.label;
+    for (let i = 0; i < S.rects.length; i++) {
+      const r = S.rects[i];
       const pw = (r.maxX - r.minX) * sc, ph = (r.maxZ - r.minZ) * sc;
-      if (!r.name || pw < 92 || ph < 30) continue;
+      if (!r.name || pw < (PR ? 70 : 92) || ph < (PR ? 22 : 30)) continue;
       cc.fillText(r.name.toUpperCase(), MX((r.minX + r.maxX) / 2), MZ((r.minZ + r.maxZ) / 2) + 4);
     }
-
     // THE WALL - built sections solid, the rest of the ordered line dashed
-    if (line) {
-      const frac = (T.wall.total ? clamp(T.wall.built / T.wall.total, 0, 1) : 0);
+    if (S.line) {
+      const line = S.line, frac = (T.wall && T.wall.total ? clamp(T.wall.built / T.wall.total, 0, 1) : 0);
       const zA = MZ(line.z0), zB = MZ(line.z1), xw = MX(line.x);
-      cc.lineWidth = 3; cc.strokeStyle = "#8b96a6";
+      cc.lineWidth = 3; cc.strokeStyle = K.wall;
       cc.beginPath(); cc.moveTo(xw, zA); cc.lineTo(xw, zA + (zB - zA) * frac); cc.stroke();
-      cc.strokeStyle = "rgba(139,150,166,0.32)"; cc.setLineDash([5, 6]);
+      cc.strokeStyle = K.wallDash; cc.setLineDash([5, 6]);
       cc.beginPath(); cc.moveTo(xw, zA + (zB - zA) * frac); cc.lineTo(xw, zB); cc.stroke();
       cc.setLineDash([]);
     }
-
-    // the seats of power, the threat, and whatever is happening right now.
-    // Two markers can land on the same 30 m of desert, so a tag steps UP the
-    // panel until it clears every tag already placed rather than printing
-    // through it - the board is unreadable the one time it matters otherwise.
-    cc.font = "bold 12px monospace"; cc.textAlign = "center";
+    // THE FRONT: our line and theirs a hair apart across the axis between the
+    // capitals, our teeth toward them, the axis of advance from our capital
+    const W0 = S.war;
+    if (W0 && W0.front) {
+      const f = W0.front, nx = -f.dz, nz = f.dx, hl = frontHalf(f), ux = f.dx, uz = f.dz;
+      const at = function (t, off) { return [MX(f.x + nx * hl * t) - ux * off, MZ(f.z + nz * hl * t) - uz * off]; };
+      const ln = function (off, col, w) {
+        cc.strokeStyle = col; cc.lineWidth = w; cc.beginPath();
+        for (let i = 0; i <= 12; i++) { const p = at(-1 + i / 6, off); if (i) cc.lineTo(p[0], p[1]); else cc.moveTo(p[0], p[1]); }
+        cc.stroke();
+      };
+      ln(3, K.us, 3); ln(-3, K.them, 3);
+      cc.fillStyle = K.us;
+      for (let i = 0; i <= 8; i++) {
+        const p = at(-0.9 + i * 0.225, 1);
+        cc.beginPath(); cc.moveTo(p[0] - nx * 4, p[1] - nz * 4); cc.lineTo(p[0] + nx * 4, p[1] + nz * 4); cc.lineTo(p[0] + ux * 6, p[1] + uz * 6); cc.closePath(); cc.fill();
+      }
+      const cap = W0.items.find(function (q) { return q.kind === "capital" && q.side === "us"; });
+      if (cap) {
+        const x0 = MX(cap.x), z0 = MZ(cap.z), x1 = MX(f.x) - ux * 10, z1 = MZ(f.z) - uz * 10;
+        cc.strokeStyle = K.us; cc.lineWidth = 2; cc.setLineDash([7, 5]);
+        cc.beginPath(); cc.moveTo(x0, z0); cc.lineTo(x1, z1); cc.stroke(); cc.setLineDash([]);
+        cc.beginPath(); cc.moveTo(x1 + ux * 2, z1 + uz * 2); cc.lineTo(x1 - ux * 9 + nx * 6, z1 - uz * 9 + nz * 6); cc.lineTo(x1 - ux * 9 - nx * 6, z1 - uz * 9 - nz * 6); cc.closePath(); cc.fill();
+      }
+    }
+    // the marks and their tags. Two can land on the same 30 m of desert, so a
+    // tag steps UP until it clears every tag already placed.
+    cc.font = (PR ? "bold 13px " : "bold 12px ") + FONT; cc.textAlign = "center";
     const taken = [];
-    function placeTag(px, pz, text, hex) {
+    const placeTag = function (px, pz, text, hex) {
       const tw = cc.measureText(text).width + 6, th = 14;
       let ty = pz - 22, tries = 0;
       for (; tries < 6; tries++) {
         let hit = false;
         for (let k = 0; k < taken.length; k++) {
-          const b = taken[k];
-          if (px + tw / 2 > b.x0 && px - tw / 2 < b.x1 && ty + th > b.y0 && ty < b.y1) { hit = true; break; }
+          const q = taken[k];
+          if (px + tw / 2 > q.x0 && px - tw / 2 < q.x1 && ty + th > q.y0 && ty < q.y1) { hit = true; break; }
         }
         if (!hit) break;
         ty -= th + 2;
       }
       if (tries >= 6) return;
       taken.push({ x0: px - tw / 2, x1: px + tw / 2, y0: ty, y1: ty + th });
-      cc.fillStyle = "#070d14"; cc.fillRect(px - tw / 2, ty, tw, th);
+      cc.fillStyle = K.tagBg; cc.fillRect(px - tw / 2, ty, tw, th);
       cc.fillStyle = hex; cc.fillText(text, px, ty + 11);
+    };
+    // every symbol first, then every tag over them (in a crowd of symbols a
+    // later one printed over an earlier one's name)
+    for (let i = 0; i < S.marks.length; i++) {
+      const m = S.marks[i];
+      m.px = MX(m.x); m.pz = MZ(m.z);
+      mapSymbol(cc, m, m.px, m.pz, K[m.ink] || K.label, K);
     }
-    for (let i = 0; i < marks.length; i++) {
-      const m = marks[i], px = MX(m.x), pz = MZ(m.z);
-      cc.strokeStyle = m.hex; cc.fillStyle = m.hex; cc.lineWidth = 2;
-      if (m.shape === "seat") { cc.fillRect(px - 5, pz - 5, 10, 10); cc.strokeStyle = "#0b1018"; cc.strokeRect(px - 5, pz - 5, 10, 10); }
-      else if (m.shape === "x") {
-        cc.beginPath(); cc.moveTo(px - 5, pz - 5); cc.lineTo(px + 5, pz + 5); cc.moveTo(px + 5, pz - 5); cc.lineTo(px - 5, pz + 5); cc.stroke();
-      } else {
-        cc.beginPath(); cc.arc(px, pz, 7, 0, Math.PI * 2); cc.stroke();
-        cc.beginPath(); cc.arc(px, pz, 2.5, 0, Math.PI * 2); cc.fill();
+    if (W0 && W0.front) placeTag(MX(W0.front.x), MZ(W0.front.z) - 8, "FRONT" + (W0.front.where ? ", " + String(W0.front.where).toUpperCase() : ""), K.them);
+    for (let i = 0; i < S.marks.length; i++) { const m = S.marks[i]; if (m.tag) placeTag(m.px, m.pz, m.tag, K[m.ink] || K.label); }
+    if (!PR) {
+      // the legend - what the colours on this map mean
+      cc.textAlign = "left"; cc.font = "12px " + FONT;
+      const key = [[K.seat, "seat of power"], [K.wall, "the wall"], [K.cell, "safehouse"], [K.threat, "live threat"]];
+      if (W0 && W0.foe) key.push([K.them, "the enemy"]);
+      let lx = X + 16;
+      for (let i = 0; i < key.length; i++) {
+        cc.fillStyle = key[i][0]; cc.fillRect(lx, Y + H - 18, 9, 9);
+        cc.fillStyle = K.legend; cc.fillText(key[i][1], lx + 14, Y + H - 10);
+        lx += 16 + cc.measureText(key[i][1]).width + 20;
       }
-      if (m.tag) placeTag(px, pz, m.tag, m.hex);
+      cc.textAlign = "right"; cc.fillStyle = K.north; cc.font = "bold 13px " + FONT;
+      cc.fillText("N ↑", X + W - 14, Y + 28);
     }
-
-    // the legend - what the four colours on this map mean
-    cc.textAlign = "left"; cc.font = "12px monospace";
-    const key = [["#b99347", "seat of power"], ["#8b96a6", "the wall"], ["#c2652a", "safehouse"], ["#d9584e", "live threat"]];
-    let lx = X + 16;
-    for (let i = 0; i < key.length; i++) {
-      cc.fillStyle = key[i][0]; cc.fillRect(lx, Y + H - 18, 9, 9);
-      cc.fillStyle = "#5f708a"; cc.fillText(key[i][1], lx + 14, Y + H - 10);
-      lx += 16 + cc.measureText(key[i][1]).width + 20;
-    }
-    cc.textAlign = "right"; cc.fillStyle = "#3f5064"; cc.font = "bold 13px monospace";
-    cc.fillText("N \u2191", X + W - 14, Y + 28);
     cc.restore();
+    return F;
   }
 
   // ---- the board - painted on events, never per frame --------------------
@@ -2458,6 +3018,235 @@
       : " ,  YOU DO NOT HOLD THE SEAT"), COLW - 56), 28, b.h - 28);
     try { paintMap(cc, COLW + 12, 20, b.w - COLW - 32, b.h - 40, T); } catch (e) {}
     b.paint();
+  }
+
+  /* ---- THE WAR MAP (THE WAR ROOM). The war is ordered from the table: the
+     red phones and the map at its head (wireZones). The map is a printed
+     sheet of the real country and the real war, inked by the one painter
+     above (paintMap, print ink: the countries, the enemy and his capital, the
+     front, both air stations, the bunkers we know, the strikes on the log,
+     the seats, the threat), mounted on a board, held at its corners by brass
+     weights, a steel rule and dividers on it (srWarMapBoard, in the room's
+     mesh). Its pins and unit blocks stand where their symbols are printed.
+     It is painted and pinned again on the war's events (WARMAP_EVENTS on this
+     file's bus), on a new day and when the room is built, never per frame;
+     the canvas itself is painted when it is next drawn (core/texfree.js), so
+     a war map nobody looks at holds no canvas. */
+  const WMAP = { CW: 720, CH: 988, MW: 0.86, ML: 1.18, AREA: { X: 22, Y: 126, W: 676, H: 676 } };
+  const WARMAP_EVENTS = {
+    "war-declared": 1, "war-ended": 1, "airstrike-ordered": 1, "airstrike": 1, "nuke-launched": 1, "nuke": 1,
+    "bunker-built": 1, "bunker-strike-ordered": 1, "bunker-strike": 1, "leader-killed": 1, "aircraft-delivered": 1,
+    "battle-started": 1, "battle-ended": 1, "attack-armed": 1, "attack": 1, "raid": 1, "sworn": 1, "order": 1, "cell-death": 1,
+  };
+  let warMapDirty = false;
+  // THE STRIKE LOG: every strike ordered by us or on us, and whether it has
+  // landed (the last twelve, saved with the presidency)
+  function logStrike(evt, p) {
+    if (!p || !isFinite(p.x) || !isFinite(p.z)) return;
+    const WR = CBZ.warroom, us = WR && WR.nation ? WR.nation() : null;
+    if (!us || (p.attacker !== us && p.nation !== us)) return;
+    const S = st(), L = S.strikes || (S.strikes = []);
+    const nuke = evt === "nuke-launched" || evt === "nuke";
+    const hit = evt === "airstrike" || evt === "nuke";
+    for (let i = L.length - 1; i >= 0; i--) {
+      const q = L[i];
+      if (!q.hit && !!q.nuke === nuke && Math.abs(q.x - p.x) < 6 && Math.abs(q.z - p.z) < 6) { if (hit) q.hit = true; return; }
+    }
+    L.push({ x: Math.round(p.x), z: Math.round(p.z), side: p.attacker === us ? "us" : "them", nuke: nuke, hit: hit, day: day() });
+    while (L.length > 12) L.shift();
+  }
+  onEvent("*", function (p, evt) {
+    if (evt === "airstrike-ordered" || evt === "airstrike" || evt === "nuke-launched" || evt === "nuke" || evt === "bunker-strike-ordered") {
+      try { logStrike(evt, p); } catch (e) {}
+    }
+    if (WARMAP_EVENTS[evt]) warMapDirty = true;
+  });
+  // THE BOARD THE SHEET IS MOUNTED ON, and what lies on it. P: a pen at the
+  // map's centre, f toward the head of the table (the President reads it
+  // the right way up from his chair); top: the table's top
+  function srWarMapBoard(P, top) {
+    const MW = WMAP.MW, ML = WMAP.ML, y1 = top + 0.005;
+    srBx(P, 0xe6e1d4, -MW / 2, MW / 2, top, y1, -ML / 2, ML / 2);                                   // 5 mm of card and foam
+    srBx(P, 0xc9c2b0, -MW / 2 - 0.0006, MW / 2 + 0.0006, top + 0.0016, top + 0.0034, -ML / 2 - 0.0006, ML / 2 + 0.0006);   // the foam showing at its edges
+    // brass weights on its corners, a knob on each
+    const WT = [[0, 0], [0.026, 0], [0.027, 0.004], [0.026, 0.017], [0.02, 0.021], [0.008, 0.023], [0.0065, 0.03], [0.0095, 0.035], [0.008, 0.041], [0, 0.042]];
+    for (const sa of [-1, 1]) for (const sf of [-1, 1]) P.lathe(0xb08a3c, "srmapweight", WT, sa * (MW / 2 - 0.038), y1, sf * (ML / 2 - 0.038), 12);
+    // a 50 cm steel rule with its centimetres
+    const R = srPiece(P, MW * 0.2, y1, ML * 0.3, 0.42);
+    R.box(0xb7bcc2, -0.015, 0.015, 0, 0.0012, -0.25, 0.25);
+    for (let i = 0; i <= 50; i++) {
+      if (i % 5 && i % 2) continue;
+      const v = -0.245 + i * 0.0098, L = i % 10 === 0 ? 0.012 : i % 5 === 0 ? 0.008 : 0.005;
+      R.box(0x2a2c2f, 0.015 - L, 0.0148, 0.0012, 0.0015, v - 0.0004, v + 0.0004);
+    }
+    // the dividers, lying open: two steel legs from the hinge, its head, the handle
+    const hA = -MW * 0.3, hF = ML * 0.34;
+    for (const p of [[hA + 0.135, hF - 0.045], [hA + 0.125, hF + 0.035]]) P.rod(0xc3c9cf, hA, y1 + 0.004, hF, p[0], y1 + 0.0016, p[1], 0.0022, 8);
+    P.cyl(0xc3c9cf, hA, y1 + 0.001, hF, 0.008, 0.008, 0.006, 16);
+    P.rod(0x8d949c, hA, y1 + 0.006, hF, hA - 0.03, y1 + 0.006, hF - 0.003, 0.0032, 10);
+  }
+  // a map pin: the steel needle into the board, the head, and on a flag pin
+  // a little flag with its white band; (a, f) on the sheet, y its face
+  function srPin(P, a, y, f, col, flag) {
+    P.rod(0xb9bfc5, a, y - 0.003, f, a, y + 0.04, f, 0.0009, 6);
+    P.ball(col, a, y + 0.043, f, 0.0046, 0.0046, 0.0046, 8);
+    if (flag) {
+      P.box(col, a + 0.0135, y + 0.02, f, 0.026, 0.016, 0.0007);
+      P.box(0xf2efe6, a + 0.0135, y + 0.0255, f, 0.026, 0.0035, 0.0009);
+    }
+  }
+  // a unit block: a painted wooden block, its white label and the unit's cross
+  function srBlock(P, a, y, f, psi, col) {
+    const Q = srPiece(P, a, y, f, psi);
+    Q.box(col, -0.013, 0.013, 0, 0.011, -0.008, 0.008);
+    Q.box(0xf1ede2, -0.0095, 0.0095, 0.011, 0.0116, -0.0055, 0.0055);
+    for (const e of [-1, 1]) P.box(col, a, y + 0.0116, f, 0.017, 0.0005, 0.0013, psi + e * 0.52);
+  }
+  function warMapBuild(grp, at, yaw, y) {
+    const M = { CW: WMAP.CW, CH: WMAP.CH, MW: WMAP.MW, ML: WMAP.ML, x: at.x, z: at.z, yaw: yaw, y: y, area: WMAP.AREA,
+      scene: null, frame: null, T: null, war: null, paints: 0, refreshes: 0, pinned: 0, countries: 0, face: null, pins: null };
+    M.tex = canvasTexLive(M.CW, M.CH);
+    M.tex.tex.anisotropy = 4;                  // read at a slant across the table: keep its print sharp
+    // (the room's light runs about 15% over a lit colour: the sheet is printed to land as paper)
+    M.mat = new THREE.MeshLambertMaterial({ color: 0xdedede, map: M.tex.tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // the printed face: one quad on the board, the sheet's top away from the head
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const W = function (a, f) { return [at.x + a * c + f * s, y, at.z - a * s + f * c]; };
+    const hw = M.MW / 2, hl = M.ML / 2;
+    const P0 = W(-hw, -hl), P1 = W(hw, -hl), P2 = W(hw, hl), P3 = W(-hw, hl);
+    const up = (P1[2] - P0[2]) * (P2[0] - P0[0]) - (P1[0] - P0[0]) * (P2[2] - P0[2]) > 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(P0.concat(P1, P2, P3), 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2));
+    geo.setIndex(up ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
+    geo.computeBoundingSphere();
+    M.face = new THREE.Mesh(geo, M.mat);
+    M.face.name = "situation-room-war-map";
+    M.face.userData.mover = true;              // a live picture: no static bake takes it
+    M.face.matrixAutoUpdate = false; M.face.updateMatrix();
+    grp.add(M.face);
+    M.pins = new THREE.Group();
+    M.pins.name = "situation-room-war-pins";
+    M.pins.userData.mover = true;
+    grp.add(M.pins);
+    ROOM.warMap = M;
+    warMapRefresh();
+    return M;
+  }
+  // what the map shows now: read the scene once, pin it, and paint the sheet
+  // from that same read when it is next drawn
+  function warMapRefresh() {
+    const M = ROOM.warMap;
+    warMapDirty = false;
+    if (!M) return;
+    const T = status();
+    M.T = T;
+    M.scene = mapScene(T);
+    M.frame = mapFrame(M.scene, M.area.X, M.area.Y, M.area.W, M.area.H, true);
+    M.war = M.scene.war ? M.scene.war.foe || null : null;
+    try { M.countries = CBZ.countryList ? (CBZ.countryList(true) || []).length : 0; } catch (e) { M.countries = 0; }
+    M.refreshes++;
+    warMapPins(M);
+    if (M.tex.paintWith) M.tex.paintWith(function () { paintWarSheet(M); });
+    else { paintWarSheet(M); M.tex.paint(); }
+  }
+  function warMapPins(M) {
+    for (let i = M.pins.children.length - 1; i >= 0; i--) { const o = M.pins.children[i]; M.pins.remove(o); if (o.geometry) o.geometry.dispose(); }
+    M.pinned = 0;
+    const GR = CBZ.govRooms;
+    if (!GR || !GR.pen || !GR.flush || !M.frame) return;
+    const B = { group: M.pins }, Y0 = ROOM.floorY || 0, P = GR.pen(B, M.x, Y0, M.z, M.yaw), y = M.y - Y0, F = M.frame;
+    // canvas pixels -> the sheet (a = across it, f = down it toward the head)
+    const toMap = function (px, pz) { return [(px / M.CW - 0.5) * M.MW, (pz / M.CH - 0.5) * M.ML]; };
+    const onSheet = function (q) { return Math.abs(q[0]) < M.MW / 2 - 0.025 && Math.abs(q[1]) < M.ML / 2 - 0.025; };
+    const COL = { us: 0x2a5ea8, them: 0xb3352c, cell: 0x9a4b1c, seat: 0xc9a45a, bureau: 0x2c6a86, threat: 0xb3352c, raid: 0xc28a1c };
+    // one pin to a place: where symbols crowd (a capital, its air station and
+    // its bunker print within a centimetre or two) the first in this order
+    // takes the pin and the rest stay printed
+    const RANK = { capital: 0, seat: 1, station: 2, bunker: 3, nuke: 4, strike: 5 };
+    const marks = M.scene.marks.filter(function (m) { return !!m.pin; })
+      .sort(function (p, q) { return (RANK[p.shape] != null ? RANK[p.shape] : 6) - (RANK[q.shape] != null ? RANK[q.shape] : 6); });
+    const placed = [];
+    for (let i = 0; i < marks.length; i++) {
+      const m = marks[i], px = F.MX(m.x), pz = F.MZ(m.z), q = toMap(px, pz);
+      if (!onSheet(q)) continue;
+      let near = false;
+      for (let k = 0; k < placed.length; k++) if (Math.hypot(placed[k][0] - px, placed[k][1] - pz) < 16) { near = true; break; }
+      if (near) continue;
+      placed.push([px, pz]);
+      srPin(P, q[0], y, q[1], COL[m.ink] || COL.us, m.pin === "flag");
+      M.pinned++;
+    }
+    // the unit blocks along the front: ours behind our line, theirs behind theirs
+    const W0 = M.scene.war;
+    if (W0 && W0.front) {
+      const f = W0.front, nx = -f.dz, nz = f.dx, hp = frontHalf(f) * F.sc, fx = F.MX(f.x), fz = F.MZ(f.z);
+      const psi = Math.atan2(-nz, nx);
+      for (const sd of [1, -1]) for (let k = -1; k <= 1; k++) {
+        const t = k * Math.min(0.85, 30 / Math.max(1, hp)), back = 13 + (k === 0 ? 7 : 0);
+        const q = toMap(fx + nx * hp * t - f.dx * back * sd, fz + nz * hp * t - f.dz * back * sd);
+        if (!onSheet(q)) continue;
+        srBlock(P, q[0], y, q[1], psi, sd > 0 ? COL.us : COL.them);
+        M.pinned++;
+      }
+    }
+    GR.flush(null, { b: B });
+    for (let i = 0; i < M.pins.children.length; i++) M.pins.children[i].name = "situation-room-war-pins-mesh";
+  }
+  // THE SHEET: the paper, its classification, the title block, the map in
+  // its ruled frame with the north point and the scale, the key under it
+  function paintWarSheet(M) {
+    M.paints++;
+    const cc = M.tex.cc, W = M.CW, H = M.CH, K = MAPINK.print, FONT = K.font, A = M.area, T = M.T || status(), S = M.scene;
+    cc.save();
+    cc.fillStyle = "#ece4cc"; cc.fillRect(0, 0, W, H);
+    let sd = 7121;
+    const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    cc.fillStyle = "rgba(120,100,60,0.06)";
+    for (let i = 0; i < 900; i++) cc.fillRect(rnd() * W, rnd() * H, 1 + rnd() * 2, 1);
+    cc.textAlign = "center"; cc.fillStyle = "#b02a23"; cc.font = "bold 17px " + FONT;
+    cc.fillText("TOP SECRET", W / 2, 24); cc.fillText("TOP SECRET", W / 2, H - 10);
+    const war = S && S.war, foe = war && war.foe;
+    cc.fillStyle = K.title; cc.font = "bold 26px " + FONT;
+    cc.fillText(String((T && T.country) || (war && war.usName) || "The Country").toUpperCase(), W / 2, 60);
+    cc.font = "16px " + FONT;
+    cc.fillText("SITUATION MAP  ·  DAY " + (T && T.day != null ? T.day : day()), W / 2, 84);
+    cc.font = "bold 17px " + FONT; cc.fillStyle = foe ? K.them : K.us;
+    cc.fillText(foe ? "AT WAR WITH " + String(war.foeName).toUpperCase() : "AT PEACE", W / 2, 110);
+    if (S) paintMap(cc, A.X, A.Y, A.W, A.H, T, { print: true, scene: S, frame: M.frame });
+    cc.strokeStyle = K.edge; cc.lineWidth = 2.5; cc.strokeRect(A.X, A.Y, A.W, A.H);
+    cc.lineWidth = 0.8; cc.strokeRect(A.X - 6, A.Y - 6, A.W + 12, A.H + 12);
+    // the north point
+    const nx = A.X + A.W - 34, ny = A.Y + 44;
+    cc.fillStyle = K.north; cc.beginPath(); cc.moveTo(nx, ny - 22); cc.lineTo(nx + 8, ny + 6); cc.lineTo(nx, ny); cc.lineTo(nx - 8, ny + 6); cc.closePath(); cc.fill();
+    cc.font = "bold 15px " + FONT; cc.textAlign = "center"; cc.fillText("N", nx, ny + 24);
+    // the scale
+    if (M.frame) {
+      const km = M.frame.sc * 5000 > 220 ? 2 : 5, L = M.frame.sc * km * 1000, sx = A.X + 18, sy = A.Y + A.H - 22;
+      cc.fillStyle = "rgba(236,228,204,0.85)"; cc.fillRect(sx - 8, sy - 20, L + 70, 32);
+      for (let i = 0; i < 4; i++) { cc.fillStyle = i % 2 ? "#ece4cc" : K.edge; cc.fillRect(sx + i * L / 4, sy, L / 4, 6); }
+      cc.strokeStyle = K.edge; cc.lineWidth = 1; cc.strokeRect(sx, sy, L, 6);
+      cc.fillStyle = K.edge; cc.font = "12px " + FONT; cc.textAlign = "left";
+      cc.fillText("0", sx - 3, sy - 4); cc.fillText(km + " km", sx + L - 8, sy - 4);
+    }
+    // the key
+    const KEY = [
+      ["capital", "us", "our capital"], ["capital", "them", "enemy capital"], ["seat", "seat", "seat of government"],
+      ["station", "us", "air station"], ["bunker", "us", "bunker"], ["front", "them", "the front"],
+      ["strike", "us", "strike ordered"], ["strike", "us", "strike landed", true],
+    ];
+    cc.font = "14px " + FONT; cc.textAlign = "left";
+    const ky = A.Y + A.H + 34;
+    for (let i = 0; i < KEY.length; i++) {
+      const k = KEY[i], kx = A.X + 18 + (i % 2) * (A.W / 2), yy = ky + Math.floor(i / 2) * 30;
+      if (k[0] === "front") {
+        cc.fillStyle = K.us; cc.fillRect(kx - 10, yy - 5, 22, 3);
+        cc.fillStyle = K.them; cc.fillRect(kx - 10, yy + 1, 22, 3);
+      } else mapSymbol(cc, { shape: k[0], done: !!k[3] }, kx, yy, K[k[1]] || K.label, K);
+      cc.fillStyle = K.legend; cc.fillText(k[2], kx + 22, yy + 5);
+    }
+    cc.restore();
   }
 
   // ============================================================
@@ -3378,6 +4167,10 @@
       // repaint the board while somebody is in the room (1s cadence)
       boardT -= 0.12;
       if (inside && boardT <= 0) { boardT = 1.0; paintBoard(); }
+      // the war map: again after an event on the bus, or once the borders
+      // it prints have been drawn up (borders.js builds them a slice a frame)
+      const WM = ROOM.warMap;
+      if (WM && (warMapDirty || (!WM.countries && CBZ.countryList && (CBZ.countryList(true) || []).length))) warMapRefresh();
     }
     embodyT -= dt;
     if (embodyT <= 0) { embodyT = 2.0; embodySafehouses(); }
@@ -3397,6 +4190,7 @@
     try { tickBallotDay(d); } catch (e) { try { console.error("[presidency] ballot tick failed", e); } catch (e2) {} }
     try { tickFallsDay(d); } catch (e) { try { console.error("[presidency] falls tick failed", e); } catch (e2) {} }
     try { paintBoard(); } catch (e) {}
+    warMapDirty = true;          // a new day: the line has moved, the date on the sheet
   });
 
   // ============================================================
@@ -3634,6 +4428,7 @@
       wasPresident: !!S.wasPresident, lastSeatId: S.lastSeatId || null,
       terms: S.terms | 0, voteDay: S.voteDay, campaignFor: S.campaignFor,
       attacksSeen: S.attacksSeen | 0,
+      strikes: (S.strikes || []).slice(-12),
       cabinet: S.cabinet ? JSON.parse(JSON.stringify(S.cabinet)) : null,
       staff: S.staff ? JSON.parse(JSON.stringify(S.staff)) : null,
       politics: S.politics && S.politics.groups ? JSON.parse(JSON.stringify(S.politics)) : null,
@@ -3662,6 +4457,7 @@
     // whatever has already happened, so an old blob does not price every past
     // attack into today's scandal.
     S.attacksSeen = obj.attacksSeen != null ? (obj.attacksSeen | 0) : (S.attacksDone | 0);
+    S.strikes = Array.isArray(obj.strikes) ? obj.strikes.filter(function (q) { return q && isFinite(q.x) && isFinite(q.z); }).slice(-12) : [];
     S.cabinet = obj.cabinet && typeof obj.cabinet === "object" ? obj.cabinet : null;
     S.staff = obj.staff && typeof obj.staff === "object" ? obj.staff : null;
     S.politics = obj.politics && typeof obj.politics === "object" ? obj.politics : {};

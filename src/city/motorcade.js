@@ -241,12 +241,23 @@
      east side to the foot of the steps heading west (so the rear door the
      President uses faces the house), and LEAVES round the west side and down
      the drive on x = +2.5 — each lane on the approach road's matching lane.
+
+     THE LINE ACROSS THE COURT. Under a hard regime president_regime.js lays a
+     sandbag breastwork across the court at govcomplex.js's layout.barrierZ
+     (40 m in front of the centre), with a gap on the axis for the drive. The
+     column used to cut across the court corner to corner (from the drive at
+     57 to the ring at 22 m out) and drove through the bags 13 m off the
+     axis. Now each lane runs straight up the drive into the gap and bends to
+     its side of the ring only as it clears the line: 1.8 m clear of the bags
+     and 2.7 m clear of the island's kerb for a 2.2 x 6 m car on the filleted
+     path (checked on roadgraph's own fillets, and by driving the column out).
      ============================================================ */
   const DOOR_L = { x: 0, z: -4.5 };
   function courtPoints(site, kind) {
     const cx = site.cx, cz = site.cz, G = site.gate.z - cz, gx = site.gate.x - cx;
     const W = function (x, z) { return { x: cx + x, z: cz + z }; };
     const ring = [[22, 28], [24, 8], [14, -3.5], [DOOR_L.x, DOOR_L.z], [-14, -3.5], [-24, 8], [-22, 28]];
+    const LY = site.layout, bz = LY && isFinite(LY.barrierZ) ? LY.barrierZ - cz : 40;
     let L;
     if (Math.abs(site.gate.z - site.rect.maxZ) > 2 || G < 60) {
       // not the layout we know: a plain straight run from the steps to the gate
@@ -254,9 +265,9 @@
         ? [[-30, DOOR_L.z], [0, DOOR_L.z], [gx, G - 6], [gx, G + 0.5]]
         : [[gx, G + 0.5], [gx, G - 6], [30, DOOR_L.z], [0, DOOR_L.z], [-40, DOOR_L.z]];
     } else if (kind === "dep") {
-      L = ring.concat([[-10, 44], [gx + 2.5, 57], [gx + 2.5, G - 8], [gx + 2.5, G + 0.5]]);
+      L = ring.concat([[-4, bz - 5], [2.5, bz + 3], [gx + 2.5, 57], [gx + 2.5, G - 8], [gx + 2.5, G + 0.5]]);
     } else {
-      L = [[gx - 2.5, G + 0.5], [gx - 2.5, G - 8], [gx - 2.5, 57], [10, 44]].concat(ring);
+      L = [[gx - 2.5, G + 0.5], [gx - 2.5, G - 8], [gx - 2.5, 57], [-2.5, bz + 3], [4, bz - 5]].concat(ring);
     }
     return L.map(function (p) { return W(p[0], p[1]); });
   }
@@ -2008,6 +2019,12 @@
     _stage: function () { return ensureStaged(true); },
     _teardown: function () { teardown(true); },
     _math: { makePath: makePath, pathAt: pathAt, capAt: capAt, projectS: projectS, uTurn: uTurn },
+    // the motor court's two drives (kind "arr" | "dep"), filleted as the column drives them
+    _court: function (kind) {
+      const s = mansion(); if (!s) return null;
+      const pts = courtPoints(s, kind === "arr" ? "arr" : "dep");
+      return makePath(pts, courtRadii(pts.length), slowZones());
+    },
     // the column's parts, for a convoy that is not the President's
     // (city/hitman_m_army.js): a parked escort car, a car posed on a path, a
     // body in a seat and out of it, the road part of a trip

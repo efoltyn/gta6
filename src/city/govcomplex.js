@@ -6710,27 +6710,43 @@
     return (out && out.anchors) ? out.anchors : [];
   }
 
-  // one shell, floor by floor. `list` is the registry row; its LAST entry
-  // repeats for every storey above it, which is how a five-storey annex and a
-  // one-storey garage share one declaration.
-  function dressShell(bld, list, ledgerHost, vault) {
-    if (!bld || !list || !list.length || typeof bld.lbox !== "function") return 0;
-    const n = CBZ.interiorFloorCount ? CBZ.interiorFloorCount(bld) : 0;
-    if (n < 1) return 0;
-    let done = 0;
-    for (let k = 0; k < n; k++) {
-      const name = list[Math.min(k, list.length - 1)];
-      if (!name || name === "none") continue;
-      // NEVER dress a floor somebody else already dressed. The ledger is
-      // occupy.js's, and re-running its own idempotency rule here is what stops
-      // a re-occupied building from getting two floor coverings.
-      if (ledgerHost && ledgerHost._occupyProgrammed && ledgerHost._occupyProgrammed[k]) continue;
+  /* THE INSIDE, ONE FLOOR A PART. A complex's inside is a list of parts run
+     in order: for each shell its stair core first, then one part per floor,
+     then a part that closes the shell (the strongroom after the main hall's
+     floors). A part may hand back more parts (a shell hands back its
+     floors), which run next. Run back to back the parts are the old one-call
+     dressing exactly; a streamed site runs them over several frames (see
+     THE SITE IN PARTS in §6), because nineteen planned federal floors in one
+     call were the longest frame on the phone profile. */
+  // a streamed site's job: its shells, then up to SITE_PUMPS parts of inside
+  // (SITE_PUMP_MS each, at least one floor), then the rest and the people.
+  // The Bureau lists about 25 parts (its three shells' stair cores, floors
+  // and closings); a part left over at the end is run by the last one.
+  const SITE_PUMPS = 40, SITE_PUMP_MS = 4;
+  function runDress(Q, id, budgetMs) {
+    if (Q.i == null) Q.i = 0;
+    const t0 = budgetMs != null ? performance.now() : 0;
+    while (Q.i < Q.length) {
+      let more = null;
+      try { more = Q[Q.i++](); } catch (e) { console.error("[govcomplex] interiors " + id, e); }
+      if (more && more.length) Array.prototype.splice.apply(Q, [Q.i, 0].concat(more));
+      if (budgetMs != null && performance.now() - t0 >= budgetMs) break;
+    }
+    return Q.i >= Q.length;
+  }
+  // one floor of a shell. NEVER dress a floor somebody else already dressed:
+  // the ledger is occupy.js's, and re-running its own idempotency rule here is
+  // what stops a re-occupied building from getting two floor coverings.
+  function floorPart(bld, k, name, ledgerHost, vaultOf, st) {
+    return function () {
+      if (!name || name === "none") return;
+      if (ledgerHost && ledgerHost._occupyProgrammed && ledgerHost._occupyProgrammed[k]) return;
       let anchors = null;
-      try { anchors = dressFloor(bld, k, name, vault); } catch (e) { anchors = null; }
-      if (!anchors) continue;
-      done++;
+      try { anchors = dressFloor(bld, k, name, vaultOf ? vaultOf() : null); } catch (e) { anchors = null; }
+      if (!anchors) return;
+      st.got++;
       AUDIT.govFloors++;
-      if (!ledgerHost) continue;
+      if (!ledgerHost) return;
       ledgerHost._occupyProgrammed = ledgerHost._occupyProgrammed || Object.create(null);
       ledgerHost._occupyAnchors = ledgerHost._occupyAnchors || Object.create(null);
       ledgerHost._occupyProgrammed[k] = name;
@@ -6740,52 +6756,67 @@
           kind: a.kind, pose: a.pose, cushionH: a.cushionH, floorBelow: a.floorBelow,
         };
       });
-    }
-    return done;
+    };
   }
-
-  function dressComplex(site) {
-    if (!interiorsOn()) return 0;
+  // one shell, floor by floor, then done(floors dressed). `list` is the
+  // registry row; its LAST entry repeats for every storey above it, which is
+  // how a five-storey annex and a one-storey garage share one declaration.
+  function shellParts(bld, list, ledgerHost, vaultOf, done) {
+    const st = { got: 0 }, out = [];
+    if (bld && list && list.length && typeof bld.lbox === "function") {
+      const n = CBZ.interiorFloorCount ? CBZ.interiorFloorCount(bld) : 0;
+      for (let k = 0; k < n; k++) out.push(floorPart(bld, k, list[Math.min(k, list.length - 1)], ledgerHost, vaultOf, st));
+    }
+    out.push(function () { done(st.got); });
+    return out;
+  }
+  function dressParts(site) {
+    const T = [];
+    if (!interiorsOn()) return T;
     const plan = site.def.interiors;
-    if (!plan) return 0;
+    if (!plan) return T;
     const mainB = site.lot && site.lot.building;
     // civic() hands the lot a SHALLOW COPY of the building record, and that copy
     // is what occupy.js's bldOf(lot) returns — so the ledger has to be stamped
     // on THAT object or the two files will not agree about which floors are
     // dressed. Both share every closure (lbox, clearFloorPoint) and the
     // shaftRects array by reference, so drawing through either is identical.
-    let n = 0;
     if (mainB && plan.main) {
-      if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
-        try { CBZ.cityStairCore(site.lot, site.def.stairSide ? { side: site.def.stairSide } : undefined); } catch (e) {}
-      }
-      // THE STRONGROOM IS RESERVED BEFORE ANYTHING IS FURNISHED and built after,
-      // for the same reason the stair core is asked for first: the bay it takes
-      // out of the plate has to be known to the programs, and its own walls have
-      // to stand on a floor covering that is already down.
-      const vault = planStrongroom(site, mainB);
-      const got = dressShell(mainB, plan.main, mainB, vault);
-      n += got;
-      if (got) AUDIT.govBuildings++; else AUDIT.govBare++;
-      mainB._govDressed = got;
-      if (vault) { try { buildStrongroom(site, vault); } catch (e) { console.error("[govcomplex] strongroom " + site.id, e); } }
+      let vault = null;
+      T.push(function () {
+        if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
+          try { CBZ.cityStairCore(site.lot, site.def.stairSide ? { side: site.def.stairSide } : undefined); } catch (e) {}
+        }
+        // THE STRONGROOM IS RESERVED BEFORE ANYTHING IS FURNISHED and built after,
+        // for the same reason the stair core is asked for first: the bay it takes
+        // out of the plate has to be known to the programs, and its own walls have
+        // to stand on a floor covering that is already down.
+        vault = planStrongroom(site, mainB);
+        return shellParts(mainB, plan.main, mainB, function () { return vault; }, function (got) {
+          if (got) AUDIT.govBuildings++; else AUDIT.govBare++;
+          mainB._govDressed = got;
+          if (vault) { try { buildStrongroom(site, vault); } catch (e) { console.error("[govcomplex] strongroom " + site.id, e); } }
+        });
+      });
     }
     for (let i = 0; i < _shells.length; i++) {
       const s = _shells[i];
       if (s.site !== site.id) continue;
       if (site.lot && s.b === site.lot._rawMain) continue;   // the main hall, already done
-      if (!plan.aux) { AUDIT.govBare++; continue; }
-      if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
-        try { CBZ.cityStairCore({ building: s.b }); } catch (e) {}
-      }
+      if (!plan.aux) { T.push(function () { AUDIT.govBare++; }); continue; }
       // an annex has no lot and nothing will ever occupy it, so it carries no
       // ledger — it is dressed once and that is the whole of its life.
-      const got = dressShell(s.b, plan.aux, null);
-      n += got;
-      if (got) AUDIT.govBuildings++; else AUDIT.govBare++;
-      s.b._govDressed = got;
+      T.push(function () {
+        if (CFG.OCCUPY_STAIRS !== false && CBZ.cityStairCore) {
+          try { CBZ.cityStairCore({ building: s.b }); } catch (e) {}
+        }
+        return shellParts(s.b, plan.aux, null, null, function (got) {
+          if (got) AUDIT.govBuildings++; else AUDIT.govBare++;
+          s.b._govDressed = got;
+        });
+      });
     }
-    return n;
+    return T;
   }
 
   /* ====================================================================
@@ -7428,10 +7459,22 @@
          freed (the rooms draw into the shells' own groups, and the module's
          ledgers are written once). A site in range at boot (City Hall and the
          County Jail downtown) is built right here exactly as before. The
-         principal is posted by the tick (§7) once his site is built. */
+         principal is posted by the tick (§7) once his site is built.
+
+         THE SITE IN PARTS. The job is handed as an ARRAY of parts, which
+         core/citystream.js runs over several frames (as many parts a frame as
+         its share allows) and joins to the scene whole after the last: the
+         shells first, then the inside a floor at a time (dressParts, drained
+         SITE_PUMP_MS a part), then the road and the people. Measured on the
+         phone profile (the phone device class, the CPU slowed 4x, driving
+         in): the Bureau Headquarters used to go up in ONE frame, shells and
+         the nineteen planned federal floors of its three buildings together.
+         A site built at boot runs the same parts back to back. */
       site.seatPoint = { x: site.cx, z: site.cz + 6, face: 0 };
       site.gate = { x: site.cx, z: site.rect.maxZ };
-      const drawSite = (function (site, def) { return function () {
+      const siteParts = (function (site, def) {
+        let Q = null;                      // the inside still to dress (dressParts)
+        const shells = function () {
         // Re-entry cleanup when a freed mobile site streams back in
         for (let k = _shells.length - 1; k >= 0; k--) if (_shells[k] && _shells[k].site === def.id) _shells.splice(k, 1);
         for (let k = _bays.length - 1; k >= 0; k--) if (_bays[k] && _bays[k].site === def.id) _bays.splice(k, 1);
@@ -7467,21 +7510,23 @@
           site.seatPoint = { x: site.cx, z: site.cz + 6, face: 0 };
         }
 
-        // ---- THE INSIDE (§5c) ----------------------------------------------
-        const dressIt = function () { try { dressComplex(site); } catch (e) { console.error("[govcomplex] interiors " + def.id, e); } };
+        // ---- THE INSIDE (§5c): listed now, dressed by the parts that follow.
+        // A site built at boot on a phone and far from the player keeps its
+        // inside for the tick (§7) to dress when he comes within 65 m.
+        Q = null;
         const _sGov = CBZ.slice, _pGov = CBZ.player;
         const _gx = (_pGov && _pGov.pos && (_pGov.pos.x || _pGov.pos.z)) ? _pGov.pos.x : (_sGov ? _sGov.x : 0);
         const _gz = (_pGov && _pGov.pos && (_pGov.pos.x || _pGov.pos.z)) ? _pGov.pos.z : (_sGov ? _sGov.z : 0);
         const _govFar = CBZ.deviceClass === "phone" && !site.job &&
           Math.hypot(Math.max(site.rect.minX - _gx, 0, _gx - site.rect.maxX), Math.max(site.rect.minZ - _gz, 0, _gz - site.rect.maxZ)) > 75;
-        if (_govFar) {
-          site._pendingDress = dressIt;
-        } else {
-          // NEVER FREED independently of its parent shell job (when site.job frees on mobile,
-          // freeJob frees this child job AND the shells together cleanly).
-          const ij = CBZ.sliceAt ? CBZ.sliceAt(site.rect, dressIt, { name: "gov interiors " + def.id }) : (dressIt(), null);
-          if (ij) ij.noFree = true;
-        }
+        if (_govFar) site._pendingDress = function () { runDress(dressParts(site), def.id); };
+        else Q = dressParts(site);
+        };
+        // a few milliseconds of the inside (at least one floor) a part
+        const pump = function () { if (Q) runDress(Q, def.id, SITE_PUMP_MS); };
+        const finish = function () {
+        if (Q) runDress(Q, def.id);
+        Q = null;
 
         // ---- the road, then the people (once per world, idempotent on re-entry)
         if (!site._linkedOnce) {
@@ -7524,11 +7569,17 @@
         // a site built late flushes its own flags (the boot flushes every site's at the end)
         if (site.job && CBZ.flags) { try { CBZ.flags.flush(); } catch (e) {} }
         if (site.job && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-      }; })(site, def);
+        };
+        const parts = [shells];
+        for (let i = 0; i < SITE_PUMPS; i++) parts.push(pump);
+        parts.push(finish);
+        return parts;
+      })(site, def);
+      const drawSite = function () { for (let i = 0; i < siteParts.length; i++) siteParts[i](); };
       const streamIt = CFG.GOV_SITE_STREAM !== false && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CBZ.sliceKeepsRect &&
         !CBZ.sliceKeepsRect(site.rect.minX, site.rect.maxX, site.rect.minZ, site.rect.maxZ);
       if (streamIt) {
-        site.job = CBZ.sliceAt(site.rect, drawSite, { name: "gov site " + def.id });
+        site.job = CBZ.sliceAt(site.rect, siteParts, { name: "gov site " + def.id });
         // Allow visited far govcomplex sites to free cleanly on mobile when player leaves
         if (site.job) site.job.noFree = !CBZ.isMobileDevice;
       } else {
