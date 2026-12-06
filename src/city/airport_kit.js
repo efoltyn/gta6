@@ -311,7 +311,9 @@
         // brass divider strips on a 2 m grid (the texture is 2 m)
         x.fillStyle = "#a88f5a"; x.fillRect(0, 0, W, 2); x.fillRect(0, 0, 2, H);
       });
-      return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.35, metalness: 0.0, envMap: CBZ.ENV || null });
+      // (the colour is a multiplier: at full white the lit floor burned out to
+      // blank paper and the chips and brass strips vanished)
+      return new THREE.MeshStandardMaterial({ color: 0xa6a6a6, map: tex, roughness: 0.35, metalness: 0.0, envMap: CBZ.ENV || null });
     });
   };
   // profiled metal cladding panel in a colour (hangars, sheds, gables)
@@ -1227,11 +1229,34 @@
     g.name = "control-tower";
     const conc = [], dark = [], steel = [], glassG = [], white = [];
     const R8 = A / Math.cos(Math.PI / 8), side = 2 * A * Math.tan(Math.PI / 8);
-    const shaft = new THREE.CylinderGeometry(R8 * 0.94, R8, H, 8, 1, true);
-    shaft.rotateY(Math.PI / 8);
-    uvScale(shaft, side * 8 / 2, H / 2);
-    shaft.translate(0, H / 2, 0);
-    conc.push(shaft);
+    // the shaft: eight flat faces, tapering 6 % to the top. o.door {w, h} cuts
+    // a real doorway in the +z face (it used to be a card stuck on the wall).
+    {
+      const pos = [], uv = [], A8 = Math.PI / 8, R0 = R8, R1 = R8 * 0.94;
+      const quad = function (a, b, c, d, u0, u1) {      // a,b bottom (left,right), c,d top (right,left)
+        pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], a[0], a[1], a[2], c[0], c[1], c[2], d[0], d[1], d[2]);
+        uv.push(u0, a[1] / 2, u1, b[1] / 2, u1, c[1] / 2, u0, a[1] / 2, u1, c[1] / 2, u0, d[1] / 2);
+      };
+      for (let k = 0; k < 8; k++) {
+        const a0 = k * 2 * A8 - A8, a1 = a0 + 2 * A8;
+        const at = function (ang, y) { const r = R0 + (R1 - R0) * y / H; return [Math.sin(ang) * r, y, Math.cos(ang) * r]; };
+        const u0 = k * side / 2, u1 = (k + 1) * side / 2;
+        if (k === 0 && o.door) {
+          const dw = o.door.w / 2, dh = o.door.h;
+          const face = function (x, y) { const r = R0 + (R1 - R0) * y / H; return [x, y, Math.cos(A8) * r]; };
+          quad(at(a0, dh), at(a1, dh), at(a1, H), at(a0, H), u0, u1);                 // above the door
+          quad(at(a0, 0), face(-dw, 0), face(-dw, dh), at(a0, dh), u0, u0 + 0.05);    // the two jamb strips
+          quad(face(dw, 0), at(a1, 0), at(a1, dh), face(dw, dh), u1 - 0.05, u1);
+        } else {
+          quad(at(a0, 0), at(a1, 0), at(a1, H), at(a0, H), u0, u1);
+        }
+      }
+      const shaft = new THREE.BufferGeometry();
+      shaft.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      shaft.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      shaft.computeVertexNormals();
+      conc.push(shaft);
+    }
     for (let y = 3.5; y < H - 1; y += 3.5) {
       const r = R8 * (1 - 0.06 * y / H) + 0.02;
       const b = new THREE.CylinderGeometry(r, r, 0.06, 8, 1, true);
@@ -1307,7 +1332,25 @@
     // sill upstand (both faces), then REAL breakable raked Executive-grade glass
     white.push(loft(plan, H, plan, sillTop, 1));
     white.push(loft(offsetPoly(plan, -0.14), H, offsetPoly(plan, -0.14), sillTop, 1, true));
-    white.push(cap(plan, sillTop));
+    // the top of the sill: a ring as wide as the upstand. (It was one cap over
+    // the whole cab plan, a lid at desk height: the controller stood buried
+    // to the chest in it and the console under it was never seen.)
+    {
+      const inner = offsetPoly(plan, -0.14), pos = [];
+      for (let i = 0; i < plan.length; i++) {
+        const a = plan[i], b = plan[(i + 1) % plan.length], c = inner[(i + 1) % plan.length], d = inner[i];
+        pos.push(a[0], sillTop, a[1], c[0], sillTop, c[1], b[0], sillTop, b[1], a[0], sillTop, a[1], d[0], sillTop, d[1], c[0], sillTop, c[1]);
+      }
+      const ring = new THREE.BufferGeometry();
+      ring.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      ring.computeVertexNormals();
+      if (ring.attributes.normal.getY(0) < 0) {
+        const q = ring.attributes.position;
+        for (let i = 0; i < q.count; i += 3) { const x = q.getX(i + 1), y = q.getY(i + 1), z = q.getZ(i + 1); q.setXYZ(i + 1, q.getX(i + 2), q.getY(i + 2), q.getZ(i + 2)); q.setXYZ(i + 2, x, y, z); }
+        ring.computeVertexNormals();
+      }
+      white.push(ring);
+    }
     if (CBZ.addBreakableGlass) {
       const twYaw = o.worldYaw || 0;
       const toWFn = o.worldPt || function (lx2, lz2) { return [x + lx2, z + lz2]; };
@@ -1423,7 +1466,7 @@
   P.jetBridge = function (parent, o, root) {
     const g = new THREE.Group();
     g.name = "jet-bridge";
-    const skin = [], dark = [], rubber = [], glassG = [], conc = [], glassRecs = [];
+    const skin = [], dark = [], rubber = [], glassG = [], conc = [], glassRecs = [], rail = [], lights = [];
     const jbGlass = (CBZ.addBreakableGlass && o.worldPt) ? function (lx, ly, lz, w, h, d, lyaw, lrx) {
       const recs = CBZ.addBreakableGlass(g, {
         x: lx, y: ly, z: lz, w: w, h: h, d: d,
@@ -1444,6 +1487,11 @@
       const yaw = Math.atan2(o.wnx, o.wnz);
       skin.push(put(boxM(2.9, 0.25, L, 1), mx, o.ya - 0.12, mz, yaw));
       skin.push(put(boxM(3.0, 0.2, L, 1), mx, o.ya + TH - 0.1, mz, yaw));
+      // what you walk on and under: a rubber floor, a light strip (it was bare
+      // steel plate inside, the same sheet as the walls)
+      rubber.push(put(new THREE.BoxGeometry(2.6, 0.02, L), mx, o.ya + 0.014, mz, yaw));
+      rubber.push(put(new THREE.CylinderGeometry(RR - 0.12, RR - 0.12, 0.02, 20), o.ax, o.ya + 0.014, o.az));
+      lights.push(put(new THREE.BoxGeometry(0.3, 0.03, L - 0.4), mx, o.ya + TH - 0.215, mz, yaw));
       for (const sg of [-1, 1]) {
         const ox = Math.cos(yaw) * sg * 1.45, oz = -Math.sin(yaw) * sg * 1.45;
         skin.push(put(boxM(0.1, 1.0, L, 1), mx + ox, o.ya + 0.5, mz + oz, yaw));
@@ -1457,6 +1505,12 @@
     const cyaw = Math.atan2(o.nx, o.nz);             // cab local +z = away from the fuselage
     function cabPut(gg, lx, ly, lz) { gg.rotateY(cyaw); gg.translate(cx + lx * Math.cos(cyaw) + lz * Math.sin(cyaw), ly, cz - lx * Math.sin(cyaw) + lz * Math.cos(cyaw)); return gg; }
     skin.push(cabPut(boxM(cw, 0.25, cd, 1), 0, o.yb - 0.13, 0));
+    rubber.push(cabPut(new THREE.BoxGeometry(cw - 0.3, 0.02, cd - 0.1), 0, o.yb + 0.008, 0));
+    lights.push(cabPut(new THREE.BoxGeometry(1.6, 0.03, 0.3), 0, o.yb + ch - 0.225, 0.3));
+    // the operator's console by the door: a pedestal with a sloped panel and a joystick
+    dark.push(cabPut(new THREE.BoxGeometry(0.5, 0.95, 0.4), cw / 2 - 0.4, o.yb + 0.475, -cd / 2 + 0.45));
+    rail.push(cabPut(new THREE.BoxGeometry(0.46, 0.03, 0.36), cw / 2 - 0.4, o.yb + 0.965, -cd / 2 + 0.45));
+    dark.push(cabPut(new THREE.CylinderGeometry(0.015, 0.015, 0.12, 6), cw / 2 - 0.4, o.yb + 1.04, -cd / 2 + 0.45));
     skin.push(cabPut(boxM(cw + 0.1, 0.22, cd, 1), 0, o.yb + ch - 0.1, 0));
     for (const sg of [-1, 1]) {
       skin.push(cabPut(boxM(0.1, 1.0, cd, 1), sg * cw / 2, o.yb + 0.5, 0));
@@ -1494,6 +1548,14 @@
       const s0 = sc[0], s1 = sc[1], w = sc[2], h = sc[3], len = s1 - s0, sm = (s0 + s1) / 2;
       skin.push(tun(boxM(w, 0.22, len, 1), sm, 0, -0.11));
       skin.push(tun(boxM(w + 0.1, 0.18, len, 1), sm, 0, h - 0.09));
+      // ribbed rubber underfoot with its cross ribs, a handrail down each side on brackets, lights overhead
+      rubber.push(tun(new THREE.BoxGeometry(w - 0.3, 0.02, len), sm, 0, 0.012));
+      for (let s = s0 + 0.4; s < s1 - 0.2; s += 0.8) rubber.push(tun(new THREE.BoxGeometry(w - 0.34, 0.012, 0.05), s, 0, 0.026));
+      lights.push(tun(new THREE.BoxGeometry(0.3, 0.03, len - 0.8), sm, 0, h - 0.2));
+      for (const sg of [-1, 1]) {
+        rail.push(tun(new THREE.BoxGeometry(0.045, 0.045, len - 0.3), sm, sg * (w / 2 - 0.13), 0.98));
+        for (let s = s0 + 0.6; s < s1 - 0.3; s += 1.2) rail.push(tun(new THREE.BoxGeometry(0.1, 0.03, 0.03), s, sg * (w / 2 - 0.08), 0.95));
+      }
       for (const sg of [-1, 1]) {
         skin.push(tun(boxM(0.08, 0.95, len, 1), sm, sg * w / 2, 0.47));
         skin.push(tun(boxM(0.08, 0.5, len, 1), sm, sg * w / 2, h - 0.43));
@@ -1524,6 +1586,10 @@
     addMerged(g, skin, P.steelMat(0xd5d9dd), { cast: true });
     addMerged(g, dark, cmat(0x3a4046), { cast: true });
     addMerged(g, rubber, cmat(0x1b1d20), { cast: true });
+    addMerged(g, rail, P.steelMat(0x8c9298), {});
+    // (one shared fitting material: a bridge is rebuilt every time it docks, and a
+    // day/night lamp of its own each time would pile up in the night list)
+    addMerged(g, lights, once("jb|light", function () { return mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }); }), {});
     addMerged(g, glassG, P.glassMat(0.5), { cast: false, receive: false });
     addMerged(g, conc, P.concreteMat(), { cast: true });
     parent.add(g);
@@ -2075,31 +2141,76 @@
     const W = o.w || 72, D = o.d || 32, NL = o.levels || 3, FH = 3.1;
     const g = new THREE.Group();
     g.name = "car-park";
-    const conc = [], dark = [], glassG = [], white = [], lit = [], yellow = [];
+    const conc = [], dark = [], glassG = [], white = [], lit = [], yellow = [], steel = [], red = [];
     const cols = [], plats = [];
     const coreW = 5.2;
     const x0 = -W / 2 + coreW, x1 = W / 2 - coreW;           // the deck between the two cores
+    /* THE RAMPS. One straight ramp a storey, 22 m long, in one of two slots:
+       even ramps along the +z side climbing toward +x, odd ramps along the -z
+       side climbing back toward -x, so a car comes off one, crosses the deck
+       and turns onto the next. The deck over each ramp is cut open above it
+       (it used to be whole: every ramp ran up into the underside of a slab). */
+    const RL = 22, RWd = 6.5, slotZ = D / 2 - 5;
+    const rampOf = function (L) { const s = L % 2 === 0 ? 1 : -1; return { z: s * slotZ, dir: s }; };
+    const bayClear = RL / 2 + 1.6;                           // no bays where a ramp starts, lands or is cut through
+    const bays = function (y) {
+      for (let x = x0 + 1.2; x < x1 - 1; x += 2.5) for (const sg of [-1, 1]) {
+        if (Math.abs(x) < bayClear) continue;
+        white.push(put(new THREE.BoxGeometry(0.1, 0.01, 5), x, y + 0.006, sg * (D / 2 - 3)));
+        if (Math.abs(x + 1.25) >= bayClear && x + 1.25 < x1 - 1) yellow.push(put(new THREE.BoxGeometry(1.6, 0.12, 0.2), x + 1.25, y + 0.06, sg * (D / 2 - 1.1)));
+      }
+    };
+    bays(0.04);
     for (let L = 1; L <= NL; L++) {
-      const y = L * FH;
-      conc.push(put(boxM(x1 - x0, 0.3, D, 2), (x0 + x1) / 2, y - 0.15, 0));
-      // spandrel upstands (1.1 m) on the long sides and ends
+      const y = L * FH, r = rampOf(L - 1);                   // this deck's well is over the ramp below
+      const hx0 = -RL / 2, hx1 = RL / 2, hz0 = r.z - RWd / 2, hz1 = r.z + RWd / 2;
+      for (const q of [[x0, x1, -D / 2, hz0], [x0, x1, hz1, D / 2], [x0, hx0, hz0, hz1], [hx1, x1, hz0, hz1]]) {
+        if (q[1] - q[0] < 0.05 || q[3] - q[2] < 0.05) continue;
+        conc.push(put(boxM(q[1] - q[0], 0.3, q[3] - q[2], 2), (q[0] + q[1]) / 2, y - 0.15, (q[2] + q[3]) / 2));
+        plats.push([(q[0] + q[1]) / 2, (q[2] + q[3]) / 2, q[1] - q[0], q[3] - q[2], y]);
+      }
+      // an upstand round the well: both long sides and the low end (the high end is where the ramp arrives)
+      const lowX = r.dir > 0 ? hx0 : hx1;
+      for (const z of [hz0, hz1]) {
+        conc.push(put(boxM(RL, 1.05, 0.2, 1), 0, y + 0.52, z));
+        cols.push([0, z, RL, 0.25, 0, y - 0.3, y + 1.1]);
+      }
+      conc.push(put(boxM(0.2, 1.05, RWd, 1), lowX, y + 0.52, r.z));
+      cols.push([lowX, r.z, 0.25, RWd, 0, y - 0.3, y + 1.1]);
+      // spandrel upstands (1.1 m) on the long sides, and across the short ends clear of the cores
       for (const sg of [-1, 1]) {
         conc.push(put(boxM(x1 - x0, 1.05, 0.25, 1), (x0 + x1) / 2, y + 0.52, sg * (D / 2 - 0.12)));
         cols.push([(x0 + x1) / 2, sg * (D / 2 - 0.12), x1 - x0, 0.3, 0, y - 0.3, y + 1.1]);
+        const ez0 = -D / 2 + 4.0, ez1 = D / 2;
+        conc.push(put(boxM(0.25, 1.05, ez1 - ez0, 1), sg * (W / 2 - coreW - 0.12), y + 0.52, (ez0 + ez1) / 2));
+        cols.push([sg * (W / 2 - coreW - 0.12), (ez0 + ez1) / 2, 0.3, ez1 - ez0, 0, y - 0.3, y + 1.1]);
       }
-      // bay lines + wheel stops
-      for (let x = x0 + 1.2; x < x1 - 1; x += 2.5) for (const sg of [-1, 1]) {
-        white.push(put(new THREE.BoxGeometry(0.1, 0.01, 5), x, y + 0.006, sg * (D / 2 - 3)));
-      }
-      for (let x = x0 + 2.45; x < x1 - 1; x += 2.5) for (const sg of [-1, 1]) {
-        yellow.push(put(new THREE.BoxGeometry(1.6, 0.12, 0.2), x, y + 0.06, sg * (D / 2 - 1.1)));
-      }
+      bays(y);
       // deck soffit lights for the level below
-      for (let x = x0 + 4; x < x1 - 2; x += 7.8) for (const z of [-D / 4, D / 4]) lit.push(put(new THREE.BoxGeometry(1.2, 0.05, 0.2), x, y - 0.33, z));
-      // walkable: one platform per deck (a car park is on the world grid)
-      plats.push([(x0 + x1) / 2, 0, x1 - x0, D, y]);
+      for (let x = x0 + 4; x < x1 - 2; x += 7.8) for (const z of [-D / 4, D / 4]) {
+        if (Math.abs(x) < RL / 2 && Math.abs(z - r.z) < RWd / 2 + 1) continue;
+        lit.push(put(new THREE.BoxGeometry(1.2, 0.05, 0.2), x, y - 0.33, z));
+      }
     }
-    for (let x = x0 + 4; x < x1 - 2; x += 7.8) for (const z of [-D / 4, D / 4]) lit.push(put(new THREE.BoxGeometry(1.2, 0.05, 0.2), x, FH - 0.33, z));
+    // the ramps themselves: the slab, a kerb up each edge, and a run of low steps the body can climb
+    for (let L = 0; L < NL; L++) {
+      const r = rampOf(L), yA = L * FH, ang = Math.atan2(FH, RL) * r.dir, len = Math.hypot(RL, FH);
+      const q = boxM(len, 0.3, RWd - 0.4, 1);
+      q.rotateZ(ang); q.translate(0, yA + FH / 2 - 0.15, r.z);
+      conc.push(q);
+      for (const sg of [-1, 1]) {
+        const k = boxM(len, 0.25, 0.2, 1);
+        k.rotateZ(ang); k.translate(0, yA + FH / 2 + 0.12, r.z + sg * (RWd / 2 - 0.3));
+        conc.push(k);
+      }
+      for (let i = 0; i < 6; i++) {                          // the centre line up it
+        const t = (i + 0.5) / 6, w = put(new THREE.BoxGeometry(1.6, 0.012, 0.12), 0, 0, 0, 0, 0, ang);
+        w.translate(r.dir * (-RL / 2 + RL * t), yA + FH * t + 0.012, r.z);
+        white.push(w);
+      }
+      const n = Math.ceil(FH / 0.38);
+      for (let k = 0; k < n; k++) plats.push([r.dir * (-RL / 2 + RL * (k + 0.5) / n), r.z, RL / n + 0.05, RWd - 0.4, yA + FH * (k + 1) / n]);
+    }
     // columns on a 7.8 m grid
     for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 7.8)) {
       for (const z of [-D / 2 + 0.4, 0, D / 2 - 0.4]) {
@@ -2107,54 +2218,143 @@
         cols.push([x, z, 0.5, 0.5, 0, 0, NL * FH]);
       }
     }
-    // roof level parapet + lamp posts
+    // roof level lamp posts
     for (let x = x0 + 6; x < x1; x += 12) for (const sg of [-1, 1]) {
       dark.push(put(new THREE.CylinderGeometry(0.07, 0.09, 5, 8), x, NL * FH + 2.5, sg * (D / 2 - 0.6)));
       lit.push(put(new THREE.BoxGeometry(0.5, 0.12, 0.3), x, NL * FH + 5.0, sg * (D / 2 - 0.9)));
     }
-    // the two stair / lift cores
+    /* THE TWO CORES, one at each end. Each is a lift in a glazed shaft with
+       doors on every level, a riser block beside it, a lobby in front, and a
+       dog-leg stair beyond the lobby: two half flights a storey round a half
+       landing, so every level is reached. (The stair was one flight a storey
+       that ran through a concrete wall and missed the upper deck.) */
     for (const sg of [-1, 1]) {
-      const cx = sg * (W / 2 - coreW / 2), H = NL * FH + 3.2;
-      conc.push(put(boxM(coreW, H, 0.3, 1), cx, H / 2, -D / 2 + 6));
-      conc.push(put(boxM(0.3, H, 6, 1), cx + sg * (coreW / 2 - 0.15), H / 2, -D / 2 + 3));
-      if (o && o.worldPt && CBZ.addBreakableGlass) {
-        const lz0 = -D / 2 + 1.5, lh = H - 0.5;
-        addKitGlass(g, o, cx, lh / 2, lz0 - 1.1, 2.2, lh, 0.06, 0, false);
-        addKitGlass(g, o, cx, lh / 2, lz0 + 1.1, 2.2, lh, 0.06, 0, false);
-        addKitGlass(g, o, cx - 1.1, lh / 2, lz0, 2.2, lh, 0.06, Math.PI / 2, false);
-        addKitGlass(g, o, cx + 1.1, lh / 2, lz0, 2.2, lh, 0.06, Math.PI / 2, false);
-      } else {
-        glassG.push(put(new THREE.BoxGeometry(2.2, H - 0.5, 2.2), cx, (H - 0.5) / 2, -D / 2 + 1.5));   // the lift shaft
-      }
-      dark.push(put(boxM(coreW + 0.4, 0.4, 6.4, 1), cx, H + 0.2, -D / 2 + 3));
-      cols.push([cx, -D / 2 + 1.5, 2.2, 2.2, 0, 0, H]);
-      // the stair: switchback flights from grade to each deck, platforms per tread
-      for (let L = 0; L < NL; L++) {
-        const yA = L * FH, n = 10, rise = FH / n;
-        for (let k = 0; k < n; k++) {
-          const y = yA + (k + 1) * rise;
-          const up = (L % 2 === 0);
-          const z = -D / 2 + 3.5 + (up ? k : n - 1 - k) * 0.28 + 0.8;
-          const sx = cx - sg * 0.9;
-          conc.push(put(boxM(1.6, 0.12, 0.3, 1), sx, y - 0.06, z));
-          plats.push([sx, z, 1.6, 0.34, y]);
+      const cx = sg * (W / 2 - coreW / 2), H = NL * FH + 3.0, zc = -D / 2;
+      const inner = cx - sg * coreW / 2, outer = cx + sg * coreW / 2;
+      // the outer wall, the back wall, the wall beyond the stair, the roof
+      conc.push(put(boxM(0.3, H, 6.9, 1), outer - sg * 0.15, H / 2, zc + 3.45));
+      conc.push(put(boxM(coreW, H, 0.3, 1), cx, H / 2, zc + 0.15));
+      conc.push(put(boxM(coreW, H, 0.3, 1), cx, H / 2, zc + 6.75));
+      cols.push([outer - sg * 0.15, zc + 3.45, 0.3, 6.9, 0, 0, H], [cx, zc + 0.15, coreW, 0.3, 0, 0, H], [cx, zc + 6.75, coreW, 0.3, 0, 0, H]);
+      dark.push(put(boxM(coreW + 0.4, 0.3, 7.3, 1), cx, H + 0.15, zc + 3.45));
+      // the riser block on the deck side of the lift
+      conc.push(put(boxM(2.3, H, 2.1, 1), inner + sg * 1.15, H / 2, zc + 1.35));
+      cols.push([inner + sg * 1.15, zc + 1.35, 2.3, 2.1, 0, 0, H]);
+      // the lift: a glazed shaft, the car standing at the ground, doors on every level
+      const lx = outer - sg * 1.5, lz = zc + 1.35;
+      if (o && o.worldPt && CBZ.addBreakableGlass) addKitGlass(g, o, lx, H / 2, lz + 1.05, 2.3, H - 0.4, 0.06, 0, false);
+      else glassG.push(put(new THREE.BoxGeometry(2.3, H - 0.4, 0.05), lx, H / 2, lz + 1.05));
+      cols.push([lx, lz, 2.3, 2.1, 0, 0, H]);
+      dark.push(put(new THREE.BoxGeometry(1.8, 2.3, 1.7), lx, 1.2, lz - 0.05));
+      steel.push(put(new THREE.BoxGeometry(0.04, 2.0, 0.04), lx - 0.6, H - 1.2, lz), put(new THREE.BoxGeometry(0.04, 2.0, 0.04), lx + 0.6, H - 1.2, lz));
+      for (let L = 0; L <= NL; L++) {
+        const y = L * FH, zf = lz + 1.1;
+        for (const e of [-1, 1]) {
+          dark.push(put(new THREE.BoxGeometry(0.1, 2.16, 0.1), lx + e * 0.6, y + 1.08, zf));
+          steel.push(put(new THREE.BoxGeometry(0.54, 2.06, 0.03), lx + e * 0.275, y + 1.04, zf));
         }
-        plats.push([cx - sg * 0.9, -D / 2 + 7.2, 1.8, 1.6, yA + FH]);   // the landing onto the deck
+        dark.push(put(new THREE.BoxGeometry(1.3, 0.12, 0.1), lx, y + 2.2, zf));
+        dark.push(put(new THREE.BoxGeometry(0.012, 2.06, 0.034), lx, y + 1.04, zf));
+        dark.push(put(new THREE.BoxGeometry(0.09, 0.2, 0.03), lx - sg * 0.82, y + 1.1, zf));
+        lit.push(put(new THREE.BoxGeometry(0.03, 0.03, 0.012), lx - sg * 0.82, y + 1.13, zf + 0.02));
+        lit.push(put(new THREE.BoxGeometry(0.2, 0.05, 0.012), lx, y + 2.2, zf + 0.055));
+        // the lobby slab on the upper levels, across the core to the deck edge
+        if (L > 0) {
+          conc.push(put(boxM(coreW - 0.3, 0.25, 1.5, 1), cx - sg * 0.15, y - 0.125, zc + 3.15));
+          plats.push([cx - sg * 0.15, zc + 3.15, coreW - 0.3 + 0.3, 1.5, y]);
+        }
+        lit.push(put(new THREE.BoxGeometry(0.9, 0.04, 0.16), cx, y + FH - 0.3, zc + 3.15));
       }
+      // the stair: slot A climbs away from the lobby to the half landing, slot B climbs back
+      const n = 5, rise = FH / (2 * n), going = 0.3, zs = zc + 3.9, zl = zs + n * going;
+      const xa = cx - sg * 0.62, xb = cx + sg * 0.62;
+      for (let L = 0; L < NL; L++) {
+        const yA = L * FH;
+        for (let k = 0; k < n; k++) {
+          const ya = yA + (k + 1) * rise, yb = yA + FH / 2 + (k + 1) * rise;
+          const za = zs + (k + 0.5) * going, zb2 = zl - (k + 0.5) * going;
+          conc.push(put(boxM(1.14, 0.14, going + 0.03, 1), xa, ya - 0.07, za));
+          conc.push(put(boxM(1.14, 0.14, going + 0.03, 1), xb, yb - 0.07, zb2));
+          plats.push([xa, za, 1.14, going + 0.04, ya]);
+          plats.push([xb, zb2, 1.14, going + 0.04, yb]);
+        }
+        // the half landing, and the strings and handrails of both flights
+        conc.push(put(boxM(2.4, 0.2, 1.2, 1), cx, yA + FH / 2 - 0.1, zl + 0.6));
+        plats.push([cx, zl + 0.6, 2.4, 1.2, yA + FH / 2]);
+        for (const fl of [[xa, yA, yA + FH / 2, zs, zl], [xb, yA + FH / 2, yA + FH, zl, zs]]) {
+          for (const e of [-1, 1]) {
+            steel.push(member(fl[0] + e * 0.59, fl[1] - 0.05, fl[3], fl[0] + e * 0.59, fl[2] - 0.05, fl[4], 0.05, 0.3));
+            steel.push(member(fl[0] + e * 0.59, fl[1] + 0.95, fl[3], fl[0] + e * 0.59, fl[2] + 0.95, fl[4], 0.045));
+            for (const t of [0, 0.5, 1]) steel.push(put(new THREE.BoxGeometry(0.04, 0.95, 0.04), fl[0] + e * 0.59, fl[1] + (fl[2] - fl[1]) * t + 0.47, fl[3] + (fl[4] - fl[3]) * t));
+          }
+        }
+        // a rail across the lobby's open edge either side of the stair, on the upper levels
+        if (L > 0) for (const e of [-1, 1]) {
+          const ra = cx + e * 1.25, rb = cx + e * (coreW / 2 - 0.3);
+          steel.push(member(ra, yA + 1.0, zs - 0.02, rb, yA + 1.0, zs - 0.02, 0.045));
+          steel.push(member(ra, yA + 0.5, zs - 0.02, rb, yA + 0.5, zs - 0.02, 0.03));
+          cols.push([(ra + rb) / 2, zs - 0.02, Math.abs(rb - ra), 0.12, 0, yA - 0.1, yA + 1.05]);
+        }
+      }
+      // roof level: the lobby rail, same thing
+      for (const e of [-1, 1]) {
+        const ra = cx + e * 1.25, rb = cx + e * (coreW / 2 - 0.3), y = NL * FH;
+        steel.push(member(ra, y + 1.0, zs - 0.02, rb, y + 1.0, zs - 0.02, 0.045));
+        cols.push([(ra + rb) / 2, zs - 0.02, Math.abs(rb - ra), 0.12, 0, y - 0.1, y + 1.05]);
+      }
+      steel.push(member(xa - 0.6, NL * FH + 1.0, zs - 0.02, xa + 0.6, NL * FH + 1.0, zs - 0.02, 0.045));
+      cols.push([xa, zs - 0.02, 1.2, 0.12, 0, NL * FH - 0.1, NL * FH + 1.05]);
+      // the pay machine in the ground lobby: a cabinet with a screen, a card slot and a coin tray
+      const px = inner + sg * 0.5, pz = zc + 3.2;
+      dark.push(put(new THREE.BoxGeometry(0.16, 0.06, 0.56), px, 0.03, pz));
+      yellow.push(put(new THREE.BoxGeometry(0.5, 1.6, 0.7), px, 0.86, pz));
+      dark.push(put(new THREE.BoxGeometry(0.02, 0.5, 0.5), px + sg * 0.255, 1.25, pz));
+      lit.push(put(new THREE.BoxGeometry(0.012, 0.22, 0.3), px + sg * 0.262, 1.35, pz));
+      steel.push(put(new THREE.BoxGeometry(0.03, 0.03, 0.14), px + sg * 0.265, 1.1, pz));
+      steel.push(put(new THREE.BoxGeometry(0.1, 0.03, 0.26), px + sg * 0.29, 0.75, pz));
+      cols.push([px, pz, 0.5, 0.7, 0, 0, 1.7]);
     }
-    // the internal ramp (split between decks), drawn: vehicles use the gate road
-    for (let L = 0; L < NL; L++) {
-      const yA = L * FH;
-      const q = boxM(22, 0.3, 6.5, 1);
-      q.rotateZ(Math.atan2(FH, 22) * (L % 2 ? -1 : 1));
-      q.translate(0, yA + FH / 2, D / 2 - 5);
-      conc.push(q);
+    /* HARNESS TRAP: no road record leads to this building (the game's cars use
+       the lot round it), so which end the way in belongs at is a guess: it is
+       put where the first ramp starts.
+       THE WAY IN, at the -x end on the +z side (where the first ramp starts):
+       a height bar on a goalpost, an island with the ticket machine and the
+       barrier, the arm down across the lane; the way out beside it, its arm up. */
+    {
+      const ex = x0 - 1.2, ez = slotZ;
+      for (const dz of [-RWd / 2 - 0.2, RWd / 2 + 0.2]) {
+        steel.push(put(new THREE.BoxGeometry(0.14, 2.7, 0.14), ex - 2.5, 1.35, ez + dz));
+        cols.push([ex - 2.5, ez + dz, 0.2, 0.2, 0, 0, 2.7]);
+      }
+      steel.push(put(new THREE.BoxGeometry(0.14, 0.14, RWd + 0.54), ex - 2.5, 2.7, ez));
+      yellow.push(put(new THREE.BoxGeometry(0.1, 0.16, RWd - 0.6), ex - 2.5, 2.25, ez));
+      for (const dz of [-2.2, 2.2]) steel.push(put(new THREE.CylinderGeometry(0.012, 0.012, 0.38, 4), ex - 2.5, 2.48, ez + dz));
+      for (let i = 0; i < 6; i++) dark.push(put(new THREE.BoxGeometry(0.105, 0.165, 0.3), ex - 2.5, 2.25, ez - 2.4 + i * 0.96));
+      for (const lane of [{ z: ez + 1.6, up: false }, { z: ez - 1.6, up: true }]) {
+        const iz = lane.z - 1.45;
+        conc.push(put(boxM(2.6, 0.16, 0.5, 1), ex, 0.08, iz));
+        yellow.push(put(new THREE.BoxGeometry(0.34, 1.15, 0.3), ex - 0.9, 0.74, iz));        // the ticket machine
+        dark.push(put(new THREE.BoxGeometry(0.2, 0.3, 0.02), ex - 0.9, 1.05, iz + 0.155));
+        lit.push(put(new THREE.BoxGeometry(0.14, 0.09, 0.012), ex - 0.9, 1.12, iz + 0.17));
+        dark.push(put(new THREE.BoxGeometry(0.36, 1.05, 0.36), ex + 0.7, 0.69, iz));         // the barrier's cabinet
+        cols.push([ex, iz, 2.6, 0.5, 0, 0, 1.3]);
+        const arm = new THREE.BoxGeometry(0.06, 0.1, 2.9), a = lane.up ? -1.35 : 0;
+        arm.translate(0, 0, 1.45); arm.rotateX(a); arm.translate(ex + 0.7, 1.0, iz + 0.18);
+        white.push(arm);
+        for (let i = 0; i < 4; i++) {
+          const b = new THREE.BoxGeometry(0.064, 0.104, 0.3);
+          b.translate(0, 0, 0.5 + i * 0.7); b.rotateX(a); b.translate(ex + 0.7, 1.0, iz + 0.18);
+          red.push(b);
+        }
+      }
     }
     addMerged(g, conc, P.concreteMat(0xc4c0b7), { cast: true });
     addMerged(g, dark, cmat(0x3a3f45), { cast: true });
+    addMerged(g, steel, P.steelMat(0x8c9298), { cast: true });
     addMerged(g, glassG, P.glassMat(0.4), { cast: false, receive: false });
     addMerged(g, white, cmat(0xe6e9ec), {});
     addMerged(g, yellow, cmat(0xe0b020), {});
+    addMerged(g, red, cmat(0xb02a20), {});
     addMerged(g, lit, lamp(0xfff0d8, 0.15, 1.3, root), {});
     return { group: g, cols: cols, plats: plats, w: W, d: D, h: NL * FH };
   };
@@ -2174,12 +2374,78 @@
     roof.push(put(boxM(W, 0.35, D, 1), 0, 4.6, 0));
     dark.push(put(new THREE.BoxGeometry(W + 0.2, 0.6, 0.2), 0, 4.5, D / 2));
     for (let x = -W / 2 + 2; x < W / 2; x += 4) lit.push(put(new THREE.BoxGeometry(1.2, 0.04, 0.3), x, 4.41, 0));
-    // kiosk
-    dark.push(put(boxM(3, 2.8, 2.4, 1), W / 2 - 2, 1.4, -D / 2 + 2));
-    if (!addKitGlass(g, o, W / 2 - 2, 1.8, -D / 2 + 3.23, 2.6, 1.2, 0.06, 0, false)) {
-      glassG.push(put(new THREE.BoxGeometry(2.6, 1.2, 0.05), W / 2 - 2, 1.8, -D / 2 + 3.22));
+    /* THE RETURN OFFICE. A cabin, not a box with a pane stuck on it: a
+       concrete plinth, clad walls, a service window with a shelf outside and
+       the desk inside, a door in the side with its frame and handle, a flat
+       roof that oversails, the sign on its fascia, a key drop, the air
+       conditioner on the roof. Its front (+z) faces the bays. */
+    {
+      const hx = W / 2 - 2.2, hz = -D / 2 + 3.0, HW = 3.4, HD = 2.6, HH = 2.5,   // (clear of the canopy's back row of columns)
+       wallG = [], woodG = [], doorG = [];
+      const at = function (gg, x, y, z) { gg.translate(hx + x, y, hz + z); return gg; };
+      wallG.push(at(boxM(HW + 0.2, 0.12, HD + 0.2, 1), 0, 0.06, 0));
+      // back and far side whole; the front in pieces round the window; the near side round the door
+      wallG.push(at(boxM(HW, HH, 0.1, 1), 0, HH / 2 + 0.12, -HD / 2 + 0.05));
+      wallG.push(at(boxM(0.1, HH, HD, 1), HW / 2 - 0.05, HH / 2 + 0.12, 0));
+      wallG.push(at(boxM(HW, 1.0, 0.1, 1), 0, 0.62, HD / 2 - 0.05));
+      wallG.push(at(boxM(HW, 0.36, 0.1, 1), 0, HH - 0.06, HD / 2 - 0.05));
+      for (const sx of [-1, 1]) wallG.push(at(boxM(0.6, HH - 1.36, 0.1, 1), sx * (HW / 2 - 0.3), 1.12 + (HH - 1.36) / 2, HD / 2 - 0.05));
+      wallG.push(at(boxM(0.1, HH, 0.7, 1), -HW / 2 + 0.05, HH / 2 + 0.12, -HD / 2 + 0.35));
+      wallG.push(at(boxM(0.1, HH, HD - 1.7, 1), -HW / 2 + 0.05, HH / 2 + 0.12, HD / 2 - (HD - 1.7) / 2));
+      wallG.push(at(boxM(0.1, HH - 2.1, 1.0, 1), -HW / 2 + 0.05, 2.22 + (HH - 2.1) / 2, -HD / 2 + 1.2));
+      // the window: breakable glass in a frame, the shelf under it
+      if (!addKitGlass(g, o, hx, 1.69, hz + HD / 2 - 0.05, HW - 1.2, 1.1, 0.05, 0, false)) glassG.push(at(new THREE.BoxGeometry(HW - 1.2, 1.1, 0.04), 0, 1.69, HD / 2 - 0.05));
+      for (const sx of [-1, 1]) dark.push(at(new THREE.BoxGeometry(0.05, 1.14, 0.14), sx * (HW / 2 - 0.6), 1.69, HD / 2 - 0.05));
+      dark.push(at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 2.26, HD / 2 - 0.05), at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 1.13, HD / 2 - 0.05));
+      steel.push(at(new THREE.BoxGeometry(HW - 1.0, 0.04, 0.32), 0, 1.14, HD / 2 + 0.14));
+      for (const sx of [-1, 1]) steel.push(at(new THREE.BoxGeometry(0.03, 0.2, 0.26), sx * (HW / 2 - 0.7), 1.03, HD / 2 + 0.12));
+      // the door in the side: frame, leaf, kick plate, handle, a step
+      for (const dz of [-0.5, 0.5]) dark.push(at(new THREE.BoxGeometry(0.14, 2.1, 0.06), -HW / 2 + 0.05, 1.17, -HD / 2 + 1.2 + dz));
+      dark.push(at(new THREE.BoxGeometry(0.14, 0.06, 1.06), -HW / 2 + 0.05, 2.22, -HD / 2 + 1.2));
+      doorG.push(at(new THREE.BoxGeometry(0.05, 2.04, 0.94), -HW / 2 + 0.05, 1.14, -HD / 2 + 1.2));
+      steel.push(at(new THREE.BoxGeometry(0.008, 0.2, 0.86), -HW / 2 + 0.02, 0.26, -HD / 2 + 1.2));
+      steel.push(at(new THREE.BoxGeometry(0.06, 0.03, 0.14), -HW / 2 - 0.01, 1.12, -HD / 2 + 0.88));
+      wallG.push(at(boxM(0.5, 0.12, 1.1, 1), -HW / 2 - 0.3, 0.06, -HD / 2 + 1.2));
+      // the roof, its fascia and the sign, the unit on top
+      dark.push(at(boxM(HW + 0.9, 0.14, HD + 0.9, 1), 0, HH + 0.19, 0));
+      dark.push(at(new THREE.BoxGeometry(HW + 0.9, 0.42, 0.08), 0, HH + 0.47, HD / 2 + 0.41));
+      steel.push(at(new THREE.BoxGeometry(1.0, 0.5, 0.7), 0.7, HH + 0.51, -0.4));
+      dark.push(at(new THREE.BoxGeometry(0.8, 0.36, 0.02), 0.7, HH + 0.51, -0.04));
+      dark.push(at(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 12), 0.7, HH + 0.77, -0.4));
+      {
+        const tex = P.once("rental|sign", function () {
+          const t = canvasTex(512, 64, function (c, Wc, Hc) {
+            c.fillStyle = "#14171c"; c.fillRect(0, 0, Wc, Hc);
+            c.fillStyle = "#ffd451"; c.font = "700 40px Arial Narrow, Arial, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+            c.fillText("CAR HIRE RETURN", Wc / 2, Hc / 2 + 2);
+          }, true);
+          t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+          return t;
+        });
+        const q = new THREE.PlaneGeometry(3.0, 0.375);
+        q.translate(hx, HH + 0.47, hz + HD / 2 + 0.455);
+        const sm = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex });
+        P.glow(sm, 0.4, 1.0, root);
+        addMerged(g, [q], sm, {});
+      }
+      // the key drop on the front wall, with its slot
+      steel.push(at(new THREE.BoxGeometry(0.34, 0.44, 0.16), -HW / 2 + 0.3, 1.5, HD / 2 + 0.08));
+      dark.push(at(new THREE.BoxGeometry(0.2, 0.03, 0.02), -HW / 2 + 0.3, 1.62, HD / 2 + 0.165));
+      // inside: the desk at the window, a screen, a stool, the key board on the back wall
+      woodG.push(at(boxM(HW - 0.9, 0.04, 0.6, 1), 0.1, 0.88, HD / 2 - 0.45));
+      for (const sx of [-1.1, 1.3]) dark.push(at(new THREE.BoxGeometry(0.04, 0.76, 0.56), sx, 0.5, HD / 2 - 0.45));
+      dark.push(at(new THREE.BoxGeometry(0.03, 0.14, 0.03), 0.6, 0.97, HD / 2 - 0.55), at(new THREE.BoxGeometry(0.5, 0.32, 0.03), 0.6, 1.2, HD / 2 - 0.55));
+      lit.push(at(new THREE.BoxGeometry(0.44, 0.26, 0.008), 0.6, 1.2, HD / 2 - 0.57));
+      dark.push(at(new THREE.CylinderGeometry(0.17, 0.17, 0.06, 10), -0.3, 0.62, HD / 2 - 1.1), at(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), -0.3, 0.37, HD / 2 - 1.1), at(new THREE.CylinderGeometry(0.2, 0.22, 0.03, 10), -0.3, 0.135, HD / 2 - 1.1));
+      steel.push(at(new THREE.BoxGeometry(1.2, 0.7, 0.03), 0.4, 1.6, -HD / 2 + 0.115));
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) dark.push(at(new THREE.BoxGeometry(0.03, 0.09, 0.012), -0.1 + k * 0.2, 1.42 + r * 0.2, -HD / 2 + 0.136));
+      lit.push(at(new THREE.BoxGeometry(0.9, 0.03, 0.14), 0, HH + 0.1, 0));
+      addMerged(g, wallG, P.cladMat(0x8e969d), { cast: true });
+      addMerged(g, woodG, P.woodMat(0xa68461), {});
+      addMerged(g, doorG, cmat(0x4f6274), {});
+      // colliders: the walls (the door stays shut) so the room is a room
+      cols.push([hx, hz - HD / 2 + 0.05, HW, 0.2, 0, 0, HH], [hx, hz + HD / 2 - 0.05, HW, 0.2, 0, 0, HH], [hx - HW / 2 + 0.05, hz, 0.2, HD, 0, 0, HH], [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]);
     }
-    cols.push([W / 2 - 2, -D / 2 + 2, 3, 2.4, 0, 0, 2.8]);
     addMerged(g, steel, P.steelMat(0x8e969d), { cast: true });
     addMerged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
     addMerged(g, dark, cmat(0x2f353b), { cast: true });
@@ -2491,41 +2757,95 @@
      soffit a lit ceiling. All in the field's local metres.
      ============================================================== */
   // the pure plan (numbers only): the node check and ticketing both read it
+  // the check-in pier's module, shared with city/airport_fitout.js: the first
+  // desk's distance from the wall, the desk pitch, the head beyond the last
+  // desk, and where the desk front stands off the pier's centreline
+  P.CHECKIN = { first: 1.3, pitch: 2.4, head: 1.9, face: 2.35, positions: 4 };
+  /* THE PLAN. One zoning for every terminal, west to east:
+       departures   check-in piers that grow out of the BACK WALL (zb), the
+                    baggage make-up hall behind that wall
+       the core     the stair and escalators (two levels) and, over or
+                    through it, the security checkpoint
+       arrivals     reclaim behind the back wall, its doors into the hall,
+                    car hire, a cafe, toilets
+     Airside is the gate floor (two levels) or the strip behind the back wall
+     east of the checkpoint (one level). */
   P.terminalPlan = function (T) {
     const x0 = T.x0, x1 = T.x1, z0 = T.z0, z1 = T.z1, D = z1 - z0, W = x1 - x0;
     const two = T.levels === 2;
     const mezzY = two ? (T.mezzY || 4.5) : 0;
     const zm = two ? z0 + Math.min(D * 0.45, T.mezzD || 22) : z0;    // the gate floor's landside edge
-    // check-in islands: square to the landside facade, 3.4 m wide, in the hall
-    const hall0 = two ? zm + 5 : z0 + D * 0.42, hall1 = z1 - 6;
-    const islSpan = two ? W : W - 24;              // one level: the east end is reclaim
+    const CK = P.CHECKIN;
+    // the back wall: under the gate floor's edge, or across a one-level building
+    const zb = two ? zm - 0.45 : z0 + Math.max(13.5, D * 0.36);
+    const coreX = T.stairX != null ? T.stairX : x0 + W * 0.5;
+    const core = { x0: coreX - 13, x1: coreX + 13 };
+    // check-in: piers on a 24 m pitch (clear of the roof's tree columns), self-service kiosks by the core
+    const dep = { x0: x0 + 8, x1: core.x0 - 1 };
+    const nPos = CK.positions, islL = CK.first + (nPos - 1) * CK.pitch + CK.head;
     const isl = [];
-    const nIsl = Math.max(1, Math.min(T.islands || 4, Math.floor((W - 30) / 20)));
-    const islL = Math.max(8, Math.min(24, hall1 - hall0 - 2));
-    for (let i = 0; i < nIsl; i++) {
-      const x = x0 + islSpan * (i + 1) / (nIsl + 1) + (T.islandShift || 0);
-      isl.push({ x: x, z0: hall1 - islL, z1: hall1, positions: Math.floor(islL / 2.0) });
+    for (let i = 0; i < Math.max(1, T.islands || 2); i++) {
+      const x = dep.x0 + 14 + 24 * i + (T.islandShift || 0);
+      if (i && x + 6 > core.x0 - 14) break;
+      isl.push({ x: x, z0: zb + 0.15, z1: zb + 0.15 + islL, positions: nPos });
     }
-    // the ticket desk the airline sells from: island 0, the first position
-    // on its west face, the passenger standing in front of it
+    // the ticket desk the airline sells from: pier 0, the west face, the desk nearest the hall
     const d0 = isl[0];
-    const desk = { lx: d0.x - 1.7 - 1.6, lz: d0.z1 - 1.6, face: Math.PI / 2 };
-    // security: a glazed line across the building between landside and the
-    // gates — set back 5.5 m from the mezzanine edge so the 4.3 m X-ray
-    // roller tables stay well inside the slab with a clean concourse in front
-    // of the stair and escalator heads (instead of poking through the railing).
-    const secZ = two ? zm - 5.5 : hall0 - 3;
+    const desk = { lx: d0.x - CK.face - 0.95, lz: d0.z0 + CK.first + (nPos - 1) * CK.pitch, face: Math.PI / 2 };
+    const mu = { x0: x0 + 0.4, x1: core.x0 - 0.5, z0: z0 + 0.3, z1: zb };
+    // security: a walled block in the core. Two levels: on the gate floor, in
+    // at the stair head, out sideways by the apron glass. One level: through
+    // the back wall.
     const secY = two ? mezzY + 0.06 : 0;
+    const zLine = two ? z0 + (zm - z0) * 0.49 : zb;
+    const nLanes = W >= 150 ? 4 : 3;
     const secLanes = [];
-    const nLanes = Math.max(2, Math.min(5, Math.floor(W / 40) + 2));
-    const secX = T.securityX != null ? T.securityX : x0 + islSpan / 2;
-    for (let i = 0; i < nLanes; i++) secLanes.push(secX + (i - (nLanes - 1) / 2) * 4.2);
+    for (let i = 0; i < nLanes; i++) secLanes.push(coreX + (i - (nLanes - 1) / 2) * 5);
+    const sec = { x0: core.x0, x1: core.x1, y: secY, zIn: two ? zm - 0.3 : zb + 9, zLine: zLine, zOut: z0 + 5.4, lanes: secLanes };
     // the stair to the gate floor (two levels): climbs toward airside, lands on the gate floor edge
-    const stair = two ? { x: T.stairX != null ? T.stairX : x0 + W * 0.5, w: 3.2, going: 0.3, rise: mezzY / Math.ceil(mezzY / 0.3), n: Math.ceil(mezzY / 0.3), zTop: zm } : null;
-    // reclaim: under the gate floor (two levels) or at the east end
-    const reclaim = two ? { x: x0 + W * 0.25, z: z0 + (zm - z0) * 0.3, l: 16, w: 5 } : { x: x1 - 12, z: (hall0 + hall1) / 2, l: 12, w: 4 };
-    const loungeZ1 = secZ - 4.5;
-    return { x0: x0, x1: x1, z0: z0, z1: z1, W: W, D: D, two: two, mezzY: mezzY, zm: zm, hall0: hall0, hall1: hall1, islands: isl, desk: desk, secZ: secZ, secY: secY, secLanes: secLanes, stair: stair, reclaim: reclaim, loungeZ1: loungeZ1 };
+    const stair = two ? { x: coreX, w: 3.2, going: 0.3, rise: mezzY / Math.ceil(mezzY / 0.3), n: Math.ceil(mezzY / 0.3), zTop: zm } : null;
+    // arrivals
+    let arr, carousels, lounge, gateDoors = null, airSolid, airCafe = null, wc;
+    if (two) {
+      const zw = z0 + 7.15;                            // the wall the bags come through
+      const zc = (zw + zb) / 2 + 0.5;
+      arr = {
+        x0: core.x1 + 1, x1: x1 - 0.4, zw: zw,
+        portals: [[core.x1 + 5, core.x1 + 15], [x1 - 31, x1 - 21]],
+        // the stair down from the gate floor into reclaim
+        stair: { x: x1 - 36, w: 3.2, zTop: z0 + 8.6, n: 15, going: 0.32, rise: mezzY / 15 },
+      };
+      carousels = [{ x: arr.x0 + 19.5, z: zc, l: 15, w: 4.6 }, { x: x1 - 23, z: zc, l: 15, w: 4.6 }];
+      lounge = { x0: x0 + 0.5, x1: x1 - 0.5, z0: z0, z1: zm - 0.5 };
+      airSolid = [[x0 + 0.6, x1 - 0.6]];
+      airCafe = { x: x0 + Math.min(56, W * 0.32), z: zm - 1.2, w: 8 };
+      wc = { x: coreX - 7.5, w: 9, d: 6 };
+    } else {
+      arr = { x0: x1 - 27, x1: x1 - 0.4, zw: null, portals: [[x1 - 20, x1 - 8]], stair: null, door: x1 - 23.5 };
+      carousels = [{ x: x1 - 12.5, z: z0 + (zb - z0) * 0.53, l: 14, w: 4.4 }];
+      lounge = { x0: core.x1 + 0.4, x1: arr.x0 - 0.4, z0: z0, z1: zb - 0.3 };
+      gateDoors = [];
+      for (let i = 0; i < 3; i++) gateDoors.push(lounge.x0 + (lounge.x1 - lounge.x0) * (i + 0.5) / 3);
+      airSolid = [[mu.x0 - 0.2, mu.x1 + 0.3], [carousels[0].x - 4, carousels[0].x + 7]];
+      wc = { x: core.x1 + 7, w: 9, d: 6 };
+    }
+    const span = mu.x1 - mu.x0;
+    const muDoors = [mu.x0 + span * 0.3, mu.x0 + span * 0.72];
+    const bdDoors = two ? [carousels[0].x - 4.5, carousels[1].x - 4.5] : [];
+    const hall = {
+      hireX: core.x1 + 21, cafeX: core.x1 + 34, cafeW: 9,
+      boards: [coreX - 11, coreX + 16], boardZ: zb + 14.5, kioskX: core.x0 - 9,
+    };
+    // where the roof's tree columns stand: clear of the piers' heads
+    const treeZ = two ? zm + (z1 - zm) * 0.5 : zb + islL + 1.6;
+    return {
+      x0: x0, x1: x1, z0: z0, z1: z1, W: W, D: D, two: two, mezzY: mezzY, zm: zm,
+      zb: zb, core: core, dep: dep, mu: mu, muDoors: muDoors, bdDoors: bdDoors, sec: sec, arr: arr, carousels: carousels,
+      lounge: lounge, gateDoors: gateDoors, airSolid: airSolid, airSolidH: two ? mezzY - 0.45 : 4.0, airCafe: airCafe, wc: wc, hall: hall, treeZ: treeZ,
+      islands: isl, desk: desk, stair: stair,
+      // (the names the rest of the game already reads)
+      hall0: zb + 0.3, hall1: z1 - 6, secZ: zLine, secY: secY, secLanes: secLanes, reclaim: carousels[0], loungeZ1: lounge.z1,
+    };
   };
 
   let _fidsTex = null;
@@ -2548,6 +2868,8 @@
     return _fidsTex;
   }
 
+  P.fidsTex = fidsTex;
+
   /* build the terminal into F. ctx: { F, root, solid(lx,lz,w,d,y0,y1),
      plat(lx,lz,w,d,top), door(lx,lz,w,nx,nz), seat(lx,y,lz,face,cushion),
      post(spec), name } */
@@ -2567,8 +2889,17 @@
     // ---- floor(s)
     floorG.push(put(boxM(W, 0.08, D, 2), cx, 0.04, (z0 + z1) / 2));
     if (two) {
-      floorG.push(put(boxM(W - 0.6, 0.08, zm - z0 - 0.3, 2), cx, MY + 0.02, (z0 + zm) / 2 - 0.15));
-      clad.push(put(boxM(W - 0.6, 0.4, zm - z0 - 0.3, 1), cx, MY - 0.24, (z0 + zm) / 2 - 0.15));
+      // the slab, cut round the well of the stair down to reclaim
+      const well = pl.arr && pl.arr.stair ? { x0: pl.arr.stair.x - pl.arr.stair.w / 2 - 0.15, x1: pl.arr.stair.x + pl.arr.stair.w / 2 + 0.15, z0: pl.arr.stair.zTop, z1: pl.arr.stair.zTop + pl.arr.stair.n * pl.arr.stair.going } : null;
+      const fx0 = x0 + 0.3, fx1 = x1 - 0.3, fz0 = z0, fz1 = zm - 0.3;
+      const slabs = well
+        ? [[fx0, fx1, fz0, well.z0], [fx0, fx1, well.z1, fz1], [fx0, well.x0, well.z0, well.z1], [well.x1, fx1, well.z0, well.z1]]
+        : [[fx0, fx1, fz0, fz1]];
+      for (const r of slabs) {
+        floorG.push(put(boxM(r[1] - r[0], 0.08, r[3] - r[2], 2), (r[0] + r[1]) / 2, MY + 0.02, (r[2] + r[3]) / 2));
+        clad.push(put(boxM(r[1] - r[0], 0.4, r[3] - r[2], 1), (r[0] + r[1]) / 2, MY - 0.24, (r[2] + r[3]) / 2));
+        ctx.plat((r[0] + r[1]) / 2, (r[2] + r[3]) / 2, r[1] - r[0], r[3] - r[2], MY + 0.06);
+      }
       // the slab edge: a steel fascia and a glass balustrade (gaps at stair head
       // and at the paired escalator bank at st.x + 7 on full two-level terminals)
       const st = pl.stair;
@@ -2587,9 +2918,11 @@
         }
         steel.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 0.06, 0.08), (seg[0] + seg[1]) / 2, MY + 1.1, zm - 0.3));
       }
-      ctx.plat(cx, (z0 + zm) / 2 - 0.15, W - 0.6, zm - z0 - 0.3, MY + 0.06);
       // soffit lights under the gate floor
-      for (let x = x0 + 4; x < x1 - 2; x += 6) for (let z = z0 + 3; z < zm - 1; z += 6) lit.push(put(new THREE.PlaneGeometry(1.0, 1.0), x, MY - 0.45, z, 0, Math.PI / 2));
+      for (let x = x0 + 4; x < x1 - 2; x += 6) for (let z = z0 + 3; z < zm - 1; z += 6) {
+        if (well && x > well.x0 - 0.6 && x < well.x1 + 0.6 && z > well.z0 - 0.6 && z < well.z1 + 0.6) continue;
+        lit.push(put(new THREE.PlaneGeometry(1.0, 1.0), x, MY - 0.45, z, 0, Math.PI / 2));
+      }
       // columns carrying the gate floor
       for (let x = x0 + 9; x < x1 - 4; x += 18) for (const z of [z0 + (zm - z0) * 0.5]) {
         steel.push(put(new THREE.CylinderGeometry(0.3, 0.3, MY - 0.44, 14), x, (MY - 0.44) / 2, z));
@@ -2632,7 +2965,7 @@
       steel.push(put(boxM(10, 1.8, 5, 1), cx - W * 0.28, yTop(crown - 6) + 0.9, crown - 6));
       steel.push(put(boxM(7, 1.4, 4, 1), cx + W * 0.24, yTop(crown - 5) + 0.7, crown - 5));
       // TREE COLUMNS: a trunk to 2/3 height, four raking branches to the deck
-      const rows = two ? [zm + (z1 - zm) * 0.5] : [z0 + D * 0.5];
+      const rows = [pl.treeZ];
       for (let x = x0 + 12; x < x1 - 6; x += 24) for (const z of rows) {
         const yt = ySof(z) * 0.6;
         steel.push(put(new THREE.CylinderGeometry(0.34, 0.42, yt, 16), x, yt / 2, z));
@@ -2662,7 +2995,15 @@
         const y0 = inGap ? gaps.find(function (g) { return x > g[0] && x < g[1]; })[3] : yBase;
         frame.push(put(new THREE.BoxGeometry(0.09, yt - y0, 0.22), x, (yt + y0) / 2, z + out * 0.06));
       }
-      for (let y = yBase + 3.3; y < yTopFn(z) - 0.5; y += 3.3) frame.push(put(new THREE.BoxGeometry(W - 1.2, 0.1, 0.2), cx, y, z + out * 0.06));
+      for (let y = yBase + 3.3; y < yTopFn(z) - 0.5; y += 3.3) {
+        // (a rail stops at an opening it would cross)
+        const cut = gaps.filter(function (g) { return g[2] < y && y < g[3] - 0.01; }).sort(function (a, b) { return a[0] - b[0]; });
+        let xa = x0 + 0.6;
+        for (const g of cut.concat([[x1 - 0.6, x1 - 0.6]])) {
+          if (g[0] - xa > 0.1) frame.push(put(new THREE.BoxGeometry(g[0] - xa, 0.1, 0.2), (xa + g[0]) / 2, y, z + out * 0.06));
+          xa = Math.max(xa, g[1]);
+        }
+      }
       // REAL breakable Executive-grade curtain-wall glass panes between door gaps
       // and over door transoms — each pane owns its own breakable collider!
       const xs = [x0 + 0.6];
@@ -2685,7 +3026,14 @@
         }
         dark.push(put(new THREE.BoxGeometry(g[1] - g[0] + 0.3, 0.3, 0.35), (g[0] + g[1]) / 2, g[3] + 0.15, z + out * 0.08));
       }
-      frame.push(put(new THREE.BoxGeometry(W - 1.2, 0.14, 0.24), cx, yBase + 0.07, z + out * 0.06));
+      {
+        // the sill rail, broken at every opening that reaches the floor
+        let xa = x0 + 0.6;
+        for (const g of gs.concat([[x1 - 0.6, x1 - 0.6]])) {
+          if (g[0] - xa > 0.1) frame.push(put(new THREE.BoxGeometry(g[0] - xa, 0.14, 0.24), (xa + g[0]) / 2, yBase + 0.07, z + out * 0.06));
+          xa = Math.max(xa, g[1]);
+        }
+      }
     }
     // landside: door-sets at T.entrances (x centres), 4 m wide, 2.7 tall
     const ENT = (T.entrances && T.entrances.length) ? T.entrances : [cx - W * 0.3, cx, cx + W * 0.3];
@@ -2694,11 +3042,13 @@
     curtain(z1, 1, landGaps, ySof, 0);
     // airside: two levels — the ground floor is glazed, the gate floor
     // glazed with the bridge doors; one level — ground doors to the apron
-    const GD = T.gateDoors || [];
-    const airGround = GD.map(function (x) { return [x - 1.4, x + 1.4, 0, 2.6]; });
+    const GD = (T.gateDoors || []).concat(pl.arr && pl.arr.door != null ? [pl.arr.door] : []);
+    const airGround = GD.map(function (x) { return [x - 1.4, x + 1.4, 0, 2.6]; })
+      .concat((pl.airSolid || []).map(function (r) { return [r[0], r[1], 0, pl.airSolidH]; }));
+    const groundAllSolid = two && pl.airSolid && pl.airSolid.length === 1 && pl.airSolid[0][0] <= x0 + 1 && pl.airSolid[0][1] >= x1 - 1;
     const bridgeGaps = (T.bridges || []).map(function (b) { return [b.doorX - 1.2, b.doorX + 1.2, MY + 0.05, MY + 2.5]; });
     if (two) {
-      curtain(z0, -1, airGround, function () { return MY - 0.45; }, 0);
+      if (!groundAllSolid) curtain(z0, -1, airGround, function () { return MY - 0.45; }, 0);
       curtain(z0, -1, bridgeGaps, ySof, MY + 0.05);
       clad.push(put(boxM(W, 0.9, 0.3, 1), cx, MY - 0.2, z0));
     } else {
@@ -2751,83 +3101,6 @@
     for (const x of ENT) ctx.door(x, z1, DW, 0, -1);
     for (const x of GD) ctx.door(x, z0, 2.8, 0, 1);
 
-    // ---- CHECK-IN ISLANDS
-    const posts = [];
-    for (let i = 0; i < pl.islands.length; i++) {
-      const s = pl.islands[i], L = s.z1 - s.z0, zc = (s.z0 + s.z1) / 2;
-      // the bulkhead down the middle (2.4 m) with a lit board on both faces at its head
-      clad.push(put(boxM(0.5, 2.4, L, 1), s.x, 1.2, zc));
-      belt.push(put(new THREE.BoxGeometry(0.9, 0.5, L), s.x, 0.25, zc));       // collector belt under the bulkhead edge
-      for (const sg of [-1, 1]) {
-        // desks: a run each side, 1.8 m per position, 1.05 m high, stone top
-        for (let k = 0; k < s.positions; k++) {
-          const z = s.z0 + 1.0 + k * 2.0;
-          if (z > s.z1 - 0.8) break;
-          wood.push(put(boxM(0.7, 1.02, 1.6, 1), s.x + sg * 1.1, 0.51, z));
-          dark.push(put(new THREE.BoxGeometry(0.9, 0.05, 1.7), s.x + sg * 1.15, 1.05, z));
-          // bag scale + feed belt between desks
-          belt.push(put(new THREE.BoxGeometry(0.9, 0.35, 0.36), s.x + sg * 1.1, 0.18, z + 0.99));
-          // monitor facing the agent (inboard), back to the passenger
-          dark.push(put(new THREE.BoxGeometry(0.05, 0.3, 0.48), s.x + sg * 0.9, 1.3, z));
-          lit.push(put(new THREE.BoxGeometry(0.02, 0.26, 0.44), s.x + sg * 0.87, 1.3, z));
-        }
-        // queue lanes: stanchion posts with the belt tape (tensa barrier)
-        const qx = s.x + sg * 4.0;
-        for (let z = s.z0; z <= s.z1 - 1; z += 2.4) steel.push(put(new THREE.CylinderGeometry(0.03, 0.03, 0.95, 6), qx, 0.47, z));
-        dark.push(put(new THREE.BoxGeometry(0.02, 0.05, L - 1), qx, 0.9, zc - 0.5));
-        ctx.solid(s.x + sg * 1.1, zc, 0.8, L, 0, 1.05);
-      }
-      ctx.solid(s.x, zc, 1.0, L, 0, 2.4);
-      // the lit board at the head of the island, readable from the hall
-      fidsG.push(put(new THREE.BoxGeometry(2.6, 1.0, 0.08), s.x, 3.4, s.z0 - 0.3));
-      steel.push(put(new THREE.BoxGeometry(0.08, 1.0, 0.08), s.x, 2.4 + 0.5, s.z0 - 0.3));
-      // an agent at the first desk on each face of the first two islands
-      // (a body is ~16 draws: the hall is staffed, not crowded)
-      if (i < 2) for (const sg of [-1, 1]) {
-        const z = s.z1 - 1.0;
-        posts.push({ lx: s.x + sg * 0.55, lz: z, face: sg > 0 ? Math.PI / 2 : -Math.PI / 2, id: "ck" + i + (sg > 0 ? "e" : "w") });
-      }
-    }
-    // ---- FIDS: two departure boards hung in the hall, a pair at the gates
-    {
-      const zb = pl.hall0 - 1.0;
-      for (const x of [cx - W * 0.2, cx + W * 0.2]) {
-        fidsG.push(put(new THREE.BoxGeometry(4.8, 2.4, 0.1), x, 4.8 + (two ? MY * 0.5 : 0), zb));
-        for (const sx of [-2, 2]) steel.push(put(new THREE.CylinderGeometry(0.02, 0.02, ySof(zb) - 6, 4), x + sx, (ySof(zb) + 6) / 2 + (two ? MY * 0.5 : 0) - 0.4, zb));
-      }
-    }
-    // ---- SECURITY: a glazed line across the building with the lanes
-    {
-      const z = pl.secZ, Y = pl.secY;
-      const lanes = pl.secLanes;
-      const lx0 = lanes[0] - 2.1, lx1 = lanes[lanes.length - 1] + 2.1;
-      for (const x of lanes) {
-        // X-ray: tunnel on its roller tables, the arch beside it
-        dark.push(put(boxM(1.1, 1.35, 2.6, 1), x - 1.0, Y + 0.68, z));
-        steel.push(put(new THREE.BoxGeometry(0.7, 0.08, 3.0), x - 1.0, Y + 0.78, z + 2.8));
-        steel.push(put(new THREE.BoxGeometry(0.7, 0.08, 2.4), x - 1.0, Y + 0.78, z - 2.6));
-        white.push(put(new THREE.BoxGeometry(0.12, 2.2, 0.6), x + 0.35, Y + 1.1, z));
-        white.push(put(new THREE.BoxGeometry(0.12, 2.2, 0.6), x + 1.35, Y + 1.1, z));
-        white.push(put(new THREE.BoxGeometry(1.12, 0.15, 0.6), x + 0.85, Y + 2.25, z));
-        ctx.solid(x - 1.0, z, 1.2, 8.2, Y, Y + 1.4);
-      }
-      // the glazed line from the lanes to both side walls (you pass through an arch — or smash the glass!)
-      for (const seg of [[x0 + 0.3, lx0], [lx1, x1 - 0.3]]) {
-        if (seg[1] - seg[0] < 0.2) continue;
-        if (ctx.glass) {
-          ctx.glass(G, (seg[0] + seg[1]) / 2, Y + 1.2, z, seg[1] - seg[0], 2.4, 0.05, { solid: true, maxBayW: 2.4 });
-        } else {
-          glassG.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 2.4, 0.04), (seg[0] + seg[1]) / 2, Y + 1.2, z));
-          ctx.solid((seg[0] + seg[1]) / 2, z, seg[1] - seg[0], 0.2, Y, Y + 2.4);
-        }
-        steel.push(put(new THREE.BoxGeometry(seg[1] - seg[0], 0.08, 0.1), (seg[0] + seg[1]) / 2, Y + 2.44, z));
-      }
-      // between lanes: the X-ray line is solid; leave the arch (x+0.35..x+1.35) open
-      for (let i = 0; i < lanes.length; i++) {
-        const a = lanes[i] + 1.41, b = i + 1 < lanes.length ? lanes[i + 1] - 1.6 : lx1;
-        if (b - a > 0.1) ctx.solid((a + b) / 2, z, b - a, 0.2, Y, Y + 2.4);
-      }
-    }
     // ---- THE STAIR to the gate floor (two levels): treads are platforms
     if (two) {
       const st = pl.stair;
@@ -2848,39 +3121,10 @@
         }
       }
     }
-    // ---- GATE LOUNGES: beam seats facing the glass, a podium desk and the
-    //      gate's number on a lit board at every gate
-    const gates = (T.bridges && T.bridges.length) ? T.bridges.map(function (b) { return { x: b.doorX, num: b.num }; }) : GD.map(function (x, i) { return { x: x, num: (T.gateNums && T.gateNums[i]) || String(i + 1) }; });
+    // ---- THE GATES: where they are, their numbers lit on boards hung inside the glass
+    const gates = (T.bridges && T.bridges.length) ? T.bridges.map(function (b) { return { x: b.doorX, num: b.num }; }) : (T.gateDoors || []).map(function (x, i) { return { x: x, num: (T.gateNums && T.gateNums[i]) || String(i + 1) }; });
     const seatY = two ? MY + 0.06 : 0.06;
-    const cush = (CBZ.propSeatHeight ? +CBZ.propSeatHeight("waiting") : 0) || 0.44;
-    const seatList = [], backList = [], armList = [], beamList = [];
-    const signFaces = [];
-    for (const gt of gates) {
-      const rowsZ = [];
-      const zFirst = z0 + 5.5, zLast = pl.loungeZ1;
-      for (let z = zFirst; z <= zLast; z += 2.6) rowsZ.push(z);
-      for (const z of rowsZ) for (const bx of [gt.x - 8, gt.x - 3.5, gt.x + 3.5, gt.x + 8]) {
-        if (bx < x0 + 3 || bx > x1 - 3) continue;
-        if (two && pl.stair && Math.abs(bx - pl.stair.x) < 4) continue;
-        beamList.push([bx, z, "w", seatY + 0.16, 0]);
-        for (let s = 0; s < 4; s++) {
-          const sx = bx + (s - 1.5) * 0.55;
-          seatList.push([sx, z, "w", seatY + cush - 0.05, 0]);
-          backList.push([sx, z + 0.23, "w", seatY + cush + 0.22, 0]);
-          // seats face the apron glass (-z)
-          if (ctx.seat) ctx.seat(sx, seatY, z, Math.PI, cush);
-        }
-        for (let a = 0; a <= 4; a++) armList.push([bx + (a - 2) * 0.55, z - 0.02, "w", seatY + cush + 0.18, 0]);
-      }
-      // podium desk at the door
-      wood.push(put(boxM(2.4, 1.05, 0.8, 1), gt.x + 3.2, seatY + 0.52, z0 + 2.6));
-      dark.push(put(new THREE.BoxGeometry(2.5, 0.05, 0.9), gt.x + 3.2, seatY + 1.06, z0 + 2.6));
-      ctx.solid(gt.x + 3.2, z0 + 2.6, 2.4, 0.8, seatY, seatY + 1.05);
-      posts.push({ lx: gt.x + 3.2, lz: z0 + 3.5, face: Math.PI, y: seatY, id: "gate" + gt.num, job: "gate agent" });
-      // the gate number, lit, on a board hung inside the glazing
-      signFaces.push({ x: gt.x, y: seatY + 3.3, z: z0 + 1.2, text: gt.num });
-    }
-    // a board per gate with its number (one small atlas)
+    const signFaces = gates.map(function (gt) { return { x: gt.x, y: seatY + 4.5, z: z0 + 1.2, text: gt.num }; });
     if (signFaces.length) {
       const tex = canvasTex(64 * signFaces.length, 64, function (x, Wc, Hc) {
         for (let i = 0; i < signFaces.length; i++) {
@@ -2909,32 +3153,12 @@
       P.glow(sm, 0.4, 1.0, root);
       addMerged(G, gs, sm, {});
     }
-    if (beamList.length) {
-      G.add(instanceAt(new THREE.BoxGeometry(2.3, 0.3, 0.14), cmat(0x6b7178), beamList, null));
-      G.add(instanceAt(new THREE.BoxGeometry(0.52, 0.1, 0.5), cmat(0x35506e), seatList, null));
-      G.add(instanceAt(new THREE.BoxGeometry(0.52, 0.45, 0.08), cmat(0x2a4360), backList, null));
-      G.add(instanceAt(new THREE.BoxGeometry(0.06, 0.05, 0.42), cmat(0x8d959d), armList, null));
-    }
-    // ---- BAGGAGE RECLAIM: a flat-plate carousel (a stadium loop) fed
-    //      through the airside wall
-    {
-      const r = pl.reclaim;
-      const R = r.w / 2, straight = r.l - r.w;
-      const sh = [];
-      for (let i = 0; i <= 16; i++) { const a = -Math.PI / 2 + Math.PI * i / 16; sh.push([straight / 2 + Math.cos(a) * R, Math.sin(a) * R]); }
-      for (let i = 0; i <= 16; i++) { const a = Math.PI / 2 + Math.PI * i / 16; sh.push([-straight / 2 + Math.cos(a) * R, Math.sin(a) * R]); }
-      const body = prism(sh.map(function (p) { return [p[0], p[1]]; }), 0.45);
-      body.rotateX(Math.PI / 2);
-      body.translate(r.x, 0.45, r.z);
-      steel.push(body);
-      const inner = prism(sh.map(function (p) { return [p[0] * 0.72, p[1] * 0.55]; }), 0.2);
-      inner.rotateX(Math.PI / 2);
-      inner.translate(r.x, 0.66, r.z);
-      belt.push(inner);
-      // the feed belt from the wall, rising over the loop
-      belt.push(member(r.x - straight / 2, 1.4, z0 + 0.3, r.x - straight / 2, 0.7, r.z - R * 0.3, 1.0, 0.25));
-      ctx.solid(r.x, r.z, r.l, r.w, 0, 0.7);
-      fidsG.push(put(new THREE.BoxGeometry(1.6, 0.9, 0.08), r.x + straight / 2 + R + 1.2, 2.6, r.z));
+    // ---- EVERYTHING THAT STANDS INSIDE: check-in, the baggage halls, reclaim,
+    //      security, the lounges, the cafes, the toilets (city/airport_fitout.js)
+    const posts = [];
+    if (P.fitTerminal) {
+      const fit = P.fitTerminal({ pl: pl, ctx: ctx, G: G, root: root, ySof: ySof, gates: gates });
+      for (const q of fit.posts) posts.push(q);
     }
     // ---- the building's name on the landside fascia
     if (T.name) {
@@ -3019,6 +3243,21 @@
   const pending = [];              // fields waiting for their dressing pass this world
   let dressedFor = null;           // the world whose dressing pass has run
 
+  /* NO MEADOW ON AN AIRFIELD. A field laid on the continent (not an island of
+     its own) sits on ground whose owner grows real grass blades
+     (world/grassfield.js CBZ.groundCover), and they came up through the
+     runway, the car park and the terminal floor. The field owns its own
+     rectangle and answers "none": its grass is mown, and painted. */
+  const mown = [];
+  function mownAt(x, z, out) {
+    for (let i = 0; i < mown.length; i++) {
+      const f = mown[i], dx = x - f.x, dz = z - f.z;
+      const lx = dx * f.c - dz * f.s, lz = dx * f.s + dz * f.c;
+      if (lx > f.x0 && lx < f.x1 && lz > f.z0 && lz < f.z1) { out.g = 0; return true; }
+    }
+    return false;
+  }
+
   CBZ.buildAirfield = function (city, spec) {
     if (!city || !spec || !city.root || !CBZ.registerAirport) return null;
     const root = city.root;
@@ -3042,7 +3281,8 @@
     // (the rotunda hangs on the facade, so it is kept 4 m inside the gables)
     if (two) for (const s of stands) if (s.bridge) s.bridge = { doorX: Math.max(T.x0 + 4, Math.min(T.x1 - 4, s.lx + NB.doorLat + 14)), num: s.num };
     T.bridges = stands.filter(function (s) { return s.bridge; }).map(function (s) { return s.bridge; });
-    if (!two && !T.gateDoors) T.gateDoors = stands.map(function (s) { return s.lx + 8; });
+    // one level: the doors to the apron are the lounge's own (the plan puts them where the lounge is)
+    if (!two && !T.gateDoors) T.gateDoors = tplan.gateDoors || stands.map(function (s) { return s.lx + 8; });
 
     // ---- the extent + world bounds
     const X = spec.extent || { x0: -H0 - 80, x1: H0 + 80, z0: -RW / 2 - 70, z1: (spec.kerbZ || T.z1 + 8) + 60 };
@@ -3079,6 +3319,12 @@
     const yaw = ap.yaw;
     const cY = Math.cos(yaw), sY = Math.sin(yaw);
     const axis = Math.min(Math.abs(cY), Math.abs(sY)) < 0.03;
+
+    if (!spec.bounds && CBZ.groundCover) {
+      for (let i = mown.length - 1; i >= 0; i--) if (mown[i].id === ap.id) mown.splice(i, 1);
+      mown.push({ id: ap.id, x: ap.x, z: ap.z, c: cY, s: sY, x0: X.x0, x1: X.x1, z0: X.z0, z1: X.z1 });
+      CBZ.groundCover.register("airfield", mownAt, 5);
+    }
 
     // ---- the resolved layout, published
     const holdZ = Math.min(spec.taxiZ - TW / 2 - 4, Math.max(RW / 2 + 20, REAL.holdFromCL));

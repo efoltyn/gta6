@@ -83,6 +83,7 @@ load("src/systems/airports.js");
 let airframes = true;
 try { load("src/city/airframe_kit.js"); load("src/city/airframes.js"); } catch (e) { airframes = false; fails.push("airframes failed to load: " + e.message); }
 load("src/city/airport_kit.js");
+load("src/city/airport_fitout.js");
 let halloranLoaded = true;
 try { load("src/city/island_airport.js"); } catch (e) { halloranLoaded = false; fails.push("island_airport.js failed to load: " + e.message); }
 load("src/city/airport_capeharbor.js");

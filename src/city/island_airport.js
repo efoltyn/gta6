@@ -1980,13 +1980,20 @@
          surface in step reach, so you walked on the floor over the stair and
          the only way off was the 34 m edge), and on the way up the climber's
          head went through the slab for the last five treads. */
-      const RISE = 0.42, WR = base / 2 + 0.85, PER_LEG = 8, CAB_Y = H + 0.05;
+      const RISE = 0.42, WR = base / 2 + 0.85, PER_LEG = 8, CAB_Y = H + 0.05, STAIR_S0 = 5;
       const stairs = [];
       for (let s = 0; s < Math.ceil(H / RISE); s++) {
         const y = (s + 1) * RISE;
         if (y > H + 1.2) break;
-        const leg = (s / PER_LEG | 0) % 4;
-        const off = ((s % PER_LEG) / PER_LEG - 0.5) * 2 * WR;
+        // HARNESS TRAP: STAIR_S0 is chosen so the top five treads all lie on the
+        // east face (the cab-floor well is their bounding box: a tread on the
+        // north face would open the floor under the console).
+        // (the stair starts half way along the west face, round the corner
+        // from the door, and still tops out on the east side of the cab,
+        // behind the controllers. It used to start behind the tower.)
+        const se = s + STAIR_S0;
+        const leg = ((se / PER_LEG | 0) + 3) % 4;
+        const off = ((se % PER_LEG) / PER_LEG - 0.5) * 2 * WR;
         let sx = cxp, sz = czp;
         if (leg === 0) { sx = cxp + off; sz = czp - WR; }
         else if (leg === 1) { sx = cxp + WR; sz = czp + off; }
@@ -2015,6 +2022,7 @@
          the same 8.5 m square the cab-floor platform already is. */
       if (PARTS) {
         PARTS.tower(root, cxp, czp, { H: H, apothem: 2.2, cabHalf: (base + 4) / 2, cabH: 3.2, plinth: false,
+          door: V2 ? { w: 1.6, h: 2.5 } : null,
           floorHole: (V2 && well) ? { x0: well.x0 - cxp, x1: well.x1 - cxp, z0: well.z0 - czp, z1: well.z1 - czp } : null }, root);
       } else {
         box(cxp, H / 2, czp, base, H, base, 0xb6bdc4, { cast: true });
@@ -2042,7 +2050,7 @@
         solid(cxp, czp, CHF * 2 + 1.4, CHF * 2 + 1.4, H + 3.2, H + 3.8);
         solid(cxp - (DW + jamb) / 2, czp, jamb, base, 0, DH);   // west jamb
         solid(cxp + (DW + jamb) / 2, czp, jamb, base, 0, DH);   // east jamb
-        solid(cxp, czp - base / 2 + 0.15, DW, 0.3, 0, DH);      // …and the back wall behind it
+        solid(cxp, czp - 0.95, DW, 0.3, 0, DH);                 // …and the lift wall at the back of the lobby
         // the door leaf itself, standing open against the jamb — an opening you
         // can SEE is what stops this reading as a hole in a wall.
         const leaf = box(cxp + DW / 2 + 0.12, DH / 2, czp + base / 2 + 0.22, 0.09, DH, DW * 0.92,
@@ -2053,8 +2061,42 @@
         box(cxp, DH + 0.06, czp + base / 2 - 0.05, DW + 0.24, 0.12, 0.2, 0x2f3a46, { cast: true });
         for (const sg of [-1, 1]) box(cxp + sg * (DW / 2 + 0.06), DH / 2, czp + base / 2 - 0.05, 0.12, DH, 0.2, 0x2f3a46, { cast: false });
         box(cxp, DH + 0.45, czp + base / 2 + 0.55, DW + 1.0, 0.08, 1.1, 0x5b636b, { cast: true });
-        // the opening itself: the dark of the stair core behind the door
-        box(cxp, DH / 2, czp + 2.21, DW, DH, 0.04, 0x0e1012, { cast: false });
+        /* BEHIND THE DOOR: THE LIFT LOBBY. It was a black card stood in the
+           doorway. Now the opening is a room: floor, two walls and a ceiling
+           inside the shaft, the lift's closed doors in their frame on the back
+           wall with a call button and a floor indicator, a riser cupboard, a
+           light. The lift is the controllers' own (it takes a key); everybody
+           else climbs the stair that starts at the corner beside the door. */
+        if (PARTS) {
+          const lw = [], ld = [], ls = [], ll = [];
+          const zF = czp + base / 2 - 0.02, zB = czp - 0.8, zm2 = (zF + zB) / 2, Ld = zF - zB;
+          lw.push(PARTS.put(PARTS.boxM(DW + 0.3, 0.06, Ld, 1), cxp, 0.03, zm2));                    // floor
+          lw.push(PARTS.put(PARTS.boxM(DW + 0.3, 0.08, Ld, 1), cxp, DH + 0.04, zm2));               // ceiling
+          for (const sg of [-1, 1]) lw.push(PARTS.put(PARTS.boxM(0.1, DH, Ld, 1), cxp + sg * (DW / 2 + 0.05), DH / 2, zm2));
+          lw.push(PARTS.put(PARTS.boxM(DW + 0.3, DH, 0.1, 1), cxp, DH / 2, zB - 0.05));              // the lift wall
+          // the lift: a steel frame, two leaves with the joint between them, sill, button, indicator
+          for (const sg of [-1, 1]) {
+            ld.push(PARTS.put(new THREE.BoxGeometry(0.1, 2.14, 0.08), cxp + sg * 0.55, 1.07, zB + 0.04));
+            ls.push(PARTS.put(new THREE.BoxGeometry(0.49, 2.04, 0.03), cxp + sg * 0.25, 1.03, zB + 0.02));
+          }
+          ld.push(PARTS.put(new THREE.BoxGeometry(1.2, 0.12, 0.08), cxp, 2.17, zB + 0.04));
+          ld.push(PARTS.put(new THREE.BoxGeometry(0.012, 2.04, 0.034), cxp, 1.03, zB + 0.02));
+          ls.push(PARTS.put(new THREE.BoxGeometry(1.0, 0.02, 0.12), cxp, 0.07, zB + 0.07));
+          ld.push(PARTS.put(new THREE.BoxGeometry(0.09, 0.2, 0.03), cxp + 0.72, 1.1, zB + 0.02));
+          ll.push(PARTS.put(new THREE.BoxGeometry(0.03, 0.03, 0.012), cxp + 0.72, 1.13, zB + 0.04));
+          ld.push(PARTS.put(new THREE.BoxGeometry(0.3, 0.1, 0.03), cxp, 2.33, zB + 0.02));
+          ll.push(PARTS.put(new THREE.BoxGeometry(0.2, 0.05, 0.012), cxp, 2.33, zB + 0.04));
+          // the riser cupboard on the west wall, a notice board on the east, the ceiling light
+          ls.push(PARTS.put(new THREE.BoxGeometry(0.16, 1.9, 0.8), cxp - DW / 2 + 0.08, 0.98, zm2 - 0.2));
+          ld.push(PARTS.put(new THREE.BoxGeometry(0.17, 1.9, 0.012), cxp - DW / 2 + 0.08, 0.98, zm2 - 0.2));
+          ld.push(PARTS.put(new THREE.BoxGeometry(0.03, 0.6, 0.8), cxp + DW / 2 - 0.02, 1.5, zm2));
+          ll.push(PARTS.put(new THREE.BoxGeometry(0.5, 0.03, 0.9), cxp, DH - 0.02, zm2));
+          PARTS.addMerged(root, lw, PARTS.plasterMat(0x848078), {});
+          PARTS.addMerged(root, ld, cmat(0x2b3037), {});
+          PARTS.addMerged(root, ls, PARTS.steelMat(0x8c9298), {});
+          PARTS.addMerged(root, ll, PARTS.glow(mat(0xfff2d0, { emissive: 0xffe9b8, ei: 0.5 }), 0.5, 1.0, root), {});
+          solid(cxp - 0.72, zm2 - 0.2, 0.2, 0.8, 0, 1.9);
+        }
       }
       // cab (wider glass box) + roof + dish — OWNER RULE (bda61ab): no gray
       // panes; the cab is the same clear tinted glass as every city facade.
@@ -2095,7 +2137,7 @@
         const path = [{ x: a0[0] - (a1[0] - a0[0]) * 1.2, y: 0, z: a0[2] - (a1[2] - a0[2]) * 1.2 }];
         for (let i = 0; i < stairs.length; i++) {
           const st = stairs[i];
-          if (i === 0 || i === stairs.length - 1 || (i % PER_LEG) === PER_LEG - 1 || (i % PER_LEG) === 0) {
+          if (i === 0 || i === stairs.length - 1 || ((i + STAIR_S0) % PER_LEG) === PER_LEG - 1 || ((i + STAIR_S0) % PER_LEG) === 0) {
             path.push({ x: st[0], y: st[1], z: st[2] });
           }
         }
@@ -2110,7 +2152,7 @@
          spacing) over the unchanged 1.4 m platform records. */
       if (stairs.length && PARTS) {
         const treads = [], steel = [];
-        const legOf = function (s) { return (s / PER_LEG | 0) % 4; };
+        const legOf = function (s) { return (((s + STAIR_S0) / PER_LEG | 0) + 3) % 4; };
         // outward unit vector for each leg (away from the shaft)
         const OUT = [[0, -1], [1, 0], [0, 1], [-1, 0]];
         const ALONG = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -2177,6 +2219,53 @@
         PARTS.addMerged(root, cDark, cmat(0x2f353c), {});
         PARTS.addMerged(root, cTop, cmat(0x1f2327), {});
         PARTS.addMerged(root, cLit, mat(0x1d5f74, { emissive: 0x3fc6e6, ei: 0.6 }), {});
+      }
+      /* THE REST OF THE ROOM. A cab is two or three positions at the front
+         console, a supervisor's desk behind them, and a guarded opening where
+         the stair comes up. It had one desk and a hole in the floor. */
+      if (PARTS) {
+        const cs = [], cd2 = [], cf = [], cl = [];
+        // two task chairs at the console: five-star base, gas post, seat, back
+        for (const dx of [-1.1, 1.1]) {
+          const x = cxp + dx, z = DESK_Z + 0.95;
+          for (let k = 0; k < 5; k++) { const a = k * Math.PI * 2 / 5; cd2.push(PARTS.member(x, CAB_Y + 0.06, z, x + Math.sin(a) * 0.3, CAB_Y + 0.04, z + Math.cos(a) * 0.3, 0.04, 0.03)); }
+          cs.push(PARTS.put(new THREE.CylinderGeometry(0.025, 0.025, 0.36, 6), x, CAB_Y + 0.24, z));
+          cf.push(PARTS.put(new THREE.BoxGeometry(0.46, 0.07, 0.46), x, CAB_Y + 0.46, z));
+          cf.push(PARTS.put(new THREE.BoxGeometry(0.44, 0.5, 0.06), x, CAB_Y + 0.8, z + 0.24, 0, 0.12));
+          cd2.push(PARTS.put(new THREE.BoxGeometry(0.05, 0.3, 0.04), x, CAB_Y + 0.6, z + 0.25));
+        }
+        // on the console between the screens: a handset each side, the flight strip bay, binoculars
+        for (const dx of [-2.05, 2.05]) cd2.push(PARTS.put(new THREE.BoxGeometry(0.08, 0.05, 0.22), cxp + dx, CAB_Y + 0.815, DESK_Z + 0.15));
+        cs.push(PARTS.put(new THREE.BoxGeometry(0.9, 0.04, 0.3), cxp, CAB_Y + 0.82, DESK_Z + 0.22, 0, -0.3));
+        for (let k = 0; k < 6; k++) cl.push(PARTS.put(new THREE.BoxGeometry(0.13, 0.012, 0.24), cxp - 0.375 + k * 0.15, CAB_Y + 0.845, DESK_Z + 0.22, 0, -0.3));
+        for (const dx of [-0.04, 0.04]) cd2.push(PARTS.put(new THREE.CylinderGeometry(0.03, 0.035, 0.14, 8), cxp + 1.45 + dx, CAB_Y + 0.82, DESK_Z + 0.2, 0, Math.PI / 2));
+        // the supervisor's desk at the back, facing the room: a top on two panel legs, a screen, a phone
+        const SZ = czp + 2.3;
+        cd2.push(PARTS.put(new THREE.BoxGeometry(1.8, 0.04, 0.75), cxp - 1.3, CAB_Y + 0.75, SZ));
+        for (const dx of [-0.85, 0.85]) cd2.push(PARTS.put(new THREE.BoxGeometry(0.04, 0.73, 0.7), cxp - 1.3 + dx, CAB_Y + 0.365, SZ));
+        cd2.push(PARTS.put(new THREE.BoxGeometry(0.06, 0.2, 0.06), cxp - 1.5, CAB_Y + 0.87, SZ + 0.15));
+        cd2.push(PARTS.put(new THREE.BoxGeometry(0.6, 0.36, 0.04), cxp - 1.5, CAB_Y + 1.12, SZ + 0.15));
+        cl.push(PARTS.put(new THREE.BoxGeometry(0.54, 0.3, 0.01), cxp - 1.5, CAB_Y + 1.12, SZ + 0.125));
+        cd2.push(PARTS.put(new THREE.BoxGeometry(0.2, 0.07, 0.22), cxp - 0.75, CAB_Y + 0.805, SZ));
+        // the guard rail round the stair well, open on the side the flight arrives at
+        if (well && stairs.length > 1) {
+          const lastS = stairs[stairs.length - 1], prev = stairs[stairs.length - 2];
+          const ax = Math.sign(Math.round(lastS[0] - prev[0])), az = Math.sign(Math.round(lastS[2] - prev[2]));
+          const X0 = well.x0, X1 = well.x1, Z0 = well.z0, Z1 = well.z1;
+          const sides = [[X0, Z0, X1, Z0, 0, -1], [X1, Z0, X1, Z1, 1, 0], [X1, Z1, X0, Z1, 0, 1], [X0, Z1, X0, Z0, -1, 0]];
+          for (const sd of sides) {
+            if (sd[4] === ax && sd[5] === az) continue;          // where you step off
+            if (Math.abs(sd[4] ? (sd[4] > 0 ? X1 : X0) - cxp : (sd[5] > 0 ? Z1 : Z0) - czp) > (base + 4) / 2 - 0.3) continue;   // that side is the cab's own wall
+            for (const y of [0.55, 1.05]) cs.push(PARTS.member(sd[0], CAB_Y + y, sd[1], sd[2], CAB_Y + y, sd[3], 0.045));
+            const len = Math.hypot(sd[2] - sd[0], sd[3] - sd[1]), n = Math.max(1, Math.round(len / 1.1));
+            for (let k = 0; k <= n; k++) cs.push(PARTS.put(new THREE.BoxGeometry(0.045, 1.05, 0.045), sd[0] + (sd[2] - sd[0]) * k / n, CAB_Y + 0.525, sd[1] + (sd[3] - sd[1]) * k / n));
+          }
+        }
+        PARTS.addMerged(root, cs, PARTS.steelMat(0x8c9298), {});
+        PARTS.addMerged(root, cd2, cmat(0x2b3037), {});
+        PARTS.addMerged(root, cf, cmat(0x1b2230), {});
+        PARTS.addMerged(root, cl, mat(0xd8dcd0, { emissive: 0x8a8f80, ei: 0.3 }), {});
+        solid(cxp - 1.3, SZ, 1.8, 0.75, CAB_Y, CAB_Y + 0.8);
       }
       // cab ceiling light — one emissive strip under the roof, no light
       // object, lit at night and dim by day.
@@ -2374,6 +2463,7 @@
         { x0: -255, z0: 106.5, x1: -175, z1: 162.0, color: 0x8f8d87 },    // cargo apron
         { x0: -575, z0: 210.0, x1: 130, z1: 216.0, color: 0x3c3f44 },       // airside service road
         { x0: -278, z0: 167.0, x1: -266, z1: 216.0, color: 0x3c3f44 },      // fuel fill stand access
+        { x0: -214, z0: 196.8, x1: -179, z1: 210.0, color: 0x3c3f44 },      // the cargo shed's truck court: its docks to the service road (they opened onto grass)
       ],
       tower: { external: true },           // the climbable tower is built below
       noSpawn: [
