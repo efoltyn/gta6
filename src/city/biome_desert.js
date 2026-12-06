@@ -148,14 +148,17 @@
   //  4.4 km basin, from the air seven brown pimples. They are three times
   //  that now, the size a butte is, and desertMesaHeightAt gives them a
   //  caprock and a cliff.)
+  // (rw, rd: the footprint the layout reserves, which is the old one. It
+  //  gates the cactus scatter, and the cactus scatter draws from the stream
+  //  Dry Gulch is built from: a bigger reservation re-deals the town.)
   const MESAS = [
-    { x: CX - 220 * FSC, z: CZ - 150 * FSC, w: 225, d: 175, h: 24 },
-    { x: CX + 180 * FSC, z: CZ + 120 * FSC, w: 300, d: 225, h: 30 },
-    { x: CX + 120 * FSC, z: CZ - 200 * FSC, w: 175, d: 190, h: 20 },
-    { x: CX - 140 * FSC, z: CZ + 180 * FSC, w: 190, d: 155, h: 22 },
-    { x: CX - 260 * FSC, z: CZ + 340 * FSC, w: 270, d: 210, h: 38 },
-    { x: CX + 250 * FSC, z: CZ + 300 * FSC, w: 200, d: 235, h: 28 },
-    { x: CX + 40 * FSC, z: CZ + 400 * FSC, w: 320, d: 255, h: 44 },
+    { x: CX - 220 * FSC, z: CZ - 150 * FSC, w: 225, d: 175, h: 24, rw: 70, rd: 55 },
+    { x: CX + 180 * FSC, z: CZ + 120 * FSC, w: 300, d: 225, h: 30, rw: 95, rd: 70 },
+    { x: CX + 120 * FSC, z: CZ - 200 * FSC, w: 175, d: 190, h: 20, rw: 55, rd: 60 },
+    { x: CX - 140 * FSC, z: CZ + 180 * FSC, w: 190, d: 155, h: 22, rw: 60, rd: 48 },
+    { x: CX - 260 * FSC, z: CZ + 340 * FSC, w: 270, d: 210, h: 38, rw: 84, rd: 66 },
+    { x: CX + 250 * FSC, z: CZ + 300 * FSC, w: 200, d: 235, h: 28, rw: 62, rd: 74 },
+    { x: CX + 40 * FSC, z: CZ + 400 * FSC, w: 320, d: 255, h: 44, rw: 100, rd: 80 },
   ];
   const HAS_TOWN = typeof CBZ.buildTown === "function";
   function inTown(x, z) {
@@ -616,7 +619,7 @@
       if (HAS_TOWN) layout.reserve("desert:dry-gulch", TOWN, { pad: 12 });
       layout.reserve("desert:highway", { minX: MINX, maxX: MAXX, minZ: HWY_Z - 7, maxZ: HWY_Z + 7 }, { pad: 4 });
       MESAS.forEach(function (m, i) {
-        layout.reserve("desert:mesa:" + i, { minX: m.x - m.w / 2, maxX: m.x + m.w / 2, minZ: m.z - m.d / 2, maxZ: m.z + m.d / 2 }, { pad: 10 });
+        layout.reserve("desert:mesa:" + i, { minX: m.x - m.rw / 2, maxX: m.x + m.rw / 2, minZ: m.z - m.rd / 2, maxZ: m.z + m.rd / 2 }, { pad: 10 });
       });
       layout.reserve("desert:gas-and-diner", { minX: GAS_X - 10, maxX: GAS_X + 36, minZ: HWY_Z + 4, maxZ: HWY_Z + 36 }, { pad: 5 });
       layout.reserve("desert:motel", { minX: MOTEL_X - 26, maxX: MOTEL_X + 26, minZ: MOTEL_Z - 16, maxZ: MOTEL_Z + 16 }, { pad: 6 });
@@ -1164,6 +1167,9 @@
     cactusSpots.forEach(c => {
       const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(c.x, c.z) : 0;
       const yaw = rng() * Math.PI;                    // drawn HERE like before (stream order)
+      // a saguaro does not grow on the buttes' cliffs and caprock: its draws
+      // are taken (the stream is the town's too) and it is simply not drawn
+      const onRock = desertMesaHeightAt(c.x, c.z) > 2.5;
       let seatRef = gy, parts = null;
       if (TREES2) {
         const oracle = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; };
@@ -1176,8 +1182,9 @@
         dummy.position.set(c.x, gy + c.h / 2, c.z);
         dummy.scale.set(1, c.h, 1); dummy.rotation.set(0, yaw, 0);
       }
+      if (onRock) dummy.scale.set(0, 0, 0);
       dummy.updateMatrix(); trunkIM.setMatrixAt(ti++, dummy.matrix);
-      if (TREES2 && ctbb) {
+      if (TREES2 && ctbb && !onRock) {
         parts = [];
         CBZ.treeAabbPush(parts, dummy.matrix, ctbb.min.x, ctbb.min.y, ctbb.min.z, ctbb.max.x, ctbb.max.y, ctbb.max.z);
       }
@@ -1195,9 +1202,11 @@
           dummy.position.set(c.x + side * 0.5, gy + ay + len / 2, c.z);
           dummy.scale.set(1, len, 1); dummy.rotation.set(0, 0, side * 0.15);
         }
+        if (onRock) dummy.scale.set(0, 0, 0);
         dummy.updateMatrix(); armIM.setMatrixAt(ai++, dummy.matrix);
         if (parts && cabb) CBZ.treeAabbPush(parts, dummy.matrix, cabb.min.x, cabb.min.y, cabb.min.z, cabb.max.x, cabb.max.y, cabb.max.z);
       }
+      if (onRock) return;
       if (parts) CBZ.treeRegisterTree("desert", seatRef, parts);
       solid(c.x, c.z, 0.7, 0.7, c.h);
     });
