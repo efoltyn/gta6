@@ -655,6 +655,22 @@
       B.plane(q.x0, q.z0, q.x1, q.z1, fy, FLOOR[name][0], FLOOR[name][1], { cell: 1.2, holes: holes });
       B.plane(q.x0, q.z0, q.x1, q.z1, B.ceil - 0.01, "plaster", 0xf6f4ef, { down: true, cell: 1.4, holes: B.holes("ceil") });
     }
+    // where two rooms meet with no wall between them, and under every doorway,
+    // the floor and the ceiling carry across (each room's own stop at the wall line)
+    const seam = function (ua, ub, va, vb, mat, tint, lid) {
+      const q = F.rect(ua, ub, va, vb);
+      B.plane(q.x0, q.z0, q.x1, q.z1, fy, mat, tint, { cell: 1.2 });
+      if (lid) B.plane(q.x0, q.z0, q.x1, q.z1, B.ceil - 0.01, "plaster", 0xf6f4ef, { down: true, cell: 1.4 });
+    };
+    seam(P.uG - PW / 2, F.u1, P.v2 - PW / 2, P.v2 + PW / 2, "parquet", 0xffffff, true);        // kitchen | great room
+    seam(P.uS - PW / 2, P.uS + PW / 2, P.v1 + PW / 2, P.v2 - PW / 2, "parquet", 0xffffff, true);   // gallery | kitchen
+    for (let i = 0; i < P.walls.length; i++) {
+      const w = P.walls[i];
+      for (const d of w.doors) {
+        if (w.on === "v") seam(d.c - d.w / 2, d.c + d.w / 2, w.at - PW / 2, w.at + PW / 2, "wood", 0xb9a58a, false);
+        else seam(w.at - PW / 2, w.at + PW / 2, d.c - d.w / 2, d.c + d.w / 2, "wood", 0xb9a58a, false);
+      }
+    }
     for (let i = 0; i < P.walls.length; i++) {
       const w = P.walls[i];
       for (const sd of [-1, 1]) {
