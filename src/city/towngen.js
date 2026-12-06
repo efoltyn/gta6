@@ -1082,6 +1082,12 @@
         if (civicPlan.has(lt)) pick = civicPlan.get(lt);
       }
       if (!pick) continue;
+      /* THE DESERT TOWN'S TRAILERS. There was no trailer home anywhere: some
+         of a desert town's homesteads and shacks are double-wides now
+         (city/facades/trailer.js, sized below), chosen by the lot's own place
+         (a hash, no draw: the rest of the town is where it was). */
+      if (!pick.asset && (pick.name === "SHACK" || pick.name === "HOMESTEAD") && CBZ.hash01 && CBZ.hash01(lt.cx, lt.cz, 0x7a1e) < 0.4)
+        pick = Object.assign({}, pick, { name: "Trailer", color: 0xd8d2c0, rent: 45 });
       // the ground this lot stands on: the kit's lot pad, or the land itself
       // (a village, a lot at the edge of town past the last kerb)
       const ltY = lt.fringe ? 0.03 : LOT_Y;
@@ -1100,13 +1106,24 @@
         const hWealth = HK ? HK.wealth({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, wealth: cfg.wealth,
           building: { home: { rent: pick.rent != null ? pick.rent : 90 } } }) : 0.5;
         const hTier = HK ? HK.tierOf(hWealth) : "mid";
-        const storeys = (HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
+        /* WHAT KIND OF HOME (city/house_plan.js plans it inside): a SHACK is a
+           one-room shack on its lot (it was a ten-metre two-bedroom house
+           with a hall), a Trailer a double-wide manufactured home
+           (city/facades/trailer.js); every other home a house. */
+        const homeNm = !isShop ? String(pick.name || "") : "";
+        const SHACK = /^shack$/i.test(homeNm), TRAILER = /trailer/i.test(homeNm);
+        const storeys = (SHACK || TRAILER) ? 1 : (HK && hTier === "rich" && storeysBase === 1) ? 2 : storeysBase;
         const color = pick.color != null ? pick.color : WOOD;
         // V2: numeric door side (see SIDE_IDX finding). Homes use the shared
         // clean glass shell; buildings.js deliberately normalizes the removed
         // residential/fortified punched-window archetypes to office glass.
         const sideArg = V2 && SIDE_IDX[lt.doorSide] != null ? SIDE_IDX[lt.doorSide] : lt.doorSide;
-        const baseOpts0 = pick.opts || (V2 && !isShop ? { stairs: true } : { retail: true });
+        const baseOpts0 = isShop ? (pick.opts || { retail: true })
+          /* A HOME HAS NO SHOP FRONT: a recipe's `retail` (the desert town's
+             homesteads and shacks carried it) made every home on its street a
+             shop, plate glass and a shop door under a brown fascia. A trailer
+             is lower than a house (city/facades/trailer.js). */
+          : Object.assign({}, pick.opts || (V2 ? { stairs: true } : { retail: true }), { retail: false, storefront: false, showroom: false }, TRAILER ? { fh: 2.8 } : null);
         // A TOWN THAT BUILDS IN ITS OWN MATERIAL (cfg.shopDress, a facade kit
         // style: Kesh builds in mud brick): its shops wear it wherever the
         // prefab named none. Every other town's one- and two-storey shops are
@@ -1139,19 +1156,23 @@
            dressed after the shell is built. Pure geometry: no rng draw. */
         const HLOT = !isShop && CBZ.houseLot && !RURAL ? CBZ.houseLot.plan({
           cx: lt.cx, cz: lt.cz, w: lt.w, d: lt.d, nx: lt.door.nx, nz: lt.door.nz,
-          want: { w: Math.min(hTier === "poor" ? 10.4 : hTier === "rich" ? 13.5 : 12.5, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE),
-            d: Math.min(hTier === "poor" ? 9.2 : 11.5, (lt.door.nx ? lt.w : lt.d) * (storeys >= 2 ? 0.6 : 0.55)) },
-          minD: storeys >= 2 ? 9 : 8,
+          want: TRAILER ? { w: Math.min(16.0, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE), d: 8.6 }
+            : SHACK ? { w: 6.6, d: 5.6 }
+            : { w: Math.min(hTier === "poor" ? 10.4 : hTier === "rich" ? 13.5 : 12.5, (lt.door.nx ? lt.d : lt.w) - 2 * CBZ.houseLot.SIDE),
+              d: Math.min(hTier === "poor" ? 9.2 : 11.5, (lt.door.nx ? lt.w : lt.d) * (storeys >= 2 ? 0.6 : 0.55)) },
+          minW: TRAILER ? 11 : SHACK ? 6 : undefined,
+          minD: TRAILER ? 8.4 : SHACK ? 5.2 : storeys >= 2 ? 9 : 8,
           // a poor street mostly parks on a bare drive; one with money builds a
           // double garage and keeps a garden behind the house
-          garage: storeys <= 3 && (hTier !== "poor" || (CBZ.hash01 ? CBZ.hash01(lt.cx, lt.cz, 0x9a8) : 0) < 0.4),
+          garage: !SHACK && !TRAILER && storeys <= 3 && (hTier !== "poor" || (CBZ.hash01 ? CBZ.hash01(lt.cx, lt.cz, 0x9a8) : 0) < 0.4),
           garageW: hTier === "rich" ? CBZ.houseLot.GARAGE2 : undefined,
           rear: hTier === "rich" && (lt.door.nx ? lt.w : lt.d) >= 24 ? 6.5 : undefined,
         }) : null;
         // a house (not a block that happens to stand on a house lot): its own
         // stair instead of a service core, a house grammar by who lives there
         const isHouse = !!(HLOT && HK && storeys <= 4);
-        const hStyle = isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
+        const hStyle = isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
+          : isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
           ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
            runs from lot line to lot line less 15 cm a side, so the next

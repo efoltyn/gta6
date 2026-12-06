@@ -4205,6 +4205,38 @@
       city.streetProps.push({ x, z, type: "cart" });
     }
 
+    // the camp's shelter at p (on the pavement), its door turned to yaw: its
+    // two meshes, its walls as colliders round the open doorway, a camera lid
+    // under its roof, its mattress a bed
+    function campShelter(geo, S, p, yaw) {
+      const HW = CBZ.streetHW.hardwareMaterial(false);
+      for (const gg of [geo.tarp, geo.gear]) {
+        const m = new THREE.Mesh(gg, HW);
+        m.position.set(p.x, GY, p.z); m.rotation.y = yaw;
+        m.castShadow = true; m.receiveShadow = true;
+        root.add(m);
+      }
+      const co = Math.cos(yaw), si = Math.sin(yaw);
+      const W = function (lx, lz) { return { x: p.x + lx * co + lz * si, z: p.z - lx * si + lz * co }; };
+      const hl = S.L / 2, hd = S.D / 2, T = 0.07;
+      const wallCol = function (ax, az, bx, bz) {
+        const a = W(ax, az), b = W(bx, bz);
+        const c = { minX: Math.min(a.x, b.x) - T, maxX: Math.max(a.x, b.x) + T, minZ: Math.min(a.z, b.z) - T, maxZ: Math.max(a.z, b.z) + T,
+          y0: GY - 0.1, y1: GY + S.EH + 0.3, ref: null, noBreach: true };
+        if (CBZ.colliders) CBZ.colliders.push(c);
+        return c;
+      };
+      wallCol(-hl, -hd, hl, -hd);                                   // the back
+      wallCol(-hl, -hd, -hl, hd); wallCol(hl, -hd, hl, hd);         // the ends
+      wallCol(-hl, hd, -S.DW / 2 - 0.04, hd); wallCol(S.DW / 2 + 0.04, hd, hl, hd);   // the front, either side of the door
+      const r0 = W(-hl, -hd), r1 = W(hl, hd);
+      (CBZ.camColliders || (CBZ.camColliders = [])).push({ minX: Math.min(r0.x, r1.x), maxX: Math.max(r0.x, r1.x), minZ: Math.min(r0.z, r1.z), maxZ: Math.max(r0.z, r1.z),
+        y0: GY + S.EH + 0.12, y1: GY + S.RH + 0.1, mode: "city" });
+      const bc = W(S.bed.x, S.bed.z), hx = S.bed.headX * co, hz = -S.bed.headX * si;
+      if (CBZ.propRegisterBed) CBZ.propRegisterBed(bc.x, 0, bc.z, hx, hz, S.bed.len - 0.05, GY + 0.27, "bedroll", null);
+      city.streetProps.push({ x: p.x, z: p.z, type: "shelter" });
+    }
+
     // one camp strip on a building wall. Local frame: t runs along the wall,
     // n points out toward the street (tents hug the actual building wall, barrel
     // and shopping cart stay strictly inside the setback/inner sidewalk, NEVER
@@ -4234,6 +4266,16 @@
       }
       const ridgeYaw = F.tx ? 0 : -Math.PI / 2;       // tent ridge runs along the edge
       const nT = 2 + ((rng() * 2) | 0);               // 2–3 tents per camp
+      /* THE CAMP'S HOME: the first tent is a shelter a man stands up in
+         (city/streetprops_kit.js shelter: a cabin tent on a steel frame, the
+         door to the street, a bed, a table and a chair inside), at the end of
+         the strip clear of the fire. Its walls are its colliders with the
+         doorway open; its mattress is a bed you can lie on and sleep in. A
+         camp was ridge tents 1 m high that nobody could get into. The same
+         draws as before: the first tent's are drawn and the shelter stands
+         in its place, so the rest of the city is where it was. */
+      const SHK = CBZ.streetPropKit && CBZ.streetPropKit.shelter && CBZ.streetHW ? CBZ.streetPropKit.SHELTER : null;
+      const shT = -2.5;                               // the shelter's middle along the strip, from tOff
       for (let i = 0; i < nT; i++) {
         const tt = tOff + (i - (nT - 1) / 2) * 2.6 + (rng() - 0.5) * 0.4;
         const band = 0.72 + rng() * 0.18;             // clear of wall face (tent half-width ~0.65)
@@ -4241,6 +4283,11 @@
         const tarpM = TARPS[(rng() * TARPS.length) | 0];
         const tyaw = ridgeYaw + (rng() - 0.5) * 0.16;
         const fs = rng() < 0.5 ? -1 : 1;                // which end is the door
+        if (i === 0 && SHK) {
+          let geo = null;
+          try { geo = CBZ.streetPropKit.shelter(TARP_HEX[TARPS.indexOf(tarpM)]); } catch (e) { geo = null; }
+          if (geo) { campShelter(geo, SHK, at(tOff + shT, 0.12 + SHK.D / 2), Math.atan2(F.nx, F.nz)); continue; }
+        }
         const KT = CBZ.streetPropKit ? (function () { try { return CBZ.streetPropKit.tent(); } catch (e) { return null; } })() : null;
         let tent;
         if (KT) {
@@ -4301,7 +4348,10 @@
       // captured before use, so the deterministic stream is untouched).
       const nC = 2 + ((rng() * 2) | 0);
       for (let i = 0; i < nC; i++) {
-        const p = at(tOff + (rng() - 0.5) * 5.0, 1.35 + rng() * 0.45);
+        // (off the shelter's ground: a card that would lie in it lies past the fire)
+        let ct = (rng() - 0.5) * 5.0;
+        if (SHK && ct < shT + SHK.L / 2 + 0.5) ct = Math.min(2.5, -ct);
+        const p = at(tOff + ct, 1.35 + rng() * 0.45);
         const card = new THREE.Mesh(cardG, cardM);
         const cyaw = rng() * 6.28;
         // on the drawn ground, 2 cm proud: the fixed 0.12 left the card's top
@@ -4312,7 +4362,7 @@
         if (CBZ.propRegisterBed) CBZ.propRegisterBed(p.x, 0, p.z, Math.sin(cyaw), Math.cos(cyaw), 1.9, 0.14, "bedroll", null);
       }
       // a loaded SHOPPING CART parked at the end of the row (clear of curb/road)
-      const cp = at(tOff + (rng() < 0.5 ? -1 : 1) * 3.4, 1.65 + rng() * 0.35);
+      const cp = at(tOff + ((rng() < 0.5 && !SHK) ? -1 : 1) * 3.4, 1.65 + rng() * 0.35);
       shoppingCart(cp.x, cp.z, rng() * 6.28);
       const cc = at(tOff, 1.0);
       camps.push({ x: cc.x, z: cc.z, r: 3.6 });        // anchor: vagrants/cops read this

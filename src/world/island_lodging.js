@@ -37,11 +37,13 @@
        (g.cityInv "Room Keycard" at a hotel, "Motel Key" at a motel): the
        door opens for whoever carries it and nobody else, and it is gone from
        your pockets at checkout (noon, or [E] Check out at the desk);
-     - the room: a hotel's is a real guest room built on an upper floor of
-       the tower (the floors above the second are fitted and empty): two
-       partition walls with a door that opens on your key, a queen bed,
-       nightstands with lamps, a TV on its cabinet, a bathroom with its door
-       open. A motel's room is the building's own bedroom, upstairs.
+     - the room: every floor of the hotel tower above the lobby is a floor
+       of guest rooms (THE HOTEL'S FLOORS below: a corridor round the lift
+       core, ten rooms round the outside walls, each behind its own numbered
+       door, the lift lobby at the front); the one you are let is one of
+       them, its door opening on your key. A motel's is a room of the motel
+       the island built as one (world/island_lots.js): off its gallery, its
+       door on its hinge.
    ONE PATH: the fit-out rides world/island_venue.js (CBZ.islandVenue.on
    "hotel" / "motel"): the venue is fitted when its island joins the world
    and given back when the island goes (the polling scan of the
@@ -49,7 +51,7 @@
    room back, are gone).
 
    API: CBZ.islandLodging = { rooms(), rental(), wakeSpot(arena), rent(room),
-        checkOut(room), fit(b, arena), state() }   and the prompt verbs
+        checkOut(room), fit(b, arena), state(), planHotel(o) }   and the prompt verbs
         CBZ.islandBedLie, CBZ.islandBedSleep, CBZ.islandLodgeRent,
         CBZ.islandLodgeCheckout, CBZ.islandLodgeDoor.
 ============================================================ */
@@ -284,199 +286,447 @@
     room.deskTop = { x: top.x, y: site.fy + 1.35, z: top.z };
   }
 
-  /* ---- THE HOTEL ROOM: a guest room on an upper floor of the tower ------ */
-  function buildHotelRoom(room, own) {
-    const b = room.b, In = b.interior;
-    if (!In || In.kind !== "tower" || (b.storeys | 0) < 4) return false;
-    const F = frame(b);
-    if (F.co !== 1 || F.si !== 0) return false;   // the towers stand square (makeTower)
-    const iw = In.x1, id = In.z1;
-    const s = Math.min(iw, id) * 0.42, so = s + 0.15;
-    const x0 = so, x1 = iw, z0 = so, z1 = id;
-    if (x1 - x0 < 4.0 || z1 - z0 < 3.6) return false;
-    const span = Math.max(1, (b.storeys | 0) - 4);
-    const k = Math.min((b.storeys | 0) - 1, 3 + ((h01(b.ox, b.oz, 0x407e) * span) | 0));
-    const fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, fy = F.gy + fyL;
-    room.floor = k; room.number = (k + 1) * 100 + 10 + ((h01(b.oz, b.ox, 0x5e1) * 9) | 0) + 1;
-    const kit = new Kit(), glow = new Kit();
-    const T = 0.12, H = ceilL - fyL;
-    // the partitions: west (x = so) and south (z = so) with the door in it
-    kit.box(x0 + T / 2, fyL + H / 2, (z0 + z1) / 2, T, H, z1 - z0, PLASTER);
-    const dc = (x0 + x1) / 2, DW = 0.95, DH = 2.1;
-    const gx0 = dc - DW / 2, gx1 = dc + DW / 2;
-    kit.box((x0 + gx0) / 2, fyL + H / 2, z0 + T / 2, gx0 - x0, H, T, PLASTER);
-    kit.box((gx1 + x1) / 2, fyL + H / 2, z0 + T / 2, x1 - gx1, H, T, PLASTER);
-    kit.box(dc, fyL + DH + (H - DH) / 2, z0 + T / 2, DW, H - DH, T, PLASTER);
-    // the door's casing both sides, the threshold
-    for (const sz of [-1, 1]) {
-      const zc = z0 + T / 2 + sz * (T / 2 + 0.01);
-      kit.box(gx0 - 0.035, fyL + DH / 2, zc, 0.07, DH, 0.02, TRIM);
-      kit.box(gx1 + 0.035, fyL + DH / 2, zc, 0.07, DH, 0.02, TRIM);
-      kit.box(dc, fyL + DH + 0.035, zc, DW + 0.14, 0.07, 0.02, TRIM);
-    }
-    // the number beside the door, corridor side
-    kit.box(gx1 + 0.3, fyL + 1.55, z0 - 0.01, 0.16, 0.1, 0.01, BRASS);
-    own.col(x0 + F.ox, x0 + T + F.ox, z0 + F.oz, z1 + F.oz, fy - 0.1, F.gy + ceilL);
-    own.col(x0 + F.ox, gx0 + F.ox, z0 + F.oz, z0 + T + F.oz, fy - 0.1, F.gy + ceilL);
-    own.col(gx1 + F.ox, x1 + F.ox, z0 + F.oz, z0 + T + F.oz, fy - 0.1, F.gy + ceilL);
-    own.col(gx0 + F.ox, gx1 + F.ox, z0 + F.oz, z0 + T + F.oz, fy + DH, F.gy + ceilL);
+  /* ---- THE HOTEL'S FLOORS ---------------------------------------------------
+     The hotel is an office tower's shell (world/disaster_arena.js makeTower:
+     the lift in a walled core in the middle of a carpet-tile plate). It was
+     let as ONE room partitioned into a corner of one empty floor, office
+     desks on the first two floors, every other floor bare. Now every floor
+     above the lobby is the hotel's: a corridor round the lift core, ten
+     rooms round the outside walls (four down each side, two across the back)
+     each behind its own numbered door, shut and locked (somebody else's
+     night), the lift lobby at the front with a sofa at the window. The room
+     you are let is one of them: the door opens on your key, the shower room
+     by it, the bed with its head on the party wall, a nightstand and its
+     lamp, the TV on its cabinet across from the bed, a chair at the window,
+     a luggage rack in the entry. All the floors' walls and doors are one
+     merged mesh (a phone builds them when you come near, as it did the room).
 
-    // ---- the furniture (city/furniture.js's kit, through this room's host)
+     The plan is pure (planHotel: node can run it), in the tower's own frame:
+     the street door on -z, the lift core square in the middle, its door
+     facing the street. */
+  const HT = 0.12, COR = 1.35, HDW = 0.9, HDH = 2.1, BDW = 0.72;
+  const WOODD = 0x6b4a2e, CARPET = 0x5a2f2f;
+  // where the tower's windows are on each face (b.glass: the panes the facade
+  // stood): spans along the face, in the building's frame (faces 0 front, 1
+  // back, 2 the -x side, 3 the +x side, as the facade kit numbers them)
+  function windowSpans(b) {
+    const out = { 0: [], 1: [], 2: [], 3: [] };
+    for (const p of (b && b.glass) || []) {
+      if (!p || !isFinite(p.x) || !isFinite(p.span)) continue;
+      const lx = p.x - b.ox, lz = p.z - b.oz;          // (the towers stand square)
+      if (p.horiz) out[lz < 0 ? 0 : 1].push([lx - p.span, lx + p.span]);
+      else out[lx < 0 ? 2 : 3].push([lz - p.span, lz + p.span]);
+    }
+    return out;
+  }
+  // `a` moved (within lo..hi, nearest first) until a wall ending there misses
+  // every window on the faces fs
+  function snapA(sp, fs, a, lo, hi) {
+    const half = HT / 2 + 0.06;
+    const ok = function (v) {
+      for (const f of fs) for (const s of sp[f] || []) if (v + half > s[0] && v - half < s[1]) return false;
+      return true;
+    };
+    for (let off = 0; off <= 1.2 + 1e-6; off += 0.05) {
+      for (const v of off ? [a - off, a + off] : [a]) if (v >= lo - 1e-6 && v <= hi + 1e-6 && ok(v)) return v;
+    }
+    return Math.max(lo, Math.min(hi, a));
+  }
+  /* o: { iw, id (the plate's half-sizes inside the walls), so (the lift
+     core's half-size outside its walls), spans (windowSpans) }
+     -> { cw (the corridor's outer wall line), rooms: [{ n, side "R" | "L" |
+     "B", x0, x1, z0, z1 (inside its walls), D, W, bath "lo" | "hi", deep,
+     doorT, P(d, t) -> {x, z}, dir(dd, dt) -> {x, z} }], walls: [{ x0, x1,
+     z0, z1, gaps: [{ a, w, door: room | null, bath }] }] } | null */
+  function planHotel(o) {
+    const iw = o.iw, id = o.id, so = o.so, sp = o.spans || { 0: [], 1: [], 2: [], 3: [] };
+    const cw = snapA(sp, [0, 1], so + COR + HT / 2, so + COR + HT / 2 - 0.12, so + COR + HT / 2 + 0.45);
+    if (iw - cw < 3.7 || id - cw < 2.9) return null;          // no plate for rooms round a corridor
+    // the side rooms: the back one starts where the corridor still reaches
+    // it (its door must open onto the corridor, not into the back rooms)
+    const zd3 = snapA(sp, [2, 3], cw - 1.5, cw - 1.9, cw - 1.3);
+    const L3 = zd3 + id;
+    const zd1 = snapA(sp, [2, 3], -id + L3 / 3, -id + L3 / 3 - 0.45, -id + L3 / 3 + 0.45);
+    const zd2 = snapA(sp, [2, 3], -id + 2 * L3 / 3, -id + 2 * L3 / 3 - 0.45, -id + 2 * L3 / 3 + 0.45);
+    const xb = snapA(sp, [1], 0, -0.7, 0.7);
+    const zs = [[-id, zd1 - HT / 2], [zd1 + HT / 2, zd2 - HT / 2], [zd2 + HT / 2, zd3 - HT / 2], [zd3 + HT / 2, id]];
+    const rooms = [];
+    // numbered round the floor: the right side front to back, the back right
+    // then left, the left side back to front
+    zs.forEach(function (z, i) { rooms.push({ side: "R", x0: cw + HT / 2, x1: iw, z0: z[0], z1: z[1], bath: i === 3 ? "hi" : "lo" }); });
+    rooms.push({ side: "B", x0: xb + HT / 2, x1: cw - HT / 2, z0: cw + HT / 2, z1: id, bath: "lo" });
+    rooms.push({ side: "B", x0: -cw + HT / 2, x1: xb - HT / 2, z0: cw + HT / 2, z1: id, bath: "hi" });
+    for (let i = 3; i >= 0; i--) rooms.push({ side: "L", x0: -iw, x1: -cw - HT / 2, z0: zs[i][0], z1: zs[i][1], bath: i === 3 ? "hi" : "lo" });
+    rooms.forEach(function (r, i) {
+      r.n = i + 1;
+      // the room's own frame: d from its door wall in, t along that wall
+      if (r.side === "R") { r.D = r.x1 - r.x0; r.W = r.z1 - r.z0; r.P = function (d, t) { return { x: r.x0 + d, z: r.z0 + t }; }; r.dir = function (dd, dt) { return { x: dd, z: dt }; }; }
+      else if (r.side === "L") { r.D = r.x1 - r.x0; r.W = r.z1 - r.z0; r.P = function (d, t) { return { x: r.x1 - d, z: r.z0 + t }; }; r.dir = function (dd, dt) { return { x: -dd, z: dt }; }; }
+      else { r.D = r.z1 - r.z0; r.W = r.x1 - r.x0; r.P = function (d, t) { return { x: r.x0 + t, z: r.z0 + d }; }; r.dir = function (dd, dt) { return { x: dt, z: dd }; }; }
+      r.deep = r.D >= 3.9;
+      r.bw = 1.6; r.bd = r.deep ? 1.95 : r.D;
+      // the door at the end away from the shower room
+      r.doorT = r.bath === "lo" ? r.W - 0.16 - HDW / 2 : 0.16 + HDW / 2;
+      // the shower room's wall (along d) and its door (the entry side)
+      r.tb = r.bath === "lo" ? r.bw + HT / 2 : r.W - r.bw - HT / 2;
+      r.bathDoorD = r.deep ? r.bd - 0.18 - BDW / 2 : Math.min(r.D - 0.6, 1.1);
+    });
+    // the corridor walls: the side lines run the plate's whole depth, the
+    // back line between them; the doors in them
+    const gapsOf = function (side, wantX) {
+      const g = [];
+      for (const r of rooms) {
+        if (r.side !== side) continue;
+        const p = r.P(0, r.doorT);
+        g.push({ a: wantX ? p.x : p.z, w: HDW, door: r });
+      }
+      return g;
+    };
+    const walls = [
+      { x0: cw - HT / 2, x1: cw + HT / 2, z0: -id, z1: id, gaps: gapsOf("R", false), corridor: true },
+      { x0: -cw - HT / 2, x1: -cw + HT / 2, z0: -id, z1: id, gaps: gapsOf("L", false), corridor: true },
+      { x0: -cw + HT / 2, x1: cw - HT / 2, z0: cw - HT / 2, z1: cw + HT / 2, gaps: gapsOf("B", true), corridor: true },
+    ];
+    // the party walls between the rooms
+    for (const z of [zd1, zd2, zd3]) {
+      walls.push({ x0: cw + HT / 2, x1: iw, z0: z - HT / 2, z1: z + HT / 2, gaps: [] });
+      walls.push({ x0: -iw, x1: -cw - HT / 2, z0: z - HT / 2, z1: z + HT / 2, gaps: [] });
+    }
+    walls.push({ x0: xb - HT / 2, x1: xb + HT / 2, z0: cw + HT / 2, z1: id, gaps: [] });
+    // each room's shower room: a wall along d at tb (its door in it), and
+    // across at bd where the room is deep enough for an entry beside it
+    for (const r of rooms) {
+      const a = r.P(0, r.tb), b2 = r.P(r.bd + (r.deep ? HT : 0), r.tb);
+      const alongX = Math.abs(r.dir(1, 0).x) > 0.5;         // d runs along x
+      const dp = r.P(r.bathDoorD, r.tb);
+      walls.push(alongX
+        ? { x0: Math.min(a.x, b2.x), x1: Math.max(a.x, b2.x), z0: a.z - HT / 2, z1: a.z + HT / 2, gaps: [{ a: dp.x, w: BDW, door: null, bath: r }], room: r }
+        : { x0: a.x - HT / 2, x1: a.x + HT / 2, z0: Math.min(a.z, b2.z), z1: Math.max(a.z, b2.z), gaps: [{ a: dp.z, w: BDW, door: null, bath: r }], room: r });
+      if (r.deep) {
+        const t0 = r.bath === "lo" ? 0 : r.tb - HT / 2, t1 = r.bath === "lo" ? r.tb + HT / 2 : r.W;
+        const c = r.P(r.bd + HT / 2, t0), e = r.P(r.bd + HT / 2, t1);
+        walls.push(alongX
+          ? { x0: c.x - HT / 2, x1: c.x + HT / 2, z0: Math.min(c.z, e.z), z1: Math.max(c.z, e.z), gaps: [], room: r }
+          : { x0: Math.min(c.x, e.x), x1: Math.max(c.x, e.x), z0: c.z - HT / 2, z1: c.z + HT / 2, gaps: [], room: r });
+      }
+    }
+    return { cw: cw, so: so, iw: iw, id: id, xb: xb, rooms: rooms, walls: walls };
+  }
+  function hotelPlanOf(b) {
+    if (b._hotelPlan !== undefined) return b._hotelPlan;
+    const In = b.interior;
+    let plan = null;
+    if (In && In.kind === "tower" && (b.storeys | 0) >= 3 && !(b.rotY && Math.abs(Math.sin(b.rotY)) > 0.01)) {
+      const lift = (In.keepOut || []).filter(function (r) { return r.why === "lift"; })[0];
+      const s = lift ? -lift.x0 - 1.4 : Math.min(In.x1, In.z1) * 0.42;
+      plan = planHotel({ iw: In.x1, id: In.z1, so: s + 0.15, spans: windowSpans(b) });
+    }
+    b._hotelPlan = plan;
+    return plan;
+  }
+  // the floor and the room you are let: by the tower's own hash, as before
+  function hotelLet(room) {
+    const b = room.b, plan = hotelPlanOf(b);
+    if (!plan) return null;
+    const st = b.storeys | 0, span = Math.max(1, st - 4);
+    const k = Math.min(st - 1, 3 + ((h01(b.ox, b.oz, 0x407e) * span) | 0));
+    const sides = plan.rooms.filter(function (r) { return r.side !== "B"; });
+    const R = sides[(h01(b.oz, b.ox, 0x5e1) * sides.length) | 0];
+    const F = frame(b), fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, fy = F.gy + fyL;
+    room.floor = k;
+    room.number = (k + 1) * 100 + R.n;
+    room.letRoom = R;
+    room.box = { minX: F.ox + R.x0, maxX: F.ox + R.x1, minZ: F.oz + R.z0, maxZ: F.oz + R.z1, y0: fy - 0.2, y1: F.gy + ceilL };
+    // where you get up: in the bedroom, beside the bed
+    const w = R.P(Math.min(R.D - 0.6, R.bd + HT + 0.45), R.bath === "lo" ? 2.45 : R.W - 2.45);
+    room.wake = { x: F.ox + w.x, y: fy, z: F.oz + w.z, face: Math.atan2(R.dir(1, 0).x, R.dir(1, 0).z) };
+    return { plan: plan, R: R, k: k, fyL: fyL, ceilL: ceilL, fy: fy };
+  }
+  /* BUILD every guest floor's walls, doors, lights and lift-lobby seat (one
+     merged mesh), the let room's furniture and its door on the hinge, and
+     (on a desktop) a made bed in every other room, seen through its window
+     from the street. */
+  function buildHotelFloors(room, own) {
+    const b = room.b, L = hotelLet(room);
+    if (!L) return false;
+    const plan = L.plan, R = L.R, F = frame(b), st = b.storeys | 0;
+    const kit = new Kit(), glow = new Kit();
+    const phone = !!CBZ.isMobileDevice;
+    const world = function (lx, lz) { return { x: F.ox + lx, z: F.oz + lz }; };
+    const solid = function (x0, x1, z0, z1, y0, y1) { own.col(F.ox + x0, F.ox + x1, F.oz + z0, F.oz + z1, F.gy + y0, F.gy + y1); };
+    // a box in a room's frame: centre (d, t), sizes along d and t
+    const rbox = function (r, K, d, y, t, sd, h, stt, col) {
+      const p = r.P(d, t), ax = Math.abs(r.dir(1, 0).x) > 0.5;
+      K.box(p.x, y, p.z, ax ? sd : stt, h, ax ? stt : sd, col);
+    };
+    for (let k = 1; k < st; k++) {
+      const fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, H = ceilL - fyL, onLet = k === L.k;
+      // ---- the walls, their doorways, the doors shut in them ----------------
+      for (const w of plan.walls) {
+        const alongX = (w.x1 - w.x0) > (w.z1 - w.z0);
+        const a0 = alongX ? w.x0 : w.z0, a1 = alongX ? w.x1 : w.z1, nc = alongX ? (w.z0 + w.z1) / 2 : (w.x0 + w.x1) / 2;
+        // a room's own shower-room walls: the let room's always; the others'
+        // only on a desktop (seen through the windows), and never solid
+        // (nobody can get into a room whose door is shut)
+        const mine = w.room === R && onLet, needCol = !w.room || mine;
+        if (w.room && !mine && phone) continue;
+        const gaps = w.gaps.slice().sort(function (p, q) { return p.a - q.a; });
+        const B = function (a, y, n, la, h, ln, col, K) { if (alongX) (K || kit).box(a, y, n, la, h, ln, col); else (K || kit).box(n, y, a, ln, h, la, col); };
+        let s = a0;
+        const seg = [];
+        for (const gp of gaps) { if (gp.a - gp.w / 2 > s + 0.01) seg.push([s, gp.a - gp.w / 2]); s = Math.max(s, gp.a + gp.w / 2); }
+        if (a1 > s + 0.01) seg.push([s, a1]);
+        for (const q of seg) {
+          B((q[0] + q[1]) / 2, fyL + H / 2, nc, q[1] - q[0], H, HT, PLASTER);
+          if (!needCol) continue;
+          if (alongX) solid(q[0], q[1], w.z0, w.z1, fyL - 0.1, ceilL); else solid(w.x0, w.x1, q[0], q[1], fyL - 0.1, ceilL);
+        }
+        for (const gp of gaps) {
+          const gh = HDH, ga0 = gp.a - gp.w / 2, ga1 = gp.a + gp.w / 2;
+          B(gp.a, fyL + gh + (H - gh) / 2, nc, gp.w, H - gh, HT, PLASTER);                // the head over it
+          // casings round it, both faces
+          for (const sd of [-1, 1]) {
+            const nn = nc + sd * (HT / 2 + 0.01);
+            B(ga0 - 0.035, fyL + gh / 2, nn, 0.07, gh, 0.02, TRIM);
+            B(ga1 + 0.035, fyL + gh / 2, nn, 0.07, gh, 0.02, TRIM);
+            B(gp.a, fyL + gh + 0.035, nn, gp.w + 0.14, 0.07, 0.02, TRIM);
+          }
+          if (gp.bath) {
+            // the shower room's door, standing open into it against its wall
+            const r = gp.bath, inB = r.bath === "lo" ? -1 : 1;     // into the shower room, along t
+            const dirT = r.dir(0, inB), lx = (alongX ? ga0 + 0.03 : nc + dirT.x * (BDW / 2 + HT / 2)), lz = (alongX ? nc + dirT.z * (BDW / 2 + HT / 2) : ga0 + 0.03);
+            kit.box(lx, fyL + 1.02, lz, alongX ? 0.04 : BDW - 0.04, 2.0, alongX ? BDW - 0.04 : 0.04, 0xd9d4ca);
+            continue;
+          }
+          const r = gp.door;
+          if (onLet && r === R) continue;                       // its door hangs on its hinge (below)
+          // a door shut in its frame: the leaf, a handle each side, the room
+          // number on the corridor side; the doorway is solid
+          B(gp.a, fyL + (HDH - 0.02) / 2, nc, HDW - 0.04, HDH - 0.02, 0.045, WOODD);
+          for (const sd of [-1, 1]) B(gp.a + HDW * 0.36, fyL + 1.0, nc + sd * 0.04, 0.12, 0.03, 0.03, BRASS);
+          if (alongX) solid(ga0, ga1, w.z0, w.z1, fyL - 0.1, ceilL); else solid(w.x0, w.x1, ga0, ga1, fyL - 0.1, ceilL);
+          const out = r.dir(-1, 0), pl = r.P(-HT - 0.006, r.bath === "lo" ? r.doorT - HDW / 2 - 0.22 : r.doorT + HDW / 2 + 0.22);
+          kit.box(pl.x, fyL + 1.55, pl.z, Math.abs(out.x) > 0.5 ? 0.012 : 0.16, 0.1, Math.abs(out.x) > 0.5 ? 0.16 : 0.012, BRASS);
+        }
+      }
+      // ---- a plain ceiling under the office grid (its light panels stood
+      // across the room walls), the corridor's own lights under it ---------
+      const yc = ceilL - 0.05, so = plan.so, piw = plan.iw, pid = plan.id, CEIL = 0xf1efe9;
+      kit.box(0, yc, (-pid - so) / 2, 2 * piw, 0.012, pid - so, CEIL);
+      kit.box(0, yc, (pid + so) / 2, 2 * piw, 0.012, pid - so, CEIL);
+      kit.box((-piw - so) / 2, yc, 0, piw - so, 0.012, 2 * so, CEIL);
+      kit.box((piw + so) / 2, yc, 0, piw - so, 0.012, 2 * so, CEIL);
+      // ---- the corridor: a runner, lights down its middle -------------------
+      const mid = plan.so + COR / 2, cw = plan.cw;
+      kit.box(mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
+      kit.box(-mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
+      kit.box(0, fyL + 0.006, mid, 2 * mid - 0.8, 0.012, 0.8, CARPET);
+      for (const p of [[mid, -2.6], [mid, 0.8], [mid, 4.0], [-mid, -2.6], [-mid, 0.8], [-mid, 4.0], [0, mid], [0, -plan.id + 1.2]]) {
+        glow.box(p[0], yc - 0.03, p[1], 0.5, 0.04, 0.5, 0xf6efe0);
+      }
+      // ---- the lift lobby: a sofa under the front windows, a plant each side
+      const FU = CBZ.furnish;
+      if (FU) {
+        const host = function (x, y, z, w2, h2, d2, color, o) { ((o && o.emissive != null) ? glow : kit).box(x - F.ox, y - F.gy, z - F.oz, w2, h2, d2, color); return true; };
+        const fy = F.gy + fyL, sz = -plan.id + 0.5;
+        try { if (FU.sofa) FU.sofa(F.ox, fy, F.oz + sz, 0, { box: host, ox: 0, oz: 0, len: 1.9, tone: { cloth: 0x5a3b2a, wood: 0x2a1a10 } }); } catch (e) {}
+        if (!phone) for (const sx of [-1, 1]) { try { if (FU.planter) FU.planter(F.ox + sx * (cw - 0.55), fy, F.oz + sz, 0, { box: host, ox: 0, oz: 0, kind: "tree", s: 1.0 }); } catch (e) {} }
+        own.col(F.ox - 1.0, F.ox + 1.0, F.oz + sz - 0.45, F.oz + sz + 0.45, fy, fy + 0.45, { noStep: true });
+      }
+      // ---- a made bed in every room but yours (a desktop: the windows show them)
+      if (!phone) {
+        for (const r of plan.rooms) {
+          if (onLet && r === R) continue;
+          const bc = bedSpot(r);
+          rbox(r, kit, bc.d, fyL + 0.2, bc.t, bc.wide, 0.36, 2.0, 0x3a2b1e);                    // the base
+          rbox(r, kit, bc.d, fyL + 0.48, bc.t, bc.wide - 0.06, 0.2, 1.9, 0xe8e4dc);             // the mattress
+          rbox(r, kit, bc.d, fyL + 0.6, bc.t + bc.foot * 0.3, bc.wide - 0.02, 0.06, 1.3, 0x2d3a4f);   // the cover
+          rbox(r, kit, bc.d, fyL + 0.62, bc.t - bc.foot * 0.78, bc.wide - 0.3, 0.12, 0.34, 0xf2f2ef);  // pillows
+          rbox(r, kit, bc.d, fyL + 0.55, bc.t - bc.foot * 1.04, bc.wide + 0.1, 1.1, 0.07, 0x3a2b1e);    // headboard
+        }
+      }
+    }
+    own.add(kit.mesh(false, "island-hotel-floors"));
+    own.add(glow.mesh(true, "island-hotel-floors-glow"));
+    furnishLetRoom(room, own, L);
+    return true;
+  }
+  // where a room's bed stands: its head on the party wall at the shower
+  // room's end (a deep room) or on the shower room's wall (a shallow one), in
+  // the window half of the room. { d, t (its middle), wide, foot (+1/-1: the
+  // way from its head to its foot, along t) }
+  function bedSpot(r) {
+    const wide = 1.4, len = 2.0, foot = r.bath === "lo" ? 1 : -1;
+    const tHead = r.deep ? (r.bath === "lo" ? 0.06 : r.W - 0.06) : r.tb + foot * (HT / 2 + 0.06);
+    const d = r.deep ? r.bd + HT + (r.D - r.bd - HT) / 2 : r.D / 2 + 0.25;
+    return { d: d, t: tHead + foot * len / 2, wide: wide, foot: foot, tHead: tHead, len: len };
+  }
+  /* THE ROOM YOU ARE LET: its furniture (city/furniture.js's kit through
+     this room's host), its shower room, its door on the hinge */
+  function furnishLetRoom(room, own, L) {
+    const b = room.b, R = L.R, F = frame(b), fyL = L.fyL, ceilL = L.ceilL, fy = L.fy;
+    const kit = new Kit(), glow = new Kit();
     const FU = CBZ.furnish;
     const host = function (x, y, z, w, h, d, color, o) {
       ((o && o.emissive != null) ? glow : kit).box(x - F.ox, y - F.gy, z - F.oz, w, h, d, color);
       if (o && o.solid) own.col(x - w / 2, x + w / 2, z - d / 2, z + d / 2, o.y0 != null ? o.y0 : y - h / 2, o.y1 != null ? o.y1 : y + h / 2, { noStep: !!o.noStep });
       return true;
     };
-    // the bed, its head to the east wall, in the middle of the room's depth
-    const BL = 2.1, BW = 1.6;
-    const bzc = (z0 + T + z1) / 2 + 0.2, bxc = x1 - BL / 2 - 0.12;
+    const ax = Math.abs(R.dir(1, 0).x) > 0.5;
+    const rb = function (K, d, y, t, sd, h, stt, col) { const p = R.P(d, t); K.box(p.x, y, p.z, ax ? sd : stt, h, ax ? stt : sd, col); };
+    const rc = function (d, t, sd, stt, y0, y1) { const p = R.P(d, t), w = ax ? sd : stt, dd = ax ? stt : sd; own.col(F.ox + p.x - w / 2, F.ox + p.x + w / 2, F.oz + p.z - dd / 2, F.oz + p.z + dd / 2, fy + y0, fy + y1, { noStep: true }); };
+    const yawOf = function (dd, dt) { const v = R.dir(dd, dt); return Math.atan2(v.x, v.z); };
+    const wp = function (d, t) { const p = R.P(d, t); return { x: F.ox + p.x, z: F.oz + p.z }; };
+    // ---- the bed, its head on the wall ----
+    const bc = bedSpot(R);
     let bedRec = null;
     if (FU && FU.bed) {
-      const r = FU.bed(F.ox + bxc, fy, F.oz + bzc, Math.PI / 2, { box: host, ox: 0, oz: 0, solid: true, len: BL, wide: BW, tone: { cloth: 0x2d3a4f, wood: 0x3a2b1e, frame: 0x2e2620 } });
+      const p = wp(bc.d, bc.t);
+      const r = FU.bed(p.x, fy, p.z, yawOf(0, -bc.foot), { box: host, ox: 0, oz: 0, solid: true, len: bc.len, wide: bc.wide, tone: { cloth: 0x2d3a4f, wood: 0x3a2b1e, frame: 0x2e2620, duvet: 0xe9e4da, linen: 0xf2f0ea } });
       bedRec = r && r.beds && r.beds[0] ? r.beds[0] : null;
     }
     if (!bedRec && CBZ.propRegisterBed) {
-      kit.box(bxc, fyL + 0.28, bzc, BL, 0.55, BW, 0xe8e4dc);
-      own.col(F.ox + bxc - BL / 2, F.ox + bxc + BL / 2, F.oz + bzc - BW / 2, F.oz + bzc + BW / 2, fy, fy + 0.55, { noStep: true });
-      bedRec = CBZ.propRegisterBed(F.ox + bxc, fy, F.oz + bzc, 1, 0, BL - 0.1, fy + 0.55, "bed", null);
+      rb(kit, bc.d, fyL + 0.28, bc.t, bc.wide, 0.55, bc.len, 0xe8e4dc);
+      rc(bc.d, bc.t, bc.wide, bc.len, 0, 0.55);
+      const p = wp(bc.d, bc.t), hd = R.dir(0, -bc.foot);
+      bedRec = CBZ.propRegisterBed(p.x, fy, p.z, hd.x, hd.z, bc.len - 0.1, fy + 0.55, "bed", null);
     }
-    // the nightstands and their lamps, either side of the head
-    for (const sd of [-1, 1]) {
-      const nx = x1 - 0.26, nz = bzc + sd * (BW / 2 + 0.32);
-      if (nz - 0.23 < z0 + T || nz + 0.23 > z1) continue;
-      kit.box(nx, fyL + 0.27, nz, 0.44, 0.54, 0.4, 0x4a3324);
-      kit.box(nx, fyL + 0.56, nz, 0.46, 0.03, 0.42, 0x6f5139);
-      kit.box(nx, fyL + 0.6, nz, 0.1, 0.05, 0.1, 0x3a3a3a);
-      kit.box(nx, fyL + 0.72, nz, 0.02, 0.2, 0.02, 0x3a3a3a);
-      glow.box(nx, fyL + 0.86, nz, 0.22, 0.18, 0.22, 0xf3dcae);
-      own.col(F.ox + nx - 0.22, F.ox + nx + 0.22, F.oz + nz - 0.2, F.oz + nz + 0.2, fy, fy + 0.58, { noStep: true });
-    }
-    // the bathroom: the back-west corner, its door standing open into it
-    const BA = { x0: x0 + T, x1: x0 + T + 1.8, z0: z1 - 1.9, z1: z1 };
-    const bath = BA.z0 > z0 + 2.2 && BA.x1 < bxc - BL / 2 - 0.6;
-    if (bath) {
-      const bdc = (BA.x0 + BA.x1) / 2, BDW = 0.8;
-      kit.box(BA.x1 + T / 2, fyL + H / 2, (BA.z0 + BA.z1) / 2, T, H, BA.z1 - BA.z0, PLASTER);
-      kit.box((BA.x0 + bdc - BDW / 2) / 2, fyL + H / 2, BA.z0 - T / 2, bdc - BDW / 2 - BA.x0, H, T, PLASTER);
-      kit.box((bdc + BDW / 2 + BA.x1 + T) / 2, fyL + H / 2, BA.z0 - T / 2, BA.x1 + T - bdc - BDW / 2, H, T, PLASTER);
-      kit.box(bdc, fyL + DH + (H - DH) / 2, BA.z0 - T / 2, BDW, H - DH, T, PLASTER);
-      // its door, open against the partition inside
-      kit.box(bdc + BDW / 2 - 0.03, fyL + 1.02, BA.z0 + BDW / 2, 0.04, 2.0, BDW - 0.04, 0xd9d4ca);
-      kit.box(bdc + BDW / 2 - 0.07, fyL + 1.0, BA.z0 + BDW - 0.1, 0.04, 0.03, 0.12, BRASS);
-      // tile, a toilet, a basin under a mirror
-      kit.box(bdc, fyL + 0.006, (BA.z0 + BA.z1) / 2, BA.x1 - BA.x0, 0.012, BA.z1 - BA.z0, 0xd9dcd8);
-      kit.box(BA.x0 + 0.38, fyL + 0.2, BA.z1 - 0.3, 0.38, 0.4, 0.5, 0xf2f2ef);
-      kit.box(BA.x0 + 0.38, fyL + 0.62, BA.z1 - 0.1, 0.42, 0.42, 0.16, 0xf2f2ef);
-      kit.box(BA.x1 - 0.3, fyL + 0.4, BA.z1 - 0.28, 0.16, 0.8, 0.16, 0xf2f2ef);
-      kit.box(BA.x1 - 0.3, fyL + 0.84, BA.z1 - 0.26, 0.5, 0.1, 0.42, 0xf2f2ef);
-      kit.box(BA.x1 - 0.3, fyL + 1.45, BA.z1 - 0.02, 0.55, 0.7, 0.02, 0xb9c4c9);
-      glow.box(BA.x1 - 0.3, fyL + 1.88, BA.z1 - 0.05, 0.5, 0.05, 0.06, 0xf6efe0);
-      own.col(F.ox + BA.x1, F.ox + BA.x1 + T, F.oz + BA.z0, F.oz + BA.z1, fy - 0.1, F.gy + ceilL);
-      own.col(F.ox + BA.x0, F.ox + bdc - BDW / 2, F.oz + BA.z0 - T, F.oz + BA.z0, fy - 0.1, F.gy + ceilL);
-      own.col(F.ox + bdc + BDW / 2, F.ox + BA.x1 + T, F.oz + BA.z0 - T, F.oz + BA.z0, fy - 0.1, F.gy + ceilL);
-      own.col(F.ox + BA.x0 + 0.17, F.ox + BA.x0 + 0.6, F.oz + BA.z1 - 0.56, F.oz + BA.z1, fy, fy + 0.45, { noStep: true });
-      own.col(F.ox + BA.x1 - 0.55, F.ox + BA.x1, F.oz + BA.z1 - 0.48, F.oz + BA.z1, fy, fy + 0.9, { noStep: true });
-    }
-    // the TV on its cabinet, on the west partition, facing the bed
+    // ---- a nightstand and its lamp on the window side of the head ----
     {
-      const tz = Math.max(z0 + T + 0.9, Math.min((bath ? BA.z0 - T : z1) - 0.9, bzc - 0.4));
-      const tx = x0 + T + 0.24;
-      kit.box(tx, fyL + 0.25, tz, 0.45, 0.5, 1.4, 0x3b2c22);
-      kit.box(tx + 0.005, fyL + 0.51, tz, 0.47, 0.03, 1.42, 0x2a1f18);
-      kit.box(x0 + T + 0.06, fyL + 1.2, tz, 0.05, 0.66, 1.12, 0x0e1013);
-      kit.box(x0 + T + 0.089, fyL + 1.2, tz, 0.005, 0.6, 1.06, 0x050608);
-      own.col(F.ox + tx - 0.23, F.ox + tx + 0.23, F.oz + tz - 0.7, F.oz + tz + 0.7, fy, fy + 0.53, { noStep: true });
+      const nd = Math.min(R.D - 0.24, bc.d + bc.wide / 2 + 0.25), nt = bc.tHead + bc.foot * 0.24;
+      rb(kit, nd, fyL + 0.27, nt, 0.4, 0.54, 0.4, 0x4a3324);
+      rb(kit, nd, fyL + 0.56, nt, 0.42, 0.03, 0.42, 0x6f5139);
+      rb(kit, nd, fyL + 0.6, nt, 0.1, 0.05, 0.1, 0x3a3a3a);
+      rb(kit, nd, fyL + 0.72, nt, 0.02, 0.2, 0.02, 0x3a3a3a);
+      rb(glow, nd, fyL + 0.86, nt, 0.22, 0.18, 0.22, 0xf3dcae);
+      rc(nd, nt, 0.4, 0.4, 0, 0.58);
     }
-    // a runner at the foot of the bed
-    kit.box(bxc - BL / 2 - 0.45, fyL + 0.006, bzc, 0.8, 0.012, BW + 0.4, 0x6b3a32);
-    // the ceiling light in the room (the tower's troffer grid is overhead too)
-    glow.box((x0 + x1) / 2, ceilL - 0.03, (z0 + z1) / 2, 0.4, 0.04, 0.4, 0xf6efe0);
-
+    // ---- the TV on its cabinet on the far wall, facing the bed ----
+    {
+      const tvT = bc.foot > 0 ? R.W - 0.24 : 0.24, f = -bc.foot;              // (f: the way the screen faces, along t)
+      const td = R.deep ? bc.d : Math.min(R.D - 0.75, bc.d);
+      rb(kit, td, fyL + 0.25, tvT, 1.3, 0.5, 0.45, 0x3b2c22);
+      rb(kit, td, fyL + 0.51, tvT, 1.32, 0.03, 0.47, 0x2a1f18);
+      rb(kit, td, fyL + 1.22, tvT - f * 0.17, 1.12, 0.64, 0.05, 0x0e1013);
+      rb(kit, td, fyL + 1.22, tvT - f * 0.142, 1.06, 0.58, 0.005, 0x050608);
+      rc(td, tvT, 1.3, 0.45, 0, 0.53);
+    }
+    // ---- a chair and a small table at the window, past the bed's foot ----
+    if (FU && FU.chair) {
+      const ct = bc.tHead + bc.foot * (bc.len + 0.55), cd = R.D - 0.42;
+      if (R.deep && (bc.foot > 0 ? ct + 0.75 < R.W - 0.5 : ct - 0.75 > 0.5)) {
+        rb(kit, cd, fyL + 0.36, ct + bc.foot * 0.45, 0.5, 0.03, 0.5, 0x6f5139);
+        rb(kit, cd, fyL + 0.18, ct + bc.foot * 0.45, 0.05, 0.36, 0.05, 0x3a2b1e);
+        const p = wp(cd - 0.05, ct);
+        try { FU.chair(p.x, fy, p.z, yawOf(-1, 0), { box: host, ox: 0, oz: 0, tone: { cloth: 0x6b3a32, wood: 0x3a2b1e } }); } catch (e) {}
+      }
+    }
+    // ---- a luggage rack in the entry, against the shower room's wall ----
+    {
+      const lt = R.bath === "lo" ? R.tb + HT / 2 + 0.3 : R.tb - HT / 2 - 0.3, ld = R.deep ? 0.55 : 0.35;
+      if (R.deep || R.bathDoorD - BDW / 2 > 0.95) {
+        for (const e of [-0.28, 0.28]) rb(kit, ld + e, fyL + 0.22, lt, 0.03, 0.44, 0.5, 0x3a2b1e);
+        rb(kit, ld, fyL + 0.45, lt, 0.7, 0.03, 0.5, 0x6f5139);
+        rb(kit, ld, fyL + 0.62, lt, 0.55, 0.3, 0.36, 0x1f3a5a);              // a suitcase on it
+      }
+    }
+    // ---- the shower room: tiles, a shower in the window corner of it, the WC, the basin ----
+    {
+      const t0 = R.bath === "lo" ? 0 : R.tb + HT / 2, t1 = R.bath === "lo" ? R.tb - HT / 2 : R.W, tm = (t0 + t1) / 2, tw = t1 - t0;
+      rb(kit, R.bd / 2, fyL + 0.006, tm, R.bd, 0.012, tw, 0xd9dcd8);
+      // the shower: a tray and a glass screen at the far end from the door wall
+      const sd0 = R.deep ? 0 : R.bd - 0.95;
+      const sdC = R.deep ? 0.47 : R.bd - 0.47;
+      rb(kit, sdC, fyL + 0.04, tm, 0.9, 0.08, tw - 0.06, 0xf2f2ef);
+      rb(kit, R.deep ? 0.95 : sd0, fyL + 1.0, tm + (R.bath === "lo" ? -1 : 1) * tw * 0.2, 0.02, 1.9, tw * 0.55, 0xb9c4c9);
+      rb(kit, sdC, fyL + 1.95, R.bath === "lo" ? t0 + 0.08 : t1 - 0.08, 0.06, 0.06, 0.06, 0xc9cdd1);
+      // the WC on the outer side wall, the basin by the door with its mirror
+      const wcD = R.deep ? R.bd - 0.45 : Math.max(R.bathDoorD + BDW / 2 + 0.4, R.bd * 0.45);
+      const wallT = R.bath === "lo" ? t0 : t1, inT = R.bath === "lo" ? 1 : -1;
+      rb(kit, wcD, fyL + 0.2, wallT + inT * 0.35, 0.38, 0.4, 0.5, 0xf2f2ef);
+      rb(kit, wcD, fyL + 0.62, wallT + inT * 0.08, 0.42, 0.42, 0.16, 0xf2f2ef);
+      rc(wcD, wallT + inT * 0.3, 0.42, 0.6, 0, 0.45);
+      const bsD = R.deep ? R.bd - 0.04 - 0.25 : 0.3, bsT = R.bath === "lo" ? Math.max(t0 + 0.35, R.tb - HT / 2 - 0.55) : Math.min(t1 - 0.35, R.tb + HT / 2 + 0.55);
+      if (R.deep) {
+        // the basin on the shower room's back wall (the bedroom side), off the WC
+        rb(kit, R.bd - 0.28, fyL + 0.42, wallT + inT * 0.95, 0.42, 0.84, 0.5, 0xf2f2ef);
+        rb(kit, R.bd - 0.03, fyL + 1.45, wallT + inT * 0.95, 0.02, 0.6, 0.5, 0xb9c4c9);
+        rc(R.bd - 0.28, wallT + inT * 0.95, 0.44, 0.52, 0, 0.86);
+      } else {
+        rb(kit, bsD, fyL + 0.42, bsT, 0.5, 0.84, 0.42, 0xf2f2ef);
+        rb(kit, 0.03, fyL + 1.45, bsT, 0.02, 0.6, 0.5, 0xb9c4c9);
+        rc(bsD, bsT, 0.5, 0.44, 0, 0.86);
+      }
+      const lc = R.P(R.bd / 2, tm);
+      glow.box(lc.x, ceilL - 0.08, lc.z, 0.3, 0.04, 0.3, 0xf6efe0);
+    }
+    // ---- a runner at the foot of the bed, the ceiling light ----
+    rb(kit, bc.d, fyL + 0.006, bc.tHead + bc.foot * (bc.len + 0.35), bc.wide + 0.3, 0.012, 0.5, 0x6b3a32);
+    { const c = R.P(R.deep ? (R.bd + R.D) / 2 : R.D / 2, R.bath === "lo" ? (R.tb + R.W) / 2 : R.tb / 2); glow.box(c.x, ceilL - 0.08, c.z, 0.4, 0.04, 0.4, 0xf6efe0); }
     own.add(kit.mesh(false, "island-hotel-room"));
     own.add(glow.mesh(true, "island-hotel-room-glow"));
 
     // ---- THE DOOR: a leaf on its hinge, shut unless you hold the key ----
-    const leafMat = new THREE.MeshLambertMaterial({ color: 0x6b4a2e });
+    const dc = R.P(-HT / 2, R.doorT), into = R.dir(1, 0), along = R.dir(0, 1);
+    const yaw = Math.atan2(into.x, into.z);               // the pivot's +z into the room, its +x along the wall
+    const ex = Math.cos(yaw), ez = -Math.sin(yaw);        // (the leaf's own +x in the building frame)
+    const leafMat = new THREE.MeshLambertMaterial({ color: WOODD });
     leafMat.name = "island-hotel-door";
     if (CBZ.islandRoomLight) CBZ.islandRoomLight(leafMat, false);
+    const outer = new THREE.Group();
+    outer.position.set(dc.x - ex * (HDW / 2 - 0.01), fyL, dc.z - ez * (HDW / 2 - 0.01));
+    outer.rotation.y = yaw;
     const pivot = new THREE.Group();
-    pivot.position.set(gx0, fyL, z0 + T / 2);
-    const leaf = new THREE.Mesh(new THREE.BoxGeometry(DW - 0.02, DH - 0.02, 0.045), leafMat);
-    leaf.position.set((DW - 0.02) / 2, (DH - 0.02) / 2, 0);
+    outer.add(pivot);
+    const leaf = new THREE.Mesh(new THREE.BoxGeometry(HDW - 0.02, HDH - 0.02, 0.045), leafMat);
+    leaf.position.set((HDW - 0.02) / 2, (HDH - 0.02) / 2, 0);
     leaf.castShadow = true; leaf.receiveShadow = true;
     pivot.add(leaf);
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.03, 0.12), new THREE.MeshLambertMaterial({ color: BRASS }));
-    knob.position.set(DW - 0.12, 1.0, 0);
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 0.1), new THREE.MeshLambertMaterial({ color: BRASS }));
+    knob.position.set(HDW - 0.14, 1.0, 0);
     pivot.add(knob);
-    own.add(pivot);
-    const dcol = own.col(gx0 + F.ox, gx1 + F.ox, z0 + F.oz - 0.02, z0 + T + F.oz + 0.02, fy, fy + DH);
+    own.add(outer);
+    // its number plate beside it on the corridor side
+    void along;
+    const g0 = { x: dc.x - Math.abs(ex) * HDW / 2, z: dc.z - Math.abs(ez) * HDW / 2 }, g1 = { x: dc.x + Math.abs(ex) * HDW / 2, z: dc.z + Math.abs(ez) * HDW / 2 };
+    const dcol = own.col(F.ox + Math.min(g0.x, g1.x) - (ax ? HT / 2 + 0.02 : 0), F.ox + Math.max(g0.x, g1.x) + (ax ? HT / 2 + 0.02 : 0),
+      F.oz + Math.min(g0.z, g1.z) - (ax ? 0 : HT / 2 + 0.02), F.oz + Math.max(g0.z, g1.z) + (ax ? 0 : HT / 2 + 0.02), fy, fy + HDH);
+    const atP = R.P(-HT - 0.3, R.doorT), inP = R.P(0.6, R.doorT);
     room.door = { pivot: pivot, col: dcol, y0: dcol.y0, y1: dcol.y1, open: false, t: 0,
-      at: { x: F.ox + dc, y: fy + 1.2, z: F.oz + z0 - 0.3 }, inside: { x: F.ox + dc, y: fy + 1.2, z: F.oz + z0 + 0.6 } };
+      at: { x: F.ox + atP.x, y: fy + 1.2, z: F.oz + atP.z }, inside: { x: F.ox + inP.x, y: fy + 1.2, z: F.oz + inP.z } };
     if (bedRec) { own.recs.push(bedRec); room.beds = [bedRec]; }
-    room.box = { minX: F.ox + x0, maxX: F.ox + x1, minZ: F.oz + z0, maxZ: F.oz + z1, y0: fy - 0.2, y1: F.gy + ceilL };
-    room.wake = { x: F.ox + bxc - BL / 2 - 0.5, y: fy, z: F.oz + bzc - BW / 2 - 0.35, face: -Math.PI / 2 };
     return true;
   }
 
-  /* ---- A MOTEL'S ROOM: the building's own bedroom, upstairs ------------- */
+  /* ---- A MOTEL'S ROOM ---------------------------------------------------
+     Every Isles island's motel is built as one (world/island_lots.js: a row
+     of rooms off a gallery): the office lets the room of the row whose door
+     is on its hinge; its bed is the bed in that room; the door opens for
+     you. (A motel that was a house's bedroom upstairs is gone: the plan
+     lays every island's motel as that place, world/island_plan.js.) */
   function motelRoom(room, A) {
     const I = A && A.island;
-    /* A MOTEL BUILT AS ONE (world/island_lots.js: a row of rooms off a
-       gallery): the office lets the one room of the row whose door is on
-       its hinge; its bed is the bed in that room; the door opens for you. */
     const M = room.b && room.b.motel;
-    if (M && M.rooms && M.rooms[M.rent]) {
-      const R = M.rooms[M.rent], B = R.box;
-      const beds = (I && I.beds || []).filter(function (r) {
-        return r.b === room.b && r.rec && r.x > B.minX && r.x < B.maxX && r.z > B.minZ && r.z < B.maxZ && Math.abs(r.y - R.y) < 1;
-      });
-      if (!beds.length) return false;
-      room.beds = beds.map(function (r) { return r.rec; });
-      room.floor = R.k; room.number = R.n;
-      room.door = R.door || null;
-      room.box = B;
-      const r0 = beds[0];
-      room.wake = { x: r0.x - r0.hz * 1.0, y: r0.y, z: r0.z + r0.hx * 1.0, face: Math.atan2(-r0.hx, -r0.hz) };
-      return true;
-    }
-    const mine = (I && I.beds || []).filter(function (r) { return r.b === room.b && r.rec; });
-    if (!mine.length) return false;
-    mine.sort(function (a, b2) { return b2.y - a.y; });
-    room.beds = mine.map(function (r) { return r.rec; });
-    const r0 = mine[0];
-    room.floor = Math.max(0, Math.round((r0.y - room.b.gy) / FH));
-    room.number = 1 + ((h01(room.b.ox, room.b.oz, 0x3a7) * 14) | 0);
+    if (!(M && M.rooms && M.rooms[M.rent])) return false;
+    const R = M.rooms[M.rent], B = R.box;
+    const beds = (I && I.beds || []).filter(function (r) {
+      return r.b === room.b && r.rec && r.x > B.minX && r.x < B.maxX && r.z > B.minZ && r.z < B.maxZ && Math.abs(r.y - R.y) < 1;
+    });
+    if (!beds.length) return false;
+    room.beds = beds.map(function (r) { return r.rec; });
+    room.floor = R.k; room.number = R.n;
+    room.door = R.door || null;
+    room.box = B;
+    const r0 = beds[0];
     room.wake = { x: r0.x - r0.hz * 1.0, y: r0.y, z: r0.z + r0.hx * 1.0, face: Math.atan2(-r0.hx, -r0.hz) };
     return true;
   }
 
-  /* ---- MOBILE LAZY HOTEL ROOM: lightweight metadata at attach, build at 25 m / rent ---- */
-  function hotelRoomMeta(room) {
-    const b = room.b, In = b.interior;
-    if (!In || In.kind !== "tower" || (b.storeys | 0) < 4) return false;
-    const F = frame(b);
-    if (F.co !== 1 || F.si !== 0) return false;
-    const iw = In.x1, id = In.z1;
-    const s = Math.min(iw, id) * 0.42, so = s + 0.15;
-    const x0 = so, x1 = iw, z0 = so, z1 = id;
-    if (x1 - x0 < 4.0 || z1 - z0 < 3.6) return false;
-    const span = Math.max(1, (b.storeys | 0) - 4);
-    const k = Math.min((b.storeys | 0) - 1, 3 + ((h01(b.ox, b.oz, 0x407e) * span) | 0));
-    const fyL = k * FH + 0.1, ceilL = (k + 1) * FH - 0.1, fy = F.gy + fyL;
-    const T = 0.12, BL = 2.1, BW = 1.6;
-    const bzc = (z0 + T + z1) / 2 + 0.2, bxc = x1 - BL / 2 - 0.12;
-    room.floor = k;
-    room.number = (k + 1) * 100 + 10 + ((h01(b.oz, b.ox, 0x5e1) * 9) | 0) + 1;
-    room.box = { minX: F.ox + x0, maxX: F.ox + x1, minZ: F.oz + z0, maxZ: F.oz + z1, y0: fy - 0.2, y1: F.gy + ceilL };
-    room.wake = { x: F.ox + bxc - BL / 2 - 0.5, y: fy, z: F.oz + bzc - BW / 2 - 0.35, face: -Math.PI / 2 };
-    return true;
-  }
   function ensureHotelRoom(room) {
     if (!room || !room._roomPending || !room.b || room.b.fallen || !room.own || room.own.done) return false;
     room._roomPending = false;
     const c0 = room.own.cols.length, m0 = room.own.meshes.length;
-    try { buildHotelRoom(room, room.own); } catch (e) { console.error("[island lodging lazy]", e); }
+    try { buildHotelFloors(room, room.own); } catch (e) { console.error("[island lodging lazy]", e); }
     const newCols = room.own.cols.slice(c0);
     if (newCols.length) {
       if (CBZ.colliderAddMany) CBZ.colliderAddMany(newCols);
@@ -510,8 +760,11 @@
       room.site = b._lodgeSite || deskSite(b);
       if (room.site) buildDesk(room, room.own);
       if (use === "hotel") {
-        if (CBZ.isMobileDevice) { if (hotelRoomMeta(room)) room._roomPending = true; }
-        else buildHotelRoom(room, room.own);
+        // the office tower's desks on its first floors go: the floors are the hotel's
+        const IV = CBZ.islandVenue;
+        if (IV && IV.clear) for (let k = 1; k < Math.min(3, b.storeys | 0); k++) { try { IV.clear(b, k); } catch (e) {} }
+        if (CBZ.isMobileDevice) { if (hotelLet(room)) room._roomPending = true; }
+        else buildHotelFloors(room, room.own);
       } else if (A) motelRoom(room, A);
     } catch (e) { console.error("[island lodging]", e); }
     room.own.attach();
@@ -1084,6 +1337,7 @@
     },
     rent: rent,
     fit: fit,
+    planHotel: planHotel,
     state: function () {
       return {
         rooms: S.rooms.map(function (r) {
