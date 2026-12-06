@@ -227,14 +227,30 @@
     });
 
     // ---- intersections (signal phase records; the paint is the kit's) ----
+    /* WHO GIVES WAY. Not every crossing is a set of lights:
+         bend    the four corners of the quay roads: one road turning, two
+                 legs, nothing to give way to. No masts, no stop bar, the
+                 lines curve round (city/streetkit.js).
+         stop    where the back lane meets a street: the lane is the minor
+                 road. A STOP sign and a stop bar on the lane's approaches
+                 (world/street_furniture.js, city/streetkit.js), the street
+                 runs through; a car on the lane stops, looks and goes
+                 (vehicles.js), a walker looks and crosses (streetlife.js).
+                 it.stop: "x" = traffic along x stops (the lane runs along x).
+         signal  everything else: lights on the one phase clock (traffic.js).
+       noSignal stays the one flag the readers of lights check (props.js
+       stands no masts, traffic.js and vehicles.js read no red). */
+    const CONTROL = [];
     const intersections = [];
     xLines.forEach((x, i) => zLines.forEach((z, j) => {
-      // hx / hz: the junction box's half extents (the two streets' own half widths)
-      // the four corners of the quay roads are bends, not crossings: two legs,
-      // nothing to give way to, so no signals (noSignal: props.js stands no
-      // masts, vehicles.js and traffic.js read no red there)
       const bend = (i === 0 || i === NX) && (j === 0 || j === NZ);
-      intersections.push({ x, z, i, j, hx: xWidths[i] / 2, hz: zWidths[j] / 2, phase: (i + j) % 2 === 0 ? 0 : 1, t: rng() * 6, ns: true, light: null, noSignal: bend });
+      const laneX = PLAN.xStreets[i].cls === "lane", laneZ = PLAN.zStreets[j].cls === "lane";
+      const ctl = bend ? { kind: "bend" }
+        : (laneX !== laneZ ? { kind: "stop", minor: laneZ ? "x" : "z" } : { kind: "signal" });
+      CONTROL[i * (NZ + 1) + j] = ctl;
+      // hx / hz: the junction box's half extents (the two streets' own half widths)
+      intersections.push({ x, z, i, j, hx: xWidths[i] / 2, hz: zWidths[j] / 2, phase: (i + j) % 2 === 0 ? 0 : 1, t: rng() * 6, ns: true, light: null,
+        noSignal: ctl.kind !== "signal", control: ctl.kind, stop: ctl.kind === "stop" ? ctl.minor : null });
     }));
 
     // ---- blocks: lots + a DISTRICT-flavoured lot pad ----
@@ -286,15 +302,24 @@
       if (!gt || g.bi < 0) continue;
       addDrive(g.bi, g.bj, { face: gt.face, at: gt.face[0] === "x" ? gt.z : gt.x, half: 3.0, flare: 1.1 });
     }
-    // the kerb-return radius roadrules.js solves for this cross-section
-    // (AASHTO design vehicle, capped by the 2 m footway): ~4.8 m. The kit
-    // caps it at the narrowest street's half width (the Back Lane: 3.5 m).
+    // THE KERB RETURN AT EACH JUNCTION: the radius roadrules.js solves for
+    // THAT pair of streets (AASHTO design vehicle less the parking offset,
+    // capped by the 2 m footway: ~4.8 m), and the kit caps it at the
+    // narrower street's half width. Only the back lane's own corners come
+    // down to its 3.5 m; the avenue's and Main Street's keep 4.8. (One
+    // radius for the grid used to be capped by the back lane everywhere.)
     const cornerR = CBZ.roadCornerRadius ? CBZ.roadCornerRadius(roads[0], roads[NX + 1], 2.0) : 4.8;
+    const cornerRAt = function (i, j) {
+      return CBZ.roadCornerRadius ? CBZ.roadCornerRadius(roads[i], roads[NX + 1 + j], 2.0) : cornerR;
+    };
     // a new world: the previous build's streets (downtown + every town the
     // same kit laid) leave the floor registry before this one's are laid
     if (CBZ.streetKit && CBZ.streetKit.reset) CBZ.streetKit.reset();
     const street = CBZ.streetKit ? CBZ.streetKit.build({
-      root, xLines, zLines, ROAD, BLK, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR,
+      root, xLines, zLines, ROAD, BLK, lotHalf: LOT_HALF, footway: FOOTWAY, cornerR, cornerRAt,
+      junctionControl: function (i, j) { return CONTROL[i * (NZ + 1) + j]; },
+      // the bays wait for the bus stops (finishRed, below the props pass)
+      deferBays: true,
       xWidths, zWidths, xLanes: xLanesN, zLanes: zLanesN,
       laneW, lanesPerDir, aveMedian: AVE_MEDIAN,
       isAvenue: isAvenueLine,
@@ -302,6 +327,9 @@
       isMidtown: function (i, j) { return xLanesN[i] > 1 && zLanesN[j] > 1; },
       driveways,
     }) : null;
+    // each junction knows its own kerb return (props.js stands the signal
+    // poles behind it, the STOP signs and the kerb furniture start past it)
+    if (street) for (const it of intersections) it.cornerR = street.solve.Rat(it.i, it.j);
     if (!street) console.error("[city] city/streetkit.js did not load: the grid has no streets");
     const SP = street ? street.profile : { yRoad: 0, yWalk: 0, yLot: 0 };
     // lot pads: ONE mesh for every parcel, a fan to the footway's own back
@@ -801,7 +829,10 @@
         painted++;
       }
     }
-    if (street) street.finishRed();
+    // the late paint: the bus zones' red kerbs (city/props.js stood the
+    // stops and published their zones), the parking bays outside them, and
+    // the hydrants' fire lanes
+    if (street) street.finishRed({ busZones: city.busZones || [] });
     city._redCurbs = redCurbsPainted;
 
     // ---- SEAT THE STREET FURNITURE ON THE STREET ----

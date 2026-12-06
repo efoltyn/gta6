@@ -3985,6 +3985,7 @@
   "src/systems/gungamehud.js",
   "src/city/downtown_plan.js",
   "src/city/downtown_blocks.js",
+  "src/city/wallads.js",
   "src/city/world.js",
   "src/city/interior_programs.js",
   "src/city/gov_rooms.js",

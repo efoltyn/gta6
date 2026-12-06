@@ -100,9 +100,27 @@
     for (const v of hz) hMin = Math.min(hMin, v);
     const FW = ctx.footway != null ? ctx.footway
       : (ctx.lotHalf != null && ctx.BLK != null ? ctx.BLK / 2 - ctx.lotHalf : 2);
-    // The arc centre must sit inside the lot square or the corner geometry
-    // below (rays from the arc centre) would not cover the footway.
-    const R = clamp(ctx.cornerR != null ? ctx.cornerR : 4.8, FW + 0.5, hMin);
+    /* EACH JUNCTION ITS OWN KERB RETURN. One radius for the whole grid was
+       clamped by the narrowest street in it, so the downtown's 7 m back lane
+       pulled every corner of the avenue and Main Street down to 3.5 m. Now a
+       junction's radius is what ITS two streets allow: ctx.cornerRAt(i, j)
+       (roadrules.js's design solve for that pair), else the one ctx.cornerR.
+       The arc centre must sit inside the lot square (R > FW) or the rays
+       from it would not cover the footway, and a return is never wider than
+       either street's half (the narrow one decides). */
+    const R0 = ctx.cornerR != null ? ctx.cornerR : 4.8;
+    const NZ1 = NZ + 1;
+    const RJ = new Float64Array((NX + 1) * NZ1);
+    for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      let r = ctx.cornerRAt ? +ctx.cornerRAt(i, j, hx[i], hz[j]) : R0;
+      if (!(r > 0)) r = R0;
+      RJ[i * NZ1 + j] = clamp(r, FW + 0.5, Math.max(FW + 0.5, Math.min(hx[i], hz[j])));
+    }
+    function Rat(i, j) { return RJ[clamp(i, 0, NX) * NZ1 + clamp(j, 0, NZ)]; }
+    // the base radius (a town's one number; the downtown's widest return):
+    // what a caller that asks for "the" radius gets
+    let R = 0;
+    for (let k = 0; k < RJ.length; k++) R = Math.max(R, RJ[k]);
     const S = h + R;                                         // the base street's (exported)
     const laneW = ctx.laneW || 3.6, nL = ctx.lanesPerDir || 2;
     const lanesX = [], lanesZ = [], laneWX = [], laneWZ = [];
@@ -126,7 +144,7 @@
     const cw0 = cwNear(h), cw1 = cwFar(h), stop0 = stopNear(h), stop1 = stopFar(h);
     const minX = X[0] - hx[0], maxX = X[NX] + hx[NX], minZ = Z[0] - hz[0], maxZ = Z[NZ] + hz[NZ];
     const KT = P.kerbTop;
-    const fa = P.flare / R;                                   // flare, radians of arc
+    const fa = P.flare / R;                                   // flare, radians of arc (the base radius's)
     const skirt = ctx.skirt != null ? ctx.skirt : P.skirt;
     const apron = ctx.apron != null ? Math.max(skirt, ctx.apron) : P.apron;
 
@@ -216,17 +234,28 @@
 
     // crosswalk landing ranges on a corner arc (alpha from the road-A kerb).
     // (S - cw) is R - 0.6 (- xw) at every junction whatever the widths, so
-    // one table serves them all.
-    const aA0 = Math.asin(clamp((R - 0.6 - xw) / R, 0, 1)), aA1 = Math.asin(clamp((R - 0.6) / R, 0, 1));
-    const aB0 = Math.acos(clamp((R - 0.6) / R, 0, 1)), aB1 = Math.acos(clamp((R - 0.6 - xw) / R, 0, 1));
+    // one table per RADIUS serves every junction that has it.
+    function landing(Rr) {
+      return {
+        aA0: Math.asin(clamp((Rr - 0.6 - xw) / Rr, 0, 1)), aA1: Math.asin(clamp((Rr - 0.6) / Rr, 0, 1)),
+        aB0: Math.acos(clamp((Rr - 0.6) / Rr, 0, 1)), aB1: Math.acos(clamp((Rr - 0.6 - xw) / Rr, 0, 1)),
+        fa: P.flare / Rr,
+      };
+    }
+    const LANDS = new Map();
+    function landOf(Rr) { const k = Math.round(Rr * 1e4); let L = LANDS.get(k); if (!L) LANDS.set(k, L = landing(Rr)); return L; }
+    for (let k = 0; k < RJ.length; k++) landOf(RJ[k]);
+    const LB = landOf(R);
+    const aA0 = LB.aA0, aA1 = LB.aA1, aB0 = LB.aB0, aB1 = LB.aB1;
 
     // the shared arc parameter list: uniform 6 deg plus every breakpoint the
-    // road, the kerb, the ramps and the lot corner need. Road rings and kerb
-    // stations use the SAME table, so the kerb line and the road edge are
-    // the same polyline.
+    // road, the kerb, the ramps and the lot corner need, for every radius in
+    // the grid. Road rings and kerb stations use the SAME table, so the kerb
+    // line and the road edge are the same polyline at every corner.
     const HALF = Math.PI / 2, QTR = Math.PI / 4;
-    const BP = [QTR, aA0, aA1, aB0, aB1, aA0 - fa, aA1 + fa, aB0 - fa, aB1 + fa]
-      .filter(function (a) { return a > 0.01 && a < HALF - 0.01; });
+    const BP = [QTR];
+    LANDS.forEach(function (L) { BP.push(L.aA0, L.aA1, L.aB0, L.aB1, L.aA0 - L.fa, L.aA1 + L.fa, L.aB0 - L.fa, L.aB1 + L.fa); });
+    for (let k = BP.length - 1; k >= 0; k--) if (!(BP[k] > 0.01 && BP[k] < HALF - 0.01)) BP.splice(k, 1);
     const al = [0, HALF].concat(BP);
     for (let k = 1; k < 15; k++) {
       const a = k * HALF / 15;
@@ -257,16 +286,18 @@
       const e = E[m];
       return e <= 0.8 ? e : 0.8 + (e - 0.8) * (Ln - 0.8) / (ELAST - 0.8);
     }
-    function SX(i) { return hx[i] + R; }
-    function SZ(j) { return hz[j] + R; }
+    // a junction's corners stand back from its centre lines by the street's
+    // half width plus that junction's own return
+    function SX(i, j) { return hx[i] + Rat(i, j); }
+    function SZ(i, j) { return hz[j] + Rat(i, j); }
     // where ray k of junction quadrant (i,j,sx,sz) meets the junction's own
     // centre lines: on x = X[i] below 45 deg, on z = Z[j] above, and exactly
     // the crossing point at 45 deg — bitwise shared by mirrored quadrants.
     // (With equal widths this is the radial ray the downtown always used.)
     function rayEnd(i, j, sx, sz, k) {
       if (k === K45) return [X[i], Z[j]];
-      if (ALPHA[k] < QTR) return [X[i], Z[j] + sz * SZ(j) * (1 - TA[k])];
-      return [X[i] + sx * SX(i) * (1 - 1 / TA[k]), Z[j]];
+      if (ALPHA[k] < QTR) return [X[i], Z[j] + sz * SZ(i, j) * (1 - TA[k])];
+      return [X[i] + sx * SX(i, j) * (1 - 1 / TA[k]), Z[j]];
     }
 
     // (a crosswalk lands on two block corners: both cross legs are there.
@@ -296,21 +327,26 @@
       return out;
     }
     for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      const L = landOf(Rat(i, j));
       for (let sx = -1; sx <= 1; sx += 2) for (let sz = -1; sz <= 1; sz += 2) {
         if (!blockAt(i, j, sx, sz)) continue;
         const rs = [];
-        if (cwA(i, j, sz)) rs.push([aA0, aA1]);
-        if (cwB(i, j, sx)) rs.push([aB0, aB1]);
-        if (rs.length) cornerDrops.set(ckey(i, j, sx, sz), mergeRanges(rs));
+        if (cwA(i, j, sz)) rs.push([L.aA0, L.aA1]);
+        if (cwB(i, j, sx)) rs.push([L.aB0, L.aB1]);
+        if (!rs.length) continue;
+        const m = mergeRanges(rs);
+        m.fa = L.fa;                       // the flare of THIS corner's arc
+        cornerDrops.set(ckey(i, j, sx, sz), m);
       }
     }
     function dropCorner(rs, a) {
       let d = 0;
+      const f = rs.fa || fa;
       for (let k = 0; k < rs.length; k++) {
         const r = rs[k];
         if (a >= r[0] && a <= r[1]) return 1;
         const dist = a < r[0] ? r[0] - a : a - r[1];
-        d = Math.max(d, 1 - sstep(dist / fa));
+        d = Math.max(d, 1 - sstep(dist / f));
       }
       return d;
     }
@@ -350,9 +386,13 @@
       const HX = (x1 - x0) * 0.5, HZ = (z1 - z0) * 0.5;
       const px = x - (x0 + x1) * 0.5, pz = z - (z0 + z1) * 0.5;
       const ax = px < 0 ? -px : px, az = pz < 0 ? -pz : pz;
-      const qx = ax - (HX - R), qz = az - (HZ - R);
+      // the corner of the block this point is nearest: that junction's return
+      // (a merged block's corners are the junctions past its outer cells)
+      const ji = KB ? (px > 0 ? KB.bi1 + 1 : KB.bi0) : bi + (px > 0 ? 1 : 0), jj = KB ? (pz > 0 ? KB.bj1 + 1 : KB.bj0) : bj + (pz > 0 ? 1 : 0);
+      const Rc = RJ[ji * NZ1 + jj];
+      const qx = ax - (HX - Rc), qz = az - (HZ - Rc);
       let sd, corner = false;
-      if (qx > 0 && qz > 0) { sd = Math.sqrt(qx * qx + qz * qz) - R; corner = true; }
+      if (qx > 0 && qz > 0) { sd = Math.sqrt(qx * qx + qz * qz) - Rc; corner = true; }
       else sd = (ax - HX > az - HZ ? ax - HX : az - HZ);
       if (sd > 0) { out.region = 0; return P.yRoad; }
       const d = -sd;
@@ -363,7 +403,6 @@
       out.region = 1;
       let y = P.yLot + (P.yWalk - P.yLot) * sstep(dl / P.backRun);
       if (corner) {
-        const ji = KB ? (px > 0 ? KB.bi1 + 1 : KB.bi0) : bi + (px > 0 ? 1 : 0), jj = KB ? (pz > 0 ? KB.bj1 + 1 : KB.bj0) : bj + (pz > 0 ? 1 : 0);
         const rs = cornerDrops.get(ckey(ji, jj, px > 0 ? -1 : 1, pz > 0 ? -1 : 1));
         if (rs) {
           const dl2 = dropCorner(rs, Math.atan2(qz, qx));
@@ -393,20 +432,51 @@
       let best = 99;
       for (let bi = ci - 1; bi <= ci + 1; bi++) for (let bj = cj - 1; bj <= cj + 1; bj++) {
         if (bi < 0 || bj < 0 || bi >= NX || bj >= NZ) continue;
-        let B;
-        if (MASK) { const K = blocks[cellBlock[bi * NZ + bj]]; B = { cx: (K.vx0 + K.vx1) / 2, cz: (K.vz0 + K.vz1) / 2, HX: (K.vx1 - K.vx0) / 2, HZ: (K.vz1 - K.vz0) / 2 }; }
-        else B = blockRect(bi, bj);
+        // (the nearest corner's own return; a merged block's corners are the
+        // junctions past its outer cells)
+        let B, Rc;
+        if (MASK) {
+          const K = blocks[cellBlock[bi * NZ + bj]];
+          B = { cx: (K.vx0 + K.vx1) / 2, cz: (K.vz0 + K.vz1) / 2, HX: (K.vx1 - K.vx0) / 2, HZ: (K.vz1 - K.vz0) / 2 };
+          Rc = Rat(x > B.cx ? K.bi1 + 1 : K.bi0, z > B.cz ? K.bj1 + 1 : K.bj0);
+        } else {
+          B = blockRect(bi, bj);
+          Rc = Rat(bi + (x > B.cx ? 1 : 0), bj + (z > B.cz ? 1 : 0));
+        }
         const px = Math.abs(x - B.cx), pz = Math.abs(z - B.cz);
-        const qx = px - (B.HX - R), qz = pz - (B.HZ - R);
-        const sd = (qx > 0 && qz > 0) ? Math.sqrt(qx * qx + qz * qz) - R : Math.max(px - B.HX, pz - B.HZ);
+        const qx = px - (B.HX - Rc), qz = pz - (B.HZ - Rc);
+        const sd = (qx > 0 && qz > 0) ? Math.sqrt(qx * qx + qz * qz) - Rc : Math.max(px - B.HX, pz - B.HZ);
         if (sd < best) best = sd;
       }
       return Math.max(0, best);
     }
 
+    /* WHO GIVES WAY AT EACH JUNCTION (ctx.junctionControl(i, j), the host's
+       call; a grid that says nothing is signalled everywhere, as it was):
+         { kind: "signal" }               lights, a stop bar on every approach
+         { kind: "stop", minor: "x"|"z" } a minor street meets a major one: a
+             STOP sign and a stop bar on the minor approaches only ("x" = the
+             street that runs along x stops, i.e. a horizontal line j; "z" =
+             the one along z); the major road runs through
+         { kind: "bend" }                 two legs of one road turning a
+             corner: nothing to give way to, no bar, the lines curve round */
+    const SIGNAL = { kind: "signal" };
+    const CTL = [];
+    for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) {
+      const c = ctx.junctionControl ? ctx.junctionControl(i, j) : null;
+      CTL[i * NZ1 + j] = c && (c.kind === "stop" || c.kind === "bend") ? c : SIGNAL;
+    }
+    function controlAt(i, j) { return CTL[clamp(i, 0, NX) * NZ1 + clamp(j, 0, NZ)] || SIGNAL; }
+    // does traffic arriving at junction (i, j) along this axis meet a stop bar?
+    // (vertical = it drives along z, on a street of the x lines)
+    function stopsAt(i, j, vertical) {
+      const c = controlAt(i, j);
+      return c.kind === "signal" || (c.kind === "stop" && c.minor === (vertical ? "z" : "x"));
+    }
+
     return {
       X: X, Z: Z, N: NX, NX: NX, NZ: NZ, ROAD: ROAD, BLK: ctx.BLK, step: X.length > 1 ? X[1] - X[0] : 0,
-      h: h, hx: hx, hz: hz, FW: FW, R: R, S: S, SX: SX, SZ: SZ,
+      h: h, hx: hx, hz: hz, FW: FW, R: R, S: S, SX: SX, SZ: SZ, Rat: Rat, controlAt: controlAt, stopsAt: stopsAt,
       laneW: laneW, nL: nL, lanesX: lanesX, lanesZ: lanesZ, laneWX: laneWX, laneWZ: laneWZ,
       medHalf: medHalf, isAve: isAve,
       cw0: cw0, cw1: cw1, stop0: stop0, stop1: stop1,
@@ -795,7 +865,7 @@
       if (strip) { u = strip.vertical ? x - strip.line : z - strip.line; ave = strip.ave; }
       else {
         const dx = x - X[ji], dz = z - Z[jj];
-        const sx = G.SX(ji), sz = G.SZ(jj);
+        const sx = G.SX(ji, jj), sz = G.SZ(ji, jj);
         // which leg this point belongs to: past the diagonal of the box
         if (Math.abs(dz) * sx >= Math.abs(dx) * sz) { u = dx; w = clamp(1 - (sz - Math.abs(dz)) / 5, 0, 1); ave = G.isAve(ji); }
         else { u = dz; w = clamp(1 - (sx - Math.abs(dx)) / 5, 0, 1); ave = false; }
@@ -813,11 +883,12 @@
         if (G.blockAt(i, j, sx, sz)) {
           // CORNER quadrant: a ray per arc station from the kerb to the
           // junction's centre lines, rings of constant distance from the kerb
-          const cx = X[i] + sx * G.SX(i), cz = Z[j] + sz * G.SZ(j);
+          const Rq = G.Rat(i, j);
+          const cx = X[i] + sx * G.SX(i, j), cz = Z[j] + sz * G.SZ(i, j);
           const grid = [];
           for (let k = 0; k < KN; k++) {
             const col = [];
-            const kx = cx - sx * CA[k] * R, kz = cz - sz * SA[k] * R;
+            const kx = cx - sx * CA[k] * Rq, kz = cz - sz * SA[k] * Rq;
             const pe = G.rayEnd(i, j, sx, sz, k);
             const Ln = Math.hypot(pe[0] - kx, pe[1] - kz) || 1e-6;
             const ux = (pe[0] - kx) / Ln, uz = (pe[1] - kz) / Ln;
@@ -1012,14 +1083,15 @@
       const segs = [];
       // corner helper: station list over alpha, in the requested direction
       function cornerSeg(ji, jj, sx, sz, forward) {
-        const cx = X[ji] + sx * G.SX(ji), cz = Z[jj] + sz * G.SZ(jj);
+        const Rq = G.Rat(ji, jj);
+        const cx = X[ji] + sx * G.SX(ji, jj), cz = Z[jj] + sz * G.SZ(ji, jj);
         const st = [];
         for (let n = 0; n < KN; n++) {
           const k = forward ? n : KN - 1 - n;
-          const kx = cx - sx * CA[k] * R, kz = cz - sz * SA[k] * R;
-          const rl = (R - FW) / Math.max(CA[k], SA[k]);
-          st.push({ x: kx, z: kz, nx: sx * CA[k], nz: sz * SA[k], dmax: k === 0 || k === KN - 1 ? FW : R - rl,
-            s: R * ALPHA[k], tone: 1.04, a: ALPHA[k], corner: G.ckey(ji, jj, sx, sz) });
+          const kx = cx - sx * CA[k] * Rq, kz = cz - sz * SA[k] * Rq;
+          const rl = (Rq - FW) / Math.max(CA[k], SA[k]);
+          st.push({ x: kx, z: kz, nx: sx * CA[k], nz: sz * SA[k], dmax: k === 0 || k === KN - 1 ? FW : Rq - rl,
+            s: Rq * ALPHA[k], tone: 1.04, a: ALPHA[k], corner: G.ckey(ji, jj, sx, sz) });
         }
         return st;
       }
@@ -1066,19 +1138,25 @@
         return st;
       }
       const x0 = X[bi], x1 = X[ei], z0 = Z[bj], z1 = Z[ej];
-      const sx0 = G.SX(bi), sx1 = G.SX(ei), sz0 = G.SZ(bj), sz1 = G.SZ(ej);
-      // a street face that meets an open side runs straight out to the grid edge
+      // each corner of the block is its own junction's return (a merged
+      // block's corners are the junctions past its outer cells: bi/ei, bj/ej).
+      // A street face that meets an open side runs straight out to the grid
+      // edge; one that meets a street ends where that corner's arc ends
+      // (X +- SX(i, j), the very sum cornerSeg starts the arc from)
       const fXm = !op.xm, fXp = !op.xp, fZm = !op.zm, fZp = !op.zp;
-      const ax0 = fXm ? x0 + sx0 : G.minX, ax1 = fXp ? x1 - sx1 : G.maxX, az0 = fZm ? z0 + sz0 : G.minZ, az1 = fZp ? z1 - sz1 : G.maxZ;
+      const sW = fXm ? x0 + G.SX(bi, bj) : G.minX, sE = fXp ? x1 - G.SX(ei, bj) : G.maxX;     // south face
+      const eS = fZm ? z0 + G.SZ(ei, bj) : G.minZ, eN = fZp ? z1 - G.SZ(ei, ej) : G.maxZ;     // east face
+      const nE = fXp ? x1 - G.SX(ei, ej) : G.maxX, nW = fXm ? x0 + G.SX(bi, ej) : G.minX;     // north face
+      const wN = fZp ? z1 - G.SZ(bi, ej) : G.maxZ, wS = fZm ? z0 + G.SZ(bi, bj) : G.minZ;     // west face
       // CCW loop: SW corner, south face, SE corner, east face, NE, north, NW, west
       if (fZm && fXm) segs.push(cornerSeg(bi, bj, 1, 1, true));
-      if (fZm) segs.push(faceSeg(ax0, z0 + hz[bj], ax1, z0 + hz[bj], 0, 1, "z-"));
+      if (fZm) segs.push(faceSeg(sW, z0 + hz[bj], sE, z0 + hz[bj], 0, 1, "z-"));
       if (fZm && fXp) segs.push(cornerSeg(ei, bj, -1, 1, false));
-      if (fXp) segs.push(faceSeg(x1 - hx[ei], az0, x1 - hx[ei], az1, -1, 0, "x+"));
+      if (fXp) segs.push(faceSeg(x1 - hx[ei], eS, x1 - hx[ei], eN, -1, 0, "x+"));
       if (fXp && fZp) segs.push(cornerSeg(ei, ej, -1, -1, true));
-      if (fZp) segs.push(faceSeg(ax1, z1 - hz[ej], ax0, z1 - hz[ej], 0, -1, "z+"));
+      if (fZp) segs.push(faceSeg(nE, z1 - hz[ej], nW, z1 - hz[ej], 0, -1, "z+"));
       if (fZp && fXm) segs.push(cornerSeg(bi, ej, 1, -1, false));
-      if (fXm) segs.push(faceSeg(x0 + hx[bi], az1, x0 + hx[bi], az0, 1, 0, "x-"));
+      if (fXm) segs.push(faceSeg(x0 + hx[bi], wN, x0 + hx[bi], wS, 1, 0, "x-"));
       const loop = [];
       for (const st of segs) {
         const fcols = [], kcols = [], fcolsFace = [];
@@ -1194,6 +1272,7 @@
       acc.t(ia, ib, ic);
     }
     function wornTone(x, z, salt) { const t = hsh(Math.round(x * 2), Math.round(z * 2), salt); return 0.72 + t * 0.28 - (t < 0.06 ? 0.25 : 0); }
+    const bayMarks = [];                   // parking T-marks held for finishRed (ctx.deferBays)
     const LW = 0.12;                       // line width (4-6 in)
     const SOLID = 15;                      // solid lane line into the stop bar
     function dep0(hc) { return G.cwFar(hc) + 0.5; }   // lines resume 0.5 m past the crosswalk
@@ -1216,7 +1295,14 @@
       // edge where the street runs on out of town)
       const rl0 = !G.MASK || (vertical ? G.realJ(li, j0) : G.realJ(j0, li)), rl1 = !G.MASK || (vertical ? G.realJ(li, j0 + 1) : G.realJ(j0 + 1, li));
       const on0 = vertical ? G.segX(li, j0 - 1) : G.segZ(li, j0 - 1), on1 = vertical ? G.segX(li, j0 + 1) : G.segZ(li, j0 + 1);
-      const y0 = rl0 ? G.stopNear(I.hc0) : (on0 ? 0 : -I.hc0), y1 = rl1 ? len - G.stopNear(I.hc1) : len + (on1 ? 0 : I.hc1);
+      // the junctions at the strip's two ends, and whether each is a bend
+      // (at a bend the lines run on to the curve's tangent and turn the
+      // corner with it, city/streetkit.js bendLines below)
+      const J0 = vertical ? [li, j0] : [j0, li], J1 = vertical ? [li, j0 + 1] : [j0 + 1, li];
+      const bend0 = rl0 && G.controlAt(J0[0], J0[1]).kind === "bend", bend1 = rl1 && G.controlAt(J1[0], J1[1]).kind === "bend";
+      const tan0 = I.hc0 + G.Rat(J0[0], J0[1]), tan1 = I.hc1 + G.Rat(J1[0], J1[1]);
+      const y0 = !rl0 ? (on0 ? 0 : -I.hc0) : bend0 ? tan0 : G.stopNear(I.hc0);
+      const y1 = !rl1 ? len + (on1 ? 0 : I.hc1) : len - (bend1 ? tan1 : G.stopNear(I.hc1));
       // centreline: double yellow (a solid yellow each side of the median on the avenues)
       const yo = I.ave ? base + 0.04 : 0.06;
       frameRect(yellow, F, yo, yo + LW, y0, y1, wornTone(F.ox, F.oz, 3));
@@ -1228,15 +1314,23 @@
         // roadLaneSide): on a horizontal strip lateral +z carries +x traffic;
         // on a vertical strip lateral +x carries -z traffic.
         const fw = vertical ? -s : s;
-        const rlEnd = fw > 0 ? rl1 : rl0;           // does this side's traffic meet a junction?
+        // the junction this side drives into, and whether it stops there: a
+        // bend stops nobody, a STOP junction only its minor street, and an end
+        // with no cross street (a masked grid) is no junction at all
+        const rlEnd = fw > 0 ? rl1 : rl0;
+        const JA = fw > 0 ? J1 : J0;
+        const bar = rlEnd && G.stopsAt(JA[0], JA[1], vertical);
         const barNear = fw > 0 ? len - G.stopNear(I.hc1) : G.stopNear(I.hc0);
         const barFar = fw > 0 ? len - G.stopFar(I.hc1) : G.stopFar(I.hc0);
-        const d0 = rl0 ? dep0(I.hc0) : y0, d1 = rl1 ? len - dep0(I.hc1) : y1;
+        const d0 = !rl0 ? y0 : bend0 ? tan0 : dep0(I.hc0), d1 = !rl1 ? y1 : len - (bend1 ? tan1 : dep0(I.hc1));
         // lane lines
         for (let k = 1; k < I.lanes; k++) {
           const u = s * (base + k * I.lw);
-          const solidA = !rlEnd ? (fw > 0 ? d1 : d0) : fw > 0 ? barFar - SOLID : barFar, solidB = !rlEnd ? (fw > 0 ? d1 : d0) : fw > 0 ? barFar : barFar + SOLID;
-          frameRect(white, F, u - LW / 2, u + LW / 2, Math.max(d0, Math.min(solidA, solidB)), Math.min(d1, Math.max(solidA, solidB)), wornTone(F.ox + u, F.oz, 5));
+          // (no bar ahead: no solid run into it, the dashes go on to the
+          // crosswalk; no junction ahead: they stop a metre short of the end)
+          const solidA = !rlEnd ? (fw > 0 ? d1 : d0) : bar ? (fw > 0 ? barFar - SOLID : barFar) : (fw > 0 ? d1 + 1 : d0 - 1);
+          const solidB = !rlEnd ? (fw > 0 ? d1 : d0) : bar ? (fw > 0 ? barFar : barFar + SOLID) : (fw > 0 ? d1 + 1 : d0 - 1);
+          if (bar) frameRect(white, F, u - LW / 2, u + LW / 2, Math.max(d0, Math.min(solidA, solidB)), Math.min(d1, Math.max(solidA, solidB)), wornTone(F.ox + u, F.oz, 5));
           // dashes from the departure end: 3 m on, 9 m off
           const dep = fw > 0 ? d0 : d1;
           const nq = Math.ceil(len / 12) + 1;
@@ -1251,8 +1345,8 @@
         const eu = s * (edgeU + LW / 2);
         if (edgeU + LW < room) frameRect(white, F, eu - LW / 2, eu + LW / 2, d0, d1, wornTone(F.ox + eu, F.oz, 7));
         // stop bar across the approach lanes, 0.6 m
-        const u0 = s * (yo + LW + 0.05), u1 = s * Math.min(edgeU, room);
-        if (rlEnd) {
+        if (bar) {
+          const u0 = s * (yo + LW + 0.05), u1 = s * Math.min(edgeU, room);
           frameRect(white, F, Math.min(u0, u1), Math.max(u0, u1), Math.min(barNear, barFar), Math.max(barNear, barFar), 0.92);
           stats.stopBars++;
         }
@@ -1271,16 +1365,54 @@
               let cut = false;
               if (dvl) for (const dv of dvl) if (dv.face === faceHere && Math.abs((I.T0 + t) - dv.at) < dv.half + dv.flare + 0.4) { cut = true; break; }
               if (cut) continue;
-              frameRect(white, F, Math.min(s * su0, s * su1), Math.max(s * su0, s * su1), t - 0.05, t + 0.05, 0.85);
+              const l0 = Math.min(s * su0, s * su1), l1 = Math.max(s * su0, s * su1);
+              // (a downtown waits for its bus stops before it paints the bays:
+              // finishRed below drops the ones a bus zone covers)
+              if (ctx.deferBays) {
+                const lm = (l0 + l1) / 2;
+                bayMarks.push({ F: F, l0: l0, l1: l1, f0: t - 0.05, f1: t + 0.05,
+                  x: F.ox + F.rx * lm + F.fx * t, z: F.oz + F.rz * lm + F.fz * t });
+              } else frameRect(white, F, l0, l1, t - 0.05, t + 0.05, 0.85);
               stats.tMarks++;
             }
           }
         }
       }
     }
+    /* THE BENDS. Where one road turns a corner (the downtown's four quay
+       corners) there is nothing to stop for: its lines turn with it. Each
+       runs on a quarter ellipse concentric with the kerb return, from one
+       leg's tangent point to the other's (the strips above stop exactly
+       there), so the double yellow and the edge lines are one line round
+       the corner instead of two lines ending at a stop bar. */
+    function arcBand(acc, cx, cz, sxL, szL, ax0, az0, ax1, az1, tone) {
+      const N = 14;
+      const p = function (t, ax, az) { return [cx - sxL * ax * Math.cos(t), cz - szL * az * Math.sin(t)]; };
+      for (let k = 0; k < N; k++) {
+        const t0 = k / N * Math.PI / 2, t1 = (k + 1) / N * Math.PI / 2;
+        pquad(acc, [p(t0, ax0, az0), p(t1, ax0, az0), p(t1, ax1, az1), p(t0, ax1, az1)], tone);
+      }
+    }
+    function bendLines(i, j) {
+      const szL = G.legA(j, 1, i) ? 1 : -1, sxL = G.legB(i, 1, j) ? 1 : -1;   // the way each leg runs on
+      const Rb = G.Rat(i, j), ax = hx[i] + Rb, az = hz[j] + Rb;           // centre line radii
+      const cx = X[i] + sxL * ax, cz = Z[j] + szL * az;                   // the kerb return's centre
+      const I = stripInfo(true, i, szL > 0 ? j : j - 1);
+      const base = I.ave ? G.medHalf : 0, yo = I.ave ? base + 0.04 : 0.06;
+      arcBand(yellow, cx, cz, sxL, szL, ax - yo - LW, az - yo - LW, ax - yo, az - yo, wornTone(cx, cz, 3));
+      arcBand(yellow, cx, cz, sxL, szL, ax + yo, az + yo, ax + yo + LW, az + yo + LW, wornTone(cx, cz, 4));
+      const edgeU = base + I.lanes * I.lw, room = I.hL - P.gutter - 0.1;
+      if (edgeU + LW < room) {
+        arcBand(white, cx, cz, sxL, szL, ax - edgeU - LW, az - edgeU - LW, ax - edgeU, az - edgeU, wornTone(cx, cz, 7));
+        arcBand(white, cx, cz, sxL, szL, ax + edgeU, az + edgeU, ax + edgeU + LW, az + edgeU + LW, wornTone(cx + 1, cz, 7));
+      }
+      stats.bends = (stats.bends || 0) + 1;
+    }
     if (ctx.markings !== false) {
       for (let i = 0; i <= NX; i++) for (let j = 0; j < NZ; j++) if (G.segX(i, j)) paintStrip(true, i, j);
       for (let j = 0; j <= NZ; j++) for (let i = 0; i < NX; i++) if (G.segZ(j, i)) paintStrip(false, j, i);
+      // (a bend only where the strips stop at its tangents: a real junction)
+      for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) if (G.controlAt(i, j).kind === "bend" && (!G.MASK || G.realJ(i, j))) bendLines(i, j);
     }
     // crosswalks (continental) + arrows, per junction leg
     const ARROWS = {
@@ -1403,6 +1535,7 @@
       if (G.MASK && !G.realJ(i, j)) continue;              // nobody stops where nothing crosses
       for (const sg of [-1, 1]) for (const axisA of [true, false]) {
         if (axisA ? !G.legA(j, sg, i) : !G.legB(i, sg, j)) continue;
+        if (!G.stopsAt(i, j, axisA)) continue;   // nobody idles where nobody stops
         const s = axisA ? sg : -sg;              // the approach lanes' side (keep right)
         const nLn = axisA ? G.lanesX[i] : G.lanesZ[j], lw = axisA ? G.laneWX[i] : G.laneWZ[j];
         const stop1 = G.stopFar(axisA ? hz[j] : hx[i]);
@@ -1428,7 +1561,9 @@
     // ---------------------------------------------------------------
     const red = new Acc({});
     let redCount = 0;
-    function paintRedKerb(bi, bj, px, pz) {
+    // a run of red kerb `len` metres long (a hydrant's fire lane is 4.2 m, a
+    // bus zone the length of a bus and its run in) round the point (px, pz)
+    function paintRedKerb(bi, bj, px, pz, len) {
       if (bi < 0 || bj < 0 || bi >= NX || bj >= NZ) return false;
       const B = G.blockRect(bi, bj);
       const bx = B.cx, bz = B.cz;
@@ -1437,12 +1572,14 @@
       const sgn = alongX ? (dz >= 0 ? 1 : -1) : (dx >= 0 ? 1 : -1);
       if (G.MASK) { const o = G.blocks[G.blockOf(bi, bj)].open; if (alongX ? (sgn > 0 ? o.zp : o.zm) : (sgn > 0 ? o.xp : o.xm)) return false; }   // no kerb on an open side
       const lim = (alongX ? B.HX : B.HZ) - R - 0.2;
+      const half = Math.min(Math.max(2.1, (len || 4.2) / 2), lim - 0.2);
       if (lim < 2.3) return false;
-      const c = clamp(alongX ? dx : dz, -lim + 2.1, lim - 2.1);
+      const c = clamp(alongX ? dx : dz, -lim + half, lim - half);
       const nIn = [alongX ? 0 : -sgn, alongX ? -sgn : 0];
       const cols = [];
-      for (let k = 0; k <= 12; k++) {
-        const t = c - 2.1 + k * 0.35;
+      const nk = Math.max(12, Math.round(2 * half / 0.35)), stp = 2 * half / nk;
+      for (let k = 0; k <= nk; k++) {
+        const t = c - half + k * stp;
         const kx = alongX ? bx + t : bx + sgn * B.HX, kz = alongX ? bz + sgn * B.HZ : bz + t;
         const top0 = G.heightAt(kx + nIn[0] * 0.01, kz + nIn[1] * 0.01);
         const x2 = kx + nIn[0] * KT, z2 = kz + nIn[1] * KT;
@@ -1460,7 +1597,25 @@
       redCount++;
       return true;
     }
-    function finishRed() {
+    /* THE LATE PAINT, once the kerb furniture stands (world.js calls this
+       after city/props.js). opts.busZones: [{ bi, bj, x, z, len, hx, hz }]
+       the bus stops' zones (city/props.js): each one's kerb is painted red
+       its whole length (no stopping, bus zone) and the parking bays a zone
+       covers are not painted, so nobody is invited to park in it. */
+    function finishRed(opts) {
+      const zones = (opts && opts.busZones) || [];
+      for (const zn of zones) if (paintRedKerb(zn.bi, zn.bj, zn.x, zn.z, zn.len)) stats.busZones = (stats.busZones || 0) + 1;
+      if (bayMarks.length) {
+        const bays = new Acc({ color: true });
+        for (const m of bayMarks) {
+          let inZone = false;
+          for (const zn of zones) if (Math.abs(m.x - zn.x) < zn.hx && Math.abs(m.z - zn.z) < zn.hz) { inZone = true; break; }
+          if (inZone) { stats.tMarksCut = (stats.tMarksCut || 0) + 1; continue; }
+          frameRect(bays, m.F, m.l0, m.l1, m.f0, m.f1, 0.85);
+        }
+        bayMarks.length = 0;
+        finish(tag + "-paint-bays", bays.geo(THREE, true), L.white, { decal: true, order: 1 });
+      }
       const g = red.geo(THREE, true);
       if (!g) return null;
       const m = new THREE.MeshLambertMaterial({ polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });

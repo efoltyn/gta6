@@ -517,11 +517,12 @@
       }
       faces.push(P, Nn, DK.colArray(0xffffff, P.length / 3), U, DK.h01(cx, cz, 0x77a3));
     }
-    function stopSign(x, z, nx, nz) {
+    function stopSign(x, z, nx, nz, postH) {
       // R1-1 at 30 in across the flats; bottom edge 2.1 m over the footway
+      // (postH: a taller post that carries street-name blades over the sign)
       const R = 0.76 / (2 * Math.cos(Math.PI / 8));
       const mountY = 2.1 + R;
-      const y = post(x, z, nx, nz, mountY + R * 0.6);
+      const y = post(x, z, nx, nz, postH || mountY + R * 0.6);
       polyFace(x + nx * 0.04, y + mountY, z + nz * 0.04, R, 8, Math.PI / 8, nx, nz, C_STOP, OCT_R);
       polyFace(x - nx * 0.04, y + mountY, z - nz * 0.04, R, 8, Math.PI / 8, -nx, -nz, C_STOP_BACK, OCT_R);
     }
@@ -569,6 +570,50 @@
           (city._stopSigns = city._stopSigns || []).push({ x: sx, z: sz, nx: 0, nz: -s });   // for shots + audits
           stopN++;
         }
+      }
+    }
+
+    // =====================================================================
+    //  1b) THE GRID'S OWN STOP JUNCTIONS (world.js: where the back lane
+    //      meets a street, it.stop = the axis that stops). One R1-1 on each
+    //      of the lane's approaches, on the driver's right, just short of
+    //      the stop bar the street kit paints there, facing him; and on top
+    //      of the post the two street-name blades, each parallel to the
+    //      street it names (there is no mast arm here to hang them from).
+    // =====================================================================
+    const GS = street && street.solve;
+    const gridBlades = city._signalBlades || (city._signalBlades = []);
+    if (GS && GS.stopNear) for (const it of (city.intersections || [])) {
+      if (!it.stop || it.i == null || it.i < 0) continue;
+      const i = it.i, j = it.j, hX = GS.hx[i], hZ = GS.hz[j];
+      for (const sg of [-1, 1]) {
+        const alongX = it.stop === "x";                 // the lane runs along x
+        if (alongX ? !GS.legB(i, sg) : !GS.legA(j, sg)) continue;
+        // traffic off this leg travels -sg; keep right puts its kerb at +x
+        // travel -> +z, +z travel -> -x (config.js roadLaneSide)
+        const d = -sg;
+        const back = alongX ? GS.stopNear(hX) + 0.45 : GS.stopNear(hZ) + 0.45;
+        const lat = (alongX ? hZ : hX) + 0.75;
+        let placed = false;
+        for (const slide of [0, 0.8, -0.8, 1.6, 2.4]) {
+          const x = alongX ? it.x + sg * (back + slide) : it.x + (-d) * lat;
+          const z = alongX ? it.z + d * lat : it.z + sg * (back + slide);
+          if (!DK.free(x, z, { doorR: 2.0, ring: 1 })) continue;
+          const nx = alongX ? sg : 0, nz = alongX ? 0 : sg;
+          // the name blades over the sign: the lane's own along it, the
+          // street's across it, 0.27 m apart, on the sign's own post
+          const top = 2.1 + 0.76 + 0.55;
+          stopSign(x, z, nx, nz, top + 0.52);
+          (city._stopSigns = city._stopSigns || []).push({ x: x, z: z, nx: nx, nz: nz, grid: true });
+          const y = gY(x, z);
+          gridBlades.push({ x: x, y: y + top, z: z, nx: alongX ? 0 : 1, nz: alongX ? 1 : 0, w: 0.92, h: 0.23,
+            key: alongX ? "h:" + Math.round(it.z) : "v:" + Math.round(it.x), vertical: !alongX });
+          gridBlades.push({ x: x, y: y + top + 0.27, z: z, nx: alongX ? 1 : 0, nz: alongX ? 0 : 1, w: 0.92, h: 0.23,
+            key: alongX ? "v:" + Math.round(it.x) : "h:" + Math.round(it.z), vertical: alongX });
+          placed = true; stopN++;
+          break;
+        }
+        if (!placed) cutN++;
       }
     }
 

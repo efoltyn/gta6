@@ -3233,6 +3233,19 @@
     // the driveway crossings of a block (the same list the street kit cut the
     // kerb for: world.js -> streetkit drives), so no bay stands across one
     const G = A.street && A.street.solve, NZb = G && G.NZ != null ? G.NZ : (A.zLines.length - 1);
+    // A BUS STOP'S ZONE IS NOT A BAY. city/props.js publishes each stop's
+    // 24 m of kerb (the kit paints it red and leaves its bays unmarked); a
+    // car whose length reaches into one is not parked there. (Bays used to be
+    // dealt along every kerb with a parking lane, bus stop or not.)
+    const zones = A.busZones || [];
+    const inBusZone = function (x, z) {
+      for (let k = 0; k < zones.length; k++) {
+        const zn = zones[k];
+        if (Math.abs(x - zn.x) < zn.hx + (zn.vertical ? 0.4 : 2.4) && Math.abs(z - zn.z) < zn.hz + (zn.vertical ? 2.4 : 0.4)) return true;
+      }
+      return false;
+    };
+    let zoneSkipped = 0;
     for (const r of A.roads) {
       if (r.district || !r.grid) continue;                        // core grid only
       const lines = r.vertical ? A.zLines : A.xLines;
@@ -3269,6 +3282,7 @@
             let cut = false;
             if (dvs) for (const dv of dvs) if (dv.face === face && Math.abs(dv.at - along) < dv.half + 4) { cut = true; break; }
             if (cut) continue;
+            if (inBusZone(x, z)) { zoneSkipped++; continue; }
             const h = carHash(x, z, 91);
             if (h > (core ? 0.4 : 0.18)) continue;
             // parked WITH the flow of its side of the street: the traffic
@@ -3290,6 +3304,7 @@
       c._kerbParked = true; made++;
     }
     A.kerbParked = made;
+    A.kerbBusZoneSkipped = zoneSkipped;
   }
 
   function clearCars() {
@@ -8623,6 +8638,27 @@
         }
       }
 
+      /* THE BACK LANE'S STOP SIGNS (world.js it.stop: the axis that stops).
+         A car coming down the lane stops with its bumper at the bar, waits a
+         beat, and pulls out when nothing on the street is coming at the
+         junction or in it; the street's own traffic runs through. A reckless
+         driver rolls it. The junction is remembered once passed (c._stopJ),
+         and forgotten when the car is nearer another one. */
+      if (c._stopJ && c._stopJ.stop && c._stopJ !== it) { c._stopJ = null; c._stopT = 0; }
+      if (it && it.stop && !offGrid) {
+        const minor = it.stop === "x" ? !r.vertical : !!r.vertical;
+        if (minor && it !== c._stopJ && !panicking && (!c.reckless || c.driver.aggr < 0.8) && c.pullover !== 4) {
+          if (distToInt > stopBack - 1.2 && distToInt < stopBack + 40) {
+            target = Math.min(target, Math.max(0, (distToInt - stopBack) * 1.2));
+            if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, distToInt - stopBack + IDM.s0), c.v, c));
+            if (c.v < 0.4 && distToInt - stopBack < 1.6) {
+              c._stopT = (c._stopT || 0) + dt;
+              if (c._stopT > 1.1 && stopJunctionClear(it, r, c)) { c._stopJ = it; c._stopT = 0; }
+            }
+          } else if (distToInt <= stopBack - 1.2) c._stopJ = it;     // already over the bar
+        }
+      }
+
       /* THE STOP SIGN. An island town (world/island_town.js) has no signals:
          every crossing is signed STOP (world/island_roads.js paints the bar
          and plants the sign). A calm driver comes to a full stop with his
@@ -9003,6 +9039,35 @@
     // and oncoming cars project to ~0 → we brake instead of matching "speed")
     const ov = carVel(best);
     return { v: Math.max(0, ov.x * fx + ov.z * fz), gap: _caBg, car: best, along: _caAlong };
+  }
+
+  /* MAY A CAR AT A STOP SIGN PULL OUT? Nothing in the junction box, and
+     nothing on the through street coming at it inside 30 m (about two
+     seconds at the downtown's speeds). `it` the junction, `r` the waiting
+     car's (minor) road. Read only by a car stopped at the bar. */
+  function stopJunctionClear(it, r, c) {
+    const bx = (it.hx || 9) + 2.5, bz = (it.hz || 9) + 2.5;
+    const cars = CBZ.cityCars;
+    for (let i = 0; i < cars.length; i++) {
+      const o = cars[i];
+      if (o === c || o.dead || !o.pos) continue;
+      const dx = o.pos.x - it.x, dz = o.pos.z - it.z;
+      if (Math.abs(dx) < bx && Math.abs(dz) < bz) {
+        if ((o.v || 0) > 0.6 || o.turning) return false;       // something moving in the box
+        continue;
+      }
+      const sp = Math.hypot(o.vx || 0, o.vz || 0) || Math.abs(o.v || 0);
+      if (sp < 0.8) continue;                                     // parked or queued, not coming
+      // on the through street: the other axis, within its own half width of the line
+      if (r.vertical) {
+        if (Math.abs(dz) > (it.hz || 9) + 0.5 || Math.abs(dx) > 30) continue;
+        if (dx * (o.vx || 0) < 0) return false;                  // heading for the box
+      } else {
+        if (Math.abs(dx) > (it.hx || 9) + 0.5 || Math.abs(dz) > 30) continue;
+        if (dz * (o.vz || 0) < 0) return false;
+      }
+    }
+    return true;
   }
 
   // a fresh errand for an ambient car: a random far-ish intersection —
