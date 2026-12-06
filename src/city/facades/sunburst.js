@@ -210,8 +210,12 @@
       }
 
       // ================================================================
-      //  3. THE CROWN — nested fans of radiating arches
+      //  3. THE CROWN — nested fans of radiating arches (skipped on open roofs)
       // ================================================================
+      if (ctx.openRoof) {
+        F.parapet(ctx, 0.95, 0.34, NICK, NLIT);
+        return;
+      }
       const TIERS = 7, COURSES = 8;
       const HT = CH * 0.62, HS = CH - HT;
       const yC = H + 0.7;

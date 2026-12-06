@@ -215,7 +215,11 @@
       F.cornice(ctx, yBase - 0.9, { h: 0.9, proj: 0.55, col: TRIM, dark: BASE_D, frieze: 0.2 });
       F.cornice(ctx, H - 1.2, { h: 1.2, proj: 0.8, col: TRIM, dark: F.shade(WALL, 0.7), teeth: "modillion", frieze: 0.25 });
 
-      // ---- 7. THE BROKEN PEDIMENT --------------------------------------------
+      // ---- 7. THE BROKEN PEDIMENT (or open parapet on elevator roofs) --------
+      if (ctx.openRoof) {
+        F.parapet(ctx, 1.0, 0.34, WALL, TRIM);
+        return;
+      }
       {
         const ef = F.face(ctx, ctx.doorSide);
         const along = ef.horiz;                       // gable across x when the door faces z

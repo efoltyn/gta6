@@ -469,7 +469,7 @@
       const b = lot && lot.building;
       if (!b || b.park || !b.group || seen.has(b)) continue;
       if (!(b.w > 5 && b.d > 5 && b.h > 2)) continue;
-      if (b.roofCrowned) continue;                    // dome / mansard / civic crown owns the roof
+      if (b.roofCrowned || b.helipad || b.hangar) continue; // dome / mansard / civic crown or helipad deck owns the roof
       seen.add(b);
       const wt = b.wt != null ? b.wt : 0.4;
       const slabMinX = -b.w / 2 + wt;

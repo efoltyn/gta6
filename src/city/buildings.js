@@ -4547,6 +4547,23 @@
     if (storeys >= 3) return "lobby";
     return "house";
   }
+  // OPEN-ROOF POLICY: every multi-storey tower / commercial / apartment shell
+  // that can carry a rooftop elevator or helipad keeps an open flat roof field
+  // (perimeter parapets, cornices and finials stay; blocking crowns/attics do
+  // not). Classical civic domes/clock-towers and low-rise pitched houses keep
+  // their real roofs and do not get rooftop elevator stops.
+  const ENCLOSED_CROWN_STYLES = { pagoda: 1, mosque: 1, garage: 1 };
+  function shellOpenRoof(storeys, dress, opts) {
+    if (opts && opts.openRoof != null) return !!opts.openRoof;
+    if (opts && (opts.garageGround || (dress && dress.helideck))) return true;
+    const civicCrown = !!(opts && opts.civic && opts.civic.crown !== "none");
+    if (civicCrown) return false;
+    if (storeys >= 5) return !(dress && dress.style && (dress.style === "pagoda" || dress.style === "mosque"));
+    if (storeys < 2 || (opts && opts.abandoned)) return false;
+    const st = dress && dress.style;
+    if (st && (HOUSE_STYLES[st] || (TOWNHOUSE_STYLES[st] && storeys <= 4) || ENCLOSED_CROWN_STYLES[st])) return false;
+    return true;
+  }
   const FIT_MIN_FRAC = 0.55;
   const REACH_CACHE = new Map();
   function fitShell(cx, cz, lotW, lotD, minSetback, storeys, doorSide, opts) {
@@ -4577,6 +4594,7 @@
           ox: cx, oz: cz, w: w, d: d, storeys: storeys, FH: FH, WT: WT, rTop: storeys * FH, pp: 0.8, doorSide: side,
           slabCx: 0, slabCz: 0, slabW: w - 2 * WT, slabD: d - 2 * WT,
           garageGround: !!opts.garageGround, showroom: !!opts.showroom, civic: opts.civic || null, dress: dress,
+          openRoof: shellOpenRoof(storeys, dress, opts),
           keepClear: shellKeepClear(w, d, side, FH, opts), doorW: DOORW, doorH: DOORH + 0.5,
           pal: { wall: 0x888888, stone: 0xbbbbbb, dirt: 0x2a2420, kind: "brick", id: null },
           color: 0x888888, TRIM: 0x666666, BASE: 0x4b4b4b, PIL: 0x777777, MULL: 0x262b31, hash: hash,
@@ -4734,6 +4752,7 @@
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
     const DRESS = shellDress(ox, oz, storeys, opts);
+    const openRoof = shellOpenRoof(storeys, DRESS, opts);
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
       function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
@@ -5072,7 +5091,7 @@
     let kitFlankSigns = null;                     // name bands a grammar laid on side walls (the garage): signAwning letters them
     // the facade's glass: the colours it declared (F.glass), or a dark cool panel
     const kitIsGlass = function (c) { return (kitGlass && kitGlass.has(c >>> 0)) || FO.isGlassHex(c); };
-    let roofCrowned = false, dressedId = null;
+    let roofCrowned = false, dressedId = null, crownBoxesOut = [];
     // the visible wall skin (see THE SKIN). A masonry shell with its textured
     // veneer: every face is that brick/ashlar; the facade kit overrides below.
     let skin = null;
@@ -5108,6 +5127,7 @@
         // govcomplex.js writes {crown, order, motto} for the Capitol. Absent on
         // every existing caller, so the kit is inert until someone asks for it.
         dress: DRESS || (DRESS === false ? false : null),   // false = explicit opt-out
+        openRoof: openRoof,
         // volumes (building-local {x0,x1,y0,y1,z0,z1}) the facade kit must leave
         // open: dressFacade re-emits any grammar box through one as the pieces
         // around it. The mega-tower hands in its executive storey here; a
@@ -5319,10 +5339,11 @@
       // field of it, inside a 1.6 m margin from the walls (ctx.crown, the
       // boxes it laid above the roofline).
       const crownBoxes = (ctxC.crown && ctxC.crown.boxes) || [];
+      crownBoxesOut = crownBoxes;
       const RM = 1.6, crownInField = crownBoxes.some(function (q) {
         return q[1] > -w / 2 + RM && q[0] < w / 2 - RM && q[5] > -d / 2 + RM && q[4] < d / 2 - RM && q[3] > rTop + pp + 0.4;
       });
-      roofCrowned = !!((civicF && civicSpec) || (dressed && dressed.crownsRoof && crownInField) || opts.garageGround);
+      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none") || (dressed && dressed.crownsRoof && crownInField));
     }
 
     const dressedKit = kitDressedDef;
@@ -5915,7 +5936,7 @@
       // keep working) and no interior floor is touched.
       // Skipped outright when a facade crowns the roof — this volume plus its
       // spire is exactly what was growing through the domes and mansards.
-      if (storeys >= 6 && !facadeTakesRoof) {
+      if (storeys >= 6 && !facadeTakesRoof && !openRoof) {
         // CENTRE THE CROWN ON THE ROOF SLAB (slabCx/slabCz/slabW/slabD — the solid
         // walkable roof, which already excludes the -x stairwell strip) and rise
         // from rTop, so the crown base sits ON the roof (never floating above the
@@ -6036,7 +6057,7 @@
       // copy (city/metro.js) and the debris read this, so they match the wall
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
-      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
+      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
       lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null
@@ -9760,7 +9781,8 @@
       const ctr = city.center || { x: 0, z: 0 };
       const evCand = placed.filter((l) =>
         l.building && l.building.group && l.building.storeys >= 2 &&
-        !l.building.park && !l.building.abandoned);
+        !l.building.park && !l.building.abandoned &&
+        !(l.building.roofCrowned && l.building.storeys <= 3 && !l.building.civicOrder));
       // priority score: tallest first, central as tiebreak (closer = higher).
       // Normalise distance to a small fraction so height dominates ordering.
       const evPool = evCand.slice().sort((a, b) => {

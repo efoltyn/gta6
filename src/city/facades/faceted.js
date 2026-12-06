@@ -123,8 +123,12 @@
       F.corners(ctx, (yPod + H) / 2, H - yPod, RW, RP, RIB);
 
       // ================================================================
-      //  3. THE CUT CROWN — two quadrants rise with sloped tops
+      //  3. THE CUT CROWN — two quadrants rise with sloped tops (open parapet on elevator roofs)
       // ================================================================
+      if (ctx.openRoof) {
+        F.parapet(ctx, 1.1, 0.36, BODY, RIB);
+        return;
+      }
       {
         const R = F.roof(ctx);
         const qw = ctx.w / 2, qd = ctx.d / 2;

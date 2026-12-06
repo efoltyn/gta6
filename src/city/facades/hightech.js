@@ -198,8 +198,9 @@
           const wd = i === 1 ? 0.5 : 0.38;
           F.rib(ctx, f, t, 0.6, H + 0.9 + i * 0.3, wd, wd, DUCT, dp);
           for (let k = 2; k <= ST; k += 2) F.box(ctx, f, t, k * FH - 0.3, wd + 0.1, 0.16, wd + 0.1, F.shade(DUCT, 0.82), dp - 0.05);
-          // the elbow over the parapet and back along the roof
-          F.box(ctx, f, t, H + 0.9 + i * 0.3, wd, wd, dp + wd + 2.0, DUCT, -2.0);
+          // the elbow over the parapet and back along the roof (keep on the rim on open elevator roofs)
+          const runIn = ctx.openRoof ? 0.35 : 2.0;
+          F.box(ctx, f, t, H + 0.9 + i * 0.3, wd, wd, dp + wd + runIn, DUCT, -runIn);
         }
       }
 
@@ -226,7 +227,7 @@
       // ================================================================
       //  7. ROOF PLANT — a framed gantry, off the deck centre
       // ================================================================
-      if (ST >= 2) {
+      if (ST >= 2 && !ctx.openRoof) {
         const R = F.roof(ctx);
         const gw = Math.min(R.w * 0.36, 7), gd = Math.min(R.d * 0.3, 5), gh = Math.min(3.0, FH);
         const gx = R.cx + (R.w / 2 - gw / 2 - 0.8) * (ctx.hash(0x7e06) < 0.5 ? -1 : 1);

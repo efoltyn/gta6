@@ -106,6 +106,10 @@
 
       // ---- the cap of the shell: a slim lip, set in 0.2 m
       F.ring(ctx, H + 0.86, 0.12, PP - 0.05, CONC_D, 0.4);
+      if (ctx.openRoof) {
+        F.parapet(ctx, 0.9, 0.32, CONC, CONC_D);
+        return;
+      }
 
       // ================= THE OUT-RISING SHAFT AND ITS OPEN TOP =========
       {

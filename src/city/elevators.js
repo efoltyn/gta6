@@ -525,18 +525,28 @@
       const last = levels[levels.length - 1];
       if (m.base > 2.9 && m.base < h - 2.8 && m.base - last.base > 2.9) levels.push(m);
     }
-    levels.push({ base: h, roof: true, name: "Roof" });
-    // THE LANDINGS ARE CLEAR. Every storey (a town tower's ground floor too:
-    // its lift goes up the first time somebody comes near) was furnished
-    // before the lift; anything a furnisher stood wholly inside a landing's cab room
-    // or the 1.4 m in front of its doors (a sofa, a desk, a shelf) goes, its
-    // collider, its walk top and its mesh, so every landing opens onto floor.
+    // A building whose roof is genuinely enclosed (classical civic dome/clock
+    // tower or low-rise pitched house) stops at its top interior floor — never
+    // inside a dome or attic. Every open-roof / helipad tower lands on the real
+    // roof inside its rendered masonry elevator penthouse room.
+    const hasRoofStop = !b.roofCrowned || !!b.openRoof || !!b.helipad || !!b.hangar;
+    if (hasRoofStop) levels.push({ base: h, roof: true, name: "Roof" });
+    if (levels.length < 2) return;
+    // THE LANDINGS ARE CLEAR. Every storey (including the roof stop and a town
+    // tower's ground floor) clears any furniture/prop standing wholly inside
+    // the cab room or the 1.4 m apron in front of its doors, so every landing
+    // opens onto clear floor.
+    let roofApron = null;
     {
       const a = P(-(FRAMELAT + 0.35), 0), c = P(FRAMELAT + 0.35, GDOOR + 1.4);
       const lr = { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) };
-      for (const L of levels) if (!L.roof) clearLanding(b, lr, L.base < 1 ? 0.14 : L.base);
-      // and the lazy fit-outs that come later keep off it (walked, not stood on)
+      for (const L of levels) clearLanding(b, lr, L.base < 1 ? 0.14 : L.base);
+      // and the lazy fit-outs + roof dressers that come later keep off it
       if (b.keepRects) b.keepRects.push(lr);
+      if (hasRoofStop) {
+        const ra = P(-(FRAMELAT + 0.35), 0), rc = P(FRAMELAT + 0.35, GDOOR + 2.4);
+        roofApron = { x0: Math.min(ra.x, rc.x), x1: Math.max(ra.x, rc.x), z0: Math.min(ra.z, rc.z), z1: Math.max(ra.z, rc.z) };
+      }
     }
     const cabs = levels.map(function (L, i) {
       const nx = levels[i + 1];
@@ -546,19 +556,8 @@
     });
     const RDOOR = GDOOR, RBASE = h;                    // the roof end (the penthouse dressing below builds off it)
 
-    // ---- THE ELEVATOR PENTHOUSE. From the roof (and from every window above
-    //      it) the roof end used to read as a bare steel booth: two steel side
-    //      panels, a flat cap and a steel frame. A real lift arrives on a roof
-    //      inside a rendered masonry penthouse, so it is wrapped in one: side
-    //      and back walls in render, a roof slab with a metal coping on top,
-    //      the front wall (the existing cheeks + header, recoloured) with a
-    //      painted steel door frame round the lift doors and a small drip
-    //      canopy, a louvred vent on one flank and a galvanised
-    //      access ladder up the other. ONE merged vertex-coloured mesh; the
-    //      cab interior, leafs, call panel, doorway and every existing
-    //      collider are untouched. The new side walls get y-gated colliders
-    //      so you cannot walk into the render.
-    {
+    // ---- THE ELEVATOR PENTHOUSE (only when this lift serves the roof) -----
+    if (hasRoofStop) {
       const parts = [];
       const _c = new THREE.Color();
       // a box from lateral [l0,l1] x depth [d0,d1] x height [y0,y1] (roof-relative)
@@ -647,7 +646,8 @@
     //      shaft was an open pit behind a picture of a wall, 160 m deep. The
     //      side skins and the spandrel runs now carry y-gated colliders from
     //      the top of the lobby cab up (the back is the building's own wall).
-    const SHAFT_TOP = h;                               // shaft rises to the roof-cab floor line
+    const topCab = cabs[cabs.length - 1];
+    const SHAFT_TOP = hasRoofStop ? h : Math.min(h - 0.15, topCab.base + CAB_H + 0.16);
     { // back skin (against the building's own interior wall, full height)
       const p = P(0, 0.04), sz = tn(IW + 0.14, 0.08);
       box(grp, p.x, SHAFT_TOP / 2 + 0.1, p.z, sz.w, SHAFT_TOP + 0.2, sz.d, SHAFT);
@@ -668,7 +668,7 @@
         solidAt(p, csz, segBot, segTop);
       }
     }
-    { // a thin ceiling cap over the whole column, just under the roof cab floor,
+    if (hasRoofStop) { // a thin ceiling cap over the whole column, just under the roof cab floor,
       // so looking up the shaft from the lobby ends on the cab, not open sky.
       const p = P(0, CD + 0.07), sz = tn(IW + 0.44, CABDEP + 0.5);
       box(grp, p.x, SHAFT_TOP - 0.12, p.z, sz.w, 0.1, sz.d, 0x20262e);
@@ -683,7 +683,7 @@
       CBZ.cityCarveShaft(b, ox + cCol.x, oz + cCol.z, hwT, hdT);
     }
 
-    addParapets(lot, null);
+    if (hasRoofStop) addParapets(lot, null);
     // ---- the cab-local frame: lat (across the door) / dep (from the back
     //      wall toward the door plane). Every column cab shares it, so walk-in
     //      detection, the doorway hold and the mid-ride relocation are one
@@ -721,13 +721,13 @@
     const top = stops[stops.length - 1];
 
     const rec = {
-      lot, b, stops,
-      topFloor: top.no,                               // roof floor number (ticker top)
+      lot, b, stops, hasRoofStop, roofApron,
+      topFloor: top.no,                               // top floor number (ticker top)
       m: LiftCore.create(stops.length, 0),
       tr: null,                                       // the live trip (see travel)
     };
     lot.building.lift = {
-      ground: stops[0].pad, roof: { x: top.pad.x, y: h, z: top.pad.z }, floors: top.no,
+      ground: stops[0].pad, roof: hasRoofStop ? { x: top.pad.x, y: h, z: top.pad.z } : null, floors: top.no,
       stops: stops.map((s) => ({ name: s.name, y: s.base, x: s.pad.x, z: s.pad.z })),
     };
     elevators.push(rec);
@@ -1470,7 +1470,7 @@
     for (const e of elevators) if (e.b === b || e.lot === lot || (b && e.b && e.b.group === b.group)) { el = e; break; }
     if (!el || !body || !body.pos || el.rider) return null;
     const from = stopOfBody(el, body);
-    if (to === "roof") to = el.stops.length - 1; else if (to === "ground") to = 0;
+    if (to === "roof") { if (!el.hasRoofStop) return null; to = el.stops.length - 1; } else if (to === "ground") to = 0;
     to = to | 0;
     if (from < 0 || to < 0 || to >= el.stops.length || to === from) return null;
     const s = el.stops[from];
@@ -1487,6 +1487,7 @@
     const b = lot && (lot.building || lot);
     for (const e of elevators) {
       if (e.b !== b && e.lot !== lot && !(b && e.b && e.b.group === b.group)) continue;
+      if (which === "roof" && !e.hasRoofStop) return null;
       const i = which === "roof" ? e.stops.length - 1 : (which | 0);
       const s = e.stops[i]; if (!s) return null;
       const o = s.pt(0, s.door + 1.25);
@@ -1738,6 +1739,7 @@
     };
     for (const c of (b.colliders || []).slice()) {
       if (!inside(c) || c.y0 == null || c.y0 < y - 0.3 || c.y0 > y + 2.4) continue;
+      if (c.y1 != null && c.y1 - c.y0 > 3.5) continue; // never drop full building walls
       for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
       hide(c.ref); n++;
     }
@@ -2197,6 +2199,7 @@
     const out = {
       elevators: elevators.length, badStops: 0, missingShafts: 0,
       uncarvedSlabs: 0, missingLift: 0, misalignedEnds: 0, badCabs: 0,
+      blockedRoof: 0,
       samples: []
     };
     function fail(kind, el, detail) {
@@ -2207,6 +2210,9 @@
     }
     for (const el of elevators) {
       const b = el.b, tops = b.floorTops, st = el.stops || [];
+      const wantRoof = el.hasRoofStop !== false;
+      const expectTopY = wantRoof ? b.h : (Array.isArray(tops) && tops.length >= 2 ? tops[tops.length - 2] : b.h);
+      const expectTopFloor = wantRoof ? (tops ? tops.length - 1 : 0) : (tops ? tops.length - 2 : 0);
       let stopsOk = Array.isArray(tops) && tops.length >= 2 && st.length >= 2;
       if (stopsOk) {
         for (let i = 0; i < tops.length; i++) {
@@ -2216,8 +2222,8 @@
         stopsOk = stopsOk
           && Math.abs(tops[0] - 0.14) <= 0.001
           && Math.abs(tops[tops.length - 1] - b.h) <= 0.001
-          && st[0].base === 0 && Math.abs(st[st.length - 1].base - b.h) <= 0.001
-          && el.topFloor === tops.length - 1;
+          && st[0].base === 0 && Math.abs(st[st.length - 1].base - expectTopY) <= 0.001
+          && el.topFloor === expectTopFloor;
       }
       if (!stopsOk) fail("badStops", el, "unordered or shell-height mismatch");
       if (!b.shaftRects || !b.shaftRects.length)
@@ -2226,10 +2232,20 @@
         for (const slab of b.floorSlabs) if (!slab.carved)
           fail("uncarvedSlabs", el, "intermediate floor crosses the lift column");
       }
+      const roofRegOk = wantRoof
+        ? (!!b.lift.roof && Math.abs(b.lift.roof.y - b.h) <= 0.001)
+        : (b.lift.roof == null);
       if (!b.lift || b.lift.floors !== el.topFloor
-        || !b.lift.ground || !b.lift.roof || !b.lift.stops || b.lift.stops.length !== st.length
-        || Math.abs(b.lift.roof.y - b.h) > 0.001)
+        || !b.lift.ground || !roofRegOk || !b.lift.stops || b.lift.stops.length !== st.length)
         fail("missingLift", el, "building registry does not match the machine");
+      if (wantRoof && el.roofApron && Array.isArray(b.crownBoxes) && b.crownBoxes.length) {
+        const ra = el.roofApron;
+        const hit = b.crownBoxes.some(function (q) {
+          return q[1] > ra.x0 + 0.02 && q[0] < ra.x1 - 0.02 && q[5] > ra.z0 + 0.02 && q[4] < ra.z1 - 0.02 &&
+            q[3] > b.h + 0.1 && q[2] < b.h + 2.5;
+        });
+        if (hit) fail("blockedRoof", el, "facade roof attachment blocks the rooftop elevator door/apron");
+      }
       const col = st.filter((s) => !s.own);
       for (let i = 1; i < col.length; i++) {
         if (Math.hypot(col[i].pad.x - col[0].pad.x, col[i].pad.z - col[0].pad.z) > 0.001)
@@ -2243,7 +2259,7 @@
       }
     }
     out.failures = out.badStops + out.missingShafts + out.uncarvedSlabs
-      + out.missingLift + out.misalignedEnds + out.badCabs;
+      + out.missingLift + out.misalignedEnds + out.badCabs + out.blockedRoof;
     return out;
   };
 })();

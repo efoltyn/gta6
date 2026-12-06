@@ -110,9 +110,8 @@
     // it clear so the first thing you see is the skyline, not somebody's bag
     if (b.roofCx != null) a.push({ x: b.roofCx, z: b.roofCz, r: 2.8 });
     const hp = b.helipad; if (hp) a.push({ x: hp.x, z: hp.z, r: (hp.r || 6) + 1.4 });
-    if (b.lift) {
+    if (b.lift && b.lift.roof) {
       a.push({ x: b.lift.roof.x, z: b.lift.roof.z, r: 4.0 });                       // arrival pad ([E] zones must not overlap)
-      a.push({ x: ox + S.ixMax - 1.7, z: oz + S.izMin + 1.7, r: 2.8 });             // headhouse
     }
     if (b.fireEscape) a.push({ x: ox + b.w / 2 - 1.3, z: b.fireEscape.z, r: 3.0 }); // bridge landing
     // rectangles: the stair/lift shaft heads and the roof crown (a bag is
@@ -122,6 +121,7 @@
       if (r && isFinite(r.x0)) rects.push({ x0: ox + r.x0, x1: ox + r.x1, z0: oz + r.z0, z1: oz + r.z1 });
     }
     if (b.roofCrown) { const c = b.roofCrown; rects.push({ x0: ox + c.x0, x1: ox + c.x1, z0: oz + c.z0, z1: oz + c.z1 }); }
+    if (b.helideckRect) { const c = b.helideckRect; rects.push({ x0: ox + c.x0 - 0.8, x1: ox + c.x1 + 0.8, z0: oz + c.z0 - 0.8, z1: oz + c.z1 + 0.8 }); }
     a.rects = rects;
     return a;
   }
@@ -181,7 +181,7 @@
     for (const lot of lots) {
       try {
         const b = lot.building;
-        if (!b || !b.group || (!b.lift && !b.fireEscape)) continue;   // only roofs you can actually REACH
+        if (!b || !b.group || b.roofCrowned || !((b.lift && b.lift.roof) || b.fireEscape)) continue;   // only open roofs you can actually REACH
         const avoid = avoidList(lot);
         const cands = spotCandidates(b);
         const rich = !!(gangAt(lot) || b.abandoned);                  // their stash > a forgotten bag

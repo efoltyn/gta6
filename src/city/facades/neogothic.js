@@ -193,6 +193,10 @@
       // ============================================================
       //  3. THE CROWN: two setback stages, turrets, a copper spire
       // ============================================================
+      if (ctx.openRoof) {
+        F.parapet(ctx, 0.9, 0.32, ZONE[2], F.shade(ZONE[2], 1.06));
+        return;
+      }
       {
         const R = F.roof(ctx);
         let sw = ctx.slabW, sd = ctx.slabD, y = H;

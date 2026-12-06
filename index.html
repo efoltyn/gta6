@@ -1266,38 +1266,38 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2"></script>
-<script src="src/city/helideck.js?v=fac2"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+roof1206"></script>
+<script src="src/city/helideck.js?v=fac2+roof1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
      govcomplex.js does to this same office shell: a spec at the call site.
      Inert until a caller passes {dress:{style}} (or ?cfg_FACADE_KIT_CITY=1). -->
-<script src="src/city/facade_kit.js?v=winfall1203+bld1122a+bld1122e+ms1206"></script>
+<script src="src/city/facade_kit.js?v=winfall1203+bld1122a+bld1122e+ms1206+roof1206"></script>
 <script src="src/city/facades/brick.js?v=mrg10200048+bld1122b"></script>
 <script src="src/city/facades/stone.js?v=mrg10200048"></script>
 <script src="src/city/facades/mosque.js?v=mrg10200048"></script>
-<script src="src/city/facades/artdeco.js?v=mrg10200048"></script>
-<script src="src/city/facades/brutalist.js?v=mrg10200048"></script>
-<script src="src/city/facades/hightech.js?v=winfall1203"></script>
+<script src="src/city/facades/artdeco.js?v=mrg10200048+roof1206"></script>
+<script src="src/city/facades/brutalist.js?v=mrg10200048+roof1206"></script>
+<script src="src/city/facades/hightech.js?v=winfall1203+roof1206"></script>
 <script src="src/city/facades/pagoda.js?v=mrg10200048"></script>
 <script src="src/city/facades/gothic.js?v=mrg10200048"></script>
 <script src="src/city/facades/adobe.js?v=mrg10200048"></script>
-<script src="src/city/facades/victorian.js?v=mrg10200048"></script>
+<script src="src/city/facades/victorian.js?v=mrg10200048+roof1206"></script>
 <script src="src/city/facades/house_parts.js?v=mrg10200048"></script>
 <!-- TOWER GRAMMARS. Same contract, written for the 40-storey end of the range
      (buildings.js's own makeMegaTower is 52 storeys / ~166m). These declare
      minStoreys so FACADE_KIT_CITY only ever hands them to real towers. -->
-<script src="src/city/facades/intl.js?v=faccom1020"></script>
-<script src="src/city/facades/ziggurat.js?v=faccom1020"></script>
-<script src="src/city/facades/sunburst.js?v=faccom1020"></script>
-<script src="src/city/facades/bundled.js?v=faccom1020"></script>
-<script src="src/city/facades/pyramid.js?v=faccom1020"></script>
-<script src="src/city/facades/faceted.js?v=winfall1203"></script>
-<script src="src/city/facades/pencil.js?v=faccom1020"></script>
-<script src="src/city/facades/postmodern.js?v=faccom1020"></script>
-<script src="src/city/facades/neogothic.js?v=faccom1020"></script>
-<script src="src/city/facades/megabrace.js?v=winfall1203+bld1122e+fac2"></script>
+<script src="src/city/facades/intl.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/ziggurat.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/sunburst.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/bundled.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/pyramid.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/faceted.js?v=winfall1203+roof1206"></script>
+<script src="src/city/facades/pencil.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/postmodern.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/neogothic.js?v=faccom1020+roof1206"></script>
+<script src="src/city/facades/megabrace.js?v=winfall1203+bld1122e+fac2+roof1206"></script>
 <!-- HOUSE GRAMMARS. The same contract written for the DOMESTIC end of the range:
      every one of these owns a real roof (gable, hip, tile, turret, floating
      plane) where the shell had a parapet, and every one dresses AROUND the base
@@ -1333,12 +1333,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/citynav.js?v=people1022"></script>
 <script src="src/city/fracture.js?v=nukecost1013-ph7"></script>
 <script src="src/city/demolition.js?v=collapse1014b"></script>
-<script src="src/city/elevators.js?v=liftride1122+l3dh"></script>
+<script src="src/city/elevators.js?v=liftride1122+l3dh+roof1206"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=l3d1205"></script>
 <script src="src/city/exec_office.js?v=winfall1203"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
-<script src="src/city/roofloot.js?v=cd0929"></script>
+<script src="src/city/roofloot.js?v=cd0929+roof1206"></script>
 <script src="src/city/beach.js?v=plan1122+l3d1205"></script>
 <script src="src/city/quayside.js?v=shore1205"></script>
 <script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh"></script>
@@ -2930,7 +2930,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/utility_lines.js?v=detail1t"></script>
 <script src="src/world/street_furniture.js?v=r187a"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
-<script src="src/world/building_dress.js?v=roof1-st1+bld1122b"></script>
+<script src="src/world/building_dress.js?v=roof1-st1+bld1122b+roof1206"></script>
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=merge1014c"></script>
