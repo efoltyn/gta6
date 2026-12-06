@@ -156,6 +156,13 @@
   // that only stamps door {x,z,nx,nz} still resolves correctly.
   function doorSideOf(b) {
     if (b.side != null) return b.side;
+    // the shell's own doorway (inward normal) is the truth when the lot
+    // stamped no side (the town lots, lifted lazily below)
+    const ld = b.localDoor;
+    if (ld && (ld.nx || ld.nz)) {
+      if (Math.abs(ld.nx) > 0.5) return ld.nx > 0 ? 2 : 3;
+      return ld.nz > 0 ? 0 : 1;
+    }
     const dr = b.door;
     if (dr) {
       if (dr.nx > 0) return 2; if (dr.nx < 0) return 3;
@@ -391,7 +398,7 @@
     //      (top = the exact arrival height), a door frame (cheeks + header), two
     //      sliding leafs over one y-gated collider, a call panel whose button
     //      lights when pressed, a hall lantern, and the car's floor panel.
-    function cabAt(RBASE, roof) {
+    function cabAt(RBASE, roof, headTop) {
       { // back skin against the building wall — solid on every stop (critical on
         // the roof where the building's exterior wall stops at y = h, so without
         // a real collider + LOS blocker here the third-person camera flew right
@@ -435,10 +442,12 @@
         solidAt(p, sz, RBASE, RBASE + 3.2, m);
         addLos(b, m);
       }
-      { // header (solid: a jump can put a head in it)
+      { // header (solid: a jump can put a head in it). It stops under the
+        // next landing's sill: a storey above stands its own frame on it.
+        const hTop = Math.min(3.24, (headTop != null ? headTop : 3.24));
         const p = P(0, GDOOR + 0.04), sz = tn(IW + 0.58, 0.55);
-        const m = box(grp, p.x, RBASE + 2.82, p.z, sz.w, 0.84, sz.d, roof ? PH_RENDER : STEEL, { cast: true });
-        solidAt(p, sz, RBASE + 2.4, RBASE + 3.24, m);
+        const m = box(grp, p.x, RBASE + (2.4 + hTop) / 2, p.z, sz.w, hTop - 2.4, sz.d, roof ? PH_RENDER : STEEL, { cast: true });
+        solidAt(p, sz, RBASE + 2.4, RBASE + hTop, m);
         addLos(b, m);
       }
       // NO dark reveal strip: the leafs ARE the closed door, and behind them
@@ -492,13 +501,44 @@
     // the pool floor of a tower that has one
     if (b.poolY != null) mids.push({ base: b.poolY, roof: false, name: "Pool" });
     mids.sort(function (p, q) { return p.base - q.base; });
-    for (const m of mids) {
+    /* EVERY STOREY HAS A LANDING. The lift used to stop at the ground, the
+       roof and the one or two floors somebody had named (the listed flat,
+       the pool, the penthouse): in a tower of flats the other storeys had
+       closed shaft walls and nobody who lived there could ride home. A real
+       car stops at every floor it passes, so it does here: one landing per
+       storey on b.floorTops, the named ones keep their names. The storey
+       the Executive suite's own walnut landing serves is left to that one. */
+    const ftops0 = Array.isArray(b.floorTops) && b.floorTops.length >= 3 ? b.floorTops : null;
+    const xl0 = b.execOffice && b.execOffice.liftLanding;
+    const cands = [];
+    if (ftops0) {
+      for (let k = 1; k < ftops0.length - 1; k++) {
+        const y = ftops0[k];
+        if (xl0 && xl0.rig && Math.abs(xl0.base - y) < 1.0) continue;
+        let nm = "Floor " + k;
+        for (const m of mids) if (Math.abs(m.base - y) < 1.0) nm = m.name;
+        cands.push({ base: y, roof: false, name: nm });
+      }
+    } else for (const m of mids) cands.push(m);
+    for (const m of cands) {
       const last = levels[levels.length - 1];
-      if (m.base > 3.5 && m.base < h - 2.8 && m.base - last.base > 3.0) levels.push(m);
+      if (m.base > 2.9 && m.base < h - 2.8 && m.base - last.base > 2.9) levels.push(m);
     }
     levels.push({ base: h, roof: true, name: "Roof" });
-    const cabs = levels.map(function (L) {
-      const c = cabAt(L.base, L.roof);
+    // THE LANDINGS ARE CLEAR. An upper storey was furnished before the lift
+    // went up; anything a furnisher stood wholly inside a landing's cab room
+    // or the 1.4 m in front of its doors (a sofa, a desk, a shelf) goes, its
+    // collider, its walk top and its mesh, so every landing opens onto floor.
+    {
+      const a = P(-(FRAMELAT + 0.35), 0), c = P(FRAMELAT + 0.35, GDOOR + 1.4);
+      const lr = { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) };
+      for (const L of levels) if (!L.roof && L.base >= 1) clearLanding(b, lr, L.base);
+      // and the lazy fit-outs that come later keep off it (walked, not stood on)
+      if (b.keepRects) b.keepRects.push(lr);
+    }
+    const cabs = levels.map(function (L, i) {
+      const nx = levels[i + 1];
+      const c = cabAt(L.base, L.roof, nx ? nx.base - L.base - 0.01 : null);
       c.name = L.name; c.roof = L.roof;
       return c;
     });
@@ -1664,8 +1704,43 @@
       for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
       hide(c.ref); n++;
     }
+    // ...and what a fit-out registered only in the city's list (the
+    // flagship's executive suite stood 0.6 m pieces on its flights)
+    const yTop = (b.h || 0) + 0.5;
+    for (let i = CBZ.colliders.length - 1; i >= 0; i--) {
+      const c = CBZ.colliders[i];
+      if (!inside(c) || c.y0 == null || c.y0 < groundTop + 0.3 || c.y0 > yTop) continue;
+      CBZ.colliders.splice(i, 1);
+      hide(c.ref); n++;
+    }
     for (const p of (b.platforms || []).slice()) {
       if (!inside(p) || p.ramp || p.stair || !(p.top > groundTop + 0.05)) continue;
+      for (const L of [CBZ.platforms, b.platforms]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); }
+      hide(p.ref); n++;
+    }
+    if (n) { if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
+    return n;
+  }
+
+  // the same for one lift landing: building-local rect `r`, the storey whose
+  // floor is at y. Only what lies wholly inside the rect and inside that
+  // storey goes (a partition that runs past it stays).
+  function clearLanding(b, r, y) {
+    const x0 = b.ox + r.x0 - 0.05, x1 = b.ox + r.x1 + 0.05, z0 = b.oz + r.z0 - 0.05, z1 = b.oz + r.z1 + 0.05;
+    const inside = (q) => q.minX >= x0 && q.maxX <= x1 && q.minZ >= z0 && q.maxZ <= z1;
+    let n = 0;
+    const hide = (m) => {
+      if (!m || !m.isMesh) return;
+      if (!(CBZ.batchWallHide && CBZ.batchWallHide(m))) m.visible = false;
+      for (const L of [CBZ.losBlockers, b.losMeshes]) { const i = L ? L.indexOf(m) : -1; if (i >= 0) L.splice(i, 1); }
+    };
+    for (const c of (b.colliders || []).slice()) {
+      if (!inside(c) || c.y0 == null || c.y0 < y - 0.3 || c.y0 > y + 2.4) continue;
+      for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      hide(c.ref); n++;
+    }
+    for (const p of (b.platforms || []).slice()) {
+      if (!inside(p) || p.ramp || p.stair || !(p.top > y + 0.2) || p.top > y + 2.4) continue;
       for (const L of [CBZ.platforms, b.platforms]) { const i = L.indexOf(p); if (i >= 0) L.splice(i, 1); }
       hide(p.ref); n++;
     }
@@ -2042,6 +2117,7 @@
     if (!shells || !P || !P.pos) return;
     if (coreGridOf !== shells || coreGridN !== shells.length) coreGridBuild(shells);
     const px = P.pos.x, pz = P.pos.z;
+    try { lazyLift(A, px, pz); } catch (e) { console.warn("[elevator, lazy]", e); }
     const gx = Math.floor(px / CORE_CELL), gz = Math.floor(pz / CORE_CELL);
     let best = null, bd = CORE_R;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
@@ -2057,6 +2133,34 @@
     if (!best) return;
     try { CBZ.cityStairCore({ building: best }); } catch (e) { best._stairCoreFailed = true; console.warn("[stair core]", e); }
   });
+
+  /* THE TALL TOWERS OUT OF TOWN GET THEIR LIFT TOO. buildings.js lists the
+     lifted lots of downtown (city.elevatorLots) and buildAll raises them at
+     once; the town and district skylines are built later and were never in
+     that list, so a 36-storey tower at Neon Row had a stair and nothing else.
+     Any lot of LIFT_MIN storeys or more that has no lift gets one the first
+     time somebody comes within LIFT_R of it: the same rig, the same pick. */
+  const LIFT_MIN = 5, LIFT_R = 40;
+  const liftTried = new WeakSet();
+  function lazyLift(A, px, pz) {
+    if (!built) return;
+    const ev = A.elevatorLots || [];
+    for (const list of [A.shopLots || [], A.lots || []]) {
+      for (const l of list) {
+        const b = l && l.building;
+        if (!b || !b.group || !b.group.parent || b.lift || liftTried.has(b.group)) continue;
+        if (b.park || b.abandoned || b.hangar || b.fuelStation || !((b.storeys | 0) >= LIFT_MIN)) continue;
+        if (!Array.isArray(b.floorTops) || b.w == null || b.d == null) continue;
+        const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
+        if (Math.hypot(dx, dz) > LIFT_R || ev.indexOf(l) >= 0) continue;
+        liftTried.add(b.group);
+        try { buildElevator(l); } catch (e) { console.warn("[elevator, lazy]", e); }
+        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+        if (CBZ.losGridDirty) CBZ.losGridDirty();
+        return;
+      }
+    }
+  }
 
   // PUBLIC: the built lifts (minimap markers / missions can target a roof)
   CBZ.cityElevators = function () { return elevators; };

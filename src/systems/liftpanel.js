@@ -118,7 +118,8 @@
   // highest floors at the top, the ground at the bottom
   function build(spec) {
     const stops = spec.stops, N = stops.length;
-    const cols = N > 8 ? 2 : 1, rows = Math.ceil(N / cols);
+    // (a tower's car stops at every floor: past 24 stops a column per 12)
+    const cols = N > 24 ? Math.min(5, Math.ceil(N / 12)) : N > 8 ? 2 : 1, rows = Math.ceil(N / cols);
     const vh = (typeof innerHeight === "number" && innerHeight) || 720;
     const b = Math.round(Math.max(26, Math.min(40, (vh * 0.72 - 56) / rows - 7)));
     root.style.setProperty("--b", b + "px");

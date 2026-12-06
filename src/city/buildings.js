@@ -8638,6 +8638,16 @@
     if (CBZ.cityCarveShaft) {
       CBZ.cityCarveShaft(b, lot.cx, lot.cz + (hz0 + hz1) / 2, HB.slotW / 2, (hz1 - hz0) / 2, { levels: [1] });
     }
+    // THE FIRE STAIR. A drive-in deck reserves no core (makeBuilding skips
+    // garageGround), so 52 storeys were reached by the lift alone and the
+    // flats by nothing when it was out. The tower gets the city's switchback
+    // core like every other shell: reserved here, before the executive suite,
+    // the flats' planner and the lift's pick, so all of them plan round it
+    // (it lands clear of the hangar bay, which is reserved just above).
+    if (!b.stairPlan && CBZ.cityStairPlan) {
+      const sp = CBZ.cityStairPlan(b);
+      if (sp) { b.stairPlan = sp; b.shaftRects.push(sp.rect); b.keepRects.push(sp.mouth); }
+    }
     // a rail round the open edge upstairs (the three sides that are not the door)
     {
       const ry = FH + 0.55, rx = HB.slotW / 2 + 0.06, zIn = hbOut > 0 ? hz0 : hz1;
@@ -9552,6 +9562,16 @@
           gas: !!shop.gas, hospital: !!shop.hospital, carlot: !!shop.carlot,
           realtor: !!shop.realtor, chop: !!shop.chop,
         };
+        // THE LIFT'S SLOT IS FIXED NOW, before any storey over the shop is
+        // planned: the counter and the clerk are known (it keeps off them) and
+        // the flats' planner (city/res_plan.js) then runs its hall to the lift
+        // doors instead of building a flat round the shaft. It was picked when
+        // the lift went up, after the flats, so it stood in somebody's bedroom.
+        // (The gun shop's lift is still picked late, with its counter and its
+        // barred back room known: city/gunstore.js stamps them after this.)
+        if (shopStoreys >= 2 && CBZ.cityLiftPick && !shop.carlot && !shop.chop && !gunPlan) {
+          try { CBZ.cityLiftPick(lot.building); } catch (e) { console.warn("[lift pick]", e); }
+        }
         if (!gunPlan) storeSafeBehindCounter(b, lot, shop.kind, door, ccx, ccz, cw, cd);
         // the jeweller's and the pawnbroker's safe stands in the back room, in the
         // corner away from its door, facing the room (the gun shop stands its own)
