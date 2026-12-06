@@ -768,9 +768,15 @@
 
   /* ================================================================
      CONTROL TOWER CAB: group is the tower's own (base-local, its frame);
-     the cab floor is at y, centred (cx, cz), radius r inside the glass
+     the cab floor is at y, centred (cx, cz), radius r inside the glass;
+     `well` (cab-local rects): where the stair comes up through the floor
+     (airport_kit.js P.climbTower), kept clear and railed by the stair
   ================================================================ */
-  function fitTowerCab(group, toWorld, cx, y, cz, r) {
+  function fitTowerCab(group, toWorld, cx, y, cz, r, well) {
+    const inWell = function (x, z, pad) {
+      for (const h of well || []) if (x > h.x0 - pad && x < h.x1 + pad && z > h.z0 - pad && z < h.z1 + pad) return true;
+      return false;
+    };
     const job = Job(group, toWorld, null);
     const pen = job.pen;
     pen.push(cx, y, cz, 0);
@@ -790,10 +796,16 @@
     pen.box("frame", 1.3, 0.75, 0.8, 0, 0.375, 0.6);
     pen.box("dark", 1.35, 0.04, 0.85, 0, 0.77, 0.6);
     pen.push(0, 0.79, 0.45, Math.PI); monitorFace(pen, 0.6); pen.pop();
-    pen.cyl("frame", 0.18, 0.22, 0.05, 1.1, 0.025, -1.0, 10); pen.cyl("steel", 0.02, 0.02, 1.2, 1.1, 0.62, -1.0, 6);   // binoculars on a stand
-    pen.box("dark", 0.2, 0.08, 0.12, 1.1, 1.24, -1.0);
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.6; pen.push(Math.sin(a) * (r - 1.6), 0, Math.cos(a) * (r - 1.6), a); chair(pen); pen.pop(); }
-    pen.box("frame", 1.2, 0.04, 1.2, 0, -0.02, -r + 1.0);                                       // the stair hatch frame
+    // binoculars on a stand (by the glass on the far side when the stair comes up there)
+    { const bx = inWell(1.1, -1.0, 0.4) ? -1.1 : 1.1, bz = inWell(bx, -1.0, 0.4) ? 1.6 : -1.0;
+      pen.cyl("frame", 0.18, 0.22, 0.05, bx, 0.025, bz, 10); pen.cyl("steel", 0.02, 0.02, 1.2, bx, 0.62, bz, 6);
+      pen.box("dark", 0.2, 0.08, 0.12, bx, 1.24, bz); }
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2 + 0.6, chx = Math.sin(a) * (r - 1.6), chz = Math.cos(a) * (r - 1.6);
+      if (inWell(chx, chz, 0.45)) continue;
+      pen.push(chx, 0, chz, a); chair(pen); pen.pop();
+    }
+    if (!well) pen.box("frame", 1.2, 0.04, 1.2, 0, -0.02, -r + 1.0);                           // the stair hatch frame
     pen.pop();
     return job.flush("tower-cab-fitout");
   }
@@ -917,7 +929,7 @@
       if (id === "guardhouse") return run(id, fitGuard, [sh]);
       return null;
     },
-    towerCab: function (group, toWorld, cx, y, cz, r) { if (!KIT() || !KIT().fit) return null; return run("tower", fitTowerCab, [group, toWorld, cx, y, cz, r]); },
+    towerCab: function (group, toWorld, cx, y, cz, r, well) { if (!KIT() || !KIT().fit) return null; return run("tower", fitTowerCab, [group, toWorld, cx, y, cz, r, well || null]); },
     shed: function (group, toWorld, w, d) { if (!KIT() || !KIT().fit) return null; return run("shed", fitShed, [group, toWorld, w, d]); },
     hangar: function (group, toWorld, w, d, seed) { if (!KIT() || !KIT().fit) return null; return run("hangar", fitHangar, [group, toWorld, w, d, seed]); },
     // the pen and the small props, for other small buildings (the marina's

@@ -5209,6 +5209,31 @@
         return q[1] > -w / 2 + RM && q[0] < w / 2 - RM && q[5] > -d / 2 + RM && q[4] < d / 2 - RM && q[3] > rTop + pp + 0.4;
       });
       roofCrowned = !!((civicF && civicSpec) || (dressed && dressed.crownsRoof && crownInField) || opts.garageGround);
+      /* THE CROWN IS SOLID. Every piece a grammar stood on the roof was
+         merged trim with no collider: a body on the roof walked straight into
+         the plant storeys, the setback stages, the bulkheads and the masts,
+         and stood inside them. Each massive piece over the roof field (a
+         volume at least 0.9 m tall and 0.3 m across) gets a y-banded
+         collider; thin trim (rings, louvres, copings) and the pieces on the
+         walls (the parapet's) stay drawn only. A lift shaft the grammar was
+         told to keep clear stays open: that carve came first. */
+      if (crownBoxes.length && ctxC.solid) {
+        const inX = w / 2 - WT - 0.3, inZ = d / 2 - WT - 0.3, sol = [];
+        for (const q of crownBoxes) {
+          if (q[3] - q[2] < 0.9 || Math.min(q[1] - q[0], q[5] - q[4]) < 0.3 || q[3] < rTop + 0.3) continue;
+          if (Math.abs((q[0] + q[1]) / 2) > inX || Math.abs((q[4] + q[5]) / 2) > inZ) continue;
+          sol.push(q);
+        }
+        const holds = function (c, a) { return a[0] >= c[0] - 0.02 && a[1] <= c[1] + 0.02 && a[2] >= c[2] - 0.02 && a[3] <= c[3] + 0.02 && a[4] >= c[4] - 0.02 && a[5] <= c[5] + 0.02; };
+        for (let i = 0; i < sol.length; i++) {
+          const a = sol[i];
+          let held = false;
+          for (let j = 0; j < sol.length && !held; j++) if (j !== i && holds(sol[j], a) && (!holds(a, sol[j]) || j < i)) held = true;
+          if (held) continue;
+          const c = ctxC.solid((a[0] + a[1]) / 2, (a[2] + a[3]) / 2, (a[4] + a[5]) / 2, a[1] - a[0], a[3] - a[2], a[5] - a[4]);
+          if (c) c.crown = true;                       // (city/elevators.js opens a lift's roof door through it)
+        }
+      }
     }
 
     const dressedKit = kitDressedDef;
@@ -5428,6 +5453,66 @@
       for (let i = openings.length - 1; i >= 0; i--) { const op = openings[i]; if (op.s === ro.s && op.k === 0 && op.t1 > ro.t0 - 0.6 && op.t0 < ro.t1 + 0.6) openings.splice(i, 1); }
     }
 
+    /* ---- THE FIRE ESCAPE'S DOORS (opts.fireEscape: { m }, the +x or -x face)
+       The escape city/elevators.js hangs on this face had nowhere to go but
+       the street and the roof: no window or door opened onto a landing. The
+       shell now plans it with its walls. The landings are put in front of two
+       of the face's window bays (the flights run between them: a half-run of
+       2.3 to 3.4 m, 25 to 35 degrees), and on every storey above the street
+       the window behind its landing becomes a door, cut floor to head through
+       the wall like the street door, framed, hung, and kept clear inside. No
+       pair of bays fits: the rig stands in the middle as it used to and its
+       doors are cut through the wall where the landings fall. The plan rides
+       out on the record (b.fePlan) and the rig is built to it. */
+    const exits = [];
+    let fePlan = null;
+    if (opts.fireEscape && storeys >= 2) {
+      const m = opts.fireEscape.m > 0 ? 1 : -1, fs = m > 0 ? 3 : 2, LD = 1.2, EXW = 1.0;
+      const bays = openings.filter(function (op) { return op.s === fs && op.k === 1 && op.t1 - op.t0 >= 0.8; })
+        .map(function (op) { return (op.t0 + op.t1) / 2; }).sort(function (p, q) { return p - q; });
+      // a door at street level on this face (a crew's back door, opts.backDoor
+      // { lat, lat0, lat1 } along the street door's tangent) is not built in
+      // front of: the rig, foot to far landing, keeps 0.3 m off its whole span
+      let keepOff = null;
+      if (opts.backDoor && opts.backDoor.lat != null && (doorSide ^ 1) === fs) {
+        const BD = opts.backDoor, kk = localDoor.nx || 1;
+        const ta = Math.min((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
+        const tb = Math.max((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
+        keepOff = [ta - DOORW / 2 - 0.3, tb + DOORW / 2 + 0.3];
+      }
+      const clearOf = function (zc, hr) { return !keepOff || zc + hr + LD < keepOff[0] || zc - hr - LD > keepOff[1]; };
+      let best = null;
+      for (let i = 0; i < bays.length; i++) for (let j = i + 1; j < bays.length; j++) {
+        const hr = (bays[j] - bays[i]) / 2 - LD / 2, zc = (bays[i] + bays[j]) / 2;
+        if (hr < 2.3 || hr > 3.4 || Math.abs(zc) + hr + LD > d / 2 - 0.35 || !clearOf(zc, hr)) continue;
+        const score = Math.abs(hr - 3.0) + Math.abs(zc) * 0.15;
+        if (!best || score < best.score) best = { hr: hr, zc: zc, score: score };
+      }
+      if (!best) best = { hr: Math.min((d - 1.2 - 2 * LD) / 2, 3.2), zc: 0 };
+      if (best.hr >= 1.6 && clearOf(best.zc, best.hr)) {
+        fePlan = { m: m, s: fs, hr: best.hr, zc: best.zc, onBays: best.score != null, doors: [] };
+        for (let k = 1; k < storeys; k++) {
+          const dir = ((k - 1) % 2 === 0) ? 1 : -1;               // the flight from storey k-1 lands at this end
+          const tc = best.zc + dir * (best.hr + LD / 2);
+          const ex = { s: fs, k: k, t0: tc - EXW / 2, t1: tc + EXW / 2, dir: dir };
+          // the window there gives way: dropped, or split round the door and its frame
+          const a0 = ex.t0 - 0.45, a1 = ex.t1 + 0.45;
+          for (let i = openings.length - 1; i >= 0; i--) {
+            const op = openings[i];
+            if (op.s !== fs || op.k !== k || op.t1 <= a0 || op.t0 >= a1) continue;
+            openings.splice(i, 1);
+            if (a0 - op.t0 >= 0.6) openings.push(Object.assign({}, op, { t1: a0 }));
+            if (op.t1 - a1 >= 0.6) openings.push(Object.assign({}, op, { t0: a1 }));
+          }
+          exits.push(ex);
+          fePlan.doors.push({ k: k, t: tc, w: EXW });
+          // inside: a clear floor behind the door the fit-outs keep off
+          const xIn = m * (w / 2 - WT), xIn2 = m * (w / 2 - WT - 1.4);
+          keepRects.push({ x0: Math.min(xIn, xIn2), x1: Math.max(xIn, xIn2), z0: tc - 0.9, z1: tc + 0.9 });
+        }
+      }
+    }
+
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
@@ -5454,6 +5539,8 @@
         const holes = [];
         for (const op of openings) if (op.s === f.s && op.k === k) holes.push({ a0: op.t0, a1: op.t1, y0: op.y0, y1: op.y1 });
         if (doorHole && k === 0 && f.s === doorSide) holes.push({ a0: doorHole.t0, a1: doorHole.t1, y0: -1, y1: doorTop });
+        // (the fire escape's doors, one a storey: opts.fireEscape above)
+        for (const ex of exits) if (ex.s === f.s && ex.k === k) holes.push({ a0: ex.t0, a1: ex.t1, y0: fy0 - 0.05, y1: fy0 + DOORH });
         if (k === 0) for (const ro of rollers) if (ro.s === f.s && !ro.face) holes.push({ a0: ro.t0, a1: ro.t1, y0: -1, y1: ro.y1 });
         if (k === 0) for (const bb of bays) if (bb.s === f.s) holes.push({ a0: bb.t0, a1: bb.t1, y0: -1, y1: bb.y1 });
         if (k > 0) for (const bb of bays) if (bb.tall && bb.s === f.s && bb.y1 > fy0) holes.push({ a0: bb.t0, a1: bb.t1, y0: fy0 - 1, y1: bb.y1 });
@@ -5640,6 +5727,25 @@
       const c = { minX: ox + c0[0] - c0[3] / 2, maxX: ox + c0[0] + c0[3] / 2, minZ: oz + c0[2] - c0[5] / 2, maxZ: oz + c0[2] + c0[5] / 2, y0: 0, y1: RH, ref: null, noBreach: true };
       CBZ.colliders.push(c); cols.push(c);
     }
+    // THE FIRE ESCAPE'S DOORS: a steel frame and sill in the hole, a weathered
+    // leaf hung at its storey. doorY is the height it answers at (a body's
+    // middle on that floor, as a street door's is): one on the landing or the
+    // floor behind it opens it; the landings over and under it stand at the
+    // rig's other end or two storeys off, out of its reach.
+    for (const ex of exits) {
+      const f = FACES[ex.s], fy = ex.k * FH, tc = (ex.t0 + ex.t1) / 2, W0 = ex.t1 - ex.t0;
+      FO.door(E, f, { t: tc, w: W0, y: fy + 0.02, top: fy + DOORH, leafTop: fy + DOORH - 0.04, leafW: W0 - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+        "house", { step: false, light: false, number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone });
+      const pt = FO.at(f, tc, 0, 0, 0, 0, 0);
+      const n0 = bgroup.children.length;
+      const dr = makeDoorPanel(bgroup, ox, oz, { x: pt[0], z: pt[2], nx: -f.out, nz: 0 }, W0, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: DOORH - 0.06, weathered: true });
+      for (let i = n0; i < bgroup.children.length; i++) bgroup.children[i].position.y += fy;
+      if (dr) {
+        if (dr.col) { dr.col.y0 += fy; dr.col.y1 += fy; }
+        dr.doorY = fy + 1.5; dr.escape = true;
+        doorRecs.push(dr);
+      }
+    }
     // EVERY slab above the foundation is a CARVABLE record (see
     // CBZ.cityCarveShaft): a lift chase and a stair core each open their own
     // hole, in any order, any number of times. floorSlabs = the intermediate
@@ -5806,7 +5912,9 @@
         // walkable roof, which already excludes the -x stairwell strip) and rise
         // from rTop, so the crown base sits ON the roof (never floating above the
         // parapet, never overhanging the open stairwell) and a terrace remains.
-        const inset = Math.min(slabW, slabD) * (0.18 + h01(0x9a1) * 0.08);   // 18..26%
+        // (never closer than 3.8 m to the slab edge: a lift's roof cab is 2.2 m
+        //  deep off its wall and its riders step out onto 1.4 m in front of it)
+        const inset = Math.max(3.8, Math.min(slabW, slabD) * (0.18 + h01(0x9a1) * 0.08));   // 18..26%
         const cw = slabW - 2 * inset, cdp = slabD - 2 * inset;
         if (cw > 3 && cdp > 3) {
           const crownH = FH * (1.4 + h01(0x9a2) * 1.6);              // ~1.4..3 floors
@@ -5860,6 +5968,13 @@
             dbox(mx, ctop + mH * 0.85, mz, 0.6, 0.03, 0.03, MULL);
           }
           crownRect = { x0: cx0 - chw, x1: cx0 + chw, z0: cz0 - chd, z1: cz0 + chd };
+          // the mechanical penthouse is a solid volume (it was deco: a body on
+          // the roof walked through its louvres and stood inside it)
+          {
+            const c = { minX: ox + cx0 - chw - WT / 2, maxX: ox + cx0 + chw + WT / 2, minZ: oz + cz0 - chd - WT / 2, maxZ: oz + cz0 + chd + WT / 2,
+              y0: cy0, y1: cy0 + crownH + 0.6, ref: null, noBreach: true, crown: true };
+            CBZ.colliders.push(c); cols.push(c);
+          }
         }
       }
     }
@@ -5879,6 +5994,8 @@
       const holes = openings.map(function (op) { return { s: op.s, t0: op.t0, t1: op.t1, y0: op.y0, y1: op.y1, forced: !!op.forced, reach: op.reach || 0 }; });
       if (doorHole) holes.push({ s: doorSide, t0: doorHole.t0, t1: doorHole.t1, y0: 0, y1: doorTop });
       for (const ro of rollers) if (!ro.face) holes.push({ s: ro.s, t0: ro.t0, t1: ro.t1, y0: 0, y1: ro.y1 });
+      // (the fire escape's doors are walked through: a grammar's sill or band across one goes)
+      for (const ex of exits) holes.push({ s: ex.s, t0: ex.t0, t1: ex.t1, y0: ex.k * FH - 0.05, y1: ex.k * FH + DOORH, reach: 0.4 });
       // THE DRIVE-IN BAYS ARE HOLES TOO. They were never in this list, so a
       // grammar's ground storey (brick's dark storefront "glass", its water
       // table and spandrel panels; stone's plinth ring and sills) was laid
@@ -5938,6 +6055,7 @@
       dressStyle: dressedId,                         // the grammar actually worn (null = bare shell)
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
       kitDeck: kitDeck,                              // the crown lid a helideck stands on {cx, cz, w, d, y} (building-local), or null
+      fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
@@ -5963,7 +6081,15 @@
     // the lift's lobby pick or the roof dresser runs, so all of them already
     // keep out of it. (The parking-deck flagship has its own lift + exec core.)
     if (storeys >= 2 && opts.stairs !== false && !opts.garageGround) {
-      const plan = CBZ.cityStairPlan(built);
+      // (with a fire escape: the back corner away from where its bridge comes
+      // over the parapet, city/elevators.js feTop, so the stair's hut on the
+      // roof is not where the escape lands)
+      let stairSide;
+      if (fePlan) {
+        const bz = fePlan.zc + (((storeys - 1) % 2 === 0) ? 1 : -1) * (fePlan.hr + 0.6);
+        stairSide = Math.abs(localDoor.nx) > 0.5 ? -(bz >= 0 ? 1 : -1) * Math.sign(localDoor.nx) : fePlan.m * Math.sign(localDoor.nz);
+      }
+      const plan = CBZ.cityStairPlan(built, stairSide);
       if (plan) {
         built.stairPlan = plan;
         shaftRects.push(plan.rect);
@@ -8943,6 +9069,25 @@
         const color = streetWall(lot);
         const hideOpts = { facade: "office", district: districtKind(lot), dress: streetDress(lot, storeys, false) || false, houseNumber: addrNum };
         standBack(storeys, hideOpts);
+        // THE CREW'S WAY OUT: an iron fire escape on a side wall (not the door
+        // face, and only where the rig stands clear of the next parcel), its
+        // landings and their doors planned with the shell (makeBuilding
+        // opts.fireEscape), the rig itself hung by city/elevators.js
+        if (storeys >= 2) {
+          const sideClear = function (m) {
+            if ((m > 0 ? 3 : 2) === side) return false;
+            const x0 = lot.cx + Math.min(m * (w / 2), m * (w / 2 + 2.6)), x1 = lot.cx + Math.max(m * (w / 2), m * (w / 2 + 2.6));
+            const z0 = lot.cz - d / 2 + 0.3, z1 = lot.cz + d / 2 - 0.3;
+            for (const o of city.lots) {
+              if (o === lot || !(o.w > 0) || !(o.d > 0)) continue;
+              if (o.cx + o.w / 2 > x0 && o.cx - o.w / 2 < x1 && o.cz + o.d / 2 > z0 && o.cz - o.d / 2 < z1) return false;
+            }
+            return true;
+          };
+          const pref = side === 3 ? -1 : 1;
+          const m = sideClear(pref) ? pref : sideClear(-pref) ? -pref : 0;
+          if (m) hideOpts.fireEscape = { m: m };
+        }
         hideOpts.reach = setback;
         const b = makeBuilding(root, lot.cx, lot.cz, w, d, storeys, color, side, hideOpts);
         lot.kind = "abandoned";
@@ -9113,10 +9258,22 @@
         // the flats' planner (city/res_plan.js) then runs its hall to the lift
         // doors instead of building a flat round the shaft. It was picked when
         // the lift went up, after the flats, so it stood in somebody's bedroom.
-        // (The gun shop's lift is still picked late, with its counter and its
-        // barred back room known: city/gunstore.js stamps them after this.)
-        if (shopStoreys >= 2 && CBZ.cityLiftPick && !shop.carlot && !shop.chop && !gunPlan) {
+        // The gun shop's room plan is known here too: its counter is stamped
+        // first (the pick keeps off it) and its whole room, the sales floor
+        // and the barred back room, is held off the pick for the moment of
+        // the pick, so the lift stands in the hall beside it. (It used to be
+        // picked when the lift went up, after the flats over the shop were
+        // planned, and the lift stood inside one of them.)
+        if (shopStoreys >= 2 && CBZ.cityLiftPick && !shop.carlot && !shop.chop) {
+          let held = null;
+          if (gunPlan) {
+            lot.building.gunstore = gunPlan.descriptor(lot.cx, lot.cz, shop.name);
+            const gb = lot.building.gunstore.bounds;
+            held = { x0: gb.minX - lot.cx, x1: gb.maxX - lot.cx, z0: gb.minZ - lot.cz, z1: gb.maxZ - lot.cz };
+            if (b.keepRects) b.keepRects.push(held);
+          }
           try { CBZ.cityLiftPick(lot.building); } catch (e) { console.warn("[lift pick]", e); }
+          if (held && b.keepRects) { const hi = b.keepRects.indexOf(held); if (hi >= 0) b.keepRects.splice(hi, 1); }
         }
         // (a planned ground floor with a shop room in it hands that room to the
         //  goods planner as its own store floor: city/downtown_rooms.js)
@@ -9233,7 +9390,7 @@
           const halfIn = (inx !== 0 ? w : d) / 2;                       // door wall → room centre
           const halfTan = (inx !== 0 ? d : w) / 2;
           // (a shell with a shop plan: the room, the gun wall and the counter are the plan's)
-          lot.building.gunstore = gunPlan ? gunPlan.descriptor(lot.cx, lot.cz, shop.name) : {
+          lot.building.gunstore = gunPlan ? (lot.building.gunstore || gunPlan.descriptor(lot.cx, lot.cz, shop.name)) : {
             name: shop.name,
             // the walkable interior footprint ("you're in the store")
             bounds: { minX: lot.cx - w / 2 + WT, maxX: lot.cx + w / 2 - WT, minZ: lot.cz - d / 2 + WT, maxZ: lot.cz + d / 2 - WT },
@@ -9660,54 +9817,17 @@
       const served = new Set(city.elevatorLots);
 
       // ===== FIRE ESCAPES — OWNER: "ladders on the FRONT of tall glass
-      // buildings that only go to the second floor — retarded ladder." Two
-      // faults to fix in the LOT POLICY here: (1) never on the building FRONT
-      // (b.side door / glass display face); (2) only on buildings where a real
-      // FULL-HEIGHT escape reads right. The rig (elevators.js / VERT) climbs the
-      // full storey count to the roof — the stubby read came from picking the
-      // wrong (door) face and from no clean face being stamped.
-      //
-      // The rig hangs on a ±x face, never the door face:
-      //   door side 2 (-x door) → +x face  (m = +1)
-      //   door side 3 (+x door) → -x face  (m = -1)
-      //   door side 0/1 (±z door) → +x face (m = +1)  [rear/side, off the front]
-      // We STAMP lot.building.feSide = m on the chosen lots so elevators.js
-      // builds to exactly that face (CONTRACT: buildings.js stamps the host
-      // face, elevators.js builds full-height to it). Buildings with no legal
-      // face go unserved — a clean doorway beats a ladder across the front.
-      function escapeFaceFor(b) {
-        const ds = b.side;
-        if (ds === 3) return -1;                     // +x door: the -x face
-        // door on -x, -z, or +z → the +x face is clear of the front display
-        return 1;                                    // m = +1 (+x face)
-      }
-      // climbable, real-building escapes; full height (no <=4 storey cap — a
-      // tall building gets a tall escape, not a 2-storey stub). Derelicts are
-      // welcome (gang-roof chase routes). Exclude lots already served by a lift
-      // so a tower isn't double-rigged, and any lot with no legal escape face.
-      const feCand = rigged.filter((l) => {
-        if (served.has(l)) return false;
-        if (l.building.storeys < 2) return false;
-        return escapeFaceFor(l.building) !== 0;
-      });
-      // MASONRY FIRST: a zig-zag iron fire escape belongs on a brick walk-up,
-      // not bolted to a glass curtain wall — that is exactly where every real
-      // one is, and it is the detail that sells a brick block. A stable sort
-      // key (masonry, then original index) keeps this deterministic; no rng.
-      feCand.forEach((l, i) => { l._feIdx = i; });
-      feCand.sort((a, b2) => ((b2.building.masonry ? 1 : 0) - (a.building.masonry ? 1 : 0)) || (a._feIdx - b2._feIdx));
-      feCand.forEach((l) => { delete l._feIdx; });   // transient sort key — never leave it on a lot record
-      // spread the picks across the lot list so routes aren't clustered, and let
-      // a few more exist now that they read right. Stamp the host face on each.
-      city.fireEscapeLots = [];
-      const nFE = Math.min(8, feCand.length);
-      for (let t = 0; t < nFE; t++) {
-        const pick = feCand[Math.min(feCand.length - 1, Math.floor((t + 0.5) / nFE * feCand.length))];
-        if (city.fireEscapeLots.indexOf(pick) === -1) {
-          pick.building.feSide = escapeFaceFor(pick.building);   // CONTRACT stamp for elevators.js
-          city.fireEscapeLots.push(pick);
-        }
-      }
+      // buildings that only go to the second floor — retarded ladder." A rig
+      // climbs the full height on a side wall, never the door face.
+      // THE ESCAPES ARE THE ONES THE SHELLS WERE BUILT FOR. A crew's building
+      // plans its fire escape with its walls (the hideout branch above,
+      // makeBuilding opts.fireEscape): the landings stand in front of window
+      // bays and each one above the street has a door cut through behind it.
+      // (The rig used to be bolted on afterwards to a pick of unserved lots, on
+      // whichever face was free, in front of whatever wall was there: no
+      // window or door opened onto a landing.) Never on a lifted lot.
+      city.fireEscapeLots = rigged.filter((l) => l.building.fePlan && !served.has(l));
+      for (const l of city.fireEscapeLots) l.building.feSide = l.building.fePlan.m;   // CONTRACT stamp for elevators.js
     }
 
     city.shopLots = placed.filter((l) => l.building && l.building.shop);

@@ -57,6 +57,7 @@
     const F = {
       O: O, ux: ux, uz: uz, vx: vx, vz: vz, u0: -uNeg, u1: uPos, V: V,
       pt: function (u, v) { return { x: O.x + ux * u + vx * v, z: O.z + uz * u + vz * v }; },
+      uv: function (x, z) { const dx = x - O.x, dz = z - O.z; return { u: dx * ux + dz * uz, v: dx * vx + dz * vz }; },
       yaw: function (du, dv) { return Math.atan2(ux * du + vx * dv, uz * du + vz * dv); },
       rect: function (ua, ub, va, vb) {
         const p = F.pt(ua, va), q = F.pt(ub, vb);
@@ -67,9 +68,34 @@
     return F;
   }
 
+  /* THE FIRE STAIR, in the plan's frame. The tower's stair core (reserved
+     for every storey by city/buildings.js makeMegaTower, built by
+     city/elevators.js) comes up through this floor in a back corner, with
+     its door on the face toward the lift. Returns its rect [u0, u1, v0, v1]
+     and the landing outside its door, or null. */
+  function stairIn(b, F) {
+    const sp = b && b.stairPlan;
+    if (!sp || !sp.rect || !sp.mouth) return null;
+    const uv = function (r) {
+      const a = F.uv(r.x0, r.z0), c = F.uv(r.x1, r.z1);
+      return [Math.min(a.u, c.u), Math.max(a.u, c.u), Math.min(a.v, c.v), Math.max(a.v, c.v)];
+    };
+    return { core: uv(sp.rect), mouth: uv(sp.mouth) };
+  }
+
   /* THE PLAN. Walls on centre lines: { on: "v" (at fixed v, runs along u) |
      "u", at, a, b, doors: [{ c, w, label, front }] }. Rooms: name -> [u0, u1,
-     v0, v1] between those lines (or the shell's inside face). */
+     v0, v1] between those lines (or the shell's inside face).
+
+     THE STAIR LANDS IN A HALL, NOT IN THE LIVING ROOM. The fire stair stands
+     in the far corner of the great room's side of the plate. It used to come
+     up through the great room itself: the fire door opened by the reading
+     chairs, and the chairs stood inside the core. A hall now runs from the
+     kitchen end of the gallery down between the guest wing and the living
+     room to a stair hall at the far wall, and the stair's door opens there:
+     front door, gallery, hall, stair, the way a flat's corridor reaches its
+     exit. The guest room opens off the hall; the great room keeps its glass
+     on two sides. */
   function plan(b) {
     const F = frameOf(b);
     if (!F || F.u1 < 16 || F.V < 22 || -F.u0 < 2.4) return null;
@@ -97,6 +123,14 @@
       { on: "v", at: vG2, a: uM, b: uG, doors: [{ c: uM + 1.5, w: 0.86, label: "the bathroom" }] },
     ];
     if (hasCloak) walls.push({ on: "u", at: -fo, a: 0, b: v1, doors: [{ c: 4.25, w: 0.86, label: "the cloakroom" }] });
+    // the fire stair's hall: a stair in the far corner of the great room's side
+    let hall = null;
+    const st = stairIn(b, F);
+    if (st && st.core[1] > u1 - 0.6 && st.core[3] > V - 0.6 && st.core[0] > uG + 3.4 && st.core[2] > v2 + 9) {
+      hall = { uH: uG + 1.8, vL: st.core[2], uC: st.core[0], mouth: st.mouth };
+      walls.push({ on: "u", at: hall.uH, a: v2, b: hall.vL, doors: [] });                 // hall | great room
+      walls.push({ on: "v", at: hall.vL, a: hall.uH, b: hall.uC, doors: [] });            // stair hall | great room
+    }
     const rooms = {
       foyer: [hasCloak ? -fo : u0, fo, 0, v1],
       cloak: hasCloak ? [u0, -fo, 0, v1] : null,
@@ -109,10 +143,12 @@
       bath: [u0, uM - 4.4, v2, vB],
       master: [u0, uM, vB, V],
       kitchen: [uS, u1, 0, v2],
-      great: [uG, u1, v2, V],
+      great: hall ? [hall.uH, u1, v2, hall.vL] : [uG, u1, v2, V],
+      hall: hall ? [uG, hall.uH, v2, hall.vL] : null,
+      stairHall: hall ? [uG, hall.uC, hall.vL, V] : null,
     };
     const fd = F.pt(0, v1);
-    const P = { F: F, walls: walls, rooms: rooms, v1: v1, v2: v2, uG: uG, uS: uS, uM: uM, vB: vB, vG1: vG1, vG2: vG2, fo: fo,
+    const P = { F: F, walls: walls, rooms: rooms, v1: v1, v2: v2, uG: uG, uS: uS, uM: uM, vB: vB, vG1: vG1, vG2: vG2, fo: fo, hall: hall,
       // the front door: in the foyer's inner wall, opening into the gallery
       door: { x: fd.x, z: fd.z, nx: Math.round(F.vx), nz: Math.round(F.vz) },
       // the master bed: head on the dressing-room wall, looking at the glass
@@ -643,10 +679,12 @@
     };
     // paint: every partition face, by the room it faces
     const PAINT = { foyer: 0xe9e3d6, cloak: 0xdfe3df, study: 0x3f4a44, gallery: 0xefeae0, games: 0x2f3a36, guestBath: 0xe6e8e6,
-      guest: 0xe4ddd0, dressing: 0xe9e2d4, bath: 0xe8e6e0, master: 0xe6dfd2, kitchen: 0xeeeae2, great: 0xeeeae2 };
+      guest: 0xe4ddd0, dressing: 0xe9e2d4, bath: 0xe8e6e0, master: 0xe6dfd2, kitchen: 0xeeeae2, great: 0xeeeae2,
+      hall: 0xefeae0, stairHall: 0xe9e3d6 };
     const FLOOR = { foyer: ["marble", 0xffffff], cloak: ["tile", 0xe8e4dc], study: ["parquet", 0xffffff], gallery: ["parquet", 0xffffff],
       games: ["wood", 0xc9b8a0], guestBath: ["tile", 0xf0eeea], guest: ["parquet", 0xf2ead8], dressing: ["parquet", 0xf2ead8],
-      bath: ["marble", 0xf4f2ee], master: ["parquet", 0xf2ead8], kitchen: ["marble", 0xeceae4], great: ["parquet", 0xffffff] };
+      bath: ["marble", 0xf4f2ee], master: ["parquet", 0xf2ead8], kitchen: ["marble", 0xeceae4], great: ["parquet", 0xffffff],
+      hall: ["parquet", 0xffffff], stairHall: ["marble", 0xffffff] };
     // the cab's own floor stays the lift's
     const holes = B.holes();
     for (const name in R) {
@@ -662,8 +700,9 @@
       B.plane(q.x0, q.z0, q.x1, q.z1, fy, mat, tint, { cell: 1.2 });
       if (lid) B.plane(q.x0, q.z0, q.x1, q.z1, B.ceil - 0.01, "plaster", 0xf6f4ef, { down: true, cell: 1.4 });
     };
-    seam(P.uG - PW / 2, F.u1, P.v2 - PW / 2, P.v2 + PW / 2, "parquet", 0xffffff, true);        // kitchen | great room
+    seam(P.uG - PW / 2, F.u1, P.v2 - PW / 2, P.v2 + PW / 2, "parquet", 0xffffff, true);        // kitchen | great room (and the hall)
     seam(P.uS - PW / 2, P.uS + PW / 2, P.v1 + PW / 2, P.v2 - PW / 2, "parquet", 0xffffff, true);   // gallery | kitchen
+    if (P.hall) seam(P.uG + PW / 2, P.hall.uH - PW / 2, P.hall.vL - PW / 2, P.hall.vL + PW / 2, "parquet", 0xffffff, true);   // hall | stair hall
     for (let i = 0; i < P.walls.length; i++) {
       const w = P.walls[i];
       for (const d of w.doors) {
@@ -809,20 +848,22 @@
         B.furn("table", q.x, q.z, Y(1, 0), { len: 1.2, deep: 1.2, seats: 4 });
         lite(bu2, 2.6, "kitchen", { kind: "pendant", drop: 0.7, r: 4.5, i: 0.55 }); }
       for (const e of [0.3, 0.7]) lite(uS + (u1 - uS) * e, kv, "kitchen", { kind: "can", r: 5, i: 0.5 }); }
-    // ---- GREAT ROOM
-    { const gW = u1 - uG;
-      // dining: a table for ten, the sideboard on the suite wall behind it
-      { const du = uG + gW * 0.52, dv = v2 + 2.9;
+    // ---- GREAT ROOM (with a stair hall it runs from the hall's wall `ga` to
+    //      the stair hall's wall `gb`; without one, from the suite to the far glass)
+    const HL = P.hall, ga = HL ? HL.uH : uG, gb = HL ? HL.vL : V;
+    { const gW = u1 - ga;
+      // dining: a table for ten, the sideboard on the wall behind it
+      { const du = ga + gW * 0.52, dv = v2 + 2.9;
         rug(du, dv, 5.2, 3.4, 0x5a4a44);
         furn("table", du, dv, 0, 1, { len: 3.4, deep: 1.15, seats: 10 });
         { const p = U(du, dv); pendantRow(B, p.x, p.z, Y(0, 1), 2.4, 3); }
-        { const q = U(uG + PW / 2 + 0.26, v2 + 2.2); B.furn("credenza", q.x, q.z, Y(1, 0), { len: 2.4 }); art(uG + PW / 2, v2 + 2.2, 1, 0, 1.6, 0.9, 1); } }
-      // the bar on the suite wall, three stools at its counter
+        { const q = U(ga + PW / 2 + 0.26, v2 + 2.2); B.furn("credenza", q.x, q.z, Y(1, 0), { len: 2.4 }); art(ga + PW / 2, v2 + 2.2, 1, 0, 1.6, 0.9, 1); } }
+      // the bar on the same wall, three stools at its counter
       { const bv = Math.min(P.vG1 - 0.2, v2 + 6.4);
-        const p = U(uG + PW / 2, bv); homeBar(B, p.x, p.z, Y(1, 0), 2.8);
-        for (let i = -1; i <= 1; i++) { const s = U(uG + PW / 2 + 2.45, bv + i * 0.8); B.furn("stool", s.x, s.z, Y(-1, 0)); } }
-      // living: a media wall on the suite wall, sofas round a table, facing it
-      { const lv = Math.min(V - 3.6, P.vG2 + 5.2), lu = uG + PW / 2;
+        const p = U(ga + PW / 2, bv); homeBar(B, p.x, p.z, Y(1, 0), 2.8);
+        for (let i = -1; i <= 1; i++) { const s = U(ga + PW / 2 + 2.45, bv + i * 0.8); B.furn("stool", s.x, s.z, Y(-1, 0)); } }
+      // living: a media wall on that wall, sofas round a table, facing it
+      { const lv = Math.min(gb - 3.6, P.vG2 + 5.2), lu = ga + PW / 2;
         const p = U(lu, lv); mediaWall(B, p.x, p.z, Y(1, 0), 3.2);
         if (B.tv) B.tv(U(lu + 0.12, lv).x, U(lu + 0.12, lv).z, Y(1, 0), { w: 2.1, mount: "wall", atWall: true, y: fy + 1.75 });
         rug(lu + 3.9, lv, 5.0, 5.4, 0x8a8076);
@@ -831,14 +872,38 @@
         furn("sofa", lu + 3.7, lv + 2.35, 0, -1, { len: 2.4, tone: { cloth: 0x6b6f76 } });
         furn("coffee", lu + 3.7, lv, 0, 1, { len: 1.5, deep: 1.0 });
         { const q = U(lu + 5.9, lv - 2.3); B.furn("lamp", q.x, q.z, 0); }
-        plant(lu + 0.5, lv + 3.0, true, 8); plant(u1 - 0.7, V - 0.7, true, 9);
+        plant(lu + 0.5, lv + 3.0, true, 8); plant(u1 - 0.7, gb - 0.7, true, 9);
         lite(lu + 3.7, lv, "great", { kind: "can", r: 6, i: 0.5 }); }
-      // the piano in the glass corner past the dining table
-      { const pu = u1 - 2.6, pv = Math.min(V - 9.5, v2 + 8.4); const p = U(pu, pv); roundRug(B, p.x, p.z, 4.2, 0x3a2f3a); grandPiano(B, p.x, p.z, Y(-1, 0.25)); lite(pu, pv, "great", { kind: "can", r: 5, i: 0.45 }); }
-      // reading chairs at the far glass
-      { const q = U(u1 - 2.4, V - 2.4); const a = U(u1 - 3.2, V - 2.0), c = U(u1 - 1.8, V - 3.2);
+      // the piano by the glass past the dining table (between it and the sofas when the room is shorter)
+      { const pu = u1 - 2.6, pv = HL ? v2 + 6.4 : Math.min(V - 9.5, v2 + 8.4); const p = U(pu, pv); roundRug(B, p.x, p.z, HL ? 3.6 : 4.2, 0x3a2f3a); grandPiano(B, p.x, p.z, Y(-1, 0.25)); lite(pu, pv, "great", { kind: "can", r: 5, i: 0.45 }); }
+      // reading chairs at the far glass (the far corner is the stair's when there is a stair hall)
+      if (!HL) { const q = U(u1 - 2.4, V - 2.4); const a = U(u1 - 3.2, V - 2.0), c = U(u1 - 1.8, V - 3.2);
         B.furn("armchair", a.x, a.z, Y(1, 0.4)); B.furn("armchair", c.x, c.z, Y(-0.3, 1)); B.furn("coffee", q.x, q.z, Y(1, 1), { len: 0.6, deep: 0.6 }); }
-      for (const e of [[0.3, 0.2], [0.75, 0.2], [0.3, 0.8], [0.75, 0.8], [0.52, 0.5]]) lite(uG + gW * e[0], v2 + (V - v2) * e[1], "great", { kind: "can", r: 6, i: 0.42 }); }
+      for (const e of [[0.3, 0.2], [0.75, 0.2], [0.3, 0.8], [0.75, 0.8], [0.52, 0.5]]) lite(ga + gW * e[0], v2 + (gb - v2) * e[1], "great", { kind: "can", r: 6, i: 0.42 }); }
+    // ---- THE HALL AND THE STAIR HALL: a runner and pictures down the hall;
+    //      at its end a console and mirror, a bench, a plant, and the fire
+    //      door's lit sign over the stair's door. The landing stays clear.
+    if (HL) {
+      const hu = (uG + HL.uH) / 2, hL = HL.vL - v2;
+      rug(hu, (v2 + HL.vL) / 2, 1.0, Math.max(2, hL - 2.2), 0x5a3f38);
+      for (let i = 0; i < 4; i++) {
+        const vv = v2 + 2.0 + i * (hL - 3.0) / 3;
+        if (Math.abs(vv - (P.vG2 + 0.9)) < 1.3) continue;                       // the guest room's door
+        art(uG + PW / 2, vv, 1, 0, 0.8, 1.0, i + 2);
+      }
+      const n = Math.max(2, Math.round(hL / 3.4));
+      for (let i = 0; i < n; i++) lite(hu, v2 + (i + 0.5) * hL / n, "hall", { kind: "can", r: 3.6, i: 0.5 });
+      const sv = (HL.vL + V) / 2;
+      { const c = U(uG + PW / 2, sv); console_(B, c.x, c.z, Y(1, 0), 1.6); mirror(B, c.x, c.z, Y(1, 0), 1.0, 1.3, 1.7); }
+      { const q = U(HL.uH + 0.9, V - 0.45); B.furn("bench", q.x, q.z, Y(0, -1), { len: 1.5, back: false, loose: false }); }
+      plant(uG + 0.55, V - 0.55, true, 10);
+      if (HL.mouth) {
+        const dv = (HL.mouth[2] + HL.mouth[3]) / 2, f = HP.at(B, U(HL.uC - 0.02, dv).x, U(HL.uC - 0.02, dv).z, Y(-1, 0));
+        f(0, 2.42, 0.04, 0.36, 0.16, 0.05, 0xf2f2ee);                            // the exit sign's box
+        f(0, 2.42, 0.068, 0.3, 0.11, 0.006, 0x1d9a4e, { glow: true });           // its lit face
+      }
+      lite((uG + HL.uC) / 2, sv, "stairHall", { kind: "pendant", drop: 0.5, r: 5, i: 0.6 });
+    }
   });
 
   CBZ.cityPenthouse = { plan: plan, furnish: furnish, frame: frameOf,

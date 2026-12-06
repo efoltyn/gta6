@@ -1037,6 +1037,13 @@
     const px = d.x - face.cx, pz = d.z - face.cz;
     return Math.abs(px * face.nx + pz * face.nz) < 2.5;
   };
+  // Does this building's fire escape hang on this face (city/buildings.js
+  // plans it with the shell, b.fePlan.m: +1 the +x face, -1 the -x)? Its
+  // flights come down to the ground along it: nothing solid stands there.
+  DK.isEscapeFace = function (bi, face) {
+    const P = bi.b && bi.b.fePlan;
+    return !!(P && face.nz === 0 && face.nx === P.m);
+  };
 
   // =====================================================================
   //  PASS REGISTRY + THE POST-BUILD HOOK

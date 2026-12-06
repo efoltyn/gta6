@@ -853,43 +853,47 @@
     [-1, 1].forEach(function (s) { solidL(host, b, s * (w / 2 + 3.3), d / 2 - 0.2, 3.4, 3.4, 0, H + 1.8, "has"); });
     return g;
   }
-  // CONTROL TOWER: an ops block, a concrete shaft, a glazed cab with a catwalk
+  /* CONTROL TOWER: the airfield kit's tower (city/airport_kit.js P.tower: an
+     octagonal concrete shaft, the equipment drum, the raked-glass cab and its
+     catwalk, the roof plant and masts) standing in a pavilion you go into,
+     with the stair up the inside of the shaft (P.climbTower) to a railed
+     well in the cab floor. It was a box with a door painted on it, a square
+     shaft with blue rectangles for windows, a red and white collar hung in
+     mid-air beside the shaft, and all of it one solid you could not enter.
+     Returns the cab ({ x, z, y, r, well } in the plan's frame) for the
+     console fit-out (city/base_fitout.js towerCab). */
   function tower(K, host, b) {
-    const THREE = T(), y = host.y || 0, h = b.h || 24;
-    const conc = cm(0xb3b0a6), concD = cm(0x8f8c83), steel = cm(C.steelD);
-    const glass = own("towerGlass", function () { return new THREE.MeshStandardMaterial({ color: 0x20384a, roughness: 0.14, metalness: 0.65, emissive: 0x162a38, emissiveIntensity: 0.45, transparent: true, opacity: 0.86 }); });
-    const redBand = cm(C.red), whiteBand = cm(C.white);
-    const g = new THREE.Group(); g.position.set(b.x, y, b.z); g.rotation.y = b.yaw || 0;
-    const B = new Batch();
-    B.box(conc, 0, 2.2, 0, b.w, 4.4, b.d);                            // ops block
-    B.box(concD, 0, 4.55, 0, b.w + 0.4, 0.3, b.d + 0.4);
-    // aviation red/white obstruction collar near top of tower shaft
-    B.box(redBand, 0, h - 5.2, 0, 5.1, 1.4, 5.1);
-    B.box(whiteBand, 0, h - 6.6, 0, 5.05, 1.2, 5.05);
-    for (let x = -b.w / 2 + 2; x <= b.w / 2 - 2; x += 2.6) B.box(glass, x, 2.6, b.d / 2 + 0.02, 1.6, 1.4, 0.06);
-    B.box(cm(C.door), 0, 1.2, b.d / 2 + 0.03, 1.6, 2.4, 0.06);
-    const sx = -b.w / 2 + 4, sz = -1;                                   // the shaft rises from the block's west end
-    B.box(conc, sx, h / 2, sz, 5, h, 5);
-    for (let yy = 6; yy < h - 2; yy += 3.2) B.box(glass, sx, yy, sz + 2.52, 0.8, 1.6, 0.06);
-    // the cab: octagonal glass, sloped outward, under a deep roof
-    const cabY = h + 0.3;
-    B.add(new THREE.CylinderGeometry(4.6, 3.9, 0.6, 8), concD, sx, cabY, sz);                 // cab floor slab
-    B.add(new THREE.CylinderGeometry(4.5, 3.9, 3.6, 8, 1, true), glass, sx, cabY + 2.1, sz);  // canted glazing
-    for (let i = 0; i < 8; i++) {
-      const a = (i + 0.5) * Math.PI / 4;
-      B.box(steel, sx + Math.sin(a) * 4.2, cabY + 2.1, sz + Math.cos(a) * 4.2, 0.18, 3.7, 0.18, a, 0.17);
+    const THREE = T(), y = host.y || 0, H = b.h || 24, KP = CBZ.airfieldParts;
+    if (!KP || !KP.tower || !KP.climbTower) {
+      // HARNESS TRAP: every page that raises a base loads city/airport_kit.js
+      // first (index.html); one that did not would get no tower at all here
+      // (better than an invisible block standing in its footprint)
+      if (G.console) console.warn("[basekit] tower: city/airport_kit.js is not loaded");
+      return { x: b.x, z: b.z, h: H + 9, cab: null };
     }
-    B.add(new THREE.CylinderGeometry(5.6, 5.0, 0.7, 8), conc, sx, cabY + 4.25, sz);           // roof
-    B.add(new THREE.TorusGeometry(5.1, 0.06, 4, 16), steel, sx, cabY + 1.0, sz, 0, Math.PI / 2);   // catwalk rail
-    B.add(new THREE.CylinderGeometry(5.2, 5.2, 0.15, 16), steel, sx, cabY - 0.05, sz);        // catwalk
-    B.box(steel, sx, cabY + 6.5, sz, 0.2, 4, 0.2);                                             // antenna mast
-    B.box(steel, sx + 1.2, cabY + 5.2, sz, 2.4, 0.12, 0.12);
-    B.add(new THREE.SphereGeometry(0.45, 8, 6), cm(0x59ff8a, { emissive: 0x59ff8a, ei: 1 }), sx, cabY + 8.7, sz);
-    B.flush(g, "base-tower");
+    const g = new THREE.Group(); g.position.set(b.x, y, b.z); g.rotation.y = b.yaw || 0;
     K.root.add(g);
-    solidL(host, b, 0, 0, b.w, b.d, 0, 4.6, "tower");
-    solidL(host, b, sx, sz, 5, 5, 0, h, "tower");
-    return { x: b.x, z: b.z, h: h + 9 };
+    const AP = 3.0, CHF = 4.4, BW = Math.min(12, b.w - 1), BD = Math.min(10, b.d - 1), BH = 4.4, VW = 1.9, VH = 2.5;
+    const toW = function (u, v) { const p = rot(b, u, v); return host.toWorld ? host.toWorld(p.x, p.z) : p; };
+    // the tower's turn in the world: its own in the plan, plus the host frame's
+    // (world/airbase.js turns its whole root to the runway)
+    let hostYaw = 0;
+    if (host.toWorld) { const p0 = host.toWorld(0, 0), p1 = host.toWorld(1, 0); hostYaw = Math.atan2(-(p1.z - p0.z), p1.x - p0.x); }
+    const wyaw = (b.yaw || 0) + hostYaw;
+    const TP = KP.climbTowerPlan(H, AP, 0.3);
+    const tw = KP.tower(g, 0, 0, {
+      H: H, apothem: AP, cabHalf: CHF, cabH: 3.4, base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, slot: true, plinth: false,
+      door: { w: 1.2, h: 2.4 }, floorHoles: TP.holes,
+      worldYaw: wyaw, worldPt: function (lx, lz) { const p = toW(lx, lz); return [p.x, p.z]; },
+    }, K.root);
+    // the pavilion's walls round its vestibule (the rest of it is the tower's
+    // plant and stores, shut), the stair, the shaft's walls round its door,
+    // the core, the cab floor, its knee wall and the well's rail
+    if (tw && tw.group) KP.climbTower(tw.group, { H: H, apothem: AP, wall: 0.3, cabHalf: CHF, door: { w: 1.2, h: 2.4 }, plan: TP,
+      base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, vestibule: { w: VW, z1: BD / 2 + 0.9 },
+      toW: toW, yaw: wyaw, y0: y + (host.worldY || 0), owner: "base-tower", root: K.root });
+    solidL(host, b, 0, 0, 10.8, 10.8, H + 3.4, (tw ? tw.roofY : H + 4) + 0.6, "tower");
+    return { x: b.x, z: b.z, h: H + 9, cab: { x: b.x, z: b.z, y: H + 0.03, r: 4.1, well: TP.holes } };
   }
   // FUEL FARM: vertical tanks with ladders and rails inside a concrete bund
   function fuelFarm(K, host, b) {

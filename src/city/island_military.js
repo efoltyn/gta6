@@ -767,8 +767,9 @@
       const toW = function (x, z) { return { x: CEN_X + x, y: 0, z: CEN_Z + z }; };
       PLAN.build.forEach(function (b) {
         if (b.kind === "tower") {
-          // world/basekit.js tower(): the shaft at the block's west end, the cab floor on top of it
-          CBZ.baseFitout.towerCab(BASE, toW, b.x - b.w / 2 + 4, (b.h || 24) + 0.6, b.z - 1, 3.9);
+          // world/basekit.js tower(): the cab it built (its floor, the stair's well in it)
+          const cab = KIT.tower && KIT.tower.cab;
+          if (cab) CBZ.baseFitout.towerCab(BASE, toW, cab.x, cab.y, cab.z, cab.r, cab.well);
         } else if (b.kind === "shed") {
           const sg = new THREE.Group(); sg.position.set(b.x, 0, b.z); sg.rotation.y = b.yaw || 0; BASE.add(sg);
           CBZ.baseFitout.shed(sg, function (x, z) { return { x: CEN_X + b.x + x, y: 0, z: CEN_Z + b.z + z }; }, b.w - 0.6, b.d);

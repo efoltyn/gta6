@@ -75,6 +75,11 @@
     return a || null;
   }
 
+  // A DOOR ON AN UPPER FLOOR IS NO WAY IN FROM THE STREET: the live list also
+  // holds doors that answer a storey up (doorY: the penthouse's off the top
+  // landing, a fire escape's off its landings), and the nearest door to a
+  // building's middle could be one of those, a wall at street level
+  function streetDoor(dr) { return !!dr && !(dr.doorY != null && dr.doorY > 3); }
   function ensure() {
     const a = arenaNow();
     if (!a) { _arena = null; return null; }
@@ -120,12 +125,15 @@
     // exposed (older buildings.js), fall back to lot.building.door points,
     // which carry nx/nz on real entrances. ----
     if (_doors && _doors.length) {
-      _dN = _doors.length;
+      let n = 0;
+      for (let i = 0; i < _doors.length; i++) if (streetDoor(_doors[i])) n++;
+      _dN = n;
       _dx = new Float64Array(_dN); _dz = new Float64Array(_dN);
       _dnx = new Float64Array(_dN); _dnz = new Float64Array(_dN);
-      for (let i = 0; i < _dN; i++) {
+      for (let i = 0, j = 0; i < _doors.length; i++) {
         const d = _doors[i];
-        _dx[i] = d.wx; _dz[i] = d.wz; _dnx[i] = d.inx; _dnz[i] = d.inz;
+        if (!streetDoor(d)) continue;
+        _dx[j] = d.wx; _dz[j] = d.wz; _dnx[j] = d.inx; _dnz[j] = d.inz; j++;
       }
     } else {
       // build door points from lot.building.door (real entrances only)
@@ -197,7 +205,7 @@
       for (let i = 0; i < _doors.length; i++) {
         const dr = _doors[i];
         const dwx = dr.wx, dwz = dr.wz;
-        if (dwx == null || dwz == null) continue;
+        if (dwx == null || dwz == null || !streetDoor(dr)) continue;
         if (Math.abs(dwx - ox) > hw || Math.abs(dwz - oz) > hd) continue;  // not this building
         const ddx = dwx - ox, ddz = dwz - oz, dd = ddx * ddx + ddz * ddz;
         if (dd < bd2) { bd2 = dd; best = dr; }

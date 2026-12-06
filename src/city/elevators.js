@@ -366,7 +366,17 @@
       }
     }
   }
+  // the boxes of a lift whose landings a sliced job already built (liftJobStep,
+  // below): buildElevator hands them to the merge instead of building again
+  let _pre = null;
   function buildElevatorBody(lot) {
+    if (_pre) { const pre = _pre; _pre = null; for (const m of pre) _col.push(m); return; }
+    const it = liftSteps(lot);
+    while (!it.next().done) { /* all of it now */ }
+  }
+  // the lift's body, one landing at a time (it yields between them): built
+  // whole by buildElevatorBody, or a slice a frame by liftJobStep
+  function* liftSteps(lot) {
     const b = lot.building, w = b.w, d = b.d, grp = b.group, ox = b.ox, oz = b.oz, h = b.h;
     const S = slabInfo(b);
     const spot = pickLobby(b);
@@ -534,17 +544,26 @@
     {
       const a = P(-(FRAMELAT + 0.35), 0), c = P(FRAMELAT + 0.35, GDOOR + 1.4);
       const lr = { x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) };
-      for (const L of levels) if (!L.roof) clearLanding(b, lr, L.base < 1 ? 0.14 : L.base);
+      for (let i = 0; i < levels.length; i++) {
+        const L = levels[i];
+        if (!L.roof) clearLanding(b, lr, L.base < 1 ? 0.14 : L.base);
+        if (i % 2 === 1) yield 0;
+      }
+      // ...and the roof stop opens onto the roof, not into a crown piece
+      openCrown(b, lr, h);
       // and the lazy fit-outs that come later keep off it (walked, not stood on)
       if (b.keepRects) b.keepRects.push(lr);
     }
-    const cabs = levels.map(function (L, i) {
-      const nx = levels[i + 1];
+    const cabs = [];
+    for (let i = 0; i < levels.length; i++) {
+      const L = levels[i], nx = levels[i + 1];
       const c = cabAt(L.base, L.roof, nx ? nx.base - L.base - 0.01 : null);
       c.name = L.name; c.roof = L.roof;
-      return c;
-    });
+      cabs.push(c);
+      yield 1;
+    }
     const RDOOR = GDOOR, RBASE = h;                    // the roof end (the penthouse dressing below builds off it)
+    yield 2;
 
     // ---- THE ELEVATOR PENTHOUSE. From the roof (and from every window above
     //      it) the roof end used to read as a bare steel booth: two steel side
@@ -635,6 +654,7 @@
       }
     }
 
+    yield 3;
     // ---- THE ENCLOSED SHAFT: opaque thin steel panels on the NON-door sides
     //      (back + both sides) rising the full column from the ground cab to the
     //      roof headhouse, PLUS a front (door-side) spandrel between the landing
@@ -673,6 +693,7 @@
       const p = P(0, CD + 0.07), sz = tn(IW + 0.44, CABDEP + 0.5);
       box(grp, p.x, SHAFT_TOP - 0.12, p.z, sz.w, 0.1, sz.d, 0x20262e);
     }
+    yield 4;
     // CARVE the chase: drop a clean hole through every intermediate floor slab
     // the column crosses so the cab travels a continuous shaft (building owns the
     // slabs → buildings.js does the carve; also reserves the footprint so no
@@ -753,10 +774,15 @@
   // flight rising to a bridge deck over the parapet coping, with a short
   // flight down onto the roof. Same-lane flights are two storeys apart.
   const FE_LW = 1.0, FE_GAP = 0.04, FE_LD = 1.2, FE_OFF = 0.15;
+  // (a shell built for its escape, b.fePlan from city/buildings.js, says the
+  //  half-run and where along the face the rig is centred: its landings stand
+  //  in front of the window bays it turned into doors)
   function feGeom(b) {
     const X0 = b.w / 2 + FE_OFF, X1 = X0 + 2 * FE_LW + FE_GAP;
-    const hr = Math.min((b.d - 1.2 - 2 * FE_LD) / 2, 3.2);  // half the flight run (27 degrees at 3.2)
-    return { X0, X1, hr, xi: X0 + FE_LW / 2, xo: X1 - FE_LW / 2, zMin: -hr - FE_LD, zMax: hr + FE_LD };
+    const P = b.fePlan || null;
+    const hr = P ? P.hr : Math.min((b.d - 1.2 - 2 * FE_LD) / 2, 3.2);  // half the flight run (27 degrees at 3.2)
+    const zc = P ? P.zc : 0;
+    return { X0, X1, hr, zc, xi: X0 + FE_LW / 2, xo: X1 - FE_LW / 2, zMin: zc - hr - FE_LD, zMax: zc + hr + FE_LD };
   }
 
   // DOOR-FACE GUARD: the rig must never hang on the facade that holds the
@@ -794,10 +820,10 @@
   function feTop(b, m) {
     const G = feGeom(b), S = b.storeys;
     const endDir = ((S - 1) % 2 === 0) ? 1 : -1;               // the last flight's climb direction
-    const lz0 = endDir > 0 ? G.hr : -G.hr - FE_LD, lz1 = lz0 + FE_LD;
+    const lz0 = endDir > 0 ? G.hr : -G.hr - FE_LD, lz1 = lz0 + FE_LD;     // (from the rig's centre, G.zc along the face)
     const wt = b.wt != null ? b.wt : 0.4;
     const rx0 = b.w / 2 - wt - 2.2, rx1 = b.w / 2;             // bridge + the flight down (building-local)
-    return { endDir, lz0, lz1, rect: { x0: Math.min(m * rx0, m * rx1), x1: Math.max(m * rx0, m * rx1), z0: lz0 - 0.2, z1: lz1 + 0.2 } };
+    return { endDir, lz0, lz1, rect: { x0: Math.min(m * rx0, m * rx1), x1: Math.max(m * rx0, m * rx1), z0: G.zc + lz0 - 0.2, z1: G.zc + lz1 + 0.2 } };
   }
   function feRoofClear(b, m) {
     const r = feTop(b, m).rect;
@@ -816,6 +842,7 @@
     return 0;
   }
   function pickEscapeFace(b) {
+    if (b.fePlan) return b.fePlan.m;                         // the shell was built for it: its doors are on that face
     const ds = doorSideOf(b);
     let order = ds === 3 ? [-1, 1] : [1, -1];
     const stamped = escapeFaceSign(b.feSide != null ? b.feSide : (b.fireEscapeSide != null ? b.fireEscapeSide : null));
@@ -835,9 +862,9 @@
     const b = lot.building, w = b.w, grp = b.group, ox = b.ox, oz = b.oz, h = b.h;
     const m = pickEscapeFace(b);
     if (!m) return;
-    const G = feGeom(b), S = b.storeys, T = feTop(b, m);
+    const G = feGeom(b), S = b.storeys, T = feTop(b, m), zc = G.zc, doors = !!b.fePlan;
     const bH = Math.min(1.25, (b.parapetH != null ? b.parapetH : 0.7) + 0.12);   // bridge deck just over the coping
-    const W = (x, y, z) => ({ x: ox + m * x, y: y, z: oz + z });
+    const W = (x, y, z) => ({ x: ox + m * x, y: y, z: oz + zc + z });
     const xLo = (a, c) => ox + Math.min(m * a, m * c), xHi = (a, c) => ox + Math.max(m * a, m * c);
     const bp = b.platforms || null, bc = b.colliders || null;
     function landPlat(x0, x1, z0, z1, top) {
@@ -861,15 +888,16 @@
         width: FE_LW, overlap: 0.35, owner: b, plats: bp || undefined, kind: "fire-escape",
       });
       // the landing it arrives on: full width, both lanes, at its far end
-      // (the top one reaches back over the wall as the bridge deck)
-      const z0 = dir > 0 ? G.hr - 0.02 : -G.hr - FE_LD, z1 = dir > 0 ? G.hr + FE_LD : -G.hr + 0.02;
-      landPlat(k === S - 1 ? rWall - 0.6 : G.X0, G.X1, z0, z1, ys[k + 1]);
+      // (the top one reaches back over the wall as the bridge deck; one with a
+      // door behind it runs on through the doorway onto the floor inside)
+      const z0 = zc + (dir > 0 ? G.hr - 0.02 : -G.hr - FE_LD), z1 = zc + (dir > 0 ? G.hr + FE_LD : -G.hr + 0.02);
+      landPlat(k === S - 1 ? rWall - 0.6 : (doors ? rWall - 0.05 : G.X0), G.X1, z0, z1, ys[k + 1]);
       // THE RAIL BETWEEN THE LANES, banded to this flight: it holds a body on
       // its own flight where the other lane's flight passes at a similar height
       const n = Math.max(2, Math.ceil(2 * G.hr / 0.8));
       for (let i = 0; i < n; i++) {
         const s0 = i / n, s1 = (i + 1) / n;
-        const za = -dir * G.hr + dir * 2 * G.hr * s0, zb = -dir * G.hr + dir * 2 * G.hr * s1;
+        const za = zc - dir * G.hr + dir * 2 * G.hr * s0, zb = zc - dir * G.hr + dir * 2 * G.hr * s1;
         const ya = ys[k] + (ys[k + 1] - ys[k]) * s0, yb = ys[k] + (ys[k + 1] - ys[k]) * s1;
         feSolid(Math.max(ys[k] + 0.1, ya - 0.6), yb + 1.05, G.X0 + FE_LW - 0.01, G.X0 + FE_LW + FE_GAP + 0.01, za, zb);
       }
@@ -885,7 +913,7 @@
     feSolid(2.0, h + bH + 1.0, G.X0 - 0.02, G.X1 + 0.1, G.zMin - 0.15, G.zMin - 0.03);
     feSolid(2.0, h + bH + 1.0, G.X0 - 0.02, G.X1 + 0.1, G.zMax + 0.03, G.zMax + 0.15);
     // the bridge's side rails over the roof edge
-    for (const zz of [T.lz0 - 0.08, T.lz1 + 0.02]) feSolid(h + bH - 0.05, h + bH + 1.0, rWall - 0.6, G.X0, zz, zz + 0.06);
+    for (const zz of [zc + T.lz0 - 0.08, zc + T.lz1 + 0.02]) feSolid(h + bH - 0.05, h + bH + 1.0, rWall - 0.6, G.X0, zz, zz + 0.06);
 
     // ---- THE STEEL (one merged mesh) ------------------------------------
     const parts = [];
@@ -893,7 +921,7 @@
       const gg = new THREE.BoxGeometry(bw, bh, bd);
       if (rx) gg.rotateX(rx);
       if (rz) gg.rotateZ(rz);
-      gg.translate(m * x, y, z);
+      gg.translate(m * x, y, z + zc);
       parts.push(gg);
     };
     for (let k = 0; k < S; k++) {
@@ -922,6 +950,8 @@
       pbox(G.X0 + 0.02, ly - 0.05, lz, 0.05, 0.1, FE_LD);
       pbox(G.X1 - 0.02, ly - 0.05, lz, 0.05, 0.1, FE_LD);
       for (let i = 0; i < 12; i++) pbox(G.X0 + 0.08 + i * (LW2 - 0.16) / 11, ly - 0.02, lz, 0.035, 0.035, FE_LD);
+      // a landing with a door behind it: a checker plate from the grating to the threshold
+      if (doors && k < S - 1) pbox((w / 2 + G.X0) / 2 - 0.1, ly - 0.025, lz, G.X0 - w / 2 + 0.22, 0.03, FE_LD - 0.08);
       pbox(G.X1 + 0.02, ly + 0.95, lz, 0.045, 0.045, FE_LD);                    // landing guard, outer side
       pbox(XC, ly + 0.95, dir * (G.hr + FE_LD + 0.06), LW2, 0.045, 0.045);      // …and the far end
       pbox(G.X1 + 0.02, ly + 0.48, dir * (G.hr + FE_LD + 0.06), 0.045, 0.96, 0.045);
@@ -959,8 +989,9 @@
     } else {
       for (const gg of parts) { const e = new THREE.Mesh(gg, steelM); e.receiveShadow = true; grp.add(e); }
     }
-    addParapets(lot, { z0: oz + T.lz0 - 0.05, z1: oz + T.lz1 + 0.05, side: m });    // rim colliders, gap at the bridge
-    lot.building.fireEscape = { x: ox + m * G.X1, z: oz + (T.lz0 + T.lz1) / 2, topY: h, side: m };
+    addParapets(lot, { z0: oz + zc + T.lz0 - 0.05, z1: oz + zc + T.lz1 + 0.05, side: m });    // rim colliders, gap at the bridge
+    openCrown(b, T.rect, h);                         // a solid crown piece where the bridge comes down is cut back
+    lot.building.fireEscape = { x: ox + m * G.X1, z: oz + zc + (T.lz0 + T.lz1) / 2, topY: h, side: m, doors: doors };
   }
 
   // ---- ROOF BOOKKEEPING (shared by both routes) ---------------------------
@@ -1724,6 +1755,35 @@
     return n;
   }
 
+  // THE ROOF STOP OPENS ONTO THE ROOF. Every crown piece a facade stood on
+  // the roof is solid (city/buildings.js tags those colliders `crown`); one
+  // standing where the roof cab and the apron in front of its doors go is
+  // cut back round that rect (building-local `r`, the roof at y), so a rider
+  // steps out onto the roof instead of into a wall.
+  function openCrown(b, r, y) {
+    const x0 = b.ox + r.x0, x1 = b.ox + r.x1, z0 = b.oz + r.z0, z1 = b.oz + r.z1;
+    let n = 0;
+    for (const c of (b.colliders || []).slice()) {
+      if (!c.crown || c.maxX <= x0 || c.minX >= x1 || c.maxZ <= z0 || c.minZ >= z1) continue;
+      if (c.y0 != null && (c.y0 > y + 2.6 || c.y1 < y + 0.1)) continue;
+      const parts = [], mx0 = Math.max(c.minX, x0), mx1 = Math.min(c.maxX, x1);
+      if (c.minX < x0) parts.push({ minX: c.minX, maxX: x0, minZ: c.minZ, maxZ: c.maxZ });
+      if (c.maxX > x1) parts.push({ minX: x1, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ });
+      if (c.minZ < z0) parts.push({ minX: mx0, maxX: mx1, minZ: c.minZ, maxZ: z0 });
+      if (c.maxZ > z1) parts.push({ minX: mx0, maxX: mx1, minZ: z1, maxZ: c.maxZ });
+      for (const L of [CBZ.colliders, b.colliders]) { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }
+      for (const q of parts) {
+        if (q.maxX - q.minX < 0.05 || q.maxZ - q.minZ < 0.05) continue;
+        const k = Object.assign({}, c, q);
+        CBZ.colliders.push(k); b.colliders.push(k);
+      }
+      n++;
+    }
+    if (n && CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+    b._crownOpened = (b._crownOpened || 0) + n;
+    return n;
+  }
+
   // the same for one lift landing: building-local rect `r`, the storey whose
   // floor is at y. Only what lies wholly inside the rect and inside that
   // storey goes (a partition that runs past it stays).
@@ -1848,6 +1908,9 @@
     // footprint (a piece that ignored the reservation) is taken out — its
     // collider, its walk top, its mesh — before a flight is laid through it.
     const cleared = clearCore(b, P.hole, tops[0]);
+    // ...and where it comes out on the roof, a solid crown piece over its hut
+    // or across the landing outside the roof door is cut back (openCrown)
+    if (roofAccess) openCrown(b, P.rect2(D0 - 1.6, D1 + 0.2, L0 - side * 0.2, L1 + side * 0.2), tops[nFloors]);
 
     // ---- THE SHAFT: one wall on the open lateral side, two door stubs across
     // the mouth, a header over each floor's doorway. The far and side walls
@@ -2113,6 +2176,8 @@
   CBZ.onUpdate(36.65, function (dt) {
     const G = CBZ.game;
     if (!G || G.mode !== "city") return;
+    // a lift going up a slice a frame (liftJobStep) works every frame
+    if (liftJob) { try { liftJobStep(); } catch (e) { console.warn("[elevator, sliced]", e); liftJob = null; } }
     coreScanT -= dt;
     if (coreScanT > 0) return;
     coreScanT = CORE_TICK;
@@ -2121,7 +2186,7 @@
     if (!shells || !P || !P.pos) return;
     if (coreGridOf !== shells || coreGridN !== shells.length) coreGridBuild(shells);
     const px = P.pos.x, pz = P.pos.z;
-    try { lazyLift(A, px, pz); } catch (e) { console.warn("[elevator, lazy]", e); }
+    try { if (!liftJob) lazyLift(A, px, pz); } catch (e) { console.warn("[elevator, lazy]", e); }
     const gx = Math.floor(px / CORE_CELL), gz = Math.floor(pz / CORE_CELL);
     let best = null, bd = CORE_R;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
@@ -2158,16 +2223,53 @@
         const dx = Math.max(0, Math.abs(px - b.ox) - b.w / 2), dz = Math.max(0, Math.abs(pz - b.oz) - b.d / 2);
         if (Math.hypot(dx, dz) > LIFT_R || ev.indexOf(l) >= 0) continue;
         liftTried.add(b.group);
-        try { buildElevator(l); } catch (e) { console.warn("[elevator, lazy]", e); }
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-        if (CBZ.losGridDirty) CBZ.losGridDirty();
+        liftJob = { lot: l, it: liftSteps(l), col: [], frames: 0, ms: 0, worst: 0 };
         return;
       }
     }
   }
+  /* A TOWN TOWER'S LIFT GOES UP A FEW LANDINGS A FRAME. It used to be built
+     whole in the frame somebody first came within 40 m of the tower: 37
+     sealed cab rooms for a 36-storey block, every landing's furniture
+     cleared, the merge, all at once (the phone profile measured that frame
+     at 71 ms against 41 ms for the frames round it: a stutter in the
+     street). Now the job builds landings until LIFT_SLICE_MS is spent and
+     carries on next frame; the last frame merges what they made
+     (buildElevator, with the boxes handed over). The lift is whole in well
+     under a second, long before a body 40 m off can walk in, and no frame
+     pays for more than its slice. One job at a time (the merge collects one
+     lift's boxes). b._liftBuild keeps what it cost (frames, ms, worst). */
+  let liftJob = null;
+  const LIFT_SLICE_MS = 2.5;
+  function liftJobStep() {
+    const J = liftJob;
+    if (!J) return;
+    const t0 = performance.now();
+    if (!J.stepsDone) {
+      const keep = _col;
+      _col = J.col;
+      try {
+        for (;;) {
+          if (J.it.next().done) { J.stepsDone = true; break; }
+          if (performance.now() - t0 > LIFT_SLICE_MS) break;
+        }
+      } catch (e) { console.warn("[elevator, sliced]", e); J.stepsDone = true; }
+      J.col = _col; _col = keep;
+    } else {
+      liftJob = null;
+      _pre = J.col;
+      try { buildElevator(J.lot); } catch (e) { console.warn("[elevator, sliced]", e); } finally { _pre = null; }
+      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      if (CBZ.losGridDirty) CBZ.losGridDirty();
+    }
+    const ms = performance.now() - t0;
+    J.frames++; J.ms += ms; if (ms > J.worst) J.worst = ms;
+    if (!liftJob && J.lot.building) J.lot.building._liftBuild = { frames: J.frames, ms: +J.ms.toFixed(1), worst: +J.worst.toFixed(1) };
+  }
 
   // raise this lot's lift now (tools; the lazy pass above does it on approach)
   CBZ.cityLiftBuild = function (lot) {
+    while (liftJob) liftJobStep();                     // a lift going up a slice a frame finishes first
     const b = lot && lot.building;
     if (!b || b.lift || !b.group) return !!(b && b.lift);
     if (b.group) liftTried.add(b.group);
