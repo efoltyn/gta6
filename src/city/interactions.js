@@ -484,15 +484,21 @@
     // options pass through it; his own per-entity options never do.
     const R = (!only && t && cand.layers.indexOf("ped") >= 0 && CBZ.cityRoles) ? CBZ.cityRoles : null;
     const role = R ? R.roleOf(t) : null;
+    // A knocked-out / unconscious person only accepts physical body verbs
+    // (`koOk`: Loot, Unstrap, Strip, Pick up, Cuff, Take card, tactical orders),
+    // never awake social/talk/bribe/threaten prompts or per-entity `_iopts`.
+    const ko = !!(t && cand.layers && cand.layers.indexOf("ped") >= 0 && CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t));
     for (const ln of cand.layers) {
       const a = layers[ln];
       if (!a) continue;
       if (bout) continue;
-      if (only) { for (let i = 0; i < a.length; i++) if (a[i].anyone) pool.push(a[i]); }
-      else if (R) { for (let i = 0; i < a.length; i++) if (R.allows(role, a[i])) pool.push(a[i]); }
-      else pool = pool.concat(a);
+      if (only) { for (let i = 0; i < a.length; i++) if (a[i].anyone && (!ko || a[i].koOk)) pool.push(a[i]); }
+      else if (R) { for (let i = 0; i < a.length; i++) if (R.allows(role, a[i]) && (!ko || a[i].koOk)) pool.push(a[i]); }
+      else { for (let i = 0; i < a.length; i++) if (!ko || a[i].koOk) pool.push(a[i]); }
     }
-    if (t && t._iopts) pool = pool.concat(t._iopts);
+    if (t && t._iopts) {
+      for (let i = 0; i < t._iopts.length; i++) if (!ko || t._iopts[i].koOk) pool.push(t._iopts[i]);
+    }
     if (cand.zone && cand.zone.options) pool = pool.concat(cand.zone.options);
     const pass = [];
     for (let i = 0; i < pool.length; i++) {

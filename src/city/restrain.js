@@ -111,6 +111,7 @@
   // or out. A staggered man is still on his feet (take him down first).
   function subdued(p) {
     if (p === g.cityHostage) return true;
+    if (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)) return true;
     const AR = CBZ.arrest;
     if (AR && AR.cuffable) return !!AR.cuffable(p);
     return p.surrender || p.poseHandsUp || (p.char && p.char.handsUp) || (p.ko || 0) > 0;
@@ -333,7 +334,8 @@
     if (isChildPed(p)) return false;
     if (!p.group || !p.group.parent || p.group.visible === false || !p.char) return false;
     if (p.inCar || p._cbzSeat || p._cbzArc || p._boardOwn || p._parked || p._propSeat || p._propLie || p._npcAttached) return false;
-    if (p.vendor || p.staffPost || p._iOnly || p.hostage || p === g.cityHostage || p._custody) return false;
+    const ko = !!(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p));
+    if (p.vendor || (!ko && (p.staffPost || p._iOnly)) || p.hostage || p === g.cityHostage || p._custody) return false;
     if (p.restraint && p.restraint.state !== "grappled") return false;
     return true;
   }
@@ -1079,13 +1081,13 @@
     return !!b;
   }
   I.register("ped", {
-    id: "rs-cuff-gp", slot: "e", prio: 80, needsGunDrawn: true, bad: true,
+    id: "rs-cuff-gp", slot: "e", prio: 80, needsGunDrawn: true, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: (p, ctx) => !!binding(ctx) && cuffablePed(p) && subdued(p),
     label: bindLabel,
     onSelect: (p) => { if (useBinding()) cuff(p); },
   });
   I.register("ped", {
-    id: "rs-cuff", slot: "e", prio: 80, bad: true,
+    id: "rs-cuff", slot: "e", prio: 80, bad: true, anyone: true, campaignSafe: true, koOk: true,
     // a downed/broken man reads "Cuff" on E; the hands (hold E) are the
     // other record on the same key, no loose-boolean cross-gating (the
     // framework bug this file exists to avoid).
@@ -1101,9 +1103,13 @@
   // throw is the attack button's. A clinch only works empty-handed or
   // with a one-hand gun: you cannot take a man by the collar around a rifle.
   const HV = () => CBZ.handVerbs || null;
-  function downed(p) { const v = VB(), B = v && v.body ? v.body(p) : null; return !!(B && B.down && B.down()); }
+  function downed(p) {
+    if (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)) return true;
+    const v = VB(), B = v && v.body ? v.body(p) : null;
+    return !!(B && B.down && B.down());
+  }
   I.register("ped", {
-    id: "rs-hand-grab", slot: "e", hold: true, prio: 20, bad: true,
+    id: "rs-hand-grab", slot: "e", hold: true, prio: 20, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: (p, ctx) => !ctx.driving && canClinch(ctx) && handsFree() && handable(p) && !held(p) &&
       !(VB() && VB().holding(pa())),
     label: (p) => downed(p) ? "Pick up" : "Grab",
@@ -1205,19 +1211,19 @@
   // your own collar keeps every verb, theirs offers none of them
   function stateHas(p) { const j = CBZ.custody && CBZ.custody.jobOf ? CBZ.custody.jobOf(p) : null; return !!(j && !j.opts.handsOff); }
   I.register("ped", {
-    id: "rs-march", slot: "e", prio: 85,
+    id: "rs-march", slot: "e", prio: 85, koOk: true,
     canShow: (p, ctx) => st(p) === "cuffed" && !ctx.driving && !stateHas(p),
     label: "March",
     onSelect: (p) => escort(p),
   });
   I.register("ped", {
-    id: "rs-stand", slot: "e", prio: 85,
+    id: "rs-stand", slot: "e", prio: 85, koOk: true,
     canShow: (p) => st(p) === "escorted" && !stateHas(p),
     label: "Halt",
     onSelect: (p) => stand(p),
   });
   I.register("ped", {
-    id: "rs-stuff", slot: "i", prio: 85, bad: true,
+    id: "rs-stuff", slot: "i", prio: 85, bad: true, koOk: true,
     canShow: (p, ctx) => (st(p) === "escorted" || st(p) === "cuffed") && !ctx.driving && !stateHas(p) && !!nearOwnCar(ctx.pos.x, ctx.pos.z),
     label: "Stuff in",
     onSelect: (p, ctx) => { const car = nearOwnCar(ctx.pos.x, ctx.pos.z); if (car) seat(p, car); },
@@ -1225,7 +1231,7 @@
   // CALL IT IN: a unit drives up for the man you have cuffed; you put him in
   // the back (Stuff in) and it takes him away (city/custody.js)
   I.register("ped", {
-    id: "rs-call-unit", slot: "j", prio: 84,
+    id: "rs-call-unit", slot: "j", prio: 84, koOk: true,
     // (only a man with a radio and a department behind it: an officer, or the
     // President's detail. A gangster with a man in tape has nobody to call.)
     canShow: (p, ctx) => (st(p) === "cuffed" || st(p) === "escorted") && p.restraint.by === "player" && !ctx.driving &&
@@ -1238,7 +1244,7 @@
     },
   });
   I.register("ped", {
-    id: "rs-cut-loose", slot: "l", prio: 85,
+    id: "rs-cut-loose", slot: "l", prio: 85, koOk: true,
     canShow: (p) => (st(p) === "cuffed" || st(p) === "escorted") && !stateHas(p),
     label: "Cut loose",
     onSelect: (p) => release(p),

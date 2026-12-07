@@ -308,7 +308,7 @@
      guard who still can fights you for it.
      ====================================================================== */
   function hasCard(p) { return !!(CBZ.cityKeys && CBZ.cityKeys.pedKeys && CBZ.cityKeys.pedKeys(p).length); }
-  function subdued(p) { return !!(p.ko > 0 || p.surrender || p.restraint || p.hostage || p.state === "surrender" || (p._phys && p._phys.down > 0)); }
+  function subdued(p) { return !!(p.ko > 0 || (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p)) || p.surrender || p.restraint || p.hostage || p.state === "surrender" || (p._phys && p._phys.down > 0)); }
   function takeCard(p) {
     const P = pa();
     const down = subdued(p);
@@ -330,7 +330,7 @@
     if (!S) done();
   }
   I.register("ped:civ", {
-    id: "guard-card", prio: 28, bad: true,
+    id: "guard-card", prio: 28, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: function (p, ctx) { return !(ctx && ctx.driving) && !p.dead && roleOf(p) === "security" && hasCard(p); },
     label: "Take",
     onSelect: function (p) { takeCard(p); },

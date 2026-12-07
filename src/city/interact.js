@@ -88,7 +88,7 @@
     const y = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(y), fz = -Math.cos(y);
     let best = null, bd = 7, bestDot = 0.55;
     for (const p of CBZ.cityPeds) {
-      if (p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p)) continue;
+      if (p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p)) continue;
       const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz);
       if (d > bd || d < 0.4) continue;
       const dot = (dx / d) * fx + (dz / d) * fz;
@@ -1326,15 +1326,18 @@
   // ---- KNOCKED OUT PERSON (civ, gangster, cop, guard, vendor, official):
   //      you don't need to kill them to loot them — knocking someone out gives
   //      the exact same Loot / Strip / Unstrap options as a corpse, while hiding
-  //      awake-only talk/mug/surrender verbs until they get back up. ----
+  //      awake-only talk/mug/threaten verbs until they get back up.
+  //      anyone + campaignSafe + koOk ensure these work on EVERY knocked-out
+  //      body (including _iOnly Secret Service / Mansion / Army security,
+  //      President-mode duty, and campaign contracts). ----
   I.register("ped", {
-    id: "ped-ko-loot", slot: "i", prio: 95,
+    id: "ped-ko-loot", slot: "i", prio: 95, anyone: true, campaignSafe: true, koOk: true,
     canShow: (p) => isKo(p) && !p._koLooted && !(p.deadLoot && p.deadLoot.looted) && !!(CBZ.cityLootBody || CBZ.cityLootCorpse),
     label: "Loot",
     onSelect: (p) => lootBodyAction(p),
   });
   I.register("ped", {
-    id: "ped-ko-armor", slot: "j", prio: 60, bad: true,
+    id: "ped-ko-armor", slot: "j", prio: 96, bad: true, anyone: true, campaignSafe: true, koOk: true,
     canShow: (p) => g.mode === "city" && isKo(p) && !p._armorTaken && !!CBZ.cityLootArmorFromCorpse &&
       !!((p._armorLoot && p._armorLoot.length) || (p._armorKit && p._armorKit.length)),
     label: "Unstrap",
@@ -1348,8 +1351,8 @@
     },
   });
   I.register("ped", {
-    id: "ped-ko-strip", slot: "k", prio: 40, bad: true,
-    canShow: (p) => isKo(p) && !p._clothesTaken && (g.cityOutfitChanging || 0) <= 0 &&
+    id: "ped-ko-strip", slot: "k", prio: 95, bad: true, anyone: true, campaignSafe: true, koOk: true,
+    canShow: (p) => isKo(p) && !isChildPed(p) && !p._clothesTaken && (g.cityOutfitChanging || 0) <= 0 &&
       !!(p.char && p.char.skinSlots) && !!CBZ.cityOutfitSwapWithCorpse,
     label: "Strip",
     onSelect: (p) => CBZ.cityOutfitSwapWithCorpse && CBZ.cityOutfitSwapWithCorpse(p),

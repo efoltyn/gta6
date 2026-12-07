@@ -621,6 +621,7 @@
       : meleeHurt(t, base * (heavy ? 1.25 : 0.85) * (res.dmgMul || 1), res, heavy, feel, { zone: "head", mul: heavy ? 1.3 : 1 });
     // (whether a hard one split his face is vitals.blunt's call: VT.lacerate)
     if (out === "dead") res.reaction = "dead";
+    if (out === "ko" && !wasDown && t.kind !== "cop" && !t.dead) knockedOut(t);
     if (CBZ.sfx) CBZ.sfx(heavy ? "hit" : "punch");
     if (CBZ.fpsHitMarker) CBZ.fpsHitMarker(!!t.dead, false);
     if (t.kind !== "cop" && CBZ.cityCrime) CBZ.cityCrime(50, { x: t.pos.x, z: t.pos.z, type: "assault" });

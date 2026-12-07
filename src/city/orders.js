@@ -991,21 +991,21 @@
       return false;
     };
     const busyOn = function (t) { return PF.target === t && PF.mode === "kill"; };
-    I.register("ped", { id: "order-detain", prio: 69, harm: true, campaignSafe: true, forceYes: true, anyone: true,
+    I.register("ped", { id: "order-detain", prio: 69, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: function (t) { return markable(t) && lawHands(t) && !t.restraint && !t.vendor && t.kind !== "cop" && !(CBZ.custody && CBZ.custody.jobOf(t)); },
       label: "Detain", onSelect: function (t) { order({ by: by(), verb: "detain", target: t }); } });
-    I.register("ped", { id: "order-kill", prio: 68, harm: true, campaignSafe: true, forceYes: true, anyone: true,
+    I.register("ped", { id: "order-kill", prio: 68, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: function (t) { return markable(t) && !busyOn(t); }, label: "Kill",
       onSelect: function (t) { order({ by: by(), verb: "kill", target: t }); } });
     // BEAT HIM: fists, until he is down. Your own crew's work only.
     I.register("ped", { id: "order-beat", prio: 66, harm: true, campaignSafe: true, forceYes: true, anyone: true,
-      canShow: function (t) { return markable(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: "Beat him",
+      canShow: function (t) { return markable(t) && !isKo(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: "Beat him",
       onSelect: function (t) { order({ by: by(), verb: "take", target: t }); } });
-    // THREATEN: anyone (THREATEN below)
+    // THREATEN: anyone awake (THREATEN below)
     I.register("ped", { id: "threaten", prio: 64, harm: true, campaignSafe: true, forceYes: true, anyone: true,
       canShow: threatenable, label: "Threaten", onSelect: function (t) { CBZ.cityOrders2.threaten(t); } });
     // BACK OFF: whoever of yours is on him lets him be
-    I.register("ped", { id: "order-call-off", prio: 67, campaignSafe: true, forceYes: true, anyone: true,
+    I.register("ped", { id: "order-call-off", prio: 67, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
       canShow: onHim, label: "Back off",
       onSelect: function (t) {
         const crew = force().filter(function (q) { return q.kind !== "dog" && (q.rage === t || (q._cmdOrder && q._cmdOrder.target === t) || (PF.target === t && PF.crew.indexOf(q) >= 0)); });
@@ -1015,10 +1015,10 @@
         if (PF.target === t) standDown(false);
       } });
     I.register("ped", { id: "order-escort", wheel: true, prio: 25, campaignSafe: true, forceYes: true, anyone: true,
-      canShow: function (t) { return markable(t) && stateHands() && !t.restraint && !stateBody(t) && !t._presOfficer && !t._presStaff && t.kind !== "cop"; },
+      canShow: function (t) { return markable(t) && !isKo(t) && stateHands() && !t.restraint && !stateBody(t) && !t._presOfficer && !t._presStaff && t.kind !== "cop"; },
       label: "Escort out", onSelect: function (t) { order({ by: "president", verb: "escort", target: t }); } });
     I.register("ped", { id: "order-tail", wheel: true, prio: 20, campaignSafe: true, anyone: true,
-      canShow: function (t) { return markable(t) && !!CBZ.followerOrder && freeMan(); },
+      canShow: function (t) { return markable(t) && !isKo(t) && !!CBZ.followerOrder && freeMan(); },
       label: "Tail", onSelect: function (t) { order({ by: by(), verb: "tail", target: t }); } });
 
     // ---- on your own man: his orders, decided like any other ----
@@ -1027,7 +1027,7 @@
       return { answer: cityExec(a, o, null) ? "obey" : "refuse" };
     };
     I.register("ped", { id: "order-stand-down", prio: 70, campaignSafe: true, anyone: true,
-      canShow: function (p) { return !!(p && on(p) && (p._order || p._cbzJob)); }, label: "Stand down",
+      canShow: function (p) { return !!(p && !isKo(p) && on(p) && (p._order || p._cbzJob)); }, label: "Stand down",
       onSelect: function (a) {
         if (a._order && a._order.force) { tell(a, "back"); standDown(false); return; }
         tell(a, "back");
@@ -1043,11 +1043,11 @@
     // for everybody else who works for you: hired security, a detail, a dog.)
     const gangMan = function (p) { return !!(CBZ.cityPlayerGangIsMember && CBZ.cityPlayerGangIsMember(p)); };
     I.register("ped", { id: "order-hold", prio: 27, campaignSafe: true, anyone: true,
-      canShow: function (p) { return on(p) && !gangMan(p) && !posted(p) && !(p._order && p._order.kind === "hold") && !p._cbzWait && !p._cbzSeat; }, label: "Hold here",
+      canShow: function (p) { return !isKo(p) && on(p) && !gangMan(p) && !posted(p) && !(p._order && p._order.kind === "hold") && !p._cbzWait && !p._cbzSeat; }, label: "Hold here",
       onSelect: function (a) { tell(a, "hold"); } });
     I.register("ped", { id: "order-come", prio: 72, campaignSafe: true, anyone: true,
       canShow: function (p) {
-        if (!p || p.dead || gangMan(p)) return false;
+        if (!p || p.dead || isKo(p) || gangMan(p)) return false;
         if ((p._order && p._order.kind === "hold") || (p._cbzWait && on(p))) return true;
         return posted(p) && on(p);
       }, label: "Come",
@@ -1059,7 +1059,7 @@
     const LET_GO = ["Alright. I'm gone.", "Your call.", "See you around.", "Fair enough."];
     I.register("ped", { id: "order-dismiss", wheel: true, prio: 5, campaignSafe: true, anyone: true,
       canShow: function (p) {
-        if (!p || p.dead || p.kind === "dog" || p._compoundCrew || !on(p) || !CBZ.cityDismiss) return false;
+        if (!p || p.dead || isKo(p) || p.kind === "dog" || p._compoundCrew || !on(p) || !CBZ.cityDismiss) return false;
         const Pz = CBZ.presidency;
         if (Pz && typeof Pz.serves === "function" && Pz.serves(p) === "security") return false;
         return !!(p.recruited || p.companion || (CBZ.cityPlayerGangIsMember && CBZ.cityPlayerGangIsMember(p)));
@@ -1072,7 +1072,7 @@
     // CLEAR ROOM: the President's agents walk everyone who is not staff out
     // of the room you are in (10 m, your storey)
     I.register("ped", { id: "pv-clear-room", wheel: true, prio: 26, campaignSafe: true, anyone: true,
-      canShow: function (p) { return !!(p && p._protUnit && p._protUnit === presDetailId() && !p.dead && clearable().length); },
+      canShow: function (p) { return !!(p && !isKo(p) && p._protUnit && p._protUnit === presDetailId() && !p.dead && clearable().length); },
       label: "Clear room",
       onSelect: function (a) {
         const list = clearable();
@@ -1115,9 +1115,15 @@
     try { aiming = armed && !!(CBZ.isAimingWeapon && CBZ.isAimingWeapon()); } catch (e) { aiming = false; }
     return { armed: armed, aiming: aiming };
   }
+  function isKo(t) {
+    if (!t || t.dead) return false;
+    if ((t.ko || 0) > 0) return true;
+    if (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t)) return true;
+    return !!(CBZ.vitals && CBZ.vitals.cuffable && CBZ.vitals.cuffable(t));
+  }
   function threatenable(t) {
     if (!t || t.dead || t.player || t.isPlayer || t.kind === "dog" || !t.pos) return false;
-    if (t.restraint || t._custodyJob || t.inCar || t.ko > 0) return false;
+    if (t.restraint || t._custodyJob || t.inCar || isKo(t)) return false;
     return true;
   }
   function threaten(t) {

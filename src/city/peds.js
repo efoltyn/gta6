@@ -4170,6 +4170,7 @@
   function isKnockedOut(p) {
     if (!p || p.dead) return false;
     if ((p.ko || 0) > 0) return true;
+    if (p._phys && p._phys.down > 0) return true;
     if (CBZ.vitals && CBZ.vitals.cuffable) {
       try { if (CBZ.vitals.cuffable(p)) return true; } catch (e) {}
     }

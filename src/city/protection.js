@@ -706,7 +706,7 @@
     };
     I.register("ped", { id: "gate-bribe", prio: 30, campaignSafe: true, anyone: true,
       canShow: function (p) {
-        if (!p || p.dead || p._protUnit !== "mansion" || p._protRole !== "gate" || (p._subornT || 0) > 0 || presHolds()) return false;
+        if (!p || p.dead || p._protUnit !== "mansion" || p._protRole !== "gate" || (p._subornT || 0) > 0 || presHolds() || (CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(p))) return false;
         return !!(CBZ.city && CBZ.city.canAfford && CBZ.city.canAfford(subornPrice(p)));
       },
       label: function (p) { return "Bribe $" + subornPrice(p).toLocaleString(); },
