@@ -1423,6 +1423,27 @@
   if (CBZ.onUpdate) CBZ.onUpdate(92, tick);
   else CBZ.updaters.push({ order: 92, fn: tick });
 
+  let _camCullAcc = 0;
+  if (CBZ.onAlways) CBZ.onAlways(7.45, function (dt) {
+    if (!camRoot || !CBZ.camera) return;
+    _camCullAcc += (dt || 0.016);
+    if (_camCullAcc < 0.25) return;
+    _camCullAcc = 0;
+    const cp = CBZ.camera.position;
+    if (cp.y > 110) { if (camRoot.visible) camRoot.visible = false; return; }
+    if (!camRoot.visible) camRoot.visible = true;
+    const kids = camRoot.children;
+    for (let i = 0; i < kids.length; i++) {
+      const m = kids[i], bs = m.geometry && m.geometry.boundingSphere;
+      if (!bs) continue;
+      const dd = (m.userData && m.userData.drawDist) || 85;
+      const dx = bs.center.x - cp.x, dy = bs.center.y - cp.y, dz = bs.center.z - cp.z;
+      const lim = dd + bs.radius;
+      const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
+      if (m.visible !== vis) m.visible = vis;
+    }
+  });
+
   CBZ.cctvInfo = function () {
     let siteCams = 0, laid = 0;
     const U = uniqueSites();

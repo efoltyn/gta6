@@ -1843,7 +1843,7 @@
     if (!root || !CBZ.cityMakePed || !CBZ.cityPeds) return null;
     let ped = null;
     try {
-      const opts = { kind: "civilian", gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
+      const opts = { kind: "civilian", allowVisibleSpawn: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
       if (build === "kid") opts.age = 6 + ((rnd() * 6) | 0);
       ped = CBZ.cityMakePed(PARK, PARK, rnd, opts);
     } catch (e) { ped = null; }
@@ -1913,6 +1913,7 @@
     if (CBZ.setCharPose && ped.char) CBZ.setCharPose(ped.char, "stand");
     ped._streetRow = r;
     ent.hp0 = ped.hp; ent.ko0 = false; ent.dead0 = false;
+    ped._spawnHidden = false; ped._pendingSpawnReveal = false; ped._pendingVisReveal = false;
     ped.group.visible = true;
     S.hide[r] = 1;
     clique(g);

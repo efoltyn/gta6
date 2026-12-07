@@ -917,8 +917,8 @@
     if (_pendingDogs.length && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
     const SG = CBZ.sight ? CBZ.sight() : null;
-    const fe = (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30;
-    const EX = SG ? SG.x : (P ? P.x : 0), EZ = SG ? SG.z : (P ? P.z : 0);
+    const fe = Math.min(220, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);
+    const EX = SG ? SG.x : (P ? P.x : 0), EY = SG ? (SG.y || 0) : (P ? P.y : 0), EZ = SG ? SG.z : (P ? P.z : 0);
     // Far-dog stagger (desktop + mobile): a dog past 110 m (90 m on mobile)
     // and holding nobody runs 1 frame in 4 on the time it banked.
     const dtFrame = dt, dgPool = !!(CBZ.phonePool && CBZ.phonePool());
@@ -949,7 +949,7 @@
         if (d.fadeT <= 0) { removeDog(d); i--; }
         continue;
       }
-      if (P) { const vdx = grp.position.x - EX, vdz = grp.position.z - EZ; grp.visible = vdx * vdx + vdz * vdz < fe * fe; }
+      if (P) { const vdx = grp.position.x - EX, vdy = grp.position.y - EY, vdz = grp.position.z - EZ; grp.visible = vdx * vdx + vdy * vdy + vdz * vdz < fe * fe; }
       // timers + per-frame intents reset
       d.biteCD -= dt; d.barkCD -= dt; if (d._hurtT > 0) d._hurtT -= dt;
       if (d.shakeT > 0) d.shakeT -= dt;

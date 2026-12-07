@@ -377,6 +377,7 @@
     // meaningless for them.
     im.userData.worldDetail = this.name;
     im.userData.dynamic = true;
+    im.userData.drawDist = CBZ.isMobileDevice ? 260 : 420;
     for (let i = 0; i < n; i++) {
       const it = this.items[i];
       _e.set(it.rx, it.ry, it.rz);

@@ -8484,8 +8484,16 @@
         // drawing across the map. p.pos is world-space (npclife.js syncs
         // it before this tick); enterT is deliberately ignored — a seat is
         // not a shop interior.
-        const ax = p.pos.x - camx, az = p.pos.z - camz;
-        p.group.visible = !p._spawnHidden && ax * ax + az * az < VIS_D2;
+        const ax = p.pos.x - camx, az = p.pos.z - camz, ad2 = ax * ax + az * az;
+        if (p._spawnHidden) {
+          p.group.visible = false;
+          _pendingSpawnReveal.push(p);
+        } else if (p.group.visible !== false) {
+          if (ad2 >= hideD2) p.group.visible = false;
+        } else if (ad2 < preVisD2) {
+          if (g.state !== "playing") p.group.visible = true;
+          else _pendingVisReveal.push(p);
+        }
         continue;
       }
       if (p.inCar) continue;     // vehicles.js owns it while it drives
@@ -8496,7 +8504,9 @@
       // stalker. (The hunt loop clears _bumHunt the moment it disengages.)
       if (p._bumHunt) {
         const hx = p.pos.x - camx, hz = p.pos.z - camz, hd2 = hx * hx + hz * hz;
-        p.group.visible = !p._spawnHidden && hd2 < VIS_D2;
+        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+        else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
+        else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
         if (hd2 < ANIM_D2) animChar(p.char, p._mv ? p._mv.gs : (p.speed || 0), dt);
         continue;
       }
@@ -8517,8 +8527,10 @@
          else is moving this" has to be a different word from one that says
          "this person is in a car". */
       if (p._boardOwn) {
-        const bx = p.pos.x - camx, bz = p.pos.z - camz;
-        p.group.visible = !p._spawnHidden && bx * bx + bz * bz < VIS_D2;
+        const bx = p.pos.x - camx, bz = p.pos.z - camz, bd2 = bx * bx + bz * bz;
+        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+        else if (p.group.visible !== false) { if (bd2 >= hideD2) p.group.visible = false; }
+        else if (bd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
         continue;
       }
       // A BODY ON A LADDER IS OWNED BY THE LADDER (systems/climb.js): it
@@ -8527,8 +8539,10 @@
         // the feet resample the floor the moment he steps off (a cached
         // ground height from before the climb would drop him off the deck)
         p._feetT = 0; p._feetY = null;
-        const lx = p.pos.x - camx, lz = p.pos.z - camz;
-        p.group.visible = !p._spawnHidden && lx * lx + lz * lz < VIS_D2;
+        const lx = p.pos.x - camx, lz = p.pos.z - camz, ld2 = lx * lx + lz * lz;
+        if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
+        else if (p.group.visible !== false) { if (ld2 >= hideD2) p.group.visible = false; }
+        else if (ld2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
         continue;
       }
       const dx = p.pos.x - camx, dy = (p.pos.y || 0) - camy, dz = p.pos.z - camz, d2 = dx * dx + dy * dy + dz * dz;

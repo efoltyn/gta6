@@ -2827,6 +2827,7 @@
     }
     const grp = new THREE.Group();
     grp.name = "airfield-fence";
+    grp.userData.drawDist = 650;
     if (posts.length && postG) grp.add(instanceAt(postG, P.steelMat(0xa7adb2), posts, 0));
     addMerged(grp, wire, cmat(0x8e9499), { cast: false });
     const fm = once("chainlink", function () {
@@ -4122,6 +4123,7 @@
       D.position.set(ap.x, 0, ap.z);
       D.rotation.y = ap.yaw;
       D.name = "airfield-dressing:" + ap.id;
+      D.userData.drawDist = 2000;
       root.add(D);
     });
     const L = ap.layout, H0 = L.H, RW = L.RW;

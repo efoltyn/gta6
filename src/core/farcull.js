@@ -103,12 +103,13 @@
      20 u so a standing player behaves exactly as before. Widening the band
      only ever keeps things visible LONGER, which is the safe direction.
   ------------------------------------------------------------------------ */
-  let _spd = 0, _lastPX = null, _lastPZ = 0, _lastSpdT = 0, _retest = 1;
+  let _spd = 0, _lastPX = null, _lastPZ = 0, _lastSpdT = 0, _retest = 1, _jumped = false;
   function hysBand() { return Math.min(320, Math.max(20, _spd * _retest * 1.5)); }
   function trackViewer(P, now, kids, slice) {
     // objects per sweep vs. objects total = how many 250 ms ticks until this
     // one comes round again. Measured from the live sweep, never assumed.
     _retest = (slice > 0 && kids > 0) ? Math.max(0.25, (kids / slice) * 0.25) : 1;
+    _jumped = false;
     if (!P) { _spd = 0; _lastPX = null; return; }
     if (_lastPX == null) { _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
     const dt = (now - _lastSpdT) / 1000;
@@ -117,7 +118,7 @@
     // A teleport / origin spawn jump (>400 m in one tick) is NOT flight speed:
     // without this guard a Pilot Mode Fort Brandt spawn spiked _spd to 3600 m/s
     // and blew hysBand() to 5.4 km, keeping 50 downtown skyscrapers drawn from 3.7 km away.
-    if (dist > 400) { _spd = 0; _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
+    if (dist > 400) { _spd = 0; _jumped = true; _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
     const v = Math.min(260, dist / dt);
     // rise fast (a launch must widen the band immediately), fall slow (landing
     // must not snap the band shut while things are still mid-band).
@@ -143,7 +144,7 @@
     // one-time measure. Meshes with a bounding sphere are cheap; groups pay
     // one Box3 walk. Anything unmeasurable or world-spanning is marked
     // dynamic=true (== never cull).
-    b = { x: 0, z: 0, r: 1e9, px: o.position.x, pz: o.position.z, dynamic: false };
+    b = { x: 0, z: 0, maxY: 40, r: 1e9, px: o.position.x, pz: o.position.z, dynamic: false };
     // A verdict taken from a TRANSIENT state must not be cached. The warm
     // night-pane pools sit at count 0 all day (city/buildings.js zeroes them so
     // ~60k degenerate instances stop entering the vertex shader); measuring one
@@ -182,11 +183,12 @@
         const n = o.count | 0;
         if (!a || !n) { b.dynamic = true; cacheable = false; }
         else {
-          let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, maxS = 0;
+          let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, maxY = -1e9, maxS = 0;
           for (let i = 0; i < n; i++) {
             const o16 = i * 16;
-            const x = a[o16 + 12], z = a[o16 + 14];
+            const x = a[o16 + 12], y = a[o16 + 13], z = a[o16 + 14];
             if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
             if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
             // columns 0..2 of the instance matrix are the SCALED basis vectors:
             // their lengths are the instance's scale on each axis.
@@ -206,6 +208,7 @@
           // instance positions are pool-local; nearly every pool sits at the
           // identity, but honour a translated pool object anyway.
           b.x = (minX + maxX) / 2 + o.position.x; b.z = (minZ + maxZ) / 2 + o.position.z;
+          b.maxY = (maxY > -1e8 ? maxY : 0) + o.position.y + proto;
           b.r = Math.hypot(maxX - minX, maxZ - minZ) / 2 + proto;
           b.iv = o.instanceMatrix.version;     // the measurement's own receipt
         }
@@ -220,10 +223,12 @@
         o.updateWorldMatrix(true, false);
         _v.copy(s.center).applyMatrix4(o.matrixWorld);
         b.x = _v.x; b.z = _v.z; b.r = s.radius * Math.max(o.scale.x, o.scale.z, 1);
+        b.maxY = _v.y + b.r;
       } else {
         _box.setFromObject(o);
         if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
           b.x = (_box.min.x + _box.max.x) / 2; b.z = (_box.min.z + _box.max.z) / 2;
+          b.maxY = _box.max.y;
           b.r = Math.hypot(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2;
         } else b.dynamic = true;
       }
@@ -232,7 +237,7 @@
       // (world/detail_kit.js's dressing pools are ONE InstancedMesh per prop
       // type for the WHOLE world by design, so they land here and stay drawn;
       // that is correct — a world-spanning pool cannot be dropped wholesale.)
-      if (b.r > 400) b.dynamic = true;
+      if (b.r > 400 && !(o.userData && o.userData.drawDist > 0)) b.dynamic = true;
     } catch (e) { b.dynamic = true; }
     if (cacheable) bounds.set(o, b);
     return b;
@@ -322,6 +327,7 @@
     const slice = Math.max(64, Math.ceil(kids.length / 4));
     // measure the viewer BEFORE anything reads hysBand() this tick
     trackViewer(P, now, kids.length, slice);
+    const sweepN = _jumped ? kids.length : slice;
     const RB = R0 ? Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
       if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
@@ -343,8 +349,8 @@
     // computes spheres for every merged tile/shell) — measuring them free of
     // the budget keeps ~1k merged meshes from sitting unculled for ~30s after
     // a build/tier change while the budget crawls to them.
-    let freshMeasures = 32;
-    for (let n = 0; n < slice; n++) {
+    let freshMeasures = _jumped ? 128 : 32;
+    for (let n = 0; n < sweepN; n++) {
       cursor = (cursor + 1) % kids.length;
       const o = kids[cursor];
       if (!o || (!o.isMesh && !o.isGroup)) continue;
@@ -371,15 +377,32 @@
   });
   function judge(o, b, P, covers, RV, RB) {
     const dx = b.x - P.x, dz = b.z - P.z;
-    const isCovered = !!(covers && o.userData && o.userData.bld && covers(o));
-    // While airborne, include camera height above rooftops for covered shells so
-    // cruising at 1,750 m directly above a city draws its crisp metro HLOD instead
-    // of 10k detailed wall/interior meshes 1.75 km underneath the wings.
-    const dy = (isCovered && P.air && P.y > 90) ? (P.y - 80) : 0;
+    const nm = o.name || "";
+    const isMergedCity = nm === "batch-wall" || nm === "batch-inert";
+    const isCovered = !!(covers && o.userData && o.userData.bld && covers(o))
+      || !!(P.air && isMergedCity && CBZ.metroBuiltCoversXY && CBZ.metroBuiltCoversXY(b.x, b.z));
+    // While airborne, measure true 3D distance above the object's top so cruising
+    // at 1,750 m directly above a district uses its metro HLOD instead of drawing
+    // ground-level walls, motel interiors, bunker dugouts, and street props.
+    const topY = Math.max(35, Math.min(280, b.maxY || 40));
+    const dy = (P.air && P.y > 70) ? Math.max(0, P.y - topY) : 0;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - b.r;   // nearest possible point
-    // (RV: see above. Everything is held to the fog's end; a shell with a
-    // far copy only to the swap band, RB.)
-    const R = isCovered ? Math.min(RV, RB) : RV;
+    // (RV: see above. Ground holds everything to fog's end; airborne keeps
+    // terrain/sea/mountains/metro HLOD/impostors to 11 km, while capping
+    // non-terrain detail groups in arena.root by their angular size so 30 cm
+    // props, indoor rooms, and distant town clusters don't draw from 4-7 km.)
+    let R = isCovered ? Math.min(RV, RB) : RV;
+    const dd = o.userData && o.userData.drawDist;
+    if (dd > 0) {
+      R = Math.min(R, dd);
+    } else if (P.air && !isCovered && !(o.userData && (o.userData.landmark || o.userData.keepFar))) {
+      const isTinyOrIndoor = b.r < 22 || nm === "hmRoom" || nm === "cityMotel" ||
+        nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
+        nm === "house-numbers" || nm.indexOf("bunker-cell") === 0 || nm.indexOf("stunt-ramp") === 0;
+      if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
+      else if (b.r <= 120) R = Math.min(R, Math.max(900, b.r * 14));
+      else R = Math.min(R, 2600);
+    }
     const H = hysBand();
     if (d > R + H) {
       // no `!hidByUs.has(o)` guard: if another system handed visibility back

@@ -210,8 +210,17 @@
       cam.updateMatrixWorld();
       _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _fr.setFromProjectionMatrix(_pm);
+      const cp = cam.position;
+      const SG = CBZ.sight ? CBZ.sight() : null;
+      const maxD = (SG && SG.airborne) ? 520 : Math.max(450, (SG && SG.detail) || 550);
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
+        const dx = p.cx - cp.x, dy = p.cy - cp.y, dz = p.cz - cp.z;
+        const lim = maxD + p.r;
+        if (dx * dx + dy * dy + dz * dz > lim * lim) {
+          if (p.im.visible) p.im.visible = false;
+          continue;
+        }
         _sp.center.set(p.cx, p.cy, p.cz); _sp.radius = p.r;
         p.im.visible = _fr.intersectsSphere(_sp);
       }

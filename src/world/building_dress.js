@@ -374,6 +374,7 @@
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;
       im.userData.worldSpacePool = true;      // non-empty userData: batch/localinst leave it alone
+      im.userData.drawDist = CBZ.isMobileDevice ? 220 : 380;
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         _e.set(0, r.ry, 0); _q.setFromEuler(_e);

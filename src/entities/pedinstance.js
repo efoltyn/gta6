@@ -1843,13 +1843,22 @@
   function tick() {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
+    const P = CBZ.player;
+    const _cam = CBZ.camera;
+    // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
+    // and hide the instanced ped root so zero ped pools submit during flight.
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220));
+    if (_highAir) {
+      if (poolRoot && poolRoot.visible) poolRoot.visible = false;
+      return;
+    }
+    if (poolRoot && !poolRoot.visible) poolRoot.visible = true;
     stamp++;
     _lastParent = null;
     fallbackMeshes = 0;
     _fallbackTexs.clear();
     const defBefore = pageDeferred;
     _pageNew = 0; _pageMs = 0; _newBindMs = 0; _newBinds = 0;
-    const P = CBZ.player;
     _stagger = !!(P && P.pos) && CBZ.CONFIG.PED_SYNC_STAGGER !== false;
     if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
     const _sun = CBZ.sun;
