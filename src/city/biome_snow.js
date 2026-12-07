@@ -931,7 +931,178 @@
       GREAT_LOBES.push(arm);
     }
   })();
-  // one lobe's height at (x,z): capsule cross-profile x crest law x gullies
+  /* ---- ARÊTE RIDGES FOR GREATER MERCY (same alpine grammar as Mount Mercy) --
+     The Gaussian-capsule + sqrt(sum2) union + 1.9x vertical stretch + wide
+     summit guard produced smooth rounded bread-loaf / sugarlump domes, while
+     Mount Mercy right beside it (mercyRidgeH double-exponential arêtes + smax
+     V-creases + post-union fall-line couloirs) read as real fractured alpine
+     rock from every distance. Build Greater Mercy from the same branching
+     arête-ridge network (multi-horn summit crests, sharp descending arête
+     arms, V-pass saddles, domain-warped kinks, post-union fall-line couloirs),
+     keeping GREAT_LOBES populated for peakShapeAudit / hierarchy compatibility. */
+  const GREAT_RIDGES = [];
+  const GREAT_HORNS = [];
+  function greatWidth1(hc) {
+    // Match Mount Mercy's solid alpine massif bulk even after the 1.9x MASSIF_AMP
+    // stretch above 45-70 m, so giant 580 m peaks have broad monumental glacial
+    // flanks sweeping up to crisp arête crests (never narrow shark-tooth needles
+    // and never rounded Gaussian domes).
+    return 22 + 0.44 * hc * (1 + 0.85 * smooth01((hc - 35) / 55));
+  }
+  function addGreatRidge(ax, az, ha, bx, bz, hb) {
+    const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+    if (len < 4) return;
+    const wMax = greatWidth1(Math.max(ha, hb)) * 2.35;
+    const pad = wMax * 3.8;
+    GREAT_RIDGES.push({
+      ax: ax, az: az, ha: ha, hb: hb, len: len,
+      ux: dx / len, uz: dz / len,
+      minX: Math.min(ax, bx) - pad, maxX: Math.max(ax, bx) + pad,
+      minZ: Math.min(az, bz) - pad, maxZ: Math.max(az, bz) + pad,
+    });
+  }
+  (function buildGreatRidges() {
+    const tops = [];
+    for (let gi = 0; gi < GREAT_MAJOR.length; gi++) {
+      const m = GREAT_MAJOR[gi];
+      const scaled = Math.pow(m.s, GP_EXP);
+      // Base erosion factor is 1.0 (matching Mount Mercy; legacy was 0.80), so
+      // 0.85 keeps the exact same grand ~575-590 m summit elevations after MASSIF_AMP.
+      const ha = GP_AMP * scaled * 0.85;
+      const ang = GREAT_STRIKE0 + (greaterHash(gi, 41) - 0.5) * 1.10;
+      const span = 76 + 48 * scaled;
+      tops.push({ x: m.x, z: m.z, ha: ha, s: m.s, scaled: scaled });
+      GREAT_HORNS.push({ x: m.x, z: m.z, r0: 18 + ha * 0.045, r1: 80 + ha * 0.55, w: 0.65 + 0.35 * Math.min(1, ha / 315) });
+
+      // Multi-horn summit crest along strike: Main -> Col <- SubHorn -> Nose
+      const sides = gi >= 3 ? [-1, 1] : [greaterHash(gi, 47) < 0.5 ? -1 : 1];
+      const subPts = [];
+      for (let si = 0; si < sides.length; si++) {
+        const sgn = sides[si];
+        const aSide = ang + (sgn < 0 ? Math.PI : 0) + (greaterHash(gi, 51 + si * 7) - 0.5) * 0.42;
+        const cs = Math.cos(aSide), sn = Math.sin(aSide);
+        const colD = span * (0.46 + 0.10 * greaterHash(gi, 53 + si * 7));
+        const subD = span * (0.88 + 0.16 * greaterHash(gi, 59 + si * 7));
+        const hCol = ha * (0.64 + 0.10 * greaterHash(gi, 61 + si * 7));
+        const hSub = ha * (0.76 + 0.10 * greaterHash(gi, 67 + si * 7));
+        const colX = m.x + cs * colD, colZ = m.z + sn * colD;
+        const subX = m.x + cs * subD, subZ = m.z + sn * subD;
+        addGreatRidge(m.x, m.z, ha, colX, colZ, hCol);
+        addGreatRidge(subX, subZ, hSub, colX, colZ, hCol);
+        GREAT_HORNS.push({ x: subX, z: subZ, r0: 14 + hSub * 0.04, r1: 65 + hSub * 0.48, w: 0.55 + 0.30 * Math.min(1, hSub / 315) });
+        subPts.push({ x: subX, z: subZ, h: hSub, ang: aSide });
+        // Outer descending arête nose off the sub-horn (kinked naturally)
+        const aNose = aSide + (greaterHash(gi, 71 + si * 7) - 0.5) * 0.55;
+        const noseL = span * (0.90 + 0.35 * greaterHash(gi, 73 + si * 7));
+        addGreatRidge(subX, subZ, hSub, subX + Math.cos(aNose) * noseL, subZ + Math.sin(aNose) * noseL, ha * 0.14);
+      }
+      // Single-side small front massifs still get a descending opposite tail
+      if (sides.length === 1) {
+        const aTail = ang + (sides[0] < 0 ? 0 : Math.PI) + (greaterHash(gi, 79) - 0.5) * 0.45;
+        const tailL = span * (1.15 + 0.30 * greaterHash(gi, 83));
+        addGreatRidge(m.x, m.z, ha, m.x + Math.cos(aTail) * tailL, m.z + Math.sin(aTail) * tailL, ha * 0.14);
+      }
+
+      // Radiating descending arête arms (cross-strike pyramidal faces & spurs)
+      const armN = gi >= 7 ? 5 : 4;
+      for (let j = 0; j < armN; j++) {
+        const u = greaterHash(gi, j + 101), v = greaterHash(gi + 17, j + 113);
+        const sideSign = (j % 2 === 0) ? 1 : -1;
+        const fan = (j >= 2 ? 0.42 : -0.18) * (j === 4 ? -0.9 : 1);
+        const aArm = ang + sideSign * (1.42 + fan) + (u - 0.5) * 0.62;
+        const src = (j >= 2 && subPts.length) ? subPts[(j - 2) % subPts.length] : { x: m.x, z: m.z, h: ha };
+        const armL = (165 + 80 * scaled) * (0.78 + 0.42 * v);
+        const hEnd = src.h * (0.12 + 0.08 * greaterHash(gi + 29, j + 3));
+        if (m.s >= 3.0 && j < 2) {
+          // Branching/dogleg major arête: upper steep horn -> mid shoulder -> lower spur
+          const midX = src.x + Math.cos(aArm) * armL * 0.52;
+          const midZ = src.z + Math.sin(aArm) * armL * 0.52;
+          const hMid = src.h * (0.48 + 0.10 * u);
+          addGreatRidge(src.x, src.z, src.h, midX, midZ, hMid);
+          const aBend = aArm + (greaterHash(gi + 37, j + 19) - 0.5) * 0.80;
+          addGreatRidge(midX, midZ, hMid, midX + Math.cos(aBend) * armL * 0.62, midZ + Math.sin(aBend) * armL * 0.62, hEnd);
+        } else {
+          addGreatRidge(src.x, src.z, src.h, src.x + Math.cos(aArm) * armL, src.z + Math.sin(aArm) * armL, hEnd);
+        }
+      }
+    }
+    // Connecting V-pass saddle ridges between nearest neighbouring massifs
+    const seen = {};
+    for (let i = 0; i < tops.length; i++) {
+      let best = -1, bd = 1350;
+      for (let j = 0; j < tops.length; j++) {
+        if (j === i) continue;
+        const d = Math.hypot(tops[j].x - tops[i].x, tops[j].z - tops[i].z);
+        if (d < bd) { bd = d; best = j; }
+      }
+      if (best < 0) continue;
+      const key = Math.min(i, best) + ":" + Math.max(i, best);
+      if (seen[key]) continue;
+      seen[key] = 1;
+      const A = tops[i], B = tops[best];
+      const mx = (A.x + B.x) * 0.5, mz = (A.z + B.z) * 0.5;
+      const hCol = 0.38 * Math.min(A.ha, B.ha);
+      addGreatRidge(A.x, A.z, A.ha * 0.88, mx, mz, hCol);
+      addGreatRidge(B.x, B.z, B.ha * 0.88, mx, mz, hCol);
+    }
+    // Connecting ridge arms tying each of the 7 front peaks into the 3 rear giants
+    const MAIN = [7, 8, 9];
+    for (let i = 0; i < 7; i++) {
+      const F = tops[i];
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < MAIN.length; k++) {
+        const M = tops[MAIN[k]], d = Math.hypot(M.x - F.x, M.z - F.z);
+        if (d < bd) { bd = d; best = MAIN[k]; }
+      }
+      const M = tops[best];
+      const px = M.x * 0.46 + F.x * 0.54, pz = M.z * 0.46 + F.z * 0.54;
+      const hPass = Math.min(0.44 * M.ha, 0.58 * F.ha);
+      addGreatRidge(M.x, M.z, M.ha * 0.86, px, pz, hPass);
+      addGreatRidge(F.x, F.z, F.ha * 0.92, px, pz, hPass);
+    }
+  })();
+  // One Greater Mercy arête's UNCARVED height at (x,z) — identical double-
+  // exponential concave cross-profile and fall-line coordinates as mercyRidgeH.
+  function greatRidgeH(r, x, z, o) {
+    if (!o && (x < r.minX || x > r.maxX || z < r.minZ || z > r.maxZ)) return 0;
+    const px = x - r.ax, pz = z - r.az;
+    const u = px * r.ux + pz * r.uz;
+    const v = -px * r.uz + pz * r.ux;
+    const t = u <= 0 ? 0 : (u >= r.len ? 1 : u / r.len);
+    const du = u - t * r.len;
+    const d2 = du * du + v * v;
+    const q = 1 - t, q02 = q > 0 ? Math.pow(q, 0.2) : 0;
+    const hc = r.hb + (r.ha - r.hb) * q * q02;
+    const w1 = greatWidth1(hc), w2 = 2.35 * w1;
+    // Crisp 5 m pyramidal alpine crest (avoids any finger/thumb-tip rounding
+    // after the 1.9x vertical MASSIF_AMP stretch on the tallest 560 m horns).
+    const ds = Math.sqrt(d2 + 25) - 5;
+    if (!o && ds > 4.2 * w2) return 0;
+    if (o) {
+      const descent = (r.ha - r.hb) * 1.2 * q02 / r.len;
+      const face = hc * (0.72 / w1 + 0.28 / w2);
+      const fall = Math.min(1.5, descent / Math.max(0.2, face));
+      o.along = u - (v < 0 ? -v : v) * fall;
+      o.side = v < 0 ? 0 : 101;
+      o.ds = ds; o.rn = ds / (2.3 * w1); o.hc = hc;
+    }
+    return hc * (0.72 * Math.exp(-ds / w1) + 0.28 * Math.exp(-ds / w2));
+  }
+  const GCOUL_SP = 48;
+  function greatCouloir(i, o) {
+    if (!(o.rn < 1) || !(o.hc > 26)) return 1;
+    const env = Math.sin(Math.PI * Math.pow(o.rn, 0.6));
+    const salt = S_GRIDGE + 31 + i * 7 + o.side;
+    const aw = o.along + (mNoise(o.along, o.ds, GCOUL_SP * 3, salt + 3) - 0.5) * GCOUL_SP * 1.3;
+    const c1 = 2 * mNoise(aw, o.ds * 0.1, GCOUL_SP, salt) - 1;
+    const c2 = 2 * mNoise(aw, o.ds * 0.1, GCOUL_SP * 2.3, salt + 5) - 1;
+    let c = (c1 + (c2 - c1) * smooth01(o.rn * 1.5)) * 2.0;
+    c = c < 0 ? -Math.pow(Math.min(1, -c), 1.4) : 0.4 * Math.pow(Math.min(1, c), 0.8);
+    return 1 + 0.37 * env * c;
+  }
+  const _grA = { along: 0, side: 0, ds: 0, rn: 0, hc: 0 }, _grB = { along: 0, side: 0, ds: 0, rn: 0, hc: 0 };
+
+  // one lobe's height at (x,z): capsule cross-profile x crest law x gullies (kept for legacy PEAKS_V2=false reference)
   function greatLobeH(l, i, x, z) {
     const px = x - l.x, pz = z - l.z;
     if (px < -l.bx || px > l.bx || pz < -l.bz || pz > l.bz) return 0;
@@ -1014,55 +1185,53 @@
   const GREAT_CIRQUE_O = { depth: 0.15, shadeDir: -2.15 };
   const GREAT_TERRACE_O = { amount: 0, step: 34, dip: 52, dipCell: 1250, dipCell2: 340, salt: S_GSTRATA };
   function greaterMercyMacroA(x, z) {
-    let sum2 = 0;
+    let h = 0;
     if (PEAKS_V2()) {
-      // crests, spurs and saddles (see RIDGES, NOT DOMES above), soft-maxed
-      for (let i = 0; i < GREAT_LOBES.length; i++) {
-        const h = greatLobeH(GREAT_LOBES[i], i, x, z);
-        sum2 += h * h;
+      // Domain warp so every arête kinks and doglegs naturally (same grammar as Mount Mercy)
+      const wx = x + (noiseAt(x * 0.0024 + 17, z * 0.0024 - 31) - 0.5) * 90 + (mNoise(x, z, 150, S_GRIDGE + 7) - 0.5) * 28;
+      const wz = z + (noiseAt(x * 0.0021 - 43, z * 0.0021 + 19) - 0.5) * 80 + (mNoise(x, z, 150, S_GRIDGE + 9) - 0.5) * 24;
+      // Smooth-max union of sharp arête ridges (sharp V-creases, zero pillowy L2 bloat),
+      // tracking top-2 owners for post-union fall-line couloirs.
+      let m = 0, hA = -1, hB = -1, iA = 0, iB = 0;
+      for (let i = 0; i < GREAT_RIDGES.length; i++) {
+        const rh = greatRidgeH(GREAT_RIDGES[i], wx, wz, null);
+        if (rh <= 0) continue;
+        m = m > 0 ? smax(m, rh, 22) : rh;
+        if (rh > hA) { hB = hA; iB = iA; hA = rh; iA = i; }
+        else if (rh > hB) { hB = rh; iB = i; }
       }
-    } else for (let i = 0; i < GREAT_LOBES.length; i++) {
-      const l = GREAT_LOBES[i];
-      const dx = (x - l.x) / l.sx, dz = (z - l.z) / l.sz;
-      // exp() is the only costly part. A four-sigma reject makes floor queries
-      // near one peak inspect 50 cheap AABBs but evaluate only its local family.
-      if (dx < -4 || dx > 4 || dz < -4 || dz > 4) continue;
-      const base = Math.exp(-0.5 * (dx * dx + dz * dz));
-      // A narrower upper crown turns each broad Gaussian foundation into an
-      // alpine summit while retaining the wind-rounded base requested for the
-      // rideable terrain. Shoulders stay softer and knit nearby peaks together.
-      // TERRAIN_PEAKS_V2 term 3 — A BROAD BASE. `base*(1-base)` is zero at the
-      // summit (base=1) and zero in the far field (base=0) and peaks at
-      // mid-slope, so it is an APRON: it widens the skirt and makes the lower
-      // slopes concave without adding one centimetre to any crest. That is the
-      // single loudest missing tell — real massifs have a long shallow foot.
-      let profile = l.major
-        ? base * (0.22 + 0.78 * Math.pow(base, 1.35))
-        : base * (0.76 + 0.24 * base);
-      if (PEAKS_V2()) profile += (l.major ? 0.42 : 0.18) * base * (1 - base);
-      // Each main summit gets long radial ribs.
-      // TERRAIN_PEAKS_V2 term 1 — MONOTONE RIDGELINES. The old term added
-      // `radius * 7.0` inside the cosine; `radius` is in sigma and lobes reach
-      // 4 sigma, so the crease oscillated ~4.5 times between summit and base
-      // and every ridge went up and down on its way down. The rib is now purely
-      // AZIMUTHAL, and its depth DECAYS with radius, so a ridgeline descends
-      // once and keeps descending — which is the only thing a real one does.
-      const angle = Math.atan2(dz, dx);
-      const radius = Math.sqrt(dx * dx + dz * dz);
-      const ribs = PEAKS_V2()
-        ? 0.5 + 0.5 * Math.cos(angle * (6 + (i % 4)) + i * 1.37)
-        : 0.5 + 0.5 * Math.cos(angle * (6 + (i % 4)) + radius * 7.0 + i * 1.37);
-      const ribFade = PEAKS_V2() ? 1 / (1 + 0.45 * radius * radius) : 1;
-      const face = l.major ? (1 - (1 - ribs) * 0.11 * ribFade) : (1 - (1 - ribs) * 0.06 * ribFade);
-      const h = l.a * profile * face;
-      sum2 += h * h;
+      if (m <= 0.01) return 0;
+      greatRidgeH(GREAT_RIDGES[iA], wx, wz, _grA);
+      const cA = greatCouloir(iA, _grA);
+      const wB = hB > 0 ? 0.5 * (1 - smooth01((hA - hB) / 22)) : 0;
+      let cut = cA;
+      if (wB > 0) { greatRidgeH(GREAT_RIDGES[iB], wx, wz, _grB); cut += (greatCouloir(iB, _grB) - cA) * wB; }
+      h = m * cut;
+    } else {
+      let sum2 = 0;
+      for (let i = 0; i < GREAT_LOBES.length; i++) {
+        const l = GREAT_LOBES[i];
+        const dx = (x - l.x) / l.sx, dz = (z - l.z) / l.sz;
+        if (dx < -4 || dx > 4 || dz < -4 || dz > 4) continue;
+        const base = Math.exp(-0.5 * (dx * dx + dz * dz));
+        const profile = l.major
+          ? base * (0.22 + 0.78 * Math.pow(base, 1.35))
+          : base * (0.76 + 0.24 * base);
+        const angle = Math.atan2(dz, dx);
+        const radius = Math.sqrt(dx * dx + dz * dz);
+        const ribs = 0.5 + 0.5 * Math.cos(angle * (6 + (i % 4)) + radius * 7.0 + i * 1.37);
+        const face = l.major ? (1 - (1 - ribs) * 0.11) : (1 - (1 - ribs) * 0.06);
+        const lh = l.a * profile * face;
+        sum2 += lh * lh;
+      }
+      if (sum2 <= 0.0001) return 0;
+      h = Math.sqrt(sum2);
     }
-    if (sum2 <= 0.0001) return 0;
-    let h = Math.sqrt(sum2);
     const soft = 0.95 + 0.08 * noiseAt(x * 0.0017 + 61, z * 0.0017 - 27);
     const southJoin = smooth01((GREAT_A_MAXZ - z) / 155);
     const edge = Math.min(x - GREAT_A_MINX, GREAT_A_MAXX - x, z - GREAT_A_MINZ);
     const skirt = soft * southJoin * smooth01(edge / 125);
+    if (skirt <= 0) return 0;
 
     if (!EROSION_V4()) {
       // ---- LEGACY erosion path, byte-identical (one-line revert) ---------
@@ -1072,57 +1241,50 @@
       return Math.max(0, h * erosion * skirt);
     }
 
-    const highFace = smooth01((h - 40) / 220);
-    const ridge = mtnRidgeMF(x, z, GREAT_RIDGE_O);
+    const highFace = smooth01((h - 30) / 165);
     const er = mtnErode(x, z, GREAT_ERODE_O, _erO);
     const dr = mtnDrainage(x, z, GREAT_DRAIN_O, _drO);
-    const gchipA = mtnNoise(x, z, 76, S_GFINE);
-    const gchipB = mtnNoise(x, z, 30, S_GFINE + 3);
+    const gchipA = mtnNoise(x, z, 56, S_GFINE);
+    const gchipB = mtnNoise(x, z, 24, S_GFINE + 3);
     const gchip = (1 - Math.abs(2 * gchipA - 1)) * 0.6 + (1 - Math.abs(2 * gchipB - 1)) * 0.4;
     const gFace = highFace * smooth01((er.slope - 0.08) / 0.32);
-    let f = 0.80                                     // ~ the legacy `erosion` mean
-      - 0.30 * highFace * (1 - Math.pow(ridge, 0.58))
-      - 0.24 * highFace * dr.carve * (1 - 0.40 * dr.bed)
-      - 0.09 * highFace * clamp01(-er.v * 2.2)
-      - 0.18 * gFace * (1 - gchip)
-      - 0.07 * highFace * (1 - er.slope) * clamp01(0.55 - er.v)
-      - 0.06 * (1 - highFace) * dr.carve * dr.carve;
-    if (f > 0.80) f = 0.80; else if (f < 0.32) f = 0.32;
+    // Same erosion grammar as Mount Mercy (baseline 1.0, tight summit guard,
+    // no geometric terrace benches that turn steep pyramids into rings).
+    let f = 1
+      - 0.18 * highFace * dr.carve * (1 - 0.42 * dr.bed)
+      - 0.08 * highFace * clamp01(-er.v * 2.2)
+      - 0.14 * gFace * (1 - gchip)
+      - 0.05 * (1 - highFace) * dr.carve * dr.carve;
+    if (f > 1) f = 1; else if (f < 0.42) f = 0.42;
+    // Gentle summit guard: prevents erosion from wiping the apex while fading
+    // broadly enough (8..93 m, capped at 0.65) to avoid a pinched "neck" below
+    // the tallest horns and let rock crags sculpt right up to the peak tip.
     let gguard = 0;
-    for (let gi = 0; gi < GREAT_MACRO_PEAKS.length; gi++) {
-      const pk = GREAT_MACRO_PEAKS[gi];
-      const gd = 1 - smooth01((Math.hypot(x - pk.x, z - pk.z) - pk.r0 * 0.6) / (pk.r0 * 2.2));
+    for (let gi = 0; gi < GREAT_HORNS.length; gi++) {
+      const pk = GREAT_HORNS[gi];
+      const gd = 0.65 * (1 - smooth01((Math.hypot(x - pk.x, z - pk.z) - 8) / 85));
       if (gd > gguard) gguard = gd;
     }
-    if (gguard > 0) f = f + (0.80 - f) * gguard;
-    // talus aprons — same fill-the-carve-back-in formulation as Mount Mercy,
-    // so the factor stays <= 1 and no additive gate is needed
-    GREAT_TALUS_O.alt = clamp01(h / 380); GREAT_TALUS_O.steep = er.slope;
+    if (gguard > 0) f = f + (1 - f) * gguard;
+    // talus aprons — fill-the-carve-back-in formulation, matching Mount Mercy
+    GREAT_TALUS_O.alt = clamp01(h / 340); GREAT_TALUS_O.steep = er.slope;
     const tl = mtnTalus(x, z, GREAT_TALUS_O, _tlO);
-    f = f + (0.80 - f) * clamp01(0.60 * tl.fill + 0.28 * tl.smooth) * mtnHiGate(h);
-    f *= mtnCirque(x, z, GREAT_MACRO_PEAKS, GREAT_CIRQUE_O);
-    h = Math.max(0, h * f * skirt);
-    // strata benches, one scale up from Mount Mercy's
-    GREAT_TERRACE_O.amount = 0.30 * highFace * smooth01((er.slope - 0.05) / 0.28);
-    h = mtnTerrace(h, x, z, GREAT_TERRACE_O);
-    return h;
+    f = f + (1 - f) * clamp01(0.60 * tl.fill + 0.28 * tl.smooth) * mtnHiGate(h);
+    f *= mtnCirque(x, z, GREAT_HORNS, GREAT_CIRQUE_O);
+    return Math.max(0, h * f * skirt);
   }
-  // Fine face relief for the range — 26-70u, the scale its ~7u/vertex mesh
-  // resolves. Multiplier <= 1 (LAW 1), kept outside the memo.
+  // Fine face relief for the range — 22-52u, kept outside the memo (LAW 1: <= 1).
   function greaterFineA(x, z, h) {
     if (!(h > 14) || !HAS_KIT || !EROSION_V4()) return 1;
-    const alt = smooth01((h - 30) / 220);
-    const a = mtnNoise(x, z, 15, S_GFINE + 7);
-    let f = 1 - 0.014 * alt * (1 - Math.abs(2 * a - 1));
-    // crest crags (2026-09-05): from the coast this range was a row of smooth
-    // cones with radial pleats. Ridged relief at 64 m and 27 m, up to ~6% of
-    // the height on the top half of the massif, breaks the skyline into rock
-    // teeth the way a real crest line is broken. Multiplier <= 1 (LAW 1).
-    const crag = smooth01((h - 120) / 260);
+    const alt = smooth01((h - 26) / 190);
+    const a = mtnNoise(x, z, 13, S_GFINE + 7);
+    let f = 1 - 0.016 * alt * (1 - Math.abs(2 * a - 1));
+    // Ridged rock crags & skyline teeth on upper walls (matching Mount Mercy's jagged silhouettes)
+    const crag = smooth01((h - 85) / 210);
     if (crag > 0) {
-      const r1 = 1 - Math.abs(2 * mtnNoise(x, z, 64, S_GFINE + 11) - 1);
-      const r2 = 1 - Math.abs(2 * mtnNoise(x, z, 27, S_GFINE + 13) - 1);
-      f *= 1 - crag * (0.040 * (1 - r1) + 0.024 * (1 - r2));
+      const r1 = 1 - Math.abs(2 * mtnNoise(x, z, 52, S_GFINE + 11) - 1);
+      const r2 = 1 - Math.abs(2 * mtnNoise(x, z, 22, S_GFINE + 13) - 1);
+      f *= 1 - crag * (0.055 * (1 - r1) + 0.032 * (1 - r2));
     }
     return f;
   }
@@ -1940,8 +2102,8 @@
       const segX = Math.round(300 * DENSG), segZ = Math.round(216 * DENSG);
       let gxs = null, gzs = null;
       if (CBZ.mtnAdaptiveAxis && CBZ.mtnGridGeometry) {
-        const PN = 44, GPEAK = 400;
-        const GAXSIG = CBZ.bakeSig ? CBZ.bakeSig("greater-axes|" + CBZ.bakeHash({ segX: segX, segZ: segZ, A: [GREAT_A_MINX, GREAT_A_MAXX, GREAT_A_MINZ, GREAT_A_MAXZ], cfg: CFGS })) : null;
+        const PN = 44, GPEAK = 360;
+        const GAXSIG = CBZ.bakeSig ? CBZ.bakeSig("greater-axes-v4|" + CBZ.bakeHash({ segX: segX, segZ: segZ, A: [GREAT_A_MINX, GREAT_A_MAXX, GREAT_A_MINZ, GREAT_A_MAXZ], cfg: CFGS })) : null;
         const GAXB = GAXSIG && CBZ.bakeGet ? CBZ.bakeGet("greater-axes", GAXSIG) : null;
         if (GAXB && GAXB.x && GAXB.z) { gxs = new Float64Array(GAXB.x); gzs = new Float64Array(GAXB.z); }
         else {
@@ -1952,7 +2114,7 @@
             const v = greatMacro(x, z); if (v > m) m = v;
           }
           return Math.pow(Math.min(1, m / GPEAK), 0.7);
-        }, { floor: 0.30 });
+        }, { floor: 0.22 });
         gzs = CBZ.mtnAdaptiveAxis(segZ, GREAT_A_MINZ, GREAT_A_MAXZ, function (z) {
           let m = 0;
           for (let k = 0; k <= PN; k++) {
@@ -1960,7 +2122,7 @@
             const v = greatMacro(x, z); if (v > m) m = v;
           }
           return Math.pow(Math.min(1, m / GPEAK), 0.7);
-        }, { floor: 0.30 });
+        }, { floor: 0.22 });
         if (GAXSIG && CBZ.bakePut) CBZ.bakePut("greater-axes", GAXSIG, { x: Float64Array.from(gxs), z: Float64Array.from(gzs) });
         }
         for (let i = 0; i < gxs.length; i++) gxs[i] = gxs[i] + DX - gcx;
@@ -1986,7 +2148,7 @@
       // so rock, plant and snow all collapsed into one value. A real range is
       // THREE separated materials — dark grey-brown rock, saturated green
       // flank, near-white snow — and the separation is the whole picture.
-      const granite = new THREE.Color(0x4c4a47), graniteDark = new THREE.Color(0x21272a);
+      const granite = new THREE.Color(0x4a4946), graniteDark = new THREE.Color(0x1e2326);
       const alpineFoot = new THREE.Color(0x3f5a34);
       // A single flat green over two kilometres of flank reads as paint. The
       // reference's lower slopes are mottled — darker where the forest closes
@@ -2017,7 +2179,7 @@
         try {
           const ax = new Float64Array(pa.count * 2);
           for (let i = 0; i < pa.count; i++) { ax[i * 2] = pa.getX(i); ax[i * 2 + 1] = pa.getZ(i); }
-          GSIG = CBZ.bakeSig("greater-range|" + CBZ.bakeHashArr(ax) + "|" + CBZ.bakeHash({ gcx: gcx, gcz: gcz, DX: DX, DZ: DZ, SKIN: SKIN, STRATA_G: STRATA_G, cfg: CFGS }));
+          GSIG = CBZ.bakeSig("greater-range-v4|" + CBZ.bakeHashArr(ax) + "|" + CBZ.bakeHash({ gcx: gcx, gcz: gcz, DX: DX, DZ: DZ, SKIN: SKIN, STRATA_G: STRATA_G, cfg: CFGS }));
           GBAKE = CBZ.bakeGet("greater-range", GSIG);
           if (GBAKE && !(GBAKE.y && GBAKE.y.length === pa.count && GBAKE.r && GBAKE.r.length === pa.count && GBAKE.c && GBAKE.c.length === colors.length && (!mats || (GBAKE.m && GBAKE.m.length === mats.length)))) GBAKE = null;
         } catch (e) { GSIG = null; GBAKE = null; }
@@ -2041,47 +2203,35 @@
           // real coverage model — same grammar as Mount Mercy, one scale up.
           const bare = mtnStrataTint(rc, wx - DX, wz - DZ, y, slope, faceLight, {
             rock: granite, rockDark: graniteDark,
-            // identical bedding params to greaterMercyMacroA's mtnTerrace call
-            step: 34, dip: 52, dipCell: 1250, dipCell2: 340,
-            slope0: 0.05, slope1: 0.32, salt: S_GSTRATA, aspect: SKIN ? 0 : 1, mixOut: _mixG,
-            // vegetated foothills: the range stands on green, not on scree
-            vegHold: 1 - smooth01((y - 40) / 120), vegSlope: 0.20,
+            // bedding colour bands (no geometric benches on sharp arête faces)
+            step: 22, dip: 36, dipCell: 920, dipCell2: 240,
+            slope0: 0.05, slope1: 0.28, salt: S_GSTRATA, aspect: SKIN ? 0 : 1, mixOut: _mixG,
+            // vegetated foothills down low, transitioning to dark alpine rock
+            // on steep flanks well below the summit (matching Mount Mercy)
+            vegHold: 1 - smooth01((y - 32) / 85), vegSlope: 0.16,
           });
           c.copy(alpineFoot).lerp(alpineMeadow, smooth01((grain - 0.34) / 0.46));
-          c.lerp(alpineBare, smooth01((y - 155) / 190));
-          const scree = smooth01((bedrock - 0.44) / 0.30) * smooth01((slope - 0.07) / 0.14) *
-                        (1 - smooth01((y - 260) / 160));
-          c.lerp(screeCol, scree * 0.5);
-          const rockW = Math.min(0.92, bare * (0.55 + 0.45 * smooth01((bedrock - 0.36) / 0.34)));
+          c.lerp(alpineBare, smooth01((y - 95) / 115));
+          const scree = smooth01((bedrock - 0.42) / 0.30) * smooth01((slope - 0.07) / 0.14) *
+                        (1 - smooth01((y - 210) / 130));
+          c.lerp(screeCol, scree * 0.52);
+          const rockW = Math.min(0.95, bare * (0.62 + 0.38 * smooth01((bedrock - 0.32) / 0.34)));
           c.lerp(rc, rockW);
-          // Same couloir/spine law one scale up (bigger stencil, deeper drop):
-          // this range is the far panorama, and a far range that wears a flat
-          // white cap is the single most artificial thing in the skyline.
-          const gconc = mtnConcavity ? mtnConcavity(gH, wx, wz, 30, 0.05) : 0;
-          // The line was 46 m on a range whose summits stand past 400: seven
-          // eighths of every flank was already under the snow ramp, which is
-          // why the whole massif photographed as one white cardboard cutout
-          // with no geology in it at all. Lifting it to 96 puts the field on
-          // the upper THIRD, where the reference photographs put it, and the
-          // gully term then walks it back down the couloirs to ~22 m — snow
-          // running down the concavities past bare rock, which is the look.
-          const gHold = mtnSlopeAt ? mtnSlopeAt(gH, wx, wz, 30) : null;
+          // Match Mount Mercy's dramatic dark-granite-arête + bright-snowfield
+          // grammar: rich snowfields & bright white couloir veins on upper faces
+          // and bowls, cut through by dark charcoal granite ribs right to the top.
+          const gconc = mtnConcavity ? mtnConcavity(gH, wx, wz, 20, 0.055) : 0;
+          const gHold = mtnSlopeAt ? mtnSlopeAt(gH, wx, wz, 20) : null;
           const cover = mtnSnowCover(wx - DX, wz - DZ, y, slope, faceLight, {
-            // gully 38 (was 74), shed1 0.74 (was 0.54), line 88: the ridged range (see
-            // RIDGES, NOT DOMES) has deeper gullies and steeper crests; the old
-            // numbers filled every low valley white and stripped the summits
-            line: 88, band: 140, aspect: 70, wob: 40, shed0: 0.18, shed1: 0.74, salt: S_GSNOW,
-            concave: gconc, gully: 38, spine: 0.58, patch: 0.85, patchCell: 190,
+            line: 76, band: 115, aspect: 56, wob: 30, shed0: 0.26, shed1: 0.74, salt: S_GSNOW,
+            concave: gconc, gully: 115, spine: 0.48, patch: 0.78, patchCell: 115,
             slopeHold: gHold,
-            // one scale up: 34 u beds, so the ledge lines are the ones a
-            // kilometre-distant eye actually resolves on this range.
-            ledge: 0.18, bedSalt: S_GSTRATA, step: 34, dip: 52, dipCell: 1250, dipCell2: 340,
           });
           if (SKIN) {
             const foot = smooth01((y - 4) / 30);
             mats[i * 4] = cover * foot;
             mats[i * 4 + 1] = rockW * foot;
-            mats[i * 4 + 2] = Math.max(1 - foot, (1 - smooth01((y - 155) / 190)) * (1 - scree * 0.5));
+            mats[i * 4 + 2] = Math.max(1 - foot, (1 - smooth01((y - 95) / 115)) * (1 - scree * 0.52));
             mats[i * 4 + 3] = clamp01(gconc * 1.6);
           } else {
             rc.copy(coldSnow).lerp(snow, 0.68 + faceLight * 0.29);
@@ -2137,10 +2287,10 @@
       }
       geo.computeVertexNormals();
       geo.computeBoundingSphere();
-      // one scale up from Mount Mercy: 34 m beds, coarser relief, and the
-      // fine terms gone by 1.2 km — this range is seen from kilometres away
+      // Crisp alpine skin matching Mount Mercy's rock/snow language and staying
+      // alive out to flight viewing distances (2-6 km) instead of blurring at 2.1x scale.
       const rangeMat = SKIN
-        ? CBZ.alpineSkin({ step: 34, scale: 2.1, snow: 0xdfe5ec, fineFar: 1200, midFar: 5200 })
+        ? CBZ.alpineSkin({ step: 22, scale: 1.25, snow: 0xdde3ea, fineFar: 1600, midFar: 8500 })
         : new THREE.MeshBasicMaterial({
             color: 0xffffff, vertexColors: true, flatShading: false, fog: true,
             polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2,
@@ -2148,17 +2298,11 @@
       // Retain the distant landmark through normal city fog, but let it gain
       // atmospheric depth instead of remaining a full-white cardboard cutout.
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(rangeMat, 0.12);
-      // AERIAL PERSPECTIVE: this is THE far range — the pale, desaturated
-      // blue-white wall standing behind darker foreground headlands in the
-      // reference. Fog at 0.12 keeps it present; this is what makes it read
-      // as being kilometres away rather than as a white cutout parked on the
-      // horizon. Land gate at 6 m: its own vegetated feet stay green.
+      // AERIAL PERSPECTIVE: match Mount Mercy's natural atmospheric curve instead
+      // of washing Greater Mercy 72-85% flat pale-gray at 2.5-4.2 km (where Mount
+      // Mercy right beside it at the exact same distance only gets ~24% haze).
       if (CBZ.terrainAerial) {
-        // MEASURED: on foot the city fog wall is only 760 m and this material
-        // deliberately runs it at 0.12, so at 4 km the range had spent barely
-        // half the fog ramp and still read as a solid near-object. 900→4200 m
-        // is the band that actually exists between the coast and this range.
-        CBZ.terrainAerial(rangeMat, { start: 900, full: 4200, minY: 6, maxY: 40, amount: 0.85 });
+        CBZ.terrainAerial(rangeMat, { start: 2200, full: 9000, minY: 6, maxY: 40, amount: 0.48 });
       }
       // unlit fallback only — darken with the day in step with the lit ground
       // (see terrainDayTint: the luminance seam at the massif's foot was the tell)
@@ -2179,10 +2323,10 @@
       mesh.userData.mountainFamilies = GREAT_MAJOR.length;
       mesh.userData.gaussianLobes = GREAT_LOBES.length;
       root.add(mesh);
-      // far LOD: every 2nd grid line once the camera is 2.2 km from the
-      // range's box (8 m -> 16 m spacing is ~0.4 deg there, under aerial
-      // haze); the strip rule above is re-applied to the coarse cells
-      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 2200, keepY: 0.8, levelOf: REL });
+      // far LOD: keep full crisp arête geometry out to 4.8 km so aircraft views
+      // at 2-4.5 km never collapse into 16 m stair-step triangles; downtown at
+      // 5-6 km still switches to stride-2 where every dropped line is sub-pixel.
+      if (CBZ.mtnIndexLod) CBZ.mtnIndexLod(mesh, { stride: 2, near: 4800, keepY: 0.8, levelOf: REL });
       if (CBZ.registerCityGroundHeight) {
         const gDrawn = CBZ.mtnGridSampler ? CBZ.mtnGridSampler(geo, gcx, gcz) : null;
         if (_snowStream) _gDrawnFn = gDrawn;
