@@ -246,8 +246,9 @@
   }
   // "sitting on this bed" — the perch before the swing and after the unroll
   function bedSeatRef(bed) {
+    const h = bed.top - (bed.y || 0);
     return {
-      cushion: Math.max(0.30, bed.top - (bed.y || 0)), floorBelow: 0, kind: bed.kind || null,
+      cushion: h < 0.14 ? Math.max(0.18, h) : Math.max(0.30, h), floorBelow: 0, kind: bed.kind || null,
       ceiling: bed.ceiling != null ? bed.ceiling - (bed.y || 0) : null,
     };
   }
@@ -471,7 +472,13 @@
         const b = Q.sb * (1 - e);
         const k = sd.reach > 1e-3 ? footFwd(sd.legs, b) / sd.reach : b;
         R.x = sd.B.x + (sd.S.x - sd.B.x) * k; R.z = sd.B.z + (sd.S.z - sd.B.z) * k;
-        R.b = b; R.sink = sd.legs.sink * b;
+        let sink = sd.legs.sink * b;
+        if (sd.ref && sd.ref.cushion != null && sd.ref.cushion < 0.25) {
+          const f0 = footDrop(sd.legs, 0), f1 = footDrop(sd.legs, 1), fb = footDrop(sd.legs, b);
+          const frac = Math.abs(f1 - f0) > 1e-4 ? clamp((fb - f0) / (f1 - f0), 0, 1) : b;
+          sink = sd.legs.sink * frac;
+        }
+        R.b = b; R.sink = sink;
         rigSit(R, ch, sd.ref, b);
       } else {
         R.x = sd.S.x + (sd.B.x - sd.S.x) * e; R.z = sd.S.z + (sd.B.z - sd.S.z) * e;
@@ -507,12 +514,38 @@
       const u = Math.min(1, Q.t / ld.swDur), e = smooth(u);
       const hx = ld.H1.x + (ld.H0.x - ld.H1.x) * e, hy = ld.H1.y + (ld.H0.y - ld.H1.y) * e, hz = ld.H1.z + (ld.H0.z - ld.H1.z) * e;
       R.yaw = ld.Y0 + ld.dy * (1 - e); R.roll = HALF * (1 - e);
-      const sink = ld.sinkP * e;
+      const lowBed = ld.bed && (ld.bed.top - (ld.bed.y || 0)) < 0.25;
+      const sitStart = lowBed ? 0.45 : 0.8;
+      let sink;
+      if (lowBed) {
+        // On a flat beach towel, never apply a negative model.y sink while the
+        // legs are still straight in ch.lying (that drives shins underground).
+        // Ramp sink ONLY once rigSit starts, matched to the exact nonlinear
+        // footDrop(L, sb) curve so soles/shins never dip below the sand.
+        const sb = u >= sitStart ? smooth((u - sitStart) / (1 - sitStart)) : 0;
+        const L = ld.seat && ld.seat.legs;
+        if (L && sb > 0) {
+          const f0 = footDrop(L, 0), f1 = footDrop(L, 1), fb = footDrop(L, sb);
+          const frac = Math.abs(f1 - f0) > 1e-4 ? clamp((fb - f0) / (f1 - f0), 0, 1) : sb;
+          sink = ld.sinkP * frac;
+        } else {
+          sink = ld.sinkP * sb;
+        }
+        axis(R.yaw, R.roll, ld.hipStand + sink, _ax);
+        R.x = hx - _ax.x; R.y = Math.max(ld.bed.y || 0, hy - _ax.y); R.z = hz - _ax.z;
+        R.hip.x = hx; R.hip.y = hy; R.hip.z = hz; R.hipOwn = true;
+        R.sink = u >= sitStart ? sink : null; R.spd = 0;
+        if (u < sitStart) { if (!ch.lying) setLying(R.actor); ch.sitting = false; }
+        else { R.b = sb; rigSit(R, ch, ld.ref, sb); }
+        if (u >= 1) { R.roll = 0; R.b = 1; R.sink = ld.sinkP; rigSit(R, ch, ld.ref, 1); }
+        return u >= 1;
+      }
+      sink = ld.sinkP * e;
       axis(R.yaw, R.roll, ld.hipStand + sink, _ax);
       R.x = hx - _ax.x; R.y = hy - _ax.y; R.z = hz - _ax.z;
       R.hip.x = hx; R.hip.y = hy; R.hip.z = hz; R.hipOwn = true;
       R.sink = sink; R.spd = 0;
-      if (u < 0.8) { if (!ch.lying) setLying(R.actor); ch.sitting = false; }
+      if (u < sitStart) { if (!ch.lying) setLying(R.actor); ch.sitting = false; }
       else { R.b = 1; rigSit(R, ch, ld.ref, 1); }
       if (u >= 1) { R.roll = 0; R.b = 1; rigSit(R, ch, ld.ref, 1); }
       return u >= 1;
@@ -706,18 +739,19 @@
     if (a === CBZ.player) { a.stun = 0; }
   }
   // something bigger took the body (death, KO, a car, a mode change, a stall)
-  function abort(R, stall) {
+  function abort(R, stall, keepTransform) {
     const a = R.actor, ch = charOf(a), g = groupOf(a);
     const cb = R.onAbort, spot = R.spot;
     R.seq = null; R.onDone = null; R.onAbort = null;
     freePlayer(a);
     R.state = "stand"; R.b = null; R.sink = null; R.lean = 0; R.kb = 0;
+    const fallOwns = !!(keepTransform || (a._bf && a._bf.on) || (ch && ch.fall && ch.fall.on) || a.ragdoll);
     if (ch) { rigStand(ch); ch.crouch = false; }
-    if (g) { g.rotation.z = 0; g.rotation.x = 0; }
+    if (g && !fallOwns) { g.rotation.z = 0; g.rotation.x = 0; }
     if (g && g.scale && R.scale != null) g.scale.setScalar(1);
     R.scale = null; R.feet = null; R.V = null;
     if (a === CBZ.player) a.stun = 0;
-    if (stall) handBack(R);
+    if (stall && !fallOwns) handBack(R);
     untrack(R);
     R.sd = R.ld = R.kd = null; R.seat = R.lie = R.kneel = null; R.spot = null;
     if (cb) { try { cb(a, spot); } catch (e) {} }
@@ -798,6 +832,14 @@
       ch.sitting = true; ch.lying = null; ch.seatBlend = null; ch.seatLean = 0;
       if (sd) ch.seatRef = sd.scooted ? sd.ref2 : sd.ref;
     } else if (R.state === "lie") {
+      // If a living NPC's brain flipped them off "sit" (flee, fight, hit, scare,
+      // surrender) without explicitly waking them, start the smooth unroll/rise
+      // sequence instead of fighting peds.js or snapping them upright.
+      if (a !== CBZ.player && a.state && a.state !== "sit") {
+        if (CBZ.propWake) CBZ.propWake(a);
+        else MV.stand(a);
+        return;
+      }
       const ld = R.lie;
       if (ld) { R.x = ld.Lp.x; R.y = ld.Lp.y; R.z = ld.Lp.z; R.yaw = ld.f; }
       R.roll = HALF; R.sink = null;
@@ -1512,6 +1554,12 @@
     live.length = 0;
   };
 
+  MV.releaseToFall = function (a) {
+    const R = a && a._pz;
+    if (!R) return false;
+    if (R.seq || R.state !== "stand") { abort(R, false, true); return true; }
+    return false;
+  };
   MV.seatLegs = seatLegs;
   MV.footFwd = footFwd;
   MV.footDrop = footDrop;

@@ -4014,7 +4014,12 @@
       const isBlunt = cLow === "beaten" || cLow.indexOf("beaten to") === 0 || cLow === "finished off";
       const isBled = cLow === "bled out";
       const goreAmt = isBoom ? 1.9 : (isHead ? 1.3 : 1.0);
-      CBZ.gore(ped.pos.x, ped.pos.y + 1.0, ped.pos.z, {
+      const gx = (ped._propLie || (ped.char && ped.char.lying)) && imp && imp.point ? imp.point.x : ped.pos.x;
+      const gy = (ped._propLie || (ped.char && ped.char.lying))
+        ? (imp && imp.point ? imp.point.y : ped.pos.y + 0.25)
+        : ped.pos.y + 1.0;
+      const gz = (ped._propLie || (ped.char && ped.char.lying)) && imp && imp.point ? imp.point.z : ped.pos.z;
+      CBZ.gore(gx, gy, gz, {
         dir, amount: goreAmt, cloth: ped.outfit, skin: ped.skin,
         actor: ped, imp: imp || null, cause: cause || "",
         head: isHead, explosion: isBoom,
@@ -4370,7 +4375,9 @@
     // WHO YOU STARTED ON: your dog (city/dogbrain.js) and anyone else on
     // your side reads this stamp to join in
     if (att.isPlayer || att === CBZ.player || (CBZ.city && att === CBZ.city.playerActor)) tgt._pHitT = CBZ.now;
-    if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
+    if (tgt._propLie || tgt._propBed) {
+      if (!down && CBZ.propWake) { try { CBZ.propWake(tgt); } catch (e) {} }
+    } else if (tgt.char && tgt.char.sitting) leaveSit(tgt);   // a struck desk worker is off the seat NOW (C3 interrupt)
     if (down) { tgt.rage = null; return; }
     tgt.alarmed = Math.max(tgt.alarmed || 0, 6); tgt.fear = Math.min(10, (tgt.fear || 0) + 2);
     tgt.mem = att;                                     // who did it: the threat the brain reads
@@ -7004,6 +7011,7 @@
       case "hurry": vAway(ped, sx, sz, 12, 5); vHurry(ped, 1.7, 5); ped.fear = Math.min(10, (ped.fear || 0) + 1.5); return true;
       case "sprint": {
         if (ped._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(ped, { state: "flee" }); } catch (e) {} }
+        else if ((ped._propBed || ped._propLie) && CBZ.propWake) { try { CBZ.propWake(ped); } catch (e) {} }
         else if ((ped._propSeat || ped._deskAnchor) && CBZ.propStand) { try { CBZ.propStand(ped); } catch (e) {} }
         ped.surrender = false; ped.surrenderT = 0; ped.poseHandsUp = false; ped.rage = null;
         ped.fear = Math.max(ped.fear || 0, 8); ped.alarmed = Math.max(ped.alarmed || 0, 5);
@@ -7197,6 +7205,7 @@
     // re-asserted every frame, so anything short of a detach is a body running
     // on the spot in its chair.
     if (a._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(a, { state: "flee" }); } catch (e) {} }
+    else if ((a._propBed || a._propLie) && CBZ.propWake) { try { CBZ.propWake(a); } catch (e) {} }
     else if ((a._propSeat || a._deskAnchor) && CBZ.propStand) { try { CBZ.propStand(a); } catch (e) {} }
     a.surrender = false; a.surrenderT = 0; a.poseHandsUp = false; a.poseAimBack = false;
     a.rage = null; a.pause = 0;
@@ -7254,7 +7263,7 @@
         const freshAim = !ped.poseAimBack;
         if (ped.state !== "fight") { ped.poseAimBack = true; ped.poseHandsUp = false; }
         if (freshAim && CBZ.voice) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, how: "draw" });
-      } else if (ped._npcAttached || ped._propSeat || ped._deskAnchor || ped.state === "sit" || ped.aggr >= (B.violent || 0.88)) {
+      } else if (ped._npcAttached || ped._propSeat || ped._propBed || ped._propLie || ped._deskAnchor || ped.state === "sit" || ped.aggr >= (B.violent || 0.88)) {
         // A HELD BODY GETS THE BRANCH, NOT THE FREEZE. Everyone in a seat used
         // to land on markGunpoint alone, which is why a stadium, a gate lounge
         // and an office floor all reacted to a levelled gun by sitting
@@ -7556,6 +7565,18 @@
     // clearing" its half-folded sit here would fight it every frame.
     if (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(ped)) return;
     const st = ped.state;
+    // LYING INTERRUPT: a sunbather / sleeper whose state flipped off "sit"
+    // (shot, alarmed, panicked, scared, surrendering) must smoothly wake via
+    // propWake instead of stepping upright or fighting moves_posture's hold.
+    if (ped._propLie || (ped.char && ped.char.lying)) {
+      if (st !== "sit") {
+        if (CBZ.propWake) { try { CBZ.propWake(ped); } catch (e) {} }
+        return;
+      }
+      ped.speed = 0;
+      if (animate) animChar(ped.char, 0, dt);
+      return;
+    }
     // SIT INTERRUPT (C3): a seated desk worker stays in state "sit" only while
     // nothing pulled it out. think() runs before move() and flips the state to
     // flee/fight/confront/surrender on ANY threat/hit/gunpoint; a hit also routes

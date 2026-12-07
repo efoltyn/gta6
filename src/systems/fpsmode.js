@@ -3547,10 +3547,12 @@
   // head end (for the decap read). The other games test the lying rig itself.
   const CORPSE_R = 0.62;        // prone body is a low fat sausage
   // a living man lying on the floor: knocked out / down (a.ko, the prison and
-  // city brains), in the keyed fall (meleeposes), or in his collapse (bodyfall)
+  // city brains), in the keyed fall (meleeposes), in his collapse (bodyfall),
+  // or sunbathing / sleeping on a towel, bed, or lounger (propuse / moves_posture)
   function lyingLiving(a) {
     if (!a || a.dead) return false;
     if (a.ko > 0) return true;
+    if (a._propLie || (a.char && a.char.lying)) return true;
     const f = a.char && a.char.fall;
     if (f && f.on && f.phase !== "getup") return true;
     return !!(a._bf && a._bf.on);
@@ -3566,8 +3568,9 @@
     const ch = a.char;
     if (!ch || !ch.head || !ch.parts || !ch.parts.ll || !ch.parts.rl) return -1;
     const gp = a.group.position;
-    // cheap reject: nothing of a lying man is 1.6 m from his root
-    if (sphereEntry(origin, dir, gp.x, (gp.y || 0) + 0.4, gp.z, 1.6, maxT) < 0) return -1;
+    // cheap reject: a prop-lying rig has its root at its FEET so the head sits ~1.8 m away
+    if (sphereEntry(origin, dir, gp.x, (gp.y || 0) + 0.4, gp.z, 2.4, maxT) < 0) return -1;
+    a.group.updateMatrixWorld(true);
     ch.head.getWorldPosition(_cH);
     ch.parts.ll.getWorldPosition(_cP);
     const hx = _cP.x, hy = _cP.y, hz = _cP.z;
@@ -3575,11 +3578,14 @@
     _cP.set((hx + _cP.x) / 2, (hy + _cP.y) / 2, (hz + _cP.z) / 2);   // the pelvis
     let bd = -1;
     _corpseHead = false;
+    // 0 = head, 1 = chest/shoulders (kept clear of the skull so headshots don't
+    // get swallowed by an oversized chest sphere), 2 = pelvis, 3 = thighs, 4 = shins
+    const TS = [0.0, 0.58, 1.0, 1.48, 1.95];
+    const RS = [0.21, 0.23, 0.26, 0.22, 0.20];
     for (let i = 0; i < 5; i++) {
-      // 0 = the head, 2 = the hips, 4 = the knees/shins
-      const t = i / 2;
+      const t = TS[i];
       const x = _cH.x + (_cP.x - _cH.x) * t, y = _cH.y + (_cP.y - _cH.y) * t, z = _cH.z + (_cP.z - _cH.z) * t;
-      const d = sphereEntry(origin, dir, x, y, z, i === 0 ? 0.2 : i < 3 ? 0.3 : 0.2, maxT);
+      const d = sphereEntry(origin, dir, x, y, z, RS[i], maxT);
       if (d >= 0 && (bd < 0 || d < bd)) { bd = d; _corpseHead = i === 0; }
     }
     return bd;
@@ -3902,9 +3908,12 @@
     const f = a.char && a.char.fall;
     const kneeling = !!(f && f.on && f.phase !== "getup" && (f.variant === "kneel" || f.variant === "liver"));
     if (lyingLiving(a) && !kneeling) {
-      if (CBZ.bodyFall && shotDir) CBZ.bodyFall.poke(a, shotDir.x, shotDir.z, 3 + 2 * cal, hit.point);
+      if (a._bf && a._bf.on && CBZ.bodyFall && shotDir) CBZ.bodyFall.poke(a, shotDir.x, shotDir.z, 3 + 2 * cal, hit.point);
       return true;
     }
+    // Mid-getup / posture transition (e.g. rolling up off a beach towel): never
+    // abort the transition into a standing stagger or knee-knockdown pop.
+    if (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(a)) return true;
     _shotO.point = hit.point || null; _shotO.dir = shotDir || null; _shotO.cal = cal;
     _shotO.wkey = w.key || ""; _shotO.dist = hit.dist || 0;
     _shotO.share = w.pellets > 1 ? 1 / w.pellets : 1; _shotO.head = !!hit.head;
@@ -4000,7 +4009,14 @@
         CBZ.cityAlarm && CBZ.cityAlarm(a.pos.x, a.pos.z, supp ? 6 : 16, 1, CBZ.city.playerActor);
         // a living man takes the round on his rig: zone, caliber, steps
         // (CBZ.verbs.shot); the old slide + limb flail only for a body with no rig
+        const wasPropLying = !!(a._propLie || a._propBed || (a.char && a.char.lying));
         if (!shotLiving(a, hit, w, shotDir, cal)) CBZ.body && CBZ.body.hit(a, { fromX: fx, fromZ: fz, dir: dir, force: force * (hit.head ? 1.2 : 1) });
+        // A surviving sunbather / sleeper smoothly rolls up via propWake instead
+        // of popping instantaneously to standing or surrendering flat on a towel.
+        if (wasPropLying) {
+          a.surrender = false; a.surrenderT = 0; a.poseHandsUp = false;
+          if (CBZ.propWake) { try { CBZ.propWake(a); } catch (e) {} }
+        }
         // getting shot provokes fight-or-flight. ANYONE HOLDING A GUN shoots BACK —
         // a person who's strapped and gets hit draws and returns fire (self-defence),
         // even a normally-meek civilian. Only the UNARMED + non-bold flee.

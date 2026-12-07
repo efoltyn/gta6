@@ -1369,6 +1369,29 @@
     const his = strikeOf(t);
     if (his) finish(his, true);
     if (!ch || !MP) { if (!B.isPlayer) t.ko = Math.max(t.ko || 0, o.dur || 2.5); return true; }
+    const dur = o.dur != null ? o.dur : 2.0;
+    const grp = t.group || (ch && ch.group);
+    const wasLying = !!(t._propLie || ch.lying || (grp && Math.abs(grp.rotation.z || 0) > 0.9));
+    if (wasLying && !B.isPlayer) {
+      const dir0 = o.dir || null;
+      if (CBZ.body && CBZ.body.knockdown) {
+        // Arm grapple + bodyFall together so grapple owns BF.tick and peds.js
+        // never runs animChar / refundSeatSolve over the lying collapse pose.
+        CBZ.body.knockdown(t, { dir: dir0, force: 1, t: dur });
+      } else if (CBZ.bodyFall && CBZ.bodyFall.start) {
+        CBZ.bodyFall.start(t, {
+          alreadyLying: true,
+          dirX: dir0 ? dir0.x : 0, dirZ: dir0 ? dir0.z : 0,
+          ko: o.ko !== false, hold: false, dur: dur, dead: false,
+        });
+      }
+      dropReel(t);
+      const times0 = MP.fallTimes("back");
+      if (!o.noKo) t.ko = Math.max(t.ko || 0, dur + times0.getup);
+      for (let i = falls.length - 1; i >= 0; i--) if (falls[i].a === t) falls.splice(i, 1);
+      falls.push({ a: t, B, gt: times0.getup, noKo: !!o.noKo });
+      return true;
+    }
     const yaw = B.yaw(), c = Math.cos(yaw), s = Math.sin(yaw);
     const dir = o.dir || null;
     const dx = dir ? dir.x : -Math.sin(yaw), dz = dir ? dir.z : -Math.cos(yaw);
@@ -1376,7 +1399,6 @@
     // pushed back → on his back; hit from behind → on his face
     const variant = o.variant || (lz > 0.35 ? "face" : "back");
     const side = o.side || (lx >= 0 ? 1 : -1);
-    const dur = o.dur != null ? o.dur : 2.0;
     MP.startFall(ch, { variant, side, ko: o.ko !== false, dur });
     dropReel(t);
     const times = MP.fallTimes(variant);
@@ -1508,8 +1530,8 @@
     if (!t) return false;
     const B = bod(t), ch = B && B.ch, MP = MPf();
     if (!ch || !MP || !B.pos || B.dead() || !ch.parts || !ch.parts.la) return false;
-    // a seated / carried / held body is somebody else's to move
-    if (t._npcAttached || ch.sitting || (typeof V.held === "function" && V.held(t))) return false;
+    // a seated / lying / transitioning / carried / held body is somebody else's to move
+    if (t._npcAttached || ch.sitting || ch.lying || t._propLie || (CBZ.moves && CBZ.moves.busy && CBZ.moves.busy(t)) || (typeof V.held === "function" && V.held(t))) return false;
     if (B.isPlayer && CBZ.fps && CBZ.fps.active) return false;    // first person: the lens takes it (shake), not a pose
     // knocked flat by something that is not the rig's own fall: grapple's body
     if (!(ch.fall && ch.fall.on) && B.down()) return false;

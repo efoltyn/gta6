@@ -250,11 +250,96 @@
       dur: o.dur, style: rd.style, rate: rd.rate, seed });
     return "new";
   }
+  let _lyH = null, _lyL = null, _lyR = null;
   function start(a, o) {
     o = o || {};
     const ch = rigOf(a), g = grpOf(a), M = MP();
     if (!ch || !g || !ch.parts || !M || !M.startFall) return null;
     const pos = g.position;
+    // ALREADY LYING ON A TOWEL / BED / LOUNGER (moves_posture lie):
+    // Keep the body flat right where it lies instead of snapping upright to
+    // play a standing collapse! Convert its feet-origin + roll=90deg posture
+    // seamlessly into bodyfall's hips-origin lieBack pose at phase="down".
+    const bed = a._propBed || (a._pz && a._pz.spot && a._pz.spot.lieY != null ? a._pz.spot : null);
+    const unrolling = !!(a._pz && a._pz.seq && a._pz.seq.names[a._pz.seq.i] === "unroll");
+    const wasLying = !!(o.alreadyLying || a._propLie || unrolling || (ch && ch.lying) || Math.abs(g.rotation.z || 0) > 0.9);
+    if (wasLying) {
+      let px = pos.x, pz = pos.z, ux = -Math.cos(g.rotation.y || 0), uz = Math.sin(g.rotation.y || 0);
+      const THREE = typeof window !== "undefined" ? window.THREE : null;
+      if (THREE && ch.head && ch.parts.ll && ch.parts.rl) {
+        if (!_lyH) { _lyH = new THREE.Vector3(); _lyL = new THREE.Vector3(); _lyR = new THREE.Vector3(); }
+        g.updateMatrixWorld(true);
+        ch.head.getWorldPosition(_lyH);
+        ch.parts.ll.getWorldPosition(_lyL);
+        ch.parts.rl.getWorldPosition(_lyR);
+        px = (_lyL.x + _lyR.x) * 0.5;
+        pz = (_lyL.z + _lyR.z) * 0.5;
+        const dhx = _lyH.x - px, dhz = _lyH.z - pz, dhl = Math.hypot(dhx, dhz);
+        if (dhl > 0.15) { ux = dhx / dhl; uz = dhz / dhl; }
+      } else {
+        const hs = (ch.hipY > 0 ? ch.hipY : 0.95) * ((g.userData && g.userData.humanScale) || 1);
+        px = pos.x + ux * hs;
+        pz = pos.z + uz * hs;
+      }
+      // Release furniture / posture lock cleanly without standing the body up
+      if (CBZ.moves && CBZ.moves.releaseToFall) CBZ.moves.releaseToFall(a);
+      if (CBZ.propSeatRelease) CBZ.propSeatRelease(a);
+      a._propLie = false;
+      ch.lying = null; ch.sitting = false; ch.seatRef = null; ch.seatBlend = null; ch.postureSink = null;
+      ch._seatSunk = 0; ch._mMy = 0; ch._mMz = 0; ch._mMx = 0; ch._mMr = 0;
+      if (ch.model) { ch.model.position.set(0, 0, 0); ch.model.rotation.set(0, 0, 0); }
+
+      let dx = o.dirX, dz = o.dirZ;
+      if (!(Number.isFinite(dx) && Number.isFinite(dz)) || (dx === 0 && dz === 0)) {
+        if (o.fromX != null && o.fromZ != null) { dx = px - o.fromX; dz = pz - o.fromZ; }
+        else { dx = 0; dz = 0; }
+      }
+      const dl = Math.hypot(dx, dz);
+      if (dl > 1e-6) { dx /= dl; dz /= dl; }
+      const seed = a._deathSeed != null ? a._deathSeed : (a._deathSeed = Math.random() * 6.28);
+      const rd = readRound(o, 0, seed);
+      const dead = !!(o.dead || a.dead);
+      const yawNew = Math.atan2(-ux, -uz);          // lieBack puts head along (-sin yaw, -cos yaw) = (ux, uz)
+      const gyBase = floorAt(px, pz, (pos.y || 0) + 0.6);
+      const bedTop = (bed && bed.top != null && bed.top > gyBase + 0.10)
+        ? { top: bed.top, x: bed.x, z: bed.z, r: Math.max(1.2, (bed.len || 2.0) * 0.65) }
+        : null;
+      const towelTop = (!bedTop && bed && bed.kind === "towel" && bed.top != null)
+        ? { top: bed.top - 0.008, x: bed.x, z: bed.z, r: Math.max(1.0, (bed.len || 1.8) * 0.62) }
+        : null;
+      const pyNew = bedTop ? Math.max(gyBase, bedTop.top) : (towelTop ? Math.max(gyBase, towelTop.top) : gyBase);
+
+      pos.x = px; pos.y = pyNew; pos.z = pz;
+      if (a.pos && a.pos !== pos) { a.pos.x = px; a.pos.y = pyNew; a.pos.z = pz; }
+      if (g.rotation.order !== "YXZ") g.rotation.order = "YXZ";
+      g.rotation.set(0, yawNew, 0);
+      ch.punchT = 0; ch.kickT = 0;
+
+      const T = M.fallTimes("back", "", 1).fall;
+      M.startFall(ch, { variant: "back", side: 1, ko: dead || o.ko !== false, hold: dead || o.hold !== false, dur: o.dur, style: "", rate: 1, seed });
+      const fl = ch.fall;
+      fl.dead = dead;
+      fl.t = T;
+      fl.phase = "down";
+      fl.snap = true;
+      roundKick(ch, g, o, dx, dz, Math.max(0.75, rd.E || 0.9));
+      M.react(ch, 0.001, false, ch.low || {});
+      if (CBZ.human && CBZ.human.clampNeck) CBZ.human.clampNeck(ch.neck);
+      if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+      if (CBZ.charAnkleSolve) CBZ.charAnkleSolve(ch, 0.001, false);
+
+      const R = a._bf = a._bf || {};
+      R.on = true; R.asleep = false; R.dead = dead;
+      R.variant = "back"; R.side = 1; R.style = "";
+      R.yaw0 = yawNew; R.drift = 0; R.hx = ux; R.hz = uz;
+      R.vx = dx * 0.18; R.vz = dz * 0.18;
+      R.t = T; R.still = 0; R.fallT = T;
+      R.tx0 = 0; R.tz0 = 0; R.seed = seed;
+      R.bedTop = bedTop;
+      R.towelTop = towelTop;
+      return R;
+    }
+
     // what carries him: the round/blow along its line, plus his own motion
     let dx = o.dirX, dz = o.dirZ;
     if (!(Number.isFinite(dx) && Number.isFinite(dz)) || (dx === 0 && dz === 0)) {
@@ -340,6 +425,8 @@
     R.fallT = M.fallTimes(P.variant, rd.style, rd.rate).fall;   // seconds, on this death's clock
     R.tx0 = g.rotation.x || 0; R.tz0 = g.rotation.z || 0;   // any tumble it arrives with eases out
     R.seed = seed;
+    R.bedTop = null;
+    R.towelTop = null;
     return R;
   }
   /* A RIG ONTO THE FLOOR WITHOUT THE ROOT (the player: physics.js owns his
@@ -482,8 +569,14 @@
       } else { pos.x += R.vx * dt; pos.z += R.vz * dt; }
     }
     // ---- the ground under the hips, and the lie across the slope / step ----
-    const gy = floorAt(pos.x, pos.z, pos.y + 0.5);
+    let gy = floorAt(pos.x, pos.z, pos.y + 0.5);
+    if (R.bedTop && Math.hypot(pos.x - R.bedTop.x, pos.z - R.bedTop.z) <= R.bedTop.r) {
+      gy = Math.max(gy, R.bedTop.top);
+    } else if (R.towelTop && Math.hypot(pos.x - R.towelTop.x, pos.z - R.towelTop.z) <= R.towelTop.r) {
+      gy = Math.max(gy, R.towelTop.top);
+    }
     pos.y = gy;
+    if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
     const ends = lieEnds(R);
     const ya = g.rotation.y, s = Math.sin(ya), c = Math.cos(ya);
     const hsg = R.variant === "face" ? 1 : -1;               // head along +forward (face) or -forward (back)

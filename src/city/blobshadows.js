@@ -42,8 +42,9 @@
       const ctx = c.getContext && c.getContext("2d");
       if (ctx) {
         const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 31);
-        grad.addColorStop(0, "rgba(0,0,0,0.55)");
-        grad.addColorStop(0.6, "rgba(0,0,0,0.34)");
+        grad.addColorStop(0, "rgba(0,0,0,0.34)");
+        grad.addColorStop(0.55, "rgba(0,0,0,0.16)");
+        grad.addColorStop(0.85, "rgba(0,0,0,0.03)");
         grad.addColorStop(1, "rgba(0,0,0,0)");
         ctx.fillStyle = grad; ctx.fillRect(0, 0, 64, 64);
         tex = new THREE.CanvasTexture(c);
@@ -53,7 +54,7 @@
     if (!tex || !THREE.MeshBasicMaterial) return (CBZ._blobShadowMat = null);
     CBZ._blobShadowMat = new THREE.MeshBasicMaterial({
       map: tex, transparent: true, depthWrite: false,            // never occludes, never z-buffers
-      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,   // sits beneath blood decals (-2/-4)
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -3,   // beats beach sand (-1/-2), sits beneath gore decals
     });
     return CBZ._blobShadowMat;
   };
@@ -70,6 +71,7 @@
   const free = new Int32Array(CAP); let freeTop = 0;   // free-slot stack (no allocation, ever)
   let dum = null;                            // the ONE matrix-compose scratch (built with the mesh —
   let HIDE = null;                           // headless THREE stubs lack Matrix4, so never at module scope)
+  let _UP = null, _N = null, _qBase = null, _qYaw = null, _qTilt = null, _vH = null, _vL = null, _vR = null;
   let pedCur = 0, carCur = 0, copCur = 0;    // rolling scan cursors (time-slicing)
 
   function build() {
@@ -77,6 +79,14 @@
     if (!THREE.InstancedMesh || !THREE.PlaneGeometry || !THREE.Matrix4 || !CBZ.scene) return;   // headless → render no-op
     const mat = CBZ.blobShadowMat(); if (!mat) return;
     dum = new THREE.Object3D();
+    _UP = new THREE.Vector3(0, 1, 0);
+    _N = new THREE.Vector3(0, 1, 0);
+    _qBase = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0));
+    _qYaw = new THREE.Quaternion();
+    _qTilt = new THREE.Quaternion();
+    _vH = new THREE.Vector3();
+    _vL = new THREE.Vector3();
+    _vR = new THREE.Vector3();
     HIDE = new THREE.Matrix4();
     HIDE.makeScale(0.0001, 0.0001, 0.0001); HIDE.setPosition(0, -4000, 0);
     mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), mat, CAP);
@@ -150,9 +160,49 @@
     if (CBZ.groundAt) {
       let s = NaN;
       try { s = +CBZ.groundAt(x, z, objY != null ? objY + 0.45 : undefined); } catch (e) { s = NaN; }
-      if (isFinite(s) && s > g + 0.004) return s + 0.012;
+      if (isFinite(s) && s > g + 0.004) return s;
     }
     return g;
+  }
+
+  function setOrientedBlob(x, gy, z, yaw, sx, sy, objY) {
+    const d = 0.45;
+    const gx0 = blobGroundY(x - d, z, objY), gx1 = blobGroundY(x + d, z, objY);
+    const gz0 = blobGroundY(x, z - d, objY), gz1 = blobGroundY(x, z + d, objY);
+    const dgx = (gx1 - gx0) / (2 * d), dgz = (gz1 - gz0) / (2 * d);
+    // Reject step discontinuities (kerbs / edges) so the shadow never tilts vertically
+    if (Math.abs(dgx) < 0.65 && Math.abs(dgz) < 0.65) {
+      _N.set(-dgx, 1, -dgz).normalize();
+      _qTilt.setFromUnitVectors(_UP, _N);
+    } else {
+      _qTilt.identity();
+    }
+    _qYaw.setFromAxisAngle(_UP, yaw);
+    dum.position.set(x, gy, z);
+    dum.quaternion.copy(_qTilt).multiply(_qYaw).multiply(_qBase);
+    dum.scale.set(sx, sy, 1);
+    dum.updateMatrix();
+  }
+
+  function lyingCenterAxis(o) {
+    const ch = o && o.char;
+    if (ch && ch.head && ch.parts && ch.parts.ll && ch.parts.rl) {
+      if (o.group && o.group.updateMatrixWorld) o.group.updateMatrixWorld(false);
+      ch.head.getWorldPosition(_vH);
+      ch.parts.ll.getWorldPosition(_vL);
+      ch.parts.rl.getWorldPosition(_vR);
+      const px = (_vL.x + _vR.x) * 0.5, pz = (_vL.z + _vR.z) * 0.5;
+      const hx = _vH.x - px, hz = _vH.z - pz;
+      if (hx * hx + hz * hz > 0.04) {
+        return {
+          x: px + hx * 0.06,
+          z: pz + hz * 0.06,
+          yaw: Math.atan2(hx, hz),
+        };
+      }
+    }
+    const yw = o.char && o.char.group ? o.char.group.rotation.y : 0;
+    return { x: o.pos.x, z: o.pos.z, yaw: yw };
   }
 
   // every held slot recomposes its quad each frame (position/yaw/scale only —
@@ -161,10 +211,57 @@
     for (let s = 0; s < CAP; s++) {
       const o = owner[s]; if (!o) continue;
       if (kind[s] === 2 ? !carAlive(o) : !pedAlive(o)) { release(s); continue; }
-      const x = o.pos.x, z = o.pos.z, oy = o.pos.y || 0;
+      let x = o.pos.x, z = o.pos.z, oy = o.pos.y || 0;
       const dx = x - ppx, dz = z - ppz;
       if (dx * dx + dz * dz > DROP2) { release(s); continue; }   // recycle by distance
-      const surfY = blobGroundY(x, z, oy);
+
+      if (kind[s] === 2) {
+        const surfY = blobGroundY(x, z, oy);
+        const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
+        const lift = Math.max(0, oy - surfY);
+        if (overWater || lift > 4.5) { mesh.setMatrixAt(s, HIDE); continue; }
+        const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
+        const dims = o.dims;
+        setOrientedBlob(
+          x, surfY + 0.012, z, o.group.rotation.y || 0,
+          ((dims && dims.width) || 2.2) * 1.06 * airScale,
+          ((dims && dims.length) || 4.5) * 1.02 * airScale,
+          oy
+        );
+        mesh.setMatrixAt(s, dum.matrix);
+        continue;
+      }
+
+      // Ped/cop: hide ground blob when sitting in furniture or lying on a raised bed/lounger
+      const bed = o._propBed;
+      const raisedBed = !!(bed && (bed.top != null ? (bed.top - (bed.y || 0)) > 0.14 : false));
+      const bfBed = !!(o._bf && o._bf.on && o._bf.bedTop);
+      if (raisedBed || bfBed || o._propSeat || (o.char && o.char.sitting)) {
+        mesh.setMatrixAt(s, HIDE);
+        continue;
+      }
+
+      const isPropLie = !!(o._propLie || (o.char && o.char.lying));
+      const fallDown = !!(o.char && o.char.fall && o.char.fall.on && o.char.fall.phase !== "getup" &&
+        o.char.fall.variant !== "kneel" && o.char.fall.variant !== "liver");
+      const isLying = !!(o.dead || o.ko > 0 || isPropLie || fallDown || (o._bf && o._bf.on));
+
+      let yaw = 0, sx = 0.82, sy = 0.78, gyOff = 0.009;
+      if (isLying) {
+        const ca = lyingCenterAxis(o);
+        x = ca.x; z = ca.z; yaw = ca.yaw;
+      }
+      let surfY = blobGroundY(x, z, oy);
+      const bfTowel = o._bf && o._bf.towelTop;
+      if (bed && bed.kind === "towel" && bed.top != null) {
+        // towel quad is drawn at bed.y + 0.012 (bed.top is +0.02): sit 4 mm over the cloth, never floating
+        surfY = Math.max(surfY, bed.top - 0.008);
+        gyOff = 0.004;
+      } else if (bfTowel && Math.hypot(x - bfTowel.x, z - bfTowel.z) <= bfTowel.r) {
+        // dead/downed sunbather who died right on a beach towel: keep contact shadow 4 mm over the cloth
+        surfY = Math.max(surfY, bfTowel.top);
+        gyOff = 0.004;
+      }
       // Never float a ground shadow over open water, or far below an airborne body
       const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z) && surfY <= 0.25);
       const lift = Math.max(0, oy - surfY);
@@ -173,25 +270,20 @@
         continue;
       }
       const airScale = lift > 0.25 ? Math.max(0.25, 1 - (lift - 0.25) / 4.25) : 1;
-      const gy = surfY + 0.014;
-      dum.position.set(x, gy, z);
-      if (kind[s] === 2) {
-        // car: stretched ellipse under the chassis, following the yaw —
-        // sized off the car's REAL footprint when vehicles.js stamped dims.
-        const dims = o.dims;
-        dum.rotation.set(-Math.PI / 2, 0, o.group.rotation.y);
-        dum.scale.set(((dims && dims.width) || 2.2) * 1.1 * airScale, ((dims && dims.length) || 4.5) * 1.05 * airScale, 1);
-      } else if (o.dead) {
-        // corpse: long smear aligned under the lying body
-        dum.rotation.set(-Math.PI / 2, 0, o.char && o.char.group ? o.char.group.rotation.y : 0);
-        dum.scale.set(1.5 * airScale, 2.3 * airScale, 1);
+      if (isPropLie) {
+        // Sunbather / sleeper on flat ground or towel: tight subtle contact under torso & legs
+        sx = 0.56 * airScale;
+        sy = 1.48 * airScale;
+      } else if (isLying) {
+        // Corpse / downed body: realistic human contact footprint aligned with actual body
+        sx = 0.72 * airScale;
+        sy = 1.68 * airScale;
       } else {
-        // walker: round contact blob, pressed a touch wider when moving fast
-        const ss = (1.15 + Math.min(1, (o.speed || 0) * 0.2) * 0.2) * airScale;
-        dum.rotation.set(-Math.PI / 2, 0, 0);
-        dum.scale.set(ss, ss * 0.94, 1);
+        // Standing / walking ped: tight contact shadow directly under the feet
+        const ss = (0.82 + Math.min(1, (o.speed || 0) * 0.15) * 0.12) * airScale;
+        sx = ss; sy = ss * 0.94;
       }
-      dum.updateMatrix();
+      setOrientedBlob(x, surfY + gyOff, z, yaw, sx, sy, oy);
       mesh.setMatrixAt(s, dum.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true;

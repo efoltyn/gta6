@@ -314,7 +314,7 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_clean2|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
@@ -509,8 +509,8 @@
           c = mix3(c, C.sandBleach, Math.min(1, dh * 1.4));                        // wind-bleached dune crest
           c = mix3(c, C.sandChurn, 0.55 * ss(rampStart(x) + 3, rampStart(x) + 6, d) * ss(7, 11, dl) * (1 - dh)); // trampled backshore
           if (d < BWK.d1 + 0.5 && x > BWK.x0 && x < BWK.x1) c = mix3(c, C.sandShade, 0.6);  // under the boardwalk
-          const wr = Math.exp(-Math.pow((dl - (6.9 + 0.8 * (vn(x, 0, 23, 0x7a3) - 0.5))) / 0.55, 2));
-          c = mix3(c, C.sandWrack, 0.65 * wr);                                       // the strandline stain
+          const wr = Math.exp(-Math.pow((dl - (6.9 + 0.8 * (vn(x, 0, 23, 0x7a3) - 0.5))) / 0.85, 2));
+          c = mix3(c, C.sandWrack, 0.22 * wr);                                       // gentle damp-tide tint (no dark streak)
           col[k * 3] = Math.min(255, Math.max(0, Math.round(c[0] * grain * 255)));
           col[k * 3 + 1] = Math.min(255, Math.max(0, Math.round(c[1] * grain * 255)));
           col[k * 3 + 2] = Math.min(255, Math.max(0, Math.round(c[2] * grain * 255)));
@@ -1145,7 +1145,10 @@
           towel(tx, d + 0.6 + (rng() - 0.5) * 0.5, Math.PI / 2 + yaw, TOWEL[(rng() * TOWEL.length) | 0]);
         }
         if (rng() < 0.55) deckchair(x + (rng() < 0.5 ? -2.3 : 2.3), d - 1.4, SEAWARD + (rng() - 0.5) * 0.5, [0xe24b4b, 0x3c6fd6, 0xf2c43d, 0x4caf6e][(rng() * 4) | 0]);
-        lootSpots.push({ x: x + (rng() < 0.5 ? -0.55 : 0.6), d: d + 1.6 + rng() * 0.4, bag: i >= 3 });
+        // Place cooler/bag cleanly beside the umbrella pole on the landward side, clear of both towels/sunbathers
+        const lootSide = rng() < 0.5 ? -0.55 : 0.6;
+        const lootOff = rng() * 0.35;
+        lootSpots.push({ x: x + lootSide, d: d - 0.85 - lootOff, bag: i >= 3 });
       });
       // ---- a hotel rental row: matching umbrellas, two loungers under each
       const rowD = function (x) { return W(x) - 14.0; };
@@ -1246,33 +1249,17 @@
     });
 
     // =====================================================================
-    //  8) THE STRANDLINE — weed, sargassum and driftwood at the high-tide
-    //  mark, a fainter second line from the last tide below it
+    //  8) THE STRANDLINE — sparse sun-bleached driftwood at the high-tide mark
+    //  (the old faceted dark octahedron wrack clumps read as dark pellets
+    //  strewn across the sand and cast harsh block shadows; removed)
     // =====================================================================
     (function wrack() {
-      const blob = new THREE.OctahedronGeometry(1, 0);   // 24 verts: a flattened clump at any yaw
-      const dm = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
-      const line = function (dl0, density, salt) {
-        for (let x = AX0 + 4; x < AX1 - 4; x += 0.42) {
-          if (h01(x, salt, salt + 1) > density * (0.4 + vn(x, 0, 9, salt + 2) * 1.2)) continue;
-          if (Math.abs(x - pierX) < 3.0) continue;
-          const xx = x + (h01(x, salt, salt + 3) - 0.5) * 0.4;
-          const dl = dl0 + 0.8 * (vn(xx, 0, 23, 0x7a3) - 0.5) + (h01(xx, salt, salt + 4) - 0.5) * 0.9;
-          const d = W(xx) - dl, y = sandYd(xx, d);
-          const sx = 0.12 + h01(xx, d, salt + 5) * 0.32, sz = 0.07 + h01(xx, d, salt + 6) * 0.2;
-          e.set(0, h01(xx, d, salt + 7) * 6.28, 0); q.setFromEuler(e);
-          dm.compose(p.set(xx, y + 0.006, zOf(d)), q, s.set(sx, 0.025 + h01(xx, d, salt + 8) * 0.03, sz));
-          A.geo(blob, dm, C.wrack[(h01(xx, d, salt + 9) * C.wrack.length) | 0]);
-        }
-      };
-      line(6.9, 0.85, 0x3a10);
-      line(3.6, 0.35, 0x3b20);
-      for (let k = 0; k < 14; k++) {             // driftwood
+      for (let k = 0; k < 8; k++) {              // sparse bleached driftwood
         const x = AX0 + 8 + rng() * (AX1 - AX0 - 16);
         if (Math.abs(x - pierX) < 4) continue;
-        const dl = 6.9 + (rng() - 0.5) * 1.6, d = W(x) - dl, y = sandYd(x, d);
-        const L = 0.5 + rng() * 1.8, a = rng() * Math.PI, r = 0.03 + rng() * 0.06;
-        A.rod(x - Math.cos(a) * L / 2, y + r * 0.6, zOf(d) - Math.sin(a) * L / 2, x + Math.cos(a) * L / 2, y + r * 0.5, zOf(d) + Math.sin(a) * L / 2, r, 6, mul(C.drift, 0.85 + rng() * 0.3));
+        const dl = 7.2 + (rng() - 0.5) * 1.4, d = W(x) - dl, y = sandYd(x, d);
+        const L = 0.6 + rng() * 1.5, a = rng() * Math.PI, r = 0.03 + rng() * 0.045;
+        A.rod(x - Math.cos(a) * L / 2, y + r * 0.45, zOf(d) - Math.sin(a) * L / 2, x + Math.cos(a) * L / 2, y + r * 0.4, zOf(d) + Math.sin(a) * L / 2, r, 6, mul(C.drift, 0.92 + rng() * 0.2));
       }
     })();
 
@@ -1554,7 +1541,7 @@
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" +
           "normal = bPerturb( - vViewPosition, normal, vec2( dFdx( bH ), dFdy( bH ) ) * bBumpK, faceDirection );");
     };
-    mat.customProgramCacheKey = function () { return "cbzBeachSand2"; };
+    mat.customProgramCacheKey = function () { return "cbzBeachSand3"; };
     if (CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.10);
     return mat;
   }
@@ -1585,22 +1572,16 @@
     "  float bub = ( 1.0 - smoothstep( 0.0, 0.14, abs( dl - fl ) ) ) * ( 1.0 - smoothstep( 0.4, 3.5, fl - run ) ) * step( run + 0.25, fl );",
     "  float foam = clamp( max( max( front, froth ), bub * 0.8 ) * lace * 1.25, 0.0, 1.0 ) * step( -0.5, dl );",
     "  c = mix( c, vec3( 0.80, 0.82, 0.82 ), foam );",
-    // dry sand: grain mottle, wind ripples, churned footprints (bump, faded with distance)
+    // dry sand: soft multi-scale grain mottle and gentle wind-swept ripples
+    // (the old 0.42 m cell-fraction oval "footprints" were 5 cm x 2 cm in world
+    // space and stamped thousands of pellet/pill bumps across the whole beach)
     "  float dryK = ( 1.0 - max( damp, glisten ) );",
-    "  float mott = bNoise( xz * 3.1 ) * 0.5 + bNoise( xz * 11.0 ) * 0.5;",
-    "  c *= 1.0 + ( mott - 0.5 ) * 0.10 * dryK;",
-    "  float rip = sin( dot( xz, vec2( 0.42, 0.91 ) ) * 52.0 + bNoise( xz * 0.6 ) * 14.0 );",
-    "  vec2 cell = floor( xz / 0.42 ); vec2 fr = fract( xz / 0.42 ) - 0.5;",
-    "  float pr = bHash( cell + 17.0 );",
-    "  vec2 off = vec2( bHash( cell + 3.0 ), bHash( cell + 9.0 ) ) - 0.5;",
-    "  float ang = bHash( cell + 23.0 ) * 6.2832; vec2 dir = vec2( cos( ang ), sin( ang ) );",
-    "  vec2 q = fr - off * 0.4; vec2 qq = vec2( dot( q, dir ), dot( q, vec2( -dir.y, dir.x ) ) );",
-    "  float foot = ( 1.0 - smoothstep( 0.6, 1.0, length( qq / vec2( 0.14, 0.06 ) ) ) ) * step( 0.42, pr );",
-    "  float churn = smoothstep( 9.5, 12.5, dl ) * ( 0.55 + 0.45 * bNoise( xz * 0.15 ) );",
-    "  foot *= churn;",
-    "  c *= 1.0 - 0.07 * foot * dryK;",
-    "  float nearK = 1.0 - smoothstep( 6.0, 32.0, dist );",
-    "  bH = ( rip * 0.010 * ( 1.0 - churn * 0.7 ) - foot * 0.035 ) * dryK;",
+    "  float mott = bNoise( xz * 1.8 ) * 0.55 + bNoise( xz * 7.5 ) * 0.30 + bNoise( xz * 22.0 ) * 0.15;",
+    "  c *= 1.0 + ( mott - 0.5 ) * 0.08 * dryK;",
+    "  float rip = sin( dot( xz, vec2( 0.42, 0.91 ) ) * 28.0 + bNoise( xz * 0.45 ) * 8.0 );",
+    "  float softDrift = ( bNoise( xz * 0.75 + 4.3 ) - 0.5 ) * 0.012;",
+    "  float nearK = 1.0 - smoothstep( 6.0, 28.0, dist );",
+    "  bH = ( rip * 0.0055 + softDrift ) * dryK;",
     "  bBumpK = nearK;",
     // the light: dry sand is matte, damp sand smoother, the film a mirror
     "  bRough = mix( 0.95, 0.72, damp );",
