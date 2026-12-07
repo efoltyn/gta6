@@ -82,44 +82,53 @@
     return (v * v) / (9.81 * Math.max(0.02, Math.tan(b)));
   }
   function heliOrbitBank(v, R) { return Math.atan((v * v) / (Math.max(1, R) * 9.81)); }
-  // A searchlight is a CONE, so its footprint is a function of height — not a
-  // constant disc (owner: "a searchlight from 500 ft casts a cone tens of
-  // metres wide, not a spotlight the width of a car"). 4 deg half-angle is a
-  // Nightsun-class spot: ~12 m across from the engaged orbit at 85 m, ~21 m
-  // from the 150 m search orbit.
+  // A searchlight is a focused xenon CONE (Nightsun SX-16 / TrakkaBeam class),
+  // ~3.6 deg half-angle: ~8.5 m across at a 66 m engaged slant, ~13 m across
+  // from search orbit — tight, legible, and physically matched to the real
+  // raycasted slant distance from the belly gimbal to the lit surface.
   //
   // THIS NUMBER IS ALSO THE PAINT RADIUS (cityChopperPaints reads spotR), and
-  // that is deliberate — one number, no parallel bookkeeping. 4 deg is chosen
-  // so the ENGAGED posture lands on 5.9 m + the star bonus ≈ the 7.5 m the
-  // player already knew: at the height where the ship actually hunts you the
-  // difficulty is unchanged, and only the high search orbit throws the wider
-  // (correct) pool, where being lit matters less anyway.
-  const BEAM_HALF = 4.0 * Math.PI / 180;
-  function heliBeamRadius(agl) {
-    return Math.max(5, Math.min(18, Math.max(0, agl) * Math.tan(BEAM_HALF)));
+  // that is deliberate — one number, no parallel bookkeeping.
+  const BEAM_HALF = 3.6 * Math.PI / 180;
+  function heliBeamRadius(slantDist) {
+    return Math.max(3.6, Math.min(11.5, Math.max(0, slantDist) * Math.tan(BEAM_HALF)));
   }
   // role → envelope. LEGACY is what each site used to hard-code, so
   // AIR_HELI_REALISM=false is a true one-line revert for all three.
+  //
+  // TUNED FOR URBAN CLOSE SUPPORT (not stratospheric sniping):
+  //   The previous 150-165 m search / 85-95 m engaged rows left helicopters
+  //   as specks 180-300 m away while shooting ground targets from 25-50 storeys
+  //   up. Gang City's downtown p85 roofline is ~32 m (10 storeys); patrolling
+  //   at 68-78 m AGL cleanly clears city blocks while staying legible, and
+  //   descending to 42-48 m AGL (51-67 m coordinated 20° bank orbit, 66-83 m
+  //   slant) puts gunners into realistic close-support firing range where
+  //   players can see the airframe, crew, and tracers and shoot back cleanly.
+  //   Strict firing-envelope gates (`maxFireDy`, `gunRange`, `maxFireDepDeg`)
+  //   ensure no helicopter fires from high search or skyscraper-climb altitudes.
   const HELI_SPECS = {
-    // police Air-1 — a light single (Bell 206/407 class)
-    police:  { aglSearch: 150, agl: 85,  vSearch: 26, v: 20, cruise: 60, climb: 8,  roofClear: 15, gunRange: 170, hp: 85 },
-    // the 5-star military gunship — heavier, higher, faster, still killable
-    // gunRange 220 is a FAIRNESS INVARIANT, not a gun stat: the engaged slant
-    // range is 187 m, so the gunship can only shoot from a posture the player's
-    // RPG (200 m) and sniper (240 m) can shoot back from. It must descend out
-    // of the 301 m search orbit to fire, and once it has, it is reachable.
-    gunship: { aglSearch: 165, agl: 95,  vSearch: 30, v: 24, cruise: 68, climb: 9,  roofClear: 14, gunRange: 220, hp: 140 },
+    // police Air-1 — urban tactical light twin (Bell 407 / AS350 class)
+    police:  {
+      aglSearch: 68, agl: 42, vSearch: 16.5, v: 13.5, cruise: 46, climb: 11,
+      roofClear: 10, gunRange: 95, maxFireDy: 56, maxFireDepDeg: 62, hp: 85,
+    },
+    // the 5-star military gunship (AH-64 Apache / UH-60) — urban CAS attack orbit
+    gunship: {
+      aglSearch: 78, agl: 48, vSearch: 19.5, v: 15.5, cruise: 54, climb: 12,
+      roofClear: 11, gunRange: 125, maxFireDy: 66, maxFireDepDeg: 60,
+      missileRange: 160, maxMissileDy: 85, maxMissileDepDeg: 58, hp: 140,
+    },
     // ambient civil traffic is NOT air support: it transits, it does not orbit
     // a point, so it keeps its own stacked VFR bands and only shares the bank
     // equation and the audit.
-    traffic: { aglSearch: 122, agl: 122, vSearch: 22, v: 22, cruise: 22, climb: 6,  roofClear: 10, gunRange: 0,   hp: 50 },
+    traffic: { aglSearch: 122, agl: 122, vSearch: 22, v: 22, cruise: 22, climb: 6, roofClear: 10, gunRange: 0, hp: 50 },
   };
   // The revert must be FAITHFUL, so the legacy rows pin their old radii
   // explicitly instead of letting heliOrbitRadius re-derive them — those orbits
   // were not flyable geometry and would not come back out of the equation.
   const HELI_LEGACY = {
-    police:  { aglSearch: 38,  agl: 38,  vSearch: 9,  v: 9,  cruise: 36, climb: 12, roofClear: 9,  gunRange: 60,  hp: 85,  R: 13.5, RS: 13.5 },
-    gunship: { aglSearch: 26,  agl: 24,  vSearch: 11, v: 11, cruise: 24, climb: 9,  roofClear: 4,  gunRange: 35,  hp: 140, R: 22,   RS: 22 },
+    police:  { aglSearch: 38,  agl: 38,  vSearch: 9,  v: 9,  cruise: 36, climb: 12, roofClear: 9,  gunRange: 60,  maxFireDy: 52, maxFireDepDeg: 65, hp: 85,  R: 13.5, RS: 13.5 },
+    gunship: { aglSearch: 26,  agl: 24,  vSearch: 11, v: 11, cruise: 24, climb: 9,  roofClear: 4,  gunRange: 45,  maxFireDy: 42, maxFireDepDeg: 65, missileRange: 90, maxMissileDy: 60, maxMissileDepDeg: 60, hp: 140, R: 22,   RS: 22 },
     traffic: { aglSearch: 122, agl: 122, vSearch: 22, v: 22, cruise: 22, climb: 6,  roofClear: 10, gunRange: 0,   hp: 50,  R: 105,  RS: 105 },
   };
   const specCache = Object.create(null);
@@ -146,6 +155,476 @@
   // this file and airtraffic.js cannot matter.
   CBZ.heliFleet = CBZ.heliFleet || [];
 
+  // ============================================================
+  //  VOLUMETRIC HELICOPTER SEARCHLIGHT (shared by Air-1 + Military Gunship)
+  //  Replaces the old flat unshaded vertical yellow CylinderGeometry + hard
+  //  CircleGeometry disc that hung straight under the aircraft (100+ m away
+  //  from the ground pool!), stabbed through skyscrapers, and ran at full
+  //  opacity in broad noon sunlight.
+  //
+  //  What every searchlight rig gets:
+  //    · World-space volumetric ShaderMaterial cone anchored on the aircraft's
+  //      actual belly/nose gimbal and aimed directly down the ray to the hit
+  //      point — Fresnel silhouette fade + collimated xenon core + inverse-
+  //      spread axial attenuation + drifting atmospheric dust + camera fade.
+  //    · Real CBZ.losRaycast occlusion along the slanted beam so buildings,
+  //      facades, and rooftops clip the shaft cleanly instead of being pierced.
+  //    · Soft Gaussian xenon light-cookie pool aligned to the struck surface's
+  //      normal (street, sidewalk, roof, OR vertical facade!) and elliptically
+  //      stretched along the beam's slant incidence angle.
+  //    · Directional belly-gimbal lens glare sprite that flares when looking
+  //      up into the lamp.
+  //    · Pooled dusk/night PointLight so cars, walls, and peds inside the pool
+  //      actually receive 3D xenon illumination after dark.
+  //    · Physically plausible day/dusk/night + rain/overcast scatter scaling.
+  // ============================================================
+  const _slNoop = function () {};
+  const _slUp = new THREE.Vector3(0, 1, 0);
+  const _slOrigin = new THREE.Vector3();
+  const _slTarget = new THREE.Vector3();
+  const _slDir = new THREE.Vector3();
+  const _slRayStart = new THREE.Vector3();
+  const _slHitPos = new THREE.Vector3();
+  const _slHitNorm = new THREE.Vector3(0, 1, 0);
+  const _slTan = new THREE.Vector3();
+  const _slBi = new THREE.Vector3();
+  const _slCam = new THREE.Vector3();
+  const _slToCam = new THREE.Vector3();
+  const _slM4 = new THREE.Matrix4();
+  const _slInstM4 = new THREE.Matrix4();
+  const _slNM3 = new THREE.Matrix3();
+  const _slRay = new THREE.Raycaster();
+  let _slConeGeo = null, _slPoolGeo = null, _slPoolTex = null, _slGlareTex = null;
+
+  const SL_VERT = [
+    "varying float vT;",
+    "varying vec3 vViewNormal;",
+    "varying vec3 vViewPos;",
+    "varying vec3 vWorldPos;",
+    "void main() {",
+    "  vT = position.y;",
+    "  vec4 worldPosition = modelMatrix * vec4(position, 1.0);",
+    "  vWorldPos = worldPosition.xyz;",
+    "  vec4 mvPosition = viewMatrix * worldPosition;",
+    "  vViewPos = -mvPosition.xyz;",
+    "  vViewNormal = normalize(normalMatrix * normal);",
+    "  gl_Position = projectionMatrix * mvPosition;",
+    "}",
+  ].join("\n");
+
+  const SL_FRAG = [
+    "uniform float uTime;",
+    "uniform float uOpacity;",
+    "uniform float uAtmos;",
+    "uniform float uFogFar;",
+    "uniform vec3 uCoreColor;",
+    "uniform vec3 uHaloColor;",
+    "varying float vT;",
+    "varying vec3 vViewNormal;",
+    "varying vec3 vViewPos;",
+    "varying vec3 vWorldPos;",
+    "void main() {",
+    "  float t = clamp(vT, 0.0, 1.0);",
+    "  float camD = length(vViewPos);",
+    "  vec3 V = vViewPos / max(camD, 1e-4);",
+    "  float facing = abs(dot(normalize(vViewNormal), V));",
+    "  float halo = pow(facing, 2.25);",
+    "  float core = pow(facing, 6.0);",
+    "  float neck = smoothstep(0.0, 0.028, t);",
+    "  float spreadFade = 1.0 / (1.0 + 2.1 * t + 2.6 * t * t);",
+    "  float endFade = 1.0 - smoothstep(0.84, 1.0, t);",
+    "  vec3 p = vWorldPos * 0.24;",
+    "  float n1 = sin(p.x * 1.3 + uTime * 0.42) * sin(p.y * 0.9 - uTime * 0.28) * sin(p.z * 1.5 + uTime * 0.31);",
+    "  float n2 = sin(p.x * 3.7 - p.z * 3.1 + uTime * 0.75) * cos(p.y * 2.4 - uTime * 0.55);",
+    "  float dust = 0.84 + (0.14 + 0.10 * uAtmos) * n1 + (0.06 + 0.05 * uAtmos) * n2;",
+    "  float nearCam = smoothstep(1.5, 8.5, camD);",
+    "  float fogAtten = 1.0 - smoothstep(uFogFar * 0.48, uFogFar * 0.98, camD);",
+    "  float profile = (halo * 0.62 + core * 0.58) * (0.30 + 0.70 * spreadFade);",
+    "  float alpha = clamp(uOpacity * profile * neck * endFade * dust * nearCam * fogAtten, 0.0, 0.92);",
+    "  if (alpha < 0.002) discard;",
+    "  vec3 col = mix(uHaloColor, uCoreColor, clamp(core * 1.2 + (1.0 - t) * 0.35, 0.0, 1.0));",
+    "  gl_FragColor = vec4(col, alpha);",
+    "  #include <tonemapping_fragment>",
+    "  #include <colorspace_fragment>",
+    "}",
+  ].join("\n");
+
+  function slConeGeo() {
+    if (_slConeGeo) return _slConeGeo;
+    const g = new THREE.CylinderGeometry(1.0, 0.032, 1.0, 32, 12, true);
+    g.translate(0, 0.5, 0);
+    g._shared = true;
+    _slConeGeo = g;
+    return g;
+  }
+  function slPoolGeo() {
+    if (_slPoolGeo) return _slPoolGeo;
+    const g = new THREE.PlaneGeometry(2, 2);
+    g._shared = true;
+    _slPoolGeo = g;
+    return g;
+  }
+  function slPoolTex() {
+    if (_slPoolTex) return _slPoolTex;
+    const S = 256, c = document.createElement("canvas");
+    c.width = c.height = S;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S * 2 - 1, v = (y + 0.5) / S * 2 - 1;
+      const r = Math.sqrt(u * u + v * v);
+      let a = 0;
+      if (r < 0.98) {
+        const body = Math.exp(-r * r * 3.0) * 0.72;
+        const hot = Math.exp(-r * r * 11.0) * 0.24;
+        const spill = Math.exp(-r * r * 1.45) * 0.16;
+        const edge = 1 - Math.pow(Math.max(0, (r - 0.52) / 0.46), 1.8);
+        a = Math.max(0, (body + hot + spill) * edge);
+      }
+      const i = (y * S + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = 255;
+      d[i + 3] = Math.min(255, Math.round(Math.min(1, a) * 255));
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex._shared = true;
+    _slPoolTex = tex;
+    return tex;
+  }
+  function slGlareTex() {
+    if (_slGlareTex) return _slGlareTex;
+    const S = 128, c = document.createElement("canvas");
+    c.width = c.height = S;
+    const ctx = c.getContext("2d");
+    const img = ctx.createImageData(S, S), d = img.data;
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const u = (x + 0.5) / S * 2 - 1, v = (y + 0.5) / S * 2 - 1;
+      const r = Math.sqrt(u * u + v * v);
+      let a = 0;
+      if (r < 0.99) {
+        const core = Math.exp(-r * r * 28.0);
+        const glow = Math.exp(-r * r * 5.2) * 0.45;
+        // subtle 4-ray optical aperture diffraction spikes
+        const spH = Math.exp(-Math.abs(v) * 24.0) * Math.exp(-r * 3.2) * 0.24;
+        const spV = Math.exp(-Math.abs(u) * 24.0) * Math.exp(-r * 3.2) * 0.24;
+        const fade = 1 - Math.pow(Math.max(0, (r - 0.55) / 0.44), 1.6);
+        a = Math.max(0, (core + glow + spH + spV) * fade);
+      }
+      const i = (y * S + x) * 4;
+      d[i] = d[i + 1] = d[i + 2] = 255;
+      d[i + 3] = Math.min(255, Math.round(Math.min(1, a) * 255));
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(c);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = false;
+    tex._shared = true;
+    _slGlareTex = tex;
+    return tex;
+  }
+  function slSurfaceY(x, z, fromY) {
+    let gnd = 0;
+    try {
+      const A = CBZ.city && CBZ.city.arena;
+      if (A && typeof A.groundDecalY === "function") {
+        const v = +A.groundDecalY(x, z);
+        if (isFinite(v)) gnd = v;
+      } else if (CBZ.floorAt) {
+        const v = +CBZ.floorAt(x, z);
+        if (isFinite(v)) gnd = v;
+      }
+    } catch (e) {}
+    let top = gnd;
+    if (CBZ.surfaceTopAt) {
+      try {
+        const s = +CBZ.surfaceTopAt(x, z, fromY != null ? fromY : 1e6, 0.35);
+        if (isFinite(s) && s > top && (fromY == null || s < fromY - 0.6)) top = s;
+      } catch (e) {}
+    }
+    return top;
+  }
+  function slIsIgnoredHit(obj, craftGroup) {
+    if (!obj) return true;
+    for (let o = obj; o; o = o.parent) {
+      if (craftGroup && o === craftGroup) return true;
+      const ud = o.userData;
+      if (ud && (ud.fx || ud.noHit || ud.transient || ud.aircraftDims || ud.hijackable)) return true;
+    }
+    return false;
+  }
+  function createHeliSearchlight(parentRoot, opts) {
+    opts = opts || {};
+    const coneMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uOpacity: { value: 0 },
+        uAtmos: { value: 0 },
+        uFogFar: { value: 650 },
+        uCoreColor: { value: new THREE.Color(opts.coreColor || 0xf8fbff) },
+        uHaloColor: { value: new THREE.Color(opts.haloColor || 0xc6ddff) },
+      },
+      vertexShader: SL_VERT,
+      fragmentShader: SL_FRAG,
+      transparent: true,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      fog: false,
+    });
+    const cone = new THREE.Mesh(slConeGeo(), coneMat);
+    cone.name = "heli-searchlight-cone";
+    cone.frustumCulled = false;
+    cone.renderOrder = 3;
+    cone.castShadow = false;
+    cone.receiveShadow = false;
+    cone.raycast = _slNoop;
+    cone.userData.fx = true; cone.userData.noHit = true; cone.userData.mover = true;
+    cone.visible = false;
+
+    const poolMat = new THREE.MeshBasicMaterial({
+      color: opts.poolColor || 0xeaf3ff,
+      map: slPoolTex(),
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      fog: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -6,
+    });
+    const pool = new THREE.Mesh(slPoolGeo(), poolMat);
+    pool.name = "heli-searchlight-pool";
+    pool.renderOrder = 2;
+    pool.castShadow = false;
+    pool.receiveShadow = false;
+    pool.raycast = _slNoop;
+    pool.userData.fx = true; pool.userData.noHit = true; pool.userData.mover = true;
+    pool.visible = false;
+
+    const glareMat = new THREE.SpriteMaterial({
+      map: slGlareTex(),
+      color: opts.glareColor || 0xf4f9ff,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      fog: false,
+    });
+    const glare = new THREE.Sprite(glareMat);
+    glare.name = "heli-searchlight-glare";
+    glare.renderOrder = 4;
+    glare.raycast = _slNoop;
+    glare.userData.fx = true; glare.userData.noHit = true; glare.userData.mover = true;
+    glare.visible = false;
+
+    const light = new THREE.PointLight(opts.lightColor || 0xe6f0ff, 0, 26, 1.6);
+    light.name = "heli-searchlight-pt";
+    light.castShadow = false;
+    light.visible = false;
+
+    if (parentRoot) {
+      parentRoot.add(cone);
+      parentRoot.add(pool);
+      parentRoot.add(glare);
+      parentRoot.add(light);
+    }
+
+    const rig = {
+      cone, pool, glare, light,
+      aimX: 0, aimZ: 0, initialized: false,
+      occluded: false, hitY: 0, spotR: 5, slantLen: 50,
+      setAim(x, z) {
+        rig.aimX = x; rig.aimZ = z; rig.initialized = true;
+        const y = slSurfaceY(x, z, 1e6);
+        rig.hitY = y;
+        pool.position.set(x, y + 0.055, z);
+      },
+      setVisible(on) {
+        const v = !!on;
+        cone.visible = v;
+        pool.visible = v;
+        glare.visible = v;
+        if (!v) { light.visible = false; light.intensity = 0; }
+      },
+      reparent(newRoot) {
+        if (!newRoot) return;
+        newRoot.add(cone);
+        newRoot.add(pool);
+        newRoot.add(glare);
+        newRoot.add(light);
+      },
+      update(originW, targetX, targetZ, trackRate, dt, craftGroup, starBonus) {
+        if (!rig.initialized) { rig.aimX = targetX; rig.aimZ = targetZ; rig.initialized = true; }
+        if (trackRate > 0) {
+          const k = Math.min(1, dt * trackRate);
+          rig.aimX += (targetX - rig.aimX) * k;
+          rig.aimZ += (targetZ - rig.aimZ) * k;
+        }
+        _slOrigin.copy(originW);
+        const baseY = slSurfaceY(rig.aimX, rig.aimZ, _slOrigin.y - 1.2);
+        _slTarget.set(rig.aimX, baseY, rig.aimZ);
+        _slDir.copy(_slTarget).sub(_slOrigin);
+        const fullLen = _slDir.length();
+        if (!(fullLen > 1.0)) { rig.setVisible(false); return rig; }
+        _slDir.multiplyScalar(1 / fullLen);
+
+        // Real slanted-beam occlusion against CBZ.losBlockers so buildings
+        // block the cone and catch the light cookie on their walls/roofs.
+        let hitDist = fullLen;
+        let occluded = false;
+        _slHitPos.copy(_slTarget);
+        _slHitNorm.set(0, 1, 0);
+        const blk = CBZ.losBlockers;
+        if (blk && blk.length && fullLen > 3.2) {
+          const startOff = 2.4;
+          _slRayStart.copy(_slOrigin).addScaledVector(_slDir, startOff);
+          _slRay.set(_slRayStart, _slDir);
+          _slRay.near = 0;
+          _slRay.far = Math.max(0.2, fullLen - startOff - 0.35);
+          let hits = null;
+          try {
+            hits = CBZ.losRaycast ? CBZ.losRaycast(_slRay, blk) : _slRay.intersectObjects(blk, false);
+          } catch (e) { hits = null; }
+          if (hits && hits.length) {
+            for (let i = 0; i < hits.length; i++) {
+              const h = hits[i];
+              if (!h || slIsIgnoredHit(h.object, craftGroup)) continue;
+              const d = startOff + h.distance;
+              if (d < hitDist - 0.25) {
+                hitDist = d;
+                occluded = true;
+                _slHitPos.copy(h.point);
+                if (h.face && h.face.normal && h.object) {
+                  if (h.instanceId != null && h.object.isInstancedMesh && h.object.getMatrixAt) {
+                    h.object.getMatrixAt(h.instanceId, _slInstM4);
+                    _slInstM4.premultiply(h.object.matrixWorld);
+                    _slNM3.getNormalMatrix(_slInstM4);
+                  } else {
+                    _slNM3.getNormalMatrix(h.object.matrixWorld);
+                  }
+                  _slHitNorm.copy(h.face.normal).applyMatrix3(_slNM3).normalize();
+                  if (_slHitNorm.dot(_slDir) > 0) _slHitNorm.negate();
+                } else {
+                  _slHitNorm.set(0, 1, 0);
+                }
+              }
+              break;
+            }
+          }
+        }
+        rig.occluded = occluded;
+        rig.hitY = _slHitPos.y;
+        rig.slantLen = Math.max(2, hitDist);
+        const spotR = heliBeamRadius(rig.slantLen) + (starBonus || 0);
+        rig.spotR = spotR;
+
+        // Environment scaling: barely-there sunlit dust by day, dramatic
+        // volumetric xenon cone + bright elliptical pool + 3D illumination at night.
+        const night = CBZ.nightAmount != null ? Math.max(0, Math.min(1, +CBZ.nightAmount)) : 0;
+        const w = CBZ.weather;
+        const rain = (w && isFinite(w.intensity)) ? Math.max(0, Math.min(1, +w.intensity)) : 0;
+        const overcast = (w && isFinite(w.overcast)) ? Math.max(0, Math.min(1, +w.overcast)) : 0;
+        const atmos = Math.min(1, rain * 0.85 + overcast * 0.35);
+        const nightCurve = Math.pow(night, 0.85);
+        const fogFar = (CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) ? CBZ.scene.fog.far : 650;
+
+        // 1) Volumetric cone spanning exact belly gimbal -> exact hit point
+        const u = coneMat.uniforms;
+        u.uTime.value = (CBZ.now || 0) * 0.001;
+        u.uAtmos.value = atmos;
+        u.uFogFar.value = Math.max(120, fogFar);
+        // Daylight: subtle whisper (0.045 clear, up to 0.13 in storm/overcast).
+        // Night: crisp volumetric shaft (0.44 clear, up to 0.58 in rain/fog).
+        u.uOpacity.value = 0.045 + 0.085 * atmos + nightCurve * (0.39 + 0.14 * atmos);
+        cone.position.copy(_slOrigin);
+        cone.quaternion.setFromUnitVectors(_slUp, _slDir);
+        // Cone flares to meet the soft ground pool smoothly
+        const coneEndR = spotR * 1.08;
+        cone.scale.set(coneEndR, rig.slantLen, coneEndR);
+        cone.visible = true;
+
+        // 2) Soft elliptical xenon pool cookie flush on the struck surface
+        const cosInc = Math.max(0.30, -_slDir.dot(_slHitNorm));
+        const isWall = Math.abs(_slHitNorm.y) < 0.55;
+        _slTan.copy(_slDir).addScaledVector(_slHitNorm, -_slDir.dot(_slHitNorm));
+        if (_slTan.lengthSq() < 1e-6) {
+          if (Math.abs(_slHitNorm.y) < 0.9) _slTan.set(0, 1, 0); else _slTan.set(0, 0, 1);
+          _slTan.addScaledVector(_slHitNorm, -_slTan.dot(_slHitNorm));
+        }
+        _slTan.normalize();
+        // Right-handed surface basis: X = _slBi, Y = _slTan (beam slant), Z = _slHitNorm
+        _slBi.crossVectors(_slTan, _slHitNorm).normalize();
+        _slM4.makeBasis(_slBi, _slTan, _slHitNorm);
+        pool.quaternion.setFromRotationMatrix(_slM4);
+        pool.position.copy(_slHitPos).addScaledVector(_slHitNorm, isWall ? 0.065 : 0.055);
+        const radScale = isWall ? 0.92 : 1.32;
+        const maxStretch = isWall ? 1.65 : 2.35;
+        const poolW = spotR * radScale;
+        const poolL = poolW * Math.min(maxStretch, 1 / cosInc);
+        pool.scale.set(poolW, poolL, 1);
+        const onWater = !occluded && _slHitPos.y <= -0.2;
+        const waterMul = onWater ? 0.52 : 1.0;
+        const incMul = 0.55 + 0.45 * cosInc;
+        poolMat.color.setHex(onWater ? 0xd2e7ff : (opts.poolColor || 0xeaf3ff));
+        poolMat.opacity = (0.075 + 0.035 * overcast + nightCurve * 0.42) * waterMul * incMul;
+        pool.visible = poolMat.opacity > 0.015;
+
+        // 3) Directional belly-gimbal lens glare sprite
+        const cam = CBZ.camera;
+        let gOp = 0.22 + night * 0.48;
+        let gSz = 1.6 + night * 1.1;
+        if (cam) {
+          cam.getWorldPosition(_slCam);
+          _slToCam.copy(_slCam).sub(_slOrigin);
+          const camD = _slToCam.length();
+          if (camD > 0.5) {
+            const align = Math.max(0, _slToCam.dot(_slDir) / camD);
+            const flare = Math.pow(align, 4.5);
+            const nearFade = Math.min(1, Math.max(0, (camD - 2.5) / 6.0));
+            gOp = (0.24 + night * 0.42 + flare * (0.48 + night * 0.52)) * nearFade;
+            gSz = (1.6 + night * 0.9 + flare * (3.6 + night * 3.2)) * Math.min(1.25, Math.max(0.55, camD / 55));
+          }
+        }
+        glare.position.copy(_slOrigin).addScaledVector(_slDir, 0.14);
+        glare.scale.set(gSz, gSz, 1);
+        glareMat.opacity = Math.min(1, gOp);
+        glare.visible = glareMat.opacity > 0.02;
+
+        // 4) Real 3D xenon illumination on street/cars/buildings at dusk & night
+        if (night > 0.15) {
+          light.position.copy(_slHitPos).addScaledVector(_slHitNorm, 2.5);
+          light.distance = Math.max(18, Math.min(34, spotR * 3.1));
+          light.intensity = Math.pow(night, 1.3) * 2.1 * (onWater ? 0.55 : 1.0);
+          light.visible = light.intensity > 0.04;
+        } else {
+          light.intensity = 0;
+          light.visible = false;
+        }
+        return rig;
+      },
+      dispose() {
+        if (cone.parent) cone.parent.remove(cone);
+        if (pool.parent) pool.parent.remove(pool);
+        if (glare.parent) glare.parent.remove(glare);
+        if (light.parent) light.parent.remove(light);
+        try { coneMat.dispose(); } catch (e) {}
+        try { poolMat.dispose(); } catch (e) {}
+        try { glareMat.dispose(); } catch (e) {}
+        if (light.dispose) { try { light.dispose(); } catch (e) {} }
+      },
+    };
+    return rig;
+  }
+  CBZ.heliSearchlight = { create: createHeliSearchlight };
+
   // ---- tunables (kept conservative so phones survive a 5-star firefight) ----
   const HELI_STAR   = 5;      // military owns only the rare top wanted tier
   const JET_STAR    = 5;      // jets + missiles at 5 stars
@@ -154,7 +633,7 @@
   // water or bare terrain, where there is no roof to clear and no ground AGL
   // reference worth trusting.
   function GS() { return heliSpec("gunship"); }
-  const HELI_Y_FLOOR = 40;    // absolute floor while transiting (never skim the sea)
+  const HELI_Y_FLOOR = 34;    // absolute floor while transiting (never skim the sea)
   const MISSILE_SPD = 46;     // m/s missile travel (legacy — see missileSpd())
   // MISSILE PACE V2 (owner: "really figure out on all guns but especially
   // missiles what the slowing factor is when player fires... and fix it").
@@ -312,6 +791,7 @@
       // F-35A goes; the B-52H and the A400M are not strike fighters.
       const uid = v.unitId || (v.group.userData && v.group.userData.unitId);
       if (kind === "plane" && (v.cargoLifter || (uid && uid !== "f35"))) continue;
+      if (kind === "heli" && (!v.group.userData || typeof v.group.userData.unitDrive !== "function")) continue;
       if (!boardOn()) return v;                      // flag off: the original first-free answer
       // the gunship response scrambles an ATTACK helicopter when one is free;
       // a utility ship only goes if no attack ship can be crewed
@@ -802,14 +1282,10 @@
     return P ? { x: P.pos.x, y: 1.2, z: P.pos.z } : null;
   }
 
-  // Can an aircraft sitting at (ax,ay,az) realistically put fire on the player?
+  // Can an aircraft sitting at (ax,ay,az) realistically see / track the player?
   // TWO conditions, both required:
-  //   1) GEOMETRY — the player must be meaningfully BELOW the aircraft. A door
-  //      gunner / missile pod fires down or level, never straight up, so a player
-  //      standing on a roof that is HIGHER than the heli is simply out of arc.
-  //   2) LINE OF FIRE — nothing solid between the muzzle and the player (reuse the
-  //      shared LOS helper the ground units already self-gate on).
-  // Returns false → the aircraft must reposition (climb/circle) before engaging.
+  //   1) GEOMETRY — the player must be meaningfully BELOW the aircraft.
+  //   2) LINE OF FIRE — nothing solid between the sensor/muzzle and the player.
   function canEngage(ax, ay, az, P) {
     if (!P) return false;
     const py = (P.pos.y || 0) + 1.4;                 // aim ~chest height of the player
@@ -817,6 +1293,28 @@
     if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(ax, ay, az, P.pos.x, py, P.pos.z)) return false;
     return true;
   }
+  // Strict weapon firing envelope shared by Air-1 (police.js) and the military
+  // gunship: a helicopter must descend into its tactical altitude & 3D slant
+  // envelope (and stay within realistic gun depression angle — never shooting
+  // straight down through its own belly or sniping from 150 m up) before firing.
+  function canFireEnvelope(ax, ay, az, P, maxDy, maxRange, maxDepDeg) {
+    if (!P || P.dead) return false;
+    const py = (P.pos.y || 0) + 1.4;
+    const dy = ay - py;
+    if (dy < FIRE_MARGIN) return false;
+    if (maxDy > 0 && dy > maxDy) return false;
+    const dx = P.pos.x - ax, dz = P.pos.z - az;
+    const horiz = Math.hypot(dx, dz);
+    const slant = Math.hypot(horiz, dy);
+    if (maxRange > 0 && slant > maxRange) return false;
+    if (maxDepDeg > 0) {
+      const maxTan = Math.tan(maxDepDeg * Math.PI / 180);
+      if (dy > Math.max(1.5, horiz) * maxTan) return false;
+    }
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(ax, ay, az, P.pos.x, py, P.pos.z)) return false;
+    return true;
+  }
+  CBZ.heliCanFire = canFireEnvelope;
 
   // an edge/helipad spawn point for an inbound aircraft, biased toward an angle
   function edgePoint(angle, y) {
@@ -2010,10 +2508,20 @@
     // the explosion handles blast damage to player/crowd/cops; nothing else here.
   }
 
+  const _heliLampOrigin = new THREE.Vector3();
+  function heliSearchlightOrigin(h) {
+    if (!h || !h.group) return _heliLampOrigin.set(0, 0, 0);
+    h.group.updateMatrixWorld();
+    const uid = h.group.userData && h.group.userData.unitId;
+    if (uid === "ah64_apache") _heliLampOrigin.set(0, 1.15, 5.55);       // TADS nose turret
+    else if (uid === "uh60_black_hawk") _heliLampOrigin.set(0, 0.65, 3.6);
+    else _heliLampOrigin.set(0, 0.55, 2.2);
+    return _heliLampOrigin.applyMatrix4(h.group.matrixWorld);
+  }
+
   function makeHeli() {
     const r = root(); if (!r) return null;
     const claim = claimMilitary("heli"); if (!claim) return null;
-    const a = assets();
     const grp = claim.rec.group;
     // the airframe is an NPC War unit (island_military.js unitBuild): it turns
     // its own rotors (heliRotors -> CBZ.milAirDrive -> the unit's animate)
@@ -2021,19 +2529,16 @@
       releaseMilitary({ sourceRec: claim.rec, pilot: claim.pilot, crew: claim.crew, home: claim.home, pos: grp.position }, false);
       return null;
     }
-    // World-space beam geometry avoids inheriting the authored model's 1.45x
-    // scale.  The actual parked helicopter remains the moving visual.
-    const cone = new THREE.Mesh(a.cone, a.lightMat); r.add(cone);
-    const pool = new THREE.Mesh(a.pool, a.poolMat); pool.rotation.x = -Math.PI / 2; pool.position.y = 0.08;
-    r.add(pool);
-    pool.visible = false; cone.visible = false;
+    const sl = createHeliSearchlight(r, {
+      coreColor: 0xf7fbff, haloColor: 0xc2daff, poolColor: 0xe8f2ff, glareColor: 0xf2f8ff, lightColor: 0xe2eeff,
+    });
     grp.visible = true;
     grp.position.set(claim.home.x, claim.home.y, claim.home.z);
     grp.rotation.set(0, claim.home.heading, 0);
     const craft = {
-      group: grp, cone, pool,
+      group: grp, cone: sl.cone, pool: sl.pool, searchlight: sl,
       pos: grp.position, orbit: rng() * 6.28,
-      missileCD: 3.5, gunCD: 1.0, leaveT: 0, spotR: 6, climb: 0,
+      missileCD: 3.5, gunCD: 1.0, leaveT: 0, spotR: 5.5, climb: 0,
       hp: 140, maxHp: 140, downed: false,           // armoured — ~2 rockets / a sustained burst
       spin: 0, vy: 0, yawRate: 0, smokeCD: 0,
       sourceRec: claim.rec, pilot: claim.pilot, crew: claim.crew || [], home: claim.home,
@@ -2049,13 +2554,18 @@
   function despawnHeli(crashed) {
     if (!heli) return;
     const old = heli;
-    if (heli.pool && heli.pool.parent) heli.pool.parent.remove(heli.pool);
-    if (heli.cone && heli.cone.parent) heli.cone.parent.remove(heli.cone);
+    if (heli.searchlight) {
+      heli.searchlight.dispose();
+      heli.searchlight = null;
+    } else {
+      if (heli.pool && heli.pool.parent) heli.pool.parent.remove(heli.pool);
+      if (heli.cone && heli.cone.parent) heli.cone.parent.remove(heli.cone);
+      disposeGroup(heli.pool); disposeGroup(heli.cone);
+    }
     if (!heli.sourceRec) {
       if (heli.group && heli.group.parent) heli.group.parent.remove(heli.group);
       disposeGroup(heli.group);
     }
-    disposeGroup(heli.pool); disposeGroup(heli.cone);
     releaseMilitary(old, !!crashed);
     heli = null;
   }
@@ -2086,8 +2596,8 @@
     heli.vy = 2.5;                                          // a sick upward lurch, then it drops
     heli.yawRate = (rng() < 0.5 ? -1 : 1) * (3.5 + rng() * 3);   // tail-rotor-loss death spin
     heli.gunCD = heli.missileCD = 9999;                    // weapons dead
-    if (heli.cone) heli.cone.visible = false;
-    if (heli.pool) heli.pool.visible = false;
+    if (heli.searchlight) heli.searchlight.setVisible(false);
+    else { if (heli.cone) heli.cone.visible = false; if (heli.pool) heli.pool.visible = false; }
     if (CBZ.sfx) CBZ.sfx("explosion");
     if (CBZ.shake) CBZ.shake(0.4);
     // (no banner — the falling fireball IS the message)
@@ -2327,7 +2837,9 @@
       // MEASURED: this is why a 50 s run at 5 stars ended with the gunship in
       // phase "return" holding two crew who had never been seated.
       if (heli.phase === "board") { despawnHeli(false); heliBoardCD = 3; return; }
-      heli.phase = "return"; heli.pool.visible = false; heli.cone.visible = false;
+      heli.phase = "return";
+      if (heli.searchlight) heli.searchlight.setVisible(false);
+      else { heli.pool.visible = false; heli.cone.visible = false; }
     }
     // THE CREW IS STILL RUNNING. Nothing on the airframe moves; the aircraft
     // sits on its pad and three real bodies cross the apron to it.
@@ -2355,7 +2867,7 @@
         // A real rotorcraft leaves the pad at ~1200-1800 fpm, not 9 m/s. It
         // climbs to a departure height here and keeps climbing on the inbound
         // leg, so the pad beat stays short without teleporting it to altitude.
-        const launchY = Math.max(HELI_Y_FLOOR, heli.home.y + 45);
+        const launchY = Math.max(HELI_Y_FLOOR, heli.home.y + 32);
         heli.pos.y += Math.min(GS().climb * dt, launchY - heli.pos.y);
         if (heli.pos.y >= launchY - 0.35) heli.phase = "inbound";
         return;
@@ -2394,10 +2906,10 @@
     // sight from 165 m is nearly always true, so LOS alone would collapse the
     // search posture into the engaged one the moment the ship arrived. The
     // second half is "the target is inside the ring I would descend onto".
-    const nearOrbit = !!(P0 && Math.hypot(P0.pos.x - cx, P0.pos.z - cz) < SPEC.orbitR * 1.25);
+    const nearOrbit = !!(P0 && Math.hypot(P0.pos.x - cx, P0.pos.z - cz) < SPEC.orbitRSearch * 1.35);
     const engaged = !!(P0 && nearOrbit && (painted0 || canEngage(heli.pos.x, heli.pos.y - 0.6, heli.pos.z, P0)));
-    // ease the posture so it descends/climbs like an aircraft, not a lift
-    heli._eng = (heli._eng || 0) + ((engaged ? 1 : 0) - (heli._eng || 0)) * Math.min(1, dt * 0.35);
+    // ease the posture responsively so the gunship visibly swoops down into attack altitude
+    heli._eng = (heli._eng || 0) + ((engaged ? 1 : 0) - (heli._eng || 0)) * Math.min(1, dt * 0.7);
     const post = heli._eng;
     const R = SPEC.orbitRSearch + (SPEC.orbitR - SPEC.orbitRSearch) * post;
     const vOrb = SPEC.vSearch + (SPEC.v - SPEC.vSearch) * post;
@@ -2408,8 +2920,8 @@
     heli.orbit += dt * (vOrb / Math.max(8, R));
     const tx = cx + Math.cos(heli.orbit) * R, tz = cz + Math.sin(heli.orbit) * R;
     // Local AGL: climb for the roof under this orbit point, or for a player who
-    // has genuinely climbed above the gunship.
-    const needY = P0 ? (P0.pos.y || 0) + 1.4 + FIRE_MARGIN + 6 : 0;   // stay this far over the player
+    // has genuinely climbed above the gunship (keeping safe margin above rooftops).
+    const needY = P0 ? (P0.pos.y || 0) + 1.4 + FIRE_MARGIN + 22 : 0;
     const localGround = CBZ.floorAt ? (+CBZ.floorAt(tx, tz) || 0) : 0;
     const localRoof = roofTopAt(tx, tz);
     const ty = Math.max(HELI_Y_FLOOR, localGround + aglNow, localRoof + SPEC.roofClear, needY);
@@ -2428,9 +2940,9 @@
       const dy = ty - heli.pos.y;
       heli.pos.y += Math.max(-SPEC.climb * dt, Math.min(SPEC.climb * dt, dy));
     }
-    // bank into the turn + face flight direction
+    // bank into the turn + face flight direction (wrapped angle delta — no ±PI 360° flip!)
     const head = Math.atan2(tx - heli.pos.x + 0.0001, tz - heli.pos.z + 0.0001);
-    heli.group.rotation.y += (head - heli.group.rotation.y) * Math.min(1, dt * 2.5) * 0.4;
+    heli.group.rotation.y = turnToward(heli.group.rotation.y, head, dt * 2.4);
     // ---- AERO LAYER (lift/drag/ETL/ground-effect) ------------------------
     // The gunship is still TARGET-SEEKING (the orbit/engagement AI above is
     // proven and untouched), but its actual motion now reads through the
@@ -2473,64 +2985,34 @@
     if (inbound) {
       if (Math.hypot(heli.pos.x - tx, heli.pos.z - tz) < 38) {
         heli.phase = "orbit";
-        heli.pool.position.set(cx, 0.08, cz);
-        heli.pool.visible = true; heli.cone.visible = true;
+        if (heli.searchlight) { heli.searchlight.setAim(cx, cz); heli.searchlight.setVisible(true); }
+        else { heli.pool.position.set(cx, 0.08, cz); heli.pool.visible = true; heli.cone.visible = true; }
       } else return;
     }
-    // spotlight chases the player but lags (so you can break the beam). The
-    // WSO is the one on the optics — kill him and the beam stops tracking.
+    // spotlight chases the player from the real under-nose turret gimbal and
+    // raycasts cleanly against buildings/roofs/ground. Kill the WSO and the beam
+    // stops tracking.
     const P = player();
-    const beam = heli.pool.position;
     const optics = !crewLost(heli, "Weapons Systems Officer");
-    const tgtx = optics ? (P ? P.pos.x : cx) : beam.x, tgtz = optics ? (P ? P.pos.z : cz) : beam.z;
-    beam.x += (tgtx - beam.x) * Math.min(1, dt * 0.9);
-    beam.z += (tgtz - beam.z) * Math.min(1, dt * 0.9);
-    // BEAM WIDTH IS A CONE, NOT A CONSTANT: the footprint follows the height
-    // it is cast from (heliBeamRadius). A gunship at 95 m throws a ~17 m pool;
-    // the old 6-8.5 m disc was the same size whether it hung at 26 m or 150.
-    const beamGround = heli._beamY || 0;
-    heli.spotR = heliBeamRadius(heli.pos.y - beamGround) + stars * 0.4;
-    heli.pool.scale.setScalar(heli.spotR / 5);
-    // the beam lands on what's under it — over a building the pool climbs to
-    // the roof and the cone stops there (same fix as the police searchlight:
-    // light through six storeys onto the street read as a bug). Throttled scan.
-    heli._roofT = (heli._roofT || 0) - dt;
-    if (heli._roofT <= 0) {
-      heli._roofT = 0.18;
-      let topY = 0;
-      const cols = collidersAt(beam.x, beam.z, _colsBeam);
-      for (let ci = 0; ci < cols.length; ci++) {
-        const c = cols[ci];
-        if (c.y1 == null || c.y1 <= topY || c.y1 > heli.pos.y) continue;
-        if (beam.x < c.minX - 1 || beam.x > c.maxX + 1 || beam.z < c.minZ - 1 || beam.z > c.maxZ + 1) continue;
-        topY = c.y1;
-      }
-      heli._beamY = topY;
+    const tgtx = optics ? (P ? P.pos.x : cx) : (heli.searchlight ? heli.searchlight.aimX : heli.pool.position.x);
+    const tgtz = optics ? (P ? P.pos.z : cz) : (heli.searchlight ? heli.searchlight.aimZ : heli.pool.position.z);
+    if (heli.searchlight) {
+      const originW = heliSearchlightOrigin(heli);
+      heli.searchlight.update(originW, tgtx, tgtz, optics ? 0.95 : 0, dt, heli.group, stars * 0.25);
+      heli.spotR = heli.searchlight.spotR;
+      heli._beamY = heli.searchlight.hitY;
+      heli._beamOccluded = heli.searchlight.occluded;
     }
-    beam.y = (heli._beamY || 0) + 0.08;
-    const len = Math.max(2, heli.pos.y - beam.y);
-    // the cone's FOOT must match the pool it lands in — the authored bottom
-    // radius is 5.5, so scale x/z by spotR/5.5. Before this the cone was a
-    // fixed 11 m across at any altitude while the pool moved underneath it.
-    const coneW = heli.spotR / 5.5;
-    if (heli._worldCone) {
-      heli.cone.position.set(heli.pos.x, beam.y + len * 0.5, heli.pos.z);
-      heli.cone.scale.set(coneW, len, coneW);
-    } else {
-      heli.cone.position.set(0, -len / 2 - 0.4, 0);
-      heli.cone.scale.set(coneW, len, coneW);
-    }
+    const beam = heli.pool.position;
 
     // ---- WEAPONS ---------------------------------------------------------
     if (!aim || !P) return;
     const painted = CBZ.cityChopperPaints ? CBZ.cityChopperPaints() : true;
     const dx = beam.x - P.pos.x, dz = beam.z - P.pos.z;
-    const onTarget = (dx * dx + dz * dz) < (heli.spotR * heli.spotR);
+    const onTarget = !heli._beamOccluded && Math.abs((P.pos.y || 0) - beam.y) < 6 &&
+      (dx * dx + dz * dz) < (heli.spotR * heli.spotR);
     // TRACK THE PLAYER'S VELOCITY (frame delta, smoothed) so the gunner can LEAD a
-    // moving target instead of always shooting where you just WERE. Self-contained
-    // here — the player actor doesn't expose a velocity this module can trust, so
-    // we derive it from how far the chest moved this frame. Clamped dt avoids a
-    // spike when the tab re-focuses.
+    // moving target instead of always shooting where you just WERE.
     if (heli._ppx != null && dt > 0.0001 && dt < 0.2) {
       const ivx = (P.pos.x - heli._ppx) / dt, ivz = (P.pos.z - heli._ppz) / dt;
       const k = 1 - Math.pow(0.001, dt);   // ~exp smoothing toward the live reading
@@ -2538,61 +3020,38 @@
       heli.pvz = (heli.pvz || 0) + (ivz - (heli.pvz || 0)) * k;
     }
     heli._ppx = P.pos.x; heli._ppz = P.pos.z;
-    // REALISTIC SHOT GATE: the player must be below us (down/level arc) AND we must
-    // have a clear line of fire from the gun (just below the body) to them. If not,
-    // hold fire — the climb above (ty/needY) is already repositioning us to regain
-    // the altitude + angle. A player who is HIGHER than the heli is safe until we
-    // climb over them. We still cool the timers down so the first valid shot is fast.
-    const canHit = canEngage(heli.pos.x, heli.pos.y - 0.6, heli.pos.z, P);
-    // DOOR GUN — the old gate only fired while the COSMETIC searchlight beam was
-    // sitting on you, so against a moving target it whiffed almost everything (the
-    // beam lags 0.9/s behind you on purpose). WHY: a gunship that can't hit a
-    // running player is a non-threat. Now the gunner fires whenever it has a real
-    // shot (canEngage: you're below the nose + clear line of fire) AND you're
-    // inside engagement range — beam-independent. We keep canHit (the altitude +
-    // LOS gate) so it still can't shoot through a building or straight up, which
-    // preserves rooftop/behind-cover safety. Fire comes in BURSTS: a few rapid
-    // tracers, then a breath — readable, survivable, and it LEADS your motion.
-    const rdx = heli.pos.x - P.pos.x, rdz = heli.pos.z - P.pos.z;   // true slant range to the player
-    // GUN RANGE IS THE GUN'S, not the orbit's. It used to be (orbit radius x
-    // 1.6) = 35 m, which was only ever "the ship is nearly on top of you" — and
-    // moving the orbit out to a real 112-161 m would have silently disabled the
-    // chin gun entirely. A 20 mm chin turret reaches far past that; the spec's
-    // gunRange is what gates it now, and it is REQUIRED by the altitude change,
-    // not an unrelated buff (the hit roll below falls off with range to pay for
-    // it, so the threat at 30 m is the one the player already knew).
-    const gunR = SPEC.gunRange;
+    // STRICT TACTICAL FIRING ENVELOPE: the gunship must have descended into its
+    // attack altitude (<= maxFireDy above target), be within true 3D slant gunRange,
+    // stay within the real M230 turret depression limit (<= 60°), and hold clear LOS.
+    const gunMuzzle = CBZ.milAirPoint ? CBZ.milAirPoint(heli.group, "gun", 0, _heliLaunch) : null;
+    const gx = gunMuzzle ? gunMuzzle.x : heli.pos.x;
+    const gy = gunMuzzle ? gunMuzzle.y : heli.pos.y - 0.6;
+    const gz = gunMuzzle ? gunMuzzle.z : heli.pos.z;
+    const canFireGun = canFireEnvelope(gx, gy, gz, P, SPEC.maxFireDy || 66, SPEC.gunRange, SPEC.maxFireDepDeg || 60);
+    const canFireMissile = canFireEnvelope(heli.pos.x, heli.pos.y - 0.4, heli.pos.z, P,
+      SPEC.maxMissileDy || 85, SPEC.missileRange || 160, SPEC.maxMissileDepDeg || 58);
     // A DEAD GUNNER DOES NOT SHOOT. Same rule for the WSO and the missiles.
-    // THE DOOR GUNNER IS NOT A DECORATION. He is one of two people who can keep
-    // the gun firing: guns go quiet only when EVERY manned weapons seat is
-    // dead, so killing him costs the aircraft its redundancy and killing them
-    // both silences it. Missiles are the WSO's alone (he owns the optics), so
-    // the two roles do genuinely different things — a rank/role that unlocks
-    // nothing is the stat fiction this repo bans by name.
     const anyWeaponSeat = !!(crewSeat(heli, "Door Gunner") || crewSeat(heli, "Weapons Systems Officer"));
     const gunnerUp = !anyWeaponSeat ||
       crewHasAlive(heli, "Door Gunner") || crewHasAlive(heli, "Weapons Systems Officer");
     const wsoUp = !crewLost(heli, "Weapons Systems Officer");
-    const inGunRange = gunnerUp && (rdx * rdx + rdz * rdz) < gunR * gunR;
     heli.gunCD -= dt;
-    if (canHit && inGunRange) {
+    if (gunnerUp && canFireGun) {
       if (heli.burst == null || heli.burst <= 0) {
-        // start a fresh burst when the per-shot timer comes up
         if (heli.gunCD <= 0) { heli.burst = 3 + ((rng() * 2) | 0); }   // 3–4 rounds
       }
       if (heli.burst > 0 && heli.gunCD <= 0) {
         heli.burst--;
-        // tight cadence inside the burst, then a long cool when it empties
         heli.gunCD = heli.burst > 0 ? (0.1 + rng() * 0.06) : (0.85 + rng() * 0.7);
         heliGun(P);
       }
     } else if (heli.burst > 0) {
-      heli.burst = 0;   // lost the shot mid-burst → reset (don't dump rounds on reacquire)
+      heli.burst = 0;   // lost firing envelope mid-burst → hold fire
     }
-    // missiles: only at 5 stars, on a long cooldown, with eyes on you
+    // missiles: only at 5 stars, on a long cooldown, inside tactical attack envelope
     if (stars >= JET_STAR && wsoUp) {
       heli.missileCD -= dt;
-      if (heli.missileCD <= 0 && (painted || onTarget) && canHit) {
+      if (heli.missileCD <= 0 && (painted || onTarget) && canFireMissile) {
         heli.missileCD = 4.5 + rng() * 2.5;
         const side = rng() < 0.5 ? -1.5 : 1.5;
         // launch from a wing pod, lead the target a touch toward last-known
@@ -2908,7 +3367,11 @@
     // boarded is not recalled; it is GIVEN BACK.
     if (heli && !heli.downed) {
       if (heli.phase === "board") { despawnHeli(false); heliBoardCD = 3; }
-      else { heli.phase = "return"; heli.pool.visible = false; heli.cone.visible = false; }
+      else {
+        heli.phase = "return";
+        if (heli.searchlight) heli.searchlight.setVisible(false);
+        else { heli.pool.visible = false; heli.cone.visible = false; }
+      }
     }
     for (let i = 0; i < jets.length; i++) if (jets[i] && !jets[i].downed) {
       if (jets[i].phase === "spool" || jets[i].phase === "board") {

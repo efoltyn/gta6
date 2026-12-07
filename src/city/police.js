@@ -1205,7 +1205,8 @@
       const flying = chopper.phase !== "idle" && chopper.phase !== "down";
       if (flying && (g.wanted | 0) >= 3) {
         A.root.add(chopper.group);
-        if (chopper.pool) A.root.add(chopper.pool);
+        if (chopper.searchlight) chopper.searchlight.reparent(A.root);
+        else if (chopper.pool) A.root.add(chopper.pool);
       } else if (!seenAt(chopper.pos)) { despawnChopper(); chopperRebuildT = 0; }
     }
   }
@@ -1224,7 +1225,8 @@
     const A = CBZ.surv && CBZ.surv.arena;
     if (flying && (g.wanted | 0) >= 3 && A && A.root && A.root !== root) {
       A.root.add(chopper.group);
-      if (chopper.pool) A.root.add(chopper.pool);
+      if (chopper.searchlight) chopper.searchlight.reparent(A.root);
+      else if (chopper.pool) A.root.add(chopper.pool);
     } else { despawnChopper(); chopperRebuildT = 0; }
     return true;
   };
@@ -1268,19 +1270,26 @@
       const on = ((((CBZ.now || 0) * 3) | 0) % 2) === 0;
       flashR.visible = on; flashB.visible = !on;
     };
-    // the searchlight beam hangs from the airframe's belly gimbal: the cone +
-    // pool refs and updateChopper's aim/stretch math are unchanged
-    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 5.5, 1, 16, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
-    grp.add(cone);
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(5, 22),
-      new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.24, depthWrite: false }));
-    pool.rotation.x = -Math.PI / 2; pool.position.y = 0.07;
-    // The aircraft arrives from outside the action. Its searchlight stays dark
-    // until it reaches the orbit, preventing the old one-frame pool/cone pop at
-    // the world origin (and preventing an inbound helicopter from spotting you).
-    cone.visible = false; pool.visible = false;
-    A.root.add(pool);
+    // World-space volumetric searchlight anchored to Air-1's belly gimbal
+    // (0, -0.94, 0.10) — aims directly at the raycasted ground/wall/roof hit
+    // point instead of hanging straight down under the tilted hull.
+    let searchlight = null, cone = null, pool = null;
+    if (CBZ.heliSearchlight && CBZ.heliSearchlight.create) {
+      searchlight = CBZ.heliSearchlight.create(A.root, {
+        coreColor: 0xf9fcff, haloColor: 0xc8dfff, poolColor: 0xecf4ff, glareColor: 0xf4f9ff, lightColor: 0xe6f0ff,
+      });
+      cone = searchlight.cone;
+      pool = searchlight.pool;
+    } else {
+      cone = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 4.5, 1, 16, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xecf4ff, transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false }));
+      A.root.add(cone);
+      pool = new THREE.Mesh(new THREE.CircleGeometry(5, 22),
+        new THREE.MeshBasicMaterial({ color: 0xecf4ff, transparent: true, opacity: 0.16, depthWrite: false }));
+      pool.rotation.x = -Math.PI / 2; pool.position.y = 0.07;
+      cone.visible = false; pool.visible = false;
+      A.root.add(pool);
+    }
     A.root.add(grp);
     // NO floating "AIR-1" billboard over the police chopper — a role label on an
     // aircraft breaks the fourth wall (same rule as the cop/vehicle labels). The
@@ -1309,7 +1318,7 @@
     pad.rotation.x = -Math.PI / 2; pad.position.set(homeX, homeY - 1.1 + 0.025, homeZ); A.root.add(pad);
     const px = P && P.pos ? P.pos.x : homeX, pz = P && P.pos ? P.pos.z : homeZ;
     return {
-      group: grp, body, rotor, cone, pool, tag, pad,
+      group: grp, body, rotor, cone, pool, searchlight, tag, pad,
       pos: grp.position, target: new THREE.Vector3(px, cruiseY, pz),
       heading: Math.atan2(fx, fz), orbit: rng() * 6.28, shootCD: 1.2, leaveT: 0, spotR: 5,
       phase: "idle", cruiseY: cruiseY, homeX, homeY, homeZ, launchT: 0, pilot: null,
@@ -1481,7 +1490,7 @@
   // back to its old numbers in one line.
   function chopSpec() {
     return CBZ.heliSpec ? CBZ.heliSpec("police")
-      : { aglSearch: 38, agl: 38, vSearch: 9, v: 9, cruise: 36, climb: 12, roofClear: 9, gunRange: 60, orbitR: 13.5, orbitRSearch: 13.5 };
+      : { aglSearch: 68, agl: 42, vSearch: 16.5, v: 13.5, cruise: 46, climb: 11, roofClear: 10, gunRange: 95, maxFireDy: 56, maxFireDepDeg: 62, orbitR: 51, orbitRSearch: 76 };
   }
   const CHOP_AGL_OVERRIDE = (CBZ.CONFIG && +CBZ.CONFIG.POLICE_HELI_ALTITUDE > 0) ? +CBZ.CONFIG.POLICE_HELI_ALTITUDE : 0;
   function chopAgl(engagedMix) {
@@ -1502,12 +1511,17 @@
   function roofYForChopper(x, z, pad) {
     pad = pad == null ? 5 : pad;
     let top = groundYForChopper(x, z);
-    const cols = CBZ.colliders || [];
-    for (let i = 0; i < cols.length; i++) {
-      const c = cols[i]; if (!c) continue;
-      if (x + pad < c.minX || x - pad > c.maxX || z + pad < c.minZ || z - pad > c.maxZ) continue;
-      const h = +c.y1;
-      if (isFinite(h) && h > top && h < 310) top = h;
+    if (CBZ.surfaceTopAt) {
+      const s = +CBZ.surfaceTopAt(x, z, 1e6, pad);
+      if (isFinite(s) && s > top && s < 310) top = s;
+    } else {
+      const cols = CBZ.colliders || [];
+      for (let i = 0; i < cols.length; i++) {
+        const c = cols[i]; if (!c) continue;
+        if (x + pad < c.minX || x - pad > c.maxX || z + pad < c.minZ || z - pad > c.maxZ) continue;
+        const h = +c.y1;
+        if (isFinite(h) && h > top && h < 310) top = h;
+      }
     }
     return top;
   }
@@ -1556,18 +1570,54 @@
     if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(chopper.pos.x, ay, chopper.pos.z, P.pos.x, py, P.pos.z)) return false;
     return true;
   }
+  const _chopLampOrigin = new THREE.Vector3();
+  const _chopDoorMuzzle = new THREE.Vector3();
+  const _chopRight = new THREE.Vector3();
+  function chopLampOrigin() {
+    if (!chopper || !chopper.group) return _chopLampOrigin.set(0, 0, 0);
+    chopper.group.updateMatrixWorld();
+    // Exact belly searchlight lens modeled in city/airframes.js:1916
+    return _chopLampOrigin.set(0, -0.94, 0.10).applyMatrix4(chopper.group.matrixWorld);
+  }
+  function chopDoorMuzzle(P) {
+    if (!chopper || !chopper.group) return _chopDoorMuzzle.set(0, 0, 0);
+    chopper.group.updateMatrixWorld();
+    // Pick the open cabin door facing the target (port +X or starboard -X)
+    _chopRight.set(1, 0, 0).transformDirection(chopper.group.matrixWorld);
+    const side = P && ((P.pos.x - chopper.pos.x) * _chopRight.x + (P.pos.z - chopper.pos.z) * _chopRight.z) >= 0 ? 0.96 : -0.96;
+    return _chopDoorMuzzle.set(side, -0.06, -0.75).applyMatrix4(chopper.group.matrixWorld);
+  }
+  function chopperCanFire(P, muzzle) {
+    if (!chopper || chopper.phase !== "orbit" || !P || P.dead) return false;
+    const S = chopSpec();
+    const maxDy = CHOP_AGL_OVERRIDE ? Math.max(S.maxFireDy || 56, CHOP_AGL_OVERRIDE + 14) : (S.maxFireDy || 56);
+    const maxR = S.gunRange || 95;
+    const maxDep = S.maxFireDepDeg || 62;
+    const fx = muzzle ? muzzle.x : chopper.pos.x;
+    const fy = muzzle ? muzzle.y : chopper.pos.y - 0.5;
+    const fz = muzzle ? muzzle.z : chopper.pos.z;
+    if (CBZ.heliCanFire) return CBZ.heliCanFire(fx, fy, fz, P, maxDy, maxR, maxDep);
+    const py = (P.pos.y || 0) + 1.4;
+    const dy = fy - py;
+    if (dy < CHOP_FIRE_MARGIN || dy > maxDy) return false;
+    const horiz = Math.hypot(P.pos.x - fx, P.pos.z - fz);
+    if (Math.hypot(horiz, dy) > maxR) return false;
+    if (dy > Math.max(1.5, horiz) * Math.tan(maxDep * Math.PI / 180)) return false;
+    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(fx, fy, fz, P.pos.x, py, P.pos.z)) return false;
+    return true;
+  }
   // is the player currently painted by the chopper spotlight? cops + wanted.js
   // (and aircraft.js) treat that as a live sighting. A paint only counts when the
-  // beam pool is on you AND the chopper actually has eyes/arc on you: the player
-  // must be BELOW the chopper with a clear line of sight. A player up on a roof
-  // HIGHER than the chopper — or behind a wall — is NOT painted, so nothing can
-  // magically tag or shoot them until the chopper climbs back overhead.
+  // beam pool actually lands on you (not blocked on a wall or roof overhead) AND
+  // the chopper has altitude + clear LOS.
   CBZ.cityChopperPaints = function () {
     if (!chopper || chopper.phase !== "orbit") return false;
+    if (chopper._beamOccluded) return false;
     const P = CBZ.player; if (!P || P.dead) return false;
     const dx = P.pos.x - chopper.pool.position.x, dz = P.pos.z - chopper.pool.position.z;
     const r = chopper.spotR * (P.crouch ? 0.7 : 1);
     if (dx * dx + dz * dz >= r * r) return false;       // beam pool isn't on you
+    if (Math.abs((P.pos.y || 0) - chopper.pool.position.y) > 6) return false; // beam stopped on a roof above/below you
     return chopperEngage(P);                            // ...and we have altitude + LOS
   };
   // expose the police chopper's ground position so the minimap / full map can
@@ -1692,8 +1742,8 @@
     chopper.phase = "down";
     chopper.vy = 2.5;                                       // the gunship's sick upward lurch, then it drops
     chopper.yawRate = (Math.random() < 0.5 ? -1 : 1) * (3.5 + Math.random() * 3);   // tail-rotor-loss death spin
-    if (chopper.cone) chopper.cone.visible = false;
-    if (chopper.pool) chopper.pool.visible = false;
+    if (chopper.searchlight) chopper.searchlight.setVisible(false);
+    else { if (chopper.cone) chopper.cone.visible = false; if (chopper.pool) chopper.pool.visible = false; }
     if (CBZ.sfx) CBZ.sfx("explosion");
     if (CBZ.shake) CBZ.shake(0.4);
     // (no banner — the falling fireball IS the message; same rule as aircraft.js)
@@ -1795,7 +1845,14 @@
       chopper.group.userData._crewNode = null;
     }
     if (chopper.group && chopper.group.parent) chopper.group.parent.remove(chopper.group);
-    if (chopper.pool && chopper.pool.parent) chopper.pool.parent.remove(chopper.pool);
+    const hadSL = !!chopper.searchlight;
+    if (hadSL) {
+      chopper.searchlight.dispose();
+      chopper.searchlight = null;
+    } else {
+      if (chopper.pool && chopper.pool.parent) chopper.pool.parent.remove(chopper.pool);
+      if (chopper.cone && chopper.cone.parent) chopper.cone.parent.remove(chopper.cone);
+    }
     if (chopper.pad && chopper.pad.parent) chopper.pad.parent.remove(chopper.pad);
     // free the chopper's own (non-shared) geometry + materials — sprites share an
     // r128 geometry singleton, so leave those alone (same rule as clearCityCops).
@@ -1805,7 +1862,7 @@
       const m = o.material; if (m && !m._shared && m.dispose) { try { m.dispose(); } catch (e) {} }
     };
     if (chopper.group) chopper.group.traverse(disp);
-    disp(chopper.pool);
+    if (!hadSL) { disp(chopper.pool); disp(chopper.cone); }
     disp(chopper.pad);
     chopper = null;
   }
@@ -1889,7 +1946,8 @@
     if (chopper.phase === "idle") {
       chopper.pos.set(chopper.homeX, chopper.homeY, chopper.homeZ);
       chopper.group.rotation.z = 0; chopper.rotor.rotation.y += dt * 1.5;
-      chopper.pool.visible = false; chopper.cone.visible = false;
+      if (chopper.searchlight) chopper.searchlight.setVisible(false);
+      else { chopper.pool.visible = false; chopper.cone.visible = false; }
       chopper.launchCeilY = null;
       // AIR SUPPORT IS A CAPTAIN'S CALL (COP_LADDER). No captain alive, no bird
       // — the airframe sits on its pad through the whole chase. Once she IS up
@@ -1918,7 +1976,8 @@
     if (chopper.phase === "dispatch") {
       chopper.pos.set(chopper.homeX, chopper.homeY, chopper.homeZ);
       chopper.group.rotation.z = 0; chopper.rotor.rotation.y += dt * 1.5;
-      chopper.pool.visible = false; chopper.cone.visible = false;
+      if (chopper.searchlight) chopper.searchlight.setVisible(false);
+      else { chopper.pool.visible = false; chopper.cone.visible = false; }
       if (stars < 3 || g.state !== "playing") { chopper.phase = "idle"; return; }
       chopper.dispatchT -= dt;
       if (chopper.dispatchT > 0) return;
@@ -1952,8 +2011,8 @@
       // watchable — a real ship gets airborne and climbs EN ROUTE. So the pad
       // beat ends at ~45 m above home and the inbound leg (which already climbs
       // at the spec's rate toward its own ty) does the rest.
-      const ceil = chopper.launchCeilY != null ? chopper.launchCeilY : Math.min(chopper.cruiseY, chopper.homeY + 30);
-      const liftY = Math.min(ceil, chopper.homeY + 45);
+      const ceil = chopper.launchCeilY != null ? chopper.launchCeilY : Math.min(chopper.cruiseY, chopper.homeY + 28);
+      const liftY = Math.min(ceil, chopper.homeY + 32);
       chopper.pos.y += Math.min(chopSpec().climb * dt, liftY - chopper.pos.y);
       if (chopper.pos.y >= liftY - 0.5) chopper.phase = "inbound";
       return;
@@ -1961,7 +2020,9 @@
     // Heat lost: Air-1 flies all the way back, descends onto its visible pad,
     // and returns the specific pilot to foot duty.
     if ((stars < 3 || g.state !== "playing") && chopper.phase !== "return") {
-      chopper.phase = "return"; chopper.pool.visible = false; chopper.cone.visible = false;
+      chopper.phase = "return";
+      if (chopper.searchlight) chopper.searchlight.setVisible(false);
+      else { chopper.pool.visible = false; chopper.cone.visible = false; }
     }
     if (chopper.phase === "return") {
       if (stars >= 3 && g.state === "playing") { chopper.phase = "inbound"; }
@@ -1999,23 +2060,23 @@
     // true, so LOS alone would collapse the search posture the moment Air-1
     // arrived; if you have run clear of your last-known position it stays high
     // and keeps searching, which is the whole point of the high orbit.
-    const nearOrbit = Math.hypot(P.pos.x - cx, P.pos.z - cz) < SPEC.orbitR * 1.25;
+    const nearOrbit = Math.hypot(P.pos.x - cx, P.pos.z - cz) < SPEC.orbitRSearch * 1.35;
     const engaged = nearOrbit && (chopperEngage(P) || (stars >= 4 && CBZ.cityChopperPaints && CBZ.cityChopperPaints()));
-    chopper._eng = (chopper._eng || 0) + ((engaged ? 1 : 0) - (chopper._eng || 0)) * Math.min(1, dt * 0.35);
+    chopper._eng = (chopper._eng || 0) + ((engaged ? 1 : 0) - (chopper._eng || 0)) * Math.min(1, dt * 0.75);
     const post = chopper._eng;
     // RADIUS AND RATE BOTH COME FROM THE AIRSPEED. heliSpec derives the radius
     // from the speed at a 20 deg coordinated bank, and omega = v/R closes it —
     // so Air-1 flies a circle an actual helicopter could fly instead of three
-    // independently-guessed numbers. Heat tightens it by a few percent rather
-    // than collapsing it to a 10 m hover.
+    // independently-guessed numbers. Heat tightens it slightly rather than
+    // collapsing it to a 10 m hover.
     const heat = Math.max(0, Math.min(1, (stars - 3) / 2));
-    const R = (SPEC.orbitRSearch + (SPEC.orbitR - SPEC.orbitRSearch) * post) * (1 - 0.12 * heat);
+    const R = (SPEC.orbitRSearch + (SPEC.orbitR - SPEC.orbitRSearch) * post) * (1 - 0.10 * heat);
     const vOrb = SPEC.vSearch + (SPEC.v - SPEC.vSearch) * post;
     chopper.orbit += dt * (vOrb / Math.max(8, R));
     const tx = cx + Math.cos(chopper.orbit) * R, tz = cz + Math.sin(chopper.orbit) * R;
     // Hold the posture's height and climb only for the roof directly under the
-    // next orbit point (or a player who genuinely got above us).
-    const needY = (P.pos.y || 0) + 1.4 + CHOP_FIRE_MARGIN + 6;
+    // next orbit point (or a player who genuinely climbed onto a tall roof).
+    const needY = (P.pos.y || 0) + 1.4 + CHOP_FIRE_MARGIN + 18;
     const localGround = groundYForChopper(tx, tz);
     const localRoof = roofYForChopper(tx, tz, 5);
     const ty = Math.max(localGround + chopAgl(post), localRoof + chopRoofClear(), needY);
@@ -2024,13 +2085,12 @@
     if (chopper.phase === "inbound") {
       const step = Math.min(md, SPEC.cruise * dt);
       if (md > 0.01) { chopper.pos.x += mdx / md * step; chopper.pos.z += mdz / md * step; }
-      // climb at a real rate on the way in (~1600 fpm), not 18 m/s
       const vy = Math.max(-SPEC.climb * dt, Math.min(SPEC.climb * dt, ty - chopper.pos.y));
       chopper.pos.y += vy;
       if (md < 44 && Math.abs(chopper.pos.y - ty) < 22) {
         chopper.phase = "orbit";
-        chopper.pool.position.set(P.pos.x, groundYForChopper(P.pos.x, P.pos.z) + 0.07, P.pos.z);
-        chopper.pool.visible = true; chopper.cone.visible = true;
+        if (chopper.searchlight) { chopper.searchlight.setAim(P.pos.x, P.pos.z); chopper.searchlight.setVisible(true); }
+        else { chopper.pool.position.set(P.pos.x, groundYForChopper(P.pos.x, P.pos.z) + 0.07, P.pos.z); chopper.pool.visible = true; chopper.cone.visible = true; }
       }
     } else {
       // chase the orbit point at the orbit's own tangential speed
@@ -2044,91 +2104,65 @@
     let yd = chopper.heading - chopper.group.rotation.y;
     while (yd > Math.PI) yd -= Math.PI * 2; while (yd < -Math.PI) yd += Math.PI * 2;
     chopper.group.rotation.y += yd * Math.min(1, dt * 2.8);
-    // BANK IS THE TURN. The old sin(orbit)*0.12 was a fixed ~7 deg wobble
-    // unrelated to the circle being flown; heliOrbitBank is the coordinated
-    // angle for THIS speed and radius (the equation airtraffic.js already used).
+    // BANK IS THE TURN. heliOrbitBank is the coordinated angle for THIS speed and radius.
     const bank = chopper.phase === "orbit"
       ? -(CBZ.heliOrbitBank ? CBZ.heliOrbitBank(vOrb, R) : Math.atan((vOrb * vOrb) / (Math.max(1, R) * 9.81)))
       : Math.max(-0.16, Math.min(0.16, yd * 0.16));
     chopper.group.rotation.z += (bank - chopper.group.rotation.z) * Math.min(1, dt * 3);
     chopper.rotor.rotation.y += dt * 40;
     // NO FLY-THROUGH, kept explicit: the roof clamp above is a target, this is
-    // the guarantee. A ship that has been shoved (aero, a lurch) still rides
-    // over the building it is above rather than through it.
+    // the guarantee.
     {
       const bodyTop = roofYForChopper(chopper.pos.x, chopper.pos.z, 1);
       const gnd = groundYForChopper(chopper.pos.x, chopper.pos.z);
       if (bodyTop > gnd + 0.5 && chopper.pos.y < bodyTop + chopRoofClear()) chopper.pos.y = bodyTop + chopRoofClear();
     }
     if (chopper.phase !== "orbit") return;
-    // spotlight tracks toward the player but lags (so you can outrun the beam).
-    // THE TFO IS THE ONE ON THE LIGHT — shoot him and the beam stops tracking.
-    const beam = chopper.pool.position;
+    // Volumetric searchlight tracks from Air-1's belly gimbal toward the player
+    // with real building/wall/roof occlusion. Kill the TFO and it stops tracking.
     const optics = !crewLost("Tactical Flight Officer");
-    const btx = optics ? P.pos.x : beam.x, btz = optics ? P.pos.z : beam.z;
-    beam.x += (btx - beam.x) * Math.min(1, dt * (0.7 + stars * 0.18));
-    beam.z += (btz - beam.z) * Math.min(1, dt * (0.7 + stars * 0.18));
-    // BEAM WIDTH FOLLOWS HEIGHT — a searchlight is a cone (heliBeamRadius,
-    // 5.5 deg half-angle: ~16 m across at 85 m, ~29 m at 150 m). The old flat
-    // 6-8.5 m disc was the same size from 26 m as from 150.
-    chopper.spotR = (CBZ.heliBeamRadius ? CBZ.heliBeamRadius(chopper.pos.y - (chopper._beamY || 0)) : 6) + stars * 0.4;
-    chopper.pool.scale.setScalar(chopper.spotR / 5);
-    // the beam lands on whatever is actually UNDER it: when the spot drifts
-    // over a building, the pool climbs to that ROOF and the cone stops there —
-    // light doesn't pass through six storeys to paint the street (user-filmed).
-    // Cheap: an AABB top scan only of colliders under the beam, throttled.
-    chopper._roofT = (chopper._roofT || 0) - dt;
-    if (chopper._roofT <= 0) {
-      chopper._roofT = 0.18;
-      let topY = 0;
-      const cols = CBZ.colliders || [];
-      for (let ci = 0; ci < cols.length; ci++) {
-        const c = cols[ci];
-        if (c.y1 == null || c.y1 <= topY || c.y1 > chopper.pos.y) continue;
-        if (beam.x < c.minX - 1 || beam.x > c.maxX + 1 || beam.z < c.minZ - 1 || beam.z > c.maxZ + 1) continue;
-        topY = c.y1;
-      }
-      chopper._beamY = topY;
+    if (chopper.searchlight) {
+      const originW = chopLampOrigin();
+      const btx = optics ? P.pos.x : chopper.searchlight.aimX;
+      const btz = optics ? P.pos.z : chopper.searchlight.aimZ;
+      chopper.searchlight.update(originW, btx, btz, optics ? (0.8 + stars * 0.18) : 0, dt, chopper.group, stars * 0.2);
+      chopper.spotR = chopper.searchlight.spotR;
+      chopper._beamY = chopper.searchlight.hitY;
+      chopper._beamOccluded = chopper.searchlight.occluded;
     }
-    beam.y = (chopper._beamY || 0) + 0.07;
-    // visible light cone hangs from the belly down to the lit surface (cheap: a
-    // local downward cylinder; the wide bottom radius reads as a spreading beam).
-    const len = Math.max(2, chopper.pos.y - beam.y);
-    // the cone's FOOT must land in the pool it lights: the authored bottom
-    // radius is 5.5, so x/z scale by spotR/5.5 and the beam widens with height.
-    const coneW = chopper.spotR / 5.5;
-    chopper.cone.position.set(0, -len / 2 - 0.4, 0);
-    chopper.cone.rotation.set(0, 0, 0);
-    chopper.cone.scale.set(coneW, len, coneW);
-    // PAINTED: the chopper relays your position → feeds last-known + lets cops see
+    // PAINTED: the chopper relays your position → feeds last-known + lets cops see.
+    // Door gunner ONLY opens fire when descended into realistic close-support
+    // firing envelope (chopperCanFire enforces maxFireDy, slant gunRange, depression).
     if (CBZ.cityChopperPaints && CBZ.cityChopperPaints() && !P.dead) {
       g.cityLastKnown = { x: P.pos.x, z: P.pos.z, t: CBZ.now };
-      // at 4+ stars the door gunner takes potshots from above — and only while
-      // there IS a door gunner aboard (the 4-star third seat, below).
       if (stars >= 4 && (!heliCrewOn() || crewHasAlive("Door Gunner"))) {
-        chopper.shootCD -= dt; if (chopper.shootCD <= 0) { chopper.shootCD = 0.9 + rng() * 0.6; chopperFire(); }
+        chopper.shootCD -= dt;
+        if (chopper.shootCD <= 0) {
+          const muzzle = chopDoorMuzzle(P);
+          if (chopperCanFire(P, muzzle)) {
+            chopper.shootCD = 0.9 + rng() * 0.6;
+            chopperFire(muzzle);
+          } else {
+            chopper.shootCD = 0.25; // wait to descend into firing envelope
+          }
+        }
       }
     } else if (chopper.shootCD > 0) chopper.shootCD -= dt;
   }
-  function chopperFire() {
+  function chopperFire(muzzle) {
     const P = CBZ.player; if (!P || P.dead || !chopper) return;
-    // never fire up at / through cover: the player must be below us with a clear
-    // line of fire (the paint gate already checks this, but guard it here too).
-    if (!chopperEngage(P)) return;
-    const from = { x: chopper.pos.x, y: chopper.pos.y - 0.5, z: chopper.pos.z };
-    // Air-1 now works from 85-150 m instead of 38, so both the visible spread
-    // and the hit roll scale with the REAL slant range. 0.45 stays the
-    // point-blank figure — nothing the player already knew got harder — and by
-    // 140 m it is ~0.19, which is what a carbine off a moving skid is worth.
-    const rng3 = Math.hypot(chopper.pos.x - P.pos.x, chopper.pos.y - 1.5, chopper.pos.z - P.pos.z);
-    const spread = Math.max(2, rng3 * 0.014);
+    const m = muzzle || chopDoorMuzzle(P);
+    if (!chopperCanFire(P, m)) return;
+    const from = { x: m.x, y: m.y, z: m.z };
+    const py = (P.pos.y || 0) + 1.3;
+    const rng3 = Math.hypot(from.x - P.pos.x, from.y - py, from.z - P.pos.z);
+    const spread = Math.max(1.8, rng3 * 0.014);
     const ox = (rng() - 0.5) * spread, oz = (rng() - 0.5) * spread;
-    const hitP = Math.max(0.08, Math.min(0.45, 0.45 * (60 / Math.max(60, rng3))));
+    const hitP = Math.max(0.08, Math.min(0.42, 0.42 * (55 / Math.max(55, rng3))));
     const hitRoll = rng() < hitP;
-    // a hit is drawn into you; a miss is the spread shot, landing past you
-    if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: (P.pos.y || 0) + 1.2, z: P.pos.z } : { x: P.pos.x + ox, y: 1.5, z: P.pos.z + oz },
+    if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: py, z: P.pos.z } : { x: P.pos.x + ox, y: py, z: P.pos.z + oz },
       { muzzleScale: 1.2, hit: hitRoll, shooter: chopper, weapon: "carbine", targetActor: P });
-    if (CBZ.gunVoice) CBZ.gunVoice("carbine", Math.hypot(chopper.pos.x - P.pos.x, chopper.pos.z - P.pos.z));
+    if (CBZ.gunVoice) CBZ.gunVoice("carbine", Math.hypot(from.x - P.pos.x, from.z - P.pos.z));
     else if (CBZ.sfx) CBZ.sfx("report");
     CBZ.cityGunshot(chopper.pos.x, chopper.pos.z, chopper, 70);
     if (hitRoll && CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(8 + rng() * 6, chopper.pos.x, chopper.pos.z, "shot from a police chopper", rng() < 0.02, "a police helicopter");
