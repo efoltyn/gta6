@@ -1,0 +1,1 @@
+(function(){"use strict";const CBZ=window.CBZ;if(!CBZ||!window.THREE)return;const S=CBZ.defineSpecies;S&&S({id:"gorilla",name:"Gorilla",biome:"forest",rarity:"rare",hp:260,fur:"Silverback Pelt",furValue:600,herd:[1,3],packs:1,spd:2.4,danger:.85,bite:30,scale:1.15,color:2829102,build:function(ctx){return CBZ.beastBodies?CBZ.beastBodies.build("gorilla",ctx):null}})})();

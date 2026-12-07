@@ -1,0 +1,1 @@
+(function(){"use strict";const CBZ=window.CBZ,C=CBZ.canid,H=C?C.hooks("coyote"):{};CBZ.unitKit.register("coyote",{kind:"species",stats:C?C.stats("coyote"):{scale:1,brave:!1,prey:!1},build:H.build,animate:H.animate,fight:H.fight,moves:H.moves});const row=CBZ.WILDLIFE_SPECIES&&CBZ.WILDLIFE_SPECIES.coyote;row&&C&&(row.mass=C.ROWS.coyote.stats.mass)})();
