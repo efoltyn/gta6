@@ -1329,15 +1329,29 @@
     }
     ax[i] = ped.pos.x; az[i] = ped.pos.z; ay[i] = ped.pos.y || 0;
     // TAKING COVER: down on his heels, hands over his head (poses.js
-    // coverHead), what he held let go first; back up when the mob sends him
-    const cov = aact[i] === ACT.cover && aside[i] === 0;
+    // coverHead), what he held let go first; back up when the mob sends him.
+    // Never keep coverHead crouch stuck on a rig whose brain is actively
+    // fleeing or fighting (prevents mid-run squat/stand crouch flickering).
+    const busy = ped.state === "flee" || ped.state === "fight" || ped.state === "confront" || ped.state === "film" || ped.ko || ped.restraint || ped.poseCower > 0;
+    const cov = aact[i] === ACT.cover && aside[i] === 0 && ped.state !== "flee" && ped.state !== "fight" && !ped.rage;
     if (cov !== !!ped._mobCover && ped.char && CBZ.setCharPose) {
       if (cov && (ped._pubProp || ped._mobShield)) dropHeldProp(ped, null);
       ped._mobCover = cov;
       try { CBZ.setCharPose(ped.char, cov ? "coverHead" : "stand"); } catch (e) {}
     }
-    const busy = ped.state === "flee" || ped.state === "fight" || ped.state === "confront" || ped.state === "film" || ped.ko || ped.restraint || ped.poseCower > 0;
-    if (busy && aact[i] !== ACT.flee) { ped.moveOrder = null; return; }      // the brain has him; his own reaction wins
+    // If the rig's own brain is running/fighting/reacting, yield moveOrder so
+    // peds.js + pedNav + contextSteer steer cleanly around walls and crowds.
+    // If the mob itself told a calm rig to flee (ACT.flee), hand off once to
+    // cityFleeFrom so it routes properly instead of grinding walls on moveOrder.
+    if (busy) { ped.moveOrder = null; return; }
+    if (aact[i] === ACT.flee && aside[i] === 0) {
+      ped.moveOrder = null;
+      const fx = S.panicT[i] > 0 ? S.fleeX[i] : (m.fleeFrom ? m.fleeFrom.x : m.centroid.x);
+      const fz = S.panicT[i] > 0 ? S.fleeZ[i] : (m.fleeFrom ? m.fleeFrom.z : m.centroid.z);
+      if (CBZ.cityFleeFrom) { try { CBZ.cityFleeFrom(ped, fx, fz); } catch (e) { ped.state = "flee"; } }
+      else ped.state = "flee";
+      return;
+    }
     // a car: out of its lane; a slow one nosing into him gets the hood banged
     const cr = rigCar(i, m, ped, R);
     if (cr === 1) { ped.moveOrder = { x: atx[i], z: atz[i], speed: 2.4, stop: 0.3, t: now() }; return; }

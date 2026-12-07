@@ -7569,6 +7569,13 @@
       ped.char.typing = false;   // stood up → hands off the keys (character.js tap loop)
       if (CBZ.cityReleaseDesk) CBZ.cityReleaseDesk(ped);
     }
+    // Never carry a stationary crouch/coverHead pose into an active flee or
+    // fight — otherwise any brief speed dip (turning, bumping a crowd) drops
+    // the runner straight into a mid-sprint squat and pops them back up.
+    if (ped.char && (st === "flee" || st === "fight")) {
+      if (ped.char.pose === "coverHead") ped.char.pose = null;
+      if (ped.char.crouch && !(ped._pz && ped._pz.crouchWalk)) ped.char.crouch = false;
+    }
     const surrendering = st === "surrender" || ped.surrender || ped.surrenderT > 0;
     if (ped.char) {
       // HANDS-UP must be HELD by animChar (character.js), exactly like the jail
@@ -7700,7 +7707,8 @@
       // not flip the spine between the mark and the road every frame.
       const wasCf = ped._combatFace === ped.rage;
       ped._combatFace = null;
-      if (spd > 0 && CBZ.CONFIG.NPC_IQ_POSITIONS !== false) {
+      if (spd > 0 && CBZ.CONFIG.NPC_IQ_POSITIONS !== false && ped.sees !== false &&
+          !(CBZ.pedNav && CBZ.pedNav.owns && CBZ.pedNav.owns(ped))) {
         const goalD2 = Math.hypot(ped.target.x - ped.pos.x, ped.target.z - ped.pos.z);
         if (gunner) {
           if (goalD2 < (wasCf ? 6 : 4.5) && d < prf.hi * 1.15 + (wasCf ? 7 : 4)) ped._combatFace = ped.rage;
@@ -7771,7 +7779,7 @@
           // sees the doorway: in view he just stands at it and walks on.
           // It used to blink him out on the step and back in where he stood.
           if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
-          ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
+          if (st !== "flee") ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
         }
       }
     }
@@ -7902,23 +7910,29 @@
     // half only (neighbours are the motor's). Every frame on screen; four times
     // a second off it, or at once if the goal swung away from the held dir.
     let tx = gx, tz = gz;
-    // (A CONTROLLED BODY GOING THROUGH A DOOR walks straight at it. The wall
-    // kernel read a shut or narrow doorway as a wall and turned him away from
-    // it, so an aide, the Chief of Staff or a visitor walking into the Oval
-    // Office stood in the outer office for good, and systems/leave.js could
-    // not walk anybody out through a door either. Within four metres
-    // of a door on his own floor, a body walking its owner's waypoints goes
-    // straight (systems/bodydoors.js opens the leaf on his heading); anywhere
-    // else the kernel still walks him round the sofa.)
+    // (A BODY GOING THROUGH A DOOR walks straight at it. The wall kernel read
+    // a shut or narrow doorway as a wall and turned him away from it — which
+    // previously blocked aides, Secret Service agents on Kill orders, and
+    // fleeing civilians from ever walking through a doorway so bodydoors.js
+    // could swing the leaf open. Within 4.2 m of a passable door on his own
+    // floor that lies ahead toward the goal, skip the wall kernel so he walks
+    // cleanly through; anywhere else the kernel still steers round furniture.)
     let atDoor = false;
-    if (ped.controlled && ped.path && ped.path.length && CBZ.bodyDoors && CBZ.bodyDoors.near) {
+    if (!order && !routed && cmdSpd > 0 && CBZ.bodyDoors && CBZ.bodyDoors.near) {
       const near = CBZ.bodyDoors.near(ped.pos.x, ped.pos.z, 4.2, _doorNear);
+      const ctrlPath = !!(ped.controlled && ped.path && ped.path.length);
       for (let i = 0; i < near.length && !atDoor; i++) {
         const c = near[i];
         if (c.y0 != null && Math.abs(c.y0 - (ped.pos.y || 0)) > 1.6) continue;
-        if (Math.hypot((c.minX + c.maxX) / 2 - ped.pos.x, (c.minZ + c.maxZ) / 2 - ped.pos.z) < 4.2) atDoor = true;
+        const dcx = (c.minX + c.maxX) * 0.5 - ped.pos.x, dcz = (c.minZ + c.maxZ) * 0.5 - ped.pos.z;
+        if (Math.hypot(dcx, dcz) >= 4.2) continue;
+        if (ctrlPath) { atDoor = true; break; }
+        if (CBZ.bodyDoors.passable && CBZ.bodyDoors.passable(ped, c) && (dcx * dx + dcz * dz) > -0.25) {
+          atDoor = true;
+        }
       }
     }
+    if (atDoor || routed) ped._combatFace = null;
     if (!order && !routed && !atDoor && cmdSpd > 0 && dist > 1.2 && CBZ.cityNav && CBZ.cityNav.contextSteer) {
       const hx = dx / dist, hz = dz / dist;
       const psx = ped._prevSteerX || 0, psz = ped._prevSteerZ || 0;
@@ -7929,7 +7943,7 @@
       // swinging away from the held direction still re-asks at once.
       if (!(ped._probeT > 0) || psx * hx + psz * hz < 0.3) {
         ped._probeT = lod === 0 ? 0.14 : 0.25 + (ped.slice & 3) * 0.05;
-        const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, psx, psz, _ctxOut, 1);
+        const out = CBZ.cityNav.contextSteer(ped.pos.x, ped.pos.z, hx, hz, null, 0, psx, psz, _ctxOut, 1, ped.pos.y || 0);
         if (out && (out.x || out.z)) { ped._prevSteerX = out.x; ped._prevSteerZ = out.z; }
       }
       if (ped._prevSteerX || ped._prevSteerZ) {

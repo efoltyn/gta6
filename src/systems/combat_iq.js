@@ -545,11 +545,11 @@
   // measured from the GROUND under it when the record says where that is
   // (`gy`: NPC War's dunes put a sandbag wall's foot at y = 23, and "y0 under
   // 1.2 m" read sea level and called every one of them a floating rail)
-  function tallEnough(c) {
+  function tallEnough(c, fy) {
     if (c.y1 == null) return true;                              // undeclared span = a wall
-    if (c.gy == null) return (c.y1 - (c.y0 || 0)) >= COVER_MIN_H && (c.y0 || 0) <= 1.2;
-    const y0 = c.y0 != null ? c.y0 : c.gy;
-    return (c.y1 - Math.max(y0, c.gy)) >= COVER_MIN_H && y0 - c.gy <= 1.2;
+    const base = c.gy != null ? c.gy : (fy || 0);
+    const y0 = c.y0 != null ? c.y0 : base;
+    return (c.y1 - Math.max(y0, base)) >= COVER_MIN_H && (y0 - base) <= 1.2 && (c.y1 - base) >= COVER_MIN_H;
   }
 
   // the far side of a solid thing, relative to the threat. Cached per actor.
@@ -564,14 +564,14 @@
     a._iqCovT = now + 900 + trait(a, 0x0C07) * 700;
     _coverQ++;
     const R = opts.range || COVER_R;
-    const px = a.pos.x, pz = a.pos.z;
+    const px = a.pos.x, pz = a.pos.z, fy = a.pos.y || 0;
     const cols = CBZ.queryCollidersNear(px, pz, R, _cols);
     let best = null, bestScore = 1e9;
     const dThreatNow = Math.hypot(px - tx, pz - tz);
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (c.minX == null) continue;
-      if (!tallEnough(c)) continue;
+      if (!tallEnough(c, fy)) continue;
       const w = c.maxX - c.minX, d = c.maxZ - c.minZ;
       if (w < COVER_MIN_W && d < COVER_MIN_W) continue;
       const cx = (c.minX + c.maxX) * 0.5, cz = (c.minZ + c.maxZ) * 0.5;
@@ -669,24 +669,34 @@
 
   // ---- segment tests against the SAME boxes bodies collide with -----------
   // Two different questions with two different height filters:
-  //   walkBlocked — could a body walk this line? (anything shin-high blocks)
+  //   walkBlocked — could a body walk this line? (anything shin-high blocks,
+  //                 except a passable door this actor can open)
   //   fireBlocked — could a round travel this line at chest height? (only
   //                 boxes spanning the chest line block; a low wall doesn't)
   const CHEST_Y = 1.30;            // the lane height the hit rolls contest
-  const _segCols = [], _ptCols = [];
-  function solidWalk(c) { if (c.y0 == null || c.y1 == null) return true; return c.y0 <= 1.1 && (c.y1 - c.y0) >= 0.4; }
-  function solidFire(c) { if (c.y0 == null || c.y1 == null) return true; return c.y0 <= CHEST_Y && c.y1 >= CHEST_Y; }
+  const _segCols = [], _ptCols = [], _doorCols = [];
+  function solidWalk(c, fy, actor) {
+    if (actor && c._bd && CBZ.bodyDoors && CBZ.bodyDoors.passable && CBZ.bodyDoors.passable(actor, c)) return false;
+    if (c.y0 == null || c.y1 == null) return true;
+    const y = fy || 0;
+    return c.y0 <= y + 1.1 && c.y1 >= y + 0.4 && (c.y1 - c.y0) >= 0.4;
+  }
+  function solidFire(c, fy) {
+    if (c.y0 == null || c.y1 == null) return true;
+    const cy = (fy || 0) + CHEST_Y;
+    return c.y0 <= cy && c.y1 >= cy;
+  }
   // The segment is handed to the collider grid with a hit predicate and the
   // walk stops at the first box that crosses it (CBZ.segmentHitsCollider —
   // the note there has the measurement). Same boxes, same height filters,
   // same segBox; a lane is blocked by the same collider it always was.
-  let _sgAx = 0, _sgAz = 0, _sgBx = 0, _sgBz = 0;
-  function _hitWalk(c) { return solidWalk(c) && segBox(_sgAx, _sgAz, _sgBx, _sgBz, c); }
-  function _hitFire(c) { return solidFire(c) && segBox(_sgAx, _sgAz, _sgBx, _sgBz, c); }
-  function segBlocked(ax, az, bx, bz, fire) {
+  let _sgAx = 0, _sgAz = 0, _sgBx = 0, _sgBz = 0, _sgFy = 0, _sgActor = null;
+  function _hitWalk(c) { return solidWalk(c, _sgFy, _sgActor) && segBox(_sgAx, _sgAz, _sgBx, _sgBz, c); }
+  function _hitFire(c) { return solidFire(c, _sgFy) && segBox(_sgAx, _sgAz, _sgBx, _sgBz, c); }
+  function segBlocked(ax, az, bx, bz, fire, actor, fy) {
     if (CBZ.segmentHitsCollider) {
       if (Math.hypot(bx - ax, bz - az) < 0.05) return false;
-      _sgAx = ax; _sgAz = az; _sgBx = bx; _sgBz = bz;
+      _sgAx = ax; _sgAz = az; _sgBx = bx; _sgBz = bz; _sgFy = fy || 0; _sgActor = actor || null;
       return CBZ.segmentHitsCollider(ax, az, bx, bz, 0.05, fire ? _hitFire : _hitWalk);
     }
     if (!CBZ.queryCollidersNear) return false;
@@ -696,19 +706,19 @@
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (c.minX == null) continue;
-      if (fire ? !solidFire(c) : !solidWalk(c)) continue;
+      if (fire ? !solidFire(c, fy) : !solidWalk(c, fy, actor)) continue;
       if (segBox(ax, az, bx, bz, c)) return true;
     }
     return false;
   }
-  function walkBlocked(ax, az, bx, bz) { return segBlocked(ax, az, bx, bz, false); }
-  function fireBlocked(ax, az, bx, bz) { return segBlocked(ax, az, bx, bz, true); }
-  function pointBlocked(x, z) {
+  function walkBlocked(ax, az, bx, bz, actor, fy) { return segBlocked(ax, az, bx, bz, false, actor, fy); }
+  function fireBlocked(ax, az, bx, bz, fy) { return segBlocked(ax, az, bx, bz, true, null, fy); }
+  function pointBlocked(x, z, actor, fy) {
     if (!CBZ.queryCollidersNear) return false;
     const cols = CBZ.queryCollidersNear(x, z, 1.2, _ptCols);
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
-      if (c.minX == null || !solidWalk(c)) continue;
+      if (c.minX == null || !solidWalk(c, fy, actor)) continue;
       if (x > c.minX - 0.5 && x < c.maxX + 0.5 && z > c.minZ - 0.5 && z < c.maxZ + 0.5) return true;
     }
     return false;
@@ -717,29 +727,105 @@
   // questions without re-deriving the height filters.
   IQ.geom = { walkBlocked: walkBlocked, fireBlocked: fireBlocked, pointBlocked: pointBlocked };
 
+  // Is `tgt` actually an armed shooting threat? Against an unarmed, fleeing or
+  // surrendering target (e.g. a civilian or staffer you ordered security to
+  // kill), taking cover behind couches and waiting turns for fire tokens is
+  // dumb and glitchy — shooters close decisively and execute.
+  // (Headless tests like tactics-check.mjs pass { pos, isPlayer: true } without
+  // CBZ.cityHasGun; default isPlayer to true when cityHasGun is absent.)
+  function armedThreat(tgt) {
+    if (!tgt || tgt.dead) return false;
+    if (tgt.surrender || tgt.restraint || (tgt.ko || 0) > 0) return false;
+    if (tgt.state === "flee" || tgt.aiState === "flee") return false;
+    if (tgt.isPlayer || tgt === (CBZ.city && CBZ.city.playerActor) || tgt === CBZ.player) {
+      return CBZ.cityHasGun ? !!CBZ.cityHasGun() : true;
+    }
+    if (!tgt.armed) return false;
+    const w = CBZ.weaponById && tgt.weapon ? CBZ.weaponById(tgt.weapon) : null;
+    if (w && w.melee) return false;
+    return true;
+  }
+
+  // Find a passable doorway on the same floor that leads toward (tx, tz),
+  // returning a point 1.35 m PAST the door leaf so the actor walks all the way
+  // through the threshold (essential on upper stories like the Oval Office at
+  // y=4.2 where navGrid skips aboveGrid, and whenever a closed door sits
+  // between fighter and mark). If furniture (e.g. an Oval Office sofa) sits on
+  // the straight line to the door, still route to the door's near side so
+  // contextSteer walks around the sofa, then push straight through once near.
+  const _dwOut = { x: 0, z: 0 };
+  function doorWaypoint(a, tx, tz) {
+    const BD = CBZ.bodyDoors;
+    if (!BD || !BD.near || !a || !a.pos) return null;
+    const px = a.pos.x, pz = a.pos.z, fy = a.pos.y || 0;
+    const dNow = Math.hypot(tx - px, tz - pz);
+    if (dNow < 0.8) return null;
+    const cols = BD.near((px + tx) * 0.5, (pz + tz) * 0.5, Math.min(18, dNow * 0.75 + 6), _doorCols);
+    let best = null, bs = 1e9, bestBlocked = false;
+    let fb = null, fbs = 1e9;
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      if (!c || c.minX == null) continue;
+      if (c.y0 != null && Math.abs(c.y0 - fy) > 1.6) continue;
+      if (!BD.passable || !BD.passable(a, c)) continue;
+      const mx = (c.minX + c.maxX) * 0.5, mz = (c.minZ + c.maxZ) * 0.5;
+      const thinX = (c.maxX - c.minX) < (c.maxZ - c.minZ);
+      // Skip doors we are already clearly past on the target's side
+      const pastDoor = thinX
+        ? ((px - mx) * (tx - mx) > 0 && Math.abs(px - mx) > 0.7)
+        : ((pz - mz) * (tz - mz) > 0 && Math.abs(pz - mz) > 0.7);
+      if (pastDoor) continue;
+      const dToDoor = Math.hypot(mx - px, mz - pz);
+      const dDoorTgt = Math.hypot(tx - mx, tz - mz);
+      const crossesDirect = segBox(px, pz, tx, tz, c);
+      // Door should bridge actor -> target (skip doors clearly behind us)
+      if (dDoorTgt >= dNow + 2.5 && !crossesDirect) continue;
+      const blockedTo = dToDoor > 0.7 && walkBlocked(px, pz, mx, mz, a, fy);
+      const score = dToDoor + dDoorTgt * 0.85 - (crossesDirect ? 6 : 0);
+      if (!blockedTo) {
+        if (score < bs) { bs = score; best = c; bestBlocked = false; }
+      } else if (score + 4 < fbs) {
+        fbs = score + 4; fb = c;
+      }
+    }
+    const pick = best || fb;
+    if (!pick) return null;
+    bestBlocked = !best;
+    const mx = (pick.minX + pick.maxX) * 0.5, mz = (pick.minZ + pick.maxZ) * 0.5;
+    const thinX = (pick.maxX - pick.minX) < (pick.maxZ - pick.minZ);
+    const dPick = Math.hypot(mx - px, mz - pz);
+    // If furniture sits between us and a far door, steer to the NEAR threshold
+    // first so contextSteer walks around the sofa; once close or unobstructed,
+    // drive 1.4 m PAST the leaf onto the target's side to open and clear it.
+    const pushThrough = !bestBlocked || dPick < 2.6;
+    if (thinX) {
+      const side = (tx >= mx) ? 1 : -1;
+      _dwOut.x = mx + (pushThrough ? side * 1.4 : -side * 0.75);
+      _dwOut.z = mz;
+    } else {
+      const side = (tz >= mz) ? 1 : -1;
+      _dwOut.x = mx;
+      _dwOut.z = mz + (pushThrough ? side * 1.4 : -side * 0.75);
+    }
+    return _dwOut;
+  }
+
   // ---- the candidate fan ---------------------------------------------------
   // Angles are ordered narrow→wide so a token holder prefers the spot that
   // costs the least walking; a flanker's scoring PAYS him to take the wide
   // ones. Radii bracket the weapon's preferred hold.
   const POS_ANGS = [0, 0.32, -0.32, 0.65, -0.65, 1.0, -1.0, 1.45, -1.45];
   const _radii = [0, 0, 0];
-  function pickPos(a, tgt, p, slot, baseAng, want) {
-    const tx = tgt.pos.x, tz = tgt.pos.z;
-    const pref = Math.max(3, Math.min(want || p.pref, p.hi));
-    _radii[0] = pref;
-    _radii[1] = Math.max(3, pref * 0.7);
-    _radii[2] = Math.min(p.hi, pref * 1.35);
-    const guard = a.guard;
-    const cv = a._iqCov;                 // cached cover probe — a bonus, not a law
+  function scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, radii, guard, cv) {
     let best = null, bs = 1e9, tried = 0;
     for (let ai = 0; ai < POS_ANGS.length; ai++) {
       const off = POS_ANGS[ai] * (slot === "flank" ? 1.5 : 1);
-      for (let ri = 0; ri < 3; ri++) {
-        const r = _radii[ri];
+      for (let ri = 0; ri < radii.length; ri++) {
+        const r = radii[ri];
         const x = tx + Math.sin(baseAng + off) * r, z = tz + Math.cos(baseAng + off) * r;
-        if (pointBlocked(x, z)) continue;                        // inside a wall is not a spot
-        if (fireBlocked(x, z, tx, tz)) continue;                 // no firing lane, no position
-        if (walkBlocked(a.pos.x, a.pos.z, x, z)) continue;       // can't get there straight
+        if (pointBlocked(x, z, a, fy)) continue;                        // inside a wall is not a spot
+        if (fireBlocked(x, z, tx, tz, fy)) continue;                    // no firing lane, no position
+        if (walkBlocked(a.pos.x, a.pos.z, x, z, a, fy)) continue;       // can't get there straight
         const walk = Math.hypot(x - a.pos.x, z - a.pos.z);
         let score = walk + Math.abs(r - pref) * 0.55 + Math.abs(off) * 1.2;
         if (slot === "flank") {
@@ -752,8 +838,8 @@
           // else. Two extra segment tests, flank candidates only.
           const mx1 = a.pos.x + (x - a.pos.x) * 0.45, mz1 = a.pos.z + (z - a.pos.z) * 0.45;
           const mx2 = a.pos.x + (x - a.pos.x) * 0.8, mz2 = a.pos.z + (z - a.pos.z) * 0.8;
-          if (fireBlocked(tx, tz, mx1, mz1)) score -= 3.5;
-          if (fireBlocked(tx, tz, mx2, mz2)) score -= 2.5;
+          if (fireBlocked(tx, tz, mx1, mz1, fy)) score -= 3.5;
+          if (fireBlocked(tx, tz, mx2, mz2, fy)) score -= 2.5;
         }
         if (guard) score += Math.max(0, Math.hypot(x - guard.x, z - guard.z) - 14) * 1.4;   // defenders hold the post
         if (cv && Math.hypot(x - cv.x, z - cv.z) < 3.5) score -= 3.2;   // fight from beside the wall
@@ -763,6 +849,33 @@
     }
     return best;
   }
+  const _cqbRadii = [0, 0, 0];
+  function pickPos(a, tgt, p, slot, baseAng, want) {
+    const tx = tgt.pos.x, tz = tgt.pos.z, fy = (a.pos && a.pos.y) || 0;
+    const pref = Math.max(3, Math.min(want || p.pref, p.hi));
+    _radii[0] = pref;
+    _radii[1] = Math.max(3, pref * 0.7);
+    _radii[2] = Math.min(p.hi, pref * 1.35);
+    const guard = a.guard;
+    const cv = a._iqCov;                 // cached cover probe — a bonus, not a law
+    const best = scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, pref, _radii, guard, cv);
+    if (best) return best;
+    // INDOOR / CLOSE-QUARTERS FALLBACK: inside a room or narrow corridor a
+    // rifle's 11..22 m ring lands entirely outside the walls. Hold current ground
+    // if we already have a clean shot, else probe tight room-sized radii instead
+    // of going dry and backing into the rear wall.
+    const dNow = Math.hypot(a.pos.x - tx, a.pos.z - tz);
+    if (dNow >= 2.2 && dNow <= p.hi && !pointBlocked(a.pos.x, a.pos.z, a, fy) && !fireBlocked(a.pos.x, a.pos.z, tx, tz, fy)) {
+      return { x: a.pos.x, z: a.pos.z };
+    }
+    if (pref > 7) {
+      _cqbRadii[0] = Math.max(2.6, Math.min(dNow, 6.5));
+      _cqbRadii[1] = 4.2;
+      _cqbRadii[2] = 2.6;
+      return scanPosFan(a, tgt, tx, tz, fy, p, slot, baseAng, _cqbRadii[0], _cqbRadii, guard, cv);
+    }
+    return null;
+  }
 
   // ---- HIDE: break contact and get out of the threat's firing lanes --------
   // Candidates fan the AWAY hemisphere; a spot the threat has no chest-height
@@ -770,7 +883,7 @@
   // spot that closes toward the gun.
   const HIDE_ANGS = [0, 0.4, -0.4, 0.85, -0.85, 1.25, -1.25];
   function hidePos(a, tgt, dist) {
-    const tx = tgt.pos.x, tz = tgt.pos.z;
+    const tx = tgt.pos.x, tz = tgt.pos.z, fy = (a.pos && a.pos.y) || 0;
     const away = Math.atan2(a.pos.x - tx, a.pos.z - tz);
     let best = null, bs = 1e9;
     for (let ai = 0; ai < HIDE_ANGS.length; ai++) {
@@ -778,11 +891,11 @@
         const r = ri === 0 ? 8.5 : 13.5;
         const angH = away + HIDE_ANGS[ai];
         const x = a.pos.x + Math.sin(angH) * r, z = a.pos.z + Math.cos(angH) * r;
-        if (pointBlocked(x, z)) continue;
-        if (walkBlocked(a.pos.x, a.pos.z, x, z)) continue;
+        if (pointBlocked(x, z, a, fy)) continue;
+        if (walkBlocked(a.pos.x, a.pos.z, x, z, a, fy)) continue;
         const dT = Math.hypot(x - tx, z - tz);
         if (dT < dist * 0.8) continue;                           // never hide TOWARD the gun
-        const hidden = fireBlocked(tx, tz, x, z);
+        const hidden = fireBlocked(tx, tz, x, z, fy);
         let score = r * 0.35 + Math.abs(HIDE_ANGS[ai]) * 0.9 - (dT - dist) * 0.45 - (hidden ? 9 : 0);
         if (score < bs) { bs = score; if (!best) best = { x: 0, z: 0, hidden: false }; best.x = x; best.z = z; best.hidden = hidden; }
       }
@@ -798,6 +911,7 @@
   function peekPoint(a, cv, tx, tz) {
     const c = cv.ref;
     if (!c || c.minX == null) return null;
+    const fy = (a.pos && a.pos.y) || 0;
     let fx = tx - cv.x, fz = tz - cv.z;
     const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
     const px = -fz, pz = fx;                                     // along the box face
@@ -806,8 +920,8 @@
     for (let k = 0; k < 2; k++) {
       const s = k === 0 ? s0 : -s0;
       const x = cv.x + px * s * half, z = cv.z + pz * s * half;
-      if (pointBlocked(x, z)) continue;
-      if (fireBlocked(x, z, tx, tz)) continue;
+      if (pointBlocked(x, z, a, fy)) continue;
+      if (fireBlocked(x, z, tx, tz, fy)) continue;
       return { x: x, z: z };
     }
     return null;
@@ -856,7 +970,7 @@
         a._iqLaneT = (a._iqLaneT || 0) - dt;
         if (a._iqLaneT <= 0) {
           a._iqLaneT = 0.5 + trait(a, 0x9A17) * 0.4;
-          if (fireBlocked(P.x, P.z, tx, tz)) pick = true;                                // the lane walled itself
+          if (fireBlocked(P.x, P.z, tx, tz, (a.pos && a.pos.y) || 0)) pick = true;        // the lane walled itself
         }
       }
     }
@@ -960,6 +1074,9 @@
       if (!h || h.dead || h.ko > 0 || pk.until[i] < now || h._iqTgt !== tgt) { pk.tok.splice(i, 1); pk.until.splice(i, 1); }
     }
     a._iqTgt = tgt;
+    // Against an unarmed, fleeing, or surrendering target, nobody waits turns
+    // behind cover — everyone ordered onto the target can engage cleanly.
+    if (!armedThreat(tgt)) return "fire";
     const p = profile(a);
     // POINT BLANK OVERRIDES THE QUEUE. Nobody waits his turn with the target on
     // top of him, and a body standing two metres away holding its fire because
@@ -1066,41 +1183,59 @@
     // POSITION MODE availability (block 3b) — needed before the LOS block so
     // a committed position can survive a blink (see below).
     const posOn = C.NPC_IQ_POSITIONS !== false && cityMode() && !!CBZ.queryCollidersNear;
+    const fy = (a.pos && a.pos.y) || 0;
+    const orderedKill = !!(a._order && a._order.kind === "attack");
+    const threatArmed = armedThreat(tgt);
+    const navAvail = !!(cityMode() && CBZ.pedNav && CBZ.pedNav.on && CBZ.pedNav.on());
 
     // LOS + memory (shared primitives — never re-implemented here)
     const AT = CBZ.aiTactics;
     let sees = true;
+    const fireBlockedNow = posOn && fireBlocked(a.pos.x, a.pos.z, tx, tz, fy);
     if (AT) {
       const los = AT.updateLOS(a, tx, tz, dt, { range: Math.max(30, p.hi + 8), giveUpT: 3.5, rng: rng, target: tgt });
       sees = los.sees;
-      if (los.justLost && !(a.searchT > 0)) AT.searchStart(a, { x: a.lkx, z: a.lkz }, { dur: 4 + rng() * 3, rng: rng });
-      if (sees && a.searchT > 0) { a.searchT = 0; a.searchGoal = null; a._sweepGoal = null; }
+      // updateLOS shortcuts dist < 4 as sees=true, which can falsely fire across
+      // a closed interior door or thin partition 3 m away — honor real chest-height
+      // occlusion when a wall or shut door sits directly between them.
+      if (sees && fireBlockedNow && dist < 8) { sees = false; a.sees = false; }
+      // Never wander into random 12 m search sweeps when carrying an explicit
+      // Kill order or pursuing a nearby unarmed/fleeing target.
+      if (los.justLost && !(a.searchT > 0) && !orderedKill && (threatArmed || dist > 26)) {
+        AT.searchStart(a, { x: a.lkx, z: a.lkz }, { dur: 4 + rng() * 3, rng: rng });
+      }
+      if ((sees || orderedKill) && a.searchT > 0) { a.searchT = 0; a.searchGoal = null; a._sweepGoal = null; }
       if (a.searchT > 0) {
         const step = AT.searchTick(a, dt, { sweepRadMin: 5, sweepRadMax: 12, reachR: 3, rng: rng });
         if (step) { a._iqPos = null; a._iqPlant = false; a.target.set(a.pos.x + step.x, a.target.y || 0, a.pos.z + step.z); return "search"; }
         a.searchT = 0;
       }
-      if (!sees && dist < 42) {
-        // A COMMITTED POSITION SURVIVES A BLINK. The instrumented probe
-        // caught the old behavior in the act: a man WALKING to his spot loses
-        // the mark behind a pole or a parked car for a quarter second, the
-        // blind branch dumps his position, sight returns, he picks a fresh
-        // one — goal jumps every second or two and he never arrives anywhere
-        // (posPicks 5 / plantedEnd 0 / an 11.6 m/s goal churn on a lone
-        // shooter). A person does not forget his plan because he blinked.
-        // COVER and HIDE positions hold indefinitely while blind — being
-        // unseen is what those spots are FOR — and a firing spot holds
-        // through 1.2 s of lost sight before the corner-work starts. The
-        // search escalation (giveUpT above) still clears everything when the
-        // mark is genuinely gone; npcAttack's own muzzle LOS gate keeps a
-        // blind man from firing either way.
-        if (posOn && a._iqPos && (a._iqPos.cls === "cover" || a._iqPos.cls === "hide" || (a.lostT || 0) < 1.2)) {
+      if (!sees && dist < 48) {
+        // A COMMITTED POSITION SURVIVES A BLINK (1.2 s) so a pole or parked car
+        // doesn't churn positions — except when a closed door or partition sits
+        // right in front of an ordered pursuit.
+        if (posOn && a._iqPos && (a._iqPos.cls === "cover" || a._iqPos.cls === "hide" || ((a.lostT || 0) < 1.2 && !orderedKill))) {
           const cls = a._iqPos.cls;
           driveToPos(a, a._iqPos.x, a._iqPos.z, tgt, cls);
           return cls === "hide" ? "hide" : (cls === "cover" ? "cover" : "fire");
         }
+        a._iqPos = null; a._iqPlant = false;   // no eyes, no held position — route to target
+        if (navAvail || orderedKill || !threatArmed) {
+          // Route cleanly AROUND walls and THROUGH passable doors!
+          // If pedNav (0.4 m A* + carved doorways) already owns a route for this
+          // body, keep feeding steady (tx, tz) so navGrid stays locked onto its
+          // doorway route (the old blindFlank flipped +/-4.5 m every 1.2 s and
+          // destroyed navGrid's route every second!). On upper floors where
+          // navGrid skips aboveGrid, or when a shut door sits directly between
+          // fighter and mark, steer cleanly through the doorway's far side so
+          // bodyDoors.ahead() swings the leaf open.
+          const navOwns = !!(CBZ.pedNav && CBZ.pedNav.owns && CBZ.pedNav.owns(a));
+          const dw = !navOwns ? doorWaypoint(a, tx, tz) : null;
+          if (dw) a.target.set(dw.x, a.target.y || 0, dw.z);
+          else a.target.set(tx, a.target.y || 0, tz);
+          return "blind";
+        }
         const bf = AT.blindFlank(a, dx, dz, dist, dt, { period: 1.2, periodJitter: 0.8, sideAmt: 4.5, closeBias: 0.35, rng: rng });
-        a._iqPos = null; a._iqPlant = false;   // no eyes, no held position — work the corner
         a.target.set(a.pos.x + bf.x, a.target.y || 0, a.pos.z + bf.z);
         return "blind";
       }
@@ -1122,10 +1257,11 @@
 
     // SELF-PRESERVATION. Below the person's nerve they stop trading and get
     // the wall between them and the gun — and they STAY there longer than a
-    // healthy man would. This is the "make a good effort at staying alive"
-    // the owner asked for, and it is a decision, not a health buff.
+    // healthy man would. Only hide/cover against an ACTUAL armed shooter (or
+    // active incoming suppression), never ducking behind couches vs an unarmed
+    // or fleeing civilian!
     const hurt = a.hp != null && a.maxHp && a.hp < a.maxHp * p.nerve;
-    const wantCover = slot === "cover" || hurt || (a._iqSupp || 0) > 0;
+    const wantCover = (threatArmed && (slot === "cover" || hurt)) || (a._iqSupp || 0) > 0;
 
     if (wantCover) {
       // HIDE HYSTERESIS. A hurt man who committed to breaking contact holds
@@ -1180,6 +1316,26 @@
     }
     a._iqHold = false;
 
+    // DECISIVE PURSUIT AGAINST UNARMED / FLEEING TARGETS (city only).
+    // When ordered to kill (or shooting) someone who isn't shooting back:
+    // if we already have a clean chest-height shot in range, plant and finish
+    // them cleanly instead of backing up to 16 m or flanking around furniture;
+    // if blocked or too far, close straight in (with mild squad spacing) and
+    // route through doors cleanly.
+    if (posOn && !threatArmed) {
+      const maxShoot = Math.min(p.hi, 14);
+      if (!fireBlockedNow && dist <= maxShoot) {
+        driveToPos(a, a.pos.x, a.pos.z, tgt, "fire");
+        return "fire";
+      }
+      a._iqPos = null; a._iqPlant = false;
+      const dw = fireBlockedNow ? doorWaypoint(a, tx, tz) : null;
+      if (dw) { a.target.set(dw.x, a.target.y || 0, dw.z); return "fire"; }
+      const sep = separate(a, tx, tz, tgt);
+      a.target.set(sep.x, a.target.y || 0, sep.z);
+      return "fire";
+    }
+
     // BAND + BEARING. Hold the weapon's own distance band on a bearing slot so
     // the crew spreads across the mark's front instead of stacking on one line.
     const pk = packOf(tgt);
@@ -1196,6 +1352,9 @@
     // preferred hold is 16 m reverses away from anyone who closes, forever —
     // which would make an armed NPC impossible to punch.
     if (dist < 4.5) want = dist;
+    // On an explicit Kill order indoors/close quarters with a clean shot, hold
+    // current range instead of backing away across the room to hit 16 m pref.
+    if (orderedKill && dist >= 4.0 && dist <= p.hi && !fireBlockedNow && want > dist) want = dist;
     // THE ARC SLOT MUST BE ANCHORED, NOT RE-DERIVED. Rotating "the bearing I am
     // standing on right now" by a fixed offset every frame is a positive
     // feedback loop: the body walks a little way round, the goal moves the same
@@ -1214,8 +1373,18 @@
     // spot and plant on it (block 3b). At knife range want==dist, so the
     // zero-offset candidate is the ground he is standing on — he fights where
     // he stands, exactly as the invariant above demands. A dry pick (fully
-    // walled pocket) falls through to the raw goal below for this beat.
+    // walled pocket) routes toward the target/door instead of backing into a wall.
     if (posOn && firePosTick(a, tgt, p, slot, ang, want, tol, posDt)) return slot;
+    if (posOn) {
+      if (!fireBlockedNow && dist <= p.hi) {
+        driveToPos(a, a.pos.x, a.pos.z, tgt, "fire");
+        return slot;
+      }
+      const dw = fireBlockedNow ? doorWaypoint(a, tx, tz) : null;
+      if (dw) { a.target.set(dw.x, a.target.y || 0, dw.z); return slot; }
+      a.target.set(tx, a.target.y || 0, tz);
+      return slot;
+    }
     let gx = tx + Math.sin(ang) * want, gz = tz + Math.cos(ang) * want;
     // a flanker actively works its angle wider; a token holder keeps its line
     if (slot === "flank") {

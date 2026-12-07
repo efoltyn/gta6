@@ -50,10 +50,14 @@
 
   // (`_navOk`: a body another system steers by errand — set `controlled` so
   // the street brain leaves it alone, but walking to a point it was given —
-  // still wants the route round a wall: the hitman jobs' soldiers and guards)
+  // still wants the route round a wall: the hitman jobs' soldiers and guards.
+  // Secret Service detail agents and Mansion guards also carry `controlled`,
+  // so any body actively fighting, fleeing or carrying a player `_order` gets
+  // full A* + carved-doorway routing instead of walking blind into walls.)
   function movable(p) {
     return !!(p && p.pos && p.target && !p.dead && !(p.ko > 0) && !p.inCar
-      && (!p.controlled || p._navOk) && !p.vendor && !p.staffPost && !p._parked
+      && (!p.controlled || p._navOk || p.state === "fight" || p.state === "flee" || !!p._order)
+      && !p.vendor && !p.staffPost && !p._parked
       && !p._traversal && !(p.enterT > 0) && !(p.char && p.char.sitting)
       && WALKING[p.state]);
   }

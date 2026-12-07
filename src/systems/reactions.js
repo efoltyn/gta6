@@ -87,8 +87,12 @@
     return ch && ch.skinTone != null ? ch.skinTone : null;
   }
   const SHOVE = 0.18;           // tiny extra knockback on the hit frame
-  const COWER_ARM = -2.2;       // target arm pitch when cowering (overhead)
-  const COWER_LEAN = 0.4;       // extra forward hunch when cowering
+  const COWER_ARM = -2.2;       // target arm pitch when cowering (jail/fallback overhead)
+  const CITY_COWER_ARM = -1.42; // city stationary flinch: forearms up protecting head/chest
+  const CITY_COWER_ELB = -1.25; // elbow bend during city stationary flinch
+  const COWER_LEAN = 0.4;       // extra forward hunch when cowering (jail)
+  const CITY_COWER_LEAN = 0.22; // modest duck lean during stationary city flinch
+  const FLEE_LEAN = 0.05;       // subtle panic forward drive while sprinting away (animChar already leans +13 deg)
   const AIM_ARM = -1.45;        // gun-arm pitch when an armed inmate aims back
   const SURRENDER_ARM = -2.85;  // arms clearly OVERHEAD for a gunpoint surrender (upright, not the forward cower)
 
@@ -188,6 +192,7 @@
         hp: a.hp != null ? a.hp : null,
         recoil: 0, dir: 1, flash: 0,
         laOff: 0, raOff: 0, cowerLean: 0,
+        armK: 0, armTgtL: 0, armTgtR: 0, armElb: 0,
         savedEm: -1, savedEi: 1, savedCol: -1,   // savedCol = resting diffuse hex (V2 tint)
         nkOff: 0, byOff: 0, llOff: 0, rlOff: 0, gbx: 0, gbz: 0,
         lowLaOff: 0, lowRaOff: 0, lowLlOff: 0, lowRlOff: 0,   // low-joint (elbow/knee) additive offsets
@@ -225,7 +230,7 @@
     if ((a._broken || 0) > 0) { _qWhy = _qWhy || "broken"; return false; }
     if (r.recoil || r.flash || r.stagT || r.clutchT ||
         r.jailHitT || r.stK || r.stOff ||
-        r.aimK || r.dazeK || r.pkK || r.cowerLean || r.gbx || r.gbz ||
+        r.aimK || r.dazeK || r.pkK || r.cowerLean || r.armK || r.gbx || r.gbz ||
         r.laOff || r.raOff || r.nkOff || r.byOff || r.hyOff || r.llOff || r.rlOff ||
         r.lowLaOff || r.lowRaOff || r.lowLlOff || r.lowRlOff || r.savedEm !== -1) {
       _qWhy = _qWhy || ("chan:" + (r.stK ? "stK" : r.savedEm !== -1 ? "savedEm" : r.aimK ? "aimK" : r.dazeK ? "dazeK" : r.hyOff ? "hyOff" : "other"));
@@ -647,101 +652,117 @@
           // (downed: just let the timer bleed out, no pose offset)
         }
 
-        // ---- THREAT POSES: held at gunpoint or fleeing ----
-        //   • AIM-BACK  (a.poseAimBack): an armed inmate points its gun arm
-        //               forward at the player in a stand-off.
-        //   • HANDS-UP  (a.poseHandsUp, or aiState "flee"): arms thrown up
-        //               over the head + a hunch, reading as scared/cowering.
-        // Both ease the ARM pitch via the back-out/re-add dance (animChar
-        // damps that channel), so they sit cleanly on the fresh base.
-        // a "fleeing/scared" signal covers both the jail npc (aiState) and the
-        // city ped (state), plus the city's brief gunfire/blast cringe (poseCower).
+        // ---- THREAT POSES: held at gunpoint, stationary flinch, or fleeing ----
+        //   • AIM-BACK  (a.poseAimBack): an armed actor points its gun arm
+        //               forward in a stand-off.
+        //   • SURRENDER (a.poseHandsUp): upright hands-up (animChar owns city
+        //               arms via char.handsUp; jail uses the eased armK blend).
+        //   • FLEE RUN  (isCity && a.state === "flee"): actively sprinting away
+        //               — DO NOT hijack the arms to overhead cower or stack a
+        //               +23 deg goblin hunch onto animChar's +13 deg sprint lean!
+        //               Let animChar's real sprint arm-pump run smoothly while
+        //               showing terror on the face and only a tiny forward drive.
+        //   • COWER     (stationary poseCower flinch, or jail aiState "flee"):
+        //               uses a persistent eased blend weight r.armK (0..1) so
+        //               arms never fight animChar's damp on a single-frame step
+        //               (the old damp(before, armT, 12, dt) back-out/re-add dance
+        //               caused violent dt-dependent arm spasms every frame).
+        const fleeingRun = isCity && a.state === "flee" && !a.surrender && !a.poseHandsUp;
         const scared = a.aiState === "flee" || (isCity && (a.state === "flee" || (a.poseCower || 0) > 0));
         const aimBack = !down && a.poseAimBack && parts && body;
         // a long gun the prison pass (systems/actorweapons.js) posed this frame:
         // both arms are its, nothing below adds to them
         const gunPosed = isJail && a._gunPoseF != null && a._gunPoseF === CBZ.gunPoseFrame;
         const handsUp = !down && !aimBack && (a.poseHandsUp || scared) && parts && body;
+        let armWant = 0;
+        let armTgtL = r.armTgtL, armTgtR = r.armTgtR, armElb = 0;
+        let armRate = 12;
         if (aimBack) {
-          // ONE ARM DRIVER for the gun arm: a CITY ped that is actually holding a
-          // visible weapon already has its gun arm leveled FORWARD every frame by
-          // systems/actorweapons.js (order 36, AFTER animChar). Adding our additive
-          // AIM_ARM write on top (order 89) double-drives the same channel and can
-          // fight/over-rotate the muzzle. So when the weapon system owns the arm,
-          // SKIP the additive arm posing here (let actorweapons hold the level) and
-          // only do the tense fear face below. An armed ped WITHOUT a built prop, or
-          // a fearless-but-unarmed bruiser squaring up, still gets the arm pose from
-          // this path. Gated to city; jail aim-back (guards/npcs) is UNCHANGED.
           const heldGun = a._weaponProp && a._weaponProp.visible && !a._weaponProp.userData.weaponMelee ? a._weaponProp : null;
-          // (the jail: actorweapons.js's prison pass at 41.7 holds a long gun —
-          // pitched onto the mark — and stamps CBZ.gunPoseFrame when it did)
           const weaponOwnsArm = a.armed && heldGun && (isCity || gunPosed);
-          /* A GUN IN THE HAND IS HELD THE WAY THE HOLD ENGINE SAYS (every mode,
-             not just the city's armed-ped pass): the stand-off is CBZ.gunHold's
-             ready pose, the same solve every armed NPC uses — firing fist on the
-             grip; a long gun's off hand on the handguard, a handgun's off arm
-             free (CBZ.holds: one hand in third person). */
           const heldBoth = !weaponOwnsArm && heldGun && CBZ.gunHold && CBZ.gunHold.ready(a.char, heldGun, true);
           if (!weaponOwnsArm && !heldBoth) {
-            if (parts.ra) {
-              const before = parts.ra.rotation.x;
-              const want = damp(before, AIM_ARM, 14, dt);
-              r.raOff = want - before; parts.ra.rotation.x = want;
-            }
-            if (parts.la) {
-              const before = parts.la.rotation.x;
-              const want = damp(before, AIM_ARM * 0.5, 13, dt);
-              r.laOff = want - before; parts.la.rotation.x = want;
-            }
+            armWant = 1; armRate = 14;
+            armTgtR = AIM_ARM; armTgtL = AIM_ARM * 0.5; armElb = 0;
           }
           setFearFace(a, 0.4);                    // tense, not full terror
-        } else if (handsUp) {
-          // A true gunpoint SURRENDER (poseHandsUp) stands UPRIGHT with both arms
-          // thrown clearly OVERHEAD — NOT the hunched, arms-forward cower (that one
-          // is for someone merely scared by nearby gunfire). Store the delta we add
-          // so we can back it out of the damped base next frame.
-          const surr = !!a.poseHandsUp;
-          const armT = surr ? SURRENDER_ARM : COWER_ARM;
-          // ONE ARM DRIVER: when animChar already HOLDS the overhead surrender pose
-          // (city/peds.js sets char.handsUp so character.js hard-damps the arms to
-          // -2.5 and keeps them there), our additive arm write would stack on top
-          // and over-rotate the arms past vertical (the "bowing"/double-drive). So
-          // if animChar owns the arms, SKIP the additive arm posing entirely (laOff/
-          // raOff stay 0) and let animChar be the sole arm driver. We STILL do the
-          // fear face + body lean-ease below, and the flash/recoil run regardless.
-          // Jail (guards/npcs) never set char.handsUp here, so this never trips for
-          // them — their hands-up keeps coming from this additive path, UNCHANGED.
-          // (a crouched cover pose, poses.js coverHead, holds its hands over the
-          // head itself: the cringe would drag them forward off the skull)
-          const animOwnsArms = (!surr && gunPosed) || !!(a.char && (a.char.handsUp || a.char.surrender || (a.char.pose && CBZ.charPoses && CBZ.charPoses[a.char.pose] && CBZ.charPoses[a.char.pose].crouch)));
-          if (!animOwnsArms) {
-            if (parts.la) {
-              const before = parts.la.rotation.x;
-              const want = damp(before, armT, 12, dt);
-              r.laOff = want - before; parts.la.rotation.x = want;
-            }
-            if (parts.ra) {
-              const before = parts.ra.rotation.x;
-              const want = damp(before, armT, 12, dt);
-              r.raOff = want - before; parts.ra.rotation.x = want;
-            }
-          }
-          if (surr) {
-            // hands high, head up — NO forward hunch. Ease any existing lean out.
+          if (r.cowerLean) {
             const next = damp(r.cowerLean, 0, 8, dt);
             r.cowerLean = next < 0.002 ? 0 : next;
-            if (!down) bodyOff += r.cowerLean;
-            setFearFace(a, 1);                       // gunpoint = pure terror
-          } else {
-            // a frightened cower hunches forward to protect.
-            r.cowerLean = damp(r.cowerLean, COWER_LEAN, 8, dt);
             bodyOff += r.cowerLean;
           }
+        } else if (handsUp) {
+          const surr = !!a.poseHandsUp;
+          if (fleeingRun && !surr) {
+            // Actively running away in the city: let animChar pump the sprint
+            // arms naturally with zero arm hijack, keep torso upright-athletic
+            // (+0.05..0.10 rad max instead of +0.40 hunch), counter-pitch the
+            // neck so the runner looks ahead, and show full terror on the face.
+            const wantLean = (a.poseCower || 0) > 0 ? 0.10 : FLEE_LEAN;
+            r.cowerLean = damp(r.cowerLean, wantLean, 8, dt);
+            bodyOff += r.cowerLean;
+            if (neck && r.cowerLean > 0.002) r.nkOff -= r.cowerLean * 0.65;
+            setFearFace(a, 1);
+          } else {
+            const animOwnsArms = (!surr && gunPosed) || !!(a.char && (a.char.handsUp || a.char.surrender || (a.char.pose && CBZ.charPoses && CBZ.charPoses[a.char.pose] && CBZ.charPoses[a.char.pose].crouch)));
+            if (!animOwnsArms) {
+              armWant = 1; armRate = 12;
+              const armT = surr ? SURRENDER_ARM : (isCity ? CITY_COWER_ARM : COWER_ARM);
+              armTgtL = armT; armTgtR = armT;
+              armElb = (!surr && isCity) ? CITY_COWER_ELB : 0;
+            }
+            if (surr) {
+              // hands high, head up — NO forward hunch. Ease any existing lean out.
+              const next = damp(r.cowerLean, 0, 8, dt);
+              r.cowerLean = next < 0.002 ? 0 : next;
+              if (!down) bodyOff += r.cowerLean;
+              setFearFace(a, 1);                       // gunpoint = pure terror
+            } else {
+              // stationary cower/flinch (or jail flee): modest duck in city, full cower in jail
+              const leanT = isCity ? CITY_COWER_LEAN : COWER_LEAN;
+              r.cowerLean = damp(r.cowerLean, leanT, 8, dt);
+              bodyOff += r.cowerLean;
+              if (isCity && neck && r.cowerLean > 0.002) r.nkOff -= r.cowerLean * 0.45;
+              setFearFace(a, 1);
+            }
+          }
         } else if (r.cowerLean) {
-          // ease the hunch back out when no longer fleeing
+          // ease the hunch back out when no longer fleeing/cowering
           const next = damp(r.cowerLean, 0, 8, dt);
           r.cowerLean = next < 0.002 ? 0 : next;
           if (!down) bodyOff += r.cowerLean;
+        }
+        // Apply eased threat arm blend (persistent r.armK eliminates single-frame
+        // damp-backout jitter completely; eases cleanly back to 0 when released).
+        if (armWant || r.armK > 0.001) {
+          if (armWant) { r.armTgtL = armTgtL; r.armTgtR = armTgtR; r.armElb = armElb; }
+          r.armK = damp(r.armK, armWant, armWant ? armRate : 10, dt);
+          if (r.armK < 0.002 && !armWant) r.armK = 0;
+          const ak = r.armK;
+          if (ak > 0 && parts && !down) {
+            if (parts.la) {
+              const before = parts.la.rotation.x;
+              const want = before + (r.armTgtL - before) * ak;
+              r.laOff = want - before; parts.la.rotation.x = want;
+            }
+            if (parts.ra) {
+              const before = parts.ra.rotation.x;
+              const want = before + (r.armTgtR - before) * ak;
+              r.raOff = want - before; parts.ra.rotation.x = want;
+            }
+            if (r.armElb && low) {
+              if (low.la) {
+                const b0 = low.la.rotation.x;
+                const w = Math.min(0, b0 + (r.armElb - b0) * ak);
+                r.lowLaOff += w - b0; low.la.rotation.x = w;
+              }
+              if (low.ra) {
+                const b0 = low.ra.rotation.x;
+                const w = Math.min(0, b0 + (r.armElb - b0) * ak);
+                r.lowRaOff += w - b0; low.ra.rotation.x = w;
+              }
+            }
+          }
         }
 
         // ---- PRISON BULLET IMPACT ----------------------------------------

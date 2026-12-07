@@ -1072,7 +1072,7 @@
     // still points somewhere near the goal survives. A body doing this reads
     // as looking for a way round rather than pressing into the wall.
     if (S.slide > 0 && S.stall > STALL_SPAN && CBZ.cityNav && CBZ.cityNav.contextSteer) {
-      const s = CBZ.cityNav.contextSteer(p.x, p.z, dgx / dg, dgz / dg, null, 0, S.sx, S.sz);
+      const s = CBZ.cityNav.contextSteer(p.x, p.z, dgx / dg, dgz / dg, null, 0, S.sx, S.sz, null, 1, p.y || 0);
       const L = Math.hypot(s.x, s.z);
       if (L > 1e-4) {
         S.sx = s.x / L; S.sz = s.z / L;

@@ -88,7 +88,10 @@
   // is not walking into any of them).
   function crosses(c, px, pz, hx, hz, L, r) {
     const thinX = (c.maxX - c.minX) < (c.maxZ - c.minZ);
-    if (Math.abs(thinX ? hx : hz) < 0.4) return false;
+    // Allow angled approaches (~77 deg off normal) so runners/fighters entering
+    // a doorway from a corridor still pop the leaf, while strictly parallel
+    // walking along a row of prison cell bars (~0) still ignores them.
+    if (Math.abs(thinX ? hx : hz) < 0.22) return false;
     let t0 = 0, t1 = L;
     const lo = [c.minX - r, c.minZ - r], hi = [c.maxX + r, c.maxZ + r], p = [px, pz], h = [hx, hz];
     for (let i = 0; i < 2; i++) {
@@ -101,7 +104,7 @@
     }
     return true;
   }
-  const LOOK = 1.25;                      // metres of stride looked down
+  const LOOK = 1.45;                      // metres of stride looked down (clears door before fast runners bump the leaf)
   let nOpened = 0, nRefused = 0;
   /* -> null (nothing shut ahead), "open" (opened it / it is opening), "deny" */
   function ahead(m, pos, hx, hz, dist) {

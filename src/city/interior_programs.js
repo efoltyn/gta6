@@ -643,7 +643,7 @@
       if (!a) return d.free === true;
       if (a.dead || a.ko > 0 || a.isPlayer) return false;
       if (d.free === true || d.forced) return true;
-      if (typeof d.free === "function") return a.organization === "state" || !!a._detailBrain || !!a._det || isCopBody(a);
+      if (typeof d.free === "function") return a.organization === "state" || !!a._detailBrain || !!a._det || !!a._protUnit || a.kind === "security" || isCopBody(a);
       const K = CBZ.cityKeys;
       return !!(K && typeof K.pedHas === "function" && K.pedHas(a, d.id));
     },

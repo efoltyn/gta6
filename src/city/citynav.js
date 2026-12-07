@@ -519,7 +519,7 @@
      radius of clearance, so they pass a small scale here and keep only the
      neighbour half of the kernel. Nothing else passes anything: omit it and
      the behaviour is byte-identical to what shipped. */
-  CBZ.cityNav.contextSteer = function (px, pz, goalDirX, goalDirZ, nbrs, nbrCount, prevX, prevZ, out, wallScale) {
+  CBZ.cityNav.contextSteer = function (px, pz, goalDirX, goalDirZ, nbrs, nbrCount, prevX, prevZ, out, wallScale, py) {
     out = out || _out;
     const wScale = wallScale == null ? 1 : wallScale;
     // normalise the goal dir (callers pass toward-waypoint; may be unnormalised)
@@ -553,8 +553,11 @@
       const sense2 = (WALL_SENSE + 2) * (WALL_SENSE + 2);
       for (let c = 0; c < cols.length; c++) {
         const box = cols[c];
-        // height-gated colliders (doors/seawall) only matter at body height;
-        // their y-gate is irrelevant to a 2D steer, so include them all.
+        // When caller passes body floor height `py`, ignore boxes on other
+        // storeys, floor slabs underfoot, and overhead door lintels/ceilings —
+        // otherwise every doorway lintel and lower-storey wall repels bodies
+        // away from open doorways and across upper floors (e.g. Oval Office y=4.2).
+        if (py != null && box.y0 != null && box.y1 != null && (box.y0 > py + 1.65 || box.y1 < py + 0.28)) continue;
         const cxC = (box.minX + box.maxX) * 0.5, czC = (box.minZ + box.maxZ) * 0.5;
         const qdx = px - cxC, qdz = pz - czC;
         if (qdx * qdx + qdz * qdz > sense2 + 64) continue;   // far box: skip
