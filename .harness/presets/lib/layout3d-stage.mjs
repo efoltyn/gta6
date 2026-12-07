@@ -202,13 +202,38 @@ async function stage(input) {
     if (!view || !view.pos || !view.look) err = "view returned nothing to look at";
   } catch (e) { err = "view threw: " + (e && e.message || e); }
 
+  // PLAN ONLY (tools/tour.mjs): where this view stands, nothing moved or drawn.
+  // The tour asks every picture page this first, then visits them in an order
+  // that loads each place once.
+  if (input.planOnly) {
+    if (err) return { ok: false, err };
+    const look = arr(view.look), st = arr(view.stand) || [look[0], Math.max(0.2, look[1] - 1.2), look[2]];
+    return { ok: true, plan: { stand: st, pos: arr(view.pos) } };
+  }
+
   if (!err) {
     const pos = arr(view.pos), look = arr(view.look), st = arr(view.stand) || [look[0], Math.max(0.2, look[1] - 1.2), look[2]];
     // stand the player there so the streamer builds what is being photographed
     CBZ.player.pos.set(st[0], st[1], st[2]);
-    const steps = view.steps == null ? 14 : view.steps;
+    let steps = view.steps == null ? 14 : view.steps, settle = view.settleMs || 0;
+    // FAST (tools/tour.mjs): a view within ~160 m of the last one stands in a
+    // world already built round it, so it needs a few steps, not hundreds,
+    // and no fixed wait; a far one keeps its steps, and its fixed wait becomes
+    // "until nothing new is built" (at most what it asked for).
+    const near = input.fast && S.lastStand && Math.hypot(st[0] - S.lastStand[0], st[2] - S.lastStand[2]) < (input.nearM || 160);
+    if (near) steps = Math.min(steps, 6);
     for (let i = 0; i < steps; i++) CBZ.stepSim(1 / 30);
-    if (view.settleMs) await wait(view.settleMs);
+    if (input.fast) {
+      const cap = near ? Math.min(settle, 600) : settle;
+      const t0 = Date.now(); let lastB = -1, calm = 0;
+      while (Date.now() - t0 < cap) {
+        const b = (CBZ.streamStats || {}).built || 0;
+        calm = b === lastB ? calm + 1 : 0; lastB = b;
+        if (calm >= 3) break;
+        await wait(120);
+      }
+    } else if (settle) await wait(settle);
+    S.lastStand = st;
     // a view that depends on what the sim just built can ask to be worked out again
     if (view.again) {
       const first = view;

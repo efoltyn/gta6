@@ -50,9 +50,20 @@ const CENSUS = `
         const dr = b.door || { x: b.ox, z: b.oz }, gy = (b.group && b.group.position ? b.group.position.y : 0) || 0;
         P.pos.set(dr.x, gy + 0.4, dr.z); for (let i = 0; i < 15; i++) CBZ.stepSim(1 / 30);
         const found = {}, w = b.w || 14, d = b.d || 14;
-        for (let x = b.ox - w / 2 + 1.2; x <= b.ox + w / 2 - 1.2; x += 2.4) for (let z = b.oz - d / 2 + 1.2; z <= b.oz + d / 2 - 1.2; z += 2.4) for (let k = 0; k < 4; k++) {
-          P.pos.set(x, gy + 0.4, z); if (P.vy != null) P.vy = 0; if (CBZ.cam) CBZ.cam.yaw = k * Math.PI / 2;
-          CBZ.stepSim(1 / 30); CBZ.stepSim(1 / 30);
+        // where the shop's options are: round the counter (three rings facing the
+        // clerk's spot) and a 4.8 m floor grid for the shelves, one sim step a
+        // stand. (It was every 2.4 m of the floor, four ways, two whole-city sim
+        // steps each: ~10 minutes a town; this is about a fifth of the steps.)
+        const pts = [];
+        const vs0 = b.vendorSpot;
+        if (vs0) for (const r of [1.4, 2.0, 2.8]) for (let a = 0; a < 12; a++) {
+          const ang = a / 12 * Math.PI * 2, px = vs0.x + Math.cos(ang) * r, pz = vs0.z + Math.sin(ang) * r;
+          pts.push([px, pz, Math.atan2(-(vs0.x - px), -(vs0.z - pz))]);
+        }
+        for (let x = b.ox - w / 2 + 2.4; x <= b.ox + w / 2 - 1.2; x += 4.8) for (let z = b.oz - d / 2 + 2.4; z <= b.oz + d / 2 - 1.2; z += 4.8) for (let k = 0; k < 4; k++) pts.push([x, z, k * Math.PI / 2]);
+        for (const [x, z, yaw] of pts) {
+          P.pos.set(x, gy + 0.4, z); if (P.vy != null) P.vy = 0; if (CBZ.cam) CBZ.cam.yaw = yaw;
+          CBZ.stepSim(1 / 30);
           let cur = null; try { cur = I.currentCand ? I.currentCand() : null; } catch (e) {}
           if (!cur) continue;
           let title = ""; try { title = String(I.titleOf(cur) || ""); } catch (e) {}
