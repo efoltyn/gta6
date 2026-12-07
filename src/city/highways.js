@@ -1725,23 +1725,128 @@
   if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(bendHeight, { name: "Highway superelevation", biome: "road" });
 
   // ---- distance pass: hide far paint/furniture chunks -----------------------
-  // Driven by the RENDER, not the sim: the chunk's always-drawn deck checks
-  // the camera that is actually drawing it (a paused sim, a photo rig that
-  // teleports the camera, a cutscene — all still see near paint). A far
-  // chunk re-shows its detail within one frame of the camera arriving.
-  function detailCull(k) {
-    return function (renderer, scene, camera) {
-      const reach = CBZ.sight ? CBZ.sight().reach : 910;
-      const far = CBZ.isMobileDevice ? reach : Math.max(reach, 3500);
-      const p = camera.position;
-      const d = Math.hypot(k.c.x - p.x, k.c.z - p.z, (k.c.y - p.y) * 0.5) - k.r;
-      const on = d < far;
-      if (on !== k.on) { k.on = on; for (let j = 0; j < k.detail.length; j++) k.detail[j].visible = on; }
-    };
-  }
+  // Driven at 4 Hz from CBZ.onAlways(7.6) using true 3D distance from the live
+  // camera, capped at 1,150 m (750 m mobile) for sub-pixel 12 cm lane dashes
+  // and 0.8 m guardrails while keeping asphalt decks visible to the full 11 km
+  // horizon. Moving detailCull out of per-chunk onBeforeRender also allows
+  // merging highway-network deck chunks into 2 km spatial cells (-400 calls).
+  const _hwyDetailChunks = [];
   function registerChunk(deckMesh, detail) {
-    const k = { c: deckMesh.geometry.boundingSphere.center.clone(), r: deckMesh.geometry.boundingSphere.radius, detail: detail, on: true };
-    deckMesh.onBeforeRender = detailCull(k);
+    if (!deckMesh || !deckMesh.geometry || !deckMesh.geometry.boundingSphere || !detail || !detail.length) return;
+    _hwyDetailChunks.push({
+      c: deckMesh.geometry.boundingSphere.center.clone(),
+      r: deckMesh.geometry.boundingSphere.radius,
+      detail: detail,
+      on: true,
+    });
+  }
+  let _hwyCullAcc = 0;
+  if (CBZ.onAlways) CBZ.onAlways(7.6, function (dt) {
+    if (!_hwyDetailChunks.length || !CBZ.camera) return;
+    _hwyCullAcc += (dt || 0.016);
+    if (_hwyCullAcc < 0.25) return;
+    _hwyCullAcc = 0;
+    const reach = CBZ.sight ? CBZ.sight().reach : 910;
+    const far = Math.min(reach, CBZ.isMobileDevice ? 750 : 1150);
+    const p = CBZ.camera.position;
+    for (let i = 0; i < _hwyDetailChunks.length; i++) {
+      const k = _hwyDetailChunks[i];
+      const d = Math.hypot(k.c.x - p.x, k.c.y - p.y, k.c.z - p.z) - k.r;
+      const on = d < far;
+      if (on !== k.on) {
+        k.on = on;
+        for (let j = 0; j < k.detail.length; j++) k.detail[j].visible = on;
+      }
+    }
+  });
+
+  // Merge static highway-network deck chunks sharing the exact same material
+  // inside 2,400 m spatial tiles. Preserves all custom shader attributes
+  // (aSec, aLane, asphaltLane), Int8 normals, Uint8 colors, and 11 km horizon
+  // while cutting ~380 separate highway deck draw calls down to ~25-35.
+  function mergeHighwayDecks(city) {
+    const root = city && city.root;
+    const netGrp = root && root.getObjectByName ? root.getObjectByName("highway-network") : null;
+    if (!netGrp) return;
+    const CELL = 2400;
+    const buckets = new Map();
+    const collect = (parent) => {
+      for (let i = 0; i < parent.children.length; i++) {
+        const o = parent.children[i];
+        if (o.isGroup) { collect(o); continue; }
+        if (!o.isMesh || o.isInstancedMesh || !o.geometry || !o.material) continue;
+        if (!o.userData || !o.userData.hwy || o.userData.roadPaint) continue;
+        const g = o.geometry;
+        const pos = g.attributes && g.attributes.position;
+        const nrm = g.attributes && g.attributes.normal;
+        const colA = g.attributes && g.attributes.color;
+        const sec = g.attributes && g.attributes.aSec;
+        const lane = g.attributes && g.attributes.aLane;
+        const al = g.attributes && g.attributes.asphaltLane;
+        const idx = g.index;
+        if (!pos || !nrm || !colA || !sec || !lane || !al || !idx) continue;
+        if (!pos.array || !nrm.array || !colA.array || !sec.array || !lane.array || !al.array || !idx.array) continue;
+        if (!g.boundingSphere) g.computeBoundingSphere();
+        const c = g.boundingSphere.center;
+        const key = o.material.id + "|" + (o.renderOrder | 0) + "|" + (o.receiveShadow ? 1 : 0) + "|" +
+          Math.floor(c.x / CELL) + "," + Math.floor(c.z / CELL);
+        let b = buckets.get(key);
+        if (!b) { b = { mat: o.material, ro: o.renderOrder | 0, recv: !!o.receiveShadow, meshes: [] }; buckets.set(key, b); }
+        b.meshes.push(o);
+      }
+    };
+    collect(netGrp);
+    buckets.forEach(function (b) {
+      if (b.meshes.length < 2) return;
+      let totalV = 0, totalI = 0;
+      for (let i = 0; i < b.meshes.length; i++) {
+        const g = b.meshes[i].geometry;
+        totalV += g.attributes.position.count;
+        totalI += g.index.count;
+      }
+      const P = new Float32Array(totalV * 3);
+      const N = new Int8Array(totalV * 3);
+      const C = new Uint8Array(totalV * 3);
+      const S = new Float32Array(totalV * 4);
+      const L = new Float32Array(totalV * 4);
+      const AL = new Float32Array(totalV * 3);
+      const IX = totalV <= 65535 ? new Uint16Array(totalI) : new Uint32Array(totalI);
+      let vOff = 0, iOff = 0;
+      for (let i = 0; i < b.meshes.length; i++) {
+        const m = b.meshes[i], g = m.geometry;
+        const nv = g.attributes.position.count, ni = g.index.count;
+        P.set(g.attributes.position.array, vOff * 3);
+        N.set(g.attributes.normal.array, vOff * 3);
+        C.set(g.attributes.color.array, vOff * 3);
+        S.set(g.attributes.aSec.array, vOff * 4);
+        L.set(g.attributes.aLane.array, vOff * 4);
+        AL.set(g.attributes.asphaltLane.array, vOff * 3);
+        const srcI = g.index.array;
+        for (let k = 0; k < ni; k++) IX[iOff + k] = srcI[k] + vOff;
+        vOff += nv; iOff += ni;
+        if (m.parent) m.parent.remove(m);
+        g.dispose();
+      }
+      const mg = new THREE.BufferGeometry();
+      mg.setAttribute("position", new THREE.BufferAttribute(P, 3));
+      mg.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
+      mg.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
+      mg.setAttribute("aSec", new THREE.BufferAttribute(S, 4));
+      mg.setAttribute("aLane", new THREE.BufferAttribute(L, 4));
+      mg.setAttribute("asphaltLane", new THREE.BufferAttribute(AL, 3));
+      mg.setIndex(new THREE.BufferAttribute(IX, 1));
+      mg.computeBoundingSphere();
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(mg, ["normal", "color", "aSec", "aLane", "asphaltLane"]);
+      const mm = new THREE.Mesh(mg, b.mat);
+      mm.name = "highway";
+      mm.receiveShadow = b.recv;
+      mm.castShadow = false;
+      mm.renderOrder = b.ro;
+      mm.matrixAutoUpdate = false;
+      mm.updateMatrix();
+      mm.userData.hwy = true;
+      netGrp.add(mm);
+    });
   }
 
   // ---- the kit city/interchange.js builds with --------------------------------
@@ -1756,6 +1861,7 @@
       _highways = _highways.filter(function (r) { return !r.built; });
       _lateDone = false;
       _bends.length = 0;
+      _hwyDetailChunks.length = 0;
       _signAcc = null; _gantryAcc = null; _slot = 0;
       if (_atlas) { _atlas.specs.length = 0; _atlas.paint(); }
     }, -1000);
@@ -1763,6 +1869,7 @@
     CBZ.addLandmass(function (city) {
       const list = _pending.slice(); _pending = []; _lateDone = true;
       for (const rec of list) { try { buildNow(rec, city); } catch (e) { console.error("[highways]", e); } }
+      try { mergeHighwayDecks(city); } catch (e) { console.error("[highways] merge", e); }
       if (CBZ.buildInterchanges) { try { CBZ.buildInterchanges(city); } catch (e) { console.error("[interchange]", e); } }
       try { causewayMouthGantries(city); } catch (e) { console.error("[highways] gantries", e); }
       try { dressLandmarkBridge(city); } catch (e) { console.error("[highways] bridge", e); }

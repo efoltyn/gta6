@@ -1223,7 +1223,10 @@
   function workFrame(dt) {
     const s = CBZ.slice; if (!s || !s.stream) return;
     const t0 = performance.now();
-    const share = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
+    const P0 = CBZ.player;
+    const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
+    const rawShare = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
+    const share = inAir ? Math.min(rawShare, 2.5) : rawShare;
     let did = false;
     // a job in steps keeps going until it is whole (its parts are held out
     // of the scene meanwhile), wherever the player went
@@ -1236,15 +1239,26 @@
       const j = plan.want[plan.wi++];
       if (j.state === "built" || !jobKeeps(j, spillOf(j))) continue;   // done meanwhile, or left range since the plan
       if (j.parent && jobs.indexOf(j) < 0) continue;                 // a freed parent's child
+      // While flying at altitude, metro HLOD already draws the skyline — skip
+      // starting heavy unstepped ground-detail builds or unparking non-airfield
+      // ground interiors that hitch 40-85 ms mid-flight.
+      if (inAir && !j.steps && j.state === "queued") continue;
+      if (inAir && P0.pos.y > 140 && j.state === "parked" && !(j.name && j.name.indexOf("airfield") >= 0)) continue;
       if (!bringIn(j, false)) stepping = j;
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
     }
     if (plan.oi < plan.out.length) {
       const t1 = performance.now();
+      const outBudget = inAir ? 1.5 : OUT_MS;
+      const maxOut = inAir ? 1 : 99;
+      let outDone = 0;
       beginParkBatch();
       try {
-        while (plan.oi < plan.out.length && performance.now() - t1 < OUT_MS) takeOut(plan.out[plan.oi++]);
+        while (plan.oi < plan.out.length && outDone < maxOut && performance.now() - t1 < outBudget) {
+          takeOut(plan.out[plan.oi++]);
+          outDone++;
+        }
       } finally {
         flushParkBatch();
       }

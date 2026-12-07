@@ -430,19 +430,19 @@
     P.bounds = false;
     const S = P.geo.boundingSphere;
     if (!P.n) { S.radius = 0; return; }
-    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9;
+    let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (let i = 0; i < P.n; i++) {
       const r = P.recs[i];
-      const lx = r.ux - r.offX, lz = r.uz - r.offZ;
+      const lx = r.ux - r.offX, lz = r.uz - r.offZ, ly = r.fy - r.offY;
       if (lx < x0) x0 = lx; if (lx > x1) x1 = lx;
       if (lz < z0) z0 = lz; if (lz > z1) z1 = lz;
-      if (r.fy - r.offY < y0) y0 = r.fy - r.offY;
+      if (ly < y0) y0 = ly; if (ly > y1) y1 = ly;
     }
-    S.center.set((x0 + x1) / 2, y0 + P.reach / 2, (z0 + z1) / 2);
-    S.radius = Math.hypot((x1 - x0) / 2, (z1 - z0) / 2) + P.reach + 0.5;
+    S.center.set((x0 + x1) / 2, (y0 + y1) / 2 + P.reach * 0.5, (z0 + z1) / 2);
+    S.radius = Math.hypot((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2) + P.reach + 0.5;
   }
-  function poolFor(parent, gkey, G, mat) {
-    const k = parent.uuid + "|" + gkey + "|" + (mat ? mat.uuid : "");
+  function poolFor(parent, gkey, G, mat, yBand) {
+    const k = parent.uuid + "|" + gkey + "|" + (mat ? mat.uuid : "") + "|B" + (yBand | 0);
     let P = POOLS.get(k);
     if (!P) {
       P = { key: k, gkey: gkey, parent: parent, geo: poolGeo(G), mat: mat || poolMaterial(), mesh: null, cap: 0, n: 0, recs: [],
@@ -488,7 +488,7 @@
     const hx = Math.abs(cs) * ax + Math.abs(sn) * az, hz = Math.abs(sn) * ax + Math.abs(cs) * az;
     const ox = spec.ox || 0, oz = spec.oz || 0, oy = spec.oy || 0;
     const fy = spec.y || 0;                                   // host-local floor
-    const P = poolFor(spec.parent, spec.key, G, spec.material || null);
+    const P = poolFor(spec.parent, spec.key, G, spec.material || null, Math.floor(fy / 12));
     const s2 = Object.assign({}, spec, {
       hx: hx, hz: hz, y0: fy + oy, y1: fy + oy + (spec.colH != null ? Math.min(G.h, spec.colH) : G.h),
       h: G.h, y: fy + oy, yaw: yaw, ox: ox, oz: oz, oy: oy, ref: P.mesh, parts: null,

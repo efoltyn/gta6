@@ -633,7 +633,7 @@
         for (const gg of parts) gg.dispose();
         if (merged) {
           const ph = new THREE.Mesh(merged, phMat());
-          ph.castShadow = true; ph.receiveShadow = true;
+          ph.castShadow = false; ph.receiveShadow = true;
           ph.name = "lift-penthouse";
           grp.add(ph);
         }
@@ -1628,7 +1628,7 @@
           else {
             const dx = Math.max(0, Math.abs(px - b.ox) - (b.w || 20) * 0.5);
             const dz = Math.max(0, Math.abs(pz - b.oz) - (b.d || 20) * 0.5);
-            want = (dx * dx + dz * dz) < 42 * 42;
+            want = (dx * dx + dz * dz) < 28 * 28;
           }
         }
         if (want !== el._liftVis) {

@@ -389,6 +389,8 @@
     const H = HU();
     if (!H || !H.facePose) return;
     frame++;
+    const _P = CBZ.player;
+    if (_P && _P._aircraft && _P.pos && _P.pos.y > 110 && (frame & 3) !== 0) return;
     if (frame % 30 === 1) sweepActors();
     const now = CBZ.now || 0;
     const cam = CBZ.camera;

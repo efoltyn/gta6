@@ -80,8 +80,8 @@
   // pools draw a parked car all the way out to where the fog hides it
   function sleepD2() { return CBZ.carSleepD2 ? CBZ.carSleepD2() : 150 * 150; }
   const CHUNK = 16;                             // first pool capacity; doubles on demand
-  const NEW_SHADERS_PER_FRAME = 2;              // NEW shader-variant compiles spread over frames (avoids getProgramParameter stalls)
-  const NEW_POOLS_PER_FRAME = 6;                // geometry-only pools reusing an already-warmed shader (spreads GPU buffer uploads)
+  const NEW_SHADERS_PER_FRAME = 3;              // NEW shader-variant compiles spread over frames (avoids getProgramParameter stalls)
+  const NEW_POOLS_PER_FRAME = 48;               // geometry-only pools reusing an already-warmed shader (buffer alloc is <0.05 ms)
   const CULL_PAD = 1.0;                         // m of slack on every car sphere test
 
   const pools = new Map();                      // key -> pool
@@ -272,8 +272,22 @@
     return mesh;
   }
   function shaderKeyOf(src, paint, neg, paintSigKey) {
+    // Key by WebGL shader-program features (NOT material.id!) — Three.js shares
+    // one compiled program across all materials of the same type/flags. Keying
+    // by m.id misclassified ~60 color materials as "new shaders", throttling
+    // car instancing to 2 pools/frame and leaving 135 cars drawing raw meshes.
     const m = src.material;
-    const mk = paint ? paintSigKey : (Array.isArray(m) ? "A" + m.map(function (x) { return x.id; }).join(",") : "M" + m.id);
+    let mk;
+    if (paint) {
+      mk = "P|" + (m && m.type || "S") + "|" + (m && m.clearcoat > 0 ? 1 : 0);
+    } else if (Array.isArray(m)) {
+      mk = "A|" + m.length;
+    } else if (m) {
+      mk = (m.type || "M") + "|" + (m.map ? 1 : 0) + (m.transparent ? 1 : 0) + (m.vertexColors ? 1 : 0) +
+        (m.flatShading ? 1 : 0) + (m.side | 0) + (m.alphaTest > 0 ? 1 : 0) + (m.clearcoat > 0 ? 1 : 0);
+    } else {
+      mk = "0";
+    }
     return mk + "|" + (src.castShadow ? 1 : 0) + (src.receiveShadow ? 1 : 0) + "|" + (neg ? "n" : "p");
   }
   function canCreatePool(src, paint, neg, paintSigKey) {
@@ -689,14 +703,14 @@
     if (vis !== rec.vis || (!rec.mover && grp.children.length !== rec.gch) || (vis && vis.children.length !== rec.vch)) return false;
     const sl = CBZ.cityCarSleepable;
     if (!rec.mover && sl && !sl(c)) return false;
-    if (rec.mover && moverRefused(c, rec.exact ? 0 : EXACT_OUT2)) return false;
+    if (rec.mover && moverRefused(c, carDist2(c))) return false;
     const H = rec.hid;
     for (let i = 0; i < H.length; i++) if (H[i].visible !== false) return false;
     const E = rec.entries;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], o = e.src;
       if (o.geometry !== e.geo || o.visible === false || !o.parent) return false;
-      if (o.material !== e.mat && !(rec.mover && rekey(e))) return false;
+      if (o.material !== e.mat && !rekey(e)) { _matSwap = true; return false; }
       if (e.paint) { const col = e.mat.color; if (col.r !== e.cr || col.g !== e.cg || col.b !== e.cb) return false; }
     }
     return true;
@@ -708,7 +722,7 @@
      to the (geometry, new material) pool instead. A pool that does not exist
      yet is made (rate-limited, it warms like any other) and the car draws
      itself until it has: _rekeyMiss asks frameTick for a short retry. */
-  let _rekeyMiss = false;
+  let _rekeyMiss = false, _matSwap = false;
   function rekey(e) {
     const o = e.src, m = o.material, p0 = e.pool;
     if (e.paint || !m || Array.isArray(m) || !matOk(m) || isPaint(m)) return false;
@@ -759,11 +773,25 @@
       if (i >= proxies.length) continue;          // a release above swapped the list
       const c = rec.car;
       if (!c) { proxies[i] = proxies[proxies.length - 1]; proxies.pop(); continue; }
-      // something changed the car: it draws itself, and is not re-captured for
-      // ~2 s (a lightbar or anything else that swaps materials on a timer
-      // would otherwise be captured and released every other frame)
-      _rekeyMiss = false;
-      if (!stillExact(rec)) { release(c); c._proxyRetry = frame + (_rekeyMiss ? 4 : 120); continue; }
+      // something changed the car: it draws itself. For one-off material swaps
+      // (e.g. quality.js / gfx.js switching Standard <-> Lambert across all 120
+      // cars), retry in 2 frames so cars re-proxy immediately instead of drawing
+      // 1,100+ raw meshes for 10 seconds; only flashing lightbars (4+ swaps in
+      // 60 frames) back off to 120 frames.
+      _rekeyMiss = false; _matSwap = false;
+      if (!stillExact(rec)) {
+        release(c);
+        if (_rekeyMiss) {
+          c._proxyRetry = frame + 3;
+        } else if (_matSwap) {
+          if (frame - (c._matSwapF || 0) > 60) { c._matSwapF = frame; c._matSwapN = 1; }
+          else c._matSwapN = (c._matSwapN || 0) + 1;
+          c._proxyRetry = frame + (c._matSwapN >= 4 ? 120 : 2);
+        } else {
+          c._proxyRetry = frame + 120;
+        }
+        continue;
+      }
       const d2 = carDist2(c);
       if (rec.mover) {
         // near again: the real car draws itself; past the fog: hidden (vehicles.js's cull)

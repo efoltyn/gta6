@@ -414,7 +414,8 @@
     }
     if (sw.stadium.root !== F.root || (dist > Math.max(DROP_R, fieldR + 600) && !inRace)) { dropField(); return; }
     const S = F.ses;
-    for (const fc of F.cars) { const vis = sw.stadium.shown; if (fc.visual.group.visible !== vis) fc.visual.group.visible = vis; }
+    const carsVis = inRace || (sw.stadium.shown && dist < 380);
+    for (const fc of F.cars) { if (fc.visual.group.visible !== carsVis) fc.visual.group.visible = carsVis; }
     if (S.me && !inRace) playerLeft();
     // THE RACER'S START: in his car on the grid, not beside it
     if (F.wantSeat > 0) {

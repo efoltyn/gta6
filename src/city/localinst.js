@@ -170,6 +170,23 @@
         it.mesh.visible = false;                 // hide original (reversible; not disposed)
         it.mesh.userData = it.mesh.userData || {};
         it.mesh.userData._instHidden = true;
+        // Move hidden leaf into one invisible sibling bin so projectObject,
+        // shadowMap.render, and updateMatrixWorld skip thousands of dead
+        // children per building in a single `if (!bin.visible)` check.
+        const par = it.mesh.parent;
+        if (par && !it.mesh.children.length) {
+          let bin = par._cbzHiddenBin;
+          if (!bin) {
+            bin = new THREE.Group();
+            bin.name = "cbz-hidden-bin";
+            bin.visible = false;
+            bin.matrixAutoUpdate = false;
+            bin.matrixWorld.copy(par.matrixWorld);
+            par._cbzHiddenBin = bin;
+            par.add(bin);
+          }
+          bin.add(it.mesh);
+        }
         collapsed++;
       }
       im.instanceMatrix.needsUpdate = true;

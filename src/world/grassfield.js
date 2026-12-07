@@ -779,7 +779,7 @@
     const near = field.stats.chunks < 40 || (field.stats.pending || 0) > 24;
     const mob = !!CBZ.isMobileDevice;
     const driving = !!(P && P.driving);
-    const bud = driving ? (mob ? 1.0 : 1.8) : (near ? (mob ? 3.0 : 5.0) : (mob ? 1.8 : 3.0));
+    const bud = driving ? (mob ? 0.5 : 0.7) : (near ? (mob ? 2.0 : 3.0) : (mob ? 1.0 : 1.5));
     field.update(cam.x, cam.z, bud, nowFn, coverFn, fwdX, fwdZ, time);
   }
   if (CBZ.onAlways) CBZ.onAlways(90, tick);

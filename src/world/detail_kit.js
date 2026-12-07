@@ -358,11 +358,121 @@
     });
     return this;
   };
+  const _dkChunks = [];
+  let _dkCullArmed = false;
+  function armDetailChunkCull() {
+    if (_dkCullArmed || !CBZ.onAlways) return;
+    _dkCullArmed = true;
+    let _dkT = 0;
+    CBZ.onAlways(7.65, function () {
+      if (!_dkChunks.length || !CBZ.camera) return;
+      const now = performance.now();
+      if (now - _dkT < 240) return;
+      _dkT = now;
+      const cp = CBZ.camera.position;
+      const airHide = !!(CBZ.player && CBZ.player._aircraft && cp.y > 160);
+      for (let i = _dkChunks.length - 1; i >= 0; i--) {
+        const c = _dkChunks[i];
+        if (!c.im.parent) { _dkChunks.splice(i, 1); continue; }
+        if (!c.enabled || airHide) { if (c.im.visible) c.im.visible = false; continue; }
+        const dx = c.cx - cp.x, dy = c.cy - cp.y, dz = c.cz - cp.z;
+        const lim = c.dist + c.r;
+        const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
+        if (c.im.visible !== vis) c.im.visible = vis;
+      }
+    });
+  }
   Batch.prototype.build = function (root) {
     const n = this.items.length;
     if (!n || !this.geo || !THREE.InstancedMesh) return null;
     this.items.sort(function (a, b) { return a.key - b.key; });
     const mat = this.opts.unlit ? DK.unlitMaterial() : (this.opts.material || DK.litMaterial());
+    const drawDist = CBZ.isMobileDevice ? 240 : 380;
+    const cls = this.cls;
+    // Spatially chunk large city-wide batches (>100 instances) into 340 m cells
+    // with exact world bounding spheres + frustumCulled=true + 4 Hz distance
+    // culling so sub-pixel behind-camera/distant street clutter (e.g. 84k tris
+    // of street signs) doesn't submit across the whole city every frame.
+    if (n > 100) {
+      const CELL = 340;
+      const cells = new Map();
+      const map = new Int32Array(n).fill(-1), local = new Int32Array(n);
+      for (let i = 0; i < n; i++) {
+        const it = this.items[i];
+        const k = Math.floor(it.x / CELL) + "," + Math.floor(it.z / CELL);
+        let a = cells.get(k); if (!a) { a = []; cells.set(k, a); }
+        a.push(i);
+      }
+      if (!this.geo.boundingBox) this.geo.computeBoundingBox();
+      const bb = this.geo.boundingBox;
+      const protoR = bb ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5 : 2;
+      const meshes = [], recs = [];
+      const self = this;
+      cells.forEach(function (idxs) {
+        const cn = idxs.length;
+        const g = self.geo.clone();
+        let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, maxS = 1;
+        const im = new THREE.InstancedMesh(g, mat, cn);
+        im.name = "detail-" + self.name;
+        im.castShadow = !!self.opts.cast;
+        im.receiveShadow = self.opts.receive !== false;
+        im.frustumCulled = true;
+        im.userData.worldDetail = self.name;
+        im.userData.dynamic = true;
+        im.userData.drawDist = drawDist;
+        let hasTint = false;
+        const mi = meshes.length;
+        for (let j = 0; j < cn; j++) {
+          const idx = idxs[j], it = self.items[idx];
+          map[idx] = mi; local[idx] = j;
+          _e.set(it.rx, it.ry, it.rz);
+          _q.setFromEuler(_e);
+          _v3.set(it.x, it.y, it.z);
+          _s3.set(it.sx, it.sy, it.sz);
+          _m4.compose(_v3, _q, _s3);
+          im.setMatrixAt(j, _m4);
+          if (it.tint !== 1) { _col.setScalar(it.tint); im.setColorAt(j, _col); hasTint = true; }
+          if (it.x < nx) nx = it.x; if (it.x > xx) xx = it.x;
+          if (it.y < ny) ny = it.y; if (it.y > xy) xy = it.y;
+          if (it.z < nz) nz = it.z; if (it.z > xz) xz = it.z;
+          const sm = Math.max(it.sx, it.sy, it.sz); if (sm > maxS) maxS = sm;
+        }
+        if (hasTint && im.instanceColor) {
+          for (let j = 0; j < cn; j++) if (self.items[idxs[j]].tint === 1) { _col.setScalar(1); im.setColorAt(j, _col); }
+          im.instanceColor.needsUpdate = true;
+        }
+        im.instanceMatrix.needsUpdate = true;
+        const cx = (nx + xx) * 0.5, cy = (ny + xy) * 0.5, cz = (nz + xz) * 0.5;
+        const r = Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + protoR * maxS + 1;
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+        root.add(im);
+        meshes.push(im);
+        const rec = { im: im, full: cn, cx: cx, cy: cy, cz: cz, r: r, dist: drawDist, enabled: true };
+        recs.push(rec);
+        _dkChunks.push(rec);
+      });
+      this.meshes = meshes;
+      this.mesh = meshes[0] || null;
+      this._map = map;
+      this._local = local;
+      built.push(this);
+      const applyDensity = function (d) {
+        for (let k = 0; k < recs.length; k++) {
+          const r = recs[k];
+          const c = cls === "solid" ? r.full : Math.round(r.full * d);
+          r.im.count = Math.max(0, Math.min(r.full, c));
+          r.enabled = r.im.count > 0;
+          if (!r.enabled) r.im.visible = false;
+        }
+      };
+      scalables.push({ cls: cls, apply: applyDensity });
+      if (tierApplied >= 0) applyDensity(densityFor(cls, tierApplied));
+      armDetailChunkCull();
+      DK.stats.batches++;
+      DK.stats.instances += n;
+      DK.stats.drawCalls += meshes.length * (1 + (this.opts.cast ? 1 : 0));
+      return this.mesh;
+    }
     const im = new THREE.InstancedMesh(this.geo, mat, n);
     im.name = "detail-" + this.name;
     im.castShadow = !!this.opts.cast;
@@ -399,7 +509,7 @@
     root.add(im);
     this.mesh = im;
     built.push(this);
-    const full = n, cls = this.cls;
+    const full = n;
     scalables.push({
       cls: cls,
       apply: function (d) {
@@ -435,8 +545,24 @@
   DK.instancesNear = function (x, z, R, names) {
     const out = [];
     for (let b = 0; b < built.length; b++) {
-      const B = built[b], im = B.mesh;
-      if (!im || !im.visible || (names && !names[B.name])) continue;
+      const B = built[b];
+      if (!B.mesh || (names && !names[B.name])) continue;
+      if (B.meshes) {
+        for (let i = 0; i < B.items.length; i++) {
+          const it = B.items[i];
+          if (it.gone) continue;
+          const mi = B._map[i], li = B._local[i];
+          if (mi < 0) continue;
+          const im = B.meshes[mi];
+          if (!im || !im.visible || li >= im.count) continue;
+          const dx = it.x - x, dz = it.z - z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 <= R * R) out.push({ batch: B, i: i, item: it, d: Math.sqrt(d2), name: B.name });
+        }
+        continue;
+      }
+      const im = B.mesh;
+      if (!im.visible) continue;
       const n = Math.min(B.items.length, im.count);
       for (let i = 0; i < n; i++) {
         const it = B.items[i];
@@ -451,8 +577,11 @@
   // a stand-alone Mesh of one instance (world matrix baked, not in the scene)
   DK.instanceMesh = function (B, i) {
     if (!B || !B.mesh || !B.geo) return null;
-    const m = new THREE.Mesh(B.geo, B.mesh.material);
-    B.mesh.getMatrixAt(i, _bm);
+    const im = B.meshes ? (B._map[i] >= 0 ? B.meshes[B._map[i]] : null) : B.mesh;
+    const li = B.meshes ? B._local[i] : i;
+    if (!im) return null;
+    const m = new THREE.Mesh(B.geo, im.material);
+    im.getMatrixAt(li, _bm);
     m.matrixAutoUpdate = false;
     m.matrix.copy(_bm);
     m.matrixWorld.copy(_bm);
@@ -464,10 +593,13 @@
     if (!B || !B.mesh) return false;
     const it = B.items[i];
     if (!it || it.gone) return false;
+    const im = B.meshes ? (B._map[i] >= 0 ? B.meshes[B._map[i]] : null) : B.mesh;
+    const li = B.meshes ? B._local[i] : i;
+    if (!im) return false;
     it.gone = true;
     _bm.makeScale(0, 0, 0);
-    B.mesh.setMatrixAt(i, _bm);
-    B.mesh.instanceMatrix.needsUpdate = true;
+    im.setMatrixAt(li, _bm);
+    im.instanceMatrix.needsUpdate = true;
     const cs = CBZ.colliders;
     if (cs) {
       let hit = false;

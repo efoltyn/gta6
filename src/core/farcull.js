@@ -350,10 +350,48 @@
     // the budget keeps ~1k merged meshes from sitting unculled for ~30s after
     // a build/tier change while the budget crawls to them.
     let freshMeasures = _jumped ? 128 : 32;
+    const plGrp = CBZ.player && CBZ.player.group;
     for (let n = 0; n < sweepN; n++) {
       cursor = (cursor + 1) % kids.length;
       const o = kids[cursor];
       if (!o || (!o.isMesh && !o.isGroup)) continue;
+      // Unmanaged character-model rigs placed directly in arena.root (outside
+      // CBZ.cityPeds) carry userData.dynamic=true and otherwise draw lips/hands/
+      // shoes from 3-6 km away in flight and downtown. Hide past 280 m (180 m
+      // high airborne) and restore cleanly inside 240 m.
+      if (o.userData && o.userData.humanScale && !o.userData._pedOwned && o !== plGrp) {
+        const hdx = o.position.x - P.x, hdy = (o.position.y || 0) - (P.y || 0), hdz = o.position.z - P.z;
+        const hd2 = hdx * hdx + hdy * hdy + hdz * hdz;
+        const airHigh = !!(P.air && (P.y || 0) > 140);
+        const hLim = airHigh ? 180 : 280;
+        if (hd2 > hLim * hLim) {
+          if (o.visible) { o.visible = false; hidByUs.add(o); }
+        } else if (!airHigh && hd2 < 240 * 240 && hidByUs.has(o)) {
+          o.visible = true; hidByUs.delete(o);
+        }
+        continue;
+      }
+      // Stream-job biome containers span kilometres (r > 400 -> dynamic), so
+      // their buildings/shop items (e.g. 336 town meshes at 1.6 km) bypassed
+      // farcull completely. Drill into non-terrain direct children of visible
+      // stream-job containers so distant towns cull past fog while terrain stays.
+      if (o.name === "stream-job" && o.visible && o.children && o.children.length) {
+        const sch = o.children;
+        for (let si = 0; si < sch.length; si++) {
+          const ch = sch[si];
+          if (!ch || (!ch.isMesh && !ch.isGroup)) continue;
+          const cud = ch.userData;
+          if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || cud.dynamic)) continue;
+          if (!bounds.has(ch)) {
+            const cheapC = ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.boundingSphere;
+            if (!cheapC) { if (freshMeasures <= 0) continue; freshMeasures--; }
+          }
+          const cb = boundsFor(ch);
+          if (cb.dynamic) continue;
+          judge(ch, cb, P, covers, RV, RB);
+        }
+        continue;
+      }
       if (!bounds.has(o)) {
         // plain mesh with a precomputed sphere = O(1); instanced pools pay an
         // O(instances) aggregate scan, so they stay on the budget.
@@ -398,7 +436,7 @@
     } else if (P.air && !isCovered && !(o.userData && (o.userData.landmark || o.userData.keepFar))) {
       const isTinyOrIndoor = b.r < 22 || nm === "hmRoom" || nm === "cityMotel" ||
         nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
-        nm === "house-numbers" || nm.indexOf("bunker-cell") === 0 || nm.indexOf("stunt-ramp") === 0;
+        nm === "house-numbers" || nm.indexOf("bunker-") === 0 || nm.indexOf("stunt-ramp") === 0;
       if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
       else if (b.r <= 120) R = Math.min(R, Math.max(900, b.r * 14));
       else R = Math.min(R, 2600);

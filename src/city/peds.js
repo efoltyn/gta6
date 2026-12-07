@@ -1652,14 +1652,16 @@
   let _hourT = 0, _hourScan = 0;
   CBZ.onUpdate(34.6, function (dt) {
     if (!econ()) return;
+    const pl = CBZ.player;
+    if (pl && (pl.driving || pl._aircraft)) return;
     _hourT -= dt; if (_hourT > 0) return;
-    _hourT = 0.8;
+    _hourT = 1.2;
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
     _nightShift = _nightShift ? n > 0.45 : n > 0.6;   // the neon's own dusk/dawn hysteresis
     const peds = CBZ.cityPeds; if (!peds || !peds.length || !CBZ.camera) return;
     const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
     let done = 0, scanned = 0;
-    while (done < 3 && scanned < 24) {
+    while (done < 1 && scanned < 16) {
       const p = peds[_hourScan]; _hourScan = (_hourScan + 1) % peds.length; scanned++;
       if (!p || p._parked || p.dead || p.inCar) continue;
       const dx = p.pos.x - camx, dz = p.pos.z - camz;
@@ -2025,6 +2027,7 @@
 
   let _scareT = 0;             // citywide cooldown (s); next STARTLE can't fire until this hits 0
   let _scareScan = 0;          // round-robin cursor so we don't always probe the same peds
+  let _hadBumHunt = false;
   CBZ.onUpdate(34.7, function (dt) {
     if (g.mode !== "city") return;
     if (CBZ.CONFIG && CBZ.CONFIG.CITY_HOBO_SCARE === false) return;
@@ -2032,7 +2035,8 @@
     const P = CBZ.player;
     const peds = CBZ.cityPeds; if (!peds || !peds.length) return;
     const PA = CBZ.city && CBZ.city.playerActor;
-    const dark = night >= 0.55 && P && !P.dead && !P.driving;
+    const dark = night >= 0.55 && P && !P.dead && !P.driving && !P._aircraft;
+    if (!dark && !_hadBumHunt) return;
 
     // ---- THE HUNT (the dangerous minority) ---------------------------------
     // Every hunter ticks every frame — the FSM is the thing that decides when
@@ -2042,8 +2046,15 @@
       // hand every held body straight back to think()/move(). A one-line revert
       // that leaves people frozen is not a revert.
       for (let i = 0; i < peds.length; i++) if (peds[i] && peds[i]._bumHunt) peds[i]._bumHunt = false;
+      _hadBumHunt = false;
     }
     if (BUM_HUNT_ON() && PA) {
+      if (!dark) {
+        for (let i = 0; i < peds.length; i++) if (peds[i] && peds[i]._bumHunt) peds[i]._bumHunt = false;
+        _hadBumHunt = false;
+        return;
+      }
+      _hadBumHunt = true;
       const prey = preyScale();
       serialKiller(dt);                        // resolve/refresh the one, once per arena
       for (let i = 0; i < peds.length; i++) {
@@ -8127,7 +8138,7 @@
   // a phone's CPU is ~2-3x slower than the desktop this was tuned on, and the
   // crowd's decisions were ~6 ms of its frame at the spawn: its deadline is 3 ms
   // (on-screen bodies within ANIM_D2 are never deferred, see below)
-  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 2.5 : 3.5;
+  if (CBZ.CONFIG.PED_SIM_BUDGET_MS == null) CBZ.CONFIG.PED_SIM_BUDGET_MS = CBZ.deviceClass === "phone" ? 2.0 : 2.2;
   // performance.now with a Date.now fallback — the headless harnesses that
   // drive CBZ.stepSim (tools/*-node.mjs) do not always inject `performance`,
   // and a budget that throws is strictly worse than no budget. Same shape as
@@ -8545,6 +8556,7 @@
         else if (ld2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
         continue;
       }
+      if (p.group && p.group.userData && !p.group.userData._pedOwned) p.group.userData._pedOwned = true;
       const dx = p.pos.x - camx, dy = (p.pos.y || 0) - camy, dz = p.pos.z - camz, d2 = dx * dx + dy * dy + dz * dz;
       // back from the lean far record: the frames he sat out join the bank
       // (clamped: a record is one stagger period, never a stretch in a car)
@@ -8552,11 +8564,11 @@
       if (_la != null) { p._dtBank = (p._dtBank || 0) + Math.min(SIM_BANK_MAX, Math.max(0, leanClk0 - _la)); p._leanAt = null; }
       let staggerEvery = 0;
       const quiet = !(p.alarmed > 0 || p.npcHeat > 0 || p.rage || p.controlled || p.reportState);
-      // THE FAR BUSY BODY (phone pool): past the drawn band's hold, not drawn,
-      // and in nothing that involves the player (a gang raid across town, a
-      // scripted detail on its rounds, an alarm he heard): he thinks and walks
-      // one frame in two (four past 160 m) on the time he banked
-      const farHot = pool && !quiet && d2 > farHotD2 && p.group.visible === false && !p.reportState &&
+      // THE FAR BUSY BODY: past the drawn band's hold, not drawn, and in
+      // nothing that involves the player (a gang raid across town, a scripted
+      // detail on its rounds, an alarm he heard): he thinks and walks one frame
+      // in two (four past 160 m) on the time he banked.
+      const farHot = !quiet && d2 > Math.max(farHotD2, hideD2) && p.group.visible === false && !p.reportState &&
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
@@ -8612,7 +8624,10 @@
       // anything (no rage, wanted, report, approach, alarm, heat, flight)
       // thinks and moves at the far rate instead; the banked dt keeps his
       // pace, and the moment anything happens to him he is back at full rate.
-      const farQuiet = important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > VIS_D2 && p.group.visible === false &&
+      // Any unseen non-combat body past 48 m (even if armed/guard/posted) steps
+      // at the far stride with banked dt — off-screen reveal still runs above,
+      // and combat/alarm/flee/approach immediately returns to 60 Hz full rate.
+      const farQuiet = important && !near && CBZ.CONFIG.PHONE_FAR_QUIET !== false && d2 > 48 * 48 && p.group.visible === false &&
         !(p.rage || (p.npcWanted | 0) >= 1 || p.reportState || p.approach || p.alarmed > 0 || p.npcHeat > 0 || p.state === "flee" || p.state === "fight");
       // render LOD: peds far from the camera stop drawing entirely (the single
       // biggest GPU saving with ~90 rigs). Simulation proximity is deliberately
@@ -8677,7 +8692,7 @@
         if (hl !== p._handLod) { p.char.setHandLod(hl); p._handLod = hl; }
       }
       const far = d2 > FAR_D2;
-      const stride = (active && !farQuiet) ? 4 : (far ? 20 : 10);
+      const stride = (active && !farQuiet) ? ((quiet && d2 > 44 * 44) ? 8 : 4) : (far ? 20 : (!vis && d2 > 48 * 48 ? 16 : 10));
       // ---- THE BUDGETED WORK, AND THE ONLY BUDGETED WORK ----------------------
       // think() IS the decision: the flee-target recompute (fleeFrom -> up to
       // fifteen LOS raycasts through cityNav.nearestExit, the measured 8 s/s),
@@ -8745,7 +8760,7 @@
       // off-screen walker at 60 Hz. Tiered 7.5/12/20/30 Hz remote integration
       // keeps visible and important actors untouched while cutting the city's
       // largest recurring CPU loop on every preset.
-      const moveStride = (near || (active && !farQuiet)) ? 1 : (vis ? (d2 > 52 * 52 ? 2 : 1) : (q === 0 ? 8 : q === 1 ? 6 : q === 2 ? 5 : 4));
+      const moveStride = (near && vis) ? 1 : ((active && !farQuiet && vis) ? 1 : (vis ? (d2 > 55 * 55 ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6)));
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration

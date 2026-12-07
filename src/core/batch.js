@@ -1153,7 +1153,10 @@
         const e = m.matrixWorld.elements;
         _iv.set(e[12], e[13], e[14]).applyMatrix4(rec.inv);
         const wt = (b.wt || 0.3) + 0.02;
-        if (Math.abs(_iv.x) < b.w / 2 - wt && Math.abs(_iv.z) < b.d / 2 - wt && _iv.y < (b.h || 0) - 0.05) return rec;
+        if (Math.abs(_iv.x) < b.w / 2 - wt && Math.abs(_iv.z) < b.d / 2 - wt && _iv.y < (b.h || 0) - 0.05) {
+          rec._lastBand = Math.max(0, Math.floor(_iv.y / 12));
+          return rec;
+        }
         return null;
       }
       return null;
@@ -1203,7 +1206,11 @@
         const ir = interiorOf(m);
         if (ir) {
           const tg = topGroupIndex(m);
-          const ik = "I" + tg.gi + "|" + key;
+          // Bucket skyscraper interiors by 12 m vertical floor band (~3 floors) so
+          // walking past a 50-story tower on the street draws only the lobby, not
+          // 300k+ tris of desks/chairs on Floors 4-50 (while Floors 48-50 still
+          // draw in full detail when the player takes the elevator up).
+          const ik = "I" + tg.gi + "F" + (ir._lastBand | 0) + "|" + key;
           add(ik, m, tg.top, false);
           buckets.get(ik).interior = ir;
           return;
@@ -1329,7 +1336,8 @@
         if (b.hide) {
           // WALL pass: KEEP the originals (LOS raycasts hit visible=false meshes in
           // r128; collider.ref + camera-occlusion read rects, not the mesh) — just
-          // stop them drawing. Do NOT remove from the graph or dispose geometry.
+          // stop them drawing and stow leaf meshes inside one invisible identity
+          // sibling bin so projectObject/shadowMap skip thousands of dead children.
           let off = 0;
           for (let i = 0; i < meshes.length; i++) {
             const m = meshes[i], cnt = counts[i];
@@ -1338,6 +1346,20 @@
             off += cnt;
             m.visible = false;
             if (isPrison) m._cbzBatchHidden = true;
+            const par = m.parent;
+            if (par && !m.children.length) {
+              let bin = par._cbzHiddenBin;
+              if (!bin) {
+                bin = new THREE.Group();
+                bin.name = "cbz-hidden-bin";
+                bin.visible = false;
+                bin.matrixAutoUpdate = false;
+                bin.matrixWorld.copy(par.matrixWorld);
+                par._cbzHiddenBin = bin;
+                par.add(bin);
+              }
+              bin.add(m);
+            }
             wallHidden++;
           }
           // the bucket key is per-building ("W<gi>|…") or per-tile direct-child prison walls ("WT…")
@@ -1660,9 +1682,15 @@
       const d2d = Math.max(0, Math.hypot(P.x - I.x, P.z - I.z) - I.r);
       let dy = 0;
       const bb = m.geometry && m.geometry.boundingBox;
-      if (bb) { if (py < bb.min.y) dy = bb.min.y - py; else if (py > bb.max.y) dy = py - bb.max.y; }
+      const bs = m.geometry && m.geometry.boundingSphere;
+      if (bb) {
+        if (py < bb.min.y) dy = bb.min.y - py; else if (py > bb.max.y) dy = py - bb.max.y;
+      } else if (bs) {
+        const yLo = bs.center.y - bs.radius, yHi = bs.center.y + bs.radius;
+        if (py < yLo) dy = yLo - py; else if (py > yHi) dy = py - yHi;
+      }
       const d = dy > 0 ? Math.hypot(d2d, dy) : (Math.hypot(P.x - I.x, P.z - I.z) - I.r);
-      const R = inPlaneHigh ? -100 : (seesGlass(I, P.x, P.z) ? glassR : INTERIOR_R);
+      const R = (inPlaneHigh || dy > 16) ? -100 : (seesGlass(I, P.x, P.z) ? glassR : INTERIOR_R);
       if (m._want) { if (d > R + 25) { m._want = false; evictRoom(m); } }
       else if (d < R) m._want = true;
       // a room nobody has drawn yet keeps half-size positions (core/citystream.js)
@@ -1996,6 +2024,20 @@
             off += cnt;
             m.visible = false;
             if (isPrison) m._cbzBatchHidden = true;
+            const par = m.parent;
+            if (par && !m.children.length) {
+              let bin = par._cbzHiddenBin;
+              if (!bin) {
+                bin = new THREE.Group();
+                bin.name = "cbz-hidden-bin";
+                bin.visible = false;
+                bin.matrixAutoUpdate = false;
+                bin.matrixWorld.copy(par.matrixWorld);
+                par._cbzHiddenBin = bin;
+                par.add(bin);
+              }
+              bin.add(m);
+            }
             removed++;
           }
         } else {

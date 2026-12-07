@@ -762,13 +762,14 @@
     // minimum 2-frame gap (unless forced) so a heavy frame never triggers a
     // 100%-shadow-pass death spiral where dt > interval refreshes every frame.
     let hz;
-    if (mob) hz = moving ? 8 : 3;
-    else if (!lowGpu && q >= 4) hz = moving ? 12 : 4;
-    else if (q >= 3) hz = moving ? 10 : 4;
-    else hz = moving ? 8 : 3;
+    if (mob) hz = moving ? 6 : 3;
+    else if (!lowGpu && q >= 4) hz = moving ? 8 : 3;
+    else if (q >= 3) hz = moving ? 7 : 3;
+    else hz = moving ? 6 : 3;
+    const minGap = q >= 3 ? 3 : 4;
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (!shadowForce && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < 2)) return;
+    if (!shadowForce && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
     const sunPos = CBZ.sun.position;
     const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
     const sunMoved = !Number.isFinite(lastShadowSunX) ||

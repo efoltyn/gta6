@@ -32,6 +32,36 @@
   if (!CBZ || !window.THREE) return;
   const THREE = window.THREE;
   const mat = CBZ.mat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
+  // Shared module-scoped crop chunk list & single 4 Hz culler (safe across
+  // stream park/free/rebuild cycles without accumulating duplicate callbacks).
+  const _cropChunks = [];
+  let _cropCullArmed = false;
+  function armCropCull() {
+    if (_cropCullArmed || !CBZ.onAlways) return;
+    _cropCullArmed = true;
+    let _cropT = 0;
+    CBZ.onAlways(7.7, function () {
+      if (!_cropChunks.length || !CBZ.camera) return;
+      const now = performance.now();
+      if (now - _cropT < 240) return;
+      _cropT = now;
+      const cp = CBZ.camera.position;
+      for (let i = _cropChunks.length - 1; i >= 0; i--) {
+        const c = _cropChunks[i];
+        if (!c.im.parent) { _cropChunks.splice(i, 1); continue; }
+        const dx = c.cx - cp.x, dy = c.cy - cp.y, dz = c.cz - cp.z;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        const lim = c.d + c.r;
+        const vis = d2 <= lim * lim;
+        if (c.im.visible !== vis) c.im.visible = vis;
+        if (c.cast) {
+          const shLim = 95 + c.r;
+          const sh = vis && d2 <= shLim * shLim;
+          if (c.im.castShadow !== sh) c.im.castShadow = sh;
+        }
+      }
+    });
+  }
 
   // local seeded rng (owner rule #5 — deterministic, no Math.random in layout)
   // seeded from CBZ.WORLD_SEED via the named-stream registry (core/seed.js)
@@ -717,10 +747,52 @@
       root.add(im);
       return im;
     }
+    // Chunk high-tri crop stalks (corn/wheat/grass) into 220 m world cells with
+    // exact bounding spheres + 4 Hz distance culling so 1.08M tris of distant
+    // valley stalks don't draw from downtown or high-altitude aircraft while
+    // farmland-unified-surface already paints every field row to the horizon.
+    function buildInstancedCrops(geo, material, mats, castShadow, cellSize, drawDist) {
+      if (!mats || !mats.length) return;
+      const cells = new Map();
+      for (let i = 0; i < mats.length; i++) {
+        const e = mats[i].elements;
+        const k = Math.floor(e[12] / cellSize) + "," + Math.floor(e[14] / cellSize);
+        let a = cells.get(k);
+        if (!a) { a = []; cells.set(k, a); }
+        a.push(mats[i]);
+      }
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const bb = geo.boundingBox;
+      const protoR = bb ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5 : 2;
+      cells.forEach(function (list) {
+        let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9;
+        for (let i = 0; i < list.length; i++) {
+          const e = list[i].elements;
+          const x = e[12], y = e[13], z = e[14];
+          if (x < nx) nx = x; if (x > xx) xx = x;
+          if (y < ny) ny = y; if (y > xy) xy = y;
+          if (z < nz) nz = z; if (z > xz) xz = z;
+        }
+        const cx = (nx + xx) * 0.5, cy = (ny + xy) * 0.5, cz = (nz + xz) * 0.5;
+        const r = Math.hypot(xx - nx, xy - ny, xz - nz) * 0.5 + protoR + 1;
+        const g = geo.clone();
+        g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+        const im = new THREE.InstancedMesh(g, material, list.length);
+        for (let i = 0; i < list.length; i++) im.setMatrixAt(i, list[i]);
+        im.instanceMatrix.needsUpdate = true;
+        im.castShadow = false;
+        im.receiveShadow = true;
+        im.frustumCulled = true;
+        im.userData.drawDist = drawDist;
+        root.add(im);
+        _cropChunks.push({ im: im, cx: cx, cy: cy, cz: cz, r: r, d: drawDist, cast: !!castShadow });
+      });
+      armCropCull();
+    }
     // the plants: real stalks, blades and ears (farmKit above), same pivots
-    buildInstanced(farmKit.corn(), farmKit.material(hexOf(M.cornGreen, 0x4e7d2c), true), plantMatrices.corn, true);
-    buildInstanced(farmKit.wheat(), farmKit.material(hexOf(M.wheat, 0xc9a93f), true), plantMatrices.wheat, false);
-    buildInstanced(farmKit.grass(), farmKit.material(hexOf(M.leafGreen, 0x3f6e2a), true), plantMatrices.grass, false);
+    buildInstancedCrops(farmKit.corn(), farmKit.material(hexOf(M.cornGreen, 0x4e7d2c), true), plantMatrices.corn, true, 220, 260);
+    buildInstancedCrops(farmKit.wheat(), farmKit.material(hexOf(M.wheat, 0xc9a93f), true), plantMatrices.wheat, false, 220, 260);
+    buildInstancedCrops(farmKit.grass(), farmKit.material(hexOf(M.leafGreen, 0x3f6e2a), true), plantMatrices.grass, false, 220, 240);
 
     // =====================================================================
     // 3) FENCES — one InstancedMesh of posts + one thin box rail per field

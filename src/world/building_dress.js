@@ -453,7 +453,7 @@
     if (!DK || !DK.proto || !DK.litMaterial) return;
     const P = getProtos();
     const pools = {
-      rtu: new Pools("rtu", P.rtu, true), fan: new Pools("fan", P.fan, true),
+      rtu: new Pools("rtu", P.rtu, false), fan: new Pools("fan", P.fan, false),
       vent: new Pools("vent", P.vent, false, true), drain: new Pools("drain", P.drain, false, true),
       sky: new Pools("skylight", P.sky, false), hatch: new Pools("hatch", P.hatch, false, true),
       tank: new Pools("tank", P.tank, true),

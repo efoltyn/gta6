@@ -1731,6 +1731,7 @@
     try { rec = buildBunker(A || null, root, s); } catch (e) { rec = null; }
     if (!rec) return null;
     rec.dynamic = true;
+    if (CBZ.farcullAdopt && rec.root) CBZ.farcullAdopt(rec.root);
     if (CBZ.registerNoSpawnZone && A) { try { CBZ.registerNoSpawnZone(A, { minX: rec.shell.minX, maxX: rec.shell.maxX, minZ: rec.shell.minZ, maxZ: rec.shell.maxZ, label: "bunker-" + rec.id }); } catch (e) {} }
     wireZones();
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

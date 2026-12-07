@@ -574,7 +574,7 @@
       isChunkSet: true, name: name, meshes: [], count: n, material: mat,
       map: new Int32Array(n).fill(-1), local: new Int32Array(n),
       instanceMatrix: { needsUpdate: false }, instanceColor: { needsUpdate: false },
-      enabled: true, maxDist: o.maxDist != null ? o.maxDist : HW_DIST,
+      enabled: true, maxDist: o.maxDist != null ? o.maxDist : (name === "kerb-grate" ? 110 : HW_DIST),
       setMatrixAt: function (i, m) {
         const mi = this.map[i]; if (mi < 0) return;
         const im = this.meshes[mi]; im.setMatrixAt(this.local[i], m); im.instanceMatrix.needsUpdate = true;

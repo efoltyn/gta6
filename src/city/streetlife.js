@@ -1042,6 +1042,7 @@
       S.x[r] = mTX[r]; S.z[r] = mTZ[r]; S.y[r] = gY[g];
       S.yaw[r] = Math.atan2(gFX[g], gFZ[g]);
     }
+    if (!initial) deferGroupReveal(g);
     return ms.length;
   }
 
@@ -1102,6 +1103,7 @@
     if (!gN[g]) { freeGroup(g); return 0; }
     enterEdge(g, best.e);
     startStand(g, true);
+    if (!initial) deferGroupReveal(g);
     return gN[g];
   }
   function pairSeat(site, s) {
@@ -1127,6 +1129,7 @@
       }
     }
     if (!best) return 0;
+    if (!hidden(best.x, best.z)) return 0;
     const ring = site.rings[site.ering[best.e]];
     const gr = rollGroup(ring.mix, HOUR), cs = cast(gr.kind, gr.n);
     const g = allocGroup(); if (g < 0) return 0;
@@ -1151,6 +1154,7 @@
     const ms = members(g, _ms);
     for (let k = 0; k < ms.length; k++) { mLat[ms[k]] = 0; mFwd[ms[k]] = -k * 0.9; mSLat[ms[k]] = 0; mSFwd[ms[k]] = -k * 0.9; }
     pickGoal(g);
+    deferGroupReveal(g);
     return gN[g];
   }
 
@@ -2304,7 +2308,69 @@
     }
     if (t0) STATS.ms = STATS.ms * 0.95 + ((performance.now() - t0)) * 0.05;
   }
+  // Post-camera zero-POV-pop-in gate for ALL live streetlife spawns.
+  // Because streetlife ticks at onUpdate(38.5) BEFORE the camera finalizes at
+  // order 50/52, live-spawned groups stay hidden (S.hide[r] = 1) until
+  // onAlways(94.8) — right after camera finalize and right before crowdgpu.js
+  // uploads at 95 — where every individual member's placed (x,y,z) is tested
+  // against THIS frame's final frustum + occlusion. Any group with even one
+  // member visible in unobstructed POV is immediately discarded instead of
+  // popping out of thin air.
+  const _pendingRevealGroups = [];
+  const _revV = new THREE.Vector3();
+  function deferGroupReveal(g) {
+    if (!gUsed[g]) return;
+    const ms = members(g, _ms);
+    for (let i = 0; i < ms.length; i++) S.hide[ms[i]] = 1;
+    _pendingRevealGroups.push(g);
+  }
+  function rowInUnobstructedPOV(r, cam, fogFar) {
+    const px = S.x[r], py = S.y ? S.y[r] : 0, pz = S.z[r];
+    const dist = Math.hypot(px - cam.position.x, pz - cam.position.z);
+    if (dist >= fogFar * 0.92) return false;
+    _revV.set(px, py + 1.05, pz).applyMatrix4(cam.matrixWorldInverse);
+    if (_revV.z >= -(cam.near || 0.05)) return false;
+    _revV.applyMatrix4(cam.projectionMatrix);
+    if (_revV.z > 1.0 || Math.abs(_revV.x) > 1.15 || Math.abs(_revV.y) > 1.15) return false;
+    if (CBZ.npcOccluded && CBZ.npcOccluded(px, py, pz, cam)) return false;
+    return true;
+  }
+  function flushPendingSpawns() {
+    if (!_pendingRevealGroups.length) return;
+    const cam = CBZ.camera;
+    const playing = CBZ.game && CBZ.game.state === "playing";
+    const fogFar = CBZ.sight ? CBZ.sight().far : 500;
+    if (cam && playing) cam.updateMatrixWorld();
+    const GS = storeGroup();
+    for (let i = 0; i < _pendingRevealGroups.length; i++) {
+      const g = _pendingRevealGroups[i];
+      if (!gUsed[g]) continue;
+      const ms = members(g, _ms);
+      let bad = false;
+      if (cam && playing) {
+        for (let k = 0; k < ms.length; k++) {
+          const r = ms[k];
+          if (S.life[r] === ST.ALIVE && rowInUnobstructedPOV(r, cam, fogFar)) { bad = true; break; }
+        }
+      }
+      if (bad) {
+        for (let k = ms.length - 1; k >= 0; k--) {
+          const r = ms[k];
+          dropMember(r);
+          if (GS) GS.remove(r);
+        }
+        if (gUsed[g]) freeGroup(g);
+      } else {
+        for (let k = 0; k < ms.length; k++) {
+          const r = ms[k];
+          if (S.life[r] === ST.ALIVE && mRig[r] < 0) S.hide[r] = 0;
+        }
+      }
+    }
+    _pendingRevealGroups.length = 0;
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(38.5, frame);
+  if (CBZ.onAlways) CBZ.onAlways(94.8, flushPendingSpawns);
 
   // a city teardown drops every rig in CBZ.cityPeds: the pool goes with them
   function wrapClear() {
@@ -2321,6 +2387,7 @@
   wrapClear();
 
   function reset() {
+    _pendingRevealGroups.length = 0;
     wrapClear();
     clearAll();
     for (let i = 0; i < SITES.length; i++) SITES[i] = null;

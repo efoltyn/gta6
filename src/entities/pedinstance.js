@@ -1611,9 +1611,10 @@
      rig's instances simply keep last frame's pose — sweepRig leaves them
      alone instead of mis-reading the skip as "part went missing" and parking
      the body. ?cfg_PED_SYNC_STAGGER=0 reverts to every-frame walks. */
-  const FAR_SYNC_D2 = 24 * 24, VERY_FAR_SYNC_D2 = 52 * 52, SYNC_K = 3, VERY_FAR_K = 6;
-  const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 4 : 12;
-  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0;
+  const FAR_SYNC_D2 = 20 * 20, VERY_FAR_SYNC_D2 = 44 * 44, SYNC_K = 3, VERY_FAR_K = 8;
+  const DRIVE_FAR_SYNC_D2 = 16 * 16, DRIVE_VERY_FAR_SYNC_D2 = 34 * 34;
+  const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
+  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false;
   function scan(list) {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
@@ -1649,7 +1650,9 @@
       if (_stagger && !r.parked && !isFresh && !a._npcAttached) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
         const dd2 = dx * dx + dz * dz;
-        const k = dd2 > VERY_FAR_SYNC_D2 ? VERY_FAR_K : (dd2 > FAR_SYNC_D2 ? SYNC_K : 1);
+        const fD2 = _driving ? DRIVE_FAR_SYNC_D2 : FAR_SYNC_D2;
+        const vfD2 = _driving ? DRIVE_VERY_FAR_SYNC_D2 : VERY_FAR_SYNC_D2;
+        const k = dd2 > vfD2 ? VERY_FAR_K : (dd2 > fD2 ? SYNC_K : 1);
         if (k > 1 && (stamp + g.id) % k !== 0) {
           r.skipStamp = stamp;
           // held pose is still OURS — keep the render walk off this subtree
@@ -1797,7 +1800,7 @@
     if (p.cast) {
       if (_shR2 <= 0) {
         if (p.mesh.castShadow) p.mesh.castShadow = false;
-      } else if (p.mDirty || ((stamp + p.mesh.id) & 7) === 0) {
+      } else if (p.mDirty || ((stamp + p.mesh.id) & 15) === 0) {
         const a = p.mesh.instanceMatrix.array, lim = p.next << 4;
         let near = false;
         for (let k = 0; k < lim; k += 16) {
@@ -1860,6 +1863,7 @@
     const defBefore = pageDeferred;
     _pageNew = 0; _pageMs = 0; _newBindMs = 0; _newBinds = 0;
     _stagger = !!(P && P.pos) && CBZ.CONFIG.PED_SYNC_STAGGER !== false;
+    _driving = !!(P && P.driving);
     if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
     const _sun = CBZ.sun;
     const _shOn = !!(_sun && _sun.castShadow);

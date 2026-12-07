@@ -2240,7 +2240,7 @@
     if (!M) return;
     // the rooms next door are furnished, and drawn only when somebody could see into one
     const pl = CBZ.player;
-    if (M.inside && pl && pl.pos) M.inside.visible = Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) < 90;
+    if (M.inside && pl && pl.pos) M.inside.visible = (pl.pos.y || 0) < 30 && Math.hypot(pl.pos.x - M.x, pl.pos.z - M.z) < 85;
     // the rest is looked at every two seconds
     if ((parkT -= dt || 0.016) > 0) return;
     parkT = 2;
