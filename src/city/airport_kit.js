@@ -4278,6 +4278,64 @@
       ap.approach.push({ end: e.name, stations: stations.length });
     }
     D.userData.airfieldDressing = true;
+    // Merge pure static untextured/textured meshes across airfield hangars, fire station,
+    // sheds, fuel farm & canopies (by material + shadow flags) to collapse ~110 draw calls
+    // down to ~10 while keeping animated lamps/windsocks/radars & collider refs untouched.
+    try {
+      const BGU = THREE.BufferGeometryUtils;
+      if (BGU && BGU.mergeBufferGeometries) {
+        D.updateMatrixWorld(true);
+        const invD = new THREE.Matrix4().copy(D.matrixWorld).invert();
+        const refSet = new Set();
+        for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
+        for (const l of (CBZ.losBlockers || [])) if (l) refSet.add(l);
+        const buckets = new Map();
+        const walkAF = function (o) {
+          if (!o || o.visible === false) return;
+          if (o.userData && (o.userData.dynamic || o.userData.mover || o.userData.adBoard || o.userData._anim)) return;
+          if (o.name && /radar|windsock|asr|beacon|door/i.test(o.name)) return;
+          if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.children.length && !refSet.has(o)) {
+            const m = o.material, g = o.geometry;
+            if (m && !Array.isArray(m) && !m._afNight && !m._ad && g && g.isBufferGeometry && g.attributes && g.attributes.position &&
+                (!o.userData || Object.keys(o.userData).length === 0)) {
+              const hasUv = !!g.attributes.uv, hasCol = !!g.attributes.color, hasNrm = !!g.attributes.normal;
+              const k = m.id + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (hasUv ? 1 : 0) + (hasCol ? 1 : 0) + (hasNrm ? 1 : 0);
+              let arr = buckets.get(k);
+              if (!arr) { arr = { mat: m, cast: !!o.castShadow, recv: !!o.receiveShadow, list: [] }; buckets.set(k, arr); }
+              arr.list.push(o);
+              return;
+            }
+          }
+          const ch = o.children;
+          for (let i = 0; i < ch.length; i++) walkAF(ch[i]);
+        };
+        walkAF(D);
+        const rel = new THREE.Matrix4();
+        buckets.forEach(function (bk) {
+          if (bk.list.length < 2) return;
+          const geos = [];
+          for (let i = 0; i < bk.list.length; i++) {
+            const o = bk.list[i];
+            const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+            rel.multiplyMatrices(invD, o.matrixWorld);
+            g0.applyMatrix4(rel);
+            geos.push(g0);
+          }
+          const merged = BGU.mergeBufferGeometries(geos, false);
+          for (let i = 0; i < geos.length; i++) geos[i].dispose();
+          if (!merged) return;
+          const mm = new THREE.Mesh(merged, bk.mat);
+          mm.name = "af-merged:" + ap.id;
+          mm.castShadow = bk.cast;
+          mm.receiveShadow = bk.recv;
+          D.add(mm);
+          for (let i = 0; i < bk.list.length; i++) {
+            const o = bk.list[i];
+            if (o.parent) o.parent.remove(o);
+          }
+        });
+      }
+    } catch (e) {}
     });
     steps.group = function () { return D; };
     return steps;

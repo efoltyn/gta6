@@ -452,13 +452,15 @@
     geo = buildGeo(job); geoVer = ver; job = null;
     return geo;
   }
+  let _geoTickN = 0;
   function geoTick() {
     if (geo && geoVer === ver) return;
+    if ((++_geoTickN & 3) !== 0) return;
     if (!job || job.ver !== ver) job = startJob();
-    // Keep background border rasterization light (0.5 ms/frame) so it never
-    // steals frame time while walking/driving; opening the map calls geoNow()
-    // which finishes any remaining rows synchronously on demand.
-    if (stepJob(job, 0.5)) { geo = buildGeo(job); geoVer = ver; job = null; }
+    // Keep background border rasterization ultra-light (0.25 ms every 4th frame)
+    // so it never steals frame time while walking/driving/flying; opening the
+    // map calls geoNow() which finishes any remaining rows on demand.
+    if (stepJob(job, 0.25)) { geo = buildGeo(job); geoVer = ver; job = null; }
   }
   // live facts on the cached shapes: who is home and who is at war changes
   // without the ground moving

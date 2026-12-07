@@ -1712,7 +1712,10 @@
     const cam = CBZ.camera; if (!cam) return;
     // Flying an aircraft above rooftops: building interior rooms are invisible
     // from outside — never stall flight expanding indoor furniture meshes.
-    if (CBZ.player && CBZ.player._aircraft && cam.position.y > 45) return;
+    const pl = CBZ.player;
+    if (pl && pl._aircraft && cam.position.y > 45) return;
+    const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
+    const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     let prepared = false, nCand = 0;
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     for (let i = 0; i < interiorMeshes.length; i++) {
@@ -1722,10 +1725,12 @@
       const bs = m.geometry.boundingSphere;
       let d2 = 0;
       if (bs) {
-        _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
-        if (!_fr.intersectsSphere(_sp)) continue;
         const dx = bs.center.x - cx, dy = bs.center.y - cy, dz = bs.center.z - cz;
         d2 = dx * dx + dy * dy + dz * dz;
+        if (fastDrive && d2 > 28 * 28) continue;
+        _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
+        if (!_fr.intersectsSphere(_sp)) continue;
+        if (occOn && d2 > 20 * 20 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) continue;
       }
       let rec = _rfPool[nCand];
       if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };
@@ -1735,7 +1740,7 @@
     if (!nCand) return;
     _rfList.length = nCand;
     if (nCand > 1) _rfList.sort(_cmpRf);
-    const budgetMs = CBZ.isMobileDevice ? 1.5 : 2.5;
+    const budgetMs = CBZ.isMobileDevice ? 1.5 : 1.8;
     const t0 = performance.now();
     for (let i = 0; i < nCand; i++) {
       if (i > 0 && performance.now() - t0 >= budgetMs) break;

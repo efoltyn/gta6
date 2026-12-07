@@ -639,8 +639,11 @@
   };
   Field.prototype.update = function (camX, camZ, budgetMs, now, cover, fwdX, fwdZ, curTime) {
     const T = this.T, R = T.R;
-    // at rest with nothing owed: nothing to do (the blades are on the GPU)
-    if (this._idle && Math.abs(camX - this._cx) < 0.25 && Math.abs(camZ - this._cz) < 0.25) return 0;
+    // at rest with nothing owed: nothing to do (the blades are on the GPU).
+    // On pure concrete downtown (0 blades in range), widen idle threshold to 3.5 m
+    // so walking across concrete never re-scans 400 empty chunks every frame.
+    const idleTol = this.stats.blades === 0 ? 3.5 : 0.25;
+    if (this._idle && Math.abs(camX - this._cx) < idleTol && Math.abs(camZ - this._cz) < idleTol) return 0;
     this._cx = camX; this._cz = camZ;
     const hasFwd = isFinite(fwdX) && isFinite(fwdZ) && (fwdX * fwdX + fwdZ * fwdZ) > 0.01;
     const ci0 = Math.floor((camX - R) / CHUNK), ci1 = Math.floor((camX + R) / CHUNK);
@@ -775,11 +778,14 @@
       const fx = -cm[8], fz = -cm[10], fl = Math.hypot(fx, fz);
       if (fl > 1e-4) { fwdX = fx / fl; fwdZ = fz / fl; }
     }
-    // Budget: keep the visible field ahead filled seamlessly without stalling frames
-    const near = field.stats.chunks < 40 || (field.stats.pending || 0) > 24;
+    // Budget: keep the visible field ahead filled seamlessly without stalling frames.
+    // Do NOT treat chunks < 40 as "near" — concrete downtown legitimately has 0 grass
+    // chunks, which previously forced a permanent 3.0 ms/f budget forever on asphalt.
+    const near = (field.stats.pending || 0) > 24;
     const mob = !!CBZ.isMobileDevice;
     const driving = !!(P && P.driving);
-    const bud = driving ? (mob ? 0.5 : 0.7) : (near ? (mob ? 2.0 : 3.0) : (mob ? 1.0 : 1.5));
+    const noGrass = field.stats.blades === 0 && !near;
+    const bud = driving ? (mob ? 0.3 : 0.4) : (noGrass ? 0.4 : (near ? (mob ? 0.7 : 0.9) : (mob ? 0.5 : 0.6)));
     field.update(cam.x, cam.z, bud, nowFn, coverFn, fwdX, fwdZ, time);
   }
   if (CBZ.onAlways) CBZ.onAlways(90, tick);

@@ -33,6 +33,7 @@
   function overWater(x, z) { return !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); }
 
   const FAR_M = 420;
+  let _wbFrame = 0;
   CBZ.onUpdate(38.5, function (dt) {
     if (CFG.WATER_V2 === false || !CBZ.hullSeakeep) return;
     const g = CBZ.game;
@@ -42,10 +43,18 @@
     if (!g || (g.mode !== "city" && !arch)) return;
     const cars = CBZ.cityCars;
     if (!cars || !cars.length || !(dt > 0)) return;
+    _wbFrame++;
+    const cam = CBZ.camera && CBZ.camera.position, P = CBZ.player && CBZ.player.pos;
+    // Deep inland downtown: stride boat seakeeping to 1-in-4 frames (zero visible
+    // difference from behind skyscrapers; full 60 Hz whenever near coast or in a boat).
+    const inlandSkip = !arch && cam && cam.y < 32 && !(CBZ.player && CBZ.player._vehicle && isMarine(CBZ.player._vehicle)) &&
+      CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 160;
+    if (inlandSkip && (_wbFrame & 3) !== 0) return;
+    if (inlandSkip) dt = Math.min(0.1, dt * 4);
 
     // (phone pool, config.js CBZ.phonePool: an idle hull rides the swell
     // within 150 m, about where a phone still draws its hull's motion)
-    const farM = CBZ.phonePool && CBZ.phonePool() ? 150 : FAR_M;
+    const farM = (CBZ.phonePool && CBZ.phonePool()) ? 150 : (inlandSkip ? 200 : FAR_M);
     for (let i = 0; i < cars.length; i++) {
       const car = cars[i];
       if (!car || car.dead || !car.group || !car.pos || car._airborne) continue;
@@ -58,7 +67,6 @@
          player keeps its last pose; one somebody is in, or that is moving,
          is solved as before. */
       if (!car.player && !car.npcDriver && !(Math.abs(car.v || 0) > 0.2)) {
-        const cam = CBZ.camera && CBZ.camera.position, P = CBZ.player && CBZ.player.pos;
         const dc = cam ? (car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z) : 0;
         const dp = P ? (car.pos.x - P.x) * (car.pos.x - P.x) + (car.pos.z - P.z) * (car.pos.z - P.z) : 0;
         if (dc > farM * farM && dp > farM * farM) continue;

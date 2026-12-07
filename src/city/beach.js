@@ -1893,6 +1893,9 @@
     const surge = CBZ.waterSurge ? (+CBZ.waterSurge() || 0) : 0;
     SAND_U.uBRunShift.value = surge * 12.0;
     if (far || !S.live) return;
+    // Skip CPU beach swash vertex-buffer updates when the beach is completely
+    // occluded behind solid downtown skyscrapers.
+    if (CBZ.viewOcclusionValid && CBZ.viewOcclusionValid() && CBZ.isSphereOccluded(S.cx, 0, S.cz, 55)) return;
     _swBank += Math.max(0, dt || 0);
     if (bpool && (++_swN & 1)) return;
     const NC = S.nc, arr = S.arr, pr = S.pair;

@@ -191,9 +191,11 @@
       }
       im.instanceMatrix.needsUpdate = true;
       im.updateMatrix();
-      // world-space bounding sphere for the manual frustum cull
+      // world-space bounding sphere + tight AABB for manual frustum & occlusion cull
       b.box.getCenter(_c); b.box.getSize(_s);
-      pools.push({ im: im, cx: _c.x, cy: _c.y, cz: _c.z, r: _s.length() * 0.5 + 1 });
+      pools.push({ im: im, cx: _c.x, cy: _c.y, cz: _c.z, r: _s.length() * 0.5 + 1,
+        minX: b.box.min.x, minY: b.box.min.y, minZ: b.box.min.z,
+        maxX: b.box.max.x, maxY: b.box.max.y, maxZ: b.box.max.z });
       poolRoot.add(im);
       poolCount++;
     });
@@ -219,7 +221,8 @@
     if (CBZ.__localInstCull) return;
     CBZ.__localInstCull = true;
     const _fr = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sp = new THREE.Sphere();
-    CBZ.onAlways(3.7, function () {
+    // Run at 999.4 — after camera finalize (50-52) AND software occlusion build (94.6)
+    CBZ.onAlways(999.4, function () {
       if (CBZ.game && CBZ.game.mode !== "city") return;
       const list = CBZ.__localInstPools;
       if (!list || !list.length || !CBZ.camera) return;
@@ -230,16 +233,28 @@
       const cp = cam.position;
       const SG = CBZ.sight ? CBZ.sight() : null;
       const maxD = (SG && SG.airborne) ? 520 : Math.max(450, (SG && SG.detail) || 550);
+      const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
+      const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         const dx = p.cx - cp.x, dy = p.cy - cp.y, dz = p.cz - cp.z;
         const lim = maxD + p.r;
-        if (dx * dx + dy * dy + dz * dz > lim * lim) {
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 > lim * lim) {
           if (p.im.visible) p.im.visible = false;
           continue;
         }
         _sp.center.set(p.cx, p.cy, p.cz); _sp.radius = p.r;
-        p.im.visible = _fr.intersectsSphere(_sp);
+        if (!_fr.intersectsSphere(_sp)) {
+          if (p.im.visible) p.im.visible = false;
+          continue;
+        }
+        if (occOn && !(shFrame && p.im.castShadow && d2 < 240 * 240) &&
+            CBZ.isBoxOccluded(p.minX, p.minY, p.minZ, p.maxX, p.maxY, p.maxZ, 1.0)) {
+          if (p.im.visible) p.im.visible = false;
+          continue;
+        }
+        if (!p.im.visible) p.im.visible = true;
       }
     });
   }

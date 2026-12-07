@@ -654,11 +654,13 @@
       }
     }
   }
-  // the near ones get the real gore (a few per event; the rest pool)
+  // the near ones get the real gore (a few per event; explosions visible from
+  // long-range sniper/mortar vantages up to 140 m still throw visible gore)
   function goreAt(r, boom) {
     if (!CBZ.gore || _gore.n > 8) return;
     const cam = CBZ.camera && CBZ.camera.position;
-    if (!cam || Math.hypot(S.wx[r] - cam.x, S.wz[r] - cam.z) > 40) return;
+    const maxR = boom ? 140 : 45;
+    if (!cam || Math.hypot(S.wx[r] - cam.x, S.wz[r] - cam.z) > maxR) return;
     _gore.n++;
     try { CBZ.gore(S.wx[r], S.wy[r] + 1, S.wz[r], { explosion: !!boom, amount: boom ? 1 : 0.8 }); } catch (e) {}
   }
@@ -676,6 +678,9 @@
     const ev = { byPlayer: !!o.byPlayer, by: o.by || null, place: o.place || null, fromX: x, fromZ: z, x: x, z: z };
     let dead = 0, hurt = 0;
     const real = [];                  // [row, to, camDist] — the struck near the lens become real
+    // Long-range player ordnance (RPG/mortar/airstrike into a distant crowd)
+    // realizes real flying ragdolls out to 160 m, not just 45 m.
+    const realR = o.byPlayer ? Math.max(REAL_R, 160) : REAL_R;
     liveRows(function (r, G) {
       const dx = S.wx[r] - x, dz = S.wz[r] - z, d2 = dx * dx + dz * dz;
       if (d2 > HR2) return;
@@ -687,7 +692,7 @@
       else if (d < R) { const k = 1 - (d - LR) / Math.max(0.1, R - LR); to = u < 0.45 * k * k ? DEAD : u < 0.2 + 0.75 * k ? HURT : 0; }
       else { const k = 1 - (d - R) / Math.max(0.1, HR - R); to = u < 0.35 * k ? HURT : 0; }
       if (!to) return;
-      if (G.promote) { const cd = camNear(r, REAL_R); if (cd >= 0) { real.push([r, to, cd]); return; } }
+      if (G.promote) { const cd = camNear(r, realR); if (cd >= 0) { real.push([r, to, cd]); return; } }
       if (to === DEAD && d > 0.5) {
         // thrown a little way out from the seat of the blast
         const G = GROUPS[S.grp[r]], th = Math.max(0, 1 - d / R) * 3.5 * Math.min(2, power || 1);
@@ -1341,6 +1346,7 @@
     if (sh) for (let li = 0; li < nl; li++) if (sh[li]) { S.drawn[LROW[li]] = 1; G.seenT = CLOCK; }
     G.dirty = false; G.lastCut = CLOCK;
     const c = camPos(); if (c) { G.cutX = c.x; G.cutZ = c.z; }
+    if (CBZ.camera && CBZ.camera.fov) G.cutFov = CBZ.camera.fov;
     return rows.length;
   }
   let rr0 = 0;
@@ -1358,8 +1364,10 @@
       if (G.hid) { G.hid = false; G.dirty = true; }
       const age = CLOCK - G.lastCut;
       const moved = c ? Math.hypot(c.x - G.cutX, c.z - G.cutZ) : 0;
+      const fovNow = CBZ.camera && CBZ.camera.fov ? CBZ.camera.fov : 60;
+      const fovJump = G.cutFov ? Math.abs(fovNow - G.cutFov) > 4 : false;
       const moving = G.own || G.moving || anyActive(G);
-      const want = G.dirty && age > 0.05 || (moving && age >= G.cutDt) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
+      const want = fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
       if (!want) continue;
       if (G.rows.length > budget && did > 0 && age < 0.6) continue;
       budget -= G.rows.length; did++;

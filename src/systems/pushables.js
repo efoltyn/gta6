@@ -1026,6 +1026,42 @@
     };
   }
 
+  // Indoor loose-prop pool visibility cull (5 Hz): loose office chairs/stools
+  // parented inside b.group (e.g. 85k tris of upper-floor task chairs) were
+  // drawing from the street because farcull only tests top-level arena children.
+  // Hide building-interior pools when >46 m away, >9 m vertically off your floor,
+  // or while flying above rooftops. Outdoor/ground-floor pools within 46 m stay on.
+  if (CBZ.onUpdate) {
+    let _lpT = 0;
+    CBZ.onUpdate(42.3, function (dt) {
+      _lpT -= dt || 0.016;
+      if (_lpT > 0 || !POOLS.size) return;
+      _lpT = 0.2;
+      const cam = CBZ.camera && CBZ.camera.position;
+      if (!cam) return;
+      const cx = cam.x, cy = cam.y, cz = cam.z;
+      const highAir = !!(CBZ.player && CBZ.player._aircraft && cy > 45);
+      const maxR = CBZ.isMobileDevice ? 36 : 48;
+      POOLS.forEach(function (P) {
+        const m = P && P.mesh;
+        if (!m || !P.parent) return;
+        const b = P.parent.userData && P.parent.userData.bld;
+        if (!b) return; // only indoor building pools (outdoor patio props untouched)
+        if (highAir) { if (m.visible) m.visible = false; return; }
+        const S = P.geo && P.geo.boundingSphere;
+        const px = (P.parent.position ? P.parent.position.x : 0) + (S ? S.center.x : 0);
+        const py = (P.parent.position ? P.parent.position.y : 0) + (S ? S.center.y : 0);
+        const pz = (P.parent.position ? P.parent.position.z : 0) + (S ? S.center.z : 0);
+        const r = S ? S.radius : 8;
+        const dy = Math.abs(py - cy) - Math.min(r, 4);
+        const dx = px - cx, dz = pz - cz;
+        const lim = maxR + r;
+        const want = dy <= 9.0 && (dx * dx + dz * dz) <= lim * lim;
+        if (m.visible !== want) m.visible = want;
+      });
+    });
+  }
+
   /* ---- THE CONTRACT ------------------------------------------------------ */
   CBZ.pushables = {
     add: add,

@@ -928,7 +928,7 @@
   }
   {
     const reachHidden = new Set();
-    let reachT = 0, reachRoot = null;
+    let reachT = 0, reachRoot = null, reachCamX = 1e9, reachCamY = 1e9, reachCamZ = 1e9;
     const reachStat = { cands: 0, reach: 0, camY: 0 };
     // Own measurement, not viewscope's subtreeSphere: that one marks anything
     // wider than 400 m unscopeable, which is every forest chunk (1.6 km).
@@ -982,21 +982,23 @@
       const g = CBZ.game, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       const now = performance.now();
       const rootChanged = root !== reachRoot;
-      if (!rootChanged && now - reachT < 300) return;
+      const cam = CBZ.camera, fog = CBZ.scene && CBZ.scene.fog;
+      const movedFar = !cam || Math.hypot(cam.position.x - reachCamX, cam.position.y - reachCamY, cam.position.z - reachCamZ) > 10;
+      if (!rootChanged && now - reachT < (movedFar ? 300 : 900)) return;
       reachT = now;
       reachRoot = root;
-      const cam = CBZ.camera, fog = CBZ.scene && CBZ.scene.fog;
       if (!g || g.mode !== "city" || !root || !cam || (CBZ.CONFIG && CBZ.CONFIG.MOBILE_FOG_REACH === false)) {
         if (reachHidden.size) restoreReach();
         return;
       }
+      reachCamX = cam.position.x; reachCamY = cam.position.y; reachCamZ = cam.position.z;
       // core/sight.js: the fog this eye has (the airborne range once it is
       // up). Past it a pool is fog colour; the height fog's floor leaves a
       // tall hill a trace of contrast there, which is the terrain's (never
       // held back), not a pool's.
       const reach = CBZ.sight().reach;
       const kids = root.children;
-      let cands = 0;
+      let cands = 0, freshBudget = 16;
       const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
       const hold = function (o, b, lim) {
         cands++;
@@ -1028,6 +1030,7 @@
         if (!(o.isInstancedMesh || ud.vegetationLayer || ud.sceneryScale)) continue;
         if (o.frustumCulled !== false && !o.isInstancedMesh) continue;   // r128 already culls it
         if (ud.dynamic) continue;
+        if (!reachBounds.has(o)) { if (freshBudget <= 0) continue; freshBudget--; }
         const b = reachSphere(o);
         if (!b.ok || b.moving) continue;
         hold(o, b, lim);

@@ -1079,6 +1079,8 @@
         }
         if (job.part === "gnd") {
           if (t.gndBuilt) continue;
+          const P0 = CBZ.player;
+          if (P0 && (P0._aircraft || (P0.driving && Math.abs(P0.speed || 0) > 10))) continue;
           buildPart(job.M, t, "gnd");
           showTile(t, _cx, _cz);
           return;                                  // atomic: it had this frame
@@ -1211,7 +1213,7 @@
     if (_cur || _pending.length) {
       const P0 = CBZ.player;
       const movingFast = !!(P0 && (P0.driving || P0._aircraft || Math.abs(P0.speed || 0) > 4.5));
-      pump(P0 && P0._aircraft ? 1.2 : (movingFast ? 1.5 : BUDGET_MS));
+      pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS));
     }
     else if (!_mapsDone) farMapPump();
     const now = performance.now();
@@ -1243,10 +1245,10 @@
     const fog = CBZ.scene && CBZ.scene.fog;
     const fogFar = (fog && fog.far) || CBZ.cityFogFar || 1400;
     const SEE = fogFar + 60;
-    // Scale near street-level tile build radius with altitude: above 450 m the
+    // Scale near street-level tile build radius with altitude: above 180 m the
     // player sees the real far HLOD skylines out to 14 km with zero need to churn
-    // street curbs/sidewalks/colliders 1.75 km below the wings.
-    const airBR = alt > 450 ? 0 : 1200;
+    // street curbs/sidewalks/colliders below fighter-jet wings.
+    const airBR = alt > 180 ? 0 : 1200;
     const BR = air ? airBR : Math.min(BUILD_R, _MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450));
     const DR = Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
     _showR = Math.max(400, BR + 150);

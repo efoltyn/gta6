@@ -634,6 +634,18 @@
   // After the source producers (water_wake.js runs at 60) and before render.
   CBZ.onUpdate(60.5, function (dt) {
     if (!on() || !waterMode()) { if (built) dispose(); return; }
+    // Deep inland downtown (>180 m from sea, below rooftop height, dry street):
+    // skip the 2 offscreen WebGL wake+foam render passes completely so distant
+    // harbor boats never stall the downtown GPU pipeline.
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam && cam.y < 32 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function") {
+      const inland = CBZ.waterField.coastAt(cam.x, cam.z);
+      if (inland > 180 && !(CBZ.cityWaterAt && CBZ.cityWaterAt(cam.x, cam.z))) {
+        srcN = 0; stampN = 0; bandN = 0;
+        if (built && gain > 0) { gain = 0; U.uWakeBox.value.w = 0; box.valid = false; }
+        return;
+      }
+    }
     dt = Math.min(0.1, Math.max(0, +dt || 0));
     twinTick(dt);
     const anything = srcN > 0 || stampN > 0 || bandN > 0;

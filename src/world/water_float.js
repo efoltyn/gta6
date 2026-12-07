@@ -708,14 +708,19 @@
 
     // Membership scans are throttled: a body moves at most a metre between
     // sweeps, and the per-frame integration below runs on the cached lists.
+    // Deep inland with no active floating bodies: widen scan interval to 1.5 s.
+    const cam = CBZ.camera && CBZ.camera.position;
+    const inlandDry = !bodies.length && !lifted.length && cam && CBZ.waterField &&
+      typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 120;
+    const scanDt = inlandDry ? 1.5 : 0.45;
     scanT -= dt;
     if (scanT <= 0) {
-      scanT = 0.45;
+      scanT = scanDt;
       adoptCars();
       adoptCorpses();
     }
     liftedScanT -= dt;
-    if (liftedScanT <= 0) { liftedScanT = 0.45; scanLiftedPeds(); }
+    if (liftedScanT <= 0) { liftedScanT = scanDt; scanLiftedPeds(); }
 
     for (let i = bodies.length - 1; i >= 0; i--) {
       const e = bodies[i];

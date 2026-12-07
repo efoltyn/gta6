@@ -4112,6 +4112,7 @@
   // the doorway; ease the swing; pull/restore the collider only when the passage
   // is clear. Cheap: still culled to doors near the player unless a door is open.
   let _doorLodT = 0;
+  let _doorSkipF = 0, _doorsHiddenAir = false;
   CBZ.onUpdate(34.3, function (dt) {
     if (CBZ.game.mode !== "city" || !cityDoors.length) return;
     const P = CBZ.player && CBZ.player.pos;
@@ -4119,13 +4120,22 @@
     const doLod = (_doorLodT -= dt || 0.016) <= 0;
     if (doLod) _doorLodT = 0.25;
     const flying = !!(CBZ.player && CBZ.player._aircraft && P && P.y > 45);
+    if (flying) {
+      if (_doorsHiddenAir && !doLod) return;
+      _doorsHiddenAir = true;
+    } else {
+      _doorsHiddenAir = false;
+    }
+    _doorSkipF++;
+    const drivingFast = !!(CBZ.player && CBZ.player.driving && Math.abs(CBZ.player.speed || 0) > 8);
+    if (drivingFast && !doLod && (_doorSkipF & 3) !== 0) return;
     for (let i = 0; i < cityDoors.length; i++) {
       const dr = cityDoors[i];
       if (dr.demolished) continue;                 // building is rubble — no door to swing
       const dxp = dr.wx - px, dzp = dr.wz - pz;
       const d2 = dxp * dxp + dzp * dzp;
       if (doLod) {
-        const wantPivot = !flying && d2 < 180 * 180;
+        const wantPivot = !flying && d2 < 160 * 160;
         if (dr.pivot && dr.pivot.visible !== wantPivot) dr.pivot.visible = wantPivot;
         if (dr.pivot2 && dr.pivot2.visible !== wantPivot) dr.pivot2.visible = wantPivot;
         if (dr.brass) {
@@ -4134,6 +4144,7 @@
           if (dr.brass2 && dr.brass2.visible !== wantBrass) dr.brass2.visible = wantBrass;
         }
       }
+      if (flying) continue;
       const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
       if (farFromPlayer && !dr.open && dr.t <= 0.001) continue;
       const wasOpen = dr.open;

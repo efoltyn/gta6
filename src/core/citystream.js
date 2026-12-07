@@ -1239,11 +1239,13 @@
       const j = plan.want[plan.wi++];
       if (j.state === "built" || !jobKeeps(j, spillOf(j))) continue;   // done meanwhile, or left range since the plan
       if (j.parent && jobs.indexOf(j) < 0) continue;                 // a freed parent's child
-      // While flying at altitude, metro HLOD already draws the skyline — skip
-      // starting heavy unstepped ground-detail builds or unparking non-airfield
-      // ground interiors that hitch 40-85 ms mid-flight.
+      // While flying at altitude (>140 m), metro HLOD & runways already draw the
+      // skyline — skip starting queued ground-detail builds (except airfields)
+      // or unparking ground interiors that hitch 40-116 ms mid-flight.
+      if (inAir && P0.pos.y > 140 && !(j.name && j.name.indexOf("airfield") >= 0)) {
+        if (j.state === "queued" || j.state === "parked") continue;
+      }
       if (inAir && !j.steps && j.state === "queued") continue;
-      if (inAir && P0.pos.y > 140 && j.state === "parked" && !(j.name && j.name.indexOf("airfield") >= 0)) continue;
       if (!bringIn(j, false)) stepping = j;
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }
@@ -1310,8 +1312,9 @@
     ticking = true;
     CBZ.onUpdate(0.05, function (dt) {
       if (!CBZ.slice || !CBZ.slice.stream || !CBZ.game || CBZ.game.mode !== "city") return;
+      const _inAirP = !!(CBZ.player && CBZ.player._aircraft && CBZ.player.pos && CBZ.player.pos.y > 100);
       acc += dt || 0;
-      if (acc >= 0.1) {
+      if (acc >= (_inAirP ? 0.35 : 0.1)) {
         acc = 0;
         const tp0 = performance.now();
         planTick(false);

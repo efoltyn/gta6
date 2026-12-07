@@ -390,16 +390,15 @@
       // still this slot's: refilling it grew the roster without end)
       if (old && (old._dormant || roster.indexOf(old) >= 0)) continue;
       const e = pop.entries[i] || {};
-      // A PHONE DOES NOT CAST A TOWN NOBODY IS IN. A population is cast in
-      // whatever place defined it (the desert's six, the snow resort's, the
-      // airport's lounges), kilometres from the player; the phone budget
-      // (city/peds.js) then put them to sleep. On a phone or tablet a slot
-      // whose stand is past POP_NEAR_M of the player waits: the tick casts
-      // it when he comes (a seated slot's world point is not known here, so
-      // it is cast as before).
-      if (CBZ.isMobileDevice && CBZ.CONFIG.POP_NEAR_LAZY !== false && e.placement && e.placement.x != null && e.placement.z != null) {
+      // DO NOT CAST A TOWN KILOMETRES AWAY. A population defined for a distant
+      // desert town, snow resort, or airport lounge waits until the player is
+      // within POP_NEAR_M (320 m mobile / 480 m desktop — well past the 210 m
+      // ped draw radius so towns are always populated long before you see them,
+      // without bloating CBZ.cityPeds or spiking downtown frames).
+      if (CBZ.CONFIG.POP_NEAR_LAZY !== false && e.placement && e.placement.x != null && e.placement.z != null) {
         const P = CBZ.player && CBZ.player.pos;
-        if (P) { const dx = e.placement.x - P.x, dz = e.placement.z - P.z; if (dx * dx + dz * dz > POP_NEAR_M * POP_NEAR_M) continue; }
+        const nearM = CBZ.isMobileDevice ? POP_NEAR_M : 480;
+        if (P) { const dx = e.placement.x - P.x, dz = e.placement.z - P.z; if (dx * dx + dz * dz > nearM * nearM) continue; }
       }
       pop.actors[i] = null;
       const placement = merge(e.placement, { parent: (e.placement && e.placement.parent) || pop.root });
@@ -417,7 +416,8 @@
   function tickPopulations() {
     if (!populationIds.length || CBZ.citySpawnDraining) return;
     const liveRoot = cityRoot();
-    let budget = 4, checked = 0;
+    // At most 1 fresh rig build per tick so authored populations never cause 30 ms spikes
+    let budget = 1, checked = 0;
     while (budget > 0 && checked < populationIds.length) {
       if (populationCursor >= populationIds.length) populationCursor = 0;
       const pop = populations[populationIds[populationCursor++]]; checked++;
