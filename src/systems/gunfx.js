@@ -144,17 +144,42 @@
     return miss < 3.4 ? 1 - miss / 3.4 : 0;
   }
 
-  // ---- pooled muzzle-flash sprites (the hot core: a soft additive glow) ----
+  // ---- pooled muzzle-flash sprites (hot incandescent core + optical star bloom) ----
   let flashTex = null;
   function makeFlashTex() {
-    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const c = document.createElement("canvas"); c.width = c.height = 128;
     const x = c.getContext("2d");
-    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    g.addColorStop(0, "rgba(255,244,200,1)");
-    g.addColorStop(0.4, "rgba(255,184,80,0.7)");
-    g.addColorStop(1, "rgba(255,120,30,0)");
-    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
+    // Soft outer molten-orange halo
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 62);
+    g.addColorStop(0.0, "rgba(255,254,235,1)");
+    g.addColorStop(0.16, "rgba(255,228,135,0.92)");
+    g.addColorStop(0.38, "rgba(255,148,38,0.48)");
+    g.addColorStop(0.68, "rgba(235,72,12,0.14)");
+    g.addColorStop(1.0, "rgba(180,35,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    // Crisp subtle 6-ray star glint
+    x.save();
+    x.translate(64, 64);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI + (i % 2) * 0.08;
+      const len = i % 2 === 0 ? 54 : 38;
+      x.save();
+      x.rotate(a);
+      const rg = x.createLinearGradient(-len, 0, len, 0);
+      rg.addColorStop(0.0, "rgba(255,110,18,0)");
+      rg.addColorStop(0.32, "rgba(255,175,55,0.28)");
+      rg.addColorStop(0.5, "rgba(255,250,215,0.72)");
+      rg.addColorStop(0.68, "rgba(255,175,55,0.28)");
+      rg.addColorStop(1.0, "rgba(255,110,18,0)");
+      x.fillStyle = rg;
+      x.beginPath();
+      x.moveTo(-len, 0); x.lineTo(0, -3.5); x.lineTo(len, 0); x.lineTo(0, 3.5);
+      x.closePath(); x.fill();
+      x.restore();
+    }
+    x.restore();
+    const tex = new THREE.CanvasTexture(c);
+    return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
   }
   const flashPool = [];
   const liveFlashes = [];
@@ -172,14 +197,49 @@
     return s;
   }
 
-  /* ---- THE FLASH HAS A SHAPE. A muzzle flash is not a ball: it is a hot
-     core at the crown and a plume of burning gas thrown FORWARD down the
-     line of fire, longer and fatter the more powder the cartridge burns (a
-     9 mm spits a hand's length, a rifle a forearm, a .50 or a tank gun
-     metres). The plume is a spindle along the bore, one InstancedMesh for
-     every gun in the game, faded by instance colour; the core stays the
-     camera-facing sprite. opts.dir is the bore (a unit vector); without it
-     the flash is the core alone. ---- */
+  // ---- pooled dynamic muzzle point lights (made at load, idle at intensity 0,
+  //      never toggled visible so Three.js r128 never recompiles scene shaders) ----
+  const FL_CAP = 2;
+  const flLights = [];
+  let flHead = 0, flSeq = 0;
+  function ensureFlashLights() {
+    if (flLights.length) return flLights;
+    for (let i = 0; i < FL_CAP; i++) {
+      const l = new THREE.PointLight(0xffa63e, 0, 9, 2);
+      l.visible = true;
+      l.name = "gunfx-muzzle-light";
+      scene.add(l);
+      flLights.push({ light: l, life: 0, max: 0.05, peak: 0, gen: 0 });
+    }
+    return flLights;
+  }
+  function triggerFlashLight(pos, base, life, colorHex) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam) {
+      const dx = pos.x - cam.x, dy = pos.y - cam.y, dz = pos.z - cam.z;
+      if (dx * dx + dy * dy + dz * dz > 42 * 42) return null;
+    }
+    const pool = ensureFlashLights();
+    const slot = pool[flHead]; flHead = (flHead + 1) % FL_CAP;
+    const night = Math.min(1, CBZ.nightAmount || 0);
+    const gen = (++flSeq) >>> 0;
+    slot.gen = gen;
+    slot.life = slot.max = Math.max(0.04, life * 1.15);
+    slot.peak = Math.min(5.0, (1.8 + base * 2.4) * (1 + night * 0.85));
+    slot.light.color.setHex(colorHex != null ? colorHex : 0xffaa42);
+    slot.light.distance = Math.min(16, 6.5 + base * 5.0);
+    slot.light.intensity = slot.peak;
+    slot.light.position.set(pos.x, pos.y, pos.z);
+    return { slot: slot, gen: gen };
+  }
+
+  /* ---- THE FLASH HAS A REAL FIREARM SILHOUETTE.
+     Instead of a smooth LatheGeometry cone, each flash is ONE InstancedMesh
+     instance built from 5 intersecting flame cards (3 longitudinal flame-jet +
+     compensator side-vent cards around the bore + 2 tilted crown starburst
+     cards at the muzzle), rolled randomly around the bore per shot so every
+     round in a burst has a distinct, jagged, incandescent flame silhouette.
+     opts.dir is the bore (a unit vector); without it the flash is the core. ---- */
   const PL_CAP = 64;
   let plMesh = null, plHead = 0, plSeq = 0;
   const plLife = new Float32Array(PL_CAP), plMax = new Float32Array(PL_CAP), plGen = new Uint32Array(PL_CAP);
@@ -198,55 +258,162 @@
   }
   let plumeTex = null;
   function makePlumeTex() {
-    const c = document.createElement("canvas"); c.width = 64; c.height = 64;
+    // 256x128 two-panel atlas:
+    //   LEFT  (0..128):   longitudinal jagged flame jet + compensator side vents
+    //   RIGHT (128..256): front-facing 6-petal spiky starburst crown
+    // CanvasTexture flipY=true -> bottom (y=128) is UV v=0 (muzzle crown), top (y=0) is UV v=1 (flame tip).
+    const c = document.createElement("canvas"); c.width = 256; c.height = 128;
     const x = c.getContext("2d");
-    // CanvasTexture flipY=true: y=64 (bottom) is UV v=0 (barrel crown), y=0 (top) is UV v=1 (flame tip).
-    const g = x.createLinearGradient(0, 64, 0, 0);
-    g.addColorStop(0.0, "rgba(255,244,195,0.95)");
-    g.addColorStop(0.22, "rgba(255,190,72,0.86)");
-    g.addColorStop(0.55, "rgba(255,112,24,0.44)");
-    g.addColorStop(0.85, "rgba(220,64,10,0.12)");
-    g.addColorStop(1.0, "rgba(180,35,0,0)");
-    x.fillStyle = g;
-    x.fillRect(0, 0, 64, 64);
-    // Subtle seeded propellant-gas streaks along the bore so the plume breaks up softly
-    x.globalCompositeOperation = "destination-in";
-    const m = x.createLinearGradient(0, 64, 0, 0);
-    m.addColorStop(0.0, "rgba(255,255,255,0.92)");
-    m.addColorStop(0.18, "rgba(255,255,255,1)");
-    m.addColorStop(0.65, "rgba(255,255,255,0.55)");
-    m.addColorStop(1.0, "rgba(255,255,255,0)");
-    x.fillStyle = m;
-    x.fillRect(0, 0, 64, 64);
-    x.globalCompositeOperation = "source-over";
-    for (let i = 0; i < 7; i++) {
-      const cx = (i + 0.5) * (64 / 7);
-      const h = 34 + ((i * 19) % 24);
-      const lg = x.createLinearGradient(cx, 64, cx, 64 - h);
-      lg.addColorStop(0, "rgba(255,250,220,0.38)");
-      lg.addColorStop(0.5, "rgba(255,170,60,0.18)");
-      lg.addColorStop(1, "rgba(255,90,10,0)");
-      x.fillStyle = lg;
-      x.fillRect(cx - 3, 64 - h, 6, h);
+    x.clearRect(0, 0, 256, 128);
+
+    // Helper: tapered fiery flame tongue from (x0,y0) to (x1,y1) with layered red-orange -> amber -> white-yellow core
+    function tongue(x0, y0, x1, y1, w0, w1, hot) {
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1;
+      const nx = -dy / L, ny = dx / L;
+      const layers = [
+        { wm: 1.55, lm: 1.04, c0: "rgba(255,95,12,0.52)", c1: "rgba(220,45,4,0.22)", c2: "rgba(180,20,0,0)" },
+        { wm: 0.95, lm: 0.94, c0: "rgba(255,186,48,0.88)", c1: "rgba(255,112,18,0.52)", c2: "rgba(240,55,6,0)" },
+        { wm: 0.44 * (hot || 1), lm: 0.72 * (hot || 1), c0: "rgba(255,254,225,0.98)", c1: "rgba(255,222,105,0.68)", c2: "rgba(255,150,30,0)" },
+      ];
+      for (let li = 0; li < layers.length; li++) {
+        const Lr = layers[li];
+        const ex = x0 + dx * Lr.lm, ey = y0 + dy * Lr.lm;
+        const a0 = w0 * Lr.wm, a1 = w1 * Lr.wm;
+        const mx = x0 + dx * Lr.lm * 0.42, my = y0 + dy * Lr.lm * 0.42;
+        const am = (a0 * 0.68 + a1 * 0.32) * 1.12;
+        const gr = x.createLinearGradient(x0, y0, ex, ey);
+        gr.addColorStop(0.0, Lr.c0);
+        gr.addColorStop(0.55, Lr.c1);
+        gr.addColorStop(1.0, Lr.c2);
+        x.fillStyle = gr;
+        x.beginPath();
+        x.moveTo(x0 - nx * a0 * 0.65, y0 - ny * a0 * 0.65);
+        x.quadraticCurveTo(mx - nx * am, my - ny * am, ex, ey);
+        x.quadraticCurveTo(mx + nx * am, my + ny * am, x0 + nx * a0 * 0.65, y0 + ny * a0 * 0.65);
+        x.closePath();
+        x.fill();
+      }
     }
+
+    // ---- LEFT PANEL: Longitudinal flame jet + angled side compensator vents ----
+    x.save();
+    x.beginPath(); x.rect(2, 2, 124, 124); x.clip();
+    // Side muzzle-brake / flash-hider gas vents blasting outward at ~65 deg
+    tongue(64, 112, 13, 93, 9.5, 1.0, 0.85);
+    tongue(64, 112, 115, 91, 9.0, 1.0, 0.85);
+    tongue(64, 108, 25, 76, 7.5, 0.8, 0.72);
+    tongue(64, 108, 103, 74, 7.2, 0.8, 0.72);
+    // Jagged multi-forked forward propellant jet
+    tongue(64, 114, 46, 46, 9.0, 0.8, 0.78);
+    tongue(64, 114, 83, 42, 8.8, 0.8, 0.78);
+    tongue(64, 114, 55, 22, 10.5, 0.8, 0.92);
+    tongue(64, 114, 73, 18, 10.2, 0.8, 0.92);
+    tongue(64, 116, 64, 9, 13.0, 0.8, 1.05);
+    // Blazing white-hot crown core at barrel tip
+    const cg = x.createRadialGradient(64, 112, 1, 64, 112, 22);
+    cg.addColorStop(0.0, "rgba(255,255,242,1)");
+    cg.addColorStop(0.35, "rgba(255,224,115,0.88)");
+    cg.addColorStop(0.75, "rgba(255,118,22,0.34)");
+    cg.addColorStop(1.0, "rgba(255,60,0,0)");
+    x.fillStyle = cg; x.beginPath(); x.arc(64, 112, 22, 0, Math.PI * 2); x.fill();
+    // Incandescent spark streaks spraying off the flame tips (deterministic)
+    const lSparks = [
+      [58, 18, 54, 7], [71, 16, 76, 6], [42, 44, 34, 33], [88, 40, 96, 29],
+      [22, 82, 11, 75], [107, 80, 118, 72], [49, 30, 44, 19], [79, 28, 85, 17],
+      [34, 62, 24, 53], [94, 58, 104, 49], [64, 24, 63, 11], [66, 36, 69, 25],
+    ];
+    x.lineCap = "round";
+    for (let i = 0; i < lSparks.length; i++) {
+      const sp = lSparks[i];
+      x.strokeStyle = i % 2 ? "rgba(255,245,195,0.9)" : "rgba(255,190,72,0.85)";
+      x.lineWidth = i % 3 === 0 ? 1.8 : 1.2;
+      x.beginPath(); x.moveTo(sp[0], sp[1]); x.lineTo(sp[2], sp[3]); x.stroke();
+    }
+    x.restore();
+
+    // ---- RIGHT PANEL: Front-facing 6-petal spiky starburst crown ----
+    x.save();
+    x.beginPath(); x.rect(130, 2, 124, 124); x.clip();
+    const rcx = 192, rcy = 64;
+    // 6 main asymmetric jagged petals + 6 secondary short needles
+    const petals = [
+      [0.08, 54, 10.5], [1.12, 48, 9.5], [2.06, 56, 10.5],
+      [3.18, 46, 9.2], [4.22, 53, 10.2], [5.28, 49, 9.6],
+      [0.60, 31, 6.2], [1.60, 34, 6.5], [2.62, 29, 5.8],
+      [3.68, 33, 6.4], [4.74, 30, 6.0], [5.78, 32, 6.2],
+    ];
+    for (let i = 0; i < petals.length; i++) {
+      const a = petals[i][0], r = petals[i][1], w = petals[i][2];
+      tongue(rcx, rcy, rcx + Math.cos(a) * r, rcy + Math.sin(a) * r, w, 0.7, i < 6 ? 1.0 : 0.75);
+    }
+    // Blazing core
+    const rg = x.createRadialGradient(rcx, rcy, 1, rcx, rcy, 24);
+    rg.addColorStop(0.0, "rgba(255,255,245,1)");
+    rg.addColorStop(0.32, "rgba(255,228,125,0.92)");
+    rg.addColorStop(0.68, "rgba(255,122,22,0.42)");
+    rg.addColorStop(1.0, "rgba(255,55,0,0)");
+    x.fillStyle = rg; x.beginPath(); x.arc(rcx, rcy, 24, 0, Math.PI * 2); x.fill();
+    // Radial spark flecks
+    for (let i = 0; i < 12; i++) {
+      const a = i * 0.52 + 0.25, r0 = 32 + (i % 3) * 8, r1 = r0 + 7 + (i % 2) * 5;
+      x.strokeStyle = i % 2 ? "rgba(255,244,195,0.9)" : "rgba(255,182,62,0.8)";
+      x.lineWidth = 1.4;
+      x.beginPath();
+      x.moveTo(rcx + Math.cos(a) * r0, rcy + Math.sin(a) * r0);
+      x.lineTo(rcx + Math.cos(a) * r1, rcy + Math.sin(a) * r1);
+      x.stroke();
+    }
+    x.restore();
+
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.ClampToEdgeWrapping;
     return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
+  }
+  function buildFlashCardGeo() {
+    const pos = [], uv = [], idx = [];
+    let vi = 0;
+    function pushQuad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, u0, v0, u1, v1) {
+      pos.push(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz);
+      uv.push(u0, v0, u1, v0, u1, v1, u0, v1);
+      idx.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+      vi += 4;
+    }
+    // 3 intersecting longitudinal flame cards around bore (+Y), mapped to LEFT atlas panel
+    for (let k = 0; k < 3; k++) {
+      const a = (k / 3) * Math.PI;
+      const ca = Math.cos(a), sa = Math.sin(a);
+      pushQuad(
+        -ca, -0.09, -sa,   ca, -0.09, sa,
+         ca,  1.00,  sa,  -ca,  1.00, -sa,
+        0.01, 0.02, 0.49, 0.98
+      );
+    }
+    // 2 tilted front-facing starburst crown cards near barrel tip, mapped to RIGHT atlas panel
+    const cr = 0.95;
+    pushQuad(
+      -cr, 0.03 - 0.03, -cr,   cr, 0.03 + 0.03, -cr,
+       cr, 0.03 + 0.03,  cr,  -cr, 0.03 - 0.03,  cr,
+      0.51, 0.02, 0.99, 0.98
+    );
+    pushQuad(
+      -cr, 0.09 + 0.03, -cr,   cr, 0.09 - 0.03, -cr,
+       cr, 0.09 - 0.03,  cr,  -cr, 0.09 + 0.03,  cr,
+      0.51, 0.02, 0.99, 0.98
+    );
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
   }
   function ensurePlume() {
     if (plMesh) return plMesh;
     if (!plumeTex) plumeTex = makePlumeTex();
-    const prof = [];
-    for (let i = 0; i <= 8; i++) {
-      const t = i / 8;
-      // fat just past the crown, tapering to a point downrange
-      const r = Math.sin(Math.PI * Math.pow(t, 0.55)) * (1 - t * 0.35);
-      prof.push(new THREE.Vector2(Math.max(0.001, r), t));
-    }
-    const geo = new THREE.LatheGeometry(prof, 8);
-    const mat = new THREE.MeshBasicMaterial({ map: plumeTex, color: 0xffffff, transparent: true, opacity: 0.85,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide });
+    const geo = buildFlashCardGeo();
+    const mat = new THREE.MeshBasicMaterial({ map: plumeTex, color: 0xffffff, transparent: true, opacity: 0.96,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     plMesh = new THREE.InstancedMesh(geo, mat, PL_CAP);
     plMesh.name = "gunfx-flash-plumes"; plMesh.userData.fx = true;
     plMesh.frustumCulled = false; plMesh.renderOrder = 9;
@@ -256,7 +423,7 @@
     scene.add(plMesh);
     return plMesh;
   }
-  const _plC = new THREE.Color(), _plQ = new THREE.Quaternion(), _plS = new THREE.Vector3(), _plP = new THREE.Vector3(), _plD = new THREE.Vector3(), _plM = new THREE.Matrix4();
+  const _plC = new THREE.Color(), _plQ = new THREE.Quaternion(), _plSpinQ = new THREE.Quaternion(), _plS = new THREE.Vector3(), _plP = new THREE.Vector3(), _plD = new THREE.Vector3(), _plM = new THREE.Matrix4();
 
   CBZ.muzzleFlash = function (pos, opts) {
     opts = opts || {};
@@ -264,11 +431,12 @@
     s.position.set(pos.x, pos.y, pos.z);
     const base = opts.scale || 1;
     const dir = opts.dir;
-    // with a plume the core is the crown only: a third of the old ball
-    const sc = base * (dir ? 0.45 : 1) * (0.7 + rng() * 0.5);
+    // with a 3D starburst card flash, the sprite is a tight hot crown core bloom
+    const sc = base * (dir ? 0.56 : 1.0) * (0.8 + rng() * 0.4);
     s.scale.set(sc, sc, sc);
-    // pooled sprites keep their last tint/peak — reset both every take
+    // pooled sprites keep their last tint/peak/rotation — reset every take
     s.material.color.setHex(opts.color != null ? opts.color : 0xffffff);
+    s.material.rotation = rng() * Math.PI * 2;
     const peak = opts.peak != null ? opts.peak : 1;
     s.material.opacity = peak;
     s.visible = true;
@@ -281,10 +449,13 @@
     // the man, not a gun going off).
     const actor = opts.actor && opts.actor.group ? opts.actor : null;
     s.material.depthTest = !!actor;
-    const rec = { spr: s, life: life, max: life, peak: peak, actor: actor, pl: -1, plGen: 0, len: 0, r: 0,
-      dx: dir ? dir.x : 0, dy: dir ? dir.y : 0, dz: dir ? dir.z : 0 };
+    const roll = rng() * Math.PI * 2;
+    const rec = { spr: s, life: life, max: life, peak: peak, actor: actor, pl: -1, plGen: 0, len: 0, r: 0, roll: roll,
+      fl: null, dx: dir ? dir.x : 0, dy: dir ? dir.y : 0, dz: dir ? dir.z : 0 };
     liveFlashes.push(rec);
     if (actor) { reAnchor(rec); }
+    // Brief warm dynamic muzzle flash light for nearby shots
+    rec.fl = triggerFlashLight(s.position, base, life, opts.color);
     if (dir) {
       const M = ensurePlume();
       _plD.set(dir.x, dir.y, dir.z);
@@ -293,7 +464,7 @@
         const i = plHead; plHead = (plHead + 1) % PL_CAP;
         const gen = (++plSeq) >>> 0;
         plGen[i] = gen;
-        const len = base * (0.55 + rng() * 0.35), r = base * (0.09 + rng() * 0.05);
+        const len = base * (0.85 + rng() * 0.42), r = base * (0.42 + rng() * 0.16);
         rec.pl = i; rec.plGen = gen; rec.len = len; rec.r = r;
         if (actor) {
           _plD.set(rec.dx, rec.dy, rec.dz);
@@ -303,13 +474,35 @@
           _plP.set(pos.x, pos.y, pos.z);
         }
         _plQ.setFromUnitVectors(UP, _plD);
+        _plSpinQ.setFromAxisAngle(UP, roll);
+        _plQ.multiply(_plSpinQ);
         _plS.set(r, len, r);
         _plM.compose(_plP, _plQ, _plS);
         M.setMatrixAt(i, _plM);
-        M.setColorAt(i, _plC.setHex(0xffb454));
-        plLife[i] = plMax[i] = life * 0.9;
+        M.setColorAt(i, _plC.setHex(opts.color != null ? opts.color : 0xffba5c));
+        plLife[i] = plMax[i] = life * 0.92;
         M.instanceMatrix.needsUpdate = true;
         if (M.instanceColor) M.instanceColor.needsUpdate = true;
+        // Subtle propellant smoke puff off the barrel on close-up shots
+        const cam = CBZ.camera && CBZ.camera.position;
+        if (cam && puffTex && puffs.length) {
+          const cdx = _plP.x - cam.x, cdy = _plP.y - cam.y, cdz = _plP.z - cam.z;
+          if (cdx * cdx + cdy * cdy + cdz * cdz < 24 * 24) {
+            const pf = puffs[puffIdx]; puffIdx = (puffIdx + 1) % puffs.length;
+            pf.spr.material.map = puffTex;
+            pf.spr.material.color.setHex(0xd8d3c8);
+            pf.spr.material.blending = THREE.NormalBlending;
+            pf.spr.position.set(_plP.x + _plD.x * 0.14, _plP.y + _plD.y * 0.14, _plP.z + _plD.z * 0.14);
+            const ps = Math.min(0.26, 0.10 + base * 0.14);
+            pf.spr.scale.set(ps, ps, ps);
+            pf.spr.material.opacity = 0.22;
+            pf.spr.visible = true;
+            pf.life = pf.max = 0.28;
+            pf.grow = 3.2;
+            pf.peak = 0.22;
+            pf.vx = _plD.x * 1.1; pf.vy = 0.55 + _plD.y * 0.4; pf.vz = _plD.z * 1.1;
+          }
+        }
       }
     }
     return s;
@@ -330,6 +523,9 @@
     const pr = a._weaponProp;
     let ok = false;
     if (pr && pr.visible && pr.userData && pr.userData.muzzle && a.group.visible) {
+      // Update the full character hierarchy first so the hand socket & weapon
+      // world matrix match the current frame's arm pose (never 1 frame stale).
+      a.group.updateMatrixWorld(true);
       pr.updateMatrixWorld(true);
       pr.localToWorld(_raM.copy(pr.userData.muzzle));
       _raB.copy(pr.userData.muzzle); _raB.z -= 1;
@@ -345,7 +541,10 @@
       const L = Math.hypot(f.dx, f.dy, f.dz) || 1;
       f.spr.position.set(a.pos.x + f.dx / L * 0.55, (a.pos.y || 0) + 1.35 + f.dy / L * 0.55, a.pos.z + f.dz / L * 0.55);
     }
-    // Never resurrect a plume slot whose timer already expired (plLife is 0.9*life,
+    if (f.fl && f.fl.slot.gen === f.fl.gen && f.fl.slot.life > 0) {
+      f.fl.slot.light.position.copy(f.spr.position);
+    }
+    // Never resurrect a plume slot whose timer already expired (plLife is 0.92*life,
     // so priority 54.5 zeroes the matrix before f.life reaches 0) or that was
     // recycled by a newer shot.
     if (f.pl >= 0) {
@@ -354,6 +553,8 @@
         if (_plD.lengthSq() > 1e-6) {
           _plD.normalize();
           _plQ.setFromUnitVectors(UP, _plD);
+          _plSpinQ.setFromAxisAngle(UP, f.roll || 0);
+          _plQ.multiply(_plSpinQ);
           _plS.set(f.r, f.len, f.r);
           _plM.compose(f.spr.position, _plQ, _plS);
           plMesh.setMatrixAt(f.pl, _plM);
@@ -723,6 +924,9 @@
     }
     liveFlashes.length = 0;
     for (let i = 0; i < PL_CAP; i++) killPlume(i);
+    for (let i = 0; i < flLights.length; i++) {
+      flLights[i].life = 0; flLights[i].light.intensity = 0;
+    }
     if (tsMesh) {
       for (let i = 0; i < TS_CAP; i++) {
         tsLife[i] = 0; tsMesh.setMatrixAt(i, ZERO_M); tsMesh.setColorAt(i, _tsC.setRGB(0, 0, 0));
@@ -803,7 +1007,7 @@
     }));
     s.visible = false; s.renderOrder = 8;
     scene.add(s);
-    puffs.push({ spr: s, life: 0, max: 0.001, grow: 1 });
+    puffs.push({ spr: s, life: 0, max: 0.001, grow: 1, peak: 0.75, vx: 0, vy: 0, vz: 0 });
   }
 
   CBZ.bulletImpact = function (pos, normal, opts) {
@@ -898,6 +1102,8 @@
     f.life = soft ? 0.22 : 0.1;
     f.max = f.life;
     f.grow = dust ? 4.5 : chip ? 3.5 : 2;
+    f.peak = dust ? 0.75 : chip ? 0.6 : 1;
+    f.vx = f.vy = f.vz = 0;
   };
 
   // ---- PERSISTENT BULLET HOLES — the world REMEMBERS the firefight ---------
@@ -1818,9 +2024,17 @@
       if (f.life <= 0) continue;
       f.life -= dt;
       if (f.life <= 0) { f.spr.visible = false; continue; }
+      if (f.vx || f.vy || f.vz) {
+        f.spr.position.x += f.vx * dt;
+        f.spr.position.y += f.vy * dt;
+        f.spr.position.z += f.vz * dt;
+        const drag = Math.max(0, 1 - 3.5 * dt);
+        f.vx *= drag; f.vz *= drag;
+      }
       const k = 1 + f.grow * dt;
       f.spr.scale.multiplyScalar(k);
-      f.spr.material.opacity = Math.max(0, f.life / f.max) * (f.spr.material.blending === THREE.NormalBlending ? 0.75 : 1);
+      const pk = f.peak != null ? f.peak : (f.spr.material.blending === THREE.NormalBlending ? 0.75 : 1);
+      f.spr.material.opacity = Math.max(0, f.life / f.max) * pk;
     }
   });
 
@@ -1953,9 +2167,17 @@
         anyP = true;
         if (plLife[i] <= 0) { killPlume(i); continue; }
         const k = plLife[i] / plMax[i];
-        plMesh.setColorAt(i, _plC.setRGB(1 * k, 0.68 * k, 0.30 * k));
+        plMesh.setColorAt(i, _plC.setRGB(1 * k, 0.73 * k, 0.36 * k));
       }
       if (anyP && plMesh.instanceColor) plMesh.instanceColor.needsUpdate = true;
+    }
+    for (let i = 0; i < flLights.length; i++) {
+      const fl = flLights[i];
+      if (fl.life <= 0) continue;
+      fl.life -= dt;
+      if (fl.life <= 0) { fl.light.intensity = 0; continue; }
+      const k = fl.life / fl.max;
+      fl.light.intensity = fl.peak * k * k;
     }
     if (tsMesh) {
       let any = false;
@@ -2029,5 +2251,5 @@
     scene.add(s);
     flashPool.push(s);
   }
-  try { ensurePlume(); ensureTs(); } catch (e) { /* headless: built on first shot */ }
+  try { ensurePlume(); ensureTs(); ensureFlashLights(); } catch (e) { /* headless: built on first shot */ }
 })();
