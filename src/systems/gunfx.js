@@ -181,10 +181,62 @@
      camera-facing sprite. opts.dir is the bore (a unit vector); without it
      the flash is the core alone. ---- */
   const PL_CAP = 64;
-  let plMesh = null, plHead = 0;
-  const plLife = new Float32Array(PL_CAP), plMax = new Float32Array(PL_CAP);
+  let plMesh = null, plHead = 0, plSeq = 0;
+  const plLife = new Float32Array(PL_CAP), plMax = new Float32Array(PL_CAP), plGen = new Uint32Array(PL_CAP);
+  const ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+  function killPlume(i) {
+    if (i < 0 || i >= PL_CAP) return;
+    plLife[i] = 0;
+    plMax[i] = 0;
+    plGen[i] = (++plSeq) >>> 0;
+    if (plMesh) {
+      plMesh.setMatrixAt(i, ZERO_M);
+      plMesh.setColorAt(i, _plC.setRGB(0, 0, 0));
+      plMesh.instanceMatrix.needsUpdate = true;
+      if (plMesh.instanceColor) plMesh.instanceColor.needsUpdate = true;
+    }
+  }
+  let plumeTex = null;
+  function makePlumeTex() {
+    const c = document.createElement("canvas"); c.width = 64; c.height = 64;
+    const x = c.getContext("2d");
+    // CanvasTexture flipY=true: y=64 (bottom) is UV v=0 (barrel crown), y=0 (top) is UV v=1 (flame tip).
+    const g = x.createLinearGradient(0, 64, 0, 0);
+    g.addColorStop(0.0, "rgba(255,244,195,0.95)");
+    g.addColorStop(0.22, "rgba(255,190,72,0.86)");
+    g.addColorStop(0.55, "rgba(255,112,24,0.44)");
+    g.addColorStop(0.85, "rgba(220,64,10,0.12)");
+    g.addColorStop(1.0, "rgba(180,35,0,0)");
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    // Subtle seeded propellant-gas streaks along the bore so the plume breaks up softly
+    x.globalCompositeOperation = "destination-in";
+    const m = x.createLinearGradient(0, 64, 0, 0);
+    m.addColorStop(0.0, "rgba(255,255,255,0.92)");
+    m.addColorStop(0.18, "rgba(255,255,255,1)");
+    m.addColorStop(0.65, "rgba(255,255,255,0.55)");
+    m.addColorStop(1.0, "rgba(255,255,255,0)");
+    x.fillStyle = m;
+    x.fillRect(0, 0, 64, 64);
+    x.globalCompositeOperation = "source-over";
+    for (let i = 0; i < 7; i++) {
+      const cx = (i + 0.5) * (64 / 7);
+      const h = 34 + ((i * 19) % 24);
+      const lg = x.createLinearGradient(cx, 64, cx, 64 - h);
+      lg.addColorStop(0, "rgba(255,250,220,0.38)");
+      lg.addColorStop(0.5, "rgba(255,170,60,0.18)");
+      lg.addColorStop(1, "rgba(255,90,10,0)");
+      x.fillStyle = lg;
+      x.fillRect(cx - 3, 64 - h, 6, h);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    return (CBZ.freeCanvasAfterUpload ? CBZ.freeCanvasAfterUpload(tex) : tex);
+  }
   function ensurePlume() {
     if (plMesh) return plMesh;
+    if (!plumeTex) plumeTex = makePlumeTex();
     const prof = [];
     for (let i = 0; i <= 8; i++) {
       const t = i / 8;
@@ -192,9 +244,9 @@
       const r = Math.sin(Math.PI * Math.pow(t, 0.55)) * (1 - t * 0.35);
       prof.push(new THREE.Vector2(Math.max(0.001, r), t));
     }
-    const geo = new THREE.LatheGeometry(prof, 7);
-    const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9,
-      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const geo = new THREE.LatheGeometry(prof, 8);
+    const mat = new THREE.MeshBasicMaterial({ map: plumeTex, color: 0xffffff, transparent: true, opacity: 0.85,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.FrontSide });
     plMesh = new THREE.InstancedMesh(geo, mat, PL_CAP);
     plMesh.name = "gunfx-flash-plumes"; plMesh.userData.fx = true;
     plMesh.frustumCulled = false; plMesh.renderOrder = 9;
@@ -229,7 +281,7 @@
     // the man, not a gun going off).
     const actor = opts.actor && opts.actor.group ? opts.actor : null;
     s.material.depthTest = !!actor;
-    const rec = { spr: s, life: life, max: life, peak: peak, actor: actor, pl: -1, len: 0, r: 0,
+    const rec = { spr: s, life: life, max: life, peak: peak, actor: actor, pl: -1, plGen: 0, len: 0, r: 0,
       dx: dir ? dir.x : 0, dy: dir ? dir.y : 0, dz: dir ? dir.z : 0 };
     liveFlashes.push(rec);
     if (actor) { reAnchor(rec); }
@@ -239,15 +291,22 @@
       if (_plD.lengthSq() > 1e-6) {
         _plD.normalize();
         const i = plHead; plHead = (plHead + 1) % PL_CAP;
+        const gen = (++plSeq) >>> 0;
+        plGen[i] = gen;
         const len = base * (0.55 + rng() * 0.35), r = base * (0.09 + rng() * 0.05);
-        rec.pl = i; rec.len = len; rec.r = r;
-        if (actor) { _plD.set(rec.dx, rec.dy, rec.dz); _plP.copy(s.position); }
-        else _plP.set(pos.x, pos.y, pos.z);
+        rec.pl = i; rec.plGen = gen; rec.len = len; rec.r = r;
+        if (actor) {
+          _plD.set(rec.dx, rec.dy, rec.dz);
+          if (_plD.lengthSq() > 1e-6) _plD.normalize(); else _plD.set(0, 0, -1);
+          _plP.copy(s.position);
+        } else {
+          _plP.set(pos.x, pos.y, pos.z);
+        }
         _plQ.setFromUnitVectors(UP, _plD);
         _plS.set(r, len, r);
         _plM.compose(_plP, _plQ, _plS);
         M.setMatrixAt(i, _plM);
-        M.setColorAt(i, _plC.setHex(0xffc870));
+        M.setColorAt(i, _plC.setHex(0xffb454));
         plLife[i] = plMax[i] = life * 0.9;
         M.instanceMatrix.needsUpdate = true;
         if (M.instanceColor) M.instanceColor.needsUpdate = true;
@@ -265,6 +324,7 @@
      drawn as a rig -> his chest, half a metre down the line of fire. ---- */
   const _raM = new THREE.Vector3(), _raB = new THREE.Vector3();
   function reAnchor(f) {
+    if (!f || f.life <= 0) return;
     const a = f.actor;
     if (!a || a.dead || !a.group) return;
     const pr = a._weaponProp;
@@ -285,15 +345,22 @@
       const L = Math.hypot(f.dx, f.dy, f.dz) || 1;
       f.spr.position.set(a.pos.x + f.dx / L * 0.55, (a.pos.y || 0) + 1.35 + f.dy / L * 0.55, a.pos.z + f.dz / L * 0.55);
     }
-    if (f.pl >= 0 && plMesh) {
-      _plD.set(f.dx, f.dy, f.dz);
-      if (_plD.lengthSq() > 1e-6) {
-        _plD.normalize();
-        _plQ.setFromUnitVectors(UP, _plD);
-        _plS.set(f.r, f.len, f.r);
-        _plM.compose(f.spr.position, _plQ, _plS);
-        plMesh.setMatrixAt(f.pl, _plM);
-        plMesh.instanceMatrix.needsUpdate = true;
+    // Never resurrect a plume slot whose timer already expired (plLife is 0.9*life,
+    // so priority 54.5 zeroes the matrix before f.life reaches 0) or that was
+    // recycled by a newer shot.
+    if (f.pl >= 0) {
+      if (plMesh && plLife[f.pl] > 0 && plGen[f.pl] === f.plGen) {
+        _plD.set(f.dx, f.dy, f.dz);
+        if (_plD.lengthSq() > 1e-6) {
+          _plD.normalize();
+          _plQ.setFromUnitVectors(UP, _plD);
+          _plS.set(f.r, f.len, f.r);
+          _plM.compose(f.spr.position, _plQ, _plS);
+          plMesh.setMatrixAt(f.pl, _plM);
+          plMesh.instanceMatrix.needsUpdate = true;
+        }
+      } else {
+        f.pl = -1;
       }
     }
   }
@@ -648,7 +715,37 @@
     }
   }
   CBZ.roundsLive = function () { let n = 0; for (let i = 0; i < RD_CAP; i++) if (RD[i].on) n++; return n; };
-  CBZ.roundsReset = function () { for (let i = 0; i < RD_CAP; i++) RD[i].on = false; };
+  CBZ.roundsReset = function () {
+    for (let i = 0; i < RD_CAP; i++) RD[i].on = false;
+    for (let i = liveFlashes.length - 1; i >= 0; i--) {
+      const f = liveFlashes[i];
+      f.spr.visible = false; flashPool.push(f.spr); f.actor = null; f.pl = -1;
+    }
+    liveFlashes.length = 0;
+    for (let i = 0; i < PL_CAP; i++) killPlume(i);
+    if (tsMesh) {
+      for (let i = 0; i < TS_CAP; i++) {
+        tsLife[i] = 0; tsMesh.setMatrixAt(i, ZERO_M); tsMesh.setColorAt(i, _tsC.setRGB(0, 0, 0));
+      }
+      tsMesh.instanceMatrix.needsUpdate = true;
+      if (tsMesh.instanceColor) tsMesh.instanceColor.needsUpdate = true;
+    }
+  };
+  CBZ.gunfxFlashAudit = function () {
+    let activePlumes = 0, zombiePlumes = 0;
+    if (plMesh && plMesh.instanceMatrix) {
+      const arr = plMesh.instanceMatrix.array;
+      for (let i = 0; i < PL_CAP; i++) {
+        const o = i * 16;
+        const norm = Math.abs(arr[o]) + Math.abs(arr[o + 1]) + Math.abs(arr[o + 2]) +
+          Math.abs(arr[o + 4]) + Math.abs(arr[o + 5]) + Math.abs(arr[o + 6]) +
+          Math.abs(arr[o + 8]) + Math.abs(arr[o + 9]) + Math.abs(arr[o + 10]);
+        if (plLife[i] > 0) activePlumes++;
+        else if (norm > 1e-6) zombiePlumes++;
+      }
+    }
+    return { liveFlashes: liveFlashes.length, activePlumes: activePlumes, zombiePlumes: zombiePlumes };
+  };
 
   // ---- JUICY bullet impacts: a short-lived burst of debris streaks that fly
   // out along the surface normal (GTA/Max-Payne style stretched billboards),
@@ -1694,6 +1791,8 @@
       f.life -= dt;
       f.spr.material.opacity = Math.max(0, f.life / f.max) * (f.peak != null ? f.peak : 1);
       if (f.life <= 0) {
+        if (f.pl >= 0 && plGen[f.pl] === f.plGen) killPlume(f.pl);
+        f.pl = -1;
         f.spr.visible = false; flashPool.push(f.spr); liveFlashes.splice(i, 1);
         f.actor = null;
       }
@@ -1738,7 +1837,7 @@
   let tsMesh = null, tsHead = 0;
   const tsLife = new Float32Array(TS_CAP), tsMax = new Float32Array(TS_CAP), tsCol = new Float32Array(TS_CAP * 3);
   const _tsM = new THREE.Matrix4(), _tsQ = new THREE.Quaternion(), _tsS = new THREE.Vector3(), _tsP = new THREE.Vector3(), _tsD = new THREE.Vector3();
-  const _tsC = new THREE.Color(), ZERO_M = new THREE.Matrix4().makeScale(0, 0, 0);
+  const _tsC = new THREE.Color();
   function ensureTs() {
     if (tsMesh) return tsMesh;
     const geo = new THREE.CylinderGeometry(1, 1, 1, 5, 1, true);
@@ -1852,9 +1951,9 @@
         if (plLife[i] <= 0) continue;
         plLife[i] -= dt;
         anyP = true;
-        if (plLife[i] <= 0) { plMesh.setMatrixAt(i, ZERO_M); plMesh.instanceMatrix.needsUpdate = true; continue; }
+        if (plLife[i] <= 0) { killPlume(i); continue; }
         const k = plLife[i] / plMax[i];
-        plMesh.setColorAt(i, _plC.setRGB(1 * k, 0.78 * k, 0.44 * k));
+        plMesh.setColorAt(i, _plC.setRGB(1 * k, 0.68 * k, 0.30 * k));
       }
       if (anyP && plMesh.instanceColor) plMesh.instanceColor.needsUpdate = true;
     }
@@ -1864,7 +1963,7 @@
         if (tsLife[i] <= 0) continue;
         tsLife[i] -= dt;
         any = true;
-        if (tsLife[i] <= 0) { tsMesh.setMatrixAt(i, ZERO_M); tsMesh.instanceMatrix.needsUpdate = true; continue; }
+        if (tsLife[i] <= 0) { tsMesh.setMatrixAt(i, ZERO_M); tsMesh.setColorAt(i, _tsC.setRGB(0, 0, 0)); tsMesh.instanceMatrix.needsUpdate = true; continue; }
         const k = tsLife[i] / tsMax[i];
         _tsC.setRGB(tsCol[i * 3] * k, tsCol[i * 3 + 1] * k, tsCol[i * 3 + 2] * k);
         tsMesh.setColorAt(i, _tsC);
@@ -1907,6 +2006,7 @@
   // into); core/fxwarm.js compiles their programs during the play-start
   // transition, so the first shot of the session hits warm caches.
   flashTex = makeFlashTex();
+  plumeTex = makePlumeTex();
   sparkTex = makeSparkTex();
   puffTex = makePuffTex();
   // the impact-puff sprites above were built map-LESS (their map used to arrive
