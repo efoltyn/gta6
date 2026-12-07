@@ -1839,7 +1839,7 @@
   // ============================================================
   //  THE TICK
   // ============================================================
-  let slowT = 0;
+  let slowT = 0, _stPhase = 0;
   CBZ.onUpdate(13.5, function (dt) {
     if (g.mode !== "city" || !arenaRoot()) return;
     dt = dt || 0.016;
@@ -1849,15 +1849,17 @@
     doorsTick(dt);
     slowT -= dt;
     if (slowT > 0) return;
-    const step = 0.6 - slowT; slowT = 0.6;
+    const step = 0.16 - slowT; slowT = 0.16;
     const P = CBZ.player;
     if (P && P._aircraft && P.pos && P.pos.y > 35) return;
-    registerItems();
-    resolveTick(step);
-    nearTick();
-    carTick();
-    heavyTick();
-    if (_dirty) { _dirty = false; persist(); }
+    // Phase-stagger the 5 storage tasks across 5 frames (~0.8 s full cycle)
+    // instead of spiking 39 ms all on one frame.
+    const ph = _stPhase; _stPhase = (_stPhase + 1) % 5;
+    if (ph === 0) registerItems();
+    else if (ph === 1) resolveTick(step * 5);
+    else if (ph === 2) nearTick();
+    else if (ph === 3) carTick();
+    else { heavyTick(); if (_dirty) { _dirty = false; persist(); } }
   });
 
   // ============================================================

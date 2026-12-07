@@ -233,28 +233,27 @@
     return f;
   }
 
-  // ---- CPU software building-box occlusion culler (Umbra / GTA V style) ----
-  // Rasterizes the ~44 closest intact solid building shells (conservatively inset
-  // inside their real walls) into a 96x54 linear-1/w depth buffer with a 24x14
-  // coarse min-1/w mip. Built at onAlways(94.6) right after camera finalize so
-  // pedinstance (96), localinst (999.4), carinstances (999.5) and viewscope
-  // (999.9) all query the exact same frame-fresh visibility buffer.
-  // Strictly conservative: ZERO false culls, ZERO pop-in, full quality down open
-  // avenues out to 1650 m; auto-disables above 75 m altitude (0.00 ms in flight).
+  // ---- TIER-3 2-LEVEL HI-Z SOFTWARE OCCLUSION PYRAMID (128x72 -> 32x18 -> 8x5) ----
+  // Rasterizes up to 64 closest intact solid building shells + large solid
+  // highway overpass decks / concrete walls (conservatively inset inside real
+  // walls) into a 128x72 linear-1/w depth buffer with 32x18 mid & 8x5 top min-1/w
+  // Hi-Z pyramid. Built at onAlways(94.6) right after camera finalize so
+  // pedinstance (96), street_hardware (999.3), localinst (999.4), carinstances
+  // (999.5) and viewscope (999.9) all query the exact same frame-fresh pyramid.
   if (CBZ.CONFIG.VIEW_OCCLUSION == null) CBZ.CONFIG.VIEW_OCCLUSION = true;
-  const OCC_W = 96, OCC_H = 54, OCC_CW = 24, OCC_CH = 14;
+  const OCC_W = 128, OCC_H = 72, OCC_CW = 32, OCC_CH = 18, OCC_TW = 8, OCC_TH = 5;
   const occZ = new Float32Array(OCC_W * OCC_H);
   const occCoarse = new Float32Array(OCC_CW * OCC_CH);
+  const occTop = new Float32Array(OCC_TW * OCC_TH);
   const occVP = new Float32Array(16);
   let occValid = false, occCamX = 0, occCamY = 0, occCamZ = 0, occShadowFrame = false;
-  const _occCands = []; // pooled { b, score, by }
   const _occPool = [];
   for (let i = 0; i < 64; i++) _occPool.push({ b: null, score: 0, by: 0 });
   const _inX = new Float32Array(8), _inY = new Float32Array(8), _inW = new Float32Array(8);
   const _clX = new Float32Array(8), _clY = new Float32Array(8), _clW = new Float32Array(8);
   const _prX = new Float32Array(8), _prY = new Float32Array(8), _prIW = new Float32Array(8);
   const OCC_NEAR = 0.55;
-  const OCC_MAX_BLDS = 52;
+  const OCC_MAX_BLDS = 64;
 
   function occRasterTri(x0, y0, z0, x1, y1, z1, x2, y2, z2) {
     let area = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
@@ -397,6 +396,9 @@
       if (b.w < 6 || b.d < 6 || b.h < 6.5) continue;
       if (b.demolished || b.collapsed || b._collapsed || b._holed) continue;
       if (b.doors && b.doors.length && b.doors[0] && b.doors[0].demolished) continue;
+      const rot = b.group.rotation, scl = b.group.scale;
+      if (rot && (Math.abs(rot.x) > 1e-4 || Math.abs(rot.y) > 1e-4 || Math.abs(rot.z) > 1e-4)) continue;
+      if (scl && (Math.abs(scl.x - 1) > 1e-4 || Math.abs(scl.y - 1) > 1e-4 || Math.abs(scl.z - 1) > 1e-4)) continue;
       const hw = b.w * 0.5, hd = b.d * 0.5;
       const dx = b.ox - cp.x, dz = b.oz - cp.z;
       const d2 = dx * dx + dz * dz;
@@ -451,8 +453,31 @@
       else if (cp.z < z0) occRasterQuad(x0, y0, z0, x1, y0, z0, x1, y1, z0, x0, y1, z0);
       if (cp.y > y1 && !b.openRoof) occRasterQuad(x0, y1, z0, x1, y1, z0, x1, y1, z1, x0, y1, z1);
     }
+    // Also rasterize large solid elevated platforms (highway overpass decks,
+    // parking decks, solid concrete embankments) within 180 m to boost driving occlusion.
+    const plats = CBZ.platforms;
+    if (plats && plats.length) {
+      let nPlat = 0;
+      for (let i = 0; i < plats.length && nPlat < 16; i++) {
+        const pl = plats[i];
+        if (!pl || pl.minX == null || pl.y == null || pl.y < 3.5) continue;
+        const pw = pl.maxX - pl.minX, pd = pl.maxZ - pl.minZ;
+        if (pw < 10 || pd < 10) continue;
+        const pcx = (pl.minX + pl.maxX) * 0.5, pcz = (pl.minZ + pl.maxZ) * 0.5;
+        const dxp = pcx - cp.x, dzp = pcz - cp.z;
+        if (dxp * dxp + dzp * dzp > 180 * 180) continue;
+        if (cp.x >= pl.minX - 2 && cp.x <= pl.maxX + 2 && cp.z >= pl.minZ - 2 && cp.z <= pl.maxZ + 2) continue;
+        if (dxp * fx + (pl.y - cp.y) * fy + dzp * fz < -Math.hypot(pw * 0.5, pd * 0.5)) continue;
+        const px0 = pl.minX + 1.0, px1 = pl.maxX - 1.0, pz0 = pl.minZ + 1.0, pz1 = pl.maxZ - 1.0;
+        if (px1 <= px0 + 4 || pz1 <= pz0 + 4) continue;
+        const yBot = pl.y - 1.4, yTop = pl.y - 0.15;
+        if (cp.y < yBot) occRasterQuad(px0, yBot, pz1, px1, yBot, pz1, px1, yBot, pz0, px0, yBot, pz0);
+        else if (cp.y > yTop + 1.2) occRasterQuad(px0, yTop, pz0, px1, yTop, pz0, px1, yTop, pz1, px0, yTop, pz1);
+        nPlat++;
+      }
+    }
 
-    // Build 24x14 coarse min-1/w mip (conservative farthest wall in each 4x4 block)
+    // Build 2-level Hi-Z min-1/w pyramid: 128x72 -> 32x18 -> 8x5
     let filled = 0;
     for (let cy = 0; cy < OCC_CH; cy++) {
       const fy0 = cy << 2;
@@ -472,7 +497,22 @@
         occCoarse[cy * OCC_CW + cx] = mn < 1e8 ? mn : 0;
       }
     }
-    occValid = filled > 64;
+    for (let ty = 0; ty < OCC_TH; ty++) {
+      const cy0 = ty << 2, cy1 = cy0 + 4 < OCC_CH ? cy0 + 4 : OCC_CH;
+      for (let tx = 0; tx < OCC_TW; tx++) {
+        const cx0 = tx << 2, cx1 = cx0 + 4 < OCC_CW ? cx0 + 4 : OCC_CW;
+        let mn = 1e9;
+        for (let cy = cy0; cy < cy1; cy++) {
+          const row = cy * OCC_CW;
+          for (let cx = cx0; cx < cx1; cx++) {
+            const v = occCoarse[row + cx];
+            if (v < mn) mn = v;
+          }
+        }
+        occTop[ty * OCC_TW + tx] = mn < 1e8 ? mn : 0;
+      }
+    }
+    occValid = filled > 96;
     A.occOccluders = nCand;
     A.occFillPct = Math.round((filled / (OCC_W * OCC_H)) * 100);
     A.occMs = +(A.occMs * 0.9 + (performance.now() - t0) * 0.1).toFixed(3);
@@ -513,7 +553,18 @@
     const py1 = sMaxY < OCC_H - 2 ? (Math.ceil(sMaxY) + 1) : (OCC_H - 1);
     const testInvW = 1.0 / Math.max(0.2, minW - 1.2);
 
-    // Coarse 24x14 fast accept
+    // Level-2 Top Hi-Z (8x5) instant accept for large/mid screen boxes
+    const tx0 = px0 >> 4, tx1 = px1 >> 4, ty0 = py0 >> 4, ty1 = py1 >> 4;
+    let topOk = true;
+    for (let ty = ty0; ty <= ty1 && topOk; ty++) {
+      const row = ty * OCC_TW;
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (occTop[row + tx] <= testInvW) { topOk = false; break; }
+      }
+    }
+    if (topOk) { A.occHits++; return true; }
+
+    // Level-1 Mid Hi-Z (32x18) fast accept
     const cx0 = px0 >> 2, cx1 = px1 >> 2, cy0 = py0 >> 2, cy1 = py1 >> 2;
     let coarseOk = true;
     for (let cy = cy0; cy <= cy1 && coarseOk; cy++) {
@@ -524,7 +575,7 @@
     }
     if (coarseOk) { A.occHits++; return true; }
 
-    // Fine 96x54 exact test with instant early-out
+    // Level-0 Fine (128x72) exact test with instant early-out
     for (let py = py0; py <= py1; py++) {
       const row = py * OCC_W;
       for (let px = px0; px <= px1; px++) {

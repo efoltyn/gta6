@@ -85,10 +85,14 @@
   // triangles from the same body). The impostor tier has no cap of its own:
   // it takes the whole layer. d2 sits where a person is ~atlas-cell tall on
   // that screen (48 px), so the swap is not a visible drop.
+  // TIER-3 VAT MEGA-CROWDS: raise full-3D GPU-animated bone-texture mesh tiers
+  // (desktop: up to 1,420 simultaneous full-3D animated people in ~4 draw calls
+  // at 0.0 ms CPU bone math; impostor tier scales seamlessly past d2 with 3.5x
+  // sniper-scope zoom magnification).
   const TIERS = {
-    desktop: { d1: 36, d2: 78, cap1: 120, cap2: 520 },
-    tablet: { d1: 26, d2: 52, cap1: 56, cap2: 220 },
-    phone: { d1: 20, d2: 40, cap1: 28, cap2: 110 },
+    desktop: { d1: 48, d2: 112, cap1: 220, cap2: 1200 },
+    tablet: { d1: 32, d2: 68, cap1: 80, cap2: 360 },
+    phone: { d1: 22, d2: 44, cap1: 32, cap2: 140 },
   };
   const TIER = TIERS[DEVICE] || TIERS.desktop;
   const BIN = 1.0, NBIN = 640;            // distance bins for the counting sort (m)

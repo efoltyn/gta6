@@ -2099,8 +2099,13 @@
      (the oldest case recycles), each case sized to its cartridge (opts.mm
      bore, opts.len case length), shotgun hulls red. opts: {mm, len, shell,
      groundY, fwd: {x,z} the gun's facing} */
-  const BR_CAP = 360;
-  let brMesh = null, brHead = 0, brLive = 0;
+  // TIER-3 PERSISTENT SHOOTOUT ROOM BRASS + BLAST SCORCH DECALS:
+  // Raised single-draw-call brass casing capacity (360 -> 1400 desktop) with
+  // spatial-priority recycling so casings carpet the floor of your current
+  // shootout room without ever despawning while you fight there (0.00 ms CPU
+  // once settled). Plus a single-draw-call persistent blast scorch/soot pool!
+  const BR_CAP = CBZ.isMobileDevice ? 600 : 1400;
+  let brMesh = null, brFill = 0, brLive = 0, brActiveN = 0;
   const BR = [];
   const _brE = new THREE.Euler(), _brC = new THREE.Color();
   function ensureBrass() {
@@ -2121,6 +2126,22 @@
     scene.add(brMesh);
     return brMesh;
   }
+  function recycleFarBrass() {
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam) return 0;
+    const cx = cam.x, cz = cam.z;
+    let best = 0, bestD2 = -1;
+    // Sample 48 slots (fast O(1)) preferring settled casings farthest from current room
+    const step = Math.max(1, (BR_CAP / 48) | 0);
+    for (let i = (brLive & 31); i < BR_CAP; i += step) {
+      const b = BR[i];
+      if (!b.on) return i;
+      const dx = b.x - cx, dz = b.z - cz;
+      const d2 = dx * dx + dz * dz + (b.rest ? 1600 : 0);
+      if (d2 > bestD2) { bestD2 = d2; best = i; }
+    }
+    return best;
+  }
   function brWrite(i) {
     const b = BR[i];
     _brE.set(b.rx, b.ry, b.rz);
@@ -2133,8 +2154,9 @@
   CBZ.ejectBrass = function (pos, right, opts) {
     opts = opts || {};
     const M = ensureBrass();
-    const i = brHead; brHead = (brHead + 1) % BR_CAP;
+    const i = brFill < BR_CAP ? brFill++ : recycleFarBrass();
     const b = BR[i];
+    if (b.on && !b.rest && brActiveN > 0) brActiveN--;
     const fx = opts.fwd ? opts.fwd.x : 0, fz = opts.fwd ? opts.fwd.z : 0;
     const sp = 2.6 + rng() * 1.6;
     b.on = true; b.rest = false; b.t = 0;
@@ -2150,14 +2172,96 @@
     M.setColorAt(i, _brC.setHex(opts.shell ? 0xa8231c : 0xd6a33b));
     if (M.instanceColor) M.instanceColor.needsUpdate = true;
     brWrite(i);
+    M.count = brFill;
     M.instanceMatrix.needsUpdate = true;
     brLive++;
+    brActiveN++;
   };
   CBZ.brassReset = function () {
     if (!brMesh) return;
-    for (let i = 0; i < BR_CAP; i++) { BR[i].on = false; brMesh.setMatrixAt(i, ZERO_M); }
-    brMesh.instanceMatrix.needsUpdate = true; brLive = 0;
+    for (let i = 0; i < BR_CAP; i++) { BR[i].on = false; BR[i].rest = false; brMesh.setMatrixAt(i, ZERO_M); }
+    brMesh.count = 0;
+    brMesh.instanceMatrix.needsUpdate = true; brFill = 0; brLive = 0; brActiveN = 0;
+    if (scMesh) {
+      for (let i = 0; i < SC_CAP; i++) scMesh.setMatrixAt(i, ZERO_M);
+      scMesh.count = 0; scMesh.instanceMatrix.needsUpdate = true; scFill = 0;
+    }
   };
+  // ---- PERSISTENT SINGLE-DRAW-CALL BLAST SCORCH / SOOT POOL ----
+  const SC_CAP = CBZ.isMobileDevice ? 192 : 512;
+  let scMesh = null, scFill = 0;
+  const scPos = new Float32Array(SC_CAP * 3);
+  function makeScorchTex() {
+    const c = document.createElement("canvas"); c.width = c.height = 128;
+    const g = c.getContext("2d");
+    const rad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
+    rad.addColorStop(0, "rgba(8,6,5,0.92)");
+    rad.addColorStop(0.35, "rgba(18,14,12,0.72)");
+    rad.addColorStop(0.68, "rgba(28,22,18,0.28)");
+    rad.addColorStop(1, "rgba(20,16,14,0)");
+    g.fillStyle = rad; g.fillRect(0, 0, 128, 128);
+    // Radial soot streaks
+    g.strokeStyle = "rgba(10,8,6,0.34)";
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * Math.PI * 2 + (i % 3) * 0.14;
+      const r1 = 18 + (i * 19 % 38);
+      g.lineWidth = 2 + (i % 4);
+      g.beginPath(); g.moveTo(64 + Math.cos(a) * 6, 64 + Math.sin(a) * 6);
+      g.lineTo(64 + Math.cos(a) * r1, 64 + Math.sin(a) * r1); g.stroke();
+    }
+    const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
+  }
+  function ensureScorch() {
+    if (scMesh) return scMesh;
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const mat = new THREE.MeshLambertMaterial({
+      map: makeScorchTex(), transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    mat._shared = true;
+    scMesh = new THREE.InstancedMesh(geo, mat, SC_CAP);
+    scMesh.name = "gunfx-scorch"; scMesh.userData.fx = true; scMesh.userData.decal = true;
+    scMesh.frustumCulled = false; scMesh.castShadow = false; scMesh.receiveShadow = true;
+    scMesh.renderOrder = 3; scMesh.count = 0;
+    scene.add(scMesh);
+    return scMesh;
+  }
+  const _scN = new THREE.Vector3(), _scQ = new THREE.Quaternion(), _scP = new THREE.Vector3(), _scS = new THREE.Vector3(), _scM = new THREE.Matrix4();
+  CBZ.blastScorch = function (x, y, z, radius, normal) {
+    const M = ensureScorch();
+    if (M.parent !== scene) scene.add(M);
+    let slot;
+    if (scFill < SC_CAP) slot = scFill++;
+    else {
+      // Spatial-priority recycle: keep scorch marks in current block/room
+      const cam = CBZ.camera && CBZ.camera.position;
+      let best = 0, bestD2 = -1;
+      if (cam) {
+        for (let i = 0; i < SC_CAP; i++) {
+          const dx = scPos[i * 3] - cam.x, dz = scPos[i * 3 + 2] - cam.z;
+          const d2 = dx * dx + dz * dz;
+          if (d2 > bestD2) { bestD2 = d2; best = i; }
+        }
+      }
+      slot = best;
+    }
+    if (normal && (normal.x || normal.y || normal.z)) _scN.set(normal.x, normal.y, normal.z).normalize();
+    else _scN.set(0, 1, 0);
+    _scQ.setFromUnitVectors(_zAxis, _scN);
+    _spinQ.setFromAxisAngle(_zAxis, rng() * Math.PI * 2);
+    _scQ.multiply(_spinQ);
+    const r = Math.max(0.9, Math.min(12, radius || 2.8));
+    const yy = (!normal && CBZ.groundAt) ? Math.max(y || 0, CBZ.groundAt(x, z)) : (y || 0);
+    _scP.set(x + _scN.x * 0.025, yy + _scN.y * 0.025, z + _scN.z * 0.025);
+    _scS.set(r * 2, r * 2, 1);
+    _scM.compose(_scP, _scQ, _scS);
+    scPos[slot * 3] = _scP.x; scPos[slot * 3 + 1] = _scP.y; scPos[slot * 3 + 2] = _scP.z;
+    M.setMatrixAt(slot, _scM);
+    M.count = scFill;
+    M.instanceMatrix.needsUpdate = true;
+    return M;
+  };
+  CBZ.combatDecalAudit = function () { return { holes: instFill, brass: brFill, brassCap: BR_CAP, scorches: scFill, scorchCap: SC_CAP }; };
   CBZ.onAlways(54.5, function (dt) {
     if (plMesh) {
       let anyP = false;
@@ -2192,10 +2296,10 @@
       }
       if (any && tsMesh.instanceColor) tsMesh.instanceColor.needsUpdate = true;
     }
-    if (brMesh && brLive > 0 && dt > 0) {
+    if (brMesh && brActiveN > 0 && dt > 0) {
       const h = Math.min(dt, 0.05);
       let moved = false;
-      for (let i = 0; i < BR_CAP; i++) {
+      for (let i = 0; i < brFill; i++) {
         const b = BR[i];
         if (!b.on || b.rest) continue;
         b.t += h;
@@ -2205,8 +2309,9 @@
         if (b.y <= b.gy + b.r) {
           b.y = b.gy + b.r;
           if (Math.abs(b.vy) < 0.7 || b.t > 2.5) {
-            // down: lying on its side, rolled to a stop
+            // down: lying on its side, rolled to a stop (0.00 ms CPU from now on)
             b.rest = true; b.rx = Math.PI / 2; b.rz = 0; b.ry = rng() * 6.28;
+            if (brActiveN > 0) brActiveN--;
           } else {
             b.vy = -b.vy * 0.32; b.vx *= 0.5; b.vz *= 0.5; b.wx *= 0.55; b.wz *= 0.55;
           }

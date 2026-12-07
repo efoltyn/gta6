@@ -101,12 +101,18 @@
      one leaves each bucket in order, and a shrink only drops the cells the
      box no longer reaches. If the grid was already stale (someone pushed or
      spliced without these), they fall back to the old lazy full rebuild. */
-  function cellRange(c) {
-    return [Math.floor((c.minX - COL_PAD) / COL_CELL), Math.floor((c.maxX + COL_PAD) / COL_CELL),
-            Math.floor((c.minZ - COL_PAD) / COL_CELL), Math.floor((c.maxZ + COL_PAD) / COL_CELL)];
+  // Zero-alloc pooled cell-range scratch (avoids 4-elem array alloc per insert/remove)
+  const _cr0 = [0, 0, 0, 0], _cr1 = [0, 0, 0, 0];
+  function cellRangeInto(c, out) {
+    out[0] = Math.floor((c.minX - COL_PAD) / COL_CELL) | 0;
+    out[1] = Math.floor((c.maxX + COL_PAD) / COL_CELL) | 0;
+    out[2] = Math.floor((c.minZ - COL_PAD) / COL_CELL) | 0;
+    out[3] = Math.floor((c.maxZ + COL_PAD) / COL_CELL) | 0;
+    return out;
   }
+  function cellRange(c) { return cellRangeInto(c, _cr0); }
   function gridInsert(c) {
-    const r = cellRange(c);
+    const r = cellRangeInto(c, _cr0);
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) {
       const key = colKey(gx, gz);
       let bucket = colBuckets.get(key);
@@ -200,7 +206,8 @@
   CBZ.colliderShrunk = function (c, oMinX, oMaxX, oMinZ, oMaxZ) {
     if (!gridInSync()) return;
     if (c.minX < oMinX || c.maxX > oMaxX || c.minZ < oMinZ || c.maxZ > oMaxZ) { colDirty = true; return; }
-    const o = cellRange({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }), n = cellRange(c);
+    const o = cellRangeInto({ minX: oMinX, maxX: oMaxX, minZ: oMinZ, maxZ: oMaxZ }, _cr0);
+    const n = cellRangeInto(c, _cr1);
     for (let gx = o[0]; gx <= o[1]; gx++) for (let gz = o[2]; gz <= o[3]; gz++) {
       if (gx >= n[0] && gx <= n[1] && gz >= n[2] && gz <= n[3]) continue;
       if (!bucketDrop(gx, gz, c)) { colDirty = true; return; }

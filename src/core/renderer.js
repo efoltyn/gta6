@@ -746,6 +746,7 @@
     shadowDirty = true;
     if (force) { shadowForce = true; shadowStats.forced++; }
   };
+  let lastShadowCamX = NaN, lastShadowCamZ = NaN, lastShadowBreachN = -1;
   CBZ.onAlways(1, function () {
     // A background tab can still receive very sparse animation callbacks on
     // some browsers. Do not spend one of those callbacks rebuilding a shadow
@@ -754,31 +755,57 @@
     if (!renderer.shadowMap.enabled || !CBZ.sun || !CBZ.sun.castShadow) return;
     shadowFrame++;
     const p = CBZ.player;
+    const cam = CBZ.camera;
+    // TIER-3 SPLIT / CACHED SHADOW SCHEDULER:
+    // 1) High-altitude cruise flight (>140 m): ground shadows are sub-pixel; skip shadow rebuilds (0 shadow draws).
+    if (p && p._aircraft && cam && cam.position && cam.position.y > 140) return;
     const moving = !!(p && ((p.speed || 0) > 0.08 || Math.abs(p.vy || 0) > 0.08 || p.driving));
     const mob = !!CBZ.isMobileDevice;
     const lowGpu = !!CBZ.lowPowerGPU;
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
-    // Cap shadow refreshes at 10-12 Hz moving (4 Hz still) AND enforce a
-    // minimum 2-frame gap (unless forced) so a heavy frame never triggers a
-    // 100%-shadow-pass death spiral where dt > interval refreshes every frame.
+    // 2) Texel-grid snap on the sun shadow target eliminates static shadow edge
+    // swimming/shimmering when walking or driving smoothly through downtown.
+    const sc = CBZ.sun.shadow && CBZ.sun.shadow.camera;
+    const st = CBZ.sun.target && CBZ.sun.target.position;
+    if (sc && st && sc.right > sc.left) {
+      const res = (CBZ.sun.shadow.mapSize && CBZ.sun.shadow.mapSize.width) || 1024;
+      const texel = (sc.right - sc.left) / Math.max(256, res);
+      if (texel > 0.01 && texel < 4) {
+        const sx = Math.round(st.x / texel) * texel;
+        const sz = Math.round(st.z / texel) * texel;
+        const dxS = sx - st.x, dzS = sz - st.z;
+        if (Math.abs(dxS) > 1e-4 || Math.abs(dzS) > 1e-4) {
+          st.x = sx; st.z = sz;
+          CBZ.sun.position.x += dxS; CBZ.sun.position.z += dzS;
+        }
+      }
+    }
+    // 3) Static-world shadow caching: when stationary (no sun angle change, no
+    // demolition/breach change, player moved <0.5 m), hold static building/tree
+    // shadow map longer (1.5 Hz refresh for passing cars/peds) instead of
+    // re-rasterizing 260 static shadow calls 3x/sec.
+    const brN = CBZ.cityBreaches ? CBZ.cityBreaches.length : 0;
+    const breachedNow = brN !== lastShadowBreachN;
+    const cx = p && p.pos ? p.pos.x : 0, cz = p && p.pos ? p.pos.z : 0;
+    const playerShift = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > 0.8;
     let hz;
-    if (mob) hz = moving ? 6 : 3;
-    else if (!lowGpu && q >= 4) hz = moving ? 8 : 3;
-    else if (q >= 3) hz = moving ? 7 : 3;
-    else hz = moving ? 6 : 3;
+    if (mob) hz = moving ? 6 : 1.5;
+    else if (!lowGpu && q >= 4) hz = moving ? 8 : 2.0;
+    else if (q >= 3) hz = moving ? 7 : 1.8;
+    else hz = moving ? 6 : 1.5;
     const minGap = q >= 3 ? 4 : 5;
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
-    if (!shadowForce && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
+    if (!shadowForce && !breachedNow && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
     const sunPos = CBZ.sun.position;
     const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
     const sunMoved = !Number.isFinite(lastShadowSunX) ||
-      Math.abs(sunPos.x - lastShadowSunX) > 0.05 ||
-      Math.abs(sunPos.y - lastShadowSunY) > 0.05 ||
-      Math.abs(sunPos.z - lastShadowSunZ) > 0.05 ||
-      Math.abs(sunAng - lastShadowSunAng) > 0.0015;
-    if (!moving && !shadowForce && !shadowDirty && !sunMoved) return;
-    if (shadowForce || shadowDirty || now - lastShadowMs >= interval) {
+      Math.abs(sunPos.x - lastShadowSunX) > 0.15 ||
+      Math.abs(sunPos.y - lastShadowSunY) > 0.15 ||
+      Math.abs(sunPos.z - lastShadowSunZ) > 0.15 ||
+      Math.abs(sunAng - lastShadowSunAng) > 0.003;
+    if (!moving && !playerShift && !breachedNow && !shadowForce && !shadowDirty && !sunMoved) return;
+    if (shadowForce || breachedNow || shadowDirty || playerShift || sunMoved || now - lastShadowMs >= interval) {
       renderer.shadowMap.needsUpdate = true;
       shadowDirty = false;
       shadowForce = false;
@@ -786,6 +813,8 @@
       lastShadowFrame = shadowFrame;
       lastShadowSunX = sunPos.x; lastShadowSunY = sunPos.y; lastShadowSunZ = sunPos.z;
       lastShadowSunAng = sunAng;
+      lastShadowCamX = cx; lastShadowCamZ = cz;
+      lastShadowBreachN = brN;
       shadowStats.commits++;
       if (moving) shadowStats.movingCommits++;
     }

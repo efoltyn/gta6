@@ -6872,6 +6872,9 @@
       // for the mist/spray) — severing the actual head trusts only the explicit
       // signals, or an RPG would decapitate every victim it ALSO de-limbs.
       if (boom || cause === "explosion") {
+        if (CBZ.blastScorch && ctx.imp && ctx.imp.fromX != null) {
+          try { CBZ.blastScorch(ctx.imp.fromX, (ctx.ped && ctx.ped.pos ? ctx.ped.pos.y : 0), ctx.imp.fromZ, 2.8); } catch (e) {}
+        }
         // Limbs lost scale with proximity, but ordinary blast deaths stay
         // whole. Only the blast seat can take two; edge victims usually keep
         // every joint and simply ragdoll from the pressure wave.

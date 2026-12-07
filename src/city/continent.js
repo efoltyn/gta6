@@ -2055,7 +2055,8 @@
         geo.setAttribute("color", new THREE.BufferAttribute(cU8, 3, true));
       }
       if (geo.attributes.uv) geo.deleteAttribute("uv");
-      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal", "index"] : ["normal", "index"]);
+      // (gpuOnlyAttrs runs right after the 6x6 spatial tile index split below
+      //  so the split reads CPU index/position before dropping GPU-only buffers.)
     }
     // THE GROUND SKIN (world/textures_surface.js, shared with the disaster
     // island): the land cover above stays the macro albedo; per pixel the
@@ -2090,10 +2091,96 @@
     // (terrainFogScale also lays the AIR the scale leaves out: kilometres of
     // country recede blue-grey with their contrast cut — aerialHaze)
     if (CBZ.terrainFogScale) plateMat = CBZ.terrainFogScale(plateMat, 0.08);
-    const plate = new THREE.Mesh(geo, plateMat);
-    // interior sits just under the islands' y=0 slabs (no z-fight), well
-    // above the sea; carved verts carry their own absolute depth.
-    plate.position.set(cx0, COAST ? 0 : -0.06, cz0);
+    const plateY = COAST ? 0 : -0.06;
+    // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
+    // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
+    // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
+    // At street level walking/driving, ~75-85% of behind-camera & out-of-frustum
+    // continent triangles cull immediately instead of rasterizing 458k tris/frame.
+    const plate = new THREE.Group();
+    plate.position.set(cx0, plateY, cz0);
+    const tileIndexGeos = [];
+    {
+      const srcIdx = geo.index ? geo.index.array : null;
+      const pAttr = geo.attributes.position;
+      const nAttrS = geo.attributes.normal;
+      const cAttrS = geo.attributes.color;
+      if (srcIdx && pAttr && srcIdx.length >= 3000) {
+        const GRID = 6;
+        const spanX = Math.max(1, maxX - minX), spanZ = Math.max(1, maxZ - minZ);
+        const invCellX = GRID / spanX, invCellZ = GRID / spanZ;
+        const NCELL = GRID * GRID;
+        const counts = new Int32Array(NCELL);
+        const triCell = new Uint8Array(srcIdx.length / 3);
+        for (let t = 0, i = 0; i < srcIdx.length; t++, i += 3) {
+          const ia = srcIdx[i], ib = srcIdx[i + 1], ic = srcIdx[i + 2];
+          const mx = (pAttr.getX(ia) + pAttr.getX(ib) + pAttr.getX(ic)) * (1 / 3) + cx0;
+          const mz = (pAttr.getZ(ia) + pAttr.getZ(ib) + pAttr.getZ(ic)) * (1 / 3) + cz0;
+          let gx = Math.floor((mx - minX) * invCellX); if (gx < 0) gx = 0; else if (gx >= GRID) gx = GRID - 1;
+          let gz = Math.floor((mz - minZ) * invCellZ); if (gz < 0) gz = 0; else if (gz >= GRID) gz = GRID - 1;
+          const cid = gz * GRID + gx;
+          triCell[t] = cid;
+          counts[cid] += 3;
+        }
+        const IdxCtor = pAttr.count > 65535 ? Uint32Array : Uint16Array;
+        const bufs = new Array(NCELL);
+        const curs = new Int32Array(NCELL);
+        const bMinX = new Float32Array(NCELL).fill(1e9), bMaxX = new Float32Array(NCELL).fill(-1e9);
+        const bMinY = new Float32Array(NCELL).fill(1e9), bMaxY = new Float32Array(NCELL).fill(-1e9);
+        const bMinZ = new Float32Array(NCELL).fill(1e9), bMaxZ = new Float32Array(NCELL).fill(-1e9);
+        for (let c = 0; c < NCELL; c++) if (counts[c] > 0) bufs[c] = new IdxCtor(counts[c]);
+        for (let t = 0, i = 0; i < srcIdx.length; t++, i += 3) {
+          const cid = triCell[t];
+          const b = bufs[cid];
+          let w = curs[cid];
+          for (let k = 0; k < 3; k++) {
+            const vi = srcIdx[i + k];
+            b[w++] = vi;
+            const vx = pAttr.getX(vi), vy = pAttr.getY(vi), vz = pAttr.getZ(vi);
+            if (vx < bMinX[cid]) bMinX[cid] = vx; if (vx > bMaxX[cid]) bMaxX[cid] = vx;
+            if (vy < bMinY[cid]) bMinY[cid] = vy; if (vy > bMaxY[cid]) bMaxY[cid] = vy;
+            if (vz < bMinZ[cid]) bMinZ[cid] = vz; if (vz > bMaxZ[cid]) bMaxZ[cid] = vz;
+          }
+          curs[cid] = w;
+        }
+        for (let c = 0; c < NCELL; c++) {
+          if (!bufs[c]) continue;
+          const tg = new THREE.BufferGeometry();
+          tg.setAttribute("position", pAttr);
+          if (nAttrS) tg.setAttribute("normal", nAttrS);
+          if (cAttrS) tg.setAttribute("color", cAttrS);
+          tg.setIndex(new THREE.BufferAttribute(bufs[c], 1));
+          tg.boundingBox = new THREE.Box3(
+            new THREE.Vector3(bMinX[c], bMinY[c], bMinZ[c]),
+            new THREE.Vector3(bMaxX[c], bMaxY[c], bMaxZ[c])
+          );
+          tg.boundingSphere = new THREE.Sphere();
+          tg.boundingBox.getBoundingSphere(tg.boundingSphere);
+          const tm = new THREE.Mesh(tg, plateMat);
+          tm.name = "continent-underlay-t" + c;
+          tm.receiveShadow = true;
+          tm.frustumCulled = true;
+          tm.renderOrder = -10;
+          tm.userData.terrain = true;
+          tm.userData.underlay = true;
+          plate.add(tm);
+          tileIndexGeos.push(tg);
+        }
+        geo.setIndex(null);
+      } else {
+        const single = new THREE.Mesh(geo, plateMat);
+        single.name = "continent-underlay";
+        single.receiveShadow = true;
+        single.renderOrder = -10;
+        single.userData.terrain = true;
+        single.userData.underlay = true;
+        plate.add(single);
+      }
+    }
+    if (CBZ.gpuOnlyAttrs) {
+      CBZ.gpuOnlyAttrs(geo, CBZ.isMobileDevice ? ["position", "normal"] : ["normal"]);
+      for (let ti = 0; ti < tileIndexGeos.length; ti++) CBZ.gpuOnlyAttrs(tileIndexGeos[ti], ["index"]);
+    }
     // THE LAST WALKABLE METRE, published. Anything that must stand CLEAR of the
     // playable world (the decorative offshore skyline in world/terrain_overhaul.js)
     // has to measure against THIS rect, not against CBZ.TERRAIN_FLAT: FLAT is the

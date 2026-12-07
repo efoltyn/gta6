@@ -355,8 +355,10 @@
     if (!tradesWired) tradesWired = wireTrades();
     if (!staffOn() || !posts.length) return;
     staffAcc += dt || 0;
-    if (staffAcc < 0.45) return;                 // ~2 Hz: nobody can tell, and it is free
+    if (staffAcc < 0.6) return;                  // ~1.7 Hz: nobody can tell, and avoids spikes
     staffAcc = 0;
+    const _pl = CBZ.player;
+    if (_pl && ((_pl._aircraft && _pl.pos && _pl.pos.y > 40) || (_pl.driving && Math.abs(_pl.speed || 0) > 14))) return;
     const P = playerPos();
     if (!P) return;
     const roster = CBZ.cityPeds;
@@ -364,24 +366,17 @@
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
     for (let i = 0; i < posts.length; i++) {
       const p = posts[i];
-      // the thing this job is attached to went away (a stolen tug, a demolished
-      // stand): the post goes with it, and it is not a "lost" body.
       if (p.alive) { let ok = true; try { ok = !!p.alive(p); } catch (e) { ok = false; } if (!ok) { dropPost(p, "gone"); continue; } }
       const ped = p.ped;
       if (ped) {
-        // SHOT stays vacant. SWEPT comes back. That is the whole difference
-        // between a consequence and a bug.
         if (ped.dead) { p.lost = true; dropPost(p, "dead"); continue; }
-        // (asleep on the phone budget, peds.js `_dormant`, is not swept: still his)
         if (roster && !ped._dormant && roster.indexOf(ped) < 0) { dropPost(p, "swept"); continue; }
         if (ped.player || ped.driving) continue;   // somebody else owns this body now
         const dx = ped.pos ? ped.pos.x - P.x : p.x - P.x, dz = ped.pos ? ped.pos.z - P.z : p.z - P.z;
-        // past his post's range, and out of sight (fitout's 48 m is indoors,
-        // in plain view down a corridor): never taken away while seen
         if (dx * dx + dz * dz > p.far * p.far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
         continue;
       }
-      if (p.lost || manned >= 2) continue;
+      if (p.lost || manned >= 1) continue;
       postAt(p);
       const dx = p.x - P.x, dz = p.z - P.z;
       if (dx * dx + dz * dz > p.near * p.near) continue;

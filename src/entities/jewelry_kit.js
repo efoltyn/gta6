@@ -1302,12 +1302,17 @@
   }
   let _lastT = 0;
   const _sv = new THREE.Vector3(), _sq = new THREE.Quaternion();
+  let _jkLodAcc = 0;
   function tick() {
     const t = nowS();
     let dt = _lastT ? t - _lastT : 0.016;
     _lastT = t;
     if (dt <= 0) return;
     dt = Math.min(dt, 1 / 20);
+    const _pl = CBZ.player;
+    // Flying high or driving fast: millimeter necklaces/pendants are sub-pixel;
+    // skip LOD sweeps & pendulum physics completely (kills 37 ms spikes + GC).
+    if (_pl && ((_pl._aircraft && _pl.pos && _pl.pos.y > 35) || (_pl.driving && Math.abs(_pl.speed || 0) > 12))) return;
     if (!_env) jewelEnv();
     _buildBudget = 1;
     if (pending.size) {
@@ -1320,46 +1325,51 @@
     _fpT -= dt;
     if (_fpT <= 0) { _fpT = 0.5; wrapFpHands(); if (_playerRing || fpHandsR.some(function (h) { return h.userData.jewelRing; })) syncFpRings(); }
     const cam = camPos();
-    // ---- LOD
-    necklaces.forEach(function (grp) {
-      const J = grp.userData.jewel;
-      if (!J || !J.rec) { necklaces.delete(grp); return; }
-      if (!grp.parent) { release(grp); return; }                 // stripped without a release (a portrait): drop its cache ref
-      let far = false;
-      if (cam) {
-        const e = grp.matrixWorld.elements, dx = e[12] - cam[0], dy = e[13] - cam[1], dz = e[14] - cam[2];
-        far = dx * dx + dy * dy + dz * dz > LOD_NEAR * LOD_NEAR;
-      }
-      if (far !== J.far) {
-        J.far = far;
-        J.chain.geometry = far ? J.rec.far : J.rec.near;
-        if (J.stones) J.stones.visible = !far;
-        if (far) J.chain.material = mat(J.rec.style === "riviera" ? "ice" : (CHAIN[J.rec.style] || CHAIN.curb).finish);
-        else J.chain.material = mat((CHAIN[J.rec.style] || CHAIN.curb).finish);
-      }
-    });
-    // ---- pendulums
+    // ---- LOD (4 Hz is plenty — prevents per-frame traversal of every necklace)
+    _jkLodAcc += dt;
+    if (_jkLodAcc >= 0.25) {
+      _jkLodAcc = 0;
+      necklaces.forEach(function (grp) {
+        const J = grp.userData.jewel;
+        if (!J || !J.rec) { necklaces.delete(grp); return; }
+        if (!grp.parent) { release(grp); return; }                 // stripped without a release (a portrait): drop its cache ref
+        let far = false;
+        if (cam) {
+          const e = grp.matrixWorld.elements, dx = e[12] - cam[0], dy = e[13] - cam[1], dz = e[14] - cam[2];
+          far = dx * dx + dy * dy + dz * dz > LOD_NEAR * LOD_NEAR;
+        }
+        if (far !== J.far) {
+          J.far = far;
+          J.chain.geometry = far ? J.rec.far : J.rec.near;
+          if (J.stones) J.stones.visible = !far;
+          if (far) J.chain.material = mat(J.rec.style === "riviera" ? "ice" : (CHAIN[J.rec.style] || CHAIN.curb).finish);
+          else J.chain.material = mat((CHAIN[J.rec.style] || CHAIN.curb).finish);
+        }
+      });
+    }
+    // ---- pendulums (zero-alloc scalar state instead of per-frame [x,y,z] arrays)
+    const swingLim2 = Math.min(SWING_D, 18) * Math.min(SWING_D, 18);
     swingers.forEach(function (pv) {
       const W = pv.userData.swing;
       if (!pv.parent || !W.anchor) { if (!pv.parent) swingers.delete(pv); return; }
       const e = W.anchor.matrixWorld.elements;
       if (cam) {
         const dx = e[12] - cam[0], dy = e[13] - cam[1], dz = e[14] - cam[2];
-        if (dx * dx + dy * dy + dz * dz > SWING_D * SWING_D) return;
+        if (dx * dx + dy * dy + dz * dz > swingLim2) return;
       }
       if (!attached(pv)) return;
       // world acceleration of the body (finite differences, smoothed)
       const px = e[12], py = e[13], pz = e[14];
       let ax = 0, ay = 0, az = 0;
-      if (W.pv) {
-        const vx = (px - W.pv[0]) / dt, vy = (py - W.pv[1]) / dt, vz = (pz - W.pv[2]) / dt;
-        if (W.pa) { ax = (vx - W.pa[0]) / dt; ay = (vy - W.pa[1]) / dt; az = (vz - W.pa[2]) / dt; }
-        W.pa = [vx, vy, vz];
+      if (W._hasPv) {
+        const vx = (px - W._pvx) / dt, vy = (py - W._pvy) / dt, vz = (pz - W._pvz) / dt;
+        if (W._hasPa) { ax = (vx - W._pax) / dt; ay = (vy - W._pay) / dt; az = (vz - W._paz) / dt; }
+        W._pax = vx; W._pay = vy; W._paz = vz; W._hasPa = true;
       }
-      W.pv = [px, py, pz];
+      W._pvx = px; W._pvy = py; W._pvz = pz; W._hasPv = true;
       const am = Math.hypot(ax, ay, az);
       if (am > 25) { ax *= 25 / am; ay *= 25 / am; az *= 25 / am; }
-      if (!(am < 1e6)) { ax = ay = az = 0; W.pa = null; }
+      if (!(am < 1e6)) { ax = ay = az = 0; W._hasPa = false; }
       // effective gravity (world), into the anchor's frame (rotation only)
       const gx = -ax * 0.6, gy = -9.81 - ay * 0.6, gz = -az * 0.6;
       const c0 = Math.hypot(e[0], e[1], e[2]) || 1, c1 = Math.hypot(e[4], e[5], e[6]) || 1, c2 = Math.hypot(e[8], e[9], e[10]) || 1;

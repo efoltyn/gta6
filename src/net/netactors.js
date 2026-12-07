@@ -46,6 +46,7 @@
     const ch = CBZ.makeCharacter({ legs: s.legs, torso: s.torso, collar: s.torso, arms: s.torso, skin: s.skin, hair: s.hair, shoes: 0x2b2b2b });
     R.ch = R.char = ch;
     R.group = ch.group;
+    R.group.userData._pedOwned = true;
     R.pos = ch.group.position;
     const roleName = (R.role || "").toLowerCase();
     const tagText = R.name + (roleName && roleName !== "civ" ? " · " + roleName.toUpperCase() : "");

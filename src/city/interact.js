@@ -1668,8 +1668,9 @@
   // ---- auto-loot: walk over (or drive over) a body and it's looted, no key.
   //      Runs on foot AND while driving, every frame, ignoring the menu state. ----
   const LOOT_R = 2.6;
-  CBZ.onUpdate(38, function () {
+  (CBZ.onHz ? CBZ.onHz : function (_hz, o, f) { CBZ.onUpdate(o, f); })(10, 38, function () {
     if (g.mode !== "city" || g.state !== "playing" || CBZ.player.dead) return;
+    if (CBZ.player._aircraft && CBZ.player.pos && CBZ.player.pos.y > 10) return;
     if (!CBZ.cityNearestCorpse || !CBZ.cityLootCorpse) return;
     if (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) return;     // cuffed: no hands to go through his pockets
     const px = CBZ.player.pos.x, pz = CBZ.player.pos.z;

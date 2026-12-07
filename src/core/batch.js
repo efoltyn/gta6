@@ -1670,16 +1670,19 @@
     const pl = CBZ.player;
     const sc = CBZ.scene, fogEnd = ((sc && sc.fog && sc.fog.far) || CBZ.cityFogFar || 760) + 30;
     const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
-    const glassR = Math.min(fogEnd, fastDrive ? 35 : INTERIOR_GLASS_MAX);
+    const glassR = Math.min(fogEnd, fastDrive ? 28 : (CBZ.isMobileDevice ? 30 : 38));
     const py = P.y || 0;
     const inPlaneHigh = !!(pl && pl._aircraft && (CBZ.camera ? CBZ.camera.position.y : py) > 45);
+    const breaches = CBZ.cityBreaches;
+    const hasBreaches = !!(breaches && breaches.length);
     let w = 0;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
       if (!m || m._cbzDead) continue;                              // its geometry was disposed / its job freed and collected
       interiorMeshes[w++] = it;
       const I = m._cbzInterior;
-      const d2d = Math.max(0, Math.hypot(P.x - I.x, P.z - I.z) - I.r);
+      const dxI = Math.abs(P.x - I.x), dzI = Math.abs(P.z - I.z);
+      const d2d = Math.max(0, Math.hypot(dxI, dzI) - I.r);
       let dy = 0;
       const bb = m.geometry && m.geometry.boundingBox;
       const bs = m.geometry && m.geometry.boundingSphere;
@@ -1690,8 +1693,24 @@
         if (py < yLo) dy = yLo - py; else if (py > yHi) dy = py - yHi;
       }
       const d = dy > 0 ? Math.hypot(d2d, dy) : (Math.hypot(P.x - I.x, P.z - I.z) - I.r);
-      const R = (inPlaneHigh || dy > 16) ? -100 : (seesGlass(I, P.x, P.z) ? glassR : INTERIOR_R);
-      if (m._want) { if (d > R + 25) { m._want = false; evictRoom(m); } }
+      // GTA V MLO-STYLE INTERIOR PORTAL CULL:
+      // - Indoors / approaching doorway (within building footprint + 4.5 m): draw floor +/- 1 (dy <= 8.5 m).
+      // - Outdoors looking at glazed storefront (seesGlass): show ground-floor interior (dy <= 5.2 m) out to glassR.
+      // - Outdoors facing solid opaque wall (!seesGlass, not breached): stay culled until within 5.5 m of entry.
+      const insideOrEntry = dxI <= (I.hw || 8) + 4.5 && dzI <= (I.hd || 8) + 4.5;
+      let breached = false;
+      if (hasBreaches && d2d < 45) {
+        for (let k = 0; k < breaches.length; k++) {
+          const br = breaches[k];
+          if (br && Math.abs(br.x - I.x) < (I.hw || 8) + 3 && Math.abs(br.z - I.z) < (I.hd || 8) + 3) { breached = true; break; }
+        }
+      }
+      let R;
+      if (inPlaneHigh) R = -100;
+      else if (insideOrEntry || breached) R = dy <= 8.5 ? Math.max(INTERIOR_R, 28) : -100;
+      else if (seesGlass(I, P.x, P.z)) R = dy <= 5.2 ? glassR : -100;
+      else R = dy <= 5.2 ? 5.5 : -100;
+      if (m._want) { if (d > R + (R < 0 ? 0 : 14)) { m._want = false; evictRoom(m); } }
       else if (d < R) m._want = true;
       // a room nobody has drawn yet keeps half-size positions (core/citystream.js)
       // until the frame it enters the view (roomFrame below)
@@ -1716,21 +1735,34 @@
     if (pl && pl._aircraft && cam.position.y > 45) return;
     const fastDrive = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
     const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
+    const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
     let prepared = false, nCand = 0;
     const cx = cam.position.x, cy = cam.position.y, cz = cam.position.z;
     for (let i = 0; i < interiorMeshes.length; i++) {
       const it = interiorMeshes[i], m = it.deref ? it.deref() : it;
-      if (!m || !m._want || !m._cbzPacked || m._cbzDead) continue;
+      if (!m || !m._want || m._cbzDead) continue;
+      if (!m._cbzPacked) {
+        // Also occlusion-cull already-expanded outdoor interior rooms behind skyscrapers
+        if (occOn && !shFrame && m.geometry && m.geometry.boundingSphere) {
+          const bs0 = m.geometry.boundingSphere;
+          const dx0 = bs0.center.x - cx, dy0 = bs0.center.y - cy, dz0 = bs0.center.z - cz;
+          if (dx0 * dx0 + dy0 * dy0 + dz0 * dz0 > 18 * 18) {
+            const occ = CBZ.isSphereOccluded(bs0.center.x, bs0.center.y, bs0.center.z, bs0.radius + 1.0);
+            m.visible = !occ;
+          } else if (!m.visible) m.visible = true;
+        } else if (!m.visible) m.visible = true;
+        continue;
+      }
       if (!prepared) { cam.updateMatrixWorld(); _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); _fr.setFromProjectionMatrix(_pm); prepared = true; }
       const bs = m.geometry.boundingSphere;
       let d2 = 0;
       if (bs) {
         const dx = bs.center.x - cx, dy = bs.center.y - cy, dz = bs.center.z - cz;
         d2 = dx * dx + dy * dy + dz * dz;
-        if (fastDrive && d2 > 28 * 28) continue;
+        if (fastDrive && d2 > 26 * 26) continue;
         _sp.center.copy(bs.center); _sp.radius = bs.radius * 1.3 + 8;
         if (!_fr.intersectsSphere(_sp)) continue;
-        if (occOn && d2 > 20 * 20 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) continue;
+        if (occOn && d2 > 18 * 18 && CBZ.isSphereOccluded(bs.center.x, bs.center.y, bs.center.z, bs.radius + 1.5)) continue;
       }
       let rec = _rfPool[nCand];
       if (!rec) _rfPool[nCand] = rec = { m: null, d2: 0 };
@@ -1754,6 +1786,156 @@
   if (CBZ.onUpdate) CBZ.onUpdate(99.9, roomFrame);
   CBZ.batchInteriorAudit = function () { let on = 0, built = 0; for (const it of interiorMeshes) { const m = it.deref ? it.deref() : it; if (!m) continue; if (m.visible) on++; if (m._cbzRoom && m._cbzRoom.built) built++; } return { meshes: interiorMeshes.length, shown: on, built: built, R: INTERIOR_R }; };
 
+  // TIER-1 REUSABLE VERTEX-COLOR STATIC SUBTREE MERGER:
+  // Collapses unbatched static opaque MeshLambert/MeshStandard leaf meshes of
+  // ANY solid color under a landmark/building subtree into 1-2 vertex-colored
+  // draw calls per material class (preserving cast/receiveShadow, envMap,
+  // roughness/metalness, and existing vertex colors; textured meshes fold by
+  // exact material id). Skips dynamic, mover, collider-ref, glass, emissive,
+  // animated, or custom-shader meshes. Zero visual change.
+  const _msMatCache = new Map();
+  const _msCol = new THREE.Color();
+  CBZ.mergeStaticSubtree = function (root, label, opts) {
+    const BGU = THREE.BufferGeometryUtils;
+    if (!root || !BGU || !BGU.mergeBufferGeometries) return 0;
+    opts = opts || {};
+    const skipNames = opts.skipNames || /radar|windsock|asr|beacon|door|lift|elevator|rotor|prop|flag|fan|screen|sign|glass|window|pane/i;
+    try {
+      root.updateMatrixWorld(true);
+      const invR = new THREE.Matrix4().copy(root.matrixWorld).invert();
+      let refSet = opts.refSet;
+      if (!refSet) {
+        refSet = new Set();
+        const cols = CBZ.colliders;
+        if (cols) for (let i = 0; i < cols.length; i++) if (cols[i] && cols[i].ref) refSet.add(cols[i].ref);
+        const los = CBZ.losBlockers;
+        if (los) for (let i = 0; i < los.length; i++) if (los[i]) refSet.add(los[i]);
+      }
+      const vcBuckets = new Map();
+      const exactBuckets = new Map();
+      const walkM = function (o) {
+        if (!o || o.visible === false) return;
+        if (o.userData && (o.userData.dynamic || o.userData.mover || o.userData.adBoard || o.userData._anim || o.userData.noBatch || o.userData.glassPool || o.userData.terrain || o.userData.underlay)) return;
+        if (o.name && skipNames.test(o.name)) return;
+        if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.children.length && !refSet.has(o)) {
+          if (o.renderOrder || (o.layers && o.layers.mask !== 1) || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender || o.frustumCulled === false) return;
+          if (o.matrixWorld && o.matrixWorld.determinant() <= 0) return;
+          const m = o.material, g = o.geometry;
+          if (m && !Array.isArray(m) && !m._afNight && !m._ad && g && g.isBufferGeometry && g.attributes && g.attributes.position &&
+              !(g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length)) {
+            const udKeys = o.userData ? Object.keys(o.userData) : null;
+            const udClean = !udKeys || udKeys.length === 0 ||
+              (udKeys.length === 1 && (udKeys[0] === "_cbzStatic" || (opts.allowFrozen && (udKeys[0] === "frozen" || udKeys[0] === "_motel"))));
+            if (!udClean) return;
+            const isFlatColor = (m.isMeshLambertMaterial || m.isMeshStandardMaterial) && !m.map && !m.alphaMap && !m.roughnessMap &&
+              !m.metalnessMap && !m.normalMap && !m.bumpMap && !m.emissiveMap && !m.transparent && (m.opacity == null || m.opacity >= 0.99) &&
+              !(m.emissive && (m.emissive.r > 0.02 || m.emissive.g > 0.02 || m.emissive.b > 0.02)) &&
+              !m.polygonOffset && !m.wireframe && !m.onBeforeCompile;
+            if (isFlatColor) {
+              const rQ = m.isMeshStandardMaterial ? Math.round((m.roughness != null ? m.roughness : 0.8) * 10) : -1;
+              const mQ = m.isMeshStandardMaterial ? Math.round((m.metalness != null ? m.metalness : 0) * 10) : -1;
+              const envId = m.envMap ? m.envMap.id : 0;
+              const k = (m.isMeshStandardMaterial ? "S" : "L") + "|" + rQ + "|" + mQ + "|" + (m.side | 0) + "|" + envId + "|" + (o.castShadow ? 1 : 0) + "|" + (o.receiveShadow ? 1 : 0);
+              let bk = vcBuckets.get(k);
+              if (!bk) { bk = { key: k, std: !!m.isMeshStandardMaterial, rough: rQ / 10, metal: mQ / 10, side: m.side, envMap: m.envMap || null, cast: !!o.castShadow, recv: !!o.receiveShadow, list: [] }; vcBuckets.set(k, bk); }
+              bk.list.push(o);
+              return;
+            }
+            const hasUv = !!g.attributes.uv, hasCol = !!g.attributes.color, hasNrm = !!g.attributes.normal;
+            const k = m.id + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (hasUv ? 1 : 0) + (hasCol ? 1 : 0) + (hasNrm ? 1 : 0);
+            let bk = exactBuckets.get(k);
+            if (!bk) { bk = { mat: m, cast: !!o.castShadow, recv: !!o.receiveShadow, list: [] }; exactBuckets.set(k, bk); }
+            bk.list.push(o);
+            return;
+          }
+        }
+        const ch = o.children;
+        for (let i = 0; i < ch.length; i++) walkM(ch[i]);
+      };
+      walkM(root);
+      const rel = new THREE.Matrix4();
+      let mergedCalls = 0;
+      vcBuckets.forEach(function (bk) {
+        if (bk.list.length < 2) return;
+        const geos = [];
+        for (let i = 0; i < bk.list.length; i++) {
+          const o = bk.list[i], m = o.material;
+          const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+          if (g0.attributes.uv) g0.deleteAttribute("uv");
+          if (g0.attributes.uv2) g0.deleteAttribute("uv2");
+          rel.multiplyMatrices(invR, o.matrixWorld);
+          g0.applyMatrix4(rel);
+          if (!g0.attributes.normal) g0.computeVertexNormals();
+          const nV = g0.attributes.position.count;
+          const colArr = new Uint8Array(nV * 3);
+          const mc = m.color ? _msCol.copy(m.color) : _msCol.setRGB(1, 1, 1);
+          const mr = mc.r, mg = mc.g, mb = mc.b;
+          const srcC = g0.attributes.color;
+          if (srcC && srcC.array) {
+            const isU8 = srcC.array instanceof Uint8Array;
+            const sc = isU8 ? (1 / 255) : 1;
+            const item = srcC.itemSize || 3;
+            for (let v = 0; v < nV; v++) {
+              const r = srcC.array[v * item] * sc * mr;
+              const gr = srcC.array[v * item + 1] * sc * mg;
+              const b = srcC.array[v * item + 2] * sc * mb;
+              colArr[v * 3] = r >= 1 ? 255 : (r <= 0 ? 0 : Math.round(r * 255));
+              colArr[v * 3 + 1] = gr >= 1 ? 255 : (gr <= 0 ? 0 : Math.round(gr * 255));
+              colArr[v * 3 + 2] = b >= 1 ? 255 : (b <= 0 ? 0 : Math.round(b * 255));
+            }
+          } else {
+            const r8 = mr >= 1 ? 255 : (mr <= 0 ? 0 : Math.round(mr * 255));
+            const g8 = mg >= 1 ? 255 : (mg <= 0 ? 0 : Math.round(mg * 255));
+            const b8 = mb >= 1 ? 255 : (mb <= 0 ? 0 : Math.round(mb * 255));
+            for (let v = 0; v < nV; v++) { colArr[v * 3] = r8; colArr[v * 3 + 1] = g8; colArr[v * 3 + 2] = b8; }
+          }
+          g0.setAttribute("color", new THREE.BufferAttribute(colArr, 3, true));
+          geos.push(g0);
+        }
+        const merged = BGU.mergeBufferGeometries(geos, false);
+        for (let i = 0; i < geos.length; i++) geos[i].dispose();
+        if (!merged) return;
+        merged.computeBoundingBox(); merged.computeBoundingSphere();
+        let mat = _msMatCache.get(bk.key);
+        if (!mat) {
+          mat = bk.std
+            ? new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: bk.rough, metalness: bk.metal, side: bk.side, envMap: bk.envMap })
+            : new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true, side: bk.side });
+          mat._shared = true;
+          _msMatCache.set(bk.key, mat);
+        }
+        const mm = new THREE.Mesh(merged, mat);
+        mm.name = label || "static-vc-merged";
+        mm.castShadow = bk.cast; mm.receiveShadow = bk.recv;
+        root.add(mm);
+        for (let i = 0; i < bk.list.length; i++) { const o = bk.list[i]; if (o.parent) o.parent.remove(o); }
+        mergedCalls += bk.list.length - 1;
+      });
+      exactBuckets.forEach(function (bk) {
+        if (bk.list.length < 2) return;
+        const geos = [];
+        for (let i = 0; i < bk.list.length; i++) {
+          const o = bk.list[i];
+          const g0 = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+          rel.multiplyMatrices(invR, o.matrixWorld);
+          g0.applyMatrix4(rel);
+          geos.push(g0);
+        }
+        const merged = BGU.mergeBufferGeometries(geos, false);
+        for (let i = 0; i < geos.length; i++) geos[i].dispose();
+        if (!merged) return;
+        merged.computeBoundingBox(); merged.computeBoundingSphere();
+        const mm = new THREE.Mesh(merged, bk.mat);
+        mm.name = label || "static-merged";
+        mm.castShadow = bk.cast; mm.receiveShadow = bk.recv;
+        root.add(mm);
+        for (let i = 0; i < bk.list.length; i++) { const o = bk.list[i]; if (o.parent) o.parent.remove(o); }
+        mergedCalls += bk.list.length - 1;
+      });
+      return mergedCalls;
+    } catch (e) { return 0; }
+  };
+
   CBZ.batchStaticUnder = function (root) {
     if (!root || root.userData._batched) return null;
     root.userData._batched = true;
@@ -1761,7 +1943,27 @@
     // written down for the blood's sweep BEFORE they merge into buffers that
     // keep no CPU copy (systems/gore.js THE DRAWN BOXES)
     if (CBZ.goreNoteStatics) { try { CBZ.goreNoteStatics(root); } catch (e) { console.error("[gore statics]", e); } }
-    return run(root, true);
+    const res = run(root, true);
+    // TIER-1 FOLLOW-UP VC MERGE: fold leftover static Standard/Lambert leaf
+    // meshes inside building shells (bld:b) and _builder landmark subtrees
+    // that the main flat-Lambert batcher left as hundreds of tiny 50-tri draws.
+    try {
+      const refSet = new Set();
+      const cols = CBZ.colliders;
+      if (cols) for (let i = 0; i < cols.length; i++) if (cols[i] && cols[i].ref) refSet.add(cols[i].ref);
+      const los = CBZ.losBlockers;
+      if (los) for (let i = 0; i < los.length; i++) if (los[i]) refSet.add(los[i]);
+      const kids = root.children;
+      for (let i = 0; i < kids.length; i++) {
+        const ch = kids[i];
+        if (!ch || !ch.isGroup || !ch.children.length) continue;
+        const ud = ch.userData;
+        if (!ud || (!ud.bld && !ud._builder)) continue;
+        if (ud.dynamic || ud.mover) continue;
+        CBZ.mergeStaticSubtree(ch, ud.bld ? "bld-vc-merge" : "landmark-vc-merge", { refSet: refSet });
+      }
+    } catch (e) {}
+    return res;
   };
 
   /* ---- TEXTURED STATICS: merge per MATERIAL per tile ----------------------

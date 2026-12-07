@@ -408,7 +408,7 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = 80;
+    const TRIM_SECT = 64;
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
@@ -423,6 +423,7 @@
         if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
         const sp = Math.max(r.hw, r.hh, r.hd); if (sp > span) span = sp;
       }
+      geo.boundingBox = new THREE.Box3(new THREE.Vector3(nx - span, ny - span, nz - span), new THREE.Vector3(xx + span, xy + span, xz + span));
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2), Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1);
       const im = new THREE.InstancedMesh(geo, m, recs.length);
       for (let i = 0; i < recs.length; i++) {
@@ -437,8 +438,8 @@
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
       // Tiny 2 cm window mullions & glazing bars are sub-pixel (<0.4 px) past
-      // 85 m on desktop (65 m on mobile); 80 m sectors let instcull drop distant blocks.
-      im.userData.drawDist = CBZ.isMobileDevice ? 65 : 85;
+      // 72 m on desktop (58 m on mobile); 64 m sectors let instcull + occlusion drop distant blocks.
+      im.userData.drawDist = CBZ.isMobileDevice ? 58 : 72;
       root.add(im); glassPools.push(im);
     });
   }
@@ -3806,12 +3807,19 @@
       if (burstQ.length) dropBursts();
       return;
     }
-    // fold any freshly-registered panes into instanced pools (first city frame
-    // for the main build; later generations for the expansion island).
-    if (pendingGlass.length) buildGlassPools();
-    if (pendingTrim.length) buildTrimPools();
-    if (pendingMasonry.length) buildMasonryPools();
-    if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    // fold freshly-registered pools (during live play, slice at most 1 pool
+    // type per frame so streaming a new town never spikes 29 ms on one frame).
+    if (CBZ.game.state === "playing") {
+      if (pendingGlass.length) buildGlassPools();
+      else if (pendingTrim.length) buildTrimPools();
+      else if (pendingMasonry.length) buildMasonryPools();
+      else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    } else {
+      if (pendingGlass.length) buildGlassPools();
+      if (pendingTrim.length) buildTrimPools();
+      if (pendingMasonry.length) buildMasonryPools();
+      if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    }
     if (burstQ.length) drainBursts();          // the wide shatters' remaining panes
     // the dusk/dawn LIT-PANE flip — the same hysteresis thresholds as
     // view.js's emissive night pass so the whole night look lands together.

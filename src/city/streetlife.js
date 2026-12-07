@@ -2302,13 +2302,12 @@
       // a thin street after that refills fast, but still only out of sight
       if (target > 0) { spawnTick(!spawnedOnce, liveRows < target * 0.45); spawnedOnce = true; }
     }
-    // the groups: GPU extrapolates every walker smoothly between ticks, so only
-    // close unobstructed groups need 60 Hz; mid/behind/occluded groups step at
-    // 4-12 Hz with full dt (zero visual drop, >50% less streetlife CPU).
+    // the groups: keep visible & fleeing groups smooth (never use 1-frame-stale
+    // occlusion at order 38.5); only strictly behind-camera or high-altitude
+    // groups take a long sleep so GPU extrapolation never overshoots corners.
     const _cam = CBZ.camera, _ce = _cam && _cam.matrixWorld && _cam.matrixWorld.elements;
     let _cfx = 0, _cfz = -1;
     if (_ce) { const _l = Math.hypot(_ce[8], _ce[10]) || 1; _cfx = -_ce[8] / _l; _cfz = -_ce[10] / _l; }
-    const _occ = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const _highAir = !!(CBZ.player && CBZ.player._aircraft && _cam && _cam.position.y > 90);
     for (let g = 0; g < gHi; g++) {
       if (!gUsed[g] || CLOCK < gNext[g]) continue;
@@ -2318,9 +2317,9 @@
       const d = Math.hypot(dx, dz);
       let stepWait;
       if (_highAir) stepWait = 0.45;
-      else if (d < 28) stepWait = 0;
-      else if ((dx * _cfx + dz * _cfz) < -0.3 * d || (_occ && CBZ.isSphereOccluded(gX[g], (gY[g] || 0) + 1.0, gZ[g], 2.5))) stepWait = 0.25;
-      else stepWait = d < 65 ? 0.08 : d < 120 ? 0.18 : 0.35;
+      else if (d < 48 || gMode[g] === MODE.FLEE) stepWait = 0;
+      else if ((dx * _cfx + dz * _cfz) < -0.5 * d) stepWait = 0.25;
+      else stepWait = d < 95 ? 0.05 : 0.14;
       gNext[g] = CLOCK + stepWait;
       if (gdt > 0) tickGroup(g, gdt);
     }

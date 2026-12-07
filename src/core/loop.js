@@ -191,16 +191,18 @@
            deadline sees time reverse); what is now identical between clients is
            the INCREMENT, which is what a deadline is measured in. */
         CBZ.now += step * 1000;
-        for (const u of CBZ.updaters) {
-          try { u.fn(fdt); } catch (err) { console.error("[updater]", err); }
+        const ups = CBZ.updaters;
+        for (let ui = 0, un = ups.length; ui < un; ui++) {
+          try { ups[ui].fn(fdt); } catch (err) { console.error("[updater]", err); }
         }
       }
       const ts0 = CBZ.fmtTime(g.elapsed);
       if (ts0 !== lastTimer) { CBZ.el.timer.textContent = ts0; lastTimer = ts0; }
     } else if (g.state === "playing") {
       g.elapsed += dt;
-      for (const u of CBZ.updaters) {
-        try { u.fn(dt); } catch (err) { console.error("[updater]", err); }
+      const ups = CBZ.updaters;
+      for (let ui = 0, un = ups.length; ui < un; ui++) {
+        try { ups[ui].fn(dt); } catch (err) { console.error("[updater]", err); }
       }
       // write the timer only when the displayed string changes (once/second),
       // not every frame — a per-frame textContent write forces a layout.
@@ -208,8 +210,9 @@
       if (ts !== lastTimer) { CBZ.el.timer.textContent = ts; lastTimer = ts; }
     }
 
-    for (const a of CBZ.always) {
-      try { a.fn(dt); } catch (err) { console.error("[always]", err); }
+    const alws = CBZ.always;
+    for (let ai = 0, an = alws.length; ai < an; ai++) {
+      try { alws[ai].fn(dt); } catch (err) { console.error("[always]", err); }
     }
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------

@@ -7166,7 +7166,19 @@
     return VC.setCarBox(B, car.pos.x, car.pos.z, car.heading || 0, hw, hl);
   }
   const CAR_GRID_CELL = 9;
-  const carGrid = new Map();
+  // TIER-2 ZERO-ALLOC FLAT INT32 SPATIAL HASH GRID for resolveCars():
+  // Eliminates ~150-300 per-frame bucket array allocations + Map.clear() GC churn.
+  const CG_HASH_MASK = 4095;
+  const _cgHead = new Int32Array(4096).fill(-1);
+  let _cgNext = new Int32Array(1024);
+  let _cgKey = new Int32Array(1024);
+  const _cgTouched = new Int32Array(4096);
+  let _cgTouchedN = 0;
+  function _cgClear() {
+    for (let i = 0; i < _cgTouchedN; i++) _cgHead[_cgTouched[i]] = -1;
+    _cgTouchedN = 0;
+  }
+  function _cgHash(gx, gz) { return (((gx * 73856093) ^ (gz * 19349663)) & CG_HASH_MASK); }
   // A BURNT-OUT HULK IS STILL IN THE ROAD. `dead` used to mean "gone next
   // frame", so every collision path in this file skips it — correct then,
   // wrong now that a cook-off leaves a wreck standing for minutes. A husk is
@@ -7191,7 +7203,12 @@
   function resolveCars(dt) {
     const cars = activeCars(), n = cars.length;
     if (!n) return;
-    carGrid.clear();
+    _cgClear();
+    if (_cgNext.length < n) {
+      let sz = _cgNext.length; while (sz < n) sz <<= 1;
+      _cgNext = new Int32Array(sz);
+      _cgKey = new Int32Array(sz);
+    }
     /* A LOAD IN A HOLD IS NOT IN THE DEPENETRATION SOLVE. It is standing
        INSIDE another car's OBB on purpose — that is what "drove into the back"
        means — so leaving it in would make the trailer and its own cargo shove
@@ -7219,20 +7236,23 @@
     for (let i = 0; i < n; i++) {
       const a = cars[i]; if (!solidCar(a) || a._heldBy) continue;
       if (a._crashCD > 0) a._crashCD -= dt;
-      const gx = Math.floor(a.pos.x / CAR_GRID_CELL), gz = Math.floor(a.pos.z / CAR_GRID_CELL);
-      // numeric key (no per-frame string alloc; gx/gz are small at CELL=9) — packs
-      // two ints collision-free for any |coord| < 1024 (offset+stride 4096 > range).
-      const key = (gx + 1024) * 4096 + (gz + 1024), bucket = carGrid.get(key);
-      if (bucket) bucket.push(i); else carGrid.set(key, [i]);
+      const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
+      const key = ((gx + 1024) * 4096 + (gz + 1024)) | 0;
+      const h = _cgHash(gx, gz);
+      if (_cgHead[h] === -1) _cgTouched[_cgTouchedN++] = h;
+      _cgKey[i] = key;
+      _cgNext[i] = _cgHead[h];
+      _cgHead[h] = i;
     }
     for (let i = 0; i < n; i++) {
       if (!_rcAct[i]) continue;                    // the outer car of every pair is a mover
       const a = cars[i];
-      const gx = Math.floor(a.pos.x / CAR_GRID_CELL), gz = Math.floor(a.pos.z / CAR_GRID_CELL);
+      const gx = Math.floor(a.pos.x / CAR_GRID_CELL) | 0, gz = Math.floor(a.pos.z / CAR_GRID_CELL) | 0;
       for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) {
-        const bucket = carGrid.get(((gx + ox) + 1024) * 4096 + ((gz + oz) + 1024)); if (!bucket) continue;
-        for (let bi = 0; bi < bucket.length; bi++) {
-          const j = bucket[bi];
+        const cx = gx + ox, cz = gz + oz;
+        const wantKey = ((cx + 1024) * 4096 + (cz + 1024)) | 0;
+        for (let j = _cgHead[_cgHash(cx, cz)]; j !== -1; j = _cgNext[j]) {
+          if (_cgKey[j] !== wantKey) continue;
           // mover-mover pairs once (from the lower index); mover-parked from the mover
           if (j === i || (j < i && _rcAct[j])) continue;
           const b = cars[j]; if (!solidCar(b)) continue;

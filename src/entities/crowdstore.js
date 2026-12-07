@@ -529,6 +529,94 @@
   const act = new Int32Array(CAP), inAct = new Uint8Array(CAP);
   let nAct = 0;
   function activate(r) { if (!inAct[r]) { inAct[r] = 1; act[nAct++] = r; } }
+  // TIER-3 BANNERLORD / TOTAL WAR OFF-THREAD WEB WORKER PANIC FLOW-FIELD:
+  // When a mortar/RPG/gunfight hits a crowd, an inline Blob Web Worker computes
+  // a 48x48 obstacle-aware 2D escape flow-field around nearby building shells
+  // off the main thread and transfers the Float32Array back zero-copy.
+  const FLOW_N = 48, FLOW_CELL = 5.0; // 240 m x 240 m field around blast
+  let _flowWorker = null, _flowWorkerFailed = false;
+  let _flowVec = null, _flowX0 = 0, _flowZ0 = 0, _flowExp = 0, _flowSeq = 0;
+  function ensureFlowWorker() {
+    if (_flowWorker || _flowWorkerFailed || typeof Worker !== "function" || typeof Blob !== "function" || typeof URL === "undefined") return _flowWorker;
+    try {
+      const code = [
+        "self.onmessage = function (e) {",
+        "  var d = e.data, N = d.n, C = d.cell, x0 = d.x0, z0 = d.z0, fx = d.fx, fz = d.fz, b = d.blds, nb = b ? b.length : 0;",
+        "  var out = new Float32Array(N * N * 2);",
+        "  for (var iz = 0; iz < N; iz++) {",
+        "    var wz = z0 + (iz + 0.5) * C;",
+        "    for (var ix = 0; ix < N; ix++) {",
+        "      var wx = x0 + (ix + 0.5) * C;",
+        "      var vx = wx - fx, vz = wz - fz;",
+        "      var l = Math.hypot(vx, vz) || 1; vx /= l; vz /= l;",
+        "      for (var k = 0; k < nb; k += 4) {",
+        "        var bx = b[k], bz = b[k + 1], hw = b[k + 2] + 2.8, hd = b[k + 3] + 2.8;",
+        "        var dx = wx - bx, dz = wz - bz;",
+        "        var ax = Math.abs(dx), az = Math.abs(dz);",
+        "        if (ax < hw + 4.5 && az < hd + 4.5) {",
+        "          var px = hw + 4.5 - ax, pz = hd + 4.5 - az;",
+        "          var nx = 0, nz = 0, push = 0;",
+        "          if (px < pz) { nx = dx >= 0 ? 1 : -1; push = px / 4.5; }",
+        "          else { nz = dz >= 0 ? 1 : -1; push = pz / 4.5; }",
+        "          if (push > 1.8) push = 1.8;",
+        "          var tx = -nz, tz = nx;",
+        "          if (tx * vx + tz * vz < 0) { tx = -tx; tz = -tz; }",
+        "          vx += nx * push * 1.45 + tx * push * 0.9;",
+        "          vz += nz * push * 1.45 + tz * push * 0.9;",
+        "        }",
+        "      }",
+        "      var m = Math.hypot(vx, vz) || 1;",
+        "      var o = (iz * N + ix) * 2;",
+        "      out[o] = vx / m; out[o + 1] = vz / m;",
+        "    }",
+        "  }",
+        "  self.postMessage({ seq: d.seq, x0: x0, z0: z0, vec: out }, [out.buffer]);",
+        "};"
+      ].join("\n");
+      const url = URL.createObjectURL(new Blob([code], { type: "application/javascript" }));
+      _flowWorker = new Worker(url);
+      _flowWorker.onmessage = function (ev) {
+        const m = ev && ev.data;
+        if (!m || m.seq !== _flowSeq || !m.vec) return;
+        _flowVec = m.vec; _flowX0 = m.x0; _flowZ0 = m.z0;
+      };
+      _flowWorker.onerror = function () { _flowWorkerFailed = true; _flowWorker = null; };
+      URL.revokeObjectURL(url);
+    } catch (e) { _flowWorkerFailed = true; _flowWorker = null; }
+    return _flowWorker;
+  }
+  function dispatchFlowField(fx, fz, secs) {
+    const w = ensureFlowWorker();
+    if (!w) return;
+    const half = FLOW_N * FLOW_CELL * 0.5;
+    const x0 = fx - half, z0 = fz - half;
+    const shells = CBZ.city && CBZ.city.arena && CBZ.city.arena.root && CBZ.city.arena.root.userData && CBZ.city.arena.root.userData.shells;
+    const tmp = [];
+    if (shells) {
+      for (let i = 0; i < shells.length; i++) {
+        const b = shells[i];
+        if (!b || b.demolished || b.collapsed) continue;
+        if (Math.abs(b.ox - fx) > half + b.w * 0.5 + 8 || Math.abs(b.oz - fz) > half + b.d * 0.5 + 8) continue;
+        tmp.push(b.ox, b.oz, b.w * 0.5, b.d * 0.5);
+        if (tmp.length >= 256) break;
+      }
+    }
+    const blds = new Float32Array(tmp);
+    const seq = ++_flowSeq;
+    _flowExp = CLOCK + Math.max(8, secs || 10);
+    w.postMessage({ seq: seq, n: FLOW_N, cell: FLOW_CELL, x0: x0, z0: z0, fx: fx, fz: fz, blds: blds }, [blds.buffer]);
+  }
+  const _flOut = [0, 0];
+  function sampleFlow(wx, wz) {
+    if (!_flowVec || CLOCK > _flowExp) return null;
+    const ix = Math.floor((wx - _flowX0) / FLOW_CELL);
+    const iz = Math.floor((wz - _flowZ0) / FLOW_CELL);
+    if (ix < 0 || ix >= FLOW_N || iz < 0 || iz >= FLOW_N) return null;
+    const o = (iz * FLOW_N + ix) * 2;
+    _flOut[0] = _flowVec[o]; _flOut[1] = _flowVec[o + 1];
+    return _flOut;
+  }
+
   function panic(x, z, R, o) {
     o = o || {};
     let n = 0;
@@ -553,6 +641,7 @@
       }
       if (hitG && G.onPanic) { try { G.onPanic(x, z, R); } catch (e) {} }
     }
+    if (n >= 16) dispatchFlowField(x, z, o.secs || 10);
     return n;
   }
 
@@ -580,7 +669,7 @@
   // within this of the lens a blast or a car makes the struck real (the gore
   // and wound band); farther the rows resolve here. Per call, nearest first.
   const REAL_R = 45;
-  const REAL_MAX = ({ desktop: 14, tablet: 10, phone: 6 })[DEVICE] || 14;
+  const REAL_MAX = ({ desktop: 18, tablet: 12, phone: 6 })[DEVICE] || 18;
   function camNear(r, R) {
     const c = CBZ.camera && CBZ.camera.position;
     if (!c) return -1;
@@ -714,6 +803,7 @@
         } else if (casualty(r, to, cause, ev)) { if (to === DEAD) { dead++; goreAt(r, true); } else hurt++; }
       }
     }
+    if (CBZ.blastScorch) { try { CBZ.blastScorch(x, (o.y != null ? o.y : 0.02), z, Math.max(1.8, Math.min(9.0, R * 0.42))); } catch (e) {} }
     panic(x, z, Math.min(260, Math.max(30, R * 5)), { secs: 10 });
     return { dead: dead, hurt: hurt };
   }
@@ -1110,11 +1200,13 @@
         if (S.own[r]) { keep = S.panicT[r] > 0; crowded = true; }
         else if (S.panicT[r] <= 0) { S.vx[r] = 0; S.vz[r] = 0; S.clip[r] = CLIP.idle; S.rate[r] = 0.25; S.pnow[r] = 0; G.dirty = true; }
         else {
-          // run from the point, each on a line of their own
+          // run from the point, guided by the off-thread obstacle-avoiding flow field when ready
           mw(G); toWorld(G, r);
-          let dx = S.wx[r] - S.fleeX[r], dz = S.wz[r] - S.fleeZ[r];
-          const a = (h01(r, 13, 2) - 0.5) * 0.9, c = Math.cos(a), s = Math.sin(a);
-          const l0 = Math.hypot(dx, dz) || 1; dx /= l0; dz /= l0;
+          const fl = sampleFlow(S.wx[r], S.wz[r]);
+          let dx, dz;
+          if (fl) { dx = fl[0]; dz = fl[1]; }
+          else { dx = S.wx[r] - S.fleeX[r]; dz = S.wz[r] - S.fleeZ[r]; const l0 = Math.hypot(dx, dz) || 1; dx /= l0; dz /= l0; }
+          const a = (h01(r, 13, 2) - 0.5) * (fl ? 0.45 : 0.9), c = Math.cos(a), s = Math.sin(a);
           const rx = dx * c - dz * s, rz = dx * s + dz * c;
           const l = dirLocal(G, rx, rz, _ld);
           const seated = S.clip[r] === CLIP.sit || S.clip[r] === CLIP.sitCheer;

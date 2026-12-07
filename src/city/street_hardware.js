@@ -489,9 +489,9 @@
   // set.setMatrixAt(i, m) / set.setColorAt(i, c) route to (mesh, local) and
   // flag that mesh's buffer; set.instanceMatrix / set.instanceColor are inert
   // stand-ins so `x.instanceMatrix.needsUpdate = true` stays harmless.
-  // 550 m cells: big enough that a far camera sees a handful of cells per
-  // part (draw calls), small enough that the frustum still drops most tris.
-  const CELL = 550;
+  // 260 m spatial cluster cells (4.5x tighter than legacy 550 m): balances
+  // frustum/occlusion/shadow-range culling without splitting into 30+ flight calls.
+  const CELL = 260;
   // DISTANCE GATE (invisible-distance only): every set registers here and a
   // 2 Hz tick hides any cell whose nearest point is past where it can be seen.
   // No private radii (owner 2026-10-11: nothing may appear in view): a set
@@ -517,12 +517,14 @@
     if (!tickOn && CBZ.onAlways) {
       tickOn = true;
       let acc = 1;
-      CBZ.onAlways(7.35, function (dt) {
+      CBZ.onAlways(999.3, function (dt) {
         const g = CBZ.game;
         if (!g || g.mode !== "city") return;
         acc += (dt || 0.016);
-        if (acc < 0.5) return; acc = 0;
-        cullSets(live, CBZ.camera && CBZ.camera.position);
+        const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
+        if (!occOn && acc < 0.25) return;
+        acc = 0;
+        cullSets(live, CBZ.camera && CBZ.camera.position, occOn);
       });
     }
     return set;
@@ -600,11 +602,15 @@
       const im = new THREE.InstancedMesh(shareGeo(geo), mat, idx.length);
       im.name = "street-hw-" + name;
       let cx = 0, cy = 0, cz = 0, sMax = 1;
+      let mnX = 1e9, mxX = -1e9, mnY = 1e9, mxY = -1e9, mnZ = 1e9, mxZ = -1e9;
       for (let j = 0; j < idx.length; j++) {
         const it = items[idx[j]];
         setInst(im, j, it);
         set.map[idx[j]] = set.meshes.length; set.local[idx[j]] = j;
         cx += it.x; cy += it.y; cz += it.z;
+        if (it.x < mnX) mnX = it.x; if (it.x > mxX) mxX = it.x;
+        if (it.y < mnY) mnY = it.y; if (it.y > mxY) mxY = it.y;
+        if (it.z < mnZ) mnZ = it.z; if (it.z > mxZ) mxZ = it.z;
         sMax = Math.max(sMax, it.sx || 1, it.sy || 1, it.sz || 1);
       }
       cx /= idx.length; cy /= idx.length; cz /= idx.length;
@@ -613,9 +619,12 @@
         const it = items[idx[j]];
         r = Math.max(r, Math.hypot(it.x - cx, it.y - cy, it.z - cz));
       }
-      r += pr * sMax;
+      const padR = pr * sMax;
+      r += padR;
       if (THREE.Sphere && THREE.Vector3) im.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
       im._cellC = { x: cx, y: cy, z: cz, r: r };
+      im._cellBox = { x0: mnX - padR, y0: mnY - 1, z0: mnZ - padR, x1: mxX + padR, y1: mxY + padR + 2, z1: mxZ + padR };
+      im._wantCast = !!o.cast;
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = !!o.cast; im.receiveShadow = o.receive !== false;
       im.frustumCulled = true;
@@ -629,17 +638,38 @@
     });
     return set;
   }
-  // distance gate for sets that are pointless far away (lenses, light pools):
-  // a cell draws only when set.enabled and its sphere is within maxDist.
-  function cullSets(sets, cam) {
+  // distance + occlusion + shadow-range gate for chunked street hardware:
+  // a cell draws only when within maxDist and not strictly behind skyscrapers;
+  // castShadow only turns on for cells close to the active sun shadow box.
+  function cullSets(sets, cam, occOn) {
+    const shFrame = !!(occOn && CBZ.viewOcclusionShadowFrame && CBZ.viewOcclusionShadowFrame());
+    const sunT = CBZ.sun && CBZ.sun.target && CBZ.sun.target.position;
+    const sx = sunT ? sunT.x : (cam ? cam.x : 0);
+    const sz = sunT ? sunT.z : (cam ? cam.z : 0);
+    const camY = cam ? cam.y : 0;
     for (let s = 0; s < sets.length; s++) {
       const set = sets[s];
-      const md = gateOf(set);
+      const md0 = gateOf(set);
+      const nm = set.name || "";
+      const isLens = nm === "lamp-lens" || nm.indexOf("lens") >= 0;
+      const isMicro = nm === "kerb-grate" || nm === "kerb-meter";
+      const md = isLens ? Math.min(md0 || 9999, 180) : (nm === "kerb-meter" ? Math.min(md0 || 9999, 130) : md0);
+      const isLampOrMast = nm === "lamp-post" || nm === "signal-mast" || nm === "signal-arm" || nm === "signal-pedestal";
+      const shLim = isLampOrMast ? 72 : 105;
+      const hideHighAir = camY > 420 && (isLens || isMicro || isLampOrMast || nm.indexOf("signal") === 0 || nm.indexOf("kerb-tree") === 0);
       for (let i = 0; i < set.meshes.length; i++) {
         const m = set.meshes[i], c = m._cellC;
-        let vis = set.enabled;
-        if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - cam.y, c.z - cam.z) - c.r < md;
+        let vis = set.enabled && !hideHighAir;
+        if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - camY, c.z - cam.z) - c.r < md;
+        if (vis && occOn && !shFrame && m._cellBox) {
+          const b = m._cellBox;
+          if (CBZ.isBoxOccluded(b.x0, b.y0, b.z0, b.x1, b.y1, b.z1, 1.0)) vis = false;
+        }
         if (m.visible !== vis) m.visible = vis;
+        if (m._wantCast && c) {
+          const wantSh = vis && camY < 90 && (Math.hypot(c.x - sx, c.z - sz) - c.r < shLim);
+          if (m.castShadow !== wantSh) m.castShadow = wantSh;
+        }
       }
     }
   }

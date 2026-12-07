@@ -386,11 +386,15 @@
   //  goGigRun (aigoals.js) sets/advances car._gigTarget + handles arrival
   //  resolution (pay + cycle); here we only MOVE the car.
   // ============================================================
+  let _gigTick = 0;
   CBZ.onUpdate(36.5, function (dt) {
     if (!inCity() || noSim()) return;
     const A = arena(); if (!A) return;
     if (!_gigCars.length) return;
     const cam = CBZ.camera;
+    const P = CBZ.player;
+    const highAir = !!(P && P._aircraft && P.pos && P.pos.y > 60);
+    _gigTick++;
     for (let i = _gigCars.length - 1; i >= 0; i--) {
       const car = _gigCars[i];
       // self-heal: a gig car that died / lost its driver / got picked up by the
@@ -404,31 +408,39 @@
       if (!ped || ped.dead || ped.inCar !== car) { CBZ.cityGigReturnCar(car, false); continue; }
       const tgt = car._gigTarget;
       if (!tgt) { continue; }     // aigoals hasn't set/cleared a leg this frame; idle a beat
+      const cdx0 = cam ? (car.pos.x - cam.position.x) : 0, cdz0 = cam ? (car.pos.z - cam.position.z) : 0;
+      const cd2 = cdx0 * cdx0 + cdz0 * cdz0;
+      const farUnseen = highAir || cd2 > 180 * 180;
+      let gdt = dt;
+      if (farUnseen) {
+        car._gigBank = (car._gigBank || 0) + dt;
+        if (((i + _gigTick) & 3) !== 0) continue;
+        gdt = Math.min(0.35, car._gigBank);
+        car._gigBank = 0;
+      } else if (car._gigBank) {
+        gdt = Math.min(0.25, dt + car._gigBank);
+        car._gigBank = 0;
+      }
       const dx = tgt.x - car.pos.x, dz = tgt.z - car.pos.z;
       const dist = Math.hypot(dx, dz);
       // arrival is owned by goGigRun's resolver; here just ease off near the goal
       const desired = Math.atan2(dx, dz);
-      car.heading = CBZ.lerpAngle ? CBZ.lerpAngle(car.heading, desired, 1 - Math.pow(0.0009, dt)) : desired;
+      car.heading = CBZ.lerpAngle ? CBZ.lerpAngle(car.heading, desired, 1 - Math.pow(0.0009, gdt)) : desired;
       const top = Math.max(7, car.baseV || 10);
       const want = dist < 6 ? Math.min(top, dist * 1.2) : top;   // slow into the curb
-      car.v += Math.max(-22 * dt, Math.min(16 * dt, want - car.v));
+      car.v += Math.max(-22 * gdt, Math.min(16 * gdt, want - car.v));
       if (car.v < 0) car.v = 0;
-      car.pos.x += Math.sin(car.heading) * car.v * dt;
-      car.pos.z += Math.cos(car.heading) * car.v * dt;
-      // VEH_COLLIDE_FIX: gig targets sit off the road grid near buildings/lots —
-      // without the shared wall resolver this car drove straight through any
-      // building in its beeline (same bug class steerEmergency/police already
-      // patched; pattern matches racedrivers.js/police.js).
-      if ((!CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false) && CBZ.cityCollideVehicle) CBZ.cityCollideVehicle(car);
+      car.pos.x += Math.sin(car.heading) * car.v * gdt;
+      car.pos.z += Math.cos(car.heading) * car.v * gdt;
+      // Only run expensive wall collision queries for nearby visible gig cars
+      // (prevents 66 ms collider-grid rebuild spikes when flying or across town).
+      if (!farUnseen && (!CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false) && CBZ.cityCollideVehicle) CBZ.cityCollideVehicle(car);
       if (A.clampToCity) A.clampToCity(car.pos, 1.4);
       car.group.position.set(car.pos.x, 0, car.pos.z);
       car.group.rotation.y = car.heading;
       if (ped.pos && !ped._npcAttached) ped.pos.set(car.pos.x, 0, car.pos.z); // fallback hidden driver
       // distance cull (match vehicles.js' 150m group-visibility budget)
-      if (cam) {
-        const cdx = car.pos.x - cam.position.x, cdz = car.pos.z - cam.position.z;
-        car.group.visible = (cdx * cdx + cdz * cdz) < 150 * 150;
-      }
+      if (cam) car.group.visible = !highAir && cd2 < 150 * 150;
     }
   });
 

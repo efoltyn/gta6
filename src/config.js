@@ -1906,6 +1906,23 @@
   CBZ.frameSeqMark = function () { return frameSeq + 0.5; };
   CBZ.onUpdate = function (order, fn) { CBZ.updaters.push({ order, fn, source: frameSource(), seq: nextFrameSeq() }); };
   CBZ.onAlways = function (order, fn) { CBZ.always.push({ order, fn, source: frameSource(), seq: nextFrameSeq() }); };
+  // TIER-2 STAGGERED CADENCE SCHEDULER (onHz / onAlwaysHz):
+  // Runs non-camera / non-physics background systems at target Hz with
+  // deterministic phase staggering across hooks and exact accumulated dt.
+  let _hzPhase = 0;
+  function wrapHz(hz, fn) {
+    const step = 1 / Math.max(0.5, hz || 10);
+    let acc = ((++_hzPhase % 7) / 7) * step;
+    return function (dt) {
+      acc += (dt > 0 ? dt : 0.016);
+      if (acc < step) return;
+      const d = acc > 0.5 ? 0.5 : acc;
+      acc = 0;
+      fn(d);
+    };
+  }
+  CBZ.onHz = function (hz, order, fn) { CBZ.onUpdate(order, wrapHz(hz, fn)); };
+  CBZ.onAlwaysHz = function (hz, order, fn) { CBZ.onAlways(order, wrapHz(hz, fn)); };
   /* AFTER THE BOOT, IN IDLE TIME. Work a run needs soon but not before its
      first frame (compacting parked far cells, building the guns nobody holds
      yet) waits until the game has been PLAYING for ~2 s (the first frames

@@ -488,7 +488,7 @@
     const hx = Math.abs(cs) * ax + Math.abs(sn) * az, hz = Math.abs(sn) * ax + Math.abs(cs) * az;
     const ox = spec.ox || 0, oz = spec.oz || 0, oy = spec.oy || 0;
     const fy = spec.y || 0;                                   // host-local floor
-    const P = poolFor(spec.parent, spec.key, G, spec.material || null, Math.floor(fy / 12));
+    const P = poolFor(spec.parent, spec.key, G, spec.material || null, Math.floor(fy / 4));
     const s2 = Object.assign({}, spec, {
       hx: hx, hz: hz, y0: fy + oy, y1: fy + oy + (spec.colH != null ? Math.min(G.h, spec.colH) : G.h),
       h: G.h, y: fy + oy, yaw: yaw, ox: ox, oz: oz, oy: oy, ref: P.mesh, parts: null,
@@ -1041,7 +1041,9 @@
       if (!cam) return;
       const cx = cam.x, cy = cam.y, cz = cam.z;
       const highAir = !!(CBZ.player && CBZ.player._aircraft && cy > 45);
-      const maxR = CBZ.isMobileDevice ? 36 : 48;
+      const maxR = CBZ.isMobileDevice ? 28 : 36;
+      const breaches = CBZ.cityBreaches;
+      const hasBreaches = !!(breaches && breaches.length);
       POOLS.forEach(function (P) {
         const m = P && P.mesh;
         if (!m || !P.parent) return;
@@ -1049,14 +1051,33 @@
         if (!b) return; // only indoor building pools (outdoor patio props untouched)
         if (highAir) { if (m.visible) m.visible = false; return; }
         const S = P.geo && P.geo.boundingSphere;
+        const by = P.parent.position ? P.parent.position.y : 0;
         const px = (P.parent.position ? P.parent.position.x : 0) + (S ? S.center.x : 0);
-        const py = (P.parent.position ? P.parent.position.y : 0) + (S ? S.center.y : 0);
+        const py = by + (S ? S.center.y : 0);
         const pz = (P.parent.position ? P.parent.position.z : 0) + (S ? S.center.z : 0);
         const r = S ? S.radius : 8;
-        const dy = Math.abs(py - cy) - Math.min(r, 4);
-        const dx = px - cx, dz = pz - cz;
-        const lim = maxR + r;
-        const want = dy <= 9.0 && (dx * dx + dz * dz) <= lim * lim;
+        const dy = Math.abs(py - cy) - Math.min(r, 2.5);
+        const dxB = Math.abs(cx - (b.ox != null ? b.ox : px));
+        const dzB = Math.abs(cz - (b.oz != null ? b.oz : pz));
+        const hw = (b.w || 16) * 0.5, hd = (b.d || 16) * 0.5;
+        const insideOrEntry = dxB <= hw + 4.5 && dzB <= hd + 4.5 && cy >= by - 2 && cy <= by + (b.h || 20) + 2;
+        let breached = false;
+        if (hasBreaches && !insideOrEntry && dxB < hw + 38 && dzB < hd + 38) {
+          for (let k = 0; k < breaches.length; k++) {
+            const br = breaches[k];
+            if (br && Math.abs(br.x - (b.ox || px)) < hw + 3 && Math.abs(br.z - (b.oz || pz)) < hd + 3) { breached = true; break; }
+          }
+        }
+        let want;
+        if (insideOrEntry || breached) {
+          want = dy <= 5.5;
+        } else if (b.shopBays && (py - by) < (b.FH || 4.5) + 1.2) {
+          // Glazed ground-floor storefront chairs remain visible through street windows
+          const dx = px - cx, dz = pz - cz, lim = maxR + r;
+          want = dy <= 5.5 && (dx * dx + dz * dz) <= lim * lim;
+        } else {
+          want = false;
+        }
         if (m.visible !== want) m.visible = want;
       });
     });

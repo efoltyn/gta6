@@ -1947,6 +1947,7 @@
     }
 
     S.finish(G, own, { frozen: true, cast: true });
+    if (CBZ.mergeStaticSubtree) CBZ.mergeStaticSubtree(G, "motel-merged", { allowFrozen: true, skipNames: /cityMotelRooms|door|neon|sign|glass/i });
     // the other rooms' insides: their own group, drawn only from close by (the tick below)
     const inside = new THREE.Group();
     inside.name = "cityMotelRooms";

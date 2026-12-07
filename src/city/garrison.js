@@ -773,22 +773,19 @@
      already standing by the time we look, and after peds.js's own think/move
      (34) so the bearing we write is the one that survives the frame.
      ========================================================================= */
-  let sweepT = 0;
+  let sweepT = 0, _garFrame = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(41.92, function (dt) {
     if (!postsOn() || !playing()) return;
     dt = dt || 0;
+    _garFrame++;
+    const _gp = CBZ.player && CBZ.player.pos;
+    const _gHighAir = !!(CBZ.player && CBZ.player._aircraft && _gp && _gp.y > 60);
     // SELF-HEALING SWEEP. Any consumer is allowed to null `_post` (police.js's
     // roadblock teardown does, and must) — so membership is re-derived from the
     // field rather than trusted from a release call.
     sweepT += dt;
     if (sweepT > 0.5) {
       sweepT = 0;
-      // A BODY THE WORLD HAS REAPED MUST NOT BE HELD BY US. clearCityPeds /
-      // clearCityCops empty their arrays and dispose the rigs WITHOUT touching
-      // `_post` — they were never told this registry exists and should not have
-      // to be — so membership is re-derived from the live rosters. One Set per
-      // half-second over ~300 actors; the alternative is an indexOf per post per
-      // sweep, which is the same work squared.
       let live = null;
       if (POSTS.length && typeof Set === "function") {
         live = new Set();
@@ -799,31 +796,31 @@
         const r = POSTS[i], a = r.actor;
         if (!a || a._post !== r || a.culled) { POSTS.splice(i, 1); continue; }
         if (a.dead) { a._post = null; POSTS.splice(i, 1); continue; }
-        // (asleep or a far record on a phone, city/peds.js `_dormant`, is still
-        // at his post: off the roster is not gone)
         if (live && !live.has(a) && !a._dormant) { a._post = null; POSTS.splice(i, 1); continue; }
       }
     }
-    // BACKWARDS, because cityPostTick's orphan-strike arm calls
-    // cityPostRelease, which splices this very array — a forward loop would
-    // skip the next post every time a post was struck.
     for (let i = POSTS.length - 1; i >= 0; i--) {
       const r = POSTS[i], a = r.actor;
-      // POLICE OFFICERS ARE DRIVEN BY POLICE.JS. Its cop loop owns the aim
-      // pose, the arrest-first gate, the LOS probe and the roadblock mount-up,
-      // and running a second brain over the same body would fight it every
-      // frame. They share the RECORD; they do not share the tick. That is the
-      // whole reason `_post` is the field and not a private map.
       if (!a) continue;
+      // Distant unseen garrison posts (>110 m) or during high flight step at
+      // 1-in-4 frames with accumulated dt (keeps nearby guards at full 60 Hz).
+      let pdt = dt;
+      if (_gHighAir || (_gp && a.pos && ((a.pos.x - _gp.x) * (a.pos.x - _gp.x) + (a.pos.z - _gp.z) * (a.pos.z - _gp.z)) > 110 * 110)) {
+        r._gBank = (r._gBank || 0) + dt;
+        if (((i + _garFrame) & 3) !== 0) continue;
+        pdt = Math.min(0.4, r._gBank);
+        r._gBank = 0;
+      } else if (r._gBank) {
+        pdt = Math.min(0.25, dt + r._gBank);
+        r._gBank = 0;
+      }
       if (r.driven || r._cop) {
-        tickOrder(r, dt);                              // the ORDER still applies to them
+        tickOrder(r, pdt);                              // the ORDER still applies to them
         if (r.orphan) r.relaxed = true;
         continue;
       }
-      // MID-SENTENCE (city/ladder.js: "Sir. Put the gun away."): the demand
-      // ladder has the body until it is answered; the post takes him back after
       if (a._ladder) continue;
-      CBZ.cityPostTick(a, dt);
+      CBZ.cityPostTick(a, pdt);
     }
   });
 

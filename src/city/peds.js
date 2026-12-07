@@ -8758,14 +8758,13 @@
       // ~1000-NPC budget is untouched (the off-screen mass still gets animate=false
       // and the instanced ambient crowd covers everything past 95m). enterT rigs
       // are hidden inside a building, so skip them.
-      // BEHIND-CAMERA & OCCLUDED PED ANIMATION SKIP: keep live position updates
-      // so turning around or rounding a corner shows smooth continuous motion,
-      // but skip limb pose writes (animChar) & throttle quiet walk ticks for
-      // bodies strictly behind the camera (>14 m) or occluded behind skyscrapers.
+      // BEHIND-CAMERA PED ANIMATION SKIP: peds.js runs at onUpdate(34) BEFORE
+      // camera finalize (50) and buildOcclusion (94.6), so NEVER read stale-frame
+      // occlusion here (that froze limbs for 1-2 frames when rounding corners or
+      // turning the camera). Only skip animChar when strictly far behind camera.
       let hiddenPose = false;
-      if (vis && p.enterT <= 0 && d2 > 14 * 14) {
-        if ((dx * _cfx + dz * _cfz) < -0.35 * Math.sqrt(d2)) hiddenPose = true;
-        else if (_occPedOn && d2 > 22 * 22 && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.0, p.pos.z, 2.2)) hiddenPose = true;
+      if (vis && p.enterT <= 0 && d2 > 18 * 18) {
+        if ((dx * _cfx + dz * _cfz) < -0.55 * Math.sqrt(d2)) hiddenPose = true;
       }
       const visAnim = vis && p.enterT <= 0 && !hiddenPose;
       // PERF: move() (movement integration + collision resolve) is the single
@@ -8777,11 +8776,10 @@
       // trick as the think() stride above). Visible/important peds are
       // untouched — this only trims the invisible mass.
       const q = CBZ.qualityLevel == null ? 4 : CBZ.qualityLevel;
-      // Even Best does not gain visible fidelity from integrating an ordinary
-      // off-screen walker at 60 Hz. Tiered 7.5/12/20/30 Hz remote integration
-      // keeps visible and important actors untouched while cutting the city's
-      // largest recurring CPU loop on every preset.
-      const moveStride = (near && vis && !hiddenPose) ? 1 : ((active && !farQuiet && vis && !hiddenPose) ? 1 : (vis ? (hiddenPose && quiet ? 4 : (d2 > 55 * 55 ? 2 : 1)) : (d2 > 48 * 48 ? 8 : 6)));
+      // Every visible ped in front of the camera ALWAYS integrates at full frame
+      // rate (moveStride = 1) so distant runners never hitch or stutter. Only
+      // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
+      const moveStride = (vis && !hiddenPose) ? 1 : (vis ? (quiet ? 4 : 1) : (d2 > 48 * 48 ? 8 : 6));
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration

@@ -1266,16 +1266,19 @@
     mat.color.setRGB(0.737 + snowMix * 0.263, 0.823 + snowMix * 0.177, 0.910 + snowMix * 0.090);
     if (ashMix > 0.001) mat.color.lerp(_ashGrain, ashMix);
 
-    // ---- indoor check (throttled ~5x/sec, never per-drop) ----
-    indoorCD -= dt;
-    if (indoorCD <= 0) {
-      indoors = testIndoors();
-      indoorCD = 0.2;
-    }
-
-    // ---- how many drops are live this frame ----
-    // (cap read at USE time — the quality slider retunes the rain live)
+    // ---- indoor check (throttled ~5x/sec, ONLY when precipitation is live &
+    // below rooftop altitude — skipping on clear sunny days avoids 1.45 ms avg /
+    // 21 ms max platform+raycast scans when zero raindrops exist). ----
     const live = Math.round(precipI * maxDrops());
+    if (live > 0 && (!cam || cam.position.y < 70)) {
+      indoorCD -= dt;
+      if (indoorCD <= 0) {
+        indoors = testIndoors();
+        indoorCD = 0.25;
+      }
+    } else {
+      indoors = false;
+    }
     // suppress the cloud entirely while under a roof — re-shows the instant the
     // next throttled test clears `indoors` after stepping back outside.
     // dots for snow and ash, streaks for rain (crossfaded through the snow / ash lerp)

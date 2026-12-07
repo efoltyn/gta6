@@ -1611,10 +1611,27 @@
      rig's instances simply keep last frame's pose — sweepRig leaves them
      alone instead of mis-reading the skip as "part went missing" and parking
      the body. ?cfg_PED_SYNC_STAGGER=0 reverts to every-frame walks. */
-  const FAR_SYNC_D2 = 20 * 20, VERY_FAR_SYNC_D2 = 44 * 44, SYNC_K = 3, VERY_FAR_K = 8;
-  const DRIVE_FAR_SYNC_D2 = 16 * 16, DRIVE_VERY_FAR_SYNC_D2 = 34 * 34;
+  // Only slow, calm walkers past 64 m ever skip a limb-pose frame (at most
+  // every 2nd frame, SYNC_K = 2 — NEVER 1-in-8 freeze-teleporting!). Running,
+  // fleeing, fighting, turning, or close (<64 m) people ALWAYS walk every frame,
+  // and even skipped calm walkers translate their GPU slots smoothly by (dx,dy,dz).
+  const FAR_SYNC_D2 = 64 * 64, SYNC_K = 2;
   const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
   let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false;
+  function shiftRig(r, dx, dy, dz) {
+    const recs = r.recs;
+    for (let i = 0; i < recs.length; i++) {
+      const rec = recs[i];
+      if (rec.parked || rec.slot < 0) continue;
+      const p = rec.pool;
+      if (!p || !p.mesh) continue;
+      const arr = p.mesh.instanceMatrix.array, off = rec.slot << 4;
+      arr[off + 12] += dx;
+      arr[off + 13] += dy;
+      arr[off + 14] += dz;
+      p.mDirty = true;
+    }
+  }
   function scan(list) {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
@@ -1646,10 +1663,10 @@
         const gx = g.position.x, gy = (g.position.y || 0) + 1.0, gz = g.position.z;
         let skipVis = false;
         if (_camFrOn) {
-          _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.2;
+          _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.4;
           if (!_camFr.intersectsSphere(_pedSph)) skipVis = true;
         }
-        if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.35)) skipVis = true;
+        if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.85)) skipVis = true;
         if (skipVis) {
           parkRig(r);
           if (_own) g._cbzMatrixOwnedFrame = _own;
@@ -1670,27 +1687,26 @@
         }
         r._czX = gx; r._czY = gy; r._czZ = gz; r._czR = gry;
       }
-      /* A BODY RIDING SOMETHING NEVER HOLDS A POSE. The held pose is a WORLD
-         pose, and a rig attached to a car/boat/plane (npclife.js) is carried
-         by a parent that moves every frame — so on the two skipped frames of
-         three a traffic driver was drawn where the car WAS, 0.3-0.9 m behind
-         the moving cabin (owner: "you see them outside the car, slightly
-         behind it"). Worse, the distance test below reads g.position, which
-         for an attached rig is the seat offset in the car's frame (~0.5 m),
-         i.e. the player's distance from the world ORIGIN — so every seated
-         body in the city was being staggered, near or far. Attached rigs walk
-         every frame; there are only ever a handful in view. */
-      if (_stagger && !r.parked && !isFresh && !a._npcAttached) {
+      /* A BODY RIDING SOMETHING NEVER HOLDS A POSE. Running, fleeing, fighting,
+         ragdolling, or turning bodies also walk every single frame so distant
+         runners NEVER freeze-teleport. Calm distant walkers (>64 m) skip at most
+         every other limb-pose frame while translating their GPU slots smoothly. */
+      if (_stagger && !r.parked && !isFresh && !a._npcAttached && !a._ragActive && !a.player && a.netId == null) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
-        const dd2 = dx * dx + dz * dz;
-        const fD2 = _driving ? DRIVE_FAR_SYNC_D2 : FAR_SYNC_D2;
-        const vfD2 = _driving ? DRIVE_VERY_FAR_SYNC_D2 : VERY_FAR_SYNC_D2;
-        const k = dd2 > vfD2 ? VERY_FAR_K : (dd2 > fD2 ? SYNC_K : 1);
-        if (k > 1 && (stamp + g.id) % k !== 0) {
-          r.skipStamp = stamp;
-          // held pose is still OURS — keep the render walk off this subtree
-          if (_own) g._cbzMatrixOwnedFrame = _own;
-          continue;
+        if (dx * dx + dz * dz > FAR_SYNC_D2 && ((stamp + g.id) & 1) !== 0) {
+          const spd = a._mv ? (a._mv.gs || a._mv.speed || 0) : (a.speed || 0);
+          const fastOrActive = spd > 1.75 || a.state === "flee" || a.state === "fight" || a.state === "chase" || a.rage || a.armed;
+          const dyaw = r._lwR != null ? Math.abs(g.rotation.y - r._lwR) : 1;
+          if (!fastOrActive && dyaw < 0.08 && r._lwX != null) {
+            const mx = g.position.x - r._lwX, my = g.position.y - r._lwY, mz = g.position.z - r._lwZ;
+            if (mx * mx + my * my + mz * mz > 1e-6) {
+              shiftRig(r, mx, my, mz);
+              r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z;
+            }
+            r.skipStamp = stamp;
+            if (_own) g._cbzMatrixOwnedFrame = _own;
+            continue;
+          }
         }
       }
       // Ancestors first. Rigs overwhelmingly share ONE parent (the arena
@@ -1703,6 +1719,7 @@
       r.parked = false;
       const bt0 = isFresh ? performance.now() : 0;
       walk(r, g);
+      r._lwX = g.position.x; r._lwY = g.position.y; r._lwZ = g.position.z; r._lwR = g.rotation.y;
       if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the

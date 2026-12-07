@@ -175,9 +175,12 @@
     return { x: 0, z: -700 };
   }
   function queueOrSpawnDog(spec, onSpawn) {
-    if (CBZ.isMobileDevice && spec && !spec.tamed && spec.role !== "k9") {
+    // Defer non-pet / non-k9 dogs on both desktop & mobile past DOG_DEFER_R
+    // (or during live play when spawning multiple gang yard dogs at once)
+    // so building 6 dog rigs never drops a 39 ms hitch at t=3s.
+    if (spec && !spec.tamed && spec.role !== "k9") {
       const rp = spawnRefPos();
-      if (Math.hypot(spec.x - rp.x, spec.z - rp.z) > DOG_DEFER_R) {
+      if (Math.hypot(spec.x - rp.x, spec.z - rp.z) > DOG_DEFER_R || (g.state === "playing" && spec.role === "guard")) {
         _pendingDogs.push({ spec: spec, onSpawn: onSpawn || null });
         return null;
       }
@@ -189,6 +192,7 @@
   function wakePendingDogs(P) {
     if (!_pendingDogs.length || !P) return;
     const r2 = DOG_WAKE_R * DOG_WAKE_R;
+    // Wake at most 1 deferred dog per tick so approaching a gang block never hitches
     for (let i = _pendingDogs.length - 1; i >= 0; i--) {
       const it = _pendingDogs[i], s = it.spec;
       const dx = s.x - P.x, dz = s.z - P.z;
@@ -196,6 +200,7 @@
         _pendingDogs.splice(i, 1);
         const d = makeDog(s);
         if (d && it.onSpawn) it.onSpawn(d);
+        break;
       }
     }
   }

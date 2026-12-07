@@ -2275,6 +2275,7 @@
     const g2 = new THREE.Group();
     g2.name = "vault-fit";
     k.build(g2);
+    if (CBZ.mergeStaticSubtree) CBZ.mergeStaticSubtree(g2, "vault-fit-merged");
     grp.add(g2);
   }
 

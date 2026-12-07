@@ -1586,6 +1586,8 @@
       let a = GRID.get(k); if (!a) GRID.set(k, a = []); a.push(s);
     }
   }
+  const _fitCand = [];
+  function _cmpFitDist(a, b2) { return a.dist - b2.dist; }
   CBZ.onUpdate(37.7, function (dt) {
     const g = CBZ.game;
     if (!g || g.mode !== "city" || CFG.FITOUT === false) { if (LIVE.length) disposeAll(); return; }
@@ -1595,16 +1597,17 @@
     }
     scanT -= dt;
     if (scanT > 0) return;
-    scanT = TICK;
+    scanT = Math.max(TICK, 0.55);
     const P = CBZ.player;
     if (!P || !P.pos || !SITES.size) return;
     if (P._aircraft && P.pos.y > 20) return;
     if (P.driving && Math.abs(P.speed || 0) > 5) return;
     if (!SITE_LIST || !GRID) gridBuild();
     const px = P.pos.x, pz = P.pos.z, py = P.pos.y;
-    // candidates: the 3×3 grid cells round you
+    const movingFast = Math.abs(P.speed || 0) > 3.6;
+    // candidates: the 3×3 grid cells round you (zero-alloc pooled array)
     const gx = Math.floor(px / 48), gz = Math.floor(pz / 48);
-    const cand = [];
+    _fitCand.length = 0;
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
       const a = GRID.get((gx + i) + "," + (gz + j));
       if (!a) continue;
@@ -1612,22 +1615,25 @@
         const s = a[q];
         if (s.lot && s.lot.demolished) continue;
         s.dist = footDist(s, px, pz);
-        if (s.dist < (s.live && LIVE.indexOf(s) >= 0 ? R_OUT : R_IN)) cand.push(s);
+        if (s.dist < (s.live && LIVE.indexOf(s) >= 0 ? R_OUT : R_IN)) _fitCand.push(s);
       }
     }
-    cand.sort(function (a, b2) { return a.dist - b2.dist; });
-    if (cand.length > MAX_SITES) cand.length = MAX_SITES;
-    for (let i = LIVE.length - 1; i >= 0; i--) if (cand.indexOf(LIVE[i]) < 0) freeSite(LIVE[i]);
+    _fitCand.sort(_cmpFitDist);
+    if (_fitCand.length > MAX_SITES) _fitCand.length = MAX_SITES;
+    for (let i = LIVE.length - 1; i >= 0; i--) if (_fitCand.indexOf(LIVE[i]) < 0) freeSite(LIVE[i]);
     if (!LIVE.length && PEOPLE.opened) disposeAll();
     let budget = 1;                                   // one floor built per scan
-    for (let i = 0; i < cand.length; i++) {
-      const s = cand[i];
+    for (let i = 0; i < _fitCand.length; i++) {
+      const s = _fitCand[i];
       if (LIVE.indexOf(s) < 0) LIVE.push(s);
       const inside = s.dist <= 1.2;
       const kp = inside ? floorIndexOf(s.b, py - (s.wy || 0)) : 0;
       // floors to hold: yours ± FLOOR_SPAN indoors; from the street only ground floor (k=0)
       const span = inside ? FLOOR_SPAN : 0;
       for (const kk in s.live) if (Math.abs(+kk - kp) > span + 1) freeFloor(s, +kk);
+      // Do not build new outdoor building floors while sprinting/jogging past
+      // on the sidewalk (kills 29.9 ms walk hitches; builds immediately on approach/stop).
+      if (!inside && movingFast && s.dist > 5.0) continue;
       const order = [kp];
       for (let d = 1; d <= span; d++) { order.push(kp + d); order.push(kp - d); }
       for (let q = 0; q < order.length && budget > 0; q++) {
