@@ -4914,13 +4914,33 @@
       registerPelts();
       registerInteractions();
       installWraps();             // gunshot panic + blast damage (capture-and-wrap)
-      let breedAcc = 0, flyAcc = 0;
+      let breedAcc = 0, flyAcc = 0, nearCheckT = 0, anyNearWild = true;
       CBZ.onUpdate(47.1, function (dt) {
         const d0 = (dt && dt < 0.5 ? dt : 0.016);
         const pl = CBZ.player;
-        if (pl && pl._aircraft && pl.pos && pl.pos.y > 110) {
+        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110);
+        if (!flyingHigh && pl && pl.pos) {
+          nearCheckT -= d0;
+          if (nearCheckT <= 0) {
+            nearCheckT = 1.0;
+            const list = CBZ.cityWildlife;
+            let found = false;
+            if (list && list.length) {
+              const px = pl.pos.x, pz = pl.pos.z;
+              for (let i = 0; i < list.length; i++) {
+                const a = list[i];
+                if (!a || a.dead || !a.group || !a.group.parent) continue;
+                const dx = a.group.position.x - px, dz = a.group.position.z - pz;
+                if (dx * dx + dz * dz < 160 * 160) { found = true; break; }
+              }
+            }
+            anyNearWild = found;
+          }
+        }
+        if (flyingHigh || !anyNearWild) {
           flyAcc += d0;
-          if (flyAcc < 0.25) return;
+          const waitDt = flyingHigh ? 0.25 : 0.1;
+          if (flyAcc < waitDt) return;
           dt = Math.min(0.5, flyAcc);
           flyAcc = 0;
         } else if (flyAcc > 0) {

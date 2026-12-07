@@ -306,9 +306,11 @@
      their own pooled meshes + bloodTexture(), and every water branch below
      runs exactly as before.
   ============================================================ */
-  // slots: ground marks (landCap, up to 360) + wall/top marks (wallCap, up to
-  // 300: one kill's spray lays 40-130 drop marks on a wall), with room
-  const LD_CAP = 720;
+  // slots: ground marks (landCap, up to 1200) + wall/top marks (wallCap, up to
+  // 1400) — all rendered in ONE single InstancedMesh draw call so layered blood
+  // splatters & wall drips in a prolonged room shootout never despawn in front
+  // of the player and cost ~0 ms CPU/GPU once settled.
+  const LD_CAP = CBZ.isMobileDevice ? 960 : 2800;
   const LD_CELL_W = 0.25, LD_CELL_H = 0.5;  // 4 x 2 atlas cells
   // atlas cells: [col,row] — row 0 is the TOP of the canvas (uv.y 1)
   const CELL_POOL = [[0, 0], [1, 0]], CELL_SPLAT = [[2, 0], [3, 0]];
@@ -2394,11 +2396,26 @@
       layMark(k * MQ_W, col);
     }
   }
-  // a wall / top / underside mark needs a slot: past the wall budget the
-  // oldest wall mark gives its up (claimLand then takes it)
+  // a wall / top / underside mark needs a slot: past the wall budget recycle
+  // the FARTHEST wall mark (never erasing fresh layered splatters in the
+  // player's current room/gunfight).
+  function recycleFarWall() {
+    if (!walls.length) return;
+    let worst = 0, bestScore = -1;
+    for (let i = 0; i < walls.length; i++) {
+      const w = walls[i], p = w && w.m && w.m.position;
+      const d2 = p ? dist2Cam(p.x, p.z) : 1e9;
+      // Strongly prefer marks far from the camera (> 36 m); tie-break by oldest
+      const score = (d2 > 36 * 36 ? d2 + 1e6 : d2) + (w.t || 0) * 10;
+      if (score > bestScore) { bestScore = score; worst = i; }
+    }
+    ldRelease(walls[worst]);
+    walls.splice(worst, 1);
+    AIR_AUDIT.wallRecycled++;
+  }
   function wallSlot() {
     const cap = wallCap();
-    while (walls.length >= cap) { ldRelease(walls.shift()); AIR_AUDIT.wallRecycled++; }
+    while (walls.length >= cap) recycleFarWall();
     const c = claimLand();
     if (!c) AIR_AUDIT.marksRefused++;
     return c;
@@ -4006,9 +4023,9 @@
   }
 
   // the land decal budget (read live; the quality tier can move mid-run)
-  function landCap() { return CBZ.qScale ? CBZ.qScale(120, 360) : 220; }
-  // the wall/top mark budget: past it the oldest wall mark gives up its slot
-  function wallCap() { return Math.round(CBZ.qScale ? CBZ.qScale(110, 300) : 200); }
+  function landCap() { return CBZ.qScale ? CBZ.qScale(240, CBZ.isMobileDevice ? 460 : 1200) : 600; }
+  // the wall/top mark budget: past it the farthest wall mark gives up its slot
+  function wallCap() { return Math.round(CBZ.qScale ? CBZ.qScale(200, CBZ.isMobileDevice ? 440 : 1400) : 600); }
 
   /* BLOOD UNDER THE SEA IS NOT A STAIN ON THE SEA FLOOR. (Shark Sim: the
      automatic bite kills a wader in the clear shallows.) A wader's wound is
@@ -7326,7 +7343,15 @@
 
     const filmMat = slickN > 0 ? filmSync() : null;
     for (let i = splats.length - 1; i >= 0; i--) {
-      const s = splats[i]; s.t += dt;
+      const s = splats[i];
+      // ROOM SHOOTOUT PERSISTENCE: keep layered blood pools on floors inside
+      // 36 m from fading out while the player is still in the room/scene
+      // (still washes away normally if flooded/swashed/buried).
+      if (!s.water && s.washT !== -1 && s.t > s.hold * 0.5 && s.m && dist2Cam(s.m.position.x, s.m.position.z) < 36 * 36) {
+        // Hold dried stain indefinitely while nearby; fade clock resumes when you leave
+      } else {
+        s.t += dt;
+      }
       /* WATER TAKES THE BLOOD BACK (GORE_WASH). The island's headline events
          are a tsunami and a flash flood, and blood used to sit through both:
          the sea would rise eight metres over a street, drain away again, and
@@ -7457,7 +7482,14 @@
     }
 
     for (let i = walls.length - 1; i >= 0; i--) {
-      const w = walls[i]; w.t += dt;
+      const w = walls[i];
+      // ROOM SHOOTOUT PERSISTENCE: keep layered blood splatters & drips on
+      // walls inside 36 m while the player is still in the room/scene.
+      if (w.t > w.hold * 0.5 && w.m && dist2Cam(w.m.position.x, w.m.position.z) < 36 * 36) {
+        // Hold dried wall splatter/drip indefinitely while nearby
+      } else {
+        w.t += dt;
+      }
       // splats and drips grow on the GPU; only the end of their life is ours
       const fadeOut = w.t > w.hold ? Math.max(0, 1 - (w.t - w.hold) / w.fade) : 1;
       if (w.ref && !rideAnchor(w, dt)) { ldRelease(w); walls.splice(i, 1); continue; }

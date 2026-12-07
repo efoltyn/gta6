@@ -8227,7 +8227,10 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      const ok = !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
+      // Fast O(1) short-circuit via conservative software building-box depth buffer
+      // before paying for an expensive losBlockers raycast past 40 m.
+      const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
+      const ok = occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
       if (ok) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
@@ -8246,7 +8249,8 @@
       if (!p || !p.group || !p.pos || p.dead || p.culled || p._spawnHidden || p.enterT > 0 || p.group.visible !== false) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
-      if (!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
+      const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
+      if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
         p.group.visible = true;
       }
     }
@@ -8298,6 +8302,13 @@
     gunpointSweep(dt);
     panicDecay(dt);            // the contagion field forgets (cityScare)
     const camx = CBZ.camera.position.x, camy = CBZ.camera.position.y, camz = CBZ.camera.position.z;
+    const _ce = CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
+    let _cfx = 0, _cfz = -1;
+    if (_ce) {
+      const _fl = Math.hypot(_ce[8], _ce[10]) || 1;
+      _cfx = -_ce[8] / _fl; _cfz = -_ce[10] / _fl;
+    }
+    const _occPedOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const peds = CBZ.cityPeds;
     const visR = Math.sqrt(VIS_D2);
     // Strict hysteresis: show off-screen inside preVisR (visR + 8 m), hide off-screen
@@ -8747,7 +8758,16 @@
       // ~1000-NPC budget is untouched (the off-screen mass still gets animate=false
       // and the instanced ambient crowd covers everything past 95m). enterT rigs
       // are hidden inside a building, so skip them.
-      const visAnim = vis && p.enterT <= 0;
+      // BEHIND-CAMERA & OCCLUDED PED ANIMATION SKIP: keep live position updates
+      // so turning around or rounding a corner shows smooth continuous motion,
+      // but skip limb pose writes (animChar) & throttle quiet walk ticks for
+      // bodies strictly behind the camera (>14 m) or occluded behind skyscrapers.
+      let hiddenPose = false;
+      if (vis && p.enterT <= 0 && d2 > 14 * 14) {
+        if ((dx * _cfx + dz * _cfz) < -0.35 * Math.sqrt(d2)) hiddenPose = true;
+        else if (_occPedOn && d2 > 22 * 22 && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.0, p.pos.z, 2.2)) hiddenPose = true;
+      }
+      const visAnim = vis && p.enterT <= 0 && !hiddenPose;
       // PERF: move() (movement integration + collision resolve) is the single
       // most expensive per-ped call, and it used to run unconditionally every
       // frame for the WHOLE population regardless of quality tier — pixelRatio/
@@ -8761,11 +8781,11 @@
       // off-screen walker at 60 Hz. Tiered 7.5/12/20/30 Hz remote integration
       // keeps visible and important actors untouched while cutting the city's
       // largest recurring CPU loop on every preset.
-      const moveStride = (near && vis) ? 1 : ((active && !farQuiet && vis) ? 1 : (vis ? (d2 > 55 * 55 ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6)));
+      const moveStride = (near && vis && !hiddenPose) ? 1 : ((active && !farQuiet && vis && !hiddenPose) ? 1 : (vis ? (hiddenPose && quiet ? 4 : (d2 > 55 * 55 ? 2 : 1)) : (d2 > 48 * 48 ? 8 : 6)));
       if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
-        move(p, dt * moveStride, visAnim, (near && vis) ? 0 : (vis || active) ? 1 : 2);
+        move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2);
       }
       // ---- diegetic witness tells (post-anim, so animChar's damping can't
       //      pull them back): a dialing witness holds the phone to their EAR,

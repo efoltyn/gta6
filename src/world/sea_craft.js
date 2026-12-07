@@ -2178,7 +2178,17 @@
       for (let k = 0; k < fix.length; k++) fix[k].visible = show;
     }
   }
+  let _scFrame = 0, _scBank = 0;
   CBZ.onUpdate(47.3, function (dt) {
+    const _cam = CBZ.camera && CBZ.camera.position;
+    const _inlandOrAir = _cam && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) ||
+      (_cam.y < 32 && !(CBZ.player && CBZ.player._aquaticMount) && CBZ.waterField &&
+       typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > 150));
+    if (_inlandOrAir) {
+      _scBank += num(dt, 0.016);
+      if ((++_scFrame & 3) !== 0) return;
+      dt = _scBank; _scBank = 0;
+    } else if (_scBank > 0) { dt = num(dt, 0.016) + _scBank; _scBank = 0; }
     const boats = allLiveMarineHulls();
     if (!boats.length) return;
     dt = clamp(num(dt, 0.016), 0.001, 0.05);

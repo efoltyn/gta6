@@ -2136,6 +2136,10 @@
       real.position.set(m.position.x, m.position.y - BRICK_H / 2, m.position.z);
       real.rotation.y = ry + (hsh(Math.round(x * 97 + z * 131), "vbrick") - 0.5) * 0.12;
       real.castShadow = false;
+      // Pure static shelf decoration inside the bank vault: clear descriptive
+      // userData so localinst/batch-interiors collapse all ~118 vault cashbricks
+      // into 0 street draw calls and 1 indoor batched call.
+      real.userData = {};
       m.parent.add(real); m.parent.remove(m);
     };
     const RY_BACK = Math.atan2(nx, nz), RY_FLANK = Math.atan2(tx, tz);

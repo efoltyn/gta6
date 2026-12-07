@@ -396,6 +396,10 @@
     const cam = CBZ.camera;
     const ce = cam && cam.matrixWorld ? cam.matrixWorld.elements : null;
     const cx = ce ? ce[12] : 0, cy = ce ? ce[13] : 0, cz = ce ? ce[14] : 0;
+    const cfx = ce ? -ce[8] : 0, cfz = ce ? -ce[10] : -1;
+    const cfl = Math.hypot(cfx, cfz) || 1;
+    const fnx = cfx / cfl, fnz = cfz / cfl;
+    const occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     const prune = frame % 240 === 0;
     for (let i = rigs.length - 1; i >= 0; i--) {
       const rig = rigs[i], g = rig.group, R = rig.faceRest;
@@ -414,17 +418,21 @@
       const isNear = R.near;
       if (!isNear && (i + frame) % FAR_EVERY) continue;     // far: nothing, most frames
       if (!g.visible) continue;
-      let wantNear = true;
+      let wantNear = true, skipUpdate = false;
       if (ce && !rig.faceCamera) {          // a filmed face is near for its own camera
         const e = g.matrixWorld.elements;
         const dx = e[12] - cx, dy = e[13] - cy, dz = e[14] - cz, d2 = dx * dx + dy * dy + dz * dz;
         wantNear = isNear ? d2 < NEAR_OUT2 : d2 < NEAR_IN2;
+        if (wantNear && d2 > 6 * 6) {
+          if (dx * fnx + dz * fnz < -0.25 * Math.sqrt(d2)) skipUpdate = true;
+          else if (occOn && d2 > 14 * 14 && CBZ.isSphereOccluded(e[12], e[13] + 1.4, e[14], 1.5)) skipUpdate = true;
+        }
       }
       if (wantNear !== isNear) {
         if (!wantNear) releaseNeck(rig);
         H.faceLod(rig, wantNear);
       }
-      if (wantNear) updateRig(rig, Math.min(dt, 0.1), now);
+      if (wantNear && !skipUpdate) updateRig(rig, Math.min(dt, 0.1), now);
     }
   }
 

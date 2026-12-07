@@ -906,9 +906,18 @@
   // ============================================================
   //  TICK
   // ============================================================
-  let _dgFrame = 0;
+  let _dgFrame = 0, _dgAirBank = 0;
   function tick(dt) {
     if (!dt || dt > 0.5) dt = 0.05;
+    const _pl0 = CBZ.player;
+    if (_pl0 && _pl0._aircraft && _pl0.pos && _pl0.pos.y > 60) {
+      _dgAirBank += dt;
+      if ((++_dgFrame & 3) !== 0) return;
+      dt = Math.min(0.25, _dgAirBank);
+      _dgAirBank = 0;
+    } else {
+      _dgAirBank = 0;
+    }
     clock += dt;
     samplePlayer(dt);
     if (!gangDogsDone && clock > 3) { try { spawnGangDogs(); } catch (e) { gangDogsDone = true; } }
@@ -1008,6 +1017,10 @@
     if (!grp.visible) { d.bark = false; d.bite = false; return; }
     const near = P ? hyp(grp.position.x, grp.position.z, P.x, P.z) : 0;
     if (near > ANIM_R && !forcePost) { d.bark = false; d.bite = false; return; }
+    // Skip procedural dog limb animation when strictly occluded behind a skyscraper
+    if (!forcePost && near > 16 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(grp.position.x, grp.position.y + 0.5, grp.position.z, 1.2)) {
+      d.bark = false; d.bite = false; return;
+    }
     const C = CTRL;
     C.x = grp.position.x; C.z = grp.position.z; C.y = grp.position.y; C.heading = d.faceH == null ? d.heading : d.faceH;
     let post = forcePost || d.posture || "stand";

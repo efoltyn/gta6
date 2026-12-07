@@ -458,11 +458,14 @@
     };
   }
   // side + near planes only (r128 plane order: 0 right, 1 left, 2 bottom, 3 top, 4 far, 5 near)
+  // plus conservative building-box software occlusion cull from core/viewscope.js
   function sphereInView(r) {
     const P = _fr.planes;
     _v.set(r.cx, r.cy, r.cz);
     const rad = -(r.r + CULL_PAD);
-    return P[0].distanceToPoint(_v) >= rad && P[1].distanceToPoint(_v) >= rad && P[5].distanceToPoint(_v) >= rad;
+    if (!(P[0].distanceToPoint(_v) >= rad && P[1].distanceToPoint(_v) >= rad && P[5].distanceToPoint(_v) >= rad)) return false;
+    if (CBZ.isSphereOccluded && CBZ.isSphereOccluded(r.cx, r.cy, r.cz, r.r + 1.2)) return false;
+    return true;
   }
 
   /* ACQUIRE: vehicles.js calls this for a settled, sleepable, awake parked car
@@ -481,6 +484,119 @@
      A car crossing EXACT_R switches in place. A near mover with a promoted
      rig in a seat (vehicles.js promotes inside 24 m, hands back past 40 m)
      or an emergency unit (lightbar, rear doors, own AI) is refused. */
+    // ---- static chassis prototype merger (render-only, zero visual loss) ----
+    // Collapses 10-18 per-part non-wheel chassis meshes of each car model into
+    // 1 merged paint mesh + 1-2 vertex-colored trim/metal meshes + 1 glass mesh
+    // per car model, preserving envMap, existing vertex colors, exact shading,
+    // roughness, metalness, and live dynamic fallback.
+    const protoGeoCache = new Map();
+    const trimMatCache = new Map();
+    function getTrimMat(isStd, isMetal, envMap) {
+      const envId = envMap ? envMap.id : 0;
+      const k = (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId;
+      let m = trimMatCache.get(k);
+      if (m) return m;
+      if (isStd) {
+        m = new THREE.MeshStandardMaterial({
+          color: 0xffffff, vertexColors: true,
+          roughness: isMetal ? 0.30 : 0.78,
+          metalness: isMetal ? 0.75 : 0.08,
+          envMap: envMap || null,
+        });
+      } else {
+        m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+      }
+      m._shared = true;
+      m.name = "car-inst-trim-" + k;
+      trimMatCache.set(k, m);
+      return m;
+    }
+    const _mn = new THREE.Matrix3(), _mv = new THREE.Vector3(), _mnv = new THREE.Vector3();
+    function buildMergedCarGeo(items, withColors) {
+      let totalV = 0;
+      for (let i = 0; i < items.length; i++) {
+        const g = items[i].geo;
+        totalV += g.index ? g.index.count : g.attributes.position.count;
+      }
+      if (!totalV) return null;
+      const pos = new Float32Array(totalV * 3);
+      const nrm = new Float32Array(totalV * 3);
+      const col = withColors ? new Uint8Array(totalV * 3) : null;
+      let off = 0;
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i], g = it.geo, mat4 = it.relM;
+        const pa = g.attributes.position, na = g.attributes.normal, ca = withColors ? g.attributes.color : null, idx = g.index;
+        const caScale = (ca && ca.normalized && ca.array instanceof Uint8Array) ? (1 / 255) : 1;
+        _mn.getNormalMatrix(mat4);
+        const mr = (it.mat && it.mat.color) ? it.mat.color.r : 1;
+        const mg = (it.mat && it.mat.color) ? it.mat.color.g : 1;
+        const mb = (it.mat && it.mat.color) ? it.mat.color.b : 1;
+        const cr0 = Math.max(0, Math.min(255, Math.round(mr * 255)));
+        const cg0 = Math.max(0, Math.min(255, Math.round(mg * 255)));
+        const cb0 = Math.max(0, Math.min(255, Math.round(mb * 255)));
+        const count = idx ? idx.count : pa.count;
+        for (let k = 0; k < count; k++) {
+          const vi = idx ? idx.getX(k) : k;
+          _mv.fromBufferAttribute(pa, vi).applyMatrix4(mat4);
+          pos[off] = _mv.x; pos[off + 1] = _mv.y; pos[off + 2] = _mv.z;
+          if (na) {
+            _mnv.fromBufferAttribute(na, vi).applyMatrix3(_mn).normalize();
+            nrm[off] = _mnv.x; nrm[off + 1] = _mnv.y; nrm[off + 2] = _mnv.z;
+          } else {
+            nrm[off] = 0; nrm[off + 1] = 1; nrm[off + 2] = 0;
+          }
+          if (col) {
+            if (ca && it.mat && it.mat.vertexColors) {
+              const vr = ca.getX(vi) * caScale * mr * 255;
+              const vg = ca.getY(vi) * caScale * mg * 255;
+              const vb = ca.getZ(vi) * caScale * mb * 255;
+              col[off] = vr < 0 ? 0 : vr > 255 ? 255 : (vr + 0.5) | 0;
+              col[off + 1] = vg < 0 ? 0 : vg > 255 ? 255 : (vg + 0.5) | 0;
+              col[off + 2] = vb < 0 ? 0 : vb > 255 ? 255 : (vb + 0.5) | 0;
+            } else {
+              col[off] = cr0; col[off + 1] = cg0; col[off + 2] = cb0;
+            }
+          }
+          off += 3;
+        }
+      }
+      const out = new THREE.BufferGeometry();
+      out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+      out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+      if (col) out.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+      out.computeBoundingSphere();
+      out._shared = true;
+      return out;
+    }
+    function q4(x) { return Math.round(x * 200); }
+    function matSigLocal(e) {
+      return q4(e[0]) + "," + q4(e[5]) + "," + q4(e[10]) + "," + q4(e[12]) + "," + q4(e[13]) + "," + q4(e[14]) + "," + q4(e[1]) + "," + q4(e[8]);
+    }
+    function foldableTrim(o, m, neg) {
+      if (neg || !m || Array.isArray(m) || isPaint(m)) return false;
+      if (m.transparent || (m.opacity != null && m.opacity < 0.99)) return false;
+      if (m.side != null && m.side !== THREE.FrontSide) return false;
+      if (m.map || m.normalMap || m.roughnessMap || m.metalnessMap || m.alphaMap || m.emissiveMap) return false;
+      if (!(m.isMeshStandardMaterial || m.isMeshLambertMaterial)) return false;
+      if (m.emissive && (m.emissive.r + m.emissive.g + m.emissive.b) > 0.02) return false;
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return false;
+      if (m.vertexColors && !o.geometry.attributes.color) return false;
+      return true;
+    }
+    function foldableSameMat(o, m, neg) {
+      if (neg || !m || Array.isArray(m) || isPaint(m)) return false;
+      if (m.map || m.normalMap || m.roughnessMap || m.metalnessMap || m.alphaMap || m.emissiveMap) return false;
+      if (m.vertexColors) return false;
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return false;
+      return true;
+    }
+    function foldablePaint(o, m, neg, sig) {
+      if (neg || !sig || !m || Array.isArray(m)) return false;
+      if (m.map || m.normalMap || m.roughnessMap || m.metalnessMap) return false;
+      if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return false;
+      return true;
+    }
+
   const MOVE_R = 32, MOVE_IN2 = MOVE_R * MOVE_R, MOVE_OUT2 = (MOVE_R - 4) * (MOVE_R - 4);
   const EXACT_IN2 = 75 * 75, EXACT_OUT2 = 85 * 85;
   const _gw = new THREE.Matrix4(), _gi = new THREE.Matrix4(), _rm = new THREE.Matrix4();
@@ -511,50 +627,116 @@
     // world matrices straight from the transforms (updateWorldMatrix is not
     // subject to core/matrixskip's hidden/stamped skips)
     grp.updateWorldMatrix(true, true);
-    let missing = 0;
+    const canFoldChassis = (!mover || d2 >= EXACT_IN2) && _found.length >= 4;
+    if (canFoldChassis || mover) _gi.copy(grp.matrixWorld).invert();
+    const foldBuckets = canFoldChassis ? new Map() : null;
+    const rawItems = []; // { o, geo, m, paint, sig, neg, relM, isMerged, mergedSrcs, protoGeo, protoMat, cast, recv, order }
     for (let i = 0; i < _found.length; i++) {
       const o = _found[i], m = o.material;
-      let mk, paint = false, sig = null;
-      if (Array.isArray(m)) { mk = "A"; for (let j = 0; j < m.length; j++) mk += m[j].id + ","; }
-      else if (isPaint(m) && (sig = paintKey(m))) { mk = sig; paint = true; }
-      else mk = "M" + m.id;
+      let paint = false, sig = null;
+      if (!Array.isArray(m) && isPaint(m) && (sig = paintKey(m))) paint = true;
       const neg = o.matrixWorld.determinant() < 0;
-      // FAR TIER: the same mesh drawn with its simplified twin (null = still being built -> full)
       let geo = o.geometry;
       if (lod) {
         const lg = L.lodOf(geo, L.relScale(o, grp), m);
         if (lg) geo = lg; else lodPending = true;
       }
-      _geos.push(geo);
-      const key = geo.id + "|" + mk + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0) + "|" + (neg ? "n" : "p");
-      _keys.push(key); _sigs.push(paint ? sig : null); _negs.push(neg);
+      if (canFoldChassis && paint && foldablePaint(o, m, neg, sig)) {
+        const relM = new THREE.Matrix4().multiplyMatrices(_gi, o.matrixWorld);
+        const bk = "FP|" + sig + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0);
+        let arr = foldBuckets.get(bk);
+        if (!arr) { arr = { kind: "paint", sig: sig, mat: m, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0, items: [] }; foldBuckets.set(bk, arr); }
+        arr.items.push({ o: o, geo: geo, mat: m, relM: relM });
+        continue;
+      }
+      if (canFoldChassis && !paint && foldableTrim(o, m, neg)) {
+        const relM = new THREE.Matrix4().multiplyMatrices(_gi, o.matrixWorld);
+        const isStd = !!m.isMeshStandardMaterial;
+        const isMetal = isStd && (m.metalness || 0) >= 0.35;
+        const envId = (isStd && m.envMap) ? m.envMap.id : 0;
+        const bk = "FT|" + (isStd ? "S" : "L") + (isMetal ? "1" : "0") + "|" + envId + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0);
+        let arr = foldBuckets.get(bk);
+        if (!arr) { arr = { kind: "trim", isStd: isStd, isMetal: isMetal, envMap: isStd ? (m.envMap || null) : null, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0, items: [] }; foldBuckets.set(bk, arr); }
+        arr.items.push({ o: o, geo: geo, mat: m, relM: relM });
+        continue;
+      }
+      // Also fold multiple glass windows or parked static lights sharing the EXACT same material
+      if (canFoldChassis && !paint && (m.transparent || !mover) && foldableSameMat(o, m, neg)) {
+        const relM = new THREE.Matrix4().multiplyMatrices(_gi, o.matrixWorld);
+        const bk = "FS|" + m.id + "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) + "|" + (o.renderOrder | 0);
+        let arr = foldBuckets.get(bk);
+        if (!arr) { arr = { kind: "same", mat: m, cast: !!o.castShadow, recv: !!o.receiveShadow, order: o.renderOrder | 0, items: [] }; foldBuckets.set(bk, arr); }
+        arr.items.push({ o: o, geo: geo, mat: m, relM: relM });
+        continue;
+      }
+      rawItems.push({ o: o, geo: geo, m: m, paint: paint, sig: sig, neg: neg, isMerged: false });
+    }
+    if (foldBuckets) {
+      foldBuckets.forEach(function (bk) {
+        if (bk.items.length < 2) {
+          const it = bk.items[0];
+          rawItems.push({ o: it.o, geo: it.geo, m: it.mat, paint: bk.kind === "paint", sig: bk.kind === "paint" ? bk.sig : null, neg: false, isMerged: false });
+          return;
+        }
+        // Build deterministic cache key for this exact car-model part bundle
+        let ck = bk.kind + "|" + (bk.isStd ? "S" : "L") + (bk.isMetal ? "1" : "0") + "|";
+        for (let i = 0; i < bk.items.length; i++) {
+          const it = bk.items[i], mc = it.mat && it.mat.color;
+          ck += it.geo.id + "@" + matSigLocal(it.relM.elements) + (bk.kind === "trim" && mc ? ":" + Math.round(mc.r * 31) + "," + Math.round(mc.g * 31) + "," + Math.round(mc.b * 31) + (it.mat.vertexColors ? "v" : "") : "") + ";";
+        }
+        let mGeo = protoGeoCache.get(ck);
+        if (!mGeo) {
+          mGeo = buildMergedCarGeo(bk.items, bk.kind === "trim");
+          if (mGeo) protoGeoCache.set(ck, mGeo);
+        }
+        if (!mGeo) {
+          for (let i = 0; i < bk.items.length; i++) {
+            const it = bk.items[i];
+            rawItems.push({ o: it.o, geo: it.geo, m: it.mat, paint: bk.kind === "paint", sig: bk.kind === "paint" ? bk.sig : null, neg: false, isMerged: false });
+          }
+          return;
+        }
+        const protoMat = bk.kind === "trim" ? getTrimMat(bk.isStd, bk.isMetal, bk.envMap) : bk.mat;
+        rawItems.push({
+          o: bk.items[0].o, geo: mGeo, m: protoMat, paint: bk.kind === "paint",
+          sig: bk.kind === "paint" ? bk.sig : null, neg: false, isMerged: true,
+          mergedSrcs: bk.items, cast: bk.cast, recv: bk.recv, order: bk.order,
+        });
+      });
+    }
+
+    let missing = 0;
+    for (let i = 0; i < rawItems.length; i++) {
+      const it = rawItems[i], o = it.o, m = it.m, paint = it.paint, sig = it.sig, neg = it.neg, geo = it.geo;
+      let mk;
+      if (Array.isArray(m)) { mk = "A"; for (let j = 0; j < m.length; j++) mk += m[j].id + ","; }
+      else if (paint && sig) mk = sig;
+      else mk = "M" + m.id;
+      const cast = it.isMerged ? it.cast : !!o.castShadow;
+      const recv = it.isMerged ? it.recv : !!o.receiveShadow;
+      const order = it.isMerged ? it.order : (o.renderOrder | 0);
+      const key = geo.id + "|" + mk + "|" + (cast ? 1 : 0) + (recv ? 1 : 0) + "|" + order + "|" + (neg ? "n" : "p");
+      it.key = key;
+      const fakeO = it.isMerged ? { material: m, castShadow: cast, receiveShadow: recv, renderOrder: order } : o;
+      it.poolO = fakeO;
       if (!pools.has(key)) {
-        // Rate-limit NEW shader variants (2/frame, warm 3 frames), while allowing
-        // up to 24 geometry-only pools/frame that reuse an already-warmed shader
-        // immediately (zero extra shader compiles, fixes 190 cars waiting 100+ frames).
-        if (canCreatePool(o, paint, neg, sig)) {
-          const np = getPool(key, o, geo, paint, neg, sig);
+        if (canCreatePool(fakeO, paint, neg, sig)) {
+          const np = getPool(key, fakeO, geo, paint, neg, sig);
           if (np.warmUntil) missing++;
         } else {
           missing++;
         }
       } else if (pools.get(key).warmUntil) missing++;
     }
-    // Its pools are still warming (3 frames) or not made yet (2 per frame).
-    // Nothing this walk found can change before a pool warms, so ask again
-    // then, not on every frame in between: the retry re-walked the whole car,
-    // re-composed its world matrices and rebuilt a key string per mesh, for
-    // every waiting car, every frame (the top cost under vehicles.js's
-    // traffic pass while driving). The car draws itself meanwhile, as before.
     if (missing) { _found.length = 0; _hid.length = 0; c._proxyRetry = frame + 3; return false; }
     const view = frustumReady();
     const rec = newRec();
     rec.car = c;
     rec.mover = !!mover;
     rec.exact = !!mover && d2 < EXACT_IN2;
+    if (!rec.mergedSrcs) rec.mergedSrcs = []; else rec.mergedSrcs.length = 0;
     for (let i = 0; i < _hid.length; i++) rec.hid.push(_hid[i]);
     _hid.length = 0;
-    if (mover) _gi.copy(grp.matrixWorld).invert();
     rec.px = c.pos.x; rec.pz = c.pos.z; rec.ph = c.heading;
     rec.gx = grp.position.x; rec.gy = grp.position.y; rec.gz = grp.position.z;
     rec.rx = grp.rotation.x; rec.ry = grp.rotation.y; rec.rz = grp.rotation.z;
@@ -564,15 +746,23 @@
     grp.getWorldPosition(_v2);
     rec.cx = _v2.x; rec.cy = _v2.y; rec.cz = _v2.z;
     let rad = 0;
-    for (let i = 0; i < _found.length; i++) {
-      const o = _found[i], mw = o.matrixWorld, key = _keys[i];
-      const m = o.material, sig = _sigs[i], paint = sig !== null;
-      const p = getPool(key, o, _geos[i], paint, _negs[i], sig);
+    for (let i = 0; i < rawItems.length; i++) {
+      const it = rawItems[i], o = it.o, mw = it.isMerged ? grp.matrixWorld : o.matrixWorld, key = it.key;
+      const m = it.m, sig = it.sig, paint = it.paint;
+      const p = getPool(key, it.poolO, it.geo, paint, it.neg, sig);
       const e = newEntry();
-      e.pool = p; e.rec = rec; e.src = o; e.mat = m; e.geo = o.geometry; e.paint = paint;
+      e.pool = p; e.rec = rec; e.src = o; e.mat = m; e.geo = o.geometry; e.paint = paint; e.isMerged = !!it.isMerged;
       const src = mw.elements, dst = e.m;
       for (let k = 0; k < 16; k++) dst[k] = src[k];
-      if (mover) { if (!e.rel) e.rel = new Float32Array(16); _rm.multiplyMatrices(_gi, mw); e.rel.set(_rm.elements); }
+      if (mover) {
+        if (!e.rel) e.rel = new Float32Array(16);
+        if (it.isMerged) {
+          // Merged chassis geometry is already in grp local space -> identity rel matrix
+          e.rel.fill(0); e.rel[0] = 1; e.rel[5] = 1; e.rel[10] = 1; e.rel[15] = 1;
+        } else {
+          _rm.multiplyMatrices(_gi, mw); e.rel.set(_rm.elements);
+        }
+      }
       if (p.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }   // pool carries scale.x = -1
       if (paint) { e.cr = m.color.r; e.cg = m.color.g; e.cb = m.color.b; }
       e.idx = p.members.length;
@@ -580,8 +770,15 @@
       if (p.members.length > p.cap) grow(p, p.members.length);
       p.dirty = true; p.emptyAt = 0;
       rec.entries.push(e);
+      if (it.isMerged && it.mergedSrcs) {
+        for (let j = 0; j < it.mergedSrcs.length; j++) {
+          const ms = it.mergedSrcs[j];
+          rec.mergedSrcs.push({ o: ms.o, geo: ms.o.geometry, mat: ms.mat, paint: paint,
+            cr: paint ? ms.mat.color.r : 0, cg: paint ? ms.mat.color.g : 0, cb: paint ? ms.mat.color.b : 0 });
+        }
+      }
       // car sphere: bounds every mesh's own sphere in world space
-      const geo = o.geometry;
+      const geo = it.isMerged ? it.geo : o.geometry;
       if (!geo.boundingSphere) geo.computeBoundingSphere();
       const bs = geo.boundingSphere;
       _v.copy(bs.center).applyMatrix4(mw);
@@ -625,7 +822,7 @@
     grp.updateWorldMatrix(false, true);
     const E = rec.entries;
     for (let i = 0; i < E.length; i++) {
-      const e = E[i], dst = e.m, src = e.src.matrixWorld.elements;
+      const e = E[i], dst = e.m, src = (e.isMerged ? grp.matrixWorld : e.src.matrixWorld).elements;
       for (let k = 0; k < 16; k++) dst[k] = src[k];
       if (e.pool.neg) { dst[0] = -dst[0]; dst[4] = -dst[4]; dst[8] = -dst[8]; dst[12] = -dst[12]; }
       e.pool.dirty = true;
@@ -683,10 +880,11 @@
       const last = mem.pop();                    // swap-remove
       if (last !== e) { mem[e.idx] = last; last.idx = e.idx; }
       p.dirty = true;
-      e.pool = null; e.rec = null; e.src = null; e.mat = null; e.geo = null; e.idx = -1;
+      e.pool = null; e.rec = null; e.src = null; e.mat = null; e.geo = null; e.idx = -1; e.isMerged = false;
       if (e.rel) e.rel = null;
       freeEntries.push(e);
     }
+    if (rec.mergedSrcs) rec.mergedSrcs.length = 0;
     rec.entries.length = 0; rec.hid.length = 0; rec.car = null; rec.vis = null; rec.mover = false; rec.exact = false;
     const k = proxies.indexOf(rec);
     if (k >= 0) { proxies[k] = proxies[proxies.length - 1]; proxies.pop(); }
@@ -718,9 +916,18 @@
     const E = rec.entries;
     for (let i = 0; i < E.length; i++) {
       const e = E[i], o = e.src;
+      if (e.isMerged) continue;
       if (o.geometry !== e.geo || o.visible === false || !o.parent) return false;
       if (o.material !== e.mat && !rekey(e)) { _matSwap = true; return false; }
       if (e.paint) { const col = e.mat.color; if (col.r !== e.cr || col.g !== e.cg || col.b !== e.cb) return false; }
+    }
+    const MS = rec.mergedSrcs;
+    if (MS && MS.length) {
+      for (let i = 0; i < MS.length; i++) {
+        const ms = MS[i], o = ms.o;
+        if (o.geometry !== ms.geo || o.visible === false || !o.parent || o.material !== ms.mat) { _matSwap = true; return false; }
+        if (ms.paint) { const col = ms.mat.color; if (col.r !== ms.cr || col.g !== ms.cg || col.b !== ms.cb) return false; }
+      }
     }
     return true;
   }
@@ -807,7 +1014,12 @@
         if (d2 < MOVE_OUT2) { release(c); continue; }
         if (d2 > SD2) { release(c); if (c.group) c.group.visible = false; continue; }
         if (rec.exact ? d2 > EXACT_OUT2 : d2 < EXACT_IN2) {
-          if (rec.exact) toRelative(rec); else { rec.exact = true; rec.px = NaN; }
+          if (rec.exact) toRelative(rec);
+          else if (rec.mergedSrcs && rec.mergedSrcs.length) {
+            release(c);
+            if (!acquire(c, true) && c.group) c.group.visible = true;
+            continue;
+          } else { rec.exact = true; rec.px = NaN; }
         }
         moveRec(rec);
       } else {

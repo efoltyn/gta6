@@ -83,8 +83,12 @@
   CBZ.onUpdate(33.6, function () {
     const G = CBZ.navGrid, g = CBZ.game;
     if (!G) return;
-    if (!on() || !g || g.mode !== "city" || g.state !== "playing" || !CBZ.player) { G.idle(); return; }
-    const P = CBZ.player.pos;
+    const pl = CBZ.player;
+    if (!on() || !g || g.mode !== "city" || g.state !== "playing" || !pl) { G.idle(); return; }
+    // Flying or driving fast (>8 m/s): hold the existing navGrid instead of
+    // synchronously re-rasterizing 64k colliders for 68 ms every street block.
+    if (pl._aircraft || (pl.driving && Math.abs(pl.speed || 0) > 8)) return;
+    const P = pl.pos;
     // COARSE_OVER: a city errand is routinely two hundred metres away and a
     // 0.4 m search cannot see past forty; anything longer than a block is
     // answered on the window's 1.6 m tier and string-pulled back against the

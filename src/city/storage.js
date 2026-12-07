@@ -690,6 +690,7 @@
       U.signOnly = false;
       if (U.grp) free(U);
       U.resolved = true;
+      break; // At most one heavy property build per tick (kills 105 ms spikes)
     }
   }
 

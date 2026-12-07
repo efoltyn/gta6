@@ -1614,7 +1614,7 @@
   const FAR_SYNC_D2 = 20 * 20, VERY_FAR_SYNC_D2 = 44 * 44, SYNC_K = 3, VERY_FAR_K = 8;
   const DRIVE_FAR_SYNC_D2 = 16 * 16, DRIVE_VERY_FAR_SYNC_D2 = 34 * 34;
   const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
-  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false;
+  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false, _occOn = false;
   function scan(list) {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
@@ -1637,6 +1637,39 @@
       // A rig waiting for texture paging draws itself via Three.js; retry
       // claiming its parts 1-in-4 frames instead of re-probing 35 parts every frame.
       if (r.selfDrawn && !isFresh && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; continue; }
+      // BEHIND-CAMERA & OCCLUDED PED FAST-PARK: a pooled rig strictly outside
+      // this frame's padded view frustum or strictly behind a solid skyscraper
+      // (viewscope.js 94.6) skips its 50-node walk + GPU instance draw completely.
+      // The exact frame it enters view or clears the building corner, it walks
+      // and unparks BEFORE renderer.render() — zero pop-in, zero gameplay loss.
+      if (!isFresh && !r.selfDrawn && !a._npcAttached && !a.player && (_camFrOn || _occOn)) {
+        const gx = g.position.x, gy = (g.position.y || 0) + 1.0, gz = g.position.z;
+        let skipVis = false;
+        if (_camFrOn) {
+          _pedSph.center.set(gx, gy, gz); _pedSph.radius = 2.2;
+          if (!_camFr.intersectsSphere(_pedSph)) skipVis = true;
+        }
+        if (!skipVis && _occOn && CBZ.isSphereOccluded(gx, gy, gz, 1.35)) skipVis = true;
+        if (skipVis) {
+          parkRig(r);
+          if (_own) g._cbzMatrixOwnedFrame = _own;
+          continue;
+        }
+      }
+      // STATIC SETTLED CORPSE FREEZE: once a dead body has finished falling and
+      // settled, hold its uploaded GPU instance matrices at 0.00 ms CPU cost
+      // (re-verifying once every 32 frames or if moved/disturbed). Allows 100+
+      // persistent corpses in a shootout room with zero per-frame CPU overhead.
+      if (a.dead && (a.deadT || 0) > 4.5 && !a._ragActive && !a._beingCarried && !a._dragged &&
+          !r.parked && !isFresh && !r.selfDrawn && !a._npcAttached) {
+        const gx = g.position.x, gy = g.position.y, gz = g.position.z, gry = g.rotation.y;
+        if (r._czX === gx && r._czY === gy && r._czZ === gz && r._czR === gry && ((stamp + g.id) & 31) !== 0) {
+          r.skipStamp = stamp;
+          if (_own) g._cbzMatrixOwnedFrame = _own;
+          continue;
+        }
+        r._czX = gx; r._czY = gy; r._czZ = gz; r._czR = gry;
+      }
       /* A BODY RIDING SOMETHING NEVER HOLDS A POSE. The held pose is a WORLD
          pose, and a rig attached to a car/boat/plane (npclife.js) is carried
          by a parent that moves every frame — so on the two skipped frames of
@@ -1877,6 +1910,19 @@
     } else {
       _shR2 = 0;
     }
+    // Build camera frustum & read software occlusion BEFORE scan() so off-screen
+    // and skyscraper-occluded rigs skip 50-node matrix walks & GPU uploads on
+    // THIS exact frame (and unpark instantaneously the frame they enter view).
+    const cam = CBZ.camera;
+    if (cam && cam.projectionMatrix && cam.matrixWorldInverse) {
+      cam.updateMatrixWorld();
+      _camPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      _camFr.setFromProjectionMatrix(_camPM);
+      _camFrOn = true;
+    } else {
+      _camFrOn = false;
+    }
+    _occOn = !!(CBZ.viewOcclusionValid && CBZ.viewOcclusionValid());
     // the loop bumps CBZ._matrixOwnStamp once per frame; a stamp equal to it
     // is only ever good for THIS frame, so nothing here needs a teardown path
     _own = CBZ.CONFIG.PED_MATRIX_OWN !== false ? (CBZ._matrixOwnStamp || 0) : 0;
@@ -1902,15 +1948,6 @@
     // combos alive now, not on every combo the session has ever seen (it used
     // to fill with the dead keys of every re-dress and never empty, which is
     // what left every body spawned later half-pooled).
-    const cam = CBZ.camera;
-    if (cam && cam.projectionMatrix && cam.matrixWorldInverse) {
-      cam.updateMatrixWorld();
-      _camPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
-      _camFr.setFromProjectionMatrix(_camPM);
-      _camFrOn = true;
-    } else {
-      _camFrOn = false;
-    }
     pools.forEach(uploadOrRetire);
     flushPageMipmaps();
     // Evict standalone GPU copies of lazy textures (e.g. ink:* sheets) that

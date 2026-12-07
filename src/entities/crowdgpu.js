@@ -827,6 +827,11 @@
       for (let i = 0; i < n; i++) { const b = sbin[i]; if (b !== 65535) order[binCount[b]++] = i; }
       for (let k = 0; k < meshes.length; k++) meshes[k].P.n = 0;
       const imp = bakeAtlas() ? meshes[meshes.length - 1].P : null;
+      // Zoom-compensated LOD thresholds: when looking through a sniper scope
+      // (FOV < 50 deg), stretch d1/d2 by angular magnification so distant
+      // crowd targets stay full animated 3D meshes instead of impostor cards.
+      const zoomK = (C && C.fov > 0 && C.fov < 50) ? Math.min(3.5, 60 / C.fov) : 1.0;
+      const d1Lim = TIER.d1 * zoomK, d2Lim = TIER.d2 * zoomK;
       let n1 = 0, n2 = 0, n3 = 0;
       let bx0 = Infinity, by0 = Infinity, bz0 = Infinity, bx1 = -Infinity, by1 = -Infinity, bz1 = -Infinity;
       for (let k = 0; k < m; k++) {
@@ -839,8 +844,8 @@
         const dx = sx[i] - cx, dz = sz[i] - cz, d = Math.sqrt(dx * dx + dz * dz);
         const P1 = meshes[body * 2].P, P2 = meshes[body * 2 + 1].P;
         const row = body * ROWS + Cl.row0;
-        if (d < TIER.d1 && P1.n < P1.cap) { put(P1, i, row, Cl.n, body); n1++; shown[i] = 1; }
-        else if ((d < TIER.d2 || !imp) && P2.n < P2.cap) { put(P2, i, row, Cl.n, body); n2++; shown[i] = 1; }
+        if (d < d1Lim && P1.n < P1.cap) { put(P1, i, row, Cl.n, body); n1++; shown[i] = 1; }
+        else if ((d < d2Lim || !imp) && P2.n < P2.cap) { put(P2, i, row, Cl.n, body); n2++; shown[i] = 1; }
         else if (imp && imp.n < imp.cap) { put(imp, i, Cl.imp0, Cl.imp, body); n3++; shown[i] = 1; }
       }
       for (let k = 0; k < meshes.length; k++) {

@@ -86,7 +86,7 @@
   // case, and reaching it means 24 dead inside one block — which is precisely
   // the scene where every one of them should still be lying there. Ordinary
   // play leaves 5-12 at a bad firefight.
-  if (C.CORPSE_KEEP == null) C.CORPSE_KEEP = 60;   // owner 2026-09-28: "they just DISAPPEAR" (was 24)
+  if (C.CORPSE_KEEP == null) C.CORPSE_KEEP = CBZ.isMobileDevice ? 60 : 100;   // room shootout persistence (settled corpses cost 0 ms CPU in pedinstance.js)
   const MIN_AGE = 180;         // s — a body may never be reaped younger than this (was 12: a man you shot, turned from and looked back at was gone)
   const LEGACY_AGE = 75;       // the peds.js timer this replaces (fallback when flagged off)
   const LEGACY_COP_AGE = 8;    // the police.js timer this replaces

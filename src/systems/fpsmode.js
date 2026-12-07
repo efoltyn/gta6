@@ -795,16 +795,39 @@
   }
   attachCarriedGun();
 
-  // muzzle flash sprite at the active barrel tip
+  // muzzle flash sprite at the active barrel tip (spiky incandescent starburst, not a plain dot)
   const flashTex = (function () {
-    const c = document.createElement("canvas"); c.width = c.height = 48;
+    const c = document.createElement("canvas"); c.width = c.height = 128;
     const x = c.getContext("2d");
-    const g = x.createRadialGradient(24, 24, 1, 24, 24, 23);
-    g.addColorStop(0, "rgba(255,255,235,1)");
-    g.addColorStop(0.34, "rgba(255,210,90,.9)");
-    g.addColorStop(0.68, "rgba(255,110,34,.45)");
-    g.addColorStop(1, "rgba(255,60,20,0)");
-    x.fillStyle = g; x.fillRect(0, 0, 48, 48);
+    const g = x.createRadialGradient(64, 64, 1, 64, 64, 58);
+    g.addColorStop(0.0, "rgba(255,255,238,1)");
+    g.addColorStop(0.22, "rgba(255,218,105,0.92)");
+    g.addColorStop(0.52, "rgba(255,118,28,0.42)");
+    g.addColorStop(1.0, "rgba(220,45,8,0)");
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    x.save();
+    x.translate(64, 64);
+    const arms = [
+      [0.12, 58, 9], [1.18, 50, 8], [2.15, 56, 9],
+      [3.24, 48, 8], [4.28, 55, 9], [5.34, 51, 8],
+      [0.65, 34, 5], [1.66, 36, 5], [2.70, 32, 5],
+      [3.76, 35, 5], [4.80, 31, 5], [5.84, 33, 5],
+    ];
+    for (let i = 0; i < arms.length; i++) {
+      const a = arms[i][0], L = arms[i][1], W = arms[i][2];
+      x.save(); x.rotate(a);
+      const rg = x.createLinearGradient(0, 0, L, 0);
+      rg.addColorStop(0.0, "rgba(255,254,230,0.95)");
+      rg.addColorStop(0.45, "rgba(255,175,45,0.68)");
+      rg.addColorStop(1.0, "rgba(255,75,10,0)");
+      x.fillStyle = rg;
+      x.beginPath();
+      x.moveTo(0, -W * 0.55); x.quadraticCurveTo(L * 0.45, -W * 0.65, L, 0);
+      x.quadraticCurveTo(L * 0.45, W * 0.65, 0, W * 0.55);
+      x.closePath(); x.fill();
+      x.restore();
+    }
+    x.restore();
     return new THREE.CanvasTexture(c);
   })();
   // A taser has a tight blue-white cartridge snap, not burning propellant.

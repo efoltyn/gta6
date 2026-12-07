@@ -1375,6 +1375,18 @@
       crownClearAll();
       return;
     }
+    // Deep inland downtown (>180 m from sea, below rooftop height, dry street)
+    // or high-altitude flight (>380 m): skip scanning every hull/swimmer/animal
+    // for sub-pixel ocean spray/foam wakes.
+    const _wCam = CBZ.camera && CBZ.camera.position;
+    if (_wCam) {
+      const _highAir = !!(CBZ.player && CBZ.player._aircraft && _wCam.y > 380);
+      const _inlandDry = !_highAir && _wCam.y < 32 && CBZ.waterField &&
+        typeof CBZ.waterField.coastAt === "function" &&
+        CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 180 &&
+        !(CBZ.cityWaterAt && CBZ.cityWaterAt(_wCam.x, _wCam.z));
+      if ((_highAir || _inlandDry) && count === 0) return;
+    }
     dt = Math.min(0.1, dt || 0);
     sweepHulls(dt);
     sweepSwimmers(dt);

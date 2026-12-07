@@ -766,7 +766,7 @@
     else if (!lowGpu && q >= 4) hz = moving ? 8 : 3;
     else if (q >= 3) hz = moving ? 7 : 3;
     else hz = moving ? 6 : 3;
-    const minGap = q >= 3 ? 3 : 4;
+    const minGap = q >= 3 ? 4 : 5;
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (!shadowForce && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;

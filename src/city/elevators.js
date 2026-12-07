@@ -104,6 +104,15 @@
       mm.castShadow = false; mm.receiveShadow = true;
       grp.add(mm);
       mm.updateMatrix(); mm.matrixAutoUpdate = false;
+      // Register enclosed elevator shaft interiors with the stair-core proximity
+      // culler so 35+ interior shaft meshes stop drawing from down the street.
+      let bld = null;
+      for (let p = grp; p; p = p.parent) { if (p.userData && p.userData.bld) { bld = p.userData.bld; break; } }
+      if (bld && isFinite(bld.ox) && isFinite(bld.oz)) {
+        const scList = CBZ._stairCoreMeshes || (CBZ._stairCoreMeshes = []);
+        const scR = Math.hypot(bld.w || 16, bld.d || 16) * 0.5 + 18;
+        scList.push({ m: mm, b: bld, ox: bld.ox, oz: bld.oz, r2: scR * scR });
+      }
       out.push(mm);
     });
     return out;
@@ -2343,14 +2352,49 @@
     // merge the deco: one mesh per colour
     {
       const BGU = THREE.BufferGeometryUtils;
+      const scList = CBZ._stairCoreMeshes || (CBZ._stairCoreMeshes = []);
+      const scR = Math.hypot(b.w || 16, b.d || 16) * 0.5 + 16;
+      const regCore = function (m) {
+        m.receiveShadow = true; m.name = "stair-core"; b.group.add(m);
+        scList.push({ m: m, b: b, ox: b.ox, oz: b.oz, r2: scR * scR });
+      };
       parts.forEach(function (list, hex) {
         const mat = hex === COREC.lamp ? cmat(hex, { emissive: hex, ei: 0.3 }) : cmat(hex);
         if (BGU && BGU.mergeBufferGeometries) {
           const g = BGU.mergeBufferGeometries(list, false);
           for (const q of list) q.dispose();
-          if (g) { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = "stair-core"; b.group.add(m); }
-        } else for (const q of list) { const m = new THREE.Mesh(q, mat); m.receiveShadow = true; b.group.add(m); }
+          if (g) regCore(new THREE.Mesh(g, mat));
+        } else for (const q of list) regCore(new THREE.Mesh(q, mat));
       });
+      if (!CBZ._stairCoreCullArmed && CBZ.onUpdate) {
+        CBZ._stairCoreCullArmed = true;
+        let _scT = 0;
+        CBZ.onUpdate(42.2, function (dt) {
+          _scT -= dt || 0.016;
+          if (_scT > 0) return;
+          _scT = 0.2;
+          const list = CBZ._stairCoreMeshes;
+          if (!list || !list.length) return;
+          const cam = CBZ.camera && CBZ.camera.position;
+          const P = CBZ.player && CBZ.player.pos;
+          if (!cam && !P) return;
+          const px = P ? P.x : cam.x, pz = P ? P.z : cam.z;
+          const cx = cam ? cam.x : px, cz = cam ? cam.z : pz;
+          const highAir = !!(CBZ.player && CBZ.player._aircraft && (cam ? cam.y : 0) > 45);
+          let w = 0;
+          for (let i = 0; i < list.length; i++) {
+            const e = list[i];
+            if (!e.m || !e.m.parent) continue;
+            list[w++] = e;
+            if (highAir) { if (e.m.visible) e.m.visible = false; continue; }
+            const dpx = e.ox - px, dpz = e.oz - pz;
+            const dcx = e.ox - cx, dcz = e.oz - cz;
+            const near = (dpx * dpx + dpz * dpz) < e.r2 || (dcx * dcx + dcz * dcz) < e.r2;
+            if (e.m.visible !== near) e.m.visible = near;
+          }
+          list.length = w;
+        });
+      }
     }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
