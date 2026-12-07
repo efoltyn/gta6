@@ -252,15 +252,19 @@
         F.ring(ctx, H + ph + 0.06, 0.12, PP + 0.02, F.shade(pier, 1.04), 0.4);  // coping
       }
 
-      if (!tower) {
-        // ---- THE SHOP BLOCK'S ATTIC: a stepped pylon over the entrance
-        const f = df;
-        const w0 = Math.min(f.span * 0.42, 9);
-        let y = H + 0.96;
-        for (let i = 0; i < 3; i++) {
-          const w = w0 * (1 - i * 0.3), h = 0.42;
-          F.box(ctx, f, 0, y + h / 2, w, h, PP - 0.02, i === 1 ? metal : pier, -0.25);
-          y += h;
+      if (!tower || ctx.openRoof) {
+        // ---- THE PERIMETER ATTIC CREST: stepped Art Deco pylon(s) standing
+        // strictly on the parapet wall so open elevator roofs stay wide open
+        // to the sky while keeping an unmistakable Art Deco skyline silhouette.
+        const crestFaces = tower ? faces : [df];
+        for (const f of crestFaces) {
+          const w0 = Math.min(f.span * 0.42, tower ? 10 : 9);
+          let y = H + 0.96;
+          for (let i = 0; i < 3; i++) {
+            const w = w0 * (1 - i * 0.3), h = tower ? 0.5 : 0.42;
+            F.box(ctx, f, 0, y + h / 2, w, h, PP - 0.02, i === 1 ? metal : pier, -0.25);
+            y += h;
+          }
         }
         return;
       }

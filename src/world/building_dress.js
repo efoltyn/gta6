@@ -374,6 +374,7 @@
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;
       im.userData.worldSpacePool = true;      // non-empty userData: batch/localinst leave it alone
+      im.userData.drawDist = CBZ.isMobileDevice ? 220 : 380;
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         _e.set(0, r.ry, 0); _q.setFromEuler(_e);
@@ -452,7 +453,7 @@
     if (!DK || !DK.proto || !DK.litMaterial) return;
     const P = getProtos();
     const pools = {
-      rtu: new Pools("rtu", P.rtu, true), fan: new Pools("fan", P.fan, true),
+      rtu: new Pools("rtu", P.rtu, false), fan: new Pools("fan", P.fan, false),
       vent: new Pools("vent", P.vent, false, true), drain: new Pools("drain", P.drain, false, true),
       sky: new Pools("skylight", P.sky, false), hatch: new Pools("hatch", P.hatch, false, true),
       tank: new Pools("tank", P.tank, true),
@@ -469,7 +470,7 @@
       const b = lot && lot.building;
       if (!b || b.park || !b.group || seen.has(b)) continue;
       if (!(b.w > 5 && b.d > 5 && b.h > 2)) continue;
-      if (b.roofCrowned) continue;                    // dome / mansard / civic crown owns the roof
+      if (b.roofCrowned || b.helipad || b.hangar) continue; // dome / mansard / civic crown or helipad deck owns the roof
       seen.add(b);
       const wt = b.wt != null ? b.wt : 0.4;
       const slabMinX = -b.w / 2 + wt;

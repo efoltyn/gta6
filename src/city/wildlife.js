@@ -4372,16 +4372,17 @@
     // (you SHOULD spot an elephant across the savanna before a rabbit).
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : ANIMAL_VIS.length - 1;
     const visR = ANIMAL_VIS[Math.max(0, Math.min(ANIMAL_VIS.length - 1, q))];
-    const EYE = CBZ.sight ? CBZ.sight() : { x: P ? P.x : 0, z: P ? P.z : 0, reach: 1e9 };
+    const EYE = CBZ.sight ? CBZ.sight() : { x: P ? P.x : 0, y: P ? (P.y || 0) : 0, z: P ? P.z : 0, reach: 1e9 };
+    const eyeY = EYE.y != null ? EYE.y : (CBZ.camera ? CBZ.camera.position.y : 0);
     npcHunts = 0;
     const farW2 = (visR * 1.6 * 1.25 + 40) * (visR * 1.6 * 1.25 + 40);
     for (let i = 0; i < animals.length; i++) {
       const a = animals[i], sp = a.species, grp = a.group;
       if (a.external) continue;      // dogs: in the registry for the GUNS, driven by dogs.js
       dt = dtFrame;
-      if (wlPool && P && grp.visible === false && !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld) {
-        const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
-        if (fx * fx + fz * fz > farW2) {
+      if (P && grp.visible === false && !a.ridden && !a.tamed && !a._seizedBy && !a._jawHeld) {
+        const fx = grp.position.x - P.x, fy = grp.position.y - (P.y || 0), fz = grp.position.z - P.z;
+        if (fx * fx + fy * fy + fz * fz > farW2) {
           a._wlBank = (a._wlBank || 0) + dtFrame;
           if (((i + mmFrame) & 3) !== 0) continue;
           dt = Math.min(0.5, a._wlBank);
@@ -4418,10 +4419,14 @@
       if (P) {
         const vdx = grp.position.x - P.x, vdz = grp.position.z - P.z;
         pd2 = vdx * vdx + vdz * vdz;              // the body's distance: simulation
-        // what the camera draws is measured from the EYE (core/sight.js): from
-        // a heli boom or a lifted lens that is not where the body stands
-        const edx = grp.position.x - EYE.x, edz = grp.position.z - EYE.z, ed2 = edx * edx + edz * edz;
-        const vr = visR * (SZ(a) >= 1.3 ? 1.6 : 1), vo = vr * 1.25;
+        // what the camera draws is measured from the EYE in 3D (core/sight.js):
+        // from an aircraft at 1,750 m, a deer or shark directly beneath is 1.75 km
+        // away and sub-pixel, not 0 m away.
+        const edx = grp.position.x - EYE.x, edy = grp.position.y - eyeY, edz = grp.position.z - EYE.z;
+        const ed2 = edx * edx + edy * edy + edz * edz;
+        const underwater = !!(sp.aquatic && grp.position.y < -0.25);
+        const vr0 = visR * (SZ(a) >= 1.3 ? 1.6 : 1);
+        const vr = underwater ? Math.min(vr0, 220) : vr0, vo = vr * 1.25;
         /* APPEAR AND GO ONLY UNSEEN (GTA). An animal is real inside vr. It
            shows the moment it is inside vr, and already inside vo while the
            camera cannot see it (off the padded screen, or past the fog), so a
@@ -4432,7 +4437,7 @@
         const shown = grp.visible !== false;
         let want = shown;
         if (a.ridden || a.tamed || ed2 < vr * vr) want = true;
-        else if (ed2 > EYE.reach * EYE.reach) want = false;
+        else if (ed2 > EYE.reach * EYE.reach || (underwater && ed2 > vo * vo)) want = false;
         else if ((a._seenT = (a._seenT || (i % 15) * 0.0167) - dt) <= 0) {
           a._seenT = 0.25;
           const seen = !CBZ.sightCanSee || CBZ.sightCanSee(grp.position.x, grp.position.y + 1, grp.position.z, SZ(a) * 1.5);
@@ -4909,8 +4914,19 @@
       registerPelts();
       registerInteractions();
       installWraps();             // gunshot panic + blast damage (capture-and-wrap)
-      let breedAcc = 0;
+      let breedAcc = 0, flyAcc = 0;
       CBZ.onUpdate(47.1, function (dt) {
+        const d0 = (dt && dt < 0.5 ? dt : 0.016);
+        const pl = CBZ.player;
+        if (pl && pl._aircraft && pl.pos && pl.pos.y > 110) {
+          flyAcc += d0;
+          if (flyAcc < 0.25) return;
+          dt = Math.min(0.5, flyAcc);
+          flyAcc = 0;
+        } else if (flyAcc > 0) {
+          dt = Math.min(0.5, d0 + flyAcc);
+          flyAcc = 0;
+        }
         tick(dt);
         breedAcc += (dt && dt < 0.5 ? dt : 0.016);
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; breed(); }

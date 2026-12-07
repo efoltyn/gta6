@@ -134,25 +134,18 @@
       }
 
       // ================================================================
-      //  4. THE CROWN — the taper continued, the twin masts
+      //  4. THE CROWN — open parapet on helideck / elevator roofs, else
+      //     the stepped mechanical block and twin masts
       // ================================================================
-      if (spec && spec.helideck) {
-        /* A TOWER THAT LANDS HELICOPTERS (the flagship: spec.helideck). The
-           pad used to be painted on the roof slab under this crown, so the
-           chopper parked inside a solid block. Here the crown is one plant
-           storey, inset so a stair fits between it and the parapet, its lid
-           flat and clear of masts: city/helideck.js stands the deck on it.
-           ctx.__deck tells the host where that lid is (building-local). */
-        // (0.72 of the roof: the terrace round it is 3.8 m on a 27 m roof,
-        //  so the lift's roof cab, 2.2 m deep off its wall, opens onto 1.5 m
-        //  of roof in front of the crown, which is solid now; at 0.78 the
-        //  doors opened 0.8 m from its wall)
-        const R = F.roof(ctx);
-        const w = R.w * 0.72, d = R.d * 0.72, y0 = ctx.rTop, h = 2 * FH + ctx.pp;
-        ctx.dbox(R.cx, y0 + h / 2, R.cz, w, h, d, F.shade(METAL, 0.8));
-        for (let yy = y0 + ctx.pp + 0.5; yy < y0 + h - 0.3; yy += 0.5) ctx.dbox(R.cx, yy, R.cz, w + 0.14, 0.18, d + 0.14, METAL);
-        ctx.dbox(R.cx, y0 + h + 0.12, R.cz, w + 0.3, 0.24, d + 0.3, METAL_L);
-        ctx.__deck = { cx: R.cx, cz: R.cz, w: w + 0.3, d: d + 0.3, y: y0 + h + 0.24, base: y0, tierW: w, tierD: d };
+      if ((spec && spec.helideck) || ctx.openRoof) {
+        /* AN OPEN ROOFTOP (helideck or rooftop elevator): finish the braced
+           tube cleanly at the perimeter with a dark anodised parapet, coping
+           and corner megacolumn caps — never a 7 m plant block covering the
+           roof slab and blocking the elevator penthouse door. The elevator
+           room and helideck both stand directly on the actual roof at rTop. */
+        const parH = Math.max(0.85, (ctx.pp || 0.7) + 0.15);
+        F.parapet(ctx, parH, 0.34, F.shade(METAL, 0.85), METAL_L);
+        F.corners(ctx, H + parH / 2 + 0.06, parH + 0.12, CW, env(H) + 0.06, METAL);
         return;
       }
       {

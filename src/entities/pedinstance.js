@@ -809,18 +809,33 @@
       } catch (e2) {}
     }
     if (!ok) return false;
-    if (T.generateMipmaps) {
-      st.activeTexture(gl.TEXTURE0);
-      st.bindTexture(gl.TEXTURE_2D, pr.__webglTexture);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      st.unbindTexture();
-    }
+    // Defer mipmap generation to once per dirty page at the end of tick()
+    // instead of flushing Metal on a 2048x1088 texture after every single slot copy.
+    if (T.generateMipmaps) _mipDirtyPages.add(P);
     // a self-painting canvas (core/texfree.js) is not needed once it is on the page
     if (s.tex._cbzRelease) s.tex._cbzRelease();
     releaseDuplicateSourceGpu(s.tex);
     s.ver = s.tex.version;
     pageCopies++; pageGpuCopies++;
     return true;
+  }
+  const _mipDirtyPages = new Set();
+  function flushPageMipmaps() {
+    if (!_mipDirtyPages.size) return;
+    const R = CBZ.renderer, gl = R && R.getContext && R.getContext(), st = R && R.state;
+    if (gl && st && R.properties) {
+      _mipDirtyPages.forEach(function (P) {
+        const pr = P && P.tex && R.properties.get(P.tex);
+        if (!pr || !pr.__webglTexture) return;
+        try {
+          st.activeTexture(gl.TEXTURE0);
+          st.bindTexture(gl.TEXTURE_2D, pr.__webglTexture);
+          gl.generateMipmap(gl.TEXTURE_2D);
+          st.unbindTexture();
+        } catch (e) {}
+      });
+    }
+    _mipDirtyPages.clear();
   }
   function paintSlot(s, px) {
     const P = s.page, C = P.cls;
@@ -906,7 +921,7 @@
     return best;
   }
   const DEFER = { deferred: true };
-  const PAGE_MS = 2;
+  const PAGE_MS = CBZ.isMobileDevice ? 2 : 4;
   let _pageNew = 0, _pageMs = 0, pageDeferred = 0, pageGpuCopies = 0;
   function slotFor(t) {
     let s = slotOf.get(t.uuid);
@@ -1596,8 +1611,10 @@
      rig's instances simply keep last frame's pose — sweepRig leaves them
      alone instead of mis-reading the skip as "part went missing" and parking
      the body. ?cfg_PED_SYNC_STAGGER=0 reverts to every-frame walks. */
-  const FAR_SYNC_D2 = 40 * 40, SYNC_K = 3;
-  let _px = 0, _pz = 0, _stagger = false, _own = 0;
+  const FAR_SYNC_D2 = 20 * 20, VERY_FAR_SYNC_D2 = 44 * 44, SYNC_K = 3, VERY_FAR_K = 8;
+  const DRIVE_FAR_SYNC_D2 = 16 * 16, DRIVE_VERY_FAR_SYNC_D2 = 34 * 34;
+  const NEW_RIG_BUDGET_MS = CBZ.isMobileDevice ? 2.5 : 4.0;
+  let _px = 0, _pz = 0, _stagger = false, _own = 0, _newBindMs = 0, _newBinds = 0, _driving = false;
   function scan(list) {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
@@ -1612,6 +1629,14 @@
       // (the skinned driver rides it). people.js hands it back on detach.
       if (a.char && a.char._people) { if (r.recs.length) emptyRig(r); g._cbzMatrixOwnedFrame = undefined; continue; }
       if (a.culled || !g.parent || !chainVisible(g)) { parkRig(r); continue; }
+      // Budget brand-new unpooled rig binding to NEW_RIG_BUDGET_MS per frame so
+      // entering a dense downtown block never stalls for 285 ms binding 150 rigs
+      // at once; deferred rigs draw whole via Three.js for 1-2 frames then pool.
+      const isFresh = !r.recs.length;
+      if (isFresh && _newBinds > 0 && _newBindMs >= NEW_RIG_BUDGET_MS) continue;
+      // A rig waiting for texture paging draws itself via Three.js; retry
+      // claiming its parts 1-in-4 frames instead of re-probing 35 parts every frame.
+      if (r.selfDrawn && !isFresh && ((stamp + g.id) & 3) !== 0) { r.skipStamp = stamp; continue; }
       /* A BODY RIDING SOMETHING NEVER HOLDS A POSE. The held pose is a WORLD
          pose, and a rig attached to a car/boat/plane (npclife.js) is carried
          by a parent that moves every frame — so on the two skipped frames of
@@ -1622,9 +1647,13 @@
          i.e. the player's distance from the world ORIGIN — so every seated
          body in the city was being staggered, near or far. Attached rigs walk
          every frame; there are only ever a handful in view. */
-      if (_stagger && !r.parked && !a._npcAttached && (stamp + g.id) % SYNC_K !== 0) {
+      if (_stagger && !r.parked && !isFresh && !a._npcAttached) {
         const dx = g.position.x - _px, dz = g.position.z - _pz;
-        if (dx * dx + dz * dz > FAR_SYNC_D2) {
+        const dd2 = dx * dx + dz * dz;
+        const fD2 = _driving ? DRIVE_FAR_SYNC_D2 : FAR_SYNC_D2;
+        const vfD2 = _driving ? DRIVE_VERY_FAR_SYNC_D2 : VERY_FAR_SYNC_D2;
+        const k = dd2 > vfD2 ? VERY_FAR_K : (dd2 > fD2 ? SYNC_K : 1);
+        if (k > 1 && (stamp + g.id) % k !== 0) {
           r.skipStamp = stamp;
           // held pose is still OURS — keep the render walk off this subtree
           if (_own) g._cbzMatrixOwnedFrame = _own;
@@ -1639,7 +1668,9 @@
       g.matrixWorld.multiplyMatrices(pg.matrixWorld, g.matrix);
       g.matrixWorldNeedsUpdate = false;
       r.parked = false;
+      const bt0 = isFresh ? performance.now() : 0;
       walk(r, g);
+      if (isFresh) { _newBinds++; _newBindMs += performance.now() - bt0; }
       /* MATRIX AUTHORITY: walk() just composed a fresh, correct world matrix
          for every visible node of this rig — the render pass recomputing the
          same ~50 nodes again is pure duplicate work. Stamp the rig root so
@@ -1709,44 +1740,6 @@
       else park(rec);
     }
   }
-  /* A POOL IS DRAWN ONLY WHERE ITS PEOPLE ARE. Every pool was built with
-     frustumCulled = false ("the pool spans the whole street"), so each one
-     cost its draw call every frame wherever its few bodies stood: on the
-     phone profile 185 to 290 pools a frame (tools/speed.mjs --places,
-     2026-12-06), with one person within 150 m on a metro roof. Whenever a
-     pool's matrices change, its sphere is measured over the bodies it is
-     drawing now (a parked slot, zero scale or sunk below -5000, is left out:
-     three's own computeBoundingSphere would count it at the origin), padded
-     by the part's own reach at that instance's scale; three's frustum test
-     then skips a pool whose every body is off screen, the sun's shadow pass
-     too. Exact: nothing that would have put a pixel on screen is dropped. */
-  function poolSphere(p) {
-    const im = p.mesh, a = im.instanceMatrix.array, n = p.next;
-    const g = p.geo;
-    if (!g.boundingSphere) g.computeBoundingSphere();
-    const r0 = g.boundingSphere ? g.boundingSphere.radius + g.boundingSphere.center.length() : 2;
-    let mnx = 1e9, mny = 1e9, mnz = 1e9, mxx = -1e9, mxy = -1e9, mxz = -1e9, pad = 0, any = false;
-    for (let k = 0, o = 0; k < n; k++, o += 16) {
-      const y = a[o + 13];
-      if (y < -5000) continue;
-      const s2 = Math.max(a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2],
-        a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6],
-        a[o + 8] * a[o + 8] + a[o + 9] * a[o + 9] + a[o + 10] * a[o + 10]);
-      if (!(s2 > 1e-12)) continue;                       // parked: zero scale
-      const x = a[o + 12], z = a[o + 14];
-      if (x < mnx) mnx = x; if (x > mxx) mxx = x;
-      if (y < mny) mny = y; if (y > mxy) mxy = y;
-      if (z < mnz) mnz = z; if (z > mxz) mxz = z;
-      const pd = Math.sqrt(s2) * r0;
-      if (pd > pad) pad = pd;
-      any = true;
-    }
-    if (!any) { im.frustumCulled = false; return; }    // nothing drawn (uploadPool hides it)
-    const bs = im.boundingSphere || (im.boundingSphere = new THREE.Sphere());
-    bs.center.set((mnx + mxx) / 2, (mny + mxy) / 2, (mnz + mxz) / 2);
-    bs.radius = Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) / 2 + pad;
-    im.frustumCulled = true;
-  }
   // An EMPTY pool is kept for POOL_IDLE frames, hidden, before it retires.
   // Retiring on the first empty frame made walking/driving through the crowd a
   // pool factory: a combo leaves with one body and comes back with the next,
@@ -1756,11 +1749,14 @@
   // empty pool retires at once.
   const POOL_IDLE = 900;
   let _shX = 0, _shZ = 0, _shR2 = 0;
+  const _camFr = new THREE.Frustum(), _camPM = new THREE.Matrix4();
+  const _pedSph = new THREE.Sphere(), _pedV = new THREE.Vector3();
+  let _camFrOn = false;
   function uploadOrRetire(p, key) {
     if (!p.recs.length) {
       if (p.idleAt < 0) {
         p.idleAt = stamp;
-        p.free.length = 0; p.next = 0; p.unparked = 0; p.mDirty = p.cDirty = p.uDirty = false;
+        p.free.length = 0; p.next = 0; p.unparked = 0; p.mDirty = p.cDirty = p.uDirty = false; p.bValid = false;
         if (p.mesh) { p.mesh.count = 0; p.mesh.visible = false; p.mesh.castShadow = false; }
       }
       if (stamp - p.idleAt > POOL_IDLE || pools.size > (MAX_POOLS * 3) >> 2) { killPool(p); pools.delete(key); }
@@ -1771,17 +1767,40 @@
   }
   function uploadPool(p) {
     if (!p.mesh) return;
-    const wantVis = p.unparked > 0 && p.next > 0;
-    if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
-    if (!wantVis) {
+    const hasLive = p.unparked > 0 && p.next > 0;
+    if (!hasLive) {
+      if (p.mesh.visible) p.mesh.visible = false;
       if (p.mesh.castShadow) p.mesh.castShadow = false;
+      p.bValid = false;
       return;
     }
     if (p.mesh.count !== p.next) p.mesh.count = p.next;   // never draw beyond high water
+    if (p.mDirty || !p.bValid) {
+      const a = p.mesh.instanceMatrix.array, recs = p.recs;
+      let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9, mnz = 1e9, mxz = -1e9, cnt = 0;
+      for (let i = 0; i < recs.length; i++) {
+        const rec = recs[i];
+        if (rec.parked || rec.slot < 0) continue;
+        const k = rec.slot << 4;
+        const x = a[k + 12], y = a[k + 13], z = a[k + 14];
+        if (y < -5000) continue;
+        if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+        if (y < mny) mny = y; if (y > mxy) mxy = y;
+        if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+        cnt++;
+      }
+      if (cnt > 0) {
+        p.bx = (mnx + mxx) * 0.5; p.by = (mny + mxy) * 0.5; p.bz = (mnz + mxz) * 0.5;
+        p.br = Math.hypot((mxx - mnx) * 0.5, (mxy - mny) * 0.5, (mxz - mnz) * 0.5) + 2.5;
+        p.bValid = true;
+      } else {
+        p.bValid = false;
+      }
+    }
     if (p.cast) {
       if (_shR2 <= 0) {
         if (p.mesh.castShadow) p.mesh.castShadow = false;
-      } else if (p.mDirty || ((stamp + p.mesh.id) & 7) === 0) {
+      } else if (p.mDirty || ((stamp + p.mesh.id) & 15) === 0) {
         const a = p.mesh.instanceMatrix.array, lim = p.next << 4;
         let near = false;
         for (let k = 0; k < lim; k += 16) {
@@ -1799,7 +1818,6 @@
     // holding a single body) whole-capacity uploads were mostly empty slots.
     // Every slot ever written is < p.next, so [0, next) is the whole truth.
     if (p.mDirty) {
-      poolSphere(p);
       const a = p.mesh.instanceMatrix;
       a.clearUpdateRanges(); a.addUpdateRange(0, p.next * 16);
       a.needsUpdate = true; p.mDirty = false;
@@ -1814,19 +1832,38 @@
       c.clearUpdateRanges(); c.addUpdateRange(0, p.next * 3);
       c.needsUpdate = true; p.cDirty = false;
     }
+    // Tight world-sphere frustum cull for non-shadow-casting ped pools so
+    // behind-camera peds don't submit 250+ invisible InstancedMesh draws.
+    let wantVis = true;
+    if (_camFrOn && !p.mesh.castShadow && p.bValid) {
+      _pedV.set(p.bx, p.by, p.bz);
+      _pedSph.set(_pedV, p.br);
+      wantVis = _camFr.intersectsSphere(_pedSph);
+    }
+    if (p.mesh.visible !== wantVis) p.mesh.visible = wantVis;
   }
 
   function tick() {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
+    const P = CBZ.player;
+    const _cam = CBZ.camera;
+    // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
+    // and hide the instanced ped root so zero ped pools submit during flight.
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220));
+    if (_highAir) {
+      if (poolRoot && poolRoot.visible) poolRoot.visible = false;
+      return;
+    }
+    if (poolRoot && !poolRoot.visible) poolRoot.visible = true;
     stamp++;
     _lastParent = null;
     fallbackMeshes = 0;
     _fallbackTexs.clear();
     const defBefore = pageDeferred;
-    _pageNew = 0; _pageMs = 0;
-    const P = CBZ.player;
+    _pageNew = 0; _pageMs = 0; _newBindMs = 0; _newBinds = 0;
     _stagger = !!(P && P.pos) && CBZ.CONFIG.PED_SYNC_STAGGER !== false;
+    _driving = !!(P && P.driving);
     if (_stagger) { _px = P.pos.x; _pz = P.pos.z; }
     const _sun = CBZ.sun;
     const _shOn = !!(_sun && _sun.castShadow);
@@ -1865,7 +1902,17 @@
     // combos alive now, not on every combo the session has ever seen (it used
     // to fill with the dead keys of every re-dress and never empty, which is
     // what left every body spawned later half-pooled).
+    const cam = CBZ.camera;
+    if (cam && cam.projectionMatrix && cam.matrixWorldInverse) {
+      cam.updateMatrixWorld();
+      _camPM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      _camFr.setFromProjectionMatrix(_camPM);
+      _camFrOn = true;
+    } else {
+      _camFrOn = false;
+    }
     pools.forEach(uploadOrRetire);
+    flushPageMipmaps();
     // Evict standalone GPU copies of lazy textures (e.g. ink:* sheets) that
     // uploaded during earlier PAGE_MS-deferred fallback frames and are now
     // drawn strictly from pedinst-page slots.

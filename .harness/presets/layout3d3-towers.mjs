@@ -485,7 +485,7 @@ return Object.assign(H.plan(b, 1), { steps: 60, settleMs: 1500, data: d, metrics
     {
       id: "apex-wakeup", kind: "layout",
       label: "The Apex roof: where a wealthy player wakes up",
-      focus: "BEFORE: the wake-up spot was the middle of the roof, inside the plant storey under the helideck (and the wake-up never ran: its list of roofs was always empty, so everybody woke in the street). AFTER: everybody wakes on a roof again, the wealthiest on the Apex's, on the terrace at the lift's roof door with the crown solid beside him.",
+      focus: "BEFORE: the wake-up spot was the middle of the roof, inside the plant storey under the helideck (and the wake-up never ran: its list of roofs was always empty, so everybody woke in the street). AFTER: everybody wakes on a roof again, the wealthiest on the Apex's, on the open roof in front of the lift's roof room door, clear of the helideck beside it.",
       view: DAY + APEX + `const sp = CBZ.citySpawnRoof ? CBZ.citySpawnRoof(1e9) : null;
 const x = sp ? sp.x : (b.roofCx != null ? b.roofCx : l.cx), z = sp ? sp.z : (b.roofCz != null ? b.roofCz : l.cz), y = sp ? sp.y : b.h + 0.05;
 CBZ.player.pos.set(x, y, z); for (let i = 0; i < 20; i++) CBZ.stepSim(1 / 30);
@@ -502,8 +502,24 @@ return { pos: [ex, b.h + 7.5, ez], look: [p.x, p.y + 0.9, p.z], fov: 50, stand: 
       label: "A tower's roof: walking at its crown",
       focus: "BEFORE: a crown was drawn only: walking at it, the player went straight in and stood inside it. AFTER: every crown piece standing on a roof is solid: the same walk stops at its wall.",
       view: PLAY + `return (async function () {
-  const l = H.lot(function (l, b) { return b.roofCrown && b.storeys >= 6 && !b.garage; }); if (!l) throw new Error("no crowned tower");
-  const b = l.building, rc = b.roofCrown, r = {};
+  // a crown that still stands on a roof (an open roof, a lift's or a
+  // helideck's, keeps none over its field): the shell's mechanical penthouse,
+  // or the biggest solid piece a facade stood on the roof, with roof in front
+  // of it to walk on
+  const crownOf = function (b) {
+    if (b.roofCrown && b.storeys >= 6 && !b.garage) return b.roofCrown;
+    const wt = b.wt != null ? b.wt : 0.4;
+    let best = null, ba = 0;
+    for (const q of b.crownBoxes || []) {
+      if (q[3] - q[2] < 0.9 || q[1] - q[0] < 1.2 || q[5] - q[4] < 0.3 || q[3] < b.h + 0.3 || q[2] > b.h + 0.5) continue;
+      if (Math.abs((q[0] + q[1]) / 2) > b.w / 2 - wt - 0.3 || q[4] - (-b.d / 2 + wt) < 2.6) continue;
+      const a = (q[1] - q[0]) * (q[5] - q[4]);
+      if (a > ba) { ba = a; best = { x0: q[0], x1: q[1], z0: q[4], z1: q[5] }; }
+    }
+    return best;
+  };
+  const l = H.lot(function (l, b) { return !b.openRoof && !!crownOf(b); }); if (!l) throw new Error("no crowned roof");
+  const b = l.building, rc = crownOf(b), r = {};
   const cx = b.ox + (rc.x0 + rc.x1) / 2, cz = b.oz + (rc.z0 + rc.z1) / 2, z0 = b.oz + rc.z0 - 2.2;
   place(cx + 0.6, b.h + 0.1, z0);
   for (let i = 0; i < 120; i++) { if (CBZ.cam) CBZ.cam.yaw = Math.atan2(-(cx + 0.6 - P.pos.x), -(cz - P.pos.z)); K.w = true; step(1); }

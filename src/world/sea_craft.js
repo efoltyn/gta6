@@ -1619,20 +1619,36 @@
      them, once their car parks and yards were full: the most expensive thing
      in the whole frame, inland as much as on the water. Which hulls exist
      changes between ticks, not inside one, so the list is made once a tick
-     (the counter below runs first in every tick) and every ask reads it;
-     where each hull is is still read live from its group. */
+     (keyed on core/loop.js's CBZ._matrixOwnStamp, which moves on once a
+     frame and once a fixed tick, before any updater runs; forceRefresh
+     makes it now) and every ask reads it; where each hull is is still read
+     live from its group. The same walk rings the hulls in a padded box
+     (_allBoatsBounds), so a body nowhere near any of them skips the test. */
   const _allBoats = [];
-  let _boatsTick = -1, _tickNo = 0;
-  CBZ.onUpdate(0.001, function () { _tickNo++; });
-  function allLiveMarineHulls() {
-    if (_boatsTick === _tickNo) return _allBoats;
-    _boatsTick = _tickNo;
+  let _allBoatsStamp = -1;
+  let _allBoatsBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
+  function allLiveMarineHulls(forceRefresh) {
+    const stamp = CBZ._matrixOwnStamp || 0;
+    if (!forceRefresh && stamp > 0 && _allBoatsStamp === stamp) return _allBoats;
+    _allBoatsStamp = stamp;
     _allBoats.length = 0;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    const addBoat = (r) => {
+      _allBoats.push(r);
+      const p = r.group ? r.group.position : r.pos;
+      if (p) {
+        const pad = 45;
+        if (p.x - pad < minX) minX = p.x - pad;
+        if (p.x + pad > maxX) maxX = p.x + pad;
+        if (p.z - pad < minZ) minZ = p.z - pad;
+        if (p.z + pad > maxZ) maxZ = p.z + pad;
+      }
+    };
     for (let i = 0; i < craft.length; i++) {
       const r = craft[i];
       if (!r || r.dead || r._engulf || r._hidden || !r.group || !r.pos) continue;
       if (r._sinking && !(r._sinkT > 6)) continue;
-      _allBoats.push(r);
+      addBoat(r);
     }
     const cars = CBZ.cityCars;
     if (cars && cars.length) {
@@ -1642,13 +1658,19 @@
         const c = cars[i];
         if (!c || c.dead || c._airborne || !c.group || !c.group.parent || !c.pos) continue;
         if (inWorld && mode && !inWorld(c, mode)) continue;
-        const isBoat = CBZ.isMarineHull ? CBZ.isMarineHull(c) : !!(c.model && c.model.body === "boat");
+        let isBoat = c._isMarineHull;
+        if (isBoat === undefined) {
+          isBoat = CBZ.isMarineHull ? !!CBZ.isMarineHull(c) : !!(c.model && c.model.body === "boat");
+          c._isMarineHull = isBoat;
+        }
         if (!isBoat) continue;
         if (CBZ.cityWaterAt && !CBZ.cityWaterAt(c.pos.x, c.pos.z) && !(c._stab && c._stab.wet)) continue;
         hullSpecOf(c);
-        _allBoats.push(c);
+        addBoat(c);
       }
     }
+    _allBoatsBounds.minX = minX; _allBoatsBounds.maxX = maxX;
+    _allBoatsBounds.minZ = minZ; _allBoatsBounds.maxZ = maxZ;
     return _allBoats;
   }
   CBZ.marineAllBoats = allLiveMarineHulls;
@@ -1795,10 +1817,11 @@
      its unit +X (the way the snout points), { vx, vy, vz } its velocity,
      skipHeadOf: the hull its jaws are committed to (head spheres stand down
      for that one), ramOK: a hard hit may be the ram (the player's). */
-  function marineHullContact(a, B) {
+  function marineHullContact(a, B, preBoats) {
     if (!a || !B) return 0;
-    const boats = allLiveMarineHulls();
+    const boats = preBoats || allLiveMarineHulls();
     if (!boats.length) return 0;
+    if (B.x < _allBoatsBounds.minX || B.x > _allBoatsBounds.maxX || B.z < _allBoatsBounds.minZ || B.z > _allBoatsBounds.maxZ) return 0;
     const cap = capsuleOf(a, _capOut);
     const reach = Math.max(Math.abs(cap.x0), Math.abs(cap.x1)) + cap.R;
     const mA = Math.max(0.01, tonnesOf(a));
@@ -2128,24 +2151,57 @@
      never rams through this — marine_predation's tip and bite own the
      deliberate hits — so a shark that only swims into a hull nudges it. */
   const _wb = { x: 0, y: 0, z: 0, ax: 1, ay: 0, az: 0, vx: 0, vy: 0, vz: 0, skipHeadOf: null, ramOK: false };
+  let _fixLodT = 0;
+  function updateMarineFixtureLOD(boats, dt) {
+    _fixLodT += dt;
+    if (_fixLodT < 0.35) return;
+    _fixLodT = 0;
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam) return;
+    const R2 = 120 * 120;
+    for (let i = 0; i < boats.length; i++) {
+      const c = boats[i], grp = c && c.group;
+      if (!grp || !c.pos) continue;
+      let fix = grp._cbzMarineFix;
+      if (!fix) {
+        fix = [];
+        grp.traverse(function (o) {
+          if (o.isMesh && o.userData && o.userData.marineFixture && o.userData.marineFixture !== "sail") fix.push(o);
+        });
+        grp._cbzMarineFix = fix;
+      }
+      if (!fix.length) continue;
+      const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z;
+      const show = (dx * dx + dz * dz) < R2;
+      if (grp._cbzMarineFixVis === show) continue;
+      grp._cbzMarineFixVis = show;
+      for (let k = 0; k < fix.length; k++) fix[k].visible = show;
+    }
+  }
   CBZ.onUpdate(47.3, function (dt) {
     const boats = allLiveMarineHulls();
     if (!boats.length) return;
+    dt = clamp(num(dt, 0.016), 0.001, 0.05);
+    updateMarineFixtureLOD(boats, dt);
     const list = CBZ.cityWildlife;
     if (!list || !list.length) return;
-    dt = clamp(num(dt, 0.016), 0.001, 0.05);
     const mount = CBZ.player && CBZ.player._aquaticMount;
+    const bb = _allBoatsBounds;
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!a || a.dead || a === mount || !a.species || !a.species.aquatic || !a.group || !a.group.parent) continue;
       const gp = a.group.position;
+      if (gp.x < bb.minX || gp.x > bb.maxX || gp.z < bb.minZ || gp.z > bb.maxZ) {
+        a._hcX = gp.x; a._hcY = gp.y; a._hcZ = gp.z;
+        continue;
+      }
       if (a._hcX === undefined) { a._hcX = gp.x; a._hcY = gp.y; a._hcZ = gp.z; }
       _colV.set(1, 0, 0).applyQuaternion(a.group.quaternion);
       _wb.x = gp.x; _wb.y = gp.y; _wb.z = gp.z;
       _wb.ax = _colV.x; _wb.ay = _colV.y; _wb.az = _colV.z;
       _wb.vx = (gp.x - a._hcX) / dt; _wb.vy = (gp.y - a._hcY) / dt; _wb.vz = (gp.z - a._hcZ) / dt;
       _wb.skipHeadOf = (a._mp && a._mp.shipTarget) || null;
-      if (marineHullContact(a, _wb)) {
+      if (marineHullContact(a, _wb, boats)) {
         gp.x = _wb.x; gp.y = _wb.y; gp.z = _wb.z;
         const hSpd = Math.hypot(_wb.vx, _wb.vz);
         if (hSpd > 0.25) {

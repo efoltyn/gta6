@@ -160,7 +160,7 @@
         }
         const R = F.roof(ctx);
         const pw = R.w * 0.5, pd = R.d * 0.46, ph = Math.max(2.6, Math.min(4.2, FH));
-        if (pw > 3 && pd > 3) {
+        if (!ctx.openRoof && pw > 3 && pd > 3) {
           const px = R.cx + (ctx.hash(0x1e05) - 0.5) * (R.w - pw) * 0.5;
           ctx.dbox(px, R.y + ph / 2, R.cz, pw, ph, pd, F.shade(LOUVRE, 0.7));
           for (let y = R.y + 0.4; y < R.y + ph - 0.3; y += 0.45) ctx.dbox(px, y, R.cz, pw + 0.16, 0.12, pd + 0.16, LOUVRE);

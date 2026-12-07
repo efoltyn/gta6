@@ -2622,7 +2622,10 @@
   if (CBZ.onUpdate) CBZ.onUpdate(36, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;
     _awFrame++;
-    poseList(CBZ.cityPeds, dt); poseList(CBZ.cityCops, dt);
+    const P = CBZ.player;
+    if (P && P._aircraft && P.pos && P.pos.y > 110 && (_awFrame & 3) !== 0) return;
+    poseList((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, dt);
+    poseList(CBZ.cityCops, dt);
   });
 
   /* ---- THE PRISON'S LONG GUNS (CBZ.game.mode === "escape") -----------------

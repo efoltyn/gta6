@@ -124,21 +124,25 @@
         // ================= 3. THE WINGS ===============================
         if (wingW) {
           const y0 = wingY0;
-          const top = H + wingTop[wi];
+          const top = ctx.openRoof ? H + 0.95 : H + wingTop[wi];
           F.box(ctx, f, 0, (y0 + top) / 2, wingW, top - y0, 0.9, MID);
           // the wing's own shadow joints, a pair of slim reveals
           for (const sg of [-1, 1]) F.rib(ctx, f, sg * (wingW / 2 - 0.4), y0, top, 0.12, 0.94, DARK);
-          // its depth into the roof (the lift bank stands on the slab)
-          const hd = f.halfN;
-          if (f.horiz) ctx.dbox(0, (H + top) / 2, f.out * (hd - 1.8), wingW, top - H, 3.6, MID);
-          else ctx.dbox(f.out * (hd - 1.8), (H + top) / 2, 0, 3.6, top - H, wingW, MID);
-          ctx.dbox(f.horiz ? 0 : f.out * (hd - 1.35), top + 0.12, f.horiz ? f.out * (hd - 1.35) : 0,
-            f.horiz ? wingW + 0.2 : 4.6, 0.24, f.horiz ? 4.6 : wingW + 0.2, LIT);
+          // its depth into the roof (skipped on open elevator roofs)
+          if (!ctx.openRoof) {
+            const hd = f.halfN;
+            if (f.horiz) ctx.dbox(0, (H + top) / 2, f.out * (hd - 1.8), wingW, top - H, 3.6, MID);
+            else ctx.dbox(f.out * (hd - 1.8), (H + top) / 2, 0, 3.6, top - H, wingW, MID);
+            ctx.dbox(f.horiz ? 0 : f.out * (hd - 1.35), top + 0.12, f.horiz ? f.out * (hd - 1.35) : 0,
+              f.horiz ? wingW + 0.2 : 4.6, 0.24, f.horiz ? 4.6 : wingW + 0.2, LIT);
+          }
         }
       }
 
       // ================= 4. THE SPIRE ==================================
-      {
+      if (ctx.openRoof) {
+        F.parapet(ctx, 0.95, 0.32, MID, LIT);
+      } else {
         const CH = H * 0.25;
         const N = 18;
         const cx = ctx.slabCx, cz = ctx.slabCz;

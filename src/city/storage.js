@@ -699,6 +699,36 @@
   //  bolted across the top the moment it is yours.
   // ============================================================
   const SIGN = { post: null };
+  function mergeSteelGeos(parts) {
+    let totalV = 0, totalI = 0;
+    for (const g of parts) {
+      totalV += g.attributes.position.count;
+      totalI += g.index ? g.index.count : g.attributes.position.count;
+    }
+    const pos = new Float32Array(totalV * 3);
+    const nrm = new Float32Array(totalV * 3);
+    const idx = new Uint32Array(totalI);
+    let vOff = 0, iOff = 0;
+    for (const g of parts) {
+      const p = g.attributes.position, n = g.attributes.normal;
+      pos.set(p.array, vOff * 3);
+      if (n) nrm.set(n.array, vOff * 3);
+      if (g.index) {
+        const gi = g.index.array;
+        for (let k = 0; k < gi.length; k++) idx[iOff++] = gi[k] + vOff;
+      } else {
+        for (let k = 0; k < p.count; k++) idx[iOff++] = k + vOff;
+      }
+      vOff += p.count;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    out.computeBoundingSphere();
+    return out;
+  }
   function signGeo() {
     if (SIGN.post) return SIGN;
     SIGN.post = new THREE.BoxGeometry(0.07, 2.5, 0.07);
@@ -707,6 +737,16 @@
     SIGN.board = new THREE.BoxGeometry(1.2, 0.8, 0.025);
     SIGN.rider = new THREE.BoxGeometry(1.2, 0.22, 0.02);
     SIGN.cap = new THREE.BoxGeometry(0.1, 0.03, 0.1);
+    // Merge the 7 identical-material steel frame parts into ONE geometry
+    // (cuts property-sign from 13 draw calls to 7 per sign).
+    const fp = [];
+    for (const s of [-1, 1]) {
+      const p = SIGN.post.clone(); p.translate(s * 0.7, 1.25, 0); fp.push(p);
+      const cp = SIGN.cap.clone(); cp.translate(s * 0.7, 2.515, 0); fp.push(cp);
+      const h = SIGN.hook.clone(); h.rotateY(Math.PI / 2); h.translate(s * 0.48, 2.26, 0); fp.push(h);
+    }
+    const b = SIGN.bar.clone(); b.translate(0, 2.32, 0); fp.push(b);
+    SIGN.frame = mergeSteelGeos(fp);
     SIGN.steel = new THREE.MeshLambertMaterial({ color: 0xb4bac0 });
     SIGN.edge = new THREE.MeshLambertMaterial({ color: 0xe9e6dc });
     for (const k in SIGN) if (SIGN[k]) SIGN[k]._shared = true;
@@ -735,14 +775,7 @@
     const G = signGeo();
     const grp = new THREE.Group();
     grp.name = "property-sign";
-    for (const s of [-1, 1]) {
-      const p = new THREE.Mesh(G.post, G.steel); p.position.set(s * 0.7, 1.25, 0); grp.add(p);
-      const cp = new THREE.Mesh(G.cap, G.steel); cp.position.set(s * 0.7, 2.515, 0); grp.add(cp);
-    }
-    const bar = new THREE.Mesh(G.bar, G.steel); bar.position.set(0, 2.32, 0); grp.add(bar);
-    for (const s of [-1, 1]) {
-      const h = new THREE.Mesh(G.hook, G.steel); h.position.set(s * 0.48, 2.26, 0); h.rotation.y = Math.PI / 2; grp.add(h);
-    }
+    grp.add(new THREE.Mesh(G.frame, G.steel));
     const tex = signTex(prop, false), soldTex = signTex(prop, true);
     const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
     const board = new THREE.Mesh(G.board, [G.edge, G.edge, G.edge, G.edge, face, face]);
@@ -761,7 +794,7 @@
     rider.visible = false;
     grp.add(rider);
     grp.userData.rider = rider; grp.userData.riderMat = rm;
-    grp.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.userData.storageSign = true; } });
+    grp.traverse(function (o) { if (o.isMesh) { o.castShadow = (o === board); o.receiveShadow = false; o.userData.storageSign = true; } });
     return grp;
   }
   function freeSign(grp) {
@@ -942,11 +975,17 @@
   }
   function nearTick() {
     const P = playerPos(); if (!P) return;
-    const R = sightR();
+    const pl = CBZ.player;
+    const fast = !!(pl && pl.driving && Math.abs(pl.speed || 0) > 10);
+    const R = Math.min(sightR(), 360);
+    let built = 0;
     for (const U of UNITS) {
       if (!U.resolved && !U.signOnly) continue;
       const d = Math.hypot(P.x - U.cx, P.z - U.cz);
-      if (!U.grp && d < R) { try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } } }
+      if (!U.grp && d < R && !fast && built < 1) {
+        built++;
+        try { build(U); } catch (e) { if (!U._warned) { U._warned = true; console.error("[storage] build " + U.prop.id, e); } }
+      }
       else if (U.grp && d > R + 60) free(U);
       if (U.grp) { refreshSign(U); refreshContents(U); }
     }
@@ -1809,7 +1848,9 @@
     doorsTick(dt);
     slowT -= dt;
     if (slowT > 0) return;
-    const step = 0.5 - slowT; slowT = 0.5;
+    const step = 0.6 - slowT; slowT = 0.6;
+    const P = CBZ.player;
+    if (P && P._aircraft && P.pos && P.pos.y > 35) return;
     registerItems();
     resolveTick(step);
     nearTick();

@@ -321,10 +321,12 @@
     const SL = CBZ.SLICES || {};
     const picked = game.cityOrigin || "exec";
     // Returning player with a saved lastPos for the SAME origin (not switching
-    // to a different story card): boot directly at their saved coordinates.
+    // to a different story card, and not explicitly picking a Pilot aircraft):
+    // boot directly at their saved coordinates.
     try {
       const w = game.cityWorld || (CBZ.cityWorldEnsure && CBZ.cityWorldEnsure());
-      const sameOrigin = !game.cityOriginPicked || !w || !w.origin || w.origin === picked;
+      const pilotChoseJet = picked === "pilot" && !!(game.cityOriginPicked || game.cityOriginPlanePicked);
+      const sameOrigin = !pilotChoseJet && (!game.cityOriginPicked || !w || !w.origin || w.origin === picked);
       if (w && sameOrigin && w.originPlayed && w.lastPos && Number.isFinite(w.lastPos.x) && Number.isFinite(w.lastPos.z)) {
         return { x: w.lastPos.x, z: w.lastPos.z };
       }
@@ -337,7 +339,7 @@
     }
     if (picked === "pilot") {
       const pl = String((CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || game.cityOriginPlane || "");
-      if (/F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
+      if (/B-?2|Spirit|F-?35|B-?52|AH-?64|UH-?60|A400|Apache|Black Hawk/i.test(pl) && SL["fort-brandt"]) {
         return { x: SL["fort-brandt"].x, z: SL["fort-brandt"].z };
       }
       return { x: 0, z: -120 };
@@ -473,12 +475,14 @@
   //      A ROOF WITH A WAY DOWN, AND A PLACE ON IT TO STAND. The list was
   //      filtered on b.hasStairs, a flag nothing sets, so it was always empty
   //      and nobody woke on a roof; and the spot was the middle of the roof
-  //      slab, which on a tower is inside its crown (on the flagship, inside
-  //      the plant storey under the helideck). Now the roofs are the ones a
-  //      lift serves (city.elevatorLots) or a fire escape reaches, and the
-  //      spot is where the lift's rider steps out on the roof (or, with no
-  //      lift, the middle), moved to the nearest clear spot of roof: on the
-  //      slab, no collider in a body's height (crowns are solid now). ----
+  //      slab, which on a tower was inside its crown. Now the roofs are the
+  //      ones a lift stops on (city.elevatorLots whose lift serves the roof:
+  //      a crowned roof's lift stops at the top floor, city/elevators.js
+  //      cityLiftHasRoof) or a fire escape reaches, and the spot is where the
+  //      lift's rider steps out of the roof room (or, with no lift, the
+  //      middle), moved to the nearest clear spot of roof: on the slab, no
+  //      collider in a body's height (a crown that stands is solid; the
+  //      helideck's deck and steps are not ground at the roof's height). ----
   function roofSpot(b, lifted) {
     const wt = b.wt != null ? b.wt : 0.4, y = b.h, R = 0.45;
     let ax = b.roofCx != null ? b.roofCx : b.ox, az = b.roofCz != null ? b.roofCz : b.oz;
@@ -517,7 +521,9 @@
   function pickSpawnRoof(cash) {
     const A = city.arena, lots = A && A.lots;
     if (!lots) return null;
-    const lifted = new Set(A.elevatorLots || []), served = new Set((A.elevatorLots || []).concat(A.fireEscapeLots || []));
+    const hasRoof = CBZ.cityLiftHasRoof || function () { return true; };
+    const lifted = new Set((A.elevatorLots || []).filter(function (l) { return l.building && hasRoof(l.building); }));
+    const served = new Set(Array.from(lifted).concat(A.fireEscapeLots || []));
     const roofs = [];
     for (const lot of lots) {
       const b = lot.building;

@@ -405,6 +405,8 @@
     const W = _b2Want; if (!W) return false;
     const F = CBZ.fortBrandtFleet;
     if (F && F.state && F.state() !== "idle") return true;
+    const wantPlane = CBZ.cityOriginPlane && CBZ.cityOriginPlane();
+    if (wantPlane && /b-?2|spirit/i.test(String(wantPlane))) return true;
     const P = CBZ.player;
     if (!P || !P.pos) return false;
     const dx = P.pos.x - W.pad.cx, dz = P.pos.z - W.pad.cz;
@@ -443,12 +445,25 @@
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     return true;
   }
+  CBZ.strategicEnsureB2 = function () {
+    if (CBZ.CONFIG && CBZ.CONFIG.STRAT_B2 === false) return false;
+    if (!b2rec && _b2Want) placeB2();
+    if (b2rec && !_b2Reg && CBZ.cityRegisterMilitaryVehicle) {
+      CBZ.cityRegisterMilitaryVehicle(b2rec);
+      _b2Reg = true;
+    }
+    return !!(b2rec && _b2Reg);
+  };
   // registry hand-off — deferred one tick exactly like the islands (55.1);
   // ours at 55.15 so the base fleet lists first.
   CBZ.onUpdate(55.15, function (dt) {
-    if (!b2rec && _b2Want && (_b2T -= (dt || 0)) <= 0) {
-      _b2T = 0.5;
-      if (b2Wanted()) placeB2();
+    if (!b2rec && _b2Want) {
+      const M = CBZ.milModels;
+      const loaded = !!(M && M.has && M.has("b2_spirit"));
+      if (loaded || (_b2T -= (dt || 0)) <= 0) {
+        _b2T = 0.5;
+        if (b2Wanted()) placeB2();
+      }
     }
     if (_b2Reg || !b2rec || CBZ.CONFIG.STRAT_B2 === false) return;
     if (!CBZ.cityRegisterMilitaryVehicle) return;

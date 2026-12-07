@@ -307,14 +307,18 @@ for (const l of PLAN.lots) {
   const k = byKind[l.kind] || (byKind[l.kind] = { n: 0, roof: 0, flights: 0 });
   k.n++;
   if (l.kind === "tower" || l.kind === "hotel") {
-    // the arena's makeTower numbers
-    const storeys = Math.max(4, Math.round(l.storeys * FH / FH)), realH = storeys * FH, TW = 0.4;
-    const s = Math.min(l.w / 2 - TW, l.d / 2 - TW) * 0.42;
-    const fc = IB.facadeCtx({ ox: l.x, oz: l.z, w: l.w, d: l.d, storeys, fh: FH, wt: TW, rTop: realH, pp: 0.6, doorSide: 0, color: HOUSE_PALETTE, style: l.style });
+    // the arena's makeTower numbers (openRoof: true on all towers; compact back-set shaft on helipad hotels)
+    const storeys = Math.max(4, Math.round(l.storeys * FH / FH)), realH = storeys * FH, TW = 0.4, SWT = 0.15;
+    const iw = l.w / 2 - TW, id = l.d / 2 - TW;
+    const s = l.helipad ? Math.min(1.65, Math.min(iw, id) * 0.42) : Math.min(iw, id) * 0.42;
+    const scx = 0, scz = l.helipad ? Math.max(0, id - (s + SWT)) : 0;
+    const fc = IB.facadeCtx({ ox: l.x, oz: l.z, w: l.w, d: l.d, storeys, fh: FH, wt: TW, rTop: realH, pp: 0.6, doorSide: 0, color: HOUSE_PALETTE, style: l.style, openRoof: !LEGACY });
     if (l.helipad) fc.keepClear = [{ x0: -l.w / 2 - 1, x1: l.w / 2 + 1, z0: -l.d / 2 - 1, z1: l.d / 2 + 1, y0: realH - 0.3, y1: realH + 120 }];
     let lift = null;
-    try { lift = CBZ.facadeLiftTop(fc, { x0: -s, x1: s, z0: -s, z1: s }, { ring: 1.2 }); } catch (e) { lift = null; }
-    // the dressed crown is the probe's, minus the keep-clear carve
+    if (LEGACY) {
+      try { lift = CBZ.facadeLiftTop(fc, { x0: scx - s, x1: scx + s, z0: scz - s, z1: scz + s }, { ring: 1.2 }); } catch (e) { lift = null; }
+    }
+    // the dressed crown is the probe's (openRoof already strips interior crown attachments)
     let crown = CBZ.facadeCrownProbe(fc);
     const keep = (lift ? lift.keepClear : []).concat(fc.keepClear || []);
     const sub = CBZ.FACADE_F && CBZ.FACADE_F.subtractBox;
@@ -326,8 +330,8 @@ for (const l of PLAN.lots) {
       }
       crown = next;
     }
-    const T = LEGACY ? { access: !(lift && lift.roofBuried), parapets: [], solids: [], walk: IB.towerRoof({ w: l.w, d: l.d, tw: TW, realH, s, crown: [], roofStop: true }).walk }
-      : IB.towerRoof({ w: l.w, d: l.d, tw: TW, realH, s, crown, roofStop: !(lift && lift.roofBuried) });
+    const T = LEGACY ? { access: !(lift && lift.roofBuried), parapets: [], solids: [], walk: IB.towerRoof({ w: l.w, d: l.d, tw: TW, realH, s, scx, scz, crown: [], roofStop: true }).walk }
+      : IB.towerRoof({ w: l.w, d: l.d, tw: TW, realH, s, scx, scz, crown, roofStop: !(lift && lift.roofBuried) });
     b.head = crown.filter((c) => c[2] < realH + 0.1 + R.head + 0.05 && c[3] > realH + 0.25);
     checkTower(b, T);
     if (T.access) { roofs++; roofsReached++; k.roof++; }

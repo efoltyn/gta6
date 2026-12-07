@@ -107,17 +107,23 @@
      20 u so a standing player behaves exactly as before. Widening the band
      only ever keeps things visible LONGER, which is the safe direction.
   ------------------------------------------------------------------------ */
-  let _spd = 0, _lastPX = null, _lastPZ = 0, _lastSpdT = 0, _retest = 1;
-  function hysBand() { return Math.max(20, _spd * _retest * 1.5); }
+  let _spd = 0, _lastPX = null, _lastPZ = 0, _lastSpdT = 0, _retest = 1, _jumped = false;
+  function hysBand() { return Math.min(320, Math.max(20, _spd * _retest * 1.5)); }
   function trackViewer(P, now, kids, slice) {
     // objects per sweep vs. objects total = how many 250 ms ticks until this
     // one comes round again. Measured from the live sweep, never assumed.
     _retest = (slice > 0 && kids > 0) ? Math.max(0.25, (kids / slice) * 0.25) : 1;
+    _jumped = false;
     if (!P) { _spd = 0; _lastPX = null; return; }
     if (_lastPX == null) { _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
     const dt = (now - _lastSpdT) / 1000;
     if (dt <= 0) return;
-    const v = Math.hypot(P.x - _lastPX, P.z - _lastPZ) / dt;
+    const dist = Math.hypot(P.x - _lastPX, P.z - _lastPZ);
+    // A teleport / origin spawn jump (>400 m in one tick) is NOT flight speed:
+    // without this guard a Pilot Mode Fort Brandt spawn spiked _spd to 3600 m/s
+    // and blew hysBand() to 5.4 km, keeping 50 downtown skyscrapers drawn from 3.7 km away.
+    if (dist > 400) { _spd = 0; _jumped = true; _lastPX = P.x; _lastPZ = P.z; _lastSpdT = now; return; }
+    const v = Math.min(260, dist / dt);
     // rise fast (a launch must widen the band immediately), fall slow (landing
     // must not snap the band shut while things are still mid-band).
     _spd = v > _spd ? v : _spd + (v - _spd) * 0.25;
@@ -205,7 +211,7 @@
     // one-time measure. Meshes with a bounding sphere are cheap; groups pay
     // one Box3 walk. Anything unmeasurable or world-spanning is marked
     // dynamic=true (== never cull).
-    b = { x: 0, z: 0, r: 1e9, px: o.position.x, pz: o.position.z, dynamic: false };
+    b = { x: 0, z: 0, maxY: 40, r: 1e9, px: o.position.x, pz: o.position.z, dynamic: false };
     // A verdict taken from a TRANSIENT state must not be cached. The warm
     // night-pane pools sit at count 0 all day (city/buildings.js zeroes them so
     // ~60k degenerate instances stop entering the vertex shader); measuring one
@@ -244,11 +250,12 @@
         const n = o.count | 0;
         if (!a || !n) { b.dynamic = true; cacheable = false; }
         else {
-          let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, maxS = 0;
+          let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9, maxY = -1e9, maxS = 0;
           for (let i = 0; i < n; i++) {
             const o16 = i * 16;
-            const x = a[o16 + 12], z = a[o16 + 14];
+            const x = a[o16 + 12], y = a[o16 + 13], z = a[o16 + 14];
             if (x < minX) minX = x; if (x > maxX) maxX = x;
+            if (y > maxY) maxY = y;
             if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
             // columns 0..2 of the instance matrix are the SCALED basis vectors:
             // their lengths are the instance's scale on each axis.
@@ -268,6 +275,7 @@
           // instance positions are pool-local; nearly every pool sits at the
           // identity, but honour a translated pool object anyway.
           b.x = (minX + maxX) / 2 + o.position.x; b.z = (minZ + maxZ) / 2 + o.position.z;
+          b.maxY = (maxY > -1e8 ? maxY : 0) + o.position.y + proto;
           b.r = Math.hypot(maxX - minX, maxZ - minZ) / 2 + proto;
           b.iv = o.instanceMatrix.version;     // the measurement's own receipt
         }
@@ -282,11 +290,13 @@
         o.updateWorldMatrix(true, false);
         _v.copy(s.center).applyMatrix4(o.matrixWorld);
         b.x = _v.x; b.z = _v.z; b.r = s.radius * Math.max(o.scale.x, o.scale.z, 1);
+        b.maxY = _v.y + b.r;
       } else {
         // a group: its subtree, each pool in it by its instances (groupBox)
         if (!groupBox(o, _box)) b.dynamic = true;
         else if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
           b.x = (_box.min.x + _box.max.x) / 2; b.z = (_box.min.z + _box.max.z) / 2;
+          b.maxY = _box.max.y;
           b.r = Math.hypot(_box.max.x - _box.min.x, _box.max.z - _box.min.z) / 2;
         } else b.dynamic = true;
       }
@@ -295,7 +305,7 @@
       // (world/detail_kit.js's dressing pools are ONE InstancedMesh per prop
       // type for the WHOLE world by design, so they land here and stay drawn;
       // that is correct — a world-spanning pool cannot be dropped wholesale.)
-      if (b.r > 400) b.dynamic = true;
+      if (b.r > 400 && !(o.userData && o.userData.drawDist > 0)) b.dynamic = true;
     } catch (e) { b.dynamic = true; }
     if (cacheable) bounds.set(o, b);
     return b;
@@ -364,7 +374,7 @@
        BUILT) goes earlier: once past the swap and its 30 m crossfade (the
        `detail` ring, core/sight.js), where the copy is whole over it. */
     const SG = CBZ.sight();
-    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, z: SG.z } : null;
+    const P = (CBZ.camera || CBZ.player) ? { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne } : null;
     const fogFar = (CBZ.scene && CBZ.scene.fog && isFinite(CBZ.scene.fog.far) && CBZ.scene.fog.far > 0)
       ? CBZ.scene.fog.far : (CBZ.cityFogFar || 380);
     const cullOn = CBZ.CONFIG && CBZ.CONFIG.CITY_FAR_CULL !== false && supported;
@@ -385,6 +395,7 @@
     const slice = Math.max(64, Math.ceil(kids.length / 4));
     // measure the viewer BEFORE anything reads hysBand() this tick
     trackViewer(P, now, kids.length, slice);
+    const sweepN = _jumped ? kids.length : slice;
     const RB = R0 ? Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
       if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
@@ -406,11 +417,49 @@
     // computes spheres for every merged tile/shell) — measuring them free of
     // the budget keeps ~1k merged meshes from sitting unculled for ~30s after
     // a build/tier change while the budget crawls to them.
-    let freshMeasures = 32;
-    for (let n = 0; n < slice; n++) {
+    let freshMeasures = _jumped ? 128 : 32;
+    const plGrp = CBZ.player && CBZ.player.group;
+    for (let n = 0; n < sweepN; n++) {
       cursor = (cursor + 1) % kids.length;
       const o = kids[cursor];
       if (!o || (!o.isMesh && !o.isGroup)) continue;
+      // Unmanaged character-model rigs placed directly in arena.root (outside
+      // CBZ.cityPeds) carry userData.dynamic=true and otherwise draw lips/hands/
+      // shoes from 3-6 km away in flight and downtown. Hide past 280 m (180 m
+      // high airborne) and restore cleanly inside 240 m.
+      if (o.userData && o.userData.humanScale && !o.userData._pedOwned && o !== plGrp) {
+        const hdx = o.position.x - P.x, hdy = (o.position.y || 0) - (P.y || 0), hdz = o.position.z - P.z;
+        const hd2 = hdx * hdx + hdy * hdy + hdz * hdz;
+        const airHigh = !!(P.air && (P.y || 0) > 140);
+        const hLim = airHigh ? 180 : 280;
+        if (hd2 > hLim * hLim) {
+          if (o.visible) { o.visible = false; hidByUs.add(o); }
+        } else if (!airHigh && hd2 < 240 * 240 && hidByUs.has(o)) {
+          o.visible = true; hidByUs.delete(o);
+        }
+        continue;
+      }
+      // Stream-job biome containers span kilometres (r > 400 -> dynamic), so
+      // their buildings/shop items (e.g. 336 town meshes at 1.6 km) bypassed
+      // farcull completely. Drill into non-terrain direct children of visible
+      // stream-job containers so distant towns cull past fog while terrain stays.
+      if (o.name === "stream-job" && o.visible && o.children && o.children.length) {
+        const sch = o.children;
+        for (let si = 0; si < sch.length; si++) {
+          const ch = sch[si];
+          if (!ch || (!ch.isMesh && !ch.isGroup)) continue;
+          const cud = ch.userData;
+          if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || cud.dynamic)) continue;
+          if (!bounds.has(ch)) {
+            const cheapC = ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.boundingSphere;
+            if (!cheapC) { if (freshMeasures <= 0) continue; freshMeasures--; }
+          }
+          const cb = boundsFor(ch);
+          if (cb.dynamic) continue;
+          judge(ch, cb, P, covers, RV, RB);
+        }
+        continue;
+      }
       if (!bounds.has(o)) {
         // plain mesh with a precomputed sphere = O(1); instanced pools pay an
         // O(instances) aggregate scan, so they stay on the budget.
@@ -434,10 +483,32 @@
   });
   function judge(o, b, P, covers, RV, RB) {
     const dx = b.x - P.x, dz = b.z - P.z;
-    const d = Math.sqrt(dx * dx + dz * dz) - b.r;   // nearest possible point
-    // (RV: see above. Everything is held to the fog's end; a shell with a
-    // far copy only to the swap band, RB.)
-    const R = covers && o.userData && o.userData.bld && covers(o) ? Math.min(RV, RB) : RV;
+    const nm = o.name || "";
+    const isMergedCity = nm === "batch-wall" || nm === "batch-inert";
+    const isCovered = !!(covers && o.userData && o.userData.bld && covers(o))
+      || !!(P.air && isMergedCity && CBZ.metroBuiltCoversXY && CBZ.metroBuiltCoversXY(b.x, b.z));
+    // While airborne, measure true 3D distance above the object's top so cruising
+    // at 1,750 m directly above a district uses its metro HLOD instead of drawing
+    // ground-level walls, motel interiors, bunker dugouts, and street props.
+    const topY = Math.max(35, Math.min(280, b.maxY || 40));
+    const dy = (P.air && P.y > 70) ? Math.max(0, P.y - topY) : 0;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - b.r;   // nearest possible point
+    // (RV: see above. Ground holds everything to fog's end; airborne keeps
+    // terrain/sea/mountains/metro HLOD/impostors to 11 km, while capping
+    // non-terrain detail groups in arena.root by their angular size so 30 cm
+    // props, indoor rooms, and distant town clusters don't draw from 4-7 km.)
+    let R = isCovered ? Math.min(RV, RB) : RV;
+    const dd = o.userData && o.userData.drawDist;
+    if (dd > 0) {
+      R = Math.min(R, dd);
+    } else if (P.air && !isCovered && !(o.userData && (o.userData.landmark || o.userData.keepFar))) {
+      const isTinyOrIndoor = b.r < 22 || nm === "hmRoom" || nm === "cityMotel" ||
+        nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
+        nm === "house-numbers" || nm.indexOf("bunker-") === 0 || nm.indexOf("stunt-ramp") === 0;
+      if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
+      else if (b.r <= 120) R = Math.min(R, Math.max(900, b.r * 14));
+      else R = Math.min(R, 2600);
+    }
     const H = hysBand();
     if (d > R + H) {
       // no `!hidByUs.has(o)` guard: if another system handed visibility back
@@ -484,7 +555,7 @@
     o.updateWorldMatrix(true, true);
     const b = boundsFor(o);
     if (b.dynamic) return;
-    judge(o, b, { x: SG.x, z: SG.z }, CBZ.metroBuiltCovers || null, RV, RB);
+    judge(o, b, { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne }, CBZ.metroBuiltCovers || null, RV, RB);
   };
 
   /* ==================================================================
@@ -566,11 +637,43 @@
     o.layers.mask = o.userData.cellLayerMask == null ? 1 : o.userData.cellLayerMask;
     splitPools.delete(o);
   }
+  const _fcProtoSpheres = new WeakMap();
+  function fcProtoSphere(o) {
+    const g = o.geometry;
+    const m = o.material;
+    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    const pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.count) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    let ps = _fcProtoSpheres.get(pos);
+    if (ps) return ps;
+    let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+      if (y < mny) mny = y; if (y > mxy) mxy = y;
+      if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+    }
+    const cx = (mnx + mxx) * 0.5, cy = (mny + mxy) * 0.5, cz = (mnz + mxz) * 0.5;
+    let r2 = 0;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const dx = pos.getX(i) - cx, dy = pos.getY(i) - cy, dz = pos.getZ(i) - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r2) r2 = d2;
+    }
+    ps = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
+    _fcProtoSpheres.set(pos, ps);
+    return ps;
+  }
   function split(o) {
     const n = o.count | 0, g = o.geometry;
     const a = o.instanceMatrix.array, col = o.instanceColor ? o.instanceColor.array : null;
-    if (!g.boundingSphere) g.computeBoundingSphere();
-    const ps = g.boundingSphere;
+    const ps = fcProtoSphere(o);
     // THE DEAL: a k-d split on the instance positions, longer axis at the
     // median, until a cell is no wider than CELL or holds no more than
     // 2 x CELL_MIN trees. A dense wood comes out as CELL-sized blocks; a
@@ -692,6 +795,16 @@
       if (!scenic(o) || (o.userData && o.userData.dynamic) || (o.userData.cellResplits || 0) > 3) continue;
       if ((o.count | 0) < 8 || !o.instanceMatrix || o.geometry.morphAttributes.position) continue;
       queue.push(o);
+    }
+    // Split heaviest pools (e.g. backcountry-rocks 467k tris) FIRST so they
+    // start frustum/reach-culling on frame 1 instead of waiting behind 300 tiny pools.
+    if (queue.length > 1) {
+      queue.sort(function (a, b) {
+        const ga = a.geometry, gb = b.geometry;
+        const ta = (a.count | 0) * (ga && ga.index ? ga.index.count : (ga && ga.attributes.position ? ga.attributes.position.count : 0));
+        const tb = (b.count | 0) * (gb && gb.index ? gb.index.count : (gb && gb.attributes.position ? gb.attributes.position.count : 0));
+        return tb - ta;
+      });
     }
   }
   function drain(budgetMs) {
@@ -856,16 +969,33 @@
      pools with them). */
   function reachSafe(o) {
     if (CBZ.isMobileDevice) return true;
+    // Small ground clutter (rocks, bushes, scrub) is sub-pixel past 620 m even
+    // when its material carries terrainFogScale; allow reach-cull so 2,596
+    // continent-wide backcountry stones don't draw 467k tris from 6 km away.
+    const ud = o.userData || {};
+    const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
+    if (CLUTTER_REACH_RE.test(nm)) return true;
     const m = Array.isArray(o.material) ? o.material[0] : o.material;
     if (!m) return true;
     return !(m.fog === false || m.isShaderMaterial || (m.userData && m.userData._cbzFogScaled));
   }
   const CLUTTER_REACH_RE = /thicket|bush|rock|canopy-lower|subcanopy|scrub|krummholz|undergrowth/i;
+  const FURNISH_REACH_RE = /loose:furnish:|taskChair|officeChair/i;
   function poolReachFor(o, baseReach) {
     const ud = o.userData || {};
     const nm = (o.name || "") + " " + (ud.vegetationLayer || "");
+    if (FURNISH_REACH_RE.test(nm)) {
+      return Math.min(baseReach, CBZ.isMobileDevice ? 70 : 120);
+    }
     if (CLUTTER_REACH_RE.test(nm)) {
       return Math.min(baseReach, CBZ.isMobileDevice ? 320 : 620);
+    }
+    // Metro street trees (4 m tall) are sub-pixel past ~1.85 km and the ground
+    // farCityMap already paints parks/lawns green; capping their 3D reach keeps
+    // 4.5M tris of distant Karvel/Kingsport/Goldspire street trees from drawing
+    // from 4-11 km away during high-altitude flight.
+    if (ud.vegetationLayer === "metro") {
+      return Math.min(baseReach, CBZ.isMobileDevice ? 900 : 1850);
     }
     return baseReach;
   }
@@ -901,8 +1031,8 @@
               const s = Math.max(Math.hypot(a[q], a[q + 1], a[q + 2]), Math.hypot(a[q + 4], a[q + 5], a[q + 6]), Math.hypot(a[q + 8], a[q + 9], a[q + 10]));
               if (s > maxS) maxS = s;
             }
-            if (!g.boundingSphere) g.computeBoundingSphere();
-            const proto = (g.boundingSphere ? g.boundingSphere.radius : 2) * (maxS || 1);
+            const ps = fcProtoSphere(o);
+            const proto = (ps ? ps.radius : 2) * (maxS || 1);
             b.x = (mnx + mxx) / 2 + o.position.x; b.y = (mny + mxy) / 2 + o.position.y; b.z = (mnz + mxz) / 2 + o.position.z;
             b.r = Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) * 0.5 + proto;
             b.iv = o.instanceMatrix.version; b.ok = true;

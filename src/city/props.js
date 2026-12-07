@@ -1654,20 +1654,27 @@
   // order 14.7: strictly after vehicles.js's driving update (11, computes this
   // frame's car.pos/car.v) but its OWN slot — city/combat.js already owns 15
   // (a melee telegraph scan, unrelated but no need to tie-break against it).
-  const _knockCars = [];
+  const _movingCars = [];
+  const _knockGrid = new Map();
+  let _knockGridN = 0;
+  const _KNOCK_CELL = 16;
+  function syncKnockGrid() {
+    const n = carKnockables.length;
+    if (n === _knockGridN) return;
+    if (n < _knockGridN) { _knockGrid.clear(); _knockGridN = 0; }
+    for (let i = _knockGridN; i < n; i++) {
+      const s = carKnockables[i];
+      const cx = Math.floor(s.x / _KNOCK_CELL), cz = Math.floor(s.z / _KNOCK_CELL);
+      const k = cx + "," + cz;
+      let cell = _knockGrid.get(k);
+      if (!cell) { cell = []; _knockGrid.set(k, cell); }
+      cell.push(s);
+    }
+    _knockGridN = n;
+  }
   if (CBZ.onUpdate) CBZ.onUpdate(14.7, function (dt) {
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     const cars = (CBZ.cityCars && CBZ.cityCars.length) ? CBZ.cityCars : null;
-    // PROPS_KNOCK_PLAYER — A BODY AT A RUN DOES WHAT A BUMPER DOES.
-    // OWNER: "alleys filled with trash cans and newspaper buying stands so I
-    // cant run through alleys." The alley law upstream decides WHAT stands in a
-    // gap; this decides what happens when you meet the one that still does. It
-    // is deliberately NOT a new system: same carKnockables list, same tipProp()
-    // arc, same 10 Hz proximity scan gunfire and traffic already share — the
-    // only new thing is a second thing that can do the knocking.
-    // A METER IS EXCLUDED ON PURPOSE: hitProp calls it "bolted steel", a car
-    // bends the post and a shoulder does not. A can, a news box and a cone are
-    // the three you should be able to run straight through.
     const P = CBZ.player;
     const runner = (CBZ.CONFIG.PROPS_KNOCK_PLAYER !== false && P && P.pos && !P.dead && !P.driving
       && isFinite(P.pos.x) && isFinite(P.pos.z) && (P.speed || 0) > 2.6) ? P : null;
@@ -1676,71 +1683,70 @@
     _carKnockT += dt;
     if (_carKnockT < 0.1) return;                 // 10Hz — a bumper clip doesn't need 60Hz reaction
     _carKnockT = 0;
+    if (!carKnockables.length) return;
+    syncKnockGrid();
     if (runner) {
       const pr = runner.radius || 0.55;           // the player capsule (physics.js:108)
-      for (let i = 0; i < carKnockables.length; i++) {
-        const s = carKnockables[i];
-        if (s.over || (s.type !== "bin" && s.type !== "newsbox" && s.type !== "cone")) continue;
-        const dx = s.x - runner.pos.x, dz = s.z - runner.pos.z;
-        const hitR = s.r + pr;
-        const d2 = dx * dx + dz * dz;
-        if (d2 > hitR * hitR) continue;
-        // AWAY FROM THE BODY, not along a heading — you are inside its radius,
-        // so the vector from you to it IS the push, and it needs no yaw
-        // convention to get wrong (the sign-error trap CLAUDE.md warns about).
-        const light = s.type === "cone";
-        tipProp(s, d2 > 1e-4 ? dx : 1, d2 > 1e-4 ? dz : 0, light ? 0.24 : 0.06, light ? 1.1 : 0.4);
+      const rcx = Math.floor(runner.pos.x / _KNOCK_CELL), rcz = Math.floor(runner.pos.z / _KNOCK_CELL);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const cell = _knockGrid.get((rcx + ox) + "," + (rcz + oz));
+          if (!cell) continue;
+          for (let i = 0; i < cell.length; i++) {
+            const s = cell[i];
+            if (s.over || (s.type !== "bin" && s.type !== "newsbox" && s.type !== "cone")) continue;
+            const dx = s.x - runner.pos.x, dz = s.z - runner.pos.z;
+            const hitR = s.r + pr;
+            const d2 = dx * dx + dz * dz;
+            if (d2 > hitR * hitR) continue;
+            const light = s.type === "cone";
+            tipProp(s, d2 > 1e-4 ? dx : 1, d2 > 1e-4 ? dz : 0, light ? 0.24 : 0.06, light ? 1.1 : 0.4);
+          }
+        }
       }
     }
     if (!cars) return;
     // THE CARS THAT CAN HIT ANYTHING, once a scan: every prop used to be
     // tested against every car in the city, parked ones too (the car parks
     // and parked rows: a thousand and more), ~1 ms a frame on the phone
-    // profile for a handful of moving cars
-    _knockCars.length = 0;
+    // profile for a handful of moving cars. A car whose physics went bad (NaN
+    // pos) never passes: a NaN distance compares false against every bound.
+    _movingCars.length = 0;
     for (let j = 0; j < cars.length; j++) {
       const car = cars[j];
-      if (!car || car.dead || !car.pos) continue;
-      // a car whose physics went bad (NaN pos, e.g. a wrecked/despawning car
-      // mid-teardown) must NOT pass the range test below: a NaN distance
-      // compares false against EVERY bound, so an unguarded check would
-      // silently treat every prop in the array as "in range" and spuriously
-      // tip the whole city's street furniture in one tick.
-      if (!isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
+      if (!car || car.dead || !car.pos || !isFinite(car.pos.x) || !isFinite(car.pos.z)) continue;
       const vmag = Math.abs(car.v || 0);
-      if (!isFinite(vmag) || vmag < 0.6) continue;   // parked/crawling/broken cars don't "hit" anything
-      _knockCars.push(car);
+      if (!isFinite(vmag) || vmag < 0.6) continue;
+      _movingCars.push(car);
     }
-    if (!_knockCars.length) return;
-    for (let i = 0; i < carKnockables.length; i++) {
-      const s = carKnockables[i];
-      if (s.over) continue;
-      for (let j = 0; j < _knockCars.length; j++) {
-        const car = _knockCars[j];
-        if (Math.abs(car.v || 0) < 0.6) continue;      // slowed under it by a hit this tick
-        const dx = s.x - car.pos.x, dz = s.z - car.pos.z;
-        const hitR = s.r + 1.1;                     // s.r is the prop's own radius; +car half-width fudge
-        if (dx * dx + dz * dz > hitR * hitR) continue;
-        // tip it AWAY from the car, along its heading (mirrors hitProp's d.x/d.z)
-        const fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
-        const light = s.type === "cone" || s.type === "meter";
-        tipProp(s, fx, fz, light ? 0.3 : 0.1, light ? 1.4 : 0.55);
-        car.v *= 0.94;                              // barely felt — it's a can, not a curb
-        // PROPS_WIRED_V1: ram a PARKING METER and its coin box spills — but only
-        // when it's YOU behind the wheel (car.player), never NPC traffic clipping
-        // meters all over the city. The outer `if (s.over) continue` above means
-        // this runs on the FIRST topple ONLY (paid once; the meter then stays
-        // down for the session). Haul is deterministic per meter (hash01 on its
-        // position → the coins THAT meter was holding), plus a witnessed
-        // petty-theft charge through the same cityCrime heat API everything uses.
-        if (CBZ.CONFIG.PROPS_WIRED_V1 && s.type === "meter" && car.player) {
-          const coins = 8 + ((CBZ.hash01(s.x, s.z, 4711) * 18) | 0);   // $8–25, fixed per meter
-          if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(coins);
-          if (CBZ.sfx) CBZ.sfx("coin");
-          if (CBZ.city && CBZ.city.note) CBZ.city.note("Cracked the meter. $" + coins + " in coins.", 1.8);
-          if (CBZ.cityCrime) CBZ.cityCrime(25, { x: s.x, z: s.z, type: "theft" });
+    if (!_movingCars.length) return;
+    for (let j = 0; j < _movingCars.length; j++) {
+      const car = _movingCars[j];
+      const ccx = Math.floor(car.pos.x / _KNOCK_CELL), ccz = Math.floor(car.pos.z / _KNOCK_CELL);
+      for (let ox = -1; ox <= 1; ox++) {
+        for (let oz = -1; oz <= 1; oz++) {
+          const cell = _knockGrid.get((ccx + ox) + "," + (ccz + oz));
+          if (!cell) continue;
+          for (let i = 0; i < cell.length; i++) {
+            const s = cell[i];
+            if (s.over) continue;
+            if (Math.abs(car.v || 0) < 0.6) break;     // slowed under it by a hit this tick
+            const dx = s.x - car.pos.x, dz = s.z - car.pos.z;
+            const hitR = s.r + 1.1;
+            if (dx * dx + dz * dz > hitR * hitR) continue;
+            const fx = Math.sin(car.heading || 0), fz = Math.cos(car.heading || 0);
+            const light = s.type === "cone" || s.type === "meter";
+            tipProp(s, fx, fz, light ? 0.3 : 0.1, light ? 1.4 : 0.55);
+            car.v *= 0.94;
+            if (CBZ.CONFIG.PROPS_WIRED_V1 && s.type === "meter" && car.player) {
+              const coins = 8 + ((CBZ.hash01(s.x, s.z, 4711) * 18) | 0);
+              if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(coins);
+              if (CBZ.sfx) CBZ.sfx("coin");
+              if (CBZ.city && CBZ.city.note) CBZ.city.note("Cracked the meter. $" + coins + " in coins.", 1.8);
+              if (CBZ.cityCrime) CBZ.cityCrime(25, { x: s.x, z: s.z, type: "theft" });
+            }
+          }
         }
-        break;                                       // one car claims the hit this tick
       }
     }
   });
@@ -3912,7 +3918,11 @@
         const Kd = KIT[kind];
         if (!Kd || !ITEMS[kind].length) continue;
         if (CBZ.gpuOnlyAttrs && Kd.whole) CBZ.gpuOnlyAttrs(Kd.whole, ["normal", "color"]);
-        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], { cast: kind !== "grate", maxDist: CBZ.isMobileDevice ? { px: 0.9 } : "sight" }).addTo(root);   // never pop inside view on desktop
+        const tinyClutter = kind === "grate" || kind === "meter" || kind === "hydrant" || kind === "bin";
+        KERB_SETS[kind] = HW.chunked("kerb-" + kind, Kd.whole, VC, ITEMS[kind], {
+          cast: !tinyClutter,
+          maxDist: CBZ.isMobileDevice ? { px: 0.9 } : (tinyClutter ? 95 : "sight")
+        }).addTo(root);
         KERB_STATS.drawSets += KERB_SETS[kind].meshes.length;
       }
       // street trees stand to the eye's fog ("sight", core/sight.js): a 420 m gate

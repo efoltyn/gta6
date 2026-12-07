@@ -598,13 +598,24 @@
     if (!cam) return;
     const fog = CBZ.scene && CBZ.scene.fog;
     const R = (fog && fog.far > 0 ? fog.far : 1400) + 80, R2 = R * R;
+    const B = CBZ._militaryBase;
+    const camY = cam.y || 0;
+    const shR2 = 260 * 260;
     for (let i = 0; i < placed.length; i++) {
       const r = placed[i], g = r && r.group;
       if (!g || r.taken || r._aiActive || r._heldBy) { if (g && g.userData.fleetAsleep) { g.visible = true; g.userData.fleetAsleep = false; } continue; }
       const dx = r.pos.x - cam.x, dz = r.pos.z - cam.z;
-      const far = dx * dx + dz * dz > R2;
+      const d2 = dx * dx + dz * dz;
+      const far = d2 > R2;
       if (far && g.visible) { g.visible = false; g.userData.fleetAsleep = true; }
       else if (!far && g.userData.fleetAsleep) { g.visible = true; g.userData.fleetAsleep = false; }
+      // Parked M1 Abrams tracks/wheels push ~165k shadow tris into low-alt
+      // flyovers; disable castShadow when distant or cruising >140 m high.
+      const wantSh = !far && camY < 140 && d2 < shR2;
+      if (g.userData._fleetSh !== wantSh) {
+        g.userData._fleetSh = wantSh;
+        g.traverse(function (m) { if (m.isMesh && m.userData._fleetCast !== false) { if (m.userData._fleetCast == null) m.userData._fleetCast = !!m.castShadow; if (m.userData._fleetCast) m.castShadow = wantSh; } });
+      }
     }
   }
   /* PARKING THE FLEET IS NOT FRAME WORK. Each hull's first build of its type
@@ -660,6 +671,9 @@
         FLEET.checkT = 0.5;
         const P = CBZ.player, B = CBZ._militaryBase;
         if (!P || !P.pos || !B) return;
+        // Cruising high above Fort Brandt in an aircraft: don't synchronously
+        // park 15 ground hulls 1.75 km below the wings unless explicitly requested.
+        if (P._aircraft && P.pos.y > 400) return;
         const dx = Math.max(B.minX - P.pos.x, 0, P.pos.x - B.maxX);
         const dz = Math.max(B.minZ - P.pos.z, 0, P.pos.z - B.maxZ);
         if (dx * dx + dz * dz < FLEET_NEAR * FLEET_NEAR) fleetEnsure();
@@ -667,6 +681,17 @@
       }
       if (FLEET.state === "ready") { fleetSleep(dt); return; }
       if (FLEET.state !== "building") return;
+      // Pause synchronous ground-hull builds while flying >140 m or far from
+      // Fort Brandt (avoids 70-105 ms Bradley/Abrams camo stalls mid-flight).
+      const P2 = CBZ.player, B2 = CBZ._militaryBase;
+      if (P2 && P2._aircraft && P2.pos) {
+        if (P2.pos.y > 140) return;
+        if (B2) {
+          const bdx = Math.max(B2.minX - P2.pos.x, 0, P2.pos.x - B2.maxX);
+          const bdz = Math.max(B2.minZ - P2.pos.z, 0, P2.pos.z - B2.maxZ);
+          if (bdx * bdx + bdz * bdz > (FLEET_NEAR + 200) * (FLEET_NEAR + 200)) return;
+        }
+      }
       // between frames when the page can (see fleetIdle). A page without
       // idle callbacks, or a page too busy to have finished in 1.5 s (a jet
       // covers the 900 m in ~4 s), parks one hull a frame, as it always did.

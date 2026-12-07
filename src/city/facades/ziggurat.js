@@ -148,6 +148,10 @@
 
       // ================= 3. THE PARAPET AT THE ROOF =================
       F.ring(ctx, H + 1.06, 0.14, PP + 0.06, F.shade(PIER, 1.05), 0.4);
+      if (ctx.openRoof) {
+        F.parapet(ctx, 1.0, 0.32, PIER, F.shade(PIER, 1.05));
+        return;
+      }
 
       // ================= 4. THE SETBACKS + TEMPLE ===================
       // the budget: 25 % of the height for stages + temple + mast

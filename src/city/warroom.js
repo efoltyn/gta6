@@ -277,16 +277,16 @@
     }
     return false;
   }
+  const _wrColScratch = [];
   function rectFree(r, townPad) {
-    const C = CBZ.colliders || [];
-    for (let i = 0; i < C.length; i++) {
-      const c = C[i];
-      if (!c || c.minX == null || (c.y0 != null && c.y0 > 4)) continue;
-      if (c.maxX > r.minX && c.minX < r.maxX && c.maxZ > r.minZ && c.minZ < r.maxZ) return false;
-    }
+    const rcx = (r.minX + r.maxX) * 0.5, rcz = (r.minZ + r.maxZ) * 0.5;
+    const rw = r.maxX - r.minX, rd = r.maxZ - r.minZ;
+    // Cheap checks first (tiny dictionaries, towns, roads, metro bounds) BEFORE
+    // touching colliders, and use the spatial collider grid (O(1)) instead of
+    // linearly scanning 70k-140k colliders per candidate rect (was a 6.8 s freeze).
     const S = W();
-    for (const k in S.stations) { const s = S.stations[k]; if (Math.abs(s.x - (r.minX + r.maxX) / 2) < (s.w + r.maxX - r.minX) / 2 && Math.abs(s.z - (r.minZ + r.maxZ) / 2) < (s.d + r.maxZ - r.minZ) / 2) return false; }
-    for (const k in S.bunkers) { const b = S.bunkers[k]; if (Math.abs(b.cx - (r.minX + r.maxX) / 2) < (b.w + 16 + r.maxX - r.minX) / 2 && Math.abs(b.cz - (r.minZ + r.maxZ) / 2) < (b.d + 16 + r.maxZ - r.minZ) / 2) return false; }
+    for (const k in S.stations) { const s = S.stations[k]; if (Math.abs(s.x - rcx) < (s.w + rw) / 2 && Math.abs(s.z - rcz) < (s.d + rd) / 2) return false; }
+    for (const k in S.bunkers) { const b = S.bunkers[k]; if (Math.abs(b.cx - rcx) < (b.w + 16 + rw) / 2 && Math.abs(b.cz - rcz) < (b.d + 16 + rd) / 2) return false; }
     if (onTownOrRoad(r, townPad)) return false;
     // a planned city's lots are built land even where its tile (and so its
     // colliders) is not streamed in yet: an apron never lands on a block
@@ -299,6 +299,15 @@
         const b = P.bldgs[i], h = Math.max(b.w, b.d) / 2 + 4;
         if (b.x + h > r.minX && b.x - h < r.maxX && b.z + h > r.minZ && b.z - h < r.maxZ) return false;
       }
+    }
+    const rad = Math.hypot(rw, rd) * 0.5 + 8;
+    const C = CBZ.queryCollidersNear
+      ? CBZ.queryCollidersNear(rcx, rcz, rad, _wrColScratch)
+      : (CBZ.colliders || []);
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i];
+      if (!c || c.minX == null || (c.y0 != null && c.y0 > 4)) continue;
+      if (c.maxX > r.minX && c.minX < r.maxX && c.maxZ > r.minZ && c.minZ < r.maxZ) return false;
     }
     return true;
   }
@@ -1630,7 +1639,7 @@
     _busWired = true;
     CBZ.presidency.on("war-declared", function (p) { if (p) { alert(p.attacker, 3); alert(p.defender, 3); } });
   }
-  let _acc = 0, _fleetT = 0;
+  let _acc = 0, _bunkerT = 0, _fleetIdx = 0;
   function tickSecond() {
     installDetonateTap();
     installBreachTap();
@@ -1639,12 +1648,18 @@
     tickDeliveries();
     tickSanctions();
     tickBuilding();
-    if ((_fleetT -= 1) <= 0) {
-      _fleetT = 5;
+    // Spread bunker placement and fleet sync across seconds (1 country/sec)
+    // instead of hitting every country in one synchronous 150 ms burst.
+    if ((_bunkerT -= 1) <= 0) {
+      _bunkerT = 15;
       try { ensureBunkers(); } catch (e) {}
-      if (CBZ.polity && CBZ.polity.list) {
-        const l = CBZ.polity.list("country") || [];
-        for (let i = 0; i < l.length; i++) { if (placeBuilt(l[i].id)) { try { syncFleet(l[i].id); } catch (e) {} } }
+    }
+    if (CBZ.polity && CBZ.polity.list) {
+      const l = CBZ.polity.list("country") || [];
+      if (l.length) {
+        if (_fleetIdx >= l.length) _fleetIdx = 0;
+        const c = l[_fleetIdx++];
+        if (c && placeBuilt(c.id)) { try { syncFleet(c.id); } catch (e) {} }
       }
     }
     try { tickFootball(); } catch (e) {}

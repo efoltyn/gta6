@@ -173,6 +173,23 @@
         it.mesh.visible = false;                 // hide original (reversible; not disposed)
         it.mesh.userData = it.mesh.userData || {};
         it.mesh.userData._instHidden = true;
+        // Move hidden leaf into one invisible sibling bin so projectObject,
+        // shadowMap.render, and updateMatrixWorld skip thousands of dead
+        // children per building in a single `if (!bin.visible)` check.
+        const par = it.mesh.parent;
+        if (par && !it.mesh.children.length) {
+          let bin = par._cbzHiddenBin;
+          if (!bin) {
+            bin = new THREE.Group();
+            bin.name = "cbz-hidden-bin";
+            bin.visible = false;
+            bin.matrixAutoUpdate = false;
+            bin.matrixWorld.copy(par.matrixWorld);
+            par._cbzHiddenBin = bin;
+            par.add(bin);
+          }
+          bin.add(it.mesh);
+        }
         collapsed++;
       }
       im.instanceMatrix.needsUpdate = true;
@@ -224,10 +241,21 @@
       cam.updateMatrixWorld();
       _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
       _fr.setFromProjectionMatrix(_pm);
-      const fog = CBZ.scene && CBZ.scene.fog, SG = fog && fog.isFog && CBZ.sight ? CBZ.sight() : null;
-      const reach = SG && SG.reach > 0 ? SG.reach : Infinity;
+      const cp = cam.position;
+      const SG = CBZ.sight ? CBZ.sight() : null;
+      const maxD = (SG && SG.airborne) ? 520 : Math.max(450, (SG && SG.detail) || 550);
+      // past the fog's reach (fogPlain above): only while the fog is the
+      // linear one sight.js measures
+      const fog = CBZ.scene && CBZ.scene.fog;
+      const reach = fog && fog.isFog && SG && SG.reach > 0 ? SG.reach : Infinity;
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
+        const dx = p.cx - cp.x, dy = p.cy - cp.y, dz = p.cz - cp.z;
+        const lim = maxD + p.r;
+        if (dx * dx + dy * dy + dz * dz > lim * lim) {
+          if (p.im.visible) p.im.visible = false;
+          continue;
+        }
         _sp.center.set(p.cx, p.cy, p.cz); _sp.radius = p.r;
         p.im.visible = _fr.intersectsSphere(_sp) && !(p.fogged && reach < Infinity && Math.hypot(p.cx - SG.x, p.cz - SG.z) - p.r > reach);
       }

@@ -1311,7 +1311,8 @@
     if (!P || !P.pos) return true;
     const dx = x - P.pos.x, dz = z - P.pos.z, d2 = dx * dx + dz * dz;
     const minDistance = opts.minDistance == null ? 16 : Math.max(0, +opts.minDistance || 0);
-    const maxDistance = opts.maxDistance == null ? 150 : Math.max(minDistance, +opts.maxDistance || 0);
+    const defaultMax = CBZ.sight ? Math.max(260, Math.min(600, CBZ.sight().far || 260)) : Math.max(260, +CBZ.cityFogFar || 260);
+    const maxDistance = opts.maxDistance == null ? defaultMax : Math.max(minDistance, +opts.maxDistance || 0);
     const stats = CBZ.npcSpawnGuardStats;
     stats.checked++;
     if (d2 < minDistance * minDistance) { stats.blocked++; return false; }
@@ -1407,12 +1408,17 @@
     if (!a || !a.pos) return true;
     a._hidT = (a._hidT || 0) + (dt || 0);
     const y = (a.pos.y || 0) + 1.05;
-    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 150, y: y, occlusion: true })) {
+    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 1e9, y: y, occlusion: true })) {
       CBZ.npcRevealStats.revealed++;
       return true;
     }
+    // Never force-pop street/ambient peds into view inside POV. Only allow the
+    // timed fallback for explicitly indoor/scripted story principals (e.g. West
+    // Wing office staff standing in the same room) so street spawns NEVER appear
+    // out of thin air in front of the player.
+    const allowForce = !!(a._allowForcedReveal || (a.controlled && !a._lodOk && (a._occupyY || 0) > 0.2));
     const P = CBZ.player;
-    if (a._hidT >= REVEAL_HOLD && P && P.pos) {
+    if (allowForce && a._hidT >= REVEAL_HOLD && P && P.pos) {
       const dx = a.pos.x - P.pos.x, dz = a.pos.z - P.pos.z;
       if (dx * dx + dz * dz < REVEAL_NEAR2) { CBZ.npcRevealStats.forced++; return true; }
     }

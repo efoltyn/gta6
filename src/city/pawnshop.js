@@ -50,7 +50,7 @@
   const g = CBZ.game;
 
   const VIS_R = 55;          // display group draws only when you're near the shop
-  const DRESS_R = 110;       // past the draw gate, with room to build it unseen
+  const DRESS_R = 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
   const REACH = 3.0;         // you deal at the counter's arm-length
   const SHELF_REACH = 6.0;   // the shelves behind the counter, across it
   const LOOK_DOT = 0.66;     // act on the desk you're LOOKING at
@@ -931,7 +931,8 @@
     }
     for (const s of S.goods) if (s.sold) { s.restockT -= dt; if (s.restockT <= 0) setSold(s, false); }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    if (!S.dressed && d2 < DRESS_R * DRESS_R) dress(S);
+    const skipDress = !!(P._aircraft && P.pos.y > 25) || !!(P.driving && Math.abs(P.speed || 0) > 8);
+    if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
     const near = d2 < VIS_R * VIS_R;
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;

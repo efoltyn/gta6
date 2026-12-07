@@ -21,13 +21,14 @@
      · a WINDSOCK on a mast at the edge, an obstruction light on top;
      · ACCESS: a steel stair from the roof below, arriving at the deck edge
        through a gap in the net.
-   The crown is one plant storey here (megabrace spec.helideck), and its lid
-   (the host's b.kitDeck) is what the frame stands on.
+   HERE: the tower's roof is open (megabrace spec.helideck: a parapet and
+   no crown), and the deck stands directly on the actual roof, a low 0.44 m
+   frame, the largest clear square beside the lift's roof room and the
+   stair's bulkhead, its three wide steps facing the lift door.
 
-   COST: one city, one deck. Three meshes of merged steel / net / lights, the
-   marking plane, the sock. Platforms for the deck, the net, the two flights
-   and their landings (systems/stairs.js flight), y-banded guard colliders
-   beside the open side of the stair. Nothing per frame but the beacon blink.
+   COST: one city, one deck. Merged steel and lights meshes, the marking
+   plane, the sock. Platforms for the deck and its steps (systems/stairs.js
+   flight). Nothing per frame but the beacon blink.
 
    CBZ.cityBuildHelideck(b) -> { x, y, z, r } world centre of the pad surface
    (what CBZ.cityHelipad hands the aircraft agent), or null.
@@ -98,15 +99,78 @@
   CBZ.cityBuildHelideck = function (b) {
     if (!b || !b.group) return null;
     const g = b.group, ox = b.ox, oz = b.oz;
-    const roofY = b.h;                                    // the roof slab's walk surface
-    const slabCx = (b.roofCx != null ? b.roofCx : ox) - ox, slabCz = (b.roofCz != null ? b.roofCz : oz) - oz;
-    const slabW = b.slabW || b.w - 1, slabD = b.slabD || b.d - 1;
-    // the lid it stands on: the crown's (megabrace spec.helideck), or a frame
-    // straight off the roof slab on a shell that has no crown
-    const K = b.kitDeck || { cx: slabCx, cz: slabCz, w: slabW * 0.78, d: slabD * 0.78, y: roofY, tierW: slabW * 0.78, tierD: slabD * 0.78 };
-    const cx = K.cx, cz = K.cz, DW = K.w, DD = K.d;
-    const FRAME = 0.85, SLAB = 0.22;
-    const deckBot = K.y + FRAME, deckTop = deckBot + SLAB;
+    const roofY = b.h;                                    // the actual roof slab's walk surface
+    const wt = b.wt != null ? b.wt : 0.4;
+    const slabMinX = -b.w / 2 + wt, slabMaxX = b.w / 2 - wt;
+    const slabMinZ = -b.d / 2 + wt, slabMaxZ = b.d / 2 - wt;
+    const slabCx = (slabMinX + slabMaxX) / 2, slabCz = (slabMinZ + slabMaxZ) / 2;
+    const slabW = slabMaxX - slabMinX, slabD = slabMaxZ - slabMinZ;
+
+    // ---- KEEP CLEAR OF THE ROOFTOP ELEVATOR ROOM & STAIR BULKHEAD ---------
+    // Reserve the lift slot now (cityLiftPick caches on b.group.userData so
+    // elevators.js builds in the exact same wall slot) and measure the
+    // penthouse + a wide 3.4 m doorway apron + the stair bulkhead, so the
+    // helideck sits directly on the actual roof beside the elevator room and
+    // never blocks or crowds its doors.
+    const obs = [];
+    let liftDoor = null, stairCtr = null;
+    const liftSpot = CBZ.cityLiftPick ? CBZ.cityLiftPick(b) : null;
+    if (liftSpot && liftSpot.f) {
+      const f = liftSpot.f, off = liftSpot.lat, V = liftSpot.V || { frameLat: 1.02, gdoor: 2.0, dep: 2.2 };
+      const lp = function (lat, dep) {
+        return { x: f.px - f.nx * (wt + dep) + f.tx * (off + lat), z: f.pz - f.nz * (wt + dep) + f.tz * (off + lat) };
+      };
+      const a = lp(-(V.frameLat + 1.0), -wt), c = lp(V.frameLat + 1.0, V.gdoor + 3.4);
+      obs.push({ x0: Math.min(a.x, c.x), x1: Math.max(a.x, c.x), z0: Math.min(a.z, c.z), z1: Math.max(a.z, c.z) });
+      liftDoor = lp(0, V.gdoor + 0.4);
+    }
+    if (b.stairPlan) {
+      if (b.stairPlan.rect) {
+        const r = b.stairPlan.rect;
+        obs.push({ x0: r.x0 - 1.1, x1: r.x1 + 1.1, z0: r.z0 - 1.1, z1: r.z1 + 1.1 });
+        stairCtr = { x: (r.x0 + r.x1) / 2, z: (r.z0 + r.z1) / 2 };
+      }
+      if (b.stairPlan.mouth) {
+        const r = b.stairPlan.mouth;
+        obs.push({ x0: r.x0 - 0.8, x1: r.x1 + 0.8, z0: r.z0 - 0.8, z1: r.z1 + 0.8 });
+      }
+    }
+    function rectHitsObs(x0, x1, z0, z1) {
+      for (let i = 0; i < obs.length; i++) {
+        const r = obs[i];
+        if (x1 > r.x0 && x0 < r.x1 && z1 > r.z0 && z0 < r.z1) return true;
+      }
+      return false;
+    }
+
+    // ---- SOLVE THE LARGEST CLEAR SQUARE HELIDECK ON THE ACTUAL ROOF -------
+    const PAD = 0.75;
+    const rx0 = slabMinX + PAD, rx1 = slabMaxX - PAD;
+    const rz0 = slabMinZ + PAD, rz1 = slabMaxZ - PAD;
+    const maxS = Math.min(17.5, rx1 - rx0, rz1 - rz0);
+    let cx = slabCx, cz = slabCz, DW = Math.max(10, Math.min(16, maxS)), DD = DW;
+    let placed = false;
+    for (let s = Math.floor(maxS * 2) / 2; s >= 10 && !placed; s -= 0.5) {
+      const hs = s / 2;
+      let best = null;
+      for (let x = rx0 + hs; x <= rx1 - hs + 1e-4; x += 0.5) {
+        for (let z = rz0 + hs; z <= rz1 - hs + 1e-4; z += 0.5) {
+          if (rectHitsObs(x - hs, x + hs, z - hs, z + hs)) continue;
+          const dLift = liftDoor ? Math.hypot(x - liftDoor.x, z - liftDoor.z) : 99;
+          const dStair = stairCtr ? Math.hypot(x - stairCtr.x, z - stairCtr.z) : 99;
+          const dCtr = Math.hypot(x - slabCx, z - slabCz);
+          const score = Math.min(dLift, dStair) * 1.5 - dCtr * 0.4;
+          if (!best || score > best.score) best = { x: x, z: z, score: score };
+        }
+      }
+      if (best) { cx = best.x; cz = best.z; DW = s; DD = s; placed = true; }
+    }
+    // Low-profile structural steel helideck standing directly on the actual
+    // roof (0.44 m total height: visually bold steel frame + girders + ribbed
+    // aluminium deck, AND steppable while still featuring a wide 3-step steel
+    // access stair straight from the elevator room doorway).
+    const FRAME = 0.28, SLAB = 0.16;
+    const deckBot = roofY + FRAME, deckTop = deckBot + SLAB;
     const hx = DW / 2, hz = DD / 2;
     const steel = [], net = [], lights = [];
     const box = function (list, x, y, z, w, h, d, rx, rz, ry) {
@@ -122,51 +186,22 @@
       CBZ.platforms.push(p); if (b.platforms) b.platforms.push(p);
       return p;
     };
-    const solid = function (x0, x1, y0, y1, z0, z1) {
-      const c = { minX: ox + Math.min(x0, x1), maxX: ox + Math.max(x0, x1), minZ: oz + Math.min(z0, z1), maxZ: oz + Math.max(z0, z1), y0: y0, y1: y1, ref: null };
-      CBZ.colliders.push(c); if (b.colliders) b.colliders.push(c);
-      return c;
-    };
 
-    // ---- WHERE THE STAIR GOES: the widest strip between the crown and the
-    // edge of the roof slab, along an x face or a z face of the crown ------
-    const tw = (K.tierW || DW - 0.3) / 2, td = (K.tierD || DD - 0.3) / 2;
-    const sides = [
-      { ax: "x", s: -1, m: (cx - tw) - (slabCx - slabW / 2) },
-      { ax: "x", s: 1, m: (slabCx + slabW / 2) - (cx + tw) },
-      { ax: "z", s: -1, m: (cz - td) - (slabCz - slabD / 2) },
-      { ax: "z", s: 1, m: (slabCz + slabD / 2) - (cz + td) },
-    ];
-    // the -x side first (the lift and the stair core surface on that side of
-    // the roof), then the widest
-    sides.sort(function (p, q) { return (q.m >= 1.6 && q.ax === "x" && q.s < 0 ? 1 : 0) - (p.m >= 1.6 && p.ax === "x" && p.s < 0 ? 1 : 0) || q.m - p.m; });
-    const ST = sides[0].m >= 1.3 ? sides[0] : null;
-    // the stair's numbers, worked out now: the net leaves a gap over it
-    const SW = 1.1, SGAP = 0.3;                           // lane width; air off the crown cap
-    const onX = !!ST && ST.ax === "x";                    // the stair runs along z (an x face)
-    const runAxisHalf = onX ? td : tw, runC = onX ? cz : cx;
-    const RISE = deckTop - roofY, rise = RISE / 2;
-    const run = Math.max(3.2, rise / Math.tan(37 * Math.PI / 180));
-    const LAND = 1.2;
-    const start = runC - runAxisHalf + 0.6;               // the bottom nosing
-    const t1 = start + run, t2 = t1 + LAND, t3 = t2 + run, t4 = t3 + LAND;
-    const stairFits = !!ST && t4 <= runC + runAxisHalf + 0.3 && !!(CBZ.stairs && CBZ.stairs.flight);
-
-    // ---- 1. THE FRAME: posts on a grid, edge and cross beams ----------------
-    const nX = Math.max(2, Math.round(DW / 5) + 1), nZ = Math.max(2, Math.round(DD / 5) + 1);
+    // ---- 1. THE FRAME: steel posts, base plates, cross & edge beams -------
+    const nX = Math.max(3, Math.round(DW / 4.5) + 1), nZ = Math.max(3, Math.round(DD / 4.5) + 1);
     for (let i = 0; i < nX; i++) for (let j = 0; j < nZ; j++) {
-      const px = cx - hx + 0.4 + (DW - 0.8) * i / (nX - 1), pz = cz - hz + 0.4 + (DD - 0.8) * j / (nZ - 1);
-      box(steel, px, K.y + FRAME / 2, pz, 0.26, FRAME, 0.26);
-      box(steel, px, K.y + 0.03, pz, 0.5, 0.06, 0.5);                       // base plate
+      const px = cx - hx + 0.35 + (DW - 0.7) * i / (nX - 1), pz = cz - hz + 0.35 + (DD - 0.7) * j / (nZ - 1);
+      box(steel, px, roofY + FRAME / 2, pz, 0.22, FRAME, 0.22);
+      box(steel, px, roofY + 0.025, pz, 0.42, 0.05, 0.42);
     }
-    for (let i = 0; i < nX; i++) box(steel, cx - hx + 0.4 + (DW - 0.8) * i / (nX - 1), deckBot - 0.17, cz, 0.22, 0.34, DD - 0.4);
+    for (let i = 0; i < nX; i++) box(steel, cx - hx + 0.35 + (DW - 0.7) * i / (nX - 1), deckBot - 0.11, cz, 0.18, 0.22, DD - 0.3);
     for (const s of [-1, 1]) {
-      box(steel, cx, deckBot - 0.2, cz + s * (hz - 0.1), DW, 0.4, 0.2);         // edge beams
-      box(steel, cx + s * (hx - 0.1), deckBot - 0.2, cz, 0.2, 0.4, DD);
+      box(steel, cx, deckBot - 0.12, cz + s * (hz - 0.09), DW, 0.24, 0.18);
+      box(steel, cx + s * (hx - 0.09), deckBot - 0.12, cz, 0.18, 0.24, DD);
     }
-    // the deck plate, a kerb lip at its edge
+    // the deck plate
     box(steel, cx, deckBot + SLAB / 2, cz, DW, SLAB, DD);
-    // ---- 2. THE MARKINGS ------------------------------------------------------
+    // ---- 2. THE MARKINGS --------------------------------------------------
     {
       const mk = new THREE.Mesh(new THREE.PlaneGeometry(DW - 0.1, DD - 0.1),
         new THREE.MeshLambertMaterial({ map: markTex(), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
@@ -175,55 +210,68 @@
       g.add(mk);
     }
     plat(cx - hx, cx + hx, cz - hz, cz + hz, deckTop);
+    b.helideckRect = { x0: cx - hx, x1: cx + hx, z0: cz - hz, z1: cz + hz };
 
-    // ---- 3. THE SAFETY NET: 1.5 m on outriggers, below deck level, on every
-    // edge but the stair's; a platform under it (it catches you) -------------
-    const NW = 1.5, netY = deckTop - 0.32;
+    // ---- 3. WIDE STEEL ACCESS STEPS FACING THE ELEVATOR ROOM --------------
+    // Pick the edge of the helideck that faces the elevator penthouse door so
+    // stepping out of the elevator leads directly onto the helideck steps.
     const edges = [
-      { ax: "z", s: -1, len: DW }, { ax: "z", s: 1, len: DW },
-      { ax: "x", s: -1, len: DD }, { ax: "x", s: 1, len: DD },
+      { ax: "z", s: -1, len: DW, nx: 0, nz: -1 },
+      { ax: "z", s: 1,  len: DW, nx: 0, nz: 1 },
+      { ax: "x", s: -1, len: DD, nx: -1, nz: 0 },
+      { ax: "x", s: 1,  len: DD, nx: 1, nz: 0 },
     ];
-    for (const e of edges) {
-      const along = e.ax === "z";                           // the edge runs along x
-      // the edge's run in its own tangent: an x-running edge takes the corners
-      const a0 = along ? cx - hx - NW : cz - hz, a1 = along ? cx + hx + NW : cz + hz;
-      let segs = [[a0, a1]];
-      if (ST && e.ax === ST.ax && e.s === ST.s) {
-        // over the upper flight and the top landing: no net, the stair is there
-        segs = stairFits ? [[a0, t2 - 0.2], [t4 + 0.2, a1]] : [];
+    let stepEdge = edges[0];
+    if (liftDoor) {
+      let bestDot = -Infinity;
+      const vx = liftDoor.x - cx, vz = liftDoor.z - cz;
+      for (const e of edges) {
+        const dot = vx * e.nx + vz * e.nz;
+        if (dot > bestDot) { bestDot = dot; stepEdge = e; }
       }
-      const no = (along ? hz : hx);                        // the edge's offset off the deck centre
-      for (const sg of segs) {
-        const s0 = sg[0], s1 = sg[1], len = s1 - s0;
-        if (len < 0.8) continue;
-        const sc = (s0 + s1) / 2;
-        // the net itself: wires along the edge and across it, a mesh you can
-        // see the roof through (a solid sheet read as a grey ledge)
-        const nW = 6, nC = Math.max(4, Math.round(len / 0.32));
-        if (along) {
-          for (let k = 0; k < nW; k++) box(net, sc, netY, cz + e.s * (no + 0.12 + (NW - 0.24) * k / (nW - 1)), len, 0.025, 0.025);
-          for (let k = 0; k <= nC; k++) box(net, s0 + len * k / nC, netY, cz + e.s * (no + NW / 2), 0.025, 0.025, NW);
-          box(steel, sc, netY + 0.05, cz + e.s * (no + NW), len, 0.08, 0.08);
-          plat(s0, s1, cz + e.s * no, cz + e.s * (no + NW), netY + 0.02);
+    }
+    {
+      const SW = 3.2, RUN = 1.05, nT = 3, rise = (deckTop - roofY) / nT, go = RUN / nT;
+      const alongX = stepEdge.ax === "z";
+      const edgeN = alongX ? cz + stepEdge.s * hz : cx + stepEdge.s * hx;
+      const limLo = (alongX ? cx - hx : cz - hz) + SW / 2 + 0.4;
+      const limHi = (alongX ? cx + hx : cz + hz) - SW / 2 - 0.4;
+      const wantT = liftDoor ? (alongX ? liftDoor.x : liftDoor.z) : (alongX ? cx : cz);
+      const tc = Math.max(limLo, Math.min(limHi, wantT));
+      const botN = edgeN + stepEdge.s * RUN;
+      if (CBZ.stairs && CBZ.stairs.flight) {
+        const bottom = alongX ? { x: ox + tc, y: roofY, z: oz + botN } : { x: ox + botN, y: roofY, z: oz + tc };
+        const topPt = alongX ? { x: ox + tc, y: deckTop, z: oz + edgeN } : { x: ox + edgeN, y: deckTop, z: oz + tc };
+        CBZ.stairs.flight({ bottom: bottom, top: topPt, width: SW, overlap: 0.3, steps: nT, owner: b, plats: b.platforms || undefined, kind: "helideck" });
+      }
+      for (let i = 0; i < nT; i++) {
+        const ty = roofY + (i + 1) * rise - 0.025;
+        const tn = botN - stepEdge.s * ((i + 0.5) * go);
+        if (alongX) box(steel, tc, ty, tn, SW, 0.05, go + 0.04);
+        else box(steel, tn, ty, tc, go + 0.04, 0.05, SW);
+      }
+      // cheek stringers + short low handrail ends on both sides of the steps
+      const hyp = Math.hypot(RUN, deckTop - roofY), tilt = Math.atan2(deckTop - roofY, RUN);
+      const midN = (botN + edgeN) / 2, midY = (roofY + deckTop) / 2;
+      for (const sg of [-1, 1]) {
+        const tSide = tc + sg * (SW / 2 + 0.04);
+        if (alongX) {
+          box(steel, tSide, midY - 0.04, midN, 0.07, 0.16, hyp, stepEdge.s * tilt, 0);
+          box(steel, tSide, midY + 0.88, midN, 0.045, 0.045, hyp, stepEdge.s * tilt, 0);
+          box(steel, tSide, roofY + 0.44, botN, 0.045, 0.88, 0.045);
+          box(steel, tSide, deckTop + 0.44, edgeN, 0.045, 0.88, 0.045);
         } else {
-          for (let k = 0; k < nW; k++) box(net, cx + e.s * (no + 0.12 + (NW - 0.24) * k / (nW - 1)), netY, sc, 0.025, 0.025, len);
-          for (let k = 0; k <= nC; k++) box(net, cx + e.s * (no + NW / 2), netY, s0 + len * k / nC, NW, 0.025, 0.025);
-          box(steel, cx + e.s * (no + NW), netY + 0.05, sc, 0.08, 0.08, len);
-          plat(cx + e.s * no, cx + e.s * (no + NW), s0, s1, netY + 0.02);
-        }
-        // outriggers from the edge beam out to the rim
-        const n = Math.max(2, Math.round(len / 2.2));
-        for (let i = 0; i <= n; i++) {
-          const t = s0 + len * i / n;
-          if (along) box(steel, t, netY - 0.06, cz + e.s * (no + NW / 2), 0.07, 0.12, NW);
-          else box(steel, cx + e.s * (no + NW / 2), netY - 0.06, t, NW, 0.12, 0.07);
+          box(steel, midN, midY - 0.04, tSide, hyp, 0.16, 0.07, 0, -stepEdge.s * tilt);
+          box(steel, midN, midY + 0.88, tSide, hyp, 0.045, 0.045, 0, -stepEdge.s * tilt);
+          box(steel, botN, roofY + 0.44, tSide, 0.045, 0.88, 0.045);
+          box(steel, edgeN, deckTop + 0.44, tSide, 0.045, 0.88, 0.045);
         }
       }
     }
 
-    // ---- 4. PERIMETER LIGHTS: green, flush, ~3 m apart --------------------------
+    // ---- 4. PERIMETER LIGHTS: green, flush, ~2.8 m apart ------------------
     for (const e of edges) {
-      const n = Math.max(3, Math.round(e.len / 3));
+      const n = Math.max(4, Math.round(e.len / 2.8));
       for (let i = 0; i <= n; i++) {
         const t = -e.len / 2 + 0.25 + (e.len - 0.5) * i / n;
         const lx = e.ax === "z" ? cx + t : cx + e.s * (hx - 0.18);
@@ -234,95 +282,31 @@
       }
     }
 
-    // ---- 5. THE WINDSOCK: a mast at the far corner of the net, a red light --
+    // ---- 5. THE WINDSOCK & FLOODLIGHTS: on the far corner away from lift --
     {
-      const sx = ST && ST.ax === "x" ? -ST.s : 1, sz = ST && ST.ax === "z" ? -ST.s : 1;
-      const mx = cx + sx * (hx + NW * 0.7), mz = cz + sz * (hz + NW * 0.7), m0 = netY, mH = 3.4;
+      let farX = cx - hx, farZ = cz - hz, bestD = -1;
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const kx = cx + sx * (hx - 0.25), kz = cz + sz * (hz - 0.25);
+        const dl = liftDoor ? Math.hypot(kx - liftDoor.x, kz - liftDoor.z) : 0;
+        if (dl > bestD) { bestD = dl; farX = kx; farZ = kz; }
+      }
+      const sx = farX >= cx ? 1 : -1, sz = farZ >= cz ? 1 : -1;
+      const mx = cx + sx * (hx + 0.35), mz = cz + sz * (hz + 0.35), m0 = roofY, mH = 3.6;
       box(steel, mx, m0 + mH / 2, mz, 0.09, mH, 0.09);
       box(steel, mx, m0 + 0.04, mz, 0.4, 0.08, 0.4);
-      // the swivel arm and the sock's mouth ring
       box(steel, mx + 0.25, m0 + mH - 0.15, mz, 0.5, 0.05, 0.05);
       const sock = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.9, 10, 1, true),
         new THREE.MeshLambertMaterial({ color: SOCK, side: THREE.DoubleSide }));
-      sock.rotation.z = Math.PI / 2 + 0.25;                // blown out and drooping a little
+      sock.rotation.z = Math.PI / 2 + 0.25;
       sock.position.set(mx + 0.5 + 0.95, m0 + mH - 0.15 - 0.22, mz);
       sock.name = "helideck-windsock"; g.add(sock);
       _beacon = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6),
         new THREE.MeshLambertMaterial({ color: 0xff3020, emissive: 0xff2a14, emissiveIntensity: 1.0 }));
       _beacon.position.set(mx, m0 + mH + 0.12, mz); _beacon.name = "helideck-beacon"; g.add(_beacon);
-      // two floodlights on the net rim, aimed across the deck
       for (const k of [-1, 1]) {
-        const fx = cx + k * hx * 0.5, fz = cz + sz * (hz + NW - 0.15);
-        box(steel, fx, netY + 0.2, fz, 0.08, 0.35, 0.08);
-        box(steel, fx, netY + 0.42, fz, 0.42, 0.22, 0.2, 0, 0, 0);
-      }
-    }
-
-    // ---- 6. THE STAIR from the roof to the deck edge -------------------------
-    // two flights with a landing between, along the crown face, in the strip
-    // between the crown and the roof edge; the top landing reaches the deck
-    if (ST) {
-      const faceN = onX ? cx + ST.s * tw : cz + ST.s * td;  // the crown face (its normal coordinate)
-      const laneC = faceN + ST.s * (SGAP + SW / 2);         // lane centre line
-      const laneIn = faceN + ST.s * SGAP, laneOut = faceN + ST.s * (SGAP + SW);
-      const P = function (n, t, y) { return onX ? { x: ox + n, y: y, z: oz + t } : { x: ox + t, y: y, z: oz + n }; };
-      const L = function (n0, n1, a0, a1, top) { return onX ? plat(n0, n1, a0, a1, top) : plat(a0, a1, n0, n1, top); };
-      // a box in stair terms: n across the lane, t along the run; `ang` lifts
-      // the +t end (a stringer or a rail on the slope)
-      const B = function (list, n, y, t, wn, h, wt, ang) {
-        if (onX) box(list, n, y, t, wn, h, wt, ang ? -ang : 0, 0);
-        else box(list, t, y, n, wt, h, wn, 0, ang || 0);
-      };
-      if (stairFits) {
-        CBZ.stairs.flight({ bottom: P(laneC, start, roofY), top: P(laneC, t1, roofY + rise), width: SW, overlap: 0.35, owner: b, plats: b.platforms || undefined, kind: "helideck" });
-        L(laneIn, laneOut, t1 - 0.02, t2 + 0.02, roofY + rise);
-        CBZ.stairs.flight({ bottom: P(laneC, t2, roofY + rise), top: P(laneC, t3, deckTop), width: SW, overlap: 0.35, owner: b, plats: b.platforms || undefined, kind: "helideck" });
-        // the top landing, and the bridge from it over the crown cap to the deck
-        L(laneIn, laneOut, t3 - 0.02, t4, deckTop);
-        L(faceN - ST.s * 0.4, laneIn + ST.s * 0.02, t3 + 0.1, t4, deckTop);
-        // the steel: stringers, treads, the open-side rail, the landings' frames
-        const fl = [[start, t1, roofY, roofY + rise], [t2, t3, roofY + rise, deckTop]];
-        for (const F of fl) {
-          const a0 = F[0], a1 = F[1], y0 = F[2], y1 = F[3], len = a1 - a0, hyp = Math.hypot(len, y1 - y0);
-          const tilt = Math.atan2(y1 - y0, len), ym = (y0 + y1) / 2, am = (a0 + a1) / 2;
-          for (const sgn of [-1, 1]) B(steel, laneC + sgn * (SW / 2 - 0.04), ym - 0.12, am, 0.07, 0.26, hyp, tilt);
-          const nT = Math.max(8, Math.round((y1 - y0) / 0.19)), tr = len / nT;
-          for (let i = 0; i < nT; i++) B(steel, laneC, y0 + (i + 1) * (y1 - y0) / nT - 0.02, a0 + (i + 0.5) * tr, SW - 0.12, 0.035, tr + 0.02);
-          // handrail + mid rail on the open side, a wall rail on the crown side
-          B(steel, laneOut - ST.s * 0.03, ym + 0.95, am, 0.05, 0.05, hyp, tilt);
-          B(steel, laneOut - ST.s * 0.03, ym + 0.48, am, 0.035, 0.035, hyp, tilt);
-          B(steel, laneIn + ST.s * 0.05, ym + 0.9, am, 0.04, 0.04, hyp, tilt);
-          const nB = Math.max(2, Math.round(len / 1.2));
-          for (let i = 0; i <= nB; i++) {
-            const f = i / nB;
-            B(steel, laneOut - ST.s * 0.03, y0 + (y1 - y0) * f + 0.48, a0 + len * f, 0.04, 0.96, 0.04);
-          }
-          // the open side holds a body on the flight (banded, like the fire escapes)
-          const nS = Math.max(2, Math.ceil(len / 0.8));
-          for (let i = 0; i < nS; i++) {
-            const s0 = i / nS, s1 = (i + 1) / nS;
-            const ya = y0 + (y1 - y0) * s0, yb = y0 + (y1 - y0) * s1;
-            const n0 = laneOut, n1 = laneOut + ST.s * 0.08;
-            if (onX) solid(n0, n1, Math.max(y0 + 0.1, ya - 0.6), yb + 1.05, a0 + len * s0, a0 + len * s1);
-            else solid(a0 + len * s0, a0 + len * s1, Math.max(y0 + 0.1, ya - 0.6), yb + 1.05, n0, n1);
-          }
-        }
-        // posts under the mid landing and the top landing, down to the roof
-        for (const pr of [[t1, t2, roofY + rise], [t3, t4, deckTop]]) {
-          const am = (pr[0] + pr[1]) / 2, ly = pr[2];
-          B(steel, laneC, ly - 0.06, am, SW, 0.12, pr[1] - pr[0]);
-          for (const sgn of [-1, 1]) for (const e of [pr[0] + 0.1, pr[1] - 0.1]) B(steel, laneC + sgn * (SW / 2 - 0.06), (roofY + ly) / 2, e, 0.1, ly - roofY, 0.1);
-          B(steel, laneOut - ST.s * 0.03, ly + 0.95, am, 0.05, 0.05, pr[1] - pr[0]);
-          B(steel, laneC, ly + 0.95, pr[1] + 0.03, SW, 0.05, 0.05);
-          if (onX) solid(laneOut, laneOut + ST.s * 0.08, ly - 0.5, ly + 1.05, pr[0], pr[1]);
-          else solid(pr[0], pr[1], ly - 0.5, ly + 1.05, laneOut, laneOut + ST.s * 0.08);
-        }
-        // the bridge plate from the top landing onto the deck
-        B(steel, (faceN - ST.s * 0.4 + laneIn) / 2, deckTop - 0.06, (t3 + t4) / 2 + 0.05, Math.abs(laneIn - faceN) + 0.4, 0.12, t4 - t3 - 0.1);
-      } else {
-        // HARNESS TRAP: a crown face too short for two flights; the deck is
-        // still built and the aircraft still lands, but no stair is laid.
-        if (window.console) console.warn("[helideck] no room for the access stair on", b.name || "tower");
+        const fx = cx + k * hx * 0.5, fz = cz + sz * (hz + 0.12);
+        box(steel, fx, deckTop + 0.12, fz, 0.08, 0.28, 0.08);
+        box(steel, fx, deckTop + 0.30, fz, 0.42, 0.20, 0.20);
       }
     }
 

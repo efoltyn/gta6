@@ -39,7 +39,7 @@ const preset = layout3dPreset({
   subjects: [
     { id: "phone-helideck", kind: "play",
       label: "On a phone: the Apex roof and its helideck",
-      focus: CHECK + " The deck on its frame, its net and edge lights, the stair down to the roof, the crown under it.",
+      focus: CHECK + " The deck on its low frame on the open roof, its edge lights and windsock, its steps down to the roof by the lift's roof room.",
       view: TIER + `const l = H.byName(/Apex/); if (!l) throw new Error("no Apex tower"); const b = l.building;
 return withTier(Object.assign(H.orbit([b.ox, b.h + 6, b.oz], 58, -58, 24), { steps: 30 }));` },
     { id: "phone-shop-front", kind: "play",

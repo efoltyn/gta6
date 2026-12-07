@@ -735,7 +735,7 @@
 
   const RESTOCK = 150;       // seconds a SOLD slot stays a gap (the truck's coming)
   const VIS_R = 55;          // display group draws only when you're near the shop
-  const DRESS_R = 110;       // past the draw gate, with room to build it unseen
+  const DRESS_R = 45;        // past the draw gate, with room to build it unseen without mid-drive spikes
   const RACK_REACH = 6.0;    // long guns come ACROSS the counter (real gun-store style)
   const CASE_REACH = 3.0;    // counter glass / ammo shelf: walk right up
   const RACK_DOT = 0.60;     // look-cone for the wall (farther away, more central)
@@ -2506,7 +2506,8 @@
       if (s.restockT <= 0) setSold(s, false);
     }
     const dx = P.pos.x - S.cx, dz = P.pos.z - S.cz, d2 = dx * dx + dz * dz;
-    if (!S.dressed && d2 < DRESS_R * DRESS_R) dress(S);
+    const skipDress = !!(P._aircraft && P.pos.y > 25) || !!(P.driving && Math.abs(P.speed || 0) > 8);
+    if (!S.dressed && !skipDress && d2 < DRESS_R * DRESS_R) dress(S);
     const near = d2 < VIS_R * VIS_R;
     if (S.group && S.group.visible !== near) S.group.visible = near;
     S.near = near;

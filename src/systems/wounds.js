@@ -1879,11 +1879,16 @@
   CBZ.woundsWarmed = function () { return warmState === 2; };
   // the warm-up: a few rows a frame after the first seconds of play, then the
   // GL programs queued (core/fxwarm.js) with the attributes a real mark has
-  let skinWarmT = 0, skinWarmed = false;
+  let skinWarmT = 0, skinWarmed = false, skinWarmSkip = 0;
   function skinWarm(dt) {
     skinWarmT += dt;
     if (skinWarmT < 2.5) return;
-    if (!atlasRows(2)) return;
+    // In Gang City on dry land, amortize shark-bite atlas pre-warming to 1 row
+    // every 6 frames instead of burning 2 ms/frame during downtown walking.
+    if (CBZ.game && CBZ.game.mode === "city" && !(CBZ.player && CBZ.player.inWater)) {
+      if ((++skinWarmSkip % 6) !== 0) return;
+      if (!atlasRows(1)) return;
+    } else if (!atlasRows(2)) return;
     skinWarmed = true;
     if (typeof CBZ.shaderQueue === "function") {
       try {

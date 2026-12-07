@@ -487,19 +487,36 @@
       b.className = "origin-plane-btn" + (r.id === chosen ? " active" : "");
       b.textContent = r.label || r.id;
       b.addEventListener("click", () => {
-        set(r.id);
+        set(r.id, true);
         Array.from(host.children).forEach((c) => c.classList.toggle("active", c === b));
       });
       host.appendChild(b);
     });
-    if (chosen && !get()) set(chosen);
+    if (chosen && !get()) set(chosen, false);
   }
   function renderPlanes() {
+    // Always include the full built-in aircraft roster (military + civilian)
+    // plus any additional live-registered airframes: returning to the title
+    // screen after playing downtown leaves Fort Brandt's military fleet
+    // unstreamed, so reading only live records dropped B-2 SPIRIT / F-35 / B-52.
     const live = CBZ.cityOriginPlanes ? CBZ.cityOriginPlanes() : [];
-    const names = live.length ? live.map((p) => p.name) : FALLBACK_PLANES;
+    const seen = new Set();
+    const names = [];
+    const pushName = (n) => {
+      if (!n) return;
+      const k = String(n).trim().toLowerCase();
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      names.push(n);
+    };
+    for (let i = 0; i < FALLBACK_PLANES.length; i++) pushName(FALLBACK_PLANES[i]);
+    for (let i = 0; i < live.length; i++) pushName(live[i].name);
     renderSub(planeSelect, names.map((n) => ({ id: n, label: n })),
       () => (CBZ.cityOriginPlane && CBZ.cityOriginPlane()) || null,
-      (n) => { if (CBZ.setCityOriginPlane) CBZ.setCityOriginPlane(n); });
+      (n, fromClick) => {
+        if (CBZ.setCityOriginPlane) CBZ.setCityOriginPlane(n);
+        if (fromClick) g.cityOriginPlanePicked = true;
+      });
   }
   // THE BOAT LIST IS ALREADY TRUE AT THE TITLE SCREEN, which is why there is
   // no FALLBACK_BOATS beside FALLBACK_PLANES: water_hulls.js registers its
@@ -530,7 +547,10 @@
     if (planeWrap) {
       const wantPlane = g.cityOrigin === "pilot";
       planeWrap.style.display = wantPlane ? "" : "none";
-      if (wantPlane) renderPlanes();
+      if (wantPlane) {
+        if (picked) g.cityOriginPlanePicked = true;
+        renderPlanes();
+      }
     }
     if (boatWrap) {
       const wantBoat = g.cityOrigin === "captain";

@@ -971,20 +971,58 @@
     const r = resolve(ctx.dress, ctx.hash, ctx.storeys);
     if (!r) return [];
     const pieces = [], yRec = (ctx.rTop || 0) - 0.3;
-    const rec = function (x0, x1, y0, y1, z0, z1) { if (y1 > yRec) pieces.push([x0, x1, y0, y1, z0, z1]); };
+    const keep = Array.isArray(ctx.keepClear) && ctx.keepClear.length ? ctx.keepClear : null;
+    const orf = ctx.openRoof ? openRoofBounds(ctx) : null;
+    const recBox = function (x0, x1, y0, y1, z0, z1) {
+      if (orf && hitsOpenRoof(orf, x0, x1, y0, y1, z0, z1)) {
+        if (y0 >= orf.baseY) return;
+        y1 = Math.min(y1, orf.rTop);
+        if (y1 - y0 < 0.02) return;
+      }
+      if (keep) {
+        const c = hitsClear(keep, x0, x1, y0, y1, z0, z1);
+        if (c) {
+          const parts = subtractBox([x0, x1, y0, y1, z0, z1], c);
+          for (let i = 0; i < parts.length; i++) recBox(parts[i][0], parts[i][1], parts[i][2], parts[i][3], parts[i][4], parts[i][5]);
+          return;
+        }
+      }
+      if (y1 > yRec) pieces.push([x0, x1, y0, y1, z0, z1]);
+    };
+    const recRound = function (x0, x1, y0, y1, z0, z1) {
+      if (orf && hitsOpenRoof(orf, x0, x1, y0, y1, z0, z1)) return;
+      if (keep && hitsClear(keep, x0, x1, y0, y1, z0, z1)) return;
+      if (y1 > yRec) pieces.push([x0, x1, y0, y1, z0, z1]);
+    };
     const nop = function () {};
-    const bx = function (x, y, z, w, h, d) { rec(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2); };
+    const bx = function (x, y, z, w, h, d) { recBox(x - w / 2, x + w / 2, y - h / 2, y + h / 2, z - d / 2, z + d / 2); };
     const dry = Object.assign({}, ctx, {
       keepClear: null, doorTint: null, crown: null,
       dbox: bx, lbox: bx, plat: nop, lamp: nop, disc: nop, plaque: nop, seal: nop,
-      ball: function (x, y, z, rr) { rec(x - rr, x + rr, y - rr, y + rr, z - rr, z + rr); },
-      column: function (x, y, z, rr, h) { rec(x - rr, x + rr, y, y + h, z - rr, z + rr); },
-      cone: function (x, y, z, rr, h) { rec(x - rr, x + rr, y, y + h, z - rr, z + rr); },
-      dome: function (x, y, z, rr) { rec(x - rr, x + rr, y, y + rr, z - rr, z + rr); },
+      ball: function (x, y, z, rr) { recRound(x - rr, x + rr, y - rr, y + rr, z - rr, z + rr); },
+      column: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
+      cone: function (x, y, z, rr, h) { recRound(x - rr, x + rr, y, y + h, z - rr, z + rr); },
+      dome: function (x, y, z, rr) { recRound(x - rr, x + rr, y, y + rr, z - rr, z + rr); },
     });
     try { r.def.build(dry, F, r.spec); } catch (e) { /* the real pass reports it */ }
     return pieces;
   };
+  /* OPEN-ROOF FIELD GUARD: when a host asks for an accessible flat rooftop
+     (ctx.openRoof — an elevator roof, helipad tower, or walkable terrace),
+     perimeter parapets, cornices, friezes and wall-line finials stay intact
+     while ANY attachment protruding into the interior roof slab field above
+     rTop is dropped whole (or clamped to rTop if it started below the roof),
+     so no grammar can ever block an elevator penthouse door or bury a roof. */
+  function openRoofBounds(ctx) {
+    const rTop = ctx.rTop || 0;
+    const M = (ctx.WT || 0.4) + 0.50;
+    const rx0 = -ctx.w / 2 + M, rx1 = ctx.w / 2 - M, rz0 = -ctx.d / 2 + M, rz1 = ctx.d / 2 - M;
+    if (rx1 <= rx0 + 0.5 || rz1 <= rz0 + 0.5) return null;
+    return { rTop: rTop, cutY: rTop + 0.05, baseY: rTop - 0.05, rx0: rx0, rx1: rx1, rz0: rz0, rz1: rz1 };
+  }
+  function hitsOpenRoof(orf, x0, x1, y0, y1, z0, z1) {
+    return y1 > orf.cutY && x1 > orf.rx0 && x0 < orf.rx1 && z1 > orf.rz0 && z0 < orf.rz1;
+  }
   /* HOW FAR DOES THIS FACADE STAND PROUD OF ITS WALLS? Asked BEFORE the
      shell is sized, because the answer decides how far back from the street
      the wall has to stand.
@@ -1169,8 +1207,9 @@
     if (!r) return null;
     ctx.lite = liteTier();
 
-    // ---- keep-clear carve + crown record (see KEEP-CLEAR COLUMNS above) ----
+    // ---- keep-clear carve + open-roof guard + crown record ----------------
     const keep = Array.isArray(ctx.keepClear) && ctx.keepClear.length ? ctx.keepClear : null;
+    const orf = ctx.openRoof ? openRoofBounds(ctx) : null;
     const crown = { boxes: [] };
     ctx.crown = crown;
     const yRec = (ctx.rTop || 0) - 0.3;
@@ -1178,7 +1217,14 @@
     function carving(fn) {
       if (typeof fn !== "function") return fn;
       const emit = function (x, y, z, w, h, d) {
-        const x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, z0 = z - d / 2, z1 = z + d / 2;
+        let x0 = x - w / 2, x1 = x + w / 2, y0 = y - h / 2, y1 = y + h / 2, z0 = z - d / 2, z1 = z + d / 2;
+        if (orf && hitsOpenRoof(orf, x0, x1, y0, y1, z0, z1)) {
+          if (y0 >= orf.baseY) return;
+          y1 = Math.min(y1, orf.rTop);
+          if (y1 - y0 < 0.02) return;
+          const rest = Array.prototype.slice.call(arguments, 6);
+          return emit.apply(this, [x, (y0 + y1) / 2, z, w, y1 - y0, d].concat(rest));
+        }
         const c = keep ? hitsClear(keep, x0, x1, y0, y1, z0, z1) : null;
         if (c) {
           const rest = Array.prototype.slice.call(arguments, 6);
@@ -1196,7 +1242,7 @@
       return emit;
     }
     // a round primitive cannot be split: recorded for the crown, dropped if
-    // it stands in a keep-clear column
+    // it stands in a keep-clear column or intrudes on an open rooftop
     const roundWraps = {};
     function roundGuard(name, ext) {
       const fn = ctx[name];
@@ -1204,6 +1250,7 @@
       roundWraps[name] = fn;
       ctx[name] = function () {
         const e = ext.apply(null, arguments);
+        if (orf && hitsOpenRoof(orf, e[0], e[1], e[2], e[3], e[4], e[5])) return;
         if (keep && hitsClear(keep, e[0], e[1], e[2], e[3], e[4], e[5])) return;
         if (e[3] > yRec) crown.boxes.push(e);
         return fn.apply(this, arguments);
@@ -1213,6 +1260,7 @@
     roundGuard("column", function (x, y, z, r, h) { return [x - r, x + r, y, y + h, z - r, z + r]; });
     roundGuard("cone", function (x, y, z, r, h) { return [x - r, x + r, y, y + h, z - r, z + r]; });
     roundGuard("dome", function (x, y, z, r) { return [x - r, x + r, y, y + r, z - r, z + r]; });
+    roundGuard("lamp", function (x, y, z, r) { return [x - r, x + r, y - r, y + r, z - r, z + r]; });
     ctx.dbox = carving(origDbox);
     if (origLbox) ctx.lbox = carving(origLbox);
     /* A BEAM THROUGH A KEEP-CLEAR VOLUME is cut, not boxed around. The box
@@ -1222,7 +1270,7 @@
        beam is walked along its length in short lengths; every length whose
        envelope touches a volume goes, the runs between are laid as beams. */
     const origBeam = ctx.beam;
-    if (keep && typeof origBeam === "function") {
+    if ((keep || orf) && typeof origBeam === "function") {
       ctx.beam = function (x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
         const dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, L = Math.hypot(dx, dy, dz);
         if (!(L > 0)) return;
@@ -1241,8 +1289,10 @@
         for (let i = 0; i < N; i++) {
           const a0 = i / N, a1 = (i + 1) / N;
           const px0 = x0 + dx * a0, px1 = x0 + dx * a1, py0 = y0 + dy * a0, py1 = y0 + dy * a1, pz0 = z0 + dz * a0, pz1 = z0 + dz * a1;
-          const hit = hitsClear(keep, Math.min(px0, px1) - ex, Math.max(px0, px1) + ex, Math.min(py0, py1) - ey, Math.max(py0, py1) + ey,
-            Math.min(pz0, pz1) - ez, Math.max(pz0, pz1) + ez);
+          const bx0 = Math.min(px0, px1) - ex, bx1 = Math.max(px0, px1) + ex;
+          const by0 = Math.min(py0, py1) - ey, by1 = Math.max(py0, py1) + ey;
+          const bz0 = Math.min(pz0, pz1) - ez, bz1 = Math.max(pz0, pz1) + ez;
+          const hit = (keep && hitsClear(keep, bx0, bx1, by0, by1, bz0, bz1)) || (orf && hitsOpenRoof(orf, bx0, bx1, by0, by1, bz0, bz1));
           if (hit) { if (run >= 0) { lay(run, i); run = -1; } }
           else if (run < 0) run = i;
         }

@@ -303,7 +303,11 @@
 
      The plan is pure (planHotel: node can run it), in the tower's own frame:
      the street door on -z, the lift core square in the middle, its door
-     facing the street. */
+     facing the street. A helipad hotel's core stands against the back wall
+     instead (world/disaster_arena.js makeTower keeps the roof ahead of its
+     penthouse open for the deck): its corridor runs the plate's whole depth
+     from the lift lobby at the front windows to the lift door, the rooms
+     down both sides of it (four each), none behind the core. */
   const HT = 0.12, COR = 1.35, HDW = 0.9, HDH = 2.1, BDW = 0.72;
   const WOODD = 0x6b4a2e, CARPET = 0x5a2f2f;
   // where the tower's windows are on each face (b.glass: the panes the facade
@@ -333,29 +337,35 @@
     return Math.max(lo, Math.min(hi, a));
   }
   /* o: { iw, id (the plate's half-sizes inside the walls), so (the lift
-     core's half-size outside its walls), spans (windowSpans) }
+     core's half-size outside its walls), cz (its centre's z: 0 in the
+     middle, > 0 set back against the back wall), spans (windowSpans) }
      -> { cw (the corridor's outer wall line), rooms: [{ n, side "R" | "L" |
      "B", x0, x1, z0, z1 (inside its walls), D, W, bath "lo" | "hi", deep,
      doorT, P(d, t) -> {x, z}, dir(dd, dt) -> {x, z} }], walls: [{ x0, x1,
      z0, z1, gaps: [{ a, w, door: room | null, bath }] }] } | null */
   function planHotel(o) {
     const iw = o.iw, id = o.id, so = o.so, sp = o.spans || { 0: [], 1: [], 2: [], 3: [] };
+    const cz = o.cz || 0, back = cz > 0.05;                    // the core set back against the back wall
     const cw = snapA(sp, [0, 1], so + COR + HT / 2, so + COR + HT / 2 - 0.12, so + COR + HT / 2 + 0.45);
-    if (iw - cw < 3.7 || id - cw < 2.9) return null;          // no plate for rooms round a corridor
+    if (iw - cw < 3.7 || (!back && id - cw < 2.9)) return null;   // no plate for rooms round a corridor
     // the side rooms: the back one starts where the corridor still reaches
-    // it (its door must open onto the corridor, not into the back rooms)
-    const zd3 = snapA(sp, [2, 3], cw - 1.5, cw - 1.9, cw - 1.3);
-    const L3 = zd3 + id;
+    // it (its door must open onto the corridor, not into the back rooms);
+    // with the core at the back wall the corridor runs the whole depth and
+    // the four rooms a side share it evenly
+    const zd3 = back ? snapA(sp, [2, 3], id / 2, id / 2 - 0.45, id / 2 + 0.45) : snapA(sp, [2, 3], cw - 1.5, cw - 1.9, cw - 1.3);
+    const L3 = back ? 1.5 * id : zd3 + id;
     const zd1 = snapA(sp, [2, 3], -id + L3 / 3, -id + L3 / 3 - 0.45, -id + L3 / 3 + 0.45);
     const zd2 = snapA(sp, [2, 3], -id + 2 * L3 / 3, -id + 2 * L3 / 3 - 0.45, -id + 2 * L3 / 3 + 0.45);
-    const xb = snapA(sp, [1], 0, -0.7, 0.7);
+    const xb = back ? null : snapA(sp, [1], 0, -0.7, 0.7);
     const zs = [[-id, zd1 - HT / 2], [zd1 + HT / 2, zd2 - HT / 2], [zd2 + HT / 2, zd3 - HT / 2], [zd3 + HT / 2, id]];
     const rooms = [];
     // numbered round the floor: the right side front to back, the back right
     // then left, the left side back to front
     zs.forEach(function (z, i) { rooms.push({ side: "R", x0: cw + HT / 2, x1: iw, z0: z[0], z1: z[1], bath: i === 3 ? "hi" : "lo" }); });
-    rooms.push({ side: "B", x0: xb + HT / 2, x1: cw - HT / 2, z0: cw + HT / 2, z1: id, bath: "lo" });
-    rooms.push({ side: "B", x0: -cw + HT / 2, x1: xb - HT / 2, z0: cw + HT / 2, z1: id, bath: "hi" });
+    if (!back) {
+      rooms.push({ side: "B", x0: xb + HT / 2, x1: cw - HT / 2, z0: cw + HT / 2, z1: id, bath: "lo" });
+      rooms.push({ side: "B", x0: -cw + HT / 2, x1: xb - HT / 2, z0: cw + HT / 2, z1: id, bath: "hi" });
+    }
     for (let i = 3; i >= 0; i--) rooms.push({ side: "L", x0: -iw, x1: -cw - HT / 2, z0: zs[i][0], z1: zs[i][1], bath: i === 3 ? "hi" : "lo" });
     rooms.forEach(function (r, i) {
       r.n = i + 1;
@@ -385,14 +395,14 @@
     const walls = [
       { x0: cw - HT / 2, x1: cw + HT / 2, z0: -id, z1: id, gaps: gapsOf("R", false), corridor: true },
       { x0: -cw - HT / 2, x1: -cw + HT / 2, z0: -id, z1: id, gaps: gapsOf("L", false), corridor: true },
-      { x0: -cw + HT / 2, x1: cw - HT / 2, z0: cw - HT / 2, z1: cw + HT / 2, gaps: gapsOf("B", true), corridor: true },
     ];
+    if (!back) walls.push({ x0: -cw + HT / 2, x1: cw - HT / 2, z0: cw - HT / 2, z1: cw + HT / 2, gaps: gapsOf("B", true), corridor: true });
     // the party walls between the rooms
     for (const z of [zd1, zd2, zd3]) {
       walls.push({ x0: cw + HT / 2, x1: iw, z0: z - HT / 2, z1: z + HT / 2, gaps: [] });
       walls.push({ x0: -iw, x1: -cw - HT / 2, z0: z - HT / 2, z1: z + HT / 2, gaps: [] });
     }
-    walls.push({ x0: xb - HT / 2, x1: xb + HT / 2, z0: cw + HT / 2, z1: id, gaps: [] });
+    if (!back) walls.push({ x0: xb - HT / 2, x1: xb + HT / 2, z0: cw + HT / 2, z1: id, gaps: [] });
     // each room's shower room: a wall along d at tb (its door in it), and
     // across at bd where the room is deep enough for an entry beside it
     for (const r of rooms) {
@@ -410,16 +420,20 @@
           : { x0: Math.min(c.x, e.x), x1: Math.max(c.x, e.x), z0: c.z - HT / 2, z1: c.z + HT / 2, gaps: [], room: r });
       }
     }
-    return { cw: cw, so: so, iw: iw, id: id, xb: xb, rooms: rooms, walls: walls };
+    return { cw: cw, so: so, cz: cz, back: back, iw: iw, id: id, xb: xb, rooms: rooms, walls: walls };
   }
   function hotelPlanOf(b) {
     if (b._hotelPlan !== undefined) return b._hotelPlan;
     const In = b.interior;
     let plan = null;
     if (In && In.kind === "tower" && (b.storeys | 0) >= 3 && !(b.rotY && Math.abs(Math.sin(b.rotY)) > 0.01)) {
+      // the lift core where the tower stood it (makeTower's b.liftShaft: a
+      // helipad hotel's is set back against the back wall); a shell without
+      // that record has the old core, centred, read off its keep-out
+      const LS = b.liftShaft && b.liftShaft.so > 0 && Math.abs(b.liftShaft.cx || 0) < 0.05 ? b.liftShaft : null;
       const lift = (In.keepOut || []).filter(function (r) { return r.why === "lift"; })[0];
       const s = lift ? -lift.x0 - 1.4 : Math.min(In.x1, In.z1) * 0.42;
-      plan = planHotel({ iw: In.x1, id: In.z1, so: s + 0.15, spans: windowSpans(b) });
+      plan = planHotel({ iw: In.x1, id: In.z1, so: LS ? LS.so : s + 0.15, cz: LS ? LS.cz || 0 : 0, spans: windowSpans(b) });
     }
     b._hotelPlan = plan;
     return plan;
@@ -511,18 +525,29 @@
       }
       // ---- a plain ceiling under the office grid (its light panels stood
       // across the room walls), the corridor's own lights under it ---------
-      const yc = ceilL - 0.05, so = plan.so, piw = plan.iw, pid = plan.id, CEIL = 0xf1efe9;
-      kit.box(0, yc, (-pid - so) / 2, 2 * piw, 0.012, pid - so, CEIL);
-      kit.box(0, yc, (pid + so) / 2, 2 * piw, 0.012, pid - so, CEIL);
-      kit.box((-piw - so) / 2, yc, 0, piw - so, 0.012, 2 * so, CEIL);
-      kit.box((piw + so) / 2, yc, 0, piw - so, 0.012, 2 * so, CEIL);
+      // (round the lift core, wherever it stands: plan.cz)
+      const yc = ceilL - 0.05, so = plan.so, pcz = plan.cz || 0, piw = plan.iw, pid = plan.id, CEIL = 0xf1efe9;
+      const cz0 = pcz - so, cz1 = Math.min(pid, pcz + so);
+      kit.box(0, yc, (-pid + cz0) / 2, 2 * piw, 0.012, cz0 + pid, CEIL);
+      if (pid - cz1 > 0.01) kit.box(0, yc, (cz1 + pid) / 2, 2 * piw, 0.012, pid - cz1, CEIL);
+      kit.box((-piw - so) / 2, yc, (cz0 + cz1) / 2, piw - so, 0.012, cz1 - cz0, CEIL);
+      kit.box((piw + so) / 2, yc, (cz0 + cz1) / 2, piw - so, 0.012, cz1 - cz0, CEIL);
       // ---- the corridor: a runner, lights down its middle -------------------
       const mid = plan.so + COR / 2, cw = plan.cw;
-      kit.box(mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
-      kit.box(-mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
-      kit.box(0, fyL + 0.006, mid, 2 * mid - 0.8, 0.012, 0.8, CARPET);
-      for (const p of [[mid, -2.6], [mid, 0.8], [mid, 4.0], [-mid, -2.6], [-mid, 0.8], [-mid, 4.0], [0, mid], [0, -plan.id + 1.2]]) {
-        glow.box(p[0], yc - 0.03, p[1], 0.5, 0.04, 0.5, 0xf6efe0);
+      if (plan.back) {
+        // one hall down the plate from the lobby at the front windows to the
+        // lift door: the runner and the lights down its middle
+        const zf = -pid + 1.2, zl = cz0 - 0.3;
+        kit.box(0, fyL + 0.006, (zf + zl) / 2, 1.2, 0.012, zl - zf, CARPET);
+        for (let zz = zf; zz <= zl - 0.4 + 1e-6; zz += Math.max(2.4, (zl - 0.4 - zf) / 4)) glow.box(0, yc - 0.03, zz, 0.5, 0.04, 0.5, 0xf6efe0);
+        for (const sx of [-1, 1]) glow.box(sx * mid, yc - 0.03, (cz0 + cz1) / 2, 0.5, 0.04, 0.5, 0xf6efe0);
+      } else {
+        kit.box(mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
+        kit.box(-mid, fyL + 0.006, 0, 0.8, 0.012, 2 * cw - 1.0, CARPET);
+        kit.box(0, fyL + 0.006, mid, 2 * mid - 0.8, 0.012, 0.8, CARPET);
+        for (const p of [[mid, -2.6], [mid, 0.8], [mid, 4.0], [-mid, -2.6], [-mid, 0.8], [-mid, 4.0], [0, mid], [0, -plan.id + 1.2]]) {
+          glow.box(p[0], yc - 0.03, p[1], 0.5, 0.04, 0.5, 0xf6efe0);
+        }
       }
       // ---- the lift lobby: a sofa under the front windows, a plant each side
       const FU = CBZ.furnish;

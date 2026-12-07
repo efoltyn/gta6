@@ -317,7 +317,7 @@
 
   function transitionSafe(x, z) {
     return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(x, z, {
-      minDistance: 22, maxDistance: DESPAWN_RAD + 45
+      minDistance: 22, maxDistance: 1e9, occlusion: true
     });
   }
 

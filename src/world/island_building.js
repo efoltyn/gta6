@@ -81,6 +81,7 @@
     return {
       ox: ox, oz: oz, w: o.w, d: o.d, storeys: o.storeys,
       FH: o.fh != null ? o.fh : FH, WT: o.wt != null ? o.wt : WT, rTop: o.rTop, pp: o.pp, doorSide: o.doorSide || 0,
+      openRoof: !!o.openRoof,
       slabCx: 0, slabCz: 0, slabW: o.w - 2 * (o.wt != null ? o.wt : WT), slabD: o.d - 2 * (o.wt != null ? o.wt : WT),
       garageGround: false, showroom: false, civic: null,
       dress: { style: o.style },
@@ -354,13 +355,15 @@
      roof, and every crown piece in head height over the ring is solid. */
   function towerRoof(o) {
     const w = o.w, d = o.d, TW = o.tw, H = o.realH, s = o.s;
+    const scx = o.scx || 0, scz = o.scz || 0;
     const iw = w / 2 - TW, id = d / 2 - TW;
     const R = { access: !!o.roofStop, y: H, walk: null, parapets: [], solids: [] };
     if (!R.access) return R;
+    const sx0 = scx - s, sx1 = scx + s, sz0 = scz - s, sz1 = scz + s;
     R.walk = [
-      { x0: -iw, x1: iw, z0: -id, z1: -s }, { x0: -iw, x1: iw, z0: s, z1: id },
-      { x0: -iw, x1: -s, z0: -s, z1: s }, { x0: s, x1: iw, z0: -s, z1: s },
-    ];
+      { x0: -iw, x1: iw, z0: -id, z1: sz0 }, { x0: -iw, x1: iw, z0: sz1, z1: id },
+      { x0: -iw, x1: sx0, z0: sz0, z1: sz1 }, { x0: sx1, x1: iw, z0: sz0, z1: sz1 },
+    ].filter(function (r) { return r.x1 - r.x0 > 0.05 && r.z1 - r.z0 > 0.05; });
     const y1 = H + 0.1 + 1.05;
     R.parapets.push({ x0: -w / 2, x1: w / 2, z0: d / 2 - TW, z1: d / 2, y0: H, y1: y1 });
     R.parapets.push({ x0: -w / 2, x1: w / 2, z0: -d / 2, z1: -d / 2 + TW, y0: H, y1: y1 });

@@ -917,18 +917,19 @@
     if (_pendingDogs.length && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
     const SG = CBZ.sight ? CBZ.sight() : null;
-    const fe = (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30;
-    const EX = SG ? SG.x : (P ? P.x : 0), EZ = SG ? SG.z : (P ? P.z : 0);
-    // THE PHONE POOL (config.js CBZ.phonePool): a dog past 90 m of the player
-    // and holding nobody runs one frame in four on the time it banked
+    const fe = Math.min(220, (SG ? SG.reach : ((CBZ.scene && CBZ.scene.fog && CBZ.scene.fog.far) || CBZ.cityFogFar || 760)) + 30);
+    const EX = SG ? SG.x : (P ? P.x : 0), EY = SG ? (SG.y || 0) : (P ? P.y : 0), EZ = SG ? SG.z : (P ? P.z : 0);
+    // Far-dog stagger (desktop + mobile): a dog past 110 m (90 m on mobile)
+    // and holding nobody runs 1 frame in 4 on the time it banked.
     const dtFrame = dt, dgPool = !!(CBZ.phonePool && CBZ.phonePool());
+    const dgFarD2 = dgPool ? 90 * 90 : 110 * 110;
     _dgFrame++;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i], grp = d.group;
       dt = dtFrame;
-      if (dgPool && P && !d._grip && !(d.shakeT > 0) && !d.dead) {
+      if (P && !d._grip && !(d.shakeT > 0) && !d.dead) {
         const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
-        if (fx * fx + fz * fz > 90 * 90) {
+        if (fx * fx + fz * fz > dgFarD2) {
           d._dgBank = (d._dgBank || 0) + dtFrame;
           if (((i + _dgFrame) & 3) !== 0) continue;
           dt = Math.min(0.5, d._dgBank);
@@ -948,7 +949,7 @@
         if (d.fadeT <= 0) { removeDog(d); i--; }
         continue;
       }
-      if (P) { const vdx = grp.position.x - EX, vdz = grp.position.z - EZ; grp.visible = vdx * vdx + vdz * vdz < fe * fe; }
+      if (P) { const vdx = grp.position.x - EX, vdy = grp.position.y - EY, vdz = grp.position.z - EZ; grp.visible = vdx * vdx + vdy * vdy + vdz * vdz < fe * fe; }
       // timers + per-frame intents reset
       d.biteCD -= dt; d.barkCD -= dt; if (d._hurtT > 0) d._hurtT -= dt;
       if (d.shakeT > 0) d.shakeT -= dt;

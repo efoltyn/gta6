@@ -253,8 +253,10 @@
   let pendingGlass = [];     // recs registered this build, awaiting a pool
   let glassNightOn = false;  // the dusk flip state (lit panes swapped in)
   const _pPos = new THREE.Vector3(), _pScl = new THREE.Vector3(), _pQ = new THREE.Quaternion(), _pM = new THREE.Matrix4();
+  const _pEul = new THREE.Euler(0, 0, 0, "YXZ");
   const _zeroM = new THREE.Matrix4().makeScale(0, 0, 0);   // zero-scale = hidden instance
   function paneMatrix(gp) {
+    if (gp._localM) return gp._localM;
     _pPos.set(gp.x, gp.y, gp.z); _pScl.set(gp.hw * 2, gp.hh * 2, gp.hd * 2);
     return _pM.compose(_pPos, _pQ, _pScl);
   }
@@ -406,8 +408,9 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
+    const TRIM_SECT = 80;
     for (const r of batch) {
-      const k = sectorKey(r);
+      const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
       r._grp = null;
     }
@@ -433,8 +436,9 @@
       im.frustumCulled = true;
       im.name = "facade-trim";
       im.userData.glassPool = true;              // the pane pools' lifecycle (distance sweep, audits)
-      // On mobile drop tiny trim past 180 m; on desktop farcull swaps whole buildings cleanly into BUILT
-      if (CBZ.isMobileDevice) im.userData.drawDist = 180;
+      // Tiny 2 cm window mullions & glazing bars are sub-pixel (<0.4 px) past
+      // 85 m on desktop (65 m on mobile); 80 m sectors let instcull drop distant blocks.
+      im.userData.drawDist = CBZ.isMobileDevice ? 65 : 85;
       root.add(im); glassPools.push(im);
     });
   }
@@ -1387,6 +1391,117 @@
   //  casinos, shops, houses). Automatically subdivides wide/tall walls into
   //  real individual panes and supports arbitrary yaw rotations!
   // =========================================================================
+  // Local-space instanced glass pools for CBZ.addBreakableGlass().
+  // Previously every 2.4 m breakable pane across airport terminals (500),
+  // hangars (131), jet bridges (92), fire stations, govcomplex, marina,
+  // casinos, escalators & exec offices created an individual THREE.Mesh
+  // (~1,400 extra draw calls every frame). Pooling per (group, material) —
+  // and per 320 m sector when parented to a world root — collapses all of
+  // those into ~25 frustum-culled InstancedMeshes with identical shatter,
+  // crack, teeth, re-glaze and collider behaviour.
+  function breakableGlassPoolFor(group, mat, worldSector, needExtra) {
+    const ud = group.userData || (group.userData = {});
+    const map = ud._cbzBreakGlassPools || (ud._cbzBreakGlassPools = Object.create(null));
+    const key = (worldSector ? worldSector + "|" : "") + (mat.uuid || "m");
+    let P = map[key];
+    if (!P) {
+      let cap = 16;
+      while (cap < needExtra) cap <<= 1;
+      const geo = unitBox().clone();
+      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
+      const im = new THREE.InstancedMesh(geo, mat, cap);
+      im.count = 0;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
+      im.frustumCulled = true;
+      im.name = "breakable-glass";
+      im.userData.breakableGlassPool = true;
+      group.add(im);
+      P = map[key] = { im: im, recs: [], cap: cap, minX: 1e9, maxX: -1e9, minY: 1e9, maxY: -1e9, minZ: 1e9, maxZ: -1e9, maxS: 0 };
+    } else if (P.recs.length + needExtra > P.cap) {
+      let newCap = P.cap;
+      while (newCap < P.recs.length + needExtra) newCap <<= 1;
+      const oldIm = P.im;
+      const newIm = new THREE.InstancedMesh(oldIm.geometry, mat, newCap);
+      newIm.instanceMatrix.array.set(oldIm.instanceMatrix.array.subarray(0, P.recs.length * 16));
+      newIm.count = P.recs.length;
+      newIm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      newIm.instanceMatrix.needsUpdate = true;
+      newIm.castShadow = false; newIm.receiveShadow = false; newIm.renderOrder = 1;
+      newIm.frustumCulled = true;
+      newIm.name = "breakable-glass";
+      newIm.userData.breakableGlassPool = true;
+      for (let i = 0; i < P.recs.length; i++) P.recs[i].pool = newIm;
+      if (oldIm.parent) oldIm.parent.remove(oldIm);
+      // Do NOT dispose oldIm.geometry — newIm owns it now.
+      oldIm.geometry = null;
+      if (oldIm.dispose) { try { oldIm.dispose(); } catch (e) {} }
+      group.add(newIm);
+      P.im = newIm;
+      P.cap = newCap;
+    }
+    return P;
+  }
+  function addPooledBreakablePane(group, lx, ly, lz, pw, ph, pd, o, worldSector, needExtra) {
+    const wx = o.wx != null ? o.wx : lx;
+    const wy = o.wy != null ? o.wy : ly;
+    const wz = o.wz != null ? o.wz : lz;
+    const yaw = o.yaw || 0;
+    const mat = o.mat || (o.view && CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat() : glassMat());
+    const P = breakableGlassPoolFor(group, mat, worldSector, needExtra || 1);
+    const idx = P.recs.length;
+    const localM = new THREE.Matrix4();
+    _pPos.set(lx, ly, lz);
+    _pScl.set(pw, ph, pd);
+    if (o.localYaw || o.localRx) {
+      _pEul.set(o.localRx || 0, o.localYaw || 0, 0, "YXZ");
+      _pQ.setFromEuler(_pEul);
+      localM.compose(_pPos, _pQ, _pScl);
+      _pQ.identity();
+    } else {
+      localM.compose(_pPos, _pQ, _pScl);
+    }
+    P.im.setMatrixAt(idx, localM);
+    P.im.count = idx + 1;
+    P.im.instanceMatrix.needsUpdate = true;
+    const hs = Math.hypot(pw, ph, pd) * 0.5;
+    if (lx < P.minX) P.minX = lx; if (lx > P.maxX) P.maxX = lx;
+    if (ly < P.minY) P.minY = ly; if (ly > P.maxY) P.maxY = ly;
+    if (lz < P.minZ) P.minZ = lz; if (lz > P.maxZ) P.maxZ = lz;
+    if (hs > P.maxS) P.maxS = hs;
+    const bs = P.im.geometry.boundingSphere;
+    bs.center.set((P.minX + P.maxX) * 0.5, (P.minY + P.maxY) * 0.5, (P.minZ + P.maxZ) * 0.5);
+    bs.radius = Math.hypot(P.maxX - P.minX, P.maxY - P.minY, P.maxZ - P.minZ) * 0.5 + P.maxS + 0.5;
+
+    const rec = {
+      mesh: null, pool: P.im, inst: idx, litPool: null, litId: -1, lit: false,
+      tint: 0, kind: o.view ? "view" : "clear", frontageRole: o.role || "",
+      win: null, _grp: group, _localM: localM,
+      x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
+      yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
+      shattered: false, col: null,
+    };
+    if (o.solid) {
+      const m = new GlassRef(group);
+      rec.proxy = m;
+      let c;
+      if (yaw && CBZ.orientedCollider) {
+        c = CBZ.orientedCollider(wx, wz, Math.max(0.04, pw / 2), Math.max(0.04, pd / 2), yaw, wy - ph / 2, wy + ph / 2);
+        c.ref = m; c.isGlass = true;
+      } else {
+        const ex = yaw ? (Math.abs(rec.yc) * pw + Math.abs(rec.ys) * pd) * 0.5 : pw / 2;
+        const ez = yaw ? (Math.abs(rec.ys) * pw + Math.abs(rec.yc) * pd) * 0.5 : pd / 2;
+        c = { minX: wx - ex, maxX: wx + ex, minZ: wz - ez, maxZ: wz + ez, ref: m, isGlass: true, y0: wy - ph / 2, y1: wy + ph / 2 };
+      }
+      if (CBZ.colliderAdd) CBZ.colliderAdd(c);
+      else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+      rec.col = c;
+    }
+    P.recs.push(rec);
+    cityGlass.push(rec);
+    return rec;
+  }
+
   CBZ.addBreakableGlass = function (group, spec) {
     if (!group || !spec) return [];
     const w = Math.max(0.03, +spec.w || 0.04);
@@ -1409,6 +1524,8 @@
     const lcy = localYaw ? Math.cos(localYaw) : 1, lsy = localYaw ? Math.sin(localYaw) : 0;
     const out = [];
     const viewStyle = spec.view !== false;
+    const usePool = !spec.individual && !spec.mat && !!THREE.InstancedMesh;
+    const totalNew = nx * nz * ny;
     for (let ix = 0; ix < nx; ix++) {
       const dx = (ix + 0.5) * pw - w * 0.5;
       for (let iz = 0; iz < nz; iz++) {
@@ -1433,18 +1550,17 @@
           } else {
             wx = ox + px; wy = oy + py; wz = oz + pz;
           }
-          const rec = CBZ.cityRegisterGlass(
-            group, px, py, pz,
-            Math.max(0.03, pw - (nx > 1 ? gap : 0)),
-            Math.max(0.05, ph - (ny > 1 ? gap : 0)),
-            Math.max(0.03, pd - (nz > 1 ? gap : 0)),
-            0, 0,
-            {
-              wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
-              solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
-              role: spec.role || "",
-            }
-          );
+          const bw = Math.max(0.03, pw - (nx > 1 ? gap : 0));
+          const bh = Math.max(0.05, ph - (ny > 1 ? gap : 0));
+          const bd = Math.max(0.03, pd - (nz > 1 ? gap : 0));
+          const opts = {
+            wx: wx, wy: wy, wz: wz, yaw: yaw, localYaw: localYaw, localRx: spec.localRx || 0,
+            solid: spec.solid !== false, view: viewStyle, mat: spec.mat || null,
+            role: spec.role || "",
+          };
+          const rec = usePool
+            ? addPooledBreakablePane(group, px, py, pz, bw, bh, bd, opts, spec.world ? sectorKey({ x: wx, z: wz }) : "", totalNew)
+            : CBZ.cityRegisterGlass(group, px, py, pz, bw, bh, bd, 0, 0, opts);
           if (rec) out.push(rec);
         }
       }
@@ -3815,6 +3931,7 @@
         leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.paint != null ? opts.paint : 0x24503a));
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
+        L.brass = brass;
       } else if (opts.glazed) {
         // a glazed leaf is a FRAME with glass in it, not a slab behind glass
         const parts = [];
@@ -3895,13 +4012,14 @@
       maxAng: -made[0].side * 1.66, colIn: true,
       inx: nx, inz: nz,                            // inward normal (for proximity test)
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
+      brass: made[0].brass || null,
       glazed: !!opts.glazed, recess: rec0,
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
     // a door above the ground knows its own height: only bodies at that
     // height open it (doorWorldY, doorOccupied)
     if (ly0 > 1) rec.doorY = ((bgroup.position && bgroup.position.y) || 0) + ly0 + 1.5;
-    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; }
+    if (made[1]) { rec.pivot2 = made[1].pivot; rec.maxAng2 = -made[1].side * 1.66; rec.leaf2 = made[1].leaf; rec.rails2 = made[1].rails || null; rec.brass2 = made[1].brass || null; }
     cityDoors.push(rec);
     return rec;
   }
@@ -4045,15 +4163,30 @@
   // proximity-driven auto-opener: open when the player, peds or cars approach
   // the doorway; ease the swing; pull/restore the collider only when the passage
   // is clear. Cheap: still culled to doors near the player unless a door is open.
+  let _doorLodT = 0;
   CBZ.onUpdate(34.3, function (dt) {
     if (CBZ.game.mode !== "city" || !cityDoors.length) return;
     const P = CBZ.player && CBZ.player.pos;
     const px = P ? P.x : 0, pz = P ? P.z : 0;
+    const doLod = (_doorLodT -= dt || 0.016) <= 0;
+    if (doLod) _doorLodT = 0.25;
+    const flying = !!(CBZ.player && CBZ.player._aircraft && P && P.y > 45);
     for (let i = 0; i < cityDoors.length; i++) {
       const dr = cityDoors[i];
       if (dr.demolished) continue;                 // building is rubble — no door to swing
       const dxp = dr.wx - px, dzp = dr.wz - pz;
-      const farFromPlayer = dxp * dxp + dzp * dzp > 1600;   // 40m: skip cold distant doors
+      const d2 = dxp * dxp + dzp * dzp;
+      if (doLod) {
+        const wantPivot = !flying && d2 < 180 * 180;
+        if (dr.pivot && dr.pivot.visible !== wantPivot) dr.pivot.visible = wantPivot;
+        if (dr.pivot2 && dr.pivot2.visible !== wantPivot) dr.pivot2.visible = wantPivot;
+        if (dr.brass) {
+          const wantBrass = wantPivot && d2 < 38 * 38;
+          if (dr.brass.visible !== wantBrass) dr.brass.visible = wantBrass;
+          if (dr.brass2 && dr.brass2.visible !== wantBrass) dr.brass2.visible = wantBrass;
+        }
+      }
+      const farFromPlayer = d2 > 1600;   // 40m: skip cold distant doors
       if (farFromPlayer && !dr.open && dr.t <= 0.001) continue;
       const wasOpen = dr.open;
       const playerNear = playerAtDoor(dr);
@@ -4488,6 +4621,23 @@
     if (storeys >= 3) return "lobby";
     return "house";
   }
+  // OPEN-ROOF POLICY: every multi-storey tower / commercial / apartment shell
+  // that can carry a rooftop elevator or helipad keeps an open flat roof field
+  // (perimeter parapets, cornices and finials stay; blocking crowns/attics do
+  // not). Classical civic domes/clock-towers and low-rise pitched houses keep
+  // their real roofs and do not get rooftop elevator stops.
+  const ENCLOSED_CROWN_STYLES = { pagoda: 1, mosque: 1, garage: 1 };
+  function shellOpenRoof(storeys, dress, opts) {
+    if (opts && opts.openRoof != null) return !!opts.openRoof;
+    if (opts && (opts.garageGround || (dress && dress.helideck))) return true;
+    const civicCrown = !!(opts && opts.civic && opts.civic.crown !== "none");
+    if (civicCrown) return false;
+    if (storeys >= 5) return !(dress && dress.style && (dress.style === "pagoda" || dress.style === "mosque"));
+    if (storeys < 2 || (opts && opts.abandoned)) return false;
+    const st = dress && dress.style;
+    if (st && (HOUSE_STYLES[st] || (TOWNHOUSE_STYLES[st] && storeys <= 4) || ENCLOSED_CROWN_STYLES[st])) return false;
+    return true;
+  }
   const FIT_MIN_FRAC = 0.55;
   const REACH_CACHE = new Map();
   function fitShell(cx, cz, lotW, lotD, minSetback, storeys, doorSide, opts) {
@@ -4518,6 +4668,7 @@
           ox: cx, oz: cz, w: w, d: d, storeys: storeys, FH: FH, WT: WT, rTop: storeys * FH, pp: 0.8, doorSide: side,
           slabCx: 0, slabCz: 0, slabW: w - 2 * WT, slabD: d - 2 * WT,
           garageGround: !!opts.garageGround, showroom: !!opts.showroom, civic: opts.civic || null, dress: dress,
+          openRoof: shellOpenRoof(storeys, dress, opts),
           keepClear: shellKeepClear(w, d, side, FH, opts), doorW: DOORW, doorH: DOORH + 0.5,
           pal: { wall: 0x888888, stone: 0xbbbbbb, dirt: 0x2a2420, kind: "brick", id: null },
           color: 0x888888, TRIM: 0x666666, BASE: 0x4b4b4b, PIL: 0x777777, MULL: 0x262b31, hash: hash,
@@ -4678,6 +4829,7 @@
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
     const DRESS = shellDress(ox, oz, storeys, opts);
+    const openRoof = shellOpenRoof(storeys, DRESS, opts);
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
       function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
@@ -5024,11 +5176,10 @@
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
     // painted name goes there instead of on the generic fascia (signAwning)
     let kitSign = null;
-    let kitDeck = null;                           // a crown lid a helideck stands on (megabrace spec.helideck)
     let kitFlankSigns = null;                     // name bands a grammar laid on side walls (the garage): signAwning letters them
     // the facade's glass: the colours it declared (F.glass), or a dark cool panel
     const kitIsGlass = function (c) { return (kitGlass && kitGlass.has(c >>> 0)) || FO.isGlassHex(c); };
-    let roofCrowned = false, dressedId = null;
+    let roofCrowned = false, dressedId = null, crownBoxesOut = [];
     // the visible wall skin (see THE SKIN). A masonry shell with its textured
     // veneer: every face is that brick/ashlar; the facade kit overrides below.
     let skin = null;
@@ -5066,6 +5217,7 @@
         // govcomplex.js writes {crown, order, motto} for the Capitol. Absent on
         // every existing caller, so the kit is inert until someone asks for it.
         dress: DRESS || (DRESS === false ? false : null),   // false = explicit opt-out
+        openRoof: openRoof,
         // volumes (building-local {x0,x1,y0,y1,z0,z1}) the facade kit must leave
         // open: dressFacade re-emits any grammar box through one as the pieces
         // around it. The mega-tower hands in its executive storey here; a
@@ -5254,7 +5406,6 @@
       kitWinStyle = ctxC.__winStyle || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
-      kitDeck = ctxC.__deck || null;
       kitFlankSigns = ctxC.__flankSigns || null;
       if (dressed) dressedId = dressed.id;
       ctxC.dbox = hostDbox; ctxC.lbox = hostLbox;
@@ -5281,10 +5432,11 @@
       // field of it, inside a 1.6 m margin from the walls (ctx.crown, the
       // boxes it laid above the roofline).
       const crownBoxes = (ctxC.crown && ctxC.crown.boxes) || [];
+      crownBoxesOut = crownBoxes;
       const RM = 1.6, crownInField = crownBoxes.some(function (q) {
         return q[1] > -w / 2 + RM && q[0] < w / 2 - RM && q[5] > -d / 2 + RM && q[4] < d / 2 - RM && q[3] > rTop + pp + 0.4;
       });
-      roofCrowned = !!((civicF && civicSpec) || (dressed && dressed.crownsRoof && crownInField) || opts.garageGround);
+      roofCrowned = !!((civicF && civicSpec && civicSpec.crown !== "none") || (dressed && dressed.crownsRoof && crownInField));
       /* THE CROWN IS SOLID. Every piece a grammar stood on the roof was
          merged trim with no collider: a body on the roof walked straight into
          the plant storeys, the setback stages, the bulkheads and the masts,
@@ -5292,7 +5444,9 @@
          volume at least 0.9 m tall and 0.3 m across) gets a y-banded
          collider; thin trim (rings, louvres, copings) and the pieces on the
          walls (the parapet's) stay drawn only. A lift shaft the grammar was
-         told to keep clear stays open: that carve came first. */
+         told to keep clear stays open: that carve came first. (An open roof,
+         openRoof above, keeps no piece over its field: the facade kit drops
+         them, so only a crown that still stands is made solid.) */
       if (crownBoxes.length && ctxC.solid) {
         const inX = w / 2 - WT - 0.3, inZ = d / 2 - WT - 0.3, sol = [];
         for (const q of crownBoxes) {
@@ -6057,7 +6211,7 @@
       // keep working) and no interior floor is touched.
       // Skipped outright when a facade crowns the roof — this volume plus its
       // spire is exactly what was growing through the domes and mansards.
-      if (storeys >= 6 && !facadeTakesRoof) {
+      if (storeys >= 6 && !facadeTakesRoof && !openRoof) {
         // CENTRE THE CROWN ON THE ROOF SLAB (slabCx/slabCz/slabW/slabD — the solid
         // walkable roof, which already excludes the -x stairwell strip) and rise
         // from rTop, so the crown base sits ON the roof (never floating above the
@@ -6194,7 +6348,7 @@
       // copy (city/metro.js) and the debris read this, so they match the wall
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
-      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
+      boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
       lbox: function (lx, ly, lz, bw, bh, bd, col, o) { return lbox(lx, ly, lz, bw, bh, bd, col, Object.assign({ raw: true }, o || {})); }, FH,
       civicOrder: civicOrderRec,                    // bldCivicOrder's built front (building-local), or null
@@ -6211,7 +6365,6 @@
       dress: DRESS || (DRESS === false ? false : null),   // the facade-kit spec this shell was built with (false = opted out); structural.js asks facadePick with it
       dressStyle: dressedId,                         // the grammar actually worn (null = bare shell)
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
-      kitDeck: kitDeck,                              // the crown lid a helideck stands on {cx, cz, w, d, y} (building-local), or null
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
@@ -10172,7 +10325,8 @@
       const ctr = city.center || { x: 0, z: 0 };
       const evCand = placed.filter((l) =>
         l.building && l.building.group && l.building.storeys >= 2 &&
-        !l.building.park && !l.building.abandoned);
+        !l.building.park && !l.building.abandoned &&
+        !(l.building.roofCrowned && l.building.storeys <= 3 && !l.building.civicOrder));
       // priority score: tallest first, central as tiebreak (closer = higher).
       // Normalise distance to a small fraction so height dominates ordering.
       const evPool = evCand.slice().sort((a, b) => {
@@ -10721,10 +10875,11 @@
   }
 
   // ---- ROOFTOP HELIPAD -----------------------------------------------------
-  // The flagship tower's landing deck: a steel helideck on its crown's lid,
-  // with its net, lights, windsock and the stair down to the roof
-  // (city/helideck.js). It used to be a painted square on the roof slab under
-  // the crown, ringed by orange cubes: the chopper parked inside the crown.
+  // The flagship tower's landing deck: a low steel helideck standing on the
+  // actual roof beside the lift's roof room, with its lights, windsock and
+  // steps (city/helideck.js; the roof is open, city/facades/megabrace.js).
+  // It used to be a painted square on the roof slab under the crown, ringed
+  // by orange cubes: the chopper parked inside the crown.
   function makeHelipad(b, lot) {
     const hp = CBZ.cityBuildHelideck ? CBZ.cityBuildHelideck(b) : null;
     if (!hp) return;

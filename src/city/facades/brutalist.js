@@ -147,7 +147,7 @@
       // ---- 6. FASCIA, PARAPET, SERVICE TOWER ------------------------------
       F.ring(ctx, H - 0.1, 0.6, ATT + 0.1, C, ATT + 0.1);
       F.parapet(ctx, 0.9, 0.3, C, CD);
-      if (ST >= 3) {
+      if (ST >= 3 && !ctx.openRoof) {
         const R = F.roof(ctx);
         const bw = Math.min(6.5, Math.max(2.4, R.w * 0.28)), bd = Math.min(5.0, Math.max(2.4, R.d * 0.26));
         const sx = ctx.hash(0xb704) < 0.5 ? -1 : 1, sz = ctx.hash(0xb705) < 0.5 ? -1 : 1;

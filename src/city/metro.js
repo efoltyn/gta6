@@ -115,7 +115,7 @@
   // plane never runs past what depth precision can order.
   const HAZE_SCALE = 0.10, VIEW_MAX = 14000;
   // per-frame budget for all metro building work (sliced jobs)
-  const BUDGET_MS = _MOB_METRO ? 3 : 7;
+  const BUDGET_MS = _MOB_METRO ? 2.0 : 2.5;
   // THE FACADE CELLS (metro_fabric.js FACADE CELLS): the real facade kit on
   // the buildings near the camera, one mesh per 100 m cell. Built inside
   // KIT_R (distance from the camera to the cell's rect, height included),
@@ -1139,7 +1139,7 @@
      (textures_surface.js cityMap). No geometry, no draw call.
      ------------------------------------------------------------------ */
   let _maps = null, _mapI = 0, _mapsDone = false, _atlas = null;
-  const MAP_BUDGET_MS = 2;
+  const MAP_BUDGET_MS = 0.75;
   function farMapPump() {
     const FC = CBZ.farCityMap, MG = CBZ.metroGround;
     if (_mapsDone || !FC || !MG || !MG.farMap || !THREE) { _mapsDone = true; return; }
@@ -1237,10 +1237,14 @@
     rampTiles(dt);
     builtFrame(dt);
     if (!STREAMED.length && !BUILT.M) { builtSweep(); return; }
-    if (_cur || _pending.length) pump();
+    if (_cur || _pending.length) {
+      const P0 = CBZ.player;
+      const movingFast = !!(P0 && (P0.driving || P0._aircraft || Math.abs(P0.speed || 0) > 4.5));
+      pump(P0 && P0._aircraft ? 1.2 : (movingFast ? 1.5 : BUDGET_MS));
+    }
     else if (!_mapsDone) farMapPump();
     const now = performance.now();
-    if (now - _lastSweep < (_MOB_METRO ? 400 : 200)) return;
+    if (now - _lastSweep < (_MOB_METRO ? 450 : 350)) return;
     _lastSweep = now;
     builtSweep();
     const cam = CBZ.camera, P = CBZ.player;
@@ -1268,14 +1272,20 @@
     const fog = CBZ.scene && CBZ.scene.fog;
     const fogFar = (fog && fog.far) || CBZ.cityFogFar || 1400;
     const SEE = fogFar + 60;
-    const BR = Math.min(air ? BUILD_R_AIR : BUILD_R, _MOB_METRO ? (SEE + 200) : Math.max(SEE + 700, 1900));
-    const DR = Math.max(BR + 600, air ? DROP_R_AIR : DROP_R);
-    _showR = BR + 150;
+    // Scale near street-level tile build radius with altitude: above 450 m the
+    // player sees the real far HLOD skylines out to 14 km with zero need to churn
+    // street curbs/sidewalks/colliders 1.75 km below the wings.
+    const airBR = alt > 450 ? 0 : 1200;
+    const BR = air ? airBR : Math.min(BUILD_R, _MOB_METRO ? (SEE + 200) : Math.min(BUILD_R, SEE + 450));
+    const DR = Math.max(BR + 600, air ? (alt > 450 ? 1400 : 2200) : DROP_R);
+    _showR = Math.max(400, BR + 150);
     SWAP_U.value = _showR;
     _viewR = Math.min(VIEW_MAX, fogFar / HAZE_SCALE);
     // high up the aerial melt (core/renderer.js) completes the fog at
     // fog.far on true depth: past it a tile is pure fog colour, not drawn
     if (alt > 900) _viewR = Math.min(_viewR, fogFar + 100);
+    const treeSee = Math.min(SEE, _MOB_METRO ? 900 : 1850);
+    const treeCast = alt < 220;
     let reach = 0;
     for (const M of STREAMED) {
       if (!M.group || M.built) continue;
@@ -1283,10 +1293,14 @@
       const dc = rectDist({ x0: F.minX, z0: F.minZ, x1: F.maxX, z1: F.maxZ }, x, z);
       const on = dc < _viewR;
       if (M.group.visible !== on) M.group.visible = on;
-      // trees wear the world's vegetation fog (they fade where every other
-      // tree does); past it they are pure fog colour, so not drawn
-      const treesOn = dc < SEE;
-      for (const tp of M.trees || []) if (tp.visible !== treesOn) tp.visible = treesOn;
+      // Street trees (4 m tall) are sub-pixel past 1.85 km and farCityMap already
+      // paints every park/lawn green; test 3D slant distance so flying at 1.75 km
+      // doesn't draw 4.5M tris of Karvel/Kingsport/Goldspire street trees.
+      const treesOn = Math.hypot(dc, Math.max(0, alt - 40)) < treeSee;
+      for (const tp of M.trees || []) {
+        if (tp.visible !== treesOn) tp.visible = treesOn;
+        if (tp.isInstancedMesh && tp.castShadow !== treeCast && tp.userData && tp.userData.vegetationLayer === "metro") tp.castShadow = treeCast;
+      }
       if (!on) continue;
       for (const t of M.tiles) {
         showTile(t, x, z);
@@ -1695,6 +1709,11 @@
     const rec = grp && BUILT.covered.get(grp);
     if (!rec) return false;
     const t = BUILT.byKey.get(Math.floor(rec.fab.x / TILE) + "," + Math.floor(rec.fab.z / TILE));
+    return !!(t && t.fab && t.fab.farBuilt && !t.farEmpty);
+  };
+  CBZ.metroBuiltCoversXY = function (x, z) {
+    if (!BUILT.byKey) return false;
+    const t = BUILT.byKey.get(Math.floor(x / TILE) + "," + Math.floor(z / TILE));
     return !!(t && t.fab && t.fab.farBuilt && !t.farEmpty);
   };
   // city/airspace.js: every built-world building as data (its far record —

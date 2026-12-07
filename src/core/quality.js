@@ -84,15 +84,15 @@
     // submission/shadow work, so crushing DPR to 0.28 blurred the image without
     // reliably moving the bottleneck. Emergency instead disables the sun pass
     // and trims render distance/actors while keeping a sane resolution floor.
-    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 45,  shadow: 0  }, sunShadow: false, fog: 380,  cull: 230 },  // 0 — Fast preset: crisp, short horizon
-    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 70,  shadow: 28 }, fog: 560,  cull: 300 },  // 1
-    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 85,  shadow: 38 }, fog: 760,  cull: 390 },  // 2
+    { pr: 0.90, shadow: 512,  crowd: 180,  ped: { vis: 52,  shadow: 0  }, sunShadow: false, fog: 480,  cull: 260 },  // 0 — Fast preset: crisp, clean horizon
+    { pr: 0.95, shadow: 1024, crowd: 360,  ped: { vis: 66,  shadow: 28 }, fog: 680,  cull: 340 },  // 1
+    { pr: 1.0,  shadow: 1024, crowd: 520,  ped: { vis: 82,  shadow: 38 }, fog: 920,  cull: 420 },  // 2
     // The actor visibility leak used to spend ~2.3k calls before the scenery
     // was considered. With that fixed, High/Best can show the real skyline and
     // landforms while farcull still rejects geometry only after it is fogged.
     // Aircraft use a wider full-detail bubble and the same measured proxies.
-    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 160, shadow: 42 }, fog: 1000, cull: 380 },  // 3
-    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 190, shadow: 50 }, fog: 1400, cull: 460 },  // 4 — full world
+    { pr: Math.min(devicePixelRatio, 1.5),  shadow: 2048,         crowd: 720,  ped: { vis: 98,  shadow: 42 }, fog: 1250, cull: 440 },  // 3
+    { pr: Math.min(devicePixelRatio, 2.0),  shadow: TIER4_SHADOW, crowd: 1000, ped: { vis: 115, shadow: 50 }, fog: 1650, cull: 520 },  // 4 — full world
   ];
   const MOBILE_PR = DEVICE === "phone"
     ? [1.25, 1.4, 1.55, 1.75, 2.0]
@@ -351,7 +351,9 @@
     pr = Math.min(pr, Math.sqrt(maxPx / cssPx));
     pr = Math.max(0.45, Math.round(pr * 100) / 100);
     CBZ.dynResScale = dynRes;
-    if (renderer.getPixelRatio() !== pr) renderer.setPixelRatio(pr);
+    // Only reallocate the WebGL drawing buffer (setPixelRatio calls setSize
+    // internally in Three r187) when the ratio genuinely moves enough to matter.
+    if (Math.abs(renderer.getPixelRatio() - pr) >= 0.04) renderer.setPixelRatio(pr);
   }
   CBZ.refreshRenderScale = setRenderScale;
 
@@ -593,15 +595,15 @@
     if (!capped30 && fps < (MOBILE ? 45 : 52) && dynRes > DYN_MIN + 1e-3) {
       dynRes = Math.max(DYN_MIN, Math.round((dynRes - 0.1) * 100) / 100);
       setRenderScale();
-      qualitySettlingUntil = now + 400;
-      _good = 0; _vCool = Math.max(_vCool, 2);
+      qualitySettlingUntil = now + 1500;
+      _good = 0; _vCool = Math.max(_vCool, 3);
       return;
     }
     if (fps >= (MOBILE ? 54 : V_FPS_UP) && !spiky && _vCool === 0 && dynRes < 1) {
       if (++_good >= 4) {
         dynRes = Math.min(1, Math.round((dynRes + 0.1) * 100) / 100);
         setRenderScale();
-        qualitySettlingUntil = now + 400;
+        qualitySettlingUntil = now + 1500;
         _good = 0;
       }
       return;

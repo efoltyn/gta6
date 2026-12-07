@@ -1104,7 +1104,7 @@
     if (dressed && o.keepClear) ctx.keepClear = o.keepClear.slice();
     // (both asked as generators when the kit has them: the dry run, the lift
     // samplers and the grammar's replay are slices, not one call)
-    if (dressed && o.liftShaft && CBZ.facadeLiftTop) {
+    if (dressed && o.liftShaft && !o.openRoof && CBZ.facadeLiftTop) {
       try {
         lift = CBZ.facadeLiftTopSteps ? yield* CBZ.facadeLiftTopSteps(ctx, o.liftShaft, { ring: 1.2 }) : CBZ.facadeLiftTop(ctx, o.liftShaft, { ring: 1.2 });
         ctx.keepClear = lift.keepClear;
@@ -5071,18 +5071,20 @@
       const ceilOf = function (k) { return (k + 1) * FH - 0.1; };
       const SWT = 0.15;                                // the shaft wall
       const so = s + SWT;                              // the shaft's outer half-size
+      const scx = T.scx || 0, scz = T.scz || 0;
+      const sx0 = scx - s, sx1 = scx + s, sz0 = scz - s, sz1 = scz + s;
       const ring = [
-        { x0: -iw, x1: iw, z0: -id, z1: -s }, { x0: -iw, x1: iw, z0: s, z1: id },
-        { x0: -iw, x1: -s, z0: -s, z1: s }, { x0: s, x1: iw, z0: -s, z1: s },
-      ];
+        { x0: -iw, x1: iw, z0: -id, z1: sz0 }, { x0: -iw, x1: iw, z0: sz1, z1: id },
+        { x0: -iw, x1: sx0, z0: sz0, z1: sz1 }, { x0: sx1, x1: iw, z0: sz0, z1: sz1 },
+      ].filter(function (r) { return r.x1 - r.x0 > 0.05 && r.z1 - r.z0 > 0.05; });
       const dw = Math.min(2 * s - 0.5, 1.6), DH = 2.2;  // the lift's door opening
       const R = { x0: -iw, x1: iw, z0: -id, z1: id };
       // what stays clear: a walk round the shaft, the apron in front of its
       // one door (the shaft only opens to -z now), and in the lobby the walk
       // from the street door to it
-      const liftZone = { x0: -so - 0.9, x1: so + 0.9, z0: -so - 0.9, z1: so + 0.9 };
-      const apron = { x0: -dw / 2 - 0.7, x1: dw / 2 + 0.7, z0: -so - 1.6, z1: -so };
-      const doorWalk = { x0: -T.DW / 2 - 0.6, x1: T.DW / 2 + 0.6, z0: -id, z1: 0 };
+      const liftZone = { x0: scx - so - 0.9, x1: scx + so + 0.9, z0: scz - so - 0.9, z1: scz + so + 0.9 };
+      const apron = { x0: scx - dw / 2 - 0.7, x1: scx + dw / 2 + 0.7, z0: scz - so - 1.6, z1: scz - so };
+      const doorWalk = { x0: -T.DW / 2 - 0.6, x1: T.DW / 2 + 0.6, z0: -id, z1: scz - so };
 
       /* ---- FURNITURE: the lobby's waiting area, desks on floors 1-2 ---- */
       const tone = { cloth: [0x4d5563, 0x6b7d8a, 0x3f4a44][(hh(0x2a03) * 3) | 0], wood: 0x3a2b1e, frame: 0x2e2620 };
@@ -5122,7 +5124,7 @@
             }
           }
         }
-        if (!done) covers.push({ x: ox, y: gy + fy, z: oz - so - 0.3, r: 0.6, kind: "doorframe" });
+        if (!done) covers.push({ x: ox + scx, y: gy + fy, z: oz + scz - so - 0.3, r: 0.6, kind: "doorframe" });
         if (!dry) {
           /* THE LOBBY'S DESK. A tower lobby was a lift in an empty box with
              one table: nobody to ask, nowhere to wait. Now the reception
@@ -5152,8 +5154,9 @@
             }
           }
           // the directory board on the lift core's face, beside its door
-          K.box("flat", s * 0.5 + 0.55, fy + 1.6, -so - 0.02, 0.7, 0.95, 0.03, 0x2a2e33);
-          for (let r2 = 0; r2 < 6; r2++) K.box("flat", s * 0.5 + 0.55, fy + 1.92 - r2 * 0.13, -so - 0.04, 0.56, 0.05, 0.006, 0xd8d4c6);
+          const dxDir = scx + (dw / 2 + so) / 2, bwDir = Math.min(0.7, Math.max(0.36, so - dw / 2 - 0.14));
+          K.box("flat", dxDir, fy + 1.6, scz - so - 0.02, bwDir, 0.95, 0.03, 0x2a2e33);
+          for (let r2 = 0; r2 < 6; r2++) K.box("flat", dxDir, fy + 1.92 - r2 * 0.13, scz - so - 0.04, bwDir - 0.12, 0.05, 0.006, 0xd8d4c6);
           for (const c of [[R.x0 + 0.45, R.z0 + 0.45], [R.x1 - 0.45, R.z0 + 0.45]]) {
             const pr = { x0: c[0] - 0.35, x1: c[0] + 0.35, z0: c[1] - 0.35, z1: c[1] + 0.35 };
             if (!rectHit(pr, blocks)) { furnish("planter", host, c[0], fy, c[1], 0, { kind: "tree", s: 1.1 }); blocks.push(pr); }
@@ -5192,7 +5195,7 @@
         yield 0;
         const x = -nX * 1.2 + i * 2.4, z = -nZ * 1.2 + j * 2.4;
         if (Math.abs(x) > iw - 0.7 || Math.abs(z) > id - 0.5) continue;
-        if (Math.abs(x) < so + 0.75 && Math.abs(z) < so + 0.45) continue;
+        if (Math.abs(x - scx) < so + 0.75 && Math.abs(z - scz) < so + 0.45) continue;
         trof.push([x, z]);
       }
       for (let k = 0; k < storeys; k++) {
@@ -5244,28 +5247,28 @@
         const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + sy0, y1: gy + sy1 };
         addCol(c);
       };
-      K.box("plaster", s + SWT / 2, syc, 0, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
-      K.box("plaster", -s - SWT / 2, syc, 0, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
-      K.box("plaster", 0, syc, s + SWT / 2, 2 * s, syh, SWT, paint, 16 | 32);
-      shaftCol(s, so, -so, so); shaftCol(-so, -s, -so, so); shaftCol(-s, s, s, so);
+      K.box("plaster", scx + s + SWT / 2, syc, scz, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
+      K.box("plaster", scx - s - SWT / 2, syc, scz, SWT, syh, 2 * so, paint, 1 | 2 | 16 | 32);
+      K.box("plaster", scx, syc, scz + s + SWT / 2, 2 * s, syh, SWT, paint, 16 | 32);
+      shaftCol(scx + s, scx + so, scz - so, scz + so); shaftCol(scx - so, scx - s, scz - so, scz + so); shaftCol(scx - s, scx + s, scz + s, scz + so);
       // the front: full-height piers either side of the openings, a head over each
       const px = (s + dw / 2) / 2, pw = s - dw / 2;
-      K.box("plaster", -px, syc, -s - SWT / 2, pw, syh, SWT, paint, 1 | 2 | 16 | 32);
-      K.box("plaster", px, syc, -s - SWT / 2, pw, syh, SWT, paint, 1 | 2 | 16 | 32);
-      shaftCol(-s, -dw / 2, -so, -s); shaftCol(dw / 2, s, -so, -s);
+      K.box("plaster", scx - px, syc, scz - s - SWT / 2, pw, syh, SWT, paint, 1 | 2 | 16 | 32);
+      K.box("plaster", scx + px, syc, scz - s - SWT / 2, pw, syh, SWT, paint, 1 | 2 | 16 | 32);
+      shaftCol(scx - s, scx - dw / 2, scz - so, scz - s); shaftCol(scx + dw / 2, scx + s, scz - so, scz - s);
       for (let k = 0; k < storeys; k++) {
         yield 0;
         const fy = fyOf(k), top = Math.min(fy + DH, k + 1 < storeys ? fyOf(k + 1) - 0.2 : sy1);
         const hy1 = k + 1 < storeys ? fyOf(k + 1) : sy1;
-        K.box("plaster", 0, (top + hy1) / 2, -s - SWT / 2, dw, hy1 - top, SWT, paint, 8 | 16 | 32);
+        K.box("plaster", scx, (top + hy1) / 2, scz - s - SWT / 2, dw, hy1 - top, SWT, paint, 8 | 16 | 32);
         // a brushed-steel frame and sill round the opening, and the call button
-        const zf = -so - 0.012;
-        K.box("flat", -dw / 2 - 0.04, (fy + top + 0.06) / 2, zf, 0.08, top + 0.06 - fy, 0.024, 0x9ea3a8, 63 & ~16);
-        K.box("flat", dw / 2 + 0.04, (fy + top + 0.06) / 2, zf, 0.08, top + 0.06 - fy, 0.024, 0x9ea3a8, 63 & ~16);
-        K.box("flat", 0, top + 0.03, zf, dw + 0.16, 0.06, 0.024, 0x9ea3a8, 63 & ~16);
-        K.box("flat", 0, fy + 0.003, -s - SWT / 2, dw, 0.006, SWT + 0.02, 0x8b9095, 4 | 16 | 32);
-        K.box("flat", -dw / 2 - 0.26, fy + 1.1, -so - 0.008, 0.08, 0.16, 0.016, 0x7c8186, 63 & ~16);
-        K.box("glow", -dw / 2 - 0.26, fy + 1.12, -so - 0.019, 0.03, 0.03, 0.006, 0xf4f1e6, 63 & ~16);
+        const zf = scz - so - 0.012;
+        K.box("flat", scx - dw / 2 - 0.04, (fy + top + 0.06) / 2, zf, 0.08, top + 0.06 - fy, 0.024, 0x9ea3a8, 63 & ~16);
+        K.box("flat", scx + dw / 2 + 0.04, (fy + top + 0.06) / 2, zf, 0.08, top + 0.06 - fy, 0.024, 0x9ea3a8, 63 & ~16);
+        K.box("flat", scx, top + 0.03, zf, dw + 0.16, 0.06, 0.024, 0x9ea3a8, 63 & ~16);
+        K.box("flat", scx, fy + 0.003, scz - s - SWT / 2, dw, 0.006, SWT + 0.02, 0x8b9095, 4 | 16 | 32);
+        K.box("flat", scx - dw / 2 - 0.26, fy + 1.1, scz - so - 0.008, 0.08, 0.16, 0.016, 0x7c8186, 63 & ~16);
+        K.box("glow", scx - dw / 2 - 0.26, fy + 1.12, scz - so - 0.019, 0.03, 0.03, 0.006, 0xf4f1e6, 63 & ~16);
       }
 
       /* ---- THE ROOF: plant clear of the shaft and of any crown ---------- */
@@ -5350,7 +5353,15 @@
       const realH = storeys * FH;
       const DOORH = 3.0, DW = 2.4;                      // ground doorway
       const iw = w / 2 - TW, id = d / 2 - TW;           // interior half-extents
-      const s = Math.min(iw, id) * 0.42;                // elevator-shaft half-size (central hole)
+      const SWT = 0.15;                                 // shaft wall thickness
+      // Helipad hotels get a compact rear-set elevator core facing -z so the
+      // open sunlit roof ahead of the elevator penthouse holds the helideck
+      // directly on the actual roof (no dark 3 m stilt ceiling over the lift).
+      const s = to.helipad ? Math.min(1.65, Math.min(iw, id) * 0.42) : Math.min(iw, id) * 0.42;
+      const so = s + SWT;
+      const scx = 0, scz = to.helipad ? Math.max(0, id - so) : 0;
+      const sx0 = scx - s, sx1 = scx + s, sz0 = scz - s, sz1 = scz + s;
+      const dw = Math.min(2 * s - 0.5, 1.6), LDH = 2.2;
 
       // local box → mesh on the group; world-space collider/platform records.
       // opts.merge → joins the tower's merged shell instead of being a mesh
@@ -5399,14 +5410,15 @@
       // the lobby doors: glazed, a pair, standing open (doorSet)
       doorSet(g, { w: DW, h: DOORH, z0: -d / 2, wt: TW, kind: "shop", seed: ox * 0.37 + oz * 0.91, floorY: 0.18 });
 
-      // ---- per-floor landings + roof: a slab frame around the central shaft ----
+      // ---- per-floor landings + roof: a slab frame around the shaft ----
       // (the walk records exactly as before; the visible slab is structure
       // between the carpet over it and the ceiling under it, see
       // towerInterior)
-      const ringRects = [
-        [0, -(id + s) / 2, 2 * iw, id - s], [0, (id + s) / 2, 2 * iw, id - s],
-        [-(iw + s) / 2, 0, iw - s, 2 * s], [(iw + s) / 2, 0, iw - s, 2 * s],
-      ];
+      const ringRects = [];
+      if (sz0 - (-id) > 0.05) ringRects.push([0, (-id + sz0) / 2, 2 * iw, sz0 - (-id)]);
+      if (id - sz1 > 0.05) ringRects.push([0, (sz1 + id) / 2, 2 * iw, id - sz1]);
+      if (sx0 - (-iw) > 0.05) ringRects.push([(-iw + sx0) / 2, (sz0 + sz1) / 2, sx0 - (-iw), sz1 - sz0]);
+      if (iw - sx1 > 0.05) ringRects.push([(sx1 + iw) / 2, (sz0 + sz1) / 2, iw - sx1, sz1 - sz0]);
       function landing(ly) {
         for (const r of ringRects) {
           tbox(r[0], ly, r[1], r[2], 0.2, r[3], 0xb4b9c1, { plat: true, noVis: true });
@@ -5439,10 +5451,9 @@
         fh: FH, wt: TW, rTop: realH, pp: 0.6, doorSide: 0,
         color: color, style: style, plats: plats,
         shellMerge: shellMerge, glassList: glassT, doorHalf: DW / 2 + 0.35, tower: true,
-        walls: walls, liftShaft: { x0: -s, x1: s, z0: -s, z1: s },
+        openRoof: true,
+        walls: walls, liftShaft: { x0: sx0, x1: sx1, z0: sz0, z1: sz1 },
         fence: localFence(lot, ox, oz, 0),
-        // THE HELIPAD TOWER: no crown at all, so its lift stops at a flat
-        // open roof (world/island_vehicles.js stands the pad over it)
         keepClear: to.helipad ? [{ x0: -w / 2 - 1, x1: w / 2 + 1, z0: -d / 2 - 1, z1: d / 2 + 1, y0: realH - 0.3, y1: realH + 120 }] : null,
       });
       const lift = dressedT && dressedT.lift;
@@ -5511,7 +5522,7 @@
          the shell's finish now stands on the wall line all round, solid, and
          every crown piece in head height over the walk ring is a collider
          (you walk round a crown's mass, not through it). */
-      const TR = IB.towerRoof({ w: w, d: d, tw: TW, realH: realH, s: s, crown: (dressedT && dressedT.crown) || [],
+      const TR = IB.towerRoof({ w: w, d: d, tw: TW, realH: realH, s: s, scx: scx, scz: scz, crown: (dressedT && dressedT.crown) || [],
         roofStop: !(lift && lift.roofBuried) });
       for (const p of TR.parapets) {
         const pw = p.x1 - p.x0, pd = p.z1 - p.z0, ph = p.y1 - p.y0 - 0.06;
@@ -5524,12 +5535,68 @@
         const c = { minX: ox + sd.x0, maxX: ox + sd.x1, minZ: oz + sd.z0, maxZ: oz + sd.z1, ref: null, y0: gy + sd.y0, y1: gy + sd.y1 };
         CBZ.colliders.push(c); cols.push(c);
       }
-      // rooftop plant, only on a roof nobody built a crown on, and clear of
-      // the shaft AND of the apron you step out onto. It was a bare grey box;
-      // it is a condenser bank now (towerInterior draws it) and it is solid.
+      /* ---- ROOFTOP ELEVATOR PENTHOUSE ROOM -------------------------------
+         Every island tower's roof stop has a real enclosed masonry elevator
+         penthouse room standing right on the actual roof slab at realH + 0.1:
+         solid walls, stone-coped machine-room roof, brushed-steel door frame,
+         weatherproof doorway canopy, call button, louver vents, and real
+         sliding landing doors facing -z straight out onto the open roof. */
+      if (TR.access) {
+        const roofY = realH + 0.1;
+        const PH_H = 3.15;
+        const phY0 = realH - 0.1, phY1 = roofY + PH_H;
+        const phWallH = phY1 - phY0, phWallCy = (phY0 + phY1) / 2;
+        const phCol = function (x0, x1, z0, z1, y0, y1) {
+          const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + y0, y1: gy + y1 };
+          CBZ.colliders.push(c); cols.push(c);
+        };
+        // Side walls (-x, +x) & back wall (+z)
+        tbox(scx - s - SWT / 2, phWallCy, scz, SWT, phWallH, 2 * so, color, { los: true, merge: true });
+        tbox(scx + s + SWT / 2, phWallCy, scz, SWT, phWallH, 2 * so, color, { los: true, merge: true });
+        tbox(scx, phWallCy, scz + s + SWT / 2, 2 * s, phWallH, SWT, color, { los: true, merge: true });
+        phCol(scx - so, scx - s, scz - so, scz + so, roofY, phY1);
+        phCol(scx + s, scx + so, scz - so, scz + so, roofY, phY1);
+        phCol(scx - s, scx + s, scz + s, scz + so, roofY, phY1);
+        // Front wall (-z): flanking piers + doorway header above LDH
+        const fpx = (s + dw / 2) / 2, fpw = s - dw / 2;
+        tbox(scx - fpx, phWallCy, scz - s - SWT / 2, fpw, phWallH, SWT, color, { los: true, merge: true });
+        tbox(scx + fpx, phWallCy, scz - s - SWT / 2, fpw, phWallH, SWT, color, { los: true, merge: true });
+        phCol(scx - so, scx - dw / 2, scz - so, scz - s, roofY, phY1);
+        phCol(scx + dw / 2, scx + so, scz - so, scz - s, roofY, phY1);
+        const hdrY0 = roofY + LDH, hdrH = phY1 - hdrY0;
+        tbox(scx, (hdrY0 + phY1) / 2, scz - s - SWT / 2, dw, hdrH, SWT, color, { los: true, merge: true });
+        phCol(scx - dw / 2, scx + dw / 2, scz - so, scz - s, hdrY0, phY1);
+        // Penthouse roof slab + overhanging stone coping cap + camera lid
+        tbox(scx, phY1 + 0.10, scz, 2 * so + 0.16, 0.20, 2 * so + 0.16, 0x6b6f75, { plat: true, los: true, merge: true });
+        tbox(scx, phY1 + 0.23, scz, 2 * so + 0.24, 0.06, 2 * so + 0.24, 0xc9c2b4, { merge: true });
+        (CBZ.camColliders || (CBZ.camColliders = [])).push({
+          minX: ox + scx - so - 0.08, maxX: ox + scx + so + 0.08,
+          minZ: oz + scz - so - 0.08, maxZ: oz + scz + so + 0.08,
+          y0: gy + phY1, y1: gy + phY1 + 0.26, mode: WORLD,
+        });
+        // Brushed-steel doorway surround, threshold sill, weatherproof canopy, and call button
+        const zf = scz - so - 0.016;
+        tbox(scx - dw / 2 - 0.045, roofY + (LDH + 0.07) / 2, zf, 0.09, LDH + 0.07, 0.028, 0x9ea3a8, { merge: true });
+        tbox(scx + dw / 2 + 0.045, roofY + (LDH + 0.07) / 2, zf, 0.09, LDH + 0.07, 0.028, 0x9ea3a8, { merge: true });
+        tbox(scx, roofY + LDH + 0.035, zf, dw + 0.18, 0.07, 0.028, 0x9ea3a8, { merge: true });
+        tbox(scx, roofY + 0.004, scz - s - SWT / 2, dw, 0.008, SWT + 0.03, 0x8b9095, { merge: true });
+        tbox(scx, roofY + LDH + 0.18, scz - so - 0.28, dw + 0.64, 0.10, 0.56, 0x3b4148, { merge: true });
+        tbox(scx - dw / 2 - 0.26, roofY + 1.10, scz - so - 0.012, 0.09, 0.18, 0.02, 0x6f757c, { merge: true });
+        tbox(scx - dw / 2 - 0.26, roofY + 1.12, scz - so - 0.024, 0.032, 0.032, 0.008, 0xf4f1e6, { merge: true });
+        // Side mechanical louvers on the elevator machine penthouse
+        const lvW = Math.min(1.5, 2 * s - 0.6), lvY = roofY + PH_H - 0.50;
+        for (const sd of [-1, 1]) {
+          const lx = scx + sd * (so + 0.014);
+          tbox(lx, lvY, scz, 0.024, 0.44, lvW, 0x363b42, { merge: true });
+          for (let li = -1; li <= 1; li++) {
+            tbox(lx + sd * 0.012, lvY + li * 0.11, scz, 0.014, 0.035, lvW - 0.12, 0x5c636b, { merge: true });
+          }
+        }
+      }
+      // rooftop plant, only on non-helipad open roofs, cleanly behind the elevator penthouse
       let plant = null;
-      if (!(lift && (lift.raised || lift.headhouse))) {
-        const pz0 = s + 1.4, pz1 = id - 0.2;
+      if (!to.helipad && !(lift && (lift.raised || lift.headhouse))) {
+        const pz0 = scz + so + 1.0, pz1 = id - 0.3;
         if (pz1 - pz0 > 0.8) {
           const P = { x: 0, z: (pz0 + pz1) / 2, w: iw * 0.7, d: Math.min(1.6, pz1 - pz0) };
           const hit = (dressedT.crown || []).some(function (c) {
@@ -5540,14 +5607,13 @@
       }
       // Hoist lift shaft & rooftop HVAC colliders so they always exist even when towerInterior is lazy
       {
-        const SWT0 = 0.15, so0 = s + SWT0, dw0 = Math.min(2 * s - 0.5, 1.6);
         const sy0 = lobbyTop, sy1 = realH - 0.1;
         const sc0 = function (x0, x1, z0, z1) {
           const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, ref: null, y0: gy + sy0, y1: gy + sy1 };
           CBZ.colliders.push(c); cols.push(c);
         };
-        sc0(s, so0, -so0, so0); sc0(-so0, -s, -so0, so0); sc0(-s, s, s, so0);
-        sc0(-s, -dw0 / 2, -so0, -s); sc0(dw0 / 2, s, -so0, -s);
+        sc0(scx + s, scx + so, scz - so, scz + so); sc0(scx - so, scx - s, scz - so, scz + so); sc0(scx - s, scx + s, scz + s, scz + so);
+        sc0(scx - s, scx - dw / 2, scz - so, scz - s); sc0(scx + dw / 2, scx + s, scz - so, scz - s);
         if (plant) {
           const yP = realH + 0.1;
           const cp = { minX: ox + plant.x - plant.w / 2, maxX: ox + plant.x + plant.w / 2, minZ: oz + plant.z - plant.d / 2, maxZ: oz + plant.z + plant.d / 2, ref: null, y0: gy + yP, y1: gy + yP + 1.22 };
@@ -5562,7 +5628,7 @@
       let towerCovers;
       if (lazyTowerMobile) {
         lazyTowerDesc = {
-          ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, TW: TW,
+          ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, scx: scx, scz: scz, TW: TW,
           DW: DW, DOORH: DOORH, lobbyTop: lobbyTop,
           holes: dressedT.holes ? dressedT.holes.slice() : [],
           plant: plant, shaftColsDone: true,
@@ -5571,7 +5637,7 @@
         for (let k = 0; k < Math.min(3, storeys); k++) towerFurn.push({ L: k, runs: {}, cols: [], covers: [], cleared: false });
       } else {
         towerCovers = yield* towerInterior({
-          group: g, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, TW: TW, furn: towerFurn,
+          group: g, ox: ox, oz: oz, gy: gy, w: w, d: d, storeys: storeys, iw: iw, id: id, s: s, scx: scx, scz: scz, TW: TW, furn: towerFurn,
           DW: DW, DOORH: DOORH, lobbyTop: lobbyTop, cols: cols, holes: dressedT.holes, plant: plant, shaftColsDone: true,
         });
       }
@@ -5590,7 +5656,8 @@
         // the flat, crown-free roof a helipad stands on (over the lift's
         // roof stop: the pad deck clears the car)
         helipadCandidate: !!(to.helipad && !(lift && (lift.raised || lift.headhouse))),
-        helipad: to.helipad && !(lift && (lift.raised || lift.headhouse)) ? { x: ox, y: gy + realH, z: oz, r: Math.min(iw, id) } : null,
+        helipad: to.helipad && !(lift && (lift.raised || lift.headhouse)) ? { x: ox, y: gy + realH + 0.1, z: oz - 2.9, r: 5.5 } : null,
+        liftShaft: { cx: scx, cz: scz, s: s, so: so, dw: dw },
         facadeStyle: style || null, color: color,   // see makeBuilding: the collapse proxy is built from it
         floorTop: gy + lobbyTop,                    // the lobby's walk surface (see THE LOBBY FLOOR)
         colliders: cols, platforms: plats, glass: glassT, fallen: false,
@@ -5601,8 +5668,8 @@
           kind: "tower",
           x0: -iw, x1: iw, z0: -id, z1: id,
           keepOut: [
-            { x0: -s - 1.4, x1: s + 1.4, z0: -s - 1.4, z1: s + 1.4, why: "lift" },
-            { x0: -DW / 2 - 0.6, x1: DW / 2 + 0.6, z0: -id, z1: 0, why: "door to lift" },
+            { x0: scx - so - 1.1, x1: scx + so + 1.1, z0: scz - so - 1.4, z1: scz + so + 1.1, why: "lift" },
+            { x0: -DW / 2 - 0.6, x1: DW / 2 + 0.6, z0: -id, z1: scz - so, why: "door to lift" },
           ],
           covers: towerCovers,
           furn: towerFurn, fyOf: [lobbyTop, FH, 0.1],
@@ -5615,7 +5682,7 @@
       const stop0 = lobbyTop - 0.1;
       const carMesh = liftCar(s);
       carMesh.userData.dynamic = true;
-      carMesh.position.set(0, stop0, 0); g.add(carMesh);
+      carMesh.position.set(scx, stop0, scz); g.add(carMesh);
       // The car's deck is a MOVING PLATFORM (systems/platforms_moving.js): the
       // rig ticks at 9.5, before the player (10), and carries riders properly.
       // `yaw:false`: this is a pure vertical lift. The parent is the FUNCTION
@@ -5624,46 +5691,39 @@
       const carSpec = { decks: [{ x: 0, z: 0, w: 2 * s - 0.1, d: 2 * s - 0.1, top: 0.1 }], yaw: false, id: "arena-lift" };
       if (CBZ.movingPlatform) {
         carRig = CBZ.movingPlatform(function (o) {
-          o.x = ox; o.y = gy + carMesh.position.y; o.z = oz; o.yaw = 0; return o;
+          o.x = ox + scx; o.y = gy + carMesh.position.y; o.z = oz + scz; o.yaw = 0; return o;
         }, carSpec);
       } else {
-        carPlat = { minX: ox - s + 0.05, maxX: ox + s - 0.05, minZ: oz - s + 0.05, maxZ: oz + s - 0.05, top: gy + stop0 + 0.1 };
+        carPlat = { minX: ox + scx - s + 0.05, maxX: ox + scx + s - 0.05, minZ: oz + scz - s + 0.05, maxZ: oz + scz + s - 0.05, top: gy + stop0 + 0.1 };
         CBZ.platforms.push(carPlat); plats.push(carPlat);
       }
-      /* THE STOPS: the ground, EVERY floor, the shell roof (unless the crown
-         fills it), and the top of the crown. Car mesh y per stop; its deck
-         (slabTop 0.1 above) arrives level with each landing's walk surface. */
+      /* THE STOPS: the ground, EVERY floor, and the open shell roof (realH).
+         Car mesh y per stop; its deck (slabTop 0.1 above) arrives level with
+         each landing's walk surface. */
       const stops = [stop0];
       for (let k = 1; k < storeys; k++) stops.push(k * FH);
       if (!(lift && lift.roofBuried)) stops.push(realH);
       if (topY > realH + 0.3) stops.push(topY);
       rng();                     // was the car's start phase: keeps the island's rng stream (and so its town plan) where it was
-      /* THE LANDING DOORS. Every storey's shaft opening (towerInterior's
-         steel-framed hole in the front wall, facing the street door) was an
-         open drop into the shaft whenever the car was elsewhere, and the
-         car had no doors either. Now each opening has two sliding steel
-         leafs over one height-gated collider: shut unless the car stands at
-         that landing with its doors open. ONE instanced mesh per tower holds
-         every leaf (two per storey), so a tower of eleven floors is still
-         one draw call; only the landing the car is at ever animates. The
-         roof and crown stops have no shaft wall round them and no doors. */
-      const SWT = 0.15, so = s + SWT, dw = Math.min(2 * s - 0.5, 1.6), LDH = 2.2;
+      /* THE LANDING DOORS. Every storey AND the rooftop elevator penthouse room
+         have two sliding steel leaves over one height-gated collider: shut
+         unless the car stands at that landing with its doors open. */
+      const nDoors = Math.min(stops.length, storeys + (TR.access ? 1 : 0));
       const leafTrav = Math.min(dw / 2 - 0.01, Math.max(0.3, s - dw / 2 - 0.02));
-      const fyOfK = function (k) { return k === 0 ? lobbyTop : k * FH + 0.1; };
       const leafMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(dw / 2 - 0.006, LDH, 0.04),
-        new THREE.MeshLambertMaterial({ color: 0xa8adb2 }), 2 * storeys);
+        new THREE.MeshLambertMaterial({ color: 0xa8adb2 }), 2 * nDoors);
       leafMesh.name = "island-lift-doors";
       leafMesh.castShadow = true; leafMesh.receiveShadow = true;
       leafMesh.frustumCulled = false;   // r128 culls an InstancedMesh by ONE leaf's sphere at the origin
       g.add(leafMesh);
-      const doors = { mesh: leafMesh, n: storeys, dw: dw, trav: leafTrav, z: -s - SWT / 2, h: LDH,
+      const doors = { mesh: leafMesh, n: nDoors, cx: scx, dw: dw, trav: leafTrav, z: scz - s - SWT / 2, h: LDH,
         fy: [], open: [], target: [], col: [], solid: [] };
       for (let k = 0; k < stops.length; k++) {
         doors.open.push(0); doors.target.push(0); doors.solid.push(true);
-        if (k >= storeys) { doors.fy.push(stops[k] + 0.1); doors.col.push(null); continue; }
-        const fy = fyOfK(k);
+        const fy = k === 0 ? lobbyTop : stops[k] + 0.1;
         doors.fy.push(fy);
-        const c = { minX: ox - dw / 2, maxX: ox + dw / 2, minZ: oz - so - 0.02, maxZ: oz - s + 0.02, ref: null,
+        if (k >= nDoors) { doors.col.push(null); continue; }
+        const c = { minX: ox + scx - dw / 2, maxX: ox + scx + dw / 2, minZ: oz + scz - so - 0.02, maxZ: oz + scz - s + 0.02, ref: null,
           y0: gy + fy, y1: gy + fy + LDH, cy0: gy + fy, cy1: gy + fy + LDH };
         CBZ.colliders.push(c); cols.push(c);
         doors.col.push(c);
@@ -5675,16 +5735,16 @@
       litBtn.visible = false; litBtn.name = "island-lift-lit";
       litBtn.userData.mover = true;
       g.add(litBtn);
-      const e = { b, mesh: carMesh, plat: carPlat, rig: carRig, gy, ox, oz, s, so, dw, stops, storeys,
+      const e = { b, mesh: carMesh, plat: carPlat, rig: carRig, gy, ox, oz, scx, scz, s, so, dw, stops, storeys,
         y: stop0, v: 0, slabTop: 0.1, doors: doors, litBtn: litBtn, litAt: -1, idle: 0,
         m: CBZ.liftCore ? CBZ.liftCore.create(stops.length, 0) : null };
-      for (let k = 0; k < storeys; k++) poseLandingDoors(e, k);
+      for (let k = 0; k < nDoors; k++) poseLandingDoors(e, k);
       // THE CAR'S LID, for the camera only (systems/camera.js camColliders):
       // the car is a mesh riding the shaft, so no lens test knew it had a
       // ceiling and the third-person boom flew out over it. Not a physics
       // wall (colliders push sideways; a lid must never shove a jumper out of
       // the car). Ridden with the car below.
-      e.camLid = { minX: ox - s, maxX: ox + s, minZ: oz - s, maxZ: oz + s, y0: gy + stop0 + 2.3, y1: gy + stop0 + 2.38, mode: WORLD };
+      e.camLid = { minX: ox + scx - s, maxX: ox + scx + s, minZ: oz + scz - s, maxZ: oz + scz + s, y0: gy + stop0 + 2.3, y1: gy + stop0 + 2.38, mode: WORLD };
       (CBZ.camColliders || (CBZ.camColliders = [])).push(e.camLid);
       elevators.push(e);
 
@@ -7320,10 +7380,10 @@
       // (a property, not a const: makeTower poses every landing at build
       // time, before this part of the builder has run)
       const M4 = poseLandingDoors.m || (poseLandingDoors.m = new THREE.Matrix4());
-      const o = D.open[k], x0 = D.dw / 4;
+      const o = D.open[k], x0 = D.dw / 4, cx = D.cx || 0;
       for (let sd = 0; sd < 2; sd++) {
         const sg = sd ? 1 : -1;
-        M4.makeTranslation(sg * (x0 + D.trav * o), D.fy[k] + D.h / 2, D.z);
+        M4.makeTranslation(cx + sg * (x0 + D.trav * o), D.fy[k] + D.h / 2, D.z);
         D.mesh.setMatrixAt(2 * k + sd, M4);
       }
       D.mesh.instanceMatrix.needsUpdate = true;
@@ -7331,29 +7391,31 @@
     function inCar(e, P) {
       if (!P || !P.pos) return false;
       const top = e.gy + e.y + e.slabTop;
-      return Math.abs(P.pos.x - e.ox) < e.s - 0.05 && Math.abs(P.pos.z - e.oz) < e.s - 0.05 &&
+      const cx = e.ox + (e.scx || 0), cz = e.oz + (e.scz || 0);
+      return Math.abs(P.pos.x - cx) < e.s - 0.05 && Math.abs(P.pos.z - cz) < e.s - 0.05 &&
         P.pos.y > top - 0.5 && P.pos.y < top + 1.2;
     }
     function onStop(e, i, P) { const dy = P.pos.y - deckY(e, i); return dy > -0.6 && dy < 1.2; }
     // in the landing's opening, between the car and the landing floor
     function inDoorway(e, i, P) {
       if (!P || !P.pos || !onStop(e, i, P)) return false;
-      const dx = P.pos.x - e.ox, dz = P.pos.z - e.oz;
+      const dx = P.pos.x - (e.ox + (e.scx || 0)), dz = P.pos.z - (e.oz + (e.scz || 0));
       return Math.abs(dx) < e.dw / 2 + 0.1 && dz > -e.so - 0.5 && dz < -e.s + 0.05;
     }
     // standing at the landing's call panel (in front of the opening), or at a
     // doorless top stop, beside the shaft
     function atLanding(e, i, P) {
       if (!P || !P.pos || !onStop(e, i, P) || inCar(e, P)) return false;
-      const dx = P.pos.x - e.ox, dz = P.pos.z - e.oz;
+      const dx = P.pos.x - (e.ox + (e.scx || 0)), dz = P.pos.z - (e.oz + (e.scz || 0));
       if (i < e.doors.n) return Math.abs(dx) < e.dw / 2 + 1.4 && dz > -e.so - 2.4 && dz < -e.s + 0.05;
       return Math.abs(dx) < e.so + 2.2 && Math.abs(dz) < e.so + 2.2;
     }
-    function nearTower(e, P) { return !!(P && P.pos && Math.abs(P.pos.x - e.ox) < 14 && Math.abs(P.pos.z - e.oz) < 14); }
+    function nearTower(e, P) { return !!(P && P.pos && Math.abs(P.pos.x - e.ox) < 16 && Math.abs(P.pos.z - e.oz) < 16); }
     function btnAt(e, i) {
       const D = e.doors;
-      if (i < D.n) return { x: e.ox - e.dw / 2 - 0.26, y: e.gy + D.fy[i] + 1.12, z: e.oz - e.so - 0.03 };
-      return { x: e.ox, y: deckY(e, i) + 1.4, z: e.oz - e.so - 0.1 };
+      const cx = e.ox + (e.scx || 0), cz = e.oz + (e.scz || 0);
+      if (i < D.n) return { x: cx - e.dw / 2 - 0.26, y: e.gy + D.fy[i] + 1.12, z: cz - e.so - 0.03 };
+      return { x: cx, y: deckY(e, i) + 1.4, z: cz - e.so - 0.1 };
     }
     function setDoor(e, i, open, P) {
       const D = e.doors, t = open ? 1 : 0;
@@ -7453,7 +7515,7 @@
       spec.riding = riding;
       spec.up = riding && m.dest >= 0 && e.stops[m.dest] > e.y;
       spec.display = riding ? L[passing(e)].label : null;
-      spec.at3 = { x: e.ox + e.s - 0.25, y: e.gy + e.y + e.slabTop + 1.3, z: e.oz - e.s + 0.35 };
+      spec.at3 = { x: e.ox + (e.scx || 0) + e.s - 0.25, y: e.gy + e.y + e.slabTop + 1.3, z: e.oz + (e.scz || 0) - e.s + 0.35 };
       CBZ.liftPanel.show("isle:" + q, spec);
     }
     function armControls(P) {

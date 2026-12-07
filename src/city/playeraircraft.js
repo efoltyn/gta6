@@ -1418,6 +1418,8 @@
   // otherwise.
   CBZ.onUpdate(12.5, function (dt) {
     if (!pilotRigs.length || !CBZ.animChar) return;
+    const camP = CBZ.camera && CBZ.camera.position;
+    const playerCraft = CBZ.player && CBZ.player._aircraft;
     for (let i = pilotRigs.length - 1; i >= 0; i--) {
       const r = pilotRigs[i];
       const grp = r.craft && r.craft.group;
@@ -1435,6 +1437,25 @@
         }
         if (r.group.parent) r.group.parent.remove(r.group);
         continue;
+      }
+      // Distance-cull cockpit pilots on non-player airframes (>160 m 3D):
+      // a 1.7 m pilot inside an airliner 3.8 km away is <0.1 px yet costs ~30 calls.
+      if (camP && r.craft !== playerCraft && grp.visible !== false) {
+        const gp = r.craft.pos || grp.position;
+        if (gp) {
+          const dx = gp.x - camP.x, dy = gp.y - camP.y, dz = gp.z - camP.z;
+          const d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > 160 * 160) {
+            if (r.group.visible) { r.group.visible = false; r._distHid = true; }
+            continue;
+          } else if (r._distHid && d2 < 145 * 145) {
+            r._distHid = false;
+            r.group.visible = true;
+          }
+        }
+      } else if (r._distHid) {
+        r._distHid = false;
+        r.group.visible = true;
       }
       // hidden pilot, or an airframe the ring cull has switched off — either
       // way nobody can see this body and the chair solve can wait

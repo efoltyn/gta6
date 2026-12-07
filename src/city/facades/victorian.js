@@ -124,6 +124,7 @@
       // a metro row or block (ctx.grid) is roofed by the fabric; only its
       // entrance is left to dress
       if (ctx.grid) { entrance(); return; }
+      if (ctx.openRoof) { F.parapet(ctx, 0.9, 0.3, body, trim); entrance(); return; }
       if (mansard) {
         // the lower slope: near-vertical slate, bell-cast at the foot, sealing
         // the shell's parapet inside it

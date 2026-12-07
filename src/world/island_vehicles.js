@@ -98,8 +98,8 @@
   function islandHopping() { return g && g.mode === "archipelago"; }
   const CAR_REACH = 1.6;           // m from the car's flank to offer "Drive"
   const HELI_REACH = 4.2;          // m from the cabin to offer "Board"
-  const PAD_RISE = 3.0;            // deck walk surface over the roof walk surface (clears the lift car)
-  const DECK_T = 0.25;             // deck slab thickness
+  const PAD_RISE = 0.44;           // low-profile helideck standing directly on the actual roof (3 steps)
+  const DECK_T = 0.18;             // deck slab thickness
   // a small island town's fleet: catalog names (city/economy.js), one per body kind
   const TOWN_MODELS = ["Kotori Sprout", "Bison Vista", "Bison Frontier", "Bison Rampart"];
   // the catalogue records the disaster island can stand (city/vehicles.js
@@ -568,18 +568,25 @@
     return towers;
   }
   function bestTower(towers) {
-    towers.sort(function (p, q) { return (q.b.gy + q.b.h) - (p.b.gy + p.b.h); });
-    // nothing standing on the open roof above the parapet (a grammar's roof
-    // furniture): measure the tower's drawn top
+    // Prefer the island's designated helipad hotel first, then widest/tallest open-roof tower.
+    towers.sort(function (p, q) {
+      const hp = (q.b.helipadCandidate ? 1 : 0) - (p.b.helipadCandidate ? 1 : 0);
+      if (hp) return hp;
+      const sp = Math.min(q.b.w, q.b.d) - Math.min(p.b.w, p.b.d);
+      if (Math.abs(sp) > 1.5) return sp;
+      return (q.b.gy + q.b.h) - (p.b.gy + p.b.h);
+    });
+    // Allow the rooftop elevator penthouse room (~3.4 m over b.h), reject spires/crowns
     const box = new THREE.Box3();
     for (let i = 0; i < towers.length; i++) {
       const T = towers[i];
+      if (T.b.helipadCandidate) return T;
       try {
         T.b.group.updateMatrixWorld(true);
         box.setFromObject(T.b.group);
         T.top = box.max.y;
       } catch (e) { T.top = T.b.gy + T.b.h; }
-      if (T.top <= T.b.gy + T.b.h + 1.6) return T;
+      if (T.top <= T.b.gy + T.b.h + 4.5) return T;
     }
     return towers[0] || null;
   }
@@ -614,38 +621,25 @@
     const plats = [], cols = [], owner = "island-helipad";
     const w = b.w, d = b.d, TW = 0.4;
     const iw = w / 2 - TW, id = d / 2 - TW, s = e.s;
-    const roofY = b.h + 0.1;                      // the roof ring's walk surface (local)
-    const deckY = roofY + PAD_RISE;               // the deck's walk surface (local)
+    const scx = e.scx || 0, scz = e.scz || 0, so = e.so || (s + 0.15);
+    const roofY = b.h + 0.1;                      // the roof slab's walk surface (local)
     const W = b.gy;                               // local -> world y
 
-    // ---- the deck plan: a rectangle over the roof, cantilevered past it ----
-    const zBack = d / 2 + 0.6;
-    const L = Math.max(13, d + 1.2);              // depth (z)
-    const zFront = zBack - L;
-    const halfX = Math.max(6.5, w / 2 + 1.0);     // half width (x)
+    // Clear sunlit roof directly ahead of the elevator penthouse doorway apron
+    // (-z face of the penthouse is at z = scz - so).
+    const apronZ = scz - so - 2.40;
+    const frontSpace = apronZ - (-id + 0.25);
+    const onRoof = frontSpace >= 9.5 && 2 * iw >= 12.5;
+
+    const padRise = onRoof ? PAD_RISE : 1.18;     // 0.44 m on full roof; 1.18 m clears parapet on cantilevered fallback
+    const deckT = onRoof ? DECK_T : 0.22;
+    const deckY = roofY + padRise;
+
+    const halfX = onRoof ? Math.min(7.4, iw - 1.2) : Math.max(6.4, w / 2 + 0.4);
+    const zBack = onRoof ? apronZ : scz - so - 2.20;
+    const zFront = onRoof ? (-id + 0.25) : (zBack - 11.2);
     const cz = (zFront + zBack) / 2;              // touchdown centre (local)
 
-    // ---- the stair: roof ring -> deck, up the back strip (between the shaft
-    //      and the back wall), rising toward +x through a hatch in the deck ----
-    const strip = id - s;
-    const sw = Math.max(0.75, Math.min(1.0, strip - 0.3));
-    const sz = (s + id) / 2;                      // flight centre line (local z)
-    const run = PAD_RISE / Math.tan(37 * Math.PI / 180);
-    const sx0 = -iw + 0.45;                       // bottom nosing (local x)
-    const sx1 = Math.min(iw - 0.45, sx0 + run);   // top nosing
-    const nSteps = Math.max(8, Math.round(PAD_RISE / 0.19));
-    // where a climber needs the deck gone overhead (2.1 m clear over the tread)
-    const holeX0 = sx0 + (sx1 - sx0) * Math.max(0, (PAD_RISE - DECK_T - 2.1) / PAD_RISE) - 0.2;
-    const holeX1 = sx1 + 0.05;
-    const holeZ0 = sz - sw / 2 - 0.12, holeZ1 = sz + sw / 2 + 0.12;
-
-    // deck slabs: the rectangle minus the hatch, as 4 rects
-    const rects = [
-      [-halfX, halfX, zFront, holeZ0],
-      [-halfX, halfX, holeZ1, zBack],
-      [-halfX, holeX0, holeZ0, holeZ1],
-      [holeX1, halfX, holeZ0, holeZ1],
-    ];
     const box = function (x0, x1, y0, y1, z0, z1, mat, parent) {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), mat);
       mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -653,45 +647,84 @@
       (parent || root).add(mesh);
       return mesh;
     };
-    for (const r of rects) {
-      if (r[1] - r[0] < 0.05 || r[3] - r[2] < 0.05) continue;
-      box(r[0], r[1], deckY - DECK_T, deckY, r[2], r[3], m.deck);
-      const p = { minX: b.ox + r[0], maxX: b.ox + r[1], minZ: b.oz + r[2], maxZ: b.oz + r[3], top: W + deckY, helipad: true };
+
+    // ---- solid helideck slab (no hatch cutting through it) ----
+    box(-halfX, halfX, deckY - deckT, deckY, zFront, zBack, m.deck);
+    {
+      const p = { minX: b.ox - halfX, maxX: b.ox + halfX, minZ: b.oz + zFront, maxZ: b.oz + zBack, top: W + deckY, helipad: true };
       CBZ.platforms.push(p); plats.push(p);
     }
-    // ---- structure: perimeter girders under the deck, four corner columns
-    //      standing on the tower's corners, knee braces out to the overhang ----
-    const gH = 0.45;
-    box(-halfX, halfX, deckY - DECK_T - gH, deckY - DECK_T, zFront, zFront + 0.25, m.steel);
-    box(-halfX, halfX, deckY - DECK_T - gH, deckY - DECK_T, zBack - 0.25, zBack, m.steel);
-    box(-halfX, -halfX + 0.25, deckY - DECK_T - gH, deckY - DECK_T, zFront, zBack, m.steel);
-    box(halfX - 0.25, halfX, deckY - DECK_T - gH, deckY - DECK_T, zFront, zBack, m.steel);
-    // main girders over the walls, front to back
-    box(-w / 2 + 0.05, -w / 2 + 0.35, deckY - DECK_T - gH * 1.3, deckY - DECK_T, zFront, zBack, m.steel);
-    box(w / 2 - 0.35, w / 2 - 0.05, deckY - DECK_T - gH * 1.3, deckY - DECK_T, zFront, zBack, m.steel);
-    const colTop = deckY - DECK_T - gH * 1.3;
-    const colXs = [-w / 2 + 0.2, w / 2 - 0.2], colZs = [-d / 2 + 0.2, d / 2 - 0.2];
-    for (const cx of colXs) for (const czc of colZs) {
-      box(cx - 0.16, cx + 0.16, b.h, colTop, czc - 0.16, czc + 0.16, m.steel);
-      const c = { minX: b.ox + cx - 0.18, maxX: b.ox + cx + 0.18, minZ: b.oz + czc - 0.18, maxZ: b.oz + czc + 0.18, y0: W + b.h, y1: W + colTop, ref: null, noAircraft: true };
-      CBZ.colliders.push(c); cols.push(c);
-    }
-    // knee braces from the front columns out to the cantilever's front edge
-    for (const cx of colXs) {
-      const zc0 = -d / 2 + 0.2, y0 = b.h + 0.8, y1 = colTop;
-      const len = Math.hypot(zc0 - (zFront + 0.3), y1 - y0);
-      const br = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.16, len), m.steel);
-      br.position.set(cx, (y0 + y1) / 2, (zc0 + zFront + 0.3) / 2);
-      br.rotation.x = Math.atan2(y1 - y0, zc0 - (zFront + 0.3));
-      root.add(br);
+
+    // ---- structural steel underframe seated directly on the roof ----
+    if (onRoof) {
+      const fH = Math.max(0.08, padRise - deckT);
+      const y0 = roofY, y1 = deckY - deckT;
+      // Perimeter I-beam skirts
+      box(-halfX + 0.06, halfX - 0.06, y0, y1, zFront + 0.06, zFront + 0.28, m.steel);
+      box(-halfX + 0.06, halfX - 0.06, y0, y1, zBack - 0.28, zBack - 0.06, m.steel);
+      box(-halfX + 0.06, -halfX + 0.28, y0, y1, zFront + 0.28, zBack - 0.28, m.steel);
+      box(halfX - 0.28, halfX - 0.06, y0, y1, zFront + 0.28, zBack - 0.28, m.steel);
+      // Cross girders + corner bearing plinths
+      for (let gx = -halfX + 2.4; gx <= halfX - 2.3; gx += 3.2) {
+        box(gx - 0.09, gx + 0.09, y0, y1, zFront + 0.28, zBack - 0.28, m.dark);
+      }
+    } else {
+      // Cantilevered forward fallback (small tower): perimeter girders, front
+      // corner columns seated on the roof, diagonal braces, and safety nets on
+      // the 3 overhanging sides (-z, -x, +x) — never blocking the elevator side.
+      const gH = 0.36;
+      box(-halfX, halfX, deckY - deckT - gH, deckY - deckT, zFront, zFront + 0.22, m.steel);
+      box(-halfX, halfX, deckY - deckT - gH, deckY - deckT, zBack - 0.22, zBack, m.steel);
+      box(-halfX, -halfX + 0.22, deckY - deckT - gH, deckY - deckT, zFront, zBack, m.steel);
+      box(halfX - 0.22, halfX, deckY - deckT - gH, deckY - deckT, zFront, zBack, m.steel);
+      const colTop = deckY - deckT - gH;
+      const colXs = [-w / 2 + 0.22, w / 2 - 0.22];
+      const colZs = [-d / 2 + 0.22, Math.min(d / 2 - 0.22, zBack - 0.22)];
+      for (const cx of colXs) for (const czc of colZs) {
+        box(cx - 0.16, cx + 0.16, roofY, colTop, czc - 0.16, czc + 0.16, m.steel);
+        const c = { minX: b.ox + cx - 0.18, maxX: b.ox + cx + 0.18, minZ: b.oz + czc - 0.18, maxZ: b.oz + czc + 0.18, y0: W + roofY, y1: W + colTop, ref: null, noAircraft: true };
+        CBZ.colliders.push(c); cols.push(c);
+      }
+      const netW = 1.2, netDrop = 0.30;
+      const netSide = function (ax, az, bx, bz, ox, oz) {
+        const len = Math.hypot(bx - ax, bz - az);
+        const side = new THREE.Group();
+        side.position.set((ax + bx) / 2, deckY - deckT, (az + bz) / 2);
+        side.rotation.y = Math.atan2(ox, oz);
+        root.add(side);
+        const pm = new THREE.Mesh(new THREE.PlaneGeometry(len + netW * 2, netW), m.net);
+        pm.rotation.x = -Math.PI / 2 + Math.atan2(netDrop, netW);
+        pm.position.set(0, -netDrop / 2, netW / 2);
+        side.add(pm);
+        const fb = new THREE.Mesh(new THREE.BoxGeometry(len + netW * 2, 0.06, 0.06), m.rail);
+        fb.position.set(0, -netDrop, netW);
+        side.add(fb);
+        const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx), z0 = Math.min(az, bz), z1 = Math.max(az, bz);
+        const c = {
+          minX: b.ox + (ox ? (ox > 0 ? x1 : x0 - 0.15) : x0), maxX: b.ox + (ox ? (ox > 0 ? x1 + 0.15 : x0) : x1),
+          minZ: b.oz + (oz ? (oz > 0 ? z1 : z0 - 0.15) : z0), maxZ: b.oz + (oz ? (oz > 0 ? z1 + 0.15 : z0) : z1),
+          y0: W + deckY - 0.3, y1: W + deckY + 1.05, ref: null, noAircraft: true, noCam: true,
+        };
+        CBZ.colliders.push(c); cols.push(c);
+      };
+      netSide(-halfX, zFront, halfX, zFront, 0, -1);
+      netSide(-halfX, zFront, -halfX, zBack, -1, 0);
+      netSide(halfX, zFront, halfX, zBack, 1, 0);
     }
 
-    // ---- the markings: touchdown circle (yellow), H (white), perimeter line ----
-    const mk = deckY + 0.004;
-    const ring = new THREE.Mesh(new THREE.RingGeometry(2.75, 3.0, 48), m.yellow);
+    // ---- wide steel access stair facing straight toward the elevator room doors ----
+    const sx = scx;
+    const sw = onRoof ? 3.2 : 2.4;
+    const nSteps = onRoof ? 3 : 6;
+    const run = onRoof ? 0.90 : 1.65;
+    const szTop = zBack;                          // meets deck edge at zBack
+    const szBot = zBack + run;                    // rests on concrete roof facing elevator doors
+
+    // ---- markings: yellow TLOF touchdown ring, crisp white H, safety border ----
+    const mk = deckY + 0.005;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(2.85, 3.12, 48), m.yellow);
     ring.rotation.x = -Math.PI / 2; ring.position.set(0, mk, cz); root.add(ring);
-    const hW = 0.42, hL = 2.7, hS = 1.0;
-    // the H is laid so its uprights run along the approach (x): read from the stair
+    const hW = 0.44, hL = 2.8, hS = 1.05;
     const bar = function (x0, x1, z0, z1, mat) {
       const pm = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat);
       pm.rotation.x = -Math.PI / 2; pm.position.set((x0 + x1) / 2, mk, (z0 + z1) / 2); root.add(pm);
@@ -705,120 +738,73 @@
     bar(-halfX + ins, -halfX + ins + lw, zFront + ins, zBack - ins, m.white);
     bar(halfX - ins - lw, halfX - ins, zFront + ins, zBack - ins, m.white);
 
-    // ---- the lit perimeter: green flush lights every ~1.1 m (one draw) ----
+    // ---- flush green perimeter lights (leaving the wide stair mouth clear) ----
     const lights = [];
-    const perim = function (ax, ay, bx, by) {
-      const n = Math.max(2, Math.round(Math.hypot(bx - ax, by - ay) / 1.1));
-      for (let i = 0; i < n; i++) { const t = i / n; lights.push([ax + (bx - ax) * t, ay + (by - ay) * t]); }
+    const perim = function (ax, az, bx, bz, skipMouth) {
+      const n = Math.max(2, Math.round(Math.hypot(bx - ax, bz - az) / 1.15));
+      for (let i = 0; i < n; i++) {
+        const t = i / n, lx = ax + (bx - ax) * t, lz = az + (bz - az) * t;
+        if (skipMouth && Math.abs(lx - sx) < sw / 2 + 0.25) continue;
+        lights.push([lx, lz]);
+      }
     };
-    perim(-halfX + 0.12, zFront + 0.12, halfX - 0.12, zFront + 0.12);
-    perim(halfX - 0.12, zFront + 0.12, halfX - 0.12, zBack - 0.12);
-    perim(halfX - 0.12, zBack - 0.12, -halfX + 0.12, zBack - 0.12);
-    perim(-halfX + 0.12, zBack - 0.12, -halfX + 0.12, zFront + 0.12);
-    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.07, 0.16), m.green, lights.length);
+    perim(-halfX + 0.14, zFront + 0.14, halfX - 0.14, zFront + 0.14, false);
+    perim(halfX - 0.14, zFront + 0.14, halfX - 0.14, zBack - 0.14, false);
+    perim(halfX - 0.14, zBack - 0.14, -halfX + 0.14, zBack - 0.14, true);
+    perim(-halfX + 0.14, zBack - 0.14, -halfX + 0.14, zFront + 0.14, false);
+    const lm = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 0.06, 0.16), m.green, lights.length);
     const M4 = new THREE.Matrix4();
-    for (let i = 0; i < lights.length; i++) { M4.makeTranslation(lights[i][0], deckY + 0.035, lights[i][1]); lm.setMatrixAt(i, M4); }
+    for (let i = 0; i < lights.length; i++) { M4.makeTranslation(lights[i][0], deckY + 0.03, lights[i][1]); lm.setMatrixAt(i, M4); }
     lm.instanceMatrix.needsUpdate = true;
     lm.frustumCulled = false;
     lm.name = "helipad-perimeter-lights";
     root.add(lm);
-    // the wind cone on the back corner, and an amber beacon on each corner post
-    const pole = box(halfX - 0.5, halfX - 0.42, deckY, deckY + 2.4, zBack - 0.5, zBack - 0.42, m.steel);
+
+    // Corner amber beacons + windsock on the far front-right corner (clear of rotor & elevator)
+    for (const bx2 of [-halfX + 0.16, halfX - 0.16]) for (const bz2 of [zFront + 0.16, zBack - 0.16]) {
+      box(bx2 - 0.07, bx2 + 0.07, deckY, deckY + 0.14, bz2 - 0.07, bz2 + 0.07, m.dark);
+      box(bx2 - 0.05, bx2 + 0.05, deckY + 0.14, deckY + 0.22, bz2 - 0.05, bz2 + 0.05, m.amber);
+    }
+    const wsX = halfX - 0.55, wsZ = zFront + 0.55;
+    const pole = box(wsX - 0.04, wsX + 0.04, deckY, deckY + 2.35, wsZ - 0.04, wsZ + 0.04, m.steel);
     pole.castShadow = false;
-    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.08, 1.1, 10, 1, true), MAT.amber);
-    cone.rotation.z = Math.PI / 2; cone.position.set(halfX - 0.46 - 0.55, deckY + 2.3, zBack - 0.46);
+    const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.08, 1.05, 10, 1, true), m.amber);
+    cone.rotation.z = Math.PI / 2; cone.position.set(wsX - 0.55, deckY + 2.25, wsZ);
     root.add(cone);
 
-    // ---- the safety-net shelf round the deck edge + its rail (the rail is
-    //      the collider: the net would catch you, the game stops you) ----
-    const netW = 1.4, netDrop = 0.35;
-    const netSide = function (ax, az, bx, bz, ox, oz) {
-      const len = Math.hypot(bx - ax, bz - az);
-      // a frame per side whose local +z points OUT from the deck edge
-      const side = new THREE.Group();
-      side.position.set((ax + bx) / 2, deckY - DECK_T, (az + bz) / 2);
-      side.rotation.y = Math.atan2(ox, oz);
-      root.add(side);
-      const pm = new THREE.Mesh(new THREE.PlaneGeometry(len + netW * 2, netW), m.net);
-      pm.rotation.x = -Math.PI / 2 + Math.atan2(netDrop, netW);     // dips toward the outer bar
-      pm.position.set(0, -netDrop / 2, netW / 2);
-      side.add(pm);
-      // the outer frame bar and the arms that hold it off the girder
-      const fb = new THREE.Mesh(new THREE.BoxGeometry(len + netW * 2, 0.06, 0.06), m.rail);
-      fb.position.set(0, -netDrop, netW);
-      side.add(fb);
-      const arms = Math.max(2, Math.round(len / 3) + 1);
-      for (let i = 0; i < arms; i++) {
-        const ax2 = -len / 2 + len * i / (arms - 1);
-        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, Math.hypot(netW, netDrop)), m.steel);
-        arm.position.set(ax2, -netDrop / 2, netW / 2);
-        arm.rotation.x = Math.atan2(netDrop, netW);
-        side.add(arm);
-      }
-      // the rail collider at the deck edge, knee-high over the deck
-      const x0 = Math.min(ax, bx), x1 = Math.max(ax, bx);
-      const z0 = Math.min(az, bz), z1 = Math.max(az, bz);
-      const c = {
-        minX: b.ox + (ox ? (ox > 0 ? x1 : x0 - 0.15) : x0), maxX: b.ox + (ox ? (ox > 0 ? x1 + 0.15 : x0) : x1),
-        minZ: b.oz + (oz ? (oz > 0 ? z1 : z0 - 0.15) : z0), maxZ: b.oz + (oz ? (oz > 0 ? z1 + 0.15 : z0) : z1),
-        y0: W + deckY - 0.3, y1: W + deckY + 1.05, ref: null, noAircraft: true, noCam: true,
-      };
-      CBZ.colliders.push(c); cols.push(c);
-    };
-    netSide(-halfX, zFront, halfX, zFront, 0, -1);
-    netSide(-halfX, zBack, halfX, zBack, 0, 1);
-    netSide(-halfX, zFront, -halfX, zBack, -1, 0);
-    netSide(halfX, zFront, halfX, zBack, 1, 0);
-
-    // ---- the stair: treads (one instanced draw), two stringers, a handrail ----
-    const rise = PAD_RISE / nSteps, tread = (sx1 - sx0) / nSteps;
-    const tm = new THREE.InstancedMesh(new THREE.BoxGeometry(tread + 0.04, 0.05, sw), m.steel, nSteps);
+    // ---- stair treads, stringers, and side handrails (+z -> -z up onto deck) ----
+    const rise = padRise / nSteps, tread = run / nSteps;
+    const tm = new THREE.InstancedMesh(new THREE.BoxGeometry(sw, 0.05, tread + 0.04), m.steel, nSteps);
     for (let i = 0; i < nSteps; i++) {
-      M4.makeTranslation(sx0 + tread * (i + 0.5), roofY + rise * (i + 1) - 0.025, sz);
+      // Step 0 at szBot - tread/2, climbing toward szTop as i increases
+      M4.makeTranslation(sx, roofY + rise * (i + 1) - 0.025, szBot - tread * (i + 0.5));
       tm.setMatrixAt(i, M4);
     }
     tm.instanceMatrix.needsUpdate = true; tm.frustumCulled = false; tm.castShadow = true;
     root.add(tm);
-    const strLen = Math.hypot(sx1 - sx0, PAD_RISE), ang = Math.atan2(PAD_RISE, sx1 - sx0);
+    const strLen = Math.hypot(run, padRise), ang = Math.atan2(padRise, run);
     for (const sd of [-1, 1]) {
-      const st = new THREE.Mesh(new THREE.BoxGeometry(strLen, 0.22, 0.05), m.steel);
-      st.position.set((sx0 + sx1) / 2, roofY + PAD_RISE / 2 - 0.05, sz + sd * (sw / 2 + 0.03));
-      st.rotation.z = ang; root.add(st);
-      const rl = new THREE.Mesh(new THREE.BoxGeometry(strLen, 0.05, 0.05), m.rail);
-      rl.position.set((sx0 + sx1) / 2, roofY + PAD_RISE / 2 + 0.95, sz + sd * (sw / 2 + 0.03));
-      rl.rotation.z = ang; root.add(rl);
+      const rx = sx + sd * (sw / 2 + 0.03);
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, strLen), m.steel);
+      st.position.set(rx, roofY + padRise / 2 - 0.04, (szBot + szTop) / 2);
+      st.rotation.x = ang; root.add(st);
+      const rl = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, strLen + 0.12), m.rail);
+      rl.position.set(rx, roofY + padRise / 2 + 0.88, (szBot + szTop) / 2);
+      rl.rotation.x = ang; root.add(rl);
+      box(rx - 0.025, rx + 0.025, roofY, roofY + 0.90, szBot - 0.025, szBot + 0.025, m.rail);
+      box(rx - 0.025, rx + 0.025, deckY, deckY + 0.90, szTop - 0.025, szTop + 0.025, m.rail);
     }
-    // the hatch's guard rail on the deck (both long sides and the low end; the
-    // high end is where you step off)
-    const hatchRail = function (x0, x1, z0, z1) {
-      box(x0, x1, deckY + 0.98, deckY + 1.04, z0, z1, m.rail);
-      const c = { minX: b.ox + x0, maxX: b.ox + x1, minZ: b.oz + z0, maxZ: b.oz + z1, y0: W + deckY - 0.1, y1: W + deckY + 1.05, ref: null, noAircraft: true, noCam: true };
-      CBZ.colliders.push(c); cols.push(c);
-      const posts = Math.max(2, Math.round(Math.max(x1 - x0, z1 - z0) / 1.0) + 1);
-      for (let i = 0; i < posts; i++) {
-        const t = i / (posts - 1);
-        const px = x0 + (x1 - x0) * t, pz = z0 + (z1 - z0) * t;
-        box(px - 0.025, px + 0.025, deckY, deckY + 1.0, pz - 0.025, pz + 0.025, m.rail);
-      }
-    };
-    hatchRail(holeX0, holeX1, holeZ0 - 0.06, holeZ0);
-    hatchRail(holeX0, holeX1, holeZ1, holeZ1 + 0.06);
-    hatchRail(holeX0 - 0.06, holeX0, holeZ0, holeZ1);
-    // the walk surface (+ the AI link) of the flight
+
+    // the walk surface (+ AI link) of the access stair
     let fl = null;
     if (CBZ.stairs && CBZ.stairs.flight) {
       fl = CBZ.stairs.flight({
-        bottom: { x: b.ox + sx0, y: W + roofY, z: b.oz + sz },
-        top: { x: b.ox + sx1, y: W + deckY, z: b.oz + sz },
+        bottom: { x: b.ox + sx, y: W + roofY, z: b.oz + szBot },
+        top: { x: b.ox + sx, y: W + deckY, z: b.oz + szTop },
         width: sw, steps: nSteps, owner: owner, plats: plats, kind: "stair",
       });
     }
-    // (everything above was PUSHED: the broadphase grids file a pushed tail
-    // in place, where a dirty mark was a rebuild of every wall and floor on
-    // the sea in the frame the island arrived)
 
-    // merge nothing else: ~40 small meshes once per island; the island's
-    // static freeze pass (core/staticfreeze.js) owns their matrices
     root.traverse(function (o) { o.matrixAutoUpdate = false; o.updateMatrix(); });
     root.updateMatrixWorld(true);
 
@@ -827,10 +813,10 @@
       // world points the rest of this file and the lab read
       centre: { x: b.ox, y: W + deckY, z: b.oz + cz },
       deckY: W + deckY, roofY: W + roofY,
-      stairBottom: { x: b.ox + sx0 - 0.6, y: W + roofY, z: b.oz + sz },
-      stairTop: { x: b.ox + sx1 + 0.6, y: W + deckY, z: b.oz + sz },
+      stairBottom: { x: b.ox + sx, y: W + roofY, z: b.oz + szBot + 0.35 },
+      stairTop: { x: b.ox + sx, y: W + deckY, z: b.oz + szTop - 0.35 },
       door: { x: b.ox, z: b.oz - d / 2 - 1.2 },                 // the street side of the lobby door
-      liftIn: { x: b.ox, z: b.oz },                              // the lift car's floor centre
+      liftIn: { x: b.ox + scx, z: b.oz + scz },                  // the lift car's floor centre
       roofStop: e.stops.indexOf(b.h),
       half: { x: halfX, z0: zFront, z1: zBack },
     };

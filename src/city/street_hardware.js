@@ -499,7 +499,7 @@
   // that size is still a pixel (and inside the eye's fog); "sight" = to the
   // fog. A lamp post's head (0.6 m) is the default. resetSets() at the start
   // of each world build.
-  const HW_DIST = CBZ.isMobileDevice ? { px: 0.9 } : "sight";
+  const HW_DIST = CBZ.isMobileDevice ? { px: 0.9 } : { px: 0.7 };
   function gateOf(set) {
     const m = set.maxDist;
     if (!m) return 0;
@@ -530,7 +530,7 @@
   // plain meshes (any non-chunked pool) joining the gate
   function registerMeshes(meshes, maxDist) {
     const ms = meshes.filter(function (m) { return m && m.geometry && m.geometry.boundingSphere; });
-    for (const m of ms) { const b = m.geometry.boundingSphere; m._cellC = { x: b.center.x, z: b.center.z, r: b.radius }; }
+    for (const m of ms) { const b = m.geometry.boundingSphere; m._cellC = { x: b.center.x, y: b.center.y, z: b.center.z, r: b.radius }; }
     return register({ meshes: ms, enabled: true, maxDist: maxDist });
   }
   // items: [{x,y,z,ry,sx,sy,sz}]
@@ -574,7 +574,7 @@
       isChunkSet: true, name: name, meshes: [], count: n, material: mat,
       map: new Int32Array(n).fill(-1), local: new Int32Array(n),
       instanceMatrix: { needsUpdate: false }, instanceColor: { needsUpdate: false },
-      enabled: true, maxDist: o.maxDist != null ? o.maxDist : HW_DIST,
+      enabled: true, maxDist: o.maxDist != null ? o.maxDist : (name === "kerb-grate" ? 110 : HW_DIST),
       setMatrixAt: function (i, m) {
         const mi = this.map[i]; if (mi < 0) return;
         const im = this.meshes[mi]; im.setMatrixAt(this.local[i], m); im.instanceMatrix.needsUpdate = true;
@@ -615,7 +615,7 @@
       }
       r += pr * sMax;
       if (THREE.Sphere && THREE.Vector3) im.geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
-      im._cellC = { x: cx, z: cz, r: r };
+      im._cellC = { x: cx, y: cy, z: cz, r: r };
       im.instanceMatrix.needsUpdate = true;
       im.castShadow = !!o.cast; im.receiveShadow = o.receive !== false;
       im.frustumCulled = true;
@@ -638,7 +638,7 @@
       for (let i = 0; i < set.meshes.length; i++) {
         const m = set.meshes[i], c = m._cellC;
         let vis = set.enabled;
-        if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, c.z - cam.z) - c.r < md;
+        if (vis && md && c && cam) vis = Math.hypot(c.x - cam.x, (c.y || 0) - cam.y, c.z - cam.z) - c.r < md;
         if (m.visible !== vis) m.visible = vis;
       }
     }

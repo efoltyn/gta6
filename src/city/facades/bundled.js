@@ -124,8 +124,12 @@
       void isBelt;
 
       // ================================================================
-      //  3. THE STAGGER — real tubes standing on the roof
+      //  3. THE STAGGER — real tubes standing on the roof (open parapet on elevator roofs)
       // ================================================================
+      if (ctx.openRoof) {
+        F.parapet(ctx, 1.0, 0.32, METAL, METAL_L);
+        return;
+      }
       {
         const tw = W / 3, td = D / 3;
         const diagA = ctx.hash(0xb302) < 0.5;

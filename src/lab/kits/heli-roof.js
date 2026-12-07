@@ -48,7 +48,10 @@ CBZ.lab.kit("heli-roof", {
       }
       return false;
     }
-    const inCar = function () { return Math.abs(Pl.pos.x - b.ox) < e.s - 0.35 && Math.abs(Pl.pos.z - b.oz) < e.s - 0.35; };
+    const inCar = function () {
+      const lx = pad ? pad.liftIn.x : b.ox, lz = pad ? pad.liftIn.z : b.oz;
+      return Math.abs(Pl.pos.x - lx) < e.s - 0.35 && Math.abs(Pl.pos.z - lz) < e.s - 0.35;
+    };
     W.every(function (dt) {
       M.phaseT += dt;
       const V = CBZ.islandVehicles;
@@ -59,7 +62,7 @@ CBZ.lab.kit("heli-roof", {
         const d = b.d;
         // the street in front of the lobby door
         Pl.pos.set(b.ox, A.groundHeightAt(b.ox, b.oz - d / 2 - 5), b.oz - d / 2 - 5); Pl.vy = 0; Pl.grounded = true;
-        route([{ x: b.ox, z: b.oz - d / 2 + 1.2 }, { x: b.ox, z: b.oz - e.s - 0.9 }]);
+        route([{ x: b.ox, z: b.oz - d / 2 + 1.2 }, { x: pad.liftIn.x, z: pad.liftIn.z - e.so - 0.9 }]);
         go("walk-in");
         return;
       }
@@ -70,7 +73,7 @@ CBZ.lab.kit("heli-roof", {
       }
       if (M.phase === "call") {
         // [E] on the pinned Call: true once the lift answers
-        if (e.m.at === 0 && (e.m.st === "open") && e.doors.open[0] > 0.95) { route([{ x: b.ox, z: b.oz }]); go("board-lift"); return; }
+        if (e.m.at === 0 && (e.m.st === "open") && e.doors.open[0] > 0.95) { route([{ x: pad.liftIn.x, z: pad.liftIn.z }]); go("board-lift"); return; }
         if (CBZ.islandLiftCall) CBZ.islandLiftCall();
         if (M.phaseT > 40) fail("the lift never opened at the lobby");
         return;
@@ -85,16 +88,21 @@ CBZ.lab.kit("heli-roof", {
       }
       if (M.phase === "ride") {
         const k = pad.roofStop;
-        if (e.m.at === k && Math.abs(e.y - e.stops[k]) < 0.01 && (e.m.st === "open" || e.m.st === "idle")) {
+        if (e.m.at === k && Math.abs(e.y - e.stops[k]) < 0.01 && e.m.st === "open" && e.doors.open[k] > 0.9) {
           M.roofY = +Pl.pos.y.toFixed(2);
           const sb = pad.stairBottom, st = pad.stairTop;
-          route([{ x: b.ox, z: sb.z }, { x: sb.x + 0.35, z: sb.z }, { x: st.x, z: st.z }, { x: st.x, z: pad.centre.z + 3.2 }, { x: pad.centre.x + 2.6, z: pad.centre.z + 1.2 }]);
+          route([
+            { x: pad.liftIn.x, z: pad.liftIn.z - e.so - 0.8 },
+            { x: sb.x, z: sb.z },
+            { x: st.x, z: st.z },
+            { x: pad.centre.x + 2.4, z: pad.centre.z + 1.4 },
+          ]);
           go("roof");
         } else if (M.phaseT > 60) fail("the lift never reached the roof");
         return;
       }
       if (M.phase === "roof") {
-        if (M.wp >= 3 && M.deckY == null && Math.abs(Pl.pos.y - pad.deckY) < 0.15) { M.deckY = +Pl.pos.y.toFixed(2); M.legs.deck = +W.t().toFixed(2); }
+        if (M.wp >= 2 && M.deckY == null && Math.abs(Pl.pos.y - pad.deckY) < 0.2) { M.deckY = +Pl.pos.y.toFixed(2); M.legs.deck = +W.t().toFixed(2); }
         if (walking() || V.state().armed.heli) {
           pl.stop();
           if (CBZ.islandHeliBoard()) go("boarding");

@@ -3421,6 +3421,7 @@
     }
     const grp = new THREE.Group();
     grp.name = "airfield-fence";
+    grp.userData.drawDist = 650;
     if (posts.length && postG) grp.add(instanceAt(postG, P.steelMat(0xa7adb2), posts, 0));
     addMerged(grp, wire, cmat(0x8e9499), { cast: false });
     const fm = once("chainlink", function () {
@@ -3428,6 +3429,35 @@
     });
     addMerged(grp, fabric, fm, { cast: false, receive: false, name: "chain-link" });
     parent.add(grp);
+    // Airfield fences are nested under airfield:* (so farcull never saw their
+    // drawDist=650), pushing 84k chain-link tris from downtown. Track and cull
+    // at 4 Hz by world distance so fences show cleanly approaching the field.
+    if (CBZ.onAlways) {
+      let fx0 = 1e9, fx1 = -1e9, fz0 = 1e9, fz1 = -1e9;
+      for (let i = 0; i < posts.length; i++) {
+        const px = posts[i][0], pz = posts[i][1];
+        if (px < fx0) fx0 = px; if (px > fx1) fx1 = px;
+        if (pz < fz0) fz0 = pz; if (pz > fz1) fz1 = pz;
+      }
+      if (fx1 >= fx0) {
+        const lcx = (fx0 + fx1) * 0.5, lcz = (fz0 + fz1) * 0.5;
+        const fr = Math.hypot(fx1 - fx0, fz1 - fz0) * 0.5 + 10;
+        const _fv = new THREE.Vector3();
+        let _ft = 0;
+        CBZ.onAlways(7.8, function () {
+          if (!grp.parent || !CBZ.camera) return;
+          const now = performance.now();
+          if (now - _ft < 250) return;
+          _ft = now;
+          _fv.set(lcx, 1.5, lcz).applyMatrix4(parent.matrixWorld);
+          const cp = CBZ.camera.position;
+          const dx = _fv.x - cp.x, dy = _fv.y - cp.y, dz = _fv.z - cp.z;
+          const lim = (cp.y > 140 ? 900 : 520) + fr;
+          const vis = (dx * dx + dy * dy + dz * dz) <= lim * lim;
+          if (grp.visible !== vis) grp.visible = vis;
+        });
+      }
+    }
     return grp;
   };
 
@@ -4722,6 +4752,7 @@
       D.position.set(ap.x, 0, ap.z);
       D.rotation.y = ap.yaw;
       D.name = "airfield-dressing:" + ap.id;
+      D.userData.drawDist = 2000;
       root.add(D);
     });
     const L = ap.layout, H0 = L.H, RW = L.RW;
@@ -4873,7 +4904,7 @@
       ap.approach = ap.approach || [];
       ap.approach.push({ end: e.name, stations: stations.length });
     }
-    D.traverse(function (o) { if (o.isMesh) o.userData.airfieldDressing = true; });
+    D.userData.airfieldDressing = true;
     });
     steps.group = function () { return D; };
     return steps;

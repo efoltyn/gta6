@@ -190,7 +190,7 @@
       const recs = CBZ.addBreakableGlass(B.group, {
         x: cx, y: cy, z: OZ - 0.04, w: w, h: h, d: 0.04,
         ox: wp.x - cx, oy: B.gy, oz: wp.z - (OZ - 0.04),
-        yaw: B.yaw || 0, solid: true, view: true,
+        yaw: B.yaw || 0, solid: true, view: true, individual: true,
       });
       B.glass = (recs[0] && recs[0].mesh) || null;
     } else {
@@ -1460,13 +1460,13 @@
     regVerbs();
     dt = Math.min(0.1, dt || 0.016);
     const pl = P();
-    const far = !pl || !pl.pos || Math.hypot(pl.pos.x - B.ox, pl.pos.z - B.oz) > 70;
-    /* THE PAPERS ARE READ IN THE ROOM. The corkboard, the TV, the phone and
-       whatever lies under the door are drawn only within 70 m: from further
-       they are a few pixels through a motel window, and drawing them meant
-       uploading ~25 MB of paper and screen canvases the moment a raised
-       camera (the car's) caught the window (the phone's crash on getting
-       into a car, measured). */
+    const camP = CBZ.camera && CBZ.camera.position;
+    const rx = camP ? camP.x : (pl && pl.pos ? pl.pos.x : 1e9);
+    const ry = camP ? camP.y : (pl && pl.pos ? (pl.pos.y || 0) : 0);
+    const rz = camP ? camP.z : (pl && pl.pos ? pl.pos.z : 1e9);
+    const dist3d = Math.hypot(rx - B.ox, ry - (B.gy || 0), rz - B.oz);
+    const far = !pl || !pl.pos || dist3d > 52;
+    if (B.group && B.group.visible !== !far) B.group.visible = !far;
     if (B._farHid !== far) {
       B._farHid = far;
       const parts = [B.board && B.board.g, B.tv && B.tv.mesh, B.phone && B.phone.g];

@@ -1320,7 +1320,7 @@
      `in`: glass and body stay, the margin keeps it from flickering at the
      line. Instanced pools are not judged here (their object sits at the
      origin); carinstances.js drops the cabin from a car's far-tier proxy. */
-  const CABIN_FAR = { out: 120, in: 100 };
+  const CABIN_FAR = { out: 34, in: 28 };
   CBZ.cabinFar = CABIN_FAR;
   self.__cbzFar = function (o, cam) {
     if (o.isInstancedMesh) return false;

@@ -120,6 +120,46 @@
     set: function (f) { this._cbzUploadCb = f; },
   });
 
+  // True prototype vertex sphere (ignoring world-space cell spheres builders
+  // stamped onto g.boundingSphere for legacy r128 culling — multiplying a
+  // 1.5 km world sphere by every instance matrix blew cells up to 6 km wide
+  // and defeated both main-view and shadow-map frustum culling).
+  const _protoSpheres = new WeakMap();
+  function protoSphereOf(o) {
+    const g = o.geometry;
+    const m = o.material;
+    // Shader-billboarded impostors (world/treelod.js) expand in the vertex
+    // shader to fit g.boundingSphere; honour their declared sphere.
+    if (m && !Array.isArray(m) && m.userData && m.userData.cbzInstanceBounded) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    const pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.count) {
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      return g.boundingSphere;
+    }
+    let ps = _protoSpheres.get(pos);
+    if (ps) return ps;
+    let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+      if (x < mnx) mnx = x; if (x > mxx) mxx = x;
+      if (y < mny) mny = y; if (y > mxy) mxy = y;
+      if (z < mnz) mnz = z; if (z > mxz) mxz = z;
+    }
+    const cx = (mnx + mxx) * 0.5, cy = (mny + mxy) * 0.5, cz = (mnz + mxz) * 0.5;
+    let r2 = 0;
+    for (let i = 0, n = pos.count; i < n; i++) {
+      const dx = pos.getX(i) - cx, dy = pos.getY(i) - cy, dz = pos.getZ(i) - cz;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r2) r2 = d2;
+    }
+    ps = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), Math.sqrt(r2));
+    _protoSpheres.set(pos, ps);
+    return ps;
+  }
+
   // Local-space union box of a pool's instances, cached per matrix version.
   const cache = new WeakMap();
   function localBounds(o) {
@@ -129,8 +169,7 @@
     if (!b) { b = { a: null, v: -1, n: -1, g: null, box: new THREE.Box3() }; cache.set(o, b); }
     b.a = im; b.u = !!im._cbzUploaded; b.v = im.version; b.n = n; b.g = g;
     ctl.measured++;
-    if (!g.boundingSphere) g.computeBoundingSphere();
-    const gs = g.boundingSphere;
+    const gs = protoSphereOf(o);
     const cx = gs.center.x, cy = gs.center.y, cz = gs.center.z, gr = gs.radius;
     const a = im.array;
     let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
