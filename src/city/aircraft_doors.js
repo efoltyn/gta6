@@ -234,7 +234,8 @@
     }
     g.userData.stair = { drop: drop, run: run };
     g.visible = false;
-    grp.add(g);
+    const stairParent = (grp.userData && grp.userData.rig && grp.userData.rig.state && grp.userData.rig.state.lean) || grp;
+    stairParent.add(g);
     return g;
   }
   // t 0 = stowed flush against the hull, 1 = fully deployed on the apron

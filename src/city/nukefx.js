@@ -177,27 +177,27 @@
   // and for anything that wants to know which suburbs the dust falls on.
   const WIND = [0.866, 0.5];
   CBZ.nukeWind = function () { return { x: WIND[0], z: WIND[1], speed: REAL.wind }; };
-  const REAL = { top: 10800, topTau: 170, topP: 0.85, cap: 5300, capTau: 150, capP: 0.9, kt: 16, life: 900, wind: 7.5 };
+  // Game-scale dramatic nuclear storyboard: rises rapidly into an iconic
+  // ~2.85 km tall / ~1.75 km wide overhanging cauliflower mushroom cloud
+  // (towering over Gang City's skyline and legible across the whole map) and
+  // dissipates naturally from bottom up by ~115 s (~2 min instead of 15 min).
+  const REAL = { top: 2650, topTau: 20, topP: 0.72, cap: 2150, capTau: 17, capP: 0.76, kt: 16, life: 115, wind: 4.5 };
   const STYLE = {
     nuke: {
       real: true,
-      rFrac: 1.0, form: 34, dur: REAL.life,
-      rise: 17.0, riseTau: 11, riseLate: 40.0,  // cap centre height / R (formation, aftermath)
-      ring: 4.1, ringLate: 11.0,                 // torus ring radius / R
-      tube: 2.6, tubeLate: 6.0,                  // torus minor radius / R
-      flat: 0.66, flatLate: 0.5,                 // vertical squash of the tube
-      stem: 1.9, stemLate: 3.6,                  // stem radius / R
-      surgeK: 6.8, surgeMax: 16,                 // base surge ring radius coefficient / cap
-      // no Wilson dome: a condensation shell needs saturated air (Crossroads,
-      // Castle over the lagoon); over a dry city a surface burst throws its
-      // dust wall, not a glass bubble. The analytic shell stays for a style
-      // that wants it.
-      shell: false, emit: 7.0, heatTau: 5.5, glowTau: 13,
-      // nitrogen-dioxide red-brown while hot, water-condensate grey-white cold
-      // the warm tan-grey of a dust-laden surface-burst cloud (the condensate
-      // whitens its sunlit crown in the shader), the brown of the stem's dirt
-      smokeHot: [0.44, 0.25, 0.15], smokeCool: [0.70, 0.645, 0.58], dust: [0.50, 0.445, 0.385],
-      sigma: 0.030, white: 0.85, whitePeak: 1, dbl: true, shatter: 4, shake: 9,
+      rFrac: 1.0, form: 24, dur: REAL.life,
+      rise: 14.0, riseTau: 10, riseLate: 22.0,   // cap centre height / R (formation, aftermath)
+      ring: 3.8, ringLate: 6.4,                  // torus ring radius / R
+      tube: 2.3, tubeLate: 3.6,                  // torus minor radius / R
+      flat: 0.62, flatLate: 0.46,                // vertical squash of the tube
+      stem: 1.35, stemLate: 2.0,                 // tight pinched stem radius / R
+      surgeK: 6.2, surgeMax: 11,                 // base surge ring radius coefficient / cap
+      shell: false, emit: 9.5, heatTau: 6.5, glowTau: 16,
+      // deep scorched charcoal-umber while hot so blazing orange-gold fissures
+      // pop dramatically through the smoke; warm sunlit ivory-cream when cool
+      // (with cool-slate crevices); rich dark earth-umber for stem & base surge
+      smokeHot: [0.22, 0.13, 0.09], smokeCool: [0.88, 0.84, 0.79], dust: [0.40, 0.34, 0.28],
+      sigma: 0.048, white: 0.82, whitePeak: 1, dbl: true, shatter: 4, shake: 9,
     },
     moab: {
       rFrac: 0.35, form: 12, dur: 40,
@@ -227,7 +227,9 @@
   };
   function noiseStep(budgetMs) { return VN.step(budgetMs); }
   function armIdleBuild() { VN.arm(); }
-  VN.onReady(function (tex) { if (U) U.uNoise.value = tex; });
+  VN.onReady(function (tex) {
+    for (let i = 0; i < slots.length; i++) if (slots[i] && slots[i].U) slots[i].U.uNoise.value = tex;
+  });
 
   /* ============================================================
      THE VOLUME SHADER
@@ -280,36 +282,47 @@
     // envelopes: ~1 at the core, 0 at the surface, negative outside
     "float headEnv(vec3 q) {",
     "  float rho = length(q.xz);",
-    "  vec2 m = vec2(rho - uHead.x, (q.y - uHead.z) / uHead.w);",
-    "  float tor = 1.0 - length(m) / uHead.y;",
-    "  float dr = uHead.x + uHead.y * 0.55;",
-    "  vec3 d = vec3(q.x / dr, (q.y - uHead.z - uHead.y * uHead.w * 0.22) / (uHead.y * uHead.w * 0.95), q.z / dr);",
-    "  return smax(tor, 1.0 - length(d), 0.35) - (1.0 - uMisc.x) * 1.6;",
+    "  float ty = max(uHead.y * uHead.w, 1.0);",
+    // plump overhanging toroidal cauliflower rim
+    "  vec2 m = vec2(rho - uHead.x, (q.y - uHead.z) / max(uHead.w, 0.25));",
+    "  float tor = 1.0 - length(m) / max(uHead.y, 1.0);",
+    // bold convective overshooting cauliflower crown towering above the rim
+    "  float dr = uHead.x * 0.74 + uHead.y * 0.54;",
+    "  vec3 d = vec3(q.x / max(dr, 1.0), (q.y - uHead.z - ty * 0.42) / (ty * 1.02), q.z / max(dr, 1.0));",
+    "  float cap = smax(tor, 1.0 - length(d), 0.34);",
+    // cupped shadowed underside rim ONLY around the outer overhang (never hollowing out the center throat)
+    "  float under = smoothstep(uHead.x * 0.40, uHead.x * 0.80, rho) * (1.0 - smoothstep(uHead.x * 0.94, uHead.x + uHead.y * 0.78, rho)) * smoothstep(uHead.z - ty * 0.08, uHead.z - ty * 0.82, q.y);",
+    "  return cap - under * 0.22 - (1.0 - uMisc.x) * 1.6;",
     "}",
     "float stemEnv(vec3 q) {",
     "  float top = max(uStem.y, 1.0);",
     "  float u = clamp(q.y / top, 0.0, 1.0);",
-    "  float r = uStem.x * (1.0 + uStem.z * exp(-u * 6.0)) * (1.0 + 0.9 * smoothstep(0.7, 1.0, u));",
-    "  float e = 1.0 - length(q.xz) / r;",
-    "  return e - smoothstep(top * 0.72, top * 1.1, q.y) * 1.6 - (1.0 - uStem.w) * 1.4;",
+    // classic pinched-waist nuclear suction column: flares broadly at the deck,
+    // stays taut through the mid-waist, then flares cleanly into the cap belly
+    "  float r = uStem.x * (0.92 + uStem.z * exp(-u * 4.5)) * (1.0 + 1.35 * smoothstep(0.62, 1.0, u));",
+    "  float e = 1.0 - length(q.xz) / max(r, 1.0);",
+    // dissolve from the bottom up as the stem ages (uStem.w < 1)
+    "  float bottomCut = smoothstep(0.0, 0.55, (1.0 - uStem.w) * 1.4 - u * 0.65);",
+    "  return e - smoothstep(top * 0.94, top * 1.18, q.y) * 1.6 - bottomCut * 1.4 - (1.0 - uStem.w) * 0.8;",
     "}",
     "float surgeEnv(vec3 q) {",
     "  float rho = length(q.xz);",
-    "  vec2 m = vec2(rho - uSurge.x, q.y / uSurge.z - uSurge.y * 0.55);",
-    "  float tor = 1.0 - length(m) / uSurge.y;",
-    "  float sheet = min(1.0 - rho / (uSurge.x + uSurge.y * 0.4), 1.0 - q.y / (uSurge.y * uSurge.z * 0.8)) * 0.95;",
-    "  return max(tor, sheet) - (1.0 - uSurge.w) * 1.4;",
+    "  vec2 m = vec2(rho - uSurge.x, q.y / max(uSurge.z, 0.2) - uSurge.y * 0.50);",
+    "  float tor = 1.0 - length(m) / max(uSurge.y, 1.0);",
+    // continuous turbulent ground-hugging debris blanket from stem foot out to rolling surge rim
+    "  float sheet = min(1.0 - rho / max(uSurge.x + uSurge.y * 0.35, 1.0), 1.0 - q.y / max(uSurge.y * uSurge.z * 0.92, 1.0)) * 1.15;",
+    "  return smax(tor, sheet, 0.28) - (1.0 - uSurge.w) * 1.4;",
     "}",
     "float envAll(vec3 q) {",
     "  vec3 qd = drifted(q);",
-    "  return max(max(headEnv(qd), stemEnv(qd)), surgeEnv(q));",
+    "  return smax(smax(headEnv(qd), stemEnv(qd), 0.24), surgeEnv(q), 0.26);",
     "}",
     "",
     "vec3 heatCol(float x) {",
-    "  vec3 c = mix(vec3(0.0), vec3(0.55, 0.06, 0.01), smoothstep(0.05, 0.2, x));",
-    "  c = mix(c, vec3(1.0, 0.36, 0.06), smoothstep(0.2, 0.45, x));",
-    "  c = mix(c, vec3(1.0, 0.72, 0.30), smoothstep(0.45, 0.72, x));",
-    "  c = mix(c, vec3(1.0, 0.96, 0.90), smoothstep(0.72, 1.0, x));",
+    "  vec3 c = mix(vec3(0.0), vec3(0.62, 0.07, 0.01), smoothstep(0.04, 0.20, x));",
+    "  c = mix(c, vec3(1.0, 0.34, 0.04), smoothstep(0.20, 0.44, x));",
+    "  c = mix(c, vec3(1.0, 0.74, 0.26), smoothstep(0.44, 0.72, x));",
+    "  c = mix(c, vec3(1.0, 0.97, 0.90), smoothstep(0.72, 1.0, x));",
     "  return c;",
     "}",
     // rotate a point about the tube of a ring (poloidal roll), fading to zero on the axis
@@ -322,15 +335,18 @@
     "  m = vec2(cs * m.x - sn * m.y, sn * m.x + cs * m.y);",
     "  return vec3(dir.x * (ringR + m.x), m.y + cy, dir.y * (ringR + m.x));",
     "}",
-    // the advected noise coordinate at q: the cap rolls about its tube, the
-    // stem twists as it climbs, the surge rolls out; blended by which part
-    // owns the point. Lumps a little under a tube radius across.
+    // advected 3D noise coords: tighter cauliflower billows on the rolling cap,
+    // vertically stretched suction streaks up the stem, churning base surge roll
     "vec3 nukeCoord(vec3 q, vec3 qd, float wh, float ws, float wu, float wsum) {",
-    "  vec3 ch = rollAbout(qd, uHead.x, uHead.z, uRoll.x) / (uHead.y * 2.6) + vec3(0.0, -uRoll.w * 0.004, 0.0);",
-    "  float tw = qd.y * 0.00025 + uRoll.w * 0.006;",
+    // blend gentle toroidal roll (35%) with world-space convective rise (65%) so the
+    // cap forms chunky, bulbous 3D cauliflower florets instead of smooth swirled arcs
+    "  vec3 chRoll = rollAbout(qd, uHead.x, uHead.z, uRoll.x * 0.45);",
+    "  vec3 ch = mix(qd, chRoll, 0.35) / max(uHead.y * 1.32, 26.0) + vec3(0.0, -uRoll.w * 0.008, 0.0);",
+    "  float tw = qd.y * 0.00032 + uRoll.w * 0.008;",
     "  vec2 sxz = mat2(cos(tw), -sin(tw), sin(tw), cos(tw)) * qd.xz;",
-    "  vec3 cs = vec3(sxz.x / (uStem.x * 2.0 + 1.0), (qd.y - uRoll.y) / (uStem.x * 3.4 + 1.0), sxz.y / (uStem.x * 2.0 + 1.0));",
-    "  vec3 cu = rollAbout(q, uSurge.x, uSurge.y * uSurge.z * 0.55, -uRoll.z) / (uSurge.y * 3.2 + 1.0);",
+    // balanced ~3x vertical stretch draws organic billowing updraft flutes (never sharp spikes)
+    "  vec3 cs = vec3(sxz.x / (uStem.x * 1.55 + 1.0), (qd.y - uRoll.y) / (uStem.x * 3.1 + 1.0), sxz.y / (uStem.x * 1.55 + 1.0));",
+    "  vec3 cu = mix(q, rollAbout(q, uSurge.x, uSurge.y * uSurge.z * 0.48, -uRoll.z * 0.4), 0.4) / max(uSurge.y * 2.0, 18.0);",
     "  return (ch * wh + cs * ws + cu * wu) / wsum;",
     "}",
     // ray / sphere: near and far hit distances, (-1,-1) on a miss
@@ -357,24 +373,29 @@
     "  float g = 0.35;",
     "  float phase = (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * cosT, 1.5) * 0.25 + 0.55;",
     "",
-    // ---- THE FIREBALL: an opaque, brightness-limited sphere. Its surface
-    // is mottled (cooler cells, the granulation every Trinity frame shows),
-    // slightly darker at the limb, and its lower edge sits in its own dust.
+    // ---- THE FIREBALL: turbulent boiling plasma dome (not a smooth marble).
+    // Modulates the limb and surface with cellular granulation & dark cooler
+    // crust veins, handing off smoothly to the volumetric mushroom cap by ~3.5 s.
     "  float tBall = -1.0; vec3 ballC = vec3(0.0); float ballA = 0.0;",
     "  if (uBall.w > 0.002) {",
     "    vec3 bc = uGZ + vec3(0.0, uBall.y, 0.0);",
-    "    vec2 hb = sphereHit(ro, rd, bc, uBall.x);",
+    "    vec2 hb = sphereHit(ro, rd, bc, uBall.x * 1.12);",
     "    float th = hb.x > 0.0 ? hb.x : hb.y;",
     "    if (th > 0.0 && th < tGround) {",
-    "      vec3 n = (ro + rd * th - bc) / uBall.x;",
+    "      vec3 n = (ro + rd * th - bc) / (uBall.x * 1.12);",
     "      float mu = clamp(dot(-rd, n), 0.0, 1.0);",
-    "      vec4 nb = noise4(n * 0.62 + vec3(0.0, -uRoll.w * 0.035, uRoll.w * 0.011));",
-    "      vec4 nc = noise4(n * 1.9 + vec3(0.31, uRoll.w * 0.05, 0.17));",
-    "      float cells = smoothstep(0.35, 0.9, nb.g) * 0.6 + smoothstep(0.3, 0.85, nc.g) * 0.4;",
-    "      float temp = uBall.z * (0.80 + 0.20 * cells) * (0.86 + 0.14 * pow(mu, 0.5));",
-    "      temp -= (1.0 - smoothstep(0.0, 0.35, n.y + 0.25)) * 0.18 * (1.0 - uBall.z);",
-    "      ballC = heatCol(clamp(temp, 0.0, 1.0)) * uMisc.z * (0.55 + 0.45 * cells);",
-    "      ballA = uBall.w * smoothstep(0.0, 0.08, mu + 0.02);",
+    "      vec4 nb = noise4(n * 0.95 + vec3(0.0, -uRoll.w * 0.06, uRoll.w * 0.018));",
+    "      vec4 nc = noise4(n * 2.6 + vec3(0.31, -uRoll.w * 0.09, 0.17));",
+    "      float turb = nb.r * 0.55 + nc.g * 0.45;",
+    "      float limb = smoothstep(0.06, 0.42, mu + (turb - 0.5) * 0.36);",
+    "      float cells = smoothstep(0.28, 0.88, nb.g) * 0.55 + smoothstep(0.24, 0.84, nc.g) * 0.45;",
+    "      float temp = uBall.z * (0.72 + 0.30 * cells) * (0.82 + 0.18 * pow(mu, 0.45));",
+    "      temp -= (1.0 - smoothstep(-0.15, 0.40, n.y + 0.15)) * 0.24 * (1.0 - uBall.z * 0.7);",
+    "      vec3 hotC = heatCol(clamp(temp, 0.0, 1.0)) * uMisc.z * (0.48 + 0.58 * cells);",
+    "      vec3 crustC = uSmokeHot * 0.55;",
+    "      float crustW = (1.0 - smoothstep(0.22, 0.65, cells)) * (1.0 - uBall.z * 0.85);",
+    "      ballC = mix(hotC, crustC, clamp(crustW, 0.0, 0.85));",
+    "      ballA = uBall.w * limb;",
     "      tBall = th;",
     "    }",
     "  }",
@@ -402,66 +423,75 @@
     "    bool fine = false; float fineLeft = 30.0;",
     "    vec3 headC = vec3(uDrift.x, uHead.z, uDrift.y);",
     "    vec3 fireLight = heatCol(clamp(uHeat.x * 0.9 + 0.25, 0.0, 1.0)) * uHeat.w;",
-    "    float shadowL = max(uHead.y, 40.0);",
-    "    float lumpL = max(uHead.y * 0.11, 8.0);",
+    "    float shadowL = max(uHead.y, 35.0);",
+    "    float lumpL = max(uHead.y * 0.14, 7.0);",
     "    for (int i = 0; i < 150; i++) {",
     "      if (float(i) >= n * 2.4 || t > t1 || T < 0.015) break;",
     "      vec3 q = ro + rd * t - uGZ;",
     "      vec3 qd = drifted(q);",
     "      float eh = headEnv(qd), es = stemEnv(qd), eu = surgeEnv(q);",
-    "      float e = max(max(eh, es), eu);",
-    "      if (e < -0.35) { fine = false; t += stepC * (1.0 + clamp((-e - 0.35) * 2.0, 0.0, 3.0)); continue; }",
+    "      float e = smax(smax(eh, es, 0.24), eu, 0.26);",
+    "      if (e < -0.40) { fine = false; t += stepC * (1.0 + clamp((-e - 0.40) * 2.0, 0.0, 3.0)); continue; }",
     // advected noise coordinates, blended by which part dominates
     "      float wh = exp(6.0 * (eh - e)), ws = exp(6.0 * (es - e)), wu = exp(6.0 * (eu - e));",
     "      float wsum = wh + ws + wu;",
     "      vec3 c = nukeCoord(q, qd, wh, ws, wu, wsum);",
     "      vec4 n1 = noise4(c);",
-    "      float base = e + (n1.r - 0.5) * 0.95 + (n1.g - 0.5) * 0.35;",
-    "      if (!fine && base > -0.12 && fineLeft > 0.0) { fine = true; t = max(t0, t - stepC * 0.85); continue; }",
+    // Worley-shaped cauliflower billows: bold bulbous crowns on the cap, softer organic smoke on stem/surge
+    "      float puffGain = mix(0.76, 1.12, wh / wsum);",
+    "      float puffs = ((n1.r - 0.48) * 1.05 + (n1.g - 0.50) * 0.48) * puffGain;",
+    "      float base = e + puffs;",
+    "      if (!fine && base > -0.14 && fineLeft > 0.0) { fine = true; t = max(t0, t - stepC * 0.85); continue; }",
     "      float stepL = fine && fineLeft > 0.0 ? stepF : stepC;",
     "      if (fine) fineLeft -= 1.0;",
     "      if (base > -0.06) {",
-    // the skin: three octaves of billow, hard-edged where the cloud is young
-    // and turbulent, softer as it ages and mixes
-    "        vec4 n2 = noise4(c * 3.07 + vec3(0.37, 0.11, 0.73));",
-    "        float det = (n2.r - 0.5) * 0.32 + (n2.g - 0.5) * 0.2;",
-    "        if (uDetail > 0.5 && base < 0.32) { vec4 n3 = noise4(c * 8.7 + vec3(0.71, 0.29, 0.13)); det += (n3.g - 0.5) * 0.13 + (n3.b - 0.5) * 0.05; }",
-    "        float b2 = base + det * (1.0 - smoothstep(0.15, 0.7, base));",
-    "        float soft = 0.08 + 0.12 * uCool;",
-    "        float d = smoothstep(-0.02, soft, b2) * (0.5 + 0.5 * smoothstep(0.08, 0.6, b2)) * uFade;",
+    // three crisp billowing octaves: rounded cauliflower florets + curling rim wisps
+    "        vec4 n2 = noise4(c * 2.85 + vec3(0.37, 0.11, 0.73));",
+    "        float det = (n2.g - 0.48) * 0.38 + (n2.r - 0.5) * 0.24;",
+    "        if (uDetail > 0.5 && base < 0.38) { vec4 n3 = noise4(c * 7.4 + vec3(0.71, 0.29, 0.13)); det += (n3.g - 0.5) * 0.18 + (n3.b - 0.5) * 0.08; }",
+    "        float b2 = base + det * (1.0 - smoothstep(0.18, 0.72, base));",
+    "        float soft = 0.055 + 0.095 * uCool;",
+    "        float d = smoothstep(-0.02, soft, b2) * (0.60 + 0.40 * smoothstep(0.06, 0.52, b2)) * uFade;",
     "        if (d > 0.002) {",
     "          float a = 1.0 - exp(-d * uSigma * stepL);",
-    // the column's shadow, from the analytic envelope (two taps toward the sun)
-    "          float o1 = envAll(q + uSunDir * shadowL * 0.45);",
-    "          float o2 = envAll(q + uSunDir * shadowL * 1.3);",
-    "          float od = max(o1 + 0.35, 0.0) + max(o2 + 0.35, 0.0) * 1.4 + d * 0.5;",
-    // the lump's own shadow: the real density one short step toward the sun.
-    // This is what makes cauliflower: every billow lit on its crown and dark
-    // in the crevice under the next one
+    // macro self-shadow toward the sun (two envelope taps)
+    "          float o1 = envAll(q + uSunDir * shadowL * 0.42);",
+    "          float o2 = envAll(q + uSunDir * shadowL * 1.25);",
+    "          float od = max(o1 + 0.30, 0.0) + max(o2 + 0.30, 0.0) * 1.35 + d * 0.45;",
+    // crisp per-floret cauliflower self-shadow: bright sunlit lobe tops & deep creased shadows
     "          vec3 q2 = q + uSunDir * lumpL;",
     "          vec3 qd2 = drifted(q2);",
-    "          float e2 = max(max(headEnv(qd2), stemEnv(qd2)), surgeEnv(q2));",
+    "          float e2 = smax(smax(headEnv(qd2), stemEnv(qd2), 0.24), surgeEnv(q2), 0.26);",
     "          vec4 nl = noise4(nukeCoord(q2, qd2, wh, ws, wu, wsum));",
-    "          float bl = e2 + (nl.r - 0.5) * 0.95 + (nl.g - 0.5) * 0.35;",
-    "          float loc = max(bl + 0.04, 0.0) * 2.6;",
-    "          float Ts = exp(-od * 2.4 - loc);",
-    // multiple scattering: some light always gets round into the shade
-    "          float ms = 0.28 * exp(-od * 0.55 - loc * 0.3);",
-    "          float up = envAll(q + vec3(0.0, shadowL * 0.7, 0.0));",
-    "          float occ = clamp(0.85 - up * 1.1, 0.12, 1.0) * exp(-max(e, 0.0) * 0.9);",
+    "          float bl = e2 + ((nl.r - 0.48) * 1.05 + (nl.g - 0.50) * 0.48) * puffGain;",
+    "          float loc = max(bl + 0.05, 0.0) * 3.1;",
+    "          float Ts = exp(-od * 1.85 - loc);",
+    // multi-scatter silver-lining + sky bounce in cool crevices (high contrast, never muddy)
+    "          float ms = 0.36 * exp(-od * 0.48 - loc * 0.28);",
+    "          float up = envAll(q + vec3(0.0, shadowL * 0.65, 0.0));",
+    "          float occ = clamp(0.92 - up * 1.15, 0.10, 1.0) * exp(-max(e, 0.0) * 0.75);",
+    "          float headW = wh / wsum;",
     "          float dustW = (ws + wu) / wsum;",
-    "          vec3 alb = mix(mix(uSmokeHot, uSmokeCool, uCool), uDust, dustW);",
-    // condensate on the sunlit crown once it has cooled: whiter, brighter
-    "          alb = mix(alb, vec3(0.86, 0.85, 0.83), uCool * 0.45 * smoothstep(0.0, 1.0, (qd.y - uHead.z) / max(uHead.y * uHead.w, 1.0)) * (wh / wsum));",
-    "          vec3 amb = mix(uGndCol, uSkyCol, 0.3 + 0.7 * occ) * (0.12 + 0.5 * occ);",
-    "          float fl = exp(-length(q - headC) / (uHead.y * 1.4 + 20.0));",
-    "          float powder = 1.0 - exp(-d * 3.0);",
-    "          vec3 lit = alb * (uSunCol * (Ts * phase * 2.5 + ms) * (0.62 + 0.38 * powder) + amb + fireLight * fl * (0.6 + 0.4 * (1.0 - n1.g)));",
-    // blackbody emission: the head's heat, breaking through the smoke skin
-    "          float heat = uHeat.x * smoothstep(-0.15, 0.55, eh) * (wh / wsum);",
-    "          heat = max(heat, uHeat.z * smoothstep(0.25, 0.85, eh + (n1.r - 0.5) * 0.6) * (wh / wsum));",
-    "          float skin = smoothstep(0.15, 0.55, heat + (n2.g - 0.5) * 0.55);",
-    "          vec3 em = heatCol(heat) * uHeat.y * skin * (0.35 + heat * heat * 1.8);",
+    "          float crownY = clamp((qd.y - (uHead.z - uHead.y * uHead.w * 0.35)) / max(uHead.y * uHead.w * 1.35, 1.0), 0.0, 1.0);",
+    "          vec3 capAlb = mix(uSmokeHot, uSmokeCool, clamp(uCool * 0.85 + crownY * 0.35 * uCool, 0.0, 1.0));",
+    // bright sunlit white-cream condensate crown vs dark brooding charcoal under-bowl
+    "          capAlb = mix(capAlb * vec3(0.58, 0.56, 0.58), vec3(0.97, 0.95, 0.92), smoothstep(0.12, 0.88, crownY) * (0.45 + 0.55 * uCool));",
+    // earthy soot/rubble stem & rolling base surge, darker inside the trunk
+    "          vec3 stemAlb = uDust * (0.68 + 0.48 * n1.g);",
+    "          vec3 alb = mix(capAlb, stemAlb, dustW);",
+    "          vec3 coolAmb = mix(uGndCol * 0.65, uSkyCol * vec3(0.88, 0.94, 1.08), 0.28 + 0.72 * occ) * (0.14 + 0.56 * occ);",
+    // incandescent uplight from the nuclear furnace illuminating the cap underside & upper stem
+    "          vec3 throatC = headC - vec3(0.0, uHead.y * uHead.w * 0.45, 0.0);",
+    "          float fl = exp(-length(q - throatC) / (uHead.y * 1.35 + 28.0));",
+    "          float underGlow = (1.0 - smoothstep(0.05, 0.78, crownY)) * headW + (ws / wsum) * smoothstep(0.35, 0.95, clamp(qd.y / max(uStem.y, 1.0), 0.0, 1.0));",
+    "          float powder = 1.0 - exp(-d * 3.6);",
+    "          vec3 lit = alb * (uSunCol * (Ts * phase * 2.85 + ms) * (0.58 + 0.42 * powder) + coolAmb + fireLight * fl * (0.35 + 1.15 * underGlow) * (0.55 + 0.45 * (1.0 - n1.g)));",
+    // blazing incandescent plasma fissures glowing out from inside the rolling torus & throat
+    "          float fissure = smoothstep(0.26, 0.74, 1.0 - n2.g) * (0.6 + 0.4 * (1.0 - n1.r));",
+    "          float heat = uHeat.x * smoothstep(-0.18, 0.52, eh) * headW;",
+    "          heat = max(heat, uHeat.z * smoothstep(0.08, 0.78, eh + (0.55 - n1.r) * 0.65) * (headW * (0.45 + 0.85 * (1.0 - crownY)) + (ws / wsum) * 0.45 * smoothstep(0.55, 1.0, clamp(qd.y / max(uStem.y, 1.0), 0.0, 1.0))));",
+    "          float skin = smoothstep(0.10, 0.54, heat + (fissure - 0.35) * 0.65);",
+    "          vec3 em = heatCol(clamp(heat * (0.85 + 0.45 * fissure), 0.0, 1.0)) * uHeat.y * skin * (0.40 + heat * heat * 2.1);",
     "          vec3 col = lit + em;",
     "          acc += T * a * col;",
     "          T *= 1.0 - a;",
@@ -540,17 +570,17 @@
     "      if (k == 0) { frontC = scol * sa; frontA = sa; tFront = th; } else { backC = scol * sa; backA = sa; }",
     "    }",
     "  }",
-    // ---- CONDENSATION AT ALTITUDE: the collar skirt left standing around
-    // the stem where the head punched through a moist layer.
+    // ---- CONDENSATION AT ALTITUDE: soft wispy Wilson collar skirt tucked neatly
+    // around the upper stem beneath the cap overhang (never a hard Saturn ring).
     "  if (uCollar.w > 0.002 && abs(rd.y) > 1e-4) {",
     "    float th = (uGZ.y + uCollar.x - ro.y) / rd.y;",
     "    if (th > 0.0 && th < tGround) {",
     "      vec3 ph = ro + rd * th - uGZ;",
     "      float rho = length(ph.xz - uDrift * clamp(uCollar.x / max(uHead.z, 1.0), 0.0, 1.25));",
-    "      vec4 nc = noise4(vec3(ph.xz / (uCollar.z * 1.4), 0.37 + uRoll.w * 0.004));",
-    "      float ring = smoothstep(uCollar.y, uCollar.y * 1.35, rho) * (1.0 - smoothstep(uCollar.z * 0.7, uCollar.z * (0.95 + 0.25 * nc.r), rho));",
-    "      float ca = clamp((1.0 - exp(-uCollar.w / max(abs(rd.y), 0.05))) * ring * smoothstep(0.25, 0.7, nc.g), 0.0, 0.85);",
-    "      vec3 ccol = uSkyCol * 0.9 + uSunCol * 0.75;",
+    "      vec4 nc = noise4(vec3(ph.xz / (uCollar.z * 1.25), 0.37 + uRoll.w * 0.004));",
+    "      float ring = smoothstep(uCollar.y, uCollar.y * 1.55, rho) * (1.0 - smoothstep(uCollar.z * 0.55, uCollar.z * (0.90 + 0.25 * nc.r), rho));",
+    "      float ca = clamp((1.0 - exp(-uCollar.w / max(abs(rd.y), 0.14))) * ring * smoothstep(0.32, 0.80, nc.g), 0.0, 0.52);",
+    "      vec3 ccol = uSkyCol * 0.88 + uSunCol * 0.72;",
     "      if (tHit < 0.0 || th < tHit) { acc = ccol * ca + (1.0 - ca) * acc; } else { acc += T * ccol * ca; }",
     "      T *= 1.0 - ca;",
     "    }",
@@ -575,17 +605,19 @@
     "}",
   ].join("\n");
 
-  let U = null;             // shared uniforms (one live cloud at a time)
-  let mesh = null;
+  const MAX_CLOUDS = 4;     // simultaneous mushroom clouds across cities (all 3 B-2 B61s + vault/MOAB)
+  const slots = [];
+  let unitBoxGeo = null;
   let meshFailed = false;
   function v3(a) { return new THREE.Vector3(a[0], a[1], a[2]); }
-  function buildMesh() {
-    if (mesh || meshFailed) return mesh;
+  function createSlot(idx) {
+    if (meshFailed) return null;
     try {
       const R = CBZ.renderer;
       const fragDepth = !!(R && R.capabilities && (R.capabilities.isWebGL2 ||
         (R.extensions && R.extensions.has && R.extensions.has("EXT_frag_depth"))));
-      U = {
+      if (!unitBoxGeo) unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+      const U = {
         uNoise: { value: noise.tex },
         uGZ: { value: new THREE.Vector3() },
         uBoxMin: { value: new THREE.Vector3() }, uBoxMax: { value: new THREE.Vector3() },
@@ -600,7 +632,7 @@
         uMisc: { value: new THREE.Vector4(1, 0, 1, 0) },
         uDrift: { value: new THREE.Vector2() },
         uCollar: { value: new THREE.Vector4(1000, 100, 400, 0) },
-        uSigma: { value: 0.03 }, uSteps: { value: 48 }, uHazeL: { value: 9000 }, uFade: { value: 1 }, uDetail: { value: 1 },
+        uSigma: { value: 0.048 }, uSteps: { value: 48 }, uHazeL: { value: 9000 }, uFade: { value: 1 }, uDetail: { value: 1 },
         uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.2).normalize() },
         uSunCol: { value: new THREE.Color(1, 1, 1) }, uSkyCol: { value: new THREE.Color(0.5, 0.6, 0.7) },
         uGndCol: { value: new THREE.Color(0.3, 0.28, 0.25) }, uFogCol: { value: new THREE.Color(0.7, 0.75, 0.8) },
@@ -617,29 +649,56 @@
         blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       });
       mat.extensions = { fragDepth: fragDepth };
-      mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat);
-      mesh.name = "nukeCloudVolume";
-      mesh.frustumCulled = false;
-      mesh.renderOrder = 60;           // after the world's opaque + ordinary transparent layers
-      mesh.visible = false;
-      mesh.castShadow = false; mesh.receiveShadow = false;
-      mesh.matrixAutoUpdate = true;
-      scene.add(mesh);
+      const m = new THREE.Mesh(unitBoxGeo, mat);
+      m.name = idx === 0 ? "nukeCloudVolume" : ("nukeCloudVolume_" + idx);
+      m.frustumCulled = false;
+      m.renderOrder = 60 + idx;        // after the world's opaque + ordinary transparent layers
+      m.visible = false;
+      m.castShadow = false; m.receiveShadow = false;
+      m.matrixAutoUpdate = true;
+      scene.add(m);
+      const slot = { id: idx, mesh: m, U: U, live: null };
+      slots[idx] = slot;
+      return slot;
     } catch (e) {
-      meshFailed = true; mesh = null;
+      meshFailed = true;
+      return null;
     }
-    return mesh;
+  }
+  function acquireSlot(styleName) {
+    for (let i = 0; i < slots.length; i++) if (slots[i] && !slots[i].live) return slots[i];
+    if (slots.length < MAX_CLOUDS) return createSlot(slots.length);
+    // All 4 slots active: recycle oldest MOAB first if a nuke arrives, else oldest cloud
+    let victim = null;
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i]; if (!s || !s.live) continue;
+      if (styleName === "nuke" && s.live.styleName === "moab") {
+        if (!victim || victim.live.styleName !== "moab" || s.live.t > victim.live.t) victim = s;
+      } else if (!victim || (victim.live.styleName !== "moab" && s.live.t > victim.live.t)) {
+        victim = s;
+      }
+    }
+    if (victim) endSlot(victim);
+    return victim;
+  }
+  function activeSlots() {
+    const out = [];
+    for (let i = 0; i < slots.length; i++) if (slots[i] && slots[i].live) out.push(slots[i]);
+    return out;
+  }
+  function latestLive() {
+    let best = null;
+    for (let i = 0; i < slots.length; i++) {
+      const L = slots[i] && slots[i].live;
+      if (L && (!best || L.t < best.t)) best = L;
+    }
+    return best;
   }
 
-  /* THE VOLUME EXISTS FROM BOOT, hidden. It used to be built on the
-     detonation frame, so its shader — the heaviest program in the game: a
-     140-step march with three envelope evaluations and two noise fetches per
-     step — was compiled and linked by the driver inside the frame the flash
-     went off, the moment every other system was also at its busiest. Built
-     here (one unit box, no draw while visible=false), core/fxwarm.js's
-     play-start pass compiles it with the rest of the world's programs, and
-     the first nuke only reads it back. Same shader, same uniforms. */
-  try { buildMesh(); } catch (e) {}
+  /* Slot 0 exists from boot, hidden, so core/fxwarm.js compiles the shader
+     program once during boot; additional concurrent nuke slots (1..3) reuse
+     the compiled WebGL program without hitching. */
+  try { createSlot(0); } catch (e) {}
 
   /* ============================================================
      THE FLASH (#nukeFlash, one DOM layer). A double pulse: first maximum,
@@ -765,73 +824,66 @@
     const ks = Math.pow(Math.max(0.1, W) / REAL.kt, 1 / 3);       // linear scale vs 16 kt
     const kh = Math.pow(Math.max(0.1, W) / REAL.kt, 0.2);         // cloud height scales slower
     const tt = Math.max(0, t);
-    // -- fireball: ~67% of its radius in the first frame, full by ~1 s, then
-    // swelling a third again as it entrains air and stops being a ball
-    const fb = R * (1 - 0.33 * Math.exp(-tt / 0.22)) * (1 + 0.35 * easeOut((tt - 1) / 6));
+    // -- fireball: turbulent blazing ground dome, handing off seamlessly into
+    // the boiling incandescent mushroom head by ~3.6 s
+    const fb = R * (1 - 0.35 * Math.exp(-tt / 0.18)) * (1 + 0.38 * easeOut((tt - 0.8) / 4.5));
     out.ballR = fb;
-    // the ball sits on the deck (a surface burst is a dome with a skirt of
-    // its own dust) and starts to lift once buoyancy wins, ~2 s
-    out.ballY = (L.lift || 0) + fb * 0.28 + R * 1.4 * sstep(1.5, 6, tt) * sstep(1.5, 6, tt);
-    // 1.0 white-hot -> 0.72 yellow (1 s) -> 0.55 orange (2.5 s) -> red
-    out.ballT = clamp(1.0 - 0.28 * sstep(0.05, 1.0, tt) - 0.2 * sstep(1.0, 3.0, tt) - 0.22 * sstep(2.5, 6.0, tt), 0, 1);
-    out.ballGain = 1.0 + 5.0 * Math.exp(-tt / 0.18) + 0.9 * Math.exp(-tt / 1.6);
-    // opaque until its own smoke closes over it
-    out.ballA = 1 - sstep(1.8, 5.0, tt);
-    // -- the rising head (Glasstone's rise and cap curves)
+    out.ballY = (L.lift || 0) + fb * 0.34 + R * 1.35 * sstep(1.0, 4.5, tt) * sstep(1.0, 4.5, tt);
+    out.ballT = clamp(1.0 - 0.24 * sstep(0.05, 0.9, tt) - 0.24 * sstep(0.9, 2.4, tt) - 0.26 * sstep(2.4, 4.2, tt), 0, 1);
+    out.ballGain = 1.0 + 5.2 * Math.exp(-tt / 0.18) + 1.0 * Math.exp(-tt / 1.5);
+    out.ballA = 1 - sstep(1.3, 3.6, tt);
+    // -- rising toroidal cauliflower cap (punchy ~2.85 km top / ~1.75 km cap)
     const top = REAL.top * kh * Math.pow(1 - Math.exp(-tt / REAL.topTau), REAL.topP);
-    const capW = Math.max(fb * 2.05, REAL.cap * ks * Math.pow(1 - Math.exp(-tt / REAL.capTau), REAL.capP));
+    const capW = Math.max(fb * 2.15, REAL.cap * ks * Math.pow(1 - Math.exp(-tt / REAL.capTau), REAL.capP));
     const half = capW * 0.5;
-    const open = sstep(2.5, 14, tt);                                  // ball -> toroid
-    out.flat = (1 - open) * 1.0 + open * (0.86 - 0.26 * sstep(40, 420, tt));
-    out.ring = half * (0.46 * open);
-    out.tube = Math.max(fb * (1 - open) + half * 0.56 * open, fb * 0.9);
+    const open = sstep(1.8, 10.5, tt);                             // sphere -> plump cauliflower toroid
+    out.flat = (1 - open) * 0.96 + open * (0.78 - 0.16 * sstep(18, 90, tt));
+    out.ring = half * (0.44 * open);
+    out.tube = Math.max(fb * (1 - open) + half * 0.58 * open, fb * 0.92);
     const ballTop = out.ballY + fb;
     const capTop = Math.max(ballTop, top);
-    out.cy = Math.max(out.ballY, capTop - out.tube * out.flat * 0.95);
-    out.headP = sstep(0.9, 2.6, tt);                                  // smoke skin over the ball
-    // -- stem: dirt and debris drawn up into the toroid's low pressure
-    out.stemR = Math.max(R * 0.7, capW * (0.085 + 0.075 * sstep(20, 300, tt)));
-    out.stemTop = Math.max(0, out.cy - out.tube * out.flat * 0.3) * Math.pow(clamp((tt - 1.5) / 16, 0, 1), 0.5);
-    out.stemFlare = 1.1 + 0.3 * sstep(5, 60, tt);
-    out.stemP = sstep(2.0, 6.0, tt) * (1 - 0.45 * sstep(240, 800, tt));
-    // -- base surge: the dust cloud that rolls out along the deck and stays
-    out.surgeR = Math.min(R * 11 * ks, 150 * ks * Math.pow(Math.max(0, tt - 0.6), 0.6));
-    out.surgeTube = R * 0.45 + out.surgeR * 0.10;
-    out.surgeFlat = 0.5;
-    out.surgeP = sstep(0.6, 3.0, tt) * (1 - 0.6 * sstep(300, 850, tt));
-    // -- the shock-front dust wall, analytic, for as long as the front is
-    // still lifting dirt (out to the 1 psi contour)
+    out.cy = Math.max(out.ballY, capTop - out.tube * out.flat * 0.92);
+    out.headP = sstep(0.55, 2.1, tt);
+    // -- tight fibrous suction stem flaring continuously into ground surge and cap belly
+    // (zero air gap between stem and cap), dissolving cleanly bottom-up near end of life
+    out.stemR = Math.max(R * 0.56, capW * (0.095 + 0.032 * sstep(18, 85, tt)));
+    out.stemTop = Math.max(0, out.cy + out.tube * out.flat * 0.14) * Math.pow(clamp((tt - 0.5) / 2.8, 0, 1), 0.55);
+    out.stemFlare = 1.70 + 0.55 * sstep(4, 35, tt);
+    out.stemP = sstep(0.9, 3.6, tt) * (1 - sstep(P.dur * 0.62, P.dur * 0.92, tt));
+    // -- dense turbulent rolling base surge hugging the ground around the stem foot
+    out.surgeR = Math.min(R * 4.4 * ks, 95 * ks * Math.pow(Math.max(0, tt - 0.35), 0.52));
+    out.surgeTube = R * 0.48 + out.surgeR * 0.17;
+    out.surgeFlat = 0.58;
+    out.surgeP = sstep(0.4, 2.2, tt) * (1 - sstep(P.dur * 0.48, P.dur * 0.80, tt));
+    // -- brief low shock-front dust kick (fades out cleanly by ~5.5 s so no
+    // artificial thin geometric cylinder wall lingers around the cloud)
     const sr = CBZ.impact && CBZ.impact.shockDistance ? CBZ.impact.shockDistance(tt, L.eff) : 343 * tt + R;
     out.frontR = Math.max(R * 1.1, Math.min(L.maxR * 1.05, sr));
     const reachK = clamp(out.frontR / Math.max(1, L.maxR), 0, 1);
-    out.skirtH = (18 + 50 * (1 - reachK)) * ks;
-    out.skirtA = sstep(0.12, 0.45, tt) * (1 - sstep(0.75, 1.05, reachK)) * 0.95;
-    // dust left standing behind the front: rises and thins over minutes
-    out.pallH = (25 + 160 * sstep(0.5, 40, tt)) * ks;
-    out.pall = (0.0017 * sstep(0.3, 2.5, tt) * (1 - 0.7 * sstep(20, 400, tt)) + 0.0004) / ks * (1 - sstep(P.dur * 0.8, P.dur, tt));
-    // -- Wilson cloud: forms as the negative phase passes (~0.3 s), thickest
-    // at 1-2 s, evaporates by ~4 s as the air rewarms
+    out.skirtH = (12 + 28 * (1 - reachK)) * ks;
+    out.skirtA = sstep(0.08, 0.35, tt) * (1 - sstep(0.35, 0.78, reachK)) * (1 - sstep(3.0, 5.8, tt)) * 0.35;
+    out.pallH = (22 + 95 * sstep(0.5, 24, tt)) * ks;
+    out.pall = (0.0010 * sstep(0.3, 2.0, tt) * (1 - 0.75 * sstep(12, 65, tt)) + 0.00018) / ks * (1 - sstep(P.dur * 0.50, P.dur * 0.85, tt));
     if (P.shell) {
       out.shellR = Math.max(R * 1.1, sr * 0.82);
       out.shellA = sstep(0.25, 0.8, tt) * (1 - sstep(2.2, 4.2, tt)) * 0.010;
     } else { out.shellR = 1; out.shellA = 0; }
-    // -- heat: the head keeps an incandescent core while the skin goes to
-    // red-brown NO2 smoke and then to grey-white condensate
-    out.heat = clamp(0.9 * Math.exp(-Math.max(0, tt - 1) / 4.5), 0, 1);
-    out.glow = 0.62 * Math.exp(-tt / 16);
-    out.emit = P.emit * (tt < 0.6 ? 2.2 - tt * 2 : 1);
-    out.fireLight = 2.4 * Math.exp(-tt / 5);
-    out.cool = sstep(6, 70, tt);
-    out.fade = 1 - sstep(P.dur * 0.72, P.dur, tt);
-    // -- condensation at altitude: one collar skirt left at the wet layer
-    // the head crossed (no ice cap: 16 kt stops well under the tropopause)
-    out.collarY = 1500 * kh;
-    const crossed = sstep(out.collarY + out.tube * 0.2, out.collarY + out.tube * 1.2, out.cy);
-    out.collarA = crossed * (1 - sstep(70, 150, tt)) * 0.06;
-    out.collarIn = out.stemR * 1.5;
-    out.collarOut = Math.max(out.stemR * 2.2, (out.ring + out.tube) * 0.8);
-    // -- wind shear leans the column downwind over the minutes
-    const wv = REAL.wind * Math.min(tt, 600) * (0.15 + 0.85 * sstep(10, 120, tt));
+    // -- glowing fiery nuclear heart inside the churning cap & throat, cooling
+    // into sunlit ivory-white cauliflower billows by ~34 s and dissipating cleanly
+    out.heat = clamp(1.0 * Math.exp(-Math.max(0, tt - 0.8) / 7.5), 0, 1);
+    out.glow = 0.78 * Math.exp(-tt / 22);
+    out.emit = P.emit * (tt < 0.6 ? 2.1 - tt * 1.8 : 1);
+    out.fireLight = 3.2 * Math.exp(-tt / 9.5);
+    out.cool = sstep(4, 34, tt);
+    out.fade = 1 - sstep(P.dur * 0.70, P.dur, tt);
+    // -- delicate wispy white Wilson condensation collar tucked under the cap overhang
+    out.collarY = Math.max(200 * kh, out.cy - out.tube * out.flat * 1.08);
+    const crossed = sstep(out.collarY + out.tube * 0.08, out.collarY + out.tube * 0.55, out.cy);
+    out.collarA = crossed * sstep(4.5, 9.5, tt) * (1 - sstep(22, 38, tt)) * 0.17;
+    out.collarIn = out.stemR * 0.95;
+    out.collarOut = Math.min(out.stemR * 2.35, (out.ring + out.tube) * 0.58);
+    // -- wind shear gently leans the plume downwind over its ~2-minute life
+    const wv = REAL.wind * Math.min(tt, P.dur) * (0.12 + 0.88 * sstep(10, 65, tt));
     out.driftX = L.windX * wv; out.driftZ = L.windZ * wv;
     return out;
   }
@@ -845,15 +897,26 @@
   const _sunV = new THREE.Vector3();
 
   /* ============================================================
-     THE SEQUENCE
+     THE SEQUENCES (multi-slot pool: up to MAX_CLOUDS simultaneous clouds)
      ============================================================ */
-  let live = null;
+  function endSlot(slot) {
+    if (!slot) return;
+    if (slot.live) slot.live.dead = true;
+    slot.live = null;
+    if (slot.mesh) slot.mesh.visible = false;
+  }
+  function endAllSequences() {
+    for (let i = 0; i < slots.length; i++) endSlot(slots[i]);
+  }
+  CBZ.cityNukeFxAbort = endAllSequences;
 
   function beginSequence(x, y, z, styleName, row, opts) {
     const P = STYLE[styleName] || STYLE.nuke;
     if (!noise.done) noiseStep(null);          // under the whiteout: finish the atlas now
-    if (!buildMesh()) return null;
-    if (!mesh.parent) scene.add(mesh);
+    const slot = acquireSlot(styleName);
+    if (!slot || !slot.mesh) return null;
+    if (!slot.mesh.parent) scene.add(slot.mesh);
+    if (noise.tex) slot.U.uNoise.value = noise.tex;
     const gy = floorAt(x, z);
     const radius = fireR(row, opts);
     const R = Math.max(5, radius * P.rFrac);
@@ -861,13 +924,13 @@
     const sc = (opts.scale > 0 ? +opts.scale : 1);
     const maxR = (wave && wave.maxR ? wave.maxR : radius * 4) * sc;
     const spd = wave && wave.speed ? wave.speed : 150;
-    // an airburst seats the fireball above the deck (clamped so a stray y can't orbit it)
     const burstY = Math.max(gy, Math.min(gy + R * 3, y == null ? gy : (+y || gy)));
-    live = {
+    const L = {
+      slot: slot, dead: false,
       kind: row.id || styleName, styleName: styleName, style: P,
       x: x, y: gy, z: z, by: burstY, lift: Math.max(0, burstY - gy - R * 0.5),
       R: R, eff: radius, maxR: maxR, spd: spd, t: 0, dur: P.dur, r: 0,
-      pending: [], dustAcc: 0, fogK: 0,
+      pending: [], dustAcc: 0, fogK: 0, dustK: 0, falloutK: 0, shadeK: 0,
       detonationId: opts._carBlastId || 0,
       mode: (CBZ.game && CBZ.game.mode) || null,
       quiet: !!opts.quiet, byPlayer: !!opts.byPlayer,
@@ -875,15 +938,15 @@
       roll: 0, rollS: 0, rise: 0, steps: 0, box: { min: [0, 0, 0], max: [0, 0, 0] },
       windX: WIND[0], windZ: WIND[1],
     };
+    slot.live = L;
+    const U = slot.U;
     U.uGZ.value.set(x, gy, z);
     U.uSmokeHot.value.set(P.smokeHot[0], P.smokeHot[1], P.smokeHot[2]);
     U.uSmokeCool.value.set(P.smokeCool[0], P.smokeCool[1], P.smokeCool[2]);
     U.uDust.value.set(P.dust[0], P.dust[1], P.dust[2]);
     U.uSigma.value = P.sigma * (126 / Math.max(40, R)) * (styleName === "moab" ? 0.6 : 1);
-    mesh.visible = true;
+    slot.mesh.visible = true;
 
-    // Glass: a bus-fired nuke carries its panes in the physical field; a
-    // direct call (probe, MOAB) keeps a ladder timed to the front.
     const fieldOwnsGlass = styleName === "nuke" && !!opts._carBlastId &&
       C.IMPACT_SHOCKWAVE !== false && !opts.noDamage;
     if (!fieldOwnsGlass && C.NUKE_FX_GLASS) {
@@ -895,20 +958,16 @@
         const rr = maxR * k;
         const arrive = styleName === "nuke" && CBZ.impact && CBZ.impact.shockArrival
           ? CBZ.impact.shockArrival(rr, radius) : rr / Math.max(1, spd);
-        live.pending.push({ t: Math.max(0.08, arrive), shatter: rr });
+        L.pending.push({ t: Math.max(0.08, arrive), shatter: rr });
       }
     }
-    /* THE BLOOM. No screen shows a fireball's brightness; what reads as one is
-       the lens blowing out round it. A world-sized glare (systems/volfx.js)
-       rides the ball: many fireballs wide in the first instant, shrinking to
-       a halo as it cools, gone once its own smoke has closed over it. */
-    if (CBZ.volfx && CBZ.volfx.glare && !live.quiet) {
-      const LL = live;
+    if (CBZ.volfx && CBZ.volfx.glare && !L.quiet) {
+      const LL = L;
       try {
         CBZ.volfx.glare(x, burstY + R, z, {
           r: R * 12, peak: 1, col: [1, 0.95, 0.86],
-          track: function (g, t) {
-            if (live !== LL) return false;
+          track: function (g) {
+            if (LL.dead || !LL.slot || LL.slot.live !== LL) return false;
             const S = shapeAt(LL, LL.t, _Sg);
             g.x = LL.x; g.y = LL.y + (S.ballY || R); g.z = LL.z;
             const br = S.ballR || R;
@@ -919,11 +978,8 @@
         });
       } catch (e) {}
     }
-    if (!live.quiet) {
-      // Blinding at any range, but a distant burst doesn't hold the screen white.
+    if (!L.quiet) {
       const d = camDist(x, burstY + R, z);
-      // light that reaches the eye straight off the fireball blinds; light
-      // scattered by the air from behind you only washes the picture
       let face = 1;
       if (CBZ.camera && CBZ.camera.getWorldDirection) {
         try {
@@ -932,17 +988,16 @@
           face = clamp(0.8 + 0.2 * ((f.x * dx + f.y * dy + f.z * dz) / dl) * 1.6, 0.8, 1);
         } catch (e) {}
       }
-      const pk = P.whitePeak * clamp(1.25 - d / 20000, 0.7, 1) * face;
+      const pk = P.whitePeak * clamp(1.25 - d / 20000, 0.55, 1) * face;
       whiteout(P.white, pk, P.dbl);
       if (styleName !== "nuke" && CBZ.shake) {
         try { CBZ.shake(P.shake * clamp(1.25 - d / 420, 0.1, 1)); } catch (e) {}
       }
     }
-    return live;
+    return L;
   }
 
-  function frontRadius(dt) {
-    const L = live;
+  function frontRadius(L, dt) {
     if (CBZ.impact && CBZ.impact.waveState) {
       try {
         const ws = CBZ.impact.waveState();
@@ -961,12 +1016,12 @@
 
   const _fogTint = new THREE.Color();
   const _corner = new THREE.Vector3();
-  function stepSequence(dt) {
-    const L = live, P = L.style;
+  function stepSlot(slot, dt, nActive) {
+    const L = slot.live, P = L.style, U = slot.U, mesh = slot.mesh;
     L.t += dt;
     const t = L.t;
-    if (L.mode && CBZ.game && CBZ.game.mode !== L.mode) { endSequence(); return; }
-    if (t >= L.dur) { endSequence(); return; }
+    if (L.mode && CBZ.game && CBZ.game.mode !== L.mode) { endSlot(slot); return; }
+    if (t >= L.dur) { endSlot(slot); return; }
 
     for (let i = L.pending.length - 1; i >= 0; i--) {
       if (t >= L.pending[i].t) {
@@ -975,16 +1030,14 @@
       }
     }
 
-    // The pressure front is invisible air; what you see is dust it lifts.
-    const r = frontRadius(dt);
-    if (t < 9 && r < L.maxR && CBZ.cityDustKick) {
+    const r = frontRadius(L, dt);
+    if (t < 8 && r < L.maxR && CBZ.cityDustKick) {
       L.dustAcc += dt;
       if (L.dustAcc > 0.18) {
         L.dustAcc = 0;
         const nd = Math.round(CBZ.qScale ? CBZ.qScale(1, 4) : 3);
         const cp = camPos();
         for (let i = 0; i < nd; i++) {
-          // bias the kicks toward the part of the ring the player can see
           let a = rng() * 6.2832;
           if (cp && rng() < 0.7) a = Math.atan2(cp.z - L.z, cp.x - L.x) + (rng() - 0.5) * 1.6;
           const px = L.x + Math.cos(a) * r, pz = L.z + Math.sin(a) * r;
@@ -994,64 +1047,51 @@
       }
     }
 
-    // Sky: a warm, short-lived tint. The air does not stay incandescent.
-    if (C.NUKE_FX_SKY && scene.fog && scene.fog.color) {
-      const burn = Math.exp(-Math.max(0, t - 0.4) / 3.2);
+    // Track per-cloud sky tint & subtle local ash pall (applied cleanly once per frame below)
+    L.fogK = 0; L.dustK = 0; L.falloutK = 0;
+    if (C.NUKE_FX_SKY) {
+      const burn = Math.exp(-Math.max(0, t - 0.35) / 2.8);
       const d = camDist(L.x, L.by + L.R, L.z);
-      const near = clamp(1.15 - d / 9000, 0.25, 1);
-      let k;
-      if (t < 0.5) { _fogTint.setHex(0xfff1dc); k = 0.55 * pulseK(t, P); }
-      else { _fogTint.setHex(0xff8a3c); k = 0.42 * burn; }
+      const near = clamp(1.15 - d / 9000, 0.20, 1);
+      let k = t < 0.5 ? 0.55 * pulseK(t, P) : 0.38 * burn;
       k *= near * (L.styleName === "moab" ? 0.4 : 1);
       L.fogK = k;
-      if (k > 0.004) scene.fog.color.lerp(_fogTint, clamp(k, 0, 0.8));
-      // THE DUST STAYS. A surface burst puts hundreds of thousands of tonnes
-      // of pulverised city into the air: a brown-grey pall that stands over
-      // the whole valley for the rest of the event, and downwind of the
-      // column the sky goes dark with what is falling out of it.
-      L.dustK = 0; L.falloutK = 0;
       if (P.real) {
         const cp = camPos();
         if (cp) {
           const rx = cp.x - L.x, rz = cp.z - L.z, dist = Math.hypot(rx, rz);
           const along = rx * L.windX + rz * L.windZ, across = Math.abs(rx * L.windZ - rz * L.windX);
-          const life = 1 - sstep(P.dur * 0.75, P.dur, t);
-          const kd = sstep(1.5, 14, t) * life * clamp(1.25 - dist / 14000, 0, 1) * 0.26;
-          const kf = along > 0 ? sstep(40, 260, t) * life * Math.exp(-across / 2600) *
-            clamp(along / 1800, 0, 1) * Math.exp(-along / 24000) * 0.5 : 0;
-          L.dustK = kd; L.falloutK = kf;
-          if (kd > 0.004) scene.fog.color.lerp(_fogTint.setHex(0x8f8170), clamp(kd, 0, 0.6));
-          if (kf > 0.004) scene.fog.color.lerp(_fogTint.setHex(0x4a4540), clamp(kf, 0, 0.6));
+          const life = 1 - sstep(P.dur * 0.65, P.dur, t);
+          L.dustK = sstep(1.5, 10, t) * life * clamp(1.1 - dist / 9500, 0, 1) * 0.14;
+          L.falloutK = along > 0 ? sstep(22, 75, t) * life * Math.exp(-across / 1800) *
+            clamp(along / 1200, 0, 1) * Math.exp(-along / 12000) * 0.24 : 0;
         }
       }
     }
 
     // ---- the cloud ------------------------------------------------------
     const S = shapeAt(L, t, _S);
-    L.rollS = 1.4 * (1 - Math.exp(-t / 12)) + 0.006 * t;   // poloidal roll: fast early, bounded (no winding)
-    L.rise += dt * (S.stemR > 0 ? 35 + 60 * Math.exp(-t / 8) : 0);
+    L.rollS = 1.05 * (1 - Math.exp(-t / 12)) + 0.008 * t;   // gentle toroidal roll (preserves chunky cauliflower billows)
+    L.rise += dt * (S.stemR > 0 ? 48 + 75 * Math.exp(-t / 7) : 0);
     U.uHead.value.set(S.ring, Math.max(4, S.tube), S.cy, Math.max(0.3, S.flat));
     U.uStem.value.set(S.stemR, S.stemTop, S.stemFlare, S.stemP);
     U.uSurge.value.set(S.surgeR, S.surgeTube, S.surgeFlat, S.surgeP);
     U.uShell.value.set(S.shellR, S.shellA, L.by - L.y, Math.max(8, S.shellR * 0.05));
     U.uHeat.value.set(S.heat, S.emit, S.glow, S.fireLight);
-    U.uRoll.value.set(L.rollS, L.rise, L.rollS * 0.8, t);
+    U.uRoll.value.set(L.rollS, L.rise, L.rollS * 0.85, t);
     U.uCool.value = S.cool;
     U.uFade.value = S.fade;
     U.uBall.value.set(S.ballR || 1, S.ballY || 0, S.ballT == null ? 1 : S.ballT, S.ballA || 0);
     U.uSkirt.value.set(S.frontR || 1, S.skirtH || 30, S.skirtA || 0, S.pallH || 0);
     U.uMisc.value.set(S.headP == null ? 1 : S.headP, S.pall || 0, S.ballGain || 1, 0);
     U.uDrift.value.set(S.driftX || 0, S.driftZ || 0);
-    U.uCollar.value.set(S.collarY || 1000, S.collarIn || 100, S.collarOut || 400, S.collarA || 0);
+    U.uCollar.value.set(S.collarY || 600, S.collarIn || 100, S.collarOut || 400, S.collarA || 0);
 
-    // THE MARCH BOX holds head, stem and surge (and leans with the drift);
-    // the PROXY box around it also covers the analytic parts — fireball,
-    // Wilson dome, dust wall and pall — which cost no march steps.
     const dx = S.driftX || 0, dz = S.driftZ || 0;
-    const headR = S.ring + S.tube * 1.25;
-    const surgeR = S.surgeP > 0.01 ? S.surgeR + S.surgeTube * 1.4 : 0;
-    const stemW = S.stemP > 0.01 ? S.stemR * (1 + S.stemFlare) * 1.2 : 0;
-    const top = S.cy + S.tube * S.flat * 1.5 + 20;
+    const headR = S.ring + S.tube * 1.32;
+    const surgeR = S.surgeP > 0.01 ? S.surgeR + S.surgeTube * 1.45 : 0;
+    const stemW = S.stemP > 0.01 ? S.stemR * (1 + S.stemFlare) * 1.25 : 0;
+    const top = S.cy + S.tube * S.flat * 1.55 + 24;
     const mx0 = Math.min(-headR + Math.min(0, dx * 1.25), -stemW, -surgeR) - 10;
     const mx1 = Math.max(headR + Math.max(0, dx * 1.25), stemW, surgeR) + 10;
     const mz0 = Math.min(-headR + Math.min(0, dz * 1.25), -stemW, -surgeR) - 10;
@@ -1060,7 +1100,7 @@
     U.uBoxMax.value.set(L.x + mx1, L.y + top, L.z + mz1);
     const shellR = S.shellA > 0.0005 ? S.shellR : 0;
     const skirtR = (S.skirtA > 0.002 || S.pall > 0) ? (S.frontR || 0) + 5 : 0;
-    const ballR = S.ballA > 0.002 ? (S.ballR || 0) * 1.02 : 0;
+    const ballR = S.ballA > 0.002 ? (S.ballR || 0) * 1.15 : 0;
     const px0 = Math.min(mx0, -shellR, -skirtR, -ballR), px1 = Math.max(mx1, shellR, skirtR, ballR);
     const pz0 = Math.min(mz0, -shellR, -skirtR, -ballR), pz1 = Math.max(mz1, shellR, skirtR, ballR);
     const ptop = Math.max(top, shellR ? (L.by - L.y) + shellR : 0, skirtR ? Math.max((S.skirtH || 0) * 2.3, S.pallH || 0) + 5 : 0, (S.ballY || 0) + ballR + 5);
@@ -1070,21 +1110,21 @@
     L.box.max[0] = L.x + mx1; L.box.max[1] = L.y + top; L.box.max[2] = L.z + mz1;
     const halfW = Math.max(mx1 - mx0, mz1 - mz0) * 0.5;
 
-    // step budget: quality tier, and fewer when the volume fills the view
+    // step budget: scales cleanly when multiple simultaneous clouds are drawn
     const cp = camPos();
-    let steps = [28, 36, 48, 60, 72][Math.round(tier())];
+    let steps = [28, 36, 48, 62, 74][Math.round(tier())];
+    if (nActive > 1) steps /= Math.sqrt(nActive);
     if (cp) {
       const cx = clamp(cp.x, L.x - halfW, L.x + halfW), cy = clamp(cp.y, L.y, L.y + top), cz = clamp(cp.z, L.z - halfW, L.z + halfW);
       const dIn = Math.hypot(cp.x - cx, cp.y - cy, cp.z - cz);
       const span = Math.max(halfW * 2, top);
-      const cover = dIn <= 0 ? 1 : clamp(span / (dIn * 1.1), 0, 1);   // ~fraction of the view it spans
-      steps *= 1 - 0.4 * cover;
+      const cover = dIn <= 0 ? 1 : clamp(span / (dIn * 1.1), 0, 1);
+      steps *= 1 - 0.35 * cover;
     }
-    L.steps = steps;
-    U.uSteps.value = steps;
+    L.steps = Math.max(24, steps);
+    U.uSteps.value = L.steps;
     U.uDetail.value = tier() >= 2 ? 1 : 0;
 
-    // the lights of the world, read every frame (daynight moves them)
     const sun = CBZ.sun, hemi = CBZ.hemi;
     if (sun) {
       _sunV.copy(sun.position);
@@ -1101,19 +1141,43 @@
     }
     if (scene.fog && scene.fog.color) {
       U.uFogCol.value.copy(scene.fog.color);
-      U.uHazeL.value = Math.max(6000, (scene.fog.far || 1000) * 7);
+      U.uHazeL.value = Math.max(9000, (scene.fog.far || 1000) * 8);
+    }
+  }
+  function stepAllSequences(dt) {
+    const act = activeSlots();
+    if (!act.length) return;
+    let maxFlash = 0, flashEarly = false, maxDust = 0, maxFall = 0;
+    for (let i = 0; i < act.length; i++) {
+      const slot = act[i];
+      try { stepSlot(slot, dt, act.length); } catch (e) { endSlot(slot); continue; }
+      const L = slot.live; if (!L) continue;
+      if (L.fogK > maxFlash) { maxFlash = L.fogK; flashEarly = L.t < 0.5; }
+      if (L.dustK > maxDust) maxDust = L.dustK;
+      if (L.falloutK > maxFall) maxFall = L.falloutK;
+    }
+    // Back-to-front draw order across concurrent clouds so nearer clouds always
+    // composite cleanly in front of distant clouds across multiple cities.
+    const cp = camPos();
+    if (cp && act.length > 1) {
+      const alive = act.filter(function (s) { return !!s.live; });
+      alive.sort(function (a, b) {
+        const da = (a.live.x - cp.x) * (a.live.x - cp.x) + (a.live.z - cp.z) * (a.live.z - cp.z);
+        const db = (b.live.x - cp.x) * (b.live.x - cp.x) + (b.live.z - cp.z) * (b.live.z - cp.z);
+        return db - da;
+      });
+      for (let i = 0; i < alive.length; i++) if (alive[i].mesh) alive[i].mesh.renderOrder = 60 + i;
+    }
+    if (C.NUKE_FX_SKY && scene.fog && scene.fog.color) {
+      if (maxFlash > 0.004) scene.fog.color.lerp(_fogTint.setHex(flashEarly ? 0xfff1dc : 0xff8a3c), clamp(maxFlash, 0, 0.75));
+      if (maxDust > 0.004) scene.fog.color.lerp(_fogTint.setHex(0x8f8170), clamp(maxDust, 0, 0.35));
+      if (maxFall > 0.004) scene.fog.color.lerp(_fogTint.setHex(0x4a4540), clamp(maxFall, 0, 0.35));
     }
   }
 
-  function endSequence() {
-    live = null;
-    if (mesh) mesh.visible = false;
-  }
-  CBZ.cityNukeFxAbort = endSequence;
-
   /* ============================================================
      THE COMPOSERS — what the bus calls: fn(x, y, z, row, opts). Draw only.
-     A MOAB (or a master-revert) also fires crashfx's conventional near field.
+     Supports up to MAX_CLOUDS simultaneous detonations across cities.
      ============================================================ */
   function nearField(x, y, z, row, opts) {
     const fn = CBZ.cityAirstrikeExplosion || CBZ.cityExplosion;
@@ -1133,12 +1197,7 @@
       row = row || {};
       if (!C.NUKE_FX_V1 || styleName === "moab") nearField(x, y, z, row, opts);
       if (!C.NUKE_FX_V1) return;
-      if (live) {
-        // one cloud on screen at a time; a second flash still lands
-        if (!opts.quiet) whiteout(STYLE[styleName].white * 0.4, 0.6, false);
-        if (live.styleName === "moab" && styleName === "nuke") endSequence(); else return;
-      }
-      try { beginSequence(x, y, z, styleName, row, opts); } catch (e) { try { endSequence(); } catch (e2) {} }
+      try { beginSequence(x, y, z, styleName, row, opts); } catch (e) {}
     };
   }
   const composeNuke = compose("nuke");
@@ -1158,7 +1217,7 @@
     if (opts.radius != null) row.radius = opts.radius;
     if (opts.wave !== undefined) row.wave = opts.wave;
     (kind === "moab" ? composeMoab : composeNuke)(x, y == null ? floorAt(x, z) + 1.2 : y, z, row, opts);
-    return live;
+    return latestLive();
   };
 
   /* ============================================================
@@ -1272,7 +1331,7 @@
     resetWrapped = true;
     if (orig._nukeFxWrapped) return;
     const wrapped = function () {
-      try { endSequence(); flashClear(); walks.length = 0; } catch (e) {}
+      try { endAllSequences(); flashClear(); walks.length = 0; } catch (e) {}
       return orig.apply(this, arguments);
     };
     for (const k in orig) if (k.endsWith("Wrapped")) wrapped[k] = orig[k];
@@ -1288,10 +1347,11 @@
     wire();
     wrapReset();
     if (!noise.done && CBZ.game && CBZ.game.state === "playing") armIdleBuild();
-    if (!live && !walks.length && !flash) return;
+    const hasLive = !!latestLive();
+    if (!hasLive && !walks.length && !flash) return;
     const d = dt > 0.25 ? 0.25 : dt;
     if (flash) { try { stepFlash(d); } catch (e) { flash = null; } }
-    if (live) { try { stepSequence(d); } catch (e) { endSequence(); } }
+    if (hasLive) { try { stepAllSequences(d); } catch (e) { endAllSequences(); } }
     if (walks.length) { try { stepWalks(d); } catch (e) { walks.length = 0; } }
   });
 
@@ -1356,11 +1416,21 @@
   }
   const _S2 = {};
   if (CBZ.onAlways) CBZ.onAlways(94.6, function () {
-    if (!live || !C.NUKE_FX_SKY) return;
-    const L = live;
-    try { cloudShade(L); } catch (e) {}
-    const k = fireLum(L.t, L) * lightAtten(L) * (L.styleName === "moab" ? 0.5 : 1);
-    if (k <= 0.004) return;
+    const act = activeSlots();
+    if (!act.length || !C.NUKE_FX_SKY) return;
+    // Apply strongest cloud shade + strongest active fireball world lighting across concurrent detonations
+    let bestL = null, bestK = 0, shadeL = null, bestShade = 0;
+    for (let i = 0; i < act.length; i++) {
+      const L = act[i].live;
+      if (!L) continue;
+      const k = fireLum(L.t, L) * lightAtten(L) * (L.styleName === "moab" ? 0.5 : 1);
+      if (k > bestK) { bestK = k; bestL = L; }
+      const dk = (L.dustK || 0) + (L.falloutK || 0);
+      if (dk >= bestShade) { bestShade = dk; shadeL = L; }
+    }
+    if (shadeL) { try { cloudShade(shadeL); } catch (e) {} }
+    if (!bestL || bestK <= 0.004) return;
+    const L = bestL, k = bestK;
     // HARD SHADOWS OFF THE FIREBALL. For the first seconds the brightest
     // thing in the sky is not the sun; the key light swings to come from
     // the ball, so every building throws a long shadow straight away from
@@ -1398,33 +1468,36 @@
   /* ============================================================
      NUMBERS FOR PROBES
      ============================================================ */
-  CBZ.nukeFxDebug = function () {
-    let L = null;
-    if (live) {
-      const S = shapeAt(live, live.t, {});
-      L = {
-        kind: live.kind, t: +live.t.toFixed(2), r: +live.r.toFixed(1),
-        x: +live.x.toFixed(1), z: +live.z.toFixed(1), gy: +live.y.toFixed(1), burstY: +live.by.toFixed(1),
-        R: +live.R.toFixed(1), eff: +live.eff.toFixed(1), maxR: +live.maxR.toFixed(1),
-        burnR: +live.burnR.toFixed(1), fogK: +live.fogK.toFixed(3),
-        capW: +((S.ring + S.tube) * 2).toFixed(0), riseH: +S.cy.toFixed(0),
-        capWNow: +((S.ring + S.tube) * 2).toFixed(0), capYNow: +(S.cy + live.y).toFixed(0),
-        stemWNow: +(S.stemR * 2).toFixed(0), surgeR: +S.surgeR.toFixed(0),
-        shellR: +S.shellR.toFixed(0), shellA: +S.shellA.toFixed(4),
-        heat: +S.heat.toFixed(3), fade: +S.fade.toFixed(3), steps: Math.round(live.steps),
-        ballR: +(S.ballR || 0).toFixed(0), ballA: +(S.ballA || 0).toFixed(2), ballT: +(S.ballT || 0).toFixed(2),
-        frontR: +(S.frontR || 0).toFixed(0), skirtA: +(S.skirtA || 0).toFixed(2), pall: +(S.pall || 0).toFixed(5),
-        drift: [+(S.driftX || 0).toFixed(0), +(S.driftZ || 0).toFixed(0)], cloudTop: +(S.cy + S.tube * S.flat).toFixed(0),
-        lum: +fireLum(live.t, live).toFixed(3),
-        box: live.box, volume: !!(mesh && mesh.visible), pending: live.pending.length,
-      };
-    }
+  function debugOne(L) {
+    if (!L) return null;
+    const S = shapeAt(L, L.t, {});
     return {
-      wired: wired, live: L,
+      kind: L.kind, t: +L.t.toFixed(2), dur: L.dur, r: +L.r.toFixed(1),
+      x: +L.x.toFixed(1), z: +L.z.toFixed(1), gy: +L.y.toFixed(1), burstY: +L.by.toFixed(1),
+      R: +L.R.toFixed(1), eff: +L.eff.toFixed(1), maxR: +L.maxR.toFixed(1),
+      burnR: +L.burnR.toFixed(1), fogK: +L.fogK.toFixed(3),
+      capW: +((S.ring + S.tube) * 2).toFixed(0), riseH: +S.cy.toFixed(0),
+      capWNow: +((S.ring + S.tube) * 2).toFixed(0), capYNow: +(S.cy + L.y).toFixed(0),
+      stemWNow: +(S.stemR * 2).toFixed(0), surgeR: +S.surgeR.toFixed(0),
+      shellR: +S.shellR.toFixed(0), shellA: +S.shellA.toFixed(4),
+      heat: +S.heat.toFixed(3), fade: +S.fade.toFixed(3), steps: Math.round(L.steps),
+      ballR: +(S.ballR || 0).toFixed(0), ballA: +(S.ballA || 0).toFixed(2), ballT: +(S.ballT || 0).toFixed(2),
+      frontR: +(S.frontR || 0).toFixed(0), skirtA: +(S.skirtA || 0).toFixed(2), pall: +(S.pall || 0).toFixed(5),
+      drift: [+(S.driftX || 0).toFixed(0), +(S.driftZ || 0).toFixed(0)], cloudTop: +(S.cy + S.tube * S.flat).toFixed(0),
+      lum: +fireLum(L.t, L).toFixed(3),
+      box: L.box, volume: !!(L.slot && L.slot.mesh && L.slot.mesh.visible), pending: L.pending.length,
+    };
+  }
+  CBZ.nukeFxDebug = function () {
+    const act = activeSlots();
+    const clouds = act.map(function (s) { return debugOne(s.live); }).filter(Boolean);
+    const L = debugOne(latestLive());
+    return {
+      wired: wired, live: L, clouds: clouds, activeCount: clouds.length, maxClouds: MAX_CLOUDS,
       flash: flash ? { t: +flash.t.toFixed(2), dur: flash.dur, peak: flash.peak, keys: flash.keys.length } : null,
       walks: walks.map(function (w) { return { kind: w.kind, i: w.i, n: w.pts.length }; }),
       noise: { done: noise.done, slices: noise.z },
-      mesh: { built: !!mesh, failed: meshFailed },
+      mesh: { built: slots.length > 0, slots: slots.length, failed: meshFailed },
       q: tier(),
     };
   };

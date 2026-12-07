@@ -343,12 +343,18 @@
         const hit = rc.intersectObjects(skin, false)[0];
         if (hit) belly = gp.worldToLocal(hit.point.clone()).y;
       } catch (e) {}
-      const HATCH_Y = belly - 0.07;
-      const hgeo = new THREE.BoxGeometry(1.05, 0.12, 1.55);
+      const HATCH_Y = belly - 0.02;
+      const hgeo = new THREE.BoxGeometry(1.05, 0.05, 1.55);
       hgeo.translate(0, 0, -0.775);                   // hinge on the forward edge
       const hatch = new THREE.Mesh(hgeo, cm(0x2c3035));
       hatch.position.set(HX, HATCH_Y, HZ);
-      hatch.castShadow = true; gp.add(hatch);
+      hatch.castShadow = true;
+      hatch.visible = false;                          // flush/hidden in flight; shown only when hatch swings open
+      // Parent to the banking airframe group (R.lean), NOT root gp: b2_spirit.js
+      // rolls R.lean relative to gp in flight, so parenting to gp detached this
+      // box out of the starboard wing whenever the player banked side-to-side.
+      const hull = (R && R.lean) || gp;
+      hull.add(hatch);
       const GEARM = cm(0x9aa0a6);
       const ladder = new THREE.Group();
       const drop = Math.max(0.8, HATCH_Y - 0.1), n = Math.max(3, Math.round(drop / 0.32));
@@ -362,7 +368,7 @@
       }
       ladder.position.set(HX, HATCH_Y, HZ - 0.4);
       ladder.visible = false;
-      gp.add(ladder);
+      hull.add(ladder);
       ud.b2Hatch = hatch; ud.b2Ladder = ladder;
       ud.b2HatchBase = { rx: hatch.rotation.x };
       ud.doorRig = { panel: hatch, doorX: HX, doorZ: HZ - 0.75 };
@@ -479,7 +485,7 @@
     const ud = b2rec.group.userData;
     if (!ud.b2Hatch) return;
     const want = b2rec._doorArcOpen ? 1 : 0;
-    if (_hatchT === want && want === 0 && !ud.b2Ladder.visible) return;
+    if (_hatchT === want && want === 0 && !ud.b2Ladder.visible && !ud.b2Hatch.visible) return;
     _hatchT += Math.sign(want - _hatchT) * dt / 0.45;
     _hatchT = Math.max(0, Math.min(1, _hatchT));
     const e = _hatchT * _hatchT * (3 - 2 * _hatchT);
@@ -488,6 +494,7 @@
     // z = -0.775 and R_x(θ) sends (0,z) to (-z·sinθ, z·cosθ). A POSITIVE θ
     // therefore lifted the panel UP into the wing root; it wants a negative one
     // to swing DOWN and aft, which is what the comment always claimed.
+    ud.b2Hatch.visible = e > 0.01;
     ud.b2Hatch.rotation.x = (ud.b2HatchBase.rx || 0) - e * 1.35;   // swings down+aft
     ud.b2Ladder.visible = e > 0.35;
     ud.b2Ladder.scale.y = Math.max(0.001, e);
@@ -1426,11 +1433,6 @@
     } catch (e) {}
   }
 
-  function nuclearChannelBusy() {
-    if (nk || (armed && armed.length)) return true;
-    for (let i = 0; i < bombs.length; i++) if (bombs[i].kind === "nuke") return true;
-    return false;
-  }
   function dropPayload(force) {
     const c = flyingB2();
     if (!c || !g || g.mode !== "city") return false;
@@ -1441,17 +1443,6 @@
     // nothing and read as a broken key. The strip is the surface that works.
     if (agl < 14) { if (!force) { payloadFlash("TOO LOW · CLIMB", 1.8); note("Too low, climb before releasing.", 1.4); } return false; }
     if (!payloadAvailable(payload, c)) { cyclePayload(); if (!payloadAvailable(payload, c)) { if (!force) { payloadFlash("BAY EMPTY", 1.8); note("Bay's empty.", 1.2); } return false; } }
-    // The nuke resolver intentionally admits one propagating apocalypse at a
-    // time. Refuse a second release BEFORE charging the rack so all three
-    // onboard weapons remain usable instead of later rounds becoming silent
-    // duds while the first wave is still resolving.
-    if (payload === "nuke" && nuclearChannelBusy()) {
-      if (!force) {
-        payloadFlash("NUCLEAR CHANNEL BUSY", 2.0);
-        note("Nuclear channel busy, wait for the current weapon to resolve.", 2.0, { from: "Flight Ops", app: "messages" });
-      }
-      return false;
-    }
     if (c._dropCD > 0) return false;
     const kind = payload;
     if (kind === "bomb") c.bombAmmo--;
@@ -2197,7 +2188,7 @@
      NOT ride the cube root (see nukeRings): ~1,052 m for this yield. That is
      15x the 70 m this file used to claim. */
   function nkRadR() { const T = rings(); return T ? T.rad500 : NK.RAD_R; }
-  let nk = null;                                     // the one live resolution
+  const nks = [];                                    // concurrent live nuke resolutions (multi-city strikes)
   const radZones = [];                               // {x,z,r,until}
 
   /* ---- THE MUSHROOM CLOUD IS NOT HERE ANY MORE.
@@ -2243,7 +2234,7 @@
     if (typeof orig !== "function") return;
     if (orig._stratShelterWrapped) { _guardWrapped = true; return; }
     const wrapped = function (p) {
-      if (nk && p && p.pos && CBZ.strategicBunkerShelterAt) {
+      if (nks.length && p && p.pos && CBZ.strategicBunkerShelterAt) {
         try { if (CBZ.strategicBunkerShelterAt(p.pos.x, p.pos.y, p.pos.z)) return undefined; } catch (e) {}
       }
       return orig.apply(this, arguments);
@@ -2272,19 +2263,18 @@
       detonate(x, 1.2, z, "bomb", { byPlayer: true });
       return;
     }
-    if (nk) return;                                   // one apocalypse at a time
     if (!g || g.mode !== "city") return;
     opts = opts || {};
     wireShelterGuard();
     const y = (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) + 1.2;
 
     // Open the shelter/resolution window BEFORE any consequence is evaluated.
-    // The analytic field reaches this 16 kt row's 1 psi contour in ~7.7 s; the
-    // longer hold keeps the guard alive through queued collapses and fires.
-    nk = {
+    // Multiple concurrent detonations are tracked independently so all three
+    // B-2 nuclear weapons resolve and show their own clouds across cities.
+    nks.push({
       t: 0, x: x, z: z, hold: 24,
       copQueue: null, copI: 0, copExamined: 0, copsDone: false,
-    };
+    });
 
     // ---- the player's shelter state is decided now; the verdict is not. The
     // pressure field applies damage and horizontal body drag when the same
@@ -2726,7 +2716,7 @@
       for (const a of armed) if (a.mesh && a.mesh.parent) a.mesh.parent.remove(a.mesh);
       armed.length = 0;
       run.active = false; run.onDone = null; run.sent = 0; run._called = null;
-      nk = null;
+      nks.length = 0;
       sortieEndAll();                      // and every bomber goes back on its pad
       if (CBZ.impact && CBZ.impact.clearWaves) { try { CBZ.impact.clearWaves(); } catch (e) {} }
     }
@@ -2749,78 +2739,69 @@
         }
       }
     }
-    if (!nk) return;
-    if (g.mode !== "city") { nk = null; return; }      // mode flip mid-apocalypse
-    nk.t += dt;
+    if (!nks.length) return;
+    if (g.mode !== "city") { nks.length = 0; return; }      // mode flip mid-apocalypse
+    for (let ni = nks.length - 1; ni >= 0; ni--) {
+      const rec = nks[ni];
+      rec.t += dt;
 
-    /* COPS are a separate roster, but use the field's same arrival, pressure,
-       horizontal drag and deterministic lethality. Their roster is compiled
-       once, sorted once, and consumed through a cursor — never rescanned. */
-    if (!nk.copsDone) {
-      if (!nk.copQueue) {
-        nk.copQueue = [];
-        const cops = CBZ.cityCops || [], RK = nkKillR(), R2 = RK * RK;
-        for (let i = 0; i < cops.length; i++) {
-          const cp = cops[i];
+      /* COPS are a separate roster, but use the field's same arrival, pressure,
+         horizontal drag and deterministic lethality. Their roster is compiled
+         once, sorted once, and consumed through a cursor — never rescanned. */
+      if (!rec.copsDone) {
+        if (!rec.copQueue) {
+          rec.copQueue = [];
+          const cops = CBZ.cityCops || [], RK = nkKillR(), R2 = RK * RK;
+          for (let i = 0; i < cops.length; i++) {
+            const cp = cops[i];
+            if (!cp || cp.dead || !cp.pos) continue;
+            const dx = cp.pos.x - rec.x, dz = cp.pos.z - rec.z, d2 = dx * dx + dz * dz;
+            if (d2 > R2) continue;
+            const d = Math.sqrt(d2);
+            const at = CBZ.impact && CBZ.impact.shockArrival
+              ? CBZ.impact.shockArrival(d, 126) : d / 343;
+            rec.copQueue.push({ ref: cp, d: d, at: at });
+          }
+          rec.copQueue.sort(function (a, b) { return a.at - b.at; });
+        }
+        let killed = 0, examined = 0;
+        const EXAMINE_CAP = 24;                       // roster work per frame
+        while (rec.copI < rec.copQueue.length && examined < EXAMINE_CAP && killed < 12) {
+          const job = rec.copQueue[rec.copI];
+          if (job.at > rec.t) break;
+          rec.copI++;
+          const cp = job.ref;
+          examined++;
+          rec.copExamined++;
           if (!cp || cp.dead || !cp.pos) continue;
-          const dx = cp.pos.x - nk.x, dz = cp.pos.z - nk.z, d2 = dx * dx + dz * dz;
-          if (d2 > R2) continue;
-          const d = Math.sqrt(d2);
-          const at = CBZ.impact && CBZ.impact.shockArrival
-            ? CBZ.impact.shockArrival(d, 126) : d / 343;
-          nk.copQueue.push({ ref: cp, d: d, at: at });
+          if (CBZ.strategicBunkerShelterAt && CBZ.strategicBunkerShelterAt(cp.pos.x, cp.pos.y, cp.pos.z)) continue;
+          const dx = cp.pos.x - rec.x, dz = cp.pos.z - rec.z;
+          const dl = Math.hypot(dx, dz) || 1;
+          const dir = { x: dx / dl, y: 0, z: dz / dl };
+          const pk = lethalAt(job.d);
+          const roll = CBZ.hash01 ? CBZ.hash01(cp.pos.x, cp.pos.z, 0x4e0c) : Math.random();
+          const force = CBZ.impact && CBZ.impact.nuclearDragAt
+            ? CBZ.impact.nuclearDragAt(job.d, 126) : 0;
+          if (roll < pk) {
+            if (CBZ.cityHurtCop) { try { CBZ.cityHurtCop(cp, 9999, {
+              byPlayer: true, fromX: rec.x, fromZ: rec.z, dir: dir,
+              force: Math.min(13.5, force), fling: 0, kind: "nuke" }); } catch (e) {} }
+            killed++;
+          } else if (force > 0.45 && CBZ.body && CBZ.body.hit) {
+            const psi = CBZ.impact && CBZ.impact.nuclearPressureAt
+              ? CBZ.impact.nuclearPressureAt(job.d, 126) : 0;
+            try { CBZ.body.hit(cp, { dir: dir, force: force,
+              knockdown: psi >= 2 ? 1.3 : 0 }); } catch (e) {}
+          }
         }
-        nk.copQueue.sort(function (a, b) { return a.at - b.at; });
-      }
-      let killed = 0, examined = 0;
-      const EXAMINE_CAP = 24;                       // roster work per frame
-      while (nk.copI < nk.copQueue.length && examined < EXAMINE_CAP && killed < 12) {
-        const job = nk.copQueue[nk.copI];
-        if (job.at > nk.t) break;
-        nk.copI++;
-        const cp = job.ref;
-        examined++;
-        nk.copExamined++;
-        if (!cp || cp.dead || !cp.pos) continue;
-        if (CBZ.strategicBunkerShelterAt && CBZ.strategicBunkerShelterAt(cp.pos.x, cp.pos.y, cp.pos.z)) continue;
-        const dx = cp.pos.x - nk.x, dz = cp.pos.z - nk.z;
-        const dl = Math.hypot(dx, dz) || 1;
-        const dir = { x: dx / dl, y: 0, z: dz / dl };
-        const pk = lethalAt(job.d);
-        const roll = CBZ.hash01 ? CBZ.hash01(cp.pos.x, cp.pos.z, 0x4e0c) : Math.random();
-        const force = CBZ.impact && CBZ.impact.nuclearDragAt
-          ? CBZ.impact.nuclearDragAt(job.d, 126) : 0;
-        if (roll < pk) {
-          if (CBZ.cityHurtCop) { try { CBZ.cityHurtCop(cp, 9999, {
-            byPlayer: true, fromX: nk.x, fromZ: nk.z, dir: dir,
-            // Keep cityRagdoll below its point-impact loft threshold: broad
-            // nuclear wind topples and translates, it does not kick upward.
-            force: Math.min(13.5, force), fling: 0, kind: "nuke" }); } catch (e) {} }
-          killed++;
-        } else if (force > 0.45 && CBZ.body && CBZ.body.hit) {
-          const psi = CBZ.impact && CBZ.impact.nuclearPressureAt
-            ? CBZ.impact.nuclearPressureAt(job.d, 126) : 0;
-          try { CBZ.body.hit(cp, { dir: dir, force: force,
-            knockdown: psi >= 2 ? 1.3 : 0 }); } catch (e) {}
+        if (rec.copI >= rec.copQueue.length) {
+          rec.copsDone = true;
+          rec.copQueue = null;
         }
       }
-      /* The old completion test was `seen === 0`. Any officer inside the radius
-         who SURVIVED the probability roll made `seen` positive forever, so the
-         entire cop roster was rescanned every frame for the full 24-second
-         aftermath. A snapshot cursor gives the intended semantics directly:
-         every officer present at detonation gets one deterministic verdict,
-         then the work ends. */
-      if (nk.copI >= nk.copQueue.length) {
-        nk.copsDone = true;
-        nk.copQueue = null;
-      }
+
+      if (rec.t > rec.hold) nks.splice(ni, 1);
     }
-
-    // (vehicles: see the note on NK — the bus's blast ring owns them now)
-
-    // The shelter guard and `nukeActive` stay live through the analytic shock
-    // field and the fires it lit; visual timing no longer determines physics.
-    if (nk.t > nk.hold) nk = null;
   });
 
   /* ==========================================================================
@@ -3258,7 +3239,8 @@
       inAir: bombs.length, cap: bombCap(),
       run: run.active ? { kind: run.kind, sent: run.sent, want: run.want, called: run._called != null } : null,
       bombCamera: CBZ.strategicBombCameraState(),
-      nukeActive: !!nk,
+      nukeActive: nks.length > 0,
+      nukeCount: nks.length,
       rad: radZones.length,
       bus: !!CBZ.detonate, ledger: !!CBZ.structure,
       /* ---- THE TWO ROUTES TO A DETONATION, AS NUMBERS ------------------
