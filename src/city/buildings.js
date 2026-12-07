@@ -10475,7 +10475,20 @@
   // right onto the facade (no freestanding sidewalk sign), plus a canopy awning.
   // `along` = the facade runs perpendicular to the door normal.
   CBZ.cityShopFront = function (b, side, w, d, color, name, kind) { return signAwning(b, sideIndex(side), w, d, color, name, kind); };
+  /* SOME DOORS ARE NOT ADVERTISED. Owner, 2026-12-06: "some buildings should
+     be intentionally unsigned ... THE TRAP HOUSE WHY WOULD THAT BE SIGNED".
+     A drug house, a crew's hideout, a stash or a safe house puts no name over
+     its door, no fascia, no blade sign, no trade colours: a plain front. A chop
+     shop hides behind an ordinary trade: its sign says what the street is
+     meant to think it is. The game still names the place where the player
+     needs it (the interaction prompt, the map, the realtor's listing). */
+  const UNSIGNED_KINDS = { drugs: 1, hideout: 1, stash: 1, safehouse: 1, abandoned: 1 };
+  const COVER_NAMES = { chop: "Auto Repair" };
+  CBZ.unsignedKinds = UNSIGNED_KINDS;
+  CBZ.coverSignName = function (kind, name) { return COVER_NAMES[kind] || name; };
   function signAwning(b, side, w, d, color, name, kind) {
+    if (UNSIGNED_KINDS[kind]) return;
+    if (COVER_NAMES[kind]) name = COVER_NAMES[kind];
     const di = doorInfo(0, 0, w, d, side);
     const along = Math.abs(di.nx) > 0.5;          // door faces ±X → storefront spans Z
     const facade = along ? d : w;                  // width available across the storefront
@@ -10528,7 +10541,7 @@
     // a bank, a clinic or a public office does not hang striped canvas over
     // its windows: its front is the stone and the lettering
     const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
-    if (!driveIn && !formal[kind] && kind !== "drugs") {     // nor has a boarded-up trap house
+    if (!driveIn && !formal[kind]) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
       let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
       if (!bays) {
