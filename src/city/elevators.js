@@ -63,35 +63,68 @@
   // ONE DRAW PER MATERIAL PER LIFT. The lift goes up lazily, after the batch
   // pass, so its ~16 boxes a landing (x3 landings + the shaft skins) were each
   // a draw with an auto-updating matrix. Everything that never moves or swaps
-  // its material bakes into one mesh per material (same boxes, same flat
-  // normals, same shared material); the leafs, the call button and the hall
-  // lantern stay live. The originals stay in the group, hidden and frozen, as
-  // the colliders' refs (c.ref.material / c.ref.parent readers).
+  // its material bakes into one mesh per material (preserving each mesh's own
+  // geometry — including shaped furniture parts from city/tower_lobby.js — and
+  // full local transform/normal matrix); the leafs, the call button and the
+  // hall lantern stay live. The originals stay in the group, hidden and frozen,
+  // as the colliders' refs (c.ref.material / c.ref.parent readers).
+  const _msM3 = new THREE.Matrix3(), _msV = new THREE.Vector3(), _msN = new THREE.Vector3();
   function mergeStill(grp, list, live) {
     const out = [];
     const byMat = new Map();
     for (const m of list) {
       if (live.has(m) || m.parent !== grp) continue;
+      if (!m.geometry || !m.geometry.attributes || !m.geometry.attributes.position) { out.push(m); continue; }
       // (the roof end's front, liftRoof, merges on its own: it is never gated)
       const roofEnd = !!(m.userData && m.userData.liftRoof);
       const k = m.material.uuid + (m.castShadow ? "|c" : "|-") + (roofEnd ? "|r" : "");
       let e = byMat.get(k); if (!e) byMat.set(k, e = { mat: m.material, cast: m.castShadow, roof: roofEnd, list: [] });
       e.list.push(m);
     }
-    const UP = UNIT.attributes.position.array, UN = UNIT.attributes.normal.array, UI = UNIT.index.array, nv = UP.length / 3;
     byMat.forEach(function (e) {
-      if (e.list.length < 2) { out.push(e.list[0]); return; }
-      const n = e.list.length;
-      const P = new Float32Array(n * nv * 3), N = new Float32Array(n * nv * 3), I = new Uint16Array(n * UI.length);
-      for (let i = 0; i < n; i++) {
-        const m = e.list[i], sc = m.scale, ps = m.position, vo = i * nv;
+      if (e.list.length < 2) {
+        const lone = e.list[0];
+        if (lone && e.mat && e.mat.transparent) lone.receiveShadow = false;
+        out.push(lone);
+        return;
+      }
+      let totalV = 0, totalI = 0;
+      for (let i = 0; i < e.list.length; i++) {
+        const g0 = e.list[i].geometry, pa = g0 && g0.attributes && g0.attributes.position;
+        if (!pa || !pa.count) continue;
+        totalV += pa.count;
+        totalI += g0.index ? g0.index.count : pa.count;
+      }
+      if (!totalV || !totalI) { for (const m of e.list) out.push(m); return; }
+      const P = new Float32Array(totalV * 3), N = new Float32Array(totalV * 3);
+      const I = totalV > 65535 ? new Uint32Array(totalI) : new Uint16Array(totalI);
+      let vo = 0, io = 0;
+      for (let i = 0; i < e.list.length; i++) {
+        const m = e.list[i], g0 = m.geometry, pa = g0 && g0.attributes && g0.attributes.position;
+        if (!pa || !pa.count) continue;
+        const na = g0.attributes.normal, ia = g0.index, nv = pa.count;
+        m.updateMatrix();
+        const mat4 = m.matrix;
+        _msM3.getNormalMatrix(mat4);
         for (let v = 0; v < nv; v++) {
+          _msV.fromBufferAttribute(pa, v).applyMatrix4(mat4);
           const o = (vo + v) * 3;
-          P[o] = UP[v * 3] * sc.x + ps.x; P[o + 1] = UP[v * 3 + 1] * sc.y + ps.y; P[o + 2] = UP[v * 3 + 2] * sc.z + ps.z;
-          N[o] = UN[v * 3]; N[o + 1] = UN[v * 3 + 1]; N[o + 2] = UN[v * 3 + 2];
+          P[o] = _msV.x; P[o + 1] = _msV.y; P[o + 2] = _msV.z;
+          if (na) {
+            _msN.fromBufferAttribute(na, v).applyMatrix3(_msM3).normalize();
+            N[o] = _msN.x; N[o + 1] = _msN.y; N[o + 2] = _msN.z;
+          } else {
+            N[o] = 0; N[o + 1] = 1; N[o + 2] = 0;
+          }
         }
-        for (let j = 0; j < UI.length; j++) I[i * UI.length + j] = UI[j] + vo;
-        m.visible = false; m.updateMatrix(); m.matrixAutoUpdate = false;
+        if (ia) {
+          const ni = ia.count;
+          for (let j = 0; j < ni; j++) I[io++] = ia.getX(j) + vo;
+        } else {
+          for (let j = 0; j < nv; j++) I[io++] = vo + j;
+        }
+        vo += nv;
+        m.visible = false; m.matrixAutoUpdate = false;
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", new THREE.BufferAttribute(P, 3));
@@ -101,7 +134,7 @@
       const mm = new THREE.Mesh(g, e.mat);
       mm.name = "lift-still";
       if (e.roof) mm.userData.liftRoof = true;
-      mm.castShadow = false; mm.receiveShadow = true;
+      mm.castShadow = false; mm.receiveShadow = !(e.mat && e.mat.transparent);
       grp.add(mm);
       mm.updateMatrix(); mm.matrixAutoUpdate = false;
       // Register enclosed elevator shaft interiors with the stair-core proximity
@@ -422,6 +455,7 @@
           CBZ.cityTowerLobby(lot, el0.stops[0], {
             box: function (x, y, z, w, hh, d, hex, o) { return box(lb.group, x, y, z, w, hh, d, hex, o || null); },
             solid: solid,
+            los: function (m) { return addLos(lb, m); },
           });
         } catch (e) { console.error("[tower lobby]", e); }
       }
