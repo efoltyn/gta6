@@ -1,1 +1,0 @@
-(function(){"use strict";const CBZ=window.CBZ,C=CBZ.canid,H=C?C.hooks("red_fox"):{};CBZ.unitKit.register("red_fox",{kind:"species",stats:C?C.stats("red_fox"):{scale:1,brave:!1,prey:!1},build:H.build,animate:H.animate,fight:H.fight,moves:H.moves});const row=CBZ.WILDLIFE_SPECIES&&CBZ.WILDLIFE_SPECIES.red_fox;row&&C&&(row.mass=C.ROWS.red_fox.stats.mass)})();
