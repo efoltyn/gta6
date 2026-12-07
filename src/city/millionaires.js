@@ -205,9 +205,22 @@
     return officeLobbyAnchor(A);
   }
 
+  function isChildPed(p) {
+    if (!p) return false;
+    if (p.child) return true;
+    const band = p.band || (p.char && p.char.band);
+    if (band && band !== "adult") return true;
+    if (typeof p.ageYears === "number" && isFinite(p.ageYears) && p.ageYears < 18) return true;
+    if (p.famRole === "the kid" || p._role === "kid" || p.job === "the kid") return true;
+    if (CBZ.cityIsChild && CBZ.cityIsChild(p)) return true;
+    if (CBZ.isProtectedActor && CBZ.isProtectedActor(p)) return true;
+    return false;
+  }
+
   // ---- drafting an existing far civilian (cheapest: zero new rigs) ----------
   function draftableCiv(p) {
     if (!p || p.dead || p.isPlayer || p.vendor || p.gang || p.kind !== "civilian") return false;
+    if (isChildPed(p)) return false;
     if (p.controlled || p.companion || p.recruited || p.vagrant || p._crowd || p._parked || p.inCar || p.enterT > 0) return false;
     if (p.vip || p._vipGuard || p._vipStash || p._milli || p._milliGuard) return false;
     if ((p.npcWanted | 0) || p.bounty || p.rage || p.surrender || p.reportState || p.approach || p.ko > 0) return false;
@@ -279,6 +292,7 @@
 
   // ---- casting a tycoon ----------------------------------------------------
   function castTycoon(p, def) {
+    if (isChildPed(p)) return;
     p._milli = def;
     p._milliTitle = def.title;
     p._milliBag = ri(def.bag[0], def.bag[1]);     // the fortune you shake them down for
@@ -305,6 +319,7 @@
     }
   }
   function castGuard(q) {
+    if (isChildPed(q)) return;
     q._milliGuard = true; q.controlled = true;   // we drive it every frame (vips.js guard pattern)
     q.kind = "security"; q.archetype = "security"; q.job = "close protection";
     q.aggr = 0.9; q.armed = true; q.weapon = "Pistol"; q.ammo = 40;
@@ -668,17 +683,21 @@
   // ============================================================
   //  INTERACTIONS — registered once into the interaction registry.
   // ============================================================
-  function isTycoon(p) { return !!(p && p._milli && !p.dead); }
+  function isTycoon(p) { return !!(p && p._milli && !p.dead && !isChildPed(p)); }
 
   function shakeDown(p, ctx) {
     if (!isTycoon(p)) return;
     if (p._milliShaken) { note((p.name || "They") + " has nothing left to give.", 1.8); return; }
     const PA = CBZ.city && CBZ.city.playerActor;
+    const rec = M.tycoons.find((r) => r.ped === p);
+    const guard = rec && rec.guard;
+    const held = !!(ctx && ctx.held);
     // A LIVE BODYGUARD RIGHT THERE: he does not pay, he calls for him. The
     // guard runs the demand ladder (kind "security", CBZ.brain.demand) on the
     // man with the gun: "Drop the gun!" — put it away and it is over, point
-    // it at him (or keep it out) and he opens fire.
-    if (guard && !guard.dead && hyp(guard.pos.x - p.pos.x, guard.pos.z - p.pos.z) < 20) {
+    // it at him (or keep it out) and he opens fire. (When you already hold the
+    // tycoon as a hostage, they have no choice but to pay.)
+    if (!held && guard && !guard.dead && hyp(guard.pos.x - p.pos.x, guard.pos.z - p.pos.z) < 20) {
       if (CBZ.citySay) CBZ.citySay(p, "Security!", null, { secs: 1.8, force: true });
       p.fear = 4; p.state = "flee"; if (CBZ.cityFleeFrom && PA) CBZ.cityFleeFrom(p, PA.pos.x, PA.pos.z);
       if (CBZ.cityCrime) CBZ.cityCrime(90, { x: p.pos.x, z: p.pos.z, type: "armed-robbery" });
@@ -693,10 +712,13 @@
     note("The ultra-rich pay to make you disappear. Cops will be looking.", 2.6);
     // real heat: this is grand extortion of a high-profile mark
     if (CBZ.cityCrime) CBZ.cityCrime(170, { x: p.pos.x, z: p.pos.z, type: "armed-robbery" });
-    p.fear = 5; p.state = "flee"; if (CBZ.cityFleeFrom && PA) CBZ.cityFleeFrom(p, PA.pos.x, PA.pos.z);
+    if (!held) {
+      p.fear = 5; p.state = "flee"; if (CBZ.cityFleeFrom && PA) CBZ.cityFleeFrom(p, PA.pos.x, PA.pos.z);
+    }
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
+  CBZ.cityMilliShakeDown = shakeDown;
 
   function registerInteractions() {
     const I = CBZ.interactions; if (!I || !I.register) return;
@@ -758,6 +780,7 @@
         // a shaken/robbed one has served its purpose — let it wander off when far
         const spent = p && p._milliShaken && camD2(p.pos.x, p.pos.z) > OFFSCREEN2;
         if (gone) { M.tycoons.splice(i, 1); continue; }
+        if (p && isChildPed(p)) { releaseTycoon(rec, true); M.tycoons.splice(i, 1); continue; }
         if (dead) {
           // leave the body as loot; retire the identity PERMANENTLY (a fresh
           // tycoon promoted on next spawnTycoon() is a brand-new individual —

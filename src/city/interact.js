@@ -75,12 +75,20 @@
     return best;
   };
 
+  function isChildPed(p) {
+    if (!p) return false;
+    if (p.child) return true;
+    const band = p.band || (p.char && p.char.band);
+    if (band && band !== "adult") return true;
+    return !!(CBZ.isProtectedActor && CBZ.isProtectedActor(p));
+  }
+
   // the ped you're "pointing your gun at": in the forward cone, close-ish
   function aimedPed(px, pz) {
     const y = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(y), fz = -Math.cos(y);
     let best = null, bd = 7, bestDot = 0.55;
     for (const p of CBZ.cityPeds) {
-      if (p.dead || p.vendor) continue;
+      if (p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p)) continue;
       const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz);
       if (d > bd || d < 0.4) continue;
       const dot = (dx / d) * fx + (dz / d) * fz;
@@ -167,6 +175,7 @@
     if (p.kind === "cop") CBZ.cityHurtCop && CBZ.cityHurtCop(p, 200, { fromX: fx, fromZ: fz });
     else CBZ.cityKillPed(p, { fromX: fx, fromZ: fz, force: 6, fling: 3 }, "executed");
   }
+  CBZ.cityExecutePed = execute;
   // SHAKEDOWN / EXTORTION — REALISTIC + BOUNDED (no infinite faucet).
   // A person carries a FINITE wallet (economy.js rollCashFor: a broke Lv.1 has
   // $5–40, a tycoon $10k–90k). A shakedown empties THAT wallet and DEPLETES it —
@@ -320,6 +329,7 @@
       CBZ.city.note((p.name || "They") + " had nothing worth taking, scraps.", 1.8);
     }
   }
+  CBZ.cityMugPayout = mugPayout;
   // PICKPOCKET — lift a SLICE of their cash (scaled to WHO they are: a billionaire's
   // pocket slice dwarfs a junkie's), and on a lucky dip palm ONE of their valuables
   // (a watch/ring) into your inventory to fence. A pickpocketed billionaire = jackpot.
@@ -731,6 +741,8 @@
     id: "src-gunpoint", islands: true, kind: "ped:gunpoint", layers: ["ped:civ", "ped"], prio: 0, gunpoint: true, driving: false,
     find: function (px, pz, ctx, push) {
       if (!ctx.gunDrawn) return;
+      // while you are holding a hostage / grabbed person, keep the card on THEM
+      if (CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()) return;
       const p = aimedPed(px, pz);
       if (p) push(p, dist(p, px, pz));
     },
@@ -1344,14 +1356,14 @@
   });
 
   // ---- GUNPOINT (needsGunDrawn): the HOSTAGE demands ----
-  I.register("ped:civ", { id: "gp-rob", slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Rob", onSelect: (p) => mug(p) });
-  I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
-  I.register("ped:civ", { id: "gp-ransom", slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
+  I.register("ped:civ", { id: "gp-rob", slot: "i", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Rob", onSelect: (p) => mug(p) });
+  I.register("ped:civ", { id: "gp-hostage", slot: "j", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p) && !(CBZ.cityPlayerHostage && CBZ.cityPlayerHostage()), label: "Grab", onSelect: (p) => CBZ.cityTakeHostage && CBZ.cityTakeHostage(p) });
+  I.register("ped:civ", { id: "gp-ransom", slot: "k", needsGunDrawn: true, bad: true, canShow: (p) => !isKo(p) && !isChildPed(p), label: "Ransom", onSelect: (p) => demandRansom(p) });
   // A VERB THE ATTACK BUTTON ALREADY DOES IS NEVER A KEY (owner 2026-10-22:
   // "Punch as one of IJKL is dumb because pressing the attack button is
   // already punch"). Execute (the trigger), Punch and Sucker-punch (LMB) are
   // `wheel:true`: on the Q wheel / a tap, never on I J K L.
-  I.register("ped:civ", { id: "gp-execute", wheel: true, needsGunDrawn: true, bad: true, label: "Execute", onSelect: (p) => execute(p) });
+  I.register("ped:civ", { id: "gp-execute", wheel: true, needsGunDrawn: true, bad: true, canShow: (p) => !isChildPed(p), label: "Execute", onSelect: (p) => execute(p) });
 
   // ---- LIVING PED: your soldier > NPC crew-mate > anyone (mug) ----
   // The `slot` letters below are history: city/interactions.js keys a

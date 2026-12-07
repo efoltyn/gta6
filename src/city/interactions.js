@@ -230,7 +230,7 @@
       out.push({
         t, d: d == null ? 0 : d, kind: (extra && extra.kind) || src.kind,
         layers: (extra && extra.layers) || src.layers || [], base: src.prio || 0,
-        gunpoint: !!src.gunpoint, zone: (extra && extra.zone) || null, src, qx, qz,
+        gunpoint: !!src.gunpoint, held: !!(src.held || (extra && extra.held)), zone: (extra && extra.zone) || null, src, qx, qz,
       });
     };
     const city = g.mode === "city";
@@ -755,7 +755,7 @@
     if (tx != null) {
       let face = faceOf(tx, tz, fx, fz, px, pz);
       c.face = face;
-      if (!touch && !c.gunpoint && face < LOOK_MIN && c.d > (c.zone ? ZONE_STAND : BODY_NEAR)) c.unseen = true;
+      if (!touch && !c.gunpoint && !c.held && face < LOOK_MIN && c.d > (c.zone ? ZONE_STAND : BODY_NEAR)) c.unseen = true;
       // A DOOR YOU ARE SQUARELY FACING IS WHAT E MEANS. The Oval Office's
       // job applicants waited by its door, and E on the door hired the man
       // beside it instead of opening it (tools/president-walkout.mjs, desktop:
@@ -764,6 +764,13 @@
       if (c.zone && c.zone.faceWins && face > 0.8) s += 14;
       if (c.zone && ZONE_CONE_FLOOR > 0 && c.d <= ZONE_STAND) face = ZONE_CONE_FLOOR + (1 - ZONE_CONE_FLOOR) * face;
       s += face * 10;
+    }
+    if (c.held || c.kind === "pedheld") {
+      // THE PERSON IN YOUR HANDS ALWAYS OWNS THE CARD — beats bystanders and
+      // gunpoint targets so grabbing someone immediately shows what you can do
+      // to THEM instead of showing options for other people.
+      c.unseen = false;
+      s += 250;
     }
     if (c.gunpoint) s += 100;   // a drawn gun on someone overrides everything
     return s;
@@ -989,7 +996,7 @@
   function cardAnchor(c) {
     const a = anchorOf(c);
     if (!a) return null;
-    const person = !a.small && c.layers && c.layers.indexOf("ped") >= 0;
+    const person = !a.small && c.layers && (c.layers.indexOf("ped") >= 0 || c.layers.indexOf("pedheld") >= 0);
     if (!person) return { x: a.x, y: a.y + (a.small ? a.small : 0.15), z: a.z, beside: false };
     // a person: his shoulder on the camera's right, so the card reads beside him
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
@@ -1005,23 +1012,35 @@
     if (!panel || !current || !shownRows.length || CBZ.touchMode || !econ()) return;
     if (!panel.classList.contains("show")) return;
     const cam = CBZ.camera;
+    const isHeld = !!(current.held || current.kind === "pedheld");
     const a = cam && _cv ? cardAnchor(current) : null;
-    if (!a) { cardVisible(false); return; }
-    cam.updateMatrixWorld();
-    _cv.set(a.x, a.y, a.z).project(cam);
-    if (!(_cv.z <= 1) || Math.abs(_cv.x) > CARD_SLIVER || Math.abs(_cv.y) > CARD_SLIVER) { cardVisible(false); return; }
     const w = window.innerWidth || 800, h = window.innerHeight || 600;
     if (!cardW) { cardW = panel.offsetWidth || 180; cardH = panel.offsetHeight || 60; }
-    const sx = (_cv.x * 0.5 + 0.5) * w, sy = (-_cv.y * 0.5 + 0.5) * h;
     let x, y;
-    if (a.beside) {
-      x = sx + CARD_GAP; y = sy - cardH / 2;
-      if (x + cardW > w - CARD_EDGE) x = sx - CARD_GAP - cardW;   // no room on his right: the near side
-    } else {
-      x = sx - cardW / 2; y = sy - CARD_GAP - cardH;
+    let off = true;
+    if (a) {
+      cam.updateMatrixWorld();
+      _cv.set(a.x, a.y, a.z).project(cam);
+      off = !(_cv.z <= 1) || Math.abs(_cv.x) > CARD_SLIVER || Math.abs(_cv.y) > CARD_SLIVER;
     }
-    x = Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, x)));
-    y = Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, y)));
+    if (off) {
+      // A person physically in your hands (shield / shoulder carry / drag) can sit
+      // right against or behind the camera — NEVER hide their verbs; dock them
+      // cleanly on the right so you can always see what to do with your hostage.
+      if (!isHeld) { cardVisible(false); return; }
+      x = Math.round(Math.max(CARD_EDGE, w - cardW - 28));
+      y = Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, h * 0.52 - cardH / 2)));
+    } else {
+      const sx = (_cv.x * 0.5 + 0.5) * w, sy = (-_cv.y * 0.5 + 0.5) * h;
+      if (a.beside) {
+        x = sx + CARD_GAP; y = sy - cardH / 2;
+        if (x + cardW > w - CARD_EDGE) x = sx - CARD_GAP - cardW;   // no room on his right: the near side
+      } else {
+        x = sx - cardW / 2; y = sy - CARD_GAP - cardH;
+      }
+      x = Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, x)));
+      y = Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, y)));
+    }
     cardVisible(true);
     if (x !== cardX || y !== cardY) {
       cardX = x; cardY = y;
@@ -1210,7 +1229,8 @@
        `ar` is its rough radius, for the verb column beside it. */
     if (t.ay != null && isFinite(t.ay)) return { x: p.x, y: t.ay, z: p.z, small: t.ar || 0.12 };
     const y = (p.y != null ? p.y : (CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : 0));
-    return { x: p.x, y: y + (c.layers && c.layers.indexOf("ped") >= 0 ? 1.2 : 0.9), z: p.z };
+    const isPed = !!(c.layers && (c.layers.indexOf("ped") >= 0 || c.layers.indexOf("pedheld") >= 0));
+    return { x: p.x, y: y + (isPed ? 1.2 : 0.9), z: p.z };
   }
   const TAP_RADIUS = 72;          // css px: a thumb, not a cursor
   const TAP_STEPS = [2, 5, 9, 14, 20, 27, 35, 44];   // m along the ground under the finger's ray

@@ -85,13 +85,21 @@
     const v = VB(), pa = me();
     if (!v || !pa) return null;
     const S = v.sessionOf(pa);
-    if (!(S && S.a === pa && v.holding(pa))) return null;
+    if (!(S && S.a === pa && (v.holding(pa) || (S.verb === "shield" && !S.tFree)))) return null;
     tgt = S.t;
     _R.t = S.t; _R.off = OFF_NONE; _R.far = 0;
     if (S.verb === "drag") { _R.set = DRAG_VERBS; _R.kind = "drag"; }
     else if (S.verb === "carry") { _R.set = CARRY_VERBS; _R.kind = "carry"; }
+    else if (S.verb === "shield") { _R.set = HOLD_VERBS; _R.kind = "shield"; }
     else { _R.set = HOLD_VERBS; _R.kind = "hold"; }
     if (_R.set !== DRAG_VERBS) THROW.label = throwWord();
+    const h = game();
+    if (h && typeof h.heldSet === "function") {
+      try {
+        const custom = h.heldSet(S, _R);
+        if (custom && custom.length) _R.set = custom;
+      } catch (e) {}
+    }
     return _R;
   }
   /* WHO YOUR HANDS ARE ABOUT (owner: "interaction options don't pop up until

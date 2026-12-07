@@ -244,6 +244,12 @@
       // the fight over (you are gone): back behind his counter
       if (aggro <= 0 && out) C.standDown();
       if (fireCD > 0 || !see || d > SHOT_R) return;
+      if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(b, (CBZ.city && CBZ.city.playerActor) || Pl, { weapon: o.armed })) {
+        if (CBZ.actorAimAt) { try { CBZ.actorAimAt(b, (CBZ.city && CBZ.city.playerActor) || Pl); } catch (e) {} }
+        if (CBZ.cityHostageBark) CBZ.cityHostageBark(b, "security");
+        fireCD = 0.6;
+        return;
+      }
       fireCD = 1.05 + Math.random() * 0.5;
       let from = null;
       try { from = CBZ.actorMuzzle ? CBZ.actorMuzzle(b) : null; } catch (e) { from = null; }

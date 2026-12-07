@@ -865,16 +865,18 @@
     // Uniforms identify officers. The dossier carries exact identity/level;
     // there is never a world-space board hovering over a person's head.
     const tag = null;
+    const isSwatSniper = !!(swat && CBZ.cityPlayerHostage && CBZ.cityPlayerHostage() &&
+      !(CBZ.cityCops || []).some((x) => x && !x.dead && x.sniper));
     const cop = {
-      char: ch, group: ch.group, pos: ch.group.position, name: swat ? "SWAT" : "Officer",
+      char: ch, group: ch.group, pos: ch.group.position, name: isSwatSniper ? "SWAT Sniper" : (swat ? "SWAT" : "Officer"),
       // hp TRIMMED (swat 160→120, cop 110→90): durability now has a VISIBLE
       // cause — the body armor mounted below (armor.js) soaks the first hits —
       // instead of mystery hp. The armor pool + raw hp together restore the old
       // effective toughness, but the WHY is on the ped's chest, lootable on death.
-      kind: "cop", swat: !!swat, ambient: !!ambient, hp: swat ? 120 : 90, dead: false, deadT: 0,
+      kind: "cop", swat: !!swat, sniper: isSwatSniper, ambient: !!ambient, hp: swat ? 120 : 90, dead: false, deadT: 0,
       baseSpeed: swat ? 5.2 : 4.6, speed: 0, state: "patrol", sees: false,
       shootCD: 0.6 + rng() * 0.6, arrestT: 0, slice: (rng() * 6) | 0, tag, isPlayer: false,
-      npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: swat ? "SMG" : "Pistol",
+      npcTarget: null, patrolGoal: null, retarget: 0, armed: true, weapon: isSwatSniper ? "Sniper" : (swat ? "SMG" : "Pistol"),
     };
     // THE STRIPES. One line, off the roster slot — see §THE DEPARTMENT IS AN
     // ORG WITH RUNGS. A SWAT operator gets a rung too (a tactical team has
@@ -2151,6 +2153,8 @@
   }
   function chopperFire(muzzle) {
     const P = CBZ.player; if (!P || P.dead || !chopper) return;
+    // Do not fire from a helicopter while the suspect holds a live hostage
+    if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(chopper, (CBZ.city && CBZ.city.playerActor) || P, { chopper: true })) return;
     const m = muzzle || chopDoorMuzzle(P);
     if (!chopperCanFire(P, m)) return;
     const from = { x: m.x, y: m.y, z: m.z };
@@ -2300,7 +2304,7 @@
       else {
         if (cop._armorKit && cop._armorKit.length) cop._armorLoot = cop._armorKit.slice();
         if (CBZ.cityDropWeapon) {
-          CBZ.cityDropWeapon(cop.pos.x, cop.pos.z, cop.swat ? "SMG" : "Pistol", 30, { y: cop.pos.y });
+          CBZ.cityDropWeapon(cop.pos.x, cop.pos.z, cop.weapon || (cop.swat ? "SMG" : "Pistol"), 30, { y: cop.pos.y });
         }   // disarmed
         cop.armed = false; cop.weapon = null;
         if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
@@ -3612,11 +3616,33 @@
           // an NPC suspect in a car: the same door, the same pull
           wantShoot = roe === "shoot"; LAW.release(c);
           if (!wantShoot && CBZ.pullOut.copTry(c, CBZ.pullOut.carOf(tgt), dist)) continue;
+        } else if (isPlayer && CBZ.cityHostageDeters && CBZ.cityHostageDeters(c, tgt)) {
+          // HOSTAGE STANDOFF: non-sniper officers hold fire, keep their weapon
+          // trained on the hostage-taker, maintain a safe perimeter (7.5-14 m),
+          // and shout demands to let the hostage go.
+          LAW.release(c); c.arrestT = 0;
+          drawGun(c, "target");
+          c._gunLowered = false;
+          c._calmT = 0;
+          if (c.sees && CBZ.actorAimAt) CBZ.actorAimAt(c, tgt);
+          if (c.sees && dist < 28 && CBZ.cityHostageBark) CBZ.cityHostageBark(c, "cop");
+          if (!c.sees) {
+            stepTo(c, dx, dz, c.baseSpeed * 0.75, dt, near);
+          } else if (dist < 7.0 && dist > 0.1) {
+            // back up slightly while keeping eyes on the suspect
+            stepTo(c, -dx, -dz, c.baseSpeed * 0.45, dt, near);
+            c.group.rotation.y = Math.atan2(dx, dz);
+          } else if (dist > 14.5) {
+            stepTo(c, dx, dz, c.baseSpeed * 0.65, dt, near);
+          } else {
+            holdFace(c, dx, dz, dt, near);
+          }
+          continue;
         } else if (c.sees || (c.lostT || 0) < 1.5) {
           // (losing him is the LOS/search code's call, never "fled" into the ladder)
           const st = isPlayer ? LAW.playerState(c, false) : LAW.pedState(tgt, c, false);
           law = LAW.decide(c, tgt, dt, st, { roe, dist, sees: c.sees, reason: isPlayer ? (g.cityCrimeLabel || "wanted") : "offender" });
-          wantShoot = law.lethal;
+          wantShoot = law.lethal || !!(isPlayer && CBZ.cityIsSniper && CBZ.cityIsSniper(c) && CBZ.cityPlayerHostage && CBZ.cityPlayerHostage());
         }
         // PROCEDURE: the gun leaves the belt when the stop calls for it — an
         // armed suspect, lethal authority, or the player under challenge (drawn
@@ -3657,7 +3683,8 @@
           mayShoot = (sl === "fire");
           c._iqSlot = sl;
         }
-        if (wantShoot && c.sees && dist < 30 && mayShoot) {
+        const fireReach = (CBZ.cityIsSniper && CBZ.cityIsSniper(c)) ? 55 : 30;
+        if (wantShoot && c.sees && dist < fireReach && mayShoot) {
           // SET FEET, THEN FIRE (combat_iq 3c, cop half). With the position
           // doctrine live an officer does not pull the trigger at a full
           // stride — the measured before/after showed every round leaving at
@@ -4121,6 +4148,17 @@
     // behind his back. Officers hold fire and walk him; if he runs, the lone
     // escort's chase (systems/arrest.js) takes him down, not a round.
     if (tgt && tgt.isPlayer && CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) { c.shootCD = Math.max(c.shootCD || 0, 0.5); return false; }
+    // HOSTAGE DETERRENCE: regular officers & SWAT hold fire when the player
+    // holds a live hostage; only a sniper can take the precision shot.
+    if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(c, tgt)) {
+      c.shootCD = Math.max(c.shootCD || 0, 0.45);
+      c._gunLowered = false;
+      drawGun(c, "target");
+      if (CBZ.actorAimAt) CBZ.actorAimAt(c, tgt);
+      if (CBZ.cityHostageBark) CBZ.cityHostageBark(c, "cop");
+      return false;
+    }
+    const isSniperCop = !!(CBZ.cityIsSniper && CBZ.cityIsSniper(c));
     // COMPETENCE FIRST, before any of the visual commitment below: a shooter who
     // has just swung onto a new mark has not finished REACTING yet, and a cop
     // who fires on the frame he sees you is the "they're really bad at shooting"
@@ -4131,7 +4169,7 @@
     const M = IQ();
     let _shot = null;
     if (M && M.shot) {
-      const base = (c.swat ? 10 : 7) + rng() * 5;
+      const base = isSniperCop ? (42 + rng() * 14) : ((c.swat ? 10 : 7) + rng() * 5);
       _shot = M.shot(c, tgt, dist, dt || 0, base);
       if (_shot && !_shot.fire) { c.shootCD = Math.max(c.shootCD || 0, _shot.cd); return false; }
     }

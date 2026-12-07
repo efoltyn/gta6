@@ -4650,6 +4650,15 @@
     const gunReach = prf && prf.cls !== "none" ? prf.hi + 4 : 26;
     const isMeleeW = !!(att.weapon && CBZ.weaponById && (CBZ.weaponById(att.weapon) || {}).melee);
     if (att.armed && !isMeleeW && att.ammo > 0 && dh < gunReach) {
+      // HOSTAGE DETERRENCE: non-sniper shooters hold fire when the player has
+      // a live person grabbed, keeping their gun trained in a standoff. Snipers
+      // are NOT deterred and still take the shot.
+      if (CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt, { weapon: att.weapon })) {
+        if (CBZ.actorAimAt) CBZ.actorAimAt(att, tgt);
+        att.attackCD = 0.4 + rng() * 0.35;
+        if (CBZ.cityHostageBark) CBZ.cityHostageBark(att, att.gang ? "gang" : (att.kind === "security" ? "security" : "civ"));
+        return;
+      }
       // aim first so the muzzle is oriented, then test a REAL line of fire from the
       // muzzle to the target in 3D (angle + elevation + walls all count).
       if (CBZ.actorAimAt) CBZ.actorAimAt(att, tgt);
@@ -4715,6 +4724,12 @@
       crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
     } else if (dh < 3.0) {
+      // If the player holds a hostage at gunpoint, unarmed brawlers hold back
+      if (tgt.isPlayer && (g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun())) && CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt)) {
+        att.attackCD = 0.5;
+        if (CBZ.cityHostageBark) CBZ.cityHostageBark(att, att.gang ? "gang" : "civ");
+        return;
+      }
       // melee — needs a real reach: no clubbing a rooftop target from the street below.
       if (Math.abs((tgt.pos.y || 0) - (att.pos.y || 0)) > 2.2) return;
       const wRow = att.weapon && CBZ.weaponById ? CBZ.weaponById(att.weapon) : null;
@@ -7609,6 +7624,26 @@
     // handful of compares and buys smooth footwork.
     if (st === "fight" && ped.rage && !ped.rage.dead) {
       const d = Math.hypot(ped.rage.pos.x - ped.pos.x, ped.rage.pos.z - ped.pos.z);
+      const hostageHold = !!(CBZ.cityHostageDeters && CBZ.cityHostageDeters(ped, ped.rage, { weapon: ped.weapon }));
+      if (hostageHold && (ped.armed || g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun()))) {
+        if (ped.path) ped.path = null;
+        if (ped.armed && CBZ.actorAimAt) CBZ.actorAimAt(ped, ped.rage);
+        if (CBZ.cityHostageBark && d < 24) CBZ.cityHostageBark(ped, ped.gang ? "gang" : (ped.kind === "security" ? "security" : "civ"));
+        const standLo = ped.armed ? 7.5 : 5.5, standHi = ped.armed ? 13 : 9.5;
+        if (d < standLo && d > 0.05) {
+          const ux = (ped.pos.x - ped.rage.pos.x) / d, uz = (ped.pos.z - ped.rage.pos.z) / d;
+          ped.target.set(ped.pos.x + ux * 3, 0, ped.pos.z + uz * 3);
+          spd = ped.baseSpeed * 0.55;
+          ped._combatFace = ped.rage;
+        } else if (d > standHi) {
+          ped.target.set(ped.rage.pos.x, 0, ped.rage.pos.z);
+          spd = ped.baseSpeed * 0.7;
+          ped._combatFace = ped.rage;
+        } else {
+          spd = 0;
+          faceTo(ped, ped.rage.pos.x, ped.rage.pos.z, 0.25);
+        }
+      } else {
       const IQ = iq();
       const prf = IQ && IQ.profile ? IQ.profile(ped) : null;
       // POSTURE (systems/combat_iq.js) — cover, the shooter token, the weapon's
@@ -7672,6 +7707,7 @@
           // Unarmed/melee brawlers keep facing their opponent while circling/stepping back
           if (goalD2 < (wasCf ? 5.5 : 4.0)) ped._combatFace = ped.rage;
         }
+      }
       }
     } else {
       if (ped._iqM && CBZ.combatIQ && CBZ.combatIQ.meleeReset) CBZ.combatIQ.meleeReset(ped);   // fight's over — drop the beat state

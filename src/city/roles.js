@@ -213,8 +213,9 @@
     if (role === "security") return GUARD[jobOf(p)] || "Security";
     const r = pedRole(p);
     if (r) return r;
-    if (p.vipTitle) return String(p.vipTitle);
-    if (p._milliTitle) return String(p._milliTitle);
+    const isKid = !!(p.child || (p.band && p.band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(p)));
+    if (!isKid && p.vipTitle) return String(p.vipTitle);
+    if (!isKid && p._milliTitle) return String(p._milliTitle);
     // a working man with something to sell you wears his trade
     if (CBZ.cityRoleVerbs && CBZ.cityRoleVerbs[jobOf(p)]) return cap(jobOf(p));
     return "";

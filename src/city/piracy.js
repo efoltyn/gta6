@@ -1121,6 +1121,8 @@
         // person nobody in the world was looking for; this says so instead.
         g.cityHostage = null; ped.hostage = false; ped.controlled = false;
         ped.alarmed = 8; ped.fear = 10;
+        if (CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(ped)) CBZ.verbs.release(ped, "set");
+        if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
         phone(pay && pay.kind === "state"
           ? "You're holding somebody the state won't buy. Put them down and run."
           : (pay && pay.kind === "broke"

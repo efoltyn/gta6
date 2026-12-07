@@ -726,9 +726,12 @@
   // ---- hostage: grab a ped at gunpoint as a shield / for ransom ----
   CBZ.cityTakeHostage = function (ped) {
     if (!ped || ped.dead || ped === g.cityPartner) return;
+    if (ped.child || (ped.band && ped.band !== "adult") || (CBZ.isProtectedActor && CBZ.isProtectedActor(ped))) return;
     const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     if (!armed) { CBZ.city.note("Need a gun to take a hostage.", 1.6); return; }
     if (g.cityHostage) { CBZ.city.note("You already have a hostage.", 1.4); return; }
+    // if you already had them in a bare-handed collar grab, release that restraint cleanly
+    if (ped.restraint && ped.restraint.state === "grappled") ped.restraint = null;
     g.cityHostage = ped; ped.controlled = true; ped.hostage = true; ped.fear = 10; ped.rage = null;
     // A HUMAN SHIELD, not a man walking behind you: he is pulled in with his
     // back to you, your forearm across his throat, the gun hand free, and he
@@ -737,6 +740,7 @@
     CBZ.cityRelShift(ped, "intimidated", 1.5);   // grabbed at gunpoint → terror + grudge
     CBZ.city.big("HOSTAGE TAKEN");
     CBZ.cityCrime && CBZ.cityCrime(40, { x: ped.pos.x, z: ped.pos.z, type: "kidnapping" });
+    if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
   };
   function shieldOf(ped) {
     const v = CBZ.verbs, S = v && v.sessionOf ? v.sessionOf(ped) : null;
@@ -791,6 +795,108 @@
       if (CBZ.city.addHeat) CBZ.city.addHeat(-30);     // letting them go cools things slightly
     }
     if (ped.pos) CBZ.cityAlarm && CBZ.cityAlarm(ped.pos.x, ped.pos.z, 14, 1);
+    if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+  };
+
+  // ============================================================
+  //  HOSTAGE / GRABBED DETERRENCE — single source of truth.
+  //  When the player has a living person grabbed (gunpoint human shield OR
+  //  hand grab/carry/drag), most armed NPCs at most ranges HOLD FIRE and keep
+  //  a tense standoff instead of shooting straight through the hostage.
+  //  Snipers (counter-snipers, SWAT marksmen, any shooter with a sniper rifle)
+  //  CAN still take the precision shot and hit the player.
+  // ============================================================
+  const HOSTAGE_VERBS = { shield: 1, grab: 1, carry: 1, drag: 1 };
+  function isLivingHuman(p) {
+    return !!(p && !p.dead && !p.animal && p.kind !== "dog");
+  }
+  function isPlayerTarget(t) {
+    return !!(t && (t.isPlayer || t === CBZ.player || (CBZ.city && t === CBZ.city.playerActor)));
+  }
+  CBZ.cityPlayerHostage = function () {
+    const econ = g.mode === "city" || !!(CBZ.economyMode && CBZ.economyMode(g.mode));
+    if (!econ) return null;
+    const P = CBZ.player;
+    if (!P || P.dead || P.driving || P._aircraft) return null;
+    // 1) Gunpoint hostage (cityHostage) held on foot
+    const ch = g.cityHostage;
+    if (isLivingHuman(ch) && !ch._cbzSeat && !ch._inTrunk && !(CBZ.boardingHolds && CBZ.boardingHolds(ch))) {
+      if (shieldOf(ch)) return ch;
+      if (ch.pos && P.pos && Math.hypot(ch.pos.x - P.pos.x, ch.pos.z - P.pos.z) < 3.5) return ch;
+    }
+    // 2) Any living person actively held in your hands (shield / grab / carry / drag)
+    const v = CBZ.verbs, pa = CBZ.city && CBZ.city.playerActor;
+    const S = v && pa && v.sessionOf ? v.sessionOf(pa) : null;
+    if (S && S.a === pa && HOSTAGE_VERBS[S.verb] && !S.tFree && (S.phase !== "approach" || S.verb === "shield") && isLivingHuman(S.t)) {
+      return S.t;
+    }
+    const H = CBZ.handVerbs && CBZ.handVerbs.held ? CBZ.handVerbs.held() : null;
+    if (H && isLivingHuman(H.t)) return H.t;
+    return null;
+  };
+  CBZ.cityIsSniper = function (shooter, opts) {
+    if (opts && opts.sniper) return true;
+    if (opts && opts.weapon && /sniper|marksman|barrett|svd|m24|awp/i.test(String(opts.weapon))) return true;
+    if (!shooter || typeof shooter !== "object") return false;
+    if (shooter.sniper || shooter._finSniper || shooter._protRole === "counter-sniper") return true;
+    if (shooter.weapon && /sniper|marksman|barrett|svd|m24|awp/i.test(String(shooter.weapon))) return true;
+    if (shooter.job && /sniper/i.test(String(shooter.job))) return true;
+    if (shooter.name && /sniper/i.test(String(shooter.name))) return true;
+    if (CBZ.combatIQ && CBZ.combatIQ.profile) {
+      try { const prf = CBZ.combatIQ.profile(shooter); if (prf && prf.cls === "sniper") return true; } catch (e) {}
+    }
+    return false;
+  };
+  CBZ.cityHostageDeters = function (shooter, target, opts) {
+    if (!isPlayerTarget(target)) return false;
+    const h = CBZ.cityPlayerHostage();
+    if (!h) return false;
+    if (shooter === h) return true;
+    // Snipers CAN still shoot & hit you even when you hold a hostage.
+    if (CBZ.cityIsSniper(shooter, opts)) return false;
+    // Police chopper, drive-bys, cops, non-sniper SWAT, security, guards, shopkeepers,
+    // officials and armed civilians all hold fire rather than shoot a hostage.
+    if (!shooter || typeof shooter !== "object" || (opts && (opts.chopper || opts.driveby))) return true;
+    if (shooter.kind === "cop" || shooter.kind === "security" || shooter.vendor ||
+        shooter._milliGuard || shooter._vipGuard || shooter._protUnit || !shooter.gang) {
+      return true;
+    }
+    // Gangsters: NEVER shoot when you are holding one of their own crew.
+    if (h.gang && shooter.gang === h.gang) return true;
+    // Even rival gangsters hold fire at almost all ranges; only an ultra-reckless
+    // psycho (<3.5 m, cleanly behind the player's back with hostage on the far side)
+    // risks pulling the trigger.
+    const P = CBZ.player;
+    if ((shooter.aggr || 0) >= 0.92 && shooter.pos && P && P.pos && h.pos) {
+      const sx = shooter.pos.x - P.pos.x, sz = shooter.pos.z - P.pos.z;
+      const sd = Math.hypot(sx, sz);
+      if (sd > 0.2 && sd < 3.5) {
+        const hx = h.pos.x - P.pos.x, hz = h.pos.z - P.pos.z;
+        const hd = Math.hypot(hx, hz);
+        if (hd > 0.05) {
+          const dot = (sx / sd) * (hx / hd) + (sz / sd) * (hz / hd);
+          if (dot < -0.45) return false;
+        }
+      }
+    }
+    return true;
+  };
+  const BARK_LINES = {
+    cop: ["Hold fire! He's got a hostage!", "Let them go! Nobody shoot!", "Drop the weapon and let them walk!", "Hold your fire — no clean shot!"],
+    security: ["Hold fire — they've got a hostage!", "Let them go! Easy!", "Don't hurt them — let them walk!"],
+    gang: ["Don't shoot — he's got somebody!", "Let them go!", "Drop them and walk away!"],
+    civ: ["Let them go!", "Don't hurt them!", "Put them down!"],
+  };
+  let lastHostageBarkT = -1e9;
+  CBZ.cityHostageBark = function (actor, kind) {
+    if (!actor || actor.dead || !CBZ.citySay) return;
+    const now = (typeof CBZ.now === "number") ? CBZ.now : Date.now();
+    if (now - lastHostageBarkT < 4200) return;
+    lastHostageBarkT = now;
+    const pool = BARK_LINES[kind] || BARK_LINES.cop;
+    const line = pool[((now / 97) | 0) % pool.length];
+    const col = kind === "cop" ? "#ffd27b" : "#ffe6b8";
+    try { CBZ.citySay(actor, line, col, { secs: 2.3 }); } catch (e) {}
   };
 
   // ---- when a controlled/partner ped dies, clean up + react ----
@@ -1486,7 +1592,7 @@
     // feet back on the ground take it up again
     const hostage = g.cityHostage && !g.cityHostage.dead ? g.cityHostage : null;
     if (hostage) {
-      const aboard = !!(hostage._cbzSeat || hostage._cbzArc) || (CBZ.boardingHolds && CBZ.boardingHolds(hostage));
+      const aboard = !!(hostage._cbzSeat || hostage._cbzArc || hostage._stowing) || (CBZ.boardingHolds && CBZ.boardingHolds(hostage));
       if (P.driving || P._aircraft || aboard) unholdHostage(hostage);
       else if (!shieldOf(hostage) && Math.hypot(hostage.pos.x - P.pos.x, hostage.pos.z - P.pos.z) < 3) holdHostage(hostage);
       if (!shieldOf(hostage)) follow(hostage, 1.2);

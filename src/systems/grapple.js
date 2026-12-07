@@ -892,8 +892,19 @@
     const v = VB(), pa = me();
     if (!v || !pa) return;
     const S = v.sessionOf(pa);
-    if (!S || S.a !== pa) return;
+    const gHost = CBZ.game && CBZ.game.cityHostage;
+    // Releasing a gunpoint hostage must also clear cityHostage, otherwise
+    // social.js's per-frame loop immediately re-grabs them on the next frame.
+    const isHostageHold = !!(S && S.a === pa && (S.verb === "shield" || (gHost && S.t === gHost)));
+    if (!S || S.a !== pa) {
+      if (!thrown && gHost && CBZ.cityReleaseHostage) CBZ.cityReleaseHostage(false);
+      return;
+    }
     if (thrown) {
+      if (isHostageHold && S.t) {
+        if (CBZ.game && CBZ.game.cityHostage === S.t) CBZ.game.cityHostage = null;
+        S.t.hostage = false; S.t.controlled = false; S.t.alarmed = 8; S.t.fear = 10;
+      }
       // what the landing does to him is the game's (Gang City: the street's
       // hurt and the assault it saw); chained onto whatever the hold carried
       const hk = HK(), oc = hk && hk.thrown ? hk.thrown(S.t) : null;
@@ -905,7 +916,13 @@
       v.release(S, "throw");
       CBZ.sfx && CBZ.sfx("ko");
       CBZ.shake && CBZ.shake(0.3);
-    } else v.release(S, "set");
+      if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+    } else if (isHostageHold && CBZ.cityReleaseHostage) {
+      CBZ.cityReleaseHostage(false);
+    } else {
+      v.release(S, "set");
+      if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+    }
   }
   let swingCombo = 0, lastSwing = -1e9;
   function landPunch(res) {
@@ -1031,11 +1048,10 @@
 
   /* ---- GANG CITY'S KEYS. E belongs to the city's interaction registry
      (city/interactions.js): HOLD E on a person is Grab (Pick up on a man who
-     is down), registered by city/restrain.js, and tap E on the man in your
-     hands is Drop. What is left for this file is the disaster game's other
-     two: a grab that HOLD E started ends when E comes up (set down), and LMB
-     with him in your hands throws him instead of throwing a punch. A drawn
-     gun keeps the trigger (you shoot from behind him). */
+     is down), registered by city/restrain.js, and once grabbed he STAYS in
+     your hands so you can use his interaction options (I J K L, tap E Drop,
+     hold E Cuff, F Put in car). LMB unarmed throws him; a drawn gun keeps
+     the trigger (you shoot from behind him). */
   function econOn() { return CBZ.economyMode ? CBZ.economyMode() : CBZ.game.mode === "city"; }
   function cityHands() {
     return econOn() && CBZ.game.state === "playing" && !CBZ.cityMenuOpen &&
@@ -1045,10 +1061,6 @@
   addEventListener("keyup", function (e) {
     if (String(e.key || "").toLowerCase() !== "e") return;
     eDown = false;
-    if (!econOn()) return;
-    const v = VB(), pa = me();
-    const S = v && pa ? v.sessionOf(pa) : null;
-    if (S && S.a === pa && S._byE && (S.verb === "grab" || S.verb === "carry" || S.verb === "drag")) release(false);
   });
   addEventListener("blur", function () { eDown = false; });
   document.addEventListener("mousedown", function (e) {
