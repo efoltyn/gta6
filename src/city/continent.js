@@ -2230,9 +2230,13 @@
         CBZ.onAlways(96, function () { if (CBZ.game && CBZ.game.mode !== "city") return; if (CBZ.groundRoadField.follow) CBZ.groundRoadField.follow(false); });
       }
     }
-    plate.receiveShadow = true;
     plate.name = "continent-underlay";
-    plate.renderOrder = -10;
+    // IMPORTANT: `plate` is a THREE.Group whose child meshes already carry
+    // `renderOrder = -10`. Do NOT set `plate.renderOrder = -10`: Three.js uses
+    // a Group's `renderOrder` as `groupOrder` (sorted before `renderOrder`),
+    // which caused every terrain tile (groupOrder -10) to draw BEFORE the sky
+    // dome (groupOrder 0, renderOrder -10000, depthTest: false) and get painted
+    // solid white/grey by the sky dome's lower hemisphere.
     plate.userData.terrain = true;         // farcull: backdrop class, never culled
     plate.userData.underlay = true;
     plate.userData.carvedTriangles = carvedTriangles;
