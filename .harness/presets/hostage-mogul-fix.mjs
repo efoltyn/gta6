@@ -2,7 +2,7 @@
    Tests and photographs all 4 behaviors side-by-side:
    1. Kids are never drafted/tagged "Mogul" or offered "Shake down $..." (and adult shakedown works cleanly)
    2. Grabbing a hostage at gunpoint shows YOUR HOSTAGE's options (Rob / Ransom / Throw / Execute / Let go), not bystanders
-   3. Bare-handed grab keeps options on the GRABBED person (Carry / Rob / Throw / Knock out / Drop), not bystanders
+   3. Bare-handed grab keeps options on the GRABBED person (Carry / Rob / Throw / Drop), not bystanders
    4. Cops, SWAT & gangsters hold fire in a standoff when you hold a hostage, while a sniper can still shoot & hit you */
 
 const subjects = [
@@ -21,7 +21,7 @@ const subjects = [
   {
     id: "bare-grab-card",
     label: "3. Bare-Handed Grab Keeps Options On Grabbed Person",
-    focus: "Player grabbed a ped unarmed while a bystander stands directly in front of the camera. BEFORE: only Carry/Drop (or hijacked by bystander / dropped on E keyup). AFTER: #interact stays on the Grabbed person with Carry / Rob / Throw / Knock out / Drop.",
+    focus: "Player grabbed a ped unarmed while a bystander stands directly in front of the camera. BEFORE: only Carry/Drop (or hijacked by bystander / dropped on E keyup). AFTER: #interact stays on the Grabbed person with Carry / Rob / Throw / Drop.",
     shot: "bare-grab-card",
   },
   {

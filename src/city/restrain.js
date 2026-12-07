@@ -432,23 +432,6 @@
     }
     I.refresh();
   }
-  function koHeld(p) {
-    if (!p || p.dead) return;
-    const fx = CBZ.player ? CBZ.player.pos.x : p.pos.x, fz = CBZ.player ? CBZ.player.pos.z : p.pos.z;
-    clearHeldHostage(p);
-    letGo(p, "drop");
-    if (CBZ.sfx) CBZ.sfx("punch");
-    if (CBZ.shake) CBZ.shake(0.22);
-    if (CBZ.cityKOPed) {
-      CBZ.cityKOPed(p, fx, fz);
-    } else {
-      p.ko = Math.max(p.ko || 0, 9);
-      if (CBZ.body && CBZ.body.hit) CBZ.body.hit(p, { fromX: fx, fromZ: fz, force: 3.5, knockdown: 3 });
-    }
-    seen(p, p.kind === "cop" ? 70 : 40, "assault");
-    if (CBZ.cityAlarm && p.pos) CBZ.cityAlarm(p.pos.x, p.pos.z, 12, 0.8, pa());
-    I.refresh();
-  }
   function heldTouchSet(S) {
     const p = S && S.t;
     if (!p || p.dead) return null;
@@ -464,7 +447,6 @@
       }
       out.push({ id: "throw", label: thWord, fn: () => { if (CBZ.grapple) CBZ.grapple.release(true); } });
       if (gun) out.push({ id: "execute", label: "Execute", fn: () => executeHeld(p) });
-      else out.push({ id: "ko", label: "Knock out", fn: () => koHeld(p) });
       out.push({ id: "letGo", label: "Let go", fn: () => { if (CBZ.cityReleaseHostage) CBZ.cityReleaseHostage(false); else if (CBZ.grapple) CBZ.grapple.release(false); } });
       return out;
     }
@@ -476,8 +458,6 @@
       }
       if (gun && p.kind !== "cop" && !p.vendor && p !== g.cityPartner) {
         out.push({ id: "hostage", label: "Hostage", fn: () => { clearHeldHostage(p); if (CBZ.cityTakeHostage) CBZ.cityTakeHostage(p); } });
-      } else if (!((p.ko || 0) > 0)) {
-        out.push({ id: "ko", label: "Knock out", fn: () => koHeld(p) });
       }
       out.push({ id: "setDown", label: "Drop", fn: () => { if (CBZ.grapple) CBZ.grapple.release(false); } });
       return out;
@@ -1132,7 +1112,7 @@
   // THE MAN IN YOUR HANDS owns the card (both bare-handed grab/carry/drag and
   // a gunpoint human-shield hostage): tap E lets him go / drops him; hold E
   // ties him; I J K L show everything you can do to HIM (Rob, Ransom, Throw,
-  // Carry, Knock out, Execute); F near a car puts him in the back/trunk.
+  // Carry, Execute); F near a car puts him in the back/trunk.
   function heldNow() { const H = HV(); return H ? H.held() : null; }
   function heldTarget() {
     const H = heldNow();
@@ -1218,12 +1198,6 @@
     canShow: (p, ctx) => !p.dead && ctx.gunDrawn && (isHostage(p) || (heldTarget() && heldTarget().kind === "hold")),
     label: "Execute",
     onSelect: (p) => executeHeld(p),
-  });
-  I.register("pedheld", {
-    id: "rs-hand-ko", slot: "l", prio: 70, bad: true,
-    canShow: (p, ctx) => !p.dead && !ctx.gunDrawn && !((p.ko || 0) > 0) && (isHostage(p) || (heldTarget() && heldTarget().kind === "hold")),
-    label: "Knock out",
-    onSelect: (p) => koHeld(p),
   });
 
   // ---- CUFFED: march / halt / stuff / cut loose ----
