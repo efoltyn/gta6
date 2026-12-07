@@ -69,7 +69,11 @@
   function h01(a, b, s) { return CBZ.hash01 ? CBZ.hash01(a, b, s) : ((Math.sin(a * 12.9898 + b * 78.233 + s) * 43758.5453) % 1 + 1) % 1; }
   function hashStr(s) { s = String(s || ""); let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
   function cap(s) { s = String(s || ""); return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
-  function surname(n) { const a = String(n || "").trim().split(/\s+/); return a[a.length - 1] || ""; }
+  function surname(n) {
+    const a = String(n || "").trim().split(/\s+/);
+    const s = a[a.length - 1] || "";
+    return /^(president|player|the|chief|sir)$/i.test(s) ? "" : s;
+  }
   function Pz() { return CBZ.presidency || null; }
   function seat() { const p = Pz(); try { return p && p.seat ? p.seat() : null; } catch (e) { return null; } }
   function status() { const p = Pz(); try { return p && p.status ? p.status() || {} : {}; } catch (e) { return {}; } }
@@ -81,7 +85,7 @@
     if (O && O.identityOf) { try { const i = O.identityOf("player"); if (i && i.name) return i.name; } catch (e) {} }
     return (g.playerName || (CBZ.player && CBZ.player.name)) || "the President";
   }
-  function presTitle() { return "President " + surname(playerName()); }
+  function presTitle() { const sn = surname(playerName()); return sn ? "President " + sn : "The President"; }
   function news(h, o) { const N = CBZ.news; if (N && N.push) { try { return N.push(h, o || {}); } catch (e) {} } return false; }
   function approval() { const h = seat(); return h && h.rec && isFinite(h.rec.approval) ? h.rec.approval : 50; }
 
@@ -246,6 +250,15 @@
       case "refuse-concede": return P.act("insult", Object.assign(base, { target: (rivalParty() || {}).id || "D", how: "refuses to concede", news: false, headline: null }));
       case "concede": return P.act("praise", Object.assign(base, { target: (rivalParty() || {}).id || "D", how: "concedes", news: false, headline: null }));
       case "martial-law": { const r = press("martial"); return r && r.ok ? r : press("emergency"); }
+      case "crisis": {
+        const res = P.act("policy", Object.assign(base, { verbWord: o.verbWord || "crisis", vec: o.vec || {} }));
+        if (o.scandal) {
+          const pr = politicsRec();
+          if (pr) pr.scandal = clamp((+pr.scandal || 0) + o.scandal, 0, 100);
+        }
+        if (o.shock && seat() && CBZ.approvalShock) { try { CBZ.approvalShock(seat().id, o.shock); } catch (e) {} }
+        return res;
+      }
       case "policy": return o.order ? press(o.order) : { ok: false, why: "No order." };
       case "resign": return fallbackAct("resign", o);
       default: return P.act(kind, Object.assign(base, o));
@@ -309,6 +322,15 @@
         if (!r.ok) { const r2 = press("emergency"); return r2.ok ? { ok: true, order: "emergency" } : { ok: false, why: r.why || r2.why }; }
         return { ok: true, order: "martial" };
       }
+      case "crisis": {
+        const res = P.act("policy", Object.assign(base, { verbWord: o.verbWord || "crisis", vec: o.vec || {} }));
+        if (o.scandal) {
+          const pr = politicsRec();
+          if (pr) pr.scandal = clamp((+pr.scandal || 0) + o.scandal, 0, 100);
+        }
+        if (o.shock && seat() && CBZ.approvalShock) { try { CBZ.approvalShock(seat().id, o.shock); } catch (e) {} }
+        return res;
+      }
       case "policy": return o.order ? press(o.order) : { ok: false, why: "No order." };
       case "resign": {
         const h = seat(); if (!h) return { ok: false, why: "You hold nothing." };
@@ -325,6 +347,12 @@
       case "promise": return { ok: true };
       case "apologise": { if (pol && pol.scandal > 0) pol.scandal = clamp(pol.scandal - 4, 0, 100); return { ok: true }; }
       case "rally": return { ok: true };
+      case "crisis": {
+        if (pol && o.scandal) pol.scandal = clamp((+pol.scandal || 0) + o.scandal, 0, 100);
+        if (o.shock && seat() && CBZ.approvalShock) { try { CBZ.approvalShock(seat().id, o.shock); } catch (e) {} }
+        if (o.force) forceUsed(o.force, o.verbWord || "crisis");
+        return { ok: true };
+      }
       case "concede": return { ok: true };
       default: return { ok: true };
     }
@@ -382,6 +410,23 @@
     const usedVerb = {};
     for (let i = 0; i < said.length; i++) usedVerb[said[i].verb + ":" + (said[i].tid || "")] = 1;
     const push = function (s) { if (!usedVerb[s.verb + ":" + (s.tid || "")]) out.push(s); };
+    // ---- the live national controversy (president_public.js)
+    const PP = CBZ.presidentPublic;
+    const CR = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
+    if (CR && Array.isArray(CR.addrStmts)) {
+      for (let i = 0; i < CR.addrStmts.length; i++) {
+        const cs = CR.addrStmts[i];
+        push({
+          verb: cs.verb || ("crisis" + i), kind: "crisis", tid: CR.id + ":" + cs.side,
+          target: { kind: "crisis", id: CR.id, name: CR.title },
+          crisisId: CR.id, crisisSide: cs.side, angerDelta: cs.anger || 0,
+          vec: cs.vec || {}, scandal: cs.scandal || 0, shock: cs.shock || 0, force: cs.force || 0,
+          verbWord: cs.verbWord || CR.id,
+          label: cs.label, line: cs.line, pleases: cs.pleases || "mine", heat: cs.heat || 5, w: 7.2,
+          headline: cs.headline,
+        });
+      }
+    }
     // ---- declare <party / group> illegal
     if (rv && !rv.banned) push({ verb: "ban", kind: "ban", tid: rv.id, target: { kind: "party", id: rv.id, name: rv.name },
       label: rv.name + " illegal", line: "The " + rv.name + " are an illegal organization. As of tonight, they are banned.",
@@ -497,10 +542,192 @@
   }
 
   // ============================================================
-  //  §4  ON AIR
+  //  §4  ON AIR — real broadcast crew (tripod cameras, studio softboxes,
+  //  blinking ON-AIR tally LEDs, camera operator, press room reactions)
   // ============================================================
   let CLOCK = 0;
   const A = { live: false, set: null, said: [], opts: null, beat: 0, waitT: 0, phase: null, staff: null, token: 0, startedAt: 0, reactT: 0 };
+  const CREW = { group: null, peds: [], tallies: [], flashes: [], flashT: 0 };
+  function arenaRoot() { const ar = CBZ.city && CBZ.city.arena; return (ar && ar.root) || null; }
+  function cmat(hex, o) {
+    if (CBZ.cmat) { try { return CBZ.cmat(hex, o); } catch (e) {} }
+    return new THREE.MeshLambertMaterial({ color: hex, emissive: (o && o.emissive) || 0, emissiveIntensity: (o && o.ei) || 1 });
+  }
+  function makeCameraRig(x, y, z, yaw) {
+    const g0 = new THREE.Group();
+    g0.position.set(x, y, z);
+    g0.rotation.y = yaw;
+    const black = cmat(0x1b1e24), metal = cmat(0x464c56), glass = cmat(0x112030, { emissive: 0x0b2540, ei: 0.5 });
+    // tripod legs splayed to the floor
+    const legG = new THREE.CylinderGeometry(0.016, 0.014, 1.38, 6);
+    for (let k = 0; k < 3; k++) {
+      const a = k * (Math.PI * 2 / 3) + 0.5;
+      const leg = new THREE.Mesh(legG, metal);
+      leg.position.set(Math.sin(a) * 0.24, 0.66, Math.cos(a) * 0.24);
+      leg.rotation.z = -Math.sin(a) * 0.28;
+      leg.rotation.x = Math.cos(a) * 0.28;
+      g0.add(leg);
+    }
+    // tripod head + broadcast camera body
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.18), metal);
+    head.position.set(0, 1.32, 0); g0.add(head);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, 0.44), black);
+    body.position.set(0, 1.48, 0); g0.add(body);
+    // matte box & telephoto barrel pointed along +z (toward speaker)
+    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.062, 0.24, 10), metal);
+    lens.rotation.x = Math.PI / 2; lens.position.set(0, 1.47, 0.28); g0.add(lens);
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.16, 0.08), black);
+    hood.position.set(0, 1.47, 0.41); g0.add(hood);
+    const glassM = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.02, 10), glass);
+    glassM.rotation.x = Math.PI / 2; glassM.position.set(0, 1.47, 0.40); g0.add(glassM);
+    // viewfinder on rear + top boom handle
+    const vf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.08), black);
+    vf.position.set(-0.08, 1.56, -0.22); g0.add(vf);
+    // bright red ON-AIR tally LED on top front
+    const tallyMat = new THREE.MeshBasicMaterial({ color: 0xff2424 });
+    const tally = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.045), tallyMat);
+    tally.position.set(0, 1.62, 0.22); g0.add(tally);
+    CREW.tallies.push(tallyMat);
+    return g0;
+  }
+  function makeLightStand(x, y, z, yaw) {
+    const g0 = new THREE.Group();
+    g0.position.set(x, y, z);
+    g0.rotation.y = yaw;
+    const metal = cmat(0x3a3f47), black = cmat(0x1a1c20);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 2.05, 6), metal);
+    pole.position.set(0, 1.02, 0); g0.add(pole);
+    for (let k = 0; k < 3; k++) {
+      const a = k * (Math.PI * 2 / 3);
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.42), metal);
+      foot.position.set(Math.sin(a) * 0.19, 0.08, Math.cos(a) * 0.19);
+      foot.rotation.y = a; g0.add(foot);
+    }
+    // softbox housing + warm glowing diffuser facing +z
+    const boxH = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.38, 0.18), black);
+    boxH.position.set(0, 2.05, 0); boxH.rotation.x = 0.22; g0.add(boxH);
+    const diffMat = new THREE.MeshBasicMaterial({ color: 0xfff3d4 });
+    const diff = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.32), diffMat);
+    diff.position.set(0, 2.03, 0.095); diff.rotation.x = 0.22; g0.add(diff);
+    CREW.flashes.push(diffMat);
+    return g0;
+  }
+  function postCrewPed(x, y, z, face, job) {
+    if (!CBZ.cityPostNpc) return null;
+    let ped = null;
+    try {
+      ped = CBZ.cityPostNpc(x, z, {
+        job: job || "camera operator", archetype: "worker", armed: false, aggr: 0.01, wealth: 0.5,
+        pin: true, floorY: y, face: face, outfit: 0x22262e, src: "address:crew",
+      });
+    } catch (e) { ped = null; }
+    if (ped) {
+      ped.organization = "state"; ped._stateStaff = true; ped._iOnly = true; ped._addrCrew = true;
+      CREW.peds.push(ped);
+    }
+    return ped;
+  }
+  function dropCrew() {
+    if (CREW.group) {
+      CREW.group.traverse(function (o) {
+        if (!o.isMesh) return;
+        if (o.geometry && !o.geometry._shared) { try { o.geometry.dispose(); } catch (e) {} }
+        if (o.material && !o.material._shared) { try { o.material.dispose(); } catch (e) {} }
+      });
+      if (CREW.group.parent) CREW.group.parent.remove(CREW.group);
+      CREW.group = null;
+    }
+    CREW.tallies.length = 0; CREW.flashes.length = 0; CREW.flashT = 0;
+    for (let i = 0; i < CREW.peds.length; i++) {
+      const p = CREW.peds[i];
+      if (!p || p.dead) continue;
+      if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); continue; } catch (e) {} }
+      try { if (p.group && p.group.parent) p.group.parent.remove(p.group); const L = CBZ.cityPeds; if (L) { const k = L.indexOf(p); if (k >= 0) L.splice(k, 1); } } catch (e) {}
+    }
+    CREW.peds.length = 0;
+  }
+  function buildCrew(set) {
+    dropCrew();
+    const root = arenaRoot();
+    if (!root || !window.THREE) return;
+    const grp = new THREE.Group();
+    grp.name = "address-broadcast-crew";
+    root.add(grp);
+    CREW.group = grp;
+    const R = rooms();
+    if (set === "desk") {
+      let rec = null;
+      for (let i = 0; i < R.length; i++) if (R[i] && R[i].key === "ovaloffice" && R[i].approach && R[i].landmarks && R[i].landmarks.presidentialDesk) { rec = R[i]; break; }
+      if (rec) {
+        const d = rec.landmarks.presidentialDesk, Ap = rec.approach, y = rec.floorY;
+        // camera vector: standing on the open carpet in front of the Resolute desk
+        // (clear of sofas/coffee table), lenses pointed directly at the President
+        const nx = Ap.nx, nz = Ap.nz, tx = Ap.tx, tz = Ap.tz;
+        const yaw = Math.atan2(nx, nz);
+        for (const s of [-0.92, 0.92]) {
+          const cx = d.x - nx * 2.25 + tx * s, cz = d.z - nz * 2.25 + tz * s;
+          grp.add(makeCameraRig(cx, y, cz, Math.atan2(d.x - cx, d.z - cz)));
+        }
+        for (const s of [-1.62, 1.62]) {
+          const lx = d.x - nx * 1.95 + tx * s, lz = d.z - nz * 1.95 + tz * s;
+          grp.add(makeLightStand(lx, y, lz, Math.atan2(d.x - lx, d.z - lz)));
+        }
+        postCrewPed(d.x - nx * 2.85 + tx * 0.92, y, d.z - nz * 2.85 + tz * 0.92, yaw, "camera operator");
+        postCrewPed(d.x - nx * 2.75 - tx * 0.92, y, d.z - nz * 2.75 - tz * 0.92, yaw, "broadcast producer");
+        return;
+      }
+    }
+    if (set === "podium") {
+      let rec = null;
+      for (let i = 0; i < R.length; i++) if (R[i] && R[i].key === "pressroom" && R[i].landmarks && R[i].landmarks.podium) { rec = R[i]; break; }
+      if (rec) {
+        const pod = rec.landmarks.podium, pen = rec.landmarks.pressPen;
+        const y = rec.floorY != null ? rec.floorY : ((pod.y || 0) - 0.36);
+        let fx = 0, fz = 1;
+        if (pen) {
+          const dx = pen.x - pod.x, dz = pen.z - pod.z, L = Math.hypot(dx, dz) || 1;
+          fx = dx / L; fz = dz / L;
+        }
+        const tx = fz, tz = -fx;
+        for (const s of [-1.25, 1.25]) {
+          const cx = pod.x + fx * 3.1 + tx * s, cz = pod.z + fz * 3.1 + tz * s;
+          grp.add(makeCameraRig(cx, y, cz, Math.atan2(pod.x - cx, pod.z - cz)));
+        }
+        for (const s of [-2.05, 2.05]) {
+          const lx = pod.x + fx * 2.3 + tx * s, lz = pod.z + fz * 2.3 + tz * s;
+          grp.add(makeLightStand(lx, y, lz, Math.atan2(pod.x - lx, pod.z - lz)));
+        }
+        const ox = pod.x + fx * 3.7 + tx * 1.25, oz = pod.z + fz * 3.7 + tz * 1.25;
+        postCrewPed(ox, y, oz, Math.atan2(pod.x - ox, pod.z - oz), "camera operator");
+        return;
+      }
+    }
+    // fallback wherever the player started an address
+    const P = player();
+    if (P && P.pos) {
+      const yaw = (CBZ.playerChar && CBZ.playerChar.group) ? CBZ.playerChar.group.rotation.y : 0;
+      const fx = Math.sin(yaw), fz = Math.cos(yaw), tx = fz, tz = -fx, y = P.pos.y || 0;
+      for (const s of [-0.9, 0.9]) {
+        const cx = P.pos.x + fx * 2.6 + tx * s, cz = P.pos.z + fz * 2.6 + tz * s;
+        grp.add(makeCameraRig(cx, y, cz, Math.atan2(P.pos.x - cx, P.pos.z - cz)));
+      }
+      const ox = P.pos.x + fx * 3.2 + tx * 0.9, oz = P.pos.z + fz * 3.2 + tz * 0.9;
+      postCrewPed(ox, y, oz, Math.atan2(P.pos.x - ox, P.pos.z - oz), "camera operator");
+    }
+  }
+  function pulseCrew() {
+    CREW.flashT = 0.28;
+    for (let i = 0; i < CREW.flashes.length; i++) CREW.flashes[i].color.setHex(0xffffff);
+  }
+  function tickCrew(dt) {
+    if (!CREW.group) return;
+    const blink = (Math.floor(CLOCK * 2.2) % 2) === 0;
+    for (let i = 0; i < CREW.tallies.length; i++) CREW.tallies[i].color.setHex(blink ? 0xff1e1e : 0x6b0b0b);
+    if (CREW.flashT > 0) {
+      CREW.flashT -= dt;
+      if (CREW.flashT <= 0) for (let i = 0; i < CREW.flashes.length; i++) CREW.flashes[i].color.setHex(0xfff3d4);
+    }
+  }
   function nearStaff() {
     const P = player(); if (!P || !P.pos) return null;
     const L = CBZ.cityPeds || [];
@@ -546,7 +773,8 @@
     A.set = opts.set || whereSet();
     A.startedAt = CLOCK; A.reason = opts.reason || null;
     A.staff = nearStaff();
-    staffSay(A.staff, "Cameras are ready, sir.");
+    buildCrew(A.set);
+    staffSay(A.staff || CREW.peds[0], "Cameras are rolling, sir. We are live on every network.");
     const F = CBZ.flags;
     const N = CBZ.news;
     if (N && N.live) N.live({ kind: "address", who: presTitle(), set: A.set, flag: F && F.home ? F.home() : null, title: "Address to the nation", line: "" });
@@ -587,13 +815,15 @@
     setLine(s.line);
     // THE ACT
     const o = { target: s.target, by: "president", via: "address", ideology: myParty().id, institution: s.institution || null, event: s.event || null,
-      place: s.place || null, order: s.order || null, line: s.line, headline: s.headline || null, rival: s.rival || null };
+      place: s.place || null, order: s.order || null, line: s.line, headline: s.headline || null, rival: s.rival || null,
+      vec: s.vec || null, scandal: s.scandal || 0, shock: s.shock || 0, force: s.force || 0, verbWord: s.verbWord || null };
     const r = act(s.kind, o);
     const rec = { verb: s.verb, kind: s.kind, tid: s.tid, target: s.target, line: s.line, heat: s.heat, pleases: s.pleases, headline: s.headline, result: r, ok: r.ok !== false };
     A.said.push(rec);
     S().said.push({ verb: s.verb, tid: s.tid, day: day() });
     if (S().said.length > 30) S().said.shift();
     afterAct(s, r);
+    pulseCrew();
     react(s, r);
     emit("address-statement", { verb: s.verb, kind: s.kind, target: s.target ? s.target.id : null, line: s.line, result: r, beat: A.beat });
     A.beat++;
@@ -605,6 +835,9 @@
   // the acts that put bodies on the street or move the seat
   function afterAct(s, r) {
     if (r && r.ok === false) return;
+    if (s.kind === "crisis" && CBZ.presidentPublic && typeof CBZ.presidentPublic.onCrisisAct === "function") {
+      try { CBZ.presidentPublic.onCrisisAct(s.crisisId, s.crisisSide, s.angerDelta || 0); } catch (e) {}
+    }
     if (s.verb === "rally") rally(s.place, { stolen: A.said.some(function (x) { return x.verb === "stolen"; }) });
     if (s.verb === "ban" && s.target && s.target.kind === "party") opposition("ban", s.target.name);
     if (s.verb === "martial") opposition("martial", null);
@@ -627,12 +860,18 @@
     return Math.round(clamp(n * (stolen ? 1.6 : 1), 400, 120000));
   }
   function slogansFor(stolen, side) {
-    // a name goes on a board only when it fits one (a plain surname)
+    // a name goes on a board only when it fits one (a plain surname, never "PRESIDENT")
     let sn = surname(playerName()).toUpperCase();
     if (!(sn.length <= 9 && /^[A-Z'-]+$/.test(sn))) sn = "";
-    if (side === "opposition") return ["NO KINGS", "RESPECT THE VOTE", sn ? sn + " OUT" : "NOT MY PRESIDENT", "NOT MY PRESIDENT", "NO DICTATOR"];
+    const PP = CBZ.presidentPublic;
+    const CR = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
+    if (side === "opposition") {
+      const base = CR && CR.proSlogans ? CR.proSlogans.slice(0, 3) : [];
+      return base.concat(["NO KINGS", "NO DICTATOR", sn ? sn + " OUT" : "IMPEACH NOW", "NOT MY PRESIDENT"]);
+    }
     if (stolen) return ["STOP THE STEAL", sn ? sn + " WON" : "WE WON", "COUNT LEGAL VOTES", "WE THE PEOPLE", "TAKE IT BACK"];
-    return ["FOUR MORE YEARS", sn ? "WE LOVE " + sn : "FOUR MORE YEARS", sn ? "I STAND WITH " + sn : "LAW AND ORDER", "LAW AND ORDER"];
+    const sup = CR && CR.supSlogans ? CR.supSlogans.slice(0, 3) : [];
+    return sup.concat(["FOUR MORE YEARS", sn ? "I STAND WITH " + sn : "LAW AND ORDER"]);
   }
   function colorOf(p) {
     const c = p && p.color;
@@ -650,8 +889,19 @@
     const G = loyalGroups().map(function (q) { return { id: q.id, name: q.name, share: q.share, color: q.color != null ? q.color : colorOf(me), cap: q.party === me.id ? 0.6 : 0.25, shirt: q.party === me.id ? 0.35 : 0.15 }; });
     const stolen = !!o.stolen || !!(CBZ.transfer && CBZ.transfer.state && /refused|session/.test(CBZ.transfer.state().phase || ""));
     const size = crowdSize(loyalGroups(), stolen);
-    const id = CBZ.mob.form({ at: P.at, face: P.face, size: size, side: "supporters", groups: G, slogans: slogansFor(stolen, "supporters"),
-      flag: CBZ.flags && CBZ.flags.home ? CBZ.flags.home() : null, violent: stolen ? 0.55 : 0.1, anger: stolen ? 0.6 : 0.3,
+    // if protesters already hold the Mansion pen, post loyalists across the
+    // avenue facing them so two rival crowds clash outside the gate instead of
+    // stacking on top of each other
+    let at = { x: P.at.x, z: P.at.z }, face = P.face;
+    if (P.id === "mansion" && CBZ.presidentPublic && CBZ.presidentPublic.protests && CBZ.presidentPublic.protests().length) {
+      const pen = CBZ.perimeter ? CBZ.perimeter.pen("execmansion") : null;
+      if (pen && pen.along && pen.out) {
+        at = { x: pen.at.x + pen.along.x * 20 + pen.out.x * 2, z: pen.at.z + pen.along.z * 20 + pen.out.z * 2 };
+        face = Math.atan2(-pen.along.x, -pen.along.z);
+      }
+    }
+    const id = CBZ.mob.form({ at: at, face: face, size: size, side: "supporters", groups: G, slogans: slogansFor(stolen, "supporters"),
+      flag: CBZ.flags && CBZ.flags.home ? CBZ.flags.home() : null, violent: stolen ? 0.55 : 0.18, anger: stolen ? 0.65 : 0.42,
       kind: stolen ? "march" : "rally", place: P.name,
       width: P.id === "capitol" ? 22 : 16 });
     if (!id) return null;
@@ -696,6 +946,7 @@
   }
   const CHEER = ["Yes!", "That's right!", "Finally!", "Tell them!", "About time."];
   const BOO = ["Boo!", "Liar!", "Unbelievable.", "Turn it off.", "Shame!"];
+  const PRESS_REACT = ["Mr. President! Is that even legal?!", "Breaking news, get that on the wire!", "Wait, are you serious right now?!", "Sir! Follow-up question!", "The whole country just heard that!"];
   function react(s, r) {
     const N = CBZ.news;
     const scr = N && N.screens ? N.screens() : [];
@@ -703,6 +954,25 @@
     const B = CBZ.cityBrain;
     const props = CBZ.presidentPublic && CBZ.presidentPublic.props;
     let watchers = 0, cheered = 0, booed = 0;
+    // live studio audience: press correspondents & broadcast crew right in the room
+    const Pl = player();
+    if (Pl && Pl.pos) {
+      let pressSpoke = 0;
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (!p || p.dead || !p.pos) continue;
+        if (p.job !== "press correspondent" && !p._addrCrew) continue;
+        if (Math.abs((p.pos.y || 0) - (Pl.pos.y || 0)) > 2.5) continue;
+        if (Math.hypot(p.pos.x - Pl.pos.x, p.pos.z - Pl.pos.z) > 14) continue;
+        watchers++;
+        if (p.group) p.group.rotation.y = Math.atan2(Pl.pos.x - p.pos.x, Pl.pos.z - p.pos.z);
+        if (p.job === "press correspondent" && pressSpoke < 2) {
+          pressSpoke++;
+          const line = PRESS_REACT[(hashStr(p.name || String(i)) + A.beat) % PRESS_REACT.length];
+          setTimeout(function () { if (CBZ.citySay && !p.dead) { try { CBZ.citySay(p, line, "#ffe4a8", 2.4); } catch (e) {} } }, 450 * pressSpoke);
+        }
+      }
+    }
     for (let k = 0; k < scr.length; k++) {
       const sc = scr[k];
       let here = 0;
@@ -745,6 +1015,7 @@
   function finish(cut) {
     if (!A.live) return null;
     A.live = false; A.phase = null; A.opts = null;
+    dropCrew();
     const N = CBZ.news;
     if (N && N.live) { try { N.live(null); } catch (e) {} }
     if (CBZ.campaignUI && CBZ.campaignUI.clearDialogue) { try { CBZ.campaignUI.clearDialogue(); } catch (e) {} }
@@ -806,16 +1077,11 @@
       },
       options: [{ id: "address-podium-go", slot: "e", label: "Address", onSelect: go }],
     });
-    I.registerZone({
-      id: "address-desk", kind: "addressdesk", radius: 1.8, prio: 8,
-      find: function (px, pz) {
-        if (A.live || !seat()) return null;
-        const q = deskPt(), P = player();
-        if (!q || !P || !P.pos || Math.abs((P.pos.y || 0) - (q.y || 0)) > 1.6) return null;
-        return Math.hypot(q.x - px, q.z - pz) < 1.8 ? { x: q.x, y: q.y, z: q.z, kind: "addressdesk" } : null;
-      },
-      options: [{ id: "address-desk-go", label: "Address", onSelect: go }],
-    });
+    // NOTE: no raw `address-desk` [E] zone on the Oval Office chair anymore —
+    // starting in the Oval Office should never prompt an empty-room speech on
+    // top of your head. TV addresses happen at the Press Briefing Room podium,
+    // or from the Oval Office when the Press Secretary / Whip / crisis folder
+    // sets up a real broadcast crew in front of the Resolute desk.
   }
 
   // ---- THE FRAME
@@ -825,7 +1091,9 @@
     wireBus(); wireZones();
     for (let i = LATER.length - 1; i >= 0; i--) if (CLOCK >= LATER[i].t) { const f = LATER[i].fn; LATER.splice(i, 1); try { f(); } catch (e) {} }
     if (POSED.length) tickPoses();
+    if (CREW.group && g.mode !== "city") dropCrew();
     if (!A.live) return;
+    tickCrew(dt);
     // the seat went (resigned, removed): the feed cuts
     if (!seat() && A.phase !== "closing") { finish(true); return; }
     if (A.phase === "choosing") return;

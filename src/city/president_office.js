@@ -93,10 +93,8 @@
   const CALL_GAP = 40;             // quiet seconds between calls
   const RING_PERIOD = 3.4;         // one trill burst every n seconds
   const FOLDERS_MAX = 3;
-  // a visitor speaks once he is across the room from the desk (the sofas and the
-  // coffee table stand between the staff aisle and the desk; a man stopped by
-  // them still says what he came to say)
-  const AIDE_TALK_R = 7.0;
+  // a visitor speaks once he reaches the front of the desk in center frame
+  const AIDE_TALK_R = 4.6;
   const DESK_TOP = 0.76;           // interior_programs.js's Resolute desk (the room publishes rec.deskTop)
   const THRONE_BACK = 1.12;        // the chair's centre behind the desk centre, along the frame
 
@@ -327,10 +325,10 @@
       open: DESK_L.open,
       // people: they come in at the office's staff door and stop in front of the desk
       aideSpawn: spawn,
-      // where a visitor stops to speak: the room's own spot by the desk (chiefSpot,
-      // on the lane the staff aisle feeds); 2 m in front of the desk was behind
-      // the coffee table, where nobody could get to
-      aideStand: lm.chiefSpot ? toLocal(rec, lm.chiefSpot.x, lm.chiefSpot.z) : { x: dl.x, z: dl.z - 2.05 },
+      // where a visitor stops to speak: on the open presidential rug in front of
+      // the Resolute desk, framed cleanly on both desktop and portrait mobile
+      // without sitting directly on the player's opening center crosshair
+      aideStand: { x: dl.x + 0.72, z: dl.z - 2.75 },
       // the secretary's post: the room's (outside the office door), in world coords
       secPostW: lm.secretaryPost ? { x: lm.secretaryPost.x, z: lm.secretaryPost.z } : toWorld(rec, -Math.min(4.25, half - 0.6), Math.max(1.4, portal.z - 2.0)),
       secLookW: lm.arrivalPortal ? { x: lm.arrivalPortal.x, z: lm.arrivalPortal.z } : toWorld(rec, 0, portal.z),
@@ -1150,6 +1148,25 @@
     const UI = CBZ.campaignUI;
     if (!UI || !UI.say || !by) { ignore(m, source); if (onDone) onDone(null); return; }
     const tok0 = SAY_TOKEN;
+    if (m.briefOnly) {
+      const done = function () {
+        if (tok0 !== SAY_TOKEN) return;
+        M.later.push({ at: CLOCK + 3.2, fn: function () { if (tok0 === SAY_TOKEN) clearSay(); } });
+        if (onDone) onDone("brief");
+      };
+      if (CBZ.sayThen) CBZ.sayThen(by, line, function (last) {
+        if (tok0 !== SAY_TOKEN) return;
+        if (CBZ.citySay && by && typeof by === "object") { try { CBZ.citySay(by, last, "#e8e2cf", 4.4); } catch (e) {} }
+        else { try { UI.say(who, last, [], meta); } catch (e) {} }
+        done();
+      });
+      else {
+        if (CBZ.citySay && by && typeof by === "object") { try { CBZ.citySay(by, line, "#e8e2cf", 4.4); } catch (e) {} }
+        else { try { UI.say(who, line, [], meta); } catch (e) {} }
+        done();
+      }
+      return;
+    }
     const ask = function (last) {
       if (tok0 !== SAY_TOKEN) return;          // another conversation took over
       let pr = null;
@@ -1691,7 +1708,9 @@
     }
     AIDE.ped = ped; AIDE.m = m; AIDE.phase = "enter"; AIDE.t = 0; AIDE.stuck = 0; AIDE.lastD = Infinity;
     AIDE.standW = st; AIDE.talking = false; AIDE.lent = lent;
-    AIDE.route = lent ? aisle(ped.pos, st).concat([{ x: st.x, z: st.z }]) : entryRoute(st);
+    AIDE.route = lent
+      ? (clearLine(ped.pos, st, rec.floorY, 0.42) ? [{ x: st.x, z: st.z }] : aisle(ped.pos, st).concat([{ x: st.x, z: st.z }]))
+      : entryRoute(st);
     AIDE.wp = 0;
     const w0 = AIDE.route[0];
     walkTo(ped, w0.x, w0.z);
@@ -2039,13 +2058,42 @@
     if (!list.length) return null;
     return list[Math.floor(h01(d * 7.13, salt, 5501) * list.length) % list.length];
   }
+  function crisisFolder(d) {
+    const PP = CBZ.presidentPublic;
+    const C = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
+    if (!C || !C.folder || M.flags.crisisSigned === C.id) return null;
+    const F = C.folder;
+    const apply = function (side) {
+      M.flags.crisisSigned = C.id;
+      const isYes = side === "yes";
+      const PM = CBZ.politics;
+      if (PM && typeof PM.act === "function") {
+        try { PM.act("policy", { by: "self", verbWord: C.id, vec: isYes ? F.yesVec : F.noVec, news: false }); } catch (e) {}
+      }
+      const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null, pol = w && w.politics;
+      if (pol) pol.scandal = Math.max(0, Math.min(100, (+pol.scandal || 0) + (isYes ? (F.yesScandal || 0) : (F.noScandal || 0))));
+      shock(isYes ? (F.yesShock || 0) : (F.noShock || 0));
+      news(isYes ? F.yesNews : F.noNews, { kind: "breaking", cat: "POLITICS", sub: isYes ? (F.yesSub || "") : (F.noSub || "") });
+      if (PP && typeof PP.onCrisisAct === "function") {
+        try { PP.onCrisisAct(C.id, side, isYes ? (F.yesAnger || 0) : (F.noAnger || 0)); } catch (e) {}
+      }
+    };
+    return {
+      id: "f:crisis:" + C.id + ":" + d, topic: "crisis:" + C.id, kind: "security", who: whoOf(F.role || "chief"),
+      memo: { dept: F.dept, subject: F.subject, body: F.body.slice(), rec: F.rec },
+      yes: { label: F.yesLabel, run: function () { apply("yes"); } },
+      no: { label: F.noLabel, run: function () { apply("no"); } },
+      noVerb: F.noLabel,
+      ifIgnored: function () { news(F.ignoredNews || ("White House stalls on " + C.title), { cat: "POLITICS" }); },
+    };
+  }
   function issueFolders(d) {
     if (M.folderDay === d) return;
     closeFolderDay();
     M.folderDay = d;
     if (!seated()) return;
     const n = h01(d * 3.3, 11, 7717) < 0.45 ? 3 : 2;
-    const gens = [secFolder, ecoFolder, peopleFolder];
+    const gens = [crisisFolder, secFolder, ecoFolder, peopleFolder];
     const got = [];
     for (let i = 0; i < gens.length; i++) { let m = null; try { m = gens[i](d); } catch (e) { m = null; } if (m) got.push(m); }
     // 2 or 3: drop the least urgent when the day is a two-folder day
@@ -2199,27 +2247,34 @@
     if (CBZ.presidentStaff && CBZ.presidentStaff.vacant && CBZ.presidentStaff.vacant("chief")) return null;
     M.chiefDay = day();
     const s = S();
+    const PP = CBZ.presidentPublic;
+    const C = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
     const bits = [];
-    if (first) bits.push("Welcome, Mr. President. Today's business is on your desk.");
-    else bits.push("Good morning, Mr. President.");
-    const sch = scheduleWords();
-    if (sch) bits.push(sch);
-    const wait = waitingCalls();
-    if (wait.length) bits.push(speaker(wait[wait.length - 1].who, false) + " is waiting on your call.");
-    else if (M.missed.length) {
-      const m = M.missed[M.missed.length - 1];
-      bits.push(m.missedLine || (speaker(m.who, false) + " tried to reach you and went ahead without you."));
+    if (first && C && C.chiefBrief) {
+      bits.push(C.chiefBrief);
+    } else {
+      if (first) bits.push("Welcome, Mr. President. Protesters are packing the front gate, and the press room is full downstairs.");
+      else bits.push("Good morning, Mr. President.");
+      const sch = scheduleWords();
+      if (sch) bits.push(sch);
+      const wait = waitingCalls();
+      if (wait.length) bits.push(speaker(wait[wait.length - 1].who, false) + " is waiting on your call.");
+      else if (M.missed.length) {
+        const m = M.missed[M.missed.length - 1];
+        bits.push(m.missedLine || (speaker(m.who, false) + " tried to reach you and went ahead without you."));
+      }
+      M.missed = wait;
+      if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "One folder went unsigned yesterday. It's been noticed." : M.flags.unsigned + " folders went unsigned yesterday. It's been noticed."); M.flags.unsigned = 0; }
+      const live = liveFolders();
+      if (!first && live) bits.push(live + (live === 1 ? " folder" : " folders") + " on your desk.");
+      if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The vote is on day " + s.election.voteDay + ".");
     }
-    M.missed = wait;
-    if (M.flags.unsigned) { bits.push(M.flags.unsigned === 1 ? "One folder went unsigned yesterday. It's been noticed." : M.flags.unsigned + " folders went unsigned yesterday. It's been noticed."); M.flags.unsigned = 0; }
-    const live = liveFolders();
-    if (!first && live) bits.push(live + (live === 1 ? " folder" : " folders") + " on your desk.");
-    if (s.election && s.election.voteDay != null && s.election.voteDay - s.day <= 2 && s.election.voteDay >= s.day) bits.push("The vote is on day " + s.election.voteDay + ".");
     return offer({
       id: "a:chief:" + day() + (first ? ":first" : ""), via: "aide", urgent: true, topic: "schedule", who: whoOf("chief"), expires: 200,
+      briefOnly: true,
       line: bits.join(" "),
-      yes: { label: "Take calls", reply: "I'll be down the hall." },
-      no: { label: "Hold calls", run: function () { M.holdUntil = CLOCK + 75; }, reply: "Nobody gets through for a few minutes." },
+      yes: { label: "Understood" },
+      no: { label: "Dismiss" },
     });
   }
 
@@ -2236,7 +2291,7 @@
       M.approvalMorning = null;
       // the headline itself arrives through presidency.js's big() -> news()
       M.later.push({ at: CLOCK + 1.0, fn: function () { if (M.folderDay !== day()) issueFolders(day()); } });
-      M.later.push({ at: CLOCK + 6.0, fn: function () { chiefVisit(true); } });
+      M.later.push({ at: CLOCK + 2.2, fn: function () { chiefVisit(true); } });
       M.lastCallEnd = CLOCK;       // first call no sooner than CALL_GAP after taking office
     });
     on("order", function (e) {
@@ -2278,7 +2333,7 @@
       if (e.phase && e.phase !== "start") return;
       M.counts.protests++;
       news((e.size ? e.size + " protesters" : "Protesters") + " march on the capital", { cat: "THE PEOPLE" });
-      if (seated()) commissionerCall(e);
+      if (seated() && CLOCK > 18) commissionerCall(e);
     });
     on("security", function (e) {
       if (e && e.level === "evac") news("Security alert at the Executive Mansion", { kind: "breaking", cat: "SECURITY" });
@@ -2341,25 +2396,36 @@
     const d = rec.landmarks.presidentialDesk, A = rec.approach;
     return { x: d.x + A.nx * THRONE_BACK, y: rec.floorY, z: d.z + A.nz * THRONE_BACK, heading: faceDoor(rec) };
   }
+  function spawnPoint(rec) {
+    const dp = deskPoint();
+    if (!dp || !rec) return dp;
+    const presGame = !!(CBZ.presGame && CBZ.presGame.on);
+    if (presGame) return dp;
+    const d = rec.landmarks.presidentialDesk, A = rec.approach;
+    return { x: d.x - A.nx * 1.10, y: rec.floorY, z: d.z - A.nz * 1.10, heading: dp.heading };
+  }
   function relocateToDesk(rec) {
-    const Pp = player(), dp = deskPoint();
-    if (!Pp || !Pp.pos || !dp || Pp.dead || Pp.driving) return false;
+    const Pp = player(), dp = deskPoint(), sp = spawnPoint(rec);
+    if (!Pp || !Pp.pos || !dp || !sp || Pp.dead || Pp.driving) return false;
     if (CBZ.propStand && (Pp._propSeat || Pp._propBed)) { try { CBZ.propStand(Pp, { instant: true }); } catch (e) {} }
-    // stand at the chair, then take it
+    const presGame = !!(CBZ.presGame && CBZ.presGame.on);
+    // Gang City starts the President ON HIS FEET right in front of the Resolute
+    // desk (clear of desk and chair, free to walk straight out to the gate or
+    // turn to the desk, zero "STAND UP" clutter). Standalone games/president.html
+    // keeps the seated FPS briefing start.
     const A = rec.approach;
-    const standX = dp.x - A.nx * 0.25, standZ = dp.z - A.nz * 0.25;
+    const standX = presGame ? dp.x - A.nx * 0.25 : sp.x, standZ = presGame ? dp.z - A.nz * 0.25 : sp.z;
     Pp.pos.set(standX, rec.floorY + 0.02, standZ);
     Pp.vy = 0; Pp.grounded = true;
     if (Pp._phys) { Pp._phys.air = false; Pp._phys.vx = Pp._phys.vz = Pp._phys.vy = 0; }
     const ch = CBZ.playerChar;
-    if (ch && ch.group) { ch.group.position.copy(Pp.pos); ch.group.rotation.y = dp.heading; }
-    if (CBZ.cam) { CBZ.cam.yaw = dp.heading + Math.PI; CBZ.cam.pitch = 0.16; }
-    let sat = false;
-    if (CBZ.propNearestSeat && CBZ.propSit) {
+    if (ch && ch.group) { ch.group.position.copy(Pp.pos); ch.group.rotation.y = sp.heading; }
+    if (CBZ.cam) { CBZ.cam.yaw = sp.heading + Math.PI; CBZ.cam.pitch = presGame ? 0.16 : 0.08; }
+    if (presGame && CBZ.propNearestSeat && CBZ.propSit) {
       try {
         const seat = CBZ.propNearestSeat(dp.x, dp.z, 0.9, rec.floorY);
-        if (seat) sat = !!CBZ.propSit(Pp, seat, { instant: true });
-      } catch (e) { sat = false; }
+        if (seat) CBZ.propSit(Pp, seat, { instant: true });
+      } catch (e) {}
     }
     SPAWN.lastReloc = CLOCK;
     return true;
@@ -2382,7 +2448,7 @@
     if (CLOCK > SPAWN.until) { SPAWN.pending = false; return; }
     if (!rec || !Pp || !Pp.pos || Pp.dead || Pp.driving) return;
     SPAWN.sessionChecked = true;
-    const dp = deskPoint();
+    const dp = spawnPoint(rec);
     const at = Math.abs(Pp.pos.y - rec.floorY) < 1.2 && Math.hypot(Pp.pos.x - dp.x, Pp.pos.z - dp.z) < 1.6;
     // HE GOT UP. Once he has sat in the chair, standing out of it or walking
     // is the player's own choice and the spawn is over. (This used to yank a
@@ -2390,8 +2456,9 @@
     // window back into the chair, up to five times: leave the floor, or go
     // 30 m, and you were at the desk again. Owner: "I literally can't get
     // out of the fucking Oval Office.")
-    if (at && Pp._propSeat) SPAWN.sat = true;
-    if (SPAWN.sat && (!Pp._propSeat || (Pp.speed || 0) > 0.1)) { SPAWN.pending = false; return; }
+    const presGame = !!(CBZ.presGame && CBZ.presGame.on);
+    if (at && (presGame ? Pp._propSeat : SPAWN.relocs > 0)) SPAWN.sat = true;
+    if (SPAWN.sat && ((presGame && !Pp._propSeat) || (Pp.speed || 0) > 0.1)) { SPAWN.pending = false; return; }
     if (at) {
       SPAWN.settle += dt;
       if (SPAWN.settle > 3.0) SPAWN.pending = false;       // he is at his desk and staying there
@@ -2669,9 +2736,10 @@
     const dp = deskPoint();
     const near = dp && Math.hypot(Pp.pos.x - dp.x, Pp.pos.z - dp.z) < 2.6;
     if (!near) return out;
+    const presGame = !!(CBZ.presGame && CBZ.presGame.on);
     const top = topFolder();
-    if (top) out.push({ id: "fold-open", label: liveFolders() > 1 ? "Folders " + liveFolders() : "Folder", run: function () { openFolder(topFolder()); } });
-    if (!M.ringing && seated() && (M.phoneQ.length || waitingCalls().length)) out.push({ id: "phone-call", label: "Call back", run: placeCall });
+    if (top && (presGame || Pp._propSeat)) out.push({ id: "fold-open", label: liveFolders() > 1 ? "Folders " + liveFolders() : "Folder", run: function () { openFolder(topFolder()); } });
+    if (!M.ringing && seated() && waitingCalls().length > 0) out.push({ id: "phone-call", label: "Call back", run: placeCall });
     return out;
   }
   CBZ.presidentOffice = {

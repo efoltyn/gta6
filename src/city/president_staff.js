@@ -546,16 +546,25 @@
   const PRESS = { lastAsk: -1e9, asked: {}, newsDay: -1 };
   function question() {
     const pol = politics(), h = seat(), WR = CBZ.warroom, D = CBZ.dissent;
+    const PP = CBZ.presidentPublic;
+    const C = PP && typeof PP.crisis === "function" ? (function () { try { return PP.crisis(); } catch (e) { return null; } })() : null;
     const ap = h && h.rec && h.rec.approval != null ? Math.round(+h.rec.approval) : 50;
     const sc = pol ? +pol.scandal || 0 : 0;
     let foe = null; try { foe = WR && WR.enemy ? WR.enemy() : null; } catch (e) { foe = null; }
     let st = 0; try { st = D && D.stage ? D.stage() : 0; } catch (e) { st = 0; }
-    if (foe) return { topic: "the war", line: "Mr. President! How long does this war go on?" };
-    if (sc >= 30) return { topic: "the scandal", line: "Sir! What did you know, and when?" };
+    if (PP && PP.recentGateForce && PP.recentGateForce() === "fire") {
+      return { topic: "the gate shooting", line: "Mr. President! Police opened fire on citizens outside your own gate. Do you have blood on your hands?" };
+    }
+    if (PP && PP.recentGateForce && PP.recentGateForce() === "gas") {
+      return { topic: "the tear gas", line: "Mr. President! Why did you tear-gas unarmed protesters in front of the Executive Mansion?" };
+    }
+    if (foe) return { topic: "the war", line: "Mr. President! How many more body bags before you end this war?" };
+    if (C && C.pressQ) return { topic: C.title, line: C.pressQ };
+    if (sc >= 30) return { topic: "the cover-up", line: "Sir! What did you know, and who are you protecting?" };
     if (ap < 35) return { topic: "his numbers", line: "You're at " + ap + " percent. Will you resign?" };
-    if (st >= 1) return { topic: "the protests", line: "Mr. President! Are you hearing the streets?" };
+    if (st >= 1) return { topic: "the protests", line: "Mr. President! Ten thousand people are outside your gate. Are you scared to face them?" };
     if (h && h.rec && (h.rec.treasury || 0) < 20000) return { topic: "the money", line: "Sir! Where did the money go?" };
-    return { topic: "the economy", line: "Mr. President! A question on the economy?" };
+    return { topic: "the economy", line: "Mr. President! Families can't pay rent, what's your answer?" };
   }
   function askQuestion(rp) {
     const UI = CBZ.campaignUI;

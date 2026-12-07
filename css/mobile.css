@@ -601,6 +601,7 @@ body.tveh-car #tveh #tvDial {
 /* while a vehicle layout is live: the on-foot cluster yields the corner, and
    the dial replaces the HUD's text speed + the floating flight readout */
 body.tveh-on #tbtns { display: none !important; }
+body.pres-seated-unarmed #tbtns { display: none !important; }
 body.tveh-on #cSpeed { display: none !important; }
 body.tveh-on #cityFlightHud { display: none !important; }
 

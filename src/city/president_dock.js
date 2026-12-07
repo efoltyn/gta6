@@ -95,14 +95,17 @@
       return { reading: true, out: out };
     }
     if (CBZ.cineBusy && CBZ.cineBusy() && !(O && O.busy && O.busy())) return { reading: false, out: out };   // a scene holds the lens
+    const inPresGame = !!(game() && game().state());
     let desk = [];
     if (O && O.deskVerbs) { try { desk = O.deskVerbs() || []; } catch (e) { desk = []; } }
     for (const v of desk) out.push(v);
     const folderOpen = desk.some(function (v) { return /^fold-(yes|no|down)$/.test(v.id); });
     if (!folderOpen && Bk && Bk.canOpen && Bk.canOpen() && nearDesk(P, O)) out.push({ id: "bk-open", label: "Briefing", run: function () { Bk.open(); } });
-    const sit = sitSeat(P, O);
+    // Only offer Sit on the touch dock in standalone president_game (where sitting at the desk IS the view),
+    // never cluttering Gang City's opening room with an extra floating pill.
+    const sit = inPresGame ? sitSeat(P, O) : null;
     if (sit) out.push({ id: "sit", label: "Sit", run: function () { if (CBZ.propSit) CBZ.propSit(CBZ.player, sit); } });
-    if (!folderOpen && game() && game().state()) out.push({ id: "map", label: "Map", run: openMap });
+    if (!folderOpen && inPresGame) out.push({ id: "map", label: "Map", run: openMap });
     return { reading: false, out: out };
   }
   function nearDesk(P, O) {
@@ -117,7 +120,16 @@
     try { return CBZ.propNearestSeat(dp.x, dp.z, 0.9, dp.y) || null; } catch (e) { return null; }
   }
 
+  function syncSeatedCombat() {
+    if (!document.body) return;
+    const P = CBZ.player;
+    const storm = !!(CBZ.presStorm && CBZ.presStorm.active && CBZ.presStorm.active());
+    const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
+    const hideCombat = !!(CBZ.touchMode && g.mode === "city" && g.state === "playing" && P && P._propSeat && !P.dead && !armed && !storm);
+    document.body.classList.toggle("pres-seated-unarmed", hideCombat);
+  }
   function render() {
+    syncSeatedCombat();
     const on = !!CBZ.touchMode && g.mode === "city" && g.state === "playing" && !MV.open;
     const r = on ? list() : { reading: false, out: [] };
     const show = r.out.length > 0;

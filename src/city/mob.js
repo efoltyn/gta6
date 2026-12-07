@@ -2517,6 +2517,39 @@
     list: function () { const out = []; for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) out.push(summary(MOBS[i])); return out; },
     near: function (x, z, r) { const m = nearestMob(x, z, r || 60); return m ? summary(m) : null; },
     setAnger: function (id, a) { const m = mobById(id); if (!m) return false; m.anger = clamp(+a || 0, 0, 1); return true; },
+    provoke: function (id, dAnger, dPressure) {
+      const m = mobById(id); if (!m) return false;
+      m.anger = clamp(m.anger + (+dAnger || 0), 0, 1);
+      if (dPressure) m.pressure = Math.max(0, m.pressure + (+dPressure || 0));
+      return true;
+    },
+    setSlogans: function (id, slogans, chants) {
+      const m = mobById(id); if (!m) return false;
+      if (Array.isArray(slogans) && slogans.length) {
+        m.slogans = slogans.slice();
+        for (let k = 0; k < m.agents.length; k++) {
+          const i = m.agents[k];
+          if (arole[i] === ROLE.sign) asign[i] = m.slogans[k % m.slogans.length];
+        }
+      }
+      if (Array.isArray(chants) && chants.length) m.chants = chants.slice();
+      return true;
+    },
+    advanceLine: function (lineId, speed) {
+      const L = lineById(lineId); if (!L || L.broken) return false;
+      L.advance = Math.max(0, +speed || 0);
+      if (L.advance > 0) L.gas = Math.max(L.gas | 0, 3);
+      return true;
+    },
+    ceaseFire: function (id) {
+      const m = mobById(id); if (!m) return false;
+      let n = 0;
+      for (let k = 0; k < LINES.length; k++) {
+        const L = LINES[k];
+        if (L.mob === m.id) { L.fireT = 0; L.advance = 0; n++; }
+      }
+      return n > 0;
+    },
     // where the crowd goes once it is through the door: {x, z, r}
     inside: function (id, at) { const m = mobById(id); if (!m || !at) return false; m.insideAt = { x: +at.x, z: +at.z, r: +at.r || 10 }; return true; },
     lineOf: function (id) { const m = mobById(id); return m && m.line ? { id: m.line.id, kind: m.line.kind, broken: m.line.broken } : null; },

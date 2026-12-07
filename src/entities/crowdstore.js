@@ -948,6 +948,14 @@
   function runOver(x, z, r, speed, o) {
     o = o || {};
     if (live <= 0 || !(speed > 4)) return 0;
+    // routine law-abiding AI commuter traffic brakes for a crowd instead of
+    // mass-murdering protesters on the avenue; the player and reckless/hostile
+    // drivers stay fully lethal.
+    if (o.car && o.car.ai && !o.byPlayer && !o.car.player && !o.car.reckless && !o.car._attackCar) {
+      o.car.v = 0;
+      if (o.car.stopT != null) o.car.stopT = Math.max(o.car.stopT, 2.5);
+      return 0;
+    }
     ensureHash();
     const fp = o.car && o.car.pos ? footprint(o.car, _fpR) : null;
     const q = ++qid, R = fp ? Math.hypot(fp.hl + 0.6, fp.hw + 0.3) + 0.2 : (r || 1.7), salt = SEQ++;
@@ -1049,6 +1057,8 @@
     const lx = F.fz, lz = -F.fx;                  // the car's left-right axis
     let knocked = 0, real = 0;
     const ev = { byPlayer: !!c.player, by: c.player ? null : (c.npcDriver || null), fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
+    const routineAi = !!(c.ai && !c.player && !c.reckless && !c._attackCar);
+    let aiAhead = false;
     const c0x = Math.floor((mx - R) / CELL), c1x = Math.floor((mx + R) / CELL), c0z = Math.floor((mz - R) / CELL), c1z = Math.floor((mz + R) / CELL);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
       let rr = head[cellKey(cx, cz)];
@@ -1064,7 +1074,13 @@
             const side = Math.abs(s) > 0.12 ? (s > 0 ? 1 : -1) : (h01(rr, 5, 77) < 0.5 ? 1 : -1);
             if (Math.abs(s) < F.hw + 0.3 && a > -F.hl - 0.3 && a < F.hl + 0.35) {
               // ---- UNDER IT
-              if (sp > 6 && lf === ALIVE) { /* vehicles.js runOver has him this frame */ }
+              if (routineAi) {
+                // normal AI traffic yields and stops instead of flattening a protest
+                aiAhead = true;
+                const out = F.hw + 0.45 - Math.abs(s);
+                moveWorld(G, rr, lx * side * out, lz * side * out);
+                S.wx[rr] += lx * side * out; S.wz[rr] += lz * side * out;
+              } else if (sp > 6 && lf === ALIVE) { /* vehicles.js runOver has him this frame */ }
               else if (lf === ALIVE && (sp < 2.4 || S.prot[rr] || !(c.player || c.reckless || c.pullover || sp > 4.5))) {
                 // pushed aside: out to the hull's side, and he keeps stepping
                 const out = F.hw + 0.4 - Math.abs(s);
@@ -1090,12 +1106,17 @@
               // ---- IN ITS PATH: out of the lane, the near side
               // (a pavement crowd crossing on the walk signal is braked for by
               // the driver, never sent running: only a car that will not stop)
-              if (G.dodge || ((c.player || c.reckless || c.pullover) && sp > 3)) dodge(G, rr, lx * side, lz * side, F, a, 0.5 + Math.min(1, sp * 0.08), false);
+              if (routineAi && a < F.hl + Math.max(9, sp * 1.9)) aiAhead = true;
+              else if (G.dodge || ((c.player || c.reckless || c.pullover) && sp > 3)) dodge(G, rr, lx * side, lz * side, F, a, 0.5 + Math.min(1, sp * 0.08), false);
             }
           }
         }
         rr = nx_;
       }
+    }
+    if (aiAhead) {
+      c.v = Math.abs(c.v || 0) < 0.6 ? 0 : (c.v || 0) * 0.35;
+      if (c.stopT != null) c.stopT = Math.max(c.stopT, 2.0);
     }
     if (knocked) {
       const CS = CBZ.carStrike;
