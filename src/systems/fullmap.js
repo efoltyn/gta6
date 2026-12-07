@@ -3188,6 +3188,40 @@
         if (ICONS_V2()) pickAdd(mx, mz, 10, "chopper", "Police helicopter", "Hunting you", hp.x, hp.z);
       }
     }
+    // 5★ Military air threats: fighter jets, Apache gunship, inbound missiles
+    if (CBZ.cityAirThreats) {
+      const th = CBZ.cityAirThreats();
+      if (th) {
+        for (let k = 0; k < th.helis.length; k++) {
+          const h = th.helis[k];
+          const mx = p.x(h.x), mz = p.z(h.z);
+          ctx.save(); ctx.translate(mx, mz); ctx.rotate(performance.now() * 0.009);
+          ctx.strokeStyle = "#ff9234"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(10, 0); ctx.moveTo(0, -10); ctx.lineTo(0, 10); ctx.stroke(); ctx.restore();
+          ctx.fillStyle = "#ff9234"; ctx.beginPath(); ctx.arc(mx, mz, 3.2, 0, Math.PI * 2); ctx.fill();
+          if (ICONS_V2()) pickAdd(mx, mz, 11, "chopper", "AH-64 Gunship", "Military air support", h.x, h.z);
+        }
+        for (let k = 0; k < th.jets.length; k++) {
+          const fj = th.jets[k];
+          const mx = p.x(fj.x), mz = p.z(fj.z);
+          // fullmap is north-up (-Z = screen up), jet world forward = (sin h, cos h)
+          const rot = Math.atan2(Math.sin(fj.heading), -Math.cos(fj.heading));
+          ctx.save(); ctx.translate(mx, mz); ctx.rotate(rot);
+          ctx.fillStyle = "#ff5a36"; ctx.strokeStyle = "rgba(0,0,0,.8)"; ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(0, -9); ctx.lineTo(8, 5); ctx.lineTo(2.4, 3.2); ctx.lineTo(0, 7.5);
+          ctx.lineTo(-2.4, 3.2); ctx.lineTo(-8, 5); ctx.closePath();
+          ctx.fill(); ctx.stroke();
+          ctx.restore();
+          if (ICONS_V2()) pickAdd(mx, mz, 11, "fighter", "F-35 Fighter", "Air intercept (" + fj.phase + ")", fj.x, fj.z);
+        }
+        for (let k = 0; k < th.missiles.length; k++) {
+          const ms = th.missiles[k];
+          const mx = p.x(ms.x), mz = p.z(ms.z);
+          ctx.fillStyle = npulse > 0.5 ? "#fff48a" : "#ff3b30";
+          ctx.beginPath(); ctx.moveTo(mx, mz - 4.5); ctx.lineTo(mx + 4.5, mz); ctx.lineTo(mx, mz + 4.5); ctx.lineTo(mx - 4.5, mz); ctx.closePath(); ctx.fill();
+        }
+      }
+    }
     const job = CBZ.game.cityJob;
     if (job && job.dest) {
       // THE OBJECTIVE KEEPS ITS WORD. Everything else on this map went silent;

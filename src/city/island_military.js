@@ -570,14 +570,20 @@
     (FLEET.stands || []).forEach(function (q) { if (out.indexOf(q.id) < 0) out.push(q.id); });
     return out;
   }
-  function fleetEnsure() {
+  function isAirStand(q) {
+    return !!(q && q.s && (q.s.kind === "fighter" || q.s.kind === "heli" || q.s.kind === "bomber" || q.id === "jet" || q.id === "attackHeli" || q.id === "heli"));
+  }
+  function fleetEnsure(opts) {
     if (!FLEET.stands) return null;
+    if (opts && opts.airOnly) FLEET.airUrgent = true;
     if (FLEET.state !== "idle") return FLEET.promise;
     FLEET.state = "loading";
     const gen = FLEET.gen;
     FLEET.promise = CBZ.milModels.load(fleetIds()).then(function (got) {
       if (gen !== FLEET.gen) return;
       FLEET.queue = FLEET.stands.filter(function (q) { return got.indexOf(q.id) >= 0; });
+      // Put fighters/helis at the front so a 5-star scramble never waits behind 20 ground hulls
+      FLEET.queue.sort(function (a, b) { return (isAirStand(b) ? 1 : 0) - (isAirStand(a) ? 1 : 0); });
       FLEET.state = "building"; FLEET.buildT = 0;
     }).catch(function (e) {
       console.warn("[fort] the motor pool did not load:", e);
@@ -682,9 +688,13 @@
       if (FLEET.state === "ready") { fleetSleep(dt); return; }
       if (FLEET.state !== "building") return;
       // Pause synchronous ground-hull builds while flying >140 m or far from
-      // Fort Brandt (avoids 70-105 ms Bradley/Abrams camo stalls mid-flight).
+      // Fort Brandt (avoids 70-105 ms Bradley/Abrams camo stalls mid-flight) —
+      // EXCEPT when 5-star air defense requested airframes (`FLEET.airUrgent`):
+      // allow fighters & gunships at the head of the queue to finish building
+      // so 5-star interceptors actually scramble over downtown!
       const P2 = CBZ.player, B2 = CBZ._militaryBase;
-      if (P2 && P2._aircraft && P2.pos) {
+      const headAir = !!(FLEET.airUrgent && FLEET.queue.length && isAirStand(FLEET.queue[0]));
+      if (!headAir && P2 && P2._aircraft && P2.pos) {
         if (P2.pos.y > 140) return;
         if (B2) {
           const bdx = Math.max(B2.minX - P2.pos.x, 0, P2.pos.x - B2.maxX);

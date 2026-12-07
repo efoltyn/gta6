@@ -507,6 +507,9 @@
     return Math.min(1, Math.max(0.12, facingT / 0.25));
   };
   // MMB: look-back while driving/flying, shoulder swap on foot.
+  // [C] (hold): check-six rear view while flying ANY aircraft (works on trackpads too;
+  // replaces the old B-2 bomb-cam hijack that locked onto random ground impacts).
+  let lookBackKeyHeld = false;
   addEventListener("mousedown", function (e) {
     if (e.button !== 1 || !cam.locked) return;
     const P = CBZ.player;
@@ -514,6 +517,24 @@
     else if (CBZ.game && CBZ.game.mode === "city" && CBZ.CONFIG.CAM_SHOULDER_SWAP !== false) { e.preventDefault(); CBZ.camSetShoulder(); }
   });
   addEventListener("mouseup", function (e) { if (e.button === 1) CBZ.camLookBack(false); });
+  addEventListener("keydown", function (e) {
+    if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    if ((e.key || "").toLowerCase() !== "c") return;
+    const P = CBZ.player;
+    if (!P || !P._aircraft || P.dead || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cityMenuOpen) return;
+    e.preventDefault();
+    lookBackKeyHeld = true;
+    CBZ.camLookBack(true);
+  });
+  addEventListener("keyup", function (e) {
+    if ((e.key || "").toLowerCase() === "c" && lookBackKeyHeld) {
+      lookBackKeyHeld = false;
+      CBZ.camLookBack(false);
+    }
+  });
+  addEventListener("blur", function () {
+    if (lookBackKeyHeld) { lookBackKeyHeld = false; CBZ.camLookBack(false); }
+  });
 
   // ---- FEEL-CAM (de-lagged, real-time follow) -----------------------------
   // Two coupled feel fixes, both reversible via CBZ.feelCam (default ON):
@@ -630,9 +651,11 @@
     cam.pitch += e.movementY * SENS * sensMul;
     // driving/flying: a deliberate mouse glance suspends the behind-the-vehicle
     // auto-recenter for a beat (CAM_VEHICLE_FREELOOK), so you can actually look
-    // sideways at speed; it decays back to the chase ~0.8s after you stop.
+    // sideways (or scan the sky in a dogfight); flying holds slightly longer (1.8s).
     if (CBZ.CONFIG.CAM_VEHICLE_FREELOOK !== false && CBZ.player && (CBZ.player.driving || CBZ.player._aircraft) &&
-        (Math.abs(e.movementX) + Math.abs(e.movementY)) > 1) flT = 0.8;
+        (Math.abs(e.movementX) + Math.abs(e.movementY)) > 1) {
+      flT = CBZ.player._aircraft ? 1.8 : 0.8;
+    }
     // soft tier clamp, then a hard safety so |pitch| can never reach π/2
     const _pl = pitchLimits();
     cam.pitch = Math.max(_pl[0], Math.min(_pl[1], cam.pitch));
@@ -1355,12 +1378,10 @@
       camera.lookAt(_cineLook);
       return;
     }
-    // LIVE AIRCRAFT SHOT. The ordnance/mission layer may publish framing
-    // coordinates, but this shared module remains the sole camera transform
-    // writer. Unlike CBZ.cineCam this does not freeze the player or flight
-    // physics: it is a lens override while the aircraft keeps flying.
+    // LIVE AIRCRAFT SHOT. Disabled by default so no dormant cinematic camera
+    // ever hijacks dogfights; only runs when explicitly opted in and not looking back.
     let acv = null;
-    if (typeof CBZ.aircraftCinematicView === "function") {
+    if (CBZ.CONFIG.STRAT_BOMB_CINEMATIC === true && !lookBackHeld && typeof CBZ.aircraftCinematicView === "function") {
       try { acv = CBZ.aircraftCinematicView(); } catch (e) { acv = null; }
     }
     if (acv && acv.active && player._aircraft && !player.dead) {
@@ -1514,6 +1535,11 @@
       const ahead = craft && craft.cameraAhead != null ? craft.cameraAhead
         : hull ? Math.max(6.0, hLoa * 0.30) : 6.0 + CHASE_LEAD_GAIN * spK;
       const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
+      const gndAtCraft = craft ? (CBZ.aircraftSurfaceY ? CBZ.aircraftSurfaceY(px, pz) : (CBZ.floorAt ? CBZ.floorAt(px, pz) : 0)) : 0;
+      // An airborne aircraft (>12 m AGL) is NEVER inside a 1st-floor garage or
+      // dealership showroom — bypass the indoor ceiling-cap probe so flying a
+      // wide B-2 or fighter past a tower never collapses the boom into the wing.
+      const airborneCraft = !!(craft && !craft.onGround && (py - gndAtCraft) > 12);
       // INDOOR / BUILDING-CONTAINED VEHICLE CHASE: the classic outdoor GTA
       // chase sits 9.5m back and 10m up — on the 1st floor of a dealership,
       // garage, or Spire parking deck (3.0m ceiling) that parked the camera
@@ -1523,11 +1549,38 @@
       // wall, glass pane, and slab so the lens never leaves the building.
       let backEff = back, upEff = up, aheadEff = ahead;
       let lookUp = hull ? Math.max(0.6, (hull.deckY || 0) * 0.8) : 0.6;
-      let tx = px - cfx * backEff, ty = py + upEff, tz = pz - cfz * backEff;
+      // AIRCRAFT VERTICAL FREE-LOOK & PITCH FOLLOW: while flying, let vertical
+      // mouse look (cam.pitch during free-look) orbit up/down so you can scan
+      // the sky for chasing jets above/below, and gently recenter pitch behind
+      // the nose when free-look settles. Outside free-look, follow a fraction
+      // of craft.pitch so climbs/dives keep the airframe + horizon framed cleanly.
+      let airVertOff = 0, airLookVert = 0;
+      if (craft) {
+        const airFree = (flHold || flT > 0) && !lookBackHeld;
+        if (!airFree) {
+          cam.pitch += (0.14 - cam.pitch) * (1 - Math.exp(-3.2 * fdt));
+        } else {
+          cam.pitch = Math.max(-0.72, Math.min(0.68, cam.pitch));
+        }
+        const pitchDelta = cam.pitch - 0.14;
+        const craftP = craft.pitch || 0;
+        const boomLen = Math.hypot(backEff, upEff);
+        airVertOff = Math.sin(pitchDelta) * boomLen * 0.72 - Math.sin(craftP) * backEff * 0.42 * (1 - lookBackK);
+        airLookVert = -Math.sin(pitchDelta) * Math.max(14, aheadEff * 1.4) + Math.sin(craftP) * aheadEff * 0.65 * (1 - lookBackK);
+        // Check-six rear view in flight: flatten the look-down angle so holding
+        // [C] frames your airframe silhouette AND the sky behind your tail where
+        // chasing fighters are closing in, rather than staring down at the street.
+        if (airborneCraft && lookBackK > 0.005) {
+          upEff *= (1 - 0.54 * lookBackK);
+          airLookVert += lookBackK * 3.0;
+        }
+      }
+      let tx = px - cfx * backEff, ty = py + upEff + airVertOff, tz = pz - cfz * backEff;
+      if (airborneCraft) ty = Math.max(gndAtCraft + 2.5, ty);
       let pivY = py + (craft ? 2.0 : 1.42);
       let underRoof = false;
       _carCamAudit.clipped = false;
-      if (!hull) {
+      if (!hull && !airborneCraft) {
         const probeTop = py + up + 1.0;
         const ceilFree = clearDist(px, pivY, pz, px, probeTop, pz, 0.30);
         const hitCeil = ceilFree < (probeTop - pivY - 0.05);
@@ -1613,7 +1666,7 @@
       camera.position.z = smoothDamp(camera.position.z, tz, camV.z, posS, fdt);
       // Hard post-damp containment: SmoothDamp must never carry the lens across
       // a wall or above the ceiling during a fast turn, boarding, or doorway exit.
-      if (!hull) {
+      if (!hull && !airborneCraft) {
         if (carCeilCap < 1e8 && camera.position.y > carCeilCap) { camera.position.y = carCeilCap; camV.y.v = 0; }
         if (pullback(px, pivY, pz, camera.position, 0.28, 0.45)) {
           camV.x.v = camV.y.v = camV.z.v = 0;
@@ -1621,14 +1674,14 @@
         }
       }
       look.x = smoothDamp(look.x, px + cfx * aheadEff, lookV.x, lookSf, fdt);
-      look.y = smoothDamp(look.y, py + lookUp, lookV.y, lookSf, fdt);
+      look.y = smoothDamp(look.y, py + lookUp + airLookVert, lookV.y, lookSf, fdt);
       look.z = smoothDamp(look.z, pz + cfz * aheadEff, lookV.z, lookSf, fdt);
       camera.lookAt(look);
       if (shakeAmt > 0.001) {
         const s = shakeAmt;
         camera.position.x += (Math.random() - 0.5) * s;
         camera.position.y += (Math.random() - 0.5) * s;
-        if (!hull && (underRoof || _carCamAudit.clipped)) pullback(px, pivY, pz, camera.position, 0.24, 0.45);
+        if (!hull && !airborneCraft && (underRoof || _carCamAudit.clipped)) pullback(px, pivY, pz, camera.position, 0.24, 0.45);
         shakeAmt *= Math.pow(0.0006, sdt);
         if (shakeAmt < 0.01) shakeAmt = 0;
       }

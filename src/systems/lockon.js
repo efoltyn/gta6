@@ -117,7 +117,7 @@
   // air-to-air shot off a jet rail is snappy, vehicle pods sit in between.
   const PLATFORMS = {
     rpg:  { range: 280, acquire: Math.cos(8 * DEG),  keep: Math.cos(17 * DEG), lockT: 0.60, turnRate: 2.2, proxPad: 1.2 },
-    air:  { range: 430, acquire: Math.cos(11 * DEG), keep: Math.cos(25 * DEG), lockT: 0.35, turnRate: 4.2, proxPad: 2.2 },
+    air:  { range: 900, acquire: Math.cos(13 * DEG), keep: Math.cos(28 * DEG), lockT: 0.30, turnRate: 4.5, proxPad: 4.0 },
     tank: { range: 240, acquire: Math.cos(9 * DEG),  keep: Math.cos(18 * DEG), lockT: 0.50, turnRate: 3.2, proxPad: 1.5 },
     car:  { range: 240, acquire: Math.cos(9 * DEG),  keep: Math.cos(18 * DEG), lockT: 0.50, turnRate: 3.2, proxPad: 1.5 },
   };

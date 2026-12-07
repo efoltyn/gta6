@@ -1776,28 +1776,20 @@
     // ids for rotary and fixed wing because they are different fire geometries
     // and the audit should be able to say which one a player actually used.
     let fired = false;
-    if (CBZ.cityFireMissile) {
+    const hasLauncher = typeof CBZ.cityFireMissile === "function";
+    if (hasLauncher) {
       const site = craft.kind === "heli" ? "air:heli-missile" : "air:jet-missile";
-      // `fired` must be the launcher's OWN answer: a saturated missile pool
-      // returns false, and the old `fired = true` swallowed that, so the
-      // graceful fallback below could never run and the shot vanished.
-      try { fired = !!CBZ.cityFireMissile(mx, my, mz, dx, dy, dz, { byPlayer: true, site: site }); } catch (e) { fired = false; }
+      try {
+        fired = !!CBZ.cityFireMissile(mx, my, mz, dx, dy, dz, {
+          byPlayer: true, site: site, baseSpeed: craft.speed || 0,
+        });
+      } catch (e) { fired = false; }
+      if (!fired) return;   // pool saturated — never detonate a phantom blast 26 m ahead of the aircraft
     }
-    if (!fired) {
-      // graceful fallback: throw a forward-leading explosion so the weapon still
-      // "works" if the missile hook isn't wired. Lands ahead along the aim.
+    if (!hasLauncher) {
+      // graceful fallback ONLY when aircraft.js missile launcher is absent
       const reach = 26;
       const tx = mx + dx * reach, tz = mz + dz * reach;
-      // THE FALLBACK NAMES ITS ORDNANCE (systems/impactbus.js). It is a
-      // MISSILE that never left the rail, so it takes the "missile" row —
-      // scaled by 1.4/3.0 = 0.467, which reproduces this call's authored POWER
-      // exactly (3.0 x 0.467 = 1.4) while inheriting the row's 16 m radius
-      // instead of the 8 typed here. Net: same fireball intensity, reach
-      // 11.2 m -> 22.4 m. That is a growth and it is the intended direction —
-      // a saturated pool used to silently EAT the shot entirely (fixed in the
-      // ordnance wave), and the consolation prize for a shot that did fire
-      // should read like the weapon it stands in for, not like a firecracker.
-      // Degrade: flag off => the exact old line.
       if (CBZ.detonate && CBZ.CONFIG && CBZ.CONFIG.ORDNANCE_BUS_ALL !== false) {
         try {
           CBZ.detonate(tx, CBZ.blastSeatY ? CBZ.blastSeatY(tx, tz) : 1.0, tz, "missile",
@@ -2689,20 +2681,166 @@
     _hudEl = d;
     return d;
   }
+  // ---- AIR-COMBAT RWR / THREAT MARKER OVERLAY (pooled, zero-alloc) ----
+  // Shows chasing 5★ fighter jets and incoming hostile missiles while flying:
+  // on-screen diamond reticle + distance when in view, and directional red edge
+  // chevron when a bandit or missile is behind/flanking your aircraft.
+  const RWR_MAX = 6;
+  let _rwrWrap = null;
+  const _rwrSlots = [];
+  const _rwrProj = new THREE.Vector3();
+  const _rwrCamPos = new THREE.Vector3();
+  const _rwrCamDir = new THREE.Vector3();
+  const _rwrToTgt = new THREE.Vector3();
+  function ensureRwr() {
+    if (_rwrWrap) return _rwrWrap;
+    if (typeof document === "undefined" || !document.body) return null;
+    const w = document.createElement("div");
+    w.id = "cityAirRwr";
+    w.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:58;overflow:hidden;display:none;";
+    for (let i = 0; i < RWR_MAX; i++) {
+      const m = document.createElement("div");
+      m.style.cssText = "position:fixed;left:0;top:0;display:none;pointer-events:none;will-change:transform;";
+      const icon = document.createElement("div");
+      icon.style.cssText = "width:18px;height:18px;margin:0 auto;";
+      const lbl = document.createElement("div");
+      lbl.style.cssText = "font:700 10px/1.15 ui-monospace,Menlo,monospace;letter-spacing:.4px;" +
+        "text-align:center;white-space:nowrap;margin-top:2px;text-shadow:0 1px 2px #000,0 0 5px #000;";
+      m.appendChild(icon);
+      m.appendChild(lbl);
+      w.appendChild(m);
+      _rwrSlots.push({ el: m, icon: icon, lbl: lbl, lastMode: "" });
+    }
+    document.body.appendChild(w);
+    _rwrWrap = w;
+    return w;
+  }
+  function hideRwr() {
+    if (!_rwrWrap) return;
+    _rwrWrap.style.display = "none";
+    for (let i = 0; i < _rwrSlots.length; i++) _rwrSlots[i].el.style.display = "none";
+  }
+  function updateAirRwr(craft) {
+    if (!craft || craft.onGround || campaignActive() || !CBZ.cityAirThreats || !CBZ.camera) {
+      hideRwr();
+      return null;
+    }
+    const th = CBZ.cityAirThreats();
+    if (!th) { hideRwr(); return null; }
+    const items = [];
+    let inboundMsl = 0;
+    for (let i = 0; i < th.missiles.length; i++) {
+      const m = th.missiles[i];
+      if (!m || !m.inbound) continue;
+      inboundMsl++;
+      items.push({ kind: "msl", x: m.x, y: m.y, z: m.z, dist: m.dist, label: "MSL" });
+    }
+    for (let i = 0; i < th.jets.length; i++) {
+      const j = th.jets[i];
+      if (!j || j.dist > 1800) continue;
+      items.push({ kind: "jet", x: j.x, y: j.y, z: j.z, dist: j.dist, label: j.label || "F-35" });
+    }
+    if (!items.length) {
+      hideRwr();
+      return { jets: 0, inboundMsl: 0 };
+    }
+    const wrap = ensureRwr();
+    if (!wrap) return { jets: th.jets.length, inboundMsl: inboundMsl };
+    wrap.style.display = "block";
+    const cam = CBZ.camera;
+    const W = window.innerWidth || 1280, H = window.innerHeight || 720;
+    const padX = 52, padY = 58;
+    const halfW = W * 0.5, halfH = H * 0.5;
+    cam.getWorldPosition(_rwrCamPos);
+    cam.getWorldDirection(_rwrCamDir);
+    const pulse = 0.55 + 0.45 * Math.sin((CBZ.now || 0) * 16);
+
+    const n = Math.min(RWR_MAX, items.length);
+    for (let i = 0; i < RWR_MAX; i++) {
+      const sl = _rwrSlots[i];
+      if (i >= n) { sl.el.style.display = "none"; continue; }
+      const it = items[i];
+      _rwrToTgt.set(it.x - _rwrCamPos.x, it.y - _rwrCamPos.y, it.z - _rwrCamPos.z);
+      const inFront = _rwrToTgt.dot(_rwrCamDir) > 0;
+      _rwrProj.set(it.x, it.y, it.z).project(cam);
+      let sx = (_rwrProj.x * 0.5 + 0.5) * W;
+      let sy = (-_rwrProj.y * 0.5 + 0.5) * H;
+      if (!inFront) {
+        sx = W - sx;
+        sy = H - sy;
+        // push onto the viewport perimeter cleanly when directly behind
+        const dx0 = sx - halfW, dy0 = sy - halfH;
+        const mag = Math.hypot(dx0, dy0) || 1;
+        sx = halfW + (dx0 / mag) * (W + H);
+        sy = halfH + (dy0 / mag) * (W + H);
+      }
+      const onScreen = inFront && sx >= padX && sx <= W - padX && sy >= padY && sy <= H - padY;
+      const isMsl = it.kind === "msl";
+      const col = isMsl ? (pulse > 0.72 ? "#fff48a" : "#ff3b30") : "#ff5a36";
+
+      if (onScreen) {
+        const mode = isMsl ? "on-msl" : "on-jet";
+        if (sl.lastMode !== mode) {
+          sl.lastMode = mode;
+          sl.icon.style.cssText = isMsl
+            ? "width:14px;height:14px;margin:0 auto;border:2px solid #fff48a;transform:rotate(45deg);box-shadow:0 0 8px #ff3b30;"
+            : "width:18px;height:18px;margin:0 auto;border:2px solid #ff5a36;transform:rotate(45deg);box-shadow:0 0 6px rgba(255,60,30,.7);";
+        }
+        sl.icon.style.borderColor = col;
+        sl.el.style.transform = "translate(" + Math.round(sx) + "px," + Math.round(sy) + "px) translate(-50%,-50%)";
+      } else {
+        const vx = sx - halfW, vy = sy - halfH;
+        const ang = Math.atan2(vy, vx);
+        const maxX = halfW - padX, maxY = halfH - padY;
+        const scaleX = Math.abs(vx) > 1e-4 ? maxX / Math.abs(vx) : 1e9;
+        const scaleY = Math.abs(vy) > 1e-4 ? maxY / Math.abs(vy) : 1e9;
+        const sc = Math.min(1, scaleX, scaleY);
+        const ex = halfW + vx * sc, ey = halfH + vy * sc;
+        const deg = Math.round(ang * 180 / Math.PI) + 90;
+        if (sl.lastMode !== "off") {
+          sl.lastMode = "off";
+          sl.icon.style.cssText = "width:0;height:0;margin:0 auto;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:13px solid #ff5a36;filter:drop-shadow(0 0 4px #000);";
+        }
+        sl.icon.style.borderBottomColor = col;
+        sl.icon.style.transform = "rotate(" + deg + "deg)";
+        sl.el.style.transform = "translate(" + Math.round(ex) + "px," + Math.round(ey) + "px) translate(-50%,-50%)";
+      }
+      const distTxt = it.dist >= 1000 ? (it.dist / 1000).toFixed(1) + "km" : Math.round(it.dist) + "m";
+      sl.lbl.textContent = (isMsl ? "⚠ " : "") + it.label + " " + distTxt;
+      sl.lbl.style.color = col;
+      sl.el.style.opacity = isMsl ? (0.65 + 0.35 * pulse).toFixed(2) : "0.92";
+      sl.el.style.display = "block";
+    }
+    return { jets: th.jets.length, inboundMsl: inboundMsl };
+  }
+
   function drawHud(craft) {
     const el = hudEl(); if (!el) return;
-    if (!craft || campaignActive()) { el.style.display = "none"; return; }
+    if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); return; }
     const alt = Math.max(0, craft.pos.y - floorY(craft.pos.x, craft.pos.z));
     el.style.display = "block";
     const hpPct = craft.maxHp > 0 ? Math.round(100 * craft.hp / craft.maxHp) : 100;
-    const warning = craft.autorotating ? "  ↻" : (craft.stalled ? "  ↘" : "");
+    const rwr = updateAirRwr(craft);
+    let warning = craft.autorotating ? "  ↻" : (craft.stalled ? "  ↘" : "");
+    if (rwr && rwr.inboundMsl > 0) {
+      warning += "  ⚠ MISSILE";
+      el.style.borderColor = "rgba(255,68,54,0.85)";
+      el.style.color = "#ffd5cc";
+    } else if (rwr && rwr.jets > 0) {
+      warning += "  ▲" + rwr.jets + " F-35";
+      el.style.borderColor = "rgba(255,140,70,0.55)";
+      el.style.color = "#cfe6ff";
+    } else {
+      el.style.borderColor = "rgba(120,180,255,0.20)";
+      el.style.color = "#cfe6ff";
+    }
     // Instrument grammar, not a sentence: altitude, speed, ordnance, integrity.
     // No craft-name/ALT/SPD/MISSILES/HP label wall across the playfield.
     el.textContent = "↥" + alt.toFixed(0) + "m  ›" + (craft.speed || 0).toFixed(0) +
       (craft.armed === false ? "" : "  ◉" + craft.ammo + "/" + craft.maxAmmo) +
       "  ♥" + hpPct + "%" + warning;
   }
-  function hideHud() { if (_hudEl) _hudEl.style.display = "none"; }
+  function hideHud() { if (_hudEl) _hudEl.style.display = "none"; hideRwr(); }
 
   // ============================================================
   //  SELF-HEAL + RESET

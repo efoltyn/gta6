@@ -1616,6 +1616,9 @@
     if (!chopper || chopper.phase !== "orbit") return false;
     if (chopper._beamOccluded) return false;
     const P = CBZ.player; if (!P || P.dead) return false;
+    // A police searchlight helicopter cannot paint a fast jet/bomber streaking
+    // overhead out of its ground-search envelope.
+    if (P._aircraft && P._aircraft.kind !== "heli" && ((P._aircraft.speed || 0) > 58 || (P.pos.y || 0) > chopper.pos.y - 6)) return false;
     const dx = P.pos.x - chopper.pool.position.x, dz = P.pos.z - chopper.pool.position.z;
     const r = chopper.spotR * (P.crouch ? 0.7 : 1);
     if (dx * dx + dz * dz >= r * r) return false;       // beam pool isn't on you
@@ -1747,7 +1750,12 @@
     if (chopper.searchlight) chopper.searchlight.setVisible(false);
     else { if (chopper.cone) chopper.cone.visible = false; if (chopper.pool) chopper.pool.visible = false; }
     if (CBZ.sfx) CBZ.sfx("explosion");
-    if (CBZ.shake) CBZ.shake(0.4);
+    if (CBZ.shake && chopper && chopper.pos) {
+      const cam = CBZ.camera && CBZ.camera.position;
+      const cd = cam ? Math.hypot(chopper.pos.x - cam.x, chopper.pos.y - cam.y, chopper.pos.z - cam.z) : 0;
+      const att = 1 / (1 + (cd / 90) * (cd / 90));
+      if (att > 0.04) CBZ.shake(0.4 * att);
+    }
     // (no banner — the falling fireball IS the message; same rule as aircraft.js)
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(40);
     if (CBZ.cityFlavor) CBZ.cityFlavor("You shot down Air-1!", "#ff8b6b");
@@ -1824,7 +1832,12 @@
     if (CBZ.cityShatter) { try { CBZ.cityShatter(ix, iz, onRoof ? 12 : 8); } catch (e) {} }
     if (!onRoof && CBZ.cityScorch) { try { CBZ.cityScorch(ix, iz, 4.5); } catch (e) {} }   // burnt ground under the wreck
     if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(ix, iy, iz); } catch (e) {} }
-    if (CBZ.shake) CBZ.shake(0.6);
+    if (CBZ.shake) {
+      const shP = CBZ.player && CBZ.player.pos;
+      const shD = shP ? Math.hypot(ix - shP.x, iy - (shP.y || 0), iz - shP.z) : 0;
+      const shS = Math.max(0, 1 - shD / 140);
+      if (shS > 0.04) CBZ.shake(0.6 * shS * shS);
+    }
     crashKillPilot(ix, surf, iz);
     chopperRebuildT = 45 + Math.random() * 30;   // the force takes a while to field a replacement airframe
     despawnChopper();                            // pilot already detached/dead → release no-ops
@@ -2050,19 +2063,26 @@
     chopper.leaveT = 0;
     const lk = g.cityLastKnown;
     const SPEC = chopSpec();
-    // ---- POSTURE: search vs engaged -------------------------------------
-    // A police ship patrols HIGH and WIDE and only comes down to work a
-    // pursuit. `chopperEngage` is the question the guns and the paint test
-    // already ask (are you below me with a clear line), so the descent needs no
-    // second threat model — it is the same answer, used for altitude. The mix
-    // eases over ~3 s so the ship descends like an aircraft, not a lift.
-    const cx = lk ? lk.x : P.pos.x, cz = lk ? lk.z : P.pos.z;   // the orbit centre = last-known
+    // ---- FIXED-WING DOCTRINE: helicopters can NEVER catch a jet or bomber! ---
+    // If the player is airborne in a fast fixed-wing plane (>58 m/s or >125 m
+    // AGL), Air-1 holds urban overwatch at realistic rotorcraft speed/ceiling
+    // rather than climbing into flight levels or rubber-banding at Mach 1.
+    const pGnd = groundYForChopper(P.pos.x, P.pos.z);
+    const playerFastAir = !!(P._aircraft && P._aircraft.kind !== "heli" &&
+      ((P._aircraft.speed || 0) > 58 || ((P.pos.y || 0) - pGnd) > 125));
+    if (playerFastAir) {
+      if (!chopper._holdPt) chopper._holdPt = { x: lk ? lk.x : chopper.pos.x, z: lk ? lk.z : chopper.pos.z };
+    } else {
+      chopper._holdPt = null;
+    }
+    const cx = playerFastAir ? chopper._holdPt.x : (lk ? lk.x : P.pos.x);
+    const cz = playerFastAir ? chopper._holdPt.z : (lk ? lk.z : P.pos.z);
     // ...and it only comes DOWN when the suspect is actually under the ring it
     // would descend onto. A clear line of sight from 150 m is nearly always
     // true, so LOS alone would collapse the search posture the moment Air-1
     // arrived; if you have run clear of your last-known position it stays high
     // and keeps searching, which is the whole point of the high orbit.
-    const nearOrbit = Math.hypot(P.pos.x - cx, P.pos.z - cz) < SPEC.orbitRSearch * 1.35;
+    const nearOrbit = !playerFastAir && Math.hypot(P.pos.x - cx, P.pos.z - cz) < SPEC.orbitRSearch * 1.35;
     const engaged = nearOrbit && (chopperEngage(P) || (stars >= 4 && CBZ.cityChopperPaints && CBZ.cityChopperPaints()));
     chopper._eng = (chopper._eng || 0) + ((engaged ? 1 : 0) - (chopper._eng || 0)) * Math.min(1, dt * 0.75);
     const post = chopper._eng;
@@ -2076,12 +2096,14 @@
     const vOrb = SPEC.vSearch + (SPEC.v - SPEC.vSearch) * post;
     chopper.orbit += dt * (vOrb / Math.max(8, R));
     const tx = cx + Math.cos(chopper.orbit) * R, tz = cz + Math.sin(chopper.orbit) * R;
-    // Hold the posture's height and climb only for the roof directly under the
-    // next orbit point (or a player who genuinely climbed onto a tall roof).
-    const needY = (P.pos.y || 0) + 1.4 + CHOP_FIRE_MARGIN + 18;
+    // Hold the posture's height and climb only for rooftops or a player on a
+    // tall roof — strictly bounded by realistic helicopter tactical ceiling
+    // (~165 m AGL) so Air-1 never climbs to bomber altitudes.
     const localGround = groundYForChopper(tx, tz);
     const localRoof = roofYForChopper(tx, tz, 5);
-    const ty = Math.max(localGround + chopAgl(post), localRoof + chopRoofClear(), needY);
+    const maxCeilY = Math.max(localGround + 165, localRoof + 52);
+    const needY = playerFastAir ? 0 : Math.min(maxCeilY, (P.pos.y || 0) + 1.4 + CHOP_FIRE_MARGIN + 18);
+    const ty = Math.min(maxCeilY, Math.max(localGround + chopAgl(post), localRoof + chopRoofClear(), needY));
     const mdx = tx - chopper.pos.x, mdz = tz - chopper.pos.z;
     const md = Math.hypot(mdx, mdz);
     if (chopper.phase === "inbound") {
@@ -2091,14 +2113,19 @@
       chopper.pos.y += vy;
       if (md < 44 && Math.abs(chopper.pos.y - ty) < 22) {
         chopper.phase = "orbit";
-        if (chopper.searchlight) { chopper.searchlight.setAim(P.pos.x, P.pos.z); chopper.searchlight.setVisible(true); }
-        else { chopper.pool.position.set(P.pos.x, groundYForChopper(P.pos.x, P.pos.z) + 0.07, P.pos.z); chopper.pool.visible = true; chopper.cone.visible = true; }
+        if (chopper.searchlight) { chopper.searchlight.setAim(cx, cz); chopper.searchlight.setVisible(true); }
+        else { chopper.pool.position.set(cx, groundYForChopper(cx, cz) + 0.07, cz); chopper.pool.visible = true; chopper.cone.visible = true; }
       }
     } else {
-      // chase the orbit point at the orbit's own tangential speed
+      // HARD AIRSPEED CAP (<= SPEC.cruise): previously `(tx - pos) * lat` had
+      // zero velocity ceiling, letting Air-1 rubber-band at 240-420 m/s beside
+      // a B-2 or fighter jet. Now a helicopter can NEVER exceed real Vne.
       const lat = Math.min(1, dt * (vOrb / Math.max(R, 8)) * 1.6);
-      chopper.pos.x += mdx * lat;
-      chopper.pos.z += mdz * lat;
+      let sx = mdx * lat, sz = mdz * lat;
+      const sl = Math.hypot(sx, sz), maxStep = SPEC.cruise * dt;
+      if (sl > maxStep && sl > 1e-4) { sx = sx / sl * maxStep; sz = sz / sl * maxStep; }
+      chopper.pos.x += sx;
+      chopper.pos.z += sz;
       const dy = ty - chopper.pos.y;
       chopper.pos.y += Math.max(-SPEC.climb * dt, Math.min(SPEC.climb * dt, dy));
     }

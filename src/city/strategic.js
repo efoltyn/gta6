@@ -127,9 +127,10 @@
   // the payload state is invisible again, exactly as it shipped. See the long
   // note above drawPayloadHud() for WHY a toast could never have worked.
   if (CBZ.CONFIG.STRAT_PAYLOAD_FEEDBACK == null) CBZ.CONFIG.STRAT_PAYLOAD_FEEDBACK = true;
-  // HOLD-[C] B-2 bomb camera. The shared camera remains the sole transform
-  // writer; this module only publishes the moving shot target.
-  if (CBZ.CONFIG.STRAT_BOMB_CINEMATIC == null) CBZ.CONFIG.STRAT_BOMB_CINEMATIC = true;
+  // HOLD-[C] B-2 bomb camera is disabled by default so [C] acts as the standard
+  // aircraft rear-view (check-six) camera in dogfights instead of hijacking the
+  // lens into a front-facing ground shot. Flip true only for explicit bomb-cam demos.
+  if (CBZ.CONFIG.STRAT_BOMB_CINEMATIC == null) CBZ.CONFIG.STRAT_BOMB_CINEMATIC = false;
 
   function h01(x, z, s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.5; }
   function cm(hex, opts) { return CBZ.cmat ? CBZ.cmat(hex, opts) : (CBZ.mat ? CBZ.mat(hex, opts) : new THREE.MeshLambertMaterial({ color: hex })); }
@@ -728,7 +729,7 @@
       // because the note that used to teach it is deleted upstream. Never on
       // touch — CLAUDE.md forbids key glyphs there, and the touch layer's own
       // pills (CBZ.strategicPayloadCycle / strategicBombHold) say the words.
-      (_b2Legend > 0 && !CBZ.touchMode ? "   X:payload  B:drop (hold: carpet)  C:bomb cam (hold)" : "");
+      (_b2Legend > 0 && !CBZ.touchMode ? "   X:payload  B:drop (hold: carpet)  C:look back (hold)" : "");
   }
   // Append our group to the flight strip. Returns nothing; safe on every path.
   function drawPayloadHud(c, dt) {
@@ -1338,7 +1339,8 @@
   }
   CBZ.aircraftCinematicView = function () {
     const c = flyingB2();
-    if (!bombCine.active || !c || CBZ.CONFIG.STRAT_BOMB_CINEMATIC === false) return null;
+    if (!bombCine.active || !c || CBZ.CONFIG.STRAT_BOMB_CINEMATIC !== true) return null;
+    if (!bombs.length && !bombCine.hasImpact) return null;
     const hd = c.heading || 0;
     const fx = Math.sin(hd), fz = Math.cos(hd);
     const rx = Math.cos(hd), rz = -Math.sin(hd);
@@ -2312,7 +2314,7 @@
     if (!(CBZ.impact && CBZ.impact.hasFx && CBZ.impact.hasFx("nuke"))) {
       whiteout();
       if (CBZ.shake) { try { CBZ.shake(6); } catch (e) {} }
-      if (CBZ.doHitstop) { try { CBZ.doHitstop(0.22); } catch (e) {} }
+      if (CBZ.doHitstop && !(CBZ.player && CBZ.player._aircraft)) { try { CBZ.doHitstop(0.22); } catch (e) {} }
     }
     // ONE CALL. The row does the rest.
     detonate(x, y, z, "nuke", { byPlayer: opts.byPlayer !== false, by: opts.by });
@@ -3025,7 +3027,7 @@
   addEventListener("keydown", function (e) {
     if (e.defaultPrevented) return;                   // C4's capture handler may own B
     const k = (e.key || "").toLowerCase();
-    if (k !== "b" && k !== "x" && k !== "c") return;
+    if (k !== "b" && k !== "x") return;
     if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     if (!g || g.mode !== "city" || g.state !== "playing" || CBZ.cityMenuOpen) return;
     const craft = flyingB2();
@@ -3036,18 +3038,10 @@
       // airliner and the Raptor. Pressing [B] in one of them was silent, which
       // reads as a broken control rather than the wrong airframe. We do NOT
       // preventDefault here: the key still belongs to whoever else wants it.
-      if (k !== "c" && !e.repeat && CBZ.player && CBZ.player._aircraft) payloadFlash("NO BOMB BAY · TAKE THE B-2", 2.6);
+      if (!e.repeat && CBZ.player && CBZ.player._aircraft) payloadFlash("NO BOMB BAY · TAKE THE B-2", 2.6);
       return;                                         // only the B-2 owns these keys
     }
     e.preventDefault();
-    if (k === "c") {
-      if (!e.repeat && !_bombCamHeld) {
-        _bombCamHeld = true;
-        startBombCine(craft);
-        _b2Legend = 0;
-      }
-      return;
-    }
     if (k === "x") { if (!e.repeat) cyclePayload(); return; }
     if (e.repeat || _bHeld) return;
     _bHeld = true; _bT = 0; _bRan = false;
@@ -3055,11 +3049,6 @@
   });
   addEventListener("keyup", function (e) {
     const k = (e.key || "").toLowerCase();
-    if (k === "c" && _bombCamHeld) {
-      _bombCamHeld = false;
-      stopBombCine();
-      return;
-    }
     if (k !== "b" || !_bHeld) return;
     _bHeld = false; _bRan = false;
     if (run.active) { endRun("released"); return; }

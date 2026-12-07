@@ -150,11 +150,14 @@
     const P = CBZ.player;
     const A = CBZ.city && CBZ.city.arena; if (!A) return;
     // ZOOM FEEL: on foot you care about the block (tight); in a car you care
-    // about the next turns, more so the faster you go. Lerped at the radar's own
-    // 14Hz so the scale change reads as a gentle breathe, never a snap.
-    const car = P.driving && P._vehicle;
-    const spd = (car && Math.abs(car.v || 0)) || 0;
-    const targetR = car ? Math.min(190, 130 + spd) : 96;
+    // about the next turns; in an aircraft the radar opens wide enough to spot
+    // 5★ chasing fighter jets and incoming missiles hundreds of metres out.
+    const air = P && P._aircraft && !P._aircraft.destroyed ? P._aircraft : null;
+    const car = !air && P.driving && P._vehicle;
+    const spd = air ? Math.abs(air.speed || 0) : ((car && Math.abs(car.v || 0)) || 0);
+    const targetR = air
+      ? (air.kind === "heli" ? Math.min(340, 220 + spd * 1.4) : Math.min(680, 380 + spd * 1.1))
+      : (car ? Math.min(190, 130 + spd) : 96);
     viewR += (targetR - viewR) * 0.16;
     const R = viewR;
     const W = radar.width, H = radar.height;
@@ -515,11 +518,29 @@
     if (g && g.cityPartner && g.cityPartner.kidnapped && g.cityPartner.pos) blip(g.cityPartner.pos.x, g.cityPartner.pos.z, (x, y) => diamond(x, y, "#ff6bd0", 4 + pulse * 2), true);
 
     // ---- POLICE CHOPPER: at 3★+ it hunts you. Always rim-clamped with a bearing
-    //      so you know to get under cover. WHY this is here: it answers "why a
-    //      helipad" and visualises the air tier of the wanted ladder. ----
+    //      so you know to get under cover. ----
     if (wanted >= 3 && CBZ.cityChopperPos) {
       const hp = CBZ.cityChopperPos();
       if (hp) blip(hp.x, hp.z, (x, y) => { drawChopper(ctx, x, y, now); }, true);
+    }
+    // ---- 5★ MILITARY AIR THREATS: fighter jets, Apache gunship & incoming AAMs ----
+    if (CBZ.cityAirThreats) {
+      const th = CBZ.cityAirThreats();
+      if (th) {
+        for (let k = 0; k < th.helis.length; k++) {
+          const h = th.helis[k];
+          blip(h.x, h.z, (x, y) => { drawChopper(ctx, x, y, now, "#ff9234"); }, true);
+        }
+        for (let k = 0; k < th.jets.length; k++) {
+          const fj = th.jets[k];
+          const rot = Math.atan2(Math.sin(fj.heading - yaw), -Math.cos(fj.heading - yaw));
+          blip(fj.x, fj.z, (x, y, rim) => { drawFighter(ctx, x, y, rot, rim ? 5.6 : 6.8); }, true);
+        }
+        for (let k = 0; k < th.missiles.length; k++) {
+          const ms = th.missiles[k];
+          blip(ms.x, ms.z, (x, y) => { diamond(x, y, pulse > 0.5 ? "#fff48a" : "#ff3b30", 3.2 + pulse * 1.1); }, !!ms.inbound);
+        }
+      }
     }
 
     ctx.restore();   // drop circular clip
@@ -590,13 +611,29 @@
     if (aMax > 0) rimArc(ctx, cx, cy, r, Math.PI / 2 - GAP, -Math.PI / 2 + GAP, Math.max(0, Math.min(1, (P._armor || 0) / aMax)), "#5bb8ff");
   }
   // little top-down helicopter glyph with spinning rotor — reads as "air threat"
-  function drawChopper(ctx, x, y, now) {
+  function drawChopper(ctx, x, y, now, col) {
+    const c = col || "#ff5040";
     ctx.save(); ctx.translate(x, y); ctx.rotate(now * 9);
-    ctx.strokeStyle = "rgba(255,80,70,.95)"; ctx.lineWidth = 1.6;
+    ctx.strokeStyle = c; ctx.lineWidth = 1.6;
     ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.moveTo(0, -8); ctx.lineTo(0, 8); ctx.stroke();
     ctx.restore();
-    ctx.fillStyle = "#ff5040"; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 6.28); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 6.28); ctx.fill();
     ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+  // crisp swept-wing fighter jet chevron rotated along its heading on the radar
+  function drawFighter(ctx, x, y, rot, r) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+    ctx.fillStyle = "#ff5a36"; ctx.strokeStyle = "rgba(0,0,0,.75)"; ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.88, r * 0.55);
+    ctx.lineTo(r * 0.25, r * 0.35);
+    ctx.lineTo(0, r * 0.85);
+    ctx.lineTo(-r * 0.25, r * 0.35);
+    ctx.lineTo(-r * 0.88, r * 0.55);
+    ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   CBZ.cityHudDirty = function () { dirty = true; };

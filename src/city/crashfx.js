@@ -597,9 +597,11 @@
       try { CBZ.gorePour(x, y, z, Math.round(145 * power)); } catch (e) {}
     }
     if (CBZ.sfx) CBZ.sfx("ko");
-    if (CBZ.shake) CBZ.shake(Math.min(2.0, 0.9 + power * 0.4));
-    if (CBZ.doHitstop) CBZ.doHitstop(Math.min(0.22, 0.1 + power * 0.05));
-    if (player && CBZ.doSlowmo) CBZ.doSlowmo(0.4);
+    const flyingNow = !!(CBZ.player && CBZ.player._aircraft);
+    const splatAtt = PURE.shakeAtten(camDist(x, y != null ? y : 0.6, z), 20);
+    if (CBZ.shake && (player || splatAtt > 0.05)) CBZ.shake(Math.min(2.0, 0.9 + power * 0.4) * (player ? 1 : splatAtt));
+    if (!flyingNow && CBZ.doHitstop && (player || splatAtt > 0.25)) CBZ.doHitstop(Math.min(0.22, 0.1 + power * 0.05));
+    if (!flyingNow && player && CBZ.doSlowmo) CBZ.doSlowmo(0.4);
   };
 
   // ---- soft additive FIREBALL sprites (the good-looking explosion) ----
@@ -880,7 +882,8 @@
       }
       addScuff(x, z, catastrophic ? 3 : 1.4, catastrophic ? 9 : 5);   // a scuff/skid stain even on a hard (non-fatal) wall hit
       if (catastrophic) {
-        if (CBZ.shake) CBZ.shake(1.6);
+        const cAtt = PURE.shakeAtten(camDist(x, floorAt(x, z) + 0.7, z), 24);
+        if (CBZ.shake && cAtt > 0.03) CBZ.shake(1.6 * cAtt);
         // a clutch of small lingering flames + a thin smoke wisp so a wrecked car
         // looks like it's actually cooking, not just sparking for a frame.
         // LIFETIME STRETCHED (was 1.1-2.0s): the flame core lingers a couple of
@@ -1457,14 +1460,21 @@
        (systems/volfx.js heavyBlast). It used to be clamped to an RPG's look:
        a 2,000 lb Mk-84 drew a 2.7 m ball and 11 s of smoke. */
     const Wkg = o.W > 0 ? +o.W : 0;
-    const heavy = Wkg >= 4;
+    // Genuine mid-air airbursts (e.g. an AAM proximity-fusing on an aircraft in
+    // open sky) must NEVER spawn a 30-second heavy ground dust/soot pillar or
+    // concrete clods in empty air — render a crisp, fast-dissipating flak/flash
+    // airburst instead.
+    const airburst = !!o.airburst;
+    const heavy = !airburst && Wkg >= 4;
     // up a facade the dust is the wall's (concrete and plaster), not the road's
     const hDust = heavy && o.elevated && !o.surf ? DUST_WALL : dustTone;
     const sc = heavy ? Math.cbrt(Wkg / 0.9) : 1, ts = Math.sqrt(sc);
     o.vol = !!(V && V.blast(x, cy, z, {
-      P: P * Math.sqrt(Math.max(0.3, K.fire)), floorY: gy, kg: heavy ? Wkg : 0,
-      soot: [K.tone[0] * 0.75, K.tone[1] * 0.75, K.tone[2] * 0.75],
-      dust: heavy ? hDust : dustTone, nrm: o.snrm || o.nrm || null, dustOn: !o.elevated && K.dust > 0,
+      P: airburst ? Math.min(1.45, P * 0.72) : P * Math.sqrt(Math.max(0.3, K.fire)),
+      floorY: gy, kg: heavy ? Wkg : 0,
+      life: airburst ? 2.4 : undefined,
+      soot: airburst ? [0.16, 0.16, 0.17] : [K.tone[0] * 0.75, K.tone[1] * 0.75, K.tone[2] * 0.75],
+      dust: heavy ? hDust : dustTone, nrm: o.snrm || o.nrm || null, dustOn: !airburst && !o.elevated && K.dust > 0,
     }));
     if (K.light > 0) {
       if (heavy) flashPool.flash(x, cy + 0.6 + sc * 0.8, z, 3.4 * K.light * Math.min(2.2, P) * Math.min(3, ts), (24 + 12 * Math.min(3, P)) * Math.min(4.5, Math.pow(sc, 0.7)));
@@ -1986,10 +1996,10 @@
       const elevated = cy - gy > 6;
       const dir = blastDir(opts);
       const Wc = chargeOf(opts), nrm = blastNormal(opts);
-      const vo = { fxq: fxq, elevated: elevated, airburst: false, nrm: nrm, dir: dir, W: Wc, vol: false,
+      const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, W: Wc, vol: false,
         surf: surfTone(opts.surface), snrm: opts.surfNormal || null };
       blastVisual(x, gy, cy, z, Math.min(4.2, P), K, vo);
-      if (!elevated) blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol });
+      if (!elevated && !opts.airburst) blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol });
     }
     if (CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: byPlayer, cause: opts.cause || "airstrike" }); } catch (e) {} }
 
@@ -2546,9 +2556,10 @@
     //     the foot of the collapse stays — soot settling on pavement is real.
     addBlastWound(faceX, woundY, faceZ, fnx, 0, fnz, 60 + rng() * 30);
     queueMark(faceX + fnx * 1.2, faceZ + fnz * 1.2, Math.min(9, width * 0.5 + 2), floorAt(faceX + fnx * 1.2, faceZ + fnz * 1.2));
-    // (6) feedback — a heavy structural rumble (sound is owned by the caller's
-    // explosion; we add the felt shake of a section coming down).
-    if (CBZ.shake) CBZ.shake(Math.min(4.0, 2.4 + power));
+    // (6) feedback — a heavy structural rumble, distance-attenuated so a
+    // collapsing facade far below never jolts a flying cockpit.
+    const wrAtt = PURE.shakeAtten(camDist(faceX, woundY, faceZ), Math.max(28, width * 2));
+    if (CBZ.shake && wrAtt > 0.03) CBZ.shake(Math.min(4.0, 2.4 + power) * wrAtt);
     // (7) escalate the building's persistent damage state so the wall STAYS hurt.
     if (CBZ.cityDamageBuilding) { try { CBZ.cityDamageBuilding(faceX, woundY, faceZ, Math.min(3, power)); } catch (e) {} }
   };
