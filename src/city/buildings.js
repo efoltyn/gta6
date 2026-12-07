@@ -4920,6 +4920,7 @@
         for (const g of list) {
           const m = new THREE.Mesh(g, matD);
           m.name = "facade-beam";
+          m._cbzExterior = true;
           m.castShadow = false; m.receiveShadow = true;
           bgroup.add(m);
         }
@@ -4942,6 +4943,7 @@
         const n = boxes.length / 6;
         if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
+          m._cbzExterior = true;
           m.castShadow = false; m.receiveShadow = true;
           bgroup.add(m);
         } else {
@@ -4949,6 +4951,7 @@
             const g = new THREE.BoxGeometry(boxes[k + 3], boxes[k + 4], boxes[k + 5]);
             g.translate(boxes[k], boxes[k + 1], boxes[k + 2]);
             const m = new THREE.Mesh(g, matD);
+            m._cbzExterior = true;
             m.castShadow = false; m.receiveShadow = true; bgroup.add(m);
           }
         }
@@ -5215,6 +5218,7 @@
         const mm = emissive ? mat(col, { emissive: col, ei: 0.8 }) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
+        m._cbzExterior = true;
         m.castShadow = !emissive; m.receiveShadow = true;
         bgroup.add(m);
         return m;
@@ -5297,23 +5301,69 @@
           roundRecs.push([lx - r, lx + r, ly + h + 0.010, ly + h + 0.012, lz - r, lz + r], [lx - r, lx + r, ly - 0.012, ly - 0.010, lz - r, lz + r]);
         },
         cone: function (lx, ly, lz, r, h, col) { addMesh(new THREE.ConeGeometry(r, h + 0.012, 14), col, lx, ly + h / 2 - 0.006, lz); roundRecs.push([lx - r, lx + r, ly - 0.012, ly - 0.010, lz - r, lz + r]); },
+        // tapered prism/spire/bell frustum (seg=4 + rotY=PI/4 aligns flat faces with world axes)
+        frustum: function (lx, ly, lz, rTop, rBot, h, col, seg, rotY) {
+          const g = new THREE.CylinderGeometry(rTop, rBot, h + 0.016, seg || 4);
+          if (rotY) g.rotateY(rotY);
+          addMesh(g, col, lx, ly + h / 2 - 0.008, lz);
+        },
         // r128 SphereGeometry(radius, wSeg, hSeg, phiStart, phiLength, thetaStart, thetaLength)
         // — thetaLength = PI/2 gives the upper hemisphere (a real dome shell).
         dome: function (lx, ly, lz, r, col) {
           addMesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
         },
         lamp: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
-        // a clock face on one side of a belfry: disc + bezel + two hands
-        disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol) {
-          const bez = addMesh(new THREE.CylinderGeometry(r * 1.12, r * 1.12, 0.12, 20), handCol, lx, ly, lz);
-          const fc = addMesh(new THREE.CylinderGeometry(r, r, 0.16, 20), faceCol, lx, ly, lz);
-          for (const m of [bez, fc]) { if (horiz) m.rotation.x = Math.PI / 2; else m.rotation.z = Math.PI / 2; }
-          const hOff = horiz ? [0, 0, sg * 0.11] : [sg * 0.11, 0, 0];
-          const hr = addMesh(new THREE.BoxGeometry(horiz ? 0.09 : 0.06, r * 1.15, horiz ? 0.06 : 0.09), handCol,
-            lx + hOff[0], ly + r * 0.34, lz + hOff[2]);
-          const mn = addMesh(new THREE.BoxGeometry(horiz ? r * 1.2 : 0.06, 0.09, horiz ? 0.06 : r * 1.2), handCol,
-            lx + hOff[0], ly - r * 0.12, lz + hOff[2]);
-          hr.castShadow = mn.castShadow = false;
+        // a sculpted architectural clock face on one side of a clock stage:
+        // solid ivory backing (visible at all LOD distances), 3D bronze outer
+        // torus bezel, antique brass inner fillet ring, crisp Roman-numeral
+        // canvas dial with subtle warm night glow, and 3D joined 10:10 hands.
+        disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol, accentCol) {
+          const rotY = horiz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
+          const nx = horiz ? 0 : sg, nz = horiz ? sg : 0;
+          const brass = accentCol != null ? accentCol : 0xc5a358;
+          // 1. Solid ivory backing cylinder sunk into wall (stays crisp past far-LOD)
+          const backGeo = new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.16, 28);
+          backGeo.rotateX(Math.PI / 2);
+          if (rotY) backGeo.rotateY(rotY);
+          addMesh(backGeo, faceCol, lx + nx * 0.04, ly, lz + nz * 0.04);
+          // 2. Sculpted 3D bronze outer bezel torus + antique brass inner fillet ring
+          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), 10, 32);
+          if (rotY) bezGeo.rotateY(rotY);
+          addMesh(bezGeo, handCol, lx + nx * 0.125, ly, lz + nz * 0.125);
+          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), 8, 32);
+          if (rotY) rimGeo.rotateY(rotY);
+          addMesh(rimGeo, brass, lx + nx * 0.155, ly, lz + nz * 0.155);
+          // 3. Textured Roman-numeral clock dial (1 shared CanvasTexture city-wide)
+          if (CBZ.civicClockTex) {
+            const tex = CBZ.civicClockTex();
+            const dm = new THREE.Mesh(
+              new THREE.CircleGeometry(r * 0.975, 32),
+              new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffe4aa, emissiveMap: tex, emissiveIntensity: 0.16 })
+            );
+            dm.position.set(lx + nx * 0.138, ly, lz + nz * 0.138);
+            dm.rotation.y = rotY;
+            dm._cbzExterior = true;
+            dm.castShadow = false; dm.receiveShadow = true;
+            bgroup.add(dm);
+          }
+          // 4. Joined 3D clock hands set cleanly to 10:10 with counterweight tails
+          const mkHand = (len, wid, ang, depthOff) => {
+            const tail = len * 0.20, tip = len * 0.80;
+            const g = new THREE.BoxGeometry(wid, tail + tip, 0.036);
+            g.translate(0, (tip - tail) * 0.5, depthOff);
+            g.rotateZ(ang);
+            if (rotY) g.rotateY(rotY);
+            const m = addMesh(g, handCol, lx, ly, lz);
+            m.castShadow = false;
+          };
+          mkHand(r * 0.64, Math.max(0.065, r * 0.072), 55 * Math.PI / 180, 0.172);   // hour hand (~10:10)
+          mkHand(r * 0.90, Math.max(0.048, r * 0.052), -60 * Math.PI / 180, 0.202);  // minute hand (10 min)
+          // 5. Antique brass center boss joining both hands
+          const hubGeo = new THREE.CylinderGeometry(r * 0.078, r * 0.095, 0.09, 12);
+          hubGeo.rotateX(Math.PI / 2);
+          if (rotY) hubGeo.rotateY(rotY);
+          const hub = addMesh(hubGeo, brass, lx + nx * 0.195, ly, lz + nz * 0.195);
+          hub.castShadow = false;
         },
         // ---- the ONLY textured (canvas `map`) meshes a building emits, and
         // only on civic anchors: core/batch.js spares anything with a map, so
@@ -5367,6 +5417,10 @@
         for (const nm of ["ball", "column", "cone", "dome", "lamp", "flag"]) {
           const fn0 = ctxC[nm];
           ctxC[nm] = function (x, y, z, r) { if (inside(x, z, r || 0)) return fn0.apply(this, arguments); };
+        }
+        {
+          const fr0 = ctxC.frustum;
+          ctxC.frustum = function (x, y, z, rTop, rBot) { if (inside(x, z, Math.max(rTop || 0, rBot || 0))) return fr0.apply(this, arguments); };
         }
         const plat0 = ctxC.plat;
         ctxC.plat = function (x0, x1, z0, z1, top, ramp) {

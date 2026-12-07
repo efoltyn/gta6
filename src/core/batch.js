@@ -1143,17 +1143,49 @@
        of every time the street tile it stands in is on screen. */
     const bldOf = new Map();        // ancestor group -> { inv, b } | null
     const _iv = new THREE.Vector3();
+    const _im = new THREE.Matrix4();
     function interiorOf(m) {
       if (!v2 || !INTERIOR_SPLIT()) return null;
+      if (m._cbzExterior) return null;
       for (let o = m.parent; o && o !== target; o = o.parent) {
         const b = o.userData && o.userData.bld;
         if (!b || !(b.w > 0) || !(b.d > 0)) continue;
         let rec = bldOf.get(o);
         if (rec === undefined) { rec = { inv: new THREE.Matrix4().copy(o.matrixWorld).invert(), b: b, g: o }; bldOf.set(o, rec); }
+        const g = m.geometry;
+        if (g) {
+          // Use the mesh's actual geometry bounding box in building-local space
+          // rather than its transform origin: merged exterior dressing (flushDeco,
+          // facade-beam, civic crowns, clock towers) sits at local (0,0,0) with
+          // baked world/local vertices and was being misclassified as indoor
+          // furniture and culled past 32-38 m.
+          if (!g.boundingBox && g.attributes && g.attributes.position && (!g._cbzBoxSource || g._cbzBoxSource.built())) {
+            g.computeBoundingBox();
+          }
+          const bb = g.boundingBox;
+          if (bb && !bb.isEmpty()) {
+            _im.multiplyMatrices(rec.inv, m.matrixWorld);
+            let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+            for (let c = 0; c < 8; c++) {
+              _iv.set(c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z).applyMatrix4(_im);
+              if (_iv.x < x0) x0 = _iv.x; if (_iv.x > x1) x1 = _iv.x;
+              if (_iv.y < y0) y0 = _iv.y; if (_iv.y > y1) y1 = _iv.y;
+              if (_iv.z < z0) z0 = _iv.z; if (_iv.z > z1) z1 = _iv.z;
+            }
+            const pad = Math.max(0.06, (b.wt || 0.3) * 0.4);
+            if (x0 > -b.w / 2 + pad && x1 < b.w / 2 - pad &&
+                z0 > -b.d / 2 + pad && z1 < b.d / 2 - pad &&
+                y0 >= -0.05 && y1 < (b.h || 0) - 0.05) {
+              rec._lastBand = Math.max(0, Math.floor(((y0 + y1) * 0.5) / 12));
+              return rec;
+            }
+            return null;
+          }
+        }
         const e = m.matrixWorld.elements;
         _iv.set(e[12], e[13], e[14]).applyMatrix4(rec.inv);
         const wt = (b.wt || 0.3) + 0.02;
-        if (Math.abs(_iv.x) < b.w / 2 - wt && Math.abs(_iv.z) < b.d / 2 - wt && _iv.y < (b.h || 0) - 0.05) {
+        if (Math.abs(_iv.x) < b.w / 2 - wt && Math.abs(_iv.z) < b.d / 2 - wt && _iv.y >= -0.05 && _iv.y < (b.h || 0) - 0.05) {
           rec._lastBand = Math.max(0, Math.floor(_iv.y / 12));
           return rec;
         }

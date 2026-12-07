@@ -663,45 +663,245 @@
     }
 
     if (spec.crown === "clock" || spec.crown === "tower") {
-      // A square TOWER rising off the roof, with a belfry (clock faces on the
-      // clock variant, louvred openings on the plain tower) and a stepped
-      // spire. Deco only: no collider, no platform, nothing to fall through.
-      const tw = Math.min(base * 0.42, 5.2);
-      const th = ctx.FH * (2.4 + ctx.hash(0x3c10) * 1.4);
-      ctx.dbox(cx, top + 0.35, cz, tw + 1.0, 0.70, tw + 1.0, shade(STONE, 0.92));    // tower base
-      ctx.dbox(cx, top + 0.70 + th / 2, cz, tw, th, tw, shade(pal.wall, 1.02));      // shaft
-      // corner pilasters up the shaft
+      // Beaux-Arts / classical municipal clock tower (or louvred civic belfry):
+      //   1. Stepped rusticated pedestal seated onto the roof slab
+      //   2. Panelled masonry shaft with clasping corner pilasters (bases &
+      //      capitals), recessed lancet windows, mid-belt, and dentil cornice
+      //   3. Monumental framed clock stage (properly proportioned so the dials
+      //      sit well inside their stone architraves) + pedimented gables
+      //   4. Open colonnaded stone belfry gallery with suspended bronze bell
+      //   5. Bell-cast patinated copper spire with dormer lucarnes & brass finial
+      const isClock = spec.crown === "clock";
+      const tw = Math.min(Math.max(base * 0.28, 4.4), 6.2, base - 2.2);
+      if (tw < 3.0) return;
+      const STONE_D = shade(STONE, 0.80);
+      const STONE_L = shade(STONE, 1.06);
+      const WALL = shade(pal.wall, 0.98);
+      const LOUVRE = 0x2a3037;
+      const SLAT = 0x454c54;
+      const BRONZE = 0x352f27;
+      const BRASS = 0xc5a358;
+      const COPPER = 0x4d7466;
+      const COPPER_RIB = 0x3a594d;
+      const DIAL_IVORY = 0xdad2be;
+
+      // helper to place a symmetric box on face s (0=-z, 1=+z, 2=-x, 3=+x)
+      // of a square tower stage centered at (cx, cz) with width stageW
+      const tFace = (stageW, s, tOff, cy, len, h, proj, col, inset) => {
+        const horiz = s < 2, sg = (s % 2) ? 1 : -1;
+        const n = stageW / 2 + (inset || 0) + proj / 2;
+        if (horiz) ctx.dbox(cx + tOff, cy, cz + sg * n, len, h, proj, col);
+        else ctx.dbox(cx + sg * n, cy, cz + tOff, proj, h, len, col);
+      };
+
+      // ---- STAGE 1: STEPPED RUSTICATED PEDESTAL ----------------------------
+      const pedBaseH = 0.90, pedDadoH = 1.04, pedCapH = 0.34;
+      ctx.dbox(cx, top - 0.12 + pedBaseH / 2, cz, tw + 1.80, pedBaseH, tw + 1.80, STONE_D);
+      const dadoY0 = top - 0.12 + pedBaseH;
+      ctx.dbox(cx, dadoY0 + pedDadoH / 2, cz, tw + 1.12, pedDadoH, tw + 1.12, WALL);
       for (const sx of [-1, 1]) for (const sz of [-1, 1])
-        ctx.dbox(cx + sx * (tw / 2 - 0.12), top + 0.70 + th / 2, cz + sz * (tw / 2 - 0.12), 0.30, th, 0.30, STONE);
-      // string course halfway
-      ctx.dbox(cx, top + 0.70 + th * 0.5, cz, tw + 0.28, 0.16, tw + 0.28, STONE);
-      const belY = top + 0.70 + th;
-      ctx.dbox(cx, belY + 0.14, cz, tw + 0.5, 0.28, tw + 0.5, CAP);                  // belfry sill
-      ctx.dbox(cx, belY + 1.30, cz, tw, 2.0, tw, shade(pal.wall, 0.94));             // belfry stage
+        ctx.dbox(cx + sx * (tw / 2 + 0.42), dadoY0 + pedDadoH / 2, cz + sz * (tw / 2 + 0.42), 0.46, pedDadoH, 0.46, STONE);
+      for (let s = 0; s < 4; s++)
+        tFace(tw + 1.12, s, 0, dadoY0 + pedDadoH / 2, tw * 0.62, pedDadoH * 0.56, 0.06, STONE_D);
+      const y1 = dadoY0 + pedDadoH + pedCapH;
+      ctx.dbox(cx, dadoY0 + pedDadoH + pedCapH / 2, cz, tw + 1.48, pedCapH, tw + 1.48, STONE_L);
+
+      // ---- STAGE 2: PANELLED CLASSICAL SHAFT -------------------------------
+      const shaftH = Math.max(6.2, Math.min(8.8, ctx.FH * (isClock ? 2.15 : 2.0) + ctx.hash(0x3c10) * 0.8));
+      const y2 = y1 + shaftH;
+      const yMid = y1 + shaftH * 0.48;
+      ctx.dbox(cx, y1 + shaftH / 2, cz, tw, shaftH, tw, WALL);
+      // clasping corner pilasters with bases & capitals
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const px = cx + sx * (tw / 2 - 0.14), pz = cz + sz * (tw / 2 - 0.14);
+        ctx.dbox(px, y1 + 0.22, pz, 0.64, 0.44, 0.64, STONE_L);                       // base
+        ctx.dbox(px, y1 + shaftH / 2, pz, 0.52, shaftH - 0.72, 0.52, STONE);           // shaft
+        ctx.dbox(px, y2 - 0.19, pz, 0.64, 0.38, 0.64, STONE_L);                        // capital
+      }
+      // mid-shaft string course (shadow bed + projecting limestone belt)
+      ctx.dbox(cx, yMid - 0.14, cz, tw + 0.28, 0.12, tw + 0.28, STONE_D);
+      ctx.dbox(cx, yMid + 0.02, cz, tw + 0.50, 0.22, tw + 0.50, STONE_L);
+      // recessed framed lancet/slit windows on lower and upper shaft bays
+      const winW = Math.min(1.05, tw * 0.22);
+      const bays = [
+        [y1 + 0.72, yMid - 0.56],
+        [yMid + 0.52, y2 - 0.66],
+      ];
+      for (let s = 0; s < 4; s++) {
+        for (const [by0, by1] of bays) {
+          const bh = by1 - by0, bcy = (by0 + by1) * 0.5;
+          if (bh < 1.0) continue;
+          tFace(tw, s, 0, bcy, winW, bh, 0.04, LOUVRE);                                // dark recess
+          tFace(tw, s, 0, bcy, 0.09, bh - 0.12, 0.09, BRONZE);                         // center mullion
+          tFace(tw, s, 0, bcy + bh * 0.12, winW - 0.06, 0.09, 0.09, BRONZE);           // transom bar
+          // stone jambs, sill, lintel + keystone
+          tFace(tw, s, -(winW / 2 + 0.10), bcy, 0.20, bh + 0.08, 0.12, STONE);
+          tFace(tw, s, +(winW / 2 + 0.10), bcy, 0.20, bh + 0.08, 0.12, STONE);
+          tFace(tw, s, 0, by0 - 0.10, winW + 0.58, 0.18, 0.19, STONE_L);               // projecting sill
+          tFace(tw, s, 0, by1 + 0.11, winW + 0.52, 0.22, 0.16, STONE_L);               // header lintel
+          tFace(tw, s, 0, by1 + 0.16, 0.24, 0.34, 0.22, STONE_L);                      // keystone
+        }
+      }
+      // shaft entablature: architrave + dentilled frieze + projecting cornice
+      ctx.dbox(cx, y2 + 0.10, cz, tw + 0.36, 0.20, tw + 0.36, STONE);
+      ctx.dbox(cx, y2 + 0.38, cz, tw + 0.24, 0.36, tw + 0.24, STONE_D);
+      const nDen1 = 5;
+      for (let s = 0; s < 4; s++) {
+        for (let i = 0; i < nDen1; i++) {
+          const tOff = -tw * 0.36 + (i / (nDen1 - 1)) * (tw * 0.72);
+          tFace(tw + 0.24, s, tOff, y2 + 0.42, 0.22, 0.26, 0.22, STONE_L);
+        }
+      }
+      ctx.dbox(cx, y2 + 0.69, cz, tw + 0.96, 0.26, tw + 0.96, STONE_L);
+      ctx.dbox(cx, y2 + 0.88, cz, tw + 0.50, 0.12, tw + 0.50, STONE);
+      const y3 = y2 + 0.94;
+
+      // ---- STAGE 3: MONUMENTAL CLOCK STAGE (OR LOUVRED BELFRY) -------------
+      const clkW = tw * 0.92;
+      const clkH = Math.max(3.8, clkW * 0.80);
+      const y4 = y3 + clkH;
+      const clkCy = y3 + clkH * 0.50;
+      ctx.dbox(cx, clkCy, cz, clkW, clkH, clkW, shade(pal.wall, 0.96));
+      // paired corner pilasters framing the clock/belfry stage
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const px = cx + sx * (clkW / 2 - 0.12), pz = cz + sz * (clkW / 2 - 0.12);
+        ctx.dbox(px, y3 + 0.18, pz, 0.62, 0.36, 0.62, STONE_L);
+        ctx.dbox(px, clkCy, pz, 0.48, clkH - 0.64, 0.48, STONE);
+        ctx.dbox(px, y4 - 0.16, pz, 0.62, 0.32, 0.62, STONE_L);
+      }
+      const clkR = Math.min(clkW, clkH) * 0.315;
       for (let s = 0; s < 4; s++) {
         const horiz = s < 2, sg = (s % 2) ? 1 : -1;
-        const ox2 = horiz ? 0 : sg * (tw / 2 + 0.06), oz2 = horiz ? sg * (tw / 2 + 0.06) : 0;
-        if (spec.crown === "clock") {
-          // clock face: a pale disc, a dark bezel and two hands
-          ctx.disc(cx + ox2 * 1.02, belY + 1.30, cz + oz2 * 1.02, tw * 0.34, horiz, sg, 0xf2efe4, 0x2a2f37);
+        if (isClock) {
+          // molded square architectural surround + spandrel tablet behind dial
+          const fr = clkR * 2.26;
+          tFace(clkW, s, 0, clkCy, fr, fr, 0.03, STONE_D);                             // recessed spandrel
+          // 4 outer stone frame rails enclosing the dial
+          const bar = 0.17;
+          tFace(clkW, s, 0, clkCy + fr / 2 + bar / 2, fr + bar * 2, bar, 0.11, STONE_L);
+          tFace(clkW, s, 0, clkCy - fr / 2 - bar / 2, fr + bar * 2, bar, 0.11, STONE_L);
+          tFace(clkW, s, -(fr / 2 + bar / 2), clkCy, bar, fr, 0.11, STONE);
+          tFace(clkW, s, +(fr / 2 + bar / 2), clkCy, bar, fr, 0.11, STONE);
+          // 4 spandrel corner rosettes
+          for (const u of [-1, 1]) for (const v of [-1, 1])
+            tFace(clkW, s, u * (fr * 0.40), clkCy + v * (fr * 0.40), 0.18, 0.18, 0.08, STONE_L);
+          const ox2 = horiz ? 0 : sg * (clkW / 2), oz2 = horiz ? sg * (clkW / 2) : 0;
+          ctx.disc(cx + ox2, clkCy, cz + oz2, clkR, horiz, sg, DIAL_IVORY, BRONZE, BRASS);
         } else {
-          // louvred belfry opening (three slats + a surround)
-          for (let l = -1; l <= 1; l++) {
-            if (horiz) ctx.dbox(cx, belY + 1.30 + l * 0.42, cz + oz2, tw * 0.5, 0.22, 0.10, shade(pal.wall, 0.55));
-            else ctx.dbox(cx + ox2, belY + 1.30 + l * 0.42, cz, 0.10, 0.22, tw * 0.5, shade(pal.wall, 0.55));
+          // tall double-bay stone-framed louvred belfry opening
+          const ow = clkW * 0.54, oh = clkH * 0.68;
+          tFace(clkW, s, 0, clkCy, ow, oh, 0.04, LOUVRE);
+          tFace(clkW, s, 0, clkCy, 0.22, oh, 0.11, STONE);                             // center stone mullion
+          tFace(clkW, s, -(ow / 2 + 0.12), clkCy, 0.24, oh + 0.12, 0.13, STONE);
+          tFace(clkW, s, +(ow / 2 + 0.12), clkCy, 0.24, oh + 0.12, 0.13, STONE);
+          tFace(clkW, s, 0, clkCy - oh / 2 - 0.12, ow + 0.60, 0.22, 0.20, STONE_L);
+          tFace(clkW, s, 0, clkCy + oh / 2 + 0.14, ow + 0.56, 0.26, 0.18, STONE_L);
+          tFace(clkW, s, 0, clkCy + oh / 2 + 0.20, 0.28, 0.38, 0.24, STONE_L);         // keystone
+          for (let l = 0; l < 6; l++) {
+            const ly = clkCy - oh * 0.40 + (l / 5) * (oh * 0.80);
+            tFace(clkW, s, 0, ly, ow - 0.06, 0.12, 0.08, SLAT);
           }
         }
       }
-      ctx.dbox(cx, belY + 2.48, cz, tw + 0.8, 0.36, tw + 0.8, CAP);                  // belfry cornice
-      // stepped spire
-      let sy = belY + 2.66, sw2 = tw * 0.92;
-      for (let i = 0; i < 4; i++) {
-        const sh = 0.9 - i * 0.1;
-        ctx.dbox(cx, sy + sh / 2, cz, sw2, sh, sw2, shade(pal.wall, 1.0 - i * 0.03));
-        sy += sh; sw2 *= 0.72;
+      // clock-stage entablature + dentil cornice + sculpted gable pediments
+      ctx.dbox(cx, y4 + 0.09, cz, clkW + 0.34, 0.18, clkW + 0.34, STONE);
+      ctx.dbox(cx, y4 + 0.33, cz, clkW + 0.22, 0.30, clkW + 0.22, STONE_D);
+      for (let s = 0; s < 4; s++) {
+        for (let i = 0; i < 5; i++) {
+          const tOff = -clkW * 0.36 + (i / 4) * (clkW * 0.72);
+          tFace(clkW + 0.22, s, tOff, y4 + 0.36, 0.20, 0.22, 0.20, STONE_L);
+        }
       }
-      ctx.column(cx, sy, cz, 0.08, 2.0, 0xd8c98a, 6);
-      ctx.ball(cx, sy + 2.1, cz, 0.18, 0xd8c98a);
+      ctx.dbox(cx, y4 + 0.61, cz, clkW + 0.90, 0.26, clkW + 0.90, STONE_L);
+      ctx.dbox(cx, y4 + 0.81, cz, clkW + 0.44, 0.14, clkW + 0.44, STONE);
+      const y5 = y4 + 0.88;
+      // sculpted 3-step classical pediment cresting centered above each clock face
+      if (isClock) {
+        const pW = clkW * 0.62;
+        for (let s = 0; s < 4; s++) {
+          tFace(clkW + 0.44, s, 0, y5 + 0.16, pW, 0.32, 0.24, STONE_L, -0.24);
+          tFace(clkW + 0.44, s, 0, y5 + 0.44, pW * 0.66, 0.24, 0.22, STONE_L, -0.24);
+          tFace(clkW + 0.44, s, 0, y5 + 0.65, pW * 0.34, 0.18, 0.20, STONE_L, -0.24);
+          tFace(clkW + 0.44, s, 0, y5 + 0.26, pW * 0.56, 0.26, 0.05, STONE_D, -0.04);
+        }
+      }
+
+      // ---- STAGE 4: OPEN COLONNADED BELFRY GALLERY + BRONZE BELL -----------
+      const belW = clkW * 0.72;
+      const belH = Math.max(2.3, belW * 0.62);
+      const y6 = y5 + belH;
+      // lower gallery balustrade & coping rail
+      ctx.dbox(cx, y5 + 0.26, cz, belW + 0.16, 0.52, belW + 0.16, STONE);
+      ctx.dbox(cx, y5 + 0.56, cz, belW + 0.30, 0.10, belW + 0.30, STONE_L);
+      // 4 sturdy corner piers opening real sightlines through the belfry
+      const pSz = Math.max(0.46, belW * 0.15);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1])
+        ctx.dbox(cx + sx * (belW / 2 - pSz / 2), y5 + belH / 2, cz + sz * (belW / 2 - pSz / 2), pSz, belH, pSz, STONE);
+      // paired classical colonnettes along all 4 open faces
+      const colY0 = y5 + 0.61, colH = belH - 0.92;
+      const colSpan = belW * 0.21;
+      for (let s = 0; s < 4; s++) {
+        const horiz = s < 2, sg = (s % 2) ? 1 : -1;
+        for (const u of [-1, 1]) {
+          const lx = cx + (horiz ? u * colSpan : sg * (belW / 2 - pSz * 0.45));
+          const lz = cz + (horiz ? sg * (belW / 2 - pSz * 0.45) : u * colSpan);
+          ctx.column(lx, colY0, lz, 0.115, colH, STONE_L, 10);
+        }
+      }
+      // upper gallery architrave beams (open ring around the bell chamber)
+      const beamH = 0.32, beamY = y6 - beamH / 2;
+      ctx.dbox(cx, beamY, cz - (belW / 2 - pSz / 2), belW, beamH, pSz, STONE);
+      ctx.dbox(cx, beamY, cz + (belW / 2 - pSz / 2), belW, beamH, pSz, STONE);
+      ctx.dbox(cx - (belW / 2 - pSz / 2), beamY, cz, pSz, beamH, belW - pSz * 2, STONE);
+      ctx.dbox(cx + (belW / 2 - pSz / 2), beamY, cz, pSz, beamH, belW - pSz * 2, STONE);
+      // suspended cast-bronze bell visible through the open colonnade
+      ctx.dbox(cx, y6 - 0.24, cz, belW - pSz, 0.14, 0.16, BRONZE);                     // bell yoke beam
+      const bellH = belH * 0.44, bellBot = y6 - 0.32 - bellH;
+      if (ctx.frustum) {
+        ctx.frustum(cx, bellBot, cz, belW * 0.08, belW * 0.21, bellH, BRONZE, 14, 0);
+        ctx.frustum(cx, bellBot - 0.08, cz, belW * 0.21, belW * 0.25, 0.12, BRONZE, 14, 0);  // sound bow flare
+      } else {
+        ctx.cone(cx, bellBot, cz, belW * 0.22, bellH, BRONZE);
+      }
+      ctx.ball(cx, bellBot - 0.04, cz, belW * 0.055, BRASS);                           // clapper
+      // upper belfry frieze + cornice
+      ctx.dbox(cx, y6 + 0.10, cz, belW + 0.24, 0.20, belW + 0.24, STONE_D);
+      ctx.dbox(cx, y6 + 0.33, cz, belW + 0.68, 0.26, belW + 0.68, STONE_L);
+      const y7 = y6 + 0.46;
+
+      // ---- STAGE 5: BELL-CAST PATINATED COPPER SPIRE + FINIAL --------------
+      const skirtH = 1.05;
+      const spireH = Math.max(4.4, belW * (isClock ? 1.42 : 1.18));
+      const skirtR0 = (belW + 0.34) * Math.SQRT1_2;
+      const skirtR1 = (belW * 0.66) * Math.SQRT1_2;
+      const spTop = y7 + skirtH + spireH;
+      if (ctx.frustum) {
+        ctx.frustum(cx, y7, cz, skirtR1, skirtR0, skirtH, COPPER, 4, Math.PI / 4);
+        ctx.dbox(cx, y7 + skirtH + 0.06, cz, belW * 0.70, 0.14, belW * 0.70, COPPER_RIB);
+        ctx.frustum(cx, y7 + skirtH + 0.10, cz, 0.20, skirtR1, spireH - 0.10, COPPER, 4, Math.PI / 4);
+      } else {
+        ctx.cone(cx, y7, cz, skirtR0, skirtH + spireH, COPPER);
+      }
+      // 4 miniature gabled lucarne dormers seated into the lower spire slopes
+      const dormY = y7 + skirtH + 0.70;
+      const dormOff = belW * 0.28;
+      for (let s = 0; s < 4; s++) {
+        const horiz = s < 2, sg = (s % 2) ? 1 : -1;
+        const dx = horiz ? 0 : sg * dormOff, dz = horiz ? sg * dormOff : 0;
+        const dw = horiz ? 0.68 : 0.64, dd = horiz ? 0.64 : 0.68;
+        ctx.dbox(cx + dx, dormY, cz + dz, dw, 0.86, dd, STONE);
+        ctx.dbox(cx + dx, dormY + 0.50, cz + dz, dw + 0.14, 0.16, dd + 0.14, COPPER_RIB);
+        ctx.dbox(cx + dx, dormY + 0.65, cz + dz, dw * 0.62, 0.16, dd * 0.62, COPPER_RIB);
+        const ldx = horiz ? 0 : sg * (dormOff + 0.33), ldz = horiz ? sg * (dormOff + 0.33) : 0;
+        ctx.dbox(cx + ldx, dormY - 0.02, cz + ldz, horiz ? 0.34 : 0.06, 0.50, horiz ? 0.06 : 0.34, LOUVRE);
+      }
+      // burnished antique-brass cupola collar, orb & lightning finial
+      if (ctx.frustum) ctx.frustum(cx, spTop - 0.04, cz, 0.24, 0.28, 0.36, BRASS, 8, Math.PI / 8);
+      ctx.ball(cx, spTop + 0.44, cz, 0.28, BRASS);
+      ctx.column(cx, spTop + 0.62, cz, 0.065, 2.25, BRASS, 8);
+      ctx.dbox(cx, spTop + 1.95, cz, 0.72, 0.07, 0.07, BRASS);
+      ctx.dbox(cx, spTop + 1.95, cz, 0.07, 0.07, 0.72, BRASS);
+      ctx.ball(cx, spTop + 2.94, cz, 0.14, BRASS);
       return;
     }
 
@@ -785,6 +985,73 @@
     t = new THREE.CanvasTexture(c);
     if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
     sealCache.set(kind, t); return t;
+  };
+  let clockDialTex = null;
+  CBZ.civicClockTex = function () {
+    if (clockDialTex) return clockDialTex;
+    const c = document.createElement("canvas"); c.width = 512; c.height = 512;
+    const x = c.getContext("2d");
+    const cx = 256, cy = 256;
+    // warm antique enamel/parchment dial with subtle radial shading
+    const bg = x.createRadialGradient(cx, cy - 18, 24, cx, cy, 250);
+    bg.addColorStop(0, "#e5ddc9");
+    bg.addColorStop(0.76, "#d7ceb6");
+    bg.addColorStop(1, "#beb398");
+    x.fillStyle = bg;
+    x.beginPath(); x.arc(cx, cy, 254, 0, Math.PI * 2); x.fill();
+    // outer minute chapter rails
+    const INK = "#1b1915", GILT = "#9e7e3c";
+    x.strokeStyle = INK; x.lineWidth = 6;
+    x.beginPath(); x.arc(cx, cy, 236, 0, Math.PI * 2); x.stroke();
+    x.lineWidth = 2.5;
+    x.beginPath(); x.arc(cx, cy, 214, 0, Math.PI * 2); x.stroke();
+    // 60 crisp minute ticks + bold 5-minute hour wedges
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const major = (i % 5) === 0;
+      const r0 = major ? 210 : 219, r1 = 234;
+      x.strokeStyle = INK;
+      x.lineWidth = major ? 7 : 2.5;
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      x.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      x.stroke();
+    }
+    // inner chapter ring + antique gilt filigree circle
+    x.strokeStyle = INK; x.lineWidth = 3;
+    x.beginPath(); x.arc(cx, cy, 126, 0, Math.PI * 2); x.stroke();
+    x.strokeStyle = GILT; x.lineWidth = 4;
+    x.beginPath(); x.arc(cx, cy, 118, 0, Math.PI * 2); x.stroke();
+    // subtle center sunburst rosette
+    x.save(); x.translate(cx, cy);
+    for (let i = 0; i < 12; i++) {
+      x.rotate(Math.PI / 6);
+      x.fillStyle = "rgba(158, 126, 60, 0.24)";
+      x.beginPath(); x.moveTo(0, -14); x.lineTo(7, -86); x.lineTo(0, -108); x.lineTo(-7, -86); x.closePath(); x.fill();
+    }
+    x.restore();
+    // classic radially-aligned Roman numerals
+    const ROMAN = ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"];
+    x.fillStyle = INK;
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.font = "700 46px Georgia, 'Times New Roman', serif";
+    for (let i = 0; i < 12; i++) {
+      const theta = (i / 12) * Math.PI * 2;
+      x.save();
+      x.translate(cx, cy);
+      x.rotate(theta);
+      x.translate(0, -169);
+      // keep bottom numerals (IV..VIII) slightly tighter so they never crowd
+      if (i >= 4 && i <= 8) x.rotate(Math.PI);
+      x.fillText(ROMAN[i], 0, 2);
+      x.restore();
+    }
+    const t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    clockDialTex = t;
+    return t;
   };
 })();
 
@@ -945,6 +1212,7 @@
           else mat = cm(L.hex);
           const m = new THREE.Mesh(geo, mat);
           m.name = name || "civic-monument";
+          m._cbzExterior = true;
           m.castShadow = L.kind === "" && geo.boundingSphere && geo.boundingSphere.radius > 1.5;
           m.receiveShadow = L.kind.indexOf("glow") < 0;
           m.matrixAutoUpdate = false; m.updateMatrix();
