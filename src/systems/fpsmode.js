@@ -2010,8 +2010,11 @@
   }
   function fireTracer(from, to, w, tracer) {
     if (!CBZ.tracer) return;
+    // land: false — landRound already marked where this round stopped; the
+    // tracer landing it a second time put two holes and two dust bursts in
+    // every street shot.
     CBZ.tracer(from, to, { byPlayer: true, shooter: CBZ.player, weapon: w.key, v: w.v0 || undefined,
-      muzzle: false, brass: false, tracer: !!tracer });
+      muzzle: false, brass: false, tracer: !!tracer, land: false });
   }
 
   // ---- REAL ROCKET FLIGHT (b) -------------------------------------------------
@@ -4296,6 +4299,88 @@
     if (acc.head) { CBZ.sfx && CBZ.sfx("headshot"); }
     else if (acc.hitSomething) { CBZ.sfx && CBZ.sfx("hit"); }
   }
+  /* ---- THE ROUND STOPS IN WHAT YOU CAN SEE (owner 2026-12-08: "every
+     surface in gang city should be shootable and leave a gun mark") ----------
+     resolveShot answers the GAMEPLAY question against CBZ.losBlockers, and in
+     Gang City the whole ground there is one invisible plane at y = 0.085 that
+     no footway, kerb, tree pit or paving stone is part of. Marking THAT hit
+     buried every hole under the pavement and threw white grit the colour of
+     the hidden plane. So the world mark is placed by a second, purely visual
+     ray (systems/surfacehit.js) along the round's real line, from the muzzle
+     to just past the gameplay hit: the first static opaque surface on it is
+     where the hole, the chips and the dust go. Gameplay that belongs to a
+     WALL (pieces, chewing a murder hole, penetration, ricochet) still runs
+     only when that visible surface is the wall the resolver found. */
+  const _vsDir = new THREE.Vector3();
+  function visibleStrike(w, hit, shotDir, origin, cal, acc) {
+    if (!CBZ.surfaceHit || !hit || !hit.point || !origin) return false;
+    // the round's real line: muzzle -> where the resolver says it stopped
+    _vsDir.copy(hit.point).sub(origin);
+    let reach = _vsDir.length();
+    if (reach < 0.05) { _vsDir.copy(shotDir); reach = 0.05; } else _vsDir.multiplyScalar(1 / reach);
+    const START = Math.min(0.25, reach * 0.5);     // never the shooter's own hands
+    // past a wall hit: a little (the box is the wall), or further when the LOS
+    // box the resolver hit is not drawn at all (a collider standing proud of
+    // the facade): the mark goes on the facade, never on the invisible box
+    const wallDrawn = hit.wall && hit.wallHit && hit.wallHit.object ? drawnInScene(hit.wallHit.object) : true;
+    const sx = origin.x + _vsDir.x * START, sy = origin.y + _vsDir.y * START, sz = origin.z + _vsDir.z * START;
+    let sh = CBZ.surfaceHit(sx, sy, sz, _vsDir.x, _vsDir.y, _vsDir.z, reach - START + (hit.wall ? 0.4 : 0.05));
+    // nothing drawn at the LOS box: what is drawn is further on (a batched
+    // collider standing ~1.5 m proud of its facade, the invisible street plane)
+    if (!sh && hit.wall) sh = CBZ.surfaceHit(sx, sy, sz, _vsDir.x, _vsDir.y, _vsDir.z, reach - START + 3);
+    if (!sh) return !wallDrawn;        // an undrawn box and nothing behind it: no mark in thin air
+    const P = { x: sh.point.x, y: sh.point.y, z: sh.point.z };
+    const N = { x: sh.normal.x, y: sh.normal.y, z: sh.normal.z };
+    const obj = sh.object, mat = sh.material;
+    const dist = (hit.dist != null ? Math.max(0, hit.dist - reach) : 0) + START + sh.distance;
+    const floor = N.y > 0.65;
+    // the struck face's real colour, and for ground what it kicks up
+    const surf = { color: CBZ.surfaceHitColor ? CBZ.surfaceHitColor(sh) : undefined };
+    const kind = CBZ.surfaceHitKind ? CBZ.surfaceHitKind(sh, surf.color) : null;
+    if (CBZ.bulletImpact) {
+      CBZ.bulletImpact(P, N, { kind: "spark", power: cal, material: mat, object: obj, color: surf.color, surface: kind || undefined, exact: true });
+      if (cal >= 1.2 && dist < 45 && !floor && CBZ.cityChunk && rng() < (cal - 1.1) * 0.35)
+        CBZ.cityChunk(P.x, P.y, P.z, { count: 1, force: 1.4, material: mat, color: surf.color, dirx: N.x, dirz: N.z });
+    }
+    if (CBZ.bulletHole) {
+      const hopts = { size: 0.15 + cal * 0.13, dist: dist, material: mat, object: obj, surface: kind || undefined, exact: true, dir: _vsDir };
+      // a PROP (a bench, a bin, a hydrant, a post): the hole is projected onto
+      // its real triangles and rides it; big architecture and ground take the
+      // one instanced world pool
+      if (obj && !obj.isInstancedMesh && !kind && obj.geometry) {
+        if (!obj.geometry.boundingSphere) obj.geometry.computeBoundingSphere();
+        const bs = obj.geometry.boundingSphere, sc = obj.matrixWorld.getMaxScaleOnAxis ? obj.matrixWorld.getMaxScaleOnAxis() : 1;
+        if (bs && bs.radius * sc < 2.5) hopts.parent = obj;
+      }
+      if (!hopts.parent && hit.wall && hit.wallHit) { const mv = wallWoundParent(hit.wallHit); if (mv && obj && isUnder(obj, mv)) hopts.parent = mv; }
+      let made = CBZ.bulletHole(P, N, hopts);
+      if (!made && hopts.parent) { delete hopts.parent; made = CBZ.bulletHole(P, N, hopts); }
+    }
+    // the wall the resolver struck IS what you see: the wall's own gameplay
+    const sameWall = hit.wall && !floor && Math.hypot(P.x - hit.point.x, P.y - hit.point.y, P.z - hit.point.z) < 0.45;
+    if (sameWall) {
+      const wallObj = hit.wallHit && hit.wallHit.object;
+      const pieceId = wallObj && wallObj.userData && wallObj.userData.pieceId;
+      if (pieceId != null && CBZ.structDamage) CBZ.structDamage.hit(pieceId, w.damage, "bullet");
+      if ((CBZ.modeHas ? CBZ.modeHas("breach") : CBZ.game.mode === "city") &&
+          cal >= 1.2 && !w.pellets && CBZ.cityFracture && CBZ.cityFracture.chewWall)
+        CBZ.cityFracture.chewWall(hit.point.x, hit.point.y, hit.point.z);
+      const hl = Math.hypot(N.x, N.z) || 1;
+      tryPenetrateOrRicochet(w, hit, shotDir, cal, N.x / hl, N.z / hl);
+    }
+    if (acc.wallThud < 0) acc.wallThud = dist;
+    return true;
+  }
+  function isUnder(o, root) { for (let p = o; p; p = p.parent) if (p === root) return true; return false; }
+  // drawn = visible all the way up AND not a batched-away original (core/batch.js
+  // hides wall originals that the merged shell draws instead: those count as drawn)
+  function drawnInScene(o) {
+    if (!o) return false;
+    if (o._cbzBatchHidden || (CBZ.batchWallSliceOf && CBZ.batchWallSliceOf(o))) return true;
+    for (let p = o; p; p = p.parent) if (p.visible === false) return false;
+    return true;
+  }
+
   /* `segReach` is set ONLY by a flown bullet: the length of the SEGMENT this
      round covered on this frame. It exists because updateBullets rewrites
      hit.dist to the true travelled distance (the damage falloff, the impact
@@ -4445,6 +4530,10 @@
         // thud). The glass break + its shards/SFX already came from cityShatterRay
         // above. Once the pane is open, follow-up rounds get hit.wall === false
         // (cityShotHole skips the open frame) and fly past normally.
+      } else if (visibleStrike(w, hit, shotDir, origin, cal, acc)) {
+        // the round stopped in a surface you can SEE (systems/surfacehit.js):
+        // street, footway, kerb, lot, paving, a bench, a bin, a wall. Its mark,
+        // chips and dust are all made there, in that surface's own material.
       } else if (hit.wall) {
         // B5: a confirmed losBlockers hit whose struck object carries
         // userData.pieceId (systems/pieces.js stamps this on every piece
@@ -4660,6 +4749,20 @@
             true, { directPlayer: true });
           if (!hitS && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && segGlass !== CBZ.islandGlassRay) {
             CBZ.islandGlassRay(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg, true, { directPlayer: true });
+          }
+        }
+        /* WHAT YOU CAN SEE STOPS IT. A kerb, a raised footway, a bench, a
+           planter: none of them is a LOS blocker, so the resolver let the
+           round through. The visible-surface ray (systems/surfacehit.js) along
+           this frame's segment lands it there instead. */
+        if (CBZ.surfaceHit) {
+          const vs = CBZ.surfaceHit(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg);
+          if (vs) {
+            const vh = { actor: null, wall: false, wallHit: null, point: vs.point.clone().addScaledVector(_bDir, 0.01), dist: (b.dist - seg) + vs.distance };
+            landRound(w, vh, _bDir, _bPrev, b.cal, b.acc, vs.distance);
+            roundFeedback(w, b.cal, b.acc);
+            b.live = false;
+            continue;
           }
         }
         /* THE GROUND STOPS IT. The shot resolver tests walls, cars and bodies;

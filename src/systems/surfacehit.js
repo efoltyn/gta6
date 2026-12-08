@@ -1,0 +1,582 @@
+/* ============================================================
+   systems/surfacehit.js — WHERE A ROUND ACTUALLY STOPS, VISUALLY.
+
+   WHY THIS EXISTS. Every shot resolver in the game (fpsmode.js resolveShot,
+   gunfx.js backstop) tests CBZ.losBlockers: walls as axis-aligned boxes and,
+   in Gang City, the whole ground as ONE invisible flat plane at y = 0.085.
+   Nothing you can see on the ground is in that list. The drawn street
+   (mainland-city-surface), the footways (~0.19 m), kerbs, tree pits, lot
+   ground, quay paving, park paths, benches, bins, hydrants, lamp posts: a
+   round went straight through all of them, landed on the hidden plane, and
+   the hole was painted UNDER the pavement you were looking at. What showed
+   was only the dust (a 1.5 m brown cloud per pistol round) and white grit
+   the colour of the invisible plane. Owner, 2026-12-08: "every surface in
+   gang city should be shootable and leave a gun mark".
+
+   WHAT IT IS. One query:
+
+       CBZ.surfaceHit(ox, oy, oz, dx, dy, dz, far)   -> hit | null
+
+   the first VISIBLE, STATIC, OPAQUE surface along the ray, as
+   { distance, point, normal (world, facing the shooter), object, material,
+     instanceId, face }. The returned object is pooled: read it before the
+   next call.
+
+   HOW IT STAYS CHEAP. The city has ~90k meshes, some of them single merged
+   meshes of 75k triangles. Two levels:
+     1. a 16 m XZ grid of world AABBs of every candidate mesh (and of every
+        instance of a modest InstancedMesh), built TIME-SLICED (a few
+        thousand scene nodes per frame, never a hitch) and rebuilt the same
+        way when it is older than REFRESH seconds and somebody is shooting.
+        Things that moved since they were indexed are skipped (a car, a door,
+        a ped is not "the world"; their own hit paths own them).
+     2. per mesh with more than BIG_TRIS triangles, a lazily built triangle
+        grid in the mesh's local space, so a 75k-triangle footway costs a
+        handful of triangle tests, not 75k.
+   Small meshes use three's own Mesh.raycast.
+
+   WHAT IS NOT A SURFACE HERE: glass (the shatter rays own it), water,
+   foliage / alpha-cut cards, additive or see-through FX, decals, anything
+   flagged dynamic/transient/fx, and anything that moved since indexing.
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || !window.THREE || CBZ.surfaceHit) return;
+  const THREE = window.THREE;
+
+  const CELL = 16;              // broadphase cell (m)
+  const BIG_SPAN = 48;          // an entry wider than this many cells goes to the always-tested list
+  const BIG_TRIS = 48;          // meshes above this get a triangle grid (cached per geometry)
+  const INST_MAX = 60000;       // instanced meshes up to this count are indexed per instance
+  const SLICE_MS = 1.0;         // ms of index building per frame (never a hitch)
+  const REFRESH = 15;           // s: an index older than this rebuilds when shots are fired (streamed cells, new props)
+
+  // ---- the index (double-buffered: queries read `cur` while `next` builds) ----
+  function newIndex() { return { cells: new Map(), big: [], n: 0, t: 0 }; }
+  let cur = null, next = null, stack = null, building = false, lastShotT = -1e9;
+  let skipRoots = null;
+
+  const _m4 = new THREE.Matrix4(), _box = new THREE.Box3();
+
+  function key(cx, cz) { return cx * 73856093 ^ cz * 19349663; }
+
+  function matOf(o, idx) {
+    let m = o.material;
+    if (Array.isArray(m)) m = m[idx || 0] || m[0];
+    return m;
+  }
+  // Is this material a surface a round leaves a mark in?
+  function solidMat(m) {
+    if (!m || m.visible === false || m.colorWrite === false) return false;
+    if (m.blending !== undefined && m.blending !== THREE.NormalBlending) return false;
+    if (m.transparent && (m.opacity < 0.9 || m.depthWrite === false)) return false;   // glass, glows, decals
+    if (m.transmission > 0) return false;
+    if (m.alphaTest > 0) return false;                                                 // leaf / grass / chain-link cards
+    if (m.isSpriteMaterial || m.isPointsMaterial || m.isLineBasicMaterial || m.isShaderMaterial && m.transparent) return false;
+    return true;
+  }
+  const SKIP_NAME = /glass|window|pane|glow|light-pool|lightpool|lens|beam|halo|shaft|crown|canopy|foliage|leaf|leaves|hedge|bush|water|sea\b|ocean|wake|spray|smoke|fog|cloud|sky|shadow|decal|screen-crack|simulation-map/i;
+  function skipObj(o) {
+    const u = o.userData;
+    if (u && (u.fx || u.transient || u.decal || u.goreDecal || u.noHit || u.charRig || u.occupant ||
+      u.pilot || u.waterSurface || u.glassPool || u.carGlass || u.hijackable || u.craft || u.aircraftDims || u.mover)) return true;
+    if (o._bulletHole) return true;
+    if (o.name && SKIP_NAME.test(o.name)) return true;
+    return false;
+  }
+  function isActorRoot(o) {
+    return skipRoots && skipRoots.has(o);
+  }
+  function collectSkipRoots() {
+    const s = new Set();
+    const add = function (L) { if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.group) s.add(a.group); } };
+    add(CBZ.cityPeds); add(CBZ.cityCops); add(CBZ.cityMedics); add(CBZ.npcs); add(CBZ.guards); add(CBZ.cityCars);
+    if (CBZ.corpses && CBZ.corpses.list) add(CBZ.corpses.list);
+    if (CBZ.playerChar && CBZ.playerChar.group) s.add(CBZ.playerChar.group);
+    return s;
+  }
+
+  function insert(ix, ent) {
+    const cx0 = Math.floor(ent.minX / CELL), cx1 = Math.floor(ent.maxX / CELL);
+    const cz0 = Math.floor(ent.minZ / CELL), cz1 = Math.floor(ent.maxZ / CELL);
+    if ((cx1 - cx0 + 1) * (cz1 - cz0 + 1) > BIG_SPAN * BIG_SPAN || cx1 - cx0 > BIG_SPAN * 4 || cz1 - cz0 > BIG_SPAN * 4) { ix.big.push(ent); ix.n++; return; }
+    for (let cx = cx0; cx <= cx1; cx++) for (let cz = cz0; cz <= cz1; cz++) {
+      const k = key(cx, cz);
+      let a = ix.cells.get(k);
+      if (!a) { a = []; ix.cells.set(k, a); }
+      a.push(ent);
+    }
+    ix.n++;
+  }
+  function entryFor(o, inst) {
+    const g = o.geometry;
+    if (!g.boundingBox) g.computeBoundingBox();
+    if (!g.boundingBox || !isFinite(g.boundingBox.min.x)) return null;
+    _box.copy(g.boundingBox);
+    if (inst >= 0) { o.getMatrixAt(inst, _m4); _m4.premultiply(o.matrixWorld); _box.applyMatrix4(_m4); }
+    else _box.applyMatrix4(o.matrixWorld);
+    const e = o.matrixWorld.elements;
+    return {
+      o: o, inst: inst,
+      minX: _box.min.x, minY: _box.min.y, minZ: _box.min.z, maxX: _box.max.x, maxY: _box.max.y, maxZ: _box.max.z,
+      tx: e[12], ty: e[13], tz: e[14], stamp: 0,
+    };
+  }
+  function visitNode(ix, o) {
+    if (!o.isMesh || o.isSkinnedMesh) return;
+    if (!o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+    if (skipObj(o)) return;
+    const m = matOf(o, 0);
+    if (!solidMat(m)) return;
+    o.updateWorldMatrix(false, false);
+    if (o.isInstancedMesh) {
+      const n = o.count | 0;
+      if (n <= 0) return;
+      if (n <= INST_MAX) { pendInst = { o: o, i: 0, n: n }; return; }   // drained a slice at a time by stepBuild
+      else {
+        // beyond that, one entry with the true union box of its instances
+        const e = entryFor(o, 0); if (!e) return;
+        e.inst = -1; e.allInst = true;
+        for (let i = 1; i < n; i++) { const f = entryFor(o, i); if (!f) continue;
+          if (f.minX < e.minX) e.minX = f.minX; if (f.minY < e.minY) e.minY = f.minY; if (f.minZ < e.minZ) e.minZ = f.minZ;
+          if (f.maxX > e.maxX) e.maxX = f.maxX; if (f.maxY > e.maxY) e.maxY = f.maxY; if (f.maxZ > e.maxZ) e.maxZ = f.maxZ; }
+        insert(ix, e);
+      }
+      return;
+    }
+    const e = entryFor(o, -1);
+    if (e) insert(ix, e);
+  }
+  function startBuild() {
+    if (building || !CBZ.scene) return;
+    next = newIndex();
+    stack = [CBZ.scene]; pendInst = null;
+    skipRoots = collectSkipRoots();
+    building = true;
+  }
+  // depth-first, skipping invisible subtrees and actor/car roots. Time-boxed:
+  // `ms` of work per call, a big instanced mesh drained across frames.
+  let pendInst = null;
+  function stepBuild(ms) {
+    const t0 = performance.now();
+    let n = 0;
+    for (;;) {
+      if (pendInst) {
+        const P = pendInst, o = P.o;
+        const end = Math.min(P.n, P.i + 512);
+        for (; P.i < end; P.i++) { const e = entryFor(o, P.i); if (e) insert(next, e); }
+        if (P.i >= P.n) pendInst = null;
+      } else {
+        if (!stack.length) break;
+        const o = stack.pop();
+        if (o && o.visible !== false && !isActorRoot(o) && !(o.userData && (o.userData.fx || o.userData.charRig))) {
+          visitNode(next, o);
+          const ch = o.children;
+          if (ch) for (let i = ch.length - 1; i >= 0; i--) stack.push(ch[i]);
+        }
+      }
+      if ((++n & 127) === 0 && performance.now() - t0 > ms) return;
+    }
+    next.t = nowS();
+    cur = next; next = null; stack = null; building = false;
+    if (!CBZ.isMobileDevice) queueGrids(cur);   // (a phone keeps the memory and builds a grid when first shot at) grids are per geometry (kept across rebuilds; a changed buffer remakes its own)
+  }
+  function nowS() { return (CBZ.now != null ? CBZ.now : performance.now()) / 1000; }
+  // keep it fresh while shots are being fired; idle otherwise
+  const tickFn = function () {
+    if (building) { stepBuild(SLICE_MS); return; }
+    if (gridQueue) { stepGrids(SLICE_MS); return; }
+    const t = nowS();
+    if (!cur) { if (CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
+    if (t - lastShotT < 20 && t - cur.t > REFRESH) startBuild();
+  };
+  if (CBZ.onAlways) CBZ.onAlways(54, tickFn);
+  CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; building = false; pendInst = null; };
+  // tools / tests: build the whole index now
+  CBZ.surfaceIndexBuildNow = function () { startBuild(); while (building) stepBuild(1e9); stepGrids(1e9); return cur ? cur.n : 0; };
+
+  // ---- narrowphase ------------------------------------------------------
+  // per-geometry triangle grid in LOCAL space over the two widest axes
+  let triGrids = new WeakMap();
+  /* A triangle grid is built as a RESUMABLE job (count pass, then fill pass,
+     a slice of triangles at a time), so the background tick can make the
+     grids of the big meshes ahead of the first shot (a 338k-triangle range
+     is ~50 ms in one go: never on the trigger). A query that meets a mesh
+     whose grid is not finished finishes it there: small meshes, rarely. */
+  function gridJob(g) {
+    const pos = g.attributes.position;
+    const idx = g.index ? g.index.array : null;
+    const nt = idx ? (idx.length / 3) | 0 : (pos.count / 3) | 0;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const bb = g.boundingBox;
+    const ext = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z];
+    // the grid's two axes: the two widest
+    let drop = 0; if (ext[1] < ext[drop]) drop = 1; if (ext[2] < ext[drop]) drop = 2;
+    const a0 = drop === 0 ? 1 : 0, a1 = drop === 2 ? 1 : 2;
+    const mins = [bb.min.x, bb.min.y, bb.min.z];
+    const side = Math.max(1, Math.min(512, Math.ceil(Math.sqrt(nt / 3))));
+    return {
+      g: g, ver: pos.version, ready: false, phase: 0, cur: 0, nt: nt, side: side, a0: a0, a1: a1,
+      m0: mins[a0], m1: mins[a1], c0: Math.max(1e-3, ext[a0] / side), c1: Math.max(1e-3, ext[a1] / side),
+      counts: new Uint32Array(side * side + 1), ranges: new Int32Array(nt * 4), fill: null,
+      start: null, list: null, stamps: null, stamp: 0,
+    };
+  }
+  // advance a job by up to `n` triangles; true when the grid is usable
+  function stepJob(J, n) {
+    const g = J.g, pos = g.attributes.position;
+    const idx = g.index ? g.index.array : null;
+    const isI = !!pos.isInterleavedBufferAttribute, arr = isI ? null : pos.array, st = pos.itemSize || 3;
+    const P = function (v, ax) { return isI ? (ax === 0 ? pos.getX(v) : ax === 1 ? pos.getY(v) : pos.getZ(v)) : arr[v * st + ax]; };
+    const side = J.side, a0 = J.a0, a1 = J.a1, ranges = J.ranges, counts = J.counts;
+    const end = Math.min(J.nt, J.cur + n);
+    if (J.phase === 0) {
+      for (let t = J.cur; t < end; t++) {
+        const va = idx ? idx[t * 3] : t * 3, vb = idx ? idx[t * 3 + 1] : t * 3 + 1, vc = idx ? idx[t * 3 + 2] : t * 3 + 2;
+        const u0 = Math.min(P(va, a0), P(vb, a0), P(vc, a0)), u1 = Math.max(P(va, a0), P(vb, a0), P(vc, a0));
+        const w0 = Math.min(P(va, a1), P(vb, a1), P(vc, a1)), w1 = Math.max(P(va, a1), P(vb, a1), P(vc, a1));
+        const i0 = Math.max(0, Math.min(side - 1, Math.floor((u0 - J.m0) / J.c0))), i1 = Math.max(0, Math.min(side - 1, Math.floor((u1 - J.m0) / J.c0)));
+        const j0 = Math.max(0, Math.min(side - 1, Math.floor((w0 - J.m1) / J.c1))), j1 = Math.max(0, Math.min(side - 1, Math.floor((w1 - J.m1) / J.c1)));
+        ranges[t * 4] = i0; ranges[t * 4 + 1] = i1; ranges[t * 4 + 2] = j0; ranges[t * 4 + 3] = j1;
+        for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) counts[i * side + j + 1]++;
+      }
+      J.cur = end;
+      if (J.cur >= J.nt) {
+        for (let i = 1; i < counts.length; i++) counts[i] += counts[i - 1];
+        J.fill = counts.slice(0, side * side);
+        J.list = new Uint32Array(counts[side * side]);
+        J.phase = 1; J.cur = 0;
+      }
+      return false;
+    }
+    const fill = J.fill, list = J.list;
+    for (let t = J.cur; t < end; t++) {
+      for (let i = ranges[t * 4]; i <= ranges[t * 4 + 1]; i++) for (let j = ranges[t * 4 + 2]; j <= ranges[t * 4 + 3]; j++) list[fill[i * side + j]++] = t;
+    }
+    J.cur = end;
+    if (J.cur < J.nt) return false;
+    J.start = counts; J.stamps = new Uint32Array(J.nt); J.ranges = null; J.fill = null; J.ready = true;
+    return true;
+  }
+  function jobOf(g) {
+    let J = triGrids.get(g);
+    if (!J || J.ver !== g.attributes.position.version) { J = gridJob(g); triGrids.set(g, J); prof.grids++; }
+    return J;
+  }
+  function triGridOf(g) {
+    const J = jobOf(g);
+    while (!J.ready) stepJob(J, 1e9);
+    return J;
+  }
+  // the background: grids for every big mesh in the index, ahead of any shot
+  let gridQueue = null, gridQi = 0;
+  function queueGrids(ix) {
+    const seen = new Set(), q = [];
+    const add = function (e) {
+      const g = e.o.geometry; if (!g || seen.has(g) || e.allInst) return; seen.add(g);
+      const nt = g.index ? (g.index.count / 3) | 0 : (g.attributes.position.count / 3) | 0;
+      if (nt > 4000) q.push(g);
+    };
+    for (let i = 0; i < ix.big.length; i++) add(ix.big[i]);
+    ix.cells.forEach(function (a) { for (let i = 0; i < a.length; i++) add(a[i]); });
+    gridQueue = q; gridQi = 0;
+  }
+  function stepGrids(ms) {
+    const t0 = performance.now();
+    while (gridQueue && gridQi < gridQueue.length) {
+      const g = gridQueue[gridQi];
+      if (!g.attributes || !g.attributes.position || !bindGeo(g)) { gridQi++; continue; }
+      const J = jobOf(g);
+      while (!J.ready) { stepJob(J, 20000); if (performance.now() - t0 > ms) return; }
+      gridQi++;
+    }
+    gridQueue = null;
+  }
+
+  const _inv = new THREE.Matrix4(), _lo = new THREE.Vector3(), _ld = new THREE.Vector3();
+  const _tp = new THREE.Vector3();
+  const _ray = new THREE.Raycaster(), _rHits = [];
+  const _mw = new THREE.Matrix4();
+  // ray (local) vs one triangle; returns t along the LOCAL direction or -1
+  // ray (local: _lo + t*_ld) vs triangle t of g, Moller-Trumbore on the raw
+  // arrays (no Vector3 traffic: this is the hot loop). Returns t or -1 and
+  // writes the (unnormalized) face normal into `out`.
+  let RX = null, RS = 3, RI = null, RIL = 0, TA = 0, TB = 0, TC = 0;
+  function bindGeo(g) {
+    const pos = g.attributes.position;
+    if (pos.isInterleavedBufferAttribute) { RX = pos.data.array; RS = pos.data.stride; RIL = pos.offset | 0; }
+    else { RX = pos.array; RS = pos.itemSize || 3; RIL = 0; }
+    RI = g.index ? g.index.array : null;
+    return !!(RX && RX.length);
+  }
+  function triT(g, t, side, out) {
+    prof.tri++;
+    let ia, ib, ic;
+    if (RI) { ia = RI[t * 3]; ib = RI[t * 3 + 1]; ic = RI[t * 3 + 2]; } else { ia = t * 3; ib = ia + 1; ic = ia + 2; }
+    TA = ia; TB = ib; TC = ic;
+    ia = ia * RS + RIL; ib = ib * RS + RIL; ic = ic * RS + RIL;
+    const ax = RX[ia], ay = RX[ia + 1], az = RX[ia + 2];
+    const e1x = RX[ib] - ax, e1y = RX[ib + 1] - ay, e1z = RX[ib + 2] - az;
+    const e2x = RX[ic] - ax, e2y = RX[ic + 1] - ay, e2z = RX[ic + 2] - az;
+    const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const dx = _ld.x, dy = _ld.y, dz = _ld.z;
+    let DdN = dx * nx + dy * ny + dz * nz, sign;
+    if (DdN > 0) { if (side === THREE.FrontSide) return -1; sign = 1; }
+    else if (DdN < 0) { if (side === THREE.BackSide) return -1; sign = -1; DdN = -DdN; }
+    else return -1;
+    const qx = _lo.x - ax, qy = _lo.y - ay, qz = _lo.z - az;
+    // d . (q x e2)
+    const DdQxE2 = sign * (dx * (qy * e2z - qz * e2y) + dy * (qz * e2x - qx * e2z) + dz * (qx * e2y - qy * e2x));
+    if (DdQxE2 < 0) return -1;
+    // d . (e1 x q)
+    const DdE1xQ = sign * (dx * (e1y * qz - e1z * qy) + dy * (e1z * qx - e1x * qz) + dz * (e1x * qy - e1y * qx));
+    if (DdE1xQ < 0 || DdQxE2 + DdE1xQ > DdN) return -1;
+    const QdN = -sign * (qx * nx + qy * ny + qz * nz);
+    if (QdN < 0) return -1;
+    out.set(nx, ny, nz);
+    return QdN / DdN;
+  }
+  const _tmpC = new THREE.Vector3();
+
+  // best-so-far, in WORLD distance along the normalized world ray
+  const best = { distance: 0, point: new THREE.Vector3(), normal: new THREE.Vector3(), object: null, material: null, instanceId: -1, face: { a: 0, b: 0, c: 0, materialIndex: 0, normal: new THREE.Vector3() } };
+  let haveBest = false;
+  const _O = new THREE.Vector3(), _D = new THREE.Vector3(), _wp = new THREE.Vector3(), _ln = new THREE.Vector3();
+
+  function groupMatAt(g, t) {
+    const gs = g.groups;
+    if (!gs || !gs.length) return 0;
+    const i3 = t * 3;
+    for (let i = 0; i < gs.length; i++) if (i3 >= gs[i].start && i3 < gs[i].start + gs[i].count) return gs[i].materialIndex || 0;
+    return 0;
+  }
+  function accept(o, inst, mw, tLocalHitPoint, localN, matIdx, far, fa, fb, fc) {
+    _wp.copy(tLocalHitPoint).applyMatrix4(mw);
+    const d = _wp.distanceTo(_O);
+    if (d < 0.02 || d > far || (haveBest && d >= best.distance)) return;
+    const m = matOf(o, matIdx);
+    if (!solidMat(m)) return;
+    haveBest = true;
+    best.distance = d; best.point.copy(_wp); best.object = o; best.material = m; best.instanceId = inst;
+    _m3.getNormalMatrix(mw);
+    best.normal.copy(localN).applyMatrix3(_m3).normalize();
+    if (best.normal.dot(_D) > 0) best.normal.negate();
+    best.face.materialIndex = matIdx; best.face.normal.copy(best.normal);
+    best.face.a = fa | 0; best.face.b = fb | 0; best.face.c = fc | 0;
+  }
+  const _m3 = new THREE.Matrix3();
+
+  function testEntry(ent, far) {
+    const o = ent.o;
+    const g = o.geometry;
+    if (!g || !g.attributes || !g.attributes.position) return;
+    if (ent.inst >= 0) { if (ent.inst >= o.count) return; o.getMatrixAt(ent.inst, _mw); _mw.premultiply(o.matrixWorld); }
+    else if (ent.allInst) {
+      // a huge instanced field: let three walk it (rare)
+      _ray.ray.origin.copy(_O); _ray.ray.direction.copy(_D); _ray.near = 0; _ray.far = haveBest ? best.distance : far;
+      if (CBZ.camera) _ray.camera = CBZ.camera;
+      _rHits.length = 0;
+      try { o.raycast(_ray, _rHits); } catch (e) { return; }
+      for (let i = 0; i < _rHits.length; i++) {
+        const h = _rHits[i];
+        if (!h.face || (haveBest && h.distance >= best.distance)) continue;
+        o.getMatrixAt(h.instanceId, _mw); _mw.premultiply(o.matrixWorld);
+        _inv.copy(_mw).invert(); _lo.copy(h.point).applyMatrix4(_inv);
+        accept(o, h.instanceId, _mw, _lo, h.face.normal, h.face.materialIndex || 0, far, h.face.a, h.face.b, h.face.c);
+      }
+      return;
+    }
+    else _mw.copy(o.matrixWorld);
+    if (!bindGeo(g)) return;
+    _inv.copy(_mw).invert();
+    _lo.copy(_O).applyMatrix4(_inv);
+    _ld.copy(_D).transformDirection(_inv);   // normalized local dir
+    // local distance scale: world distance = local t * |M * ld_unnormalized|... use points instead
+    const side = (matOf(o, 0) && matOf(o, 0).side) || THREE.FrontSide;
+    const nt = g.index ? (g.index.count / 3) | 0 : (g.attributes.position.count / 3) | 0;
+    const farL = far * 4 + 10;
+    if (nt <= BIG_TRIS) {
+      for (let t = 0; t < nt; t++) {
+        const tl = triT(g, t, side, _ln);
+        if (tl < 0 || tl > farL) continue;
+        _tp.copy(_lo).addScaledVector(_ld, tl);
+        accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC);
+      }
+      return;
+    }
+    const tg = triGridOf(g);
+    tg.stamp = (tg.stamp + 1) >>> 0;
+    if (tg.stamp === 0) { tg.stamps.fill(0); tg.stamp = 1; }
+    // 2D DDA in the grid's (a0, a1) plane over the local segment [0, farL]
+    const comp = function (v, a) { return a === 0 ? v.x : a === 1 ? v.y : v.z; };
+    const ou = comp(_lo, tg.a0), ow = comp(_lo, tg.a1), du = comp(_ld, tg.a0), dw = comp(_ld, tg.a1);
+    const side2 = tg.side;
+    // clip the segment to the grid rect
+    let t0 = 0, t1 = farL;
+    const u0 = tg.m0, u1 = tg.m0 + tg.c0 * side2, w0 = tg.m1, w1 = tg.m1 + tg.c1 * side2;
+    if (Math.abs(du) < 1e-12) { if (ou < u0 || ou > u1) return; }
+    else { let a = (u0 - ou) / du, b = (u1 - ou) / du; if (a > b) { const s = a; a = b; b = s; } t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+    if (Math.abs(dw) < 1e-12) { if (ow < w0 || ow > w1) return; }
+    else { let a = (w0 - ow) / dw, b = (w1 - ow) / dw; if (a > b) { const s = a; a = b; b = s; } t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+    if (t0 > t1) return;
+    let ci = Math.max(0, Math.min(side2 - 1, Math.floor((ou + du * t0 - u0) / tg.c0)));
+    let cj = Math.max(0, Math.min(side2 - 1, Math.floor((ow + dw * t0 - w0) / tg.c1)));
+    const si = du > 0 ? 1 : -1, sj = dw > 0 ? 1 : -1;
+    const tdI = Math.abs(du) > 1e-12 ? tg.c0 / Math.abs(du) : Infinity;
+    const tdJ = Math.abs(dw) > 1e-12 ? tg.c1 / Math.abs(dw) : Infinity;
+    let tmI = Math.abs(du) > 1e-12 ? ((u0 + (ci + (du > 0 ? 1 : 0)) * tg.c0) - ou) / du : Infinity;
+    let tmJ = Math.abs(dw) > 1e-12 ? ((w0 + (cj + (dw > 0 ? 1 : 0)) * tg.c1) - ow) / dw : Infinity;
+    let guard = 0;
+    for (;;) {
+      const c = ci * side2 + cj;
+      for (let k = tg.start[c]; k < tg.start[c + 1]; k++) {
+        const t = tg.list[k];
+        if (tg.stamps[t] === tg.stamp) continue;
+        tg.stamps[t] = tg.stamp;
+        const tl = triT(g, t, side, _ln);
+        if (tl < 0 || tl > farL) continue;
+        _tp.copy(_lo).addScaledVector(_ld, tl);
+        accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC);
+      }
+      // a hit inside this cell ends the walk (cells further along are further away)
+      const tExit = Math.min(tmI, tmJ);
+      if (haveBest && best.object === o) {
+        _tp.copy(_lo).addScaledVector(_ld, tExit); _wp.copy(_tp).applyMatrix4(_mw);
+        if (_wp.distanceTo(_O) >= best.distance) return;
+      }
+      if (tExit > t1 || ++guard > 4 * side2 + 4) return;
+      if (tmI < tmJ) { tmI += tdI; ci += si; if (ci < 0 || ci >= side2) return; }
+      else { tmJ += tdJ; cj += sj; if (cj < 0 || cj >= side2) return; }
+    }
+  }
+
+  function stillThere(ent) {
+    const o = ent.o;
+    if (!o.parent) return false;
+    const e = o.matrixWorld.elements;
+    if (Math.abs(e[12] - ent.tx) > 0.01 || Math.abs(e[13] - ent.ty) > 0.01 || Math.abs(e[14] - ent.tz) > 0.01) return false;
+    // still visible & attached to the scene
+    let p = o;
+    for (let d = 0; p && d < 64; d++) { if (p.visible === false) return false; if (p === CBZ.scene) return true; p = p.parent; }
+    return false;
+  }
+  function slabHit(ent, ox, oy, oz, dx, dy, dz, far) {
+    let tmin = 0, tmax = far, t1, t2, s;
+    const pad = 0.02;
+    if (Math.abs(dx) < 1e-12) { if (ox < ent.minX - pad || ox > ent.maxX + pad) return false; }
+    else { t1 = (ent.minX - pad - ox) / dx; t2 = (ent.maxX + pad - ox) / dx; if (t1 > t2) { s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return false; }
+    if (Math.abs(dy) < 1e-12) { if (oy < ent.minY - pad || oy > ent.maxY + pad) return false; }
+    else { t1 = (ent.minY - pad - oy) / dy; t2 = (ent.maxY + pad - oy) / dy; if (t1 > t2) { s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return false; }
+    if (Math.abs(dz) < 1e-12) { if (oz < ent.minZ - pad || oz > ent.maxZ + pad) return false; }
+    else { t1 = (ent.minZ - pad - oz) / dz; t2 = (ent.maxZ + pad - oz) / dz; if (t1 > t2) { s = t1; t1 = t2; t2 = s; } if (t1 > tmin) tmin = t1; if (t2 < tmax) tmax = t2; if (tmin > tmax) return false; }
+    return true;
+  }
+  let qStamp = 0;
+  const prof = { ent: 0, slab: 0, tri: 0, grids: 0 };
+  CBZ.surfaceHitProf = function (reset) { const r = Object.assign({}, prof); if (reset) for (const k in prof) prof[k] = 0; return r; };
+  function consider(ent, far) {
+    if (ent.stamp === qStamp) return;
+    ent.stamp = qStamp; prof.ent++;
+    if (!slabHit(ent, _O.x, _O.y, _O.z, _D.x, _D.y, _D.z, haveBest ? best.distance : far)) return;
+    prof.slab++;
+    if (!stillThere(ent)) return;
+    testEntry(ent, far);
+  }
+
+  /* THE QUERY. Returns the pooled `best` or null. */
+  CBZ.surfaceHit = function (ox, oy, oz, dx, dy, dz, far) {
+    lastShotT = nowS();
+    if (!cur) { if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
+    const l = Math.hypot(dx, dy, dz);
+    if (!(l > 1e-9) || !(far > 0)) return null;
+    _O.set(ox, oy, oz); _D.set(dx / l, dy / l, dz / l);
+    haveBest = false;
+    qStamp = (qStamp + 1) >>> 0;
+    const big = cur.big;
+    for (let i = 0; i < big.length; i++) consider(big[i], far);
+    // DDA over the XZ cells the segment crosses (cells nearest first)
+    const adx = Math.abs(_D.x), adz = Math.abs(_D.z);
+    let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
+    const sx = _D.x > 0 ? 1 : -1, sz = _D.z > 0 ? 1 : -1;
+    const tdx = adx > 1e-9 ? CELL / adx : Infinity, tdz = adz > 1e-9 ? CELL / adz : Infinity;
+    let tmx = adx > 1e-9 ? ((_D.x > 0 ? (cx + 1) * CELL - ox : ox - cx * CELL) / adx) : Infinity;
+    let tmz = adz > 1e-9 ? ((_D.z > 0 ? (cz + 1) * CELL - oz : oz - cz * CELL) / adz) : Infinity;
+    let t = 0, guard = 0;
+    while (t <= far && guard++ < 512) {
+      const a = cur.cells.get(key(cx, cz));
+      if (a) for (let i = 0; i < a.length; i++) consider(a[i], far);
+      const tn = Math.min(tmx, tmz);
+      if (haveBest && best.distance <= tn) break;     // nothing in a later cell can be nearer
+      if (tmx < tmz) { t = tmx; tmx += tdx; cx += sx; } else { t = tmz; tmz += tdz; cz += sz; }
+    }
+    return haveBest ? best : null;
+  };
+  /* ---- what the struck surface IS ------------------------------------------
+     surfaceHitColor: the real colour at the hit (material x vertex colour x
+     instance colour; undefined when a texture carries it). surfaceHitKind: for
+     GROUND (a floor-facing face, or a terrain / street mesh) the debris.js kind a
+     round kicks out of it - asphalt, concrete, dirt (grass is planted in dirt),
+     sand; null for everything else, which debris.js classifies by material. */
+  const _hc = new THREE.Color(), _hsl = { h: 0, s: 0, l: 0 };
+  CBZ.surfaceHitColor = function (h) {
+    const o = h && h.object, m = h && h.material;
+    if (!o || !m || !m.color) return undefined;
+    _hc.copy(m.color);
+    const ca = o.geometry && o.geometry.attributes && o.geometry.attributes.color;
+    const f = h.face;
+    // gpu-only buffers (core/streetkit gpuOnlyAttrs) have no CPU copy left
+    if (m.vertexColors && ca && f && ca.array && ca.array.length && Math.max(f.a, f.b, f.c) < ca.count) {
+      _hc.r *= (ca.getX(f.a) + ca.getX(f.b) + ca.getX(f.c)) / 3;
+      _hc.g *= (ca.getY(f.a) + ca.getY(f.b) + ca.getY(f.c)) / 3;
+      _hc.b *= (ca.getZ(f.a) + ca.getZ(f.b) + ca.getZ(f.c)) / 3;
+    }
+    if (o.isInstancedMesh && o.instanceColor && o.instanceColor.array && h.instanceId != null && h.instanceId >= 0 && h.instanceId < o.instanceColor.count) {
+      const ic = o.instanceColor;
+      _hc.r *= ic.getX(h.instanceId); _hc.g *= ic.getY(h.instanceId); _hc.b *= ic.getZ(h.instanceId);
+    }
+    if (m.map && !(m.vertexColors && ca)) return undefined;
+    return _hc.getHex();
+  };
+  const GROUND_NAME = /surface|ground|road|street|asphalt|lot|footway|kerb|curb|paving|pavement|tactile|paint|grime|junction|quay|trail|deck|shoulder|plaza|path|terrain|earth|field|lawn|grass|sand|beach|dirt/i;
+  CBZ.surfaceHitKind = function (h, color) {
+    const o = h && h.object, m = h && h.material;
+    if (!o) return null;
+    const up = h.normal ? h.normal.y > 0.65 : false;
+    const u = o.userData || {};
+    // street furniture rides the terrain flag too: a trunk, a mast, a grate is
+    // what its material says, never "ground"
+    if (u.streetHardware || u.worldDetail || /street-hw-|hydrant|grate|mast|pole|trunk|bench|bin\b/i.test(o.name || "")) return null;
+    if (!(u.terrain || GROUND_NAME.test(o.name || ""))) return null;
+    const nm = (o.name || "") + " " + ((m && m.name) || "");
+    // the road shader's own lane attribute, or lane paint lying on it: asphalt
+    if (o.geometry && o.geometry.attributes && o.geometry.attributes.asphaltLane) return "asphalt";
+    if (o.userData && o.userData.roadPaint) return "asphalt";
+    // the lot ground is a painted splat (city/cityground.js): ask what is there
+    if (/lot-ground/.test(o.name || "") && CBZ.cityGround && CBZ.cityGround.surfaceAt && h.point) {
+      let w = null;
+      try { w = CBZ.cityGround.surfaceAt(h.point.x, h.point.z); } catch (e) { w = null; }
+      if (w) {
+        const soil = w.grass + w.earth, conc = Math.max(0, 1 - soil - w.asphalt - w.pavers);
+        if (soil >= w.asphalt && soil >= w.pavers && soil >= conc) return "dirt";
+        if (w.asphalt >= w.pavers && w.asphalt >= conc) return "asphalt";
+        return "concrete";                                  // pavers and poured slabs
+      }
+    }
+    if (/sand|beach/i.test(nm)) return "sand";
+    if (/grass|lawn|field|earth|dirt|trail|forest|farmland/i.test(nm)) return "dirt";
+    if (color === undefined) color = CBZ.surfaceHitColor(h);
+    if (color != null) {
+      _hc.setHex(color); _hc.getHSL(_hsl);
+      if (_hsl.s > 0.14 && _hsl.h > 0.16 && _hsl.h < 0.45) return "dirt";              // planted / grass ground
+      if (_hsl.s > 0.22 && _hsl.h >= 0.06 && _hsl.h <= 0.16 && _hsl.l > 0.42) return "sand";
+      if (_hsl.s > 0.22 && _hsl.h >= 0.03 && _hsl.h < 0.16) return "dirt";
+      if (_hsl.l < 0.32) return "asphalt";
+      return "concrete";
+    }
+    if (/footway|kerb|curb|paving|pavement|tactile|quay|granite|plaza|deck/i.test(nm)) return "concrete";
+    if (/road|street|asphalt|junction|shoulder|surface/i.test(nm)) return "asphalt";
+    return up ? "concrete" : null;
+  };
+  CBZ.surfaceIndexStats = function () { return cur ? { entries: cur.n, cells: cur.cells.size, big: cur.big.length, age: nowS() - cur.t, building } : { entries: 0, building }; };
+})();

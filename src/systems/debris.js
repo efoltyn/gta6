@@ -2903,7 +2903,9 @@
       D.motes[s] = {
         x: x + Math.cos(a) * R * rng(), y: y + rng() * R * 0.5, z: z + Math.sin(a) * R * rng(),
         vx: Math.cos(a) * sp + (o.dir ? o.dir.x * sp : 0), vy: rr(0.3, 1.3) * Math.sqrt(P), vz: Math.sin(a) * sp + (o.dir ? o.dir.z * sp : 0),
-        t: 0, life: rr(1.6, 3.4) * (0.7 + P * 0.3), s0: rr(0.5, 1.1) * R, s1: rr(2.2, 4.0) * R * (0.6 + P * 0.4),
+        // o.life / o.grow scale a small source (a bullet's puff) down from a blast's
+        t: 0, life: rr(1.6, 3.4) * (0.7 + P * 0.3) * (o.life > 0 ? o.life : 1), s0: rr(0.5, 1.1) * R,
+        s1: rr(2.2, 4.0) * R * (0.6 + P * 0.4) * (o.grow > 0 ? o.grow : 1),
         a0: rr(0.28, 0.5), r: color.r * tone, g: color.g * tone, b: color.b * tone,
       };
     }
@@ -3558,7 +3560,8 @@
     if (k.glass) {
       spawnGlints(x, y, z, { color: color != null ? color : 0xeafaff, count: Math.max(4, Math.round(n * 0.9)), dir, power: power * 0.85, spread: o.spread || 0.28, owner: o.owner });
     } else if (o.dust !== false && k.dust != null) {
-      dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir });
+      dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir,
+        life: o.dustLife, scale: o.dustScale, grow: o.dustGrow });
     }
     return got;
   }

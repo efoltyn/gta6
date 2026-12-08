@@ -611,7 +611,7 @@
   for (let i = 0; i < RD_CAP; i++) {
     RD.push({ on: false, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0, len: 0, s: 0, v: 0, end: 0,
       tracer: false, col: 0, mm: 9, hit: undefined, phase: 0, snap: false, mine: false, tgtP: false,
-      bx: 0, by: 0, bz: 0, nx: 0, ny: 0, nz: 0, obj: null, ground: false });
+      bx: 0, by: 0, bz: 0, nx: 0, ny: 0, nz: 0, obj: null, ground: false, mat: null, exact: false, surf: null, scol: undefined });
   }
   let rdHead = 0;
   const belts = new WeakMap();
@@ -738,13 +738,13 @@
     r.v = Math.max(120, sp.v * 0.97);
     r.mm = sp.mm; r.tracer = tr;
     r.col = opts.color != null ? opts.color : (sp.tcol || 0xff5a2a);
-    r.hit = opts.hit; r.phase = 0; r.snap = mine; r.mine = mine; r.obj = null; r.ground = false;
+    r.hit = opts.hit; r.phase = 0; r.snap = mine; r.mine = mine; r.obj = null; r.ground = false; r.mat = null; r.exact = false; r.surf = null;
     r.tgtP = !!(P && (opts.targetActor === P || (opts.targetActor == null && P.pos &&
       Math.abs(to.x - P.pos.x) < 2.5 && Math.abs(to.z - P.pos.z) < 2.5)));
     // a caller that resolves its own impact, firing into the street: the
     // shot resolvers only test walls and cars, so the round that carries
     // below the pavement plane lands THERE (dust, and a pock in the asphalt)
-    if (r.hit === undefined && CBZ.game && CBZ.game.mode === "city" && to.y < 0.09 && from.y > 0.39) {
+    if (r.hit === undefined && opts.land !== false && CBZ.game && CBZ.game.mode === "city" && to.y < 0.09 && from.y > 0.39) {
       const gt = (from.y - 0.09) / (from.y - to.y);
       r.len = r.end = len * gt; r.phase = 1; r.ground = true; r.obj = null;
       r.bx = from.x + dx * gt; r.by = 0.09; r.bz = from.z + dz * gt; r.nx = 0; r.ny = 1; r.nz = 0;
@@ -803,9 +803,30 @@
         if (t > 0 && t < best) { best = t; r.obj = null; r.ground = true; r.nx = 0; r.ny = 1; r.nz = 0; }
       }
     }
+    // what you can SEE stops it first (systems/surfacehit.js): the footway,
+    // the kerb, a bench, a lot, not the invisible LOS ground plane under them
+    r.mat = null; r.exact = false;
+    if (CBZ.surfaceHit) {
+      // an undrawn LOS box (the city's invisible ground plane, a collider proud
+      // of a facade) is looked past to what is drawn behind it
+      const drawn = r.obj ? losDrawn(r.obj) : true;
+      const vs = CBZ.surfaceHit(x0, y0, z0, r.dx, r.dy, r.dz, Math.min(BACKSTOP, best + (drawn ? 0.4 : 3)));
+      if (!vs && !drawn) return false;
+      if (vs) {
+        best = vs.distance; r.obj = vs.object; r.mat = vs.material; r.ground = false; r.exact = true;
+        r.scol = CBZ.surfaceHitColor ? CBZ.surfaceHitColor(vs) : undefined;
+        r.surf = CBZ.surfaceHitKind ? CBZ.surfaceHitKind(vs, r.scol) : null;
+        r.nx = vs.normal.x; r.ny = vs.normal.y; r.nz = vs.normal.z;
+      }
+    }
     if (best >= BACKSTOP) return false;
     r.end = r.len + best;
     r.bx = x0 + r.dx * best; r.by = y0 + r.dy * best; r.bz = z0 + r.dz * best;
+    return true;
+  }
+  function losDrawn(o) {
+    if (o._cbzBatchHidden || (CBZ.batchWallSliceOf && CBZ.batchWallSliceOf(o))) return true;
+    for (let p = o; p; p = p.parent) if (p.visible === false) return false;
     return true;
   }
   // what the round does to what stopped it
@@ -823,11 +844,12 @@
       CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, noProp: true, surface: surf });
       return;
     }
-    let mat = null;
+    let mat = r.mat;
     const o = r.obj;
-    if (o && o.material) mat = Array.isArray(o.material) ? o.material[0] : o.material;
-    CBZ.bulletImpact(_hp3, _hn3, { kind: "spark", power: pw, material: mat || undefined, object: o || undefined });
-    CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, noProp: true, material: mat || undefined, object: o || undefined });
+    if (!mat && o && o.material) mat = Array.isArray(o.material) ? o.material[0] : o.material;
+    const surf = r.exact ? r.surf : null;
+    CBZ.bulletImpact(_hp3, _hn3, { kind: "spark", power: pw, material: mat || undefined, object: o || undefined, surface: surf || undefined, color: r.exact ? r.scol : undefined, exact: r.exact });
+    CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, noProp: true, material: mat || undefined, object: o || undefined, surface: surf || undefined, exact: r.exact });
   }
   // a round that found YOU inside a machine: it strikes the machine
   function strikeYourRide(r) {
@@ -1021,7 +1043,7 @@
     // near-vertical surfaces, but a round into the STREET (the city's ground
     // raycast plane sits at y≈0.085) must kick its debris UP off the asphalt,
     // not sideways along it.
-    if (pos.y < 0.2 && Math.abs(_vn.y) < 0.5) _vn.set(_vn.x * 0.3, 1, _vn.z * 0.3).normalize();
+    if (!opts.exact && pos.y < 0.2 && Math.abs(_vn.y) < 0.5) _vn.set(_vn.x * 0.3, 1, _vn.z * 0.3).normalize();
     // tangent basis on the surface for cone-spread debris
     _vt.crossVectors(_vn, UP);
     if (_vt.lengthSq() < 1e-5) _vt.set(1, 0, 0); else _vt.normalize();
@@ -1050,10 +1072,16 @@
           D.chips(px, py, pz, { kind: "plastic", color: opts.color, count: Math.min(8, 2 + Math.round(3 * power)),
             dir: _vn, power: 0.6 + 0.3 * power, size: 0.022, spread: 0.2, dust: false });
         } else {
+          /* A BULLET'S WORTH. A round chips a few grains off a surface and kicks
+             a short puff; it does not lift a cloud. This used to throw 35 mm
+             grit (spread to ~9 cm lumps) and a 0.3-0.45 m dust source whose
+             motes swelled to ~1.5 m and hung for 2-3 s: per pistol round, a
+             brown fog over the street that read as a shadow, not a hit. */
           D.chips(px, py, pz, { kind: surf, material: mat || undefined,
             color: opts.color != null ? opts.color : (mat ? undefined : (kind === "dust" ? 0xc8b48c : undefined)),
-            count: Math.min(10, 3 + Math.round(3 * power)), dir: _vn, power: 0.5 + 0.35 * power,
-            size: surf === "glass" ? 0.028 : 0.035, spread: 0.25, radius: 0.22 + 0.1 * power });
+            count: Math.min(8, 3 + Math.round(2.5 * power)), dir: _vn, power: 0.5 + 0.35 * power,
+            size: surf === "glass" ? 0.012 : 0.011, spread: 0.3,
+            radius: 0.05 + 0.03 * power, dustLife: 0.32, dustScale: 0.55, dustGrow: 0.45 });
         }
         return;
       }
@@ -1568,8 +1596,16 @@
       if (overOpenWater(hp.x, hp.y, hp.z)) return false;
       const gy0 = hp.y;
       let xMin = -r, xMax = r, zMin = -r, zMax = r, clipped = false;
+      const exact = !!(opts.exact && CBZ.surfaceHit);
       const dropAt = function (wx, wz) {
         if (overOpenWater(wx, gy0, wz)) return true;
+        // an exact hole asks the drawn surface itself: is there still a face
+        // within ~3 cm under this edge (a kerb lip, a bench seat's edge)?
+        if (exact) {
+          // probe back INTO the face along its own normal (a ceiling faces down)
+          const sy = hn.y > 0 ? 1 : -1;
+          return !CBZ.surfaceHit(wx, gy0 + 0.03 * sy, wz, 0, -sy, 0, 0.06);
+        }
         const gy = holeGroundY(wx, wz, gy0 + 0.35);
         return (gy0 - gy) > 0.12;
       };
@@ -1771,7 +1807,7 @@
     kind = tileKind(kind || "concrete");
     // street-level hit with a wall-style normal → the pock lies FLAT on the
     // asphalt; mounted bodywork is exempt (a rocker-panel hole is vertical).
-    if (pos.y < 0.2 && Math.abs(_hn.y) < 0.5 && parent === scene) _hn.set(0, 1, 0);
+    if (!opts.exact && pos.y < 0.2 && Math.abs(_hn.y) < 0.5 && parent === scene) _hn.set(0, 1, 0);
     let s = boreMm(opts) * 0.001 * SPREAD[kind] * (0.85 + rng() * 0.3);
     if (kind === "glass") s = Math.min(0.32, s);
     // FLUSH: a hair along the TRUE normal (never a visible gap edge-on) and
@@ -1779,7 +1815,9 @@
     const off = Math.max(parent !== scene ? 0.003 : 0.002, Math.min(0.006, s * 0.03));
     const seq = ++holeSeq;
     if (parent === scene) {
-      if (Math.abs(_hn.y) >= 0.65) {
+      // opts.exact: the point IS on the drawn surface (systems/surfacehit.js);
+      // snapping it to the analytic ground height buried it under footways
+      if (!opts.exact && Math.abs(_hn.y) >= 0.65) {
         const gy = holeGroundY(_hp.x, _hp.z, _hp.y + 0.35);
         if (Math.abs(gy - _hp.y) < 0.25) _hp.y = gy;
       }
