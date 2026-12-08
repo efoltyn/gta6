@@ -1517,19 +1517,79 @@
   }
 
   // ---- VISIBLE OCCUPANTS ---------------------------------------------------
-  // Owner ask: through real glass you must SEE the driver (and sometimes a
-  // passenger). One shared vertex-coloured material + a small pool of merged
-  // seated-body geometries (shirt × skin variants), ONE mesh per visible
-  // occupant. Deterministic per car via position-hash — never the shared rng
-  // stream. Hidden the moment the car is stolen/parked/dead.
-  const OCC_SHIRTS = [0x8c3b3b, 0x3b5a8c, 0x3f7a4c, 0x8a793a, 0x5b4a78, 0x394048];
-  const OCC_SKINS = [0xe8c39e, 0xc98e63, 0x8d5b3a, 0xf0d0b0];
-  // Uniform silhouettes for non-civilian service vehicles (never bright civilian shirts).
-  const OCC_SERVICE_COLORS = {
-    swat:      { shirt: 0x1e2328, pants: 0x15181c, head: 0x171a1f },   // tactical helmet + dark carrier
-    police:    { shirt: 0x1e3560, pants: 0x132038 },                   // patrol navy
-    emergency: { shirt: 0x1d2b44, pants: 0x141c2c },                   // EMS / fire uniform
-    armored:   { shirt: 0x222c3c, pants: 0x161c26 },                   // armored security
+  // Sculpted seated humans merged into ONE shared vertex-coloured BufferGeometry
+  // per (role, variant, seatPose) + ONE shared bodyMat material: 1 draw call
+  // awake and 100% poolable by carinstances.js. Reuses CBZ.human.geometry
+  // (head/neck/ears/nose, hair, brows, lips, beards) and CBZ.headwear.geometry
+  // (police peaked cap, SWAT ballistic helmet, caps, beanies) so every driver
+  // and passenger matches the game's real walking people instead of box blocks.
+  const OCC_SKINS = [0xf0c9a8, 0xe4b58e, 0xd49c74, 0xc0865c, 0xa26b46, 0x825034, 0x673e28, 0x523120];
+  const OCC_HAIRS = [0x161413, 0x2a1d16, 0x4a3121, 0x64432c, 0x8b6e47, 0xb59663, 0x6a301d, 0x7b7f86];
+  const OCC_EYES  = [0x3b281a, 0x593d26, 0x45657d, 0x476649, 0x261a12];
+  // 24 distinct grounded civilian commuter profiles (13 male, 11 female)
+  const OCC_CIV_PROFILES = [
+    { f: "m", sk: 0, hr: 1, hs: "short", br: null,        out: "blazer",  c1: 0x2c323b, c2: 0xe6e8ec, tie: 0x7a242b, pn: 0x22262e, sh: "aviator" },
+    { f: "f", sk: 1, hr: 2, hs: "bob",   br: null,        out: "jacket",  c1: 0x9b7956, c2: 0x1e2126, tie: 0,        pn: 0x262930 },
+    { f: "m", sk: 5, hr: 0, hs: "buzz",  br: "goatee",    out: "jacket",  c1: 0x1e2024, c2: 0xbec3ca, tie: 0,        pn: 0x263242, sh: "wayfarer" },
+    { f: "f", sk: 3, hr: 0, hs: "pony",  br: null,        out: "collar",  c1: 0x2d4a6b, c2: 0xe8eaee, tie: 0,        pn: 0x242933 },
+    { f: "m", sk: 2, hr: 3, hs: "crop",  br: null,        out: "hoodie",  c1: 0x6b282e, c2: 0x542025, tie: 0,        pn: 0x2a2f38 },
+    { f: "f", sk: 6, hr: 0, hs: "locs",  br: null,        out: "blazer",  c1: 0xcfc4b2, c2: 0x1f2228, tie: 0,        pn: 0x23252a, sh: "wayfarer" },
+    { f: "m", sk: 4, hr: 0, hs: "curly", br: "full",      out: "jacket",  c1: 0x3b4d3b, c2: 0xdedbd4, tie: 0,        pn: 0x2d2b28, hat: "ballcap", hc: 0x263128 },
+    { f: "f", sk: 0, hr: 5, hs: "long",  br: null,        out: "sweater", c1: 0x5c7564, c2: 0xe6e4de, tie: 0,        pn: 0x2f3b4c },
+    { f: "m", sk: 1, hr: 7, hs: "short", br: "moustache", out: "blazer",  c1: 0x243044, c2: 0xd4e0ee, tie: 0x1d2b44, pn: 0x1d2432 },
+    { f: "f", sk: 4, hr: 1, hs: "bun",   br: null,        out: "jacket",  c1: 0x56354d, c2: 0xe5dfd9, tie: 0,        pn: 0x242329, sh: "aviator" },
+    { f: "m", sk: 6, hr: 0, hs: "buzz",  br: null,        out: "collar",  c1: 0x3f4c5c, c2: 0x2d3744, tie: 0,        pn: 0x292d33 },
+    { f: "f", sk: 2, hr: 6, hs: "curly", br: null,        out: "blazer",  c1: 0x2d3036, c2: 0xa4543d, tie: 0,        pn: 0x24262b },
+    { f: "m", sk: 0, hr: 4, hs: "short", br: "full",      out: "jacket",  c1: 0x364d6b, c2: 0xe4e2dc, tie: 0,        pn: 0x2d333c, hat: "beanie", hc: 0x383c42 },
+    { f: "f", sk: 5, hr: 0, hs: "afro",  br: null,        out: "collar",  c1: 0x8e6b3e, c2: 0x765731, tie: 0,        pn: 0x292c34 },
+    { f: "m", sk: 3, hr: 1, hs: "crop",  br: "goatee",    out: "tee",     c1: 0x38424d, c2: 0x2c343d, tie: 0,        pn: 0x28323e, sh: "wayfarer" },
+    { f: "f", sk: 1, hr: 4, hs: "bob",   br: null,        out: "sweater", c1: 0x23262c, c2: 0x1c1e24, tie: 0,        pn: 0x2f3542, sh: "aviator" },
+    { f: "m", sk: 7, hr: 0, hs: "locs",  br: null,        out: "hoodie",  c1: 0x2f3b49, c2: 0x232d38, tie: 0,        pn: 0x22252b },
+    { f: "f", sk: 0, hr: 2, hs: "pony",  br: null,        out: "jacket",  c1: 0x40546c, c2: 0xe7e5df, tie: 0,        pn: 0x29323e },
+    { f: "m", sk: 2, hr: 1, hs: "short", br: null,        out: "jacket",  c1: 0x705842, c2: 0x364556, tie: 0,        pn: 0x2b2d30, hat: "ballcap", hc: 0x1f2836 },
+    { f: "f", sk: 3, hr: 1, hs: "long",  br: null,        out: "blazer",  c1: 0x3b4840, c2: 0xe8e4dc, tie: 0,        pn: 0x26292d },
+    { f: "m", sk: 5, hr: 0, hs: "crop",  br: "full",      out: "sweater", c1: 0x2d4c3e, c2: 0xe3e5e8, tie: 0,        pn: 0x25282e },
+    { f: "f", sk: 7, hr: 0, hs: "bun",   br: null,        out: "collar",  c1: 0x7d3a3a, c2: 0x662e2e, tie: 0,        pn: 0x242830 },
+    { f: "m", sk: 1, hr: 3, hs: "curly", br: "goatee",    out: "collar",  c1: 0x526478, c2: 0x415061, tie: 0,        pn: 0x2e2c29, sh: "aviator" },
+    { f: "f", sk: 2, hr: 5, hs: "bob",   br: null,        out: "hoodie",  c1: 0x4d435e, c2: 0x3c344a, tie: 0,        pn: 0x262933 },
+  ];
+  // Service & commercial uniform profiles (never bright civilian shirts on service units)
+  const OCC_SVC_PROFILES = {
+    swat: [
+      { f: "m", sk: 1, hr: 0, hs: "buzz", br: null, out: "swat", c1: 0x1b1f25, c2: 0x13161b, pn: 0x14171c, hat: "ballistic", hv: "swat", hc: 0x1a1e24, gog: true, bala: true, glove: 0x16191e },
+      { f: "m", sk: 4, hr: 0, hs: "buzz", br: null, out: "swat", c1: 0x1d2128, c2: 0x14181e, pn: 0x15181d, hat: "ballistic", hv: "swat", hc: 0x1c2026, gog: true, bala: true, glove: 0x16191e },
+    ],
+    police: [
+      { f: "m", sk: 1, hr: 1, hs: "buzz",  br: null,        out: "police", c1: 0x1c2d4a, c2: 0x132036, tie: 0x12151b, pn: 0x141f33, hat: "peaked", hv: "police", hc: 0x182640, sh: "aviator" },
+      { f: "m", sk: 5, hr: 0, hs: "buzz",  br: "moustache", out: "police", c1: 0x1c2d4a, c2: 0x132036, tie: 0x12151b, pn: 0x141f33, hat: "peaked", hv: "police", hc: 0x182640 },
+      { f: "f", sk: 2, hr: 2, hs: "buzz",  br: null,        out: "police", c1: 0x1c2d4a, c2: 0x132036, tie: 0x12151b, pn: 0x141f33, hat: "peaked", hv: "police", hc: 0x182640, sh: "aviator", backBun: true },
+      { f: "m", sk: 3, hr: 1, hs: "buzz",  br: null,        out: "police", c1: 0x1c2d4a, c2: 0x132036, tie: 0x12151b, pn: 0x141f33, hat: "peaked", hv: "police", hc: 0x182640 },
+    ],
+    fire: [
+      { f: "m", sk: 1, hr: 2, hs: "buzz", br: "moustache", out: "fire", c1: 0x202329, c2: 0xd4dc36, pn: 0x191c22, fireHelm: 0xb41e1e, glove: 0x292622 },
+      { f: "m", sk: 4, hr: 0, hs: "buzz", br: null,        out: "fire", c1: 0x202329, c2: 0xd4dc36, pn: 0x191c22, fireHelm: 0xb41e1e, glove: 0x292622 },
+      { f: "f", sk: 0, hr: 3, hs: "buzz", br: null,        out: "fire", c1: 0x202329, c2: 0xd4dc36, pn: 0x191c22, fireHelm: 0xb41e1e, glove: 0x292622, backBun: true },
+    ],
+    ambulance: [
+      { f: "m", sk: 2, hr: 1, hs: "short", br: null,       out: "ems", c1: 0x1b2b45, c2: 0xcfd936, pn: 0x152034 },
+      { f: "f", sk: 0, hr: 2, hs: "pony",  br: null,       out: "ems", c1: 0x1b2b45, c2: 0xcfd936, pn: 0x152034 },
+      { f: "m", sk: 5, hr: 0, hs: "buzz",  br: null,       out: "ems", c1: 0x1b2b45, c2: 0xcfd936, pn: 0x152034 },
+    ],
+    armored: [
+      { f: "m", sk: 3, hr: 0, hs: "buzz", br: "goatee",    out: "armored", c1: 0x253244, c2: 0x171b22, pn: 0x171d27, hat: "ballcap", hc: 0x192230, sh: "wayfarer" },
+      { f: "m", sk: 1, hr: 1, hs: "buzz", br: null,        out: "armored", c1: 0x253244, c2: 0x171b22, pn: 0x171d27, hat: "ballcap", hc: 0x192230 },
+    ],
+    taxi: [
+      { f: "m", sk: 3, hr: 0, hs: "short", br: "moustache", out: "collar", c1: 0x3b4859, c2: 0x2c3645, pn: 0x25282e, hat: "ballcap", hc: 0x242830 },
+      { f: "m", sk: 5, hr: 0, hs: "buzz",  br: null,        out: "jacket", c1: 0x3a3632, c2: 0xd9d7d0, pn: 0x23262b, sh: "aviator" },
+      { f: "f", sk: 2, hr: 1, hs: "pony",  br: null,        out: "jacket", c1: 0x364a5e, c2: 0xe3e1db, pn: 0x262930 },
+      { f: "m", sk: 1, hr: 7, hs: "short", br: "full",      out: "collar", c1: 0x4c4438, c2: 0x3a342b, pn: 0x272a30 },
+    ],
+    trucker: [
+      { f: "m", sk: 1, hr: 3, hs: "buzz",  br: "full",      out: "jacket", c1: 0x5c4a38, c2: 0x7c342e, pn: 0x293342, hat: "ballcap", hc: 0x2f3b4a },
+      { f: "m", sk: 4, hr: 0, hs: "short", br: "moustache", out: "collar", c1: 0x3b4754, c2: 0x2d3742, pn: 0x252930, hat: "ballcap", hc: 0x26292e, sh: "aviator" },
+      { f: "m", sk: 2, hr: 1, hs: "buzz",  br: "goatee",    out: "hoodie", c1: 0x363b42, c2: 0x2a2e34, pn: 0x252a33, hat: "beanie",  hc: 0x2b3036 },
+    ],
   };
   // Vehicles that MUST NEVER be populated by random civilian street peds.
   // Checked by both runtime flags and model/style metadata (since addOccupants
@@ -1538,80 +1598,603 @@
     if (!c) return null;
     const m = c.model || {};
     const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
-    if (c._swatVan || ds === "bearcat") return "swat";
+    if (c._swatVan || ds === "bearcat" || m.livery === "swat") return "swat";
     if (c._patrolCar || c._cruiser || c._rbBar || m.livery === "police" ||
         ds === "interceptor" || ds === "pursuit") return "police";
-    if (c._emergency || ds === "ambulance" || ds === "firetruck") return "emergency";
-    if (c.armoredTruck) return "armored";
+    if (ds === "firetruck" || m.livery === "fire") return "fire";
+    if (c._emergency || ds === "ambulance" || m.livery === "ambulance") return "ambulance";
+    if (c.armoredTruck || ds === "armored" || m.designStyle === "armored") return "armored";
     if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit) return "crew";
+    return null;
+  }
+  function occVisualHint(c) {
+    if (!c) return null;
+    const m = c.model || {};
+    const ds = m.detailStyle || (c.group && c.group.userData && c.group.userData.carStyle) || "";
+    if (m.livery === "taxi" || m.designStyle === "cab") return "taxi";
+    if (ds === "semi" || ds === "tanker" || ds === "van") return "trucker";
     return null;
   }
   const OCC_GEOS = new Map();
   let OCC_MAT = null;
   function occMat() {
     if (!OCC_MAT) {
-      // A BODY IN A ROOFED BOX GETS NO SUN. Same fault the cabin dressing has
-      // (playercars.js writes it up where the interior materials are built):
-      // this is a Lambert world with no bounce, the roof shadows every
-      // occupant completely, and the result then passes through a
-      // 0.35-opacity pane — so a driver who is unquestionably there renders as
-      // nothing at all. The lift is flat (vertexColors carries the shirt and
-      // skin; emissive cannot), which is exactly what a fill light is.
-      const lift = !CBZ.CONFIG || CBZ.CONFIG.CAR_CABIN_V2 !== false;
-      OCC_MAT = new THREE.MeshLambertMaterial({
-        vertexColors: true,
-        // sized against playercars.js's cabin lift, not guessed: an occupant
-        // that reads DARKER than the upholstery behind him is a silhouette
-        // nobody can find, and the first plate of this wave was exactly that.
-        emissive: lift ? 0x5a5f68 : 0x000000,
-        emissiveIntensity: lift ? 0.9 : 1,
-      });
+      // Match character.js's exact human lighting curve (CBZ.bodyMat / CBZ_LOOK)
+      // with ZERO flat-grey emissive wash — dark hair, navy uniforms, and matte
+      // SWAT helmets stay rich and crisp while skin tones read true through glass.
+      if (CBZ.bodyMat) {
+        OCC_MAT = CBZ.bodyMat(0xffffff, { vc: true });
+      } else {
+        OCC_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
+        if (CBZ.lookMat) CBZ.lookMat(OCC_MAT);
+      }
       OCC_MAT._shared = true;
     }
     return OCC_MAT;
   }
-  // merged seated body: lap + torso + two arms + head, facing +z, origin at
-  // the seat surface. Per-part flat vertex colour bakes shirt/skin/trouser.
-  function occGeo(variant, role) {
+  // Scratch helpers for building merged anatomical seated human geometries
+  const _occM4 = new THREE.Matrix4(), _occM4b = new THREE.Matrix4(), _occM3 = new THREE.Matrix3();
+  const _occQ = new THREE.Quaternion(), _occE = new THREE.Euler(), _occV = new THREE.Vector3();
+  const _occV2 = new THREE.Vector3(), _occV3 = new THREE.Vector3(), _occUp = new THREE.Vector3(0, 1, 0);
+  const _occCol = new THREE.Color(), _occCol2 = new THREE.Color();
+  const _occPrims = Object.create(null);
+  function occPrim(key, mk) { return _occPrims[key] || (_occPrims[key] = mk()); }
+  function occMixHex(a, b, t) {
+    _occCol.setHex(a); _occCol2.setHex(b);
+    _occCol.lerp(_occCol2, t);
+    return _occCol.getHex();
+  }
+  function occShadeHex(hex, k) {
+    _occCol.setHex(hex).multiplyScalar(k);
+    _occCol.r = Math.min(1, _occCol.r); _occCol.g = Math.min(1, _occCol.g); _occCol.b = Math.min(1, _occCol.b);
+    return _occCol.getHex();
+  }
+  function occLipHex(skinHex, fem) {
+    const base = occMixHex(skinHex, 0x8e3b38, fem ? 0.36 : 0.24);
+    return fem ? occMixHex(base, 0xa83644, 0.20) : base;
+  }
+  function occBrowHex(hairHex) {
+    return occShadeHex(hairHex, 0.82);
+  }
+  function occMat4(px, py, pz, rx, ry, rz, sx, sy, sz) {
+    _occE.set(rx || 0, ry || 0, rz || 0, "YXZ");
+    _occQ.setFromEuler(_occE);
+    _occV.set(px || 0, py || 0, pz || 0);
+    _occV2.set(sx == null ? 1 : sx, sy == null ? 1 : sy, sz == null ? 1 : sz);
+    return new THREE.Matrix4().compose(_occV, _occQ, _occV2);
+  }
+  // Build a smoothly contoured seated human (real character.js head/hair/face
+  // + headwear + sculpted anatomical torso/collar/outerwear/seatbelt +
+  // separated legs + articulated driving/passenger arms & curled hands).
+  function occGeo(variant, role, isDriver, seatSide, hint) {
     if (CBZ.stickLook && CBZ.stickSeatedGeo) return CBZ.stickSeatedGeo(variant);   // STICK CITY: a seated stickman (entities/stickman.js)
-    const svc = role && OCC_SERVICE_COLORS[role];
-    const key = svc ? (role + ":" + (variant % OCC_SKINS.length)) : variant;
+    const isDrv = isDriver !== false;
+    const side = seatSide < 0 ? -1 : 1;
+    const svcList = role && OCC_SVC_PROFILES[role];
+    const hintList = !svcList && hint && OCC_SVC_PROFILES[hint];
+    const list = svcList || hintList || OCC_CIV_PROFILES;
+    const idx = ((variant | 0) & 0x7fffffff) % list.length;
+    const poseTag = isDrv ? ("D" + (idx % 3)) : (side > 0 ? "PL" : "PR");
+    const key = (svcList ? role : (hintList ? hint : "civ")) + ":" + idx + ":" + poseTag;
     let geo = OCC_GEOS.get(key);
     if (geo) return geo;
-    const shirt = new THREE.Color(svc ? svc.shirt : OCC_SHIRTS[variant % OCC_SHIRTS.length]);
-    const skin = new THREE.Color(svc && svc.head != null ? svc.head : OCC_SKINS[(variant / OCC_SHIRTS.length | 0) % OCC_SKINS.length]);
-    const pants = svc ? new THREE.Color(svc.pants) : shirt.clone().multiplyScalar(0.45);
-    const parts = [];
-    function part(w, h, d, x, y, z, col) {
-      const b = new THREE.BoxGeometry(w, h, d);
-      b.translate(x, y, z);
-      const n = b.attributes.position.count, cols = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { cols[i * 3] = col.r; cols[i * 3 + 1] = col.g; cols[i * 3 + 2] = col.b; }
-      b.setAttribute("color", new THREE.BufferAttribute(cols, 3));
-      parts.push(b.toNonIndexed ? b.toNonIndexed() : b);
+
+    const prof = list[idx];
+    const fem = prof.f === "f";
+    const form = fem ? "f" : "m";
+    const skinHex = OCC_SKINS[prof.sk % OCC_SKINS.length];
+    const hairHex = OCC_HAIRS[prof.hr % OCC_HAIRS.length];
+    const eyeHex  = OCC_EYES[(idx * 3 + prof.sk) % OCC_EYES.length];
+    const topHex  = prof.c1;
+    const innerHex = prof.c2 != null ? prof.c2 : occShadeHex(topHex, 0.78);
+    const pantsHex = prof.pn != null ? prof.pn : 0x262a33;
+    const gloveHex = prof.glove != null ? prof.glove : null;
+    const outKind = prof.out || "jacket";
+
+    const P = [], N = [], C = [];
+    // Push any indexed or non-indexed BufferGeometry transformed by m4, with
+    // subtle normal-based micro-AO so recessed creases and under-chin read 3D.
+    function pushGeo(src, m4, hex, aoStrength) {
+      if (!src || !src.attributes || !src.attributes.position) return;
+      const pa = src.attributes.position, na = src.attributes.normal, ix = src.index;
+      const count = ix ? ix.count : pa.count;
+      const flip = m4 ? m4.determinant() < 0 : false;
+      if (m4) _occM3.getNormalMatrix(m4);
+      _occCol.setHex(hex);
+      const r0 = _occCol.r, g0 = _occCol.g, b0 = _occCol.b;
+      const ao = aoStrength == null ? 0.10 : aoStrength;
+      for (let k = 0; k < count; k += 3) {
+        const i0 = ix ? ix.getX(k) : k;
+        const i1 = ix ? ix.getX(k + (flip ? 2 : 1)) : k + (flip ? 2 : 1);
+        const i2 = ix ? ix.getX(k + (flip ? 1 : 2)) : k + (flip ? 1 : 2);
+        const ids = [i0, i1, i2];
+        // fallback face normal if geometry lacks normals
+        let fnx = 0, fny = 1, fnz = 0;
+        if (!na) {
+          _occV.fromBufferAttribute(pa, i0);
+          _occV2.fromBufferAttribute(pa, i1);
+          _occV3.fromBufferAttribute(pa, i2);
+          if (m4) { _occV.applyMatrix4(m4); _occV2.applyMatrix4(m4); _occV3.applyMatrix4(m4); }
+          _occV2.sub(_occV); _occV3.sub(_occV);
+          _occV2.cross(_occV3).normalize();
+          fnx = _occV2.x; fny = _occV2.y; fnz = _occV2.z;
+        }
+        for (let t = 0; t < 3; t++) {
+          const vi = ids[t];
+          _occV.fromBufferAttribute(pa, vi);
+          if (m4) _occV.applyMatrix4(m4);
+          P.push(_occV.x, _occV.y, _occV.z);
+          let nx, ny, nz;
+          if (na) {
+            _occV2.fromBufferAttribute(na, vi);
+            if (m4) _occV2.applyMatrix3(_occM3).normalize();
+            nx = _occV2.x; ny = _occV2.y; nz = _occV2.z;
+          } else {
+            nx = fnx; ny = fny; nz = fnz;
+          }
+          N.push(nx, ny, nz);
+          // subtle upward-hemisphere form shade: gently deepens under-chin/under-arm crevices
+          const kShade = 1 - ao + ao * (0.5 + 0.5 * ny);
+          C.push(r0 * kShade, g0 * kShade, b0 * kShade);
+        }
+      }
     }
-    part(0.46, 0.16, 0.44, 0, 0.1, 0.12, pants);      // lap / thighs
-    part(0.44, 0.52, 0.26, 0, 0.44, -0.05, shirt);    // torso
-    part(0.1, 0.4, 0.12, 0.27, 0.42, 0.02, shirt);    // arms
-    part(0.1, 0.4, 0.12, -0.27, 0.42, 0.02, shirt);
-    part(0.2, 0.22, 0.2, 0, 0.84, -0.03, skin);       // head
-    // concat (positions + normals + colours) into one buffer
-    let verts = 0;
-    for (const p of parts) verts += p.attributes.position.count;
-    const pos = new Float32Array(verts * 3), nrm = new Float32Array(verts * 3), col = new Float32Array(verts * 3);
-    let o = 0;
-    for (const p of parts) {
-      pos.set(p.attributes.position.array, o);
-      nrm.set(p.attributes.normal.array, o);
-      col.set(p.attributes.color.array, o);
-      o += p.attributes.position.array.length;
-      p.dispose && p.dispose();
+    function pushBox(cx, cy, cz, w, h, d, hex, rx, ry, rz, ao) {
+      const g = occPrim("box", () => new THREE.BoxGeometry(1, 1, 1));
+      pushGeo(g, occMat4(cx, cy, cz, rx, ry, rz, w, h, d), hex, ao);
     }
+    function pushSphere(cx, cy, cz, rx, ry, rz, hex, seg, ao) {
+      const s = seg || 10;
+      const g = occPrim("sph" + s, () => new THREE.SphereGeometry(1, s, Math.max(6, (s * 0.7) | 0)));
+      pushGeo(g, occMat4(cx, cy, cz, 0, 0, 0, rx, ry, rz), hex, ao);
+    }
+    // Tapered anatomical limb segment between 3D points a and b with optional joint spheres
+    function pushLimb(a, b, r0, r1, hex, seg, cap0, cap1) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-4) return;
+      _occV3.set(dx / len, dy / len, dz / len);
+      _occQ.setFromUnitVectors(_occUp, _occV3);
+      _occV.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5);
+      _occV2.set(1, 1, 1);
+      _occM4.compose(_occV, _occQ, _occV2);
+      const s = seg || 10;
+      const g = new THREE.CylinderGeometry(r1, r0, len, s, 1, false);
+      pushGeo(g, _occM4, hex, 0.11);
+      g.dispose();
+      if (cap0) pushSphere(a[0], a[1], a[2], r0 * 1.02, r0 * 1.02, r0 * 1.02, hex, 8, 0.10);
+      if (cap1) pushSphere(b[0], b[1], b[2], r1 * 1.02, r1 * 1.02, r1 * 1.02, hex, 8, 0.10);
+    }
+    // Smooth closed multi-ring anatomical loft (for torso, vests, jackets, collars)
+    function pushLoft(rings, hex, seg, ao, xOff) {
+      const S = seg || 14;
+      const ox = xOff || 0;
+      const pos = [], idxArr = [];
+      for (let r = 0; r < rings.length; r++) {
+        const R = rings[r];
+        const y = R.y, z = R.z, rx = R.rx, rz = R.rz;
+        const backF = R.backF || 1;
+        const frontF = R.frontF || 1;
+        for (let i = 0; i < S; i++) {
+          const a = (i / S) * Math.PI * 2;
+          const ca = Math.cos(a), sa = Math.sin(a);
+          const zz = sa >= 0 ? sa * rz * frontF : sa * rz * backF;
+          pos.push(ox + ca * rx, y, z + zz);
+        }
+      }
+      for (let r = 0; r < rings.length - 1; r++) {
+        const b0 = r * S, b1 = (r + 1) * S;
+        for (let i = 0; i < S; i++) {
+          const j = (i + 1) % S;
+          // outward CCW: (b0+i, b1+i, b1+j) and (b0+i, b1+j, b0+j)
+          idxArr.push(b0 + i, b1 + i, b1 + j, b0 + i, b1 + j, b0 + j);
+        }
+      }
+      // top & bottom caps
+      const botC = pos.length / 3;
+      pos.push(ox, rings[0].y, rings[0].z);
+      const topC = pos.length / 3;
+      const last = rings[rings.length - 1];
+      pos.push(ox, last.y, last.z);
+      const topBase = (rings.length - 1) * S;
+      for (let i = 0; i < S; i++) {
+        const j = (i + 1) % S;
+        idxArr.push(botC, i, j);
+        idxArr.push(topC, topBase + j, topBase + i);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      g.setIndex(idxArr);
+      g.computeVertexNormals();
+      pushGeo(g, null, hex, ao == null ? 0.12 : ao);
+      g.dispose();
+    }
+
+    // ---- 1. PELVIS & SEPARATED THIGHS / KNEES / SHINS ----------------------
+    const hipW = fem ? 0.175 : 0.168;
+    const thighX = fem ? 0.088 : 0.095;
+    pushLoft([
+      { y: 0.005, z: -0.01, rx: hipW * 0.94, rz: 0.115 },
+      { y: 0.085, z: -0.015, rx: hipW * 1.04, rz: 0.130 },
+      { y: 0.165, z: -0.030, rx: hipW * 0.92, rz: 0.112 },
+    ], pantsHex, 12, 0.14);
+    for (const s of [-1, 1]) {
+      // driver right leg (s = -1) reaches slightly forward toward accelerator pedal
+      const pedal = (isDrv && s < 0) ? 0.04 : 0;
+      const hip = [s * thighX, 0.075, 0.02];
+      const knee = [s * (thighX + (isDrv && s < 0 ? 0.015 : 0.030)), 0.105, 0.39 + pedal];
+      const ankle = [s * (thighX + (isDrv && s < 0 ? 0.005 : 0.020)), -0.22, 0.49 + pedal * 1.5];
+      pushLimb(hip, knee, fem ? 0.076 : 0.080, fem ? 0.058 : 0.062, pantsHex, 9, true, true);
+      pushLimb(knee, ankle, fem ? 0.054 : 0.057, 0.042, occShadeHex(pantsHex, 0.90), 8, false, false);
+    }
+
+    // ---- 2. ANATOMICAL TORSO (reclined naturally against seat backrest) ----
+    const shX = fem ? 0.180 : 0.212;
+    const torsoRings = fem ? [
+      { y: 0.150, z: -0.032, rx: 0.142, rz: 0.102, backF: 0.95, frontF: 1.02 },
+      { y: 0.265, z: -0.046, rx: 0.128, rz: 0.095, backF: 0.92, frontF: 1.00 },   // natural waist
+      { y: 0.390, z: -0.062, rx: 0.150, rz: 0.108, backF: 0.90, frontF: 1.15 },   // ribcage
+      { y: 0.485, z: -0.070, rx: 0.162, rz: 0.116, backF: 0.88, frontF: 1.26 },   // bust contour
+      { y: 0.585, z: -0.078, rx: 0.172, rz: 0.102, backF: 0.92, frontF: 1.05 },   // upper chest / shoulders
+      { y: 0.652, z: -0.082, rx: 0.112, rz: 0.078, backF: 0.95, frontF: 0.95 },   // trapezius slope
+      { y: 0.682, z: -0.078, rx: 0.062, rz: 0.060 },                              // collar base
+    ] : [
+      { y: 0.150, z: -0.032, rx: 0.156, rz: 0.112, backF: 0.95, frontF: 1.04 },
+      { y: 0.265, z: -0.046, rx: 0.154, rz: 0.110, backF: 0.94, frontF: 1.05 },
+      { y: 0.395, z: -0.062, rx: 0.176, rz: 0.122, backF: 0.92, frontF: 1.10 },
+      { y: 0.505, z: -0.074, rx: 0.198, rz: 0.128, backF: 0.90, frontF: 1.12 },   // broad chest
+      { y: 0.595, z: -0.082, rx: 0.204, rz: 0.114, backF: 0.92, frontF: 1.04 },   // shoulders
+      { y: 0.660, z: -0.084, rx: 0.132, rz: 0.084, backF: 0.95, frontF: 0.95 },   // trapezius
+      { y: 0.688, z: -0.080, rx: 0.072, rz: 0.068 },                              // collar base
+    ];
+    pushLoft(torsoRings, topHex, 14, 0.12);
+
+    // ---- 3. LAYERED CLOTHING DETAILS (collars, lapels, ties, vests, badges) -
+    // Interpolate the torso loft's actual front surface Z at height y so inner
+    // shirts, ties, lapels, badges, and seatbelts hug both male & female chests
+    // cleanly without burying or floating.
+    function frontZ(y) {
+      for (let i = 0; i < torsoRings.length - 1; i++) {
+        const a = torsoRings[i], b = torsoRings[i + 1];
+        if (y >= a.y && y <= b.y) {
+          const t = (y - a.y) / Math.max(1e-4, b.y - a.y);
+          const za = a.z + a.rz * (a.frontF || 1);
+          const zb = b.z + b.rz * (b.frontF || 1);
+          return za + (zb - za) * t;
+        }
+      }
+      const last = torsoRings[torsoRings.length - 1];
+      return last.z + last.rz * (last.frontF || 1);
+    }
+    const chestZ = frontZ(0.50);
+    if (outKind === "blazer" || outKind === "jacket") {
+      // Open front V revealing inner dress shirt / tee + structured lapels
+      const vTop = 0.625, vBot = outKind === "blazer" ? 0.34 : 0.22;
+      const vMid = (vTop + vBot) * 0.5;
+      pushBox(0, vMid, frontZ(vMid) - 0.004, fem ? 0.105 : 0.125, vTop - vBot, 0.022, innerHex, -0.10, 0, 0, 0.06);
+      const lapCol = occShadeHex(topHex, 0.86);
+      for (const s of [-1, 1]) {
+        pushLimb([s * 0.066, 0.642, frontZ(0.642) - 0.012], [s * 0.042, vBot + 0.04, frontZ(vBot + 0.04) + 0.008], 0.024, 0.021, lapCol, 6, false, false);
+      }
+      if (prof.tie) {
+        // Knotted necktie on inner dress shirt
+        pushBox(0, 0.612, frontZ(0.612) + 0.010, 0.028, 0.026, 0.016, prof.tie, -0.18, 0, 0, 0.05);
+        pushBox(0, 0.485, frontZ(0.485) + 0.009, 0.032, 0.22, 0.012, prof.tie, -0.06, 0, 0, 0.06);
+      }
+      // Shirt/jacket collar wrap around neck base
+      pushLoft([
+        { y: 0.652, z: -0.072, rx: fem ? 0.076 : 0.086, rz: 0.076 },
+        { y: 0.692, z: -0.070, rx: fem ? 0.070 : 0.080, rz: 0.072 },
+      ], prof.tie ? innerHex : lapCol, 12, 0.08);
+    } else if (outKind === "hoodie") {
+      // Soft folded hood ring behind neck + drawstrings
+      const hoodCol = occShadeHex(topHex, 0.90);
+      pushLoft([
+        { y: 0.635, z: -0.085, rx: fem ? 0.118 : 0.132, rz: 0.105, backF: 1.25, frontF: 0.85 },
+        { y: 0.700, z: -0.095, rx: fem ? 0.102 : 0.115, rz: 0.092, backF: 1.30, frontF: 0.75 },
+      ], hoodCol, 12, 0.10);
+      for (const s of [-1, 1]) pushLimb([s * 0.032, 0.615, frontZ(0.615) + 0.006], [s * 0.036, 0.465, frontZ(0.465) + 0.012], 0.007, 0.006, 0xd8dce0, 5);
+    } else if (outKind === "collar" || outKind === "sweater") {
+      // Structured polo/shirt collar or knit ribbed neckline
+      pushLoft([
+        { y: 0.652, z: -0.072, rx: fem ? 0.075 : 0.086, rz: 0.075 },
+        { y: 0.694, z: -0.070, rx: fem ? 0.068 : 0.078, rz: 0.070 },
+      ], outKind === "sweater" ? innerHex : occShadeHex(topHex, 0.86), 12, 0.08);
+    } else if (outKind === "police") {
+      // Crisp patrol collar, tie, silver chest badge (+X left chest), nameplate, shoulder epaulettes
+      pushLoft([
+        { y: 0.652, z: -0.072, rx: fem ? 0.075 : 0.086, rz: 0.076 },
+        { y: 0.696, z: -0.070, rx: fem ? 0.068 : 0.078, rz: 0.070 },
+      ], innerHex, 12, 0.08);
+      if (prof.tie) {
+        pushBox(0, 0.612, frontZ(0.612) + 0.008, 0.026, 0.024, 0.015, prof.tie, -0.18, 0, 0, 0.04);
+        pushBox(0, 0.495, frontZ(0.495) + 0.007, 0.032, 0.21, 0.012, prof.tie, -0.06, 0, 0, 0.05);
+      }
+      // Silver police shield badge on left chest (+X) + silver nameplate on right (-X)
+      const bz = frontZ(0.525);
+      pushBox(0.082, 0.525, bz + 0.003, 0.034, 0.042, 0.012, 0xd0d7e2, -0.12, 0.22, 0, 0.03);
+      pushBox(-0.080, 0.520, bz + 0.003, 0.044, 0.014, 0.010, 0xc2c8d2, -0.12, -0.22, 0, 0.04);
+      // Shoulder epaulettes + shoulder mic
+      for (const s of [-1, 1]) {
+        pushBox(s * (shX - 0.045), 0.642, -0.080, 0.095, 0.016, 0.034, 0x101828, 0, 0, -s * 0.22, 0.05);
+      }
+      pushBox(0.11, 0.600, frontZ(0.600) - 0.008, 0.028, 0.042, 0.022, 0x14171c, -0.15, 0, 0, 0.05);
+    } else if (outKind === "swat" || outKind === "armored") {
+      // Tactical MOLLE plate carrier vest over shirt + shoulder straps + front pouches
+      const vestCol = outKind === "swat" ? 0x14171d : 0x181e28;
+      pushLoft([
+        { y: 0.23, z: -0.044, rx: (fem ? 0.148 : 0.172), rz: 0.126, backF: 1.0, frontF: 1.12 },
+        { y: 0.44, z: -0.068, rx: (fem ? 0.174 : 0.205), rz: 0.138, backF: 1.0, frontF: 1.16 },
+        { y: 0.58, z: -0.078, rx: (fem ? 0.165 : 0.195), rz: 0.126, backF: 1.0, frontF: 1.12 },
+      ], vestCol, 12, 0.10);
+      for (const s of [-1, 1]) {
+        pushBox(s * 0.105, 0.635, -0.072, 0.056, 0.045, 0.125, vestCol, -0.12, 0, -s * 0.16, 0.08);
+      }
+      if (outKind === "swat") {
+        // 3 magazine pouches + shoulder radio mic
+        for (const px of [-0.068, 0, 0.068]) {
+          pushBox(px, 0.34, chestZ + 0.028, 0.052, 0.115, 0.038, 0x1d222b, -0.10, 0, 0, 0.08);
+        }
+        pushBox(0.105, 0.57, frontZ(0.57) + 0.022, 0.032, 0.052, 0.026, 0x262c36, -0.15, 0, 0, 0.06);
+      } else {
+        // Security badge on vest
+        pushBox(0.080, 0.52, chestZ + 0.022, 0.034, 0.042, 0.012, 0xcad2de, -0.12, 0.18, 0, 0.03);
+      }
+    } else if (outKind === "fire" || outKind === "ems") {
+      // High-visibility lime/silver reflective safety bands + thick collar + chest badge/radio
+      const hiVis = prof.c2 || 0xd4dc36;
+      const silver = 0xdce2ea;
+      pushLoft([
+        { y: 0.648, z: -0.074, rx: fem ? 0.086 : 0.098, rz: 0.088 },
+        { y: 0.706, z: -0.072, rx: fem ? 0.080 : 0.092, rz: 0.084 },
+      ], occShadeHex(topHex, 0.85), 12, 0.08);
+      // Chest reflective band (lime + silver center)
+      pushLoft([
+        { y: 0.445, z: -0.068, rx: (fem ? 0.168 : 0.204), rz: 0.128, backF: 0.94, frontF: 1.16 },
+        { y: 0.492, z: -0.072, rx: (fem ? 0.172 : 0.208), rz: 0.130, backF: 0.94, frontF: 1.18 },
+      ], hiVis, 14, 0.04);
+      pushLoft([
+        { y: 0.460, z: -0.070, rx: (fem ? 0.171 : 0.207), rz: 0.131, backF: 0.94, frontF: 1.19 },
+        { y: 0.478, z: -0.071, rx: (fem ? 0.173 : 0.209), rz: 0.132, backF: 0.94, frontF: 1.19 },
+      ], silver, 14, 0.02);
+      if (outKind === "ems") {
+        // Star-of-Life patch on left chest
+        pushBox(0.082, 0.545, frontZ(0.545) + 0.004, 0.036, 0.036, 0.010, 0x2f6ec4, -0.12, 0.18, 0, 0.03);
+      } else {
+        // Lower hem reflective band on fire turnout coat
+        pushLoft([
+          { y: 0.245, z: -0.044, rx: (fem ? 0.140 : 0.165), rz: 0.118, backF: 0.96, frontF: 1.09 },
+          { y: 0.290, z: -0.050, rx: (fem ? 0.145 : 0.170), rz: 0.120, backF: 0.96, frontF: 1.10 },
+        ], hiVis, 14, 0.04);
+      }
+    }
+
+    // ---- 4. THREE-POINT DIAGONAL SEATBELT ACROSS CHEST ---------------------
+    const beltPad = (outKind === "swat" || outKind === "armored") ? 0.026 : 0.010;
+    const beltPts = [
+      [side * (shX - 0.050), 0.630, frontZ(0.630) - 0.012],
+      [side * (shX - 0.090), 0.535, frontZ(0.535) + beltPad],
+      [0.0,                  0.395, frontZ(0.395) + beltPad + 0.004],
+      [-side * 0.095,        0.265, frontZ(0.265) + beltPad],
+      [-side * 0.150,        0.165, frontZ(0.165) - 0.005],
+    ];
+    for (let i = 0; i < beltPts.length - 1; i++) {
+      pushLimb(beltPts[i], beltPts[i + 1], 0.020, 0.020, 0x1a1d22, 6, false, false);
+    }
+
+    // ---- 5. ARTICULATED ARMS, SLEEVES, FOREARMS & CURLED HANDS -------------
+    const shortSleeve = outKind === "tee" || outKind === "collar" || outKind === "ems";
+    const armR0 = fem ? 0.048 : 0.058;
+    const armR1 = fem ? 0.038 : 0.046;
+    const handCol = gloveHex != null ? gloveHex : skinHex;
+    const gripMode = idx % 3;   // 0: 10-and-2, 1: 9-and-3, 2: relaxed 11-and-4
+    for (const s of [-1, 1]) {
+      const sh = [s * shX, 0.575, -0.075];
+      // Rounded deltoid shoulder cap
+      pushSphere(sh[0], sh[1], sh[2], armR0 * 1.18, armR0 * 1.12, armR0 * 1.15, topHex, 9, 0.10);
+      if (isDrv) {
+        // Reaching forward to the steering wheel rim
+        let el, wr, hd;
+        if (gripMode === 0) {
+          el = [s * (shX + 0.025), 0.405, 0.135];
+          wr = [s * 0.162, 0.545, 0.415];
+          hd = [s * 0.152, 0.562, 0.458];
+        } else if (gripMode === 1) {
+          el = [s * (shX + 0.032), 0.385, 0.130];
+          wr = [s * 0.180, 0.500, 0.425];
+          hd = [s * 0.172, 0.515, 0.466];
+        } else {
+          // natural asymmetric 11-o'clock left hand (+1), 4-o'clock right hand (-1)
+          el = s > 0 ? [shX + 0.020, 0.425, 0.145] : [-(shX + 0.032), 0.365, 0.115];
+          wr = s > 0 ? [0.105, 0.585, 0.405]       : [-0.165, 0.455, 0.420];
+          hd = s > 0 ? [0.092, 0.602, 0.448]       : [-0.155, 0.468, 0.462];
+        }
+        if (shortSleeve) {
+          const mid = [sh[0] + (el[0] - sh[0]) * 0.58, sh[1] + (el[1] - sh[1]) * 0.58, sh[2] + (el[2] - sh[2]) * 0.58];
+          pushLimb(sh, mid, armR0, armR0 * 0.90, topHex, 9, false, false);
+          pushLimb(mid, el, armR0 * 0.84, armR1 * 1.02, skinHex, 8, false, true);
+          pushLimb(el, wr, armR1 * 0.98, armR1 * 0.72, skinHex, 8, false, true);
+        } else {
+          pushLimb(sh, el, armR0, armR1 * 1.06, topHex, 9, false, true);
+          pushLimb(el, wr, armR1 * 1.02, armR1 * 0.80, topHex, 8, false, true);
+          if (outKind === "fire") {
+            const c0 = [el[0] + (wr[0] - el[0]) * 0.68, el[1] + (wr[1] - el[1]) * 0.68, el[2] + (wr[2] - el[2]) * 0.68];
+            const c1 = [el[0] + (wr[0] - el[0]) * 0.86, el[1] + (wr[1] - el[1]) * 0.86, el[2] + (wr[2] - el[2]) * 0.86];
+            pushLimb(c0, c1, armR1 * 0.92, armR1 * 0.88, prof.c2 || 0xd4dc36, 8);
+          }
+        }
+        // Sculpted curled hand gripping the wheel rim (palm + curled finger wrap + thumb)
+        pushSphere(hd[0], hd[1], hd[2], 0.036, 0.032, 0.042, handCol, 8, 0.08);
+        pushSphere(hd[0] - s * 0.018, hd[1] + 0.012, hd[2] - 0.008, 0.016, 0.016, 0.026, handCol, 6, 0.06);
+      } else {
+        // Relaxed passenger pose: arms down by sides, hands resting on thighs
+        const el = [s * (shX + 0.025), 0.345, 0.015];
+        const wr = [s * 0.125, 0.195, 0.255];
+        const hd = [s * 0.112, 0.180, 0.295];
+        if (shortSleeve) {
+          const mid = [sh[0] + (el[0] - sh[0]) * 0.56, sh[1] + (el[1] - sh[1]) * 0.56, sh[2] + (el[2] - sh[2]) * 0.56];
+          pushLimb(sh, mid, armR0, armR0 * 0.90, topHex, 9, false, false);
+          pushLimb(mid, el, armR0 * 0.84, armR1 * 1.02, skinHex, 8, false, true);
+          pushLimb(el, wr, armR1 * 0.98, armR1 * 0.72, skinHex, 8, false, true);
+        } else {
+          pushLimb(sh, el, armR0, armR1 * 1.06, topHex, 9, false, true);
+          pushLimb(el, wr, armR1 * 1.02, armR1 * 0.80, topHex, 8, false, true);
+        }
+        pushSphere(hd[0], hd[1], hd[2], 0.034, 0.024, 0.044, handCol, 8, 0.08);
+      }
+    }
+
+    // ---- 6. REAL SCULPTED HEAD, NECK, FACE, HAIR & HEADWEAR ----------------
+    // Uses character.js's exact 0.60 face frame + HEAD_SX/HEAD_SZ proportions.
+    const hs = fem ? 0.372 : 0.388;
+    const headYaw = isDrv ? (((idx % 5) - 2) * 0.024) : (((idx % 5) - 2) * 0.055);
+    const headPitch = isDrv ? -0.015 : 0.025;
+    const neckY = fem ? 0.684 : 0.692;
+    const neckZ = -0.068;
+    const neckM = occMat4(0, neckY, neckZ, headPitch, headYaw, 0, hs * 0.76, hs, hs * 0.90);
+    const faceMat = (px, py, pz, rx, ry, rz, sx, sy, sz) =>
+      _occM4b.copy(neckM).multiply(occMat4(px, py, pz, rx, ry, rz, sx, sy, sz)).clone();
+
+    const HG = CBZ.human && CBZ.human.geometry;
+    const noseV = idx % 3;
+    // For SWAT balaclava, wrap the entire sculpted head/nose/chin/neck directly
+    // in matte charcoal knit so ZERO skin ever pokes through under the goggles.
+    const headBaseHex = prof.bala ? 0x161a21 : skinHex;
+    if (HG && HG.head) {
+      // Exact character.js sculpted skull + jaw + chin + nose + ears + neck column
+      pushGeo(HG.head(form, noseV, true), faceMat(0, 0.30, 0), headBaseHex, 0.11);
+    } else {
+      // Headless fallback without character.js: still smooth anatomical skull & neck
+      pushLimb([0, neckY - 0.06, neckZ - 0.01], [0, neckY + 0.08, neckZ], 0.056, 0.050, headBaseHex, 10);
+      pushSphere(0, neckY + 0.125, neckZ + 0.005, 0.088, 0.112, 0.102, headBaseHex, 12, 0.10);
+      pushSphere(0, neckY + 0.112, neckZ + 0.106, 0.016, 0.024, 0.020, headBaseHex, 7, 0.08);
+      for (const s of [-1, 1]) pushSphere(s * 0.088, neckY + 0.12, neckZ - 0.005, 0.014, 0.028, 0.018, headBaseHex, 6, 0.10);
+    }
+
+    // SWAT neck gaiter collar fold blending balaclava into tactical carrier
+    if (prof.bala) {
+      pushLimb([0, neckY - 0.065, neckZ - 0.01], [0, neckY + 0.035, neckZ], 0.064, 0.058, 0x14171d, 10);
+    }
+
+    // Facial features: crisp eyes (sclera + colored iris + pupil + lash line),
+    // sculpted brows, lips, and optional beard/stubble
+    if (!prof.bala && !prof.gog) {
+      const sph8 = occPrim("sph8", () => new THREE.SphereGeometry(1, 8, 6));
+      for (const s of [-1, 1]) {
+        const ex = s * 0.14;
+        // Sclera oval + colored iris + dark pupil + upper lash rim
+        pushGeo(sph8, faceMat(ex, 0.34, 0.294, 0, 0, 0, 0.056, 0.026, 0.018), 0xeae5dc, 0.03);
+        pushGeo(sph8, faceMat(ex, 0.34, 0.305, 0, 0, 0, 0.025, 0.022, 0.011), eyeHex, 0.02);
+        pushGeo(sph8, faceMat(ex, 0.34, 0.312, 0, 0, 0, 0.012, 0.011, 0.007), 0x101215, 0.01);
+        pushGeo(occPrim("box", () => new THREE.BoxGeometry(1, 1, 1)),
+          faceMat(ex, 0.365, 0.304, 0, 0, -s * 0.07, 0.106, 0.012, 0.018), 0x1c1714, 0.02);
+      }
+      if (HG && HG.brow) {
+        pushGeo(HG.brow(form, "n"), faceMat(0, 0.448, 0.303), occBrowHex(hairHex), 0.05);
+      }
+      if (HG && HG.lip) {
+        const lipCol = occLipHex(skinHex, fem);
+        const lx = fem ? 0.94 : 1.0, ly = fem ? 1.14 : 1.0;
+        pushGeo(HG.lip("U", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
+        pushGeo(HG.lip("L", "n"), faceMat(0, 0.16, 0, 0, 0, 0, lx, ly, 1), lipCol, 0.06);
+      }
+      if (prof.br && HG && HG.beard) {
+        const bCol = prof.br === "stubble" ? occMixHex(hairHex, skinHex, 0.56) : hairHex;
+        pushGeo(HG.beard(prof.br, form), faceMat(0, 0, 0), bCol, 0.08);
+      }
+    }
+
+    // Hair (real character.js hairGeometry at far tier — zero morphs)
+    if (!prof.bala && HG && HG.hair) {
+      const hasLid = !!(prof.hat || prof.fireHelm);
+      const hairId = hasLid ? "buzz" : (prof.hs || "short");
+      pushGeo(HG.hair(hairId, 0.60, true), faceMat(0, 0, 0), hairHex, 0.10);
+      if (prof.backBun) {
+        pushGeo(occPrim("sph8", () => new THREE.SphereGeometry(1, 8, 6)), faceMat(0, 0.18, -0.34, 0, 0, 0, 0.125, 0.115, 0.115), hairHex, 0.10);
+      }
+    }
+
+    // Headwear: real headwear.js geometries (police peaked cap, SWAT ballistic
+    // helmet, ballcap, beanie) + custom traditional firefighter helmet
+    if (prof.hat) {
+      const HW = CBZ.headwear && CBZ.headwear.geometry;
+      const hwEntry = HW ? HW(prof.hat, form, prof.hv || "", 1) : null;
+      if (hwEntry && hwEntry.geos) {
+        const hc = prof.hc || 0x1d2430;
+        const roleCols = {
+          main: hc,
+          under: occShadeHex(hc, 0.72),
+          accent: prof.hat === "peaked" ? 0x101318 : occShadeHex(hc, 0.85),
+          accent2: 0x15181e,
+          trim: 0x121418,
+          hard: 0x1b1e23,
+          strap: 0x171a1f,
+          metal: prof.hat === "peaked" ? 0xd2d8e2 : 0x454b54,
+          peak: 0x0c0e12,
+          smoke: 0x151a22,
+          clear: 0x7b8ea0,
+          tail: hc,
+        };
+        const hm = faceMat(0, 0, 0);
+        for (const rk in hwEntry.geos) {
+          pushGeo(hwEntry.geos[rk], hm, roleCols[rk] != null ? roleCols[rk] : hc, 0.08);
+        }
+      } else {
+        // Fallback sculpted cap/helmet
+        pushGeo(occPrim("sph10", () => new THREE.SphereGeometry(1, 10, 8)), faceMat(0, 0.49, 0, 0, 0, 0, 0.34, 0.24, 0.35), prof.hc || 0x1d2430, 0.08);
+      }
+    } else if (prof.fireHelm) {
+      // Traditional curved firefighter helmet with extended rear neck brim & brass front shield
+      const fc = prof.fireHelm;
+      const sph10 = occPrim("sph10", () => new THREE.SphereGeometry(1, 10, 8));
+      pushGeo(sph10, faceMat(0, 0.50, -0.02, -0.06, 0, 0, 0.355, 0.255, 0.385), fc, 0.08);       // crown dome
+      pushGeo(sph10, faceMat(0, 0.56, -0.02, 0, 0, 0, 0.065, 0.22, 0.365), occShadeHex(fc, 0.82), 0.08); // center comb ridge
+      // Brim sloping back over the neck
+      pushGeo(occPrim("cyl14", () => new THREE.CylinderGeometry(1, 1, 1, 14, 1, false)),
+        faceMat(0, 0.41, -0.06, -0.22, 0, 0, 0.415, 0.036, 0.495), occShadeHex(fc, 0.86), 0.08);
+      // Raised gold-brass front helmet shield + reflective yellow side chevrons
+      pushGeo(occPrim("box", () => new THREE.BoxGeometry(1, 1, 1)),
+        faceMat(0, 0.56, 0.35, -0.18, 0, 0, 0.155, 0.175, 0.036), 0xd4ae3c, 0.05);
+      for (const s of [-1, 1]) {
+        pushGeo(occPrim("box", () => new THREE.BoxGeometry(1, 1, 1)),
+          faceMat(s * 0.32, 0.49, 0.14, 0, s * 0.72, 0, 0.11, 0.055, 0.022), 0xd4dc36, 0.03);
+      }
+    }
+
+    // Sunglasses (sculpted rounded aviators / wayfarers) or SWAT wraparound goggles
+    if (prof.gog) {
+      const sph10 = occPrim("sph10", () => new THREE.SphereGeometry(1, 10, 8));
+      const box = occPrim("box", () => new THREE.BoxGeometry(1, 1, 1));
+      pushGeo(sph10, faceMat(0, 0.355, 0.318, 0, 0, 0, 0.245, 0.072, 0.058), 0x171b22, 0.06);    // sculpted outer goggle housing
+      pushGeo(sph10, faceMat(0, 0.355, 0.340, 0, 0, 0, 0.215, 0.054, 0.042), 0x0b1018, 0.02);    // curved smoked ballistic lens
+      for (const s of [-1, 1]) {
+        pushGeo(box, faceMat(s * 0.275, 0.36, 0.11, 0, 0, 0, 0.036, 0.068, 0.44), 0x14171d, 0.08);
+      }
+    } else if (prof.sh) {
+      const sph10 = occPrim("sph10", () => new THREE.SphereGeometry(1, 10, 8));
+      const box = occPrim("box", () => new THREE.BoxGeometry(1, 1, 1));
+      const av = prof.sh === "aviator";
+      const frameCol = av ? 0xbfa04e : 0x16181d;
+      const lensCol  = av ? 0x13221c : 0x101318;
+      const rxL = av ? 0.082 : 0.078, ryL = av ? 0.060 : 0.048;
+      for (const s of [-1, 1]) {
+        // Rounded curved lens + subtle outer rim
+        pushGeo(sph10, faceMat(s * 0.142, 0.338, 0.318, 0, -s * 0.14, s * (av ? -0.08 : 0), rxL + 0.011, ryL + 0.010, 0.016), frameCol, 0.04);
+        pushGeo(sph10, faceMat(s * 0.142, 0.338, 0.324, 0, -s * 0.14, s * (av ? -0.08 : 0), rxL, ryL, 0.014), lensCol, 0.02);
+        pushGeo(box, faceMat(s * 0.280, 0.370, 0.165, 0, 0, 0, 0.014, 0.014, 0.32), frameCol, 0.04);
+      }
+      pushGeo(box, faceMat(0, 0.364, 0.328, 0, 0, 0, 0.085, 0.014, 0.014), frameCol, 0.04);      // nose bridge
+      if (av) pushGeo(box, faceMat(0, 0.394, 0.326, 0, 0, 0, 0.23, 0.011, 0.012), frameCol, 0.04); // aviator double brow bar
+    }
+
     geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(C, 3));
+    geo.computeBoundingBox();
     geo.computeBoundingSphere();
+    geo._occEyeY = neckY + 0.34 * hs;
+    geo._occCrownY = geo.boundingBox ? Math.max(0.94, geo.boundingBox.max.y) : 0.96;
     geo._shared = true;
     OCC_GEOS.set(key, geo);
     return geo;
@@ -1776,19 +2359,21 @@
        uses. Flag off keeps the original two lines, byte for byte. */
     const ci = cabinFrame(c); if (!ci || !ci.eye) return;
     const list = modelSeats(c); if (!list || !list.length) return;
-    // occGeo puts the eye ~0.86 over the seat surface and the crown ~0.95:
-    // the front scale lands the eye on the cabin's eye; every other seat is
-    // also clamped under the roof over ITS row (the raked backlight, a third
-    // row under the tail glass), or the head comes out through the car.
-    const s = Math.max(0.55, Math.min(1.0, (ci.eye.y - ci.cushionY) / 0.86));
+    const s = Math.max(0.55, Math.min(1.0, (ci.eye.y - ci.cushionY) / 0.83));
     const svcRole = occServiceRole(c);
+    const vehHint = occVisualHint(c);
     function seatBody(S, variant) {
-      const m = new THREE.Mesh(occGeo(variant, svcRole), occMat());
+      const geo = occGeo(variant, svcRole, !!S.isDriver, S.side, vehHint);
+      const m = new THREE.Mesh(geo, occMat());
+      const eyeRef = geo._occEyeY || 0.83;
+      const crownRef = geo._occCrownY || 0.96;
+      const sEye = Math.max(0.55, Math.min(1.0, ((S.eye ? S.eye.y : ci.eye.y) - S.cushionY) / eyeRef));
+      const sRoof = (S.roofY - 0.045 - S.cushionY) / crownRef;
       m.position.set(S.x, S.cushionY, S.z);
-      m.scale.setScalar(Math.max(0.5, Math.min(s, (S.roofY - 0.06 - S.cushionY) / 0.95)));
+      m.scale.setScalar(Math.max(0.5, Math.min(sEye, sRoof)));
       m.castShadow = false; m.receiveShadow = false;
       m.userData.occupant = true;                              // spare from any merge/batch pass
-      // on the BODY, so a blob pitches and rolls with the cabin it sits in
+      // on the BODY, so a seated human pitches and rolls with the cabin
       ((grp.userData && grp.userData.carVisual) || grp).add(m);
       return m;
     }
@@ -1820,9 +2405,11 @@
      interaction reach plus a sprint, and `OCC_RIG_CARS` caps how many cars may
      hold rigs at once, so the cost is bounded no matter how dense the jam.
      Everything past that ring stays a blob and costs one small mesh. */
-  const OCC_RIG_D = 24, OCC_RIG_D2 = OCC_RIG_D * OCC_RIG_D;
-  const OCC_RIG_OFF2 = 40 * 40;                      // hysteresis: hand bodies back
-  const OCC_RIG_CARS = 3;
+  function occRigD() { return CBZ.isMobileDevice ? 26 : 36; }
+  function occRigOff() { return CBZ.isMobileDevice ? 38 : 50; }
+  function occRigForce() { return CBZ.isMobileDevice ? 54 : 68; }
+  function occRigCap() { return CBZ.isMobileDevice ? 4 : 8; }
+  const OCC_RIG_CARS = 8;                            // desktop ceiling (audit fallback)
   let occRigCars = 0, occStat = { promoted: 0, claimed: 0, spawned: 0, jacks: 0, hostages: 0,
     react: { fight: 0, flee: 0, freeze: 0, beg: 0 } };
   /* WHERE A REAL BODY SITS, for ANY car seat — THE one placement. Traffic
@@ -1954,13 +2541,10 @@
     // random civilians off the street into their seats.
     if (occServiceRole(c)) return 0;
     // A FAILED CLAIM MUST NOT COST A SCAN PER FRAME. claimCity walks cityPeds;
-    // if nobody is draftable (a quiet street, everybody in view) the answer
-    // will not have changed by the next frame. Back off and try again shortly.
-    if (!all) {
-      const t = CBZ.now || 0;
-      if (t < (c._occTryT || 0)) return 0;
-      c._occTryT = t + 420;
-    }
+    // if nobody is draftable (a quiet street, everybody in view) back off briefly.
+    // On a successful promotion don't stall: let additional seats promote cleanly.
+    const t = CBZ.now || 0;
+    if (!all && t < (c._occTryT || 0)) return 0;
     let n = 0;
     for (let i = 0; i < c.occ.seats.length; i++) {
       const st = c.occ.seats[i];
@@ -1971,14 +2555,22 @@
       if (st.ped || st.gone) continue;
       if (occPromoteSeat(c, st)) { n++; if (!all) break; }   // one seat per tick unless forced
     }
+    if (!all && !n) c._occTryT = t + 420;
     if (n && !c._occRigged) { c._occRigged = true; occRigCars++; }
     return n;
   }
-  // HAND THE BODIES BACK. Only ever off-camera: a rig blinking back into a
-  // merged blob in view is the same lie as a spawn in view.
-  function occDemote(c) {
+  // HAND THE BODIES BACK. Off-camera inside occRigForce(), or cleanly once past
+  // occRigForce() (where the sculpted occGeo matches the real rig through glass)
+  // so distant cars in front of the camera never permanently deadlock the budget.
+  function occDemote(c, force) {
     if (!c.occ || !c._occRigged) return false;
-    if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(c.pos.x, c.pos.z, { minDistance: 24, maxDistance: 400 })) return false;
+    if (!force) {
+      const cm = CBZ.camera && CBZ.camera.position;
+      const d2 = cm ? ((c.pos.x - cm.x) * (c.pos.x - cm.x) + (c.pos.z - cm.z) * (c.pos.z - cm.z)) : 1e9;
+      const fd = occRigForce();
+      if (d2 < fd * fd && CBZ.npcTransitionSafe &&
+          !CBZ.npcTransitionSafe(c.pos.x, c.pos.z, { minDistance: 24, maxDistance: 80 })) return false;
+    }
     // A BODY WITH A STORY STAYS, and the ones around it still go home. An
     // early `return` here used to abandon the sweep half-done, leaving the rig
     // count describing a car that no longer matched it.
@@ -2001,6 +2593,19 @@
     c._occRigged = false; occRigCars = Math.max(0, occRigCars - 1);
     return true;
   }
+  // Free a rig slot from a much farther rigged car so cars right beside the
+  // player always win the live rig budget.
+  function occReclaimFarRig(cm, myD2) {
+    const list = CBZ.cityCars || [];
+    let best = null, bestD2 = Math.max(myD2 * 2.2, 34 * 34);
+    for (let i = 0; i < list.length; i++) {
+      const other = list[i];
+      if (!other || !other._occRigged || other.player || other.dead) continue;
+      const ox = other.pos.x - cm.x, oz = other.pos.z - cm.z, od2 = ox * ox + oz * oz;
+      if (od2 > bestD2) { bestD2 = od2; best = other; }
+    }
+    return best ? occDemote(best, bestD2 > 44 * 44) : false;
+  }
   function syncOccupants(c) {
     if (!c._occDriver && !(c.occ && c.occ.seats.length)) return;
     const on = occWanted(c);
@@ -2012,6 +2617,12 @@
     const seats = c.occ.seats;
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i];
+      if (st.ped && st.ped.char && st.slot === "driver") {
+        // Live steering input for promoted real-rig NPC drivers
+        const target = Math.max(-1, Math.min(1, -(c._aiSteer || 0) * 1.4));
+        const cur = st.ped.char.driveSteer || 0;
+        st.ped.char.driveSteer = cur + (target - cur) * 0.18;
+      }
       if (!st.blob) continue;
       // a promoted seat shows its rig, not its blob; a seat somebody LEFT is
       // empty for good — the fact changed, so the glass must change with it.
@@ -2022,9 +2633,12 @@
     // PROMOTION / DEMOTION. One seat per car per tick, bounded car count.
     const cm = CBZ.camera && CBZ.camera.position; if (!cm) return;
     const dx = c.pos.x - cm.x, dz = c.pos.z - cm.z, d2 = dx * dx + dz * dz;
-    if (d2 < OCC_RIG_D2 && CBZ.npcLife && CBZ.npcLife.attach) {
-      if (c._occRigged || occRigCars < OCC_RIG_CARS) occPromote(c, false);
-    } else if (d2 > OCC_RIG_OFF2 && c._occRigged) occDemote(c);
+    const rd = occRigD(), ro = occRigOff(), cap = occRigCap();
+    if (d2 < rd * rd && CBZ.npcLife && CBZ.npcLife.attach) {
+      if (c._occRigged || occRigCars < cap || (d2 < 22 * 22 && occReclaimFarRig(cm, d2))) {
+        occPromote(c, false);
+      }
+    } else if (d2 > ro * ro && c._occRigged) occDemote(c, false);
   }
 
   /* ============================================================
@@ -2432,7 +3046,7 @@
       flag: occOn(), reactFlag: CBZ.CONFIG.JACK_REACTIONS !== false,
       cars: list.length, populated: populated, driving: live,
       blobSeats: blobSeats, rigSeats: rigSeats, emptiedSeats: goneSeats,
-      rigCars: rigCars, rigCap: OCC_RIG_CARS, armedSeats: armedSeats,
+      rigCars: rigCars, rigCap: occRigCap(), armedSeats: armedSeats,
       // MEASURED occupancy rates over the live world (owner asked for ~1/10 in
       // the back). These are read off the record, never off the constants.
       backseatRate: populated ? +(backseatCars / populated).toFixed(3) : 0,
@@ -5148,7 +5762,10 @@
     let anyReap = false;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (c._sleep || c._proxy) continue;    // parked + inert: asleep far, or drawn by carinstances.js
+      if (c._sleep || c._proxy) {
+        if (c._occRigged) occDemote(c, true);
+        continue;    // parked + inert: asleep far, or drawn by carinstances.js
+      }
       if ((c._world || "city") !== g.mode) continue;
       syncOccupants(c);                      // driver body appears/vanishes with control state
       // a passenger who froze in his seat: still there, still yours, and the

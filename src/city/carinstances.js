@@ -602,8 +602,11 @@
   const _gw = new THREE.Matrix4(), _gi = new THREE.Matrix4(), _rm = new THREE.Matrix4();
   function moverRefused(c, d2) {
     if (c.player || c._heldBy || c.wreckT > 0 || c._onFire || c._emergency) return true;
-    // vehicles.js hands back promoted occupant rigs past 40 m; allow instancing past 44 m
-    return d2 < 44 * 44 && !!(c.npcDriver || c._occRigged || (c.occ && c.occ.rigs > 0));
+    // Never proxy a car while vehicles.js still holds promoted occupant rigs
+    // (hiding c.group skips syncOccupants and leaks occRigCars). External
+    // scripted drivers (c.npcDriver without _occRigged) stay real inside 44 m.
+    if (c._occRigged || (c.occ && c.occ.rigs > 0)) return true;
+    return d2 < 44 * 44 && !!c.npcDriver;
   }
   function acquire(c, mover) {
     if (!c || c._proxy || c._sleep || !c.group || !c.pos || !ready()) return false;
