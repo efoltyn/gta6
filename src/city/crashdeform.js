@@ -362,18 +362,67 @@
       h.mesh.material = swappedMat(h.mat, deadHeadMats, { color: 0x23282d, emissive: 0x05070a, ei: 0.15 });
     }
   }
+  // Shared procedural laminated safety-glass crazing texture for crashed windshields
+  let _crazeTex = null;
+  function crazeTex() {
+    if (_crazeTex) return _crazeTex;
+    try {
+      const S = 256, cv = document.createElement("canvas"); cv.width = cv.height = S;
+      const x = cv.getContext("2d");
+      x.fillStyle = "#9ab2be"; x.fillRect(0, 0, S, S);
+      let rs = 91823;
+      const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+      // Fine tempered-glass cellular crazing base
+      for (let i = 0; i < 160; i++) {
+        const px = r() * S, py = r() * S, a = r() * 6.283, l = 10 + r() * 28;
+        x.strokeStyle = r() < 0.6 ? "rgba(240,250,255,0.42)" : "rgba(24,40,48,0.28)";
+        x.lineWidth = 0.8 + r() * 0.9;
+        x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke();
+      }
+      // Two overlapping laminated spiderweb impact centres
+      for (const c0 of [[S * 0.36, S * 0.44], [S * 0.68, S * 0.56]]) {
+        const cx = c0[0], cy = c0[1], sp = 14;
+        for (let i = 0; i < sp; i++) {
+          const a = (i / sp) * 6.283 + (r() - 0.5) * 0.28, len = 46 + r() * 76;
+          x.strokeStyle = "rgba(18,32,40,0.45)"; x.lineWidth = 1.6;
+          x.beginPath(); x.moveTo(cx + 1, cy + 1); x.lineTo(cx + Math.cos(a) * len + 1, cy + Math.sin(a) * len + 1); x.stroke();
+          x.strokeStyle = "rgba(246,253,255,0.88)"; x.lineWidth = 1.25;
+          x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * len, cy + Math.sin(a) * len); x.stroke();
+        }
+        for (const rr of [14, 28, 46, 68]) {
+          x.strokeStyle = "rgba(240,250,255,0.62)"; x.lineWidth = 0.9;
+          for (let i = 0; i < sp; i++) {
+            const a0 = (i / sp) * 6.283, a1 = ((i + 1) / sp) * 6.283;
+            const r0 = rr * (0.82 + r() * 0.36), r1 = rr * (0.82 + r() * 0.36);
+            x.beginPath(); x.moveTo(cx + Math.cos(a0) * r0, cy + Math.sin(a0) * r0);
+            x.lineTo(cx + Math.cos(a1) * r1, cy + Math.sin(a1) * r1); x.stroke();
+          }
+        }
+        const g = x.createRadialGradient(cx, cy, 1, cx, cy, 18);
+        g.addColorStop(0, "rgba(255,255,255,0.92)"); g.addColorStop(1, "rgba(220,240,248,0)");
+        x.fillStyle = g; x.beginPath(); x.arc(cx, cy, 18, 0, 6.283); x.fill();
+      }
+      _crazeTex = new THREE.CanvasTexture(cv);
+      _crazeTex.wrapS = _crazeTex.wrapT = THREE.RepeatWrapping;
+      _crazeTex.repeat.set(2, 2);
+    } catch (e) { _crazeTex = null; }
+    return _crazeTex;
+  }
   function frostGlass(e) {
     if (e.frosted || !e.glass) return;
     e.frosted = true;
+    const ct = crazeTex();
     for (let i = 0; i < e.glass.length; i++) {
       const gl = e.glass[i];
-      const fm = swappedMat(gl.mat, frostMats, { color: 0xaebdc6, emissive: 0x47525a, ei: 0.45 });
+      const fm = swappedMat(gl.mat, frostMats, { color: 0xc2d4de, emissive: 0x3b4852, ei: 0.32 });
       // REAL-GLASS aware: the frost clone inherits the clear pane's transparency
-      // — crazed safety glass reads nearly OPAQUE, so push the clone's opacity
-      // back up (once; the clone is cached/shared for the whole city).
-      if (fm !== gl.mat && fm.transparent && fm.opacity < 0.8) { fm.opacity = 0.85; fm.depthWrite = true; }
-      // car glass (carfx 'autoGlass') is see-through by TRANSMISSION, not opacity
-      if (fm !== gl.mat && fm.transmission) { fm.transmission = 0.12; fm.opacity = 0.9; }
+      // — crazed safety glass reads fractured/translucent, textured with spiderweb crazing.
+      if (fm !== gl.mat) {
+        if (ct && !fm.map) { fm.map = ct; if ("bumpMap" in fm) { fm.bumpMap = ct; fm.bumpScale = 0.015; } fm.needsUpdate = true; }
+        if (fm.transparent && fm.opacity < 0.78) { fm.opacity = 0.82; fm.depthWrite = true; }
+        // car glass (carfx 'autoGlass') is see-through by TRANSMISSION, not opacity
+        if (fm.transmission) { fm.transmission = 0.16; fm.opacity = 0.88; fm.roughness = 0.34; }
+      }
       gl.mesh.material = fm;
     }
   }

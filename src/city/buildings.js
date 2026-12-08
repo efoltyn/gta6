@@ -674,54 +674,200 @@
       paneShow(gp, true);
     }
   };
-  // a radial SPIDER-CRACK texture (white fracture lines on transparent) painted
-  // over a pane the instant a bullet hits it — the pane lingers cracked for a
-  // beat, reading as "about to shatter", then bursts. One shared texture/material.
-  function crackTex() {
-    if (_crackTex) return _crackTex;
-    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+  // High-resolution (512x512) multi-variant spider-crack fracture decals:
+  // Hertzian crushed central crater, double-refraction parallax fracture lines
+  // (dark internal shadow paired with crisp bright ice-white specular line),
+  // branching radial cracks tapering cleanly before the border, staggered
+  // irregular polygonal cross-fractures, and faint tilted-facet sky glints.
+  const CRACK_VARIANTS = 3;
+  let _glassCrackMats = null;
+  function paintCrackTex(seed) {
+    const S = 512;
+    const c = document.createElement("canvas"); c.width = S; c.height = S;
     const x = c.getContext("2d");
-    x.clearRect(0, 0, 128, 128);
-    const cxp = 64, cyp = 64;
-    x.strokeStyle = "rgba(240,250,255,0.92)"; x.lineCap = "round";
-    // radial fracture spokes, each kinked to look like real glass
-    const spokes = 11;
-    for (let i = 0; i < spokes; i++) {
-      const a = (i / spokes) * Math.PI * 2 + (i * 0.37);
-      const len = 40 + (i * 13 % 24);
-      x.lineWidth = 2.2 - (i % 3) * 0.5;
-      x.beginPath(); x.moveTo(cxp, cyp);
-      const mx = cxp + Math.cos(a) * len * 0.55 + Math.cos(a + 1.3) * 6;
-      const my = cyp + Math.sin(a) * len * 0.55 + Math.sin(a + 1.3) * 6;
-      x.lineTo(mx, my);
-      x.lineTo(cxp + Math.cos(a) * len, cyp + Math.sin(a) * len);
-      x.stroke();
-    }
-    // concentric web rings linking the spokes
-    x.lineWidth = 1.1;
-    for (const rr of [12, 24, 38]) {
-      x.beginPath();
-      for (let i = 0; i <= spokes; i++) {
-        const a = (i / spokes) * Math.PI * 2 + (i * 0.37);
-        const px = cxp + Math.cos(a) * (rr + (i % 2) * 4), py = cyp + Math.sin(a) * (rr + (i % 2) * 4);
-        if (i === 0) x.moveTo(px, py); else x.lineTo(px, py);
+    x.clearRect(0, 0, S, S);
+    let rs = (seed * 2654435761 + 1013904223) & 0x7fffffff;
+    const r = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
+    const cx = S * 0.5, cy = S * 0.5, maxR = S * 0.46;
+
+    // 1. Irregular radial primary crack paths (with organic kinks + outer forks)
+    const nSpokes = 15 + ((r() * 5) | 0);
+    const baseA = r() * Math.PI * 2;
+    const wts = [];
+    let sumW = 0;
+    for (let i = 0; i < nSpokes; i++) { const w = 0.55 + r() * 1.1; wts.push(w); sumW += w; }
+    const spokes = [];
+    let acc = baseA;
+    for (let i = 0; i < nSpokes; i++) {
+      const a = acc;
+      acc += (wts[i] / sumW) * Math.PI * 2;
+      const len = maxR * (0.50 + r() * 0.46);
+      const pts = [[cx, cy]];
+      const segs = 5;
+      let curA = a;
+      for (let s = 1; s <= segs; s++) {
+        curA += (r() - 0.5) * 0.14;
+        const rr = len * (s / segs);
+        pts.push([cx + Math.cos(curA) * rr, cy + Math.sin(curA) * rr]);
       }
-      x.stroke();
+      spokes.push({ a, len, pts });
     }
-    // bright impact pit
-    x.fillStyle = "rgba(255,255,255,0.95)"; x.beginPath(); x.arc(cxp, cyp, 4, 0, 7); x.fill();
-    const t = new THREE.CanvasTexture(c); t.transparent = true;
-    _crackTex = t; return t;
+
+    // 2. Subtle tilted-facet specular sheen on ~35% of inner jagged glass wedges
+    const ringFracs = [0.16, 0.30, 0.48, 0.68];
+    const ringPts = [];
+    for (let ri = 0; ri < ringFracs.length; ri++) {
+      const arr = [];
+      for (let i = 0; i < nSpokes; i++) {
+        const sp = spokes[i];
+        const frac = ringFracs[ri] * (0.76 + r() * 0.46);
+        const dist = sp.len * Math.min(0.92, frac);
+        // Interpolate point along the kinked spoke
+        const f = Math.min(sp.pts.length - 1.001, (dist / sp.len) * (sp.pts.length - 1));
+        const idx = f | 0, t = f - idx;
+        const p0 = sp.pts[idx], p1 = sp.pts[idx + 1];
+        arr.push({
+          x: p0[0] + (p1[0] - p0[0]) * t,
+          y: p0[1] + (p1[1] - p0[1]) * t,
+          ok: dist < sp.len * 0.88 && (ri < 2 || r() < 0.72),
+        });
+      }
+      ringPts.push(arr);
+    }
+    for (let ri = 0; ri < 2; ri++) {
+      for (let i = 0; i < nSpokes; i++) {
+        if (r() > 0.48) continue;
+        const j = (i + 1) % nSpokes;
+        const a0 = ri === 0 ? { x: cx, y: cy, ok: true } : ringPts[ri - 1][i];
+        const b0 = ri === 0 ? { x: cx, y: cy, ok: true } : ringPts[ri - 1][j];
+        const a1 = ringPts[ri][i], b1 = ringPts[ri][j];
+        if (!a1.ok || !b1.ok) continue;
+        const darkFacet = r() < 0.42;
+        const op = darkFacet ? (0.10 + r() * 0.14) : (0.14 + r() * 0.18);
+        const g = x.createLinearGradient(a0.x, a0.y, (a1.x + b1.x) * 0.5, (a1.y + b1.y) * 0.5);
+        g.addColorStop(0, darkFacet ? ("rgba(18,40,52," + op.toFixed(3) + ")") : ("rgba(240,252,255," + op.toFixed(3) + ")"));
+        g.addColorStop(1, darkFacet ? ("rgba(12,28,38," + (op * 0.25).toFixed(3) + ")") : ("rgba(195,234,246," + (op * 0.25).toFixed(3) + ")"));
+        x.fillStyle = g;
+        x.beginPath();
+        x.moveTo(a0.x, a0.y); x.lineTo(a1.x, a1.y); x.lineTo(b1.x, b1.y);
+        if (ri > 0) x.lineTo(b0.x, b0.y);
+        x.closePath(); x.fill();
+      }
+    }
+
+    // Helper: draw a double-refraction glass crack (crisp dark internal shadow + bright white specular edge)
+    function strokeCrack(pts, w0, w1, alpha) {
+      if (pts.length < 2) return;
+      x.lineCap = "round"; x.lineJoin = "round";
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const p0 = pts[i], p1 = pts[i + 1];
+        const f = i / Math.max(1, pts.length - 1);
+        const w = w0 + (w1 - w0) * f;
+        const a = alpha * (1 - f * 0.45);
+        const dx = p1[0] - p0[0], dy = p1[1] - p0[1], dl = Math.hypot(dx, dy) || 1;
+        const ox = -dy / dl * 1.45, oy = dx / dl * 1.45;
+        // High-contrast dark refractive shadow edge (makes cracks read sharply even on bright walls!)
+        x.strokeStyle = "rgba(8,22,32," + (a * 0.68).toFixed(3) + ")";
+        x.lineWidth = w * 1.35;
+        x.beginPath(); x.moveTo(p0[0] + ox, p0[1] + oy); x.lineTo(p1[0] + ox, p1[1] + oy); x.stroke();
+        // Crisp bright specular ice-white fracture edge
+        x.strokeStyle = "rgba(246,254,255," + Math.min(1, a * 1.04).toFixed(3) + ")";
+        x.lineWidth = w;
+        x.beginPath(); x.moveTo(p0[0], p0[1]); x.lineTo(p1[0], p1[1]); x.stroke();
+      }
+    }
+
+    // 3. Staggered irregular polygonal cross-fractures (never concentric circles)
+    for (let ri = 0; ri < ringPts.length; ri++) {
+      const rp = ringPts[ri];
+      const alpha = ri === 0 ? 0.94 : ri === 1 ? 0.84 : ri === 2 ? 0.68 : 0.48;
+      const w = ri === 0 ? 2.15 : ri === 1 ? 1.75 : 1.3;
+      for (let i = 0; i < nSpokes; i++) {
+        const j = (i + 1) % nSpokes;
+        if (!rp[i].ok || !rp[j].ok) continue;
+        if (ri >= 2 && r() < 0.30) continue;
+        // Slight bow/kink midpoint so each cross-crack is jagged, not mechanical
+        const mx = (rp[i].x + rp[j].x) * 0.5 + (r() - 0.5) * (6 + ri * 4);
+        const my = (rp[i].y + rp[j].y) * 0.5 + (r() - 0.5) * (6 + ri * 4);
+        strokeCrack([[rp[i].x, rp[i].y], [mx, my], [rp[j].x, rp[j].y]], w, w * 0.85, alpha);
+      }
+    }
+
+    // 4. Primary radial cracks + branching forks
+    for (let i = 0; i < nSpokes; i++) {
+      const sp = spokes[i];
+      const w0 = 3.0 + r() * 1.3;
+      strokeCrack(sp.pts, w0, 0.9, 0.98);
+      // Fork branch off mid-spoke
+      if (r() < 0.65 && sp.pts.length >= 4) {
+        const bi = 2 + ((r() * 2) | 0);
+        const bp = sp.pts[bi];
+        const ba = sp.a + (r() < 0.5 ? -1 : 1) * (0.24 + r() * 0.32);
+        const blen = sp.len * (0.26 + r() * 0.30);
+        const bmid = [bp[0] + Math.cos(ba) * blen * 0.55, bp[1] + Math.sin(ba) * blen * 0.55];
+        const bend = [bp[0] + Math.cos(ba + (r() - 0.5) * 0.2) * blen, bp[1] + Math.sin(ba + (r() - 0.5) * 0.2) * blen];
+        // Clamp fork strictly inside circular safe fade radius
+        if (Math.hypot(bend[0] - cx, bend[1] - cy) < maxR * 0.98) {
+          strokeCrack([bp, bmid, bend], 1.85, 0.65, 0.84);
+        }
+      }
+    }
+
+    // 5. Central Hertzian crushed impact crater (irregular pulverized glass cone, NOT a smooth circle)
+    const halo = x.createRadialGradient(cx, cy, 2, cx, cy, 28);
+    halo.addColorStop(0, "rgba(248,254,255,0.92)");
+    halo.addColorStop(0.32, "rgba(225,244,250,0.58)");
+    halo.addColorStop(0.7, "rgba(210,238,246,0.16)");
+    halo.addColorStop(1, "rgba(210,238,246,0)");
+    x.fillStyle = halo;
+    x.beginPath(); x.arc(cx, cy, 28, 0, Math.PI * 2); x.fill();
+    // Pulverized white micro-flakes & jagged inner core
+    for (let i = 0; i < 18; i++) {
+      const a = r() * Math.PI * 2, d = 3 + r() * 15, sz = 2 + r() * 5;
+      x.fillStyle = r() < 0.7 ? "rgba(246,254,255,0.88)" : "rgba(180,224,238,0.65)";
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      x.lineTo(cx + Math.cos(a + 0.35) * (d + sz), cy + Math.sin(a + 0.35) * (d + sz));
+      x.lineTo(cx + Math.cos(a - 0.25) * (d + sz * 0.7), cy + Math.sin(a - 0.25) * (d + sz * 0.7));
+      x.closePath(); x.fill();
+    }
+    // Tiny dark entry pit right at center
+    x.fillStyle = "rgba(10,18,24,0.82)";
+    x.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, rr = 3.2 + r() * 2.4;
+      const px = cx + Math.cos(a) * rr, py = cy + Math.sin(a) * rr;
+      if (i === 0) x.moveTo(px, py); else x.lineTo(px, py);
+    }
+    x.closePath(); x.fill();
+
+    // Soft radial edge fade mask so the quad NEVER shows a rectangular boundary
+    x.globalCompositeOperation = "destination-in";
+    const mask = x.createRadialGradient(cx, cy, maxR * 0.72, cx, cy, S * 0.49);
+    mask.addColorStop(0, "rgba(255,255,255,1)");
+    mask.addColorStop(1, "rgba(255,255,255,0)");
+    x.fillStyle = mask;
+    x.fillRect(0, 0, S, S);
+    x.globalCompositeOperation = "source-over";
+
+    const t = new THREE.CanvasTexture(c);
+    t.transparent = true;
+    t.anisotropy = 4;
+    return t;
   }
-  let _glassCrackMat = null;
-  function glassCrackMat() {
-    if (_glassCrackMat) return _glassCrackMat;
-    _glassCrackMat = new THREE.MeshBasicMaterial({
-      map: crackTex(), transparent: true, depthWrite: false, opacity: 0.96,
-      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-    });
-    _glassCrackMat._shared = true;
-    return _glassCrackMat;
+  function glassCrackMat(variant) {
+    if (!_glassCrackMats) {
+      _glassCrackMats = [];
+      for (let i = 0; i < CRACK_VARIANTS; i++) {
+        const m = new THREE.MeshBasicMaterial({
+          map: paintCrackTex(17 + i * 31), transparent: true, depthWrite: false, opacity: 0.96,
+          side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+        });
+        m._shared = true;
+        _glassCrackMats.push(m);
+      }
+    }
+    return _glassCrackMats[(variant != null ? variant : ((Math.random() * CRACK_VARIANTS) | 0)) % CRACK_VARIANTS];
   }
   const _decalNoop = function () {};
   const crackQuads = [];   // pooled spider-crack decals waiting for a burst
@@ -901,7 +1047,9 @@
     const lift = halfT + 0.005;
     const q = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), glassCrackMat());
     q.position.set(gp.x + ux * du + nx * lift, gp.y + dv, gp.z + uz * du + nz * lift);
+    q.rotation.order = "YXZ";
     q.rotation.y = Math.atan2(nx, nz);
+    q.rotation.z = Math.random() * Math.PI * 2;
     q.renderOrder = 3;
     q.raycast = _decalNoop;
     q.userData.decal = true;
@@ -914,108 +1062,224 @@
   /* A broken window is an OPENING with the wreck of its glass in it, not a
      missing texture. Two things stay behind when a pane bursts:
 
-     1. THE TEETH. Glass does not leave a frame clean: it breaks along the
-        stress lines and the edges stay in the putty. Each broken pane keeps a
-        few jagged triangles standing in from its sill and hanging from its
-        head, one or two off each jamb, tilted, in the pane's own plane. They
-        are instances of ONE unit triangle on one glass material: the whole
-        city's broken glass is one draw call. (The old teeth were tilted
-        boxes on the carve record, one mesh each, and only where the wall
-        carve succeeded.)
+     1. THE FRAME REMNANTS ("TEETH"). Real broken windows retain their largest
+        shards wedged tightly in the 4 CORNERS of the frame plus jagged stepped
+        shards and low ragged glass strips locked flush in the sill/head/jamb
+        putty — NEVER floating tilted cartoon triangles sticking out of the
+        frame. Three shared InstancedMesh pools (corner L-wedge, jagged edge
+        dagger, low ragged strip) give every broken pane real 3D thickness
+        (clear Fresnel glass faces + gleaming frosted ice-white fractured cut
+        rims) tinted per instance to match the pane, in 3 draw calls city-wide.
 
      2. THE ROOM (city/interiorlight.js cityInteriorBreak): the painted room
         that stood behind the glass comes out of the hole, and a dark room box
         goes in behind it, so the hole reads as an unlit room, never as the
-        grey painting or the hollow shell's far wall.
-
-     Glass falling is burstPane's debris fracture (systems/debris.js), as it
-     always was. */
+        grey painting or the hollow shell's far wall. */
   const TEETH_MAX = 4096;
-  let teethIM = null, teethNext = 0;
-  const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tT = new THREE.Vector3(), _tM = new THREE.Matrix4();
-  function teethPool(host) {
-    if (teethIM) {
-      if (!teethIM.parent && host && host.add) host.add(teethIM);
-      return teethIM;
+  let teethPools = null;    // [cornerPool, daggerPool, stripPool], each { im, next }
+  const _tX = new THREE.Vector3(), _tY = new THREE.Vector3(), _tZ = new THREE.Vector3(), _tT = new THREE.Vector3(), _tN = new THREE.Vector3(), _tM = new THREE.Matrix4();
+  const _tCol = new THREE.Color();
+
+  // Build a real 3D fractured glass remnant from a 2D polygon `pts` (CCW in XY),
+  // with `brokenEdges` listing edge indices i (pts[i]->pts[i+1]) that are fresh
+  // fractured glass cuts (bright frosted ice-white bevels catching light!).
+  function makeToothGeo(pts, brokenEdges) {
+    const hz = 0.0045;   // 9 mm realistic architectural plate glass thickness
+    const P = [], C = [];
+    const tri = (a, b, c, cr, cg, cb) => {
+      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let k = 0; k < 3; k++) C.push(cr, cg, cb);
+    };
+    // Fan from vertex 0 (all polygons are star-shaped from pts[0] at the frame corner/base)
+    const p0 = pts[0];
+    for (let i = 1; i + 1 < pts.length; i++) {
+      const pa = pts[i], pb = pts[i + 1];
+      // Front & back clear Fresnel glass faces
+      tri([p0[0], p0[1], hz], [pa[0], pa[1], hz], [pb[0], pb[1], hz], 0.84, 0.95, 0.98);
+      tri([p0[0], p0[1], -hz], [pb[0], pb[1], -hz], [pa[0], pa[1], -hz], 0.84, 0.95, 0.98);
     }
-    // one unit tooth: base on the frame edge (y = 0), its point 1 m in, a
-    // ragged second facet so it is not a clean isoceles; two-sided
+    // Razor-thin gleaming sea-glass jade-white fractured cut-edge bevels along every broken edge
+    for (const ei of brokenEdges) {
+      const a = pts[ei], b = pts[(ei + 1) % pts.length];
+      const af = [a[0], a[1], hz], bf = [b[0], b[1], hz];
+      const ab = [a[0], a[1], -hz], bb = [b[0], b[1], -hz];
+      tri(af, bf, bb, 1.48, 1.68, 1.64);
+      tri(af, bb, ab, 1.48, 1.68, 1.64);
+      // Slim specular fracture lip just inside the broken edge on both faces
+      const dx = b[0] - a[0], dy = b[1] - a[1], dl = Math.hypot(dx, dy) || 1;
+      const ix = -dy / dl * 0.017, iy = dx / dl * 0.017;   // inward normal (CCW polygon)
+      const ai = [a[0] + ix, a[1] + iy], bi = [b[0] + ix, b[1] + iy];
+      tri([a[0], a[1], hz * 1.08], [b[0], b[1], hz * 1.08], [bi[0], bi[1], hz * 1.08], 1.32, 1.48, 1.45);
+      tri([a[0], a[1], hz * 1.08], [bi[0], bi[1], hz * 1.08], [ai[0], ai[1], hz * 1.08], 1.32, 1.48, 1.45);
+      tri([a[0], a[1], -hz * 1.08], [bi[0], bi[1], -hz * 1.08], [b[0], b[1], -hz * 1.08], 1.32, 1.48, 1.45);
+      tri([a[0], a[1], -hz * 1.08], [ai[0], ai[1], -hz * 1.08], [bi[0], bi[1], -hz * 1.08], 1.32, 1.48, 1.45);
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute([
-      -0.5, 0, 0, 0.5, 0, 0, 0.12, 1, 0,
-      0.5, 0, 0, 0.38, 0.42, 0, 0.12, 1, 0,
-    ], 3));
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
     g.computeVertexNormals();
-    const m = new THREE.MeshLambertMaterial({ color: 0xd2ecf4, emissive: 0x3f7f96, emissiveIntensity: 0.45,
-      transparent: true, opacity: 0.62, side: THREE.DoubleSide, depthWrite: false });
-    seatGlass(m);
-    teethIM = new THREE.InstancedMesh(g, m, TEETH_MAX);
-    teethIM.count = 0;
-    teethIM.castShadow = false; teethIM.receiveShadow = false; teethIM.renderOrder = 1;
-    teethIM.frustumCulled = false;              // instances anywhere in the city
-    teethIM.name = "cityGlassTeeth";
-    teethIM.userData.worldSpacePool = "cityGlassTeeth";
-    if (host && host.add) host.add(teethIM);
-    return teethIM;
+    return g;
   }
-  function addTeeth(gp) {
+
+  function teethPoolList(host) {
+    if (teethPools) {
+      for (let i = 0; i < teethPools.length; i++) {
+        if (!teethPools[i].im.parent && host && host.add) host.add(teethPools[i].im);
+      }
+      return teethPools;
+    }
+    // 0: Corner L-wedge (locked to frame corner (0,0), edges along +X and +Y, concave jagged diagonal)
+    const cornerGeo = makeToothGeo([
+      [0, 0], [1.0, 0], [0.76, 0.22], [0.46, 0.34], [0.34, 0.54], [0.16, 0.78], [0, 1.0],
+    ], [1, 2, 3, 4, 5]);
+    // 1: Asymmetric stepped jagged dagger (base strictly flush along y = 0, x in [-0.5, 0.5])
+    const daggerGeo = makeToothGeo([
+      [-0.5, 0], [0.5, 0], [0.42, 0.28], [0.20, 0.44], [0.06, 1.0], [-0.18, 0.56], [-0.38, 0.32],
+    ], [1, 2, 3, 4, 5, 6]);
+    // 2: Low ragged putty-line strip with multi-peak broken silhouette (base strictly flush y = 0)
+    const stripGeo = makeToothGeo([
+      [-0.5, 0], [0.5, 0], [0.44, 0.52], [0.24, 0.24], [0.04, 0.92], [-0.16, 0.38], [-0.36, 0.74], [-0.46, 0.22],
+    ], [1, 2, 3, 4, 5, 6, 7]);
+
+    const m = new THREE.MeshStandardMaterial({
+      color: 0xffffff, vertexColors: true,
+      roughness: 0.05, metalness: 0.08,
+      envMap: CBZ.ENV || null, envMapIntensity: 1.65,
+      transparent: true, opacity: 0.28,
+      side: THREE.DoubleSide, depthWrite: false,
+    });
+    if (CBZ.debris && CBZ.debris.glassMaterials && CBZ.debris.glassMaterials.applyFresnel) {
+      CBZ.debris.glassMaterials.applyFresnel(m, { frBoost: 0.62, skyK: 0.56, specK: 2.1, specPow: 120.0, rimTint: true });
+    }
+    seatGlass(m);
+    const caps = [Math.floor(TEETH_MAX * 0.45), Math.floor(TEETH_MAX * 0.35), Math.floor(TEETH_MAX * 0.20)];
+    const geos = [cornerGeo, daggerGeo, stripGeo];
+    teethPools = [];
+    for (let k = 0; k < 3; k++) {
+      const im = new THREE.InstancedMesh(geos[k], m, caps[k]);
+      im.count = 0;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(caps[k] * 3).fill(1), 3);
+      im.instanceColor.setUsage(THREE.DynamicDrawUsage);
+      im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
+      im.frustumCulled = false;
+      im.name = "cityGlassTeeth";
+      im.userData.worldSpacePool = "cityGlassTeeth";
+      if (host && host.add) host.add(im);
+      teethPools.push({ im, cap: caps[k], next: 0 });
+    }
+    return teethPools;
+  }
+
+  function pushTooth(pools, kind, pos, xV, yV, zV, col, ids) {
+    const P = pools[kind];
+    // Guarantee right-handed basis (det > 0) so cut-edge bevel normals never invert on mirrored corners
+    _tN.crossVectors(xV, yV);
+    if (_tN.dot(zV) < 0) zV.negate();
+    _tM.makeBasis(xV, yV, zV);
+    _tM.setPosition(pos);
+    let idx;
+    if (P.im.count < P.cap) idx = P.im.count++;
+    else { idx = P.next; P.next = (P.next + 1) % P.cap; }
+    P.im.setMatrixAt(idx, _tM);
+    P.im.setColorAt(idx, col);
+    ids.push([kind, idx]);
+  }
+
+  function addTeeth(gp, hit) {
     const host = gp.pool ? (CBZ.poolIdentityHost(gp.pool) || gp.pool.parent) : (gp._grp ? CBZ.poolIdentityHost(gp._grp) : null) || CBZ.scene;
-    const im = teethPool(host);
-    if (!im) return;
+    const pools = teethPoolList(host);
+    if (!pools) return;
     const horiz = gp.hd <= gp.hw;
     const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
     const W = Math.max(gp.hw, gp.hd) * 2, H = gp.hh * 2;
-    const nx = horiz ? ys : yc, nz = horiz ? yc : -ys;      // the pane's normal (either sign: the tooth is two-sided)
-    const ux = horiz ? yc : ys, uz = horiz ? -ys : yc;      // along the pane
-    const cap = Math.min(0.42, 0.32 * Math.min(W, H));
+    if (W < 0.12 || H < 0.12) return;
+    const nx = horiz ? ys : yc, nz = horiz ? yc : -ys;
+    const ux = horiz ? yc : ys, uz = horiz ? -ys : yc;
+    const minD = Math.min(W, H);
     const ids = gp.teethIds || (gp.teethIds = []);
-    // edge: [start u, start y, dir along the edge (u,y), inward (u,y), length, count]
+    // Match the tint of the broken pane subtly (cool clear, green, amber, or low-iron clear)
+    const tintHex = gp.kind === "view" ? 0xe0f2f6 : (gp.tint === 1 ? 0xd2f2e2 : gp.tint === 2 ? 0xf2e4c6 : 0xd6eff8);
+    _tCol.setHex(tintHex);
+    // Relative strike point in pane coordinates [-W/2..W/2, -H/2..H/2]
+    const hu = hit ? ((hit.x - gp.x) * ux + (hit.z - gp.z) * uz) : 0;
+    const hv = hit ? (hit.y - gp.y) : 0;
+
+    // 1. FOUR FRAME CORNERS: real broken glass clings most heavily in the 4 frame corners
+    const corners = [
+      [-W * 0.5, -H * 0.5,  1,  1],
+      [ W * 0.5, -H * 0.5, -1,  1],
+      [-W * 0.5,  H * 0.5,  1, -1],
+      [ W * 0.5,  H * 0.5, -1, -1],
+    ];
+    for (let ci = 0; ci < 4; ci++) {
+      const c = corners[ci];
+      const dHit = Math.hypot(c[0] - hu, c[1] - hv) / Math.max(0.4, Math.hypot(W, H) * 0.5);
+      // Corners further from the impact survive larger; almost always 3-4 corners retain glass
+      if (Math.random() > (0.68 + Math.min(0.28, dHit * 0.25))) continue;
+      const cw = Math.min(W * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
+      const ch = Math.min(H * 0.42, Math.max(0.08, minD * (0.16 + Math.random() * 0.24) * (0.72 + dHit * 0.45)));
+      _tX.set(ux * c[2], 0, uz * c[2]).multiplyScalar(cw);
+      _tY.set(0, c[3], 0).multiplyScalar(ch);
+      _tZ.set(nx, 0, nz);
+      _tT.set(gp.x + ux * c[0], gp.y + c[1], gp.z + uz * c[0]);
+      pushTooth(pools, 0, _tT, _tX, _tY, _tZ, _tCol, ids);
+    }
+
+    // 2. EDGE SHARDS & RAGGED PUTTY STRIPS: base strictly flush along the frame edge (shear leans the tip, never lifts the base!)
+    const cap = Math.min(0.34, 0.24 * minD);
     const edges = [
-      [-W / 2, -H / 2, 1, 0, 0, 1, W, 2 + ((W > 0.9) ? 2 : 1)],   // the sill: teeth standing up
-      [-W / 2, H / 2, 1, 0, 0, -1, W, 1 + ((W > 0.9) ? 2 : 1)],   // the head: hanging down
-      [-W / 2, -H / 2, 0, 1, 1, 0, H, H > 1.1 ? 2 : 1],            // a jamb
-      [W / 2, -H / 2, 0, 1, -1, 0, H, H > 1.1 ? 2 : 1],            // the other
+      [-W * 0.5, -H * 0.5, 1, 0, 0,  1, W, W > 1.2 ? 3 : 2],   // sill
+      [-W * 0.5,  H * 0.5, 1, 0, 0, -1, W, W > 1.2 ? 2 : 1],   // head
+      [-W * 0.5, -H * 0.5, 0, 1, 1,  0, H, H > 1.2 ? 2 : 1],   // left jamb
+      [ W * 0.5, -H * 0.5, 0, 1, -1, 0, H, H > 1.2 ? 2 : 1],   // right jamb
     ];
     for (const e of edges) {
-      const n = e[7];
+      const n = e[7], span = e[6];
+      const pad = Math.min(span * 0.22, 0.18);
+      const usable = Math.max(0.05, span - pad * 2);
       for (let i = 0; i < n; i++) {
-        const t = (i + 0.2 + Math.random() * 0.6) / n * e[6];
+        if (Math.random() < 0.16) continue;
+        const t = pad + ((i + 0.18 + Math.random() * 0.64) / n) * usable;
         const pu = e[0] + e[2] * t, py = e[1] + e[3] * t;
-        const h = cap * (0.3 + Math.random() * 0.7), b = Math.min(e[6] / n, 0.1 + Math.random() * 0.22);
-        const tilt = (Math.random() - 0.5) * 0.9;
-        const iu = e[4] * Math.cos(tilt) - e[5] * Math.sin(tilt), iy = e[4] * Math.sin(tilt) + e[5] * Math.cos(tilt);
-        // basis: Y = the tooth's point (inward, tilted), X = its base along the edge, Z = the pane normal
-        _tY.set(ux * iu, iy, uz * iu).multiplyScalar(h);
+        const useStrip = Math.random() < 0.42;
+        const maxB = Math.min(usable / n * 0.92, (span - t) * 1.6, t * 1.6);
+        const b = Math.max(0.06, Math.min(maxB, (useStrip ? 0.24 : 0.14) + Math.random() * (useStrip ? 0.34 : 0.20)));
+        const h = cap * (useStrip ? (0.20 + Math.random() * 0.36) : (0.32 + Math.random() * 0.68));
+        // Shear leans tip along the edge while keeping y=0 base 100% flush inside the frame
+        const shear = (Math.random() - 0.5) * 0.55;
+        _tX.set(ux * e[2], e[3], uz * e[2]).multiplyScalar(b);
+        _tY.set(ux * (e[4] + e[2] * shear), e[5] + e[3] * shear, uz * (e[4] + e[2] * shear)).multiplyScalar(h);
         _tZ.set(nx, 0, nz);
-        _tX.crossVectors(_tY, _tZ).normalize().multiplyScalar(b);
-        _tM.makeBasis(_tX, _tY, _tZ);
         _tT.set(gp.x + ux * pu, gp.y + py, gp.z + uz * pu);
-        _tM.setPosition(_tT);
-        let idx;
-        if (im.count < TEETH_MAX) idx = im.count++;
-        else { idx = teethNext; teethNext = (teethNext + 1) % TEETH_MAX; }
-        im.setMatrixAt(idx, _tM);
-        ids.push(idx);
+        pushTooth(pools, useStrip ? 2 : 1, _tT, _tX, _tY, _tZ, _tCol, ids);
       }
     }
     gp.teeth = ids.length;
-    im.instanceMatrix.needsUpdate = true;
+    for (let k = 0; k < pools.length; k++) {
+      pools[k].im.instanceMatrix.needsUpdate = true;
+      if (pools[k].im.instanceColor) pools[k].im.instanceColor.needsUpdate = true;
+    }
   }
   // a re-glazed (or streamed-out, or demolished) pane takes its teeth and its
   // window's room with it
   function dropHole(gp) {
-    if (gp.teethIds && teethIM) {
-      for (const i of gp.teethIds) teethIM.setMatrixAt(i, _zeroM);
-      teethIM.instanceMatrix.needsUpdate = true;
+    if (gp.teethIds && teethPools) {
+      const dirty = [false, false, false];
+      for (const pair of gp.teethIds) {
+        const k = pair[0], idx = pair[1];
+        if (teethPools[k]) { teethPools[k].im.setMatrixAt(idx, _zeroM); dirty[k] = true; }
+      }
+      for (let k = 0; k < teethPools.length; k++) if (dirty[k]) teethPools[k].im.instanceMatrix.needsUpdate = true;
     }
     gp.teethIds = null; gp.teeth = 0;
     if (gp.win && gp.win.room && CBZ.cityInteriorMend) CBZ.cityInteriorMend(gp.win);
   }
   CBZ.cityPaneHoleDrop = dropHole;
   // the opening a pane's break leaves: teeth in the frame, a room behind it
-  function openHole(gp) {
+  function openHole(gp, hit) {
     if (gp.mesh) return;                     // the jewelry cases / bank counter: their owners' glass
-    try { addTeeth(gp); } catch (e) {}
+    try { addTeeth(gp, hit); } catch (e) {}
     const w = gp.win;
     if (!w) return;
     if (CBZ.cityInteriorBreak) { try { CBZ.cityInteriorBreak(w, gp.pool || gp._grp || CBZ.scene); } catch (e) {} }
@@ -1026,7 +1290,8 @@
       winOpenings.push(w.entry);
     }
   }
-  // hit (optional): {x, y, z, dx, dz, power} — where the pane was struck and
+  const _shatM = new THREE.Matrix4(), _shatP = new THREE.Vector3(), _shatQ = new THREE.Quaternion(), _shatS = new THREE.Vector3(), _shatE = new THREE.Euler(0, 0, 0, "YXZ");
+  // hit (optional): {x, y, z, dx, dz, power, mass} — where the pane was struck and
   // which way the blow travelled, so the shards radiate from the strike.
   function burstPane(gp, hit) {
     if (gp.shattered) return;
@@ -1047,25 +1312,46 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
-    openHole(gp);                       // teeth in the frame, the room behind it
+    openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     if (!CBZ.debris) return;
-    // THE PANE ITSELF BREAKS: its own box and its own glass, cut into radial
-    // shards around the strike (debris.js glass fracture), thrown the way the
-    // blow was going, leaving glitter and a fine glass dust.
-    const horiz = gp.hd < gp.hw, outN = horiz ? (gp.z >= 0 ? 1 : -1) : (gp.x >= 0 ? 1 : -1);
-    let dx = horiz ? 0 : outN, dz = horiz ? outN : 0;
+    // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
+    // rotated/tilted panes and thin X-axis panes), cut into aligned radial
+    // spiderweb shards around the strike, with crystal Fresnel faces, gleaming
+    // frosted cut edges, impact-cone kinematics, splinters, and micro-glints.
+    const horiz = gp.hd <= gp.hw;
+    const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
+    const outN = horiz ? (gp.z >= 0 ? 1 : -1) : (gp.x >= 0 ? 1 : -1);
+    let dx = (horiz ? ys : yc) * outN, dz = (horiz ? yc : -ys) * outN;
     if (hit && (hit.dx || hit.dz)) { dx = hit.dx; dz = hit.dz; }
     const at = hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: gp.x + (Math.random() - 0.5) * gp.hw, y: gp.y + (Math.random() - 0.5) * gp.hh, z: gp.z + (Math.random() - 0.5) * gp.hd };
     const mat = (gp.mesh && gp.mesh.material) || (gp.proxy && gp.proxy.material) || (gp.pool && gp.pool.material) || glassMat();
-    CBZ.debris.shatterBox({
-      minX: gp.x - gp.hw, maxX: gp.x + gp.hw, minY: gp.y - gp.hh, maxY: gp.y + gp.hh,
-      minZ: gp.z - Math.max(gp.hd, 0.006), maxZ: gp.z + Math.max(gp.hd, 0.006),
-    }, mat, {
-      kind: "glass", at, dir: { x: dx, y: 0.1, z: dz },
-      power: hit && hit.power != null ? hit.power : 0.9,
-      maxPieces: Math.max(5, Math.min(16, Math.round(gp.span * 7))),
-      speed: 2.2,
-    });
+    const w = Math.max(gp.hw * 2, 0.011), h = Math.max(gp.hh * 2, 0.011), d = Math.max(gp.hd * 2, 0.011);
+    const area = Math.max(w, d) * h;
+    // Detailed 14-26 shard spiderweb for single/few window breaks; trim gently during huge 50-pane blasts
+    const massBlast = !!(hit && hit.mass);
+    const pieces = massBlast
+      ? Math.max(7, Math.min(12, Math.round(6 + area * 2.4)))
+      : Math.max(13, Math.min(26, Math.round(9 + area * 6.2)));
+    const pwr = hit && hit.power != null ? hit.power : 0.95;
+    if (gp.yaw || gp.rx) {
+      _shatP.set(gp.x, gp.y, gp.z);
+      _shatE.set(gp.rx || 0, gp.yaw || 0, 0, "YXZ");
+      _shatQ.setFromEuler(_shatE);
+      _shatS.set(w, h, d);
+      _shatM.compose(_shatP, _shatQ, _shatS);
+      CBZ.debris.shatter({ geometry: unitBox(), matrixWorld: _shatM, material: mat }, {
+        kind: "glass", at, dir: { x: dx, y: 0.06, z: dz },
+        power: pwr, maxPieces: pieces, speed: 2.5,
+      });
+    } else {
+      CBZ.debris.shatterBox({
+        minX: gp.x - w * 0.5, maxX: gp.x + w * 0.5, minY: gp.y - h * 0.5, maxY: gp.y + h * 0.5,
+        minZ: gp.z - d * 0.5, maxZ: gp.z + d * 0.5,
+      }, mat, {
+        kind: "glass", at, dir: { x: dx, y: 0.06, z: dz },
+        power: pwr, maxPieces: pieces, speed: 2.5,
+      });
+    }
   }
   // Glass is audible only when the player personally strikes/shoots a pane.
   // The physical shatter APIs are also called by NPC fire, crashes, tornadoes,
@@ -1118,7 +1404,7 @@
       const dx = gp.x - x, dz = gp.z - z, dd = dx * dx + dz * dz;
       if (dd <= r2) {
         { const d = Math.sqrt(dd) || 1, fall = Math.max(0.35, 1.6 - d / Math.max(1, r));
-          const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / d, dz: (gp.z - z) / d, power: Math.min(2.2, fall * (opts.power || 1.2)) };
+          const hit = { x: gp.x, y: gp.y, z: gp.z, dx: (gp.x - x) / d, dz: (gp.z - z) / d, power: Math.min(2.2, fall * (opts.power || 1.2)), mass: n >= 4 };
           if (n < BURST_NOW) burstPane(gp, hit);
           else { gp._burstQ = true; burstQ.push({ gp: gp, hit: hit }); } }
         if (dd < nearD) { nearD = dd; near = gp; } if (++n > 50) break;
@@ -1236,9 +1522,11 @@
     }
     return best;
   };
-  // one or two tiny glass chips spit off the impact point of a single bullet
+  // crisp glass splinters + micro-glints spit off the impact point on a stage-1 crack
   function spawnGlassChip(x, y, z, dx, dz) {
-    if (CBZ.debris) CBZ.debris.chips(x, y, z, { kind: "glass", count: 2 + ((Math.random() * 2) | 0), dir: { x: dx || 0, y: 0.2, z: dz || 0 }, power: 0.5, dust: false });
+    if (CBZ.debris) {
+      CBZ.debris.chips(x, y, z, { kind: "glass", count: 5 + ((Math.random() * 4) | 0), dir: { x: dx || 0, y: 0.16, z: dz || 0 }, power: 0.55, size: 0.032, spread: 0.16, dust: false });
+    }
   }
   // ---- OPEN-WINDOW SHOT HOLES --------------------------------------------
   // Walls are SOLID per-storey boxes; window panes are decorative glass hanging
@@ -1315,9 +1603,14 @@
     // every broken window's painted room comes back, every dark room goes,
     // and the teeth pool starts empty
     if (CBZ.cityInteriorMend) CBZ.cityInteriorMend();
-    if (teethIM) { teethIM.count = 0; teethNext = 0; teethIM.instanceMatrix.needsUpdate = true; }
+    if (teethPools) {
+      for (let k = 0; k < teethPools.length; k++) {
+        teethPools[k].im.count = 0; teethPools[k].next = 0;
+        teethPools[k].im.instanceMatrix.needsUpdate = true;
+      }
+    }
     winOpenings.length = 0;
-    for (const cq of crackQuads) { CBZ.scene.remove(cq.mesh); if (cq.mesh.material) cq.mesh.material.dispose(); cq.mesh.geometry.dispose(); }
+    for (const cq of crackQuads) { CBZ.scene.remove(cq.mesh); if (cq.mesh.material && !cq.mesh.material._shared) cq.mesh.material.dispose(); cq.mesh.geometry.dispose(); }
     crackQuads.length = 0;
     CBZ.cityDamageReset && CBZ.cityDamageReset();
     // demolition FIRST (it clears the door demolished flags + re-registers a
@@ -1479,7 +1772,7 @@
       tint: 0, kind: o.view ? "view" : "clear", frontageRole: o.role || "",
       win: null, _grp: group, _localM: localM,
       x: wx, y: wy, z: wz, span: Math.max(pw, pd) * 0.5, hw: pw / 2, hh: ph / 2, hd: pd / 2,
-      yaw: yaw, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
+      yaw: yaw, rx: o.localRx || 0, yc: yaw ? Math.cos(yaw) : 1, ys: yaw ? Math.sin(yaw) : 0,
       shattered: false, col: null,
     };
     if (o.solid) {

@@ -2898,19 +2898,19 @@
       const D = CBZ.debris;
       const at = { x: gp.x, y: gp.y, z: gp.z };
       if (gp.mesh && !gp.hide) {
-        if (D && full !== false) D.shatter(gp.mesh, { kind: "glass", at, power: 1, maxPieces: 8, owner: "fx" });
-        else if (D) D.chips(at.x, at.y, at.z, { kind: "glass", count: 6, power: 0.8, spread: gp.span || 0.5 });
+        if (D && full !== false) D.shatter(gp.mesh, { kind: "glass", at, power: 1, maxPieces: 14, owner: "fx" });
+        else if (D) D.chips(at.x, at.y, at.z, { kind: "glass", count: 8, power: 0.85, spread: gp.span || 0.5 });
         gp.mesh.visible = false;
         return;
       }
       if (gp.hide) gp.hide(); else if (gp.mesh) gp.mesh.visible = false;
       if (!D) return;
-      if (full === false || !gp.mat) { D.chips(at.x, at.y, at.z, { kind: "glass", count: 6, power: 0.8, spread: gp.span || 0.5 }); return; }
-      const hs = gp.span || 0.6, hh = gp.hh || 0.7, th = 0.012;
+      if (full === false || !gp.mat) { D.chips(at.x, at.y, at.z, { kind: "glass", count: 8, power: 0.85, spread: gp.span || 0.5 }); return; }
+      const hs = gp.span || 0.6, hh = gp.hh || 0.7, th = 0.016;
       const box = gp.horiz
         ? { minX: gp.x - hs, maxX: gp.x + hs, minY: gp.y - hh, maxY: gp.y + hh, minZ: gp.z - th, maxZ: gp.z + th }
         : { minX: gp.x - th, maxX: gp.x + th, minY: gp.y - hh, maxY: gp.y + hh, minZ: gp.z - hs, maxZ: gp.z + hs };
-      D.shatterBox(box, gp.mat, { kind: "glass", at, power: 1, maxPieces: 8, owner: "fx" });
+      D.shatterBox(box, gp.mat, { kind: "glass", at, power: 1, maxPieces: 14, owner: "fx" });
     }
     // shatter every intact pane within `r` of (x,z) — called by the quake (on
     // collapse) and by every explosion (CBZ.fx.blast). Caps work per call.

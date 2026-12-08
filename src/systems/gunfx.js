@@ -1305,24 +1305,53 @@
         blob(cx, cy, R * 0.22, 14, 0.3, "rgba(214,176,120,0.95)", 0.8, 1.5);   // raw torn fibre
         blob(cx, cy, R * 0.15, 12, 0.3, "rgba(44,28,14,0.96)", 0.75, 1.6);
         bore(cx, cy, R * 0.12);
-      } else if (t === 4) {   // glass — spider web
-        const n = 12, ang = [], len = [];
-        for (let i = 0; i < n; i++) { ang.push(i / n * 6.28 + (r() - 0.5) * 0.4); len.push(R * (0.55 + r() * 0.42)); }
-        for (let i = 0; i < n; i++) crack(cx, cy, ang[i], R * 0.04, len[i], 1.3, "rgba(236,244,247,0.85)");
-        const rings = [0.16, 0.3, 0.48];
-        x.strokeStyle = "rgba(226,236,240,0.6)"; x.lineWidth = 1;
-        for (let k = 0; k < rings.length; k++) {
-          x.beginPath();
-          for (let i = 0; i <= n; i++) {
-            const j = i % n; if (len[j] < R * rings[k] * 1.1) { x.moveTo(cx, cy); continue; }
-            const rr = R * rings[k] * (0.85 + r() * 0.3);
-            const px = cx + Math.cos(ang[j]) * rr, py = cy + Math.sin(ang[j]) * rr;
-            if (i === 0) x.moveTo(px, py); else x.lineTo(px, py);
-          }
-          x.stroke();
+      } else if (t === 4) {   // glass — laminated double-refraction spiderweb
+        const n = 15, ang = [], len = [];
+        let sumW = 0, wts = [];
+        for (let i = 0; i < n; i++) { const w = 0.55 + r() * 1.1; wts.push(w); sumW += w; }
+        let acc = r() * 6.283;
+        for (let i = 0; i < n; i++) { ang.push(acc); acc += (wts[i] / sumW) * 6.283; len.push(R * (0.48 + r() * 0.48)); }
+        // Subtle tilted-facet sky sheen between inner cracks
+        for (let i = 0; i < n; i++) {
+          if (r() > 0.38) continue;
+          const j = (i + 1) % n, rr = Math.min(len[i], len[j]) * (0.28 + r() * 0.24);
+          x.fillStyle = "rgba(224,246,255," + (0.09 + r() * 0.14).toFixed(3) + ")";
+          x.beginPath(); x.moveTo(cx, cy);
+          x.lineTo(cx + Math.cos(ang[i]) * rr, cy + Math.sin(ang[i]) * rr);
+          x.lineTo(cx + Math.cos(ang[j]) * rr, cy + Math.sin(ang[j]) * rr);
+          x.closePath(); x.fill();
         }
-        halo(cx, cy, 0, R * 0.13, "238,244,246", 0.9);                  // crushed cone
-        bore(cx, cy, R * 0.04);
+        // Double-refraction radial cracks (dark internal shadow + crisp bright edge)
+        for (let i = 0; i < n; i++) {
+          const ox = -Math.sin(ang[i]) * 0.8, oy = Math.cos(ang[i]) * 0.8;
+          crack(cx + ox, cy + oy, ang[i], R * 0.04, len[i], 1.35, "rgba(12,24,32,0.44)");
+          crack(cx, cy, ang[i], R * 0.04, len[i], 1.15, "rgba(244,253,255,0.92)");
+          if (r() < 0.45 && len[i] > R * 0.55) {
+            const br = len[i] * (0.42 + r() * 0.2);
+            const ba = ang[i] + (r() < 0.5 ? -1 : 1) * (0.25 + r() * 0.3);
+            crack(cx + Math.cos(ang[i]) * br, cy + Math.sin(ang[i]) * br, ba, 0, Math.min(R * 0.3, R * 0.95 - br), 0.75, "rgba(236,250,255,0.68)");
+          }
+        }
+        // Staggered irregular polygonal cross-fractures (never smooth rings)
+        const rings = [0.16, 0.30, 0.48, 0.66];
+        for (let k = 0; k < rings.length; k++) {
+          const al = k === 0 ? 0.80 : k === 1 ? 0.66 : k === 2 ? 0.48 : 0.32;
+          for (let i = 0; i < n; i++) {
+            const j = (i + 1) % n;
+            const rA = R * rings[k] * (0.80 + r() * 0.40), rB = R * rings[k] * (0.80 + r() * 0.40);
+            if (rA > len[i] * 0.88 || rB > len[j] * 0.88) continue;
+            if (k >= 2 && r() < 0.35) continue;
+            const ax = cx + Math.cos(ang[i]) * rA, ay = cy + Math.sin(ang[i]) * rA;
+            const bx = cx + Math.cos(ang[j]) * rB, by = cy + Math.sin(ang[j]) * rB;
+            x.strokeStyle = "rgba(12,24,32," + (al * 0.4).toFixed(3) + ")"; x.lineWidth = 1.1;
+            x.beginPath(); x.moveTo(ax + 0.6, ay + 0.6); x.lineTo(bx + 0.6, by + 0.6); x.stroke();
+            x.strokeStyle = "rgba(238,250,255," + al.toFixed(3) + ")"; x.lineWidth = k === 0 ? 1.05 : 0.78;
+            x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke();
+          }
+        }
+        halo(cx, cy, 0, R * 0.16, "242,251,255", 0.92);                  // crushed Hertzian cone
+        chips(cx, cy, 9, R * 0.03, R * 0.13, R * 0.025, "rgba(248,254,255,0.88)");
+        bore(cx, cy, R * 0.045);
       } else if (t === 5) {   // asphalt / dirt
         blob(cx, cy, R * 0.62, 16, 0.3, "rgba(118,113,104,0.35)", 1, 0.8); // pulverised aggregate
         chips(cx, cy, 10, R * 0.3, R * 0.7, R * 0.04, "rgba(140,134,124,0.6)");

@@ -108,9 +108,10 @@
   const LIVE_CAP = PHONE ? 36 : TABLET ? 64 : 140;
   // Frozen pieces kept as merged rubble (oldest, farthest evicted first).
   const STATIC_CAP = PHONE ? 500 : TABLET ? 900 : 2400;
-  const GRIT_CAP = PHONE ? 180 : TABLET ? 300 : 600;      // chips, all variants
+  const GRIT_CAP = PHONE ? 200 : TABLET ? 340 : 680;      // chips, all variants
   const DUST_CAP = PHONE ? 260 : TABLET ? 420 : 800;       // dust motes
-  const PER_CALL_CAP = PHONE ? 14 : TABLET ? 22 : 40;      // pieces per shatter
+  const GLINT_CAP = PHONE ? 140 : TABLET ? 240 : 420;      // sparkling glass micro-glints
+  const PER_CALL_CAP = PHONE ? 14 : TABLET ? 24 : 44;      // pieces per shatter
   /* ---- ONE SET OF GRAVITIES (CBZ.PHYS) -----------------------------------
      Three honest numbers, one place. Loose things that are not people fall at
      the real rate; people fall at the tuned gameplay rate (TUNE.gravity, the
@@ -459,7 +460,7 @@
   const KINDS = {
     concrete: { density: 2400, size: 0.62, e: 0.16, mu: 0.8, core: 0x9d998f, coreMix: 0.7, dust: 0xb3ada2, grit: 0x8c877e, drag: 0.02, gritN: 16 },
     brick:    { density: 1900, size: 0.42, e: 0.14, mu: 0.85, core: 0xa35a3c, coreMix: 0.45, coreShade: 0.78, dust: 0xb88467, grit: 0x93503a, drag: 0.02, gritN: 20, flat: 2.1 },
-    glass:    { density: 2500, size: 0.26, e: 0.12, mu: 0.35, core: 0xbfe0dc, coreMix: 0.0, dust: 0xdfe8ea, grit: 0xcfe6ea, drag: 0.35, gritN: 26, glass: true },
+    glass:    { density: 2500, size: 0.21, e: 0.22, mu: 0.26, core: 0xe2f6f2, coreMix: 0.45, dust: null, grit: 0xdcf2f6, drag: 0.28, gritN: 34, glass: true },
     wood:     { density: 650,  size: 0.5,  e: 0.3,  mu: 0.6, core: 0xd2ad74, coreMix: 0.65, dust: 0xbfa17a, grit: 0xb08a58, drag: 0.08, gritN: 14, grain: 0.28 },
     metal:    { density: 2700, size: 1.1,  e: 0.28, mu: 0.45, core: 0x8e9196, coreMix: 0.35, dust: 0x8a847a, grit: 0x5d6066, drag: 0.03, gritN: 6, bend: true },
     foliage:  { density: 380,  size: 0.7,  e: 0.08, mu: 0.9, core: 0x4f6a2e, coreMix: 0.3, dust: 0x6f8048, grit: 0x5d7a31, drag: 0.9, gritN: 30, leaves: true },
@@ -555,6 +556,176 @@
     if (!mat || mat.side === THREE.DoubleSide) return mat;
     let m = _dsCache.get(mat);
     if (!m) { m = mat.clone(); m.side = THREE.DoubleSide; m._shared = true; _dsCache.set(mat, m); }
+    return m;
+  }
+
+  /* ---- PHOTOREALISTIC FRACTURED GLASS MATERIALS ---------------------------
+     Real broken glass never reads as a flat translucent cyan sheet:
+       1. FACES: crystal clear straight-on (low alpha ~0.18-0.28 preserving the
+          pane's subtle tint), jumping to bright sky-mirroring Fresnel at
+          grazing angles, and firing razor-sharp white specular sun-glints as
+          each facet tumbles through the reflection angle.
+       2. CUT EDGES (Voronoi cap faces): thick frosted pale-jade / ice-white
+          total-internal-reflection rim that crisply outlines every shard's
+          jagged silhouette against both dark interiors and bright sky.
+     Pooled per source material (WeakMap), DoubleSide, depthWrite=false, so
+     overlapping flying shards never punch depth holes through each other and
+     all settled shards from the same window tint merge into 2 static draw
+     calls per 16 m rubble bucket. */
+  const _glassSunView = { value: new THREE.Vector3(0.45, 0.72, 0.52).normalize() };
+  const _glassLight = { value: 1.0 };
+  const _glassSunW = new THREE.Vector3();
+  const _glassMatsAll = [];
+  let _glassEnvBound = null;
+  const _glassFaceCache = new WeakMap();
+  const _glassEdgeCache = new WeakMap();
+  let _glassDefaultFace = null, _glassDefaultEdge = null;
+  const GLASS_FRAG_OUT = "gl_FragColor = vec4( outgoingLight, diffuseColor.a );";
+
+  function syncGlassUniforms() {
+    let L = 1.0;
+    if (CBZ.dayLight != null) L = Math.max(0.22, Math.min(1.0, CBZ.dayLight));
+    else if (CBZ.sun && CBZ.sun.intensity != null) L = Math.max(0.22, Math.min(1.0, CBZ.sun.intensity * 0.85 + 0.2));
+    _glassLight.value = L;
+    // View-space sun direction for crisp specular tumble glints
+    const sun = CBZ.sun;
+    if (sun && sun.position && sun.position.lengthSq() > 1e-4) {
+      _glassSunW.copy(sun.position);
+      if (sun.target && sun.target.position) _glassSunW.sub(sun.target.position);
+      if (_glassSunW.lengthSq() > 1e-4) _glassSunW.normalize();
+      else _glassSunW.set(0.45, 0.78, 0.42).normalize();
+    } else {
+      _glassSunW.set(0.45, 0.78, 0.42).normalize();
+    }
+    const cam = CBZ.camera;
+    if (cam && cam.matrixWorldInverse) {
+      _glassSunView.value.copy(_glassSunW).transformDirection(cam.matrixWorldInverse).normalize();
+    } else {
+      _glassSunView.value.copy(_glassSunW);
+    }
+    if (CBZ.ENV && _glassEnvBound !== CBZ.ENV) {
+      _glassEnvBound = CBZ.ENV;
+      for (let i = 0; i < _glassMatsAll.length; i++) {
+        const gm = _glassMatsAll[i];
+        if (gm && "envMap" in gm && gm.envMap !== CBZ.ENV) { gm.envMap = CBZ.ENV; gm.needsUpdate = true; }
+      }
+    }
+  }
+
+  function applyGlassFresnel(mat, o) {
+    o = o || {};
+    const frBoost = o.frBoost != null ? o.frBoost : 0.62;
+    const specK = o.specK != null ? o.specK : 2.7;
+    const specPow = o.specPow != null ? o.specPow : 155.0;
+    const key = "cbz-real-glass-shard-v2|" + frBoost + "|" + specK + "|" + (o.edge ? "e" : "f");
+    mat.onBeforeCompile = function (sh) {
+      sh.uniforms.uGlassSunView = _glassSunView;
+      sh.uniforms.uGlassLight = _glassLight;
+      sh.vertexShader = sh.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vGlassWP;\nvarying vec3 vGlassWN;\n")
+        .replace("#include <project_vertex>", [
+          "#include <project_vertex>",
+          "{ vec4 gWP = vec4(transformed, 1.0);",
+          "  vec3 gWN = objectNormal;",
+          "#ifdef USE_INSTANCING",
+          "  gWP = instanceMatrix * gWP;",
+          "  gWN = mat3(instanceMatrix) * gWN;",
+          "#endif",
+          "  vGlassWP = (modelMatrix * gWP).xyz;",
+          "  vGlassWN = normalize(mat3(modelMatrix) * gWN); }",
+        ].join("\n"));
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>",
+          "#include <common>\nvarying vec3 vGlassWP;\nvarying vec3 vGlassWN;\nuniform vec3 uGlassSunView;\nuniform float uGlassLight;\n")
+        .replace(GLASS_FRAG_OUT, o.edge
+          ? [
+              "vec3 cbzV = normalize(vViewPosition);",
+              "vec3 cbzN = normalize(normal);",
+              "float cbzFr = pow(1.0 - clamp(abs(dot(cbzV, cbzN)), 0.0, 1.0), 1.8);",
+              "vec3 cbzH = normalize(cbzV + uGlassSunView);",
+              "float cbzSp = pow(abs(dot(cbzN, cbzH)), 58.0) * 1.45;",
+              "vec3 cbzJade = vec3(0.68, 0.90, 0.86) * uGlassLight;",
+              "vec3 cbzEdgeLit = outgoingLight * (0.55 + 0.35 * uGlassLight) + cbzJade * (0.18 + 0.34 * cbzFr) + vec3(1.0, 0.99, 0.97) * (cbzSp * uGlassLight);",
+              "gl_FragColor = vec4( cbzEdgeLit, clamp(diffuseColor.a + 0.16 * cbzFr + cbzSp * 0.25, 0.0, 0.94) );",
+            ].join("\n")
+          : [
+              "vec3 cbzV = normalize(vViewPosition);",
+              "vec3 cbzN = normalize(normal);",
+              "float cbzNDotV = clamp(abs(dot(cbzV, cbzN)), 0.0, 1.0);",
+              "float cbzFr = pow(1.0 - cbzNDotV, 2.2);",
+              "vec3 cbzVW = normalize(cameraPosition - vGlassWP);",
+              "vec3 cbzNW = normalize(vGlassWN);",
+              "if (dot(cbzNW, cbzVW) < 0.0) cbzNW = -cbzNW;",
+              "vec3 cbzR = reflect(-cbzVW, cbzNW);",
+              // Real outdoor horizon reflection: dark cool slate-teal ground/buildings below, crisp bright sky above
+              "float cbzSkyBand = smoothstep(-0.20, 0.22, cbzR.y);",
+              "vec3 cbzEnvRefl = mix(vec3(0.10, 0.19, 0.23), vec3(0.84, 0.94, 1.00), cbzSkyBand) * uGlassLight;",
+              "vec3 cbzH = normalize(cbzV + uGlassSunView);",
+              "float cbzNDotH = abs(dot(cbzN, cbzH));",
+              "float cbzSpec = pow(cbzNDotH, " + specPow.toFixed(1) + ") * " + specK.toFixed(2) + " + pow(cbzNDotH, 26.0) * 0.24;",
+              "vec3 cbzGlass = mix(outgoingLight * 0.62, cbzEnvRefl, clamp(0.32 + 0.60 * cbzFr, 0.0, 0.92));",
+              "vec3 cbzCol = cbzGlass + vec3(1.0, 0.99, 0.96) * (cbzSpec * uGlassLight);",
+              "float cbzA = clamp(diffuseColor.a + " + frBoost.toFixed(2) + " * cbzFr + cbzSpec * 0.45, 0.0, 0.95);",
+              "gl_FragColor = vec4( cbzCol, cbzA );",
+            ].join("\n"));
+    };
+    mat.customProgramCacheKey = function () { return key; };
+    _glassMatsAll.push(mat);
+    return mat;
+  }
+
+  function glassFaceMat(srcMat) {
+    if (srcMat && _glassFaceCache.has(srcMat)) return _glassFaceCache.get(srcMat);
+    if (!srcMat && _glassDefaultFace) return _glassDefaultFace;
+    // Subtle architectural float-glass bottle-cool tint so shards catch both dark & bright reflections
+    const tint = new THREE.Color(0xc2dfe6);
+    if (srcMat && srcMat.color) tint.copy(srcMat.color).lerp(new THREE.Color(0xcbe6ec), 0.45);
+    const srcOp = srcMat && srcMat.opacity != null ? srcMat.opacity : 0.4;
+    const op = Math.max(0.20, Math.min(0.32, 0.18 + srcOp * 0.20));
+    const m = new THREE.MeshStandardMaterial({
+      color: tint,
+      roughness: 0.04,
+      metalness: 0.10,
+      envMap: CBZ.ENV || null,
+      envMapIntensity: 1.55,
+      transparent: true,
+      opacity: op,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    m.name = "debrisGlassFace";
+    m._shared = true;
+    m.userData.debrisKind = "glass";
+    applyGlassFresnel(m, { frBoost: 0.62, specK: 2.7, specPow: 155.0 });
+    if (srcMat) _glassFaceCache.set(srcMat, m);
+    else _glassDefaultFace = m;
+    return m;
+  }
+
+  function glassEdgeMat(srcMat) {
+    if (srcMat && _glassEdgeCache.has(srcMat)) return _glassEdgeCache.get(srcMat);
+    if (!srcMat && _glassDefaultEdge) return _glassDefaultEdge;
+    // Real tempered/float cut glass rim: pale sea-glass jade-aquamarine with crisp specular flash
+    const tint = new THREE.Color(0xbce8e0);
+    if (srcMat && srcMat.color) tint.lerp(srcMat.color, 0.22);
+    const m = new THREE.MeshStandardMaterial({
+      color: tint,
+      vertexColors: true,
+      roughness: 0.20,
+      metalness: 0.06,
+      envMap: CBZ.ENV || null,
+      envMapIntensity: 1.3,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    m.name = "debrisGlassEdge";
+    m._shared = true;
+    m.userData.debrisKind = "glass";
+    applyGlassFresnel(m, { edge: true });
+    if (srcMat) _glassEdgeCache.set(srcMat, m);
+    else _glassDefaultEdge = m;
     return m;
   }
 
@@ -856,10 +1027,56 @@
     return { V: Math.abs(V), cx: ox, cy: oy, cz: oz };
   }
 
+  /* Find the true 3D sheet plane (U, V, N) of a glass pane directly from its
+     largest-area triangle, so axis-aligned, yawed, tilted, and horizontal panes
+     all fracture cleanly IN their own sheet plane with perpendicular cuts. */
+  function paneBasis(t) {
+    let bestA = -1, nx = 0, ny = 0, nz = 1;
+    for (let i = 0; i < t.length; i += 3 * S) {
+      const ax = t[i + S] - t[i], ay = t[i + S + 1] - t[i + 1], az = t[i + S + 2] - t[i + 2];
+      const bx = t[i + 2 * S] - t[i], by = t[i + 2 * S + 1] - t[i + 1], bz = t[i + 2 * S + 2] - t[i + 2];
+      const cx = ay * bz - az * by, cy = az * bx - ax * bz, cz = ax * by - ay * bx;
+      const a2 = cx * cx + cy * cy + cz * cz;
+      if (a2 > bestA) { bestA = a2; nx = cx; ny = cy; nz = cz; }
+    }
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl; ny /= nl; nz /= nl;
+    // Choose U horizontal when the pane is mostly vertical, else along X
+    let ux, uy, uz;
+    if (Math.abs(ny) < 0.85) {
+      ux = nz; uy = 0; uz = -nx;
+    } else {
+      ux = 1; uy = 0; uz = 0;
+      const d = ux * nx + uy * ny + uz * nz;
+      ux -= nx * d; uy -= ny * d; uz -= nz * d;
+    }
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul; uy /= ul; uz /= ul;
+    const vx = ny * uz - nz * uy, vy = nz * ux - nx * uz, vz = nx * uy - ny * ux;
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (let i = 0; i < t.length; i += S) {
+      const px = t[i], py = t[i + 1], pz = t[i + 2];
+      const u = px * ux + py * uy + pz * uz;
+      const v = px * vx + py * vy + pz * vz;
+      const w = px * nx + py * ny + pz * nz;
+      if (u < u0) u0 = u; if (u > u1) u1 = u;
+      if (v < v0) v0 = v; if (v > v1) v1 = v;
+      if (w < n0) n0 = w; if (w > n1) n1 = w;
+    }
+    return {
+      ux, uy, uz, vx, vy, vz, nx, ny, nz,
+      u0, u1, v0, v1, nMid: (n0 + n1) * 0.5,
+      w: Math.max(1e-4, u1 - u0), h: Math.max(1e-4, v1 - v0), thick: Math.max(1e-4, n1 - n0),
+    };
+  }
+
   /* Voronoi sites for one component. Returned with the anisotropic metric
      (kx,ky,kz) the bisectors are taken in: stretched along a wood grain,
-     flattened for brick coursing. */
-  function sitesFor(b, kind, n, at, o) {
+     flattened for brick coursing. For glass: aligned radial wedge sectors with
+     staggered tangential cross-cracks and outer branching forks so Voronoi
+     bisectors form razor-sharp dagger/wedge fracture lines instead of rounded
+     honeycomb pebbles. */
+  function sitesFor(t, b, kind, n, at, o) {
     const ex = b.maxX - b.minX, ey = b.maxY - b.minY, ez = b.maxZ - b.minZ;
     const k = K(kind);
     let kx = 1, ky = 1, kz = 1;
@@ -873,24 +1090,71 @@
     const hit = at && inside(Math.min(b.maxX - 1e-3, Math.max(b.minX + 1e-3, at.x)), Math.min(b.maxY - 1e-3, Math.max(b.minY + 1e-3, at.y)), Math.min(b.maxZ - 1e-3, Math.max(b.minZ + 1e-3, at.z)))
       ? { x: Math.min(b.maxX - 1e-3, Math.max(b.minX + 1e-3, at.x)), y: Math.min(b.maxY - 1e-3, Math.max(b.minY + 1e-3, at.y)), z: Math.min(b.maxZ - 1e-3, Math.max(b.minZ + 1e-3, at.z)) }
       : null;
-    if (k.glass && hit) {
-      // radial + concentric: a star of wedge shards around the strike
-      sites.push([hit.x, hit.y, hit.z]);
-      const thin = ex < ez ? 0 : 2;             // pane normal axis (x or z); y is never a pane normal here
-      const span = Math.max(ex, ey, ez);
-      let ring = 1, left = n - 1;
-      while (left > 0) {
-        const r = span * 0.09 * ring * ring * 0.6 + span * 0.06 * ring;
-        const m = Math.min(left, 5 + ring * 3);
-        const a0 = rng() * 6.283;
-        for (let i = 0; i < m; i++) {
-          const a = a0 + (i + rr(-0.25, 0.25)) * 6.283 / m;
-          const du = Math.cos(a) * r, dv = Math.sin(a) * r;
-          const p = thin === 0 ? [hit.x, hit.y + dv, hit.z + du] : [hit.x + du, hit.y + dv, hit.z];
-          if (inside(p[0], p[1], p[2])) sites.push(p);
+    if (k.glass && t && t.length >= 9) {
+      const P = paneBasis(t);
+      const mu = Math.min(0.06, P.w * 0.08), mv = Math.min(0.06, P.h * 0.08);
+      let hu = (P.u0 + P.u1) * 0.5 + rr(-0.18, 0.18) * P.w;
+      let hv = (P.v0 + P.v1) * 0.5 + rr(-0.18, 0.18) * P.h;
+      if (at) {
+        const au = at.x * P.ux + at.y * P.uy + at.z * P.uz;
+        const av = at.x * P.vx + at.y * P.vy + at.z * P.vz;
+        hu = Math.max(P.u0 + mu, Math.min(P.u1 - mu, au));
+        hv = Math.max(P.v0 + mv, Math.min(P.v1 - mv, av));
+      }
+      const to3 = (u, v) => [
+        u * P.ux + v * P.vx + P.nMid * P.nx,
+        u * P.uy + v * P.vy + P.nMid * P.ny,
+        u * P.uz + v * P.vz + P.nMid * P.nz,
+      ];
+      // Exact ray distance from (hu, hv) to the pane rectangle boundary along angle a
+      const rayEdge = (a) => {
+        const ca = Math.cos(a), sa = Math.sin(a);
+        let d = 1e9;
+        if (ca > 1e-5) d = Math.min(d, (P.u1 - hu) / ca);
+        else if (ca < -1e-5) d = Math.min(d, (P.u0 - hu) / ca);
+        if (sa > 1e-5) d = Math.min(d, (P.v1 - hv) / sa);
+        else if (sa < -1e-5) d = Math.min(d, (P.v0 - hv) / sa);
+        return Math.max(0.02, d);
+      };
+      // Central crushed impact shard right at the strike point
+      sites.push(to3(hu + rr(-0.015, 0.015) * P.w, hv + rr(-0.015, 0.015) * P.h));
+      // Build irregular radial sectors so adjacent Voronoi bisectors line up into
+      // long, sharp radiating dagger cracks rather than rounded honeycombs.
+      const nSpokes = Math.max(5, Math.min(11, Math.round(Math.sqrt(Math.max(4, n)) * 1.85)));
+      const baseA = rng() * 6.283185;
+      const spokeA = [];
+      let sumW = 0;
+      const weights = [];
+      for (let i = 0; i < nSpokes; i++) { const w = rr(0.55, 1.55); weights.push(w); sumW += w; }
+      let acc = baseA;
+      for (let i = 0; i < nSpokes; i++) { spokeA.push(acc); acc += (weights[i] / sumW) * 6.283185; }
+      const sectors = [];
+      for (let i = 0; i < nSpokes; i++) {
+        const a0 = spokeA[i];
+        const a1 = i + 1 < nSpokes ? spokeA[i + 1] : baseA + 6.283185;
+        sectors.push({ mid: (a0 + a1) * 0.5, span: a1 - a0, bend: rr(-0.045, 0.045) });
+      }
+      const rings = n >= 20 ? [0.15, 0.38, 0.68, 0.90] : n >= 11 ? [0.18, 0.48, 0.82] : [0.24, 0.68];
+      let left = n - 1;
+      for (let ri = 0; ri < rings.length && left > 0; ri++) {
+        const rf = rings[ri];
+        for (let si = 0; si < sectors.length && left > 0; si++) {
+          const sec = sectors[si];
+          // Outer rings fork wide sectors into 2 sub-wedges -> realistic crack branching
+          const fork = ri >= 1 && sec.span > 0.72 && left >= 2 && rng() < 0.65;
+          const subs = fork ? [sec.mid - sec.span * 0.24, sec.mid + sec.span * 0.24] : [sec.mid + sec.bend * ri];
+          for (let fi = 0; fi < subs.length && left > 0; fi++) {
+            const ang = subs[fi] + rr(-0.03, 0.03);
+            const maxR = rayEdge(ang);
+            // Independent radial stagger per sector -> jagged stepped cross-fractures, never circles
+            const rad = Math.min(maxR * 0.94, maxR * rf * rr(0.78, 1.22));
+            if (rad < 0.025 && ri > 0) continue;
+            const u = Math.max(P.u0 + 0.006, Math.min(P.u1 - 0.006, hu + Math.cos(ang) * rad));
+            const v = Math.max(P.v0 + 0.006, Math.min(P.v1 - 0.006, hv + Math.sin(ang) * rad));
+            sites.push(to3(u, v));
+            left--;
+          }
         }
-        left -= m; ring++;
-        if (ring > 6) break;
       }
     } else {
       for (let i = 0; i < n; i++) {
@@ -910,9 +1174,11 @@
   // Cut one convex component into cells. Returns [{t, V, cx, cy, cz}]
   function fractureComponent(t, kind, n, at, o, cap) {
     const b = soupBounds(t);
-    const { sites, kx, ky, kz } = sitesFor(b, kind, n, at, o);
+    const k = K(kind);
+    const { sites, kx, ky, kz } = sitesFor(t, b, kind, n, at, o);
     if (sites.length < 2) return null;
     const kx2 = kx * kx, ky2 = ky * ky, kz2 = kz * kz;
+    const minVol = k.glass ? 1.5e-7 : 2e-6;
     const cells = [];
     for (let i = 0; i < sites.length; i++) {
       const a = sites[i];
@@ -942,7 +1208,7 @@
       if (cell.length < 4 * 3 * S) continue;
       if (cell === _clipA || cell === _clipB) cell = cell.slice();
       const vol = volumeOf(cell);
-      if (vol.V < 2e-6) continue;
+      if (vol.V < minVol) continue;
       cells.push({ t: cell, V: vol.V, cx: vol.cx, cy: vol.cy, cz: vol.cz });
     }
     return cells;
@@ -1097,9 +1363,10 @@
       ignore: null, px: piece.mesh.position.x, pz: piece.mesh.position.z, py: piece.mesh.position.y,
       floorT: -1, floorY: 0, contact: false, born: nowT,
       // swept-contact radius: the piece's half-thickness (a shard is thin, a
-      // block is not). Growing boxes by the full bounding radius would hold a
-      // long plank a metre off every wall.
-      pad: Math.max(0.03, Math.min(0.3, Math.min(ex, ey, ez) * 0.8)),
+      // block is not). Glass shards stay razor-thin so they settle flush on pavement.
+      pad: Math.max(kind === "glass" ? 0.008 : 0.03, Math.min(0.3, Math.min(ex, ey, ez) * 0.8)),
+      // Smallest local extent axis (0=X,1=Y,2=Z): used to tip thin glass shards flat onto pavement
+      thinAx: ex <= ey && ex <= ez ? 0 : (ey <= ez ? 1 : 2),
       calm: 0, asleep: false, sleepT: 0,
       /* EVERY FIELD A BODY WILL EVER CARRY, BORN HERE. A field added later
          (inMedium on the first step, lastFx on the first knock, _supT asleep,
@@ -1153,6 +1420,7 @@
       const tx = v.x - d * h.nx, ty = v.y - d * h.ny, tz = v.z - d * h.nz;
       v.x -= tx * (1 - f); v.y -= ty * (1 - f); v.z -= tz * (1 - f);
       if (-vn > 3 && b.mass > 4) { _wp.set(p.x, p.y, p.z); impactFx(b, _wp, -vn); }
+      else if (b.kind === "glass" && -vn > 2.5) { _wp.set(p.x, p.y, p.z); glassLandingFx(b, _wp, -vn); }
     }
     b.w.multiplyScalar(0.7);
     if (h.ny > 0.5) b.floorT = -1;
@@ -1358,15 +1626,44 @@
         }
       }
       if (hardest > 3 && b.mass > 4) { _wp.set(p.x + _cp[0], p.y + _cp[1], p.z + _cp[2]); impactFx(b, _wp, hardest); }
+      else if (b.kind === "glass" && hardest > 2.2) { _wp.set(p.x + _cp[0], p.y + _cp[1], p.z + _cp[2]); glassLandingFx(b, _wp, hardest); }
       if (depth > 0) p.y += depth;
+      // Thin glass sheets NEVER balance vertically on their 8 mm edge on flat
+      // pavement: apply realistic gravity overturning torque until lying flat.
+      let glassFlat = true;
+      if (b.kind === "glass") {
+        const ax = b.thinAx;
+        const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
+        const fnx = E[c0], fny = E[c0 + 1], fnz = E[c0 + 2];
+        if (Math.abs(fny) < 0.88) {
+          glassFlat = false;
+          const sg = fny >= 0 ? 1 : -1;
+          // Cross(faceNormal, (0, sg, 0)) = (-fnz * sg, 0, fnx * sg) tips the sheet flat
+          let tx = -fnz * sg, tz = fnx * sg;
+          const tl = Math.hypot(tx, tz);
+          if (tl > 1e-4) {
+            const kTip = 22.0 * dt / tl;
+            b.w.x += tx * kTip; b.w.z += tz * kTip;
+          } else {
+            b.w.x += 12.0 * dt;
+          }
+        }
+      }
       // rolling resistance: pieces are not balls; more when lying on 3+ points
-      const f = Math.max(0, 1 - (nC >= 3 ? 6 : 2.5) * dt);
+      const f = Math.max(0, 1 - (nC >= 3 && glassFlat ? 6 : 2.2) * dt);
       b.w.multiplyScalar(f);
-      if (nC >= 3) { const g = Math.max(0, 1 - 1.5 * dt); b.v.x *= g; b.v.z *= g; }
+      if (nC >= 3 && glassFlat) { const g = Math.max(0, 1 - 1.5 * dt); b.v.x *= g; b.v.z *= g; }
+    }
+    // Check if a glass shard is lying flat before letting it sleep/freeze
+    let canRest = b.contact;
+    if (canRest && b.kind === "glass") {
+      const ax = b.thinAx;
+      const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
+      if (Math.abs(E[c0 + 1]) < 0.86 && b.t < b.maxLife * 0.85) canRest = false;
     }
     // rest test: dead still for a quarter second -> bake into rubble now
     const vl2 = b.v.lengthSq(), wl2 = b.w.lengthSq();
-    const still = b.contact && vl2 < 0.06 && wl2 < 0.2;
+    const still = canRest && vl2 < 0.06 && wl2 < 0.2;
     b.quiet = still ? b.quiet + dt : 0;
     if (b.quiet > 0.25) return 1;
     // SLEEP: calm but not dead still (a slab rocking on a rubble tooth, a
@@ -1374,7 +1671,7 @@
     // maxLife. Calm on the floor for SLEEP_T -> stop integrating; it bakes
     // after SLEEP_BAKE unless something wakes it (a hard landing next to
     // it, a blast through CBZ.debris.impulse, its support taken away).
-    const calm = b.contact && vl2 < SLEEP_V2 && wl2 < SLEEP_W2;
+    const calm = canRest && vl2 < SLEEP_V2 && wl2 < SLEEP_W2;
     b.calm = calm ? b.calm + dt : 0;
     if (b.calm > SLEEP_T) return 3;
     // (a piece a fluid is still carrying is not done: it is not baked mid-slide)
@@ -1392,6 +1689,21 @@
       const k = K(b.kind);
       if (k.dust != null && speed > 4) dust(pt.x, pt.y, pt.z, { color: k.dust, power: Math.min(1.2, b.mass / 400) * Math.min(1, speed / 10), radius: Math.min(1.5, b.radius) });
     }
+  }
+  // Secondary shatter when a falling glass shard slaps concrete/pavement:
+  // kicks out a crisp scatter of tiny splinters and glittering micro-flecks.
+  function glassLandingFx(b, pt, speed) {
+    if (b.lastFx && nowT - b.lastFx < 0.35) return;
+    b.lastFx = nowT;
+    const pwr = Math.max(0.35, Math.min(1.2, (speed - 1.5) * 0.22));
+    const nSpl = PHONE ? 1 : (2 + ((speed > 4.5 ? 2 : 1) * rng() | 0));
+    spawnGrit(pt.x, pt.y + 0.02, pt.z, {
+      kind: "glass", shape: "shard", color: 0xe2f5fa, count: nSpl,
+      power: pwr * 0.75, size: 0.032, spread: 0.14, speed: 0.75, owner: b.owner,
+    });
+    spawnGlints(pt.x, pt.y + 0.025, pt.z, {
+      count: PHONE ? 2 : 4, power: pwr * 0.7, spread: 0.16, color: 0xecfbff, owner: b.owner,
+    });
   }
 
   /* ================= 4. FREEZE ============================================ */
@@ -2195,23 +2507,56 @@
     const bar = new THREE.TorusGeometry(0.1, 0.014, 4, 10, Math.PI); bar.translate(0, 0.04, -0.2);
     return mergeParts([{ g: lid, c: 1 }, { g: rim, c: 0.85 }, { g: hinge, c: 0.7 }, { g: lug, c: 0.9 }, { g: bar, c: 0.6 }]);
   }
-  /* glass shard: a thin slab cut by in-plane fracture lines (kept from the
-     original chip; a pane really does break into flat polygons) */
-  function chipGeo() {
-    const t = [];
-    boxTris({ minX: -0.5, maxX: 0.5, minY: -0.5, maxY: 0.5, minZ: -0.04, maxZ: 0.04 }, 0, t);
-    let cell = t;
-    for (let i = 0; i < 3; i++) {
-      const a = rng() * 6.283;
-      cell = clipSolid(cell, Math.cos(a), Math.sin(a), 0, rr(0.12, 0.34), { r: 1, g: 1, b: 1, slot: 0 });
+  /* glass shard splinters: 6 distinct razor-thin acute glass shapes (daggers,
+     jagged wedges, tempered diamond chunks, sharp triangular flakes) with
+     brighter frosted vertex colour along the thin cut edges so every tiny
+     splinter glints crisply in mid-air and across the pavement. */
+  function shardGeoVariant(idx) {
+    const shapes = [
+      // 0: long acute dagger / lance shard
+      [[-0.50, -0.09], [0.06, -0.17], [0.50, 0.02], [0.08, 0.14], [-0.36, 0.08]],
+      // 1: sharp triangular splinter
+      [[-0.48, -0.18], [0.50, -0.02], [-0.14, 0.24]],
+      // 2: jagged asymmetric wedge
+      [[-0.44, -0.22], [0.18, -0.26], [0.48, 0.06], [0.12, 0.28], [-0.34, 0.16]],
+      // 3: narrow tapered spike
+      [[-0.48, -0.06], [0.22, -0.15], [0.50, 0.04], [-0.18, 0.13]],
+      // 4: tempered-glass irregular diamond / cubelet
+      [[-0.34, -0.22], [0.26, -0.32], [0.40, 0.16], [-0.18, 0.34]],
+      // 5: stepped corner glass flake
+      [[-0.42, -0.28], [0.44, -0.18], [0.28, 0.08], [0.02, 0.14], [-0.26, 0.34]],
+    ];
+    const pts = shapes[idx % shapes.length];
+    const thick = (idx === 4 ? 0.055 : 0.024);
+    const h = thick * 0.5;
+    const P = [], C = [];
+    const pushTri = (a, b, c, cr, cg, cb) => {
+      P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+      for (let k = 0; k < 3; k++) C.push(cr, cg, cb);
+    };
+    // Center of polygon for clean fan triangulation
+    let cx = 0, cz = 0;
+    for (let i = 0; i < pts.length; i++) { cx += pts[i][0]; cz += pts[i][1]; }
+    cx /= pts.length; cz /= pts.length;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      // Top & bottom flat glass faces (slightly cool clear)
+      pushTri([cx, h, cz], [q[0], h, q[1]], [p[0], h, p[1]], 0.92, 0.97, 1.0);
+      pushTri([cx, -h, cz], [p[0], -h, p[1]], [q[0], -h, q[1]], 0.92, 0.97, 1.0);
+      // Bright frosted cut-edge bevels (bright white-jade rim catches light)
+      const pt = [p[0], h, p[1]], qt = [q[0], h, q[1]];
+      const pb = [p[0], -h, p[1]], qb = [q[0], -h, q[1]];
+      pushTri(pt, qt, qb, 1.45, 1.55, 1.52);
+      pushTri(pt, qb, pb, 1.45, 1.55, 1.52);
     }
-    const vol = volumeOf(cell);
-    const piece = buildPiece({ t: cell, V: vol.V, cx: vol.cx, cy: vol.cy, cz: vol.cz }, [null], 0);
-    const g = piece.mesh.geometry; g.clearGroups();
-    g.rotateX(Math.PI / 2);                       // lies in XZ, thin in Y
-    g.deleteAttribute("color");
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3));
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3));
+    g.computeVertexNormals();
     return normalise(g);
   }
+  let _shardVariantIdx = 0;
+  function chipGeo() { return shardGeoVariant(_shardVariantIdx++); }
   // instances per variant; parts are big and few, grit small and many
   const PART_K = PHONE ? 0.4 : TABLET ? 0.65 : 1;
   const FAM = {
@@ -2219,7 +2564,7 @@
     stone: { n: 4, mat: "stone", make: stoneGeo, cap: Math.floor(GRIT_CAP * 0.32 / 4), rest: 0.3, e: 0.25, jit: 1, beta: 0.006 },
     clod:  { n: 4, mat: "stone", make: clodGeo, cap: Math.floor(GRIT_CAP * 0.36 / 4), rest: 0.18, e: 0.1, jit: 1, beta: 0.008 },
     flake: { n: 2, mat: "stone", make: flakeGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.03, e: 0.05, jit: 1, flat: true, drag: 2.6, beta: 0.1 },
-    shard: { n: 2, mat: "glass", make: chipGeo, cap: Math.floor(GRIT_CAP * 0.2 / 2), rest: 0.05, e: 0.15, jit: 1, flat: true, drag: 0.4, beta: 0.02 },
+    shard: { n: 6, mat: "glass", make: chipGeo, cap: PHONE ? 24 : TABLET ? 42 : 76, rest: 0.018, e: 0.24, jit: 1, flat: true, drag: 0.32, beta: 0.025 },
     plank: { n: 2, mat: "stone", make: plankGeo, cap: Math.floor(GRIT_CAP * 0.12 / 2), rest: 0.06, e: 0.2, jit: [0.7, 1.3], flat: true, drag: 0.05, beta: 0.012 },
     plate: { n: 4, mat: "metal", make: plateGeo, cap: Math.max(8, Math.round(36 * PART_K)), rest: 0.05, e: 0.3, jit: [0.55, 1.35], flat: true, drag: 0.03, beta: 0.09 },
     link:  { n: 1, mat: "metal", make: linkGeo, cap: Math.max(16, Math.round(90 * PART_K)), rest: 0.07, e: 0.3, jit: [0.97, 1.03], flat: true },
@@ -2237,7 +2582,12 @@
   }
   function gritMats() {
     const stone = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
-    const glass = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0xffffff, shininess: 120, transparent: true, opacity: 0.55, depthWrite: false });
+    const glass = new THREE.MeshPhongMaterial({
+      color: 0xffffff, specular: 0xffffff, shininess: 180,
+      vertexColors: true, transparent: true, opacity: 0.34,
+      depthWrite: false, side: THREE.DoubleSide,
+    });
+    applyGlassFresnel(glass, { frBoost: 0.56, skyK: 0.52, specK: 2.2, specPow: 110.0, rimTint: true });
     const metal = new THREE.MeshPhongMaterial({ color: 0xffffff, specular: 0x3a3a3a, shininess: 26, vertexColors: true });
     stone._shared = glass._shared = metal._shared = true;
     return { stone, glass, metal };
@@ -2296,9 +2646,9 @@
       if (slot + 1 > V.hi) { V.hi = slot + 1; V.im.count = V.hi; }
       const s = o.exact ? size * rr(0.88, 1.12) : jitter(F, size);
       const tone = F.mat === "metal" ? 0.88 + rng() * 0.2 : 0.78 + rng() * 0.34;
-      const a = rng() * 6.283, up = rr(0.4, 1.0), sp = rr(1.2, 4.5) * power * (k.leaves ? 0.6 : 1) * (o.speed || 1);
-      let vx = Math.cos(a) * sp * 0.7, vz = Math.sin(a) * sp * 0.7, vy = up * sp;
-      if (dir) { vx += dir.x * sp * 0.9; vy += (dir.y || 0) * sp; vz += dir.z * sp * 0.9; }
+      const a = rng() * 6.283, up = o.cascade ? rr(-0.35, 0.25) : rr(0.4, 1.0), sp = rr(o.cascade ? 0.5 : 1.2, o.cascade ? 2.2 : 4.5) * power * (k.leaves ? 0.6 : 1) * (o.speed || 1);
+      let vx = Math.cos(a) * sp * (o.cascade ? 0.55 : 0.7), vz = Math.sin(a) * sp * (o.cascade ? 0.55 : 0.7), vy = up * sp;
+      if (dir) { const dk = o.cascade ? 0.45 : 0.9; vx += dir.x * sp * dk; vy += (dir.y || 0) * sp * dk; vz += dir.z * sp * dk; }
       // a caller that already knows how the bit leaves (a shingle torn off
       // into a wind) hands its velocity; a little spread keeps a burst a burst
       if (o.vel) { vx = (o.vel.x || 0) + rr(-0.6, 0.6); vy = (o.vel.y || 0) + rr(-0.4, 0.4); vz = (o.vel.z || 0) + rr(-0.6, 0.6); }
@@ -2594,6 +2944,184 @@
     }
   }
 
+  /* ================= GLASS GLINTS (sparkling micro-crystals) ==============
+     Tiny 2-14 mm glass slivers and crystal flecks thrown by every shatter:
+     sharp diamond-star glints that twinkle rapidly as they tumble in sunlight
+     and then settle on the pavement, where view-angle scintillation makes
+     broken glass on concrete catch the light as you walk past. 1 draw call. */
+  let glintSys = null;
+  function ensureGlints() {
+    if (glintSys || !CBZ.scene) return glintSys;
+    const n = GLINT_CAP;
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const size = new Float32Array(n), alpha = new Float32Array(n), rot = new Float32Array(n);
+    const norm = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) pos[i * 3 + 1] = -9999;
+    g.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aColor", new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aSize", new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aAlpha", new THREE.BufferAttribute(alpha, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aRot", new THREE.BufferAttribute(rot, 1).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute("aNorm", new THREE.BufferAttribute(norm, 3).setUsage(THREE.DynamicDrawUsage));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 600 }, uLight: { value: 1 } },
+      vertexShader: [
+        "attribute vec3 aColor; attribute float aSize; attribute float aAlpha; attribute float aRot; attribute vec3 aNorm;",
+        "uniform float uScale; varying vec3 vC; varying float vA; varying float vRot;",
+        "void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0);",
+        "  float distFade = clamp(1.0 - (-mv.z - 55.0) / 55.0, 0.0, 1.0);",
+        "  float sparkle = 1.0;",
+        "  if (dot(aNorm, aNorm) > 0.2) {",
+        "    vec3 vd = normalize(cameraPosition - position);",
+        "    float align = abs(dot(vd, aNorm));",
+        "    sparkle = 0.22 + 1.35 * pow(align, 18.0);",
+        "  }",
+        "  vC = aColor; vA = aAlpha * sparkle * distFade; vRot = aRot;",
+        "  gl_PointSize = clamp(aSize * uScale / max(0.35, -mv.z), 1.5, 22.0);",
+        "  gl_Position = projectionMatrix * mv; }",
+      ].join("\n"),
+      fragmentShader: [
+        "uniform float uLight; varying vec3 vC; varying float vA; varying float vRot;",
+        "void main(){",
+        "  vec2 d = gl_PointCoord - 0.5;",
+        "  float c = cos(vRot), s = sin(vRot);",
+        "  vec2 p = vec2(d.x * c - d.y * s, d.x * s + d.y * c);",
+        "  // crisp faceted crystal diamond + sharp 4-point specular glint cross",
+        "  float diam = 1.0 - smoothstep(0.08, 0.34, abs(p.x) * 1.4 + abs(p.y) * 1.9);",
+        "  float crossA = exp(-abs(p.x) * 26.0) * exp(-abs(p.y) * 5.2);",
+        "  float crossB = exp(-abs(p.y) * 26.0) * exp(-abs(p.x) * 5.2);",
+        "  float star = clamp(diam * 0.95 + (crossA + crossB) * 0.72, 0.0, 1.0);",
+        "  float a = vA * star;",
+        "  if (a < 0.02) discard;",
+        "  gl_FragColor = vec4(vC * (0.65 + 0.55 * uLight), a); }",
+      ].join("\n"),
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const pts = new THREE.Points(g, mat);
+    pts.frustumCulled = false; pts.renderOrder = 3; pts.userData.debrisDust = true; pts.name = "debris-glass-glints";
+    CBZ.scene.add(pts);
+    glintSys = { pts, g, pos, col, size, alpha, rot, norm, n, next: 0, motes: new Array(n).fill(null) };
+    return glintSys;
+  }
+  function spawnGlints(x, y, z, o) {
+    o = o || {};
+    const S0 = ensureGlints(); if (!S0) return 0;
+    const count = Math.min(PHONE ? 16 : TABLET ? 28 : 48, Math.round(o.count != null ? o.count : 24));
+    if (!(count > 0)) return 0;
+    const col = new THREE.Color(o.color != null ? o.color : 0xeafaff);
+    const power = Math.max(0.25, Math.min(2.6, o.power == null ? 1 : o.power));
+    const spread = o.spread != null ? o.spread : 0.4;
+    const dir = o.dir || null;
+    for (let i = 0; i < count; i++) {
+      const idx = S0.next; S0.next = (S0.next + 1) % S0.n;
+      const a = rng() * 6.283185;
+      const sp = rr(1.0, 5.2) * power * (o.speed || 1);
+      // 20% gentle back-spall toward the strike side, 80% forward/radial cone
+      const back = dir && rng() < 0.22 ? -0.45 : 1.0;
+      let vx = Math.cos(a) * sp * 0.65, vz = Math.sin(a) * sp * 0.65, vy = rr(-0.35, 0.85) * sp * 0.55;
+      if (dir) { vx += dir.x * sp * 0.85 * back; vy += (dir.y || 0) * sp * 0.5 * back; vz += dir.z * sp * 0.85 * back; }
+      const tone = 0.86 + rng() * 0.24;
+      S0.motes[idx] = {
+        x: x + rr(-spread, spread), y: y + rr(-spread * 0.7, spread * 0.7), z: z + rr(-spread, spread),
+        vx, vy, vz, t: 0, life: rr(10.0, 18.0), settled: false, floor: null,
+        phase: rng() * 6.283, spin: rr(14, 34), rot: rng() * 6.283,
+        size: rr(0.022, 0.068), a0: rr(0.68, 0.98),
+        r: Math.min(1.2, col.r * tone), g: Math.min(1.2, col.g * tone), b: Math.min(1.2, col.b * tone),
+        owner: o.owner || null,
+      };
+      // While airborne, zero normal disables view-only sparkle so spin-flash drives twinkle
+      S0.norm[idx * 3] = 0; S0.norm[idx * 3 + 1] = 0; S0.norm[idx * 3 + 2] = 0;
+    }
+    S0.g.attributes.aNorm.needsUpdate = true;
+    return count;
+  }
+  function stepGlints(dt) {
+    if (!glintSys) return;
+    const S0 = glintSys;
+    const cam = CBZ.camera, r = CBZ.renderer;
+    if (cam && cam.isPerspectiveCamera) {
+      let h = 800;
+      try { h = r && r.domElement ? r.domElement.height : (window.innerHeight || 800); } catch (e) {}
+      S0.pts.material.uniforms.uScale.value = h / (2 * Math.tan((cam.fov * Math.PI / 180) / 2));
+    }
+    S0.pts.material.uniforms.uLight.value = _glassLight.value;
+    let any = false, normDirty = false;
+    for (let i = 0; i < S0.n; i++) {
+      const m = S0.motes[i];
+      if (!m) continue;
+      m.t += dt;
+      if (m.t >= m.life) {
+        S0.motes[i] = null; S0.pos[i * 3 + 1] = -9999; S0.alpha[i] = 0; any = true; continue;
+      }
+      if (!m.settled) {
+        m.vy -= G * dt;
+        const f = Math.max(0, 1 - 0.55 * dt);
+        m.vx *= f; m.vz *= f;
+        if (m.vy < 0) m.vy *= Math.max(0.25, 1 - 0.42 * dt);
+        m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+        m.phase += m.spin * dt;
+        m.rot += m.spin * 0.35 * dt;
+        if (m.floor == null || (m.t % 0.22) < dt) m.floor = floorAt(m.x, m.z, m.y + 0.4);
+        const restY = m.floor + 0.012;
+        if (m.y <= restY) {
+          m.floor = floorAt(m.x, m.z, m.y + 0.4);
+          const rest2 = m.floor + 0.012;
+          if (m.y <= rest2) {
+            m.y = rest2;
+            if (m.vy < -1.4) {
+              m.vy = -m.vy * 0.25; m.vx *= 0.5; m.vz *= 0.5; m.spin *= 0.7;
+            } else {
+              m.settled = true; m.vx = m.vy = m.vz = 0;
+              // Random upward-tilted micro-facet normal for view-angle sidewalk glitter
+              const na = rng() * 6.283, nt = rr(0.15, 0.72);
+              S0.norm[i * 3] = Math.cos(na) * Math.sin(nt);
+              S0.norm[i * 3 + 1] = Math.cos(nt);
+              S0.norm[i * 3 + 2] = Math.sin(na) * Math.sin(nt);
+              normDirty = true;
+            }
+          }
+        }
+        const tw = 0.25 + 0.85 * Math.pow(Math.abs(Math.sin(m.phase)), 4.0);
+        S0.pos[i * 3] = m.x; S0.pos[i * 3 + 1] = m.y; S0.pos[i * 3 + 2] = m.z;
+        S0.col[i * 3] = m.r; S0.col[i * 3 + 1] = m.g; S0.col[i * 3 + 2] = m.b;
+        S0.size[i] = m.size * (0.7 + 0.65 * tw);
+        S0.alpha[i] = m.a0 * tw;
+        S0.rot[i] = m.rot;
+        any = true;
+      } else {
+        // Settled on pavement: gentle fade near end of life; shader handles view sparkle
+        const fade = m.t > m.life - 2.5 ? Math.max(0, (m.life - m.t) / 2.5) : 1.0;
+        const aNow = m.a0 * 0.65 * fade;
+        if (Math.abs(S0.alpha[i] - aNow) > 0.01) { S0.alpha[i] = aNow; any = true; }
+      }
+    }
+    if (any) {
+      S0.g.attributes.position.needsUpdate = true; S0.g.attributes.aColor.needsUpdate = true;
+      S0.g.attributes.aSize.needsUpdate = true; S0.g.attributes.aAlpha.needsUpdate = true;
+      S0.g.attributes.aRot.needsUpdate = true;
+    }
+    if (normDirty) S0.g.attributes.aNorm.needsUpdate = true;
+  }
+  // Brief subtle pulverized-glass impact mist (NOT a big flour-bomb smoke cloud)
+  function glassMist(x, y, z, power, dirV) {
+    const D = ensureDust(); if (!D) return;
+    const n = PHONE ? 2 : 4;
+    const P = Math.max(0.3, Math.min(1.6, power || 1));
+    for (let i = 0; i < n; i++) {
+      const s = D.next; D.next = (D.next + 1) % D.n;
+      const a = rng() * 6.283, sp = rr(0.3, 1.0) * P;
+      D.motes[s] = {
+        x: x + rr(-0.08, 0.08), y: y + rr(-0.08, 0.08), z: z + rr(-0.08, 0.08),
+        vx: Math.cos(a) * sp * 0.45 + (dirV ? dirV.x * sp * 0.8 : 0),
+        vy: rr(-0.15, 0.25) * P,
+        vz: Math.sin(a) * sp * 0.45 + (dirV ? dirV.z * sp * 0.8 : 0),
+        t: 0, life: rr(0.24, 0.46), s0: rr(0.10, 0.22), s1: rr(0.34, 0.64),
+        a0: rr(0.08, 0.14), r: 0.90, g: 0.96, b: 0.98,
+      };
+    }
+  }
+
   /* ================= SHATTER ============================================== */
   function sourceColor(mat, t, from, to) {
     // average paint of the source faces (material colour x vertex colour)
@@ -2656,7 +3184,7 @@
         pushComps(tris, null, Array.isArray(source.material) ? source.material[0] : source.material, CONVEX_TYPES.test(source.geometry.type));
       }
       if (!comps.length) return out;
-      const coreSlot = mats.length;               // virtual slot: the inside
+      const coreSlot = -1;                        // virtual slot: the inside (never collides with pushed slots)
       const power = Math.max(0.2, Math.min(3, o.power == null ? 1 : o.power));
       // (a settle never joins the live sim, so it neither spends the live cap
       // nor is held to the per-call burst: every part it hands over is baked)
@@ -2670,7 +3198,9 @@
         c.ext = [b.maxX - b.minX, b.maxY - b.minY, b.maxZ - b.minZ];
         c.V = volumeOf(c.t).V;
         if (c.V < 1e-6) c.V = c.ext[0] * c.ext[1] * c.ext[2];
-        c.flat = Math.min(c.ext[0], c.ext[1], c.ext[2]) < 0.004;
+        // Thin glass panes (4-16 mm) MUST fracture; only truly zero-thickness meshes are flat
+        const minE = Math.min(c.ext[0], c.ext[1], c.ext[2]);
+        c.flat = c.kind === "glass" ? (minE < 1e-4) : (minE < 0.004);
       }
       comps.sort((a, b) => b.V - a.V);
       const totalV = comps.reduce((s, c) => s + c.V, 0) || 1;
@@ -2687,17 +3217,29 @@
         const mat = mats[slot0];
         const pc = sourceColor(mat, c.t, 0, c.t.length);
         const cr = k.core != null ? _c2.set(k.core) : _c2.copy(pc);
+        // Glass shards wear dedicated Fresnel + sun-glint face material and
+        // bright frosted ice-jade cut-edge material on every fracture face.
+        let capSlot = coreSlot;
+        if (k.glass) {
+          const faceSlot = slotOf(glassFaceMat(mat));
+          capSlot = slotOf(glassEdgeMat(mat));
+          for (let ti = S - 1; ti < c.t.length; ti += S) c.t[ti] = faceSlot;
+        }
         // the broken face is the wall's inside: the kind's core mixed into
         // the paint and, for masonry, darkened (mortar, damp, shadowed voids)
         const cs = k.coreShade || 1;
         const cap = {
-          r: (pc.r + (cr.r - pc.r) * k.coreMix) * cs, g: (pc.g + (cr.g - pc.g) * k.coreMix) * cs, b: (pc.b + (cr.b - pc.b) * k.coreMix) * cs,
-          slot: k.glass ? slot0 : coreSlot, jitter: 0.16,
+          r: k.glass ? 0.96 : (pc.r + (cr.r - pc.r) * k.coreMix) * cs,
+          g: k.glass ? 1.00 : (pc.g + (cr.g - pc.g) * k.coreMix) * cs,
+          b: k.glass ? 0.99 : (pc.b + (cr.b - pc.b) * k.coreMix) * cs,
+          slot: capSlot, jitter: k.glass ? 0.24 : 0.16,
         };
-        c.cap = cap; c.gritCol = new THREE.Color(k.grit != null ? k.grit : 0x888888).lerp(new THREE.Color(cap.r, cap.g, cap.b), 0.5);
+        c.cap = cap; c.gritCol = k.glass
+          ? new THREE.Color(0xe6f8fc).lerp(pc, 0.35)
+          : new THREE.Color(k.grit != null ? k.grit : 0x888888).lerp(new THREE.Color(cap.r, cap.g, cap.b), 0.5);
         const size = (o.size || k.size) * Math.pow(power, -0.25);
         const L = Math.max(...c.ext), W = Math.min(...c.ext);
-        const small = L < size * 1.6;
+        const small = L < size * (k.glass ? 1.1 : 1.6);
         const remaining = budget - cells.length;
         if (remaining <= 0) { gritBudget += Math.min(10, 2 + c.V * 40); continue; }
         let parts = null;
@@ -2706,8 +3248,10 @@
         else if (!o.whole && !small && c.kind !== "rubber" && !c.flat) {
           const share = Math.max(2, Math.round(remaining * Math.min(1, c.V / totalV * 1.6 + 0.15)));
           const byVol = Math.ceil(c.V / (size * size * size * 0.7));
-          const byArea = Math.ceil(c.ext[0] * c.ext[1] * c.ext[2] / Math.max(W, 0.02) / (size * size));
-          let n = Math.max(2, Math.min(share, remaining, W < size * 0.4 ? byArea : byVol));
+          // True sheet face area (product of the two largest extents, never shrunk by thin < 2 cm panes)
+          const midE = sortMid(c.ext);
+          const byArea = Math.ceil((L * midE) / (size * size));
+          let n = Math.max(k.glass ? 6 : 2, Math.min(share, remaining, (k.glass || W < size * 0.4) ? byArea : byVol));
           if (k.bend) n = Math.min(n, 3);
           if (k.leaves) n = Math.min(n, 4);
           parts = n >= 2 ? fractureComponent(c.t, c.kind, n, at, o, cap) : null;
@@ -2731,7 +3275,7 @@
           }
         }
         for (const p of parts) { p.comp = c; cells.push(p); }
-        gritBudget += k.gritN * Math.min(2, 0.4 + c.V * 2.5);
+        gritBudget += k.gritN * (k.glass ? Math.min(2.2, 0.75 + L * sortMid(c.ext) * 0.45) : Math.min(2, 0.4 + c.V * 2.5));
       }
       // build + launch
       const cx0 = at ? at.x : null;
@@ -2741,8 +3285,8 @@
         const cm = c.flat ? mats.map(doubleSided) : mats;
         const piece = buildPiece(cell, cm, coreSlot);
         if (!piece) continue;
-        piece.mesh.castShadow = !PHONE && cell.V > 0.004;
-        piece.mesh.receiveShadow = true;
+        piece.mesh.castShadow = !PHONE && !k.glass && cell.V > 0.004;
+        piece.mesh.receiveShadow = !k.glass;
         if (seeThrough(piece.mesh.material)) drawAsGlass(piece.mesh);
         if ((cell.stump && o.anchorStump !== false) || cell.keep || o.settle) {
           // the base of a snapped pole stays planted: straight to rubble
@@ -2758,20 +3302,42 @@
         const p = piece.mesh.position;
         let rx = 0, ry = 0, rz = 0, dist = 1;
         if (at) { rx = p.x - at.x; ry = p.y - at.y; rz = p.z - at.z; dist = Math.hypot(rx, ry, rz) || 1; rx /= dist; ry /= dist; rz /= dist; }
-        const massF = Math.min(1.7, Math.pow(Math.max(0.2, body.mass) / 50, -0.2));
-        const near = at ? Math.max(0.25, 1.6 - dist * 0.35) : 0.6;
-        const sp = (o.speed != null ? o.speed : 3.2) * power * massF * near;
-        body.v.set(rx * sp * 0.8, ry * sp * 0.5 + rr(0.2, 1.4) * power * massF, rz * sp * 0.8);
-        if (dirV) body.v.addScaledVector(dirV, sp * rr(0.6, 1.1));
-        if (cell.axis != null) {
-          // a snapped member topples: spin about the horizontal axis
-          // perpendicular to the push
-          const dx = dirV ? dirV.x : rr(-1, 1), dz = dirV ? dirV.z : rr(-1, 1);
-          const l = Math.hypot(dx, dz) || 1;
-          body.w.set(dz / l * 1.6 * power, 0, -dx / l * 1.6 * power);
-          body.v.multiplyScalar(0.45);
+        if (k.glass) {
+          // REAL GLASS SHATTER KINEMATICS:
+          // Shards right around the strike punch forward in a tight ejection cone;
+          // outer shards peel out of the frame and cascade downward under gravity
+          // with brisk fluttering tumble — NEVER popping upward like popcorn.
+          const paneSpan = Math.max(0.5, Math.max(...c.ext));
+          const dFrac = at ? Math.min(1.5, dist / (paneSpan * 0.55)) : 0.7;
+          const cone = Math.max(0.18, 1.15 - dFrac * 0.78);
+          const baseSp = (o.speed != null ? o.speed : 2.8) * power;
+          const fwd = baseSp * (0.35 + cone * rr(0.75, 1.35));
+          const rad = baseSp * cone * rr(0.20, 0.55);
+          body.v.set(
+            rx * rad + rr(-0.45, 0.45),
+            ry * rad * 0.65 - (1 - cone) * rr(0.15, 0.85) + (cone > 0.65 ? rr(-0.15, 0.45) : 0),
+            rz * rad + rr(-0.45, 0.45)
+          );
+          if (dirV) body.v.addScaledVector(dirV, fwd);
+          // Brisk shimmering facet tumble (faster for smaller central shards)
+          const spinMag = rr(4.5, 14.5) * Math.min(1.6, power * 0.8 + 0.4) / Math.max(0.35, Math.sqrt(piece.radius * 3.5));
+          body.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).normalize().multiplyScalar(spinMag);
         } else {
-          body.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(rr(2, 9) * power / Math.max(0.3, Math.sqrt(piece.radius * 3)));
+          const massF = Math.min(1.7, Math.pow(Math.max(0.2, body.mass) / 50, -0.2));
+          const near = at ? Math.max(0.25, 1.6 - dist * 0.35) : 0.6;
+          const sp = (o.speed != null ? o.speed : 3.2) * power * massF * near;
+          body.v.set(rx * sp * 0.8, ry * sp * 0.5 + rr(0.2, 1.4) * power * massF, rz * sp * 0.8);
+          if (dirV) body.v.addScaledVector(dirV, sp * rr(0.6, 1.1));
+          if (cell.axis != null) {
+            // a snapped member topples: spin about the horizontal axis
+            // perpendicular to the push
+            const dx = dirV ? dirV.x : rr(-1, 1), dz = dirV ? dirV.z : rr(-1, 1);
+            const l = Math.hypot(dx, dz) || 1;
+            body.w.set(dz / l * 1.6 * power, 0, -dx / l * 1.6 * power);
+            body.v.multiplyScalar(0.45);
+          } else {
+            body.w.set(rr(-1, 1), rr(-1, 1), rr(-1, 1)).multiplyScalar(rr(2, 9) * power / Math.max(0.3, Math.sqrt(piece.radius * 3)));
+          }
         }
         if (o.launch === false) body.v.set(0, 0, 0), body.w.set(0, 0, 0);
         if (fin(o.velocity)) body.v.add(o.velocity);
@@ -2801,11 +3367,11 @@
           if (typeof cut === "function") { try { cut(); } catch (e) {} }
         });
       }
-      // grit + dust in the source's colours
+      // grit + glints + dust in the source's colours
       if (o.grit !== false && comps.length) {
         const g0 = comps[0];
         const gscale = typeof o.grit === "number" ? o.grit : 1;
-        const n = Math.min(PHONE ? 16 : TABLET ? 26 : 48, Math.round(gritBudget * power * gscale * (PHONE ? 0.5 : TABLET ? 0.7 : 1)));
+        const n = Math.min(PHONE ? 18 : TABLET ? 32 : 56, Math.round(gritBudget * power * gscale * (PHONE ? 0.5 : TABLET ? 0.72 : 1)));
         const ax = at ? at.x : (g0.b.minX + g0.b.maxX) / 2, ay = at ? at.y : (g0.b.minY + g0.b.maxY) / 2, az = at ? at.z : (g0.b.minZ + g0.b.maxZ) / 2;
         // leaves/glass get their own grit even when not the biggest component
         const kinds = new Map();
@@ -2813,12 +3379,46 @@
         let share = kinds.size;
         for (const [kd, c] of kinds) {
           const cnt = Math.round(n / share * (kd === "foliage" ? 2 : 1));
-          out.grit += spawnGrit(ax, ay, az, { owner: o.owner, kind: kd, color: c.gritCol.getHex(), count: cnt, dir: dirV, power, spread: Math.min(3, Math.max(...c.ext) * 0.5) });
+          if (kd === "glass") {
+            const pSpan = Math.min(2.6, Math.max(...c.ext) * 0.45);
+            // 1. Forward impact-cone spray of razor splinters
+            out.grit += spawnGrit(ax, ay, az, {
+              owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
+              count: Math.max(4, Math.round(cnt * 0.42)), dir: dirV, power: power * 0.9,
+              size: 0.056, speed: 0.85, spread: pSpan * 0.75,
+            });
+            // 2. Heavy gravity-drop cascade carpeting the sidewalk right beneath the window!
+            out.grit += spawnGrit(ax, ay, az, {
+              owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
+              count: Math.max(6, Math.round(cnt * 0.44)), dir: dirV, power: power * 0.85,
+              size: 0.048, speed: 0.9, spread: pSpan * 0.95, cascade: true,
+            });
+            // 3. Fine crisp back-spall ejecting off the impact entry face
+            if (dirV && cnt >= 6) {
+              out.grit += spawnGrit(ax, ay, az, {
+                owner: o.owner, kind: "glass", color: c.gritCol.getHex(),
+                count: Math.max(3, Math.round(cnt * 0.16)),
+                dir: { x: -dirV.x, y: 0.10, z: -dirV.z },
+                power: power * 0.55, size: 0.036, speed: 0.75, spread: Math.min(0.4, pSpan * 0.35),
+              });
+            }
+            spawnGlints(ax, ay, az, {
+              owner: o.owner, color: c.gritCol.getHex(),
+              count: Math.round(cnt * 1.05), dir: dirV, power: power * 0.75,
+              spread: Math.min(1.4, pSpan * 0.75),
+            });
+          } else {
+            out.grit += spawnGrit(ax, ay, az, { owner: o.owner, kind: kd, color: c.gritCol.getHex(), count: cnt, dir: dirV, power, spread: Math.min(3, Math.max(...c.ext) * 0.5) });
+          }
         }
       }
       if (o.dust !== false && comps.length) {
         const g0 = comps[0], k = K(g0.kind);
-        if (k.dust != null) {
+        if (k.glass) {
+          // Whisper-brief tiny pulverized-glass impact mist (no big white smoke cloud)
+          const ax = at ? at.x : (g0.b.minX + g0.b.maxX) / 2, ay = at ? at.y : (g0.b.minY + g0.b.maxY) / 2, az = at ? at.z : (g0.b.minZ + g0.b.maxZ) / 2;
+          glassMist(ax, ay, az, power, dirV);
+        } else if (k.dust != null) {
           const dc = new THREE.Color(k.dust).lerp(new THREE.Color(g0.cap.r, g0.cap.g, g0.cap.b), 0.35);
           const ax = at ? at.x : (g0.b.minX + g0.b.maxX) / 2, ay = at ? at.y : g0.b.minY + 0.3, az = at ? at.z : (g0.b.minZ + g0.b.maxZ) / 2;
           dust(ax, ay, az, { color: dc.getHex(), power: power * Math.min(1.6, 0.5 + Math.cbrt(totalV)) * (typeof o.dust === "number" ? o.dust : 1), radius: Math.min(2.5, 0.5 + Math.cbrt(totalV) * 0.6), dir: dirV });
@@ -2855,11 +3455,16 @@
         const k = K(kind);
         const want = Math.max(1, Math.round(total * (m.weight || 1) / wsum));
         const size = (o.size || k.size) * (0.8 + Math.min(1.2, H * 0.25));
-        const mats = [skinOf(m.material)], coreSlot = 1;
+        const mats = k.glass ? [glassFaceMat(m.material), glassEdgeMat(m.material)] : [skinOf(m.material)], coreSlot = 1;
         const pc = matColor(m.material, _c).clone();
         const cr = k.core != null ? new THREE.Color(k.core) : pc;
         const cs = k.coreShade || 1;
-        const capC = { r: (pc.r + (cr.r - pc.r) * k.coreMix) * cs, g: (pc.g + (cr.g - pc.g) * k.coreMix) * cs, b: (pc.b + (cr.b - pc.b) * k.coreMix) * cs, slot: k.glass ? 0 : coreSlot, jitter: 0.2 };
+        const capC = {
+          r: k.glass ? 0.96 : (pc.r + (cr.r - pc.r) * k.coreMix) * cs,
+          g: k.glass ? 1.00 : (pc.g + (cr.g - pc.g) * k.coreMix) * cs,
+          b: k.glass ? 0.99 : (pc.b + (cr.b - pc.b) * k.coreMix) * cs,
+          slot: k.glass ? 1 : coreSlot, jitter: 0.22,
+        };
         let made = 0, guard = 0;
         while (made < want && guard++ < 40) {
           const bs = size * rr(1.8, 3.0), th = k.glass ? 0.012 : bs * rr(0.35, 0.8);
@@ -2950,7 +3555,11 @@
     if (dir && dir.lengthSq() > 1e-6) dir.normalize();
     const got = spawnGrit(x, y, z, { kind, shape: o.shape, color, count: Math.min(PHONE ? 14 : 40, n), dir, power, size: o.size > 0 ? o.size : SOURCELESS_GRIT, spread: o.spread, owner: o.owner,
       speed: o.speed, burn: o.burn, burnFrac: o.burnFrac, fires: o.fires });
-    if (o.dust !== false && k.dust != null) dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir });
+    if (k.glass) {
+      spawnGlints(x, y, z, { color: color != null ? color : 0xeafaff, count: Math.max(4, Math.round(n * 0.9)), dir, power: power * 0.85, spread: o.spread || 0.28, owner: o.owner });
+    } else if (o.dust !== false && k.dust != null) {
+      dust(x, y, z, { color: o.dustColor != null ? o.dustColor : (color != null ? new THREE.Color(k.dust).lerp(new THREE.Color(color), 0.3).getHex() : k.dust), power: power * 0.7, radius: o.radius || 0.6, dir });
+    }
     return got;
   }
 
@@ -3011,8 +3620,10 @@
     }
     if (lateCols.length && (lateCols.length >= 64 || nowT - lateT > 0.5)) flushLateCols();
     watchRubble();
+    syncGlassUniforms();
     stepGrit(dt);
     stepDust(dt);
+    stepGlints(dt);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(62, update);
 
@@ -3132,6 +3743,14 @@
         if (d) v.im.instanceMatrix.needsUpdate = true;
       }
     }
+    if (owner != null && glintSys) {
+      let gDirty = false;
+      for (let i = 0; i < glintSys.n; i++) {
+        const m = glintSys.motes[i];
+        if (m && m.owner === owner) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; gDirty = true; }
+      }
+      if (gDirty) { glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
+    }
     if (owner == null) {
       hf.clear();
       // nothing settled is left, so nothing may still be looked up
@@ -3143,6 +3762,7 @@
       }
       if (grit) { grit.moving.length = 0; grit.burning.length = 0; }
       if (dustSys) { dustSys.motes.fill(null); dustSys.pos.fill(-9999); dustSys.alpha.fill(0); }
+      if (glintSys) { glintSys.motes.fill(null); glintSys.pos.fill(-9999); glintSys.alpha.fill(0); glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
     }
   }
   /* Haul off every piece within r of (x,z) — live bodies, frozen rubble,
@@ -3185,6 +3805,14 @@
         if (dirty) v.im.instanceMatrix.needsUpdate = true;
       }
     }
+    if (glintSys) {
+      let gDirty = false;
+      for (let i = 0; i < glintSys.n; i++) {
+        const m = glintSys.motes[i];
+        if (m && inR(m.x, m.z)) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; gDirty = true; }
+      }
+      if (gDirty) { glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
+    }
     dropCols(gone);
     return n;
   }
@@ -3224,6 +3852,7 @@
     recs.clear(); stampIdx.clear(); recIt = null; disturbed.length = 0;
     if (grit) { for (const v of grit.variants) { if (v.im.parent) v.im.parent.remove(v.im); v.im.geometry.dispose(); } grit = null; }
     if (dustSys) { if (dustSys.pts.parent) dustSys.pts.parent.remove(dustSys.pts); dustSys.g.dispose(); dustSys = null; }
+    if (glintSys) { if (glintSys.pts.parent) glintSys.pts.parent.remove(glintSys.pts); glintSys.g.dispose(); glintSys = null; }
   }
 
   /* ---- THE AUDIT: nothing hangs, nothing streaks, nothing in orbit --------
@@ -3444,6 +4073,8 @@
     },
     wreckage,
     dust: (x, y, z, o) => dust(x, y, z, o),
+    glints: (x, y, z, o) => spawnGlints(x, y, z, o),
+    glassMaterials: { face: glassFaceMat, edge: glassEdgeMat, applyFresnel: applyGlassFresnel, sync: syncGlassUniforms },
     kindOf,
     tag(obj, kind) { if (obj) { if (obj.userData) obj.userData.debrisKind = kind; else if (obj.material) obj.material.userData.debrisKind = kind; } return obj; },
     clear, clearNear, trim, reset: hardReset,

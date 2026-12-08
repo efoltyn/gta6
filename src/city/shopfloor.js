@@ -413,9 +413,10 @@
     }
     if (CBZ.debris && CBZ.debris.shatterBox && rec.mesh) {
       try {
-        CBZ.debris.shatterBox({ minX: rec.x - rec.hw, maxX: rec.x + rec.hw, minY: rec.y - rec.hh, maxY: rec.y + rec.hh, minZ: rec.z - rec.hd, maxZ: rec.z + rec.hd },
+        const hw = Math.max(rec.hw, 0.008), hh = Math.max(rec.hh, 0.008), hd = Math.max(rec.hd, 0.008);
+        CBZ.debris.shatterBox({ minX: rec.x - hw, maxX: rec.x + hw, minY: rec.y - hh, maxY: rec.y + hh, minZ: rec.z - hd, maxZ: rec.z + hd },
           rec.mesh.material, { kind: "glass", at: hit ? { x: hit.x, y: hit.y, z: hit.z } : { x: rec.x, y: rec.y, z: rec.z },
-            dir: { x: hit ? hit.dx || 0 : 0, y: 0.2, z: hit ? hit.dz || 0 : 0 }, power: 0.8, maxPieces: 10, speed: 2.0 });
+            dir: { x: hit ? hit.dx || 0 : 0, y: 0.1, z: hit ? hit.dz || 0 : 0 }, power: 0.9, maxPieces: 15, speed: 2.3 });
       } catch (e) {}
     }
     const Pl = P();
