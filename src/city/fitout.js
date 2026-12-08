@@ -624,6 +624,7 @@
     // freeFloor takes them with the rest.
     const FG = new THREE.Group();
     const looseCols = [];
+    const unitDoors = [];
     const OWNER = "fitout:" + site.key + ":" + floor.k;
     const FH = b.FH || 3.2;
     const y0 = floor.y;                               // slab top
@@ -1154,6 +1155,17 @@
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, plane: plane, wall: wall, skin: skin, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
+      unitDoor: function (rec) {
+        const D = CBZ.cityUnitDoors;
+        if (!D || !D.add || !rec) return null;
+        // add a lazy door on this floor's group so freeFloor disposes it cleanly
+        const c = rec.col || null;
+        if (c && cols.indexOf(c) < 0) cols.push(c);
+        rec.root = rec.root || FG;
+        const r = D.add(rec);
+        if (r) unitDoors.push(r);
+        return r;
+      },
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
@@ -1329,7 +1341,7 @@
       // the loose pieces' colliders went live when they were placed: the
       // floor's ledger carries them so freeFloor takes them too
       const out = { group: g, meshes: meshes, cols: looseCols.length ? cols.concat(looseCols) : cols, owner: OWNER,
-        lights: lights.length, pieces: pieces.length, live: true, people: people.length };
+        unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length };
       postPeople(site, floor.k, people, out);
       return out;
     };
@@ -1532,6 +1544,9 @@
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
     for (let i = 0; i < L.meshes.length; i++) { try { L.meshes[i].geometry.dispose(); } catch (e) {} }
     if (L.owner && CBZ.pushables && CBZ.pushables.removeOwner) { try { CBZ.pushables.removeOwner(L.owner); } catch (e) {} }
+    if (L.unitDoors && L.unitDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
+      for (let i = 0; i < L.unitDoors.length; i++) { try { CBZ.cityUnitDoors.remove(L.unitDoors[i]); } catch (e) {} }
+    }
     if (L.cols.length && CBZ.colliders) {
       const set = new Set(L.cols);
       if (CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(set);       // unindexed in place, no full rebuild

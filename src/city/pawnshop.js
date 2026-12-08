@@ -212,7 +212,7 @@
     const e = econ(), it = e && e.ITEMS[name];
     if (!it || !model) return null;
     group.add(model);
-    const s = { good: true, store: S, name: name, model: model, x: wp.x, y: y, z: wp.z, reach: reach || SHELF_REACH, dot: 0.6,
+    const s = { good: true, store: S, name: name, model: model, x: wp.x, y: y, ay: y, ar: 0.14, z: wp.z, reach: reach || SHELF_REACH, dot: 0.6,
                 price: price || Math.max(1, Math.round((it.value || 0) * RESALE)), sold: false, held: false, restockT: 0,
                 gun: !!it.gun };
     S.goods.push(s);

@@ -625,11 +625,17 @@
       const L = U.all().slice(m.u0);
       for (const d of L) {
         if (d._hmX) continue; d._hmX = true;
-        // the swinging leaf is hung now, in the unturned frame, then hidden:
-        // it lives in the shell's group and turns with it
-        try { U.dress(d, true); U.dress(d, false); } catch (e) {}
         U.remove(d);
         const p = X.pt(d.x, d.z); d.x = p[0]; d.z = p[1];
+        // rotate the doorway axis and swing direction with the building
+        const u0x = d.dirX != null ? d.dirX : (d.runX ? 1 : 0);
+        const u0z = d.dirZ != null ? d.dirZ : (d.runX ? 0 : 1);
+        const n0x = d.dirX != null ? -u0z : (d.runX ? 0 : 1);
+        const n0z = d.dirZ != null ? u0x : (d.runX ? 1 : 0);
+        const u1 = X.dir(u0x, u0z);
+        const s1 = X.dir(n0x * (d.side || 1), n0z * (d.side || 1));
+        d.dirX = u1[0]; d.dirZ = u1[1];
+        d.side = (s1[0] * (-u1[1]) + s1[1] * u1[0]) >= 0 ? 1 : -1;
         if (d.col) X.col(d.col);
         U.add(d);
       }

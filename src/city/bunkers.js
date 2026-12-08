@@ -105,14 +105,14 @@
   //  Collider toggling = mutate y0/y1 (elevators' trick — no re-index).
   // ============================================================
   const doors = [];
-  function makeDoor(root, cx, cz, along /* "x"|"z" */, width, height, hex, thick) {
-    const t = thick || 0.4, hw = width / 2;
+  function makeDoor(root, cx, cz, along /* "x"|"z" */, width, height, hex, thick, baseY) {
+    const t = thick || 0.4, hw = width / 2, y0 = baseY || 0;
     const leaves = [];
     for (const s of [-1, 1]) {
       const lw = hw + 0.06;                       // slight center overlap when shut
       const lx = along === "x" ? cx + s * (lw / 2) : cx;
       const lz = along === "x" ? cz : cz + s * (lw / 2);
-      const m = box(root, lx, height / 2, lz,
+      const m = box(root, lx, y0 + height / 2, lz,
         along === "x" ? lw : t, height, along === "x" ? t : lw, hex);
       // a chunky drive rib so the slab reads as MACHINE, not a wall panel —
       // a CHILD of the leaf so it slides with it (a root-parented rib would
@@ -141,6 +141,7 @@
       kid(0.16, height - 0.1, t + 0.02, edge, 0, 0, M.warn);
       for (let q = 0; q < 6; q++) kid(0.2, 0.07, t + 0.03, edge, -height / 2 + 0.25 + q * (height - 0.4) / 5, 0, 0x1a1b1d, s * 0.7);
       m.userData.blastDoor = true;                // spare from the static merger
+      m.userData.mover = true;                    // keep matrixAutoUpdate live past staticfreeze.js
       leaves.push({
         m, baseX: lx, baseZ: lz,
         sx: along === "x" ? s : 0, sz: along === "x" ? 0 : s,
@@ -148,11 +149,11 @@
     }
     const pad = 0.2;
     const c = along === "x"
-      ? col(cx - hw - pad, cx + hw + pad, cz - t / 2 - 0.1, cz + t / 2 + 0.1, 0, height)
-      : col(cx - t / 2 - 0.1, cx + t / 2 + 0.1, cz - hw - pad, cz + hw + pad, 0, height);
+      ? col(cx - hw - pad, cx + hw + pad, cz - t / 2 - 0.1, cz + t / 2 + 0.1, y0, y0 + height)
+      : col(cx - t / 2 - 0.1, cx + t / 2 + 0.1, cz - hw - pad, cz + hw + pad, y0, y0 + height);
     const rec = {
       leaves, colRec: c, open: 0, target: 0, holdT: 0,
-      cx, cz, y0: 0, y1: height, trav: hw + 0.12, disabled: false, freezeT: 0,
+      cx, cz, y0: y0, y1: y0 + height, trav: hw + 0.12, disabled: false, freezeT: 0,
     };
     doors.push(rec);
     return rec;
@@ -1268,7 +1269,7 @@
     col(cx - (DOOR_W + 4.4) / 2, cx + (DOOR_W + 4.4) / 2, faceZ - 0.2, faceZ + 0.9, FY + DOOR_H, FY + 3.8); // over-door lintel
 
     // ---- THE BLAST DOOR (elevator-grammar leaves, slides into the cheeks)
-    const door = makeDoor(g, cx, faceZ + 0.35, "x", DOOR_W, DOOR_H, M.steel, 0.5);
+    const door = makeDoor(g, cx, faceZ + 0.35, "x", DOOR_W, DOOR_H, M.steel, 0.5, FY);
     door.y0 = FY; door.y1 = FY + DOOR_H;
     door.colRec.y0 = FY; door.colRec.y1 = FY + DOOR_H;
     doorTokens.push({ x: cx, z: faceZ + 1.2, door, name: site.name });
@@ -1539,9 +1540,9 @@
     // THE VAULT — a chamber in the command room's west end, its own door.
     const vx0 = ix0, vx1 = ix0 + 6, vz0 = iz0, vz1 = iz0 + 6;
     box(g, vx1 + 0.25, FY + 1.55, (vz0 + vz1) / 2 - 0.9, 0.5, 3.1, (vz1 - vz0) - 1.8, M.vault);
-    box(g, (vx0 + vx1) / 2 + 0.9, FY + 1.55, vz1 + 0.25, (vx1 - vx0) - 1.8, 3.1, 0.5, M.vault);
+    box(g, (vx0 + vx1 + 0.5) / 2, FY + 1.55, vz1 + 0.25, (vx1 - vx0) + 0.5, 3.1, 0.5, M.vault);
     col(vx1, vx1 + 0.5, vz0, vz1 - 1.8, FY, FY + 3.1);
-    col(vx0 + 1.8, vx1, vz1, vz1 + 0.5, FY, FY + 3.1);
+    col(vx0, vx1 + 0.5, vz1, vz1 + 0.5, FY, FY + 3.1);
     // a hazard-striped steel surround round the vault opening (outside face)
     k.frame(0, FY, 0, 0);
     for (const s of [-1, 1]) k.box(vx1 + 0.58, 1.3, vz1 - 0.9 + s * 1.0, 0.04, 2.6, 0.2, P.yellow);
@@ -1550,7 +1551,7 @@
     k.box(vx1 + 0.58, 2.95, vz1 - 0.9, 0.04, 0.22, 1.2, P.red);                          // the RESTRICTED plate
     k.box(vx1 + 0.605, 2.95, vz1 - 0.9, 0.01, 0.06, 0.9, P.cream);
     // vault door on the +X face of the chamber (single heavy leaf)
-    const vdoor = makeDoor(g, vx1 + 0.25, vz1 - 0.9, "z", 1.8, 2.5, M.steelD, 0.55);
+    const vdoor = makeDoor(g, vx1 + 0.25, vz1 - 0.9, "z", 1.8, 2.5, M.steelD, 0.55, FY);
     vdoor.y0 = FY; vdoor.y1 = FY + 2.5;
     vdoor.colRec.y0 = FY; vdoor.colRec.y1 = FY + 2.5;
     vdoor.bunker = rec;

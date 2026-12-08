@@ -579,7 +579,7 @@
     const itemSlot = function (it, x, y, z, extra) {
       const sp = CBZ.cityComposableSpec(it.visualId);
       return Object.assign({ kind: "item", store: S, name: it.name, visualId: it.visualId, label: it.label,
-        drip: (sp && sp.drip) || it.drip || 0, x: x, y: y, z: z, reach: RACK_REACH, dot: RACK_DOT }, extra || null);
+        drip: (sp && sp.drip) || it.drip || 0, x: x, y: y, ay: y, ar: 0.18, z: z, reach: RACK_REACH, dot: RACK_DOT }, extra || null);
     };
 
     // ---- THE RUNS -----------------------------------------------------------

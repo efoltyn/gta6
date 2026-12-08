@@ -125,14 +125,15 @@
     const yLo = m.top, yHi = H - m.bottom - blockH;
     const xLo = m.left, xHi = W - m.right - blockW;
     const yMid = clamp(ay - blockH / 2, yLo, yHi);
-    // his face is the top third of his body: nothing ever covers it. The rest
-    // of him is avoided too, but a phone held upright with a man filling it
-    // has no clean side; then the pills may cross his legs, never his head.
+    const player = o.player || null;
+    // his face is the top third of his body: nothing ever covers it. The player's
+    // own body is avoided even more strongly so robbery verbs never cover you.
     const face = { x: body.x, y: body.y, w: body.w, h: Math.max(20, body.h * 0.34) };
     function score(rects) {
       let sc = 0;
       for (const r of rects) {
         if (!inside(r, W, H, m)) sc += 1000;
+        if (player && overlaps(r, player, 4)) sc += 800;
         if (overlaps(r, face, 2)) sc += 500;
         if (overlaps(r, body, 2)) sc += 20;
         sc += hits(r, avoid, 4) * 40;
@@ -152,10 +153,18 @@
     const sideRight = function () {
       const x0 = clamp(body.x + body.w + clear, xLo, xHi);
       for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "right", rects: build(x0, y, 1) });
+      if (player) {
+        const xp = clamp(Math.max(body.x + body.w, player.x + player.w) + clear, xLo, xHi);
+        if (Math.abs(xp - x0) > 6) for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "right", rects: build(xp, y, 1) });
+      }
     };
     const sideLeft = function () {
       const x0 = clamp(body.x - clear - blockW, xLo, xHi);
       for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "left", rects: build(x0, y, -1) });
+      if (player) {
+        const xp = clamp(Math.min(body.x, player.x) - clear - blockW, xLo, xHi);
+        if (Math.abs(xp - x0) > 6) for (const y of slides(yMid, yLo, yHi)) tries.push({ side: "left", rects: build(xp, y, -1) });
+      }
     };
     const under = function () {
       const y0 = clamp(body.y + body.h + clear, yLo, yHi);
@@ -164,6 +173,10 @@
     const over = function () {
       const y0 = clamp(body.y - clear - blockH, yLo, yHi);
       for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "above", rects: build(x, y0, 1) });
+      if (player) {
+        const yp = clamp(Math.min(body.y, player.y) - clear - blockH, yLo, yHi);
+        if (Math.abs(yp - y0) > 6) for (const x of slides(ax - blockW / 2, xLo, xHi)) tries.push({ side: "above", rects: build(x, yp, 1) });
+      }
     };
     // across his chest, under the face: the last resort before his face
     const chest = function () {

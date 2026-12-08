@@ -1012,7 +1012,8 @@
   function buildVenue(ctx, venue) {
     const THREE = ctx.THREE, g = venue.group;
     const FX = CBZ.casinoFixtures, KIT = CBZ.storeFixtureKit;
-    V = { rl: null, npcs: [], pitBoss: null, shark: null, pendingCast: [], _venue: venue };
+    if (V && V._cageDoor && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) CBZ.cityUnitDoors.remove(V._cageDoor);
+    V = { rl: null, npcs: [], pitBoss: null, shark: null, pendingCast: [], _venue: venue, _cageDoor: null };
     // this floor's tables and machines, as stations (world coordinates)
     const O = venue.origin || { x: 0, z: 0 };
     for (let i = STATIONS.length - 1; i >= 0; i--) { stDrop(STATIONS[i]); STATIONS.splice(i, 1); }
@@ -1307,15 +1308,61 @@
       // the cage walls: both ends of the counter run back to the wall, full height
       // (the count-room side is drawn below, with its opening into that room)
       const roomSideLo = backSide > 0 ? [e1, e1 + 0.12] : [e0 - 0.12, e0], farSide = backSide > 0 ? [e0 - 0.12, e0] : [e1, e1 + 0.12];
-      box(front, HD, farSide[0], farSide[1], 0, H, WALL); solidDL(front, HD, farSide[0], farSide[1]);
+      // the cage's staff door, on the side away from the count room: real
+      // framed doorway in the partition + hinged interactive swinging leaf
+      const sd = -backSide;
+      const dd0 = Math.max(front + 0.12, HD - 2.0), dd1 = Math.min(HD - 0.12, dd0 + 0.9);
+      const hasCageDoor = dd1 - dd0 >= 0.7;
+      if (hasCageDoor) {
+        box(front, dd0, farSide[0], farSide[1], 0, H, WALL); solidDL(front, dd0, farSide[0], farSide[1]);
+        box(dd1, HD, farSide[0], farSide[1], 0, H, WALL); solidDL(dd1, HD, farSide[0], farSide[1]);
+        box(dd0, dd1, farSide[0], farSide[1], 2.1, H, WALL);                                          // wall over the doorway
+        box(dd0 - 0.04, dd0 + 0.02, farSide[0] - 0.02, farSide[1] + 0.02, 0, 2.14, DK, "gloss");     // jamb
+        box(dd1 - 0.02, dd1 + 0.04, farSide[0] - 0.02, farSide[1] + 0.02, 0, 2.14, DK, "gloss");     // jamb
+        box(dd0 - 0.04, dd1 + 0.04, farSide[0] - 0.02, farSide[1] + 0.02, 2.1, 2.16, DK, "gloss");   // head casing
+        box(dd0, dd1, farSide[0] - 0.01, farSide[1] + 0.01, 0, 0.014, TRIM, "metal");                // brass threshold
+        const dCol = solidDL(dd0, dd1, farSide[0], farSide[1], ff, ff + 2.1);
+        if (dCol) dCol.door = true;
+        const D = CBZ.cityUnitDoors;
+        const dw = dd1 - dd0, latMid = (farSide[0] + farSide[1]) / 2;
+        const dc = L((dd0 + dd1) / 2, latMid);
+        const runX = Math.abs(ix) > 0.5;
+        // swing INWARD into the cage (-sd along tangent), hinged on the back-wall jamb (dd1)
+        const swingSide = (runX ? Math.sign(-sd * ix) : Math.sign(sd * iz)) || 1;
+        const hinge = (runX ? Math.sign(ix) : Math.sign(iz)) || -1;
+        if (D && D.add && dCol) {
+          const doorRec = D.add({
+            id: "casino-cage:" + Math.round((O.x + dc.x) * 10) + ":" + Math.round((O.z + dc.z) * 10),
+            label: "Cage Staff Door",
+            x: O.x + dc.x, z: O.z + dc.z, floorY: ff, col: dCol,
+            runX: runX, w: dw, h: 2.1, hex: 0x2a1a12, hinge: hinge, side: swingSide,
+            root: g, free: false,
+            leaf: function (Lw, Hh, hf) {
+              const grp = new THREE.Group();
+              const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+              if (G) {
+                const woodMat = new THREE.MeshPhongMaterial({ color: 0x2c1b12, specular: 0x2a2018, shininess: 28 });
+                const goldMat = new THREE.MeshPhongMaterial({ color: TRIM, specular: 0xffe6a8, shininess: 72 });
+                const wm = new THREE.Mesh(G.wood, woodMat); wm.receiveShadow = true;
+                const bm = new THREE.Mesh(G.brass, goldMat); bm.receiveShadow = true;
+                grp.add(wm, bm);
+              } else {
+                const slab = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.045), new THREE.MeshLambertMaterial({ color: DK }));
+                slab.position.set(Lw / 2, Hh / 2, 0);
+                grp.add(slab);
+              }
+              return grp;
+            },
+          });
+          V._cageDoor = doorRec;
+          if (lot) lot._cageDoor = doorRec;
+        }
+      } else {
+        box(front, HD, farSide[0], farSide[1], 0, H, WALL); solidDL(front, HD, farSide[0], farSide[1]);
+      }
       let roomBuilt = false;
       box(front - 0.02, front + 0.12, e0 - 0.12, e1 + 0.12, (top - ff) + 1.12, H, WALL);              // the soffit over the bars
       box(front - 0.04, front, e0 - 0.12, e1 + 0.12, (top - ff) + 1.12, (top - ff) + 1.18, TRIM, "metal");
-      // the cage's staff door, on the side away from the count room
-      const sd = -backSide, dW = sd > 0 ? e1 + 0.12 : e0 - 0.12;
-      const dd0 = HD - 2.0, dd1 = HD - 1.1;
-      box(dd0, dd1, dW - 0.02 * sd, dW + 0.03 * sd, 0, 2.1, DK, "gloss");                                // the leaf (shut)
-      box(dd0 + 0.7, dd0 + 0.76, dW + 0.03 * sd, dW + 0.07 * sd, 1.0, 1.06, TRIM, "metal");
       // THE COUNT ROOM: off the cage's other end, walled to the ceiling, no
       // door to the floor; the cage opens into it at the back.
       const r0 = backSide > 0 ? e1 + 0.12 : e0 - 0.12, r1 = r0 + backSide * Math.min(5.2, HL - Math.abs(r0) - 0.4);
@@ -1497,6 +1544,7 @@
       // the stations of every floor, and the one you are standing at
       stations: () => STATIONS.concat(CBZ._casinoTables || [], CBZ._casinoSlots || []).map(prep),
       at: () => liveSt,
+      cageDoor: () => (V && V._cageDoor) || null,
       asks: { cage: CAGE_ASKS, deal: bjDeal, hit: bjHit, stand: bjStand, double: bjDouble, split: bjSplit, place: rlPlace, spin: rlSpin, clear: rlClear, pull: slPull },
     },
   });

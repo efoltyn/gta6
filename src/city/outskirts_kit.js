@@ -108,6 +108,35 @@
       if (mesh) mesh.userData.outskirts = key;
     }
     grp.updateMatrixWorld(true);
+    if (this._doors && this._doors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
+      const D = CBZ.cityUnitDoors;
+      this.doors = [];
+      for (const pd of this._doors) {
+        const dRec = D.add({
+          id: "outskirts:" + pd.label.toLowerCase().replace(/\s+/g, "-") + ":" + Math.round(pd.wp.x * 10) + ":" + Math.round(pd.wp.z * 10),
+          label: pd.label, x: pd.wp.x, z: pd.wp.z, floorY: pd.wp.y, col: pd.col,
+          dirX: pd.dir[0], dirZ: pd.dir[1], runX: Math.abs(pd.dir[0]) > 0.5, w: pd.w, h: pd.h, hex: pd.hex,
+          hinge: pd.hinge || -1, side: pd.side || 1, root: grp, free: !!pd.free,
+          leaf: function (Lw, Hh, hf) {
+            const lg = new THREE.Group();
+            const G0 = pd.kit && D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+            if (G0) {
+              const wm = new THREE.Mesh(G0.wood, new THREE.MeshLambertMaterial({ color: pd.hex }));
+              const bm = new THREE.Mesh(G0.brass, new THREE.MeshLambertMaterial({ color: 0xc9a45a }));
+              wm.receiveShadow = true; bm.receiveShadow = true;
+              lg.add(wm, bm);
+            } else {
+              const m = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.05), new THREE.MeshLambertMaterial({ color: pd.hex }));
+              m.position.set(Lw / 2, Hh / 2, 0); m.receiveShadow = true; lg.add(m);
+              const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.14), new THREE.MeshLambertMaterial({ color: 0xc8ccd2 }));
+              handle.position.set(Lw - 0.12, 1.0, 0); lg.add(handle);
+            }
+            return lg;
+          },
+        });
+        if (dRec) this.doors.push(dRec);
+      }
+    }
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     return grp;
   };
@@ -320,13 +349,20 @@
       F.box("ac", acx, yS + 0.62, ZF - 0.18, 1.0, 0.42, 0.5);
       for (let k = 0; k < 6; k++) F.box("dark", acx, yS + 0.47 + k * 0.055, ZF - 0.435, 0.86, 0.02, 0.02);
       F.box("metal", acx, yS + 0.38, ZF - 0.3, 0.9, 0.03, 0.3);
-      // the door: two rooms stand open (housekeeping), the rest are shut
+      // the door: two rooms stand open (housekeeping), the rest are real swinging doors
       const open = (i === 2 || i === 6) ? 1.25 : 0;
-      doorX(F, dx0, ZF, dx1 - dx0, 2.15, open, 1, "door", "trim", "metal", yS);
-      // the room number on the door, the peephole
-      if (!open) {
-        F.box("brass", dx0 + 0.47, yS + 1.75, ZF - 0.05, 0.22, 0.12, 0.015);
-        F.cyl("metal", dx0 + 0.47, yS + 1.55, ZF - 0.04, 0.015, 0.015, 0.02, 6, Math.PI / 2);
+      if (open) {
+        doorX(F, dx0, ZF, dx1 - dx0, 2.15, open, 1, "door", "trim", "metal", yS);
+      } else {
+        const dw = dx1 - dx0;
+        F.box("trim", dx0 + dw / 2, yS + 2.15 + 0.05, ZF, dw + 0.2, 0.1, 0.28);
+        F.box("trim", dx0 - 0.05, yS + 2.15 / 2, ZF, 0.1, 2.15, 0.28);
+        F.box("trim", dx0 + dw + 0.05, yS + 2.15 / 2, ZF, 0.1, 2.15, 0.28);
+        const dCol = F.solid(dx0, dx1, ZF - 0.06, ZF + 0.06, yS, yS + 2.15, { door: true });
+        (F._doors = F._doors || []).push({
+          wp: F.wp(dx0 + dw / 2, yS, ZF), dir: F.dir(1, 0), w: dw, h: 2.15, col: dCol,
+          label: "Room " + (101 + i), hex: 0x3b6e78, free: false, side: 1, hinge: -1, kit: true,
+        });
       }
       doorsOut.push({ wp: F.wp((dx0 + dx1) / 2, yS, ZF - 1.0), open: !!open, n: 101 + i });
       // party wall to the next room (not after the last)
@@ -526,10 +562,14 @@
     F.box("glass", -HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD - 0.6 + 0.0);
     wallZ(F, "steel", -HD, HD, HW, T, WH, [{ z0: -HD + 0.6, z1: ZC - 0.4, y0: winY0, y1: winY1 }, { z0: 4.3, z1: 5.3, y0: 0, y1: 2.15 }], yS);
     F.box("glass", HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD - 0.6);
-    // the kitchen back door, a steel leaf, shut, with a step and a lamp
-    F.box("steelDk", HW + 0.04, yS + 1.07, 4.8, 0.06, 2.12, 0.98);
-    F.box("chrome", HW + 0.1, yS + 1.0, 5.15, 0.04, 0.04, 0.16);
-    F.solid(HW - 0.1, HW + 0.1, 4.3, 5.3, yS, yS + 2.2);
+    // the kitchen back door: real framed swinging steel door, with a step and a lamp
+    F.box("steelDk", HW + 0.02, yS + 2.18, 4.8, 0.22, 0.08, 1.12);
+    for (const dz of [-0.53, 0.53]) F.box("steelDk", HW + 0.02, yS + 1.08, 4.8 + dz, 0.22, 2.16, 0.07);
+    const kCol = F.solid(HW - 0.1, HW + 0.1, 4.3, 5.3, yS, yS + 2.15, { door: true });
+    (F._doors = F._doors || []).push({
+      wp: F.wp(HW, yS, 4.8), dir: F.dir(0, 1), w: 1.0, h: 2.15, col: kCol,
+      label: "Kitchen Back Door", hex: 0x4b535c, free: true, side: 1, hinge: -1, kit: false,
+    });
     F.box("conc", HW + 0.6, 0.12, 4.8, 1.0, 0.24, 1.3);
     F.cyl("glowW", HW + 0.12, yS + 2.45, 4.8, 0.12, 0.1, 0.2, 10, 0, Math.PI / 2);
     wallX(F, "steel", -HW, HW, HD, T, WH, [{ x0: -6.6, x1: -6.0, y0: 1.7, y1: 2.2 }, { x0: 2.0, x1: 3.2, y0: 1.4, y1: 2.2 }], yS);

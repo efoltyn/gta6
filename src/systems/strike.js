@@ -213,7 +213,9 @@
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const m = c && c.ref;
-      const b = m && m.parent && m.parent.userData && m.parent.userData.bld;
+      let mp = m && m.parent;
+      while (mp && mp.name === "cbz-hidden-bin") mp = mp.parent;
+      const b = mp && mp.userData && mp.userData.bld;
       if (!b || b._down) continue;
       const hw = (b.w || 0) / 2 + r, hd = (b.d || 0) / 2 + r;
       if (Math.abs(x - b.ox) > hw || Math.abs(z - b.oz) > hd) continue;

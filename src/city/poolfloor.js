@@ -144,9 +144,51 @@
     wallAt(-w / 2 + 0.55, d / 2 - 0.04, 1.1, 0.08); wallAt(w / 2 - 0.3, d / 2 - 0.04, 0.6, 0.08);
     f(0, H + 0.04, 0, w + 0.1, 0.08, d + 0.1, 0xa9824f);
     const dx = (-w / 2 + 1.1 + w / 2 - 0.6) / 2, dw = (w / 2 - 0.6) - (-w / 2 + 1.1);
-    f(dx, 1.0, d / 2 - 0.04, dw - 0.04, 1.96, 0.012, 0xcfe3ea, { glass: true });
-    f(dx + dw / 2 - 0.12, 1.05, d / 2, 0.03, 0.34, 0.05, TEAK);
     f(dx, 2.05, d / 2 - 0.04, dw, 0.18, 0.08, WD);
+    if (B.unitDoor && window.THREE) {
+      const THREE = window.THREE;
+      const p0 = f.P(dx, d / 2 - 0.04), pR = f.P(dx + 1, d / 2 - 0.04), pOut = f.P(dx, d / 2 + 0.96);
+      let ux = pR.x - p0.x, uz = pR.z - p0.z;
+      const uL = Math.hypot(ux, uz) || 1; ux /= uL; uz /= uL;
+      const ox2 = pOut.x - p0.x, oz2 = pOut.z - p0.z;
+      const nx = -uz, nz = ux;
+      const swingSide = (ox2 * nx + oz2 * nz) >= 0 ? 1 : -1;
+      const hw = (Math.abs(ux) * dw + Math.abs(uz) * 0.12) / 2;
+      const hd = (Math.abs(uz) * dw + Math.abs(ux) * 0.12) / 2;
+      const col = { minX: B.ox + p0.x - hw, maxX: B.ox + p0.x + hw, minZ: B.oz + p0.z - hd, maxZ: B.oz + p0.z + hd, y0: f.fy, y1: f.fy + 1.98, door: true };
+      B.unitDoor({
+        id: "sauna-door:" + Math.round((B.ox + p0.x) * 10) + ":" + Math.round((B.oz + p0.z) * 10) + ":" + Math.round(f.fy * 10),
+        label: "Sauna",
+        x: B.ox + p0.x, z: B.oz + p0.z, floorY: f.fy, col: col,
+        dirX: ux, dirZ: uz, runX: Math.abs(ux) > 0.5,
+        w: dw, h: 1.98, hex: 0xcfe3ea, hinge: -1, side: swingSide, free: true,
+        leaf: function (Lw, Hh) {
+          const grp = new THREE.Group();
+          const glass = new THREE.Mesh(
+            new THREE.BoxGeometry(Lw, Hh, 0.016),
+            new THREE.MeshPhongMaterial({ color: 0xcfe3ea, transparent: true, opacity: 0.36, shininess: 110, depthWrite: false })
+          );
+          glass.position.set(Lw / 2, Hh / 2, 0);
+          grp.add(glass);
+          const teak = new THREE.MeshLambertMaterial({ color: TEAK });
+          for (const s of [-1, 1]) {
+            const pull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.34, 0.025), teak);
+            pull.position.set(Lw - 0.1, 1.02, s * 0.024);
+            grp.add(pull);
+          }
+          const chm = new THREE.MeshLambertMaterial({ color: CHROME });
+          for (const hy of [0.32, Hh - 0.32]) {
+            const hg = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.08, 0.03), chm);
+            hg.position.set(0.015, hy, 0);
+            grp.add(hg);
+          }
+          return grp;
+        },
+      });
+    } else {
+      f(dx, 1.0, d / 2 - 0.04, dw - 0.04, 1.96, 0.012, 0xcfe3ea, { glass: true });
+      f(dx + dw / 2 - 0.12, 1.05, d / 2, 0.03, 0.34, 0.05, TEAK);
+    }
     // benches: a low one in front, a high one against the back
     f(0.15, 0.45, -d / 2 + 0.7, w - 0.9, 0.05, 0.5, 0xd4ae7a); f(0.15, 0.22, -d / 2 + 0.92, w - 0.9, 0.04, 0.06, 0xd4ae7a);
     f(0.15, 0.9, -d / 2 + 0.36, w - 0.9, 0.05, 0.56, 0xd4ae7a);

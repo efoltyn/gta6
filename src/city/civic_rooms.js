@@ -1096,18 +1096,70 @@
     L.cyl(0.85, 0.2, 0.77, 0.09, 0.2, 0xdfe9ee, { seg: 10 }); L.cyl(0.68, 0.24, 0.77, 0.06, 0.09, 0xeef4f6, { seg: 8 });
     L.solid(-1.1, -0.48, 1.1, 0.48, 0, 0.76);
   }
-  // a run of bars across a room (from r0 to r1 at depth f) with a barred door in it, shut, and its lock
+  // a run of bars across a room (from r0 to r1 at depth f) with a real swinging barred cell door
   function cellBars(L, r0, r1, f, doorR) {
-    const P = L.P, H = min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
-    for (const y of [0.04, H - 0.04]) L.box(rc, f, y, len, 0.07, 0.07, 0x4a525e);
-    for (const y of [0.9, 1.8]) L.box(rc, f, y, len, 0.05, 0.02, 0x4a525e);
+    const P = L.P, B = P.B, H = min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
+    const dw = 0.96, d0 = doorR - dw / 2, d1 = doorR + dw / 2;
+    L.box(rc, f, H - 0.04, len, 0.07, 0.07, 0x4a525e);                                                          // continuous top rail
+    L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                                 // closed in over the bars
+    const segBars = function (a, b) {
+      if (b - a < 0.04) return;
+      const m = (a + b) / 2, l = b - a;
+      L.box(m, f, 0.04, l, 0.07, 0.07, 0x4a525e);
+      for (const y of [0.9, 1.8]) L.box(m, f, y, l, 0.05, 0.02, 0x4a525e);
+      L.solid(a, f - 0.06, b, f + 0.06, 0, H);
+    };
+    segBars(r0, d0);
+    segBars(d1, r1);
     const n = max(2, Math.round(len / 0.12));
-    for (let i = 0; i <= n; i++) L.cyl(r0 + len * i / n, f, 0.04, 0.028, H - 0.08, 0x5a626e, { seg: 6 });
-    L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                                // closed in over the bars
-    for (const e of [-0.48, 0.48]) L.box(doorR + e, f, 0.04, 0.07, H - 0.08, 0.09, 0x3a424e);                    // the door's stiles in the run
-    L.box(doorR + 0.36, f - 0.07, 0.95, 0.14, 0.22, 0.08, 0x2a2d33);                                            // its lock
-    L.hcylF(doorR + 0.36, f - 0.115, 1.06, 0.012, 0.035, C.chrome, { seg: 8 });
-    L.solid(r0, f - 0.06, r1, f + 0.06, 0, H);
+    for (let i = 0; i <= n; i++) {
+      const rx = r0 + len * i / n;
+      if (rx > d0 - 0.03 && rx < d1 + 0.03) continue;
+      L.cyl(rx, f, 0.04, 0.028, H - 0.08, 0x5a626e, { seg: 6 });
+    }
+    for (const e of [-0.48, 0.48]) L.box(doorR + e, f, 0.04, 0.07, H - 0.08, 0.09, 0x3a424e);                   // the door's jambs
+    if (B && B.unitDoor && window.THREE) {
+      const THREE = window.THREE;
+      const a0 = L.a(doorR, f), v0 = L.v(doorR, f);
+      const aR = L.a(doorR + 1, f), vR = L.v(doorR + 1, f);
+      const aOut = L.a(doorR, f - 1), vOut = L.v(doorR, f - 1);
+      const w0x = B.ox + P.X(a0, v0), w0z = B.oz + P.Z(a0, v0);
+      let ux = P.X(aR, vR) - P.X(a0, v0), uz = P.Z(aR, vR) - P.Z(a0, v0);
+      const uL = Math.hypot(ux, uz) || 1; ux /= uL; uz /= uL;
+      const ox2 = P.X(aOut, vOut) - P.X(a0, v0), oz2 = P.Z(aOut, vOut) - P.Z(a0, v0);
+      const nx = -uz, nz = ux;
+      const swingSide = (ox2 * nx + oz2 * nz) >= 0 ? 1 : -1;
+      const hw = (Math.abs(ux) * dw + Math.abs(uz) * 0.14) / 2;
+      const hd = (Math.abs(uz) * dw + Math.abs(ux) * 0.14) / 2;
+      const col = { minX: w0x - hw, maxX: w0x + hw, minZ: w0z - hd, maxZ: w0z + hd, y0: P.fy, y1: P.fy + H, door: true };
+      B.unitDoor({
+        id: "court-cell:" + Math.round(w0x * 10) + ":" + Math.round(w0z * 10) + ":" + Math.round(P.fy * 10),
+        label: "Holding Cell",
+        x: w0x, z: w0z, floorY: P.fy, col: col,
+        dirX: ux, dirZ: uz, runX: Math.abs(ux) > 0.5,
+        w: dw, h: H - 0.08, hex: 0x4a525e, hinge: -1, side: swingSide,
+        free: function () { return !!(CBZ.game && CBZ.game.career === "cop"); },
+        leaf: function (Lw, Hh) {
+          const grp = new THREE.Group();
+          const mS = new THREE.MeshLambertMaterial({ color: 0x3a424e });
+          const mB = new THREE.MeshLambertMaterial({ color: 0x5a626e });
+          const mL = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
+          const addB = function (w, h, d, x, yy, z, m) {
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+            mesh.position.set(x, yy, z); grp.add(mesh);
+          };
+          addB(0.05, Hh, 0.05, 0.025, Hh / 2, 0, mS);
+          addB(0.05, Hh, 0.05, Lw - 0.025, Hh / 2, 0, mS);
+          for (const yy of [0.04, 0.9, 1.8, Hh - 0.03]) addB(Lw, 0.05, 0.04, Lw / 2, yy, 0, mS);
+          for (let bx = 0.12; bx < Lw - 0.08; bx += 0.12) addB(0.024, Hh - 0.08, 0.024, bx, Hh / 2, 0, mB);
+          addB(0.14, 0.22, 0.08, Lw - 0.1, 1.05, 0, mL);
+          return grp;
+        },
+      });
+    } else {
+      L.box(doorR + 0.36, f - 0.07, 0.95, 0.14, 0.22, 0.08, 0x2a2d33);
+      L.solid(d0, f - 0.06, d1, f + 0.06, 0, H);
+    }
   }
   function courtRoom(kind, L, W, D, Q) {
     const P = L.P;

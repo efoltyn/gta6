@@ -388,8 +388,14 @@
     // the glass walls, with the street door (the outward face, at the
     // stair's foot) and the bridge (the street face, at the top landing) left open
     const door = [-TD + 0.6, -TD + 2.3], brg = [-TD + 0.2, -TD + 2.0];
-    tg(-TD + 0.12, TD - 0.12, TW - 0.12, TW - 0.08, g + 0.06, top);                            // outward face, above and beside the door
-    tg(-TD + 0.12, TD - 0.12, -TW + 0.08, -TW + 0.12, g + 0.06, top);                          // street face
+    // outward face: split around the street doorway [door[0], door[1]] x [g, g + 2.45]
+    tg(-TD + 0.12, door[0] - 0.04, TW - 0.12, TW - 0.08, g + 0.06, top);
+    tg(door[1] + 0.04, TD - 0.12, TW - 0.12, TW - 0.08, g + 0.06, top);
+    tg(door[0] - 0.04, door[1] + 0.04, TW - 0.12, TW - 0.08, g + 2.52, top);
+    // street face: split around the upper bridge portal [brg[0], brg[1]] x [FL, top]
+    tg(-TD + 0.12, TD - 0.12, -TW + 0.08, -TW + 0.12, g + 0.06, FL - 0.06);
+    tg(-TD + 0.12, brg[0], -TW + 0.08, -TW + 0.12, FL - 0.06, top);
+    tg(brg[1], TD - 0.12, -TW + 0.08, -TW + 0.12, FL - 0.06, top);
     tg(-TD + 0.08, -TD + 0.12, -TW + 0.12, TW - 0.12, g + 0.06, top);
     tg(TD - 0.12, TD - 0.08, -TW + 0.12, TW - 0.12, g + 0.06, top);
     // the door frame and its canopy; the bridge's portal

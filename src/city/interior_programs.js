@@ -724,7 +724,7 @@
 
   // fill a partition's doorway with a locked leaf. `axis` is the axis the WALL
   // RUNS along ("x" → fixed z at `at`, doorway centred on `gap` in x).
-  function unitDoor(h, y, axis, at, gap, gapW, wallH, id, label) {
+  function unitDoor(h, y, axis, at, gap, gapW, wallH, id, label, side) {
     const alongX = axis === "x";
     const lx = alongX ? gap : at, lz = alongX ? at : gap;
     const L = doorLeaf(h, lx, y + DOOR_H / 2, lz, alongX ? gapW : PWT, DOOR_H, alongX ? PWT : gapW, P.door);
@@ -743,8 +743,8 @@
       id: id, label: label, open: false,
       x: h.ox + lx, z: h.oz + lz, y: y + 0.2, floorY: y, top: y + wallH,
       mesh: leaf, col: col, b: h.b, ox: h.ox, oz: h.oz,
-      // the hinge: at the -run jamb, the leaf swinging to +normal
-      runX: alongX, w: gapW, h: DOOR_H, hex: P.door, hinge: -1, side: 1, kit: true,
+      // the hinge: at the -run jamb, the leaf swinging into the unit
+      runX: alongX, w: gapW, h: DOOR_H, hex: P.door, hinge: -1, side: side || 1, kit: true,
     };
     unitFile(d);
     doorKeep(h, y, lx, lz, alongX, gapW);
@@ -913,9 +913,15 @@
     // been, and a re-built shell showed the old leaf standing open through
     // its new, shut one).
     const A = CBZ.city && CBZ.city.arena;
-    const root = d.root || (d.mesh && d.mesh.parent) || (A && A.root) || CBZ.scene;
+    // core/batch.js stows batched placeholder slabs inside a permanently
+    // invisible "cbz-hidden-bin" group under the building's group; unwrap past
+    // it so the real 3D leaf mounts on the visible building group, never hidden.
+    let mPar = d.mesh && d.mesh.parent;
+    while (mPar && mPar.name === "cbz-hidden-bin") mPar = mPar.parent;
+    const root = d.root || mPar || (d.b && d.b.group) || (A && A.root) || CBZ.scene;
     if (!root) return null;
-    const ux = d.runX ? 1 : 0, uz = d.runX ? 0 : 1;          // along the wall
+    const hasDir = d.dirX != null && d.dirZ != null;
+    const ux = hasDir ? d.dirX : (d.runX ? 1 : 0), uz = hasDir ? d.dirZ : (d.runX ? 0 : 1); // along the wall
     const hs = d.hinge || -1;
     const pivot = new THREE.Group();
     pivot.name = "door-leaf";
@@ -924,36 +930,41 @@
     root.updateWorldMatrix(true, false);
     root.worldToLocal(at);                // a shell's group is translated to its lot
     pivot.position.copy(at);
+    const re = root.matrixWorld.elements;
+    const rootYaw = Math.atan2(re[8], re[0]);
     const L = d.w - 0.04, H = (d.h || DOOR_H) - 0.02;
     // the leaf lies from the hinge toward the doorway's centre: its own +x
     // along (-u * hs); its swing face (+n * side) is +z or -z of it
     const dx = -ux * hs, dz = -uz * hs, th = Math.atan2(-dz, dx);
-    const nx = d.runX ? 0 : 1, nz = d.runX ? 1 : 0, sd = d.side || 1;
+    const nx = hasDir ? -uz : (d.runX ? 0 : 1), nz = hasDir ? ux : (d.runX ? 1 : 0), sd = d.side || 1;
     const hf = (Math.sin(th) * nx * sd + Math.cos(th) * nz * sd) >= 0 ? 1 : -1;
+    const mYaw = th - rootYaw;
     if (d.leaf) {
       // A DOOR THAT BRINGS ITS OWN LEAF (cityUnitDoors.add with rec.leaf):
       // its builder makes the leaf in this same frame (x from the hinge, y up
       // from the floor, the swing face +z*hf) and that is what hangs here
       const m = d.leaf(L, H, hf);
-      if (m) { m.rotation.y = th; pivot.add(m); }
+      if (m) { m.rotation.y = mYaw; pivot.add(m); }
     } else if (d.kit) {
       const G = leafGeometry(L, H, hf);
       const wood = new THREE.Mesh(G.wood, leafMaterial(d));
       const brass = new THREE.Mesh(G.brass, CBZ.cmat ? CBZ.cmat(0xc9a45a) : wood.material);
-      for (const m of [wood, brass]) { m.rotation.y = th; m.castShadow = true; m.receiveShadow = true; pivot.add(m); }
+      for (const m of [wood, brass]) { m.rotation.y = mYaw; m.castShadow = true; m.receiveShadow = true; pivot.add(m); }
       d.leafParts = G.parts;
     } else {
       if (!swingGeo) swingGeo = new THREE.BoxGeometry(1, 1, 1);
+      const grp = new THREE.Group();
       const leaf = new THREE.Mesh(swingGeo, CBZ.cmat ? CBZ.cmat(d.hex != null ? d.hex : 0x4a3524) : new THREE.MeshLambertMaterial({ color: d.hex || 0x4a3524 }));
-      leaf.position.set(-ux * hs * L / 2, H / 2 + 0.01, -uz * hs * L / 2);
-      leaf.scale.set(d.runX ? L : 0.05, H, d.runX ? 0.05 : L);
+      leaf.position.set(L / 2, H / 2 + 0.01, 0);
+      leaf.scale.set(L, H, 0.05);
       leaf.castShadow = false; leaf.receiveShadow = true;
-      pivot.add(leaf);
-      const hx = -ux * hs * (L - 0.12), hz = -uz * hs * (L - 0.12);
+      grp.add(leaf);
       const knob = new THREE.Mesh(swingGeo, CBZ.cmat ? CBZ.cmat(0xb99347) : leaf.material);
-      knob.position.set(hx, 1.02, hz);
-      knob.scale.set(d.runX ? 0.1 : 0.16, 0.05, d.runX ? 0.16 : 0.1);
-      pivot.add(knob);
+      knob.position.set(L - 0.12, 1.02, 0);
+      knob.scale.set(0.1, 0.05, 0.16);
+      grp.add(knob);
+      grp.rotation.y = mYaw;
+      pivot.add(grp);
     }
     // the angle that carries the leaf (hinge -> centre, i.e. -u*hs) onto the
     // swing side of the wall (+n*side), n = the wall normal
@@ -1192,7 +1203,10 @@
         const dx = px - d.x, dz = pz - d.z;
         // in front of the doorway, not beside it through a wall: within the
         // opening's width (plus an arm) along the wall
-        if (d.runX != null) {
+        if (d.dirX != null && d.dirZ != null) {
+          const along = dx * d.dirX + dz * d.dirZ;
+          if (Math.abs(along) > (d.w || 1) / 2 + 0.7) continue;
+        } else if (d.runX != null) {
           const along = d.runX ? dx : dz;
           if (Math.abs(along) > (d.w || 1) / 2 + 0.7) continue;
         }
@@ -2545,7 +2559,8 @@
         const lx = ax ? w.c : w.at, lz = ax ? w.at : w.c;
         const overH = wallH - 0.36 - DOOR_H;
         if (overH > 0.06) h.b.lbox(lx, y + DOOR_H + overH / 2, lz, ax ? GAPW : PWT, overH, ax ? PWT : GAPW, P.wall, WALLOPT);
-        try { freeDoor(h, y, lx, lz, ax, GAPW, DOOR_H, P.door, -1, 1, pu.kind === "laundry" ? "Laundry" : "Manager", "r" + k); } catch (e) {}
+        const inSide = (ax ? pu.inZ : pu.inX) || 1;
+        try { freeDoor(h, y, lx, lz, ax, GAPW, DOOR_H, P.door, -1, inSide, pu.kind === "laundry" ? "Laundry" : "Manager", "r" + k); } catch (e) {}
         rooms.push(Object.assign(base, { kind: pu.kind }));
         continue;
       }
@@ -2553,7 +2568,8 @@
       // (a lodge's guest floor: rooms to let, not flats; city/biome_snow.js)
       const label = (h.b.hotelRooms ? "Room " : "Unit ") + (k + 1) + String.fromCharCode(65 + (n % 26));
       const id = addr + ":" + n;
-      unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label);
+      const inSide = (w.axis === "x" ? pu.inZ : pu.inX) || 1;
+      unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label, inSide);
       live++;
       const U = Object.assign(base, { id: id, label: label, n: n });
       if (pu.kind === "home") {
@@ -2768,7 +2784,7 @@
           wallRun(crossAt, ra, hrb, hMid, 1.0);
           const hn = u * sides.length + s;
           const hLabel = "Unit " + (floorK + 1) + String.fromCharCode(65 + (hn % 26));
-          unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.0, wallH, addr + ":" + hn, hLabel);
+          unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.0, wallH, addr + ":" + hn, hLabel, side);
           if (u > 0) { if (side < 0) wallCross(a, faceLo, cLo); else wallCross(a, cHi, faceHi); }
           const cIn = side < 0 ? -1 : 1;
           const c0 = side < 0 ? faceLo : cHi + PWT / 2, c1 = side < 0 ? cLo - PWT / 2 : faceHi;
@@ -2794,7 +2810,7 @@
         const n = u * sides.length + s;
         const label = "Unit " + (floorK + 1) + String.fromCharCode(65 + (n % 26));
         unitDoor(h, y, alongX ? "x" : "z", crossAt, mid, 1.0, wallH,
-          addr + ":" + n, label);
+          addr + ":" + n, label, side);
         // PARTY WALL at this flat's low end. Drawn whether or not the flat
         // before it was built: a flat beside the entrance aisle used to stand
         // OPEN to it, so its locked door was a door in a wall you could walk

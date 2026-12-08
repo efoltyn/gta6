@@ -1353,7 +1353,7 @@
     const cols = [], plats = [];
     const M = {
       root: site.root, lot: site.lot || null, group: G, x: site.x, z: site.z, gy: site.gy, yaw: yaw, plan: site.plan,
-      rooms: [], bays: [], office: null, name: "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [],
+      rooms: [], bays: [], office: null, name: "Harbor Lights Motel", own: own, cols: cols, plats: plats, stalls: [], doors: [], _pendingDoors: [],
     };
     // lot metres -> world
     function WL(lx, lz) { return { x: site.x + lx * co + lz * si, z: site.z - lx * si + lz * co }; }
@@ -1398,8 +1398,15 @@
             S.box("stucco", T, H, z1 - z0, cx0 + T / 2, H / 2, (z0 + z1) / 2);
             S.box("brick", 0.03, BH, z1 + OZ, cx0 - 0.015, BH / 2, (z1 - OZ) / 2);
             S.box("concrete", 0.07, 0.05, z1 + OZ, cx0 - 0.03, BH + 0.02, (z1 - OZ) / 2, 0, 0, 0.25);
-          }
-          else S.box(kind === "stucco" ? "stucco" : "plaster", WT - 0.02, H, z1 - z0, cx0 + WT / 2, H / 2, (z0 + z1) / 2);
+          } else if (c.t === "alcove") {
+            // Alcove's left wall separates the breezeway from the furnished Laundry:
+            // open behind the alcove back wall (into the water-heater bay) and cut
+            // a real doorway [dz - 0.45, dz + 0.45] for the swinging LAUNDRY door.
+            const aback = OZ - 3.0, dz = OZ - 1.25, d0 = dz - 0.45, d1 = dz + 0.45, dh = 2.08;
+            S.box("stucco", WT - 0.02, H, d0 - aback, cx0 + WT / 2, H / 2, (aback + d0) / 2);
+            S.box("stucco", WT - 0.02, H, z1 - d1, cx0 + WT / 2, H / 2, (d1 + z1) / 2);
+            S.box("stucco", WT - 0.02, H - dh, d1 - d0, cx0 + WT / 2, dh + (H - dh) / 2, dz);
+          } else S.box(kind === "stucco" ? "stucco" : "plaster", WT - 0.02, H, z1 - z0, cx0 + WT / 2, H / 2, (z0 + z1) / 2);
         }
         if (c.t === "room") {
           const bx = cx0 + WT + U.HX;
@@ -1423,9 +1430,16 @@
             S.box("concrete", c.w, 0.05, 0.07, (cx0 + cx1) / 2, BH + 0.02, OZ + 0.03, 0.25, 0, 0);
             if (c.phone) payPhone((cx0 + cx1) / 2 + 0.1);
           }
-          wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
+          if (c.hollow) {
+            // Walkable interior (Laundry room): perimeter wall colliders instead of a solid block
+            wsolid(cx0, -OZ, cx1, -OZ + T, -0.4, H + 0.3);
+            if (c.front !== false) wsolid(cx0, OZ - T, cx1, OZ, -0.4, H + 0.3);
+            if (c.wall !== false) wsolid(cx0, -OZ, cx0 + (c.wall === "ext" ? T : WT), OZ, -0.4, H + 0.3);
+          } else {
+            wsolid(cx0, -OZ, cx1, OZ, -0.4, H + 0.3);
+          }
         } else if (c.t === "alcove") {
-          alcove(cx0, cx1, wsolid);
+          alcove(cx0, cx1, wsolid, toLot);
         }
         x = cx1;
       }
@@ -1477,22 +1491,27 @@
 
     /* The breezeway: an open bay with the ice chest and the soda machine,
        the laundry's door in its side wall. */
-    function alcove(cx0, cx1, wsolid) {
+    function alcove(cx0, cx1, wsolid, toLot) {
       const T = 0.14, back = OZ - 3.0, ax0 = cx0 + WT, mid = (ax0 + cx1) / 2;
+      const dz = OZ - 1.25, d0 = dz - 0.45, d1 = dz + 0.45;
       S.box("stucco", cx1 - ax0, H, T, mid, H / 2, back - T / 2);
-      wsolid(cx0, -OZ, cx1, back, -0.4, H + 0.3);
-      wsolid(cx0, back, ax0, OZ, -0.4, H + 0.3);
+      // Perimeter colliders around the water-heater bay behind the alcove and split around the laundry doorway
+      wsolid(cx0, -OZ, cx1, -OZ + T, -0.4, H + 0.3);
+      wsolid(ax0, back - T, cx1, back, -0.4, H + 0.3);
+      wsolid(cx1 - 0.02, -OZ, cx1 + 0.04, back, -0.4, H + 0.3);
+      wsolid(cx0, back, ax0, d0, -0.4, H + 0.3);
+      wsolid(cx0, d1, ax0, OZ, -0.4, H + 0.3);
       // the hanging sign across the opening
       S.box("post", 1.5, 0.34, 0.06, mid, H - 0.3, OZ - 0.1);
       S.add(panelGeo(1.42, 0.28, 0, 0, 1, 1), "signIce", mid, H - 0.3, OZ - 0.068);
       for (const s of [-1, 1]) S.box("steel", 0.02, 0.14, 0.02, mid + s * 0.6, H - 0.07, OZ - 0.1);
-      // the laundry's door in the side wall (staff only: shut)
-      const dz = OZ - 1.25;
-      S.box("doorPaint", 0.045, 2.03, 0.86, ax0 + 0.022, 1.015, dz);
-      S.box("trim", 0.03, 2.1, 0.07, ax0 + 0.012, 1.05, dz - 0.465); S.box("trim", 0.03, 2.1, 0.07, ax0 + 0.012, 1.05, dz + 0.465);
-      S.box("trim", 0.03, 0.07, 1.0, ax0 + 0.012, 2.09, dz);
-      S.add(new THREE.SphereGeometry(0.03, 10, 8), "brass", ax0 + 0.07, 1.0, dz + 0.32);
-      plaque(S, "LAUNDRY", 0.3, ax0 + 0.05, 1.62, dz, Math.PI / 2);
+      // the laundry's door in the side wall: real framed opening + hinged swinging leaf
+      S.box("trim", WT + 0.03, 2.1, 0.07, cx0 + WT / 2, 1.05, d0 - 0.035); S.box("trim", WT + 0.03, 2.1, 0.07, cx0 + WT / 2, 1.05, d1 + 0.035);
+      S.box("trim", WT + 0.03, 0.07, 1.02, cx0 + WT / 2, 2.1, dz);
+      plaque(S, "LAUNDRY", 0.3, ax0 + 0.025, 2.28, dz, Math.PI / 2);
+      const dCol = wsolid(cx0, d0, ax0, d1, 0, 2.08, { door: true });
+      const lotPt = toLot(cx0 + WT / 2, dz);
+      M._pendingDoors.push({ lotPt: lotPt, col: dCol, w: d1 - d0, h: 2.08, label: "Laundry", hex: 0x2f7377 });
       // the ice chest: a white cabinet on legs, two slanted doors, the compressor's grille over them
       const ix = ax0 + 0.72, iz = back + 0.42;
       S.rbox("iceWhite", 1.2, 1.55, 0.74, 0.03, ix, 0.92, iz);
@@ -1649,12 +1668,7 @@
       S.rbox("gunMetal", 0.46, 0.5, 0.44, 0.012, 3.1, 0.25, CZ0 - 0.27);
       S.add(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 14).rotateX(Math.PI / 2), "steel", 3.1, 0.3, CZ0 - 0.5);
       osolid(2.86, CZ0 - 0.5, 3.34, CZ0, 0, 0.5, { noStep: true });
-      // the door marked PRIVATE, a clock over it
-      const PX = -2.75;
-      S.box("bathDoor", 0.86, 2.03, 0.04, PX, 1.015, -hz + 0.02);
-      S.box("baseboard", 0.07, 2.1, 0.025, PX - 0.465, 1.05, -hz + 0.013); S.box("baseboard", 0.07, 2.1, 0.025, PX + 0.465, 1.05, -hz + 0.013); S.box("baseboard", 1.0, 0.07, 0.025, PX, 2.09, -hz + 0.013);
-      S.add(new THREE.SphereGeometry(0.028, 10, 8), "brass", PX + 0.32, 1.0, -hz + 0.06);
-      plaque(S, "PRIVATE", 0.26, PX, 1.62, -hz + 0.045, 0);
+      // wall clock on the back office wall
       S.add(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 20).rotateX(Math.PI / 2), "ceramic", -0.4, 2.2, -hz + 0.015);
       S.box("black", 0.012, 0.1, 0.006, -0.4, 2.24, -hz + 0.033); S.box("black", 0.012, 0.07, 0.006, -0.37, 2.2, -hz + 0.033, 0, 0, -1.2);
       // the public side: two chairs and a low table under the side window, a rack of leaflets by the door, a plant behind it
@@ -1733,6 +1747,9 @@
       }
       const wbx = x0 + 4.6, wbz = z1 - 0.38;
       I.box("oak", 2.2, 0.05, 0.65, wbx, 0.9, wbz);
+      // overhead strip lights inside the laundry so the room reads cleanly when opened
+      I.box("lampOn", 1.2, 0.04, 0.16, (x0 + x1) / 2, H - 0.04, z0 + 2.5);
+      I.box("lampOn", 1.2, 0.04, 0.16, (x0 + x1) / 2, H - 0.04, z1 - 1.8);
       for (const px of [-1.0, 1.0]) for (const pz of [-0.26, 0.26]) I.box("steel", 0.05, 0.88, 0.05, wbx + px, 0.44, wbz + pz);
       I.box("steel", 2.1, 0.03, 0.55, wbx, 0.3, wbz);
       I.box("machineRed", 0.5, 0.24, 0.26, wbx - 0.6, 1.045, wbz); I.box("galv", 0.3, 0.3, 0.3, wbx + 0.5, 1.075, wbz); I.box("oak", 0.4, 0.3, 0.4, wbx + 0.2, 0.47, wbz);
@@ -1866,8 +1883,8 @@
       let n = 0;
       const cellsB = [];
       for (let k = 0; k < nB; k++) cellsB.push(k === 0 ? { t: "room", w: MOD, kind: "manager", label: "MANAGER", sit: 0 } : { t: "room", w: MOD, label: String(++n), sit: k === 1 ? 1 : 0 });
-      cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true });
-      const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false }, { t: "alcove", w: aL - fB, wall: true }];
+      cellsB.push({ t: "blind", w: bL - fA, wall: true, phone: true, hollow: true });
+      const cellsA = [{ t: "blind", w: fB + hw, wall: "ext", front: false, hollow: true }, { t: "alcove", w: aL - fB, wall: true }];
       const open = Math.min(nA - 1, 2);                           // the hitman's: third along wing A
       for (let k = 0; k < nA; k++) cellsA.push({ t: "room", w: MOD, label: String(++n), open: k === open, wall: k === 0 ? "stucco" : true, sit: k === 0 ? 2 : k === nA - 1 ? 1 : 0 });
       M.keys = n; M.hitKey = (nB - 1) + open;
@@ -1907,12 +1924,8 @@
       roofLetters(aL + (nA * MOD - 5.8) / 2, SL + H + 0.22, fA + OVER - 0.35);
       laundry(-hw + WT, -hd + WT, fB - WT, fA + 1.4, aL - WT, zA + OZ - 3.0 - WT);
       roofGear([[-hw + 4, -hd + 4.5, "hatch"], [-hw + 2.2, -hd + 2.2, "vent"], [aL + MOD * 1.5, zA - 1.8, "vent"], [hw - 3, zA - 1.8, "vent"], [xB - 1.5, 2.0, "vent"], [xB, hd - 2.5, "aerial"]]);
-      // the service door on the side street (the laundry's deliveries), a vent, the meters
+      // utility vent and electric meters on the side-street wall (laundry is entered from the breezeway)
       const sdz = -hd + 5.2;
-      S.box("doorPaint", 0.05, 2.05, 0.95, -hw - 0.012, SL + 1.03, sdz);
-      S.box("trim", 0.04, 2.14, 0.08, -hw - 0.012, SL + 1.07, sdz - 0.515); S.box("trim", 0.04, 2.14, 0.08, -hw - 0.012, SL + 1.07, sdz + 0.515); S.box("trim", 0.04, 0.08, 1.11, -hw - 0.012, SL + 2.1, sdz);
-      S.add(new THREE.SphereGeometry(0.03, 10, 8), "brass", -hw - 0.06, SL + 1.0, sdz - 0.36);
-      plaque(S, "STAFF ONLY", 0.3, -hw - 0.04, SL + 1.62, sdz, -Math.PI / 2);
       S.box("grille", 0.03, 0.4, 0.6, -hw - 0.012, SL + 2.1, sdz + 2.0);
       for (let k = 0; k < 3; k++) { S.rbox("galv", 0.12, 0.3, 0.22, 0.02, -hw - 0.06, SL + 1.3, sdz - 2.0 - k * 0.32); S.add(new THREE.CylinderGeometry(0.08, 0.08, 0.05, 10).rotateZ(Math.PI / 2), "glass", -hw - 0.13, SL + 1.36, sdz - 2.0 - k * 0.32); }
       M.frontage = { x0: -2.7, x1: 2.7 };
@@ -1956,6 +1969,34 @@
     M.inside = inside;
     site.root.add(G);
     G.updateMatrixWorld(true);
+    if (M._pendingDoors && M._pendingDoors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
+      const D = CBZ.cityUnitDoors;
+      for (const pd of M._pendingDoors) {
+        const wp = WL(pd.lotPt[0], pd.lotPt[1]);
+        const dRec = D.add({
+          id: "motel:" + pd.label.toLowerCase() + ":" + Math.round(wp.x * 10) + ":" + Math.round(wp.z * 10),
+          label: pd.label, x: wp.x, z: wp.z, floorY: site.gy + SL, col: pd.col,
+          dirX: si, dirZ: co, runX: Math.abs(si) > 0.5, w: pd.w, h: pd.h, hex: pd.hex, hinge: -1, side: 1,
+          root: G, free: false,
+          leaf: function (Lw, Hh, hf) {
+            const grp = new THREE.Group();
+            const G0 = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+            if (G0) {
+              const wm = new THREE.Mesh(G0.wood, new THREE.MeshLambertMaterial({ color: pd.hex }));
+              const bm = new THREE.Mesh(G0.brass, new THREE.MeshLambertMaterial({ color: 0xc9a45a }));
+              wm.receiveShadow = true; bm.receiveShadow = true;
+              grp.add(wm, bm);
+            } else {
+              const m = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.045), new THREE.MeshLambertMaterial({ color: pd.hex }));
+              m.position.set(Lw / 2, Hh / 2, 0); grp.add(m);
+            }
+            return grp;
+          },
+        });
+        if (dRec) M.doors.push(dRec);
+      }
+      M._pendingDoors = [];
+    }
     const C = (CBZ.colliders = CBZ.colliders || []), P = (CBZ.platforms = CBZ.platforms || []);
     for (const c of cols) C.push(c);
     for (const p of plats) P.push(p);
@@ -2016,6 +2057,9 @@
     const C = CBZ.colliders || [], P = CBZ.platforms || [];
     for (const c of M.cols) { const i = C.indexOf(c); if (i >= 0) C.splice(i, 1); }
     for (const p of M.plats) { const i = P.indexOf(p); if (i >= 0) P.splice(i, 1); }
+    if (M.doors && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) {
+      for (const d of M.doors) CBZ.cityUnitDoors.remove(d);
+    }
     if (M.group.parent) M.group.parent.remove(M.group);
     for (const geo of M.own.geos) { try { geo.dispose(); } catch (e) {} }
     if (M.stand) for (const geo of M.stand.own.geos) { try { geo.dispose(); } catch (e) {} }

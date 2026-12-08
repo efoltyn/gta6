@@ -136,7 +136,7 @@
       },
     };
     return {
-      B: B, pen: pen, signs: signs, ctx: ctx, P: P, F: F,
+      B: B, pen: pen, signs: signs, ctx: ctx, P: P, F: F, group: group, toWorld: toWorld, cols: cols,
       mat: function (key, m) { own[key] = m; },
       // a repeated prop: draw it once with fn(pen) in its own frame, then
       // stand it at every [x, z, y, yaw] of `list` (the group's frame)
@@ -419,7 +419,12 @@
     // hall (city/garrison.js stands the armourer at X -5, Z 9.6), its own
     // steel door from the corridor, and the racks and ammunition inside
     wallZ(job, -5.4, 0, 10.4, H0, [{ a: 7.6, b: 9.0, y0: 1.0, y1: 2.0, solid: true }]);
-    wallX(job, 10.4, -hw, -5.4, H0, [{ a: -8.6, b: -7.6, solid: true }]);              // the steel door is kept locked
+    const armLive = job.toWorld ? {
+      root: job.group, toWorld: job.toWorld, cols: job.cols,
+      id: "hq-armoury", label: "Armoury", hex: 0x55604a,
+      free: function () { const r = CBZ.game && CBZ.game.career; return r === "military" || r === "general" || r === "president"; },
+    } : null;
+    wallX(job, 10.4, -hw, -5.4, H0, [{ a: -8.6, b: -7.6, solid: !armLive }]);
     prop(job, -5.4, 8.3, -Math.PI / 2, function (p) {
       p.box("steel", 1.4, 0.05, 0.62, 0, 1.0, 0.0);                                         // the counter, through the wall
       p.box("steel", 1.36, 0.96, 0.04, 0, 0.5, -0.28);
@@ -427,7 +432,7 @@
       p.box("steel", 1.4, 0.05, 0.05, 0, 1.98, 0.0);
       p.box("paper", 0.3, 0.02, 0.22, 0.3, 1.035, 0.15);                                   // the issue book
     });
-    pen.push(-8.1, 0, 10.4, Math.PI); job.F.staffDoor(pen, job.signs, 0, 1.0, "ARMOURY", false); pen.pop();
+    pen.push(-8.1, 0, 10.4, Math.PI); job.F.staffDoor(pen, job.signs, 0, 1.0, "ARMOURY", false, armLive); pen.pop();
     for (let i = 0; i < 4; i++) prop(job, -hw + 0.25, 1.4 + i * 2.0, Math.PI / 2, function (p) { rifleRack(p, 10); }, 1.6, 0.36, 1.1);
     for (let i = 0; i < 3; i++) prop(job, -10.2 - i * 2.1, 10.1, Math.PI, function (p) { rifleRack(p, 10); }, 1.6, 0.36, 1.1);
     prop(job, -11.5, 5.0, 0, function (p) { p.push(0, 0, -0.28); ammoShelf(p, 7); p.pop(); p.push(0, 0, 0.28, Math.PI); ammoShelf(p, 11); p.pop(); }, 1.85, 1.05, 2.0);

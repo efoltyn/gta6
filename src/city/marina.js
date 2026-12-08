@@ -1564,11 +1564,7 @@
           frame.push(K.put(new THREE.BoxGeometry(GL, 0.12, 0.14), (g0 + g1) / 2, Y + 0.06, zf));
           frame.push(K.put(new THREE.BoxGeometry(GL, 0.1, 0.14), (g0 + g1) / 2, Y + BH - 0.5, zf));
         }
-        // the staff door in the back wall, onto the yard side of the quay
-        if (!LITE) {
-          frame.push(K.put(new THREE.BoxGeometry(0.06, 2.25, 1.16), xb - 0.03, Y + 1.12, bz - BD / 4));
-          lit.push(K.put(new THREE.BoxGeometry(0.03, 0.2, 0.3), xb - 0.05, Y + 2.55, bz - BD / 4));
-        }
+        // solid back wall onto the yard side of the quay (no fake glued staff door)
         solid(xb + T / 2, bz, T, BD, null, 0, Y + BH);
         if (useRealGlass) {
           if (PIER > 0) for (const sg of [-1, 1]) solid(xb + PIER / 2, bz + sg * (BD / 2 - T / 2), PIER, T, null, 0, Y + BH);

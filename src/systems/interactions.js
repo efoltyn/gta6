@@ -461,24 +461,38 @@
     const e = cam.matrixWorld.elements;
     return (at.x - e[12]) * _cf.x + (at.y - e[13]) * _cf.y + (at.z - e[14]) * _cf.z > 0.05;
   }
-  /* NEVER UNDER A CONTROL. A lone pill pinned low on the glass (a thing on
-     the floor in first person) could land under the weapon bar, the fire
-     cluster or the hotbar and be there but untappable and unseen. It lifts
-     straight up, just clear of whatever it would sit under. */
+  /* NEVER UNDER A CONTROL OR OVER THE PLAYER. A lone pill pinned low on the
+     glass could land under the weapon bar, the fire cluster, the hotbar, or
+     on top of the third-person player character. Shift it clear. */
   function clearHud(p, sx, sy) {
     const obs = hudObstacles(onTouch());
+    const pr = playerScreenRect(8);
+    if (pr) obs.push(pr);
     if (!obs.length) return;
+    const W = window.innerWidth || 800, H = window.innerHeight || 600;
     for (let k = 0; k < 4; k++) {
       const r = p.wrap.getBoundingClientRect();
       if (r.width < 2) return;
-      let lift = 0;
+      let hitP = false, lift = 0;
+      if (pr && r.left < pr.r + 4 && r.right > pr.l - 4 && r.top < pr.b + 4 && r.bottom > pr.t - 4) {
+        hitP = true;
+        // prefer stepping horizontally past the player's nearer clear side
+        const rw = r.width;
+        const rightX = Math.ceil(pr.r + 12 + rw / 2);
+        const leftX = Math.floor(pr.l - 12 - rw / 2);
+        const canR = rightX + rw / 2 <= W - 8, canL = leftX - rw / 2 >= 8;
+        if (canR && (!canL || Math.abs(rightX - sx) <= Math.abs(leftX - sx))) sx = rightX;
+        else if (canL) sx = leftX;
+        else lift = Math.max(lift, r.bottom - pr.t + 8);
+      }
       for (let i = 0; i < obs.length; i++) {
         const o = obs[i];
+        if (o === pr) continue;
         if (r.left < o.r + 4 && r.right > o.l - 4 && r.top < o.b + 4 && r.bottom > o.t - 4) lift = Math.max(lift, r.bottom - o.t + 6);
       }
-      if (lift <= 0 || sy - lift < 8) return;
-      sy -= Math.ceil(lift);
-      moveTo(p, sx, sy);
+      if (!hitP && lift <= 0) return;
+      if (lift > 0 && sy - lift >= 8) sy -= Math.ceil(lift);
+      moveTo(p, Math.max(8, Math.min(W - 8, sx)), Math.max(8, Math.min(H - 8, sy)));
     }
   }
   function moveTo(p, x, y) {
@@ -538,6 +552,76 @@
     return { l: l, t: t, r: r, b: b };
   }
   CBZ.prisonScreenRect = screenRect;
+
+  /* THE PLAYER'S OWN SILHOUETTE ON SCREEN (third-person). Interaction cards,
+     verb columns and world-pinned prompts MUST NEVER cover the player's body
+     or aimed weapon (especially during over-the-shoulder robberies). Returns
+     { l, t, r, b, x, y, w, h } in CSS px, or null in first-person / driving /
+     when the player rig is hidden or off-screen. */
+  const _plV = new THREE.Vector3(), _plC = new THREE.Vector3(), _plMid = new THREE.Vector3();
+  function playerScreenRect(pad) {
+    const cam = CBZ.camera, P = CBZ.player;
+    if (!cam || !P || !P.pos || P.dead || P.driving || P._aircraft) return null;
+    const w = window.innerWidth || 800, h = window.innerHeight || 600;
+    const p = pad == null ? 8 : pad;
+    if (CBZ.fps && CBZ.fps.active) {
+      if (CBZ.cityHasGun && CBZ.cityHasGun()) {
+        const l = Math.max(0, Math.round(w * 0.56 - p));
+        const t = Math.max(0, Math.round(h * 0.68 - p));
+        const r = Math.min(w, Math.round(w * 0.80 + p));
+        return { l: l, t: t, r: r, b: h, x: l, y: t, w: r - l, h: h - t };
+      }
+      return null;
+    }
+    const rig = CBZ.playerChar && CBZ.playerChar.group;
+    if (rig && rig.visible === false) return null;
+    cam.updateMatrixWorld();
+    const base = (rig && rig.position) ? rig.position : P.pos;
+    const bx = base.x, by = base.y, bz = base.z;
+    const H = P.crouch ? 1.38 : 1.94, R = 0.44;
+    const nearZ = -((cam.near || 0.1) + 0.06);
+    const inv = cam.matrixWorldInverse;
+    _plMid.set(bx, by + H * 0.56, bz).applyMatrix4(inv);
+    let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity, n = 0;
+    const addPt = function (wx, wy, wz) {
+      _plV.set(wx, wy, wz).applyMatrix4(inv);
+      // clip points behind/near the camera plane along the segment to torso center
+      if (_plV.z > nearZ) {
+        if (_plMid.z >= nearZ) return;
+        const denom = _plV.z - _plMid.z;
+        if (Math.abs(denom) < 1e-5) return;
+        const k = (nearZ - _plMid.z) / denom;
+        _plV.lerpVectors(_plMid, _plV, Math.max(0, Math.min(1, k)));
+      }
+      _plC.copy(_plV).applyMatrix4(cam.projectionMatrix);
+      const sx = (_plC.x * 0.5 + 0.5) * w, sy = (-_plC.y * 0.5 + 0.5) * h;
+      if (!isFinite(sx) || !isFinite(sy)) return;
+      if (sx < l) l = sx; if (sx > r) r = sx; if (sy < t) t = sy; if (sy > b) b = sy;
+      n++;
+    };
+    const ys = [by + 0.04, by + H * 0.55, by + H];
+    for (let yi = 0; yi < ys.length; yi++) {
+      const yy = ys[yi];
+      addPt(bx - R, yy, bz - R); addPt(bx + R, yy, bz - R);
+      addPt(bx - R, yy, bz + R); addPt(bx + R, yy, bz + R);
+    }
+    addPt(bx, by + H + 0.06, bz);
+    if (CBZ.cityHasGun && CBZ.cityHasGun() && CBZ.playerMuzzleWorld) {
+      try {
+        const mz = CBZ.playerMuzzleWorld();
+        if (mz && isFinite(mz.x)) {
+          addPt(mz.x, mz.y, mz.z);
+          addPt(mz.x, mz.y - 0.12, mz.z);
+        }
+      } catch (e) {}
+    }
+    if (!n) return null;
+    l = Math.max(0, l - p); t = Math.max(0, t - p);
+    r = Math.min(w, r + p); b = Math.min(h, b + p);
+    if (r - l < 4 || b - t < 4) return null;
+    return { l: l, t: t, r: r, b: b, x: l, y: t, w: r - l, h: b - t };
+  }
+  CBZ.playerScreenRect = playerScreenRect;
   function hits(a, b, pad) {
     pad = pad || 0;
     return a.l < b.r + pad && a.r > b.l - pad && a.t < b.b + pad && a.b > b.t - pad;
@@ -682,6 +766,8 @@
       bw = Math.max(bw, s.w); bh += s.h + (i ? gap : 0);
     }
     const obs = hudObstacles(touch);
+    const pr = playerScreenRect(10);
+    if (pr) obs.push(pr);
     // level with his upper body, kept on the glass
     const ty = Math.max(8, Math.min(H - 8 - bh, R.t + (R.b - R.t) * 0.1));
     const xOf = function (side) { return side > 0 ? R.r + SIDE_GAP : R.l - SIDE_GAP - bw; };
@@ -699,11 +785,20 @@
     let y = ty;
     const roomR = W - 8 - (R.r + SIDE_GAP), roomL = R.l - SIDE_GAP - 8;
     let free = fits(side);
+    if (!free && pr) {
+      // target is partly behind/beside the player: step cleanly past the outer
+      // edge of BOTH the target and the player at body height
+      const outR = Math.max(R.r, pr.r) + SIDE_GAP;
+      const outL = Math.min(R.l, pr.l) - SIDE_GAP - bw;
+      if (outR + bw <= W - 8 && clearOf({ l: outR, t: ty, r: outR + bw, b: ty + bh }, obs, 4)) { tx = outR; side = 1; free = true; }
+      else if (outL >= 8 && clearOf({ l: outL, t: ty, r: outL + bw, b: ty + bh }, obs, 4)) { tx = outL; side = -1; free = true; }
+    }
     if (!free) {
       // neither side has room for the whole column beside him: above him,
       // then below, then the roomier side clamped onto the glass
-      if (R.t - SIDE_GAP - bh >= 8) { y = R.t - SIDE_GAP - bh; tx = Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)); side = 0; }
-      else if (R.b + SIDE_GAP + bh <= H - 8) { y = R.b + SIDE_GAP; tx = Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)); side = 0; }
+      if (R.t - SIDE_GAP - bh >= 8 && (!pr || clearOf({ l: Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)), t: R.t - SIDE_GAP - bh, r: Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)) + bw, b: R.t - SIDE_GAP }, [pr], 4))) { y = R.t - SIDE_GAP - bh; tx = Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)); side = 0; }
+      else if (R.b + SIDE_GAP + bh <= H - 8 && (!pr || clearOf({ l: Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)), t: R.b + SIDE_GAP, r: Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)) + bw, b: R.b + SIDE_GAP + bh }, [pr], 4))) { y = R.b + SIDE_GAP; tx = Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)); side = 0; }
+      else if (pr && pr.t - SIDE_GAP - bh >= 8) { y = pr.t - SIDE_GAP - bh; tx = Math.max(8, Math.min(W - 8 - bw, (R.l + R.r) / 2 - bw / 2)); side = 0; }
       else { side = roomR >= roomL ? 1 : -1; tx = Math.max(8, Math.min(W - 8 - bw, xOf(side))); }
     }
     let x = tx;

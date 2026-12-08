@@ -474,7 +474,6 @@
             box(COL.shedRoof, x, QUAY_Y + 5.75, zf + sg * 0.12, 5.6, 0.5, 0.36);
             for (const gx of [-2.6, 2.6]) box(COL.grey, x + gx, QUAY_Y + 2.75, zf, 0.16, 5.5, 0.2);   // the guides
           }
-          box(COL.grey, s.x - s.w / 2 + 2.2, QUAY_Y + 1.05, sg < 0 ? z0 - 0.07 : z1 + 0.07, 1.0, 2.1, 0.14);  // the man door
         }
         pen.box("roofU", s.w - 0.4, 0.05, D - 0.4, s.x, Y + WH - 0.05, zc);                   // the roof's underside
         pen.box("conc", s.w - 0.5, 0.02, D - 0.5, s.x, Y + 0.012, zc);                        // the slab

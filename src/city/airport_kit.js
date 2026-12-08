@@ -2137,7 +2137,14 @@
       const bw = Math.min(16, W * 0.32), bd = 5, bh = 6.2, bx = W / 2 - 1.2 - bw / 2, bz = zB + 0.2 + bd / 2;
       pen.push(bx, 0, bz);
       pen.tbox("wall", bw, bh, 0.2, 0, bh / 2, -bd / 2 + 0.1);
-      for (const sx of [-1, 1]) pen.tbox("wall", 0.2, bh, bd, sx * (bw / 2 - 0.1), bh / 2, 0);
+      pen.tbox("wall", 0.2, bh, bd, bw / 2 - 0.1, bh / 2, 0);
+      // left end wall: solid on ground floor, real doorway opening on the upper floor at the stair landing
+      const zT0 = bd / 2 + 1.6 - 9 * 0.3 - 0.15 - 0.6;
+      const dZ0 = zT0 - 0.48, dZ1 = zT0 + 0.48;
+      pen.tbox("wall", 0.2, 3.12, bd, -bw / 2 + 0.1, 1.56, 0);
+      if (dZ0 > -bd / 2 + 0.05) pen.tbox("wall", 0.2, bh - 3.12, dZ0 + bd / 2, -bw / 2 + 0.1, 3.12 + (bh - 3.12) / 2, (-bd / 2 + dZ0) / 2);
+      if (bd / 2 - dZ1 > 0.05) pen.tbox("wall", 0.2, bh - 3.12, bd / 2 - dZ1, -bw / 2 + 0.1, 3.12 + (bh - 3.12) / 2, (dZ1 + bd / 2) / 2);
+      pen.tbox("wall", 0.2, bh - 5.22, dZ1 - dZ0, -bw / 2 + 0.1, 5.22 + (bh - 5.22) / 2, zT0);
       pen.tbox("wall", bw, 0.25, bd, 0, 3.0, 0);                                     // the office floor
       pen.tbox("wall", bw + 0.3, 0.2, bd + 0.3, 0, bh + 0.1, 0);                     // the lid
       // front, ground: wall in pieces round the stores door and the issue hatch
@@ -2147,7 +2154,7 @@
       pen.tbox("wall", 2.2, 1.0, 0.2, 1.5, 0.5, bd / 2 - 0.1);                       // under the hatch
       pen.tbox("wall", 2.2, 0.68, 0.2, 1.5, 2.54, bd / 2 - 0.1);                     // over it
       pen.tbox("wall", 0.5, 2.88, 0.2, 0.15, 1.44, bd / 2 - 0.1);                    // between them
-      pen.push(0, 0, bd / 2 - 0.1); P.fit.staffDoor(pen, null, -1.1, 0.96, null); pen.pop();
+      pen.push(0, 0, bd / 2 - 0.1); P.fit.staffDoor(pen, null, -1.1, 0.96, null, true); pen.pop();
       pen.box("steel", 2.3, 0.05, 0.5, 1.5, 1.02, bd / 2 + 0.1);                     // the hatch's counter
       for (let i = 0; i < 6; i++) pen.box("steel", 2.1, 0.1, 0.03, 1.5, 2.15 - i * 0.11, bd / 2 - 0.05);   // its shutter, half down
       for (const sx of [-1, 1]) pen.box("steel", 0.06, 1.2, 0.1, 1.5 + sx * 1.1, 1.6, bd / 2 - 0.05);
@@ -2184,12 +2191,22 @@
         }
         for (const lz of [zT - 0.55, zT + 0.55]) pen.box("steel", 0.08, 3.1, 0.08, sx0 - 0.45, 1.55, lz);
         pen.box("steel", 0.04, 1.0, 1.2, sx0 - 0.48, 3.6, zT);
-        pen.box("door", 0.05, 2.0, 0.9, -bw / 2 - 0.03, 4.12, zT);                     // the office door in the end wall
-        pen.box("frame", 0.08, 2.1, 0.06, -bw / 2 - 0.03, 4.17, zT - 0.48);
-        pen.box("frame", 0.08, 2.1, 0.06, -bw / 2 - 0.03, 4.17, zT + 0.48);
+        // real open office door at the top of the stairs, swung into the furnished upper office
+        pen.push(-bw / 2 + 0.1, 3.12, zT, -Math.PI / 2);
+        P.fit.staffDoor(pen, null, 0, 0.94, null, true);
+        pen.pop();
       }
       pen.pop();
-      cols.push([bx, bz, bw, bd, 0, 0, bh]);
+      // perimeter wall colliders + walkable upper office floor (replaces the solid block so both rooms are enterable)
+      cols.push([bx, bz - bd / 2 + 0.1, bw, 0.22, 0, 0, bh]);
+      cols.push([bx + bw / 2 - 0.1, bz, 0.22, bd, 0, 0, bh]);
+      cols.push([bx - bw / 2 + 0.1, bz, 0.22, bd, 0, 0, 3.12]);
+      if (dZ0 > -bd / 2 + 0.05) cols.push([bx - bw / 2 + 0.1, bz + (-bd / 2 + dZ0) / 2, 0.22, dZ0 + bd / 2, 0, 3.12, bh]);
+      if (bd / 2 - dZ1 > 0.05) cols.push([bx - bw / 2 + 0.1, bz + (dZ1 + bd / 2) / 2, 0.22, bd / 2 - dZ1, 0, 3.12, bh]);
+      cols.push([bx - bw / 4 - 0.8, bz + bd / 2 - 0.1, bw * 0.5 - 1.6, 0.22, 0, 0, 3.12]);
+      cols.push([bx + bw / 4 - 0.3, bz + bd / 2 - 0.1, bw * 0.5 + 0.6, 0.22, 0, 0, 3.12]);
+      cols.push([bx, bz + bd / 2 - 0.1, bw, 0.22, 0, 3.12, bh]);
+      hplats.push([bx, bz, bw - 0.25, bd - 0.25, 0.06 + 3.13]);
       // --- parts racking along the back wall: uprights, beams, decks, crates
       // (beside the stores, with the bench and the tool cabinets: one working corner, not strung along the wall)
       const rn = W > 60 ? 5 : 3, rx0 = bx - bw / 2 - 3.6 - rn * 2.8;
@@ -2451,7 +2468,7 @@
       const nw = Math.max(2, Math.round((hA - dB) / 2.4));
       for (let i = 0; i <= nw; i++) pen.box("frame", 0.1, oh - 1.6, 0.17, dB + 0.05 + i * (hA - dB - 0.1) / nw, 1.0 + (oh - 1.6) / 2, fz);
       pen.box("glass", hA - dB - 0.1, oh - 1.6, 0.04, (dB + hA) / 2, 1.0 + (oh - 1.6) / 2, fz);
-      pen.push(0, 0, fz); P.fit.staffDoor(pen, null, (dA + dB) / 2, 0.96, null); pen.pop();
+      pen.push(0, 0, fz); P.fit.staffDoor(pen, null, (dA + dB) / 2, 0.96, null, true); pen.pop();
       for (const hx of [hA, hB]) pen.box("frame", 0.1, oh - 1.6, 0.17, hx, 1.0 + (oh - 1.6) / 2, fz);
       pen.box("steel", hB - hA, 0.05, 0.55, (hA + hB) / 2, 1.02, fz + 0.1);           // the counter at the hatch
       for (let i = 0; i < nw; i++) {
@@ -3138,12 +3155,12 @@
       dark.push(at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 2.26, HD / 2 - 0.05), at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 1.13, HD / 2 - 0.05));
       steel.push(at(new THREE.BoxGeometry(HW - 1.0, 0.04, 0.32), 0, 1.14, HD / 2 + 0.14));
       for (const sx of [-1, 1]) steel.push(at(new THREE.BoxGeometry(0.03, 0.2, 0.26), sx * (HW / 2 - 0.7), 1.03, HD / 2 + 0.12));
-      // the door in the side: frame, leaf, kick plate, handle, a step
+      // the door in the side: frame, leaf swung open inward so the furnished office is enterable, step
       for (const dz of [-0.5, 0.5]) dark.push(at(new THREE.BoxGeometry(0.14, 2.1, 0.06), -HW / 2 + 0.05, 1.17, -HD / 2 + 1.2 + dz));
       dark.push(at(new THREE.BoxGeometry(0.14, 0.06, 1.06), -HW / 2 + 0.05, 2.22, -HD / 2 + 1.2));
-      doorG.push(at(new THREE.BoxGeometry(0.05, 2.04, 0.94), -HW / 2 + 0.05, 1.14, -HD / 2 + 1.2));
-      steel.push(at(new THREE.BoxGeometry(0.008, 0.2, 0.86), -HW / 2 + 0.02, 0.26, -HD / 2 + 1.2));
-      steel.push(at(new THREE.BoxGeometry(0.06, 0.03, 0.14), -HW / 2 - 0.01, 1.12, -HD / 2 + 0.88));
+      doorG.push(at(new THREE.BoxGeometry(0.94, 2.04, 0.05), -HW / 2 + 0.54, 1.14, -HD / 2 + 0.76));
+      steel.push(at(new THREE.BoxGeometry(0.86, 0.2, 0.008), -HW / 2 + 0.54, 0.26, -HD / 2 + 0.79));
+      steel.push(at(new THREE.BoxGeometry(0.14, 0.03, 0.06), -HW / 2 + 0.88, 1.12, -HD / 2 + 0.8));
       wallG.push(at(boxM(0.5, 0.12, 1.1, 1), -HW / 2 - 0.3, 0.06, -HD / 2 + 1.2));
       // the roof, its fascia and the sign, the unit on top
       dark.push(at(boxM(HW + 0.9, 0.14, HD + 0.9, 1), 0, HH + 0.19, 0));
@@ -3182,8 +3199,14 @@
       addMerged(g, wallG, P.cladMat(0x8e969d), { cast: true });
       addMerged(g, woodG, P.woodMat(0xa68461), {});
       addMerged(g, doorG, cmat(0x4f6274), {});
-      // colliders: the walls (the door stays shut) so the room is a room
-      cols.push([hx, hz - HD / 2 + 0.05, HW, 0.2, 0, 0, HH], [hx, hz + HD / 2 - 0.05, HW, 0.2, 0, 0, HH], [hx - HW / 2 + 0.05, hz, 0.2, HD, 0, 0, HH], [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]);
+      // colliders: perimeter walls with the west side doorway [-HD/2 + 0.7, -HD/2 + 1.7] open
+      cols.push(
+        [hx, hz - HD / 2 + 0.05, HW, 0.2, 0, 0, HH],
+        [hx, hz + HD / 2 - 0.05, HW, 0.2, 0, 0, HH],
+        [hx - HW / 2 + 0.05, hz - HD / 2 + 0.35, 0.2, 0.7, 0, 0, HH],
+        [hx - HW / 2 + 0.05, hz + HD / 2 - (HD - 1.7) / 2, 0.2, HD - 1.7, 0, 0, HH],
+        [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]
+      );
     }
     addMerged(g, steel, P.steelMat(0x8e969d), { cast: true });
     addMerged(g, roof, P.cladMat(0xdfe2e4), { cast: true });
@@ -4319,7 +4342,7 @@
     const gateSeatRecs = [];
     const doors = CBZ.cityDoorsGet ? CBZ.cityDoorsGet() : null;
     const tctx = {
-      F: F, root: root,
+      F: F, root: root, toW: toW,
       solid: function (lx, lz, w, d, y0, y1) { solid(lx, lz, w, d, y0, y1); },
       plat: function (lx, lz, w, d, top) { plat(lx, lz, w, d, top); },
       glass: CBZ.addBreakableGlass ? function (grp, lx, ly, lz, w, h, d, o) {

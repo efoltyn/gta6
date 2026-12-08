@@ -971,7 +971,9 @@
     if (!mat) return;
     // the shell course under a facade skin is never seen: the pieces wear the
     // skin of the struck face (buildings.js CBZ.citySkin)
-    const bld = c.ref.parent && c.ref.parent.userData && c.ref.parent.userData.bld;
+    let par = c.ref.parent;
+    while (par && par.name === "cbz-hidden-bin") par = par.parent;
+    const bld = par && par.userData && par.userData.bld;
     if (bld && CBZ.cityIsShellMat && CBZ.citySkin && CBZ.cityIsShellMat(bld, mat)) {
       const sk = CBZ.citySkin(bld, x, z);
       if (sk) mat = sk;

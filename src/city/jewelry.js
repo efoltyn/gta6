@@ -321,7 +321,7 @@
                     minZ: anchor.z - gdA / 2 - 0.04, maxZ: anchor.z + gdA / 2 + 0.04, y0: FY - 0.1, y1: FY + DECK + GLASS_H };
       CBZ.colliders.push(col); S.cols.push(col);
 
-      const cs = { idx, store: S, x: anchor.x, z: anchor.z, tier: anchor.tier | 0, vault,
+      const cs = { idx, store: S, x: anchor.x, z: anchor.z, ay: FY + DECK + GLASS_H * 0.55, ar: 0.15, tier: anchor.tier | 0, vault,
                    pane, pieces: [], smashed: false, charged: false, restockT: 0 };
       const slots = STOCK[anchor.stock != null ? anchor.stock : Math.min(idx, STOCK.length - 1)] || [];
       const resolved = [];

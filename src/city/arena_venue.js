@@ -1920,7 +1920,10 @@ CBZ.arenaVenue = {
           put(pool, { x: bx - f, y: PY + y, z: bz + l, sx: d, sy: h, sz: w });
         };
         TB("concrete", 0, 0.1, 0, 3.6, 0.2, 3.6);                      // plinth
-        TB("panel", -1.65, 1.6, 0, 0.1, 2.8, 3.4);                     // back wall
+        // back wall split around the staff doorway (l = 0.12..1.08, y = 0.2..2.22)
+        TB("panel", -1.65, 1.6, -0.79, 0.1, 2.8, 1.82);                // back wall left of door
+        TB("panel", -1.65, 1.6, 1.39, 0.1, 2.8, 0.62);                 // back wall right of door
+        TB("panel", -1.65, 2.61, 0.6, 0.1, 0.78, 0.96);                // header above door
         for (var e = -1; e <= 1; e += 2) {
           TB("panel", 0, 1.6, e * 1.65, 3.4, 2.8, 0.1);                // side walls
           TB("glass", 0.3, 1.75, e * 1.71, 1.6, 0.9, 0.02);            // side window
@@ -1950,12 +1953,20 @@ CBZ.arenaVenue = {
         TB("dark", 0.3, 3.08, 0, 4.0, 0.14, 3.9);                      // canopy
         TB("steel", 2.28, 3.0, 0, 0.06, 0.26, 3.9);                    // fascia
         TB("glass", 0.0, 3.02, 0, 3.2, 0.02, 3.2);                     // rooflight under the canopy
-        TB("panel", -1.73, 1.12, 0.6, 0.06, 2.14, 1.02);               // staff door: frame
-        TB("steel", -1.76, 1.1, 0.6, 0.04, 2.0, 0.88);                 //   leaf
-        TB("rail", -1.8, 1.05, 0.25, 0.08, 0.04, 0.04);                //   handle
+        TB("panel", -1.65, 1.21, 0.09, 0.14, 2.04, 0.06);              // staff door: jamb
+        TB("panel", -1.65, 1.21, 1.11, 0.14, 2.04, 0.06);              //   jamb
+        TB("panel", -1.65, 2.24, 0.6, 0.14, 0.06, 1.08);               //   head
+        TB("steel", -1.21, 1.2, 1.05, 0.88, 2.0, 0.04);                //   leaf swung open inward
+        TB("rail", -0.84, 1.15, 1.01, 0.04, 0.04, 0.08);               //   handle
         TB("lampbox", -0.8, 3.45, -0.6, 0.9, 0.6, 1.1);                // roof plant
         TB("steel", -0.8, 3.76, -0.6, 0.7, 0.03, 0.9);
-        solid(mx + 0.8, bz - 1.7, mx + 4.2, bz + 1.7, PY, PY + 3.4);
+        // Perimeter colliders + plinth floor so players can enter the furnished ticket booth
+        plat(bx - 1.8, bz - 1.8, bx + 1.8, bz + 1.8, PY + 0.2);
+        solid(bx - 1.72, bz - 1.7, bx - 1.58, bz + 1.7, PY, PY + 3.4);           // front glazed wall
+        solid(bx - 1.7, bz - 1.72, bx + 1.7, bz - 1.58, PY, PY + 3.4);           // south wall
+        solid(bx - 1.7, bz + 1.58, bx + 1.7, bz + 1.72, PY, PY + 3.4);           // north wall
+        solid(bx + 1.58, bz - 1.7, bx + 1.72, bz + 0.12, PY, PY + 3.4);          // back wall left of doorway
+        solid(bx + 1.58, bz + 1.08, bx + 1.72, bz + 1.7, PY, PY + 3.4);          // back wall right of doorway
       }
       var tixTex = ctex(512, 96, function (c, w, h) {
         c.fillStyle = "#111318"; c.fillRect(0, 0, w, h);

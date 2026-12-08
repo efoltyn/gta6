@@ -3212,7 +3212,9 @@
   // a toppling body ploughing into another building: it takes the hit too
   function neighbourHit(B, col, x, y, z, vn) {
     if (!col || vn < 2.5 || nowT - B.lastHit < 0.25) return;
-    const ref = col.ref, bld = ref && ref.parent && ref.parent.userData && ref.parent.userData.bld;
+    let par = col.ref && col.ref.parent;
+    while (par && par.name === "cbz-hidden-bin") par = par.parent;
+    const bld = par && par.userData && par.userData.bld;
     if (!bld || !bld.group) return;
     B.lastHit = nowT;
     const E = Math.min(80, 0.5 * B.mass * vn * vn / 1000 * 0.4);

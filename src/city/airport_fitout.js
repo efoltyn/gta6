@@ -192,14 +192,65 @@
     for (let i = 0; i < 4; i++) pen.box("wood", L, 0.035, 0.095, 0, 0.45, -0.168 + i * 0.112);
     pen.pop();
   }
-  // a staff door set into a real opening of the wall it stands in (frame +z = the public face)
-  function staffDoor(pen, signs, x, w, label, open) {
+  // a real swinging steel staff door leaf in leafGeometry's frame (x: 0..L from hinge, y: 0..H)
+  function steelDoorLeaf(Lw, Hh, hex) {
+    const grp = new THREE.Group();
+    const mDoor = cmat(hex != null ? hex : 0x5c646d);
+    const mSteel = cmat(0x9aa2aa);
+    const mFrame = cmat(0x2a2f36);
+    const mGlass = new THREE.MeshLambertMaterial({ color: 0x3b4d5a, transparent: true, opacity: 0.65 });
+    const addB = function (w, h, d, x, y, z, m) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      mesh.position.set(x, y, z); grp.add(mesh);
+    };
+    addB(Lw, Hh, 0.045, Lw / 2, Hh / 2, 0, mDoor);                                // main steel leaf
+    for (const s of [-1, 1]) addB(Lw - 0.08, 0.22, 0.008, Lw / 2, 0.14, s * 0.025, mSteel); // kick plates
+    addB(0.16, 0.5, 0.052, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mGlass);        // vision panel
+    addB(0.2, 0.54, 0.048, Lw * 0.34, Math.min(1.5, Hh - 0.36), 0, mFrame);
+    for (const s of [-1, 1]) {
+      addB(0.04, 0.16, 0.012, Lw - 0.1, 1.02, s * 0.028, mSteel);                  // lock plate
+      addB(0.13, 0.024, 0.024, Lw - 0.15, 1.04, s * 0.05, mSteel);                 // lever handle
+    }
+    return grp;
+  }
+  // a staff door set into a real opening of the wall it stands in (frame +z = the public face).
+  // Pass `live` ({ root, toWorld, free, label, hex, cols, id }) to mount a real
+  // swinging CBZ.cityUnitDoors door instead of a static shut leaf.
+  function staffDoor(pen, signs, x, w, label, open, live) {
     w = w || 0.95;
     pen.push(x, 0, 0);
     for (const s of [-1, 1]) pen.box("frame", 0.06, 2.12, 0.34, s * (w / 2 + 0.01), 1.06, 0);
     pen.box("frame", w + 0.08, 0.06, 0.34, 0, 2.13, 0);
     for (const hy of [0.3, 1.05, 1.85]) pen.cyl("steel", 0.012, 0.012, 0.1, w / 2 - 0.015, hy, 0.085, 6);   // hinges
-    if (label) signs.put(pen, label, 0, 2.36, 0.2, 0.9, 0);
+    if (label && signs) signs.put(pen, label, 0, 2.36, 0.2, 0.9, 0);
+    const D = live && CBZ.cityUnitDoors;
+    if (live && D && D.add && live.toWorld) {
+      const p0 = pen.pt(0, 0, 0), pR = pen.pt(1, 0, 0), pB = pen.pt(0, 0, -1);
+      const w0 = live.toWorld(p0[0], p0[2]), wR = live.toWorld(pR[0], pR[2]), wB = live.toWorld(pB[0], pB[2]);
+      let ux = wR.x - w0.x, uz = wR.z - w0.z;
+      const uL = Math.hypot(ux, uz) || 1; ux /= uL; uz /= uL;
+      const bx = wB.x - w0.x, bz = wB.z - w0.z;
+      const nx = -uz, nz = ux;
+      const swingSide = (bx * nx + bz * nz) >= 0 ? 1 : -1;
+      const fy = (w0.y != null ? w0.y : 0) + p0[1];
+      const hw = (Math.abs(ux) * w + Math.abs(uz) * 0.18) / 2;
+      const hd = (Math.abs(uz) * w + Math.abs(ux) * 0.18) / 2;
+      const col = { minX: w0.x - hw, maxX: w0.x + hw, minZ: w0.z - hd, maxZ: w0.z + hd, y0: fy, y1: fy + 2.12, door: true };
+      if (CBZ.colliders) CBZ.colliders.push(col);
+      if (live.cols) live.cols.push(col);
+      D.add({
+        id: (live.id || "staff-door") + ":" + Math.round(w0.x * 10) + ":" + Math.round(w0.z * 10) + ":" + Math.round(fy * 10),
+        label: live.label || label || "Staff Door",
+        x: w0.x, z: w0.z, floorY: fy, col: col,
+        dirX: ux, dirZ: uz, runX: Math.abs(ux) > 0.5,
+        w: w, h: 2.1, hex: live.hex != null ? live.hex : 0x5c646d,
+        hinge: 1, side: swingSide, root: live.root || CBZ.scene,
+        free: live.free !== undefined ? live.free : true,
+        leaf: function (Lw, Hh) { return steelDoorLeaf(Lw, Hh, live.hex); },
+      });
+      pen.pop();
+      return;
+    }
     // the leaf hangs on the +x jamb; open, it stands back into the room behind
     pen.push(w / 2 - 0.02, 0, 0.05, open ? -1.75 : 0);
     const c = -w / 2 + 0.02;
@@ -653,9 +704,14 @@
   }
   function cafe(pen, ctx, signs, o) {
     const W = o.w || 9, roomD = o.room == null ? 2.6 : o.room, H = 2.9;
-    // the back wall with the door to the store room, and the room itself
-    wall(pen, ctx, -W / 2, W / 2, H, 0.15, [{ a: W / 2 - 1.5, b: W / 2 - 0.5, y0: 0, y1: 2.16, solid: true }]);
-    staffDoor(pen, signs, W / 2 - 1.0, 0.95, "STAFF");
+    // the back wall with a real door ONLY when there is a store room behind it
+    if (roomD > 0) {
+      const liveDoor = ctx && ctx.toW ? { root: o.root || ctx.F, toWorld: ctx.toW, free: true, id: "cafe-staff", label: "Staff Room" } : null;
+      wall(pen, ctx, -W / 2, W / 2, H, 0.15, [{ a: W / 2 - 1.5, b: W / 2 - 0.5, y0: 0, y1: 2.16, solid: !liveDoor }]);
+      staffDoor(pen, signs, W / 2 - 1.0, 0.95, "STAFF", false, liveDoor);
+    } else {
+      wall(pen, ctx, -W / 2, W / 2, H, 0.15, []);
+    }
     if (roomD > 0) {
       pen.push(0, 0, -roomD); wall(pen, ctx, -W / 2, W / 2, H, 0.15); pen.pop();
       for (const s of [-1, 1]) { pen.push(s * (W / 2 - 0.075), 0, -roomD / 2, Math.PI / 2); wall(pen, ctx, -roomD / 2, roomD / 2, H, 0.15); pen.pop(); }
@@ -912,11 +968,12 @@
     function upper(x, z, ry) { return pen.push(x, UY, z, ry); }
 
     /* ---- 1. THE BACK WALL: the public hall in front, staff and bags behind ---- */
+    const liveStaff = ctx && ctx.toW ? { root: ctx.F || G, toWorld: ctx.toW, free: true, id: "term-staff", label: "Baggage Hall" } : null;
     {
       const ops = [];
       for (const s of pl.islands) {
         ops.push({ a: s.x - 0.5, b: s.x + 0.5, y0: 0.14, y1: 0.92, solid: true, belt: true });
-        for (const sg of [-1, 1]) ops.push({ a: s.x + sg * 1.05 - 0.5, b: s.x + sg * 1.05 + 0.5, y0: 0, y1: 2.16, solid: true, door: "STAFF ONLY" });
+        for (const sg of [-1, 1]) ops.push({ a: s.x + sg * 1.05 - 0.5, b: s.x + sg * 1.05 + 0.5, y0: 0, y1: 2.16, solid: !liveStaff, door: "STAFF ONLY" });
       }
       const ph = Math.min(2.9, GH - 0.5);
       for (const p of arr.portals) ops.push({ a: p[0], b: p[1], y0: 0, y1: ph, portal: true });
@@ -929,7 +986,7 @@
       wall(pen, ctx, x0 + 0.2, x1 - 0.2, GH, 0.3, ops);
       for (const op of ops) {
         const m = (op.a + op.b) / 2;
-        if (op.door) staffDoor(pen, signs, m, 0.96, op.door);
+        if (op.door) staffDoor(pen, signs, m, 0.96, op.door, false, liveStaff);
         else if (op.belt) { pen.push(m, 0, 0); hatch(pen, op.b - op.a, op.y0, op.y1); pen.pop(); }
         else if (op.portal) {
           for (const s of [-1, 1]) pen.box("steel", 0.12, ph, 0.4, m + s * (op.b - op.a) / 2, ph / 2, 0);
@@ -1064,11 +1121,11 @@
           bagCart(pen, ctx, i * 3 + 1);
           pen.pop();
         }
-        // the wall that closes reclaim at the core, with the plant room's door in it
+        // the wall that closes reclaim at the core, with a real staff door in it
         const wl = zb - z0 - 0.3;
         ground(arr.x0 - 0.15, z0 + 0.3 + wl / 2, Math.PI / 2);
-        wall(pen, ctx, -wl / 2, wl / 2, GH, 0.3, [{ a: wl / 2 - 3.2, b: wl / 2 - 2.2, y0: 0, y1: 2.16, solid: true }]);
-        staffDoor(pen, signs, wl / 2 - 2.7, 0.96, "STAFF ONLY");
+        wall(pen, ctx, -wl / 2, wl / 2, GH, 0.3, [{ a: wl / 2 - 3.2, b: wl / 2 - 2.2, y0: 0, y1: 2.16, solid: !liveStaff }]);
+        staffDoor(pen, signs, wl / 2 - 2.7, 0.96, "STAFF ONLY", false, liveStaff ? Object.assign({}, liveStaff, { id: "term-plant", label: "Service Hall" }) : null);
         pen.pop();
       } else {
         // one level: reclaim is a room off the hall, walled from the lounge; the bags come through the outer wall
@@ -1102,7 +1159,7 @@
       hireDesks(pen, ctx, signs, 3);
       pen.pop();
       ground(hall.cafeX, zb + 0.15 + 2.75);
-      cafe(pen, ctx, signs, { w: hall.cafeW, room: 2.6, name: "CAFE" });
+      cafe(pen, ctx, signs, { w: hall.cafeW, room: 2.6, name: "CAFE", root: ctx.F || G });
       pen.pop();
       for (const bx of hall.boards) { ground(bx, hall.boardZ); flightBoard(pen, ctx, 4.6, true); pen.pop(); }
       if (two) {

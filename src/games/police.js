@@ -260,6 +260,7 @@
     if (venue.anchor && venue.anchor.bounds && CBZ.worldLayout && CBZ.worldLayout.reserve) {
       CBZ.worldLayout.reserve("pkg:precinct13", venue.anchor.bounds, { pad: 3, kind: "venue", source: "games/police" });
     }
+    if (V && V._kioskDoor && CBZ.cityUnitDoors && CBZ.cityUnitDoors.remove) CBZ.cityUnitDoors.remove(V._kioskDoor);
     V = { origin: venue.origin, _venue: venue, g: g, pending: [], specs: {}, staff: {}, decker: null, lou: null, wheel: null, rex: null,
       roster: null, rosterCanvas: null, rosterTex: null, plate: null, plateCanvas: null, plateTex: null,
       cageGate: null, fireDoor: null, cell: null, car: null, card: null, steak: null,
@@ -421,13 +422,12 @@
       });
       const pad = new THREE.Mesh(new THREE.PlaneGeometry(11, 11), new THREE.MeshLambertMaterial({ map: padTex }));
       pad.rotation.x = -Math.PI / 2; pad.position.set(0, WALL_H + 0.312, -5); pad.receiveShadow = true; g.add(pad);
-      // the stair hut in the back corner: block walls, a steel door, a flat cap
+      // the rooftop mechanical penthouse in the back corner: block walls, HVAC louvers, flat cap, solid collider
       W(12.6, WALL_H + 1.5, -16.6, 3.2, 2.4, 3.2, PAL.wall);
       W(12.6, WALL_H + 2.76, -16.6, 3.5, 0.12, 3.5, STONE);
-      W(12.6, WALL_H + 1.33, -14.97, 0.96, 2.06, 0.05, 0x4a525e, "metal");
-      W(12.6, WALL_H + 2.41, -14.97, 1.1, 0.08, 0.08, ALU, "metal");
-      for (const e of [-0.52, 0.52]) W(12.6 + e, WALL_H + 1.33, -14.97, 0.07, 2.1, 0.08, ALU, "metal");
-      W(12.96, WALL_H + 1.3, -14.93, 0.03, 0.14, 0.05, 0xb9bec4, "metal");
+      W(12.6, WALL_H + 1.65, -14.97, 1.8, 1.1, 0.06, 0x3b414a, "metal");
+      for (let li = 0; li < 5; li++) W(12.6, WALL_H + 1.25 + li * 0.2, -14.93, 1.64, 0.04, 0.05, ALU, "metal");
+      ctx.solid(11.0, -18.2, 14.2, -15.0, WALL_H + 0.3, WALL_H + 2.9);
       // edge lights at the pad's corners
       if (k) for (const ex of [-5.2, 5.2]) for (const ez of [-10.2, 0.2]) { k.frame(ex, 0, ez, 0); k.cyl(0, WALL_H + 0.36, 0, 0.07, 0.09, 0.1, 0x2a2d31, "metal", 0, 0, 0, 8); k.cyl(0, WALL_H + 0.44, 0, 0.05, 0.05, 0.06, 0x7fe8a8, "glow", 0, 0, 0, 8); }
     }
@@ -953,9 +953,37 @@
       W(18.51, 2.02, KZF + 0.02, 2.7, 0.2, 0.2, 0x3a3e46, "metal");                                  // the shutter's box
       for (const x of [17.16, 19.86]) W(x, KH / 2, KZF, 0.12, KH, 0.14, DARK);
       kw(KX0, KZF, 17.1, KZF, 2.1, KH, CLAD);                                                        // over his door
-      W(16.73, 1.05, KZF, 0.74, 2.1, 0.05, DARK, "gloss");                                           // his door
-      W(17.0, 1.02, KZF + 0.045, 0.03, 0.12, 0.05, TRIM, "metal");
-      ctx.solid(KX0, KZF - 0.06, 17.16, KZF + 0.06);
+      W(KX0 + 0.02, 1.05, KZF, 0.05, 2.1, 0.14, DARK);                                               // hinge jamb
+      const D = CBZ.cityUnitDoors;
+      const O = venue.origin || { x: 0, z: 0 };
+      if (V._kioskDoor && D && D.remove) D.remove(V._kioskDoor);
+      const kCol = ctx.solid(KX0, KZF - 0.06, 17.1, KZF + 0.06, 0, 2.1);
+      if (kCol) kCol.door = true;
+      if (D && D.add && kCol) {
+        V._kioskDoor = D.add({
+          id: "lous-kiosk:" + Math.round((O.x + 16.73) * 10) + ":" + Math.round((O.z + KZF) * 10),
+          label: "Lou's Kiosk",
+          x: O.x + 16.73, z: O.z + KZF, floorY: 0, col: kCol,
+          runX: true, w: 0.74, h: 2.1, hex: DARK, hinge: -1, side: -1,
+          root: g, free: false,
+          leaf: function (Lw, Hh, hf) {
+            const grp = new THREE.Group();
+            const G = D.leafGeometry ? D.leafGeometry(Lw, Hh, hf) : null;
+            if (G) {
+              const wm = new THREE.Mesh(G.wood, new THREE.MeshPhongMaterial({ color: DARK, specular: 0x2a2018, shininess: 24 }));
+              const bm = new THREE.Mesh(G.brass, new THREE.MeshPhongMaterial({ color: TRIM, specular: 0xffe6a8, shininess: 64 }));
+              grp.add(wm, bm);
+            } else {
+              const m = new THREE.Mesh(new THREE.BoxGeometry(Lw, Hh, 0.05), new THREE.MeshLambertMaterial({ color: DARK }));
+              m.position.set(Lw / 2, Hh / 2, 0); grp.add(m);
+            }
+            return grp;
+          },
+        });
+      } else {
+        W(16.73, 1.05, KZF, 0.74, 2.1, 0.05, DARK, "gloss");
+        W(17.0, 1.02, KZF + 0.045, 0.03, 0.12, 0.05, TRIM, "metal");
+      }
       W((KX0 + KX1) / 2 - 0.02, KH + 0.07, (KZ0 + KZF) / 2 + 0.5, KX1 - KX0 + 0.26, 0.14, KZF - KZ0 + 1.2, 0x24272c);   // the roof, out over the customer
       W((KX0 + KX1) / 2 - 0.02, KH - 0.04, KZF + 1.02, KX1 - KX0 + 0.26, 0.16, 0.06, TRIM, "metal");                    // its edge
       for (const x of [17.3, 20.7]) W(x, KH + 0.36, KZF + 0.7, 0.05, 0.5, 0.05, 0x3a3e46, "metal");                     // the sign's posts

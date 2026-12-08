@@ -1098,21 +1098,7 @@
     for (const p of b._posts || []) if ((p.k | 0) === k) occ.block({ x0: p.lx - 0.5, x1: p.lx + 0.5, z0: p.lz - 0.5, z1: p.lz + 0.5 });
     if (spec.cols !== false) blockCols(occ, b, F, R);
     if (late()) yield 0;
-    // ---- the staff door at the back (a shop with no back room)
-    if (spec.backDoor) {
-      const Fr = wallOf(R, "z1");
-      for (const t of [0.78, 0.22, 0.5]) {
-        const a = R.x0 + (R.x1 - R.x0) * t;
-        const use = Fr.rect(a - 0.65, a + 0.65, 0, 1.1);
-        if (!occ.free(use)) continue;
-        occ.block(use); D.claimed.push(use);
-        D.box(Fr, a, 0.03, 0, 1.06, 0.06, 2.18, 0x5a5650);                        // frame
-        D.box(Fr, a, 0.05, 0.02, 0.92, 0.04, 2.08, spec.doorCol || 0x8a8478);     // leaf
-        D.box(Fr, a + 0.36, 0.09, 1.0, 0.12, 0.04, 0.03, 0xc8ccd2);               // lever
-        D.box(Fr, a, 0.072, 1.5, 0.3, 0.004, 0.08, 0xe8e4da);                     // the push plate
-        break;
-      }
-    }
+    // (Do not glue a fake static staff door onto a solid back wall with no back room.)
     // ---- the venue's own pieces first (its test corner, its stations, its
     // seats), then the walls, the shop window, the centre round them
     if (typeof spec.extra === "function") {

@@ -276,7 +276,9 @@
     }
     if (a && cam && _v) {
       cam.updateMatrixWorld();
-      const person = W.cand.layers && W.cand.layers.indexOf("ped") >= 0;
+      const ls = W.cand.layers || [];
+      let person = false;
+      for (let i = 0; i < ls.length; i++) if (ls[i] === "ped" || ls[i] === "pedheld" || ls[i].indexOf("ped:") === 0) { person = true; break; }
       const foot = a.y - (person ? 1.2 : 0.9);
       const top = project(a.x, foot + (person ? 1.9 : 1.4), a.z, w, h);
       const hip = project(a.x, foot + (person ? 0.85 : 0.2), a.z, w, h);
@@ -293,9 +295,11 @@
     if (!root || !W.cand || !W.sizes || !CBZ.touchLayout) return;
     const w = window.innerWidth || 800, h = window.innerHeight || 600;
     const b = bodyRect(w, h);
+    const pr = CBZ.playerScreenRect ? CBZ.playerScreenRect(10) : null;
     const L = CBZ.touchLayout.verbColumn({
       W: w, H: h, sizes: W.sizes, gap: 8,
       body: { x: b.x, y: b.y, w: b.w, h: b.h }, anchor: { x: b.ax, y: b.ay },
+      player: pr ? { x: pr.l, y: pr.t, w: pr.w, h: pr.h } : null,
       avoid: W.avoid, prefer: W.side,
       margin: { top: 12, right: 12, bottom: CBZ.touchMode ? 24 : 12, left: 12 },
     });

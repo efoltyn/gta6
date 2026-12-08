@@ -998,15 +998,57 @@
      Touch never draws this card (the world is the button there). */
   const CARD_GAP = 10, CARD_EDGE = 8, CARD_SLIVER = 1.1;
   let cardW = 0, cardH = 0, cardX = NaN, cardY = NaN, cardHidden = false;
+  let cardSide = "", cardLastT = null, cardAudit = null;
   const _cv = window.THREE ? new THREE.Vector3() : null;
+  const _cv2 = window.THREE ? new THREE.Vector3() : null;
+  const CARD_HUD_SEL = "#cRadar, #hotbar, #cWpn, #cTopRight, #hudPauseBtn";
+  let cardHudCache = { t: 0, els: [] };
+  function isPedCand(c) {
+    const ls = c && c.layers;
+    if (!ls) return false;
+    for (let i = 0; i < ls.length; i++) {
+      const l = ls[i];
+      if (l === "ped" || l === "pedheld" || l.indexOf("ped:") === 0) return true;
+    }
+    return false;
+  }
+  function cardHudRects() {
+    const now = performance.now();
+    if (now - cardHudCache.t > 500) {
+      cardHudCache.t = now;
+      cardHudCache.els = Array.prototype.slice.call(document.querySelectorAll(CARD_HUD_SEL));
+    }
+    const out = [];
+    for (let i = 0; i < cardHudCache.els.length; i++) {
+      const el = cardHudCache.els[i];
+      if (!el || !el.isConnected) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      const cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.05) continue;
+      out.push({ l: r.left, t: r.top, r: r.right, b: r.bottom });
+    }
+    return out;
+  }
+  function rectOverlapArea(a, b, pad) {
+    if (!a || !b) return 0;
+    pad = pad || 0;
+    const ox = Math.min(a.r, b.r + pad) - Math.max(a.l, b.l - pad);
+    if (ox <= 0) return 0;
+    const oy = Math.min(a.b, b.b + pad) - Math.max(a.t, b.t - pad);
+    return oy > 0 ? ox * oy : 0;
+  }
+  function projPt(cam, x, y, z, w, h, out) {
+    out.set(x, y, z).project(cam);
+    if (!(out.z <= 1) || !isFinite(out.x) || !isFinite(out.y)) return null;
+    return { x: (out.x * 0.5 + 0.5) * w, y: (-out.y * 0.5 + 0.5) * h, ndcX: out.x, ndcY: out.y };
+  }
   function cardAnchor(c) {
     const a = anchorOf(c);
     if (!a) return null;
-    const person = !a.small && c.layers && (c.layers.indexOf("ped") >= 0 || c.layers.indexOf("pedheld") >= 0);
-    if (!person) return { x: a.x, y: a.y + (a.small ? a.small : 0.15), z: a.z, beside: false };
-    // a person: his shoulder on the camera's right, so the card reads beside him
-    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
-    return { x: a.x + Math.cos(yaw) * 0.42, y: a.y + 0.25, z: a.z - Math.sin(yaw) * 0.42, beside: true };
+    const person = !a.small && isPedCand(c);
+    if (!person) return { x: a.x, y: a.y, z: a.z, small: a.small || 0, beside: false, person: false };
+    return { x: a.x, y: a.y + 0.15, z: a.z, small: 0, beside: true, person: true, footY: a.y - 1.2 };
   }
   function cardVisible(v) {
     if (cardHidden === !v) return;
@@ -1015,38 +1057,156 @@
   }
   function placeCard() {
     if (CBZ.touchMode && cardX === cardX) unplaceCard();   // went touch: mobile.css docks it
-    if (!panel || !current || !shownRows.length || CBZ.touchMode || !econ()) return;
-    if (!panel.classList.contains("show")) return;
+    if (!panel || !current || !shownRows.length || CBZ.touchMode || !econ()) { cardAudit = null; return; }
+    if (!panel.classList.contains("show")) { cardAudit = null; return; }
     const cam = CBZ.camera;
     const isHeld = !!(current.held || current.kind === "pedheld");
     const a = cam && _cv ? cardAnchor(current) : null;
     const w = window.innerWidth || 800, h = window.innerHeight || 600;
     if (!cardW) { cardW = panel.offsetWidth || 180; cardH = panel.offsetHeight || 60; }
-    let x, y;
-    let off = true;
+    const pRect = CBZ.playerScreenRect ? CBZ.playerScreenRect(10) : null;
+    const hud = cardHudRects();
+    let x, y, chosenSide = "", tRect = null;
+    let off = true, cPt = null;
     if (a) {
       cam.updateMatrixWorld();
-      _cv.set(a.x, a.y, a.z).project(cam);
-      off = !(_cv.z <= 1) || Math.abs(_cv.x) > CARD_SLIVER || Math.abs(_cv.y) > CARD_SLIVER;
+      cPt = projPt(cam, a.x, a.y, a.z, w, h, _cv);
+      off = !cPt || Math.abs(cPt.ndcX) > CARD_SLIVER || Math.abs(cPt.ndcY) > CARD_SLIVER;
     }
+    const clampX = (vx) => Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, vx)));
+    const clampY = (vy) => Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, vy)));
+    const pickBest = (cands, prefX, prefY, avoidTarget) => {
+      let best = null, bestSc = Infinity;
+      const sameT = current && current.t === cardLastT;
+      for (let i = 0; i < cands.length; i++) {
+        const c = cands[i];
+        const cx0 = clampX(c.x), cy0 = clampY(c.y);
+        const r = { l: cx0, t: cy0, r: cx0 + cardW, b: cy0 + cardH };
+        const pOv = rectOverlapArea(r, pRect, 2);
+        const tOv = avoidTarget ? rectOverlapArea(r, tRect, 2) : 0;
+        let hOv = 0;
+        for (let k = 0; k < hud.length; k++) hOv += rectOverlapArea(r, hud[k], 4);
+        let sc = 0;
+        if (pOv > 0) sc += 1e7 + pOv * 1000;                  // NEVER cover the player if any clear spot exists
+        if (tOv > 0) sc += 2e4 + tOv * 40;                    // never block the gun or the person's face/torso
+        if (hOv > 0) sc += 4e3 + hOv * 12;                    // stay off HUD chrome
+        sc += Math.hypot(cx0 + cardW / 2 - prefX, cy0 + cardH / 2 - prefY) + (c.bias || 0);
+        if (sameT && cardSide && c.side === cardSide) sc -= 18; // mild stickiness prevents left/right jitter
+        if (sc < bestSc) { bestSc = sc; best = { x: cx0, y: cy0, side: c.side || "" }; }
+      }
+      return best;
+    };
     if (off) {
       // A person physically in your hands (shield / shoulder carry / drag) can sit
       // right against or behind the camera — NEVER hide their verbs; dock them
-      // cleanly on the right so you can always see what to do with your hostage.
-      if (!isHeld) { cardVisible(false); return; }
-      x = Math.round(Math.max(CARD_EDGE, w - cardW - 28));
-      y = Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, h * 0.52 - cardH / 2)));
-    } else {
-      const sx = (_cv.x * 0.5 + 0.5) * w, sy = (-_cv.y * 0.5 + 0.5) * h;
-      if (a.beside) {
-        x = sx + CARD_GAP; y = sy - cardH / 2;
-        if (x + cardW > w - CARD_EDGE) x = sx - CARD_GAP - cardW;   // no room on his right: the near side
-      } else {
-        x = sx - cardW / 2; y = sy - CARD_GAP - cardH;
+      // cleanly off the player so you can always see what to do with your hostage.
+      if (!isHeld) { cardVisible(false); cardAudit = null; return; }
+      const dockY = h * 0.48 - cardH / 2;
+      const dockCands = [
+        { x: w - cardW - 28, y: dockY, side: "right" },
+        { x: 28, y: dockY, side: "left", bias: 20 },
+        { x: w - cardW - 28, y: CARD_EDGE + 56, side: "right", bias: 30 },
+        { x: 28, y: CARD_EDGE + 56, side: "left", bias: 40 },
+      ];
+      if (pRect) {
+        dockCands.push({ x: pRect.r + CARD_GAP, y: dockY, side: "right", bias: 10 });
+        dockCands.push({ x: pRect.l - CARD_GAP - cardW, y: dockY, side: "left", bias: 15 });
       }
-      x = Math.round(Math.max(CARD_EDGE, Math.min(w - CARD_EDGE - cardW, x)));
-      y = Math.round(Math.max(CARD_EDGE, Math.min(h - CARD_EDGE - cardH, y)));
+      const b = pickBest(dockCands, w - cardW / 2 - 28, h * 0.48, false);
+      x = b.x; y = b.y; chosenSide = b.side;
+    } else {
+      const sx = cPt.x, sy = cPt.y;
+      const cands = [];
+      let prefX = sx, prefY = sy;
+      if (a.person) {
+        const topP = projPt(cam, a.x, a.footY + 1.92, a.z, w, h, _cv2);
+        const hipP = projPt(cam, a.x, a.footY + 0.72, a.z, w, h, _cv);
+        const topY = topP ? topP.y : (sy - 70);
+        const hipY = hipP ? hipP.y : (sy + 60);
+        const tall = Math.max(40, Math.min(h * 0.85, hipY - topY));
+        const half = Math.max(26, Math.min(130, tall * 0.36));
+        tRect = { l: sx - half, t: topY, r: sx + half, b: topY + tall };
+        const midY = topY + tall * 0.38 - cardH / 2;
+        prefX = tRect.r + CARD_GAP + cardW / 2; prefY = midY + cardH / 2;
+        cands.push({ x: tRect.r + CARD_GAP, y: midY, side: "right" });
+        cands.push({ x: tRect.l - CARD_GAP - cardW, y: midY, side: "left", bias: 8 });
+        cands.push({ x: tRect.r + CARD_GAP, y: topY, side: "right", bias: 14 });
+        cands.push({ x: tRect.l - CARD_GAP - cardW, y: topY, side: "left", bias: 18 });
+        cands.push({ x: sx - cardW / 2, y: topY - CARD_GAP - cardH, side: "above", bias: 34 });
+        if (pRect) {
+          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
+          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
+          const outT = Math.min(tRect.t, pRect.t) - CARD_GAP - cardH;
+          cands.push({ x: outR, y: midY, side: "right", bias: 4 });
+          cands.push({ x: outL, y: midY, side: "left", bias: 10 });
+          cands.push({ x: outR, y: topY, side: "right", bias: 14 });
+          cands.push({ x: outL, y: topY, side: "left", bias: 18 });
+          cands.push({ x: outR, y: CARD_EDGE + 48, side: "right", bias: 40 });
+          cands.push({ x: outL, y: CARD_EDGE + 48, side: "left", bias: 44 });
+          cands.push({ x: sx - cardW / 2, y: outT, side: "above", bias: 30 });
+        }
+        // screen-edge clear fallbacks if both sides near the target are tight
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: midY, side: "right", bias: 60 });
+        cands.push({ x: CARD_EDGE + 12, y: midY, side: "left", bias: 64 });
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: CARD_EDGE + 64, side: "right", bias: 80 });
+        cands.push({ x: CARD_EDGE + 12, y: CARD_EDGE + 64, side: "left", bias: 84 });
+      } else if (a.small) {
+        // A small physical item (gun on wall, pistol under glass, desk phone):
+        // stay TIGHT next to the item without blocking it and without floating high above.
+        const topP = projPt(cam, a.x, a.y + a.small, a.z, w, h, _cv2);
+        const botP = projPt(cam, a.x, a.y - a.small, a.z, w, h, _cv);
+        const topY = topP ? topP.y : (sy - 18);
+        const botY = botP ? botP.y : (sy + 18);
+        const tall = Math.max(18, Math.min(180, botY - topY));
+        const wide = Math.max(28, Math.min(200, tall * (current.t && current.t.row ? 1.8 : 1.15)));
+        tRect = { l: sx - wide / 2, t: topY, r: sx + wide / 2, b: topY + tall };
+        prefX = sx; prefY = topY - CARD_GAP - cardH / 2;
+        cands.push({ x: sx - cardW / 2, y: tRect.t - CARD_GAP - cardH, side: "above" });
+        cands.push({ x: tRect.r + CARD_GAP, y: sy - cardH / 2, side: "right", bias: 4 });
+        cands.push({ x: tRect.l - CARD_GAP - cardW, y: sy - cardH / 2, side: "left", bias: 8 });
+        cands.push({ x: sx - cardW / 2, y: tRect.b + CARD_GAP, side: "below", bias: 16 });
+        if (pRect) {
+          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
+          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
+          cands.push({ x: outR, y: sy - cardH / 2, side: "right", bias: 10 });
+          cands.push({ x: outL, y: sy - cardH / 2, side: "left", bias: 14 });
+          cands.push({ x: outR, y: tRect.t - CARD_GAP - cardH, side: "right", bias: 18 });
+          cands.push({ x: outL, y: tRect.t - CARD_GAP - cardH, side: "left", bias: 22 });
+          cands.push({ x: sx - cardW / 2, y: Math.min(tRect.t, pRect.t) - CARD_GAP - cardH, side: "above", bias: 24 });
+        }
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: sy - cardH / 2, side: "right", bias: 60 });
+        cands.push({ x: CARD_EDGE + 12, y: sy - cardH / 2, side: "left", bias: 64 });
+      } else {
+        // Counter / door / general zone: compact box around projected anchor
+        const topP = projPt(cam, a.x, a.y + 0.15, a.z, w, h, _cv2);
+        const ay = topP ? topP.y : sy;
+        tRect = { l: sx - 16, t: ay - 12, r: sx + 16, b: ay + 12 };
+        prefX = sx; prefY = ay - CARD_GAP - cardH / 2;
+        cands.push({ x: sx - cardW / 2, y: ay - CARD_GAP - cardH, side: "above" });
+        cands.push({ x: sx + CARD_GAP + 16, y: ay - cardH / 2, side: "right", bias: 10 });
+        cands.push({ x: sx - CARD_GAP - 16 - cardW, y: ay - cardH / 2, side: "left", bias: 14 });
+        cands.push({ x: sx - cardW / 2, y: ay + CARD_GAP + 16, side: "below", bias: 20 });
+        if (pRect) {
+          const outR = Math.max(tRect.r, pRect.r) + CARD_GAP;
+          const outL = Math.min(tRect.l, pRect.l) - CARD_GAP - cardW;
+          cands.push({ x: outR, y: ay - cardH / 2, side: "right", bias: 8 });
+          cands.push({ x: outL, y: ay - cardH / 2, side: "left", bias: 12 });
+          cands.push({ x: sx - cardW / 2, y: Math.min(ay, pRect.t) - CARD_GAP - cardH, side: "above", bias: 16 });
+        }
+        cands.push({ x: w - CARD_EDGE - cardW - 12, y: ay - cardH / 2, side: "right", bias: 60 });
+        cands.push({ x: CARD_EDGE + 12, y: ay - cardH / 2, side: "left", bias: 64 });
+      }
+      const b = pickBest(cands, prefX, prefY, true);
+      x = b.x; y = b.y; chosenSide = b.side;
     }
+    cardSide = chosenSide;
+    cardLastT = current ? current.t : null;
+    const cRect = { l: x, t: y, r: x + cardW, b: y + cardH };
+    cardAudit = {
+      card: cRect, player: pRect, target: tRect, side: chosenSide,
+      playerOverlapPx: Math.round(rectOverlapArea(cRect, pRect, 0)),
+      targetOverlapPx: Math.round(rectOverlapArea(cRect, tRect, 0)),
+    };
     cardVisible(true);
     if (x !== cardX || y !== cardY) {
       cardX = x; cardY = y;
@@ -1056,8 +1216,9 @@
   function unplaceCard() {
     if (!panel) return;
     panel.style.transform = ""; panel.style.visibility = "";
-    cardX = cardY = NaN; cardHidden = false; cardW = cardH = 0;
+    cardX = cardY = NaN; cardHidden = false; cardW = cardH = 0; cardSide = ""; cardLastT = null; cardAudit = null;
   }
+  CBZ.interactCardRect = function () { return cardAudit; };
   CBZ.onAlways(96.2, placeCard);
 
   /* ---- WHO OWNS E RIGHT NOW: the card, or a verb pinned on a thing --------
@@ -1235,7 +1396,7 @@
        `ar` is its rough radius, for the verb column beside it. */
     if (t.ay != null && isFinite(t.ay)) return { x: p.x, y: t.ay, z: p.z, small: t.ar || 0.12 };
     const y = (p.y != null ? p.y : (CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : 0));
-    const isPed = !!(c.layers && (c.layers.indexOf("ped") >= 0 || c.layers.indexOf("pedheld") >= 0));
+    const isPed = isPedCand(c);
     return { x: p.x, y: y + (isPed ? 1.2 : 0.9), z: p.z };
   }
   const TAP_RADIUS = 72;          // css px: a thumb, not a cursor

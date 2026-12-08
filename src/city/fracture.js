@@ -247,7 +247,8 @@
       const ex = c.maxX - c.minX, ez = c.maxZ - c.minZ;
       if (Math.min(ex, ez) > 1.6) continue;
       const mt = c.ref.material; if (mt && mt.transparent) continue;
-      const p = c.ref.parent;
+      let p = c.ref.parent;
+      while (p && p.name === "cbz-hidden-bin") p = p.parent;
       const px = p ? p.position.x : 0, pz = p ? p.position.z : 0;
       if (Math.round(px) + "," + Math.round(pz) !== h.b) continue;
       const horiz = ex >= ez;

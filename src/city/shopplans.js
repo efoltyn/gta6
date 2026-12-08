@@ -481,15 +481,57 @@
         ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
         ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y + 2.25, y + 2.32, BAR, { cast: false });
       }
-      // the barred front: rails top and bottom, a bar every 12 cm, the door in it shut
-      ubox(b, P, um, vf, CW, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
+      // the barred front: rails top and bottom, bars every 12 cm, split around a real swinging cell door
+      const du = um + 0.35, dw = 0.9, d0 = du - dw / 2, d1 = du + dw / 2;
       ubox(b, P, um, vf, CW, 0.06, y + 2.25, y + 2.32, BAR, { cast: false });
-      for (let k = 1; k < 20; k++) ubox(b, P, u0 + (CW * k) / 20, vf, 0.022, 0.022, y + 0.06, y + 2.25, BAR, { cast: false });
-      const du = um + 0.35;                                  // the door: its frame, its cross bar and the lock box
-      ubox(b, P, du - 0.45, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
-      ubox(b, P, du + 0.45, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
-      ubox(b, P, du, vf, 0.9, 0.04, y + 1.05, y + 1.1, STL, { cast: false });
-      ubox(b, P, du + 0.36, vf - 0.03, 0.12, 0.05, y + 1.0, y + 1.18, 0x1c1e22, { cast: false });
+      if (d0 - u0 > 0.04) ubox(b, P, (u0 + d0) / 2, vf, d0 - u0, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
+      if (u1 - d1 > 0.04) ubox(b, P, (d1 + u1) / 2, vf, u1 - d1, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
+      for (let k = 1; k < 20; k++) {
+        const bu = u0 + (CW * k) / 20;
+        if (bu > d0 - 0.03 && bu < d1 + 0.03) continue;
+        ubox(b, P, bu, vf, 0.022, 0.022, y + 0.06, y + 2.25, BAR, { cast: false });
+      }
+      ubox(b, P, d0, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
+      ubox(b, P, d1, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
+      const D = CBZ.cityUnitDoors;
+      const runX = Math.abs(P.tx) > 0.5;
+      const dp = P.w(du, vf);
+      const col = {
+        minX: dp.x - (runX ? dw / 2 : 0.05), maxX: dp.x + (runX ? dw / 2 : 0.05),
+        minZ: dp.z - (runX ? 0.05 : dw / 2), maxZ: dp.z + (runX ? 0.05 : dw / 2),
+        y0: y, y1: y + 2.25, door: true,
+      };
+      if (CBZ.colliders) CBZ.colliders.push(col);
+      const swingSide = (runX ? Math.sign(-P.inz) : Math.sign(-P.inx)) || 1;
+      if (D && D.add) {
+        D.add({
+          id: "sheriff-cell:" + Math.round(dp.x * 10) + ":" + Math.round(dp.z * 10) + ":" + i,
+          label: "Holding Cell " + (i + 1),
+          x: dp.x, z: dp.z, floorY: y, col: col, b: b,
+          runX: runX, w: dw, h: 2.2, hex: STL, hinge: -1, side: swingSide,
+          root: b.group,
+          free: function () { return !!(CBZ.game && CBZ.game.career === "cop"); },
+          leaf: function (Lw, Hh) {
+            const grp = new THREE.Group();
+            const mS = new THREE.MeshLambertMaterial({ color: STL });
+            const mB = new THREE.MeshLambertMaterial({ color: BAR });
+            const mL = new THREE.MeshLambertMaterial({ color: 0x1c1e22 });
+            const addB = function (w, h, d, x, yy, z, m) {
+              const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+              mesh.position.set(x, yy, z); grp.add(mesh);
+            };
+            // outer stiles, top/mid/bottom rails, vertical bars, lock box
+            addB(0.04, Hh, 0.04, 0.02, Hh / 2, 0, mS);
+            addB(0.04, Hh, 0.04, Lw - 0.02, Hh / 2, 0, mS);
+            addB(Lw, 0.05, 0.04, Lw / 2, 0.04, 0, mS);
+            addB(Lw, 0.05, 0.04, Lw / 2, 1.07, 0, mS);
+            addB(Lw, 0.05, 0.04, Lw / 2, Hh - 0.03, 0, mS);
+            for (let bx = 0.12; bx < Lw - 0.08; bx += 0.115) addB(0.022, Hh - 0.08, 0.022, bx, Hh / 2, 0, mB);
+            addB(0.12, 0.18, 0.06, Lw - 0.09, 1.09, 0, mL);
+            return grp;
+          },
+        });
+      }
       // a steel bunk on brackets along the side wall, a steel toilet in the back corner
       const bu = u0 + 0.06 + 0.4;
       ubox(b, P, bu, (vf + v1) / 2 + 0.2, 0.8, Math.min(2.0, CDP - 0.4), y + 0.42, y + 0.47, STL, { cast: false, solid: true, y0: y, y1: y + 0.47 });

@@ -813,6 +813,7 @@
     const cust = { x: -C.tz, z: C.tx };                 // the kit frame's +Z (toward the customer)
     const L = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
     S.tillCand = { till: true, store: S, name: "", x: C.x + C.tx * (-L / 2 + 0.55) + cust.x * (D / 2 + 0.35), y: (C.top || 1.2) + 0.1,
+                   ay: (C.top || 1.2) + 0.12, ar: 0.14,
                    z: C.z + C.tz * (-L / 2 + 0.55) + cust.z * (D / 2 + 0.35), reach: CASE_REACH + 0.6, dot: 0.4 };
     STORES.push(S);
     return S;
@@ -1036,7 +1037,7 @@
       // its price tag, tied to the yoke bar
       hangTag(S, k, s, bx, py - 0.012, pz + 0.045, (R0h(s.name + cxg.toFixed(1)) - 0.5) * 0.4);
       const gp = k.world(cxg, zb + r.th / 2);
-      s.x = gp.x; s.y = TRAY + r.h * 0.5; s.z = gp.z; s.reach = RACK_REACH; s.dot = RACK_DOT;
+      s.x = gp.x; s.y = TRAY + r.h * 0.5; s.z = gp.z; s.ay = s.y; s.ar = Math.min(0.24, Math.max(0.12, r.h * 0.32)); s.reach = RACK_REACH; s.dot = RACK_DOT;
       S.slots.push(s);
     });
     // a chrome stop rail along the front of the tray keeps the butts on it
@@ -1070,7 +1071,7 @@
       if (!poseGun(S, ck, s, layFlat, null, lx, yd + 0.001, lz)) return;
       standTag(S, ck, s, lx + (row ? 0.11 : 0), yd, wid / 2 - 0.055);
       const wp = ck.world(lx, lz);
-      s.x = wp.x; s.y = yd + 0.05; s.z = wp.z; s.reach = CASE_REACH; s.dot = CASE_DOT;
+      s.x = wp.x; s.y = yd + 0.05; s.z = wp.z; s.ay = s.y; s.ar = 0.09; s.reach = CASE_REACH; s.dot = CASE_DOT;
       S.slots.push(s);
     });
   }
@@ -1121,7 +1122,7 @@
       if (gm) k.absorb(gm, fx - (CW - 0.05) * 3 / 8 + i * (CW - 0.05) / 4, trayY + 0.005, fz + (j ? 1 : -1) * (CD - 0.05) / 4, 0, R0() * 6.28, 0);
     }
     const gp = k.world(fx, fz + 0.05);
-    S.slots.push({ name: "Grenade", boom: true, store: S, sold: false, x: gp.x, y: fy + CH, z: gp.z, reach: CASE_REACH, dot: CASE_DOT });
+    S.slots.push({ name: "Grenade", boom: true, store: S, sold: false, x: gp.x, y: fy + CH, z: gp.z, ay: fy + CH, ar: 0.12, reach: CASE_REACH, dot: CASE_DOT });
   }
 
   /* ---- A ONE-ROOM SHOP'S + END: ammo gondola + grenade crate ---------------
@@ -1153,7 +1154,7 @@
       ammoBoxes(k, R0, ax - UW / 2 + 0.03, ax + UW / 2 - 0.03, FY + sh[0] + 0.01, UD / 2 - 0.018, sh[1], sh[2], sh[3], sh[4], si);
     });
     for (const sx of [-1, 1]) ammoCan(k, ax + sx * 0.21, FY + SH[0] + 0.01, 0.02);
-    const ammo = { name: "Ammo Box", ammo: true, store: S, sold: false, x: 0, y: FY + 0.9, z: 0, reach: CASE_REACH, dot: CASE_DOT };
+    const ammo = { name: "Ammo Box", ammo: true, store: S, sold: false, x: 0, y: FY + 0.9, z: 0, ay: FY + 0.9, ar: 0.16, reach: CASE_REACH, dot: CASE_DOT };
     const ap = k.world(ax, 0.1); ammo.x = ap.x; ammo.z = ap.z;
     S.slots.push(ammo);
     if (S.kind === "island") { const gc = k.world(ax, 0); solidBox(S, gc.x, gc.z, Math.abs(C.tx) > 0.5 ? UW : UD, Math.abs(C.tx) > 0.5 ? UD : UW, FY, TOPY); }
@@ -1186,7 +1187,7 @@
       if (cm) k.absorb(cm, x - 0.075 + i * 0.15, y + BH - 0.012, z + 0.02, 0, Math.PI / 2, 0);
     }
     const wp = k.world(x, z);
-    S.slots.push({ name: "C4 Charge", boom: true, store: S, sold: false, x: wp.x, y: y + 0.1, z: wp.z, reach: CASE_REACH, dot: CASE_DOT });
+    S.slots.push({ name: "C4 Charge", boom: true, store: S, sold: false, x: wp.x, y: y + 0.1, z: wp.z, ay: y + 0.1, ar: 0.1, reach: CASE_REACH, dot: CASE_DOT });
   }
 
   /* ==========================================================================
@@ -1322,7 +1323,7 @@
         if (!poseGun(S, k, s, orient, null, lx, y, lz, 0, raw)) return;
         standTag(S, k, s, lx, y, tagZ);
         const wp = k.world(lx, lz);
-        s.x = wp.x; s.y = y + 0.04; s.z = wp.z; s.reach = CASE_REACH; s.dot = CASE_DOT; s.cs = cs;
+        s.x = wp.x; s.y = y + 0.04; s.z = wp.z; s.ay = s.y; s.ar = 0.09; s.reach = CASE_REACH; s.dot = CASE_DOT; s.cs = cs;
         S.slots.push(s);
       };
       if (S.pistolNames.length) for (let i = 0; i < 3; i++) put(gunSlot(S, nextPistol()), xb + (i - 1) * bl / 3.2, FY + 0.747, 0.0, 0.22, layFlat);
@@ -1362,7 +1363,7 @@
         const c = sh.cell("tag:" + s.name, 128, 96, artTag(s.name, fmt$(priceOf(s))));
         sh.quad(k, c, lx, FY + H0 + 0.037, far ? -0.31 : 0.31, 0.066, 0.05, far ? 0.42 : -0.42, far ? Math.PI : 0, 0, s);
         const wp = k.world(lx, lz);
-        s.x = wp.x; s.y = FY + H0 + 0.05; s.z = wp.z; s.reach = 2.6; s.dot = CASE_DOT; s.cs = cs;
+        s.x = wp.x; s.y = FY + H0 + 0.05; s.z = wp.z; s.ay = s.y; s.ar = 0.09; s.reach = 2.6; s.dot = CASE_DOT; s.cs = cs;
         S.slots.push(s);
       }
       uvBox(cu, cvv, WID, LEN, FY, FY + H0 + GH);
@@ -1389,7 +1390,7 @@
         ammoBoxes(k, R0, x0, x1, FY + 0.69, BDp - 0.03, 0.105, 0.036, 0.065, 3, i + seed + 1);
         for (const sx of [-1, 1]) ammoCan(k, xc + sx * 0.22, FY + 0.11, BDp / 2);
         const wp = k.world(xc, BDp + 0.12);
-        S.slots.push({ name: "Ammo Box", ammo: true, store: S, sold: false, x: wp.x, y: FY + 0.6, z: wp.z, reach: 2.5, dot: 0.74, low: true });
+        S.slots.push({ name: "Ammo Box", ammo: true, store: S, sold: false, x: wp.x, y: FY + 0.6, z: wp.z, ay: FY + 0.65, ar: 0.14, reach: 2.5, dot: 0.74, low: true });
       }
       sh.quad(k, sh.cell("price:ammo", 256, 64, artSign(["AMMUNITION  " + fmt$(e.buyPrice("Ammo Box")) + " A BOX"], "#efefe9", "#1b1d20")), 0, FY + BH - 0.07, BDp + 0.032, Math.min(0.9, len - 0.2), 0.06);
       { const w = P.w(uW - side * (BDp / 2 + 0.02), (vA + vB) / 2); solidBox(S, w.x, w.z, alongX ? BDp + 0.04 : len, alongX ? len : BDp + 0.04, FY, FY + BH + 0.03); }
@@ -1418,7 +1419,7 @@
           }
           hangTag(S, k, s, cx + hx[0], rowsY[r] + (lows[0] < 1e8 ? lows[0] : 0) - 0.012, sz.z + 0.09, (R0() - 0.5) * 0.3);
           const gp = k.world(cx, sz.z / 2 + 0.12);
-          s.x = gp.x; s.y = rowsY[r] + sz.y / 2; s.z = gp.z; s.reach = 3.2; s.dot = 0.8; s.row = true;
+          s.x = gp.x; s.y = rowsY[r] + sz.y / 2; s.z = gp.z; s.ay = s.y; s.ar = Math.min(0.16, Math.max(0.08, sz.y * 0.55)); s.reach = 3.2; s.dot = 0.8; s.row = true;
           S.slots.push(s);
           x += sz.x + 0.13;
         }
@@ -1462,7 +1463,7 @@
           k.cyl(lx, ly + 0.012, 0.045, 0.004, 0.004, 0.05, 0xb9bdc2, "metal", Math.PI / 2, 0, 0, 6);
         }
         const gp = k.world(lx, 0.2);
-        s.x = gp.x; s.y = ly; s.z = gp.z; s.reach = 2.8; s.dot = 0.84; s.row = true;
+        s.x = gp.x; s.y = ly; s.z = gp.z; s.ay = ly; s.ar = 0.12; s.reach = 2.8; s.dot = 0.84; s.row = true;
         S.slots.push(s);
       });
       uvBox(P.ub - 0.26, vc, 0.52, len, FY, FY + 0.93);
@@ -1486,7 +1487,7 @@
         const a = i * 2.1, bx = Math.sin(a) * 0.08, bz = Math.cos(a) * 0.08;
         if (!poseGun(S, k, s, function (turn, m) { m.rotation.set(-Math.PI / 2, 0, 0); }, null, bx, FY + 0.03, bz, 0, CBZ.itemAsset("Bat"))) continue;
         const wp = k.world(bx, bz);
-        s.x = wp.x; s.y = FY + 0.7; s.z = wp.z; s.reach = 2.4; s.dot = 0.74; s.low = true;
+        s.x = wp.x; s.y = FY + 0.7; s.z = wp.z; s.ay = s.y; s.ar = 0.14; s.reach = 2.4; s.dot = 0.74; s.low = true;
         S.slots.push(s);
       }
       sh.quad(k, sh.cell("tag:Bat", 128, 96, artTag("Bat", fmt$(e.buyPrice("Bat")))), 0, FY + 0.3, 0.205, 0.1, 0.075);
@@ -1592,7 +1593,7 @@
       });
       for (const sx of [-0.5, 0.5]) {
         const wp = k.world(sx * slen / 2, 0.6);
-        S.slots.push({ name: "Ammo Box", ammo: true, store: S, sold: false, x: wp.x, y: FY + 0.9, z: wp.z, reach: 2.4, dot: 0.7, back: true });
+        S.slots.push({ name: "Ammo Box", ammo: true, store: S, sold: false, x: wp.x, y: FY + 0.9, z: wp.z, ay: FY + 0.9, ar: 0.16, reach: 2.4, dot: 0.7, back: true });
       }
       uvBox(su, v1 - 0.25, slen, 0.5, FY, FY + 1.96);
     }
@@ -1613,7 +1614,7 @@
         const sz = poseGun(S, k, s, function (turn, m) { m.rotation.set(Math.PI / 2, -Math.PI / 2, 0, "YXZ"); }, null, lx, FY + 0.03, (i % 2 ? 0.06 : -0.06), (i % 2 ? 0.1 : -0.1));
         if (!sz) continue;
         const wp = k.world(lx, 0.1);
-        s.x = wp.x; s.y = FY + 0.6; s.z = wp.z; s.reach = 2.6; s.dot = 0.8; s.back = true;
+        s.x = wp.x; s.y = FY + 0.6; s.z = wp.z; s.ay = s.y; s.ar = 0.16; s.reach = 2.6; s.dot = 0.8; s.back = true;
         S.slots.push(s);
       }
       uvBox(cu, cv, CW + 0.04, CDp + 0.04, FY, FY + CH);
@@ -1683,7 +1684,7 @@
     const front = P.w(P.gateU, P.SD - 0.35);
     const G = S.gate = { leaf: leaf, yaw: k.yaw, col: col, open: false, swing: 0, x: c.x, z: c.z, y: FY,
       id: "guncage:" + Math.round(S.cx) + "," + Math.round(S.cz), label: "Back Room Key, " + ((S.lot.building && S.lot.building.name) || "gun shop") };
-    S.gateCand = { gate: true, store: S, name: "", x: front.x, y: FY + 1.1, z: front.z, reach: 2.4, dot: 0.5, sold: false };
+    S.gateCand = { gate: true, store: S, name: "", x: front.x, y: FY + 1.1, z: front.z, ay: FY + 1.1, ar: 0.22, reach: 2.4, dot: 0.5, sold: false };
     S.slots.push(S.gateCand);
     if (CBZ.registerBreachTarget) {
       G.breach = CBZ.registerBreachTarget({ id: "gun-cage", lb: 1.2, reach: 2.2,
@@ -1860,7 +1861,7 @@
         const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
         solidBox(S, at.x, at.z, 0.6, 0.6, FY, FY + 1.8);
         S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
-                       sold: false, x: at.x, y: FY + (isHelmet ? 1.75 : 1.40), z: at.z, reach: CASE_REACH, dot: CASE_DOT });
+                       sold: false, x: at.x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: at.z, reach: CASE_REACH, dot: CASE_DOT });
       });
       k0.build(group);
       return;
@@ -1887,7 +1888,7 @@
       const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
       if (S.kind === "island") solidBox(S, x, z, 0.6, 0.6, FY, FY + 1.8);
       S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
-                     sold: false, x: x, y: FY + (isHelmet ? 1.75 : 1.40), z: z, reach: CASE_REACH, dot: CASE_DOT });
+                     sold: false, x: x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: z, reach: CASE_REACH, dot: CASE_DOT });
     });
     k.build(group);
   }
@@ -1969,7 +1970,7 @@
           S.bank.add(s, holder);
         }
         const gp = k.world(lx, 0.1);
-        s.x = gp.x; s.y = ly; s.z = gp.z; s.reach = 2.6; s.dot = 0.86; s.row = true;
+        s.x = gp.x; s.y = ly; s.z = gp.z; s.ay = ly; s.ar = 0.12; s.reach = 2.6; s.dot = 0.86; s.row = true;
         S.slots.push(s);
       });
     } else if (CBZ.itemAsset) {
@@ -2007,7 +2008,7 @@
     // THE BENCH IS A PLACE TO WORK: stand at it with a gun in your hands and
     // its parts come off and go on (city/gunmods.js CBZ.gunModsBench)
     const bp = k.world(0, 0.05);
-    S.benchCand = { bench: true, store: S, name: "Workbench", x: bp.x, y: T + 0.15, z: bp.z, reach: 2.3, dot: 0.45, sold: false };
+    S.benchCand = { bench: true, store: S, name: "Workbench", x: bp.x, y: T + 0.15, ay: T + 0.15, ar: 0.16, z: bp.z, reach: 2.3, dot: 0.45, sold: false };
     S.slots.push(S.benchCand);
     // the island's back-room bench is a solid thing to walk round
     if (S.kind === "island") {

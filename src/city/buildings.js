@@ -2499,7 +2499,8 @@
   // group (makeBuilding stamps userData.bld). Null for scene-level props, the
   // prison's world root, and anything not raised by makeBuilding.
   function shellOf(c) {
-    const p = c && c.ref && c.ref.parent;
+    let p = c && c.ref && c.ref.parent;
+    while (p && p.name === "cbz-hidden-bin") p = p.parent;
     return (p && p.userData && p.userData.bld) || null;
   }
   function wallBandOf(c) {
@@ -2714,7 +2715,8 @@
     carveDbg.band = [+bestY0.toFixed(2), +bestY1.toFixed(2)];
 
     const c = best;
-    const parent = wall.parent;                             // the building group (its position offsets locals)
+    let parent = wall.parent;                               // the building group (unwrap batch.js's cbz-hidden-bin)
+    while (parent && parent.name === "cbz-hidden-bin") parent = parent.parent;
     const px = parent ? parent.position.x : 0, pz = parent ? parent.position.z : 0;
     // FREE-STANDING vs FACADE. A city building group is TRANSLATED to its lot
     // (bgroup.position.set(ox,0,oz), ~line 2279) — that offset is what "there
@@ -9449,7 +9451,8 @@
         b.lbox(phDoorLocal.x, topY + (DOORH - 0.15) / 2 + 0.02, pz, partW, DOORH - 0.15, 2.8, 0x2a323c, { solid: true });
       }
     }
-    makeDoorPanelAtY(b.group, lot.cx, lot.cz, phDoorLocal, DOORW, topY, b);
+    const phDoorRec = makeDoorPanelAtY(b.group, lot.cx, lot.cz, phDoorLocal, DOORW, topY, b);
+    if (phDoorRec) (b.doors || (b.doors = [])).push(phDoorRec);
     const penthouseDoor = { x: lot.cx + phDoorLocal.x + phDoorLocal.nx * 1.6, z: lot.cz + phDoorLocal.z + phDoorLocal.nz * 1.6,
       nx: phDoorLocal.nx, nz: phDoorLocal.nz, y: topY };
 
