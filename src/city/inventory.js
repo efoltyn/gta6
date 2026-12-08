@@ -1037,8 +1037,8 @@
       // right arm reaches UP and IN to the strap on the shoulder
       if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.55, r, dt); ra.rotation.z = damp(ra.rotation.z, 0.62, r, dt); }
       if (J.ra) J.ra.rotation.x = Math.min(0, damp(J.ra.rotation.x, -1.55, r, dt));
-      // left arm low and slightly out, taking the swing of the load
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.22, r, dt); la.rotation.z = damp(la.rotation.z, -0.28, r, dt); }
+      // left arm low and slightly out, taking the swing of the load (+Z is outward on la)
+      if (la) { la.rotation.x = damp(la.rotation.x, -0.22, r, dt); la.rotation.z = damp(la.rotation.z, 0.24, r, dt); }
       if (J.la) J.la.rotation.x = Math.min(0, damp(J.la.rotation.x, -0.34, r, dt));
     };
   }

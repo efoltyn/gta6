@@ -4439,25 +4439,37 @@
      first person too. On foot only. */
   const _dpP = new THREE.Vector3(), _dpN = new THREE.Vector3();
   function doorPalm(dr) {
-    const V = CBZ.verbs, player = CBZ.player, P = player && player.pos;
-    if (!V || !V.touch || !V.touchSurface || !P || player.driving || player._aircraft || !dr.leaf || dr.t < 0.35) return;
+    const V = CBZ.verbs, player = CBZ.player, P = player && player.pos, ch = CBZ.playerChar;
+    if (!V || !V.touch || !V.touchSurface || !P || !ch || !ch.group || player.driving || player._aircraft || !dr.leaf) { dr._palmL = null; return; }
+    // Only reach for a door leaf while actively pushing through an opening doorway —
+    // never grab a fully-open door leaf while walking past storefronts on the sidewalk.
+    if (dr.t < 0.18 || dr.t > 0.88) { dr._palmL = null; return; }
+    const mvx = player.moveX || 0, mvz = player.moveZ || 0, sp = Math.hypot(mvx, mvz);
+    if (sp < 0.45) { dr._palmL = null; return; }
     const ax = P.x - dr.wx, az = P.z - dr.wz;
     const across = ax * dr.inx + az * dr.inz;
-    if (Math.abs(across) > 1.2) { dr._palmL = null; return; }
+    const lat = Math.abs(az * dr.inx - ax * dr.inz);
+    // Must be aligned inside the doorway opening and moving across it (not parallel past it)
+    const moveAcross = Math.abs((mvx * dr.inx + mvz * dr.inz) / sp);
+    if (Math.abs(across) > 0.85 || lat > 0.80 || moveAcross < 0.55) { dr._palmL = null; return; }
     const leaf = dr.leaf;
     if (!dr._palmL) {
-      const y = (P.y || 0) + 1.02;
+      const y = (P.y || 0) + 1.05;
       const s = V.touchSurface(leaf, { x: P.x, y: y, z: P.z }, y, 0.14);
       if (!s) return;
       leaf.updateWorldMatrix(true, false);
       dr._palmL = leaf.worldToLocal(s.point.clone());
-      // the face normal, in the leaf's frame (it swings with the leaf)
       const inv = new THREE.Matrix3().getNormalMatrix(leaf.matrixWorld).invert();
       dr._palmN = s.normal.clone().applyMatrix3(inv).normalize();
     }
     leaf.updateWorldMatrix(true, false);
     _dpP.copy(dr._palmL); leaf.localToWorld(_dpP);
     _dpN.copy(dr._palmN).transformDirection(leaf.matrixWorld);
+    // Only plant if the door point is cleanly in front of the torso within natural arm reach
+    const yaw = ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    const dx = _dpP.x - P.x, dz = _dpP.z - P.z;
+    const ahead = dx * fx + dz * fz, dist = Math.hypot(dx, dz);
+    if (ahead < 0.14 || dist > 0.72) { dr._palmL = null; return; }
     V.touch(player, { point: _dpP, normal: _dpN, kind: "palm", sustain: true, key: "citydoor" });
   }
 

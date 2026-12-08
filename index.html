@@ -595,7 +595,7 @@ document.body.appendChild(b);}}catch(e){}})();
      after core/batch.js has run would already be welded into a static buffer.
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
-<script src="src/systems/pushables.js?v=ph1122"></script>
+<script src="src/systems/pushables.js?v=ph1122+arms1208"></script>
 <script src="src/world/carfx.js?v=r187a"></script>
 <script src="src/world/ground.js?v=outside1122"></script>
 <script src="src/world/cellblock.js?v=outside1122"></script>
@@ -626,7 +626,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=iphone1201"></script>
   <!-- shoes by role + the ankle they hang on; before character.js (it fits them at build) -->
   <script src="src/entities/footwear.js?v=look1123"></script>
-  <script src="src/entities/character.js?v=skin1203"></script>
+  <script src="src/entities/character.js?v=skin1203+arms1208"></script>
   <script src="src/entities/headwear.js?v=look1123"></script>
   <!-- real jewelry (PBR metal, brilliants, draped link chains, pendants): before watch.js (its metals) and bling.js -->
   <script src="src/entities/jewelry_kit.js?v=r187a"></script>
@@ -661,7 +661,7 @@ document.body.appendChild(b);}}catch(e){}})();
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
 <script src="src/systems/bodydoors.js?v=sink1014"></script>
-<script src="src/entities/poses.js?v=looks1022b"></script>
+<script src="src/entities/poses.js?v=looks1022b+arms1208"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
@@ -723,7 +723,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a light red rim, grey colour and a heartbeat; the view never closes while alive (lids are for the dead). -->
 <script src="src/systems/eyes.js?v=rounds1013"></script>
 <script src="src/systems/vitals.js?v=gun1125+fall1208"></script>
-<script src="src/systems/verbs_pickup.js?v=look1123"></script>
+<script src="src/systems/verbs_pickup.js?v=look1123+arms1208"></script>
 <script src="src/entities/player.js?v=look1123"></script>
 <script src="src/entities/coins.js"></script>
 <!-- Legacy down-state decals were REMOVED, not merely untagged (the file itself
@@ -777,7 +777,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/flashlight.js?v=anchor1"></script>
 <script src="src/systems/actorweapons.js?v=look1123"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
-<script src="src/systems/holsterprops.js?v=anatomy1122"></script>
+<script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
      support arm onto the drawn weapon's own authored handguard every
      frame (instead of the old hand-tuned Euler guess, which could not
@@ -927,7 +927,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=rigid1122-pop1"></script>
-<script src="src/systems/physics.js?v=winfall1203+fall1208"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
@@ -1266,7 +1266,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -2202,7 +2202,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
      die. Needs economy/worldstate/combat/fpsmode/death.js, loaded above. -->
-<script src="src/city/inventory.js?v=nopanel1122"></script>
+<script src="src/city/inventory.js?v=nopanel1122+arms1208"></script>
 <!-- THE PHONE: a real handset in your hand, one for every Gang City player.
      phone_apps.js is what it does (News is NEWS ONE's store, Calls are real
      people running real verbs, Holler is the social feed where a post is the
@@ -2273,7 +2273,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/campaign_ui.js?v=ptouch1028"></script>
 <script src="src/city/campaign.js?v=c1122-ph7"></script>
 <script src="src/city/cinematics.js?v=rigid1122"></script>
-<script src="src/systems/humancontact.js?v=range1125-pop1+fall1208"></script>
+<script src="src/systems/humancontact.js?v=range1125-pop1+fall1208+arms1208"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->

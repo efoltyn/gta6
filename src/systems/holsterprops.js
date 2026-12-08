@@ -640,9 +640,17 @@
     }
     if (!heldId) {
       if (hand.prop) hand.prop.visible = false;
-      if (ch && ch.setHandPose) ch.setHandPose("r", "relaxed");
+      // Release the firing hand ONCE on the armed -> unarmed transition. Calling
+      // setHandPose("r", "relaxed") unconditionally every frame while unarmed
+      // wiped out right-hand plant/grip/open poses (mantles, kong vaults,
+      // touches, surrender) at onAlways(54).
+      if (hand._hadHeld) {
+        hand._hadHeld = false;
+        if (ch && ch.setHandPose) ch.setHandPose("r", "relaxed");
+      }
       return;
     }
+    hand._hadHeld = true;
     // one gun never shows twice: fpsmode's legacy TP carriedGun (the parent
     // group of CBZ.fpsCarriedModels) yields ONLY while this display is live —
     // survival keeps its own carried-gun drama untouched. Runs after

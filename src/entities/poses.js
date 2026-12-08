@@ -208,7 +208,7 @@
       const gx = s * 0.40, gy = m.sh + 0.42 + (hype ? 0.06 * Math.abs(w) : 0), gz = 0.30;
       gripPole(ch, "r", gx, gy, gz, 12, dt);
       const la = ch.parts && ch.parts.la, J = ch.low || {};
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : -0.08, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
+      if (la) { la.rotation.x = damp(la.rotation.x, -0.1, 10, dt); la.rotation.z = damp(la.rotation.z, ch.armOutZ != null ? ch.armOutZ : 0.105, 10, dt); la.rotation.y = damp(la.rotation.y, 0, 10, dt); }
       elbow(J.la, -0.25, dt, 10);
       const pr = ch._pubProp;
       if (pr && pr.parent && gripAt(ch, "r", _ikW)) { pr.position.copy(pr.parent.worldToLocal(_ikW)); pr.rotation.z = w * (hype ? 0.35 : 0.1); }

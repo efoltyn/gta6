@@ -2239,15 +2239,24 @@
             if (!did) break;
           }
         } else {
+        let casualWalk = false;
         if (!dA && !dB) {
           const sA = chA.punchT > 0 || chA.kickT > 0, sB = chB.punchT > 0 || chB.kickT > 0;
           const idA = chA._bpId || (chA._bpId = ++rigSeq), idB = chB._bpId || (chB._bpId = ++rigSeq);
           if (sA !== sB ? sB : idB < idA) { X = B; chX = chB; PX = PB; Y = A; chY = chA; PY = PA; }
+          // Casual sidewalk pass between two non-fighting standing bodies: let root
+          // separation part them rather than snapping a walker's swinging arm into a
+          // 1-frame IK contortion on a 3 mm brush. Keep full limb IK for all combat,
+          // strikes, guard stances, holds, mounts, and downed bodies.
+          casualWalk = !sA && !sB && !chA.fightStance && !chB.fightStance &&
+            !chA.verbHold && !chB.verbHold && !chA.mount && !chB.mount &&
+            !(chA._mK > 0.05) && !(chB._mK > 0.05);
         }
         for (let side = 0; side < 2; side++) {
           for (let it = 0; it < 4; it++) {
             let did = false;
-            for (let li = grip ? 2 : 0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, X === B ? dB : dA)) did = true;
+            const li0 = (grip || casualWalk) ? 2 : 0;
+            for (let li = li0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, X === B ? dB : dA)) did = true;
             if (!did) break;
           }
           const t = X; X = Y; Y = t;

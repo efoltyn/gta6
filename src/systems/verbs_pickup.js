@@ -1291,11 +1291,14 @@
     if (!spec.point || !spec.normal) return noPlay();
     const B = actor ? bodyOf(actor) : null;
     if (!B || actorDead(actor, B)) return noPlay();
-    // the same touch again: refresh it (a sustained lean is called every frame)
+    // the same touch again: refresh it (a sustained lean is called every frame).
+    // If the caller explicitly switched arms (e.g. a wall on the other side),
+    // finish the old touch cleanly instead of dragging the wrong arm across the chest.
     if (spec.key != null) {
       for (let i = 0; i < touches.length; i++) {
         const C = touches[i];
         if (C.done || C.key !== spec.key || !touchActorMatch(C, B)) continue;
+        if (spec.arm && spec.arm !== C.arm) { touchFinish(C); break; }
         v3(C.point, spec.point); v3(C.n, spec.normal).normalize();
         if (spec.along) C.along = v3(C.along || new THREE.Vector3(), spec.along).normalize();
         if (spec.axis) C.axis = v3(C.axis || new THREE.Vector3(), spec.axis).normalize();
@@ -1496,11 +1499,10 @@
     if (C.w <= 0.001) { C.res = null; return; }
     if (ch.group) ch.group.updateMatrixWorld(true);
     let share = CA.plantShare(ch, C.point, C.arm, C.bk, C.fg, C.pose);
-    // a point below the reach of a standing arm: the waist goes over it
-    // (the least pitch over the hips that brings it in, searched from the
-    // pose as it stands: the gait damps from last frame's lean, so a held
-    // push settles on one lean instead of piling it up frame on frame)
-    if (share > 0.96 && shoulderWorld(ch, C.arm, _tS) && C.point.y < _tS.y - 0.1) {
+    // a point below the reach of a standing arm: deliberate one-shot reaches
+    // lean at the waist; passive sustained touches (walls/doors) never hijack
+    // and snap the walking torso forward.
+    if (!C.sustain && share > 0.96 && shoulderWorld(ch, C.arm, _tS) && C.point.y < _tS.y - 0.1) {
       const base = ch.body.rotation.x;
       const tryLean = function (x) {
         ch.body.rotation.x = base + x * C.w;
@@ -1516,14 +1518,22 @@
     }
     C.share = share;
     // past the arm's length the hand does not pretend (as a vault's plant),
-    // and a point the body has walked past is let go, not reached back for
-    let behind = 0;
+    // a point the body has walked past is let go, and a sustained passive
+    // touch never drags an arm across the torso to the opposite side
+    let behind = 0, cross = 0;
     if (ch.group && shoulderWorld(ch, C.arm, _tS)) {
-      const yaw = ch.group.rotation.y;
-      const ahead = (C.point.x - _tS.x) * Math.sin(yaw) + (C.point.z - _tS.z) * Math.cos(yaw);
-      behind = smooth((-ahead - 0.05) / 0.15);
+      const yaw = ch.group.rotation.y, sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const dx = C.point.x - _tS.x, dz = C.point.z - _tS.z;
+      const ahead = dx * sy + dz * cy;
+      behind = smooth((-ahead - (C.sustain ? 0.0 : 0.05)) / 0.14);
+      if (C.sustain && !C.spec.inCar) {
+        // local +X = (cy, -sy) is the body's left; an arm on +X must not reach deep into -X
+        const lat = (C.point.x - ch.group.position.x) * cy - (C.point.z - ch.group.position.z) * sy;
+        const wrongSide = C.arm === "l" ? -lat : lat;
+        cross = smooth((wrongSide - 0.10) / 0.14);
+      }
     }
-    const w = C.w * (1 - smooth((share - 1.0) / 0.08)) * (1 - behind);
+    const w = C.w * (1 - smooth((share - 0.98) / 0.08)) * (1 - behind) * (1 - cross);
     if (w <= 0.01) {
       if (C.posed) { CA.contactRelease(ch, C.arm, C.pose0 || "relaxed"); C.posed = false; }
       C.res = null;
@@ -1568,32 +1578,38 @@
     }
     return _fpTouch;
   };
-  /* HANDS ON THE WALL. The game has no cover state (the AI's "cover" is a
-     sidestep; the player has none), so the wall contact is what a body does
-     on its own: walk INTO a wall and a hand comes up flat on it (a brace);
-     stand still facing one close enough to touch and, after a beat, a palm
-     rests on it. The wall is the nearest solid collider face at chest height
-     (CBZ.queryCollidersNear — the colliders physics resolves against, i.e.
-     the real walls), the point in front of the nearer shoulder. Bare hands
-     only: a man with a gun out does not lean on walls. */
+  /* HANDS ON THE WALL — intentional wall lean/brace ONLY.
+     Previously fired whenever walking within 32 cm of ANY collider (even
+     heightless legacy props or narrow corners) at up to 53 deg off-normal,
+     making arms randomly shoot sideways onto walls and twist mid-stride.
+     Now strictly requires an authored full chest-height wall face >= 0.8 m
+     wide, squared-up facing, and either actually standing still against it
+     or being physically blocked dead against the wall (realized speed low). */
   const _wallQ = [];
   const _wP = new THREE.Vector3(), _wN = new THREE.Vector3(), _wS = new THREE.Vector3();
-  let wallStill = 0;
+  let wallStill = 0, wallPrevX = NaN, wallPrevZ = NaN;
   function wallHands(dt) {
     const P = CBZ.player, ch = CBZ.playerChar;
-    if (!P || !P.pos || !ch || !ch.parts || P.dead || playerBusy() || !CBZ.queryCollidersNear || !P.grounded) { wallStill = 0; return; }
-    if (ch.traversePose || (CBZ.playerArmed && CBZ.playerArmed()) || fpActive()) { wallStill = 0; return; }
-    const px = P.pos.x, pz = P.pos.z, py = P.pos.y || 0, r = P.radius || 0.55;
+    if (!P || !P.pos || !ch || !ch.parts || P.dead || playerBusy() || !CBZ.queryCollidersNear || !P.grounded) { wallStill = 0; wallPrevX = NaN; return; }
+    if (ch.traversePose || ch.airPose || ch.landPose || (CBZ.playerArmed && CBZ.playerArmed()) || fpActive()) { wallStill = 0; wallPrevX = NaN; return; }
+    const px = P.pos.x, pz = P.pos.z, py = P.pos.y || 0, r = P.radius || 0.38;
     const mx = P.moveX || 0, mz = P.moveZ || 0, sp = Math.hypot(mx, mz);
-    wallStill = sp < 0.15 ? wallStill + dt : 0;
+    const realV = (dt > 1e-4 && Number.isFinite(wallPrevX)) ? Math.hypot(px - wallPrevX, pz - wallPrevZ) / dt : sp;
+    wallPrevX = px; wallPrevZ = pz;
+    wallStill = sp < 0.15 && realV < 0.15 ? wallStill + dt : 0;
+    // Never grab walls while freely walking or running around
+    if (realV > 0.65) return;
     if (sp >= 0.15 && sp < 0.5) return;
-    const list = CBZ.queryCollidersNear(px, pz, r + 0.6, _wallQ);
-    let best = null, bd = r + 0.32, bx = 0, bz = 0;
+    const list = CBZ.queryCollidersNear(px, pz, r + 0.45, _wallQ);
+    let best = null, bd = r + 0.16, bx = 0, bz = 0;
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       if (!c || c.minX == null) continue;
-      if (c.y0 != null && (c.y0 > py + 0.95 || c.y1 < py + 1.35)) continue;   // not a wall at chest height
-      if (c.maxX - c.minX < 0.3 && c.maxZ - c.minZ < 0.3) continue;            // a post, not a wall
+      // Require an authored chest-height vertical wall — never grab heightless/prop/door colliders
+      if (c.door || c.y0 == null || c.y1 == null) continue;
+      if (c.y0 > py + 0.90 || c.y1 < py + 1.40) continue;
+      const sx = c.maxX - c.minX, sz = c.maxZ - c.minZ;
+      if (sx < 0.8 && sz < 0.8) continue;                                     // post/corner, not a wall
       const cx = Math.max(c.minX, Math.min(px, c.maxX)), cz = Math.max(c.minZ, Math.min(pz, c.maxZ));
       const d = Math.hypot(px - cx, pz - cz);
       if (d < 1e-3 || d >= bd) continue;
@@ -1601,23 +1617,28 @@
     }
     if (!best) return;
     _wN.set((px - bx) / bd, 0, (pz - bz) / bd);
-    // the face is axis-aligned: snap the normal to it
     if (Math.abs(_wN.x) >= Math.abs(_wN.z)) _wN.set(Math.sign(_wN.x), 0, 0); else _wN.set(0, 0, Math.sign(_wN.z));
+    // Face span along the wall must be wide enough for a real palm rest
+    const faceSpan = _wN.x ? (best.maxZ - best.minZ) : (best.maxX - best.minX);
+    if (faceSpan < 0.8) return;
     const yaw = ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
     const facing = -(fx * _wN.x + fz * _wN.z);
-    const brace = sp >= 0.5 && -(mx * _wN.x + mz * _wN.z) / sp > 0.6;
-    const lean = wallStill > 0.8 && facing > 0.55 && bd < r + 0.22;
-    if (!brace && !lean) return;
-    // in front of the nearer shoulder, on the face, a hand under shoulder height
+    // Squarely blocked walking dead into the wall, or standing still facing it up close
+    const blockedBrace = sp >= 0.5 && realV < 0.45 && facing > 0.78 && -(mx * _wN.x + mz * _wN.z) / sp > 0.82 && bd < r + 0.10;
+    const lean = wallStill > 1.1 && facing > 0.78 && bd < r + 0.14;
+    if (!blockedBrace && !lean) return;
     ch.group.updateMatrixWorld(true);
     const la = ch.parts.la.getWorldPosition(_wS).clone(), ra = ch.parts.ra.getWorldPosition(_wS);
     const dl = (la.x - bx) * _wN.x + (la.z - bz) * _wN.z, dr = (ra.x - bx) * _wN.x + (ra.z - bz) * _wN.z;
-    const sh = dl < dr ? la : ra;
-    _wP.set(_wN.x ? bx : Math.max(best.minX + 0.08, Math.min(sh.x, best.maxX - 0.08)),
-      sh.y - 0.12,
-      _wN.z ? bz : Math.max(best.minZ + 0.08, Math.min(sh.z, best.maxZ - 0.08)));
-    if (best.y1 != null) _wP.y = Math.min(_wP.y, best.y1 - 0.08);
-    V.touch(P, { point: _wP, normal: _wN, kind: "palm", arm: dl < dr ? "l" : "r", sustain: true, key: "wall" });
+    const arm = dl < dr ? "l" : "r";
+    const sh = arm === "l" ? la : ra;
+    _wP.set(_wN.x ? bx : Math.max(best.minX + 0.14, Math.min(sh.x, best.maxX - 0.14)),
+      sh.y - 0.14,
+      _wN.z ? bz : Math.max(best.minZ + 0.14, Math.min(sh.z, best.maxZ - 0.14)));
+    _wP.y = Math.min(_wP.y, best.y1 - 0.12);
+    const ahead = (_wP.x - sh.x) * fx + (_wP.z - sh.z) * fz;
+    if (ahead < 0.12 || ahead > 0.62) return;
+    V.touch(P, { point: _wP, normal: _wN, kind: "palm", arm: arm, sustain: true, key: "wall" });
   }
   V.wallHands = wallHands;
   if (typeof CBZ.onUpdate === "function") CBZ.onUpdate(91.55, wallHands);

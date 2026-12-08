@@ -147,7 +147,7 @@ function finish(a, r) {
   });
   assert.equal(state && state.kind, "vault");
   assert.ok(["speed", "kong"].includes(state.style),
-    "ordinary forward Jump must traverse without spending a spy spin");
+    "ordinary forward Jump must traverse without spending a sprint lazy vault");
   finish(a, r);
   assert.ok(a.pos.z > obstacle.maxZ + a.radius,
     "vault landing must clear the obstacle's far collision face");
@@ -174,7 +174,7 @@ function finish(a, r) {
   updates.find((u) => u.order === 10).fn(0.016);
   assert.equal(CBZ.player._traversal && CBZ.player._traversal.kind, "vault",
     "W+Space without Shift must enter traversal instead of a vertical-only jump");
-  assert.notEqual(CBZ.player._traversal && CBZ.player._traversal.style, "spin",
+  assert.notEqual(CBZ.player._traversal && CBZ.player._traversal.style, "lazy",
     "walking/running Jump without Shift must use a controlled vault");
   CBZ.keys.w = false;
   CBZ.keys.shift = false;
@@ -197,7 +197,7 @@ function finish(a, r) {
     speed: 3, radius: runA.radius, running: true, allowTop: false, cars: false,
   });
   assert.equal(withRunGait && withRunGait.kind, "vault");
-  assert.notEqual(withRunGait && withRunGait.style, "spin");
+  assert.notEqual(withRunGait && withRunGait.style, "lazy");
 }
 
 // A ledge above jump height but within hand reach becomes a two-hand mantle.
@@ -248,7 +248,7 @@ function finish(a, r) {
 }
 
 // Real, nearly-stationary city cars can be crossed side-on. A normal Jump uses
-// a controlled vault; a committed sprint unlocks the slower spy barrel roll.
+// a controlled speed vault; a committed sprint unlocks the two-beat lazy / hood-slide vault.
 // Their long axis and moving traffic remain non-traversable.
 {
   const parkedCar = {
@@ -264,8 +264,8 @@ function finish(a, r) {
     speed: 8, radius: normalA.radius, running: true, allowTop: false, cars: true,
   });
   assert.equal(normal && normal.kind, "vault");
-  assert.notEqual(normal.style, "spin",
-    "a parked car must not force a 360 when the actor was not sprinting");
+  assert.notEqual(normal.style, "lazy",
+    "a parked car must not trigger a sprint lazy vault when the actor was not sprinting");
   finish(normalA, normalR);
 
   const a = actor(), r = rig();
@@ -274,10 +274,10 @@ function finish(a, r) {
     allowTop: false, cars: true,
   });
   assert.equal(state && state.kind, "vault");
-  assert.equal(state.style, "spin");
+  assert.equal(state.style, "lazy");
   assert.equal(state.car, parkedCar);
-  assert.ok(state.duration >= 1.15,
-    "a full spy spin needs a readable one-second-plus motion window");
+  assert.ok(state.duration >= 0.45 && state.duration <= 0.90,
+    "a sprint lazy / hood-slide vault carries momentum cleanly across the car");
   finish(a, r);
   assert.ok(a.pos.z > parkedCar.pos.z + parkedCar.dims.width * 0.5 + a.radius);
 

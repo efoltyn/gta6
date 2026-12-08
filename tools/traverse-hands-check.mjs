@@ -116,7 +116,7 @@ const MOVES = [
   { name: "mantle", mk: () => ({ cols: [box(1.55, 1.15, 1.85)] }), opts: { speed: 3, running: false, allowTop: false }, kind: "mantle", arms: ["l", "r"] },
   { name: "speed", mk: () => ({ cols: [box(0.95, 1.3, 1.62)] }), opts: { speed: 7, running: true, allowTop: false }, kind: "vault", style: "speed", prev: -1, arms: ["l"] },
   { name: "kong", mk: () => ({ cols: [box(0.95, 1.3, 1.9)] }), opts: { speed: 7, running: true, allowTop: false }, kind: "vault", style: "kong", prev: 0, arms: ["l", "r"] },
-  { name: "spin", mk: () => ({ cols: [box(1.0, 1.3, 2.25)] }), opts: { speed: 8, running: true, sprinting: true, allowTop: false }, kind: "vault", style: "spin", prev: 1, arms: ["l"] },
+  { name: "lazy", mk: () => ({ cols: [box(1.0, 1.3, 2.25)] }), opts: { speed: 8, running: true, sprinting: true, allowTop: false }, kind: "vault", style: "lazy", prev: 1, arms: ["l", "r"] },
   { name: "car", mk: () => ({ cols: [], cars: [parkedCar(2.25)] }), opts: { speed: 7, running: true, sprinting: false, allowTop: false }, kind: "vault", prev: -1, arms: null },
 ];
 

@@ -396,13 +396,13 @@ try {
           height:car.dims.height,kind:q.kind,style:q.style,
           normalStyle:normal&&normal.style,duration:q.duration
         });
-        if(q.kind==="vault"&&q.style==="spin"&&normal&&normal.kind==="vault"&&normal.style!=="spin"){
+        if(q.kind==="vault"&&q.style==="lazy"&&normal&&normal.kind==="vault"&&normal.style!=="lazy"){
           carProbe=q;carName=typeof rawName==="string"?rawName:(rawName.name||rawName.body||"city car");break;
         }
       }
     }
     const parkedCar={found:!!carProbe,name:carName,kind:carProbe&&carProbe.kind,style:carProbe&&carProbe.style,candidates:carCandidates.slice(0,12)};
-    if(!carProbe||carProbe.kind!=="vault"||carProbe.style!=="spin")failures.push("no live parked city car accepted the side-on spy vault");
+    if(!carProbe||carProbe.kind!=="vault"||carProbe.style!=="lazy")failures.push("no live parked city car accepted the side-on lazy vault");
 
     return {
       failures,
@@ -414,17 +414,11 @@ try {
   const relevantErrors = browserErrors.filter((e) =>
     /characterTraversal|traversePose|smooth01|test-character-traversal/i.test(e));
   if (relevantErrors.length) rest.failures.push(...relevantErrors.map((e) => `browser error: ${e}`));
-  const curve = playerMid.curve || [];
-  const curveMonotonic = curve.length === 8 && curve.every((p,i) =>
-    i === 0 || p.roll <= curve[i-1].roll + 0.001);
-  const easedEnds = curve.length === 8 &&
-    Math.abs(curve[1].roll-curve[0].roll) < 0.03 &&
-    Math.abs(curve[7].roll-curve[6].roll) < 0.03;
-  if (!playerMid.ok || playerMid.kind !== "vault" || playerMid.style !== "spin" ||
-      playerMid.duration < 1.15 || !curveMonotonic || !easedEnds ||
-      !playerMid.airborne || Math.abs(playerMid.roll) < 1.0 ||
-      playerMid.handPlant > -0.6 || playerMid.kneeTuck < 0.25) {
-    rest.failures.push(`player spy-vault pose failed: ${JSON.stringify(playerMid)}`);
+  if (!playerMid.ok || playerMid.kind !== "vault" || playerMid.style !== "lazy" ||
+      playerMid.duration < 0.45 || playerMid.duration > 0.90 ||
+      !playerMid.airborne ||
+      playerMid.handPlant > -0.4 || playerMid.kneeTuck < 0.25) {
+    rest.failures.push(`player lazy-vault pose failed: ${JSON.stringify(playerMid)}`);
   }
   if (!mantleVisual.ok || mantleVisual.leftDistance > 0.10 ||
       mantleVisual.rightDistance > 0.10 ||

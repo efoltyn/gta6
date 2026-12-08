@@ -1640,17 +1640,41 @@
 
   function sampleTraversal(s, u, out) {
     if (s.kind === "vault") {
-      // Velocity-matched root motion (see hermite01). `s.tangent` is the
-      // approach speed expressed in path lengths per duration, so a vault
-      // timed at pathLength/speed rides straight through at run pace.
-      // tangent === null is the flag-off path: the shipped smooth01 fade.
+      // Velocity-matched horizontal root motion (see hermite01).
       const ease = s.tangent == null ? smooth01(u) : hermite01(u, s.tangent);
       out.x = s.startX + (s.endX - s.startX) * ease;
       out.z = s.startZ + (s.endZ - s.startZ) * ease;
-      const base = s.startY + (s.endY - s.startY) * ease;
+      if (s.tangent == null) {
+        // Legacy PARKOUR_V2=false revert path: preserve shipped vault arc
+        const base = s.startY + (s.endY - s.startY) * ease;
+        const lift = Math.max(0.28, s.crestY - Math.max(s.startY, s.endY));
+        out.y = base + Math.sin(Math.PI * u) * lift;
+        return out;
+      }
+      // Physically-scaled hip-skim arc: puts the HIPS (not the feet) just clear of
+      // the obstacle top (hipH ≈ 0.488 * height on the real rig) so the planted
+      // shoulder rides at ~78-90% of arm reach over the palm, and holds clearance
+      // across the obstacle's full span [faceInU..faceOutU] so wide obstacles like
+      // cars never clip the feet at their near/far edges.
+      const hipH = (s.height || BODY_H) * 0.488;
+      const hipClear = s.style === "kong" ? 0.30 : (s.style === "lazy" ? 0.26 : 0.24);
       const middle = (s.startY + s.endY) * 0.5;
-      const lift = Math.max(0.52, s.top + 0.24 - middle);
-      out.y = base + Math.sin(Math.PI * u) * lift;
+      const crestY = Math.max(middle + 0.16, s.top + hipClear - hipH);
+      const inU = s.faceInU != null ? s.faceInU : 0.34;
+      const outU = s.faceOutU != null ? s.faceOutU : 0.66;
+      if (u <= inU) {
+        const q = inU > 1e-4 ? Math.max(0, Math.min(1, u / inU)) : 1;
+        const p = Math.sin(Math.PI * 0.5 * Math.pow(q, 0.85));
+        out.y = s.startY + (crestY - s.startY) * p;
+      } else if (u < outU) {
+        const midQ = (u - inU) / Math.max(1e-4, outU - inU);
+        const crown = s.style === "kong" ? 0.08 : 0.05;
+        out.y = crestY + crown * Math.sin(Math.PI * midQ);
+      } else {
+        const q = Math.max(0, Math.min(1, (u - outU) / Math.max(1e-4, 1 - outU)));
+        const p = Math.cos(Math.PI * 0.5 * Math.pow(q, 1.15));
+        out.y = s.endY + (crestY - s.endY) * p;
+      }
       return out;
     }
     if (s.kind === "through") {
@@ -1732,23 +1756,21 @@
     if (hit.kind === "through") {
       style = hit.gapStyle || "dive";
     } else if (hit.kind === "vault") {
-      // Jump is always the traversal input. Sprint is an expressive modifier:
-      // without it the actor still gets across using a controlled speed/kong
-      // vault; with committed momentum the flashier spy spin enters the pool,
-      // and a sprinting side-on car vault deliberately chooses it.
+      // Real parkour vault vocabulary — zero fake 360-degree helicopter barrel rolls:
+      //   "speed"  crisp one-hand speed vault (waist/medium walls, rails, barriers)
+      //   "kong"   explosive two-hand monkey/kong vault (thin-to-medium obstacles)
+      //   "lazy"   flowing athletic two-beat lazy / hood-slide vault (sprinting across
+      //            parked cars and wider barriers: near hand plants, legs sweep sideways,
+      //            far hand pushes off smoothly into the sprint)
       const sprinting = opts.sprinting === true;
-      // A REVOLUTION NEEDS SOMETHING TO REVOLVE OVER. The spin keeps its full
-      // readable window below (that window is not negotiable — a 360 in a
-      // third of a second is the dropped-frame read it was slowed down to
-      // cure), which means it is the one move that deliberately SPENDS
-      // momentum. Over a car or a wall that trade reads as a flourish; over a
-      // 30 cm kerb it reads as the body stopping dead to pirouette. So
-      // momentum unlocks it and geometry still has to afford it.
-      const roomToSpin = sprinting && hit.span >= 0.80;
-      const styles = roomToSpin ? ["speed", "kong", "spin"] : ["speed", "kong"];
+      const roomForLazy = sprinting && hit.span >= 0.70;
+      const canKong = !hit.car && hit.span <= 1.35;
+      const styles = roomForLazy
+        ? (canKong ? ["speed", "kong", "lazy"] : ["speed", "lazy"])
+        : (canKong ? ["speed", "kong"] : ["speed"]);
       const previous = actor._traverseStyle == null ? -1 : actor._traverseStyle;
       const n = (previous + 1) % styles.length;
-      style = hit.car && roomToSpin ? "spin" : styles[n];
+      style = hit.car && roomForLazy ? "lazy" : styles[n];
       styleIndex = style === "speed" ? 0 : (style === "kong" ? 1 : 2);
     }
     /* ---- HOW LONG THE MOVE TAKES, AND WHY IT IS NOT A CONSTANT ------------
@@ -1773,23 +1795,18 @@
       // The shipped windows, byte for byte, and sampleTraversal falls back to
       // smooth01 because `tangent` is left null on the state.
       duration = hit.kind === "vault"
-        ? (style === "spin"
-            ? Math.min(1.30, 1.10 + hit.span * 0.08)
+        ? (style === "lazy"
+            ? Math.min(0.95, 0.56 + hit.span * 0.14)
             : Math.min(0.92, 0.68 + hit.span * 0.07))
         : Math.min(1.36, 0.96 + hit.rise * 0.15);
     } else if (hit.kind === "mantle") {
       duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
-    } else if (style === "spin") {
-      // THE ONE MOVE THAT IS ALLOWED TO COST SPEED, and the reason the tangent
-      // clamp below matters. A spy vault genuinely decelerates through the
-      // rotation and re-accelerates out of it — that is what it looks like
-      // when a person does one. Keeping the readable window and letting the
-      // Hermite carry a tangent near its ceiling gives exactly that shape:
-      // enters at run pace, slows across the roll, leaves at run pace. What
-      // it no longer does is start and finish at a dead stop.
-      duration = Math.min(1.30, 1.10 + hit.span * 0.08);
+    } else if (style === "lazy") {
+      // Two-beat lazy / hood-slide vault carries sprint momentum across wide
+      // cars and barriers briskly (~0.48-0.82 s) instead of a 1.3 s slow-mo float.
+      duration = Math.max(0.46, Math.min(0.86, pathLen / Math.max(2.6, approach * 0.88)));
     } else {
-      duration = Math.max(0.26, Math.min(0.95, pathLen / approach));
+      duration = Math.max(0.32, Math.min(0.92, pathLen / approach));
     }
     // Tangent in path-lengths-per-duration; 1 is a perfectly matched, perfectly
     // straight carry-through. 3 is the monotonicity ceiling for this basis.
@@ -1832,6 +1849,13 @@
       s.faceInU = hermiteInvert(Math.max(0, hit.faceT - radius * 0.5) / hit.endT, tangent);
       s.faceOutU = hermiteInvert(Math.min(1, (hit.exit + 0.05) / hit.endT), tangent);
       if (s.faceOutU <= s.faceInU) s.faceOutU = Math.min(1, s.faceInU + 0.08);
+    } else if (hit.kind === "vault") {
+      const mT = tangent != null ? tangent : 1;
+      const inFrac = Math.max(0.10, Math.min(0.65, (faceT - radius * 0.30) / Math.max(0.2, hit.endT)));
+      const outFrac = Math.max(inFrac + 0.10, Math.min(0.88, (faceT + hit.span + radius * 0.25) / Math.max(0.2, hit.endT)));
+      s.faceInU = tangent != null ? hermiteInvert(inFrac, mT) : inFrac;
+      s.faceOutU = tangent != null ? hermiteInvert(outFrac, mT) : outFrac;
+      if (s.faceOutU < s.faceInU + 0.08) s.faceOutU = Math.min(0.90, s.faceInU + 0.08);
     }
     // Validate the destination and two body-sized samples over the obstacle.
     if (!landingClear(hit, endX, endZ, hit.endY, height, radius)) return travNo("landing-blocked");
@@ -2153,7 +2177,7 @@
     // by then.
     actor._noGrabT = 0.35;
     const dropped = Math.max(0, (s.kind === "through" ? s.passY : s.top) - s.endY);
-    const landV = Math.sqrt(2 * 9.8 * dropped) + (s.style === "spin" ? 2.0 : 0);
+    const landV = Math.sqrt(2 * 9.8 * dropped) + (s.style === "lazy" ? 1.2 : 0);
     armLanding(rig, s.gapStyle === "dive" ? Math.max(landV, LAND_ROLL) : landV,
       s.speed, { noRoll: s.landOnTop });
     if (s.landOnTop && s.collider) {

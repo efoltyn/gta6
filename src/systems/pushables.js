@@ -924,11 +924,14 @@
      touches let go ~0.15 s after the last push frame). Anything below the
      knee is pushed with the shins, not the hands. */
   function pushHands(P, r, nx, nz) {
-    const V = CBZ.verbs;
-    if (!V || !V.touch || P.driving) return;
+    const V = CBZ.verbs, ch = CBZ.playerChar;
+    if (!V || !V.touch || P.driving || !ch || !ch.group) return;
     const py = P.pos.y || 0;
-    if (r.y1 < py + 0.55) return;
-    // the face: the prop's own box side the player stands off, after this frame's move
+    // Only put both hands on waist-to-chest height objects when squarely facing
+    // and pushing straight into them — never shoot arms out when grazing past a chair.
+    if (r.y1 < py + 0.72) return;
+    const yaw = ch.group.rotation.y, fx0 = Math.sin(yaw), fz0 = Math.cos(yaw);
+    if (-(fx0 * nx + fz0 * nz) < 0.70) return;
     const ax = Math.abs(nx) >= Math.abs(nz);
     const fx = ax ? r.x + Math.sign(nx) * r.hx : Math.max(r.x - r.hx, Math.min(P.pos.x, r.x + r.hx));
     const fz = ax ? Math.max(r.z - r.hz, Math.min(P.pos.z, r.z + r.hz)) : r.z + Math.sign(nz) * r.hz;
