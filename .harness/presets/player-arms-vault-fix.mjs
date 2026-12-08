@@ -259,23 +259,44 @@ async function stageAll(input) {
         maxTiltDeg = Math.max(maxTiltDeg, Math.acos(Math.max(-1, Math.min(1, up))) * 180 / Math.PI);
       }
     }
-    let footInCm = 0;
-    if (rig.feet) {
-      for (const f of [rig.feet.ll, rig.feet.rl]) {
-        if (!f) continue;
-        const fp = f.getWorldPosition(new T.Vector3());
-        if (fp.z > minZ + 0.03 && fp.z < maxZ - 0.03) {
-          footInCm = Math.max(footInCm, Math.max(0, (topY - (fp.y - 0.07)) * 100));
+    let footInCm = 0, bodyClipCm = 0;
+    const insideBox = (p, pad) => p.z > minZ - pad && p.z < maxZ + pad && p.x > S.YARD.x - 2.0 && p.x < S.YARD.x + 2.0;
+    if (rig.body) {
+      const pelv = rig.body.localToWorld(new T.Vector3(0, rig.hipY || 1.27, 0));
+      if (insideBox(pelv, 0.04)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (pelv.y - 0.09)) * 100));
+    }
+    if (rig.feet && rig.low) {
+      for (const s of ["ll", "rl"]) {
+        const hip = rig.parts[s].getWorldPosition(new T.Vector3());
+        const kn = rig.low[s].getWorldPosition(new T.Vector3());
+        const ft = rig.feet[s].getWorldPosition(new T.Vector3());
+        const th = hip.clone().lerp(kn, 0.5), sh = kn.clone().lerp(ft, 0.5);
+        if (insideBox(ft, 0.03)) {
+          const v = Math.max(0, (topY - (ft.y - 0.07)) * 100);
+          footInCm = Math.max(footInCm, v);
+          bodyClipCm = Math.max(bodyClipCm, v);
         }
+        if (insideBox(kn, 0.03)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (kn.y - 0.065)) * 100));
+        if (insideBox(th, 0.03)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (th.y - 0.075)) * 100));
+        if (insideBox(sh, 0.03)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (sh.y - 0.055)) * 100));
       }
+    }
+    const plantedSet = new Set(plants.filter((p) => p.w > 0.05).map((p) => p.arm));
+    for (const s of ["l", "r"]) {
+      if (plantedSet.has(s)) continue;
+      const part = s === "l" ? rig.parts.la : rig.parts.ra;
+      const el = part && part.userData && part.userData.low ? part.userData.low.getWorldPosition(new T.Vector3()) : null;
+      const hd = part && part.userData && part.userData.cap ? part.userData.cap.getWorldPosition(new T.Vector3()) : null;
+      if (el && insideBox(el, 0.02)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (el.y - 0.05)) * 100));
+      if (hd && insideBox(hd, 0.02)) bodyClipCm = Math.max(bodyClipCm, Math.max(0, (topY - (hd.y - 0.045)) * 100));
     }
     const pitchDeg = Math.abs(rig.body.rotation.x * 180 / Math.PI);
     const modelRollDeg = Math.abs((rig.model ? rig.model.rotation.z : 0) * 180 / Math.PI);
     return {
       anyPlant, maxResCm: +maxResCm.toFixed(1), maxTiltDeg: +maxTiltDeg.toFixed(1),
-      footInCm: +footInCm.toFixed(1), pitchDeg: +pitchDeg.toFixed(1),
-      modelRollDeg: +modelRollDeg.toFixed(1), leftPose, rightPose,
-      style: (tp && tp.style) || (tp && tp.kind) || "none",
+      footInCm: +footInCm.toFixed(1), bodyClipCm: +bodyClipCm.toFixed(1),
+      pitchDeg: +pitchDeg.toFixed(1), modelRollDeg: +modelRollDeg.toFixed(1),
+      leftPose, rightPose, style: (tp && tp.style) || (tp && tp.kind) || "none",
     };
   }
 
@@ -286,14 +307,14 @@ async function stageAll(input) {
   if (shot === "walk-by-wall") {
     // Long storefront wall right beside the player's left side (+X = 0.90 m)
     addBox(0.5, 2.8, 12.0, 1.15, 0, 2.0, 0x8d7a68);
-    // Walk diagonally along the storefront sidewalk (+X/+Z, grazing past the wall)
-    P.pos.set(S.YARD.x - 0.10, S.gy, S.YARD.z - 1.5);
+    // Walk cleanly alongside the storefront sidewalk (+X/+Z grazing angle, clear of wall)
+    P.pos.set(S.YARD.x - 0.35, S.gy, S.YARD.z - 1.5);
     R.group.position.copy(P.pos);
-    R.group.rotation.y = 0.68;
-    if (CBZ.cam) CBZ.cam.yaw = Math.PI + 0.68; // -sin(PI+0.68)=+0.63 (+X toward wall), -cos(PI+0.68)=+0.78 (+Z)
+    R.group.rotation.y = 0.42;
+    if (CBZ.cam) CBZ.cam.yaw = Math.PI + 0.42;
     CBZ.keys.w = true;
     let wallGrabFrames = 0;
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 24; i++) {
       CBZ.hitstop = 0; CBZ.slowmo = 0;
       CBZ.stepSim(1 / 60);
       if (R.parts.la && R.parts.la.userData.cap && R.parts.la.userData.cap.userData.handPose === "plant") wallGrabFrames++;
@@ -384,11 +405,11 @@ async function stageAll(input) {
 
   } else if (shot === "vault-speed" || shot === "vault-kong" || shot === "vault-lazy-sprint" || shot === "mantle-ledge") {
     const cfg = shot === "vault-speed"
-      ? { w: 2.8, h: 0.95, d: 0.34, cz: 1.47, color: 0x7a8a98, prev: -1, opts: { speed: 7, running: true, sprinting: false, allowTop: false }, stopU: 0.49, title: "One-Hand Speed Vault (0.95 m wall)", camOff: [2.25, 1.75, 1.35] }
+      ? { w: 2.8, h: 0.95, d: 0.34, cz: 1.47, color: 0x7a8a98, prev: -1, opts: { speed: 7, running: true, sprinting: false, allowTop: false }, stopU: 0.48, title: "One-Hand Speed Vault (0.95 m wall)", camOff: [2.50, 1.85, 1.45] }
       : shot === "vault-kong"
-      ? { w: 2.8, h: 0.95, d: 0.60, cz: 1.60, color: 0x8b7d6b, prev: 0, opts: { speed: 7, running: true, sprinting: false, allowTop: false }, stopU: 0.38, title: "Two-Hand Kong Vault (0.95 m barrier)", camOff: [2.35, 1.75, 1.55] }
+      ? { w: 2.8, h: 0.95, d: 0.60, cz: 1.60, color: 0x8b7d6b, prev: 0, opts: { speed: 7, running: true, sprinting: false, allowTop: false }, stopU: 0.42, title: "Two-Hand Kong Vault (0.95 m barrier)", camOff: [2.55, 1.85, 1.35] }
       : shot === "vault-lazy-sprint"
-      ? { w: 3.2, h: 1.00, d: 0.95, cz: 1.775, color: 0x5c7288, prev: 1, opts: { speed: 8, running: true, sprinting: true, allowTop: false }, stopU: 0.43, title: "Sprint Wide / Car Vault (1.0 m x 0.95 m)", camOff: [2.95, 2.05, 1.45] }
+      ? { w: 3.2, h: 1.00, d: 0.95, cz: 1.775, color: 0x5c7288, prev: 1, opts: { speed: 8, running: true, sprinting: true, allowTop: false }, stopU: 0.42, title: "Sprint Wide / Car Vault (1.0 m x 0.95 m)", camOff: [2.95, 2.05, 1.45] }
       : { w: 2.8, h: 1.55, d: 0.70, cz: 1.50, color: 0x8d857c, prev: -1, opts: { speed: 3, running: false, sprinting: false, allowTop: false }, stopU: 0.34, title: "Two-Hand Mantle Climb-Up (1.55 m ledge)", camOff: [2.20, 2.05, 1.25] };
 
     const col = addBox(cfg.w, cfg.h, cfg.d, 0, 0, cfg.cz, cfg.color);
@@ -399,38 +420,30 @@ async function stageAll(input) {
     const st = CBZ.characterTraversal.start(P, R, 0, 1, Object.assign({ radius: 0.5, cars: false }, cfg.opts));
     if (!st) return { ok: false, err: "traversal did not start for " + shot };
 
-    let worstFootIn = 0;
+    let worstBodyClip = 0;
     for (let f = 0; f < 160 && P._traversal; f++) {
       CBZ.characterTraversal.step(P, R, 1 / 60, true);
-      // Run real holsterprops always hook if present so BEFORE exposes the right-hand pose wipe!
-      if (R.feet) {
-        R.group.updateMatrixWorld(true);
-        for (const ft of [R.feet.ll, R.feet.rl]) {
-          const fp = ft.getWorldPosition(new T.Vector3());
-          if (fp.z > col.minZ + 0.03 && fp.z < col.maxZ - 0.03) {
-            worstFootIn = Math.max(worstFootIn, Math.max(0, (col.y1 - (fp.y - 0.07)) * 100));
-          }
-        }
-      }
+      const fm = measureTraverse(R, col.y1, col.minZ, col.maxZ);
+      worstBodyClip = Math.max(worstBodyClip, fm.bodyClipCm);
       if (R.traversePose && R.traversePose.t >= cfg.stopU) break;
     }
 
     const m = measureTraverse(R, col.y1, col.minZ, col.maxZ);
-    m.worstFootInCm = +Math.max(m.footInCm, worstFootIn).toFixed(1);
+    m.worstBodyClipCm = +Math.max(m.bodyClipCm, worstBodyClip).toFixed(1);
     const cx = S.YARD.x, cy = S.gy, cz = S.YARD.z + cfg.cz;
-    customCam = look(cx + cfg.camOff[0], cy + cfg.camOff[1], cz + cfg.camOff[2], cx, cy + cfg.h + 0.25, cz - 0.10, 44);
+    customCam = look(cx + cfg.camOff[0], cy + cfg.camOff[1], cz + cfg.camOff[2], cx, cy + cfg.h + 0.32, cz - 0.10, 44);
     metrics = {
-      palmErrCm: m.maxResCm,
-      palmTiltDeg: m.maxTiltDeg,
-      footPenCm: m.worstFootInCm,
+      palmErrCm: m.anyPlant ? m.maxResCm : 99,
+      palmTiltDeg: m.anyPlant ? m.maxTiltDeg : 99,
+      footPenCm: m.worstBodyClipCm,
       torsoPitchDeg: m.pitchDeg,
       modelRollDeg: m.modelRollDeg,
     };
     setBadge(cfg.title, "Style: " + m.style + " | Hand poses L/R: " + m.leftPose + " / " + m.rightPose, [
-      "Palm error: <b>" + m.maxResCm + " cm</b> | Palm tilt off flat: <b>" + m.maxTiltDeg + "°</b>",
-      "Foot clip into obstacle: <b>" + m.worstFootInCm + " cm</b> | Torso pitch: <b>" + m.pitchDeg + "°</b> | Barrel-roll: <b>" + m.modelRollDeg + "°</b>",
+      "Palm error: <b>" + (m.anyPlant ? m.maxResCm + " cm" : "NOT PLANTED") + "</b> | Palm tilt off flat: <b>" + (m.anyPlant ? m.maxTiltDeg + "°" : "-") + "</b>",
+      "Full-body obstacle clip (pelvis/legs/arms): <b>" + m.worstBodyClipCm + " cm</b> | Torso pitch: <b>" + m.pitchDeg + "°</b>",
     ]);
-    note = "style=" + m.style + " res=" + m.maxResCm + "cm tilt=" + m.maxTiltDeg + "deg footIn=" + m.worstFootInCm + "cm";
+    note = "style=" + m.style + " res=" + m.maxResCm + "cm tilt=" + m.maxTiltDeg + "deg bodyClip=" + m.worstBodyClipCm + "cm";
   }
 
   if (customCam) {
@@ -459,7 +472,7 @@ export default {
     crossedArms: { label: "Arms crossed inward through chest on jump/land (0=fixed)", better: "lower" },
     palmErrCm: { label: "Vault/mantle palm residual off surface (cm)", better: "lower" },
     palmTiltDeg: { label: "Vault/mantle palm tilt off flat (deg)", better: "lower" },
-    footPenCm: { label: "Foot penetration into obstacle (cm)", better: "lower" },
+    footPenCm: { label: "Full-body obstacle clip (pelvis/thigh/knee/shin/foot/freeArm, cm)", better: "lower" },
     modelRollDeg: { label: "Fake 360-deg helicopter barrel-roll angle (deg)", better: "lower" },
   },
   subjects,

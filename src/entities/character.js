@@ -5365,15 +5365,15 @@
      Plants per move: mantle both hands at the lip; kong both hands out on the
      top; speed and spin one hand (the left, the side the legs swing past). */
   const _tpP = new THREE.Vector3(), _tpS = new THREE.Vector3(), _tpUp = new THREE.Vector3(0, 1, 0);
-  const _tpDir = new THREE.Vector3(), _tpA = new THREE.Vector3();
+  const _tpDir = new THREE.Vector3(), _tpA = new THREE.Vector3(), _tpB = new THREE.Vector3(), _tpM = new THREE.Vector3();
   const _plantW = { l: 0, r: 0 }, _spinP = new THREE.Vector3();
   const TRAV_PLANTS = {
     // [arm, lateral share (+ = left), inset from near edge (m or negative = frac of span), finger turn (+ = left/+X, - = right/-X)]
     mantle: [["l", 0.88, 0.07, 0.10], ["r", 0.88, 0.07, 0.10]],
-    kong:   [["l", 0.96, 0.15, 0.0],  ["r", 0.96, 0.15, 0.0]],
-    speed:  [["l", 0.98, 0.14, -0.14]],
-    lazy:   [["l", 0.96, 0.14, -0.14], ["r", 0.92, -0.56, 0.14]],
-    spin:   [["l", 0.96, 0.14, -0.14], ["r", 0.92, -0.56, 0.14]],
+    kong:   [["l", 0.96, 0.16, 0.0],  ["r", 0.96, 0.16, 0.0]],
+    speed:  [["l", 1.38, 0.14, -0.18]],
+    lazy:   [["l", 1.34, 0.14, -0.18], ["r", 1.42, -0.84, 0.18]],
+    spin:   [["l", 1.34, 0.14, -0.18], ["r", 1.42, -0.84, 0.18]],
   };
   function travPlantPoints(ch, tp) {
     const key = tp.kind === "mantle" ? "mantle" : (TRAV_PLANTS[tp.style] ? tp.style : "speed");
@@ -5463,17 +5463,20 @@
       if (wantDrop > 0) need = Math.max(need, wantDrop * w);
     }
     const hy = hipYOf(ch);
+    // Measure the ACTUAL tilted/dropped pelvis world position on ch.body so
+    // the pelvis/butt ALWAYS keeps >= 24 cm clearance above the obstacle top
+    // (real daylight under the hips — never sitting inside the concrete!).
     _tpP.set(0, hy, 0);
-    ch.model.localToWorld(_tpP);
-    // When the torso is upright/moderate and legs are tucked cleanly above the
-    // obstacle, model settle only needs a smooth, small vertical adjustment.
-    const allow = cur + _tpP.y - (travSupportY(tp, _tpP.x, _tpP.z) + 0.14);
-    const wantTotal = lower ? Math.max(-0.28, Math.min(Math.max(0, need), allow, 0.46)) : 0;
+    if (ch.body) ch.body.localToWorld(_tpP); else ch.model.localToWorld(_tpP);
+    const pelvClear = tp.kind === "mantle" ? 0.15 : 0.26;
+    const allow = cur + _tpP.y - (travSupportY(tp, _tpP.x, _tpP.z) + pelvClear);
+    const wantTotal = lower ? Math.max(-0.32, Math.min(Math.max(0, need), allow, 0.46)) : 0;
     let total = (dt && dt > 0) ? damp(cur, wantTotal, 28, dt) : wantTotal;
     if (!ch._seatSunk) { ch.model.position.y = pivotY - total / gs; ch.group.updateMatrixWorld(true); }
-    /* ---- THE LEGS CLEAR THE OBSTACLE CLEANLY -------------------------------
-       Raise hip flexion, straighten/extend a dangling vertical shin, or sweep
-       laterally on side vaults so neither shoe ever drags through a wall or car. */
+    /* ---- FULL-BODY OBSTACLE CLEARANCE (PELVIS, THIGHS, KNEES, SHINS, FEET) --
+       Test ALL segments along both legs (mid-thigh, knee, mid-shin, and foot)
+       against travSupportY so NO part of either leg ever slices through a
+       wall or car corner. */
     let lift = 0;
     const feet = ch.feet, knees = ch.low;
     const sideVault = tp.kind === "vault" && (tp.style === "speed" || tp.style === "lazy" || tp.style === "spin");
@@ -5484,26 +5487,35 @@
         if (!leg || !knee || !foot) continue;
         const shortOf = function () {
           leg.updateMatrixWorld(true);
-          foot.getWorldPosition(_tpA);
+          leg.getWorldPosition(_tpB);       // hip socket
+          knee.getWorldPosition(_tpM);      // knee
+          foot.getWorldPosition(_tpA);      // foot / ankle
           let s = travSupportY(tp, _tpA.x, _tpA.z) + 0.10 - _tpA.y;
-          if (sideVault) {
-            knee.getWorldPosition(_tpA);
-            const sk = travSupportY(tp, _tpA.x, _tpA.z) + 0.08 - _tpA.y;
-            if (sk > s) s = sk;
-          }
+          // Knee clearance (strict across all vaults and mantles)
+          const kMargin = tp.kind === "mantle" ? 0.08 : 0.095;
+          const sk = travSupportY(tp, _tpM.x, _tpM.z) + kMargin - _tpM.y;
+          if (sk > s) s = sk;
+          // Mid-shin clearance
+          const sx = (_tpM.x + _tpA.x) * 0.5, sy = (_tpM.y + _tpA.y) * 0.5, sz = (_tpM.z + _tpA.z) * 0.5;
+          const ss = travSupportY(tp, sx, sz) + (tp.kind === "mantle" ? 0.065 : 0.085) - sy;
+          if (ss > s) s = ss;
+          // Mid-thigh clearance (prevents thighs slicing through top edge)
+          const tx = (_tpB.x + _tpM.x) * 0.5, ty = (_tpB.y + _tpM.y) * 0.5, tz = (_tpB.z + _tpM.z) * 0.5;
+          const st = travSupportY(tp, tx, tz) + (tp.kind === "mantle" ? 0.05 : 0.10) - ty;
+          if (st > s) s = st;
           return s;
         };
         let sh = shortOf();
-        for (let it = 0; it < 12 && sh > 0.004; it++) {
+        for (let it = 0; it < 14 && sh > 0.004; it++) {
           const hx = leg.rotation.x, hz = leg.rotation.z, kx = knee.rotation.x;
           let best = sh, bh = hx, bhz = hz, bk = kx;
           const tries = sideVault
-            ? [[-0.22, 0, -0.26], [-0.22, 0, 0], [0, 0, -0.32], [0, -0.20, -0.20], [0, 0, 0.30], [-0.20, -0.16, 0.24]]
-            : [[-0.24, 0, -0.28], [-0.24, 0, 0], [0, 0, -0.32], [0, 0, 0.32], [0.22, 0, 0.32]];
+            ? [[-0.22, -0.14, 0.24], [-0.22, 0, -0.22], [0, -0.22, 0.24], [0, -0.22, 0], [-0.24, 0, 0], [0, 0, 0.30], [0.22, -0.14, 0.30]]
+            : [[-0.24, 0, 0.28], [-0.24, 0, 0], [0, 0, 0.32], [0.22, 0, 0.32], [-0.24, 0, -0.26]];
           for (let t = 0; t < tries.length; t++) {
-            leg.rotation.x = Math.max(-2.15, Math.min(1.10, hx + tries[t][0]));
-            leg.rotation.z = Math.max(-0.85, Math.min(0.45, hz + tries[t][1]));
-            knee.rotation.x = Math.max(0.06, Math.min(2.45, kx + tries[t][2]));
+            leg.rotation.x = Math.max(-2.15, Math.min(1.15, hx + tries[t][0]));
+            leg.rotation.z = Math.max(-1.05, Math.min(0.45, hz + tries[t][1]));
+            knee.rotation.x = Math.max(0.08, Math.min(2.45, kx + tries[t][2]));
             const v = shortOf();
             if (v < best - 1e-4) { best = v; bh = leg.rotation.x; bhz = leg.rotation.z; bk = knee.rotation.x; }
           }
@@ -5515,7 +5527,7 @@
       }
     }
     if (lower && lift > 0.004) {
-      total = Math.max(-0.38, total - lift);
+      total = Math.max(-0.48, total - lift);
       if (!ch._seatSunk) { ch.model.position.y = pivotY - total / gs; ch.group.updateMatrixWorld(true); }
     }
     tp._dropNeed = need; tp._dropAllow = allow; tp._drop = total;
@@ -5523,6 +5535,7 @@
     ch.group.updateMatrixWorld(true);
     // ---- the palms, flat on the obstacle with anatomical outward splay ----
     let on = false;
+    let plantedL = false, plantedR = false;
     for (let i = 0; i < plants.length; i++) {
       const pl = plants[i];
       const fg = pl.fg || _tpDir.set(tp.dirX, 0, tp.dirZ);
@@ -5544,8 +5557,33 @@
       const w = envGate * reachGate * pastGate;
       pl.w = w;
       if (w <= 0.01) { if (CA.plantRelease) CA.plantRelease(ch, pl.arm); pl.res = null; continue; }
+      if (pl.arm === "l") plantedL = true; else plantedR = true;
       pl.res = CA.plant(ch, pl.p, pl.arm, _tpUp, fg, w);
       if (pl.res != null && pl.res < 0.03 && w > 0.5) on = true;
+    }
+    // Keep ANY non-planted arm (including a hand that has already pushed off
+    // and released while still crossing the obstacle!) strictly above the
+    // surface so no elbow or hand ever clips through a wall or car top.
+    if (tp.kind === "vault") {
+      for (const side of ["l", "r"]) {
+        if (side === "l" ? plantedL : plantedR) continue;
+        const part = side === "l" ? ch.parts.la : ch.parts.ra;
+        const low = part && part.userData && part.userData.low;
+        const cap = part && part.userData && part.userData.cap;
+        if (!part || !low || !cap) continue;
+        const sg = side === "l" ? 1 : -1;
+        for (let it = 0; it < 10; it++) {
+          part.updateMatrixWorld(true);
+          low.getWorldPosition(_tpM);
+          cap.getWorldPosition(_tpA);
+          const se = travSupportY(tp, _tpM.x, _tpM.z) + 0.085 - _tpM.y;
+          const sh = travSupportY(tp, _tpA.x, _tpA.z) + 0.085 - _tpA.y;
+          const needArm = Math.max(se, sh);
+          if (needArm <= 0.004) break;
+          part.rotation.z = Math.max(-1.6, Math.min(1.6, part.rotation.z + sg * Math.min(0.32, needArm * 1.4)));
+          part.rotation.x = Math.max(-2.3, Math.min(1.1, part.rotation.x - Math.min(0.26, needArm * 1.1)));
+        }
+      }
     }
     return on;
   }
@@ -8452,97 +8490,122 @@
         const plant = Math.sin(Math.PI * clamp01((u - 0.04) / 0.76));
         const tuck = Math.sin(Math.PI * clamp01((u - 0.12) / 0.78));
         if (tp.style === "kong") {
-          // REAL KONG / MONKEY VAULT:
-          // Reach symmetrically forward-down, plant BOTH hands firmly on the top
-          // (~42-48 deg chest pitch so shoulders stay right in strong pillar reach),
-          // legs trail up behind on takeoff then drive forward-high through the arms
-          // (shins angled forward, NOT hanging vertically down into the obstacle!).
-          const kongEnv = smoother01((u - 0.03) / 0.14) * (1 - smoother01((u - Math.min(0.68, outU + 0.04)) / 0.16));
-          const diveTilt = Math.sin(Math.PI * clamp01((u - 0.02) / 0.78));
+          // REAL ATHLETIC KONG / MONKEY VAULT:
+          // Launch dynamically forward (~58 deg horizontal dive, head UP looking
+          // ahead!), plant BOTH hands shoulder-width on top while legs kick up
+          // behind on takeoff, then push off explosively as both knees snap tight
+          // to the chest high above the barrier (zero leg/thigh/butt clipping!).
+          const kongEnv = smoother01((u - 0.03) / 0.12) * (1 - smoother01((u - Math.min(0.66, outU + 0.02)) / 0.16));
+          const diveTilt = Math.sin(Math.PI * clamp01((u - 0.02) / 0.80));
           const bodyRate = 28;
-          ch.body.position.y = damp(ch.body.position.y, -0.09 * diveTilt, bodyRate, dt);
-          ch.body.rotation.x = damp(ch.body.rotation.x, 0.70 * diveTilt, bodyRate, dt);
+          ch.body.position.y = damp(ch.body.position.y, -0.04 * diveTilt, bodyRate, dt);
+          ch.body.rotation.x = damp(ch.body.rotation.x, 1.08 * diveTilt, bodyRate, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, 0, bodyRate, dt);
           plantW.l = plantW.r = kongEnv;
-          const pushOff = smoother01((u - 0.56) / 0.22) * (1 - smoother01((u - 0.80) / 0.20));
-          limb(ch.parts.la, -0.20 - 1.15 * diveTilt + 0.55 * pushOff, -0.08 * diveTilt, 0.14 + 0.12 * pushOff, 0.10 * diveTilt);
-          limb(ch.parts.ra, -0.20 - 1.15 * diveTilt + 0.55 * pushOff, 0.08 * diveTilt, -0.14 - 0.12 * pushOff, 0.10 * diveTilt);
-          setElbow(J.la, -0.24 - 0.36 * diveTilt, sr);
-          setElbow(J.ra, -0.24 - 0.36 * diveTilt, sr);
-          // Legs trail horizontally up behind on takeoff, then tuck & shoot through cleanly above top
-          const trail = Math.sin(Math.PI * clamp01((u - 0.02) / 0.34));
-          const thru = Math.sin(Math.PI * clamp01((u - 0.24) / 0.64));
-          limb(ch.parts.ll, 0.55 * trail - 0.12 - thru * 1.72, 0, -0.09, 0);
-          limb(ch.parts.rl, 0.50 * trail - 0.12 - thru * 1.72, 0, 0.09, 0);
-          setKnee(J.ll, 0.10 + 1.35 * trail + thru * 0.78, bodyRate);
-          setKnee(J.rl, 0.10 + 1.40 * trail + thru * 0.84, bodyRate);
+          const pushOff = smoother01((u - 0.54) / 0.20) * (1 - smoother01((u - 0.80) / 0.20));
+          limb(ch.parts.la, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, -0.06 * diveTilt, 0.14 + 0.12 * pushOff, 0.12 * diveTilt);
+          limb(ch.parts.ra, -0.22 - 1.25 * diveTilt + 0.52 * pushOff, 0.06 * diveTilt, -0.14 - 0.12 * pushOff, 0.12 * diveTilt);
+          setElbow(J.la, -0.20 - 0.28 * diveTilt, sr);
+          setElbow(J.ra, -0.20 - 0.28 * diveTilt, sr);
+          // Legs launch UP behind on takeoff, then tuck TIGHT to the chest shooting cleanly through!
+          const trail = Math.sin(Math.PI * clamp01((u - 0.02) / 0.36));
+          const thru = Math.sin(Math.PI * clamp01((u - 0.26) / 0.60));
+          limb(ch.parts.ll, 0.72 * trail - 0.10 - thru * 1.96, 0, -0.10, 0);
+          limb(ch.parts.rl, 0.68 * trail - 0.10 - thru * 1.96, 0, 0.10, 0);
+          setKnee(J.ll, 0.10 + 1.15 * trail + thru * 2.18, bodyRate);
+          setKnee(J.rl, 0.10 + 1.22 * trail + thru * 2.24, bodyRate);
+          if (ch.model) {
+            ch.model.rotation.x = damp(ch.model.rotation.x, 0, sr, dt);
+            ch.model.rotation.y = damp(ch.model.rotation.y, 0, sr, dt);
+            ch.model.rotation.z = damp(ch.model.rotation.z, 0, sr, dt);
+            ch.model.position.x = damp(ch.model.position.x, 0, sr, dt);
+            ch.model.position.z = damp(ch.model.position.z, 0, sr, dt);
+          }
         } else if (tp.style === "lazy" || tp.style === "spin") {
-          // REAL ATHLETIC LAZY / HOOD-SLIDE VAULT (replaces fake 360-deg barrel roll):
-          // Two-beat flowing sprint vault over cars and wide barriers:
-          //   Beat 1: left palm plants on near edge, torso tilts onto left arm while
-          //           hips open sideways and legs sweep forward-right cleanly above top;
-          //   Beat 2: right palm touches & pushes off the far half as torso squares
-          //           back forward into the landing sprint.
+          // REAL ATHLETIC BANKED LAZY / HOOD-SLIDE VAULT:
+          // Whole body banks dynamically ~46 deg sideways over the near left pillar
+          // arm (pivoted about the hip socket!) so the hips & scissoring hurdler
+          // legs soar cleanly high above the car/barrier with big daylight (never
+          // sitting upright on the wall!), then transfers smoothly to a far-side
+          // right-hand push-off into the sprint landing.
           const spanU = Math.max(0.18, outU - inU);
-          const beatL = smoother01((u - 0.04) / 0.12) * (1 - smoother01((u - (inU + spanU * 0.46)) / 0.14));
-          const beatR = smoother01((u - (inU + spanU * 0.10)) / 0.09) * (1 - smoother01((u - Math.min(0.88, outU + 0.08)) / 0.12));
-          const sweep = Math.sin(Math.PI * clamp01((u - 0.04) / 0.84));
-          const bodyRate = 28;
-          const rollT = -0.26 * beatL + 0.26 * beatR;
-          const yawT = 0.20 * beatL - 0.20 * beatR;
-          ch.body.position.y = damp(ch.body.position.y, -0.09 * sweep, bodyRate, dt);
+          const beatL = smoother01((u - 0.04) / 0.10) * (1 - smoother01((u - (inU + spanU * 0.18)) / 0.10));
+          const beatR = smoother01((u - (inU + spanU * 0.24)) / 0.10) * (1 - smoother01((u - Math.min(0.92, outU + 0.10)) / 0.10));
+          const sweep = Math.sin(Math.PI * clamp01((u - 0.03) / 0.88));
+          const takeoff = Math.sin(Math.PI * clamp01((u - 0.02) / 0.34));
+          const bodyRate = 34;
+          const bank = -0.80 * beatL + 0.84 * beatR * (1 - beatL);
+          if (ch.model) {
+            ch.model.rotation.x = damp(ch.model.rotation.x, 0, sr, dt);
+            ch.model.rotation.y = damp(ch.model.rotation.y, 0, sr, dt);
+            ch.model.rotation.z = damp(ch.model.rotation.z, bank, bodyRate, dt);
+            const hs = hipYOf(ch) * (ch.model.scale.y || 1);
+            _spinP.set(0, hs, 0).applyEuler(ch.model.rotation);
+            ch.model.position.x = -_spinP.x;
+            ch.model.position.z = -_spinP.z;
+            travPivotY = hs - _spinP.y;
+          }
+          const yawT = 0.24 * beatL - 0.22 * beatR;
+          ch.body.position.y = damp(ch.body.position.y, -0.04 * sweep, bodyRate, dt);
           ch.body.rotation.x = damp(ch.body.rotation.x, 0.50 * sweep, bodyRate, dt);
           ch.body.rotation.y = damp(ch.body.rotation.y, yawT, bodyRate, dt);
-          ch.body.rotation.z = damp(ch.body.rotation.z, rollT, bodyRate, dt);
+          ch.body.rotation.z = damp(ch.body.rotation.z, -0.14 * beatL + 0.14 * beatR, bodyRate, dt);
           plantW.l = beatL;
           plantW.r = beatR;
-          limb(ch.parts.la, -0.18 - 1.05 * beatL + 0.30 * beatR, -0.10, 0.24 + 0.28 * beatR, 0.10 * beatL);
-          limb(ch.parts.ra, 0.16 * beatL - 0.98 * beatR, 0.10, -0.58 * beatL - 0.24 * beatR - 0.16 * air, 0.10 * beatR);
-          setElbow(J.la, -0.22 - 0.30 * beatL - 0.26 * beatR, sr);
-          setElbow(J.ra, -0.44 * beatL - 0.26 * beatR - 0.20, sr);
-          // Legs extend cleanly forward-and-right (-Z moves both legs to -X right) with soft knees
-          // so shins stay nearly horizontal above the hood/roof (never dangling vertically down!).
-          limb(ch.parts.ll, -0.16 - sweep * 1.56, -0.12 * sweep, -0.48 * sweep, 0);
-          limb(ch.parts.rl, -0.14 - sweep * 1.48, -0.08 * sweep, -0.28 * sweep, 0);
-          setKnee(J.ll, 0.10 + sweep * 0.32, bodyRate);
-          setKnee(J.rl, 0.10 + sweep * 0.62, bodyRate);
+          limb(ch.parts.la, -0.18 - 1.05 * beatL + 0.34 * beatR, -0.08, 0.22 + 0.46 * beatR, 0.10 * beatL);
+          limb(ch.parts.ra, 0.24 * beatL - 0.98 * beatR, 0.10, -0.72 * beatL - 0.24 * beatR - 0.16 * air, 0.10 * beatR);
+          setElbow(J.la, -0.20 - 0.26 * beatL - 0.36 * beatR, sr);
+          setElbow(J.ra, -0.48 * beatL - 0.24 * beatR - 0.20, sr);
+          // Athletic banked hurdler scissor: outer/right leg (ll at -X) drives
+          // forward with bent knee; inner/left leg (rl at +X) tucks tight trailing!
+          limb(ch.parts.ll, -0.14 - sweep * 1.18, -0.14 * sweep, -0.28 * sweep, 0);
+          limb(ch.parts.rl, 0.42 * takeoff - 0.12 - sweep * 0.84, -0.10 * sweep, -0.46 * sweep, 0);
+          setKnee(J.ll, 0.10 + sweep * 1.02, bodyRate);
+          setKnee(J.rl, 0.10 + sweep * 1.66, bodyRate);
         } else {
-          // REAL ONE-HAND SPEED VAULT:
-          // Left hand plants firmly directly under the left shoulder as a strong
-          // supporting pillar, torso leans forward (~28 deg) and slightly left
-          // (~15 deg), free RIGHT arm extends cleanly OUTWARD and slightly back
-          // (-Z on ra!) for athletic counterbalance, and both legs sweep cleanly
-          // forward-right (-X) with horizontal shins clearing the top effortlessly.
-          const speedEnv = smoother01((u - 0.03) / 0.12) * (1 - smoother01((u - Math.min(0.68, outU + 0.04)) / 0.16));
-          const vaultArc = Math.sin(Math.PI * clamp01((u - 0.03) / 0.82));
+          // REAL ATHLETIC BANKED ONE-HAND SPEED VAULT:
+          // Whole body banks dynamically ~47 deg sideways onto the planted left
+          // pillar arm (pivoted about the hip socket!) so the hips & scissoring
+          // hurdler legs soar cleanly high above the wall with big daylight, while
+          // the free right arm throws high-outward for crisp parkour balance.
+          const speedEnv = smoother01((u - 0.03) / 0.11) * (1 - smoother01((u - Math.min(0.68, outU + 0.04)) / 0.16));
+          const vaultArc = Math.sin(Math.PI * clamp01((u - 0.03) / 0.84));
+          const takeoff = Math.sin(Math.PI * clamp01((u - 0.02) / 0.32));
           const bodyRate = 28;
-          ch.body.position.y = damp(ch.body.position.y, -0.09 * vaultArc, bodyRate, dt);
-          ch.body.rotation.x = damp(ch.body.rotation.x, 0.50 * vaultArc, bodyRate, dt);
-          ch.body.rotation.y = damp(ch.body.rotation.y, 0.16 * vaultArc, bodyRate, dt);
-          ch.body.rotation.z = damp(ch.body.rotation.z, -0.28 * vaultArc, bodyRate, dt);
+          const bank = -0.82 * vaultArc;
+          if (ch.model) {
+            ch.model.rotation.x = damp(ch.model.rotation.x, 0, sr, dt);
+            ch.model.rotation.y = damp(ch.model.rotation.y, 0, sr, dt);
+            ch.model.rotation.z = damp(ch.model.rotation.z, bank, bodyRate, dt);
+            const hs = hipYOf(ch) * (ch.model.scale.y || 1);
+            _spinP.set(0, hs, 0).applyEuler(ch.model.rotation);
+            ch.model.position.x = -_spinP.x;
+            ch.model.position.z = -_spinP.z;
+            travPivotY = hs - _spinP.y;
+          }
+          ch.body.position.y = damp(ch.body.position.y, -0.04 * vaultArc, bodyRate, dt);
+          ch.body.rotation.x = damp(ch.body.rotation.x, 0.52 * vaultArc, bodyRate, dt);
+          ch.body.rotation.y = damp(ch.body.rotation.y, 0.22 * vaultArc, bodyRate, dt);
+          ch.body.rotation.z = damp(ch.body.rotation.z, -0.14 * vaultArc, bodyRate, dt);
           plantW.l = speedEnv;
           const pushL = smoother01((u - 0.56) / 0.20) * (1 - smoother01((u - 0.80) / 0.20));
           limb(ch.parts.la, -0.20 - 1.05 * speedEnv + 0.42 * pushL, -0.08, 0.22 + 0.16 * pushL, 0.10 * speedEnv);
-          limb(ch.parts.ra, 0.24 * vaultArc - 0.22 * (1 - speedEnv), 0.12 * vaultArc, -0.60 * vaultArc - 0.14, 0);
-          setElbow(J.la, -0.22 - 0.28 * speedEnv, sr);
-          setElbow(J.ra, -0.46 - 0.18 * vaultArc, sr);
-          // Lead leg sweeps forward-right near-straight, trail leg folds cleanly behind/beside it
-          limb(ch.parts.ll, -0.16 - tuck * 1.58, -0.10 * vaultArc, -0.48 * vaultArc, 0);
-          limb(ch.parts.rl, -0.14 - tuck * 1.62, -0.06 * vaultArc, -0.26 * vaultArc, 0);
-          setKnee(J.ll, 0.10 + tuck * 0.28, bodyRate);
-          setKnee(J.rl, 0.10 + tuck * 0.68, bodyRate);
-        }
-        if (ch.model) {
-          ch.model.rotation.x = damp(ch.model.rotation.x, 0, sr, dt);
-          ch.model.rotation.y = damp(ch.model.rotation.y, 0, sr, dt);
-          ch.model.rotation.z = damp(ch.model.rotation.z, 0, sr, dt);
-          ch.model.position.x = damp(ch.model.position.x, 0, sr, dt);
-          ch.model.position.z = damp(ch.model.position.z, 0, sr, dt);
+          limb(ch.parts.ra, 0.28 * vaultArc - 0.18 * (1 - speedEnv), 0.12 * vaultArc, -0.74 * vaultArc - 0.18, 0);
+          setElbow(J.la, -0.18 - 0.26 * speedEnv, sr);
+          setElbow(J.ra, -0.48 - 0.20 * vaultArc, sr);
+          // Athletic banked hurdler scissor: outer/right leg (ll) leads bent-knee,
+          // inner/left leg (rl) folds tight trailing — zero chair-sitting, zero clip!
+          limb(ch.parts.ll, -0.14 - tuck * 1.18, -0.14 * vaultArc, -0.28 * vaultArc, 0);
+          limb(ch.parts.rl, 0.42 * takeoff - 0.12 - tuck * 0.86, -0.10 * vaultArc, -0.46 * vaultArc, 0);
+          setKnee(J.ll, 0.10 + tuck * 1.04, bodyRate);
+          setKnee(J.rl, 0.10 + tuck * 1.68, bodyRate);
         }
         if (ch.neck) {
-          // Eyes locked forward on the landing spot across every vault style
-          ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.18 * air - (tp.style === "kong" ? 0.34 * plant : 0.12 * plant), sr, dt);
-          ch.neck.rotation.z = damp(ch.neck.rotation.z, tp.style === "kong" ? 0 : 0.16 * air, sr, dt);
+          // Head stays level & eyes locked forward on the landing spot across every vault style
+          const neckPitch = tp.style === "kong" ? -0.58 * plant : -0.24 * air;
+          const neckRoll = tp.style === "kong" ? 0 : (tp.style === "lazy" || tp.style === "spin" ? 0.46 * air : 0.54 * air);
+          ch.neck.rotation.x = damp(ch.neck.rotation.x, neckPitch, sr, dt);
+          ch.neck.rotation.z = damp(ch.neck.rotation.z, neckRoll, sr, dt);
         }
       }
       ch.bob = ch.body.position.y;
@@ -8683,7 +8746,8 @@
              and the depth scales with landing energy. */
           const dip = Math.sin(Math.PI * clamp01(q / 0.92));
           const load = dip * (0.34 + 0.66 * lp.hard);
-          ch.body.position.y = damp(ch.body.position.y, -0.44 * load, sr, dt);
+          // Match hip drop to bent-knee shortening so shoes stay planted on y=0 (never sink underground!)
+          ch.body.position.y = damp(ch.body.position.y, -0.33 * load, sr, dt);
           ch.body.rotation.x = damp(ch.body.rotation.x, 0.36 * load, sr, dt);
           ch.body.rotation.z = damp(ch.body.rotation.z, 0.04 * load, sr, dt);
           // Arms swing forward-and-OUT as an athletic counterweight (never crossing chest).

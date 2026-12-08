@@ -1651,15 +1651,14 @@
         out.y = base + Math.sin(Math.PI * u) * lift;
         return out;
       }
-      // Physically-scaled hip-skim arc: puts the HIPS (not the feet) just clear of
-      // the obstacle top (hipH ≈ 0.488 * height on the real rig) so the planted
-      // shoulder rides at ~78-90% of arm reach over the palm, and holds clearance
-      // across the obstacle's full span [faceInU..faceOutU] so wide obstacles like
-      // cars never clip the feet at their near/far edges.
+      // Physically-scaled athletic vault arc: holds the HIPS 40-48 cm above the
+      // obstacle top across [faceInU..faceOutU] so the pelvis, thighs, knees,
+      // shins, and feet sail cleanly over the obstacle with real daylight while
+      // the banked/pitched torso keeps planted shoulders right inside arm reach.
       const hipH = (s.height || BODY_H) * 0.488;
-      const hipClear = s.style === "kong" ? 0.30 : (s.style === "lazy" ? 0.26 : 0.24);
+      const hipClear = s.style === "kong" ? 0.44 : (s.style === "lazy" ? 0.40 : 0.40);
       const middle = (s.startY + s.endY) * 0.5;
-      const crestY = Math.max(middle + 0.16, s.top + hipClear - hipH);
+      const crestY = Math.max(middle + 0.22, s.top + hipClear - hipH);
       const inU = s.faceInU != null ? s.faceInU : 0.34;
       const outU = s.faceOutU != null ? s.faceOutU : 0.66;
       if (u <= inU) {
@@ -1668,7 +1667,7 @@
         out.y = s.startY + (crestY - s.startY) * p;
       } else if (u < outU) {
         const midQ = (u - inU) / Math.max(1e-4, outU - inU);
-        const crown = s.style === "kong" ? 0.08 : 0.05;
+        const crown = s.style === "kong" ? 0.10 : 0.06;
         out.y = crestY + crown * Math.sin(Math.PI * midQ);
       } else {
         const q = Math.max(0, Math.min(1, (u - outU) / Math.max(1e-4, 1 - outU)));
