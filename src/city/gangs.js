@@ -1501,53 +1501,111 @@
     }
     return null;
   }
-  // ...or put one INTO traffic, on a segment that actually runs past the target,
-  // in the lane pointing at it. roadPick is the only sanctioned placement query
-  // and it refuses water, keep-outs, closed segments and the view cone for us.
+  // Pick an authentic gang ride (vans, SUVs, crew sedans, muscle, pickups)
+  // painted in the crew's colour instead of a random taxi or micro-hatch.
+  const GANG_FLEET = ["Bison Hauler", "Bison Hauler", "Bison Frontier", "Bison Frontier", "Bison Vista", "Bison Stampede", "Bison Eldorado", "Bison Rampart"];
+  function pickGangCarModel(gang) {
+    const econ = CBZ.cityEcon;
+    let model = null;
+    if (econ && econ.carByName) {
+      const name = GANG_FLEET[(rng() * GANG_FLEET.length) | 0];
+      try { model = econ.carByName(name); } catch (e) { model = null; }
+    }
+    if (!model && econ && econ.pickCar) model = econ.pickCar(rng() < 0.12);
+    return Object.assign({}, model || {}, { color: (gang && gang.color) || 0xb079ea });
+  }
+
+  // Put a gang vehicle cleanly INTO a real road lane pointing TOWARD the target.
+  // Deterministically computes valid right-hand lane slots on nearby open road
+  // segments (no rejection-sampling trap, no 50/50 wrong-way coin flip), while
+  // enforcing every roadrules invariant (open road, no water, no keep-out, no
+  // wall overlap, minimum spacing from existing cars, off-camera first).
   function dbSpawnIntoTraffic(gang, ax, az) {
     if (CBZ.roadPickUsed) CBZ.roadPickUsed("gangs:driveby");
-    const econ = CBZ.cityEcon;
     const A = CBZ.city && CBZ.city.arena;
-    const R = (A && A.roads) || [];
-    // CHOOSE THE SEGMENT FIRST, THEN ASK roadPick FOR A SLOT ON IT. Handing
-    // roadPick a `filter` that only a handful of the ~200 segments pass makes
-    // it a rejection sampler against its own district-weighted draw — measured
-    // live, that is why the traffic path kept losing to the off-road stager and
-    // the drive-by car still had `road=null`. traffic.js's `placeOnRoad` had
-    // already solved this: it decides WHICH road deserves the car and pins the
-    // pick to that one segment. Same shape here.
+    const R = (CBZ.roadsNear && CBZ.roadsNear(ax, az, 195)) || (A && A.roads) || [];
+    if (!R.length) return null;
     const cands = [];
     for (let i = 0; i < R.length; i++) {
       const r = R[i];
-      if (!r || !segNearAim(r, ax, az, 48)) continue;
+      if (!r || !(r.len > 18)) continue;
       if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
-      cands.push(r);
+      const perp = r.vertical ? Math.abs(ax - r.x) : Math.abs(az - r.z);
+      const along = r.vertical ? Math.abs(az - r.z) : Math.abs(ax - r.x);
+      if (perp > 130 || along > r.len * 0.5 + 130) continue;
+      const score = perp + (r.access === "service" ? 90 : 0) + rng() * 32;
+      cands.push({ r: r, score: score });
     }
     if (!cands.length) return null;
-    // deterministic shuffle off our own seeded stream — a build path never
-    // touches Math.random, and the order must not depend on array identity.
-    for (let i = cands.length - 1; i > 0; i--) {
-      const j = (rng() * (i + 1)) | 0;
-      const t = cands[i]; cands[i] = cands[j]; cands[j] = t;
+    cands.sort(function (a, b) { return a.score - b.score; });
+
+    const cars = CBZ.cityCars || [];
+    const cam = CBZ.camera && CBZ.camera.position;
+    function spacingOk(x, z) {
+      for (let i = 0; i < cars.length; i++) {
+        const o = cars[i];
+        if (!o || o.dead || !o.pos) continue;
+        const dx = o.pos.x - x, dz = o.pos.z - z;
+        if (dx * dx + dz * dz < 8.0 * 8.0) return false;
+      }
+      return true;
     }
-    // pass 0 wants a lane out of the view cone; pass 1 asks only that it be
-    // far enough away that a crew arriving in the seats cannot be read.
+
+    const distBands = [72, 105, 138];
+    // pass 0: outside live camera view cone (>= 55m from cam);
+    // pass 1: far enough away (>= 85m from cam) that entry cannot pop in.
     for (let pass = 0; pass < 2; pass++) {
-      for (let k = 0; k < cands.length && k < 14; k++) {
-        const seg = cands[k];
-        const spot = CBZ.roadPick({
-          rng: rng, tries: 8, spread: 140, unseen: pass === 0, camMin: pass === 0 ? 55 : 95,
-          near: { x: ax, z: az }, minDist: pass === 0 ? 45 : 80, maxDist: pass === 0 ? 160 : 210,
-          filter: function (r) { return r === seg; },
-        });
-        if (!spot) continue;
-        if (headingAt(spot.x, spot.z, spot.heading, ax, az) < 0.2) continue;
-        let model = econ && econ.pickCar ? econ.pickCar(rng() < 0.12) : null;
-        model = Object.assign({}, model || {}, { color: gang.color || 0xb079ea });
-        const car = CBZ.cityMakeCar(spot.x, spot.z, spot.heading, !!spot.vertical, model, 0.9);
-        if (!car) return null;
-        CBZ.roadPlace(car, spot);        // road/lane/dirSign/heading — order 37 reads these
-        return car;
+      const camMin2 = pass === 0 ? 55 * 55 : 85 * 85;
+      const minD2 = pass === 0 ? 48 * 48 : 75 * 75;
+      const maxD2 = 185 * 185;
+      for (let k = 0; k < cands.length && k < 20; k++) {
+        const r = cands[k].r;
+        const v = !!r.vertical;
+        const half = r.len * 0.5 - 6;
+        if (!(half > 6)) continue;
+        let lo = -half, hi = half;
+        if (r.deckLo != null && r.deckHi != null) {
+          const c0 = v ? r.z : r.x;
+          lo = Math.max(lo, r.deckLo - c0 + 6);
+          hi = Math.min(hi, r.deckHi - c0 - 6);
+        }
+        if (!(hi > lo + 4)) continue;
+        const aimAlong = v ? (az - r.z) : (ax - r.x);
+        const per = CBZ.roadLanesPerDir ? CBZ.roadLanesPerDir(r) : Math.max(1, (r.lanesPerDir || 2) | 0);
+        const laneIdx = per > 1 ? ((rng() * per) | 0) : 0;
+
+        for (let b = 0; b < distBands.length; b++) {
+          const off = distBands[b] + (rng() - 0.5) * 18;
+          const sideFirst = rng() < 0.5 ? -1 : 1;
+          for (let s = 0; s < 2; s++) {
+            const side = s === 0 ? sideFirst : -sideFirst;
+            const along = aimAlong + side * off;
+            if (along < lo || along > hi) continue;
+            // Face TOWARD the aim point along this segment
+            const dirSign = side < 0 ? 1 : -1;
+            const lane = CBZ.roadLaneCenter ? CBZ.roadLaneCenter(r, dirSign, laneIdx) : ((v ? -dirSign : dirSign) * 2.2);
+            const x = v ? r.x + lane : r.x + along;
+            const z = v ? r.z + along : r.z + lane;
+            const dx = ax - x, dz = az - z, d2 = dx * dx + dz * dz;
+            if (d2 < minD2 || d2 > maxD2) continue;
+            if (cam) {
+              const cdx = x - cam.x, cdz = z - cam.z;
+              if (cdx * cdx + cdz * cdz < camMin2) continue;
+            }
+            if (pass === 0 && CBZ.roadInView && CBZ.roadInView(x, z)) continue;
+            if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) continue;
+            if (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) continue;
+            if (CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(x, z, 1.5)) continue;
+            if (!spacingOk(x, z)) continue;
+            const heading = v ? (dirSign > 0 ? 0 : Math.PI) : (dirSign > 0 ? Math.PI / 2 : -Math.PI / 2);
+            const spot = { road: r, x: x, z: z, dirSign: dirSign, lane: lane, laneIdx: laneIdx, vertical: v, heading: heading };
+            const model = pickGangCarModel(gang);
+            const car = CBZ.cityMakeCar(spot.x, spot.z, spot.heading, spot.vertical, model, 0.9);
+            if (!car) return null;
+            CBZ.roadPlace(car, spot);
+            return car;
+          }
+        }
       }
     }
     return null;
@@ -1568,93 +1626,77 @@
   function spawnRealDriveby(gang, aim, victimGang) {
     const A = CBZ.city && CBZ.city.arena; if (!A || !A.root) return null;
     const tx = aim.x, tz = aim.z;
-    // ---- THE TRAFFIC PATH (DRIVEBY_TRAFFIC): claim, else spawn into a lane --
+    // ---- 1. ROAD-FIRST: claim a passing car, else spawn into a real lane ----
+    let car = null, claimed = false, onRoadSpawn = false;
     if (dbTrafficOk()) {
-      const claimed = dbClaimTrafficCar(tx, tz);
-      const car = claimed || dbSpawnIntoTraffic(gang, tx, tz);
-      if (car) {
-        // A CLAIMED CAR KEEPS ITS OWN PAINT. They ride what they ride; a crew
-        // that repainted a stranger's sedan on the way to a hit would be the
-        // sillier lie, and an unremarkable car is the point of a drive-by.
-        if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
-        else dropProxyOccupants(car);
-        car._driveby = true; car.reckless = true;
-        car.baseV = Math.max(car.baseV || 0, 14);
-        car.driver = car.driver || { aggr: 0.9 }; car.driver.aggr = 0.9;
-        const driver = spawnDbCrew(gang, car, "driver", "driver");
-        if (!driver) {
-          car._driveby = false; car.reckless = false;
-          if (!claimed) dbRemoveCar(car);
-          else if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(car);
-          return null;
-        }
-        car.npcDriver = driver;
-        const crew = [driver];
-        const shooter = spawnDbCrew(gang, car, "rear", "shooter");
-        if (shooter) crew.push(shooter);
-        if (rng() < 0.45) { const s2 = spawnDbCrew(gang, car, "shotgun", "shooter"); if (s2) crew.push(s2); }
-        return {
-          real: true, traffic: true, claimed: !!claimed,
-          car: car, crew: crew, driver: driver,
-          gang: gang, victimGang: victimGang || null,
-          aimX: tx, aimZ: tz, passes: 0, maxPasses: 1 + ((rng() * 2) | 0),
-          shootCD: 0, life: 22 + rng() * 8, state: "approach", fired: 0,
-        };
+      const got = dbClaimTrafficCar(tx, tz);
+      if (got) { car = got; claimed = true; onRoadSpawn = true; }
+      else {
+        car = dbSpawnIntoTraffic(gang, tx, tz);
+        if (car) onRoadSpawn = true;
       }
-      // no legal lane and no convertible car — fall through to the off-road
-      // stager below rather than refusing the event outright.
     }
-    // Approach from a road edge a comfortable distance out. ONE angle and ONE
-    // radius are drawn — the same two draws the rail car made — and then six
-    // FIXED rotations of that angle are tried, so we can honour the
-    // never-let-the-player-see-a-spawn law without spending a single extra draw
-    // on the shared seeded stream. A whole CAR arriving in frame is the loudest
-    // version of that bug there is.
-    const ang = rng() * 6.28, R = 34 + rng() * 10;
-    let open = null, unseen = null;
-    for (let k = 0; k < 6 && !unseen; k++) {
-      const a2 = ang + k * 1.0472;
-      const p = { x: tx + Math.cos(a2) * R, z: tz + Math.sin(a2) * R };
-      if (A.clampToCity) A.clampToCity(p, 2);
-      // roadPointOpen is roadrules.js's ONE "may a vehicle be here" query: it
-      // refuses open water AND every declared keep-out (the airfield, the
-      // military apron, a bunker shell) in a single call. The old rail car was
-      // invisible to that law because it was never in cityCars; a REAL car is
-      // counted by roadTrafficAudit's `trespassing` ratchet, which is pinned at
-      // zero, so the law now binds us exactly as it binds ambient traffic.
-      if (CBZ.roadPointOpen && !CBZ.roadPointOpen(p.x, p.z)) continue;
-      if (!open) open = p;
-      if (!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.x, p.z, { minDistance: 20, maxDistance: 220 })) unseen = p;
+    // ---- 2. GENUINE OFF-ROAD FALLBACK (only when outside the road network) --
+    if (!car) {
+      const ang = rng() * 6.28, R = 48 + rng() * 14;
+      let open = null, unseen = null;
+      for (let k = 0; k < 12 && !unseen; k++) {
+        const a2 = ang + k * 0.5236;
+        const p = { x: tx + Math.cos(a2) * R, z: tz + Math.sin(a2) * R };
+        if (A.clampToCity) A.clampToCity(p, 2);
+        if (CBZ.roadPointOpen && !CBZ.roadPointOpen(p.x, p.z)) continue;
+        if (CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) continue;
+        if (CBZ.cityVehicleBlockedAt && CBZ.cityVehicleBlockedAt(p.x, p.z, 2.0)) continue;
+        if (!open) open = p;
+        if (!CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.x, p.z, { minDistance: 24, maxDistance: 220 })) unseen = p;
+      }
+      const spot = unseen || open;
+      if (!spot) return null;
+      const sx = spot.x, sz = spot.z;
+      const heading = Math.atan2(tx - sx, tz - sz) || 0;
+      const model = pickGangCarModel(gang);
+      car = CBZ.cityMakeCar(sx, sz, heading, false, model, 0.9);
+      if (!car) return null;
+      car.road = null;
+      car.ai = true;
+      car.stolen = false; car.owned = false;
+      car.v = 6;
     }
-    const spot = unseen || open;
-    if (!spot) return null;      // no legal approach exists — then there is no drive-by
-    const sx = spot.x, sz = spot.z;
-    const heading = Math.atan2(tx - sx, tz - sz) || 0;
-    // A real catalog car, painted this crew's colour (the shallow-clone trick
-    // cityBuildGangCarVisual already uses, so the catalog entry is untouched).
-    const econ = CBZ.cityEcon;
-    let model = econ && econ.pickCar ? econ.pickCar(rng() < 0.12) : null;
-    model = Object.assign({}, model || {}, { color: gang.color || 0xb079ea });
-    const car = CBZ.cityMakeCar(sx, sz, heading, false, model, 0.9);
-    if (!car) return null;
-    car.road = null;              // vehicles.js's traffic AI skips a car with no road...
-    car.ai = true;                // ...but still parkSeats it, so the terrain ride is free
-    car.stolen = false; car.owned = false; car.reckless = true;
-    car.baseV = 15; car.v = 6;
-    car._driveby = true;
-    dropProxyOccupants(car);
+
+    if (CBZ.carOccupancyClear) CBZ.carOccupancyClear(car);
+    else dropProxyOccupants(car);
+    car._driveby = true; car.reckless = true; car._drivebyInRange = false;
+    car.baseV = Math.max(car.baseV || 0, 14);
+    car.destX = tx; car.destZ = tz;
+    car.driver = car.driver || { aggr: 0.9 }; car.driver.aggr = 0.9;
     const driver = spawnDbCrew(gang, car, "driver", "driver");
-    if (!driver) { dbRemoveCar(car); return null; }
-    car.npcDriver = driver;       // cook-off bail-out + run-over attribution, free
+    if (!driver) {
+      car._driveby = false; car.reckless = false;
+      if (!claimed) dbRemoveCar(car);
+      else if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(car);
+      return null;
+    }
+    car.npcDriver = driver;
     const crew = [driver];
     const shooter = spawnDbCrew(gang, car, "rear", "shooter");
     if (shooter) crew.push(shooter);
     if (rng() < 0.45) { const s2 = spawnDbCrew(gang, car, "shotgun", "shooter"); if (s2) crew.push(s2); }
+
+    // Hand driving to the ONE unified road-first + smart off-road route driver
+    // in vehicles.js (real roadGraph routing, Ackermann steering, traffic
+    // passing, obstacle feelers, reverse-unstick, and sensible off-road entry).
+    if (CBZ.cityRouteDrive) {
+      CBZ.cityRouteDrive(car, {
+        mode: "driveby", goalX: tx, goalZ: tz,
+        passThrough: true, topV: 14, offRoadTopV: 8.5, allowOffRoad: true,
+      });
+    }
     return {
-      real: true, car: car, crew: crew, driver: driver,
+      real: true, traffic: onRoadSpawn, claimed: claimed,
+      car: car, crew: crew, driver: driver,
       gang: gang, victimGang: victimGang || null,
       aimX: tx, aimZ: tz, passes: 0, maxPasses: 1 + ((rng() * 2) | 0),
-      shootCD: 0, life: 16 + rng() * 6, state: "approach",
+      shootCD: 0, life: 24 + rng() * 8, state: "approach", fired: 0,
     };
   }
 
@@ -1708,7 +1750,7 @@
       if (!db.real) { rail++; continue; }
       if (db.traffic) { inTraffic++; if (db.claimed) claimed++; } else offRoad++;
       if (db.car && db.car.road) onRoad++;
-      if (db.car && db.car.roadRageTarget) chasing++;
+      if (db.car && (db.car.roadRageTarget || (db.car._routeDrive && db.car._routeDrive.mode === "pursuit"))) chasing++;
       rounds += db.fired || 0;
       for (let k = 0; k < db.crew.length; k++) if (db.crew[k] && db.crew[k]._npcAttached) crewSeated++;
     }
@@ -1794,8 +1836,13 @@
     const car = db.car; if (!car || db.stoodDown) return;
     db.stoodDown = true; db.state = "flee";
     car.roadRageTarget = null; car.roadRageT = 0;
-    car.reckless = false; car._driveby = false;
-    car.baseV = Math.max(7, (car.baseV || 14) * 0.75);
+    car.reckless = false; car._driveby = false; car._drivebyInRange = false;
+    car.baseV = Math.max(8, (car.baseV || 14) * 0.78);
+    // Seamlessly hand back to normal road traffic: if on a road, snap onto that
+    // exact lane; if currently off-road after a pursuit, smoothly drive back to
+    // the nearest street and merge into traffic (never crab sideways!).
+    if (CBZ.cityClearRouteDrive) CBZ.cityClearRouteDrive(car, true);
+    else car._routeDrive = null;
   }
   // ...and only once nobody could be watching does the crew come off the books
   // and the car go back to ordinary ambient occupancy.
@@ -1804,30 +1851,33 @@
     for (let k = 0; k < db.crew.length; k++) dbUnpostCrew(db, db.crew[k]);
     db.crew.length = 0; db.driver = null;
     if (car && !car.dead && !car.player) {
-      car.npcDriver = null; car._driveby = false; car.reckless = false;
+      car.npcDriver = null; car._driveby = false; car.reckless = false; car._drivebyInRange = false;
       car.roadRageTarget = null; car.roadRageT = 0;
+      if (CBZ.cityClearRouteDrive) CBZ.cityClearRouteDrive(car, true);
+      else car._routeDrive = null;
       if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(car);   // a car with people in it again
     }
   }
 
   function despawnDriveby(db, idx) {
-    if (db.real && db.traffic) {
+    if (db.real) {
       const car = db.car;
       const cam = CBZ.camera && CBZ.camera.position;
       const far = !car || !cam ||
         ((car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z)) > 150 * 150;
       const anyDead = db.crew.some(function (p) { return p && p.dead; });
-      // A CAR IN A LANE IS NEVER PULLED OUT OF THE WORLD. Either the crew get
-      // off the books unseen and the car carries on as traffic, or they get out
-      // on the pavement where they stopped — there is no third state where a
-      // car in a lane blinks out of existence.
       if (far && !anyDead && car && !car.player && !car.dead && !car._onFire && !car._smoking && car.road) {
         dbReturnToTraffic(db);
+      } else if (far && !anyDead && car && !car.player && !car.dead && !car._onFire && !car._smoking && !db.traffic) {
+        for (let k = 0; k < db.crew.length; k++) dbUnpostCrew(db, db.crew[k]);
+        dbRemoveCar(car);
+        db.crew.length = 0; db.driver = null;
       } else {
         for (let k = 0; k < db.crew.length; k++) dbUnseatCrew(db, db.crew[k]);
         if (car && !car.dead && !car.player) {
-          car.npcDriver = null; car._driveby = false; car.reckless = false;
+          car.npcDriver = null; car._driveby = false; car.reckless = false; car._drivebyInRange = false;
           car.roadRageTarget = null; car.roadRageT = 0;
+          car._routeDrive = null; car._rrDrive = null;
           car.abandoned = true; car.ai = false; car.v = 0;
         }
         db.crew.length = 0; db.driver = null;
@@ -1835,33 +1885,11 @@
       drivebys.splice(idx, 1); activeDrivebys = Math.max(0, activeDrivebys - 1);
       return;
     }
-    if (db.real) {
-      const car = db.car;
-      const cam = CBZ.camera && CBZ.camera.position;
-      const far = !car || !cam ||
-        ((car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z)) > 170 * 170;
-      // THE EVENT ENDS; THE CAR IS A CAR. We only pull it out of the world when
-      // nobody could watch that happen, nobody died in it and nobody stole it —
-      // a car that pops out of existence in view is the same lie as one that
-      // pops into it. Otherwise it stays exactly what it now is: an abandoned,
-      // drivable, damageable, stealable gang car parked where it stopped.
-      const anyDead = db.crew.some(function (p) { return p && p.dead; });
-      const drop = far && !anyDead && car && !car.player && !car.dead && !car._onFire && !car._smoking;
-      for (let k = 0; k < db.crew.length; k++) {
-        if (drop) dbUnpostCrew(db, db.crew[k]); else dbUnseatCrew(db, db.crew[k]);
-      }
-      if (drop) dbRemoveCar(car);
-      // NEVER YANK A CAR OUT FROM UNDER THE PLAYER — if they boosted it mid-pass
-      // it is simply their car now, at their speed, and we touch nothing.
-      else if (car && !car.dead && !car.player) { car.ai = false; car.npcDriver = null; car.abandoned = true; car.reckless = false; car.v = 0; }
-      db.crew.length = 0; db.driver = null;
-    } else {
-      if (db.grp && db.grp.parent) db.grp.parent.remove(db.grp);
-      if (db.grp) db.grp.traverse(function (o) {
-        if (o.geometry && !o.geometry._shared && o.geometry.dispose) o.geometry.dispose();
-        if (o.material && !o.material._shared && o.material.dispose) o.material.dispose();
-      });
-    }
+    if (db.grp && db.grp.parent) db.grp.parent.remove(db.grp);
+    if (db.grp) db.grp.traverse(function (o) {
+      if (o.geometry && !o.geometry._shared && o.geometry.dispose) o.geometry.dispose();
+      if (o.material && !o.material._shared && o.material.dispose) o.material.dispose();
+    });
     drivebys.splice(idx, 1); activeDrivebys = Math.max(0, activeDrivebys - 1);
   }
 
@@ -1946,55 +1974,6 @@
     return true;
   }
 
-  // ---- THE REAL CAR'S DRIVE LOOP -------------------------------------------
-  // Mirrors giglife.js's npcDriver steering (the proven road:null pattern):
-  // lerp the heading toward the goal, throttle, run the SHARED wall resolver,
-  // clamp to the arena. We deliberately do NOT write car.group.position —
-  // vehicles.js's parkSeat() does that at order 37, and that one call is what
-  // buys the ride height, terrain pitch and terrain roll every other car in the
-  // game rides on. Writing y ourselves is how the old rail car ended up at 0.
-  function dbAdvance(car, dt) {
-    const ox = car.pos.x, oz = car.pos.z;
-    car.pos.x += Math.sin(car.heading) * car.v * dt;
-    car.pos.z += Math.cos(car.heading) * car.v * dt;
-    if (CBZ.cityCollideVehicle) CBZ.cityCollideVehicle(car);   // the same oriented wall resolver
-    const A = CBZ.city && CBZ.city.arena;
-    if (A && A.clampToCity) A.clampToCity(car.pos, 1.4);
-    // A KEEP-OUT IS REAL TO THIS CAR TOO. A drive-by beelines at a lot or at the
-    // player, which is exactly the manoeuvre that would carry a car onto the
-    // airfield — and now that it is a REAL car, roadTrafficAudit counts it. The
-    // step is REFUSED, not clamped: we came from a legal point (the spawn search
-    // guarantees the first one), so reverting always lands somewhere legal, and
-    // the heading kick makes the driver nose off the fence instead of grinding it.
-    if (CBZ.roadPointOpen && !CBZ.roadPointOpen(car.pos.x, car.pos.z)) {
-      car.pos.x = ox; car.pos.z = oz;
-      car.heading += 1.1; car.v *= 0.5;
-    }
-    // it is two tonnes doing 15 m/s: it hits what it hits. cityVehicleRunOver is
-    // the exported half of the player drive loop (the same call a boat makes to
-    // run down a swimmer) — never a second run-over rule.
-    if (car.v > 6 && CBZ.cityVehicleRunOver) { try { CBZ.cityVehicleRunOver(car, car.v); } catch (e) {} }
-    const cam = CBZ.camera && CBZ.camera.position;
-    if (cam && car.group) {
-      const vx = car.pos.x - cam.x, vz = car.pos.z - cam.z;
-      car.group.visible = (vx * vx + vz * vz) < 150 * 150;     // vehicles.js's own 150 m budget
-    }
-  }
-  function dbSteer(car, tx, tz, top, dt) {
-    const dx = tx - car.pos.x, dz = tz - car.pos.z;
-    const want = Math.atan2(dx, dz);
-    if (CBZ.lerpAngle) car.heading = CBZ.lerpAngle(car.heading, want, 1 - Math.pow(0.0009, dt));
-    else {
-      let dh = want - car.heading;
-      while (dh > Math.PI) dh -= 6.283185; while (dh < -Math.PI) dh += 6.283185;
-      car.heading += dh * Math.min(1, dt * 2.4);
-    }
-    car.v += Math.max(-24 * dt, Math.min(14 * dt, top - car.v));
-    if (car.v < 0) car.v = 0;
-    dbAdvance(car, dt);
-    return Math.hypot(dx, dz);
-  }
-
   // KILL THE SHOOTER AND THE GUN STOPS. The driver keeps both hands on the
   // wheel — a car whose gunmen are down is a car leaving, not a car shooting.
   function dbShooter(db) {
@@ -2005,38 +1984,97 @@
     return null;
   }
 
-  /* ---- THE TRAFFIC DRIVE-BY'S LOOP ---------------------------------------
-     Notice what is NOT here: no heading lerp, no throttle, no wall resolver,
-     no clamp, no keep-out refusal, no run-over call, no visibility cull, no
-     `y`. Every one of those lines existed in `dbAdvance`/`dbSteer` and every
-     one of them is vehicles.js's job for a car with a road. This function owns
-     three things only — the posture, the gun, and when to stop being an
-     event — because everything else is what an ordinary car already does. */
-  function stepTrafficDriveby(db, dt, idx) {
+  // Pick a legal road-side loop target around the block for a second drive-by
+  // pass (never a random offset inside a building).
+  function nextDrivebyLoopGoal(db) {
     const car = db.car;
-    // the car left our hands: burnt out, reaped, or the player took the wheel
-    // (the jack reactions have already answered for the crew).
+    const RG = CBZ.roadGraph;
+    const A = CBZ.city && CBZ.city.arena;
+    const G = (RG && A && A.roads) ? RG.of(A.roads) : null;
+    // Try an intersection or open road point 55-95m past/beside the aim point
+    const ang0 = Math.atan2(car.pos.x - db.aimX, car.pos.z - db.aimZ) + (rng() < 0.5 ? 1.7 : -1.7);
+    for (let k = 0; k < 6; k++) {
+      const a = ang0 + k * 0.65;
+      const rx = db.aimX + Math.sin(a) * (55 + rng() * 25);
+      const rz = db.aimZ + Math.cos(a) * (55 + rng() * 25);
+      if (G) {
+        const sn = RG.snap(G, rx, rz);
+        if (sn && sn.d < 45 && (!CBZ.roadPointOpen || CBZ.roadPointOpen(sn.x, sn.z))) {
+          return { x: sn.x, z: sn.z };
+        }
+      }
+      if ((!CBZ.roadPointOpen || CBZ.roadPointOpen(rx, rz)) &&
+          (!CBZ.cityVehicleBlockedAt || !CBZ.cityVehicleBlockedAt(rx, rz, 1.8))) {
+        return { x: rx, z: rz };
+      }
+    }
+    return { x: db.aimX, z: db.aimZ };
+  }
+
+  /* ---- THE UNIFIED REAL DRIVE-BY LOOP ------------------------------------
+     ALL driving physics, roadGraph route-following, Ackermann steering,
+     traffic passing, obstacle feelers, reverse-unstick, off-road pursuit,
+     wheel rolling, and road re-entry live in ONE place (vehicles.js @37).
+     This loop owns ONLY mission state: who we're hunting, pass transitions,
+     when the crew leans out and shoots, and when the crew stands down. */
+  function stepDriveby(db, dt, idx) {
+    const car = db.car;
     if (!car || car.dead || car._reap || car.player || !car.group || !car.group.parent) { despawnDriveby(db, idx); return; }
-    // somebody else took the driver out of the seat (cook-off bail, a jack, an
-    // arrest). A seat is only left by detaching; finish through despawn.
     if (db.driver && !db.driver.dead && car.npcDriver !== db.driver) { despawnDriveby(db, idx); return; }
-    // SHOT AT THE WHEEL. vehicles.js's own dead-driver branch drops the body
-    // out and abandons the car — we do not duplicate one line of it.
     if (db.driver && db.driver.dead) { despawnDriveby(db, idx); return; }
 
     db.life -= dt; db.shootCD -= dt;
     const P = CBZ.player, PA = playerActor();
 
-    // ---- POSTURE OVERRIDE: two fields, both vehicles.js's own ----
-    if (!db.stoodDown && db.huntPlayer && PA && P && !P.dead && P.pos) {
-      const dd = Math.hypot(P.pos.x - car.pos.x, P.pos.z - car.pos.z);
-      if (dd < 75) { car.roadRageTarget = PA; car.roadRageT = Math.max(car.roadRageT || 0, 5); }
-      else if (car.roadRageTarget === PA && dd > 120) { car.roadRageTarget = null; car.roadRageT = 0; }
+    // ---- MISSION ROUTING & POSTURE ----
+    if (!db.stoodDown) {
+      if (db.huntPlayer && PA && P && !P.dead && P.pos) {
+        const dd = Math.hypot(P.pos.x - car.pos.x, P.pos.z - car.pos.z);
+        if (dd < 160) {
+          // Road-first pursuit via vehicles.js advanceRoadRage -> stepRouteDrive:
+          // follows real streets all the way to the player's block, and smoothly
+          // peels off-road onto open passable ground if the player is off-road.
+          car.roadRageTarget = PA;
+          car.roadRageT = Math.max(car.roadRageT || 0, 6);
+        } else if (car.roadRageTarget === PA && dd > 190) {
+          car.roadRageTarget = null; car.roadRageT = 0;
+        }
+      } else {
+        // Gang-vs-gang drive-by: drive cleanly along real roads past the block,
+        // then loop around the block for pass #2 instead of random donuts.
+        const rd = car._routeDrive;
+        if (!rd) {
+          if (CBZ.cityRouteDrive) {
+            CBZ.cityRouteDrive(car, {
+              mode: "driveby", goalX: db.aimX, goalZ: db.aimZ,
+              passThrough: true, topV: 14, offRoadTopV: 8.5, allowOffRoad: true,
+            });
+          }
+        } else if (rd.arrived) {
+          if (db.state === "loop") {
+            db.state = "approach";
+            CBZ.cityRouteDrive(car, {
+              mode: "driveby", goalX: db.aimX, goalZ: db.aimZ,
+              passThrough: true, topV: 14, offRoadTopV: 8.5, allowOffRoad: true, dirty: true,
+            });
+          } else {
+            db.passes++;
+            if (db.passes > db.maxPasses) {
+              dbStandDown(db);
+            } else {
+              const g2 = nextDrivebyLoopGoal(db);
+              db.state = "loop";
+              CBZ.cityRouteDrive(car, {
+                mode: "driveby", goalX: g2.x, goalZ: g2.z,
+                passThrough: false, topV: 14, offRoadTopV: 8.5, allowOffRoad: true, dirty: true,
+              });
+            }
+          }
+        }
+      }
     }
 
-    // ---- THE GUN. The LANE decides when a target is alongside, not a script.
-    //      That is the whole difference: the car does not fly at the victim,
-    //      it drives past him, and the window comes down when it does. ----
+    // ---- THE GUN ----
     let inRange = false;
     if (!db.stoodDown) {
       const sh = dbShooter(db);
@@ -2045,8 +2083,6 @@
         const dd = Math.hypot(v.pos.x - car.pos.x, v.pos.z - car.pos.z);
         inRange = dd < 26;
         if (inRange && db.shootCD <= 0) {
-          // THE ROUND LEAVES THE MAN. npclife synced his rig's world position at
-          // order 33.8, before us; push out past the door line and fire there.
           const h = car.heading, rx = Math.cos(h), rz = -Math.sin(h);
           const sp = sh.pos || car.pos;
           const from = { x: sp.x + rx * 0.45, y: (sp.y || 0) + 0.5, z: sp.z + rz * 0.45 };
@@ -2058,6 +2094,8 @@
         }
       }
     }
+    car._drivebyInRange = inRange;
+    if (car._routeDrive) car._routeDrive.slowForFire = inRange;
     if (!inRange && db.state === "strafe") db.state = "approach";
 
     // OUT OF THE EVENT: time up, passes made, or nobody left who can shoot.
@@ -2068,83 +2106,10 @@
     }
   }
 
-  function stepRealDriveby(db, dt, idx) {
-    const car = db.car;
-    // the car left our hands — burnt out, reaped, or the player took the wheel.
-    // The EVENT ends; the car (or its wreck) stays in the world as itself.
-    if (!car || car.dead || car._reap || car.player || !car.group || !car.group.parent) { despawnDriveby(db, idx); return; }
-    // vehicles.js bailed the driver out of a burning car (igniteCar's cook-off
-    // eject → cityScare). A seat is only left by DETACHING, so finish that
-    // properly through despawn and let the panic brain own him from here.
-    if (db.driver && !db.driver.dead && car.npcDriver !== db.driver) { despawnDriveby(db, idx); return; }
-
-    // ---- EVERY SEAT HAS A CONSEQUENCE ----
-    if (db.driver && db.driver.dead) {
-      // SHOT AT THE WHEEL: the car careens off the throttle and coasts to a
-      // stop. What is left in the street is a real gang car with real bodies in
-      // it — evidence, loot, and a ride.
-      car.npcDriver = null; car.abandoned = true;
-      car.v *= Math.pow(0.10, dt);
-      dbAdvance(car, dt);
-      if (car.v < 0.5) despawnDriveby(db, idx);
-      return;
-    }
-
-    db.life -= dt; db.shootCD -= dt;
-    if (db.life <= 0 && db.state !== "flee") { db.state = "flee"; db.fleeX = null; }
-
-    if (db.state === "flee") {
-      if (db.fleeX == null) {
-        db.fleeX = car.pos.x + Math.sin(car.heading) * 180;
-        db.fleeZ = car.pos.z + Math.cos(car.heading) * 180;
-      }
-      dbSteer(car, db.fleeX, db.fleeZ, 20, dt);
-      const P = CBZ.player;
-      const away = (!P || !P.pos) ? 999 : Math.hypot(car.pos.x - P.pos.x, car.pos.z - P.pos.z);
-      if (away > 140 || db.life < -16) despawnDriveby(db, idx);
-      return;
-    }
-
-    const dist = dbSteer(car, db.aimX, db.aimZ, db.state === "strafe" ? 12 : 15, dt);
-
-    // close pass → it's "alongside", start spraying; then it loops for another pass
-    if (dist < 16) {
-      db.state = "strafe";
-      if (db.shootCD <= 0) {
-        const sh = dbShooter(db);
-        const v = sh ? drivebyVictim(db) : null;
-        if (v && !v.dead) {
-          db.shootCD = (sh.weapon === "Pistol" ? 0.34 : 0.22) + rng() * 0.18;
-          // THE ROUND LEAVES THE MAN, not the car. His rig's world position was
-          // synced by npclife at order 33.8 — this frame, before us — so we push
-          // out past the door line along the car's right and fire from there.
-          const h = car.heading, rx = Math.cos(h), rz = -Math.sin(h);
-          const sp = sh.pos || car.pos;
-          const from = { x: sp.x + rx * 0.45, y: (sp.y || 0) + 0.5, z: sp.z + rz * 0.45 };
-          dbFire(db, v, from, sh);
-        }
-      }
-      // PASSED IT. The old rail car only counted a pass inside a 3.5 m ring,
-      // which a car doing 12 m/s can step straight over on a slow frame and then
-      // circle forever. Track the closest approach: once the gap is opening
-      // again, the pass is made.
-      db.minDist = db.minDist == null ? dist : Math.min(db.minDist, dist);
-      if (dist < 3.5 || dist > db.minDist + 5) {
-        db.passes++; db.minDist = null;
-        if (db.passes > db.maxPasses) { db.state = "flee"; db.fleeX = null; return; }
-        const a2 = rng() * 6.28, r2 = 26 + rng() * 8;
-        db.aimX += Math.cos(a2) * r2; db.aimZ += Math.sin(a2) * r2;
-        const A = CBZ.city && CBZ.city.arena;
-        if (A && A.clampToCity) { const p = { x: db.aimX, z: db.aimZ }; A.clampToCity(p, 2); db.aimX = p.x; db.aimZ = p.z; }
-        db.state = "approach";
-      }
-    }
-  }
-
   function updateDrivebys(dt) {
     for (let i = drivebys.length - 1; i >= 0; i--) {
       const db = drivebys[i];
-      if (db.real) { if (db.traffic) stepTrafficDriveby(db, dt, i); else stepRealDriveby(db, dt, i); continue; }
+      if (db.real) { stepDriveby(db, dt, i); continue; }
       db.life -= dt; db.shootCD -= dt;
       if (db.life <= 0 || db.passes > db.maxPasses) { despawnDriveby(db, i); continue; }
       // steer toward / past the aim point

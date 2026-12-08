@@ -374,7 +374,7 @@
     let pick = null, pd = FAR2;
     for (const c of CBZ.cityCars) {
       if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) continue;   // never yank a police patrol cruiser
-      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || (c._rageT || 0) > 0) continue;
+      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) continue;
       if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) continue;   // don't teleport visible wrecks
       // NEVER TELEPORT A CAR WITH PEOPLE IN IT (vehicles.js CAR_OCCUPANCY_REAL).
       // A car near enough to hold real seated rigs is by definition near the
@@ -468,7 +468,7 @@
     if (!spot) return false;
     pick.abandoned = false; pick._playerLeft = false; pick.stolen = false;
     pick.wreckT = 0; pick.spin = 0; pick._runaway = false; pick.pullover = 0; pick.npcWanted = 0;
-    pick.roadRageTarget = null; pick.roadRageT = 0; pick._panicT = 0; pick._panicBailed = false;
+    pick.roadRageTarget = null; pick.roadRageT = 0; pick._routeDrive = null; pick._rrDrive = null; pick._panicT = 0; pick._panicBailed = false;
     pick.vx = 0; pick.vz = 0; pick.blockedT = 0; pick._rageT = 0;
     if (pick._rageBoost) { pick.baseV = Math.max(2, pick.baseV - pick._rageBoost); pick._rageBoost = 0; }
     if (!CBZ.roadPlace(pick, spot)) return false;
@@ -507,7 +507,7 @@
     let pick = null, pd = minD2;
     for (const c of CBZ.cityCars) {
       if (!c.ai || c.dead || c.owned || c.player || !c.road || c._patrolCar || !here(c)) continue;   // never yank a police patrol cruiser
-      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || (c._rageT || 0) > 0) continue;
+      if (c.abandoned || c.wreckT > 0 || c.turning || c.npcDriver || c.pullover || c.roadRageTarget || c._routeDrive || c._driveby || (c._rageT || 0) > 0) continue;
       if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking) continue;
       if (c._occRigged || (c.occ && c.occ.jacked)) continue;   // people in it — see recycleOne
       const dx = c.pos.x - cam.x, dz = c.pos.z - cam.z, d = dx * dx + dz * dz;
@@ -732,7 +732,7 @@
       // while vehicles.js is already driving a carjacker's rage chase.
       // a driver fleeing gunfire (vehicles.js _panicT) leans on the horn the whole way
       if ((c._panicT || 0) > 0 && c.honkCD <= 0 && Math.random() < 0.55) honkAt(c);
-      if (c.wreckT > 0 || c.turning || c.pullover || (c.npcDriver && c.roadRageTarget)) { c.blockedT = 0; continue; }
+      if (c.wreckT > 0 || c.turning || c.pullover || c._routeDrive || (c.npcDriver && c.roadRageTarget)) { c.blockedT = 0; continue; }
 
       const slice = cars.length > SLICE ? cars.length / SLICE : 1;
       const blk = blockedAhead(c);

@@ -2124,7 +2124,7 @@
     const car = rec.car;
     if (car) {
       car.npcDriver = null; car.ai = false; car.v = 0; car.vx = car.vz = 0;
-      car._cbzDrive = null;
+      car._cbzDrive = null; car._routeDrive = null; car._rrDrive = null;
     }
     ped._cbzDriving = null;
     return true;
@@ -2155,10 +2155,17 @@
     function takeWheel() {
       car.npcDriver = ped;
       car.ai = true;
-      car.road = null;                       // ambient road AI skips a car with no lane
       car.pullover = 0;
-      car.baseV = Math.max(9, car.baseV || 11);
+      car.baseV = Math.max(10, car.baseV || 13);
       car._cbzDrive = dest;
+      if (CBZ.cityRouteDrive) {
+        CBZ.cityRouteDrive(car, {
+          mode: "goto", goalX: dest.x, goalZ: dest.z,
+          topV: car.baseV, offRoadTopV: 8.5, stopDist: 5.5, allowOffRoad: true,
+        });
+      } else {
+        car.road = null;                     // fallback when vehicles.js route driver absent
+      }
       ped._cbzDriving = rec;
       ped.inCar = car;
       driving.push(rec);
@@ -2191,10 +2198,18 @@
       const dest = rec.dest;
       const dx = dest.x - car.pos.x, dz = dest.z - car.pos.z;
       const dist = Math.hypot(dx, dz);
-      if (dist < 5.5) {
+      const arrived = dist < 6.5 || (car._routeDrive && car._routeDrive.arrived && dist < 18 && Math.abs(car.v || 0) < 0.8);
+      if (arrived) {
         car.v = 0; car.vx = car.vz = 0; car.ai = false; car._cbzDrive = null;
+        car._routeDrive = null; car._rrDrive = null;
         note(nameOf(ped) + " parked it at " + dest.name + ".", 2.4);
         stopDriving(ped);
+        continue;
+      }
+      if (CBZ.cityStepRouteDrive && car._routeDrive) {
+        // When riding shotgun, car.player is true so vehicles.js @37 skips it:
+        // step the unified road-first route driver here. Otherwise @37 owns the step.
+        if (rideAlong) CBZ.cityStepRouteDrive(car, dt, A);
         continue;
       }
       const desired = Math.atan2(dx, dz);

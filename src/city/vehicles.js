@@ -5556,6 +5556,7 @@
       ejectNpcDriver(car);
       car.abandoned = true; car.npcWanted = 0; car.stolen = false;
       car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
+      car._routeDrive = null; car._rrDrive = null;
       car.wreckT = Math.max(car.wreckT || 0, 0.8);
       if (CBZ.cityScare) { try { CBZ.cityScare(ped, { pos: car.pos }, { bias: 0.9, seat: true }); } catch (e) {} }
     }
@@ -5666,6 +5667,7 @@
     car.ai = false; car.abandoned = true; car.stolen = false; car.owned = false;
     car.v = 0; car.vx = 0; car.vz = 0; car.baseV = 0; car.spin = 0; car.wreckT = 0;
     car.npcWanted = 0; car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
+    car._routeDrive = null; car._rrDrive = null;
     car._smoking = true;                     // a fresh hulk keeps seeping for a while
     car._flats = 15;                         // all four tyres are gone (bitmask: FL|FR|RL|RR)
     // A DEAD WEIGHT. resolveCars splits depenetration by mass, so a burnt
@@ -6023,6 +6025,7 @@
     ejectNpcDriver(car);                                  // body drops out, visible
     if (ped && !ped.dead && CBZ.cityKillPed) CBZ.cityKillPed(ped, { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, "killed in the crash");
     car.npcWanted = 0; car.stolen = false; car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
+    car._routeDrive = null; car._rrDrive = null;
     car.abandoned = true;
     car.wreckT = Math.max(car.wreckT || 0, 1.0);
   }
@@ -6090,6 +6093,7 @@
     const P = CBZ.player;
     P.driving = true; P._vehicle = car;
     car.player = true; car.ai = false; car.pullover = 0;
+    car.roadRageTarget = null; car.roadRageT = 0; car._routeDrive = null; car._rrDrive = null;
     // THE WHEEL IS YOURS in the one seat map; anybody the jack left aboard
     // (a frozen passenger) keeps his own seat
     if (CBZ.carSeats) {
@@ -7005,10 +7009,16 @@
     if (n) VC.move(A, anchored, ax, az, _vcCand, n, hit, sweepOn);
     for (let i = 0; i < n; i++) _vcCand[i] = null;       // don't pin colliders past their life
     car.pos.x = A.cx; car.pos.z = A.cz;
-    // MOVING WALLS (systems/platforms_moving.js: a boat's gunwales, a gangway)
-    // live outside CBZ.colliders and answer the body-circle contract only;
-    // the old CBZ.collide call carried them, so this one keeps them.
-    if (CBZ.mpCollide) CBZ.mpCollide(car.pos, wallRadius(car), span.feet, span.head);
+    // MOVING WALLS (systems/platforms_moving.js: a boat's gunwales, a gangway,
+    // a trailer/cargo-hold bay) live outside CBZ.colliders and answer the
+    // body-circle contract only; ignore THIS vehicle's own hold/deck rig so a
+    // van or semi never collides with its own cargo bulkhead & side walls!
+    if (CBZ.mpCollide) {
+      const prevIg = car.pos._ignoreRig;
+      car.pos._ignoreRig = (car.hold && car.hold.rig) || car._deckRig || car.group;
+      CBZ.mpCollide(car.pos, wallRadius(car), span.feet, span.head);
+      car.pos._ignoreRig = prevIg;
+    }
     car._sweepX = car.pos.x; car._sweepZ = car.pos.z; car._sweepF = _vcFrame;   // anchor for next frame's sweep
     return Math.hypot(car.pos.x - ox, car.pos.z - oz);
   }
@@ -8271,46 +8281,805 @@
     }
   }
 
+  /* ======================================================================
+     UNIFIED ROAD-FIRST + SMART OFF-ROAD VEHICLE STEERING ENGINE
+     (used by gang drive-bys/vans, road-rage pursuits, companion warehouse
+     runs, and custody vans — ONE physics-sound driver instead of scattered
+     straight-line beelines).
+
+     1. Follows real roads in the right-hand lane via CBZ.roadGraph.plan()
+        with filleted intersection corners and lateral-grip speed caps.
+     2. CAN go off-road smoothly when the target/destination is on open
+        passable ground (parks, lots, beaches, yards, backcountry) — slowing
+        to a realistic off-road speed and using obstacle feelers + A* terrain
+        routing around buildings, fences, water, and keep-outs.
+     3. True Ackermann / bicycle speed-coupled turn-rate limit (no spinning
+        in place or 400 deg/s RC-car snapping), traffic car braking & clean
+        lane-passing, real reverse-and-3-point-turn unstick when boxed in,
+        rolling/steering wheels, brake lamps, and seamless road re-entry
+        (never crabbing sideways across buildings back to a stale car.road).
+  ====================================================================== */
+  const _rdBlkQ = [];
+  const _rdFeelQ = [];
+  const _feelRes = { c: 0, l1: 0, r1: 0, l2: 0, r2: 0, back: 0 };
+
+  function wrapRad(a) {
+    while (a > Math.PI) a -= 6.283185307179586;
+    while (a < -Math.PI) a += 6.283185307179586;
+    return a;
+  }
+
+  function colliderHitsCircle(c, x, z, r2, feet, head, ignoreCar) {
+    if (!c || c.minX == null || c.pushProp) return false;
+    // NOTE: Glass storefronts ARE solid walls to AI navigation (do not skip isGlassRef)
+    if (ignoreCar && (c._rb === ignoreCar || c.ref === ignoreCar || (ignoreCar.group && c.ref === ignoreCar.group))) return false;
+    if (!VC.inBand(c, feet, head)) return false;
+    const cx = x < c.minX ? c.minX : (x > c.maxX ? c.maxX : x);
+    const cz = z < c.minZ ? c.minZ : (z > c.maxZ ? c.maxZ : z);
+    const dx = x - cx, dz = z - cz;
+    return (dx * dx + dz * dz) < r2;
+  }
+
+  function vehicleBlockedAt(x, z, r, ignoreCar) {
+    if (!isFinite(x) || !isFinite(z)) return true;
+    if (overWater(x, z)) return true;
+    if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z)) return true;
+    if (!CBZ.queryCollidersNear) return false;
+    const rad = r != null ? r : 1.4;
+    const r2 = rad * rad;
+    const gy = groundY(x, z, null, ignoreCar);
+    const feet = gy + 0.35, head = gy + 2.3;
+    CBZ.queryCollidersNear(x, z, rad + 1.2, _rdBlkQ);
+    for (let i = 0; i < _rdBlkQ.length; i++) {
+      if (colliderHitsCircle(_rdBlkQ[i], x, z, r2, feet, head, ignoreCar)) return true;
+    }
+    return false;
+  }
+  CBZ.cityVehicleBlockedAt = vehicleBlockedAt;
+
+  function segmentBlocked(x0, z0, x1, z1, r, ignoreCar) {
+    const L = Math.hypot(x1 - x0, z1 - z0);
+    if (L < 0.4) return false;
+    const n = Math.max(1, Math.ceil(L / 0.85));
+    for (let i = 1; i <= n; i++) {
+      const t = i / n;
+      if (vehicleBlockedAt(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t, r, ignoreCar)) return true;
+    }
+    return false;
+  }
+
+  function buildDriveWorld(arena, ignoreCar) {
+    const A = arena || (CBZ.city && CBZ.city.arena) || null;
+    const roads = (A && A.roads) || (CBZ.city && CBZ.city.roads) || null;
+    const entryAt = (CBZ.cityNav && CBZ.cityNav.driveEntry) || null;
+    const groundAt = (A && A.groundHeightAt)
+      ? function (x, z) { return +A.groundHeightAt(x, z) || 0; }
+      : function (x, z) { return groundY(x, z, null, ignoreCar); };
+    return {
+      roads: roads,
+      entryAt: entryAt,
+      groundAt: groundAt,
+      waterAt: CBZ.cityWaterAt || null,
+      blockedAt: function (x, z, r) { return vehicleBlockedAt(x, z, r != null ? r : 1.45, ignoreCar); },
+    };
+  }
+
+  // Re-bind a car onto the nearest valid open road segment at its ACTUAL
+  // position (matching heading + right-hand lane). Prevents stale-road
+  // sideways crabbing after any off-road pursuit or maneuver.
+  function snapCarToRoad(car, opts) {
+    if (!car || !car.pos) return false;
+    opts = opts || {};
+    const maxDist = opts.maxDist != null ? opts.maxDist : 16;
+    const x = car.pos.x, z = car.pos.z;
+    let r = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(x, z, 3.0) : null;
+    if (r && CBZ.roadOpen && !CBZ.roadOpen(r)) r = null;
+    if (!r && CBZ.roadsNear) {
+      const near = CBZ.roadsNear(x, z, maxDist);
+      let bd = maxDist;
+      for (let i = 0; i < near.length; i++) {
+        const s = near[i];
+        if (!s || (CBZ.roadOpen && !CBZ.roadOpen(s))) continue;
+        const lat = s.vertical ? Math.abs(x - s.x) : Math.abs(z - s.z);
+        const al = s.vertical ? Math.abs(z - s.z) : Math.abs(x - s.x);
+        const hw = (s.w || 18) * 0.5;
+        if (lat > hw + 7 || al > (s.len || 0) * 0.5 - 2) continue;
+        if (lat < bd) { bd = lat; r = s; }
+      }
+    }
+    if (!r) { car.road = null; return false; }
+    const v = !!r.vertical;
+    const half = (r.len || 0) * 0.5;
+    const along = v ? (z - r.z) : (x - r.x);
+    if (Math.abs(along) > half + 4) { car.road = null; return false; }
+    const h = car.heading || 0;
+    const fwdDot = v ? Math.cos(h) : Math.sin(h);
+    let dirSign = fwdDot >= 0 ? 1 : -1;
+    if (opts.towardX != null && opts.towardZ != null && Math.abs(car.v || 0) < 2) {
+      const wantAlong = v ? (opts.towardZ - z) : (opts.towardX - x);
+      if (Math.abs(wantAlong) > 4) dirSign = wantAlong >= 0 ? 1 : -1;
+    }
+    if (half - along * dirSign < 14 && half + along * dirSign >= 14) dirSign = -dirSign;
+    const per = lanesPerDir(r);
+    const latCur = v ? (x - r.x) : (z - r.z);
+    let bestIdx = 0, bestOff = laneOffset(r, dirSign, 0), bestD = Math.abs(latCur - bestOff);
+    for (let li = 1; li < per; li++) {
+      const off = laneOffset(r, dirSign, li);
+      const dd = Math.abs(latCur - off);
+      if (dd < bestD) { bestD = dd; bestIdx = li; bestOff = off; }
+    }
+    car.road = r;
+    car.vertical = v;
+    car.dirSign = dirSign;
+    car.laneIdx = bestIdx;
+    car.lane = bestOff;
+    car.turning = null;
+    car._intActive = false;
+    car._mustTurn = false;
+    if (opts.destX != null && opts.destZ != null) { car.destX = opts.destX; car.destZ = opts.destZ; }
+    return true;
+  }
+  CBZ.citySnapCarToRoad = snapCarToRoad;
+
+  // Forward fan + rear obstacle feeler sweep (single broadphase query).
+  // On-road: tight static-wall-only probe so curbs/lamps/traffic never yank a
+  // car off asphalt into buildings (carAhead handles road traffic cleanly).
+  // Off-road: full 7-angle clearance scoring around buildings, fences, parked
+  // cars, water, and keep-outs.
+  const _candAngs = [-0.82, -0.50, -0.24, 0, 0.24, 0.50, 0.82];
+  function feelObstacles(car, probeLen, ignoreTarget, checkBack, onRoad, wantDh) {
+    const vd = vehicleDims(car);
+    const hw = Math.max(0.85, (+vd.width || 2.0) * 0.5);
+    const hl = Math.max(1.8, (+vd.length || 4.6) * 0.5);
+    const h = car.heading || 0;
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const noseX = car.pos.x + fx * (hl * 0.85), noseZ = car.pos.z + fz * (hl * 0.85);
+    const gy = groundY(car.pos.x, car.pos.z, null, car);
+    const feet = gy + 0.35, head = gy + 2.3;
+    const qx = noseX + fx * (probeLen * 0.42), qz = noseZ + fz * (probeLen * 0.42);
+    const qRad = probeLen * 0.68 + hl + hw + 2;
+    if (CBZ.queryCollidersNear) CBZ.queryCollidersNear(qx, qz, qRad, _rdFeelQ);
+    else _rdFeelQ.length = 0;
+
+    const cars = CBZ.cityCars || [];
+    const probeR = hw * (onRoad ? 0.64 : 0.84), probeR2 = probeR * probeR;
+
+    function castRay(angOff, maxD, fromBack) {
+      const a = h + angOff;
+      const rx = Math.sin(a), rz = Math.cos(a);
+      const sx = fromBack ? (car.pos.x - fx * (hl * 0.85)) : noseX;
+      const sz = fromBack ? (car.pos.z - fz * (hl * 0.85)) : noseZ;
+      const step = 1.5;
+      for (let d = 0.8; d <= maxD; d += step) {
+        const px = sx + rx * d, pz = sz + rz * d;
+        if (overWater(px, pz)) return d;
+        if (CBZ.roadPointOpen && !CBZ.roadPointOpen(px, pz)) return d;
+        for (let i = 0; i < _rdFeelQ.length; i++) {
+          if (colliderHitsCircle(_rdFeelQ[i], px, pz, probeR2, feet, head, car)) return d;
+        }
+        // Only scan stationary/slow cars off-road (on roads, carAhead + lane-passing owns traffic)
+        if (!onRoad && d <= 9.0) {
+          for (let i = 0; i < cars.length; i++) {
+            const o = cars[i];
+            if (!o || o === car || o === ignoreTarget || (o.dead && !o._husk) || !o.pos) continue;
+            if (Math.abs(o.v || 0) > 3.0) continue;
+            const odx = o.pos.x - px, odz = o.pos.z - pz;
+            if (odx * odx + odz * odz < (probeR + 1.0) * (probeR + 1.0)) return d;
+          }
+        }
+      }
+      return maxD;
+    }
+
+    _feelRes.c = castRay(0, probeLen, false);
+    _feelRes.l1 = castRay(0.34, probeLen * 0.86, false);
+    _feelRes.r1 = castRay(-0.34, probeLen * 0.86, false);
+    _feelRes.l2 = castRay(0.76, probeLen * 0.72, false);
+    _feelRes.r2 = castRay(-0.76, probeLen * 0.72, false);
+    _feelRes.back = checkBack ? castRay(Math.PI, 5.2, true) : 5.2;
+
+    // Score 7 candidate steering angles when off-road so we always thread the
+    // cleanest open gap aligned with the goal (never blindly deflecting into another wall).
+    let bestAng = wantDh || 0, bestScore = -1e9;
+    if (!onRoad) {
+      const wd = wantDh || 0;
+      for (let i = 0; i < _candAngs.length; i++) {
+        const ang = _candAngs[i];
+        const maxD = probeLen * (1 - Math.abs(ang) * 0.22);
+        const clr = castRay(ang, maxD, false);
+        const frac = clr / Math.max(1, maxD);
+        const alignPen = Math.abs(wrapRad(ang - wd)) * 0.42;
+        const score = frac * 1.45 - alignPen - (clr < 2.6 ? 1.5 : 0);
+        if (score > bestScore) { bestScore = score; bestAng = ang; }
+      }
+    }
+    _feelRes.bestAng = bestAng;
+    return _feelRes;
+  }
+
+  // Pick the closest reachable open road station when rejoining from off-road,
+  // preferring a station with an unobstructed straight line onto the street.
+  function pickRejoinRoadPoint(car, arena, bodyR) {
+    const x = car.pos.x, z = car.pos.z;
+    const h = car.heading || 0;
+    const fx = Math.sin(h), fz = Math.cos(h);
+    const roads = (CBZ.roadsNear && CBZ.roadsNear(x, z, 150)) || (arena && arena.roads) || [];
+    let bestClear = null, bestClearD = 1e9;
+    let bestAny = null, bestAnyD = 1e9;
+    for (let i = 0; i < roads.length; i++) {
+      const r = roads[i];
+      if (!r || !(r.len > 14)) continue;
+      if (CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
+      const v = !!r.vertical;
+      const half = r.len * 0.5 - 5;
+      if (half <= 2) continue;
+      const baseAlong = Math.max(-half, Math.min(half, v ? (z - r.z) : (x - r.x)));
+      const dir = (v ? fz : fx) >= 0 ? 1 : -1;
+      const lane = laneOffset(r, dir, 0);
+      // Sample nearby stations along the road (dense enough to align with park gates & driveways)
+      const offs = [0, -8, 8, -16, 16, -24, 24, -36, 36, -48, 48];
+      for (let k = 0; k < offs.length; k++) {
+        const al = baseAlong + offs[k];
+        if (al < -half || al > half) continue;
+        const px = v ? r.x + lane : r.x + al;
+        const pz = v ? r.z + al : r.z + lane;
+        if (vehicleBlockedAt(px, pz, bodyR * 0.85, car)) continue;
+        const d = Math.hypot(px - x, pz - z);
+        if (d < bestAnyD) { bestAnyD = d; bestAny = { x: px, z: pz }; }
+        if (d < bestClearD && !segmentBlocked(x, z, px, pz, bodyR * 0.85, car)) {
+          bestClearD = d; bestClear = { x: px, z: pz };
+        }
+      }
+    }
+    return bestClear ? { pt: bestClear, clear: true } : (bestAny ? { pt: bestAny, clear: false } : null);
+  }
+
+  function planCarRoute(car, rd, arena) {
+    const RG = CBZ.roadGraph;
+    if (!RG || !RG.plan) return false;
+    const world = buildDriveWorld(arena, car);
+    const G = world.roads ? RG.of(world.roads) : null;
+    const vd = vehicleDims(car);
+    const bodyR = Math.max(1.25, (+vd.width || 2.0) * 0.62);
+    const avoidSeg = function (si, sg) {
+      return !!(CBZ.roadOpen && sg && sg.r && !CBZ.roadOpen(sg.r));
+    };
+
+    const curSeg = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(car.pos.x, car.pos.z, 2.5) : null;
+    const onRoadNow = !!(curSeg && (!CBZ.roadOpen || CBZ.roadOpen(curSeg)));
+
+    let gx = rd.goalX, gz = rd.goalZ;
+    let pl = null;
+
+    // REJOIN mode: drive back onto the nearest reachable open road from off-road.
+    // Uses direct clear access when available, or terrain A* around kiosks/fences/walls!
+    if (rd.mode === "rejoin") {
+      const pick = pickRejoinRoadPoint(car, arena, bodyR);
+      if (!pick) return false;
+      gx = pick.pt.x; gz = pick.pt.z;
+      rd.goalX = gx; rd.goalZ = gz;
+      if (pick.clear) {
+        pl = { pts: [{ x: car.pos.x, z: car.pos.z }, { x: gx, z: gz }], radii: [0, 0], kind: "terrain", ok: true, ver: 0 };
+      } else if (RG.terrain) {
+        try {
+          pl = RG.terrain({ x: car.pos.x, z: car.pos.z }, { x: gx, z: gz }, world, {
+            maxGrade: 0.36, cell: 2.2, margin: 48, maxCells: 7000, r: Math.max(1.05, bodyR * 0.85),
+          });
+        } catch (e) { pl = null; }
+      }
+    }
+
+    // DRIVEBY pass-through: extend destination ~45m past the target along its road
+    // so the van rolls cleanly down the street firing instead of braking to a stop.
+    if (!pl && rd.mode === "driveby" && rd.passThrough && G) {
+      const sn = RG.snap(G, gx, gz);
+      if (sn && sn.d <= 32) {
+        const sg = G.segs[sn.si];
+        if (sg && (!CBZ.roadOpen || CBZ.roadOpen(sg.r))) {
+          const toX = gx - car.pos.x, toZ = gz - car.pos.z;
+          const dir = (toX * sg.ux + toZ * sg.uz) >= 0 ? 1 : -1;
+          const tPass = Math.max(4, Math.min(sg.len - 4, sn.t + dir * 48));
+          const p = G.pt(sg, tPass);
+          gx = p.x; gz = p.z;
+        }
+      }
+    }
+
+    if (!pl) {
+      try {
+        pl = RG.plan(world, { x: car.pos.x, z: car.pos.z }, { x: gx, z: gz }, {
+          r: bodyR, offRoad: 170, avoidSeg: avoidSeg, maxGrade: 0.36, margin: 70, maxCells: 9000,
+        });
+      } catch (e) { pl = null; }
+    }
+    if (!pl || !pl.pts || pl.pts.length < 2) return false;
+
+    // NO 180-DEGREE NARROW-STREET U-TURN: when already on a city street and the
+    // shortest route immediately heads opposite our heading, drive forward to the
+    // next intersection and loop smoothly around the block in real lanes!
+    if (onRoadNow && pl.kind === "road" && pl.pts.length >= 2) {
+      const h = car.heading || 0;
+      const fx = Math.sin(h), fz = Math.cos(h);
+      const d0x = pl.pts[1].x - pl.pts[0].x, d0z = pl.pts[1].z - pl.pts[0].z;
+      const d0L = Math.hypot(d0x, d0z) || 1;
+      const dot0 = (d0x * fx + d0z * fz) / d0L;
+      const distGoal = Math.hypot(gx - car.pos.x, gz - car.pos.z);
+      if (dot0 < -0.25 && distGoal > 24) {
+        const v = !!curSeg.vertical;
+        const half = (curSeg.len || 0) * 0.5;
+        const along = v ? (car.pos.z - curSeg.z) : (car.pos.x - curSeg.x);
+        const fSign = (v ? fz : fx) >= 0 ? 1 : -1;
+        const roomFwd = half - along * fSign - 6;
+        if (roomFwd > 10) {
+          const stepFwd = Math.min(roomFwd, 42);
+          const fwdPt = { x: car.pos.x + fx * stepFwd, z: car.pos.z + fz * stepFwd };
+          let plFwd = null;
+          try {
+            plFwd = RG.plan(world, fwdPt, { x: gx, z: gz }, {
+              r: bodyR, offRoad: 170, maxGrade: 0.36, margin: 70, maxCells: 9000,
+              avoidSeg: function (si, sg) {
+                return avoidSeg(si, sg) || (sg && sg.r === curSeg && distGoal > 30);
+              },
+            });
+          } catch (e) { plFwd = null; }
+          if (plFwd && plFwd.ok && plFwd.pts && plFwd.pts.length >= 2) {
+            pl = {
+              pts: [{ x: car.pos.x, z: car.pos.z }].concat(plFwd.pts),
+              radii: [0].concat(plFwd.radii),
+              kind: plFwd.kind, ok: true, ver: plFwd.ver || 0,
+            };
+            pl.radii[1] = Math.max(pl.radii[1] || 0, 11);
+          }
+        }
+      }
+    }
+
+    // OFF-ROAD CONNECTOR SAFETY: roadGraph.plan() prepends a straight line from
+    // an off-road start onto the first road point. If a building/kiosk/fence
+    // sits in between, splice an obstacle-avoiding terrain A* entry leg instead!
+    if (!onRoadNow && pl.kind === "road" && pl.pts.length >= 2 && RG.terrain) {
+      const p1 = pl.pts[1];
+      if (segmentBlocked(car.pos.x, car.pos.z, p1.x, p1.z, bodyR * 0.9, car)) {
+        let entry = null;
+        try {
+          entry = RG.terrain({ x: car.pos.x, z: car.pos.z }, p1, world, {
+            maxGrade: 0.36, cell: 2.2, margin: 45, maxCells: 6000, r: Math.max(1.05, bodyR * 0.85),
+          });
+        } catch (e) { entry = null; }
+        if (entry && entry.ok && entry.pts && entry.pts.length >= 2) {
+          pl.pts = entry.pts.concat(pl.pts.slice(2));
+          pl.radii = entry.radii.concat(pl.radii.slice(2));
+        }
+      }
+    }
+
+    const bk = bodyKind(car);
+    const topV = rd.topV || Math.max(12, car.baseV || 14);
+    const latA = bk === "van" ? 3.8 : (bk === "suv" || bk === "pickup" ? 4.3 : 5.0);
+    const P = RG.path(pl.pts, pl.radii, null);
+    const capC = P.caps(topV, latA, 5.2, 1);
+    const s0 = RG.projectS(P, car.pos.x, car.pos.z, 0, Math.min(P.len, 35));
+    rd.route = {
+      P: P, capC: capC, kind: pl.kind,
+      tx: rd.goalX, tz: rd.goalZ, at: CBZ.now || 0,
+      ver: pl.ver || 0,
+    };
+    rd.s = s0;
+    rd.dirty = false;
+    return true;
+  }
+
+  function stepRouteDrive(car, dt, arena) {
+    const rd = car._routeDrive;
+    if (!rd || !car.pos) return false;
+    const A = arena || (CBZ.city && CBZ.city.arena) || null;
+    const RG = CBZ.roadGraph;
+    const now = CBZ.now || 0;
+
+    // Sync moving target if tracking an actor
+    let targetCar = null;
+    if (rd.target) {
+      if (rd.target.dead || !rd.target.pos) {
+        if (rd.mode === "pursuit") {
+          car._routeDrive = null;
+          if (!snapCarToRoad(car)) {
+            car._routeDrive = { mode: "rejoin", topV: Math.max(10, car.baseV || 11), offRoadTopV: 8.0, allowOffRoad: true };
+            return stepRouteDrive(car, dt, A);
+          }
+          return false;
+        }
+      } else {
+        rd.goalX = rd.target.pos.x;
+        rd.goalZ = rd.target.pos.z;
+        if (rd.target.isPlayer && CBZ.player && CBZ.player.driving && CBZ.player._vehicle) {
+          targetCar = CBZ.player._vehicle;
+        } else if (rd.target.inCar) {
+          targetCar = rd.target.inCar;
+        }
+      }
+    }
+
+    // Current road awareness: keep car.road accurate (on-road => real segment, off-road => null)
+    const curSeg = CBZ.roadSegmentAt ? CBZ.roadSegmentAt(car.pos.x, car.pos.z, 2.5) : null;
+    const onRoad = !!(curSeg && (!CBZ.roadOpen || CBZ.roadOpen(curSeg)));
+    if (onRoad) {
+      car.road = curSeg;
+      car.vertical = !!curSeg.vertical;
+      const h0 = car.heading || 0;
+      car.dirSign = curSeg.vertical ? (Math.cos(h0) >= 0 ? 1 : -1) : (Math.sin(h0) >= 0 ? 1 : -1);
+      const hw = (curSeg.w || 18) * 0.5;
+      const latRaw = curSeg.vertical ? (car.pos.x - curSeg.x) : (car.pos.z - curSeg.z);
+      car.lane = Math.max(-hw, Math.min(hw, latRaw));
+    } else {
+      car.road = null;
+    }
+
+    // REJOIN completion: once back on an open road, smoothly steer into the
+    // right-hand lane until well-aligned before handing off to lane AI (avoids
+    // any sudden heading snap on handoff).
+    let rejoinAlignAim = null;
+    if (rd.mode === "rejoin") {
+      rd.rejoinT = (rd.rejoinT || 0) + dt;
+      if (onRoad) {
+        const h0 = car.heading || 0;
+        const vSeg = !!curSeg.vertical;
+        const fwdDot = vSeg ? Math.cos(h0) : Math.sin(h0);
+        let dirM = fwdDot >= 0 ? 1 : -1;
+        const halfM = (curSeg.len || 0) * 0.5;
+        const alM = vSeg ? (car.pos.z - curSeg.z) : (car.pos.x - curSeg.x);
+        if (halfM - alM * dirM < 14 && halfM + alM * dirM >= 14) dirM = -dirM;
+        const bestOff = laneOffset(curSeg, dirM, 0);
+        const latM = vSeg ? (car.pos.x - curSeg.x) : (car.pos.z - curSeg.z);
+        const align = vSeg ? Math.abs(Math.cos(h0)) : Math.abs(Math.sin(h0));
+        if (align > 0.96 && Math.abs(latM - bestOff) < 1.6 && snapCarToRoad(car)) {
+          car._routeDrive = null;
+          car.v = Math.max(3, Math.min(car.baseV || 10, car.v || 4));
+          return false;
+        }
+        const aheadAl = Math.max(-halfM + 4, Math.min(halfM - 4, alM + dirM * 16));
+        rejoinAlignAim = {
+          x: vSeg ? (curSeg.x + bestOff) : (curSeg.x + aheadAl),
+          z: vSeg ? (curSeg.z + aheadAl) : (curSeg.z + bestOff),
+        };
+      }
+      if (rd.rejoinT > 16) {
+        // Long off-road rejoin timeout: snap if near any road, else stand down cleanly
+        snapCarToRoad(car, { maxDist: 28 });
+        car._routeDrive = null;
+        return false;
+      }
+    }
+
+    const distToGoal = Math.hypot((rd.goalX || 0) - car.pos.x, (rd.goalZ || 0) - car.pos.z);
+
+    // Replan route when needed (never per-frame)
+    const needReplan = !rejoinAlignAim && (!rd.route || rd.dirty ||
+      (rd.target && (now - rd.route.at > 1.35) && Math.hypot(rd.goalX - rd.route.tx, rd.goalZ - rd.route.tz) > 12));
+    if (needReplan) planCarRoute(car, rd, A);
+
+    // If pursuing an off-road target and road route ends at the kerb while target is still on open ground,
+    // plan a short local terrain A* leg so the van drives cleanly around park fences/trees onto the off-road area.
+    if (rd.mode === "pursuit" && rd.allowOffRoad && rd.route && rd.route.kind === "road" && RG && RG.terrain) {
+      const rem = rd.route.P.len - (rd.s || 0);
+      if (rem < 16 && distToGoal > 12 && distToGoal < 75 && (now - (rd._offPlanAt || 0) > 2.0)) {
+        const entry = CBZ.cityNav && CBZ.cityNav.driveEntry ? CBZ.cityNav.driveEntry(rd.goalX, rd.goalZ) : null;
+        if (!entry && !vehicleBlockedAt(rd.goalX, rd.goalZ, 1.15, car)) {
+          rd._offPlanAt = now;
+          const world = buildDriveWorld(A, car);
+          const vd0 = vehicleDims(car);
+          const bodyR0 = Math.max(1.05, (+vd0.width || 2.0) * 0.52);
+          let tpl = null;
+          try { tpl = RG.terrain({ x: car.pos.x, z: car.pos.z }, { x: rd.goalX, z: rd.goalZ }, world, { maxGrade: 0.36, cell: 2.2, margin: 42, maxCells: 6500, r: bodyR0 }); } catch (e) { tpl = null; }
+          if (tpl && tpl.ok && tpl.pts && tpl.pts.length >= 2) {
+            const P2 = RG.path(tpl.pts, tpl.radii, null);
+            const offTop = rd.offRoadTopV || 8.5;
+            rd.route = { P: P2, capC: P2.caps(offTop, 3.2, 4.5, 1), kind: "terrain", tx: rd.goalX, tz: rd.goalZ, at: now, ver: 0 };
+            rd.s = 0;
+          }
+        }
+      }
+    }
+
+    const vd = vehicleDims(car);
+    const bk = bodyKind(car);
+    const roadTop = rd.topV || Math.max(12, car.baseV || 14);
+    const offTop = rd.offRoadTopV || 8.5;
+    const maxSpd = onRoad ? roadTop : offTop;
+
+    // ---- Choose lookahead aim point & target speed ----
+    let aimX = rd.goalX, aimZ = rd.goalZ;
+    let wantV = maxSpd;
+    let holdingStandoff = false;
+
+    // Close-range tactical off-road pursuit (only when close, outdoors, and line of drive is clear!)
+    const entryHit = (rd.mode === "pursuit" && CBZ.cityNav && CBZ.cityNav.driveEntry)
+      ? CBZ.cityNav.driveEntry(rd.goalX, rd.goalZ) : null;
+    const directPursuit = rd.mode === "pursuit" && rd.allowOffRoad && !entryHit &&
+      distToGoal < (targetCar ? 28 : 22) &&
+      !segmentBlocked(car.pos.x, car.pos.z, rd.goalX, rd.goalZ, 1.15, car);
+
+    if (rejoinAlignAim) {
+      aimX = rejoinAlignAim.x;
+      aimZ = rejoinAlignAim.z;
+      wantV = Math.min(maxSpd, 7.5);
+    } else if (directPursuit) {
+      if (targetCar) {
+        // Vehicle chase: aim slightly behind the target's rear quarter so we pursue cleanly
+        const th = targetCar.heading || 0;
+        aimX = rd.goalX - Math.sin(th) * 4.0;
+        aimZ = rd.goalZ - Math.cos(th) * 4.0;
+        wantV = Math.min(maxSpd, Math.max(8, Math.abs(targetCar.v || 0) + 3.5));
+        if (distToGoal < 7.5) wantV = Math.min(wantV, Math.max(2, Math.abs(targetCar.v || 0) * 0.9));
+      } else {
+        // Target on foot: pull up to a realistic firing standoff (~10-13m) instead of
+        // doing frantic 3m bumper-car donuts on top of them
+        if (distToGoal < 10.5) {
+          wantV = 0;
+          holdingStandoff = true;
+        } else if (distToGoal < 17) {
+          wantV = Math.min(maxSpd, Math.max(2.5, (distToGoal - 9.5) * 1.1));
+        }
+      }
+    } else if (rd.route && rd.route.P && RG) {
+      const P = rd.route.P;
+      const sNew = RG.projectS(P, car.pos.x, car.pos.z, Math.max(0, (rd.s || 0) - 6), Math.min(P.len, (rd.s || 0) + 26));
+      rd.s = Math.max(rd.s || 0, sNew);
+      const rem = P.len - rd.s;
+      const lookDist = Math.max(5.0, Math.min(16.0, 5.0 + Math.abs(car.v || 0) * 0.65));
+      const q = RG.pathAt(P, Math.min(P.len, rd.s + lookDist));
+      // Apply smooth lane-pass offset (driver's LEFT = (+cos h, -sin h))
+      const pLat = rd.passLat || 0;
+      aimX = q.x + Math.cos(q.h) * pLat;
+      aimZ = q.z - Math.sin(q.h) * pLat;
+      const rCap = RG.capAt(P, Math.min(P.len, rd.s + 2.0), rd.route.capC);
+      wantV = Math.min(maxSpd, rCap);
+      if (rd.stopDist > 0) {
+        const dStop = Math.max(0, rem - rd.stopDist * 0.4);
+        wantV = Math.min(wantV, Math.sqrt(2 * 4.5 * dStop));
+      } else if (rd.mode === "pursuit" && !targetCar && distToGoal < 11.5) {
+        wantV = 0;
+        holdingStandoff = true;
+      } else if (rem < 2.5 && rd.mode !== "rejoin") {
+        // Reached end of road route (e.g., kerb outside building or end of drive-by pass)
+        rd.arrived = true;
+        wantV = Math.min(wantV, rd.mode === "driveby" ? 5.0 : 0);
+      }
+    } else {
+      // Headless / no roadGraph fallback
+      if (rd.stopDist > 0 && distToGoal < rd.stopDist + 8) {
+        wantV = Math.min(maxSpd, Math.max(0, (distToGoal - rd.stopDist * 0.5) * 0.9));
+      }
+    }
+
+    if (rd.slowForFire && !holdingStandoff) wantV = Math.min(wantV, onRoad ? 9.5 : 6.5);
+
+    // ---- Traffic car awareness & clean lane-passing around stopped cars ----
+    let waitingTraffic = false;
+    const blk = !holdingStandoff ? carAhead(car) : null;
+    if (blk && blk.car && blk.gap < 15) {
+      const isTgtCar = targetCar && blk.car === targetCar;
+      if (isTgtCar) {
+        if (blk.gap < 4.5) wantV = Math.min(wantV, Math.max(0, blk.v * 0.85));
+      } else {
+        const stopped = blk.v < 1.5;
+        if (stopped && onRoad && blk.gap < 12 && (rd.passT || 0) <= 0) {
+          // Check if pulling one lane LEFT is clear of obstacles
+          const h0 = car.heading || 0;
+          const px = car.pos.x + Math.cos(h0) * 3.2 + Math.sin(h0) * 5.0;
+          const pz = car.pos.z - Math.sin(h0) * 3.2 + Math.cos(h0) * 5.0;
+          if (!vehicleBlockedAt(px, pz, 1.35, car)) rd.passT = 2.8;
+        }
+        if ((rd.passT || 0) > 0 && ((rd.passLat || 0) > 1.4 || blk.gap > 2.2)) {
+          // Pulling out / passing stopped traffic smoothly (keep creep speed so Ackermann steering turns!)
+          wantV = Math.min(wantV, (rd.passLat || 0) > 1.4 ? 8.0 : 4.8);
+        } else {
+          const safeV = Math.max(0, blk.v + (blk.gap - 3.2) * 0.95);
+          if (safeV < wantV) { wantV = safeV; if (!stopped) waitingTraffic = true; }
+        }
+      }
+    }
+    if ((rd.passT || 0) > 0) rd.passT = Math.max(0, rd.passT - dt);
+    const passWant = (rd.passT || 0) > 0 ? 3.2 : 0;
+    rd.passLat = (rd.passLat || 0) + Math.max(-2.6 * dt, Math.min(2.6 * dt, passWant - (rd.passLat || 0)));
+
+    // ---- Obstacle feelers + reverse-and-3-point-turn + Ackermann steering ----
+    const rawH = Math.atan2(aimX - car.pos.x, aimZ - car.pos.z);
+    const dh = wrapRad(rawH - (car.heading || 0));
+    const onRoadTrack = !!(onRoad && !directPursuit && rd.route && rd.route.kind === "road");
+    const probeLen = Math.max(5.5, Math.min(12.5, 5.5 + Math.abs(car.v || 0) * 0.6));
+    const feel = feelObstacles(car, probeLen, targetCar, (rd.revT || 0) > 0, onRoadTrack, dh);
+
+    // Stuck detector -> real reverse + 3-point turn (never grind walls!)
+    if ((rd.revT || 0) <= 0) {
+      const moved = rd._lastX != null ? Math.hypot(car.pos.x - rd._lastX, car.pos.z - rd._lastZ) : 99;
+      const spdNow = dt > 0.001 ? moved / dt : 99;
+      const boxed = !holdingStandoff && wantV > 1.2 && !waitingTraffic &&
+        (spdNow < 0.55 || (!onRoadTrack && feel.c < 2.6 && Math.abs(dh) > 0.72));
+      if (boxed) rd.stuckT = (rd.stuckT || 0) + dt;
+      else rd.stuckT = Math.max(0, (rd.stuckT || 0) - dt * 2.0);
+      if (rd.stuckT > 0.60 || (feel.c < 2.2 && Math.abs(dh) > 0.85 && rd.stuckT > 0.22)) {
+        const cl = feel.l1 + feel.l2 * 0.8, cr = feel.r1 + feel.r2 * 0.8;
+        rd.revT = 1.35;
+        rd.stuckT = 0;
+        // Swing nose toward clearer side / desired heading while backing away
+        rd.revSign = Math.abs(cl - cr) > 0.8 ? (cl > cr ? 1 : -1) : (dh >= 0 ? 1 : -1);
+      }
+    }
+    rd._lastX = car.pos.x; rd._lastZ = car.pos.z;
+
+    const L = Math.max(2.2, (+vd.wheelbase) || (bk === "van" ? 3.2 : 2.7));
+    const steerLock = bk === "van" ? 0.50 : 0.56;
+    let cmdV = wantV;
+    let steerErr = dh;
+
+    if ((rd.revT || 0) > 0) {
+      rd.revT -= dt;
+      if (feel.back < 2.0 || rd.revT <= 0) {
+        rd.revT = 0;
+        rd.stuckT = 0;
+        if (!onRoadTrack) rd.dirty = true;
+        cmdV = 0;
+      } else {
+        cmdV = -3.8;
+        steerErr = (rd.revSign || 1) * 1.1;
+      }
+    } else if (!holdingStandoff) {
+      if (onRoadTrack) {
+        // ON A ROAD ALONG A ROADGRAPH LANE: trust the lane polyline!
+        // Only brake if an unexpected solid barrier sits directly in our lane
+        // (never swerve 66 deg off the asphalt onto the sidewalk/into a building).
+        if (feel.c < Math.min(probeLen, 7.5)) {
+          cmdV = Math.min(cmdV, Math.max(0, (feel.c - 2.2) * 1.25));
+        }
+      } else {
+        // OFF-ROAD / DIRECT PURSUIT / TERRAIN A*: use 7-angle clearance scoring
+        // so the van smoothly threads open ground around buildings/trees/kiosks.
+        if (feel.c < probeLen) {
+          cmdV = Math.min(cmdV, Math.max(0, (feel.c - 2.2) * 1.35));
+          steerErr = feel.bestAng;
+        } else {
+          if (feel.l1 < 3.4 && feel.r1 > feel.l1 + 0.6) steerErr -= (3.4 - feel.l1) * 0.18;
+          else if (feel.r1 < 3.4 && feel.l1 > feel.r1 + 0.6) steerErr += (3.4 - feel.r1) * 0.18;
+        }
+      }
+      // Realistic cornering speed cap: vans & cars slow into sharp bends
+      const absErr = Math.abs(steerErr);
+      if (absErr > 0.18) {
+        const cornerCap = Math.max(3.2, (onRoad ? 12.0 : 7.8) / (1 + absErr * 2.1));
+        cmdV = Math.min(cmdV, cornerCap);
+      }
+    }
+
+    // Smooth longitudinal acceleration / braking
+    const curV = car.v || 0;
+    const dv = cmdV - curV;
+    const rate = (cmdV >= 0 && curV >= 0) ? (dv > 0 ? 11.0 : 20.0) : 18.0;
+    car.v = curV + Math.max(-rate * dt, Math.min(rate * dt, dv));
+    if (holdingStandoff && Math.abs(car.v) < 0.2) car.v = 0;
+
+    // True Ackermann speed-coupled yaw rate (ZERO spinning in place!)
+    const maxYaw = Math.min(2.1, (Math.abs(car.v) / L) * Math.tan(steerLock));
+    if (maxYaw > 0.001) {
+      const stepH = Math.max(-maxYaw * dt, Math.min(maxYaw * dt, steerErr));
+      car.heading = wrapRad((car.heading || 0) + stepH);
+    }
+
+    // ---- Integrate, collide, enforce water/keep-out, animate wheels & body ----
+    const ox = car.pos.x, oz = car.pos.z;
+    car.vx = Math.sin(car.heading) * car.v;
+    car.vz = Math.cos(car.heading) * car.v;
+    car.pos.x += car.vx * dt;
+    car.pos.z += car.vz * dt;
+
+    const pushed = collideVehicle(car);
+    if (pushed > 0.02) {
+      const slide = wallSlide(car, 0.08, 0.35, 0.14);
+      if (slide) {
+        const hx = Math.sin(car.heading), hz = Math.cos(car.heading);
+        car.v = slide.vx * hx + slide.vz * hz;
+        const dw = Math.max(-0.10, Math.min(0.10, slide.w * 0.35));
+        car.heading = wrapRad(car.heading + dw);
+        car.vx = hx * car.v; car.vz = hz * car.v;
+      }
+      if ((rd.revT || 0) <= 0) {
+        rd.stuckT = (rd.stuckT || 0) + dt * 1.4;
+      } else {
+        // Only abort reverse if we backed INTO something behind us (wall normal
+        // pointing forward along heading), never because the front corner grazed
+        // the wall we are backing away from!
+        const wh = car._wallHit;
+        if (wh && wh.count && (wh.nx * Math.sin(car.heading) + wh.nz * Math.cos(car.heading)) > 0.35) {
+          rd.revT = 0;
+        }
+      }
+    }
+    if (A && A.clampToCity) A.clampToCity(car.pos, wallRadius(car));
+
+    // Hard safety net: never drive onto open water or into a closed keep-out
+    if (overWater(car.pos.x, car.pos.z) || (CBZ.roadPointOpen && !CBZ.roadPointOpen(car.pos.x, car.pos.z))) {
+      car.pos.x = ox; car.pos.z = oz;
+      car.v = 0; car.vx = 0; car.vz = 0;
+      if ((rd.revT || 0) <= 0) {
+        rd.revT = 1.1;
+        rd.revSign = rd.revSign ? -rd.revSign : 1;
+        rd.dirty = true;
+      }
+    }
+
+    seatCar(car, dt);
+    if (CBZ.camera && CBZ.camera.position) {
+      const cdx = car.pos.x - CBZ.camera.position.x, cdz = car.pos.z - CBZ.camera.position.z;
+      moverVis(car, cdx * cdx + cdz * cdz);
+    }
+    rollWheels(car, dt);
+    if (car.v > 6) runOver(car, car.v);
+    setBrake(car, carDrawn(car) && (cmdV < curV - 0.6 || (Math.abs(car.v) < 0.35 && Math.abs(cmdV) < 0.5)));
+    return true;
+  }
+
+  CBZ.cityRouteDrive = function (car, opts) {
+    if (!car) return null;
+    opts = opts || {};
+    const prev = car._routeDrive;
+    const rd = Object.assign({
+      mode: "goto", goalX: car.pos ? car.pos.x : 0, goalZ: car.pos ? car.pos.z : 0,
+      target: null, topV: Math.max(12, car.baseV || 14), offRoadTopV: 8.5,
+      allowOffRoad: true, stopDist: 0, passThrough: false, slowForFire: false,
+      route: null, s: 0, dirty: true, passLat: 0, passT: 0, revT: 0, stuckT: 0, arrived: false,
+    }, opts);
+    if (prev && prev.mode === rd.mode && prev.route && !opts.dirty &&
+        Math.hypot((prev.goalX || 0) - rd.goalX, (prev.goalZ || 0) - rd.goalZ) < 8) {
+      rd.route = prev.route; rd.s = prev.s; rd.dirty = false;
+      rd.passLat = prev.passLat || 0; rd.passT = prev.passT || 0;
+      rd.revT = prev.revT || 0; rd.revSign = prev.revSign; rd.stuckT = prev.stuckT || 0;
+    }
+    car._routeDrive = rd;
+    return rd;
+  };
+  CBZ.cityClearRouteDrive = function (car, rejoinRoad) {
+    if (!car) return;
+    car._rrDrive = null;
+    if (rejoinRoad) {
+      if (snapCarToRoad(car)) { car._routeDrive = null; return; }
+      car._routeDrive = {
+        mode: "rejoin", goalX: car.pos ? car.pos.x : 0, goalZ: car.pos ? car.pos.z : 0,
+        topV: Math.max(10, car.baseV || 11), offRoadTopV: 8.0, allowOffRoad: true, dirty: true,
+      };
+      return;
+    }
+    car._routeDrive = null;
+  };
+  CBZ.cityStepRouteDrive = stepRouteDrive;
+
   function advanceRoadRage(car, dt, arena) {
     const target = car.roadRageTarget;
     if (!target || target.dead || car.roadRageT <= 0) {
-      car.roadRageTarget = null; car.roadRageT = 0;
+      car.roadRageTarget = null; car.roadRageT = 0; car._rrDrive = null;
+      if (car._routeDrive && car._routeDrive._fromRoadRage) {
+        CBZ.cityClearRouteDrive(car, true);
+        if (car._routeDrive) return stepRouteDrive(car, dt, arena);
+      } else if (!car._routeDrive && !snapCarToRoad(car)) {
+        CBZ.cityClearRouteDrive(car, true);
+        if (car._routeDrive) return stepRouteDrive(car, dt, arena);
+      }
       return false;
     }
     car.roadRageT -= dt;
-    const dx = target.pos.x - car.pos.x, dz = target.pos.z - car.pos.z;
-    const desired = Math.atan2(dx, dz);
-    car.heading = CBZ.lerpAngle(car.heading, desired, 1 - Math.pow(0.0008, dt));
-    const top = Math.max(13, car.baseV || 13);
-    car.v += Math.min(18 * dt, top - car.v);
-    car.v = Math.max(0, car.v);
-    car.vx = Math.sin(car.heading) * car.v; car.vz = Math.cos(car.heading) * car.v;
-    car.pos.x += car.vx * dt; car.pos.z += car.vz * dt;
-    const before = car.pos.x, beforeZ = car.pos.z;
-    const pushed = collideVehicle(car);
-    // a PIT-chaser that clips a wall/roadblock mid-ram now actually loses
-    // control instead of silently absorbing the push-back: this is a real
-    // high-stakes state (a ram, by definition, is driven flat-out and reckless)
-    // so it earns the same slip-capable response a wrecked car gets — a glance
-    // off a corner kicks real lateral momentum into vx/vz, then aiSlipStep
-    // bleeds it off by surface grip over the following frames instead of the
-    // car just snapping back onto its beeline next frame.
-    if (pushed > 0.04 && car.v > 7) {
-      // kicked along the wall's real face normal when the resolver has one
-      const wh = car._wallHit, real = wh && wh.count;
-      const nx = real ? wh.nx : car.pos.x - before, nz = real ? wh.nz : car.pos.z - beforeZ, nl = Math.hypot(nx, nz) || 1;
-      const kick = Math.min(car.v * 0.5, 6);
-      car.vx += (nx / nl) * kick; car.vz += (nz / nl) * kick;
-      car.spin = (car.spin || 0) + (rng() - 0.5) * Math.min(2.2, car.v * 0.12);
+    // Drive through the ONE road-first + smart off-road route driver so
+    // road-rage cars & gang pursuit vans follow real streets to the target,
+    // can peel off-road onto open ground cleanly, and never grind walls or spin.
+    if (!car._routeDrive || car._routeDrive.target !== target || car._routeDrive.mode !== "pursuit") {
+      const rd = CBZ.cityRouteDrive(car, {
+        mode: "pursuit", target: target,
+        goalX: target.pos.x, goalZ: target.pos.z,
+        topV: Math.max(13, car.baseV || 14), offRoadTopV: 8.5,
+        allowOffRoad: true, slowForFire: !!car._drivebyInRange,
+      });
+      if (rd) rd._fromRoadRage = true;
+    } else {
+      car._routeDrive.slowForFire = !!car._drivebyInRange;
     }
-    aiSlipStep(car, dt, 6);   // decays any slide; keeps car.v/vx/vz consistent (no-op when undisturbed)
-    if (arena) arena.clampToCity(car.pos, wallRadius(car));
-    seatCar(car, dt);
-    if (car.v > 6) runOver(car, car.v);
-    setBrake(car, false);                 // a rammer is flat on the throttle
-    const cdx = car.pos.x - CBZ.camera.position.x, cdz = car.pos.z - CBZ.camera.position.z;
-    moverVis(car, cdx * cdx + cdz * cdz);
-    return true;
+    return stepRouteDrive(car, dt, arena);
   }
 
   function chopCheck(car, vmag, dt) {
@@ -8601,7 +9370,7 @@
   if (CBZ.onAlways) CBZ.onAlways(37.9, function () { if (CBZ.isMobileDevice) lookSweep(performance.now()); });
   function sleepable(c) {
     return !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) &&
-      !c._onFire && !c._smoking && !c._husk && !(c.occ && c.occ.jacked) && !c.npcDriver && !c._disaster;
+      !c._onFire && !c._smoking && !c._husk && !(c.occ && c.occ.jacked) && !c.npcDriver && !c._disaster && !c._routeDrive;
   }
   CBZ.cityCarSleepable = sleepable;     // carinstances.js re-checks it on every proxy, every frame
 
@@ -8894,7 +9663,7 @@
   }
   // cars that have somewhere to be when shooting starts, and cars that do not
   function panicsAtGunfire(c) {
-    return !c._patrolCar && !c._emergency && !c._raceCar && !c.pullover && !c.roadRageTarget &&
+    return !c._patrolCar && !c._emergency && !c._raceCar && !c.pullover && !c.roadRageTarget && !c._routeDrive &&
       !(c.npcDriver && !c._occOwnsDriver);
   }
 
@@ -8983,7 +9752,8 @@
          kinds (nobody else steers them) now run the same spin-out slide. */
       const knockable = !c.ai && !c.player && !c.dead && (c._propParked || c._playerLeft || c.abandoned);
       const runaway = c.wreckT > 0 && (c._runaway === true || knockable);
-      if (c.player || c.dead || (!runaway && (!c.ai || !c.road))) {
+      const routeActive = !!(c.ai && (c._routeDrive || (c.npcDriver && c.roadRageTarget)));
+      if (c.player || c.dead || (!runaway && !routeActive && (!c.ai || !c.road))) {
         if (!c.player && !c.dead) {
           // a parked car is not moving: drop whatever velocity the last shove
           // wrote, or carVel keeps reporting it and every later contact reads
@@ -9015,7 +9785,7 @@
       const _cdx = c.pos.x - camx, _cdz = c.pos.z - camz;
       // a DEAD driver at the wheel must be handled EVERY frame (eject + wreck), or
       // the far-car LOD skip below ghost-drives the corpse until its slice comes up.
-      const _critical = c.turning || c.wreckT > 0 || (c.npcWanted | 0) >= 1 || c.pullover || c.roadRageTarget || c.abandoned || (c.npcDriver && c.npcDriver.dead);
+      const _critical = c.turning || c.wreckT > 0 || (c.npcWanted | 0) >= 1 || c.pullover || c.roadRageTarget || c._routeDrive || c.abandoned || (c.npcDriver && c.npcDriver.dead);
       if (!_critical && (_cdx * _cdx + _cdz * _cdz) > FARCAR_D2) {
         if (c._vsl == null) c._vsl = (_vslice++ & 3);
         c._acc = (c._acc || 0) + baseDt;
@@ -9041,6 +9811,7 @@
       if (c.npcDriver && c.npcDriver.dead) {
         ejectNpcDriver(c);
         c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c.pullover = 0;
+        c._routeDrive = null; c._rrDrive = null;
         c.wreckT = Math.max(c.wreckT || 0, 1.1);
       }
       // WRECKED (just crashed): spin out off-rails and coast to a stop, then
@@ -9133,6 +9904,18 @@
       if (!A) continue;                  // lanes, signals and the grid below need a street world
       if (c.playerHitCD > 0) c.playerHitCD = Math.max(0, c.playerHitCD - dt);
       if (c.npcDriver && c.roadRageTarget && advanceRoadRage(c, dt, A)) continue;
+      if (c._routeDrive && stepRouteDrive(c, dt, A)) continue;
+      if (!c.road) {
+        if (!snapCarToRoad(c)) {
+          c.v *= Math.pow(0.08, dt);
+          c.vx = Math.sin(c.heading) * c.v; c.vz = Math.cos(c.heading) * c.v;
+          c.pos.x += c.vx * dt; c.pos.z += c.vz * dt;
+          collideVehicle(c);
+          seatCar(c, dt);
+          rollWheels(c, dt);
+          continue;
+        }
+      }
       if (c.ranRedCD > 0) c.ranRedCD -= dt;
       if (c.turnCD > 0) c.turnCD -= dt;
 
@@ -9462,7 +10245,7 @@
       // lane flip (overtake, U-turn, post-crash recovery) reads as a real
       // steered swerve, not a 4-metre sideways teleport. Reckless drivers WEAVE
       // (drunk/aggressive sway) within the lane so they read as bad drivers.
-      const swayAmp = c.reckless ? 0.85 : 0;
+      const swayAmp = (c.reckless && !c._driveby) ? 0.35 : 0;
       let phaseRate = 0;
       if (swayAmp) { phaseRate = (1.6 + (c.driver.aggr - 0.6) * 1.4); c.swayPhase = (c.swayPhase || rng() * 6) + dt * phaseRate; }
       const sway = swayAmp ? Math.sin(c.swayPhase) * swayAmp : 0;
@@ -9476,7 +10259,7 @@
       // oncoming chicken-pass), a car mid-turn, or one pulling over — those OWN
       // their lane this frame. WHY: right-hand driving is the law of the road;
       // recklessness is the deviation ON TOP, not the default.
-      if (!c.reckless && (c._rageT || 0) <= 0 && !c.turning && !c.pullover && !c.roadRageTarget) {
+      if ((!c.reckless || c._driveby) && (c._rageT || 0) <= 0 && !c.turning && !c.pullover && !c.roadRageTarget) {
         const want = laneOffset(r, c.dirSign, c.laneIdx != null ? c.laneIdx : 0);
         if (c.lane * want < 0 || Math.abs(c.lane) < 0.2) c.lane = want;   // crossed over (or zeroed) → back to the right
       }

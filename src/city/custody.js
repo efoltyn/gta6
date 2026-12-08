@@ -577,9 +577,14 @@
   //  THE UNIT. A car that comes for him: the agency's own cruiser or SUV,
   //  rolled up the lane from out of sight, parked at the kerb beside him.
   // ================================================================
-  function unitModel(key) {
+  function unitModel(key, gangId) {
     if (key === "police") return CBZ.cityCruiserModel ? safe(CBZ.cityCruiserModel) : null;
-    if (key === "gang") return null;
+    if (key === "gang") {
+      let vm = null;
+      if (CBZ.cityEcon && CBZ.cityEcon.carByName) vm = safe(function () { return CBZ.cityEcon.carByName("Bison Hauler"); });
+      const gg = (gangId != null && CBZ.cityGangById) ? safe(function () { return CBZ.cityGangById(gangId); }) : null;
+      return vm ? Object.assign({}, vm, { color: (gg && gg.color) || 0x1c2026 }) : null;
+    }
     let m = null;
     if (CBZ.cityEcon && CBZ.cityEcon.carByName) m = safe(function () { return CBZ.cityEcon.carByName("Bison Frontier"); });
     return m ? Object.assign({}, m, { color: 0x101216 }) : null;
@@ -611,7 +616,7 @@
     const t = j.t;
     if (!CBZ.cityMakeCar) return;
     const plan = kerbPlan(t) || openPlan(t);
-    const car = safe(function () { return CBZ.cityMakeCar(plan.spawn.x, plan.spawn.z, plan.heading, plan.seg ? !!plan.seg.vertical : false, unitModel(j.key), 0); });
+    const car = safe(function () { return CBZ.cityMakeCar(plan.spawn.x, plan.spawn.z, plan.heading, plan.seg ? !!plan.seg.vertical : false, unitModel(j.key, j.gang), 0); });
     if (!car) return;
     if (j.key === "police" && CBZ.cityMarkCruiser) { safe(function () { CBZ.cityMarkCruiser(car); }); car._cruiser = true; }
     car.ai = false; car.v = 0; car.heading = plan.heading; car._custodyUnit = j.id; car._persist = true;
@@ -627,9 +632,11 @@
   }
   function driveCar(car, heading, spd, dt) {
     car.heading = heading; car.v = spd;
+    car.vx = Math.sin(heading) * spd; car.vz = Math.cos(heading) * spd;
     if (car.group && car.group.rotation) car.group.rotation.y = heading;
-    car.pos.x += Math.sin(heading) * spd * dt;
-    car.pos.z += Math.cos(heading) * spd * dt;
+    car.pos.x += car.vx * dt;
+    car.pos.z += car.vz * dt;
+    if (CBZ.cityCollideVehicle) safe(function () { CBZ.cityCollideVehicle(car); });
     if (car.group && car.group.position && car.group.position !== car.pos && car.group.position.set) car.group.position.set(car.pos.x, car.group.position.y || 0, car.pos.z);
   }
   /* NO ROAD UNDER IT: it drives off AWAY from the player, turning at a car's
@@ -655,7 +662,12 @@
     const st = u.plan.stop;
     const d = hyp(car.pos.x, car.pos.z, st.x, st.z);
     if (d < u.best - 0.05) { u.best = d; u.stall = 0; } else u.stall += dt;
-    if (d < 0.6 || u.stall > 3 || u.t > 25) { u.state = "parked"; car.v = 0; car.vx = 0; car.vz = 0; crewOut(j); return; }
+    if (d < 0.6 || u.stall > 3 || u.t > 25) { u.state = "parked"; car.v = 0; car.vx = 0; car.vz = 0; car._routeDrive = null; crewOut(j); return; }
+    if (!u.plan.seg && CBZ.cityRouteDrive && CBZ.cityStepRouteDrive) {
+      if (!car._routeDrive) CBZ.cityRouteDrive(car, { mode: "goto", goalX: st.x, goalZ: st.z, topV: 11, offRoadTopV: 7.5, stopDist: 1.5, allowOffRoad: true });
+      CBZ.cityStepRouteDrive(car, dt);
+      return;
+    }
     const hd = u.plan.seg ? u.plan.heading : Math.atan2(st.x - car.pos.x, st.z - car.pos.z);
     driveCar(car, hd, clamp((d - 0.3) * 1.1, 1.5, 11), dt);
   }
