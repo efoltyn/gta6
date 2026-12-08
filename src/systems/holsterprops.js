@@ -202,7 +202,19 @@
   // A stowed gun is the same physical object as a drawn one, so it wears the
   // same real-dimension scale (weapons/weapon-scale.js); the caller's legacy
   // 0.92 remains only as the module-absent fallback.
-  function mountTo(m, id, mountGroup, scale) {
+  function backSurfaceKey(ch) {
+    let k = (ch && ch._jacketMesh && ch._jacketMesh.visible) ? "J" : "";
+    const kids = ch && ch.body && ch.body.children;
+    if (kids) {
+      for (let i = 0; i < kids.length; i++) {
+        const o = kids[i], ak = o && o.visible && o.userData && o.userData.armorKind;
+        if (ak === "vest" || ak === "vestHi") k += "|" + ak + ":" + (o.userData.kitId || "");
+      }
+    }
+    return k;
+  }
+
+  function mountTo(m, id, mountGroup, scale, seatKey) {
     if (m.id !== id) {
       disposeProp(m);
       if (id && CBZ.buildActorWeapon) {
@@ -214,19 +226,21 @@
         m.prop.rotation.set(0, 0, 0);
         m.prop.scale.setScalar((CBZ.weaponHeldScale && CBZ.weaponHeldScale(id)) || scale);
         m.seatedOn = null;
+        m.seatKey = null;
         // stowed guns never cast the aim shadow of a drawn one; keep the
         // silhouette cheap (decorative — colliders/LOS never see them)
         m.prop.traverse((obj) => { obj.castShadow = false; });
       }
     }
     if (m.prop) {
-      if (m.prop.parent !== mountGroup || m.seatedOn !== mountGroup) {
+      const sk = seatKey != null ? seatKey : "";
+      if (m.prop.parent !== mountGroup || m.seatedOn !== mountGroup || m.seatKey !== sk) {
         mountGroup.add(m.prop);
-        // a SEATED mount (the hip: entities/character.js solves it on this
-        // body's real section) puts the gun's flat against the hip, not its
-        // grip origin on the mount point
+        // a SEATED mount (hip / back / back2: entities/character.js solves it
+        // against this body's real surface) seats the gun flush against the body
         if (CBZ.charMountSeat) CBZ.charMountSeat(mountGroup, m.prop, m.prop.position);
         m.seatedOn = mountGroup;
+        m.seatKey = sk;
       }
       m.prop.visible = true;
     }
@@ -451,15 +465,12 @@
     const heldId = armed ? CBZ.currentWeaponId : null;
     const stow = pickStowed(heldId);
     const mp = (CBZ.CONFIG.CHAR_WEAPON_MOUNTS !== false && CBZ.charMounts) ? CBZ.charMounts(ch) : null;
-    const rec = CBZ.weaponTransition;
-    if (mp && rec && rec.seq !== lastTransitionSeq) {
-      lastTransitionSeq = rec.seq;
-      beginTransfer(rec, ch, stow, mp);
-    }
     if (mp) {
-      if (stow.back) mountTo(mounts.back, stow.back, mp.back, 0.92);
+      const surfKey = backSurfaceKey(ch);
+      if (stow.back) mountTo(mounts.back, stow.back, mp.back, 0.92, surfKey);
       else if (mounts.back.prop) mounts.back.prop.visible = false;
-      if (stow.back2) mountTo(mounts.back2, stow.back2, mp.back2, 0.92);
+      const b1Key = surfKey + "|" + (stow.back || "") + "|" + (mounts.back.prop ? mounts.back.prop.position.x.toFixed(3) : "");
+      if (stow.back2) mountTo(mounts.back2, stow.back2, mp.back2, 0.92, b1Key);
       else if (mounts.back2.prop) mounts.back2.prop.visible = false;
       // the hip keeps its holster while its pistol is in the hand: the prop
       // stays mounted (as the drawn id) with only the empty holster showing
@@ -473,6 +484,11 @@
       if (mounts.back2.prop) mounts.back2.prop.visible = false;   // legacy shows one long gun only
       if (stow.hip) mountLegacy(mounts.hip, stow.hip, ch.body, placeHipLegacy);
       else if (mounts.hip.prop) mounts.hip.prop.visible = false;
+    }
+    const rec = CBZ.weaponTransition;
+    if (mp && rec && rec.seq !== lastTransitionSeq) {
+      lastTransitionSeq = rec.seq;
+      beginTransfer(rec, ch, stow, mp);
     }
     hipGearSync(ch);
     updateTransfer(dt);

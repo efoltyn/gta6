@@ -9917,16 +9917,298 @@
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
     return { pos, q, seat: { clr: HIP_SEAT.clr * m, rise: HIP_SEAT.rise * m } };
   }
-  /* Where a prop hung on a SEATED mount goes inside it: its inner face (min X)
-     `clr` off the body, its top end (max Z) `rise` above the belt line, centred
-     across the hip. Measured from the prop's own vertices with its scale
-     applied (a weapon added tomorrow is seated by construction); a mount with
-     no seat leaves the prop at its origin. Writes and returns `out`. */
+  /* ---- STOWED LONG GUNS SIT AGAINST THE BACK -------------------------------
+     The old back / back2 mounts were hardcoded at z = -0.36*s and -0.42*s for
+     the pre-anatomy 0.50-deep box torso (where s was 1.0). On the anatomical
+     body (torsoD 0.36 male / 0.29 female, s = 1.132), those coordinates parked
+     rifles 10-18 cm of air behind the back on `back` and 15-24 cm on `back2`
+     — nearly a foot off the player's back.
+
+     Now both back mounts are solved against THIS body's real back surface:
+       · centered across the upper-mid back (shoulder blades), flat against the
+         back plane (no 17° outward roll levering the grip/mag out into midair),
+         both diagonals right-side-up (rail/optic on the upper edge, grip/mag
+         hanging down, mirrored X for a clean symmetric cross);
+       · charMountSeat rasterizes the rig's actual back-surface meshes (torso,
+         pelvis, visible jacket, visible body armor vest) into a compact 2D
+         body-space Z-buffer and seats every gun's real vertices 5 mm off the
+         back — zero floating on slim/female/teen rigs, zero clipping into heavy
+         shoulders, glutes, jackets, or SWAT plates;
+       · back2 also clears whatever gun is currently mounted on `back` by 5 mm
+         at the X crossing, so two slung rifles nest tight instead of floating
+         a hardcoded extra 5 cm behind an already-floating mount. */
+  const BACK_SEAT = {
+    yFrac: 0.60,     // up the chest column (TS.base + yFrac * TS.sp): shoulder-blade band
+    tilt: 0.52,      // rad (~30°) off vertical: clear of head above and swinging arms at the sides
+    zBias: 0.35,     // balance-point blend along barrel (0.35 muzzle + 0.65 stock -> receiver sits on spine)
+    clr: 0.005,      // m of air off the back / jacket / vest surface (clears 3.7 mm breathing)
+    stackClr: 0.005, // m of air between back2 and back where the X crosses
+  };
+  const _bsStep = 0.020, _bsX0 = -0.80, _bsY0 = 0.40, _bsNX = 81, _bsNY = 111;
+  const _bsGrid = new Float32Array(_bsNX * _bsNY);
+  const _bsV0 = new THREE.Vector3(), _bsV1 = new THREE.Vector3(), _bsV2 = new THREE.Vector3();
+  const _bsMat = new THREE.Matrix4(), _bsInvBody = new THREE.Matrix4(), _bsRestMat = new THREE.Matrix4(), _bsInvMnt = new THREE.Matrix4();
+  const _bsTV = new THREE.Vector3(), _bsShift = new THREE.Vector3(), _bsInvQ = new THREE.Quaternion();
+  const _bsOne = new THREE.Vector3(1, 1, 1);
+  function backSeatPose(rig) {
+    const S = rig && rig.torsoShape, P = rig && rig.profile;
+    const hs = (rig && rig.group && rig.group.userData && rig.group.userData.humanScale) || 0.7;
+    if (!S || !P || !(S.sp > 0)) return null;
+    const m = 1 / hs;
+    const cy = S.base + BACK_SEAT.yFrac * S.sp;
+    let baseZ = typeof rig.torsoBackZ === "function" ? rig.torsoBackZ(0, cy) : -(P.torsoD || 0.36) / 2;
+    if (typeof rig.torsoBackZ === "function") {
+      const hw = (S.W || (P.torsoW || 0.48) / 2) * 0.45;
+      for (const fx of [-1, 0, 1]) for (const fy of [0.45, 0.66, 0.80]) {
+        const z = rig.torsoBackZ(fx * hw, S.base + fy * S.sp);
+        if (isFinite(z) && z < baseZ) baseZ = z;
+      }
+    }
+    const ct = Math.cos(BACK_SEAT.tilt), st = Math.sin(BACK_SEAT.tilt);
+    // Natural back-slope pitch: on bodies whose lower pelvis/glutes protrude
+    // further back than the shoulder blades (e.g. women), pitch the sling plane
+    // slightly about body +X so the rifle hugs BOTH the shoulder blades above
+    // and the glutes below instead of cantilevering 4-6 cm off the upper back.
+    let slopePitch = 0;
+    if (rig.skinSlots && rig.skinSlots.pelvis && rig.skinSlots.pelvis.length) {
+      let pelMinZ = baseZ, pelY = S.hipY || S.pBot;
+      rig.body.updateMatrixWorld(true);
+      _bsInvBody.copy(rig.body.matrixWorld).invert();
+      for (let m_i = 0; m_i < rig.skinSlots.pelvis.length; m_i++) {
+        const pm = rig.skinSlots.pelvis[m_i];
+        if (!pm || !pm.geometry || !pm.geometry.attributes || !pm.geometry.attributes.position) continue;
+        pm.updateMatrixWorld(true);
+        _bsMat.multiplyMatrices(_bsInvBody, pm.matrixWorld);
+        const pa = pm.geometry.attributes.position;
+        for (let i = 0; i < pa.count; i++) {
+          _bsV0.fromBufferAttribute(pa, i).applyMatrix4(_bsMat);
+          if (_bsV0.z < pelMinZ) { pelMinZ = _bsV0.z; pelY = _bsV0.y; }
+        }
+      }
+      if (pelMinZ < baseZ - 0.008 && cy > pelY + 0.15) {
+        slopePitch = Math.min(0.18, Math.atan2(baseZ - pelMinZ, cy - pelY));
+      }
+    }
+    const qSlope = slopePitch > 1e-4 ? new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), slopePitch) : null;
+    // back: muzzle (-Z) up over wearer's right shoulder (-X), stock down-left (+X);
+    // flat against the back (+X outward = body -Z), rail/scope (+Y) upper edge.
+    const qBack = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, -1),
+      new THREE.Vector3(ct, st, 0),
+      new THREE.Vector3(st, -ct, 0)
+    ));
+    // back2: mirrored diagonal — muzzle (-Z) up over wearer's left shoulder (+X),
+    // stock down-right (-X); flat against the back (-X outward = body -Z), rail (+Y) upper edge.
+    const qBack2 = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+      new THREE.Vector3(0, 0, 1),
+      new THREE.Vector3(-ct, st, 0),
+      new THREE.Vector3(-st, -ct, 0)
+    ));
+    if (qSlope) { qBack.premultiply(qSlope); qBack2.premultiply(qSlope); }
+    const pos = new THREE.Vector3(0, cy, baseZ);
+    return {
+      back:  { pos: pos.clone(), q: qBack,  seat: { kind: "back", rig, slot: "back",  clr: BACK_SEAT.clr * m, stackClr: BACK_SEAT.stackClr * m, baseZ } },
+      back2: { pos: pos.clone(), q: qBack2, seat: { kind: "back", rig, slot: "back2", clr: BACK_SEAT.clr * m, stackClr: BACK_SEAT.stackClr * m, baseZ } },
+    };
+  }
+  function _bsStampTri(a, b, c) {
+    if (a.z > 0.06 && b.z > 0.06 && c.z > 0.06) return;
+    let ix = Math.round((a.x - _bsX0) / _bsStep), iy = Math.round((a.y - _bsY0) / _bsStep);
+    if (ix >= 0 && ix < _bsNX && iy >= 0 && iy < _bsNY && a.z < _bsGrid[iy * _bsNX + ix]) _bsGrid[iy * _bsNX + ix] = a.z;
+    ix = Math.round((b.x - _bsX0) / _bsStep); iy = Math.round((b.y - _bsY0) / _bsStep);
+    if (ix >= 0 && ix < _bsNX && iy >= 0 && iy < _bsNY && b.z < _bsGrid[iy * _bsNX + ix]) _bsGrid[iy * _bsNX + ix] = b.z;
+    ix = Math.round((c.x - _bsX0) / _bsStep); iy = Math.round((c.y - _bsY0) / _bsStep);
+    if (ix >= 0 && ix < _bsNX && iy >= 0 && iy < _bsNY && c.z < _bsGrid[iy * _bsNX + ix]) _bsGrid[iy * _bsNX + ix] = c.z;
+    const minX = Math.max(0, Math.floor((Math.min(a.x, b.x, c.x) - _bsX0) / _bsStep));
+    const maxX = Math.min(_bsNX - 1, Math.ceil((Math.max(a.x, b.x, c.x) - _bsX0) / _bsStep));
+    const minY = Math.max(0, Math.floor((Math.min(a.y, b.y, c.y) - _bsY0) / _bsStep));
+    const maxY = Math.min(_bsNY - 1, Math.ceil((Math.max(a.y, b.y, c.y) - _bsY0) / _bsStep));
+    const d00 = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+    if (Math.abs(d00) < 1e-8) return;
+    const invD = 1 / d00;
+    for (let gy = minY; gy <= maxY; gy++) {
+      const py = _bsY0 + gy * _bsStep;
+      const row = gy * _bsNX;
+      for (let gx = minX; gx <= maxX; gx++) {
+        const px = _bsX0 + gx * _bsStep;
+        const w1 = ((b.x - px) * (c.y - py) - (b.y - py) * (c.x - px)) * invD;
+        const w2 = ((c.x - px) * (a.y - py) - (c.y - py) * (a.x - px)) * invD;
+        const w3 = 1 - w1 - w2;
+        if (w1 >= -0.05 && w2 >= -0.05 && w3 >= -0.05) {
+          const z = w1 * a.z + w2 * b.z + w3 * c.z;
+          const k = row + gx;
+          if (z < _bsGrid[k]) _bsGrid[k] = z;
+        }
+      }
+    }
+  }
+  function _bsRasterMeshes(meshes, toBody) {
+    for (let m = 0; m < meshes.length; m++) {
+      const o = meshes[m];
+      if (!o || !o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) continue;
+      o.updateMatrixWorld(true);
+      _bsMat.multiplyMatrices(toBody, o.matrixWorld);
+      const pa = o.geometry.attributes.position;
+      const idx = o.geometry.index ? o.geometry.index.array : null;
+      const n = idx ? idx.length : pa.count;
+      for (let i = 0; i < n; i += 3) {
+        _bsV0.fromBufferAttribute(pa, idx ? idx[i] : i).applyMatrix4(_bsMat);
+        _bsV1.fromBufferAttribute(pa, idx ? idx[i + 1] : i + 1).applyMatrix4(_bsMat);
+        _bsV2.fromBufferAttribute(pa, idx ? idx[i + 2] : i + 2).applyMatrix4(_bsMat);
+        _bsStampTri(_bsV0, _bsV1, _bsV2);
+      }
+    }
+  }
+  function _bsSample(x, y, rad) {
+    const ix = Math.round((x - _bsX0) / _bsStep), iy = Math.round((y - _bsY0) / _bsStep);
+    let best = Infinity;
+    for (let dy = -rad; dy <= rad; dy++) {
+      const yy = iy + dy;
+      if (yy < 0 || yy >= _bsNY) continue;
+      const row = yy * _bsNX;
+      for (let dx = -rad; dx <= rad; dx++) {
+        const xx = ix + dx;
+        if (xx < 0 || xx >= _bsNX) continue;
+        const z = _bsGrid[row + xx];
+        if (z < best) best = z;
+      }
+    }
+    return best;
+  }
+  function seatBackProp(mount, prop, fit, out) {
+    const rig = fit.rig;
+    if (!rig || !rig.body) return out.set(0, 0, 0);
+    // Always solve against the standing rest mount pose so swapping a gun while
+    // prone never bakes slingPose's temporary rotation into prop.position.
+    const rest = (mount.userData && mount.userData.slingRest) || { p: mount.position, q: mount.quaternion };
+    prop.updateMatrixWorld(true);
+    _seatInv.copy(prop.matrixWorld).invert();
+    _seatBox.makeEmpty();
+    const pts = [];
+    const sc = prop.scale;
+    const sampleStep = 0.035; // sample long box/barrel faces so no flat span bridges a curve (e.g. glutes)
+    prop.traverse((o) => {
+      if (!o.isMesh || !o.visible || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      _seatM.multiplyMatrices(_seatInv, o.matrixWorld);
+      const p = o.geometry.attributes.position;
+      const idx = o.geometry.index ? o.geometry.index.array : null;
+      const n = idx ? idx.length : p.count;
+      for (let i = 0; i < p.count; i++) {
+        _seatV.fromBufferAttribute(p, i).applyMatrix4(_seatM);
+        _seatBox.expandByPoint(_seatV);
+        pts.push(_seatV.x, _seatV.y, _seatV.z);
+      }
+      for (let i = 0; i < n; i += 3) {
+        _bsV0.fromBufferAttribute(p, idx ? idx[i] : i).applyMatrix4(_seatM);
+        _bsV1.fromBufferAttribute(p, idx ? idx[i + 1] : i + 1).applyMatrix4(_seatM);
+        _bsV2.fromBufferAttribute(p, idx ? idx[i + 2] : i + 2).applyMatrix4(_seatM);
+        const e01 = Math.hypot((_bsV1.x - _bsV0.x) * sc.x, (_bsV1.y - _bsV0.y) * sc.y, (_bsV1.z - _bsV0.z) * sc.z);
+        const e12 = Math.hypot((_bsV2.x - _bsV1.x) * sc.x, (_bsV2.y - _bsV1.y) * sc.y, (_bsV2.z - _bsV1.z) * sc.z);
+        const e20 = Math.hypot((_bsV0.x - _bsV2.x) * sc.x, (_bsV0.y - _bsV2.y) * sc.y, (_bsV0.z - _bsV2.z) * sc.z);
+        const maxE = Math.max(e01, e12, e20);
+        if (maxE <= sampleStep) continue;
+        const k = Math.min(12, Math.ceil(maxE / sampleStep));
+        for (let a = 0; a <= k; a++) {
+          for (let b = 0; b <= k - a; b++) {
+            if ((a === 0 && b === 0) || (a === k && b === 0) || (a === 0 && b === k)) continue;
+            const u = a / k, v = b / k, w = 1 - u - v;
+            pts.push(
+              u * _bsV0.x + v * _bsV1.x + w * _bsV2.x,
+              u * _bsV0.y + v * _bsV1.y + w * _bsV2.y,
+              u * _bsV0.z + v * _bsV1.z + w * _bsV2.z
+            );
+          }
+        }
+      }
+    });
+    if (_seatBox.isEmpty()) return out.set(0, 0, 0);
+    const mn = _seatBox.min, mx = _seatBox.max;
+    const offY = -(mn.y + mx.y) / 2 * sc.y;
+    const offZ = -(mn.z * BACK_SEAT.zBias + mx.z * (1 - BACK_SEAT.zBias)) * sc.z;
+
+    // 1) Rasterize the body's real back surface (torso + pelvis + worn jacket + armor vests).
+    rig.body.updateMatrixWorld(true);
+    _bsInvBody.copy(rig.body.matrixWorld).invert();
+    _bsGrid.fill(Infinity);
+    const bodyMeshes = [];
+    if (rig.skinSlots) {
+      if (rig.skinSlots.torso) for (let i = 0; i < rig.skinSlots.torso.length; i++) bodyMeshes.push(rig.skinSlots.torso[i]);
+      if (rig.skinSlots.pelvis) for (let i = 0; i < rig.skinSlots.pelvis.length; i++) bodyMeshes.push(rig.skinSlots.pelvis[i]);
+    }
+    if (rig._jacketMesh && rig._jacketMesh.visible) bodyMeshes.push(rig._jacketMesh);
+    const kids = rig.body.children;
+    for (let i = 0; i < kids.length; i++) {
+      const c = kids[i], ak = c && c.isMesh && c.visible && c.userData && c.userData.armorKind;
+      if (ak === "vest" || ak === "vestHi") bodyMeshes.push(c);
+    }
+    _bsRasterMeshes(bodyMeshes, _bsInvBody);
+
+    let dz = Infinity, hits = 0;
+    for (let i = 0; i < pts.length; i += 3) {
+      _bsTV.set(pts[i] * sc.x, pts[i + 1] * sc.y + offY, pts[i + 2] * sc.z + offZ).applyQuaternion(rest.q).add(rest.p);
+      const sz = _bsSample(_bsTV.x, _bsTV.y, 1);
+      if (sz < Infinity) {
+        hits++;
+        const req = sz - fit.clr - _bsTV.z;
+        if (req < dz) dz = req;
+      }
+    }
+
+    // 2) For back2, also clear the primary stowed gun mounted on `back` where they cross.
+    if (fit.slot === "back2" && rig._mounts && rig._mounts.back) {
+      const b1Mount = rig._mounts.back;
+      const b1Meshes = [];
+      for (let i = 0; i < b1Mount.children.length; i++) {
+        const c = b1Mount.children[i];
+        if (!c || c === prop || !c.visible || (c.userData && c.userData.isMount)) continue;
+        c.traverse((o) => { if (o.isMesh && o.visible) b1Meshes.push(o); });
+      }
+      if (b1Meshes.length) {
+        b1Mount.updateMatrixWorld(true);
+        const r1 = (b1Mount.userData && b1Mount.userData.slingRest) || { p: b1Mount.position, q: b1Mount.quaternion };
+        _bsRestMat.compose(r1.p, r1.q, _bsOne);
+        _bsInvMnt.copy(b1Mount.matrixWorld).invert();
+        _bsInvMnt.premultiply(_bsRestMat);
+        _bsGrid.fill(Infinity);
+        _bsRasterMeshes(b1Meshes, _bsInvMnt);
+        for (let i = 0; i < pts.length; i += 3) {
+          _bsTV.set(pts[i] * sc.x, pts[i + 1] * sc.y + offY, pts[i + 2] * sc.z + offZ).applyQuaternion(rest.q).add(rest.p);
+          const sz = _bsSample(_bsTV.x, _bsTV.y, 1);
+          if (sz < Infinity) {
+            hits++;
+            const req = sz - fit.stackClr - _bsTV.z;
+            if (req < dz) dz = req;
+          }
+        }
+      }
+    }
+
+    if (!hits || !isFinite(dz)) {
+      let maxZ = -Infinity;
+      for (let i = 0; i < pts.length; i += 3) {
+        _bsTV.set(pts[i] * sc.x, pts[i + 1] * sc.y + offY, pts[i + 2] * sc.z + offZ).applyQuaternion(rest.q).add(rest.p);
+        if (_bsTV.z > maxZ) maxZ = _bsTV.z;
+      }
+      dz = isFinite(maxZ) ? fit.baseZ - fit.clr - maxZ : 0;
+    }
+    _bsInvQ.copy(rest.q).invert();
+    _bsShift.set(0, 0, dz).applyQuaternion(_bsInvQ);
+    return out.set(_bsShift.x, offY + _bsShift.y, offZ + _bsShift.z);
+  }
+  /* Where a prop hung on a SEATED mount goes inside it:
+     · hip: inner face (min X) `clr` off the body, top end (max Z) `rise` above
+       the belt line, centred across the hip.
+     · back / back2: centred across the shoulder blades, inner face `clr` off
+       the rig's real back surface (and `stackClr` behind `back` for `back2`).
+     Measured from the prop's own vertices with its scale applied (a weapon
+     added tomorrow is seated by construction); a mount with no seat leaves the
+     prop at its origin. Writes and returns `out`. */
   const _seatBox = new THREE.Box3(), _seatV = new THREE.Vector3(), _seatInv = new THREE.Matrix4(), _seatM = new THREE.Matrix4();
   function charMountSeat(mount, prop, out) {
     out = out || new THREE.Vector3();
     const fit = mount && mount.userData && mount.userData.seat;
     if (!fit || !prop) return out.set(0, 0, 0);
+    if (fit.kind === "back") return seatBackProp(mount, prop, fit, out);
     prop.updateMatrixWorld(true);
     _seatInv.copy(prop.matrixWorld).invert();
     _seatBox.makeEmpty();
@@ -9966,6 +10248,15 @@
       hip:   mk(-0.46 * s, 1.05 * s, -0.20 * s, -1.781, 0.26, Math.PI),
       s,     // the torso-column scale every mount was re-anchored by (entities/keycard.js reads it)
     };
+    const backSeat = backSeatPose(rig);
+    if (backSeat) {
+      rig._mounts.back.position.copy(backSeat.back.pos);
+      rig._mounts.back.quaternion.copy(backSeat.back.q);
+      rig._mounts.back.userData.seat = backSeat.back.seat;
+      rig._mounts.back2.position.copy(backSeat.back2.pos);
+      rig._mounts.back2.quaternion.copy(backSeat.back2.q);
+      rig._mounts.back2.userData.seat = backSeat.back2.seat;
+    }
     const seat = hipSeatPose(rig, s);
     if (seat) {
       rig._mounts.hip.position.copy(seat.pos);
@@ -9997,8 +10288,8 @@
      lookUp / turnUp) was measured clear with the upright sling, so it does not
      move it. The hip holster is a belt, not a sling, and does not move. */
   const SLING = {
-    back:  { rz: -0.62, dx: 0.02, dy: -0.10, dz: -0.02 },
-    back2: { rz:  0.62, dx: -0.02, dy: -0.10, dz: -0.02 },
+    back:  { rz:  0.62, dx: -0.02, dy: -0.10, dz: -0.02 },
+    back2: { rz: -0.62, dx:  0.02, dy: -0.10, dz: -0.02 },
   };
   function slingPose(rig) {
     const M = rig._mounts;
