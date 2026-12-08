@@ -892,13 +892,16 @@
         falls.splice(i, 1); continue;
       }
       if (F.B.isPlayer) continue;
+      // When bodyfall.js owns this body (e.g. death or body.knockdown), never
+      // snap its root back against bodyfall's wall/doorway clearance.
+      const bfOwned = !!(F.a._bf && F.a._bf.on);
       /* A BODY ON THE FLOOR STAYS WHERE IT FELL. A host whose own steering
          does not know about knockdowns (games/battle.html walks every man at
          his m.target each frame) slid a knocked-out man along the sand. The
-         fall's own root motion (moves) and a verb that is moving him (a
-         drag, a carry) are the only things allowed to move him now. */
+         fall's own root motion (moves), a verb that is moving him (a drag,
+         a carry), and wall/doorway unwall clearance are allowed to move him. */
       const fp = F.B.pos;
-      if (fp) {
+      if (fp && !bfOwned) {
         let rooted = false;
         for (let k = 0; k < moves.length; k++) if (moves[k].a === F.a) { rooted = true; break; }
         // (a man dragging himself along the floor, systems/bodyfall.js drag, is moving himself)
@@ -908,6 +911,16 @@
           if (ex * ex + ez * ez > 4) { F.px = fp.x; F.pz = fp.z; }          // moved on purpose (a respawn, a teleport)
           else if (ex || ez) { fp.x = F.px; fp.z = F.pz; const g = F.B.ch && F.B.ch.group; if (g && g.position !== fp) { g.position.x = F.px; g.position.z = F.pz; } }
         }
+        // Standalone melee/shove/tackle knockdowns still collide their head & limbs
+        // against buildings, walls, and doorways instead of clipping straight through.
+        if (CBZ.bodyFall && CBZ.bodyFall.unwall && ch && ch.group && (CBZ.collide || CBZ.sweepCircle)) {
+          if (CBZ.bodyFall.unwall(ch, ch.group, fp, dt)) {
+            F.px = fp.x; F.pz = fp.z;
+            if (ch.group.position !== fp) { ch.group.position.x = fp.x; ch.group.position.z = fp.z; }
+          }
+        }
+      } else if (fp && bfOwned) {
+        F.px = fp.x; F.pz = fp.z;
       }
       if (F.noKo) continue;
       // the brain is off while he is down (a.ko); the rig stands up in time

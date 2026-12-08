@@ -171,6 +171,9 @@
   }
   CBZ.cityCrimeTypes = Object.freeze(Object.keys(CRIME));
 
+  function sittingPresident(x, z) {
+    return !!(CBZ.isSittingPresident && CBZ.isSittingPresident(x, z));
+  }
   // the ONLY thing that raises your stars: a crime gets REPORTED (a witness calls
   // it in, or a cop sees it). If you're MASKED, nobody can ID you → no stars.
   function report(sev, opts) {
@@ -189,6 +192,28 @@
     if (info.stars <= 0) return;
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
+    // THE SITTING PRESIDENT DOES NOT GET GTA WANTED STARS. Witnessed crimes in
+    // their own country drive scandal, approval shock, Secret Service / police
+    // loyalty drop, impeachment articles, and emergency removal instead. Once
+    // stripped of office (impeached / deposed / fugitive), normal stars apply.
+    if (sittingPresident(x, z)) {
+      const sameEvent = (CBZ.now - lastReport.t < 4000)
+        && Math.hypot(x - lastReport.x, z - lastReport.z) < 14
+        && info.stars <= lastReport.stars;
+      lastReport = { t: CBZ.now, x: x, z: z, stars: info.stars };
+      g.heat = 0; g.wanted = 0; g.cityCopTarget = 0; g.cityCrimeLabel = null;
+      if (CBZ.presidency && CBZ.presidency.onPresidentialCrime) {
+        try {
+          CBZ.presidency.onPresidentialCrime({
+            type: opts.type, label: info.label, stars: info.stars, sev: sev,
+            kill: !!info.kill, copKill: opts.type === "_copkill", x: x, z: z, sameEvent: sameEvent,
+          });
+        } catch (e) {}
+      }
+      if (CBZ.cityEvent) CBZ.cityEvent("crime-reported", { crime: info.label, severity: sev, panic: Math.min(8, info.stars * 1.4), wantedPeak: 0 }, { silent: true, noWanted: true });
+      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      return;
+    }
     let target = info.stars;
     // 5★ is meant to be RARE + earned — it scrambles the gunship + airstrikes, so it
     // must be REALLY hard to reach. A single killing (even a cop) tops out at 4★;
@@ -285,6 +310,14 @@
   CBZ.cityReport = report;
 
   function forceStars(n) {
+    if (sittingPresident()) {
+      g.heat = 0; g.wanted = 0; g.cityCopTarget = 0;
+      if (CBZ.presidency && CBZ.presidency.onPresidentialCrime) {
+        try { CBZ.presidency.onPresidentialCrime({ type: "crisis", label: "Public Crisis", stars: Math.min(4, n | 0), sev: (n | 0) * 80 }); } catch (e) {}
+      }
+      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      return;
+    }
     // V2 MILITARY-AIR ESCALATION: militaryvehicles.js boards a machine as
     // cityCrime(type:"grand-theft-military") + cityForceStars(ground?3:4) — the
     // fresh mil-theft stamp plus an AIR-tier (4) force means a military
@@ -310,6 +343,14 @@
   // may grant the top star — every other caller clamps at 4, preserving the
   // "5★ is earned" law for ordinary scripted grants.
   function raiseStars(tier, reason) {
+    if (sittingPresident()) {
+      g.heat = 0; g.wanted = 0; g.cityCopTarget = 0;
+      if (CBZ.presidency && CBZ.presidency.onPresidentialCrime) {
+        try { CBZ.presidency.onPresidentialCrime({ type: "crisis", label: reason ? String(reason) : "Misconduct", stars: Math.min(4, tier | 0), sev: (tier | 0) * 70 }); } catch (e) {}
+      }
+      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      return 0;
+    }
     const maxTier = (reason && /military/i.test(String(reason))) ? 5 : 4;
     tier = Math.max(0, Math.min(maxTier, tier | 0));
     if (tier <= 0) return g.wanted | 0;
@@ -461,8 +502,14 @@
     if (CBZ.cityTagWitnesses) CBZ.cityTagWitnesses(x, z, amount, opts.type);
     // an OFFICER who saw it (brain perception: his cone, his light, no wall)
     // radios it in on the spot and opens the ladder on you himself.
+    // For the sitting President, the incident reports into political/institutional
+    // consequences rather than a street arrest ladder (cops only fight back in
+    // self-defense if directly attacked).
     const eye = LAW.copWitness(x, z) || _ownCop;
-    if (eye) { report(amount, opts); if (CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(eye); }
+    if (eye) {
+      report(amount, opts);
+      if (!sittingPresident(x, z) && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(eye);
+    }
   }
 
   // ---- V2: see the door for what it is. vehicles.js (loads after us) owns
@@ -488,7 +535,10 @@
   }
   if (!wrapEnterVehicle()) { const ivEV = setInterval(function () { if (wrapEnterVehicle()) clearInterval(ivEV); }, 0); }
 
-  function addHeat(n) { g.heat = Math.max(0, (g.heat || 0) + n); g.wanted = starsFromHeat(g.heat); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
+  function addHeat(n) {
+    if (n > 0 && sittingPresident()) { g.heat = 0; g.wanted = 0; g.cityCopTarget = 0; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); return; }
+    g.heat = Math.max(0, (g.heat || 0) + n); g.wanted = starsFromHeat(g.heat); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+  }
   function clearWanted() { g.heat = 0; g.wanted = 0; g.cityMurders = 0; g.cityCopKills = 0; g.cityCrimeLabel = null; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
 
   // ---- DISGUISE: pull a mask up and witnesses can't ID you (no stars). [T] ----
@@ -767,6 +817,7 @@
   }
   CBZ.cityArrestTake = function (cop, opts) {
     opts = opts || {};
+    if (!opts.scripted && sittingPresident()) return false;   // street cops cannot cuff the sitting President
     const AR = CBZ.arrest;
     // no officer, no arrest: an arrest is a pair of hands (never a bust from
     // nowhere; that was the "phantom handcuffed")
@@ -834,6 +885,8 @@
   // compatible with every other bust() caller.
   function bust(opts) {
     opts = opts || {};
+    const scriptedPre = opts.arc === false || !!opts.bigLabel || !!opts.note;
+    if (!scriptedPre && sittingPresident()) return;           // sitting President is removed by impeachment/warrant, not petty street cuffs
     // a real pair of cuffs just closed (opts.take) with no scene running: the
     // latch is stale (an arc torn down by a mode change, a booking that never
     // cleared it) and must not eat this arrest. Before, it did: the cuffs
@@ -2642,6 +2695,11 @@
   }
   CBZ.onUpdate(33, function (dt) {
     if (!econ()) return;
+    // Sitting President inside their own country never carries street wanted stars
+    if (sittingPresident() && ((g.wanted | 0) > 0 || (g.heat || 0) > 0)) {
+      g.heat = 0; g.wanted = 0; g.cityCopTarget = 0; g.cityCrimeLabel = null;
+      unseenT = 0; evadeState = 0;
+    }
     const sinceCrime = CBZ.now - lastCrimeT;
     const stars = g.wanted | 0;
     if (stars <= 0 || g.busted || (CBZ.player && CBZ.player.dead)) { unseenT = 0; evadeState = 0; }

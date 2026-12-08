@@ -4047,12 +4047,139 @@
     if (CBZ.cityBustOverlay) { try { CBZ.cityBustOverlay(0, go, { title: title || "ARRESTED", note: why }); return; } catch (e) {} }
     go();
   }
-  function inCountry(rec) {
+  function inCountry(rec, x, z) {
     const P = CBZ.player;
-    if (!P || !P.pos || !CBZ.countryAt) return true;
-    const id = CBZ.countryAt(P.pos.x, P.pos.z);
+    const px = x != null ? x : (P && P.pos ? P.pos.x : null);
+    const pz = z != null ? z : (P && P.pos ? P.pos.z : null);
+    if (px == null || pz == null || !CBZ.countryAt) return true;
+    const id = CBZ.countryAt(px, pz);
     return !!(id && rec && id === rec.id);
   }
+  // True while the player is the sitting President inside their own country
+  // (not impeached, not under a removal warrant, not an escaped convict).
+  function isSitting(x, z) {
+    if (!on() || !g || g.mode !== "city") return false;
+    if (g.escapedConvict) return false;
+    const h = seat();
+    if (!h || !h.rec) return false;
+    const S = st();
+    if (S.impeached || S.arrestArmed) return false;
+    return inCountry(h.rec, x, z);
+  }
+  let _lastPresCrimeT = -1e9, _lastPresCrimeBannerT = -1e9;
+  // Smart political & institutional consequences when the sitting President
+  // commits a witnessed crime inside their own country — replacing GTA street
+  // wanted stars with scandal, approval shock, Secret Service & police loyalty
+  // collapse, real-time Articles of Impeachment, and Emergency Removal/25th
+  // Amendment stand-down when crossing the institutional breaking point.
+  function onPresidentialCrime(info) {
+    info = info || {};
+    const h = seat();
+    if (!h || !h.rec) return false;
+    const S = st();
+    if (S.impeached || S.arrestArmed) return false;
+    const type = String(info.type || "");
+    const label = String(info.label || "Misconduct");
+    const stars = info.stars | 0;
+    const nowMs = CBZ.now || 0;
+    const isKill = !!(info.kill || type === "murder" || type === "_copkill");
+    const isCopKill = !!(info.copKill || type === "_copkill");
+    const isCopHit = isCopKill || type === "assault-officer" || type === "grand-theft-police";
+    const petty = type === "brandishing" || type === "armed-refusal" || type === "resisting" || type === "trespass";
+    // The sitting President has executive authority to carry weapons & move freely:
+    // street officers never charge petty carry/refusal/resisting offenses.
+    if (petty) return true;
+    const p = politics();
+    const Pol = CBZ.politics;
+    const auth = /dictator|fascis|junta|monarch|communis|anarch/.test(String(h.rec.govType || ""));
+    const mul = info.sameEvent ? 0.25 : 1;
+    // 1) Scandal + Approval + Institutional Loyalty
+    let scAdd = 0, apHit = 0, polHit = 0, ssHit = 0, impAdd = 0;
+    if (isCopKill) {
+      scAdd = 22 * mul; apHit = -5 * mul; polHit = -22 * mul; ssHit = -14 * mul; impAdd = 24 * mul;
+    } else if (isKill) {
+      // politics.onDeath prices base victim approval + scandal; add presidential scandal & impeachment pressure
+      scAdd = 12 * mul; apHit = -2.5 * mul; polHit = -8 * mul; ssHit = -6 * mul; impAdd = 14 * mul;
+    } else if (isCopHit) {
+      scAdd = 10 * mul; apHit = -2.5 * mul; polHit = -10 * mul; ssHit = -5 * mul; impAdd = 10 * mul;
+    } else if (stars >= 3) {
+      scAdd = 12 * mul; apHit = -3 * mul; polHit = -7 * mul; ssHit = -4 * mul; impAdd = 10 * mul;
+    } else if (stars >= 2) {
+      scAdd = 6 * mul; apHit = -1.8 * mul; polHit = -3 * mul; ssHit = -2 * mul; impAdd = 5 * mul;
+    } else {
+      scAdd = 2.5 * mul; apHit = -0.6 * mul; polHit = -1 * mul;
+    }
+    if (p && scAdd > 0) p.scandal = clamp((+p.scandal || 0) + scAdd, 0, 100);
+    if (Pol) {
+      if (apHit && Pol.shock) { try { Pol.shock(apHit); } catch (e) {} }
+      if (polHit && Pol.instNudge) { try { Pol.instNudge("police", polHit); } catch (e) {} }
+      if (ssHit && Pol.instNudge) { try { Pol.instNudge("ss", ssHit); } catch (e) {} }
+      const ps = typeof Pol.congress === "function" ? st().politics : null;
+      if (impAdd && ps && ps.congress) ps.congress.impeach = clamp((+ps.congress.impeach || 0) + impAdd, 0, 100);
+    } else if (apHit && CBZ.approvalShock) {
+      try { CBZ.approvalShock(h.id, apHit, label); } catch (e) {}
+    }
+    if (!info.sameEvent && (isKill || isCopHit || stars >= 2)) {
+      S.presViolentCrimes = (+S.presViolentCrimes || 0) + (isCopKill ? 3 : isKill ? 1 : 0.5);
+    }
+    // 2) News / Press / Chief feedback (throttled so bursts read cleanly)
+    const serious = isKill || isCopHit || stars >= 2;
+    if (serious && nowMs - _lastPresCrimeT > 4500) {
+      _lastPresCrimeT = nowMs;
+      const headline = isCopKill ? "President implicated in shooting of police officer"
+        : isKill ? "Eyewitnesses report President involved in fatal shooting"
+        : isCopHit ? "President clashes with law enforcement"
+        : "Scandal erupts after presidential " + label.toLowerCase();
+      const subLine = "Scandal " + Math.round((p && p.scandal) || 0) + "% · Approval " + Math.round(h.rec.approval || 0) + "%";
+      emitEvent("act", {
+        verb: isKill ? "kill" : "scandal", by: "self", agent: "the President", count: 1,
+        news: true, breaking: isKill || isCopHit, headline: headline,
+        sub: subLine,
+        reactions: [],
+      });
+      if (nowMs - _lastPresCrimeBannerT > 7000) {
+        _lastPresCrimeBannerT = nowMs;
+        big(isCopKill ? "CONSTITUTIONAL CRISIS — OFFICER KILLED"
+          : isKill ? "SCANDAL — PUBLIC KILLING"
+          : "SCANDAL — " + label.toUpperCase());
+        news(headline + " (" + subLine + ")");
+      }
+    }
+    // 3) Real-time institutional escalation (impeachment & emergency removal)
+    const sc = (p && +p.scandal) || 0;
+    const ssL = Pol && Pol.instLoyalty ? Pol.instLoyalty("ss") : 85;
+    const polL = Pol && Pol.instLoyalty ? Pol.instLoyalty("police") : 85;
+    const congImp = (st().politics && st().politics.congress && st().politics.congress.impeach) || 0;
+    const violent = +S.presViolentCrimes || 0;
+    const d = day();
+    if (!auth && S.impeachDay == null && (sc >= 55 || congImp >= 30 || ssL < 45 || polL < 45 || violent >= 2)) {
+      S.impeachDay = d + 2;
+      emitEvent("impeach", { day: S.impeachDay, scandal: sc, approval: h.rec.approval || 0 });
+      big("ARTICLES OF IMPEACHMENT FILED");
+      orders("Chief of Staff", "Congress just filed emergency articles after what happened, sir. The Secret Service and police are wavering.", 2);
+    }
+    // Breaking point: Emergency 25th Amendment / Cabinet & Marshals removal
+    // strips office IMMEDIATELY — once stripped, the ex-President is no longer
+    // immune and faces a real warrant / manhunt.
+    const crisisBreak = sc >= 88 || ssL < 20 || polL < 20 || violent >= 6 || (isCopKill && violent >= 3);
+    if (crisisBreak) {
+      S.impeachDay = null; S.impeached = true; S.wasPresident = true; S.lastSeatId = h.id;
+      const rec = h.rec;
+      rec.office.holder = rec.office.deputy || null;
+      rec.office.deputy = null;
+      rec.vacuum = d;
+      big(auth ? "INSTITUTIONAL REVOLT — DEPOSED" : "REMOVED FROM OFFICE — WARRANT ISSUED");
+      news(auth ? "Security forces refuse orders and depose the ruler. A warrant is issued."
+        : "Emergency removal invoked. Secret Service stands down; federal marshals move to arrest the former President.");
+      S.arrestArmed = true; S.arrestT = 0;
+      S.arrestWhy = isCopKill ? "Murder of a police officer" : "High crimes in office";
+      S.arrestTitle = auth ? "DEPOSED" : "REMOVED FROM OFFICE";
+      orders("Marshals Service", "You are stripped of office. Surrender or flee — the warrant is live.", 2);
+    }
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return true;
+  }
+  CBZ.isSittingPresident = isSitting;
   function tickFallsDay(d) {
     if (!on() || !CFG.PRESIDENCY_FALLS) return;
     const S = st();
@@ -4603,6 +4730,8 @@
     },
     seat: seat,
     serves: serves,
+    isSitting: isSitting,
+    onPresidentialCrime: onPresidentialCrime,
     // THE SEAM (§10) — stable names other modes (Hitman) code against.
     current: current,
     schedule: schedule,

@@ -621,6 +621,7 @@
       // word (read.js), a second one inside 40 s or a real shove is noted,
       // the third, or force, is assaulting an officer
       if (!source || !isPlayer(source)) return;
+      if (CBZ.isSittingPresident && CBZ.isSittingPresident()) return;   // officers defer to the sitting President
       if (severity < 0.45 && a._pushAt != null && clock - a._pushAt < 2.5) return;
       if (a._pushAt == null || clock - a._pushAt > 40) a._pushN = 0;
       a._pushAt = clock;
@@ -2253,11 +2254,18 @@
             !(chA._mK > 0.05) && !(chB._mK > 0.05);
         }
         for (let side = 0; side < 2; side++) {
-          for (let it = 0; it < 4; it++) {
-            let did = false;
-            const li0 = (grip || casualWalk) ? 2 : 0;
-            for (let li = li0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, X === B ? dB : dA)) did = true;
-            if (!did) break;
+          // Do not IK-wrench a dead or actively falling body's limbs at order 92
+          // while bodyfall owns them — that fought bodyfall every frame and caused
+          // doorway limb flickering whenever the player stood near the corpse.
+          const xFlat = X === B ? dB : dA;
+          const xBodyFall = !!(xFlat && (X.dead || (X._bf && X._bf.on && !X._bf.asleep)));
+          if (!xBodyFall) {
+            for (let it = 0; it < 4; it++) {
+              let did = false;
+              const li0 = (grip || casualWalk) ? 2 : 0;
+              for (let li = li0; li < 4; li++) if (fixLimb(X, chX, PX, li, PY, it, xFlat)) did = true;
+              if (!did) break;
+            }
           }
           const t = X; X = Y; Y = t;
           const tc = chX; chX = chY; chY = tc;

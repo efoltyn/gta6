@@ -174,10 +174,12 @@
   // with occlusion), never closer than 30 m, nothing drawn past 95 m. The
   // yaw cone below is the fallback on a page without it.
   function unseen(x, z) {
-    if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, z: z }, { minDistance: 30, far: 95 }); } catch (e) {} }
+    if (CBZ.protection && CBZ.protection.isUnseenSpot) {
+      try { return !!CBZ.protection.isUnseenSpot(x, z, 0, { minD: 24, occMinD: 8 }); } catch (e) {}
+    }
+    if (CBZ.leave && CBZ.leave.unseen) { try { return !!CBZ.leave.unseen({ x: x, z: z }, { minDistance: 30, far: 1e6 }); } catch (e) {} }
     const c = camPos(); if (!c) return true;
     const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz);
-    if (d > 95) return true;
     if (d < 30) return false;
     const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
     // the camera looks along (-sin yaw, -cos yaw) in this engine
@@ -1800,8 +1802,8 @@
     if (a && a.dead) { MC.doorAgent = null; return; }
     if (want && !a) {
       const p = carPoint(sc, 1.9, -1.0);
-      if (!unseen(p.x, p.z) && d2(P.pos.x, P.pos.z, p.x, p.z) < 40) return;   // never materialise in view
-      const ped = postPed(p.x, p.z, "agent", { pin: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
+      if (!unseen(p.x, p.z)) return;   // never materialise in view at ANY renderable distance
+      const ped = postPed(p.x, p.z, "agent", { pin: true, allowVisibleSpawn: true, face: Math.atan2(-Math.cos(sc.heading), Math.sin(sc.heading)) });
       if (ped) {
         MC.doorAgent = ped;
         if (CBZ.setCharPose && ped.char) { try { CBZ.setCharPose(ped.char, "foldarms"); } catch (e) {} }

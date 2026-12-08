@@ -3082,6 +3082,10 @@
         playerChar.group.position.copy(player.pos);
         playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, -Math.PI / 2, 7, dt);
         playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, 0.22 * Math.sin(D.seed * 1.7), 9, dt);
+        if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle) && player._ragSlot == null) {
+          CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
+          playerChar.group.position.copy(player.pos);
+        }
       }
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
       if (CBZ.deathPose) CBZ.deathPose(playerChar, D.seed);
@@ -3117,6 +3121,10 @@
       if (!(playerChar.fall && playerChar.fall.on)) playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, Math.PI / 2, 11, dt);
       playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, dt));
       animChar(playerChar, 0, dt);
+      if (CBZ.bodyFall && CBZ.bodyFall.unwall && (CBZ.collide || CBZ.sweepCircle) && player._ragSlot == null) {
+        CBZ.bodyFall.unwall(playerChar, playerChar.group, player.pos, dt);
+        playerChar.group.position.copy(player.pos);
+      }
       return;
     }
 

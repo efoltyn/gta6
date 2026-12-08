@@ -139,8 +139,11 @@
   // a wall; the bare measured radii (0.27 / 0.26 / 0.24 ...) let a hard-shot
   // body push through it. These sit between: tools/bodyfall-check.mjs all ok.)
   const RAD = [0.30, 0.28, 0.28, 0.28, 0.28, 0.12, 0.12, 0.11, 0.11, 0.14, 0.14, 0.14, 0.14];
-  // points that get the wall push (extremities + a hip — limbs out of walls)
-  const WALLPTS = [0, 3, 7, 8, 11, 12];
+  // points that get the wall push (ALL 13 body particles — head, shoulders, hips, elbows, hands, knees, feet)
+  const WALLPTS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  // bone pairs [proximal, distal] swept against thin walls after stick relaxation
+  // so sticks can never pull a head/limb across a wall or doorway jamb.
+  const WALLBONES = [[1, 0], [2, 0], [1, 5], [5, 7], [2, 6], [6, 8], [3, 9], [9, 11], [4, 10], [10, 12]];
   const WALL_SLIDE = 0.4;    // share of its slide along (and down) a wall a contact keeps per substep: cloth on plaster grips
 
   // sticks: flat [i, j, rest, minOnly] — minOnly lets the head loll freely but
@@ -730,30 +733,46 @@
     p[6] -= dx / 3; p[7] -= dy / 3; p[8] -= dz / 3;
   }
 
-  // walls: extremities get the shared circle-vs-box push (height-gated)
+  // walls: ALL 13 body points get the shared circle-vs-box push (height-gated
+  // with generous floor-band headroom so ground wall colliders starting at y0~0.14
+  // are never skipped by a lying skull/limb).
   function wallPass(p, q, sk) {
     let hit = false;
     for (let k = 0; k < WALLPTS.length; k++) {
-      const i = WALLPTS[k] * 3;
+      const pi = WALLPTS[k], i = pi * 3;
+      const rad = Math.max(0.16, RAD[pi] * 0.85) * sk;
       _c.x = p[i]; _c.y = p[i + 1]; _c.z = p[i + 2];
-      CBZ.collide(_c, 0.16 * sk, p[i + 1] - 0.1, p[i + 1] + 0.1);
+      CBZ.collide(_c, rad, p[i + 1] - 0.12, p[i + 1] + 0.30);
       const ddx = _c.x - p[i], ddz = _c.z - p[i + 2];
       if (!(ddx || ddz)) continue;
       hit = true;
-      /* A WALL IS A CONTACT, NOT A SPRING. Moving p alone leaves q where it
-         was, so verlet reads the push-out as outward velocity and the point
-         rebounds off the wall; one hand or the head bouncing off a wall the
-         body met at an angle is a free yaw torque (a diagonal round into a
-         wall turned the hip line 34 degrees). Carry q with the push, kill the
-         velocity into the wall, and let the wall's friction take some of the
-         slide along it. */
       const dl = Math.sqrt(ddx * ddx + ddz * ddz), nx = ddx / dl, nz = ddz / dl;
       let vx = p[i] - q[i], vz = p[i + 2] - q[i + 2];
       const vn = vx * nx + vz * nz;
       if (vn < 0) { vx -= nx * vn; vz -= nz * vn; }
       p[i] = _c.x; p[i + 2] = _c.z;
       q[i] = p[i] - vx * WALL_SLIDE; q[i + 2] = p[i + 2] - vz * WALL_SLIDE;
-      q[i + 1] = p[i + 1] - (p[i + 1] - q[i + 1]) * WALL_SLIDE;   // and down it: a head on a wall carries weight
+      q[i + 1] = p[i + 1] - (p[i + 1] - q[i + 1]) * WALL_SLIDE;
+    }
+    return hit;
+  }
+  // Sweep distal bone ends from proximal joints against nearby wall colliders:
+  // prevents stick relaxation from stretching a head or limb through a thin wall
+  // or trapping it on the far side of a doorway jamb.
+  function wallBones(p, q, sk, cols) {
+    const LC = CBZ.looseContact;
+    if (!LC || !cols || !cols.length) return false;
+    let hit = false;
+    for (let k = 0; k < WALLBONES.length; k++) {
+      const a = WALLBONES[k][0] * 3, b = WALLBONES[k][1] * 3;
+      const pad = Math.max(0.12, RAD[WALLBONES[k][1]] * 0.72) * sk;
+      if (!LC.segment(p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], pad, cols, _sw, SW_OPTS)) continue;
+      hit = true;
+      p[b] = _sw.x; p[b + 2] = _sw.z;
+      let vx = p[b] - q[b], vz = p[b + 2] - q[b + 2];
+      const vn = vx * _sw.nx + vz * _sw.nz;
+      if (vn < 0) { vx -= _sw.nx * vn; vz -= _sw.nz * vn; }
+      q[b] = p[b] - vx * WALL_SLIDE; q[b + 2] = p[b + 2] - vz * WALL_SLIDE;
     }
     return hit;
   }
@@ -781,8 +800,9 @@
      pays nothing it did not before. */
   const _sw = { t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0, c: null };
   const _swCols = [], _swAll = [];
-  const SW_OPTS = { sides: true, padY: 0.1 };   // band slack = wallPass's feet/head 0.1
+  const SW_OPTS = { sides: true, padY: 0.25 };   // generous vertical slack so floor-level walls (y0~0.14..0.20) are never missed
   function wallSweep(p, q, p0, sk) {
+    _swCols.length = 0;
     const LC = CBZ.looseContact;
     if (!LC || !CBZ.queryCollidersNear) return false;
     // the swept body's box, grown by the thickest point: the broadphase disc
@@ -963,6 +983,7 @@
       // street, so nothing later in the substep drags a point back into it
       if (s.strike && CBZ.carStrike) CBZ.carStrike.substep(s, p, q, p0, h, sub, Math.min(dt, 0.04), RAD);
       if (wallSweep(p, q, p0, sk)) s.wallT = 0.5;
+      if (_swCols.length && wallBones(p, q, sk, _swCols)) s.wallT = 0.5;
       if (CBZ.collide && wallPass(p, q, sk)) s.wallT = 0.5;
       // the hold gets the LAST word of the substep — after the sticks and
       // after the ground, so nothing can drag the held point off the jaw.

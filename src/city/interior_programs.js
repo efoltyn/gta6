@@ -995,17 +995,31 @@
   function bodyInDoorway(d) {
     const c = d.col;
     if (!c) return false;
-    const r = 0.42;
-    const hit = function (x, z, y) {
+    const hit = function (x, z, y, r) {
       if (y != null && (y > d.floorY + 1.6 || y < d.floorY - 1.2)) return false;
       return x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r;
     };
+    const checkActor = function (p) {
+      if (!p || p.culled || p.inCar || p.enterT > 0) return false;
+      const pos = p.pos || (p.group && p.group.position);
+      if (!pos) return false;
+      const down = !!(p.dead || (p.ko || 0) > 0 || (p._bf && p._bf.on) || (p.char && p.char.fall && p.char.fall.on) || p._ragSlot != null);
+      if (hit(pos.x, pos.z, pos.y, down ? 1.05 : 0.42)) return true;
+      // For fallen/dead bodies, also test live head & feet world positions so a
+      // door NEVER swings shut or re-inserts its collider onto a corpse's head/legs.
+      if (down && p.char && p.char.head && p.char.head.matrixWorld) {
+        const he = p.char.head.matrixWorld.elements;
+        if (he && hit(he[12], he[14], he[13], 0.42)) return true;
+      }
+      return false;
+    };
     const P = CBZ.player;
-    if (P && P.pos && !P.dead && hit(P.pos.x, P.pos.z, P.pos.y)) return true;
-    const peds = CBZ.cityPeds;
-    if (peds) for (let i = 0; i < peds.length; i++) {
-      const p = peds[i];
-      if (p && !p.dead && p.pos && hit(p.pos.x, p.pos.z, p.pos.y)) return true;
+    if (P && P.pos && checkActor(P)) return true;
+    const lists = [CBZ.cityPeds, CBZ.cityCops, CBZ.corpses && CBZ.corpses.list];
+    for (let li = 0; li < lists.length; li++) {
+      const L = lists[li];
+      if (!L) continue;
+      for (let i = 0; i < L.length; i++) if (checkActor(L[i])) return true;
     }
     return false;
   }
@@ -1102,6 +1116,13 @@
       const pv = d.pivot;
       if (!pv) { SWINGING.splice(i, 1); continue; }
       const target = d.open ? 1 : 0;
+      // If a living or dead body is lying across the threshold, hold the door
+      // leaf open and keep its collider out so the leaf never clips a corpse.
+      if (!d.open && d.pendingShut && bodyInDoorway(d)) {
+        d.t = Math.max(d.t, 0.72);
+        pv.rotation.y = d.t * d.swingTo;
+        continue;
+      }
       d.t += (target - d.t) * k;
       if (Math.abs(d.t - target) < 0.01) d.t = target;
       pv.rotation.y = d.t * d.swingTo;

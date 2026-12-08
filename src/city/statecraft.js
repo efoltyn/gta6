@@ -729,7 +729,9 @@
     if (det.memberCount >= threshold) addTyranny(6, "built a private army out of the public purse");
     const A = CBZ.city && CBZ.city.arena;
     const P = CBZ.player;
-    if (A && CBZ.protection.spawnMembers) {
+    if (A && CBZ.protection.dispatchGuard && P) {
+      try { CBZ.protection.dispatchGuard(det, A, P, rng); } catch (e) {}
+    } else if (A && CBZ.protection.spawnMembers) {
       const px = at && at.x != null ? at.x : (P ? P.pos.x : 0);
       const pz = at && at.z != null ? at.z : (P ? P.pos.z : 0);
       try { CBZ.protection.spawnMembers(det, A, px, pz, rng); } catch (e) {}
@@ -1000,11 +1002,23 @@
     const inside = inJurisdiction(h, P.pos.x, P.pos.z);
     const indoor = !!(CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(P.pos.x, P.pos.z));
     if (inside && !indoor) {
-      g.heat = (g.heat || 0) + CURFEW_DRIP;
-      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-      if (S.curfewWarned !== d) {
-        S.curfewWarned = d;
-        orders("Dispatch", "Curfew. Your own curfew. Get inside.", 1);
+      if (CBZ.isSittingPresident && CBZ.isSittingPresident()) {
+        // The sitting President doesn't get street wanted stars for his own curfew —
+        // he gets caught by the press once a night as a hypocrisy scandal instead.
+        if (S.curfewWarned !== d) {
+          S.curfewWarned = d;
+          const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : null;
+          if (w && w.politics) w.politics.scandal = Math.min(100, (+w.politics.scandal || 0) + 3);
+          shock(h.id, -1);
+          orders("Press Secretary", "Cameras caught you out past your own curfew, sir. The networks are running it.", 1);
+        }
+      } else {
+        g.heat = (g.heat || 0) + CURFEW_DRIP;
+        if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+        if (S.curfewWarned !== d) {
+          S.curfewWarned = d;
+          orders("Dispatch", "Curfew. Your own curfew. Get inside.", 1);
+        }
       }
     }
 

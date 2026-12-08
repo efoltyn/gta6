@@ -388,10 +388,17 @@
     const want = Math.min(Math.max(0, (detail.memberCount | 0) + (detail.standing | 0)),
       cap != null ? detail.memberPedRefs.length + Math.max(0, cap | 0) : 1e9);
     let guard = 0, made = 0;
+    const isPlaying = !!(CBZ.game && CBZ.game.state === "playing");
+    const allowVis = !isPlaying || isBootCurtain();
+    const originUnseen = !!(x != null && z != null && (!isPlaying || isUnseenSpot(x, z, 0, { minD: 12, allowOccluded: false }) || isUnseenSpot(x, z, 0, { minD: 12, occMinD: 6 })));
     while (detail.memberPedRefs.length < want && guard++ < HIRE_CAP + 8) {
       const i = detail.memberPedRefs.length;
       const ang = (i / Math.max(1, want)) * Math.PI * 2;
       const px = x + Math.cos(ang) * 1.7, pz = z + Math.sin(ang) * 1.7;
+      const slotUnseen = !isPlaying || isUnseenSpot(px, pz, 0, { minD: 12, allowOccluded: false });
+      if (isPlaying && !slotUnseen && !originUnseen) break;
+      const sx = slotUnseen ? px : x;
+      const sz = slotUnseen ? pz : z;
       let q = null;
       try {
         // THE SHARED POST (city/occupy.js) — same four lines, one call.
@@ -400,10 +407,11 @@
           src: "protection:detail", rng: r, parent: A.root, controlled: true,
           archetype: "security", job: jobFor(detail), wealth: 0.4,
           armed: true, weapon: gear.weapon, aggr: 0.6, hp: gear.hp,
+          allowVisibleSpawn: allowVis,
         };
-        if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(px, pz, o);
+        if (CBZ.cityPostNpc) q = CBZ.cityPostNpc(sx, sz, o);
         else {
-          q = CBZ.cityMakePed(px, pz, r, o);
+          q = CBZ.cityMakePed(sx, sz, r, o);
           if (q) { A.root.add(q.group); CBZ.cityPeds.push(q); }
         }
       } catch (e) { q = null; }
@@ -567,7 +575,17 @@
     det.gearTier = effTier; det.wageRate = GEAR[effTier].wage;
     det.memberCount = Math.min(HIRE_CAP, det.memberCount + 1);
     const A = arena(), P = CBZ.player;
-    if (A && P) spawnMembers(det, A, P.pos.x + (rng() - 0.5) * 3, P.pos.z + (rng() - 0.5) * 3, rng);
+    if (A && P) {
+      const origin = unseenApproachSpot(P) || dispatchOrigin(P);
+      if (origin) {
+        const before = det.memberPedRefs.length;
+        spawnMembers(det, A, origin.x, origin.z, rng, 1);
+        for (let i = before; i < det.memberPedRefs.length; i++) {
+          const q = det.memberPedRefs[i];
+          if (q) { q._protInbound = clock; q._protProg = null; }
+        }
+      }
+    }
     if (CBZ.city) CBZ.city.note("Hired security (" + gear.weapon + ") · " + det.memberCount + "/" + HIRE_CAP + " on your detail.", 2.6);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return det;
@@ -583,7 +601,17 @@
     const gm = CBZ.game; if (!gm || gm.mode !== "city") return;
     const det = findPlayerDetail(); if (!det || det.memberCount <= 0) return;
     const A = arena(); const P = CBZ.player; if (!A || !P || P.dead) return;
-    if (det.memberPedRefs.length < det.memberCount) spawnMembers(det, A, P.pos.x, P.pos.z, rng);
+    if (det.memberPedRefs.length < det.memberCount) {
+      const origin = unseenApproachSpot(P) || dispatchOrigin(P);
+      if (origin) {
+        const before = det.memberPedRefs.length;
+        spawnMembers(det, A, origin.x, origin.z, rng, det.memberCount - det.memberPedRefs.length);
+        for (let i = before; i < det.memberPedRefs.length; i++) {
+          const q = det.memberPedRefs[i];
+          if (q) { q._protInbound = clock; q._protProg = null; }
+        }
+      }
+    }
     // THE FOLLOW lives in the security tick (35.795, driveDetailAroundPlayer):
     // the same diamond, alert and shield logic as the President's detail.
     // city/boarding.js still seats these bodies in your car
@@ -765,7 +793,6 @@
   // memberCount stays the "bigger detail" order's (statecraft guard deploy).
   const PRES_BASE = 6;
   const POSTS_NEAR = 180, POSTS_FAR = 260;
-  const FORCE_SPAWN_T = 2.0;         // seconds a body may wait for the camera to look away
   const CALM_DECAY = 30;             // seconds of quiet before a posture stands down
   const SNIPER_RANGE = 250;
   const GUNFIRE_R = 60, DRAWN_R = 15;
@@ -775,9 +802,133 @@
   function hyp(ax, az, bx, bz) { const dx = ax - bx, dz = az - bz; return Math.sqrt(dx * dx + dz * dz); }
   function playerActor() { return (CBZ.city && CBZ.city.playerActor) || CBZ.player || null; }
   function isPlayerBody(a) { return !!a && (a === CBZ.player || a === playerActor() || a.isPlayer); }
-  function safeSpot(x, z, y) {
-    if (!CBZ.npcTransitionSafe) return true;
-    try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 3, y: y != null ? y + 1.05 : undefined }); } catch (e) { return true; }
+  // True iff BOTH torso and head of a person at (x, y, z) are genuinely blocked
+  // from the live camera by a solid wall/building collider (not thin poles/fences).
+  let _occBaseY = 0;
+  function _opaqueWallFilter(c) {
+    if (!c || c._car || c.fence || c.bars || c.gate || c.glass || c.window || c.noOcclude || c.passable || c.trigger) return false;
+    const m = c.ref && c.ref.material;
+    if (m && (m.transparent || m.opacity < 0.99)) return false;
+    const sx = (c.maxX || 0) - (c.minX || 0), sz = (c.maxZ || 0) - (c.minZ || 0);
+    const thick = sx < sz ? sx : sz, wide = sx > sz ? sx : sz;
+    // Require a genuine solid wall/building (never iron fence bars, bollards, railings, or lampposts)
+    if (thick < 0.22 || wide < 2.0) return false;
+    if (c.y1 != null && c.y1 < _occBaseY + 2.3) return false;
+    return true;
+  }
+  const _occOpts = { any: true, noCam: true, filter: _opaqueWallFilter, minT: 0.05 };
+  function wallOccluded(x, z, y) {
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam || !CBZ.rayColliders) return false;
+    const base = y != null ? y : (CBZ.floorAt ? CBZ.floorAt(x, z) : 0);
+    _occBaseY = base;
+    const heights = [0.95, 1.65];
+    for (let i = 0; i < heights.length; i++) {
+      const dx = x - cam.x, dy = (base + heights[i]) - cam.y, dz = z - cam.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist < 2.5) return false;
+      const hit = CBZ.rayColliders(cam.x, cam.y, cam.z, dx, dy, dz, 0.95, null, _occOpts);
+      if (!hit) return false;
+    }
+    return true;
+  }
+  function isBootCurtain() {
+    if (CBZ.game && CBZ.game.state !== "playing") return true;
+    if (CBZ.cityOriginIntroActive && CBZ.cityOriginIntroActive()) return true;
+    return false;
+  }
+  // Strict camera-aware unseen test. Never allows spawning/teleporting inside
+  // the player's camera view at ANY renderable distance (controlled security
+  // agents have renderImportant=true and draw well past 100 m).
+  function isUnseenSpot(x, z, y, opts) {
+    if (isBootCurtain()) return true;
+    opts = opts || {};
+    const minD = opts.minD != null ? opts.minD : 14;
+    const fy = y != null ? y : (CBZ.floorAt ? CBZ.floorAt(x, z) : 0);
+    if (CBZ.camera && CBZ.camera.updateMatrixWorld) CBZ.camera.updateMatrixWorld();
+    if (CBZ.npcTransitionSafe) {
+      try {
+        if (CBZ.npcTransitionSafe(x, z, { minDistance: minD, maxDistance: 1e6, margin: 0.30, y: fy + 1.05 })) return true;
+      } catch (e) {}
+    } else if (CBZ.sightCanSee) {
+      if (!CBZ.sightCanSee(x, fy + 1.05, z, 1.2)) {
+        const P = CBZ.player && CBZ.player.pos;
+        if (!P || hyp(x, z, P.x, P.z) >= minD) return true;
+      }
+    }
+    if (opts.allowOccluded !== false && wallOccluded(x, z, fy)) {
+      const P = CBZ.player && CBZ.player.pos;
+      const occMin = opts.occMinD != null ? opts.occMinD : 4.5;
+      if (!P || hyp(x, z, P.x, P.z) >= occMin) return true;
+    }
+    return false;
+  }
+  function safeSpot(x, z, y) { return isUnseenSpot(x, z, y, { minD: 14, occMinD: 5 }); }
+  const _colProbe = { x: 0, y: 0, z: 0 };
+  function walkableSpot(x, z, y) {
+    if (!isFinite(x) || !isFinite(z)) return false;
+    if (CBZ.cityNavWaterAt) { try { if (CBZ.cityNavWaterAt(x, z)) return false; } catch (e) {} }
+    if (CBZ.collide) {
+      const fy = y != null ? y : (CBZ.floorAt ? CBZ.floorAt(x, z) : 0);
+      _colProbe.x = x; _colProbe.y = fy; _colProbe.z = z;
+      CBZ.collide(_colProbe, 0.45, fy + 0.42, fy + 1.7);
+      if (Math.abs(_colProbe.x - x) + Math.abs(_colProbe.z - z) > 0.15) return false;
+    }
+    return true;
+  }
+  // Find an unseen staging point near a target (tx, tz) where a ground officer
+  // can enter the world invisibly to the camera and walk onto their post.
+  // Pass 1 requires strictly off-frustum (never in front of the camera even behind fences);
+  // Pass 2 falls back to opaque solid building wall occlusion only if needed.
+  function stageSpotFor(tx, tz, ty, P, site) {
+    const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : (P ? playerHeading(P) + Math.PI : 0);
+    for (let occPass = 0; occPass < 2; occPass++) {
+      const checkOpts = { minD: 16, occMinD: 10, allowOccluded: occPass === 1 };
+      // 1) Mansion flanks / behind gatehouse / around compound perimeter
+      if (site && site.rect) {
+        const R = site.rect, cx = (R.minX + R.maxX) * 0.5, cz = (R.minZ + R.maxZ) * 0.5;
+        const cands = [
+          { x: R.minX - 6, z: cz }, { x: R.maxX + 6, z: cz },
+          { x: cx, z: R.minZ - 6 }, { x: cx, z: R.maxZ + 6 },
+          { x: R.minX + 6, z: R.minZ + 6 }, { x: R.maxX - 6, z: R.minZ + 6 },
+          { x: R.minX + 6, z: R.maxZ - 6 }, { x: R.maxX - 6, z: R.maxZ - 6 },
+        ];
+        for (let i = 0; i < cands.length; i++) {
+          const c = cands[i];
+          if (hyp(c.x, c.z, tx, tz) > 85) continue;
+          if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(c.x, c.z)) continue;
+          if (!walkableSpot(c.x, c.z, 0)) continue;
+          if (isUnseenSpot(c.x, c.z, 0, checkOpts)) return c;
+        }
+      }
+      // 2) Ring around the target, biased behind the camera's sightline
+      const radii = [22, 32, 44];
+      for (let ri = 0; ri < radii.length; ri++) {
+        const rad = radii[ri];
+        for (let k = 0; k < CATCH_A.length; k++) {
+          const a = base + CATCH_A[k];
+          const x = tx + Math.sin(a) * rad, z = tz + Math.cos(a) * rad;
+          if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
+          if (!walkableSpot(x, z, 0)) continue;
+          if (isUnseenSpot(x, z, 0, checkOpts)) return { x: x, z: z };
+        }
+      }
+    }
+    return null;
+  }
+  // Unseen nearby arrival spot for newly hired / reinforced player security.
+  function unseenApproachSpot(P) {
+    if (!P || !P.pos) return null;
+    if (isBootCurtain()) return { x: P.pos.x, z: P.pos.z };
+    const hb = playerHeading(P);
+    const bld = indoorBuilding(P);
+    if (bld) {
+      const dp = doorPost(bld, 0);
+      if (dp && isUnseenSpot(dp.x, dp.z, 0, { minD: 12, occMinD: 8 })) return dp;
+    }
+    const c = catchUpSpot(P, hb, 0);
+    if (c) return c;
+    return stageSpotFor(P.pos.x, P.pos.z, 0, P, MS.site);
   }
   function say(ped, text, col) {
     if (!ped || ped.dead || !CBZ.citySay) return;
@@ -898,14 +1049,14 @@
     else ped.pos.y = y || 0;
     if (CBZ.moves) CBZ.moves.reset(CBZ.moves.motor(ped), ped.pos);   // a teleport is not a stride
   }
-  // catch-up: a body far from where it belongs moves there only when neither
-  // end is on screen, or after FORCE_SPAWN_T of trying (a harness cannot
-  // look away, and a detail left 200 m behind is worse than a pop).
+  // catch-up: a body far from where it belongs moves there ONLY when BOTH its
+  // current position AND the destination are strictly out of camera sight.
+  // Never force-teleport in view on a timer.
   function relocateIfFar(ped, x, z, y, far, dt) {
     const d = hyp(ped.pos.x, ped.pos.z, x, z) + Math.abs((ped.pos.y || 0) - (y || 0)) * 4;
     if (d < far) { ped._protLagT = 0; return false; }
-    ped._protLagT = (ped._protLagT || 0) + dt;
-    if (ped._protLagT > FORCE_SPAWN_T + 0.5 || (safeSpot(ped.pos.x, ped.pos.z, ped.pos.y) && safeSpot(x, z, y))) {
+    if (isUnseenSpot(ped.pos.x, ped.pos.z, ped.pos.y, { minD: 12, occMinD: 5 }) &&
+        isUnseenSpot(x, z, y, { minD: 14, occMinD: 5 })) {
       teleport(ped, x, z, y); ped._protLagT = 0; return true;
     }
     return false;
@@ -1073,9 +1224,10 @@
     if (p.dead) return;
     leavePed(p, "protection:post");
   }
-  function spawnUnit(u, A) {
+  function spawnUnit(u, A, at) {
     if (!CBZ.cityPostNpc || !A || !A.root) return null;
-    const o = { src: "protection:mansion", parent: A.root, face: u.face, controlled: true, wealth: 0.45 };
+    const sx = at ? at.x : u.x, sz = at ? at.z : u.z;
+    const o = { src: "protection:mansion", parent: A.root, face: u.face, controlled: true, wealth: 0.45, allowVisibleSpawn: isBootCurtain() };
     if (u.role === "gate") {
       Object.assign(o, { kind: "security", archetype: "security", job: "uniformed division officer", armed: true, weapon: "SMG", aggr: 0.7, hp: 170 });
     } else if (u.role === "counter-sniper") {
@@ -1085,7 +1237,7 @@
       Object.assign(o, { kind: "security", archetype: "security", job: "secret service", armed: true, weapon: "SMG", aggr: 0.7, hp: 170 });
     }
     let q = null;
-    try { q = CBZ.cityPostNpc(u.x, u.z, o); } catch (e) { q = null; }
+    try { q = CBZ.cityPostNpc(sx, sz, o); } catch (e) { q = null; }
     if (!q) return null;
     q.controlled = true; q.ammo = u.role === "counter-sniper" ? 40 : 120; q.maxHp = 170;
     q._protUnit = "mansion"; q._protRole = u.role; q.organization = "state"; q.organizationLoyalty = 100;
@@ -1148,10 +1300,21 @@
       if (u.lost) continue;
       if (!onDuty(u)) continue;
       if (CBZ.citySpawnDraining) continue;
-      u.waitT += dt;
-      if (u.waitT < FORCE_SPAWN_T && !safeSpot(u.x, u.z, u.y)) continue;
-      u.ped = spawnUnit(u, A);
-      u.waitT = 0;
+      // Never force-spawn inside camera view. If the post itself is strictly
+      // off-frustum, man it directly; for any ground post inside the camera
+      // cone (even near a gatehouse corner or iron fence), stage the officer
+      // at a strictly off-frustum flank/perimeter spot and let them walk in.
+      // Roof counter-snipers are pinned, so they simply wait until unseen.
+      if (isUnseenSpot(u.x, u.z, u.y, { minD: 16, allowOccluded: false })) {
+        u.ped = spawnUnit(u, A, null);
+        u.waitT = 0;
+      } else if (u.role !== "counter-sniper") {
+        const stg = stageSpotFor(u.x, u.z, u.y, P, site);
+        if (stg) {
+          u.ped = spawnUnit(u, A, stg);
+          u.waitT = 0;
+        }
+      }
     }
   }
 
@@ -1894,9 +2057,8 @@
     const ok = function (x, z) {
       if (hyp(x, z, P.pos.x, P.pos.z) < 45) return false;
       if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) return false;
-      if (CBZ.cityNavWaterAt) { try { if (CBZ.cityNavWaterAt(x, z)) return false; } catch (e) {} }
-      if (!CBZ.npcTransitionSafe) return true;
-      try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 45 }); } catch (e) { return true; }
+      if (!walkableSpot(x, z, 0)) return false;
+      return isUnseenSpot(x, z, 0, { minD: 45, allowOccluded: false });
     };
     // the Service's own post: the Mansion's front door
     const dp = doorPost("mansion", 0);
@@ -1909,28 +2071,35 @@
     }
     return null;
   }
-  // the opening shift: where the first muster stands (behind him, his
-  // flanks; upstairs, the building's door)
+  // the opening shift: where the first muster stands — strictly out of camera
+  // view during live play (never falls back to an in-view spot).
   function musterSpot(P, isPres) {
-    const h = playerHeading(P), y = P.pos.y || 0;
-    let bx = null, bz = null;
-    const tries = [[-9, 0], [-7, 5], [-7, -5], [0, 9], [0, -9], [-14, 0]];
-    for (let i = 0; i < tries.length; i++) {
-      const f = tries[i][0], s = tries[i][1];
-      const x = P.pos.x + Math.sin(h) * f + Math.cos(h) * s, z = P.pos.z + Math.cos(h) * f - Math.sin(h) * s;
-      if (bx == null) { bx = x; bz = z; }
-      if (safeSpot(x, z, y)) { bx = x; bz = z; break; }
-    }
+    const y = P.pos.y || 0;
     if (y > 0.5) {
       const dp = doorPost((isPres && indoorBuilding(P)) || "mansion", 0);
-      if (dp) { bx = dp.x; bz = dp.z; }
+      if (dp && isUnseenSpot(dp.x, dp.z, 0, { minD: 8, occMinD: 4.5 })) return { x: dp.x, z: dp.z };
     }
-    return { x: bx, z: bz };
+    if (isBootCurtain()) {
+      const h = playerHeading(P);
+      const x = P.pos.x - Math.sin(h) * 9, z = P.pos.z - Math.cos(h) * 9;
+      return { x: x, z: z };
+    }
+    const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : playerHeading(P) + Math.PI;
+    const radii = [18, 24, 34];
+    for (let ri = 0; ri < radii.length; ri++) {
+      const R = radii[ri];
+      for (let k = 0; k < CATCH_A.length; k++) {
+        const a = base + CATCH_A[k];
+        const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
+        if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
+        if (!walkableSpot(x, z, 0)) continue;
+        if (isUnseenSpot(x, z, 0, { minD: 15, occMinD: 6 })) return { x: x, z: z };
+      }
+    }
+    return dispatchOrigin(P);
   }
-  // an open spot 18-24 m from him, out of his sight, outdoors, dry, with a
-  // clear straight walk to him (a man moved up there can reach him)
-  // Searched round the CAMERA's back (forward is (-sin yaw, -cos yaw), so
-  // straight behind the lens is the bearing `yaw`), widening to the sides.
+  // an open spot 18-32 m from him, strictly out of camera sight, outdoors, dry,
+  // with a clear walk to him (never inside view at any distance)
   const CATCH_A = [0, 0.45, -0.45, 0.9, -0.9, 1.35, -1.35, 1.8, -1.8, 2.25, -2.25, Math.PI];
   function catchUpSpot(P, hb, y) {
     const base = CBZ.cam && isFinite(CBZ.cam.yaw) ? CBZ.cam.yaw : hb + Math.PI;
@@ -1938,8 +2107,8 @@
       const a = base + CATCH_A[k % CATCH_A.length], R = k < CATCH_A.length ? 18 + (k % 3) * 2 : 26 + (k % 3) * 3;
       const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
       if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-      if (CBZ.cityNavWaterAt) { try { if (CBZ.cityNavWaterAt(x, z)) continue; } catch (e) {} }
-      if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(x, z, { minDistance: 15 })) continue;
+      if (!walkableSpot(x, z, y || 0)) continue;
+      if (!isUnseenSpot(x, z, y || 0, { minD: 16, allowOccluded: false })) continue;
       if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(x, (y || 0) + 1.2, z, P.pos.x, (P.pos.y || 0) + 1.2, P.pos.z)) continue;
       return { x: x, z: z };
     }
@@ -1950,21 +2119,35 @@
     if (!PO || typeof PO.placing !== "function") return false;
     try { return !!PO.placing(); } catch (e) { return false; }
   }
-  // he took office at his desk: the two at the office door are ON the door
-  // when the run opens (the rest hold the building doors, from the muster)
+  // he took office at his desk: place the two office-door agents ONLY at posts
+  // that are unseen (or during boot before play starts). If the inside post is
+  // currently in camera view during live play, stage that agent outside in the
+  // outer office behind the solid wall/door so he walks in naturally instead of
+  // popping in front of the player.
   function postOpeningShift(det, P) {
     if (!indoorBuilding(P)) return;
     const room = readOfficeRoom();
     if (!room || Math.abs((P.pos.y || 0) - (room.floorY || 0)) > 1.5) return;
     _officeRoom = room;
     assignRoles(det);
+    const O = CBZ.presidentOffice;
+    const D = O && O.doorway ? O.doorway() : null;
     let k = 0;
     for (let i = 0; i < det.memberPedRefs.length && k < 2; i++) {
       const q = det.memberPedRefs[i];
       if (!q || q.dead || q._protRole === "shift-leader") continue;
-      const post = officeDoorPost(room, k === 0);
+      const inside = k === 0;
+      const post = officeDoorPost(room, inside);
       k++;
-      if (post) standOfficePost(q, post, "portal", true);
+      if (!post) continue;
+      if (isBootCurtain() || isUnseenSpot(post.x, post.z, post.y, { minD: 10, occMinD: 4.5 })) {
+        standOfficePost(q, post, "portal", true);
+      } else if (D && D.out2 && isUnseenSpot(D.out2.x, D.out2.z, post.y, { minD: 4, occMinD: 3.5 })) {
+        // Behind the Oval Office wall in the outer office: let him walk in
+        teleport(q, D.out2.x, D.out2.z, post.y);
+        if (q.group) q.group.visible = true;
+        q._spawnHidden = false;
+      }
     }
   }
   function serviceTick(det, A, P, isPres) {
@@ -1982,19 +2165,17 @@
     if (CBZ.citySpawnDraining) return;
     const want = Math.min(cap, svc.books);
     const have = det.memberPedRefs.length;
-    // THE OPENING SHIFT: on duty when he takes office (and after a load).
-    // Not while president_office.js is still carrying him to the desk: the
-    // muster used to read wherever the origin first dropped him (the lawn,
-    // the front door) and post the detail there, then he was lifted into the
-    // Oval Office and the office pair had to be moved up after him.
     if (!svc.mustered) {
-      // (never more than 6 s: an office that never builds must not cost him his detail)
       if (isPres && officeStillPlacing()) {
         if (svc.waitFrom == null) svc.waitFrom = clock;
         if (clock - svc.waitFrom < 6) return;
       }
+      if (have < want) {
+        const m = musterSpot(P, isPres);
+        if (!m || m.x == null) return;              // defer until an unseen spot exists; never spawn in view
+        spawnMembers(det, A, m.x, m.z, rng, want - have);
+      }
       svc.mustered = true;
-      if (have < want) { const m = musterSpot(P, isPres); if (m.x != null) spawnMembers(det, A, m.x, m.z, rng, want - have); }
       if (isPres) postOpeningShift(det, P);
       return;
     }
@@ -2052,7 +2233,8 @@
         const a = a0 + k * 0.785, R = 30 + k;
         const x = P.pos.x + Math.sin(a) * R, z = P.pos.z + Math.cos(a) * R;
         if (CBZ.cityNav && CBZ.cityNav.indoorLotAt && CBZ.cityNav.indoorLotAt(x, z)) continue;
-        if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(x, z, { minDistance: 25 })) continue;
+        if (!walkableSpot(x, z, 0)) continue;
+        if (!isUnseenSpot(x, z, (P.pos.y || 0) > 0.5 ? 0 : (P.pos.y || 0), { minD: 25, occMinD: 10 })) continue;
         teleport(q, x, z, (P.pos.y || 0) > 0.5 ? 0 : (P.pos.y || 0));
         break;
       }
@@ -2143,16 +2325,32 @@
       }
       unpostIndoor(q);
       // ---- on another floor, or hopelessly behind: come to him -----------
-      const hb = playerHeading(P), bx = P.pos.x - Math.sin(hb) * 2.2, bz = P.pos.z - Math.cos(hb) * 2.2;   // just behind him
-      if (Math.abs((q.pos.y || 0) - y) > 1.5) { relocateIfFar(q, bx, bz, y, 0.5, dt); continue; }
-      // far behind on the street (the old rule put him down 2.2 m behind you
-      // after 2.5 s, in view or not). Now: while he is out of sight he is
-      // moved up to an open spot 18-24 m off with a clear walk to you, also
-      // out of sight; otherwise he runs to you on a routed path. Nobody is
-      // ever put down beside you.
+      const hb = playerHeading(P);
+      const dyP = Math.abs((q.pos.y || 0) - y);
+      if (dyP > 1.5) {
+        // NEVER teleport an agent 2.2 m behind the player on steps/balconies/exits!
+        // Only relocate when genuinely stranded on another storey AND both source
+        // and an unseen catch-up spot (>=16 m out of view) are strictly unseen.
+        const distXZ = hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z);
+        if ((dyP > 2.4 || distXZ > 28) && isUnseenSpot(q.pos.x, q.pos.z, q.pos.y, { minD: 12, occMinD: 5 })) {
+          const c = y > 0.5
+            ? (function () { const O = CBZ.presidentOffice, D = O && O.doorway ? O.doorway() : null; return D && D.out2 && isUnseenSpot(D.out2.x, D.out2.z, y, { minD: 6, occMinD: 4.5 }) ? D.out2 : null; })()
+            : catchUpSpot(P, hb, y);
+          if (c) { teleport(q, c.x, c.z, y); continue; }
+        }
+        if (dyP <= 3.6) {
+          // Steps, portico, or short elevation diff: walk normally rather than popping
+          goTo(q, P.pos.x, P.pos.z, distXZ > 10, dt, null, false);
+        } else {
+          // Different building storey while still visible: hold cleanly until unseen
+          release(q); q.state = "idle"; q.speed = 0; setTarget(q, q.pos.x, q.pos.z);
+        }
+        continue;
+      }
+      // far behind on the street: while strictly out of sight (at ANY distance,
+      // never maxDistance:100), move to an unseen spot 18-32 m off and walk in.
       if (hyp(q.pos.x, q.pos.z, P.pos.x, P.pos.z) > 45) {
-        // (past 100 m he is a speck, the LOD contract's own staging range)
-        const unseen = !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(q.pos.x, q.pos.z, { minDistance: 3, maxDistance: 100, y: (q.pos.y || 0) + 1.05 });
+        const unseen = isUnseenSpot(q.pos.x, q.pos.z, q.pos.y, { minD: 12, occMinD: 6 });
         const c = unseen ? catchUpSpot(P, hb, y) : null;
         if (c) { teleport(q, c.x, c.z, y); continue; }
         goTo(q, P.pos.x, P.pos.z, true, dt, null, false);
@@ -2247,8 +2445,13 @@
       for (let i = pdet.memberPedRefs.length - 1; i >= 0; i--) {
         const q = pdet.memberPedRefs[i];
         // swept by the world (a streaming drain), not killed: still on the
-        // books, so the shift musters again rather than waiting on a dispatch
-        if (!q || (CBZ.cityPeds && CBZ.cityPeds.indexOf(q) < 0)) { pdet.memberPedRefs.splice(i, 1); if (q && !q.dead) svcOf(pdet).mustered = false; continue; }
+        // books, so serviceTick dispatches him from out of sight rather than
+        // re-triggering an around-player opening muster
+        if (!q || (CBZ.cityPeds && CBZ.cityPeds.indexOf(q) < 0)) {
+          pdet.memberPedRefs.splice(i, 1);
+          if (q && !q.dead) { const svc = svcOf(pdet); svc.dueAt = Math.min(svc.dueAt != null ? svc.dueAt : clock, clock + 1); }
+          continue;
+        }
         // a fallen agent is off the Service's roster (THE SERVICE'S ROSTER)
         if (q.dead) { pdet.memberPedRefs.splice(i, 1); serviceLoss(pdet, q); }
       }
@@ -2475,12 +2678,33 @@
     };
   }
 
+  // Dispatch a reinforcement onto a detail from a strictly unseen origin so
+  // ordering "Add to your detail" (statecraft.js) never pops a guard beside you.
+  function dispatchGuard(det, A, P, spawnRng) {
+    if (!det || !A || !P || !P.pos) return 0;
+    const svc = svcOf(det);
+    svc.books = Math.max(svc.books || 0, wantCount(det));
+    const origin = unseenApproachSpot(P) || dispatchOrigin(P);
+    if (!origin) {
+      svc.dueAt = Math.min(svc.dueAt != null ? svc.dueAt : clock + 1, clock + 1);
+      return 0;
+    }
+    const before = det.memberPedRefs.length;
+    const made = spawnMembers(det, A, origin.x, origin.z, spawnRng || rng, 1);
+    for (let i = before; i < det.memberPedRefs.length; i++) {
+      const q = det.memberPedRefs[i];
+      if (q) { q._protInbound = clock; q._protProg = null; }
+    }
+    return made;
+  }
+
   // ============================================================
   //  PUBLIC API
   // ============================================================
   CBZ.protection = {
     create, dissolve, details, get,
     spawnMembers, despawnMembers, dropMember, driveEscort: driveDetail, moveToward,
+    dispatchGuard, isUnseenSpot,
     // the one-mover seam for anybody walking a body beside a principal
     order: order, release: release, frameOf: frameOf,
     notePrincipalHp, attemptsOn,

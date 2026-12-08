@@ -4414,10 +4414,27 @@
     }
     if (CBZ.cityPeds) {
       for (let k = 0; k < CBZ.cityPeds.length; k++) {
-        const pd = CBZ.cityPeds[k]; if (!pd || pd.dead || !pd.pos || pd.enterT > 0) continue;
+        const pd = CBZ.cityPeds[k]; if (!pd || !pd.pos || pd.enterT > 0 || pd.culled) continue;
         const dx = pd.pos.x - dr.wx, dz = pd.pos.z - dr.wz;
         if (dx * dx + dz * dz > 22) continue;
         if (dr.doorY != null && Math.abs((pd.pos.y || 0) + 1.5 - dr.doorY) > 2.5) continue;   // a storey away
+        if (pd.dead) {
+          // A corpse lying across the doorway holds an already-open door clear so
+          // its collider never slams back through the body, without opening shut doors.
+          if (dr.open || !dr.colIn) {
+            const across = Math.abs(dx * dr.inx + dz * dr.inz);
+            const side = Math.abs(dx * -dr.inz + dz * dr.inx);
+            if (across < 1.15 && side < 1.25) return true;
+            if (pd.char && pd.char.head && pd.char.head.matrixWorld) {
+              const he = pd.char.head.matrixWorld.elements;
+              if (he) {
+                const hdx = he[12] - dr.wx, hdz = he[14] - dr.wz;
+                if (Math.abs(hdx * dr.inx + hdz * dr.inz) < 0.7 && Math.abs(hdx * -dr.inz + hdz * dr.inx) < 1.0) return true;
+              }
+            }
+          }
+          continue;
+        }
         // YOUR DOOR IS LOCKED TO OTHERS (city/plots.js stamps _ownerLock on
         // every door of a building the player owns): it only swings for you
         // and your people.

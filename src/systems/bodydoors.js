@@ -206,19 +206,29 @@
   // ---- AND IT SHUTS BEHIND THEM --------------------------------------------
   const OPENED = [];
   function posOf(b) { return b && !b.dead ? (b.pos || (b.group && b.group.position) || null) : null; }
+  function anyPosOf(b) { return b && !b.culled && !b.inCar ? (b.pos || (b.group && b.group.position) || null) : null; }
   function bodyNear(col, pad) {
     const lists = [];
     const P = CBZ.player;
-    if (P && P.pos && !P.dead) lists.push([P]);
+    if (P && P.pos) lists.push([P]);
     const e = col._bd;
     if (e && e.p.bodies) { try { const b = e.p.bodies(); if (b) for (let i = 0; i < b.length; i++) if (b[i]) lists.push(b[i]); } catch (err) {} }
+    if (CBZ.cityCops) lists.push(CBZ.cityCops);
+    if (CBZ.corpses && CBZ.corpses.list) lists.push(CBZ.corpses.list);
     for (let l = 0; l < lists.length; l++) {
       const L = lists[l];
       for (let i = 0; i < L.length; i++) {
-        const p = posOf(L[i]);
+        const b = L[i], p = anyPosOf(b);
         if (!p) continue;
         if (col.y0 != null && p.y != null && (p.y < col.y0 - 1.2 || p.y > col.y0 + 1.6)) continue;
-        if (p.x > col.minX - pad && p.x < col.maxX + pad && p.z > col.minZ - pad && p.z < col.maxZ + pad) return true;
+        const down = !!(b.dead || (b.ko || 0) > 0 || (b._bf && b._bf.on) || (b.char && b.char.fall && b.char.fall.on) || b._ragSlot != null);
+        // Dead/fallen bodies prop an already-open door open when lying across its threshold
+        const r = down ? Math.min(pad, 1.15) : pad;
+        if (p.x > col.minX - r && p.x < col.maxX + r && p.z > col.minZ - r && p.z < col.maxZ + r) return true;
+        if (down && b.char && b.char.head && b.char.head.matrixWorld) {
+          const he = b.char.head.matrixWorld.elements;
+          if (he && he[12] > col.minX - 0.5 && he[12] < col.maxX + 0.5 && he[14] > col.minZ - 0.5 && he[14] < col.maxZ + 0.5) return true;
+        }
       }
     }
     return false;

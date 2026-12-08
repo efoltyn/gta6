@@ -134,7 +134,7 @@
   function blockedAt(x, z, y, r) {
     if (!CBZ.collide) return false;
     _pt.x = x; _pt.y = y; _pt.z = z;
-    CBZ.collide(_pt, r, y + 0.04, y + 0.5);
+    CBZ.collide(_pt, r, y + 0.04, y + 0.72);
     return Math.abs(_pt.x - x) + Math.abs(_pt.z - z) > 0.01;
   }
   function lieClear(px, pz, py, hx, hz, head, feet) {
@@ -200,7 +200,7 @@
   }
   // a wall (or a shut door, a locker) this close behind the line he falls along
   function wallBehind(px, pz, py, hx, hz) {
-    for (let t = 0.3; t <= 0.86; t += 0.28) if (blockedAt(px + hx * t, pz + hz * t, py, 0.18)) return true;
+    for (let t = 0.28; t <= 1.12; t += 0.28) if (blockedAt(px + hx * t, pz + hz * t, py, 0.20)) return true;
     return false;
   }
   // the round's line across him: it turns the shoulders it went through, and
@@ -427,6 +427,7 @@
     R.seed = seed;
     R.bedTop = null;
     R.towelTop = null;
+    R._tuckL = 0; R._tuckR = 0;
     return R;
   }
   /* A RIG ONTO THE FLOOR WITHOUT THE ROOT (the player: physics.js owns his
@@ -478,14 +479,132 @@
   }
 
   const _e = { x: 0, y: 0, z: 0 };
+  const _uwA = { x: 0, z: 0 }, _uwB = { x: 0, z: 0 };
+  const _uwSw = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
   const NPT = 14, PX = new Float32Array(NPT), PY = new Float32Array(NPT), PZ = new Float32Array(NPT);
-  // head, hands, elbows, knees, feet, shoulders, neck, hips: metres around each joint, with a skin of margin
-  const PR = [0.36, 0.15, 0.15, 0.13, 0.13, 0.14, 0.14, 0.19, 0.19, 0.19, 0.19, 0.25, 0.2, 0.2];
+  // 0:head, 1:leftHand, 2:rightHand, 3:leftElbow, 4:rightElbow, 5:leftKnee, 6:rightKnee,
+  // 7:leftFoot, 8:rightFoot, 9:leftShoulder, 10:rightShoulder, 11:neck, 12:leftHip, 13:rightHip
+  const PR = [0.28, 0.14, 0.14, 0.13, 0.13, 0.14, 0.14, 0.17, 0.17, 0.18, 0.18, 0.22, 0.19, 0.19];
+  // Core spine/torso/legs move the root; arm extremities fold inward when pinched
+  // in a narrow doorway instead of shoving the whole torso back and forth.
+  const CORE_IDX = [0, 11, 9, 10, 12, 13, 5, 6, 7, 8];
+  const ARM_L_IDX = [1, 3], ARM_R_IDX = [2, 4];
   let _V = null;
-  function unwall(ch, g, pos) {
+
+  // Test one joint point (qx, qy, qz) against all walls/buildings/doors at floor level:
+  //   1) Swept circle from anchor (ax, az) -> (qx, qz) catches THIN building walls
+  //      and partitions even when the head/foot landed completely on the far side!
+  //      Projects ONLY along the outward wall normal (nx, nz) so grazing a doorway
+  //      jamb NEVER snaps the body tangentially along its spine length.
+  //   2) Position push-out CBZ.collide catches grazing / side-on contacts.
+  // Writes required pull-out vector into out { dx, dz }; returns true if hit.
+  const _ptRes = { dx: 0, dz: 0 };
+  const _uwSw2 = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
+  function jointWallPush(ax, az, qx, qy, qz, r, baseY) {
+    _ptRes.dx = 0; _ptRes.dz = 0;
+    const bandLo = Math.min(baseY + 0.08, qy - 0.06);
+    const bandHi = Math.max(baseY + 0.72, qy + 0.28);
+    if (CBZ.sweepCircle) {
+      const sdx = qx - ax, sdz = qz - az;
+      if (sdx * sdx + sdz * sdz > 1e-4) {
+        _uwA.x = ax; _uwA.z = az; _uwB.x = qx; _uwB.z = qz;
+        if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw)) {
+          const nx = _uwSw.nx, nz = _uwSw.nz;
+          if (nx * nx + nz * nz > 0.25) {
+            if (_uwSw.t > 1e-4) {
+              // Clean hit from outside: exact perpendicular depth past the wall face
+              const pen = (_uwSw.x - qx) * nx + (_uwSw.z - qz) * nz;
+              if (pen > 1e-4) {
+                _ptRes.dx = nx * pen;
+                _ptRes.dz = nz * pen;
+                return true;
+              }
+            } else {
+              // Anchor was already within radius r of the wall (t == 0): re-sweep
+              // from just outside that wall along +n so we get the exact face plane
+              // instead of snapping tangentially back to the anchor.
+              _uwA.x = ax + nx * (r + 0.06);
+              _uwA.z = az + nz * (r + 0.06);
+              if (CBZ.sweepCircle(_uwA, _uwB, r, bandLo, bandHi, _uwSw2) &&
+                  _uwSw2.t > 1e-4 && (_uwSw2.nx * nx + _uwSw2.nz * nz) > 0.5) {
+                const pen = (_uwSw2.x - qx) * _uwSw2.nx + (_uwSw2.z - qz) * _uwSw2.nz;
+                if (pen > 1e-4) {
+                  _ptRes.dx = _uwSw2.nx * pen;
+                  _ptRes.dz = _uwSw2.nz * pen;
+                  return true;
+                }
+              }
+              // Narrow doorway fallback (re-sweep grazed opposite jamb): compute exact
+              // exit distance out the +(nx, nz) side of the hit AABB, or fall through to collide.
+              const hc = _uwSw.c;
+              if (hc && !hc.yaw) {
+                let pen = 0;
+                if (nx > 0.7) pen = (hc.maxX + r + 0.01) - qx;
+                else if (nx < -0.7) pen = qx - (hc.minX - r - 0.01);
+                else if (nz > 0.7) pen = (hc.maxZ + r + 0.01) - qz;
+                else if (nz < -0.7) pen = qz - (hc.minZ - r - 0.01);
+                if (pen > 1e-4) {
+                  _ptRes.dx = nx * pen;
+                  _ptRes.dz = nz * pen;
+                  return true;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    if (CBZ.collide) {
+      _e.x = qx; _e.y = qy; _e.z = qz;
+      CBZ.collide(_e, r, bandLo, bandHi);
+      const dx = _e.x - qx, dz = _e.z - qz;
+      if (dx * dx + dz * dz > 1e-8) {
+        _ptRes.dx = dx; _ptRes.dz = dz;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Fold a lying/falling arm cleanly toward the torso when a doorway jamb or
+  // wall blocks the outstretched arm (prevents two-jamb doorway flickering).
+  function applyArmTuck(ch, side, amt) {
+    if (!(amt > 0.01) || !ch || !ch.parts) return;
+    const up = side === "L" ? ch.parts.la : ch.parts.ra;
+    const lo = ch.low && (side === "L" ? ch.low.la : ch.low.ra);
+    const sgn = side === "L" ? 1 : -1;
+    // Pull abduction (rotation.z) back flush against the ribs and bend the elbow across the torso
+    if (up) up.rotation.z *= (1 - 0.85 * amt);
+    if (lo) {
+      lo.rotation.x = lo.rotation.x * (1 - 0.6 * amt) - 1.15 * amt;
+      lo.rotation.z = lo.rotation.z * (1 - 0.6 * amt) - sgn * 0.45 * amt;
+    }
+  }
+
+  function unwall(ch, g, pos, dt, R) {
     const THREE = window.THREE;
-    if (!THREE) return;
+    if (!THREE || (!CBZ.collide && !CBZ.sweepCircle)) return false;
     const V = _V || (_V = new THREE.Vector3());
+    const baseY = pos.y || 0;
+    const ox0 = pos.x, oz0 = pos.z;
+
+    // 0) Keep the root/hips clear of solid walls first so anchor -> extremity sweeps
+    //    always originate on the valid side of every thin wall.
+    if (CBZ.collide) {
+      _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
+      CBZ.collide(_e, 0.24, baseY + 0.08, baseY + 0.72);
+      if (Math.abs(_e.x - pos.x) + Math.abs(_e.z - pos.z) > 1e-4) {
+        pos.x = _e.x; pos.z = _e.z;
+        if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
+      }
+    }
+
+    // Re-apply any persistent doorway arm-tuck BEFORE sampling joint positions
+    if (R) {
+      if (R._tuckL > 0.01) applyArmTuck(ch, "L", R._tuckL);
+      if (R._tuckR > 0.01) applyArmTuck(ch, "R", R._tuckR);
+    }
+
     g.updateMatrixWorld(true);
     const P = ch.parts, L = ch.low || {}, S = ch.sockets || {};
     const src = [ch.head, S.leftHand, S.rightHand, L.la, L.ra, L.ll, L.rl,
@@ -497,22 +616,122 @@
       V.setFromMatrixPosition(o.matrixWorld);
       PX[i] = V.x; PY[i] = V.y; PZ[i] = V.z; n++;
     }
-    if (!n) return;
-    let sx = 0, sz = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      let bx = 0, bz = 0, bd = 0;
-      for (let i = 0; i < NPT; i++) {
-        if (PY[i] !== PY[i]) continue;
-        _e.x = PX[i] + sx; _e.y = PY[i]; _e.z = PZ[i] + sz;
-        const ex = _e.x, ez = _e.z;
-        CBZ.collide(_e, PR[i], PY[i] - 0.08, PY[i] + 0.08);
-        const dx = _e.x - ex, dz = _e.z - ez, d = dx * dx + dz * dz;
-        if (d > bd) { bd = d; bx = dx; bz = dz; }
-      }
-      if (bd < 1e-8) break;
-      sx += bx; sz += bz;
+    if (!n) return false;
+
+    // Anchor: mid-pelvis if valid, otherwise root pos
+    let ancX = pos.x, ancZ = pos.z;
+    if (PY[12] === PY[12] && PY[13] === PY[13]) {
+      ancX = (PX[12] + PX[13]) * 0.5;
+      ancZ = (PZ[12] + PZ[13]) * 0.5;
     }
-    pos.x += sx; pos.z += sz;
+    // Ensure anchor itself is clear of walls so sweeps never start inside a collider
+    if (CBZ.collide) {
+      _e.x = ancX; _e.y = baseY; _e.z = ancZ;
+      CBZ.collide(_e, 0.20, baseY + 0.08, baseY + 0.72);
+      ancX = _e.x; ancZ = _e.z;
+    }
+
+    // 1) Conflict-aware multi-pass resolution over CORE points (head, spine, shoulders, hips, legs).
+    //    Tracking signed per-axis extrema (posX/negX, posZ/negZ) eliminates two-jamb
+    //    doorway ping-pong oscillation: opposing pushes center cleanly instead of bouncing!
+    let sx = 0, sz = 0;
+    let pinchedX = false, pinchedZ = false;
+    for (let pass = 0; pass < 3; pass++) {
+      let posX = 0, negX = 0, posZ = 0, negZ = 0;
+      let any = false;
+      for (let k = 0; k < CORE_IDX.length; k++) {
+        const i = CORE_IDX[k];
+        if (PY[i] !== PY[i]) continue;
+        if (!jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) continue;
+        any = true;
+        const dx = _ptRes.dx, dz = _ptRes.dz;
+        if (dx > posX) posX = dx;
+        if (dx < negX) negX = dx;
+        if (dz > posZ) posZ = dz;
+        if (dz < negZ) negZ = dz;
+      }
+      if (!any) break;
+      const pX = posX > 0.012 && negX < -0.012;
+      const pZ = posZ > 0.012 && negZ < -0.012;
+      if (pX) pinchedX = true;
+      if (pZ) pinchedZ = true;
+      // Non-pinched axis: move the full clearance; pinched axis (between two doorway jambs):
+      // move to the balanced midpoint so the body NEVER oscillates back and forth!
+      const stepX = pX ? 0.5 * (posX + negX) : (posX + negX);
+      const stepZ = pZ ? 0.5 * (posZ + negZ) : (posZ + negZ);
+      if (stepX * stepX + stepZ * stepZ < 1e-8) break;
+      sx += stepX; sz += stepZ;
+    }
+
+    // 2) If spine is pinched crossways across a doorway (head hitting jamb A, feet hitting jamb B),
+    //    gently pivot the body's yaw toward the doorway's open axis so it aligns naturally through
+    //    the opening instead of jamming or flickering.
+    if (R && (pinchedX || pinchedZ) && dt > 0 && PY[0] === PY[0] && (PY[7] === PY[7] || PY[8] === PY[8])) {
+      const fx = PY[7] === PY[7] ? PX[7] : PX[8];
+      const fz = PY[7] === PY[7] ? PZ[7] : PZ[8];
+      const spX = PX[0] - fx, spZ = PZ[0] - fz;
+      // Pinched along X -> doorway runs along Z (align spine toward ±Z); pinched along Z -> align toward ±X
+      const wantX = pinchedX && !pinchedZ ? 0 : (spX >= 0 ? 1 : -1);
+      const wantZ = pinchedX && !pinchedZ ? (spZ >= 0 ? 1 : -1) : 0;
+      if (wantX || wantZ) {
+        const curA = Math.atan2(spX, spZ);
+        const wantA = Math.atan2(wantX, wantZ);
+        const diff = wrap(wantA - curA);
+        if (Math.abs(diff) > 0.06) {
+          const step = Math.sign(diff) * Math.min(Math.abs(diff), 3.0 * Math.min(0.05, dt));
+          R.yaw0 += step;
+          g.rotation.y += step;
+        }
+      }
+    }
+
+    // 3) Check outstretched arms: if an arm hits a doorway jamb / wall, tuck that arm cleanly
+    //    against the body (and only translate the root slightly if it doesn't pinch the core).
+    let armHitL = false, armHitR = false;
+    for (let k = 0; k < ARM_L_IDX.length; k++) {
+      const i = ARM_L_IDX[k];
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+        armHitL = true; break;
+      }
+    }
+    for (let k = 0; k < ARM_R_IDX.length; k++) {
+      const i = ARM_R_IDX[k];
+      if (PY[i] === PY[i] && jointWallPush(ancX + sx, ancZ + sz, PX[i] + sx, PY[i], PZ[i] + sz, PR[i], baseY)) {
+        armHitR = true; break;
+      }
+    }
+    if (armHitL) {
+      const amt = R ? (R._tuckL = Math.min(1, (R._tuckL || 0) + 0.45)) : 0.85;
+      applyArmTuck(ch, "L", amt);
+    }
+    if (armHitR) {
+      const amt = R ? (R._tuckR = Math.min(1, (R._tuckR || 0) + 0.45)) : 0.85;
+      applyArmTuck(ch, "R", amt);
+    }
+
+    // 4) Apply root translation cleanly via swept check so bodyNet (order 99.97)
+    //    never disagrees with unwall or snaps the body back into the doorway.
+    if (sx * sx + sz * sz > 1e-8) {
+      if (CBZ.sweepCircle) {
+        _uwA.x = pos.x; _uwA.z = pos.z; _uwB.x = pos.x + sx; _uwB.z = pos.z + sz;
+        if (CBZ.sweepCircle(_uwA, _uwB, 0.22, baseY + 0.08, baseY + 0.72, _uwSw)) {
+          pos.x = _uwSw.x; pos.z = _uwSw.z;
+        } else {
+          pos.x += sx; pos.z += sz;
+        }
+      } else {
+        pos.x += sx; pos.z += sz;
+      }
+      if (CBZ.collide) {
+        _e.x = pos.x; _e.y = baseY; _e.z = pos.z;
+        CBZ.collide(_e, 0.22, baseY + 0.08, baseY + 0.72);
+        pos.x = _e.x; pos.z = _e.z;
+      }
+      if (g.position !== pos) { g.position.x = pos.x; g.position.z = pos.z; }
+    }
+    const moved = (pos.x - ox0) * (pos.x - ox0) + (pos.z - oz0) * (pos.z - oz0) > 1e-6;
+    if (moved || armHitL || armHitR) g.updateMatrixWorld(true);
+    return moved;
   }
   function tick(a, dt) {
     const R = a && a._bf;
@@ -589,16 +808,23 @@
       : down ? 1 : Math.min(1, k * 1.2);
     // sat against a wall he sits on the floor: nothing to lie along
     if (kd > 0.3 && R.style !== "wall") {
-      const fh = floorAt(pos.x + hx * ends[0], pos.z + hz * ends[0], gy + 0.6);
-      const ff = floorAt(pos.x - hx * ends[1], pos.z - hz * ends[1], gy + 0.6);
+      let fh = floorAt(pos.x + hx * ends[0], pos.z + hz * ends[0], gy + 0.6);
+      let ff = floorAt(pos.x - hx * ends[1], pos.z - hz * ends[1], gy + 0.6);
+      // On upper floors (e.g. Oval Office), a probe just past a wall or stair lip
+      // can drop to grade y=0; ignore vertical cliff drops > 1.0 m so the body
+      // never flips tilt wildly in a doorway or against an interior wall.
+      if (Math.abs(fh - gy) > 1.0) fh = gy;
+      if (Math.abs(ff - gy) > 1.0) ff = gy;
       let rise = Math.atan2(fh - ff, ends[0] + ends[1]);     // + = head end higher
       if (rise > SLOPE_MAX) rise = SLOPE_MAX; else if (rise < -SLOPE_MAX) rise = -SLOPE_MAX;
       // rotation.x > 0 raises the rig's -z end (the back-lying head); the
       // face-down head is at +z, so it takes the other sign
       tx = (R.variant === "face" ? -rise : rise) * kd;
       const rx = c, rz = -s;                                 // his right, world
-      const fr = floorAt(pos.x + rx * 0.3, pos.z + rz * 0.3, gy + 0.6);
-      const fL = floorAt(pos.x - rx * 0.3, pos.z - rz * 0.3, gy + 0.6);
+      let fr = floorAt(pos.x + rx * 0.3, pos.z + rz * 0.3, gy + 0.6);
+      let fL = floorAt(pos.x - rx * 0.3, pos.z - rz * 0.3, gy + 0.6);
+      if (Math.abs(fr - gy) > 1.0) fr = gy;
+      if (Math.abs(fL - gy) > 1.0) fL = gy;
       let roll = Math.atan2(fr - fL, 0.6);
       if (roll > SLOPE_MAX) roll = SLOPE_MAX; else if (roll < -SLOPE_MAX) roll = -SLOPE_MAX;
       tz = roll * kd;
@@ -607,14 +833,17 @@
     const ta = Math.min(1, R.t / 0.18);
     g.rotation.x = R.tx0 * (1 - ta) + tx * ta;
     g.rotation.z = R.tz0 * (1 - ta) + tz * ta;
-    // ---- out of the walls: the body's own extremities (head, hands, elbows,
-    //      knees, feet, read off the posed rig) are each resolved against the
-    //      colliders at their own height, and the WHOLE body moves by the
-    //      deepest push. An arm flung into a wall slides the body off it
-    //      instead of passing through. ----
-    if (CBZ.collide) unwall(ch, g, pos);
+    // ---- out of the walls: swept from hips to every joint against solid
+    //      building/interior/door colliders, conflict-aware so narrow doorways
+    //      never oscillate or flicker, and folding pinched arms cleanly. ----
+    let uwMoved = false;
+    if (CBZ.collide || CBZ.sweepCircle) {
+      uwMoved = !!unwall(ch, g, pos, dt, R);
+      if (a.pos && a.pos !== pos) { a.pos.x = pos.x; a.pos.y = pos.y; a.pos.z = pos.z; }
+    }
     // ---- sleep: on the floor, not sliding, the collapse played out ----
-    const still = down && !jolting && Math.hypot(R.vx, R.vz) < 0.05;
+    const settlingWall = uwMoved && R.t < R.fallT + 2.5;
+    const still = down && !jolting && !settlingWall && Math.hypot(R.vx, R.vz) < 0.05;
     R.still = still ? R.still + dt : 0;
     if (R.still > SETTLE_T && fall && fall.phase === "down" && (R.dead || fall.hold)) R.asleep = true;
     if (!fall || !fall.on) {                         // a living man finished his get-up

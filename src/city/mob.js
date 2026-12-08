@@ -579,10 +579,13 @@
     };
     const n = clamp(spec.n | 0 || 12, 2, 60);
     if (room() < n) reclaim(n, null);
+    const stg = spec.spawnAt && isFinite(spec.spawnAt.x) && isFinite(spec.spawnAt.z) ? spec.spawnAt : null;
     for (let k = 0; k < n; k++) {
       const rank = k % 2, j = (k >> 1), per = Math.ceil(n / 2);
       const ox = (j - (per - 1) / 2) * (w / Math.max(1, per)), oz = rank * 1.1;
-      const i = alloc(m, L.cx + L.tx * ox - nx * oz, L.cz + L.tz * ox - nz * oz, f); if (i < 0) break;
+      const sx = stg ? stg.x + L.tx * (ox * 0.28) - nx * oz : L.cx + L.tx * ox - nx * oz;
+      const sz = stg ? stg.z + L.tz * (ox * 0.28) - nz * oz : L.cz + L.tz * ox - nz * oz;
+      const i = alloc(m, sx, sz, f); if (i < 0) break;
       amob[i] = m.slot; aside[i] = 1; arole[i] = ROLE.officer; aact[i] = 0; atim[i] = 0; arig[i] = -1; aclimb[i] = 0;
       aox[i] = ox; aoz[i] = oz;
       ahd[i] = f; aph[i] = 0; asp[i] = 0; avx[i] = 0; avz[i] = 0;

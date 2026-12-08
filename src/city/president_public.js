@@ -985,7 +985,10 @@
   function spawnSafe(x, z, force) {
     if (CBZ.citySpawnDraining) return false;
     if (force) return true;
-    if (CBZ.npcTransitionSafe) { try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 14 }); } catch (e) {} }
+    if (CBZ.protection && CBZ.protection.isUnseenSpot) {
+      try { return !!CBZ.protection.isUnseenSpot(x, z, 0, { minD: 14, occMinD: 10, allowOccluded: false }); } catch (e) {}
+    }
+    if (CBZ.npcTransitionSafe) { try { return !!CBZ.npcTransitionSafe(x, z, { minDistance: 14, maxDistance: 1e6, margin: 0.30, occlusion: false }); } catch (e) {} }
     return true;
   }
   function unpost(ped) {
@@ -1144,7 +1147,9 @@
           for (let i = 0; i < cs.length && !inside; i++) { const b = cs[i]; if (b.yaw == null && ex > b.minX - 0.5 && ex < b.maxX + 0.5 && ez > b.minZ - 0.5 && ez < b.maxZ + 0.5 && !(b.y0 > 1.5)) inside = true; }
           if (inside) continue;
         }
-        if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(ex, ez, { minDistance: 18, maxDistance: 150, occlusion: true })) continue;
+        if (CBZ.protection && CBZ.protection.isUnseenSpot) {
+          if (!CBZ.protection.isUnseenSpot(ex, ez, 0, { minD: 18, occMinD: 10, allowOccluded: false })) continue;
+        } else if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(ex, ez, { minDistance: 18, maxDistance: 1e6, margin: 0.30, occlusion: false })) continue;
         return { x: ex, z: ez };
       }
     }
@@ -2753,8 +2758,11 @@
     }
     // 3. Two marked police roadblock cruisers flanking BOTH ends of the protest avenue
     //    well clear of the crowd & counter-mob so traffic stops cleanly before the pen
-    const c1 = makeCruiser(pen.at.x + t.x * 42 + o.x * 6, pen.at.z + t.z * 42 + o.z * 6, Math.atan2(o.x, o.z) + 0.55);
-    const c2 = makeCruiser(pen.at.x - t.x * 42 + o.x * 6, pen.at.z - t.z * 42 + o.z * 6, Math.atan2(o.x, o.z) - 0.55);
+    //    (only spawn when unseen so patrol cars never pop in front of the player)
+    const c1x = pen.at.x + t.x * 42 + o.x * 6, c1z = pen.at.z + t.z * 42 + o.z * 6;
+    const c2x = pen.at.x - t.x * 42 + o.x * 6, c2z = pen.at.z - t.z * 42 + o.z * 6;
+    const c1 = spawnSafe(c1x, c1z, false) ? makeCruiser(c1x, c1z, Math.atan2(o.x, o.z) + 0.55) : null;
+    const c2 = spawnSafe(c2x, c2z, false) ? makeCruiser(c2x, c2z, Math.atan2(o.x, o.z) - 0.55) : null;
     if (c1) PROT.cruisers.push(c1);
     if (c2) PROT.cruisers.push(c2);
   }
@@ -2777,8 +2785,15 @@
     const gp = gatePoint(), pen = PROT.pen || penPlan();
     if (!gp || !pen) return null;
     const o = pen.out, d = (pen.barricadeD || 6.5) - 0.9;
+    const lx = gp.x + o.x * d, lz = gp.z + o.z * d;
+    let spawnAt = null;
+    if (!spawnSafe(lx, lz, false)) {
+      spawnAt = entryFor(lx, lz);
+      if (!spawnAt) return null;          // defer until an unseen staging spot exists
+    }
     PROT.mobLine = CBZ.mob.line(PROT.mob, {
-      at: { x: gp.x + o.x * d, z: gp.z + o.z * d },
+      at: { x: lx, z: lz },
+      spawnAt: spawnAt,
       face: Math.atan2(o.x, o.z),
       width: 18, n: 12, kind: "police", shields: true, gas: 6,
       retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 },
@@ -3067,13 +3082,25 @@
     if (!PROT.active) return;
     const gp = gatePoint(), P = playerPos();
     if (!gp) return;
+    if (!PROT.captain && PROT.pen) {
+      const o = PROT.pen.out, t = PROT.pen.along, dApron = Math.max(2.0, (PROT.pen.barricadeD || 6.5) - 2.0);
+      const cx = gp.x + o.x * (dApron - 0.5) + t.x * 1.8, cz = gp.z + o.z * (dApron - 0.5) + t.z * 1.8;
+      const cap = postCop(cx, cz, o.x, o.z, "prespublic:riotcaptain");
+      if (cap) { cap.name = "Riot Captain"; cap.nameKnown = true; cap._protRole = "captain"; PROT.captain = cap; wireCaptain(cap); }
+    }
     if (PROT.mob) {
       // the crowd owns its bodies; this file only decides whether a line stands at the gate
       const LW = policeLineWanted();
       if (LW.want && !PROT.mobLine && CBZ.mob.line) {
         // the shield line stands on the apron, against the racks, facing the pen
         const pen = PROT.pen || penPlan(), o = pen.out, d = pen.barricadeD - 0.9;
-        PROT.mobLine = CBZ.mob.line(PROT.mob, { at: { x: gp.x + o.x * d, z: gp.z + o.z * d }, face: Math.atan2(o.x, o.z), width: 16, n: 10, kind: LW.soldiers ? "army" : "police", gas: 2, retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 } });
+        const lx = gp.x + o.x * d, lz = gp.z + o.z * d;
+        let spawnAt = null;
+        if (!spawnSafe(lx, lz, false)) {
+          spawnAt = entryFor(lx, lz);
+          if (!spawnAt) return;
+        }
+        PROT.mobLine = CBZ.mob.line(PROT.mob, { at: { x: lx, z: lz }, spawnAt: spawnAt, face: Math.atan2(o.x, o.z), width: 16, n: 10, kind: LW.soldiers ? "army" : "police", gas: 2, retreat: { x: gp.x - o.x * 6, z: gp.z - o.z * 6 } });
       }
       return;
     }
@@ -3228,10 +3255,16 @@
   // ============================================================
   function postCop(x, z, fx, fz, tag) {
     if (!CBZ.citySpawnCop || owned() >= BUDGET) return null;
+    let sx = x, sz = z;
+    if (!spawnSafe(x, z, false)) {
+      const stg = entryFor(x, z);
+      if (!stg) return null;              // never pop a cop visibly in camera view
+      sx = stg.x; sz = stg.z;
+    }
     let c = null;
-    try { c = CBZ.citySpawnCop(x, z, false); } catch (e) { c = null; }
+    try { c = CBZ.citySpawnCop(sx, sz, false); } catch (e) { c = null; }
     if (!c) return null;
-    if (c.pos && c.pos.set) c.pos.set(x, CBZ.floorAt ? CBZ.floorAt(x, z) : 0, z);
+    if (c.pos && c.pos.set) c.pos.set(sx, CBZ.floorAt ? CBZ.floorAt(sx, sz) : 0, sz);
     const spec = { x: x, z: z, fx: fx, fz: fz, relaxed: true, kind: "checkpoint", tag: tag, job: "police officer" };
     if (CBZ.cityPostStand) { try { c._post = CBZ.cityPostStand(c, spec) || c._post; } catch (e) {} }
     if (!c._post) c._post = { x: x, z: z, fx: fx, fz: fz, mount: null, mountT: 0, relaxed: true };
@@ -3241,11 +3274,23 @@
   }
   function postSoldier(x, z, face, tag) {
     if (!CBZ.cityPostNpc || owned() >= BUDGET) return null;
+    let sx = x, sz = z, walk = false;
+    if (!spawnSafe(x, z, false)) {
+      const stg = entryFor(x, z);
+      if (!stg) return null;              // never pop a soldier visibly in camera view
+      sx = stg.x; sz = stg.z; walk = true;
+    }
     let p = null;
     try {
-      p = CBZ.cityPostNpc(x, z, { job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle", aggr: 0.35, pin: true, face: face, src: tag, pose: "foldarms" });
+      p = CBZ.cityPostNpc(sx, sz, {
+        job: "soldier", archetype: "military", kind: "security", armed: true, weapon: "Rifle",
+        aggr: 0.35, pin: !walk, face: face, src: tag, pose: walk ? null : "foldarms", allowVisibleSpawn: true,
+      });
     } catch (e) { p = null; }
-    if (p) { p.organization = "military"; p._presPublic = true; p._iOnly = true; }
+    if (p) {
+      p.organization = "military"; p._presPublic = true; p._iOnly = true;
+      if (walk) { p._pubWalk = { x: x, z: z, face: face, t: 0, prop: null }; WALKING.push(p); }
+    }
     return p;
   }
   /* A BODY STANDS DOWN, it does not blink out. A cop is stood down into
@@ -3415,6 +3460,7 @@
   function buildLockdown() {
     const gp = gatePoint(); if (!gp) return null;
     const rb = approachRoadblock();
+    if (!spawnSafe(rb.pt.x, rb.pt.z, false)) return null;   // never pop a roadblock in view
     const it = buildCheckpoint(rb.road, rb.pt, "lockdown");
     if (!it) return null;
     // two cruisers nose to nose across the lane: a roadblock, not a watch post

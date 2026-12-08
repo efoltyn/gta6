@@ -770,10 +770,10 @@
 
     if (stopActive()) {
       const c = STOP.cop, P = CBZ.player;
-      // the stop dies if you get wanted some OTHER way, holster, drive off, die, or
+      // the stop dies if you are the sitting President, get wanted some OTHER way, holster, drive off, die, or
       // simply walk away far enough that he gives up the contact.
       const dx = c.pos.x - P.pos.x, dz = c.pos.z - P.pos.z, d = Math.hypot(dx, dz);
-      if ((g.wanted | 0) >= 1 || P.driving || P.dead || c.dead) { endStop((g.wanted | 0) >= 1 ? false : true); return; }
+      if ((CBZ.isSittingPresident && CBZ.isSittingPresident()) || (g.wanted | 0) >= 1 || P.driving || P.dead || c.dead) { endStop((g.wanted | 0) >= 1 ? false : true); return; }
       // THE BRAIN'S LADDER: holstered = released; patience out while still
       // armed = escalate, which in a gun-stop is the brandishing call-in.
       // Distance is capped for it: breaking contact is this file's refusal
@@ -811,6 +811,7 @@
 
     // ---- look for a stop to start ----
     if (g.state !== "playing") return;
+    if (CBZ.isSittingPresident && CBZ.isSittingPresident()) return;   // police do not gun-stop the sitting President
     const P = CBZ.player;
     if (!openCarry() || (g.wanted | 0) >= 1 || P.driving || P.dead || g.busted) return;
     if (g.cityMenuOpen) return;
