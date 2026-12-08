@@ -1918,16 +1918,32 @@
     });
     // ---- a duffel on the floor (Gang City's pickup is city/interact.js's)
     I.registerFixtures({
-      id: "island-cashbag", kind: "island-cashbag", prio: 9, islands: true,
+      id: "island-cashbag", kind: "island-cashbag", prio: 12, islands: true,
       list: function (ctx, px, pz) {
-        if (g.mode === "city" || !CBZ.cashBags || !CBZ.cashBags.nearest) return null;
-        const b = CBZ.cashBags.nearest(px, pz, 2.6, ctx && ctx.pos ? ctx.pos.y : null);
-        return b ? [b] : null;
+        if (g.mode === "city" || !CBZ.cashBags || !CBZ.cashBags.list) return null;
+        if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;
+        const all = CBZ.cashBags.list();
+        if (!all || !all.length) return null;
+        const py = ctx && ctx.pos ? ctx.pos.y : null;
+        const out = [];
+        for (let i = 0; i < all.length; i++) {
+          const b = all[i];
+          if (!b || b.carried || b.air || b.dead) continue;
+          if (py != null && Math.abs((b.y || 0) - py) > 2.4) continue;
+          const dx = b.x - px, dz = b.z - pz;
+          if (dx * dx + dz * dz <= 3.1 * 3.1) out.push(b);
+        }
+        return out.length ? out : null;
       },
-      reach: function () { return 2.6; }, dot: function () { return 0.3; },
-      name: function () { return "Duffel"; },
+      reach: function () { return 3.1; },
+      dot: function (b) {
+        const P = CBZ.player && CBZ.player.pos;
+        if (P && Math.hypot(b.x - P.x, b.z - P.z) <= 1.55) return -1;
+        return 0.2;
+      },
+      name: function (b) { return b && b.style === "sack" ? "Cash sack" : "Duffel"; },
       verbs: [
-        { id: "island-cashbag-pick", slot: "e", prio: 7,
+        { id: "island-cashbag-pick", slot: "e", prio: 10,
           label: function (b) { return "Pick up " + fmt$(b.amount); },
           canShow: function (b) { return !b.carried && !(CBZ.cashBags.carried && CBZ.cashBags.carried()); },
           onSelect: function (b) { CBZ.cashBags.pickup(b); } },

@@ -467,6 +467,7 @@
     }
 
     const r = CBZ.cityTill.take(lot, { point: "register", frac: resisted ? (0.3 + Math.random() * 0.3) : 1, by: "player", rob: true });
+    if (CBZ.cityRegisters && CBZ.cityRegisters.popForLot) { try { CBZ.cityRegisters.popForLot(lot); } catch (e) {} }
     const take = (r && r.taken) | 0;
     if (take > 0) {
       // into your hands: notes in your pocket, or duffels on the floor when it

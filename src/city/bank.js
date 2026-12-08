@@ -1028,8 +1028,55 @@
         const L = Math.min(2.2, a1 - a0 - 1.2);
         const p = W(back - 1.5, (a0 + a1) / 2);
         k.frame(p.x, FY, p.z, yawFront);
-        BK.countTable(k, L);
+        const liveBags = !!(CBZ.cashBags && CBZ.cashBags.spawn && CBZ.CONFIG.CASH_BAGS_V1 !== false);
+        BK.countTable(k, L, liveBags ? { liveBags: true } : null);
         solid(p, 0.42, L / 2, 0.9);
+        // REAL PICKUPABLE BANK SACKS on the counting table's lower shelf —
+        // declared on the shared ledger so stealing them drains a real float
+        // and trips bank security when lifted.
+        if (liveBags) {
+          const TL = CBZ.cityTill;
+          const total = Math.max(75000, Math.min(180000, Math.round(tellerFloat(lot) * 18)));
+          const crRec = { _crBal: total, _crOf: total };
+          let moved = total;
+          if (TL && TL.declare && TL.take) {
+            TL.declare(crRec, {
+              name: (lot.building.name || "Bank") + " cash room", kind: "bank", point: "cashroom",
+              amount: function () { return crRec._crBal; },
+              drain: function (n) { crRec._crBal = Math.max(0, crRec._crBal - n); },
+            });
+            try { moved = TL.take(crRec, { by: "world" }).taken || total; } catch (e) { moved = total; }
+          }
+          const nSacks = 3, per = Math.floor(moved / nSacks);
+          let rem = moved;
+          const crSrc = "cashroom:" + Math.round(lot.cx) + "," + Math.round(lot.cz);
+          const onSackPick = function (bag) {
+            const list = CBZ.cityPeds;
+            if (list) for (let j = 0; j < list.length; j++) {
+              const ped = list[j];
+              if (!ped || ped.dead || ped.isPlayer || !ped.pos || ped._venueStaff !== "bank") continue;
+              const dx = ped.pos.x - bag.x, dz = ped.pos.z - bag.z;
+              if (dx * dx + dz * dz > 16 * 16) continue;
+              if (ped.job === "vault guard") { ped.mem = CBZ.player; ped.rage = CBZ.player; ped.state = "fight"; ped.alarmed = Math.max(ped.alarmed || 0, 5); }
+              else if (CBZ.cityScare) { try { CBZ.cityScare(ped, CBZ.player, { bias: 0.35 }); } catch (e) {} }
+            }
+            if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(bag.x, bag.z, 1.2);
+            if (CBZ.cityAlarm && CBZ.city) CBZ.cityAlarm(bag.x, bag.z, 36, 1.6, CBZ.city.playerActor);
+            if (CBZ.cityCrime) { try { CBZ.cityCrime(260, { instant: true, x: bag.x, z: bag.z, type: "armed-robbery" }); } catch (e) {} }
+          };
+          for (let i = 0; i < nSacks; i++) {
+            const amt = (i === nSacks - 1) ? rem : per;
+            rem -= amt;
+            const wq = k.world(-L / 2 + 0.45 + i * 0.42, 0.02 * (i - 1));
+            CBZ.cashBags.spawn(wq.x, FY + 0.21, wq.z, amt, {
+              style: "sack",
+              src: crSrc,
+              srcName: (lot.building.name || "Bank") + " cash room",
+              rot: yawFront + (i - 1) * 0.32 + 0.14,
+              onPickup: onSackPick,
+            });
+          }
+        }
       }
       if (BK.cashCart && a1 - a0 > 2.6) {
         const p = W(WP.pD + 0.9, a1 - 0.6);
@@ -2850,12 +2897,53 @@
     }
     if (justOpening) { /* the shelves keep what is on them */ }
     else if (moved > 0 && CBZ.cashBags && CBZ.cashBags.payout) {
-      const r = CBZ.cashBags.payout(v.rx, v.y, v.rz, moved, {
-        src: v.id, srcName: v.name, spread: Math.min(1.9, v.rw * 0.28),
+      // SAFE WALKABLE FLOOR SPOTS inside the strongroom: seated flush on the
+      // visible slab finish (never terrain y=0) and clear of the back shelves,
+      // side safe-deposit walls, doorway threshold and rolling cash trolley.
+      const bV = v.lot && v.lot.building;
+      const Fv = v.framed && bV && bV.frame ? bV.frame : null;
+      const oxV = (bV && bV.ox != null) ? bV.ox : (v.lot ? v.lot.cx : 0);
+      const ozV = (bV && bV.oz != null) ? bV.oz : (v.lot ? v.lot.cz : 0);
+      const txV = -v.inz, tzV = v.inx;
+      const toW = function (deep, lat) {
+        const lx = v.plx + v.inx * deep + txV * lat;
+        const lz = v.plz + v.inz * deep + tzV * lat;
+        return Fv ? Fv.toWorld(lx, lz) : { x: oxV + lx, z: ozV + lz };
+      };
+      const bagY = v.y + (v.framed ? 0 : floorFinish());
+      const dMin = 0.78, dMax = Math.max(dMin + 0.45, v.rd - 1.05);
+      const lMax = Math.max(0.32, v.rw / 2 - 0.82);
+      const nRows = Math.max(2, Math.min(5, Math.round((dMax - dMin) / 0.72) + 1));
+      const nCols = Math.max(2, Math.min(6, Math.round((2 * lMax) / 0.74) + 1));
+      const spots = [];
+      for (let rI = 0; rI < nRows; rI++) {
+        const tf = nRows > 1 ? rI / (nRows - 1) : 0.5;
+        const baseD = dMin + tf * (dMax - dMin);
+        for (let cI = 0; cI < nCols; cI++) {
+          const lf = nCols > 1 ? (cI / (nCols - 1) * 2 - 1) : 0;
+          const baseL = lf * lMax;
+          const h1 = CBZ.hash01 ? CBZ.hash01(v.x + rI * 1.37, v.z + cI * 2.11, "vbag1") : ((rI * 0.29 + cI * 0.17) % 1);
+          const h2 = CBZ.hash01 ? CBZ.hash01(v.x - rI * 2.03, v.z + cI * 1.51, "vbag2") : ((rI * 0.41 + cI * 0.31) % 1);
+          const dp = Math.max(dMin, Math.min(dMax, baseD + (h1 - 0.5) * 0.24));
+          const lt = Math.max(-lMax, Math.min(lMax, baseL + (h2 - 0.5) * 0.24));
+          if (v.cart && Math.abs(dp - v.cart.deep) < 0.72 && Math.abs(lt - v.cart.lat) < 0.88) continue;
+          const wp = toW(dp, lt);
+          const yaw = Math.atan2(v.inx, v.inz) + (h1 - 0.5) * 2.2;
+          spots.push({ x: wp.x, y: bagY, z: wp.z, rot: yaw, _pri: dp + Math.abs(lt) * 0.35 + h2 * 0.5 });
+        }
+      }
+      spots.sort(function (a, b) { return a._pri - b._pri; });
+      if (!spots.length) {
+        const wp = toW(Math.min(dMax, Math.max(dMin, v.rd * 0.5)), 0);
+        spots.push({ x: wp.x, y: bagY, z: wp.z, rot: Math.atan2(v.inx, v.inz) });
+      }
+      const r = CBZ.cashBags.payout(v.rx, bagY, v.rz, moved, {
+        src: v.id, srcName: v.name, spread: Math.min(1.6, v.rw * 0.24),
         cap: v.tier === "reserve" ? 18 : 10,
+        min: 1,
         flash: v.kind === "casino" ? 0xc9a227 : 0x5b8bff,
-        // an island strongroom's floor is its building's slab, not the terrain
-        onFloor: v.framed ? false : undefined,
+        onFloor: false,
+        spots: spots,
       });
       v.bags = r.bags; v.bagsOut = true;
       VTALLY.bags += r.bags.length; VTALLY.bagged += moved;
@@ -3546,7 +3634,9 @@
   CBZ.cityBankDrawerTake = function (dr) {
     const TL = CBZ.cityTill;
     if (!dr || !TL || !TL.take) return false;
+    if (CBZ.cityRegisters && CBZ.cityRegisters.popBankDrawer) { try { CBZ.cityRegisters.popBankDrawer(dr); } catch (e) {} }
     const r = TL.take(dr, { by: "player", rob: true });
+    if (CBZ.cityRegisters && CBZ.cityRegisters.popBankDrawer) { try { CBZ.cityRegisters.popBankDrawer(dr); } catch (e) {} }
     if (!(r.taken > 0)) { note("Empty. They already counted it out.", 1.7); return false; }
     // notes in your hand, through the ONE physicalisation call: a drawer is
     // always under the bag threshold, so this is wallet cash and the rule that
@@ -3986,7 +4076,12 @@
         // the clerk's own window has a drawer too
         const cw = lot._bankPlan.W(plan.cB + 0.4, plan.wins[1].u);
         const cdr = declareDrawer(lot, 9, cw.x, cw.z);
-        if (cdr) { cdr.y = v.y; DRAWERS.push(cdr); }
+        if (cdr) {
+          const cf = lot._bankPlan.W(plan.cB, plan.wins[1].u);
+          cdr.y = v.y;
+          cdr.drawerPos = { x: cf.x, y: v.y + floorFinish() + 0.60, z: cf.z, outX: plan.inx, outZ: plan.inz };
+          DRAWERS.push(cdr);
+        }
       } else {
         const nT = Math.max(2, Math.min(3, Math.round(v.rw / 2.6)));
         for (let i = 0; i < nT; i++) {
@@ -4004,7 +4099,11 @@
           after: function (ped) { ped._vaultStaff = v.id; },
         });
         const dr = declareDrawer(lot, i, px, pz);
-        if (dr) { dr.y = v.y; DRAWERS.push(dr); }
+        if (dr) {
+          dr.y = v.y;
+          dr.drawerPos = { x: px - v.inx * 0.40, y: v.y + floorFinish() + 0.60, z: pz - v.inz * 0.40, outX: v.inx, outZ: v.inz };
+          DRAWERS.push(dr);
+        }
         stations++;
       }
       // the officer who can legally open the door: at the desk in his own

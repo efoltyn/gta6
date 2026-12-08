@@ -296,12 +296,13 @@
     return t + 0.0016;
   }
   // one loose note, one end curling up off whatever it lies on
-  function looseBill(g, x, y, z, ry) {
+  function looseBill(g, x, y, z, ry, pal) {
+    pal = pal || BILL;
     const s = new THREE.Group();
     s.position.set(x, y + 0.003, z); s.rotation.y = ry || 0; g.add(s);
     const c = new THREE.Group(); c.rotation.x = -0.035; s.add(c);
-    bx(c, M(BILL.face), BILL_W, 0.0004, BILL_L, 0, 0.0002, 0);
-    billPrint(c, 0.0004);
+    bx(c, M(pal.face), BILL_W, 0.0004, BILL_L, 0, 0.0002, 0);
+    billPrint(c, 0.0004, 0, pal);
   }
   // a folded wad: a few notes doubled over, the fold edge rounded, the top
   // leaf springing open a few millimetres the way folded paper does
@@ -943,91 +944,465 @@
       bx(g, metal, 0.07 * k, 0.08 * k, 0.025 * k, -0.18 * k, 0.23 * k, -0.125 * k);
       bx(g, metal, 0.07 * k, 0.08 * k, 0.025 * k, 0.18 * k, 0.23 * k, -0.125 * k);
     },
-    // THE MONEY BAG. Not a catalog row — it is a WORLD OBJECT (city/inventory.js's
-    // CBZ.cashBags) and it is reached by kind, not by name: a vault's haul, a
-    // cracked armoured truck's load and a casino count room's drop all draw THIS.
-    //
-    // It has to read as "that is a bag of money" from ten metres in a dark
-    // strongroom, so the three cues are drawn PROUD and nothing else is: the
-    // canvas barrel, TWO webbing handles standing up off the top (the silhouette
-    // that says "pick me up"), and banded bricks visible through an unzipped
-    // mouth. Real duffel: ~0.78 m long, 0.36 tall. Long axis down Z per the
-    // file's convention. `opts.tone` tints the canvas so a stained (dye-packed)
-    // bag is the same model in the colour that says it is ruined.
+    // THE MONEY BAG — heavy-duty sculpted canvas/cordura heist duffel (~0.74 m
+    // long, 0.36 m wide, 0.34 m tall). Built as a single continuous parametric
+    // soft-body holdall hull with realistic gravity settle, strap-cinch creases,
+    // stitched end-cap gusset piping, wrap-around ballistic-nylon webbing,
+    // arched tubular handles with leather grips, end D-rings with a catenary-
+    // draped padded shoulder strap, side zip pocket, brass zipper track, and
+    // tightly packed banded dollar stacks inside a deeply recessed mouth.
     moneybag: function (g, C, name, row, opts) {
       const o = opts || {};
-      const base = o.canvas != null ? o.canvas : 0x4a5a3f;        // olive crew duffel
-      const canvas = M(base);
-      const light = M(lt(base, 0.16));
-      const dark = M(dk(base, 0.58));
-      const strap = M(dk(base, 0.34));
-      const brass = M(0xb59a4a);
-      /* THE SILHOUETTE IS A BARREL, NOT A BOX. The first draft led with a
-         0.34x0.26x0.60 slab and read as a toolbox; the fix is to let the
-         SPHERES carry the volume and use one shallow box only to give the
-         thing a flat bottom to sit on. Three overlapping ellipsoids down Z is
-         also how a loaded holdall actually slumps — fat in the middle,
-         tapering to the zip ends.
-
-         THREE STATES (opts.state): "open" (default — unzipped, banded
-         stacks showing: a vault haul), "closed" (zipped shut, a zip track
-         and pull along the crown: a bag somebody stashed), "empty" (the
-         canvas slumped to half height, unzipped, handles lying flat: a bag
-         somebody already went through). */
       const state = o.state || "open";
-      const body = new THREE.Group();
-      g.add(body);
-      if (state === "empty") body.scale.set(1.08, 0.46, 1.0);
-      sh(body, canvas, 0.175, 0, 0.180, 0, 1.00, 0.98, 1.35);        // the belly
-      sh(body, canvas, 0.150, 0, 0.170, -0.200, 1.00, 0.95, 1.05);   // and the two ends
-      sh(body, canvas, 0.150, 0, 0.170, 0.200, 1.00, 0.95, 1.05);
-      bx(g, dark, 0.180, 0.030, 0.380, 0, 0.015, 0);                 // flat load-bearing base
+      const dyed = !!o.dyed;
+      const base = o.canvas != null ? o.canvas : 0x364234;        // dark tactical olive/charcoal canvas
+      const canvas = M(base);
+      const trim = M(dk(base, 0.48));
+      const strap = M(0x1b1d1f);                                  // heavy black nylon webbing
+      const leather = M(0x2d2118);                                // stitched dark leather handle wrap
+      const lining = M(0x16181a);                                 // dark interior liner
+      const brass = M(0xc2a352);                                  // aged brass hardware & zipper teeth
+      const steel = M(0x7c838b);                                  // D-rings / clips
+      const empty = state === "empty";
+
+      // Parametric continuous holdall hull with baked cloth-fold & AO vertex colors
+      function hullSurface(s, th, isOpen, isEmpty) {
+        // s in [-1, 1] along Z; th in [0, 2*PI) with th=0 at top (+Y), PI/2 at +X
+        const L = 0.365;
+        const z = s * L;
+        const as = Math.abs(s);
+        // Rounded-boxy holdall length taper: full body tapering cleanly into stitched end gussets
+        const endTaper = Math.pow(Math.max(0.0001, 1 - Math.pow(as, 5.2)), 0.24);
+        const midSwell = 1.0 + 0.065 * Math.cos(s * Math.PI * 0.5);
+        // Subtle inward cinch right where the two wrap-around webbing straps pull on the canvas
+        const cinch = -0.011 * (Math.exp(-Math.pow((s - 0.335) / 0.062, 2)) + Math.exp(-Math.pow((s + 0.335) / 0.062, 2)));
+
+        const sx = Math.sin(th), cy = Math.cos(th);
+        // Superellipse rounded-holdall cross section: flat bottom settling wide under weight
+        const pExp = 2.45;
+        const mag = Math.pow(Math.pow(Math.abs(sx), pExp) + Math.pow(Math.abs(cy), pExp), 1 / pExp) || 1;
+        const ux = sx / mag, uy = cy / mag;
+
+        // Gravity sag: lower flanks belly outward slightly more than the upper crown
+        const sagX = 1.0 + Math.max(0, -uy) * 0.14 + (isEmpty ? 0.11 : 0);
+        const rx = (0.172 * endTaper * midSwell + cinch) * sagX;
+        const hFull = isEmpty ? 0.155 : 0.325;
+        const ry = (hFull * 0.50 * endTaper * (0.96 + 0.05 * Math.cos(s * Math.PI * 0.5))) + cinch * 0.55;
+        const yMid = hFull * 0.50 + 0.008;
+
+        // Subtle organic fabric folds & tension wrinkles fading cleanly to 0 at bottom & end seams
+        const env = (1 - Math.pow(as, 3.4)) * Math.max(0, 1 - Math.max(0, -uy - 0.55) * 2.2);
+        let fold = (0.0048 * Math.sin(s * 10.5 + th * 2.0) * Math.abs(sx)
+                  + 0.0034 * Math.cos(s * 15.0 - th * 3.0) * (1 - Math.abs(cy) * 0.55)
+                  + 0.0028 * Math.sin(s * 6.0 - th * 4.0)) * env;
+        if (isEmpty) fold += -0.014 * Math.pow(Math.max(0, cy), 1.6) * (0.5 + 0.5 * Math.cos(s * 8.5)) * env;
+
+        let x = ux * (rx + fold);
+        let y = yMid + uy * (ry + fold * 0.7);
+        // Flat load-bearing bottom resting solidly on y = 0.008
+        if (y < 0.010) y = 0.008 + (y - 0.010) * 0.12;
+
+        // Open mouth recess + curled-back canvas lip flaps along top crown
+        let mouthDepth = 0, lipBoost = 0;
+        if (isOpen && as < 0.73) {
+          const zMask = Math.pow(Math.max(0, 1 - Math.pow(as / 0.73, 4)), 0.7);
+          const a = Math.min(th, Math.PI * 2 - th);               // angular distance from top center
+          if (a < 0.52) {
+            const inner = Math.cos((a / 0.52) * Math.PI * 0.5);
+            mouthDepth = inner * zMask;
+            y -= (isEmpty ? 0.045 : 0.088) * mouthDepth;
+            x *= 1 - 0.08 * mouthDepth;
+          } else if (a < 0.84) {
+            const lip = Math.sin(((a - 0.52) / 0.32) * Math.PI);
+            lipBoost = lip * zMask;
+            y += (isEmpty ? 0.007 : 0.015) * lipBoost;
+            x += Math.sign(sx) * (isEmpty ? 0.006 : 0.013) * lipBoost;
+          }
+        }
+        return { x, y, z, cinch, fold, mouthDepth, lipBoost, as, uy };
+      }
+
+      const hullGeo = G("duffel_hull_" + state + (dyed ? "_d" : "") + "_" + sg(24, 12), function () {
+        const NZ = sg(26, 12), NT = sg(30, 14);
+        const isOpen = state !== "closed";
+        const isEmpty = state === "empty";
+        const rings = [];
+        for (let i = 0; i <= NZ; i++) {
+          const s = (2 * i) / NZ - 1;
+          const ring = [];
+          for (let j = 0; j < NT; j++) {
+            const th = (j / NT) * Math.PI * 2;
+            ring.push(hullSurface(s, th, isOpen, isEmpty));
+          }
+          rings.push(ring);
+        }
+        const pos = [], col = [];
+        function shadeOf(p) {
+          // Baked fabric micro-AO: floor shadow, strap grooves, cloth creases, deep dark mouth interior
+          let shd = 0.94 + Math.max(-0.08, Math.min(0.08, p.fold * 11.0));
+          shd += p.cinch * 12.0;                                  // crease darkening right under straps
+          if (p.y < 0.055) shd *= 0.70 + 0.30 * (p.y / 0.055);    // floor contact AO
+          if (p.as > 0.89) shd *= 0.86;                           // end-gusset stitched seam welt
+          if (p.lipBoost > 0.1) shd *= 1.0 + 0.08 * p.lipBoost;   // folded canvas lip catches light
+          if (p.mouthDepth > 0.05) shd *= (1 - 0.72 * p.mouthDepth);
+          // Dye-pack burst stains upper mouth & shoulders crimson while lower canvas stays dark
+          if (dyed) {
+            const stain = Math.max(0, Math.min(1, p.mouthDepth * 1.1 + p.lipBoost * 0.9 + Math.max(0, (p.y - 0.17) / 0.16) * (1 - p.as * 0.5) * 0.75));
+            return [shd * (1 + stain * 0.45), shd * (1 - stain * 0.52), shd * (1 - stain * 0.55)];
+          }
+          return [shd, shd, shd];
+        }
+        function pushTri(a, b, c) {
+          const sa = shadeOf(a), sb = shadeOf(b), sc = shadeOf(c);
+          pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          col.push(sa[0], sa[1], sa[2], sb[0], sb[1], sb[2], sc[0], sc[1], sc[2]);
+        }
+        for (let i = 0; i < NZ; i++) {
+          const r0 = rings[i], r1 = rings[i + 1];
+          for (let j = 0; j < NT; j++) {
+            const jn = (j + 1) % NT;
+            const a = r0[j], b = r0[jn], c = r1[j], d = r1[jn];
+            // Outward winding: (c - a) x (b - a) = +Z x +theta = outward
+            pushTri(a, c, b);
+            pushTri(b, c, d);
+          }
+        }
+        // Stitched end-panel gusset caps at -Z and +Z
+        const yCap = empty ? 0.082 : 0.168;
+        const cNeg = { x: 0, y: yCap, z: -0.370, cinch: 0, fold: -0.002, mouthDepth: 0, lipBoost: 0, as: 0.96, uy: 0 };
+        const cPos = { x: 0, y: yCap, z: 0.370, cinch: 0, fold: -0.002, mouthDepth: 0, lipBoost: 0, as: 0.96, uy: 0 };
+        for (let j = 0; j < NT; j++) {
+          const jn = (j + 1) % NT;
+          pushTri(cNeg, rings[0][j], rings[0][jn]);
+          pushTri(cPos, rings[NZ][jn], rings[NZ][j]);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        return geo;
+      });
+      put(g, hullGeo, canvas, 0, 0, 0);
+
+      // Reinforced ballistic base skid rails + 4 low brass feet studs
+      bx(g, trim, 0.22, 0.010, 0.56, 0, 0.005, 0);
+      for (const sx of [-0.082, 0.082]) {
+        bx(g, strap, 0.022, 0.011, 0.52, sx, 0.0055, 0);
+        for (const sz of [-0.21, 0.21]) cy(g, brass, 0.011, 0.013, 0.008, sx, 0.004, sz, 0, 0, 0, 8);
+      }
+
+      // Stitched corded welt piping rings framing both end gusset panels
+      for (const sz of [-0.336, 0.336]) {
+        const pipePts = [];
+        for (let j = 0; j <= 20; j++) {
+          const th = (j / 20) * Math.PI * 2;
+          const p = hullSurface(sz / 0.365, th, false, empty);
+          pipePts.push([p.x * 1.015, p.y, sz]);
+        }
+        tb(g, trim, "duf_pipe_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), pipePts, 0.0075, 22);
+      }
+
+      // Wrap-around heavy nylon webbing harness straps hugging the hull at z = +/-0.122
+      for (const sz of [-0.122, 0.122]) {
+        const sVal = sz / 0.365;
+        const ptsL = [], ptsR = [];
+        const steps = 11;
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const thR = 0.62 + t * (Math.PI - 0.62);                 // top-right shoulder down to bottom
+          const pR = hullSurface(sVal, thR, false, empty);
+          ptsR.push([pR.x * 1.022, Math.max(0.010, pR.y), sz]);
+          const thL = (Math.PI * 2 - 0.62) - t * (Math.PI - 0.62); // top-left shoulder down to bottom
+          const pL = hullSurface(sVal, thL, false, empty);
+          ptsL.push([pL.x * 1.022, Math.max(0.010, pL.y), sz]);
+        }
+        tb(g, strap, "duf_webR_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), ptsR, 0.011, 14);
+        tb(g, strap, "duf_webL_" + (empty ? "e" : "f") + (sz > 0 ? "p" : "n"), ptsL, 0.011, 14);
+        // Stitched box-X anchor patches + brass rivets at strap roots
+        const pTopR = ptsR[0], pTopL = ptsL[0];
+        for (const pt of [pTopR, pTopL]) {
+          const sgn = pt[0] >= 0 ? 1 : -1;
+          bx(g, leather, 0.012, 0.036, 0.036, pt[0] - sgn * 0.002, pt[1] - 0.006, sz, 0, 0, -sgn * 0.48);
+          cy(g, brass, 0.0045, 0.0045, 0.008, pt[0] + sgn * 0.003, pt[1] - 0.006, sz, 0, 0, Math.PI / 2, 6);
+        }
+      }
+
+      // Curved arched carry handles (one on each side of the mouth) + leather grip wraps
+      if (empty) {
+        // Flopped relaxed handles lying across the slumped canvas
+        tb(g, strap, "duf_h_eR", [[0.115, 0.140, -0.122], [0.165, 0.132, -0.055], [0.178, 0.118, 0.010], [0.160, 0.130, 0.068], [0.115, 0.140, 0.122]], 0.0095, 16);
+        tb(g, strap, "duf_h_eL", [[-0.115, 0.140, -0.122], [-0.155, 0.138, -0.045], [-0.162, 0.126, 0.025], [-0.145, 0.134, 0.080], [-0.115, 0.140, 0.122]], 0.0095, 16);
+      } else {
+        for (const sx of [-1, 1]) {
+          const bx0 = sx * 0.106, by0 = 0.282, archX = sx * 0.084, archY = 0.422;
+          tb(g, strap, "duf_h_" + (sx > 0 ? "R" : "L"), [
+            [bx0, by0, -0.122],
+            [sx * 0.112, by0 + 0.068, -0.104],
+            [archX, archY, -0.052],
+            [archX, archY + 0.008, 0],
+            [archX, archY, 0.052],
+            [sx * 0.112, by0 + 0.068, 0.104],
+            [bx0, by0, 0.122],
+          ], 0.0105, 18);
+          // Stitched leather grip pad wrapped around the top of each handle
+          cy(g, leather, 0.0155, 0.0155, 0.105, archX, archY + 0.006, 0, Math.PI / 2, 0, 0, 10);
+          for (const rz of [-0.046, 0.046]) cy(g, brass, 0.016, 0.016, 0.005, archX, archY + 0.006, rz, Math.PI / 2, 0, 0, 10);
+        }
+      }
+
+      // End-mounted webbing tabs, steel D-rings, swivel clasps & catenary-draped shoulder strap
+      const yRing = empty ? 0.095 : 0.195;
+      for (const sz of [-1, 1]) {
+        bx(g, leather, 0.036, 0.044, 0.014, 0, yRing, sz * 0.365);
+        cy(g, brass, 0.005, 0.005, 0.012, 0, yRing - 0.008, sz * 0.371, Math.PI / 2, 0, 0, 6);
+        to(g, steel, 0.016, 0.0038, 0, yRing + 0.004, sz * 0.378, 0, Math.PI / 2, 0);
+        bx(g, steel, 0.012, 0.022, 0.016, 0.020, yRing, sz * 0.376, 0, 0, 0.4);
+      }
+      if (empty) {
+        tb(g, strap, "duf_sh_e", [[0.022, yRing, -0.374], [0.185, 0.030, -0.22], [0.220, 0.012, 0.0], [0.185, 0.028, 0.22], [0.022, yRing, 0.374]], 0.011, 18);
+      } else {
+        tb(g, strap, "duf_sh_f", [
+          [0.024, yRing, -0.374],
+          [0.145, 0.160, -0.295],
+          [0.192, 0.118, -0.140],
+          [0.200, 0.104, 0.0],
+          [0.192, 0.120, 0.140],
+          [0.145, 0.162, 0.295],
+          [0.024, yRing, 0.374],
+        ], 0.0115, 22);
+        // Contoured padded shoulder cushion sliding on the strap's flank drape
+        bx(g, leather, 0.022, 0.044, 0.165, 0.200, 0.106, 0.010, 0, 0, 0.14);
+        for (const pz of [-0.055, 0.055]) bx(g, strap, 0.024, 0.046, 0.012, 0.200, 0.106, 0.010 + pz, 0, 0, 0.14);
+      }
+
+      // Side zippered utility pocket on the -X flank + realistic woven bank/courier ID tag
+      if (!empty) {
+        bx(g, trim, 0.018, 0.135, 0.275, -0.175, 0.150, 0.010, 0, 0, -0.06);
+        bx(g, lining, 0.008, 0.010, 0.255, -0.184, 0.204, 0.010);              // side pocket zipper track
+        bx(g, brass, 0.014, 0.012, 0.022, -0.187, 0.204, 0.110);               // pocket zipper pull
+        if (o.flash !== false) {
+          // Small realistic stitched courier/bank ID patch with dark border (never a giant neon block)
+          bx(g, strap, 0.008, 0.044, 0.098, -0.185, 0.155, -0.020);
+          bx(g, M(o.flash != null ? o.flash : 0xc9a227), 0.009, 0.030, 0.084, -0.186, 0.155, -0.020);
+          bx(g, M(0xebe5d5), 0.010, 0.010, 0.056, -0.187, 0.155, -0.020);
+        }
+      }
+
+      // Zipper crown / open recessed mouth + densely packed real banded dollar stacks
       if (state === "closed") {
-        // the zip runs the crown: a dark track, the sliders and a pull tab
-        bx(g, dark, 0.016, 0.008, 0.270, 0, 0.349, 0);
-        bx(g, dark, 0.016, 0.008, 0.090, 0, 0.334, 0.170, -0.26, 0, 0);
-        bx(g, dark, 0.016, 0.008, 0.090, 0, 0.334, -0.170, 0.26, 0, 0);
-        bx(g, brass, 0.020, 0.010, 0.024, 0, 0.354, 0.080);
-        bx(g, strap, 0.010, 0.004, 0.034, 0.012, 0.357, 0.100, 0, 0.35, 0);
+        tb(g, lining, "duf_zip_c", [
+          [0, 0.295, -0.295], [0, 0.326, -0.180], [0, 0.338, 0], [0, 0.326, 0.180], [0, 0.295, 0.295],
+        ], 0.0085, 16);
+        tb(g, brass, "duf_zip_ct", [
+          [0, 0.299, -0.285], [0, 0.330, -0.175], [0, 0.342, 0], [0, 0.330, 0.175], [0, 0.299, 0.285],
+        ], 0.0038, 16);
+        bx(g, brass, 0.018, 0.012, 0.024, 0, 0.346, 0.065);
+        bx(g, leather, 0.010, 0.005, 0.036, 0.010, 0.348, 0.088, 0, 0.35, 0);
       } else {
-        /* THE MOUTH IS A RECESS, NOT A TRAY. Dropping the dark plate below
-           the belly's crown is what turns the opening into something you are
-           looking DOWN INTO. */
-        const my = state === "empty" ? 0.150 : 0.286;
-        bx(g, dark, 0.155, 0.040, 0.440, 0, my, 0);
+        const my = empty ? 0.118 : 0.252;
+        // Dark canvas interior floor at bottom of recessed mouth
+        bx(g, lining, 0.145, 0.016, 0.455, 0, my - 0.010, 0);
+        // Curved brass zipper teeth running along both folded open lips
+        for (const sx of [-1, 1]) {
+          tb(g, brass, "duf_ziplip_" + (empty ? "e" : "f") + (sx > 0 ? "R" : "L"), [
+            [sx * 0.012, my + 0.032, -0.245],
+            [sx * 0.086, my + 0.054, -0.145],
+            [sx * 0.098, my + 0.060, 0],
+            [sx * 0.086, my + 0.054, 0.145],
+            [sx * 0.012, my + 0.032, 0.245],
+          ], 0.0036, 14);
+        }
+        // Dual brass zipper sliders & leather pull tabs parked at mouth ends
+        for (const sz of [-0.246, 0.246]) {
+          bx(g, brass, 0.022, 0.016, 0.022, 0, my + 0.034, sz);
+          bx(g, leather, 0.010, 0.005, 0.028, 0, my + 0.030, sz + Math.sign(sz) * 0.022, Math.sign(sz) * 0.35, 0, 0);
+        }
         if (state === "open") {
-          // real banded stacks, jumbled in the mouth (the old ones were 5 cm
-          // green bricks — five times the thickness of any stack that exists)
-          const pal = o.dyed ? BILL_DYED : null;
-          const at = [[-0.030, 0.300, -0.130, 0.25], [0.028, 0.300, -0.010, -0.18], [-0.020, 0.300, 0.120, 0.10],
-                      [0.024, 0.3126, 0.080, 0.42], [-0.012, 0.3126, -0.070, -0.30]];
-          for (let i = 0; i < at.length; i++) billStack(g, at[i][0], at[i][1], at[i][2], at[i][3], 100, i % 2, pal);
+          // 11 tightly packed, naturally angled banded cash stacks bursting out of the open mouth
+          const pal = dyed ? BILL_DYED : null;
+          const low = [
+            [-0.034, my + 0.002, -0.155, 0.18, 0],
+            [0.034,  my + 0.002, -0.135, -0.22, 1],
+            [-0.036, my + 0.002, -0.022, -0.12, 1],
+            [0.036,  my + 0.002, -0.005, 0.16, 0],
+            [-0.030, my + 0.002,  0.125, 0.24, 0],
+            [0.034,  my + 0.002,  0.140, -0.15, 1],
+          ];
+          const mid = [
+            [-0.022, my + 0.024, -0.110, -0.28, 1],
+            [0.024,  my + 0.024, -0.045, 0.34, 0],
+            [-0.026, my + 0.024,  0.055, 0.14, 0],
+            [0.026,  my + 0.024,  0.105, -0.32, 1],
+            [0.002,  my + 0.044,  0.008, 0.48, 0],
+          ];
+          for (let i = 0; i < low.length; i++) {
+            const p = low[i];
+            billStack(g, p[0], p[1], p[2], p[3], 180, p[4], pal);
+          }
+          for (let i = 0; i < mid.length; i++) {
+            const p = mid[i];
+            const st = new THREE.Group();
+            st.position.set(p[0], p[1], p[2]);
+            st.rotation.set((i % 2 ? 0.10 : -0.08), p[3], (i % 3 - 1) * 0.07);
+            g.add(st);
+            billStack(st, 0, 0, 0, 0, 150, p[4], pal);
+          }
+          // Two loose slightly-curled bills peeking above the stacks
+          const lb1 = new THREE.Group(); lb1.position.set(-0.018, my + 0.058, -0.075); lb1.rotation.set(0.14, 0.42, -0.10); g.add(lb1);
+          looseBill(lb1, 0, 0, 0, 0, pal);
+          const lb2 = new THREE.Group(); lb2.position.set(0.022, my + 0.054, 0.085); lb2.rotation.set(-0.12, -0.55, 0.12); g.add(lb2);
+          looseBill(lb2, 0, 0, 0, 0, pal);
         }
-        // the lit lip of the open mouth, so the recess reads as an opening
-        bx(g, light, 0.190, 0.022, 0.470, 0, my - 0.010, 0);
-        bx(g, brass, 0.026, 0.026, 0.020, 0, my, 0.232);               // the zip pulls, run to the ends
-        bx(g, brass, 0.026, 0.026, 0.020, 0, my, -0.232);
       }
-      if (state === "empty") {
-        // handles lying flat across the slumped canvas, not standing up
-        for (const sx of [-0.120, 0.120]) bx(g, strap, 0.024, 0.008, 0.260, sx, 0.150, 0, 0, sx * 0.8, 0);
-        bx(g, strap, 0.020, 0.010, 0.44, 0.176, 0.005, 0.02, 0, 0.06, 0);   // shoulder strap fallen to the floor
-      } else {
-        // TWO webbing handles arching off the top — the whole reason the
-        // silhouette reads as a bag and not a crate. Deliberately SLIM (0.022):
-        // at 0.035 they read as a suitcase grip instead of nylon tape.
-        for (const sx of [-0.090, 0.090]) {
-          bx(g, strap, 0.022, 0.140, 0.024, sx, 0.352, -0.078, 0.12, 0, 0);
-          bx(g, strap, 0.022, 0.140, 0.024, sx, 0.352, 0.078, -0.12, 0, 0);
-          bx(g, strap, 0.022, 0.022, 0.180, sx, 0.420, 0);
+    },
+    // TIED CANVAS BANK CASH SACK (~0.34 m wide, 0.44 m tall) — heavy unbleached
+    // cotton duck treasury sack with gravity-settled base, cash-bundle lumps,
+    // pleated cinched neck, ruffled canvas collar, twin hemp cord tie, stamped
+    // bank stripe, and crimped lead security seal + wired inventory tag.
+    banksack: function (g, C, name, row, opts) {
+      const o = opts || {};
+      const dyed = !!o.dyed;
+      const base = o.canvas != null ? o.canvas : 0xc4b596;         // heavy natural cotton duck canvas
+      const canvas = M(base);
+      const stripe = M(o.flash != null ? o.flash : 0x22385c);      // muted bank treasury navy stripe
+      const cord = M(0x6e4e2e);                                    // twisted hemp twine
+      const lead = M(0x6e737a);                                    // crimped lead security seal
+      const tagCol = M(0xf0ead8);                                  // cream manifest tag
+      const ink = M(0x8e2c26);
+
+      const sackGeo = G("banksack_hull" + (dyed ? "_d" : "") + "_" + sg(22, 10), function () {
+        const NY = sg(22, 10), NT = sg(28, 12);
+        const rings = [];
+        const H = 0.43;
+        for (let i = 0; i <= NY; i++) {
+          const t = i / NY;                                        // 0 = base, 1 = top collar rim
+          const y = t * H;
+          // Weighted pear profile: flat wide base -> full lumpy belly -> tightly cinched neck -> flared ruffled collar
+          let r;
+          if (t < 0.06) r = 0.115 + (t / 0.06) * 0.050;
+          else if (t < 0.42) r = 0.165 + 0.014 * Math.sin(((t - 0.06) / 0.36) * Math.PI);
+          else if (t < 0.74) {
+            const u = (t - 0.42) / 0.32;
+            r = 0.165 * (1 - u * u * (3 - 2 * u)) + 0.042 * (u * u * (3 - 2 * u));
+          } else {
+            const u = (t - 0.74) / 0.26;
+            r = 0.042 + 0.048 * Math.pow(u, 0.85);
+          }
+          const ring = [];
+          for (let j = 0; j < NT; j++) {
+            const th = (j / NT) * Math.PI * 2;
+            // Irregular packed-bundle lumps in the belly + 7 gathering fabric pleats near the neck/collar
+            const bellyEnv = Math.sin(Math.min(1, t / 0.65) * Math.PI);
+            const lump = (0.008 * Math.sin(th * 3 + 0.7) + 0.006 * Math.cos(th * 2 - t * 6.0)) * bellyEnv;
+            const pleatEnv = Math.max(0, Math.min(1, (t - 0.34) / 0.40));
+            const pleat = (0.0075 * Math.sin(th * 7 + 0.3) + 0.0035 * Math.cos(th * 11 - 0.8)) * pleatEnv * (0.45 + 0.85 * Math.max(0, (t - 0.72) / 0.28));
+            const rr = Math.max(0.015, r + lump + pleat);
+            const wy = y + (t > 0.88 ? 0.009 * Math.sin(th * 5 + 0.4) * ((t - 0.88) / 0.12) : 0);
+            ring.push({ x: Math.sin(th) * rr, y: wy, z: Math.cos(th) * rr, t, th, pleat, lump });
+          }
+          rings.push(ring);
         }
-        bx(g, strap, 0.020, 0.048, 0.44, 0.166, 0.230, 0, 0, 0, 0.10);   // shoulder strap running the flank
-      }
-      // stencilled bank/house flash on the flank (a colour block, never text)
-      if (o.flash !== false) {
-        bx(g, M(o.flash != null ? o.flash : 0xc9a227), 0.012, state === "empty" ? 0.034 : 0.070, 0.210,
-          -0.168, state === "empty" ? 0.090 : 0.190, 0.04);
-      }
+        const pos = [], col = [];
+        function shadeOf(p) {
+          let s = 0.96 + p.pleat * 15.0 + p.lump * 6.0;
+          if (p.t < 0.10) s *= 0.72 + 0.28 * (p.t / 0.10);         // floor contact AO
+          // Dark shadow band directly below & at the cinched twine neck
+          const neckD = Math.abs(p.t - 0.735);
+          if (neckD < 0.08) s *= 0.76 + 0.24 * (neckD / 0.08);
+          // Subtle vertical side stitch seam along +/-X
+          const seam = Math.min(Math.abs(Math.cos(p.th)), 1);
+          if (seam < 0.08 && p.t < 0.72) s *= 0.88;
+          if (dyed && p.t > 0.45) {
+            const st = Math.min(1, (p.t - 0.45) * 1.8);
+            return [s * (1 + st * 0.35), s * (1 - st * 0.55), s * (1 - st * 0.58)];
+          }
+          return [s, s, s];
+        }
+        function pushTri(a, b, c) {
+          const sa = shadeOf(a), sb = shadeOf(b), sc = shadeOf(c);
+          pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+          col.push(sa[0], sa[1], sa[2], sb[0], sb[1], sb[2], sc[0], sc[1], sc[2]);
+        }
+        for (let i = 0; i < NY; i++) {
+          const r0 = rings[i], r1 = rings[i + 1];
+          for (let j = 0; j < NT; j++) {
+            const jn = (j + 1) % NT;
+            // Ring j goes +th around +Y (sin, cos): (r1-r0) x (r0_jn-r0_j) = +Y x (+X at z=+r) = +Z outward!
+            // Let's verify at th=0 (0, y, +r): T_y=(0,1,0), T_th=(+1,0,0), T_y x T_th = (0,0,-1) INWARD!
+            // So outward winding is (a, b, c) and (b, d, c)!
+            const a = r0[j], b = r0[jn], c = r1[j], d = r1[jn];
+            pushTri(a, b, c);
+            pushTri(b, d, c);
+          }
+        }
+        // Flat base cap (normal -Y) and deeply recessed dark collar interior (normal +Y)
+        const baseC = { x: 0, y: 0, z: 0, t: 0, th: 0, pleat: 0, lump: 0 };
+        const topC = { x: 0, y: H * 0.76, z: 0, t: 0.74, th: 0, pleat: -0.022, lump: 0 };
+        for (let j = 0; j < NT; j++) {
+          const jn = (j + 1) % NT;
+          pushTri(baseC, rings[0][jn], rings[0][j]);
+          pushTri(topC, rings[NY][j], rings[NY][jn]);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        return geo;
+      });
+      put(g, sackGeo, canvas, 0, 0, 0);
+
+      // Conformal painted bank treasury double-stripe bands hugging every canvas fold
+      const stripeGeo = G("banksack_stripes_" + sg(22, 10), function () {
+        const NT = sg(28, 12), H = 0.43;
+        function ringAt(t, dr) {
+          const y = t * H;
+          const r = 0.165 + 0.014 * Math.sin(((t - 0.06) / 0.36) * Math.PI);
+          const bellyEnv = Math.sin(Math.min(1, t / 0.65) * Math.PI);
+          const pleatEnv = Math.max(0, Math.min(1, (t - 0.34) / 0.40));
+          const pts = [];
+          for (let j = 0; j < NT; j++) {
+            const th = (j / NT) * Math.PI * 2;
+            const lump = (0.008 * Math.sin(th * 3 + 0.7) + 0.006 * Math.cos(th * 2 - t * 6.0)) * bellyEnv;
+            const pleat = (0.0075 * Math.sin(th * 7 + 0.3) + 0.0035 * Math.cos(th * 11 - 0.8)) * pleatEnv * 0.45;
+            const rr = r + lump + pleat + dr;
+            pts.push([Math.sin(th) * rr, y, Math.cos(th) * rr]);
+          }
+          return pts;
+        }
+        const pos = [];
+        for (const band of [[0.245, 0.285], [0.335, 0.375]]) {
+          const r0 = ringAt(band[0], 0.0024), r1 = ringAt(band[1], 0.0024);
+          for (let j = 0; j < NT; j++) {
+            const jn = (j + 1) % NT;
+            const a = r0[j], b = r0[jn], c = r1[j], d = r1[jn];
+            pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+            pos.push(b[0], b[1], b[2], d[0], d[1], d[2], c[0], c[1], c[2]);
+          }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+        geo.computeVertexNormals();
+        return geo;
+      });
+      put(g, stripeGeo, stripe, 0, 0, 0);
+
+      // Twin twisted hemp cord wraps cinched tightly around the neck + knotted trailing tails
+      to(g, cord, 0.047, 0.0085, 0, 0.312, 0, Math.PI / 2, 0, 0);
+      to(g, cord, 0.049, 0.0080, 0, 0.324, 0, Math.PI / 2, 0.08, 0);
+      shl(g, cord, 0.013, 0.028, 0.318, 0.042, 1.1, 0.9, 1.0);                  // knot
+      tb(g, cord, "sack_tail1", [[0.028, 0.316, 0.044], [0.042, 0.275, 0.068], [0.056, 0.232, 0.086]], 0.0045, 8);
+      tb(g, cord, "sack_tail2", [[0.024, 0.314, 0.044], [0.012, 0.270, 0.072], [0.006, 0.228, 0.094]], 0.0045, 8);
+
+      // Crimped lead security seal + wired cream bank manifest tag hanging off the knot
+      cy(g, lead, 0.014, 0.014, 0.007, 0.052, 0.264, 0.066, Math.PI / 2, -0.45, 0, 10);
+      const tag = new THREE.Group();
+      tag.position.set(0.010, 0.244, 0.088);
+      tag.rotation.set(0.28, 0.25, -0.14);
+      g.add(tag);
+      bx(tag, tagCol, 0.052, 0.082, 0.003, 0, 0, 0);
+      bx(tag, ink, 0.036, 0.008, 0.004, 0, 0.020, 0);
+      bx(tag, M(0x3a3e44), 0.034, 0.004, 0.004, 0, 0.004, 0);
+      bx(tag, M(0x3a3e44), 0.026, 0.004, 0.004, -0.004, -0.008, 0);
     },
     // MOVED here out of city/inventory.js's makeBackpack — the container a
     // corpse's belongings still spill into.
@@ -2195,7 +2570,7 @@
       for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
       const src = o.geometry, geo = src.index ? src.toNonIndexed() : src;
       if (!geo.attributes.normal) geo.computeVertexNormals();
-      const P = geo.attributes.position, N = geo.attributes.normal;
+      const P = geo.attributes.position, N = geo.attributes.normal, VC = geo.attributes.color;
       _bm.multiplyMatrices(_bi, o.matrixWorld);
       _bn.getNormalMatrix(_bm);
       const mirrored = _bm.determinant() < 0;
@@ -2211,7 +2586,8 @@
           pos.push(_bv.x, _bv.y, _bv.z);
           _bw.fromBufferAttribute(N, i).applyMatrix3(_bn).normalize();
           nrm.push(_bw.x, _bw.y, _bw.z);
-          col.push(c.r, c.g, c.b);
+          if (VC) col.push(Math.min(1, c.r * VC.getX(i)), Math.min(1, c.g * VC.getY(i)), Math.min(1, c.b * VC.getZ(i)));
+          else col.push(c.r, c.g, c.b);
         }
       }
       if (geo !== src) geo.dispose();
@@ -2273,7 +2649,7 @@
   // except the NO_SCALE world furniture (a gun is the model every armed NPC
   // carries; a chest/case/duffel/safe is the same object on a shelf).
   const PICK_MIN = 0.06, PICK_MIN_K = 1.6, PICK_MAX = 1.05;
-  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, safe: 1, stashcase: 1 };
+  const NO_SCALE = { gun: 1, chest: 1, briefcase: 1, backpack: 1, moneybag: 1, banksack: 1, safe: 1, stashcase: 1 };
   CBZ.itemAssetPickup = function (name, row, opts) {
     // everything but a gun is BAKED: one draw call, one shared geometry per
     // variant, however many of them are lying around. (A gun stays a live

@@ -1048,12 +1048,18 @@
   ensureHaulPose();
 
   // the mesh. `dyed` swaps the canvas for the ruined red a burst pack leaves.
+  // `style === "sack"` uses the tied treasury canvas sack (bank cash room).
   function bagMesh(bag) {
     let m = null;
+    const sack = bag.style === "sack";
     const mk = CBZ.itemAssetBaked || (CBZ.itemAsset && function (k, n, r, o) { return CBZ.itemAsset(n, r, o); });
     if (mk) {
       try {
-        m = mk(null, null, null, {
+        m = mk(null, null, null, sack ? {
+          kind: "banksack",
+          canvas: bag.dyed ? 0x863632 : (bag.tone != null ? bag.tone : 0xc6b48c),
+          dyed: !!bag.dyed,
+        } : {
           kind: "moneybag",
           canvas: bag.dyed ? 0x7a2a26 : (bag.tone != null ? bag.tone : 0x2f3a2c),
           dyed: !!bag.dyed,
@@ -1064,16 +1070,19 @@
     if (!m) {
       // degrade: still a real bag-shaped object, never an invisible pickup
       m = new THREE.Group();
-      const mat = sharedMat(bag.dyed ? "bagdye" : "bagcanvas", bag.dyed ? 0x7a2a26 : 0x2f3a2c);
-      propBox(m, 0.34, 0.30, 0.72, mat, 0, 0.16, 0);
-      propBox(m, 0.20, 0.05, 0.20, sharedMat("bagstrap", 0x171a16), 0, 0.36, 0);
+      const mat = sharedMat(bag.dyed ? "bagdye" : "bagcanvas", bag.dyed ? 0x7a2a26 : (sack ? 0xc6b48c : 0x2f3a2c));
+      propBox(m, sack ? 0.32 : 0.34, sack ? 0.42 : 0.30, sack ? 0.30 : 0.72, mat, 0, sack ? 0.21 : 0.16, 0);
+      if (!sack) propBox(m, 0.20, 0.05, 0.20, sharedMat("bagstrap", 0x171a16), 0, 0.36, 0);
     }
     // A FAT BAG IS A BIGGER BAG. Log-scaled so a $5M sack reads heavier than a
     // $60k one without a $20M one becoming a shipping container.
-    const k = Math.max(0.86, Math.min(1.30, 0.86 + 0.13 * Math.log10(Math.max(1, bag.amount) / 50000 + 1) * 2));
+    const k = sack
+      ? Math.max(0.92, Math.min(1.16, 0.94 + 0.08 * Math.log10(Math.max(1, bag.amount) / 25000 + 1)))
+      : Math.max(0.86, Math.min(1.30, 0.86 + 0.13 * Math.log10(Math.max(1, bag.amount) / 50000 + 1) * 2));
     m.userData._bagScale = k;
     m.scale.setScalar(k);
     m.userData.transient = true;
+    m.userData.dynamic = true;
     m.userData._cashBag = bag.id;
     return m;
   }
@@ -1100,6 +1109,10 @@
     bag.mesh.rotation.set(0, bag.rot || 0, 0);
     const k = bag.mesh.userData._bagScale || 1;
     bag.mesh.scale.setScalar(k);            // back in world metres
+    bag.mesh.updateMatrixWorld(true);
+    // anchor card & touch tap right over the physical bag, not floating 0.9 m up
+    bag.ay = bag.y + (bag.style === "sack" ? 0.26 : 0.22) * k;
+    bag.ar = 0.28 * k;
   }
   /* Ride the real rig's torso: the duffel sits on the RIGHT SHOULDER and leans
      back across the spine, which is what a shouldered holdall does.
@@ -1153,20 +1166,22 @@
       // Reading the sign off the shoulder joint itself works on any rig and
       // on either arm.
       const side = _mv.x >= 0 ? 1 : -1;
-      bag.mesh.position.set(_mv.x + side * 0.12 / hostScale,
-                            _mv.y - 0.34 / hostScale,
-                            _mv.z - 0.20 / hostScale);
+      const sack = bag.style === "sack";
+      bag.mesh.position.set(_mv.x + side * (sack ? 0.11 : 0.12) / hostScale,
+                            _mv.y - (sack ? 0.24 : 0.34) / hostScale,
+                            _mv.z - (sack ? 0.16 : 0.20) / hostScale);
     } else {
       bag.mesh.position.set(0.30 / hostScale, 0.95 / hostScale, -0.10 / hostScale);
     }
     // long axis (Z) runs fore-and-aft down the back, tipped so the mass hangs
-    bag.mesh.rotation.set(0.08, -0.20, -0.46);
+    if (bag.style === "sack") bag.mesh.rotation.set(-0.34, -0.14, -0.52);
+    else bag.mesh.rotation.set(0.08, -0.20, -0.46);
     return true;
   }
 
   /* SPAWN — put `amount` dollars on the ground/shelf at (x,y,z). The CALLER
      has already moved the money out of a real balance; this file never mints.
-     opts: {src, srcName, tone, flash, rot, dyed} */
+     opts: {src, srcName, tone, flash, rot, dyed, style, onPickup} */
   function bagSpawn(x, y, z, amount, opts) {
     if (!bagsOn()) return null;
     amount = Math.max(0, Math.round(amount || 0));
@@ -1175,10 +1190,14 @@
     opts = opts || {};
     const bag = {
       id: "bag" + (_bagId++), amount: amount, x: x, y: y, z: z,
+      ay: y + 0.24, ar: 0.28,
       rot: opts.rot != null ? opts.rot : ((x * 7.13 + z * 3.71) % 6.2832),
       src: opts.src || null, srcName: opts.srcName || "cash",
+      style: opts.style || "duffel",
       tone: opts.tone, flash: opts.flash, dyed: !!opts.dyed,
+      onPickup: typeof opts.onPickup === "function" ? opts.onPickup : null,
       carried: false, held: false, vy: 0, vx: 0, vz: 0, air: false, mesh: null,
+      _pickAt: 0,
     };
     bag.mesh = bagMesh(bag);
     const root = bagRoot() || CBZ.scene;
@@ -1207,16 +1226,31 @@
     const n = Math.max(1, Math.min(cap, Math.ceil(amount / BAG_FILL)));
     const per = Math.floor(amount / n);
     let left = amount;
+    const spots = Array.isArray(opts.spots) && opts.spots.length ? opts.spots : null;
     for (let i = 0; i < n; i++) {
       const a = (i === n - 1) ? left : per;
       left -= a;
-      // deterministic scatter around the drop point (a build path must never
-      // draw on Math.random — CLAUDE.md's determinism law).
-      const h = CBZ.hash01 ? CBZ.hash01(x + i * 0.37, z - i * 0.53, "cashbag") : ((i * 0.137) % 1);
-      const h2 = CBZ.hash01 ? CBZ.hash01(x - i * 0.71, z + i * 0.29, "cashbag2") : ((i * 0.311) % 1);
-      const ang = h * 6.2832, rad = (opts.spread != null ? opts.spread : 1.6) * (0.35 + h2 * 0.65);
-      const bx0 = x + Math.cos(ang) * rad, bz0 = z + Math.sin(ang) * rad;
-      const b = bagSpawn(bx0, opts.onFloor === false ? y : (CBZ.floorAt ? floorY(bx0, bz0) : y), bz0, a, opts);
+      let bx0, by0, bz0, brot = opts.rot;
+      if (spots) {
+        const sp = spots[i % spots.length];
+        const lap = Math.floor(i / spots.length);
+        const h = CBZ.hash01 ? CBZ.hash01(sp.x + i * 0.41, sp.z - i * 0.59, "cashbag_sp") : ((i * 0.271) % 1);
+        const jit = lap > 0 ? 0.22 * Math.min(2, lap) : 0;
+        bx0 = sp.x + Math.cos(h * 6.2832) * jit;
+        bz0 = sp.z + Math.sin(h * 6.2832) * jit;
+        by0 = sp.y != null ? sp.y : y;
+        if (sp.rot != null) brot = sp.rot;
+      } else {
+        // deterministic scatter around the drop point (a build path must never
+        // draw on Math.random — CLAUDE.md's determinism law).
+        const h = CBZ.hash01 ? CBZ.hash01(x + i * 0.37, z - i * 0.53, "cashbag") : ((i * 0.137) % 1);
+        const h2 = CBZ.hash01 ? CBZ.hash01(x - i * 0.71, z + i * 0.29, "cashbag2") : ((i * 0.311) % 1);
+        const ang = h * 6.2832, rad = (opts.spread != null ? opts.spread : 1.6) * (0.35 + h2 * 0.65);
+        bx0 = x + Math.cos(ang) * rad; bz0 = z + Math.sin(ang) * rad;
+        by0 = opts.onFloor === false ? y : restY(bx0, bz0, y);
+      }
+      const bOpts = brot !== opts.rot ? Object.assign({}, opts, { rot: brot }) : opts;
+      const b = bagSpawn(bx0, by0, bz0, a, bOpts);
       if (b) out.bags.push(b); else { out.cash += a; if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(a); }
     }
     return out;
@@ -1245,18 +1279,28 @@
     if (!bagsOn() || !bag || bag.carried) return false;
     if (_carried) { note("You've already got a bag on your shoulder, put it down first.", 1.8); return false; }
     const P = CBZ.player; if (!P || P.dead) return false;
-    // A MAN CANNOT SHOULDER A RIFLE AND A DUFFEL. Lower the gun first — an
-    // action you can take, never a wall (see the header's soft-lock note).
-    if (CBZ.isAimingWeapon && CBZ.isAimingWeapon()) { note("Both hands. Lower the gun first.", 1.9); return false; }
+    // BOTH HANDS FOR THE BAG: instead of refusing pickup whenever a firearm is
+    // equipped (isAimingWeapon() is true any time a gun isn't holstered!),
+    // sling/holster the weapon cleanly so grabbing a vault bag actually works.
+    if (CBZ.fpsSetAim) { try { CBZ.fpsSetAim(false); } catch (e) {} }
+    if (g.cityMeleeWeapon) { g.cityMeleeWeapon = null; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
+    if (CBZ.playerHolster && ((CBZ.playerArmed && CBZ.playerArmed()) || (CBZ.isAimingWeapon && CBZ.isAimingWeapon()))) {
+      try { CBZ.playerHolster(true); } catch (e) {}
+    }
     // The bag is claimed now (nobody else can take it, the hand is going for
     // it); it is TAKEN WITH A HAND (systems/verbs_pickup.js): the hand closes
     // on the handles and lifts it, the haul is yours on the grab frame, and it
     // goes up onto the shoulder when the lift ends.
     bag.carried = true; bag.held = true; bag.air = false;
+    bag._pickAt = CBZ.now || 0;
     _carried = bag;
     const took = function () {
       BAG_TALLY.picked++;
       sfx("coin");
+      if (bag.onPickup && !bag._pickedCb) {
+        bag._pickedCb = true;
+        try { bag.onPickup(bag); } catch (e) {}
+      }
       note("Hauling " + fmtB(bag.amount) + ". You can't sprint or shoot with this.", 2.2);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     };
@@ -1309,7 +1353,7 @@
       if (!quiet) note("Heaved " + fmtB(bag.amount) + ".", 1.5);
     } else {
       bag.x = px + fx * 0.85; bag.z = pz + fz * 0.85;
-      bag.y = CBZ.floorAt ? floorY(bag.x, bag.z) : py;
+      bag.y = restY(bag.x, bag.z, py);
       bag.vx = bag.vy = bag.vz = 0; bag.air = false;
       if (!quiet) note("Set down " + fmtB(bag.amount) + ".", 1.5);
     }
@@ -1388,11 +1432,15 @@
         bagRelease(false, true);
       } else {
         if (_carried._needMount && CBZ.playerChar) { if (mountOnBody(_carried)) _carried._needMount = false; }
+        // keep carried bag coords tracking the player so the held card stays anchored
+        _carried.x = P.pos.x; _carried.y = P.pos.y; _carried.z = P.pos.z;
         // ENCUMBRANCE, expressed the way this codebase already expresses it
         // (city/death.js's blown-leg line). No new stat, no new multiplier.
         P.sprint = false;
-        // and RAISING the gun means the bag goes down — you chose the gun.
-        if (CBZ.isAimingWeapon && CBZ.isAimingWeapon()) {
+        // DRAWING a gun again means the bag goes down — you chose the gun.
+        const sincePick = (CBZ.now || 0) - (_carried._pickAt || 0);
+        const drewGun = sincePick > 0.15 && ((CBZ.playerArmed && CBZ.playerArmed()) || (CBZ.isADS && CBZ.isADS()));
+        if (drewGun) {
           note("Dropped the bag to bring the gun up.", 1.7);
           bagRelease(false, true);
         } else if (P.driving) {
@@ -1408,7 +1456,7 @@
       if (!b.air) continue;
       b.vy -= BAG_G * dt;
       b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
-      const fy = CBZ.floorAt ? floorY(b.x, b.z) : 0;
+      const fy = restY(b.x, b.z, b.y + 0.25);
       if (b.y <= fy) {
         b.y = fy; b.air = false; b.vx = b.vy = b.vz = 0;
         sfx("thud");

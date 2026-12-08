@@ -7756,6 +7756,18 @@
       glow(off(regP, 0, 0.15), TOP + 0.38, 0.31, 0.2, 0.006, 0x9ec3d4, 0.32);    // the screen, facing the clerk
       decor(off(regP, 0.34, 0.06), TOP + 0.065, 0.15, 0.13, 0.2, 0x34383e);      // receipt printer
       decor(off(regP, 0.34, -0.02), TOP + 0.132, 0.08, 0.004, 0.06, 0xf4f2ea);   // paper curl
+      // exact world faceplate of the cash drawer (slides out toward the clerk along +in)
+      b.registerPos = {
+        x: abx + regP.x + inx * 0.20,
+        y: TOP + 0.05 + GF,
+        z: abz + regP.z + inz * 0.20,
+        outX: inx, outZ: inz,
+        width: 0.42, height: 0.10, depth: 0.36,
+      };
+      if (CBZ.cityRegisterPoint) {
+        CBZ.cityRegisterPoint(b.registerPos.x, b.registerPos.y, b.registerPos.z, inx, inz,
+          { width: 0.42, height: 0.10, depth: 0.36 });
+      }
     }
 
     // (DELETED: wallShelves / stockRow / recordStock / baseClutter. The wall
@@ -8367,6 +8379,9 @@
   function furnishShop(b, lot, door) {
     const kind = (lot.building && lot.building.shop && lot.building.shop.kind) || (lot.kind) || "store";
     furnishInterior(b, kind, door);
+    // lot.building is a shallow clone made before furnishShop runs — carry over
+    // the exact POS register coordinates so CBZ.cityRegisters aligns cleanly.
+    if (b && b.registerPos && lot && lot.building) lot.building.registerPos = b.registerPos;
   }
   CBZ.cityFurnishInterior = function (b, kind, door) { furnishInterior(b, kind, door); };
   // a barbershop's stations down its -tangent wall: the depths (metres in from

@@ -978,38 +978,61 @@
       return CBZ.cityBankDrawerAt(px, pz, REACH, ctx.pos.y);
     },
     options: [{
-      id: "bank-drawer-take", slot: "i", bad: true,
+      id: "bank-drawer-take", slot: "e", bad: true,
       label: function (dr) { return CBZ.cityBankDrawerLabel(dr); },
       onSelect: function (dr) { if (CBZ.cityBankDrawerTake) CBZ.cityBankDrawerTake(dr); },
     }],
   });
   I.describe("bankdrawer", function () { return { label: "Teller window", note: "the working float" }; });
 
-  I.registerZone({
-    id: "zone-cashbag", kind: "cashbag", prio: 8, driving: false,
-    find: function (px, pz, ctx) {
-      if (!CBZ.cashBags || !CBZ.cashBags.nearest) return null;
-      if (CBZ.cashBags.carried()) return null;      // both hands are full
-      return CBZ.cashBags.nearest(px, pz, REACH, ctx.pos.y);
+  // Every loose cash bag in reach is its own fixture candidate (not just the
+  // single nearest bag), so staring straight at a vault duffel 1.9 m ahead is
+  // never shadowed by another bag 1.5 m behind your heels, and fixture:true
+  // lets looking straight at a bag beat a distant gunpoint target.
+  I.registerFixtures({
+    id: "zone-cashbag", kind: "cashbag", prio: 12, driving: false,
+    list: function (ctx, px, pz) {
+      if (!CBZ.cashBags || !CBZ.cashBags.list) return null;
+      if (CBZ.cashBags.carried && CBZ.cashBags.carried()) return null;
+      const all = CBZ.cashBags.list();
+      if (!all || !all.length) return null;
+      const py = ctx && ctx.pos ? ctx.pos.y : null;
+      const r = REACH + 0.35, r2 = r * r;
+      const out = [];
+      for (let i = 0; i < all.length; i++) {
+        const b = all[i];
+        if (!b || b.carried || b.air || b.dead) continue;
+        if (py != null && Math.abs((b.y || 0) - py) > 2.4) continue;
+        const dx = b.x - px, dz = b.z - pz;
+        if (dx * dx + dz * dz <= r2) out.push(b);
+      }
+      return out.length ? out : null;
     },
-    options: [{
-      id: "cashbag-lift", slot: "e",
+    reach: function () { return REACH + 0.35; },
+    dot: function (b) {
+      const P = CBZ.player && CBZ.player.pos;
+      if (P && Math.hypot(b.x - P.x, b.z - P.z) <= 1.55) return -1;
+      return 0.2;
+    },
+    verbs: [{
+      id: "cashbag-lift", slot: "e", prio: 12,
       label: function (b) { return "Pick up $" + (b.amount | 0).toLocaleString(); },
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
     }],
   });
   I.describe("cashbag", function (b) {
-    return { label: b.dyed ? "A stained money bag" : "A money bag",
+    const sack = b && b.style === "sack";
+    return { label: b.dyed ? (sack ? "A stained bank sack" : "A stained money bag") : (sack ? "A bank cash sack" : "A money bag"),
              note: "$" + (b.amount | 0).toLocaleString() + (b.dyed ? " · dye-stained, worth less" : " · heavy") };
   });
 
-  // THE BAG ON YOUR SHOULDER rides a zero-distance source, the same shape the
-  // "stand up" verb uses, so it always owns the panel while you are hauling.
+  // THE BAG ON YOUR SHOULDER rides a zero-distance held source, the same shape
+  // the "stand up" verb uses, so it always owns the panel while you are hauling.
   I.registerSource({
-    id: "src-cashbagheld", kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false,
+    id: "src-cashbagheld", kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false, held: true,
     find: function (px, pz, ctx, push) {
       const b = CBZ.cashBags && CBZ.cashBags.carried();
-      if (b) push(b, 0);
+      if (b) push(b, 0, { held: true });
     },
   });
   I.register("cashbagheld", {

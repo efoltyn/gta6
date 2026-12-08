@@ -239,19 +239,27 @@
     k.box(x - 0.05, y + 0.17, z + 0.132, 0.12, 0.05, 0.004, 0x3adf6a, "glow");
     for (let i = 0; i < 3; i++) k.box(x + 0.06 + i * 0.03, y + 0.17, z + 0.133, 0.02, 0.02, 0.006, 0x4b525a, "solid");
   };
-  // a canvas money bag: a full sack, a tied neck, a lead seal
+  // a canvas money bag: weighted flat-bottomed treasury sack, bank stripe,
+  // gathered pleated neck, twin twine wrap, lead security seal and manifest tag
   K.moneyBag = function (k, x, y, z, s) {
     s = s || 1;
-    k.sphere(x, y + 0.13 * s, z, 0.15 * s, 0xb9ab8a, "solid", 1, 0.9, 0.85);
-    k.cyl(x, y + 0.28 * s, z, 0.03 * s, 0.07 * s, 0.09 * s, 0xb9ab8a, "solid", 0, 0, 0, 8);
-    k.cyl(x, y + 0.34 * s, z, 0.06 * s, 0.035 * s, 0.05 * s, 0xa99b7a, "solid", 0, 0, 0, 8);
-    k.torus(x, y + 0.3 * s, z, 0.036 * s, 0.008 * s, 0x6b4a2a, "solid", Math.PI / 2, 0, 0, null, 10);
-    k.box(x + 0.05 * s, y + 0.27 * s, z + 0.03 * s, 0.03 * s, 0.03 * s, 0.006, 0x7d8188, "metal");
+    const DUCK = 0xc2b394, DUCKD = 0xa89878;
+    k.cyl(x, y + 0.025 * s, z, 0.162 * s, 0.142 * s, 0.05 * s, DUCKD, "solid", 0, 0, 0, 14);
+    k.sphere(x, y + 0.145 * s, z, 0.165 * s, DUCK, "solid", 1.0, 0.86, 0.92);
+    k.cyl(x, y + 0.135 * s, z, 0.166 * s, 0.168 * s, 0.022 * s, NAVY, "solid", 0, 0, 0, 16);
+    k.cyl(x, y + 0.275 * s, z, 0.042 * s, 0.115 * s, 0.105 * s, DUCK, "solid", 0, 0, 0, 12);
+    k.cyl(x, y + 0.355 * s, z, 0.078 * s, 0.042 * s, 0.07 * s, DUCKD, "solid", 0, 0, 0, 12);
+    k.torus(x, y + 0.312 * s, z, 0.045 * s, 0.0085 * s, 0x6b4a2a, "solid", Math.PI / 2, 0, 0, null, 12);
+    k.torus(x, y + 0.324 * s, z, 0.046 * s, 0.0075 * s, 0x5c3e22, "solid", Math.PI / 2, 0.08, 0, null, 12);
+    k.cyl(x + 0.05 * s, y + 0.27 * s, z + 0.045 * s, 0.013 * s, 0.013 * s, 0.007, 0x7d8188, "metal", Math.PI / 2, 0, 0, 10);
+    k.box(x + 0.015 * s, y + 0.245 * s, z + 0.075 * s, 0.045 * s, 0.072 * s, 0.004, PAPER, "solid", 0.22, 0.2, 0);
   };
   // ---- THE COUNTING TABLE of the cash room --------------------------------
   // A steel table with an undershelf, the note counter, strapped bundles in
   // rows, a coin tray, a scale, and sealed bags waiting underneath.
-  K.countTable = function (k, L) {
+  // Pass opts.liveBags = true when the caller spawns real pickupable CBZ.cashBags
+  // on the lower shelf instead of baking static decoration sacks.
+  K.countTable = function (k, L, opts) {
     L = L || 2.0;
     k.box(0, 0.885, 0, L, 0.03, 0.8, 0xb9bfc4, "metal");
     k.box(0, 0.86, 0, L - 0.04, 0.03, 0.76, 0x8e949a, "solid");
@@ -268,7 +276,9 @@
     for (let i = 0; i < 5; i++) k.cyl(L / 2 - 0.47 + i * 0.066, 0.94, 0.05, 0.026, 0.026, 0.06 + (i % 3) * 0.02, i % 2 ? 0xb87333 : 0xc9cdd2, "metal", 0, 0, 0, 10);
     k.box(L / 2 - 0.34, 0.92, -0.26, 0.24, 0.04, 0.2, 0x3a3e44, "solid");                // scale
     k.box(L / 2 - 0.34, 0.946, -0.26, 0.2, 0.01, 0.16, 0xb9bfc4, "metal");
-    for (let i = 0; i < 3; i++) K.moneyBag(k, -L / 2 + 0.45 + i * 0.42, 0.21, 0.02 * (i - 1), 0.95);
+    if (!(opts && opts.liveBags)) {
+      for (let i = 0; i < 3; i++) K.moneyBag(k, -L / 2 + 0.45 + i * 0.42, 0.21, 0.02 * (i - 1), 0.95);
+    }
   };
 
   // ---- THE CASH CART: a caged trolley on four castors ---------------------

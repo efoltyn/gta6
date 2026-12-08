@@ -1003,6 +1003,10 @@
       group: group, x0: IX0, x1: IX1, z0: IZ0, z1: IZ1, fy: fy, wall: WALL, gy: oy,
       counter: { x: CTX, z: CTZ, w: 0.8, d: 3.0 },
       register: { x: CTX + 0.02, y: CTOP + 0.1, z: RZ },
+      drawer: (function () {
+        const w = toW(CTX + 0.22, RZ);
+        return { x: w[0], y: oy + CTOP + 0.05, z: w[1], outX: cs, outZ: -sn, width: 0.42, height: 0.10, depth: 0.36 };
+      })(),
       // under the counter at its far end from the till, its door on the
       // clerk's side (it stood against the back wall in the clerk's corner,
       // facing the glass front and the forecourt, and in the way into the

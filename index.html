@@ -555,7 +555,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -1030,7 +1030,7 @@ document.body.appendChild(b);}}catch(e){}})();
      drops on the pavement. Needs THREE + actorweapons + materials, all
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
-<script src="src/city/itemassets.js?v=icon1028"></script>
+<script src="src/city/itemassets.js?v=icon1028+regbag1208"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads
@@ -1079,7 +1079,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
-<script src="src/systems/fpsmode.js?v=look1123+flash1206+beach1207"></script>
+<script src="src/systems/fpsmode.js?v=look1123+flash1206+beach1207+regbag1208"></script>
 <script src="src/systems/gunfx.js?v=canvas1029+plume1206b"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
 
@@ -1266,7 +1266,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1816,12 +1816,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=mrg10200048+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=iphone1201+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=walkin1206b"></script>
-<script src="src/city/shops.js?v=nopanel1122+safe1203+civ3"></script>
+<script src="src/city/shops.js?v=nopanel1122+safe1203+civ3+regbag1208"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=hostage1207"></script>
-<script src="src/city/gunstore.js?v=iphone1201c+ts3"></script>
+<script src="src/city/gunstore.js?v=iphone1201c+ts3+regbag1208"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
@@ -1921,7 +1921,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with real per-segment limits it wins automatically with no edit here.
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <script src="src/city/carcluster.js?v=speedunit1"></script>
-<script src="src/city/interact.js?v=kosecurity1207"></script>
+<script src="src/city/interact.js?v=kosecurity1207+regbag1208"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
 <script src="src/city/orders.js?v=kosecurity1207"></script>
@@ -1956,12 +1956,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <script src="src/city/zillow.js?v=nopanel1122+civ3"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
-<script src="src/city/bank.js?v=plan1205+phone3"></script>
+<script src="src/city/bank.js?v=plan1205+phone3+regbag1208"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
      and belts, the writing stand, waiting seats, staff desks, cabinets, the
      cash cart, the counting table, safe deposit boxes, the rate board. Drawn
      into the store fixture kit (gunstore.js) by bank.js, at call time. -->
-<script src="src/city/bank_fitout.js?v=plan1205"></script>
+<script src="src/city/bank_fitout.js?v=plan1205+regbag1208"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
@@ -1990,7 +1990,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a use (city/bank.js citySafe); the loan shark's office and his collectors
      (CBZ.loanShark, the demand ladder). After bank.js, island_venue.js,
      interactions.js and island_shops.js (whose counters it gives a till). -->
-<script src="src/city/islandmoney.js?v=mislesostutte+l3d3"></script>
+<script src="src/city/islandmoney.js?v=mislesostutte+l3d3+regbag1208"></script>
 <!-- THE ISLES' CIVIC WAVE: the fit-out kit (world/island_fitkit.js: one merge per
      room, the exec floor's pieces, signs), the motel and the used car lot as
      built places (world/island_lots.js, called by disaster_arena.js's build),
@@ -2027,7 +2027,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_work.js?v=fixB2+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
-<script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3"></script>
+<script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
 <script src="src/city/park_kit.js?v=civic1206"></script>
 <!-- the seats of power, inside: gov_rooms.js is the civic rooms' furniture built from its parts (members' desks, the
@@ -2120,7 +2120,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=nopanel1122+safe1203"></script>
+<script src="src/city/racket.js?v=nopanel1122+safe1203+regbag1208"></script>
 <script src="src/city/stickup.js?v=c1122"></script>
 <script src="src/city/aim_dossier.js?v=notag1122"></script>
 <script src="src/city/millionaires.js?v=hostage1207"></script>
@@ -2202,7 +2202,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
      die. Needs economy/worldstate/combat/fpsmode/death.js, loaded above. -->
-<script src="src/city/inventory.js?v=nopanel1122+arms1208"></script>
+<script src="src/city/inventory.js?v=nopanel1122+arms1208+regbag1208"></script>
 <!-- THE PHONE: a real handset in your hand, one for every Gang City player.
      phone_apps.js is what it does (News is NEWS ONE's store, Calls are real
      people running real verbs, Holler is the social feed where a post is the
@@ -2939,7 +2939,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/building_dress.js?v=roof1-st1+bld1122b+roof1206"></script>
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f+nat3"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
-<script src="src/core/viewscope.js?v=merge1014c"></script>
+<script src="src/core/viewscope.js?v=merge1014c+regbag1208"></script>
 <script src="src/core/losgrid.js?v=opensea1029-ph7"></script>
 <script src="src/core/staticfreeze.js?v=sf1"></script>
 <script src="src/systems/settings.js?v=nodash1"></script>

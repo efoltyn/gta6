@@ -4342,6 +4342,11 @@
           if (ddx * ddx + ddy * ddy + ddz * ddz < 0.95 * 0.95) glassPockSuppress = true;
         }
       }
+      // Shooting a shop cash register pops its cash drawer open showing the bills inside.
+      if (!w.nonlethal && CBZ.cityRegisters && CBZ.cityRegisters.hitRay) {
+        const rReach = (segReach != null ? segReach + 0.5 : (hit.dist != null ? hit.dist + 0.5 : w.range)) + 0.5;
+        CBZ.cityRegisters.hitRay(origin.x, origin.y, origin.z, shotDir.x, shotDir.y, shotDir.z, rReach);
+      }
       if (hit.actor) {
         acc.hitSomething = true;
         const r = gunHit(hit, w, shotDir);

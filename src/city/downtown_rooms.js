@@ -95,6 +95,13 @@
     L.box(0, D / 2 + 0.025, 0, len + 0.04, 0.1, 0.012, 0x2a2c30); L.box(0, D / 2 + 0.025, 0.62, len + 0.04, 0.05, 0.012, band);
     const tr = (o.till || -1) * min(0.7, len / 2 - 0.4);                    // the till's end (the hot case stands at the other)
     L.box(tr, -0.05, 1.24, 0.42, 0.1, 0.4, 0x2a2d31); L.box(tr, -0.05, 1.343, 0.36, 0.006, 0.3, 0x3a3e44);                 // the cash drawer
+    if (CBZ.cityRegisterPoint && L.P && L.P.B && L.P.F) {
+      const a0 = L.a(tr, -0.25), v0 = L.v(tr, -0.25);
+      const a1 = L.a(tr, -1.25), v1 = L.v(tr, -1.25);
+      const x0 = L.P.B.ox + L.P.X(a0, v0), z0 = L.P.B.oz + L.P.Z(a0, v0);
+      const ox = L.P.X(a1, v1) - L.P.X(a0, v0), oz = L.P.Z(a1, v1) - L.P.Z(a0, v0);
+      CBZ.cityRegisterPoint(x0, L.P.fy + 1.29, z0, ox, oz, { width: 0.42, height: 0.10, depth: 0.36 });
+    }
     L.box(tr, -0.18, 1.34, 0.05, 0.18, 0.05, 0x3a3e44); L.box(tr, -0.18, 1.5, 0.36, 0.25, 0.035, 0x1d1f22);                 // stem, screen
     L.box(tr, -0.2, 1.52, 0.31, 0.2, 0.006, 0x9ec3d4, { glow: true });
     L.box(tr + 0.34, -0.1, 1.24, 0.15, 0.13, 0.2, 0x34383e); L.box(tr + 0.34, -0.02, 1.37, 0.08, 0.004, 0.06, 0xf4f2ea);       // receipt printer

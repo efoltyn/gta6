@@ -94,12 +94,12 @@
     const _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
     const KEEP = { position: 1, normal: 1, uv: 1 };
 
-    function Kit() { this.F = new THREE.Matrix4(); this.parts = {}; this.yaw = 0; this.ox = 0; this.oz = 0; }
+    function Kit() { this.F = new THREE.Matrix4(); this.parts = {}; this.yaw = 0; this.ox = 0; this.oy = 0; this.oz = 0; }
     // local frame: origin (x, y, z) and a yaw about +Y
     Kit.prototype.frame = function (x, y, z, yaw) {
       this.F.makeRotationY(yaw || 0);
       this.F.setPosition(x || 0, y || 0, z || 0);
-      this.yaw = yaw || 0; this.ox = x || 0; this.oz = z || 0;
+      this.yaw = yaw || 0; this.ox = x || 0; this.oy = y || 0; this.oz = z || 0;
       return this;
     };
     // frame-local (x, z) → world {x, z}
@@ -353,6 +353,11 @@
       kit.box(x + 0.27, top + 0.114, zc + 0.03, 0.08, 0.002, 0.03, 0xf4f2ea, "solid", -0.6);
       kit.box(x + 0.1, top - 0.1, -D / 2 - 0.033, 0.44, 0.11, 0.02, 0x2a2c30);           // cash drawer
       kit.box(x + 0.1, top - 0.1, -D / 2 - 0.045, 0.12, 0.012, 0.012, 0xb4b8bd, "metal");
+      if (CBZ.cityRegisterPoint) {
+        const wd = kit.world(x + 0.1, -D / 2 - 0.033);
+        const sn = Math.sin(kit.yaw), cs = Math.cos(kit.yaw);
+        CBZ.cityRegisterPoint(wd.x, (kit.oy || 0) + top - 0.1, wd.z, -sn, -cs, { width: 0.44, height: 0.11, depth: 0.34, underCounter: true });
+      }
       const cx = x - 0.34, cz = D / 2 - 0.1;                                            // card reader
       kit.box(cx, top + 0.01, cz, 0.09, 0.02, 0.1, 0x1c1e22);
       kit.box(cx, top + 0.045, cz + 0.01, 0.075, 0.03, 0.15, 0x24262a, "gloss", -0.35);

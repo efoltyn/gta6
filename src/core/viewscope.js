@@ -133,6 +133,10 @@
         if (o.children.length) o.traverse(function (x) { if (x.isLight) b.lit = true; });
         if (o.frustumCulled === false) b.loose = true;
         // O(1): batch.js/buildings.js already computed these spheres.
+        // Ensure freshly-spawned meshes added to arena.root (like cash bags or
+        // dropped props) have their current matrixWorld before caching bounds —
+        // otherwise identity matrixWorld caches them permanently at (0, 0, 0)!
+        o.updateMatrixWorld(true);
         if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
         const s = o.geometry.boundingSphere;
         if (!s) b.dyn = true;
