@@ -147,7 +147,8 @@
     if (!R) {
       R = a._vt = {
         a, blood: 1, bleeds: [], daze: 0, brain: 0, koT: 0, koN: 0, groggyT: 0, stumbleT: 0,
-        tasedT: 0, collapsed: false, critical: false, riseT: 0, dead: false, lastHitT: -1e9,
+        tasedT: 0, collapsed: false, critical: false, riseT: 0, critDownT: -1, colDownT: -1, colCD: 0, critUsedT: 0,
+        dead: false, lastHitT: -1e9,
         riddle: 0, riddleT: 0, band: null, wraps: [], faceHits: 0, faceT: 0,
         cause: "", by: null, live: false, holdKo: false,
       };
@@ -269,8 +270,9 @@
     o = o || {};
     if (isPlayer(a)) {
       const h = hook("playerDown");
-      if (h) { try { h(true, { secs, cause: o.cause || "", conscious: !!conscious, by: o.by || null }); } catch (e) { /* game hook */ } }
-      else if (CBZ.player) CBZ.player.stun = Math.max(CBZ.player.stun || 0, Math.min(secs, 3));
+      const pSecs = mode() === "escape" ? secs : Math.min(secs || 2.5, 4.0);
+      if (h) { try { h(true, { secs: pSecs, cause: o.cause || "", conscious: !!conscious, by: o.by || null }); } catch (e) { /* game hook */ } }
+      else if (CBZ.player) CBZ.player.stun = Math.max(CBZ.player.stun || 0, Math.min(pSecs, 3));
       return;
     }
     const hh = hook("hold");
@@ -352,8 +354,10 @@
     const zm = ZONE_BLUNT[zone] != null ? ZONE_BLUNT[zone] : 0.5;
     const wm = WEAPON_BLUNT[o.weapon || "fist"] || 1;
     const tough = a.ratings && a.ratings.toughness > 0 ? 0.8 + a.ratings.toughness / 250 : 1;
+    const pl = isPlayer(a);
     const power = o.power != null ? o.power : 0.6;
-    const hit = power * zm * wm * K.DAZE_SCALE * (o.heavy ? 1.25 : 1) * (o.mul != null ? o.mul : 1) / tough;
+    let hit = power * zm * wm * K.DAZE_SCALE * (o.heavy ? 1.25 : 1) * (o.mul != null ? o.mul : 1) / tough;
+    if (pl) hit *= 0.55; // player stays on their feet through ordinary brawls instead of dropping in 2 punches
     R.lastHitT = clock;
     if (o.by) R.by = o.by;
     if (R.band) cancel(R);
@@ -363,28 +367,35 @@
     // HE IS ALREADY OUT: every blow now is damage to a man who cannot defend
     // himself. That is the only way fists kill, and it takes a long time.
     if (R.koT > 0 || R.collapsed || R.critical) {
-      R.brain += hit * 1.6 + (zone === "head" || zone === "jaw" ? 0.08 : 0.02);
-      if (R.koT > 0) R.koT = Math.max(R.koT, 8);
+      R.brain += hit * (pl ? 0.9 : 1.6) + (zone === "head" || zone === "jaw" ? 0.08 : 0.02);
+      // NPCs stay out longer when beaten on the ground; NEVER endlessly reset the player's KO timer to 8s
+      if (R.koT > 0 && !pl) R.koT = Math.max(R.koT, 8);
       if (R.brain >= K.BRAIN_DEAD) { kill(a, "beaten to death", { by: o.by, melee: "blunt", fromX: o.fromX, fromZ: o.fromZ }); return "dead"; }
       return "ko";
     }
     R.brain += hit * 0.06;
     R.daze += hit;
-    if (R.groggyT > 0) R.daze += hit * 0.3;                 // a man still groggy goes back out easily
+    if (R.groggyT > 0 && !pl) R.daze += hit * 0.3;          // an NPC still groggy goes back out easily
+    if (pl && CBZ.player && (CBZ.player._kdGrace || 0) > 0) {
+      R.daze = Math.min(R.daze, 0.85);
+      return hit >= 0.22 ? "stagger" : "none";
+    }
     const head = zone === "jaw" || zone === "head" || zone === "neck";
     let out = false;
     if (R.daze >= K.DAZE_KO) out = true;
-    else if (head && hit >= 0.25) {
-      const p = clamp01((R.daze - 0.5) * 1.5) * (zone === "jaw" ? 1 : 0.6);
+    else if (head && hit >= (pl ? 0.32 : 0.25)) {
+      const p = clamp01((R.daze - (pl ? 0.78 : 0.5)) * 1.5) * (zone === "jaw" ? 1 : 0.6);
       if (rng() < p) out = true;
     }
     if (out) {
-      const secs = (K.KO_MIN + rng() * (K.KO_MAX - K.KO_MIN)) * (1 + 0.35 * Math.min(3, R.koN));
+      const secs = pl
+        ? (2.2 + rng() * 1.3)                               // playable KO recovery for the player (2.2-3.5 s)
+        : (K.KO_MIN + rng() * (K.KO_MAX - K.KO_MIN)) * (1 + 0.35 * Math.min(3, R.koN));
       goKo(a, R, secs, o);
       return "ko";
     }
     // a heavy one on a man already rocked puts him on the floor for a count
-    if (hit >= 0.28 && R.daze >= 0.62 && (o.heavy || zone === "jaw")) return "knockdown";
+    if (hit >= (pl ? 0.32 : 0.28) && R.daze >= (pl ? 0.78 : 0.62) && (o.heavy || zone === "jaw")) return "knockdown";
     if (hit >= 0.22) return "stagger";
     return "none";
   };
@@ -453,12 +464,14 @@
   };
 
   function goKo(a, R, secs, o) {
-    R.koT = secs; R.koN++;
-    R.daze = 0.55;
+    const pl = isPlayer(a);
+    R.koT = pl ? Math.min(secs, 4.0) : secs;
+    R.koN++;
+    R.daze = pl ? 0.2 : 0.55;
     R.groggyT = 0;
     if (R.band) cancel(R);
     wake(R);
-    fallDown(a, secs, o, false);
+    fallDown(a, R.koT, o, false);
   }
   VT.ko = function (a, secs, o) {
     a = real(a); if (!a || deadOf(a)) return false;
@@ -635,9 +648,17 @@
     }
     // THE GAME'S HP RAN OUT but nothing vital was hit: he goes down, awake,
     // bleeding hard. Someone gets to him in time, or he bleeds out there.
+    // For the player in open modes (city/survival/gungame), hold a short knockdown
+    // beat (2.5 s) rather than stranding them immobile on the floor for minutes.
     if (o.critical && !R.critical) {
       R.critical = true;
-      fallDown(a, 9999, o, true);
+      if (isPlayer(a) && mode() !== "escape") {
+        R.critDownT = 2.5;
+        R.critUsedT = 16;
+        fallDown(a, 2.5, o, true);
+      } else {
+        fallDown(a, 9999, o, true);
+      }
       res.outcome = "down";
     } else if (R.critical) res.outcome = "down";
     return res;
@@ -733,7 +754,7 @@
     if (isPlayer(B.medic) && B.roll) addRolls(-1);
     addWrap(R, b, !B.roll);
     // a man who was down and is no longer pouring gets up in a while
-    if (R.critical && rateOf(R) < 0.004) { R.critical = false; R.riseT = 6; }
+    if (R.critical && rateOf(R) < 0.004) { R.critical = false; R.critDownT = -1; R.riseT = isPlayer(R.a) ? 1.2 : 6; }
   }
 
   /* A FULL DRESSING (a medkit, a hospital, a night in bed): every open hole
@@ -967,7 +988,8 @@
     }
     if (R.dead || deadOf(a)) return r;
     R.blood -= r * dt;
-    if (r < 0.0004 && R.blood < 1) R.blood = Math.min(1, R.blood + K.REGEN * dt);
+    const regenRate = isPlayer(a) ? (r < 0.0008 ? K.REGEN * 12 : 0) : (r < 0.0004 ? K.REGEN : 0);
+    if (regenRate > 0 && R.blood < 1) R.blood = Math.min(1, R.blood + regenRate * dt);
     return r;
   }
   function safe(R) {
@@ -990,16 +1012,31 @@
     R.daze = Math.max(0, R.daze - K.DAZE_DECAY * dt);
     if (R.tasedT > 0) R.tasedT = Math.max(0, R.tasedT - dt);
 
+    const pl = isPlayer(a);
+    const openPlayer = pl && mode() !== "escape";
+    if (R.colCD > 0) R.colCD = Math.max(0, R.colCD - dt);
+    if (R.critUsedT > 0) R.critUsedT = Math.max(0, R.critUsedT - dt);
     // bled out
     if (R.blood < K.BLOOD_DEAD) { kill(a, R.cause === "stabbed" ? "stabbed" : "bled out", { by: R.by }); return true; }
     // blood collapse: unconscious, and held there until the blood comes back
-    if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE) {
+    // (for the player in open modes, a brief collapse beat so blood loss can't softlock them for minutes)
+    if (!R.collapsed && R.blood < K.BLOOD_COLLAPSE && !(openPlayer && R.colCD > 0)) {
       R.collapsed = true;
       if (R.band) cancel(R);
-      fallDown(a, 9999, _bo, false);
-    } else if (R.collapsed && R.blood > K.BLOOD_WAKE && r < 0.001) {
-      R.collapsed = false;
-      if (!(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = K.GROGGY * 1.5; }
+      if (openPlayer) { R.colDownT = 2.8; fallDown(a, 2.8, _bo, false); }
+      else fallDown(a, 9999, _bo, false);
+    } else if (R.collapsed) {
+      if (openPlayer) {
+        if (R.colDownT < 0) R.colDownT = 2.8;
+        R.colDownT -= dt;
+        if (R.colDownT <= 0 || (R.blood > K.BLOOD_WAKE && r < 0.001)) {
+          R.collapsed = false; R.colDownT = -1; R.colCD = 14;
+          if (!(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = 4; }
+        }
+      } else if (R.blood > K.BLOOD_WAKE && r < 0.001) {
+        R.collapsed = false;
+        if (!(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = K.GROGGY * 1.5; }
+      }
     }
     // the blunt KO runs out: he comes to, groggy
     if (R.koT > 0) {
@@ -1007,18 +1044,24 @@
       if (R.koT <= 0) {
         R.koT = 0;
         if (!R.collapsed && !R.critical) {
-          R.groggyT = K.GROGGY;
+          R.groggyT = pl ? 4 : K.GROGGY;
           // the fall's own clock was given the same duration; make sure he rises
           getUp(a);
         }
       }
     }
+    // critical in open modes: short knockdown beat, then let the player scramble up (still bleeding/low HP)
+    if (openPlayer && R.critical) {
+      if (R.critDownT < 0) R.critDownT = 2.5;
+      R.critDownT -= dt;
+      if (R.critDownT <= 0) { R.critical = false; R.critDownT = -1; R.riseT = 0; R.groggyT = 4; }
+    }
     // critical but the bleeding has stopped on its own (clotted, or every hole
     // too small to wrap): nothing left to bandage, so nothing would ever lift
     // the flag. He gets himself up in a while, the same as a wrapped man.
-    if (R.critical && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.riseT = 6; }
+    if (R.critical && !R.band && r < 0.0012 && !R.collapsed && !(R.koT > 0)) { R.critical = false; R.critDownT = -1; R.riseT = pl ? 1.2 : 6; }
     // critical and wrapped: he gets himself up after a while
-    if (R.riseT > 0) { R.riseT -= dt; if (R.riseT <= 0 && !R.collapsed && !(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = K.GROGGY; } }
+    if (R.riseT > 0) { R.riseT -= dt; if (R.riseT <= 0 && !R.collapsed && !(R.koT > 0) && !R.critical) { getUp(a); R.groggyT = pl ? 4 : K.GROGGY; } }
     // groggy: a stumble now and then
     if (R.groggyT > 0) {
       R.groggyT = Math.max(0, R.groggyT - dt);
@@ -1070,8 +1113,26 @@
       if (down && CBZ.player && !hook("playerDown")) CBZ.player.stun = Math.max(CBZ.player.stun || 0, 0.3);
     }
     return r > 0.0002 || R.koT > 0 || R.collapsed || R.critical || R.groggyT > 0 || R.tasedT > 0 || !!R.band || !!R.medicOf ||
-      R.blood < 1 || R.daze > 0.01 || R.riseT > 0 || R.bleeds.length > 0;
+      R.blood < 1 || R.daze > 0.01 || R.riseT > 0 || R.colCD > 0 || R.critUsedT > 0 || R.bleeds.length > 0;
   }
+  // active get-up input from physics.js (holding Space/WASD speeds up player recovery)
+  VT.nudgeUp = function (a, extraDt) {
+    if (!isPlayer(a) || !(extraDt > 0)) return false;
+    const R = peek(a);
+    if (!R || R.dead || deadOf(a)) return false;
+    let moved = false;
+    if (R.koT > 0) { R.koT = Math.max(0.001, R.koT - extraDt); moved = true; }
+    if (R.riseT > 0) { R.riseT = Math.max(0.001, R.riseT - extraDt); moved = true; }
+    if (mode() !== "escape") {
+      if (R.critical && R.critDownT > 0) { R.critDownT = Math.max(0, R.critDownT - extraDt); moved = true; }
+      if (R.collapsed && R.colDownT > 0) { R.colDownT = Math.max(0, R.colDownT - extraDt); moved = true; }
+    }
+    return moved;
+  };
+  VT.recentCritical = function (a) {
+    const R = peek(a);
+    return !!(R && R.critUsedT > 0);
+  };
   /* ---- THE HURT BODY: what his open holes do to how he stands and moves,
      handed to the rig every tick (entities/meleeposes.js hurtPose reads
      ch._hurt): a hand pressed on a hole in the trunk and the hunch over it,

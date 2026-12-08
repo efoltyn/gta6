@@ -937,7 +937,11 @@
       P.driving = false; P._vehicle = null; P._death = null;
       P.captureState = "normal"; P.captureT = 0;
       P.stamina = CBZ.CITY.staminaMax; P.sprint = false; P.crouch = false;
-      if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; }
+      if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
+      P._offFeetT = 0; P._kdGrace = 0;
+      if (CBZ.playerChar.fall) { CBZ.playerChar.fall.on = false; CBZ.playerChar.fall.phase = ""; CBZ.playerChar.fall.hold = false; }
+      CBZ.playerChar.koPose = false; CBZ.playerChar.koT = 0;
+      CBZ.playerChar._mMy = CBZ.playerChar._mMz = CBZ.playerChar._mMx = CBZ.playerChar._mMr = 0;
       if (CBZ.playerChar.cuffed) CBZ.playerChar.cuffed = false;
       CBZ.playerChar.group.visible = true;
       CBZ.playerChar.group.position.copy(P.pos);

@@ -3004,18 +3004,37 @@
       }
       if (ph.down > 0) {
         if (player._traversal || player._traverseSurface) cancelTraversal(player, playerChar, false);
-        ph.down -= dt;
+        ph._downEl = (ph._downEl || 0) + dt;
+        const pushUp = !!(keys[" "] || keys["w"] || keys["a"] || keys["s"] || keys["d"]);
+        const downRate = (pushUp && ph._downEl > 0.35) ? 2.4 : 1.0;
+        ph.down -= dt * downRate;
+        if (pushUp && ph._downEl > 0.45 && CBZ.vitals && CBZ.vitals.nudgeUp) CBZ.vitals.nudgeUp(player, dt * 1.4);
         player.speed = 0; player.crouch = false; stanceReset();
         player.vy -= T.gravity * dt; player.pos.y += player.vy * dt; clampCeiling(player);
         const fl = walkGroundAt(player.pos.x, player.pos.z, player.pos.y);
         if (player.pos.y <= fl) { player.pos.y = fl; player.vy = 0; }
         if (Math.abs(ph.kx) > 0.02 || Math.abs(ph.kz) > 0.02) { player.pos.x += ph.kx * dt; player.pos.z += ph.kz * dt; const d = Math.pow(0.0009, dt); ph.kx *= d; ph.kz *= d; }
         resolveCollisions();
-        playerChar.group.position.copy(player.pos);
-        playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, -Math.PI / 2, 10, dt); // on your back
+        const rigFall = !!(playerChar.fall && playerChar.fall.on);
+        if (rigFall) {
+          playerChar.group.position.copy(player.pos);
+          if (playerChar.group.rotation.x) playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, 0, 10, dt);
+          if (playerChar.group.rotation.z) playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, 0, 10, dt);
+        } else {
+          playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, -Math.PI / 2, 10, dt); // on your back
+          if (playerChar.group.rotation.z) playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, 0, 10, dt);
+          const flat = Math.min(1, Math.abs(playerChar.group.rotation.x) / (Math.PI / 2));
+          playerChar.group.position.set(player.pos.x, player.pos.y + 0.12 * flat, player.pos.z);
+        }
+        if (ph.down <= 0) {
+          ph.down = 0; ph._downEl = 0;
+          player._kdGrace = Math.max(player._kdGrace || 0, 1.8);
+          if (rigFall && !playerChar.fall.dead && CBZ.meleePoses && CBZ.meleePoses.getUp) CBZ.meleePoses.getUp(playerChar);
+        }
         animChar(playerChar, 0, dt);
         return;
       }
+      ph._downEl = 0;
     }
 
     // ---- SURVIVAL death: a dramatic spinning ragdoll launch, then sprawl ----
@@ -3051,9 +3070,14 @@
       // otherwise stay set at whatever value the frame before the knockdown
       // left them and fight the KO pose for the whole ragdoll.
       playerChar.airPose = null; playerChar.landPose = null; player._airT = 0;
-      // cuffed: no hands to push off the floor with, so it takes longer to get up
+      // cuffed: no hands to push off the floor with, so it takes longer to get up;
+      // pressing Space or movement actively helps a conscious player recover
       const CPk = CBZ.cuffedPlayer;
-      if (!player.dead) player.ko = Math.max(0, (player.ko || 0) - dt * (CPk ? CPk.getUpMul(CPk.on()) : 1));
+      const pushUpKo = !!(keys[" "] || keys["w"] || keys["a"] || keys["s"] || keys["d"]);
+      if (!player.dead) {
+        player.ko = Math.max(0, (player.ko || 0) - dt * (CPk ? CPk.getUpMul(CPk.on()) : 1) * (pushUpKo ? 1.8 : 1));
+        if (player.ko <= 0) player._kdGrace = Math.max(player._kdGrace || 0, 1.8);
+      }
       player.speed = 0;
       player.crouch = false; stanceReset();
       player.vy -= T.gravity * dt;
@@ -3106,13 +3130,37 @@
     // get-up after it): the body goes nowhere until the legs are under it.
     // The stun clock used to run out mid get-up and the stick walked a man
     // who was still rising off the floor: the crouched slide across the room.
-    // (a fall some system forgot to release never strands the stick for good:
-    // past half a minute with no capture scene running, the old behaviour)
+    // Active input (Space/WASD) lets a free, conscious player scramble up, and
+    // any orphaned `hold` without an active arrest/capture/vitals-down releases
+    // immediately so the player can never get stuck flat on the floor.
     const pcf = playerChar.fall;
+    const inCapture = !!(player.captureState && player.captureState !== "normal") || !!player._cityArrested || heldNow;
+    const vDownNow = !!(CBZ.vitals && CBZ.vitals.state && CBZ.vitals.state(player) !== "ok");
+    if (pcf && pcf.on && !player.dead && !inCapture && !vDownNow) {
+      if (pcf.hold && !pcf.dead && !playerChar.koPose && !(playerChar.koT > 0)) pcf.hold = false;
+      const pushUpFall = !!(keys[" "] || keys["w"] || keys["a"] || keys["s"] || keys["d"]);
+      if (pcf.phase === "down" && !pcf.hold && pushUpFall && (pcf.t || 0) > 0.35) {
+        if (CBZ.meleePoses && CBZ.meleePoses.getUp) CBZ.meleePoses.getUp(playerChar);
+        else pcf.t += dt * 2;
+      }
+    }
+    const wasOffFeet = (player._offFeetT || 0) > 0;
     player._offFeetT = pcf && pcf.on ? (player._offFeetT || 0) + dt : 0;
-    const offFeet = !!(pcf && pcf.on) && (player._offFeetT < 30 ||
-      !!(player.captureState && player.captureState !== "normal"));
+    if (pcf && pcf.on && !player.dead && !inCapture && !vDownNow) {
+      if (player._offFeetT > 4.5 && pcf.phase !== "getup") {
+        pcf.hold = false;
+        if (CBZ.meleePoses && CBZ.meleePoses.getUp) CBZ.meleePoses.getUp(playerChar);
+        else { pcf.on = false; pcf.phase = ""; }
+      } else if (player._offFeetT > 7.5) {
+        pcf.on = false; pcf.phase = ""; pcf.hold = false;
+        playerChar._mMy = playerChar._mMz = playerChar._mMx = playerChar._mMr = 0;
+        player._offFeetT = 0;
+      }
+    }
+    if (wasOffFeet && !(pcf && pcf.on)) player._kdGrace = Math.max(player._kdGrace || 0, 1.8);
+    const offFeet = !!(pcf && pcf.on) && (player._offFeetT < 8 || inCapture || vDownNow);
     if (offFeet) mx = mz = 0;
+    else if (player._kdGrace > 0) player._kdGrace = Math.max(0, player._kdGrace - dt);
     const stunned = player.stun > 0 || !!player._cityArrested || heldNow || offFeet;
     // the melee hit reaction (systems/combat.js playerHitReact): a beat of
     // slow, not a lock — you keep the controls while a fist rocks you
@@ -3464,7 +3512,9 @@
       if (Math.abs(stepLag) < 0.004 || !player.grounded) stepLag = 0;
       player._stepLag = stepLag;
     }
-    playerChar.group.position.set(player.pos.x, player.pos.y - sink * proneB - stepLag, player.pos.z);
+    const flatLift = (playerChar.fall && playerChar.fall.on) ? 0
+      : 0.12 * Math.min(1, Math.max(Math.abs(playerChar.group.rotation.x), Math.abs(playerChar.group.rotation.z)) / (Math.PI / 2));
+    playerChar.group.position.set(player.pos.x, player.pos.y - sink * proneB - stepLag + flatLift, player.pos.z);
     // (not while a blow is in flight: the strike is turning him to face the
     // man it is thrown at, systems/verbs_strike.js; the stick has him back
     // when the hand or the foot is home)
@@ -3486,8 +3536,15 @@
     playerChar.slidePose = sliding;
     playerChar.pronePose = !!player.prone;
     playerChar.group.scale.y += (1 - playerChar.group.scale.y) * (1 - Math.pow(0.001, fdt));
-    // get back up after a knockdown (ease the fall-over rotation out)
-    if (playerChar.group.rotation.x) playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, 0, 9, fdt);
+    // get back up after a knockdown or KO (ease both pitch and side-roll back to upright)
+    if (playerChar.group.rotation.x) {
+      playerChar.group.rotation.x = CBZ.damp(playerChar.group.rotation.x, 0, 10, fdt);
+      if (Math.abs(playerChar.group.rotation.x) < 0.005) playerChar.group.rotation.x = 0;
+    }
+    if (playerChar.group.rotation.z) {
+      playerChar.group.rotation.z = CBZ.damp(playerChar.group.rotation.z, 0, 10, fdt);
+      if (Math.abs(playerChar.group.rotation.z) < 0.005) playerChar.group.rotation.z = 0;
+    }
     // (the speed the root is really making: told the stick's, the legs of a
     // body easing to a stop were "carried" and slid, gait.js pre)
     player._velPx = player.pos.x; player._velPz = player.pos.z;

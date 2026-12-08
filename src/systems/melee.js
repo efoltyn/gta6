@@ -336,10 +336,10 @@
     if (Bt.down()) {
       this.combo = null; this.state = "guard";
       if (mine || !o.perform || o.groundAndPound === false) return this.footwork(dt, dist, ux, uz, 1.3, o, target, ring, slot);
-      if (this.gnpLeft == null) this.gnpLeft = 3 + ((this.rng() * (3 + 4 * this.aggr)) | 0);
+      if (this.gnpLeft == null) this.gnpLeft = Bt.isPlayer ? (1 + (this.rng() < 0.35 ? 1 : 0)) : (3 + ((this.rng() * (3 + 4 * this.aggr)) | 0));
       if (this.gnpLeft <= 0 || typeof V.groundStrike !== "function") return this.footwork(dt, dist, ux, uz, 1.3, o, target, ring, slot);
       if (dist > 2.0) { this.goal.on = true; this.goal.x = tp.x; this.goal.z = tp.z; return this.footwork(dt, dist, ux, uz, 1.2, o, target, ring, slot); }
-      if (this.rng() > (1.6 + 2.4 * this.aggr) * dt) return null;
+      if (this.rng() > (Bt.isPlayer ? (0.9 + 1.0 * this.aggr) : (1.6 + 2.4 * this.aggr)) * dt) return null;
       // on his feet over him: some men put the boot in before (or instead
       // of) getting down on him; a kicker mostly does
       if (!this.weapon && typeof V.groundKick === "function" && !(V.mountOf && V.mountOf(a)) && this.rng() < (this.style === "kicker" ? 0.8 : 0.4)) {
@@ -456,10 +456,14 @@
       return this.strikeAct(this.combo[this.ci++], o, target);
     }
     const far = wcls ? rWeap + 0.6 : this.style === "kicker" ? rKick : rJab + 0.55;
-    // a brawler shoots the takedown from outside
-    if (!wcls && this.style === "brawler" && dist > 1.5 && dist < 3.2 && this.stam > 0.4 &&
-        typeof V.tackle === "function" && this.rng() < 0.18 * dt * (0.5 + this.aggr)) {
-      if (V.tackle(a, target, {})) { this.stam -= 0.2; this.thrown++; A.type = "tackle"; return A; }
+    // a brawler shoots the takedown from outside (rate-limited against the player so brawlers don't spam tackles)
+    const pTackleOk = !Bt.isPlayer || !(CBZ.player && ((CBZ.player._kdGrace || 0) > 0 || (CBZ.player._tackleCD || 0) > (CBZ.now || 0)));
+    if (!wcls && this.style === "brawler" && pTackleOk && dist > 1.5 && dist < 3.2 && this.stam > 0.4 &&
+        typeof V.tackle === "function" && this.rng() < (Bt.isPlayer ? 0.05 : 0.18) * dt * (0.5 + this.aggr)) {
+      if (V.tackle(a, target, {})) {
+        if (Bt.isPlayer && CBZ.player) CBZ.player._tackleCD = (CBZ.now || 0) + 12000;
+        this.stam -= 0.2; this.thrown++; A.type = "tackle"; return A;
+      }
     }
     if (dist > far) return this.footwork(dt, dist, ux, uz, rWant, o, target, ring, slot);
     if (this.stam < 0.18 || this.recent() >= MAXN) return this.footwork(dt, dist, ux, uz, rWant + 0.4, o, target, ring, slot);

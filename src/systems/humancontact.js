@@ -202,7 +202,11 @@
   function stability(a, role, speed) {
     let s = 1;
     const P = CBZ.player;
-    if (isPlayer(a)) {
+    const pl = isPlayer(a);
+    if (pl) {
+      // the player keeps athletic footing at normal city run/sprint speeds (5-7 m/s)
+      // so brushing pedestrians or sprinting down a crowded sidewalk staggers instead of pancaking
+      s *= 0.65;
       if (P && (P.crouch || P.prone)) s *= 0.75;
       if (P && P.cuffed) s *= 1.35;
     } else {
@@ -212,9 +216,9 @@
       if (a._frail || a.elderly || a.frail) s *= 1.4;
       if (CBZ.verbs && CBZ.verbs.cuffed) { try { if (CBZ.verbs.cuffed(a)) s *= 1.35; } catch (e) { /* no cuffs */ } }
     }
-    if (speed > 3) s *= 1.1;
+    if (!pl && speed > 3) s *= 1.1;
     if (CBZ.vitals && CBZ.vitals.weak) {
-      try { const w = CBZ.vitals.weak(isPlayer(a) ? realPlayerActor() : a) || 0; s *= 1 + 0.6 * clamp(w, 0, 1); } catch (e) { /* no vitals */ }
+      try { const w = CBZ.vitals.weak(pl ? realPlayerActor() : a) || 0; s *= 1 + (pl ? 0.35 : 0.6) * clamp(w, 0, 1); } catch (e) { /* no vitals */ }
     }
     if (role === "A") s *= 0.72;            // he chose it: shoulder set, weight driving through
     if (held(a)) s *= 1.2;                  // a man over your shoulder: top-heavy
@@ -488,13 +492,14 @@
     if (isP) { if (CBZ.shake) CBZ.shake(clamp(q.v * 0.09, 0.06, 0.42)); breakStride(q.v > 1.6 ? 0.6 : 0.25); }
     if (q.slamOnly) return;                              // already on his way to the floor
     try {
-      if (q.down || q.v >= 3.4) {
+      const pDownWall = isP ? (q.down || q.v >= 4.8) && !(CBZ.player && ((CBZ.player._kdGrace || 0) > 0 || (CBZ.player._phys && (CBZ.player._phys.down > 0 || CBZ.player._phys.air)))) : (q.down || q.v >= 3.4);
+      if (pDownWall) {
         downs++;
         if (sp > 5.5 && CBZ.goreImpact) {
           const p = isP ? CBZ.player.pos : posOf(a);
           if (p) CBZ.goreImpact(p.x + q.dx * 0.3, (p.y || 0) + 1.5, p.z + q.dz * 0.3, { dir: { x: q.dx, y: 0, z: q.dz }, amount: 0.3 + 0.08 * q.v, wall: true });
         }
-        if (V.knockdown) V.knockdown(a, { dir: _wo, power: clamp(q.v / 5, 0.4, 1), travel: 0.28, dur: 1.2 + clamp(q.v - 3, 0, 2) * 0.5, ko: false, noKo: !isP && !koMode(q.m) });
+        if (V.knockdown) V.knockdown(a, { dir: _wo, power: clamp(q.v / 5, 0.4, 1), travel: 0.28, dur: isP ? 0.9 : (1.2 + clamp(q.v - 3, 0, 2) * 0.5), ko: false, noKo: !isP && !koMode(q.m) });
       } else if (q.v >= 1.6) {
         V.react(a, { reaction: "stagger", zone: "head", kind: "cross", dir: _wo, power: clamp(q.v / 4, 0.4, 0.85), stagger: true, mass: 0.5 });
       } else {
@@ -516,14 +521,27 @@
     if (!P || P.dead) return;
     const nx = o.nx || 0, nz = o.nz || 0, dv = o.dv || 0;
     const pa = realPlayerActor(m);
+    const pc = CBZ.playerChar;
+    const alreadyDown = !!(
+      (P._phys && (P._phys.down > 0 || P._phys.air)) ||
+      (P.ko || 0) > 0 ||
+      (pc && pc.fall && pc.fall.on)
+    );
+    // routine person-to-person bumps should stumble rather than flatten the player unless extreme;
+    // never re-knockdown a player who is already down or inside post-getup grace
+    if (tier === DOWN) {
+      if (alreadyDown) return;
+      if ((P._kdGrace || 0) > 0 || (o.source && (o.e || 0) < T_DOWN + 0.6)) tier = STUMBLE;
+    }
     if (tier === BRUSH) {
       kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv * 0.5, nz * dv * 0.5);
       if (dv > 0.7) breakStride(0.12);
       return;
     }
     if (tier === SHOVE || tier === STUMBLE) {
+      if (alreadyDown) return;
       const stumble = tier === STUMBLE;
-      breakStride(stumble ? 0.55 : 0.3);
+      breakStride(stumble ? 0.45 : 0.25);
       // (only a push that is actually moving you its own way can put a wall behind you)
       const pvx = o.vx != null ? o.vx : nx * dv, pvz = o.vz != null ? o.vz : nz * dv;
       if (pvx * nx + pvz * nz > 0.6 && intoWall(pa, P.pos, nx, nz, Math.hypot(pvx, pvz), stumble ? 0.9 : 0.5, false, m)) { if (stumble) dropHeld(pa, 0.4); return; }
@@ -535,7 +553,7 @@
     }
     downs++;
     dropHeld(pa, 1);
-    breakStride(0.6);
+    breakStride(0.5);
     const after = afterDir(o, nx, nz);
     /* IN THE JAIL YOU FELL AS A PLANK. CBZ.body.knockdown on the prison's
        player has no rig fall behind it: the whole group tipped 90 degrees
@@ -546,10 +564,10 @@
     let done = false;
     if (after.speed > 0.8 && intoWall(pa, P.pos, _dir.x, _dir.z, after.speed, after.travel, true, m)) done = true;
     else if (m === "escape" && CBZ.verbs && CBZ.verbs.knockdown) {
-      try { done = !!CBZ.verbs.knockdown(pa, { dir: _dir, power: clamp((o.e || 0) / 4.5, 0.5, 1), travel: after.travel, dur: 0.7 + clamp((o.e || 0) - T_DOWN, 0, 2) * 0.3, ko: false }); } catch (e) { done = false; }
+      try { done = !!CBZ.verbs.knockdown(pa, { dir: _dir, power: clamp((o.e || 0) / 4.5, 0.5, 1), travel: after.travel, dur: 0.65 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25, ko: false }); } catch (e) { done = false; }
     }
     if (!done) {
-      if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(pa, { dir: _dir, force: 3 + dv * 1.4, t: 1.1 + clamp((o.e || 0) - T_DOWN, 0, 2) * 0.3 });
+      if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(pa, { dir: _dir, force: 3 + dv * 1.4, t: 0.9 + clamp((o.e || 0) - T_DOWN, 0, 1.5) * 0.25 });
       else kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv, nz * dv);
     }
     if (CBZ.shake) CBZ.shake(0.3);
@@ -836,6 +854,7 @@
       // the floor, and a running one bowled you into a SECOND knockdown.
       const P = CBZ.player, pc = CBZ.playerChar, f = pc && pc.fall;
       if (!P || P.dead) return !!P;
+      if (P._phys && (P._phys.down > 0 || P._phys.air)) return true;
       return (P.ko || 0) > 0 || !!(f && f.on && f.phase !== "getup");
     }
     if (a.dead || (a.ko || 0) > 0) return true;
@@ -1263,9 +1282,10 @@
           // the foot catches him: a nudge along your stride, harder at a run
           nudge(D, ux, uz, sp < 2.6 ? 1.2 : 2 + sp * 0.5, dp.x, (dp.y || 0) + 0.2, dp.z);
           if (sp < 2.6) continue;                            // a walk steps over
-          // a run: a trip. A stumble most of the time, down now and then
+          // a run: a trip. A stumble most of the time, down now and then for NPCs;
+          // running across a corpse should stumble the player, not face-plant them
           const e = (sp - 2.6) * 0.55 + 1.3;
-          const pd = sp > 5.2 ? 0.14 : 0;
+          const pd = isPlayer(S) ? 0 : (sp > 5.2 ? 0.14 : 0);
           const tier = rng() < pd ? DOWN : (e >= T_STUMBLE ? STUMBLE : SHOVE);
           _ev.mode = m; _ev.nx = ux; _ev.nz = uz; _ev.dv = Math.min(2.4, sp * 0.3); _ev.e = e; _ev.spin = 0; _ev.side = 1; _ev.source = D;
           apply(S, tier, _ev);

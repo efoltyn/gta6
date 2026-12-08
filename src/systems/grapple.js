@@ -102,8 +102,17 @@
     });
   }
   function busy(a) {
-    const p = a._phys; if (!p) return false;
-    if (p.air || p.down > 0 || p.heldBy) return true;
+    if (!a) return false;
+    const o = owner(a);
+    const p = o && o._phys;
+    if (p && (p.air || p.down > 0 || p.heldBy)) return true;
+    if (a.isPlayer) {
+      if (o && (o.ko || 0) > 0) return true;
+      const pc = CBZ.playerChar;
+      if (pc && pc.fall && pc.fall.on) return true;
+      return false;
+    }
+    if (!p) return false;
     // CITY get-up window: a knocked-down body whose timer just expired is still
     // pitched toward flat for a few frames while it stands. Keep it "busy" so
     // city/peds.js move() doesn't reclaim it and pin pos.y to the bare floor
@@ -395,10 +404,22 @@
         // down". Coerce `true` to a full topple+lie+getup beat (1.3s) so a KO from
         // a punch / car bump reads as a real fall, not a 1-frame stumble. Numbers
         // pass through unchanged, so survival/jail callers are unaffected.
-        const kd = o.knockdown === true ? 1.3 : o.knockdown;
-        p.down = Math.max(p.down, kd);
-        p.ddir = Math.atan2(dx, dz);
-        p.shock = Math.max(p.shock, sk + 0.25);     // crumpling stirs the limbs
+        let kd = o.knockdown === true ? 1.3 : o.knockdown;
+        if (a && a.isPlayer && !a.dead) {
+          const P = CBZ.player;
+          if (!o.forceDown && P && ((P._kdGrace || 0) > 0 || p.down > 0 || p.air)) {
+            // brief post-getup grace or already down: take the jolt, never re-lock onto the floor
+            kd = 0;
+          } else {
+            kd = Math.min(kd, o.forceDown ? 4.0 : 1.6);
+          }
+        }
+        if (kd > 0) {
+          if (!(p.down > 0)) p._downEl = 0;
+          p.down = Math.max(p.down, kd);
+          p.ddir = Math.atan2(dx, dz);
+          p.shock = Math.max(p.shock, sk + 0.25);     // crumpling stirs the limbs
+        }
       } else if (f >= 10 && !a.isPlayer && Math.random() < (f - 10) * 0.05) {
         // a hard non-knockdown shove can still buckle a ped (euphoria stumble)
         p.down = Math.max(p.down, 0.8 + Math.random() * 0.5);
@@ -986,7 +1007,7 @@
   CBZ.body = {
     hit,
     fling(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 6, fling: o.up || 6 }); },
-    knockdown(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 4, knockdown: o.t || 1.3 }); },
+    knockdown(a, o) { hit(a, { fromX: o.fromX, fromZ: o.fromZ, dir: o.dir, force: o.force || 4, knockdown: o.t || 1.3, forceDown: !!(o && o.forceDown) }); },
     busy, step, phys, flash: flashHead,
   };
   CBZ.grapple = {

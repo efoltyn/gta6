@@ -326,8 +326,9 @@
       const P = CBZ.player;
       if (!P || !CBZ.body) return;
       const ph = CBZ.body.phys(playerActor);
-      if (on) { ph.down = Math.max(ph.down, (o && o.secs) || 3); P.stun = Math.max(P.stun || 0, Math.min((o && o.secs) || 3, 30)); }
-      else { if (ph.down > 0.3) ph.down = 0.3; if (P.stun > 0.3) P.stun = 0.3; }
+      const s = Math.min((o && o.secs) || 2.5, 3.5);
+      if (on) { ph.down = Math.max(ph.down, s); ph._downEl = 0; P.stun = Math.max(P.stun || 0, s); }
+      else { if (ph.down > 0.25) ph.down = 0.25; if (P.stun > 0.25) P.stun = 0.25; P._kdGrace = Math.max(P._kdGrace || 0, 1.8); }
     },
   });
 

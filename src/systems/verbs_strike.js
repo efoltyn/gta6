@@ -809,29 +809,31 @@
   function bodyAnswer(S, c, tc, zone, F, res) {
     const chin = tc.chin || 1;
     const vitals = !!(CBZ.vitals && CBZ.vitals.blunt);
+    const pl = isPlayer(c);
+    const kdBlocked = pl && CBZ.player && (CBZ.player._kdGrace || 0) > 0;
     if (zone === "jaw" || zone === "head") {
       const jaw = zone === "jaw";
-      tc.daze += F * (jaw ? 0.55 : 0.34) / chin;
+      tc.daze += F * (pl ? (jaw ? 0.32 : 0.20) : (jaw ? 0.55 : 0.34)) / chin;
       if (!vitals) {
         // THE BUTTON: a clean shot on the point of the chin past what this
         // chin can take, or one more on a man who is already out on his feet
-        if ((jaw && F / chin >= 0.92) || tc.daze >= 1.0) { res.ko = true; tc.daze = 0.6; return "knockdown"; }
+        if (!kdBlocked && ((jaw && F / chin >= (pl ? 1.35 : 0.92)) || tc.daze >= (pl ? 1.25 : 1.0))) { res.ko = true; tc.daze = pl ? 0.25 : 0.6; return "knockdown"; }
         // ROCKED: a good one on a man already rocked puts him down for a count
-        if (tc.daze >= 0.55 && F >= 0.45 && S.rng() < 0.5 + 0.5 * (tc.daze - 0.55) / 0.45) return "knockdown";
+        if (!kdBlocked && tc.daze >= (pl ? 0.8 : 0.55) && F >= (pl ? 0.65 : 0.45) && S.rng() < 0.5 + 0.5 * (tc.daze - 0.55) / 0.45) return "knockdown";
       }
       return "snap";
     }
     if (zone === "liver" || zone === "body") {
-      tc.wind += F * (zone === "liver" ? 0.55 : 0.32);
+      tc.wind += F * (pl ? (zone === "liver" ? 0.24 : 0.14) : (zone === "liver" ? 0.55 : 0.32));
       // a body shot takes the breath: the stamina goes with it
       const tf = c && c._vfS;
       if (tf && tf.stam != null) tf.stam = Math.max(0, tf.stam - F * 0.12);
-      if (tc.wind >= 1 || (zone === "liver" && F >= 0.85)) { tc.wind = 0.45; return "liver"; }
+      if (!kdBlocked && (tc.wind >= (pl ? 1.3 : 1) || (!pl && zone === "liver" && F >= 0.85))) { tc.wind = pl ? 0.25 : 0.45; return "liver"; }
       return "fold";
     }
     if (zone === "legs") {
-      tc.legs += F * 0.40;
-      if (tc.legs >= 1) { tc.legs = 0.5; return "kneel"; }
+      tc.legs += F * (pl ? 0.18 : 0.40);
+      if (!kdBlocked && tc.legs >= (pl ? 1.3 : 1)) { tc.legs = pl ? 0.25 : 0.5; return "kneel"; }
       return "buckle";
     }
     return "stagger";
@@ -1369,7 +1371,11 @@
     const his = strikeOf(t);
     if (his) finish(his, true);
     if (!ch || !MP) { if (!B.isPlayer) t.ko = Math.max(t.ko || 0, o.dur || 2.5); return true; }
-    const dur = o.dur != null ? o.dur : 2.0;
+    if (B.isPlayer) {
+      if (!o.force && CBZ.player && (CBZ.player._kdGrace || 0) > 0) return false;
+      if (ch && ch.fall && ch.fall.on && ch.fall.phase !== "getup") return true;
+    }
+    const dur = B.isPlayer && !o.force ? Math.min(o.dur != null ? o.dur : 1.4, 2.2) : (o.dur != null ? o.dur : 2.0);
     const grp = t.group || (ch && ch.group);
     const wasLying = !!(t._propLie || ch.lying || (grp && Math.abs(grp.rotation.z || 0) > 0.9));
     if (wasLying && !B.isPlayer) {
@@ -1636,10 +1642,9 @@
     // the trunk's turn off the round's line (rad), bigger for a bigger round
     const tw = Math.max(-0.45, Math.min(0.45, tq * 1.6));
     if (B.isPlayer) {
-      // YOU: the reaction on your rig, no steps (your feet are yours); a leg
-      // hit heavy enough takes that knee for as long as it is down. Whether
-      // you go to the floor is CBZ.vitals' call (capture.js floors you).
-      if (legHit && E >= 1.15) { V.knockdown(t, { variant: "kneel", side: zone === "legR" ? 1 : -1, dir: { x: dx, z: dz }, ko: false, dur: 0.35 + 0.25 * Math.min(1, E - 1) }); return; }
+      // YOU: the reaction on your rig, no steps (your feet are yours); only a
+      // truly massive leg round drops you to a knee, and never during get-up grace.
+      if (legHit && E >= 1.85 && !(CBZ.player && (CBZ.player._kdGrace || 0) > 0)) { V.knockdown(t, { variant: "kneel", side: zone === "legR" ? 1 : -1, dir: { x: dx, z: dz }, ko: false, dur: 0.35 + 0.2 * Math.min(1, E - 1.5) }); return; }
       if (zone === "head") shotReact(ch, B, "snap", dx, dz, 0.6 + 0.5 * k, 0.5 + 0.2 * Math.min(1, k), null, 0);
       else if (zone === "armL" || zone === "armR") shotReact(ch, B, "arm", dx, dz, 0.6 + 0.4 * k, 0.9 + 0.3 * k, zone === "armL" ? "L" : "R", tw);
       else if (legHit) shotReact(ch, B, "buckle", dx, dz, 0.6 + 0.4 * k, 0.5 + 0.25 * k, zone === "legL" ? "L" : "R", 0);

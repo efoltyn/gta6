@@ -444,7 +444,10 @@
     const P = plan(yaw, dx, dz, _pl);
     if (o.zone === "legL") P.side = 1; else if (o.zone === "legR") P.side = -1;
     const dead = !!o.dead;
-    const how = floorRig(ch, P, o, dead, rd, seed);
+    // a living rig laid down via floorOnly should not default to hold=true unless
+    // explicitly requested (a caller that wants to pin the player sets hold:true)
+    const fo = (dead || o.hold !== undefined) ? o : Object.assign({}, o, { hold: false });
+    const how = floorRig(ch, P, fo, dead, rd, seed);
     if (ch.fall) ch.fall.dead = dead;
     // the fall owns the body: no roll left over from anything before it
     g.rotation.x = 0; g.rotation.z = 0;

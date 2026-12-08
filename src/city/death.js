@@ -212,14 +212,14 @@
       _bh.weapon = hit && hit.kind === "kick" ? "kick" : "fist";
       _bh.heavy = !!(hit && hit.heavy);
       const r = V.blunt(P, _bh);
-      if (r === "knockdown" && !P.dead && CBZ.body && CBZ.body.knockdown && CBZ.city && CBZ.city.playerActor && !CBZ.body.busy(CBZ.city.playerActor)) {
+      if (r === "knockdown" && !P.dead && !(P._kdGrace > 0) && CBZ.body && CBZ.body.knockdown && CBZ.city && CBZ.city.playerActor && !CBZ.body.busy(CBZ.city.playerActor)) {
         CBZ.body.knockdown(CBZ.city.playerActor, { dir: { x: dx, z: dz }, force: 6, t: 1.0 });
-      } else if (r === "stagger") P.stun = Math.max(P.stun || 0, 0.18);
+      } else if (r === "stagger") P.stun = Math.max(P.stun || 0, 0.16);
       return true;
     }
     // a round, a blade, teeth: a hole where it went in
     const runOut = P.hp <= 0;
-    if (runOut && wasDown) return false;              // already on the floor: this one kills (the caller's WASTED)
+    if (runOut && (wasDown || (V.recentCritical && V.recentCritical(P)))) return false; // already downed/critical: this one kills (the caller's WASTED)
     _bh.kind = kind === "blade" ? "stab" : kind;
     _bh.head = !!headshot;
     _bh.zone = (hit && hit.zone) || (headshot ? "head" : (() => { const u = Math.random(); return u < 0.3 ? "legs" : u < 0.5 ? "arms" : ""; })());
@@ -274,9 +274,20 @@
     const V = CBZ.vitals, P = CBZ.player;
     if (V && P) V.dress(P, { blood: 0.25 });
   };
+  function clearPlayerFall() {
+    const P = CBZ.player, ch = CBZ.playerChar;
+    if (P) { P._offFeetT = 0; P._kdGrace = 0; }
+    if (ch) {
+      if (ch.fall) { ch.fall.on = false; ch.fall.phase = ""; ch.fall.hold = false; ch.fall.dead = false; }
+      ch.koPose = false; ch.koT = 0;
+      ch._mMy = ch._mMz = ch._mMx = ch._mMr = 0;
+    }
+  }
   const _injReset = CBZ.cityDeathReset;
   CBZ.cityDeathReset = function () {
     if (_injReset) _injReset();
+    clearPlayerFall();
+    vDown = false;
     if (CBZ.vitals) CBZ.vitals.reset(CBZ.player);
     hospitalT = 0; deathStars = 0;
     if (CBZ.cityPoliceGrace) CBZ.cityPoliceGrace(20);   // a fresh life is not greeted by a gun-stop
@@ -297,14 +308,21 @@
       playerDown: function (on, o) {
         const P = CBZ.player;
         vDown = !!on;
-        if (!on) { if (P._phys && P._phys.down > 0.4) P._phys.down = 0.4; return; }
+        if (!on) {
+          if (P._phys && P._phys.down > 0.25) P._phys.down = 0.25;
+          P._kdGrace = Math.max(P._kdGrace || 0, 1.8);
+          const ch = CBZ.playerChar;
+          if (ch && ch.fall && ch.fall.on && !ch.fall.dead && CBZ.meleePoses && CBZ.meleePoses.getUp) CBZ.meleePoses.getUp(ch);
+          return;
+        }
         if (P.dead) return;
         const pa = CBZ.city && CBZ.city.playerActor;
         if (pa && CBZ.body && CBZ.body.knockdown) {
           let dir = null;
           const by = o && o.by;
           if (by && by.pos) { const dx = P.pos.x - by.pos.x, dz = P.pos.z - by.pos.z, l = Math.hypot(dx, dz) || 1; dir = { x: dx / l, z: dz / l }; }
-          CBZ.body.knockdown(pa, { dir, force: 2, t: 2 });
+          const t = Math.min((o && o.secs) || 2.0, 3.5);
+          CBZ.body.knockdown(pa, { dir, force: 2, t, forceDown: true });
         }
         if (CBZ.shake) CBZ.shake(0.35);
       },
@@ -318,8 +336,12 @@
     if (g.mode !== "city" || !vDown) return;
     const P = CBZ.player; if (!P || P.dead) { vDown = false; return; }
     const V = CBZ.vitals;
-    if (V && V.state(P) === "ok") { vDown = false; return; }
-    if (P._phys) P._phys.down = Math.max(P._phys.down || 0, 0.5);   // held on the floor
+    if (V && V.state(P) === "ok") {
+      vDown = false;
+      if (P._phys && P._phys.down > 0.25) P._phys.down = 0.25;
+      return;
+    }
+    if (P._phys) P._phys.down = Math.max(P._phys.down || 0, 0.35);   // held on the floor until vitals releases
     P.sprint = false;
   });
 
@@ -573,7 +595,8 @@
       spin2: (Math.random() * 2 - 1) * 5 * (0.7 + 0.5 * fK),
       t: 0, landed: false, seed: Math.random() * 6.28,
     };
-    if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; }
+    if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
+    clearPlayerFall();
     if (CBZ.shake) CBZ.shake(splatDeath ? 1.9 : Math.min(1.8, 0.85 + 0.35 * fK));
     if (CBZ.sfx) CBZ.sfx("ko");
     // a blast death plays at full speed: the body is thrown by the blow, fast.
@@ -880,7 +903,8 @@
     if (CBZ.cityArmorResetPlayer) CBZ.cityArmorResetPlayer();
     else { P._armor = 0; P._armorMax = 0; }
     g.hunger = Math.max(40, g.hunger || 0);
-    if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; }
+    if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
+    clearPlayerFall();
     // THIRD PERSON, level lens, facing the street. The old respawn dropped you
     // into FIRST person at a random yaw with the lens pitched 0.4 (staring at
     // the pavement / a wall) and you had to find yourself before you could move.

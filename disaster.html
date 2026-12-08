@@ -691,9 +691,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=jump1125"></script>
 <script src="src/entities/meleeposes.js?v=kneel1125d"></script>
-<script src="src/systems/verbs_strike.js?v=kneel1125d"></script>
-<script src="src/systems/melee.js?v=anim1125"></script>
-<script src="src/systems/bodyfall.js?v=wound1125e"></script>
+<script src="src/systems/verbs_strike.js?v=kneel1125d+fall1208"></script>
+<script src="src/systems/melee.js?v=anim1125+fall1208"></script>
+<script src="src/systems/bodyfall.js?v=wound1125e+fall1208"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -706,7 +706,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CBZ.eyes: how a hurt body sees. No red screen anywhere: near death the
      a light red rim, grey colour and a heartbeat; the view never closes while alive (lids are for the dead). -->
 <script src="src/systems/eyes.js?v=rounds1013"></script>
-<script src="src/systems/vitals.js?v=gun1125"></script>
+<script src="src/systems/vitals.js?v=gun1125+fall1208"></script>
 <script src="src/systems/verbs_pickup.js?v=look1123"></script>
 <script src="src/entities/player.js?v=look1123"></script>
 <!-- Legacy down-state decals were REMOVED, not merely untagged (the file itself
@@ -859,7 +859,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=rigid1122-pop1"></script>
-<script src="src/systems/physics.js?v=winfall1203"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
@@ -1016,9 +1016,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=lampglow1022"></script>
-<script src="src/systems/grapple.js?v=contact1122-pop1"></script>
+<script src="src/systems/grapple.js?v=contact1122-pop1+fall1208"></script>
 <script src="src/entities/survivorbot.js?v=sea1122c+dc1206"></script>
-<script src="src/modes/survival.js?v=anatomy1122"></script>
+<script src="src/modes/survival.js?v=anatomy1122+fall1208"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
      instant death, i-frames, no chip, physical shelter, regen. survival.js's
      surv.hurt hands the player to it. -->
@@ -1930,7 +1930,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/hitman_m_army.js?v=army1122j"></script>
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
-<script src="src/systems/humancontact.js?v=range1125-pop1"></script>
+<script src="src/systems/humancontact.js?v=range1125-pop1+fall1208"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
      (navigation.js) and every military column (systems/convoy.js, CBZ.convoy:
      the army's "route" order) route on it. Pure maths, loads first. -->
