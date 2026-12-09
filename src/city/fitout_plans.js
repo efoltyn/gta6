@@ -759,11 +759,6 @@
         // SOMEBODY HOME. propuse files a seat once (a rebuild's re-file is
         // deduped to null), so the first build's record is kept on the unit.
         if (sofa && sofa.seats && sofa.seats[0] && sofa.seats[0].rec) U._sofaSeat = sofa.seats[0];
-        if (H(salt, 21, 0x9E0) < 0.45) {
-          const st = U._sofaSeat;
-          if (st && st.rec) B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: "day", opts: { resident: true } });
-          if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: "night", opts: { resident: true } });
-        }
         const ctT = sofaT - sB * 1.02;
         const cp = F.P(sofaD, ctT);
         B.furn("coffee", cp.x, cp.z, F.yaw(0, -sB), { len: Math.min(1.1, len - 0.4), deep: 0.55 });
@@ -888,7 +883,156 @@
       }
     }
     // ---- THE OWNER'S ROOM: the default pieces stand down, placements draw in fitout.js
+    if (!vacant && !cleared) homeFolk(B, U, F, plan, salt);
   }
+
+  /* ========================================================================
+     WHO IS HOME. OWNER: "right now all apartments are empty there should be
+     some with people in it and if those people have a gun they should
+     threaten you when you break in."
+
+     A lived-in flat has its tenant home by a roll of the flat (a family or
+     an old man is in more than a student is): on the sofa by day (on his
+     feet in the living room in a flat with no sofa), in bed at night. Some
+     tenants keep a pistol (a dealer always does). It rides in his belt.
+
+     BREAKING IN is the trespass ladder (CBZ.cityLadder, systems/brain.js
+     demand): an unarmed tenant asks, warns, then throws you out the door
+     (or runs and calls it in, if you have a gun); an ARMED one skips the
+     asking: the gun comes out, "Get out", and if you are still inside when
+     his patience runs out he shoots. Walk out and it ends. Kicking the door
+     wakes him; a pick does not, until you are standing over his bed.
+     ======================================================================== */
+  const HOME_ODDS = { tidy: 0.6, messy: 0.6, family: 0.85, elder: 0.85, dealer: 0.8, student: 0.5 };
+  const GUN_ODDS = { tidy: 0.25, messy: 0.35, family: 0.25, elder: 0.3, dealer: 1, student: 0.1 };
+  function homeFolk(B, U, F, plan, salt) {
+    if (H(salt, 31, 0x40E) >= (HOME_ODDS[plan.tenant] || 0.6)) return;     // out
+    const armed = H(salt, 37, 0x60A) < (GUN_ODDS[plan.tenant] || 0.2);
+    const home = {
+      id: U.id, x0: B.ox + U.x0, x1: B.ox + U.x1, z0: B.oz + U.z0, z1: B.oz + U.z1, y: B.y0,
+      dx: B.ox + U.door.x, dz: B.oz + U.door.z, inX: U.inX, inZ: U.inZ, door: null, warned: false,
+    };
+    const opts = { resident: true, armed: armed, weapon: armed ? "Pistol" : null };
+    const after = function (ped) { tenantIn(ped, home); };
+    const bed = plan.bed;
+    if (U.bedRec && bed) B.person({ x: bed.x, z: bed.z, face: bed.yaw, bed: U.bedRec, when: "night", opts: opts, after: after });
+    const st = U._sofaSeat;
+    if (st && st.rec) { B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, when: "day", opts: opts, after: after }); return; }
+    // no sofa: standing in the middle of the flat, facing the way in
+    const L = plan.living;
+    const dd = L ? (L.d0 + L.d1) / 2 : F.D * 0.55, tt = (F.tLo + F.tHi) / 2;
+    for (const off of [0, 0.6, -0.6]) {
+      const p = F.P(dd + off, tt);
+      if (!B.clear(p.x, p.z, 0.35)) continue;
+      B.person({ x: p.x, z: p.z, face: F.yaw(-1, 0), when: "day", opts: opts, after: after });
+      return;
+    }
+  }
+
+  // ---- the tenant, minted (citystaff.js after-hook) and watched --------------
+  const TENANTS_LIVE = [];
+  function tenantIn(ped, home) {
+    ped._home = home;
+    // the gun is in his belt until he needs it
+    if (ped.armed && CBZ.actorHolster) { try { CBZ.actorHolster(ped, true); } catch (e) {} }
+    if (TENANTS_LIVE.indexOf(ped) < 0) TENANTS_LIVE.push(ped);
+  }
+  function inFlat(h, p) {
+    return p.x > h.x0 - 0.1 && p.x < h.x1 + 0.1 && p.z > h.z0 - 0.1 && p.z < h.z1 + 0.1 &&
+      p.y > h.y - 0.8 && p.y < h.y + 2.4;
+  }
+  function atDoor(h, p, r) {
+    return Math.hypot(p.x - h.dx, p.z - h.dz) < r && p.y > h.y - 0.8 && p.y < h.y + 2.4;
+  }
+  function doorOf(h) {
+    if (h.door) return h.door;
+    const UD = CBZ.cityUnitDoors;
+    const d = UD && UD.at ? UD.at(h.dx, h.dz, 1.2, h.y + 0.5) : null;
+    if (d && d.id === h.id) h.door = d;
+    return h.door;
+  }
+  const HOME_LINES = {
+    demand: ["Who the hell are you?", "Hey! This is my place!", "What are you doing in here?"],
+    warn: ["Get out of my apartment.", "Out. Now. I'm calling the cops."],
+    show: ["Get out!", "I said get out!"],
+    act: ["Out!"],
+    comply: ["And don't come back.", "Yeah. Go."],
+    backoff: ["Okay, okay! Take it, just go.", "Don't shoot. Please."],
+    gaveup: ["I'm calling the police."],
+    standoff: ["Put it down!", "Get out of my home!"],
+  };
+  const ARMED_LINES = {
+    showGun: ["Get out or I'll shoot!", "I've got a gun! Get out!", "Back out the door. Now.", "Wrong apartment. Get out."],
+    act: ["I warned you!"],
+    comply: ["Don't come back.", "Keep walking."],
+    backoff: ["Okay! Okay! Just go."],
+    standoff: ["Drop it! This is my home!", "You drop it!"],
+  };
+  function stir(ped, h) {
+    const P = CBZ.player, L = CBZ.cityLadder;
+    if (!L || !L.begin) return false;
+    try { if (ped._propSeat || ped._propBed) { if (CBZ.propStand) CBZ.propStand(ped); } } catch (e) {}
+    try { if (ped._npcAttached && CBZ.cityUnseat) CBZ.cityUnseat(ped, { state: "walk" }); } catch (e) {}
+    const armed = !!(ped.armed || ped._beltGun);
+    const again = h.warned;                        // you came back: he is done asking
+    h.warned = true;
+    let e = null;
+    try {
+      e = L.begin(ped, "trespass", {
+        inside: function () { return inFlat(h, P.pos) || atDoor(h, P.pos, 1.6); },
+        outDir: function () { return { x: -h.inX, z: -h.inZ }; },
+        armed: armed,
+        start: armed || again ? "show" : undefined,
+        act: armed ? "shoot" : undefined,
+        patience: armed ? [2.5, 2.5, again ? 2.0 : 4.5] : [2.2, 2.6, 2.4],
+        lines: armed ? ARMED_LINES : HOME_LINES,
+        onEnd: function (p, r) {
+          h.quietT = (CBZ.now || 0) / 1000 + 5;      // said his piece: not again from the hallway at once
+          if (!p || p.dead) return;
+          // he called it in (ran, or gave up on you)
+          if (r && (r.outcome === "gaveup" || r.outcome === "backed") && CBZ.cityCrime) {
+            try { CBZ.cityCrime(60, { x: h.dx, z: h.dz, type: "burglary" }); } catch (err) {}
+          }
+          // still standing in his own flat: he stays there, facing the door
+          if (!p.rage && p.state !== "flee" && p.state !== "fight" && inFlat(h, p.pos)) {
+            p.staffPost = { x: p.pos.x, z: p.pos.z, face: Math.atan2(-h.inX, -h.inZ) };
+            p.state = "idle"; p.speed = 0;
+          }
+        },
+      });
+    } catch (err) { e = null; }
+    return !!e;
+  }
+  CBZ.fitoutTenants = function () { return TENANTS_LIVE.slice(); };   // who is home right now (probes read it)
+  let tenantAcc = 0;
+  if (CBZ.onUpdate) CBZ.onUpdate(41.9, function (dt) {
+    if (!TENANTS_LIVE.length || !CBZ.game || CBZ.game.mode !== "city") return;
+    tenantAcc += dt || 0;
+    if (tenantAcc < 0.25) return;
+    tenantAcc = 0;
+    const P = CBZ.player;
+    if (!P || !P.pos || P.dead) return;
+    const t = (CBZ.now || 0) / 1000;
+    const roster = CBZ.cityPeds;
+    for (let i = TENANTS_LIVE.length - 1; i >= 0; i--) {
+      const ped = TENANTS_LIVE[i], h = ped._home;
+      if (!h || ped.dead || (roster && roster.indexOf(ped) < 0)) { TENANTS_LIVE.splice(i, 1); continue; }
+      if (ped._ladder || ped.rage || ped.surrender || (ped.ko || 0) > 0 || ped.restraint || ped.controlled) continue;
+      if (ped.state === "flee") continue;
+      const inside = inFlat(h, P.pos);
+      if (!inside && t < (h.quietT || 0)) continue;
+      const d = doorOf(h);
+      const kicked = !!(d && d._loudT && t - d._loudT < 20);
+      // a door he can see you have the right to is not a break-in
+      if (!kicked && !(d && d.forced) && !inside) continue;
+      if (d && CBZ.cityUnitDoors.keyed && CBZ.cityUnitDoors.keyed(d)) continue;
+      const asleep = !!ped._propBed;
+      const close = Math.hypot(P.pos.x - ped.pos.x, P.pos.z - ped.pos.z) < 3.2;
+      const wake = asleep ? ((kicked && (inside || atDoor(h, P.pos, 2.6))) || (inside && close))
+                          : (inside || (kicked && atDoor(h, P.pos, 2.6)));
+      if (wake) stir(ped, h);
+    }
+  });
 
   // A TV ON A MEDIA CONSOLE facing `yaw`: a console on short legs with door
   // fronts, and the game's one set (B.tv, city/newsroom.js) standing on its

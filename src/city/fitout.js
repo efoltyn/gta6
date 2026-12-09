@@ -1172,8 +1172,10 @@
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you
       // are near, reaped when you leave), capped per floor; dies with the floor.
+      // (a storey of flats has a tenant behind most doors, and each tenant
+      // is two posts: the sofa by day, the bed by night)
       person: function (spec) {
-        if (!spec || people.length >= 3) return false;
+        if (!spec || people.length >= 24) return false;
         people.push(spec);
         return true;
       },
@@ -1500,7 +1502,7 @@
   }
   // ---- THE PEOPLE (citystaff.js posts, one venue for the whole fit-out) ----
   const PEOPLE = { opened: false, serial: 0, live: 0 };
-  const PEOPLE_MAX = 6;
+  const PEOPLE_MAX = 28;       // posts, your floor's first (a tenant is a day post and a night post)
   function postPeople(site, k, list, rec) {
     if (!list.length || !CBZ.cityStaffPost || CFG.INTERIOR_LIFE_V1 === false) return;
     if (!PEOPLE.opened) { PEOPLE.opened = true; if (CBZ.cityStaffVenue) CBZ.cityStaffVenue("fitout", { stations: 0, note: "people at home and at work" }); }
@@ -1517,10 +1519,13 @@
         seat: sp.seat || null, bed: sp.bed || null, pose: sp.pose || null,
         opts: Object.assign({ floorY: floorTopOf(site.b, k) }, sp.opts || {}),
         near: 34, far: 48,
+        after: sp.after || null,
         // the post lives exactly as long as the floor it was drawn on (and only
         // at the hour it belongs to): a freed floor's body is reaped next tick.
-        alive: function () {
+        // A man with a gun on a burglar is not reaped because the clock turned.
+        alive: function (p) {
           if (!rec.live) return false;
+          if (p && p.ped && !p.ped.dead && (p.ped._ladder || p.ped.rage)) return true;
           const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;
           if (when === "night") return n > 0.45;
           if (when === "day") return n <= 0.45;

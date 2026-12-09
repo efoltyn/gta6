@@ -1175,6 +1175,13 @@
     if (!d) return false;
     if (d.free) return typeof d.free === "function" ? !!d.free(d) : true;   // a room of state: nobody needs a key
     if (d.forced) return true;                    // a kicked-in door shuts but no longer locks
+    return unitKeyed(d);
+  }
+  // the player has a RIGHT to this door (owns it, rents it, holds its key):
+  // a forced door opens for anybody, but walking through one is still a
+  // break-in (city/fitout_plans.js's tenant asks this)
+  function unitKeyed(d) {
+    if (!d) return false;
     const lot = unitLot(d);
     if (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) return true;
     // the key to the house (owned, leased, or off the FOR SALE sign's lockbox
@@ -1235,6 +1242,7 @@
     all: function () { return UNIT_DOORS.slice(); },
     at: unitDoorAt,
     mayOpen: unitMayOpen,
+    keyed: unitKeyed,
     setOpen: unitSetOpen,
     on: function (b, floorY, tol) { return CBZ.cityUnitDoorsOn(b, floorY, tol); },
     count: function () { return UNIT_DOORS.length; },
@@ -1371,13 +1379,14 @@
             return;
           }
           if (E && E.count && E.count("Crowbar") > 0) {
-            d.forced = true; unitSetOpen(d, true);
+            d.forced = true; d._loudT = (CBZ.now || 0) / 1000; unitSetOpen(d, true);
             if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
             loud(60, 0.7);
             note("The frame splinters. " + d.label + " is open.", 2.0);
             return;
           }
           d.kicks = (d.kicks | 0) + 1;
+          d._loudT = (CBZ.now || 0) / 1000;           // whoever is home heard that
           if (CBZ.sfx) { try { CBZ.sfx("punch"); } catch (e) {} }
           if (d.kicks < 3) { loud(d.kicks === 1 ? 30 : 45, 0.9); note(d.kicks === 1 ? "The door shudders in its frame." : "The frame cracks.", 1.4); return; }
           d.forced = true; unitSetOpen(d, true);

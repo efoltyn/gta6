@@ -194,7 +194,16 @@
     switch (a) {
       case "approach": walkAt(ped, P, e.c.talkR || 1.8); break;
       case "close": walkAt(ped, P, 1.1); ped.poseAimBack = false; break;
-      case "draw": case "aim": holster(ped, false); hold(ped, P); if (ped.armed) ped.poseAimBack = true; break;
+      // the gun really comes out: the discipline (systems/actorweapons.js) is
+      // what shows a city body's gun, and it shows it only when told why. Left
+      // untold, "Get out or I'll shoot" was said with the gun still hidden.
+      case "draw": case "aim":
+        holster(ped, false); hold(ped, P);
+        if (ped.armed) {
+          ped.poseAimBack = true;
+          if (CBZ.gunDiscipline && CBZ.gunDiscipline.trigger) { try { CBZ.gunDiscipline.trigger(ped, "ward", 3); } catch (err) {} }
+        }
+        break;
       default: hold(ped, P);
     }
   }
