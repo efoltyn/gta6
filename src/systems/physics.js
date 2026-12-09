@@ -317,6 +317,69 @@
     if (out.length && !queryOuts.has(out) && queryOuts.size < 64) queryOuts.add(out);
     return out;
   };
+  /* CBZ.wallBetween(ax, az, bx, bz, y, opts) -> the collider standing between
+     two points at height y, or null. "Can a hand get from A to B": the
+     interaction registry asks it so nothing is used through a wall.
+     A box that holds either end does not count (the item on the counter, the
+     ATM set into the wall, the door you are at): only one the segment enters
+     AND leaves is between. A box below y (a table, a counter, a low sill) is
+     reached over. Oriented boxes are tested in their own frame. */
+  const _wbOut = [];
+  function insideBox(lx, lz, hw, hd) { return lx > -hw && lx < hw && lz > -hd && lz < hd; }
+  CBZ.wallBetween = function (ax, az, bx, bz, y, opts) {
+    const skip = opts && opts.skip;
+    // a pane standing on a counter (its foot above slotOver) has the slot under
+    // it a teller's or a clerk's hand goes through; glass down to the floor does not
+    const slotOver = opts && opts.slotOver != null ? opts.slotOver : Infinity;
+    const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+    const half = Math.hypot(bx - ax, bz - az) * 0.5;
+    if (half < 0.05) return null;
+    const n = queryInto(mx, mz, half + 0.5, _wbOut);
+    for (let i = 0; i < n; i++) {
+      const c = _wbOut[i];
+      if (c === skip || c._car || c._out) continue;
+      if (c.y0 != null && c.y0 > y) continue;
+      if (c.y1 != null && c.y1 < y) continue;
+      if (c.y0 != null && c.y0 > slotOver && (c.isGlass || (c.ref && c.ref.material && c.ref.material.transparent))) continue;
+      let hw, hd, l0x, l0z, l1x, l1z;
+      if (c.yaw && c.hw != null) {
+        oriTrig(c);
+        const co = c._co, si = c._si;
+        hw = c.hw; hd = c.hd;
+        let rx = ax - c.cx, rz = az - c.cz; l0x = rx * co - rz * si; l0z = rx * si + rz * co;
+        rx = bx - c.cx; rz = bz - c.cz; l1x = rx * co - rz * si; l1z = rx * si + rz * co;
+      } else {
+        hw = (c.maxX - c.minX) * 0.5; hd = (c.maxZ - c.minZ) * 0.5;
+        const cx = c.minX + hw, cz = c.minZ + hd;
+        l0x = ax - cx; l0z = az - cz; l1x = bx - cx; l1z = bz - cz;
+      }
+      // a hair of slack so a segment grazing a jamb's corner is not a wall
+      hw -= 0.04; hd -= 0.04;
+      if (hw <= 0 || hd <= 0) continue;
+      if (insideBox(l0x, l0z, hw, hd) || insideBox(l1x, l1z, hw, hd)) continue;
+      // slab test: does the segment cross the box?
+      const dx = l1x - l0x, dz = l1z - l0z;
+      let t0 = 0, t1 = 1;
+      if (Math.abs(dx) < 1e-9) { if (l0x <= -hw || l0x >= hw) continue; }
+      else {
+        let ta = (-hw - l0x) / dx, tb = (hw - l0x) / dx;
+        if (ta > tb) { const q = ta; ta = tb; tb = q; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 >= t1) continue;
+      }
+      if (Math.abs(dz) < 1e-9) { if (l0z <= -hd || l0z >= hd) continue; }
+      else {
+        let ta = (-hd - l0z) / dz, tb = (hd - l0z) / dz;
+        if (ta > tb) { const q = ta; ta = tb; tb = q; }
+        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+        if (t0 >= t1) continue;
+      }
+      _wbOut.length = 0;
+      return c;
+    }
+    _wbOut.length = 0;
+    return null;
+  };
   /* THE LAST ANSWER IS NOT A REFERENCE TO KEEP. Every caller's reusable
      result array (and the collide pass's own) held the walls of its last
      query until its next one, and out at sea between the isles nobody

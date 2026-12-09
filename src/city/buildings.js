@@ -4577,6 +4577,8 @@
       if (dr.colIn && dr.t > 0.30) {
         CBZ.colliderRemove(dr.col);
         dr.colIn = false;
+        // the doorway is open; the leaf standing in the room is solid (systems/doorleaf.js)
+        if (CBZ.doorLeaf) CBZ.doorLeaf.set(dr, [dr.pivot, dr.pivot2], true);
       } else if (!dr.colIn && dr.t < 0.25) {
         // leaf is shut. If someone is still standing in the gap, hold it open a
         // beat longer rather than trapping them; otherwise re-solidify the wall.
@@ -4585,6 +4587,7 @@
         } else {
           if (CBZ.colliders.indexOf(dr.col) === -1) CBZ.colliderAdd(dr.col);
           dr.colIn = true;
+          if (CBZ.doorLeaf) CBZ.doorLeaf.set(dr, null, false);
         }
       }
     }
@@ -4592,6 +4595,7 @@
 
   // restore every door to CLOSED for a new game (collider back in place)
   CBZ.cityDoorsReset = function () {
+    if (CBZ.doorLeaf) CBZ.doorLeaf.clear();
     for (const dr of cityDoors) {
       dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false;
       if (dr.pivot2) dr.pivot2.rotation.y = 0;

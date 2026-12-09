@@ -223,10 +223,26 @@
      that can be reached with E can be reached with a finger, from across the
      room, with no second registry. `far` = a tap scan: gunpoint sources (an
      aimed gun is not a tap) and your own car are left out. */
+  /* NOTHING THROUGH A WALL. Every source finds by distance, so a register,
+     a stash, a body or a person on the far side of a wall was in reach and
+     offered its verbs. A candidate counts only if a hand can get to it: no
+     wall (CBZ.wallBetween, the physics colliders) between your chest and it.
+     Your own car's inside and a target with no place of its own are exempt. */
+  function walledOff(t, kind, ctx) {
+    if (!CBZ.wallBetween || !ctx || !ctx.pos || ctx.driving || kind === "vehicle:inside") return false;
+    const tp = t.pos || (t.group && t.group.position) || (t.x != null && t.z != null ? t : null);
+    if (!tp || tp.x == null || tp.z == null) return false;
+    const P = ctx.pos;
+    // far targets are the big things (a lot, a building) whose point is their middle
+    if (Math.hypot(tp.x - P.x, tp.z - P.z) > 6) return false;
+    const y = (+P.y || 0) + 1.25;   // over a counter (~1.0-1.1 m), as a hand goes
+    return !!CBZ.wallBetween(P.x, P.z, tp.x, tp.z, y, { slotOver: (+P.y || 0) + 0.7 });
+  }
   function gatherAt(qx, qz, ctx, out, far) {
     const push = (src) => (t, d, extra) => {
       if (!t) return;
       if (dismissT > 0 && t === dismissedTarget) return;
+      if (walledOff(t, (extra && extra.kind) || src.kind, ctx)) return;
       out.push({
         t, d: d == null ? 0 : d, kind: (extra && extra.kind) || src.kind,
         layers: (extra && extra.layers) || src.layers || [], base: src.prio || 0,
@@ -249,6 +265,7 @@
       const tx = t.pos ? t.pos.x : (t.x != null ? t.x : qx), tz = t.pos ? t.pos.z : (t.z != null ? t.z : qz);
       const d = Math.hypot(qx - tx, qz - tz);
       if (z.radius != null && d > z.radius) continue;
+      if (walledOff(t, z.kind, ctx)) continue;
       out.push({ t, d, kind: z.kind || "zone", layers: z.layers || [], base: z.prio || 0, gunpoint: false, zone: z, src: z, qx, qz });
     }
   }

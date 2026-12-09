@@ -649,7 +649,7 @@
     },
     bodies: function () { return [CBZ.cityPeds, CBZ.cityCops]; },
   };
-  function unitDoorsReset() { if (CBZ.bodyDoors) for (let i = 0; i < UNIT_DOORS.length; i++) CBZ.bodyDoors.untag(UNIT_DOORS[i].col); DOOR_KEEP.refused.length = 0; SWINGING.length = 0; STATE_ROOMS.length = 0; STATE_OPENINGS.length = 0; STATE_MOUNTS.length = 0; FIN_SETS.clear(); UNIT_DOORS.length = 0; UNIT_GRID.clear(); WALL_TALLY.solid = 0; WALL_TALLY.doors = 0; }
+  function unitDoorsReset() { if (CBZ.doorLeaf) CBZ.doorLeaf.clear(); if (CBZ.bodyDoors) for (let i = 0; i < UNIT_DOORS.length; i++) CBZ.bodyDoors.untag(UNIT_DOORS[i].col); DOOR_KEEP.refused.length = 0; SWINGING.length = 0; STATE_ROOMS.length = 0; STATE_OPENINGS.length = 0; STATE_MOUNTS.length = 0; FIN_SETS.clear(); UNIT_DOORS.length = 0; UNIT_GRID.clear(); WALL_TALLY.solid = 0; WALL_TALLY.doors = 0; }
 
   // THE LEAF. Drawn through the host's lbox WITHOUT its own collider (lbox
   // splits a box that crosses a stair hole into pieces and pushes one
@@ -1046,6 +1046,8 @@
     const i = cols.indexOf(d.col);
     if (on && i < 0) CBZ.colliderAdd(d.col);
     else if (!on && i >= 0) CBZ.colliderRemove(d.col, i);
+    // doorway out = the leaf standing in the room is the solid (systems/doorleaf.js)
+    if (CBZ.doorLeaf) CBZ.doorLeaf.set(d, on ? null : [d.pivot], !on);
   }
   // by: "body" (somebody walking a route), "push" (the player walking into
   // it, systems/bodydoors.js), else the player's own [E]
