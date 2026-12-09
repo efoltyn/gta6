@@ -275,6 +275,9 @@
     const seen = new Set(), q = [];
     const add = function (e) {
       const g = e.o.geometry; if (!g || seen.has(g) || e.allInst) return; seen.add(g);
+      // a disposed or attribute-less geometry (a mesh emptied after it was
+      // indexed) has no triangles to grid; it threw here every frame
+      if (!g.attributes || !g.attributes.position) return;
       // (a geometry emptied or disposed since it was indexed has no position:
       // it threw here and every grid of the rebuild went unqueued)
       const pos = g.attributes && g.attributes.position;
