@@ -60,6 +60,11 @@
     return true;
   }
   function tied(p) { return !!(p && p.char && p.char.cuffed); }
+  // money packed in the box (city/inventory.js CBZ.cashBags)
+  function bagsIn(car) {
+    const B = CBZ.cashBags;
+    return B && B.inVehicle ? B.inVehicle(car, "trunk") : [];
+  }
   function sfxAt(n, x, z, o) { if (CBZ.sfxAt) { try { CBZ.sfxAt(n, x, z, o); } catch (e) {} } }
 
   const _v = new THREE.Vector3(), _m = new THREE.Matrix4();
@@ -106,6 +111,9 @@
           else half = Math.min(half, C.tub.x - 0.02);
         }
         return { kind: "boot", lid: true, cap: 1, floorY: C.floorY, zc: zc, depth: z1 - z0, halfX: half,
+          // the whole box (city/inventory.js packs duffels into it): its span,
+          // its lid line, and how far in the wheel tubs reach
+          z0: z0, z1: z1, topY: C.topY != null ? C.topY : L.cutY, boxHalfX: C.halfX, tubX: C.tub ? C.tub.x : null,
           stand: { x: 0, z: zTail - 0.62 }, top: { x: 0, y: L.hy, z: zTail + 0.1 }, fold: null };
       }
       // A TAILGATE opens onto the cargo floor behind the last row of seats
@@ -121,6 +129,7 @@
         if (back - front >= CURL_DEPTH || lastRow < 2) {
           return { kind: "gate", lid: true, cap: 1, floorY: ci.floorY != null ? ci.floorY : C.floorY,
             zc: (front + Math.max(front + CURL_DEPTH, back)) / 2, depth: back - front, halfX: half,
+            z0: front, z1: back, topY: C.topY != null ? C.topY : L.cutY + 0.2, boxHalfX: half, tubX: null,
             stand: { x: 0, z: zTail - 0.62 }, top: { x: 0, y: L.cutY + 0.2, z: zTail + 0.1 }, fold: null };
         }
         // a seven-seater: the third row folds flat and he lies across it
@@ -136,7 +145,10 @@
     const bed = ctx.bed;
     if (bed && zTail != null) {
       return { kind: "bed", lid: false, cap: 2, floorY: bed.floorY, zc: (bed.z0 + bed.z1) / 2,
-        depth: bed.z1 - bed.z0, halfX: bed.halfX, stand: { x: 0, z: zTail - 0.62 },
+        depth: bed.z1 - bed.z0, halfX: bed.halfX,
+        // open to the sky: a load can ride above the rails, two duffels high
+        z0: bed.z0, z1: bed.z1, topY: bed.floorY + 0.72, boxHalfX: bed.halfX, tubX: null,
+        stand: { x: 0, z: zTail - 0.62 },
         top: { x: 0, y: bed.floorY + 0.4, z: zTail + 0.3 }, fold: null };
     }
     return null;
@@ -171,6 +183,9 @@
   }
   function room(car) {
     const T = specOf(car); if (!T) return false;
+    // duffels already packed in it (city/inventory.js): the box is full of
+    // money, not of room for a body — the two never share it
+    if (CBZ.cashBags && CBZ.cashBags.inVehicle && CBZ.cashBags.inVehicle(car, "trunk").length) return false;
     const st = car._trunk;
     return !st || st.peds.length < T.cap;
   }
@@ -534,6 +549,10 @@
     pinCar = null; pinCarry = false;
     if (!econ() || !CBZ.prisonPrompt || !playerFree()) return;
     const P = CBZ.player;
+    // a duffel on your shoulder: the bag's own card owns the trunk then
+    // ([K] opens the lid and puts it in, city/interact.js), and an [E] pin
+    // here would fight that card's [E] "Put down" for the same key
+    if (CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()) return;
     const hit = nearestTrunk(P.pos.x, P.pos.z, 1.7);
     if (!hit) return;
     const car = hit.car, T = hit.T, st = car._trunk;
@@ -549,8 +568,10 @@
       return;
     }
     const open = !T.lid || lidOpen(car) > 0.5;
+    // duffels packed in it (city/inventory.js) come out on the same [E]
+    const nb = bagsIn(car).length;
     let verb;
-    if (open && n > 0) verb = "Take out";
+    if (open && (n > 0 || nb > 0)) verb = "Take out";
     else if (!T.lid) return;
     else verb = open ? "Shut" : "Open";
     pinCar = car;
@@ -569,6 +590,19 @@
       lift(p, {});
       if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
       return true;
+    }
+    // a duffel: the one nearest you is lifted out onto your shoulder
+    const bl = open ? bagsIn(car) : [];
+    if (bl.length) {
+      const P = CBZ.player;
+      let best = bl[0], bd = Infinity;
+      for (let i = 0; i < bl.length; i++) {
+        const d = Math.hypot(bl[i].x - P.pos.x, bl[i].z - P.pos.z) + (bl[i].y || 0) * 0.3;   // the top one first
+        if (d < bd) { bd = d; best = bl[i]; }
+      }
+      const ok = CBZ.cashBags.pickup(best);
+      if (CBZ.interactions && CBZ.interactions.refresh) CBZ.interactions.refresh();
+      return !!ok;
     }
     if (!T.lid) return false;
     lid(car, !open);
@@ -589,6 +623,10 @@
 
   CBZ.carTrunk = {
     of: specOf,
+    // the car's own frame (the visual the trunk is measured in) — what a
+    // passenger riding in it (a duffel, city/inventory.js) is placed against
+    frame: frameOf,
+    toWorld: toWorld,
     room: room,
     // world point where the carrier stands to use it (and the yaw to face it)
     standAt: function (car) {

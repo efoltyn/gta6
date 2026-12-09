@@ -616,7 +616,7 @@
       if (!b || b.carried || b.air) continue;
       if (S().bags.length >= shelfCap()) break;
       const d = Math.hypot(b.x - W.dock.x, b.z - W.dock.z);
-      const inHold = !!b._heldBy || !!(CBZ.vehicleHoldAt && CBZ.vehicleHoldAt(b.x, b.y, b.z));
+      const inHold = !!b._heldBy || !!b.car || !!(CBZ.vehicleHoldAt && CBZ.vehicleHoldAt(b.x, b.y, b.z));
       if (d > REACH_DOCK + (inHold ? 8 : 0) && !inside(b.x, b.z)) continue;
       if (inHold && CBZ.vehicleHoldRelease) { try { CBZ.vehicleHoldRelease(b); } catch (e) {} }
       const dyed = !!b.dyed;

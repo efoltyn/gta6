@@ -1736,7 +1736,8 @@
     let best = null, bd = r * r;
     for (let i = 0; i < list.length; i++) {
       const b = list[i];
-      if (!b || b.carried || b.air || b.dead || b._cbzBy) continue;
+      // (b.car: packed in a vehicle — it rides the car, a crewman doesn't grab it back out)
+      if (!b || b.carried || b.air || b.dead || b._cbzBy || b.car) continue;
       const dx = b.x - x, dz = b.z - z, dd = dx * dx + dz * dz;
       if (dd < bd) { bd = dd; best = b; }
     }

@@ -609,7 +609,7 @@
     const out = [], P = Pl(), L = bags();
     for (let i = 0; i < L.length; i++) {
       const b = L[i];
-      if (!b || b.dead || b.carried || b.air || b._cbzBy) continue;
+      if (!b || b.dead || b.carried || b.air || b._cbzBy || b.car) continue;
       if (hyp(b.x, b.z, P.pos.x, P.pos.z) > 20) continue;
       out.push(b);
     }

@@ -1011,7 +1011,7 @@
 
   const BAGS = [];
   let _bagId = 1, _carried = null, _bagPose = false;
-  const BAG_TALLY = { spawned: 0, value: 0, picked: 0, thrown: 0, deposited: 0, lost: 0, dyed: 0 };
+  const BAG_TALLY = { spawned: 0, value: 0, picked: 0, thrown: 0, deposited: 0, lost: 0, dyed: 0, loaded: 0, skimmed: 0 };
 
   function bagsOn() { return CFGB.CASH_BAGS_V1 !== false; }
   // where a duffel lies: Gang City's arena, or the island you are on
@@ -1047,6 +1047,13 @@
   // body ever asks for it.
   ensureHaulPose();
 
+  // A FAT BAG IS A BIGGER BAG. Log-scaled so a $5M sack reads heavier than a
+  // $60k one without a $20M one becoming a shipping container.
+  function bagScaleOf(amount, sack) {
+    return sack
+      ? Math.max(0.92, Math.min(1.16, 0.94 + 0.08 * Math.log10(Math.max(1, amount) / 25000 + 1)))
+      : Math.max(0.86, Math.min(1.30, 0.86 + 0.13 * Math.log10(Math.max(1, amount) / 50000 + 1) * 2));
+  }
   // the mesh. `dyed` swaps the canvas for the ruined red a burst pack leaves.
   // `style === "sack"` uses the tied treasury canvas sack (bank cash room).
   function bagMesh(bag) {
@@ -1074,11 +1081,7 @@
       propBox(m, sack ? 0.32 : 0.34, sack ? 0.42 : 0.30, sack ? 0.30 : 0.72, mat, 0, sack ? 0.21 : 0.16, 0);
       if (!sack) propBox(m, 0.20, 0.05, 0.20, sharedMat("bagstrap", 0x171a16), 0, 0.36, 0);
     }
-    // A FAT BAG IS A BIGGER BAG. Log-scaled so a $5M sack reads heavier than a
-    // $60k one without a $20M one becoming a shipping container.
-    const k = sack
-      ? Math.max(0.92, Math.min(1.16, 0.94 + 0.08 * Math.log10(Math.max(1, bag.amount) / 25000 + 1)))
-      : Math.max(0.86, Math.min(1.30, 0.86 + 0.13 * Math.log10(Math.max(1, bag.amount) / 50000 + 1) * 2));
+    const k = bagScaleOf(bag.amount, sack);
     m.userData._bagScale = k;
     m.scale.setScalar(k);
     m.userData.transient = true;
@@ -1262,7 +1265,7 @@
     let best = null, bd = r2;
     for (let i = 0; i < BAGS.length; i++) {
       const b = BAGS[i];
-      if (b.carried || b.air) continue;
+      if (b.carried || b.air || b.car) continue;
       if (py != null && Math.abs(b.y - py) > 2.4) continue;
       const dx = b.x - px, dz = b.z - pz, d = dx * dx + dz * dz;
       if (d < bd) { bd = d; best = b; }
@@ -1287,6 +1290,9 @@
     if (CBZ.playerHolster && ((CBZ.playerArmed && CBZ.playerArmed()) || (CBZ.isAimingWeapon && CBZ.isAimingWeapon()))) {
       try { CBZ.playerHolster(true); } catch (e) {}
     }
+    // out of a boot / a bed / off a seat: it stops riding the car and is a
+    // bag in the world again, right where it lay, for the hand to close on
+    if (bag.car) unseatFromCar(bag);
     // The bag is claimed now (nobody else can take it, the hand is going for
     // it); it is TAKEN WITH A HAND (systems/verbs_pickup.js): the hand closes
     // on the handles and lifts it, the haul is yours on the grab frame, and it
@@ -1301,7 +1307,7 @@
         bag._pickedCb = true;
         try { bag.onPickup(bag); } catch (e) {}
       }
-      note("Hauling " + fmtB(bag.amount) + ". You can't sprint or shoot with this.", 2.2);
+      note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     };
     const shoulder = function () {
@@ -1371,6 +1377,7 @@
     const amt = bag.amount | 0;
     abortReach(bag);
     if (bag === _carried) { _carried = null; releasePose(); }
+    bag.car = null; bag.where = null;
     disposeBagMesh(bag.mesh);
     bag.mesh = null; bag.amount = 0; bag.dead = true;
     const i = BAGS.indexOf(bag); if (i >= 0) BAGS.splice(i, 1);
@@ -1413,6 +1420,334 @@
     return s;
   }
 
+  /* ============================================================================
+     BAGS RIDE IN VEHICLES.
+
+     OWNER (2026-12-09): "i can grab a bag from a bank of money but i cant do
+     anything with that money or put it into an open truck".
+
+     What was here: the only vehicle a duffel could go into was a hold
+     (city/vehicle_hold.js) — the van's cargo bay and the semi's trailer, in
+     Gang City only. A pickup's open bed, a car's boot, an armoured truck, any
+     car on the islands: nothing. Worse, getting into ANY car with a bag on
+     your shoulder dropped it on the tarmac by the door (the tick's old
+     `P.driving` branch), so the money could never leave the bank by road.
+
+     THE RULE NOW: any vehicle with room takes a duffel.
+       · the TRUNK is city/cartrunk.js's — the boot under a lid, the cargo
+         floor behind the last row, a pickup's bed. Its measured box is packed
+         with real duffels, lid and all: shut, the car's own body hides them;
+         open, or in a bed, you see them.
+       · the CAB is where it goes when you get in with it on your shoulder:
+         on the seat beside you (or in the back of a van with no live hold).
+       · bags ride the car's frame every frame, so they go where it goes;
+         a car that leaves the world (scrapped, chopped, cleared) leaves its
+         bags on the road where it was — money is never deleted by a despawn.
+     Taking one out is the ordinary pickup: the hand closes on it in the box.
+     ========================================================================== */
+  // one duffel's footprint at the scale it is packed at (bagMesh's fallback
+  // box is 0.34 x 0.30 x 0.72, times IN_K)
+  const IN_K = 1.12;
+  const CAB_CAP = 2, VAN_CAP = 16;
+  const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _yAx = new THREE.Vector3(0, 1, 0), _xAx = new THREE.Vector3(1, 0, 0);
+
+  function carFrame(car) {
+    if (CBZ.carTrunk && CBZ.carTrunk.frame) return CBZ.carTrunk.frame(car);
+    const grp = car && car.group;
+    return grp ? ((grp.userData && grp.userData.carVisual) || grp) : null;
+  }
+  function carDims(car) {
+    return (car && (car._visualDims || car.dims || (car.group && car.group.userData && car.group.userData.vehicleDims))) ||
+      { width: 2, length: 4.6, height: 1.5 };
+  }
+  function isTwoWheeler(car) {
+    const feel = car && car._playerCarFeel;
+    if (feel && feel.class === "motorcycle") return true;
+    const bk = String((car && (car._bk || (car.group && car.group.userData && car.group.userData.bodyKind))) || "");
+    if (/moto|bike/.test(bk)) return true;
+    return carDims(car).width < 1.2;
+  }
+  // in the world at all: a record the city still has, a body still in a scene
+  function carLive(car) {
+    return !!(car && !car._scrapped && car.group && car.group.parent &&
+      CBZ.cityCars && CBZ.cityCars.indexOf(car) >= 0);
+  }
+  function carSpeed(car) {
+    const s = Math.hypot(car.vx || 0, car.vz || 0);
+    return s > 0.01 ? s : Math.abs(car.v || 0);
+  }
+
+  // pack a measured box with duffel slots, in the car frame's own metres.
+  // A DUFFEL IS SOFT: it packs down to the smallest bag's size (k 0.86) to
+  // fit a box, so a saloon's boot takes two or three like a real one, not one.
+  const DUF_W = 0.355, DUF_L = 0.75, DUF_H = 0.31, K_MIN = 0.86;
+  function packBox(T) {
+    const halfX = T.tubX != null ? Math.min(T.halfX, T.tubX - 0.02) : T.halfX;
+    const W = Math.max(0, halfX * 2 - 0.06);
+    const z0 = (T.z0 != null ? T.z0 : T.zc - T.depth / 2) + 0.03;
+    const z1 = (T.z1 != null ? T.z1 : T.zc + T.depth / 2) - 0.03;
+    const D = Math.max(0, z1 - z0);
+    const top = T.topY != null ? T.topY : T.floorY + 0.42;
+    // ACROSS the car (long axis on X) or ALONG it — whichever fits more
+    const ac = Math.floor(W / (DUF_L * K_MIN)), ar = Math.floor(D / (DUF_W * K_MIN));
+    const lc = Math.floor(W / (DUF_W * K_MIN)), lr = Math.floor(D / (DUF_L * K_MIN));
+    let across = ac * ar >= lc * lr, cols = across ? ac : lc, rows = across ? ar : lr;
+    if (cols * rows < 1) { across = W >= D; cols = rows = 1; }
+    // the pitch each slot really has, and the size a bag packs down to in it
+    const pw = W / cols, pd = D / rows;
+    const pL = across ? pw : pd, pW = across ? pd : pw;
+    // (and under the lid: a shallow boot packs it flatter)
+    const k = Math.max(0.55, Math.min(IN_K, pL / DUF_L, pW / DUF_W, (top - T.floorY - 0.03) / DUF_H));
+    const lh = DUF_H * k + 0.01;
+    const layers = Math.max(1, Math.min(T.kind === "bed" ? 2 : 3, Math.floor((top - T.floorY - 0.02) / lh)));
+    const slots = [];
+    for (let l = 0; l < layers; l++) {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          slots.push({
+            x: -W / 2 + pw * (c + 0.5), z: z0 + pd * (r + 0.5),
+            y: T.floorY + 0.005 + l * lh,
+            yaw: across ? Math.PI / 2 : 0,
+          });
+        }
+      }
+    }
+    return { kind: T.kind, lid: !!T.lid, k: k, hidden: false, slots: slots };
+  }
+  // what this car can carry, measured once per body (a body swap re-measures)
+  function cargoOf(car) {
+    if (!car || !car.group || isTwoWheeler(car)) return null;
+    const f = carFrame(car);
+    if (!f) return null;
+    if (car._bagCargo && car._bagCargo.f === f) return car._bagCargo;
+    const T = CBZ.carTrunk && CBZ.carTrunk.of ? CBZ.carTrunk.of(car) : null;
+    const d = carDims(car);
+    const big = d.length > 5.2 || (d.height || 0) > 2.1;
+    let trunk = (T && T.halfX > 0.2 && T.depth > 0.25) ? packBox(T) : null;
+    if (trunk && !trunk.slots.length) trunk = null;
+    // the CAB: the seat beside the driver. A van/truck with no measured trunk
+    // carries its load in the back the same way, out of sight behind panels.
+    const cabSlots = [];
+    const n = (!trunk && big) ? VAN_CAP : CAB_CAP;
+    for (let i = 0; i < n; i++) cabSlots.push({ x: 0, y: 0.55 + (i % 4) * 0.05, z: -0.2 - Math.floor(i / 4) * 0.3, yaw: 0 });
+    const cab = { kind: big && !trunk ? "back" : "cab", lid: false, k: IN_K, hidden: true, slots: cabSlots };
+    car._bagCargo = { f: f, trunk: trunk, cab: cab };
+    return car._bagCargo;
+  }
+  function inVehicle(car, where) {
+    const out = [];
+    for (let i = 0; i < BAGS.length; i++) {
+      const b = BAGS[i];
+      if (b.car === car && (!where || b.where === where)) out.push(b);
+    }
+    return out;
+  }
+  function freeSlot(car, where, n) {
+    const used = {};
+    for (let i = 0; i < BAGS.length; i++) { const b = BAGS[i]; if (b.car === car && b.where === where) used[b.slot] = 1; }
+    for (let i = 0; i < n; i++) if (!used[i]) return i;
+    return -1;
+  }
+  function lidShut(car) {
+    const C = cargoOf(car);
+    if (!C || !C.trunk || !C.trunk.lid) return false;
+    const t = CBZ.carTrunk && CBZ.carTrunk.openT ? CBZ.carTrunk.openT(car) : 1;
+    return t < 0.6;
+  }
+  // put a bag's mesh where its slot is in the car right now
+  function seatInCar(bag) {
+    const car = bag.car, C = cargoOf(car);
+    const sp = C && (bag.where === "trunk" ? C.trunk : C.cab);
+    const f = carFrame(car);
+    if (!sp || !f || !bag.mesh) return false;
+    if (bag.slot >= sp.slots.length) {
+      // the body was swapped for one with a smaller box: re-pack, else ride in the cab
+      const i = freeSlot(car, bag.where, sp.slots.length);
+      if (i >= 0) bag.slot = i;
+      else { const j = freeSlot(car, "cab", C.cab.slots.length); if (j < 0) return false; bag.where = "cab"; bag.slot = j; return seatInCar(bag); }
+    }
+    const s = sp.slots[bag.slot];
+    const k = Math.min(bag.mesh.userData._bagScale || 1, sp.k);
+    f.updateWorldMatrix(true, false);
+    f.getWorldQuaternion(_q1);
+    _q2.setFromAxisAngle(_yAx, s.yaw);
+    bag.mesh.quaternion.copy(_q1).multiply(_q2);
+    if (bag.style === "sack") {
+      // A TIED SACK STANDS 0.42 m: packed, it is laid on its side (0.30 high,
+      // 0.42 long), its middle on the slot's, so it fits the same layer a
+      // duffel does and never pokes up through a boot lid
+      const dz = 0.21 * k;
+      _mv.set(s.x + Math.sin(s.yaw) * dz, s.y + 0.15 * k, s.z + Math.cos(s.yaw) * dz).applyMatrix4(f.matrixWorld);
+      _q2.setFromAxisAngle(_xAx, -Math.PI / 2);
+      bag.mesh.quaternion.multiply(_q2);
+    } else {
+      _mv.set(s.x, s.y, s.z).applyMatrix4(f.matrixWorld);
+    }
+    bag.mesh.position.copy(_mv);
+    bag.mesh.scale.setScalar(k);
+    bag.ay = _mv.y + 0.18 * k; bag.ar = 0.28 * k;
+    // shut in a boot it is hidden by the car's own body (cartrunk.js's rule
+    // for a man in there); on a seat or behind a van's panels it is out of view
+    // DRAWN WHEN THE CAR IS: a parked car past 26 m is drawn as an instance
+    // (city/carinstances.js) with its own group hidden — the bed's load must
+    // stay in it, not vanish; a car asleep past the fog takes its load with it.
+    const drawn = !car._sleep && (car._proxy || (car.group.visible !== false && f.visible !== false));
+    bag.mesh.visible = !sp.hidden && drawn;
+    bag.x = _mv.x; bag.y = _mv.y; bag.z = _mv.z;
+    bag.rot = car.group.rotation.y + s.yaw;
+    return true;
+  }
+  function unseatFromCar(bag) {
+    bag.car = null; bag.where = null; bag.slot = -1;
+    if (bag.mesh) {
+      bag.mesh.rotation.set(0, bag.rot || 0, 0);
+      bag.mesh.scale.setScalar(bag.mesh.userData._bagScale || 1);
+      bag.mesh.visible = true;
+    }
+  }
+  // the car left the world: its bags are left on the road where it stood
+  function spillFromCar(bag) {
+    unseatFromCar(bag);
+    bag.y = restY(bag.x, bag.z, bag.y);
+    bag.vx = bag.vy = bag.vz = 0; bag.air = false;
+    seatMesh(bag);
+  }
+
+  /* LOAD the bag on your shoulder into a vehicle. where: "trunk" (the box a
+     lid or a bed closes over — the lid must be up) or "cab" (you got in with
+     it). Returns true, or a reason string the caller can say. */
+  function bagLoad(car, where) {
+    const bag = _carried;
+    if (!bag) return "none";
+    if (!car || !carLive(car)) return "nocar";
+    const C = cargoOf(car);
+    if (!C) return "noroom";
+    if (where === "trunk" && !C.trunk) where = "cab";
+    const sp = where === "trunk" ? C.trunk : C.cab;
+    if (where === "trunk" && CBZ.carTrunk && CBZ.carTrunk.holds && CBZ.carTrunk.holds(car).length) return "body";
+    if (where === "trunk" && lidShut(car)) return "shut";
+    const i = freeSlot(car, where, sp.slots.length);
+    if (i < 0) return "full";
+    abortReach(bag);
+    _carried = null;
+    bag.carried = false; bag.air = false; bag._needMount = false;
+    bag.vx = bag.vy = bag.vz = 0;
+    releasePose();
+    if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+    const root = bagRoot() || CBZ.scene;
+    if (root && bag.mesh) root.add(bag.mesh);
+    bag.car = car; bag.where = where; bag.slot = i;
+    seatInCar(bag);
+    BAG_TALLY.loaded++;
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return true;
+  }
+  /* WHERE WOULD IT GO? The stopped vehicle at your elbow that can take the bag
+     on your shoulder: its trunk if you are at the back of it, else the seat. */
+  function loadSpotNear(px, pz, py) {
+    const cars = CBZ.cityCars;
+    if (!cars || !cars.length) return null;
+    let best = null, bd = Infinity;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      // (NOT gated on group.visible: a parked car is drawn as an instance with
+      // its group hidden — city/carinstances.js — and is just as loadable)
+      if (!c || c.player || c.dead || !c.pos || !c.group || c._cineLocked) continue;
+      const dx = c.pos.x - px, dz = c.pos.z - pz;
+      if (dx * dx + dz * dz > 81) continue;
+      if (py != null && Math.abs((c.pos.y || 0) - py) > 2.4) continue;
+      if (carSpeed(c) > 1.0) continue;
+      // somebody's at the wheel of it: not your car to load
+      if (!(c.owned || c.stolen) && ((c.npcDriver && !c.npcDriver.dead) || (CBZ.carNpcDriven && CBZ.carNpcDriven(c)))) continue;
+      const C = cargoOf(c);
+      if (!C) continue;
+      let d = Infinity, where = null;
+      const st = C.trunk && CBZ.carTrunk && CBZ.carTrunk.standAt ? CBZ.carTrunk.standAt(c) : null;
+      if (st) { d = Math.hypot(st.x - px, st.z - pz); where = "trunk"; if (d > 2.2) { d = Infinity; where = null; } }
+      if (!where) {
+        // beside it: within reach of its flank
+        const dm = carDims(c), h = c.group.rotation.y;
+        const lx = dx * -Math.cos(h) - dz * -Math.sin(h), lz = dx * -Math.sin(h) + dz * -Math.cos(h);
+        const ox = Math.max(0, Math.abs(lx) - dm.width / 2), oz = Math.max(0, Math.abs(lz) - dm.length / 2);
+        const e = Math.hypot(ox, oz);
+        if (e < 1.6) { d = e + 0.5; where = "cab"; }
+      }
+      if (where && d < bd) { bd = d; best = { car: c, where: where }; }
+    }
+    return best;
+  }
+  // the nearest bag riding in a vehicle that you could reach in and lift out
+  function inVehicleNearest(px, pz, reach, py) {
+    let best = null, bd = Infinity;
+    for (let i = 0; i < BAGS.length; i++) {
+      const b = BAGS[i];
+      if (!b.car || b.carried) continue;
+      // the load in the back of a van rides at its middle: reach in from its doors
+      const C = b.where === "cab" ? cargoOf(b.car) : null;
+      const r = (reach || 2.6) + (C && C.cab.kind === "back" ? 1.0 : 0);
+      const dx0 = b.x - px, dz0 = b.z - pz;
+      if (dx0 * dx0 + dz0 * dz0 > r * r) continue;
+      if (b.car.player) continue;                          // it's moving with you in it
+      if (carSpeed(b.car) > 1.0) continue;
+      if (py != null && Math.abs(b.y - py) > 2.6) continue;
+      if (b.where === "trunk" && lidShut(b.car)) continue;  // open the lid first (cartrunk.js's [E] pin)
+      const dx = b.x - px, dz = b.z - pz, d = dx * dx + dz * dz;
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  }
+  function placeName(bag) {
+    if (!bag || !bag.car) return "";
+    const C = cargoOf(bag.car);
+    if (bag.where === "cab") return C && C.cab.kind === "back" ? "in the back" : "on the seat";
+    const k = C && C.trunk ? C.trunk.kind : "boot";
+    return k === "bed" ? "in the bed" : k === "gate" ? "in the back" : "in the boot";
+  }
+
+  /* TAKE A STACK. Below BAG_MIN money is notes in your pocket (the header's
+     physical fact: ~$25k is what a jacket carries), so you can open a duffel
+     and take a pocketful out to SPEND. It is a deliberate verb, one stack a
+     press, never a walk-over — a $500k bag is twenty-five handfuls, which is
+     why the duffel itself (and a truck, and a place to keep it) is still how
+     big money moves. The bag is lighter and smaller by exactly what you took;
+     the last stack empties it and the canvas is gone. */
+  const STACK = 20000;
+  function bagSkim(bag, want) {
+    if (!bag || bag.dead || bag.air) return 0;
+    const n = Math.min(bag.amount | 0, Math.max(1, want || STACK));
+    if (n <= 0) return 0;
+    bag.amount -= n;
+    if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n;
+    BAG_TALLY.skimmed += n;
+    sfx("coin");
+    if (bag.amount <= 0) {
+      bagTake(bag);
+      note("Pocketed the last " + fmtB(n) + ". The bag's empty.", 2.0);
+    } else {
+      const m = bag.mesh, k0 = (m && m.userData._bagScale) || 1, k1 = bagScaleOf(bag.amount, bag.style === "sack");
+      if (m) {
+        m.userData._bagScale = k1;
+        if (bag.carried) m.scale.multiplyScalar(k1 / k0);
+        else if (!bag.car) m.scale.setScalar(k1);
+      }
+      note("Pocketed " + fmtB(n) + " · " + fmtB(bag.amount) + " left in the bag.", 2.0);
+    }
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return n;
+  }
+
+  // AFTER every car has moved this frame (player drive 11, traffic 37, the
+  // collision pass 37.6, late fleet ticks 55.x): bags in vehicles ride them.
+  CBZ.onUpdate(58.2, function () {
+    if (!BAGS.length) return;
+    for (let i = BAGS.length - 1; i >= 0; i--) {
+      const b = BAGS[i];
+      if (!b.car) continue;
+      if (!carLive(b.car)) { spillFromCar(b); continue; }
+      if (!seatInCar(b)) spillFromCar(b);
+    }
+  });
+
   let _bagElapsed = 0;
   CBZ.onUpdate(37.42, function (dt) {
     if (!bagsOn()) return;
@@ -1444,9 +1779,18 @@
           note("Dropped the bag to bring the gun up.", 1.7);
           bagRelease(false, true);
         } else if (P.driving) {
-          // getting into a car with a duffel: it goes in with you (out of the
-          // world, into your hands) — the cargo wave gives it a boot to sit in.
-          bagRelease(false, true);
+          // getting into a car with a duffel: it goes in WITH you, on the seat
+          // beside you, and rides there until you lift it out. (It used to be
+          // dropped on the road by the door, so no money ever left by car.)
+          const car = P._vehicle;
+          const r = car ? bagLoad(car, "cab") : "nocar";
+          if (r === true) note("The bag's on the seat beside you.", 1.8);
+          else {
+            const bg = _carried;
+            bagRelease(false, true);
+            if (bg) note(r === "full" ? "No room in here for another bag, it's on the ground by the door." :
+              "Nowhere on this to carry it, the bag's on the ground.", 2.2);
+          }
         }
       }
     }
@@ -1485,6 +1829,17 @@
        on the tarmac first and then lie about it. */
     stow: function () { return bagRelease(false, true); },
     take: bagTake,
+    // ---- in a vehicle (any car, truck, van: boot, bed or seat) ----
+    load: bagLoad,                 // (car, "trunk"|"cab") → true | reason
+    loadSpotNear: loadSpotNear,    // (x, z, y) → {car, where} | null
+    inVehicle: inVehicle,          // (car, where?) → [bags]
+    inVehicleNearest: inVehicleNearest,
+    cargoOf: cargoOf,
+    lidShut: lidShut,
+    placeName: placeName,
+    // ---- a pocketful out of it ----
+    skim: bagSkim,
+    STACK: STACK,
     deposit: bagDeposit,
     dye: bagDye,
     heldFrom: bagsHeldFrom,
@@ -1504,16 +1859,18 @@
      structurally 0, because the only such path is a sub-BAG_MIN payout, which
      is counted separately as `pocketed`. */
   CBZ.cashBagAudit = function () {
-    let live = 0, value = 0, orphaned = 0, carried = 0, dyed = 0;
+    let live = 0, value = 0, orphaned = 0, carried = 0, dyed = 0, inVehicles = 0;
     for (let i = 0; i < BAGS.length; i++) {
       const b = BAGS[i];
       live++; value += b.amount;
+      if (b.car) inVehicles++;
       if (!b.mesh || (!b.carried && !b.mesh.parent)) orphaned++;
       if (b.carried) carried++;
       if (b.dyed) dyed++;
     }
     return {
-      live: live, value: value, orphaned: orphaned, carried: carried, dyedLive: dyed,
+      live: live, value: value, orphaned: orphaned, carried: carried, dyedLive: dyed, inVehicles: inVehicles,
+      loaded: BAG_TALLY.loaded, skimmed: BAG_TALLY.skimmed,
       spawned: BAG_TALLY.spawned, spawnedValue: BAG_TALLY.value,
       picked: BAG_TALLY.picked, thrown: BAG_TALLY.thrown,
       deposited: BAG_TALLY.deposited, dyed: BAG_TALLY.dyed,

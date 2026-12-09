@@ -985,6 +985,11 @@
   });
   I.describe("bankdrawer", function () { return { label: "Teller window", note: "the working float" }; });
 
+  // a pocketful out of a bag, to spend (inventory.js bagSkim)
+  const stackLabel = function (b) {
+    const n = Math.min(b.amount | 0, CBZ.cashBags.STACK || 20000);
+    return (n >= (b.amount | 0) ? "Take the last " : "Take ") + "$" + n.toLocaleString();
+  };
   // Every loose cash bag in reach is its own fixture candidate (not just the
   // single nearest bag), so staring straight at a vault duffel 1.9 m ahead is
   // never shadowed by another bag 1.5 m behind your heels, and fixture:true
@@ -1001,7 +1006,7 @@
       const out = [];
       for (let i = 0; i < all.length; i++) {
         const b = all[i];
-        if (!b || b.carried || b.air || b.dead) continue;
+        if (!b || b.carried || b.air || b.dead || b.car) continue;   // (b.car: in a vehicle, zone-cashbag-car)
         if (py != null && Math.abs((b.y || 0) - py) > 2.4) continue;
         const dx = b.x - px, dz = b.z - pz;
         if (dx * dx + dz * dz <= r2) out.push(b);
@@ -1018,6 +1023,11 @@
       id: "cashbag-lift", slot: "e", prio: 12,
       label: function (b) { return "Pick up $" + (b.amount | 0).toLocaleString(); },
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
+    }, {
+      // a pocketful out of it, to spend (inventory.js bagSkim)
+      id: "cashbag-skim", slot: "l",
+      label: stackLabel,
+      onSelect: function (b) { CBZ.cashBags.skim(b); },
     }],
   });
   I.describe("cashbag", function (b) {
@@ -1026,10 +1036,38 @@
              note: "$" + (b.amount | 0).toLocaleString() + (b.dyed ? " · dye-stained, worth less" : " · heavy") };
   });
 
+  /* A DUFFEL RIDING IN A VEHICLE — in a boot (lid up: cartrunk.js's [E] pin
+     opens it), in a pickup's bed, on a seat, in the back of a van. You reach
+     in and lift it out onto your shoulder, or take a pocketful from it. */
+  I.registerZone({
+    id: "zone-cashbag-car", kind: "cashbagcar", prio: 9, driving: false, islands: true,
+    find: function (px, pz, ctx) {
+      if (!CBZ.cashBags || !CBZ.cashBags.inVehicleNearest) return null;
+      if (CBZ.cashBags.carried()) return null;
+      return CBZ.cashBags.inVehicleNearest(px, pz, 2.6, ctx.pos.y);
+    },
+    options: [{
+      id: "cashbag-car-out", slot: "k",
+      label: function (b) { return "Take out $" + (b.amount | 0).toLocaleString(); },
+      onSelect: function (b) { CBZ.cashBags.pickup(b); },
+    }, {
+      id: "cashbag-car-skim", slot: "l",
+      label: stackLabel,
+      onSelect: function (b) { CBZ.cashBags.skim(b); },
+    }],
+  });
+  I.describe("cashbagcar", function (b) {
+    const all = b.car ? CBZ.cashBags.inVehicle(b.car) : [b];
+    let v = 0; for (let i = 0; i < all.length; i++) v += all[i].amount | 0;
+    const nm = (b.car && b.car.model && b.car.model.name) || "car";
+    return { label: "Money " + CBZ.cashBags.placeName(b),
+             note: all.length + (all.length === 1 ? " bag · $" : " bags · $") + v.toLocaleString() + " in the " + nm };
+  });
+
   // THE BAG ON YOUR SHOULDER rides a zero-distance held source, the same shape
   // the "stand up" verb uses, so it always owns the panel while you are hauling.
   I.registerSource({
-    id: "src-cashbagheld", kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false, held: true,
+    id: "src-cashbagheld", kind: "cashbagheld", layers: ["cashbagheld"], prio: 41, driving: false, held: true, islands: true,
     find: function (px, pz, ctx, push) {
       const b = CBZ.cashBags && CBZ.cashBags.carried();
       if (b) push(b, 0, { held: true });
@@ -1043,6 +1081,11 @@
     id: "cashbag-throw", slot: "i", prio: 100,
     // a two-handed heave — over a fence, into a boot, down to somebody below.
     label: "Throw", onSelect: function () { CBZ.cashBags.throw(); },
+  });
+  I.register("cashbagheld", {
+    id: "cashbag-held-skim", slot: "l", prio: 100,
+    label: function (b) { return stackLabel(b); },
+    onSelect: function (b) { CBZ.cashBags.skim(b); },
   });
   /* THE BACK OF THE TRUCK. Owner: "you bring a van and open the back of it …
      and put the money in it … and drive to your warehouse."
@@ -1058,31 +1101,104 @@
     const P = CBZ.player; if (!P || !P.pos) return null;
     return CBZ.vehicleHoldNear(P.pos.x, P.pos.y, P.pos.z, 5.0);
   }
+  /* …AND EVERY OTHER VEHICLE. A walk-in hold (the van's bay, the semi's
+     trailer) is answered first, exactly as before; anything else with room —
+     a boot, a pickup's bed, an SUV's tailgate floor, a seat — is
+     city/inventory.js's loadSpotNear. One frame-cached answer so the label,
+     the gate and the press can never disagree about which vehicle. */
+  let _ltT = -1, _lt = null;
+  function loadTarget() {
+    const now = g.elapsed || 0;
+    if (now === _ltT) return _lt;
+    _ltT = now; _lt = null;
+    const h = holdAtHand();
+    if (h) { _lt = { hold: h }; return _lt; }
+    const P = CBZ.player;
+    const CB = CBZ.cashBags;
+    if (P && P.pos && CB && CB.loadSpotNear) {
+      const s = CB.loadSpotNear(P.pos.x, P.pos.z, P.pos.y);
+      if (s) _lt = s;
+    }
+    return _lt;
+  }
+  function trunkWord(car) {
+    const C = CBZ.cashBags.cargoOf(car);
+    const k = C && C.trunk ? C.trunk.kind : "boot";
+    return k === "bed" ? "bed" : k === "gate" ? "tailgate" : "boot";
+  }
+  function cargoFull(t) {
+    const C = CBZ.cashBags.cargoOf(t.car);
+    const sp = C && (t.where === "trunk" ? C.trunk : C.cab);
+    return !sp || CBZ.cashBags.inVehicle(t.car, t.where).length >= sp.slots.length;
+  }
+  // AT A VEHICLE, LOADING IS THE BAG'S [E]. A thing's card keys only its best
+  // option (interactions.js resolveRows: everything else is in the Q wheel),
+  // and this row used to sit at Put down's prio, so standing at an open
+  // tailgate the card still said "[E] Put down" and the load hid in the wheel.
+  // Shown only while it can do something: a full truck gives E back to Put down.
   I.register("cashbagheld", {
-    id: "cashbag-load", slot: "k", prio: 100,
-    canShow: function () { return !!holdAtHand(); },
+    id: "cashbag-load", slot: "k", prio: 120,
+    canShow: function () {
+      const t = loadTarget();
+      if (!t) return false;
+      if (t.hold) return true;
+      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) return true;
+      return !cargoFull(t);
+    },
     label: function () {
-      const h = holdAtHand();
-      if (!h) return "";
+      const t = loadTarget();
+      if (!t) return "";
       // the hold is under the label; the button is what your hands do to it
-      return h.open ? "Load" : "Open";
+      if (t.hold) return t.hold.open ? "Load" : "Open";
+      if (t.where === "trunk") {
+        const w = trunkWord(t.car);
+        if (CBZ.cashBags.lidShut(t.car)) return "Open the " + w;
+        if (cargoFull(t)) return "The " + w + "'s full";
+        return w === "bed" ? "Into the bed" : w === "tailgate" ? "Into the back" : "Into the boot";
+      }
+      if (cargoFull(t)) return "No room inside";
+      const C = CBZ.cashBags.cargoOf(t.car);
+      return C && C.cab.kind === "back" ? "Into the back" : "On the seat";
     },
     enabled: function () {
-      const h = holdAtHand();
-      const H = h && h._hold;
-      return !!H && H.phase !== "opening" && H.phase !== "closing";
+      const t = loadTarget();
+      if (!t) return false;
+      if (t.hold) { const H = t.hold._hold; return !!H && H.phase !== "opening" && H.phase !== "closing"; }
+      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) return true;
+      return !cargoFull(t);
     },
     onSelect: function (bag) {
-      const h = holdAtHand(); if (!h) return;
-      if (!h.open) { h.openRamp(); return; }
+      const t = loadTarget(); if (!t) return;
+      _ltT = -1;
       const amt = bag ? (bag.amount | 0) : 0;
-      const b = CBZ.cashBags && CBZ.cashBags.stow ? CBZ.cashBags.stow() : null;
-      if (!b) return;
-      if (CBZ.vehicleHoldPut && CBZ.vehicleHoldPut(h, b)) {
-        CBZ.city.note("$" + amt.toLocaleString() + " strapped into the " + (h.label || "hold").toLowerCase() + ".", 2);
+      if (t.hold) {
+        const h = t.hold;
+        if (!h.open) { h.openRamp(); return; }
+        const b = CBZ.cashBags && CBZ.cashBags.stow ? CBZ.cashBags.stow() : null;
+        if (!b) return;
+        if (CBZ.vehicleHoldPut && CBZ.vehicleHoldPut(h, b)) {
+          CBZ.city.note("$" + amt.toLocaleString() + " strapped into the " + (h.label || "hold").toLowerCase() + ".", 2);
+          if (CBZ.sfx) { try { CBZ.sfx("thud"); } catch (e) {} }
+        } else {
+          CBZ.city.note("It wouldn't go in. Set it down and push it in.", 2);
+        }
+        return;
+      }
+      // a lid down over the box: the free hand lifts it first
+      if (t.where === "trunk" && CBZ.cashBags.lidShut(t.car)) {
+        if (CBZ.carTrunk && CBZ.carTrunk.lid) CBZ.carTrunk.lid(t.car, 1);
+        return;
+      }
+      const r = CBZ.cashBags.load(t.car, t.where);
+      if (r === true) {
+        const n = CBZ.cashBags.inVehicle(t.car).length;
+        CBZ.city.note("$" + amt.toLocaleString() + " " + (t.where === "trunk" ? "in the " + trunkWord(t.car) : "inside") +
+          (n > 1 ? " · " + n + " bags in it now." : "."), 2);
         if (CBZ.sfx) { try { CBZ.sfx("thud"); } catch (e) {} }
-      } else {
-        CBZ.city.note("It wouldn't go in. Set it down and push it in.", 2);
+      } else if (r === "body") {
+        CBZ.city.note("There's somebody in there already.", 1.8);
+      } else if (r === "full") {
+        CBZ.city.note("No room for another one.", 1.6);
       }
     },
   });
@@ -1106,7 +1222,10 @@
      in, which is exactly what a canShow gate is for.
      ================================================================== */
   I.register("cashbagheld", {
-    id: "cashbag-stow", slot: "j", prio: 100,
+    // at a place you own this IS the obvious verb, so it outranks Put down
+    // for the card's one key (a thing's card keys only its best option on
+    // [E]; the rest are the Q wheel's — interactions.js resolveRows)
+    id: "cashbag-stow", slot: "j", prio: 115,
     canShow: function () { return !!(CBZ.cashStore && CBZ.cashStore.stowLabel && CBZ.cashStore.stowLabel()); },
     label: function () { return CBZ.cashStore.stowLabel(); },
     onSelect: function () { CBZ.cashStore.stow(); },

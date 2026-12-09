@@ -1928,7 +1928,7 @@
         const out = [];
         for (let i = 0; i < all.length; i++) {
           const b = all[i];
-          if (!b || b.carried || b.air || b.dead) continue;
+          if (!b || b.carried || b.air || b.dead || b.car) continue;   // (b.car: in a vehicle, interact.js zone-cashbag-car)
           if (py != null && Math.abs((b.y || 0) - py) > 2.4) continue;
           const dx = b.x - px, dz = b.z - pz;
           if (dx * dx + dz * dz <= 3.1 * 3.1) out.push(b);
@@ -1947,6 +1947,14 @@
           label: function (b) { return "Pick up " + fmt$(b.amount); },
           canShow: function (b) { return !b.carried && !(CBZ.cashBags.carried && CBZ.cashBags.carried()); },
           onSelect: function (b) { CBZ.cashBags.pickup(b); } },
+        // a pocketful out of it, to spend (inventory.js bagSkim)
+        { id: "island-cashbag-skim", slot: "l", prio: 10,
+          label: function (b) {
+            const n = Math.min(b.amount | 0, CBZ.cashBags.STACK || 20000);
+            return (n >= (b.amount | 0) ? "Take the last " : "Take ") + fmt$(n);
+          },
+          canShow: function () { return !!CBZ.cashBags.skim; },
+          onSelect: function (b) { CBZ.cashBags.skim(b); } },
       ],
     });
   }

@@ -1737,7 +1737,7 @@ document.body.appendChild(b);}}catch(e){}})();
      cargo. After platforms_moving.js, interactions.js and aircraft_doors.js
      (which grew a "ramp" door kind for it); before militaryvehicles.js and
      the island builders that declare holds. Revert: ?cfg_VEHICLE_HOLD_V1=0. -->
-<script src="src/city/vehicle_hold.js?v=cd0929"></script>
+<script src="src/city/vehicle_hold.js?v=cd0929+vbag1209"></script>
 <!-- BOARDING + FOLLOWER ORDERS: CBZ.boarding / CBZ.followerOrder /
      CBZ.boardingHolds. The aircraft_doors grammar (walk → open → step →
      handover → close) generalised to CARS and to N ACTORS AT ONCE, so your
@@ -1753,7 +1753,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Reverts: ?cfg_COMPANION_BOARDING_V1=0 (the arcs) ·
      ?cfg_FOLLOWER_ORDERS_V1=0 (the verbs) · ?cfg_CAR_DOOR_ARC=0 (just the
      player's own car door beat, leaving companions boarding). -->
-<script src="src/city/boarding.js?v=trunk1022+gangvans1208"></script>
+<script src="src/city/boarding.js?v=trunk1022+gangvans1208+vbag1209"></script>
 <!-- city/pullout.js: THE ONE PULL-OUT VERB. Any human drags whoever sits in
      a stopped car seat out through the real door (CBZ.moves.board beats,
      boarding.js carSpec): the player carjacking, a cop pulling the player or
@@ -1923,7 +1923,7 @@ document.body.appendChild(b);}}catch(e){}})();
      with real per-segment limits it wins automatically with no edit here.
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <script src="src/city/carcluster.js?v=speedunit1"></script>
-<script src="src/city/interact.js?v=kosecurity1207+regbag1208+copcar1209"></script>
+<script src="src/city/interact.js?v=kosecurity1207+regbag1208+copcar1209+vbag1209"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
 <script src="src/city/orders.js?v=kosecurity1207"></script>
@@ -1938,7 +1938,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/roleverbs.js?v=vault1013"></script>
 <script src="src/city/restrain.js?v=kosecurity1207"></script>
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
-<script src="src/city/cartrunk.js?v=trunk1022"></script>
+<script src="src/city/cartrunk.js?v=trunk1022+vbag1209"></script>
 <script src="src/city/custody.js?v=people1022+gangvans1208"></script>
 <script src="src/city/combat.js?v=kosecurity1207"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
@@ -1992,7 +1992,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a use (city/bank.js citySafe); the loan shark's office and his collectors
      (CBZ.loanShark, the demand ladder). After bank.js, island_venue.js,
      interactions.js and island_shops.js (whose counters it gives a till). -->
-<script src="src/city/islandmoney.js?v=mislesostutte+l3d3+regbag1208"></script>
+<script src="src/city/islandmoney.js?v=mislesostutte+l3d3+regbag1208+vbag1209"></script>
 <!-- THE ISLES' CIVIC WAVE: the fit-out kit (world/island_fitkit.js: one merge per
      room, the exec floor's pieces, signs), the motel and the used car lot as
      built places (world/island_lots.js, called by disaster_arena.js's build),
@@ -2123,7 +2123,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
 <script src="src/city/racket.js?v=nopanel1122+safe1203+regbag1208"></script>
-<script src="src/city/stickup.js?v=c1122"></script>
+<script src="src/city/stickup.js?v=c1122+vbag1209"></script>
 <script src="src/city/aim_dossier.js?v=notag1122"></script>
 <script src="src/city/millionaires.js?v=hostage1207+pop1209"></script>
 <script src="src/city/regionlife.js?v=street1009+pop1209"></script>
@@ -2204,7 +2204,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
      die. Needs economy/worldstate/combat/fpsmode/death.js, loaded above. -->
-<script src="src/city/inventory.js?v=nopanel1122+arms1208+regbag1208"></script>
+<script src="src/city/inventory.js?v=nopanel1122+arms1208+regbag1208+vbag1209"></script>
 <!-- THE PHONE: a real handset in your hand, one for every Gang City player.
      phone_apps.js is what it does (News is NEWS ONE's store, Calls are real
      people running real verbs, Holler is the social feed where a post is the
@@ -2813,7 +2813,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (it reads that file's published site record), storage.js (the property
      ledger it writes through) and inventory.js (CBZ.cashBags). Revert with
      ?cfg_CASH_STORE_V1=0. -->
-<script src="src/city/cashstore.js?v=c1122"></script>
+<script src="src/city/cashstore.js?v=c1122+vbag1209"></script>
 <!-- A VAULT YOU BOUGHT, ON LAND YOU BOUGHT (city/propertyvault.js). The SAME
      CBZ.cityVaultRoom the bank uses, built into a property you own, paid for at
      the [G] desk, keyed through city/keys.js and banked through CBZ.cityTill.

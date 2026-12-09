@@ -634,7 +634,9 @@
     if (bags) {
       for (let i = 0; i < bags.length; i++) {
         const b = bags[i];
-        if (!b || b._heldBy || b.carried || b.air) continue;
+        // (b.car: riding in a car's boot/bed/seat, city/inventory.js — the car
+        // carries it; if the CAR is chained in here, it rides the car)
+        if (!b || b._heldBy || b.carried || b.air || b.car) continue;
         const l = containsLocal(H, b.x, b.y, b.z, -0.1, 2.4);
         if (!l) continue;
         const sunk = l.y < H.floor.top - 0.05;
