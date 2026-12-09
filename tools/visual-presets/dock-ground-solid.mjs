@@ -45,14 +45,20 @@ async function stage(input) {
         for (let t = 0; t < 4000 && !(CBZ.game && document.getElementById("playBtn") && document.querySelector('[data-mode="city"]')); t++) await sleep(150);
         const mb = document.querySelector('[data-mode="city"]');
         if (!mb) return false;
-        if (CBZ.CONFIG) CBZ.CONFIG.GANG_PERSIST = false;
+        if (CBZ.CONFIG) { CBZ.CONFIG.GANG_PERSIST = false; CBZ.CONFIG.CITY_HITMAN_CAMPAIGN = false; }
         mb.click();
-        for (let t = 0; t < 1200 && CBZ.game.state !== "playing"; t++) {
+        // (the hitman campaign's opening holds the state off "playing": off above)
+        // (a headless boot of the whole city is ~200 s, before and after alike)
+        // HARNESS TRAP: headless Chrome drops pointer lock, so camera.js parks a
+        // fully built city at "paused" and Play does not resume it: unpause by hand
+        for (let t = 0; t < 1700 && !(CBZ.game.state === "playing" && CBZ.city && CBZ.city.arena); t++) {
+          if (CBZ.game.state === "paused" && CBZ.game.mode === "city") { CBZ.game.state = "playing"; continue; }
           const pb = document.getElementById("playBtn");
-          if (pb) pb.click();
-          await sleep(300);
+          if (pb && CBZ.game.state !== "loading") pb.click();
+          await sleep(350);
         }
         if (CBZ.game.state !== "playing") return false;
+        if (CBZ.game.cityCampaign) CBZ.game.cityCampaign.phase = "endless_contracts";
         for (let t = 0; t < 400; t++) { const c = document.getElementById("bootload"); if (!c || getComputedStyle(c).display === "none") break; await sleep(100); }
         D._raf = window.requestAnimationFrame;
         window.requestAnimationFrame = function () { return 0; };
@@ -109,8 +115,9 @@ async function stage(input) {
       },
     };
   }
+  if (D.bootFailed) throw new Error("city never started");
   if (D.chapter < 0) {
-    if (!await D.boot()) throw new Error("city never started");
+    if (!await D.boot()) { D.bootFailed = true; throw new Error("city never started"); }
     D.chapter = -0.5;
   }
   const want = sub.ch | 0, P = CBZ.player;
@@ -178,9 +185,17 @@ async function stage(input) {
     const ox = f.alongZ ? 4.5 : 0, oz = f.alongZ ? 0 : 4.5;
     D.look(P.pos.x + ox, P.pos.y + 1.8, P.pos.z + oz, P.pos.x, P.pos.y + 0.6, P.pos.z);
   }
+  // a station in the scene; a parked one (the streamer keeps far cells out
+  // of the scene) is streamed in where it stands first
   function station(test) {
     const L = CBZ.fuelStations || [];
     for (const s of L) if (s && s.group && s.group.parent && test(s)) return s;
+    for (const s of L) {
+      if (!s || !s.group || !test(s) || !CBZ.streamEnsurePoint) continue;
+      const w = s.group.getWorldPosition(new T.Vector3());
+      CBZ.streamEnsurePoint(w.x, w.z, 150); D.sec(0.5);
+      if (s.group.parent) return s;
+    }
     return null;
   }
   function standAt(st, x, z, label) {
@@ -192,21 +207,34 @@ async function stage(input) {
   }
   if (want === 2 && D.chapter < 2) {
     D.chapter = 2;
-    // Saltlands Fuel (city/biome_desert.js) is not in CBZ.fuelStations: it is
-    // found by its spot, GAS_Z = the desert highway + 22, once the desert is in
+    // Saltlands Fuel (city/biome_desert.js) is a CBZ.fuelStations record once
+    // the desert is built: GAS_X = the desert spine's west end - 82, GAS_Z =
+    // the highway + 22. Far away it is not built yet, so go there the way a
+    // player who drove out would (stand on the highway by it, let the
+    // streamer bring the desert in), then look again
     const gz = (CBZ.DESERT_HWY_Z || 2537) + 22;
+    const gx = CBZ.DESERT_SPINE ? CBZ.DESERT_SPINE.west - 82 : 5450;
     const find = () => {
+      for (const s of (CBZ.fuelStations || [])) {
+        if (s && s.group && s.group.parent && /saltlands/i.test(s.name || "")) return { group: s.group, x: s.x, z: s.z, deckY: s.deckY };
+      }
       let g = null;
       CBZ.scene.traverse((o) => {
         if (g || o.name !== "fuel-station") return;
         o.updateMatrixWorld(true);
         const w = o.getWorldPosition(new T.Vector3());
-        if (w.x > 2000 && Math.abs(w.z - gz) < 0.5 && Math.abs(w.y) < 0.05) g = { group: o, x: w.x, z: w.z, deckY: 0.06 };
+        if (w.x > 2000 && Math.abs(w.z - gz) < 1) g = { group: o, x: w.x, z: w.z, deckY: w.y + 0.06 };
       });
       return g;
     };
     let st = find();
-    if (!st && CBZ.streamEnsurePoint) { CBZ.streamEnsurePoint(5450, gz, 900); D.sec(0.5); st = find(); }
+    for (let k = 0; k < 4 && !st; k++) {
+      D.place(gx, gz - 20, 1.5);
+      if (CBZ.streamEnsurePoint) CBZ.streamEnsurePoint(gx, gz, k < 2 ? 400 : 900);
+      if (CBZ.streamTick) CBZ.streamTick(true);
+      D.sec(1);
+      st = find();
+    }
     if (!st) throw new Error("no Saltlands station");
     // the store floor at the back and the forecourt in front: the worst of four
     const pts = [[0, 6.5], [0, 1.5], [-4, -3], [4, -3]];
@@ -221,9 +249,11 @@ async function stage(input) {
   }
   if (want === 3 && D.chapter < 3) {
     D.chapter = 3;
-    const st = station((s) => !/saltlands|highway|island/i.test(s.name || "") && s.lot && s.lot.building && s.lot.building.door && Math.abs(s.y || 0) < 0.01);
+    // a mainland lot's station (city/buildings.js: unbranded "Pump & Go Fuel"),
+    // its record carrying the store's walk point and outward normal
+    const st = station((s) => !/saltlands|island/i.test(s.name || "") && s.door && Math.abs(s.y || 0) < 0.01);
     if (!st) throw new Error("no city station");
-    const d = st.lot.building.door;
+    const d = st.door;
     // the walk is 1.6 m outside the store; 3.2 m back along it is 1.6 m inside
     const x = d.x - d.nx * 3.2, z = d.z - d.nz * 3.2;
     standAt(st, x, z, st.name + " store");
