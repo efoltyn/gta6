@@ -4899,8 +4899,57 @@
   }
 
   /* ---- THE JACK ---------------------------------------------------------- */
+  /* A BODY THAT DIED IN ITS SEAT stays in it: a real rig, still attached to
+     this car's seat record. It is somebody to pull out, not an empty chair. */
+  function occCorpseStays(c, p) {
+    return !!(p && p._npcAttached && p._occCar === c && p._occSeat && p._occSeat.ped === p);
+  }
+  function occCorpseIn(c) {
+    if (!c || !c.occ) return false;
+    for (let i = 0; i < c.occ.seats.length; i++) { const p = c.occ.seats[i].ped; if (p && p.dead) return true; }
+    return false;
+  }
+  /* DRAGGED OUT. Nobody climbs out of a seat dead: the body is unhooked
+     where it sits, set in the open door, and goes out of it limp (the verlet
+     ragdoll, the same one every near kill falls with) onto the road. */
+  function occDragCorpse(c, st) {
+    const p = st.ped; if (!p || !p.dead) return false;
+    const spot = occDoorSpot(c, st.side, st.row, null, st.slot);
+    if (SEATS()) SEATS().release(c, st.slot);
+    let wx = p.pos ? p.pos.x : c.pos.x, wy = p.pos ? p.pos.y : 0, wz = p.pos ? p.pos.z : c.pos.z;
+    if (p._npcAttached && CBZ.cityUnseat) { try { CBZ.cityUnseat(p, { state: "dead", keepPose: true }); } catch (e) {} }
+    if (p.group && p.group.getWorldPosition) { const w = p.group.getWorldPosition(new THREE.Vector3()); wx = w.x; wy = w.y; wz = w.z; }
+    p.inCar = null; p.controlled = false; p._occCar = null; p._occSeat = null;
+    st.ped = null; st.spawned = false; st.frozen = false; st.gone = true;
+    if (st.blob) st.blob.visible = false;
+    if (c.occ) c.occ.rigs = Math.max(0, c.occ.rigs - 1);
+    if (c._occRigged && (!c.occ || c.occ.rigs <= 0)) { c._occRigged = false; occRigCars = Math.max(0, occRigCars - 1); }
+    // out through the door: from the seat toward where a person would step down
+    let dx = spot.x - wx, dz = spot.z - wz;
+    const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
+    const sx = wx + dx * 0.45, sz = wz + dz * 0.45, sy = Math.max(wy, (CBZ.floorAt ? +CBZ.floorAt(sx, sz) || 0 : 0) + 0.45);
+    if (p.pos && p.pos.set) p.pos.set(sx, sy, sz);
+    if (p.group) { p.group.position.set(sx, sy, sz); p.group.visible = true; }
+    let rag = false;
+    if (CBZ.cityRagdoll) { try { rag = !!CBZ.cityRagdoll(p, p.pos, { x: dx, y: 0.15, z: dz }, 5); } catch (e) {} }
+    if (!rag && p.pos) {                                   // no ragdoll in range: lay him on the road at the door
+      const gy = CBZ.floorAt ? +CBZ.floorAt(spot.x, spot.z) || 0 : 0;
+      p.pos.set(spot.x, gy, spot.z);
+      if (p.group) p.group.position.copy(p.pos);
+    }
+    return true;
+  }
   function occJack(c, by) {
     if (!c) return 0;
+    // a corpse at the wheel of a dead car: drag it out, nobody else reacts
+    if (!occWanted(c) && !c.npcDriver && c.occ && occCorpseIn(c)) {
+      let n = 0;
+      for (let i = 0; i < c.occ.seats.length; i++) {
+        const st = c.occ.seats[i];
+        if (st.slot === "driver" && st.ped && st.ped.dead && occDragCorpse(c, st)) n++;
+      }
+      return n;
+    }
     // A PARKED CAR HAS NOBODY IN IT. The seat record is decided at build time
     // for every car (it is a fact about the vehicle, not about this frame);
     // `occWanted` is the one query for whether that crew is aboard RIGHT NOW,
@@ -4918,12 +4967,13 @@
     // the driver answers first; his crew read his answer before they choose.
     for (let i = 0; i < seats.length; i++) {
       if (seats[i].slot !== "driver" || !seats[i].ped) continue;
+      if (seats[i].ped.dead) { occDragCorpse(c, seats[i]); continue; }
       driverKind = occReact(c, seats[i], by, null);
       occApply(c, seats[i], driverKind, by); n++;
     }
     for (let i = 0; i < seats.length; i++) {
       const st = seats[i];
-      if (st.slot === "driver" || !st.ped) continue;
+      if (st.slot === "driver" || !st.ped || st.ped.dead) continue;
       const k = occReact(c, st, by, driverKind);
       occApply(c, st, k, by); n++;
     }
@@ -6137,8 +6187,16 @@
   // drops out and the now-driverless car careens to a dead stop and is abandoned.
   function killNpcDriverInCar(car) {
     const ped = car.npcDriver;
-    ejectNpcDriver(car);                                  // body drops out, visible
-    if (ped && !ped.dead && CBZ.cityKillPed) CBZ.cityKillPed(ped, { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, "killed in the crash");
+    // a body in its seat dies IN it, thrown the way the car was going (onto
+    // the wheel); a seatless rider still drops out as before
+    const stays = occCorpseStays(car, ped);
+    if (!stays) ejectNpcDriver(car);
+    const sp = Math.hypot(car.vx || 0, car.vz || 0);
+    const fx = sp > 0.5 ? car.vx / sp : Math.sin(car.heading || 0), fz = sp > 0.5 ? car.vz / sp : Math.cos(car.heading || 0);
+    if (ped && !ped.dead && CBZ.cityKillPed) CBZ.cityKillPed(ped, stays
+      ? { dir: { x: fx, y: 0, z: fz }, force: 0, fling: 0, byPlayer: !!car._burnByPlayer }
+      : { fromX: car.pos.x, fromZ: car.pos.z, force: 5, fling: 2, byPlayer: !!car._burnByPlayer }, "killed in the crash");
+    if (stays) { car.npcDriver = null; car._occOwnsDriver = false; }
     car.npcWanted = 0; car.stolen = false; car.roadRageTarget = null; car.roadRageT = 0; car.pullover = 0;
     car._routeDrive = null; car._rrDrive = null;
     car.abandoned = true;
@@ -9936,10 +9994,13 @@
         }
         dt = c._acc; c._acc = 0;                         // catch-up step
       }
-      // DRIVER SHOT DEAD AT THE WHEEL (cops / gunfire): drop the body out and let
-      // the now-driverless car careen to a stop — no more ghost-driving a corpse.
+      // DRIVER SHOT DEAD AT THE WHEEL (cops / gunfire): the car careens to a
+      // stop with nobody on the pedals. A real body in the seat STAYS there,
+      // slumped where the round put it (npclife syncAttached poses it); only a
+      // driver with no seat of his own (a carjacker, a scripted rider) drops out.
       if (c.npcDriver && c.npcDriver.dead) {
-        ejectNpcDriver(c);
+        if (occCorpseStays(c, c.npcDriver)) { c.npcDriver = null; c._occOwnsDriver = false; }
+        else ejectNpcDriver(c);
         c.abandoned = true; c.npcWanted = 0; c.stolen = false; c.roadRageTarget = null; c.roadRageT = 0; c.pullover = 0;
         c._routeDrive = null; c._rrDrive = null;
         c.wreckT = Math.max(c.wreckT || 0, 1.1);

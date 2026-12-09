@@ -460,7 +460,24 @@
       actor.speed = 0;
       if (actor.char && !actor._seatSlumped) {
         actor._seatSlumped = true;
-        if (CBZ.charSeatSlump) CBZ.charSeatSlump(actor.char, Math.random() * 9 + 1);
+        // the shove of the killing round, in the seated body's own frame, and
+        // whether that body was at a wheel: the slump goes where it was pushed
+        const opts = { driver: !!(rec.anchor && (rec.anchor.seatKind === "car" || rec.anchor.kind === "car")) };
+        // the door beside this seat: the seat's own side of the car (+x = the
+        // body's left, the car's left too: both face +z); a middle seat has none
+        const ax = rec.anchor && +rec.anchor.x;
+        if (ax && Math.abs(ax) > 0.2) opts.door = ax > 0 ? 1 : -1;
+        const dp = actor._deathPush;
+        if (dp && (dp.x || dp.z)) {
+          const q = actor.group.getWorldQuaternion ? actor.group.getWorldQuaternion(new THREE.Quaternion()) : null;
+          const v = new THREE.Vector3(dp.x, 0, dp.z);
+          if (q) v.applyQuaternion(q.invert());
+          v.y = 0;
+          const l = Math.hypot(v.x, v.z) || 1;
+          opts.push = { x: v.x / l, z: v.z / l };
+          opts.head = !!dp.head;
+        }
+        if (CBZ.charSeatSlump) CBZ.charSeatSlump(actor.char, Math.random() * 9 + 1, opts);
       }
       return;
     }

@@ -3986,6 +3986,13 @@
     }
     const wasArmed = !!ped.armed;
     ped.dead = true; ped.deadT = 0; ped.hp = 0;
+    // WHICH WAY THE KILLING BLOW WENT, kept on the body: a corpse held in a
+    // seat (npclife syncAttached) slumps the way it was shoved, not at random
+    if (imp) {
+      let kx = imp.dir ? +imp.dir.x || 0 : 0, kz = imp.dir ? +imp.dir.z || 0 : 0;
+      if (!kx && !kz && imp.fromX != null && ped.pos) { kx = ped.pos.x - imp.fromX; kz = ped.pos.z - imp.fromZ; }
+      ped._deathPush = { x: kx, z: kz, head: !!(imp.headshot || imp.head || cause === "headshot") };
+    }
     // ONE BODY OF NERVE: the set / unit / crew / friend clique this person
     // belonged to takes the loss (brain morale: shock, the leader term, the man
     // beside him rattled). gangs.js reads morale.broken for the rout.

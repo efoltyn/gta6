@@ -9725,34 +9725,160 @@
     ankleSolve(ch, 0, true);
   }
 
-  // ---- seated death slump (owner: shot plane passengers die IN the seat).
-  //      A corpse in a chair doesn't sprawl on the deck — it folds over its
-  //      own lap and lolls toward one side. Direct writes in the deathPose
-  //      idiom (animChar stops running on the dead, so the last write holds);
-  //      the LEGS and the V2 model sink are deliberately untouched so the
-  //      body keeps its seated fold and stays IN the chair instead of
-  //      snapping to a standing pose to die. Seed gives per-corpse variety
-  //      exactly like deathPose (runtime cosmetic — never a build path). ----
-  function seatSlumpPose(ch, seed) {
+  /* ---- SEATED DEATH SLUMP: the body goes the way the round shoved it ----
+     Applied ONCE when a seated rig dies, then held (animChar stops running
+     on the dead, so the last write stands). Legs and the model sink are not
+     touched: the corpse keeps its seated fold and stays in the seat.
+
+       CBZ.charSeatSlump(ch, seed, opts)
+         opts.push   {x, z}  the way the killing round was TRAVELLING (= the
+                             way the body is shoved), in the rig group's frame
+         opts.driver true    the body was at a steering wheel
+         opts.head   true    head shot: the head goes further over
+         opts.door   +1/-1   which side (sign of x) has a door/wall right
+                             beside the seat. Default: +1 for a driver
+                             (left-hand drive), unknown for a passenger.
+       (ch, seed) alone still works: a driver falls onto the wheel, a
+       passenger folds over the lap with a seeded side loll.
+
+     FRAME (facing +z): +x is the body's LEFT (the left arm `la` is rooted at
+     +armX, makeCharacter "la.position.set(P.armX, ...)"). The joint signs:
+       body.rotation.x > 0  pitches the torso forward
+       body.rotation.z > 0  tips the head toward -x (the body's RIGHT)
+       neck.rotation.x > 0  chin down, < 0 head back (NECK_LIMITS block)
+       neck.rotation.z > 0  ear toward the RIGHT shoulder (same axis as body)
+       neck.rotation.y > 0  face turns toward +x (the LEFT)
+       arm.rotation.x  < 0  swings a hanging arm forward
+       arm.rotation.z  > 0  swings a hanging arm toward +x
+     so a lean of L radians toward +x is written as rotation.z = -L.
+
+     THE THREE PLACES A SEATED BODY CAN COME TO REST, blended by the squared
+     components of the push (they sum to 1, so a diagonal round gives a
+     diagonal slump):
+       forward (shot from behind, or no push): the torso falls until
+         something stops it. A driver's stop is the top of the wheel rim,
+         found from where this body's own hands held it in the "drive" pose,
+         so the brow lands ON the rim and never passes it. A passenger folds
+         over the lap. The arms come off and hang outside the thighs.
+       side: torso and head go over that way until the window / B-pillar
+         stops the head (door side: a short lean) or further, onto the next
+         seat (the open side). Arms hang plumb, the door-side one pinned.
+       back (shot through the windscreen): the seat back holds the torso,
+         the head goes back on the headrest and rolls off it to one side,
+         hands slide into the lap. */
+  function seatSlumpPose(ch, seed, opts) {
     if (!ch || !ch.parts) return;
     beginCharacterHipFrame(ch);
+    const o = opts || {};
     const s = seed || 0;
     const j = (k) => Math.sin(s * k);   // cheap per-corpse jitter in [-1,1]
-    const side = j(3.1) >= 0 ? 1 : -1;
-    if (ch.body) {
-      ch.body.rotation.x = 0.5 + Math.abs(j(1.7)) * 0.32;         // collapse over the lap
-      ch.body.rotation.y = side * 0.14;
-      ch.body.rotation.z = side * (0.16 + Math.abs(j(2.3)) * 0.14); // loll into the seat back / aisle
-      ch.body.position.y = -0.1;                                    // dead weight settles
+    const cl = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+    const driver = !!o.driver, hs = o.head ? 1 : 0;
+    const seedSide = j(3.1) >= 0 ? 1 : -1;
+
+    // ---- the shove, as three weights --------------------------------------
+    let px = o.push ? +o.push.x || 0 : 0, pz = o.push ? +o.push.z || 0 : 0;
+    let len = Math.hypot(px, pz);
+    if (len < 0.05) {
+      // nothing pushed it: dead weight goes forward, with a little side loll
+      px = seedSide * (driver ? 0.22 : 0.42); pz = 1; len = Math.hypot(px, pz);
     }
-    // arms drop off the armrests and hang loose beside the thighs
-    if (ch.parts.la) { ch.parts.la.rotation.set(-0.12 + j(1.3) * 0.1, 0, 0.16); ch.parts.la.position.z = 0; }
-    if (ch.parts.ra) { ch.parts.ra.rotation.set(-0.18 + j(2.9) * 0.1, 0, -0.16); ch.parts.ra.position.z = 0; }
+    px /= len; pz /= len;
+    const wS = px * px, wF = pz > 0 ? pz * pz : 0, wB = pz < 0 ? pz * pz : 0;
+    const latSide = px >= 0 ? 1 : -1;                       // +1 = toward the body's left
+    const side = Math.abs(px) > 0.15 ? latSide : seedSide;  // which way a loose head rolls
+
+    // ---- what is in the way -----------------------------------------------
+    // Side: the head meets the glass after ~0.39 model units of travel
+    // (seat centre to window less half a head), which is a 0.22 rad torso
+    // lean plus the neck's own tilt. The open side has a seat to fall onto.
+    const door = o.door > 0 ? 1 : o.door < 0 ? -1 : (driver ? 1 : 0);
+    // Measured on the sedan: head centre may travel 0.35 m (0.50 model units
+    // at humanScale 0.70) before the skull is in the glass. Worst cases here,
+    // head shot, all jitter one way, head centre 0.17 above the neck pivot:
+    //   door side 0.22 -> 0.24 m, unknown side 0.28 -> 0.28 m,
+    //   open side 0.44 -> 0.39 m (toward the next seat, not toward glass).
+    // No case lifts the head above its upright height, so the roof is clear.
+    const leanMax = (sgn) => (door === 0 ? 0.28 : sgn === door ? 0.22 : 0.44);
+    // Forward: a driver's wheel. Hip-origin (y up, z forward) geometry of
+    // THIS body: where the hands were in the "drive" pose (upper arm -0.66,
+    // elbow -0.80, torso lean 0.08), then up the tilted wheel to its top.
+    const hipY = hipYOf(ch), pf = ch.profile || {};
+    const H = ch.neck ? Math.max(0.5, ch.neck.position.y - hipY) : 0.94;   // hip -> neck pivot
+    const k = H / 0.94;                                                    // body size
+    let foldF, neckF;
+    if (driver) {
+      const sh = ch.parts.la ? ch.parts.la.position.y - hipY : 0.74 * k;
+      const aU = pf.armUp > 0 ? pf.armUp : ARM_UP * k, aL = pf.armLo > 0 ? pf.armLo : ARM_LO * k;
+      const hy0 = sh - aU * Math.cos(0.66) - aL * Math.cos(1.46);
+      const hz0 = aU * Math.sin(0.66) + aL * Math.sin(1.46);
+      const rimZ = hy0 * Math.sin(0.08) + hz0 * Math.cos(0.08) + 0.11 * k;  // rim top: 0.27 radius, raked 25 deg
+      const headH = (pf.headSize > 0 ? pf.headSize : 0.60) * (pf.headK > 0 ? pf.headK : HEAD_DRAW);
+      const up = 0.69 * headH, fwd = 0.43 * headH;                          // neck pivot -> brow
+      neckF = 0.30 + 0.18 * hs + 0.08 * j(4.3);                             // a head shot lands face-down
+      // pitch the torso until the brow reaches the rim (brow z rises with the
+      // pitch over this range, so bisect), never past it
+      let lo = 0.30, hi = 0.95;
+      for (let i = 0; i < 12; i++) {
+        const t = (lo + hi) / 2, a = t + neckF;
+        const z = H * Math.sin(t) + up * Math.sin(a) + fwd * Math.cos(a);
+        if (z < rimZ - 0.02 * k) lo = t; else hi = t;
+      }
+      foldF = lo;
+    } else {
+      // over the lap, held to 0.71 rad: the crown then reaches ~0.67 m ahead
+      // of the hips, short of a sedan's dash / windscreen base (~0.9 m)
+      foldF = 0.52 + Math.abs(j(1.7)) * 0.14 + 0.05 * hs;
+      neckF = 0.60 + Math.abs(j(4.3)) * 0.20 + 0.15 * hs;                   // chin to chest
+    }
+
+    // ---- torso ------------------------------------------------------------
+    const fold = wF * foldF + wS * (0.14 + 0.04 * j(1.7)) + wB * -0.06;
+    // lean toward +x (signed), held to whatever is on that side
+    let lean = latSide * wS * leanMax(latSide) * (1 + 0.1 * hs) * (0.9 + 0.1 * Math.abs(j(2.3))) +
+      side * (wF * (0.05 + 0.05 * Math.abs(j(2.3))) + wB * 0.05);
+    lean = cl(lean, -leanMax(-1), leanMax(1));
+    if (ch.body) {
+      ch.body.rotation.x = fold;
+      ch.body.rotation.y = side * (0.10 * wF + 0.06 * wB) - latSide * wS * 0.08;   // the struck shoulder goes first
+      ch.body.rotation.z = -lean;
+      ch.body.position.y = -0.1;                                                    // dead weight settles
+    }
+
+    // ---- head -------------------------------------------------------------
+    if (ch.neck) {
+      const tilt = latSide * wS * (0.42 + 0.20 * hs) +                       // onto the glass / the shoulder
+        side * (wB * (0.30 + 0.12 * hs) + wF * (0.14 + 0.10 * hs)) + 0.05 * j(5.9);
+      ch.neck.rotation.set(
+        wF * neckF + wS * (0.26 + 0.10 * hs) - wB * (0.30 + 0.16 * hs + 0.06 * Math.abs(j(4.3))),
+        side * (wB * 0.40 + wF * 0.30) + latSide * wS * 0.12,                // cheek on the rim / rolled off the headrest
+        -tilt);
+      clampNeck(ch.neck);
+    }
+
+    // ---- arms: nothing holds them up --------------------------------------
+    // Upright or thrown back, the hands slide into the lap (elbow bent,
+    // forearm along the thigh). Folded forward, the arms hang plumb outside
+    // the thighs: the shoulder angle cancels the torso's pitch.
     const J = ch.low || {};
-    if (J.la) J.la.rotation.set(-0.22 - Math.abs(j(3.7)) * 0.2, 0, 0);
-    if (J.ra) J.ra.rotation.set(-0.16 - Math.abs(j(4.1)) * 0.2, 0, 0);
-    // POSITIVE neck pitch drops the chin (KO's "lolled back" is the negative)
-    if (ch.neck) ch.neck.rotation.set(0.55 + Math.abs(j(4.3)) * 0.25, side * 0.28, side * 0.22); // chin to chest
+    const hang = cl(fold / 0.55, 0, 1);
+    const arm = (P, lowG, sgn, jx, je) => {       // sgn: +1 the left arm (+x), -1 the right
+      if (!P) return;
+      const toward = cl(sgn * lean / 0.22, 0, 1);  // leaning onto this arm: pinned against the door / seat
+      const away = cl(-sgn * lean / 0.44, 0, 1);   // this shoulder is the high one: the arm lies across the lap
+      const lap = (1 - hang) + hang * away * 0.6;
+      const ax = lap * -0.25 + (1 - lap) * -0.95 * fold + 0.06 * j(jx);
+      const el = lap * -1.0 + (1 - lap) * -0.15 - 0.12 * Math.abs(j(je));
+      // plumb in a rolled torso (arm z cancels the body's), out a little to
+      // clear the thigh, never further across the front than the chest allows
+      const out = sgn * 0.14 * (1 - toward);
+      const az = sgn > 0 ? Math.max(-0.25, out + lean * 0.8) : Math.min(0.25, out + lean * 0.8);
+      P.rotation.set(ax, 0, az);
+      P.position.z = 0;
+      if (lowG) lowG.rotation.set(Math.min(0, el), 0, 0);
+    };
+    arm(ch.parts.la, J.la, 1, 1.3, 3.7);
+    arm(ch.parts.ra, J.ra, -1, 2.9, 4.1);
     lockCharacterHips(ch);
   }
 

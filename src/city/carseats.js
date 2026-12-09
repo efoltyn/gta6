@@ -313,7 +313,9 @@
     if (o.ambient) {
       const st = o.ambient;
       if (st.gone) return false;
-      if (st.ped) return !st.ped.dead;
+      // a body that died in the seat is still IN it (vehicles.js keeps the
+      // corpse seated): somebody to drag out, never a chair to sit down on
+      if (st.ped) return !st.ped.dead || !!(st.ped._npcAttached && st.ped._occSeat === st);
       return !!((car.ai || car.npcDriver) && !car.player && !car.dead);
     }
     if (o.ref && o.ref.dead) return false;
