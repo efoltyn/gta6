@@ -45,10 +45,21 @@
   // rides the LIVE quality tier (pause-menu slider): ~3 at tier 0 up to ~12
   // at tier 4 (mid-tier ≈ the old 6). Read at use time — never snapshotted.
   function REGION_CAP() { return CBZ.qScale ? CBZ.qScale(3, 12) : 6; }
-  var SPAWN_RING_IN = 46;    // spawn no closer than this (just out of sight)
-  var SPAWN_RING_OUT= 74;    // spawn no farther than this
-  var DESPAWN_RAD   = 118;   // past this from player → recycle the body
-  var ACTIVE_RAD    = 140;   // only stream when player is within this of a region edge
+  // THE RINGS FOLLOW THE DRAWN BAND (city/peds.js CBZ.pedDrawBand). The old
+  // fixed ring was 46-74 m, all of it inside the band where a body may only
+  // appear off screen, so every new townsman landed behind you or to the
+  // side and the town you were driving INTO stayed empty (owner 2026-12-09,
+  // Saltlands: "a ghost town from running or driving up"). The ring now runs
+  // out past the band, where a body can be placed whatever the camera faces;
+  // he is drawn when you reach him (the band's edge fades him in).
+  var SPAWN_RING_IN = 46;    // spawn no closer than this (off screen only, inside the band)
+  var SPAWN_RING_OUT= 74;    // (live: ringOut())
+  var DESPAWN_RAD   = 118;   // (live: despawnRad()) past this from player → recycle the body
+  var ACTIVE_RAD    = 140;   // (live: activeRad()) only stream when player is within this of a region edge
+  function band() { return CBZ.pedDrawBand ? CBZ.pedDrawBand() : null; }
+  function ringOut() { var B = band(); return B ? Math.max(SPAWN_RING_OUT, B.post) : SPAWN_RING_OUT; }
+  function despawnRad() { return Math.max(DESPAWN_RAD, ringOut() + 40); }
+  function activeRad() { return Math.max(ACTIVE_RAD, ringOut() + 30); }
   var SPAWN_COOLDOWN= 0.42;  // seconds between spawns (≈2-3/sec) — no hitch bursts
   var STROLL_RETARGET = 6.5; // seconds between fresh wander goals per ped
   // per-biome desired live count of FLAVOUR rigs — the table is the RELATIVE
@@ -315,9 +326,14 @@
   var mine = [];     // refs to peds we spawned (still alive + ours)
   var spawnCD = 0;
 
-  function transitionSafe(x, z) {
+  // the engine's one visibility contract: past the band's edge always (no
+  // rig is drawn there), inside it only off screen or behind a wall
+  function transitionSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 22); }
+  // leaving is held to the farthest a WATCHED rig is still drawn
+  function leaveSafe(x, z) {
+    var B = band();
     return !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(x, z, {
-      minDistance: 22, maxDistance: 1e9, occlusion: true
+      minDistance: 22, maxDistance: B ? B.held + 5 : 1e9, occlusion: true
     });
   }
 
@@ -335,7 +351,7 @@
     var mc = metroOf(reg, px, pz);
     if (mc && CBZ.metroSidewalkPoint) {
       for (var m = 0; m < 3; m++) {
-        var q = CBZ.metroSidewalkPoint(mc, px, pz, SPAWN_RING_IN, SPAWN_RING_OUT);
+        var q = CBZ.metroSidewalkPoint(mc, px, pz, SPAWN_RING_IN, ringOut());
         if (!q) break;
         if (CBZ.citySpawnBlocked && CBZ.citySpawnBlocked(q.x, q.z, 1, true)) continue;
         if (!transitionSafe(q.x, q.z)) continue;
@@ -348,9 +364,10 @@
     // taxiway, inside the terminal footprint, or mid-road is refused — the
     // airport's flavour rigs belong on the terminal/curb strip, not airside.
     var blocked = CBZ.citySpawnBlocked || null;
+    var rOut = ringOut();
     for (var i = 0; i < 8; i++) {
       var a = Math.random() * Math.PI * 2;
-      var d = SPAWN_RING_IN + Math.random() * (SPAWN_RING_OUT - SPAWN_RING_IN);
+      var d = SPAWN_RING_IN + Math.random() * (rOut - SPAWN_RING_IN);
       var x = px + Math.cos(a) * d, z = pz + Math.sin(a) * d;
       if (blocked && blocked(x, z, 1, true)) continue;
       if (!transitionSafe(x, z)) continue;
@@ -415,7 +432,8 @@
       if ((a.occupants ? a.occupants.length : 0) >= (a.cap | 0)) continue;
       // only if it's within streaming reach so the spawn lands near the player
       var dx = a.x - px, dz = a.z - pz;
-      if (dx * dx + dz * dz > (DESPAWN_RAD + 20) * (DESPAWN_RAD + 20)) continue;
+      var reach = ringOut();
+      if (dx * dx + dz * dz > reach * reach) continue;
       cands.push(a);
     }
     if (!cands.length) return null;
@@ -512,7 +530,8 @@
         var dx = p.pos.x - px, dz = p.pos.z - pz;
         // a body you shot (down, or a corpse the morgue still holds) is not
         // "drifted": CBZ.bodyMayLeave keeps it where it lies
-        if (dx * dx + dz * dz > DESPAWN_RAD * DESPAWN_RAD && transitionSafe(p.pos.x, p.pos.z) &&
+        var dr = despawnRad();
+        if (dx * dx + dz * dz > dr * dr && leaveSafe(p.pos.x, p.pos.z) &&
             (!CBZ.bodyMayLeave || CBZ.bodyMayLeave(p))) {
           despawn(p);
           mine.splice(i, 1);
@@ -525,7 +544,7 @@
         // not standing on a new landmass — but maybe near one's edge; find the
         // nearest registered region whose edge is within ACTIVE_RAD. Uses the
         // shared worldmap export (crowd.js calls the same one).
-        reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, ACTIVE_RAD) : null;
+        reg = CBZ.cityNearestRegion ? CBZ.cityNearestRegion(A, px, pz, activeRad()) : null;
       }
       if (!reg || !reg.biome) return;
       var biome = reg.biome;

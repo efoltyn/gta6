@@ -61,6 +61,17 @@
     const dx = x - c.position.x, dz = z - c.position.z;
     return dx * dx + dz * dz;
   }
+  // OUT OF VIEW means out of view. "Offscreen" here was only "more than 55 m
+  // from the camera", so a scene was staged (and a civilian re-cast) in plain
+  // sight at 60-95 m: its people were born hidden there (city/peds.js holds a
+  // body minted where you look) and the whole mugging played out invisible
+  // until you looked away. The 55 m floor stays, and the spot must also be
+  // off the padded screen or behind a wall, unless it is past the drawn band
+  // where nothing of a body is drawn (config.js CBZ.npcMintSafe).
+  function outOfView(x, z) {
+    if (camD2(x, z) <= OFFSCREEN2) return false;
+    return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0);
+  }
   // Close scenes cannot use the director's normal 55m offscreen ring: a
   // jumpscare that starts 55m away is not a jumpscare.  Use the actual camera
   // forward cone for nearby casting instead.  A negative dot is behind the
@@ -122,7 +133,7 @@
     for (let i = 0; i < n; i++) {
       const p = peds[(start + i) % n];
       if (!draftableCiv(p)) continue;
-      if (camD2(p.pos.x, p.pos.z) <= OFFSCREEN2) continue;   // never morph in view
+      if (!outOfView(p.pos.x, p.pos.z)) continue;   // never morph in view
       const d = hyp(p.pos.x - sx, p.pos.z - sz);
       if (maxR && d > maxR) continue;
       if (d < bestD) { bestD = d; best = p; }
@@ -331,7 +342,7 @@
       if (!p) break;
       if (nearCampaignContract(p.x, p.z)) continue;   // never stage on the live contract
       const d2 = hyp(p.x - P.pos.x, p.z - P.pos.z); const dd = d2 * d2;
-      if (dd <= NEAR2 && camD2(p.x, p.z) > OFFSCREEN2) return { x: p.x, z: p.z };
+      if (dd <= NEAR2 && outOfView(p.x, p.z)) return { x: p.x, z: p.z };
     }
     return null;
   }
@@ -348,7 +359,7 @@
       if (l.kind === "bank") continue;                 // banks are aigoals' big-job remit
       const d = hyp(vs.x - P.pos.x, vs.z - P.pos.z);
       if (d < 25 || d > 90) continue;                  // close enough to find, not in your lap
-      if (camD2(vs.x, vs.z) <= OFFSCREEN2) continue;   // stage out of view
+      if (!outOfView(vs.x, vs.z)) continue;   // stage out of view
       if (nearCampaignContract(vs.x, vs.z)) continue;  // the contract lot is off-limits
       if (d > bestD) { bestD = d; best = l; }
     }
@@ -420,7 +431,7 @@
     // a lone mark first (closest free body to the staging point)
     const mark = draftNear(sp.x, sp.z, 55); if (!mark) return false;
     const mx = mark.pos.x, mz = mark.pos.z;
-    if (camD2(mx, mz) <= OFFSCREEN2) return false;
+    if (!outOfView(mx, mz)) return false;
     const mugger = draftNear(mx, mz, 40);
     if (!mugger || mugger === mark) return false;
     tagScene(mark, "mark"); tagScene(mugger, "mugger", "hostileAttacker", { weapon: "Knife", ammo: 0 });
@@ -546,7 +557,7 @@
     const an = SCENE.anchor;
     if (an) {
       const P = playerActor();
-      if (P && hyp(an.x - P.pos.x, an.z - P.pos.z) > Math.sqrt(FAR2) && camD2(an.x, an.z) > OFFSCREEN2) { disband(); return; }
+      if (P && hyp(an.x - P.pos.x, an.z - P.pos.z) > Math.sqrt(FAR2) && outOfView(an.x, an.z)) { disband(); return; }
     }
 
     if (SCENE.kind === "robbery") {
@@ -567,7 +578,7 @@
       } else {
         // after the score: the robber flees; disband when they're clear/offscreen.
         if (!SCENE._fled) { SCENE._fled = true; if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(a0, vs.x, vs.z); a0.state = "flee"; }
-        if (SCENE.t > 8 && camD2(a0.pos.x, a0.pos.z) > OFFSCREEN2) disband();
+        if (SCENE.t > 8 && outOfView(a0.pos.x, a0.pos.z)) disband();
       }
       return;
     }
@@ -625,7 +636,7 @@
         mark.fear = Math.max(mark.fear || 0, 4); mark.state = "flee";
         if (CBZ.cityFleeFrom) CBZ.cityFleeFrom(mark, killer.pos.x, killer.pos.z);
       }
-      if (SCENE.t > 16 && camD2(killer.pos.x, killer.pos.z) > OFFSCREEN2) disband();
+      if (SCENE.t > 16 && outOfView(killer.pos.x, killer.pos.z)) disband();
       return;
     }
   }

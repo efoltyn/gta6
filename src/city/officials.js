@@ -574,7 +574,10 @@
   //  SURVIVES a reload is each office's ProtectionDetail (city/protection.js,
   //  keyed "off_"+rec.id, escalated headcount and all).
   // ============================================================
-  const PRESENCE_RADIUS = 80;
+  // the officeholder (and his detail) is put at the hall from past the drawn
+  // band (city/peds.js CBZ.pedDrawBand): at the old fixed 80 m he was minted
+  // in plain view of a top-tier band, and held invisible until you looked away
+  function presenceRadius() { const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null; return B ? Math.max(80, B.post) : 80; }
   const HALL_SPEED = 1.55;
   // per-office-KIND sizing (MASTER-PLAN V.2b: "the president's detail
   // (governors/mayors get smaller ones scaled by office)... elite gear tier
@@ -776,7 +779,7 @@
       }
       const tp = targetPointFor(phase, A, door);
       const P = CBZ.player;
-      if (P && tp && Math.hypot(P.pos.x - tp.x, P.pos.z - tp.z) > PRESENCE_RADIUS * 1.5) despawnPresence(pr);
+      if (P && tp && Math.hypot(P.pos.x - tp.x, P.pos.z - tp.z) > presenceRadius() + 40) despawnPresence(pr);
       return;
     }
 
@@ -792,7 +795,7 @@
     const P = CBZ.player; if (!P) return;
     const tp = targetPointFor(phase, A, door);
     const d = Math.hypot(P.pos.x - tp.x, P.pos.z - tp.z);
-    if (d > PRESENCE_RADIUS) return;
+    if (d > presenceRadius()) return;
     spawnPresence(pr, rec, kind, A, holderSid, door, phase);
   }
 

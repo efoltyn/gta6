@@ -2479,10 +2479,17 @@
     const S = st();
     const P = CBZ.player;
     const r = ROOM.rect;
-    let near = false;
+    // THE TABLE IS SAT BEFORE YOU CAN SEE IT. The officers were posted only
+    // inside 42 m on the ground floor: walking up the colonnade they appeared
+    // at the table, or, with the windows in view, stayed unseen until you
+    // looked away. They take their chairs from past the drawn band (city/
+    // peds.js CBZ.pedDrawBand), on any floor, and stand up 40 m further out.
+    let near = false, far = true;
     if (P && P.pos && r && seat()) {
       const cx = (r.minX + r.maxX) / 2, cz = (r.minZ + r.maxZ) / 2;
-      near = Math.hypot(P.pos.x - cx, P.pos.z - cz) < 42 && P.pos.y < 2.6;
+      const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null, R = B ? Math.max(42, B.post) : 42;
+      const d = Math.hypot(P.pos.x - cx, P.pos.z - cz);
+      near = d < R; far = d > R + 40;
     }
     const st_ = ROOM.stations || [];
     for (let i = 0; i < st_.length; i++) {
@@ -2497,7 +2504,7 @@
         continue;
       }
       if (near && !p) postOfficer(role);
-      else if (!near && p) releaseOfficer(role, true);
+      else if (far && p) releaseOfficer(role, true);
     }
     speakUp();
   }

@@ -275,7 +275,11 @@
     const seen = new Set(), q = [];
     const add = function (e) {
       const g = e.o.geometry; if (!g || seen.has(g) || e.allInst) return; seen.add(g);
-      const nt = g.index ? (g.index.count / 3) | 0 : (g.attributes.position.count / 3) | 0;
+      // (a geometry emptied or disposed since it was indexed has no position:
+      // it threw here and every grid of the rebuild went unqueued)
+      const pos = g.attributes && g.attributes.position;
+      if (!pos) return;
+      const nt = g.index ? (g.index.count / 3) | 0 : (pos.count / 3) | 0;
       if (nt > 4000) q.push(g);
     };
     for (let i = 0; i < ix.big.length; i++) add(ix.big[i]);

@@ -664,12 +664,21 @@
 
     // ---- top up ----------------------------------------------------------
     rec.fillT -= dt;
-    if (rec.guards.length < want && rec.fillT <= 0 && d < CFG.POWER_GUARD_NEAR &&
+    // the detail musters from past the drawn band (city/peds.js
+    // CBZ.pedDrawBand), and a man is only added where you cannot see him
+    // appear (config.js CBZ.npcMintSafe): topped up one every 1.5 s inside
+    // the band, the later men of a detail were minted at the principal's
+    // side in plain view, and held invisible there
+    const _B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null;
+    const guardNear = Math.max(CFG.POWER_GUARD_NEAR, _B ? _B.post : 0);
+    if (rec.guards.length < want && rec.fillT <= 0 && d < guardNear &&
         guardBudget < (CFG.POWER_MAX_GUARDS | 0)) {
       rec.fillT = 1.5;
       const slot = slotFor(rec, rec.guards.length, Math.max(1, want));
-      const q = k.lawful ? spawnCopGuard(rec, slot) : spawnPedGuard(rec, slot);
-      if (q) { rec.guards.push(q); guardBudget++; }
+      if (!CBZ.npcMintSafe || CBZ.npcMintSafe(slot.x, slot.z)) {
+        const q = k.lawful ? spawnCopGuard(rec, slot) : spawnPedGuard(rec, slot);
+        if (q) { rec.guards.push(q); guardBudget++; }
+      } else rec.fillT = 0.5;
     }
     if (rec.guards.length > want) dropGuard(rec, rec.guards.pop(), false);
     if (!rec.guards.length) return;

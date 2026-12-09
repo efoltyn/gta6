@@ -22,7 +22,7 @@
      2. HE IS REMOVED ONLY WHEN NOBODY CAN SEE HIM: off the (padded) screen,
         or behind something solid (config.js CBZ.npcTransitionSafe with
         occlusion: the engine's one appear/disappear contract), or past FAR
-        metres (the crowd stops drawing at 95). Never a pop in view. A man who has
+        metres (past the farthest a watched rig is drawn). Never a pop in view. A man who has
         walked his whole route and is still in plain sight keeps walking the
         way he was going; if he cannot, he stands there, facing away, until
         the camera leaves him. He does not vanish.
@@ -57,7 +57,12 @@
   const CBZ = (typeof window !== "undefined" ? window : globalThis).CBZ;
   if (!CBZ) return;
 
-  const FAR = 90;              // the crowd stops drawing at 95 m (city/peds.js VIS_D2)
+  // Past this nothing of him is drawn. It was a fixed 90 m ("the crowd stops
+  // drawing at 95 m"), but the band moves with the quality tier (115 m at the
+  // top) and a rig you are WATCHING stays drawn out to ~200 m (city/peds.js
+  // holds it), so a body let go at 91 m in plain view blinked out. The band
+  // is read live from peds.js; 200 m on a page without it.
+  function farDefault() { const B = CBZ.pedDrawBand && CBZ.pedDrawBand(); return B ? B.held + 5 : 200; }
   const ARRIVE = 0.7;          // a waypoint is passed within this
   const CHECK = 0.2;           // seconds between visibility checks
   const REISSUE = 0.6;         // seconds between "keep walking" nudges
@@ -81,7 +86,7 @@
   function unseen(pos, opts) {
     if (!pos) return true;
     if (!CBZ.npcTransitionSafe) return !CBZ.camera;            // no contract on this page: only with no eye
-    const far = (opts && opts.far) || FAR, minD = (opts && opts.minDistance) || 0;
+    const far = (opts && opts.far) || farDefault(), minD = (opts && opts.minDistance) || 0;
     return CBZ.npcTransitionSafe(pos.x, pos.z, { minDistance: minD, maxDistance: far, y: pos.y != null ? pos.y + 1.05 : null, occlusion: true });
   }
   // the same question, in its parts (the lab's report, an audit)
@@ -176,7 +181,7 @@
     const r = {
       b: b, route: route, i: 0, t: 0, walked: 0, lx: p.x, lz: p.z,
       chk: 0, nudge: REISSUE, prog: 0, progX: p.x, progZ: p.z, ext: 0,
-      throughDoorAt: null, tag: opts.tag || null, far: opts.far || FAR, drive: drive,
+      throughDoorAt: null, tag: opts.tag || null, far: opts.far || farDefault(), drive: drive,
       walk: opts.walk || walkDefault, hold: opts.hold || holdDefault, remove: opts.remove || removeDefault,
       onGone: opts.onGone || null, minT: opts.minT != null ? opts.minT : 0.25,
     };
@@ -271,6 +276,6 @@
       return { walking: LIVE.length, removed: removed, removedInView: removedInView, last: lastInfo,
         live: LIVE.map(function (r) { return { tag: r.tag, t: Math.round(r.t * 10) / 10, wp: r.i + "/" + r.route.length, walked: Math.round(r.walked * 10) / 10 }; }) };
     },
-    FAR: FAR,
+    get FAR() { return farDefault(); },
   };
 })();

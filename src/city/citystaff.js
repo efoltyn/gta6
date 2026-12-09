@@ -131,7 +131,9 @@
      full rig is ~16 draw calls and is the biggest GPU cost in this game; there
      are ~40 of these jobs across the world and the player can only ever be at
      ONE venue. So a post is DECLARED at build time (pure data, no body) and a
-     body is minted only inside `near` and given back beyond `far`. The default
+     body is minted only inside `near` and given back beyond `far`. `near` is
+     never less than peds.js's CBZ.pedDrawBand().post (a margin past the drawn
+     band, which moves with the quality tier). The default
      `near` is 170 m, which is deliberate arithmetic, not taste: peds.js's
      render LOD hides every rig past 95 m (VIS_D2) and config.js's
      npcTransitionSafe auto-allows any placement past 150 m — so a body minted
@@ -306,7 +308,11 @@
     // An indoor post (a front desk, a teller window) is behind the building's
     // walls until you are at its door: it may be staffed while the walls hide
     // it (opts.occlusion), or it never was if you walked up looking at it.
-    if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(p.x, p.z, { occlusion: true, minDistance: 6, maxDistance: 1e9 })) return false;
+    // Past the drawn band's edge nothing of him can be seen, whatever the
+    // camera faces, so he is posted there unconditionally (maxDistance was
+    // 1e9: a desk you drove straight at was "in view" from 170 m in, refused
+    // all the way, and manned only once you were inside and turned round).
+    if (CBZ.npcMintSafe && !CBZ.npcMintSafe(p.x, p.z, 6)) return false;
 
     // PIN ONLY WHAT STANDS. peds.js's posted-staff brain roots a body at its
     // slot and returns from move() BEFORE the seated branch, so pinning a body
@@ -358,12 +364,21 @@
     if (staffAcc < 0.6) return;                  // ~1.7 Hz: nobody can tell, and avoids spikes
     staffAcc = 0;
     const _pl = CBZ.player;
-    if (_pl && ((_pl._aircraft && _pl.pos && _pl.pos.y > 40) || (_pl.driving && Math.abs(_pl.speed || 0) > 14))) return;
+    // (it also stood down whenever you drove faster than 14 m/s, so every
+    // desk on the road into a town was still empty when you pulled up, and
+    // then the camera faced them: the ghost town)
+    if (_pl && _pl._aircraft && _pl.pos && _pl.pos.y > 40) return;
     const P = playerPos();
     if (!P) return;
     const roster = CBZ.cityPeds;
     let manned = 0;
     const t0 = typeof performance !== "undefined" ? performance.now() : 0;
+    // A POST IS MANNED FROM PAST THE DRAWN BAND. A venue's own `near` may ask
+    // for longer, never shorter: a desk manned inside the band is a desk you
+    // could have watched being empty. `far` stays past `near` + 40 m.
+    const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null;
+    const minNear = B ? B.post : 170;
+    const MAN_PER_TICK = CBZ.isMobileDevice ? 2 : 3;
     for (let i = 0; i < posts.length; i++) {
       const p = posts[i];
       if (p.alive) { let ok = true; try { ok = !!p.alive(p); } catch (e) { ok = false; } if (!ok) { dropPost(p, "gone"); continue; } }
@@ -373,17 +388,39 @@
         if (roster && !ped._dormant && roster.indexOf(ped) < 0) { dropPost(p, "swept"); continue; }
         if (ped.player || ped.driving) continue;   // somebody else owns this body now
         const dx = ped.pos ? ped.pos.x - P.x : p.x - P.x, dz = ped.pos ? ped.pos.z - P.z : p.z - P.z;
-        if (dx * dx + dz * dz > p.far * p.far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
+        const far = Math.max(p.far, Math.max(p.near, minNear) + 40);
+        if (dx * dx + dz * dz > far * far && (!CBZ.leave || !ped.pos || CBZ.leave.unseen(ped.pos))) dropPost(p, "far");
         continue;
       }
-      if (p.lost || manned >= 1) continue;
+      if (p.lost || manned >= MAN_PER_TICK) continue;
       postAt(p);
-      const dx = p.x - P.x, dz = p.z - P.z;
-      if (dx * dx + dz * dz > p.near * p.near) continue;
+      const dx = p.x - P.x, dz = p.z - P.z, near = Math.max(p.near, minNear);
+      if (dx * dx + dz * dz > near * near) continue;
       if (t0 && manned > 0 && performance.now() - t0 > 3.0) continue;
+      // THE CAP KEEPS THE NEAREST. At VENUE_STAFF_MAX a post round you used to
+      // wait behind bodies still standing at desks 300 m back; the farthest of
+      // those nobody can see gives his place up first.
+      if (liveBodies >= (CFG.VENUE_STAFF_MAX | 0) && !p.adopt) {
+        if (!freeFarthest(P, dx * dx + dz * dz, minNear)) continue;
+      }
       if (man(p)) manned++;
     }
   });
+  function freeFarthest(P, myD2, minNear) {
+    let best = null, bestD2 = myD2;
+    for (let i = 0; i < posts.length; i++) {
+      const q = posts[i], ped = q.ped;
+      if (!ped || q.adopted || ped.dead || ped.player || ped.driving || !ped.pos) continue;
+      const dx = ped.pos.x - P.x, dz = ped.pos.z - P.z, d2 = dx * dx + dz * dz;
+      const near = Math.max(q.near, minNear);
+      if (d2 <= bestD2 || d2 <= near * near) continue;
+      if (CBZ.leave && !CBZ.leave.unseen(ped.pos)) continue;
+      best = q; bestD2 = d2;
+    }
+    if (!best) return false;
+    dropPost(best, "far");
+    return true;
+  }
 
   /* --------------------------------------------------------------------------
      A JOB WITH NO WORKPLACE IS A LABEL. aigoals.js's CITY_JOBS is the ONE job

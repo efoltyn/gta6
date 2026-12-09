@@ -251,6 +251,20 @@
     if (lod.vis != null) VIS_D2 = lod.vis * lod.vis;
     if (lod.shadow != null) SHADOW_D2 = lod.shadow * lod.shadow;
   };
+  /* THE DRAWN BAND, for every file that mints or removes a body. A rig is
+     drawn inside `vis`; one hidden by distance comes back inside `preVis`
+     (off screen at once, on screen by CBZ.rigFadeIn); one being drawn is let
+     go past `hide`, but held while you watch it out to `held`. So a body
+     minted past `preVis` cannot be seen appearing, and one removed past
+     `held` cannot be seen going, whatever the camera looks at. `post` is the
+     radius a place's people (a shop's clerk, a front desk, a teller) are put
+     at their stations from: a margin past the band, so by the time you can
+     see the counter the clerk has always been behind it. Read it live: the
+     quality tier moves the band (45 m on a phone, 115 m at the top tier). */
+  CBZ.pedDrawBand = function () {
+    const vis = Math.sqrt(VIS_D2), preVis = vis + 8, hide = preVis + 18;
+    return { vis: vis, preVis: preVis, hide: hide, held: Math.max(hide * 1.342, 200), post: vis + 60 };
+  };
   // flip castShadow across a rig's meshes — only called when a ped crosses the
   // shadow distance threshold (a handful per second), never every frame.
   function setRigShadow(ch, on) {
@@ -2542,32 +2556,30 @@
 
   // ===== LAZY VENDOR STAFFING (proximity + NPC_SPAWN_HIDE + day/night) =========
   // A real, killable, robbable vendor ped stands at each shop's vendorSpot — but
-  // only the handful of shops NEAR the player at any moment carry a body, built a
-  // few per frame (never 180 at once) and recycled once they drift behind you.
-  // This replaces finishSpawn's old eager loop (which raced the settlement
-  // shopLots build and left every counter empty). Reversible: CBZ.CONFIG.LAZY_VENDORS.
+  // only the shops round the player at any moment carry a body, built a few per
+  // frame (never 180 at once) and let go once nobody can see them.
+  //
+  // WHERE HE IS POSTED FROM (owner 2026-12-09: Saltlands' clerks "only spawn
+  // in when you get inside the store, it looks like a ghost town from running
+  // or driving up"). The post radius was 55 m, inside a top-tier drawn band
+  // (115 m), and a counter inside 45 m that the camera faced was refused: you
+  // run or drive AT a shop, so its counter was always faced, and the clerk was
+  // posted only once you were inside and turned round. Now he is posted from
+  // CBZ.pedDrawBand().post, a margin past the drawn band, where nothing of him
+  // can be seen whatever the camera faces; inside that he is posted only where
+  // the camera cannot see the counter (a teleport, a load), never in view.
   if (CBZ.CONFIG.LAZY_VENDORS == null) CBZ.CONFIG.LAZY_VENDORS = true;
-  const VEND_IN2 = 55 * 55;     // post a vendor when the counter is within 55m
-  const VEND_OUT2 = 80 * 80;    // recycle it once beyond 80m (hysteresis vs IN)
-  const VEND_POST_BUDGET = 3;   // full rigs built per tick — spreads the cost
+  function vendIn() { return CBZ.pedDrawBand().post; }
+  const VEND_POST_BUDGET = CBZ.isMobileDevice ? 1 : 2;   // full rigs built per tick — spreads the cost
   let _vendScan = 0;
   // dedicated rng: the per-frame post cadence is player-relative (already
   // non-deterministic per client), so it must NOT draw on the shared seeded
   // `rng()` stream that world/civilian spawns depend on (order-fragile).
   let _vseed = 0x51ed;
   function vrng() { _vseed = (_vseed * 1103515245 + 12345) & 0x7fffffff; return _vseed / 0x7fffffff; }
-  // NPC_SPAWN_HIDE: reject a placement only when it'd land close AND inside the
-  // camera's forward cone (mirrors crowd.js placeSafe / citystaff flipSafe).
-  function vendorPlaceSafe(x, z) {
-    if (!CBZ.CONFIG || !CBZ.CONFIG.NPC_SPAWN_HIDE) return true;
-    const P = CBZ.player; if (!P || P.dead) return true;
-    const yaw = (CBZ.cam ? CBZ.cam.yaw : 0);
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    const rx = x - P.pos.x, rz = z - P.pos.z, d2 = rx * rx + rz * rz;
-    if (d2 >= 45 * 45) return true;                    // far enough — always safe
-    const rd = Math.sqrt(d2) || 1;
-    return ((rx / rd) * fx + (rz / rd) * fz) < 0.35;   // safe only if NOT on camera
-  }
+  // config.js's one visibility contract: past the band's edge always; inside
+  // it only off the padded screen or behind a wall (glass does not hide him)
+  function vendorPlaceSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0); }
   function postVendor(lot) {
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
     // the Ammu-Nation gunsmith (and the security firm) keep a gun behind the
@@ -3643,6 +3655,7 @@
     const open = night < 0.5;                            // day-open / night-closed (matches citystaff)
     const n = shops.length;
     let posted = 0;
+    const vin = vendIn(), VEND_IN2 = vin * vin, VEND_KEEP2 = (vin + 40) * (vin + 40);   // (hysteresis: no churn at the line)
     // round-robin a slice of shops each tick so the scan cost stays flat
     const SCAN = Math.min(n, 64);
     for (let k = 0; k < SCAN; k++) {
@@ -3651,7 +3664,8 @@
       const vs = b.vendorSpot;
       const dx = vs.x - P.pos.x, dz = vs.z - P.pos.z, d2 = dx * dx + dz * dz;
       // (the pumps and a boarding house's front desk never shut)
-      const want = (open || lot.kind === "gas" || lot.kind === "lodging") && d2 <= VEND_IN2;
+      const openNow = open || lot.kind === "gas" || lot.kind === "lodging";
+      const want = openNow && d2 <= VEND_IN2;
       const v = b.vendor;
       if (v) {
         if (v.dead) continue;                            // robbed/downed — leave the body, don't churn it
@@ -3661,9 +3675,10 @@
         // a vendor you shot and put on the floor (alive, bleeding) is still
         // there when the shop shuts: he gets up or he dies, he never vanishes
         if (CBZ.vitals && CBZ.vitals.state && CBZ.vitals.state(v) !== "ok") continue;
-        // (systems/leave.js's rule: 80 m was inside the 95 m rig band)
-        const gone = CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : (d2 > VEND_OUT2 || vendorPlaceSafe(vs.x, vs.z));
-        if (!want && gone) { removeVendor(v); b.vendor = null; }
+        // (systems/leave.js's rule: off the screen, behind a wall, or past
+        // the farthest a watched rig is still drawn)
+        const gone = CBZ.leave ? CBZ.leave.unseen(v.pos || vs) : vendorPlaceSafe(vs.x, vs.z);
+        if (!(openNow && d2 <= VEND_KEEP2) && gone) { removeVendor(v); b.vendor = null; }
         continue;
       }
       if (want && posted < VEND_POST_BUDGET && vendorPlaceSafe(vs.x, vs.z)) {
@@ -8294,11 +8309,27 @@
     const cam = CBZ.camera;
     if (cam) cam.updateMatrixWorld();
     const cx = cam ? cam.position.x : 0, cy = cam ? cam.position.y : 0, cz = cam ? cam.position.z : 0;
+    // BORN PAST THE BAND IS NOT BORN IN VIEW. A body minted out where no rig
+    // is drawn was never seen appearing, so it is not held as a spawn: it is
+    // an ordinary far body, and coming into the band is the LOD's business
+    // (below). It used to be held like one minted at arm's length, so a clerk
+    // posted while you drove at his shop stayed invisible until you turned away.
+    const visR = Math.sqrt(VIS_D2), bornFarD2 = (visR + 8) * (visR + 8);
+    // ...and a body that comes INTO the band while you look at it fades in
+    // (pedinstance.js CBZ.rigFadeIn) rather than staying undrawn until you
+    // look away. Only out at the band's edge: closer than this, a body you can
+    // see and that is not drawn is a spawner's bug, and is still held.
+    const fadeR = Math.max(24, visR * 0.6), fadeD2 = fadeR * fadeR;
     for (let i = 0; i < _pendingSpawnReveal.length; i++) {
       const p = _pendingSpawnReveal[i];
       if (!p || !p.group || !p.pos || p.dead || p.culled || !p._spawnHidden) continue;
       const dx = p.pos.x - cx, dy = (p.pos.y || 0) - cy, dz = p.pos.z - cz;
       const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= bornFarD2) {
+        p._spawnHidden = false; p._hidT = 0;
+        if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
+        continue;
+      }
       // Fast O(1) short-circuit via conservative software building-box depth buffer
       // before paying for an expensive losBlockers raycast past 40 m.
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
@@ -8323,6 +8354,8 @@
       const d2 = dx * dx + dy * dy + dz * dz;
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
+        p.group.visible = true;
+      } else if (d2 >= fadeD2 && CBZ.rigFadeIn && CBZ.rigFadeIn(p)) {
         p.group.visible = true;
       }
     }

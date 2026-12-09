@@ -282,6 +282,13 @@
     const d = rec.landmarks.presidentialDesk;
     return Math.hypot(Pp.pos.x - d.x, Pp.pos.z - d.z) < r;
   }
+  function nearSecDesk() {
+    const Pp = player(), rec = ROOM.rec;
+    if (!rec || !Pp || !Pp.pos) return false;
+    const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null, R = B ? Math.max(40, B.post) : 40;
+    const d = rec.landmarks.presidentialDesk;
+    return Math.hypot(Pp.pos.x - d.x, Pp.pos.z - d.z) < R;
+  }
 
   const ROOM = {
     rec: null, builtFor: null, key: "", root: null, frame: null, desk: null,
@@ -2658,6 +2665,9 @@
     tickPhone(dt);
     tickCord();
     tickAide(dt);
+    // she is at her desk from past the drawn band (city/peds.js
+    // CBZ.pedDrawBand), on any floor; her lines are for the room (40 m)
+    if (nearSecDesk()) postSecretary();
     if (nearOffice(ROOM.rec, 40)) { postSecretary(); tickSecretary(); }
     if (READ.f) {
       READ.t += dt;

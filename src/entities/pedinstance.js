@@ -1645,6 +1645,9 @@
       // never pooled, and its subtree's matrices are left to the render walk
       // (the skinned driver rides it). people.js hands it back on detach.
       if (a.char && a.char._people) { if (r.recs.length) emptyRig(r); g._cbzMatrixOwnedFrame = undefined; continue; }
+      // A BODY FADING IN (CBZ.rigFadeIn, below) draws itself in its fade
+      // materials for those few frames; it rejoins the pools when it is done.
+      if (a._pedFade) { if (r.recs.length) emptyRig(r); g._cbzMatrixOwnedFrame = undefined; continue; }
       if (a.culled || !g.parent || !chainVisible(g)) { parkRig(r); continue; }
       // Budget brand-new unpooled rig binding to NEW_RIG_BUDGET_MS per frame so
       // entering a dense downtown block never stalls for 285 ms binding 150 rigs
@@ -1985,6 +1988,182 @@
   // none of them move a ped rig). Registered on the ALWAYS chain so the
   // bodies keep their pose while the game is paused.
   if (CBZ.onAlways) CBZ.onAlways(96, tick);
+
+  /* ---- A BODY COMING INTO THE DRAWN BAND IN VIEW FADES IN ---------------
+     CBZ.rigFadeIn(actor) -> true once the fade has started.
+
+     Owner 2026-12-09: "when you go to places like saltlands ... the workers
+     at stores only spawn in when you get inside the store, it looks like a
+     ghost town from running or driving up."
+
+     city/peds.js draws a full rig only inside the drawn band (pedLOD.vis:
+     45 m on a phone, 115 m at the top tier). A body past it is real but not
+     drawn, and the rule for one coming back into the band was "only while
+     the camera cannot see it". So a man you walked straight towards stayed
+     invisible until you looked away: everybody down an open street, everybody
+     in a desert town you drove into, every clerk seen through a shop window.
+     That is the ghost town. The other old choice, drawing him the frame he
+     crosses the line, is a pop. GTA's answer is the one here: a body that
+     enters the band where you can see it dissolves in over FADE_SECS.
+
+     HOW. Each of his materials is swapped for a clone with three's alphaHash
+     on (hashed alpha: each pixel is drawn or not, so no blending, no sorting
+     and no depth problems) and its opacity ramps 0 -> 1. The clones come from
+     a per-material free list and go back to it; the originals are put back
+     when the fade ends, unless something else replaced a material meanwhile
+     (a repaint, blood), in which case that newer material stays. While he
+     fades the rig is out of the instancing pools (the scan skip above) and
+     draws whole, so the pools never see a fade material.
+
+     A fade program is a new shader variant (USE_ALPHAHASH). The first time a
+     variant is asked for, it is queued through core/fxwarm.js's shaderQueue
+     (the GPU links it off the main thread) and this returns false; peds.js
+     asks again 0.2 s later, by when it is ready. No compile hitch at the edge.
+     A part whose material cannot fade (a ShaderMaterial, a transparent lens)
+     is kept off the screen for the first half of the fade instead. */
+  const FADE_SECS = 0.8;
+  const _fading = [];
+  const _fadeFree = new Map();      // base material -> spare fade clones
+  const _fadeSigs = new Set();      // program signatures already queued
+  let _fadeWarm = null;
+
+  function fadeable(m) {
+    return !!(m && m.isMaterial && !m.isShaderMaterial && !m.isSpriteMaterial && !m.isPointsMaterial &&
+      !m.isLineBasicMaterial && m.visible !== false && m.transparent !== true);
+  }
+  // null = this material cannot be cloned (Material.copy deep-copies userData
+  // through JSON, which throws on a cycle): the part is treated as unfadeable
+  function fadeClone(base) {
+    const list = _fadeFree.get(base);
+    let c = list && list.pop();
+    try {
+      if (c) c.copy(base);
+      else { c = base.clone(); c._shared = true; c._cbzFadeOf = base; }
+    } catch (e) { return null; }
+    // what clone()/copy() leave behind: the patch and its cache key
+    c.onBeforeCompile = base.onBeforeCompile;
+    c.customProgramCacheKey = base.customProgramCacheKey;
+    c.alphaHash = true; c.transparent = false; c.depthWrite = true;
+    c.opacity = 0;
+    return c;
+  }
+  function fadeGive(base, c) {
+    let list = _fadeFree.get(base);
+    if (!list) { list = []; _fadeFree.set(base, list); }
+    if (list.length < 6) list.push(c);
+  }
+  // the parts of a program key that differ between rig materials (a miss
+  // here costs one ordinary first-draw compile, never a wrong picture)
+  function fadeSig(o, m) {
+    if (m._fadeSigV !== m.version || m._fadeSig == null) {
+      m._fadeSigV = m.version;
+      let k = "";
+      try { k = m.customProgramCacheKey ? String(m.customProgramCacheKey()) : ""; } catch (e) { k = "?"; }
+      m._fadeSig = m.type + "|" + (m.map ? 1 : 0) + (m.alphaMap ? 1 : 0) + (m.normalMap ? 1 : 0) + (m.bumpMap ? 1 : 0) +
+        (m.emissiveMap ? 1 : 0) + (m.aoMap ? 1 : 0) + (m.lightMap ? 1 : 0) + (m.envMap ? 1 : 0) + (m.specularMap ? 1 : 0) +
+        (m.roughnessMap ? 1 : 0) + (m.metalnessMap ? 1 : 0) + "|" + (m.vertexColors ? 1 : 0) + (m.flatShading ? 1 : 0) +
+        (m.fog === false ? 0 : 1) + (m.alphaTest > 0 ? 1 : 0) + "|" + m.side + "|" + (m.defines ? JSON.stringify(m.defines) : "") + "|" + k.length + ":" + k.slice(0, 64) + k.slice(-64);
+    }
+    const ga = o.geometry && o.geometry.attributes;
+    return m._fadeSig + "|" + (ga && ga.color ? ga.color.itemSize : 0) + (ga && ga.uv1 ? 1 : 0) + (ga && ga.tangent ? 1 : 0) +
+      (o.geometry && o.geometry.morphAttributes && o.geometry.morphAttributes.position ? 1 : 0) + (o.isSkinnedMesh ? 1 : 0);
+  }
+  // true = this variant was not ready, and has just been queued
+  function fadeWarm(o, m) {
+    const sig = fadeSig(o, m);
+    if (_fadeSigs.has(sig)) return false;
+    _fadeSigs.add(sig);
+    if (!CBZ.shaderQueue) return false;
+    if (o.isSkinnedMesh) return false;   // a stand-in cannot carry a skeleton: first draw compiles
+    if (!_fadeWarm) { _fadeWarm = new THREE.Group(); _fadeWarm.name = "pedfade-warm"; }
+    // the stand-in keeps this variant's clone (and so its program) alive for
+    // the session: one per variant, a few dozen at most
+    const wc = fadeClone(m);
+    if (!wc) return false;
+    const px = new THREE.Mesh(o.geometry, wc);
+    px.matrixAutoUpdate = false; px.frustumCulled = false;
+    _fadeWarm.add(px);
+    return true;
+  }
+  function hideLayer(q) { if (q.hid && q.mesh.layers.mask !== HIDE_MASK) { q.mask = q.mesh.layers.mask; q.mesh.layers.mask = HIDE_MASK; } }
+  function unhide(q) { if (q.hid) { if (q.mesh.layers.mask === HIDE_MASK) q.mesh.layers.mask = q.mask || 1; q.hid = false; } }
+
+  CBZ.rigFadeIn = function (a) {
+    if (!a || !a.group || a.isPlayer || a === CBZ.player) return false;
+    if (a._pedFade) return true;
+    const g = a.group;
+    let cold = false;
+    g.traverse(function (o) {
+      if (!o.isMesh || o.isInstancedMesh) return;
+      const m = o.material;
+      if (Array.isArray(m)) { for (let j = 0; j < m.length; j++) if (fadeable(m[j]) && fadeWarm(o, m[j])) cold = true; }
+      else if (fadeable(m) && fadeWarm(o, m)) cold = true;
+    });
+    if (cold) {
+      let queued = null;
+      try { queued = CBZ.shaderQueue(_fadeWarm, {}); } catch (e) { queued = null; }
+      // no lazy-program queue on this page: the first draw compiles, as for anything else
+      if (queued) return false;
+    }
+    // out of the pools first (they put the source meshes' layers back), then dress
+    if (CBZ.pedInstanceForget) CBZ.pedInstanceForget(g);
+    const parts = [];
+    let cl = null;
+    g.traverse(function (o) {
+      if (!o.isMesh || o.isInstancedMesh) return;
+      const m = o.material;
+      if (Array.isArray(m)) {
+        let any = false;
+        for (let j = 0; j < m.length; j++) {
+          if (!fadeable(m[j])) continue;
+          const c = fadeClone(m[j]);
+          if (!c) continue;
+          parts.push({ mesh: o, idx: j, base: m[j], clone: c, op: m[j].opacity == null ? 1 : m[j].opacity, hid: false, mask: 0 });
+          m[j] = c; any = true;
+        }
+        if (!any) { const q = { mesh: o, idx: -1, base: null, clone: null, op: 1, hid: true, mask: 0 }; hideLayer(q); parts.push(q); }
+      } else if (fadeable(m) && (cl = fadeClone(m))) {
+        parts.push({ mesh: o, idx: -1, base: m, clone: cl, op: m.opacity == null ? 1 : m.opacity, hid: false, mask: 0 });
+        o.material = cl;
+      } else if (m && o.layers) {
+        const q = { mesh: o, idx: -1, base: null, clone: null, op: 1, hid: true, mask: 0 };
+        hideLayer(q); parts.push(q);
+      }
+    });
+    a._pedFade = { t: 0, parts: parts };
+    _fading.push(a);
+    return true;
+  };
+  function endFade(a, i) {
+    const F = a._pedFade;
+    if (F) for (let j = 0; j < F.parts.length; j++) {
+      const q = F.parts[j];
+      if (!q.clone) { unhide(q); continue; }
+      const o = q.mesh;
+      if (q.idx >= 0) { if (Array.isArray(o.material) && o.material[q.idx] === q.clone) o.material[q.idx] = q.base; }
+      else if (o.material === q.clone) o.material = q.base;
+      fadeGive(q.base, q.clone);
+    }
+    a._pedFade = null;
+    if (i >= 0) _fading.splice(i, 1);
+  }
+  CBZ.rigFadeStats = function () { return { fading: _fading.length, variants: _fadeSigs.size, warm: _fadeWarm ? _fadeWarm.children.length : 0 }; };
+  // 95.6: after peds.js's post-camera reveal pass (95.5) starts a fade, before
+  // the pools (96) and the render
+  if (CBZ.onAlways) CBZ.onAlways(95.6, function (dt) {
+    for (let i = _fading.length - 1; i >= 0; i--) {
+      const a = _fading[i], F = a._pedFade, g = a.group;
+      if (!F || !g || !g.parent || a.culled || g.visible === false) { endFade(a, i); continue; }
+      F.t += Math.min(dt || 0, 0.1);
+      const k = Math.min(1, F.t / FADE_SECS), s = k * k * (3 - 2 * k);
+      if (k >= 1) { endFade(a, i); continue; }
+      for (let j = 0; j < F.parts.length; j++) {
+        const q = F.parts[j];
+        if (q.clone) q.clone.opacity = q.op * s;
+        else if (q.hid) { if (s >= 0.5) unhide(q); else hideLayer(q); }
+      }
+    }
+  });
 
   /* ---- RATCHET ---------------------------------------------------------
      drawCallsSaved is the honest number: the instances actually drawn this

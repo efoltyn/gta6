@@ -725,12 +725,18 @@
       },
     };
   }
-  function nearOffice(r) {
+  // `R` given: the posting question (any floor), not "are you in the office"
+  function nearOffice(r, R) {
     const P = CBZ.player;
-    if (!r || !P || !P.pos || P.dead || Math.abs((P.pos.y || 0) - r.floorY) > 3) return false;
+    if (!r || !P || !P.pos || P.dead) return false;
+    if (R == null && Math.abs((P.pos.y || 0) - r.floorY) > 3) return false;
     const d = r.landmarks.presidentialDesk;
-    return Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < NEAR_R;
+    return Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < (R == null ? NEAR_R : R);
   }
+  // the office's people are at their places from past the drawn band (city/
+  // peds.js CBZ.pedDrawBand): posted when you came within 30 m of the desk,
+  // they appeared in the room, or behind its windows stayed unseen
+  function postR() { const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null; return B ? Math.max(NEAR_R, B.post) : NEAR_R; }
   function post(r, at, R, opts) {
     if (!CBZ.cityPostNpc) return null;
     // armed: false — a staffer is never the street's 21% "packing" roll
@@ -1006,9 +1012,12 @@
     if (!W.pressAsking && !(W.press && r && nearOffice(r) && pressAsk())) brief();
     needNames();
     const inOffice = r && nearOffice(r);
-    if (!inOffice) { if (W.chief || W.press) releaseOffice(); ringNames(); return; }
+    const staffed = r && nearOffice(r, postR()), keep = r && nearOffice(r, postR() + 40);
+    if (!keep && (W.chief || W.press)) releaseOffice();
+    if (!inOffice) ringNames();
     // in the office, a Chief with names says them to your face; without him the phone rings
-    if (nm && !(speakerFor(nm.role) && speakerFor(nm.role).body)) ringNames();
+    else if (nm && !(speakerFor(nm.role) && speakerFor(nm.role).body)) ringNames();
+    if (!staffed) return;
     // the one who walks in IS the Chief (or the press secretary): never two of her
     // (the office borrows the Chief for his own visit, lend(); a second Chief
     // is only here if that failed: he walks out, he does not blink out)

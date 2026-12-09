@@ -102,12 +102,22 @@
 
   // ---------- tiny shared helpers ----------------------------------------
   function arena() { return CBZ.city && CBZ.city.arena; }
+  // OUT OF VIEW by the engine's one rule (systems/leave.js CBZ.leave.unseen:
+  // off the padded screen, behind a wall, or past the farthest a watched rig
+  // is drawn), and not inside OFFSCREEN2. 80 m from the camera alone was
+  // "beyond peds.js VIS range" once; the top tier draws people to 115 m and
+  // holds a watched one to 200, so a cast was re-dressed, posted, teleported
+  // and let go in plain sight at 80-200 m.
+  function unseen(x, z) {
+    if (camD2(x, z) <= OFFSCREEN2) return false;
+    return !CBZ.leave || CBZ.leave.unseen({ x: x, z: z });
+  }
   function camD2(x, z) {
     const c = CBZ.camera; if (!c) return 1e9;
     const dx = x - c.position.x, dz = z - c.position.z;
     return dx * dx + dz * dz;
   }
-  const OFFSCREEN2 = 80 * 80;   // beyond peds.js VIS range w/ margin — never morph in view
+  const OFFSCREEN2 = 80 * 80;   // the near floor; out of view is unseen() above
 
   // 2-hop routing, same shape as peds.js scheduledGoal (cross at an intersection
   // first so the lap follows streets instead of cutting through blocks).
@@ -265,7 +275,7 @@
     if (p.controlled || p.companion || p.recruited || p.vagrant || p._crowd || p._parked || p.inCar || p.enterT > 0) return false;
     if ((p.npcWanted | 0) || p.bounty || p.rage || p.surrender || p.reportState || p.approach || p.ko > 0) return false;
     if (p.isFamily || p.protectGang || p._clubLine || p._clubGoingIn || p.hostage || p.kidnapped) return false;
-    if (camD2(p.pos.x, p.pos.z) < OFFSCREEN2) return false;   // never morph anyone in view
+    if (!unseen(p.pos.x, p.pos.z)) return false;   // never morph anyone in view
     return true;
   }
   // EVERYBODY THE DRAFT MAY READ. A phone keeps the street past ~90 m as
@@ -324,7 +334,7 @@
     }
     // no free beat cop yet → one fresh unit, capped, never in view
     const pr = slot.principal;
-    if (S.fresh < 6 && CBZ.citySpawnCop && pr && camD2(pr.pos.x, pr.pos.z) > OFFSCREEN2) {
+    if (S.fresh < 6 && CBZ.citySpawnCop && pr && unseen(pr.pos.x, pr.pos.z)) {
       const c = CBZ.citySpawnCop(pr.pos.x + 2, pr.pos.z + 2, false);
       if (c) { c.ambient = true; S.fresh++; return c; }
     }
@@ -613,7 +623,7 @@
       if (q) {
         if (def.guardKind === "made") castMade(q); else castSuit(q, slot, def);
         // fall in: teleport only when BOTH ends are out of view, else they walk over
-        if (camD2(q.pos.x, q.pos.z) > OFFSCREEN2 && camD2(pr.pos.x, pr.pos.z) > OFFSCREEN2) {
+        if (unseen(q.pos.x, q.pos.z) && unseen(pr.pos.x, pr.pos.z)) {
           q.pos.set(pr.pos.x + (rng() - 0.5) * 4, 0, pr.pos.z + (rng() - 0.5) * 4);
         }
         slot.guards.push(q);
@@ -857,7 +867,7 @@
         continue;
       }
       const d = hyp(pr.pos.x - gd.pos.x, pr.pos.z - gd.pos.z);
-      if (d > 45 && camD2(gd.pos.x, gd.pos.z) > OFFSCREEN2 && camD2(pr.pos.x, pr.pos.z) > OFFSCREEN2) {
+      if (d > 45 && unseen(gd.pos.x, gd.pos.z) && unseen(pr.pos.x, pr.pos.z)) {
         gd.pos.set(pr.pos.x - Math.sin(pr.group.rotation.y) * 2, 0, pr.pos.z - Math.cos(pr.group.rotation.y) * 2);
         gd.path = null;                              // hopelessly dropped → fall back in (off-screen only)
       }

@@ -101,14 +101,15 @@
      compiled under this light set is skipped; the renderer makes its own
      small state the first time it is really drawn (the program exists). The
      signature is the fields that pick an r128 program (type, maps and their
-     encodings, vertex colours, fog, side, blending, alpha test, flat shading,
+     encodings, vertex colours, fog, side, blending, alpha test / alpha hash
+     (pedinstance.js's fade-in variants differ from their base by that alone), flat shading,
      defines, a custom cache key / onBeforeCompile). */
   const sigSeen = new Set();
   let sigLight = null;
   function texSig(t) { return t ? "T" + (t.colorSpace || "") + (t.isCubeTexture ? "c" : "") + (t.mapping | 0) : "-"; }
   function progSig(m, bits) {
     let k = m.type + "|" + bits + "|" + (m.vertexColors ? 1 : 0) + (m.fog ? 1 : 0) + (m.flatShading ? 1 : 0) + (m.transparent ? 1 : 0) +
-      (m.alphaTest > 0 ? 1 : 0) + (m.dithering ? 1 : 0) + (m.premultipliedAlpha ? 1 : 0) + (m.toneMapped === false ? 0 : 1) +
+      (m.alphaTest > 0 ? 1 : 0) + (m.alphaHash ? 1 : 0) + (m.dithering ? 1 : 0) + (m.premultipliedAlpha ? 1 : 0) + (m.toneMapped === false ? 0 : 1) +
       (m.skinning ? 1 : 0) + (m.morphTargets ? 1 : 0) + (m.morphNormals ? 1 : 0) + (m.wireframe ? 1 : 0) + "|" + m.side + "|" + m.blending + "|" + (m.precision || "") +
       "|" + texSig(m.map) + texSig(m.alphaMap) + texSig(m.emissiveMap) + texSig(m.normalMap) + texSig(m.bumpMap) + texSig(m.envMap) +
       texSig(m.lightMap) + texSig(m.aoMap) + texSig(m.specularMap) + texSig(m.displacementMap) + texSig(m.roughnessMap) + texSig(m.metalnessMap) +

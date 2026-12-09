@@ -1466,16 +1466,20 @@
     hook();
     const s = ready() ? S() : null;
     const c = capitol(), P = CBZ.player;
-    const near = !!(s && c && P && P.pos && Math.hypot(P.pos.x - c.seatPoint.x, P.pos.z - c.seatPoint.z) < 140);
+    // seated from past the drawn band (city/peds.js CBZ.pedDrawBand), kept
+    // 40 m further out so a walk along the line never churns the chamber
+    const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null, R = B ? Math.max(140, B.post) : 140;
+    const dC = (s && c && P && P.pos) ? Math.hypot(P.pos.x - c.seatPoint.x, P.pos.z - c.seatPoint.z) : Infinity;
+    const near = dC < R, keep = dC < R + 40;
     for (const sid in BODIES.peds) {
       const p = BODIES.peds[sid], m = s ? member(sid) : null;
       if (p && p.dead) { delete BODIES.peds[sid]; continue; }        // the kill wrap reports it
-      if (!near || !m || m.status !== "sitting") {
+      if (!keep || !m || m.status !== "sitting") {
         // a senator whose seat ended (lost it, resigned, purged) walks off;
         // the President walking away leaves him where he stands until nobody
         // sees him. Off the world only unseen (systems/leave.js).
         if (p && CBZ.leave && p.pos) {
-          if (near) { CBZ.leave.go(p, { tag: "politics:senator", remove: function (b) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(b); } }); delete BODIES.peds[sid]; }
+          if (keep) { CBZ.leave.go(p, { tag: "politics:senator", remove: function (b) { if (CBZ.cityUnpostNpc) CBZ.cityUnpostNpc(b); } }); delete BODIES.peds[sid]; }
           else if (CBZ.leave.unseen(p.pos)) { if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(p); } catch (e) {} } delete BODIES.peds[sid]; }
           continue;
         }

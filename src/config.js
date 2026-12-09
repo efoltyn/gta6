@@ -1356,6 +1356,30 @@
     return safe;
   };
 
+  /* CBZ.npcMintSafe(x, z [, minDistance]) -> may a body be PUT here now
+     (minted, posted at its station, re-cast as somebody else)?
+
+     The same contract, with the one distance that matters for appearing:
+     the edge of the drawn band (city/peds.js CBZ.pedDrawBand().preVis, plus
+     a margin). Past it no rig is drawn, so a body can be put there whatever
+     the camera faces; it is drawn when you reach it (pedinstance.js fades
+     it in at the band's edge if you are looking). Inside it: off the padded
+     screen, or behind something solid (glass does not hide him).
+
+     Owner 2026-12-09: Saltlands' clerks "only spawn in when you get inside
+     the store, it looks like a ghost town from running or driving up". The
+     spawners each carried their own idea of "out of view" (55 m from the
+     camera; 80 m "beyond VIS range"; a forward cone inside 45 m; the padded
+     screen out to 1e9 m), so a place you ran or drove AT was refused its
+     people all the way in, or got them in plain sight and held invisible. */
+  CBZ.npcMintSafe = function (x, z, minDistance) {
+    const B = CBZ.pedDrawBand ? CBZ.pedDrawBand() : null;
+    return CBZ.npcTransitionSafe(x, z, {
+      minDistance: minDistance == null ? 16 : minDistance,
+      maxDistance: B ? B.preVis + 6 : 1e9, occlusion: true,
+    });
+  };
+
   /* CBZ.npcOccluded(x, footY, z, camera) -> is a standing body at (x, z)
      hidden from the camera by something solid? Two sight lines, head
      (1.65 m) and hips (0.95 m), from the camera's world position; each must

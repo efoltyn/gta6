@@ -67,6 +67,16 @@
   function arena() { return CBZ.city && CBZ.city.arena; }
   function note(t, s) { if (CBZ.city && CBZ.city.note) CBZ.city.note(t, s); }
   function big(t) { if (CBZ.city && CBZ.city.big) CBZ.city.big(t); else note(t, 2.6); }
+  // OUT OF VIEW by the engine's one rule (systems/leave.js CBZ.leave.unseen:
+  // off the padded screen, behind a wall, or past the farthest a watched rig
+  // is drawn), and not inside OFFSCREEN2. 80 m from the camera alone was
+  // "beyond peds.js VIS range" once; the top tier draws people to 115 m and
+  // holds a watched one to 200, so a cast was re-dressed, posted, teleported
+  // and let go in plain sight at 80-200 m.
+  function unseen(x, z) {
+    if (camD2(x, z) <= OFFSCREEN2) return false;
+    return !CBZ.leave || CBZ.leave.unseen({ x: x, z: z });
+  }
   function camD2(x, z) {
     const c = CBZ.camera; if (!c) return 1e9;
     const dx = x - c.position.x, dz = z - c.position.z;
@@ -97,7 +107,7 @@
   const TARGET_CARS = 4;        // parked supercars
   const MAX_FRESH = 7;          // hard cap on bodies WE create (vs. draft existing)
   const FAR2 = 130 * 130;       // beyond this from the camera → recycle the tycoon
-  const OFFSCREEN2 = 80 * 80;   // never morph / spawn / despawn in view
+  const OFFSCREEN2 = 80 * 80;   // the near floor; out of view is unseen() above
 
   const M = {
     inited: false, tycoons: [], cars: [], fresh: 0,
@@ -112,7 +122,7 @@
       const p = A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint();
       const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
       const rich = !d || d.kind === "core" || d.kind === "commercial" || (d.tier && d.tier >= 1.05);
-      if (rich && camD2(p.x, p.z) > OFFSCREEN2) return p;
+      if (rich && unseen(p.x, p.z)) return p;
     }
     return A.randomSidewalkPoint();
   }
@@ -121,7 +131,7 @@
       const p = A.randomRoadPoint ? A.randomRoadPoint() : (A.weightedSidewalkPoint ? A.weightedSidewalkPoint(rng) : A.randomSidewalkPoint());
       const d = A.districtAt ? A.districtAt(p.x, p.z) : null;
       const rich = !d || d.kind === "core" || d.kind === "commercial" || (d.tier && d.tier >= 1.05);
-      if (rich && camD2(p.x, p.z) > OFFSCREEN2) return p;
+      if (rich && unseen(p.x, p.z)) return p;
     }
     return null;
   }
@@ -182,7 +192,7 @@
       const b = lot.building; const door = b && b.door;
       const x = door && door.x != null ? door.x : lot.cx;
       const z = door && door.z != null ? door.z : lot.cz;
-      if (camD2(x, z) <= OFFSCREEN2) continue;       // never pop into view
+      if (!unseen(x, z)) continue;       // never pop into view
       const nx = door && door.nx != null ? door.nx : 0, nz = door && door.nz != null ? door.nz : 1;
       return { x: x, z: z, y: 0, face: Math.atan2(-nx, -nz), lot: lot, upper: false };
     }
@@ -200,7 +210,7 @@
     }
     if (!penthBusy) {
       const ph = megaPenthouseAnchor();
-      if (ph && camD2(ph.x, ph.z) > OFFSCREEN2) { ph._penthouse = true; return ph; }
+      if (ph && unseen(ph.x, ph.z)) { ph._penthouse = true; return ph; }
     }
     return officeLobbyAnchor(A);
   }
@@ -225,7 +235,7 @@
     if (p.vip || p._vipGuard || p._vipStash || p._milli || p._milliGuard) return false;
     if ((p.npcWanted | 0) || p.bounty || p.rage || p.surrender || p.reportState || p.approach || p.ko > 0) return false;
     if (p.isFamily || p.protectGang || p._clubLine || p.hostage || p.kidnapped) return false;
-    if (camD2(p.pos.x, p.pos.z) < OFFSCREEN2) return false;
+    if (!unseen(p.pos.x, p.pos.z)) return false;
     return true;
   }
   function draftBody() {
@@ -380,7 +390,7 @@
       // back to a sidewalk richPoint and tycoon spawning never stalls.
       anchor = officeAnchor(A);
       const sp = anchor || richPoint(A);
-      if (camD2(sp.x, sp.z) < OFFSCREEN2) return false;
+      if (!unseen(sp.x, sp.z)) return false;
       try {
         p = CBZ.cityMakePed(sp.x, sp.z, rng, { wealth: 0.95, archetype: "socialite" });
         if (!p) return false;
@@ -423,7 +433,7 @@
       const q = draftBody();
       if (q && q !== p) {
         castGuard(q);
-        if (camD2(q.pos.x, q.pos.z) > OFFSCREEN2 && camD2(p.pos.x, p.pos.z) > OFFSCREEN2) {
+        if (unseen(q.pos.x, q.pos.z) && unseen(p.pos.x, p.pos.z)) {
           q.pos.set(p.pos.x + (rng() - 0.5) * 3, p.pos.y || 0, p.pos.z - 2);
           // a guard placed AT an upper-floor principal must ride the same slab Y,
           // else he stands in mid-air below the penthouse (the park re-pins both).
@@ -489,7 +499,7 @@
     const fx = p.pos.x - Math.sin(h) * 2.0 + Math.cos(h) * 1.1;
     const fz = p.pos.z - Math.cos(h) * 2.0 - Math.sin(h) * 1.1;
     const d = hyp(fx - q.pos.x, fz - q.pos.z);
-    if (d > 50 && camD2(q.pos.x, q.pos.z) > OFFSCREEN2 && camD2(fx, fz) > OFFSCREEN2) {
+    if (d > 50 && unseen(q.pos.x, q.pos.z) && unseen(fx, fz)) {
       q.pos.set(fx, 0, fz); q.path = null;
     } else if (d > 1.3) {
       q.state = "walk"; q.path = null; q.pause = 0; q.target.set(fx, 0, fz);
@@ -778,7 +788,7 @@
         const anchored = p && rec._officeAt && rec._officeAt.upper && !p._milliShaken;
         const far = p && !dead && !anchored && camD2(p.pos.x, p.pos.z) > FAR2 && rng() < 0.25;
         // a shaken/robbed one has served its purpose — let it wander off when far
-        const spent = p && p._milliShaken && camD2(p.pos.x, p.pos.z) > OFFSCREEN2;
+        const spent = p && p._milliShaken && unseen(p.pos.x, p.pos.z);
         if (gone) { M.tycoons.splice(i, 1); continue; }
         if (p && isChildPed(p)) { releaseTycoon(rec, true); M.tycoons.splice(i, 1); continue; }
         if (dead) {
@@ -790,7 +800,7 @@
           continue;
         }
         if (far || spent) {
-          if (camD2(p.pos.x, p.pos.z) > OFFSCREEN2) { releaseTycoon(rec, false); M.tycoons.splice(i, 1); }
+          if (unseen(p.pos.x, p.pos.z)) { releaseTycoon(rec, false); M.tycoons.splice(i, 1); }
         }
       }
     }
