@@ -551,7 +551,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -691,9 +691,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=jump1125"></script>
 <script src="src/entities/meleeposes.js?v=kneel1125d"></script>
-<script src="src/systems/verbs_strike.js?v=kneel1125d+fall1208"></script>
+<script src="src/systems/verbs_strike.js?v=kneel1125d+beach1207+fall1208"></script>
 <script src="src/systems/melee.js?v=anim1125+fall1208"></script>
-<script src="src/systems/bodyfall.js?v=wound1125e+fall1208"></script>
+<script src="src/systems/bodyfall.js?v=wound1125e+beach1207+fall1208"></script>
 <!-- CBZ.leave: PEOPLE WALK OUT, NOBODY VANISHES. Every game's "his part is over"
      (a staffer, an aide, the dismissed, a crowd going home) walks him out by a
      door or away from the camera and takes him off the world only when nobody
@@ -858,7 +858,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonvoice.js?v=voice1022"></script>
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
-<script src="src/systems/camera.js?v=rigid1122-pop1"></script>
+<script src="src/systems/camera.js?v=bedcam1209"></script>
 <script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -984,6 +984,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
+<script src="src/systems/surfacehit.js?v=marks1208"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
      Additive: registers its own updaters (gated by game.mode) and builds
@@ -1016,7 +1017,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- what each island building is for, made real: the venue seam (lot.use -> fit-outs) -->
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=lampglow1022"></script>
-<script src="src/systems/grapple.js?v=contact1122-pop1+fall1208"></script>
+<script src="src/systems/grapple.js?v=hostage1207+fall1208"></script>
 <script src="src/entities/survivorbot.js?v=sea1122c+dc1206"></script>
 <script src="src/modes/survival.js?v=anatomy1122+fall1208"></script>
 <!-- THE ONE WAY A DISASTER HURTS THE PLAYER (CBZ.disasterHurt): warning before an
@@ -1105,7 +1106,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/disasters.js?v=tsu1130"></script>
 <!-- THE HANDS' VERBS (Grab, and the hold set that swaps in), one copy shared by
      the disaster dock (survival_interact.js) and the prison (interact.js). -->
-<script src="src/systems/handverbs.js?v=hands1022"></script>
+<script src="src/systems/handverbs.js?v=hostage1207"></script>
 <script src="src/systems/survival_interact.js?v=hands1022"></script>
 <script src="src/systems/survivalhud.js?v=pace1015"></script>
 <!-- THE DEAD PLAYER'S CAMERA on the disaster island: death orbit, pull-back,
@@ -1381,7 +1382,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
-<script src="src/entities/moves_posture.js?v=pres1028"></script>
+<script src="src/entities/moves_posture.js?v=pres1028+beach1207"></script>
 <script src="src/city/economy.js?v=verbs1201+civ3"></script>
 <script src="src/city/clothes.js?v=glute1201"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>
@@ -1447,7 +1448,7 @@ document.body.appendChild(b);}}catch(e){}})();
      geometry, switched in pixel space). Before vehicles.js (buildCar queues
      each style's twins) and carinstances.js (proxied cars draw the far tier). -->
 <script src="src/city/carlod.js?v=both1029"></script>
-<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3"></script>
+<script src="src/city/vehicles.js?v=iphone1201b+l3d2veh+dts3+gangvans1208"></script>
 <script src="src/city/carinstances.js?v=stick187+nat3"></script>
 <script src="src/city/playeraircraft.js?v=islesmem1029"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
@@ -1600,7 +1601,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=c1122"></script>
+<script src="src/city/interactions.js?v=kosecurity1207"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1666,7 +1667,7 @@ document.body.appendChild(b);}}catch(e){}})();
      After fuel.js (reads CBZ.vehicleFuel). Revert with ?cfg_CAR_CLUSTER=0. -->
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
-<script src="src/city/orders.js?v=world1122b"></script>
+<script src="src/city/orders.js?v=kosecurity1207"></script>
 <!-- A ROLE IS A VERB: one data table of job-string -> verb (doctor patches you
      up, cook feeds you, dock hand puts you on the clock, courier hands you a
      run) plus one of streetProp-type -> verb (hydrant, meter, route board,
@@ -1744,7 +1745,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_work.js?v=fixB2+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
-<script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3"></script>
+<script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
 <script src="src/city/park_kit.js?v=civic1206"></script>
 <!-- the seats of power, inside: gov_rooms.js is the civic rooms' furniture built from its parts (members' desks, the
@@ -1806,7 +1807,7 @@ document.body.appendChild(b);}}catch(e){}})();
      same game. Loads after interactions/interact (registers its verbs), after
      shops (cityTill is the only money source) and after gangs/turf (it steers
      crews and feeds zone control). Flag: RACKET_V1. -->
-<script src="src/city/racket.js?v=nopanel1122+safe1203"></script>
+<script src="src/city/racket.js?v=nopanel1122+safe1203+regbag1208"></script>
 <script src="src/city/stickup.js?v=c1122"></script>
 <script src="src/city/stuntjumps.js?v=metro0929+bld1122g"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
@@ -2510,7 +2511,7 @@ document.body.appendChild(b);}}catch(e){}})();
          atlas texture the house-number plates reuse. -->
 <script src="src/core/farcull.js?v=cardraws1020+bld1122f+nat3"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
-<script src="src/core/viewscope.js?v=merge1014c"></script>
+<script src="src/core/viewscope.js?v=merge1014c+regbag1208"></script>
 <script src="src/core/staticfreeze.js?v=sf1"></script>
 <script src="src/systems/settings.js?v=nodash1"></script>
 <script src="src/core/batch.js?v=drops1124-ph7"></script>

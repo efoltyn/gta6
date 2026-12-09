@@ -1302,6 +1302,11 @@
     };
   };
 
+  // the sleep pose (city/propuse.js, entities/moves_posture.js setLying)
+  function lyingInBed() {
+    const ch = CBZ.playerChar;
+    return !!(ch && ch.lying) || !!(CBZ.player && CBZ.player._propBed);
+  }
   function updateCamera(dt) {
     // FEEL-DT: the real-wall-clock present delta for camera settle (graceful —
     // falls back to the passed world dt if loop.js hasn't published feelDt or
@@ -1900,13 +1905,21 @@
     // sprinting lifts it a touch more instead of letting it sag low.
     const surv = CBZ.islandModeOn(CBZ.game.mode);
     const sprinting = surv && !!player.sprint;
+    // A BODY IN BED is a body on its back. At the standing pivot (1.7 m over
+    // a mattress, a 1.7 m room boom) the lens looked level over the sleeper at
+    // the wall and the player read as gone ("when I sleep in a bed I become
+    // invisible"). A sleeper's pos.y is already the body's own axis on the
+    // mattress (moves_posture.js liePlace), not the floor prone measures from,
+    // so the pivot sits just over the chest rather than at prone's 0.74.
+    const inBed = lyingInBed();
+    const flat = player.prone || inBed;
     const baseHeight = chuteState ? (chuteCanopy ? 4.15 : 1.55)
-      : player.prone ? 0.74 : (player.crouch ? 1.16 : (driving ? 2.35 : (TP ? (shoulder ? (TP.HEIGHT_AIM != null ? TP.HEIGHT_AIM : TP.HEIGHT + 0.1) : TP.HEIGHT) : (shoulder ? 1.64 : (meleeFocus ? 1.44 : (surv ? (sprinting ? 2.28 : 2.08) : 1.82))))));
+      : inBed ? 0.3 : player.prone ? 0.74 : (player.crouch ? 1.16 : (driving ? 2.35 : (TP ? (shoulder ? (TP.HEIGHT_AIM != null ? TP.HEIGHT_AIM : TP.HEIGHT + 0.1) : TP.HEIGHT) : (shoulder ? 1.64 : (meleeFocus ? 1.44 : (surv ? (sprinting ? 2.28 : 2.08) : 1.82))))));
     // CAM_ROOM_BOOM: indoors the pivot eases from over-the-HEAD (1.7 — right for
     // a 4.35 m boom reading the street ahead) to over-the-SHOULDER, which is
     // where the reference plates put it and what stops a 1.7 m boom from
     // photographing the top of your hat. Crouch/prone already own the pivot.
-    const roomHeight = (roomK > 0 && !player.crouch && !player.prone && !chuteState)
+    const roomHeight = (roomK > 0 && !player.crouch && !flat && !chuteState)
       ? baseHeight - INT_HEIGHT_DROP * roomK : baseHeight;
     height = smoothDamp(height, roomHeight, heightV, 0.18, fdt);
     const tx = player.pos.x, ty = player.pos.y + height, tz = player.pos.z;
@@ -2175,7 +2188,7 @@
     // the tier's pitch-BLIND look height — still the authored framing number,
     // now used as the input to the tilt solve rather than as the answer.
     const lookYFlat = player.pos.y + (chuteState ? (chuteCanopy ? 3.45 : 0.92)
-      : (player.prone ? 0.62 : (player.crouch ? (TP ? 1.18 : 1.24) : (driving ? 1.9 : (shoulder ? (TP ? (tpLongLead ? 1.72 : TP.LOOK_Y) : 1.72) : (meleeFocus ? 1.52 : (TP ? TP.LOOK_Y : (surv ? 2.06 : 1.88))))))));
+      : (inBed ? 0.22 : player.prone ? 0.62 : (player.crouch ? (TP ? 1.18 : 1.24) : (driving ? 1.9 : (shoulder ? (TP ? (tpLongLead ? 1.72 : TP.LOOK_Y) : 1.72) : (meleeFocus ? 1.52 : (TP ? TP.LOOK_Y : (surv ? 2.06 : 1.88))))))));
     let ltx, lty, ltz;
     if (CBZ.CONFIG.CAM_RDR2_ORBIT !== false && !chuteState) {
       // ================= PURE ORBIT (the RDR2 answer) =====================
