@@ -5080,6 +5080,112 @@
     return null;
   };
 
+  /* ---- A ROUND THROUGH THE WINDOW ----------------------------------------
+     OWNER: "make it so i can shoot people thru car windows." The shot
+     resolver (fpsmode.js) used to stop every round at the car's bounding box,
+     so the glass you can see a driver through was a steel plate. A car is
+     panels BELOW the beltline and glass ABOVE it; these two queries answer
+     which one a round meets and who is sitting behind it, in the frame the
+     cabin and the seats were built in (the body, so a car on a slope or
+     rocking on its springs is tested where it is drawn).
+
+     carGlassRay: does the ray come in through the greenhouse's side/end glass
+     with nothing but air between the car's skin and the pane (the line is
+     straight, so "above the belt where it enters the box and above the belt
+     where it reaches the glass" is "above the belt the whole way")? Answers
+     { tIn, tOut, through } in the caller's world metres: `through` = it left
+     by the far glass too (and flies on); otherwise it ends in the seats, the
+     floor or the roof. The roof and everything under the belt are metal and
+     answer null: the panel takes it, as before. */
+  const _gInv = new THREE.Matrix4(), _gO = new THREE.Vector3(), _gD = new THREE.Vector3();
+  const _gA = new THREE.Vector3();
+  function carFrameLocal(c, ox, oy, oz, dx, dy, dz) {
+    const grp = c.group;
+    const frame = (grp.userData && grp.userData.carVisual) || grp;
+    frame.updateWorldMatrix(true, false);
+    _gInv.copy(frame.matrixWorld).invert();
+    _gO.set(ox, oy, oz).applyMatrix4(_gInv);
+    // a point one metre on, mapped the same way: the local step per world metre
+    // (any scale on the body folds in, so t stays in world metres)
+    _gD.set(ox + dx, oy + dy, oz + dz).applyMatrix4(_gInv).sub(_gO);
+  }
+  CBZ.carGlassRay = function (c, ox, oy, oz, dx, dy, dz, tEntry) {
+    if (!c || !c.group || c.dead || c.bulletproof || c.armoredTruck) return null;
+    const ci = cabinFrame(c); if (!ci) return null;
+    const dims = (c.group.userData && c.group.userData.vehicleDims) || c.dims || {};
+    const L = dims.length || 4.4;
+    const belt = ci.beltY != null ? ci.beltY : ci.baseY;
+    const roof = ci.roofY != null ? ci.roofY : ci.baseY + ci.peakY;
+    const zR = ci.zRear != null ? ci.zRear : ci.cx - L * 0.21;
+    const zF = ci.zFront != null ? ci.zFront : ci.cx + L * 0.21;
+    const hw = (ci.w || 1.8) * 0.5;
+    if (!(roof > belt + 0.1) || !(zF > zR)) return null;
+    carFrameLocal(c, ox, oy, oz, dx, dy, dz);
+    const lo = [_gO.x, _gO.y, _gO.z], ld = [_gD.x, _gD.y, _gD.z];
+    const mn = [-hw, belt, zR], mx = [hw, roof, zF];
+    let t0 = -Infinity, t1 = Infinity, a0 = -1, a1 = -1;
+    for (let k = 0; k < 3; k++) {
+      if (Math.abs(ld[k]) < 1e-9) { if (lo[k] < mn[k] || lo[k] > mx[k]) return null; continue; }
+      let ta = (mn[k] - lo[k]) / ld[k], tb = (mx[k] - lo[k]) / ld[k];
+      if (ta > tb) { const s = ta; ta = tb; tb = s; }
+      if (ta > t0) { t0 = ta; a0 = k; }
+      if (tb < t1) { t1 = tb; a1 = k; }
+    }
+    if (t0 > t1 || t0 <= 0 || a0 === 1) return null;     // missed, started inside, or the roof/floor
+    const te = Math.max(0, Math.min(tEntry == null ? t0 : tEntry, t0));
+    if (lo[1] + ld[1] * te < belt - 0.04) return null;     // came through the door skin first
+    return { tIn: t0, tOut: t1, through: a1 !== 1 };
+  };
+  /* carSeatRay: the nearest seated body (the merged blob seats, which are
+     what a car past the rig ring shows) the ray crosses between t0 and t1.
+     A promoted seat is a real rig and the shot resolver already tests it
+     like anyone; this covers the people who are still one cheap mesh.
+     Answers { seat, t, head } or null; nothing is changed by asking. */
+  CBZ.carSeatRay = function (c, ox, oy, oz, dx, dy, dz, t0, t1) {
+    if (!c || !c.occ || !occWanted(c)) return null;
+    let best = null, bestT = t1, bestHead = false;
+    const seats = c.occ.seats;
+    for (let i = 0; i < seats.length; i++) {
+      const st = seats[i], m = st.blob;
+      if (st.ped || st.gone || !m || !m.visible) continue;
+      m.updateWorldMatrix(true, false);
+      const sc = m.scale.x || 1;
+      // occGeo: head box centred (0, 0.84, -0.03), torso (0, 0.44, -0.05), lap (0, 0.1, 0.12)
+      const parts = [[0.84, -0.03, 0.13, true], [0.44, -0.05, 0.25, false], [0.1, 0.12, 0.22, false]];
+      for (let k = 0; k < parts.length; k++) {
+        const P = parts[k];
+        _gA.set(0, P[0], P[1]).applyMatrix4(m.matrixWorld);
+        const r = P[2] * sc;
+        const px = _gA.x - ox, py = _gA.y - oy, pz = _gA.z - oz;
+        const tc = px * dx + py * dy + pz * dz;
+        const d2 = px * px + py * py + pz * pz - tc * tc;
+        if (d2 > r * r) continue;
+        const t = tc - Math.sqrt(r * r - d2);
+        if (t < t0 - 0.05 || t >= bestT) continue;
+        best = st; bestT = Math.max(t0, t); bestHead = P[3];
+      }
+    }
+    return best ? { seat: best, t: bestT, head: bestHead } : null;
+  };
+  /* THE PERSON IN THAT SEAT, NOW. A round is about to land on a blob: it
+     becomes the real body the jack would have made (claimed or spawned, the
+     seat's own armed fact applied) so the bullet lands on somebody who can
+     bleed, die at the wheel and be pulled out. A service car (cruiser, SWAT,
+     ambulance) owns its own people and never drafts a civilian into a
+     uniform; its driver seat answers with the car's real driver if it has
+     one. Returns the actor, or null when nobody real sits there. */
+  CBZ.carSeatTake = function (c, st) {
+    if (!c || !c.occ || !st) return null;
+    if (st.ped) return st.ped.dead ? null : st.ped;
+    if (st.gone) return null;
+    if (occPromoteSeat(c, st)) {
+      if (!c._occRigged) { c._occRigged = true; occRigCars++; }
+      return st.ped || null;
+    }
+    if (st.slot === "driver" && c.npcDriver && !c.npcDriver.dead) return c.npcDriver;
+    return null;
+  };
+
   /* ---- THE PUBLIC SEAT API (gangs.js rides on this) ---------------------- */
   // is anybody actually in this car right now?
   CBZ.carOccupied = function (c) {

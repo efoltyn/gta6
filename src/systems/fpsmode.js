@@ -2865,12 +2865,12 @@
 
   function reticleHitIdentity(hit) {
     if (!hit) return null;
-    return hit.actor || hit.corpse || hit.car || hit.civilAircraft || (hit.aircraft ? "response-aircraft" : null) ||
+    return hit.actor || (hit.seat && hit.seat.seat) || hit.corpse || hit.car || hit.civilAircraft || (hit.aircraft ? "response-aircraft" : null) ||
       (hit.wallHit && hit.wallHit.object) || null;
   }
   function reticleHitKind(hit) {
     if (!hit) return "";
-    if (hit.actor) return "person";
+    if (hit.actor || hit.seat) return "person";
     if (hit.corpse) return "body";
     if (hit.car) return "vehicle";
     if (hit.civilAircraft) return "aircraft";
@@ -2879,7 +2879,7 @@
     return "";
   }
   function reticleDamageable(hit) {
-    return !!(hit && (hit.actor || hit.corpse || hit.car || hit.civilAircraft || hit.aircraft));
+    return !!(hit && (hit.actor || hit.seat || hit.corpse || hit.car || hit.civilAircraft || hit.aircraft));
   }
 
   // ---- HIT MARKER ----------------------------------------------------------
@@ -3240,7 +3240,9 @@
   // ped crouched behind a sedan is actually safe. Cheap sphere broad-phase per
   // car, then a slab test in the car's yaw-local frame; tracks WHICH face the
   // bullet entered so the decal/debris hug the actual panel.
-  function findCarHit(origin, dir, maxT) {
+  // `tFrom` (optional): only entries past this distance count — a round that
+  // left one car by its far window looks for the next car from there.
+  function findCarHit(origin, dir, maxT, tFrom) {
     if (CBZ.game.mode !== "city" || !CBZ.cityCars || !CBZ.cityCars.length) return null;
     const cars = CBZ.cityCars;
     let best = null, bestT = maxT, bnx = 0, bny = 0, bnz = 0;
@@ -3263,7 +3265,7 @@
       const ldx = ch * dir.x - sh * dir.z, ldy = dir.y, ldz = sh * dir.x + ch * dir.z;
       const hx = (dims ? dims.width : 2.2) * 0.5 + 0.05;
       const hz = (dims ? dims.length : 4.6) * 0.5 + 0.05;
-      let tmin = 0.05, tmax = bestT, axis = -1, sign = 1;
+      let tmin = tFrom > 0.05 ? tFrom : 0.05, tmax = bestT, axis = -1, sign = 1;
       let miss = false;
       // x slab
       if (Math.abs(ldx) < 1e-8) { if (Math.abs(lox) > hx) continue; }
@@ -3430,7 +3432,8 @@
         // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body
         // lying there, not a standing silhouette: the round is tested against
         // the rig itself, the same way a corpse is (lyingBodyEntry below)
-        if (lyingLiving(a)) {
+        // (a body held in a seat is sitting, whatever a stale fall/KO flag says)
+        if (!a._npcAttached && lyingLiving(a)) {
           if (a.group.visible === false) continue;
           const ld0 = lyingBodyEntry(origin, dir, a, bestDist);
           if (ld0 >= 0 && ld0 < bestDist) { bestActor = a; bestDist = ld0; bestHead = _corpseHead; bestOcc = false; }
@@ -3447,7 +3450,10 @@
         // (rare) ask it up front as before. This took the predicate from ~630
         // calls/frame (every ped, every frame, from the hot reticle) to ~hits.
         let bare = false, hr = hrA, br = brA;
-        if (a.group.visible === false) {
+        // a body ATTACHED in a seat is tested at its real seated head (the
+        // branch below) whether or not the renderer culled it this frame; the
+        // hidden-body car stack (fixed sedan heights) is for riders with no rig.
+        if (a.group.visible === false && !a._npcAttached) {
           // SEATED OCCUPANT (hidden body, live vehicle): only LIVE riders whose
           // record links the actual car object. (AIM_VEHICLE_OCCUPANTS)
           if (CBZ.CONFIG.AIM_VEHICLE_OCCUPANTS === false) continue;
@@ -3646,9 +3652,42 @@
     let maxT = wall ? Math.max(0.1, wall.distance - 0.04) : far;
     // CARS are hard cover AND targets: the nearest car along the ray clamps the
     // search so a ped ducked behind a sedan is safe — the panel eats the round.
-    const carHit = findCarHit(eye, dir, maxT);
-    if (carHit) maxT = Math.max(0.1, carHit.dist - 0.04);
-    const hit = findActorHit(eye, dir, maxT, w, true);
+    // EXCEPT THE GLASS (vehicles.js carGlassRay): a round that meets a car
+    // through its side/end windows goes on into the cabin and finds whoever is
+    // sitting there — a real rig through findActorHit below, a seat still
+    // drawn as one cheap body through carSeatRay — and, if it misses them, out
+    // the far glass to the next thing, or into the seats/floor/roof where it
+    // stops. Under the beltline and through the roof the panel still eats it.
+    let carHit = findCarHit(eye, dir, maxT);
+    let carGlass = null, seatHit = null, panelCar = null;
+    for (let k = 0; carHit && k < 3; k++) {
+      const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
+      if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
+      (carGlass || (carGlass = [])).push({ car: carHit.car, dist: gp.tIn });
+      const inEnd = Math.min(gp.tOut, maxT);
+      if (!seatHit && CBZ.carSeatRay) {
+        const s = CBZ.carSeatRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, gp.tIn, inEnd);
+        if (s) seatHit = { car: carHit.car, seat: s.seat, dist: s.t, head: s.head };
+      }
+      if (!gp.through) {
+        // into the seats / floor / roof lining: the car keeps this round
+        if (gp.tOut < maxT) { maxT = Math.max(0.1, gp.tOut); carHit = { car: carHit.car, dist: gp.tOut, normal: { x: -dir.x, y: -dir.y, z: -dir.z }, inside: true }; }
+        else carHit = null;
+        break;
+      }
+      if (inEnd >= maxT) { carHit = null; break; }
+      (carGlass[carGlass.length - 1]).out = gp.tOut;
+      carHit = findCarHit(eye, dir, maxT, gp.tOut + 0.05);
+      if (!carHit) break;
+    }
+    const done = function (r) { if (r && carGlass) r.carGlass = carGlass; return r; };
+    let hit = findActorHit(eye, dir, maxT, w, true);
+    // a seated body's spheres can bulge a few cm past the door skin: someone
+    // sitting in the car whose panel stopped this round is behind that panel
+    if (hit && hit.actor && panelCar && hit.actor.inCar === panelCar) hit = null;
+    if (seatHit && seatHit.dist < maxT && (!hit || seatHit.dist < hit.dist)) {
+      hit = { actor: null, seat: seatHit, occupant: true, dist: seatHit.dist, head: seatHit.head, point: eye.clone().addScaledVector(dir, seatHit.dist) };
+    }
     // the police gunship overhead is a valid target — ray-test it (no damage here;
     // the shoot loop / rocket splash applies it) and take it if it's the nearest.
     const policeAir = (CBZ.game.mode === "city" && CBZ.cityAircraftRayTest) ? CBZ.cityAircraftRayTest(eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, maxT) : null;
@@ -3666,27 +3705,27 @@
     let civil = false, light = false;
     if (civilAir && (!air || civilAir.dist < air.dist)) { air = civilAir; civil = true; }
     if (lightAir && (!air || lightAir.dist < air.dist)) { air = lightAir; civil = false; light = true; }
-    if (hit && (!air || hit.dist <= air.dist)) return hit;
+    if (hit && (!air || hit.dist <= air.dist)) return done(hit);
     if (air) {
       const point = new THREE.Vector3(air.x, air.y, air.z);
-      if (light) return { actor: null, lightAir: air, dist: air.dist, point };
-      return civil
+      if (light) return done({ actor: null, lightAir: air, dist: air.dist, point });
+      return done(civil
         ? { actor: null, civilAircraft: air.rec, dist: air.dist, point }
-        : { actor: null, aircraft: true, dist: air.dist, point };
+        : { actor: null, aircraft: true, dist: air.dist, point });
     }
     // a DOWNED body in the path (city-only): only when NO live actor was hit, so a
     // corpse never shadows a living target. Competes on distance with car/wall —
     // shoot it for more holes + a jerk; wins only if it's nearer than those.
     const corpse = findCorpseHit(eye, dir, maxT);
-    if (corpse && (!carHit || corpse.dist <= carHit.dist)) return corpse;
-    if (carHit) return { actor: null, car: carHit.car, normal: carHit.normal, dist: carHit.dist, point: eye.clone().addScaledVector(dir, carHit.dist) };
-    return {
+    if (corpse && (!carHit || corpse.dist <= carHit.dist)) return done(corpse);
+    if (carHit) return done({ actor: null, car: carHit.car, carInside: !!carHit.inside, normal: carHit.normal, dist: carHit.dist, point: eye.clone().addScaledVector(dir, carHit.dist) });
+    return done({
       actor: null,
       wall: !!wall,
       wallHit: wall || null,   // raw raycast hit (face/object) — rockets stamp the struck face
       dist: wall ? wall.distance : far,
       point: wall ? wall.point.clone() : eye.clone().addScaledVector(dir, far),
-    };
+    });
   }
 
 
@@ -4388,7 +4427,46 @@
      and the glass ray below means something completely different — how far
      along THIS segment to look for a pane. Left conflated, a 300 m sniper
      round shattered every window within 300 m of where it landed. */
+  /* A CAR WINDOW A ROUND PASSED THROUGH keeps the hole: a spider-web in the
+     pane it actually crossed (gunfx.js snaps the mark back along the round's
+     own path onto the first real mesh of that car — the glass — and draws it
+     in glass), a spray of glass grit, and the crack of it. In and out: a round
+     that crossed the cabin webs the far window too. resolveShot measures from
+     `eye`, which for every caller is the trace's own origin. */
+  const _cgP = new THREE.Vector3();
+  function stampCarGlass(hit, shotDir, origin, lim) {
+    const list = hit && hit.carGlass;
+    if (!list || !list.length) return;
+    hit.carGlass = null;                      // once per round
+    const nIn = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z };
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i], car = g.car;
+      if (!car || !car.group) continue;
+      for (let e = 0; e < 2; e++) {
+        const t = e === 0 ? g.dist : g.out;
+        if (t == null || (lim != null && t > lim + 0.05)) continue;
+        _cgP.copy(origin).addScaledVector(shotDir, t);
+        // the snap fires back along `n` from 1.5 m out: the entry pane is found
+        // from the shooter's side, the exit pane from beyond the car (from
+        // inside, the first mesh would be a seat or the entry glass)
+        const n = e === 0 ? nIn : shotDir;
+        if (CBZ.bulletHole) CBZ.bulletHole(_cgP, n, { size: 0.12, parent: car.group, dist: t, car: true, surface: "glass", noProp: true });
+        if (CBZ.bulletImpact && t < 45) CBZ.bulletImpact(_cgP, e === 0 ? nIn : shotDir, { kind: "dust", material: "glass", power: 0.6, color: 0xcfe0e8 });
+      }
+      if (CBZ.sfx) CBZ.sfx("glass", { volume: 0.55, pitch: 1.1 + rng() * 0.2 });
+    }
+  }
+
   function landRound(w, hit, shotDir, origin, cal, acc, segReach) {
+      // the car windows this round went in (and out) through, then the person
+      // in the seat it reached: a blob seat becomes its real body right here,
+      // so the round lands on somebody who can bleed and die at the wheel.
+      stampCarGlass(hit, shotDir, origin, segReach != null ? segReach : hit.dist);
+      if (hit.seat && !hit.actor) {
+        const who = CBZ.carSeatTake ? CBZ.carSeatTake(hit.seat.car, hit.seat.seat) : null;
+        if (who) hit.actor = who;
+        else { hit.car = hit.seat.car; hit.carInside = true; hit.normal = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z }; }
+      }
       // city: a window in this pellet's path shatters (glass never blocks the
       // shot). EVERY round breaks the pane it actually passes through, out to
       // wherever the bullet really travels (reach = the hit distance, already
@@ -4510,6 +4588,13 @@
         acc.hitSomething = true;
         if (CBZ.cityDamageCivilAircraft) CBZ.cityDamageCivilAircraft(hit.civilAircraft, w.damage, hit.point, { byPlayer: true });
         if (CBZ.bulletImpact) CBZ.bulletImpact(hit.point, { x: -shotDir.x, y: 0.35, z: -shotDir.z }, { kind: "spark", power: Math.max(1, cal) });
+      } else if (hit.car && hit.carInside) {
+        // through the glass and into the seats / floor / headliner: the cabin
+        // keeps the round. Upholstery and carpet take it quietly — a puff of
+        // stuffing, no paint chips, no sheet-metal hole.
+        acc.hitSomething = true;
+        if (CBZ.cityDamageCar) CBZ.cityDamageCar(hit.car, (w.pellets ? 0.6 : 1.4) * cal, { byPlayer: true, crumple: false, point: hit.point, normal: hit.normal, cal: cal });
+        if (CBZ.bulletImpact && hit.dist < 45) CBZ.bulletImpact(hit.point, hit.normal, { kind: "dust", power: 0.5 * cal, color: 0x4a4640 });
       } else if (hit.car) {
         // CALIBER vs SHEET METAL: real engine damage (rifle rounds punch panels
         // ~2x harder than a 9mm; heavy rounds also dent), a panel shudder, paint
@@ -4717,7 +4802,7 @@
         const hit = resolveShot(w, _bDir, _bPrev, Math.min(seg, Math.max(0.2, b.max - (b.dist - seg))));
         // resolveShot always answers; a "wall:false, actor:null" answer at the
         // end of the segment is empty air and the round keeps flying.
-        const struck = hit && (hit.actor || hit.wall || hit.car || hit.corpse ||
+        const struck = hit && (hit.actor || hit.seat || hit.wall || hit.car || hit.corpse ||
           hit.crowdRow != null || hit.aircraft || hit.civilAircraft || hit.lightAir);
         // the visible round IS the tracer: one short streak per frame along the
         // segment it actually covered, so the streak travels instead of drawing
@@ -4743,6 +4828,7 @@
            window mid-flight and carries on has no landRound call to do it, so
            the pane would survive a rifle round passing through it. Same ray,
            city only, once per segment. */
+        if (hit && hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, seg);
         const segGlass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
         if (segGlass) {
           const hitS = segGlass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg,
@@ -4807,6 +4893,23 @@
     out.drop = Math.round(-b.y * 1000) / 1000;
     out.tof = Math.round(t * 1000) / 1000;
     out.vEnd = Math.round(Math.hypot(b.vx, b.vy, b.vz));
+    return out;
+  };
+  /* ONE ROUND, FROM HERE, THIS WAY — DRIVE-ONLY (capture presets). The same
+     resolveShot + landRound a hitscan trigger pull runs, with the muzzle and
+     direction given, so a staged shot lands exactly where it is aimed (the
+     player's aim stack is not in the question). Answers what the round met. */
+  CBZ.fpsTraceShot = function (id, ox, oy, oz, dx, dy, dz) {
+    const w = CBZ.weaponById ? CBZ.weaponById(id) : null;
+    if (!w) return null;
+    const o = new THREE.Vector3(ox, oy, oz), d = new THREE.Vector3(dx, dy, dz).normalize();
+    const bare = findActorHit(o, d, 60, w, false);
+    const ch0 = findCarHit(o, d, 60);
+    const hit = resolveShot(w, d, o);
+    const out = { carT: ch0 ? +ch0.dist.toFixed(2) : null, bare: bare ? { dist: +bare.dist.toFixed(2), occ: !!bare.occupant, inCar: !!(bare.actor && bare.actor.inCar) } : null, kind: reticleHitKind(hit), dist: hit.dist, glass: hit.carGlass ? hit.carGlass.length : 0,
+                  seat: !!hit.seat, carInside: !!hit.carInside };
+    landRound(w, hit, d, o, caliber(w), newLand(), null);
+    out.actor = hit.actor ? { dead: !!hit.actor.dead, hp: hit.actor.hp, inCar: !!hit.actor.inCar } : null;
     return out;
   };
   CBZ.fpsBulletsInFlight = function () {
@@ -5030,7 +5133,7 @@
       // 4 m out anyway. A WALL is honest at any range: fire point-blank into
       // one and it goes off THERE, on you. MIN_DET used to push that blast 4 m
       // down the line, i.e. through the wall and out the far side.
-      const bodyHit = (hit.actor || hit.car || hit.aircraft || hit.civilAircraft || hit.lightAir) && hit.dist >= ARM_M;
+      const bodyHit = (hit.actor || hit.seat || hit.car || hit.aircraft || hit.civilAircraft || hit.lightAir) && hit.dist >= ARM_M;
       let detT = (hit.wall || bodyHit) && hit.dist ? Math.max(MIN_DET, hit.dist) : FAR;
       if (farWall && farWall.distance < detT) detT = Math.max(MIN_DET, farWall.distance);
       if (fwd.y < -0.01) {   // where the line meets the ground under you
