@@ -130,6 +130,48 @@
   // world point of a straight street at (along a, lateral u)
   function SP(s, a, u) { return s.axis === "x" ? [s.at + u, a] : [a, s.at + u]; }
 
+  // what the floor gives away: freeway corridors (+ CORR_PAD) and compounds
+  function exclOf(P) {
+    const out = [];
+    for (const c of P.corridors || []) {
+      const ax = c.ax || (c.axis === "z" ? "x" : "z");
+      const hw = c.half + CORR_PAD;
+      // an end that tees into one of our streets (c.docks) stops at that
+      // street's kerb: reaching on past it would cut the street in two
+      const docked = function (v) { return !!(c.docks && c.docks.some(function (d) { return Math.abs(d - v) < 0.5; })); };
+      const lo = c.a0 - (docked(c.a0) ? 0 : c.half), hi = c.a1 + (docked(c.a1) ? 0 : c.half);
+      const r = ax === "x" ? { minX: c.at - hw, maxX: c.at + hw, minZ: lo, maxZ: hi }
+                           : { minX: lo, maxX: hi, minZ: c.at - hw, maxZ: c.at + hw };
+      r.kind = "fw"; r.c = c; r.ax = ax; out.push(r);
+    }
+    for (const o of P.obstacles || []) out.push({ minX: o.minX, maxX: o.maxX, minZ: o.minZ, maxZ: o.maxZ, kind: "obs" });
+    return out;
+  }
+  // A plan block with land inside an exclusion (a collar strip a causeway
+  // runs through, a forecourt near a freeway) is cut back to the land
+  // outside it: the floor there is the corridor's, so the block's kerb, footway
+  // and lot are not drawn over it. Pieces too small to be a block are dropped.
+  function blockPieces(b, excl) {
+    let out = [{ x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1 }], cut = false;
+    for (const r of excl) {
+      if (!(r.minX < b.x1 && r.maxX > b.x0 && r.minZ < b.z1 && r.maxZ > b.z0)) continue;
+      cut = true;
+      const nx = [];
+      for (const p of out) {
+        if (!(r.minX < p.x1 && r.maxX > p.x0 && r.minZ < p.z1 && r.maxZ > p.z0)) { nx.push(p); continue; }
+        const mx0 = Math.max(p.x0, r.minX), mx1 = Math.min(p.x1, r.maxX);
+        if (r.minX > p.x0) nx.push({ x0: p.x0, x1: r.minX, z0: p.z0, z1: p.z1 });
+        if (r.maxX < p.x1) nx.push({ x0: r.maxX, x1: p.x1, z0: p.z0, z1: p.z1 });
+        if (r.minZ > p.z0) nx.push({ x0: mx0, x1: mx1, z0: p.z0, z1: r.minZ });
+        if (r.maxZ < p.z1) nx.push({ x0: mx0, x1: mx1, z0: r.maxZ, z1: p.z1 });
+      }
+      out = nx;
+    }
+    if (!cut) return out;
+    const min = 2 * (b.sw || 3) + 4;
+    return out.filter(function (p) { return p.x1 - p.x0 >= min && p.z1 - p.z0 >= min; });
+  }
+
   /* ==================================================================
      THE SOLVE — pure data. Cached per plan.
      ================================================================== */
@@ -148,18 +190,7 @@
     function wet(x, z, pad) { return river ? riverDist(x, z) < river.half + pad : false; }
 
     // ---------------- exclusions: freeway corridors + compounds ----------------
-    for (const c of P.corridors || []) {
-      const ax = c.ax || (c.axis === "z" ? "x" : "z");
-      const hw = c.half + CORR_PAD;
-      // an end that tees into one of our streets (c.docks) stops at that
-      // street's kerb: reaching on past it would cut the street in two
-      const docked = function (v) { return !!(c.docks && c.docks.some(function (d) { return Math.abs(d - v) < 0.5; })); };
-      const lo = c.a0 - (docked(c.a0) ? 0 : c.half), hi = c.a1 + (docked(c.a1) ? 0 : c.half);
-      const r = ax === "x" ? { minX: c.at - hw, maxX: c.at + hw, minZ: lo, maxZ: hi }
-                           : { minX: lo, maxX: hi, minZ: c.at - hw, maxZ: c.at + hw };
-      r.kind = "fw"; r.c = c; r.ax = ax; S.excl.push(r);
-    }
-    for (const o of P.obstacles || []) S.excl.push({ minX: o.minX, maxX: o.maxX, minZ: o.minZ, maxZ: o.maxZ, kind: "obs" });
+    S.excl = exclOf(P);
     function inExcl(x, z) {
       for (let i = 0; i < S.excl.length; i++) { const r = S.excl[i]; if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return r; }
       return null;
@@ -262,9 +293,9 @@
     }
     const plazas = P.plazas || [];
     const parking = P.parking || [];
-    for (const b of P.blocks || []) {
-      const rec = { t: "block", x0: b.x0, x1: b.x1, z0: b.z0, z1: b.z1, sw: b.sw, r: b.r, use: b.use, cr: [0, 0, 0, 0], plaza: false, lotAll: false, src: b };
-      const ix0 = b.x0 + b.sw, ix1 = b.x1 - b.sw, iz0 = b.z0 + b.sw, iz1 = b.z1 - b.sw;
+    for (const b of P.blocks || []) for (const pc of blockPieces(b, S.excl)) {
+      const rec = { t: "block", x0: pc.x0, x1: pc.x1, z0: pc.z0, z1: pc.z1, sw: b.sw, r: b.r, use: b.use, cr: [0, 0, 0, 0], plaza: false, lotAll: false, src: b };
+      const ix0 = rec.x0 + b.sw, ix1 = rec.x1 - b.sw, iz0 = rec.z0 + b.sw, iz1 = rec.z1 - b.sw;
       for (const pz of plazas) if (pz.x0 < ix1 && pz.x1 > ix0 && pz.z0 < iz1 && pz.z1 > iz0) rec.plaza = true;
       for (const pk of parking) {
         if (pk.x0 >= ix0 - 1 && pk.x1 <= ix1 + 1 && pk.z0 >= iz0 - 1 && pk.z1 <= iz1 + 1) {
@@ -3242,15 +3273,18 @@
       bandRect(b, 128, flat(b.use === "park" ? FM.park : FM.lawn, 901));
       ops.push(function () { ring(b, PAD_SW, 128, flat(tone(FM.walk, 0.95), 902)); });
     }
+    // the blocks as the solve draws them: cut back out of the exclusions
+    const blocks = [], excl = exclOf(P);
+    for (const b of P.blocks || []) for (const pc of blockPieces(b, excl)) blocks.push(Object.assign({}, b, pc));
     // which blocks are a plaza or a whole parking lot (the solve's own test)
     const lotAll = new Set(), plazaB = new Set();
-    for (const b of P.blocks || []) {
+    for (const b of blocks) {
       const ix0 = b.x0 + b.sw, ix1 = b.x1 - b.sw, iz0 = b.z0 + b.sw, iz1 = b.z1 - b.sw;
       for (const pz of P.plazas || []) if (pz.x0 < ix1 && pz.x1 > ix0 && pz.z0 < iz1 && pz.z1 > iz0) plazaB.add(b);
       for (const pk of P.parking || []) if (pk.kind === "lot" && pk.x0 >= ix0 - 1 && pk.x1 <= ix1 + 1 && pk.z0 >= iz0 - 1 && pk.z1 <= iz1 + 1 &&
         (pk.x1 - pk.x0) * (pk.z1 - pk.z0) > (ix1 - ix0) * (iz1 - iz0) * 0.8) lotAll.add(b);
     }
-    for (const b of P.blocks || []) {
+    for (const b of blocks) {
       const inner = { x0: b.x0 + b.sw, x1: b.x1 - b.sw, z0: b.z0 + b.sw, z1: b.z1 - b.sw };
       const c = plazaB.has(b) ? tone(FM.walk, 0.97)
         : ((b.use === "industrial" && !b.yardBase) || lotAll.has(b)) ? FM.asphalt

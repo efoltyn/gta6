@@ -1106,6 +1106,20 @@
       if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
       const dm = mesaDMinAt(x, z);
       if (!(dm < MESA_RIM)) return ergLatticeAt(x, z);
+      // A DRAWN BUTTE IS STOOD ON AS DRAWN: its mesh is flat triangles
+      // between contour rings, and between the rings they stand up to half
+      // a metre off the smooth height they sample (the cap's crown, the
+      // talus): you walked a butte 0.1-0.5 m inside the rock. Where one is
+      // drawn the ground is the triangle under you.
+      if (TILED) {
+        let best = -Infinity;
+        for (let i = 0; i < MESAS.length; i++) {
+          if (!(mesaD(i, x, z) < MESA_RIM)) continue;
+          const h = butteHeightAt(i, x, z);
+          if (h > best) best = h;
+        }
+        if (best > -Infinity) return best;
+      }
       const fine = desertHeightAt(x, z), wE = smooth01((dm - 1.3) / (MESA_RIM - 1.3));
       return wE <= 0 ? fine : fine + (ergLatticeAt(x, z) - fine) * wE;
     }
@@ -1244,16 +1258,18 @@
       return out;
     }
     let _butteMat = null;
-    function buildButte(i) {
+    // A butte's vertices, once: the mesh draws a copy, the ground reads these
+    // (a drawn copy may be compacted or freed by the streamer; these stay).
+    const _butteGeo = [];
+    function butteGeom(i) {
+      if (_butteGeo[i]) return _butteGeo[i];
       const m = MESAS[i], R = butteRings(i), NR = R.length;
       const NA = Math.max(96, Math.min(192, Math.round(2 * Math.PI * 0.86 * (m.w + m.d) * 0.25 / 4.5)));
       const nv = 1 + (NR - 1) * NA;
-      const P = new Float32Array(nv * 3), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3);
-      const D = new Float32Array(nv), ARC = new Float32Array(nv);
+      const P = new Float32Array(nv * 3), RHO = new Float32Array(nv);
       const pt = { x: 0, z: 0 };
       // the centre, then ring by ring
-      P[0] = m.x; P[1] = desertHeightAt(m.x, m.z); P[2] = m.z; D[0] = 0;
-      const perim = 2 * Math.PI * (m.w + m.d) * 0.25;
+      P[0] = m.x; P[1] = desertHeightAt(m.x, m.z); P[2] = m.z;
       for (let k = 1; k < NR; k++) {
         for (let j = 0; j < NA; j++) {
           const v = 1 + (k - 1) * NA + j, th = j / NA * Math.PI * 2;
@@ -1263,6 +1279,55 @@
           // exactly on them, so the two meshes meet with no step
           const fine = desertHeightAt(pt.x, pt.z), wE = smooth01((R[k] - 1.3) / (MESA_RIM - 1.3));
           P[v * 3 + 1] = wE <= 0 ? fine : fine + (ergLatticeAt(pt.x, pt.z) - fine) * wE;
+          RHO[v] = Math.hypot((pt.x - m.x) / (m.w * 0.5), (pt.z - m.z) / (m.d * 0.5));
+        }
+      }
+      return (_butteGeo[i] = { R: R, NR: NR, NA: NA, nv: nv, P: P, RHO: RHO });
+    }
+    // the height of the drawn triangle under (x, z), or -Infinity off the
+    // mesh. The rings sit on bearings out of the centre (in the butte's own
+    // stretched frame), so the bearing names the wedge and the radius the ring.
+    function _butteTri(P, a, b, c, x, z) {
+      const ax = P[a * 3], az = P[a * 3 + 2], bx = P[b * 3], bz = P[b * 3 + 2], cx = P[c * 3], cz = P[c * 3 + 2];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (!(Math.abs(d) > 1e-12)) return -Infinity;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+      if (l1 < -1e-6) return -Infinity;
+      const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      if (l2 < -1e-6 || l1 + l2 > 1 + 1e-6) return -Infinity;
+      return l1 * P[a * 3 + 1] + l2 * P[b * 3 + 1] + (1 - l1 - l2) * P[c * 3 + 1];
+    }
+    function butteHeightAt(i, x, z) {
+      const g = butteGeom(i), m = MESAS[i], P = g.P, NA = g.NA, NR = g.NR, RHO = g.RHO;
+      const u = (x - m.x) / (m.w * 0.5), w = (z - m.z) / (m.d * 0.5);
+      let th = Math.atan2(w, u); if (th < 0) th += Math.PI * 2;
+      const j = Math.min(NA - 1, Math.floor(th / (Math.PI * 2) * NA)), j1 = (j + 1) % NA;
+      let h = _butteTri(P, 0, 1 + j1, 1 + j, x, z);                 // the centre fan
+      if (h > -Infinity) return h;
+      // the ring just inside the point on this bearing, then its neighbours
+      const rho = Math.hypot(u, w);
+      let lo = 1, hi = NR - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (RHO[1 + (mid - 1) * NA + j] <= rho) lo = mid; else hi = mid - 1; }
+      for (let q = 0; q < NR - 2; q++) {
+        const k = q === 0 ? lo : (q & 1 ? lo - ((q + 1) >> 1) : lo + (q >> 1));
+        if (k < 1 || k > NR - 2) continue;
+        const a0 = 1 + (k - 1) * NA, b0 = 1 + k * NA;
+        const a = a0 + j, b = a0 + j1, c = b0 + j, d = b0 + j1;
+        h = _butteTri(P, a, b, d, x, z); if (h > -Infinity) return h;
+        h = _butteTri(P, a, d, c, x, z); if (h > -Infinity) return h;
+        if (q >= 4) break;                                          // a wedge is never far off
+      }
+      return -Infinity;
+    }
+    function buildButte(i) {
+      const m = MESAS[i], G = butteGeom(i), R = G.R, NR = G.NR, NA = G.NA, nv = G.nv;
+      const P = G.P.slice(), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3);
+      const D = new Float32Array(nv), ARC = new Float32Array(nv);
+      const perim = 2 * Math.PI * (m.w + m.d) * 0.25;
+      D[0] = 0;
+      for (let k = 1; k < NR; k++) {
+        for (let j = 0; j < NA; j++) {
+          const v = 1 + (k - 1) * NA + j, th = j / NA * Math.PI * 2;
           D[v] = R[k]; ARC[v] = th / (Math.PI * 2) * perim;
         }
       }

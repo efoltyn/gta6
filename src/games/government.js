@@ -138,6 +138,7 @@
   let C = null;             // mounted ctx
   let V = null;             // venue refs (geometry, cast handles)
   let L = null;             // where the room stands in the building (siteRoom)
+  let daisPlat = null;      // the dais's walk surface (one a world: a rebuild replaces it)
   let S = null;             // persisted bag: cooldown ONLY (see header)
   const COUNCIL = [];       // per-mount roster {i,key,sid,name,title,real,handle,want,fear,baseStance,stance,flippedBy,dirtLine,cast}
   let G = idleGame();       // session state (never persisted)
@@ -174,6 +175,18 @@
   function worldOf(x, z) { const p = RL(x, z), o = (V && V._venue && V._venue.origin) || { x: 0, z: 0 }; return { x: o.x + p[0], z: o.z + p[1] }; }
   function worldPt(x, y, z) { const w = worldOf(x, z); return { x: w.x, y: L.fy + y, z: w.z }; }
   function solid(x1, z1, x2, z2) { const a = RL(x1, z1), b = RL(x2, z2); return C.solid(a[0], a[1], b[0], b[1], L.fy - 0.2, L.fy + 2.6); }
+  // a walk surface y above the hall's floor over a room rect (ctx has no
+  // platform call); a room turned off the axes gets an oriented footprint
+  function plat(x1, z1, x2, z2, y) {
+    if (!CBZ.platforms) return null;
+    const m = worldOf((x1 + x2) / 2, (z1 + z2) / 2), hl = Math.abs(x2 - x1) / 2, hw = Math.abs(z2 - z1) / 2;
+    const ac = Math.abs(L.c), as = Math.abs(L.s), ex = hl * ac + hw * as, ez = hl * as + hw * ac;
+    const p = { minX: m.x - ex, maxX: m.x + ex, minZ: m.z - ez, maxZ: m.z + ez, top: L.fy + y };
+    if (ac > 1e-4 && as > 1e-4) p.obb = { cx: m.x, cz: m.z, ux: L.c, uz: -L.s, hl: hl, hw: hw };
+    CBZ.platforms.push(p);
+    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    return p;
+  }
   function light(x, y, z, col, i, d) { const p = RL(x, z); return C.light(p[0], y, p[1], col, i, d); }
   function npc(spec) { spec.at = RL(spec.at[0], spec.at[1]); spec.face = (spec.face || 0) + L.th; return C.npc ? C.npc(spec) : null; }
   function zone(z) { z.pos = RL(z.pos[0], z.pos[1]); if (z.at) z.at = RL(z.at[0], z.at[1]); z.y = L.fy + (z.y || 1.1); return C.zone(z); }
@@ -1384,6 +1397,9 @@
     k.box(0, DAIS_H / 2 - 0.01, 0, BL, DAIS_H - 0.02, 1.5, WD, "gloss");
     k.box(0, DAIS_H - 0.01, 0, BL - 0.04, 0.02, 1.46, 0x4a1418);
     k.cyl(0, DAIS_H - 0.02, 0.75, 0.03, 0.03, BL, 0x553f2a, "gloss", 0, 0, Math.PI / 2, 8);
+    // stood on at its drawn top (members step up onto it to their chairs)
+    if (daisPlat && CBZ.platforms) { const i = CBZ.platforms.indexOf(daisPlat); if (i >= 0) CBZ.platforms.splice(i, 1); }
+    daisPlat = plat(-BL / 2, L.zSeat + 0.15 - 0.75, BL / 2, L.zSeat + 0.15 + 0.75, DAIS_H);
     // ---- each seat: chair, nameplate, blotter, mic --------------------------
     for (let i = 0; i < COUNCIL_N; i++) {
       const s = V.seats[i];

@@ -2504,7 +2504,34 @@
        actually near, not just the topmost one: over an intact lid the street,
        inside the room below it the room floor. With no carvings in the world
        this is byte-identical — solidground.js's fast path ignores it. */
-    let best = CBZ.floorAt ? CBZ.floorAt(x, z, fromY) : 0;
+    const floor = CBZ.floorAt ? CBZ.floorAt(x, z, fromY) : 0;
+    // (no fromY: reach is measured from the floor, as it always was)
+    const built = builtOver(x, z, fromY != null ? fromY : floor, -Infinity);
+    if (built >= floor) return built;
+    /* OVER THE SEA THE FLOOR IS A PHANTOM: floorAt answers a flat 0 out to
+       the horizon, and the sea itself is the swim controller's. So a deck
+       that floats on the water (a marina pontoon 6 cm below 0, dipping 16 cm
+       on the swell) or a ramp running down under it is the real surface
+       there, not the phantom above it: you stood 0-16 cm over the pontoon,
+       fell off its ride as it dipped, and walked level over a slipway. */
+    if (built > -Infinity && seaFloor(x, z)) return built;
+    return floor;
+  }
+  function seaFloor(x, z) {
+    const W = CBZ.waterField;
+    return !!(W && W.coastAt && W.coastAt(x, z) < 0);
+  }
+  /* THE BUILT SURFACE, ASKED ALONE. groundAt is the bare floor with every
+     walk surface somebody built laid over it (CBZ.platforms + moving decks).
+     A swimmer has to ask for the built part on its own: out at sea the bare
+     floor is a flat phantom at y=0, and a marina pontoon riding 6 cm under it
+     is invisible to groundAt, so nothing could find a dock to climb onto or a
+     deck overhead. -Infinity where nothing was built within STEP_UP of fromY
+     (fromY omitted: seen from the sky). */
+  CBZ.builtTopAt = function (x, z, fromY) {
+    return builtOver(x, z, fromY == null ? Infinity : fromY, -Infinity);
+  };
+  function builtOver(x, z, fromY, best) {
     const plats = CBZ.platforms;
     if (plats.length) {
       const reach = (fromY != null ? fromY : best) + STEP_UP;
@@ -2522,6 +2549,12 @@
         // stairs are stored as a sloped ramp so you glide up smoothly instead
         // of hopping tread to tread; flat floors/roofs just use their top.
         let top = p.top;
+        // a drawn surface (meshCollider.surface): the triangle under you
+        if (p.surf) {
+          top = CBZ.meshCollider.surfTop(p.surf, x, z);
+          if (top <= reach && top > best) best = top;
+          continue;
+        }
         // B3: ramp gained an optional x-axis sibling (core/interfaces.js #4 —
         // additive to the DATA SHAPE only, not CBZ.collide's frozen signature).
         // r.axis === "x" interpolates along x0/x1 instead of z0/z1; every

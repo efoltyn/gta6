@@ -1319,7 +1319,11 @@
         const hw = (d >= d1 ? headW : pw) / 2 - 0.25, z = zOf(d);
         const xs = d >= d1 ? [-hw, -hw / 2, 0, hw / 2, hw] : [-hw, 0, hw];
         const bedY = Math.min(sandYd(pierX, d), SEA - 0.2) - 0.6;
-        for (const ox of xs) A.cyl(pierX + ox, bedY, z, 0.17, 0.19, top - 0.2 - bedY, 8, C.woodDk);
+        for (const ox of xs) {
+          A.cyl(pierX + ox, bedY, z, 0.17, 0.19, top - 0.2 - bedY, 8, C.woodDk);
+          // a driven pile is solid to whatever is in the water under the deck
+          solid(pierX + ox - 0.19, pierX + ox + 0.19, z - 0.19, z + 0.19, REF, bedY, top - 0.2);
+        }
         A.box(pierX, top - 0.3, z, hw * 2 + 0.6, 0.24, 0.3, C.woodDk);
         if (bedY < SEA - 0.5) {
           A.rod(pierX - hw, SEA - 0.2, z, pierX + hw, top - 0.4, z, 0.05, 5, C.woodDk);
@@ -1422,6 +1426,10 @@
         walls: [
           { x: 0, z: -2.56, w: DW, d: 0.12, y0: DECK_TOP, y1: DECK_TOP + 0.9 },
           { x: 0, z: 2.56, w: DW, d: 0.12, y0: DECK_TOP, y1: DECK_TOP + 0.9 },
+          // THE FLOAT ITSELF: the 1.3 m drum under the boards (drawn -0.6..0.7)
+          // and its stanchions up to the deck. Only the rails above were
+          // solid, so a swimmer went straight through the dock.
+          { x: 0, z: 0, w: DW + 0.3, d: DD + 0.3, y0: -0.6, y1: DECK_TOP - 0.05 },
         ],
       });
       const gwRig = CBZ.movingPlatform(gwGrp, {

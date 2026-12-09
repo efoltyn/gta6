@@ -280,7 +280,7 @@
     T.floorAt = function (u) {
       if (u >= T.uMouth) return 0;
       if (u > T.uRampEnd) return (u - T.uMouth) * T.grade;
-      if (u > T.uStairBot) return T.floor;
+      if (u >= T.uStairBot) return T.floor;                       // the foot of the first riser is still the level run
       if (u > T.uStairTop) { const k = Math.min(T.steps, Math.floor((T.uStairBot - u) / T.tread) + 1); return T.floor + k * T.riser; }
       return 0;
     };
@@ -570,7 +570,14 @@
         const lanes = boxes0 ? [[-0.5, 0.5 - 8 / PIT.w, asp], [0.5 - 8 / PIT.w, 0.5, conc]] : [[-0.5, 0.5, asp]];   // the stalls (concrete) along the pit wall
         for (const [fa, fb, col] of lanes) {
           const ua0 = c0 + w0 * fa, ub0 = c0 + w0 * fb, ua1 = c1 + w1 * fa, ub1 = c1 + w1 * fb;
-          me.quad(W3(s, ua0, pitY(s, ua0)), W3(s1, ua1, pitY(s1, ua1)), W3(s1, ub1, pitY(s1, ub1)), W3(s, ub0, pitY(s, ub0)), col, up);
+          // split at APRON_IN: the infield is flat and the apron climbs from
+          // there, so one quad across the crease floated over the flat side
+          for (const [lo, hiU] of [[-Infinity, D.APRON_IN], [D.APRON_IN, Infinity]]) {
+            const cl = (u) => Math.min(hiU, Math.max(lo, u));
+            const a0 = cl(ua0), b0 = cl(ub0), a1 = cl(ua1), b1 = cl(ub1);
+            if (b0 - a0 < 1e-4 && b1 - a1 < 1e-4) continue;
+            me.quad(W3(s, a0, pitY(s, a0)), W3(s1, a1, pitY(s1, a1)), W3(s1, b1, pitY(s1, b1)), W3(s, b0, pitY(s, b0)), col, up);
+          }
         }
       }
       // pit wall: a concrete wall between the grass strip and the pit road

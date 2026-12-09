@@ -3048,8 +3048,8 @@
           s.set(sc, sc * ry, sc); v.set(a.x, mountainHeightAt(a.x, a.z) + sc * 0.35, a.z);
           m4.compose(v, q, s); rockIM.setMatrixAt(rn++, m4);
           // SOLID: a dodecahedron up to 5.5 m across standing on open snow.
-          // (The DRIFTS below stay open on purpose — a drift is loose snow you
-          // wade through, and it is only 0.45-0.9 m proud anyway.)
+          // (A DRIFT below is not solid: it is wind-packed snow you walk up
+          // and over, its drawn faces your ground — see the end.)
           if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) {
             const rr = 1.1 * sc * 0.92;          // rockG radius 1.1, inset for the facets
             const gy2 = mountainHeightAt(a.x, a.z);
@@ -3066,6 +3066,9 @@
       rockIM.instanceMatrix.needsUpdate = driftIM.instanceMatrix.needsUpdate = true;
       rockIM.userData.sceneryScale = driftIM.userData.sceneryScale = true;
       root.add(rockIM); root.add(driftIM);
+      // you walked THROUGH every drift (up to 2.4 m of snow, waist to head
+      // deep): its own faces are the ground over it now
+      if (CBZ.meshCollider && CBZ.meshCollider.surface) CBZ.meshCollider.surface(driftIM, { tag: "snow-drift" });
     })();
 
     // ---- SKI LODGE (enterable; fireplace + warm interior) ----------------

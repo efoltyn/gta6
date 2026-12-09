@@ -54,12 +54,19 @@
     if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder({ minX: L.minX, maxX: L.maxX, minZ: L.minZ, maxZ: L.maxZ, pad: 6, name: "precinct" });
     if (CBZ.registerNoSpawnZone) { try { CBZ.registerNoSpawnZone(city, { minX: Y.minX, maxX: Y.maxX, minZ: Y.minZ, maxZ: Y.maxZ, label: "precinct-yard" }); } catch (e) {} }
     const conc = [], asph = [], paint = [], fence = [];
-    // the lot's ground, the forecourt (door to kerb), the yard
+    // the lot's ground, the forecourt (door to kerb), the yard: walked on at
+    // the height they are drawn (the yard's top wins inside the lot's)
     slab(conc, L.minX, L.minZ, L.maxX, L.maxZ, 0.04);
     slab(asph, Y.minX, Y.minZ, Y.maxX, Y.maxZ, 0.06);
+    if (CBZ.platforms) {
+      CBZ.platforms.push({ minX: L.minX, maxX: L.maxX, minZ: L.minZ, maxZ: L.maxZ, top: 0.04 },
+        { minX: Y.minX, maxX: Y.maxX, minZ: Y.minZ, maxZ: Y.maxZ, top: 0.06 });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    }
     // the bays: a white line either side of each, nose to the back fence
+    // (paint on the asphalt: its polygon offset lifts it, not 2 cm of air)
     for (const b of Y.bays) {
-      for (const s of [-1, 1]) slab(paint, b.x + s * 1.5 - 0.06, b.z - 2.6, b.x + s * 1.5 + 0.06, b.z + 2.6, 0.08);
+      for (const s of [-1, 1]) slab(paint, b.x + s * 1.5 - 0.06, b.z - 2.6, b.x + s * 1.5 + 0.06, b.z + 2.6, 0.062);
     }
     // the fence: back and both sides, the street side open (the gate)
     const H = 2.4, T = 0.08;

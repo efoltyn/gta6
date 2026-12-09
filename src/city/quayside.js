@@ -148,6 +148,13 @@
         const s0 = b0 + k * L / n, s1 = b0 + (k + 1) * L / n;
         B((s0 + s1) / 2, 0.0, (c0 + c1) / 2, s1 - s0 - 0.02, 0.2, Math.abs(c1 - c0), (k % 3) ? PAL.cope2 : PAL.cope);
       }
+      // the coping's top is the deck stood on: 0.10, a step up off the ground
+      // (a platform, so a swimmer under the deck is not lifted onto it)
+      if (opt.plats) {
+        const p0 = at(b0, Math.min(c0, c1)), p1 = at(b0 + L, Math.max(c0, c1));
+        opt.plats.push({ minX: Math.min(p0[0], p1[0]), maxX: Math.max(p0[0], p1[0]),
+          minZ: Math.min(p0[1], p1[1]), maxZ: Math.max(p0[1], p1[1]), top: 0.10 });
+      }
       // the wall face, down into the water, with the weed line at the tide mark
       const f0 = wq + out * (0.1 + reach), f1 = wq + out * (1.0 + reach);
       B((b0 + b0 + L) / 2, -1.7, (f0 + f1) / 2, L, 3.2, Math.abs(f1 - f0), PAL.face);
@@ -230,6 +237,7 @@
     const root = city.root;
     const S = city.shore;
     const A = new Acc();
+    const plats = [];                          // the drawn tops of the slab, stood on
     // ---- 1) the downtown quay ------------------------------------------------
     const runs = CBZ._seawallRuns.splice(0);
     const WOFF = 2, REACH = 5;                 // the water line 2 m past the run; the face REACH past that
@@ -243,7 +251,7 @@
       const a1 = horiz ? Math.max(r.x0, r.x1) : Math.max(r.z0, r.z1);
       const atCorner = horiz ? (Math.abs(a0 - S.EW) < 1 || Math.abs(a1 - S.EE) < 1) : (Math.abs(a0 - S.ES) < 1 || Math.abs(a1 - S.EN) < 1);
       const ext = atCorner ? 7.1 : 0;
-      quayEdge(A, r, out, { parapet: true, waterOff: WOFF, reach: REACH, bollard: 16, ladder: 52, ext: ext });
+      quayEdge(A, r, out, { parapet: true, waterOff: WOFF, reach: REACH, bollard: 16, ladder: 52, ext: ext, plats: plats });
       // the deck from just inside the water line to the face, and the face
       const line = horiz ? r.z0 : r.x0, wq = line + out * WOFF;
       const d0 = wq - out * 0.5, d1 = wq + out * (1.0 + REACH);          // deck band, across
@@ -262,7 +270,7 @@
       const zN = cz - 107, zS = cz + 107;
       const P = A;
       for (const seg of [[zN, cz - BR], [cz + BR, zS]]) {
-        quayEdge(P, { x0: QX, z0: seg[0], x1: QX, z1: seg[1] }, -1, { waterOff: 0, bollard: 12, chain: true, ladder: 40, ext: 0 });
+        quayEdge(P, { x0: QX, z0: seg[0], x1: QX, z1: seg[1] }, -1, { waterOff: 0, bollard: 12, chain: true, ladder: 40, ext: 0, plats: plats });
         // the water runs 14 m in under the promenade (expansion.js "the
         // quay's water runs under the promenade"): the paving and the lawn
         // over it are a deck you stand on, the face is solid below it
@@ -283,6 +291,10 @@
         }
         // the promenade's inland kerb
         P.box(QX + 9.65, 0.07, (seg[0] + seg[1]) / 2, 0.25, 0.14, seg[1] - seg[0], PAL.kerb);
+        // the paving's top (0.06) and the kerb's (0.14) are stood on
+        const sz0 = Math.min(seg[0], seg[1]), sz1 = Math.max(seg[0], seg[1]);
+        plats.push({ minX: QX + 1.11, maxX: QX + 9.49, minZ: sz0, maxZ: sz1, top: 0.06 });
+        plats.push({ minX: QX + 9.525, maxX: QX + 9.775, minZ: sz0, maxZ: sz1, top: 0.14 });
         // benches facing the water, a lamp between each pair
         for (let z = seg[0] + 10; z < seg[1] - 6; z += 22) {
           const bx = QX + 7.4;
@@ -304,10 +316,20 @@
         if (Math.abs(a[0] - QX) < 0.5 && Math.abs(b[0] - QX) < 0.5) continue;   // the quay side
         const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
         A.box((a[0] + b[0]) / 2, 0.06, (a[1] + b[1]) / 2, L + 0.3, 0.16, 0.3, PAL.kerb, -Math.atan2(dz, dx));
+        if (L > 1e-6) {
+          const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2, ux = dx / L, uz = dz / L, hl = L / 2 + 0.15, hw = 0.15;
+          const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;
+          plats.push({ minX: mx - ex, maxX: mx + ex, minZ: mz - ez, maxZ: mz + ez, top: 0.14,
+            obb: { cx: mx, cz: mz, ux: ux, uz: uz, hl: hl, hw: hw } });
+        }
       }
     }
     const m = A.build("downtown-quayside");
     if (m) { m.castShadow = false; root.add(m); }
+    if (plats.length) {
+      if (CBZ.platformAddMany) CBZ.platformAddMany(plats);
+      else { CBZ.platforms = CBZ.platforms || []; for (const p of plats) CBZ.platforms.push(p); }
+    }
 
     // ---- 3) rip-rap on the natural far bank ------------------------------------
     const bank = CBZ.cityMoatBank;
@@ -379,33 +401,54 @@
        rubble-mound groynes running out into the water (that is what keeps
        the sand there), so two of them now close it, one at each end, 26 m
        long, highest at the root and running down under the water at the
-       head. Solid: a low collider along each crest. */
+       head. Solid section by section (below). */
     const groyne = [];
     if (S.beach && isFinite(S.beach.x0)) {
       const zq = city.minZ - Q;
       for (const gx of [S.beach.x0 - 9, S.beach.x1 + 9]) {
         for (let t = -2; t <= 26; t += 1.3) {
           const top = 0.9 - Math.max(0, t - 4) * 0.045;        // crest falls to the head
+          /* SOLID AS DRAWN, SECTION BY SECTION. The collider was one strip
+             2.4 m (head 3.4 m) either side of the crest, but the flank stones
+             are laid up to 3.4 m (head 3.4 m) out and are 1.8 m wide, so a
+             swimmer passed through their outer halves along both groynes
+             (census 2026-12-09). Each 1.3 m of mound is now a box over its own
+             three stones, from the bed to the top of the highest, and that top
+             is a walk surface: you climb out of the water onto the groyne. */
+          let x0 = Infinity, x1 = -Infinity, y1 = -Infinity, za = Infinity, zb = -Infinity;
           for (let j = -1; j <= 1; j++) {
             const r1 = h01(gx * 1.3 + j, t * 7.1, 81), r2 = h01(gx + t, j * 3, 82);
             const wide = 1.9 + (t > 22 ? 1.2 : 0);
-            groyne.push([gx + j * wide * (0.8 + r1 * 0.3), zq - t + (r2 - 0.5) * 0.8, top - Math.abs(j) * 0.7 + r1 * 0.2, 0.9 + r2 * 0.7, r1, r2]);
+            const g = [gx + j * wide * (0.8 + r1 * 0.3), zq - t + (r2 - 0.5) * 0.8, top - Math.abs(j) * 0.7 + r1 * 0.2, 0.9 + r2 * 0.7, r1, r2];
+            groyne.push(g);
+            const hx = g[3] * 1.1 * 0.85;                       // an icosahedron fills ~85% of its box
+            x0 = Math.min(x0, g[0] - hx); x1 = Math.max(x1, g[0] + hx);
+            za = Math.min(za, g[1] - g[3] * 0.85); zb = Math.max(zb, g[1] + g[3] * 0.85);
+            y1 = Math.max(y1, g[2] - 0.45 + g[3] * 0.75 * 0.85);
           }
-        }
-        /* SOLID AS DRAWN. The collider was a 3.2 m strip that stopped at 20 m:
-           a swimmer slid 1.5 m into the stones on either side and swam
-           straight through the last 6 m of the mound, where the head widens
-           and its stones still break the surface (played: both groynes,
-           5 lanes out of 5 at 23 and 26 m). Now it is the mound: the trunk
-           2.4 m either side of the crest to 22 m, the wider head to its
-           end, from below a swimmer's feet to the crest. */
-        if (CBZ.colliders) {
-          CBZ.colliders.push({ minX: gx - 2.4, maxX: gx + 2.4, minZ: zq - 22, maxZ: zq + 1.5, y0: -2.2, y1: 0.8, noCam: true });
-          CBZ.colliders.push({ minX: gx - 3.4, maxX: gx + 3.4, minZ: zq - 27.8, maxZ: zq - 22, y0: -2.2, y1: 0.35, noCam: true });
+          if (CBZ.colliders) CBZ.colliders.push({ minX: x0, maxX: x1, minZ: Math.min(za, zq - t - 0.7), maxZ: Math.max(zb, zq - t + 0.7), y0: -2.2, y1: y1, noCam: true });
+          if (CBZ.platforms) CBZ.platforms.push({ minX: x0 + 0.3, maxX: x1 - 0.3, minZ: zq - t - 0.65, maxZ: zq - t + 0.65, top: y1 });
         }
       }
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     }
     if (!keep.length && !groyne.length) return;
+    /* THE STONES ON THE WATER SIDE ARE SOLID. Every bank point lays three
+       stones from 2.2 m out in the water to the land, the outer ones half
+       under the surface, and none of them had a collider: a swimmer crossing
+       the moat swam through ~840 m2 of rock (tools census, 2026-12-09). One
+       box per point under the water-side stones (across -4.0 .. +0.2 m, a
+       little overlap with its neighbours), from the bed to just above the
+       waterline: a swimmer or a hull meets the rock, a body walking the bank
+       above the water is untouched. */
+    if (CBZ.colliders && CBZ.orientedCollider) {
+      const SEA = CBZ.SEA_Y != null ? +CBZ.SEA_Y : -0.48;
+      for (const p of keep) {
+        const c = CBZ.orientedCollider(p[0] - p[2] * 1.9, p[1] - p[3] * 1.9, STEP / 2 + 0.5, 2.1, Math.atan2(p[2], p[3]), -2.6, SEA + 0.35);
+        c.noCam = true; c.noBreach = true;
+        CBZ.colliders.push(c);
+      }
+    }
     const PER = 3, n = keep.length * PER + groyne.length;
     const geo = new THREE.IcosahedronGeometry(1, 0);
     const im = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: 0xffffff }), n);
@@ -447,6 +490,15 @@
     im.receiveShadow = true;
     im.userData.shore = "riprap";
     root.add(im);
+    // EVERY STONE IS A STONE: solid as drawn, and its top is ground. The
+    // land-side stones stood up to 0.85 m out of the bank and you walked
+    // through them; now you step onto the low ones, walk round (or climb)
+    // the big ones, and haul out of the moat onto them.
+    if (CBZ.meshCollider && CBZ.meshCollider.walkTops) {
+      const recs = CBZ.meshCollider.fromMesh(im, { ref: null, noCam: true, tag: "moat-riprap" });
+      CBZ.meshCollider.add(recs);
+      CBZ.meshCollider.walkTops(recs);
+    }
   }
   CBZ.cityBuildQuays = build;
   // after the continent (97: the bank exists) and after world.js's deferred

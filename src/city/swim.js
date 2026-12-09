@@ -146,9 +146,14 @@
   const BOARD_REACH = 3.2;     // m from the transom you can reach up and haul in
   const BOARD_MAX_V = 3.0;     // m/s — you cannot board a hull that is under way
   const BOARD_STEP_IN = 0.9;   // m forward of the transom the landing sits
-  // Generic moving-deck probe (a pontoon, a gangway, a yacht's side deck).
-  const DECK_PROBE_R = 2.4;    // m out from the swimmer the ring is sampled at
-  const DECK_PROBES = 8;       // ring samples — 45deg apart
+  // ANY DECK IN ARM'S REACH (a pontoon, a pile jetty, a slipway, a gangway, a
+  // boat's side deck, the steps at the root of a mole). The swimmer's centre
+  // is held 0.55 m off a float by its side, so a 0.8 m marina finger spans
+  // 0.55-1.35 m from you: the old single ring at 2.4 m always sampled the water
+  // PAST it and you could never climb onto one. Rings from 0.75 m out, walked
+  // from the inside, so each bearing answers with the nearest edge it meets.
+  const DECK_RINGS = [0.75, 1.1, 1.5, 1.95, 2.45];
+  const DECK_PROBES = 16;      // bearings — 22.5deg apart
   const DECK_REACH_UP = 1.9;   // m above the LIVE surface you can still haul up
                                // onto. Higher than this needs a ladder, and a
                                // superyacht's main deck is deliberately out of
@@ -176,6 +181,15 @@
   // identical to before.
   function onFloatingDeck() {
     return !!(CBZ.movingPlatformRiding && CBZ.movingPlatformRiding());
+  }
+  // Standing on something BUILT over the water (a pontoon, a jetty, a quay
+  // step) is not being in the water, ridden or not: the ride test drops for a
+  // frame whenever the deck moves faster than the feet, and that frame used to
+  // throw you into a swim from a dry deck.
+  function onBuiltDeck(P, surf) {
+    if (!CBZ.builtTopAt) return false;
+    const t = CBZ.builtTopAt(P.pos.x, P.pos.z, P.pos.y + 0.1);
+    return t > surf - 0.35 && P.pos.y - t < 0.3;
   }
 
   function marineHull(car) {
@@ -276,6 +290,7 @@
   let drownDeaths = 0;          // real drownings this session
   let breath = BREATH_MAX;
   let climbPress = false;              // consumed keydown/tap edge (see below)
+  let climbWait = 0;                   // how long a press has waited for the surface
   // The live haul-out offer, refreshed by climbStep and read by publish(). ""
   // means "no way out in reach"; otherwise it is the worded verb ("Climb out" /
   // "Climb aboard"), because WHERE the haul-up puts you is the thing the label
@@ -592,12 +607,122 @@
     return best;
   }
 
+  // THE DECK PROBE: the nearest walk surface in arm's reach of a swimmer, read
+  // from the ground query physics will stand you on next frame. Cached for
+  // 150 ms and a quarter metre of drift (this runs every frame you swim; a
+  // dock edge does not move faster than that).
+  let _dkT = -1e9, _dkX = 0, _dkZ = 0, _dkR = null;
+  const _dkOut = { d: 0, spot: null };
+  const _dkPos = { x: 0, z: 0 };
+  // Only what somebody BUILT (physics.js CBZ.builtTopAt: static platforms and
+  // moving decks) — the bare floor out here is the flat phantom y=0, which is
+  // no way out, and a pontoon riding 6 cm below it is invisible to groundAt.
+  function deckTopAt(px, pz, fromY, surf) {
+    const top = CBZ.builtTopAt(px, pz, fromY);
+    return (top > surf - 0.2 && top < surf + DECK_REACH_UP) ? top : null;
+  }
+  function deckSpot(x, z) {
+    if (!CBZ.builtTopAt) return null;
+    const now = CBZ.now || 0;
+    if (now - _dkT < 150 && Math.abs(x - _dkX) < 0.25 && Math.abs(z - _dkZ) < 0.25) return _dkR;
+    _dkT = now; _dkX = x; _dkZ = z; _dkR = null;
+    const surf = surfAt(x, z);
+    const fromY = surf + DECK_REACH_UP;
+    let bestD = Infinity, bx = 0, bz = 0, by = 0, bux = 0, buz = 0;
+    for (let a = 0; a < DECK_PROBES; a++) {
+      const th = (a / DECK_PROBES) * Math.PI * 2, ux = Math.cos(th), uz = Math.sin(th);
+      for (let r = 0; r < DECK_RINGS.length; r++) {
+        const d = DECK_RINGS[r];
+        if (d >= bestD) break;
+        const top = deckTopAt(x + ux * d, z + uz * d, fromY, surf);
+        if (top == null) continue;
+        bestD = d; bx = x + ux * d; bz = z + uz * d; by = top; bux = ux; buz = uz;
+        break;                                     // this bearing's nearest edge
+      }
+    }
+    if (bestD === Infinity) return null;
+    // Land a body's width ONTO the deck, not on the lip the next swell washes
+    // over — if the deck carries on that far — and never inside a cleat, a
+    // bollard or a pump standing on it: the walker's own resolve moves the
+    // landing clear, and it is kept only if it is still on the same deck.
+    let lx = bx, lz = bz, ly = by;
+    const fx = bx + bux * 0.5, fz = bz + buz * 0.5, ft = deckTopAt(fx, fz, fromY, surf);
+    if (ft != null && Math.abs(ft - by) < 0.3) { lx = fx; lz = fz; ly = ft; }
+    if (CBZ.collide) {
+      _dkPos.x = lx; _dkPos.z = lz;
+      CBZ.collide(_dkPos, 0.4, ly + 0.42, ly + 1.7);
+      const pt = deckTopAt(_dkPos.x, _dkPos.z, fromY, surf);
+      if (pt != null && Math.abs(pt - ly) < 0.3) { lx = _dkPos.x; lz = _dkPos.z; ly = pt; }
+    }
+    _dkOut.d = bestD;
+    _dkOut.spot = { x: lx, z: lz, y: ly, deck: true };
+    _dkR = _dkOut;
+    return _dkR;
+  }
+
+  // ---- A SOLID OVERHEAD IS A CEILING ---------------------------------------
+  // The water's only ceiling was the air: come up from a dive under a pontoon,
+  // a pier, a quay or a moored hull and your head rose straight through it.
+  // Two kinds of thing hang over a swimmer and the engine already holds both:
+  //  · a SOLID (a float's body, a quay's mass, a hull: a banded collider, a
+  //    moving rig's wall, a marine hull). The body at its new height overlaps
+  //    one it was clear of at the old height, so it rose into it from below.
+  //  · a DECK with no body under it (a platform record: a jetty on piles, a
+  //    pier, a gangway). Its underside came down past the head.
+  // Either way the rise stops under it and the stroke is spent; you swim out
+  // from under before you can come up.
+  const DECK_T = 0.15;          // a deck with no declared body is at least its boards
+  const _ovA = { x: 0, z: 0 };
+  function bumpedAt(x, z, y) {
+    _ovA.x = x; _ovA.z = z;
+    // a point-sized probe: only something OVER the body stops the rise. A
+    // wall beside it (a pontoon's float the swimmer is pressed against) is the
+    // lateral resolver's business; probed at body width it read as a roof and
+    // pinned the swimmer half a metre under, out of reach of the climb-out.
+    const r = 0.08;
+    if (CBZ.collide) CBZ.collide(_ovA, r, y + 0.25, y + BODY_H);
+    if (CBZ.marineSwimmerCollide) CBZ.marineSwimmerCollide(_ovA, r, y + 0.25, y + BODY_H);
+    return Math.abs(_ovA.x - x) + Math.abs(_ovA.z - z) > 1e-4;
+  }
+  function overhead(P, yWas) {
+    const x = P.pos.x, z = P.pos.z;
+    let lim = S.y;
+    if (CBZ.builtTopAt) {
+      // the highest deck whose underside the new head reaches
+      const top = CBZ.builtTopAt(x, z, S.y + BODY_H + DECK_T - 0.45);
+      if (top > yWas + BODY_H + DECK_T - 1e-3) lim = Math.min(lim, top - DECK_T - BODY_H);
+    }
+    if (lim > yWas && bumpedAt(x, z, lim) && !bumpedAt(x, z, yWas)) {
+      // rose into a solid: find its underside to a centimetre (it is above yWas)
+      let lo = yWas, hi = lim;
+      for (let i = 0; i < 6 && hi - lo > 0.01; i++) {
+        const mid = (lo + hi) / 2;
+        if (bumpedAt(x, z, mid)) hi = mid; else lo = mid;
+      }
+      lim = lo;
+    }
+    if (lim < S.y) { S.y = Math.max(yWas, lim); if (S.vy > 0) S.vy = 0; }
+  }
+
+  // A WAY OUT LANDS ON SOMETHING. The closed-form candidates below assume the
+  // water is OUTSIDE their shape (the city slab is a rectangle with the sea
+  // round it), but the marina basin is water INSIDE the slab: from anywhere
+  // in it the slab "edge" was the swimmer's own spot at distance 0, so it beat
+  // every pontoon and quay, the haul-out stood you up over open water and you
+  // fell straight back in. A landing counts only where it is not water, or
+  // where something built or raised stands above the water there.
+  function dryLanding(A, lx, lz) {
+    if (!waterAt(A, lx, lz)) return true;
+    const s = surfAt(lx, lz);
+    if (CBZ.builtTopAt && CBZ.builtTopAt(lx, lz, Infinity) > s - 0.2) return true;
+    return !!(CBZ.floorAt && CBZ.floorAt(lx, lz) > 0.05);   // a bridge, a raised quay
+  }
   function climbSpot(A, x, z, reach) {
     if (A && A.surv) return survClimbSpot(A, x, z, reach);
     let best = null, bd = reach;
     function consider(ex, ez2, lx, lz) {
       const d = Math.hypot(ex - x, ez2 - z);
-      if (d < bd) { bd = d; best = { x: lx, z: lz }; }
+      if (d < bd && dryLanding(A, lx, lz)) { bd = d; best = { x: lx, z: lz }; }
     }
     // city slab: edge = the quay line, landing = 5.5 inside it
     const cxq = Math.max(A.minX - QUAY, Math.min(A.maxX + QUAY, x));
@@ -646,22 +771,17 @@
     // WITHOUT THIS you can fall off a floating dock and never get back on: the
     // static candidates know only the quay and the shore, so the nearest way out
     // of the water beside your own yacht was the beach.
-    if (CFG.WATER_BOARD_BOATS !== false && CBZ.mpGroundAt && CBZ.movingPlatformCount && CBZ.movingPlatformCount() > 0) {
-      const surf = surfAt(x, z);
-      // A deck you can haul onto from the water: at most DECK_REACH_UP above the
-      // live surface (higher than that and you would need a ladder), and never
-      // below it (that is not a deck, that is the sea).
-      const fromY = surf + DECK_REACH_UP;
-      for (let a = 0; a < DECK_PROBES; a++) {
-        const th = (a / DECK_PROBES) * Math.PI * 2;
-        const pxp = x + Math.cos(th) * DECK_PROBE_R, pzp = z + Math.sin(th) * DECK_PROBE_R;
-        const top = CBZ.mpGroundAt(pxp, pzp, fromY, -Infinity);
-        if (!(top > surf - 0.2) || !(top < surf + DECK_REACH_UP)) continue;
-        const d = DECK_PROBE_R;                       // every probe sits at the same radius
-        if (d >= bd) continue;
-        bd = d;
-        best = { x: pxp, z: pzp, y: top, deck: true };
-      }
+    //
+    // AND EVERY STATIC DOCK. The same holds for a deck that does not move: a
+    // pile jetty, a slipway, a pier's landing, mole steps are CBZ.platforms
+    // records, which none of the closed-form candidates above know about. So
+    // the probe asks physics' OWN ground query (static platforms and moving
+    // decks together) and keeps an answer only where a platform or deck
+    // raised it above the bare floor: out here the floor is the flat phantom
+    // y=0 under the whole sea and is not a way out.
+    {
+      const d = deckSpot(x, z);
+      if (d && d.d < bd) { bd = d.d; best = d.spot; }
     }
     // OPEN HULLS (WATER_BOARD_BOATS): a boat with no walkable deck is not
     // something you stand ON — climbing aboard a runabout or a RIB means taking
@@ -1034,13 +1154,21 @@
 
     const overWater = waterAt(A, P.pos.x, P.pos.z);
     const surf = surfAt(P.pos.x, P.pos.z);
-    const bed = bedDepthAt(P.pos.x, P.pos.z);
+    let bed = bedDepthAt(P.pos.x, P.pos.z);
+    // A BUILT FLOOR UNDER THE WATER (a slipway's ramp, a mole's steps, a
+    // flooded deck or room) is the bed where it stands: you get your feet on
+    // it and you cannot dive through it. The shelf and bathymetry above know
+    // only the sea floor.
+    if (CBZ.builtTopAt) {
+      const bt = CBZ.builtTopAt(P.pos.x, P.pos.z, surf - 0.45);
+      if (bt > -Infinity && surf - bt < bed) bed = Math.max(0, surf - bt);
+    }
     S.surf = surf; S.bed = bed;
 
     // The wade test is measured against the LIVE surface at your feet (the
     // same swell the shader displaces), not a flat absolute height blind to
     // every wave rolling under you.
-    const inWater = overWater && P.pos.y <= surf + WADE_ABOVE && !onFloatingDeck();
+    const inWater = overWater && P.pos.y <= surf + WADE_ABOVE && !onFloatingDeck() && !(!swimming && onBuiltDeck(P, surf));
     if (!inWater) {
       if (swimming) exitWater(P, null);
       else { S.sub = 0; S.headUnder = false; hidePrompt(); }
@@ -1152,6 +1280,7 @@
       if (kick > 0) S.vy = Math.min(RISE_SPEED, S.vy + RISE_ACCEL * kick * fdt);
     }
     S.vy *= Math.exp(-VDRAG * fdt);                        // stable at ANY dt
+    const yWas = S.y;
     S.y += S.vy * fdt;
 
     // The bed and the ceiling. Depth is capped by waterfield's bathymetry so
@@ -1161,6 +1290,7 @@
     if (S.y < bedY) { S.y = bedY; if (S.vy < 0) S.vy = 0; }
     const ceil = surf + 0.55;                              // a stroke can lift you clear
     if (S.y > ceil) { S.y = ceil; if (S.vy > 0) S.vy = 0; }
+    if (S.y > yWas) overhead(P, yWas);
 
     // 5. Animation moods. Moving = the long glide-heavy stroke; stationary =
     //    a shorter, more vigorous tread with its own per-cycle bob.
@@ -1341,8 +1471,21 @@
     // prompt), but not a deliberate duck under: the head clears the water
     // while sub < (BODY_H - EYE_H)/BODY_H = 0.912, so 0.90 is "you can see the
     // quay you are reaching for" and nothing else.
-    const atSurface = sub <= 0.90;
-    if (!atSurface) { climbPress = false; climbVerb = ""; hidePrompt(); return; }
+    //
+    // RIDING THE SWELL IS STILL THE SURFACE. Treading sits at TREAD_SUB
+    // (0.853) and a 10 cm crest in the marina lifts the water to 0.91, so at
+    // 0.90 the prompt blinked with every wave and a Space pressed on a crest
+    // was thrown away: you could tread beside a pontoon pressing Space and not
+    // get out (swimming a stroke rides at 0.95). The gate is now the tread
+    // line plus a swell (a deliberate dive still goes well past it), and a
+    // press made on a crest waits a second for the trough instead of being
+    // dropped.
+    const atSurface = sub <= TREAD_SUB + 0.12;
+    if (!atSurface) {
+      if (climbPress && (climbWait += dt) > 1.0) climbPress = false;
+      climbVerb = ""; hidePrompt(); return;
+    }
+    climbWait = 0;
     // A hull says "climb aboard", land says "climb out" — the verb tells you
     // WHERE the haul-up is about to put you, which matters when a moored boat
     // and a quay are both in reach.

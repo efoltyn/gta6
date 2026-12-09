@@ -23,6 +23,10 @@
                                                           record for that ref)
      CBZ.meshCollider.removeAllFor(ref)    -> count
      CBZ.solidFromMesh(obj, opts)          -> [record]   (fromMesh + add)
+     CBZ.meshCollider.walkTops(recs, opts) -> [platform] (a walk surface on
+                                                          each record's top)
+     CBZ.meshCollider.surface(mesh, opts)  -> [platform] (the drawn up-facing
+                                                          triangles as ground)
 
    obj: a Mesh, a Group (every Mesh below it), or an InstancedMesh (one
    collider per instance — r128's Box3.setFromObject IGNORES instance
@@ -663,7 +667,109 @@
     return removeAllFor(x);
   }
 
+  /* THE TOP OF A MEASURED PIECE IS GROUND TOO. A rock measured here is solid,
+     and its top is somewhere you stand, or haul yourself out of the water
+     onto. walkTops(recs, opts) puts one walk platform on each record's
+     measured top, over the middle of its footprint (a rounded rock is
+     narrower at its top than at its hull): opts.inset scales the
+     half-extents (default 0.6). Returns the platforms it added. */
+  function walkTops(recs, opts) {
+    const list = Array.isArray(recs) ? recs : [recs];
+    const k = opts && opts.inset != null ? opts.inset : 0.6;
+    const plats = CBZ.platforms || (CBZ.platforms = []);
+    const out = [];
+    for (const c of list) {
+      if (!c || c.y1 == null || !isFinite(c.y1)) continue;
+      let p;
+      if (c.yaw) {
+        const co = Math.cos(c.yaw), si = Math.sin(c.yaw), hl = c.hw * k, hw = c.hd * k;
+        const ex = hl * Math.abs(co) + hw * Math.abs(si), ez = hl * Math.abs(si) + hw * Math.abs(co);
+        p = { minX: c.cx - ex, maxX: c.cx + ex, minZ: c.cz - ez, maxZ: c.cz + ez, top: c.y1,
+          obb: { cx: c.cx, cz: c.cz, ux: co, uz: -si, hl: hl, hw: hw } };
+      } else {
+        const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+        const hx = (c.maxX - c.minX) / 2 * k, hz = (c.maxZ - c.minZ) / 2 * k;
+        p = { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz, top: c.y1 };
+      }
+      if (opts && opts.ref !== undefined) p.ref = opts.ref;
+      plats.push(p); out.push(p);
+    }
+    if (out.length && CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    return out;
+  }
+
+  /* A SURFACE YOU WALK ON AS DRAWN. Some things on the ground are not solid
+     and not flat: a snow drift, a heap, a mound. walkTops' one flat top at the
+     peak would float you over its flanks, and a collider would make a wall of
+     loose snow. surface(mesh, opts) instead keeps the mesh's own up-facing
+     triangles, in world space, one walk platform per instance: the platform's
+     box is only the broadphase, the ground under a point is the drawn
+     triangle there (physics.js builtOver reads p.surf). opts.minNy: the
+     steepest face kept, as the normal's up component (default 0.2: faces
+     steeper than ~78 degrees are sides, not ground). Returns the platforms. */
+  const _sm4 = new THREE.Matrix4(), _swm = new THREE.Matrix4();
+  const _sa = new THREE.Vector3(), _sb = new THREE.Vector3(), _sc = new THREE.Vector3();
+  function surface(mesh, opts) {
+    const g = mesh && mesh.geometry, pos = g && g.attributes && g.attributes.position;
+    if (!pos || !pos.array) return [];
+    const idx = g.index, nT = Math.floor((idx ? idx.count : pos.count) / 3);
+    const minNy = opts && opts.minNy != null ? opts.minNy : 0.2;
+    const plats = CBZ.platforms || (CBZ.platforms = []);
+    const out = [];
+    mesh.updateMatrixWorld(true);
+    const n = mesh.isInstancedMesh ? mesh.count : 1;
+    for (let k = 0; k < n; k++) {
+      if (mesh.isInstancedMesh) { mesh.getMatrixAt(k, _sm4); _swm.multiplyMatrices(mesh.matrixWorld, _sm4); }
+      else _swm.copy(mesh.matrixWorld);
+      const T = [];
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y1 = -Infinity;
+      for (let t = 0; t < nT; t++) {
+        const i0 = idx ? idx.getX(t * 3) : t * 3, i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1, i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+        _sa.fromBufferAttribute(pos, i0).applyMatrix4(_swm);
+        _sb.fromBufferAttribute(pos, i1).applyMatrix4(_swm);
+        _sc.fromBufferAttribute(pos, i2).applyMatrix4(_swm);
+        const ex = _sb.x - _sa.x, ey = _sb.y - _sa.y, ez = _sb.z - _sa.z, fx = _sc.x - _sa.x, fy = _sc.y - _sa.y, fz = _sc.z - _sa.z;
+        const nx = ey * fz - ez * fy, ny = ez * fx - ex * fz, nz = ex * fy - ey * fx;
+        const L = Math.hypot(nx, ny, nz);
+        // either winding (a mirrored instance flips it): the highest face
+        // under a point wins, so a closed shape's underside never answers
+        if (!(L > 1e-9) || Math.abs(ny) / L < minNy) continue;
+        T.push(_sa.x, _sa.y, _sa.z, _sb.x, _sb.y, _sb.z, _sc.x, _sc.y, _sc.z);
+        x0 = Math.min(x0, _sa.x, _sb.x, _sc.x); x1 = Math.max(x1, _sa.x, _sb.x, _sc.x);
+        z0 = Math.min(z0, _sa.z, _sb.z, _sc.z); z1 = Math.max(z1, _sa.z, _sb.z, _sc.z);
+        y1 = Math.max(y1, _sa.y, _sb.y, _sc.y);
+      }
+      if (!T.length) continue;
+      const p = { minX: x0, maxX: x1, minZ: z0, maxZ: z1, top: y1, surf: new Float32Array(T) };
+      if (opts && opts.ref !== undefined) p.ref = opts.ref;
+      if (opts && opts.tag) p.tag = opts.tag;
+      plats.push(p); out.push(p);
+    }
+    if (out.length && CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    return out;
+  }
+  // the height of the highest triangle of a surf list under (x, z), or
+  // -Infinity off it
+  function surfTop(S, x, z) {
+    let best = -Infinity;
+    for (let o = 0; o < S.length; o += 9) {
+      const ax = S[o], az = S[o + 2], bx = S[o + 3], bz = S[o + 5], cx = S[o + 6], cz = S[o + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (!(Math.abs(d) > 1e-12)) continue;
+      const l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
+      if (l1 < -1e-6 || l1 > 1 + 1e-6) continue;
+      const l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
+      if (l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue;
+      const y = l1 * S[o + 1] + l2 * S[o + 4] + (1 - l1 - l2) * S[o + 7];
+      if (y > best) best = y;
+    }
+    return best;
+  }
+
   CBZ.meshCollider = {
+    surface: surface,
+    surfTop: surfTop,
+    walkTops: walkTops,
     fromMesh: fromMesh,
     fromBox3: fromBox3,
     add: add,

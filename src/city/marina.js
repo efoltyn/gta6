@@ -748,6 +748,11 @@
           s.receiveShadow = true; root.add(s);
         }
         plat(x0, x1, z0, z1, QUAY_TOP);
+        // ...and its MASS. The platform is only the top you stand on; the slab
+        // goes down 1.4 m under the water and a swimmer (or a hull) went
+        // straight through it. Solid to just under the top, so anyone stepping
+        // up from the street (feet + 0.42) still steps up onto it.
+        solid((x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, null, QUAY_TOP - H, QUAY_TOP - 0.02);
       }
       slabBox(QW0, QW1, QS0, WELL_Z - WELL_HZ);              // south of the well (and the hard stand)
       slabBox(QW0, QW1, WELL_Z + WELL_HZ, QZ1);              // north of the well
@@ -1067,6 +1072,8 @@
       face.position.set(FACE_CX, QUAY_TOP - (QUAY_TOP + 1.8) / 2, MEDZ + 2.5);
       face.receiveShadow = true; root.add(face);
       plat(FACE_CX - FACE_W / 2, FACE_CX + FACE_W / 2, MEDZ, MEDZ + 5, QUAY_TOP);
+      // the face's mass, down to its drawn foot (was a top over open water)
+      solid(FACE_CX, MEDZ + 2.5, FACE_W, 5, face, QUAY_TOP - (QUAY_TOP + 1.8), QUAY_TOP - 0.02);
 
       const bigH = big.length ? big[0] : { loa: 34, beam: 7.6 };
       const step = bigH.beam + 3.0;             // beam + working clearance
@@ -1660,10 +1667,13 @@
       // deleted for being cubes, not for being rock)
       if (K) {
         armour.push([x0, z, x1, z], [x1, hz0, x1, hz1]);
-        // the stone is solid to a hull: a band each side of each run
+        // the stone is solid to a hull and a swimmer: a band each side of
+        // each run, out to the far side of the outermost stone (laid 1.55-1.95 m
+        // off the run, up to ~1.3 m across: the old 1.4-3.0 m band left their
+        // outer halves hollow)
         for (const sg of [-1, 1]) {
-          solid((x0 + x1) / 2, z + sg * 2.2, x1 - x0, 1.6, null, bodyBottom, SEA_Y + 0.8);
-          solid(x1 + sg * 2.2, (hz0 + hz1) / 2, 1.6, hz1 - hz0, null, bodyBottom, SEA_Y + 0.8);
+          solid((x0 + x1) / 2, z + sg * 2.4, x1 - x0, 2.4, null, bodyBottom, SEA_Y + 0.8);
+          solid(x1 + sg * 2.4, (hz0 + hz1) / 2, 2.4, hz1 - hz0, null, bodyBottom, SEA_Y + 0.8);
         }
       }
       solid((x0 + x1) / 2, z, x1 - x0, 2.2, bodyMesh, bodyBottom, CAP_TOP);
@@ -1722,6 +1732,13 @@
         im.instanceMatrix.needsUpdate = true;
         im.castShadow = true; im.receiveShadow = true;
         root.add(im);
+        // each stone is solid as drawn and its top is somewhere to haul out
+        // of the water onto (the bands above only reach the waterline)
+        if (CBZ.meshCollider && CBZ.meshCollider.walkTops) {
+          const recs = CBZ.meshCollider.fromMesh(im, { ref: null, noCam: true, tag: "marina-armour" });
+          CBZ.meshCollider.add(recs);
+          CBZ.meshCollider.walkTops(recs);
+        }
       }
     }
 
@@ -1969,7 +1986,10 @@
       }
       if (!best) return;
       const xr = best.x, e0 = best.edge, zs = best.zs, Y = 0.07, SLOPE = 1 / 8;
-      const rz0 = zs - 3, rz1 = zs + 18, yAt = function (z) { return z <= rz0 ? Y : Y - (z - rz0) * SLOPE; };
+      // the ramp falls from where the apron ends (it used to start falling
+      // 1.5 m under the apron, so the walk surface ran up to 19 cm below the
+      // drawn concrete at the head)
+      const rz0 = zs - 1.5, rz1 = zs + 18, yAt = function (z) { return z <= rz0 ? Y : Y - (z - rz0) * SLOPE; };
       const yToe = yAt(rz1), RW = 7;
       const conc = [], line = [], groove = [], timber = [], pile = [], post = [];
       const P = function (w, d, x, z, y) { return new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2).translate(x, y, z); };
@@ -1988,7 +2008,7 @@
           const w = new THREE.BoxGeometry(0.5, 0.45, rz1 - rz0);
           w.rotateX(Math.atan(SLOPE)); w.translate(x, (Y + yToe) / 2 + 0.2, (rz0 + rz1) / 2);
           conc.push(w);
-          conc.push(new THREE.BoxGeometry(0.5, 0.45, rz0 - (zs - 1.5)).translate(x, Y + 0.2, (rz0 + zs - 1.5) / 2));
+          if (rz0 > zs - 1.5) conc.push(new THREE.BoxGeometry(0.5, 0.45, rz0 - (zs - 1.5)).translate(x, Y + 0.2, (rz0 + zs - 1.5) / 2));
           const f = new THREE.BufferGeometry();
           f.setAttribute("position", new THREE.Float32BufferAttribute([x + sx * 0.25, Y, rz0, x + sx * 0.25, yToe, rz1, x + sx * 0.25, -3.2, rz1, x + sx * 0.25, -3.2, rz0], 3));
           f.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
@@ -2010,7 +2030,11 @@
       const jx = xr + RW / 2 + 2.2, jz0 = zs - 1.5, jz1 = zs + 17, JY = 0.45;
       timber.push(new THREE.BoxGeometry(2.2, 0.16, jz1 - jz0).translate(jx, JY - 0.08, (jz0 + jz1) / 2));
       for (let z = jz0 + 0.12; z < jz1; z += 0.3) timber.push(new THREE.BoxGeometry(2.2, 0.02, 0.22).translate(jx, JY + 0.01, z));
-      for (let z = jz0 + 1; z <= jz1 + 0.01; z += 3) for (const sx of [-1, 1]) pile.push(new THREE.CylinderGeometry(0.14, 0.14, 3.8, 8).translate(jx + sx * 1.05, JY - 2.0, z));
+      for (let z = jz0 + 1; z <= jz1 + 0.01; z += 3) for (const sx of [-1, 1]) {
+        pile.push(new THREE.CylinderGeometry(0.14, 0.14, 3.8, 8).translate(jx + sx * 1.05, JY - 2.0, z));
+        // a driven pile is solid to anything in the water under the jetty
+        solid(jx + sx * 1.05, z, 0.3, 0.3, null, JY - 3.9, JY - 0.1);
+      }
       for (const z of [jz0 + 6, jz0 + 12, jz1 - 1]) post.push(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 8).translate(jx + 0.85, JY + 0.15, z));   // cleats
       // the sign at the street
       const sxp = xr - 9, szp = e0 + 0.8;
@@ -2050,10 +2074,20 @@
       // walkable: the jetty's deck (the apron is on the ground), the ramp's walls solid
       const plats = (CBZ.platforms = CBZ.platforms || []);
       for (let z = jz0; z < jz1; z += 3) plats.push({ minX: jx - 1.1, maxX: jx + 1.1, minZ: z, maxZ: Math.min(jz1, z + 3), top: JY });
-      // ...and the ramp's own deck, in 1 m steps down its slope (where the
-      // beach under it falls away faster than the ramp, the ramp still holds you)
-      for (let z = rz0; z < rz1; z += 1) plats.push({ minX: xr - RW / 2, maxX: xr + RW / 2, minZ: z, maxZ: z + 1, top: yAt(z + 0.5) });
-      if (CBZ.colliders) for (const sx of [-1, 1]) CBZ.colliders.push({ minX: xr + sx * (RW / 2 + 0.25) - 0.25, maxX: xr + sx * (RW / 2 + 0.25) + 0.25, minZ: rz0, maxZ: zs + 4, y0: -3, y1: Y + 0.45 });
+      // ...and the ramp's own deck: one true slope, exactly the drawn quad
+      // (where the beach under it falls away faster than the ramp, the ramp
+      // still holds you)
+      plats.push({ minX: xr - RW / 2, maxX: xr + RW / 2, minZ: rz0, maxZ: rz1, top: Y, ramp: { z0: rz0, z1: rz1, y0: Y, y1: yToe } });
+      // the side walls, solid as drawn: level at the head, then FALLING WITH
+      // THE RAMP all the way to its toe (they used to stop 4 m into the water,
+      // and a swimmer passed through the 14 m of wall under the surface)
+      if (CBZ.colliders) for (const sx of [-1, 1]) {
+        const wx0 = xr + sx * (RW / 2 + 0.25) - 0.25, wx1 = xr + sx * (RW / 2 + 0.25) + 0.25;
+        if (rz0 > zs - 1.5) CBZ.colliders.push({ minX: wx0, maxX: wx1, minZ: zs - 1.5, maxZ: rz0, y0: -3.2, y1: Y + 0.45, noCam: true });
+        for (let z = rz0; z < rz1 - 1e-6; z += 1.5) {
+          CBZ.colliders.push({ minX: wx0, maxX: wx1, minZ: z, maxZ: Math.min(rz1, z + 1.5), y0: -3.2, y1: yAt(z) + 0.45, noCam: true });
+        }
+      }
       // THE FLOOR FOLLOWS THE RAMP DOWN (systems/solidground.js): a box open to the
       // sky over the ramp whose floor is the ramp's own slope, so a body or a
       // car walks or rolls down it into the water instead of standing on the beach

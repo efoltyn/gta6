@@ -146,13 +146,18 @@
     const parks = [], trees = [];
     const cols = CBZ.colliders || (CBZ.colliders = []);
     const stop = new THREE.BoxGeometry(1.8, 0.13, 0.16);
+    const stopPlats = [];
 
     for (const g of PLAN.ground) {
       if (g.role === "carpark") {
         const L = layoutCarPark(g);
         for (const ln of L.lines) paint.line(ln[0], ln[1], ln[2], ln[3], 0.1, Y + 0.006);
-        // a wheel stop 0.55 m inside the head of every stall
-        for (const s of L.stalls) conc.geo(stop, s.x, Y + 0.065, s.head - s.nose * 0.55, 0);
+        // a wheel stop 0.55 m inside the head of every stall; its top is a step
+        for (const s of L.stalls) {
+          const sz = s.head - s.nose * 0.55;
+          conc.geo(stop, s.x, Y + 0.065, sz, 0);
+          stopPlats.push({ minX: s.x - 0.9, maxX: s.x + 0.9, minZ: sz - 0.08, maxZ: sz + 0.08, top: Y + 0.13 });
+        }
         parks.push({ g: g, stalls: L.stalls });
       } else if (g.role === "yard") {
         if (g.fence) fence(g);
@@ -276,6 +281,10 @@
     const sm = steel.mesh(new THREE.MeshLambertMaterial({ color: 0x6f757b }), "downtown-lot-steel");
     if (sm) { sm.castShadow = true; sm.receiveShadow = true; root.add(sm); }
     stop.dispose();
+    if (stopPlats.length) {
+      if (CBZ.platformAddMany) CBZ.platformAddMany(stopPlats);
+      else { CBZ.platforms = CBZ.platforms || []; for (const p of stopPlats) CBZ.platforms.push(p); }
+    }
     city.planTrees = trees;
     city.planBenches = [];
     _lots = { root: root, parks: parks, parked: false };

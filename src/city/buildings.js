@@ -5865,6 +5865,19 @@
           if (c) c.crown = true;                       // (city/elevators.js opens a lift's roof door through it)
         }
       }
+      // A LOW SLAB ON THE ROOF IS FLOOR: a crown piece standing on the roof and
+      // low enough to step onto (the postmodern pediment's plinth course over
+      // the whole roof, a plant curb) gets a walk platform at its top, inside
+      // the walls. Without it you stood on the roof, sunk 0.3 m in the slab.
+      if (crownBoxes.length && ctxC.plat) {
+        const fx = w / 2 - WT, fz = d / 2 - WT;
+        for (const q of crownBoxes) {
+          if (q[2] > rTop + 0.05 || q[3] <= rTop + 0.05 || q[3] > rTop + 0.45) continue;
+          const x0 = Math.max(q[0], -fx), x1 = Math.min(q[1], fx), z0 = Math.max(q[4], -fz), z1 = Math.min(q[5], fz);
+          if (x1 - x0 < 0.5 || z1 - z0 < 0.5) continue;
+          ctxC.plat(x0, x1, z0, z1, q[3]);
+        }
+      }
     }
 
     const dressedKit = kitDressedDef;

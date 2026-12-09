@@ -510,6 +510,28 @@
     const cols = [];
     // local AABB collider, y relative to the station ground
     function solid(x0, x1, z0, z1, y0, y1, noCam) { cols.push({ a: aabbW(x0, x1, z0, z1), y0: oy + y0, y1: oy + y1, noCam: !!noCam }); }
+    // THE WALK SURFACES REGISTER THEMSELVES. The forecourt, the pump islands and
+    // the store floor are drawn ABOVE the ground the station stands on (deck,
+    // deck + 0.18, deck + rise). They used to be reported only to an optional
+    // onPad hook, and the only caller that passed one was disaster_arena: every
+    // city lot, town, Saltlands, highway and island station drew a slab you
+    // stood INSIDE (21 cm deep in the store floor). A caller that owns its own
+    // floor model still takes them through onPad; everyone else gets platforms.
+    const pads = [];
+    // (x0..x1, z0..z1) in the station's own frame; a station turned off the
+    // axes (a highway one squares to its road) gets an oriented footprint
+    function pad(x0, x1, z0, z1, top) {
+      const c4 = [toW(x0, z0), toW(x1, z0), toW(x0, z1), toW(x1, z1)];
+      const a = { x0: Math.min(c4[0][0], c4[1][0], c4[2][0], c4[3][0]), x1: Math.max(c4[0][0], c4[1][0], c4[2][0], c4[3][0]),
+        z0: Math.min(c4[0][1], c4[1][1], c4[2][1], c4[3][1]), z1: Math.max(c4[0][1], c4[1][1], c4[2][1], c4[3][1]) };
+      if (opts.onPad) { opts.onPad(a, top); return; }
+      const p = { minX: a.x0, maxX: a.x1, minZ: a.z0, maxZ: a.z1, top: top };
+      if (Math.abs(cs) > 1e-4 && Math.abs(sn) > 1e-4) {
+        const m = toW((x0 + x1) / 2, (z0 + z1) / 2);
+        p.obb = { cx: m[0], cz: m[1], ux: cs, uz: -sn, hl: Math.abs(x1 - x0) / 2, hw: Math.abs(z1 - z0) / 2 };
+      }
+      pads.push(p);
+    }
 
     // ---- geometry accumulator (indexed + normalized Int8/Uint8 packing) ----
     const acc = {};
@@ -588,7 +610,11 @@
       bx("solid", -W2 + 0.12, deck + 0.075, 0.4, 0.24, 0.15, D2 * 2 - 0.8, C.curb);
       bx("solid", W2 - 0.12, deck + 0.075, 0.4, 0.24, 0.15, D2 * 2 - 0.8, C.curb);
       bx("solid", 0, deck + 0.075, D2 - 0.12, W2 * 2, 0.15, 0.24, C.curb);
-      if (opts.onPad) opts.onPad(aabbW(-W2, W2, -D2, D2), oy + deck);
+      pad(-W2, W2, -D2, D2, oy + deck);
+      // the curbs are stepped onto, not stood in
+      pad(-W2, -W2 + 0.24, -D2 + 0.8, D2, oy + deck + 0.15);
+      pad(W2 - 0.24, W2, -D2 + 0.8, D2, oy + deck + 0.15);
+      pad(-W2, W2, D2 - 0.24, D2, oy + deck + 0.15);
     }
     // drive-in aprons out to the road edge (when the road doesn't cut its own)
     const AP = FULL ? [[-10, -4.6], [4.6, 10]] : [[-W2 + 1.0, -W2 + 1.0 + Math.min(5.4, W2 - 2.0)], [W2 - 1.0 - Math.min(5.4, W2 - 2.0), W2 - 1.0]];
@@ -642,7 +668,7 @@
       cy("solid", ix, deck + 0.09, zc + L / 2, 0.65, 0.65, 0.18, C.island, 12, -Math.PI / 2, Math.PI);
       bx("solid", ix - 0.652, deck + 0.09, zc, 0.01, 0.16, L, C.islandEdge);
       bx("solid", ix + 0.652, deck + 0.09, zc, 0.01, 0.16, L, C.islandEdge);
-      if (opts.onPad) opts.onPad(aabbW(ix - 0.65, ix + 0.65, z0, z1), oy + IY);
+      pad(ix - 0.65, ix + 0.65, z0, z1, oy + IY);
       [z0 + 0.25, z1 - 0.25].forEach(function (bz) { bollard(ix - 0.35, bz, IY); bollard(ix + 0.35, bz, IY); });
       // bin + squeegee bucket by the columns
       cy("solid", ix, IY + 0.45, z0 + 1.05, 0.26, 0.24, 0.9, C.binGreen, 12);
@@ -703,7 +729,7 @@
     // store-front walk with a curb, awning above it
     if (rise > 0) {
       bx("solid", sxc, deck + rise / 2, SZ0 - 0.7, sw + 1.2, rise, 1.4, C.curb);
-      if (opts.onPad) opts.onPad(aabbW(SX0 - 0.6, SX1 + 0.6, SZ0 - 1.4, SZ1), oy + fy);
+      pad(SX0 - 0.6, SX1 + 0.6, SZ0 - 1.4, SZ1, oy + fy);
     }
     // walls (back, sides) and the parapet
     bx("solid", sxc, fy + PAR / 2 - rise / 2, SZ1 - WALL / 2, sw, PAR + rise, WALL, C.stucco);
@@ -971,6 +997,11 @@
       if (c.noCam) rec.noCam = true;
       colliders.push(rec);
     });
+    if (pads.length) {
+      const plats = opts.platforms || (CBZ.platforms = CBZ.platforms || []);
+      for (let i = 0; i < pads.length; i++) plats.push(pads[i]);
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    }
 
     // where the shop's door is and where its clerk stands (behind the
     // counter, facing the till), for a caller whose lot is a shop

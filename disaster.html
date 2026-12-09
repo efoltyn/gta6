@@ -551,7 +551,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -859,9 +859,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=haskbd1014"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=bedcam1209"></script>
-<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209"></script>
-<script src="src/systems/meshcollider.js?v=meshcol1"></script>
+<script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
@@ -1759,7 +1759,7 @@ document.body.appendChild(b);}}catch(e){}})();
      each federal program builds. interior_programs.js asks for both at build time. -->
 <script src="src/city/fitout_trades.js?v=l3d1205"></script>
 <script src="src/city/fitout_gang.js?v=loose1013+hd3b"></script>
-<script src="src/city/swim.js?v=sea1122d+sw3"></script>
+<script src="src/city/swim.js?v=sea1122d+sw3+gnd1209"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -1789,13 +1789,13 @@ document.body.appendChild(b);}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/precinct_site.js?v=wm2a+grass1206"></script>
+<script src="src/city/precinct_site.js?v=wm2a+grass1206+gnd1209"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3"></script>
+<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m"></script>
-<script src="src/city/metro_ground.js?v=r187c+grass1206"></script>
+<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209"></script>
+<script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
@@ -1814,7 +1814,7 @@ document.body.appendChild(b);}}catch(e){}})();
      crews and feeds zone control). Flag: RACKET_V1. -->
 <script src="src/city/racket.js?v=nopanel1122+safe1203+regbag1208"></script>
 <script src="src/city/stickup.js?v=c1122+vbag1209"></script>
-<script src="src/city/stuntjumps.js?v=metro0929+bld1122g"></script>
+<script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
      well, IALA Region B buoyage, and a dealer with three demo hulls floating
      at its own dock. Buying reuses zillow.js's cash AND financed paths (no 7th
@@ -2141,7 +2141,7 @@ document.body.appendChild(b);}}catch(e){}})();
      this keeps the "assets define before buildTown reads them" contract
      honest for any future eager caller. -->
 <!-- LOWPORT'S HARBOUR (city/lowport_harbour.js): the quay, slipway, jetties and moored boats, fish market and chandlery on the coast east of Lowport, its Harbour Road off the town's main street (landmass order 36; built from kingsport_docks.js's harbour kit). -->
-<script src="src/city/lowport_harbour.js?v=bld1123a+lo1123+l3d3tp"></script>
+<script src="src/city/lowport_harbour.js?v=bld1123a+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
 <script src="src/city/borders.js?v=ph1122"></script>
 <!-- REAL CASINOS — order-90 dress pass over every casino lot (mainland Golden

@@ -2314,6 +2314,7 @@
 
       // ---- geometry sinks: three flat arrays, three meshes ---------------
       const fillP = [], fillN = [], kerbP = [], kerbN = [], paintP = [], paintN = [];
+      const kerbPlats = [];
       // Winding is computed, never assumed. detail_kit.js's own comment records
       // what the mirrored order costs: the whole sheet silently renders
       // back-faces and vanishes. One cross-product per triangle removes the
@@ -2449,6 +2450,16 @@
             let o1x = ccx - x1, o1z = ccz - z1; const l1 = Math.hypot(o1x, o1z) || 1; o1x /= l1; o1z /= l1;
             flatQuad(kerbP, kerbN, x0, z0, x0 + o0x * KERB_W, z0 + o0z * KERB_W,
               x1 + o1x * KERB_W, z1 + o1z * KERB_W, x1, z1, KY);
+            // its top is a step: the segment's own rectangle, road chord to back edge
+            if (DRAW) {
+              let ux = x1 - x0, uz = z1 - z0; const cl = Math.hypot(ux, uz) || 1; ux /= cl; uz /= cl;
+              let vx = o0x + o1x, vz = o0z + o1z; const vl = Math.hypot(vx, vz) || 1; vx /= vl; vz /= vl;
+              const hw = KERB_W * vl / 4, hl = cl / 2;
+              const cx = (x0 + x1) / 2 + vx * hw, cz = (z0 + z1) / 2 + vz * hw;
+              const ex = Math.abs(ux) * hl + Math.abs(vx) * hw, ez = Math.abs(uz) * hl + Math.abs(vz) * hw;
+              kerbPlats.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, top: KY,
+                obb: { cx: cx, cz: cz, ux: ux, uz: uz, hl: hl, hw: hw } });
+            }
             // inner face, normal pointing back into the junction
             const fnx = -(o0x + o1x) / 2, fnz = -(o0z + o1z) / 2;
             tri(kerbP, kerbN, x0, FY, z0, x1, FY, z1, x1, KY, z1, fnx, 0, fnz);
@@ -2608,6 +2619,10 @@
       if (DRAW) {
         sink(fillP, fillN, fillM, "junction-surface", true, 2);
         sink(kerbP, kerbN, kerbM, "junction-kerbs", false, null);
+        if (kerbPlats.length) {
+          if (CBZ.platformAddMany) CBZ.platformAddMany(kerbPlats);
+          else { CBZ.platforms = CBZ.platforms || []; for (const p of kerbPlats) CBZ.platforms.push(p); }
+        }
         sink(paintP, paintN, paintM, "junction-markings", true, 3);
       }
 

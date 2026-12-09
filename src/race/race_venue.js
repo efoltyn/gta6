@@ -484,7 +484,7 @@
     const PANTS = [0x2a3446, 0x3b3f47, 0x1f2226, 0x4a4036, 0x5a6270, 0x2d3a52];
     const toHex = (c) => ((Math.round(c[0] * 255) & 255) << 16) | ((Math.round(c[1] * 255) & 255) << 8) | (Math.round(c[2] * 255) & 255);
     const RC = rng(2025);
-    const secA = {}, secB = {};
+    const secA = {}, secB = {}, crossRail = [];
     for (let i = 0; i < sam.length - 1; i++) {
       const s0 = sam[i], s1 = sam[i + 1], sm = (s0 + s1) / 2, aisle = inAisle(sm);
       standSection(core, s0, secA); standSection(core, s1, secB);
@@ -544,7 +544,12 @@
       flat(STAND.uC0, STAND.uC1, (c) => c.yX, CONC);                                   // cross-aisle
       wall(STAND.uC1, (c) => c.yX, (c) => c.y2, FASCIA, iw);                             // vom wall
       rows(1, STAND.uC1, (c) => c.y2);
-      if (hi && !aisle) me.beam(W3(s0, STAND.uC0 + 0.12, secA.yX + 1.0), W3(s1, STAND.uC0 + 0.12, secB.yX + 1.0), 0.03, [0.5, 0.52, 0.55], 3);
+      if (hi && !aisle) {
+        me.beam(W3(s0, STAND.uC0 + 0.12, secA.yX + 1.0), W3(s1, STAND.uC0 + 0.12, secB.yX + 1.0), 0.03, [0.5, 0.52, 0.55], 3);
+        // the runs it is drawn over, so Gang City can make it solid (stats.crossRail)
+        const run = crossRail[crossRail.length - 1];
+        if (run && Math.abs(run[1] - s0) < 1e-6) run[1] = s1; else crossRail.push([s0, s1]);
+      }
       // top: concourse, parapet / suites, the outer wall
       if (!suite) {
         flat(STAND.uTop, STAND.uBack - 0.25, (c) => c.yConc, CONC);
@@ -1289,7 +1294,7 @@
         group: () => crowdG,
       },
       outerU: SP.outerU, mainEntrance: SP.mainEntrance, spec: SP,
-      stats: { crowd: crowdCount, aisles: aisles.length, towers: spots.length, pitBoxes: PIT.boxes, bays, bbox, infield, standSamples: sam.length - 1 },
+      stats: { crowd: crowdCount, aisles: aisles.length, towers: spots.length, pitBoxes: PIT.boxes, bays, bbox, infield, crossRail, standSamples: sam.length - 1 },
     };
   }
 

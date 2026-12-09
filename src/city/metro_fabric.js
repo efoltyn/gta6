@@ -2067,6 +2067,21 @@
         box(sg * 0.9, hd + 0.4, 0.1, 0.4, FOOT, GY + 1.25);             // cheek walls with the rail height
         box(sg * 0.9, hd + 1.25, 0.1, 0.45, FOOT, GY + 0.75);
       }
+      // the stoop is solid: landing and treads are low enough to step onto,
+      // the cheek walls are walls
+      if (COLS) {
+        const c = Math.cos(rot), s = Math.sin(rot);
+        const sc = function (lx0, lx1, lz0, lz1, y1) {
+          const mx = (lx0 + lx1) / 2, mz = (lz0 + lz1) / 2;
+          oriented(b.x + mx * c + mz * s, b.z - mx * s + mz * c, (lx1 - lx0) / 2, (lz1 - lz0) / 2, rot, tY, tY + y1);
+        };
+        sc(-0.8, 0.8, hd, hd + 0.8, GY + 0.55);
+        for (let i = 1; i <= 3; i++) sc(-0.8, 0.8, hd + 0.5 + i * 0.3, hd + 0.8 + i * 0.3, GY + 0.55 - i * 0.18);
+        for (const sg of [-1, 1]) {
+          sc(sg * 0.9 - 0.1, sg * 0.9 + 0.1, hd, hd + 0.8, GY + 1.25);
+          sc(sg * 0.9 - 0.1, sg * 0.9 + 0.1, hd + 0.8, hd + 1.7, GY + 0.75);
+        }
+      }
     } else {
       awning(0, 0, 0, hw, hd, GY + 2.95, AWNINGS[(hq(b.x, b.z, 813) * AWNINGS.length) | 0]);
     }
@@ -2334,9 +2349,14 @@
     // reads the lot off the ground and gives them in this frame)
     const MH = CBZ.metroHomes;
     const far = MH && MH.farLot ? MH.farLot(P, bId) : null;
+    // house_metro.js lays the lot at GY, the metro lot level. The countryside
+    // has no ground solve: its yards lie on the plate, so the lot goes there.
+    const CS = CBZ.metroCountryside;
+    let dy = 0;
+    if (far && CS && CS.plan === P && CBZ.floorAt) { const f = CBZ.floorAt(b.x, b.z); if (isFinite(f)) dy = f - GY; }
     if (far) for (const q of far) {
       plain(q[6], M_KIT);
-      box((q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[1] - q[0]) / 2, (q[3] - q[2]) / 2, q[4], q[5], q[7]);
+      box((q[0] + q[1]) / 2, (q[2] + q[3]) / 2, (q[1] - q[0]) / 2, (q[3] - q[2]) / 2, q[4] + dy, q[5] + dy, q[7]);
     }
     frame(0, 0, 0);
     oriented(b.x, b.z, Wd / 2, Dp / 2, rot, 0, ridge);

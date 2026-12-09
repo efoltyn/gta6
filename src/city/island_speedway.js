@@ -220,15 +220,30 @@
   };
 
   // ---- colliders (records carry ref "speedway" so a world rebuild can drop them) ----
-  let myCols = [], myCarves = [];
+  let myCols = [], myCarves = [], myPlats = [];
   function dropOwn() {
     if (CBZ.colliders && myCols.length) {
       const set = new Set(myCols);
       for (let i = CBZ.colliders.length - 1; i >= 0; i--) if (set.has(CBZ.colliders[i])) CBZ.colliders.splice(i, 1);
     }
     myCols = [];
+    if (CBZ.platforms && myPlats.length) {
+      const set = new Set(myPlats), a = CBZ.platforms;
+      let w = 0;
+      for (let i = 0; i < a.length; i++) if (!set.has(a[i])) a[w++] = a[i];
+      a.length = w;
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    }
+    myPlats = [];
     if (CBZ.removeCarving) for (const c of myCarves) CBZ.removeCarving(c);
     myCarves = [];
+  }
+  /* a walk surface at `top` over a box footprint; obb for a turned one */
+  function ownPlat(minX, minZ, maxX, maxZ, top, obb) {
+    const p = { minX, maxX, minZ, maxZ, top, ref: "speedway" };
+    if (obb) p.obb = obb;
+    (CBZ.platforms || (CBZ.platforms = [])).push(p); myPlats.push(p);
+    return p;
   }
   /* a wall between two city points, t thick, from y0 to y1 */
   function wallSeg(ax, az, bx, bz, t, y0, y1) {
@@ -500,6 +515,14 @@
       const L = Math.hypot(x1 - x0, z1 - z0); if (L < 0.5) return;
       const g = new THREE.BoxGeometry(L, 0.15, 0.25);
       kerb.push(put(g, (x0 + x1) / 2, 0.075, (z0 + z1) / 2, -Math.atan2(z1 - z0, x1 - x0)));
+      // you stand on a kerb's drawn top, not the tarmac under it
+      const ux = (x1 - x0) / L, uz = (z1 - z0) / L, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+      const ex = Math.abs(ux) * L / 2 + Math.abs(uz) * 0.125, ez = Math.abs(uz) * L / 2 + Math.abs(ux) * 0.125;
+      ownPlat(cx - ex, cz - ez, cx + ex, cz + ez, 0.15, { cx, cz, ux, uz, hl: L / 2, hw: 0.125 });
+    };
+    const strip = (sx0, sx1, zc) => {
+      grass.push(put(new THREE.BoxGeometry(sx1 - sx0, 0.14, STRIP - 0.3), (sx0 + sx1) / 2, 0.07, zc));
+      ownPlat(sx0, zc - (STRIP - 0.3) / 2, sx1, zc + (STRIP - 0.3) / 2, 0.14);
     };
     const mast = (x, z) => {
       pole.push(put(new THREE.CylinderGeometry(0.11, 0.17, 10, 8), x, 5, z));
@@ -519,7 +542,7 @@
         if (i + 1 < P.rows.length) {
           const n = P.rows[i + 1], sx0 = Math.max(r.x0, n.x0), sx1 = Math.min(r.x1, n.x1);
           if (sx1 - sx0 > 4) {
-            grass.push(put(new THREE.BoxGeometry(sx1 - sx0, 0.14, STRIP - 0.3), (sx0 + sx1) / 2, 0.07, zb + STRIP / 2));
+            strip(sx0, sx1, zb + STRIP / 2);
             for (let x = sx0 + 12; x < sx1 - 6; x += 40) mast(x, zb + STRIP / 2);
           }
         } else {
@@ -544,7 +567,7 @@
           if (ns) {
             const sx0 = Math.max(sd.x0, ns.x0), sx1 = Math.min(sd.x1, ns.x1);
             if (sx1 - sx0 > 4) {
-              grass.push(put(new THREE.BoxGeometry(sx1 - sx0, 0.14, STRIP - 0.3), (sx0 + sx1) / 2, 0.07, zn - STRIP / 2));
+              strip(sx0, sx1, zn - STRIP / 2);
               for (let x = sx0 + 12; x < sx1 - 6; x += 40) mast(x, zn - STRIP / 2);
             }
           } else for (let x = sd.x0 + 12; x < sd.x1 - 6; x += 40) mast(x, zn - 1.2);
@@ -576,9 +599,10 @@
     add(head, lm(0x55595e), true);
     add(lens, CBZ.mat ? CBZ.mat(0xf4f1e2, { emissive: 0xf4f1e2, ei: 0.35 }) : lm(0xf4f1e2), false);
     // the coach lay-by's kerb and its shelter-less island
-    const C = PK.coach, kz = C.z + 2.4;
-    const g = [new THREE.BoxGeometry(C.x1 - C.x0 + 12, 0.15, 0.25).translate((C.x0 + C.x1) / 2, 0.075, kz)];
+    const C = PK.coach, kz = C.z + 2.4, kh = Math.abs(C.x1 - C.x0) / 2 + 6;
+    const g = [new THREE.BoxGeometry(kh * 2, 0.15, 0.25).translate((C.x0 + C.x1) / 2, 0.075, kz)];
     add(g, lm(0xb9b6ae), false);
+    ownPlat((C.x0 + C.x1) / 2 - kh, kz - 0.125, (C.x0 + C.x1) / 2 + kh, kz + 0.125, 0.15);
   }
 
   // ====================================================================== //
@@ -838,12 +862,24 @@
     STAD.root.add(grp);
     STAD.group = grp; STAD.built = STAD.root;
     STAD.venue.setLights(0, false);
-    // the infield buildings are solid once they exist (the garage block has its own walls)
+    // the infield buildings are solid once they exist (the garage block has its own walls).
+    // Each is drawn as a straight box square to the circuit at its s, so it is
+    // registered as that box. Bending it round the turn at constant u shrank the
+    // care and media centres to ~37% of what is drawn: you walked into them.
     const inf = (STAD.venue.stats && STAD.venue.stats.infield) || [];
-    const n0 = myCols.length;
+    const n0 = myCols.length, fr = {};
     for (let i = 1; i < inf.length; i++) {
       const [s, u, hl, hw] = inf[i];
-      wallAlong(s - hl, s + hl, u, hw * 2, -0.3, 8, 12);
+      RC.frame(s, fr); RC.toWorld(s, u, 0, _w);
+      toCity(_w.x - fr.tx * hl, _w.z - fr.tz * hl, _a); toCity(_w.x + fr.tx * hl, _w.z + fr.tz * hl, _b);
+      wallSeg(_a.x, _a.z, _b.x, _b.z, hw * 2, -0.3, 8);
+    }
+    // the hand rail along the front of the cross-aisle (a 3 cm bar 1.0 up),
+    // where the venue drew it: a bar you walk into, not a floor
+    const rails = (STAD.venue.stats && STAD.venue.stats.crossRail) || [];
+    if (STAND && rails.length) {
+      const sec = {}, yX = (s) => KIT.standSection(RC, s, sec).yX;
+      for (const [a, b] of rails) wallAlong(a, b, STAND.uC0 + 0.12, 0.1, (s) => yX(s) + 0.97, (s) => yX(s) + 1.03, 3);
     }
     STAD.infieldCols = myCols.slice(n0);
     if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();

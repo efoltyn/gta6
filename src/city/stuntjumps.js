@@ -1,10 +1,12 @@
 /* ============================================================
    city/stuntjumps.js — deterministic world stunt ramps.
 
-   A ramp is visible road furniture plus a narrow crossing trigger. Vehicles
-   owns the ballistic integration; this module only lays out ramps and reports
-   a clean one-way launch impulse, so the same jump physics works for stock,
-   boosted and weaponised cars without parallel controllers.
+   A ramp is a real slope: its drawn top face is a sloped platform (feet and
+   the driven car climb it), and where it stands higher than a step its slab
+   is solid to people from the sides and from under its high end. The car
+   leaves the lip on its own wheels; crossing the lip hands its height to the
+   vehicle's one flight integrator (vehicles.js) with the launch below, so it
+   flies one arc from the lip. Same jump for stock, boosted and weaponised cars.
 ============================================================ */
 (function () {
   "use strict";
@@ -14,6 +16,8 @@
   const ramps = [];
   CBZ.cityStuntJumps = ramps;
   let builtRoot = null;
+  const rampPlats = [], rampCols = [];
+  const G_CAR = 19.2;            // vehicles.js's drive-step gravity
 
   function hash(i) {
     let x = (i + 1) * 0x45d9f3b;
@@ -63,7 +67,8 @@
     const deck = new THREE.Mesh(new THREE.BoxGeometry(width, 0.32, len), mat);
     deck.rotation.order = "YXZ"; deck.rotation.y = heading; deck.rotation.x = -angle;
     const rise = Math.sin(angle) * len;
-    deck.position.set(x, Math.max(0.20, rise * 0.5 - 0.04), z);
+    const posY = Math.max(0.20, rise * 0.5 - 0.04);
+    deck.position.set(x, posY, z);
     deck.castShadow = true; deck.receiveShadow = true; deck.name = "stunt-ramp";
     root.add(deck);
     // Dark underside/supports make it a constructed ramp rather than a road
@@ -76,8 +81,48 @@
       post.position.set(backX, Math.max(0.25, rise * 0.31), backZ);
       post.name = "stunt-ramp-post";
       root.add(post);
+      const ph = Math.max(0.5, rise * 0.62), py = Math.max(0.25, rise * 0.31);
+      rampCols.push({ minX: backX - 0.09, maxX: backX + 0.09, minZ: backZ - 0.09, maxZ: backZ + 0.09,
+        y0: py - ph / 2, y1: py + ph / 2, pushProp: true, noCam: true, noBreach: true });
     }
-    const rec = { x, z, fx, fz, width, len, rise, id: index, deck };
+    // THE TOP FACE, from the box: u runs along f from the deck's centre; the
+    // top runs from yLo at uLo up to yHi at the lip uHi, the underside
+    // 0.32 m of slab below it.
+    const ca = Math.cos(angle), sa = Math.sin(angle), ta = sa / ca;
+    const uLo = -0.16 * sa - len / 2 * ca, uHi = -0.16 * sa + len / 2 * ca;
+    const yLo = posY + 0.16 * ca - len / 2 * sa, yHi = posY + 0.16 * ca + len / 2 * sa;
+    const topAt = function (u) { return yLo + (u - uLo) * ta; };
+    const botAt = function (u) { return posY - 0.16 * ca + (u - 0.16 * sa) * ta; };
+    const base = CBZ.groundAt ? CBZ.groundAt(x, z, 0) : 0;     // the road under it
+    const sx = -fz, sz = fx, hw = width / 2, hl = len / 2 * ca;
+    {
+      const cx = x - fx * 0.16 * sa, cz = z - fz * 0.16 * sa;
+      const ex = Math.abs(fx) * hl + Math.abs(sx) * hw, ez = Math.abs(fz) * hl + Math.abs(sz) * hw;
+      rampPlats.push({ minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, top: yHi,
+        obb: { cx: cx, cz: cz, ux: fx, uz: fz, hl: hl, hw: hw },
+        ramp: { dir: true, ox: x + fx * uLo, oz: z + fz * uLo, dx: fx, dz: fz, len: len * ca, y0: yLo, y1: yHi } });
+    }
+    // THE SLAB, solid where its top is past a step (0.42): 1 m slices, each
+    // banded from its lowest underside to its highest top. A walker on the
+    // deck clears them (1 m of this slope rises 0.26, under his 0.42 step
+    // line); one on the road meets the side, or the underside under the high
+    // end once it is below his head.
+    // pushProp is the tag vehicles.js reads as "never a wall to a car": a
+    // car's wall band reaches 0.9 m under its wheels, so riding this deck it
+    // would hit the slab it is on (the car rides the platform above).
+    const uStep = uLo + Math.max(0, base + 0.42 - yLo) / ta;
+    const n = Math.max(1, Math.ceil((uHi - uStep) / 1.0));
+    for (let k = 0; k < n; k++) {
+      const ua = uStep + (uHi - uStep) * k / n, ub = uStep + (uHi - uStep) * (k + 1) / n;
+      const ax = x + fx * ua, az = z + fz * ua, bx = x + fx * ub, bz = z + fz * ub;
+      rampCols.push({
+        minX: Math.min(ax, bx) - Math.abs(sx) * hw, maxX: Math.max(ax, bx) + Math.abs(sx) * hw,
+        minZ: Math.min(az, bz) - Math.abs(sz) * hw, maxZ: Math.max(az, bz) + Math.abs(sz) * hw,
+        y0: Math.max(base, botAt(ua)), y1: topAt(ub), pushProp: true, noCam: true, noBreach: true });
+    }
+    // x,z is the LIP, where a car leaves it (the launch line); cx,cz the centre
+    const rec = { x: x + fx * uHi, z: z + fz * uHi, cx: x, cz: z, fx, fz, width, len, rise,
+      base: base, yLip: yHi, id: index, deck };
     ramps.push(rec);
     return rec;                 // build() counts only ramps that were actually placed
   }
@@ -88,6 +133,9 @@
     const root = arena && arena.root;
     if (!root || root === builtRoot) return;
     builtRoot = root; ramps.length = 0;
+    if (rampPlats.length && CBZ.platformRemoveMany) CBZ.platformRemoveMany(rampPlats);
+    if (rampCols.length && CBZ.colliderRemoveMany) CBZ.colliderRemoveMany(rampCols);
+    rampPlats.length = 0; rampCols.length = 0;
     const roads = city.roads || arena.roads || [];
     let made = 0;
     for (let i = 0; i < roads.length && made < 18; i++) {
@@ -107,6 +155,10 @@
       if ((h % 5) !== 0 && made < 8) continue;
       if (makeRamp(root, r, i + 1, roads)) made++;
     }
+    if (CBZ.platformAddMany) CBZ.platformAddMany(rampPlats);
+    else { CBZ.platforms = CBZ.platforms || []; for (const p of rampPlats) CBZ.platforms.push(p); }
+    if (CBZ.colliderAddMany) CBZ.colliderAddMany(rampCols);
+    else if (CBZ.colliders) { for (const c of rampCols) CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
   }
 
   CBZ.cityStuntRampHit = function (car, x0, z0, x1, z1, speed) {
@@ -123,8 +175,19 @@
       const vx = car.vx || Math.sin(car.heading || 0) * speed;
       const vz = car.vz || Math.cos(car.heading || 0) * speed;
       if ((vx * r.fx + vz * r.fz) / Math.max(0.1, Math.hypot(vx, vz)) < 0.55) continue;
+      // up on the deck at the lip, not driving through it at road level
+      const h = Number.isFinite(car._terrY) ? car._terrY : r.yLip;
+      const climb = Math.max(0, h - r.base);
+      if (climb < 0.5 * (r.yLip - r.base)) continue;
       car._lastStuntRamp = r.id; car._lastStuntRampT = 1.8;
-      return { vy: Math.max(6.8, Math.min(15, 4.8 + speed * 0.30 + r.rise * 0.45)), ramp: r };
+      // one arc: the height the wheels climbed becomes the flight's, and the
+      // ground under the car is the road again (else the deck's own climb rate
+      // and this launch would both fly, each with its own gravity)
+      car._terrY = r.base; car._terrVy = 0; car._airY = Math.max(0.12, climb);
+      // the kick used to start mid-ramp at road level and peak at vy0^2/2g;
+      // from the lip it keeps that peak: vy^2 = vy0^2 - 2g*climb
+      const vy0 = Math.max(6.8, Math.min(15, 4.8 + speed * 0.30 + r.rise * 0.45));
+      return { vy: Math.max(6.8, Math.sqrt(Math.max(0, vy0 * vy0 - 2 * G_CAR * climb))), ramp: r };
     }
     return null;
   };

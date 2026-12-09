@@ -181,8 +181,36 @@ function QuadBatch() {
   };
 }
 
+// THE WALK SURFACE OF A DRAWN CylinderGeometry(rTop, rBot, height, segs) whose
+// top is at yTop, centred on (cx, cz), turned rotY about y. One oriented
+// record per side face: flat at yTop from apothem dIn out to the top edge,
+// then that face's own slope down to yFloor. three.js puts vertex k at angle
+// 2*PI*k/segs (+ rotY), x = r*sin, z = r*cos, so every side face is a plane.
+// Neighbouring records overlap a few cm at the corners (max wins, under 2 cm
+// high) so no seam can drop a body.
+function frustumPlats(cx, cz, yTop, rTop, rBot, height, segs, yFloor, dIn, rotY) {
+  var out = [], a = Math.PI / segs, ca = Math.cos(a);
+  var aT = rTop * ca, aB = rBot * ca;
+  var dEnd = aT + (aB - aT) * Math.max(0, Math.min(1, (yTop - yFloor) / height));
+  var hl = (dEnd - dIn) / 2, hw = dEnd * Math.tan(a) + 0.05, dc = (dIn + dEnd) / 2;
+  for (var k = 0; k < segs; k++) {
+    var th = (k + 0.5) * 2 * a + (rotY || 0), nx = Math.sin(th), nz = Math.cos(th);
+    var ox = cx + nx * dc, oz = cz + nz * dc;
+    var ex = Math.abs(nx) * hl + Math.abs(nz) * hw, ez = Math.abs(nz) * hl + Math.abs(nx) * hw;
+    var p = { minX: ox - ex, maxX: ox + ex, minZ: oz - ez, maxZ: oz + ez, top: yTop,
+              obb: { cx: ox, cz: oz, ux: nx, uz: nz, hl: hl, hw: hw } };
+    if (dEnd > aT + 1e-6) {
+      p.ramp = { dir: true, ox: cx + nx * aT, oz: cz + nz * aT, dx: nx, dz: nz,
+                 len: dEnd - aT, y0: yTop, y1: yFloor };
+    }
+    out.push(p);
+  }
+  return out;
+}
+
 // ============================================================================
 CBZ.arenaVenue = {
+  frustumPlats: frustumPlats,
   // shared with city/arena_fights.js so the ring/cage/pit props use the same
   // one-draw-call texture + merged-quad machinery as the building does.
   canvasTex: ctex,
@@ -301,6 +329,11 @@ CBZ.arenaVenue = {
     function deckFront(i) { return DECK_F[i]; }
     function deckDepth(i) { return DECK_D[i]; }
     function rowY(i) { return ROW_Y[i]; }
+    // the row whose deck is at radial depth d
+    function rowAtD(d) {
+      for (var i = ROWS - 1; i > 0; i--) if (d >= DECK_F[i] - 1e-6) return i;
+      return 0;
+    }
 
     var D_TOP = DECK_F[ROWS - 1] + DECK_D[ROWS - 1];   // rear edge of the last row
     var D_BACK = D_TOP + 1.4;             // rear skirt wall
@@ -566,8 +599,9 @@ CBZ.arenaVenue = {
     // One concrete apron disc for the island top plus a coarse AABB stack that
     // makes it a real walkable surface. (The old plaza registered nothing at
     // all, so the player walked 1.1 units SUNK into the deck.)
-    var disc = new THREE.Mesh(new THREE.CylinderGeometry(DECK_R, DECK_R + 3, 1.1, 40), mat(0x8d9199));
-    disc.position.set(CX, PY - 0.55, CZ);
+    var DECK_RB = DECK_R + 3, DECK_H = 1.1, DECK_SEGS = 40;   // skirt foot radius, thickness, sides
+    var disc = new THREE.Mesh(new THREE.CylinderGeometry(DECK_R, DECK_RB, DECK_H, DECK_SEGS), mat(0x8d9199));
+    disc.position.set(CX, PY - DECK_H / 2, CZ);
     disc.receiveShadow = true;
     disc.userData.arenaDeck = true;      // non-empty userData: core/batch.js spares it
     V.add(disc);
@@ -626,6 +660,20 @@ CBZ.arenaVenue = {
           plat(CX - hx, CZ - z1, CX + hx, CZ - prev, PY);
         }
         prev = z1;
+      }
+    })();
+    // THE REST OF THE DRAWN DISC. The staircase stops up to 7 m short of the
+    // drawn rim, and the rim is a 1:2.7 concrete skirt down to the island. Both
+    // were hollow: you walked off the grass into the deck and stood inside it.
+    // One record per side face of the drawn mesh covers the crescents at PY and
+    // the skirt as the slope it is drawn as, so the rim is solid from outside
+    // and walkable anywhere it is drawn walkable. The staircase stays: the
+    // site fence (arena_fights.js) is laid off metrics.apron.
+    (function () {
+      var ring = frustumPlats(CX, CZ, PY, DECK_R, DECK_RB, DECK_H, DECK_SEGS, PY - DECK_H, DECK_R - 12);
+      for (var i = 0; i < ring.length; i++) {
+        ring[i].ref = V;
+        (CBZ.platforms = CBZ.platforms || []).push(ring[i]); platforms.push(ring[i]);
       }
     })();
     var floorDisc = new THREE.Mesh(new THREE.CylinderGeometry(A + D0 - 7, A + D0 - 7, 0.06, 40), mat(0x5c6068));
@@ -965,13 +1013,17 @@ CBZ.arenaVenue = {
     })();
 
     // ---------------- aisle step treads (two half-risers per row) ------------
-    // Visual only: the walk surface is the row deck platform, which every row
-    // registers. Tread depth comes from treadOf(r), so the steps stay glued to
-    // a variable rake instead of a frozen 1.30.
+    // Each tread is its own platform at its drawn top: they stand 0.105 and
+    // 0.315 above the row deck, and with only the deck registered your feet
+    // were inside them. Tread depth comes from treadOf(r), so the steps stay
+    // glued to a variable rake instead of a frozen 1.30.
     (function () {
       function aisleSteps(side, key) {
         for (var r2 = 1; r2 < ROWS; r2++) {
-          if (notchRow(r2)) {
+          // r2's treads stand on the back of row r2-1's deck, so they go where
+          // THAT deck is cut. (Keyed on r2 they floated over the notch at
+          // NOTCH_HI+1 and were missing on the last intact row below it.)
+          if (notchRow(r2 - 1)) {
             // this aisle is interrupted by its vomitory notch
             var skip = false;
             for (var vi = 0; vi < VOMS.length; vi++) {
@@ -990,6 +1042,10 @@ CBZ.arenaVenue = {
               x: p.x, y: yy - 0.1, z: p.z, sx: AISLE_H * 2 - 0.1, sy: 0.2,
               sz: TR * 0.5, ry: yawOf(p.nx, p.nz)
             });
+            // straights only, so the tread is axis-aligned: radial half TR/4
+            var hr = TR * 0.25, ht = AISLE_H - 0.05;
+            if (p.nx) plat(p.x - hr, p.z - ht, p.x + hr, p.z + ht, yy);
+            else plat(p.x - ht, p.z - hr, p.x + ht, p.z + hr, yy);
           }
         }
       }
@@ -1159,7 +1215,10 @@ CBZ.arenaVenue = {
         for (var q = 0; q < SEGS; q++) {
           var dA = VOM_D_OUT - q * segL, dB = dA - segL, dM = (dA + dB) / 2;
           var yRampB = PY + (CROSS_Y - PY) * (VOM_D_OUT - dB) / (VOM_D_OUT - VOM_D_IN);
-          var roofY = yRampB + 2.55;
+          // the roof stays inside the lowest row deck over it: at the mouth it
+          // stood 0.27 proud of row NOTCH_HI+1, where people walk and sit
+          var rowOver = rowY(rowAtD(dB)) - 0.09 - 0.16;
+          var roofY = Math.min(yRampB + 2.55, rowOver);
           var pM = straightPoint(side, dM, k);
           put("steel", { x: pM.x, y: roofY, z: pM.z, sx: VOM_HW * 2 + 1.1, sy: 0.32, sz: segL + 0.1, ry: yaw });
           for (var sg2 = -1; sg2 <= 1; sg2 += 2) {

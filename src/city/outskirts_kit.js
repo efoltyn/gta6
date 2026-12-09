@@ -44,6 +44,11 @@
   };
   Frame.prototype.put = function (key, g) { (this.bk[key] || (this.bk[key] = [])).push(g); return g; };
   // a box, local centre, optional own yaw / pitch / roll
+  // Hard paving laid on the ground (a slab, an apron, a step, a kerb, a pad)
+  // is walked on at its drawn top: any such box sitting on y=0 and low enough
+  // to step onto stands its own walk platform. Without it you walked every
+  // apron, collar pad and back step 5-24 cm inside the concrete.
+  const PAVED = { conc: 1, concDk: 1, asphalt: 1, stone: 1, gravel: 1 };
   Frame.prototype.box = function (key, x, y, z, w, h, d, ry, rx, rz) {
     const K = CBZ.airfieldParts;
     const g = K ? K.boxM(w, h, d, 1) : new THREE.BoxGeometry(w, h, d);
@@ -51,6 +56,11 @@
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
     g.translate(x, y, z);
+    if (PAVED[key] && !rx && !rz && Math.abs(y - h / 2) < 0.03 && y + h / 2 <= 0.46 && Math.min(w, d) >= 0.12) {
+      const c = Math.abs(Math.cos(ry || 0)), sn = Math.abs(Math.sin(ry || 0));
+      const hx = (w * c + d * sn) / 2, hz = (w * sn + d * c) / 2;
+      if (!(c > 1e-3 && sn > 1e-3)) this.plat(x - hx, x + hx, z - hz, z + hz, y + h / 2);
+    }
     return this.put(key, g);
   };
   Frame.prototype.cyl = function (key, x, y, z, rt, rb, h, seg, rx, rz, open) {

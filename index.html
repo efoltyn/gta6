@@ -555,7 +555,7 @@ document.body.appendChild(b);}}catch(e){}})();
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=r187d+grass1206"></script>
 <script src="src/world/materials.js?v=look1123"></script>
-<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208"></script>
+<script src="src/world/fuel_station.js?v=r187a+bld1122b+bld1122e+safe1203+regbag1208+gnd1209"></script>
 <script src="src/world/prisonkit.js?v=left1123"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
      off the same numbers systems/climb.js climbs, + railed landings. Every
@@ -927,9 +927,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=bedcam1209"></script>
-<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209"></script>
-<script src="src/systems/meshcollider.js?v=meshcol1"></script>
+<script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
 <!-- LADDERS (systems/climb.js): the one climb for every body; physics.js hands it the player while on one. -->
@@ -1247,7 +1247,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=iphone1201c+dts3"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
-<script src="src/city/world.js?v=plan1205+dts3"></script>
+<script src="src/city/world.js?v=plan1205+dts3+gnd1209"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
 <script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209"></script>
@@ -1268,7 +1268,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209+gnd1209"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1342,8 +1342,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/exec_office.js?v=winfall1203"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929+roof1206"></script>
-<script src="src/city/beach.js?v=plan1122+l3d1205+grass1206+beach1207"></script>
-<script src="src/city/quayside.js?v=shore1205+sw3"></script>
+<script src="src/city/beach.js?v=plan1122+l3d1205+grass1206+beach1207+gnd1209"></script>
+<script src="src/city/quayside.js?v=shore1205+sw3+gnd1209"></script>
 <script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
@@ -1352,10 +1352,10 @@ document.body.appendChild(b);}}catch(e){}})();
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
 <script src="src/city/waterfield.js?v=plan1122+sw3"></script>
-<script src="src/city/highways.js?v=layout1122+l3d3rd"></script>
+<script src="src/city/highways.js?v=layout1122+l3d3rd+gnd1209"></script>
 <!-- WHERE A NETWORK ROUTE CROSSES WATER: the bridge (approach fill, abutments,
      girders on pile bents, railings) and the lift highways.js gives the deck. -->
-<script src="src/city/roadbridges.js?v=l3d2"></script>
+<script src="src/city/roadbridges.js?v=l3d2+gnd1209"></script>
 <!-- THE HIGHWAY NETWORK AS DATA: the named-route table +
      builder. Loads right after the ribbon builder it drives; registers its
      own landmass pass (order 91 — after every causeway, before the
@@ -1437,13 +1437,13 @@ document.body.appendChild(b);}}catch(e){}})();
      place is city/island_speedway.js; the race is run IN THE WORLD by
      city/speedway_race.js: you walk in and get into a car with F. -->
 <script src="src/race/race_core.js?v=l3drace1205"></script>
-<script src="src/race/race_track.js?v=l3drace1205"></script>
-<script src="src/race/race_venue.js?v=l3drace1205"></script>
+<script src="src/race/race_track.js?v=l3drace1205+gnd1209"></script>
+<script src="src/race/race_venue.js?v=l3drace1205+gnd1209"></script>
 <script src="src/race/race_physics.js?v=ric0929"></script>
 <script src="src/race/race_ai.js?v=speedway1009"></script>
 <script src="src/race/race_session.js?v=speedway1009"></script>
 <script src="src/race/race_car.js?v=r187a"></script>
-<script src="src/city/island_speedway.js?v=iphone1201c+sites3"></script>
+<script src="src/city/island_speedway.js?v=iphone1201c+sites3+gnd1209"></script>
 <script src="src/city/speedway_race.js?v=l3drace1205"></script>
 <!-- CIVIL AIRFRAMES. The loft/aerofoil/lathe kit and every civil aircraft
      type drawn from it at real dimensions (narrowbody, widebody, turboprop,
@@ -1460,9 +1460,9 @@ document.body.appendChild(b);}}catch(e){}})();
      dressing through the city streamer. island_airport.js (Halloran) and
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
-<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+sites3"></script>
+<script src="src/city/airport_kit.js?v=r187a-ph6+pr4-ph8+fit1+sites3+gnd1209"></script>
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
-<script src="src/city/outskirts_kit.js?v=l3d1205"></script>
+<script src="src/city/outskirts_kit.js?v=l3d1205+gnd1209"></script>
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <script src="src/city/townkit.js?v=l3d2towns"></script>
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
@@ -1479,10 +1479,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=f35one1022"></script>
 <script src="src/city/island_military.js?v=wm2a+bld1122b+pr3+pr4+sites3"></script>
-<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3"></script>
+<script src="src/city/biome_desert.js?v=plan1122-ph2+safe1203+l3d1205+nat1206+nat3+gnd1209"></script>
 <script src="src/city/biome_forest.js?v=c1122+bld1122a+nat1206"></script>
 <script src="src/city/biome_farmland.js?v=plan1122+bld1122a+l3d1205+l3d2veh+nat3"></script>
-<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3+farmtn3"></script>
+<script src="src/city/biome_snow.js?v=plan1122+bld1122a-ph5+l3d1205+nat3+farmtn3+gnd1209"></script>
 <script src="src/city/snowboard.js?v=c1122"></script>
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
@@ -1557,12 +1557,12 @@ document.body.appendChild(b);}}catch(e){}})();
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
      so either order works — keep them adjacent, still landmass order 40. -->
-<script src="src/city/arena_venue.js?v=mem1014-ph8"></script>
-<script src="src/city/arena_fights.js?v=iphone1201c+sites3"></script>
+<script src="src/city/arena_venue.js?v=mem1014-ph8+gnd1209"></script>
+<script src="src/city/arena_fights.js?v=iphone1201c+sites3+gnd1209"></script>
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=r187a"></script>
-<script src="src/city/props.js?v=world1122b+bld1122e+bld1122f+dts3"></script>
+<script src="src/city/props.js?v=world1122b+bld1122e+bld1122f+dts3+gnd1209"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
@@ -2045,7 +2045,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=l3d1205"></script>
 <script src="src/city/fitout_gang.js?v=loose1013+hd3b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
-<script src="src/city/swim.js?v=sea1122d+sw3"></script>
+<script src="src/city/swim.js?v=sea1122d+sw3+gnd1209"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -2098,13 +2098,13 @@ document.body.appendChild(b);}}catch(e){}})();
      junction, planned from the zoning field; metro.js streams it through the fabric tiles. -->
 <script src="src/city/countryside.js?v=wm2a+bld1122f+bld1122g+l3d3rd"></script>
 <!-- THE PRECINCT'S LOT (city/precinct_site.js): the world plan's police station site paved, its yard fenced, claimed after the boroughs plan (order 44). -->
-<script src="src/city/precinct_site.js?v=wm2a+grass1206"></script>
+<script src="src/city/precinct_site.js?v=wm2a+grass1206+gnd1209"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3"></script>
+<script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m"></script>
-<script src="src/city/metro_ground.js?v=r187c+grass1206"></script>
+<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209"></script>
+<script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
 <script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
@@ -2132,7 +2132,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/millionaires.js?v=hostage1207+pop1209"></script>
 <script src="src/city/regionlife.js?v=street1009+pop1209"></script>
 <script src="src/city/modshop.js?v=nopanel1122"></script>
-<script src="src/city/stuntjumps.js?v=metro0929+bld1122g"></script>
+<script src="src/city/stuntjumps.js?v=metro0929+bld1122g+gnd1209"></script>
 <script src="src/city/storage.js?v=nopanel1122"></script>
 <!-- MARINA + BOATYARD: finger berths, Med-moor quay, fuel dock, travel-lift
      well, IALA Region B buoyage, and a dealer with three demo hulls floating
@@ -2141,7 +2141,7 @@ document.body.appendChild(b);}}catch(e){}})();
      persistence and net worth work with zero new save code. After storage.js
      — CBZ.cityBerth wraps citySpawnOwnedCar so every existing retrieval path
      became water-aware without a caller changing. -->
-<script src="src/city/marina.js?v=fac1009+bld1122f+l3d2veh+sites3"></script>
+<script src="src/city/marina.js?v=fac1009+bld1122f+l3d2veh+sites3+gnd1209"></script>
 <script src="src/city/boatyard.js?v=nopanel1122"></script>
 <!-- THE APPROACH: how you get IN and OUT of a property. Every block in the
      city was ringed by an UNBROKEN kerb and every home's retrieved car was
@@ -2160,7 +2160,7 @@ document.body.appendChild(b);}}catch(e){}})();
      at landmass order 68, so it loads after worldmap.js and approach.js. -->
 <script src="src/city/cityground.js?v=r187a+bld1122f+bld1122g+plan1205+grass1206"></script>
 <!-- what stands behind downtown's buildings: car parks, the fenced yards, the ball court, the squares' trees (city/downtown_plan.js says where) -->
-<script src="src/city/downtown_blocks.js?v=plan1205"></script>
+<script src="src/city/downtown_blocks.js?v=plan1205+gnd1209"></script>
 <!-- FISHING (owner: the world had a "Fisherman" title and nobody wearing it;
      a mackerel was harvested by SHOOTING it through the hunting pipeline).
      Registers water-side spots that SELF-VALIDATE against CBZ.cityWaterAt — a
@@ -2530,7 +2530,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/villagekit.js?v=fac1009+bld1122g"></script>
 <script src="src/city/countries.js?v=c1122+bld1122f+bld1122g+bld1123a"></script>
 <!-- LOWPORT'S HARBOUR (city/lowport_harbour.js): the quay, slipway, jetties and moored boats, fish market and chandlery on the coast east of Lowport, its Harbour Road off the town's main street (landmass order 36; built from kingsport_docks.js's harbour kit). -->
-<script src="src/city/lowport_harbour.js?v=bld1123a+lo1123+l3d3tp"></script>
+<script src="src/city/lowport_harbour.js?v=bld1123a+lo1123+l3d3tp+gnd1209"></script>
 <!-- WHOSE GROUND IS THIS (city/borders.js): every point to one country, derived from the claims the world already makes; CBZ.countryAt / CBZ.countryList / CBZ.countryBorders for the map, the radar and every rule that cares. -->
 <script src="src/city/borders.js?v=ph1122"></script>
 <!-- REAL CASINOS — order-90 dress pass over every casino lot (mainland Golden
@@ -2864,8 +2864,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/boxing.js?v=c1122c+lo1123"></script>
 <script src="src/games/airport.js?v=c1122"></script>
 <script src="src/games/military.js?v=police2c"></script>
-<script src="src/games/government.js?v=c1122+civ3b"></script>
-<script src="src/games/police.js?v=police2c"></script>
+<script src="src/games/government.js?v=c1122+civ3b+gnd1209"></script>
+<script src="src/games/police.js?v=police2c+gnd1209"></script>
 <script src="src/city/prison_bridge.js"></script>
 <script src="src/systems/newlife.js?v=islesave1022"></script>
 

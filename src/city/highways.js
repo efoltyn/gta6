@@ -576,9 +576,66 @@
   };
 
   // ============================================================
+  //  THE DECK IS THE FLOOR. Every triangle of deck, taper, turning circle
+  //  and bank fill this file draws (and the bridge slab and approach fill
+  //  city/roadbridges.js draws) is kept here, and the ground provider at the
+  //  bottom of this file answers with the highest one under a point. Feet,
+  //  AI tyres and the driven car stand on exactly the surface that is drawn.
+  //  (The old provider served only the bank's lift, without the deck's own
+  //  8.5 cm, read from the first bend box that held the point: decks were
+  //  walked 8-12 cm inside the asphalt, bridges 0.1-0.3 m.)
+  //  A grid of 32 m cells holds triangle indices; a triangle is 13 numbers:
+  //  its plan box, vertex C, the barycentric rows, the three heights.
+  // ============================================================
+  const SURF_CELL = 32, SF = 13;
+  let _sf = new Float64Array(SF * 8192), _sfN = 0;
+  const _sfGrid = new Map();
+  function sfKey(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }   // a small int out to 131 km
+  function surfTri(a, b, c) {
+    const ax = a[0], az = a[2], bx = b[0], bz = b[2], cx = c[0], cz = c[2];
+    const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+    if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
+    if ((_sfN + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
+    const o = _sfN * SF, F = _sf;
+    const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
+    F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
+    F[o + 4] = cx; F[o + 5] = cz;
+    F[o + 6] = (bz - cz) / d; F[o + 7] = (cx - bx) / d; F[o + 8] = (cz - az) / d; F[o + 9] = (ax - cx) / d;
+    F[o + 10] = a[1]; F[o + 11] = b[1]; F[o + 12] = c[1];
+    const i0 = Math.floor(minX / SURF_CELL), i1 = Math.floor(maxX / SURF_CELL);
+    const k0 = Math.floor(minZ / SURF_CELL), k1 = Math.floor(maxZ / SURF_CELL);
+    for (let ix = i0; ix <= i1; ix++) for (let iz = k0; iz <= k1; iz++) {
+      const key = sfKey(ix, iz);
+      let bk = _sfGrid.get(key);
+      if (!bk) { bk = []; _sfGrid.set(key, bk); }
+      bk.push(_sfN);
+    }
+    _sfN++;
+  }
+  function surfQuad(a, b, c, d) { surfTri(a, b, c); surfTri(a, c, d); }
+  function surfHeight(x, z) {
+    const bk = _sfGrid.get(sfKey(Math.floor(x / SURF_CELL), Math.floor(z / SURF_CELL)));
+    if (!bk) return 0;
+    const F = _sf;
+    let best = 0;
+    for (let i = 0; i < bk.length; i++) {
+      const o = bk[i] * SF;
+      if (x < F[o] || x > F[o + 1] || z < F[o + 2] || z > F[o + 3]) continue;
+      const px = x - F[o + 4], pz = z - F[o + 5];
+      const l1 = F[o + 6] * px + F[o + 7] * pz;
+      if (l1 < -1e-7) continue;
+      const l2 = F[o + 8] * px + F[o + 9] * pz;
+      if (l2 < -1e-7 || l1 + l2 > 1 + 1e-7) continue;
+      const y = l1 * F[o + 10] + l2 * F[o + 11] + (1 - l1 - l2) * F[o + 12];
+      if (y > best) best = y;
+    }
+    return best;
+  }
+  function surfReset() { _sfN = 0; _sfGrid.clear(); }
+
+  // ============================================================
   //  THE LATE PASS
   // ============================================================
-  const _bends = [];             // banked bend zones for the ground provider
   let _signAcc = null, _gantryAcc = null, _atlas = null;
 
   function waterOracle(city) {
@@ -707,20 +764,6 @@
           if (v > best) { best = v; side = arc[j]; }
         }
         st[i].e = best; st[i].out = side;
-      }
-      // bend zones for the ground provider
-      let z0 = -1;
-      for (let i = 0; i <= st.length; i++) {
-        const on = i < st.length && st[i].e > 0;
-        if (on && z0 < 0) z0 = i;
-        if (!on && z0 >= 0) {
-          const pts = st.slice(Math.max(0, z0 - 1), Math.min(st.length, i + 1));
-          let bx0 = 1e9, bx1 = -1e9, bz0 = 1e9, bz1 = -1e9;
-          const reach = half + 2 * BANK * 2 * half + 1;
-          for (const p of pts) { bx0 = Math.min(bx0, p.x - reach); bx1 = Math.max(bx1, p.x + reach); bz0 = Math.min(bz0, p.z - reach); bz1 = Math.max(bz1, p.z + reach); }
-          _bends.push({ pts: pts, half: half, minX: bx0, maxX: bx1, minZ: bz0, maxZ: bz1 });
-          z0 = -1;
-        }
       }
     }
     // height of the road surface at station i, lateral offset lat
@@ -856,6 +899,79 @@
       return area < 900 * 900 && /city|town|district|strip|flats|port|village|harbor/i.test((r.subtitle || "") + " " + (r.name || ""));
     }) : null;
 
+    // the deck's vertex stations: every station, plus a point at each
+    // junction box edge (walk() draws the deck on exactly these)
+    const cutsS = [];
+    for (const g of gaps) { if (g.s0 > 0 && g.s0 < totalS) cutsS.push(g.s0); if (g.s1 > 0 && g.s1 < totalS) cutsS.push(g.s1); }
+    cutsS.sort(function (x, y) { return x - y; });
+    const deckPts = [];
+    {
+      let ci = 0;
+      for (let i = 0; i < st.length; i++) {
+        while (ci < cutsS.length && cutsS[ci] < st[i].s - 1e-6) {
+          const q = at(cutsS[ci]);
+          const lo = st[Math.max(0, i - 1)];
+          q.cutN = lo.cutN; q.cutP = lo.cutP; q.e = lo.e; q.out = lo.out; q.mit = 1;
+          if (!deckPts.length || cutsS[ci] > deckPts[deckPts.length - 1].s + 1e-3) deckPts.push(q);
+          ci++;
+        }
+        deckPts.push(st[i]);
+      }
+    }
+
+    // ---- THE FLOOR: the same triangles walk() draws, for the ground provider.
+    // Done here, once, for the whole road (a streamed chunk is drawn later,
+    // its floor is needed now). A flat straight stretch is one quad up to 64 m.
+    {
+      const flatAt = function (p) { return !S.heightAt && !(p.e > 0) && !(BR && BR.grade(p.s) !== 0) && Math.abs((p.mit || 1) - 1) < 1e-6; };
+      let run = null;
+      const flush = function () { if (run) { surfQuad(run.aL, run.aR, run.bR, run.bL); run = null; } };
+      for (let i = 0; i < deckPts.length - 1; i++) {
+        const a = deckPts[i], b = deckPts[i + 1];
+        const eN_a = a.cutN ? S.trav : half, eP_a = a.cutP ? S.trav : half;
+        const eN_b = b.cutN ? S.trav : half, eP_b = b.cutP ? S.trav : half;
+        const aL = P3(a, -eN_a), aR = P3(a, eP_a), bL = P3(b, -eN_b), bR = P3(b, eP_b);
+        const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
+        if (L > 1e-6 && eN_a === eN_b && eP_a === eP_b && flatAt(a) && flatAt(b)) {
+          const ux = dx / L, uz = dz / L;
+          if (run && run.eN === eN_a && run.eP === eP_a && run.len + L <= 64 &&
+              Math.abs(ux - run.ux) < 1e-6 && Math.abs(uz - run.uz) < 1e-6) {
+            run.bL = bL; run.bR = bR; run.len += L;
+          } else {
+            flush();
+            run = { aL: aL, aR: aR, bL: bL, bR: bR, eN: eN_a, eP: eP_a, ux: ux, uz: uz, len: L };
+          }
+          continue;
+        }
+        flush();
+        surfQuad(aL, aR, bR, bL);
+      }
+      flush();
+      for (const T of TAPERS) {
+        const p0 = at(T.wideS), p1 = at(T.thinS);
+        for (const side of [-1, 1]) surfTri(P3(p0, side * half), P3(p0, side * T.wide), P3(p1, side * half));
+      }
+      for (const end of [[S.headA, st[0], -1], [S.headB, st[st.length - 1], 1]]) {
+        if (!end[0] || S.isDirt) continue;
+        const p = end[1], dir = end[2], R = HEAD_R, cx = p.x + p.tx * dir * (R - 2), cz = p.z + p.tz * dir * (R - 2), y = yAt(p, 0);
+        for (let k = 0; k < 28; k++) {
+          const a0 = k / 28 * Math.PI * 2, a1 = (k + 1) / 28 * Math.PI * 2;
+          surfTri([cx, y, cz], [cx + Math.cos(a0) * R, y, cz + Math.sin(a0) * R], [cx + Math.cos(a1) * R, y, cz + Math.sin(a1) * R]);
+        }
+      }
+      // the bank's fill slope, as drawn in walk()
+      if (S.bank) {
+        for (let i = 0; i < st.length - 1; i++) {
+          const a = st[i], b = st[i + 1];
+          if (!(a.e > 0 || b.e > 0)) continue;
+          const side = a.out || b.out; if (!side) continue;
+          const ha = yAt(a, side * half) - S.deckY, hb = yAt(b, side * half) - S.deckY;
+          surfQuad(P3(a, side * half, -0.01), [a.x + a.nx * side * (half + 2 * ha + 0.3), -0.02, a.z + a.nz * side * (half + 2 * ha + 0.3)],
+            [b.x + b.nx * side * (half + 2 * hb + 0.3), -0.02, b.z + b.nz * side * (half + 2 * hb + 0.3)], P3(b, side * half, -0.01));
+        }
+      }
+    }
+
     function walk() {
     runN = 0;
 
@@ -867,21 +983,6 @@
     function inBox(sq) {
       for (const g of gaps) if (sq >= g.s0 && sq <= g.s1) return true;
       return false;
-    }
-    const cutsS = [];
-    for (const g of gaps) { if (g.s0 > 0 && g.s0 < totalS) cutsS.push(g.s0); if (g.s1 > 0 && g.s1 < totalS) cutsS.push(g.s1); }
-    cutsS.sort(function (x, y) { return x - y; });
-    const deckPts = [];
-    let ci = 0;
-    for (let i = 0; i < st.length; i++) {
-      while (ci < cutsS.length && cutsS[ci] < st[i].s - 1e-6) {
-        const q = at(cutsS[ci]);
-        const lo = st[Math.max(0, i - 1)];
-        q.cutN = lo.cutN; q.cutP = lo.cutP; q.e = lo.e; q.out = lo.out; q.mit = 1;
-        if (!deckPts.length || cutsS[ci] > deckPts[deckPts.length - 1].s + 1e-3) deckPts.push(q);
-        ci++;
-      }
-      deckPts.push(st[i]);
     }
     for (let i = 0; i < deckPts.length - 1; i++) {
       const a = deckPts[i], b = deckPts[i + 1], C = chunkOf((a.s + b.s) / 2);
@@ -1291,7 +1392,7 @@
     rec.at = at;
     rec.yAt = yAt;
     if (BR && BR.spans.length && CBZ.roadBridgeBuild) {
-      try { CBZ.roadBridgeBuild(rec, BR, { at: at, half: half, spec: S, city: city }); } catch (e) { console.error("[highways] bridge build", e); }
+      try { CBZ.roadBridgeBuild(rec, BR, { at: at, half: half, spec: S, city: city, surfQuad: surfQuad }); } catch (e) { console.error("[highways] bridge build", e); }
     }
     rec.bridges = BR ? BR.spans : [];
     // open water on BOTH sides along a straight run: bridge-landmark candidates
@@ -1755,38 +1856,9 @@
   }
 
   // ============================================================
-  //  GROUND PROVIDER: banked bends are solid for everybody
+  //  GROUND PROVIDER: the drawn decks (see surfTri above)
   // ============================================================
-  function bendHeight(x, z) {
-    for (let k = 0; k < _bends.length; k++) {
-      const B = _bends[k];
-      if (x < B.minX || x > B.maxX || z < B.minZ || z > B.maxZ) continue;
-      const P = B.pts;
-      let best = 1e9, bi = -1, bt = 0, blat = 0;
-      for (let i = 0; i < P.length - 1; i++) {
-        const a = P[i], b = P[i + 1];
-        const ex = b.x - a.x, ez = b.z - a.z, L2 = ex * ex + ez * ez;
-        let t = L2 > 0 ? ((x - a.x) * ex + (z - a.z) * ez) / L2 : 0;
-        t = t < 0 ? 0 : (t > 1 ? 1 : t);
-        const px = a.x + ex * t, pz = a.z + ez * t, d2 = (x - px) * (x - px) + (z - pz) * (z - pz);
-        if (d2 < best) { best = d2; bi = i; bt = t; }
-      }
-      if (bi < 0) continue;
-      const a = P[bi], b = P[bi + 1];
-      const nx = a.nx + (b.nx - a.nx) * bt, nz = a.nz + (b.nz - a.nz) * bt;
-      const px = a.x + (b.x - a.x) * bt, pz = a.z + (b.z - a.z) * bt;
-      blat = (x - px) * nx + (z - pz) * nz;
-      const e = a.e + (b.e - a.e) * bt, out = a.out || b.out;
-      if (!(e > 0) || !out) continue;
-      const h = B.half, al = Math.abs(blat);
-      const edgeH = e * 2 * h;
-      if (al <= h) return Math.max(0, e * (out * blat + h));
-      if (Math.sign(blat) === out && al <= h + 2 * edgeH + 0.3) return Math.max(0, edgeH - (al - h) / 2);
-      return 0;
-    }
-    return 0;
-  }
-  if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(bendHeight, { name: "Highway superelevation", biome: "road" });
+  if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(surfHeight, { name: "Highway decks", biome: "road" });
 
   // ---- distance pass: hide far paint/furniture chunks -----------------------
   // Driven at 4 Hz from CBZ.onAlways(7.6) using true 3D distance from the live
@@ -1924,7 +1996,7 @@
       // pending was registered for THIS one (a caller outside the pipeline)
       _highways = _highways.filter(function (r) { return !r.built; });
       _lateDone = false;
-      _bends.length = 0;
+      surfReset();
       _hwyDetailChunks.length = 0;
       _signAcc = null; _gantryAcc = null; _slot = 0;
       if (_atlas) { _atlas.specs.length = 0; _atlas.paint(); }

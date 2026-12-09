@@ -806,6 +806,74 @@
         root.add(im);
       }
     }
+    // ---- the walk surface, as drawn: ballast top and shoulders, the sleepers,
+    // the rail heads (a step up, not a wall: a car crosses them), the yard slab
+    if (CBZ.platforms) {
+      const PL = CBZ.platforms;
+      // a strip between lateral offsets l0 < l1 of the stretch a -> b. Height
+      // runs along the track (ya -> yb), or across it (yc0 at l0 -> yc1 at l1)
+      const strip = function (a, b, l0, l1, ya, yb, yc0, yc1) {
+        const lc = (l0 + l1) / 2, hw = (l1 - l0) / 2;
+        const ax = a.x - a.tz * lc, az = a.z + a.tx * lc, bx = b.x - b.tz * lc, bz = b.z + b.tx * lc;
+        const dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+        if (!(L > 1e-3)) return;
+        const ux = dx / L, uz = dz / L, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+        // on a bend the pieces overlap a little so the outside edge has no notch
+        const hl = L / 2 + (Math.abs(a.tx * b.tz - a.tz * b.tx) > 1e-6 ? 0.15 : 0.01);
+        const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;
+        const p = { minX: cx - ex, maxX: cx + ex, minZ: cz - ez, maxZ: cz + ez, top: Math.max(ya, yb) };
+        if (Math.abs(ux) > 1e-4 && Math.abs(uz) > 1e-4) p.obb = { cx: cx, cz: cz, ux: ux, uz: uz, hl: hl, hw: hw };
+        if (yc0 != null) {
+          const nx = -uz, nz = ux;
+          p.top = Math.max(yc0, yc1);
+          p.ramp = { dir: true, ox: cx - nx * hw, oz: cz - nz * hw, dx: nx, dz: nz, len: 2 * hw, y0: yc0, y1: yc1 };
+        } else if (Math.abs(ya - yb) > 1e-4) {
+          p.ramp = { dir: true, ox: ax, oz: az, dx: ux, dz: uz, len: L, y0: ya, y1: yb };
+        }
+        PL.push(p);
+      };
+      const lerpSt = function (a, b, t) {
+        return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, tx: t < 1 ? a.tx : b.tx, tz: t < 1 ? a.tz : b.tz };
+      };
+      for (const tr of T) {
+        const P = tr.pts, lead = tr.kind === "lead";
+        // what each stretch carries, as the drawing above decides it
+        const flags = function (a, b) {
+          const cross = inCrossing(a) || inCrossing(b);
+          const ballast = lead && !(nearMain(a) && nearMain(b)) && !cross;
+          const sleepers = !cross && !(lead && Math.abs(a.z - ZM) < 1.0 && Math.abs(b.z - ZM) < 1.0);
+          return (ballast ? 1 : 0) | (sleepers ? 2 : 0);
+        };
+        let i = 0;
+        while (i + 1 < P.length) {
+          const a = P[i], f = flags(a, P[i + 1]), ya = bedAt(a);
+          // a straight, level run with the same parts is one piece
+          let j = i + 1;
+          const straight = function (p, q) { return p.tx === q.tx && p.tz === q.tz; };
+          if (straight(a, P[j]) && bedAt(P[j]) === ya) {
+            while (j + 1 < P.length && straight(a, P[j + 1]) && bedAt(P[j + 1]) === ya && flags(P[j], P[j + 1]) === f) j++;
+          }
+          const b = P[j], yb = bedAt(b);
+          if (f & 1) {
+            strip(a, b, -1.65, 1.65, ya, yb);
+            // the shoulders slope across the track: level along it, so a stretch
+            // whose bed dips (the crossing's approach) goes in 1 m pieces
+            const n = Math.abs(ya - yb) > 1e-4 ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z))) : 1;
+            for (let k = 0; k < n; k++) {
+              const sa = lerpSt(a, b, k / n), sb = lerpSt(a, b, (k + 1) / n), y = ya + (yb - ya) * (k + 0.5) / n;
+              strip(sa, sb, -2.7, -1.65, y, y, 0.01, y);
+              strip(sa, sb, 1.65, 2.7, y, y, y, 0.01);
+            }
+          }
+          if (f & 2) strip(a, b, -1.3, 1.3, ya + 0.16, ya + 0.16);
+          for (const s of [-1, 1]) strip(a, b, s * GA / 2 - 0.037, s * GA / 2 + 0.037, ya + RT, yb + RT);
+          i = j;
+        }
+      }
+      // the yard's ballast slab
+      PL.push({ minX: BR.XW - 4, maxX: BR.XB - BR.RB + 2, minZ: BR.ZY - 2 * BR.SP - 2.7, maxZ: BR.ZY + 2.7, top: BED });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    }
     // ---- the hard parts: crossing signals, buffer stops, light masts (one merged mesh a colour)
     const H = begin(root), box = H.box, solid = H.solid;
     const W = { post: 0xb8bcbf, board: 0xe8e8e2, red: 0xa21c14, black: 0x141516, steel: 0x3b4044, white: 0xd8d8d2, mast: 0x55595e, lens: 0xf0ecd8 };

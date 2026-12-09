@@ -367,8 +367,11 @@
         for (const [p, uv] of L) { P.push(p[0], p[1], p[2]); Nn.push(n[0], n[1], n[2]); U.push(uv[0], uv[1]); }
       }
       function quad(a, b, c, d, n, ua, ub, uc, ud) { tri(a, b, c, n, ua, ub, uc); tri(a, c, d, n, ua, uc, ud); }
+      const medPlats = [];
       function medianRun(x, z0, z1) {
         const hw = AVE_MEDIAN / 2, R = hw, SEG = 6;
+        // its top is a step up off the road (no collider: a car mounts it)
+        medPlats.push({ minX: x - hw, maxX: x + hw, minZ: z0, maxZ: z1, top: yT });
         // outline: straight sides + a semicircular nose at each end (CCW from above)
         const ring = [];
         for (let k = 0; k <= SEG; k++) { const a = Math.PI + (k / SEG) * Math.PI; ring.push([x + Math.cos(a) * R, z0 + R + Math.sin(a) * R]); }
@@ -399,6 +402,10 @@
           medianRun(x, z0, z1);
         }
       });
+      if (medPlats.length) {
+        if (CBZ.platformAddMany) CBZ.platformAddMany(medPlats);
+        else { CBZ.platforms = CBZ.platforms || []; for (const p of medPlats) CBZ.platforms.push(p); }
+      }
       if (P.length) {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));

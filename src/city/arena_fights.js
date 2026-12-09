@@ -413,6 +413,13 @@ CBZ.addLandmass(function(city){
   island.position.set(CX,-2.8,CZ);
   island.userData.arenaIsland=true;      // non-empty userData -> batch.js spares it
   root.add(island);
+  // the grass top is at 0.2, not the 0 under it: one walk record per drawn
+  // side face, flat out to the top edge and then down the bank to the ground
+  if(SOLID&&CBZ.arenaVenue&&CBZ.arenaVenue.frustumPlats){
+    var islandTop=island.position.y+3;
+    var isl=CBZ.arenaVenue.frustumPlats(CX,CZ,islandTop,R,R+7,6,28,0,R-12);
+    for(var ii=0;ii<isl.length;ii++)(CBZ.platforms=CBZ.platforms||[]).push(isl[ii]);
+  }
 
   var concrete=[],gold=[],white=[],redP=[],blueP=[],dark=[],rail=[],steel=[],sandBits=[];
   // the forecourt and back-of-house props are built from what they are made
@@ -439,15 +446,27 @@ CBZ.addLandmass(function(city){
     fightRealityExtras.push({kind:kind,it:it});
     return it;
   }
+  // APPROACH RAMP: causeway deck (CW_Y) up onto the arena deck (PY). It used
+  // to run on at 1:20 under the deck's sloped rim, so the drawn ramp ran into
+  // a concrete skirt. Now it lands on the deck's drawn top edge: arena_venue.js
+  // draws the deck r 112 with 40 sides and a corner on this axis, so at the
+  // ramp's side (|dz| 7.5) that edge is 112 - 7.5*tan(PI/40) from the centre.
+  var RAMP_LO=CW_X1-4, RAMP_HI=CX-(112-7.5*Math.tan(Math.PI/40));
+  var RAMP_A=Math.atan2(PY-CW_Y,RAMP_HI-RAMP_LO), RAMP_L=Math.hypot(RAMP_HI-RAMP_LO,PY-CW_Y);
+  var RAMP_SN=Math.sin(RAMP_A), RAMP_CS=Math.cos(RAMP_A);
+  var rampXM=(RAMP_LO+RAMP_HI)/2, rampYM=(CW_Y+PY)/2;
   concrete.push({x:CW_CX,y:CW_Y-0.6,z:CZ,sx:CW_X1-CW_X0,sy:1.2,sz:16});             // causeway deck
-  concrete.push({x:CW_CX,y:CW_Y+0.35,z:CZ-7.6,sx:CW_X1-CW_X0,sy:0.7,sz:0.5});       // rails
-  concrete.push({x:CW_CX,y:CW_Y+0.35,z:CZ+7.6,sx:CW_X1-CW_X0,sy:0.7,sz:0.5});
-  plat(CW_X0,CZ-7.4,CW_X1-6,CZ+7.4,CW_Y);                                           // walk the causeway
-  solid(CW_X0,CZ-8.1,CW_X1,CZ-7.1,CW_Y,CW_Y+0.7);
-  solid(CW_X0,CZ+7.1,CW_X1,CZ+8.1,CW_Y,CW_Y+0.7);
-  // approach ramp: causeway deck (CW_Y) up onto the arena apron (PY)
-  concrete.push({x:CW_X1+3,y:(CW_Y+PY)/2-0.5,z:CZ,sx:14,sy:1.1,sz:15,rz:0.05});
-  plat(CW_X1-6,CZ-7.4,CW_X1+8,CZ+7.4,PY,{axis:"x",x0:CW_X1-6,x1:CW_X1+8,y0:CW_Y,y1:PY});
+  plat(CW_X0,CZ-7.4,RAMP_LO,CZ+7.4,CW_Y);                                           // walk the causeway
+  // ramp slab: its top face is the line (RAMP_LO, CW_Y) -> (RAMP_HI, PY)
+  concrete.push({x:rampXM+0.55*RAMP_SN,y:rampYM-0.55*RAMP_CS,z:CZ,sx:RAMP_L,sy:1.1,sz:15,rz:RAMP_A});
+  plat(RAMP_LO,CZ-7.4,RAMP_HI,CZ+7.4,PY,{axis:"x",x0:RAMP_LO,x1:RAMP_HI,y0:CW_Y,y1:PY});
+  // rails: level along the causeway, then up the ramp 0.7 above its surface
+  for(var rs=-1;rs<=1;rs+=2){
+    concrete.push({x:(CW_X0+RAMP_LO)/2,y:CW_Y+0.35,z:CZ+rs*7.6,sx:RAMP_LO-CW_X0,sy:0.7,sz:0.5});
+    concrete.push({x:rampXM-0.35*RAMP_SN,y:rampYM+0.35*RAMP_CS,z:CZ+rs*7.6,sx:RAMP_L,sy:0.7,sz:0.5,rz:RAMP_A});
+    solid(CW_X0,CZ+rs*7.6-0.5,RAMP_LO,CZ+rs*7.6+0.5,CW_Y,CW_Y+0.7);
+    solid(RAMP_LO,CZ+rs*7.6-0.5,RAMP_HI,CZ+rs*7.6+0.5,CW_Y,PY+0.7);
+  }
   // WEST TRANSITION — the deck used to simply STOP at x = 482 with a 0.40 lip
   // against the Mercy highway (the header comment above called it "a 0.40 step
   // off the water road"; the thing west of it is not water, it is a six-lane
@@ -1088,6 +1107,9 @@ CBZ.addLandmass(function(city){
           kerb.push(new THREE.BoxGeometry(0.3,0.15,MOD).translate(LX1+0.15,0.075,zc));
           var sz=b+side*STRIP/2;
           grass.push(new THREE.BoxGeometry(LX1-LX0,0.14,STRIP-0.3).translate((LX0+LX1)/2,0.07,sz));
+          // kerb and strip stand on their drawn tops, not the slab under them
+          plat(LX1,z0,LX1+0.3,z0+MOD,0.15);
+          plat(LX0,sz-(STRIP-0.3)/2,LX1,sz+(STRIP-0.3)/2,0.14);
           for(var mx=LX0+20;mx<LX1-8;mx+=42)mast(mx,sz);
           zFar=b; mods++;
         }
@@ -1098,7 +1120,9 @@ CBZ.addLandmass(function(city){
         // the feeder down the west side, and the throat off the Mercy road
         slab.push(P(FX1-FX0,zhi-zlo,(FX0+FX1)/2,(zlo+zhi)/2));
         slab.push(P(FX0-ROAD_X0-11.5,AISLE_W+2,(FX0+ROAD_X0+11.5)/2,zEdge+side*(STALL_D+AISLE_W/2)));
-        kerb.push(new THREE.BoxGeometry(LX1-LX0,0.15,0.3).translate((LX1+LX0)/2,0.075,zFar+side*(STRIP+0.15)));
+        var zk=zFar+side*(STRIP+0.15);
+        kerb.push(new THREE.BoxGeometry(LX1-LX0,0.15,0.3).translate((LX1+LX0)/2,0.075,zk));
+        plat(LX0,zk-0.15,LX1,zk+0.15,0.15);
         // the walk from the lot to the venue's apron, on the arena's axis
         var wz0=zEdge-side*1, wz1=CZ+side*(R-2);
         walk.push(P(5,Math.abs(wz1-wz0),CX,(wz0+wz1)/2,Y+0.005));

@@ -313,6 +313,16 @@
       slab.position.set(0, 0.02, -5); slab.receiveShadow = true; g.add(slab);
     }
     B(0, WALL_H + 0.15, -5, 32, 0.3, 32, PAL.ceil);         // the roof slab
+    // YOU STAND ON THEM: the floor slab (top 0.12) and the roof the helipad is
+    // painted on (top WALL_H + 0.3). Neither was a walk surface: you stood
+    // 12 cm into the tiles, and a body on the roof fell through to the lobby.
+    if (CBZ.platforms) {
+      const o = venue.origin, oy = g.position.y || 0;
+      for (let i = CBZ.platforms.length - 1; i >= 0; i--) if (CBZ.platforms[i].ref === g) CBZ.platforms.splice(i, 1);
+      CBZ.platforms.push({ minX: o.x - 16, maxX: o.x + 16, minZ: o.z - 21, maxZ: o.z + 11, top: oy + 0.12, ref: g });
+      CBZ.platforms.push({ minX: o.x - 16, maxX: o.x + 16, minZ: o.z - 21, maxZ: o.z + 11, top: oy + WALL_H + 0.3, ref: g });
+      if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
+    }
     // W: one box of the station's own fabric, merged with the rest of the kit
     const W = (x, y, z, w, h, d, col, kind) => { if (k) { k.frame(0, 0, 0, 0); k.box(x, y, z, w, h, d, col, kind || "solid"); } else B(x, y, z, w, h, d, col); };
     // A SIGN IS A THING: a board with thickness on the wall it is fixed to, its

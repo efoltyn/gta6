@@ -205,7 +205,10 @@
     for (const ju of [-36, 30]) {
       fbox(C.timber, ju, Y - 0.06, JL / 2 - 0.5, JL, 0.24, JW);                       // the deck
       for (const sg of [-1, 1]) fbox(C.pile, ju + sg * (JW / 2 - 0.1), Y - 0.28, JL / 2 - 0.5, JL, 0.22, 0.22);   // the stringers
-      for (let v = 2; v <= JL; v += LITE ? 8 : 4) for (const sg of [-1, 1]) fbox(C.pile, ju + sg * (JW / 2 + 0.12), -1.5, v, 0.32, 3.5, 0.32);
+      for (let v = 2; v <= JL; v += LITE ? 8 : 4) for (const sg of [-1, 1]) {
+        fbox(C.pile, ju + sg * (JW / 2 + 0.12), -1.5, v, 0.32, 3.5, 0.32);
+        fsolid(ju + sg * (JW / 2 + 0.12), v, 0.32, 0.32, Y - 0.4, -3.25);   // a pile is solid to a swimmer or a hull
+      }
       // walkable: an axis-aligned platform every 3 m along it (a turned deck)
       for (let v = 0; v < JL; v += 3) { const p = at(ju, v + 1.5), q = { minX: p.x - 1.5, maxX: p.x + 1.5, minZ: p.z - 1.5, maxZ: p.z + 1.5, top: Y + 0.06 }; plats.push(q); jettyDecks.push(q); }
       // a boat each side, bow to seaward
