@@ -374,16 +374,46 @@
     if (econ && econ.take) econ.take(item, 1);
     a.feeds = (a.feeds || 0) + 1;
     a.state = "wander"; a.alarm = 0;                                // food calms it
+    if (CBZ.wildlifeTraits && CBZ.wildlifeTraits.feed) { try { CBZ.wildlifeTraits.feed(a, 0.25); } catch (e) {} }
     const need = feedsNeeded(sp);
     if (a.feeds >= need) {
       a.tamed = true; a.petName = NAMES[(Math.random() * NAMES.length) | 0];
-      a.stay = false;
+      a.stay = false; a.sitCmd = false;
       note("The " + sp.name + " is yours! Meet " + a.petName +
         (rideDef(sp) ? (a.grow != null ? " · rideable once it grows up." : " · you can RIDE it.") : "."),
         3.6, sp.rarity === "legendary" ? { urgent: true } : undefined);
       if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(sp.rarity === "legendary" ? 10 : 2);
     } else {
       note("The " + sp.name + " takes the " + item + "… (" + a.feeds + "/" + need + ")", 2);
+    }
+  }
+
+  // PETTING A WILD ANIMAL. Trust is food first: one that has never eaten
+  // from your hand will not be touched (prey bolts, a fighter turns on you).
+  // Once it has, a hand on it counts toward winning it over, a little, and
+  // only once every few seconds (you cannot stroke a bear into loyalty).
+  function petWild(a) {
+    const sp = a.species, P = CBZ.player && CBZ.player.pos;
+    if ((a.feeds || 0) < 1) {
+      if ((sp.danger || 0) >= 0.3) {
+        if (CBZ.predatorProvoke) { try { CBZ.predatorProvoke(a, CBZ.player); } catch (e) { a.state = "charge"; } }
+        else a.state = "charge";
+      } else {
+        a.state = "flee"; a.stateT = 4;
+        if (P) a.heading = Math.atan2(a.group.position.z - P.z, a.group.position.x - P.x);
+        a.spd = (a._spd0 || sp.spd || 1.4) * 2.2;
+      }
+      return;
+    }
+    const now = CBZ.now || performance.now();
+    if (a._petWildAt && now - a._petWildAt < 3500) return;
+    a._petWildAt = now;
+    a.state = "wander"; a.alarm = 0;
+    a.feeds += 0.4;
+    if (a.feeds >= feedsNeeded(sp)) {
+      a.tamed = true; a.petName = NAMES[(Math.random() * NAMES.length) | 0];
+      a.stay = false; a.sitCmd = false;
+      if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(sp.rarity === "legendary" ? 10 : 2);
     }
   }
 
@@ -464,6 +494,7 @@
   const CATCHUP_R    = 70;    // past this it MAY relocate — only where unseen
   const BEAT_NEAR    = 60;    // beats + pose are skipped past this (free by distance)
   const SEP_R        = 1.45;  // two companions never try to stand in one place
+  const SIT_CMD_LEAVE = 9;    // m: a told-to-sit (not stay) pet gets up and follows past this
 
   function wrapPi(a) { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; }
   function ease(t) { return t <= 0 ? 0 : (t >= 1 ? 1 : t * t * (3 - 2 * t)); }
@@ -970,6 +1001,17 @@
         say(nm + " waits there.", 1.6);
       } else move(pet, Math.atan2(pet.goTo.z - pos.z, pet.goTo.x - pos.x), top, dt, true);
       return "sent";
+    }
+
+    // ---- TOLD TO SIT: it sits where it is, watching you. Not a stay: walk
+    //      off and it gets up and comes (Stay, given while it sits, holds it).
+    if (pet.sitCmd && !pet[stayKey]) {
+      if (d > SIT_CMD_LEAVE) { pet.sitCmd = false; pet._petPhase = "up"; }
+      else {
+        pet._petPhase = "sit";
+        faceTowards(pet, watchBearing(pos, P), dt, move, 0.18);
+        return "sit";
+      }
     }
 
     // ---- TOLD TO STAY: and it finally SITS while it stays ------------------
@@ -4865,9 +4907,17 @@
     // FEED & TAME (wild) / FEED (tamed heal) — hold E
     I.register("animal", {
       id: "animal-tame", slot: "e", hold: true, prio: 20,
-      canShow: function (a) { return !a.ridden && !a.tamed && !!feedItemFor(a.species); },
-      label: "Tame",
+      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !!feedItemFor(a.species); },
+      label: "Feed",
       onSelect: function (a) { tameFeed(a); },
+    });
+    // PET a WILD one: only an animal that has eaten from your hand lets you
+    // touch it, and then the touch is part of winning it over.
+    I.register("animal", {
+      id: "animal-pet-wild", slot: "j", prio: 19,
+      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !a.species.aquatic && a.state !== "charge"; },
+      label: "Pet",
+      onSelect: function (a) { petWild(a); },
     });
     I.register("animal", {
       id: "animal-pet", slot: "e", prio: 18,
@@ -4910,29 +4960,35 @@
         const P = CBZ.player && CBZ.player.pos; if (!P) return;
         const yaw = CBZ.cam ? (CBZ.cam.yaw || 0) : 0;
         a.goTo = { x: P.x - Math.sin(yaw) * 16, z: P.z - Math.cos(yaw) * 16 };
-        a.stay = false;
+        a.stay = false; a.sitCmd = false;
         note(a.petName + " runs ahead!", 1.6);
       },
     });
-    // STAY / FOLLOW
+    // SIT -> STAY -> FOLLOW. Otherwise it follows you everywhere.
+    //   Sit     it sits where it is; walk off and it gets up and comes.
+    //   Stay    (only once it is sitting) it holds that spot until called.
+    //   Follow  back at heel.
     I.register("animal", {
       id: "animal-stay", slot: "j", prio: 16,
       canShow: function (a) { return a.tamed && !a.ridden; },
-      label: function (a) { return a.stay ? "Follow" : "Stay"; },
-      // "Stay" used to mean "stop moving". It now means what it says: the sit
-      // pose runs off the SAME phase the affection ritual uses.
-      onSelect: function (a) { a.stay = !a.stay; note(a.petName + (a.stay ? " sits and stays." : " falls in beside you."), 1.6); },
+      label: function (a) { return a.stay ? "Follow" : (a.sitCmd ? "Stay" : "Sit"); },
+      onSelect: function (a) {
+        if (a.stay) { a.stay = false; a.sitCmd = false; a.goTo = null; return; }
+        if (a.sitCmd) { a.stay = true; return; }
+        a.sitCmd = true; a.goTo = null;
+      },
     });
-    // FEED a tamed animal (heals it)
+    // FEED a tamed animal: it eats whenever you offer (heals it if hurt)
     I.register("animal", {
       id: "animal-feed", slot: "k", prio: 14,
-      canShow: function (a) { return a.tamed && !a.ridden && !!feedItemFor(a.species) && a.hp < a.maxHp; },
+      canShow: function (a) { return a.tamed && !a.ridden && !!feedItemFor(a.species); },
       label: "Feed",
       onSelect: function (a) {
         const item = feedItemFor(a.species); if (!item) return;
         if (CBZ.cityEcon && CBZ.cityEcon.take) CBZ.cityEcon.take(item, 1);
         a.hp = Math.min(a.maxHp, a.hp + Math.round(a.maxHp * 0.25));
-        note("" + a.petName + " eats the " + item + " (+health).", 1.8);
+        a._petCheckIn = 1; a._beatT = 0;
+        if (CBZ.wildlifeTraits && CBZ.wildlifeTraits.feed) { try { CBZ.wildlifeTraits.feed(a, 0.25); } catch (e) {} }
       },
     });
   }

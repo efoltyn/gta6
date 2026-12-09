@@ -4915,7 +4915,7 @@
       registerInteractions();
       installWraps();             // gunshot panic + blast damage (capture-and-wrap)
       let breedAcc = 0, flyAcc = 0, nearCheckT = 0, anyNearWild = true;
-      CBZ.onUpdate(47.1, function (dt) {
+      (CBZ.onUpdateSorted || CBZ.onUpdate)(47.1, function (dt) {
         const d0 = (dt && dt < 0.5 ? dt : 0.016);
         const pl = CBZ.player;
         const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110);

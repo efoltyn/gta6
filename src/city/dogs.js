@@ -315,6 +315,17 @@
     d.wagBoost = 2.6; d.petT = 1.8; d.loyalty = Math.min(1, d.loyalty + 0.05);
     d._petCheckIn = 1; d._beatT = 0;
   }
+  // A STRAY'S TRUST IS FOOD FIRST. One that has not eaten from you shies
+  // from the hand; one that has lets you, and the hand adds a little trust,
+  // once every few seconds.
+  function petStray(d) {
+    if ((d.trust || 0) < 0.3) { d.fleeT = 1.6; d.fleeFrom = PA() || CBZ.player; return; }
+    const now = nowMs();
+    if (d._petAt && now - d._petAt < 3000) return;
+    d._petAt = now;
+    d.trust = Math.min(1, (d.trust || 0) + 0.1);
+    d.wagBoost = 1 + d.trust * 2; d.petT = 1.4;
+  }
   function registerTreats() {
     const econ = CBZ.cityEcon; if (!econ || !econ.ITEMS) return;
     if (!econ.ITEMS["Bone"]) econ.ITEMS["Bone"] = { value: 4, tag: "tool", dogfeed: true };
@@ -328,6 +339,7 @@
   function order(d, kind, t) {
     if (!d || d.dead || !d.tamed) return false;
     const P = CBZ.player && CBZ.player.pos;
+    d.sitCmd = false;
     switch (kind) {
       case "attack": case "sic": case "go after":
         if (!t || t.dead || t === d || t === PA() || t === CBZ.player) return false;
@@ -378,17 +390,23 @@
     I.describe && I.describe("dog", function (d) { return { label: d.tamed ? d.name : "" }; });
     const mine = function (d) { return !!(d && d.tamed && !d.dead); };
     I.register("dog", { id: "dog-pet", slot: "e", prio: 20, canShow: function (d) { return mine(d) && !fighting(d); }, label: "Pet", onSelect: pet });
-    I.register("dog", { id: "dog-follow", prio: 19, canShow: function (d) { return mine(d) && !!(d.sit || d._order); }, label: "Follow",
-      onSelect: function (d) { give(d, "follow"); } });
-    I.register("dog", { id: "dog-stay", prio: 18, canShow: function (d) { return mine(d) && !d.sit && !(d._order && d._order.kind === "hold"); }, label: "Stay",
+    // SIT -> STAY -> FOLLOW (the same three words wildlife_tame.js gives every
+    // tamed animal). Sit: it sits where it is, and gets up and comes if you
+    // walk off. Stay is offered once it sits, and holds the spot.
+    I.register("dog", { id: "dog-sit", prio: 19, canShow: function (d) { return mine(d) && !fighting(d) && !d.sit && !d.sitCmd && !d._order; }, label: "Sit",
+      onSelect: function (d) { d.sitCmd = true; d.goTo = null; } });
+    I.register("dog", { id: "dog-stay", prio: 18, canShow: function (d) { return mine(d) && !!d.sitCmd && !d.sit; }, label: "Stay",
       onSelect: function (d) { give(d, "hold"); } });
+    I.register("dog", { id: "dog-follow", prio: 18, canShow: function (d) { return mine(d) && !!(d.sit || d._order) && !fighting(d); }, label: "Follow",
+      onSelect: function (d) { give(d, "follow"); } });
     I.register("dog", { id: "dog-guard", prio: 17, canShow: function (d) { return mine(d) && !(d._order && d._order.kind === "guard"); }, label: "Guard",
       onSelect: function (d) { give(d, "guard"); } });
     // Attack is not on the dog: it is on the man you want bitten (city/orders.js
     // order-attack sends everyone with you, your dog included).
     I.register("dog", { id: "dog-standdown", prio: 70, canShow: function (d) { return mine(d) && fighting(d); }, label: "Stand down",
       onSelect: function (d) { order(d, "standdown"); } });
-    I.register("dog", { id: "dog-feed-own", prio: 12, canShow: function (d) { return mine(d) && d.hp < d.maxHp && !!haveFeed(); }, label: "Feed", onSelect: feed });
+    I.register("dog", { id: "dog-feed-own", prio: 12, canShow: function (d) { return mine(d) && !fighting(d) && !!haveFeed(); }, label: "Feed", onSelect: feed });
+    I.register("dog", { id: "dog-pet-stray", prio: 21, canShow: function (d) { return !!(d && !d.tamed && !d.dead && d.role === "stray" && !hostile(d)); }, label: "Pet", onSelect: petStray });
     I.register("dog", { id: "dog-feed", slot: "e", prio: 22, canShow: function (d) { return !!(d && !d.tamed && !hostile(d) && !CBZ.dogBrain.canAdopt(d) && haveFeed()); }, label: "Feed", onSelect: feed });
     I.register("dog", { id: "dog-adopt", slot: "e", prio: 24, canShow: function (d) { return CBZ.dogBrain.canAdopt(d); }, label: "Adopt", onSelect: adopt });
     return true;
@@ -1072,7 +1090,7 @@
     registerTreats();
     if (!registerInteractions()) { const t = setInterval(function () { if (registerInteractions()) clearInterval(t); }, 300); }
     spawnStrays();
-    CBZ.onUpdate(47.4, tick);
+    (CBZ.onUpdateSorted || CBZ.onUpdate)(47.4, tick);
     return null;
   }, 96);
 

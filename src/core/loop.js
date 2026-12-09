@@ -28,6 +28,23 @@
     for (let i = 0; i < (ups || []).length; i++) pendingU.push(ups[i]);
     for (let i = 0; i < (alws || []).length; i++) pendingA.push(alws[i]);
   };
+  /* A RUN-TIME REGISTRATION THAT MEANS ITS ORDER. A plain CBZ.onUpdate after
+     the load sort is appended and runs LAST, whatever order it names. The
+     city's animals were that: wildlife.js wires its 47.1 tick when the world
+     is stocked and dogs.js its 47.4 tick when the city is built, so both ran
+     after every load-time pass that their comments say follows them
+     (animal_body.js 47.42, the companion pose 47.45, the marine passes 47.15
+     and 47.2x) and re-snapped a jumping animal to the ground after the jump
+     had lifted it. This registers through CBZ.onUpdate (so profiling and
+     priority wrappers still see the entry) and then slots it by (order, seq)
+     at the top of the next frame, the same as the prison's late work. */
+  CBZ.onUpdateSorted = function (order, fn) {
+    CBZ.onUpdate(order, fn);
+    const ups = CBZ.updaters, e = ups[ups.length - 1];
+    if (!e || e.order !== order) return;
+    ups.pop();
+    pendingU.push(e);
+  };
   function slotIn(list, add) {
     add.sort(bySeq);
     for (let i = 0; i < add.length; i++) {

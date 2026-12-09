@@ -3502,6 +3502,16 @@
           if (sbd < bestDist) { bestActor = a; bestDist = sbd; bestHead = false; bestOcc = false; }
           continue;
         }
+        // AN ANIMAL IS ITS MESH (city/animal_body.js): not the human sphere
+        // stack, which put a rabbit's "body" a metre above it. A round lands on
+        // the drawn, posed body; the reticle asks the measured box (+assist).
+        if (a.animal && CBZ.animalBody) {
+          const ah = CBZ.animalBody.ray(a, origin, dir, bestDist, !!resolve, resolve ? 0 : bodyAssist);
+          if (ah !== undefined) {
+            if (ah && ah.t < bestDist) { bestActor = a; bestDist = ah.t; bestHead = ah.head; bestOcc = false; }
+            continue;
+          }
+        }
         const gp = a.group.position, gy = gp.y || 0;
         // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
         let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);

@@ -171,6 +171,7 @@ const CITY_SHARED_CORE = new Set([
   'src/city/wildlife_orca.js',
   'src/city/marine_predation.js',
   'src/city/wildlife_tame.js',
+  'src/city/animal_body.js',
   'src/city/wildlife_traits.js',
   'src/city/creature_combat.js',
   'src/city/worldmap.js',

@@ -1080,7 +1080,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=pres1028"></script>
-<script src="src/systems/fpsmode.js?v=look1123+flash1206+beach1207+regbag1208+marks1208+muzout1209+carglass1209"></script>
+<script src="src/systems/fpsmode.js?v=look1123+flash1206+beach1207+regbag1208+marks1208+muzout1209+carglass1209+animalray1209"></script>
 <script src="src/systems/surfacehit.js?v=marks1209"></script>
 <script src="src/systems/gunfx.js?v=canvas1029+plume1206b+marks1208+muzout1209"></script>
 <script src="src/systems/intimidate.js?v=hold1122"></script>
@@ -1527,8 +1527,10 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=sea1122c-ph8"></script>
-<script src="src/city/wildlife_tame.js?v=sea1122f"></script>
+<script src="src/city/wildlife.js?v=order1209"></script>
+<script src="src/city/wildlife_tame.js?v=pet1209a"></script>
+<!-- an animal is a solid body measured off its mesh, and it can jump -->
+<script src="src/city/animal_body.js?v=body1209f"></script>
 <!-- THE ONE DOG: city/dogmodel.js is the dog API (CBZ.dogModel) over the dog
      family's body (units/kit/canid.js, above); city/dogbrain.js is the loyal
      dog's protector rulebook (pure); dogs.js is the actor (pet / stray /
@@ -1539,7 +1541,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/units/kit/loft.js?v=dog1122a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b"></script>
-<script src="src/city/dogs.js?v=dog1122a+copcar1209"></script>
+<script src="src/city/dogs.js?v=dog1122a+copcar1209+sit1209b"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
      companion defense, and the walk-in Fight Arena venue (boxing/MMA/beast pit). -->
 <!-- THE ANGLE LAW loads first because it is the one thing all three biters
@@ -2956,7 +2958,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=iphone1201+pop1209"></script>
 <script src="src/city/cctv.js?v=r187d"></script>
-<script src="src/core/loop.js?v=front1001-ph8"></script>
+<script src="src/core/loop.js?v=order1209"></script>
 <script src="src/main.js?v=sharkmode1"></script>
 </body>
 </html>
