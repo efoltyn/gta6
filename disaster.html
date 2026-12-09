@@ -568,7 +568,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
-<script src="src/city/furniture.js?v=loose1013"></script>
+<script src="src/city/furniture.js?v=cover1209"></script>
 <!-- NEWS ONE (city/newsroom.js): the one news channel, its one canvas and
      the one TV set, shared by every screen in the game. Before world/lounge.js
      (the prison dayroom set) and every city/ room that hangs a TV. -->
@@ -590,7 +590,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Runtime deps (markCollidersDirty, queryCollidersNear, propNearestSeat) are
      all resolved inside the per-frame driver, never at parse. -->
 <script src="src/world/carfx.js?v=r187a"></script>
-<script src="src/world/cellblock.js?v=outside1122"></script>
+<script src="src/world/cellblock.js?v=cover1209"></script>
 <!-- crates.js/props.js moved below systems/pieces.js (F7): both now call
      CBZ.spawnPiece at parse time, so they must load after chunks.js/
      pieces.js define it. Nothing else in this file's original 283-284 slot
@@ -1386,6 +1386,8 @@ document.body.appendChild(b);}}catch(e){}})();
      climb sequencer for every game (propuse's verbs and the cell bunks call it).
      Right after propuse.js, whose CBZ.propArcActive / propLiePlace it backs. -->
 <script src="src/entities/moves_posture.js?v=pres1028+beach1207"></script>
+<!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
+<script src="src/systems/bedcover.js?v=cover1209"></script>
 <script src="src/city/economy.js?v=verbs1201+civ3"></script>
 <script src="src/city/clothes.js?v=glute1201"></script>
 <script src="src/entities/dutykit.js?v=anatomy1122"></script>

@@ -19,6 +19,7 @@ async function stage(input) {
     while (Date.now() < end) { try { if (test()) return true; } catch (_) {} await wait(step || 250); }
     return false;
   };
+  window.__bedLong = /bedLong/.test(location.search);
   let S = window.__bedSeq;
   if (!S) {
     if (!(await until(() => CBZ.game && CBZ.stepSim && document.getElementById("playBtn"), 300000))) return { ok: false, err: "never booted" };
@@ -44,7 +45,7 @@ async function stage(input) {
     if (P.vel) P.vel.set(0, 0, 0);
     for (let i = 0; i < 40; i++) CBZ.stepSim(1 / 30);
     const okSleep = CBZ.propSleep(P, bed);
-    for (let i = 0; i < 300; i++) CBZ.stepSim(1 / 30);
+    for (let i = 0; i < 900; i++) CBZ.stepSim(1 / 30);
     S = window.__bedSeq = { bed, okSleep };
   }
   const P = CBZ.player, ch = CBZ.playerChar, bed = S.bed;
@@ -82,8 +83,14 @@ async function stage(input) {
     dir: (() => { const d = CBZ.camera.getWorldDirection(new T.Vector3()); return [d.x, d.y, d.z].map((n) => +n.toFixed(2)); })(),
     yawPitch: CBZ.cam ? [+(CBZ.cam.yaw || 0).toFixed(2), +(CBZ.cam.pitch || 0).toFixed(2)] : null,
     fov: CBZ.camera.fov, near: CBZ.camera.near,
+    cover: CBZ.bedCoverAudit ? CBZ.bedCoverAudit() : null,
     cam: [CBZ.camera.position.x, CBZ.camera.position.y, CBZ.camera.position.z].map((v) => +v.toFixed(2)),
   };
+  if (window.__bedLong && CBZ.bedCoverWake) {
+    CBZ.bedCoverWake(true);
+    facts.coverT = [];
+    for (let i = 0; i < 4; i++) { for (let j = 0; j < 150; j++) CBZ.stepSim(1 / 30); facts.coverT.push(CBZ.bedCoverAudit().map((c) => [c.occupied, c.moved, c.lowest, c.lowAt, c.spread])); }
+  }
   console.log("BEDPROBE " + JSON.stringify(facts));
   CBZ.renderer.render(CBZ.scene, CBZ.camera);
   // HARNESS TRAP: the city keeps ticking between stage() and the screenshot
@@ -92,18 +99,30 @@ async function stage(input) {
   if (!img) { img = document.createElement("img"); img.id = "__bedFrame"; img.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:2147483646;pointer-events:none"; document.body.appendChild(img); }
   img.src = CBZ.renderer.domElement.toDataURL("image/png");
   await new Promise((r) => { img.onload = img.onerror = r; setTimeout(r, 1500); });
-  return { ok: true, poseDebug: facts, metrics: { drawn, meshes, groupVisible: facts.groupVisible ? 1 : 0 } };
+  const mine = (facts.cover || []).find((c) => c.occupied) || null;
+  return { ok: true, poseDebug: facts, metrics: {
+    drawn, meshes, groupVisible: facts.groupVisible ? 1 : 0,
+    bodyOnScreen: facts.ndc && Math.abs(facts.ndc[0]) <= 1 && Math.abs(facts.ndc[1]) <= 1 ? 1 : 0,
+    underCover: mine ? 1 : 0, pokingOut: mine ? mine.poking : 0,
+    coverTopCm: mine ? Math.round(mine.topAboveMattress * 100) : 0,
+  } };
 }
 
 export default {
   id: "bed-sleep-visible",
-  title: "Gang City: the player stays visible asleep in bed",
-  description: "Player takes the real Sleep option on the nearest bed; game camera and a witness camera.",
+  title: "Gang City: asleep in bed, visible and under the covers",
+  description: "Player takes the real Sleep option on the nearest Gang City bed: is he on screen, and is he under the covers? A cloth duvet (systems/bedcover.js) drops over the sleeper and drapes on the bed and the body.",
   readyExpression: "!!(window.CBZ && window.CBZ.game && window.CBZ.stepSim)",
   defaultBefore: "local",
   beforeLabel: "BEFORE", afterLabel: "AFTER",
   viewport: { width: 1100, height: 680 },
   stageTimeoutMs: 480000,
-  metrics: { drawn: { label: "rig meshes drawn", better: "higher" }, groupVisible: { label: "rig group visible" } },
+  metrics: {
+    bodyOnScreen: { label: "sleeper on screen (game camera)", better: "higher" },
+    underCover: { label: "sleeper under a cloth cover", better: "higher" },
+    pokingOut: { label: "body points poking through it", better: "lower" },
+    coverTopCm: { label: "cover top over the mattress", unit: "cm" },
+    drawn: { label: "rig meshes drawn" },
+  },
   subjects, stage,
 };

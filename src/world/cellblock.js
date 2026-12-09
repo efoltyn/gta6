@@ -433,6 +433,7 @@
       if (rec) {
         n++;
         if (j.bed) PP.beds++; else PP.seats++;
+        if (j.cover) rec.cover = j.cover;
         if (j.own) {
           j.own[j.slot] = rec;
           // A housing stack outside this cell row still registers through the
@@ -470,10 +471,10 @@
   // silently thrown away — the stack would draw two mattresses and register
   // one. It is the anchor's own floor reference, not the cushion (that is
   // `top`), and it is what makes "which rack" a coordinate rather than a flag.
-  function useBed(x, z, along, top, len, own, slot, anchorY) {
+  function useBed(x, z, along, top, len, own, slot, anchorY, cover) {
     PP.props++;
     const hx = along === "z" ? 0 : -1, hz = along === "z" ? -1 : 0;
-    pendFit.push({ bed: 1, a: [x, anchorY || 0, z, hx, hz, len, top, "bunk", null], own: own || null, slot: slot || "bed" });
+    pendFit.push({ bed: 1, a: [x, anchorY || 0, z, hx, hz, len, top, "bunk", null], own: own || null, slot: slot || "bed", cover: cover || null });
     if (fitFlushed) flushFittings();
     return null;
   }
@@ -1223,6 +1224,20 @@
       // below for months and never published, so the bottom-bunk perch sat up
       // straight into the rack. `ladder` is where a top-bunk sleeper climbs.
       mattLon: MLON, mattLat: MLAT,
+      // WHAT A SLEEPER'S BLANKET LANDS ON (systems/bedcover.js): rack()'s own
+      // boxes in the bed's frame — u across, y up from the mattress top, v
+      // toward the pillow (= -lon here) — and this bunk's blanket colour. The
+      // same for both racks: each is drawn against its own mattress top.
+      cover: {
+        boxes: [
+          [-LAT / 2, LAT / 2, -0.14 - RH, -0.14, -LON / 2, LON / 2],                       // rails + deck pan
+          [-MLAT / 2, MLAT / 2, -0.18, 0, -MLON / 2, MLON / 2],                             // mattress
+          [-(MLAT * 0.98 + 0.06) / 2, (MLAT * 0.98 + 0.06) / 2, -0.025, 0.045, -1.20, 0.10], // the baked blanket
+          [-MLAT * 0.485, MLAT * 0.485, -0.015, 0.055, 0, 0.18],                            // turned-down fold
+          [-0.36, 0.36, -0.015, 0.135, 0.80, 1.20],                                         // pillow
+        ],
+        color: blanket, clothW: MLAT + 0.46, foot: -MLON / 2 - 0.10, topMax: 0.72,
+      },
       rackUnder: dbl ? DECK_Y + LIFT : null,
       ladder: dbl ? { x: x + (AZ ? 0 : LON / 2 + 0.05), z: z + (AZ ? LON / 2 + 0.05 : 0) } : null,
     };
@@ -1292,14 +1307,14 @@
     };
     stack.bunk = bunkRig(stack, +spec.x || 0, +spec.z || 0, spec.along === "x" ? "x" : "z",
       spec.double !== false, spec.blanket == null ? 0x5c6470 : spec.blanket);
-    useBed(stack.bunk.x, stack.bunk.z, stack.bunk.along, stack.bunk.top, stack.bunk.mattLon, stack, "bed", 0);
+    useBed(stack.bunk.x, stack.bunk.z, stack.bunk.along, stack.bunk.top, stack.bunk.mattLon, stack, "bed", 0, stack.bunk.cover);
     if (stack.bunk.topBunk)
       // The head clearance is MEASURED off the rig that was just drawn
       // (origin/main, "Measure the body before you build the bed") rather
       // than the 1.18 this line used to type — a typed gap and a rig that
       // moves are the same bug twice.
       useBed(stack.bunk.x, stack.bunk.z, stack.bunk.along, stack.bunk.topBunk, stack.bunk.mattLon, stack, "bedTop",
-        stack.bunk.topBunk - stack.bunk.top);
+        stack.bunk.topBunk - stack.bunk.top, stack.bunk.cover);
     (stack._punitive ? punitiveStacks : housingStacks).push(stack);
     return stack;
   };
@@ -1506,9 +1521,9 @@
     // subtracted from the two tops rather than written down as 1.18 — the pitch
     // moved with the rack, and a hardcoded copy of it would have registered
     // every top-bunk sleeper against a floor that no longer exists.
-    useBed(c.bunk.x, c.bunk.z, "z", c.bunk.top, c.bunk.mattLon, c, "bed", LIFT);
+    useBed(c.bunk.x, c.bunk.z, "z", c.bunk.top, c.bunk.mattLon, c, "bed", LIFT, c.bunk.cover);
     if (c.bunk.topBunk)
-      useBed(c.bunk.x, c.bunk.z, "z", c.bunk.topBunk, c.bunk.mattLon, c, "bedTop", LIFT + c.bunk.topBunk - c.bunk.top);
+      useBed(c.bunk.x, c.bunk.z, "z", c.bunk.topBunk, c.bunk.mattLon, c, "bedTop", LIFT + c.bunk.topBunk - c.bunk.top, c.bunk.cover);
 
     // TOILET + SINK at the back corner opposite the bunk, its back to masonry.
     const tx = north ? c.x + (c.hx - 0.55) : backX;

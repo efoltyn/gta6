@@ -826,7 +826,39 @@
     } else {
       p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });   // headboard
     }
-    p.bed(L - 0.10, y + 0.55, "bed", top);
+    const rb = p.bed(L - 0.10, y + 0.55, "bed", top);
+    /* WHAT THE BED IS MADE OF, for systems/bedcover.js: a sleeper gets a real
+       cloth thrown over him, and the cloth has to land on THIS frame, mattress,
+       duvet, fold, pillows and headboard, in THIS colour. Boxes are in the
+       bed's frame — u across, y up from the mattress top (0.55), v toward the
+       pillow — and every number is one the boxes above were drawn with. Filed
+       by world position too: a queued anchor (furnishers that run before
+       propuse.js) hands back no record to hang it on. */
+    if (!opts.noAnchor) {
+      const B = [];
+      const box = (hw, y0, y1, v0, v1, uc) => B.push([(uc || 0) - hw, (uc || 0) + hw, y0, y1, v0, v1]);
+      if (D) {
+        box(W / 2, -0.47, -0.18, -L / 2, L / 2);                              // base + side rails
+        box((W - 0.14) / 2, -0.23, 0, -(L - 0.16) / 2, (L - 0.16) / 2);        // mattress
+        box((W - 0.08) / 2, -0.17, 0.06, -L / 2 + 0.06, L * 0.09);             // the baked duvet
+        box((W - 0.07) / 2, 0.01, 0.11, L * 0.17 - 0.08, L * 0.17 + 0.08);     // turn-down fold
+        box(W / 2 + 0.07, -0.43, 0.38, L / 2, L / 2 + 0.13);                   // headboard
+      } else {
+        box(W / 2, -0.55, -0.23, -L / 2, L / 2);
+        box((W - 0.08) / 2, -0.23, 0, -(L - 0.10) / 2, (L - 0.10) / 2);
+        box((W - 0.04) / 2, 0, 0.05, -L * 0.435, L * 0.115);
+        box((W + 0.10) / 2, -0.43, 0.40, L / 2, L / 2 + 0.12);
+      }
+      if (D && W >= 1.15) for (let a = -1; a <= 1; a += 2) box(W * 0.20, 0, 0.14, L / 2 - 0.53, L / 2 - 0.15, a * W * 0.22);
+      else box((W - 0.34) / 2, 0, 0.14, L / 2 - 0.53, L / 2 - 0.15);
+      const spec = {
+        boxes: B, color: D ? p.col("duvet") : P.blanket,
+        clothW: W + 0.52, foot: -L / 2 - 0.22, topMax: L / 2 - 0.45,   // over the sides and the foot, short of the pillows
+      };
+      if (rb) rb.cover = spec;
+      const wx0 = (opts.ox || 0) + x, wz0 = (opts.oz || 0) + z;
+      (CBZ.bedCoverSpecs || (CBZ.bedCoverSpecs = new Map())).set(Math.round(wx0 * 20) + "," + Math.round(wz0 * 20), spec);
+    }
     return p.done(W, L + 0.12, 0.95, top);
   };
 
