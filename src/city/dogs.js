@@ -457,7 +457,7 @@
     if (d.aggro || (d._fight && (d._fight.t === PA() || d._fight.t === CBZ.player))) return;
     const x = d.pos.x, z = d.pos.z;
     if (d.role === "k9") {
-      if (CBZ.cityCrime) { try { CBZ.cityCrime(killed ? 110 : 70, { x: x, z: z, type: "assault-officer", instant: !!(d.handler && !d.handler.dead) }); } catch (e) {} }
+      if (CBZ.cityCrime) { try { CBZ.cityCrime(killed ? 110 : 70, { x: x, z: z, type: "assault-officer", instant: !!(d.handler && !d.handler.dead), law: true }); } catch (e) {} }
       return;
     }
     const seen = witnesses(x, z, 22);

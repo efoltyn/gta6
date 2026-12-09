@@ -1607,6 +1607,7 @@
     if (c._driveby || c._motorcade || c._military || c._cineLocked || c._raceCar || c._custodyUnit) return "crew";
     return null;
   }
+  CBZ.carServiceRole = occServiceRole;   // police.js: is this car a police unit
   function occVisualHint(c) {
     if (!c) return null;
     const m = c.model || {};
@@ -2391,7 +2392,9 @@
     syncOccupants(c);
   }
   function occWanted(c) {
-    return !!(c && !c.player && !c.dead && (c.ai || c.npcDriver));
+    // _crewIn: a police unit's officers stay in their seats while police.js
+    // steers or brakes the car off the lane AI (a chase, a stop)
+    return !!(c && !c.player && !c.dead && (c.ai || c.npcDriver || c._crewIn));
   }
 
   /* ---- REAL BODIES IN THE SEATS ------------------------------------------
@@ -6063,6 +6066,12 @@
     if (car._raceCar) return;
     opts = opts || {};
     if (opts.byPlayer) car._burnByPlayer = true;
+    // YOU HIT A POLICE CAR: the officers in it report it themselves, at once
+    // (police.js cityPoliceUnitHit). Before the engine maths, so a round that
+    // kills the car is still a round fired at the men inside it.
+    if (opts.byPlayer && CBZ.cityPoliceUnitHit) {
+      try { CBZ.cityPoliceUnitHit(car, opts._wedgeHit ? "ram" : opts.blast ? "blast" : "shot", opts._wedgeHit ? CRASH.carHard : amount); } catch (e) {}
+    }
     if (car.engineHp == null) car.engineHp = 100;
     // WHEEL SHOT: the round went into rubber, not the motor — blow that tire
     // and let only a sliver of the energy reach the engine block.
@@ -7816,6 +7825,21 @@
     const aInto = Math.max(0, av.x * nx + av.z * nz);
     const bInto = Math.max(0, -(bv.x * nx + bv.z * nz));
     const aRammer = aInto >= bInto;
+    // YOU RAMMED SOMEBODY (you brought the speed into the contact): into a
+    // police car it is the officers' own report (police.js
+    // cityPoliceUnitHit: a bump, a ram, an attack on the crew by severity);
+    // a hard hit into an occupied car is reckless driving, called in by
+    // whoever saw it (a cruiser crew passing by counts, law.js copWitness).
+    if ((a.player || b.player) && (a.player ? aRammer : !aRammer) && CBZ.economyMode && CBZ.economyMode()) {
+      const other = a.player ? b : a;
+      if (!other.player) {
+        let police = false;
+        if (CBZ.cityPoliceUnitHit) { try { police = !!CBZ.cityPoliceUnitHit(other, "ram", severity); } catch (e) {} }
+        if (!police && hard && CBZ.cityCrime && CBZ.carOccupied && CBZ.carOccupied(other)) {
+          CBZ.cityCrime(20, { x: other.pos.x, z: other.pos.z, type: "reckless" });
+        }
+      }
+    }
     const imp = collisionImpulse(a, b, av, bv, nx, nz, speed, hard, catastrophic);
     wreckCar(a, severity, -1, aRammer, hard, catastrophic);
     wreckCar(b, severity, 1, !aRammer, hard, catastrophic);

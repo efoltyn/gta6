@@ -105,7 +105,10 @@
   // WORST single thing you're wanted for — not a stack of petty heat. Killing
   // escalates by body count. Killing a cop is an automatic 5.
   const CRIME = {
-    "speed":             { stars: 1, label: "Reckless Driving" },
+    // ticket: a traffic infraction an officer clocks (roadrules.js speed,
+    // traffic.js red light) is a ticket's worth of heat, not a manhunt; the
+    // first-hand floor in report() leaves these on the heat ladder
+    "speed":             { stars: 1, label: "Reckless Driving", ticket: true },
     "reckless":          { stars: 1, label: "Reckless Driving" },
     "theft":             { stars: 1, label: "Petty Theft" },
     "pickpocket":        { stars: 1, label: "Pickpocketing" },
@@ -125,7 +128,7 @@
     "armed-robbery":     { stars: 2, label: "Armed Robbery" },
     "robbery":           { stars: 2, label: "Robbery" },
     "burglary":          { stars: 2, label: "Burglary" },
-    "red-light":         { stars: 1, label: "Traffic Violation" },
+    "red-light":         { stars: 1, label: "Traffic Violation", ticket: true },
     "trespass":          { stars: 1, label: "Trespassing" },
     "animal-cruelty":    { stars: 1, label: "Animal Cruelty" },   // city/dogs.js: hurting a dog that was not on you
     "dealing":           { stars: 1, label: "Drug Dealing" },
@@ -150,6 +153,10 @@
     "grand-theft-aircraft":{ stars: 4, floor: 5, mil: true, label: "Stolen Military Aircraft" },
     "escaped-convict":   { stars: 3, label: "Escaped Convict" },
     "assault-officer":   { stars: 3, label: "Assaulting an Officer" },
+    // a police car is the officers in it (police.js cityPoliceUnitHit): a
+    // bump is the unit's own complaint, a hard ram is an attack on the crew
+    "police-vehicle":    { stars: 1, label: "Hitting a Police Car" },
+    "ramming-police":    { stars: 2, label: "Ramming a Police Car" },
     "murder":            { stars: 3, label: "Murder", kill: true },
     "vehicular homicide":{ stars: 3, label: "Vehicular Manslaughter", kill: true },
     "vehicular-homicide":{ stars: 3, label: "Vehicular Manslaughter", kill: true },
@@ -264,19 +271,29 @@
     }
     g.heat = Math.max(g.heat || 0, Math.min(ceil, gain));
     g.wanted = starsFromHeat(g.heat);
-    // ---- V2 THEFT FLOOR: a REPORTED theft snaps heat 20% INTO its tier band.
-    // Without this, a single witnessed car theft charged ~96 heat — below even
-    // the 1★ band — so "stealing a car" never visibly raised the wanted level.
+    // ---- THE FLOOR: a report snaps heat 20% INTO the crime's own tier band
+    // when the police KNOW what you did. Two ways they know:
+    //  • V2 THEFT: a reported theft (a single witnessed car theft charged ~96
+    //    heat — below even the 1★ band — so stealing a car never showed a star).
+    //  • FIRST-HAND (opts.firsthand, set by crime()): an officer saw it with his
+    //    own eyes, or it was done TO the police (a cop, a cruiser and its crew).
+    //    The heat ladder above is for hearsay: a civilian's phone call is weighed
+    //    as pressure. An officer's own report is the charge itself, so his
+    //    "Assaulting an Officer" is three stars, not the 40 heat (0★) that
+    //    sev 25 x 1.6 used to come to under a 300-heat first star.
     // 20% in (not the bare threshold+1) so the earned star survives more than
-    // one decay tick once you slip out of sight — petty theft still cools off
-    // in ~10s of laying low. Floors only fire on a report that already passed
-    // the witness/mask gates, so an UNSEEN boost in an empty lot still stays
-    // clean (the stealth reward).
-    if (v2() && info.floor) {
-      const f = Math.min(5, info.floor);
-      const pad = ((T[f + 1] || T[5] * 1.4) - T[f]) * 0.2;   // top tier: a synthetic band cap
-      g.heat = Math.max(g.heat, T[f] + pad);
-      g.wanted = starsFromHeat(g.heat);
+    // one decay tick once you slip out of sight. Floors only fire on a report
+    // that already passed the witness/mask gates, so an UNSEEN boost in an
+    // empty lot still stays clean (the stealth reward).
+    {
+      let f = (v2() && info.floor) ? info.floor : 0;
+      if (opts.firsthand && !info.ticket) f = Math.max(f, target);
+      f = Math.min(5, f | 0);
+      if (f > 0) {
+        const pad = ((T[f + 1] || T[5] * 1.4) - T[f]) * 0.2;   // top tier: a synthetic band cap
+        g.heat = Math.max(g.heat, T[f] + pad);
+        g.wanted = starsFromHeat(g.heat);
+      }
     }
     if (v2() && info.mil) _milTheftT = CBZ.now;   // lets forceStars escalate a military AIR theft to 5★
     // a crime reported INSIDE the base wire: the base is hostile at once
@@ -492,7 +509,9 @@
     const x = opts.x != null ? opts.x : CBZ.player.pos.x;
     const z = opts.z != null ? opts.z : CBZ.player.pos.z;
     if (CBZ.cityEvent) CBZ.cityEvent("crime", { crime: (CRIME[opts.type] && CRIME[opts.type].label) || opts.type || "crime", severity: amount, x, z, panic: Math.min(5, amount / 40) }, { silent: true, noWanted: true });
-    if (opts.instant) { report(amount, opts); return; }
+    // opts.law: the act was done to / in front of an officer by the caller's
+    // own knowledge (a gun stop, a blow on a cop, a hit on a crewed cruiser)
+    if (opts.instant) { report(amount, opts.law ? firsthand(opts) : opts); return; }
     // WITNESSES are brain.social's (cityTagWitnesses is the street's one door
     // into social.crime, city/brain_city.js): every body that could see or,
     // for a loud crime, hear it picks flee/film/report/intervene by its own
@@ -505,12 +524,18 @@
     // For the sitting President, the incident reports into political/institutional
     // consequences rather than a street arrest ladder (cops only fight back in
     // self-defense if directly attacked).
+    // An officer in a passing cruiser counts: copWitness asks the crews too
+    // (police.js cityPoliceUnits), and a crew that saw it lights up and comes.
     const eye = LAW.copWitness(x, z) || _ownCop;
     if (eye) {
-      report(amount, opts);
-      if (!sittingPresident(x, z) && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(eye);
+      report(amount, firsthand(opts));
+      if (!sittingPresident(x, z)) {
+        if (eye.kind === "cop") { if (CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(eye); }
+        else if (CBZ.cityPoliceUnitSaw) CBZ.cityPoliceUnitSaw(eye);
+      }
     }
   }
+  function firsthand(opts) { const o = Object.assign({}, opts); o.firsthand = true; return o; }
 
   // ---- V2: see the door for what it is. vehicles.js (loads after us) owns
   // CBZ.cityEnterVehicle and ejects the driver BEFORE it fires the "gta" crime,

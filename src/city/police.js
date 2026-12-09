@@ -382,7 +382,7 @@
         // anything but a takedown (you broke his grip, or he never got his arms
         // round you) is resisting, and the report is the one the world has
         copSay(c, "SUSPECT IS RESISTING!", 2.0);
-        if (CBZ.cityCrime) { try { CBZ.cityCrime(60, { instant: true, x: c.pos.x, z: c.pos.z, type: "resisting" }); } catch (e) {} }
+        if (CBZ.cityCrime) { try { CBZ.cityCrime(60, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "resisting" }); } catch (e) {} }
         if (LAW && LAW.release) LAW.release(c);
         c.arrestT = 0;
         c.curTarget = (CBZ.city && CBZ.city.playerActor) || null; c.sees = true; c.retarget = 0.6;
@@ -730,7 +730,7 @@
     STOP.susp += STOP.susp >= 1.2 ? 1.25 : 1.05;
     if (STOP.susp >= 3) {
       copSay(c, "Refusing a lawful order. HANDS!", 1.8);
-      if (CBZ.cityCrime) CBZ.cityCrime(45, { instant: true, x: c.pos.x, z: c.pos.z, type: "armed-refusal" });
+      if (CBZ.cityCrime) CBZ.cityCrime(45, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "armed-refusal" });
       c.curTarget = CBZ.city.playerActor; c.sees = true; c.retarget = 1.5;
       endStop(false);
       return;
@@ -786,7 +786,7 @@
         if (K.outcome === "released") { if (openCarry()) endStop(true); else stopComplied(); return; }
         if (r && (r.phase === "escalate" || r.phase === "force" || r.phase === "lethal")) {
           copSay(c, "Armed subject, not complying! Send units!", 2.0);
-          if (CBZ.cityCrime) CBZ.cityCrime(40, { instant: true, x: c.pos.x, z: c.pos.z, type: "brandishing" });
+          if (CBZ.cityCrime) CBZ.cityCrime(40, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "brandishing" });
           c.curTarget = CBZ.city.playerActor; c.sees = true; endStop(false);
           return;
         }
@@ -1151,6 +1151,7 @@
     pursuers.length = 0;
     rbReset();    // dispose pooled cruiser/officer rigs (posted cops were in cityCops → already disposed above)
     patrolCarsReset();   // clear patrol-cruiser handles (the cars are disposed by vehicles.js clearCars)
+    unitsReset();        // units on a call (the cars are vehicles.js's)
     swatVanReset();      // drop the SWAT-van handle (the van itself is a cityCars record — clearCars owns it)
     if (typeof despawnChopper === "function") despawnChopper();
     pitCD = 0;
@@ -2293,7 +2294,7 @@
         const lives = cop.hp - Math.max(0, dmg - Math.max(0, cop._armor | 0)) > 0;
         if (lives && CBZ.cityCrime && (CBZ.now - (g._copWoundT || 0)) > 1500) {
           g._copWoundT = CBZ.now;
-          CBZ.cityCrime(25, { instant: true, x: cop.pos.x, z: cop.pos.z, type: "assault-officer" });
+          CBZ.cityCrime(25, { instant: true, law: true, x: cop.pos.x, z: cop.pos.z, type: "assault-officer" });
         }
       }
     }
@@ -2510,7 +2511,7 @@
         yc.baseV = (TRP().cruise ? TRP().cruise[0] : 7) + 2.5;
         yc.v = 1.5; yc.reckless = false; yc.ai = true; yc.owned = false;
         yc._propParked = false; yc._parkX = yc._parkZ = yc._parkH = null;
-        yc._patrolCar = true;
+        yc._patrolCar = true; yc._crewIn = true;
         _patrolCars.push(yc);
         return yc;
       }
@@ -2540,6 +2541,7 @@
     c.baseV = (TRP().cruise ? TRP().cruise[0] : 7) + 2.5;   // a steady patrol pace
     c.v = c.baseV * 0.6; c.reckless = false; c.ai = true;
     c._patrolCar = true;                                    // tag (excluded from any cop accounting)
+    c._crewIn = true;                                       // its officers are the figures in the seats (A CRUISER IS ITS CREW)
     _patrolCars.push(c);
     return c;
   }
@@ -2557,7 +2559,9 @@
       if (!patrolUsable(c)) { c._patrolCar = false; _patrolCars.splice(i, 1); }
     }
     const cap = patrolCap();
-    if (_patrolCars.length < cap) spawnPatrolCar(A);        // one per maintain beat (1.1s) — eases them in
+    // a unit's crew are officers (they get out as the force's own when it is
+    // called): a department with nobody left in reserve puts no new car out
+    if (_patrolCars.length < cap && forcePool > 0) spawnPatrolCar(A);   // one per maintain beat (1.1s) — eases them in
   }
   // local lane geometry mirrors (vehicles.js/traffic.js use the same CBZ.CITY.traf).
   // ROAD-AWARE: lanesPerDirP(r) / laneCenterP(r,dir,idx) read the road's real
@@ -2831,8 +2835,18 @@
   function tryPIT(targetCar, stars) {
     if (!CBZ.cityNearestCar || !targetCar) return;
     if (pursuers.length >= (stars >= 5 ? 4 : 3)) return;     // cap the chaos
+    // a crewed police unit in range is the one that comes (its crew sees you,
+    // its bar lights): the nearest one within 120 m, before any borrowed car
+    let unit = null, ud = 120 * 120;
+    for (let i = 0; i < _patrolCars.length; i++) {
+      const c = _patrolCars[i];
+      if (!c || c._unitResp || c._pursuit || crewIn(c) <= 0) continue;
+      const dx = c.pos.x - targetCar.pos.x, dz = c.pos.z - targetCar.pos.z, d2 = dx * dx + dz * dz;
+      if (d2 < ud) { ud = d2; unit = c; }
+    }
+    if (unit) { unitRespond(unit, true); return; }
     const sp = CBZ.cityNearestCar(targetCar.pos.x, targetCar.pos.z, 55);
-    if (!sp || sp.player || sp.dead || sp._pursuit || sp._roadblock) return;
+    if (!sp || sp.player || sp.dead || sp._pursuit || sp._roadblock || sp._unitResp) return;
     sp._pursuit = true; sp.reckless = true; sp.ai = false; sp.npcDriver = null; sp.abandoned = false;
     sp.baseV = (targetCar.baseV || 12) * 1.18 + stars * 0.8;   // a touch faster so it can catch up
     pursuers.push(sp);
@@ -2840,12 +2854,16 @@
     // hear, about a cruiser you're about to SEE in your mirror.)
   }
   function updatePursuers(dt) {
-    const P = CBZ.player;
-    const tgt = (P && P.driving && P._vehicle && !P._vehicle.dead && (g.wanted | 0) >= 3) ? P._vehicle : null;
+    const P = CBZ.player, stars = g.wanted | 0;
+    const pc = (P && P.driving && P._vehicle && !P._vehicle.dead) ? P._vehicle : null;
     for (let i = pursuers.length - 1; i >= 0; i--) {
       const c = pursuers[i];
+      // a drafted PIT car joins at 3★; a police unit that saw you or was hit
+      // by you (A CRUISER IS ITS CREW, below) runs you down from the first star
+      const tgt = pc && (stars >= 3 || (c && c._unitResp && stars >= 1)) ? pc : null;
       if (!c || c.dead || c.player || c._roadblock || c.wreckT > 0 || !tgt) {
-        if (c && !c.dead && !c.player) { c._pursuit = false; c.ai = true; c.reckless = false; c.abandoned = false; }
+        // a unit is let go to updateUnits (it stops and its crew gets out, or it stands down)
+        if (c && !c.dead && !c.player && !c._unitResp) { c._pursuit = false; c.ai = true; c.reckless = false; c.abandoned = false; }
         pursuers.splice(i, 1); continue;
       }
       // steer toward the suspect's rear quarter (the PIT contact point): aim a bit
@@ -2873,6 +2891,243 @@
       c.group.position.set(c.pos.x, 0, c.pos.z);
       c.group.rotation.y = c.heading;
     }
+  }
+
+  // ============================================================
+  //  A CRUISER IS ITS CREW. A patrol unit carries its officers as the seated
+  //  figures (vehicles.js occupancy, police role): cheap, and right until
+  //  something happens to the car. Then they are the police:
+  //   • their eyes count: law.js copWitness asks cityPoliceUnits, so a crime
+  //     in front of a passing cruiser is seen first-hand (wanted.js floor);
+  //   • an attack on the car is an attack on them (cityPoliceUnitHit, called
+  //     by vehicles.js for the player's bullet, blast or ram): reported by
+  //     them on the spot, never through a witness's phone call. Before this
+  //     a cruiser was a car like any other to the law: shooting one or
+  //     ramming one charged nothing at all, and its crew could see nothing,
+  //     because they were never in cityCops for copWitness to ask;
+  //   • the unit answers: bar and siren, then it runs a driving suspect down
+  //     (the pursuit steer above) or stops, and the crew gets out as real
+  //     officers drawn from the force (the figures in the seats leave them).
+  // ============================================================
+  const _unitList = [];          // reused answer for cityPoliceUnits
+  const _responding = [];        // units on a call (bar lit), stepped by updateUnits
+  function isPoliceCar(car) {
+    if (!car || car.player || car.dead) return false;
+    if (car._patrolCar || car._swatVan || car._roadblock || car._unitResp || car.police) return true;
+    const role = CBZ.carServiceRole ? CBZ.carServiceRole(car) : null;
+    return role === "police" || role === "swat";
+  }
+  // officers still sitting in it. 0 = an empty car: a roadblock unit's men are
+  // posted on foot (cityCops, copWitness already asks them), and a unit whose
+  // crew got out is a parked car.
+  function crewIn(car) {
+    if (!car || car.dead || car.player) return 0;
+    if (car._swatVan) {
+      const t = car._swatTeam || []; let n = 0;
+      for (let i = 0; i < t.length; i++) if (t[i] && !t[i].dead && t[i]._swatPassenger === car) n++;
+      return n;
+    }
+    if (!car._crewIn) return 0;
+    if (!car.occ || !CBZ.carOccupantCount) return 1;     // no seat record: the driver the car implies
+    return CBZ.carOccupantCount(car) | 0;
+  }
+  CBZ.cityPoliceUnits = function () {
+    _unitList.length = 0;
+    for (let i = 0; i < _patrolCars.length; i++) { const c = _patrolCars[i]; if (crewIn(c) > 0) _unitList.push(c); }
+    for (let i = 0; i < _responding.length; i++) { const c = _responding[i]; if (_unitList.indexOf(c) < 0 && crewIn(c) > 0) _unitList.push(c); }
+    if (swatVan && _unitList.indexOf(swatVan) < 0 && crewIn(swatVan) > 0) _unitList.push(swatVan);
+    return _unitList;
+  };
+  CBZ.cityPoliceUnitCrew = crewIn;
+  // the crew saw a crime (wanted.js crime() -> copWitness found this car)
+  CBZ.cityPoliceUnitSaw = function (car) { if (econ()) unitRespond(car, true); };
+
+  // THE PLAYER HIT A POLICE CAR. kind: "ram" (amount = the crash severity,
+  // closing speed scaled by mass, vehicles.js carCrash) | "shot" | "blast".
+  // Returns true when the car was a police car (vehicles.js then charges no
+  // civilian crime for the same contact).
+  CBZ.cityPoliceUnitHit = function (car, kind, amount) {
+    if (!econ() || !isPoliceCar(car)) return false;
+    const P = CBZ.player;
+    if (!P || P.dead || !CBZ.cityCrime) return true;
+    // the sitting President's crimes go to the scandal ladder (wanted.js
+    // report), and his police do not turn out on him
+    const pres = !!(CBZ.isSittingPresident && CBZ.isSittingPresident(P.pos.x, P.pos.z));
+    const crew = crewIn(car), now = CBZ.now || 0;
+    if (kind === "ram") {
+      const CR = CBZ.cityCrashTune || { carHard: 14, carCatastrophic: 30 };
+      const sev = +amount || 0;
+      // under ~10 mph closing it is paint on a bumper, not a crime (the sim's
+      // speed unit is ~2.4 mph; carHard is real body damage)
+      if (sev < 4) return true;
+      const tier = sev >= CR.carCatastrophic ? 3 : sev >= CR.carHard ? 2 : 1;
+      // one contact can fire the crash pass on consecutive frames: one report,
+      // unless the next hit is the harder one
+      if (now - (car._unitRamT || -1e9) < 1500 && tier <= (car._unitRamTier | 0)) return true;
+      car._unitRamT = now; car._unitRamTier = tier;
+      const type = tier === 3 ? "assault-officer" : tier === 2 ? "ramming-police" : "police-vehicle";
+      const amt = tier === 3 ? 90 : tier === 2 ? 70 : 40;
+      if (crew > 0) {
+        // they felt it and they are looking at the car that did it
+        CBZ.cityCrime(amt, { instant: true, law: true, type: type, x: P.pos.x, z: P.pos.z });
+        if (!pres) unitRespond(car, true);
+      } else {
+        // an empty unit: whoever saw it says so (an officer posted by it, a passer-by)
+        CBZ.cityCrime(amt, { type: type, x: P.pos.x, z: P.pos.z });
+      }
+      return true;
+    }
+    // a round or a blast into an EMPTY police car is the gunfire's own crime
+    // ("shots-fired", or the ordnance's report): nobody in it to be assaulted
+    if (crew <= 0) return true;
+    if (!pres) g._copsFiredUponT = now;         // fired on: the response comes in hot (hunt branch)
+    car._unitFiredT = now;
+    // A round tells them where it came from. Close enough to put a face on the
+    // shooter, with nothing solid between: it is a shooting at police, reported
+    // by the men shot at. Out of sight (a roof two blocks off), they stop, get
+    // out and look for him; the gunfire itself went out as "shots-fired".
+    const L = CBZ.cityLaw;
+    const seen = !!(L && L.unitSees && L.unitSees(car, P.pos.x, P.pos.z, kind === "blast" ? 60 : 90, true));
+    if (seen && now - (car._unitShotT || -1e9) > 1200) {
+      car._unitShotT = now;                     // a burst is one report
+      CBZ.cityCrime(70, { instant: true, law: true, type: "assault-officer", x: P.pos.x, z: P.pos.z });
+    }
+    if (!pres) unitRespond(car, seen);
+    return true;
+  };
+
+  function unitRespond(car, seen) {
+    if (!car || car.dead || car.player) return;
+    if (car._swatVan) return;                   // the van is already coming for you (maintainSwatVan)
+    let r = car._unitResp;
+    if (!r) {
+      r = car._unitResp = { phase: "", t: 0, flashT: (car._rbBar && car._rbBar.phase) ? 0.12 : 0, seen: false, at: null, crew: null, lane: false };
+      _responding.push(car);
+      if (CBZ.cityWakeCar) { try { CBZ.cityWakeCar(car); } catch (e) {} }
+      if (CBZ.sfxAt) CBZ.sfxAt("siren", car.pos.x, car.pos.z);
+    }
+    r.seen = r.seen || !!seen;
+    const P = CBZ.player;
+    if (P && P.pos) r.at = { x: P.pos.x, z: P.pos.z };   // where it came from
+    if (r.phase === "out" || crewIn(car) <= 0) return;
+    const pc = P && P.driving && P._vehicle && !P._vehicle.dead ? P._vehicle : null;
+    if (pc && r.seen && (g.wanted | 0) >= 1) { if (r.phase !== "pursue") unitPursue(car, pc); }
+    else if (r.phase !== "stop") unitStop(car);
+  }
+  function unitPursue(car, tgt) {
+    const r = car._unitResp;
+    if (pursuers.indexOf(car) < 0) {
+      if (pursuers.length >= 4) { unitStop(car); return; }   // the chase's own cap
+      pursuers.push(car);
+    }
+    r.phase = "pursue"; r.t = 0;
+    car._pursuit = true; car.ai = false; car.reckless = true; car.abandoned = false; car._pullHoldT = 0;
+    car.baseV = Math.max(car.baseV || 0, 15, (tgt.baseV || 12) * 1.18 + (g.wanted | 0) * 0.8);
+  }
+  function unitStop(car) {
+    const r = car._unitResp;
+    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
+    r.phase = "stop"; r.t = 0;
+    car._pursuit = false; car.reckless = false;
+    // on its lane the lane AI brakes it like any driver with his foot down
+    // (the hold pullout.js uses); off the road after a chase it brakes where
+    // it is, straight on
+    r.lane = !!(car.ai && car.road);
+  }
+  function unitStandDown(car) {
+    const i = _responding.indexOf(car); if (i >= 0) _responding.splice(i, 1);
+    const pi = pursuers.indexOf(car); if (pi >= 0) pursuers.splice(pi, 1);
+    if (car._rbBar && CBZ.emergencyKit) CBZ.emergencyKit.dark(car._rbBar);
+    const r = car._unitResp; car._unitResp = null;
+    if (!car.dead && !car.player && r && r.phase !== "out") {
+      // never got out: back on the beat at the patrol pace, from wherever the chase left it
+      car._pursuit = false; car.reckless = false; car.ai = true; car.abandoned = false;
+      if (r.phase === "pursue" || !r.lane) car.road = null;     // the lane keeper re-snaps it
+      car.baseV = (TRP().cruise ? TRP().cruise[0] : 7) + 2.5;
+    }
+  }
+  // THE CREW GETS OUT: the seated figures leave the seats and the same number
+  // of officers stand at the doors, drawn from the force like any response.
+  function crewOut(car) {
+    const r = car._unitResp, A = arenaW();
+    const n = Math.max(1, Math.min(4, crewIn(car)));
+    car.v = 0; car.vx = 0; car.vz = 0; car.ai = false; car._pullHoldT = 0; car._pursuit = false;
+    car._crewIn = false;
+    if (CBZ.carOccupancyClear) { try { CBZ.carOccupancyClear(car); } catch (e) {} }
+    // a parked police car now: still the department's (taking it is the 3★
+    // cruiser theft), off the patrol roster so the beat refills, and left where
+    // it stopped (it slides when hit; vehicles.js retires it like any left car)
+    car.police = true; car.abandoned = true;
+    const pi = _patrolCars.indexOf(car); if (pi >= 0) _patrolCars.splice(pi, 1);
+    car._patrolCar = false;
+    r.phase = "out"; r.t = 0; r.crew = [];
+    if (!A) return;
+    const h = car.heading || 0, fx = Math.sin(h), fz = Math.cos(h), rx = Math.cos(h), rz = -Math.sin(h);
+    const hw = ((car.dims && car.dims.width) || 2) * 0.5 + 0.55;
+    const hunt = r.seen && (g.wanted | 0) >= 1;
+    for (let k = 0; k < n; k++) {
+      const side = (k & 1) ? 1 : -1, back = (k >> 1) * 1.1;
+      const x = car.pos.x + rx * side * hw + fx * (0.35 - back), z = car.pos.z + rz * side * hw + fz * (0.35 - back);
+      const cop = makeCop(x, z, false, false);
+      cop._force = true; if (forcePool > 0) forcePool--;
+      cop._unitCar = car;
+      if (car.pos.y) cop.pos.y = car.pos.y;
+      A.root.add(cop.group);
+      CBZ.cityCops.push(cop);
+      r.crew.push(cop);
+      if (hunt && CBZ.cityCopSawCrime) CBZ.cityCopSawCrime(cop);
+      else if (r.at) goSearch(cop, r.at);
+    }
+  }
+  // a unit off the lane AI rolling to a stop along its heading, against the
+  // same wall contract the pursuit steer uses
+  function coast(car, dt, decel) {
+    car.v = Math.max(0, (car.v || 0) - decel * dt);
+    if (car.v <= 0) return;
+    car.pos.x += Math.sin(car.heading || 0) * car.v * dt;
+    car.pos.z += Math.cos(car.heading || 0) * car.v * dt;
+    if (CBZ.cityCollideVehicle) CBZ.cityCollideVehicle(car);
+    if (car.group) { car.group.position.x = car.pos.x; car.group.position.z = car.pos.z; }
+  }
+  function updateUnits(dt) {
+    for (let i = _responding.length - 1; i >= 0; i--) {
+      const car = _responding[i], r = car && car._unitResp;
+      if (!r || car.dead || car._exploded || car.player || CBZ.cityCars.indexOf(car) < 0) { if (car) unitStandDown(car); else _responding.splice(i, 1); continue; }
+      r.t += dt;
+      if (car._rbBar && CBZ.emergencyKit) { r.flashT += dt; CBZ.emergencyKit.flash(car._rbBar, r.flashT); }
+      if (r.phase === "pursue") {
+        if (pursuers.indexOf(car) >= 0) continue;
+        // updatePursuers let it go: it hit something (a PIT is a crash too),
+        // you left your car, or the stars went
+        if (car.wreckT > 0) {                           // shaken by the hit: it rides it out (ai=false: nobody else steps it)
+          car.wreckT = Math.max(0, car.wreckT - dt);
+          coast(car, dt, 9);
+          continue;
+        }
+        const P = CBZ.player, live = (g.wanted | 0) >= 1 && P && !P.dead;
+        const pc = live && P.driving && P._vehicle && !P._vehicle.dead ? P._vehicle : null;
+        if (pc && (car.crumple || 0) < 0.6 && !car._smoking && !car._onFire && crewIn(car) > 0) { unitPursue(car, pc); continue; }
+        if (live) { car.ai = false; unitStop(car); r.lane = false; }
+        else { unitStandDown(car); continue; }
+      }
+      if (r.phase === "stop") {
+        if (r.lane && r.t > 5) r.lane = false;          // a lane that will not let it stop: brake where it is
+        if (r.lane && car.ai && car.road) car._pullHoldT = 0.5;
+        else { car.ai = false; coast(car, dt, 8); }     // ~0.8 g on the brakes
+        if ((car.v || 0) <= 0.4) crewOut(car);
+        continue;
+      }
+      if (r.phase === "out") {
+        // the bar runs while its officers are on the job; then it goes dark
+        let busy = false;
+        for (let k = 0; k < r.crew.length; k++) { const c = r.crew[k]; if (c && !c.dead && !c.giveUp && CBZ.cityCops.indexOf(c) >= 0) { busy = true; break; } }
+        if (!busy || ((g.wanted | 0) === 0 && r.t > 30)) unitStandDown(car);
+      }
+    }
+  }
+  function unitsReset() {
+    for (let i = 0; i < _responding.length; i++) if (_responding[i]) _responding[i]._unitResp = null;
+    _responding.length = 0; _unitList.length = 0;
   }
 
   // ============================================================
@@ -3968,6 +4223,7 @@
 
     updateChopper(dt);
     updatePursuers(dt);
+    updateUnits(dt);
     rbUpdate(dt);
     updateSwatVan(dt);
     updateGunStop(dt);

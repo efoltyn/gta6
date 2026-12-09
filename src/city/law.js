@@ -745,6 +745,9 @@
   L.hookReports = hookReports;
 
   // ---- a cop who SAW the crime (instant radio) — brain perception, not a flat radius
+  // Officers riding in a cruiser are not actors in cityCops (police.js keeps
+  // the patrol crew as the seated figures until they get out), so the car is
+  // asked as their eyes: they look out through the glass, not out the back.
   L.copWitness = function (x, z) {
     const cops = CBZ.cityCops || [];
     for (let i = 0; i < cops.length; i++) {
@@ -752,7 +755,25 @@
       if (!c || c.dead || c._airPilot || c._swatPassenger) continue;
       if (L.seesPoint(c, x, z, 30)) return c;
     }
+    const units = CBZ.cityPoliceUnits ? CBZ.cityPoliceUnits() : null;
+    if (units) for (let i = 0; i < units.length; i++) if (L.unitSees(units[i], x, z, 30)) return units[i];
     return null;
+  };
+  // A CREW'S EYES: an officer's head in the front seats, ~1.2 m up. He sees
+  // ahead and out of both side windows (±115° of the car's heading); behind
+  // the car is the mirrors and the cage, which is to say not much. `wide`
+  // (a crew that was just hit and is looking for who did it) drops the cone.
+  const UNIT_EYE_Y = 1.25, UNIT_COS = Math.cos(115 * Math.PI / 180);
+  L.unitSees = function (car, x, z, range, wide) {
+    if (!car || !car.pos || car.dead) return false;
+    const dx = x - car.pos.x, dz = z - car.pos.z, d2 = dx * dx + dz * dz;
+    if (d2 > range * range) return false;
+    if (d2 > 4 && !wide) {
+      const d = Math.sqrt(d2), h = car.heading || 0;
+      if ((Math.sin(h) * dx + Math.cos(h) * dz) / d < UNIT_COS) return false;
+    }
+    if (!CBZ.clearLineOfFire) return true;
+    try { return CBZ.clearLineOfFire(car.pos.x, (car.pos.y || 0) + UNIT_EYE_Y, car.pos.z, x, 1.0, z); } catch (e) { return true; }
   };
 
   // ============================================================

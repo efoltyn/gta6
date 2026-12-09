@@ -582,12 +582,12 @@
       CBZ.city && CBZ.city.addRespect(1);
     } else {
       if (CBZ.citySayTopic) CBZ.citySayTopic(c, "copNo", { force: true });
-      CBZ.cityCrime && CBZ.cityCrime(40, { instant: true, x: c.pos.x, z: c.pos.z, type: "lying-to-police" });
+      CBZ.cityCrime && CBZ.cityCrime(40, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "lying-to-police" });
       if (c) c.retarget = 0;        // lock straight onto you
     }
   }
   function copAssault(c) {
-    CBZ.cityCrime && CBZ.cityCrime(70, { instant: true, x: c.pos.x, z: c.pos.z, type: "assault-officer" });
+    CBZ.cityCrime && CBZ.cityCrime(70, { instant: true, law: true, x: c.pos.x, z: c.pos.z, type: "assault-officer" });
     attack(c);
   }
 

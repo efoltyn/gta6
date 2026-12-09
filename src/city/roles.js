@@ -270,7 +270,7 @@
     if (d.kind === "heat" && ((g.wanted | 0) >= 3 ? 0.5 : 0.85) < Math.random()) {
       p._bribeBurned = true;
       say(p, "You're trying to buy me? Hands where I can see them.");
-      if (CBZ.cityCrime) CBZ.cityCrime(40, { instant: true, x: p.pos.x, z: p.pos.z, type: "lying-to-police" });
+      if (CBZ.cityCrime) CBZ.cityCrime(40, { instant: true, law: true, x: p.pos.x, z: p.pos.z, type: "lying-to-police" });
       p.curTarget = pa(); p.retarget = 0;
       return;
     }
