@@ -681,7 +681,13 @@
           const heldGun = a._weaponProp && a._weaponProp.visible && !a._weaponProp.userData.weaponMelee ? a._weaponProp : null;
           const weaponOwnsArm = a.armed && heldGun && (isCity || gunPosed);
           const heldBoth = !weaponOwnsArm && heldGun && CBZ.gunHold && CBZ.gunHold.ready(a.char, heldGun, true);
-          if (!weaponOwnsArm && !heldBoth) {
+          /* NO GUN, NO GUN ARM. In the city an armed body squaring up has
+             his gun DRAWN by the discipline (actorweapons.js: poseAimBack is
+             an "aimed-at" reason) and the weapon pass owns both arms from
+             the frame it shows. Until then the hand is empty, and levelling
+             an empty fist at the player was the "weird arms when they don't
+             have a gun": a man pointing his knuckles, gun still on his belt. */
+          if (!weaponOwnsArm && !heldBoth && (heldGun || !isCity)) {
             armWant = 1; armRate = 14;
             armTgtR = AIM_ARM; armTgtL = AIM_ARM * 0.5; armElb = 0;
           }
@@ -960,7 +966,15 @@
             r.hyOff = r.aimY * r.aimK;                                  // head turned onto the mark
             if (neck) r.nkOff += r.aimP * r.aimK;
             r.byOff += r.aimY * 0.3 * r.aimK;                           // shoulders open toward it
-            if (gunArm) {                                               // only while actorweapons assigned the arm this frame
+            /* NOT ON A LOWERED GUN. In the city a disciplined body's gun arm is
+               the gun discipline's (actorweapons poseList: low ready or the
+               raise blend) and, once the gun is up, the elevation onto the mark
+               is city/combat.js's (order 90.5, hard-set from the same chest
+               point the rounds use). This add only ever landed on the frames
+               neither owned it: a pistol at LOW READY, hanging from the walk,
+               swung up toward a mark a floor above and back down as the mark
+               came in and out of range. The head and shoulders still track. */
+            if (gunArm && !(isCity && a._gd)) {                         // only while actorweapons assigned the arm this frame
               if (parts.ra) parts.ra.rotation.x += r.aimA * r.aimK;
               if (parts.la && CBZ.holds && CBZ.holds.hands(a._weaponProp, { view: "tp" }) >= 2)
                 parts.la.rotation.x += r.aimA * r.aimK;                 // support hand rides the long gun up/down

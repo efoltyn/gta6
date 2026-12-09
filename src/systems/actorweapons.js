@@ -2242,7 +2242,21 @@
     const want = Math.atan2(dx, dz);
     let d = (want - actor.group.rotation.y) % (Math.PI * 2);
     if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2;
-    if (Math.abs(d) <= ON_MARK) { actor._offMarkAt = 0; return true; }
+    if (Math.abs(d) <= ON_MARK) {
+      actor._offMarkAt = 0;
+      /* THE ROUND GOES WHEN THE GUN IS UP. A drawn gun at low ready is raised
+         first (poseList's blend, ~0.16 s): the shot, its flash and its tracer
+         leave a gun pointed at the man, not one still coming up off the leg.
+         Only while it IS coming up: a gun held low on purpose (a wall in the
+         way, a challenge) is not raised by the blend, and the shot path is
+         what clears those (city/combat.js's muzzle test), so it never waits. */
+      const up = actor.isPlayer ? null : GD.raised(actor);
+      if (up != null && up < 0.9) {
+        GD.trigger(actor, "fired", 3);
+        if (GD.aiming(actor)) return false;
+      }
+      return true;
+    }
     // real time, not calls: a cop asks once per shot cycle, a ped every few frames
     const t = GD.now() || 0;            // seconds (the draw ledger clock)
     if (!actor._offMarkAt || t - (actor._offMarkLast || 0) > 0.5) actor._offMarkAt = t;
@@ -2276,7 +2290,28 @@
     }
     const ch = actor.char;
     if (!ch || !ch.parts) return;
-    setReadyPose(ch, actor._weaponProp || syncActorWeapon(actor));
+    const prop = actor._weaponProp || syncActorWeapon(actor);
+    /* THE ARM AS THE WALK HAD IT. The ready pose goes on here so the muzzle
+       the shot leaves from (and combat.js's wall test from it) is the aimed
+       one. A body whose gun the discipline then holds LOW this frame (a wall
+       in the way, not on the mark yet) used to keep this raised arm anyway,
+       for that frame only, since a pistol's low ready leaves the arm to the
+       walk: every shot attempt from behind a wall popped the arm up and back
+       (and animChar, when it ran after the shot path, eased down from the
+       raised arm instead of from where the arm really was). The arm as it
+       stood is kept here (first call of the frame) and poseList puts it back
+       before it poses the gun low or blends it up: the shot path's pose
+       never stays on a gun the discipline is not holding on the mark. */
+    if (prop && actor._gd && !actor.isPlayer && ch.parts.ra && ch.parts.la) {
+      const S = actor._preAim || (actor._preAim = newSnap());
+      if (S.t !== CBZ.now) {
+        snapArms(ch, prop, S); S.t = CBZ.now;
+        // it is the walk's arm if the walk already posed it this frame, or if
+        // the gun ended last frame all the way low (then the arm WAS the walk's)
+        S.walk = ch._animAt === CBZ.now || !(actor._gd.aimW > 0);
+      }
+    }
+    setReadyPose(ch, prop);
   }
 
   // hold the gun FORWARD at chest height (not dangling at the hip). The right arm
@@ -2443,6 +2478,9 @@
     function sense(a) {
       const dw = a._drawWhy;
       if (dw && dw.why && !(dw.target && dw.target.dead)) trigger(a, dw.why);
+      // squared up in a stand-off (a gun levelled at him, a brain's "aim"
+      // posture, the ladder's draw): the gun he levels back is in his hand
+      if (a.poseAimBack) trigger(a, "aimed-at");
       const g = CBZ.game || {};
       const stars = g.wanted | 0;
       if (a.kind === "cop" || a.swat) {
@@ -2457,8 +2495,16 @@
       }
       const r = a.rage;
       if (r && !r.dead && r.pos && a.state === "fight") {
-        const dx = r.pos.x - a.pos.x, dz = r.pos.z - a.pos.z;
-        if (dx * dx + dz * dz < 60 * 60) trigger(a, "assault", 2);
+        const dx = r.pos.x - a.pos.x, dz = r.pos.z - a.pos.z, d2 = dx * dx + dz * dz;
+        /* A FIGHTER WHO SEES HIS MAN HOLDS THE GUN ON HIM, like an officer on
+           a seen suspect ("target" above). On "assault" alone the aim lived
+           only 1.6 s past each shot, so a gunman between bursts (the shooter
+           token is somebody else's, a peek, a reposition) dropped to low
+           ready and threw the gun back up on the next round: the arm pumping
+           up and down through a whole firefight. `sees` is combat_iq's LOS
+           (aiTactics.updateLOS); a sprint to new cover still carries low. */
+        const onMark = a.sees === true && !a._gunLowered && d2 < 45 * 45 && !((a.speed || 0) > 3.2);
+        if (d2 < 60 * 60) trigger(a, onMark ? "target" : "assault", onMark ? 3 : 2);
       }
     }
     function tick(a, dt) {
@@ -2509,6 +2555,14 @@
       const r = a && a._gd;
       return !!(r && r.lv >= 2 && T - r.aimT < 1.6 && !a._gunLowered && !a._losBlocked);
     }
+    // how far up his gun is (poseList's blend, 0 low .. 1 on the mark); null
+    // when the city pose pass has not posed this body lately (culled, far on a
+    // phone, another game): nothing may wait on a blend that is not running
+    function raised(a) {
+      const r = a && a._gd;
+      if (!r || r.aimW == null || !(T - (r.poseT || -1e9) < 0.25)) return null;
+      return r.aimW;
+    }
     // police.js puts a gun on the belt only once the discipline has stood down
     function mayHolster(a) { const r = a && a._gd; return !r || r.lv < 2; }
     function clock(dt) { T += dt; }
@@ -2522,7 +2576,7 @@
       }
       return out;
     }
-    return { trigger, reason, sense, tick, drawn, aiming, mayHolster, clock, audit, rec, exempt, sameSide,
+    return { trigger, reason, sense, tick, drawn, aiming, raised, mayHolster, clock, audit, rec, exempt, sameSide,
       log: function () { return ring.slice(); }, LV: LV, now: function () { return T; } };
   })();
   CBZ.gunDiscipline = GD;
@@ -2604,20 +2658,104 @@
       // mark. Holstering is a visibility flip (the prop stays on its socket).
       GD.sense(a);
       const r = GD.tick(a, dt);
+      const ch = a.char;
       if (r.lv < 2) {
+        r.aimW = 0;
+        // back on the belt: he takes up the stance he was posted in again
+        if (r.heldPose) { if (ch && !ch.pose) ch.pose = r.heldPose; r.heldPose = null; }
         if (a._weaponProp && a._weaponProp.visible) a._weaponProp.visible = false;
         gripHand(a, null);
         continue;
       }
+      /* A DRAWN GUN UNFOLDS THE ARMS. A posted guard stands in a held pose
+         (occupy.js posts security, soldiers, agents and bouncers with
+         "foldarms"; animChar applies it whenever he is not walking). A pistol
+         at low ready leaves the arm to the animation, so a guard who stopped
+         in a fight folded his gun arm across his chest, the walk swung it
+         back out the moment he moved, and the fold snapped it in again when
+         he stopped: the gun hand jumping 30-70 cm a frame. A man with his gun
+         out is not standing with his arms folded: the held pose is put aside
+         while it is out and taken up again when it goes away. */
+      if (ch && ch.pose && CBZ.charPoses && CBZ.charPoses[ch.pose]) { r.heldPose = ch.pose; ch.pose = null; }
       // ATTACH + show the drawn gun right here if it isn't already (self-heal):
       // syncActorWeapon early-returns when the prop is already attached with
       // the right id, only rebuilding when the weapon changed.
       const prop = syncActorWeapon(a);
       if (!prop) continue;
-      if (GD.aiming(a) || (prop.userData && prop.userData.weaponMelee)) setReadyPose(a.char, prop);
-      else setLowReady(a, prop);
+      raiseOrLower(a, r, prop, GD.aiming(a) || !!(prop.userData && prop.userData.weaponMelee), dt);
       bipodFromPosture(a, prop, dt);
     }
+  }
+  /* THE GUN COMES UP, IT DOES NOT TELEPORT. Low ready (the gun in the hanging
+     hand, muzzle down) and the ready pose (both hands up on the mark) were two
+     hard-set poses picked fresh each frame, so every change of the aim reason
+     moved the gun hand 50-75 cm in a single frame: a fighter's arm snapping up
+     and down through a firefight. A person brings a pistol from the leg to the
+     eye in about a sixth of a second and lowers it a little slower. So each
+     body carries how far up his gun is (r.aimW, 0 low .. 1 on the mark) and the
+     arms are a blend of the two poses he is between, every joint the ready
+     solve writes taken from where the low ready had it toward where the aim
+     puts it. The aim end is the PITCHED ready (city/combat.js keeps the
+     elevation onto the target in a._aimElevCur and owns the arm once the gun
+     is fully up), so a gun lowering off a man on a balcony comes down from
+     where it pointed, not from flat. */
+  const RAISE_S = 0.16, LOWER_S = 0.32;
+  function newSnap() {
+    return {
+      raQ: new THREE.Quaternion(), raP: new THREE.Vector3(), raLQ: new THREE.Quaternion(),
+      laQ: new THREE.Quaternion(), laP: new THREE.Vector3(), laLQ: new THREE.Quaternion(),
+      hrQ: new THREE.Quaternion(), hrP: new THREE.Vector3(), hlQ: new THREE.Quaternion(), hlP: new THREE.Vector3(),
+      pQ: new THREE.Quaternion(), pP: new THREE.Vector3(), bodyY: 0, t: -1,
+    };
+  }
+  const _sn = newSnap();
+  const _snT = new THREE.Quaternion();
+  function capOf(part) { const c = part && part.userData && part.userData.cap; return c && c.userData && c.userData.fit ? c : null; }
+  function snapArms(ch, prop, S) {
+    S = S || _sn;
+    const P = ch.parts, hr = capOf(P.ra), hl = capOf(P.la);
+    S.raQ.copy(P.ra.quaternion); S.raP.copy(P.ra.position); S.raLQ.copy(P.ra.userData.low ? P.ra.userData.low.quaternion : P.ra.quaternion);
+    S.laQ.copy(P.la.quaternion); S.laP.copy(P.la.position); S.laLQ.copy(P.la.userData.low ? P.la.userData.low.quaternion : P.la.quaternion);
+    if (hr) { S.hrQ.copy(hr.quaternion); S.hrP.copy(hr.position); }
+    if (hl) { S.hlQ.copy(hl.quaternion); S.hlP.copy(hl.position); }
+    S.pQ.copy(prop.quaternion); S.pP.copy(prop.position);
+    S.bodyY = ch.body ? ch.body.rotation.y : 0;
+  }
+  function mixQ(q, from, w) { _snT.copy(q); q.copy(from).slerp(_snT, w); }
+  function mixArms(ch, prop, w, S) {
+    S = S || _sn;
+    const P = ch.parts, hr = capOf(P.ra), hl = capOf(P.la);
+    mixQ(P.ra.quaternion, S.raQ, w); P.ra.position.lerpVectors(S.raP, P.ra.position, w);
+    if (P.ra.userData.low) mixQ(P.ra.userData.low.quaternion, S.raLQ, w);
+    mixQ(P.la.quaternion, S.laQ, w); P.la.position.lerpVectors(S.laP, P.la.position, w);
+    if (P.la.userData.low) mixQ(P.la.userData.low.quaternion, S.laLQ, w);
+    if (hr) { mixQ(hr.quaternion, S.hrQ, w); hr.position.lerpVectors(S.hrP, hr.position, w); }
+    if (hl) { mixQ(hl.quaternion, S.hlQ, w); hl.position.lerpVectors(S.hlP, hl.position, w); }
+    mixQ(prop.quaternion, S.pQ, w); prop.position.lerpVectors(S.pP, prop.position, w);
+    if (ch.body) ch.body.rotation.y = S.bodyY + (ch.body.rotation.y - S.bodyY) * w;
+  }
+  // the aim end of the blend: the ready pose, pitched where combat.js has it
+  function aimEnd(a, prop) {
+    const e = a._aimElevCur || 0;
+    if (e && GH.pitchNpc(a.char, prop, e)) return;
+    setReadyPose(a.char, prop);
+  }
+  function raiseOrLower(a, r, prop, up, dt) {
+    const ch = a.char;
+    if (r.aimW == null || r.lv0 !== r.outAt) { r.aimW = 0; r.lv0 = r.outAt; }   // a fresh draw comes out low
+    r.aimW = up ? Math.min(1, r.aimW + dt / RAISE_S) : Math.max(0, r.aimW - dt / LOWER_S);
+    r.poseT = GD.now();
+    const w = r.aimW;
+    if (w >= 1) { aimEnd(a, prop); return; }
+    // a shot path raised this arm for its muzzle test this frame (actorAimAt):
+    // the low end is the arm as the walk had it, not that raised one
+    const S0 = a._preAim;
+    if (S0 && S0.t === CBZ.now && S0.walk && ch && ch.parts && ch.parts.ra && ch.parts.la) mixArms(ch, prop, 0, S0);
+    setLowReady(a, prop);
+    if (w <= 0 || !ch || !ch.parts || !ch.parts.ra || !ch.parts.la) return;
+    snapArms(ch, prop);
+    aimEnd(a, prop);
+    mixArms(ch, prop, w * w * (3 - 2 * w));
   }
   if (CBZ.onUpdate) CBZ.onUpdate(36, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;

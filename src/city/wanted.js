@@ -1578,6 +1578,7 @@
           _copHands.face = Math.atan2(f.x - cop.pos.x, f.z - cop.pos.z);
           CBZ.moves.step(m, cop.pos, cop.group.rotation.y, f.x, f.z, _copHands, dt);
           cop.group.rotation.y = m.yaw;
+          if (CBZ.moves.feet) CBZ.moves.feet(cop, cop.pos, dt);   // on the floor he walks on
           cop.group.position.set(cop.pos.x, cop.pos.y || 0, cop.pos.z);
           if (CBZ.animChar && cop.char) CBZ.animChar(cop.char, m.gs, dt);
         }
@@ -1787,6 +1788,7 @@
         _copHands.face = Math.atan2(dx, dz);
         CBZ.moves.step(m, cop.pos, cop.group.rotation.y, P.pos.x, P.pos.z, _copHands, dt);
         cop.group.rotation.y = m.yaw;
+        if (CBZ.moves.feet) CBZ.moves.feet(cop, cop.pos, dt);
         cop.group.position.set(cop.pos.x, cop.pos.y || 0, cop.pos.z);
         if (CBZ.animChar && cop.char) CBZ.animChar(cop.char, m.gs, dt);
         cop.speed = 0;
@@ -2311,6 +2313,7 @@
       CBZ.moves.step(m, cop.pos, cop.group.rotation.y, x, z, _copWalk, dt);
       cop.group.rotation.y = m.yaw;
     } else if (want != null) cop.group.rotation.y = CBZ.moves.face(m, cop.group.rotation.y, want, dt);
+    if (CBZ.moves.feet) CBZ.moves.feet(cop, cop.pos, dt);
     cop.group.position.set(cop.pos.x, cop.pos.y || 0, cop.pos.z);
     if (cop.target && cop.target.set) cop.target.set(cop.pos.x, 0, cop.pos.z);
     cop.speed = 0;

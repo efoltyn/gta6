@@ -1004,18 +1004,37 @@
     if (!a._weaponProp || !a._weaponProp.visible) return false;
     if (a._holstered || a._gunLowered || a._gunHidden) return false;
     if (a._gd && CBZ.gunDiscipline && !CBZ.gunDiscipline.aiming(a)) return false;   // low ready: poseList owns the arm
+    // coming up / going down: poseList's raise blend owns the arm until the gun is fully on the mark
+    if (blending(a)) return false;
     if (a.surrender || (a.surrenderT || 0) > 0 || a.char.surrender || a.char.handsUp) return false;
     if (a.restraint) return false;   // wrists zip-tied behind the back (restrain.js) — never lift the gun arm
     const ph = a._phys;
     if (ph && (ph.down > 0 || ph.air || ph.heldBy)) return false;   // ragdolling — body.js owns the limbs
     return true;
   }
+  function blending(a) {
+    const up = CBZ.gunDiscipline && CBZ.gunDiscipline.raised ? CBZ.gunDiscipline.raised(a) : null;
+    return up != null && up > 0 && up < 1;
+  }
   // desired arm-pitch delta (rad, negative = barrel up) toward the aim target —
   // the SAME chest point the ballistics use (1.5 player / 1.3 NPC), solved from
   // the actual shoulder world height so slopes/rooftops elevate correctly.
-  function computeArmC(a) {
+  // what the gun is held on: the man he last shot at, else the man he is
+  // fighting (between shots, or while another man of his crew holds the
+  // shooter token, the gun stays on his enemy instead of dropping to flat)
+  function aimTargetOf(a) {
     const t = a._aimTgt;
-    if (!t || !t.pos || t.dead || (a._aimTgtT || 0) <= 0) return 0;
+    if (t && t.pos && !t.dead && (a._aimTgtT || 0) > 0) return t;
+    const r = a.rage;
+    if (r && !r.dead && r.pos && a.pos && a.state === "fight") {
+      const dx = r.pos.x - a.pos.x, dz = r.pos.z - a.pos.z;
+      if (dx * dx + dz * dz < 60 * 60) return r;
+    }
+    return null;
+  }
+  function computeArmC(a) {
+    const t = aimTargetOf(a);
+    if (!t) return 0;
     const hd = Math.hypot(t.pos.x - a.pos.x, t.pos.z - a.pos.z) || 0.001;
     const ty = (t.pos.y || 0) + (t.isPlayer ? 1.05 : 0.91);  // target chest height × HUMAN_SCALE (was 1.5 / 1.3)
     let armC = -Math.atan2(ty - ((a.pos.y || 0) + AIM_SHOULDER_Y), hd);
@@ -1030,13 +1049,11 @@
   // reactions.js's elevation and idle armed peds keep poseList's flat pose.
   function applyAimPose(a, dt) {
     if (!CBZ.CONFIG.NPC_AIM_V2) return;
-    if (!poseEligible(a)) { a._aimElevCur = 0; return; }
-    const engaged = a._aimTgt && (a._aimTgtT || 0) > 0;
+    // (mid-blend the elevation is KEPT: poseList blends toward the ready pose
+    // pitched by it, so a gun lowering off a raised mark comes down from there)
+    if (!poseEligible(a)) { if (!blending(a)) a._aimElevCur = 0; return; }
+    const engaged = !!aimTargetOf(a);
     if (!engaged && Math.abs(a._aimElevCur || 0) < 0.002) { a._aimElevCur = 0; return; }
-    // disengaged but still ENRAGED → reactions.js's own aim-presence term
-    // (order 89, rage actors only) is already at full value under our write —
-    // hand the arm straight back to it instead of decaying over its head.
-    if (!engaged && a.rage && !a.rage.dead && a.rage.pos) { a._aimElevCur = 0; return; }
     if (dt > 0) {
       const want = computeArmC(a);
       const k = 1 - Math.pow(AIM_DAMP, dt);

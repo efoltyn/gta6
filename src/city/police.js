@@ -4328,7 +4328,7 @@
     const CN = CBZ.cityNav;
     if (CN && CN.contextSteer && gd > 1.2) {
       const psx = c._steerX || 0, psz = c._steerZ || 0;
-      const out = CN.contextSteer(c.pos.x, c.pos.z, hx, hz, null, 0, psx, psz, _copSteer, 1);
+      const out = CN.contextSteer(c.pos.x, c.pos.z, hx, hz, null, 0, psx, psz, _copSteer, 1, c.pos.y || 0);   // the walls of HIS storey
       if (out && (out.x || out.z)) { c._steerX = out.x; c._steerZ = out.z; hx = out.x; hz = out.z; }
     } else { c._steerX = 0; c._steerZ = 0; }
     Mv.step(m, c.pos, c.group.rotation.y, c.pos.x + hx * 4, c.pos.z + hz * 4, _copStep, dt);
@@ -4408,13 +4408,18 @@
   function finalizeMove(c) {
     // a crossing taken back by the net before the push-out (systems/bodymove.js)
     if (CBZ.bodyNet) CBZ.bodyNet.settle(c);
-    if (CBZ.collide) CBZ.collide(c.pos, COP_R, c.pos.y, c.pos.y + 1.7);
+    // feet clearance is the player's and every ped's (CBZ.moves.FEET_CLEAR):
+    // a kerb, a stylobate or a lobby slab is stepped onto, not a wall
+    const clr = (CBZ.moves && CBZ.moves.FEET_CLEAR) || 0.42;
+    if (CBZ.collide) CBZ.collide(c.pos, COP_R, c.pos.y + clr, c.pos.y + 1.7);
     { const AW = arenaW(); if (AW) AW.clampToCity(c.pos, COP_R); }
-    // Gang City's street is its datum; an island is hills, steps and floors:
-    // there an officer stands on the ground under him (CBZ.moves' feet, the
-    // player's own rule)
-    if (g.mode !== "city" && CBZ.moves && CBZ.moves.feet) { if (CBZ.moves.feet(c, c.pos, _dt) == null) c.pos.y = 0; }
-    else c.pos.y = 0;
+    /* AN OFFICER STANDS ON THE FLOOR UNDER HIM, in every mode (CBZ.moves'
+       feet, the player's own rule). Gang City used to pin every officer to
+       y = 0 ("the street is its datum"), but Gang City has kerbs, lobby slabs
+       and storeys: an officer who followed a suspect indoors stood in the
+       ground-floor slab to the shins, and one sent up a floor was dragged
+       back to street level under it. */
+    if (!(CBZ.moves && CBZ.moves.feet && CBZ.moves.feet(c, c.pos, _dt) != null)) c.pos.y = 0;
   }
 
   // (GUN-PROP VISIBILITY used to live here: hideOccludedGuns flipped every

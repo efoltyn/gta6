@@ -197,12 +197,15 @@
     if (CBZ.collide) {
       for (let pass = 0; pass < 3; pass++) {
         const bx = m.pos.x, bz = m.pos.z;
-        CBZ.collide(m.pos, MEDIC_R, m.pos.y, m.pos.y + 1.7);
+        CBZ.collide(m.pos, MEDIC_R, m.pos.y + (CBZ.moves.FEET_CLEAR || 0.42), m.pos.y + 1.7);
         { const A = street(); if (A && A.clampToCity) A.clampToCity(m.pos, MEDIC_R); }
         if (Math.abs(m.pos.x - bx) < 0.002 && Math.abs(m.pos.z - bz) < 0.002) break;   // converged
       }
     }
-    m.pos.y = CBZ.floorAt ? CBZ.floorAt(m.pos.x, m.pos.z) : 0;
+    // ON THE FLOOR HE WALKS ON (CBZ.moves' feet, every AI body's rule): the
+    // bare terrain height put a medic in a lobby slab to the shins and under
+    // any storey he was sent up to
+    if (!(CBZ.moves.feet && CBZ.moves.feet(m, m.pos, dt) != null)) m.pos.y = CBZ.floorAt ? CBZ.floorAt(m.pos.x, m.pos.z) : 0;
     if (CBZ.animChar) CBZ.animChar(m.char, mv.gs, dt);
     return dist;
   }
@@ -251,12 +254,18 @@
     }
   }
   const CARRY_O = { posture: "stand", radius: 0.15, feet: -0.6, height: 0.7, cars: false, clear: false };
+  // the floor under a body, asked from its own height: a storey, not the street
+  function floorUnder(b) {
+    const f = CBZ.walkGroundAt || CBZ.groundAt;
+    const y = f ? f(b.pos.x, b.pos.z, (b.pos.y || 0) + 0.5) : (CBZ.floorAt ? CBZ.floorAt(b.pos.x, b.pos.z) : 0);
+    return Number.isFinite(y) ? y : 0;
+  }
   function dropBody(m) {
     const b = m.body;
     if (b) {
       if (CBZ.ragdollUnpin) { try { CBZ.ragdollUnpin(b); } catch (e) {} }
       b._morgueClaimed = false;
-      if (b.group && b.pos) b.group.position.y = CBZ.floorAt ? CBZ.floorAt(b.pos.x, b.pos.z) : 0;
+      if (b.group && b.pos) b.group.position.y = floorUnder(b);
     }
     m.body = null;
   }
@@ -449,7 +458,7 @@
         // LEGACY lift (no ambulance): raise the body as if onto a stretcher.
         m.t += dt;
         if (CBZ.animChar) CBZ.animChar(m.char, 0, dt);
-        if (b && b.group && b.pos) b.group.position.y = (CBZ.floorAt ? CBZ.floorAt(b.pos.x, b.pos.z) : 0) + Math.min(0.45, m.t * 0.3);
+        if (b && b.group && b.pos) b.group.position.y = (m.pos.y || 0) + Math.min(0.45, m.t * 0.3);   // off the floor the medic stands on
         if (m.t > 1.7) {
           if (b) { b._morgueClaimed = false; if (CBZ.morgueOnCollected) CBZ.morgueOnCollected(b); else b.collected = true; }
           m.body = null; m.state = "leave"; m.t = 0;

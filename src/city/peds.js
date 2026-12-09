@@ -7064,7 +7064,7 @@
       case "draw":
         faceTo(ped, sx, sz, 1.8);
         ped.speed = 0; ped.pause = Math.max(ped.pause || 0, 1.2);
-        if (ped.armed || ped._holster) { ped.poseAimBack = true; ped.poseHandsUp = false; }
+        if (ped.armed || ped._holster) { drawOnAim(ped); ped.poseAimBack = true; ped.poseHandsUp = false; }
         return true;
       case "fight":
         if (!by || ped.restraint) return false;
@@ -7256,6 +7256,19 @@
   //  This sets the pose flags reactions.js consumes; the existing think() gunpoint
   //  branch (surrender/fight decision) is preserved untouched.
   // ============================================================
+  /* A GUN LEVELLED AT AN ARMED MAN BRINGS HIS OUT. "aimed-at" was a named
+     draw reason in the gun discipline (systems/actorweapons.js) that nothing
+     ever raised: the sweep squared him up (poseAimBack) while his gun stayed
+     on the belt, so he levelled an empty hand at you. Off the belt first
+     (city/brain_city.js keeps a holstered gun as a `_holster` record with
+     armed=false; CBZ.actorHolster's `_holstered` is the other belt), then the
+     discipline draws it now and holds it on the mark while you keep aiming. */
+  function drawOnAim(ped) {
+    if (!ped || ped.dead) return;
+    if (ped._holster && CBZ.cityBrain && CBZ.cityBrain.unholster) CBZ.cityBrain.unholster(ped);
+    if (ped._holstered && ped.armed && CBZ.actorHolster) CBZ.actorHolster(ped, false);
+    if (ped.armed && CBZ.gunDiscipline) CBZ.gunDiscipline.trigger(ped, "aimed-at");
+  }
   // ONE body's answer to the levelled gun. Shared by both routes below so the
   // grid path cannot drift from the linear one.
   function _gunpointOne(ped, dt, px, pz, fx, fz, B, P) {
@@ -7283,6 +7296,7 @@
       const drawsBack = ped.armed || !!ped._holster;
       if (drawsBack) {
         const freshAim = !ped.poseAimBack;
+        drawOnAim(ped);
         if (ped.state !== "fight") { ped.poseAimBack = true; ped.poseHandsUp = false; }
         if (freshAim && CBZ.voice) CBZ.voice.react(ped, "aimedAt", { by: CBZ.city && CBZ.city.playerActor ? CBZ.city.playerActor : P, how: "draw" });
       } else if (ped._npcAttached || ped._propSeat || ped._propBed || ped._propLie || ped._deskAnchor || ped.state === "sit" || ped.aggr >= (B.violent || 0.88)) {

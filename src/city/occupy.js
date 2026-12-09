@@ -232,6 +232,7 @@
     if (opts.floorY != null && opts.floorY > 0.2) {
       ped._occupyY = opts.floorY;
       if (ped.pos) ped.pos.y = opts.floorY;
+      ped._liftX = x; ped._liftZ = z;
       lift(ped);
     }
     // ---- attached post (seated occupants only) — the npcLife grammar -----
@@ -283,7 +284,7 @@
     if (!ped || !ped.pos) return false;
     ped._floorReal = false; ped._occChk = 0;       // the sweep re-reads the floor under him
     if (y == null || y <= 0.2) { ped._occupyY = 0; unlift(ped); return true; }
-    ped._occupyY = y; ped.pos.y = y; lift(ped);
+    ped._occupyY = y; ped.pos.y = y; ped._floorSeen = false; ped._liftX = ped.pos.x; ped._liftZ = ped.pos.z; lift(ped);
     return true;
   };
   /* 34.9: peds.js's own updater is 34 and npclife's attach-sync is 33.8, so we
@@ -327,7 +328,18 @@
       if (p._occChk <= 0) {
         p._occChk = CHECK_T + (i % 8) * 0.03;      // staggered: never the whole tower in one frame
         const g = groundY(p.pos.x, p.pos.z, p.pos.y);
-        p._floorReal = g != null && Math.abs(g - p.pos.y) < REAL_TOL;
+        if (g != null && Math.abs(g - p.pos.y) < REAL_TOL) p._floorSeen = true;
+        /* A BODY THAT HAS STOOD ON A REAL FLOOR KEEPS HIS FEET, and so does
+           one who has walked off his post. The hold below is for a man posted
+           where nothing was registered under him, standing where he was put.
+           It used to re-decide every CHECK_T: a woken guard who stepped into
+           the stair well was read MID-FALL as "nothing under him" and lifted
+           straight back to the storey he was posted on, and from then on he
+           fought floating in the air beside the landing. A fall is a fall. */
+        // (one who never had a floor and walked OUT of his building is off a
+        // ledge too; inside it, an unregistered deck still holds him)
+        const moved = p._liftX != null && ((p.pos.x - p._liftX) * (p.pos.x - p._liftX) + (p.pos.z - p._liftZ) * (p.pos.z - p._liftZ)) > 1.5 * 1.5;
+        p._floorReal = !!p._floorSeen || (moved && !CBZ.cityAccessAt(p.pos.x, p.pos.y, p.pos.z));
       }
       if (p._floorReal) {
         // a resident: his feet are peds.js's; the storey is the one he is on

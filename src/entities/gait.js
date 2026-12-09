@@ -609,7 +609,7 @@
   function liftFoot(F, dur, psi) {
     F.sw = true; F.u = 0; F.dur = Math.max(0.12, dur);
     F.sx = F.ax; F.sy = F.ay; F.sz = F.az; F.syaw = F.yaw; F.spsi = psi;
-    F.tyOk = false; F.gy = null; F.over = false; F.bp = false; F.top = null;
+    F.tyOk = false; F.gy = null; F.gy0 = undefined; F.over = false; F.bp = false; F.top = null; F.tsx = 0; F.tsz = 0;
   }
 
   // the landing: contact under the predicted hip, half a stance ahead of it
@@ -658,16 +658,68 @@
        in nobody; the stride comes out shorter, longer or wider by that. */
     const BP = CBZ.bodyParts;
     if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
+    // (the landing's move onto one tread, decided once a step below)
+    if (F.tyOk && (F.tsx || F.tsz)) { tx += F.tsx; tz += F.tsz; }
     F.tx = tx; F.tz = tz;
     F.tyaw = yawP + toe;
     // the ground there: asked once the foot is on its way down (one query a step)
     if (!F.tyOk && F.u > 0.45) {
-      const gy = groundY(tx, tz, grp.position.y + 0.6);
+      const ry = grp.position.y + 0.6;
+      let gy = groundY(tx, tz, ry);
+      /* A FOOT LANDS ON ONE TREAD. The landing was a point under the ankle;
+         the shoe runs its toe ahead of it and its heel behind. On a stair the
+         point could sit at the back of one tread with the front of the shoe
+         across the riser: the toe stood 15-20 cm inside the next step for the
+         whole stance. Feel along the sole for a riser (the floor a step
+         higher ahead of the heel's tread) and put the whole foot on one side
+         of it: back on this tread or up on the next, whichever is nearer. */
+      F.tsx = 0; F.tsz = 0;
+      if (gy != null) {
+        const fx = Math.sin(F.tyaw), fz = Math.cos(F.tyaw);
+        const tfW = g.tf * g.s, hbW = g.hb * g.s;
+        let d0 = 0, d1 = -1;
+        for (let k = 1; k <= 4; k++) {
+          const d = tfW * k / 4;
+          const q = groundY(tx + fx * d, tz + fz * d, ry);
+          if (q != null && q > gy + 0.04 && q - gy < 0.35) { d1 = d; break; }
+          d0 = d;
+        }
+        if (d1 >= 0) {
+          const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02;
+          const sh = back <= fwd ? -back : fwd;
+          F.tsx = fx * sh; F.tsz = fz * sh;
+          tx += F.tsx; tz += F.tsz; F.tx = tx; F.tz = tz;
+          gy = groundY(tx, tz, ry);
+        }
+        // ...and either side of it: a foot set across the stair's edge (a man
+        // standing side-on at the foot of a flight) steps off the higher side
+        if (gy != null) {
+          const HW = 0.06, bx = tx + fx * tfW * 0.4, bz = tz + fz * tfW * 0.4;
+          for (let sd = -1; sd <= 1; sd += 2) {
+            const q = groundY(bx + fz * HW * sd, bz - fx * HW * sd, ry);
+            if (q != null && q > gy + 0.04 && q - gy < 0.35) {
+              const ox = -fz * (HW + 0.03) * sd, oz = fx * (HW + 0.03) * sd;
+              F.tsx += ox; F.tsz += oz; tx += ox; tz += oz; F.tx = tx; F.tz = tz;
+              gy = groundY(tx, tz, ry);
+              break;
+            }
+          }
+        }
+      }
       F.gy = gy != null && Math.abs(gy - grp.position.y) < 0.7 ? gy : null;
       F.tyOk = true;
     }
     const along = (tx - (grp.position.x + G.ox)) * Math.sin(yaw0) + (tz - (grp.position.z + G.oz)) * Math.cos(yaw0);
-    F.ty = F.gy != null ? F.gy : grp.position.y + G.grad * along;
+    /* UNTIL THE LANDING IS ASKED (half way down), the swing aims at the floor
+       where it was headed when it left, not at the root's slope run on: a
+       slope read off a root that had just stepped down a slab edge put a
+       level-floor landing 20 cm under the floor, and the foot cut through
+       the floor for the first half of the swing. */
+    if (!F.tyOk && F.gy0 === undefined) {
+      const q = groundY(tx, tz, grp.position.y + 0.6);
+      F.gy0 = q != null && Math.abs(q - grp.position.y) < 0.7 ? q : null;
+    }
+    F.ty = F.gy != null ? F.gy : F.gy0 != null ? F.gy0 : grp.position.y + G.grad * along;
   }
 
   /* the stance foot's pitch at stance progress sp (0 touchdown .. 1 toe-off),
@@ -930,6 +982,22 @@
           psi = dt > 0 ? damp(F.psi, 0, 12, dt) : F.psi;
         }
         F.psi = psi; F.psiW = 1; F.cx = cx; F.cz = cz; F.cyaw = cyaw;
+        /* A FOOT DOES NOT STAND IN THE FLOOR. A planted foot keeps the height
+           it touched down at until its next step. The body's root takes a
+           rise the frame it is over it (moves.feet: onto a 14 cm slab, up a
+           tread, lifted onto a storey), so a foot planted before that stood
+           UNDER the new floor and the hips came down to reach it: the legs
+           sunk to the shins in a lobby floor, and for a man standing still
+           (a guard holding a gun on you does not step) it never ended. When
+           the root has moved up or down, the floor under each planted foot
+           is asked again and a foot found inside it is stood on top of it.
+           (Only up, and only to a step above the root: a foot planted on a
+           lower tread stays on its tread, and a table top is not a floor.) */
+        if (F.py0 == null || Math.abs(grp.position.y - F.py0) > 0.02) {
+          F.py0 = grp.position.y;
+          const gy = groundY(F.x, F.z, grp.position.y + 0.6);
+          if (gy != null && gy > F.y + 0.005 && gy <= grp.position.y + 0.25) F.y = gy;
+        }
         ankleFrom(g, cx, F.y, cz, cyaw, psi, _ank);
         F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
       }
@@ -960,7 +1028,30 @@
       const wgt = F.sw ? sstep(0.55, 0.85, F.u) : 1;
       F.over = false;
       if (wgt <= 0) continue;
-      const dn = needOf(ch, G, g, i, F);
+      let dn = needOf(ch, G, g, i, F);
+      /* A FOOT THE HIPS CANNOT REACH IS NOT STOOD ON. The hips come down for
+         a planted foot as far as 45% of the hip height. A foot that asks for
+         most of that on level ground is not a foot on a lower tread, it is a
+         foot left somewhere it should not be (under the floor, or behind a
+         body that was shoved or slid without stepping), and the drop drew a
+         man with straight legs sunk to the shins in a lobby floor. Such a
+         foot is first stood back on the floor under it; if it still cannot
+         be reached it is picked up and put down under him, the way a person
+         does, instead of the hips sinking to it. */
+      if (!F.sw && dn > 0.22 * g.hipY) {
+        const q = groundY(F.x, F.z, grp.position.y + 0.6);
+        if (q != null && q > F.y + 0.02 && q <= grp.position.y + 0.25) {
+          F.y = q;
+          ankleFrom(g, F.cx != null ? F.cx : F.x, F.y, F.cz != null ? F.cz : F.z, F.cyaw != null ? F.cyaw : F.yaw, F.psi || 0, _ank);
+          F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
+          dn = needOf(ch, G, g, i, F);
+        }
+        if (dn > 0.40 * g.hipY && !G.feet[1 - i].sw) {
+          liftFoot(F, 0.26 * Math.sqrt(g.Lw / 0.665), F.psi);
+          F.idle = true; F.ur = 1 / F.dur;
+          continue;
+        }
+      }
       // (the planted foot furthest behind the hip, flat or already rolling up)
       if (canRoll && !F.sw && !F.idle && F.psi >= 0 && _nz < -0.10 * g.hipY && dn > rollN) {
         if (rollI >= 0) need = Math.max(need, rollN);
@@ -1103,6 +1194,12 @@
     F.sw = false; F.u = 0; F.idle = false; F.over = false;
     if (F.bp) { F.bp = false; if (CBZ.bodyParts) CBZ.bodyParts.count("feet"); }
     F.x = F.tx; F.z = F.tz; F.y = F.ty; F.yaw = F.tyaw;
+    // a landing that came before the swing asked the floor (the cycle came
+    // round early) took the slope's guess: the sole lands ON the floor there
+    const ry = ch.group.position.y;
+    const gy = groundY(F.x, F.z, ry + 0.6);
+    if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
+    F.py0 = ry;
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null
   const _fp = { psi: 0, w: 0 };
