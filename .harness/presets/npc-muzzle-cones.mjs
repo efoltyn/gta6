@@ -22,7 +22,7 @@
 
 import { layout3dPreset } from "./lib/layout3d-stage.mjs";
 
-const STAGE_HELPERS = `
+export const STAGE_HELPERS = `
   function clearAllPlumes() {
     if (CBZ.roundsReset) CBZ.roundsReset();
     const pm = CBZ.scene && CBZ.scene.getObjectByName && CBZ.scene.getObjectByName("gunfx-flash-plumes");

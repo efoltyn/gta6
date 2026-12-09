@@ -955,7 +955,7 @@
   })();
   vm.position.set(0.36, -0.34, -0.72);
 
-  let recoil = 0, recoilSide = 0, vmPunch = 0, bobPhase = 0, muzzleT = 0, pumpT = 0;
+  let recoil = 0, recoilSide = 0, vmPunch = 0, bobPhase = 0, muzzleT = 0, muzzleMax = 0.04, pumpT = 0;
   // seconds since a BOLT gun's shot: its bolt is worked by the firing hand
   // (published as CBZ.fpsBoltCycle 0..1; systems/gunhands.js CBZ.gunReload)
   let boltT = -1;
@@ -4947,7 +4947,7 @@
       muzzle.scale.setScalar(flashScale);
       muzzle.rotation.z = rng() * Math.PI * 2;
       muzzle.visible = flashScale > 0.02;
-      muzzleT = flashT;
+      muzzleT = muzzleMax = flashT;
     } else if (flashScale > 0.02 && CBZ.muzzleFlash) {
       aimForward(fwd);
       CBZ.muzzleFlash(muzzleWorld(tmp2), { scale: flashScale * 1.2, dir: taserShot ? null : fwd, life: flashT,
@@ -6104,6 +6104,17 @@
       }
     }
 
+    // THE FIRST-PERSON FLASH GOES OUT ON ITS OWN CLOCK. Its fade sat below
+    // the not-aiming early-out, so a shot fired on the frame you holstered or
+    // left the eye view kept the flash lit, frozen at the barrel, and it came
+    // back the next time the gun did. It fades here, in the unconditional
+    // zone, by the length THIS shot was given (a suppressed spit is 0.02 s).
+    if (muzzleT > 0) {
+      muzzleT -= dt;
+      muzzle.material.opacity = Math.max(0, muzzleT / muzzleMax);
+      if (muzzleT <= 0) muzzle.visible = false;
+    }
+
     // HIT MARKER animation: ticks punch OUT from centre on the hit, then ease
     // back in while fading. A kill marker also rotates the whole cluster a few
     // degrees into an X and lingers longer. Runs unconditionally so it always
@@ -6479,12 +6490,6 @@
     if (ddT < 0) gun.position.y = pick ? -0.9 * pick.gunDip : 0;
     poseFpArms(dt);
     if (CBZ.fpTorchHold) CBZ.fpTorchHold(FP_TORCH_VIEW);
-
-    if (muzzleT > 0) {
-      muzzleT -= dt;
-      muzzle.material.opacity = Math.max(0, muzzleT / (w.key === "taser" ? 0.07 : (w.key === "shotgun" ? 0.065 : 0.04)));
-      if (muzzleT <= 0) muzzle.visible = false;
-    }
 
     // SOFT AIM-LOCK: ease the reticle onto the nearest target while ADS, before
     // the held-fire + reticle sample below read the aim — so both track the lock.

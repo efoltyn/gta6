@@ -927,14 +927,19 @@
       drawRound(r, s0, s1, dt);
       if (!r.snap) passBy(r, s0, s1);
       if (r.s < r.end) continue;
+      // A round that arrives is DONE before what it hits is drawn: if a
+      // strike throws, the round must not stay live and throw again every
+      // frame (that froze every muzzle flash in the game, see the always-
+      // updaters below). A stray going on to its backstop is the one that
+      // stays live, and only once backstop() has found one.
+      r.on = false;
       if (r.phase === 0) {
         // it reached its mark
-        if (r.hit === true) { if (r.tgtP) strikeYourRide(r); r.on = false; continue; }
-        if (r.hit === false && backstop(r)) { r.phase = 1; continue; }
-        r.on = false; continue;
+        if (r.hit === true) { if (r.tgtP) strikeYourRide(r); continue; }
+        if (r.hit === false && backstop(r)) { r.phase = 1; r.on = true; }
+        continue;
       }
       strikeWorld(r);
-      r.on = false;
     }
   }
   CBZ.roundsLive = function () { let n = 0; for (let i = 0; i < RD_CAP; i++) if (RD[i].on) n++; return n; };
@@ -2035,9 +2040,17 @@
     return { world: worldLive, mounted: mountedLive, bySurface: by, drawCalls: (worldLive ? 1 : 0) + mountedPieces };
   };
 
-  // one always-updater fades + recycles every transient (runs in all modes,
-  // like the rig/facial layers, so brief bursts never freeze mid-fade).
-  CBZ.onAlways(54, function (dt) {
+  /* THE ROUNDS AND THE MARKS THEY LEAVE step in their OWN always-updater,
+     ahead of the fade below. They used to share one callback with the flash
+     fade, rounds first. The loop runs each callback in a try/catch, so one
+     throw anywhere in a strike (an impact, a hole, a decal refit) skipped
+     the fade for that frame. And a round was only switched off AFTER its
+     strike returned, so the same round threw again every frame after that:
+     every muzzle flash alive at that moment stopped fading for good, and an
+     NPC's kept riding his chest after he put the gun away (reAnchor). Now
+     a round is retired before its strike is drawn (stepRounds), and nothing
+     here can stop a flash going out. */
+  CBZ.onAlways(53.9, function (dt) {
     stepRounds(dt);
     // Keep projected mounted bullet holes glued to dented car panels and drop dead roots
     if (mounted.length && CBZ.surfaceDecal) {
@@ -2059,6 +2072,11 @@
         }
       }
     }
+  });
+
+  // one always-updater fades + recycles every transient (runs in all modes,
+  // like the rig/facial layers, so brief bursts never freeze mid-fade).
+  CBZ.onAlways(54, function (dt) {
     for (let i = liveFlashes.length - 1; i >= 0; i--) {
       const f = liveFlashes[i];
       f.life -= dt;
