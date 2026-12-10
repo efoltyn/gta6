@@ -1678,8 +1678,9 @@
         // a jump off a bank counter showed the storey above)
         const Pl = CBZ.player;
         if (CBZ.ceilingOver && Pl && !Pl.driving) {
-          const cy = Math.min(CBZ.ceilingOver(camera.position.x, camera.position.z, Pl.pos.y, camera.position.y),
-                              CBZ.ceilingOver(Pl.pos.x, Pl.pos.z, Pl.pos.y, camera.position.y)) - 0.12;
+          // (the ceiling over the PLAYER's floor, whatever height the lens has drifted to)
+          const cy = Math.min(CBZ.ceilingOver(camera.position.x, camera.position.z, Pl.pos.y, Pl.pos.y + 1.0),
+                              CBZ.ceilingOver(Pl.pos.x, Pl.pos.z, Pl.pos.y, Pl.pos.y + 1.0)) - 0.12;
           if (camera.position.y > cy) { camera.position.y = cy; if (camV.y.v > 0) camV.y.v = 0; }
         }
         if (pullback(px, pivY, pz, camera.position, 0.28, 0.45)) {

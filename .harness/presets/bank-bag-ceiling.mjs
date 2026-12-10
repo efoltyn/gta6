@@ -97,25 +97,33 @@ async function stageAll(input) {
     step(10);
     const stand = P.pos.y;
     const ceil = ceilOver(P.pos.x, P.pos.z, floor);
-    let headOver = -9, camOver = -9, peak = stand;
+    let headOver = -9, camOver = -9, peak = stand; const duck = [];
     for (let f = 0; f < 150; f++) {
       keys[" "] = (f % 30) < 2;
       CBZ.stepSim(1 / 30);
       CBZ.camera.updateMatrixWorld(true);
       peak = Math.max(peak, P.pos.y);
-      headOver = Math.max(headOver, P.pos.y + 1.8 - ceil);
+      // the DRAWN body: the top of the player's rig as rendered
+      const ch = CBZ.playerChar; let crown = P.pos.y + 1.82;
+      if (ch && ch.group) { ch.group.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(ch.group); if (!bb.isEmpty()) crown = bb.max.y; }
+      if (f % 10 === 0) duck.push((crown - stand).toFixed(2) + (P.crouch ? "c" : "") + (P.prone ? "p" : ""));
+      headOver = Math.max(headOver, crown - ceil);
       camOver = Math.max(camOver, CBZ.camera.position.y - ceil);
     }
     keys[" "] = false;
     facts.where = "bank @" + Math.round(lot.cx) + "," + Math.round(lot.cz);
     facts.stand = "on the counter " + (stand - floor).toFixed(2) + " m up; ceiling " + (ceil - floor).toFixed(2) + " m; peak feet " + (peak - floor).toFixed(2) + " m";
     facts.head = "crown vs ceiling at best: " + (headOver >= 0 ? "+" : "") + headOver.toFixed(2) + " m";
+    facts.body = "drawn crown above the counter (c = ducked): " + duck.join(" ");
     facts.camera = "camera vs ceiling at best: " + (camOver >= 0 ? "+" : "") + camOver.toFixed(2) + " m";
     metrics.headThrough = +Math.max(0, headOver).toFixed(2);
     metrics.camThrough = +Math.max(0, camOver + 0.05).toFixed(2);
     // the shot: the apex, camera where it ended up
     put(sx, sz, yawFacing(-WP.inx, -WP.inz), top); step(4);
     keys[" "] = true; CBZ.stepSim(1 / 30); keys[" "] = false; step(4);
+    if (CBZ.cam && CBZ.cam.pitch != null) CBZ.cam.pitch = -0.35;
+    step(20);
+    facts.player = "player at " + P.pos.x.toFixed(2) + "," + (P.pos.y - floor).toFixed(2) + "," + P.pos.z.toFixed(2) + " crouch " + !!P.crouch + " · camera " + CBZ.camera.position.x.toFixed(2) + "," + (CBZ.camera.position.y - floor).toFixed(2) + "," + CBZ.camera.position.z.toFixed(2) + " · rig visible " + !!(CBZ.playerChar && CBZ.playerChar.group && CBZ.playerChar.group.visible) + " · fp " + !!(CBZ.isFirstPerson && CBZ.isFirstPerson());
   } else {
     // open the strongroom (its collider is its shut) and every door in the building
     v.open = true; v.opening = 1;
@@ -207,7 +215,7 @@ async function stageAll(input) {
   q("name").textContent = subject.label;
   q("name").style.cssText = "position:absolute;top:60px;left:26px;font-size:20px;font-weight:800;max-width:640px";
   q("facts").textContent = Object.entries(facts).map(([a, b]) => `${a}: ${b}`).join("\n");
-  q("facts").style.cssText = "position:absolute;left:26px;bottom:24px;white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace;color:#9fe8c3;background:rgba(10,16,24,.78);padding:8px 12px;border-radius:7px;max-width:1100px;line-height:1.45";
+  q("facts").style.cssText = "position:absolute;right:18px;top:110px;white-space:pre-wrap;font:12px ui-monospace,Menlo,monospace;color:#9fe8c3;background:rgba(10,16,24,.78);padding:8px 12px;border-radius:7px;max-width:520px;line-height:1.45";
   return { ok: true, metrics, facts };
 }
 

@@ -2544,12 +2544,42 @@
     const b = platCeilAt(x, z, feetY, headY);
     return a < b ? a : b;
   };
+  /* THE DRAWN CROWN, not the 1.7 m collision body: the head you can see is
+     what must stay under a ceiling (a 1.7 m stop left the top of a 1.82 m
+     head and hair in the slab). */
+  function standCrown() {
+    const ch = CBZ.playerChar, m = ch && ch.group && ch.group.userData && ch.group.userData.characterMetric;
+    const h = m && m.height > 0.5 ? m.height : 1.82;
+    return h > BODY_H ? h : BODY_H;
+  }
+  function ceilDuck() {
+    player._ceilDuck = false;
+    if (!player.prone && !player._mountedAnimal) {
+      const crown = standCrown();
+      const room = CBZ.ceilingOver(player.pos.x, player.pos.z, player.pos.y, player.pos.y + crown) - player.pos.y;
+      if (room < crown + 0.02) {
+        player._ceilDuck = true;
+        player.crouch = true;
+        if (room < crown * CROUCH_BODY_H / BODY_H + 0.02) player.prone = true;
+      }
+    }
+  }
+  function playerCrown() {
+    const h = standCrown();
+    if (player.prone) return PRONE_BODY_H;
+    if (player.crouch) return h * CROUCH_BODY_H / BODY_H;
+    return h;
+  }
   function clampCeiling(p, headroom) {
+    if (p === player && !headroom) headroom = playerCrown();
     const hh = headroom || bodyHeight();
     let c = CBZ.ceilAt ? CBZ.ceilAt(p.pos.x, p.pos.z, p.pos.y) : Infinity;
     const pc = platCeilAt(p.pos.x, p.pos.z, p.pos.y, p.pos.y + hh);
     if (pc < c) c = pc;
     if (!(c < Infinity)) return false;
+    // standing on something: never press the feet down into it (the duck,
+    // above, is what fits a body under a low ceiling)
+    if (c - hh < p.pos.y && !(p.vy > 0)) return false;
     const head = p.pos.y + (headroom || bodyHeight());
     if (head <= c) return false;
     p.pos.y = c - (headroom || bodyHeight());
@@ -3383,6 +3413,12 @@
       player.crouch = sliding || st.mode !== "stand";
       player.prone = st.mode === "prone" && !sliding;
     } else if (st.mode !== "stand" || st.slideT >= 0 || player.prone) stanceReset();
+    /* A LOW CEILING MAKES YOU DUCK. The drawn person is ~1.82 m (the rig's
+       characterMetric), and up on a teller counter under a 2.8 m bank ceiling
+       there is 1.71 m left: a man up there has to bend, and under less than a
+       crouch he goes down on his belly. Stance input is untouched; this only
+       adds the duck while the ceiling is there. */
+    ceilDuck();
     // A BODY IN YOUR HANDS (systems/handverbs.js loadScale): dragging is a
     // slow walk and never a run; a man over the shoulder is a heavy walk
     const loadScale = CBZ.handVerbs && CBZ.handVerbs.loadScale ? CBZ.handVerbs.loadScale() : 1;
@@ -3486,7 +3522,8 @@
     // Stance: jump from PRONE only stands you up (no hop off your belly; the
     // held key is latched so standing doesn't chain into a jump); jump from a
     // crouch or mid-slide clears the stance and jumps normally.
-    if (!overview && !mapOpen && !stunned && keys[" "] && player.grounded) {
+    // (bent under a ceiling there is no room to straighten the legs: no jump)
+    if (!overview && !mapOpen && !stunned && keys[" "] && player.grounded && !player._ceilDuck) {
       if (stanceOn && player.prone) {
         if (!st.spaceLatch) { st.spaceLatch = true; st.mode = "stand"; player.prone = false; player.crouch = false; }
       } else if (!stanceOn || !st.spaceLatch) {
@@ -3531,6 +3568,9 @@
       }
     }
     if (stanceOn && !keys[" "]) st.spaceLatch = false;
+    // (again after the jump press, which stands a crouch up: under a ceiling
+    // with no room to stand you stay bent, and the jump meets the ceiling)
+    ceilDuck();
 
     // FEEL: integrate the LOCAL player on the real wall-clock delta so it moves
     // at correct speed under load (kills the slow-mo wade). fdt falls back to dt
