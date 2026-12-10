@@ -260,6 +260,12 @@ async function stageAll(input) {
   facts.maxSwing = maxT.toFixed(2);
   facts.furthest = best.toFixed(2) + " m past";
   facts.trace = trace.join(" ");
+  // what is touching him where he ended (a stall inside is not the door)
+  facts.touching = (CBZ.queryCollidersNear(P.pos.x, P.pos.z, 0.9) || []).filter((c) => {
+    if (c.y0 != null && (P.pos.y + 1.8 <= c.y0 || P.pos.y + 0.05 >= c.y1)) return false;
+    const cx = Math.max(c.minX, Math.min(P.pos.x, c.maxX)), cz = Math.max(c.minZ, Math.min(P.pos.z, c.maxZ));
+    return Math.hypot(cx - P.pos.x, cz - P.pos.z) < 0.5;
+  }).map((c) => (c.doorLeaf ? "LEAF" : c.noStep ? "object" : "box") + " " + (c.maxX - c.minX).toFixed(2) + "x" + (c.maxZ - c.minZ).toFixed(2) + " y" + ((c.y0 != null ? c.y0 : 0) - P.pos.y).toFixed(2) + ".." + ((c.y1 != null ? c.y1 : 9) - P.pos.y).toFixed(2) + (c.ref && c.ref.name ? " " + c.ref.name.slice(0, 24) : "")).join(" | ") || "nothing";
   console.log("[door-run] " + subject.id + " " + JSON.stringify(facts));
   metrics.opened = opens > 0 ? 1 : 0;
   metrics.shutOnPlayer = shutsNear;

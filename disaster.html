@@ -860,7 +860,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=bedcam1209"></script>
 <script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209+cage1210"></script>
-<script src="src/systems/doorleaf.js?v=leaf1209+gap1210"></script>
+<script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
@@ -927,7 +927,7 @@ document.body.appendChild(b);}}catch(e){}})();
      shows the stops it is handed, calls back the chosen one. BEFORE
      interactions.js: its capture-phase keys must run ahead of the pinned
      prompts' bound keys while you stand in a car. -->
-<script src="src/systems/liftpanel.js?v=lpanel1022"></script>
+<script src="src/systems/liftpanel.js?v=lpanel1022+aptflow1209"></script>
 <script src="src/systems/interactions.js?v=take1123"></script>
 <!-- A door opened off the clock is noticed (systems/prisondoorwatch.js); after interactions.js (the door registry). -->
 <script src="src/systems/prisondoorwatch.js?v=jailv1001"></script>
@@ -1217,7 +1217,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
-<script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g+ts3"></script>
+<script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g+ts3+aptflow1209"></script>
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=l3d1"></script>
@@ -1606,7 +1606,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- The word on every button is a verb (city/verbword.js CBZ.cityVerbWord);
      before interactions.js, whose row renderer prints through it. -->
 <script src="src/city/verbword.js?v=btn1011"></script>
-<script src="src/city/interactions.js?v=kosecurity1207+leaf1209"></script>
+<script src="src/city/interactions.js?v=kosecurity1207+leaf1209+aptflow1209"></script>
 <!-- THE VERB WHEEL (Q / a touch tap): everything you can do to the thing you
      look at, laid round it; orders about a third person start here. Reads
      city/interactions.js's wheelOf/fireOn. -->
@@ -1953,7 +1953,7 @@ document.body.appendChild(b);}}catch(e){}})();
      metre 683 pedestrians tried to walk went into geometry, 37 of them grinding
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
-<script src="src/systems/fullmap.js?v=iphone1201c+civ3"></script>
+<script src="src/systems/fullmap.js?v=iphone1201c+civ3+aptflow1209"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->

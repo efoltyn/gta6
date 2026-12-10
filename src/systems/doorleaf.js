@@ -27,27 +27,44 @@
   const live = [];             // entries with a door that is open
   const _v = new THREE.Vector3(), _bb = new THREE.Box3(), _m = new THREE.Matrix4();
 
-  // the leaf's extent in its pivot's own frame (every mesh under the pivot)
+  /* THE LEAF'S EXTENT IN ITS PIVOT'S OWN FRAME, from each part's LOCAL
+     transform (position / rotation / scale composed fresh down the chain from
+     the pivot). It used to read the parts' matrixWorld: a city building
+     freezes its static matrices (core/staticfreeze.js), so the rails, the
+     vision light and the push bar still stood where the door had been SHUT
+     while the pivot was swung open, and the union of a shut part and an open
+     one is an L whose box is a square. Every open shop door wore a 0.8-1.5 m
+     square collider across its own doorway. Local transforms cannot be
+     stale. */
   function localBox(pivot) {
     const box = new THREE.Box3();
-    pivot.updateWorldMatrix(true, true);
-    _m.copy(pivot.matrixWorld).invert();
-    pivot.traverse(function (o) {
-      if (!o.isMesh || !o.geometry) return;
-      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-      _bb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld).applyMatrix4(_m);
-      box.union(_bb);
-    });
+    const walk = function (o, parentM) {
+      for (const ch of o.children) {
+        const m = new THREE.Matrix4().compose(ch.position, ch.quaternion, ch.scale);
+        if (parentM) m.premultiply(parentM);
+        if (ch.isMesh && ch.geometry) {
+          if (!ch.geometry.boundingBox) ch.geometry.computeBoundingBox();
+          _bb.copy(ch.geometry.boundingBox).applyMatrix4(m);
+          box.union(_bb);
+        }
+        if (ch.children.length) walk(ch, m);
+      }
+    };
+    walk(pivot, null);
     return box.isEmpty() ? null : box;
   }
 
   function fit(e) {
     const pv = e.pivot;
     if (!e.box) { e.box = localBox(pv); if (!e.box) return null; }
-    pv.updateWorldMatrix(true, false);
-    const el = pv.matrixWorld.elements;
+    // the pivot in the world: its parent's matrix (a building: static, and
+    // right) times the pivot's own live hinge angle, never a frozen matrixWorld
+    if (pv.parent) pv.parent.updateWorldMatrix(true, false);
+    _m.compose(pv.position, pv.quaternion, pv.scale);
+    if (pv.parent) _m.premultiply(pv.parent.matrixWorld);
+    const el = _m.elements;
     const b = e.box;
-    _v.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyMatrix4(pv.matrixWorld);
+    _v.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2).applyMatrix4(_m);
     // the pivot's local x / z axes in the world (with their scale)
     const sx = Math.hypot(el[0], el[1], el[2]) || 1, sz = Math.hypot(el[8], el[9], el[10]) || 1;
     const lx = (b.max.x - b.min.x) * sx, lz = (b.max.z - b.min.z) * sz;
