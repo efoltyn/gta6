@@ -1334,6 +1334,39 @@
     if (CBZ.setCharPose && CBZ.playerChar) { try { CBZ.setCharPose(CBZ.playerChar, "stand"); } catch (e) {} }
   }
 
+  /* THE BAG ON YOUR SHOULDER IS SOLID. It hangs outboard of the right
+     shoulder and down the back, past the 0.38 m body circle, so it used to
+     slide through door jambs, walls and the teller glass while you walked.
+     Now its own footprint (measured off the mesh, a circle round its middle)
+     is pushed out of anything solid in its height band, and the push is
+     yours: the bag catches the jamb and turns you off it, like a real one. */
+  const BAG_R = 0.17;
+  const _bagSw = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
+  const _bbx = new THREE.Box3(), _bc = new THREE.Vector3(), _bgp = new THREE.Vector3(), _bprobe = new THREE.Vector3();
+  function bagBody(bag, P) {
+    const ch = CBZ.playerChar;
+    if (!bag.mesh || !bag.mesh.parent || !ch || !ch.group || !CBZ.collideSlide || P.driving) return;
+    // where the bag hangs relative to the body, from the last drawn pose
+    _bbx.setFromObject(bag.mesh);
+    if (_bbx.isEmpty()) return;
+    _bbx.getCenter(_bc);
+    ch.group.getWorldPosition(_bgp);
+    const ox = _bc.x - _bgp.x, oz = _bc.z - _bgp.z;
+    if (ox * ox + oz * oz > 1.0) return;               // a stale pose (teleport, first frame)
+    const y0 = P.pos.y + (_bbx.min.y - _bgp.y), y1 = P.pos.y + (_bbx.max.y - _bgp.y);
+    const r = Math.min(BAG_R, 0.5 * Math.min(_bbx.max.x - _bbx.min.x, _bbx.max.z - _bbx.min.z) + 0.04);
+    _bprobe.set(P.pos.x + ox, P.pos.y, P.pos.z + oz);
+    const bx = _bprobe.x, bz = _bprobe.z;
+    CBZ.collideSlide(_bprobe, r, Math.max(y0, P.pos.y + 0.42), y1);
+    const dx = _bprobe.x - bx, dz = _bprobe.z - bz;
+    if (dx * dx + dz * dz < 1e-8) return;
+    P.pos.x += dx; P.pos.z += dz;
+    // and the body itself stays out of the wall on the other side
+    _bprobe.set(P.pos.x, P.pos.y, P.pos.z);
+    CBZ.collideSlide(_bprobe, P.radius || 0.38, P.pos.y + 0.42, P.pos.y + 1.7);
+    P.pos.x = _bprobe.x; P.pos.z = _bprobe.z;
+  }
+
   // put the carried bag back into the world. `vel` makes it a THROW.
   function bagRelease(vel, quiet) {
     const bag = _carried;
@@ -1353,6 +1386,8 @@
     releasePose();
     if (vel) {
       bag.x = px + fx * 0.7; bag.z = pz + fz * 0.7; bag.y = py + 1.15;
+      // leaving the hands: not through the counter glass or the wall you face
+      if (CBZ.sweepCircle && CBZ.sweepCircle({ x: px, z: pz }, { x: bag.x, z: bag.z }, BAG_R, bag.y, bag.y + 0.4, _bagSw)) { bag.x = _bagSw.x; bag.z = _bagSw.z; }
       bag.vx = fx * THROW_V; bag.vz = fz * THROW_V; bag.vy = THROW_UP;
       bag.air = true;
       BAG_TALLY.thrown++;
@@ -1787,6 +1822,7 @@
         if (_carried._needMount && CBZ.playerChar) { if (mountOnBody(_carried)) _carried._needMount = false; }
         // keep carried bag coords tracking the player so the held card stays anchored
         _carried.x = P.pos.x; _carried.y = P.pos.y; _carried.z = P.pos.z;
+        bagBody(_carried, P);
         // ENCUMBRANCE, expressed the way this codebase already expresses it
         // (city/death.js's blown-leg line). No new stat, no new multiplier.
         P.sprint = false;
@@ -1817,7 +1853,20 @@
       const b = BAGS[i];
       if (!b.air) continue;
       b.vy -= BAG_G * dt;
-      b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+      // a thrown bag is a 0.2 m body: walls, doors, teller glass and the
+      // ceiling stop it (it used to fly straight through all of them)
+      const nx = b.x + b.vx * dt, nz = b.z + b.vz * dt;
+      if (CBZ.sweepCircle && CBZ.sweepCircle({ x: b.x, z: b.z }, { x: nx, z: nz }, BAG_R, b.y, b.y + 0.4, _bagSw)) {
+        b.x = _bagSw.x; b.z = _bagSw.z;
+        const vn = b.vx * _bagSw.nx + b.vz * _bagSw.nz;    // into the wall: a dead canvas bounce
+        b.vx = (b.vx - vn * _bagSw.nx * 1.25) * 0.4; b.vz = (b.vz - vn * _bagSw.nz * 1.25) * 0.4;
+        sfx("thud");
+      } else { b.x = nx; b.z = nz; }
+      b.y += b.vy * dt;
+      if (CBZ.ceilingOver && b.vy > 0) {
+        const cy = CBZ.ceilingOver(b.x, b.z, b.y, b.y + 0.4);
+        if (b.y + 0.4 > cy) { b.y = cy - 0.4; b.vy = 0; }
+      }
       const fy = restY(b.x, b.z, b.y + 0.25);
       if (b.y <= fy) {
         b.y = fy; b.air = false; b.vx = b.vy = b.vz = 0;

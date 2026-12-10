@@ -1673,6 +1673,15 @@
       // a wall or above the ceiling during a fast turn, boarding, or doorway exit.
       if (!hull && !airborneCraft) {
         if (carCeilCap < 1e8 && camera.position.y > carCeilCap) { camera.position.y = carCeilCap; camV.y.v = 0; }
+        // ON FOOT INDOORS the lens stays under the room's ceiling (the floor
+        // above is a walk surface, not a collider, so pullback never saw it:
+        // a jump off a bank counter showed the storey above)
+        const Pl = CBZ.player;
+        if (CBZ.ceilingOver && Pl && !Pl.driving) {
+          const cy = Math.min(CBZ.ceilingOver(camera.position.x, camera.position.z, Pl.pos.y, camera.position.y),
+                              CBZ.ceilingOver(Pl.pos.x, Pl.pos.z, Pl.pos.y, camera.position.y)) - 0.12;
+          if (camera.position.y > cy) { camera.position.y = cy; if (camV.y.v > 0) camV.y.v = 0; }
+        }
         if (pullback(px, pivY, pz, camera.position, 0.28, 0.45)) {
           camV.x.v = camV.y.v = camV.z.v = 0;
           _carCamAudit.clipped = true;

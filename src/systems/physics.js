@@ -2503,9 +2503,52 @@
      and a branch that never fires until something is actually overhead. */
   // stance-aware in spirit; the crouch cases pass their own headroom
   function bodyHeight() { return 1.7; }
+  /* A ROOM HAS A CEILING. CBZ.ceilAt (systems/solidground.js) only ever
+     knew the lids over carved ground, so nothing stopped a body rising under
+     a building's upper floor or roof: up on a bank counter (1.1 m), a jump
+     (0.96 m apex) put a 1.8 m body's crown ~3.9 m up, through a ~3.6 m storey,
+     and the camera looked out over the next floor. The floor above you is
+     already a walk surface (CBZ.platforms: every storey's slab, every roof,
+     deck, balcony, mezzanine); its underside is your ceiling. Only a surface
+     overhead that your head is arriving at counts (a platform you were already
+     through, or are standing on, is not one), and a stair ramp is left to its
+     own geometry. */
+  const PLAT_THICK = 0.24;
+  function platCeilAt(x, z, feetY, headY) {
+    const plats = CBZ.platforms;
+    if (!plats || !plats.length) return Infinity;
+    const cand = platsAt(x, z);
+    let best = Infinity, floor = null;
+    for (let i = 0; i < cand.length; i++) {
+      const p = cand[i];
+      if (p.ramp || p.surf || p.noCeil) continue;
+      if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
+      if (p.obb) {
+        const o = p.obb, rx = x - o.cx, rz = z - o.cz;
+        const a = rx * o.ux + rz * o.uz, c = rx * o.uz - rz * o.ux;
+        if (a < -o.hl || a > o.hl || c < -o.hw || c > o.hw) continue;
+      }
+      const bot = p.top - (p.thick != null ? p.thick : PLAT_THICK);
+      if (bot < headY - 0.5) continue;                 // already through it: not this body's ceiling
+      // a surface lower than a standing body over the floor you are on is a
+      // ledge you are beside, not a ceiling to be pressed down under
+      if (floor === null) floor = groundAt(x, z, feetY);
+      if (bot < floor + 1.55) continue;
+      if (bot < best) best = bot;
+    }
+    return best;
+  }
+  // the ceiling over (x,z) for a thing spanning feetY..headY (Infinity: open sky)
+  CBZ.ceilingOver = function (x, z, feetY, headY) {
+    const a = CBZ.ceilAt ? CBZ.ceilAt(x, z, feetY) : Infinity;
+    const b = platCeilAt(x, z, feetY, headY);
+    return a < b ? a : b;
+  };
   function clampCeiling(p, headroom) {
-    if (!CBZ.ceilAt) return false;
-    const c = CBZ.ceilAt(p.pos.x, p.pos.z, p.pos.y);
+    const hh = headroom || bodyHeight();
+    let c = CBZ.ceilAt ? CBZ.ceilAt(p.pos.x, p.pos.z, p.pos.y) : Infinity;
+    const pc = platCeilAt(p.pos.x, p.pos.z, p.pos.y, p.pos.y + hh);
+    if (pc < c) c = pc;
     if (!(c < Infinity)) return false;
     const head = p.pos.y + (headroom || bodyHeight());
     if (head <= c) return false;
