@@ -660,7 +660,7 @@ document.body.appendChild(b);}}catch(e){}})();
      through a shut door opens it if cleared (the city door kit, the prison
      door registry), is refused if not, and it shuts behind them. Asked by
      CBZ.moves.step and by systems/navgrid.js. -->
-<script src="src/systems/bodydoors.js?v=sink1014"></script>
+<script src="src/systems/bodydoors.js?v=sink1014+push1210"></script>
 <script src="src/entities/poses.js?v=looks1022b+arms1208"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
@@ -927,8 +927,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
 <script src="src/systems/camera.js?v=bedcam1209"></script>
-<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209"></script>
-<script src="src/systems/doorleaf.js?v=leaf1209"></script>
+<script src="src/systems/physics.js?v=winfall1203+fall1208+arms1208b+reach1209+gnd1209+cage1210"></script>
+<script src="src/systems/doorleaf.js?v=leaf1209+gap1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
 <script src="src/systems/bodymove.js?v=bodymove1022-ph5-pop1"></script>
@@ -1031,7 +1031,7 @@ document.body.appendChild(b);}}catch(e){}})();
      drops on the pavement. Needs THREE + actorweapons + materials, all
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
-<script src="src/city/itemassets.js?v=icon1028+regbag1208"></script>
+<script src="src/city/itemassets.js?v=icon1028+regbag1208+cash1210"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads
@@ -1250,9 +1250,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/world.js?v=plan1205+dts3+gnd1209"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
-<script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209"></script>
+<script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
-<script src="src/city/office_kit.js?v=l3d1205"></script>
+<script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1268,7 +1268,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209+gnd1209"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209+gnd1209+push1210"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1827,7 +1827,7 @@ document.body.appendChild(b);}}catch(e){}})();
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=hostage1207"></script>
-<script src="src/city/gunstore.js?v=iphone1201c+ts3+regbag1208"></script>
+<script src="src/city/gunstore.js?v=iphone1201c+ts3+regbag1208+cash1210"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
@@ -1962,12 +1962,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carstrike.js?v=protest1022"></script>
 <script src="src/city/zillow.js?v=nopanel1122+civ3"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
-<script src="src/city/bank.js?v=plan1205+phone3+regbag1208"></script>
+<script src="src/city/bank.js?v=plan1205+phone3+regbag1208+glass1210+cash1210"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
      and belts, the writing stand, waiting seats, staff desks, cabinets, the
      cash cart, the counting table, safe deposit boxes, the rate board. Drawn
      into the store fixture kit (gunstore.js) by bank.js, at call time. -->
-<script src="src/city/bank_fitout.js?v=plan1205+regbag1208"></script>
+<script src="src/city/bank_fitout.js?v=plan1205+regbag1208+cash1210"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
@@ -2537,7 +2537,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Ace + composed town casinos): marquee/mast exterior, felt tables with
      seats + an "[E] Sit at the table" that opens the casino floor. Loads after
      countries.js and its deps (interactions.js, activities.js, worldmap). -->
-<script src="src/city/casino.js?v=nopanel1122"></script>
+<script src="src/city/casino.js?v=nopanel1122+cage1210+cash1210"></script>
 <!-- THE RIVER: the marina's way to the sea. The harbour pass in continent.js
      opens a 67 m bay ring around the city rect and closes it on all four
      sides, so every boat in the game floated in a moat — a flood fill from a

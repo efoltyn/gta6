@@ -4552,10 +4552,24 @@
       // ease the swing toward target (open=1 / closed=0)
       const target = dr.open ? 1 : 0;
       if (Math.abs(dr.t - target) > 0.001) {
-        dr.t += (target - dr.t) * Math.min(1, dt * 6.5);
+        /* A DOOR IS PUSHED AWAY FROM YOU. The leaf is solid (systems/doorleaf.js):
+           a house door you walk into from the hall used to swing in, across
+           you, and the leaf swept you into the pocket behind it. Leaving
+           from inside, it now swings out onto the step (a recessed door has
+           no room for that and keeps its inward swing; a shop door is open
+           long before you reach it). And a body running into a leaf drives
+           it at its own pace: the swing is no slower than he is. */
+        if (target === 1 && dr.t < 0.02) {
+          const P = CBZ.player && CBZ.player.pos;
+          dr.swingSign = (dr.home && !dr.recess && dr.leaf && playerNear && P &&
+            (P.x - dr.wx) * dr.inx + (P.z - dr.wz) * dr.inz > 0) ? -1 : 1;
+        }
+        const sg = dr.swingSign || 1;
+        const rate = 6.5 + (dr.open && playerNear ? (CBZ.player.speed || 0) * 2.2 : 0);
+        dr.t += (target - dr.t) * Math.min(1, dt * rate);
         if (Math.abs(dr.t - target) < 0.01) dr.t = target;
-        dr.pivot.rotation.y = dr.t * dr.maxAng;
-        if (dr.pivot2) dr.pivot2.rotation.y = dr.t * dr.maxAng2;
+        dr.pivot.rotation.y = dr.t * dr.maxAng * sg;
+        if (dr.pivot2) dr.pivot2.rotation.y = dr.t * dr.maxAng2 * sg;
       }
 
       // Collider sync is evaluated EVERY frame (not only mid-swing) so the
@@ -4597,7 +4611,7 @@
   CBZ.cityDoorsReset = function () {
     if (CBZ.doorLeaf) CBZ.doorLeaf.clear();
     for (const dr of cityDoors) {
-      dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false;
+      dr.open = false; dr.hold = 0; dr.t = 0; dr.playerSoundCycle = false; dr.pivot.rotation.y = 0; dr.stay = false; dr.noAuto = false; dr.swingSign = 1;
       if (dr.pivot2) dr.pivot2.rotation.y = 0;
       if (dr.demolished) continue;                 // demolition owns this door's collider until rebuilt
       if (!dr.colIn) { if (CBZ.colliders.indexOf(dr.col) === -1) CBZ.colliders.push(dr.col); dr.colIn = true; }

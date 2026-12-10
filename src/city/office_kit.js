@@ -211,27 +211,25 @@
   }
 
   // ---- THE SAFE -------------------------------------------------------------
-  // A 0.8 x 0.6 m floor safe, 0.75 tall, standing on four feet: the body with
-  // a 30 mm reveal round its door, the door on two hinge barrels, a spoked
-  // handle, the combination dial with its ring, a keyplate.
+  // A 0.8 x 0.6 m office safe, 0.75 tall: city/itemassets.js's one safe model
+  // (CBZ.itemAssetBaked kind "safe": carcass with a real opening, inset door
+  // on barrel hinges, bolts, dial, spoked handle, key lock). The host's box
+  // stands just inside it as the collider (and the placement: it knows the
+  // host's frame and parent); the model goes in beside it.
   function safe(box, x, y, z, fx, fz, o) {
     o = o || {};
     const F = frame(box, x, y, z, fx, fz);
-    const W = 0.8, D = 0.6, H = 0.75, hw = W / 2, hd = D / 2;
-    const lo = { cast: false };
-    const body = o.color != null ? o.color : 0x39414c, door = 0x2f363f, steel = 0xb9bec4;
-    for (const a of [-1, 1]) for (const e of [-1, 1]) F.b(a * (hw - 0.06), e * (hd - 0.06), 0, 0.07, 0.04, 0.07, 0x14181e, lo);
-    F.b(0, 0, 0.04, W, H, D, body, { cast: false, solid: !!o.solid });
-    F.b(0, hd + 0.005, 0.1, W - 0.12, H - 0.12, 0.01, 0x14181e, lo);               // the reveal
-    F.b(0.01, hd + 0.02, 0.11, W - 0.16, H - 0.14, 0.03, door, lo);                 // the door
-    for (const k of [0.22, 0.58]) F.b(-hw + 0.06, hd + 0.03, 0.04 + k, 0.04, 0.12, 0.04, steel, lo);   // hinge barrels
-    F.b(0.05, hd + 0.04, 0.5, 0.11, 0.11, 0.012, 0x14181e, lo);                     // dial ring
-    F.b(0.05, hd + 0.05, 0.51, 0.08, 0.09, 0.016, steel, lo);                       // the dial
-    F.b(0.05, hd + 0.06, 0.575, 0.008, 0.02, 0.008, 0xb3342e, lo);                  // its mark
-    F.b(0.05, hd + 0.04, 0.27, 0.03, 0.03, 0.06, steel, lo);                        // handle hub
-    F.b(0.05, hd + 0.07, 0.275, 0.22, 0.02, 0.02, steel, lo);                       // and its spokes
-    F.b(0.05, hd + 0.07, 0.175, 0.02, 0.22, 0.02, steel, lo);
-    F.b(0.24, hd + 0.04, 0.27, 0.05, 0.08, 0.008, 0xb99347, lo);                    // keyplate
+    const W = 0.8, D = 0.6, H = 0.75;
+    const m = F.b(0, 0, 0.005, W - 0.02, H - 0.02, D - 0.02, o.color != null ? o.color : 0x15181c, { cast: false, solid: !!o.solid });
+    let real = null;
+    if (CBZ.itemAssetBaked) { try { real = CBZ.itemAssetBaked(null, null, null, { kind: "safe", w: W, h: H, d: D, grade: "office" }); } catch (e) { real = null; } }
+    if (real && m && m.parent) {
+      real.position.set(m.position.x, m.position.y - 0.005 - (H - 0.02) / 2, m.position.z);
+      real.rotation.y = Math.atan2(fx, fz);
+      real.castShadow = false;
+      real.userData = {};          // static dressing: batch/localinst may take it
+      m.parent.add(real);
+    }
     return true;
   }
 

@@ -230,12 +230,20 @@
   };
 
   // ---- THE NOTE COUNTER: hopper, stacker, display and keys ----------------
+  // (the notes in the hopper and the stacker are city/itemassets.js's real
+  // notes, loose: printed faces and sheet edges, not green slabs)
+  function notes(k, n, x, y, z, rx, ry, loose) {
+    const a = CBZ.itemAsset ? CBZ.itemAsset(null, null, { kind: "cashstack", n: n, loose: !!loose }) : null;
+    if (a) { k.absorb(a, x, y, z, rx || 0, ry || 0, 0); return true; }
+    return false;
+  }
+  K.notes = notes;
   K.noteCounter = function (k, x, y, z) {
     k.box(x, y + 0.11, z, 0.28, 0.22, 0.26, 0xd7dade, "solid");
     k.box(x, y + 0.245, z - 0.06, 0.24, 0.07, 0.12, 0x2a2d31, "solid", -0.5);
-    k.box(x, y + 0.27, z - 0.04, 0.17, 0.012, 0.075, 0x6f9a62, "solid", -0.5);
+    if (!notes(k, 1, x, y + 0.262, z - 0.04, -0.5, Math.PI / 2, true)) k.box(x, y + 0.27, z - 0.04, 0.17, 0.012, 0.075, 0x6f9a62, "solid", -0.5);
     k.box(x, y + 0.05, z + 0.14, 0.24, 0.03, 0.08, 0x2a2d31, "solid");
-    k.box(x, y + 0.07, z + 0.14, 0.17, 0.02, 0.07, 0x6f9a62, "solid");
+    if (!notes(k, 1, x, y + 0.065, z + 0.14, 0, Math.PI / 2, true)) k.box(x, y + 0.07, z + 0.14, 0.17, 0.02, 0.07, 0x6f9a62, "solid");
     k.box(x - 0.05, y + 0.17, z + 0.132, 0.12, 0.05, 0.004, 0x3adf6a, "glow");
     for (let i = 0; i < 3; i++) k.box(x + 0.06 + i * 0.03, y + 0.17, z + 0.133, 0.02, 0.02, 0.006, 0x4b525a, "solid");
   };
@@ -266,11 +274,10 @@
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (L / 2 - 0.05), 0.43, sz * 0.35, 0.045, 0.86, 0.045, 0x9aa0a6, "metal");
     k.box(0, 0.2, 0, L - 0.12, 0.02, 0.7, 0x9aa0a6, "metal");
     K.noteCounter(k, -L / 2 + 0.36, 0.9, -0.08);
-    const NOTE = 0x6f9a62, BAND = 0xe6dfc9;
+    // strapped $10,000 stacks in two rows, three to nine high, long side across
     for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
-      const x = -0.2 + i * 0.19, z = -0.16 + j * 0.2, h = 0.035 + ((i * 3 + j * 5) % 3) * 0.035;
-      k.box(x, 0.9 + h / 2, z, 0.16, h, 0.07, NOTE, "solid");
-      k.box(x, 0.9 + h / 2, z, 0.035, h + 0.002, 0.072, BAND, "solid");
+      const x = -0.2 + i * 0.19, z = -0.16 + j * 0.2, n = 3 + ((i * 3 + j * 5) % 3) * 3;
+      notes(k, n, x, 0.9, z, 0, Math.PI / 2 + ((i + j) % 3 - 1) * 0.06);
     }
     k.box(L / 2 - 0.34, 0.915, 0.05, 0.36, 0.03, 0.26, 0x2a2d31, "solid");               // coin tray
     for (let i = 0; i < 5; i++) k.cyl(L / 2 - 0.47 + i * 0.066, 0.94, 0.05, 0.026, 0.026, 0.06 + (i % 3) * 0.02, i % 2 ? 0xb87333 : 0xc9cdd2, "metal", 0, 0, 0, 10);

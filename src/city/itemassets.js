@@ -260,40 +260,202 @@
         LEAF = 0x5f9b46, RED = 0xc03a30, OFFWHITE = 0xe8ebef, CARD = 0xb08a55;
 
   // ---- PAPER MONEY, at real size. One note is 156 x 66 mm; a hundred of
-  // them is 11 mm thick. A note is pale grey-green paper with DARKER green
-  // print (border, corner numerals, the portrait oval) — the contrast between
-  // the pale paper edge and the printed face is the whole read at 5 m.
+  // them is 11 mm thick under a paper strap. OWNER (2026-12-10): "casinos
+  // have fake safes and fake looking money". The notes were pale green boxes
+  // with 0.3 mm green boxes laid on top for the print, z-fighting at any
+  // range, and a vault brick was ONE block with lines drawn round it. Now the
+  // print is PRINT: one money atlas, painted once on a canvas and shared by
+  // every note in the game (the face of a $100 note, the sheet-on-sheet edge
+  // of a counted stack, the mustard "$10,000" strap), mapped onto real boxes
+  // at real size, and every stack in a brick is its own strapped stack.
   const BILL_W = 0.066, BILL_L = 0.156;
-  const BILL = { edge: 0xd3d7c4, face: 0xa3b193, print: 0x55684b, portrait: 0x6e7c62,
-                 strapA: 0xc9a23a, strapB: 0x7b5a9e };           // $10k mustard, $2k violet straps
-  // a dye pack went off in the bag: the same notes, soaked red
-  const BILL_DYED = { edge: 0xc79a92, face: 0xa56a62, print: 0x6a2c28, portrait: 0x80403a,
-                      strapA: 0x9a5a3a, strapB: 0x6a3a5a };
-  function billPrint(p, y, len, pal) {                // the printed face of a note whose paper top is at y
-    pal = pal || BILL;
-    const pr = M(pal.print), yy = y + 0.00015, L = len || BILL_L;
-    bx(p, pr, 0.0030, 0.0003, L - 0.014, 0.0265, yy, 0);
-    bx(p, pr, 0.0030, 0.0003, L - 0.014, -0.0265, yy, 0);
-    bx(p, pr, BILL_W - 0.014, 0.0003, 0.0030, 0, yy, L / 2 - 0.0065);
-    bx(p, pr, BILL_W - 0.014, 0.0003, 0.0030, 0, yy, -(L / 2 - 0.0065));
-    if (L > 0.1) {
-      const o = put(p, gCyl(0.0145, 0.0145, 0.0003, 14), M(pal.portrait), 0, yy, 0.012);
-      o.scale.set(1.25, 1, 1);
-      bx(p, pr, 0.010, 0.0003, 0.012, 0.018, yy, -0.056);
-      bx(p, pr, 0.010, 0.0003, 0.012, -0.018, yy, 0.058);
-    }
+  // the tint a note's paper is multiplied by: clean, and a dye pack gone off
+  const BILL = { tint: 0xffffff, paper: 0xc3c7b3 };
+  const BILL_DYED = { tint: 0xd27a70, paper: 0xa0645c };
+  // THE ATLAS: the top half carries the money, the bottom half is pure white,
+  // so a part of a baked money asset that is not paper (a duffel's canvas, a
+  // safe's steel) samples white at every mip level a visible object uses.
+  let ATLAS = null, ATLAS_VC = null;
+  const ATLAS_MAT = new Map();
+  const AW = 1024, AH = 512;
+  function rgn(x, y, w, h) {             // canvas pixels -> uv rect (flipY), 3 px in from the edges
+    return { u0: (x + 3) / AW, u1: (x + w - 3) / AW, v0: 1 - (y + h - 3) / AH, v1: 1 - (y + 3) / AH, k: x + "_" + y + "_" + w + "_" + h };
   }
-  // a strapped stack; returns its height
+  const R_FACE = rgn(0, 0, 600, 254), R_EDGE = rgn(608, 0, 208, 254),
+        R_STRAP = rgn(824, 0, 200, 120), R_STRAPS = rgn(824, 134, 200, 120);
+  const WHITE_U = 0.5, WHITE_V = 0.25;
+  function subR(r, a, b) { const du = r.u1 - r.u0; return { u0: r.u0 + du * a, u1: r.u0 + du * b, v0: r.v0, v1: r.v1, k: r.k + "s" + a + "," + b }; }
+  function paintAtlas(x) {
+    let seed = 1234567;
+    const rnd = function () { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    x.fillStyle = "#ffffff"; x.fillRect(0, 0, AW, AH);
+    // ---- THE FACE (600 x 254 for 156 x 66 mm) ----
+    x.save();
+    x.beginPath(); x.rect(0, 0, 600, 254); x.clip();
+    x.fillStyle = "#d9dccb"; x.fillRect(0, 0, 600, 254);
+    for (let i = 0; i < 2600; i++) {                                  // rag paper: fibres and tone
+      x.fillStyle = rnd() < 0.5 ? "rgba(90,100,80,0.07)" : "rgba(255,255,245,0.10)";
+      x.fillRect(rnd() * 600, rnd() * 254, 1 + rnd() * 2, 1);
+    }
+    // the faint background rosettes either side of the portrait
+    x.strokeStyle = "rgba(70,95,75,0.22)"; x.lineWidth = 0.8;
+    for (const cx of [110, 470]) for (let r = 8; r < 92; r += 4) { x.beginPath(); x.arc(cx, 132, r, 0, Math.PI * 2); x.stroke(); }
+    // the printed border: two rules and fine guilloche between them
+    x.strokeStyle = "#2f3d33"; x.lineWidth = 3; x.strokeRect(9, 9, 582, 236);
+    x.lineWidth = 1.3; x.strokeRect(19, 19, 562, 216);
+    x.lineWidth = 0.8; x.strokeStyle = "rgba(47,61,51,0.85)";
+    for (let k = 0; k < 2; k++) {
+      x.beginPath();
+      for (let s = 0; s <= 1600; s++) {
+        const t = s / 1600, ph = t * Math.PI * 2 * 70 + k * Math.PI;
+        let px, py;
+        const per = t * 1636;                                         // walk the band's centre line
+        if (per < 572) { px = 14 + per; py = 14; } else if (per < 818) { px = 586; py = 14 + per - 572; }
+        else if (per < 1390) { px = 586 - (per - 818); py = 240; } else { px = 14; py = 240 - (per - 1390); }
+        const o = Math.sin(ph) * 3.6;
+        if (py === 14 || py === 240) py += o; else px += o;
+        if (s === 0) x.moveTo(px, py); else x.lineTo(px, py);
+      }
+      x.stroke();
+    }
+    // the portrait in its oval, line-engraved
+    x.save();
+    x.beginPath(); x.ellipse(268, 126, 64, 84, 0, 0, Math.PI * 2); x.clip();
+    x.fillStyle = "#c5cab6"; x.fillRect(200, 40, 140, 175);
+    x.strokeStyle = "rgba(60,78,62,0.55)"; x.lineWidth = 0.9;
+    for (let y = 42; y < 212; y += 3) { x.beginPath(); x.moveTo(200, y); x.lineTo(340, y); x.stroke(); }
+    x.fillStyle = "#4f5f51";
+    x.beginPath(); x.ellipse(268, 202, 60, 48, 0, 0, Math.PI * 2); x.fill();          // coat and shoulders
+    x.fillStyle = "#e2e4d6";
+    x.beginPath(); x.moveTo(256, 156); x.lineTo(268, 186); x.lineTo(280, 156); x.fill(); // the collar
+    x.fillStyle = "#64735f";
+    x.beginPath(); x.ellipse(268, 112, 29, 37, 0, 0, Math.PI * 2); x.fill();          // the head
+    x.fillStyle = "#56664f";
+    x.beginPath(); x.ellipse(268, 96, 33, 26, 0, Math.PI, Math.PI * 2); x.fill();    // hair
+    x.fillStyle = "rgba(220,224,206,0.35)";
+    x.beginPath(); x.ellipse(260, 116, 10, 18, 0, 0, Math.PI * 2); x.fill();          // the lit side of the face
+    x.restore();
+    x.strokeStyle = "#2b3a30"; x.lineWidth = 3.2;
+    x.beginPath(); x.ellipse(268, 126, 64, 84, 0, 0, Math.PI * 2); x.stroke();
+    x.lineWidth = 1; x.beginPath(); x.ellipse(268, 126, 70, 90, 0, 0, Math.PI * 2); x.stroke();
+    // the blue security ribbon woven through the paper, right of the portrait
+    x.fillStyle = "#3f68ad"; x.fillRect(352, 19, 9, 216);
+    x.fillStyle = "rgba(220,230,255,0.55)";
+    for (let y = 26; y < 232; y += 14) x.fillRect(353, y, 7, 5);
+    // the copper inkwell with its bell
+    x.fillStyle = "#9a6a3a"; x.fillRect(392, 116, 46, 58);
+    x.fillStyle = "#b9844a"; x.beginPath(); x.ellipse(415, 140, 13, 15, 0, 0, Math.PI * 2); x.fill();
+    x.fillStyle = "#7a4e28"; x.fillRect(404, 154, 22, 4);
+    // the seals: a black one left, a green one right
+    x.strokeStyle = "#1f2724"; x.lineWidth = 2.2;
+    x.beginPath(); x.arc(118, 140, 27, 0, Math.PI * 2); x.stroke();
+    for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2; x.beginPath(); x.moveTo(118 + Math.cos(a) * 21, 140 + Math.sin(a) * 21); x.lineTo(118 + Math.cos(a) * 26, 140 + Math.sin(a) * 26); x.stroke(); }
+    x.strokeStyle = "#2c6a45"; x.lineWidth = 2;
+    x.beginPath(); x.arc(488, 92, 22, 0, Math.PI * 2); x.stroke();
+    for (let i = 0; i < 32; i++) { const a = i / 32 * Math.PI * 2; x.beginPath(); x.moveTo(488 + Math.cos(a) * 17, 92 + Math.sin(a) * 17); x.lineTo(488 + Math.cos(a) * 22, 92 + Math.sin(a) * 22); x.stroke(); }
+    // microprint rules
+    x.strokeStyle = "rgba(40,55,44,0.75)"; x.lineWidth = 1.1; x.setLineDash([3, 1.5]);
+    for (const y of [38, 216]) { x.beginPath(); x.moveTo(160, y); x.lineTo(440, y); x.stroke(); }
+    x.setLineDash([]);
+    // the numerals: the four corners, and the big one bottom right
+    x.fillStyle = "#24332a"; x.textBaseline = "middle"; x.textAlign = "center";
+    x.font = "bold 30px Georgia, 'Times New Roman', serif";
+    x.fillText("100", 62, 48); x.fillText("100", 538, 48); x.fillText("100", 62, 208);
+    x.fillStyle = "#264a3a"; x.font = "bold 64px Georgia, 'Times New Roman', serif";
+    x.fillText("100", 510, 196);
+    // the serial numbers, twice, in green
+    x.fillStyle = "#2f6a43"; x.font = "bold 15px 'Courier New', monospace";
+    x.fillText("LB 07261984 K", 150, 74); x.fillText("LB 07261984 K", 470, 140);
+    x.restore();
+    // ---- THE EDGE of a counted stack: sheet on sheet, never two the same ----
+    x.fillStyle = "#e1e3d5"; x.fillRect(608, 0, 208, 254);
+    for (let y = 0; y < 254; y += 2 + Math.floor(rnd() * 3)) {
+      const l = 200 + Math.floor(rnd() * 34);
+      x.fillStyle = "rgb(" + l + "," + (l + 3) + "," + (l - 12) + ")";
+      x.fillRect(608, y, 208, 2);
+      if (rnd() < 0.45) { x.fillStyle = "rgba(70,85,65,0.22)"; x.fillRect(608, y, 208, 1); }
+    }
+    for (let i = 0; i < 900; i++) { x.fillStyle = "rgba(60,80,60,0.10)"; x.fillRect(608 + rnd() * 208, rnd() * 254, 2 + rnd() * 6, 1); }
+    // ---- THE STRAP: an ABA mustard $10,000 band, printed top, plain sides ----
+    for (const r of [[824, 0, 120], [824, 134, 120]]) {
+      x.fillStyle = "#c9a13a"; x.fillRect(r[0], r[1], 200, r[2]);
+      for (let i = 0; i < 400; i++) { x.fillStyle = rnd() < 0.5 ? "rgba(120,80,10,0.10)" : "rgba(255,240,190,0.10)"; x.fillRect(r[0] + rnd() * 200, r[1] + rnd() * r[2], 2, 1); }
+    }
+    x.fillStyle = "#8c6a1e";
+    x.fillRect(824, 6, 200, 4); x.fillRect(824, 110, 200, 4);
+    x.fillRect(830, 134, 4, 120); x.fillRect(1014, 134, 4, 120);
+    x.fillStyle = "#3a2a0c"; x.font = "bold 40px Arial, Helvetica, sans-serif";
+    x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText("$10,000", 924, 61);
+  }
+  function atlas() {
+    if (ATLAS) return ATLAS;
+    const c = document.createElement("canvas");
+    // a phone gets the same atlas at half size (same uv, same layout)
+    const k = (CBZ.deviceClass === "phone" || CBZ.isMobileDevice) ? 0.5 : 1;
+    c.width = AW * k; c.height = AH * k;
+    const x = c.getContext("2d");
+    if (x) { x.scale(k, k); paintAtlas(x); }
+    const t = new THREE.CanvasTexture(c);
+    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 4;
+    t._shared = true;
+    ATLAS = t;
+    return t;
+  }
+  // the paper material: the atlas, tinted (white = clean notes)
+  function MA(tint) {
+    const key = tint == null ? 0xffffff : tint;
+    let m = ATLAS_MAT.get(key);
+    if (!m) { m = new THREE.MeshLambertMaterial({ color: key, map: atlas() }); m._shared = true; ATLAS_MAT.set(key, m); }
+    return m;
+  }
+  CBZ.moneyAtlas = atlas;
+  function atlasVcMat() {
+    if (!ATLAS_VC) { ATLAS_VC = new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas() }); ATLAS_VC._shared = true; }
+    return ATLAS_VC;
+  }
+  // A BOX WITH ITS FACES MAPPED INTO THE ATLAS: top/bottom (+-Y) take `top`
+  // with the region's u along Z (a note's length) — or along X when `swapTop`
+  // (a strap's print runs round the stack) — the long sides (+-X) and the
+  // ends (+-Z) take `side`/`end` with v up the height.
+  function gMoneyBox(w, h, d, top, side, end, swapTop) {
+    return G("mb" + w + "," + h + "," + d + "," + top.k + "," + side.k + "," + end.k + (swapTop ? "x" : ""), function () {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const P = geo.attributes.position, N = geo.attributes.normal, U = geo.attributes.uv;
+      for (let i = 0; i < P.count; i++) {
+        const px = P.getX(i) / w + 0.5, py = P.getY(i) / h + 0.5, pz = P.getZ(i) / d + 0.5;
+        const nx = N.getX(i), ny = N.getY(i);
+        let r, s, t;
+        if (Math.abs(ny) > 0.5) { r = top; if (swapTop) { s = px; t = 1 - pz; } else { s = pz; t = px; } }
+        else if (Math.abs(nx) > 0.5) { r = side; s = pz; t = py; }
+        else { r = end; s = px; t = py; }
+        U.setXY(i, r.u0 + s * (r.u1 - r.u0), r.v0 + t * (r.v1 - r.v0));
+      }
+      return geo;
+    });
+  }
+  // a stock geometry with its whole uv square squeezed into one region
+  function gRemap(src, r) {
+    return G("rm" + src.uuid + r.k, function () {
+      const geo = src.clone(), U = geo.attributes.uv;
+      for (let i = 0; i < U.count; i++) U.setXY(i, r.u0 + U.getX(i) * (r.u1 - r.u0), r.v0 + U.getY(i) * (r.v1 - r.v0));
+      return geo;
+    });
+  }
+  // a strapped stack of `bills` notes; returns its height. The count is
+  // never a machined block: the upper half rides a hair off the lower.
   function billStack(g, x, y, z, ry, bills, strapKind, pal) {
     pal = pal || BILL;
     const s = new THREE.Group();
     s.position.set(x, y, z); s.rotation.y = ry || 0; g.add(s);
-    const t = Math.max(0.003, bills * 0.00011);
-    bx(s, M(pal.edge), BILL_W, t, BILL_L, 0, t / 2, 0);
-    bx(s, M(pal.face), BILL_W - 0.002, 0.0004, BILL_L - 0.002, 0, t + 0.0002, 0);
-    billPrint(s, t + 0.0004, 0, pal);
-    bx(s, M(strapKind ? pal.strapB : pal.strapA), BILL_W + 0.0016, t + 0.0016, 0.038, 0, (t + 0.0016) / 2, 0);
-    return t + 0.0016;
+    const t = Math.max(0.003, bills * 0.00011), m = MA(pal.tint);
+    const t1 = t * 0.5, t2 = t - t1;
+    put(s, gMoneyBox(BILL_W, t1, BILL_L, R_FACE, R_EDGE, R_EDGE), m, 0, 0.0004 + t1 / 2, 0);
+    put(s, gMoneyBox(BILL_W, t2, BILL_L, R_FACE, R_EDGE, R_EDGE), m, 0.0005, 0.0004 + t1 + t2 / 2, -0.0007, 0, 0.012, 0);
+    put(s, gMoneyBox(BILL_W + 0.0016, t + 0.0008, 0.038, R_STRAP, R_STRAPS, R_STRAPS, true), m, 0.0002, (t + 0.0008) / 2, 0);
+    void strapKind;
+    return t + 0.0008;
   }
   // one loose note, one end curling up off whatever it lies on
   function looseBill(g, x, y, z, ry, pal) {
@@ -301,23 +463,205 @@
     const s = new THREE.Group();
     s.position.set(x, y + 0.003, z); s.rotation.y = ry || 0; g.add(s);
     const c = new THREE.Group(); c.rotation.x = -0.035; s.add(c);
-    bx(c, M(pal.face), BILL_W, 0.0004, BILL_L, 0, 0.0002, 0);
-    billPrint(c, 0.0004, 0, pal);
+    put(c, gMoneyBox(BILL_W, 0.0004, BILL_L, R_FACE, R_EDGE, R_EDGE), MA(pal.tint), 0, 0.0002, 0);
   }
   // a folded wad: a few notes doubled over, the fold edge rounded, the top
   // leaf springing open a few millimetres the way folded paper does
   function billFold(g, x, y, z, ry) {
     const s = new THREE.Group();
     s.position.set(x, y, z); s.rotation.y = ry || 0; g.add(s);
-    const H = BILL_L / 2;
-    bx(s, M(BILL.edge), BILL_W, 0.005, H, 0, 0.0025, 0);
-    put(s, gCyl(0.0028, 0.0028, BILL_W, 8), M(BILL.face), 0, 0.0028, -H / 2, 0, 0, Math.PI / 2);
+    const H = BILL_L / 2, m = MA(BILL.tint);
+    put(s, gMoneyBox(BILL_W, 0.005, H, subR(R_FACE, 0.5, 1), R_EDGE, R_EDGE), m, 0, 0.0025, 0);
+    put(s, gCyl(0.0028, 0.0028, BILL_W, 8), M(BILL.paper), 0, 0.0028, -H / 2, 0, 0, Math.PI / 2);
     const leaf = new THREE.Group();
     leaf.position.set(0, 0.0052, -H / 2); leaf.rotation.x = -0.06; s.add(leaf);
-    bx(leaf, M(BILL.face), BILL_W, 0.0005, H, 0, 0.00025, H / 2);
-    const lp = new THREE.Group(); lp.position.z = H / 2; leaf.add(lp);
-    billPrint(lp, 0.0005, H);
+    put(leaf, gMoneyBox(BILL_W, 0.0005, H, subR(R_FACE, 0, 0.5), R_EDGE, R_EDGE), m, 0, 0.00025, H / 2);
   }
+
+  // ---- THE SAFE: ONE MODEL FOR EVERY SAFE IN THE GAME ------------------------
+  // OWNER (2026-12-10): "casinos have fake safes". Three builders each drew a
+  // safe as a dark box with a door-coloured box on its face (city/bank.js's
+  // CBZ.citySafe, city/office_kit.js's office safe — its "dial" was a square
+  // — and the home safe here). This is the one they all draw now, built the
+  // way a safe is built:
+  //   • the carcass is a steel TUBE: bent plate with rounded long edges and
+  //     a real opening through the front, closed by a back plate, lined with
+  //     grey felt, a shelf in anything tall enough for one;
+  //   • the door is a separate leaf INSET in that opening with a 3 mm gap all
+  //     round, as thick as the grade (3-12 cm), a bevelled raised panel on its
+  //     face and a cover plate on the back;
+  //   • live bolts out of the lock edge (and top and bottom on a strongbox)
+  //     that run into the jamb when it is shut and stand out when it is open;
+  //   • barrel hinges on the hinge corner, knuckles split between body and
+  //     door so the door turns on them;
+  //   • a combination dial in a bevelled chrome ring with an index mark and
+  //     its graduations, a knurled knob, a spoked handle with ball ends, and
+  //     a key lock; a wall safe has a keypad and a lever; a cash box a key.
+  // Frame: base at y = 0, centred on X, front +Z. The door is authored in its
+  // HINGE frame (origin at the body's front-left corner, (-w/2, 0, d/2)) so a
+  // caller swings it with one rotation.y.
+  const SAFE_C = {
+    body: 0x15181c, door: 0x181b20, panel: 0x1e2228, cover: 0x23272d, inside: 0x0f1114,
+    felt: 0x2b2925, chrome: 0x7f868e, chromeD: 0x4c5259, black: 0x060607, tick: 0xbab6a8,
+    keys: 0x8c9196, lcd: 0x1d2a1c, pad: 0x1f2227,
+  };
+  function gSafeShell(w, h, d, t, rc) {
+    return G("safeShell" + w + "," + h + "," + d + "," + t + "," + rc, function () {
+      const s = new THREE.Shape(), x0 = -w / 2, x1 = w / 2;
+      s.moveTo(x0 + rc, 0);
+      s.lineTo(x1 - rc, 0); s.absarc(x1 - rc, rc, rc, -Math.PI / 2, 0, false);
+      s.lineTo(x1, h - rc); s.absarc(x1 - rc, h - rc, rc, 0, Math.PI / 2, false);
+      s.lineTo(x0 + rc, h); s.absarc(x0 + rc, h - rc, rc, Math.PI / 2, Math.PI, false);
+      s.lineTo(x0, rc); s.absarc(x0 + rc, rc, rc, Math.PI, Math.PI * 1.5, false);
+      const hole = new THREE.Path();
+      hole.moveTo(x0 + t, t); hole.lineTo(x0 + t, h - t); hole.lineTo(x1 - t, h - t); hole.lineTo(x1 - t, t); hole.lineTo(x0 + t, t);
+      s.holes.push(hole);
+      const geo = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 4 });
+      geo.translate(0, 0, -d / 2);
+      return geo;
+    });
+  }
+  // a bevelled raised panel, centred in XY, its back at z = 0
+  function gSafePanel(pw, ph, r) {
+    return G("safePanel" + pw + "," + ph + "," + r, function () {
+      const b = 0.003, w = pw - 2 * b, h = ph - 2 * b, rr = Math.max(0.001, Math.min(r, w / 2, h / 2));
+      const s = new THREE.Shape(), x0 = -w / 2, y0 = -h / 2;
+      s.moveTo(x0 + rr, y0);
+      s.lineTo(x0 + w - rr, y0); s.absarc(x0 + w - rr, y0 + rr, rr, -Math.PI / 2, 0, false);
+      s.lineTo(x0 + w, y0 + h - rr); s.absarc(x0 + w - rr, y0 + h - rr, rr, 0, Math.PI / 2, false);
+      s.lineTo(x0 + rr, y0 + h); s.absarc(x0 + rr, y0 + h - rr, rr, Math.PI / 2, Math.PI, false);
+      s.lineTo(x0, y0 + rr); s.absarc(x0 + rr, y0 + rr, rr, Math.PI, Math.PI * 1.5, false);
+      const geo = new THREE.ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 1, curveSegments: 3 });
+      geo.translate(0, 0, b);
+      return geo;
+    });
+  }
+  function safeDims(w, h, d) {
+    const t = Math.min(0.06, w * 0.12);              // wall plate (city/bank.js packs its cash to this)
+    const td = Math.max(0.03, Math.min(0.12, d * 0.16));
+    return { t: t, td: td, g: 0.003, proud: 0.003 };
+  }
+  // -> { body: Group, door: Group (hinge frame), t, td, zc (the interior's z centre) }
+  function buildSafeParts(w, h, d, grade) {
+    const D0 = safeDims(w, h, d), t = D0.t, td = D0.td, g = D0.g, proud = D0.proud;
+    const C = SAFE_C, mob = !!CBZ.isMobileDevice;
+    const body = new THREE.Group(), door = new THREE.Group();
+    const small = grade === "box";
+    // ---- the carcass
+    put(body, gSafeShell(w, h, d, t, Math.min(0.025, w * 0.05)), M(C.body), 0, 0, 0);
+    bx(body, M(C.body), w - 2 * t + 0.001, h - 2 * t + 0.001, t, 0, h / 2, -d / 2 + t / 2);       // back plate
+    const inL = d - t - td - 0.004, zc = (t - td) / 2;
+    bx(body, M(C.felt), w - 2 * t - 0.002, h - 2 * t - 0.002, 0.004, 0, h / 2, -d / 2 + t + 0.002);   // felt on the back
+    bx(body, M(C.felt), w - 2 * t - 0.002, 0.004, inL, 0, t + 0.002, zc);                          // ...and the floor
+    if (h >= 0.6) {
+      const sy = t + (h - 2 * t) * 0.58;
+      bx(body, M(C.inside), w - 2 * t - 0.002, 0.012, inL - 0.01, 0, sy, zc - 0.005);              // the shelf
+      bx(body, M(C.felt), w - 2 * t - 0.012, 0.003, inL - 0.02, 0, sy + 0.0075, zc - 0.005);
+    }
+    // ---- the hinges: knuckles on the corner axis, body below, door above
+    const rh = Math.max(0.01, Math.min(0.028, w * 0.028)), kh = Math.max(small ? 0.018 : 0.03, Math.min(0.14, h * 0.1));
+    const hys = h > 1.0 ? [0.14, 0.5, 0.86] : [0.2, 0.78];
+    for (const f of hys) {
+      const yh = h * f;
+      cy(body, M(C.chromeD), rh, rh, kh, -w / 2, yh - kh / 2, d / 2, 0, 0, 0, 12);
+      cy(body, M(C.chrome), rh * 0.72, rh * 0.72, 0.006, -w / 2, yh - kh - 0.003, d / 2, 0, 0, 0, 10);
+      bx(body, M(C.chromeD), 0.004, kh * 0.8, Math.min(0.06, d * 0.2), -w / 2 - 0.002, yh - kh / 2, d / 2 - Math.min(0.06, d * 0.2) / 2);
+      cy(door, M(C.chromeD), rh, rh, kh, 0, yh + kh / 2, 0, 0, 0, 0, 12);
+      cy(door, M(C.chrome), rh * 0.72, rh * 0.72, 0.006, 0, yh + kh + 0.003, 0, 0, 0, 0, 10);
+      bx(door, M(C.chromeD), t + g + 0.012, kh * 0.8, 0.004, (t + g + 0.012) / 2, yh + kh / 2, proud + 0.002);
+    }
+    if (small) {
+      // a cash box's folding carry handle on the lid
+      for (const sx of [-1, 1]) bx(body, M(C.chromeD), 0.012, 0.012, 0.02, sx * w * 0.22, h + 0.006, 0);
+      cy(body, M(C.chrome), 0.006, 0.006, w * 0.46, 0, h + 0.016, 0, 0, 0, LZ, 10);
+    }
+    // ---- the door leaf, inset in the opening
+    const lx0 = t + g, LW = w - 2 * t - 2 * g, LH = h - 2 * t - 2 * g, cx = lx0 + LW / 2, cyy = h / 2;
+    bx(door, M(C.door), LW, LH, td, cx, cyy, proud - td / 2);
+    bx(door, M(C.cover), LW - 0.03, LH - 0.03, 0.004, cx, cyy, proud - td - 0.002);                 // the cover plate inside
+    let PF = proud;
+    if (!small) {
+      const m = Math.max(0.015, Math.min(0.05, LW * 0.06));
+      put(door, gSafePanel(LW - 2 * m, LH - 2 * m, 0.01), M(C.panel), cx, cyy, proud);
+      PF = proud + 0.01;
+    }
+    // the live bolts: out of the lock edge into the jamb
+    const rb = Math.max(0.008, Math.min(0.019, td * 0.2)), ext = t * 0.65;
+    const nb = small ? 0 : Math.max(2, Math.min(5, Math.round(LH / 0.22)));
+    for (let i = 0; i < nb; i++) {
+      const by = cyy + (nb === 1 ? 0 : (i / (nb - 1) - 0.5) * LH * 0.7);
+      cy(door, M(C.chrome), rb, rb, ext + 0.006, lx0 + LW + ext / 2 - 0.003, by, proud - td / 2, 0, 0, LZ, 12);
+    }
+    if (grade === "strong") for (const sy of [-1, 1]) for (const fx of [-0.25, 0.25]) {
+      cy(door, M(C.chrome), rb, rb, ext + 0.006, cx + fx * LW, cyy + sy * (LH / 2 + ext / 2 - 0.003), proud - td / 2, 0, 0, 0, 12);
+    }
+    // ---- the hardware on the face
+    const keyLock = function (kx, ky, z) {
+      cy(door, M(C.chrome), 0.013, 0.0145, 0.006, kx, ky, z + 0.003, LZ, 0, 0, 16);
+      bx(door, M(C.black), 0.0028, 0.011, 0.002, kx, ky, z + 0.0065);
+    };
+    if (small) {
+      keyLock(cx + LW * 0.3, cyy, PF);
+      bx(door, M(C.chromeD), Math.min(0.07, LW * 0.3), 0.012, 0.008, cx - LW * 0.15, cyy, PF + 0.004);   // the pull
+    } else if (grade === "wall") {
+      // a keypad: plate, display, twelve keys; a lever below it
+      const kx = cx, ky = cyy + LH * 0.14;
+      bx(door, M(C.pad), 0.075, 0.105, 0.012, kx, ky, PF + 0.006);
+      bx(door, M(C.lcd), 0.055, 0.016, 0.002, kx, ky + 0.033, PF + 0.0125);
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) bx(door, M(C.keys), 0.015, 0.011, 0.004, kx + (c - 1) * 0.021, ky + 0.01 - r * 0.0165, PF + 0.013);
+      const hx = cx - 0.03, hy = cyy - LH * 0.2;
+      cy(door, M(C.chromeD), 0.026, 0.028, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 18);
+      cy(door, M(C.chrome), 0.016, 0.018, 0.026, hx, hy, PF + 0.016, LZ, 0, 0, 14);
+      bx(door, M(C.chrome), 0.09, 0.016, 0.014, hx + 0.045, hy, PF + 0.028);
+      shl(door, M(C.chrome), 0.011, hx + 0.09, hy, PF + 0.028);
+    } else {
+      // THE COMBINATION DIAL: a bevelled chrome ring with its index mark, the
+      // black dial with its graduations, the knurled knob
+      const R = Math.max(0.03, Math.min(0.045, LW * 0.075));
+      const dx = cx, dy = cyy + LH * 0.16;
+      cy(door, M(C.chrome), R * 1.3, R * 1.44, 0.008, dx, dy, PF + 0.004, LZ, 0, 0, 32);
+      bx(door, M(C.tick), 0.003, 0.012, 0.002, dx, dy + R * 1.37, PF + 0.0085);
+      cy(door, M(C.black), R, R * 1.04, 0.014, dx, dy, PF + 0.015, LZ, 0, 0, 32);
+      const nT = mob ? 25 : 50;
+      for (let i = 0; i < nT; i++) {
+        const a = i / nT * TAU, long = i % 5 === 0, len = long ? R * 0.2 : R * 0.11;
+        const rr = R - 0.002 - len / 2;
+        bx(door, M(C.tick), 0.0016, len, 0.001, dx + Math.sin(a) * rr, dy + Math.cos(a) * rr, PF + 0.0225, 0, 0, -a);
+      }
+      cy(door, M(C.black), R * 0.46, R * 0.52, 0.022, dx, dy, PF + 0.033, LZ, 0, 0, 20);
+      cy(door, M(0x101114), R * 0.5, R * 0.5, 0.014, dx, dy, PF + 0.03, LZ, 0, 0, 10);     // the knurl's flats
+      cy(door, M(C.chrome), R * 0.16, R * 0.16, 0.002, dx, dy, PF + 0.0445, LZ, 0, 0, 12);
+      // THE HANDLE: a boss plate, a hub, three spokes (five on a strongbox)
+      // with ball ends, right of the dial and below it
+      const hx = cx + Math.min(LW * 0.26, 0.2), hy = dy - Math.max(0.1, LH * 0.15);
+      const Ls = Math.max(0.06, Math.min(0.11, LW * 0.14)), nS = grade === "strong" ? 5 : 3;
+      cy(door, M(C.chromeD), 0.034, 0.037, 0.006, hx, hy, PF + 0.003, LZ, 0, 0, 20);
+      cy(door, M(C.chrome), 0.021, 0.024, 0.032, hx, hy, PF + 0.016, LZ, 0, 0, 16);
+      for (let i = 0; i < nS; i++) {
+        const a = -Math.PI / 2 + i * TAU / nS;
+        cy(door, M(C.chrome), 0.0065, 0.0065, Ls, hx + Math.cos(a) * Ls / 2, hy + Math.sin(a) * Ls / 2, PF + 0.03, 0, 0, a - Math.PI / 2, 10);
+        shl(door, M(C.chrome), 0.013, hx + Math.cos(a) * Ls, hy + Math.sin(a) * Ls, PF + 0.03);
+      }
+      if (grade !== "floor" || LW > 0.4) keyLock(cx - Math.min(LW * 0.26, 0.2), hy, PF);
+    }
+    return { body: body, door: door, t: t, td: td, zc: zc };
+  }
+  // BAKED for the callers that place safes by the hundred (CBZ.citySafe):
+  // the body and the door, one vertex-coloured geometry each, cached per size.
+  const SAFE_BAKED = new Map();
+  CBZ.safeParts = function (spec) {
+    spec = spec || {};
+    const w = spec.w || 0.62, h = spec.h || 0.8, d = spec.d || 0.62, grade = spec.grade || "floor";
+    const key = w + "," + h + "," + d + "," + grade + (CBZ.isMobileDevice ? "m" : "");
+    let e = SAFE_BAKED.get(key);
+    if (!e) {
+      const P = buildSafeParts(w, h, d, grade);
+      e = { body: bakeGroup(P.body), door: bakeGroup(P.door), t: P.t, td: P.td, zc: P.zc };
+      if (!e.body || !e.door) return null;
+      SAFE_BAKED.set(key, e);
+    }
+    return { body: e.body, door: e.door, mat: vcMat(), t: e.t, td: e.td, zc: e.zc };
+  };
 
   // ============================================================
   //  2. THE TONE KIT — itemicons.js already solved "what colour is this
@@ -885,21 +1229,44 @@
     },
 
     // ---- money & shine ---------------------------------------------------
-    // A VAULT BRICK: nine strapped stacks deep, three across — how a cash
-    // centre shelves money — drawn as ONE paper block with the layer lines,
-    // each column's strap stripe and the printed top face, so a strongroom
-    // holding a hundred of them stays cheap. (19.8 x 11.3 x 15.6 cm.)
+    // A VAULT BRICK: three columns of nine strapped $10,000 stacks, the way a
+    // cash centre shelves money ($270,000, 20.1 x 11.3 x 15.6 cm). Every stack
+    // is its own 100 notes under its own printed band, a few millimetres off
+    // true from the one under it (counted money is stacked by hand), so the
+    // sides show sheet edges, strap after strap, and the top shows three
+    // printed notes. It was one paper block with grey lines drawn round it.
     cashbrick: function (g) {
-      const cols = 3, layers = 9, t = 0.0126, W = BILL_W * cols, H = t * layers, L = BILL_L;
-      bx(g, M(BILL.edge), W, H, L, 0, H / 2, 0);
-      bx(g, M(BILL.face), W - 0.002, 0.0004, L - 0.002, 0, H + 0.0002, 0);
-      const line = M(dk(BILL.edge, 0.78));
-      for (let i = 1; i < layers; i++) bx(g, line, W + 0.001, 0.0008, L + 0.001, 0, i * t, 0);
-      for (let c = 0; c < cols; c++) {
-        const cx = (c - (cols - 1) / 2) * BILL_W;
-        const top = new THREE.Group(); top.position.x = cx; g.add(top);
-        billPrint(top, H + 0.0004);
-        bx(g, M(c === 1 ? BILL.strapB : BILL.strapA), BILL_W - 0.003, H + 0.0016, 0.038, cx, (H + 0.0016) / 2, 0);
+      const cols = 3, layers = 9, P = 0.0126, tb = 0.0114, gap = 0.001, m = MA(BILL.tint);
+      const body = gMoneyBox(BILL_W, tb, BILL_L, R_FACE, R_EDGE, R_EDGE);
+      const strap = gMoneyBox(BILL_W + 0.0014, P, 0.038, R_STRAP, R_STRAPS, R_STRAPS, true);
+      let q = 7;
+      const j = function () { q = (q * 48271) % 2147483647; return q / 2147483647 - 0.5; };
+      for (let c = 0; c < cols; c++) for (let l = 0; l < layers; l++) {
+        const s = new THREE.Group();
+        s.position.set((c - (cols - 1) / 2) * (BILL_W + gap) + j() * 0.0008, l * P, j() * 0.003);
+        s.rotation.y = j() * 0.022;
+        g.add(s);
+        put(s, body, m, 0, 0.0006 + tb / 2, 0);
+        put(s, strap, m, 0, P / 2, j() * 0.004);
+      }
+    },
+    // A COLUMN OF STRAPPED STACKS as a counting table or a cashier's drawer
+    // holds them: opts.n stacks (default 4) of 100 notes, one on another, each
+    // a few millimetres off the one under it. Long side along Z.
+    // (CBZ.storeFixtureKit absorbs it into its own "paper" finish.)
+    cashstack: function (g, C, name, row, opts) {
+      const n = Math.max(1, Math.min(12, (opts && opts.n) | 0 || 4)), P = 0.0126, tb = 0.0114, m = MA(BILL.tint);
+      const body = gMoneyBox(BILL_W, tb, BILL_L, R_FACE, R_EDGE, R_EDGE);
+      const strap = gMoneyBox(BILL_W + 0.0014, P, 0.038, R_STRAP, R_STRAPS, R_STRAPS, true);
+      let q = 11 + n * 7;
+      const j = function () { q = (q * 48271) % 2147483647; return q / 2147483647 - 0.5; };
+      for (let l = 0; l < n; l++) {
+        const s = new THREE.Group();
+        s.position.set(j() * 0.002, l * P, j() * 0.004);
+        s.rotation.y = j() * 0.05;
+        g.add(s);
+        put(s, body, m, 0, 0.0006 + tb / 2, 0);
+        if (!(opts && opts.loose)) put(s, strap, m, 0, P / 2, j() * 0.006);   // opts.loose: a counter's hopper, unstrapped
       }
     },
     // ONE STRAPPED STACK: a hundred notes, 156 x 66 mm and 11 mm thick, the
@@ -907,8 +1274,8 @@
     // (The old one was a 3 cm green brick — a stack of cash is THIN; the
     // thinness and the pale paper edges are what say money.)
     cash: function (g) {
-      billStack(g, 0, 0, 0, 0, 100, 0);
-      looseBill(g, 0.010, 0.0126, 0.012, 0.22);
+      const h = billStack(g, 0, 0, 0, 0, 100, 0);
+      looseBill(g, 0.010, h - 0.003, 0.012, 0.22);
     },
     // CASH ON THE GROUND, sized by what it is worth (opts.amount). A pocket's
     // worth is a folded wad of loose notes; a real take is banded stacks
@@ -924,10 +1291,10 @@
       const n = Math.max(1, Math.min(10, Math.round(amt / 2000)));
       const LOW = [[0, 0, 0.10], [0.074, 0.020, -0.18], [-0.072, 0.028, 0.24], [0.018, 0.168, 1.46], [-0.030, -0.166, 1.62]];
       const TOP = [[0.034, 0.012, 0.52], [-0.036, 0.018, -0.36], [0.004, 0.092, 1.20], [0.010, -0.082, 1.78], [0.000, 0.000, 0.92]];
-      const t = 0.011;
+      const t = 0.011 + 0.0008;                 // one strapped stack's height (billStack)
       for (let i = 0; i < n; i++) {
         const top = i >= 5, p = top ? TOP[i - 5] : LOW[i];
-        billStack(g, p[0], top ? t + 0.0016 : 0, p[1], p[2], 100, i % 3 === 1 ? 1 : 0);
+        billStack(g, p[0], top ? t : 0, p[1], p[2], 100, i % 3 === 1 ? 1 : 0);
       }
       if (n <= 3) { looseBill(g, 0.110, 0, 0.060, 0.8); looseBill(g, -0.100, 0, -0.080, -0.4); }
     },
@@ -1414,30 +1781,14 @@
       bx(g, leather, 0.07, 0.54, 0.05, -0.20, 0.37, 0.17, 0, 0, -0.10);
       bx(g, leather, 0.07, 0.54, 0.05, 0.20, 0.37, 0.17, 0, 0, 0.10);
     },
-    // A HOME SAFE, door on +Z: a charcoal body standing on four feet, the
-    // door proud of the body inside a dark gap line, two barrel hinges on the
-    // left, the combination dial with its ring, and a three-spoke handle.
-    // Replaces a bare steel cube with a disc stuck on it.
-    safe: function (g) {
-      const body = M(0x2b2f35), door = M(0x363b42), gap = M(0x15171a), hinge = M(0x1e2125);
-      const steel = M(0x9aa1a8), dial = M(0xc9c2a4), ring = M(0x121417);
-      for (const fx of [-0.25, 0.25]) for (const fz of [-0.21, 0.21]) bx(g, gap, 0.07, 0.035, 0.07, fx, 0.0175, fz);
-      bx(g, body, 0.62, 0.76, 0.56, 0, 0.035 + 0.38, 0);
-      bx(g, gap, 0.54, 0.66, 0.006, 0, 0.415, 0.281);                    // the door gap
-      bx(g, door, 0.52, 0.64, 0.030, 0, 0.415, 0.295);                   // the door itself
-      bx(g, body, 0.46, 0.58, 0.006, 0, 0.415, 0.312);                   // its raised panel
-      for (const hy of [0.22, 0.61]) cy(g, hinge, 0.017, 0.017, 0.10, -0.268, hy, 0.300);
-      cy(g, ring, 0.056, 0.056, 0.012, 0.06, 0.52, 0.318, LZ, 0, 0, 20);  // dial ring
-      cy(g, dial, 0.044, 0.044, 0.022, 0.06, 0.52, 0.326, LZ, 0, 0, 20);  // the dial
-      cy(g, ring, 0.010, 0.010, 0.026, 0.06, 0.52, 0.330, LZ, 0, 0, 8);   // knob
-      bx(g, M(0xb03a32), 0.004, 0.012, 0.004, 0.06, 0.588, 0.322);        // index mark
-      cy(g, steel, 0.020, 0.020, 0.030, 0.06, 0.34, 0.325, LZ);           // handle hub
-      for (let i = 0; i < 3; i++) {
-        const a = i * (TAU / 3) + 0.3;
-        cy(g, steel, 0.0065, 0.0065, 0.090, 0.06 + Math.cos(a) * 0.045, 0.34 + Math.sin(a) * 0.045, 0.335,
-          0, 0, a - Math.PI / 2);
-        sh(g, steel, 0.012, 0.06 + Math.cos(a) * 0.092, 0.34 + Math.sin(a) * 0.092, 0.335);
-      }
+    // A SAFE (the home safe; city/office_kit.js's office safe passes its
+    // size): the one safe model above, door shut. opts { w, h, d, grade }.
+    safe: function (g, C, name, row, opts) {
+      const o = opts || {};
+      const w = o.w || 0.62, h = o.h || 0.8, d = o.d || 0.56;
+      const P = buildSafeParts(w, h, d, o.grade || "floor");
+      g.add(P.body);
+      const pv = new THREE.Group(); pv.position.set(-w / 2, 0, d / 2); pv.add(P.door); g.add(pv);
     },
     // A HARD CASE (the black waterproof kind people keep guns and money in),
     // long axis along Z, latches and carry handle on the +X face. opts.open
@@ -2035,18 +2386,19 @@
     // showing at both ends, a rubber band round the middle, the outer note
     // springing loose.
     cashroll: function (g) {
-      const face = M(BILL.face), edge = M(BILL.edge), print = M(BILL.print), band = S(0xb8432f);
-      cy(g, face, 0.017, 0.017, BILL_W, 0, 0.017, 0, 0, 0, Math.PI / 2, 18);
+      const m = MA(BILL.tint), paper = M(BILL.paper), edge = M(dk(BILL.paper, 0.86)), band = S(0xb8432f);
+      // the outer note wrapped round the roll: an open tube carrying the face
+      const tube = gRemap(G("crollT", function () { return new THREE.CylinderGeometry(0.017, 0.017, BILL_W, 18, 1, true); }), R_FACE);
+      put(g, tube, m, 0, 0.017, 0, 0, 0, Math.PI / 2);
       for (const s of [-1, 1]) {
+        cy(g, paper, 0.0168, 0.0168, 0.0006, s * (BILL_W / 2 - 0.0002), 0.017, 0, 0, 0, Math.PI / 2, 18);
         to(g, edge, 0.0125, 0.0013, s * (BILL_W / 2 + 0.0002), 0.017, 0, 0, Math.PI / 2, 0);
         to(g, edge, 0.0075, 0.0013, s * (BILL_W / 2 + 0.0002), 0.017, 0, 0, Math.PI / 2, 0);
-        cy(g, S(0x55684b), 0.003, 0.003, 0.0006, s * (BILL_W / 2 + 0.0002), 0.017, 0, 0, 0, Math.PI / 2, 8);
+        cy(g, edge, 0.003, 0.003, 0.0006, s * (BILL_W / 2 + 0.0002), 0.017, 0, 0, 0, Math.PI / 2, 8);
       }
       to(g, band, 0.0174, 0.0022, 0, 0.017, 0, 0, Math.PI / 2, 0);
-      bx(g, print, 0.040, 0.0004, 0.004, 0.006, 0.0342, 0.0);                // the print on the outer note
       const leaf = new THREE.Group(); leaf.position.set(0, 0.0005, 0.017); leaf.rotation.x = 0.10; g.add(leaf);
-      bx(leaf, face, BILL_W, 0.0005, 0.040, 0, 0, 0.020);                     // the loose end
-      billPrint(leaf, 0.0003, 0.040);
+      put(leaf, gMoneyBox(BILL_W, 0.0005, 0.040, subR(R_FACE, 0, 0.26), R_EDGE, R_EDGE), m, 0, 0, 0.020);   // the loose end
     },
     // A GOLD TOOTH: a molar crown with its four cusps, the root still on it.
     goldtooth: function (g) {
@@ -2564,13 +2916,18 @@
   function bakeGroup(root) {
     root.updateMatrixWorld(true);
     _bi.copy(root.matrixWorld).invert();
-    const pos = [], nrm = [], col = [];
+    const pos = [], nrm = [], col = [], uvs = [];
+    // a group with money in it bakes the atlas uv too (every other part
+    // samples the atlas's white half, so its vertex colour is its colour)
+    let paper = false;
+    if (ATLAS) root.traverse(function (o) { if (o.isMesh && o.material && o.material.map === ATLAS) paper = true; });
     root.traverse(function (o) {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
       const src = o.geometry, geo = src.index ? src.toNonIndexed() : src;
       if (!geo.attributes.normal) geo.computeVertexNormals();
       const P = geo.attributes.position, N = geo.attributes.normal, VC = geo.attributes.color;
+      const UVA = paper && o.material && o.material.map === ATLAS ? geo.attributes.uv : null;
       _bm.multiplyMatrices(_bi, o.matrixWorld);
       _bn.getNormalMatrix(_bm);
       const mirrored = _bm.determinant() < 0;
@@ -2588,6 +2945,7 @@
           nrm.push(_bw.x, _bw.y, _bw.z);
           if (VC) col.push(Math.min(1, c.r * VC.getX(i)), Math.min(1, c.g * VC.getY(i)), Math.min(1, c.b * VC.getZ(i)));
           else col.push(c.r, c.g, c.b);
+          if (paper) { if (UVA) uvs.push(UVA.getX(i), UVA.getY(i)); else uvs.push(WHITE_U, WHITE_V); }
         }
       }
       if (geo !== src) geo.dispose();
@@ -2597,6 +2955,7 @@
     out.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     out.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
     out.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    if (paper) { out.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2)); out.userData.paper = true; }
     out.computeBoundingBox(); out.computeBoundingSphere();
     out._shared = true;
     return out;
@@ -2624,7 +2983,7 @@
       e = { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName };
       BAKED.set(k, e);
     }
-    const m = new THREE.Mesh(e.geo, vcMat());
+    const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? atlasVcMat() : vcMat());
     m.castShadow = true; m.receiveShadow = true;
     m.userData.itemAsset = e.kind;
     m.userData.itemName = e.name;

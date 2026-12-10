@@ -124,7 +124,7 @@
         if (isOpen(c)) continue;
         if (!may(actor, c)) { refuse(m, actor, c); return "deny"; }
         const e = c._bd;
-        try { e.p.set(e.rec, true); } catch (err) {}
+        try { e.p.set(e.rec, true, undefined, actor); } catch (err) {}
         if (isOpen(c)) {
           nOpened++;
           if (!OPENED.some((o) => o.col === c)) OPENED.push({ col: c, t: 0, clear: 0 });
@@ -166,8 +166,9 @@
      door's owner says the player may walk through it (provider.playerMay):
      in the city an unlocked door of state or office, or one already forced.
      A locked flat, the Situation Room's secured door: still [E] / a key.
-     A door he walked through shuts behind him like anyone's (OPENED below);
-     one he opened with [E] stays as he left it. A provider with no
+     A door he opens, walking into it or with [E], stays as he left it
+     (OWNER: "they should open when the player runs into them, not close
+     automatically"); a door a body opened on its route shuts behind it. A provider with no
      playerMay (the prison: its doors are the game) is never pushed. */
   const PLOOK = 0.75;                     // metres of stride: the body's radius and a step
   let nPushed = 0;
@@ -192,7 +193,7 @@
         let ok = false;
         try { ok = !!e.p.playerMay(e.rec); } catch (err) { ok = false; }
         if (!ok) return "deny";
-        try { e.p.set(e.rec, true, "push"); } catch (err) {}
+        try { e.p.set(e.rec, true, "push", P); } catch (err) {}
         if (isOpen(c)) {
           nPushed++;
           if (!OPENED.some((o) => o.col === c)) OPENED.push({ col: c, t: 0, clear: 0 });

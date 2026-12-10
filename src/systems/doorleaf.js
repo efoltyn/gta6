@@ -62,12 +62,44 @@
     return { cx: _v.x, cz: _v.z, hw: hw, hd: Math.max(THIN, hd), yaw: yaw, y0: _v.y - hy, y1: _v.y + hy };
   }
 
+  /* THE DOORWAY STAYS AS WIDE AS IT IS. An open leaf rests a few degrees off
+     the wall (interior doors stop at 84 deg) and its knob / push bar stand
+     proud of its face, so the leaf's box poked 10-20 cm into the opening:
+     doorways a body used to walk through snagged him on the jamb. The
+     doorway's own shut collider says where the opening is; an open leaf's
+     box (one lying across the wall, not one swinging through the gap) is
+     slid back along the wall until no corner of it is in the opening. */
+  function openingOf(owner) {
+    const c = owner && owner.col;
+    if (!c || c.minX == null) return null;
+    const wx = c.maxX - c.minX, wz = c.maxZ - c.minZ;
+    const alongX = wx >= wz;
+    return { cx: (c.minX + c.maxX) / 2, cz: (c.minZ + c.maxZ) / 2, ux: alongX ? 1 : 0, uz: alongX ? 0 : 1,
+             hw: Math.max(0.2, (alongX ? wx : wz) / 2 - (owner.wx != null ? 0.06 : 0.01)) };
+  }
+  function clearOpening(f, o) {
+    const ax = Math.cos(f.yaw), az = -Math.sin(f.yaw);          // the leaf's width axis
+    if (Math.abs(ax * o.ux + az * o.uz) > 0.42) return;          // still swinging across the gap
+    const bx = -az, bz = ax;
+    const c = (f.cx - o.cx) * o.ux + (f.cz - o.cz) * o.uz;
+    const sg = c >= 0 ? 1 : -1;
+    let inner = Infinity;
+    for (let i = -1; i <= 1; i += 2) for (let j = -1; j <= 1; j += 2) {
+      const px = f.cx + ax * f.hw * i + bx * f.hd * j, pz = f.cz + az * f.hw * i + bz * f.hd * j;
+      const p = ((px - o.cx) * o.ux + (pz - o.cz) * o.uz) * sg;
+      if (p < inner) inner = p;
+    }
+    const push = Math.min(0.35, o.hw - inner);
+    if (push > 0) { f.cx += o.ux * sg * push; f.cz += o.uz * sg * push; }
+  }
+
   function drop(e) {
     if (e.col) { if (CBZ.colliderRemove) CBZ.colliderRemove(e.col); e.col = null; }
   }
   function place(e) {
     const f = fit(e);
     if (!f) return;
+    if (e.opening) clearOpening(f, e.opening);
     const c = e.col;
     if (c && Math.abs(c._lcx - f.cx) < 0.01 && Math.abs(c._lcz - f.cz) < 0.01 && Math.abs(c._lyaw - f.yaw) < 0.004) return;
     drop(e);
@@ -88,12 +120,13 @@
         return;
       }
       if (live.some(function (e) { return e.owner === owner; })) return;
+      const opening = openingOf(owner);
       for (const pv of pivots || []) {
         if (!pv) continue;
         let ref = null;
         pv.traverse(function (o) { if (!ref && o.isMesh) ref = o; });
         // the measured leaf is kept on the pivot: a door opens many times
-        live.push({ owner: owner, pivot: pv, box: pv.userData._leafBox || null, col: null, ref: ref });
+        live.push({ owner: owner, pivot: pv, box: pv.userData._leafBox || null, col: null, ref: ref, opening: opening });
       }
     },
     // every leaf box out (a new game, a level torn down)

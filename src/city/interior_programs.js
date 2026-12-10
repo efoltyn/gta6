@@ -632,7 +632,7 @@
   const CITY_DOORS = {
     name: "city",
     isOpen: function (d) { return !!d.open; },
-    set: function (d, v, by) { return unitSetOpen(d, v, by === "push" ? "push" : "body"); },
+    set: function (d, v, by, who) { return unitSetOpen(d, v, by === "push" ? "push" : "body", who); },
     // THE PLAYER WALKS THROUGH what anybody may open (a room of state, an
     // office) or a door already forced; a locked flat and the Situation
     // Room's secured door still want his [E] (a key, a clearance)
@@ -1050,14 +1050,37 @@
     if (CBZ.doorLeaf) CBZ.doorLeaf.set(d, on ? null : [d.pivot], !on);
   }
   // by: "body" (somebody walking a route), "push" (the player walking into
-  // it, systems/bodydoors.js), else the player's own [E]
-  function unitSetOpen(d, open, by) {
+  // it, systems/bodydoors.js), else the player's own [E]. who: the body
+  // opening it (the player when by is "push" or E).
+  function unitSetOpen(d, open, by, who) {
     if (!d || !(d.mesh || d.leaf) || !!d.open === !!open) return false;
     d.open = !!open;
-    // a door opened by walking through it shuts behind you (bodydoors' rule);
-    // one you opened with E is yours and stays as you left it
-    d._byBody = d.open && (by === "body" || by === "push");
+    // a door a body opened on its route shuts behind it (bodydoors' rule);
+    // one the PLAYER opened, by walking into it or with E, is his and stays
+    // as he left it: nothing shuts it but a person
+    d._byBody = d.open && by === "body";
     const pv = swingPivot(d);
+    /* IT SWINGS AWAY FROM WHOEVER OPENS IT. The leaf is solid
+       (systems/doorleaf.js): a door hung to swing toward you came round
+       across you and swept you into the pocket behind it, pinned against
+       the wall with the doorway open beside you. A shut door now takes the
+       side away from its opener (both sides of a doorway are kept clear of
+       furniture: doorKeep), and a running body drives it at its own pace. */
+    if (d.open && pv && (d.t || 0) < 0.05) {
+      if (d._swingBase == null) d._swingBase = d.swingTo || 0;
+      if (!who && by !== "body") who = CBZ.player;
+      const wp = who && (who.pos || (who.group && who.group.position));
+      let sgn = 1;
+      if (wp) {
+        const hasDir = d.dirX != null && d.dirZ != null;
+        const nx = hasDir ? -d.dirZ : (d.runX ? 0 : 1), nz = hasDir ? d.dirX : (d.runX ? 1 : 0);
+        const s = (wp.x - d.x) * nx + (wp.z - d.z) * nz;
+        if (s * (d.side || 1) > 0) sgn = -1;
+      }
+      d.swingTo = d._swingBase * sgn;
+      const sp = who ? (who === CBZ.player ? (CBZ.player.speed || 0) : Math.hypot((who.vel && who.vel.x) || 0, (who.vel && who.vel.z) || 0)) : 0;
+      d._kick = sp;
+    }
     if (d.open) {
       slabShow(d, false);
       colIn(d, false);
@@ -1071,7 +1094,7 @@
       if (!pv) shutNow(d);
     }
     if (pv && SWINGING.indexOf(d) < 0) SWINGING.push(d);
-    if (d.pair && !!d.pair.open !== d.open) unitSetOpen(d.pair, d.open, by);
+    if (d.pair && !!d.pair.open !== d.open) unitSetOpen(d.pair, d.open, by, who);
     // the player's own door in his ear; a door somebody else moves, where it is
     if (by === "body") { if (CBZ.worldSfx) { try { CBZ.worldSfx(d.open ? "door_open" : "door_close", d.x, d.z, { ref: 8 }); } catch (e) {} } }
     else if (CBZ.sfx && (d.free || by === "push")) { try { CBZ.sfx(d.open ? "door_open" : "door_close", { volume: 0.7 }); } catch (e) {} }
@@ -1136,8 +1159,8 @@
         pv.rotation.y = d.t * d.swingTo;
         continue;
       }
-      d.t += (target - d.t) * k;
-      if (Math.abs(d.t - target) < 0.01) d.t = target;
+      d.t += (target - d.t) * (d.open && d._kick ? Math.min(1, k * (1 + d._kick * 0.3)) : k);
+      if (Math.abs(d.t - target) < 0.01) { d.t = target; d._kick = 0; }
       pv.rotation.y = d.t * d.swingTo;
       if (!d.open && d.pendingShut && d.t < 0.15 && !bodyInDoorway(d)) shutNow(d);
       if (d.t === target && !d.pendingShut) SWINGING.splice(i, 1);

@@ -340,7 +340,7 @@
       if (c === skip || c._car || c._out) continue;
       if (c.y0 != null && c.y0 > y) continue;
       if (c.y1 != null && c.y1 < y) continue;
-      if (c.y0 != null && c.y0 > slotOver && (c.isGlass || (c.ref && c.ref.material && c.ref.material.transparent))) continue;
+      if (c.y0 != null && c.y0 > slotOver && (c.isGlass || c.grille || (c.ref && c.ref.material && c.ref.material.transparent))) continue;
       let hw, hd, l0x, l0z, l1x, l1z;
       if (c.yaw && c.hw != null) {
         oriTrig(c);
@@ -622,6 +622,21 @@
     return _carNear.length;
   }
 
+  /* A BLADE IS NOT A STEP. feetY is the body's feet raised by STEP_SOLID
+     (0.42 m) so a stair tread is strode onto, and a jump's apex is 0.96 m
+     (jumpVel 6.5, gravity 22): together any box whose top is within 1.38 m
+     of where you jumped from was "stepped over" in mid-air. From a 1.1 m
+     counter that is everything up to ~2.5 m: the teller glass (2.3 m), a
+     cashier cage's bars, an open door's leaf. Nobody strides onto the top
+     edge of a 3 cm pane: a box thinner than a foot (< 0.2 m) and taller
+     than a step is cleared only by the real feet. Low thin strips (a
+     threshold, a kerb edge) keep the stride. */
+  function stepless(c) {
+    if (c.noStep) return true;
+    if (c.y0 == null || c.y1 - c.y0 < 0.5) return false;
+    if (c.yaw != null && c.hd != null) return (c.hw < c.hd ? c.hw : c.hd) < 0.1;
+    return (c.maxX - c.minX) < 0.2 || (c.maxZ - c.minZ) < 0.2;
+  }
   const MAX_PASSES = 4;
   const CT_MAX = 16, NEAR_MAX = 32;
   const PEN_EPS = 1e-4;                  // 0.1 mm: below this a contact is resolved
@@ -664,7 +679,7 @@
           if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
           // body clears this box. An object (noStep) is measured from the
           // body's real feet: the step line does not stride over furniture.
-          if (c.y0 != null && (headY <= c.y0 || (c.noStep ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
+          if (c.y0 != null && (headY <= c.y0 || (stepless(c) ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
           if (!(x >= c.minX - reach && x <= c.maxX + reach && z >= c.minZ - reach && z <= c.maxZ + reach)) continue;
           if (nn < NEAR_MAX) _near[nn++] = c; else over = true;
           if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
@@ -914,7 +929,7 @@
         if (c._qSeen === qid) continue;
         c._qSeen = qid;
         if ((c._city && !cityOn) || (c._prison && !prisonOn)) continue;
-        if (c.y0 != null && (headY <= c.y0 || (c.noStep ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
+        if (c.y0 != null && (headY <= c.y0 || (stepless(c) ? feetY - STEP_SOLID : feetY) >= c.y1)) continue;
         if (!(c.maxX >= minX && c.minX <= maxX && c.maxZ >= minZ && c.minZ <= maxZ)) continue;
         if (sweepBox(ax, az, vx, vz, radius, c, best)) { best = SW.t; bnx = SW.nx; bnz = SW.nz; bc = c; }
       }

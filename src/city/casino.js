@@ -391,6 +391,7 @@
       take(cc.lat - hl - 0.4, cc.lat + hl + 0.4, cc.dep - hd - 1.2, F.hDeep);      // counter, queue, clerk side
       L.cage = { x: C.x, z: C.z, C: C };
       lot._cageSpot = { x: C.x, z: C.z, y: F.slab };
+      try { cageSolid(lot, F, L.cage, cc, hd); } catch (e) {}
     }
 
     // ---- SLOT BANKS: a wall row, then a back-to-back island if the room is wide
@@ -655,6 +656,83 @@
     k.box(0, y + 0.14, 0, Lp.len + 0.04, 0.02, 0.4, 0xc9a24a, "metal");
     k.box(0, y + 0.004, 0, Lp.len - 0.1, 0.006, 0.3, 0xfff0d0, "glow");                  // diffuser
   }
+  /* THE CAGE IS A CAGE. OWNER: "you can jump straight thru the cage of a
+     casino". It was bars and a pane over the counter's front, none of them
+     solid, and nothing at its ends: up on the counter and through the bars,
+     or round the end of the counter, and you were in with the cash. Now the
+     bars over the counter are a wall from the worktop up (the window slot
+     under the glass still passes a hand: physics.js wallBetween lets a
+     `grille` above the waist through, as it does counter glass), and bars
+     run from each end of the counter back to the room's wall, floor to the
+     cage's top rail, with a locked gate in one side for the staff (a cage
+     door like any interior door: a key, or force it). Made at layout time
+     with the counter's own colliders, so they stand while the furniture
+     comes and goes. */
+  const CAGE_H = 2.42;                               // floor to the top rail
+  function cageSolid(lot, F, Cg, cc, hd) {
+    const K = CBZ.storeFixtureKit, C = Cg.C;
+    if (!K || !CBZ.colliders) return;
+    const Lc = Math.max(C.w, C.d), D = Math.min(C.w, C.d);
+    const yawC = K.yawOf(C.tx, C.tz);
+    const sa = Math.sin(yawC), ca = Math.cos(yawC);
+    // counter frame -> world: +X along the counter, +Z to the customer
+    const toW = function (lx, lz) { return { x: C.x + lx * ca + lz * sa, z: C.z - lx * sa + lz * ca }; };
+    const yT = F.slab + CAGE_H;
+    const wall = function (x0, z0, x1, z1, y0, extra) {
+      const a = toW(x0, z0), b = toW(x1, z1);
+      const c = { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z), y0: y0, y1: yT, grille: true, noStep: true };
+      if (extra) Object.assign(c, extra);
+      if (CBZ.colliderAdd) CBZ.colliderAdd(c); else CBZ.colliders.push(c);
+      return c;
+    };
+    const zf = D / 2 - 0.05;
+    wall(-Lc / 2 - 0.04, zf - 0.04, Lc / 2 + 0.04, zf + 0.04, F.slab + 1.0);
+    // the clerk's side: the counter's back edge to the wall behind it, if the
+    // counter faces the room (its customer side toward the street door)
+    const inDot = sa * F.inx + ca * F.inz;
+    if (inDot > -0.7) return;
+    const back = F.hDeep - (cc.dep + hd);
+    if (!(back > 0.5)) return;
+    const zb0 = -D / 2, zb1 = -D / 2 - back;
+    const GW = 0.92, gate = back >= GW + 0.5 ? { side: (h01(lot.cx, lot.cz, "cagegate") < 0.5 ? -1 : 1), zc: (zb0 + zb1) / 2 } : null;
+    Cg.back = back; Cg.gate = gate;
+    for (const sd of [-1, 1]) {
+      const x = sd * (Lc / 2 + 0.03);
+      if (gate && gate.side === sd) {
+        wall(x - 0.04, gate.zc + GW / 2, x + 0.04, zb0, F.slab);
+        wall(x - 0.04, zb1, x + 0.04, gate.zc - GW / 2, F.slab);
+      } else wall(x - 0.04, zb1, x + 0.04, zb0, F.slab);
+    }
+    if (!gate || !CBZ.cityUnitDoors || !CBZ.cityUnitDoors.add) return;
+    // the gate: a barred leaf hung in the side run, locked to the public
+    const x = gate.side * (Lc / 2 + 0.03), p = toW(x, gate.zc);
+    const runAlongX = Math.abs(sa) > 0.5;          // the side run goes along the counter's Z: world X when the frame is turned
+    const gh = CAGE_H - 0.1;
+    const col = { minX: p.x - (runAlongX ? GW / 2 : 0.05), maxX: p.x + (runAlongX ? GW / 2 : 0.05),
+                  minZ: p.z - (runAlongX ? 0.05 : GW / 2), maxZ: p.z + (runAlongX ? 0.05 : GW / 2), y0: F.slab, y1: F.slab + gh };
+    if (CBZ.colliderAdd) CBZ.colliderAdd(col); else CBZ.colliders.push(col);
+    const root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
+    const brass = CBZ.cmat ? CBZ.cmat(0xc9a24a) : new THREE.MeshLambertMaterial({ color: 0xc9a24a });
+    const id = "casino-cage:" + Math.round(p.x * 10) + ":" + Math.round(p.z * 10);
+    CBZ.cityUnitDoors.add({
+      id: id, label: "the cage gate", x: p.x, z: p.z, floorY: F.ff, col: col, root: root,
+      runX: runAlongX, w: GW, h: gh, hex: 0xc9a24a, hinge: -1, side: 1, noForce: false,
+      // the cashier's keys open it; the public needs a key or a boot
+      free: function () { return !!(CBZ.cityKeys && CBZ.cityKeys.has && CBZ.cityKeys.has(id)); },
+      leaf: function (Lw, H, hf) {
+        const g = new THREE.Group();
+        const G = new THREE.BoxGeometry(1, 1, 1);
+        const bar = function (x0, y0, w, h, t) { const m = new THREE.Mesh(G, brass); m.scale.set(w, h, t); m.position.set(x0, y0, 0); g.add(m); };
+        bar(0.02, H / 2, 0.04, H, 0.04); bar(Lw - 0.02, H / 2, 0.04, H, 0.04);               // stiles
+        for (const yy of [0.06, 1.0, H - 0.04]) bar(Lw / 2, yy, Lw, 0.05, 0.04);          // rails
+        const n = Math.max(4, Math.round(Lw / 0.12));
+        for (let i = 1; i < n; i++) bar(i * Lw / n, H / 2, 0.016, H, 0.016);               // the bars
+        const lock = new THREE.Mesh(G, CBZ.cmat ? CBZ.cmat(0x2a2a2e) : brass);
+        lock.scale.set(0.09, 0.16, 0.08); lock.position.set(Lw - 0.1, 1.05, 0.03 * hf); g.add(lock);
+        return g;
+      },
+    });
+  }
   function cage(k, Cg, ff, group) {
     wrapKitPack(k);
     const K = CBZ.storeFixtureKit, C = Cg.C;
@@ -677,8 +755,42 @@
     }
     const nb = Math.round(Lc / (CBZ.isMobileDevice ? 0.20 : 0.12));
     for (let i = 0; i <= nb; i++) k.cyl(-Lc / 2 + i * (Lc / nb), y0 + H / 2, zf, 0.008, 0.008, H, 0xc9a24a, "metal", 0, 0, 0, 6);
+    // the bars carry on up to the cage's top rail over the window
+    const yTop = (ff - 0.06) + CAGE_H, hUp = yTop - (y0 + H + 0.06);
+    if (hUp > 0.05) {
+      for (let i = 0; i <= nb; i++) k.cyl(-Lc / 2 + i * (Lc / nb), y0 + H + 0.06 + hUp / 2, zf, 0.008, 0.008, hUp, 0xc9a24a, "metal", 0, 0, 0, 6);
+      k.box(0, yTop - 0.03, zf, Lc + 0.04, 0.06, 0.06, 0xc9a24a, "metal");
+    }
+    // ...and back from each end of the counter to the wall: the cage's sides
+    if (Cg.back > 0.5) {
+      const zb0 = -D / 2, zb1 = -D / 2 - Cg.back, GW = 0.92, yF = ff - 0.06, hS = CAGE_H;
+      for (const sd of [-1, 1]) {
+        const x = sd * (Lc / 2 + 0.03);
+        const spans = (Cg.gate && Cg.gate.side === sd)
+          ? [[Cg.gate.zc + GW / 2, zb0], [zb1, Cg.gate.zc - GW / 2]] : [[zb1, zb0]];
+        for (const sp of spans) {
+          const len = sp[1] - sp[0];
+          if (len < 0.05) continue;
+          const zc = (sp[0] + sp[1]) / 2, nn = Math.max(1, Math.round(len / (CBZ.isMobileDevice ? 0.20 : 0.12)));
+          for (let i = 0; i <= nn; i++) k.cyl(x, yF + hS / 2, sp[0] + i * len / nn, 0.008, 0.008, hS, 0xc9a24a, "metal", 0, 0, 0, 6);
+          for (const yy of [0.05, 1.0, hS - 0.03]) k.box(x, yF + yy, zc, 0.04, 0.05, len, 0xc9a24a, "metal");
+        }
+        // the posts at each end and either side of the gate
+        for (const zz of [zb0, zb1].concat(Cg.gate && Cg.gate.side === sd ? [Cg.gate.zc - GW / 2, Cg.gate.zc + GW / 2] : []))
+          k.box(x, yF + hS / 2, zz, 0.06, hS, 0.06, 0xc9a24a, "metal");
+      }
+    }
     k.box(0, y0 + 0.22, zf, Lc, 0.03, 0.04, 0xc9a24a, "metal");     // window sill rail
     for (let i = 0; i < 3; i++) k.cyl(-0.4 + i * 0.4, top + 0.005 + 0.0136, 0.05, 0.019, 0.019, 0.0272, [0xc0392b, 0x2a7a3a, 0x1c1c1e][i], "solid", 0, 0, 0, 8);
+    // the cashier's float on the staff side of the glass: strapped $10,000 stacks
+    // (city/itemassets.js's real notes, absorbed into the kit's paper finish)
+    if (Lc > 1.6 && CBZ.itemAsset && k.absorb) {
+      const xs = Lc / 2 - 0.42, zs = -D / 2 + 0.2;
+      for (let i = 0; i < 3; i++) {
+        const a = CBZ.itemAsset(null, null, { kind: "cashstack", n: [3, 5, 2][i] });
+        if (a) k.absorb(a, xs - i * 0.085, top, zs + (i % 2) * 0.02, 0, (i - 1) * 0.05, 0);
+      }
+    }
   }
 
   function build(lot) {

@@ -85,6 +85,9 @@
       else if (kind === "gloss") m = new THREE.MeshPhongMaterial({ vertexColors: true, specular: 0x404040, shininess: 38 });
       else if (kind === "glass") m = new THREE.MeshPhongMaterial({ color: 0xdcecf2, specular: 0xffffff, shininess: 140, transparent: true, opacity: 0.14, depthWrite: false });
       else if (kind === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
+      // paper money (city/itemassets.js's note atlas: printed faces, sheet
+      // edges, the strap) keeps its uv and draws through the one atlas
+      else if (kind === "paper") m = new THREE.MeshLambertMaterial({ vertexColors: true, map: CBZ.moneyAtlas ? CBZ.moneyAtlas() : null });
       else m = new THREE.MeshLambertMaterial({ vertexColors: true });
       m._shared = true;
       MAT[kind] = m;
@@ -156,14 +159,15 @@
         if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
         const mt = Array.isArray(o.material) ? o.material[0] : o.material;
         const col = mt && mt.color ? mt.color.getHex() : 0x888888;
-        const kind = mt && mt.transparent ? "glass" : (mt && mt.isMeshPhongMaterial ? "metal" : "solid");
+        const paper = !!(mt && mt.map && CBZ.moneyAtlas && mt.map === CBZ.moneyAtlas());
+        const kind = paper ? "paper" : mt && mt.transparent ? "glass" : (mt && mt.isMeshPhongMaterial ? "metal" : "solid");
         _m.multiplyMatrices(_w, o.matrixWorld);
         self.put(o.geometry, _m, col, kind, false);
       });
       return this;
     };
     function packKitGeo(gg, kind) {
-      if (!gg || gg._cbzKitPacked) return gg;
+      if (!gg || gg._cbzKitPacked || kind === "paper") return gg;     // paper keeps its uv
       const pa = gg.attributes && gg.attributes.position;
       if (!pa || !pa.count) return gg;
       const na = gg.attributes.normal, ca = gg.attributes.color;

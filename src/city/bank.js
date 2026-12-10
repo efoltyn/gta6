@@ -801,7 +801,11 @@
     const glassAt = function (p, len, yC, hgt) {
       const pw = WP.alongX ? 0.03 : len, pd = WP.alongX ? len : 0.03;
       // (clear view glass: you look a teller in the face through it)
-      if (CBZ.cityRegisterGlass) CBZ.cityRegisterGlass(group, p.x, yC, p.z, pw, hgt, pd, 0, 0, { view: true });
+      // SOLID: OWNER "you can jump thru the glass thats supposed to protect
+      // tellers". It was a picture over the counter; now a pane you can
+      // shoot out, and until you do, a wall (the slot under it still passes
+      // a hand: physics.js wallBetween lets counter glass above the waist by)
+      if (CBZ.cityRegisterGlass) CBZ.cityRegisterGlass(group, p.x, yC, p.z, pw, hgt, pd, 0, 0, { view: true, solid: true });
       else { const gl = box(pw, hgt, pd, mats().glass); gl.position.set(p.x, yC, p.z); group.add(gl); }
     };
 
@@ -1195,7 +1199,7 @@
       // the GLASS partition above the counter — registered as real city glass so
       // a heist round shatters it like any window (the bank's a target, after all).
       if (CBZ.cityRegisterGlass) {
-        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.75, rc.z + inz * 0.02, rgw - 0.1, 1.1, rgd - 0.1, 0, 0, null);
+        CBZ.cityRegisterGlass(group, rc.x + inx * 0.02, 1.75, rc.z + inz * 0.02, rgw - 0.1, 1.1, rgd - 0.1, 0, 0, { solid: true });
       } else {
         const gl = box(rgw - 0.1, 1.1, rgd - 0.1, m.glass);
         gl.position.set(rc.x, 1.75, rc.z); group.add(gl);
@@ -1795,8 +1799,6 @@
       brass: CBZ.cmat(0xcaa64a),        // wheel, plate
       wall: CBZ.cmat(0x4a5058),         // strongroom concrete
       shelf: CBZ.cmat(0x6d7681),        // steel shelving
-      note: CBZ.cmat(0x5f9c52),         // banded notes
-      band: CBZ.cmat(0xd8d2c0),
       lite: CBZ.cmat(0xdfe9ff, { emissive: 0xbcd0ff, ei: 0.85 }),
     };
     return VM;
@@ -2167,7 +2169,9 @@
        the posts are drawn per BAY and the boards land on them. */
     const SHELF_Y = [0.44, 1.06, 1.68, 2.30];
     // THE MONEY ON THE BOARDS IS MONEY: city/itemassets.js's `cashbrick`
-    // (strapped stacks, layer lines, printed top) seated ON the board, long
+    // (27 strapped $10,000 stacks, each its own printed note on top, sheet
+    // edges down its sides and a "$10,000" band; one shared note atlas)
+    // seated ON the board, long
     // side into the shelf. It was a 22 x 12 x 26 cm solid green box with a
     // beige slab through it, sunk 7 mm into the board. The lbox call is kept
     // as the placement (it knows this room's frame and parent) and swapped for
@@ -2259,7 +2263,7 @@
       const DECK = 0.1875, SHELF = 0.6825;
       for (const lv of [DECK, SHELF]) for (let ly = 0; ly < (lv === DECK ? 3 : 2); ly++) for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
         if (ly === (lv === DECK ? 2 : 1) && (i + j) % 3 === 0) continue;       // a part-loaded top layer
-        const q = P(tDeep + (j - 0.5) * 0.25, tLat + (i - 1.5) * 0.2);
+        const q = P(tDeep + (j - 0.5) * 0.25, tLat + (i - 1.5) * 0.21);
         cashBrick(q.x, floorY + lv + ly * BRICK_H, q.z, RY_BACK, 0.19, 0.15);
       }
     } else {
@@ -2269,7 +2273,7 @@
     // mesh cage round it (corner posts + top rails) so it reads as a trolley
     for (let ly = 0; ly < 3; ly++) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
       if (ly === 2 && (i + j) % 3 === 0) continue;                 // a part-loaded top layer
-      const q = P(tDeep + (j - 1) * 0.16, tLat + (i - 1.5) * 0.20);
+      const q = P(tDeep + (j - 1) * 0.16, tLat + (i - 1.5) * 0.21);
       cashBrick(q.x, floorY + 0.39 + ly * BRICK_H, q.z, RY_BACK, 0.19, 0.15);
     }
     for (const cs of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
@@ -3185,45 +3189,29 @@
     }
     return Math.floor(sf._bal);
   }
-  /* A SAFE IS DARK GUNMETAL. It used the strongroom's steel (0x5d6672, the
-     door's face plate 0x8b97a6), and the engine's hex is LINEAR albedo: under
-     a lit shop ceiling that face plate came out a pale blue-white box with a
-     gold handle, read as a house fridge in every shop on the islands. A real
-     safe is near-black painted steel with a machined bevel, a black dial
-     in a bright index ring, and a chrome lever. */
-  let SM = null;
-  function smats() {
-    if (SM) return SM;
-    SM = {
-      body: CBZ.cmat(0x111316),        // the painted carcass
-      door: CBZ.cmat(0x16191d),        // the door leaf
-      face: CBZ.cmat(0x1d2126),        // the recessed face panel (a shade up, so the door reads as a door)
-      inside: CBZ.cmat(0x0b0c0e),      // the inside of the box
-      ring: CBZ.cmat(0x8a9099),        // the dial's index ring, the knob: bright machined steel
-      dial: CBZ.cmat(0x060607),        // the dial face
-      chrome: CBZ.cmat(0x6b7178),      // the lever and the hinges
-      note: vmats().note,
-    };
-    return SM;
-  }
+  /* A SAFE IS A SAFE (city/itemassets.js's CBZ.safeParts): a steel tube of a
+     carcass with a real opening, a door leaf inset in it on barrel hinges,
+     bolts in the lock edge, the dial, the handle, felt inside. It used to be
+     five boxes and a door-sized box on the front with a disc on it. */
   CBZ.citySafe = function (spec) {
-    if (!spec || !spec.parent || !THREE) return null;
+    if (!spec || !spec.parent || !THREE || !CBZ.safeParts) return null;
     const G = SAFE_GRADE[spec.grade] || SAFE_GRADE.floor;
-    const M2 = smats();
     const yaw = spec.yaw || 0;
     const toW = spec.toWorld || function (x, z) { return { x: x, z: z }; };
+    const w = G.w, h = G.h, d = G.d;
+    const SP = CBZ.safeParts({ w: w, h: h, d: d, grade: spec.grade || "floor" });
+    if (!SP) return null;
+    const t = SP.t;
     const grp = new THREE.Group();
     grp.position.set(spec.lx, spec.ly, spec.lz);
     grp.rotation.y = yaw;
     grp.name = "safe-" + (spec.grade || "floor");
-    const w = G.w, h = G.h, d = G.d, t = Math.min(0.06, w * 0.12);
-    // a hollow body, so an open door shows the inside of a box, not a slab
-    vbox(grp, w, h, t, M2.inside, 0, h / 2, -d / 2 + t / 2);
-    for (const sx of [-1, 1]) vbox(grp, t, h, d, M2.body, sx * (w / 2 - t / 2), h / 2, 0);
-    vbox(grp, w, t, d, M2.body, 0, h - t / 2, 0);
-    vbox(grp, w, t, d, M2.body, 0, t / 2, 0);
+    const carcass = new THREE.Mesh(SP.body, SP.mat);
+    carcass.castShadow = false; carcass.receiveShadow = true;
+    grp.add(carcass);
     // the money inside, visible the moment the door is off (shown and hidden
-    // all at once: one group, merged below)
+    // all at once: one group, merged below), on the felt, in the middle of
+    // the space between the back plate and the shut door
     const cash = new THREE.Group();
     cash.name = "safe-cash";
     grp.add(cash);
@@ -3237,36 +3225,17 @@
       if (by + 0.1 > h - t) break;
       let m = null;
       if (CBZ.itemAssetBaked) { try { m = CBZ.itemAssetBaked(null, null, null, { kind: "cashbrick" }); } catch (e) { m = null; } }
-      if (m) { m.position.set(bx, by - 0.055, -d * 0.1); m.rotation.y = Math.PI / 2; cash.add(m); }
-      else m = vbox(cash, bw, 0.1, Math.min(0.16, d * 0.5), M2.note, bx, by, -d * 0.1);
+      if (!m) break;
+      m.position.set(bx, by - 0.055, SP.zc); m.rotation.y = Math.PI / 2; cash.add(m);
       bricks.push(m);
     }
     // the door, hung on its left edge
     const pivot = new THREE.Group();
     pivot.position.set(-w / 2, 0, d / 2);
     grp.add(pivot);
-    vbox(pivot, w, h, 0.06, M2.door, w / 2, h / 2, 0.03);
-    vbox(pivot, w * 0.84, h * 0.84, 0.012, M2.face, w / 2, h / 2, 0.066);
-    // the hinges on the hung edge
-    for (const hy of [0.22, 0.78]) vcyl(pivot, 0.018, 0.018, Math.min(0.12, h * 0.16), 8, M2.chrome, -0.012, h * hy, 0.03);
-    if (G.hp > 0) {
-      // the combination dial: a black face in a bright index ring, a knurled
-      // knob, the index mark above it
-      const dr = Math.min(0.075, w * 0.13), dx = w * 0.42, dy = h * 0.6;
-      vcyl(pivot, dr * 1.18, dr * 1.18, 0.014, 20, M2.ring, dx, dy, 0.078, Math.PI / 2, 0, 0);
-      vcyl(pivot, dr, dr, 0.03, 20, M2.dial, dx, dy, 0.09, Math.PI / 2, 0, 0);
-      vcyl(pivot, dr * 0.42, dr * 0.48, 0.035, 12, M2.ring, dx, dy, 0.12, Math.PI / 2, 0, 0);
-      vbox(pivot, 0.008, dr * 0.32, 0.006, M2.ring, dx, dy + dr * 1.34, 0.074);
-      // the lever: a boss and a handle off it, the way a safe door is pulled
-      const lx = w * 0.42, ly = h * 0.34, ll = Math.min(0.16, w * 0.3);
-      vcyl(pivot, 0.022, 0.022, 0.04, 10, M2.chrome, lx, ly, 0.09, Math.PI / 2, 0, 0);
-      vbox(pivot, ll, 0.024, 0.024, M2.chrome, lx + ll / 2, ly, 0.115);
-      vbox(pivot, 0.028, 0.028, 0.05, M2.chrome, lx + ll, ly, 0.1);
-    } else {
-      // a cash box: a keyed lock and a pull
-      vcyl(pivot, 0.016, 0.016, 0.02, 10, M2.ring, w * 0.5, h * 0.62, 0.08, Math.PI / 2, 0, 0);
-      vbox(pivot, w * 0.3, 0.022, 0.03, M2.chrome, w * 0.5, h * 0.82, 0.085);
-    }
+    const leaf = new THREE.Mesh(SP.door, SP.mat);
+    leaf.castShadow = false; leaf.receiveShadow = true;
+    pivot.add(leaf);
     // A SAFE WAS SIXTEEN DRAWS: the carcass's five boxes, and the door, its
     // face, two hinges, the dial in its ring, the knob, the index mark and the
     // lever's three parts, each a mesh. Every shop has one now, and they are
@@ -3274,9 +3243,8 @@
     // 304 draw calls were safes (tools/speed.mjs --places, 2026-12-06; 170
     // before the layout waves). The carcass never moves and the door assembly
     // only swings as one (sf.pivot), and the cash is shown and hidden all at
-    // once (sf.bricks), so each is one mesh a material.
-    mergeByMat(grp);
-    mergeByMat(pivot);
+    // once (sf.bricks). Now the carcass and the door are one baked mesh each
+    // over geometry shared by every safe of the grade, and the cash merges.
     mergeByMat(cash);
     spec.parent.add(grp);
     // where it is in the world
@@ -3730,6 +3698,22 @@
         const pc = at(P.cD, (r[0] + r[1]) / 2);
         k.frame(pc.x, FY - 0.1, pc.z, yawFront);
         tellerRun(k, r[1] - r[0], 0.7, r[2]);
+        /* THE GLASS IN THE FRAMES. tellerRun draws the brass frame of every
+           window and says "the pane itself is city glass", and a branch never
+           put one in: an empty frame over the counter you could climb
+           straight through to the tellers. A solid pane per window, as the
+           flagship hall has, that a shot or a hammer takes out. */
+        if (CBZ.cityRegisterGlass) {
+          const n = Math.max(1, r[2]), ww = (r[1] - r[0]) / n, gy = (b.group.position && b.group.position.y) || 0;
+          const bx = b.group.position ? b.group.position.x : 0, bz = b.group.position ? b.group.position.z : 0;
+          for (let w = 0; w < n; w++) {
+            const pw0 = at(P.cD, r[0] + (w + 0.5) * ww), len = ww - 0.06;
+            try {
+              CBZ.cityRegisterGlass(b.group, pw0.x + (b.ox != null ? b.ox : lot.cx) - bx, FY - 0.1 + 1.79 - gy, pw0.z + (b.oz != null ? b.oz : lot.cz) - bz,
+                P.alongX ? 0.03 : len, 0.98, P.alongX ? len : 0.03, bx, bz, { view: true, solid: true, oy: gy });
+            } catch (e) {}
+          }
+        }
       }
       // the queue: two belted rows in front of the windows
       const rows = [P.hall1 - 1.5, P.hall1 - 2.6], n = Math.max(3, Math.round((P.lineU1 - P.lineU0) / 1.9) + 1);
