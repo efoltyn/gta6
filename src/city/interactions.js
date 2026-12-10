@@ -823,6 +823,31 @@
         break;
       }
     }
+    /* A CARRIED MONEY BAG MUST NOT BLOCK DOORS OR BANK COUNTERS.
+       `cashbagheld` uses held:+250 so vehicle-loading and safe-stowing stay on
+       [E], but when its only top action is "Put down" (not next to a car/safe),
+       a door or bank teller right in front of you wins [E] — so pressing [E] at
+       your apartment door opens the door instead of dropping your bag through
+       the locked door! */
+    if (!touch && list.length > 1 && list[0].kind === "cashbagheld") {
+      const bagRows = resolve(list[0]);
+      const onlyDrop = !bagRows || !bagRows.length || (bagRows[0].opt && bagRows[0].opt.id === "cashbag-down");
+      if (onlyDrop) {
+        for (const c of list) {
+          if (c === list[0] || c.unseen || c.kind === "vehicle:inside") continue;
+          const isDoor = c.kind === "unitdoor" || c.kind === "housedoor" || c.kind === "homedoor";
+          const isTeller = (c.kind === "bank-station" && c.t && c.t.kind === "teller") ||
+            (c.t && !c.t.dead && ((c.t._venueStaff === "bank" && /teller/i.test(c.t.job || "")) || (c.t.vendor && c.t.vendor.kind === "bank")));
+          if (!isDoor && !isTeller) continue;
+          if (isDoor && c.t && c.t.open && c.face < 0.82) continue;
+          if (c.face < 0.35 && c.d > 1.3) continue;
+          if (!resolve(c)) continue;
+          c.score = list[0].score + 10;
+          list.sort((a, b) => b.score - a.score);
+          break;
+        }
+      }
+    }
     const held = cur && !cur.unseen ? cur : null;
     for (const c of list) {
       if (c.kind === "vehicle:inside" || c.unseen) continue;

@@ -95,10 +95,9 @@
   // What a fence takes to wash dye-stained notes into an account. Nothing is
   // charged to STORE them; this is only ever paid on the way out.
   const STAINED_FEE = 0.30;
-  // A house is not a warehouse. Three duffels is a floor safe and a wardrobe
-  // — enough that flying a load home means something, few enough that the
-  // yard is still where the money lives.
-  const HOME_CAP = 3;
+  // A home safe / closet holds a full carload of duffels (up to 12 bags) so you
+  // can stash & deposit a bank haul at your apartment; Freeport still holds 90+.
+  const HOME_CAP = 12;
   const REACH_SALE = 7.0;      // the sale office counter / for-sale board
   const REACH_DOCK = 16.0;     // "unload here" — a truck's length from the dock
   const REACH_SAFE = 3.6;      // standing at a home safe
@@ -445,26 +444,39 @@
     for (let i = 0; i < list.length && i < HOME_CAP; i++) {
       const m = bagMesh(list[i]);
       if (!m) continue;
-      m.position.set(0.75 + i * 0.5, 0, -0.1 + (i % 2) * 0.22);
+      const col = i % 3, row = Math.floor(i / 3);
+      m.position.set(0.68 + col * 0.36, row * 0.24, -0.14 + (col % 2) * 0.22);
       m.rotation.y = 0.4 + i * 0.3;
       grp.add(m);
     }
     root.add(grp);
-    _homeVis = { id: h.id, grp: grp, n: list.length };
+    _homeVis = { id: h.id, grp: grp, n: list.length, ax: a.x, ay: y, az: a.z };
   }
   function dropHomeVisual() {
     if (_homeVis && _homeVis.grp && _homeVis.grp.parent) _homeVis.grp.parent.remove(_homeVis.grp);
     _homeVis = null;
   }
-  // the owned house you are standing in/at, if any
-  function homeAt(x, z) {
+  function homeForLot(lot) {
+    if (!lot || !CBZ.cityRealtyOwnedHomes) return null;
+    let list = null;
+    try { list = CBZ.cityRealtyOwnedHomes(); } catch (e) { list = null; }
+    if (!list || !list.length) return null;
+    for (let i = 0; i < list.length; i++) if (list[i] && list[i].lot === lot) return list[i];
+    return null;
+  }
+  // the owned house/apartment safe you are standing at (vertical floor-checked
+  // so walking through the ground lobby never triggers an upstairs safe!)
+  function homeAt(x, z, y) {
     if (!CBZ.cityRealtyOwnedHomes) return null;
     let list = null;
     try { list = CBZ.cityRealtyOwnedHomes(); } catch (e) { list = null; }
     if (!list || !list.length) return null;
+    const py = y != null ? y : (CBZ.player && CBZ.player.pos ? CBZ.player.pos.y : null);
     let best = null, bd = REACH_SAFE * REACH_SAFE;
     for (let i = 0; i < list.length; i++) {
       const h = list[i], a = homeAnchor(h);
+      const ay = a.y != null ? a.y : floorY(a.x, a.z);
+      if (py != null && Math.abs(py - ay) > 2.2) continue;
       const d = (a.x - x) * (a.x - x) + (a.z - z) * (a.z - z);
       if (d < bd) { bd = d; best = h; }
     }
@@ -522,7 +534,7 @@
       }
       if (atDock(x, z)) return { kind: "dock" };
     }
-    const h = homeAt(x, z);
+    const h = homeAt(x, z, P.pos.y);
     if (h) return { kind: homeList(h.id).length >= HOME_CAP ? "homefull" : "home", home: h };
     return null;
   }
@@ -539,7 +551,11 @@
     if (t.kind === "escrow") return "Put " + amt + " down as money on the yard (" + money(remaining()) + " to go)";
     if (t.kind === "shelf") return "Stow " + amt + " on the rack";
     if (t.kind === "dock") return "Set " + amt + " down on the dock";
-    if (t.kind === "home") return "Into the floor safe · " + amt;
+    if (t.kind === "home") {
+      const s = "Stash in safe " + amt;
+      if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
+      return s;
+    }
     if (t.kind === "full") return "The racks are full, wire some out first";
     if (t.kind === "homefull") return "The floor safe is full (" + HOME_CAP + " bags)";
     return null;
@@ -687,7 +703,8 @@
     return net;
   }
 
-  // the home safe's two verbs (the same two, smaller)
+  // the home safe's verbs: bank to account, cash out to wallet, pull a bag,
+  // or bring up bags sitting in a vehicle parked outside your owned building
   function homeBank(h) {
     const L = homeList(h.id);
     if (!L.length) { note("The safe is empty.", 1.6); return 0; }
@@ -698,12 +715,75 @@
     g.cityBank = (g.cityBank || 0) + net;
     S().banked += net; S().stainedSunk += fee;
     sfx("coin");
-    big("BANKED " + money(net));
-    if (fee > 0) note("A fence took " + money(fee) + " to wash the stained notes.", 2.4);
+    big("DEPOSITED " + money(net));
+    note(fee > 0 ? ("A fence took " + money(fee) + " to wash the stained notes. " + money(net) + " banked.")
+                 : (money(net) + " deposited into your bank account."), 2.8);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     persist();
     buildHomeVisual(h);
     return net;
+  }
+  function homeCashOut(h) {
+    const L = homeList(h.id);
+    if (!L.length) { note("The safe is empty.", 1.6); return 0; }
+    const v = valueOf(L), st = stainedOf(L);
+    const fee = Math.round(st * STAINED_FEE);
+    const net = v - fee;
+    L.length = 0;
+    if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(net); else g.cash = (g.cash || 0) + net;
+    S().banked += net; S().stainedSunk += fee;
+    sfx("coin");
+    big("CASHED OUT " + money(net));
+    note(fee > 0 ? ("Fence took " + money(fee) + " on stained notes. " + money(net) + " added to your wallet.")
+                 : (money(net) + " moved into your wallet."), 2.8);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    persist();
+    buildHomeVisual(h);
+    return net;
+  }
+  function homeCarBags(h) {
+    const out = { bags: [], count: 0, value: 0 };
+    if (!h || !CBZ.cashBags || !CBZ.cashBags.list) return out;
+    const lot = h.lot, bld = lot && lot.building;
+    const dx0 = (bld && bld.door && isFinite(bld.door.x)) ? bld.door.x : (h.x || (lot && lot.cx) || 0);
+    const dz0 = (bld && bld.door && isFinite(bld.door.z)) ? bld.door.z : (h.z || (lot && lot.cz) || 0);
+    const list = CBZ.cashBags.list();
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      if (!b || !b.car || b.carried || b.dead) continue;
+      if (Math.hypot(b.x - dx0, b.z - dz0) <= 34) {
+        out.bags.push(b); out.count++; out.value += (b.amount | 0);
+      }
+    }
+    return out;
+  }
+  function unloadHomeCar(h) {
+    if (!on() || !h) return 0;
+    const CBg = CBZ.cashBags;
+    if (!CBg || !CBg.take) return 0;
+    const L = homeList(h.id);
+    const room = HOME_CAP - L.length;
+    if (room <= 0) { note("The safe is full (" + HOME_CAP + " bags) — deposit some first.", 2.4); return 0; }
+    const found = homeCarBags(h);
+    if (!found.count) { note("No money bags in a parked car outside.", 2.0); return 0; }
+    let moved = 0, val = 0;
+    for (let i = 0; i < found.bags.length && moved < room; i++) {
+      const b = found.bags[i];
+      const dyed = !!b.dyed;
+      const amt = CBg.take(b) | 0;
+      if (amt <= 0) continue;
+      L.push({ a: amt, dyed: dyed });
+      moved++; val += amt;
+    }
+    if (!moved) return 0;
+    S().deposits += moved;
+    sfx("coin");
+    big("BROUGHT UP " + moved + (moved === 1 ? " BAG · " : " BAGS · ") + money(val));
+    note(h.name + " safe: " + L.length + "/" + HOME_CAP + " bags · " + money(valueOf(L)) + " — press [E] to deposit.", 3.0);
+    persist();
+    buildHomeVisual(h);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    return moved;
   }
   function homePull(h) {
     const L = homeList(h.id);
@@ -712,7 +792,9 @@
     const rec = L.pop();
     const CBg = CBZ.cashBags;
     if (CBg && CBg.spawn) {
-      const b = CBg.spawn(P.pos.x + 0.9, floorY(P.pos.x + 0.9, P.pos.z), P.pos.z, rec.a, { src: "homesafe", srcName: "the safe", dyed: rec.dyed });
+      const a = homeAnchor(h);
+      const sy = P.pos.y != null ? P.pos.y : (a.y != null ? a.y : floorY(P.pos.x, P.pos.z));
+      const b = CBg.spawn(P.pos.x, sy, P.pos.z, rec.a, { src: "homesafe", srcName: "the safe", dyed: rec.dyed });
       if (!b) { L.push(rec); return false; }
     } else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(rec.a);
     note("Out of the safe: " + money(rec.a) + ".", 2.0);
@@ -856,7 +938,11 @@
     const P = CBZ.player;
     if (!P || !P.pos) return;
     const h = homeNear(P.pos.x, P.pos.z, HOME_NEAR);
-    if (h) { if (!_homeVis || _homeVis.id !== h.id || _homeVis.n !== homeList(h.id).length) buildHomeVisual(h); }
+    if (h) {
+      const a = homeAnchor(h), ay = a.y != null ? a.y : floorY(a.x, a.z);
+      const moved = !_homeVis || Math.abs((_homeVis.ay || 0) - ay) > 0.25 || Math.abs((_homeVis.ax || 0) - a.x) > 0.25 || Math.abs((_homeVis.az || 0) - a.z) > 0.25;
+      if (!_homeVis || _homeVis.id !== h.id || _homeVis.n !== homeList(h.id).length || moved) buildHomeVisual(h);
+    }
     else if (_homeVis) dropHomeVisual();
   });
 
@@ -885,8 +971,10 @@
     stored: stored, remaining: remaining, escrow: function () { return S().escrow | 0; },
     stowTarget: stowTarget, stowLabel: stowLabel, stow: stowCarried,
     unloadHere: unloadHere, pullBag: pullBag, bankIt: bankIt,
-    homeAt: homeAt, homeStored: function (id) { const L = homeList(id); return { bags: L.length, cap: HOME_CAP, value: valueOf(L), stained: stainedOf(L) }; },
-    homeBank: homeBank, homePull: homePull,
+    homeAt: homeAt, homeForLot: homeForLot,
+    homeStored: function (id) { const L = homeList(id); return { bags: L.length, cap: HOME_CAP, value: valueOf(L), stained: stainedOf(L) }; },
+    homeBank: homeBank, homeCashOut: homeCashOut, homePull: homePull,
+    homeCarBags: homeCarBags, unloadHomeCar: unloadHomeCar,
     buy: function () { return closeSale(false); },
     // the crew ledger — heists.js pushes the debt, the racks settle it
     oweCrew: oweCrew, settleCrew: settleCrew,

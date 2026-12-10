@@ -1093,10 +1093,30 @@
     return (P && P.pos) ? { x: +P.pos.x || 0, z: +P.pos.z || 0, yaw: (CBZ.cam && CBZ.cam.yaw) || 0 } : { x: 0, z: 0, yaw: 0 };
   }
   function setGps(x, z, label) {
-    if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, label); } catch (e) {} }
+    if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(x, z, label, { exact: true }); } catch (e) {} }
+    else if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, label); } catch (e) {} }
     else if (CBZ.citySetWaypoint) { try { CBZ.citySetWaypoint(x, z, label); } catch (e) {} }
-    if (CBZ.city && CBZ.city.note) { try { CBZ.city.note("GPS set to " + label, 2.2); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) { try { CBZ.city.note("GPS set to " + label, 2.4); } catch (e) {} }
     return { ok: true, msg: "GPS set to " + label };
+  }
+  function lotDoorXZ(lot) {
+    const b = lot && lot.building;
+    if (b && b.door && isFinite(b.door.x) && isFinite(b.door.z)) return { x: b.door.x, z: b.door.z };
+    if (b && b.home && b.home.door && isFinite(b.home.door.x) && isFinite(b.home.door.z)) return { x: b.home.door.x, z: b.home.door.z };
+    return { x: (lot && lot.cx) || 0, z: (lot && lot.cz) || 0 };
+  }
+  function homeFloorTag(lot) {
+    const b = lot && lot.building, h = b && b.home;
+    if (!h) return "";
+    const fl = b._flat;
+    const unitLbl = (fl && fl.unit && fl.unit.label) || h.unitLabel || "";
+    const fy = (fl && fl.unit && fl.unit.y != null) ? fl.unit.y : (h.loftY != null ? h.loftY : h.floorY);
+    const FH = (b.FH || 3.2);
+    const flNo = fy != null && fy > 1.5 ? Math.round(fy / FH) : 0;
+    const parts = [];
+    if (flNo > 0) parts.push("Floor " + flNo);
+    if (unitLbl) parts.push(unitLbl);
+    return parts.join(" · ");
   }
 
   // Deterministic listing photo slug (EXACT parity with tools/multicam-studio.mjs)
@@ -1266,7 +1286,8 @@
     const canBuildGarage = !!(owned && cleared && lotW >= 9 && lotD >= 9);
     const dq = owned && plot && !cleared && PL && PL.demolitionQuote ? PL.demolitionQuote(plot) : null;
     const badge = isLand ? "LAND" : rec.category === "residence" ? "HOME" : rec.category === "illegal" ? "OPS" : "BIZ";
-    const px = lot.cx || 0, pz = lot.cz || 0;
+    const doorPt = lotDoorXZ(lot);
+    const px = doorPt.x, pz = doorPt.z;
     const isHome = !!(g.cityHome && g.cityHome.lot === lot);
     const zlId = "zl:" + rec.id;
     const zlPhotos = zillowPhotoPaths(zlId, badge);
@@ -1276,6 +1297,7 @@
     const storeys = rec.storeys || 1;
     const sqft = rec.sqft || Math.round((lotW * lotD * storeys * (badge === "HOME" ? 7.2 : 10.76)) / 50) * 50;
     const beds = badge === "HOME" ? (rec.beds || Math.max(1, Math.min(6, Math.round((lotW * lotD * storeys) / 145)))) : 0;
+    const floorTag = badge === "HOME" ? homeFloorTag(lot) : "";
 
     // On real Zillow, residences ALWAYS headline with the street address (never "House"!)
     // and show clean Zillow specs (beds · sqft) beneath it.
@@ -1284,6 +1306,7 @@
       displayName = cleanAddr || (isGenericHomeName ? ("Lot " + rec.id) : rawName);
       const specBits = [];
       if (!isGenericHomeName && rawName !== displayName) specBits.push(rawName);
+      if (floorTag) specBits.push(floorTag);
       if (beds > 0) specBits.push(beds + " bd");
       if (sqft > 0) specBits.push(sqft.toLocaleString() + " sqft");
       displaySub = specBits.length ? specBits.join(" · ") : (Math.round(lotW) + "×" + Math.round(lotD) + "m");
@@ -1324,6 +1347,7 @@
       canDemolish: !!(dq && dq.ok),
       demoCost: dq && dq.ok ? (dq.cost | 0) : 0,
       blurb: rec.blurb || (isLand ? "Open buildable land. Build a private Hangar or Garage right on this parcel." : (rec.category === "residence" ? "Residential property with full deed ownership." : "Income-producing city property.")),
+      floorTag: floorTag,
       rec: rec,
       plot: plot,
     };
@@ -1402,7 +1426,13 @@
     Z.buy(item.rec.id, true);
     if (CBZ.cityPlots && CBZ.cityPlots.sync) { try { CBZ.cityPlots.sync(); } catch (e) {} }
     const ok = !!(Z.isOwned && Z.isOwned(item.rec));
-    return { ok: ok, msg: ok ? "Deed closed: " + item.name + "!" : ((Z.lastMessage && Z.lastMessage()) || "Need " + fmtMoney(item.price) + ".") };
+    if (ok) {
+      const ft = homeFloorTag(item.rec.lot);
+      const gpsLabel = item.name + (ft ? " (" + ft + ")" : "");
+      setGps(item.x, item.z, gpsLabel);
+      return { ok: true, msg: "Deed closed: " + gpsLabel + " · GPS set!" };
+    }
+    return { ok: false, msg: (Z.lastMessage && Z.lastMessage()) || "Need " + fmtMoney(item.price) + "." };
   }
   function zillowFinance(id) {
     const item = typeof id === "object" ? id : findZillowItem(id);
@@ -1411,7 +1441,13 @@
     Z.finance(item.rec.id);
     if (CBZ.cityPlots && CBZ.cityPlots.sync) { try { CBZ.cityPlots.sync(); } catch (e) {} }
     const ok = !!(Z.isOwned && Z.isOwned(item.rec));
-    return { ok: ok, msg: ok ? "Financed " + item.name + "!" : ((Z.lastMessage && Z.lastMessage()) || "Loan declined.") };
+    if (ok) {
+      const ft = homeFloorTag(item.rec.lot);
+      const gpsLabel = item.name + (ft ? " (" + ft + ")" : "");
+      setGps(item.x, item.z, gpsLabel);
+      return { ok: true, msg: "Financed " + gpsLabel + " · GPS set!" };
+    }
+    return { ok: false, msg: (Z.lastMessage && Z.lastMessage()) || "Loan declined." };
   }
   function zillowSell(id) {
     const item = typeof id === "object" ? id : findZillowItem(id);
@@ -1432,7 +1468,9 @@
   function zillowGps(id) {
     const item = typeof id === "object" ? id : findZillowItem(id);
     if (!item) return { ok: false, msg: "Not found." };
-    return setGps(item.x, item.z, item.name);
+    const ft = item.rec && item.rec.lot ? homeFloorTag(item.rec.lot) : "";
+    const gpsLabel = item.name + (ft ? " (" + ft + ")" : "");
+    return setGps(item.x, item.z, gpsLabel);
   }
   function zillowBuildOnLot(id, kind) {
     const item = typeof id === "object" ? id : findZillowItem(id);

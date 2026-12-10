@@ -10700,6 +10700,8 @@
           sqft: tierDef.sqft, beds: tierDef.beds || 1, garage: tierDef.garage, elevator: !!tierDef.elevator,
           listed: listed, owned: false, floorY: (storeys - 1) * FH, blurb: tierDef.blurb,
           door: doorPt,
+          unitId: (b._homeUnit && b._homeUnit.id) || (b._flat && b._flat.unit && b._flat.unit.id) || null,
+          unitLabel: (b._homeUnit && b._homeUnit.label) || (b._flat && b._flat.unit && b._flat.unit.label) || null,
         };
         lot.building.name = listed ? tierDef.name : "Apartments";
         homeLots.push(lot);

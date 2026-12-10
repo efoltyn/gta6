@@ -75,11 +75,15 @@
       "#liftPanel .lpc{display:flex;align-items:center;justify-content:flex-end;gap:6px}" +
       "#liftPanel .lpn{font:600 10px/1 'Helvetica Neue',Arial,sans-serif;color:#1d2126;text-transform:uppercase;" +
       "letter-spacing:.6px;text-shadow:0 1px 0 rgba(255,255,255,.3);white-space:nowrap}" +
+      "#liftPanel .lpn.home{background:#123822;color:#7dffb2;border:1px solid #39ff88;border-radius:4px;padding:3px 6px;" +
+      "font-weight:800;text-shadow:0 0 6px rgba(57,255,136,.45);box-shadow:0 1px 4px rgba(0,0,0,.35)}" +
       "#liftPanel button{all:unset;box-sizing:border-box;cursor:pointer;width:var(--b,38px);height:var(--b,38px);border-radius:50%;" +
       "display:flex;align-items:center;justify-content:center;flex:none;" +
       "background:radial-gradient(circle at 50% 40%,#d9dde1 0%,#a7adb3 55%,#80868d 100%);" +
       "box-shadow:0 0 0 2px #4a5058,0 0 0 3px rgba(255,255,255,.25),0 2px 3px rgba(0,0,0,.45);" +
       "color:#2b3036;font:700 calc(var(--b,38px)*.38)/1 'Helvetica Neue',Arial,sans-serif;transition:box-shadow .12s,color .12s}" +
+      "#liftPanel button.home{background:radial-gradient(circle at 50% 40%,#b6ffd2 0%,#54cf86 58%,#22884d 100%);" +
+      "color:#062111;box-shadow:0 0 0 2px #39ff88,0 0 10px 1px rgba(57,255,136,.6),0 2px 3px rgba(0,0,0,.45)}" +
       "#liftPanel button.here{color:#f4fbff;text-shadow:0 0 5px #9fd4ff,0 0 1px #fff;" +
       "background:radial-gradient(circle at 50% 40%,#c6ccd2 0%,#8d949b 60%,#6f767d 100%)}" +
       "#liftPanel button.dest{color:#fff6e0;text-shadow:0 0 6px #ffb347;" +
@@ -111,7 +115,11 @@
   function n() { return cur ? cur.spec.stops.length : 0; }
   function natural(spec) {
     const N = spec.stops.length;
-    return spec.at === 0 ? N - 1 : 0;
+    if (spec.at === 0) {
+      for (let j = 1; j < N; j++) if (spec.stops[j] && spec.stops[j].home) return j;
+      return N - 1;
+    }
+    return 0;
   }
 
   // two columns past eight stops, the way a tall building's panel reads;
@@ -135,7 +143,7 @@
       cell.className = "lpc";
       if (j >= 0) {
         const s = stops[j];
-        if (s.name) { const nm = document.createElement("span"); nm.className = "lpn"; nm.textContent = s.name; cell.appendChild(nm); }
+        if (s.name) { const nm = document.createElement("span"); nm.className = s.home ? "lpn home" : "lpn"; nm.textContent = s.name; cell.appendChild(nm); }
         const bt = document.createElement("button");
         bt.type = "button";
         bt.textContent = s.label;
@@ -171,7 +179,8 @@
       const here = !spec.riding && j === spec.at;
       const dest = j === spec.dest;
       const off = spec.riding && typeof spec.reach === "function" && !dest && !spec.reach(j);
-      const cls = (here ? "here " : "") + (dest ? "dest " : "") + (off ? "off " : "") + (j === cur.hi ? "hi" : "");
+      const home = !!(spec.stops[j] && spec.stops[j].home);
+      const cls = (home ? "home " : "") + (here ? "here " : "") + (dest ? "dest " : "") + (off ? "off " : "") + (j === cur.hi ? "hi" : "");
       if (bt._c !== cls) { bt._c = cls; bt.className = cls; }
     }
     const atS = spec.stops[spec.at] || {};
@@ -189,7 +198,7 @@
 
   function show(key, spec) {
     if (!spec || !spec.stops || !spec.stops.length || !ensure()) return false;
-    const sig = spec.stops.map((s) => s.label + "/" + (s.name || "")).join(",");
+    const sig = spec.stops.map((s) => s.label + "/" + (s.name || "") + (s.home ? "!" : "")).join(",");
     const fresh = !cur || cur.key !== key;
     if (fresh || cur.sig !== sig) {
       const hiWas = !fresh && cur ? cur.hi : -1;

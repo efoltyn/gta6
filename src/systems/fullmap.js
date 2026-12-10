@@ -264,14 +264,31 @@
       return;
     }
     const pos = CBZ.player && CBZ.player.pos;
+    const wp = mode() === "city" ? activeWaypoint("city") : null;
+    const sw = b.maxX - b.minX, sh = b.maxZ - b.minZ;
+    const sc0 = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
+    // When a city GPS waypoint is active within regional range, frame the
+    // route (player + destination) at street-readable zoom so you can read
+    // directions immediately on opening [M].
+    if (pos && wp && mode() === "city") {
+      const dist = Math.hypot(wp.x - pos.x, wp.z - pos.z);
+      if (dist > 15 && dist < 2400) {
+        map.view.ox = (pos.x + wp.x) * 0.5;
+        map.view.oz = (pos.z + wp.z) * 0.5;
+        const span = Math.max(520, Math.min(3600, dist * 2.5 + 220));
+        const wantSc = Math.min(W - PAD * 2, H - PAD * 2) / span;
+        map.view.z = clampZoom(wantSc / sc0);
+        map.view.fitted = true;
+        clampPan();
+        return;
+      }
+    }
     map.view.ox = pos ? pos.x : 0;
     map.view.oz = pos ? pos.z : -700;
     // the open view frames you at the scale where you can tell where you
     // are: in Gang City the country round you (its name, its borders, the
     // neighbours), on the isles your island and the water round it. Zoom in
     // for the streets, out (or F) for the whole world.
-    const sw = b.maxX - b.minX, sh = b.maxZ - b.minZ;
-    const sc0 = Math.min((W - PAD * 2) / sw, (H - PAD * 2) / sh);
     const wantSc = (W - PAD * 2) / (mode() === "archipelago" ? 1500 : 4200);
     map.view.z = clampZoom(wantSc / sc0);
     map.view.fitted = true;
@@ -366,22 +383,16 @@
         const d = Math.hypot(c.x - x, c.z - z);
         if (d < gd) { bestGang = gang; gd = d; }
       }
-      // climb points snap too (tight radius — a deliberate click): planning a
-      // roof run from the map should land the waypoint ON the lift door or
-      // the ladder foot, not on the building's front desk.
-      let bestUp = null, ud = 9;
-      for (const el of (CBZ.cityElevators && CBZ.cityElevators()) || []) {
-        const gp = el.stops && el.stops[0] && el.stops[0].pad; if (!gp) continue;
-        const d = Math.hypot(gp.x - x, gp.z - z);
-        if (d < ud) { bestUp = { x: gp.x, z: gp.z, label: "Roof lift" }; ud = d; }
+      // Owned properties snap cleanly when clicked on the map so you can route
+      // straight back to your apartment or business door.
+      if (!best && CBZ.cityPlots && CBZ.cityPlots.list) {
+        let plots = []; try { plots = CBZ.cityPlots.list() || []; } catch (e) {}
+        for (const pl of plots) {
+          const lot = pl && pl.lot; if (!lot) continue;
+          const d = Math.hypot(lot.cx - x, lot.cz - z);
+          if (d < bd) { best = { lot, info: { label: pl.name || pl.title || "Your property", key: true } }; bd = d; }
+        }
       }
-      for (const lot of lots) {
-        const fe = lot.building && lot.building.fireEscape;
-        if (!fe) continue;
-        const d = Math.hypot(fe.x - x, fe.z - z);
-        if (d < ud) { bestUp = { x: fe.x, z: fe.z, label: "Fire stairs" }; ud = d; }
-      }
-      if (bestUp && (!best || ud < bd) && (!bestGang || ud < gd)) return bestUp;
       // whichever (POI vs HQ) is nearer wins
       if (bestGang && (!best || gd < bd)) {
         return { x: bestGang.center.x, z: bestGang.center.z, label: (bestGang.name || "Gang") + " HQ" };
@@ -429,16 +440,18 @@
     return route;
   }
 
-  function setWaypoint(x, z, label) {
+  function setWaypoint(x, z, label, opts) {
     if (PICK) { pickSet(x, z); return null; }
     const which = mode(), b = boundsFor(which);
     x = Math.max(b.minX, Math.min(b.maxX, x));
     z = Math.max(b.minZ, Math.min(b.maxZ, z));
     const fireControl = patriotContext();
-    // Fire control must preserve the exact crosshair. Navigation may helpfully
-    // snap a near-POI click to its door; a missile doing that would turn a roof/
-    // facade designation into an unrelated kerb strike.
-    const snapped = fireControl ? { x: x, z: z, label: "Patriot target" } : nearLabel(x, z, which);
+    const exact = !!(opts && opts.exact);
+    // Fire control and programmatic GPS pins (Zillow, phone) must preserve
+    // their exact door coordinates and label instead of snapping to a neighbor.
+    const snapped = fireControl ? { x: x, z: z, label: "Patriot target" }
+      : exact ? { x: x, z: z, label: label || "Waypoint" }
+      : nearLabel(x, z, which);
     const wp = map.points[which] = { x: snapped.x, z: snapped.z, label: fireControl ? "Patriot target" : (label || snapped.label) };
     if (fireControl) map.routes[which] = null; else rebuildRoute(wp);
     if (CBZ.flashHint) CBZ.flashHint((fireControl ? "Patriot target - " : "Waypoint set - ") + waypointDistance(wp) + "m", 1.5);
@@ -504,6 +517,10 @@
     // them regardless — CSS only reveals the stack under body.touch.
     if (zoomWrap) zoomWrap.style.display = (panMode() && (!CBZ.CONFIG || CBZ.CONFIG.MAP_ZOOM_BUTTONS !== false)) ? "" : "none";
     if (document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+    // Refresh the active GPS route on map open so street directions always
+    // start from where the player is right now.
+    const curWp = activeWaypoint();
+    if (curWp && !patriotContext()) rebuildRoute(curWp);
     sizeCanvas(true);
     draw();
     updateGuide();
@@ -554,13 +571,44 @@
     route = route || activeRoute();
     if (!g || !route || !route.points || route.points.length < 2) return;
     g.save();
-    g.strokeStyle = "rgba(125,231,255,.78)"; g.lineWidth = 2.4;
-    for (let i = 0; i < route.points.length - 1; i++) {
-      const a = route.points[i], b = route.points[i + 1];
-      g.setLineDash(a.teleportToNext ? [5, 5] : []);
-      g.beginPath(); g.moveTo(toX(a.x), toZ(a.z)); g.lineTo(toX(b.x), toZ(b.z)); g.stroke();
+    g.lineCap = "round";
+    g.lineJoin = "round";
+    // High-contrast GPS route: dark casing under a vivid cyan ribbon so street
+    // directions read clearly over roads, turf and buildings at every zoom.
+    for (let pass = 0; pass < 2; pass++) {
+      g.strokeStyle = pass === 0 ? "rgba(5,14,24,.88)" : "#4ce8ff";
+      g.lineWidth = pass === 0 ? 6.2 : 3.4;
+      for (let i = 0; i < route.points.length - 1; i++) {
+        const a = route.points[i], b = route.points[i + 1];
+        g.setLineDash(a.teleportToNext ? [6, 5] : []);
+        g.beginPath(); g.moveTo(toX(a.x), toZ(a.z)); g.lineTo(toX(b.x), toZ(b.z)); g.stroke();
+      }
     }
     g.setLineDash([]);
+    // Directional chevrons along the route pointing toward the destination
+    let carry = 22;
+    g.strokeStyle = "#ffffff";
+    g.lineWidth = 1.6;
+    for (let i = 0; i < route.points.length - 1; i++) {
+      const a = route.points[i], b = route.points[i + 1];
+      if (a.teleportToNext) continue;
+      const ax = toX(a.x), ay = toZ(a.z), bx = toX(b.x), by = toZ(b.z);
+      const dx = bx - ax, dy = by - ay, segLen = Math.hypot(dx, dy);
+      if (segLen < 1) continue;
+      const ux = dx / segLen, uy = dy / segLen;
+      let d = carry;
+      while (d < segLen - 10) {
+        const px0 = ax + ux * d, py0 = ay + uy * d;
+        const sz = 4.2;
+        g.beginPath();
+        g.moveTo(px0 - ux * sz - uy * sz * 0.72, py0 - uy * sz + ux * sz * 0.72);
+        g.lineTo(px0 + ux * sz * 0.45, py0 + uy * sz * 0.45);
+        g.lineTo(px0 - ux * sz + uy * sz * 0.72, py0 - uy * sz - ux * sz * 0.72);
+        g.stroke();
+        d += 44;
+      }
+      carry = Math.max(12, d - segLen);
+    }
     g.restore();
   }
   map.trace = traceRoute;
@@ -2365,7 +2413,10 @@
   function poiInfo(lot) {
     const b = lot.building; if (!b) return null;
     const home = CBZ.game.cityHome;
-    if ((home && home.lot === lot) || (b.home && b.home.owned)) return { color: "#39ff88", label: "HOME", key: true };
+    if ((home && home.lot === lot) || (b.home && b.home.owned)) {
+      const hn = (b.home && b.home.name) || b.name || "Home";
+      return { color: "#39ff88", label: hn === "Home" || hn === "HOME" ? "Home" : ("Home · " + hn), key: true };
+    }
     const k = (b.shop && b.shop.kind) || lot.kind;
     if (POI_KINDS[k]) return { color: POI_KINDS[k], label: b.name || k };
     return null;
@@ -2419,6 +2470,8 @@
     const collect = (lots) => {
       for (const lot of lots || []) {
         const info = poiInfo(lot); if (!info) continue;
+        // Owned homes/plots are drawn at all zoom levels by drawOwnedPlots()
+        if (info.key && CBZ.cityPlots && CBZ.cityPlots.ofLot && CBZ.cityPlots.ofLot(lot)) continue;
         const raw = poiKindOf(lot);
         const k = info.key ? "home" : raw;
         const rank = iconSpec(k).r;
@@ -2471,7 +2524,7 @@
       const bits = [iconSpec(c.k).n];
       if (c.count > 1) bits.push("+" + (c.count - 1) + " more nearby");
       if (owns) { try { if (owns(c.lot)) bits.push("yours"); } catch (e) {} }
-      pickAdd(c.mx, c.my, s + 2, c.k, c.info.key ? "Home" : (c.info.label || iconSpec(c.k).n), bits.join(", "), c.lot.cx, c.lot.cz);
+      pickAdd(c.mx, c.my, s + 2, c.k, c.info.label || (c.info.key ? "Home" : iconSpec(c.k).n), bits.join(", "), c.lot.cx, c.lot.cz);
     }
   }
   // shared so the corner minimap (city/hud.js) colours shops by the SAME trade
@@ -3141,16 +3194,22 @@
     if (ICONS_V2()) { reserveIconBoxes(); drawRegionNames(p, A, settlementNameSet()); }
     drawWaterNames(p, A);
     drawRoadNames(p);                // last claim on space: highways, then country roads
-    if (MAP_V2() && (map.view.z >= 2.6 || (map._cursor && !ICONS_V2()))) { drawClimbMarks(p, A); drawBoardTicks(p); }
+    if (MAP_V2() && (map.view.z >= 2.6 || (map._cursor && !ICONS_V2()))) { drawBoardTicks(p); }
     if (detail && !ICONS_V2()) drawCityLabels(p, A);
     if (detail) drawRentedBoards(p);
-    // ---- YOUR LAND: every lot you own is painted in your colour, with what
-    //      you built on it drawn to scale (walls, towers, the gate), so the map
-    //      reads as a deed map, not a ring of icons (city/plots.js). ----
+    // ---- YOUR LAND & HOMES: always visible at EVERY zoom level so you can
+    //      immediately spot your apartment/house the moment you open [M]. ----
     if (CBZ.cityPlots && CBZ.cityPlots.list) drawOwnedPlots(p, detail);
-    else if (detail && CBZ.cityOwnsLot) {
-      ctx.strokeStyle = "#ffd451"; ctx.lineWidth = 2;
-      const ring = (lots) => { for (const lot of lots || []) { if (lot.building && CBZ.cityOwnsLot(lot)) { ctx.beginPath(); ctx.arc(p.x(lot.cx), p.z(lot.cz), 9, 0, Math.PI * 2); ctx.stroke(); } } };
+    else if (CBZ.cityOwnsLot) {
+      const ring = (lots) => {
+        for (const lot of lots || []) {
+          if (!lot.building || !CBZ.cityOwnsLot(lot)) continue;
+          const hx0 = p.x(lot.cx), hy0 = p.z(lot.cz);
+          drawIcon(ctx, hx0, hy0, "home", { size: 9.5, tier: true }); stats.icons++;
+          const hn = (lot.building.home && lot.building.home.name) || lot.building.name || "Home";
+          mapLabel("HOME · " + hn, hx0, hy0 - 14, { size: 11, fill: "#8fffb5", haloC: "rgba(0,0,0,.85)", force: true });
+        }
+      };
       ring(A.lots); if (A.annex) ring(A.annex.lots);
     }
     // ---- NEED-SURFACING: when a need is pressing, pulse the place that fixes it,
@@ -3264,10 +3323,34 @@
         }
       }
       const cx = p.x(plot.center.x), cy = p.z(plot.center.z);
-      if (ICONS_V2()) {
-        pickAdd(cx, cy, Math.max(10, Math.min(w, h) * 0.5), "home", plot.name || "Your property", plot.cleared ? "Your land, cleared" : "Your property", plot.center.x, plot.center.z);
+      const lot = plot.lot, bld = lot && lot.building;
+      const isMainHome = !!(CBZ.game.cityHome && CBZ.game.cityHome.lot === lot);
+      const isHomeProp = isMainHome || !!(bld && bld.home);
+      const homeTitle = (bld && bld.home && bld.home.name) || plot.title || plot.name || "Home";
+      const subParts = [];
+      if (plot.address && plot.address !== homeTitle) subParts.push(plot.address);
+      if (bld && bld.home && bld.home.floorY > 1) {
+        const flNo = Math.round(bld.home.floorY / (bld.FH || 3.2));
+        const unitLbl = (bld._flat && bld._flat.unit && bld._flat.unit.label) || bld.home.unitLabel || "";
+        subParts.push("Floor " + flNo + (unitLbl ? " · " + unitLbl : ""));
       }
-      if (detail && p.sc > 0.6) mapLabel(plot.name || "Yours", cx, y0 - 7, { size: 11, fill: hx, force: true });
+      const hoverSub = subParts.length ? subParts.join(" · ") : (plot.cleared ? "Your land, cleared" : "Your property");
+      // Always draw a crisp Home badge on owned homes/properties at EVERY zoom
+      // level so your apartment never disappears when the map opens zoomed out.
+      if (ICONS_V2()) {
+        if (isMainHome) {
+          ctx.save();
+          ctx.strokeStyle = "#39ff88"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, 12.5, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+        }
+        drawIcon(ctx, cx, cy, "home", { size: isMainHome ? 9.5 : 8, tier: true }); stats.icons++;
+        pickAdd(cx, cy, Math.max(12, Math.min(w, h) * 0.5), "home", isHomeProp ? ("Home · " + homeTitle) : (plot.name || "Your property"), hoverSub, plot.center.x, plot.center.z);
+      }
+      if (isHomeProp || (detail && p.sc > 0.6)) {
+        const lbl = isMainHome ? ("HOME · " + homeTitle) : (isHomeProp ? homeTitle : (plot.name || "Yours"));
+        mapLabel(lbl, cx, Math.min(y0, cy - 11) - 6, { size: isMainHome ? 12 : 11, fill: isHomeProp ? "#9bffbc" : hx, haloC: "rgba(0,0,0,.86)", force: true });
+      }
     }
   }
 
@@ -3375,6 +3458,7 @@
         if (map.view.z < 2.4) {
           // at the geographic fit the key is TERRAIN (colour washes), not trades
           setLegend(common +
+            "<span><i style='background:#39ff88'></i>Home</span>" +
             "<span><i style='background:#e6c069'></i>City</span>" +
             "<span><i style='background:#6f9a48'></i>Farm</span>" +
             "<span><i style='background:#d4a04c'></i>Desert</span>" +
@@ -3401,8 +3485,6 @@
         let html = grp("GO") + common + key("home", "Home") + key("mission", "Job") + countriesKey;
         html += grp("HEAT") + "<span><i style='background:#ff6a5a'></i>Police</span>" + key("chopper", "Chopper 3★+") + key("seen", "Last seen");
         html += grp("EMPIRE") + "<span><i style='background:#ffd451;border-radius:50%'></i>Your turf / owned</span>" + key("board", "Boards you rent");
-        // ways onto a roof — plan the climb before the chase starts
-        html += grp("CLIMB") + key("lift", "Lifts") + key("stairs", "Fire stairs");
         if (ICONS_V2()) {
           html += grp("SERVICES") + key("hospital", "Hospital") + key("bank", "Bank") + key("guns", "Guns") +
             key("gas", "Fuel") + key("casino", "Casino") + key("carlot", "Cars") + key("food", "Food");

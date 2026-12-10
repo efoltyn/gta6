@@ -772,6 +772,110 @@
   const LEAF_T = 0.045;
   const LEAF_GEO = new Map();         // "L|H|face|style" -> { wood, brass, parts }
   const LEAF_MAT = new Map();
+  const PLAQUE_MAT = new Map();       // "unit|owned" -> MeshLambertMaterial
+  let plaqueGeoStd = null, plaqueGeoOwn = null, beaconGeoOwn = null, beaconMatOwn = null;
+  function plaqueShort(label) {
+    return String(label || "").replace(/^(Unit|Room)\s+/i, "").trim().slice(0, 8) || "";
+  }
+  function isOwnedHomeDoor(d) {
+    if (!d || d.free) return false;
+    const lot = unitLot(d);
+    if (!lot) return false;
+    const b = lot.building;
+    const owns = !!((CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) ||
+      (b && b.home && b.home.owned) ||
+      (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot) ||
+      (CBZ.cityHomeKey && CBZ.cityHomeKey(lot)));
+    if (!owns) return false;
+    const fl = b && b._flat;
+    if (fl && fl.unit && fl.unit.id === d.id) return true;
+    const hu = (b && b._homeUnit) || (d.b && d.b._homeUnit);
+    if (hu && hu.id === d.id) return true;
+    if (b && b.home && b.home.unitId && b.home.unitId === d.id) return true;
+    return !!d.isHomeUnit;
+  }
+  function doorPlaqueMat(shortCode, owned) {
+    const key = (owned ? "OWN|" : "STD|") + shortCode;
+    let m = PLAQUE_MAT.get(key);
+    if (m) return m;
+    try {
+      const c = document.createElement("canvas");
+      c.width = owned ? 256 : 160;
+      c.height = owned ? 128 : 80;
+      const x = c.getContext("2d");
+      if (owned) {
+        x.fillStyle = "#0e2b1b";
+        x.fillRect(0, 0, c.width, c.height);
+        x.strokeStyle = "#39ff88";
+        x.lineWidth = 8;
+        x.strokeRect(5, 5, c.width - 10, c.height - 10);
+        x.fillStyle = "#7dffb2";
+        x.font = "800 32px Arial, Helvetica, sans-serif";
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        x.fillText("YOUR APT", c.width / 2, 40);
+        x.fillStyle = "#ffffff";
+        x.font = "900 46px Arial, Helvetica, sans-serif";
+        x.fillText(shortCode || "HOME", c.width / 2, 88);
+      } else {
+        x.fillStyle = "#1b1d22";
+        x.fillRect(0, 0, c.width, c.height);
+        x.strokeStyle = "#c9a45a";
+        x.lineWidth = 6;
+        x.strokeRect(4, 4, c.width - 8, c.height - 8);
+        x.fillStyle = "#f2dfb2";
+        x.font = "800 42px Arial, Helvetica, sans-serif";
+        x.textAlign = "center";
+        x.textBaseline = "middle";
+        x.fillText(shortCode, c.width / 2, c.height / 2 + 2);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      const R = CBZ.renderer;
+      if (R && R.outputColorSpace === THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      m = new THREE.MeshLambertMaterial({
+        map: tex,
+        emissive: owned ? 0x1e663a : 0x1a150b,
+        emissiveIntensity: owned ? 0.55 : 0.14,
+      });
+      m._shared = true;
+    } catch (e) {
+      m = CBZ.cmat ? CBZ.cmat(owned ? 0x2bb673 : 0x262930) : new THREE.MeshLambertMaterial({ color: owned ? 0x2bb673 : 0x262930 });
+    }
+    PLAQUE_MAT.set(key, m);
+    return m;
+  }
+  function attachDoorPlaque(d, pivot, L, H, hf, mYaw) {
+    if (!d || d.free || !d.label || !/^(Unit|Room)\s+/i.test(d.label)) return;
+    const code = plaqueShort(d.label);
+    if (!code) return;
+    if (d._plaqueGrp && d._plaqueGrp.parent) d._plaqueGrp.parent.remove(d._plaqueGrp);
+    const owned = isOwnedHomeDoor(d);
+    d._ownedBadge = owned;
+    const grp = new THREE.Group();
+    grp.rotation.y = mYaw;
+    const outSign = -hf; // corridor face (opposite the inward swing face +z*hf)
+    const zFace = outSign * (LEAF_T / 2 + 0.009);
+    if (!plaqueGeoStd) { plaqueGeoStd = new THREE.PlaneGeometry(0.24, 0.12); plaqueGeoStd._shared = true; }
+    if (!plaqueGeoOwn) { plaqueGeoOwn = new THREE.PlaneGeometry(0.40, 0.20); plaqueGeoOwn._shared = true; }
+    const plate = new THREE.Mesh(owned ? plaqueGeoOwn : plaqueGeoStd, doorPlaqueMat(code, owned));
+    plate.position.set(L * 0.5, Math.min(H - 0.36, 1.54), zFace);
+    if (outSign < 0) plate.rotation.y = Math.PI;
+    grp.add(plate);
+    if (owned) {
+      if (!beaconGeoOwn) { beaconGeoOwn = new THREE.BoxGeometry(0.56, 0.055, 0.028); beaconGeoOwn._shared = true; }
+      if (!beaconMatOwn) {
+        beaconMatOwn = new THREE.MeshLambertMaterial({ color: 0x39ff88, emissive: 0x25d970, emissiveIntensity: 0.9 });
+        beaconMatOwn._shared = true;
+      }
+      const bar = new THREE.Mesh(beaconGeoOwn, beaconMatOwn);
+      bar.position.set(L * 0.5, Math.min(H - 0.10, 1.94), outSign * (LEAF_T / 2 + 0.016));
+      grp.add(bar);
+    }
+    pivot.add(grp);
+    d._plaqueGrp = grp;
+    d._plaqueMeta = { L: L, H: H, hf: hf, mYaw: mYaw };
+  }
   // the leaf in its own frame: x from the hinge (0) to the free edge (L), y up
   // from the floor, z across its thickness; hinge knuckles on the face +z*hf
   function leafGeometry(L, H, hf) {
@@ -951,6 +1055,7 @@
       const brass = new THREE.Mesh(G.brass, CBZ.cmat ? CBZ.cmat(0xc9a45a) : wood.material);
       for (const m of [wood, brass]) { m.rotation.y = mYaw; m.castShadow = true; m.receiveShadow = true; pivot.add(m); }
       d.leafParts = G.parts;
+      attachDoorPlaque(d, pivot, L, H, hf, mYaw);
     } else {
       if (!swingGeo) swingGeo = new THREE.BoxGeometry(1, 1, 1);
       const grp = new THREE.Group();
@@ -1109,7 +1214,7 @@
   // THE DOORS ROUND YOU wear their leaves: every DRESS_T seconds the kit's
   // doors within DRESS_R of the player on his storey are dressed, the rest
   // undressed (a handful of meshes at a time: the floor you are on)
-  const DRESS_R = 22, DRESS_T = 0.35;
+  const DRESS_R = 30, DRESS_T = 0.35;
   let dressT = 0;
   const DRESSED = [];
   function dressTick(dt) {
@@ -1140,7 +1245,17 @@
       dress(d, false);
       if (!d.dressed) DRESSED.splice(i, 1);
     }
-    want.forEach(function (d) { if (!d.dressed) { dress(d, true); if (d.dressed) DRESSED.push(d); } else if (DRESSED.indexOf(d) < 0) DRESSED.push(d); });
+    want.forEach(function (d) {
+      if (!d.dressed) { dress(d, true); if (d.dressed) DRESSED.push(d); }
+      else {
+        if (DRESSED.indexOf(d) < 0) DRESSED.push(d);
+        // If the player just bought this flat while on/near the floor, swap
+        // the plain unit plate to the glowing YOUR APT plate immediately.
+        if (d.pivot && d._plaqueMeta && !!d._ownedBadge !== isOwnedHomeDoor(d)) {
+          attachDoorPlaque(d, d.pivot, d._plaqueMeta.L, d._plaqueMeta.H, d._plaqueMeta.hf, d._plaqueMeta.mYaw);
+        }
+      }
+    });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(34.31, function (dt) {
     if (!doorVerbWired) wireDoorVerb();
@@ -1206,19 +1321,30 @@
   function unitKeyed(d) {
     if (!d) return false;
     const lot = unitLot(d);
+    // A listed flat in an apartment tower: owning/viewing it unlocks YOUR flat
+    // (not every neighbor's apartment on every floor of the tower!).
+    const fl = lot && lot.building && lot.building._flat;
+    const hu = (lot && lot.building && lot.building._homeUnit) || (d.b && d.b._homeUnit);
+    const homeUnitId = (fl && fl.unit && fl.unit.id) || (hu && hu.id) || (lot && lot.building && lot.building.home && lot.building.home.unitId) || null;
+    if (homeUnitId) {
+      if (d.id === homeUnitId) {
+        if (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) return true;
+        if (lot && CBZ.cityHomeKey && CBZ.cityHomeKey(lot)) return true;
+      }
+      return !!(CBZ.cityKeys && typeof CBZ.cityKeys.has === "function" && CBZ.cityKeys.has(d.id));
+    }
     if (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) return true;
     // the key to the house (owned, leased, or off the FOR SALE sign's lockbox
     // for a viewing: city/realestate.js) is the key to its rooms
     if (lot && CBZ.cityHomeKey && CBZ.cityHome && CBZ.cityHome.isHouse(lot) && CBZ.cityHomeKey(lot)) return true;
-    // ...and a listed flat's own front door in a tower (the agent's "See it"
-    // hands you that flat's key: the tower is not a house, its other flats
-    // stay their tenants')
-    const fl = lot && lot.building && lot.building._flat;
-    if (fl && fl.unit && fl.unit.id === d.id && CBZ.cityHomeKey && CBZ.cityHomeKey(lot)) return true;
     return !!(CBZ.cityKeys && typeof CBZ.cityKeys.has === "function" && CBZ.cityKeys.has(d.id));
   }
   function unitDoorAt(px, pz, reach, py) {
-    let best = null, bd = reach * reach;
+    let best = null, bestSc = Infinity;
+    const r2 = reach * reach;
+    const hasCam = !!(CBZ.cam && typeof CBZ.cam.yaw === "number");
+    const fx = hasCam ? -Math.sin(CBZ.cam.yaw) : 0;
+    const fz = hasCam ? -Math.cos(CBZ.cam.yaw) : 0;
     const gx = Math.floor((px - reach) / UNIT_CELL), gx1 = Math.floor((px + reach) / UNIT_CELL);
     const gz = Math.floor((pz - reach) / UNIT_CELL), gz1 = Math.floor((pz + reach) / UNIT_CELL);
     for (let x = gx; x <= gx1; x++) for (let z = gz; z <= gz1; z++) {
@@ -1243,7 +1369,18 @@
           if (Math.abs(along) > (d.w || 1) / 2 + 0.7) continue;
         }
         const q = dx * dx + dz * dz;
-        if (q < bd) { bd = q; best = d; }
+        if (q >= r2) continue;
+        // In a narrow apartment corridor (~2 m wide), standing 1.1 m in front
+        // of YOUR door puts you 0.9 m from the neighbor's door behind your back.
+        // Weight by camera facing so the door you are looking at always wins.
+        const dist = Math.sqrt(q);
+        let sc = dist;
+        if (hasCam && dist > 0.12) {
+          const dot = ((-dx) * fx + (-dz) * fz) / dist;
+          sc -= dot * 1.35;
+          if (dot < -0.15) sc += 2.0;
+        }
+        if (sc < bestSc) { bestSc = sc; best = d; }
       }
     }
     return best;
@@ -1420,7 +1557,16 @@
     });
     I.describe("unitdoor", function (d) {
       if (d.free) return { label: "", note: "" };
-      return { label: d.label, note: d.open ? "Open" : (unitMayOpen(d) ? "Your key fits" : "Locked. Somebody lives here.") };
+      if (isOwnedHomeDoor(d)) {
+        const lot = unitLot(d);
+        const hName = lot && lot.building && lot.building.home && lot.building.home.name;
+        return {
+          label: (hName ? hName + " · " : "Your Apartment · ") + d.label,
+          role: "YOUR HOME",
+          note: d.open ? "Open" : "Your apartment",
+        };
+      }
+      return { label: d.label, note: d.open ? "Open" : (unitMayOpen(d) ? "Your key fits" : "Locked. Neighbor's apartment.") };
     });
     doorVerbWired = true;
     return true;
@@ -2603,12 +2749,13 @@
       const label = (h.b.hotelRooms ? "Room " : "Unit ") + (k + 1) + String.fromCharCode(65 + (n % 26));
       const id = addr + ":" + n;
       const inSide = (w.axis === "x" ? pu.inZ : pu.inX) || 1;
-      unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label, inSide);
+      const dr = unitDoor(h, y, w.axis, w.at, w.c, GAPW, wallH, id, label, inSide);
       live++;
       const U = Object.assign(base, { id: id, label: label, n: n });
       if (pu.kind === "home") {
         // the listed home's own flat: city/house_plan.js gives it a floor plan
         U.home = true; U.bays = pu.bays || 1;
+        if (dr) dr.isHomeUnit = true;
         homeUnit = U;
         fitUnits.push(U);
         continue;
@@ -2818,7 +2965,8 @@
           wallRun(crossAt, ra, hrb, hMid, 1.0);
           const hn = u * sides.length + s;
           const hLabel = "Unit " + (floorK + 1) + String.fromCharCode(65 + (hn % 26));
-          unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.0, wallH, addr + ":" + hn, hLabel, side);
+          const hdr = unitDoor(h, y, alongX ? "x" : "z", crossAt, hMid, 1.0, wallH, addr + ":" + hn, hLabel, side);
+          if (hdr) hdr.isHomeUnit = true;
           if (u > 0) { if (side < 0) wallCross(a, faceLo, cLo); else wallCross(a, cHi, faceHi); }
           const cIn = side < 0 ? -1 : 1;
           const c0 = side < 0 ? faceLo : cHi + PWT / 2, c1 = side < 0 ? cLo - PWT / 2 : faceHi;

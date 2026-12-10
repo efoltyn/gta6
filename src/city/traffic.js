@@ -443,6 +443,7 @@
      cars are left exactly where they are: those are evidence, not stock. */
   function reclaimable(c, cam) {
     if (c.player || c.dead || c.ai || c.owned || c._persist || c._propParked || c._heldBy || c.hold || !here(c)) return false;
+    if (CBZ.cashBags && CBZ.cashBags.inVehicle && CBZ.cashBags.inVehicle(c).length > 0) return false;
     if (!(c.baseV > 0) || !(c.abandoned || c._playerLeft)) return false;   // was ambient traffic once
     if (c._patrolCar || c._emergency || c._raceCar || c._cineLocked || c.npcDriver) return false;
     if ((c.crumple || 0) > 0.05 || c._onFire || c._smoking || c._flats || (c.engineHp != null && c.engineHp < 70)) return false;
@@ -633,6 +634,7 @@
       for (let i = cars.length - 1; i >= 0; i--) {
         const c = cars[i];
         if (!c || c._world !== g.mode || c._islandCar || c._persist || c.player || (P && P._vehicle === c)) continue;
+        if (CBZ.cashBags && CBZ.cashBags.inVehicle && CBZ.cashBags.inVehicle(c).length > 0) continue;
         // only the street's own: the pool, the force's units, a car on the lane AI
         if (!(c._isleTraffic || c._cruiser || c._patrolCar || c._rbBar || c.ai)) continue;
         if (!CBZ.islandTownForeign || !CBZ.islandTownForeign(c)) continue;

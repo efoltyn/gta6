@@ -115,6 +115,7 @@
   let live = 0;
   function untouched(c, s) {
     if (!c || c.dead || c.player || c.owned || c.stolen || c._playerLeft || c.abandoned || c._wrecked) return false;
+    if (CBZ.cashBags && CBZ.cashBags.inVehicle && CBZ.cashBags.inVehicle(c).length > 0) return false;
     if (c.crumple || (c.engineHp != null && c.engineHp < 100) || c.occ && (c.occ.rigs || c.occ.jacked)) return false;
     return Math.hypot(c.pos.x - s.x, c.pos.z - s.z) < 1.5;
   }

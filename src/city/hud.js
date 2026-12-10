@@ -396,6 +396,31 @@
         ctx.restore();
       }
     }
+    // ---- GPS ROUTE ON THE MINIMAP: draw the active street directions right
+    //      onto the rotated road grid so you can follow turns without reopening [M]. ----
+    const navRoute = CBZ.fullMap && CBZ.fullMap.route && CBZ.fullMap.route();
+    if (navRoute && navRoute.points && navRoute.points.length >= 2) {
+      const pts = navRoute.points;
+      const pr = CBZ.navigation && CBZ.navigation.next ? CBZ.navigation.next(navRoute, P.pos) : null;
+      const startIdx = pr ? Math.max(0, Math.min(pts.length - 1, pr.index)) : 0;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (let pass = 0; pass < 2; pass++) {
+        ctx.strokeStyle = pass === 0 ? "rgba(4,12,22,.88)" : "#4ce8ff";
+        ctx.lineWidth = pass === 0 ? 5.6 : 3.0;
+        ctx.beginPath();
+        if (pr) {
+          ctx.moveTo(u(px), v(pz));
+          for (let i = startIdx; i < pts.length; i++) ctx.lineTo(u(pts[i].x), v(pts[i].z));
+        } else {
+          ctx.moveTo(u(pts[0].x), v(pts[0].z));
+          for (let i = 1; i < pts.length; i++) ctx.lineTo(u(pts[i].x), v(pts[i].z));
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     ctx.restore();   // drop rotation — blips/labels draw upright from here
 
     // soft vignette: the rim darkens so the centre (you) carries the eye — the

@@ -1135,7 +1135,11 @@
     try { plan = make(b, lot, U); } catch (e) { if (window.console) console.warn("[flat] plan failed", e); plan = null; }
     if (!plan) return null;
     b._flat = plan;
-    if (lot && lot.building && lot.building !== b) lot.building._flat = plan;
+    b._homeUnit = { id: U.id, label: U.label, y: U.y, floor: U.floor };
+    if (lot && lot.building && lot.building !== b) {
+      lot.building._flat = plan;
+      lot.building._homeUnit = b._homeUnit;
+    }
     plan.lot = lot || null;
     plan.group = b.group || null;
     U.house = plan;
@@ -1144,6 +1148,9 @@
     if (home) {
       let nb = 0; for (const r of plan.floors[0].rooms) if (r.type === "bed" || r.type === "studio") nb++;
       home.beds = Math.max(1, nb);
+      home.unitId = U.id;
+      home.unitLabel = U.label;
+      if (U.y != null) home.floorY = U.y;
     }
     return plan;
   }

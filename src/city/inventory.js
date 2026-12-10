@@ -1358,8 +1358,26 @@
       BAG_TALLY.thrown++;
       if (!quiet) note("Heaved " + fmtB(bag.amount) + ".", 1.5);
     } else {
-      bag.x = px + fx * 0.85; bag.z = pz + fz * 0.85;
-      bag.y = restY(bag.x, bag.z, py);
+      // Never drop a bag THROUGH a closed door/wall or down an elevator shaft:
+      // probe forward distances and fall back to the player's own feet if blocked
+      // or if the floor drops away sharply.
+      let dx0 = px, dz0 = pz, dy0 = restY(px, pz, py);
+      const tryD = [0.85, 0.50, 0.24, 0.0];
+      for (let ti = 0; ti < tryD.length; ti++) {
+        const dist = tryD[ti];
+        const tx = px + fx * dist, tz = pz + fz * dist;
+        if (dist > 0.05 && CBZ.rayColliders) {
+          let blocked = false;
+          try { blocked = !!CBZ.rayColliders(px, py + 0.55, pz, fx, 0, fz, dist + 0.22, null, { noCam: true }); } catch (e) {}
+          if (blocked) continue;
+        }
+        const ty = restY(tx, tz, py);
+        if (dist > 0.05 && Math.abs(ty - py) > 1.35) continue;
+        dx0 = tx; dz0 = tz; dy0 = Math.abs(ty - py) <= 1.35 ? ty : py;
+        break;
+      }
+      bag.x = dx0; bag.z = dz0;
+      bag.y = dy0;
       bag.vx = bag.vy = bag.vz = 0; bag.air = false;
       if (!quiet) note("Set down " + fmtB(bag.amount) + ".", 1.5);
     }

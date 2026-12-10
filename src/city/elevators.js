@@ -643,7 +643,7 @@
     if (loftY != null) mids.push({ base: loftY, roof: false, name: "Penthouse" });
     // a listed home's own storey: whoever buys the flat rides to its floor
     if (b.home && b.home.listed && !b.hangar && loftY == null && b.home.floorY != null)
-      mids.push({ base: b.home.floorY, roof: false, name: "Floor " + (Math.round(b.home.floorY / FH) + 1) });
+      mids.push({ base: b.home.floorY, roof: false, name: b.home.name || ("Floor " + (Math.round(b.home.floorY / FH) + 1)) });
     // the pool floor of a tower that has one
     if (b.poolY != null) mids.push({ base: b.poolY, roof: false, name: "Pool" });
     mids.sort(function (p, q) { return p.base - q.base; });
@@ -1358,6 +1358,10 @@
     const pt = b2.pt(clamp(L.lat, -0.7, 0.7), clamp(L.dep, 0.35, b2.door - 0.5));
     const ny = b2.floor + 0.04;
     teleport(pt.x, ny, pt.z);
+    // Keep a shouldered duffel bag synced to the player immediately across the
+    // elevator floor swap so it never lags behind on the departure storey.
+    const cb = CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried();
+    if (cb) { cb.x = pt.x; cb.y = ny; cb.z = pt.z; }
     let dy = 0;
     if (a.fwd && b2.fwd && CBZ.cam && typeof CBZ.cam.yaw === "number") {
       dy = yawOf(b2.fwd) - yawOf(a.fwd);
@@ -1702,14 +1706,31 @@
     return LiftCore.go(el.m, j, ioFor(el, P));
   };
   // what the panel prints: G, the floor number, R; the building's own word
-  // for a landing (the Penthouse) beside its button
+  // for a landing (Penthouse, or YOUR APT on the storey of a flat you own)
   function panelStops(el) {
-    if (el.panelStops) return el.panelStops;
+    const b = el.b, lot = el.lot;
+    const lb = (lot && lot.building) || b;
+    const h = (lb && lb.home) || (b && b.home) || null;
+    const fl = (lb && lb._flat) || (b && b._flat) || null;
+    const hu = (lb && lb._homeUnit) || (b && b._homeUnit) || null;
+    const owns = !!(h && (h.owned || (lot && CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) ||
+      (CBZ.game && CBZ.game.cityHome && CBZ.game.cityHome.lot === lot)));
+    const homeY = h ? (h.loftY != null ? h.loftY : h.floorY) : null;
+    const unitLbl = (fl && fl.unit && fl.unit.label) || (hu && hu.label) || (h && h.unitLabel) || "";
+    const unitShort = unitLbl ? unitLbl.replace(/^Unit\s+/i, "") : "";
+    const sig = (owns ? "1" : "0") + "|" + (homeY != null ? Math.round(homeY * 10) : "") + "|" + unitShort;
+    if (el.panelStops && el._panelSig === sig) return el.panelStops;
+    el._panelSig = sig;
     return (el.panelStops = el.stops.map(function (s, i) {
-      const named = s.name && !/^(ground|roof|floor \d+)$/i.test(s.name) ? s.name : "";
-      if (i === 0) return { label: "G", name: "", num: 0, roof: false };
-      if (s.roof) return { label: "R", name: "", num: s.no, roof: true };
-      return { label: String(s.no), name: named, num: s.no, roof: false };
+      const isHomeStop = homeY != null && !s.roof && i > 0 && Math.abs(s.base - homeY) < 1.2;
+      let named = s.name && !/^(ground|roof|floor \d+)$/i.test(s.name) ? s.name : "";
+      if (isHomeStop) {
+        if (owns) named = unitShort ? ("YOUR APT · " + unitShort) : ("YOUR APT" + (h.name ? " · " + h.name : ""));
+        else if (h.listed && h.name && !named) named = h.name;
+      }
+      if (i === 0) return { label: "G", name: "", num: 0, roof: false, home: false };
+      if (s.roof) return { label: "R", name: "", num: s.no, roof: true, home: false };
+      return { label: String(s.no), name: named, num: s.no, roof: false, home: !!(isHomeStop && owns) };
     }));
   }
   function floorLabel(el, n) {

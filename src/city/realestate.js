@@ -723,15 +723,55 @@
         return t;
       };
     };
-    const bags = function (t) { const CS = CBZ.cashStore, h = CS && CS.homeAt ? CS.homeAt(t.x, t.z) : null; return h ? { h: h, st: CS.homeStored(h.id) } : null; };
+    const bags = function (t) {
+      const CS = CBZ.cashStore;
+      if (!CS) return null;
+      const h = (CS.homeForLot && t.lot) ? CS.homeForLot(t.lot) : (CS.homeAt ? CS.homeAt(t.x, t.z, t.pos && t.pos.y != null ? t.pos.y - 0.6 : null) : null);
+      if (!h) return null;
+      const st = CS.homeStored(h.id);
+      const car = CS.homeCarBags ? CS.homeCarBags(h) : { count: 0, value: 0 };
+      const net = st.value - Math.round((st.stained || 0) * (CS.STAINED_FEE || 0.3));
+      return { h: h, st: st, car: car, net: net };
+    };
     I.registerZone({
       id: "home-safe", kind: "homesafe", radius: 2.4, prio: 9, driving: false, find: finder("safe", 2.4),
       options: [
+        // 1. Bags parked in your getaway car downstairs → pull straight up into your safe
+        { id: "home-safe-unload-car", slot: "e", prio: 14, campaignSafe: true,
+          canShow: function (t) { const b = bags(t); return !!(b && b.car.count > 0 && b.st.bags < b.st.cap); },
+          label: function (t) {
+            const b = bags(t);
+            const s = "Unload car (" + b.car.count + (b.car.count === 1 ? " bag, " : " bags, ") + money(b.car.value) + ")";
+            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
+            return s;
+          },
+          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.unloadHomeCar(b.h); } },
+        // 2. Deposit stashed bags directly into your spendable bank balance
+        { id: "home-safe-bank", slot: "e", prio: 12, campaignSafe: true,
+          canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0 && b.net > 0); },
+          label: function (t) {
+            const b = bags(t);
+            const s = "Deposit " + money(b.net);
+            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
+            return s;
+          },
+          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homeBank(b.h); } },
+        // 3. Cash out stashed bags directly into pocket cash
+        { id: "home-safe-cashout", slot: "e", hold: true, prio: 12, campaignSafe: true,
+          canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0 && b.net > 0); },
+          label: function (t) {
+            const b = bags(t);
+            const s = "Cash out " + money(b.net);
+            if (CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(s);
+            return s;
+          },
+          onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homeCashOut(b.h); } },
+        // 4. Ordinary wallet cash in/out (takes [E] / [Hold E] whenever no bags are waiting)
         { id: "home-safe-in", slot: "e", prio: 5, campaignSafe: true, canShow: function () { return Math.floor(g.cash || 0) >= 1; },
           label: function () { return "Put in " + money(Math.floor(g.cash || 0)); }, onSelect: function (t) { cashIn(t.lot); } },
         { id: "home-safe-out", slot: "e", hold: true, prio: 5, campaignSafe: true, canShow: function (t) { return stashOf(t.lot).cash >= 1; },
           label: function (t) { return "Take out " + money(stashOf(t.lot).cash); }, onSelect: function (t) { cashOut(t.lot); } },
-        // the duffels city/cashstore.js keeps beside it
+        // 5. Pull a physical duffel back out of the safe (Q wheel)
         { id: "home-safe-bag", wheel: true, prio: 3, campaignSafe: true, canShow: function (t) { const b = bags(t); return !!(b && b.st.bags > 0); },
           label: "Take a bag", onSelect: function (t) { const b = bags(t); if (b) CBZ.cashStore.homePull(b.h); } },
       ],
@@ -767,7 +807,15 @@
     });
     if (I.describe) {
       I.describe("homedoor", function (t) { return { label: nameOf(t.lot), note: "locked" }; });
-      I.describe("homesafe", function (t) { const c = stashOf(t.lot).cash; return { label: "Safe", note: c >= 1 ? money(c) + " in it" : "empty" }; });
+      I.describe("homesafe", function (t) {
+        const c = stashOf(t.lot).cash;
+        const b = bags(t);
+        const bits = [];
+        if (b && b.st.bags > 0) bits.push(b.st.bags + "/" + b.st.cap + " bags (" + money(b.st.value) + ")");
+        if (c >= 1) bits.push(money(c) + " cash");
+        if (b && b.car.count > 0) bits.push(b.car.count + " in car outside");
+        return { label: "Home Safe", note: bits.length ? bits.join(" · ") : "empty" };
+      });
       I.describe("homerack", function (t) { const n = stashOf(t.lot).guns.length; return { label: "Gun rack", note: n ? n + (n === 1 ? " gun" : " guns") : "empty" }; });
       I.describe("homewardrobe", function () { return { label: "Wardrobe", note: "" }; });
     }

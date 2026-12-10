@@ -1384,6 +1384,27 @@
     if (!b || !CBZ.cityBankDrawerAt) return null;
     return CBZ.cityBankDrawerAt(b.pos.x, b.pos.z, 1.7, b.pos.y);
   }
+  function depositBag(at) {
+    const CB = CBZ.cashBags;
+    const bag = CB && CB.carried ? CB.carried() : null;
+    if (!bag) { says(at, "You aren't carrying a bag."); return false; }
+    if (bag.dyed) {
+      says(at, "Those bills are dye-stained — we can't take them. Wash them at your safe or Freeport.", 3.2);
+      if (CBZ.sfx) CBZ.sfx("empty");
+      return false;
+    }
+    const amt = CB.take(bag) | 0;
+    if (amt <= 0) return false;
+    g.cityBank = balNow() + amt;
+    if (CBZ.sfx) CBZ.sfx("coin");
+    const b = bodyOf(at);
+    if (b) b._faceT = Math.max(b._faceT || 0, 1.6);
+    says(at, "Counted " + fmt$(amt) + " from the bag. Deposited into your account.", 2.8);
+    drawSlip("deposit", amt, g.cityBank);
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
+    return true;
+  }
   function deposit(at) {
     const c = cashNow();
     if (c <= 0) { says(at, "Nothing to pay in today?"); return false; }
@@ -1565,6 +1586,7 @@
   function calm(p) { return !(p.surrender || p.poseHandsUp || p.rage || p._keepFree || p.state === "flee"); }
   function staffed(st) { if (!st || typeof st.ok !== "function") return true; try { return !!st.ok(); } catch (e) { return true; } }
   const TELLER_ASKS = [
+    { id: "depositbag", prio: 90, label: function () { const b = CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried(); return b ? ("Deposit bag " + fmt$(b.amount)) : "Deposit bag"; }, show: function () { return !!(CBZ.cashBags && CBZ.cashBags.carried && CBZ.cashBags.carried()); }, run: function (at) { depositBag(at); } },
     { id: "deposit", prio: 84, label: function () { return "Pay in " + fmt$(cashNow()); }, show: function () { return cashNow() > 0; }, run: function (at) { deposit(at); } },
     { id: "draw500", prio: 83, label: function () { return "Draw out " + fmt$(Math.min(500, balNow())); }, show: function () { return balNow() > 0; }, run: function (at) { withdraw(500, at); } },
     { id: "draw5000", prio: 82, label: function () { return "Draw out " + fmt$(Math.min(5000, balNow())); }, show: function () { return balNow() > 500; }, run: function (at) { withdraw(5000, at); } },

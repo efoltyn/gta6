@@ -1094,10 +1094,14 @@
   function setWaypoint(recOrId) {
     const rec = resolveRec(recOrId);
     if (!rec || !rec.lot) return false;
-    const x = rec.lot.cx, z = rec.lot.cz;
-    if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, nameOf(rec)); } catch (e) {} }
-    else if (CBZ.citySetWaypoint) { try { CBZ.citySetWaypoint(x, z, nameOf(rec)); } catch (e) {} }
-    if (CBZ.city && CBZ.city.note) CBZ.city.note("GPS set to " + nameOf(rec) + " (" + Math.round(x) + ", " + Math.round(z) + ")", 2.4);
+    const b = rec.lot.building;
+    const door = (b && b.door && isFinite(b.door.x) && isFinite(b.door.z)) ? b.door : null;
+    const x = door ? door.x : rec.lot.cx, z = door ? door.z : rec.lot.cz;
+    const lbl = nameOf(rec);
+    if (CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(x, z, lbl, { exact: true }); } catch (e) {} }
+    else if (CBZ.fullMap && CBZ.fullMap.setPin) { try { CBZ.fullMap.setPin(x, z, lbl); } catch (e) {} }
+    else if (CBZ.citySetWaypoint) { try { CBZ.citySetWaypoint(x, z, lbl); } catch (e) {} }
+    if (CBZ.city && CBZ.city.note) CBZ.city.note("GPS set to " + lbl, 2.4);
     return true;
   }
 

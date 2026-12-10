@@ -1024,8 +1024,8 @@
       label: function (b) { return "Pick up $" + (b.amount | 0).toLocaleString(); },
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
     }, {
-      // a pocketful out of it, to spend (inventory.js bagSkim)
-      id: "cashbag-skim", slot: "l",
+      // a pocketful out of it, to spend (inventory.js bagSkim) — on hold E + Q wheel
+      id: "cashbag-skim", slot: "e", hold: true, prio: 10,
       label: stackLabel,
       onSelect: function (b) { CBZ.cashBags.skim(b); },
     }],
@@ -1051,7 +1051,7 @@
       label: function (b) { return "Take out $" + (b.amount | 0).toLocaleString(); },
       onSelect: function (b) { CBZ.cashBags.pickup(b); },
     }, {
-      id: "cashbag-car-skim", slot: "l",
+      id: "cashbag-car-skim", slot: "e", hold: true, prio: 10,
       label: stackLabel,
       onSelect: function (b) { CBZ.cashBags.skim(b); },
     }],
@@ -1083,7 +1083,7 @@
     label: "Throw", onSelect: function () { CBZ.cashBags.throw(); },
   });
   I.register("cashbagheld", {
-    id: "cashbag-held-skim", slot: "l", prio: 100,
+    id: "cashbag-held-skim", slot: "e", hold: true, prio: 100,
     label: function (b) { return stackLabel(b); },
     onSelect: function (b) { CBZ.cashBags.skim(b); },
   });
