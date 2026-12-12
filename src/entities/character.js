@@ -7474,6 +7474,14 @@
   }
   const _gaitBody = {};
   function animChar(ch, speed, dt) {
+    if (ch.feet) for (let i = 0; i < 2; i++) {
+      const foot = i ? ch.feet.rl : ch.feet.ll;
+      const fix = foot?.userData?.contact;
+      if (fix?.active) {
+        if (foot.rotation.x === fix.after) foot.rotation.x = fix.before;
+        fix.active = false;
+      }
+    }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0;
     animCharBody(ch, speed, dt);
@@ -7512,6 +7520,7 @@
     if (ch._ikPose && ch._ikPose !== ch.pose) { charArmTo.contactRelease(ch, "both"); ch._ikPose = null; }
     if (ch._jacketMesh) jacketPosture(ch);
     ankleSolve(ch, dt, false);
+    if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
     if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry
   }

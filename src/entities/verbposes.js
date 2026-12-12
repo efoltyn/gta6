@@ -150,6 +150,9 @@
       s.drop = want;
     }
     if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+    if (w[3] > 0.0005 && (s.name === "a.kneelCuff" || s.name === "a.cuff" || s.name === "t.cuffed")) {
+      CBZ.gait?.settlePose?.(ch);
+    }
   }
 
   /* ---- LEG IK: put this foot there, knee forward --------------------------

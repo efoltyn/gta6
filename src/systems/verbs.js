@@ -2361,6 +2361,20 @@
       if (S.done) return;
     }
 
+    // A delayed collapse can start between the request and first contact.
+    // Replan the approach before choosing the standing/ground pose layers.
+    if (S.verb === "cuff" && !S.ground && (S.phase === "approach" || S.phase === "align") &&
+        T.ch.fall?.on && T.ch.fall.phase !== "getup" && CBZ.meleePoses?.startFall) {
+      S.ground = S.wasDown = true;
+      S.stand = false;
+      if (S.phase === "align") {
+        // The pair already squared up standing. Discard that anchor and
+        // walk around to the shoulder before taking either wrist.
+        S.x0.set = false;
+        enterPhase(S, "approach");
+      }
+      groundPrep(S);
+    }
     // ---- timeline
     for (let guard = 0; guard < 8 && !S.done; guard++) {
       if (S.phase === "approach") {

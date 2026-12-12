@@ -1803,7 +1803,7 @@
       const V = CBZ.verbs;
       if (!sc._cuffTried) {
         sc._cuffTried = true;
-        if (V && V.cuff && cop && !cop.dead) sc.cuffS = V.cuff(cop, V.playerActor(), { far: true, onOutcome: function (S, k) { if (k === "cuffed") sc._tiedNow = true; } });
+        if (V && V.cuff && cop && !cop.dead) sc.cuffS = V.cuff(cop, V.playerActor(), { far: true, lift: true, onOutcome: function (S, k) { if (k === "cuffed") sc._tiedNow = true; } });
       }
       // TORE LOOSE before the cuffs closed (verbs.js struggle): the arrest is
       // off and you are resisting, which the street already has a report for

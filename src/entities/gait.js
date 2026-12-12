@@ -325,7 +325,10 @@
     // (several zero-motion frames in a row, so a body animated twice in one
     // frame does not flip into it on the second call)
     if (meas < 1e-5 && told > 0) G.still++; else G.still = 0;
-    const tread = told > 0 && G.still >= 4;
+    // In the city, input can stay held against a solid wall indefinitely.
+    // Reserve the virtual treadmill for clips, never a blocked live body.
+    const live = CBZ.game?.mode === "city" && CBZ.game.state === "playing" && !ch.gaitDir;
+    const tread = !live && told > 0 && G.still >= 4;
     if (tread !== G.tread) { G.tread = tread; G.init = false; G.ox = G.oz = 0; }
     let vx, vz;
     if (tread) {
@@ -336,7 +339,7 @@
       const c = Math.cos(yaw), s = Math.sin(yaw);
       vx = (lx * c + lz * s) / ll * told; vz = (-lx * s + lz * c) / ll * told;
       G.ox += vx * dt; G.oz += vz * dt;
-    } else if (meas < 1e-5 && G.v > 0.2 && G.still > 0) {
+    } else if (meas < 1e-5 && G.v > 0.2 && G.still > 0 && (!live || G.still === 1)) {
       vx = G.vx; vz = G.vz;                     // a duplicate call this frame: nothing new
     } else {
       vx = dx / dt; vz = dz / dt;
@@ -770,6 +773,105 @@
     ankleFrom(g, F.cx, F.y, F.cz, F.cyaw, psi, _ank);
     F.ax = _ank.x; F.ay = _ank.y; F.az = _ank.z;
   }
+  // Sweep both ends of the shoe from the body (always on the near side
+  // of a thin wall). Keep tangential travel when striding along a face.
+  const end = {}, hit = {}, wallCandidates = [];
+  function nearWall(p, radius) {
+    if (!CBZ.queryCollidersInto) return true;
+    const n = CBZ.queryCollidersInto(p.x, p.z, radius, wallCandidates);
+    let found = false;
+    for (let i = 0; i < n; i++) {
+      const c = wallCandidates[i];
+      if (c.maxX < p.x-radius || c.minX > p.x+radius ||
+          c.maxZ < p.z-radius || c.minZ > p.z+radius) continue;
+      if (c.y1 <= p.y || c.y0 > p.y+1.5) continue;
+      found = true;
+      break;
+    }
+    wallCandidates.length = 0;
+    return found;
+  }
+  function clearWall(origin, F, g) {
+    const yaw = F.sw ? F.yaw : F.cyaw;
+    const x = Math.sin(yaw), z = Math.cos(yaw), r = g.W * g.s * 0.54;
+    const base = F.ay - g.ha * g.s + 0.045;
+    for (let i = 0; i < 2; i++) {
+      const d = (i ? -0.13 : 0.51) * g.D * g.s;
+      end.x = F.ax + x * d; end.z = F.az + z * d;
+      if (!CBZ.sweepCircle(origin, end, r, base, base + 0.16, hit)) continue;
+      const push = Math.max(0, (hit.x-end.x)*hit.nx + (hit.z-end.z)*hit.nz + 0.006);
+      F.ax += push * hit.nx; F.az += push * hit.nz;
+      if (!F.sw) { F.cx += push * hit.nx; F.cz += push * hit.nz; }
+    }
+  }
+
+  // A high knee can reach past a safe toe. Shorten that stride and
+  // fold the shin back enough to preserve the ankle's landing height.
+  function clearKnee(ch, leg, low, g) {
+    low.updateWorldMatrix(true, false);
+    const e = low.matrixWorld.elements, origin = ch.group.position;
+    end.x = e[12]; end.z = e[14];
+    if (!CBZ.sweepCircle(origin, end, g.W*g.s*0.55, e[13]-0.06, e[13]+0.08, hit)) return;
+    const push = (hit.x-end.x)*hit.nx + (hit.z-end.z)*hit.nz;
+    if (push <= 0) return;
+    const r = leg.rotation, yaw = ch.group.rotation.y + r.y;
+    const c = Math.cos(yaw), s = Math.sin(yaw), d = push / (g.T * g.s);
+    const x = Math.sin(r.z) + d*(hit.nx*c - hit.nz*s);
+    const z = -Math.sin(r.x)*Math.cos(r.z) + d*(hit.nx*s + hit.nz*c);
+    const ab = Math.asin(clamp(x, -0.9, 0.9));
+    const th = -Math.asin(clamp(z / Math.cos(ab), -1, 1));
+    const k = low.rotation.x;
+    const drop = (g.T + g.S*Math.cos(k))*Math.cos(r.z)*Math.cos(r.x) - g.S*Math.sin(k)*Math.sin(r.x);
+    const a = Math.cos(th)*Math.cos(ab), b = Math.sin(th);
+    const bend = Math.acos(clamp((drop-g.T*a)/(g.S*Math.hypot(a,b)), -1, 1)) - Math.atan2(b,a);
+    r.set(th, r.y, ab);
+    low.rotation.x = clamp(bend, 0, LEG_LIMITS.knee);
+  }
+
+  // A fall or a late restraint pose owns the hips, so lifting the model
+  // would also lift the torso and break hand contacts. Fold each leg to
+  // the floor instead. Measure the rotated shoe, including a prone toe.
+  function settlePose(ch) {
+    if (CBZ.game?.mode !== "city") return;
+    const g = geo(ch);
+    if (!g) return;
+    const rootY = ch.group.position.y;
+    for (const key of ["ll", "rl"]) {
+      const leg = ch.parts[key], low = leg.userData.low, foot = leg.userData.foot;
+      if (!low || !foot) continue;
+      foot.updateWorldMatrix(true, false);
+      const e = foot.matrixWorld.elements;
+      const bottom = e[13] - g.ha * e[5] - Math.abs(e[1]) * g.W * 0.46
+        + Math.min(0, e[5]) * (foot.userData.dims?.H || 0.15) * 1.17
+        + e[9] * (e[9] > 0 ? -0.29 : 0.68) * g.D;
+      const ground = groundY(e[12], e[14], rootY + 0.28);
+      const floor = ground != null && Math.abs(ground - rootY) < 0.32 ? ground : rootY;
+      const lift = (floor - bottom) / g.s;
+      if (lift < 0.003) continue;
+      const th = leg.rotation.x, ph = leg.rotation.z, k = low.rotation.x;
+      const a = g.T + g.S * Math.cos(k), b = g.S * Math.sin(k), c = a * Math.cos(ph);
+      const y = -c*Math.cos(th) + b*Math.sin(th), z = -c*Math.sin(th) - b*Math.cos(th);
+      // Near horizontal, preserve the bend and rotate about the hip.
+      // Otherwise keep the ankle over its mark and bend the knee.
+      const pitch = Math.atan2(z, -y);
+      const blend = clamp((Math.abs(pitch) - 0.75) / 0.55, 0, 1);
+      const swing = -Math.sign(z) * lift / Math.max(Math.abs(z), 0.3);
+      legIK(a * Math.sin(ph), y + lift, z, g.T, g.S, _ik);
+      const dx = clamp(wrap(_ik.th - th) * (1 - blend) + swing * blend, -0.85, 0.85);
+      const dk = (clamp(_ik.k, 0, LEG_LIMITS.knee) - k) * (1 - blend);
+      // The ankle is damped from last frame. Never feed a temporary
+      // correction back into that spring or the next pose's blend.
+      if (!foot.userData.contact) foot.userData.contact = { before: 0, after: 0 };
+      const fix = foot.userData.contact;
+      if (fix.after !== foot.rotation.x || !fix.active) fix.before = foot.rotation.x;
+      leg.rotation.x += dx;
+      low.rotation.x += dk;
+      foot.rotation.x -= dx + dk;
+      fix.after = foot.rotation.x;
+      fix.active = true;
+    }
+  }
+
   function post(ch, dt) {
     const G = ch && ch._gv, g = ch && geo(ch);
     if (!G || !g || !ch.group || !ch.model || !ch.body) return;
@@ -1003,6 +1105,12 @@
       }
     }
 
+    const cam = CBZ.camera?.position;
+    const walls = CBZ.game?.mode === "city" && CBZ.sweepCircle && want && !G.tread &&
+      (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < 24 * 24) &&
+      nearWall(grp.position, g.Lw + g.D*g.s + 0.35);
+    if (walls) for (const F of G.feet) clearWall(grp.position, F, g);
+
     // ---- the hips come down as far as the planted legs need ----
     // (any travel: a side-step's and a backpedal's trailing foot comes up on
     // its toe like a walk's, where the foot points the way the hips went)
@@ -1160,6 +1268,7 @@
         kr.set(lerp(kr.x, kn, W0), lerp(kr.y, 0, W0), lerp(kr.z, 0, W0));
       }
       leg.scale.y = 1;
+      if (walls && W0 >= 0.98) clearKnee(ch, leg, low, g);
       // THE FOOT, EXACTLY: its heading on the ground (a planted foot keeps it
       // through a turn), its rocker pitch, its sole level across. Composed as
       // a world orientation and brought into the shin's frame, because an
@@ -1220,7 +1329,7 @@
   function reset(ch) { if (ch && ch._gv) { ch._gv.init = false; ch._gv.px = null; } }
 
   CBZ.gait = {
-    mix, pre, phaseDelta, body, post, footPitch, contacts, reset, geo, legIK, ankleFrom,
+    mix, pre, phaseDelta, body, post, settlePose, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };
 })();

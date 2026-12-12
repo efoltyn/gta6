@@ -762,6 +762,7 @@
       return;
     }
     const o = sessOpts(h);
+    o.lift = true; // also if the fall begins during the approach
     o.far = 6;                          // he walks the last few metres to you himself
     o.onOutcome = function (S, k) { if (k === "cuffed") h._tied = true; };
     const S = Vb.cuff(h.officer, Vb.playerActor(), o);
@@ -1093,7 +1094,7 @@
   function startCuffActor(h) {
     const Vb = V();
     const o = { far: 6, onOutcome: function (S, k) { if (k === "cuffed") h._tied = true; } };
-    if (A.downState(h.target)) o.lift = true;          // cuffed on the floor, then up by the arm
+    o.lift = true;          // cuffed on the floor, then up by the arm
     let S = null;
     try { S = Vb.cuff(h.officer, h.target, o); } catch (e) { S = null; }
     h.cuffS = S || null;
