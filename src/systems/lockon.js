@@ -71,7 +71,7 @@
     v = v !== false;
     if (v === homingOn) return homingOn;
     homingOn = v;
-    if (!homingOn) resetAll();
+    if (!homingOn) { resetAll(); hideSquares(); }
     return homingOn;
   };
   // UNIVERSAL ACQUISITION (owner: "homing works for vehicles and planes, but
@@ -265,9 +265,10 @@
       _aimO.set(craft.pos.x, craft.pos.y, craft.pos.z);
       return "air";
     }
-    // TANK main gun (militaryvehicles.js armor sim; the turret slews to the
-    // camera's look heading, so the camera ray IS the converged fire intent).
-    if (CBZ.cityArmorActive && CBZ.cityArmorActive()) {
+    // TANK main gun (militaryvehicles.js armor sim; only cannon-armed hulls
+    // like the Abrams use optional missile lock-on — autocannon/MG hulls and
+    // map-designated launchers stay clean crosshair/map aim).
+    if (CBZ.cityArmorActive && CBZ.cityArmorActive() && (!CBZ.cityArmorFireMode || CBZ.cityArmorFireMode() === "cannon")) {
       CBZ.camera.getWorldDirection(_aimD).normalize();
       _aimO.copy(CBZ.camera.position);
       return "tank";
@@ -512,15 +513,21 @@
     if (lockObj && !quiet) sfx("empty", { pitch: 0.82, volume: 0.16 });
     lockObj = null; lockKey = ""; lockSeek = null; lockLosT = 0;
   }
-  function resetAll() { clearAim(); clearLock(true); }
+  function resetAll() {
+    clearAim();
+    clearLock(true);
+    for (let i = 0; i < slotCount; i++) slots[i].used = false;
+    slotCount = 0;
+    order.length = 0;
+  }
 
   // ---- the per-frame lock state machine (runs at onAlways 54, after the
   // camera is final for the frame: camera.js 50 / fpsmode 52) --
   function lockTick(dt) {
     const prevPlat = platKey;
     platKey = platform();
-    if (!platKey) { if (prevPlat) resetAll(); hideSquares(); return; }
-    if (!homingOn) { if (prevPlat) resetAll(); hideSquares(); return; }   // dumb-fire mode: no squares, no locks
+    if (!platKey) { if (prevPlat || slotCount > 0 || aimObj || lockObj) resetAll(); hideSquares(); return; }
+    if (!homingOn) { if (prevPlat || slotCount > 0 || aimObj || lockObj) resetAll(); hideSquares(); return; }   // dumb-fire mode: no squares, no locks
     if (platKey !== prevPlat) resetAll();   // switching seat/weapon drops the lock
     const T = PLATFORMS[platKey];
     gatherCandidates(T);

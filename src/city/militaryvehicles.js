@@ -564,8 +564,9 @@
       const m = fireMode(weaponOf(rec));
       const ctrl = m === "patriot" ? "[M] target · click LAUNCH"
         : m === "mlrs" ? "aim the pod · click RIPPLE"
-          : m ? "mouse aims · click FIRE" : "";
-      note(vehName(rec) + (ctrl ? " · " + ctrl : ""), 2.6);
+          : m === "cannon" ? "mouse aims · click FIRE · [H] homing on/off"
+            : m ? "mouse aims · click FIRE" : "";
+      note(vehName(rec) + (ctrl ? " · " + ctrl : ""), 3.4);
     }
     return true;
   }
@@ -650,6 +651,13 @@
   };
   function armedArmor(rec) { return !!fireMode(weaponOf(rec)); }
   CBZ.cityArmorCanFire = function () { return armedArmor(armor); };
+  CBZ.cityArmorFireMode = function () { return armor ? fireMode(weaponOf(armor)) : null; };
+  // True when the driven hull uses direct turret/crosshair aiming (tank main gun,
+  // IFV autocannon, or turret/roof machine gun — not map-designated Patriot/MLRS).
+  CBZ.cityArmorCrosshair = function () {
+    const m = armor ? fireMode(weaponOf(armor)) : null;
+    return m === "cannon" || m === "autocannon" || m === "mg";
+  };
   CBZ.cityArmorFire = function () {
     const W = weaponOf(armor), m = fireMode(W);
     if (!m) return false;
@@ -761,17 +769,72 @@
   }
   function rof(W) { return Math.max(0.02, W.w.rof || 1); }
 
-  // THE MAIN GUN. The shell leaves the real muzzle along the real bore — the
-  // turret's traverse AND the gun's elevation — through CBZ.cityFireMissile
-  // (the one ordnance law: red lock ⇒ homing, else dead straight). Pool
-  // saturated ⇒ the "tank" row detonates 30 m down the bore so the gun still
-  // bites. The loader's rate is the gun's (rof): 120 mm, ~9 rounds a minute.
+  // CROSSHAIR CONVERGENCE: trace the center-screen camera ray past our own hull
+  // against world colliders, terrain, cars, and other military vehicles so the
+  // turret slews to the exact 3D point under the crosshair and shells/bursts
+  // strike dead-center with zero third-person parallax miss.
+  const _camO = new THREE.Vector3(), _camD = new THREE.Vector3(), _aimPt = new THREE.Vector3(), _aimDir = new THREE.Vector3();
+  const _aimHit = { hit: false };
+  function armorCrosshairPoint(rec, out) {
+    const cam = CBZ.camera;
+    if (!cam || !cam.getWorldDirection) return null;
+    cam.getWorldDirection(_camD).normalize();
+    _camO.copy(cam.position);
+    const toSelf = (rec.pos.x - _camO.x) * _camD.x + ((rec.pos.y + 1.5) - _camO.y) * _camD.y + (rec.pos.z - _camO.z) * _camD.z;
+    const tStart = Math.max(0, toSelf + Math.max(rec.footL || 6, rec.footW || 3.5) * 0.65);
+    const maxR = 320;
+    const sx = _camO.x + _camD.x * tStart, sy = _camO.y + _camD.y * tStart, sz = _camO.z + _camD.z * tStart;
+    let bestT = Math.max(10, maxR - tStart);
+    if (CBZ.rayColliders) {
+      try { const c = CBZ.rayColliders(sx, sy, sz, _camD.x, _camD.y, _camD.z, bestT, _aimHit); if (c && _aimHit.t > 0 && _aimHit.t < bestT) bestT = _aimHit.t; } catch (e) {}
+    }
+    const tg = groundHit({ x: sx, y: sy, z: sz }, _camD, bestT);
+    if (tg > 0 && tg < bestT) bestT = tg;
+    const checkList = function (arr, isMil) {
+      if (!arr) return;
+      for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
+        if (!v || v === rec || v.dead || v.destroyed || !v.pos || (v.group && v.group === rec.group)) continue;
+        const vy = (v.pos.y || 0) + 1.4;
+        const vx = v.pos.x - sx, vyy = vy - sy, vz = v.pos.z - sz;
+        const proj = vx * _camD.x + vyy * _camD.y + vz * _camD.z;
+        if (proj <= 0 || proj >= bestT) continue;
+        const px = vx - _camD.x * proj, py = vyy - _camD.y * proj, pz = vz - _camD.z * proj;
+        const rad = isMil ? Math.max(2.2, (v.footW || 3.4) * 0.65) : 2.0;
+        if (px * px + py * py + pz * pz <= rad * rad) bestT = proj;
+      }
+    };
+    checkList(CBZ.cityCars, false);
+    checkList(props, true);
+    const totalT = tStart + bestT;
+    return out.set(_camO.x + _camD.x * totalT, _camO.y + _camD.y * totalT, _camO.z + _camD.z * totalT);
+  }
+  function convergedAimDir(rec, wp, boreDir, out) {
+    const pt = armorCrosshairPoint(rec, _aimPt);
+    if (pt) {
+      _aimDir.subVectors(pt, wp);
+      if (_aimDir.lengthSq() > 4) {
+        _aimDir.normalize();
+        // Converge onto the exact crosshair point whenever the turret is
+        // aligned within ~70 deg of the camera look (prevents firing backwards
+        // through the turret while it is mid-slew).
+        if (_aimDir.dot(boreDir) > 0.35) return out.copy(_aimDir);
+      }
+    }
+    return out.copy(boreDir);
+  }
+  // THE MAIN GUN. The shell leaves the real muzzle converged onto the crosshair
+  // aim point — through CBZ.cityFireMissile (red lock + homing ON ⇒ homing,
+  // homing OFF or no lock ⇒ dead straight onto the crosshair). Pool saturated
+  // ⇒ the "tank" row detonates 30 m down the line so the gun still bites.
   const _mz = new THREE.Vector3(), _md = new THREE.Vector3();
   function fireTank(rec, W) {
     const veh = unitOf(rec);
     if (!veh || rec.fireCD > 0) return false;
     const shot = takeShot(veh, W, null);
-    const wp = muzzleOf(rec, veh, shot, _mz), d = boreOf(rec, veh, wp, _md);
+    const wp = muzzleOf(rec, veh, shot, _mz);
+    const bore = boreOf(rec, veh, wp, _md);
+    const d = convergedAimDir(rec, wp, bore, _md);
     let fired = false;
     if (CBZ.cityFireMissile) {
       try { fired = !!CBZ.cityFireMissile(wp.x, wp.y, wp.z, d.x, d.y, d.z, { byPlayer: true, site: "armor:tank-main", silent: true }); } catch (e) { fired = false; }
@@ -847,7 +910,9 @@
     const W = B.W;
     if (W.ammo <= 0) { B.left = 0; return; }
     const shot = takeShot(veh, W, null);
-    const wp = muzzleOf(rec, veh, shot, _mz), d = boreOf(rec, veh, wp, _md);
+    const wp = muzzleOf(rec, veh, shot, _mz);
+    const bore = boreOf(rec, veh, wp, _md);
+    const d = convergedAimDir(rec, wp, bore, _md);
     const dd = DISP[B.k++ % DISP.length];
     d.x += dd[0] * 0.002; d.y += dd[1] * 0.002; d.normalize();
     let t = B.range;
@@ -1153,12 +1218,22 @@
     rec._lastHeading = rec.heading;
     const W = weaponOf(rec), mode = fireMode(W);
 
-    // AIM. A turret follows where the camera looks: yaw from cam.yaw, and the
-    // gun ELEVATES with the look (cam.pitch is DOWN-positive — systems/camera
-    // .js — so looking up from the default framing raises the barrel).
+    // AIM. A turret tracks the exact 3D point under the center crosshair so the
+    // gun barrel visibly aligns with where your shot will land (falls back to
+    // camera yaw/pitch if no camera is ready).
     if (rig && rig.turret && rig.aimTurret && CBZ.cam && (mode === "cannon" || mode === "autocannon" || mode === "mg")) {
-      const def = CBZ.CAM_DEFAULT_PITCH != null ? CBZ.CAM_DEFAULT_PITCH : 0.46;
-      const rel = wrapA(CBZ.cam.yaw + Math.PI - rec.heading), el = (def - (CBZ.cam.pitch || 0)) * 0.9;
+      let rel, el;
+      const pt = armorCrosshairPoint(rec, _aimPt);
+      if (pt) {
+        const tx = pt.x - rec.pos.x, ty = pt.y - (rec.pos.y + 2.2), tz = pt.z - rec.pos.z;
+        const hd = Math.hypot(tx, tz) || 0.01;
+        rel = wrapA(Math.atan2(tx, tz) - rec.heading);
+        el = Math.max(-0.18, Math.min(0.45, Math.atan2(ty, hd)));
+      } else {
+        const def = CBZ.CAM_DEFAULT_PITCH != null ? CBZ.CAM_DEFAULT_PITCH : 0.46;
+        rel = wrapA(CBZ.cam.yaw + Math.PI - rec.heading);
+        el = (def - (CBZ.cam.pitch || 0)) * 0.9;
+      }
       try { rig.aimTurret(rel, el, dt); } catch (e) {}
       veh.tur.yaw = rig.turret.rotation ? rig.turret.rotation.y : rel;
       veh.tur.elev = el;

@@ -422,9 +422,12 @@
       // first person ([V] — city/view.js helm eye).
       html = pill("tvBrake", "ASTERN", "tv-big tv-warn") + VIEW_BTN;
     } else if (next === "armor") {
-      // Only an actually armed hull gets FIRE. Tanks aim through the look drag;
-      // Patriots use the shared full-map target and launch through the same verb.
-      html = isArmedArmor() ? FIRE_BTN : "";
+      // Only an actually armed hull gets FIRE. Cannon-armed tanks also get a
+      // compact HOMING / MANUAL toggle pill so iPad/touch players can switch
+      // between lock-on homing and pure crosshair firing with one tap.
+      const isCannon = !!(CBZ.cityArmorFireMode && CBZ.cityArmorFireMode() === "cannon");
+      const homPill = (isCannon && CBZ.lockonHomingSet) ? pill("tvHoming", CBZ.lockonHomingOn && CBZ.lockonHomingOn() ? "HOMING" : "MANUAL", "tv-sm") : "";
+      html = isArmedArmor() ? (homPill + FIRE_BTN) : "";
     } else if (next === "heli" || next === "wing") {
       // THE FLIGHT DECK. Order here is irrelevant: refreshDeck() places every
       // one of these by the rect touchLayout.flightDeck computes for it.
@@ -478,6 +481,24 @@
         if (CBZ.fpsFire) CBZ.fpsFire(!!down);
       });
       else tapBtn(q("tvFire"), doFire);
+    }
+    if (q("tvHoming")) {
+      const hb = q("tvHoming");
+      const paintHoming = () => {
+        const onH = !!(CBZ.lockonHomingOn && CBZ.lockonHomingOn());
+        hb.textContent = onH ? "HOMING" : "MANUAL";
+        hb.classList.toggle("tv-go", onH);
+      };
+      paintHoming();
+      tapBtn(hb, () => {
+        if (!CBZ.lockonHomingSet) return;
+        const nextH = CBZ.lockonHomingSet(!CBZ.lockonHomingOn());
+        if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.3, pitch: nextH ? 1.25 : 0.8 });
+        if (CBZ.city && CBZ.city.note) {
+          try { CBZ.city.note(nextH ? "Homing ON · Lock-on active" : "Homing OFF · Crosshair aim", 2.0); } catch (e) {}
+        }
+        paintHoming();
+      });
     }
     // ONE VERB, TWO SEATS. An aircraft's inside view is cockpit_view.js's; a
     // car's is city/view.js's. The pill asks the aircraft owner first (it is
@@ -1053,6 +1074,7 @@
     V("payload-readout", { ctx: "b2", key: "#cityFlightHud", hook: "strategicStores" }); W("payload-readout", "#tvStores");
     V("armor-exit", { ctx: "armor", key: "E", hook: "seatExit" }); W("armor-exit", "#tExit");
     V("armor-fire", { ctx: "armor", key: "LMB", hook: "cityArmorFire" }); W("armor-fire", "#tvFire");
+    V("armor-homing", { ctx: "armor", key: "H", hook: "lockonHomingSet" }); W("armor-homing", "#tvHoming");
     V("mount", { ctx: "foot", key: "I / panel", hook: "cityMountAnimal" }); W("mount", "world tap");
     V("dismount", { ctx: "mount", key: "E", hook: "seatExit" }); W("dismount", "#tExit");
     // Declared and deliberately NOT drawn — the reason travels with the row so

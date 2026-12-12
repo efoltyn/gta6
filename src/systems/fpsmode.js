@@ -2850,10 +2850,13 @@
      and by the eye toggle (setActive). Not on a parachute's risers, not on an
      animal, not in cuffs, not down the sights (the sight on the gun IS the
      reticle then), and not with a torch in an empty hand. */
+  function armorGun() {
+    return !!(CBZ.cityArmorCrosshair && CBZ.cityArmorCrosshair() && CBZ.player && !CBZ.player.dead);
+  }
   function crosshairWanted() {
     const chute = !!((CBZ.cityChuteState && CBZ.cityChuteState()) ||
       (CBZ.playerChar && CBZ.playerChar.skydiving));
-    const aiming = fps.active || shoulderActive() || carGun();
+    const aiming = fps.active || shoulderActive() || carGun() || armorGun();
     const sighted = fps.active && !!(CBZ.fpsAdsK && CBZ.fpsAdsK() > 0.6);
     return aiming && !chute && !aquaticRide() && !cuffedHands() && !sighted && !torchInHand() &&
       CBZ.game.state === "playing";
@@ -6004,12 +6007,18 @@
     // mashing. Instead we read the live key state once per frame below
     // (rising-edge + cooldown), so buffered duplicates collapse to nothing.
     // F is unified enter/exit vehicle/seat across all modes (never fire).
-    // H: homing on/off (owner toggle). Missile-class contexts only; state
-    // cue is the rack sfx pitch + the lock squares standing down — no HUD.
+    // H: homing on/off (owner toggle). Works in every missile-capable context:
+    // RPG on foot, armed aircraft, tank main gun, and modshop rocket cars.
     else if (k === "h" && CBZ.lockonHomingSet &&
-      ((fps.active || shoulderActive()) && weapon().explosive || (CBZ.player && CBZ.player._aircraft))) {
-      CBZ.lockonHomingSet(!CBZ.lockonHomingOn());
-      if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.3, pitch: CBZ.lockonHomingOn() ? 1.25 : 0.8 });
+      (((fps.active || shoulderActive()) && weapon().explosive) ||
+       (CBZ.player && CBZ.player._aircraft) ||
+       (CBZ.cityArmorActive && CBZ.cityArmorActive() && (!CBZ.cityArmorFireMode || CBZ.cityArmorFireMode() === "cannon")) ||
+       (CBZ.player && CBZ.player._vehicle && CBZ.player._vehicle.mods && CBZ.player._vehicle.mods.launcher))) {
+      const nextH = CBZ.lockonHomingSet(!CBZ.lockonHomingOn());
+      if (CBZ.sfx) CBZ.sfx("rack", { volume: 0.3, pitch: nextH ? 1.25 : 0.8 });
+      if (CBZ.city && CBZ.city.note) {
+        try { CBZ.city.note(nextH ? "Homing ON · Lock-on active [H]" : "Homing OFF · Crosshair aim [H]", 2.0); } catch (e) {}
+      }
     }
   });
 
@@ -6151,6 +6160,21 @@
     const crossShow = crosshairWanted();
     const cross = crossEl();
     if (cross && crossShow !== _crossShown) { cross.style.display = crossShow ? "block" : "none"; _crossShown = crossShow; }
+    // While driving turret armor (tank/IFV/APC/gun-truck), pin the crosshair
+    // cleanly at screen centre so manual crosshair aiming works immediately
+    // (with or without homing lock-on) without running on-foot rifle pose logic.
+    const isArmorReticle = !!(cross && crossShow && !aiming && armorGun());
+    if (cross) cross.classList.toggle("armor", isArmorReticle);
+    if (isArmorReticle) {
+      cross.style.left = "50%";
+      cross.style.top = "50%";
+      cross.style.width = "34px";
+      cross.style.height = "34px";
+      const hasLock = !!(CBZ.lockonTarget && CBZ.lockonTarget());
+      cross.classList.toggle("locked", hasLock);
+      cross.classList.remove("hot", "blocked", "dry");
+      reticleState.x = 50; reticleState.y = 50; reticleState.conePx = 34; reticleState.blocked = false;
+    }
 
     if (shotCD > 0) shotCD = Math.max(0, shotCD - dt);
     if (dryCD > 0) dryCD = Math.max(0, dryCD - dt);

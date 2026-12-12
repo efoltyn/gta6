@@ -390,6 +390,26 @@ body.touch #pickupFeed{ gap:5px; max-width:min(330px,46vw); }
 #crosshair.hot{color:#ff4a42;background:radial-gradient(circle,currentColor 0 1px,transparent 1.5px)}
 #crosshair.blocked{color:#ffb33f;opacity:.94}
 #crosshair.dry{color:#ffd451;background:radial-gradient(circle,currentColor 0 1px,transparent 1.5px)}
+/* armored-vehicle turret sight: larger, higher-contrast ticks + haloed dot so
+   manual crosshair aiming reads sharply over sunlit concrete, grass and sky */
+#crosshair.armor{
+  width:34px; height:34px;
+  color:rgba(255,255,255,.98);
+  background:radial-gradient(circle,currentColor 0 1.8px,rgba(0,0,0,.9) 2.2px 3.1px,transparent 3.5px);
+  filter:drop-shadow(0 0 2px rgba(0,0,0,.98)) drop-shadow(0 1px 2.5px rgba(0,0,0,.85));
+}
+#crosshair.armor::before, #crosshair.armor::after{
+  box-shadow:0 0 2.5px rgba(0,0,0,.98);
+}
+#crosshair.armor::before{
+  width:2px; margin-left:-1px;
+  background:linear-gradient(to bottom,currentColor 0 9px,transparent 9px calc(100% - 9px),currentColor calc(100% - 9px));
+}
+#crosshair.armor::after{
+  height:2px; margin-top:-1px;
+  background:linear-gradient(to right,currentColor 0 9px,transparent 9px calc(100% - 9px),currentColor calc(100% - 9px));
+}
+#crosshair.armor.locked{color:#8fd0ff;}
 
 /* the ammo gauge: systems/fpsmode.js draws AND styles it (THE AMMO GAUGE),
    so every page that mounts the gun gets the same one. Hidden until a gun is out. */
