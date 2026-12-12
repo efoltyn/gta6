@@ -7700,6 +7700,9 @@
        while the locomotion branch below owns the body (ch._gOn). */
     ch._gOn = 0;
     if (CBZ.gait) speed = CBZ.gait.pre(ch, speed, dt);
+    // WHICH BRANCH RAN, for Settings -> Debug (systems/debugview.js): _ab is
+    // the body branch, _aa the arm branch, _abSpd the speed it animated.
+    ch._ab = "locomotion"; ch._aa = "free swing"; ch._abSpd = speed;
     // a soldier's stance (crouch / prone / rush / cover) becomes the rig's own
     // flags before any branch reads them (entities/soldier.js)
     if (CBZ.soldier) CBZ.soldier.pre(ch, dt);
@@ -7721,6 +7724,7 @@
     // A falling/chuting body is neither a walk nor a jump animation. The
     // bailout owner publishes the state; this shared rig owns the joints.
     if (ch.skydiving) {
+      ch._ab = "skydiving"; ch._aa = "(body branch)";
       applySkydiverPose(ch, ch.skydiving, dt);
       return;
     }
@@ -7731,6 +7735,7 @@
     // riding: a walking avatar translated above an animal reads as two actors
     // occupying the same place, not one body carried by another.
     if (ch.riding) {
+      ch._ab = "riding"; ch._aa = "(body branch)";
       const rr = ch.riding, sr = 18;
       const hs = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 1;
       const pf = ch.profile;
@@ -7845,6 +7850,7 @@
     // it. Two flags, checked here rather than in propuse, because the rig is
     // the only thing that knows a crumple is running.
     if (ch.lying && CBZ.CONFIG.CHAR_SLEEP_POSE !== false && !(ch.koT > 0) && !ch.koPose) {
+      ch._ab = "lying"; ch._aa = "(body branch)";
       const L = ch.lying, sr = 9;
       const pf = ch.profile;
       const THIGH = Math.max(0.05, pf ? pf.legUp : LEG_UP);
@@ -7963,6 +7969,7 @@
        are whatever held pose the caller set (`tend` by default reads as
        working hands); with none, the forearms rest over the forward knee. */
     if (ch.kneelB > 0 && !ch.sitting && !ch.lying && CBZ.moves && CBZ.moves.kneelLegs) {
+      ch._ab = "kneeling"; ch._aa = "(body branch)";
       const kb = Math.min(1, ch.kneelB), sr = 14;
       const KL = CBZ.moves.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {}));
       if (ch.model) { ch.model.position.y = ch.postureSink != null ? ch.postureSink : KL.sink * kb; ch._seatSunk = 1; }
@@ -7990,6 +7997,7 @@
 
     // ---- SEATED (office-jobs): full-rig pose that OWNS the body ----
     if (ch.sitting) {
+      ch._ab = "sitting"; ch._aa = "(body branch)";
       const sr = 12;
       // CHAIR-SIT V2 (owner: plane passengers "sit like their feet are on the
       // seat instead of their feet on the ground"). Root cause is the ANCHOR
@@ -8304,6 +8312,7 @@
     // slide / prone. That makes interruption safe and prevents a vault pose from
     // accumulating onto the next walk cycle.
     if (ch.traversePose) {
+      ch._ab = "traverse (vault/climb)"; ch._aa = "(body branch)";
       const tp = ch.traversePose;
       const u = clamp01(tp.t || 0);
       // how much each hand is ON the obstacle this frame (traversePlants)
@@ -8666,6 +8675,7 @@
        above (a vault landing that flows straight into another vault should keep
        vaulting). */
     if (ch.landPose) {
+      ch._ab = "landing"; ch._aa = "(body branch)";
       const lp = ch.landPose;
       lp.t += dt;
       const q = clamp01(lp.t / (lp.dur || 0.34));
@@ -8805,6 +8815,7 @@
        pose over the top of its own KO. Cheapest correct guard: the states that
        cannot be true in mid-air are the states that outrank being in mid-air. */
     if (ch.airPose && !ch.pronePose && !ch.slidePose && !ch.sitting && !ch.cuffed) {
+      ch._ab = "in the air"; ch._aa = "(body branch)";
       const air = ch.airPose;
       const rise = clamp01(air.rise || 0);
       const fall = clamp01(air.fall || 0);
@@ -8877,6 +8888,7 @@
     //      assignments resume from OUR pose instead of snapping; the neck has
     //      no locomotion owner, so _stanceNk arms a recovery damp below. ----
     if (ch.slidePose) {
+      ch._ab = "sliding"; ch._aa = "(body branch)";
       // COD power slide: lean-back torso, legs thrust FEET-FIRST down the
       // travel line (lead leg long, trail leg tucked), trailing hand planted
       // behind the hip, lead arm carried forward for balance, chin up.
@@ -8901,6 +8913,7 @@
       return;   // the slide owns the whole rig
     }
     if (ch.pronePose) {
+      ch._ab = "prone"; ch._aa = "(body branch)";
       // PRONE: the upper body hinges flat at the hips (chest to the deck) and
       // the legs sweep back level — a plank at hip height that physics.js
       // sinks to the ground via _proneB. Arms carry the weapon FORWARD on
@@ -9077,6 +9090,7 @@
 
     // ---- arms ----
     if (ch.aimingPose) {
+      ch._aa = "aiming";
       // present-weapon: gun arm out along the crosshair, support arm on the
       // handguard. animChar is the single owner of the arms while aiming.
       const recoil = ch.aimRecoil || 0;
@@ -9142,14 +9156,17 @@
         ch._adsNeck = adsK > 0.001 || Math.abs(ch.neck.rotation.z) > 0.005 || Math.abs(ch.neck.rotation.x) > 0.005;
       }
     } else if (ch.cuffed) {
+      ch._aa = "cuffed (verbs.js owns)";
       // CUFFED ARMS BELONG TO systems/verbs.js: its late pass (order 91)
       // solves the wrists together behind the back for every cuffed rig,
       // after this. Writing here too would only be a damp for it to undo.
     } else if (ch.surrender || ch.handsUp) {
+      ch._aa = "hands up";
       // the hands-up layer below OWNS the arms — if the idle counter-swing
       // also wrote them, the two damps fight and the arms equilibrate at a
       // half-raised ~40° (filmstrip-diagnosed) instead of reaching the pose.
     } else if (ch.carryPose) {
+      ch._aa = "low-ready carry";
       // LOW-READY carry (player TP, armed but not presenting — systems/
       // fpsmode.js owns the flag): the gun arm hangs low-forward so the
       // weapon rides at the hip pointing down-forward (~45°, RDR2/Fortnite
@@ -9259,6 +9276,7 @@
         setElbow(J.la, -(elbBaseL + foldL), armRate);
       }
     } else if (ch.pose && !moving && CBZ.charPoses && CBZ.charPoses[ch.pose]) {
+      ch._aa = "held pose";
       // ---- HELD POSE (shared registry — entities/poses.js) ----
       // A planted actor's static pose: a dealer's hands over the felt, folded
       // arms, hands resting on the table. ONLY when idle — a walk falls through

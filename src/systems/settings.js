@@ -157,6 +157,14 @@
         rangeRow("stgQuality", "Quality tier", 0, 4, 1, 4, false) +
         "<div class='stg-note' id='stgQualityNote'></div>" +
       "</div>" +
+      "<div class='stg-section'>" +
+        "<h4>DEBUG</h4>" +
+        "<div class='stg-row'>" +
+          "<label for='stgDebug'>Red text over people: what the code is doing with their bodies</label>" +
+          "<input type='checkbox' id='stgDebug'>" +
+        "</div>" +
+        "<div class='stg-note' id='stgDebugNote'></div>" +
+      "</div>" +
       "<button class='stg-close' id='stgCloseBtn'>Done</button>";
 
     document.body.appendChild(panel);
@@ -214,9 +222,29 @@
       savePrefs(prefs);
       refreshQualityUI();
     });
+    // DEBUG (systems/debugview.js): saved, so it is back on after a reload —
+    // and config.js reads the saved value at load to keep the file names of
+    // the code that moves each body.
+    const elDbg = panel.querySelector("#stgDebug");
+    const elDbgNote = panel.querySelector("#stgDebugNote");
+    // a page without systems/debugview.js (the disaster page) has no debug
+    if (!CBZ.debugView) elDbg.closest(".stg-section").style.display = "none";
+    function refreshDebugUI() {
+      const onNow = !!(CBZ.debugView && CBZ.debugView.on());
+      elDbg.checked = onNow;
+      elDbgNote.textContent = onNow && !CBZ.debugBoot
+        ? "Reload to see the file names of the code moving each body part; until then it shows each updater's order number."
+        : "";
+    }
+    elDbg.addEventListener("change", function () {
+      prefs.debug = elDbg.checked;
+      savePrefs(prefs);
+      if (CBZ.debugView) CBZ.debugView.set(elDbg.checked);
+      refreshDebugUI();
+    });
     panel.querySelector("#stgCloseBtn").addEventListener("click", close);
 
-    panel._refresh = function () { refreshQualityUI(); };
+    panel._refresh = function () { refreshQualityUI(); refreshDebugUI(); };
     return panel;
   }
 

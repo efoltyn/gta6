@@ -1893,6 +1893,14 @@
   // sessions only, retain the callsite so the benchmark can name anonymous
   // updater functions without adding any normal-game stack-capture overhead.
   const profileFrameWork = typeof location !== "undefined" && /(?:\?|&)profile=1(?:&|$)/.test(location.search || "");
+  // DEBUG MODE (Settings → Debug, systems/debugview.js) names the code that
+  // moves each body, so it needs the same callsites. Read from the saved
+  // setting here, at the top of the boot, because registration happens once:
+  // turned on mid-game it shows updater orders until the next load.
+  CBZ.debugBoot = (function () {
+    try { const o = JSON.parse(localStorage.getItem("CBZ_SETTINGS_V1") || "{}"); return !!(o && o.debug); } catch (e) { return false; }
+  })();
+  const keepFrameSource = profileFrameWork || CBZ.debugBoot;
   // Files that only ever FORWARD a registration are never the answer to "who
   // registered this work". config.js is this file; core/prio.js wraps
   // CBZ.onUpdate/onAlways in place (its collision-warning dev aid), so its
@@ -1903,11 +1911,12 @@
   // wrapper of these registrars belongs in this list.
   const FRAME_SOURCE_SKIP = ["src/config.js", "src/core/prio.js"];
   function frameSource() {
-    if (!profileFrameWork) return "";
+    if (!keepFrameSource) return "";
     const stack = (new Error()).stack || "";
     const lines = stack.split("\n");
-    for (let i = 2; i < lines.length; i++) {
+    for (let i = 1; i < lines.length; i++) {
       // Script cachebusters appear in stacks as file.js?v=tag:line:col.
+      // (Safari's stack has no "Error" header line, so start at the first.)
       const m = lines[i].match(/(src\/[^:?)]+\.js)(?:\?[^:)\s]+)?:(\d+)/);
       if (m && FRAME_SOURCE_SKIP.indexOf(m[1]) === -1) return m[1] + ":" + m[2];
     }
