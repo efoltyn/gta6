@@ -1474,7 +1474,12 @@
       breakablesNear(x, z, R, _near);
       for (const b of _near) {
         const T0 = BREAK[b.type]; if (!T0) continue;
-        const d = Math.hypot(b.x - x, b.z - z);
+        // Broadphase is horizontal. Measure the blast against the prop's
+        // vertical span too, including the elevated head of a street lamp.
+        const base = b.g.position.y;
+        const top = Math.max(base + 1, b.rec && b.rec.y || base, ...b.cols.map(c => c.y1 || base));
+        const d = Math.hypot(b.x - x, b.z - z, Math.max(0, base - y, y - top));
+        if (d >= R) continue;
         const f = power * Math.max(0, 1 - d / R);
         cand.push({ b, d, f, T0 });
       }
@@ -1483,7 +1488,12 @@
         const inst = DK.instancesNear(x, z, R, DK_BREAK);
         for (const e of inst) {
           const T0 = DK_BREAK[e.name];
-          cand.push({ dk: e, d: e.d, f: power * Math.max(0, 1 - e.d / R), T0 });
+          const geo = e.batch.geo;
+          if (!geo.boundingBox) geo.computeBoundingBox();
+          const lo = e.item.y + geo.boundingBox.min.y * e.item.sy;
+          const hi = e.item.y + geo.boundingBox.max.y * e.item.sy;
+          const d = Math.hypot(e.d, Math.max(0, lo - y, y - hi));
+          if (d < R) cand.push({ dk: e, d, f: power * (1 - d / R), T0 });
         }
       }
       cand.sort((a, b) => a.d - b.d);

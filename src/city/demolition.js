@@ -261,6 +261,8 @@
     }
     g.userData.debrisOwner = rec.k;
     g.userData.debrisLot = { x: b.ox, z: b.oz, r: Math.max(b.w, b.d) * 0.6 };
+    // Settled pieces already own their colliders. Leave gaps walkable.
+    if (fell) return { group: g, cols: [] };
     // one central mound collider: you clamber AROUND a fresh collapse
     const c = { minX: b.ox - W * 0.3, maxX: b.ox + W * 0.3, minZ: b.oz - Dp * 0.3, maxZ: b.oz + Dp * 0.3, y0: 0, y1: Math.max(0.9, peak * 0.55) };
     return { group: g, cols: [c] };

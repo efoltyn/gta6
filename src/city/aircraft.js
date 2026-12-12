@@ -2508,15 +2508,23 @@
       let hitCol = null, hitNormal = null;
       if (routeHit && m.route) {
         hx = m.route.p3.x; hy = m.route.p3.y; hz = m.route.p3.z;
-      } else if (!m.route && missilePaceOn() && step > 0.9) {
+      } else if (!m.route && missilePaceOn() && step > 0) {
+        const contact = {};
+        const wall = firstBlocker(prevX, prevY, prevZ, p.x, p.y, p.z, contact);
         const nSamp = Math.min(28, Math.ceil(step / 0.8));
         for (let s = 1; s <= nSamp && !hit; s++) {
           const k = s / nSamp;
           const sx = prevX + (p.x - prevX) * k, sy = prevY + (p.y - prevY) * k, sz = prevZ + (p.z - prevZ) * k;
-          _sweepP.x = sx; _sweepP.y = sy; _sweepP.z = sz;
+          if (wall <= k) {
+            hitCol = contact.col;
+            hit = true;
+            hx = prevX + (p.x - prevX) * wall;
+            hy = prevY + (p.y - prevY) * wall;
+            hz = prevZ + (p.z - prevZ) * wall;
+            break;
+          }
           const fl = floorAt(sx, sz);
           if (sy <= fl + 0.6) { hit = true; hx = sx; hy = fl + 0.4; hz = sz; hitNormal = { x: 0, y: 1, z: 0 }; }
-          else if ((hitCol = hitsBlocker(_sweepP))) { hit = true; hx = sx; hy = sy; hz = sz; }
           else if (m.seek && m.seek.prox && m.seek.prox(sx, sy, sz)) { hit = true; airburst = sy > fl + 4.5; hx = sx; hy = sy; hz = sz; }
           else if (airProxHit(sx, sy, sz)) { hit = true; airburst = sy > fl + 4.5; hx = sx; hy = sy; hz = sz; }
         }
@@ -2592,8 +2600,23 @@
   }
   const _colsBlock = [], _colsFacade = [], _colsBeam = [];
 
-  // cheap building/vehicle check: returns the struck collider AABB (or null)
-  const _sweepP = { x: 0, y: 0, z: 0 };   // reusable sample point for the swept test
+  function firstBlocker(x, y, z, x1, y1, z1, contact) {
+    const dx = x1 - x, dy = y1 - y, dz = z1 - z;
+    const cols = CBZ.queryCollidersNear ? CBZ.queryCollidersNear(x + dx / 2, z + dz / 2,
+      Math.hypot(dx, dz) / 2 + 1, _colsBlock) : CBZ.colliders;
+    let first = Infinity;
+    for (let i = 0; cols && i < cols.length; i++) {
+      const c = cols[i];
+      if (c._cbzGone) continue;
+      _sl.t0 = 0; _sl.t1 = Math.min(first, 1);
+      if (slab(x, dx, c.minX, c.maxX, 0) && slab(z, dz, c.minZ, c.maxZ, 2) &&
+          slab(y, dy, c.y0 ?? 0, c.y1 ?? 18, 1) && _sl.t1 > 0) {
+        first = _sl.t0;
+        if (contact) contact.col = c;
+      }
+    }
+    return first;
+  }
   const _tmpBox = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
   function hitsBlocker(p) {
     const cols = collidersAt(p.x, p.z, _colsBlock);

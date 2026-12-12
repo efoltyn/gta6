@@ -1484,7 +1484,7 @@
       // the lens: a bloom many fireballs wide, gone with the fireball
       if (V.glare) V.glare(x, cy + R0 * 0.35, z, { r: R0 * 6.5, peak: 0.9, hold: 0.04 * ts, tau: 0.12 * ts, col: [1, 0.88, 0.7] });
       // the ground (or the wall) thrown out: dark streaks fanning out and falling
-      if (V.clods) {
+      if (V.clods && !o.cutMesh) {
         const L = CBZ.blastLaw;
         const eR = L && L.ejectaR ? L.ejectaR(heavyKg) : 2.2 * 0.8 * Math.cbrt(heavyKg);
         const n = Math.round(Math.min(90, 18 + 9 * sc) * (0.45 + 0.55 * q));
@@ -1792,10 +1792,10 @@
     // opts.surface {r,g,b} / [r,g,b]: the colour of what was hit (the dust is
     // THAT); opts.surfNormal: the struck face, so the volume sits off it
     const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir,
-      surf: surfTone(opts.surface), snrm: opts.surfNormal || null, vol: false, W: chargeOf(opts) };
+      surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null, vol: false, W: chargeOf(opts) };
     blastVisual(x, gy, cy, z, P, K, vo);
     // street furniture in the blast breaks into itself (city/props.js)
-    if (CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: !!opts.byPlayer, cause: opts.cause || null }); } catch (e) {} }
+    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: !!opts.byPlayer, cause: opts.cause || null }); } catch (e) {} }
     // what stays: crater scorch, torn ground, fires, the column. An airburst
     // (a rocket caught an aircraft) and a hit high on a facade leave none of it
     // on the street. A charge ON a wall still scorches the ground at its foot.
@@ -1996,11 +1996,11 @@
       const dir = blastDir(opts);
       const Wc = chargeOf(opts), nrm = blastNormal(opts);
       const vo = { fxq: fxq, elevated: elevated, airburst: !!opts.airburst, nrm: nrm, dir: dir, W: Wc, vol: false,
-        surf: surfTone(opts.surface), snrm: opts.surfNormal || null };
+        surf: surfTone(opts.surface), cutMesh: opts.noWallCarve && opts.surfNormal, snrm: opts.surfNormal || null };
       blastVisual(x, gy, cy, z, Math.min(4.2, P), K, vo);
       if (!elevated && !opts.airburst) blastAftermath(x, gy, z, Math.min(4.2, P), K, { fxq: fxq, nrm: nrm, dir: dir, W: Wc, vol: vo.vol });
     }
-    if (CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: byPlayer, cause: opts.cause || "airstrike" }); } catch (e) {} }
+    if (!opts.noDamage && CBZ.cityPropsBlast) { try { CBZ.cityPropsBlast(x, cy, z, R, power, { byPlayer: byPlayer, cause: opts.cause || "airstrike" }); } catch (e) {} }
 
     // ---- IMPACT FEEDBACK: bigger boom, harder shake, screen flash, all by
     // DISTANCE to the lens, exactly like cityExplosion above. Heavy ordnance

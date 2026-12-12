@@ -1315,7 +1315,7 @@
       const ex = yc * gp.hw + ys * gp.hd + 0.14, ez = ys * gp.hw + yc * gp.hd + 0.14;
       CBZ.bulletHolesClearInBox(gp.x - ex, gp.x + ex, gp.y - gp.hh - 0.14, gp.y + gp.hh + 0.14, gp.z - ez, gp.z + ez);
     }
-    openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
+    if (!gp._cutFacade) openHole(gp, hit);                  // corner & edge glass remnants in the frame, room behind
     if (!CBZ.debris) return;
     // THE PANE ITSELF BREAKS: oriented to the pane's true world yaw/rake (fixes
     // rotated/tilted panes and thin X-axis panes), cut into aligned radial
@@ -4060,7 +4060,7 @@
     const out = { broken: 0, drawn: 0, noTeeth: 0, windows: 0, noRoom: 0, ok: true };
     const wins = new Set();
     for (const gp of shatteredList) {
-      if (!gp.shattered || !gp.win) continue;
+      if (!gp.shattered || !gp.win || gp._cutFacade) continue;
       out.broken++;
       if (paneDrawn(gp)) out.drawn++;
       if (!gp.teeth) out.noTeeth++;

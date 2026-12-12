@@ -433,6 +433,26 @@
   }
   S.lotAt = lotAt;
 
+  // Give the cut mesh sole ownership of direct impacts, including while its
+  // first cut is queued. The ledger still handles fire, credit and rebuilding.
+  S.impactSurface = function (x, y, z, W, opts) {
+    if (!inCity() || !CBZ.CONFIG.COLLAPSE_V2 || !CBZ.collapse || !CBZ.blastLaw) return null;
+    const lot = opts.lot || lotAt(x, z, 0.85);
+    if (!collapsible(lot)) return null;
+    const b = lot.building, gy = b.gy || 0;
+    const dx = Math.abs(x - b.ox) - b.w / 2, dz = Math.abs(z - b.oz) - b.d / 2;
+    const dy = y - gy - (b.h || storeysOf(b) * (b.FH || 3.2));
+    if (y < gy - 0.5 || Math.hypot(Math.max(dx,0), Math.max(dy,0), Math.max(dz,0)) > 0.85) return null;
+    const normal = dy >= Math.max(dx,dz) ? { x: 0, y: 1, z: 0 } :
+      dx > dz ? { x: Math.sign(x-b.ox), y: 0, z: 0 } : { x: 0, y: 0, z: Math.sign(z-b.oz) };
+    const radius = Math.min(7, 0.75 + CBZ.blastLaw.frameR(W) * 1.32);
+    const hit = CBZ.collapse.damage(b, { x, y, z }, radius, 4.2 * W, normal, { direct: true });
+    if (!hit) return null;
+    const color = b.wallColor;
+    return { lot, normal, surface: typeof color === "number" ?
+      [(color >> 16 & 255)/255, (color >> 8 & 255)/255, (color & 255)/255] : null };
+  };
+
   function recFor(lot) {
     let rec = ledger.get(lot);
     // A lot demolition.js has REBUILT (its rebuild calendar clears
@@ -555,6 +575,7 @@
     if (rec.stage >= STAGE.COLLAPSING) return rec;      // already coming down
     const b = rec.b;
 
+    if (opts.cutMesh) rec.cutMesh = true;
     // ---- PENETRATION -----------------------------------------------------
     // Exponential energy decay (the standard ballistics form E(x) = E0 e^-x/L)
     // decides how deep the warhead deposits its damage. A surface burst puts
@@ -685,14 +706,14 @@
     if (gutted && gutted.length) {
       gutted.sort(function (a, c) { return c.frac - a.frac; });
       for (let i = 0; i < gutted.length && i < 3; i++) ignite(rec, gutted[i].f);
-      gutBeat(rec, gutted, x, y, z, opts);
+      if (!rec.cutMesh) gutBeat(rec, gutted, x, y, z, opts);
     }
 
     // ---- PENETRATION EXIT ------------------------------------------------
     // Energy that survived the structure blows OUT the far side. This is the
     // single most recognisable read of a real strike, and it is one call into
     // the debris system that already exists.
-    if (opts.pen > 0 && carried > 0.06 && !opts.legacy) {
+    if (!rec.cutMesh && opts.pen > 0 && carried > 0.06 && !opts.legacy) {
       const ex = x + (rec.wound.nx * depth), ez = z + (rec.wound.nz * depth);
       exitPlume(ex, y, ez, rec.wound.nx, rec.wound.nz, carried * (1 + opts.pen * 0.2));
     }
@@ -739,7 +760,7 @@
       const o = {
         kind: opts.kind, fire: opts.fire || 0, pen: opts.pen || 0, sudden: true,
         dirx: opts.dirx, dirz: opts.dirz, by: opts.by, byPlayer: opts.byPlayer, lot: primary,
-        gutR: guts && d < gR - 1 ? gR - d : 0,
+        cutMesh: opts.cutMesh, gutR: guts && d < gR - 1 ? gR - d : 0,
       };
       if (opts.severWidth > 0) o.severWidth = opts.severWidth;
       else if (sev > 0) o.sever = sev;
@@ -1062,7 +1083,7 @@
 
   function stageBeat(rec, stage) {
     const b = rec.b, w = rec.wound;
-    if (!w) return;
+    if (!w || rec.cutMesh) return;
     /* ---- THE STANDING BUILDING HAS TO LOOK HIT ---------------------------
        "All stages of destruction." Every stage below COLLAPSING used to be
        pure FX: a puff of debris, a sound, and then the building went back to
@@ -1400,7 +1421,7 @@
 
     // the wound itself keeps spitting debris while the tell runs
     try {
-      if (rec.wound && CBZ.cityChunk) {
+      if (!rec.cutMesh && rec.wound && CBZ.cityChunk) {
         CBZ.cityChunk(rec.wound.x, rec.wound.y, rec.wound.z,
           { count: 8, force: 7, dirx: rec.wound.nx, dirz: rec.wound.nz, material: wallMatOf(b) });
       }

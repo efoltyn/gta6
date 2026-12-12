@@ -539,6 +539,7 @@
       // downstream (demolition's onBlast, buildings' structuralBlast) can tell
       // a nuke from a car fire without re-deriving it from `power`.
       ordnance: row.id,
+      noWallCarve: !!opts.cutMesh, surface: opts.surface, surfNormal: opts.surfNormal,
       // THE LOOK (city/crashfx.js blastVisual): which proportions of the one
       // explosion to draw, and which way to throw it. `fx.kind` lets a caller
       // name a look its row does not imply (a lava bomb is a "kinetic" row
@@ -559,6 +560,7 @@
       byPlayer: !!opts.byPlayer,
       noDamage: !!opts.noDamage,
       ordnance: row.id,
+      noWallCarve: !!opts.cutMesh, surface: opts.surface, surfNormal: opts.surfNormal,
       kind: (opts.fx && opts.fx.kind) || opts.kind || row.id,
       dirx: opts.dirx, dirz: opts.dirz,
       charge: opts.charge, shaped: opts.shaped, jetPen: opts.jetPen, contact: opts.contact,
@@ -746,6 +748,17 @@
     const fxOpts = Object.assign({}, opts, { scale: fxScale, charge: W,
       shaped: row.shaped, jetPen: row.jetPen, ordnance: row.id });
 
+    let surface = null;
+    if (!opts.noDamage && !opts.airburst && !opts.noWallCarve && W > 0 && row.charge > 0 &&
+        row.pen > 0 && row.struct >= 6 && row.id !== "nuke" && CBZ.structure && CBZ.structure.impactSurface) {
+      surface = CBZ.structure.impactSurface(x, y, z, W, opts);
+      if (surface) {
+        fxOpts.cutMesh = true;
+        fxOpts.surfNormal = surface.normal;
+        fxOpts.surface = surface.surface;
+      }
+    }
+
     // ---- 1) DRAW. The composer owns every particle; we own no geometry. ---
     // The composer is raised inside the BUS SCOPE (see busDepth below). The
     // two built-in composers tag their opts `_impact` so demolition.js's blast
@@ -821,8 +834,8 @@
         const pen = row.pen * (kin ? Math.min(2.2, kin.pow) : 1);
         if (row.charge > 0 && W > 0 && CBZ.structure.charge) {
           structResult = CBZ.structure.charge(x, y, z, W, {
-            kind: kind, fire: row.fire, pen: pen, severWidth: sever,
-            dirx: opts.dirx, dirz: opts.dirz, by: opts.by, byPlayer: opts.byPlayer, lot: opts.lot,
+            kind: kind, fire: row.fire, pen: pen, severWidth: sever, cutMesh: !!surface,
+            dirx: opts.dirx, dirz: opts.dirz, by: opts.by, byPlayer: opts.byPlayer, lot: surface ? surface.lot : opts.lot,
           });
         } else if (row.struct > 0) {
           structResult = CBZ.structure.hit(x, y, z, row.struct * row.power * strScale, {
@@ -847,7 +860,7 @@
     //          from the wound — the same collider-AABB scan cityBlastWall runs
     //          (facadeAt), skipped in open air so nothing floats off a building.
     const heavy = W >= 20 || row.struct >= 8;
-    if (!opts.noDamage && heavy && row.id !== "nuke" && CBZ.cityBlastWall) {
+    if (!surface && !opts.noDamage && heavy && row.id !== "nuke" && CBZ.cityBlastWall) {
       const face = facadeAt(x, y, z, 1.6);
       if (face) {
         try { CBZ.cityBlastWall(face, face.n, { power: row.power * fxScale }); } catch (e) {}
