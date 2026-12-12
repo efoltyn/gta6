@@ -7108,6 +7108,61 @@
   const _vcQuery = [];                     // broadphase out (reused)
   const _vcCand = [];                      // filtered candidates (reused)
   const _vcImp = { vx: 0, vz: 0, w: 0, vn: 0 };
+  /* GLASS A CAR TOUCHES. Below a slow roll (bumper foam pressing a pane) the
+     glass stops the car like any wall; at or above it the pane goes. The
+     same for every car: glass does not know who is driving. */
+  const GLASS_BREAK_SPD = 1.0;
+  const _glassB = VC.box(), _glassS = { pen: 0, nx: 0, nz: 0, own: 1 }, _glassOne = [null];
+  // the car's box A (this frame's position) against the pane collider's own
+  // box, or anywhere along the swept step from last frame's resolved spot
+  function glassTouch(A, c, anchored, ax, az, ox, oz) {
+    VC.setColliderBox(_glassB, c);
+    if (VC.sat(A, _glassB, false, 0, 0, _glassS) > 0.002) return true;
+    if (!anchored || (Math.abs(ox - ax) < 1e-4 && Math.abs(oz - az) < 1e-4)) return false;
+    _glassOne[0] = c;
+    const t = VC.sweep(A, ax, az, ox, oz, _glassOne, 1);
+    _glassOne[0] = null;
+    return t >= 0;
+  }
+  function carTravelDir(car, out) {
+    const vx = car.vx || 0, vz = car.vz || 0, vl = Math.hypot(vx, vz);
+    if (vl > 0.05) { out.x = vx / vl; out.z = vz / vl; return out; }
+    const h = car.heading || 0, sg = (car.v || 0) < 0 ? -1 : 1;
+    out.x = Math.sin(h) * sg; out.z = Math.cos(h) * sg;
+    return out;
+  }
+  const _glassDir = { x: 0, z: 1 };
+  // burst the one pane, struck where the car's centre line meets it, at body
+  // height, shards carried the way the car was going
+  function smashPane(car, gp, ox, oz, carSpd) {
+    const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
+    const t = Math.max(-gp.hw, Math.min(gp.hw, (ox - gp.x) * yc - (oz - gp.z) * ys));
+    const h = +vehicleDims(car).height;
+    const bodyY = (car.pos.y || 0) + (isFinite(h) && h > 0.8 ? h : 1.5) * 0.45;
+    const d = carTravelDir(car, _glassDir);
+    CBZ.cityBreakPane(gp, {
+      x: gp.x + yc * t, y: Math.max(gp.y - gp.hh, Math.min(gp.y + gp.hh, bodyY)), z: gp.z - ys * t,
+      dx: d.x, dz: d.z, power: Math.min(2.2, 0.9 + carSpd * 0.12),
+    }, { directPlayer: !!car.player });
+  }
+  /* A HARD CRASH breaks the glass the crushed front reaches: panes inside the
+     car's own footprint pushed out by how far the front folds past the
+     bumper line (the hood riding up into a shop window, the body wrapping a
+     pillar), at body height — colliderless window panes included. Nothing up
+     the facade, nothing metres along it, nothing when what it hit was a pole
+     or another car with no glass at the body. (cx,cz) = the car's centre
+     where it met the wall; (dx,dz) = into the wall. */
+  function crushGlass(car, cx, cz, catastrophic, dx, dz, vIn) {
+    if (!CBZ.cityShatterBox) return 0;
+    const d = vehicleDims(car);
+    const hw = Math.max(0.3, (+d.width || 2) * 0.5), hl = Math.max(hw, (+d.length || 4.4) * 0.5);
+    const fold = catastrophic ? 0.45 : 0.25;
+    const h = +d.height, base = car.pos.y || 0;
+    const top = base + (isFinite(h) && h > 0.8 ? h : 1.5) + (catastrophic ? 0.3 : 0.1);
+    return CBZ.cityShatterBox(cx, cz, car.heading || 0, hw + fold, hl + fold, base + 0.1, top, {
+      dx: dx, dz: dz, power: Math.min(2.2, 0.9 + (vIn || 0) * 0.06), directPlayer: !!car.player,
+    });
+  }
   function wallHitOf(car) {
     return car._wallHit || (car._wallHit = { count: 0, nx: 0, nz: 0, px: 0, pz: 0, pen: 0, f: -1, col: null });
   }
@@ -7151,7 +7206,6 @@
     let n = 0;
     const self = car.group;
     const carSpd = Math.max(Math.abs(car.v || 0), Math.hypot(car.vx || 0, car.vz || 0));
-    const glassBreakSpd = car.player ? 1.8 : 3.2;
     let glassSmashed = false;
     for (let i = 0; i < _vcQuery.length; i++) {
       const c = _vcQuery[i];
@@ -7159,23 +7213,22 @@
       if (c.pushProp) continue;      // a loose chair or stool: systems/pushables.js flings it, it never walls a car
       if (c._rb === car || (self && c.ref === self) || c.ref === car) continue;   // its own parked wall
       if (!VC.inBand(c, span.feet, span.head)) continue;                        // bridge deck / gantry overhead
-      // Breakable glass panes (dealership storefronts, airport glass walls,
-      // lobbies): any vehicle rolling at >= 1.8 m/s smashes straight through
-      // instead of bouncing off glass like reinforced concrete.
-      if (c.ref && c.ref.isGlassRef && carSpd >= glassBreakSpd && CBZ.cityShatter) {
-        const gcx = (c.minX + c.maxX) * 0.5, gcz = (c.minZ + c.maxZ) * 0.5;
-        const ghw = (c.maxX - c.minX) * 0.5, ghd = (c.maxZ - c.minZ) * 0.5;
-        if (Math.abs(ox - gcx) <= bound + ghw + 0.15 && Math.abs(oz - gcz) <= bound + ghd + 0.15) {
-          CBZ.cityShatter(gcx, gcz, 2.5, { directPlayer: !!car.player, power: Math.min(2.2, 0.9 + carSpd * 0.12) });
-          glassSmashed = true;
-          continue;
-        }
+      // Breakable glass panes (storefronts, airport glass walls, lobbies): a
+      // car rolling into one goes through it instead of bouncing off glass
+      // like concrete. Only a pane its body really MEETS (glassTouch), and
+      // only that pane — not every pane within 2.5 m on every floor above.
+      if (c.ref && c.ref.isGlassRef && c.pane && carSpd >= GLASS_BREAK_SPD && CBZ.cityBreakPane &&
+          glassTouch(A, c, anchored, ax, az, ox, oz)) {
+        smashPane(car, c.pane, ox, oz, carSpd);
+        glassSmashed = true;
+        continue;
       }
       _vcCand[n++] = c;
     }
-    if (glassSmashed && car.player) {
+    if (glassSmashed) {
+      // the pane takes some of the car's way with it, whoever is driving
       car.vx *= 0.88; car.vz *= 0.88; car.v *= 0.88;
-      if (CBZ.shake) CBZ.shake(0.22);
+      if (car.player && CBZ.shake) CBZ.shake(0.22);
     }
     // ---- CONTINUOUS (VEH_COLLIDE_FIX) + deepest-first resolve: VC.move.
     const sweepOn = !CBZ.CONFIG || CBZ.CONFIG.VEH_COLLIDE_FIX !== false;
@@ -7620,14 +7673,15 @@
           if (CBZ.shake) CBZ.shake(catastrophic ? 2.4 : (hard ? 1.3 : 0.2 + vIn * 0.03));
           if (CBZ.sfx) { if (hard) { CBZ.sfx("ko"); CBZ.sfx("punch"); } else CBZ.sfx("punch"); }
           crashBurst(ix, iz, vIn, hard, catastrophic, { x: nwx, z: nwz });   // debris sprays back off the wall
-          if (hard && CBZ.cityShatter) CBZ.cityShatter(ix, iz, catastrophic ? 10 : 6);
+          // the car stood at the face before `sep` stepped it clear
+          if (hard) crushGlass(car, car.pos.x - nwx * sep, car.pos.z - nwz * sep, catastrophic, -nwx, -nwz, vIn);
           if (CBZ.cityRankEvent) CBZ.cityRankEvent("crash", { speed: vIn, hard, catastrophic, wall: true, car });
           crumpleCar(car, catastrophic ? 0.78 : (hard ? 0.42 : 0.06 + vIn * 0.012), { x: -nwx, z: -nwz });
           if (CBZ.cityCarImpact) CBZ.cityCarImpact(car, { x: ix, y: (vehicleDims(car).height || 1.5) * 0.42, z: iz }, { x: nwx, y: 0, z: nwz }, vIn);
           // the WALL reacts too (scuff / pane burst; a top-speed ram breaches)
           if (hard && CBZ.cityDamageBuilding) {
             const wy = (CBZ.floorAt ? CBZ.floorAt(ix, iz) : 0) + 1.0;
-            CBZ.cityDamageBuilding(ix, wy, iz, catastrophic ? 1.4 : 0.8);
+            CBZ.cityDamageBuilding(ix, wy, iz, catastrophic ? 1.4 : 0.8, { glass: false });
           }
           if (catastrophic && CBZ.cityBreach) CBZ.cityBreach(ix, iz, 1.6);
           // hard crashes hurt; only a flat-out square slam can kill
@@ -7962,7 +8016,8 @@
       crashBurst(cx, cz, severity, hard, catastrophic, { x: nx, z: nz });
       if (CBZ.shake) CBZ.shake(catastrophic ? 1.45 : (hard ? 0.95 : 0.26));
       if (CBZ.sfx) CBZ.sfx(hard ? "ko" : "punch");
-      if (hard && CBZ.cityShatter) CBZ.cityShatter(cx, cz, catastrophic ? 8 : 4.5);
+      // Two cars meeting break no building's glass. A car the crash throws
+      // into a storefront breaks that pane itself, by touching it.
     }
   }
   function collisionSupport(car, nx, nz) {
@@ -10073,7 +10128,7 @@
                             : hard ? (24 + (vIn - CRASH.wallHard) * 2)
                             : Math.max(0, (vIn - 5) * 0.6), false);
             crashBurst(wh.px, wh.pz, vIn, hard, catastrophic, { x: wh.nx, z: wh.nz });
-            if (hard && CBZ.cityShatter) CBZ.cityShatter(wh.px, wh.pz, catastrophic ? 8 : 4.5);
+            if (hard) crushGlass(c, c.pos.x, c.pos.z, catastrophic, -wh.nx, -wh.nz, vIn);
             const cm = CBZ.camera.position;
             if (((c.pos.x - cm.x) * (c.pos.x - cm.x) + (c.pos.z - cm.z) * (c.pos.z - cm.z)) < 80 * 80) {
               if (CBZ.shake) CBZ.shake(0.12 + Math.min(0.6, vIn * 0.03));

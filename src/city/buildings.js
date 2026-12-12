@@ -928,7 +928,7 @@
         }
         if (CBZ.colliderAdd) CBZ.colliderAdd(c);
         else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-        rec.col = c;
+        rec.col = c; c.pane = rec;
       }
     } else {
       // POOLED pane — the ONLY rendered form now. Solid (collider-backed)
@@ -949,7 +949,7 @@
         const m = new GlassRef(group);
         rec.proxy = m;
         const c = { minX: ox + lx - pw / 2, maxX: ox + lx + pw / 2, minZ: oz + lz - pd / 2, maxZ: oz + lz + pd / 2, ref: m, y0: ly - ph / 2, y1: ly + ph / 2 };
-        CBZ.colliders.push(c); rec.col = c;
+        CBZ.colliders.push(c); rec.col = c; c.pane = rec;
       } else {
         // ~15% of non-solid panes are flagged "lit after dusk" — deterministic
         // per world position so the night skyline doesn't reshuffle every run.
@@ -1416,6 +1416,63 @@
     if (r >= 7 && near && CBZ.debris) CBZ.debris.chips(near.x, near.y, near.z, { kind: "glass", count: 10, power: 1 });
     return n;
   };
+  /* A BODY BREAKS THE GLASS IT TOUCHES, AND ONLY THAT GLASS. cityShatter is
+     a pressure wave: every pane within r in plan, every floor — right for a
+     blast, wrong for a car, which used to set it off by passing within a
+     couple of metres of a storefront and took the whole column of windows
+     up the tower with it. A glass collider carries its pane (c.pane).
+     cityBreakPane bursts exactly that one. */
+  CBZ.cityBreakPane = function (gp, hit, opts) {
+    if (!gp || gp.shattered || gp._burstQ) return false;
+    burstPane(gp, hit || null);
+    if (opts && opts.directPlayer) playPlayerGlass(gp);
+    return true;
+  };
+  /* cityShatterBox: every intact pane a solid box overlaps — centre (cx,cz),
+     yaw as rotation.y, half-width hw across and half-length hl along, y0..y1
+     tall. The panes a crashing car's crushed front actually reaches,
+     colliderless window panes included. Separating-axis test on the two
+     footprints (the box's two axes and the pane's two), then the heights. */
+  CBZ.cityShatterBox = function (cx, cz, yaw, hw, hl, y0, y1, opts) {
+    opts = opts || {};
+    if (!(isFinite(cx) && isFinite(cz) && hw > 0 && hl > 0)) return 0;
+    const s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
+    const aux = c, auz = -s, afx = s, afz = c;
+    const reach = Math.sqrt(hw * hw + hl * hl);
+    let n = 0, near = null, nearD = 1e9;
+    for (let i = 0; i < cityGlass.length; i++) {
+      const gp = cityGlass[i]; if (gp.shattered || gp._burstQ) continue;
+      if (gp.y + gp.hh < y0 || gp.y - gp.hh > y1) continue;
+      const dx = gp.x - cx, dz = gp.z - cz, lim = reach + gp.hw + gp.hd;
+      if (dx > lim || dx < -lim || dz > lim || dz < -lim) continue;
+      const yc = gp.yc != null ? gp.yc : 1, ys = gp.ys != null ? gp.ys : 0;
+      const bux = yc, buz = -ys, bfx = ys, bfz = yc;
+      let apart = false;
+      for (let k = 0; k < 4 && !apart; k++) {
+        const ax = k === 0 ? aux : k === 1 ? afx : k === 2 ? bux : bfx;
+        const az = k === 0 ? auz : k === 1 ? afz : k === 2 ? buz : bfz;
+        const ra = hw * Math.abs(aux * ax + auz * az) + hl * Math.abs(afx * ax + afz * az);
+        const rb = gp.hw * Math.abs(bux * ax + buz * az) + gp.hd * Math.abs(bfx * ax + bfz * az);
+        if (Math.abs(dx * ax + dz * az) > ra + rb) apart = true;
+      }
+      if (apart) continue;
+      // strike point: where the box's centre line meets the pane, at the
+      // middle of the overlap in height
+      const t = Math.max(-gp.hw, Math.min(gp.hw, -(dx * bux + dz * buz)));
+      const hy = (Math.max(y0, gp.y - gp.hh) + Math.min(y1, gp.y + gp.hh)) * 0.5;
+      const hit = { x: gp.x + bux * t, y: hy, z: gp.z + buz * t,
+        dx: opts.dx != null ? opts.dx : dx, dz: opts.dz != null ? opts.dz : dz,
+        power: Math.min(2.2, opts.power || 1.2) };
+      const hl2 = Math.hypot(hit.dx, hit.dz) || 1; hit.dx /= hl2; hit.dz /= hl2;
+      if (n < BURST_NOW) burstPane(gp, hit);
+      else { gp._burstQ = true; burstQ.push({ gp: gp, hit: hit }); }
+      const dd = dx * dx + dz * dz;
+      if (dd < nearD) { nearD = dd; near = gp; }
+      if (++n > 50) break;
+    }
+    if (n > 0 && opts.directPlayer && near) playPlayerGlass(near);
+    return n;
+  };
   // SHOOTING a window: ray-test (origin, dir) against every intact pane and burst
   // the NEAREST one the bullet actually passes through, within maxDist. Glass has
   // no collider in the gun's wall raycast, so the shot passes through it invisibly —
@@ -1789,7 +1846,7 @@
       }
       if (CBZ.colliderAdd) CBZ.colliderAdd(c);
       else { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-      rec.col = c;
+      rec.col = c; c.pane = rec;
     }
     P.recs.push(rec);
     cityGlass.push(rec);
@@ -2166,7 +2223,7 @@
   //   3) BURSTS every window pane within blast radius (spider-cracks → out),
   //   4) accumulates real structural damage toward a carved opening.
   // Pooled + capped throughout. `power` ~0.5 (light) … 3 (heavy ordnance).
-  CBZ.cityDamageBuilding = function (x, y, z, power) {
+  CBZ.cityDamageBuilding = function (x, y, z, power, opts) {
     power = power || 1;
     if (y == null) y = (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) + 1.4;
     // locate the nearest tall wall collider to derive an outward normal + a
@@ -2193,8 +2250,10 @@
       dirx: onWall ? bnx : null, dirz: onWall ? bnz : null,
       material: onWall && best.ref ? best.ref.material : null,
     });
-    // (3) shatter every pane within the blast radius (cracked → blown out)
-    CBZ.cityShatter(x, z, 4.0 + power * 2.2);
+    // (3) shatter every pane within the blast radius (cracked → blown out).
+    // A blast's pressure wave does that; a car does not (opts.glass false):
+    // its glass is the glass its body reached, broken by the car itself.
+    if (!opts || opts.glass !== false) CBZ.cityShatter(x, z, 4.0 + power * 2.2);
     // (4) ACCUMULATE a persistent wound on the struck wall — repeated hits/blasts
     // on the SAME wall escalate cracks → a real blown-open carve. We
     // already located the wall + its surface point + outward normal above, so
