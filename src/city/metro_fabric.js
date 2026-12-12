@@ -104,7 +104,7 @@
   const THREE = W.THREE;
   if (!THREE) return;
 
-  const GY = 0.16;                 // the lot / pad level every building stands on
+  const GY = 0.12;                 // the lot / pad level every building stands on (below 0.14 house floor slab)
   const FOG_SCALE = 0.10;          // == metro_ground.js's ground material: one haze for the city and its ground
   const FOOT = GY - 0.3;           // walls run this far below it: no gap on a slope seam
   // the height a wall's facade counts its storeys from (a house counts from

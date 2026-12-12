@@ -676,6 +676,44 @@
           m0: s - gh - 20, m1: s + gh + 20, cross: Math.min(l0, l1) < 1 && Math.max(l0, l1) > -1 });
       }
     }
+    // Also check all other built/planned highways directly (catches angled/causeway/endpoint
+    // highway junctions whose city.roads record didn't overlap the centreline, so no median
+    // barrier, guardrail or soundwall ever blocks another highway).
+    for (let hIdx = 0; hIdx < _highways.length; hIdx++) {
+      const other = _highways[hIdx];
+      if (!other || other === rec || !other.spec) continue;
+      const opts = Array.isArray(other.spec.smooth) ? other.spec.smooth : other.spec.path;
+      if (!opts || opts.length < 2) continue;
+      const oh = other.half || 10;
+      const reach = S.half + oh + 4;
+      for (const run of runs) {
+        const a = st[run.i0], b = st[run.i1];
+        const vert = run.axis === "v";
+        const lo = vert ? Math.min(a.z, b.z) : Math.min(a.x, b.x), hi = vert ? Math.max(a.z, b.z) : Math.max(a.x, b.x);
+        const c = vert ? a.x : a.z;
+        const sgn = vert ? Math.sign(b.z - a.z) || 1 : Math.sign(b.x - a.x) || 1;
+        for (let k = 0; k < opts.length - 1; k++) {
+          const p0 = opts[k], p1 = opts[k + 1];
+          const x0 = p0.x, z0 = p0.z, x1 = p1.x, z1 = p1.z;
+          const minA = vert ? Math.min(z0, z1) : Math.min(x0, x1), maxA = vert ? Math.max(z0, z1) : Math.max(x0, x1);
+          const minL = vert ? Math.min(x0, x1) : Math.min(z0, z1), maxL = vert ? Math.max(x0, x1) : Math.max(z0, z1);
+          if (maxA < lo - reach || minA > hi + reach) continue;
+          if (maxL < c - reach || minL > c + reach) continue;
+          // skip parallel segments running along our own axis
+          const dA = Math.abs((vert ? z1 - z0 : x1 - x0)), dL = Math.abs((vert ? x1 - x0 : z1 - z0));
+          if (dL < 1.5 && dA > 8) continue;
+          const midA = (minA + maxA) * 0.5;
+          const along = Math.max(lo, Math.min(hi, midA));
+          const s = a.s + (along - (vert ? a.z : a.x)) * sgn;
+          const gh = oh + 8;
+          const latOf = function (v) { return vert ? (v - c) * a.nx : (v - c) * a.nz; };
+          const l0 = latOf(minL), l1 = latOf(maxL);
+          const neg = Math.min(l0, l1) < -1 || Math.min(l0, l1) <= oh + 2;
+          const pos = Math.max(l0, l1) > 1 || Math.max(l0, l1) >= -(oh + 2);
+          gaps.push({ s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true });
+        }
+      }
+    }
     return gaps;
   }
 
@@ -1274,11 +1312,44 @@
     if (towns) {
       if (towns.length) {
         const wallLat = half + 5;
+        // Pre-collect other highway segment bounding boxes + interchange ramp points so no
+        // soundwall ever juts across a crossing highway, intersection corner, or flyover ramp.
+        const otherSegs = [];
+        for (let hi = 0; hi < _highways.length; hi++) {
+          const oh = _highways[hi];
+          if (!oh || oh === rec || !oh.spec) continue;
+          const op = Array.isArray(oh.spec.smooth) ? oh.spec.smooth : oh.spec.path;
+          if (!op || op.length < 2) continue;
+          const pad = (oh.half || 12) + 12;
+          for (let k = 0; k < op.length - 1; k++) {
+            const a = op[k], b = op[k + 1];
+            otherSegs.push([a.x, a.z, b.x, b.z, pad, Math.min(a.x, b.x) - pad, Math.max(a.x, b.x) + pad, Math.min(a.z, b.z) - pad, Math.max(a.z, b.z) + pad]);
+          }
+        }
+        const nearOtherHwy = function (x, z) {
+          for (let i = 0; i < otherSegs.length; i++) {
+            const o = otherSegs[i];
+            if (x < o[5] || x > o[6] || z < o[7] || z > o[8]) continue;
+            const dx = o[2] - o[0], dz = o[3] - o[1], l2 = dx * dx + dz * dz;
+            let t = l2 > 1e-6 ? ((x - o[0]) * dx + (z - o[1]) * dz) / l2 : 0;
+            if (t < 0) t = 0; else if (t > 1) t = 1;
+            const px = o[0] + dx * t - x, pz = o[1] + dz * t - z;
+            if (px * px + pz * pz < o[4] * o[4]) return true;
+          }
+          return false;
+        };
+        const nearGapWall = function (s) {
+          for (let i = 0; i < gaps.length; i++) {
+            const g = gaps[i];
+            if (s >= g.s0 - 38 && s <= g.s1 + 38) return true;
+          }
+          return false;
+        };
         for (const side of [-1, 1]) {
           const near = function (s) {
             const p = at(s, _atS);
             const x = p.x + p.nx * side * wallLat, z = p.z + p.nz * side * wallLat;
-            if (inGap(s, side, false) || isCut(p, side) || waterSide(p, side)) return false;
+            if (inGap(s, side, false) || nearGapWall(s) || isCut(p, side) || waterSide(p, side) || nearOtherHwy(x, z)) return false;
             for (const r of towns) {
               if (x > r.minX - 6 && x < r.maxX + 6 && z > r.minZ - 6 && z < r.maxZ + 6) return false;   // never inside the town
               const dx = Math.max(r.minX - x, 0, x - r.maxX), dz = Math.max(r.minZ - z, 0, z - r.maxZ);

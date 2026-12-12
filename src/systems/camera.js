@@ -874,12 +874,18 @@
   }
   function sweepColliders(ox, oy, oz, dx, dy, dz, dist, rad) {
     let best = dist;
-    const cs = CBZ.queryCollidersNear
-      ? CBZ.queryCollidersNear(ox + dx * dist * 0.5, oz + dz * dist * 0.5, dist * 0.5 + rad + 1, _sweepNear)
-      : CBZ.colliders;
+    const cx = ox + dx * dist * 0.5, cz = oz + dz * dist * 0.5, cr = dist * 0.5 + rad + 1;
+    let cs = CBZ.colliders, cn = cs.length;
+    if (CBZ.queryCollidersInto) {
+      cn = CBZ.queryCollidersInto(cx, cz, cr, _sweepNear);
+      cs = _sweepNear;
+    } else if (CBZ.queryCollidersNear) {
+      cs = CBZ.queryCollidersNear(cx, cz, cr, _sweepNear);
+      cn = cs.length;
+    }
     const sweepCityOn = !CBZ.game || CBZ.game.mode === "city";
     const sweepPrisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
-    for (let i = 0; i < cs.length; i++) {
+    for (let i = 0; i < cn; i++) {
       const c = cs[i];
       if (c.noCam) continue;
       if ((c._city && !sweepCityOn) || (c._prison && !sweepPrisonOn)) continue;   // hidden city geometry never grabs the jail camera

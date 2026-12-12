@@ -266,11 +266,15 @@
           }
           // computeBoundingBox does NOT write boundingSphere, so a pool that
           // published its own sector sphere keeps it (and keeps frustum-culling).
+          // Guard against any pool that hand-set geo.boundingBox to its sector box:
+          // glassPool / masonryPool prototypes are unit boxes (radius ~0.87).
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           const bb = o.geometry.boundingBox;
-          const protoR = bb
+          const isUnitPool = !!(o.userData && (o.userData.glassPool || o.userData.masonryPool));
+          const rawR = bb
             ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5
             : 2;
+          const protoR = (isUnitPool && rawR > 4) ? 0.87 : rawR;
           const proto = Math.max(0.5, protoR * (maxS > 0 ? maxS : 1));
           // instance positions are pool-local; nearly every pool sits at the
           // identity, but honour a translated pool object anyway.

@@ -666,16 +666,49 @@
     if (CBZ.planInterchange) {
       const byId = {};
       for (const r of routes) byId[r.id] = r;
-      for (const T of [{ through: "R1", stem: "R9", medT: 0 }, { through: "R1", stem: "R5" }]) {
+      const planSpecs = [
+        { through: "R1", stem: "R9", medT: 0 },
+        { through: "R1", stem: "R5" },
+        { through: "R1", stem: "R8", clearTop: 13.8, grade: 0.055 },
+        { through: "R8", stem: "R6", end: "end" },
+        { through: "R4", stem: "R6", end: "start" },
+        { throughHwy: { id: "MV" }, stem: "R9", end: "end", clearTop: 13.8, grade: 0.055 },
+        { throughHwy: { id: "GS" }, stem: "R4", end: "end" },
+        { throughHwy: { id: "MV" }, stem: "R3", end: "start", medT: 0 },
+      ];
+      for (const T of planSpecs) {
         try {
-          const res = byId[T.through] && byId[T.stem] ? CBZ.planInterchange({ through: byId[T.through], stem: byId[T.stem], recs: recs, city: city, medT: T.medT }) : null;
+          const ok = T.throughHwy ? !!byId[T.stem] : !!(byId[T.through] && byId[T.stem]);
+          const res = ok ? CBZ.planInterchange({
+            through: T.through ? byId[T.through] : null,
+            throughHwy: T.throughHwy || null,
+            stem: byId[T.stem],
+            end: T.end || "start",
+            recs: recs,
+            city: city,
+            medT: T.medT,
+            clearTop: T.clearTop,
+            grade: T.grade,
+          }) : null;
           if (res) for (const c of res.corridors) {
             _corridors.push(c);
             bMinX = Math.min(bMinX, c.minX - 60); bMaxX = Math.max(bMaxX, c.maxX + 60);
             bMinZ = Math.min(bMinZ, c.minZ - 60); bMaxZ = Math.max(bMaxZ, c.maxZ + 60);
           }
-          else console.warn("[highwaynet] " + T.stem + "/" + T.through + " interchange could not be planned; the T stays at grade");
+          else console.warn("[highwaynet] " + T.stem + "/" + (T.through || (T.throughHwy && T.throughHwy.id)) + " interchange could not be planned; the T stays at grade");
         } catch (e) { console.error("[highwaynet] interchange", e); }
+      }
+      // 4-way grade-separated overpass bridge at Downtown Causeway x West Shore / Goldspire (0, -420):
+      // carries the north-south causeway cleanly OVER R5 <-> R2 while under-highway traffic flows unobstructed.
+      if (CBZ.planOverpassCrossing) {
+        try {
+          const ov = CBZ.planOverpassCrossing({ id: "downtown-causeway-420", x: 0, z: -420, alongZ: true, halfSpan: 112, bridgeHalf: 22, clearTop: 7.2, deckHalf: 9.8, pierOffs: [-21, 21] });
+          if (ov) for (const c of ov.corridors) {
+            _corridors.push(c);
+            bMinX = Math.min(bMinX, c.minX - 40); bMaxX = Math.max(bMaxX, c.maxX + 40);
+            bMinZ = Math.min(bMinZ, c.minZ - 40); bMaxZ = Math.max(bMaxZ, c.maxZ + 40);
+          }
+        } catch (e) { console.error("[highwaynet] overpass", e); }
       }
     }
     _netBox = { minX: bMinX, maxX: bMaxX, minZ: bMinZ, maxZ: bMaxZ };

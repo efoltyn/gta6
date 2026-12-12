@@ -180,16 +180,22 @@
     }
     next.t = nowS();
     cur = next; next = null; stack = null; building = false;
-    if (!CBZ.isMobileDevice) queueGrids(cur);   // (a phone keeps the memory and builds a grid when first shot at) grids are per geometry (kept across rebuilds; a changed buffer remakes its own)
+    // Build per-geometry triangle grids lazily on first shot (same as mobile):
+    // eager desktop queueing burned 6-11 ms/frame right after boot and while driving.
+    if (!CBZ.isMobileDevice && lastShotT > 0) queueGrids(cur);
   }
   function nowS() { return (CBZ.now != null ? CBZ.now : performance.now()) / 1000; }
   // keep it fresh while shots are being fired; idle otherwise
   const tickFn = function () {
-    if (building) { stepBuild(SLICE_MS); return; }
-    if (gridQueue) { stepGrids(SLICE_MS); return; }
     const t = nowS();
-    if (!cur) { if (CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
-    if (t - lastShotT < 20 && t - cur.t > REFRESH) startBuild();
+    const hot = (t - lastShotT) < 20;
+    const P = CBZ.player;
+    const drivingFast = !hot && P && (((CBZ.sight && CBZ.sight().speed) || 0) > 6 || (P.veh && Math.abs(P.veh.speed || P.veh.v || 0) > 6));
+    if (drivingFast) return;
+    if (building) { stepBuild(hot ? SLICE_MS : 0.6); return; }
+    if (gridQueue) { stepGrids(hot ? SLICE_MS : 0.6); return; }
+    if (!cur) { if (hot && CBZ.scene && CBZ.game && CBZ.game.state === "playing") startBuild(); return; }
+    if (hot && t - cur.t > REFRESH) startBuild();
   };
   if (CBZ.onAlways) CBZ.onAlways(54, tickFn);
   CBZ.surfaceIndexReset = function () { cur = null; next = null; stack = null; building = false; pendInst = null; };

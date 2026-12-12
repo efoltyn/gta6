@@ -547,12 +547,14 @@
     windTick();
     const sp = meshSpacing(camDist(x, z), 0);
     // fixed-point inversion of the Gerstner shift: two steps hold a gale's
-    // steep crests to centimetres
-    evalSum(x, z, t, ctxAt(x, z, arena, mulS, mulW, _ctxA), sp, false, _ev);
+    // steep crests to centimetres; shoaling depth/calm vary slowly over metres
+    // so one context lookup covers both fixed-point steps.
+    const ctx = ctxAt(x, z, arena, mulS, mulW, _ctxA);
+    evalSum(x, z, t, ctx, sp, false, _ev);
     let px = x - _ev.dx, pz = z - _ev.dz;
-    evalSum(px, pz, t, ctxAt(px, pz, arena, mulS, mulW, _ctxB), sp, false, _ev);
+    evalSum(px, pz, t, ctx, sp, false, _ev);
     px = x - _ev.dx; pz = z - _ev.dz;
-    evalSum(px, pz, t, ctxAt(px, pz, arena, mulS, mulW, _ctxB), sp, deriv, _ev);
+    evalSum(px, pz, t, ctx, sp, deriv, _ev);
     const imp = sampleSurfaceImpulses(px, pz, t, sp * 1.2, _surfaceImpulseSample);
     out.h = _ev.h + imp.h;
     if (deriv) { out.sx = _ev.sx + imp.x; out.sz = _ev.sz + imp.z; out.fold = _ev.fold; }
@@ -815,7 +817,8 @@
       const abx = A.z - A.x, abz = A.w - A.y, L2 = Math.max(abx * abx + abz * abz, 1);
       let t = ((x - A.x) * abx + (z - A.y) * abz) / L2;
       t = t < 0 ? 0 : t > 1 ? 1 : t;
-      const d = Math.hypot(x - A.x - abx * t, z - A.y - abz * t);
+      const dx = x - A.x - abx * t, dz = z - A.y - abz * t;
+      const d = Math.sqrt(dx * dx + dz * dz);
       const f = 1 - smooth(hw * 0.70, hw * 1.02, d);
       if (f > out.f) {
         const q = d / hw, il = 1 / Math.sqrt(L2), v = sp * (1 - 0.55 * q * q);

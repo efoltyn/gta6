@@ -64,7 +64,7 @@
   const SCREEN_RANGE2 = SCREEN_RANGE * SCREEN_RANGE;
   const READ_RANGE = 22;               // the viewer must be this close to read a monitor
   const READ_RANGE2 = READ_RANGE * READ_RANGE;
-  const FEED_HZ = 10;                  // monitor renders per second, round-robin
+  const FEED_HZ = 2;                   // monitor renders per second, round-robin (real CCTV cadence)
   const PHONE_FEED_HZ = 8;
   const LOS_EVERY = 0.25;
   const OVERLAY_POOL = 16;
@@ -1222,7 +1222,6 @@
       const aroot = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       if (aroot) auHidden = scopeApply(aroot);
       renderer.setRenderTarget(target);
-      if (CBZ.carInstanceFullDraw) CBZ.carInstanceFullDraw();
       renderer.render(CBZ.scene, feedCam);
       scopeRestore();
       if (capScene) {
@@ -1407,7 +1406,8 @@
       seqIdx = activeList ? (seqIdx + 1) % Math.ceil(N / FEED_CHANNELS) : seqIdx + 1;
     }
 
-    if (inView && usedCh.length) {
+    const moveSpd = (CBZ.sight && CBZ.sight().speed) || 0;
+    if (inView && usedCh.length && moveSpd < 6) {
       feedT -= dt;
       let pickCh = -1;
       for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }

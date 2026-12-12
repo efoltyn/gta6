@@ -61,7 +61,7 @@
 
   // ---- THE CROSS-SECTION (metres). streetkit.js table P + what a metro adds.
   const Y = {
-    road: 0.05, walk: 0.18, lot: 0.16, lawn: 0.16, padRoad: 0.18, side: 0.172, drive: 0.176, path: 0.172,
+    road: 0.05, walk: 0.18, lot: 0.12, lawn: 0.12, padRoad: 0.18, side: 0.135, drive: 0.142, path: 0.135,
     field: 0.04, bed: 0.12, plat: 1.10, deck: 7.6, deckDepth: 1.65, fw: 0.085, soffitClear: 5.95,
   };
   const KT = 0.30;          // granite kerb top band
@@ -1332,7 +1332,7 @@
       }
     }
     for (const b of P.bldgs || []) {
-      if (!b.drive) continue;
+      if (!b.drive || b.type === "house") continue;
       const nx = -Math.sin(b.rot || 0), nz = -Math.cos(b.rot || 0);
       const fx = b.x - nx * b.d / 2, fz = b.z - nz * b.d / 2;
       let ex = null, ez = null, kind = 0, rib = null;
@@ -1340,7 +1340,7 @@
         const x = fx - nx * t, z = fz - nz * t;
         probe(x, z);
         if (K === FK.padRoad || K === FK.road) { ex = x; ez = z; kind = K; rib = RIB; break; }
-        if (K === FK.excl || K === FK.walk) break;
+        if (K === FK.excl) break;
       }
       if (ex == null) continue;
       const skip = kind === FK.padRoad ? (rib && rib.k === "col" ? 3.6 : 0.1) : 0.2;
@@ -2891,7 +2891,9 @@
   ].join("\n");
   function groundMaterial(THREE, offset) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
-    if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -1; }
+    // continent-ground uses (+1, +8), so a slight positive offset keeps lawns cleanly
+    // above the continent underlay without pulling grass forward over driveways/walks/floors
+    if (offset) { m.polygonOffset = true; m.polygonOffsetFactor = 0.25; m.polygonOffsetUnits = 1; }
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uMgNight = NIGHT;
       if (CBZ && CBZ.grassGrain && CBZ.GRASS_GRAIN_GLSL) sh.uniforms.uGrassGrain = { value: CBZ.grassGrain() };

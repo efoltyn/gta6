@@ -98,9 +98,14 @@
     return { own: own, kind: "rect", minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, area: Math.max(1, (maxX - minX) * (maxZ - minZ)) };
   }
   function claimDist(c, x, z) {
-    if (c.kind === "circle") return Math.max(0, Math.hypot(x - c.cx, z - c.cz) - c.r);
-    const ox = Math.max(c.minX - x, 0, x - c.maxX), oz = Math.max(c.minZ - z, 0, z - c.maxZ);
-    return ox || oz ? Math.hypot(ox, oz) : 0;
+    if (c.kind === "circle") {
+      const dx = x - c.cx, dz = z - c.cz;
+      const d = Math.sqrt(dx * dx + dz * dz) - c.r;
+      return d > 0 ? d : 0;
+    }
+    const ox = x < c.minX ? c.minX - x : (x > c.maxX ? x - c.maxX : 0);
+    const oz = z < c.minZ ? c.minZ - z : (z > c.maxZ ? z - c.maxZ : 0);
+    return ox || oz ? Math.sqrt(ox * ox + oz * oz) : 0;
   }
   function centreOf(c) { return c.kind === "circle" ? { x: c.cx, z: c.cz } : { x: (c.minX + c.maxX) / 2, z: (c.minZ + c.maxZ) / 2 }; }
   function buildClaims() {
@@ -162,13 +167,16 @@
     if (!mt || typeof mt.shoreAt !== "function") return true;
     try { return +mt.shoreAt(x, z) >= 0; } catch (e) { return true; }
   }
+  const _nearOut = { own: null, d: 0 };
   function nearest(x, z) {
     let best = null, bd = Infinity, ba = Infinity;
     for (let i = 0; i < claims.length; i++) {
       const c = claims[i], d = claimDist(c, x, z);
       if (d < bd || (d === bd && c.area < ba)) { bd = d; ba = c.area; best = c; }
     }
-    return best ? { own: best.own, d: bd } : null;
+    if (!best) return null;
+    _nearOut.own = best.own; _nearOut.d = bd;
+    return _nearOut;
   }
   function exact(x, z, land) {
     fresh();
@@ -181,8 +189,8 @@
   function countryAt(x, z) {
     if (!isFinite(x) || !isFinite(z)) return null;
     fresh();
-    const ix = Math.floor(x / CHUNK), iz = Math.floor(z / CHUNK);
-    const key = (ix + 32768) * 65536 + (iz + 32768);
+    const ix = Math.floor(x / CHUNK) | 0, iz = Math.floor(z / CHUNK) | 0;
+    const key = ((ix + 16000) * 32000 + (iz + 16000)) | 0;
     if (cache.has(key)) return cache.get(key);
     if (cache.size > 30000) cache.clear();
     const id = exact((ix + 0.5) * CHUNK, (iz + 0.5) * CHUNK);
@@ -455,6 +463,10 @@
   let _geoTickN = 0;
   function geoTick() {
     if (geo && geoVer === ver) return;
+    // Pause background political-border rasterization while driving/moving fast
+    // (opening the full map calls geoNow() which finishes on demand).
+    const _sg = CBZ.sight ? CBZ.sight() : null;
+    if (_sg && _sg.speed > 6) return;
     if ((++_geoTickN & 3) !== 0) return;
     if (!job || job.ver !== ver) job = startJob();
     // Keep background border rasterization ultra-light (0.25 ms every 4th frame)

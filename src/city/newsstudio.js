@@ -1119,9 +1119,15 @@
         if (info) { S.calls = info.calls - c0; S.tris = info.triangles - n0; }
         R.toneMappingExposure = prevExp;
       } else if (shot === "field") {
-        if (CBZ.carInstanceFullDraw) CBZ.carInstanceFullDraw();
-        R.render(CBZ.scene, S.fieldCam);
-        S.fieldRenders++;
+        // Avoid expanding all culled city cars for a small background TV screen
+        // and skip live world RT re-renders while the player is driving fast.
+        const _sg = CBZ.sight ? CBZ.sight() : null;
+        if (!(_sg && _sg.speed > 6)) {
+          R.render(CBZ.scene, S.fieldCam);
+          S.fieldRenders++;
+        } else {
+          R.clear(true, true, false);
+        }
       } else {
         R.clear(true, true, false);
       }

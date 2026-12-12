@@ -1621,10 +1621,13 @@
     const P = CBZ.player;
     if (!P || !P.pos || !SITES.size) return;
     if (P._aircraft && P.pos.y > 20) return;
-    if (P.driving && Math.abs(P.speed || 0) > 5) return;
+    const sightSpd = (CBZ.sight && CBZ.sight().speed) || 0;
+    const vehSpd = P.veh ? Math.abs(P.veh.speed || P.veh.v || 0) : 0;
+    const moveSpd = Math.max(Math.abs(P.speed || 0), sightSpd, vehSpd);
+    if (moveSpd > 6.0 || ((P.driving || P.inCar || P.veh) && moveSpd > 3.5)) return;
     if (!SITE_LIST || !GRID) gridBuild();
     const px = P.pos.x, pz = P.pos.z, py = P.pos.y;
-    const movingFast = Math.abs(P.speed || 0) > 3.6;
+    const movingFast = moveSpd > 3.6;
     // candidates: the 3×3 grid cells round you (zero-alloc pooled array)
     const gx = Math.floor(px / 48), gz = Math.floor(pz / 48);
     _fitCand.length = 0;

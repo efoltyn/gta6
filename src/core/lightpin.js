@@ -44,8 +44,10 @@
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE) return;
-  const _defPoint = CBZ.isMobileDevice ? (CBZ.deviceClass === "phone" ? 4 : 6) : 16;
-  const _defSpot = CBZ.isMobileDevice ? 4 : 8;
+  // 8 nearest point lights + 4 nearest spotlights cover every visible lamp/headlight
+  // within a full block while cutting unrolled per-fragment light ALU & uniform uploads 50%.
+  const _defPoint = CBZ.isMobileDevice ? (CBZ.deviceClass === "phone" ? 4 : 6) : 8;
+  const _defSpot = CBZ.isMobileDevice ? 3 : 4;
   if (CBZ.CONFIG.LIGHT_COUNT_PIN == null) CBZ.CONFIG.LIGHT_COUNT_PIN = true;
   if (CBZ.CONFIG.LIGHT_BUDGET_POINT == null) CBZ.CONFIG.LIGHT_BUDGET_POINT = _defPoint;
   if (CBZ.CONFIG.LIGHT_BUDGET_SPOT == null) CBZ.CONFIG.LIGHT_BUDGET_SPOT = _defSpot;

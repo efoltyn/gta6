@@ -50,7 +50,7 @@
   const HM = (CBZ.metroHomes = {});
   const CELL = 48;                 // metres: the house index's grid
   const SCAN = 0.25;               // seconds between decisions
-  const GY = 0.16;                 // the pad level a metro house stands on (metro_fabric.js)
+  const GY = 0.12;                 // the pad level a metro house stands on (below 0.14 house floor slab)
   const SALE_SHARE = 0.07;         // of the suburb's houses, on the market
   const live = [];                 // { M, P, i, b, S, L, job, yardJob, lot, built, cx, cz, rect, Q, r, diag }
   const byB = new Map();           // plan building -> entry
@@ -283,10 +283,27 @@
       const st = -Math.sign(dC || 1) * (halfT - 0.3);
       if (hA1 + 0.4 < fa - 0.5) runA(st, hA1 + 0.4, fa, F);
     }
-    // the walk, door to the street
+    // the driveway: exact same slab house_yard.js lays, extending across the 1 m verge to the kerb
+    // so driveways never appear as grass from afar and pop in only up close
+    {
+      const gFront = Sp.garage ? hA1 - 0.3 : hA1;
+      const d0 = gFront + 0.02, d1 = halfA + 0.98;
+      if (d1 - d0 > 0.6) {
+        const dCol = Lt.tier === "poor" ? 0xa39e94 : 0xc2beb5;
+        out.push([X(dC + dH), X(dC - dH), Z(d0), Z(d1), y0 - 0.02, y0 + 0.045, dCol, false]);
+      }
+    }
+    // the walk, door to the street (across the verge to the kerb)
     if (!walkHits && halfA - hA1 > 1.0) {
       const w2 = Lt.tier === "rich" ? 0.75 : 0.6;
-      out.push([X(tH) - w2, X(tH) + w2, Z(hA1 + 0.45), Z(halfA - 0.05), y0 - 0.02, y0 + 0.025, 0xb9b4a8, false]);
+      out.push([X(tH) - w2, X(tH) + w2, Z(hA1 + 0.45), Z(halfA + 0.98), y0 - 0.02, y0 + 0.048, 0xb9b4a8, false]);
+    }
+    // rear patio slab (matches house_yard.js back patio so yard doesn't look bare from afar)
+    if (Lt.rear > 3.2) {
+      const pw = Math.min(hw * 0.85, 3.2), pd = Math.min(Lt.rear - 1.2, 3.0);
+      if (pw > 1.0 && pd > 1.0) {
+        out.push([X(tH + pw), X(tH - pw), Z(hA0 - pd), Z(hA0 - 0.05), y0 - 0.02, y0 + 0.045, 0xbdb7aa, false]);
+      }
     }
     // the back fence (house_yard.js's lines)
     const backKind = Lt.tier === "poor" ? (h01(Lt.wcx, Lt.wcz, 0x7db) < 0.6 ? "chain" : null) : Lt.tier === "rich" ? "wall" : "board";
@@ -839,7 +856,7 @@
       e.inner = inner;
     }, "metro-house");
     // (its yard is the next decision's work: two short builds, not one long one)
-    e.yardArgs = Object.assign({}, yard, { y: GY, storeys: Sp.st, tier: tier, wealth: wealth });
+    e.yardArgs = Object.assign({}, yard, { y: GY, verge: 1.0, storeys: Sp.st, tier: tier, wealth: wealth });
     if (!e.built) {
       if (e.job) CBZ.streamOwnFree(e.job);
       lot.building = lot._stub;

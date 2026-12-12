@@ -2609,6 +2609,7 @@
     fitT += dt;
     if (fitT < 0.5) return;
     fitT = 0;
+    if (((CBZ.sight && CBZ.sight().speed) || 0) > 8) return;
     // THE RETRY. `anchorages: 0` must never again be a permanent state reached
     // silently: if the roadstead did not come up, try again. Bounded at 30
     // attempts (15 s) so a world that genuinely has no deep water stops asking

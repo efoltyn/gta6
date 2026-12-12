@@ -1584,8 +1584,18 @@
         builtPut({ x: r.x, z: r.z, y: 0, w: r.w, d: r.d, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: r.masonry }, "plans");
       }
     }
-    // the manifest's measured records of skipped builders
-    for (const r of CBZ.farReplay || []) builtPut({ x: +r.x, z: +r.z, y: +r.y || 0, w: +r.w, d: +r.d, h: +r.h, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: !!r.masonry }, "replay");
+    // the manifest's measured records of skipped builders — skip any stale replay
+    // footprint that overlaps an already-placed shell or town plan (prevents
+    // orphaned ready=0 ghost boxes sitting on top of houses when layouts shift)
+    for (const r of CBZ.farReplay || []) {
+      const rx = +r.x, rz = +r.z, rw = +r.w, rd = +r.d;
+      let clashes = false;
+      for (let k = 0; k < BUILT.recs.length; k++) {
+        const e = BUILT.recs[k];
+        if (Math.abs(e.x - rx) < (e.w + rw) * 0.5 - 1 && Math.abs(e.z - rz) < (e.d + rd) * 0.5 - 1) { clashes = true; break; }
+      }
+      if (!clashes) builtPut({ x: rx, z: rz, y: +r.y || 0, w: rw, d: rd, h: +r.h, storeys: r.storeys, fh: r.fh, color: r.color, facade: r.facade, masonry: !!r.masonry }, "replay");
+    }
     // lots: a building some other builder raised (its own numbers), or a
     // shell not built yet (the lot's footprint, height and future colour)
     for (const lot of lots) {

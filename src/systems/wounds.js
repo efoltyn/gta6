@@ -1883,11 +1883,13 @@
   function skinWarm(dt) {
     skinWarmT += dt;
     if (skinWarmT < 2.5) return;
-    // In Gang City on dry land, amortize shark-bite atlas pre-warming to 1 row
-    // every 6 frames instead of burning 2 ms/frame during downtown walking.
+    // Skip speculative shark-bite atlas painting while driving or moving fast
+    // (on-demand bite/wound paths finish the atlas immediately if ever needed).
+    const _sg = CBZ.sight ? CBZ.sight() : null;
+    if (_sg && _sg.speed > 5) return;
     if (CBZ.game && CBZ.game.mode === "city" && !(CBZ.player && CBZ.player.inWater)) {
-      if ((++skinWarmSkip % 6) !== 0) return;
-      if (!atlasRows(1)) return;
+      if ((++skinWarmSkip % 12) !== 0) return;
+      if (!atlasRows(0.6)) return;
     } else if (!atlasRows(2)) return;
     skinWarmed = true;
     if (typeof CBZ.shaderQueue === "function") {

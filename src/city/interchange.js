@@ -163,16 +163,18 @@
     }
     function profile(S, nD, nM) {
       const n = S.length, req = new Float64Array(n), y = new Float64Array(n);
+      const topY = q.clearTop != null ? q.clearTop : R.clearTop;
+      const gr = q.grade != null ? q.grade : R.grade;
       for (let i = 0; i < n; i++) {
         const p = S[i];
         p.over = p.s > nD && p.s < nM && over(p);
-        req[i] = p.over ? R.clearTop : gy;
+        req[i] = p.over ? topY : gy;
       }
       // tent envelope at the design grade, then a box filter of length vc:
-      // convolution can never steepen a slope, so max grade <= R.grade holds.
+      // convolution can never steepen a slope, so max grade <= gr holds.
       for (let i = 0; i < n; i++) {
         let v = gy;
-        for (let k = 0; k < n; k++) if (req[k] > gy) { const t = req[k] - R.grade * Math.abs(S[k].s - S[i].s); if (t > v) v = t; }
+        for (let k = 0; k < n; k++) if (req[k] > gy) { const t = req[k] - gr * Math.abs(S[k].s - S[i].s); if (t > v) v = t; }
         y[i] = v;
       }
       const out = new Float64Array(n), half = R.vc / 2;
@@ -187,7 +189,7 @@
     }
 
     let L2 = 20, L4 = 20, plan = null;
-    for (let iter = 0; iter < 80; iter++) {
+    for (let iter = 0; iter < 140; iter++) {
       const B = build(L2, L4), E = edges(B.S);
       if (E.noseD == null || E.noseM == null) return null;
       const P = profile(B.S, E.noseD, E.noseM);
@@ -333,77 +335,149 @@
   }
   CBZ.highwaySlipPlan = planSlip;
 
-  /* spec: { through: route, stem: route, recs: {id -> highway rec}, city } */
+  /* spec: { through: route (or null if throughHwy), stem: route, recs: {id -> highway rec}, city,
+            end: "start"|"end", medT, throughHwy: { x, z, vertical, id } } */
   CBZ.planInterchange = function (spec) {
     const thr = spec.through, stem = spec.stem, city = spec.city;
-    const tRec = spec.recs[thr.id], sRec = spec.recs[stem.id];
-    if (!tRec || !sRec || !stem.roads || !stem.roads.length || !thr.roads) return null;
-    const s0 = stem.pts[0], s1 = stem.pts[1];
-    if (Math.abs(s1.z - s0.z) > 0.5) return null;                  // stem must start horizontal
-    const Z0 = s0.z, sStem = sgn(s1.x - s0.x);
-    // the through leg: vertical, containing Z0
-    let X0 = null, thrRec = null;
-    for (const r of thr.roads) {
-      if (!r.vertical) continue;
-      if (Math.abs(Z0 - r.z) <= r.len / 2 && Math.abs((s0.x - sStem * tRec.half) - r.x) < 1.5) { X0 = r.x; thrRec = r; }
+    const sRec = stem && spec.recs && spec.recs[stem.id];
+    if (!sRec || !stem.pts || stem.pts.length < 2 || !stem.roads || !stem.roads.length) return null;
+    const atEnd = spec.end === "end";
+    const s0 = atEnd ? stem.pts[stem.pts.length - 1] : stem.pts[0];
+    const s1 = atEnd ? stem.pts[stem.pts.length - 2] : stem.pts[1];
+    const stemHoriz = Math.abs(s1.z - s0.z) <= 0.5 && Math.abs(s1.x - s0.x) > 1;
+    const stemVert = Math.abs(s1.x - s0.x) <= 0.5 && Math.abs(s1.z - s0.z) > 1;
+    if (!stemHoriz && !stemVert) return null;
+    const horiz = stemVert;                                         // through route is horizontal (E-W), stem is vertical (N-S)
+    const sStem = horiz ? sgn(s1.z - s0.z) : sgn(s1.x - s0.x);      // direction along stem away from junction
+
+    let tRec = thr && spec.recs ? spec.recs[thr.id] : null;
+    let thrRec = null, X0 = null, Z0 = null;
+    const thrId = (thr && thr.id) || (spec.throughHwy && spec.throughHwy.id) || "HWY";
+
+    if (thr && tRec && thr.roads) {
+      if (!horiz) {
+        Z0 = s0.z;
+        for (const r of thr.roads) {
+          if (!r.vertical) continue;
+          if (Math.abs(Z0 - r.z) <= r.len / 2 + 2 && Math.abs((s0.x - sStem * tRec.half) - r.x) < 3.5) { X0 = r.x; thrRec = r; break; }
+        }
+      } else {
+        X0 = s0.x;
+        for (const r of thr.roads) {
+          if (r.vertical) continue;
+          if (Math.abs(X0 - r.x) <= r.len / 2 + 2 && Math.abs((s0.z - sStem * tRec.half) - r.z) < 3.5) { Z0 = r.z; thrRec = r; break; }
+        }
+      }
+    } else if (spec.throughHwy && CBZ.cityHighways && city && city.roads) {
+      // Find an external divided highway (e.g. Mercy Valley Hwy, Goldspire Causeway) at the stem's dock point.
+      // cityHighways() holds footprint/spec; drivable road records live in city.roads.
+      const allH = CBZ.cityHighways();
+      const targetV = !horiz;
+      const expCoord = horiz ? s0.z : s0.x;
+      const alongCoord = horiz ? s0.x : s0.z;
+      for (const h of allH) {
+        if (!h || h === sRec || !h.spec || !h.spec.median || !h.footprint) continue;
+        const fp = h.footprint;
+        const hMidC = targetV ? (fp.minX + fp.maxX) * 0.5 : (fp.minZ + fp.maxZ) * 0.5;
+        const hSpanC = targetV ? (fp.maxX - fp.minX) * 0.5 : (fp.maxZ - fp.minZ) * 0.5;
+        const hLoA = targetV ? fp.minZ : fp.minX;
+        const hHiA = targetV ? fp.maxZ : fp.maxX;
+        if (hSpanC > h.half + 8) continue; // only straight axis-aligned external highway segments
+        if (alongCoord < hLoA - 20 || alongCoord > hHiA + 20) continue;
+        if (Math.abs((expCoord - sStem * h.half) - hMidC) > 6.5) continue;
+        // find matching road record in city.roads along that axis
+        for (const r of city.roads) {
+          if (!r || !!r.vertical !== targetV || r.len == null) continue;
+          const rc = targetV ? r.x : r.z;
+          const ra = targetV ? r.z : r.x;
+          if (Math.abs(rc - hMidC) < 4.5 && Math.abs(alongCoord - ra) <= r.len / 2 + 25) {
+            tRec = h; thrRec = r;
+            if (!horiz) { X0 = r.x; Z0 = s0.z; } else { X0 = s0.x; Z0 = r.z; }
+            break;
+          }
+        }
+        if (tRec) break;
+      }
     }
-    if (X0 == null) return null;
-    const stemRec = stem.roads[0];
+    if (X0 == null || Z0 == null || !tRec || !thrRec) return null;
+    const stemRec = atEnd ? stem.roads[stem.roads.length - 1] : stem.roads[0];
+    if (!stemRec) return null;
     const L = CBZ.roadLaneCenter;
-    const sIn = sgn(L(stemRec, -sStem, 0));                        // z side of the inbound lanes
+    const sIn = sgn(L(stemRec, -sStem, 0));                        // local z' side of the stem's inbound lanes
     let tDir = 1;
-    if (sgn(L(thrRec, 1, 0)) !== -sStem) tDir = -1;                 // the far carriageway's travel
+    if (sgn(L(thrRec, 1, 0)) !== -sStem) tDir = -1;                 // the far carriageway's travel direction along local z'
     const TS = tRec.spec, SS = sRec.spec;
-    // the median a pier may stand in where the flyover crosses: the through
-    // deck's own, unless the crossing is over a road that has none (spec.medT)
     const medT = spec.medT != null ? spec.medT : TS.medHalf;
-    // the ramps of the interchanges already planned on this freeway, in this
-    // one's frame: its piers keep off them
+    // local <-> world maps (local x' = along stem, local z' = along through route)
+    const det = horiz ? -sStem : sStem;
+    const W = horiz
+      ? function (x, z) { return { x: X0 + z, z: Z0 + sStem * x }; }
+      : function (x, z) { return { x: X0 + sStem * x, z: Z0 + z }; };
+    const dirW = horiz
+      ? function (hx, hz) { return { x: hz, z: sStem * hx }; }
+      : function (hx, hz) { return { x: sStem * hx, z: hz }; };
+    const toLocal = horiz
+      ? function (wx, wz) { return { x: (wz - Z0) * sStem, z: wx - X0 }; }
+      : function (wx, wz) { return { x: (wx - X0) * sStem, z: wz - Z0 }; };
+    // the ramps of the interchanges already planned, in this one's frame: its piers keep off them
     const avoid = [];
     for (const O of _plans) {
+      if (!O.S) continue;
       for (const s of O.S.concat.apply(O.S, (O.slips || []).map(function (sl) { return sl.S; }))) {
         if (s.wx == null) continue;
-        avoid.push({ x: (s.wx - X0) * sStem, z: s.wz - Z0, r: Math.max(s.eIn || 0, s.eOut || 0) });
+        const lp = toLocal(s.wx, s.wz);
+        avoid.push({ x: lp.x, z: lp.z, r: Math.max(s.eIn || 0, s.eOut || 0) });
       }
     }
     const plan = CBZ.highwayFlyoverPlan({
       Ht: tRec.half, Hs: sRec.half, travT: TS.trav, travS: SS.trav, medT: medT,
       sIn: sIn, tDir: tDir, gy: tRec.deckY, avoid: avoid,
+      clearTop: spec.clearTop, grade: spec.grade,
     });
     if (!plan) return null;
     const S = plan.samples;
-    // room checks: the stem and the through leg must hold the whole ramp
-    const stemLen = Math.abs(s1.x - s0.x) + tRec.half;
+    // room checks: the stem and the through leg (including any collinear continuation) must hold the whole ramp
+    const stemLen = Math.hypot(s1.x - s0.x, s1.z - s0.z) + tRec.half;
     if (plan.T0 > stemLen - 30) return null;
-    const endZ = Z0 + S[S.length - 1].z;
-    if (endZ < thrRec.z - thrRec.len / 2 + 160 || endZ > thrRec.z + thrRec.len / 2 - 160) return null;
-    // local -> world
-    const W = function (x, z) { return { x: X0 + sStem * x, z: Z0 + z }; };
-    for (const p of S.concat(plan.piers)) {
-      const w = W(p.x, p.z); p.wx = w.x; p.wz = w.z;
-      p.whx = sStem * p.hx; p.whz = p.hz;
+    const thrC = horiz ? thrRec.x : thrRec.z;
+    let thrLo = thrC - thrRec.len / 2, thrHi = thrC + thrRec.len / 2;
+    if (city && city.roads) {
+      const targetV = !horiz, axisCoord = horiz ? Z0 : X0;
+      for (let pass = 0; pass < 3; pass++) {
+        for (const r of city.roads) {
+          if (!r || r.district !== "highway" || !!r.vertical !== targetV || r.len == null) continue;
+          const rc = targetV ? r.x : r.z, ra = targetV ? r.z : r.x;
+          if (Math.abs(rc - axisCoord) > 4.5) continue;
+          const lo = ra - r.len / 2, hi = ra + r.len / 2;
+          if (lo <= thrHi + 25 && hi >= thrLo - 25) {
+            if (lo < thrLo) thrLo = lo;
+            if (hi > thrHi) thrHi = hi;
+          }
+        }
+      }
     }
-    const G = { plan: plan, S: S, X0: X0, Z0: Z0, sStem: sStem, sIn: sIn, tDir: tDir, W: W, tRec: tRec, sRec: sRec,
-      thrRec: thrRec, stemRec: stemRec, thrId: thr.id, stemId: stem.id };
+    const thrEnd = (horiz ? X0 : Z0) + S[S.length - 1].z;
+    if (thrEnd < thrLo + 40 || thrEnd > thrHi - 40) return null;
+    for (const p of S.concat(plan.piers)) {
+      const w = W(p.x, p.z), dw = dirW(p.hx, p.hz);
+      p.wx = w.x; p.wz = w.z; p.whx = dw.x; p.whz = dw.z;
+    }
+    const G = { plan: plan, S: S, X0: X0, Z0: Z0, horiz: horiz, sStem: sStem, det: det, sIn: sIn, tDir: tDir, W: W, dirW: dirW, tRec: tRec, sRec: sRec,
+      thrRec: thrRec, stemRec: stemRec, thrId: thrId, stemId: stem.id };
+    function rectCut(lx0, lz0, lx1, lz1) {
+      const a = W(lx0, lz0), b = W(lx1, lz1);
+      return { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minZ: Math.min(a.z, b.z), maxZ: Math.max(a.z, b.z) };
+    }
     // ---- cuts: the outer shoulder the ramp lane takes over -------------------
     let dEnd = null, mBeg = null;
     for (const p of S) { if (p.s <= plan.noseD) dEnd = p; if (mBeg == null && p.s >= plan.noseM) mBeg = p; }
-    const xa = X0 + sStem * dEnd.x, xb = X0 + sStem * (S[0].x + 1);
-    const za = Z0 + sIn * (SS.trav + 0.05), zb = Z0 + sIn * (sRec.half + 0.5);
-    sRec.cuts.push({ minX: Math.min(xa, xb), maxX: Math.max(xa, xb), minZ: Math.min(za, zb), maxZ: Math.max(za, zb) });
-    const zc = Z0 + mBeg.z, zd = Z0 + S[S.length - 1].z + tDir * 1;
-    const xc = X0 - sStem * (TS.trav + 0.05), xd = X0 - sStem * (tRec.half + 0.5);
-    tRec.cuts.push({ minX: Math.min(xc, xd), maxX: Math.max(xc, xd), minZ: Math.min(zc, zd), maxZ: Math.max(zc, zd) });
+    sRec.cuts.push(rectCut(dEnd.x, sIn * (SS.trav + 0.05), S[0].x + 1, sIn * (sRec.half + 0.5)));
+    tRec.cuts.push(rectCut(-(TS.trav + 0.05), mBeg.z, -(tRec.half + 0.5), S[S.length - 1].z + tDir * 1));
     // ---- piers standing in the through median clear the barrier ------------
     for (const p of plan.piers) {
       if (Math.abs(p.x) < medT) tRec.barrierGaps.push({ x: p.wx, z: p.wz, r: 3.2 });
     }
-    // ---- AT-GRADE SLIP RAMPS in the two stem-side quadrants: every movement
-    //      of the T gets a visible ramp. A slip is a connector, the same
-    //      curve whichever way traffic uses it: it rides the stem's outer lane
-    //      line, a 90 degree curve through the quadrant, then the through
-    //      route's outer lane line, each end attached through a taper, a
-    //      parallel lane and a painted gore exactly like the flyover's.
+    // ---- AT-GRADE SLIP RAMPS in the two stem-side quadrants -----------------
     G.slips = [];
     let flyStemCut = Infinity;
     for (const p of S) if (p.s <= plan.noseD) flyStemCut = Math.min(flyStemCut, p.x);
@@ -411,25 +485,15 @@
       const SLp = planSlip(q, SS.trav, TS.trav, sRec.half, tRec.half, tRec.deckY + 0.0015);
       if (!SLp) continue;
       const T = SLp.S;
-      // the flyover owns the stem shoulder from its own nose on
       if (q === sIn && SLp.xMax + 5 >= flyStemCut) continue;
-      // a slip hugs the through route's shoulder: where the through route
-      // ends at this junction (the Coast Freeway at the Crosstown T, with a
-      // two-lane road going on), that side has no freeway to hug
-      const zEnd = Z0 + q * (SLp.zMax + 1);
-      if (zEnd < thrRec.z - thrRec.len / 2 - 0.5 || zEnd > thrRec.z + thrRec.len / 2 + 0.5) continue;
-      // never stand a flyover pier on (or within 0.3 m of) a slip deck
+      const thrSlipEnd = (horiz ? X0 : Z0) + q * (SLp.zMax + 1);
+      if (thrSlipEnd < thrC - thrRec.len / 2 - 0.5 || thrSlipEnd > thrC + thrRec.len / 2 + 0.5) continue;
       let clash = false;
       for (const pr of plan.piers) for (const t of T) if (Math.hypot(pr.x - t.x, pr.z - t.z) < Math.max(t.eIn, t.eOut) + 1.0) { clash = true; break; }
       if (clash) { console.warn("[interchange] slip q=" + q + " clears no pier; skipped"); continue; }
-      for (const t of T) { const w = W(t.x, t.z); t.wx = w.x; t.wz = w.z; t.whx = sStem * t.hx; t.whz = t.hz; }
-      // cuts: the slip takes over each mainline's outer shoulder while attached
-      const xs0 = X0 + sStem * SLp.xNose1, xs1 = X0 + sStem * (SLp.xMax + 1);
-      const zs0 = Z0 + q * (SS.trav + 0.05), zs1 = Z0 + q * (sRec.half + 0.5);
-      sRec.cuts.push({ minX: Math.min(xs0, xs1), maxX: Math.max(xs0, xs1), minZ: Math.min(zs0, zs1), maxZ: Math.max(zs0, zs1) });
-      const zt0 = Z0 + SLp.zNose2, zt1 = Z0 + q * (SLp.zMax + 1);
-      const xt0 = X0 + sStem * (TS.trav + 0.05), xt1 = X0 + sStem * (tRec.half + 0.5);
-      tRec.cuts.push({ minX: Math.min(xt0, xt1), maxX: Math.max(xt0, xt1), minZ: Math.min(zt0, zt1), maxZ: Math.max(zt0, zt1) });
+      for (const t of T) { const w = W(t.x, t.z), dw = dirW(t.hx, t.hz); t.wx = w.x; t.wz = w.z; t.whx = dw.x; t.whz = dw.z; }
+      sRec.cuts.push(rectCut(SLp.xNose1, q * (SS.trav + 0.05), SLp.xMax + 1, q * (sRec.half + 0.5)));
+      tRec.cuts.push(rectCut(TS.trav + 0.05, SLp.zNose2, tRec.half + 0.5, q * (SLp.zMax + 1)));
       G.slips.push(SLp);
     }
     _plans.push(G);
@@ -444,6 +508,76 @@
     return { corridors: cor, plan: G };
   };
 
+  /* CBZ.planOverpassCrossing(spec) — Straight grade-separated bridge overpass
+     for a 4-way highway crossing (e.g. Downtown Causeway x West Shore / Goldspire
+     at (0,-420)): carries the over-highway straight OVER the under-highway on a
+     clean box-girder bridge with hammerhead piers outside travel lanes, smooth
+     approach ramps, movingPlatform deck, and height-banded colliders so traffic
+     underneath flows completely unobstructed. */
+  CBZ.planOverpassCrossing = function (spec) {
+    if (!spec) return null;
+    const x0 = +spec.x, z0 = +spec.z;
+    const alongZ = spec.alongZ !== false;
+    const halfSpan = spec.halfSpan || 105;         // total ramp+bridge half-length
+    const bridgeHalf = spec.bridgeHalf || 24;      // flat bridge span over under-highway
+    const clearTop = spec.clearTop || 7.2;         // deck top over under-highway (>= 5.55 m soffit clear)
+    const deckHalf = spec.deckHalf || 10.2;        // 4-lane bridge deck (2+2 + shoulders + parapets)
+    const gy = spec.gy != null ? spec.gy : 0.085;
+    const step = 2;
+    const S = [];
+    const n = Math.round((halfSpan * 2) / step);
+    const rampLen = Math.max(20, halfSpan - bridgeHalf);
+    function sm(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
+    for (let i = 0; i <= n; i++) {
+      const along = -halfSpan + i * step;
+      const ad = Math.abs(along);
+      const frac = ad <= bridgeHalf ? 1 : sm(1 - (ad - bridgeHalf) / rampLen);
+      const y = gy + (clearTop - gy) * frac;
+      const wx = alongZ ? x0 : x0 + along;
+      const wz = alongZ ? z0 + along : z0;
+      S.push({
+        s: i * step, along: along, wx: wx, wz: wz,
+        whx: alongZ ? 0 : 1, whz: alongZ ? 1 : 0,
+        y: y, bridge: y > 2.6, eIn: deckHalf, eOut: deckHalf,
+      });
+    }
+    const piers = [];
+    // piers outside the under-highway's lanes (±20m) and in the center median (0m) if requested
+    const pierOffs = spec.pierOffs || [-21, 21];
+    for (const po of pierOffs) {
+      const idx = Math.round((po + halfSpan) / step);
+      if (idx >= 0 && idx < S.length) piers.push(S[idx]);
+    }
+    const G = {
+      overpass: true, id: spec.id || "overpass", X0: x0, Z0: z0, alongZ: alongZ,
+      S: S, piers: piers, deckHalf: deckHalf, clearTop: clearTop, gy: gy,
+    };
+    _plans.push(G);
+    // Gap the median barrier on the underlying at-grade highway running along this overpass
+    // so concrete barriers / crash cushions do not poke up through the bridge approach ramps.
+    if (CBZ.cityHighways) {
+      for (const h of CBZ.cityHighways()) {
+        if (!h || !h.footprint || !h.barrierGaps) continue;
+        const fp = h.footprint;
+        if (alongZ) {
+          if (x0 >= fp.minX - 2 && x0 <= fp.maxX + 2 && fp.maxZ >= z0 - halfSpan && fp.minZ <= z0 + halfSpan) {
+            for (let dz = -halfSpan; dz <= halfSpan; dz += 16) h.barrierGaps.push({ x: x0, z: z0 + dz, r: 12 });
+          }
+        } else {
+          if (z0 >= fp.minZ - 2 && z0 <= fp.maxZ + 2 && fp.maxX >= x0 - halfSpan && fp.minX <= x0 + halfSpan) {
+            for (let dx = -halfSpan; dx <= halfSpan; dx += 16) h.barrierGaps.push({ x: x0 + dx, z: z0, r: 12 });
+          }
+        }
+      }
+    }
+    const cor = [{
+      x0: S[0].wx, z0: S[0].wz, x1: S[S.length - 1].wx, z1: S[S.length - 1].wz, half: deckHalf + 8,
+      minX: Math.min(S[0].wx, S[S.length - 1].wx) - deckHalf, maxX: Math.max(S[0].wx, S[S.length - 1].wx) + deckHalf,
+      minZ: Math.min(S[0].wz, S[S.length - 1].wz) - deckHalf, maxZ: Math.max(S[0].wz, S[S.length - 1].wz) + deckHalf,
+    }];
+    return { corridors: cor, plan: G };
+  };
+
   // ============================================================
   //  THE BUILD (late pass, from highways.js after every deck exists)
   // ============================================================
@@ -453,7 +587,11 @@
     const list = _plans; _plans = [];
     const built = [];
     for (const G of list) {
-      try { buildOne(G, city); built.push(G); } catch (e) { console.error("[interchange]", e); }
+      try {
+        if (G.overpass) buildOverpass(G, city);
+        else buildOne(G, city);
+        built.push(G);
+      } catch (e) { console.error("[interchange]", e); }
     }
     _plans = built;
   };
@@ -478,8 +616,9 @@
 
     // world cross-section helpers
     function lnorm(p) { return { x: -p.whz, z: p.whx }; }              // left normal in world
-    // inner side sign in WORLD left-normal terms (mirroring x flips it)
-    function innerW(p) { return p.side * G.sStem; }
+    // inner side sign in WORLD left-normal terms (mirroring / axis swap flips it)
+    const det = G.det != null ? G.det : G.sStem;
+    function innerW(p) { return p.side * det; }
     function edgePt(p, lat, dy) {
       const nl = lnorm(p);
       return [p.wx + nl.x * lat, p.y + (dy || 0), p.wz + nl.z * lat];
@@ -694,8 +833,8 @@
     }
     if (CBZ.colliders) for (const c of colliders) CBZ.colliders.push(c);
 
-    // ---- gantries before the split -------------------------------------------
-    if (CBZ.highwayGantry) {
+    // ---- gantries before the split (vertical through-route) ------------------
+    if (CBZ.highwayGantry && !G.horiz) {
       const card = function (dz) { return dz < 0 ? "NORTH" : "SOUTH"; };      // -Z is north
       const thrNum = parseInt(String(G.thrId).replace(/\D/g, ""), 10) || 1;
       const exitNo = String(Math.max(1, Math.round(Math.abs(G.Z0 - (G.thrRec.z - G.thrRec.len / 2)) / 1000) + 1));
@@ -770,6 +909,122 @@
       _rigs.push(CBZ.movingPlatform(anchor, {
         id: "interchange-flyover-" + G.stemId, yaw: false, tilt: false, riders: true, onLeave: "none",
         decks: [{ x: 0, z: 0, w: (x1 - x0) + 12, d: (z1 - z0) + 12, top: 0, topAt: topAt }],
+      }));
+    }
+    G.group = group;
+  }
+
+  function buildOverpass(G, city) {
+    const K = CBZ._hwyKit, THREE = window.THREE;
+    if (!K || !THREE) return;
+    const M = K.mats(), col = K.col;
+    const S = G.S, n = S.length, hw = G.deckHalf;
+    const group = new THREE.Group();
+    group.name = "interchange-overpass";
+    group.userData.terrain = true;
+    city.root.add(group);
+    const WHITE = col(0xe6e9ec), YELLOW = col(0xe2b418), JOINT = col(0x3b3d41),
+      CONC = col(0xc8c5ba), CONC_D = col(0x5f5d58), CONC_S = col(0x8f8d86),
+      GIRDER = col(0x9c9a92), CAP = col(0xe0ddd2), EARTH = col(0x6d6a5c);
+    const deck = new K.Acc(true), paint = new K.Acc(false), furn = new K.Acc(false);
+    const colliders = [];
+    function oc(cx, cz, chw, chd, yaw, y0, y1) {
+      colliders.push(CBZ.orientedCollider ? CBZ.orientedCollider(cx, cz, chw, chd, yaw, y0, y1)
+        : { minX: cx - Math.max(chw, chd), maxX: cx + Math.max(chw, chd), minZ: cz - Math.max(chw, chd), maxZ: cz + Math.max(chw, chd), y0: y0, y1: y1 });
+    }
+    const nx = -S[0].whz, nz = S[0].whx;
+    function pt(p, lat, dy) { return [p.wx + nx * lat, p.y + (dy || 0), p.wz + nz * lat]; }
+    const laneAttr = [0, 3.6, 0, 0];
+    const PAR_H = 1.07, SLAB = 0.35, GIR = 1.3;
+    for (let i = 0; i < n - 1; i++) {
+      const a = S[i], b = S[i + 1];
+      const aL = pt(a, hw), aR = pt(a, -hw), bL = pt(b, hw), bR = pt(b, -hw);
+      const sa = function (lat, v) { return [lat, v, hw - 1.2, 0]; };
+      deck.tri(aL, aR, bR, null, true, sa(hw, a.s), sa(-hw, a.s), sa(-hw, b.s), laneAttr);
+      deck.tri(aL, bR, bL, null, true, sa(hw, a.s), sa(-hw, b.s), sa(hw, b.s), laneAttr);
+      // lane paint: double yellow center + white outer edge + dashed lane dividers
+      for (const yl of [-0.18, 0.18]) {
+        paint.quad(pt(a, yl - 0.08, 0.014), pt(a, yl + 0.08, 0.014), pt(b, yl + 0.08, 0.014), pt(b, yl - 0.08, 0.014), YELLOW, true);
+      }
+      for (const el of [-(hw - 1.2), hw - 1.2]) {
+        paint.quad(pt(a, el - 0.1, 0.014), pt(a, el + 0.1, 0.014), pt(b, el + 0.1, 0.014), pt(b, el - 0.1, 0.014), WHITE, true);
+      }
+      if ((a.s % 12) < 4) {
+        for (const dl of [-4.0, 4.0]) {
+          paint.quad(pt(a, dl - 0.07, 0.014), pt(a, dl + 0.07, 0.014), pt(b, dl + 0.07, 0.014), pt(b, dl - 0.07, 0.014), WHITE, true);
+        }
+      }
+      const elevated = a.y > 0.35 || b.y > 0.35;
+      if (!elevated) continue;
+      const bridge = a.bridge && b.bridge;
+      for (const w of [1, -1]) {
+        const la = w * hw, inw = -w * 0.45;
+        const A0 = pt(a, la), A1 = pt(a, la + inw), B0 = pt(b, la), B1 = pt(b, la + inw);
+        const up = function (p, h) { return [p[0], p[1] + h, p[2]]; };
+        furn.quad(A0, B0, up(B0, PAR_H), up(A0, PAR_H), CONC);
+        furn.quad(A1, B1, up(B1, PAR_H), up(A1, PAR_H), CONC_S);
+        furn.quad(up(A0, PAR_H), up(B0, PAR_H), up(B1, PAR_H), up(A1, PAR_H), CAP);
+        const dropA = bridge ? SLAB + 0.55 : a.y + 0.4;
+        const dropB = bridge ? SLAB + 0.55 : b.y + 0.4;
+        furn.quad(A0, B0, [B0[0], B0[1] - dropB, B0[2]], [A0[0], A0[1] - dropA, A0[2]], bridge ? CONC_D : CONC_S);
+        const Ma = pt(a, la + inw / 2), Mb = pt(b, la + inw / 2);
+        const mx = (Ma[0] + Mb[0]) / 2, mz = (Ma[2] + Mb[2]) / 2;
+        const len = Math.hypot(B0[0] - A0[0], B0[2] - A0[2]);
+        const yaw = Math.atan2(B0[0] - A0[0], B0[2] - A0[2]);
+        const top = Math.max(a.y, b.y) + PAR_H;
+        const bot = bridge ? Math.min(a.y, b.y) - 0.3 : -1.5;
+        oc(mx, mz, 0.26, len / 2 + 0.05, yaw, bot, top);
+      }
+      if (bridge) {
+        furn.quad(pt(a, hw, -SLAB), pt(b, hw, -SLAB), pt(b, -hw, -SLAB), pt(a, -hw, -SLAB), CONC_D);
+        for (const sg of [-1, 1]) {
+          const tO = sg * hw * 0.55, bO = sg * hw * 0.42;
+          furn.quad(pt(a, tO, -SLAB), pt(b, tO, -SLAB), pt(b, bO, -SLAB - GIR), pt(a, bO, -SLAB - GIR), GIRDER);
+        }
+        furn.quad(pt(a, -hw * 0.42, -SLAB - GIR), pt(b, -hw * 0.42, -SLAB - GIR), pt(b, hw * 0.42, -SLAB - GIR), pt(a, hw * 0.42, -SLAB - GIR), CONC_D);
+      }
+    }
+    // hammerhead piers outside under-highway travel lanes
+    for (const p of G.piers) {
+      const soffit = p.y - SLAB - GIR;
+      const hx = p.whx, hz = p.whz;
+      for (const sOff of [-hw * 0.45, hw * 0.45]) {
+        const px = p.wx + nx * sOff, pz = p.wz + nz * sOff;
+        furn.box(px, 0.25, pz, hx, hz, 1.4, 0.35, 1.4, EARTH);
+        furn.box(px, soffit / 2, pz, hx, hz, 0.7, soffit / 2, 0.7, CONC);
+        oc(px, pz, 0.72, 0.72, Math.atan2(hx, hz), -2, soffit);
+      }
+      furn.box(p.wx, soffit - 0.55, p.wz, hx, hz, 0.85, 0.55, hw * 0.82, CONC_D);
+      paint.quad(pt(p, hw, 0.016), pt(p, -hw, 0.016),
+        [pt(p, -hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, -hw, 0.016)[2] + hz * 0.35],
+        [pt(p, hw, 0.016)[0] + hx * 0.35, p.y + 0.016, pt(p, hw, 0.016)[2] + hz * 0.35], JOINT, true);
+    }
+    const dm = deck.mesh(K.deckLayer ? K.deckLayer("ramp", 5) : (M.ramp || M.asphalt));
+    if (dm) { dm.receiveShadow = true; dm.castShadow = true; group.add(dm); }
+    const pm = paint.mesh(M.paint);
+    if (pm) { pm.renderOrder = 1; pm.userData.roadPaint = true; group.add(pm); }
+    const fm = furn.mesh(M.furn);
+    if (fm) { fm.castShadow = true; fm.receiveShadow = true; group.add(fm); }
+    if (CBZ.colliders) for (const c of colliders) CBZ.colliders.push(c);
+    if (CBZ.movingPlatform) {
+      const anchor = new THREE.Object3D();
+      anchor.position.set(G.X0, 0, G.Z0);
+      anchor.name = "overpass-rig-" + G.id;
+      group.add(anchor);
+      const halfSpan = Math.abs(S[0].along);
+      const topAt = function (lx, lz) {
+        const along = G.alongZ ? lz : lx;
+        const lat = G.alongZ ? lx : lz;
+        if (Math.abs(lat) > hw + 0.1 || Math.abs(along) > halfSpan + 0.5) return NaN;
+        const f = (along + halfSpan) / 2;
+        const i0 = Math.max(0, Math.min(n - 2, Math.floor(f)));
+        const t = Math.max(0, Math.min(1, f - i0));
+        return S[i0].y + (S[i0 + 1].y - S[i0].y) * t;
+      };
+      G.topAt = function (x, z) { return topAt(x - G.X0, z - G.Z0); };
+      _rigs.push(CBZ.movingPlatform(anchor, {
+        id: "overpass-" + G.id, yaw: false, tilt: false, riders: true, onLeave: "none",
+        decks: [{ x: 0, z: 0, w: (G.alongZ ? hw : halfSpan) * 2 + 8, d: (G.alongZ ? halfSpan : hw) * 2 + 8, top: 0, topAt: topAt }],
       }));
     }
     G.group = group;

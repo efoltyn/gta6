@@ -1649,12 +1649,13 @@
     tickSanctions();
     tickBuilding();
     // Spread bunker placement and fleet sync across seconds (1 country/sec)
-    // instead of hitting every country in one synchronous 150 ms burst.
-    if ((_bunkerT -= 1) <= 0) {
+    // and skip heavy background syncs while driving fast so driving never hitches.
+    const fastDrive = ((CBZ.sight && CBZ.sight().speed) || 0) > 8;
+    if (!fastDrive && (_bunkerT -= 1) <= 0) {
       _bunkerT = 15;
       try { ensureBunkers(); } catch (e) {}
     }
-    if (CBZ.polity && CBZ.polity.list) {
+    if (!fastDrive && CBZ.polity && CBZ.polity.list) {
       const l = CBZ.polity.list("country") || [];
       if (l.length) {
         if (_fleetIdx >= l.length) _fleetIdx = 0;

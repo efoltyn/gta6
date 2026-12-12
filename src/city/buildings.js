@@ -327,7 +327,7 @@
     // root is at identity (the collider math proves it), so no re-basing.
     let root = null;
     for (const r of batch) { if (r._grp && r._grp.parent) { root = r._grp.parent; break; } }
-    if (!root) root = CBZ.scene;
+    if (!root || root === CBZ.scene) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const mats = tintMats(), rmats = reflectMats();
     // partition by (tint, kind, sector) — see the sectored-pools note above.
     const buckets = new Map(), litBuckets = new Map();
@@ -408,7 +408,7 @@
     if (!root) root = CBZ.scene;
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = 64;
+    const TRIM_SECT = 48;
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);
@@ -423,7 +423,10 @@
         if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
         const sp = Math.max(r.hw, r.hh, r.hd); if (sp > span) span = sp;
       }
-      geo.boundingBox = new THREE.Box3(new THREE.Vector3(nx - span, ny - span, nz - span), new THREE.Vector3(xx + span, xy + span, xz + span));
+      // Do NOT hand-set geo.boundingBox to the sector box: core/farcull.js reads
+      // geometry.boundingBox as the ONE-instance prototype extent (times maxS),
+      // which blew b.r up to 2-5 km and left floating white ghost window-grid
+      // skeletons over neighbourhoods after their building shells culled.
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2), Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1);
       const im = new THREE.InstancedMesh(geo, m, recs.length);
       for (let i = 0; i < recs.length; i++) {
@@ -500,7 +503,7 @@
     if (!CBZ.masonryMat) return;                       // textures module absent → geometry-only masonry
     let root = null;
     for (const r of batch) { if (r._grp && r._grp.parent) { root = r._grp.parent; break; } }
-    if (!root) root = CBZ.scene;
+    if (!root || root === CBZ.scene) root = (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     const byKS = new Map();
     for (const r of batch) {
       const k = r.cw + "|" + sectorKey(r);

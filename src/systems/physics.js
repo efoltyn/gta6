@@ -547,15 +547,25 @@
   const CAR_BODY_R = 0.75;
   const CAR_CELL = 8, CAR_PAD = 3;        // pad: a car may move this far after the per-frame bucket
   const carBuckets = new Map();
-  let carStale = true;
+  const _carUsed = [];
+  let carStale = true, _carGridGen = 0, _carTickN = 0;
   const _carNear = [];
-  CBZ.onUpdate(0.02, function () { carStale = true; });
+  // CAR_PAD = 3 m covers 2 frames (33 ms) of car travel, halving broadphase rebuilds.
+  CBZ.onUpdate(0.02, function () { if ((++_carTickN & 1) === 0 || !_carUsed.length) carStale = true; });
   function carDimsOf(car) { return car._visualDims || car.dims || null; }
   const _carBucketPool = [];              // a parked street rebuilds this every frame: no fresh arrays
   function rebuildCarGrid() {
     carStale = false;
-    carBuckets.forEach(function (b) { b.length = 0; _carBucketPool.push(b); });
-    carBuckets.clear();
+    // Keep the Map hash table alive across frames (only reset every 256 rebuilds)
+    // to avoid dropping and regrowing the backing table every frame.
+    if (++_carGridGen >= 256) {
+      _carGridGen = 0;
+      for (let i = 0; i < _carUsed.length; i++) { _carUsed[i].length = 0; _carBucketPool.push(_carUsed[i]); }
+      _carUsed.length = 0;
+      carBuckets.clear();
+    } else {
+      for (let i = 0; i < _carUsed.length; i++) _carUsed[i].length = 0;
+    }
     // every vehicle world (config.js CBZ.VEHICLE_MODES), each seeing only its own records
     const cars = (!CBZ.game || (CBZ.vehicleModeOn ? CBZ.vehicleModeOn() : CBZ.game.mode === "city")) ? CBZ.cityCars : null;
     if (!cars) return;
@@ -571,13 +581,14 @@
       if (car._roadBody == null) car._roadBody = isTraversalRoadCar(car);
       if (!car._roadBody) continue;                              // boats + aircraft have their own hulls
       const d = carDimsOf(car);
-      const r = Math.hypot((+d.width || 2) * 0.5, (+d.length || 4.4) * 0.5) + CAR_PAD;
-      const x0 = Math.floor((car.pos.x - r) / CAR_CELL), x1 = Math.floor((car.pos.x + r) / CAR_CELL);
-      const z0 = Math.floor((car.pos.z - r) / CAR_CELL), z1 = Math.floor((car.pos.z + r) / CAR_CELL);
+      const hw = (+d.width || 2) * 0.5, hl = (+d.length || 4.4) * 0.5;
+      const r = Math.sqrt(hw * hw + hl * hl) + CAR_PAD;
+      const x0 = Math.floor((car.pos.x - r) / CAR_CELL) | 0, x1 = Math.floor((car.pos.x + r) / CAR_CELL) | 0;
+      const z0 = Math.floor((car.pos.z - r) / CAR_CELL) | 0, z1 = Math.floor((car.pos.z + r) / CAR_CELL) | 0;
       for (let gx = x0; gx <= x1; gx++) for (let gz = z0; gz <= z1; gz++) {
         const k = colKey(gx, gz);
         let b = carBuckets.get(k);
-        if (!b) { b = _carBucketPool.pop() || []; carBuckets.set(k, b); }
+        if (!b) { b = _carBucketPool.pop() || []; carBuckets.set(k, b); _carUsed.push(b); }
         b.push(car);
       }
     }

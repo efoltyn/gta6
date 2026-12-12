@@ -442,7 +442,9 @@
     const orig = R.render;
     R.render = function (scene, camera) {
       let flipped = false;
-      if (poolList.length && !sameView(camera)) {
+      // Skip expanding all culled city cars for secondary render targets (CCTV monitors,
+      // reflections, shadow maps) — only expand for direct screen/storyboard cameras.
+      if (poolList.length && !this.getRenderTarget() && !sameView(camera)) {
         for (let i = 0; i < poolList.length; i++) {
           const p = poolList[i];
           if (p.nAll > p.nIn && !p.warmUntil) { p._flip = true; p.mesh.count = p.nAll; p.mesh.visible = true; flipped = true; }
@@ -1019,9 +1021,12 @@
         if (rec.exact ? d2 > EXACT_OUT2 : d2 < EXACT_IN2) {
           if (rec.exact) toRelative(rec);
           else if (rec.mergedSrcs && rec.mergedSrcs.length) {
-            release(c);
-            if (!acquire(c, true) && c.group) c.group.visible = true;
-            continue;
+            if (!c._proxySwF || frame - c._proxySwF > 20) {
+              c._proxySwF = frame;
+              release(c);
+              if (!acquire(c, true) && c.group) c.group.visible = true;
+              continue;
+            }
           } else { rec.exact = true; rec.px = NaN; }
         }
         moveRec(rec);
@@ -1040,7 +1045,8 @@
       const L = CBZ.carLod, CF = CBZ.cabinFar;
       // ...or crossed the cabin's far cut (out, back in with a margin): re-proxy with/without it
       const cabFlip = rec.hasCab && CF && (rec.cabOff ? d2 < CF.in * CF.in : d2 > CF.out * CF.out);
-      if (cabFlip || (L && (L.wantLod(d2, rec.lod) !== rec.lod || (rec.lodPending && (frame & 63) === 0)))) {
+      if ((!c._proxySwF || frame - c._proxySwF > 20) && (cabFlip || (L && (L.wantLod(d2, rec.lod) !== rec.lod || (rec.lodPending && (frame & 63) === 0))))) {
+        c._proxySwF = frame;
         const mv = rec.mover;
         release(c);
         if (!acquire(c, mv) && mv && c.group) c.group.visible = true;   // (a mover that cannot re-proxy draws itself)
