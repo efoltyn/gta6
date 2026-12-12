@@ -26,24 +26,11 @@
 */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { loadRig } from "./lib/rig-vm.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
-const ctx = vm.createContext({ console, Math, Map, Set, Float32Array, Float64Array, Int32Array, Uint16Array, Uint32Array });
-ctx.window = ctx; ctx.self = ctx;
-ctx.CBZ = { CONFIG: {} };
-vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three" });
-vm.runInContext(`
-  (function(){
-    const gc = new Map(), mc = new Map();
-    CBZ.mat = (c) => new THREE.MeshLambertMaterial({ color: c });
-    CBZ.cmat = (c) => { let m = mc.get(c); if (!m) { m = new THREE.MeshLambertMaterial({ color: c }); m._shared = true; mc.set(c, m); } return m; };
-    CBZ.boxGeom = (w, h, d) => { const k = w + "," + h + "," + d; let g = gc.get(k); if (!g) { g = new THREE.BoxGeometry(w, h, d); g._shared = true; gc.set(k, g); } return g; };
-  })();`, ctx);
-for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/heritage.js"]) {
-  try { vm.runInContext(read(f), ctx, { filename: f }); }
-  catch (e) { if (!f.includes("fphands")) throw e; }
-}
+const ctx = loadRig(["src/entities/footwear.js", "src/entities/heritage.js"]);
 const { THREE: T, CBZ } = ctx;
 const H = CBZ.human;
 let fails = 0, checks = 0;

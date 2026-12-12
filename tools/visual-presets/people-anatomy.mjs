@@ -43,6 +43,26 @@ const inmate = (heritage, wear, extra) => Object.assign({ build: "m", heritage, 
 const YARD = ["black", "latino", "white", "eastasian"];
 
 const subjects = [
+  ...[
+    ["angle", "threeqback", "Rear three-quarter"],
+    ["profile", "side", "Side profile"],
+    ["rear", "back", "Rear view"],
+    ["step", "threeqback", "Mid-stride"],
+    ["clothes", "threeqback", "Street clothes"],
+  ].map(([id, view, label]) => ({
+    id: "seat-" + id, label, studio: true, view, frame: "hips", fit: "gym",
+    pose: id === "step" ? "stride" : null,
+    who: [0, 3].map(i => woman(i, id === "clothes" ? { wear: "street" } : {})),
+    focus: "Compare the curve from the lower back through the hips to the upper thigh.",
+  })),
+  { id: "portraits", label: "Adult portraits", studio: true, view: "threeq", frame: "face", fit: "gym",
+    who: [woman(1), woman(2), woman(3)], focus: "Cheek contour, lashes and jaw in angled light." },
+  ...["front", "threeq", "side", "threeqback", "back"].map(view => ({
+    id: "figure-" + view, label: "Adult figures · " + ({threeq:"three-quarter", threeqback:"rear three-quarter"}[view] || view),
+    studio: true, view, frame: "figure", fit: "gym", who: [woman(1), woman(2), woman(3)],
+    focus: "Follow the rib cage through the waist and hips into the shorts." })),
+  { id: "nape", label: "Neck at full bend and tilt", studio: true, view: "back", frame: "chest", fit: "gym",
+    who: [man(2), woman(3), man(1)], pose: "nape", focus: "Deep nod, combined turn and nod, then a sideways tilt." },
   { id: "prison-front", label: "Prison: four inmates, front", studio: true, view: "front",
     who: YARD.map((h) => inmate(h)),
     focus: "The prison game's own men (heritage tables, the DOC jumpsuit). Read the hips: the trousers should run from the waist into the legs, not sit on them like a padded brief." },
@@ -305,7 +325,7 @@ export async function stagePeople(input) {
     S.mode = "studio"; S.view = null;
     const who = subject.who, n = who.length;
     const frame = subject.frame || "body";
-    const gap = frame === "face" ? 0.46 : frame === "chest" ? 0.86 : frame === "hips" ? 0.78 : frame === "wide" ? 0.74 : frame === "torso" ? 1.0 : 1.06;
+    const gap = frame === "figure" ? 0.82 : frame === "face" ? 0.46 : frame === "chest" ? 0.86 : frame === "hips" ? 0.78 : frame === "wide" ? 0.74 : frame === "torso" ? 1.0 : 1.06;
     const yaw = subject.view === "threeq" ? -0.70 : subject.view === "side" ? -Math.PI / 2 : subject.view === "back" ? Math.PI : subject.view === "threeqback" ? Math.PI - 0.75 : subject.view === "threeql" ? 0.70 : subject.view === "sidel" ? Math.PI / 2 : 0;
     for (let i = 0; i < n; i++) {
       const w = who[i];
@@ -318,6 +338,17 @@ export async function stagePeople(input) {
       ch.group.updateMatrixWorld(true);
       fits.push(dress(ch, w, look));
       S.rigs.push(ch);
+    }
+    if (subject.pose === "stride") for (const ch of S.rigs) {
+      ch.parts.ll.rotation.x = -0.52;
+      ch.parts.rl.rotation.x = 0.36;
+      ch.parts.la.rotation.x = 0.34;
+      ch.parts.ra.rotation.x = -0.38;
+    }
+    if (subject.pose === "nape") {
+      S.rigs[0].neck.rotation.set(1.05, 0, 0);
+      S.rigs[1].neck.rotation.set(0.89, 0.82, 0.24);
+      S.rigs[2].neck.rotation.set(0.48, -0.45, -0.70);
     }
     if (subject.pose === "arms") for (const ch of S.rigs) {
       try { const p = ch.parts; p.la.rotation.z = 1.25; p.ra.rotation.x = -1.35; p.ra.rotation.z = -0.12; } catch (_) {}
@@ -359,6 +390,7 @@ export async function stagePeople(input) {
     if (frame === "face") { c.position.set(0, 1.60, 1.95); c.lookAt(0, 1.57, 0.6); }
     else if (frame === "chest") { c.position.set(0, 1.46, 2.85); c.lookAt(0, 1.40, 0.6); }
     else if (frame === "hips") { c.position.set(0, 0.98, 2.75); c.lookAt(0, 0.90, 0.6); }
+    else if (frame === "figure") { c.position.set(0, 1.20, 3.52); c.lookAt(0, 1.15, 0.6); }
     else if (frame === "torso") { c.position.set(0, 1.22, 4.7); c.lookAt(0, 1.16, 0.6); }
     else if (frame === "wide") { c.position.set(0, 1.08, 9.6); c.lookAt(0, 1.0, 0.6); }
     else { c.position.set(0, 1.02, 7.1); c.lookAt(0, 0.96, 0.6); }

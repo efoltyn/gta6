@@ -57,6 +57,7 @@
      Off → every seat gets today's single pose, byte-identical. */
   if (CBZ.CONFIG.CHAR_SLEEP_POSE == null) CBZ.CONFIG.CHAR_SLEEP_POSE = true;
   if (CBZ.CONFIG.CHAR_SEAT_POSTURE == null) CBZ.CONFIG.CHAR_SEAT_POSTURE = true;
+  if (CBZ.CONFIG.CHAR_PELVIS_FOLLOW == null) CBZ.CONFIG.CHAR_PELVIS_FOLLOW = true;
   /* CHAR_PRONE_GUN_POSE — the prone arms. Off → the shipped -1.32/-1.40
      shoulders, which drive both arms (and the weapon) through the floor.
      CHAR_GUN_GROUND_REST — the held weapon's ground contact solve (below).
@@ -193,6 +194,16 @@
        square and turns round by mid-thigh, so the two legs make one flat
        front with a seam down the middle, and the hips lie flush on them. */
     legUp: {
+      // The back of the thigh supports the lower seat. Offset the deep
+      // sections rearward to keep the front at the original trouser line.
+      hipCloth: { top: 0.74, bot: 1, rows: [
+        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
+        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.96, 1.025, -0.025, 2.06],
+        [0.62, 0.87, 0.89, 0.02, 2.04], [1, 0.75, 0.77, 0, 2]] },
+      hipBare: { top: 0.74, bot: 1, rows: [
+        [0, 1.01, 1.205, -0.235, 2.1], [0.105, 1.025, 1.18, -0.18, 2.1],
+        [0.22, 1.005, 1.115, -0.105, 2.08], [0.40, 0.94, 1.015, -0.015, 2.02],
+        [0.56, 0.84, 0.91, 0.03, 2], [0.80, 0.70, 0.75, 0.03, 2], [1, 0.66, 0.68, 0.01, 2]] },
       bare: { top: 0.92, bot: 1, rows: [
         [0.00, 0.96, 0.96, 0.00, 2.0], [0.16, 0.98, 0.99, 0.02, 2.15], [0.45, 0.87, 0.92, 0.06, 2.1],
         [0.80, 0.70, 0.75, 0.03, 2], [1.00, 0.66, 0.68, 0.01, 2]] },
@@ -239,6 +250,22 @@
   /* cut = null (the whole segment) or [t0, t1, scale]: only that stretch of
      the loft, its top dome only if t0 is 0 and its bottom dome only if t1 is
      1, open at a cut end (the SHORT SLEEVE and the bare arm below it). */
+  // The hip and the top of each thigh overlap and rotate separately.
+  // Shade their overlap as one curved surface in the neutral pose. x is
+  // measured from the nearer thigh centre, in units of the thigh radius.
+  function hipNormal(normals, i, x, y, z, yScale) {
+    const w = sm01((-z - 0.08) / 0.58) * sm01((y + 1.42) / 0.66) * sm01((0.91 - y) / 0.56);
+    if (!w) return;
+    const nx = x * 0.94;
+    const ny = (0.42 * y - 0.06 - 0.13 * gss(y + 0.42, 0.33)) * yScale;
+    const nz = Math.min(-0.12, z + 0.26);
+    const inv = w / Math.hypot(nx, ny, nz);
+    const ax = (1 - w) * normals.getX(i) + nx * inv;
+    const ay = (1 - w) * normals.getY(i) + ny * inv;
+    const az = (1 - w) * normals.getZ(i) + nz * inv;
+    const len = Math.hypot(ax, ay, az) || 1;
+    normals.setXYZ(i, ax / len, ay / len, az / len);
+  }
   function limbCanon(kind, variant, lod, aq, cut) {
     const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "");
     let g = LIMB_GEO[key];
@@ -307,6 +334,9 @@
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     g.setIndex(new THREE.BufferAttribute(nv > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     finishGeo(g);                                // smooth normals welded across the uv seams
+    if (variant === "hipCloth" || variant === "hipBare") {
+      for (let i = 0; i < nv; i++) hipNormal(g.attributes.normal, i, P[i * 3], P[i * 3 + 1] / a, P[i * 3 + 2], 1 / a);
+    }
     /* A CUT END IS NOT AN EDGE OF THE ARM. Its cap is nearly flat, so the
        welded normals of the section ring it closes leaned along the arm and
        the two pieces of one bare arm met in a shaded ring, an armband half
@@ -440,7 +470,7 @@
   function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, shape) {
     const grp = new THREE.Group();
     const shOf = (v) => (v === "bare" && shape ? shape : undefined);
-    const upper = limbMesh({ kind: kind + "Up", variant: vUp, shape: shOf(vUp), w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH }, color);
+    const upper = limbMesh({ kind: kind + "Up", variant: vUp, shape: kind === "leg" ? shape : shOf(vUp), w, d, len: upperH - LIMB_TUCK, y0: upperH / 2, boxH: upperH }, color);
     upper.position.y = -upperH / 2;
     grp.add(upper);
     grp.userData.main = upper;
@@ -451,7 +481,7 @@
     grp.userData.low = low;
 
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
-    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: shOf(vLo), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
+    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: kind === "leg" ? undefined : shOf(vLo), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
       lowerColor != null ? lowerColor : color);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
@@ -1433,7 +1463,7 @@
     // 46% of the face's width apart and 36% of its length above the mouth
     // (Pallett 2010), which is what this layout already measures. So: the
     // plain form again, a hair softer.)
-    f: { jaw: 0.50, brow: 0.012, round: 0.170, neck: [0.160, 0.177], nose: 0.82, ear: 0.88, chin: 0.004 },
+    f: { jaw: 0.46, cheek: 0.355, brow: 0.012, round: 0.170, neck: [0.160, 0.177], nose: 0.82, ear: 0.88, chin: 0.004 },
     c: { jaw: 0.72, brow: 0.004, round: 0.195, neck: [0.165, 0.180], nose: 0.70, ear: 0.95, chin: 0.000 },
   };
   const NOSE_W = [0.082, 0.102, 0.128];          // narrow | medium | broad bridge-to-nostril width (authored; drawn x HEAD_SX)
@@ -1609,7 +1639,7 @@
   function lidShape(si, fk) {
     const S = EYE_SHAPES[si] || EYE_SHAPES[1];
     const b = fk === "f" ? 0.03 : (fk === "c" ? 0.05 : 0);
-    return { eU: S.eU + b, eL: S.eL - b * 0.3, tilt: S.tilt, azc: S.azc };
+    return { eU: S.eU + b, eL: S.eL - b * 0.3, tilt: S.tilt + (fk === "f" ? 0.065 : 0), azc: S.azc };
   }
   // how far (rad) the upper lid rotates to meet the lower one, with overlap
   function lidCloseAngle(si, fk) { const S = lidShape(si, fk); return S.eU - S.eL + 0.24; }
@@ -1717,6 +1747,12 @@
             v.z -= 0.007 * Math.exp(-(v.x * v.x) / (0.014 * 0.014)) * w * cl01((v.z - 0.2) / 0.05);
           }
         }
+        // Round the cheek above the jaw and soften the plane beside the mouth.
+        if (fk === "f" && v.z > 0.14) {
+          const ax = Math.abs(v.x);
+          v.z += sm01((v.z - 0.14) / 0.10) * (0.016 * gss(ax - 0.157, 0.072) * gss(u - 0.252, 0.047)
+            - 0.009 * gss(ax - 0.135, 0.045) * gss(u - 0.146, 0.061));
+        }
         // the skull base lifts at the back: the neck shows under it
         const back = cl01(-v.z / 0.30);
         if (u < 0.24) u += 0.12 * (1 - u / 0.24) * back * back;
@@ -1774,8 +1810,21 @@
       for (const s of [-1, 1]) parts.push(earGeometry(F, s, far));
       // NECK — a real column from inside the body up into the skull: the
       // sternocleidomastoids, the notch, an Adam's apple (see THE NECK COLUMN)
-      parts.push(neckColumnGeometry(F, fk, far));
+      const column = neckColumnGeometry(F, fk, far);
+      const count = column.attributes.position.count;
+      parts.push(column);
       const g = mergeGeos(parts);
+      // Three shared displacement fields let the base stay under the skull
+      // while the actor nods. The skull, ears and facial landmarks stay rigid.
+      const pos = g.attributes.position;
+      g.morphTargetsRelative = true;
+      g.morphAttributes.position = [0, 1, 2].map(axis => {
+        const delta = new Float32Array(pos.count * 3);
+        for (let i = pos.count - count; i < pos.count; i++) {
+          delta[3 * i + axis] = Math.max(0, -0.30 - pos.getY(i));
+        }
+        return new THREE.BufferAttribute(delta, 3);
+      });
       // THE SKULL'S BOX ENVELOPE, in geometry units. systems/wounds.js seats
       // head decals on (and measures hits against) `geometry.parameters` as a
       // box, and warlord/outfits.js falls back to parameters.width for the
@@ -1799,7 +1848,7 @@
      the face frame, shifted so the mesh origin is (0, BROW_REST_Y, 0.303). */
   const BROW_FORM = {
     m: { xi: 0.070, xt: 0.218, y0: 0.424, arch: 0.009, drop: 0.013, wi: 0.032, wt: 0.009, th: 0.0050 },
-    f: { xi: 0.078, xt: 0.212, y0: 0.428, arch: 0.017, drop: 0.017, wi: 0.021, wt: 0.005, th: 0.0035 },
+    f: { xi: 0.064, xt: 0.221, y0: 0.429, arch: 0.013, drop: 0.018, wi: 0.024, wt: 0.005, th: 0.0035 },
     c: { xi: 0.074, xt: 0.205, y0: 0.425, arch: 0.009, drop: 0.010, wi: 0.020, wt: 0.006, th: 0.0035 },
   };
   function browGeometry(form, expr) {
@@ -2040,7 +2089,7 @@
           const e0 = lidEdge("U", S, ph, s);
           const q = Math.min(1, Math.abs(ph) / S.azc), w = 0.3 + 0.7 * Math.sqrt(Math.max(0, 1 - q * q));
           // (a woman's lash line is darker and longer: liner and lashes)
-          const lk = fk === "f" ? 1.35 : 1;
+          const lk = fk === "f" ? 1.45 + 1.1 * sm01(s * ph / azm) : 1;
           const rows = [[e0 + 0.05 * w * lk, rad * 1.004], [e0 - 0.055 * w, rad * (1 + 0.075 * w * lk)]];
           for (let k = 0; k < 2; k++) {
             const th = rows[k][0], r = rows[k][1], cp = Math.cos(ph);
@@ -2116,9 +2165,10 @@
   };
   const LIP_W = 0.160, LIP_HU = 0.026, LIP_HL = 0.031, LIP_Z = 0.296;
   const TEETH_W = 0.100, TEETH_H = 0.014, TEETH_Z = 0.3085, CAVITY_Z = 0.3025;
-  function lipGeometry(which, expr) {
+  function lipGeometry(which, expr, form) {
     const ek = LIP_EXPR[expr] ? expr : "n", E = LIP_EXPR[ek], up = which === "U";
-    return shared("lip|" + (up ? "U" : "L") + "|" + ek, function () {
+    const softRest = form === "f" && ek === "n";
+    return shared("lip|" + (up ? "U" : "L") + "|" + ek + (softRest ? "|soft" : ""), function () {
       const H = up ? LIP_HU * E.tU : LIP_HL * E.tL;
       const NX = 16, NP = 6, P = [], I = [], YC = [];
       for (let i = 0; i <= NX; i++) {
@@ -2127,7 +2177,7 @@
                      : H * (0.18 + 0.82 * Math.pow(Math.max(0, 1 - a * a), 0.8));
         const dz = (up ? 0.020 : 0.023) * (0.35 + 0.65 * Math.pow(Math.max(0, 1 - a * a), 0.6));
         const zc = LIP_Z - 0.014 * a * a - E.back;
-        let seam = E.lift * t * t;
+        let seam = (softRest ? 0.011 : E.lift) * t * t;
         if (up) seam += E.sn * Math.exp(-((t - 0.3) / 0.32) * ((t - 0.3) / 0.32));
         // cupid's bow: a dip at the middle of the upper border, peaks either side
         const bow = up ? (-0.006 * Math.exp(-(t / 0.10) * (t / 0.10)) + 0.003 * Math.exp(-((a - 0.24) / 0.10) * ((a - 0.24) / 0.10))) : 0;
@@ -2218,7 +2268,7 @@
     f.lidLow.rotation.x = -(p.lidL || 0) - pitch * 0.22 - bl * 0.12;
     // mouth
     const ek = LIP_EXPR[p.mouth] ? p.mouth : "n", E = LIP_EXPR[ek];
-    if (R.lipExpr !== ek) { R.lipExpr = ek; f.mouth.geometry = lipGeometry("U", ek); f.lipLow.geometry = lipGeometry("L", ek); }
+    if (R.lipExpr !== ek) { R.lipExpr = ek; f.mouth.geometry = lipGeometry("U", ek, R.form); f.lipLow.geometry = lipGeometry("L", ek, R.form); }
     const gap = Math.max(0, Math.min(0.055, p.open || 0));
     const top = R.mouthY + gap * 0.12, bot = R.mouthY - gap * 0.88;
     f.mouth.position.y = top; f.lipLow.position.y = bot;
@@ -2891,7 +2941,7 @@
         const tie = st === "pony" ? [0, 0.40, -0.32] : [0, 0.56, -0.24];
         parts.push(hairShell({ far, cols: cols(48), rows: rowsFull, root: poleAt(tie), line: "f",
           // pulled back: sleek over the skull, gathered thick into the tie
-          T: (d, a, v) => hairT(0.021, 0.015, 0.019, 0.014, d) + 0.016 * (1 - sm01(v / 0.25)),
+          T: (d, a, v) => hairT(0.028, 0.025, 0.043, 0.014, d) + 0.016 * (1 - sm01(v / 0.25)),
           band: 0.12, bury: 0.014, ridges: far ? 0 : 16, rAmp: 0.009, wave: 0.04 }));
         if (st === "pony") {
           // the tie: a short gathered collar, then the tail — a bundle of five
@@ -3231,6 +3281,17 @@
         clampNeckValue((r.z || 0) + tz, -L.roll, L.roll), r.order);
       _neckQ.setFromEuler(_neckE);
       this.matrix.compose(this.position, _neckQ, this.scale);
+    }
+    // Inverse-transform the torso down axis through the final clamped
+    // rotation and nonuniform head scale, then subtract local down.
+    const weights = this._columnHead && this._columnHead.morphTargetInfluences;
+    if (weights && weights.length === 3 && this.scale.x && this.scale.y && this.scale.z) {
+      const m = this.matrix.elements, s = this.scale;
+      // Bury the upward-facing rim as the cross section tilts.
+      const reach = 1 + 0.64 * (1 - m[5] / s.y);
+      weights[0] = -reach * m[1] * s.y / (s.x * s.x);
+      weights[1] = 1 - reach * m[5] / s.y;
+      weights[2] = -reach * m[9] * s.y / (s.z * s.z);
     }
     this.matrixWorldNeedsUpdate = true;
   }
@@ -3656,30 +3717,40 @@
        waist it meets. Behind, the seat still stands out of the thigh: that
        one is anatomy. */
     const thighOut = P.hipX + P.legW / 2, thighF = P.legW / 2;
-    const hipOut = thighOut + lerpN(0.002, 0.007, fem);
-    const pTop = hipY + 0.03 + P.pelvisH / 2, pBot = hipY - 0.075 * pk;
+    // Flush organic hip silhouette: lateral edge meets the outer upper thigh
+    // tangent-flush at hipY (zero overhang, zero muffin-top ledge) and tucks
+    // smoothly inside the outer thigh below hipY so legs flow cleanly out of hips.
+    const adultF = P.fem && !P.child;
+    const hipOut = thighOut;
+    const pTop = hipY + 0.03 + P.pelvisH / 2 + lerpN(0, 0.018, fem) * pk;
+    const pBot = hipY - lerpN(0.062, 0.102, fem) * pk;
     // the waist this block meets (the column's own rows above it, in metres of rig)
     const ph0 = PHYSIQUE[P.physique] || PHYSIQUE.average;
     const wZ0 = P.waistShare > 0 ? (P.waistD / 2) / D : (ph0.soft ? 1.04 : 0.90);
-    const bW0 = 0.76 + 0.14 * ph0.soft - 0.02 * fem;
-    const topF = Math.min(0.90 * pd, lerpN(wZ0, 0.85, 0.5) * D + 0.004 * vs);
-    const topB = Math.min(0.90 * pd, lerpN(bW0, 0.82, 0.5) * D + 0.008 * vs);
-    // Athletic glute projection: enough real seat volume behind the hamstring so
-    // the hips read as anatomy (not a flat board), while rounding smoothly into
-    // the upper thigh (not a sagging diaper or knife-edge skirt).
-    const seatB = lerpN(thighF + 0.022 * pk, Math.min(0.96 * pd, thighF + 0.036 * pk), fem);
-    const topA = Math.min(0.96 * pw, lerpN(0.955, 0.975, fem) * hipOut);
+    const bW0 = 0.76 + 0.14 * ph0.soft - 0.06 * fem;
+    const topF = Math.min(0.90 * pd, lerpN(wZ0, 0.85, 0.45) * D + 0.003 * vs);
+    const topB = Math.min(0.92 * pd, lerpN(bW0, 0.86, 0.45) * D + lerpN(0.006, adultF ? 0.042 : 0.014, fem) * vs);
+    // Smooth oval pelvic base whose lateral wall monotonically widens down to
+    // hipY-0.004 (staying strictly inside legUp's flat chord radius 0.973*hipOut
+    // at hipY!) so pel's visible outer skin NEVER turns inward/downward — both
+    // pel and legUp share bright upward-outward normals across their seam,
+    // eliminating the dark horizontal crease/shelf on the bare outer hip.
+    const seatB = lerpN(thighF + 0.012 * pk, Math.min(0.88 * pd, thighF + 0.020 * pk), fem);
+    const topA = lerpN(0.975, 0.895, fem) * hipOut;
+    const lowA = lerpN(0.970, 0.956, fem) * hipOut;
+    const midA = lerpN(0.985, adultF ? 0.990 : 0.952, fem) * hipOut;
     const pel = ringTable([
-      { y: pBot,                a: Math.min(Math.max(0.24 * pw, P.hipX - P.legW / 2 + 0.04), 0.34 * thighOut), zf: 0.42 * thighF, zb: 0.56 * thighF, zc: 0, n: 2.0, tw: 0 },
-      { y: hipY - 0.052 * pk,   a: 0.60 * thighOut, zf: 0.66 * thighF, zb: 0.82 * thighF, zc: 0, n: 2.15, tw: 0.45 },
-      { y: hipY - 0.026 * pk,   a: 0.88 * thighOut, zf: 0.88 * thighF, zb: thighF + 0.008 * pk, zc: 0, n: 2.35, tw: 0.88 },
-      { y: hipY,                a: hipOut + 0.002, zf: thighF + 0.004, zb: seatB, zc: 0, n: 2.6, tw: 1 },
-      { y: hipY + 0.045 * pk,   a: lerpN(hipOut + 0.002, topA, 0.35) + lerpN(0, 0.004, fem), zf: lerpN(thighF + 0.004, topF, 0.45), zb: lerpN(seatB, topB, 0.30), zc: 0, n: 2.55, tw: 0.32 },
-      { y: hipY + 0.090 * pk,   a: lerpN(hipOut + 0.002, topA, 0.78), zf: lerpN(thighF + 0.004, topF, 0.82), zb: lerpN(seatB, topB, 0.72), zc: 0, n: 2.5, tw: 0.08 },
-      { y: pTop,                a: topA, zf: topF, zb: topB, zc: 0, n: 2.45, tw: 0 },
+      { y: pBot,                                a: Math.min(Math.max(0.22 * pw, P.hipX - P.legW / 2 + 0.02), lerpN(0.24, 0.26, fem) * thighOut), zf: 0.36 * thighF, zb: lerpN(0.38, 0.50, fem) * thighF, zc: 0, n: 2.0, tw: 0 },
+      { y: hipY - lerpN(0.044, 0.072, fem) * pk, a: lerpN(0.68, adultF ? 0.71 : 0.62, fem) * thighOut, zf: 0.68 * thighF, zb: lerpN(0.84, adultF ? 0.99 : 0.92, fem) * thighF, zc: 0, n: 2.0, tw: 0 },
+      { y: hipY - lerpN(0.022, 0.040, fem) * pk, a: lerpN(0.86, 0.84, fem) * thighOut, zf: 0.88 * thighF, zb: lerpN(thighF + 0.005 * pk, thighF + 0.014 * pk, fem), zc: 0, n: 2.02, tw: 0 },
+      { y: hipY - 0.004 * pk,                   a: lowA, zf: thighF + 0.001, zb: seatB, zc: 0, n: 2.04, tw: 0 },
+      { y: hipY + 0.028 * pk,                   a: midA, zf: lerpN(thighF + 0.002, topF, 0.28), zb: lerpN(seatB, topB, 0.14), zc: 0, n: lerpN(2.14, 2.06, fem), tw: 0 },
+      { y: hipY + 0.068 * pk,                   a: lerpN(midA, topA, 0.28), zf: lerpN(thighF + 0.002, topF, 0.62), zb: lerpN(seatB, topB, 0.44), zc: 0, n: lerpN(2.24, 2.10, fem), tw: 0 },
+      { y: hipY + 0.110 * pk,                   a: lerpN(midA, topA, 0.68), zf: lerpN(thighF + 0.002, topF, 0.86), zb: lerpN(seatB, topB, 0.78), zc: 0, n: lerpN(2.32, 2.16, fem), tw: 0 },
+      { y: pTop,                                a: topA, zf: topF, zb: topB, zc: 0, n: lerpN(2.34, 2.22, fem), tw: 0 },
     ]);
     // ---- the COLUMN (chest + waist + shoulders), rows in D/W units ----------
-    const waistA = P.waistShare > 0 ? (P.waistW / 2) / W : ph.waist;
+    const waistA = P.waistShare > 0 ? (P.waistW / 2) / W * (adultF ? 0.96 : 1) : ph.waist;
     const waistZ = P.waistShare > 0 ? (P.waistD / 2) / D : (ph.soft ? 1.04 : 0.90);
     /* THE SHOULDER GIRDLE (the anatomy pass). The arm pivot is on the acromion
        now, a few centimetres outside the chest wall instead of an arm's
@@ -3703,17 +3774,18 @@
     const kW = Math.max(lerpN(lerpN(0.24, 0.31, kidK), 0.39, fem), kTk + 0.06);
     // (the flank meets the waistband 4 mm inside it: at 70% of the way there it
     // left a 2 cm shelf, the trousers standing out round the hips like a tray)
-    const aTk = Math.max(waistA, (pel(pTop).a - 0.006 * vs) / W);
-    const backW = 0.76 + 0.14 * ph.soft - 0.02 * fem;              // the small of the back (a woman's is deeper)
+    const aTk = Math.max(waistA, (pel(pTop).a - 0.002 * vs) / W);
+    const backW = 0.76 + 0.14 * ph.soft - (adultF ? 0.015 : 0.06) * fem;              // natural lumbar curve at the small of the back
+    const bTk = Math.max(backW, (pel(pTop).zb - 0.002 * vs) / D);
     // [k, half width /W, front /D, back /D, squareness]. The back is DEEP at the
     // shoulder line (the trapezius over C7 carries the neck) and the section
     // turns elliptical there (n < 2 thins the tips into the deltoid).
     const body = [
-      [-0.05, Math.max(0.90, aTk), 0.86, 0.86, 2.6],
-      [0.08, Math.max(lerpN(0.90, waistA, 0.35), aTk), 0.86, 0.84, 2.6],
-      [kTk, aTk, lerpN(waistZ, 0.88, 0.5), lerpN(backW, 0.84, 0.5), 2.6],
-      [kW, waistA, waistZ, backW, 2.6],
-      [lerpN(kW, 0.60, 0.5), lerpN(waistA, 0.965, 0.6), lerpN(waistZ, 0.92, 0.55), lerpN(backW, 0.90, 0.6), 2.65],
+      [-0.05, Math.max(0.90, aTk), 0.86, Math.max(0.86, bTk), 2.3],
+      [0.08, Math.max(lerpN(0.90, waistA, 0.35), aTk), 0.86, Math.max(0.84, bTk), 2.3],
+      [kTk, aTk, lerpN(waistZ, 0.88, 0.5), lerpN(backW, bTk, 0.65), 2.3],
+      [kW, waistA, waistZ, backW, 2.35],
+      [lerpN(kW, 0.60, 0.5), lerpN(waistA, 0.965, adultF ? 0.40 : 0.6), lerpN(waistZ, 0.92, 0.55), lerpN(backW, 0.90, 0.6), 2.5],
       [0.60, 0.975, lerpN(0.93, 0.85, fem), 0.92, 2.7],        // (a woman's ribs stand back under the bust)
       [0.72, 1.00, chestZ, 0.98, 2.8],
       [0.82, 0.985, chestZ - 0.03, 1.00, 2.8],
@@ -3735,8 +3807,9 @@
       const y = kY(r[0] >= 0.8 ? 1 - (1 - r[0]) * shS : r[0]);
       const tk = r[0] >= 0.95 ? shK : r[0] >= 0.86 ? lerpN(1, shK, 0.6) : 1;
       const row = { y, a: r[1] * W, zf: r[2] * D * tk, zb: r[3] * D * tk, zc: 0, n: r[4], tw: 0 };
-      if (y < pTop + 0.03) {                                    // the shirt tucks INTO the trousers
-        const p = pel(Math.min(y, pTop)), cl = 0.005 * vs;
+      if (y < pTop + 0.024) {                                   // smooth tuck into pelvis without a harsh step
+        const p = pel(Math.min(y, pTop));
+        const cl = (y <= pTop ? 0.0022 : 0.0022 * (1 - (y - pTop) / 0.024)) * vs;
         row.a = Math.min(row.a, p.a - cl); row.zf = Math.min(row.zf, p.zf - cl); row.zb = Math.min(row.zb, p.zb - cl);
       }
       rows.push(row);
@@ -3784,20 +3857,51 @@
     }
     const at = ringTable(rows);
     const waistH = P.waistShare > 0 ? P.waistShare * P.torsoH : 0;
+    const gluteW = (1 + (adultF ? 1.98 : 1.08) * fem) * (ph.soft ? 1.06 : ph.lw < 0.95 ? 0.86 : 1) * (0.5 + 0.5 * kidK);
+    const gluteDomeY = function (y, ax) {
+      // Smooth C1 rounded teardrop profile: full upper glute slope curving
+      // early from the sacrum, peaking gently right around hipY, and turning
+      // smoothly (never a 90-deg flat shelf) into TWO distinct rounded cheek
+      // arches (deepest under each cheek center ax~0.44, lifting cleanly at the
+      // midline cleft and outer hip).
+      const outerLift = sm01((ax - 0.54) / 0.38);
+      const innerLift = 0.24 * gss(ax, 0.15);
+      const yFold = hipY - lerpN(0.066, 0.104, fem) * (1 - 0.38 * outerLift - innerLift) * pk;
+      const yPeak = hipY + lerpN(0.008, adultF ? 0.012 : -0.002, fem) * pk;
+      const yUpper = pTop + (adultF ? 0 : 0.018 * pk);
+      if (y <= yFold || y >= yUpper) return 0;
+      if (adultF) {
+        // An elliptical arc keeps the upper and lower flanks full. Round
+        // its ends into the belt and thigh instead of cutting the arc off.
+        const u = Math.abs(y - yPeak) / (y > yPeak ? yUpper - yPeak : yPeak - yFold);
+        const arc = (Math.sqrt(1 - 0.96 * u * u) - 0.2) / 0.8;
+        // The belt already slopes toward the small of the back. Match
+        // that slope above, easing the lower arc into the hamstrings.
+        return y > yPeak ? (1 - u * u) * (1 - 0.29 * u * u) : arc * sm01((1 - u) / 0.3);
+      }
+      if (y >= yPeak) {
+        const u = (y - yPeak) / Math.max(1e-4, yUpper - yPeak);
+        return Math.pow(0.5 * (1 + Math.cos(Math.PI * Math.pow(u, 1.06))), 0.85);
+      }
+      const u = (yPeak - y) / Math.max(1e-4, yPeak - yFold);
+      return Math.pow(0.5 * (1 + Math.cos(Math.PI * Math.pow(u, 1.38))), 0.80);
+    };
+    const gluteBack = function (y) {
+      return gluteW * lerpN(0.075, 0.148, fem) * pd * gluteDomeY(y, 0.44);
+    };
     S = TORSO_SPECS[key] = {
       key, P, vs, base, hipY, neckY, shoulderY, pivotY, yN, tf, tb, sp, W, D, R, AX,
       nRx, nRz, nZc, pTop, pBot, hipOut, pw, pd, pk, at, pel,
-      // the pelvis hem's tilt (front centre down to the crotch, back under the seat) and the heights its rings must sit on
-      pelTf: 0.095 * pk, pelTb: lerpN(-0.042, -0.058, fem) * pk, thighF, thighOut,
-      pelYs: [hipY - 0.052 * pk, hipY - 0.026 * pk, hipY, hipY + 0.045 * pk, hipY + 0.090 * pk],
+      pelTf: 0, pelTb: 0, thighF, thighOut,
+      pelYs: [hipY - 0.094 * pk, hipY - 0.074 * pk, hipY - 0.044 * pk, hipY - 0.012 * pk, hipY + 0.024 * pk, hipY + 0.068 * pk, hipY + 0.110 * pk],
       yBot: kY(-0.05), yTop: yN, chestBot: base + waistH, waistH,
       // shape weights (features), by sex, physique and age
-      fem, kW,
+      fem, kW, adultF,
       pec: man * ph.pec * kidK, pecK: ph.soft ? 0.62 : 0.68,
       bust: fem * ph.bust, bustK: 0.665 - 0.05 * elder,
       belly: (P.child ? 0 : ph.belly * (P.fem ? 0.6 : 1)) + 0.35 * elder,
       scap: ph.scap * (0.4 + 0.6 * kidK), spine: ph.spine * (0.4 + 0.6 * kidK), elder,
-      glute: (1 + 1.2 * fem) * (ph.soft ? 1.25 : ph.lw < 0.95 ? 0.85 : 1) * (0.5 + 0.5 * kidK),
+      glute: gluteW, gluteDomeY, gluteBack,
     };
     return S;
   }
@@ -3814,8 +3918,19 @@
       // THE BUST: a lobe each side, full below (a short underside) and sloping
       // away to the collarbone above, ~4 cm proud on an average woman (was
       // 1.9: under a shirt it did not read at all)
-      if (S.bust > 0) dz += S.bust * 0.52 * D * gss(k - S.bustK, k > S.bustK ? 0.115 : 0.07) * gss(ax - 0.44, 0.235) * fw;
-      if (S.belly > 0) dz += S.belly * 0.16 * D * gss(k - 0.27, k > 0.27 ? 0.15 : 0.10) * gss(xn, 0.55) * fw;
+      const aboveBelt = S.adultF ? sm01((S.base + k * S.sp - S.pTop) / (0.065 * S.vs)) : 1;
+      if (S.adultF) {
+        // Broad base over the ribs with a lower, outward-facing apex.
+        // The cloth bridges the sternum and rolls under the chest.
+        const h = k - S.bustK + 0.016 * (ax - 0.43);
+        const rise = gss(h, h > 0 ? 0.145 : 0.085);
+        const width = 0.30 + 0.045 * sm01(h / 0.11);
+        dz += S.bust * D * fw * rise * (0.48 * gss(ax - 0.43, width) + 0.10 * gss(xn, 0.68));
+        // Soft abdominal wall and the shallow groove between the obliques.
+        dz += D * fw * aboveBelt * (0.056 * gss(k - 0.265, 0.126) * gss(xn, 0.56)
+          - 0.021 * gss(k - 0.39, 0.13) * gss(ax - 0.52, 0.16));
+      } else if (S.bust > 0) dz += S.bust * 0.52 * D * gss(k - S.bustK, k > S.bustK ? 0.115 : 0.07) * gss(ax - 0.44, 0.235) * fw;
+      if (S.belly > 0) dz += aboveBelt * S.belly * 0.16 * D * gss(k - 0.27, k > 0.27 ? 0.15 : 0.10) * gss(xn, 0.55) * fw;
     } else if (c < 0) {
       const bw = Math.pow(-c, 0.8);
       if (S.scap > 0) dz -= S.scap * 0.07 * D * gss(k - 0.78, k > 0.78 ? 0.08 : 0.12) * gss(ax - 0.42, 0.22) * bw;
@@ -3825,19 +3940,36 @@
     return dz;
   }
   function pelvisFeatZ(S, y, xn, c) {
-    const ax = Math.abs(xn), pd = S.pd, pk = S.pk;
+    const ax = Math.abs(xn), pd = S.pd, pk = S.pk, fem = S.fem || 0;
     let dz = 0;
     if (c < 0) {
-      const bw = Math.pow(-c, 0.8);
-      // Natural two-cheek glute contour peaking just above the hip joint so it
-      // reads as firm anatomy rather than a sagging diaper or flat plank.
-      const seatK = lerpN(0.115, 0.175, S.fem || 0);
-      dz -= S.glute * seatK * pd * gss(y - (S.hipY + 0.008 * pk), y > S.hipY + 0.008 * pk ? 0.075 * pk : 0.055 * pk) * gss(ax - 0.48, 0.27) * bw;
-      dz += (0.032 + 0.055 * (S.fem || 0)) * pd * gss(xn, 0.085) * sm01((S.hipY + 0.05 * pk - y) / (0.05 * pk)) * bw;       // the cleft
+      const bw = Math.pow(-c, 0.72);
+      // Smooth rounded two-cheek glute domes fading cleanly before the outer
+      // lateral hip (ax -> 0.94) so the side silhouette stays flush with the
+      // outer thigh while back/3-4 views read two distinct lush cheeks + cleft.
+      const vDome = S.gluteDomeY ? S.gluteDomeY(y, ax) : 0;
+      const sideFade = sm01((0.88 - ax) / 0.34);
+      const cheekLat = S.adultF
+        ? (0.64 + 0.36 * gss(ax - 0.44, 0.40)) * sm01((1 - ax) / 0.46)
+        : (0.34 + 0.66 * gss(ax - 0.43, 0.32)) * sideFade;
+      const cleftW = lerpN(0.11, 0.155, fem);
+      const cleftP = Math.exp(-Math.pow(ax / cleftW, 1.85));
+      const cleftV = sm01((S.hipY + 0.095 * pk - y) / (0.075 * pk)) * sm01((y - (S.pBot - 0.012 * pk)) / (0.025 * pk));
+      const seatK = lerpN(0.075, 0.148, fem);
+      dz -= S.glute * seatK * pd * vDome * cheekLat * (1 - lerpN(0.32, S.adultF ? 0.26 : 0.66, fem) * cleftP) * bw;
+      dz += lerpN(0.014, 0.050, fem) * pd * cleftP * cleftV * bw;
+      // Subtle lower-lumbar sacral transition at the top of the cleft
+      if (fem > 0.1) dz += 0.011 * fem * pd * gss(y - (S.pTop - 0.004 * pk), 0.036 * pk) * gss(xn, 0.18) * bw;
     } else if (c > 0 && S.belly > 0) {
       dz += S.belly * 0.04 * pd * gss(y - (S.pTop - 0.03 * pk), 0.05 * pk) * gss(xn, 0.6) * Math.pow(c, 0.8);
     }
     return dz;
+  }
+  function pelvisFeatX(S, y, xn, c) {
+    if (!S.adultF || c >= 0) return 0;
+    // Carry volume around the back corners without widening the waistband
+    // or pushing the side seam away from the thigh.
+    return 0.074 * S.hipOut * xn * sm01(-c / 0.52) * S.gluteDomeY(y, 0.44);
   }
   /* One point of a section: face 0 front (u -x -> +x), 1 +x side (front ->
      back), 2 back (+x -> -x), 3 -x side (back -> front) — BoxGeometry's own u
@@ -3892,7 +4024,7 @@
     return out;
   }
   const TORSO_COUNTS = {   // [near, far] rings
-    chest: [20, 10], chestTop: [16, 8], waist: [7, 4], pelvis: [12, 6], jacket: [20, 10], band: [3, 2], vest: [12, 6],
+    chest: [20, 10], chestTop: [16, 8], waist: [8, 4], pelvis: [22, 7], jacket: [20, 10], band: [3, 2], vest: [12, 6],
   };
   const JACKET_HUG = 0.003;    // the least a jacket stands off the body (model units): under the 4 mm cloth tolerance, clear of a z-fight
   // x of the arm's INNER surface at body height y: below the shoulder pivot
@@ -4063,7 +4195,7 @@
     const t = S.at(y), p = (y >= S.pBot && y <= S.pTop + 0.03) ? S.pel(Math.min(y, S.pTop)) : null;
     const sx = (a, zz, n, z) => (z >= zz ? 0 : a * Math.pow(1 - Math.pow(z / zz, n), 1 / n));
     // (the seat: the glutes stand out of the pelvis section, pelvisFeatZ)
-    const seat = p ? S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk) : 0;
+    const seat = p ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
     const body = (z, fr) => Math.max(sx(t.a, fr ? t.zf : t.zb, t.n, z), p ? sx(p.a, fr ? p.zf : p.zb + seat, p.n, z) : 0);
     const zArm = 1.3 * S.R;
     let best = r.n, bestBad = Infinity;
@@ -4125,24 +4257,26 @@
     const S = spec.S, far = lod >= 2 ? 1 : 0, part = spec.part;
     const rings = [];
     if (part === "pelvis") {
-      // (rings ON the hem rows, so the hem is a crisp edge and not a smear between two samples)
+      // Strictly monotonic vertical rings from pBot to pTop for silky-smooth glute curves
       let ys = sampleYs(S.pel, null, S.pBot, S.pTop, TORSO_COUNTS.pelvis[far]).concat(S.pelYs || []).sort((a, b) => a - b);
-      ys = ys.filter((y, i) => i === 0 || y - ys[i - 1] > 0.004 * S.pk || (S.pelYs || []).indexOf(y) >= 0);
-      ys = ys.filter((y, i) => i === ys.length - 1 || ys[i + 1] - y > 0.004 * S.pk || (S.pelYs || []).indexOf(y) >= 0);
+      ys = ys.filter((y, i) => i === 0 || y - ys[i - 1] > 0.003 * S.pk || (S.pelYs || []).indexOf(y) >= 0);
+      ys = ys.filter((y, i) => i === ys.length - 1 || ys[i + 1] - y > 0.003 * S.pk || (S.pelYs || []).indexOf(y) >= 0);
       for (let i = ys.length - 1; i >= 0; i--) {
         const r = S.pel(ys[i]); r.k = -1;
-        // the fold under the seat always; the V of the groin only on a brief,
-        // which also stands proud of the thighs it is worn over (fading up to the waistband)
-        r.tf = spec.brief ? S.pelTf : 0; r.tb = S.pelTb; r.vx = 1;
-        if (spec.brief && ys[i] >= S.hipY - 1e-6) {
-          const up = 0.007 * cl01((S.pTop - ys[i]) / Math.max(1e-6, S.pTop - S.hipY));
-          r.a += up; r.zf += up;
-        }
+        r.tf = 0; r.tb = 0; r.vx = 0;
         rings.push(r);
       }
-      // the waistband: a subtle tuck under the shirt (no bright upward-facing shelf)
+      // Follow the lower waist's own tangent right into the tuck so pTop's
+      // normal never tilts upward into a bright horizontal seam band.
+      const wUp = S.at(S.pTop + 0.006 * S.vs);
       const t = S.pel(S.pTop);
-      rings.unshift({ y: S.pTop + 0.010 * S.vs, a: t.a * 0.94, zf: t.zf * 0.94, zb: t.zb * 0.94, zc: 0, n: t.n, tw: 0, k: -1 });
+      rings.unshift({
+        y: S.pTop + 0.006 * S.vs,
+        a: Math.min(t.a, wUp.a) - 0.0008 * S.vs,
+        zf: Math.min(t.zf, wUp.zf) - 0.0008 * S.vs,
+        zb: Math.min(t.zb, wUp.zb) - 0.0008 * S.vs,
+        zc: 0, n: t.n, tw: 0, k: -1,
+      });
       return rings;
     }
     if (part === "collar") {
@@ -4153,6 +4287,9 @@
       const tuck = function (r) {
         if (r.y >= S.yN) return r;
         const b = S.at(Math.max(S.yBot, r.y - S.tf));
+        // Keep the lower edge of the skin fillet under the shirt at
+        // the nape. A flared rim here draws a second patch below the collar.
+        if (spec.bare) r.zb = Math.min(r.zb, S.nRz + 0.004 * S.vs);
         r.zf = Math.min(r.zf, Math.max(S.nRz, b.zc + b.zf - S.nZc - 0.003 * S.vs));
         return r;
       };
@@ -4190,7 +4327,7 @@
       r.tf = S.tf; r.tb = S.tb; r.k = (y - S.base) / S.sp;
       if (shell && y < S.pTop + 0.03) {                         // never inside the pelvis (nor, a jacket, its seat)
         const p = S.pel(Math.max(S.pBot, Math.min(y, S.pTop)));
-        const seat = part === "jacket" ? S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk) : 0;
+        const seat = part === "jacket" ? (S.gluteBack ? S.gluteBack(y) : S.glute * 0.16 * S.pd * gss(y - (S.hipY - 0.015 * S.pk), 0.055 * S.pk)) : 0;
         r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat);
       }
       const aHere = r.a;
@@ -4213,8 +4350,8 @@
         if (part === "jacket") r.y += off * 0.9 * sm01((r.k - 0.9) / 0.2);
         else if (r.k > 1) r.y += off * 0.9;
       }
-      if (part === "waist") {                                   // tuck the top a hair inside the chest
-        const m = 1 - 0.035 * cl01((y - S.chestBot + 0.004) / 0.03);
+      if (part === "waist") {                                   // tuck only the overlapped top inside the chest
+        const m = 1 - 0.025 * cl01((y - S.chestBot - 0.002) / 0.03);
         r.a *= m; r.zf *= m; r.zb *= m;
       }
       return r;
@@ -4278,10 +4415,9 @@
     if (g) return g;
     const S = spec.S, part = spec.part;
     const rings = partRings(spec, lod);
-    // a jacket a few mm off the body needs finer columns than the body: two
-    // lofts of different squareness cut different chords between vertices
-    // (a woman's chest is finer round: seven columns a side drew her bust as two facets)
-    const nq = lod >= 2 ? 3 : (part === "jacket" ? 11 : (S.bust > 0.5 ? 11 : 7)), RV = 4 * (nq + 1);
+    // Even column counts keep a dedicated centerline vertex loop right on u=0.5 (xn=0)
+    // so the gluteal cleft, lumbar spine and sternum sculpt cleanly without flat straddle quads.
+    const nq = lod >= 2 ? 4 : (part === "pelvis" ? 14 : (part === "jacket" ? 12 : (S.bust > 0.5 ? 12 : 8))), RV = 4 * (nq + 1);
     const capTop = part === "chest" || part === "waist" || part === "pelvis" || (part === "collar" && !spec.bare);
     const capBot = part === "chest" || part === "waist" || part === "pelvis";
     const nv = rings.length * RV + 2 * (2 * RV + 1);              // rings + room for either cap kind
@@ -4301,24 +4437,53 @@
         const u = k / nq, p = ringPoint(R, f, u);
         let z = p.z;
         // v never sits ON the row edge (the next atlas row is a cut jacket);
-        // taken before the lift, so the painted hem follows the cutaway
-        const v = 0.01 + 0.98 * (R.v != null ? R.v : cl01((p.y - bb) / bh));
+        // taken before the lift, so the painted hem follows the cutaway.
+        // Pelvis maps cleanly over its full [pBot, pTop] anatomical span.
+        const v = 0.01 + 0.98 * (R.v != null ? R.v : (part === "pelvis" ? cl01((p.y - S.pBot) / Math.max(1e-4, S.pTop - S.pBot)) : cl01((p.y - bb) / bh)));
+        let x = p.x, y = p.y;
         if (part === "pelvis") {
           z += pelvisFeatZ(S, p.y, p.xn, p.c);
-          // Only briefs (swimwear over bare thighs) snap proud of the thigh outline;
-          // trousers use the smooth rounded pelvis bowl enveloping the round thigh domes.
-          if (spec.brief && p.c > 0 && R.y >= S.hipY - 1e-6 && S.thighF > 0) {
-            const w = cl01((S.hipY + 0.05 * S.pk - R.y) / (0.05 * S.pk));
-            if (w > 0) {
-              const r = S.thighF, d = Math.abs(p.x) - S.P.hipX, q = d <= 0 ? 0 : Math.min(1, d / r);
-              const zH = r * Math.pow(1 - Math.pow(q, 2.4), 1 / 2.4) + 0.005;
-              z = lerpN(z, zH, w);
+          x += pelvisFeatX(S, p.y, p.xn, p.c);
+          // Unified C1-continuous capsule blend over legUp (ellipsoid hip dome
+          // above hipY + vertical thigh cylinder below hipY): zero discontinuity
+          // or horizontal trench at y = hipY, zero muscular-build dome notch on
+          // the swimsuit strap, and a silky continuous outer-hip-to-thigh curve.
+          if (S.thighF > 0) {
+            const cW = sm01((Math.abs(p.c) - 0.06) / 0.22);
+            const botSpan = Math.max(0.03, (S.hipY - 0.004 * S.pk) - (S.pBot + 0.006 * S.pk));
+            const botW = sm01((p.y - (S.pBot + 0.006 * S.pk)) / botSpan);
+            const wCap = cW * botW;
+            if (wCap > 0) {
+              const dxD = Math.abs(x) - S.P.hipX;
+              const dyD = Math.max(0, p.y - S.hipY);
+              const rxy = 0.99 * S.thighF, ry = 0.92 * rxy;
+              const q2 = (dxD * dxD) / (rxy * rxy) + (dyD * dyD) / (ry * ry);
+              if (q2 < 1) {
+                // Gentle positive clearance above hipY (clears dome), easing
+                // smoothly slightly inside legUp below hipY so bare thigh takes
+                // over at a grazing tangent with zero horizontal crease/shelf.
+                const clr = p.c < 0
+                  ? lerpN(-0.005, 0.007, sm01((p.y - (S.hipY - 0.034 * S.pk)) / (0.068 * S.pk)))
+                  : lerpN(-0.006, 0.001, sm01((p.y - (S.hipY - 0.026 * S.pk)) / (0.062 * S.pk)));
+                const zD = 0.98 * S.thighF * Math.sqrt(Math.max(0, 1 - q2)) + clr;
+                const k = 0.014;
+                if (p.c < 0) {
+                  const target = -zD;
+                  const h = Math.max(0, k - Math.abs(z - target)) / k;
+                  const zClr = Math.min(z, target) - h * h * k * 0.25;
+                  z = lerpN(z, zClr, wCap);
+                } else {
+                  const target = zD;
+                  const h = Math.max(0, k - Math.abs(z - target)) / k;
+                  const zClr = Math.max(z, target) + h * h * k * 0.25;
+                  z = lerpN(z, zClr, wCap);
+                }
+              }
             }
           }
         }
         else if (part !== "collar") z += featZ(S, R.k, p.xn, p.c) * shellRelief;
         if (lap && p.c > 0.15) z += lapelRoll(S, lap, p.x, 1 - v) * Math.min(1, (p.c - 0.15) / 0.3);
-        let x = p.x, y = p.y;
         if (R.lift) y += R.lift * sm01((p.c + 0.15) / 0.55);   // the jacket's cutaway front (partRings)
         if (armIn) { _jc[0] = x; _jc[1] = z; jacketFit(S, y, _jc, armIn); x = _jc[0]; z = _jc[1]; }
         if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
@@ -4395,6 +4560,16 @@
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
     g.setIndex(new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(idx) : new Uint16Array(idx), 1));
     finishGeo(g);
+    if (part === "pelvis" && S.adultF) {
+      for (let i = 0; i < nUsed; i++) {
+        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy - S.hipY;
+        const dx = x - S.P.hipX * Math.sign(x) * sm01(Math.abs(x) / (0.48 * S.thighF));
+        hipNormal(g.attributes.normal, i, dx / S.thighF, y / S.thighF, Pp[i * 3 + 2] / S.thighF, 1);
+      }
+    }
+    if (part === "pelvis" && lod === 1 && CBZ.CONFIG.CHAR_PELVIS_FOLLOW !== false) {
+      pelvisFollowMorphs(g, S, oy);
+    }
     g.computeBoundingBox(); g.computeBoundingSphere();
     g.parameters = { width: box.w, height: box.h, depth: box.d };   // the box this part replaced
     g.userData.torso = { part, box, origin: oy, face: Fc.slice(0, nUsed), u: Uq.slice(0, nUsed), v: Vq.slice(0, nUsed), rings: rings.length, nq };
@@ -4402,6 +4577,101 @@
     g._shared = true;
     return (TORSO_GEO[key] = g);
   }
+  /* ---- PELVIS HIP-FOLLOW ARTICULATION (glute/hip skinning via 4 morphs) ----
+     A rigid pelvis detaches from flexing thighs (leaving a hanging cheek lump)
+     and lets extending thighs stab through the lower back of swimwear/pants.
+     Baking 4 relative morph targets on near-LOD pelvis geometries (left/right
+     flex forward & extend backward around the hip pivot) lets each cheek and
+     outer hip deform smoothly with its own femur in walk, run, crouch and sit
+     — while far-LOD (lod>=2) stays unmorphed so distant crowds keep pooling. */
+  const PELV_MAX_FWD = 0.85, PELV_MAX_BACK = 0.62;
+  function pelvisFollowMorphs(g, S, oy) {
+    const pos = g.attributes.position, nor = g.attributes.normal;
+    if (!pos || !nor) return;
+    const n = pos.count, hy = S.hipY - oy, pk = S.pk || 1;
+    const hipSpan = Math.max(0.05, S.hipOut || (S.pw || 0.25));
+    const yTopLock = S.pTop - 0.012 * pk;
+    const yBotFull = S.hipY - 0.072 * pk;
+    const ySpan = Math.max(0.05, yTopLock - yBotFull);
+    const defs = [
+      { side: -1, ang: -PELV_MAX_FWD },
+      { side: -1, ang: PELV_MAX_BACK },
+      { side: 1, ang: -PELV_MAX_FWD },
+      { side: 1, ang: PELV_MAX_BACK },
+    ];
+    const tp = [], tn = [];
+    for (let d = 0; d < defs.length; d++) {
+      const side = defs[d].side, ang = defs[d].ang;
+      const dp = new Float32Array(n * 3), dn = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const x = pos.getX(i), py = pos.getY(i), z = pos.getZ(i);
+        const y = py + oy;
+        const u = (side * x) / hipSpan;
+        const sw = sm01((u + 0.14) / 0.42);
+        if (sw <= 1e-4) continue;
+        const tY = cl01((yTopLock - y) / ySpan);
+        if (tY <= 1e-4) continue;
+        // Gentle, natural anatomical glute follow:
+        // - Back extension (ang > 0): broad lift keeping lower hem cleanly over extending thigh
+        // - Forward flexion (ang < 0): pivot near upper glute origin (hy + 0.052*pk) so the
+        //   entire cheek stretches smoothly forward/downward without peaking backward at hipY
+        let vw;
+        if (ang > 0) {
+          vw = Math.pow(tY, 1.02) * (z < 0 ? 0.54 : 0.34);
+        } else {
+          vw = Math.pow(tY, 1.10) * (z < 0 ? 0.52 : 0.62);
+        }
+        const th = ang * sw * vw;
+        const cs = Math.cos(th), sn = Math.sin(th);
+        const pivY = (ang < 0 && z < 0) ? (hy + 0.052 * pk * sm01(-z / (0.08 * pk))) : hy;
+        const dy = py - pivY;
+        let ny = pivY + dy * cs - z * sn;
+        let nz = dy * sn + z * cs;
+        // Volume-conserving glute stretch on hip flexion (softens cheek projection
+        // evenly across the dome as gluteus maximus lengthens over the flexed hip)
+        if (z < -0.01 && ang < 0) {
+          const backK = sm01(-z / (0.13 * pk));
+          nz += 0.022 * pk * sw * Math.pow(tY, 1.05) * backK;
+        }
+        dp[i * 3] = 0;
+        dp[i * 3 + 1] = ny - py;
+        dp[i * 3 + 2] = nz - z;
+        const nx0 = nor.getX(i), ny0 = nor.getY(i), nz0 = nor.getZ(i);
+        dn[i * 3] = 0;
+        dn[i * 3 + 1] = (ny0 * cs - nz0 * sn) - ny0;
+        dn[i * 3 + 2] = (ny0 * sn + nz0 * cs) - nz0;
+      }
+      tp.push(new THREE.BufferAttribute(dp, 3));
+      tn.push(new THREE.BufferAttribute(dn, 3));
+    }
+    g.morphAttributes.position = tp;
+    g.morphAttributes.normal = tn;
+    g.morphTargetsRelative = true;
+    g.userData.pelvisFollow = true;
+  }
+  function pelvisFollowSync(mesh) {
+    const g = mesh && mesh.geometry;
+    const has = !!(g && g.morphAttributes && g.morphAttributes.position && g.morphAttributes.position.length >= 4);
+    if (!has || CBZ.CONFIG.CHAR_PELVIS_FOLLOW === false) {
+      if (mesh && mesh.morphTargetInfluences) {
+        for (let i = 0; i < mesh.morphTargetInfluences.length; i++) mesh.morphTargetInfluences[i] = 0;
+      }
+      return;
+    }
+    if (!mesh.morphTargetInfluences || mesh.morphTargetInfluences.length < 4) mesh.updateMorphTargets();
+    const inf = mesh.morphTargetInfluences;
+    if (!inf || inf.length < 4) return;
+    const pr = mesh._cbzPelvRig;
+    if (!pr || !pr.ll || !pr.rl || !pr.body) { inf[0] = inf[1] = inf[2] = inf[3] = 0; return; }
+    const bx = pr.body.rotation.x || 0;
+    const aL = (pr.ll.rotation.x || 0) - bx;
+    const aR = (pr.rl.rotation.x || 0) - bx;
+    inf[0] = aL < 0 ? Math.min(1.15, -aL / PELV_MAX_FWD) : 0;
+    inf[1] = aL > 0 ? Math.min(1.15, aL / PELV_MAX_BACK) : 0;
+    inf[2] = aR < 0 ? Math.min(1.15, -aR / PELV_MAX_FWD) : 0;
+    inf[3] = aR > 0 ? Math.min(1.15, aR / PELV_MAX_BACK) : 0;
+  }
+  function pelvisFollowRender() { pelvisFollowSync(this); }
   /* MODELLED LAPELS. A painted lapel on a smooth shell is a flat sticker; a
      real one ROLLS: the cloth turns back along the V and stands proud of the
      chest, highest at the roll line and settling into the front toward its
@@ -4813,8 +5083,9 @@
     const skinC = c.skin != null ? c.skin : 0xcf9a72;
     const vOf = (hex) => (hex != null && hex === skinC ? "bare" : "cloth");
     const shinC = c.shins != null ? c.shins : c.legs;
-    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK);
-    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK);
+    const thighShape = P.fem && !P.child ? (vOf(c.legs) === "bare" ? "hipBare" : "hipCloth") : undefined;
+    const ll = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape);
+    const rl = limb("leg", P.legW, P.legUp, P.legLo, P.legW, c.legs, c.shins, vOf(c.legs), vOf(shinC), P.shinK, thighShape);
     // the ANKLE (addFoot): the shoe itself is entities/footwear.js's, fitted
     // once the rig exists (CBZ.footwear.dress below), by role
     addFoot(ll, P); addFoot(rl, P);
@@ -4847,6 +5118,11 @@
     const pelvis = partMesh(partSpec(TS, "pelvis", { w: P.pelvisW, h: P.pelvisH, d: P.pelvisD, y: pelvisY }, pelvisY, { brief: briefCut }),
       cmat(c.pelvis != null ? c.pelvis : c.legs));
     pelvis.position.set(0, pelvisY, 0);
+    pelvis._cbzPelvRig = { body, ll, rl };
+    if (pelvis.geometry && pelvis.geometry.userData && pelvis.geometry.userData.pelvisFollow) {
+      pelvis.updateMorphTargets();
+      pelvis.onBeforeRender = pelvisFollowRender;
+    }
     body.add(pelvis);
 
     // Stature is BAKED INTO THE SEGMENTS (a female rig is shorter because her
@@ -4965,6 +5241,7 @@
     head.position.y = headSize / 2; head.scale.setScalar(hk); head.castShadow = true;
     head.name = "head";
     neck.add(head);
+    neck._columnHead = head;
     // FACE SCALE NODES: systems/facial.js poses the face through facePose in
     // ABSOLUTE numbers for the 0.60 adult head. Parenting the features to
     // groups scaled by headSize/0.60 means those land in a frame that shrinks
@@ -5014,11 +5291,11 @@
     // MOUTH: two lips in a lip tone off the skin (fuller for f and for c.lips —
     // heritage.js rolls it), closed; the inside + teeth only exist when open
     // (a woman's lips: fuller, and a rose over the skin's own lip tone)
-    const lipM = cmat(c.lip != null ? c.lip : (form === "f" ? mixHex(lipTone(skinHex), 0xa8303e, 0.22) : lipTone(skinHex)));
-    const lipSx = form === "c" ? 0.84 : (form === "f" ? 0.94 : 1);
-    const lipSy = (form === "f" ? 1.14 : (form === "c" ? 0.92 : 1)) * (c.lips ? 1.25 : 1);
-    const mouth = new THREE.Mesh(lipGeometry("U", "n"), lipM);
-    const lipLow = new THREE.Mesh(lipGeometry("L", "n"), lipM);
+    const lipM = cmat(c.lip != null ? c.lip : (form === "f" ? mixHex(lipTone(skinHex), 0xb43950, 0.34) : lipTone(skinHex)));
+    const lipSx = form === "c" ? 0.84 : (form === "f" ? 1.10 : 1);
+    const lipSy = (form === "f" ? 1.04 : (form === "c" ? 0.92 : 1)) * (c.lips ? 1.25 : 1);
+    const mouth = new THREE.Mesh(lipGeometry("U", "n", form), lipM);
+    const lipLow = new THREE.Mesh(lipGeometry("L", "n", form), lipM);
     mouth.position.set(0, MOUTH_REST_Y, 0); lipLow.position.set(0, MOUTH_REST_Y, 0);
     mouth.scale.set(lipSx, lipSy, 1); lipLow.scale.set(lipSx, lipSy, 1);
     mouth.name = "lipUpper"; lipLow.name = "lipLower";
