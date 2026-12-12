@@ -9808,6 +9808,142 @@
     });
   }
 
+  // Separate parcels keep the original shops, landmark reservations and lot ids.
+  // Place only after the annex and the ground/water regions have been built.
+  CBZ.cityOutskirts = function (city) {
+    if (!CBZ.cityClearParcel || !city.homeLots || !city.shopLots) return;
+    const occupied = city.lots.concat(city.annex && city.annex.lots || []);
+    const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
+    const specs = [
+      ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive"],
+      ["Foxglove Hall","manor",0xb48b73,20,16,3,3650000,"62 Foxglove Lane"],
+      ["Villa Solana","romanvilla",0xe5c697,22,18,2,2950000,"27 Sunset Terrace"],
+      ["Royale Casino","casino",0xcc9a37,18,16,2,0,"310 Bay Road"],
+      ["Crown Bank","bank",0x487fd7,16,14,2,0,"84 Valley Parkway"],
+      ["Royale Casino","casino",0xcc9a37,18,16,2,0,"711 Ridge Road"],
+      ["Crown Bank","bank",0x487fd7,16,14,2,0,"208 Bay Road"]
+    ];
+    // Reserve the entire garden against a flat street. The lot normal points
+    // out to the curb, opposite the inward-facing interaction normal.
+    const streets = city.roads.filter(r => (r.metro || r.grid || r.district === "island") &&
+      r.len >= 60 && !r.elevated && !r.ramp && !r.median);
+    const range = r => Math.hypot(r.x-city.center.x, r.z-city.center.z);
+    const terrain=city.mapTerrain;
+    const shore=terrain && terrain.shoreAt;
+    const coast=shore && CBZ.CONFIG.CONTINENT_COAST!==false;
+    const verge=3.25;
+    streets.sort((a,b) => range(a)-range(b));
+    function estateSite(width,depth) {
+      const frontage=width+14, length=depth+20;
+      for (const r of streets) {
+        const w=r.vertical?length:frontage, d=r.vertical?frontage:length;
+        const offset=r.w/2+verge+length/2;
+        const limit=(r.len-frontage)/2-10;
+        for (let t=0;t<=limit;t+=8) for (const along of t?[t,-t]:[0]) for (const sign of [-1,1]) {
+          const nx=r.vertical?sign:0, nz=r.vertical?0:sign;
+          const cx=r.x+(r.vertical?0:along)-nx*offset;
+          const cz=r.z+(r.vertical?along:0)-nz*offset;
+          const distance=Math.hypot(cx-city.center.x,cz-city.center.z);
+          if (distance<460 || distance>2400) continue;
+          // cityClearParcel adds four metres on each edge and a 3 m road buffer.
+          if (!CBZ.cityClearParcel(city,occupied,[],cx,cz,w-8,d-8)) continue;
+          const rx=cx+nx*offset, rz=cz+nz*offset;
+          if ((city.intersections || []).some(j=>Math.abs(j.x-rx)<w/2+9 && Math.abs(j.z-rz)<d/2+9)) continue;
+          const near=metros.filter(m=>{
+            const b=m.plan && m.plan.bounds;
+            // Include streets and buildings on the far side of a boundary road.
+            return m.id===r.metro || !b || (cx+60>=b.minX && cx-60<=b.maxX && cz+60>=b.minZ && cz-60<=b.maxZ);
+          });
+          // Local streets can end at this avenue without crossing the lot.
+          // Keep the entire frontage out of those junctions, too.
+          let clear=true;
+          if (CBZ.metroEach) for (const m of near) {
+            CBZ.metroEach(m,"bldgs",cx-w/2-6,cx+w/2+6,cz-d/2-6,cz+d/2+6,b=>{
+              const radius=Math.hypot(b.w,b.d)/2;
+              if (Math.abs(b.x-cx)<w/2+radius+6 && Math.abs(b.z-cz)<d/2+radius+6) clear=false;
+            });
+            CBZ.metroEach(m,"streets",rx-w/2-12,rx+w/2+12,rz-d/2-12,rz+d/2+12,s=>{
+              if ((s.axis==="x")===r.vertical) return;
+              const cross=r.vertical?rz:rx, along=r.vertical?rx:rz;
+              if (Math.abs(s.at-cross)<frontage/2+s.w/2+3 &&
+                  along>=s.a0-r.w && along<=s.a1+r.w) clear=false;
+            });
+          }
+          for (let u=0;u<=6 && clear;u++) for (let v=0;v<=6;v++) {
+            const x=cx+(u-3)*w/6, z=cz+(v-3)*d/6;
+            if ((coast && shore(x,z)<10) ||
+                (city.groundHeightAt && Math.abs(city.groundHeightAt(x,z))>0.12) ||
+                (CBZ.cityWaterAt && CBZ.cityWaterAt(x,z)) ||
+                (CBZ.metroPointOpen && near.some(m=>!CBZ.metroPointOpen(m,x,z,3)))) {
+              clear=false; break;
+            }
+          }
+          if (!clear || (CBZ.colliders || []).some(c=>c.maxX>cx-w/2 && c.minX<cx+w/2 &&
+              c.maxZ>cz-d/2 && c.minZ<cz+d/2)) continue;
+          const yard=CBZ.houseLot.plan({cx,cz,w,d,nx,nz,want:{w:width,d:depth},
+            minW:width,minD:depth,front:10,rear:8,garageW:6});
+          return {cx,cz,w,d,yard,side:nx?(nx<0?2:3):(nz<0?0:1)};
+        }
+      }
+    }
+    specs.forEach(function ([name,style,color,w,d,st,price,address],i) {
+      let lot=price ? estateSite(w,d) : null;
+      if (!price) for (let radius=210; radius<=1050 && !lot; radius+=32) {
+        for (let k=0;k<36;k++) {
+          const a=(i*5 + (k%2 ? -1 : 1)*Math.ceil(k/2))*Math.PI/18;
+          const x=Math.round(city.center.x+radius*Math.sin(a)), z=Math.round(city.center.z-radius*Math.cos(a));
+          if (!CBZ.cityClearParcel(city,occupied,[],x,z,w+10,d+12)) continue;
+          // The streamed suburbs have streets and buildings outside city.lots.
+          const pad=Math.hypot(w/2+8,d/2+8);
+          if (CBZ.metroPointOpen && metros.some(m=>{
+            const r=m.plan && m.plan.bounds;
+            if (r && (x<r.minX-pad || x>r.maxX+pad || z<r.minZ-pad || z>r.maxZ+pad)) return false;
+            return !CBZ.metroPointOpen(m,x,z,pad);
+          })) continue;
+          if (city.groundHeightAt && [-1,0,1].some(u=>[-1,0,1].some(v=>
+            Math.abs(city.groundHeightAt(x+u*w/2,z+v*d/2))>0.25))) continue;
+          if ((CBZ.colliders || []).some(c=>c.maxX>x-w/2-3 && c.minX<x+w/2+3 && c.maxZ>z-d/2-4 && c.minZ<z+d/2+4)) continue;
+          lot={cx:x,cz:z,w:w+10,d:d+12,side:z<city.center.z?1:0};
+          break;
+        }
+      }
+      if (!lot) return;
+      Object.assign(lot,{i:100+i,j:100,district:0,outskirtsId:"outer_"+i,streetAddress:address,kind:price?"home":style});
+      const {yard,side}=lot;
+      const x=yard?yard.x:lot.cx,z=yard?yard.z:lot.cz;
+      if (yard) { w=yard.w; d=yard.d; }
+      const door=doorInfo(x,z,w,d,side);
+      const dress={style:price?style:style==="bank"?"stone":"artdeco"};
+      const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,
+        {facade:"office",dress,stairs:price?false:undefined,retail:!price});
+      if (!b) return;
+      lot.building=b;
+      b.name=name; b.side=side; b.sign=color;
+      b.door={x:door.x+door.nx*1.6,z:door.z+door.nz*1.6,nx:door.nx,nz:door.nz};
+      if (price) {
+        lot.wealth=1;
+        b.home={id:lot.outskirtsId,name,price,tier:5,listed:true,owned:false,door:b.door,
+          floorY:0,beds:4,sqft:Math.round(w*d*st*10.76),blurb:name+" · Private estate with "+st+" furnished floors."};
+        if (CBZ.cityHouse) CBZ.cityHouse.furnish(b,lot);
+        CBZ.houseLot.dress(city.root,{...yard,verge,y:0.03,storeys:st,wealth:1,tier:"rich",lot});
+        city.homeLots.push(lot);
+      } else {
+        lot.chain=style==="casino" ? "royale" : "crown";
+        b.shop={kind:style,name,sign:color,storeys:st,retail:true,chain:lot.chain};
+        signAwning(b,side,w,d,color,name,style);
+        const counter=fitCounter(b,0,0,door.nz*(d/2-2.8),4.5,0.8);
+        b.lbox(counter.ccx,0.6,counter.ccz,counter.cw,1.2,counter.cd,0x574536,{solid:true});
+        b.vendorSpot={x:x+counter.ccx,z:z+counter.ccz+door.nz*1.2,face:Math.atan2(0,-door.nz)};
+        furnishShop(b,lot,door);
+        if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b,0,"shop",CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b,0):null,
+          {kind:style,name,counter:{x:counter.ccx,z:counter.ccz,w:counter.cw,d:counter.cd},door:b.localDoor,flags:{retail:true}});
+        furnishApartmentFloor(b,FH,i);
+        city.shopLots.push(lot);
+      }
+      occupied.push(lot); city.lots.push(lot);
+    });
+  };
+
   CBZ.cityBuildings = function (city) {
     const root = city.root, rng = city.rng;
     _lazyInteriors.length = 0;

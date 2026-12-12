@@ -1520,6 +1520,13 @@
       y: g && g.position ? g.position.y : 0, w: +b.w, d: +b.d, h: +b.h, storeys: b.storeys, fh: b.FH,
       color: b.wallColor, facade: b.facade, masonry: !!b.masonry, pattern: b.facadePattern, par: b.parapetH, grp: g, lot: lot || null };
   }
+  // Use the same distant shell as the streamed world until the full house loads.
+  CBZ.cityParcelPortrait = function(lot) {
+    const b=lot && lot.building;
+    if (!b || !BUILT.P || !CBZ.metroFabric?.housePortrait) return null;
+    const rec=builtFind(b.x ?? lot.cx,b.z ?? lot.cz);
+    return rec && rec.lot===lot && !rec.gone ? CBZ.metroFabric.housePortrait(BUILT.P,rec.slot) : null;
+  };
   function arenaLots(A) {
     let lots = A.lots || [];
     if (A.annex && Array.isArray(A.annex.lots) && A.annex.lots.length) lots = lots.concat(A.annex.lots);

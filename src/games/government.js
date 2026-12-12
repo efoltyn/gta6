@@ -647,6 +647,7 @@
     G.result = "win:gavel";
     knock();
     sayLines(V.speaker, ["Over the council's objection.", "So ordered. The rezoning stands."]);
+    if (CBZ.stocks?.policy) CBZ.stocks.policy("rezoning","Docklands rezoning");
     C.wallet.give(WIN_PAYOUT, "Docklands rezoning, chair's prerogative");
     setCooldown(); redrawBoard();
     if (CBZ.cityFeed) CBZ.cityFeed("The chair overrode the council on the Docklands rezoning. Two members walked out.", "#ff9a6a");
@@ -970,6 +971,7 @@
     after(1.6, function () { knock(); sayLines(V && V.speaker, ["Not under this cloud.", "The vote is postponed."]); });
   }
   function payWin() {
+    if (CBZ.stocks?.policy) CBZ.stocks.policy("rezoning","Docklands rezoning");
     C.wallet.give(WIN_PAYOUT, "Docklands rezoning, developer kickback");
     // a bill you carried on a clean majority while you hold the seat is the one
     // thing in this room that BUYS approval instead of spending it

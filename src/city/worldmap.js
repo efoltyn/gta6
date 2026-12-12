@@ -725,14 +725,14 @@
     const P = mc && mc.plan; if (!P) return true;
     const p = pad || 0;
     let hit = false;
-    CBZ.metroEach(mc, "bldgs", x - 1, x + 1, z - 1, z + 1, function (b) {
+    CBZ.metroEach(mc, "bldgs", x - p - 1, x + p + 1, z - p - 1, z + p + 1, function (b) {
       if (hit) return;
       const c = Math.cos(b.rot || 0), s = Math.sin(b.rot || 0), dx = x - b.x, dz = z - b.z;
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
       if (Math.abs(lx) <= b.w / 2 + p && Math.abs(lz) <= b.d / 2 + p) hit = true;
     });
     if (hit) return false;
-    CBZ.metroEach(mc, "streets", x - 1, x + 1, z - 1, z + 1, function (st) {
+    CBZ.metroEach(mc, "streets", x - p - 1, x + p + 1, z - p - 1, z + p + 1, function (st) {
       if (hit || !ptsOk(st.pts)) return;
       if (polyD(st.pts, x, z) < (st.w || 10) / 2 - 0.3 + p) hit = true;
     });

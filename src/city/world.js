@@ -47,6 +47,7 @@
 
   CBZ.buildCity = function (startX, startZ) {
     if (city) return city;
+    if (CBZ.cityPools) CBZ.cityPools.reset();
     // loading-meter checkpoints (systems/bootprogress.js) — AFTER the memo
     // guard: a cached call is free and must not report a build step.
     if (CBZ.bootStep) CBZ.bootStep("city:core");
@@ -811,6 +812,7 @@
     if (CBZ.cityWorldGeo) try { CBZ.cityWorldGeo(city); } catch (e) { console.error("[city worldgeo]", e); }
     // No procedural horizon/backdrop terrain is built. Elevation must be owned
     // by a reachable registered landmass and its shared ground-height oracle.
+    if (CBZ.cityOutskirts) CBZ.cityOutskirts(city);
     if (CBZ.bootStep) CBZ.bootStep("city:props");
     if (CBZ.cityProps) try { CBZ.cityProps(city); } catch (e) { console.error("[city props]", e); }
 

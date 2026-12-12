@@ -614,6 +614,17 @@
     if (T) consequences(kind, T, opts);
     if (verb && VERBS[verb].secret) secret(kind, T, opts);
     // the record, the count, the news
+    // Decrees (including taxes and curfews) already settled in statecraft.
+    if (order && CBZ.stocks?.policy) {
+      const events = {
+        war:["war","War declared"], peace:["war","Peace agreement",-1],
+        wall:["wall","Border construction"], crackdown:["crackdown","Crackdown"],
+        martial:["martial","Martial law"], surge:["police","Police surge"],
+        surveillance:["surveillance","Surveillance order"], nationalise:["nationalise","Nationalisation"],
+        communism:["communism","State takeover"], fascism:["fascism","Regime change"]
+      };
+      if (events[order]) CBZ.stocks.policy(...events[order]);
+    }
     const rec = record(kind, T, by, r, opts);
     return { ok: true, kind: kind, dG: r.dG, dI: r.dI, scandal: r.scandal, headline: rec.headline || null, record: rec };
   }
@@ -1006,6 +1017,8 @@
   function lawEffects(b) {
     const s = S(), rec = seatRec();
     const sz = b.size / 0.2;
+    // Both a signature and a successful override reach lawEffects exactly once.
+    if (CBZ.stocks?.policy) CBZ.stocks.policy(b.dim,b.name,b.dir*sz);
     if (b.dim === "military") { s.inst.army.pay = clamp(s.inst.army.pay + 0.06 * b.dir * sz, 0.6, 1.8); if (rec) rec.treasury = Math.max(0, (rec.treasury || 0) - (b.dir > 0 ? 12000 : -8000)); }
     if (b.dim === "police") { s.inst.police.pay = clamp(s.inst.police.pay + 0.06 * b.dir * sz, 0.6, 1.8); if (rec) rec.treasury = Math.max(0, (rec.treasury || 0) - (b.dir > 0 ? 8000 : -5000)); }
     if (b.dim === "surveillance" && b.dir > 0) { instDelta("cia", 5); instDelta("fbi", 4); }

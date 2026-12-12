@@ -457,6 +457,7 @@
   }
 
   // is (x,z) over open water? (outside every walkable land mass)
+  let pool = null, poolExit = null;
   function waterAt(A, x, z) {
     // THE ISLAND: "water" is not a coastline test at all — the sea LEVEL moves
     // (CBZ.waterSurgeSet), so the only honest question is whether there is
@@ -553,7 +554,7 @@
   // 0..1 body submergence at a feet position. Prefers the shared field if a
   // neighbour has published one; the inline form is the same definition.
   function submergenceAt(x, y, z, surf) {
-    if (CBZ.waterSubmergenceAt) {
+    if (!pool && CBZ.waterSubmergenceAt) {
       const s = +CBZ.waterSubmergenceAt(x, y, z, BODY_H);
       if (Number.isFinite(s)) return clamp01(s);
     }
@@ -928,7 +929,8 @@
     /* The splash is the body's own mass at its real speed into the water,
        through the one door: a step off the quay barely dimples the surface,
        a fall off a bridge opens a cavity, throws a sheet and spreads rings. */
-    if (CBZ.waterHit) {
+    if (pool) CBZ.cityPools.ripple(pool,P.pos.x,P.pos.z,Math.min(.48,.26+fall*.018));
+    else if (CBZ.waterHit) {
       const hs = Math.hypot(hvx || 0, hvz || 0);
       CBZ.waterHit(P.pos.x, P.pos.y, P.pos.z, {
         kind: "body", mass: 78, speed: Math.max(2.2, Math.hypot(fall, hs)),
@@ -958,7 +960,7 @@
     // The island says nothing. In survival the water arriving IS the message
     // (SHOW DON'T TELL) — the splash, the shake and the breath bar are the
     // whole readout, and a line of prose over a tsunami is noise.
-    if (!survOn() && CBZ.city && CBZ.city.note) CBZ.city.note("In the drink, swim to the seawall before you tire out", 2.6);
+    if (!pool && !survOn() && CBZ.city && CBZ.city.note) CBZ.city.note("In the drink, swim to the seawall before you tire out", 2.6);
   }
 
   function exitWater(P, spot) {
@@ -972,7 +974,9 @@
     if (CBZ.playerChar) CBZ.playerChar.swimming = false;
     // hauling out drags a sheet of water up with you — same bus, a body
     // leaving slowly rather than a body arriving fast.
-    if (CBZ.waterHit) CBZ.waterHit(P.pos.x, P.pos.y, P.pos.z, { kind: "body", mass: 78, speed: 1.6, src: P });
+    if (pool) CBZ.cityPools.ripple(pool,P.pos.x,P.pos.z,.17);
+    else if (CBZ.waterHit) CBZ.waterHit(P.pos.x, P.pos.y, P.pos.z, { kind: "body", mass: 78, speed: 1.6, src: P });
+    pool=null; poolExit=null;
     if (spot) {
       P.pos.x = spot.x; P.pos.z = spot.z;
       // A spot that carries its own height is a BOAT deck (climbSpot's boat
@@ -1009,14 +1013,20 @@
   // module's main pass ever runs. Claim the entry a few metres early: bank the
   // impact speed as plunge momentum, then zero the fall bookkeeping.
   CBZ.onUpdate(9.9, function () {
-    if (!v2On() || swimming) return;
     const A = arena(), P = CBZ.player;
+    // Physics resolves the ordinary solid deck each frame. Start that pass on
+    // this storey so a submerged swimmer never collides with the room below.
+    if (pool && P && P.pos && A && !A.surv && !P.dead && !P.driving &&
+        CBZ.cityPools.at(P.pos,pool)===pool) P.pos.y=pool.y;
+    if (!v2On() || swimming) return;
     if (!A || !P || A.minX == null || P.dead || P.driving || P._aircraft || P._doorArc || P._aquaticMount) return;
     if (P.grounded || (P.vy || 0) >= 0) return;
-    if (!waterAt(A, P.pos.x, P.pos.z)) return;
-    const surf = surfAt(P.pos.x, P.pos.z);
+    const basin=!A.surv && CBZ.cityPools && CBZ.cityPools.at(P.pos,null,1.25);
+    if (basin && basin.depth>=SWIM_DEPTH) pool=basin;
+    else if (!waterAt(A, P.pos.x, P.pos.z)) return;
+    const surf = pool ? pool.y : surfAt(P.pos.x, P.pos.z);
     if (P.pos.y - surf > FALL_GUARD) return;
-    if (bedDepthAt(P.pos.x, P.pos.z) < SWIM_DEPTH) return;   // too shallow to break a fall
+    if (!pool && bedDepthAt(P.pos.x, P.pos.z) < SWIM_DEPTH) return;   // too shallow to break a fall
     const fall = Math.max(-(P.vy || 0), P._fallPeak || 0);
     const step = Math.max(1e-3, (CBZ.feelDt != null ? CBZ.feelDt : 0.016));
     const hvx = (P.pos.x - px) / step, hvz = (P.pos.z - pz) / step;
@@ -1045,7 +1055,17 @@
       S.y = P.pos.y; S.vx = 0; S.vz = 0; S.vy = 0;
       return;
     }
-    if (!v2On()) { legacyStep(A, P, dt); return; }
+    if (pool && pool.kind==="yacht" && swimming && Math.hypot(P.pos.x-px,P.pos.z-pz)<2) {
+      const shift=CBZ.cityPools.carry(pool,px,pz);
+      if (shift) {
+        px+=shift.dx; pz+=shift.dz; S.y+=shift.dy;
+        P.pos.x+=shift.dx; P.pos.z+=shift.dz; P.pos.y+=shift.dy;
+      }
+    }
+    const basin=!A.surv && CBZ.cityPools ? CBZ.cityPools.at(P.pos,pool) : null;
+    if (pool && basin!==pool && swimming) exitWater(P,null);
+    pool=basin;
+    if (!pool && !v2On()) { legacyStep(A, P, dt); return; }
     v2Step(A, P, dt);
   });
 
@@ -1119,6 +1139,7 @@
   CBZ.citySwimBleeding = function () { return !!chumH; };
 
   function bail(P, dt) {
+    pool=null; poolExit=null;
     if (swimming) {
       swimming = false;
       if (P) { P._swim = false; S.vx = S.vz = S.vy = 0; }
@@ -1152,14 +1173,14 @@
     if (!(fdt > 0)) fdt = dt;
     fdt = Math.min(0.1, Math.max(0.0005, fdt));
 
-    const overWater = waterAt(A, P.pos.x, P.pos.z);
-    const surf = surfAt(P.pos.x, P.pos.z);
-    let bed = bedDepthAt(P.pos.x, P.pos.z);
+    const overWater = !!pool || waterAt(A, P.pos.x, P.pos.z);
+    const surf = pool ? pool.y : surfAt(P.pos.x, P.pos.z);
+    let bed = pool ? pool.depth : bedDepthAt(P.pos.x, P.pos.z);
     // A BUILT FLOOR UNDER THE WATER (a slipway's ramp, a mole's steps, a
     // flooded deck or room) is the bed where it stands: you get your feet on
     // it and you cannot dive through it. The shelf and bathymetry above know
     // only the sea floor.
-    if (CBZ.builtTopAt) {
+    if (!pool && CBZ.builtTopAt) {
       const bt = CBZ.builtTopAt(P.pos.x, P.pos.z, surf - 0.45);
       if (bt > -Infinity && surf - bt < bed) bed = Math.max(0, surf - bt);
     }
@@ -1168,7 +1189,7 @@
     // The wade test is measured against the LIVE surface at your feet (the
     // same swell the shader displaces), not a flat absolute height blind to
     // every wave rolling under you.
-    const inWater = overWater && P.pos.y <= surf + WADE_ABOVE && !onFloatingDeck() && !(!swimming && onBuiltDeck(P, surf));
+    const inWater = pool || (overWater && P.pos.y <= surf + WADE_ABOVE && !onFloatingDeck() && !(!swimming && onBuiltDeck(P, surf)));
     if (!inWater) {
       if (swimming) exitWater(P, null);
       else { S.sub = 0; S.headUnder = false; hidePrompt(); }
@@ -1226,7 +1247,7 @@
     let want = (hard ? SWIM_SPEED_FAST : SWIM_SPEED) * swimFactor;
     // swimming into the waves is slower: every crest pushes you back and you
     // spend strokes climbing it (up to a third of your pace in a 1.5 m sea)
-    if (stepLen > 1e-4 && typeof CBZ.waterSeaState === "function") {
+    if (!pool && stepLen > 1e-4 && typeof CBZ.waterSeaState === "function") {
       const ss = CBZ.waterSeaState();
       if (ss && ss.windDir) {
         const into = -((stepX / stepLen) * (+ss.windDir.x || 0) + (stepZ / stepLen) * (+ss.windDir.z || 0));
@@ -1241,7 +1262,7 @@
     const amax = SWIM_ACCEL * fdt * (1 - 0.65 * (S.torrent || 0));
     if (dm > amax && dm > 1e-6) { dvx *= amax / dm; dvz *= amax / dm; }
     S.vx += dvx; S.vz += dvz;
-    torrent(P, fdt);
+    if (pool) S.torrent=0; else torrent(P, fdt);
 
     // 3. Position from OUR velocity, anchored at the pre-input spot, then a
     //    real wall resolve so the seawall/hull still stops you.
@@ -1252,11 +1273,14 @@
     // water. waterfield removes any shoreward component near land, so it can
     // drift a swimmer along a beach but never conveyor-belt them through it.
     const cx0 = P.pos.x, cz0 = P.pos.z;
-    applyCurrent(P, fdt);
+    if (!pool) applyCurrent(P, fdt);
     const carX = P.pos.x - cx0, carZ = P.pos.z - cz0;      // what the water did
-    if (CBZ.collideSlide) CBZ.collideSlide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
-    else if (CBZ.collide) CBZ.collide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
-    if (CBZ.marineSwimmerCollide) CBZ.marineSwimmerCollide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
+    if (pool) poolExit=CBZ.cityPools.edge(pool,P.pos);
+    else {
+      if (CBZ.collideSlide) CBZ.collideSlide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
+      else if (CBZ.collide) CBZ.collide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
+      if (CBZ.marineSwimmerCollide) CBZ.marineSwimmerCollide(P.pos, P.radius || 0.55, S.y + 0.25, S.y + BODY_H);
+    }
     // If a wall ate the step, the velocity has to lose it too — otherwise you
     // build up a spring against the seawall and shoot off when you slide free.
     // The water's own carry is not your velocity: it is re-applied each frame.
@@ -1318,7 +1342,7 @@
     breathStep(P, surf, dt);
     tireStep(P, dt, hard);
     climbStep(A, P, dt, sub);
-    chumStep(P, dt, sub);
+    if (!pool) chumStep(P, dt, sub); else chumStop();
     publish(P);
   }
 
@@ -1329,7 +1353,7 @@
     // The world has no submerged geometry, and mean sea level sits ~0.5m below
     // the beach ramp, so crossing the waterline is a real step down. Ease the
     // feet onto the shelf over ~0.25s instead of teleporting them there.
-    const targetY = Math.min(P.pos.y, Math.max(bedY, surf - BODY_H));
+    const targetY = pool ? bedY : Math.min(P.pos.y, Math.max(bedY, surf - BODY_H));
     const sub = submergenceAt(P.pos.x, targetY, P.pos.z, surf);
     S.sub = sub;
     const swimFactor = Math.min(1, sub / SWIM_BLEND);
@@ -1350,7 +1374,7 @@
     px = P.pos.x; pz = P.pos.z;
     // Thigh-deep against a harbour wall is still "in the drink" — the
     // synthesised shelf must never be the reason you cannot haul yourself out.
-    if (sub > 0.25) climbStep(A, P, dt, 0);
+    if (!pool && sub > 0.25) climbStep(A, P, dt, 0);
     else { climbPress = false; hidePrompt(); }
     publish(P);
   }
@@ -1381,10 +1405,11 @@
      `body` is still the right vocabulary because what it wants to draw is a
      small crown and a ring, not a bullet's spike. */
   function strokeSplash(P, surf, sub) {
-    if (!S.beat || !CBZ.waterHit) return;
+    if (!S.beat || (!pool && !CBZ.waterHit)) return;
     // A hand only breaks the surface if the body is AT the surface. Underwater
     // the same stroke is silent, which is the whole point of being under.
     if (sub > 0.95 || S.headUnder) return;
+    if (pool) { CBZ.cityPools.ripple(pool,P.pos.x,P.pos.z,.14); return; }
     P._swimBeat = true;                     // the wake sweep puts the arm's rings in
     const hard = S.mood < 0.5;              // gliding crawl, not sculling
     CBZ.waterHit(P.pos.x, surf, P.pos.z, {
@@ -1463,7 +1488,7 @@
 
   // ---- the way out ---------------------------------------------------------
   function climbStep(A, P, dt, sub) {
-    const spot = climbSpot(A, P.pos.x, P.pos.z, 4.6);
+    const spot = pool ? poolExit : climbSpot(A, P.pos.x, P.pos.z, 4.6);
     if (!spot) { climbPress = false; climbVerb = ""; hidePrompt(); return; }
     // Only offer (and consume) the haul-out at the surface: deep under a quay
     // the Space press belongs to the ascent. The margin clears the buoyancy
@@ -1538,7 +1563,7 @@
     poseSwimmer(P, P.speed || 0);
     legacyAir(P, dt);
 
-    const spot = climbSpot(A, P.pos.x, P.pos.z, 4.6);
+    const spot = pool ? poolExit : climbSpot(A, P.pos.x, P.pos.z, 4.6);
     if (spot) {
       legacyHintT -= dt;
       if (legacyHintT <= 0 && !survOn() && CBZ.city && CBZ.city.note) { legacyHintT = 1.6; CBZ.city.note("[Space] climb out", 1.4); }
@@ -1584,6 +1609,8 @@
     climb: false, climbVerb: "",
   };
   function publish(P) {
+    if (CBZ.cityPools) CBZ.cityPools.occupy(pool);
+    _state.pool = pool ? pool.kind : null;
     _state.swimming = swimming;
     _state.submergence = S.sub;
     _state.breath = CFG.WATER_BREATH === false
@@ -1680,14 +1707,15 @@
   }
   CBZ.waterBubbles = function (x, y, z, n, r) {
     if (!(n > 0) || !Number.isFinite(x + y + z)) return 0;
-    const surf = surfAt(x, z);
+    const basin=pool && CBZ.cityPools.at({x,y,z},pool)===pool ? pool : null;
+    const surf = basin ? basin.y : surfAt(x,z);
     if (y > surf - 0.15) return 0;                    // air only goes up from under water
     let made = 0;
     for (let i = 0; i < n && bubbles.length < BUB_MAX; i++) {
       const rr = Math.max(0.0015, (r || 0.004) * (0.45 + Math.random() * 1.1));
       bubbles.push({
         x: x + (Math.random() - 0.5) * 0.12, y: y + (Math.random() - 0.5) * 0.08, z: z + (Math.random() - 0.5) * 0.12,
-        r0: rr, d0: Math.max(0, surf - y), r: rr, ph: Math.random() * 6.283, age: 0,
+        basin, r0: rr, d0: Math.max(0, surf - y), r: rr, ph: Math.random() * 6.283, age: 0,
       });
       made++;
     }
@@ -1701,7 +1729,7 @@
     for (let i = bubbles.length - 1; i >= 0; i--) {
       const b = bubbles[i];
       b.age += dt;
-      const surf = surfAt(b.x, b.z), depth = Math.max(0, surf - b.y);
+      const surf = b.basin ? b.basin.y : surfAt(b.x, b.z), depth = Math.max(0, surf - b.y);
       // the air swells as the water above it thins
       b.r = b.r0 * Math.cbrt((101 + 10 * b.d0) / (101 + 10 * depth));
       b.y += bubRise(b.r) * dt;
@@ -1709,7 +1737,7 @@
       const wob = Math.min(0.02, b.r * 0.8);
       b.x += Math.sin(b.ph) * wob * dt * 6; b.z += Math.cos(b.ph * 1.3) * wob * dt * 6;
       if (b.y >= surf - b.r || b.age > 40) {
-        if (b.r > 0.004 && CBZ.waterRippleAt) { try { CBZ.waterRippleAt(b.x, b.z, Math.min(0.6, b.r * 12)); } catch (e) {} }
+        if (!b.basin && b.r > 0.004 && CBZ.waterRippleAt) { try { CBZ.waterRippleAt(b.x, b.z, Math.min(0.6, b.r * 12)); } catch (e) {} }
         bubbles.splice(i, 1);
         continue;
       }
@@ -1726,7 +1754,7 @@
   CBZ.onUpdate(46.0, function (dt) {
     const P = CBZ.player;
     if (!swimming || !P || P.dead || !P.pos || !(dt > 0)) return;
-    const mouthY = P.pos.y + EYE_H - 0.08, surf = surfAt(P.pos.x, P.pos.z);
+    const mouthY = P.pos.y + EYE_H - 0.08, surf = pool ? pool.y : surfAt(P.pos.x, P.pos.z);
     if (mouthY > surf - 0.25) return;
     exhaleT -= dt * (S.diving ? 1.6 : 1);
     if (exhaleT > 0) return;

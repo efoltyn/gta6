@@ -122,7 +122,7 @@
         }
       : function (g) { return paint(g, w, h); };
     let t;
-    if (CBZ.lazyCanvasTexture) {
+    if (key !== "screens" && CBZ.lazyCanvasTexture) {
       // painted the first frame it is drawn (a closed office costs no canvas)
       // (a painter is a generator: the island's sliced upload paints it a
       // pass at a time, core/fxwarm.js uploadSteps; a draw paints it whole)
@@ -134,7 +134,7 @@
       const it = runPaint(g);
       if (it && typeof it.next === "function") while (!it.next().done) {}
       t = new THREE.CanvasTexture(cv);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
+      if (key !== "screens" && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t);
     }
     if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
     if (THREE.SRGBColorSpace != null) t.colorSpace = THREE.SRGBColorSpace;
@@ -259,7 +259,7 @@
   }
 
   // SCREENS: one atlas, six 512x320 slots. The Executive's story is a market
-  // crash, so the trading terminal shows one (red candles falling off a cliff).
+  // crash, shown on the same price history as the phone.
   const SLOT_W = 512, SLOT_H = 320, ATLAS_C = 3, ATLAS_R = 2;
   function slotUV(i) {
     const c = i % ATLAS_C, r = (i / ATLAS_C) | 0;
@@ -267,124 +267,68 @@
     return { u0: (c * SLOT_W + pad) / Wt, u1: ((c + 1) * SLOT_W - pad) / Wt,
              v1: 1 - (r * SLOT_H + pad) / Ht, v0: 1 - ((r + 1) * SLOT_H - pad) / Ht };
   }
+  const UP = "#45e3aa", DN = "#ff687b";
   function screenAtlas() {
-    return canvasTex("screens", SLOT_W * ATLAS_C, SLOT_H * ATLAS_R, function* (g) {
-      const slots = [paintCandles, paintHeatmap, paintWatchlist, paintInbox, paintBoardroom, paintLiftIndicator];
-      for (let i = 0; i < slots.length; i++) {
-        const c = i % ATLAS_C, r = (i / ATLAS_C) | 0;
-        g.save(); g.translate(c * SLOT_W, r * SLOT_H);
-        g.beginPath(); g.rect(0, 0, SLOT_W, SLOT_H); g.clip();
-        slots[i](g, SLOT_W, SLOT_H, rng(101 + i * 17));
-        g.restore();
-        yield 0;
-      }
+    return canvasTex("screens", SLOT_W * ATLAS_C, SLOT_H * ATLAS_R, function (g) {
+      [paintInbox, paintLiftIndicator].forEach(function (paint,i) {
+        g.save(); g.translate(i*2*SLOT_W,SLOT_H);
+        paint(g,SLOT_W,SLOT_H,rng(152+i*34)); g.restore();
+      });
+      drawExchange(g, []);
     }, false);
   }
-  const UP = "#27b36a", DN = "#e04552", DIM = "#6f8296", GRID = "rgba(120,140,165,0.12)";
-  function termHeader(g, W, label, R) {
-    g.fillStyle = "#121a24"; g.fillRect(0, 0, W, 22);
-    g.fillStyle = "#8ea2b7"; g.font = "bold 12px Arial"; g.fillText(label, 8, 15);
-    for (let i = 0; i < 4; i++) { g.fillStyle = "#1d2835"; g.fillRect(W - 150 + i * 36, 5, 30, 12); }
-  }
-  function paintCandles(g, W, H, R) {
-    g.fillStyle = "#0a0e13"; g.fillRect(0, 0, W, H);
-    termHeader(g, W, "SPX   1D   CANDLES", R);
-    const x0 = 8, x1 = W - 58, y0 = 30, y1 = H - 64;
-    g.strokeStyle = GRID; g.lineWidth = 1;
-    for (let i = 0; i <= 6; i++) { const y = y0 + (y1 - y0) * i / 6; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
-    for (let i = 0; i <= 8; i++) { const x = x0 + (x1 - x0) * i / 8; g.beginPath(); g.moveTo(x, y0); g.lineTo(x, H - 8); g.stroke(); }
-    const N = 62, bars = [];
-    let p = 100;
-    for (let i = 0; i < N; i++) {
-      const crash = i > N - 13;
-      const drift = crash ? -(1.6 + R() * 2.8) : (R() - 0.42) * 1.8;
-      const o = p, c = p + drift, hi = Math.max(o, c) + R() * 1.2, lo = Math.min(o, c) - R() * (crash ? 2.2 : 1.2);
-      bars.push({ o: o, c: c, hi: hi, lo: lo, v: crash ? 0.55 + R() * 0.45 : 0.12 + R() * 0.3 });
-      p = c;
-    }
-    let mn = 1e9, mx = -1e9;
-    for (const b of bars) { mn = Math.min(mn, b.lo); mx = Math.max(mx, b.hi); }
-    const Y = function (v) { return y1 - (v - mn) / (mx - mn) * (y1 - y0); };
-    const bw = (x1 - x0) / N;
-    for (let i = 0; i < N; i++) {
-      const b = bars[i], x = x0 + i * bw + bw / 2, up = b.c >= b.o;
-      g.strokeStyle = up ? UP : DN; g.fillStyle = up ? UP : DN;
-      g.beginPath(); g.moveTo(x, Y(b.hi)); g.lineTo(x, Y(b.lo)); g.stroke();
-      const top = Y(Math.max(b.o, b.c)), bot = Y(Math.min(b.o, b.c));
-      g.fillRect(x - bw * 0.32, top, bw * 0.64, Math.max(1, bot - top));
-      g.globalAlpha = 0.5; g.fillRect(x - bw * 0.32, H - 10 - b.v * 44, bw * 0.64, b.v * 44); g.globalAlpha = 1;
-    }
-    // moving average
-    g.strokeStyle = "#d7a33a"; g.lineWidth = 1.4; g.beginPath();
-    for (let i = 0; i < N; i++) {
-      let s = 0, n = 0; for (let k = Math.max(0, i - 9); k <= i; k++) { s += bars[k].c; n++; }
-      const x = x0 + i * bw + bw / 2, y = Y(s / n); if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
-    }
-    g.stroke();
-    g.font = "11px Arial"; g.fillStyle = DIM;
-    for (let i = 0; i <= 6; i++) { const v = mx - (mx - mn) * i / 6; g.fillText((4200 + v * 9).toFixed(0), x1 + 6, y0 + (y1 - y0) * i / 6 + 4); }
-    const last = bars[N - 1].c;
-    g.fillStyle = DN; g.fillRect(x1 + 2, Y(last) - 8, 54, 16);
-    g.fillStyle = "#fff"; g.font = "bold 11px Arial"; g.fillText((4200 + last * 9).toFixed(0), x1 + 6, Y(last) + 4);
-  }
-  function paintHeatmap(g, W, H, R) {
-    g.fillStyle = "#07090c"; g.fillRect(0, 0, W, H);
-    termHeader(g, W, "SECTOR MAP   TODAY", R);
-    const TICK = ["NVX", "APLR", "MSFR", "AMZE", "GOOB", "METR", "TSLR", "JPMC", "XOMN", "UNHC", "VISA", "BRKX", "LLYN", "AVGR", "WMTS", "HDEP", "COST", "PEPC", "ABBV", "KOIN", "CRMX", "ORCL", "ADBX", "NFLQ"];
-    let ti = 0;
-    function cell(x, y, w, h, depth) {
-      if (depth > 0 && w * h > 5200) {
-        const f = 0.35 + R() * 0.3;
-        if (w > h) { cell(x, y, w * f, h, depth - 1); cell(x + w * f, y, w * (1 - f), h, depth - 1); }
-        else { cell(x, y, w, h * f, depth - 1); cell(x, y + h * f, w, h * (1 - f), depth - 1); }
-        return;
-      }
-      const ch = R() < 0.12 ? R() * 2.5 : -(0.5 + R() * 7.5);
-      const k = Math.min(1, Math.abs(ch) / 7);
-      g.fillStyle = ch >= 0 ? "rgb(" + (20 + k * 20 | 0) + "," + (70 + k * 90 | 0) + "," + (45 + k * 40 | 0) + ")"
-                            : "rgb(" + (70 + k * 150 | 0) + "," + (22 + k * 18 | 0) + "," + (28 + k * 22 | 0) + ")";
-      g.fillRect(x + 1, y + 1, w - 2, h - 2);
-      if (w > 44 && h > 26) {
-        g.fillStyle = "rgba(255,255,255,0.92)"; g.font = "bold " + (w > 110 && h > 60 ? 16 : 11) + "px Arial";
-        const t = TICK[ti++ % TICK.length];
-        g.fillText(t, x + 6, y + (h > 60 ? 22 : 16));
-        g.font = "11px Arial"; g.fillStyle = "rgba(255,255,255,0.75)";
-        g.fillText((ch >= 0 ? "+" : "") + ch.toFixed(2) + "%", x + 6, y + (h > 60 ? 38 : 28));
-      }
-    }
-    cell(0, 24, W, H - 24, 7);
-  }
-  function paintWatchlist(g, W, H, R) {
-    g.fillStyle = "#0b0f15"; g.fillRect(0, 0, W, H);
-    termHeader(g, W, "WATCHLIST   INDICES", R);
-    // index line with a filled area, falling off a ledge at the right
-    const cx0 = 8, cx1 = W - 8, cy0 = 30, cy1 = 128;
-    g.strokeStyle = GRID;
-    for (let i = 0; i <= 4; i++) { const y = cy0 + (cy1 - cy0) * i / 4; g.beginPath(); g.moveTo(cx0, y); g.lineTo(cx1, y); g.stroke(); }
-    const pts = []; let v = 0.35;
-    for (let i = 0; i <= 90; i++) { v += (i > 74 ? 0.035 + R() * 0.03 : (R() - 0.52) * 0.035); v = Math.max(0.05, Math.min(0.97, v)); pts.push(v); }
-    g.beginPath(); g.moveTo(cx0, cy1);
-    pts.forEach(function (p, i) { g.lineTo(cx0 + (cx1 - cx0) * i / 90, cy0 + p * (cy1 - cy0)); });
-    g.lineTo(cx1, cy1); g.closePath(); g.fillStyle = "rgba(224,69,82,0.18)"; g.fill();
-    g.beginPath();
-    pts.forEach(function (p, i) { const x = cx0 + (cx1 - cx0) * i / 90, y = cy0 + p * (cy1 - cy0); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-    g.strokeStyle = DN; g.lineWidth = 1.6; g.stroke();
-    const rows = ["SPX", "NDQ", "DJI", "RUT", "VIX", "TNX", "DXY", "GLD", "OIL", "BTC"];
-    g.font = "12px Arial";
-    for (let i = 0; i < rows.length; i++) {
-      const y = 150 + i * 16.5;
-      if (i & 1) { g.fillStyle = "rgba(255,255,255,0.03)"; g.fillRect(0, y - 12, W, 16.5); }
-      const up = rows[i] === "VIX" || rows[i] === "GLD" || rows[i] === "TNX";
-      const ch = (up ? 1 : -1) * (0.4 + R() * (rows[i] === "VIX" ? 38 : 6));
-      g.fillStyle = "#c9d5e2"; g.fillText(rows[i], 10, y);
-      g.fillStyle = DIM; g.fillText((100 + R() * 4900).toFixed(2), 120, y);
-      g.fillStyle = up ? UP : DN; g.fillText((ch > 0 ? "+" : "") + ch.toFixed(2) + "%", 250, y);
-      g.strokeStyle = up ? UP : DN; g.lineWidth = 1; g.beginPath();
-      let q = 0.5;
-      for (let s = 0; s < 24; s++) { q += (R() - (up ? 0.4 : 0.6)) * 0.25; q = Math.max(0, Math.min(1, q)); const x = 360 + s * 5.8, yy = y - 2 - q * 9; if (s) g.lineTo(x, yy); else g.moveTo(x, yy); }
-      g.stroke();
+  function drawExchange(g, tape) {
+    const W = SLOT_W, H = SLOT_H;
+    for (const slot of [0,1,2,4]) {
+      g.save(); g.translate(slot%3*W, Math.floor(slot/3)*H);
+      g.fillStyle="#0b1623"; g.fillRect(0,0,W,H);
+      g.font="bold 19px monospace"; g.fillStyle="#afc3d9";
+      g.fillText(["BIGGEST MOVE","MARKET MAP","WATCHLIST","","PORTFOLIO"][slot],18,30);
+      const rows = tape.slice();
+      if (slot!==4) rows.sort((a,b)=>Math.abs(b.change)-Math.abs(a.change));
+      if (slot===4) rows.sort((a,b)=>b.value-a.value);
+      if (!rows.length) g.fillText("Awaiting opening quotes",18,86);
+      rows.slice(0,slot===0 ? 1 : slot===1 ? 16 : 9).forEach(function(q,i) {
+        const color=q.change<0 ? DN : UP;
+        const pct=(q.change>0?"+":"")+q.change.toFixed(2)+"%";
+        const price="$"+q.price.toFixed(2);
+        if (slot===1) {
+          const x=12+i%4*123, y=48+Math.floor(i/4)*66;
+          g.fillStyle=q.change<0 ? "#772d42" : "#124b43"; g.fillRect(x,y,118,61);
+          g.fillStyle="#fff"; g.fillText(q.sym,x+10,y+23);
+          g.fillStyle=color; g.fillText(pct,x+10,y+48);
+        } else if (slot===0) {
+          g.fillStyle=color; g.font="bold 30px monospace";
+          g.fillText(q.sym+"  "+price+"  "+pct,18,78,W-36);
+          const a=q.history, lo=Math.min(...a), span=Math.max(...a)-lo;
+          g.strokeStyle=color; g.lineWidth=4; g.beginPath();
+          for(let j=0;j<Math.max(2,a.length);j++)
+            g.lineTo(18+j*(W-36)/Math.max(1,a.length-1),290-180*(span?(a[j]-lo)/span:0.5));
+          g.stroke();
+        } else {
+          const y=65+i*29;
+          g.fillStyle="#ecf5ff"; g.fillText(q.sym,18,y); g.fillText(price,123,y);
+          g.fillStyle=color; g.fillText(slot===4 ? "$"+Math.round(q.value).toLocaleString() : pct,300,y,194);
+        }
+      });
+      g.restore();
     }
   }
+  let lastScreen="", elapsed=0;
+  if (CBZ.onUpdate) CBZ.onUpdate(42.1,function(dt) {
+    const t=tex.screens;
+    if (!t || !t.image || !CBZ.stocks || !CBZ.stocks.tape || CBZ.game.mode!=="city") return;
+    elapsed+=dt;
+    if (elapsed<0.5) return;
+    elapsed=0;
+    const rows=CBZ.stocks.tape();
+    for (const row of rows) row.value=CBZ.stocks.position(row.sym).value;
+    const key=rows.map(q=>[q.sym,q.price,q.value,q.change,q.history.length].join("/")).join("|");
+    if (key===lastScreen) return;
+    const g=t.image.getContext("2d");
+    g.save(); g.scale(t.image.width/(SLOT_W*3),t.image.height/(SLOT_H*2));
+    drawExchange(g,rows); g.restore(); t.needsUpdate=true; lastScreen=key;
+  });
   function paintInbox(g, W, H, R) {
     g.fillStyle = "#1a212c"; g.fillRect(0, 0, W, H);
     g.fillStyle = "#121821"; g.fillRect(0, 0, 118, H);
@@ -399,24 +343,6 @@
       g.fillStyle = cols[i % cols.length]; g.fillRect(x, y, 170, h - 4);
       g.fillStyle = "rgba(255,255,255,0.55)"; g.fillRect(x + 8, y + 7, 60 + R() * 70, 5);
     }
-  }
-  function paintBoardroom(g, W, H, R) {
-    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, "#0e1a2b"); gr.addColorStop(1, "#070d17");
-    g.fillStyle = gr; g.fillRect(0, 0, W, H);
-    g.fillStyle = "rgba(255,255,255,0.8)"; g.font = "bold 18px Arial"; g.fillText("Q3 REVIEW", 22, 34);
-    g.fillStyle = "rgba(255,255,255,0.25)"; g.fillRect(22, 44, 140, 2);
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = "rgba(255,255,255,0.06)"; g.fillRect(22 + i * 160, 60, 146, 66);
-      g.fillStyle = i === 2 ? DN : "#4aa3ff"; g.font = "bold 22px Arial";
-      g.fillText(i === 2 ? "-31.4%" : (i ? "4.1B" : "212"), 32 + i * 160, 100);
-      g.fillStyle = "rgba(255,255,255,0.35)"; g.fillRect(32 + i * 160, 110, 70, 4);
-    }
-    const x0 = 22, x1 = W - 22, y0 = 148, y1 = H - 24;
-    g.strokeStyle = "rgba(255,255,255,0.08)";
-    for (let i = 0; i <= 4; i++) { const y = y0 + (y1 - y0) * i / 4; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.stroke(); }
-    g.beginPath(); let v = 0.7;
-    for (let i = 0; i <= 40; i++) { v -= (i > 30 ? -0.06 : 0.018) + (R() - 0.5) * 0.04; v = Math.max(0.05, Math.min(0.95, v)); const x = x0 + (x1 - x0) * i / 40, y = y0 + v * (y1 - y0); if (i) g.lineTo(x, y); else g.moveTo(x, y); }
-    g.strokeStyle = "#4aa3ff"; g.lineWidth = 2.2; g.stroke();
   }
   function paintLiftIndicator(g, W, H) {
     g.fillStyle = "#040404"; g.fillRect(0, 0, W, H);
@@ -1455,7 +1381,7 @@
     execDesk(K, 2.4, 1.0);
     solid(dsk.x, 0.39, dsk.z, 1.0, 0.78, 2.4);
     // THE TERMINAL (the read the owner likes): three monitors on the far half
-    // of the desk, the wings angled in to the chair. Candles, the sector map
+    // of the desk, the wings angled in to the chair. Biggest move, the market map
     // and the watchlist: it is the morning the market dies.
     const mons = [[-0.66, 1], [0, 0], [0.66, 2]];
     for (const m of mons) {

@@ -130,6 +130,11 @@
   // a new object (which would silently orphan that exported reference).
   const LISTINGS = Object.assign({}, BASE_LISTINGS);
   function syncListingsFromCorps() {
+    if (CBZ.cityCompanies) for (const firm of CBZ.cityCompanies.list()) {
+      const sym = firm.id.toUpperCase();
+      if (!LISTINGS[sym] || LISTINGS[sym].firm !== firm)
+        LISTINGS[sym] = { firm, sector: "reit" };
+    }
     if (!CBZ.corps || typeof CBZ.corps.list !== "function") return;
     for (const co of CBZ.corps.list()) {
       if (!LISTINGS[co.tickerSym]) LISTINGS[co.tickerSym] = { corpId: co.id, sector: co.sector };
@@ -204,6 +209,10 @@
   }
   function computeAnchor(co, sector) {
     const pe = PE_SECTOR[sector] || PE_SECTOR.default;
+    // Before the first close use opening capital instead of pricing every
+    // company at the same floor on zero hours of accumulated revenue.
+    if (!co.earningsHistory?.length && !co.revAcc && !co.costAcc && co.cash > 0)
+      return clampNum(ANCHOR_FLOOR, ANCHOR_CAP, round2(co.cash / (co.sharesOutstanding || 1) * pe * ANCHOR_MULT));
     const eps = dailyEPS(co);
     return clampNum(ANCHOR_FLOOR, ANCHOR_CAP, pe * eps * ANCHOR_MULT);
   }
@@ -211,13 +220,12 @@
   // ---- the hourly price-formation pass, one listing at a time -------------
   function stepListing(sym) {
     const meta = LISTINGS[sym];
-    const co = (CBZ.corps && CBZ.corps.get) ? CBZ.corps.get(meta.corpId) : null;
-    // lazy: wait for the corp to be ACTIVE (E7: outlet-based cos flip this
-    // once they claim real lots; the 3 no-outlet specials + any player IPO
-    // are active immediately — see sim/corporations.js's `co.active`).
-    if (!co || !co.active) return;
-
-    const anchor = computeAnchor(co, meta.sector);
+    const co = meta.firm || (CBZ.corps && CBZ.corps.get(meta.corpId));
+    if (!co || (!meta.firm && !co.active)) return;
+    // Local firms price their property and cash directly, without the earnings cap.
+    const anchor = meta.firm
+      ? clampNum(ANCHOR_FLOOR, PRICE_CAP, round2(CBZ.cityCompanies.valueOf(co) / 10000))
+      : computeAnchor(co, meta.sector);
     let st = g.stocks.list[sym];
     if (!st) {
       // first appearance on the exchange: list AT fair value (day one of
@@ -238,8 +246,17 @@
     const raw = st.price * (1 + REVERT * (anchor / st.price - 1) + macroTerm + st.momentum);
     st.price = clampNum(PRICE_FLOOR, PRICE_CAP, raw);
     st.anchor = anchor;
+    if (st.event && --st.event.hours <= 0) st.event = null;
     st.history.push(st.price);
     if (st.history.length > HIST_CAP) st.history.shift();
+  }
+  function openListings() {
+    let changed = false;
+    for (const sym in LISTINGS) if (!g.stocks.list[sym]) {
+      stepListing(sym);
+      if (g.stocks.list[sym]) changed = true;
+    }
+    if (changed) updateIndex();
   }
   function tickAll() {
     ensureInit();
@@ -251,6 +268,7 @@
   CBZ.onUpdate(29.7, function (dt) {
     if (g.mode !== "city") return;
     ensureInit();
+    openListings();
     const S = g.stocks;
     S.hrAcc = (S.hrAcc || 0) + dt;
     while (S.hrAcc >= HOUR) {
@@ -274,8 +292,8 @@
     let sum = 0;
     for (const sym in g.stocks.list) {
       const st = g.stocks.list[sym], meta = LISTINGS[sym];
-      const co = (meta && CBZ.corps && CBZ.corps.get) ? CBZ.corps.get(meta.corpId) : null;
-      const shares = co ? co.sharesOutstanding : 0;
+      const co = (meta && !meta.firm && CBZ.corps && CBZ.corps.get) ? CBZ.corps.get(meta.corpId) : null;
+      const shares = meta && meta.firm ? 10000 : co ? co.sharesOutstanding : 0;
       if (shares > 0) sum += st.price * shares;
     }
     return sum;
@@ -327,6 +345,7 @@
     if (CBZ.regimes && CBZ.regimes.dividendsAllowed && !CBZ.regimes.dividendsAllowed()) return;
     for (const sym in LISTINGS) {
       const meta = LISTINGS[sym];
+      if (meta.firm) continue;
       const co = (CBZ.corps && CBZ.corps.get) ? CBZ.corps.get(meta.corpId) : null;
       if (!co || co.bankrupt || !co.earningsHistory || !co.earningsHistory.length) continue;
       const win = co.earningsHistory.slice(-ANCHOR_EPS_WINDOW);
@@ -359,30 +378,63 @@
     st.momentum += frac;
     return true;
   }
-  // ---- MARKET-WIDE CRASH: the "war/nationalization" class of external event
-  // at full scale — an IMMEDIATE multiplicative price collapse across every
-  // listing (shock() only nudges momentum, which the hourly tick applies far
-  // too slowly for a story beat). frac ∈ (0,1] = fraction of value destroyed
-  // (0.97 → prices keep 3%). Prices floor at PRICE_FLOOR, momentum is left
-  // deeply negative so the tape keeps reading red, the sparkline records the
-  // cliff, and the index re-marks instantly. Caller: THE EXECUTIVE's opening
-  // margin-call beat (city/origins.js, CBZ.CONFIG.EXEC_REAL_CRASH).
-  function crashAll(frac) {
+  // One print per affected listing. Market events reprice existing shares
+  // immediately, then normal hourly price formation resumes from that level.
+  function reprice(reason, move, crash) {
     ensureInit();
-    if (!isFinite(frac)) return false;
-    const f = Math.max(0, Math.min(1, frac));
-    let n = 0;
+    openListings();
+    let changed = false;
     for (const sym in g.stocks.list) {
-      const st = g.stocks.list[sym];
-      st.price = clampNum(PRICE_FLOOR, PRICE_CAP, round2(st.price * (1 - f)));
-      st.momentum = Math.min(st.momentum, -0.25);        // the tape stays red after the cliff
+      const st = g.stocks.list[sym], meta = LISTINGS[sym];
+      if (!meta) continue;
+      const fraction = move(sym, meta.sector);
+      if (!fraction || !Number.isFinite(fraction)) continue;
+      const old = st.price;
+      st.price = clampNum(PRICE_FLOOR, PRICE_CAP, round2(old * (1 + fraction)));
+      if (st.price === old) continue;
+      if (crash) st.momentum = Math.min(st.momentum, -0.25);
+      else st.momentum = clampNum(-0.05, 0.05, (st.price / old - 1) * 0.15);
       st.history.push(st.price);
       if (st.history.length > HIST_CAP) st.history.shift();
-      n++;
+      st.event = { reason, pct: round2((st.price / old - 1) * 100), hours: 24 };
+      changed = true;
     }
-    updateIndex();
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    return n > 0;
+    if (changed) {
+      updateIndex();
+      if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    }
+    return changed;
+  }
+  function crashAll(frac) {
+    return reprice("Market crash", () => -clampNum(0,1,frac), true);
+  }
+  // Game balance: percentage points per ordinary act. Negative directions
+  // reverse the exposure. Only enacted measures reach these handlers.
+  const POLICY = {
+    taxes:        { all:-2, luxury:-5, casino:-4, reit:-3 },
+    welfare:      { food:5, luxury:2, reit:1 },
+    military:     { guns:7, fuel:3, materials:2 },
+    police:       { guns:4, reit:2, casino:-2 },
+    liberty:      { casino:4, media:3, food:2 },
+    press:        { media:7 },
+    surveillance: { media:-4, guns:2 },
+    nation:       { luxury:-4, materials:-3, fuel:2 },
+    war:          { all:-3, guns:9, fuel:6, casino:-8, luxury:-7 },
+    rezoning:     { materials:8, reit:6 },
+    curfew:       { casino:-12, food:-5, fuel:-3, media:2 },
+    emergency:    { all:-4, food:3, luxury:-7 },
+    wall:         { materials:9, fuel:2 },
+    martial:      { all:-4, guns:5, casino:-10 },
+    crackdown:    { casino:-6, reit:2 },
+    nationalise:  { all:-9, reit:-14 },
+    communism:    { all:-12, reit:-18 },
+    fascism:      { media:-9, guns:6, luxury:-4 }
+  };
+  function policy(key, label, scale=1) {
+    const exposure = POLICY[key];
+    if (!exposure || !Number.isFinite(scale)) return false;
+    return reprice(label, (sym, sector) =>
+      clampNum(-0.2,0.2,(exposure[sector] ?? exposure.all ?? 0) * scale / 100));
   }
   // ---- GRANTED POSITIONS (the ipo() grant idiom, exposed): mint `shares` of
   // `sym` into the player's portfolio at the CURRENT price as cost basis — no
@@ -417,7 +469,7 @@
 
   // ---- reads ---------------------------------------------------------------
   function get(sym) { ensureInit(); return g.stocks.list[sym] || null; }
-  function list() { ensureInit(); const out = []; for (const s in g.stocks.list) out.push(g.stocks.list[s]); return out; }
+  function list() { ensureInit(); openListings(); const out = []; for (const s in g.stocks.list) out.push(g.stocks.list[s]); return out; }
   // quote(sym) -> the UI's data layer: price, anchor, a valuation hint, trend
   // arrow (off momentum, same threshold propMkt's own trend uses), sparkline.
   function quote(sym) {
@@ -463,6 +515,7 @@
     st.flowAcc = (st.flowAcc || 0) + cost;             // this hour's herdFlow input
 
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
     return { ok: true, shares: shares, price: st.price, cost: cost, fee: fee, total: total };
   }
   function sell(sym, shares) {
@@ -486,6 +539,7 @@
     st.flowAcc = (st.flowAcc || 0) - gross;
 
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
     return { ok: true, shares: shares, price: st.price, gross: gross, fee: fee, proceeds: proceeds };
   }
   function sellAll(sym) {
@@ -575,7 +629,7 @@
     const out = { v: 1, list: {}, portfolio: {}, basis: {}, hrAcc: g.stocks.hrAcc || 0, dayHrAcc: g.stocks.dayHrAcc || 0, index: g.stocks.index };
     for (const sym in g.stocks.list) {
       const st = g.stocks.list[sym];
-      out.list[sym] = { price: st.price, anchor: st.anchor, momentum: st.momentum, history: st.history.slice() };
+      out.list[sym] = { event: st.event && {...st.event}, price: st.price, anchor: st.anchor, momentum: st.momentum, history: st.history.slice() };
     }
     for (const sym in g.cityPortfolio) out.portfolio[sym] = g.cityPortfolio[sym];
     for (const sym in g.cityPortfolioBasis) out.basis[sym] = g.cityPortfolioBasis[sym];
@@ -585,15 +639,16 @@
     if (!obj || obj.v !== 1) return;
     reset();
     if (obj.list) for (const sym in obj.list) {
-      if (!LISTINGS[sym]) continue;   // unknown ticker (future save, older client) — skip, not crash
+      if (!LISTINGS[sym] && !/^CO[0-9]+$/.test(sym)) continue;   // unknown ticker (future save, older client) — skip, not crash
       const src = obj.list[sym];
       if (!src || !isFinite(src.price)) continue;
       g.stocks.list[sym] = {
         sym: sym,
         price: clampNum(PRICE_FLOOR, PRICE_CAP, +src.price),
-        anchor: isFinite(src.anchor) ? clampNum(ANCHOR_FLOOR, ANCHOR_CAP, +src.anchor) : +src.price,
+        anchor: isFinite(src.anchor) ? clampNum(ANCHOR_FLOOR, PRICE_CAP, +src.anchor) : +src.price,
         momentum: isFinite(src.momentum) ? +src.momentum : 0,
         vol: DEFAULT_VOL,
+        event: src.event && typeof src.event.reason === "string" && isFinite(src.event.pct) ? {...src.event} : null,
         history: Array.isArray(src.history) ? src.history.slice(-HIST_CAP) : [+src.price],
         flowAcc: 0,
       };
@@ -605,7 +660,23 @@
     if (obj.index && isFinite(obj.index.divisor)) g.stocks.index = { divisor: +obj.index.divisor, value: +obj.index.value || 100, nSyms: obj.index.nSyms || 0, trend: obj.index.trend || "flat" };
   }
 
+  function tape() {
+    return list().map(function (st) {
+      const meta = LISTINGS[st.sym];
+      const co = meta && (meta.firm || (CBZ.corps && CBZ.corps.get(meta.corpId)));
+      const first = st.history[0] || st.price;
+      return { sym: st.sym, name: co ? co.name : st.sym, price: st.price,
+        change: 100 * (st.price / first - 1), history: st.history, event: st.event,
+        ceo: meta && meta.firm ? co.owner && co.owner.name : co && CBZ.billionaires && CBZ.billionaires.ceoName(co.id) };
+    });
+  }
   CBZ.stocks = {
+    tape, policy,
+    leadershipLoss: function (sym, frac) {
+      ensureInit();
+      if (!sym || !LISTINGS[sym]) return false;
+      return reprice("CEO death", ticker => ticker === sym ? -frac : 0);
+    },
     LISTINGS: LISTINGS,
     PE_SECTOR: PE_SECTOR,
     get: get,

@@ -1591,6 +1591,10 @@
     const cam = CBZ.camera;
     if (!cam) return -1;
     cam.getWorldPosition(_eye);
+    if (CBZ.cityPools) {
+      const depth=CBZ.cityPools.eyeDepth(_eye);
+      if (depth>0) return depth;
+    }
     // the true surface at the eye's own x,z (world/water_spec.js's one query:
     // the drawn crest, the flood, the drawdown), and whether there is water there
     if (CBZ.waterSurfaceAt) {

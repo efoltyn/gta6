@@ -4023,11 +4023,16 @@
     if (poolMat) return poolMat;
     const U = CBZ.waterCommonUniforms();
     U.uPoolDepth = { value: 1.6 };
+    U.uPoolSize = { value:new THREE.Vector3() };
+    U.uSwimmer = { value:null };
+    U.uSwimmerPos = { value:new THREE.Vector3(0,0,-1) };
+    U.uPoolHit = { value: new THREE.Vector4(0,0,-100,0) };
     U.uPoolTile = { value: new THREE.Color(0x8fd8e6) };
     U.uPoolLine = { value: new THREE.Color(0x2c6f8a) };
     // still water: only the capillary rows, at a sheltered tenth of the wind
     U.uSeaMul.value.set(0, 0.12, 0, 1.4);
     const vs = [
+      "varying vec2 vBasin;",
       "varying vec3 vPW;",
       "varying vec3 vPN;",
       "varying vec4 vSeaP;",
@@ -4039,6 +4044,7 @@
       "    lp = instanceMatrix * lp; ln = instanceMatrix * ln;",
       "  #endif",
       "  vec4 wp = modelMatrix * lp;",
+      "  vBasin = position.xz;",
       "  vPW = wp.xyz;",
       "  vPN = normalize((modelMatrix * ln).xyz);",
       "  vSeaP = vec4(wp.xz, 1.0, 0.0);",
@@ -4050,9 +4056,14 @@
     const fs = [
       CBZ.waterFragmentDecl(),
       "uniform float uPoolDepth;",
+      "uniform vec4 uPoolHit;",
+      "uniform vec3 uPoolSize;",
+      "uniform sampler2D uSwimmer;",
+      "uniform vec3 uSwimmerPos;",
       "uniform vec3 uPoolTile;",
       "uniform vec3 uPoolLine;",
       "uniform sampler2D uCaustic;",
+      "varying vec2 vBasin;",
       "varying vec3 vPW;",
       "varying vec3 vPN;",
       "#include <fog_pars_fragment>",
@@ -4064,6 +4075,14 @@
       "  vec4 ws = cbzWaveSurf(p, uSeaTime, uSeaMul.xy, 30.0, 1.0, fp, st);",
       "  vec3 dtl = cbzDetail(p, uSeaTime, fp, normalize(uWindDir), 0.12);",
       "  vec3 N = normalize(vec3(-(ws.x + dtl.x), 1.0, -(ws.y + dtl.y)));",
+      // A damped circular wave packet, confined to this basin.
+      "  vec2 deltaP = p - uPoolHit.xy;",
+      "  float radiusP = length(deltaP);",
+      "  float ageP = max(0.0, uSeaTime - uPoolHit.z);",
+      "  float frontP = radiusP - ageP * 2.25;",
+      "  float amplitudeP = uPoolHit.w * exp(-ageP*1.45-frontP*frontP*1.8);",
+      "  N.xz += (deltaP / max(radiusP,0.05)) * amplitudeP * sin(frontP*21.0);",
+      "  N = normalize(N);",
       "  vec3 E = uKeyRad * max(uKeyDir.y, 0.0) + uSkyAmb;",
       // the basin's side band is the tank wall
       "  if (vPN.y < 0.5) {",
@@ -4083,6 +4102,22 @@
       "    float cosT = sqrt(max(0.0, 1.0 - (1.0 - dot(N, V) * dot(N, V)) / 1.7769));",
       "    vec3 Tr = exp(-(vec3(0.45, 0.09, 0.06) + 0.04) * uPoolDepth * (1.0 + 1.0 / max(cosT, 0.2)));",
       "    vec3 c = sh.rgb * sh.a + bed * (1.0 - sh.a) * (Tr / max(Tr.g, 0.001));",
+      "    if (uPoolSize.x>0.0) {",
+      "      vec2 sides=(vec2(0.5)-abs(vBasin))*uPoolSize.xy;",
+      "      float wall=uPoolSize.z>0.5 ? (0.5-length(vBasin))*uPoolSize.x : min(sides.x,sides.y);",
+      "      float edge=exp(-max(0.0,wall)*2.8);",
+      "      c *= mix(vec3(1.0,0.76,0.98),vec3(0.62,0.33,0.54),edge);",
+      "      c += vec3(0.16,0.24,0.27)*amplitudeP*max(0.0,cos(frontP*21.0));",
+      "    }",
+      "    if (uSwimmerPos.z > 0.0) {",
+      "      vec2 q = p + N.xz * 0.10 * uSwimmerPos.z;",
+      "      vec2 uvBody = (q - uSwimmerPos.xy) * vec2(1.0,-1.0)/3.4 + 0.5;",
+      "      if (all(greaterThan(uvBody,vec2(0.0))) && all(lessThan(uvBody,vec2(1.0)))) {",
+      "        vec4 body = texture2D(uSwimmer,uvBody);",
+      "        vec3 tint = body.rgb * vec3(0.51,0.83,0.94) + vec3(0.005,0.06,0.095);",
+      "        c = mix(c,tint,body.a * exp(-0.38*uSwimmerPos.z));",
+      "      }",
+      "    }",
       "    gl_FragColor = vec4(c, 1.0);",
       "  }",
       "  #include <tonemapping_fragment>",

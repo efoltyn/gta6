@@ -249,7 +249,10 @@
       const j = Math.floor(rng() * (i + 1));
       const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
     }
-    const nClaim = Math.max(1, Math.round(pool.length * spec.claimFrac));
+    // Named branches belong to their chain. Keep the seeded order for independents.
+    const branded = pool.filter(lot => lot.chain === spec.id);
+    if (branded.length) pool.sort((a,b) => Number(b.chain === spec.id) - Number(a.chain === spec.id));
+    const nClaim = Math.max(1, branded.length, Math.round(pool.length * spec.claimFrac));
     const districtOutlets = {};
     co.outlets = [];
     for (let i = 0; i < nClaim; i++) {

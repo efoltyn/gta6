@@ -4888,7 +4888,7 @@
         // lays them), but they are stone, so no lawn grows up through the treads
         for (const s of [-1, 1]) G.eg.rects.push({ minX: cx + (s > 0 ? 19 : -28), maxX: cx + (s > 0 ? 28 : -19), minZ: cz - 1, maxZ: cz + zFoot, y: YP });
         const pz0 = cz + 38, pz1 = cz + 88;
-        slab(root, cx, (pz0 + pz1) / 2, 17, pz1 - pz0, M.water, YM);
+        CBZ.cityPools.add(root,"reflecting",cx,YM,(pz0+pz1)/2,17,pz1-pz0,.48);
         for (const e of [[cx, pz0 - 0.2, 17.8, 0.4], [cx, pz1 + 0.2, 17.8, 0.4], [cx - 8.7, (pz0 + pz1) / 2, 0.4, pz1 - pz0], [cx + 8.7, (pz0 + pz1) / 2, 0.4, pz1 - pz0]]) {
           box(root, e[0], 0.2, e[1], e[2], 0.4, e[3], M.stoneD, { cast: false });
           G.eg.rects.push({ minX: e[0] - e[2] / 2, maxX: e[0] + e[2] / 2, minZ: e[1] - e[3] / 2, maxZ: e[1] + e[3] / 2, y: 0.4 });
@@ -5428,7 +5428,7 @@
         block(root, cx - 30, cz - 2, 20, 32, 1, M.adobe, 3, { facade: "brick", dress: { style: "adobe" } });
         block(root, cx + 46, cz - 2, 20, 32, 1, M.adobe, 2, { facade: "brick", dress: { style: "adobe" } });
         slab(root, cx + 8, cz - 2, 52, 32, M.paving, YS);
-        disc(root, cx + 8, cz - 2, 7, M.pool, YM, 20);
+        CBZ.cityPools.add(root,"courtyard",cx+8,YM,cz-2,14,14,2.4,true);
         // the airstrip, along the southern boundary
         slab(root, cx, cz + 74, 190, 22, M.asphalt, YG);           // z +63..+85
         const dash = [];
@@ -5483,7 +5483,7 @@
         block(root, cx - 48, cz - 28, 24, 18, 1, M.stoneD, 3, { facade: "office", glassKind: "clear", garageGround: true, dress: { style: "desertmod" } });
         // the infinity pool, cut into the TOP terrace (whose deck is at 1.8)
         // and finished with a marble lip at the terrace edge
-        slab(root, cx, cz + 2, 34, 12, M.pool, 1.84);
+        CBZ.cityPools.add(root,"infinity",cx,1.84,cz+2,34,12,2.6);
         box(root, cx, 1.9, cz + 9.2, 34, 0.2, 0.5, M.marble, { cast: false });
         helipad(root, cx + 58, cz + 44, 11);
         // a low glass/steel screen rather than a wall: the security here is

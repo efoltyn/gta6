@@ -1329,8 +1329,9 @@
       subtitle: displaySub,
       badge: badge,
       category: isLand ? "land" : rec.category === "residence" ? "homes" : "biz",
-      photo: zlPhotos.photo,
-      photoFallback: zlPhotos.photoFallback,
+      // A sequential parcel number is not an image identity across world seeds.
+      photo: badge === "HOME" || lot.outskirtsId ? null : zlPhotos.photo,
+      photoFallback: badge === "HOME" || lot.outskirtsId ? null : zlPhotos.photoFallback,
       price: price,
       owned: owned,
       isHome: isHome,
@@ -1356,7 +1357,7 @@
   }
   function zillowList(tab, sort) {
     tab = tab || "all";
-    sort = (sort === "desc" || sort === "asc") ? sort : null;
+    sort = (sort === "desc" || sort === "asc" || sort === "nearest") ? sort : null;
     const all = zillowAllItems(sort);
     let list;
     if (tab === "owned") list = all.filter(function (x) { return x.owned; });
@@ -1370,6 +1371,10 @@
       list.sort(function (a, b) { return (b.price - a.price) || (a.dist - b.dist); });
     } else if (sort === "asc") {
       list.sort(function (a, b) { return (a.price - b.price) || (a.dist - b.dist); });
+    } else if (sort === "nearest") {
+      const me = playerXZ();
+      const distance2 = it => (it.x - me.x) ** 2 + (it.z - me.z) ** 2;
+      list.sort((a, b) => distance2(a) - distance2(b) || a.price - b.price);
     } else {
       // Fallback default when called without an explicit sort mode
       const prio = function (x) {
@@ -1392,7 +1397,19 @@
         return (a.dist - b.dist) || (a.price - b.price);
       });
     }
-    return list.slice(0, 80);
+    // Keep the best match for the chosen sort per repeated floor plan.
+    // Owned addresses and unique ladder homes must always remain accessible.
+    const seen = new Set();
+    list = list.filter(function(item) {
+      if (item.owned || item.badge !== "HOME" || !item.rec || item.rec.homeListed) return true;
+      const lot = item.rec.lot, b = lot.building || {};
+      const plan = [item.rec.name, b.storeys, Math.round(b.w), Math.round(b.d),
+        item.beds, item.sqft, b.wallColor || b.farWall || b.sign].join("|");
+      if (seen.has(plan)) return false;
+      seen.add(plan);
+      return true;
+    });
+    return tab === "owned" ? list : list.slice(0, 80);
   }
   function findZillowItem(id) {
     if (!id) return null;

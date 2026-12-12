@@ -639,8 +639,8 @@
         const W = wallOf(r, head);
         const c = at(r, head, P.a, 0.14 + L / 2), cp = F.P(c.d, c.t);
         const bd = B.furn("bed", cp.x, cp.z, F.yaw(-W.dd, -W.dt), { len: L, wide: wide, tone: { linen: 0xe8e8ee, duvet: r.master ? look.linen : pick(FP.LINEN, 20 + idx), frame: tone.frame } });
-        // (propuse files a bed once; a rebuilt floor gets the record the first build kept)
-        if (bd && bd.beds && bd.beds[0]) r._bedRec = bd.beds[0];
+        // A rebuilt floor owns a fresh anchor. Never reattach to a retired bed.
+        r._bedRec = bd && bd.beds && bd.beds[0] || null;
         bedRec = r._bedRec || null;
         if (bedRec && r.master && H(salt, 22, 0x9E1) < 0.5 && !owned)
           B.person({ x: cp.x, z: cp.z, face: F.yaw(-W.dd, -W.dt), bed: bedRec, when: "night", opts: { resident: true } });

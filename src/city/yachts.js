@@ -307,7 +307,6 @@
     const pad = M.pad();
     const liner = M.liner(), wood = M.wood(), screen = M.screen(), warm = M.warm();
     const white = K.roleMat("yc-white", "paint", 0xf2f4f5);             // radomes, deck markings
-    const pool = K.sharedMat("yc-pool", 0x2f93b8, { emissive: 0x0b2631, ei: 0.20 });
     const bTier = Math.max(1, S.tiers - 1);
     const garageBayDepth = S.garage ? clamp(0.060 * L, 3.2, 6.6) : 0;
 
@@ -410,7 +409,6 @@
     const poolW = Math.min(HB * 0.9, L * 0.055), poolL = L * 0.055;
     const poolZ = S.supZ0[0] - poolL * 0.9;
     K.addBox(b, poolW + 0.5, 0.22, poolL + 0.5, 0, FB + 0.11, poolZ, teakDk);
-    K.addBox(b, poolW, 0.10, poolL, 0, FB + 0.20, poolZ, pool);
     // sun loungers: drawn as merged geometry, deliberately WITHOUT propuse
     // anchors — a propuse anchor is world-space and this deck sails away.
     for (let i = 0; i < 4; i++) {
@@ -755,6 +753,7 @@
     const root = K.finish(b, {
       width: S.beam, length: L, height: S.airDraft, wheelbase: L * 0.6,
     });
+    CBZ.cityPools.add(root,"yacht",0,FB+.245,poolZ,poolW,poolL,2.05);
     root.userData.yacht = { solve: S, pads: padded, doors: doors, stowed: stowed };
     return root;
   }

@@ -76,6 +76,13 @@
     box(T.d0 + RIM, T.d1 - RIM, T.l0, T.l0 + RIM, 0, RIM_H, COPING, SOLID);
     box(T.d0 + RIM, T.d1 - RIM, T.l1 - RIM, T.l1, 0, RIM_H, COPING, SOLID);
     box(T.d0 + RIM, T.d1 - RIM, T.l0 + RIM, T.l1 - RIM, 0.025, 0.06, TILE, { emissive: 0x1a6a8a, ei: 0.5, cast: false });
+    if (b.group && CBZ.cityPools) {
+      const tank = F.rect(T.d0+RIM,T.d1-RIM,T.l0+RIM,T.l1-RIM);
+      CBZ.cityPools.add(b.group,"indoor",(tank.x0+tank.x1)/2,y+WATER,(tank.z0+tank.z1)/2,
+        tank.x1-tank.x0,tank.z1-tank.z0,2.25);
+      const spa=F.pt(P.spa.d,P.spa.l);
+      CBZ.cityPools.add(b.group,"spa",spa.x,y+.78,spa.z,1.8,1.8,.78,true);
+    }
     // a strip of light over it, the read from across the street
     { const m = box(T.d0 + 1.5, T.d1 - 1.5, P.s0 - 0.25, P.s0 + 0.25, FH - 0.215, FH - 0.205, 0xeaf6ff, { emissive: 0xeaf6ff, ei: 0.4, cast: false }); void m; }
     // the changing rooms: walls, and a door into each
@@ -124,7 +131,7 @@
     f.bar(0, 1.2, R / 2 + 0.4, 1.12, 0.035, CHROME);
     f(R / 2 - 0.08, 0.5, 0.5, 0.06, 0.16, 0.24, 0x33373c); f(R / 2 - 0.045, 0.5, 0.5, 0.01, 0.06, 0.12, 0x8fe3d0, { glow: true });   // controls
     const p = f.P(0, 0); B.lamp(p.x, p.z, f.fy + 0.9, { r: 3.4, i: 0.45, color: 0x9adfe8 });
-    B.solid(p.x - R / 2, p.x + R / 2, p.z - R / 2, p.z + R / 2, f.fy, f.fy + 0.78);
+    if (!CBZ.cityPools) B.solid(p.x - R / 2, p.x + R / 2, p.z - R / 2, p.z + R / 2, f.fy, f.fy + 0.78);
   }
   /* A SAUNA CABIN: boarded walls and roof, a glass door, two tiers of bench,
      a stove with its stones, a pail and ladle, a dim light. Its front is +z;
@@ -259,7 +266,7 @@
       boxF(i0 + 1.2, i1 - 1.2, ll - 0.1, ll + 0.1, 0.06, 0.066, 0x14506a, { faces: 4 });
       for (const e of [i0 + 1.2, i1 - 1.2]) boxF(e - 0.1, e + 0.1, ll - 0.4, ll + 0.4, 0.06, 0.066, 0x14506a, { faces: 4 });
     }
-    boxF(i0, i1, j0, j1, WATER - 0.012, WATER, 0x9fdcec, { glass: true, faces: 4 });
+    if (!CBZ.cityPools) boxF(i0, i1, j0, j1, WATER - 0.012, WATER, 0x9fdcec, { glass: true, faces: 4 });
     // the coping's nosing and the waterline tile
     boxF(T.d0 - 0.03, T.d1 + 0.03, T.l0 - 0.03, T.l0 + 0.02, RIM_H - 0.05, RIM_H + 0.012, 0xf2efe8);
     boxF(T.d0 - 0.03, T.d1 + 0.03, T.l1 - 0.02, T.l1 + 0.03, RIM_H - 0.05, RIM_H + 0.012, 0xf2efe8);

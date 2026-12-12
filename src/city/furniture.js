@@ -480,7 +480,11 @@
       // register a BED. (hx,hz) = mattress centre -> pillow; drawnTop = the
       // mattress box's real top, which must equal the declared mattress top.
       bed: function (len, topY, kind, drawnTop) {
-        const bx = ox + x, bz = oz + z, by = y + oy;
+        // A diagonal metro shell turns the drawn furniture about its origin.
+        // Register in that same frame before propuse hashes the coordinates.
+        const angle = opts.frameYaw || 0, ca = Math.cos(angle), sa = Math.sin(angle);
+        const bx = ox + x*ca + z*sa, bz = oz - x*sa + z*ca, by = y + oy;
+        const hx = s*ca + c*sa, hz = c*ca - s*sa;
         if (opts.noAnchor) return null;
         if (drawnTop == null || Math.abs(drawnTop - topY) > EPS_CUSHION) led.mismatched++;
         // ...and when propuse has not parsed yet, the QUEUE. Every world/*
@@ -493,8 +497,8 @@
         // A queued anchor returns null (it registers at `load`), so `p.beds`
         // is unchanged for every caller that had one.
         const rec = CBZ.propRegisterBed
-          ? CBZ.propRegisterBed(bx, by, bz, s, c, len, topY + oy, kind, p.lot)
-          : (CBZ.roomBedAnchor ? CBZ.roomBedAnchor(bx, by, bz, s, c, len, topY + oy, kind, p.lot) : null);
+          ? CBZ.propRegisterBed(bx, by, bz, hx, hz, len, topY + oy, kind, p.lot)
+          : (CBZ.roomBedAnchor ? CBZ.roomBedAnchor(bx, by, bz, hx, hz, len, topY + oy, kind, p.lot) : null);
         led.beds++;
         if (rec) p.beds.push(rec);
         return rec;

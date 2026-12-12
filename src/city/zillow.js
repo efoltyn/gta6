@@ -80,7 +80,7 @@
 
   // base $ value by business trade (× storeys × location × noise, below)
   const COMMERCIAL_BASE = {
-    bank: 130000, jewelry: 72000, carlot: 68000, hospital: 88000, guns: 46000,
+    casino: 215000, bank: 130000, jewelry: 72000, carlot: 68000, hospital: 88000, guns: 46000,
     electronics: 40000, pharmacy: 36000, bar: 52000, security: 38000, realtor: 50000, gym: 30000,
     clothing: 28000, pawn: 25000, hardware: 22000, gas: 34000, food: 21000, barber: 17000,
   };
@@ -174,13 +174,55 @@
   }
 
   // ---- build the static registry once, memoised on the arena -----------------
+  CBZ.cityClearParcel = function (A, lots, landLots, cx, cz, w, d) {
+      const hw = w / 2 + 4, hd = d / 2 + 4;
+      if (CBZ.cityWaterAt) {
+        try {
+          for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+            if (CBZ.cityWaterAt(cx + sx * hw * 0.85, cz + sz * hd * 0.85)) return false;
+          }
+        } catch (e) {}
+      }
+      if (CBZ.floorAt) {
+        try {
+          const y0 = +CBZ.floorAt(cx, cz);
+          if (!isFinite(y0) || y0 < -0.5 || y0 > 35) return false;
+          for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+            const yc = +CBZ.floorAt(cx + p[0] * hw * 0.7, cz + p[1] * hd * 0.7);
+            if (!isFinite(yc) || Math.abs(yc - y0) > 1.6) return false;
+          }
+        } catch (e) {}
+      }
+      for (const r of A.roads || []) {
+        const rhx = r.vertical ? (r.w || 14) / 2 + 3 : (r.len || 100) / 2 + 3;
+        const rhz = r.vertical ? (r.len || 100) / 2 + 3 : (r.w || 14) / 2 + 3;
+        if (Math.abs(cx - r.x) < hw + rhx && Math.abs(cz - r.z) < hd + rhz) return false;
+      }
+      for (const r of A.regions || []) {
+        if (!r || r.kind !== "rect") continue;
+        if (r.biome === "airport" || r.biome === "military" || r.biome === "prison" || r.biome === "speedway") {
+          if (cx + hw > r.minX - 10 && cx - hw < r.maxX + 10 && cz + hd > r.minZ - 10 && cz - hd < r.maxZ + 10) return false;
+        }
+      }
+      for (const l of lots) {
+        if (Math.abs(cx - l.cx) < hw + (l.w || 24) / 2 + 3 && Math.abs(cz - l.cz) < hd + (l.d || 24) / 2 + 3) return false;
+      }
+      for (const l of landLots) {
+        if (Math.abs(cx - l.cx) < hw + l.w / 2 + 12 && Math.abs(cz - l.cz) < hd + l.d / 2 + 12) return false;
+      }
+      return true;
+    };
+
   function ensureRegistry() {
     const A = CBZ.city && CBZ.city.arena;
     if (!A) return null;
     if (A.realty) return A.realty;
 
     const center = A.center || { x: 0, z: 0 };
-    const lots = [].concat(A.lots || [], (A.annex && A.annex.lots) || []);
+    // Keep legacy parcel ids stable when the outskirts grow.
+    const mainland = A.lots || [];
+    const lots = [].concat(mainland.filter(l => !l.outskirtsId), (A.annex && A.annex.lots) || [],
+      mainland.filter(l => l.outskirtsId));
     let maxD = 1;
     for (const l of lots) { const d = Math.hypot((l.cx || 0) - center.x, (l.cz || 0) - center.z); if (d > maxD) maxD = d; }
 
@@ -242,7 +284,7 @@
       const num = (b && b.houseNumber) || (lot.address && lot.address.num) || (100 + (((lot.i | 0) * 17 + (lot.j | 0) * 7 + idx * 3) % 89) * 10);
       // the street its door is on (city/downtown_plan.js lot.address), else a name off the list
       const street = (lot.address && lot.address.street) || STREETS[(idx + (lot.i | 0)) % STREETS.length];
-      const addr = num + " " + street + (island ? ", Bay Island" : "");
+      const addr = lot.streetAddress || num + " " + street + (island ? ", Bay Island" : "");
 
       // ---- read buildings.js's owner stamp (may be ABSENT on annex lots) ------
       // EVERY building carries lot.building.owner = {type, id, name, buyable}.
@@ -262,7 +304,7 @@
         : category === "commercial" ? COM_FLAVOR[(rnd() * COM_FLAVOR.length) | 0] : "";
       const home = (b && b.home) || null;
       const rec = {
-        id: "p" + idx,
+        id: lot.outskirtsId || "p" + idx,
         lot, idx, district: island ? "island" : "downtown",
         kind, category, legal, base: value, value, name, address: addr,
         beds: (home && home.beds) || 0,
@@ -288,44 +330,7 @@
     // suburb parcels) so players can buy raw land and immediately build a hangar,
     // garage, helipad, or full compound with zero demolition needed.
     const landLots = [];
-    const landOk = function (cx, cz, w, d) {
-      const hw = w / 2 + 4, hd = d / 2 + 4;
-      if (CBZ.cityWaterAt) {
-        try {
-          for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
-            if (CBZ.cityWaterAt(cx + sx * hw * 0.85, cz + sz * hd * 0.85)) return false;
-          }
-        } catch (e) {}
-      }
-      if (CBZ.floorAt) {
-        try {
-          const y0 = +CBZ.floorAt(cx, cz);
-          if (!isFinite(y0) || y0 < -0.5 || y0 > 35) return false;
-          for (const p of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-            const yc = +CBZ.floorAt(cx + p[0] * hw * 0.7, cz + p[1] * hd * 0.7);
-            if (!isFinite(yc) || Math.abs(yc - y0) > 1.6) return false;
-          }
-        } catch (e) {}
-      }
-      for (const r of A.roads || []) {
-        const rhx = r.vertical ? (r.w || 14) / 2 + 3 : (r.len || 100) / 2 + 3;
-        const rhz = r.vertical ? (r.len || 100) / 2 + 3 : (r.w || 14) / 2 + 3;
-        if (Math.abs(cx - r.x) < hw + rhx && Math.abs(cz - r.z) < hd + rhz) return false;
-      }
-      for (const r of A.regions || []) {
-        if (!r || r.kind !== "rect") continue;
-        if (r.biome === "airport" || r.biome === "military" || r.biome === "prison" || r.biome === "speedway") {
-          if (cx + hw > r.minX - 10 && cx - hw < r.maxX + 10 && cz + hd > r.minZ - 10 && cz - hd < r.maxZ + 10) return false;
-        }
-      }
-      for (const l of lots) {
-        if (Math.abs(cx - l.cx) < hw + (l.w || 24) / 2 + 3 && Math.abs(cz - l.cz) < hd + (l.d || 24) / 2 + 3) return false;
-      }
-      for (const l of landLots) {
-        if (Math.abs(cx - l.cx) < hw + l.w / 2 + 12 && Math.abs(cz - l.cz) < hd + l.d / 2 + 12) return false;
-      }
-      return true;
-    };
+    const landOk = (cx,cz,w,d) => CBZ.cityClearParcel(A,lots,landLots,cx,cz,w,d);
     const addLandParcel = function (idKey, name, addr, cx, cz, w, d, price, blurb) {
       if (byId[idKey]) return;
       const lot = {

@@ -1140,7 +1140,7 @@
     function furn(name, x, z, yaw, o) {
       const F = CBZ.furnish;
       if (!F || typeof F[name] !== "function") return null;
-      const oo = { box: kitBox, ox: ox, oz: oz, lot: site.lot || null };
+      const oo = { box: kitBox, ox: ox, oz: oz, frameYaw: b.frameYaw || 0, lot: site.lot || null };
       // chairs and stools (and a desk's own chair, a table's ring) are loose
       if (!(o && o.loose === false)) oo.loose = looseHost();
       if (o) for (const k in o) if (oo[k] === undefined) oo[k] = o[k];
@@ -1473,6 +1473,7 @@
     if (!f.rect) { s.live[k] = { empty: true }; return false; }
     const t0 = performance.now();
     const B = makeBuilder(s, f);
+    const bedStart = (CBZ.propBeds || []).length;
     try {
       // only a program somebody wrote a fit-out for is fitted out: a state
       // room, a checkpoint or a vault keeps exactly what its owner drew.
@@ -1486,6 +1487,7 @@
     }
     const parent = s.b.group || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene;
     s.live[k] = B.finish(parent);
+    if (CBZ.propBeds) s.live[k].beds = CBZ.propBeds.slice(bedStart);
     // THE REAL ROOM IS BEHIND THE GLASS NOW: city/interiorlight.js stops
     // hanging its painted room-gradient in this storey's windows (it restores
     // them when the floor is freed), so from the street you see into THIS.
@@ -1540,6 +1542,7 @@
     if (!L) return;
     delete s.live[k];
     if (L.empty) return;
+    if (L.beds && CBZ.propUnregister) CBZ.propUnregister(L.beds);
     L.live = false;
     if (L.glowBox && CBZ.cityInteriorGlowHideBox) {
       const hb = L.glowBox;

@@ -252,6 +252,7 @@
     if (!co || co.stockMult == null) { if (co) { co.stockMult = 1; co._deaths = 0; } }
     const idn = (parseInt(String(co.id).replace(/^\D+/, ""), 10) || 0);
     const frac = 0.18 + (CBZ.hash01 ? CBZ.hash01(idn, (co._deaths || 0) + 20, 91007) : 0.5) * 0.22;   // 18–40%, varies per successive death
+    if (CBZ.stocks && CBZ.stocks.leadershipLoss) CBZ.stocks.leadershipLoss(co.id.toUpperCase(), frac);
     co._deaths = (co._deaths || 0) + 1;
     co.stockMult = Math.max(0.35, (co.stockMult || 1) * (1 - frac));
     co.cash = Math.round((co.cash || 0) * (1 - frac * 0.5));   // confidence run on the treasury

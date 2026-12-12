@@ -198,9 +198,9 @@
   CBZ.phoneBuildProp = function () { return build("tp"); };
 
   // ---------------------------------------------------------------- state
-  const ST = { open: false, app: "home",
-    scroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0, cams: 0 },
-    maxScroll: { news: 0, calls: 0, social: 0, zillow: 0, carvana: 0, cams: 0 },
+  const ST = { open: false, app: "home", tradeQty: 1,
+    scroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0 },
+    maxScroll: { news: 0, calls: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
@@ -233,6 +233,7 @@
     if (CBZ.keys) for (const k in CBZ.keys) CBZ.keys[k] = false;
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
     const Ap = A();
+    if (app && app !== ST.app) ST.toast = null;
     if (app) ST.app = app;
     if (ST.app !== "home" && Ap && Ap.markRead) Ap.markRead(ST.app);
     ST.dirty = true;
@@ -337,7 +338,7 @@
   }
   function goHome() { ST.app = "home"; ST.zSel = null; ST.cSel = null; ST.dirty = true; }
   function setApp(a) {
-    ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.dirty = true;
+    ST.toast = null; ST.app = a; ST.scroll[a] = 0; ST.zSel = null; ST.cSel = null; ST.dirty = true;
     const Ap = A(); if (Ap && Ap.markRead) Ap.markRead(a);
   }
   function showToast(msg, ok) {
@@ -489,6 +490,10 @@
       { id: "zillow", label: "Zillow", col: "#0f62fe", icon: iconZillow, n: 0 },
       { id: "carvana", label: "Carvana", col: "#00a8c6", icon: iconCarvana, n: 0 },
       { id: "cams", label: "Cams", col: "#172636", icon: iconCams, n: ownCams },
+      { id: "stocks", label: "Stocks", col: "#15333b", icon: function (x,y,s) {
+        ctx.strokeStyle = "#65efba"; ctx.lineWidth = 8; ctx.beginPath();
+        ctx.moveTo(x+18,y+85); ctx.lineTo(x+46,y+55); ctx.lineTo(x+65,y+67); ctx.lineTo(x+s-18,y+28); ctx.stroke();
+      }, n: 0 },
     ];
     const COLS = 3, S = 118, GAP = 34, x0 = (CW - S * COLS - GAP * (COLS - 1)) / 2, y0 = 320;
     tiles.forEach(function (t, i) {
@@ -748,6 +753,7 @@
     entry.img = null;
   }
   function clearThumbCache() {
+    portraits.clear();
     thumbCache.forEach(function (entry) { releaseThumbEntry(entry); });
     thumbCache.clear();
   }
@@ -877,6 +883,71 @@
     }
     ctx.restore();
   }
+  // Photograph only the parcel's own shell. No world streaming, teleport or
+  // scene reparenting. Cache by live group so a rebuilt home gets a new image.
+  const portraits = new Map();
+  function propertyPhoto(item) {
+    // A device losing its GL context should still allow access to the deed.
+    try { return renderProperty(item); }
+    catch (err) { return null; }
+  }
+  function renderProperty(item) {
+    const lot=item.rec && item.rec.lot, b=lot && lot.building;
+    if (!b || item.cleared || (item.badge !== "HOME" && !lot.outskirtsId)) return item.photo;
+    const renderer=CBZ.renderer, key=b.group || lot;
+    if (!renderer || !renderer.readRenderTargetPixels) return null;
+    if (portraits.has(key)) return portraits.get(key);
+    let model=null;
+    if (lot.metroHome && CBZ.metroFabric?.housePortrait) {
+      const m=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []).find(m=>m.id===lot.metro);
+      if (m) model=CBZ.metroFabric.housePortrait(m.plan,lot.metroIndex);
+    }
+    if (!lot.metroHome && !b.group && CBZ.cityParcelPortrait) model=CBZ.cityParcelPortrait(lot);
+    const root=model || b.group;
+    if (!root || !(b.w>0 && b.d>0)) return null;
+    const W=384,H=240, target=new THREE.WebGLRenderTarget(W,H);
+    const old=renderer.getRenderTarget(), visible=root.visible, auto=renderer.autoClear;
+    const scene=new THREE.Scene();
+    let canvas=null;
+    try {
+      target.texture.colorSpace=THREE.SRGBColorSpace;
+      scene.background=new THREE.Color(0xa8d5ef);
+      scene.add(new THREE.HemisphereLight(0xffffff,0xffe3cb,1.8));
+      const sun=new THREE.DirectionalLight(0xfff4df,2);
+      const door=b.door || {}, sign=lot.metroHome ? 1 : -1;
+      const nx=sign*(door.nx || 0), nz=sign*(door.nz || (nx ? 0 : -1));
+      sun.position.set(nx+nz,1.6,nz-nx); scene.add(sun);
+      const x=b.ox ?? b.x ?? lot.cx, z=b.oz ?? b.z ?? lot.cz, h=b.h || (b.storeys || 1)*3.2;
+      const span=Math.max((b.w+b.d*0.38)/1.6,(b.d+b.w*0.38)/1.6,h+Math.max(b.w,b.d)*0.22)*1.32;
+      const cam=new THREE.OrthographicCamera(-span*.8,span*.8,span/2,-span/2,.1,span*10);
+      cam.position.set(x+(nx+nz*.42)*span*3,h*.55+span*.58,z+(nz-nx*.42)*span*3);
+      cam.lookAt(x,h*.55,z); cam.updateMatrixWorld();
+      // City walls and windows can be merged into world-level batches.
+      // Frame the lot in place and clip the view just outside its footprint.
+      if (model) scene.add(model);
+      else {
+        const distance=cam.position.distanceTo(new THREE.Vector3(x,h*.55,z));
+        const depth=(Math.abs(nx)*b.w+Math.abs(nz)*b.d)*.52+
+          (Math.abs(nx)*b.d+Math.abs(nz)*b.w)*.21+h*.12+2;
+        cam.near=Math.max(.1,distance-depth); cam.far=distance+depth;
+        cam.updateProjectionMatrix();
+      }
+      root.visible=true;
+      renderer.autoClear=true; renderer.setRenderTarget(target); renderer.render(model ? scene : CBZ.scene,cam);
+      const pixels=new Uint8Array(W*H*4);
+      renderer.readRenderTargetPixels(target,0,0,W,H,pixels);
+      canvas=document.createElement("canvas"); canvas.width=W; canvas.height=H;
+      const c=canvas.getContext("2d"), img=c.createImageData(W,H);
+      for (let j=0;j<H;j++) img.data.set(pixels.subarray(j*W*4,(j+1)*W*4),(H-1-j)*W*4);
+      c.putImageData(img,0,0);
+      if (portraits.size>=12) portraits.delete(portraits.keys().next().value);
+      portraits.set(key,canvas);
+    } finally {
+      root.visible=visible; renderer.autoClear=auto; renderer.setRenderTarget(old); target.dispose();
+      if (model) model.traverse(o=>{ if (o.geometry) o.geometry.dispose(); });
+    }
+    return canvas;
+  }
   function drawThumbBox(x, y, w, h, r, url, fallbackUrl, b, isHero) {
     ctx.save();
     rr(x, y, w, h, r);
@@ -891,7 +962,7 @@
     }
     ctx.fillRect(x, y, w, h);
 
-    let entry = url ? requestThumb(url, fallbackUrl) : null;
+    let entry = url && url.getContext ? { state: "ok", img: url } : url ? requestThumb(url, fallbackUrl) : null;
     if ((!entry || (entry.state !== "ok" && entry.state !== "loading")) && fallbackUrl && fallbackUrl !== url) {
       entry = requestThumb(fallbackUrl);
     }
@@ -979,13 +1050,17 @@
       hit(x, y, tw, h, function () { onPick(t.id); });
     }
   }
-  function drawSortBar(cur, accent, onPick) {
+  function drawSortBar(cur, accent, onPick, distance) {
     const pad = 16, gap = 8, y = 216, h = 34;
-    const bw = Math.floor((CW - pad * 2 - gap) / 2);
-    const opts = [
+    const opts = distance ? [
+      { id: "desc", label: "Price ↓" },
+      { id: "asc", label: "Price ↑" },
+      { id: "nearest", label: "Nearest" },
+    ] : [
       { id: "desc", label: "Most Expensive ↓" },
       { id: "asc", label: "Least Expensive ↑" },
     ];
+    const bw = Math.floor((CW - pad * 2 - gap * (opts.length - 1)) / opts.length);
     for (let i = 0; i < opts.length; i++) {
       const o = opts[i], x = pad + i * (bw + gap), active = cur === o.id;
       ctx.fillStyle = active ? "rgba(255,255,255,.15)" : "rgba(255,255,255,.045)";
@@ -1033,6 +1108,66 @@
     { id: "all", label: "All" }, { id: "land", label: "Land" }, { id: "hangars", label: "Hangars" },
     { id: "homes", label: "Homes" }, { id: "biz", label: "Biz" }, { id: "owned", label: "Mine" },
   ];
+  function drawStocks() {
+    header("Stocks");
+    const market = CBZ.stocks, rows = [];
+    const tape = market && market.tape ? market.tape() : [];
+    // Keep row positions stable during taps. Show the local CEOs first.
+    tape.sort((a,b)=>Number(/^CO[0-9]+$/.test(b.sym))-Number(/^CO[0-9]+$/.test(a.sym)));
+    function label(str,x,y,size,color,width) {
+      ctx.textAlign = "left"; ctx.textBaseline = "middle"; font(size,"600");
+      ctx.fillStyle = color; ctx.fillText(str,x,y,width);
+    }
+    const green = "#65efba", red = "#ff8085", muted = "#a7b7c4";
+    label("Portfolio  $" + Math.round(market ? market.portfolioValue() : 0).toLocaleString(),24,138,24,green,245);
+    label("Cash  $"+Math.floor(g.cash || 0).toLocaleString(),292,138,19,muted,200);
+    const qty=ST.tradeQty;
+    [1,10,100].forEach(function(count,i) {
+      const x=20+86*i;
+      ctx.fillStyle=qty===count ? "#146955" : "#243446";
+      rr(x,166,78,40,10); ctx.fill();
+      label("×"+count,x+15,186,20,C.text,60);
+      hit(x,166,78,40,function(){ ST.tradeQty=count; ST.dirty=true; });
+    });
+    label("0.5% fee per trade",292,186,19,muted,200);
+    if (ST.toast && ST.clock < ST.toastUntil)
+      label(ST.toast,24,231,18,ST.toastOk ? green : red,464);
+    else label("Change over chart period",24,231,18,muted,464);
+    if (!tape.length) rows.push(emptyRow("Waiting for opening quotes…"));
+    for (const q of tape) rows.push(function(y) {
+      const h = 248;
+      if (y+h < 248 || y > BAR_Y) return h;
+      const pos = market.position(q.sym), col = q.change < 0 ? red : green;
+      ctx.fillStyle = "#182532"; rr(16,y,CW-32,h-12,18); ctx.fill();
+      label(q.sym+"   $"+q.price.toFixed(2),32,y+32,27,C.text,280);
+      label((q.change > 0 ? "+" : "")+q.change.toFixed(2)+"%",336,y+32,23,col,140);
+      label(q.name,32,y+69,20,C.text,272);
+      label(q.ceo ? "CEO  "+q.ceo : "Public company",32,y+97,18,muted,272);
+      label(pos.qty.toLocaleString()+" shares  ·  P/L $"+Math.round(pos.pnl).toLocaleString(),32,y+126,18,muted,430);
+      if (q.event) label(q.event.reason+"  "+(q.event.pct>0?"+":"")+q.event.pct+"%",32,y+151,18,q.event.pct<0?red:green,440);
+      const a=q.history, lo=Math.min(...a), span=Math.max(...a)-lo;
+      ctx.beginPath(); ctx.strokeStyle=col; ctx.lineWidth=3;
+      for (let i=0;i<Math.max(2,a.length);i++) {
+        const v=span ? (a[i]-lo)/span : 0.5;
+        ctx.lineTo(318+150*i/Math.max(1,a.length-1),y+104-v*44);
+      }
+      ctx.stroke();
+      ["buy","sell"].forEach(function(side,i) {
+        const x=32+i*224, disabled=i && pos.qty<qty;
+        ctx.fillStyle=disabled ? "#263443" : i ? "#733944" : "#13664f";
+        rr(x,y+174,210,48,12); ctx.fill();
+        label((i ? "Sell " : "Buy ")+qty,x+64,y+198,21,disabled ? muted : C.text,140);
+        if (!disabled) hit(x,y+174,210,48,function() {
+          const r=market[side](q.sym,qty);
+          showToast(r.ok ? (i ? "Sold " : "Bought ")+qty+" "+q.sym+" at $"+r.price.toFixed(2) : r.reason==="cash" ? "Not enough cash" : "Trade failed · "+r.reason,r.ok);
+        },true);
+      });
+      return h;
+    });
+    listIn("stocks",248,rows);
+  }
+
+  let nearestX, nearestZ;
   function drawZillow() {
     const Ap = A();
     const fmt = (Ap && Ap.fmtMoney) || function (n) { return "$" + Math.round(n || 0); };
@@ -1055,7 +1190,7 @@
         // Hero listing photo with crisp rounded corners & overlaid status pills
         const heroY = y + h, heroH = 256;
         if (heroY + heroH >= 150 && heroY <= BAR_Y + 20) {
-          drawThumbBox(24, heroY, CW - 48, heroH, 18, item.photo, item.photoFallback, item.badge, true);
+          drawThumbBox(24, heroY, CW - 48, heroH, 18, propertyPhoto(item), item.photoFallback, item.badge, true);
         }
         let px = 38;
         if (item.badge !== "HOME") {
@@ -1135,7 +1270,11 @@
     header("Zillow");
     drawWalletStrip("Funds " + fmt(w.total), w.ownedCount + " Owned · " + w.hangarCount + " Hangars", "#7fe0a5");
     drawTabs(Z_TABS, ST.zTab, "#0f62fe", function (id) { ST.zTab = id; ST.scroll.zillow = 0; ST.dirty = true; });
-    drawSortBar(ST.zSort, "#0f62fe", function (mode) { ST.zSort = mode; ST.scroll.zillow = 0; ST.dirty = true; });
+    drawSortBar(ST.zSort, "#0f62fe", function (mode) { ST.zSort = mode; ST.scroll.zillow = 0; ST.dirty = true; }, true);
+    if (ST.zSort === "nearest" && CBZ.player && CBZ.player.pos) {
+      nearestX = CBZ.player.pos.x;
+      nearestZ = CBZ.player.pos.z;
+    }
     const items = (Ap && Ap.zillowList) ? Ap.zillowList(ST.zTab, ST.zSort) : [];
     const rows = [];
     if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
@@ -1152,11 +1291,12 @@
         ctx.lineWidth = 2; rr(18, y + 6, CW - 36, h - 12, 16); ctx.stroke();
         // Crisp left thumbnail photo
         const tx = 28, ty = y + 15, tw = 148, th = 94;
-        drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
+        drawThumbBox(tx, ty, tw, th, 11, propertyPhoto(it), it.photoFallback, it.badge, false);
         if (it.owned) drawMicroTag(tx + 6, ty + th - 26, it.isHome ? "YOUR HOME" : "OWNED", "rgba(43,182,115,0.92)");
         else if (it.canBuildHangar) drawMicroTag(tx + 6, ty + th - 26, "HANGAR OK", "rgba(0,143,179,0.92)");
         // Right text column
         const rx = tx + tw + 14, rw = CW - 30 - rx;
+        const details = ST.zSort === "nearest" ? it.dist + "m · " + it.subtitle : it.subtitle + " · " + it.dist + "m";
         if (it.badge === "HOME") {
           // Real Zillow residential card: lead with bold Price, then Street Address, then bd · sqft (NO redundant HOME pill!)
           font(25, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "left"; ctx.textBaseline = "top";
@@ -1164,7 +1304,7 @@
           font(21, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
           ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 50);
           font(17, "500"); ctx.fillStyle = C.dim;
-          ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 81);
+          ctx.fillText(lines(details, rw, 1)[0] || "", rx, y + 81);
         } else {
           drawPill(rx, y + 16, it.badge, badgeColor(it.badge));
           font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#7cc0ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
@@ -1172,7 +1312,7 @@
           font(22, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
           ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 52);
           font(17, "500"); ctx.fillStyle = C.dim;
-          ctx.fillText(lines(it.subtitle + " · " + it.dist + "m", rw, 1)[0] || "", rx, y + 83);
+          ctx.fillText(lines(details, rw, 1)[0] || "", rx, y + 83);
         }
         hit(18, y + 6, CW - 36, h - 12, function () { ST.zSel = it.id; ST.scroll.zillow = 0; ST.dirty = true; }, true);
         return h;
@@ -1519,6 +1659,7 @@
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
     else if (ST.app === "social") { syncCamFeed(null); drawSocial(); }
+    else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
     else if (ST.app === "zillow") { syncCamFeed(null); drawZillow(); }
     else if (ST.app === "carvana") { syncCamFeed(null); drawCarvana(); }
     else if (ST.app === "cams") drawCams();
@@ -1857,9 +1998,13 @@
     RECT = screenRect();
     coverT -= dt;
     if (coverT <= 0) { coverT = 0.2; coverHud(RECT); }
-    // a call's timer and the ringing pulse move; everything else repaints only when the clock minute changes
+    // Refresh distance ordering while moving, without repeatedly scanning
+    // the entire housing market when the player stands still.
+    const pos = CBZ.player && CBZ.player.pos;
+    const moved = ST.app === "zillow" && ST.zSort === "nearest" && !ST.zSel && pos &&
+      Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
-    const live = !!(ring || (Ap && Ap.conv()));
+    const live = !!(ST.app === "stocks" || moved || ring || (Ap && Ap.conv()));
     const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
     if (toastDone) { ST.toast = null; ST.dirty = true; }
     if (ST.dirty || (live ? ST.paintT > 0.25 : (ST.paintT > 1.0 && clockText() !== lastClock))) paint();

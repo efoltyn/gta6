@@ -574,7 +574,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
-<script src="src/city/furniture.js?v=cover1209"></script>
+<script src="src/city/furniture.js?v=cover1209+city1213"></script>
 <!-- NEWS ONE (city/newsroom.js): the one news channel, its one canvas and
      the one TV set, shared by every screen in the game. Before world/lounge.js
      (the prison dayroom set) and every city/ room that hangs a TV. -->
@@ -1234,7 +1234,7 @@ document.body.appendChild(b);}}catch(e){}})();
      camera-centred radial sea geometry, the shared ripple normal map and the
      shared water shading chunks. MUST load before city/world.js (its buildSea
      reads this) and before city/waterfield.js (its surfaceY delegates here). -->
-<script src="src/world/water_spec.js?v=tsu1130+nat1206"></script>
+<script src="src/world/water_spec.js?v=tsu1130+nat1206+city1213"></script>
 <!-- the tsunami kit shared by the island and the city: the run-up (the flood on the land as a shallow-water flow), the entrained debris, the flood hitting buildings, the drawdown seabed and the aftermath mud -->
 <script src="src/world/tsunami_runup.js?v=tsu1130"></script>
 <!-- where the water is brown: the silt the run-up scoured off the land, carried out to sea by the backwash, spread and settled (the sea shader's turbidity mask), and CBZ.waterTurbidAt, the one turbidity + current query the underwater medium and the swimmer read -->
@@ -1247,7 +1247,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the grid street layer (road, kerbs, footways, markings) world.js builds -->
 <script src="src/city/streetkit.js?v=iphone1201c+dts3"></script>
 <script src="src/city/downtown_plan.js?v=plan1205+civ3b"></script>
-<script src="src/city/world.js?v=plan1205+dts3+gnd1209"></script>
+<script src="src/city/world.js?v=plan1205+dts3+gnd1209+city1213"></script>
 <!-- ONE FLAG SYSTEM (city/flags.js): every nation's design, the cloth shader, poles, staffs, banners, the President's flag designer. Before every file that hangs a flag. -->
 <script src="src/city/flags.js?v=r187a+phone3"></script>
 <script src="src/city/interior_programs.js?v=world1122b+house1122r2+fixA1122+sub1122b+l3dh+gov3+leaf1209+ten1209+push1210+aptflow1209+bagbody1210"></script>
@@ -1268,7 +1268,7 @@ document.body.appendChild(b);}}catch(e){}})();
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
 <script src="src/city/facade_openings.js?v=r187a+house1122"></script>
-<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209+gnd1209+push1210+aptflow1209+bagbody1210+carglass1211"></script>
+<script src="src/city/buildings.js?v=winfall1203+house1122r2+sub1122a+bld1122a+sub1122b+bld1122c+bld1122e+bld1122f-ph6-ph7+safe1203+l3dh+fac2+dts3+roof1206+sign1206+arms1208+regbag1208+leaf1209+gnd1209+push1210+aptflow1209+bagbody1210+carglass1211+city1213"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1327,7 +1327,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
-<script src="src/city/house_yard.js?v=house1020b+house1122r6+sub1122b"></script>
+<script src="src/city/pools.js?v=city1213"></script>
+<script src="src/city/house_yard.js?v=house1020b+house1122r6+sub1122b+city1213"></script>
 <script src="src/city/house_plan.js?v=house1122r5+sub1122b+bld1122g+ts3+aptflow1209+bagbody1210"></script>
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
@@ -1339,7 +1340,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/elevators.js?v=liftride1122+l3dh+dts3+roof1206+aptflow1209+bagbody1210"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=l3d1205"></script>
-<script src="src/city/exec_office.js?v=winfall1203"></script>
+<script src="src/city/exec_office.js?v=winfall1203+city1213"></script>
 <script src="src/city/escalators.js?v=air0929r"></script>
 <script src="src/city/roofloot.js?v=cd0929+roof1206"></script>
 <script src="src/city/beach.js?v=plan1122+l3d1205+grass1206+beach1207+gnd1209"></script>
@@ -1347,7 +1348,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/expansion.js?v=ground1001+bld1122a+bld1122f+safe1203+shore1205+l3d2veh+grass1206"></script>
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
-<script src="src/city/worldmap.js?v=plan1122-ph2"></script>
+<script src="src/city/worldmap.js?v=plan1122-ph2+city1213"></script>
 <!-- Shared signed shoreline/depth/current oracle. Loaded immediately after
      the landmass registry so rendering, swimmers, boats and aquatic wildlife
      all consult the same coast instead of inventing separate radius tests. -->
@@ -1960,7 +1961,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=winfall1203"></script>
 <script src="src/city/carstrike.js?v=protest1022"></script>
-<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210"></script>
+<script src="src/city/zillow.js?v=nopanel1122+civ3+aptflow1209+bagbody1210+city1213"></script>
 <!-- why-chain storefronts (walk-in, contextual prompts; loaded after their econ/clothes/zillow deps, before core/loop.js + main.js) -->
 <script src="src/city/bank.js?v=plan1205+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210"></script>
 <!-- WHAT A BANK IS FURNISHED WITH (city/bank_fitout.js, CBZ.bankKit): queue posts
@@ -2024,12 +2025,12 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
-<script src="src/city/fitout.js?v=r187a+house1122r3+l3dh+ten1209"></script>
+<script src="src/city/fitout.js?v=r187a+house1122r3+l3dh+ten1209+city1213"></script>
 <script src="src/city/fitout_plans.js?v=loose1013+house1122r2+l3d+l3d3h+ten1209"></script>
 <script src="src/city/fitout_block.js?v=l3d1"></script>
 <script src="src/city/penthouse.js?v=l3d1+l3d3tw"></script>
-<script src="src/city/poolfloor.js?v=l3d1"></script>
-<script src="src/city/fitout_house.js?v=house1122+l3d3h"></script>
+<script src="src/city/poolfloor.js?v=l3d1+city1213"></script>
+<script src="src/city/fitout_house.js?v=house1122+l3d3h+city1213"></script>
 <script src="src/city/fitout_work.js?v=fixB2+safe1203+civ3"></script>
 <script src="src/city/civic_rooms.js?v=rooms1205"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
@@ -2045,7 +2046,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=l3d1205"></script>
 <script src="src/city/fitout_gang.js?v=loose1013+hd3b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
-<script src="src/city/swim.js?v=sea1122d+sw3+gnd1209"></script>
+<script src="src/city/swim.js?v=sea1122d+sw3+gnd1209+city1213"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
      world/water_spec.js — because everything that cares about water in this
      game already reads sea level. It authors no water mesh, no flood damage
@@ -2056,7 +2057,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/tsunami.js?v=c1122"></script>
 <script src="src/city/empire.js?v=nopanel1122"></script>
 <script src="src/city/construction.js?v=news0930"></script>
-<script src="src/city/companies.js?v=fallstay1-ph7"></script>
+<script src="src/city/companies.js?v=fallstay1-ph7+city1213"></script>
 <script src="src/city/citystaff.js?v=keep1122d-ph2+fixB2+pop1209"></script>
 <script src="src/city/playergang.js?v=c1122c"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
@@ -2103,9 +2104,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/kingsport_docks.js?v=wm2a+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
-<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209"></script>
+<script src="src/city/metro_fabric.js?v=promote1020+house1122r2+sub1122c+bld1122f+bld1122g+l3d3m+gnd1209+city1213"></script>
 <script src="src/city/metro_ground.js?v=r187c+grass1206+gnd1209"></script>
-<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m"></script>
+<script src="src/city/metro.js?v=iphone1201b+safe1203+l3d3m+city1213"></script>
 <!-- THE METRO RIVERS ARE EMBANKED (city/riverwalls.js): the river wall, the riverside walk on it as a deck over the water, its parapet, lamps, benches and ladders, through Kingsport and Karvel; metro.js calls it. -->
 <script src="src/city/riverwalls.js?v=sw3"></script>
 <script src="src/city/metro_structs.js?v=wreal0929+l3d2veh+l3d3m"></script>
@@ -2181,7 +2182,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Steward / Deckhand / Engineer), so a vessel with a bridge has somebody on
      it. After marina/boatyard (berths), aircraft (the helideck), vehicles
      (registration), citystaff (posts) and wildlife (the sea it sails on). -->
-<script src="src/city/yachts.js?v=army1013m"></script>
+<script src="src/city/yachts.js?v=army1013m+city1213"></script>
 <script src="src/city/seacrew.js?v=yacht1"></script>
 <script src="src/city/armor.js?v=armourm1011"></script>
 <!-- Direct Prison Escape cast through Gang City's canonical painted wardrobe.
@@ -2214,8 +2215,8 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=iphone1201+aptflow1209+bagbody1210+assist1212"></script>
-<script src="src/city/phone.js?v=iphone1201+assist1212"></script>
+<script src="src/city/phone_apps.js?v=iphone1201+aptflow1209+bagbody1210+assist1212+city1213"></script>
+<script src="src/city/phone.js?v=iphone1201+assist1212+city1213"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2488,9 +2489,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/sim/market.js?v=w09290219"></script>
 <script src="src/sim/econstate.js?v=w09290219"></script>
 <script src="src/sim/npcecon.js?v=w09290219"></script>
-<script src="src/sim/corporations.js?v=w09290219"></script>
-<script src="src/sim/stocks.js?v=w09290219"></script>
-<script src="src/sim/billionaires.js?v=nodash1"></script>
+<script src="src/sim/corporations.js?v=w09290219+city1213"></script>
+<script src="src/sim/stocks.js?v=w09290219+city1213"></script>
+<script src="src/sim/billionaires.js?v=nodash1+city1213"></script>
 <!-- TAKE. OWNER (2026-07-29): "i hate ransoms and robberies with dumb
      hardcoded limit — imagine what a dumb thing that is to reality." A take is
      a TRANSFER: what you get is what the target actually HAS, it comes OUT of
@@ -2658,7 +2659,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/officialdom.js?v=cd0929"></script>
 <script src="src/city/candidacy.js?v=cd0929"></script>
 <script src="src/city/civic.js?v=shops1122d"></script>
-<script src="src/city/statecraft.js?v=garfix1014"></script>
+<script src="src/city/statecraft.js?v=garfix1014+city1213"></script>
 
 <!-- THE PROTECTION LAYER (owner: "a mob boss and soldiers protecting, or gov
      and police protecting — see how NPCs interact based on roles and levels
@@ -2726,7 +2727,7 @@ document.body.appendChild(b);}}catch(e){}})();
      staffs itself through power.js's protection layer rather than authoring
      guards. After power.js and the biome/continent builders whose empty land
      it claims. Revert with ?cfg_GOV_COMPLEX=0. -->
-<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f+grass1206"></script>
+<script src="src/city/govcomplex.js?v=plan1122-ph3+bld1122e+bld1122f+grass1206+city1213"></script>
 <!-- THE PRISON'S OUTER PERIMETER (world/prisonoutside.js): the field past the
      wire, the staff lot and its drivable cars, the outer wall with the
      Executive Mansion's checkpoint for its gate, the break (out of the wire)
@@ -2747,7 +2748,7 @@ document.body.appendChild(b);}}catch(e){}})();
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
 <script src="src/city/presidency.js?v=c1122-ph3+fin1122+gov3+pop1209"></script>
-<script src="src/city/politics.js?v=btn1011+pop1209"></script>
+<script src="src/city/politics.js?v=btn1011+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
      with real calls, briefing folders you read on the desk, the TV news, aides
@@ -2871,7 +2872,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/games/boxing.js?v=c1122c+lo1123"></script>
 <script src="src/games/airport.js?v=c1122"></script>
 <script src="src/games/military.js?v=police2c"></script>
-<script src="src/games/government.js?v=c1122+civ3b+gnd1209"></script>
+<script src="src/games/government.js?v=c1122+civ3b+gnd1209+city1213"></script>
 <script src="src/games/police.js?v=police2c+gnd1209"></script>
 <script src="src/city/prison_bridge.js"></script>
 <script src="src/systems/newlife.js?v=islesave1022"></script>
@@ -2901,7 +2902,7 @@ document.body.appendChild(b);}}catch(e){}})();
      field, splash/wake FX. After core/quality.js so CBZ.onQualityChange exists
      at parse time; before core/loop.js so their updaters make the boot sort.
      No dependency on each other — any order among these three works. -->
-<script src="src/world/water_underwater.js?v=water1122c"></script>
+<script src="src/world/water_underwater.js?v=water1122c+city1213"></script>
 <script src="src/world/water_buoyancy.js?v=wake1122a-ph3"></script>
 <!-- Roll and capsize. A shark can now put a boat on its beam ends and roll it
      over, and a hull that goes over stays over — inverted, keel up, its people

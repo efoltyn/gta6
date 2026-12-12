@@ -557,7 +557,15 @@
     const gt = d.gate(h);
     if (!gt.ok) return { ok: false, why: gt.why };
     let r;
+    const oldRate = h.rec.taxRate ?? 0.10;
     try { r = d.run(h); } catch (e) { return { ok: false, why: "The order did not go through." }; }
+    // Both the city desk and the President use this same decree path.
+    if ((!r || r.ok) && CBZ.stocks?.policy) {
+      if (key === "taxUp" || key === "taxDown")
+        CBZ.stocks.policy("taxes", key === "taxUp" ? "Tax increase" : "Tax cut", (h.rec.taxRate-oldRate)/TAX_STEP);
+      else if (key === "curfew" || key === "emergency" || key === "police")
+        CBZ.stocks.policy(key, {curfew:"City curfew", emergency:"State of emergency", police:"Police funding"}[key]);
+    }
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return r || { ok: true, why: "" };
   }
@@ -932,6 +940,7 @@
     }
     if (S.curfewUntil && d >= S.curfewUntil) {
       S.curfewUntil = 0; S.curfewNight = null; S.curfewFlagged = 0;
+      if (CBZ.stocks?.policy) CBZ.stocks.policy("curfew","Curfew lifted",-0.65);
       news("The curfew over " + h.rec.name + " lapses.");
     }
 

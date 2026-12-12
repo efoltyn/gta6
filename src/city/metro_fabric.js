@@ -4081,6 +4081,23 @@
     disposeTile: disposeTile, trim: trim, material: material, fadeMaterial: fadeMaterial, tick: tick, uniforms: U,
     cutBuilding: cutBuilding, applyCut: applyCut, afterCols: afterCols, setMaterial: setMaterial, tileOfBuilding: tileOfBuilding,
     houseParts: houseParts, houseSpec: houseSpec,
+    // A private single-house tile for Zillow. Never add it to the streamed
+    // tile registry or the collider list, or interrupt a suspended tile job.
+    housePortrait(P, i) {
+      if (JOB || !P || !P.bldgs[i]) return null;
+      const b=P.bldgs[i], t={key:"portrait",idx:[i],stations:[],
+        x0:b.x-32,x1:b.x+32,z0:b.z-32,z1:b.z+32,
+        sphere:new THREE.Sphere(new THREE.Vector3(),64)};
+      t.mesh=tileMesh(P,t,"portrait",false);
+      planVariants(P);
+      const preview=Object.create(P);
+      preview.__cut=null;
+      preview.bldgs=P.bldgs;
+      const source=tileOfBuilding(P,i);
+      if (source) t.masks=source.masks;
+      buildTile(preview,t);
+      return t.mesh;
+    },
     // facade cells: prepare() returns them as .kit; build one with
     // job(P, cell, "kit") + runJob, drop it with disposeKit
     // the fabric's view of every building of a plan (variants; the plan's own

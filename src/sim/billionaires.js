@@ -50,7 +50,7 @@
    OWN founders array — untouched by schedule.js's dropSid, which only
    deletes ITS OWN ledger page) before calling orig(), then after a real
    death:
-     - CBZ.stocks.shock(sym, -0.25 - rng()*0.3)              (always)
+     - CBZ.stocks.leadershipLoss marks the affected quote down once.
      - FT.markDeath(sid) — nobody else will ever call this for a founder's
        body: peds.js only auto-calls citySocialDeath (which calls
        markDeath) when ped.partner was set, and a VIP-drafted/fresh-spawned
@@ -62,7 +62,7 @@
        RECORD's own .sid is repointed at the heir so a THIRD death still
        has somewhere to go.
      - no heir     → company.founderSid = null (shares sit unreachable on
-       the dead sid's page — "the estate"), a bigger shock (-0.4), and the
+       the dead sid's page — "the estate"), a fixed drop of 40%, and the
        founder record is dropped from the roster.
    Both branches post a killfeed/city.big line + a market-chaos/succession
    feed line (city/hud.js's CBZ.cityFeed, same as corporations.js's own
@@ -113,7 +113,7 @@
 
   const FOUNDER_SHARE_FRAC = 0.55;
   const DEATH_SHOCK_MIN = 0.25, DEATH_SHOCK_SPAN = 0.30;   // heir case: -0.25..-0.55
-  const NO_HEIR_SHOCK = 0.4;                                // no-heir case: flat, harsher
+  const NO_HEIR_SHOCK = 0.4;                                // no-heir case: fixed
 
   // own seeded LCG (never Math.random — repo convention for world state).
   const INITIAL_SEED = 918273645 & 0x7fffffff;
@@ -426,9 +426,8 @@
     // (markDeath ends the live spouse edge; heirOf needs it live to resolve).
     const heir = FT ? FT.heirOf(deadSid) : null;
     if (FT) FT.markDeath(deadSid);
-    if (CBZ.stocks && typeof CBZ.stocks.shock === "function") {
-      CBZ.stocks.shock(sym, -(DEATH_SHOCK_MIN + rng() * DEATH_SHOCK_SPAN));
-    }
+    const loss = heir ? DEATH_SHOCK_MIN + rng() * DEATH_SHOCK_SPAN : NO_HEIR_SHOCK;
+    if (CBZ.stocks && CBZ.stocks.leadershipLoss) CBZ.stocks.leadershipLoss(sym, loss);
     if (CBZ.city && CBZ.city.big) {
       CBZ.city.big("" + victimName + ", founder of " + coName + ", assassinated · " + sym + " plunges");
     }
@@ -444,10 +443,10 @@
       if (CBZ.cityFeed) CBZ.cityFeed("" + nameOf(heir) + " inherits control of " + coName, "#ffd76a");
     } else {
       // NO HEIR: shares dissolve into "the estate" (left unreachable on the
-      // dead sid's page — nobody left to claim founder-of-record) + a bigger
-      // shock than the succession case.
+      // dead sid's page — nobody left to claim founder-of-record) and the listing
+      // retains the loss already printed above.
       if (co) co.founderSid = null;
-      if (CBZ.stocks && typeof CBZ.stocks.shock === "function") CBZ.stocks.shock(sym, -NO_HEIR_SHOCK);
+
       if (CBZ.cityFeed) CBZ.cityFeed("" + sym + " in chaos, founder dies without heir", "#ff6a5e");
       const list = ensureState().founders;
       const idx = list.indexOf(rec);
@@ -475,6 +474,10 @@
     holdingsOf: holdingsOf,
     liquidate: liquidate,
     founders: function () { ensureState(); return g.billionaires.founders.slice(); },
+    ceoName: function (companyId) {
+      const rec = this.founderOf(companyId);
+      return rec ? nameOf(rec.sid) : null;
+    },
     founderOf: function (companyId) {
       ensureState();
       for (const r of g.billionaires.founders) if (r.companyId === companyId) return r;

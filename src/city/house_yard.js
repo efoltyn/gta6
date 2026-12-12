@@ -974,8 +974,8 @@
         // a pool along the back: stone coping, the water a hand below it
         const pl = Math.min(8, p.lotT - 9), pwd = Math.min(3.6, depth - 3.6), pc = mid * 0.4, pa = yd0 + 0.9 + pwd / 2;
         bx(A.mason, pc - pl / 2 - 0.35, pc + pl / 2 + 0.35, y0 - 0.1, y0 + 0.06, pa - pwd / 2 - 0.35, pa + pwd / 2 + 0.35, COL.capstone, {});
-        bx(A.paint, pc - pl / 2, pc + pl / 2, y0 + 0.02, y0 + 0.064, pa - pwd / 2, pa + pwd / 2, [0.05, 0.3, 0.42], {});
-        bx(A.paint, pc - pl / 2 + 0.25, pc + pl / 2 - 0.25, y0 + 0.064, y0 + 0.066, pa - pwd / 2 + 0.25, pa + pwd / 2 - 0.25, [0.08, 0.4, 0.52], {});
+        const [poolX,poolZ] = W(pc,pa);
+        CBZ.cityPools.add(root,"yard",poolX,y0+.078,poolZ,alongX?pl:pwd,alongX?pwd:pl,2.35);
         // two loungers on the house side
         for (const e of [-1, 1]) { const lt = pc + e * 1.1, la = pa + pwd / 2 + 1.05; bx(A.wood, lt - 0.32, lt + 0.32, y0 + 0.24, y0 + 0.3, la - 0.9, la + 0.9, COL.paintWhite, {}); bx(A.wood, lt - 0.32, lt + 0.32, y0 + 0.3, y0 + 0.36, la + 0.45, la + 0.9, COL.paintCream, {}); for (const f of [-0.7, 0.7]) bx(A.wood, lt - 0.3, lt + 0.3, y0 + 0.02, y0 + 0.24, la + f - 0.03, la + f + 0.03, COL.paintWhite, {}); solid(lt - 0.32, lt + 0.32, y0, y0 + 0.36, la - 0.9, la + 0.9, "lounger"); }
       } else if (tier === "rich" && depth >= 2.6) {
