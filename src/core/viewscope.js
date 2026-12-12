@@ -397,6 +397,10 @@
     for (let i = 0; i < shells.length; i++) {
       const b = shells[i];
       if (!b || !b.group || !b.group.parent || b.group.visible === false) continue;
+      // Never rasterize an invisible building (e.g. inside a hidden stream-job) as an occluder
+      let anc = b.group.parent, ancVis = true, dep = 0;
+      while (anc && anc !== root && dep++ < 8) { if (anc.visible === false) { ancVis = false; break; } anc = anc.parent; }
+      if (!ancVis) continue;
       if (b.w < 6 || b.d < 6 || b.h < 6.5) continue;
       if (b.demolished || b.collapsed || b._collapsed || b._holed) continue;
       if (b.doors && b.doors.length && b.doors[0] && b.doors[0].demolished) continue;

@@ -505,6 +505,9 @@
     if (!kind) return null;
     g.userData.milKind = kind;
     g.userData.milName = made.name;
+    // fleetSleep owns distance culling for parked Fort Brandt aircraft/armor so
+    // farcull's small-prop 520 m airborne cutoff never erases the flight line.
+    g.userData.keepFar = true;
     if (made.aircraftDims) g.userData.aircraftDims = made.aircraftDims;
     const rec = {
       group: g, pos: g.position, heading: rotY,
@@ -603,7 +606,7 @@
     const cam = CBZ.camera && CBZ.camera.position;
     if (!cam) return;
     const fog = CBZ.scene && CBZ.scene.fog;
-    const R = (fog && fog.far > 0 ? fog.far : 1400) + 80, R2 = R * R;
+    const R = Math.min((fog && fog.far > 0 ? fog.far : 1400) + 80, CBZ.isMobileDevice ? 1400 : 2800), R2 = R * R;
     const B = CBZ._militaryBase;
     const camY = cam.y || 0;
     const shR2 = 260 * 260;
@@ -677,36 +680,33 @@
         FLEET.checkT = 0.5;
         const P = CBZ.player, B = CBZ._militaryBase;
         if (!P || !P.pos || !B) return;
-        // Cruising high above Fort Brandt in an aircraft: don't synchronously
-        // park 15 ground hulls 1.75 km below the wings unless explicitly requested.
-        if (P._aircraft && P.pos.y > 400) return;
+        const nearR = (P._aircraft || (CBZ.sight && CBZ.sight().airborne)) ? (CBZ.isMobileDevice ? 1200 : 2000) : FLEET_NEAR;
         const dx = Math.max(B.minX - P.pos.x, 0, P.pos.x - B.maxX);
         const dz = Math.max(B.minZ - P.pos.z, 0, P.pos.z - B.maxZ);
-        if (dx * dx + dz * dz < FLEET_NEAR * FLEET_NEAR) fleetEnsure();
+        if (dx * dx + dz * dz < nearR * nearR) fleetEnsure();
         return;
       }
       if (FLEET.state === "ready") { fleetSleep(dt); return; }
       if (FLEET.state !== "building") return;
-      // Pause synchronous ground-hull builds while flying >140 m or far from
-      // Fort Brandt (avoids 70-105 ms Bradley/Abrams camo stalls mid-flight) —
-      // EXCEPT when 5-star air defense requested airframes (`FLEET.airUrgent`):
-      // allow fighters & gunships at the head of the queue to finish building
-      // so 5-star interceptors actually scramble over downtown!
       const P2 = CBZ.player, B2 = CBZ._militaryBase;
       const headAir = !!(FLEET.airUrgent && FLEET.queue.length && isAirStand(FLEET.queue[0]));
-      if (!headAir && P2 && P2._aircraft && P2.pos) {
-        if (P2.pos.y > 140) return;
-        if (B2) {
-          const bdx = Math.max(B2.minX - P2.pos.x, 0, P2.pos.x - B2.maxX);
-          const bdz = Math.max(B2.minZ - P2.pos.z, 0, P2.pos.z - B2.maxZ);
-          if (bdx * bdx + bdz * bdz > (FLEET_NEAR + 200) * (FLEET_NEAR + 200)) return;
-        }
+      const highAir = !!(P2 && P2._aircraft && P2.pos && P2.pos.y > 260);
+      if (!headAir && P2 && P2._aircraft && P2.pos && B2) {
+        const keepDist = CBZ.isMobileDevice ? 1400 : 2400;
+        const bdx = Math.max(B2.minX - P2.pos.x, 0, P2.pos.x - B2.maxX);
+        const bdz = Math.max(B2.minZ - P2.pos.z, 0, P2.pos.z - B2.maxZ);
+        if (bdx * bdx + bdz * bdz > keepDist * keepDist) return;
       }
       // between frames when the page can (see fleetIdle). A page without
       // idle callbacks, or a page too busy to have finished in 1.5 s (a jet
-      // covers the 900 m in ~4 s), parks one hull a frame, as it always did.
+      // covers the 900 m in ~4 s), parks one hull at a time (paced at 3-frame
+      // intervals while flying high so the apron populates cleanly with no hitch).
       FLEET.buildT = (FLEET.buildT || 0) + dt;
       if (IDLE && FLEET.buildT < 1.5) { if (!FLEET.idleAsked) { FLEET.idleAsked = true; const gen = FLEET.gen; IDLE(function (d) { fleetIdle(d, gen); }, { timeout: 250 }); } return; }
+      if (highAir && !headAir) {
+        FLEET.airPace = (FLEET.airPace || 0) + 1;
+        if (FLEET.airPace % 3 !== 0) return;
+      }
       fleetPark();
     });
   }
@@ -762,6 +762,8 @@
     ====================================================================== */
     const BASE = new THREE.Group();
     BASE.name = "fort-brandt";
+    BASE.userData.keepFar = true;
+    BASE.userData.landmark = true;
     BASE.position.set(CEN_X, 0, CEN_Z);
     root.add(BASE);
     const host = {

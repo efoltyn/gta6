@@ -540,7 +540,7 @@
     if (CBZ.sfx) {
       try {
         CBZ.sfx("hit", { volume: Math.min(1.2, 0.5 + dmg * 0.04) });
-        if (dmg < 25 && Math.random() < 0.45) CBZ.sfx("ricochet");
+        if (dmg < 25 && Math.random() < 0.45) CBZ.sfx("armor_hit", { volume: 0.65, ghost: true });
       } catch (e) {}
     }
   }

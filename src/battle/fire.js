@@ -659,18 +659,18 @@ function launchRound(m, tgt, A, ox, oy, oz, px, py, pz, tracer, first) {
   ROUNDS.push(r);
   ARMS.rounds++;
   if (tracer) ARMS.tracers++;
-  // THE CRACK. A supersonic round passing the lens is heard as it passes, and
-  // that is BEFORE the report whenever the shooter is any distance off.
-  if (first && fxSnap < 4 && CBZ.camera && !m.you) {
+  // THE CRACK. A supersonic round passing close to the lens is heard as it
+  // passes, BEFORE the muzzle report whenever the shooter is any distance off.
+  if (first && fxSnap < 2 && CBZ.camera && !m.you) {
     const cam = CBZ.camera.position;
     let t = (cam.x - ox) * dx + (cam.y - oy) * dy + (cam.z - oz) * dz;
     if (t > 8 && t < r.sStop) {
       const qx = ox + dx * t - cam.x, qy = oy + dy * t - cam.y, qz = oz + dz * t - cam.z;
       const miss = Math.hypot(qx, qy, qz);
       const v = B.vAt(r.v0, r.k, t * r.hk);
-      if (miss < 20 && v > B.SOUND * 1.08) {
+      if (miss < 8 && v > B.SOUND * 1.08) {
         fxSnap++; ARMS.snaps++;
-        try { CBZ.sfx("bullet_snap", { dist: miss, ghost: true, volume: Math.min(1, 1.2 - miss / 20) * Math.min(1.3, 0.6 + A.c.mm / 12), delay: B.tof(r.v0, r.k, t * r.hk) }); } catch (e) {}
+        try { CBZ.sfx("bullet_snap", { dist: miss, ghost: true, volume: Math.min(0.85, 1.0 - miss / 8.5) * Math.min(1.15, 0.65 + A.c.mm / 16), delay: B.tof(r.v0, r.k, t * r.hk) }); } catch (e) {}
       }
     }
   }
@@ -1044,9 +1044,9 @@ function armsRicochet(r, x, y, z, v) {
   resolveRound(q);
   ROUNDS.push(q);
   const cam = CBZ.camera && CBZ.camera.position;
-  if (cam && fxSnap < 4) {
+  if (cam && fxSnap < 2) {
     const d = Math.hypot(x - cam.x, y - cam.y, z - cam.z);
-    if (d < 45 && lcg() < 0.6) { fxSnap++; try { CBZ.sfx("ricochet", { dist: d, ghost: true, delay: d / 343 }); } catch (e) {} }
+    if (d < 26 && lcg() < 0.25) { fxSnap++; try { CBZ.sfx("ricochet", { dist: d, ghost: true, delay: d / 343 }); } catch (e) {} }
   }
   if (cam && (x - cam.x) * (x - cam.x) + (z - cam.z) * (z - cam.z) < 120 * 120) {
     CBZ.bulletImpact({ x: x, y: y, z: z }, n, { kind: "spark", power: 0.8 });

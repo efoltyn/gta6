@@ -1456,7 +1456,14 @@
     r.add(m.group);
     if (missiles.indexOf(m) < 0) missiles.push(m);
     missileStats.launched++;
-    if (CBZ.sfx) CBZ.sfx("whoosh");
+    if (CBZ.sfx && !(opts && opts.silent)) {
+      if (type === "shell") {
+        CBZ.sfx("tank_cannon", byPlayer ? undefined : { dist: CBZ.camera ? Math.hypot(fx - CBZ.camera.position.x, fy - CBZ.camera.position.y, fz - CBZ.camera.position.z) : 40, ghost: true });
+      } else {
+        const dCam = !byPlayer && CBZ.camera ? Math.hypot(fx - CBZ.camera.position.x, fy - CBZ.camera.position.y, fz - CBZ.camera.position.z) : null;
+        CBZ.sfx("missile_launch", dCam != null ? { dist: dCam, ghost: true } : undefined);
+      }
+    }
     return m;
   }
 
@@ -1746,6 +1753,7 @@
     const m = launchMissile(x, y, z, target, byPlayer, seek, opts.munition || MUNITION_BY_SITE[opts.site] || MUNITION_DEFAULT, {
       baseSpeed: opts.baseSpeed || 0,
       maxLife: opts.maxLife || 0,
+      silent: !!opts.silent,
     });
     return !!m;                                // false ⇒ pool was at MAX_MISSILES
   };
@@ -2246,7 +2254,7 @@
         p.y = Math.max(S.fy, ground + 1.5);
         if (u.booster) u.booster.visible = true;
         if (u.wings) u.wings.scale.set(0.12, 0.12, 1);
-        if (CBZ.sfx) CBZ.sfx("whoosh");
+        if (CBZ.sfx) CBZ.sfx("missile_launch");
       }
       const cg = Math.cos(S.gam);
       m.dir.set(Math.sin(S.psi) * cg, Math.sin(S.gam), Math.cos(S.psi) * cg);
@@ -3261,7 +3269,7 @@
     // belt carries a tracer every fifth round (weapons/ballistics.js m134)
     if (CBZ.tracer) CBZ.tracer(from, hitRoll ? { x: P.pos.x, y: py, z: P.pos.z } : to,
       { muzzleScale: 1.25, hit: hitRoll, shooter: heli, weapon: "m134_door", targetActor: P });
-    if (CBZ.sfx) CBZ.sfx("shoot_carbine");
+    if (CBZ.sfx) CBZ.sfx("shoot_lmg", { dist: rng3, ghost: true, pitch: 0.78, volume: 0.95 });
     // a led shot connects more often — but keep per-round damage LOW (it's a fast
     // burst), so a 5-star air rake stays survivable (the hitstop/missile caps are
     // unchanged). Hit chance rises when our lead actually tracked your motion.
@@ -3501,7 +3509,7 @@
       if (CBZ.tracer) {
         CBZ.tracer(from, to, { muzzleScale: 1.5, hit: hitRoll, shooter: j, weapon: "m134_door", targetActor: P0 });
       }
-      if (CBZ.sfx && d3 < 420) CBZ.sfx("shoot_carbine", { dist: d3 });
+      if (CBZ.sfx && d3 < 420) CBZ.sfx("shoot_lmg", { dist: d3, ghost: true, pitch: 0.72, volume: 0.95 });
       if (hitRoll && CBZ.cityPlayerAircraftDamage) {
         try { CBZ.cityPlayerAircraftDamage(4 + rng() * 4, j.pos.x, j.pos.z); } catch (e) {}
       }

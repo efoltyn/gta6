@@ -472,6 +472,22 @@
       part([R + "cannon1.mp3"], 0.98, 0.82, 0.94),
       part([O + "sfx100v2_stones_03.m4a"], 0.5, 0.72, 0.86, 0.08),
     ], 0.18),
+    // Real metallic impact on vehicle / tank steel armor (no cartoon ricochet whine)
+    armor_hit: layers([
+      part([K + "impactMetal_heavy_000.m4a", K + "impactMetal_heavy_001.m4a", O + "sfx100v2_metal_hit_01.m4a", O + "sfx100v2_metal_hit_02.m4a"], 0.24, 0.86, 1.16, 0, { hp: 320, decay: 0.14 }),
+      part([W + "thud_real.m4a"], 0.22, 0.72, 0.94, 0, { lp: 420, bass: 4, decay: 0.09 }),
+    ], 0.055),
+    // 120 mm tank main gun: sharp muzzle blast crack + deep cannon punch + air wash
+    tank_cannon: layers([
+      part([R + "cannon1.mp3"], 0.86, 0.76, 0.86, 0, { lp: 2800, bass: 6 }),
+      part([R + "cannon1.mp3"], 0.42, 1.38, 1.54, 0, { hp: 650, decay: 0.08 }),
+      part([O + "sfx100v2_stones_03.m4a"], 0.28, 0.70, 0.84, 0.04, { lp: 1100, decay: 0.35 }),
+    ], 0.25),
+    // Rocket/missile motor ignition: pressurized propellant rush + launch pop
+    missile_launch: layers([
+      part([O + "sfx100v2_air_01.m4a", O + "sfx100v2_air_02.m4a", O + "sfx100v2_air_03.m4a"], 0.34, 0.72, 0.92, 0, { hp: 220, lp: 4200, decay: 0.45 }),
+      part([R + "cannon1.mp3"], 0.24, 1.45, 1.65, 0, { hp: 300, lp: 2200, decay: 0.09 }),
+    ], 0.14),
     /* One nuclear pressure arrival, not an immediate RPG report plus unrelated
        thunder/rumble clocks. Existing recordings are re-voiced into a short
        broadband crack, the long low positive-phase roar, then local debris.
@@ -514,6 +530,7 @@
   const loading = new Map();
   const failed = new Set();
   const last = new Map();
+  const ghostLast = new Map();
   const loopSlots = new Map();
 
   // tone = optional per-layer voicing: { hp, lp: filter cutoffs Hz,
@@ -756,33 +773,15 @@
       tail: { g: 0.06, t: 0.4 } },
   };
   GUNS.shoot = GUNS.shoot_pistol; // bare sfx("shoot") = sidearm default
-  /* THE BULLET, NOT THE GUN. A supersonic round passing near you is its own
-     sound: a sharp N-wave CRACK (the shock cone sweeping over the ear) that
-     arrives BEFORE the muzzle report whenever the shooter is far enough off,
-     because the bullet outruns its own sound. Distant fire is "crack ...
-     thump": src/battle/fire.js schedules this at the round's closest
-     approach and the report at distance / 343 m/s. No sample on purpose:
-     the synth crack layer IS the physics. */
-  GUNS.bullet_snap = { sample: "none-snap", cd: 0.012, jit: 0.12, vol: 0.9,
-    crack: { g: 1.25, hp: 2300, t: 0.007 },
-    body: { g: 0.32, f0: 5200, f1: 2100, sweep: 0.012, t: 0.035, q: 0.8 },
-    thump: { g: 0.04, f0: 200, f1: 120, t: 0.02 },
-    tail: { g: 0.025, t: 0.12 } };
-  /* A SUBSONIC round (a .45, a slow 9 mm at range, a round that has bled
-     below Mach 1) has no shock cone to crack: what passes your ear is the
-     bullet itself, a short buzzing whiz falling in pitch as it goes by. */
-  GUNS.bullet_whiz = { sample: "none-whiz", cd: 0.015, jit: 0.18, vol: 0.7,
-    crack: { g: 0.12, hp: 4000, t: 0.004 },
-    body: { g: 0.5, f0: 2600, f1: 700, sweep: 0.13, t: 0.16, q: 3.5 },
-    thump: { g: 0.01, f0: 200, f1: 120, t: 0.02 },
-    tail: { g: 0.01, t: 0.06 } };
-  // a round skipping off stone or steel: the whine is the deformed bullet
-  // tumbling away, a resonant sweep down over a quarter second
-  GUNS.ricochet = { sample: "none-ric", cd: 0.05, jit: 0.15, vol: 0.55,
-    crack: { g: 0.5, hp: 3000, t: 0.01 },
-    body: { g: 0.45, f0: 3600, f1: 900, sweep: 0.32, t: 0.38, q: 7 },
-    thump: { g: 0.02, f0: 300, f1: 200, t: 0.02 },
-    tail: { g: 0.01, t: 0.1 } };
+  /* THE BULLET, NOT THE GUN. A supersonic round passing near you is a dry,
+     instantaneous N-wave CRACK (a few ms of broadband shock — no tonal pitch
+     sweep, no sine thump, no long tail). Subsonic pass-by is a restrained dry
+     air cut, and ricochets are a sharp dry impact tick with a brief damped
+     deflection zip (never a 0.38 s cartoon Western whistle). Dedicated
+     playBallisticFx() below renders these cleanly instead of synthShot(). */
+  GUNS.bullet_snap = { ballistic: "snap", cd: 0.045, ghostCd: 0.075, jit: 0.14, vol: 0.62 };
+  GUNS.bullet_whiz = { ballistic: "whiz", cd: 0.055, ghostCd: 0.09, jit: 0.16, vol: 0.36 };
+  GUNS.ricochet = { ballistic: "ricochet", cd: 0.08, ghostCd: 0.14, jit: 0.14, vol: 0.46 };
 
   // every shot — recorded or synthesized, every gun, NPC or player — passes
   // through ONE soft compressor so sustained auto fire stacks without clipping
@@ -861,12 +860,76 @@
     }
     return first;
   }
+  function playBallisticFx(name, g, t0, out, vol, j, debugCaller) {
+    let first = null;
+    if (g.ballistic === "snap") {
+      // Dry supersonic N-wave crack: ultra-short broadband transient, no tonal sweep or sine thump
+      const s1 = nsrc(t0, 0.014);
+      const f1 = ctx.createBiquadFilter(); f1.type = "bandpass"; f1.frequency.value = 2600 * j; f1.Q.value = 0.65;
+      const gn1 = ctx.createGain();
+      gn1.gain.setValueAtTime(Math.max(0.0001, 0.95 * vol), t0);
+      gn1.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.0055);
+      s1.connect(f1); f1.connect(gn1); gn1.connect(out);
+      first = s1;
+      // Subtle dry air whip directly behind the shock front (18 ms)
+      const s2 = nsrc(t0 + 0.002, 0.032);
+      const f2 = ctx.createBiquadFilter(); f2.type = "bandpass"; f2.frequency.value = 1350 * j; f2.Q.value = 0.55;
+      const gn2 = ctx.createGain();
+      gn2.gain.setValueAtTime(0.0001, t0 + 0.002);
+      gn2.gain.linearRampToValueAtTime(0.22 * vol, t0 + 0.005);
+      gn2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.024);
+      s2.connect(f2); f2.connect(gn2); gn2.connect(out);
+      debugSoundPlayed(name, "ballistic supersonic crack", t0, debugCaller);
+      return first;
+    }
+    if (g.ballistic === "whiz") {
+      // Restrained dry subsonic air cut: wide Q (0.85), brief Doppler ease, zero laser buzz
+      const s = nsrc(t0, 0.095);
+      const f = ctx.createBiquadFilter(); f.type = "bandpass"; f.Q.value = 0.85;
+      f.frequency.setValueAtTime(1350 * j, t0);
+      f.frequency.exponentialRampToValueAtTime(Math.max(320, 580 * j), t0 + 0.072);
+      const gn = ctx.createGain();
+      gn.gain.setValueAtTime(0.0001, t0);
+      gn.gain.linearRampToValueAtTime(0.45 * vol, t0 + 0.015);
+      gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.075);
+      s.connect(f); f.connect(gn); gn.connect(out);
+      debugSoundPlayed(name, "ballistic subsonic air cut", t0, debugCaller);
+      return s;
+    }
+    // Ricochet: real dry metallic impact tick + brief damped deflection zip (no cartoon whine)
+    const metalFiles = [K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a", K + "impactMetal_medium_000.m4a"];
+    const mf = choose(metalFiles);
+    const mb = buffers.get(mf);
+    if (mb) {
+      first = playSample(mb, out, 0.42 * vol, 1.15 * j, t0);
+    } else {
+      const s0 = nsrc(t0, 0.018);
+      const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 2400 * j;
+      const gn0 = ctx.createGain();
+      gn0.gain.setValueAtTime(Math.max(0.0001, 0.55 * vol), t0);
+      gn0.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.009);
+      s0.connect(hp); hp.connect(gn0); gn0.connect(out);
+      first = s0;
+    }
+    const s1 = nsrc(t0 + 0.004, 0.11);
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 1.8;
+    bp.frequency.setValueAtTime(2400 * j, t0 + 0.004);
+    bp.frequency.exponentialRampToValueAtTime(Math.max(700, 1450 * j), t0 + 0.08);
+    const gn1 = ctx.createGain();
+    gn1.gain.setValueAtTime(0.0001, t0 + 0.004);
+    gn1.gain.linearRampToValueAtTime(0.18 * vol, t0 + 0.012);
+    gn1.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.088);
+    s1.connect(bp); bp.connect(gn1); gn1.connect(out);
+    debugSoundPlayed(name, mb ? soundDebugFile(mf) + " + damped zip" : "ballistic dry ricochet", t0, debugCaller);
+    return first;
+  }
   function playGun(name, g, opts, debugCaller) {
     ensureGunBus();
     const t0 = ctx.currentTime + (opts.delay || 0);
     const vol = g.vol * (opts.volume == null ? 1 : opts.volume);
     // opts.pitch keeps the old weapon-data sfxPitch contract; jit is per-shot
     const j = (opts.pitch || 1) * (1 + (Math.random() * 2 - 1) * g.jit);
+    if (g.ballistic) return playBallisticFx(name, g, t0, gunIn, vol, j, debugCaller);
     const far = !!(opts.far && farIn);
     const out = far ? farIn : gunIn;
     if (far) {
@@ -1287,13 +1350,21 @@
       if (d > FAR_DIST) { ensureFarBus(); opts.far = true; }
     }
     const now = performance.now() * 0.001;
-    const prev = last.get(name) || -1e9;
     const cd = gun ? gun.cd : horn ? 0.15 : entry.cooldown;
-    if (!opts.force && now - prev < cd) { row.gated++; return null; }
+    if (opts.ghost) {
+      // Ghost (NPC / ambient) cues keep their own cooldown map so NPC fire never
+      // starves the player's own muzzle report, yet squads firing simultaneously
+      // cannot stack 10 identical clicks/snaps/gunshots in the same millisecond.
+      const gCd = (gun && gun.ghostCd) ? gun.ghostCd : Math.max(cd, 0.055);
+      const gPrev = ghostLast.get(name) || -1e9;
+      if (!opts.force && now - gPrev < gCd) { row.gated++; return null; }
+      ghostLast.set(name, now);
+    } else {
+      const prev = last.get(name) || -1e9;
+      if (!opts.force && now - prev < cd) { row.gated++; return null; }
+      last.set(name, now);
+    }
     row.sent++;
-    // opts.ghost: play without stamping the cooldown — NPC fire must never
-    // starve the player's own muzzle report out of the channel.
-    if (!opts.ghost) last.set(name, now);
     const caller = soundDebugEnabled ? soundDebugCaller() : "";
     if (gun) return playGun(name, gun, opts, caller);
     if (horn) return playHorn(opts, caller);

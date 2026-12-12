@@ -1402,7 +1402,15 @@
               rOff += counts[i];
             }
           } else {
-            addRange(tops[0], v2 ? { mesh, whole: true, walls: meshes.slice() } : { mesh, whole: true });
+            const ownerTop = tops[0];
+            addRange(ownerTop, v2 ? { mesh, whole: true, walls: meshes.slice() } : { mesh, whole: true });
+            if (ownerTop) {
+              mesh.userData._batchTop = ownerTop;
+              if (ownerTop.userData) {
+                (ownerTop.userData._batchWalls || (ownerTop.userData._batchWalls = [])).push(mesh);
+                if (ownerTop.userData.keepFar || ownerTop.userData.landmark) mesh.userData.keepFar = true;
+              }
+            }
           }
           wallMerged++;
         } else {
@@ -1411,9 +1419,21 @@
           // merged buffer (consecutive meshes from one group coalesce into one
           // range — walk order is depth-first per building, so slices are contiguous).
           let off = 0, runTop = null, runStart = 0;
+          const uniqTops = [];
+          const seenTops = new Set();
+          let allBld = true, anyKeepFar = false;
           for (let i = 0; i < counts.length; i++) {
             const cnt = counts[i];
             const top = tops[i];
+            if (top && !seenTops.has(top)) {
+              seenTops.add(top);
+              uniqTops.push(top);
+              const tud = top.userData;
+              if (!tud || !tud.bld) allBld = false;
+              if (tud && (tud.keepFar || tud.landmark)) anyKeepFar = true;
+            } else if (!top) {
+              allBld = false;
+            }
             if (top !== runTop) {
               if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
               runTop = top; runStart = off;
@@ -1421,6 +1441,13 @@
             off += cnt;
           }
           if (runTop && off > runStart) addRange(runTop, { mesh, start: runStart, count: off - runStart });
+          if (!b.interior) {
+            if (allBld && uniqTops.length) {
+              mesh.userData._batchBldOnly = true;
+              mesh.userData._batchTops = uniqTops;
+            }
+            if (anyKeepFar) mesh.userData.keepFar = true;
+          }
           for (let i = 0; i < meshes.length; i++) { const m = meshes[i]; if (m.parent) doomed.add(m); m.geometry.dispose && m.geometry.dispose(); removed++; }
           mergedMeshes++;
         }

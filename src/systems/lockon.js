@@ -210,7 +210,9 @@
     if (slotCount >= MAX_CANDS) return false;
     if (!obj || typeof obj !== "object" || !seek) return true;
     const P = CBZ.player;
+    const ownArmor = CBZ.cityArmorRec && CBZ.cityArmorRec();
     if (P && obj === P._aircraft) return true;   // never square the craft you're flying
+    if (ownArmor && (obj === ownArmor || (obj.group && obj.group === ownArmor.group))) return true;   // never square the tank/armor you're driving
     const dx = x - _aimO.x, dy = y - _aimO.y, dz = z - _aimO.z;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < MIN_LOCK_DIST || d > _enumT.range) return true;
@@ -407,11 +409,21 @@
       }
     }
     // ---- military machines / parked aircraft (tanks, helis, jets, gate planes) ----
+    const ownArmor = CBZ.cityArmorRec && CBZ.cityArmorRec();
+    if (ownArmor) {
+      if (lockObj === ownArmor || (lockObj && lockObj.group && lockObj.group === ownArmor.group)) {
+        lockObj = null; lockKey = ""; lockSeek = null; lockKind = ""; lockLosT = 0;
+      }
+      if (aimObj === ownArmor || (aimObj && aimObj.group && aimObj.group === ownArmor.group)) {
+        aimObj = null; aimKey = ""; aimSeek = null; aimKind = ""; aimProgress = 0;
+      }
+    }
     const mil = CBZ.game.mode === "city" && CBZ.cityMilitaryVehicles;
     if (mil) {
       for (let i = 0; i < mil.length && slotCount < MAX_CANDS; i++) {
         const v = mil[i];
         if (!v || v.destroyed || !v.pos || !v.group || !v.group.parent || v.group.visible === false) continue;
+        if (ownArmor && (v === ownArmor || v.group === ownArmor.group)) continue;   // never lock onto the tank/armor you're driving
         const vy = (v.pos.y || 0) + 1.6;
         const dx = v.pos.x - _aimO.x, dy = vy - _aimO.y, dz = v.pos.z - _aimO.z;
         const d = Math.sqrt(dx * dx + dy * dy + dz * dz);

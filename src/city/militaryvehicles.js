@@ -632,6 +632,22 @@
   CBZ.cityArmorActive = function () { return !!armor; };
   // TOUCH SEAM (systems/touch_vehicle.js): which hull, and one fire verb.
   CBZ.cityArmorRec = function () { return armor; };
+  // ARMOR PROTECTION (read by city/death.js & city/armyrealm.js): derives crew
+  // protection directly from the driven unit's real mm RHA hull spec (Abrams
+  // 820/110/50 mm, Bradley 70/35/25 mm, MRAP 30/26 mm, Stryker 35/18/14 mm,
+  // JLTV 22/16/14 mm, up-armored HMMWV 13/12/10 mm). Small arms cannot kill
+  // the crew inside an enclosed armored hull.
+  CBZ.cityArmorProtection = function () {
+    if (!armor) return null;
+    const veh = unitOf(armor);
+    const def = veh && veh.def;
+    const ar = (def && def.stats && def.stats.armour)
+      || (armor.kind === "tank" ? { front: 600, side: 100, rear: 50, top: 40 } : null);
+    const minPlate = ar ? Math.min(ar.front || 0, ar.side || 0, ar.rear || 0) : 0;
+    const heavy = minPlate >= 25 || armor.kind === "tank";
+    const armored = minPlate >= 10 || heavy;
+    return { rec: armor, veh: veh, def: def, armour: ar, minPlate: minPlate, heavy: heavy, armored: armored };
+  };
   function armedArmor(rec) { return !!fireMode(weaponOf(rec)); }
   CBZ.cityArmorCanFire = function () { return armedArmor(armor); };
   CBZ.cityArmorFire = function () {
@@ -758,7 +774,7 @@
     const wp = muzzleOf(rec, veh, shot, _mz), d = boreOf(rec, veh, wp, _md);
     let fired = false;
     if (CBZ.cityFireMissile) {
-      try { fired = !!CBZ.cityFireMissile(wp.x, wp.y, wp.z, d.x, d.y, d.z, { byPlayer: true, site: "armor:tank-main" }); } catch (e) { fired = false; }
+      try { fired = !!CBZ.cityFireMissile(wp.x, wp.y, wp.z, d.x, d.y, d.z, { byPlayer: true, site: "armor:tank-main", silent: true }); } catch (e) { fired = false; }
     }
     if (!fired && CBZ.detonate) {
       const tx = wp.x + d.x * 30, tz = wp.z + d.z * 30;
@@ -768,7 +784,7 @@
     W.ammo--;
     rec.fireCD = 1 / rof(W);
     if (CBZ.shake) { try { CBZ.shake(0.6); } catch (e) {} }
-    sfx("whoosh");
+    sfx("tank_cannon");
     if (CBZ.cityCrime) { try { CBZ.cityCrime(140, { x: rec.pos.x, z: rec.pos.z, type: "shots-fired" }); } catch (e) {} }
     return true;
   }
@@ -857,6 +873,8 @@
     }
     rigFire(veh, shot, wp);
     W.ammo--;
+    if (W.w.kind === "autocannon") sfx("shoot_sniper", { pitch: 0.62, volume: 0.92, force: true });
+    else sfx("shoot_lmg", { pitch: 0.78, volume: 0.92, force: true });
     if (CBZ.shake) { try { CBZ.shake(0.12); } catch (e) {} }
   }
 
@@ -1052,7 +1070,7 @@
     Rp.k++;
     Rp.t = 1 / rof(W);
     if (CBZ.shake) { try { CBZ.shake(0.3); } catch (e) {} }
-    sfx("whoosh");
+    sfx("missile_launch");
   }
 
   CBZ.cityPatriotAudit = function () {

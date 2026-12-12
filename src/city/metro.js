@@ -1109,7 +1109,7 @@
         if (job.part === "gnd") {
           if (t.gndBuilt) continue;
           const P0 = CBZ.player;
-          if (P0 && (P0._aircraft || (P0.driving && Math.abs(P0.speed || 0) > 10))) continue;
+          if (P0 && P0._aircraft && P0.pos && P0.pos.y > 90) continue;
           buildPart(job.M, t, "gnd");
           showTile(t, _cx, _cz);
           return;                                  // atomic: it had this frame
@@ -1652,6 +1652,66 @@
     while (p && n++ < 16) { if (p === root) return true; p = p.parent; }
     return false;
   }
+  // A near building can ONLY replace its BUILT far copy when it is BOTH in the
+  // scene AND actually visible (not hidden by farcull or a hidden ancestor, and
+  // its per-building batch-wall meshes are visible too). Previously this only
+  // checked `inScene`, so whenever farcull hid near buildings at altitude or
+  // speed while BUILT's 2D shader discarded inside S.detail, entire districts
+  // vanished on approach!
+  function nearVisible(grp, root) {
+    if (!grp) return false;
+    let p = grp, n = 0, reached = false;
+    while (p && n++ < 16) {
+      if (p._cbzFarcullHid || (p.visible === false && !p._cbzScopeHidden)) return false;
+      if (p === root) { reached = true; break; }
+      p = p.parent;
+    }
+    if (!reached) return false;
+    const bw = grp.userData && grp.userData._batchWalls;
+    if (bw && bw.length) {
+      for (let i = 0; i < bw.length; i++) {
+        const w = bw[i];
+        if (!w || !w.parent || w._cbzFarcullHid || (w.visible === false && !w._cbzScopeHidden)) return false;
+      }
+    }
+    return true;
+  }
+  // Synchronous hook called by core/farcull.js the exact instant it hides or
+  // restores a building or batch-wall: snaps ready=0 on hide (so BUILT stays
+  // 100% solid on the exact same frame with zero blink) and starts the smooth
+  // dissolve ramp when shown again.
+  CBZ.metroBuiltSync = function (o, visible) {
+    if (!BUILT.M || !o) return;
+    const grp = (o.userData && o.userData._batchTop) || o;
+    const rec = BUILT.covered.get(grp);
+    if (!rec || rec.gone) return;
+    if (!visible) {
+      if (rec.ready !== 0) {
+        rec.ready = 0;
+        BUILT.ramp.delete(rec);
+        texel(rec);
+      }
+      return;
+    }
+    const root = BUILT.arena && BUILT.arena.root;
+    if (root && rec.grp && nearVisible(rec.grp, root)) {
+      if (rec.ready < 1) BUILT.ramp.add(rec);
+    }
+  };
+  // Synchronous hook called by core/citystream.js when parking a streamed job:
+  // immediately flips every detached building in the subtree back to ready=0 so
+  // BUILT covers it on the very same frame without waiting for the 2.5 Hz sweep.
+  CBZ.metroBuiltOnDetach = function (o) {
+    if (!BUILT.M || !o) return;
+    o.traverse(function (c) {
+      const rec = BUILT.covered.get(c);
+      if (rec && !rec.gone && rec.ready !== 0) {
+        rec.ready = 0;
+        BUILT.ramp.delete(rec);
+        texel(rec);
+      }
+    });
+  };
   // 2.5 Hz with the metro sweep: build once, match new shells, the targets
   function builtSweep() {
     const A = CBZ.city && CBZ.city.arena;
@@ -1688,7 +1748,7 @@
       // gone: demolished, or the lot turned out to be a filling station (a
       // copy from a source that did not know; the forecourt is never a shell)
       const gone = !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
-      const target = !gone && rec.grp && inScene(rec.grp, root) ? 1 : 0;
+      const target = !gone && rec.grp && nearVisible(rec.grp, root) ? 1 : 0;
       rec.gone = gone;
       if (target < 1) { rec.ready = 0; BUILT.ramp.delete(rec); }
       else if (rec.ready < 1) BUILT.ramp.add(rec);

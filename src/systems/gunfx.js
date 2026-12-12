@@ -855,7 +855,8 @@
   function strikeYourRide(r) {
     const P = CBZ.player;
     if (!P) return;
-    const V = P._aircraft && !P._aircraft.destroyed ? P._aircraft : (P.driving && P._vehicle ? P._vehicle : null);
+    const arm = CBZ.cityArmorRec && CBZ.cityArmorRec();
+    const V = P._aircraft && !P._aircraft.destroyed ? P._aircraft : (arm ? arm : (P.driving && P._vehicle ? P._vehicle : null));
     const grp = V && (V.group || V.grp || V.mesh);
     if (!grp) return;
     _hp3.x = r.ox + r.dx * r.len; _hp3.y = r.oy + r.dy * r.len; _hp3.z = r.oz + r.dz * r.len;
@@ -864,7 +865,7 @@
     CBZ.bulletImpact(_hp3, _hn3, { kind: "spark", power: pw });
     if (V.color != null) CBZ.bulletImpact(_hp3, _hn3, { kind: "chip", power: pw * 0.8, color: V.color });
     CBZ.bulletHole(_hp3, _hn3, { mm: r.mm, parent: grp, car: true, noProp: true, dir: { x: r.dx, y: r.dy, z: r.dz } });
-    if (CBZ.sfx) { try { CBZ.sfx("ricochet", { volume: 0.35 + Math.min(0.4, r.mm / 40) }); } catch (e) { /* audio off */ } }
+    if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: 0.45 + Math.min(0.45, r.mm / 35), ghost: true }); } catch (e) { /* audio off */ } }
   }
   // the crack (or the whiz) of a round passing your head
   function passBy(r, s0, s1) {
@@ -877,7 +878,7 @@
     const mx = qx - r.dx * t, my = qy - r.dy * t, mz = qz - r.dz * t;
     const miss = Math.sqrt(mx * mx + my * my + mz * mz);
     if (miss > 3 || miss < 0.25) return;
-    const vol = Math.min(1, 1.25 - miss / 3) * Math.min(1.3, 0.6 + r.mm / 12);
+    const vol = Math.min(0.85, 1.0 - miss / 3.2) * Math.min(1.15, 0.55 + r.mm / 16);
     if (CBZ.sfx) { try { CBZ.sfx(r.v > 360 ? "bullet_snap" : "bullet_whiz", { dist: miss, ghost: true, volume: vol }); } catch (e) { /* audio off */ } }
   }
   /* HOW A ROUND READS IN FLIGHT — the one look, for every round every game

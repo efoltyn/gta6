@@ -275,9 +275,11 @@ const CW_YOU = {
   hurt: function (dmg, imp) {
     if (!CBZ.cityHurtPlayer || CW_YOU.dead) return;
     const by = imp && imp.by;
+    const isBlast = !!(imp && (imp.cause === "bomb" || imp.kind === "blast"));
+    const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen };
     try {
       CBZ.cityHurtPlayer(dmg, by && by.pos ? by.pos.x : CW_YOU.pos.x, by && by.pos ? by.pos.z : CW_YOU.pos.z,
-        imp && imp.cause === "bomb" ? "explosion" : "shot", !!(imp && imp.headshot), by && by.pos ? by : "soldier", false, null);
+        isBlast ? "explosion" : "shot", !!(imp && imp.headshot), by && by.pos ? by : "soldier", false, hitInfo);
     } catch (e) {}
   },
 };
@@ -288,10 +290,23 @@ function cwYouSync() {
   CW_YOU.dead = !!P.dead;
   CW_YOU.hp = P.hp; CW_YOU.maxHp = P.maxHp || 200;
   CW_YOU.speed = P.speed || 0;
+  const arm = CBZ.cityArmorProtection ? CBZ.cityArmorProtection() : null;
+  if (arm && arm.rec) {
+    CW_YOU.vehicle = true;
+    CW_YOU.def = arm.def || { stats: { armour: arm.armour || { front: 600, side: 100, rear: 50, top: 40 } } };
+    CW_YOU.rad = Math.max(arm.rec.footW || 3, arm.rec.footL || 5) * 0.45;
+    CW_YOU.yaw = CW_YOU.heading = CW_YOU.h = arm.rec.heading || 0;
+    CW_YOU.stance = "stand";
+    CW_YOU.losY = 2.0; CW_YOU.aimY = 1.4; CW_YOU.eyeH = 2.1; CW_YOU.headY = 2.2;
+    return;
+  }
+  CW_YOU.vehicle = false;
+  CW_YOU.def = null;
+  CW_YOU.rad = 0.45;
   const g = CBZ.playerChar && CBZ.playerChar.group;
   if (g) { CW_YOU.yaw = CW_YOU.heading = CW_YOU.h = g.rotation.y; }
   CW_YOU.stance = P.crouch ? "crouch" : "stand";
-  CW_YOU.losY = P.crouch ? 0.87 : 1.35; CW_YOU.aimY = P.crouch ? 0.83 : 1.28; CW_YOU.eyeH = P.crouch ? 0.98 : 1.62;
+  CW_YOU.losY = P.crouch ? 0.87 : 1.35; CW_YOU.aimY = P.crouch ? 0.83 : 1.28; CW_YOU.eyeH = P.crouch ? 0.98 : 1.62; CW_YOU.headY = P.crouch ? 1.02 : 1.62;
 }
 // HOST.targets: the player, for a side that is hostile to him
 function cwTargets(m, range, out, spot) {

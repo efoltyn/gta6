@@ -675,10 +675,26 @@
   function expandTree(o) {
     o.traverse(function (c) { const g = c.geometry; if (g && g.attributes && ((g.attributes.position && g.attributes.position._cbzQ) || (g.attributes.normal && g.attributes.normal._cbzQn))) expandGeo(g); });
   }
+  // Major aviation & military installations (runways, hangars, shelters, towers,
+  // aprons) have no BUILT far-copy representation; keep them streamed & visible
+  // from high altitude so Fort Brandt and the airports never vanish until low alt.
+  const AIR_LANDMARK_RE = /island_military|island_airport|airport_capeharbor|airside|airport_kit|airfield/;
+  const AIR_LANDMARK_R = CBZ.isMobileDevice ? 1800 : 3400;
+  function isAirLandmark(j) { return !!(j && j.name && AIR_LANDMARK_RE.test(j.name)); }
+  function airLandmarkInRange(j, ex, ez, ah, lead, pad) {
+    const r = AIR_LANDMARK_R + (pad || 0), r2 = r * r;
+    if (jobDist(j, ex, ez) <= r2) return true;
+    if (ah && lead > 20 && jobDist(j, ah.x, ah.z) <= r2) return true;
+    return false;
+  }
   function park(job) {
     for (const k of childrenOf(job)) if (k.state === "built" && k.objs) park(k);
     takeLos(job);
-    for (const it of job.objs) { if (it.o.parent) it.o.parent.remove(it.o); releaseGPU(it.o); }
+    for (const it of job.objs) {
+      if (it.o.parent) it.o.parent.remove(it.o);
+      if (CBZ.metroBuiltOnDetach) CBZ.metroBuiltOnDetach(it.o);
+      releaseGPU(it.o);
+    }
     if (!job.pure && CFG.STREAM_COMPACT !== false) packQ.push({ job: job, t: performance.now() });
     if (_parkBatch) {
       if (job.cols) for (let i = 0; i < job.cols.length; i++) _parkBatch.cols.add(job.cols[i]);
@@ -764,6 +780,7 @@
       if (mine.length >= 1) {
         const G = new window.THREE.Group();
         G.name = "stream-job"; G.userData.streamJob = true;
+        if (isAirLandmark(job)) G.userData.keepFar = true;
         for (const it of mine) { expandTree(it.o); G.add(it.o); }
         const L = CBZ.losBlockers;
         const los = L && job.los && job.los.length ? job.los : null;
@@ -807,6 +824,7 @@
       if (mine.length) {
         const G = new window.THREE.Group();
         G.name = "stream-job"; G.userData.streamJob = true;
+        if (isAirLandmark(job)) G.userData.keepFar = true;
         root.add(G);
         for (const it of mine) { root.remove(it.o); G.add(it.o); }
         try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
@@ -1143,9 +1161,16 @@
       CBZ.streamStats.recentres++;
     }
     const VIEW = s.view(), V2 = VIEW * VIEW, SOON = VIEW + lead + 60, SOON2 = SOON * SOON;
+    const inAircraft = !!(P && P._aircraft);
+    const airLM = !!(EYE.airborne || inAircraft);
     const want = [];
-    if (VIEW > 0 || force) {
-      for (let i = 0; i < jobs.length; i++) { const j = jobs[i]; if (j.state !== "built" && jobKeeps(j, spillOf(j))) want.push(j); }
+    for (let i = 0; i < jobs.length; i++) {
+      const j = jobs[i];
+      if (j.state === "built") continue;
+      if (((VIEW > 0 || force) && jobKeeps(j, spillOf(j))) ||
+          (airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, spillOf(j)))) {
+        want.push(j);
+      }
     }
     // nearest first, but what lies AHEAD of a moving player counts as nearer
     // (at 30 m/s the road ahead reaches view distance in seconds; the ground
@@ -1177,7 +1202,6 @@
     let soon = false;
     const urgentOverflow = [];
     const rest = [];
-    const inAircraft = !!(P && P._aircraft);
     for (const j of want) {
       if (j.state === "built") continue;           // a parent's run built it inline
       if (force) { while (!bringIn(j, false)) {} continue; }
@@ -1200,10 +1224,11 @@
     plan.wi = 0; plan.soon = soon;
     const out = [];
     for (const j of jobs) {
-      if (j.state === "built" && j.objs && !rectKeeps(j.rect, HYST + (j.spill || 0))) out.push(j);
+      const keepAirLM = airLM && isAirLandmark(j) && airLandmarkInRange(j, EYE.x, EYE.z, AH, lead, HYST + (j.spill || 0));
+      if (j.state === "built" && j.objs && !keepAirLM && !rectKeeps(j.rect, HYST + (j.spill || 0))) out.push(j);
       // a parked job this far out is freed outright (it re-runs if the player
       // comes back); pruned boot content has no fn and stays parked
-      else if (j.state === "parked" && j.fn && !j.noFree && !rectKeeps(j.rect, FREE_DIST)) out.push(j);
+      else if (j.state === "parked" && j.fn && !j.noFree && !keepAirLM && !rectKeeps(j.rect, FREE_DIST)) out.push(j);
     }
     plan.out = out; plan.oi = 0;
     if (force) {
@@ -1235,15 +1260,21 @@
     while (!stepping && plan.wi < plan.want.length) {
       if (did && performance.now() - t0 >= share) break;
       const j = plan.want[plan.wi++];
-      if (j.state === "built" || !jobKeeps(j, spillOf(j))) continue;   // done meanwhile, or left range since the plan
+      const lm = isAirLandmark(j);
+      if (j.state === "built") continue;
+      if (!jobKeeps(j, spillOf(j))) {
+        const EYE2 = CBZ.sight();
+        if (!(lm && (EYE2.airborne || (P0 && P0._aircraft)) && airLandmarkInRange(j, EYE2.x, EYE2.z, null, 0, spillOf(j)))) continue;
+      }
       if (j.parent && jobs.indexOf(j) < 0) continue;                 // a freed parent's child
-      // While flying at altitude (>140 m), metro HLOD & runways already draw the
-      // skyline — skip starting queued ground-detail builds (except airfields)
-      // or unparking ground interiors that hitch 40-116 ms mid-flight.
-      if (inAir && P0.pos.y > 140 && !(j.name && j.name.indexOf("airfield") >= 0)) {
+      // While flying at altitude (>140 m), metro HLOD draws town/city skylines
+      // — skip starting queued street-detail builds EXCEPT major aviation and
+      // military bases (Fort Brandt, Halloran Field, Cape Harbor Airport) which
+      // carry runways, hangars, shelters, and towers that MUST show from aloft.
+      if (inAir && P0.pos.y > 140 && !lm) {
         if (j.state === "queued" || j.state === "parked") continue;
       }
-      if (inAir && !j.steps && j.state === "queued") continue;
+      if (inAir && !lm && !j.steps && j.state === "queued") continue;
       if (!bringIn(j, false)) stepping = j;
       did = true;
       while (stepping && performance.now() - t0 < share) { if (bringIn(stepping, false)) stepping = null; }

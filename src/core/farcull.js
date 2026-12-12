@@ -327,6 +327,31 @@
      with no budget; from then on everything is a cached bound and the sweep
      is the flat distance test it was meant to be. Streamed jobs are judged
      as they join (CBZ.farcullAdopt). */
+  function restoreAllHid() {
+    if (!hidByUs.size) return;
+    hidByUs.forEach(function (o) {
+      o.visible = true;
+      o._cbzFarcullHid = false;
+      if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
+    });
+    hidByUs.clear();
+  }
+  function judgeStreamChildren(o, P, covers, RV, RB, budgetObj) {
+    const sch = o.children;
+    for (let si = 0; si < sch.length; si++) {
+      const ch = sch[si];
+      if (!ch || (!ch.isMesh && !ch.isGroup)) continue;
+      const cud = ch.userData;
+      if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || cud.dynamic)) continue;
+      if (budgetObj && !bounds.has(ch)) {
+        const cheapC = ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.boundingSphere;
+        if (!cheapC) { if (budgetObj.left <= 0) continue; budgetObj.left--; }
+      }
+      const cb = boundsFor(ch);
+      if (cb.dynamic) continue;
+      judge(ch, cb, P, covers, RV, RB);
+    }
+  }
   let primedRoot = null;
   function primeAll(root, P, covers, RV, RB) {
     const kids = root.children;
@@ -334,6 +359,11 @@
     for (let i = 0; i < kids.length; i++) {
       const o = kids[i];
       if (!o || (!o.isMesh && !o.isGroup)) continue;
+      if (o.name === "stream-job") {
+        if (o.children && o.children.length) judgeStreamChildren(o, P, covers, RV, RB, null);
+        n++;
+        continue;
+      }
       const b = boundsFor(o);
       if (b.dynamic) continue;
       judge(o, b, P, covers, RV, RB);
@@ -365,7 +395,7 @@
     const supported = mode === "city" || mode === "survival" || mode === "escape";
     const root = supported ? farcullRootFor(mode) : null;
     if (root !== activeRoot) {
-      if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
+      restoreAllHid();
       activeRoot = root;
       primedRoot = null;
       cursor = 0;
@@ -402,7 +432,7 @@
     const sweepN = _jumped ? kids.length : slice;
     const RB = R0 ? Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0) : 0;
     if (!R0) {                      // OFF (high tiers / flag) — restore and idle
-      if (hidByUs.size) { hidByUs.forEach(function (o) { o.visible = true; }); hidByUs.clear(); }
+      restoreAllHid();
       return;
     }
     if (!P) return;
@@ -443,24 +473,15 @@
         }
         continue;
       }
-      // Stream-job biome containers span kilometres (r > 400 -> dynamic), so
-      // their buildings/shop items (e.g. 336 town meshes at 1.6 km) bypassed
-      // farcull completely. Drill into non-terrain direct children of visible
-      // stream-job containers so distant towns cull past fog while terrain stays.
-      if (o.name === "stream-job" && o.visible && o.children && o.children.length) {
-        const sch = o.children;
-        for (let si = 0; si < sch.length; si++) {
-          const ch = sch[si];
-          if (!ch || (!ch.isMesh && !ch.isGroup)) continue;
-          const cud = ch.userData;
-          if (cud && (cud.terrain || cud.worldSurface || cud.unifiedSurface || cud.dynamic)) continue;
-          if (!bounds.has(ch)) {
-            const cheapC = ch.isMesh && !ch.isInstancedMesh && ch.geometry && ch.geometry.boundingSphere;
-            if (!cheapC) { if (freshMeasures <= 0) continue; freshMeasures--; }
-          }
-          const cb = boundsFor(ch);
-          if (cb.dynamic) continue;
-          judge(ch, cb, P, covers, RV, RB);
+      // Stream-job containers must NEVER be culled wholesale (terrain, runways,
+      // and keepFar bases like Fort Brandt live inside them); drill into their
+      // non-terrain direct children instead.
+      if (o.name === "stream-job") {
+        if (hidByUs.has(o)) { o.visible = true; o._cbzFarcullHid = false; hidByUs.delete(o); }
+        if (o.visible && o.children && o.children.length) {
+          const bud = { left: freshMeasures };
+          judgeStreamChildren(o, P, covers, RV, RB, bud);
+          freshMeasures = bud.left;
         }
         continue;
       }
@@ -479,18 +500,32 @@
         // it MOVED — an actor/vehicle, not static city. Blacklist forever and
         // hand visibility back if we were the ones who hid it.
         b.dynamic = true;
-        if (hidByUs.has(o)) { o.visible = true; hidByUs.delete(o); }
+        if (hidByUs.has(o)) { o.visible = true; o._cbzFarcullHid = false; hidByUs.delete(o); if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true); }
         continue;
       }
       judge(o, b, P, covers, RV, RB);
     }
   });
+  function mergedCovered(o, covers) {
+    if (!covers) return false;
+    const ud = o.userData;
+    if (!ud) return false;
+    // Exact per-building batch-wall ownership (core/batch.js): never blindly
+    // assume an 800 m BUILT tile covers hangars, towers, bridges, or airports!
+    if (ud._batchTop) return !!covers(ud._batchTop);
+    if (ud._batchBldOnly && ud._batchTops && ud._batchTops.length) {
+      const tops = ud._batchTops;
+      for (let i = 0; i < tops.length; i++) if (!covers(tops[i])) return false;
+      return true;
+    }
+    return false;
+  }
   function judge(o, b, P, covers, RV, RB) {
     const dx = b.x - P.x, dz = b.z - P.z;
     const nm = o.name || "";
     const isMergedCity = nm === "batch-wall" || nm === "batch-inert";
     const isCovered = !!(covers && o.userData && o.userData.bld && covers(o))
-      || !!(P.air && isMergedCity && CBZ.metroBuiltCoversXY && CBZ.metroBuiltCoversXY(b.x, b.z));
+      || !!(isMergedCity && mergedCovered(o, covers));
     // While airborne, measure true 3D distance above the object's top so cruising
     // at 1,750 m directly above a district uses its metro HLOD instead of drawing
     // ground-level walls, motel interiors, bunker dugouts, and street props.
@@ -498,9 +533,8 @@
     const dy = (P.air && P.y > 70) ? Math.max(0, P.y - topY) : 0;
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - b.r;   // nearest possible point
     // (RV: see above. Ground holds everything to fog's end; airborne keeps
-    // terrain/sea/mountains/metro HLOD/impostors to 11 km, while capping
-    // non-terrain detail groups in arena.root by their angular size so 30 cm
-    // props, indoor rooms, and distant town clusters don't draw from 4-7 km.)
+    // terrain/sea/mountains/metro HLOD/impostors/keepFar bases to 11 km, while
+    // capping tiny props and indoor clutter so 30 cm props don't draw from 4 km.)
     let R = isCovered ? Math.min(RV, RB) : RV;
     const dd = o.userData && o.userData.drawDist;
     if (dd > 0) {
@@ -510,8 +544,8 @@
         nm === "casino-fixtures" || nm === "harbour-office-fitout" || nm === "breakable-glass" ||
         nm === "house-numbers" || nm.indexOf("bunker-") === 0 || nm.indexOf("stunt-ramp") === 0;
       if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
-      else if (b.r <= 120) R = Math.min(R, Math.max(900, b.r * 14));
-      else R = Math.min(R, 2600);
+      else if (b.r <= 120) R = Math.min(R, Math.max(1800, b.r * 24));
+      else R = Math.min(R, Math.max(3600, b.r * 20));
     }
     const H = hysBand();
     if (d > R + H) {
@@ -519,7 +553,12 @@
       // (a quality tier restoring the masonry veneer), the sweep must be able
       // to re-take it, or the object stays drawn forever while the set still
       // claims we own it. Re-adding to a Set is free.
-      if (o.visible) { o.visible = false; hidByUs.add(o); }
+      if (o.visible) {
+        o.visible = false;
+        o._cbzFarcullHid = true;
+        hidByUs.add(o);
+        if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, false);
+      }
       // Desktop skips GPU eviction + readbacks so Metal/D3D never stalls on
       // getBufferSubData; mobile evicts far city buffers to stay under VRAM cap.
       if (CBZ.isMobileDevice && d > R + H + EVICT && hidByUs.has(o) && !evicted.has(o)) evict(o);
@@ -532,7 +571,13 @@
         // a packed eviction comes back to full size before it can draw
         o.traverse(function (c) { const g = c.geometry; if (g && g._cbzNoDraw) CBZ.geoExpandAll(g); });
       }
-      if (hidByUs.has(o) && !(o.userData && o.userData.cullLocked)) { o.visible = true; hidByUs.delete(o); shownAt.set(o, performance.now()); }
+      if (hidByUs.has(o) && !(o.userData && o.userData.cullLocked)) {
+        o.visible = true;
+        o._cbzFarcullHid = false;
+        hidByUs.delete(o);
+        shownAt.set(o, performance.now());
+        if (CBZ.metroBuiltSync) CBZ.metroBuiltSync(o, true);
+      }
       evicted.delete(o);
     }
   }
@@ -557,9 +602,15 @@
     const RV = Math.max(SG.far + 30, R0);
     const RB = Math.max(SG.detail + (CBZ.SIGHT_FADE_BAND || 30) / 2 + 10, R0);
     o.updateWorldMatrix(true, true);
+    const P = { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne };
+    const covers = CBZ.metroBuiltCovers || null;
+    if (o.name === "stream-job") {
+      if (o.children && o.children.length) judgeStreamChildren(o, P, covers, RV, RB, null);
+      return;
+    }
     const b = boundsFor(o);
     if (b.dynamic) return;
-    judge(o, b, { x: SG.x, y: SG.y || 0, z: SG.z, air: !!SG.airborne }, CBZ.metroBuiltCovers || null, RV, RB);
+    judge(o, b, P, covers, RV, RB);
   };
 
   /* ==================================================================
@@ -939,10 +990,7 @@
   // the old radius but inside the new one re-show within a second via the
   // rolling cursor. Nothing to do here beyond an immediate restore when OFF.
   if (CBZ.onQualityChange) CBZ.onQualityChange(function () {
-    if (!(CBZ.cityCullRadius || 0) && hidByUs.size) {
-      hidByUs.forEach(function (o) { o.visible = true; });
-      hidByUs.clear();
-    }
+    if (!(CBZ.cityCullRadius || 0)) restoreAllHid();
   });
 
   /* ---- FOG REACH (phones and tablets only) --------------------------------
