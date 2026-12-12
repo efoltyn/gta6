@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "19522e70148ca1194da87ebd664d81d6db7e3b61",
-  "createdAt": "2026-12-12T23:16:53.702Z",
+  "sourceCommit": "8f620d891084ad254813deab0a137dd3898dd6ed",
+  "createdAt": "2026-12-12T23:38:08.510Z",
   "fileCount": 1936,
-  "totalBytes": 105202123,
+  "totalBytes": 105207019,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -17,8 +17,8 @@
       "mode": "sharksim",
       "kept": 380,
       "dropped": 468,
-      "keptMB": 21.28,
-      "droppedMB": 30.08
+      "keptMB": 21.29,
+      "droppedMB": 30.09
     },
     "disaster-survival": {
       "mode": "survival",
@@ -52,8 +52,8 @@
       "mode": "gungame",
       "kept": 425,
       "dropped": 423,
-      "keptMB": 23.2,
-      "droppedMB": 28.16
+      "keptMB": 23.21,
+      "droppedMB": 28.17
     }
   },
   "files": [
@@ -1694,8 +1694,8 @@
     },
     {
       "file": "src/city/militaryvehicles.js",
-      "bytes": 33399,
-      "sha256": "48c3d1a9499d284e1a297b685f113a3a7e6da52862a36c85124098582f5d8c5a"
+      "bytes": 35643,
+      "sha256": "723dcde7827206587c7fca08bff797aeb5fc0c0acff201fa8e1c849234d37667"
     },
     {
       "file": "src/city/militia.js",
@@ -3744,8 +3744,8 @@
     },
     {
       "file": "src/systems/fpsmode.js",
-      "bytes": 157562,
-      "sha256": "bb3a1d1a519974c5d0f6e760a1c8d1c50b75ca8a74aac97d55281770e06e3582"
+      "bytes": 158489,
+      "sha256": "9f95062e5b271e61ed706cb481c2e7cb020ed296d59b8f0862b2c01a574f1b41"
     },
     {
       "file": "src/systems/fullmap.js",
@@ -3904,8 +3904,8 @@
     },
     {
       "file": "src/systems/lockon.js",
-      "bytes": 17642,
-      "sha256": "781d3f8770557486acb33e78a5f3ec84398399867a72363df81b3c66d84b1a48"
+      "bytes": 17856,
+      "sha256": "1bb7b4505c7601d8da51f1c7452d20dfe0bce558e7a99680c329b5fcdc7a6ed0"
     },
     {
       "file": "src/systems/markers.js",
@@ -4269,8 +4269,8 @@
     },
     {
       "file": "src/systems/touch_vehicle.js",
-      "bytes": 26218,
-      "sha256": "27ca3c407c11238fa2ca3e14c69a14fd94cef2c039d81fba2816ab75cac094fa"
+      "bytes": 27031,
+      "sha256": "ebd0ea333a44ddc58fd6bec286d8282320ec875a7326d2e857571e5d878aebb7"
     },
     {
       "file": "src/systems/trauma.js",
@@ -5629,8 +5629,8 @@
     },
     {
       "file": "css/hud.css",
-      "bytes": 27383,
-      "sha256": "f7c5d31344458c297b88ed52e2f41a889d282ef307d9a1251da02335561144f5"
+      "bytes": 28081,
+      "sha256": "499e8767a0b50424e59dff20aa5a8f16ecea4a0deda7b8d5020f0749edfc3899"
     },
     {
       "file": "css/interact_touch.css",
