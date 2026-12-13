@@ -8522,6 +8522,18 @@
         if (!struck) { if (CS) CS.cheapLoss(car); else car.v *= 0.82; }
       }
     }
+    // ArmyRealm / Fort Brandt battle soldiers: regular cars knock down / run them over too
+    if (cityHit && vmag >= 3.2 && CBZ.cityWar && CBZ.cityWar.runOver) {
+      const cd = vehicleDims(car);
+      const cwHits = CBZ.cityWar.runOver(car.pos.x, car.pos.z, car.heading || 0,
+        (cd.width || 2.0) * 0.5, (cd.length || 4.4) * 0.5, car.v || vmag,
+        { byPlayer: !!car.player, heavy: false });
+      if (cwHits > 0) {
+        if (car.player && CBZ.shake) CBZ.shake(0.22 + Math.min(0.6, vmag * 0.02));
+        if (CBZ.sfx) CBZ.sfx("ko", { volume: Math.min(0.95, 0.55 + vmag * 0.015), pitch: 0.9 });
+        car.v *= Math.max(0.75, Math.pow(0.92, cwHits));
+      }
+    }
   }
 
   /* ======================================================================

@@ -283,12 +283,24 @@
     if (e.glass) for (let gl = 0; gl < e.glass.length; gl++) e.glass[gl].mesh.material = e.glass[gl].mat;
   }
 
-  // collect deformable panel meshes, pruning wheel subtrees (they spin)
+  function isOccupantSubtree(o) {
+    if (!o) return false;
+    if (o.isSkinnedMesh) return true;
+    const ud = o.userData;
+    if (ud && (ud.occupant || ud.humanScale || ud.characterMetric || ud.people)) return true;
+    const nm = o.name;
+    if (nm === "people" || (nm && nm.indexOf("sever-stump-") === 0)) return true;
+    return false;
+  }
+  // collect deformable panel meshes, pruning wheel & seated-occupant subtrees
   function collect(o, list) {
     if (o.userData && o.userData.playerWheel) return;
     // a blood decal (gore.js) is not a panel: it rides the dented host and
     // refits itself onto the new surface, so it must never be dented itself
     if (o.userData && o.userData.goreDecal) return;
+    // seated people/corpses inside the cabin must never have their SkinnedMesh
+    // bind vertices warped by car-panel denting
+    if (isOccupantSubtree(o)) return;
     if (o.geometry && o.material && !Array.isArray(o.material) &&
         o.geometry.attributes && o.geometry.attributes.position &&
         o.geometry.attributes.position.itemSize === 3) list.push(o);
@@ -522,13 +534,17 @@
     if (!e) return false;
     if (!e.meshes) { snapshot(e, root); findMats(e, root); }
     const d = dimsOf(grp);
-    // (1) the paint is gone
-    root.traverse(function (o) {
+    // (1) the paint is gone (skip seated occupants / skinned bodies inside cabin)
+    (function charWalk(o) {
+      if (isOccupantSubtree(o)) return;
       const m = o.material;
-      if (!m || Array.isArray(m) || m._carCharred) return;
-      const cm = charMat(m);
-      if (cm && cm !== m) { cm._carCharred = true; o.material = cm; }
-    });
+      if (m && !Array.isArray(m) && !m._carCharred) {
+        const cm = charMat(m);
+        if (cm && cm !== m) { cm._carCharred = true; o.material = cm; }
+      }
+      const ch = o.children;
+      for (let i = 0; i < ch.length; i++) charWalk(ch[i]);
+    })(root);
     // (2) THE GLASS IS GONE. A car fire takes every window out (safety glass
     //     crazes, sags in the heat and falls into the cabin), so a burnt shell
     //     has open frames you can see the charred seats through, not frosted

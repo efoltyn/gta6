@@ -496,6 +496,7 @@
     // that stops a tank driving up its ramp; its solidity is the hold rig's
     // LOCAL walls (city/vehicle_hold.js), which also stay right when it flies.
     const solid = atlas ? null : col(wx, wz, sideways ? bl : bw, sideways ? bw : bl, 0, made.height, g);
+    if (solid) solid.noBreach = true;   // vehicles are hardware, never building walls to carve into BoxGeometry slabs
     // what it is when a bomb lands beside it (systems/strike.js hardware),
     // boardable or scenery alike: its skin and hit points by what it is
     const D0 = made.def || {}, A0 = (D0.stats && D0.stats.armour) || {};

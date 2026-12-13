@@ -671,10 +671,10 @@
       const head = cy > top - 0.3 || q.headOnly;
       try { if (CBZ.sfx) CBZ.sfx("headshot", { force: true, volume: 0.9 }); } catch (e) {}
       if (head || M.hits >= 2 || pl.hp <= (pl.maxHp || 200) * 0.5) {
-        try { CBZ.cityKillPlayer("shot", { fromX: f.x, fromZ: f.z, dmg: 70, headshot: !!head }); } catch (e) {}
+        try { CBZ.cityKillPlayer("shot by a rival sniper", { fromX: f.x, fromZ: f.z, dmg: 70, headshot: !!head, attacker: M.ped || "a rival sniper" }); } catch (e) {}
       } else {
-        try { CBZ.cityHurtPlayer(230, f.x, f.z, "shot", false, null, false, { kind: "bullet", cal: 1.3, zone: "chest", point: { x: cx, y: cy, z: cz }, power: 1 }); } catch (e) {}
-        if (pl.hp <= 1 && !pl.dead) { try { CBZ.cityKillPlayer("shot", { fromX: f.x, fromZ: f.z, dmg: 70 }); } catch (e) {} }
+        try { CBZ.cityHurtPlayer(230, f.x, f.z, "shot by a rival sniper", false, M.ped || "a rival sniper", false, { kind: "bullet", cal: 1.3, zone: "chest", point: { x: cx, y: cy, z: cz }, power: 1 }); } catch (e) {}
+        if (pl.hp <= 1 && !pl.dead) { try { CBZ.cityKillPlayer("shot by a rival sniper", { fromX: f.x, fromZ: f.z, dmg: 70, attacker: M.ped || "a rival sniper" }); } catch (e) {} }
       }
       return;
     }

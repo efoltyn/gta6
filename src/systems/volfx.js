@@ -452,16 +452,19 @@
     "          dens *= uSmoke.y;",
     "          float a = 1.0 - exp(-dens * uSmoke.x * stepL);",
     "          if (a > 0.001) {",
-    // one tap of the envelope toward the light: the lit side is bright, the
-    // core and the shadow side are soot (this is what gives the lit edges)
-    "            float o1 = envBlast(q + uKeyDir * uBall.z * 0.6).x;",
-    "            float Ts = exp(-max(o1 + 0.3, 0.0) * 2.6 - dens * 0.6);",
+    // the smoke: rich 2-octave sunlit billowing cloud (never a flat dark smudge)
+    "            float o1 = envBlast(q + uKeyDir * uBall.z * 0.55).x;",
+    "            float o2 = envBlast(q + uKeyDir * uBall.z * 1.15).x;",
+    "            float Ts = exp(-(max(o1 + 0.3, 0.0) * 1.9 + max(o2 + 0.25, 0.0) * 0.9 + dens * 0.85));",
+    "            float ms = 0.28 * exp(-max(o1 + 0.3, 0.0) * 0.45);",
     "            float up = clamp(0.5 + 0.5 * (q.y - sc.y) / uBall.z, 0.0, 1.0);",
-    "            vec3 alb = mix(uSoot, uDust, ev.y);",
-    "            vec3 amb = mix(uGnd, uAmb, up) * (0.55 + 0.45 * (1.0 - dens));",
+    "            float powder = 1.0 - exp(-dens * 3.5);",
+    "            vec3 sootAlb = max(uSoot, vec3(0.14, 0.132, 0.124));",
+    "            vec3 alb = mix(sootAlb, uDust, clamp(ev.y * 0.85 + 0.18 * (1.0 - dens), 0.0, 1.0));",
+    "            vec3 amb = mix(uGnd * 1.05, uAmb, up) * (0.48 + 0.52 * (1.0 - dens));",
     "            vec3 fq = q - fc;",
     "            float fl = uHeat.z / (1.0 + dot(fq, fq) / (uBall.x * uBall.x + 0.3));",
-    "            vec3 lit = alb * (uKeyCol * Ts * 1.5 + amb + vec3(1.0, 0.42, 0.1) * fl);",
+    "            vec3 lit = alb * (uKeyCol * (Ts * 1.85 + ms) * (0.65 + 0.35 * powder) + amb + vec3(1.0, 0.44, 0.12) * fl);",
     // the fireball: white-hot, then orange, then gone; afterwards a little
     // glow left deep in the core, broken up by the soot
     "            float rf = length(fq) + (n1.r - 0.5) * uBall.x * 0.7;",
@@ -571,15 +574,23 @@
     "    gl_FragDepthEXT = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 0.999999);",
     "  }",
     "#endif",
-    "  if (uTM < 0.5) accE = 1.0 - exp(-accE);",
-    "  gl_FragColor = vec4(acc / alpha, 1.0);",
-    "  #include <tonemapping_fragment>",
-    "  #include <colorspace_fragment>",
-    "  vec3 sC = gl_FragColor.rgb * alpha;",
-    "  gl_FragColor = vec4(accE, 1.0);",
-    "  #include <tonemapping_fragment>",
-    "  #include <colorspace_fragment>",
-    "  gl_FragColor = vec4(sC + gl_FragColor.rgb, alpha);",
+  "  if (uTM < 0.5) accE = 1.0 - exp(-accE);",
+  "  gl_FragColor = vec4(acc / alpha, 1.0);",
+  "  #include <tonemapping_fragment>",
+  "  #include <colorspace_fragment>",
+  "  vec3 sC = gl_FragColor.rgb * alpha;",
+  // Only tonemap emission when real fire/flash light is present — running
+  // CustomToneMapping's LIFT on zero accE painted an un-premultiplied
+  // pale cyan-white halo along every smoke outline and proxy box face.
+  "  vec3 eC = vec3(0.0);",
+  "  float eLum = dot(accE, accE);",
+  "  if (eLum > 1e-5) {",
+  "    gl_FragColor = vec4(accE, 1.0);",
+  "    #include <tonemapping_fragment>",
+  "    #include <colorspace_fragment>",
+  "    eC = gl_FragColor.rgb * smoothstep(1e-5, 0.004, eLum);",
+  "  }",
+  "  gl_FragColor = vec4(sC + eC, alpha);",
     "}",
   ].join("\n");
 
@@ -783,8 +794,10 @@
     const rsMax = R0 * (0.9 + 0.55 * Math.sqrt(life));
     const riseMax = R0 * 1.4 + 0.45 * life;
     const W = windNow();
-    const hx = rsMax * 1.15 + 1 + Math.hypot(W.x, W.z) * life * 0.18;
-    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * 1.1, gy);
+    // Cover BOTH the rising smoke ball AND the ground dust ring (uShock.z * 1.45 + noise)
+    // so the dust skirt never clips against the BoxGeometry walls into a square.
+    const hx = Math.max(rsMax * 1.2, R0 * 3.2 * 1.75) + 1.5 + Math.hypot(W.x, W.z) * life * 0.18;
+    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * 1.15, gy);
     s.live = true; s.t = 0; s.born = performance.now(); s.life = life; s.P = P; s.R0 = R0;
     s.seatY = cy - gy; s.ceilL = B.ceil ? (B.y1 - cy) : 1e9; s.indoor = B.ceil;
     s.rsMax = rsMax;

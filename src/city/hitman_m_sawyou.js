@@ -1091,13 +1091,13 @@
       if (M.strikes >= 2 || pl.hp <= (pl.maxHp || 200) * 0.45) {
         // close and quiet, and then nothing
         if (!M.said) { M.said = true; sayLine(mark); }
-        try { CBZ.cityKillPlayer("stabbed", { fromX: mark.pos.x, fromZ: mark.pos.z, dmg: 30 }); } catch (e) {}
+        try { CBZ.cityKillPlayer("stabbed", { fromX: mark.pos.x, fromZ: mark.pos.z, dmg: 30, attacker: mark }); } catch (e) {}
         return;
       }
       try { CBZ.cityHurtPlayer(190, mark.pos.x, mark.pos.z, "stabbed", false, mark, false, { kind: "blade", zone: (res && res.zone) || "belly", point: pt, power: 1, heavy: true }); } catch (e) {}
       if (pl.hp <= 1 && !pl.dead) {
         if (!M.said) { M.said = true; sayLine(mark); }
-        try { CBZ.cityKillPlayer("stabbed", { fromX: mark.pos.x, fromZ: mark.pos.z, dmg: 30 }); } catch (e) {}
+        try { CBZ.cityKillPlayer("stabbed", { fromX: mark.pos.x, fromZ: mark.pos.z, dmg: 30, attacker: mark }); } catch (e) {}
       }
     };
     let st = null;

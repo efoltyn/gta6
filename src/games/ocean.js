@@ -1095,7 +1095,7 @@
     if (RT.simDrive) return;
     const pl = preyPos();
     if (pl) addBlood(pl.x, pl.z, 1.6, 30);
-    hurtDiver(dm, s.pos, "mauled by a " + s.species.name);
+    hurtDiver(dm, s.pos, "mauled by a " + s.species.name, s);
   }
   // the seize let go. A death is the kill bus's business and is never announced
   // here; surviving one is the minigame's, and it ends the dive.
@@ -1401,7 +1401,7 @@
           if (!RT.simDrive && CBZ.predatorSeize && CBZ.player) {
             try { took = CBZ.predatorSeize(m, CBZ.player, megSeizeOpts()); } catch (e) { took = null; }
           }
-          if (!took && !RT.simDrive) hurtDiver(55, m.pos, "THE MEGALODON HIT YOU");
+          if (!took && !RT.simDrive) hurtDiver(55, m.pos, "mauled by a megalodon", m);
           addBlood(ref.x, ref.z, 3, 30);
         }
         if (d2(m.pos.x, m.pos.z, ref.x, ref.z) > 85) { m.running = false; m.runCd = (m.enraged ? 3.5 : 7) + Math.random() * (m.enraged ? 3 : 6); }
@@ -1493,9 +1493,9 @@
     const swimming = CBZ.citySwimming ? CBZ.citySwimming() : (P._swim === true);
     return swimming && insideBounds(P.pos.x, P.pos.z);
   }
-  function hurtDiver(dmg, from, reason) {
+  function hurtDiver(dmg, from, reason, attacker) {
     if (RT.hurtCd > 0) return; RT.hurtCd = 0.4;
-    if (CBZ.cityHurtPlayer && CBZ.player) CBZ.cityHurtPlayer(dmg, from ? from.x : null, from ? from.z : null, reason, false, null, false);
+    if (CBZ.cityHurtPlayer && CBZ.player) CBZ.cityHurtPlayer(dmg, from ? from.x : null, from ? from.z : null, reason, false, attacker || null, false);
     if (CBZ.player && CBZ.player.hp != null && CBZ.player.hp < 22 && !CBZ.player.dead) dragAshore("");
   }
   function dragAshore(reason) {
@@ -1517,7 +1517,7 @@
     RT.warnCd -= dt;
     if (RT.o2 <= 0) {
       RT.o2 = 0; RT.drownT += dt;
-      if (RT.drownT >= 1) { RT.drownT = 0; hurtDiver(6, null, "No air, you're drowning"); }
+      if (RT.drownT >= 1) { RT.drownT = 0; hurtDiver(6, null, "drowned"); }
       if (RT.o2 <= 0 && RT.drownT === 0) {} // (hurtDiver may already drag ashore)
     } else {
       RT.drownT = 0;
@@ -1591,7 +1591,7 @@
     RT.harpoonCd -= dt;
     if (d2(P.pos.x, P.pos.z, V.origin.x, V.origin.z) < 60 && RT.harpoonCd <= 0) {
       RT.harpoonCd = 6;
-      if (CBZ.cityHurtPlayer && CBZ.player) CBZ.cityHurtPlayer(18, V.origin.x, V.origin.z, "the harpooner tagged you", false, null, false);
+      if (CBZ.cityHurtPlayer && CBZ.player) CBZ.cityHurtPlayer(18, V.origin.x, V.origin.z, "harpooned by the dock crew", false, "the dock harpooner", false);
       if (CBZ.speech && CBZ.speech.say) CBZ.speech.say({ x: V.origin.x, y: (CBZ.floorAt ? (CBZ.floorAt(V.origin.x, V.origin.z) || 0) : 0) + 2, z: V.origin.z }, "Shark at the dock! Harpoon it!", { important: true });
     }
   }

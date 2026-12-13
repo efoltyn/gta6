@@ -2503,8 +2503,9 @@
         }
         return false;
       }
-      // detonate ONLY on genuine impact: ground, building, or real proximity fuse.
+      // detonate ONLY on genuine impact: ground, building/vehicle, or real proximity fuse.
       let hit = routeHit, airburst = false, hx = p.x, hy = p.y, hz = p.z;
+      let hitCol = null, hitNormal = null;
       if (routeHit && m.route) {
         hx = m.route.p3.x; hy = m.route.p3.y; hz = m.route.p3.z;
       } else if (!m.route && missilePaceOn() && step > 0.9) {
@@ -2514,17 +2515,35 @@
           const sx = prevX + (p.x - prevX) * k, sy = prevY + (p.y - prevY) * k, sz = prevZ + (p.z - prevZ) * k;
           _sweepP.x = sx; _sweepP.y = sy; _sweepP.z = sz;
           const fl = floorAt(sx, sz);
-          if (sy <= fl + 0.6) { hit = true; hx = sx; hy = fl + 0.4; hz = sz; }
-          else if (hitsBlocker(_sweepP)) { hit = true; hx = sx; hy = sy; hz = sz; }
+          if (sy <= fl + 0.6) { hit = true; hx = sx; hy = fl + 0.4; hz = sz; hitNormal = { x: 0, y: 1, z: 0 }; }
+          else if ((hitCol = hitsBlocker(_sweepP))) { hit = true; hx = sx; hy = sy; hz = sz; }
           else if (m.seek && m.seek.prox && m.seek.prox(sx, sy, sz)) { hit = true; airburst = sy > fl + 4.5; hx = sx; hy = sy; hz = sz; }
           else if (airProxHit(sx, sy, sz)) { hit = true; airburst = sy > fl + 4.5; hx = sx; hy = sy; hz = sz; }
         }
       } else if (!m.route) {
         const fl = floorAt(p.x, p.z);
-        if (p.y <= fl + 0.6) { hit = true; hy = fl + 0.4; }
-        if (!hit && hitsBlocker(p)) hit = true;
+        if (p.y <= fl + 0.6) { hit = true; hy = fl + 0.4; hitNormal = { x: 0, y: 1, z: 0 }; }
+        if (!hit && (hitCol = hitsBlocker(p))) hit = true;
         if (!hit && m.seek && m.seek.prox && m.seek.prox(p.x, p.y, p.z)) { hit = true; airburst = p.y > fl + 4.5; }
         if (!hit && airProxHit(p.x, p.y, p.z)) { hit = true; airburst = p.y > fl + 4.5; }
+      }
+      // Back collider hits out to the entry face + compute outward normal so
+      // volfx never spawns buried inside an AABB (box-clipped into a square)
+      // and strike.js receives `struck` for real direct HEAT armor penetration!
+      if (hit && hitCol) {
+        const c = hitCol;
+        const y0 = c.y0 != null ? c.y0 : 0, y1 = c.y1 != null ? c.y1 : 18;
+        const dxMin = Math.abs(hx - c.minX), dxMax = Math.abs(c.maxX - hx);
+        const dzMin = Math.abs(hz - c.minZ), dzMax = Math.abs(c.maxZ - hz);
+        const dyMax = Math.abs(y1 - hy);
+        let nx = 0, ny = 0, nz = 0;
+        const mMin = Math.min(dxMin, dxMax, dzMin, dzMax, dyMax);
+        if (mMin === dxMin) { nx = -1; hx = c.minX - 0.18; }
+        else if (mMin === dxMax) { nx = 1; hx = c.maxX + 0.18; }
+        else if (mMin === dzMin) { nz = -1; hz = c.minZ - 0.18; }
+        else if (mMin === dzMax) { nz = 1; hz = c.maxZ + 0.18; }
+        else { ny = 1; hy = y1 + 0.18; }
+        hitNormal = { x: nx, y: ny, z: nz };
       }
       // MISSED MISSILES IN EMPTY SKY MUST NOT EXPLODE ON NOTHING:
       // Previously `if (!hit && !m.route && m.life > 3.2) hit = true` called
@@ -2542,16 +2561,23 @@
           patriotStats.impacts++;
           patriotStats.lastImpact = { x: +hx.toFixed(1), y: +hy.toFixed(1), z: +hz.toFixed(1) };
         }
-        detonate(hx, hy, hz, m.byPlayer, m.fx, m.type, airburst ? { airburst: true } : null);
+        const hitInfo = {
+          dirx: m.dir ? m.dir.x : 0,
+          dirz: m.dir ? m.dir.z : 0,
+          normal: hitNormal,
+          struck: hitCol ? { kind: "collider", c: hitCol } : null,
+          airburst: airburst,
+        };
+        detonate(hx, hy, hz, m.byPlayer, m.fx, m.type, hitInfo);
         freeMissile(m); missiles.splice(i, 1);
       }
     }
   }
 
-  // what a round strikes underneath it: the city's street plane, or on the
+  // what a round strikes underneath it: the city's actual ground height, or on the
   // Isles the island's ground or the sea over the abyssal plain
   function floorAt(x, z) {
-    if (!islesOn()) return 0;
+    if (!islesOn()) return CBZ.floorAt ? (CBZ.floorAt(x, z) || 0) : 0;
     let y = -1e9;
     try { if (CBZ.archipelago && CBZ.archipelago.groundAt) y = CBZ.archipelago.groundAt(x, z); } catch (e) {}
     const sea = CBZ.survSeaMeanY ? CBZ.survSeaMeanY() : -0.8;
@@ -2566,19 +2592,19 @@
   }
   const _colsBlock = [], _colsFacade = [], _colsBeam = [];
 
-  // cheap building check: is the missile tip inside any LOS blocker's AABB?
+  // cheap building/vehicle check: returns the struck collider AABB (or null)
   const _sweepP = { x: 0, y: 0, z: 0 };   // reusable sample point for the swept test
   const _tmpBox = { minX: 0, maxX: 0, minZ: 0, maxZ: 0 };
   function hitsBlocker(p) {
     const cols = collidersAt(p.x, p.z, _colsBlock);
-    if (!cols || !cols.length) return false;
+    if (!cols || !cols.length) return null;
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
       if (p.x < c.minX || p.x > c.maxX || p.z < c.minZ || p.z > c.maxZ) continue;
       const y0 = c.y0 != null ? c.y0 : 0, y1 = c.y1 != null ? c.y1 : 18;
-      if (p.y >= y0 && p.y <= y1) return true;
+      if (p.y >= y0 && p.y <= y1) return c;
     }
-    return false;
+    return null;
   }
 
   // byPlayer (default false) marks this detonation as the player's — the blast
@@ -2602,6 +2628,7 @@
     if (hit) {
       o.dirx = hit.dirx; o.dirz = hit.dirz;
       if (hit.normal) o.normal = hit.normal;
+      if (hit.struck) o.struck = hit.struck;
       if (hit.by != null) o.by = hit.by;
       if (hit.lot) o.lot = hit.lot;
       if (hit.airburst) o.airburst = true;

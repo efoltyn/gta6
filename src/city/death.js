@@ -34,17 +34,181 @@
   let specT = 0, specMax = 10, specKillerMax = 100;
   let specHUD = null, specName = null, specHpFill = null, specHpTxt = null, specStateEl = null, specFoot = null, specStats = null;
 
-  // a killer can arrive as an ACTOR (NPC/cop — has .pos, spectatable) or a plain
-  // NAME string (chopper, gang, "the police"). This always yields the display
-  // string that the WASTED title + killfeed.js read.
-  function killerName(a) {
-    if (!a) return null;
-    if (typeof a === "string") return a;
-    if (a.swat) return "a SWAT officer";
-    if (a.kind === "cop") return "the police";
-    if (a.name) return a.name + (a.gang ? " of the " + a.gang : "");
-    return "a stranger";
+  // ---- UNIFIED ACTOR DISPLAY LABEL (WASTED screen, kill-cam HUD, killfeed) ----
+  // Resolves EVERY actor shape in the game — battle/armyrealm soldiers, tanks,
+  // aircraft, drones, beasts, city military/security/Secret Service/Bureau
+  // agents, cops/SWAT/snipers/ranks, gang display names (never raw ID slugs),
+  // wildlife, ocean sharks/megalodon, K9/guard/stray/pet dogs, vendors, VIPs,
+  // remote players, and self — so nothing ever falls through to "a stranger"
+  // or "[object Object]".
+  const ROLE_NOUN_RE = /^(soldier|agent|aide|guard|sentinel guard|security guard|bodyguard|gunsmith|pawnbroker|clerk|recruiter|bartender|banker|jeweler|shopkeeper|mechanic|dealer|doctor|medic|nurse|pilot|driver|officer|cop|sniper|counter-sniper|hitman|assassin|thug|bouncer|mercenary|militia|inmate)$/i;
+  const BATTLE_ROLE = {
+    rifleman: "soldier",
+    mg: "heavy gunner",
+    gunner: "gunner",
+    sniper: "military sniper",
+    marksman: "marksman",
+    rpg: "rocket trooper",
+    medic: "combat medic",
+    officer: "military officer",
+    militia: "militia fighter",
+    pilot: "military pilot",
+  };
+  function capWord(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""; }
+  function titleCase(s) {
+    return String(s || "").replace(/\b([a-z])/g, function (_, c) { return c.toUpperCase(); });
   }
+  function indefArticle(phrase) {
+    const s = String(phrase || "").trim();
+    if (!s) return "";
+    if (/^(a|an|the)\s/i.test(s)) return s;
+    const useAn = /^([aeiou]|fbi\b|cia\b|m1|m2|m3|m4|m11|m27|f-|ah-|fpv\b|rpg\b|at\b|apc\b|ifv\b|mrap\b|ss\b)/i.test(s)
+      && !/^(uni|use|eu)/i.test(s);
+    return (useAn ? "an " : "a ") + s;
+  }
+  function gangDisplayName(gangId) {
+    if (!gangId || typeof gangId !== "string") return "";
+    if (CBZ.cityGangs && CBZ.cityGangs.length) {
+      for (let i = 0; i < CBZ.cityGangs.length; i++) {
+        const gg = CBZ.cityGangs[i];
+        if (gg && gg.id === gangId && gg.name) return gg.name;
+      }
+    }
+    if (gangId === "player") {
+      const pn = (CBZ.playerGang && CBZ.playerGang.name) || (g && g.playerGangName) || "";
+      return pn || "";
+    }
+    if (/^militia/i.test(gangId)) return "the militia";
+    // Skip raw internal slugs (e.g. "off_12", "saints") if the gang registry isn't loaded
+    if (/_/.test(gangId) || gangId === gangId.toLowerCase()) return "";
+    return gangId;
+  }
+  function battleUnitName(a) {
+    if (a.def && a.def.name) return a.def.name;
+    if (a.unitId && CBZ.unitKit && CBZ.unitKit.meta) {
+      try { const mt = CBZ.unitKit.meta(a.unitId); if (mt && mt.name) return mt.name; } catch (e) {}
+    }
+    if (a.name) return a.name;
+    if (a.drone) return "military drone";
+    if (a.air) return "military aircraft";
+    return "armored vehicle";
+  }
+  function actorLabel(a, style) {
+    if (!a) return null;
+    const isBy = !style || style === "by";
+    const isFeed = style === "feed";
+    if (typeof a === "string") {
+      const s = a.trim();
+      if (!s) return null;
+      if (/^soldier$/i.test(s)) return isBy ? "a soldier" : "Soldier";
+      if (/^the police$/i.test(s)) return isBy ? "the police" : "Police";
+      if (isBy) return ROLE_NOUN_RE.test(s) ? indefArticle(s.toLowerCase()) : s;
+      const clean = s.replace(/^(a|an|the)\s+/i, "");
+      return capWord(clean);
+    }
+    if (typeof a !== "object") return null;
+    // 1. Players (remote multiplayer vs local self)
+    if (a.isPlayer) {
+      if (a.netKind === "player" && a.name) return a.name;
+      return isBy ? "yourself" : "You";
+    }
+    // 2. Battle / military vehicles, aircraft & drones
+    if (a.vehicle || a.drone || (a.unitId && !a.name)) {
+      const u = battleUnitName(a);
+      return isBy ? indefArticle(u) : titleCase(u);
+    }
+    // 3. Dogs (pet / police K9 / gang guard / stray)
+    if (a.kind === "dog") {
+      if (a.name) return a.name;
+      if (a.role === "k9") return isBy ? "a police K9" : "Police K9";
+      if (a.role === "guard") {
+        const gn = gangDisplayName(a.gang);
+        if (gn) return isBy ? indefArticle(gn + " guard dog") : (gn + " Guard Dog");
+        return isBy ? "a guard dog" : "Guard Dog";
+      }
+      const br = a.breed && !/^mutt$/i.test(a.breed) ? String(a.breed) : "";
+      if (br) return isBy ? indefArticle(br.toLowerCase()) : titleCase(br);
+      return isBy ? "a stray dog" : "Stray Dog";
+    }
+    // 4. Wildlife, ocean sharks/megalodon & battle beasts
+    if (a.animal || a.beast || a.kind === "animal" || a.kind === "shark" || a.kind === "meg" || (a.species && !a.name)) {
+      if (a.petName) return a.petName;
+      const rawSp = (a.species && (a.species.name || a.species.id))
+        || (a.meg ? "Megalodon" : a.kind === "shark" ? "Shark" : "wild animal");
+      const sp = String(rawSp).replace(/_/g, " ").trim();
+      const leg = a.legendary ? "legendary " : "";
+      return isBy ? indefArticle(leg + sp.toLowerCase()) : titleCase(leg + sp);
+    }
+    // 5. Police / SWAT / SWAT Snipers
+    if (a.swat || a.kind === "cop") {
+      if (a.sniper) return isBy ? "a SWAT sniper" : "SWAT Sniper";
+      if (a.swat) return isBy ? "a SWAT officer" : "SWAT Officer";
+      if (a._tagName) return a._tagName;
+      if (a.copRank && a.copRank !== "patrol") {
+        if (a.copRank === "chief") return isBy ? "the Police Chief" : "Police Chief";
+        const rk = "Police " + capWord(a.copRank);
+        return isBy ? indefArticle(rk) : rk;
+      }
+      return isBy ? "a police officer" : (isFeed ? "Police" : "Police Officer");
+    }
+    // 6. Battle / ArmyRealm infantry & mass-battle ghosts
+    if (a.armyUnit || a.ghost || (a.force && !a.name) || (a.team && !a.name && (a.role || a.tier))) {
+      const fObj = a.force;
+      const fKey = String(typeof fObj === "string" ? fObj
+        : (fObj && (fObj.name || fObj.id || fObj.roster)) || "").toLowerCase();
+      const rKey = String(a.role || "").toLowerCase();
+      const roleLbl = BATTLE_ROLE[rKey] || "";
+      let lbl = "";
+      if (/fbi|bureau/.test(fKey)) lbl = "FBI agent";
+      else if (/cia|agency/.test(fKey)) lbl = "CIA operative";
+      else if (/swat/.test(fKey)) lbl = "SWAT officer";
+      else if (/junta|rebel|militia/.test(fKey)) lbl = roleLbl && roleLbl !== "soldier" ? ("rebel " + roleLbl) : "rebel soldier";
+      else if (/invad/.test(fKey)) lbl = roleLbl && roleLbl !== "soldier" ? ("enemy " + roleLbl) : "enemy soldier";
+      else lbl = roleLbl || (a.tier === "specops" ? "special forces operator" : a.tier === "elite" ? "elite soldier" : "soldier");
+      return isBy ? indefArticle(lbl) : titleCase(lbl);
+    }
+    // 7. City ped-based soldiers & military garrison
+    if (a.organization === "military" || a.job === "soldier" || a.milRank) {
+      const nm = a.name && !ROLE_NOUN_RE.test(a.name) ? a.name : "";
+      const rk = a.milRank ? capWord(a.milRank) : "";
+      if (nm) return (rk ? rk + " " : "Soldier ") + nm;
+      return isBy ? (rk ? indefArticle("military " + rk.toLowerCase()) : "a soldier") : (rk || "Soldier");
+    }
+    // 8. Counter-snipers & covert agents with hidden personal names
+    if (a._protRole === "counter-sniper" || a.job === "counter-sniper") {
+      return isBy ? "a counter-sniper" : "Counter-Sniper";
+    }
+    if (a.nameKnown === false && (a.organization === "agency" || /federal agent|bureau agent|cia officer|secret service|close protection|bodyguard/i.test(a.job || ""))) {
+      const jb = String(a.job || "federal agent").toLowerCase();
+      return isBy ? indefArticle(jb) : titleCase(jb);
+    }
+    // 9. Named peds, gang members, vendors & VIPs
+    if (a.name) {
+      const nm = String(a.name).trim();
+      if (ROLE_NOUN_RE.test(nm)) {
+        return isBy ? indefArticle(nm.toLowerCase()) : titleCase(nm);
+      }
+      if (a.gang) {
+        const gn = gangDisplayName(a.gang);
+        if (gn && !isFeed) return nm + " of " + gn;
+      }
+      if (a.vipTitle && nm.toLowerCase().indexOf(String(a.vipTitle).toLowerCase()) !== 0) {
+        return a.vipTitle + " " + nm;
+      }
+      return nm;
+    }
+    // 10. Structured role fallbacks (never "a stranger")
+    if (a.job) return isBy ? indefArticle(String(a.job).toLowerCase()) : titleCase(a.job);
+    if (a.kind === "warden") return isBy ? "the Warden" : "The Warden";
+    if (a.kind === "guard") return isBy ? "a guard" : "Guard";
+    if (a.kind === "security") return isBy ? "a security guard" : "Security Guard";
+    if (a.kind === "gang") return isBy ? "a gang member" : "Gang Member";
+    if (a.kind === "inmate") return isBy ? "an inmate" : "Inmate";
+    if (a.archetype && a.archetype !== "resident") return isBy ? indefArticle(String(a.archetype).toLowerCase()) : titleCase(a.archetype);
+    return isBy ? (a.armed ? "a gunman" : "an attacker") : (a.armed ? "Gunman" : "Attacker");
+  }
+  function killerName(a) { return actorLabel(a, "by"); }
+  CBZ.cityActorLabel = actorLabel;
 
   function buildOverlay() {
     if (overlay) return;
@@ -151,11 +315,14 @@
       try { CBZ.eyes.hitFrom(fromX, fromZ, Math.min(1, dmg / 40)); } catch (e) {}
     }
     if (attacker) {
-      // an ACTOR (has .pos) can be SPECTATED after WASTED; a bare string just names
-      // the killer. g._cityKiller STAYS a display string either way (killfeed.js +
-      // the WASTED title read it as text); the actor rides on g._cityKillerActor.
-      if (typeof attacker === "object" && attacker.pos) { g._cityKillerActor = attacker; g._cityKiller = killerName(attacker); }
-      else { g._cityKiller = attacker; g._cityKillerActor = null; }
+      // an ACTOR (has .pos, live rig, not a ghost, not local self) can be
+      // SPECTATED after WASTED; any other object or string still resolves
+      // cleanly through killerName() so g._cityKiller is ALWAYS a readable
+      // display string (never "[object Object]" or "a stranger").
+      const isObj = typeof attacker === "object";
+      const canSpec = !!(isObj && attacker.pos && !attacker.ghost && !(attacker.isPlayer && attacker.netKind !== "player"));
+      g._cityKillerActor = canSpec ? attacker : null;
+      g._cityKiller = killerName(attacker);
       g._cityKillerT = CBZ.now || 0;
     }
     if (headshot) dmg = Math.max(dmg, (P.maxHp || 200) * HEADSHOT_FRAC);
@@ -191,15 +358,11 @@
     // scales the ragdoll fling from it (a close shotgun blast hurls you, a
     // pistol tap just drops you) and the headshot flag drives the head-pop gore.
     if (P.hp <= 0) {
-      // ENVIRONMENTAL killing blow (explosion / car-crash / fall) that carries NO
-      // actor: it must not INHERIT a stale shooter. g._cityKillerActor/_cityKiller
-      // linger ~6s from your last hit, so a SWAT who shot you seconds before a blast
-      // (the blast passes attacker=null, reason "caught in an explosion") was being
-      // credited the kill — the kill-cam read "a SWAT officer" for an explosion death.
-      // Clear the stale killer here so the WASTED title + spectate read the real cause.
-      const hadActorBlow = attacker && typeof attacker === "object" && attacker.pos;
-      if (!hadActorBlow && (isExplosionCause(reason) || isImpactCause(reason))) { g._cityKiller = null; g._cityKillerActor = null; }
-      CBZ.cityKillPlayer(reason || "killed", { fromX, fromZ, dmg, headshot });
+      // ENVIRONMENTAL killing blow (explosion, fall, drowning, plane crash,
+      // radiation, tornado, venom, car crash, etc.) with NO attacker: never
+      // inherit a stale shooter from seconds earlier.
+      if (!attacker) { g._cityKiller = null; g._cityKillerActor = null; }
+      CBZ.cityKillPlayer(reason || "killed", { fromX, fromZ, dmg, headshot, attacker: attacker || null });
     }
   };
 
@@ -220,10 +383,10 @@
     }
     if (isExplosionCause(reason) || isImpactCause(reason)) return "other";
     const r = ("" + (reason || "")).toLowerCase();
-    if (/car|traffic|crash|run over|drown|starv|burn|fire|electr|shock|lava|tsunami|quake|tornado|debris|crush/.test(r)) return "other";
+    if (/car|boat|ship|traffic|crash|run over|run down|drown|starv|burn|fire|electr|shock|lava|tsunami|quake|tornado|debris|crush|radiat|venom|hypotherm|plane|aircraft|harpoon|sinkhole|rammed|trampled/.test(r)) return "other";
     if (/stab|knife|blade|slash|shiv|machete/.test(r)) return "blade";
-    if (/maul|bitten|\bbit\b|dog|shark|animal|gored|savag/.test(r)) return "bite";
-    if (/beat|punch|cage|brawl|fist|jumped|from behind|stomp|kick/.test(r)) return "fist";
+    if (/maul|bitten|\bbit\b|dog|shark|animal|gored|savag|eaten|megalodon|claw|orca|bear|wolf|lion/.test(r)) return "bite";
+    if (/beat|punch|cage|brawl|fist|jumped in the dark|from behind|stomp|kick/.test(r)) return "fist";
     if (/shot|gun|drive-by|sniper|chopper|bullet|headshot|killed in the street|sprayed|ambush/.test(r)) return "bullet";
     if (attacker && typeof attacker === "object" && attacker.pos && fromX != null) {
       const P = CBZ.player;
@@ -366,7 +529,7 @@
       },
       playerKill: function (cause, o) {
         o = o || {};
-        CBZ.cityKillPlayer(cause || "bled out", { fromX: o.fromX, fromZ: o.fromZ, dmg: 8 });   // a weak slump, not a launch
+        CBZ.cityKillPlayer(cause || "bled out", { fromX: o.fromX, fromZ: o.fromZ, dmg: 8, attacker: o.by || null });   // a weak slump, not a launch
       },
     });
   }
@@ -402,9 +565,11 @@
   function isImpactCause(reason) {
     if (!reason) return false;
     const r = ("" + reason).toLowerCase();
-    return r.indexOf("fell") >= 0 || r.indexOf("fall") >= 0 ||
-           r.indexOf("splat") >= 0 || r.indexOf("impact") >= 0 ||
-           r.indexOf("pavement") >= 0;
+    // "falling debris", "falling building", "falling glass/masonry", "nuclear fallout",
+    // and "the fall into the sinkhole" have their own specific death lines and must
+    // NOT be overwritten to "You hit the pavement".
+    if (/falling|fallout|sinkhole/.test(r)) return false;
+    return /\bfell\b|\bfall\b|\bsplat\b|\bimpact\b|\bpavement\b/.test(r);
   }
 
   // ============================================================
@@ -677,11 +842,24 @@
       });
     }
     if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} }
-    const killer = (g._cityKiller && (CBZ.now || 0) - (g._cityKillerT || 0) < 6) ? g._cityKiller : null;
+    // Allow direct cityKillPlayer callers (vitals bleed-out, predator seize,
+    // hitman scripts) to supply imp.attacker so killer credit + kill-cam survive.
+    if (imp && imp.attacker) {
+      const att = imp.attacker;
+      const isObj = typeof att === "object";
+      const canSpec = !!(isObj && att.pos && !att.ghost && !(att.isPlayer && att.netKind !== "player"));
+      g._cityKillerActor = canSpec ? att : null;
+      g._cityKiller = killerName(att);
+      g._cityKillerT = CBZ.now || 0;
+    }
+    // CBZ.now is in MILLISECONDS (6000 ms = 6 seconds).
+    const KILLER_WINDOW_MS = 6000;
+    const freshKiller = ((CBZ.now || 0) - (g._cityKillerT || 0)) < KILLER_WINDOW_MS;
+    const killer = (g._cityKiller && freshKiller) ? g._cityKiller : null;
     // a live, on-map NPC actor we can SPECTATE after the WASTED beat (only set when
-    // an actor — not a string — dealt the blow). Held for the post-WASTED kill-cam.
+    // an actor — not a string or mass ghost — dealt the blow). Held for the post-WASTED kill-cam.
     pendingSpecKiller = (g._cityKillerActor && g._cityKillerActor.pos && !g._cityKillerActor.culled &&
-                         (CBZ.now || 0) - (g._cityKillerT || 0) < 6) ? g._cityKillerActor : null;
+                         !g._cityKillerActor.ghost && freshKiller) ? g._cityKillerActor : null;
     // YOU are a body on their ledger too — the kill-cam should never read
     // "0 bodies" about the one who just put you down.
     if (pendingSpecKiller && !pendingSpecKiller.isPlayer) {
@@ -691,15 +869,27 @@
     // park-on-death sweep would otherwise banish a crowd-pool killer to (-4000),
     // leaving the kill-cam orbiting empty space). Lives until respawn.
     g._citySpecTarget = pendingSpecKiller;
-    // Most death reasons are PASSIVE past-participles ("shot by police", "run
-    // over", "executed", "stabbed") and read right as "You were ___". A handful
-    // are ACTIVE-voice phrases where that template is just broken English —
-    // "You were bled out" / "You were starved to death" — so those take a bare
-    // "You ___" instead ("You bled out", "You starved to death").
-    const activeVoice = reason === "bled out" || reason === "starved to death" || reason === "collapsed from exhaustion";
-    const line = killer ? ("Killed by " + killer)
+    function formatReasonLine(r) {
+      if (!r) return "You died";
+      const s = String(r).trim();
+      const lo = s.toLowerCase();
+      if (/^you\s/.test(lo)) return capWord(s);
+      if (lo === "plane crash") return "You died in a plane crash";
+      if (lo === "car crash") return "You died in a car crash";
+      if (lo === "underwater blast") return "You were caught in an underwater blast";
+      if (lo === "explosion") return "You were caught in an explosion";
+      if (lo === "radiation sickness") return "You died of radiation sickness";
+      if (lo === "electrified fence") return "You were electrocuted by an electrified fence";
+      if (/venom$/.test(lo)) {
+        const sp = s.replace(/\s*venom$/i, "").trim();
+        return sp && !/^venom$/i.test(sp) ? ("You died from " + sp.toLowerCase() + " venom") : "You died from venom";
+      }
+      if (/^(bled out|starved|collapsed|drowned|jumped from|crashed|died of|fell\b)/.test(lo)) return "You " + s;
+      return "You were " + s;
+    }
+    const line = killer ? (killer === "yourself" ? "You killed yourself" : ("Killed by " + killer))
       : splatDeath ? "You hit the pavement"
-      : (reason ? ((activeVoice ? "You " : "You were ") + reason) : "You died");
+      : formatReasonLine(reason);
     // hold the WASTED title back ~1.8s so the ragdoll fling plays out first, THEN
     // it fades in — no jarring instant pop on the exact frame you die. When the
     // exterior cinematic plays, hold the title until the street shot has done its
@@ -791,12 +981,12 @@
   // off-map in the crowd pool (crowd.js banishes promoted peds to (-4000,-4000) the
   // instant you die — g._citySpecTarget keeps YOUR killer exempt, but guard anyway),
   // and its rig still parented.
-  function specValid(k) { return !!(k && k.pos && !k.culled && !k._parked && (!k.group || k.group.parent)); }
+  function specValid(k) { return !!(k && k.pos && !k.culled && !k._parked && !k.ghost && k.group && k.group.parent); }
   function beginSpectate(k) {
     spectating = true; specKiller = k; specT = 0; specMax = 10;
-    // cops carry only .hp (no .maxHp) — use their known full HP as the bar baseline
-    // so a wounded cop's bar doesn't read 100% at, say, 85 HP.
-    specKillerMax = k.maxHp || (k.kind === "cop" ? (k.swat ? 160 : 110) : (k.hp || 100));
+    // cops & remote players carry only .hp (no .maxHp) — use their real full HP
+    // baseline so a wounded cop's bar reflects actual remaining health.
+    specKillerMax = k.maxHp || (k.kind === "cop" ? (k.swat ? 120 : 90) : (k.netKind === "player" ? 200 : (k.hp || 100)));
     hideOverlay();                                   // retire the big WASTED title
     buildSpecHUD(); specHUD.style.display = "flex";
     // keep the death-cam alive and tell camera.js to orbit THEM, not your corpse.
@@ -814,7 +1004,7 @@
     if (!specValid(k)) { endSpectate(); return; }     // killer left the world → just respawn
     if (k.dead && specMax > specT + 3) specMax = specT + 3;   // they dropped → hold a beat, then go
     const hp = Math.max(0, k.hp || 0), ratio = Math.max(0, Math.min(1, hp / (specKillerMax || 1)));
-    if (specName) specName.textContent = killerName(k) || "your killer";
+    if (specName) specName.textContent = actorLabel(k, "title") || "Attacker";
     if (specHpFill) { specHpFill.style.width = (ratio * 100).toFixed(0) + "%"; specHpFill.style.background = ratio > 0.5 ? "linear-gradient(90deg,#37d67a,#7ed957)" : ratio > 0.22 ? "linear-gradient(90deg,#e7a93a,#ffd451)" : "linear-gradient(90deg,#c9202a,#ff5a4a)"; }
     if (specHpTxt) specHpTxt.textContent = "";
     if (specStats) specStats.innerHTML = "";

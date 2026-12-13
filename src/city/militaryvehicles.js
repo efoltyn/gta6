@@ -553,8 +553,14 @@
     if (CBZ.playerChar && CBZ.playerChar.group && CBZ.playerChar.group.visible) {
       CBZ.playerChar.group.visible = false; _restoreChar = true;
     }
-    // point the chase-cam down the hull's nose (cam frames behind cam.yaw)
-    if (CBZ.cam) CBZ.cam.yaw = rec.heading + Math.PI;
+    // If boarding from first-person view, hand the camera cleanly to the
+    // third-person gunner chase orbit so fpsmode doesn't stay trapped inside the hull.
+    if (CBZ.fps && CBZ.fps.active && CBZ.setFPS) {
+      try { CBZ.setFPS(false); } catch (e) {}
+    }
+    // point the gunner chase-cam down the hull's nose at near-level horizon
+    // pitch (cam frames behind cam.yaw) so targets ahead sit cleanly under the crosshair
+    if (CBZ.cam) { CBZ.cam.yaw = rec.heading + Math.PI; CBZ.cam.pitch = 0.08; }
     rec._lastHeading = rec.heading;
     rec._ripple = null; rec._burst = null;
     // you, at the controls, are the crew: the hull shows its men at their posts
@@ -818,7 +824,7 @@
         // Converge onto the exact crosshair point whenever the turret is
         // aligned within ~70 deg of the camera look (prevents firing backwards
         // through the turret while it is mid-slew).
-        if (_aimDir.dot(boreDir) > 0.35) return out.copy(_aimDir);
+        if (_aimDir.dot(boreDir) > 0.25) return out.copy(_aimDir);
       }
     }
     return out.copy(boreDir);
@@ -1157,6 +1163,197 @@
     };
   };
 
+  // ---- ARMOR RUN-OVER & VEHICLE CRUSH SWEEP ---------------------------------
+  // A 65-ton tracked M1A2 Abrams (or armored IFV/APC/MRAP) crushes soldiers,
+  // pedestrians, cops, crowds, wildlife, and civilian vehicles effortlessly
+  // under its footprint — far lower lethal speed than a road car, zero dead-
+  // stopping on people, and plowing right through / flattening road cars.
+  const _crImp = { fromX: 0, fromZ: 0, force: 14, fling: 6, byPlayer: true };
+  function armorCrushSweep(rec, dt, omega) {
+    const sp = Math.abs(rec.v || 0);
+    const pivoting = Math.abs(omega || 0) > 0.35;
+    if (sp < 0.7 && !pivoting) return;
+    const isHeavy = rec.kind === "tank" || (rec.footW || 0) >= 3.1;
+    const hw = Math.max(1.4, (rec.footW || 3.4) * 0.52);
+    const hl = Math.max(2.4, (rec.footL || 6.8) * 0.52);
+    const fx = Math.sin(rec.heading || 0), fz = Math.cos(rec.heading || 0);
+    const rx = fz, rz = -fx;
+    const sgn = (rec.v || 0) < 0 ? -1 : 1;
+    const maxR = Math.hypot(hw, hl) + 1.0;
+    const maxR2 = maxR * maxR;
+    const nowMs = CBZ.now || Date.now();
+    let bodyHits = 0;
+
+    // 1. ArmyRealm / battle soldiers (Fort Brandt & city war forces)
+    if (CBZ.cityWar && CBZ.cityWar.runOver) {
+      try {
+        bodyHits += CBZ.cityWar.runOver(rec.pos.x, rec.pos.z, rec.heading || 0, hw, hl,
+          rec.v || (pivoting ? 1.5 : 0), { byPlayer: true, heavy: isHeavy, pivoting: pivoting });
+      } catch (e) {}
+    }
+
+    // 2. City peds (including Fort Brandt garrison sentries, Defence HQ guards, citizens)
+    const pedLethal = isHeavy ? 1.15 : 3.2;
+    const peds = CBZ.cityPeds;
+    if (peds && peds.length) {
+      for (let i = 0; i < peds.length; i++) {
+        const p = peds[i];
+        if (!p || p.dead || p.inCar || !p.pos) continue;
+        const dx = p.pos.x - rec.pos.x, dz = p.pos.z - rec.pos.z;
+        if (dx * dx + dz * dz > maxR2) continue;
+        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+        if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
+        if ((p._tankHitUntil || 0) > nowMs) continue;
+        p._tankHitUntil = nowMs + 750;
+        if (sp >= pedLethal || (isHeavy && pivoting)) {
+          _crImp.fromX = rec.pos.x; _crImp.fromZ = rec.pos.z;
+          _crImp.force = 12 + sp * 0.6; _crImp.fling = 4.5 + sp * 0.35;
+          if (CBZ.cityKillPed) { try { CBZ.cityKillPed(p, _crImp, "run over"); } catch (e) {} }
+        } else {
+          p.ko = Math.max(p.ko || 0, 2.5);
+          if (CBZ.body && CBZ.body.hit) CBZ.body.hit(p, { fromX: rec.pos.x, fromZ: rec.pos.z, force: 10 + sp * 0.6, knockdown: true });
+        }
+        bodyHits++;
+      }
+    }
+
+    // 3. Police & SWAT
+    const cops = CBZ.cityCops;
+    if (cops && cops.length) {
+      for (let i = 0; i < cops.length; i++) {
+        const c = cops[i];
+        if (!c || c.dead || !c.pos) continue;
+        const dx = c.pos.x - rec.pos.x, dz = c.pos.z - rec.pos.z;
+        if (dx * dx + dz * dz > maxR2) continue;
+        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+        if (Math.abs(along) > hl + 0.38 || Math.abs(lat) > hw + 0.38) continue;
+        if ((c._tankHitUntil || 0) > nowMs) continue;
+        c._tankHitUntil = nowMs + 750;
+        if (CBZ.cityHurtCop) {
+          try {
+            CBZ.cityHurtCop(c, (sp >= pedLethal || (isHeavy && pivoting)) ? 300 : 55, {
+              fromX: rec.pos.x, fromZ: rec.pos.z, force: 12 + sp * 0.5, fling: 5 + sp * 0.3, byPlayer: true,
+            });
+          } catch (e) {}
+        }
+        bodyHits++;
+      }
+    }
+
+    // 4. Instanced ambient crowds
+    if (sp >= 1.2 && CBZ.crowds && CBZ.crowds.runOver) {
+      try {
+        const n = CBZ.crowds.runOver(rec.pos.x, rec.pos.z, Math.max(hw, hl * 0.65), Math.max(sp, isHeavy ? 18 : sp), { byPlayer: true });
+        if (n > 0) bodyHits += n;
+      } catch (e) {}
+    }
+
+    // 5. Wildlife
+    const wl = CBZ.cityWildlife;
+    if (wl && wl.length && CBZ.cityWildlifeCarHit) {
+      for (let i = 0; i < wl.length; i++) {
+        const an = wl[i];
+        if (!an || an.dead || an.ridden || !an.pos) continue;
+        const dx = an.pos.x - rec.pos.x, dz = an.pos.z - rec.pos.z;
+        if (dx * dx + dz * dz > (maxR + 2) * (maxR + 2)) continue;
+        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+        const ar = 0.6 + ((an.species && an.species.scale) || 1) * 0.55;
+        if (Math.abs(along) > hl + ar || Math.abs(lat) > hw + ar) continue;
+        if ((an._tankHitUntil || 0) > nowMs) continue;
+        an._tankHitUntil = nowMs + 800;
+        try {
+          CBZ.cityWildlifeCarHit(an, {
+            v: Math.max(sp, isHeavy ? 22 : sp * 1.4), vx: fx * rec.v, vz: fz * rec.v,
+            lethal: pedLethal, fromX: rec.pos.x, fromZ: rec.pos.z, by: null,
+          });
+        } catch (e) {}
+        bodyHits++;
+      }
+    }
+
+    if (bodyHits > 0) {
+      if (CBZ.shake) CBZ.shake(isHeavy ? 0.14 : 0.2);
+      if (CBZ.sfx) { try { CBZ.sfx("ko", { volume: 0.72, pitch: 0.78 }); } catch (e) {} }
+      if (CBZ.cityCrime) { try { CBZ.cityCrime(isHeavy ? 50 : 35, { x: rec.pos.x, z: rec.pos.z, type: "vehicular-assault" }); } catch (e) {} }
+    }
+
+    // 6. Vehicles (CBZ.cityCars) — a 65-ton tank plows right through, crushes,
+    //    flattens, and shoves road cars aside without dead-stopping.
+    const cars = CBZ.cityCars;
+    if (cars && cars.length) {
+      for (let i = 0; i < cars.length; i++) {
+        const c = cars[i];
+        if (!c || c.player || !c.pos) continue;
+        const cd = c.dims || {};
+        const cw = (cd.width || 2.0) * 0.5, cl = (cd.length || 4.4) * 0.5;
+        const reach = maxR + Math.max(cw, cl) + 0.5;
+        const dx = c.pos.x - rec.pos.x, dz = c.pos.z - rec.pos.z;
+        if (dx * dx + dz * dz > reach * reach) continue;
+        const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+        const pad = Math.min(cw, cl) * 0.85;
+        if (Math.abs(along) > hl + pad || Math.abs(lat) > hw + pad) continue;
+
+        const pushLat = lat >= 0 ? 1 : -1;
+        // Wake instanced proxy cars BEFORE pushing/deforming so the real mesh moves & crushes
+        const doImpact = (c._tankCrushUntil || 0) <= nowMs;
+        if (doImpact) {
+          c._tankCrushUntil = nowMs + 420;
+          const crushDmg = isHeavy ? (48 + sp * 5.2) : (24 + sp * 3.0);
+          if (CBZ.cityDamageCar && !c.dead) {
+            try { CBZ.cityDamageCar(c, crushDmg, { crash: true, crumple: true, byPlayer: true, _wedgeHit: true }); } catch (e) {}
+          }
+        }
+        const ovX = (hw + pad) - Math.abs(lat);
+        const ovZ = (hl + pad) - Math.abs(along);
+        let px = 0, pz = 0;
+        if (ovX < ovZ) { px = rx * pushLat * ovX * 0.85; pz = rz * pushLat * ovX * 0.85; }
+        else { px = fx * (along >= 0 ? 1 : -1) * ovZ * 0.85; pz = fz * (along >= 0 ? 1 : -1) * ovZ * 0.85; }
+        c.pos.x += px; c.pos.z += pz;
+        const shove = Math.max(isHeavy ? 7.5 : 4.5, sp * (isHeavy ? 1.15 : 0.85));
+        const svx = fx * sgn * shove * 0.85 + rx * pushLat * shove * 0.55;
+        const svz = fz * sgn * shove * 0.85 + rz * pushLat * shove * 0.55;
+        c.vx = svx; c.vz = svz;
+        c.v = Math.hypot(svx, svz) * ((svx * Math.sin(c.heading || 0) + svz * Math.cos(c.heading || 0)) >= 0 ? 1 : -1);
+        c.heading = (c.heading || 0) + pushLat * (isHeavy ? 0.12 : 0.06) * Math.min(1, dt * 15);
+        if (c.group) {
+          c.group.position.set(c.pos.x, c.pos.y || 0, c.pos.z);
+          c.group.rotation.y = c.heading;
+        }
+
+        if (!doImpact) continue;
+        if (CBZ.cityCarImpact && c.group) {
+          try {
+            CBZ.cityCarImpact(c,
+              { x: (c.pos.x + rec.pos.x) * 0.5, y: (c.pos.y || 0) + 0.9, z: (c.pos.z + rec.pos.z) * 0.5 },
+              { x: fx * sgn, y: -0.35, z: fz * sgn },
+              isHeavy ? (8.5 + sp * 0.55) : (4.5 + sp * 0.35),
+              { r: 1.7 });
+          } catch (e) {}
+        }
+        if (isHeavy && c.group && c.group.scale) {
+          c._tankCrushed = Math.min(1, (c._tankCrushed || 0) + 0.28);
+          c.group.scale.y = Math.max(0.46, 1 - c._tankCrushed * 0.52);
+          c.group.scale.x = 1 + c._tankCrushed * 0.14;
+        }
+        if (isHeavy && c._tankCrushed >= 0.85 && !c.dead && CBZ.cityCarIgnite) {
+          try { CBZ.cityCarIgnite(c, true, { fuse: 1.4 }); } catch (e) {}
+        }
+        if (CBZ.bulletImpact) {
+          try {
+            CBZ.bulletImpact(
+              { x: (c.pos.x + rec.pos.x) * 0.5, y: (c.pos.y || 0) + 1.0, z: (c.pos.z + rec.pos.z) * 0.5 },
+              { x: rx * pushLat, y: 0.4, z: rz * pushLat },
+              { kind: "spark", power: 1.2 });
+          } catch (e) {}
+        }
+        if (CBZ.sfx) { try { CBZ.sfx("armor_hit", { volume: 0.85, pitch: 0.65 }); } catch (e) {} }
+        if (CBZ.shake) CBZ.shake(isHeavy ? 0.24 : 0.34);
+        // 65-ton tank barely feels a road car
+        rec.v *= isHeavy ? 0.95 : 0.85;
+      }
+    }
+  }
+
   // ---- the ground-drive integration. Order 11.6 = just past the car sim (11)
   //      and before the aircraft sim (12). Owns rec.group + the player transform
   //      while armor is set. Zero per-frame allocation (scratch is hoisted).
@@ -1216,6 +1413,7 @@
     const veh = unitOf(rec), rig = veh && veh.rig;
     const omega = dt > 0 ? wrapA(rec.heading - (rec._lastHeading == null ? rec.heading : rec._lastHeading)) / dt : 0;
     rec._lastHeading = rec.heading;
+    armorCrushSweep(rec, dt, omega);
     const W = weaponOf(rec), mode = fireMode(W);
 
     // AIM. A turret tracks the exact 3D point under the center crosshair so the
@@ -1228,7 +1426,7 @@
         const tx = pt.x - rec.pos.x, ty = pt.y - (rec.pos.y + 2.2), tz = pt.z - rec.pos.z;
         const hd = Math.hypot(tx, tz) || 0.01;
         rel = wrapA(Math.atan2(tx, tz) - rec.heading);
-        el = Math.max(-0.18, Math.min(0.45, Math.atan2(ty, hd)));
+        el = Math.max(-0.22, Math.min(0.65, Math.atan2(ty, hd)));
       } else {
         const def = CBZ.CAM_DEFAULT_PITCH != null ? CBZ.CAM_DEFAULT_PITCH : 0.46;
         rel = wrapA(CBZ.cam.yaw + Math.PI - rec.heading);

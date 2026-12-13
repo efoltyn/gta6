@@ -279,7 +279,7 @@ const CW_YOU = {
     const hitInfo = { kind: isBlast ? "blast" : "bullet", pen: imp && imp.pen };
     try {
       CBZ.cityHurtPlayer(dmg, by && by.pos ? by.pos.x : CW_YOU.pos.x, by && by.pos ? by.pos.z : CW_YOU.pos.z,
-        isBlast ? "explosion" : "shot", !!(imp && imp.headshot), by && by.pos ? by : "soldier", false, hitInfo);
+        isBlast ? "caught in an explosion" : "shot by a soldier", !!(imp && imp.headshot), by && by.pos ? by : "a soldier", false, hitInfo);
     } catch (e) {}
   },
 };
@@ -343,6 +343,92 @@ function cwBlast(x, z, R, power, o) {
   }
   MASS.blast(x, z, R, null);
   return n;
+}
+/* running over soldiers (city/militaryvehicles.js tank tracks + city/vehicles.js
+   cars): oriented-box hit test against full-rig battle infantry (and any nearby
+   unpromoted MASS rows), applying realistic vehicle crush damage, ragdoll fling,
+   blood smear, and side provocation. Heavy tracked armor (tanks/IFVs/APCs)
+   crushes soldiers effortlessly even at low crawl speeds (>= 0.9 m/s). */
+function cwRunOver(x, z, heading, halfW, halfL, speed, opts) {
+  if (!CITYWAR.open) return 0;
+  opts = opts || {};
+  const heavy = !!opts.heavy;
+  const sp = Math.abs(speed || 0);
+  const minSpd = heavy ? 0.85 : 3.2;
+  if (sp < minSpd && !opts.pivoting) return 0;
+  const fx = Math.sin(heading || 0), fz = Math.cos(heading || 0);
+  const rx = fz, rz = -fx;
+  const hw = Math.max(1.0, (halfW || 1.4) + 0.38);
+  const hl = Math.max(1.5, (halfL || 2.4) + 0.42);
+  const maxR = Math.hypot(hw, hl) + 0.6;
+  const maxR2 = maxR * maxR;
+  const nowT = simT;
+  const lethalSpd = heavy ? 1.15 : 8.5;
+  const sgn = (speed || 0) < 0 ? -1 : 1;
+  let hits = 0;
+  for (let i = 0; i < men.length; i++) {
+    const m = men[i];
+    if (!m || m.dead || m.vehicle || m.inVeh || !m.pos) continue;
+    const dx = m.pos.x - x, dz = m.pos.z - z;
+    if (dx * dx + dz * dz > maxR2) continue;
+    const along = dx * fx + dz * fz;
+    const lat = dx * rx + dz * rz;
+    if (Math.abs(along) > hl || Math.abs(lat) > hw) continue;
+    if ((m._vehHitT || -9) > nowT) continue;
+    m._vehHitT = nowT + 0.7;
+    const isLethal = sp >= lethalSpd || (heavy && opts.pivoting);
+    const dmg = isLethal ? 999 : Math.round(24 + sp * 6);
+    const side = lat >= 0 ? 1 : -1;
+    const pushSp = Math.max(heavy ? 5.5 : 3.5, sp * (heavy ? 0.9 : 0.75));
+    const dvx = fx * sgn * pushSp + rx * side * (heavy ? 2.4 : 1.6);
+    const dvz = fz * sgn * pushSp + rz * side * (heavy ? 2.4 : 1.6);
+    hurtMan(m, dmg, {
+      by: opts.byPlayer ? CW_YOU : null,
+      cause: "run over",
+      kind: "impact",
+      raw: true,
+      J: (heavy ? 1800 : 750) + sp * (heavy ? 220 : 90),
+      dvx: dvx, dvz: dvz,
+      fromX: x, fromZ: z,
+    });
+    if (opts.byPlayer) {
+      const sd = CITYWAR.sides[m.team];
+      if (sd) sd.provokedUntil = simT + 120;
+    }
+    if (m.dead && CBZ.gore) {
+      try {
+        CBZ.gore(m.pos.x, (m.pos.y || 0) + 0.45, m.pos.z, {
+          dir: { x: fx * sgn, z: fz * sgn },
+          amount: heavy ? 1.15 : 0.85,
+          smear: true, smearLen: heavy ? 4.5 : 3.0,
+          cause: "run over", lens: false,
+        });
+      } catch (e) {}
+    }
+    hits++;
+  }
+  // Catch any unpromoted instanced MASS rows inside the hull footprint
+  if (STORE && STORE.cols && STORE.cols.life && (sp >= lethalSpd || (heavy && opts.pivoting))) {
+    const C = STORE.cols;
+    for (let k = 0; k < CITYWAR.forces.length; k++) {
+      const F = CITYWAR.forces[k];
+      for (let j = 0; j < F.rows.length; j++) {
+        const r = F.rows[j];
+        const l = C.life[r];
+        if (l !== 1 && l !== 2) continue;
+        if (C.tier && C.tier[r] === 0) continue; // tier-0 rows are represented in men[] above
+        const dx = C.x[r] - x, dz = C.z[r] - z;
+        if (dx * dx + dz * dz > maxR2) continue;
+        const along = dx * fx + dz * fz;
+        const lat = dx * rx + dz * rz;
+        if (Math.abs(along) <= hl && Math.abs(lat) <= hw) {
+          MASS.blast(C.x[r], C.z[r], 1.2, null);
+          hits++;
+        }
+      }
+    }
+  }
+  return hits;
 }
 function cwNearSide(t, x, z, r) {
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.team === t && !m.dead && Math.hypot(m.pos.x - x, m.pos.z - z) < r) return true; }
@@ -435,7 +521,7 @@ function cwAudit() {
 
 const REALM_EXPORT = {
   open: cwOpen, frame: cwFrame, spawn: cwSpawn, order: cwOrder, disband: cwDisband,
-  shot: cwShot, blast: cwBlast, audit: cwAudit,
+  shot: cwShot, blast: cwBlast, runOver: cwRunOver, audit: cwAudit,
   force: function (id) { return CITYWAR.byId.get(id) || null; },
   forces: function () { return CITYWAR.forces; },
   events: function () { const e = CW_EVENTS.slice(); CW_EVENTS.length = 0; return e; },

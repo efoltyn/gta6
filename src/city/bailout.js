@@ -851,7 +851,7 @@
       if (hard && other) {
         try { CBZ.hurtWorldPlayer(9999, P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {}
       } else if (hard && CBZ.cityHurtPlayer) {
-        try { CBZ.cityHurtPlayer(9999, { cause: "fell", fatal: true }); } catch (e) {}
+        try { CBZ.cityHurtPlayer(9999, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
       } else if (CBZ.sfx) { try { CBZ.sfx("land"); } catch (e) {} }
     }
   });

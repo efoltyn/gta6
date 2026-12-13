@@ -44,7 +44,7 @@
 
   function pedMeta(p, isCop) {
     return {
-      i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "OFFICER") : (p.name || "Someone"),
+      i: p.nid, nm: isCop ? (p.swat ? "SWAT" : "Officer") : (p.name || "Citizen"),
       o: p.outfit != null ? p.outfit : 0x555a66, s: p.skin != null ? p.skin : 0xc68642,
       c: isCop ? 1 : 0, sw: p.swat ? 1 : 0,
     };
@@ -426,7 +426,7 @@
     const legs = cop ? 0x16213d : 0x2a2e38;
     const ch = CBZ.makeCharacter({ legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b });
     const P = {
-      nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian",
+      nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
       hp: 100, dead: false, ko: 0, buf: [], _deadPosed: false,
     };

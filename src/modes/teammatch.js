@@ -210,7 +210,7 @@
       const line = (k ? k.name : (cause || "THE WORLD")) + " → " + v.name;
       m.log(line, { tone: "kill", team: k ? k.team : null });
       if (CBZ.cityKillFeed && opts.useCityFeed !== false) {
-        try { CBZ.cityKillFeed(k ? k.name : (cause || ""), v.name, cause || "ordnance"); } catch (e) {}
+        try { CBZ.cityKillFeed(k ? k.name : null, v.name, cause || "ordnance"); } catch (e) {}
       }
       if (opts.onKill) { try { opts.onKill(v, k, cause, m); } catch (e) { console.error("[teammatch onKill]", e); } }
       return v;

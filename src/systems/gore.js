@@ -6466,21 +6466,30 @@
     part.visible = false;
     // ---- FITTED STUMP CAP: parented directly to `part.parent` at `part.position`
     // so it inherits humanScale (~0.70), exact joint origin, and exact L/R side
-    // without ever floating or inverting.
+    // without ever floating or inverting. When CBZ.people.sever already built a
+    // skinned domed stump on P.root, mount only a lightweight bleeding anchor
+    // instead of stacking a second jagged flat-shaded triangle stump on top.
     const J = STUMPS[key];
     const parent = part.parent || (J.onBody ? (ch.body || ch.group) : ch.group);
     let stump = null;
     if (parent) {
-      stump = new THREE.Mesh(stumpGeo(), stumpMat());
-      stump.name = "sever-stump-" + key;
-      stump.position.copy(part.position);
-      stump.scale.set(J.r * 2, J.r * 1.15, J.r * 2);
-      stump.rotation.set(J.ay < 0 ? Math.PI : 0, Math.random() * 6.28, 0);
-      stump.castShadow = false; stump.receiveShadow = false;
-      parent.add(stump);
-      if (realGib && realGib.userData && realGib.userData.pivot) {
-        parent.updateWorldMatrix(true, false);
-        stump.position.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert());
+      if (realGib) {
+        stump = new THREE.Object3D();
+        stump.name = "sever-stump-" + key;
+        stump.position.copy(part.position);
+        parent.add(stump);
+        if (realGib.userData && realGib.userData.pivot) {
+          parent.updateWorldMatrix(true, false);
+          stump.position.copy(realGib.userData.pivot).applyMatrix4(_svm.copy(parent.matrixWorld).invert());
+        }
+      } else {
+        stump = new THREE.Mesh(stumpGeo(), stumpMat());
+        stump.name = "sever-stump-" + key;
+        stump.position.copy(part.position);
+        stump.scale.set(J.r * 2, J.r * 1.15, J.r * 2);
+        stump.rotation.set(J.ay < 0 ? Math.PI : 0, Math.random() * 6.28, 0);
+        stump.castShadow = false; stump.receiveShadow = false;
+        parent.add(stump);
       }
     }
     r.items.push({ key, part, stump });
@@ -6514,7 +6523,18 @@
     // clothing/skin materials (shared refs, never disposed) — launched from
     // the part's exact world transform. Never a generic red cube.
     if (!opts.noFly && bits.length < 500) {
-      const fly = realGib && realGib.isObject3D ? realGib : part.clone();
+      let fly = realGib && realGib.isObject3D ? realGib : null;
+      if (!fly) {
+        try { fly = part.clone(); }
+        catch (e) {
+          // Guard against circular refs inside userData (e.g. LOD proxies) during Object3D.copy
+          const saved = [];
+          part.traverse((o) => { if (o.userData && Object.keys(o.userData).length) { saved.push([o, o.userData]); o.userData = {}; } });
+          try { fly = part.clone(); } catch (e2) { fly = null; }
+          for (let si = 0; si < saved.length; si++) saved[si][0].userData = saved[si][1];
+        }
+      }
+      if (!fly) return true;
       // strip SOCKETS (hand/weapon mounts) but keep the two-segment limb's
       // `low` joint group — it holds the forearm/shin mesh + cap, and the old
       // "remove every non-Mesh child" loop would amputate the flying gib at
@@ -6980,7 +7000,10 @@
     // rule the city and then the island each arrived at separately is now one
     // rule for every mode; the survMode() line below still stands for a build
     // that turns the realism flag off.
-    if (debrisLaw()) ng = boom ? Math.round(6 * amt * lod) : 0;
+    // No generic faceted geometric red chunks on explosions either: real clothed
+    // limb dismemberment (severBody above) + realistic airborne blood drops/mist
+    // (blastBlood) handle RPG/tank/blast deaths without throwing red polyhedra.
+    if (debrisLaw()) ng = 0;
     /* THE DISASTER ISLAND GETS THE CITY'S ANSWER (owner: "I hate the blood
        blocks"). The city deleted these for exactly this complaint a wave ago —
        "a shootout buried the floor in permanent clothing-colored boxes, not

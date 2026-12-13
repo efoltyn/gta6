@@ -108,24 +108,26 @@
     decal: 1, light: 1, surface: null,
   }, o)); };
   const KINDS = {
-    blast:    T({}),
-    rpg:      T({ fire: 1.05, smoke: 1.1, frag: 1.1, column: 30, fires: 2, fireDur: [20, 45] }),
-    grenade:  T({ fire: 0.45, core: 0.8, fireSize: 0.75, rise: 0.7, smoke: 0.55, tone: [0.2, 0.19, 0.17],
-                  dust: 1.5, frag: 1.7, sparks: 1.6, embers: 0.7, column: 10, fires: 0, decal: 0.7, light: 0.7 }),
-    c4:       T({ fire: 0.9, smoke: 1.25, dust: 1.5, frag: 1.3, sparks: 1.1, dirK: 1, column: 32, fires: 1,
-                  decal: 1.05, light: 1.1 }),
-    car:      T({ fire: 1.6, core: 1.1, fireSize: 1.15, rise: 1.7, smoke: 1.5, tone: [0.055, 0.05, 0.047],
-                  dust: 0.5, frag: 0.35, sparks: 0.8, embers: 1.4, column: 42, fires: 3, fireDur: [30, 60],
+    blast:    T({ fires: 0, column: 0, tone: [0.18, 0.17, 0.155] }),
+    rpg:      T({ fire: 1.1, smoke: 1.05, tone: [0.17, 0.16, 0.145], dust: 1.35, frag: 1.2, sparks: 1.3, column: 0, fires: 0 }),
+    tank:     T({ fire: 1.45, core: 1.35, fireSize: 1.2, rise: 1.35, smoke: 1.25, tone: [0.20, 0.185, 0.165],
+                  dust: 1.75, frag: 1.5, sparks: 1.65, embers: 1.1, column: 0, mushroom: true, fires: 0, decal: 1.0, light: 1.55 }),
+    grenade:  T({ fire: 0.45, core: 0.8, fireSize: 0.75, rise: 0.7, smoke: 0.55, tone: [0.22, 0.21, 0.19],
+                  dust: 1.5, frag: 1.7, sparks: 1.6, embers: 0.7, column: 0, fires: 0, decal: 0.7, light: 0.7 }),
+    c4:       T({ fire: 0.95, smoke: 1.15, tone: [0.18, 0.17, 0.155], dust: 1.5, frag: 1.3, sparks: 1.1, dirK: 1, column: 0, fires: 0,
+                  decal: 1.0, light: 1.1 }),
+    car:      T({ fire: 1.6, core: 1.1, fireSize: 1.15, rise: 1.7, smoke: 1.5, tone: [0.09, 0.085, 0.08],
+                  dust: 0.5, frag: 0.35, sparks: 0.8, embers: 1.4, column: 42, fires: 2, fireDur: [28, 52],
                   decal: 0.85, light: 1.3 }),
-    aircraft: T({ fire: 1.8, core: 1.1, fireSize: 1.2, rise: 1.6, smoke: 1.5, tone: [0.06, 0.055, 0.05],
-                  dust: 0.9, frag: 0.8, embers: 1.5, column: 45, mushroom: true, fires: 4, fireDur: [30, 60],
+    aircraft: T({ fire: 1.8, core: 1.1, fireSize: 1.2, rise: 1.6, smoke: 1.5, tone: [0.095, 0.09, 0.085],
+                  dust: 0.9, frag: 0.8, embers: 1.5, column: 45, mushroom: true, fires: 3, fireDur: [30, 56],
                   light: 1.4 }),
-    heavy:    T({ fire: 1.3, smoke: 1.4, dust: 1.5, frag: 1.3, sparks: 1.2, embers: 1.2, rise: 1.3,
-                  column: 40, mushroom: true, fires: 3, fireDur: [25, 60], decal: 1.15, light: 1.4 }),
+    heavy:    T({ fire: 1.35, smoke: 1.3, tone: [0.19, 0.18, 0.165], dust: 1.6, frag: 1.35, sparks: 1.35, embers: 1.2, rise: 1.3,
+                  column: 0, mushroom: true, fires: 0, decal: 1.1, light: 1.45 }),
     volcano:  T({ fire: 0.7, core: 0.6, smoke: 1.2, tone: [0.24, 0.22, 0.2], dust: 1.3, frag: 0.8,
                   sparks: 0.5, embers: 1.5, rise: 0.9, column: 14, fires: 1, decal: 0.8, surface: "rock" }),
     impact:   T({ fire: 0.35, core: 0.5, fireSize: 0.8, smoke: 0.6, tone: [0.3, 0.27, 0.23], dust: 1.8,
-                  frag: 1.4, sparks: 0.6, embers: 0.6, column: 8, fires: 0, decal: 0.8, light: 0.6 }),
+                  frag: 1.4, sparks: 0.6, embers: 0.6, column: 0, fires: 0, decal: 0.8, light: 0.6 }),
     ember:    T({ fire: 0.35, core: 0.5, smoke: 0.3, dust: 0, frag: 0, sparks: 0.4, embers: 0.6,
                   column: 0, fires: 0, decal: 0, light: 0.3 }),
   };
@@ -133,7 +135,8 @@
   const ALIAS = {
     carcook: "car", vehicle: "car", truck: "car",
     crashSmall: "aircraft", crashJet: "aircraft", crashAirliner: "aircraft", plane: "aircraft", heli: "aircraft",
-    airstrike: "heavy", missile: "heavy", bomb: "heavy", jdam: "heavy", moab: "heavy", tank: "heavy",
+    airstrike: "heavy", missile: "heavy", bomb: "heavy", jdam: "heavy", moab: "heavy",
+    tank: "tank", shell: "tank", tankHeat: "tank",
     meteor: "impact", kinetic: "impact", lightning: "impact", tornado: "impact",
     frag: "grenade", breach: "c4", satchel: "c4", lava: "volcano",
   };
@@ -998,60 +1001,51 @@
   // a local seeded LCG for the decal art, so baking it never shifts rng()
   function lcg(seed) { let s = seed | 0; return function () { s = (Math.imul(s, 1103515245) + 12345) & 0x7fffffff; return s / 0x7fffffff; }; }
 
-  /* GROUND CRATER ATLAS: 2x2 variants on one 512 canvas, one texture, one
-     material. Each: a burnt black centre with an ashy pit, radial scorch rays,
-     a ragged rim, and a spray of dirt and dark specks thrown past it. */
+  /* GROUND CRATER ATLAS: 2x2 organic fbm-noised impact craters on one 512
+     canvas — real depressed charred center, subtly lit torn-earth/asphalt rim,
+     mottled ash & grit, ZERO cartoon radial spokes or starburst triangles,
+     fading cleanly to 0 well inside each quadrant edge. */
   function makeCraterAtlas() {
     const S = 512, H = 256, c = document.createElement("canvas"); c.width = c.height = S;
     const ctx = c.getContext("2d");
+    const img = ctx.createImageData(S, S);
+    const d = img.data;
     for (let q = 0; q < 4; q++) {
-      const R = lcg(7001 + q * 131);
-      const cx = (q & 1) * H + H / 2, cz = (q >> 1) * H + H / 2, r = H / 2 - 4;
-      ctx.save();
-      ctx.beginPath(); ctx.rect(cx - H / 2, cz - H / 2, H, H); ctx.clip();
-      const g = ctx.createRadialGradient(cx, cz, 0, cx, cz, r * 0.62);
-      g.addColorStop(0, "rgba(10,9,8,0.97)");
-      g.addColorStop(0.55, "rgba(16,13,11,0.93)");
-      g.addColorStop(0.85, "rgba(26,21,18,0.6)");
-      g.addColorStop(1, "rgba(30,24,20,0)");
-      ctx.fillStyle = g; ctx.fillRect(cx - H / 2, cz - H / 2, H, H);
-      // scorch rays: thin dark wedges of uneven reach
-      const nr = 46 + ((R() * 30) | 0);
-      for (let i = 0; i < nr; i++) {
-        const a = R() * 6.2832, w = 0.015 + R() * 0.06, L = r * (0.45 + R() * 0.55);
-        const l0 = r * 0.25;
-        ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a - w) * l0, cz + Math.sin(a - w) * l0);
-        ctx.lineTo(cx + Math.cos(a) * L, cz + Math.sin(a) * L);
-        ctx.lineTo(cx + Math.cos(a + w) * l0, cz + Math.sin(a + w) * l0);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(14,12,10," + (0.25 + R() * 0.45).toFixed(2) + ")"; ctx.fill();
+      const ox = (q & 1) * H, oy = (q >> 1) * H;
+      const seed = 701 + q * 137;
+      for (let py = 0; py < H; py++) {
+        const v = (py + 0.5) / H * 2 - 1;
+        for (let px = 0; px < H; px++) {
+          const u = (px + 0.5) / H * 2 - 1;
+          const r = Math.hypot(u, v);
+          if (r >= 0.95) continue;
+          const n1 = fbm(u * 2.5 + q * 3.7, v * 2.5 - q * 2.3, seed, 4);
+          const n2 = fbm(u * 7.2 - q * 1.9, v * 7.2 + q * 4.1, seed + 53, 3);
+          const n3 = vnoise(u * 18.0 + q * 5.1, v * 18.0 + q * 2.9, seed + 109);
+          const warp = r + (n1 - 0.5) * 0.36 + (n2 - 0.5) * 0.14;
+          const edge = sstep(0.94, 0.72, r);
+          let alpha = sstep(0.86, 0.14, warp) * edge * (0.76 + 0.24 * n2);
+          // Scattered dark grit / clod specks around the crater rim
+          const gritBand = sstep(0.32, 0.50, r) * sstep(0.92, 0.62, r);
+          const grit = gritBand * sstep(0.73, 0.88, n3 * 0.65 + n2 * 0.35);
+          alpha = Math.min(0.92, alpha * 0.88 + grit * 0.42);
+          if (alpha < 0.004) continue;
+          // 3D depressed pit core -> raised disturbed earth/asphalt lip -> faint ash falloff
+          const pit = sstep(0.36, 0.06, warp);
+          const rim = Math.exp(-Math.pow((warp - 0.39) / 0.13, 2));
+          const sun = Math.max(-1, Math.min(1, (-u * 0.65 - v * 0.65) / (r + 0.12)));
+          let shade = 24 + rim * (32 + sun * 18) + (1 - pit) * (16 * n2) - pit * 15;
+          if (grit > 0.15) shade = shade * 0.7 + 34 * 0.3;
+          const cr = Math.max(7, Math.min(84, Math.round(shade * 1.07)));
+          const cg = Math.max(6, Math.min(76, Math.round(shade * 0.96)));
+          const cb = Math.max(5, Math.min(68, Math.round(shade * 0.84)));
+          const o = ((oy + py) * S + (ox + px)) * 4;
+          d[o] = cr; d[o + 1] = cg; d[o + 2] = cb;
+          d[o + 3] = Math.round(alpha * 255);
+        }
       }
-      // ashy pit: pale grey ash flecks in the black
-      for (let i = 0; i < 40; i++) {
-        const a = R() * 6.2832, d = R() * r * 0.3;
-        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 1 + R() * 4, 0, 6.2832);
-        ctx.fillStyle = "rgba(70,66,62," + (0.25 + R() * 0.35).toFixed(2) + ")"; ctx.fill();
-      }
-      // thrown dirt + charred specks past the burn
-      for (let i = 0; i < 170; i++) {
-        const a = R() * 6.2832, d = r * (0.3 + Math.sqrt(R()) * 0.68);
-        const dark = R() < 0.55;
-        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 0.8 + R() * (dark ? 2.2 : 3), 0, 6.2832);
-        ctx.fillStyle = dark ? "rgba(18,16,14," + (0.5 + R() * 0.4).toFixed(2) + ")"
-                             : "rgba(92,78,60," + (0.35 + R() * 0.35).toFixed(2) + ")";
-        ctx.fill();
-      }
-      // ragged rim: bite the edge so it never reads as a circle
-      ctx.globalCompositeOperation = "destination-out";
-      for (let i = 0; i < 60; i++) {
-        const a = R() * 6.2832, d = r * (0.5 + R() * 0.45);
-        ctx.beginPath(); ctx.arc(cx + Math.cos(a) * d, cz + Math.sin(a) * d, 3 + R() * 9, 0, 6.2832);
-        ctx.fillStyle = "rgba(0,0,0," + (0.25 + R() * 0.5).toFixed(2) + ")"; ctx.fill();
-      }
-      ctx.restore();
-      ctx.globalCompositeOperation = "source-over";
     }
+    ctx.putImageData(img, 0, 0);
     const t = new THREE.Texture(c); t.needsUpdate = true; return freeAfterUpload(t);
   }
 
@@ -1067,8 +1061,8 @@
     for (let v = 0; v < 2; v++) {
       const R = lcg(9107 + v * 77), oy = v * W, cx = W / 2, cy = oy + W / 2;
       ctx.save(); ctx.beginPath(); ctx.rect(0, oy, W, W); ctx.clip();
-      // body: an ellipse pushed up (y is down on a canvas)
-      const g = ctx.createRadialGradient(cx, cy - W * 0.08, 0, cx, cy - W * 0.06, W * 0.5);
+      // body: an ellipse kept strictly inside the quad so top edge never clips flat
+      const g = ctx.createRadialGradient(cx, cy - W * 0.05, 0, cx, cy - W * 0.04, W * 0.41);
       g.addColorStop(0, "rgba(12,11,10,0.92)");
       g.addColorStop(v ? 0.35 : 0.42, "rgba(16,14,12,0.85)");
       g.addColorStop(0.7, "rgba(24,21,19,0.4)");
@@ -1465,15 +1459,20 @@
     // concrete clods in empty air — render a crisp, fast-dissipating flak/flash
     // airburst instead.
     const airburst = !!o.airburst;
-    const heavy = !airburst && Wkg >= 4;
+    const isTankRound = K === PURE.KINDS.tank;
+    // 120 mm tank rounds ("shell" / "tank") earn the full 3-octave volumetric
+    // cauliflower cloud, brief lens flash/glare, and flying clods even though
+    // M830A1 HEAT carries 1.35 kg TNT-eq (< 4 kg bomb cutoff).
+    const heavyKg = isTankRound ? Math.max(Wkg, 5.2) : Wkg;
+    const heavy = !airburst && heavyKg >= 4;
     // up a facade the dust is the wall's (concrete and plaster), not the road's
     const hDust = heavy && o.elevated && !o.surf ? DUST_WALL : dustTone;
-    const sc = heavy ? Math.cbrt(Wkg / 0.9) : 1, ts = Math.sqrt(sc);
+    const sc = heavy ? Math.cbrt(heavyKg / 0.9) : 1, ts = Math.sqrt(sc);
     o.vol = !!(V && V.blast(x, cy, z, {
       P: airburst ? Math.min(1.45, P * 0.72) : P * Math.sqrt(Math.max(0.3, K.fire)),
-      floorY: gy, kg: heavy ? Wkg : 0,
+      floorY: gy, kg: heavy ? heavyKg : 0,
       life: airburst ? 2.4 : undefined,
-      soot: airburst ? [0.16, 0.16, 0.17] : [K.tone[0] * 0.75, K.tone[1] * 0.75, K.tone[2] * 0.75],
+      soot: airburst ? [0.20, 0.20, 0.21] : [K.tone[0], K.tone[1], K.tone[2]],
       dust: heavy ? hDust : dustTone, nrm: o.snrm || o.nrm || null, dustOn: !airburst && !o.elevated && K.dust > 0,
     }));
     if (K.light > 0) {
@@ -1487,7 +1486,7 @@
       // the ground (or the wall) thrown out: dark streaks fanning out and falling
       if (V.clods) {
         const L = CBZ.blastLaw;
-        const eR = L && L.ejectaR ? L.ejectaR(Wkg) : 2.2 * 0.8 * Math.cbrt(Wkg);
+        const eR = L && L.ejectaR ? L.ejectaR(heavyKg) : 2.2 * 0.8 * Math.cbrt(heavyKg);
         const n = Math.round(Math.min(90, 18 + 9 * sc) * (0.45 + 0.55 * q));
         const wall = o.snrm || o.nrm;
         V.clods(x, cy, z, n, {

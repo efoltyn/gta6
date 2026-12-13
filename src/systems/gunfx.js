@@ -2278,23 +2278,55 @@
   let scMesh = null, scFill = 0;
   const scPos = new Float32Array(SC_CAP * 3);
   function makeScorchTex() {
-    const c = document.createElement("canvas"); c.width = c.height = 128;
+    // Organic fbm-noised blast char & crater depression — zero straight radial
+    // spokes or starburst lines, fading smoothly to 0 well inside the quad edge.
+    const N = 128;
+    const c = document.createElement("canvas"); c.width = c.height = N;
     const g = c.getContext("2d");
-    const rad = g.createRadialGradient(64, 64, 4, 64, 64, 60);
-    rad.addColorStop(0, "rgba(8,6,5,0.92)");
-    rad.addColorStop(0.35, "rgba(18,14,12,0.72)");
-    rad.addColorStop(0.68, "rgba(28,22,18,0.28)");
-    rad.addColorStop(1, "rgba(20,16,14,0)");
-    g.fillStyle = rad; g.fillRect(0, 0, 128, 128);
-    // Radial soot streaks
-    g.strokeStyle = "rgba(10,8,6,0.34)";
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + (i % 3) * 0.14;
-      const r1 = 18 + (i * 19 % 38);
-      g.lineWidth = 2 + (i % 4);
-      g.beginPath(); g.moveTo(64 + Math.cos(a) * 6, 64 + Math.sin(a) * 6);
-      g.lineTo(64 + Math.cos(a) * r1, 64 + Math.sin(a) * r1); g.stroke();
+    const img = g.createImageData(N, N);
+    const d = img.data;
+    function h2(ix, iy, s) {
+      let n = (Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(s, 1442695041)) | 0;
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
     }
+    function vn(x, y, s) {
+      const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      const a = h2(xi, yi, s), b = h2(xi + 1, yi, s), e = h2(xi, yi + 1, s), f = h2(xi + 1, yi + 1, s);
+      return a + (b - a) * u + (e - a) * v + (a - b - e + f) * u * v;
+    }
+    function fb(x, y, s) {
+      return vn(x, y, s) * 0.55 + vn(x * 2.1 + 4.3, y * 2.1 - 2.7, s + 19) * 0.30 + vn(x * 4.4 - 1.9, y * 4.4 + 5.1, s + 43) * 0.15;
+    }
+    for (let py = 0; py < N; py++) {
+      for (let px = 0; px < N; px++) {
+        const u = (px + 0.5) / N * 2 - 1;
+        const v = (py + 0.5) / N * 2 - 1;
+        const r = Math.hypot(u, v);
+        if (r >= 0.96) continue;
+        const n1 = fb(u * 2.6 + 3.1, v * 2.6 + 1.7, 71);
+        const n2 = fb(u * 6.8 - 2.4, v * 6.8 + 4.9, 137);
+        const warp = r + (n1 - 0.5) * 0.34 + (n2 - 0.5) * 0.12;
+        // Soft organic char falloff, guaranteed 0 before quad edge
+        const edgeFade = Math.max(0, Math.min(1, (0.94 - r) / 0.22));
+        let alpha = Math.max(0, Math.min(1, 1 - Math.pow(Math.max(0, warp) / 0.84, 1.55)));
+        alpha = alpha * alpha * (3 - 2 * alpha) * edgeFade * (0.78 + 0.22 * n2);
+        // Dark depressed pit in center -> warm charcoal/earth rim -> faint dusty ash halo
+        const pit = Math.max(0, Math.min(1, 1 - warp / 0.36));
+        const rim = Math.exp(-Math.pow((warp - 0.40) / 0.15, 2));
+        // Subtle directional rim shading for 3D crater read
+        const sun = Math.max(-1, Math.min(1, (-u * 0.65 - v * 0.65) / (r + 0.15)));
+        const shade = 22 + rim * (28 + sun * 16) + (1 - pit) * (14 * n2) - pit * 14;
+        const cr = Math.max(6, Math.min(72, Math.round(shade * 1.06)));
+        const cg = Math.max(5, Math.min(66, Math.round(shade * 0.96)));
+        const cb = Math.max(4, Math.min(58, Math.round(shade * 0.84)));
+        const o = (py * N + px) * 4;
+        d[o] = cr; d[o + 1] = cg; d[o + 2] = cb;
+        d[o + 3] = Math.round(Math.max(0, Math.min(0.86, alpha * 0.86)) * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
     const t = new THREE.CanvasTexture(c); t.needsUpdate = true; return t;
   }
   function ensureScorch() {

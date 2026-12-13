@@ -171,7 +171,7 @@
   }
   function milSeek(v) {
     return function () {
-      if (!v || v.destroyed || !v.group || !v.group.parent || v.group.visible === false) return null;
+      if (!v || v.destroyed || !v.group || !v.group.parent || v.group.visible === false || (v.group.userData && v.group.userData.wrecked)) return null;
       return { x: v.pos.x, y: (v.pos.y || 0) + 1.6, z: v.pos.z };
     };
   }
@@ -423,7 +423,7 @@
     if (mil) {
       for (let i = 0; i < mil.length && slotCount < MAX_CANDS; i++) {
         const v = mil[i];
-        if (!v || v.destroyed || !v.pos || !v.group || !v.group.parent || v.group.visible === false) continue;
+        if (!v || v.destroyed || !v.pos || !v.group || !v.group.parent || v.group.visible === false || (v.group.userData && v.group.userData.wrecked)) continue;
         if (ownArmor && (v === ownArmor || v.group === ownArmor.group)) continue;   // never lock onto the tank/armor you're driving
         const vy = (v.pos.y || 0) + 1.6;
         const dx = v.pos.x - _aimO.x, dy = vy - _aimO.y, dz = v.pos.z - _aimO.z;

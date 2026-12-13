@@ -2944,14 +2944,14 @@
   function bindHurtWrap() {
     if (CBZ.cityHurtPlayer && !CBZ.cityHurtPlayer._airWrapped) {
       const orig = CBZ.cityHurtPlayer;
-      const wrapped = function (dmg, fromX, fromZ, reason, headshot, attacker, nonlethal) {
+      const wrapped = function (dmg, fromX, fromZ, reason, headshot, attacker, nonlethal, hit) {
         const P = CBZ.player;
         const craft = P && P._aircraft;
         if (craft && !craft.destroyed && dmg > 0) {
           const toCraft = dmg * CRAFT_ABSORB;
           const toPilot = dmg - toCraft;
           damageCraft(craft, toCraft, fromX, fromZ);
-          if (toPilot > 0.05) return orig.call(this, toPilot, fromX, fromZ, reason, headshot, attacker, nonlethal);
+          if (toPilot > 0.05) return orig.call(this, toPilot, fromX, fromZ, reason, headshot, attacker, nonlethal, hit);
           return; // fully absorbed by the airframe this hit
         }
         return orig.apply(this, arguments);

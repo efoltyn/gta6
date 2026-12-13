@@ -451,6 +451,13 @@
   function wreck(g, c, ud, catastrophic, at) {
     ud.wrecked = true; stats.wrecks++;
     ud.dynamic = false;
+    // Keep CBZ.cityMilitaryVehicles in sync so wrecked tanks cannot be boarded or locked onto
+    const mvs = CBZ.cityMilitaryVehicles;
+    if (mvs && mvs.length) {
+      for (let mi = 0; mi < mvs.length; mi++) {
+        if (mvs[mi] && mvs[mi].group === g) { mvs[mi].destroyed = true; break; }
+      }
+    }
     const k = catastrophic ? 0.22 : 0.4;
     try {
       g.traverse(function (o) {

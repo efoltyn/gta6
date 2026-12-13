@@ -596,7 +596,8 @@
       if (submerged) {
         const dx = P.pos.x - x, dz = P.pos.z - z;
         if (dx * dx + dz * dz <= LR2 && CBZ.cityHurtPlayer) {
-          try { CBZ.cityHurtPlayer(999, x, z, "underwater blast", false, by); } catch (e) {}
+          const att = (by && by.isPlayer && by.netKind !== "player") ? null : by;
+          try { CBZ.cityHurtPlayer(999, x, z, "caught in an underwater blast", false, att); } catch (e) {}
         }
       }
     }

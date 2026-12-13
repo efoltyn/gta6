@@ -1356,7 +1356,14 @@
     // the death ledger: ONE entry carrying the count (newsroom.js phrases it)
     const label = M.dead === 1 ? "1 person" : fmt(M.dead) + " people";
     if (CBZ.cityLogDeath) {
-      try { CBZ.cityLogDeath(label, ledgerCause(M), { n: nNew, mass: M, by: M.byPlayer ? "You" : (M.by === "police" ? "Police" : M.by === "army" ? "Soldiers" : null) }); } catch (e) {}
+      const massBy = M.byPlayer ? "You"
+        : M.by === "police" ? "Police"
+        : M.by === "army" ? "Soldiers"
+        : M.by === "fbi" ? "FBI"
+        : M.by === "cia" ? "CIA"
+        : M.by === "ss" ? "Secret Service"
+        : null;
+      try { CBZ.cityLogDeath(label, ledgerCause(M), { n: nNew, mass: M, by: massBy }); } catch (e) {}
     } else if (CBZ.news && CBZ.news.push && CBZ.news.massHeadline) {
       try { CBZ.news.push(CBZ.news.massHeadline(M), { kind: M.dead >= 5 ? "breaking" : "story", cat: "NATION", tag: "mass:" + M.id }); } catch (e) {}
     }

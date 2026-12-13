@@ -392,6 +392,9 @@
     // FIRST PERSON IS SACRED (owner mandate) — the eye keeps its shipped
     // envelope exactly; only the third-person boom opens up.
     if (CBZ.fps && CBZ.fps.active) return [MIN_PITCH, MAX_PITCH];
+    // Armored ground vehicles (tanks/IFVs/APCs/gun-trucks): full gunner orbit
+    // from looking up ~41 deg into the sky for aircraft down to ~33 deg down.
+    if (CBZ.cityArmorActive && CBZ.cityArmorActive()) return [-0.72, 0.58];
     // PINNED FRAME: the envelope is the AIM band, not the orbit envelope —
     // every input writer in the repo already routes through here (mouse, touch,
     // gamepad, recoil), so the band lands on all four with nothing to declare.
@@ -1535,7 +1538,8 @@
          The boom's positional lag (SmoothDamp below) already trails the car
          by ~smoothTime x speed, so hard acceleration pulls it back and a
          stop lets it catch up without any extra code. */
-      const roadCar = !craft && !hull;
+      const armorRec = (!craft && !hull && CBZ.cityArmorRec) ? CBZ.cityArmorRec() : null;
+      const roadCar = !craft && !hull && !armorRec;
       const spd = roadCar ? Math.abs(player.speed || 0) : 0;
       const spT = Math.max(0, Math.min(1, (spd - CHASE_SPD_V0) / (CHASE_SPD_V1 - CHASE_SPD_V0)));
       const spK = spT * spT * (3 - 2 * spT);
@@ -1586,13 +1590,33 @@
           airLookVert += lookBackK * 3.0;
         }
       }
+      // ARMORED VEHICLE GUNNER ORBIT (tanks/IFVs/APCs/gun-trucks): full 360 yaw
+      // + 1:1 vertical cam.pitch orbit anchored just above the turret roof so
+      // moving the mouse or touch finger moves the center crosshair smoothly
+      // from nearby infantry up to rooftops and helicopters.
+      let pivY = py + (craft ? 2.0 : armorRec ? 3.95 : 1.42);
       let tx = px - cfx * backEff, ty = py + upEff + airVertOff, tz = pz - cfz * backEff;
+      let armorLookX = 0, armorLookY = 0, armorLookZ = 0;
+      if (armorRec) {
+        const aPitch = Math.max(-0.72, Math.min(0.58, cam.pitch || 0));
+        cam.pitch = aPitch;
+        const acp = Math.cos(aPitch), asp = Math.sin(aPitch);
+        const aDist = Math.max(9.6, Math.min(15.0, (armorRec.footL || 7.5) * 1.42)) * tzk;
+        const minCamY = py + 0.95;
+        const aEffD = (asp < -1e-4) ? Math.min(aDist, Math.max(6.8, (pivY - minCamY) / -asp)) : aDist;
+        tx = px - cfx * acp * aEffD;
+        ty = Math.max(minCamY, pivY + asp * aEffD);
+        tz = pz - cfz * acp * aEffD;
+        const aSpan = 48;
+        armorLookX = px + cfx * acp * aSpan;
+        armorLookY = pivY - asp * aSpan;
+        armorLookZ = pz + cfz * acp * aSpan;
+      }
       if (airborneCraft) ty = Math.max(gndAtCraft + 2.5, ty);
-      let pivY = py + (craft ? 2.0 : 1.42);
       let underRoof = false;
       _carCamAudit.clipped = false;
       if (!hull && !airborneCraft) {
-        const probeTop = py + up + 1.0;
+        const probeTop = py + (armorRec ? Math.max(5.5, ty - py + 1.0) : up + 1.0);
         const ceilFree = clearDist(px, pivY, pz, px, probeTop, pz, 0.30);
         const hitCeil = ceilFree < (probeTop - pivY - 0.05);
         const rawCeilY = hitCeil ? (pivY + ceilFree) : 1e9;
@@ -1616,7 +1640,7 @@
         if (carRoofK < 0.002) carRoofK = 0;
         _carCamAudit.roofK = carRoofK;
         _carCamAudit.ceilY = hitCeil ? +rawCeilY.toFixed(2) : null;
-        if (underRoof || carRoofK > 0.002) {
+        if (!armorRec && (underRoof || carRoofK > 0.002)) {
           const indoorBack = (craft ? Math.min(back, 10.5 * tzk) : Math.min(back, 5.2 * tzk));
           backEff = back + (indoorBack - back) * carRoofK;
           upEff = Math.min(up, availUp);
@@ -1624,9 +1648,13 @@
           if (roadCar) lookUp = 0.6 + (1.05 - 0.6) * carRoofK;
         }
         pivY = Math.min(pivY, carCeilCap - 0.10);
-        tx = px - cfx * backEff;
-        ty = Math.min(py + upEff, carCeilCap);
-        tz = pz - cfz * backEff;
+        if (armorRec) {
+          ty = Math.min(ty, carCeilCap);
+        } else {
+          tx = px - cfx * backEff;
+          ty = Math.min(py + upEff + airVertOff, carCeilCap);
+          tz = pz - cfz * backEff;
+        }
         const bdx = tx - px, bdy = ty - pivY, bdz = tz - pz;
         const boomD = Math.sqrt(bdx * bdx + bdy * bdy + bdz * bdz);
         if (boomD > 0.01) {
@@ -1670,8 +1698,8 @@
       // as tightly as 210 used to. A rocket only shrinks it further, still clamped.
       const airSpd = craft ? (craft.speed || 0) : 0;
       const fastAir = craft && (!CBZ.CONFIG || CBZ.CONFIG.FLIGHT_SPEED_V2 !== false);
-      const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : (underRoof || _carCamAudit.clipped ? 0.06 : 0.12);
-      const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : 0.10;
+      const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : (armorRec ? 0.045 : (underRoof || _carCamAudit.clipped ? 0.06 : 0.12));
+      const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : (armorRec ? 0.025 : 0.10);
       camera.position.x = smoothDamp(camera.position.x, tx, camV.x, posS, fdt);
       camera.position.y = smoothDamp(camera.position.y, ty, camV.y, posS, fdt);
       camera.position.z = smoothDamp(camera.position.z, tz, camV.z, posS, fdt);
@@ -1694,9 +1722,12 @@
           _carCamAudit.clipped = true;
         }
       }
-      look.x = smoothDamp(look.x, px + cfx * aheadEff, lookV.x, lookSf, fdt);
-      look.y = smoothDamp(look.y, py + lookUp + airLookVert, lookV.y, lookSf, fdt);
-      look.z = smoothDamp(look.z, pz + cfz * aheadEff, lookV.z, lookSf, fdt);
+      const wantLookX = armorRec ? armorLookX : (px + cfx * aheadEff);
+      const wantLookY = armorRec ? armorLookY : (py + lookUp + airLookVert);
+      const wantLookZ = armorRec ? armorLookZ : (pz + cfz * aheadEff);
+      look.x = smoothDamp(look.x, wantLookX, lookV.x, lookSf, fdt);
+      look.y = smoothDamp(look.y, wantLookY, lookV.y, lookSf, fdt);
+      look.z = smoothDamp(look.z, wantLookZ, lookV.z, lookSf, fdt);
       camera.lookAt(look);
       if (shakeAmt > 0.001) {
         const s = shakeAmt;

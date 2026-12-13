@@ -2639,6 +2639,9 @@
     for (let i = 0; i < near.length; i++) {
       const c = near[i];
       if (!c.ref) continue;                                 // no mesh: nothing to hide or remnant
+      // Vehicles/hardware Groups are damaged by systems/strike.js, never carved
+      // into raw BoxGeometry wall remnants.
+      if (!c.ref.isMesh || (c.ref.userData && (c.ref.userData.milKind || c.ref.userData.hwKind))) continue;
       // THE PERIMETER HOLDS. A wall the world declares un-breachable is not a
       // candidate at any radius — see world/yard.js. The blast still scars,
       // shakes and throws debris there; it just does not open.

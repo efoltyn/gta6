@@ -681,7 +681,7 @@
         reach: 1.7, rate: 0.95, dmg: d.species.bite, speed: RUN, style: "maul",
         onHit: function (dm) {
           teeth(d, PA() || CBZ.player, 0.55, d.role === "k9" ? "arm" : undefined);
-          if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(dm, d.pos.x, d.pos.z, "mauled by a dog", false, d, false); } catch (e) {} }
+          if (CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(dm, d.pos.x, d.pos.z, d.role === "k9" ? "taken down by a police dog" : "mauled by a dog", false, d, false); } catch (e) {} }
         },
       }));
       d.faceH = d.heading;

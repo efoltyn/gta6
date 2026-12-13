@@ -37,7 +37,7 @@
   // buzz per body.
   const AREA_CAUSE = /nuclear|airstrike|explosion|terrorist|bomb|blast/;
   // what still earns a corner line in the city: one person, by your hand
-  const PERSONAL_CAUSE = /murder|gunfire|beaten|car crash|execut|sanction|\bshot\b|hunted|stab|police/;
+  const PERSONAL_CAUSE = /murder|gunfire|beaten|car crash|execut|sanction|\bshot\b|hunted|stab|police|maul|eaten|bled out|venom|run down/;
 
   // generic names for the ambient instanced crowd (they carry no ped.name)
   const FIRST = ["Dave", "Sam", "Nina", "Cole", "Rosa", "Marco", "Lena", "Theo",
@@ -81,11 +81,17 @@
     if (/police|\bcop\b|swat|officer|chopper/.test(s)) return "police";
     // run-over / vehicle
     if (/run[\s-]?over|run down|vehicular|crash|hit by|ran over|\bcar\b|traffic|\bbike\b|truck/.test(s)) return "car crash";
-    // melee
+    // melee / blades / animals / environmental
     if (/execut/.test(s)) return "murder";
+    if (/maul|bitten|\bbit\b|eaten|shark|megalodon|gored|savag/.test(s)) return "mauled";
+    if (/venom|poison/.test(s)) return "venom";
+    if (/drown/.test(s)) return "drowned";
+    if (/bled out/.test(s)) return "bled out";
+    if (/radiat/.test(s)) return "radiation";
+    if (/starv|exhaust/.test(s)) return "exhaustion";
     if (/beat|melee|stomp|punch|knock|\bko\b|brawl|fist|stab|knif|slash|bludgeon/.test(s)) return "beaten";
     // falls
-    if (/fall|fell|plummet|\bheight\b/.test(s)) return "fall";
+    if (/fall|fell|plummet|\bheight\b/.test(s) && !/falling|fallout/.test(s)) return "fall";
     if (s) return s.replace(/^(you were|killed by|killed in the|killed)\s*/, "").trim() || "killed";
     return "killed";
   }
@@ -156,13 +162,19 @@
       if (!wasDead && ped && ped.dead) {
         imp = imp || {};
         // a deliberate PLAYER kill with a gun reads as "murder"; other gunfire stays "gunfire"
-        const byPlayer = imp.byPlayer !== false && !imp.attacker;
+        // (peds.js & modshop.js pass attacker: playerActor alongside byPlayer: true — recognize that as You!)
+        const attIsPlayer = !!(imp.attacker && imp.attacker.isPlayer && imp.attacker.netKind !== "player");
+        const byPlayer = (imp.byPlayer !== false && (!imp.attacker || attIsPlayer)) || (imp.byPlayer === true && attIsPlayer);
         let label = normCause(cause, imp);
         if (label === "gunfire" && byPlayer) label = "murder";
         const by = byPlayer ? "You"
-          : (imp.attacker && (imp.attacker.name || (imp.attacker.kind === "cop" && "Police"))) ||
-            (label === "police" ? "Police" : null);
-        log(ped.name || crowdName(), label, { gang: ped.gang || null, by: by });
+          : (imp.attacker && CBZ.cityActorLabel ? CBZ.cityActorLabel(imp.attacker, "feed") : null)
+          || (imp.attacker && (imp.attacker.name || (imp.attacker.kind === "cop" && "Police")))
+          || (label === "police" ? "Police" : null);
+        const vicName = (CBZ.cityActorLabel && ped && (!ped.name || ped.kind === "cop" || ped.organization === "military"))
+          ? CBZ.cityActorLabel(ped, "feed")
+          : (ped.name || crowdName());
+        log(vicName, label, { gang: ped.gang || null, by: by });
       }
       return r;
     };
@@ -180,22 +192,25 @@
     const orig = CBZ.cityKillPlayer;
     CBZ.cityKillPlayer = function (reason, imp) {
       const wasDead = CBZ.player && CBZ.player.dead;
-      // capture the killer name BEFORE orig runs (cityKillPlayer clears g._cityKiller)
-      const killer = g && g._cityKiller;
+      // capture the killer BEFORE orig runs (cityKillPlayer clears g._cityKiller),
+      // honoring both explicit imp.attacker and the 6-second freshness window.
+      const fresh = g && ((CBZ.now || 0) - (g._cityKillerT || 0)) < 6000;
+      const killerActor = (imp && imp.attacker && typeof imp.attacker === "object") ? imp.attacker
+        : (fresh && g && g._cityKillerActor) ? g._cityKillerActor : null;
+      const killerStr = (imp && typeof imp.attacker === "string") ? imp.attacker
+        : (fresh && g && typeof g._cityKiller === "string") ? g._cityKiller : null;
       const r = orig.apply(this, arguments);
       if (!wasDead && CBZ.player && CBZ.player.dead) {
-        // killer string biases the label (e.g. "the police" / "a SWAT officer")
-        const hint = (typeof killer === "string") ? killer
-          : (killer && killer.kind === "cop") ? "police"
-          : (killer && killer.name) ? killer.name : "";
-        let label = normCause((reason || "") + " " + hint, imp);
-        // a death at the hands of the law reads as "police", even if it was gunfire
-        if ((label === "gunfire" || label === "murder") && /police|\bcop\b|swat|officer/.test(((reason || "") + " " + hint).toLowerCase())) label = "police";
-        // who killed YOU: a named actor, "Police", else the hint string if human.
-        let by = (killer && killer.name) ? killer.name
-          : (killer && killer.kind === "cop") ? "Police"
-          : label === "police" ? "Police"
-          : (typeof killer === "string" && killer && !/^(you were|killed)/i.test(killer)) ? killer : null;
+        const label = normCause(reason || "", imp);
+        let by = null;
+        if (killerActor) {
+          by = CBZ.cityActorLabel ? CBZ.cityActorLabel(killerActor, "feed") : (killerActor.name || (killerActor.kind === "cop" ? "Police" : null));
+        } else if (killerStr && !/^(you were|killed|yourself)/i.test(killerStr)) {
+          by = CBZ.cityActorLabel ? CBZ.cityActorLabel(killerStr, "feed") : killerStr;
+        } else if (label === "police") {
+          by = "Police";
+        }
+        if (by === "You") by = null;
         log("You", label, { you: true, by: by });
       }
       return r;
@@ -314,6 +329,7 @@
     if (e.by && e.by !== e.name) {
       const verb = cause === "car crash" ? "ran over"
         : cause === "beaten" ? "beat down"
+        : cause === "mauled" ? "mauled"
         : (cause === "explosion" || cause === "terrorist attack") ? "blew up"
         : "killed";
       let chip = "";

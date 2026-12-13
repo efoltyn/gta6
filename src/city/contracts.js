@@ -968,7 +968,7 @@
       onComplete: function () {
         // NO new systems: approval.js, elections.js and officials.js's
         // succession already handle everything downstream of a dead mayor.
-        if (CBZ.cityLogDeath) { try { CBZ.cityLogDeath(o.name, "sanctioned", { by: "you" }); } catch (e) {} }
+        if (CBZ.cityLogDeath) { try { CBZ.cityLogDeath(o.name, "sanctioned", { by: "You" }); } catch (e) {} }
         push(faction === CELL ? "UNKNOWN" : "BUREAU",
           faction === CELL ? "The city heard that." : "Never happened. Payment is clean.", 2);
       },
