@@ -2221,6 +2221,8 @@
     const keep = new Set();
     for (const L of S.liveSrc) keep.add(L.entry);
     try { if (CBZ.batchHideGroup) CBZ.batchHideGroup(grp, keep.size ? keep : undefined); } catch (e) {}
+    grp._cbzCutShell = true;
+    if (CBZ.metroBuiltCut) CBZ.metroBuiltCut(grp);
     grp.visible = false;
     try {
       for (const L of S.liveSrc) for (let r = 0; r < L.dead.length; r += 2) triHide(S, L, L.dead[r], L.dead[r + 1]);
@@ -4145,6 +4147,7 @@
   C.forget = function (bld) {
     const D = norm(bld);
     if (!D) return false;
+    delete D.grp._cbzCutShell;
     const S = byGroup.get(D.grp);
     if (S) {
       dispose(S, true);
@@ -4186,6 +4189,7 @@
      a whole disposed building's cut alive. They let go with the structure. */
   function dropScratch() { _sup.ch = null; _sup.lch = null; _col.c = null; }
   function dispose(S, forRebuild) {
+    if (forRebuild) delete S.grp._cbzCutShell;
     if (S.disposed) return;
     dropScratch();
     try { finals.set(S.grp, summary(S)); } catch (e) {}

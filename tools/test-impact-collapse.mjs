@@ -112,6 +112,7 @@ if (process.argv[2]) {
   assert.ok(falling.some(a=>a.remnants.some(box=>box[1]>8)), 'No elevated sections');
   assert.equal(shots.breach.rooms,0);
   assert.equal(settled.rooms,0);
+  assert.equal(settled.farCopy,false,'An intact distance model covers the rubble');
   assert.equal(settled.unsupported,0);
   assert.deepEqual(settled.prop,{type:'lamp',missed:true,broken:true});
   console.log('PASS • street lamp survives elevated blast and breaks on direct hit');

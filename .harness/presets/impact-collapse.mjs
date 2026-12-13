@@ -84,7 +84,8 @@ async function stage(input) {
       prop={type:lamp.type,missed,broken:!!p.smashed};
     }
   }
-  return {ok:true,cam,bodies,prop,remnants:remnants.sort((a,b)=>b[1]-a[1]).slice(0,8),
+  const proxy=C.metroBuiltRecords?.().find(r=>r.grp===b.group);
+  return {ok:true,cam,bodies,prop,farCopy:!!(proxy && !proxy.gone),remnants:remnants.sort((a,b)=>b[1]-a[1]).slice(0,8),
     baked:s.baked,pancaked:s.pancaked,unsupported:C.collapse.unsupported?.().air,rooms:b.windows.filter(g=>g.win?.room || g.teeth).length,
     hits,lot:[b.ox,b.oz,b.w,b.d,b.storeys],metrics:{
     blasted:s.blasted||0, detached:s.detached||0, pieces:s.pieces||0,

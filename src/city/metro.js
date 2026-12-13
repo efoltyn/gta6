@@ -1687,6 +1687,15 @@
   // restores a building or batch-wall: snaps ready=0 on hide (so BUILT stays
   // 100% solid on the exact same frame with zero blink) and starts the smooth
   // dissolve ramp when shown again.
+  // A fractured shell already has its own replacement at every distance.
+  CBZ.metroBuiltCut = function (grp) {
+    const rec = BUILT.M && BUILT.covered.get(grp);
+    if (!rec) return;
+    rec.gone = true;
+    rec.ready = 0;
+    BUILT.ramp.delete(rec);
+    texel(rec);
+  };
   CBZ.metroBuiltSync = function (o, visible) {
     if (!BUILT.M || !o) return;
     const grp = (o.userData && o.userData._batchTop) || o;
@@ -1754,7 +1763,7 @@
     for (const rec of BUILT.recs) {
       // gone: demolished, or the lot turned out to be a filling station (a
       // copy from a source that did not know; the forecourt is never a shell)
-      const gone = !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
+      const gone = !!(rec.grp && rec.grp._cbzCutShell) || !!(rec.lot && (rec.lot.demolished || (rec.lot.building && rec.lot.building.fuelStation)));
       const target = !gone && rec.grp && nearVisible(rec.grp, root) ? 1 : 0;
       rec.gone = gone;
       if (target < 1) { rec.ready = 0; BUILT.ramp.delete(rec); }
