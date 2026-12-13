@@ -39,7 +39,9 @@
   /* AIR DRAG on a falling body: drag = k v^2 with k set so a man tops out at
      ~54 m/s (belly-to-earth terminal velocity). Without it a fall from the
      160 m executive floor hit the street at 84 m/s and nothing ever slowed. */
-  const FALL_DRAG = 1 / (54 * 54);
+  const FALL_TERMINAL = 54;
+  const FALL_DRAG = 1 / (FALL_TERMINAL * FALL_TERMINAL);
+  CBZ.FALL_TERMINAL = FALL_TERMINAL;   // grapple.js drags thrown bodies by the same air
   function airFall(p, h) {
     const g = (CBZ.TUNE && CBZ.TUNE.gravity) || 22;
     const v = p.vy || 0;

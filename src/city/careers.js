@@ -960,6 +960,7 @@
     ped.target.set(ped.path[0].x, 0, ped.path[0].z);
     ped.pause = 0; ped.state = "walk";
   }
+  CBZ.cityPedWalkTo = sendPedTo;      // (city/assistant.js: a driver walking off)
   function makeRegular(ped, drug) {
     if (!ped.regular) {
       ped.regular = true; ped.loyalty = 0.1;

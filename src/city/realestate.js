@@ -686,6 +686,8 @@
           let blocked = false;
           for (const c of CBZ.cityCars) if (c && !c.dead && c.pos && Math.hypot(c.pos.x - sp.x, c.pos.z - sp.z) < 3.2) { blocked = true; break; }
           if (blocked) continue;
+          // put out where nobody is looking: a car does not appear on a drive you are watching
+          if (CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(sp.x, sp.z, { minDistance: 18 })) continue;
           let car = null;
           try { car = CBZ.citySpawnOwnedCar(sp.x, sp.z, r.name); } catch (e) { car = null; }
           if (!car) continue;
@@ -1042,6 +1044,47 @@
     stash: function (lot) { return stashOf(lot); },
     stand: standOf,
     cars: function (lot) { return carsOf(lot).map(function (r) { return { name: r.name, here: !!live.get(r) }; }); },
+    /* THE DRIVES, for a car brought home (city/assistant.js, the Carvana
+       delivery): every house you own that has one, its free stands, and the
+       cars standing on it (the record, and the body when it is out). */
+    drives: function () {
+      const out = [];
+      for (const h of ownedHomes()) {
+        const lot = h.lot, cap = lot ? carCap(lot) : 0;
+        if (!cap) continue;
+        const used = carsOf(lot).length, stands = [];
+        for (let n = 0; n < cap; n++) stands.push(standN(lot, n));
+        out.push({ lot: lot, key: lotKey(lot), cap: cap, used: used, free: Math.max(0, cap - used), stands: stands, name: (homeOf(lot) && homeOf(lot).name) || "home" });
+      }
+      return out;
+    },
+    driveCars: function () {
+      const out = [];
+      for (const h of ownedHomes()) {
+        const lot = h.lot; if (!lot || !carCap(lot)) continue;
+        for (const r of carsOf(lot)) {
+          const c = live.get(r);
+          out.push({ rec: r, car: c && !carGone(c) ? c : null, lot: lot, name: r.name, color: r.color, mods: r.mods, stand: standOf(lot) });
+        }
+      }
+      return out;
+    },
+    // the car leaves the drive (driven off by somebody else): the record goes
+    leaveDrive: function (rec) {
+      const gar = garage(), i = gar.indexOf(rec);
+      if (i < 0) return false;
+      gar.splice(i, 1); live.delete(rec); commit();
+      return true;
+    },
+    // a car that lives on this drive from now on (it is put out when you are near)
+    keepOnDrive: function (lot, spec) {
+      if (!lot || !spec || !spec.name || carsOf(lot).length >= carCap(lot)) return false;
+      const rec = { name: spec.name, lot: lotKey(lot) };
+      if (spec.color != null) rec.color = spec.color;
+      if (spec.mods) rec.mods = spec.mods;
+      garage().push(rec); commit();
+      return true;
+    },
     market: market,
     // what the agent would say about a house from where you stand (a read)
     describe: function (lot, from) { const z = Z(); return describe({ lot: lot, price: z.buyPriceForLot(lot) }, from || CBZ.player.pos); },

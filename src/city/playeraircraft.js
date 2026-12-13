@@ -747,7 +747,11 @@
     if (!craft || !craft.externalGroup || !craft.sourceRec) return false;
     const rec = craft.sourceRec;
     if (rec.destroyed || craft.destroyed) return false;
-    const gy = floorY(craft.pos.x, craft.pos.z);
+    // ON WHAT IT STANDS ON. A bird set down on a roof pad was parked at the
+    // terrain under the building (floorY), inside the tower; the roof is the
+    // surface the landing clamp already measured (craft._roof).
+    let gy = floorY(craft.pos.x, craft.pos.z);
+    if (craft._roof != null && craft._roof > gy) gy = craft._roof;
     craft.pitch = craft.roll = 0;
     craft.vx = craft.vy = craft.vz = 0;
     craft.speed = 0;
@@ -781,6 +785,40 @@
     if (!rec || !rec.pos || rec.destroyed) return null;
     const root = arenaRoot(); if (!root) return null;
     if (CBZ.player && CBZ.player._aircraft) return null;       // already airborne
+    if (rec._ferry) return null;                               // somebody is flying it in to you
+    // recycle a prior stolen bird if it's lying around un-flown
+    if (stolenAir && _aircraftFlying() !== stolenAir) {
+      if (!parkExternalCraft(stolenAir)) disposeGroup(stolenAir.group);
+      stolenAir = null;
+    }
+    const craft = craftFromProp(rec);
+    if (!craft) return null;
+    stolenAir = craft;
+    // ---- THE SEAT YOU ARE TAKING HAS SOMEBODY IN IT -----------------------
+    // OWNER BUG (2026-07-27): "instead of throwing the pilot out and sitting in
+    // the seat..." — the crew were never displaced at all. The player was handed
+    // the controls while the captain sat in his chair for the whole flight.
+    // This is the ONE call site on purpose: every route to the controls passes
+    // through here (the door arc's handover, the flag-off instant path, and
+    // cityAirborneStart), so no future path can quietly skip it. The crew leave
+    // ALIVE and panicked — cityVacateFlightDeck is the un-killed twin of
+    // citySpillCabin, and a hijacking is not a death, so nothing is logged to
+    // the killfeed. Idempotent: a second call finds the seats already empty.
+    if (CBZ.cityVacateFlightDeck) { try { CBZ.cityVacateFlightDeck(rec, { byPlayer: true }); } catch (e) {} }
+    // A base bird is not yours: hot, impounded when you leave it. One you OWN
+    // (bought, kept in your hangar, flown in to you) is yours in the air too:
+    // it was flying hot, and a stand-in airframe was impounded on the apron.
+    craft.hot = !(rec.owned && !rec.hot);
+    craft.fromProp = true;                                    // so the keep-gate ignores it (only the Raptor launders)
+    enterAircraft(craft);
+    return craft;
+  }
+  CBZ.citySpawnFlyableFromProp = spawnFlyableFromProp;
+
+  // THE FLIGHT STATE ON A PARKED PROP'S OWN GROUP: the airframe you walked up
+  // to (or the one the ferry flies in to you) is the one that flies. Builds
+  // the craft record and stands it where the prop stands; nobody is seated.
+  function craftFromProp(rec) {
     const kind = rec.kind === "heli" ? "heli" : "jet";
     const civil = !!(rec.civilian && rec.kind === "plane");
     // THE SWAP FIX — reuse the real military airframe (flag-gated for revert)
@@ -788,11 +826,6 @@
     if (!civil && rec.group && rec.group.isObject3D &&
         (!CBZ.CONFIG || CBZ.CONFIG.AIR_MILITARY_REUSE !== false)) {
       if (kind !== "heli" || groupHasRotor(rec.group)) milGroup = rec.group;
-    }
-    // recycle a prior stolen bird if it's lying around un-flown
-    if (stolenAir && _aircraftFlying() !== stolenAir) {
-      if (!parkExternalCraft(stolenAir)) disposeGroup(stolenAir.group);
-      stolenAir = null;
     }
     // camera pull-back scales with the airframe footprint, so a bomber gets the
     // airliner-style frame while a fighter keeps the tight default chase cam.
@@ -829,7 +862,6 @@
       cameraUp: Math.max(10, Math.min(15, foot * 0.42)),
       cameraAhead: Math.max(6, Math.min(18, foot * 0.5)),
     } : null); if (!craft) return null;
-    stolenAir = craft;
     // a reused military group has no builder muzzle — pin one to the model's
     // visual nose (respecting its yaw offset) so missiles leave the airframe,
     // not its centroid. An unarmed craft fires nothing, and an airframes.js
@@ -852,23 +884,8 @@
     craft.group.position.copy(craft.pos);
     setCraftRotation(craft, 0, craft.heading, 0);
     if (craft.externalGroup) detachPropCollider(rec);   // the hull you fly can't stay solid on the apron
-    // ---- THE SEAT YOU ARE TAKING HAS SOMEBODY IN IT -----------------------
-    // OWNER BUG (2026-07-27): "instead of throwing the pilot out and sitting in
-    // the seat..." — the crew were never displaced at all. The player was handed
-    // the controls while the captain sat in his chair for the whole flight.
-    // This is the ONE call site on purpose: every route to the controls passes
-    // through here (the door arc's handover, the flag-off instant path, and
-    // cityAirborneStart), so no future path can quietly skip it. The crew leave
-    // ALIVE and panicked — cityVacateFlightDeck is the un-killed twin of
-    // citySpillCabin, and a hijacking is not a death, so nothing is logged to
-    // the killfeed. Idempotent: a second call finds the seats already empty.
-    if (CBZ.cityVacateFlightDeck) { try { CBZ.cityVacateFlightDeck(rec, { byPlayer: true }); } catch (e) {} }
-    craft.hot = true;                                          // never keepable: a base bird, not yours
-    craft.fromProp = true;                                    // so the keep-gate ignores it (only the Raptor launders)
-    enterAircraft(craft);
     return craft;
   }
-  CBZ.citySpawnFlyableFromProp = spawnFlyableFromProp;
 
   // ---- START THE RUN ALREADY IN THE AIR -----------------------------------
   // Every path into an aircraft in this game has, until now, begun on the
@@ -1586,9 +1603,12 @@
       // inside an owned hangar, persist it in storage.js!).
       if (craft.sourceRec) {
         const sr = craft.sourceRec;
+        // your own bird stands where you set it down, solid again, on the
+        // roof it landed on (parkExternalCraft reads craft._roof)
+        if (craft.externalGroup) parkExternalCraft(craft);
         sr.taken = false;
         sr.reboard = true;
-        sr.heading = craft.heading;
+        sr.heading = craft.heading + (craft.externalGroup ? (craft.modelYawOffset || 0) : 0);
         if (sr.pos && sr.pos !== craft.group.position) sr.pos.copy(craft.group.position);
       }
       if (hangarKeepHit(craft.pos.x, craft.pos.z) && CBZ.cityStorage && CBZ.cityStorage.captureCraft) {
@@ -1643,7 +1663,7 @@
     let best = null, bd = (maxd || 6) * (maxd || 6);
     const list = g.mode === "city" ? [heli, jet] : worldParked;
     list.forEach((c) => {
-      if (!c || !c.group || c.destroyed || (c._world && c._world !== g.mode)) return;
+      if (!c || !c.group || c.destroyed || c._ferry || (c._world && c._world !== g.mode)) return;
       const dx = c.pos.x - x, dz = c.pos.z - z, dd = dx * dx + dz * dz;
       if (dd < bd) { bd = dd; best = c; }
     });
@@ -2436,9 +2456,6 @@
   const _heliEnv = { top: 0, vlift: 0, authority: 1, onGround: false, autorotating: false, sink: 0 };
   function flyHeliV2(craft, dt) {
     const k = CBZ.keys || {};
-    const A = CBZ.aeroPhysics;
-    const authority = controlAuthority(craft);
-    craft.autorotating = craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT;
     craft.perfVmax = HELI_TOP;   // published for the derived airspeed gauge (touch dial)
 
     const inp = _heliIn;
@@ -2461,6 +2478,16 @@
       inp.cycR = (k["d"] ? 1 : 0) - (k["a"] ? 1 : 0);
     }
     inp.coll = ((k[" "] || k["shift"]) ? 1 : 0) - (k["control"] ? 1 : 0);
+    heliPhysics(craft, inp, dt);
+  }
+  // ONE HELICOPTER STEP for whoever holds the controls: the player's keys
+  // (above) or a pilot flying your bird in to you (the ferry, below). The
+  // same envelope, ground effect, ETL, rotor and attitude either way.
+  function heliPhysics(craft, inp, dt) {
+    const A = CBZ.aeroPhysics;
+    const authority = controlAuthority(craft);
+    craft.autorotating = !!craft._noPilot || (craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT);
+    craft.perfVmax = HELI_TOP;
 
     // ETL + ground effect feed the collective's authority (rooftop-aware AGL,
     // measured against the skids' REST height)
@@ -2566,7 +2593,8 @@
     if (!(CBZ.vehicleModeOn ? CBZ.vehicleModeOn(g.mode) : g.mode === "city")) return;
     // idle rotor spin for a parked-but-owned heli (it reads as "ready" — slow
     // enough that spinRotors keeps the blur disc fully faded out)
-    if (heli && _aircraftFlying() !== heli && heli.group) spinRotors(heli, dt, 6);
+    if (heli && _aircraftFlying() !== heli && heli.group && !heli._ferry) spinRotors(heli, dt, heli.rotorRate > 6 ? heli.rotorRate : 6);
+    if (heli && heli.rotorRate > 6 && !heli._ferry && _aircraftFlying() !== heli) heli.rotorRate += (6 - heli.rotorRate) * Math.min(1, dt * 0.35);
     // a world-parked flyable left with its rotor still turning winds DOWN
     // (rotorRate eases toward zero, the disc fades) instead of freezing
     for (let i = 0; i < worldParked.length; i++) {
@@ -2842,6 +2870,279 @@
   }
   function hideHud() { if (_hudEl) _hudEl.style.display = "none"; hideRwr(); }
 
+  /* ============================================================
+     THE FERRY: A PILOT FLIES YOUR HELICOPTER TO A PAD.
+
+     OWNER (2026-12-12): "add to my contacts the ability to call my assistant
+     to bring ... a helicopter to pick me up too which goes to the nearest
+     helipad but i need to own the helicopter ... first".
+
+     The bird is YOURS (the penthouse helicopter, or an owned one standing in
+     the world as a prop record) and a person flies it: a real actor in the
+     seat (CBZ.airSeatActor, the same seat solve the base crews use), and the
+     flight is the SAME step you fly (heliPhysics above: envelope, ground
+     effect, ETL, rotor, attitude). What differs is only who moves the
+     controls: an autopilot that spools up, lifts, climbs to a height that
+     clears every roof between here and the pad (city/airspace.js knows the
+     far towers as records), flies the line, slows on a glide down to the
+     pad, holds over it and lets down onto the skids. A building in the way
+     is not flown into: the pilot stops short and climbs. Then the pilot gets
+     out on the pad and the bird stands there for you to board.
+
+       CBZ.airFerry({ craft | rec, to:{x,y,z}, pilot, air:{x,z}, onLanded, onFail })
+         craft   a craft of this file (the owned penthouse helicopter)
+         rec     an owned helicopter prop (militaryvehicles.js record)
+         to      the pad; y is the surface the skids stand on
+         pilot   the actor at the controls (seated here, out on the pad)
+         air     start already flying at (x,z), at cruise height (a bird
+                 that comes in from out of sight)
+       -> handle { craft, phase(), cancel() } or null
+     ============================================================ */
+  const ferries = [];
+  const spinDown = [];
+  const FERRY_TOP = 42;              // m/s: HELI_TOP is the envelope; a pilot keeps a margin
+  const _fIn = { cycF: 0, cycR: 0, pedal: 0, coll: 0 };
+  function wrapPi(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+  function clamp1(v) { return v > 1 ? 1 : v < -1 ? -1 : v; }
+  // the tallest roof along the line (near colliders and far records), +32 m
+  function ferryCruiseY(x0, z0, x1, z1) {
+    const AS = CBZ.airspace;
+    let top = Math.max(floorY(x0, z0), floorY(x1, z1));
+    const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.ceil(L / 80));
+    for (let i = 0; i <= n; i++) {
+      const t = i / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t;
+      let h = floorY(x, z);
+      if (AS && AS.topNear) { try { h = Math.max(h, +AS.topNear(x, z, 60) || 0); } catch (e) {} }
+      if (h > top) top = h;
+    }
+    return top + 32;
+  }
+  function restOf(c) { return c.groundOffset != null ? c.groundOffset : c.belly + GROUND_PAD; }
+  CBZ.airFerry = function (o) {
+    o = o || {};
+    if (g.mode !== "city" || !o.to || !arenaRoot()) return null;
+    let craft = o.craft || null, rec = null;
+    if (!craft && o.rec) {
+      rec = o.rec;
+      if (rec.destroyed || rec.taken || rec._ferry || rec.kind !== "heli") return null;
+      craft = craftFromProp(rec);
+      if (!craft) return null;
+      rec._ferry = true; rec.taken = true;
+      // a stand-in airframe (the prop's own model has no rotor to turn) flies
+      // instead: the prop is not in two places at once, nor solid where it was
+      if (!craft.externalGroup && rec.group) { rec.group.visible = false; detachPropCollider(rec); }
+    }
+    if (!craft || craft.destroyed || craft._ferry || craft === _aircraftFlying() || craft.kind !== "heli") return null;
+    const f = {
+      craft: craft, rec: rec, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z },
+      pilot: o.pilot || null, phase: "spool", t: 0, onLanded: o.onLanded || null, onFail: o.onFail || null,
+      cruiseY: 0, best: 1e9, stall: 0, downT: 0, hold: craft.heading || 0, dead: false,
+    };
+    craft._ferry = f;
+    craft.vx = craft.vy = craft.vz = 0;
+    if (o.air) {
+      // coming in from out of sight: already flying, nose on the pad
+      const hd = Math.atan2(f.to.x - o.air.x, f.to.z - o.air.z);
+      f.cruiseY = ferryCruiseY(o.air.x, o.air.z, f.to.x, f.to.z);
+      craft.pos.set(o.air.x, Math.max(f.cruiseY, floorY(o.air.x, o.air.z) + 40), o.air.z);
+      craft.heading = hd; craft.pitch = 0; craft.roll = 0;
+      craft.vx = Math.sin(hd) * 28; craft.vz = Math.cos(hd) * 28;
+      craft.onGround = false; craft.rotorRate = 30; f.phase = "cruise";
+      craft.group.position.copy(craft.pos);
+      setCraftRotation(craft, 0, hd, 0);
+    } else {
+      f.cruiseY = ferryCruiseY(craft.pos.x, craft.pos.z, f.to.x, f.to.z);
+    }
+    if (f.pilot && CBZ.airSeatActor) { try { if (!CBZ.airSeatActor(craft, f.pilot)) f.pilot = null; } catch (e) { f.pilot = null; } }
+    ferries.push(f);
+    return {
+      craft: craft,
+      phase: function () { return f.phase; },
+      // only before the skids leave the ground: a bird in the air comes down on its pad
+      cancel: function () { if (f.phase !== "spool") return false; ferryEnd(f, "cancelled"); return true; },
+    };
+  };
+  // a parked prop leaves the world (taken out of a hangar where nobody saw;
+  // city/assistant.js brings it back in the air)
+  CBZ.airStowProp = function (rec) {
+    if (!rec || !rec.group || rec._ferry || rec.taken) return false;
+    detachPropCollider(rec);
+    rec.taken = true; rec.reboard = false;
+    if (CBZ.cityUnregisterMilitaryVehicle) { try { CBZ.cityUnregisterMilitaryVehicle(rec); } catch (e) {} }
+    disposeGroup(rec.group);
+    return true;
+  };
+  CBZ.airOwnedHeli = function () { return g.cityOwnsHeli && heli && !heli.destroyed && heli.group ? heli : null; };
+  CBZ.airFerries = function () { return ferries.map(function (f) { return { craft: f.craft, phase: f.phase, to: f.to }; }); };
+
+  function ferryInputs(f, dt) {
+    const c = f.craft, to = f.to, inp = _fIn;
+    inp.cycF = 0; inp.cycR = 0; inp.pedal = 0; inp.coll = 0;
+    if (f.dead) return inp;                         // nobody on the controls: it autorotates down
+    const dx = to.x - c.pos.x, dz = to.z - c.pos.z, dist = Math.hypot(dx, dz);
+    const h = c.heading || 0, fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
+    const padRest = to.y + restOf(c), agl = c.pos.y - (c._roof != null ? Math.max(c._roof, floorY(c.pos.x, c.pos.z)) : floorY(c.pos.x, c.pos.z)) - restOf(c);
+    // the corridor ahead: a roof there lifts the cruise
+    const AS = CBZ.airspace;
+    if (AS && AS.corridorTop && dist > 40 && f.phase !== "spool") {
+      let ahead = 0;
+      try { ahead = +AS.corridorTop(c.pos.x + fx * 70, c.pos.z + fz * 70, 30, fx, fz) || 0; } catch (e) { ahead = 0; }
+      if (ahead + 26 > f.cruiseY) f.cruiseY = ahead + 26;
+    }
+    const pedalTo = function (want) { inp.pedal = clamp1(wrapPi(want - h) * 1.6); };
+    if (f.phase === "spool") {
+      inp.pedal = 0.0001;                           // hands on: the rotor winds up to flight rpm
+      if (f.t > 3.4 && (c.rotorRate || 0) > 24) f.phase = "lift";
+    } else if (f.phase === "lift") {
+      inp.coll = 1;
+      if (agl > 7) f.phase = "climb";
+    } else if (f.phase === "climb" || f.phase === "cruise") {
+      const want = Math.atan2(dx, dz), err = Math.abs(wrapPi(want - h));
+      pedalTo(want);
+      const low = c.pos.y < f.cruiseY - 12;
+      let vWant = Math.min(FERRY_TOP, Math.max(0, (dist - 4) * 0.32));
+      if (err > 0.6) vWant = Math.min(vWant, 6);
+      if (low) vWant = Math.min(vWant, f.phase === "climb" ? 4 : 12);
+      inp.cycF = clamp1(vWant / HELI_TOP);
+      inp.coll = clamp1((f.cruiseY - c.pos.y) * 0.18);
+      if (!low) f.phase = "cruise";
+      if (dist < 90 && !low) f.phase = "approach";
+    } else if (f.phase === "approach") {
+      const want = Math.atan2(dx, dz);
+      pedalTo(want);
+      // a glide: the height comes off with the distance, never under the roofs
+      const wantY = Math.max(padRest + 10, Math.min(f.cruiseY, padRest + 10 + dist * 0.55));
+      const vWant = Math.min(16, Math.max(0, dist * 0.3));
+      inp.cycF = clamp1(vWant / HELI_TOP);
+      inp.coll = clamp1((wantY - c.pos.y) * 0.2);
+      // close in: hold the nose and slide onto the spot (steering for the
+      // bearing over the pad itself would swing the nose round)
+      if (dist < 18) { f.phase = "descend"; f.hold = h; }
+    } else if (f.phase === "descend" || f.phase === "down") {
+      // hold over the pad in both body axes, heading held, let down slowly
+      pedalTo(f.hold);
+      const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
+      const vfW = Math.max(-4, Math.min(4, along * 0.5)), vrW = Math.max(-4, Math.min(4, lat * 0.5));
+      inp.cycF = clamp1(vfW >= 0 ? vfW / HELI_TOP : vfW / 12);
+      inp.cycR = clamp1(vrW / 14);
+      const slow = Math.hypot(c.vx, c.vz) < 1.6;
+      const sink = (dist > 4 || !slow) ? 0 : (agl > 12 ? 5 : 0.8 + agl * 0.3);
+      inp.coll = f.phase === "down" ? -0.15 : clamp1(-sink / 16);
+      if (dist > 4 && agl < 4) inp.coll = 0.25;        // drifted off: up and re-centre
+      if (c.onGround && f.phase === "descend") { f.phase = "down"; f.downT = 0; }
+    }
+    return inp;
+  }
+  const _fFrom = new THREE.Vector3(), _fAtt = new THREE.Vector3();
+  function ferryStep(f, dt) {
+    const c = f.craft;
+    f.t += dt;
+    if (c.destroyed || !c.group || !c.group.parent) { ferryEnd(f, "lost"); return; }
+    if (c === _aircraftFlying()) { ferryEnd(f, "taken"); return; }
+    if (f.pilot && f.pilot.dead && !f.dead) { f.dead = true; c._noPilot = true; }   // nobody flying it now: it autorotates down
+    heliPhysics(c, ferryInputs(f, dt), dt);
+    _fFrom.copy(c.pos);
+    c.pos.x += c.vx * dt; c.pos.y += c.vy * dt; c.pos.z += c.vz * dt;
+    _fAtt.copy(c.pos);
+    const hit = (f.phase === "spool" || f.phase === "down") ? null : sweptAirframeImpact(c, _fFrom, _fAtt);
+    if (hit) {
+      c.pos.copy(_fFrom);
+      if ((hit.ny || 0) > 0.6) {
+        // a deck under the skids: it is down on it
+        if (c.vy < 0) c.vy = 0;
+        c.onGround = true;
+      } else {
+        // the pilot sees the wall: stop short, climb over it
+        c.vx = 0; c.vz = 0; if (c.vy < 0) c.vy = 0;
+        f.cruiseY = Math.max(f.cruiseY, c.pos.y + 15);
+        if (f.phase === "approach" || f.phase === "descend") f.phase = "climb";
+      }
+    }
+    c._roof = roofUnder(c, Math.max(_fFrom.y, c.pos.y) - c.belly);
+    const gy = floorY(c.pos.x, c.pos.z), surfY = c._roof == null ? gy : Math.max(gy, c._roof);
+    const minY = surfY + restOf(c);
+    if (c.pos.y < minY) { c.pos.y = minY; if (c.vy < 0) c.vy = 0; c.onGround = true; }
+    animateAirframe(c, c.pos.y - surfY, dt);
+    c.group.position.set(c.pos.x, c.pos.y, c.pos.z);
+    setCraftRotation(c, c.pitch || 0, c.heading, c.roll || 0);
+    if (f.phase === "down") {
+      f.downT += dt;
+      if (f.downT > 1.4) ferryLanded(f, surfY);
+    } else if (f.dead && c.onGround && f.phase !== "spool") {
+      ferryLanded(f, surfY);
+    }
+    // no progress in a long while (boxed in by towers it cannot see over): set down here
+    const d = Math.hypot(f.to.x - c.pos.x, f.to.z - c.pos.z);
+    if (d < f.best - 1) { f.best = d; f.stall = 0; } else if (f.phase !== "spool" && f.phase !== "down" && f.phase !== "descend") f.stall += dt;
+    if (f.stall > 40) { f.to.x = c.pos.x; f.to.z = c.pos.z; f.to.y = surfY; f.phase = "descend"; f.hold = c.heading; f.stall = 0; f.best = 0; }
+  }
+  function ferryOff(f) {
+    const i = ferries.indexOf(f); if (i >= 0) ferries.splice(i, 1);
+    f.craft._ferry = null; f.craft._noPilot = false;
+    if (f.rec) f.rec._ferry = false;
+  }
+  // the bird stands on the pad: the pilot steps out, the bird is yours to board
+  function ferryLanded(f, surfY) {
+    const c = f.craft;
+    c.vx = c.vy = c.vz = 0; c.speed = 0; c.onGround = true;
+    if (f.pilot && CBZ.cityUnseat) {
+      const h = c.heading || 0, rx = Math.cos(h), rz = -Math.sin(h);
+      const w = (airframeDims(c).fuselage || 2) * 0.5 + 1.6;
+      try { CBZ.cityUnseat(f.pilot, { x: c.pos.x + rx * w, z: c.pos.z + rz * w, y: surfY, ground: false, state: f.pilot.dead ? "dead" : "walk" }); } catch (e) {}
+    }
+    ferryOff(f);
+    f.phase = "landed";
+    if (f.rec) {
+      const rec = f.rec;
+      rec.owned = true; rec.hot = false; rec.reboard = true;
+      if (c.externalGroup) parkExternalCraft(c);
+      else {
+        // the stand-in leaves; the prop stands where it set down
+        rec.pos.set(c.pos.x, surfY + (rec.groundOffset || 0), c.pos.z);
+        rec.heading = c.heading + (rec.modelYawOffset || 0);
+        if (rec.group) { rec.group.position.copy(rec.pos); rec.group.rotation.set(0, rec.heading, 0); rec.group.visible = true; }
+        rec.taken = false;
+        restorePropCollider(rec);
+        disposeGroup(c.group);
+      }
+    }
+    // the blades run down (the penthouse bird's own idle spin eases its rate)
+    if (c !== heli && c.externalGroup) spinDown.push({ craft: c, rate: Math.max(10, c.rotorRate || 10) });
+    if (f.onLanded) { try { f.onLanded(f); } catch (e) {} }
+  }
+  function ferryEnd(f, why) {
+    const c = f.craft;
+    ferryOff(f);
+    f.phase = "failed";
+    if (f.pilot && f.pilot._npcAttached && CBZ.cityUnseat && c.onGround) {
+      try { CBZ.cityUnseat(f.pilot, { state: f.pilot.dead ? "dead" : "walk" }); } catch (e) {}
+    }
+    if (f.rec) {
+      const rec = f.rec;
+      rec.taken = false;
+      if (!c.destroyed) {
+        if (c.externalGroup) parkExternalCraft(c);
+        else { if (rec.group) rec.group.visible = true; restorePropCollider(rec); disposeGroup(c.group); }
+      }
+    }
+    if (f.onFail) { try { f.onFail(f, why); } catch (e) {} }
+  }
+  CBZ.onUpdate(12.7, function (dt) {
+    if (g.mode !== "city") { if (ferries.length) ferries.length = 0; spinDown.length = 0; return; }
+    if (g.state !== "playing") return;
+    for (let i = ferries.length - 1; i >= 0; i--) {
+      const f = ferries[i];
+      try { ferryStep(f, dt); } catch (e) { ferryEnd(f, "error"); }
+    }
+    for (let i = spinDown.length - 1; i >= 0; i--) {
+      const s = spinDown[i], c = s.craft;
+      if (!c.group || c.destroyed || c === _aircraftFlying() || c._ferry) { spinDown.splice(i, 1); continue; }
+      s.rate += (0 - s.rate) * Math.min(1, dt * 0.35);
+      spinRotors(c, dt, s.rate);
+      if (s.rate < 0.3) spinDown.splice(i, 1);
+    }
+  });
+
   // ============================================================
   //  SELF-HEAL + RESET
   // ============================================================
@@ -2875,6 +3176,8 @@
 
   function teardown() {
     const P = CBZ.player;
+    for (const f of ferries) { if (f.craft) f.craft._ferry = null; if (f.rec) { f.rec._ferry = false; f.rec.taken = false; } }
+    ferries.length = 0; spinDown.length = 0;
     if (P && P._aircraft) { P.driving = false; P._aircraft = null; }
     if (P && CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = !P.dead;
     disposeGroup(heli && heli.group); heli = null;

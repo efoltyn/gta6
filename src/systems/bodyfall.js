@@ -482,6 +482,7 @@
   const _uwA = { x: 0, z: 0 }, _uwB = { x: 0, z: 0 };
   const _uwSw = { hit: false, t: 1, x: 0, z: 0, nx: 0, nz: 0, c: null };
   const NPT = 14, PX = new Float32Array(NPT), PY = new Float32Array(NPT), PZ = new Float32Array(NPT);
+  const JOINT_REACH2 = 2.6 * 2.6;   // root to any joint, ground plane (a 2 m man lying flat is ~1.1 m)
   // 0:head, 1:leftHand, 2:rightHand, 3:leftElbow, 4:rightElbow, 5:leftKnee, 6:rightKnee,
   // 7:leftFoot, 8:rightFoot, 9:leftShoulder, 10:rightShoulder, 11:neck, 12:leftHip, 13:rightHip
   const PR = [0.28, 0.14, 0.14, 0.13, 0.13, 0.14, 0.14, 0.17, 0.17, 0.18, 0.18, 0.22, 0.19, 0.19];
@@ -614,6 +615,13 @@
       const o = src[i];
       if (!o || !o.matrixWorld) { PY[i] = NaN; continue; }
       V.setFromMatrixPosition(o.matrixWorld);
+      // A JOINT IS ON THE BODY. A part no longer hung on this rig (a severed
+      // limb, a part whose world matrix was never refreshed) reads wherever it
+      // was left, often the world origin: the hips at (0, 0) put the anchor
+      // there and every joint sweep ran kilometres across the collider grid,
+      // tens of them a body a frame, until the game stood still. Nothing of a
+      // man lying or falling is more than a body length from his root.
+      if ((V.x - pos.x) * (V.x - pos.x) + (V.z - pos.z) * (V.z - pos.z) > JOINT_REACH2) { PY[i] = NaN; continue; }
       PX[i] = V.x; PY[i] = V.y; PZ[i] = V.z; n++;
     }
     if (!n) return false;

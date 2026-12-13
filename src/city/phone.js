@@ -1227,7 +1227,7 @@
           ? "Berthed at Cassaline Marina. Always ready at your slip."
           : item.kind === "air"
           ? "Fly or park in ANY owned Hangar — it saves and stays permanently."
-          : "Drive into ANY owned Garage or Hangar — it saves and stays permanently.";
+          : "Driven to the street near you or to your drive. Park it in a Garage or on your drive to keep it.";
         lines(tip, CW - 76, 2).forEach(function (l, i) { ctx.fillText(l, 38, y + h + 14 + i * 24); });
         h += 88;
 
@@ -1237,8 +1237,18 @@
             showToast(r.msg, r.ok);
           }, true);
         } else {
-          h += drawActionBtn(y + h, "Buy & Deliver Here  " + fmt(item.price), "#1f9d55", "#fff", function () {
+          // a car is driven to the kerb near you or onto your drive; a
+          // helicopter flown to the nearest pad; armour left round the corner;
+          // a plane only goes to a hangar (the button below)
+          const heli = item.kind === "air" && Ap.carvanaIsHeli && Ap.carvanaIsHeli(item);
+          const hereLabel = item.kind === "car" ? "Deliver to me  " : heli ? "Fly it to the nearest pad  " : item.kind === "armor" ? "Leave it near me  " : null;
+          if (hereLabel) h += drawActionBtn(y + h, hereLabel + fmt(item.price), "#1f9d55", "#fff", function () {
             const r = Ap.carvanaBuy(item.id, "here");
+            showToast(r.msg, r.ok);
+          }, true);
+          const drive = item.kind === "car" && Ap.carvanaHomeDrive ? Ap.carvanaHomeDrive() : null;
+          if (drive) h += drawActionBtn(y + h, "Deliver home  " + fmt(item.price), "#2f9e5b", "#fff", function () {
+            const r = Ap.carvanaBuy(item.id, "home");
             showToast(r.msg, r.ok);
           }, true);
           const hasDest = item.kind === "air" ? pl.hangars.length > 0 : (pl.garages.length > 0 || pl.hangars.length > 0);

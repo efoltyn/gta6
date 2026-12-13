@@ -5331,6 +5331,16 @@
     return true;
   };
   CBZ.carOccupancyJack = occJack;
+  // THIS PERSON GETS OUT (a driver whose errand is done: city/assistant.js):
+  // through their own door, on the shared car beats when the camera is near.
+  CBZ.carOccupantStepOut = function (c, ped, opts) {
+    if (!c || !c.occ || !ped) return null;
+    for (let i = 0; i < c.occ.seats.length; i++) {
+      const st = c.occ.seats[i];
+      if (st.ped === ped) return occStepOut(c, st, opts || {});
+    }
+    return null;
+  };
 
   // ---- visible crash damage: permanently squash/cave the car mesh. Severity
   //      accumulates, so a worse hit (or a second one) deforms it further. Only
@@ -9272,6 +9282,14 @@
     return true;
   }
 
+  // how far a car would drive to (gx, gz): the route planCarRoute would give
+  // it, nothing changed on the car (null when there is no road route)
+  CBZ.cityRouteLength = function (car, gx, gz) {
+    if (!car || !car.pos) return null;
+    const rd = { mode: "goto", goalX: gx, goalZ: gz, topV: 13, s: 0 };
+    try { if (!planCarRoute(car, rd, (CBZ.city && CBZ.city.arena) || null)) return null; } catch (e) { return null; }
+    return rd.route && rd.route.P ? Math.max(0, rd.route.P.len - (rd.s || 0)) : null;
+  };
   CBZ.cityRouteDrive = function (car, opts) {
     if (!car) return null;
     opts = opts || {};

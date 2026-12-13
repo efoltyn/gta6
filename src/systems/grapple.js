@@ -580,6 +580,16 @@
 
     if (p.air) {
       p.vy -= G() * dt;
+      // THE AIR HOLDS A BODY BACK: drag k v^2 along the whole flight, k set
+      // so gravity alone tops a man out at terminal speed (physics.js, ~54
+      // m/s). Without it a body that never met a floor gained speed for
+      // ever, and the anti-tunnel sub-steps below grew with it until one
+      // falling body cost a second a frame and froze the game.
+      {
+        const vt = CBZ.FALL_TERMINAL || 54, sp = Math.hypot(p.vx, p.vy, p.vz);
+        const f = 1 / (1 + G() * sp / (vt * vt) * dt);
+        p.vx *= f; p.vy *= f; p.vz *= f;
+      }
       // ANTI-TUNNEL SUBSTEP: a blast/throw can launch a body fast enough that one
       // position step skips clean THROUGH a wall before collide() ever tests it. Cut
       // the advance into sub-steps no longer than ~0.3m each and collide on every one,

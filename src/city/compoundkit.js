@@ -1519,6 +1519,16 @@
     });
     return out;
   }
+  // THE PADS YOU BUILT: where a helicopter of yours is flown in to you
+  // (city/assistant.js). The deck top is the surface the skids stand on.
+  function helipads() {
+    const out = [];
+    CBZ.pieces.forEach(function (p) {
+      if (!p || p.kind !== "helipad" || p.alive === false || !p.pos || !isMine(p)) return;
+      out.push({ x: p.pos.x, z: p.pos.z, y: p.pos.y + HP_T, r: HP_S / 2, id: p.id });
+    });
+    return out;
+  }
   function hangars() {
     const out = [];
     live.hangar.forEach(function (p) {
@@ -1919,6 +1929,7 @@
     garageBays: garageBays,
     garages: garages,
     hangars: hangars,
+    helipads: helipads,
     buildHangarOnPlot: buildHangarOnPlot,
     buildGarageOnPlot: buildGarageOnPlot,
     gridOf: gridOf,

@@ -1,3 +1,10 @@
+# Backlog, 2026-12-12: found while building the Assistant contact
+
+1. Gang City hitches about half a second to 1.3 s every so often (two steps of 0.5-1.3 s in about 35 game seconds on the Mac, seen in two separate runs of the assistant-bring preset, on the street where the Carvana stage stands you). The time is in an order-48.5 updater: airport_kit.js's glow/anim tick or newsroom.js's screen tick (poll, paint, studio build). On a phone this will be several seconds. Not yet split between the two.
+2. The surrender bug (investigated 12-12, not fixed): people put their hands up with a gun still in their hand every time, from peds.js gunpointSweep -> _gunpointOne -> markGunpoint. Your call on what an armed person held at gunpoint should do.
+
+---
+
 # Backlog, 2026-11-22: left over from the open-items round (Shark Sim, swimming, animals, bites)
 
 The animals pass's eleven items are done: the phone island page loads the shark hunt and the bite marks; crows land and forage and gulls fly clear lines; flocks cast shadows; the crow has its sheen; dogs and wolves rest on the ground and swim; bite gapes, dug craters, flaps and bite cost are fixed; the three overlays keep the canvas alpha; break-free works and the shark runs on sim time; bubbles; whales dive and fluke; bots float; the old swim rig is deleted. Swimmers no longer sink. Not started; pick what you want.

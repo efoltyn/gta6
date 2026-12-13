@@ -522,7 +522,9 @@
     if (me) foreignCountries().forEach(function (c) { const L = leaderOf(c.id); if (L) out.push({ id: "leader:" + c.id, name: L.display, role: countryName(c.id), kind: "leader" }); });
     let air = null;
     try { air = CBZ.cityAirServices ? CBZ.cityAirServices() : null; } catch (e) { air = null; }
-    if (air && air.helipad && !me) out.push({ id: "pilot", name: "Pilot", role: "Chopper", kind: "service" });
+    // your assistant: brings a car or a helicopter you own (city/assistant.js)
+    const AS = CBZ.cityAssistant;
+    if (AS) out.push({ id: "assistant", name: "Assistant", role: (AS.name && AS.name()) || "Brings your cars", kind: "service" });
     if (air && air.hangar) out.push({ id: "jet", name: "Hangar", role: "F-35", kind: "service" });
     if (CBZ.cityGig) out.push({ id: "dispatch", name: "Dispatch", role: "Work", kind: "service" });
     return out;
@@ -650,7 +652,7 @@
       if (!c || !c.pending) return { line: "Hey. Nothing for you right now.", choices: [] };
       return metOffer(c);
     }
-    if (id === "pilot") return { line: "Where to?", choices: [{ id: "pickup", label: "Pick me up", run: function () { return CBZ.cityCallChopper && CBZ.cityCallChopper() ? { ok: true, line: "On my way." } : { ok: false, why: "Can't fly right now." }; } }] };
+    if (id === "assistant" && CBZ.cityAssistant) return CBZ.cityAssistant.script();
     if (id === "jet") return { line: "Hangar.", choices: [{ id: "strike", label: "Airstrike", run: function () { return CBZ.cityCallAirstrike && CBZ.cityCallAirstrike() ? { ok: true, line: "" } : { ok: false, why: "Jet can't go right now." }; } }] };
     if (id === "dispatch") {
       const G = CBZ.cityGig;
@@ -1757,24 +1759,6 @@
     try { hs = S.hangarPlaces ? S.hangarPlaces() : []; } catch (e) {}
     return { garages: gs, hangars: hs };
   }
-  function findClearDeliverySpot(dist) {
-    const me = playerXZ();
-    const fwdX = -Math.sin(me.yaw), fwdZ = -Math.cos(me.yaw);
-    const tries = [
-      { x: me.x + fwdX * dist, z: me.z + fwdZ * dist },
-      { x: me.x + fwdX * (dist + 6), z: me.z + fwdZ * (dist + 6) },
-      { x: me.x - fwdZ * dist, z: me.z + fwdX * dist },
-      { x: me.x + fwdZ * dist, z: me.z - fwdX * dist },
-      { x: me.x - fwdX * dist, z: me.z - fwdZ * dist },
-    ];
-    for (let i = 0; i < tries.length; i++) {
-      const p = tries[i];
-      if (CBZ.cityWaterAt && CBZ.cityWaterAt(p.x, p.z)) continue;
-      if (CBZ.pointBlocked && CBZ.pointBlocked(p.x, p.z, 2.2)) continue;
-      return { x: p.x, z: p.z, heading: me.yaw };
-    }
-    return { x: me.x + fwdX * dist, z: me.z + fwdZ * dist, heading: me.yaw };
-  }
   function carvanaBuy(id, dest) {
     dest = dest || "here";
     const all = carvanaAllItems();
@@ -1817,47 +1801,37 @@
       return { ok: true, msg: item.name + " stored in " + pName + "!" };
     }
 
-    // Deliver right here beside the player
+    /* NOT WHERE YOU ARE LOOKING. This used to put the car 9 m ahead of the
+       camera and ask only whether a wall stood on that one point, so it
+       landed in lobbies. A car is driven to you now by the dealer's driver
+       and parked at the kerb of the nearest street ("here") or on the drive
+       of your house ("home"); a helicopter is flown to the nearest pad;
+       armour is left at a kerb round the corner. A plane goes to a hangar. */
+    const AS = CBZ.cityAssistant;
+    if (!AS) return { ok: false, msg: "Delivery unavailable." };
+    let res = null;
     if (item.kind === "car") {
-      const isTanker = item.detailStyle === "tanker" || item.modelName === "Fuel Tanker";
-      if (!CBZ.citySpawnOwnedCar && !(isTanker && CBZ.spawnFuelTanker)) return { ok: false, msg: "Delivery driver unavailable." };
       ensureProModelsBridged();
-      const spot = findClearDeliverySpot(isTanker ? 11 : 9);
-      let car = null;
-      try {
-        if (isTanker && CBZ.spawnFuelTanker) {
-          car = CBZ.spawnFuelTanker(spot.x, spot.z, spot.heading, { persist: true, ai: false });
-        } else {
-          car = CBZ.citySpawnOwnedCar(spot.x, spot.z, item.modelName);
-        }
-      } catch (e) { car = null; }
-      if (!car) return { ok: false, msg: "No room to drop vehicle here." };
-      chargeFunds(item.price);
-      car.owned = true; car.stolen = false; car._persist = true;
-      car.heading = spot.heading;
-      if (car.group) car.group.rotation.y = spot.heading;
-      g.cityGarage = g.cityGarage || [];
-      g.cityGarage.push({ name: item.modelName, price: item.price });
-      if (CBZ.cityWorldCommit) { try { CBZ.cityWorldCommit(); } catch (e) {} }
-      if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED: " + item.name);
-      return { ok: true, msg: item.name + " delivered right ahead!" };
-    }
-
-    if (item.kind === "armor" || item.kind === "air") {
-      if (!CBZ.citySpawnMilitaryUnit) return { ok: false, msg: "Heavy transport unavailable." };
-      const spot = findClearDeliverySpot(item.kind === "air" ? 20 : 12);
-      chargeFunds(item.price);
-      CBZ.citySpawnMilitaryUnit(item.unitId || item.airframeType, spot.x, spot.z, spot.heading, {
-        hot: false,
-        civilAirframe: item.airframeType || null,
-        name: item.name,
-      });
-      if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
-      if (CBZ.city && CBZ.city.big) CBZ.city.big("DELIVERED: " + item.name);
-      return { ok: true, msg: item.name + " delivered! Bring to a hangar to keep." };
-    }
-    return { ok: false, msg: "Unknown vehicle type." };
+      const isTanker = item.detailStyle === "tanker" || item.modelName === "Fuel Tanker";
+      res = AS.deliverNew({ name: item.modelName, color: item.color, tanker: isTanker }, { dest: dest === "home" ? "home" : "kerb" });
+    } else if (item.kind === "air") {
+      if (!AS.isHeli(item)) return { ok: false, msg: "Planes go to a hangar. Buy or build one in Zillow." };
+      res = AS.deliverHeli({ name: item.name, unitId: item.unitId, airframeType: item.airframeType });
+    } else if (item.kind === "armor") {
+      res = AS.dropNear({ name: item.name, unitId: item.unitId });
+    } else return { ok: false, msg: "Unknown vehicle type." };
+    if (!res || !res.ok) return { ok: false, msg: (res && res.msg) || "Delivery unavailable." };
+    chargeFunds(item.price);
+    if (res.gps) setGps(res.gps.x, res.gps.z, item.name);
+    if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
+    return { ok: true, msg: res.msg };
+  }
+  // where a bought car can go besides the street: a free stand on your drive
+  function carvanaHomeDrive() {
+    const H = CBZ.cityHome;
+    const l = H && H.drives ? H.drives() : [];
+    for (let i = 0; i < l.length; i++) if (l[i].free > 0) return { name: l[i].name };
+    return null;
   }
   function carvanaSummon(item) {
     if (!item) return { ok: false, msg: "Not found." };
@@ -2195,6 +2169,9 @@
     carvanaBuy: carvanaBuy,
     carvanaSummon: carvanaSummon,
     carvanaPlaces: carvanaPlaces,
+    carvanaHomeDrive: carvanaHomeDrive,
+    carvanaIsHeli: function (item) { return !!(item && CBZ.cityAssistant && CBZ.cityAssistant.isHeli(item)); },
+    gps: setGps,
     // Security Cams app (owned buildings & places + city public cameras)
     camsList: camsList,
     camsOwnedCount: camsOwnedCount,

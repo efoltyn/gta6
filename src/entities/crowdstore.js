@@ -950,10 +950,23 @@
     if (live <= 0 || !(speed > 4)) return 0;
     // routine law-abiding AI commuter traffic brakes for a crowd instead of
     // mass-murdering protesters on the avenue; the player and reckless/hostile
-    // drivers stay fully lethal.
+    // drivers stay fully lethal. It brakes for the people IN ITS LANE, from
+    // as far off as it needs to stop (7 m/s^2): this used to stop every such
+    // car dead the moment it passed 6 m/s while a march stood anywhere on the
+    // map, so with one rally up the whole city's traffic, police and errands
+    // crawled at walking pace, restarting from nothing every half second.
     if (o.car && o.car.ai && !o.byPlayer && !o.car.player && !o.car.reckless && !o.car._attackCar) {
-      o.car.v = 0;
-      if (o.car.stopT != null) o.car.stopT = Math.max(o.car.stopT, 2.5);
+      const F = footprint(o.car, _fpR);
+      if (!(F.sp < 60)) return 0;                     // nothing driving goes this fast (a car flung by a blast)
+      // ahead() counts from half a metre past its origin: start it a metre
+      // behind the bumper so somebody right against the bumper is seen
+      const look = Math.min(40, F.sp * F.sp / 14 + 3);
+      const a = ahead(F.x + F.fx * (F.hl - 1), F.z + F.fz * (F.hl - 1), F.fx, F.fz, look + 1, F.hw + 0.6);
+      if (a < Infinity) {
+        const cap = Math.sqrt(2 * 7 * Math.max(0, a - 1 - 1.2));
+        if (o.car.v > cap) o.car.v = cap;
+        if (o.car.stopT != null && cap < 1) o.car.stopT = Math.max(o.car.stopT, 2.5);
+      }
       return 0;
     }
     ensureHash();

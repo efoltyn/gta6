@@ -1515,10 +1515,33 @@
     const PL = places(), nameByKey = {};
     for (const p of PL) nameByKey[p.key] = p.name;
     const out = [];
-    for (const v of S.vehicles) out.push({ kind: "car", name: v.name, placeKey: v.place, placeName: nameByKey[v.place] || v.place || "Garage", rec: v });
-    for (const a of S.storedArmor) out.push({ kind: "armor", name: a.name, unitId: a.unitId, placeKey: a.place, placeName: nameByKey[a.place] || a.place || "Hangar", rec: a });
-    for (const f of S.storedAir) out.push({ kind: "air", name: f.name, unitId: f.unitId, airframeType: f.airframeType, placeKey: f.place, placeName: nameByKey[f.place] || f.place || "Hangar", rec: f });
+    const at = function (key) { const pl = byKeyPlaces(PL, key); return pl ? { x: pl.cx, z: pl.cz } : null; };
+    for (const v of S.vehicles) {
+      const c = live.get(v);
+      out.push({ kind: "car", name: v.name, placeKey: v.place, placeName: nameByKey[v.place] || v.place || "Garage", rec: v, at: at(v.place),
+        car: c && !carGone(c) ? c : null, color: v.color, mods: v.mods, hot: !!v.hot });
+    }
+    for (const a of S.storedArmor) out.push({ kind: "armor", name: a.name, unitId: a.unitId, placeKey: a.place, placeName: nameByKey[a.place] || a.place || "Hangar", rec: a, at: at(a.place), body: liveArmor.get(a) || null });
+    for (const f of S.storedAir) out.push({ kind: "air", name: f.name, unitId: f.unitId, airframeType: f.airframeType, placeKey: f.place, placeName: nameByKey[f.place] || f.place || "Hangar", rec: f, at: at(f.place), body: liveAir.get(f) || null });
     return out;
+  }
+  function byKeyPlaces(PL, key) { for (let i = 0; i < PL.length; i++) if (PL[i].key === key) return PL[i]; return null; }
+  /* A RECORD LEAVES ITS UNIT without anybody driving it out under your eyes
+     (city/assistant.js: somebody fetched it for you). The record goes, and
+     the body, if one is standing in the unit, is no longer this file's. */
+  function release(rec) {
+    const S = state();
+    for (const list of [S.vehicles, S.storedArmor, S.storedAir]) {
+      const i = list.indexOf(rec);
+      if (i < 0) continue;
+      list.splice(i, 1);
+      const c = live.get(rec); if (c) { c._lockupRec = null; live.delete(rec); }
+      const a = liveArmor.get(rec); if (a) { a._storedArmorEntry = null; liveArmor.delete(rec); }
+      const f = liveAir.get(rec); if (f) { f._storedAirEntry = null; liveAir.delete(rec); }
+      _dirty = true; persist();
+      return true;
+    }
+    return false;
   }
 
   // ============================================================
@@ -1919,6 +1942,6 @@
     captureCraft: captureCraft, deliverCar: deliverCar,
     deliverArmor: deliverArmor, deliverAir: deliverAir,
     storeVehicleInHangar: storeVehicleInHangar,
-    storedSummary: storedSummary,
+    storedSummary: storedSummary, release: release,
   };
 })();
